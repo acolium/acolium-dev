@@ -3794,7 +3794,7 @@ fn symbol_descriptive_string(vm: &mut Vm, symbol: u32) -> VmResult<Value> {
 
 /// SetIntegrityLevel. The object stops extending first. Each own property then becomes
 /// non-configurable, and a frozen object's data properties read-only. A refused definition throws.
-fn set_integrity_level(vm: &mut Vm, object: ObjRef, frozen: bool) -> VmResult<()> {
+pub(crate) fn set_integrity_level(vm: &mut Vm, object: ObjRef, frozen: bool) -> VmResult<()> {
     // A typed array over a resizable buffer is not fixed-length, and so cannot be frozen.
     if let Some(view) = crate::typed_array::view(vm, object)? {
         if frozen && crate::typed_array::buffer_max_length(vm, view.buffer)?.is_some() {

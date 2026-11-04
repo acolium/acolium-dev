@@ -2,6 +2,10 @@
 
 use crate::error::{SourceError, SourceErrorKind};
 
+/// A chunk of a tagged template: its cooked units, which are `None` for an invalid escape, its raw
+/// units, and whether it ends the template.
+pub(crate) type TemplateChunk = (Option<Vec<u16>>, Vec<u16>, bool);
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tok {
     Ident(Box<str>),
@@ -605,6 +609,71 @@ impl<'a> Lexer<'a> {
         }
     }
 
+    /// Scans a chunk of a tagged template. The cooked units are `None` when the chunk has an
+    /// invalid escape, which a tagged template allows, and the raw units are the source text with
+    /// each line terminator read as a line feed. The flag says whether the chunk ends the template.
+    pub fn scan_tagged_template(&mut self) -> Result<TemplateChunk, SourceError> {
+        let mut cooked: Option<Vec<u16>> = Some(Vec::new());
+        let mut raw: Vec<u16> = Vec::new();
+        loop {
+            let Some(character) = self.peek_char() else {
+                return Err(self.error(SourceErrorKind::Syntax, "unterminated template literal"));
+            };
+            match character {
+                '`' => {
+                    self.position += 1;
+                    return Ok((cooked, raw, true));
+                }
+                '$' if self.text[self.position + 1..].starts_with('{') => {
+                    self.position += 2;
+                    return Ok((cooked, raw, false));
+                }
+                '\\' => {
+                    let start = self.position;
+                    self.position += 1;
+                    let mut units = Vec::new();
+                    match self.escape(&mut units) {
+                        Ok(()) => {
+                            if let Some(cooked) = cooked.as_mut() {
+                                cooked.extend_from_slice(&units);
+                            }
+                        }
+                        Err(_) => {
+                            // Resume after the backslash and the character it escapes.
+                            cooked = None;
+                            self.position = start + 1;
+                            if let Some(escaped) = self.peek_char() {
+                                self.position += escaped.len_utf8();
+                            }
+                        }
+                    }
+                    push_raw_units(&mut raw, &self.text[start..self.position]);
+                }
+                '\n' | '\r' => {
+                    self.position += 1;
+                    if character == '\r' && self.peek_byte(0) == Some(b'\n') {
+                        self.position += 1;
+                    }
+                    raw.push(0x0A);
+                    if let Some(cooked) = cooked.as_mut() {
+                        cooked.push(0x0A);
+                    }
+                    self.line += 1;
+                    self.line_start = self.position;
+                }
+                _ => {
+                    self.position += character.len_utf8();
+                    let mut buffer = [0_u16; 2];
+                    let encoded = character.encode_utf16(&mut buffer);
+                    raw.extend_from_slice(encoded);
+                    if let Some(cooked) = cooked.as_mut() {
+                        cooked.extend_from_slice(encoded);
+                    }
+                }
+            }
+        }
+    }
+
     fn escape(&mut self, units: &mut Vec<u16>) -> Result<(), SourceError> {
         let Some(character) = self.peek_char() else {
             return Err(self.error(SourceErrorKind::Syntax, "unterminated string literal"));
@@ -751,6 +820,23 @@ impl<'a> Lexer<'a> {
             }
         }
         Err(self.error(SourceErrorKind::Syntax, "unexpected character"))
+    }
+}
+
+/// Appends the raw text of a template chunk, where a carriage return and a carriage return with a
+/// line feed each read as one line feed.
+fn push_raw_units(raw: &mut Vec<u16>, text: &str) {
+    let mut characters = text.chars().peekable();
+    while let Some(character) = characters.next() {
+        if character == '\r' {
+            if characters.peek() == Some(&'\n') {
+                characters.next();
+            }
+            raw.push(0x0A);
+        } else {
+            let mut buffer = [0_u16; 2];
+            raw.extend_from_slice(character.encode_utf16(&mut buffer));
+        }
     }
 }
 

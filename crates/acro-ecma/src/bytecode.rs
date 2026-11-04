@@ -43,6 +43,8 @@ pub enum Instr {
         slot: u16,
     },
     ThrowIfHole(u16),
+    /// The template object of the tagged template site with this index in the code's templates.
+    TemplateObject(u16),
     /// Throws unless the accumulator is the hole, which `super(...)` requires of `this`.
     ThrowIfInitialized,
     ThrowConstAssign(u16),
@@ -295,6 +297,15 @@ pub enum Constant {
     String(crate::string::JsStr),
 }
 
+/// The strings of one tagged template site. `id` is unique to the site, so the template object it
+/// yields is created once for every evaluation of the site.
+#[derive(Clone, Debug)]
+pub struct TemplateSite {
+    pub id: u32,
+    pub cooked: Vec<Option<std::rc::Rc<[u16]>>>,
+    pub raw: Vec<std::rc::Rc<[u16]>>,
+}
+
 /// Compiled function, owned by the runtime for its lifetime. Its heap constants live in the
 /// VM's constant table, where the collector can rewrite them while the code is running.
 pub struct Code {
@@ -310,6 +321,7 @@ pub struct Code {
     /// The registers that the frame fills with the implicit `%home` and `%new.target`.
     pub home_reg: Option<u16>,
     pub new_target_reg: Option<u16>,
+    pub templates: Box<[TemplateSite]>,
     pub is_arrow: bool,
     pub is_generator: bool,
     pub is_async: bool,
@@ -339,6 +351,7 @@ pub struct CodeTemplate {
     pub rest_reg: Option<u16>,
     pub home_reg: Option<u16>,
     pub new_target_reg: Option<u16>,
+    pub templates: Vec<TemplateSite>,
     pub ic_count: u16,
     pub is_arrow: bool,
     pub is_generator: bool,

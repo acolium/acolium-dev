@@ -94,6 +94,16 @@ pub struct TemplateLiteral {
     pub substitutions: Vec<Expr>,
 }
 
+/// A tagged template: the tag is called with the template object and then the substitutions.
+/// A cooked string is `None` when its chunk has an invalid escape.
+#[derive(Debug)]
+pub struct TaggedTemplate {
+    pub tag: Expr,
+    pub cooked: Vec<Option<Rc<[u16]>>>,
+    pub raw: Vec<Rc<[u16]>>,
+    pub substitutions: Vec<Expr>,
+}
+
 #[derive(Debug)]
 pub struct RegExpLiteral {
     pub pattern: Rc<[u16]>,
@@ -115,6 +125,10 @@ pub enum Expr {
     Yield(Option<Box<Expr>>),
     /// A template literal without a tag: its text chunks, and the substitutions between them.
     Template(Box<TemplateLiteral>),
+    /// A tagged template call, which is compiled as a call of `tag` with the template object.
+    TaggedTemplate(Box<TaggedTemplate>),
+    /// The template object of the tagged template site with this index in its function.
+    TemplateObject(u32),
     /// `await value` inside an async body.
     Await(Box<Expr>),
     /// A getter or a setter, which only an object literal's property value can be.
@@ -210,6 +224,11 @@ impl Expr {
             Self::SuperMember(key, _) => out.push(key),
             Self::NewTarget(_) => {}
             Self::Template(template) => out.extend(template.substitutions.iter()),
+            Self::TaggedTemplate(template) => {
+                out.push(&template.tag);
+                out.extend(template.substitutions.iter());
+            }
+            Self::TemplateObject(_) => {}
             Self::Accessor { .. } => {}
             Self::Update { target, .. } => out.push(target),
             Self::Binary(_, left, right) | Self::Logical(_, left, right) => {
@@ -272,6 +291,11 @@ impl Expr {
             Self::SuperMember(key, _) => take(key),
             Self::NewTarget(_) => {}
             Self::Template(template) => template.substitutions.iter_mut().for_each(take),
+            Self::TaggedTemplate(template) => {
+                take(&mut template.tag);
+                template.substitutions.iter_mut().for_each(take);
+            }
+            Self::TemplateObject(_) => {}
             Self::Accessor { .. } => {}
             Self::Yield(argument) => {
                 if let Some(argument) = argument {

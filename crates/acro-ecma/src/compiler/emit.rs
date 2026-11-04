@@ -10,11 +10,19 @@ use super::{
 use crate::ast::{
     BinOp, Binding, ClassMemberKind, ClassNode, DeclKind, Declarator, Expr, ForInStmt, ForInTarget,
     ForInit, FunctionNode, LogicOp, Name, Pattern, Pos, PropKey, Stmt, SuperCall, SwitchStmt,
-    TryStmt, UnaryOp,
+    TaggedTemplate, TryStmt, UnaryOp,
 };
-use crate::bytecode::{CodeTemplate, Compare, Handler, Instr, Reg};
+use crate::bytecode::{CodeTemplate, Compare, Handler, Instr, Reg, TemplateSite};
 use crate::error::{SourceError, SourceErrorKind};
 use crate::string::FastMap;
+
+/// The next tagged template site id. A site keeps its id for the life of the process, so its
+/// template object is the same object on every evaluation.
+static NEXT_TEMPLATE_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+
+fn next_template_id() -> u32 {
+    NEXT_TEMPLATE_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
 
 fn syntax(message: &'static str, pos: Pos) -> SourceError {
     SourceError {
@@ -1540,8 +1548,19 @@ impl Compiler<'_> {
                     self.release(reg);
                 }
             }
-            Expr::Call(call) => self.call(&call.callee, &call.args, call.pos, false)?,
-            Expr::New(call) => self.call(&call.callee, &call.args, call.pos, true)?,
+            Expr::Call(call) => {
+                let args: Vec<&Expr> = call.args.iter().collect();
+                self.call(&call.callee, &args, call.pos, false)?;
+            }
+            Expr::New(call) => {
+                let args: Vec<&Expr> = call.args.iter().collect();
+                self.call(&call.callee, &args, call.pos, true)?;
+            }
+            Expr::TaggedTemplate(template) => self.tagged_template(template)?,
+            Expr::TemplateObject(index) => {
+                let index = u16::try_from(*index).map_err(|_| too_large(ORIGIN))?;
+                self.emit(Instr::TemplateObject(index));
+            }
         }
         Ok(())
     }
@@ -1853,7 +1872,24 @@ impl Compiler<'_> {
         Ok(array)
     }
 
-    fn call(&mut self, callee: &Expr, args: &[Expr], pos: Pos, construct: bool) -> CResult<()> {
+    /// A tagged template: the tag is called with the template object of this site, which the VM
+    /// creates once, and then with the substitutions.
+    fn tagged_template(&mut self, template: &TaggedTemplate) -> CResult<()> {
+        let index = self.f().templates.len();
+        let id = next_template_id();
+        self.f().templates.push(TemplateSite {
+            id,
+            cooked: template.cooked.clone(),
+            raw: template.raw.clone(),
+        });
+        let object = Expr::TemplateObject(u32::try_from(index).map_err(|_| too_large(ORIGIN))?);
+        let mut args: Vec<&Expr> = Vec::with_capacity(template.substitutions.len() + 1);
+        args.push(&object);
+        args.extend(template.substitutions.iter());
+        self.call(&template.tag, &args, ORIGIN, false)
+    }
+
+    fn call(&mut self, callee: &Expr, args: &[&Expr], pos: Pos, construct: bool) -> CResult<()> {
         let argc = u16::try_from(args.len()).map_err(|_| too_large(pos))?;
         let callee_temp = self.temp(pos)?;
         let mut callee_reg = callee_temp;
@@ -1893,7 +1929,7 @@ impl Compiler<'_> {
             _ => {
                 // The window's `this` slot is written by the interpreter for plain calls and
                 // replaced by the new object for `new`, so it is not initialised here.
-                let arg_refs: Vec<&Expr> = args.iter().collect();
+                let arg_refs: Vec<&Expr> = args.to_vec();
                 let direct = match callee {
                     Expr::Ident(name, pos) => match self.resolve(name, *pos)? {
                         Resolved::Reg(reg, false)
@@ -1914,7 +1950,7 @@ impl Compiler<'_> {
             }
         }
         if args.iter().any(|arg| matches!(arg, Expr::Spread(_))) {
-            let refs: Vec<&Expr> = args.iter().collect();
+            let refs: Vec<&Expr> = args.to_vec();
             let array = self.spread_array(&refs)?;
             if construct {
                 self.emit(Instr::NewArray {

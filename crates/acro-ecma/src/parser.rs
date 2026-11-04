@@ -9,10 +9,11 @@ use std::rc::Rc;
 use crate::ast::{
     BinOp, Binding, CallExpr, ClassMember, ClassMemberKind, ClassNode, DeclKind, Declarator, Expr,
     ForInStmt, ForInTarget, ForInit, ForStmt, FunctionNode, LogicOp, Name, Pattern, Pos, PropKey,
-    RegExpLiteral, Stmt, SuperCall, SwitchCase, SwitchStmt, TemplateLiteral, TryStmt, UnaryOp,
+    RegExpLiteral, Stmt, SuperCall, SwitchCase, SwitchStmt, TaggedTemplate, TemplateLiteral,
+    TryStmt, UnaryOp,
 };
 use crate::error::{SourceError, SourceErrorKind};
-use crate::lexer::{Kw, Lexer, P, Tok, Token};
+use crate::lexer::{Kw, Lexer, P, TemplateChunk, Tok, Token};
 use crate::string::number_to_string;
 
 /// Native-stack budget for one recursive parse or compile, measured from its entry point.
@@ -385,6 +386,45 @@ impl<'a> Parser<'a> {
             quasis,
             substitutions,
         })))
+    }
+
+    /// A tagged template after its tag, which is the current token's backtick.
+    fn tagged_template(&mut self, tag: Expr) -> Result<Expr, SourceError> {
+        let mut cooked = Vec::new();
+        let mut raw = Vec::new();
+        let mut substitutions = Vec::new();
+        let mut opening = self.current().clone();
+        loop {
+            let (chunk_cooked, chunk_raw, tail) = self.tagged_chunk(&opening)?;
+            cooked.push(chunk_cooked.map(|units| -> Rc<[u16]> { units.into() }));
+            raw.push(Rc::from(chunk_raw));
+            if tail {
+                break;
+            }
+            substitutions.push(self.expression(true)?);
+            if !self.at_punct(P::RBrace) {
+                return Err(self.syntax("expected '}' in template literal"));
+            }
+            opening = self.current().clone();
+        }
+        Ok(Expr::TaggedTemplate(Box::new(TaggedTemplate {
+            tag,
+            cooked,
+            raw,
+            substitutions,
+        })))
+    }
+
+    /// Scans a chunk of a tagged template after `after`, as `template_chunk` does for an untagged one.
+    fn tagged_chunk(&mut self, after: &Token) -> Result<TemplateChunk, SourceError> {
+        self.ahead.clear();
+        self.lex_error = None;
+        self.lexer
+            .reset_to(after.start + 1, after.line, after.column + 1);
+        let chunk = self.lexer.scan_tagged_template()?;
+        self.exhausted = false;
+        self.fill(1);
+        Ok(chunk)
     }
 
     /// Scans the chunk after `after`, a backtick or a closing brace, and leaves the token after
@@ -1477,7 +1517,9 @@ impl<'a> Parser<'a> {
                     }));
                 }
                 Tok::Punct(P::QuestionDot) => return Err(self.unsupported("optional chaining")),
-                Tok::Punct(P::Backtick) => return Err(self.unsupported("tagged templates")),
+                Tok::Punct(P::Backtick) => {
+                    expr = self.tagged_template(expr)?;
+                }
                 _ => return Ok(expr),
             }
         }
@@ -2114,7 +2156,8 @@ mod tests {
         parse("class A { constructor() {} static m() {} get g() { return 1; } }")
             .expect("class members");
         parse("for (let [a] of b) {}").expect("destructuring for-of binding");
-        for source in ["with (a) {}", "f`t`", "for (let [a] = [1] of b) {}", "a?.b"] {
+        parse("f`t${1}`").expect("tagged template");
+        for source in ["with (a) {}", "for (let [a] = [1] of b) {}", "a?.b"] {
             let error = parse(source).expect_err(source);
             assert_eq!(error.kind, SourceErrorKind::Unsupported, "{source}");
         }

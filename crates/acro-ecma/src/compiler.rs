@@ -685,6 +685,8 @@ struct FnState {
     new_target_reg: Option<u16>,
     /// Whether this is a derived class constructor, whose `this` `super(...)` binds.
     derived: bool,
+    /// The tagged template sites of this function, indexed by `TemplateObject`.
+    templates: Vec<crate::bytecode::TemplateSite>,
     instrs: Vec<Instr>,
     constants: Vec<Constant>,
     number_constants: FastMap<u64, u16>,
@@ -851,6 +853,7 @@ impl Compiler<'_> {
             home_reg: None,
             new_target_reg: None,
             derived: false,
+            templates: Vec::new(),
             instrs: Vec::new(),
             constants: Vec::new(),
             number_constants: FastMap::default(),
@@ -895,6 +898,7 @@ impl Compiler<'_> {
             rest_reg: state.rest_reg,
             home_reg: state.home_reg,
             new_target_reg: state.new_target_reg,
+            templates: state.templates,
             ic_count: state.ic_count,
             is_arrow,
             is_generator,

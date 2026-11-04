@@ -10,10 +10,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use crate::bigint::{NumericOp, NumericUnary};
-use crate::bytecode::{Code, Compare, Handler, Instr};
+use crate::bytecode::{Code, Compare, Handler, Instr, TemplateSite};
 use crate::error::InterruptReason;
 use crate::heap::{Atom, Fault, Heap, Kind, NO_OBJECT, Roots};
 use crate::ops::{Key, PropertyDescriptor};
+use crate::string::JsStr;
 use crate::value::{ObjRef, Value};
 
 /// Ticks between deadline/termination checks; each back-edge and call is one tick.
@@ -291,6 +292,8 @@ pub struct Vm {
     pub(crate) gc_inhibit: u32,
     /// Receivers of active Array.prototype.join calls (circular-array guard).
     pub joining: Vec<ObjRef>,
+    /// The template object of each tagged template site that has run, by site id.
+    pub(crate) template_objects: std::collections::HashMap<u32, ObjRef>,
     /// The `new.target` of the built-in that runs, undefined for a call. Restored by `call_native`.
     pub(crate) native_new_target: Value,
     /// The patterns of RegExp objects, by the index a RegExp object's kind holds.
@@ -313,6 +316,7 @@ struct VmRoots<'a> {
     common_strings: &'a mut [(&'static str, Value)],
     stack: &'a mut [Value],
     joining: &'a mut [ObjRef],
+    template_objects: &'a mut std::collections::HashMap<u32, ObjRef>,
     frames: &'a mut [Frame],
     realm: &'a mut Realm,
     exception: &'a mut Value,
@@ -364,6 +368,13 @@ impl Roots for VmRoots<'_> {
             visitor(value);
         }
         for handle in self.joining.iter_mut() {
+            let mut value = Value::object(*handle);
+            visitor(&mut value);
+            if let Some(object) = value.as_object() {
+                *handle = object;
+            }
+        }
+        for handle in self.template_objects.values_mut() {
             let mut value = Value::object(*handle);
             visitor(&mut value);
             if let Some(object) = value.as_object() {
@@ -477,6 +488,7 @@ impl Vm {
             native_depth: 0,
             gc_inhibit: 0,
             joining: Vec::new(),
+            template_objects: std::collections::HashMap::new(),
             native_new_target: Value::UNDEFINED,
             regexp_entries: Vec::new(),
             regexp_lookup: std::collections::HashMap::new(),
@@ -493,6 +505,7 @@ impl Vm {
                 rest_reg: None,
                 home_reg: None,
                 new_target_reg: None,
+                templates: Box::default(),
                 is_arrow: false,
                 is_generator: false,
                 is_async: false,
@@ -699,6 +712,7 @@ impl Vm {
             common_strings: &mut self.common_strings,
             stack: &mut self.stack,
             joining: &mut self.joining,
+            template_objects: &mut self.template_objects,
             frames: &mut self.frames,
             realm: &mut self.realm,
             exception: &mut self.exception,
@@ -1113,6 +1127,36 @@ impl Vm {
 
     /// The object that `new` allocates for a base constructor. Its prototype is the `prototype`
     /// of `new_target`, falling back to `Object.prototype`.
+    /// The template object of a tagged template site: a frozen array of its cooked strings, whose
+    /// `raw` property is a frozen array of the raw strings. A cooked string with an invalid escape
+    /// is undefined. The object is kept for the site.
+    fn make_template_object(&mut self, id: u32, site: &TemplateSite) -> VmResult<Value> {
+        let mut raw = Vec::with_capacity(site.raw.len());
+        for units in &site.raw {
+            raw.push(self.alloc_string_value(JsStr::from_units(units))?);
+        }
+        let raw = crate::builtins::array_of_values(self, &raw)?;
+        let mut cooked = Vec::with_capacity(site.cooked.len());
+        for units in &site.cooked {
+            cooked.push(match units {
+                Some(units) => self.alloc_string_value(JsStr::from_units(units))?,
+                None => Value::UNDEFINED,
+            });
+        }
+        let template = crate::builtins::array_of_values(self, &cooked)?;
+        let (Some(template_object), Some(raw_object)) = (template.as_object(), raw.as_object())
+        else {
+            return Err(Exn::Internal("template objects"));
+        };
+        let raw_key = self.heap.intern_str("raw")?;
+        self.heap
+            .add_property_with(template_object, raw_key, raw, 0)?;
+        crate::builtins::set_integrity_level(self, raw_object, true)?;
+        crate::builtins::set_integrity_level(self, template_object, true)?;
+        self.template_objects.insert(id, template_object);
+        Ok(template)
+    }
+
     pub(crate) fn construct_receiver(&mut self, new_target: Value) -> VmResult<Value> {
         let proto = self.get_named_uncached(new_target, crate::heap::names::PROTOTYPE)?;
         let proto = if proto.as_object().is_some() {
@@ -1511,6 +1555,23 @@ impl Vm {
                 Instr::StaEnv { depth, slot } => {
                     let env = tri!(self.env_at(depth));
                     tri!(self.heap.env_set(env, slot, acc).map_err(Exn::from));
+                }
+                Instr::TemplateObject(index) => {
+                    save_pc!();
+                    let site = tri!(
+                        code.templates
+                            .get(usize::from(index))
+                            .ok_or(Exn::Internal("bad template site"))
+                    );
+                    let id = site.id;
+                    let cached = self.template_objects.get(&id).copied();
+                    acc = match cached {
+                        Some(object) => Value::object(object),
+                        None => {
+                            let site = site.clone();
+                            tri!(self.make_template_object(id, &site))
+                        }
+                    };
                 }
                 Instr::ThrowIfHole(name) => {
                     if acc.is_hole() {

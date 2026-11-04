@@ -4624,6 +4624,35 @@ fn array_iterators_and_freeze_follow_resizable_typed_arrays() {
 }
 
 #[test]
+fn tagged_templates_pass_cooked_and_raw_strings_and_cache_their_object() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval("function tag(s, ...v) { return s.join('|') + ':' + s.raw.join('|') + ':' + v.join(','); } tag`a${1}b${2}c`")
+            .expect("cooked, raw and substitutions"),
+        Completion::String("a|b|c:a|b|c:1,2".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("function f(s) { return s; } var a = []; for (var i = 0; i < 2; i++) a.push(f`x`); [a[0] === a[1], Object.isFrozen(a[0]), Object.isFrozen(a[0].raw)].join(',')")
+            .expect("one template object per site"),
+        Completion::String("true,true,true".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("function f(s) { return s[0] === undefined && s.raw[0] === '\\\\unicode'; } f`\\unicode`")
+            .expect("invalid escapes have an undefined cooked string"),
+        Completion::Bool(true)
+    );
+    assert_eq!(
+        runtime
+            .eval("String.raw`\\\\\r\n\\\n${1 + 1}`")
+            .expect("raw line terminators"),
+        Completion::String("\\\\\n\\\n2".into())
+    );
+}
+
+#[test]
 fn array_length_converts_its_value_twice_and_respects_a_read_only_length() {
     let mut runtime = runtime();
     assert_eq!(
