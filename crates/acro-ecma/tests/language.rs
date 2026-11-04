@@ -3391,6 +3391,16 @@ fn object_assign_wraps_primitives_and_copies_string_indices() {
 }
 
 #[test]
+fn array_fill_boxes_its_receiver_and_throws_on_a_frozen_array() {
+    assert_eq!(
+        text("String(Array.prototype.fill.call(true) instanceof Boolean)"),
+        "true"
+    );
+    assert_eq!(thrown("Object.freeze([1, 2]).fill(0)").0, "TypeError");
+    assert_eq!(text("[1, 2, 3].fill(9, 1).join()"), "1,9,9");
+}
+
+#[test]
 fn object_value_of_and_regexp_search_arguments() {
     assert_eq!(
         thrown("Object.prototype.valueOf.call(undefined)").0,

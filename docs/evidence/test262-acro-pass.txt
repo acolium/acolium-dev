@@ -542,6 +542,7 @@ test/built-ins/Array/prototype/every/name.js
 test/built-ins/Array/prototype/every/not-a-constructor.js
 test/built-ins/Array/prototype/every/prop-desc.js
 test/built-ins/Array/prototype/exotic-array.js
+test/built-ins/Array/prototype/fill/call-with-boolean.js
 test/built-ins/Array/prototype/fill/coerced-indexes.js
 test/built-ins/Array/prototype/fill/fill-values-custom-start-and-end.js
 test/built-ins/Array/prototype/fill/fill-values-relative-end.js

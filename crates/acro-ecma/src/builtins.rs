@@ -5535,6 +5535,7 @@ pub fn call_native(
             Ok(Value::bool(true))
         }
         Native::ArrayFill => {
+            let this = array_receiver(vm, this)?;
             let length = array_index_length(vm, this)?;
             let start = relative_index(number_arg(vm, args, 1)?, length as usize);
             let end = if arg(args, 2) == Value::UNDEFINED {
@@ -5546,7 +5547,7 @@ pub fn call_native(
             let mut work = Work::new();
             for index in start..end {
                 work.add(vm, 1)?;
-                vm.set_keyed(this, Value::number(index as f64), value)?;
+                vm.set_keyed_throwing(this, Value::number(index as f64), value)?;
             }
             work.finish(vm)?;
             Ok(this)
