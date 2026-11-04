@@ -3442,3 +3442,32 @@ The prior handover at `571b4a9` recorded the completed resumable `acro-script` j
 This historical target is complete. `a536dd8` added generation/revision-tagged `Document` snapshots with logical limits and latest-only publication. Its fresh GPT-6 Luna High review found that simultaneous captures could clone multiple full documents; `978d628` added a per-mailbox in-flight reservation and retry outcome. The correction review found no actionable issues and passed the exact diff check. `2709cfa` connected snapshot consumption to the render owner; later worker, wake-route and fixture integration commits connected the live demo. The worker publishes after task microtasks, and the owner applies snapshots through full style/layout/paint; no incremental-render claim is made.
 
 At `978d628`, focused browser tests passed 32 unit tests, 10 URL tests and 12 stylesheet-reference tests. The workspace check, strict Clippy, formatting and local policy gates passed. The demo-consumer integration passed 22 example tests, the full workspace gate and `render-smoke.sh`; its fresh review found no actionable issues. Later handover sections above record worker wake and fixture integration evidence. Snapshot copies remain full-document clones: logical DOM caps do not bound allocator capacity, RSS, clone latency or consumer-held copies, and pending intermediate revisions may coalesce. External-page scripts remain disabled. Continue from the current [NEXT_AGENT_PLAN.md](NEXT_AGENT_PLAN.md).
+
+## Superseded checkpoint — 2026-11-04, accessibility role snapshot
+
+Archived from the active handover before the `aria-labelledby` implementation follow-up. The copied handover named `943b70160ff66bf6c3af402c34823884fc178d7e` as latest source, although the actual source head had advanced to `f8f8107f53efbbbc76ee71940ce35d947c6d6187`. The old source-head field is retained below as written to preserve provenance; this checkpoint is superseded by the current [NEXT_AGENT_PLAN.md](NEXT_AGENT_PLAN.md).
+
+### Repository state
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`.
+- The copied handover identified `943b70160ff66bf6c3af402c34823884fc178d7e` (`interaction: recognize scoped section roles`), parent `029e924b539272f00c3a3e4934c767d22602950b`, as latest. This was stale by the time the handover was archived.
+- Preserve the user-owned `.gitignore` change and untracked `latest_code_20261030a.zip` and `reference/`.
+- `.github/workflows/` remains absent. No push or pull request was created.
+
+### Static-review disposition
+
+Items 1–9 were rechecked against the source then believed current. The owner-focus module held bounded FIFO queues with mixed-producer, saturation, stale-result and deactivation coverage. Shaped-range mapping failures used original-text identity fallback with malformed, empty, mid-codepoint, out-of-range and ligature-expanded tests. The six public `TextTransform` variants were unchanged while `TextTransformComponents` composed case, width and kana. Transform budget fallback was deterministic and counted. Final_Sigma context crossed adjacent CSS-visible inline text resources with bounded work and flow-boundary resets. Collapsed-gap adjacency used numeric equality, with signed-zero and one-ULP tests. The handover archive existed, focus/input queue logic had been extracted from `interactive_demo.rs`, and live native acceptance remained unavailable.
+
+The focus test had a prior 20-run failure at iteration 4, then passed 50/50 after the FIFO dispatch-result barrier. In the 2026-11-04 follow-up, the copied handover recorded a focused pass, a full 302-test example-suite pass, one zero-test `--exact` filter, one deactivation-filter invocation without a captured result, and a subsequent exact deactivation run passing 1/1. Those outcomes and the initial failure remain part of the record; a later pass does not erase a failure.
+
+The copied native-acceptance note said CUA listed `Acrolium Preview` (`dev.acrolium.preview`) as stopped and then running; app and `dev.acrolium.native-render` bindings timed out. A direct launch remained alive with LaunchServices/HIServices-XPC connection errors, while CUA exposed no inspectable surface. It therefore did not establish that the application could not launch. No native pointer/keyboard, accessibility-tree, VoiceOver or clipboard acceptance was obtained; Windows/Linux runtime acceptance remained open.
+
+### Accessibility snapshot slice
+
+The earlier handover described commits `6ab670072fea3683c12c6e302c27388757a21fe3`, `ba0138e93cd2a54be74bfe8630c04809c6a4e058`, `411e4b34c06ca3ba487853ad334548e95f9f0ebc`, `029e924b539272f00c3a3e4934c767d22602950b` and `943b70160ff66bf6c3af402c34823884fc178d7e` as a bounded link/control snapshot with role and presentational-role review fixes. It reported exact review of `943b7016` ACCEPTED, after earlier reviews found missing `separator`, `slider`, `spinbutton`, draft `image`, `sectionfooter` and `sectionheader` roles. Its documentation pointed to [accessibility snapshot evidence](../evidence/accessibility-snapshot.md), [render pipeline](../architecture/03-render-pipeline.md) and [testing strategy](../testing/00-testing-strategy.md).
+
+The old handover reported 5/5 focused tests, 90/90 interaction tests, and a full gate before the final role correction; that full gate had not been rerun after the correction. It marked accessible-name IDREF computation, a hierarchical tree, full ARIA mapping and native accessibility as open. The subsequent `aria-labelledby` follow-up and its current test counts are recorded in the active plan, not here.
+
+### Stop reason and limits
+
+The copied checkpoint stopped because native acceptance could not be obtained, kept the broad CSS 3.0 / ES2026 / user-interactivity objective active, and named bounded `aria-labelledby` computation as its next target. Its older Final_Sigma characterization had no matched baseline and supported no performance claim. Do not use this superseded target or its verification counts as current status.

@@ -1,56 +1,47 @@
 # Next Agent Plan
 
-## Repository state
+## Current checkpoint
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`.
-- Source commit: `88cfda41c9d7e438287489953cbdfe8ca22bf035` (`layout: extend final sigma across inline text`), accepted by GPT-6 Luna High with no actionable findings. The prior handover commit `666c3acf5a319f3a490827feacb195047fd580d8` was reviewed with two documentation findings; this revision records the PR search and concrete next-target inspection steps. Record this correction commit's SHA and review in the next handover update.
-- Read-only search on 2026-11-03 found no existing PR for `acolium:codex/product-readiness-css-js-2026-10-23`. This session created no PR and did not push.
-- Preserve the user-owned `.gitignore` modification and untracked `latest_code_20261030a.zip` and `reference/`.
-- `.github/workflows/` remains absent. Prior handover sections and their rerun chronology are preserved in [NEXT_AGENT_PLAN.archive.md](NEXT_AGENT_PLAN.archive.md).
+- Latest source commit: `f8f8107f53efbbbc76ee71940ce35d947c6d6187` (`accessibility: deduplicate nested name references`), parent `ba7ca5571817685221c9283301ff6946b4412eef`. Exact-SHA GPT-6 Luna High review: ACCEPT; no tests run by reviewer. Local tests and the full gate are recorded below.
+- Preserve the user-owned `.gitignore` change and untracked `latest_code_20261030a.zip` and `reference/`. `.github/workflows/` remains absent. No push or pull request was created.
+- Superseded handovers and their provenance remain in [NEXT_AGENT_PLAN.archive.md](NEXT_AGENT_PLAN.archive.md); this file is the active checkpoint.
 
-## Target and disposition
+## Third-party static-review findings
 
-Investigated all ten third-party static-review items against the committed tree, reconciled the existing work, and completed the remaining Final_Sigma context slice. Items 1–9 are implemented and covered; item 10's live native acceptance remains unavailable in this environment. This does not establish overall CSS 3.0, ES2026 or browser readiness.
+Findings 1–9 were rechecked against the committed tree and addressed with deterministic coverage:
 
-1. Focus transitions use bounded production FIFO queues in `crates/acro-platform-macos/src/owner_focus.rs`. Tests cover mixed producers, saturation, stale results and window deactivation while pointer work is pending. The queue no longer lives in the large example.
-2. Shaped-range mapping falls back to original-text identity before flow output changes. Tests cover malformed, empty, mid-codepoint, out-of-range and ligature-expanded ranges.
-3. The six public `TextTransform` variants remain intact; `TextTransformComponents` composes case, width and full-size-kana without a variant per combination. Lowercase/full-size-kana uses the shared pipeline.
-4. Changed resources that exceed the 16 MiB rendered-resource collection or other transform budgets deterministically use original text. `transform_budget_fallback_count()` exposes a bounded diagnostic.
-5. Commit `88cfda41` adds bounded Unicode 17 Final_Sigma edge context across inline DOM text resources. The iterative pass skips `display:none` and out-of-flow subtrees, resets at block/flex-item and supported atomic-inline boundaries, counts source text even when its own transform is `none`, and preserves per-resource source/rendered/crosswalk ownership. Tests cover split/joined resources, both context directions, overlapping `Cased`/`Case_Ignorable`, hidden/out-of-flow text, `<br>`, and flow boundaries. Atomic handling follows the currently supported tag set; update it with future replaced-element support. See [CSS text-transform evidence](../evidence/css-text-transform.md).
-6. Collapsed-gap adjacency uses numeric exact coordinate equality; signed zero merges and a one-ULP boundary remains distinct under deterministic tests.
-7. The earlier `pointer_focus_waits_for_transition_result_before_replaying_input` failure was traced to treating a wake as task completion. A FIFO dispatch-result barrier now waits for the correlated result; after the change the test passed 50/50 repetitions. The complete prior failure/rerun chronology is in the archive.
-8. Superseded handovers are archived with provenance and links; this current plan is the concise active checkpoint.
-9. Queue and deferred-input logic is extracted to the production owner-focus module with deterministic saturation/reordering/deactivation coverage.
-10. No live native pointer, keyboard, accessibility-tree, VoiceOver or clipboard acceptance was obtained. Earlier attempts to bind `Acrolium Preview` (`dev.acrolium.preview`) timed out twice; name lookup was invalid, selecting `target/AcroliumPreview.app` timed out, and LaunchServices `open -n` failed with `-10822`. Command-line interaction verification does not expose a native window or accessibility tree. Windows/Linux verification also remains open.
+1. Focus transitions use bounded FIFO queues in `crates/acro-platform-macos/src/owner_focus.rs`, extracted from `interactive_demo.rs`. Tests cover mixed producers, saturation, reordering, stale results and window deactivation while a transition is pending.
+2. Shaped-range mapping failure uses original-text identity fallback before flow output changes. Tests cover malformed, empty, mid-codepoint, out-of-range and ligature-expanded ranges.
+3. The six public `TextTransform` variants remain intact. `TextTransformComponents` composes case, width and kana, including lowercase/full-size-kana, without a variant per combination.
+4. Transform-budget exhaustion, including the 16 MiB rendered-resource cap, deterministically falls back to original text and increments the bounded `transform_budget_fallback_count()` diagnostic.
+5. Final_Sigma context crosses adjacent CSS-visible inline DOM text resources with bounded traversal and resets at supported flow/atomic boundaries. Split/joined text, hidden/out-of-flow nodes, case-ignorable context, `<br>`, block and flex-item boundaries have regressions.
+6. Collapsed-gap adjacency uses numeric coordinate equality. Deterministic tests cover signed zero and a one-ULP separation.
+7. `pointer_focus_waits_for_transition_result_before_replaying_input` exposed a test shutdown race: its callback notification preceded worker task completion. A FIFO dispatch-result barrier fixed the cause. Full rerun chronology is below; earlier failures remain recorded in the archive.
+8. Superseded handover sections are archived with provenance in [NEXT_AGENT_PLAN.archive.md](NEXT_AGENT_PLAN.archive.md); relative links were audited. This active handover is concise.
+9. Focus/input queue logic is in the production owner-focus module with deterministic saturation and deactivation tests; the example no longer owns that queue.
+10. Native acceptance remains unavailable. CUA initially listed Acrolium and `AcroliumPreview` as stopped. `cargo run -p acro-platform-macos --example interactive_demo` remained alive but logged LaunchServices/HIServices-XPC invalid-connection errors; CUA exposed no inspectable surface, `getApp(path)` returned `Invalid app`, and the process was stopped with Ctrl-C. Earlier binding by `dev.acrolium.preview` and `dev.acrolium.native-render` timed out. These observations do not prove the app cannot launch. No live native pointer or keyboard event delivery, accessibility-tree capture, VoiceOver, or clipboard acceptance was obtained. Windows/Linux runtime acceptance is also open.
 
-## Commits and verification
+## Accessibility snapshot follow-up
 
-- `88cfda41c9d7e438287489953cbdfe8ca22bf035` — `layout: extend final sigma across inline text`; exact-SHA GPT-6 Luna High review: ACCEPT, no actionable findings.
-- `666c3acf5a319f3a490827feacb195047fd580d8` — `docs: record static review remediation handover`; exact review requested the dated existing-PR search and concrete first-inspection guidance, corrected here.
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 ./scripts/check-local.sh` initially failed once in `listbox_tab_keyboard_and_pointer_updates_reach_checked_paint` after 301/302 example tests, timing out at the synthetic “worker snapshot wakes the owner” wait. An initial `--exact` filter selected zero tests. The corrected focused test passed 1/1; the complete example suite then passed 302/302. A second full local gate exited 0 in 5m46s: workspace check, unit/doc tests, 302 interactive-demo tests, 2 native-render tests and strict all-target Clippy all passed. The timeout was not reproduced; no test workaround was added.
-- The existing pointer-focus failure chronology and all earlier queue/snapshot reruns remain recorded in the archive. Do not infer that one later passing run erased an earlier failure.
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo bench -p acro-layout --bench final_sigma_context` measured a 295.347 µs median per layout on a 2,649-byte, 394-node split-inline workload; reported context capacity was 2,458 bytes. This is a single synthetic characterization with no matched baseline, allocation profile or RSS measurement; no performance improvement is claimed.
-- `cargo fmt --all`, `git diff --check`, and `./scripts/assert-no-ci.sh` passed. The no-CI guard reported no hosted CI configuration.
-- No native window/input or accessibility acceptance was performed. Prior evidence has ten native-render pixel baselines and render-smoke traces; they do not replace live input checks.
+The bounded link/control snapshot's `aria-labelledby` work is in commits `8863ec86662346aab4f505a99790d1aa0c7f6ae4`, `ba7ca5571817685221c9283301ff6946b4412eef` and `f8f8107f53efbbbc76ee71940ce35d947c6d6187`. The first two exact reviews identified missing nested naming, hidden-subtree context and whole-name target deduplication. The final commit fixes those issues: ordered IDREF targets are deduplicated across one name computation, each independent computation clears its set, and hidden referenced context propagates through nested fallback. The final exact-SHA review accepted the change. The target set is bounded by the shared name-node budget and recursion by the reference-depth cap.
 
-## Before/after and limits
+The snapshot remains a bounded platform-neutral projection, not a hierarchical accessibility tree or native bridge. CSS-hidden referenced content cannot be separated from off-screen/unrendered content without a computed-style visibility map. See [snapshot evidence](../evidence/accessibility-snapshot.md), [render architecture](../architecture/03-render-pipeline.md) and [testing strategy](../testing/00-testing-strategy.md).
 
-- Split inline text resources now choose Final_Sigma the same as the joined source stream for the covered CSS-visible inline boundaries, while source offsets, selection and copy remain resource-local.
-- Transform budget fallback is observable and deterministic; the public transform enum remains source-compatible.
-- The context benchmark is not a before/after comparison. Full Unicode casing, `capitalize`, complete CSS Text conformance, an accessibility tree/platform bridge, physical macOS input and Windows/Linux behavior remain open.
+## Verification and before/after
 
-## Why this checkpoint stops
+- After the final source change, `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo test -p acro-interaction accessibility::tests` passed 9/9. The full local gate `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 ./scripts/check-local.sh` exited 0 on the exact source tree: workspace check and tests, 95 interaction tests, 302 interactive-demo tests, 2 native-render example tests, strict all-target Clippy, formatting and the no-CI guard passed. One environment-gated live HTTPS test was ignored. The reviewer did not run tests.
+- The focus-test chronology: one focused pass preceded a 20-run stress loop that failed at iteration 4 on shutdown; after the FIFO completion barrier, 50/50 repetitions passed. In this follow-up, one `--exact` filter selected zero tests and is not a pass; a correctly qualified focused run passed 1/1. One deactivation-filter invocation yielded without a captured result, so it is not counted as a pass; the next exact filtered run passed 1/1. The focus test also passed in the completed 302-test example suites, including the latest full gate. Preserve all observations; a later pass does not erase an earlier failure.
+- Focused tests for the other findings and formatting/diff/no-CI checks passed. No benchmark was run for this work, so no performance claim is made. The older Final_Sigma characterization has no matched baseline and is not evidence of improvement.
+- Before the accessibility follow-up, `aria-labelledby` did not cover nested name sources or shared targets across nested traversals. It now applies bounded ordered traversal, hidden-reference fallback, embedded control values and whole-computation deduplication; the latest 9 focused tests and full gate passed.
 
-The static-review remediation is implemented, exact-reviewed, and green under the full local gate. The native application acceptance route remains inaccessible here. The broader CSS 3.0 / ES2026 / user-interactivity objective stays active; do not mark Acrolium ready.
+## Stop reason and next bounded target
 
-## Next bounded target
+The reported static findings are addressed except native UI acceptance, for which no inspectable application surface was available. Continue the broader CSS 3.0, ES2026 JavaScript and user-interactivity readiness work; do not claim completion. Next, inspect the current roadmap and `crates/acro-script` conformance coverage, then implement one bounded ES2026 runtime behavior that the current engine lacks, with deterministic tests and no external-page script execution. Keep native acceptance explicitly open until a live UI surface can be exercised.
 
-Extend the existing on-demand fragment semantics toward a bounded accessibility tree for supported links and form controls. Start by reading `interaction_semantics` and `semantic_snapshot_exposes_fragment_roles_labels_focus_and_selection` in `crates/acro-interaction/src/lib.rs`, hit-test structures in `crates/acro-scene/src/lib.rs`, text/image labels in `crates/acro-paint/src/lib.rs`, and label/control relations in `crates/acro-dom/src/lib.rs`. Run `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo test -p acro-interaction semantic_snapshot_exposes_fragment_roles_labels_focus_and_selection` before changing behavior. Then add generation-scoped role/name/focus/selection coverage for the bounded link/control subset without putting tree construction on the input hot path. Keep platform-bridge and VoiceOver claims pending until native Preview can be reached.
+## Constraints
 
-## Invariants and release constraints
-
-- Keep original DOM text as the source for script access, selection and copy; preserve malformed-shaper identity fallback and deterministic transform budgets.
-- Keep transform, context, focus-transition and deferred-input storage bounded; preserve FIFO ordering and reject stale results.
-- Do not add unsafe Rust or hosted CI. Do not push or open a PR without explicit authorization.
+- Keep focus, transform, document traversal, name computation and queue storage bounded.
+- Keep `.github/workflows/` absent. Do not push or open a pull request without authorization.
 - Preserve `.gitignore`, `latest_code_20261030a.zip` and `reference/`.
-- Do not infer CSS 3.0, ES2026, native accessibility or full browser readiness from package tests, the local gate, synthetic benchmarks or render pixels.
+- Do not infer complete CSS 3.0, ES2026, native accessibility, comparative performance or production-browser readiness from these results.
