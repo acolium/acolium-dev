@@ -311,6 +311,19 @@ pub enum Instr {
         obj: Reg,
         key: Reg,
     },
+    /// Defines the accumulator as the private method keyed by `key` of `obj`. A method is not
+    /// writable.
+    DefinePrivateMethod {
+        obj: Reg,
+        key: Reg,
+    },
+    /// Adds the accumulator as the getter or the setter of the private accessor keyed by `key`
+    /// of `obj`, keeping the other half when it is already present.
+    DefinePrivateAccessor {
+        obj: Reg,
+        key: Reg,
+        setter: bool,
+    },
     /// Whether the accumulator object has the private member keyed by `key`.
     PrivateIn {
         key: Reg,

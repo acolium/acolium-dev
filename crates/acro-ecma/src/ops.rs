@@ -1894,26 +1894,51 @@ impl Vm {
     /// The private member of `target` keyed by the private name `key`. Its absence is an error.
     pub(crate) fn get_private(&mut self, target: Value, key: Value) -> VmResult<Value> {
         let (object, atom) = self.private_target(target, key, "read")?;
-        match self.heap.get_own(object, atom)? {
-            Some(value) => Ok(value),
-            None => Err(self.throw_error(
+        let record = *self.heap.object(object)?;
+        let Some((slot, attrs)) = self.heap.own_property(&record, atom) else {
+            return Err(self.throw_error(
                 ErrorKind::Type,
                 "Cannot read a private member from an object whose class did not declare it",
-            )),
+            ));
+        };
+        let value = self.heap.slot_value(&record, slot)?;
+        if attrs & ATTR_ACCESSOR != 0 {
+            if self.accessor_functions(value)?.0.is_none() {
+                return Err(self.throw_error(
+                    ErrorKind::Type,
+                    "Cannot read a private accessor that has no getter",
+                ));
+            }
+            return self.call_accessor_getter(target, value);
         }
+        Ok(value)
     }
 
     /// Writes the private member of `target` keyed by `key`, which must already exist.
     pub(crate) fn set_private(&mut self, target: Value, key: Value, value: Value) -> VmResult<()> {
         let (object, atom) = self.private_target(target, key, "write")?;
         let record = *self.heap.object(object)?;
-        match self.heap.own_slot(&record, atom) {
-            Some(slot) => Ok(self.heap.set_slot_value(object, slot, value)?),
-            None => Err(self.throw_error(
+        let Some((slot, attrs)) = self.heap.own_property(&record, atom) else {
+            return Err(self.throw_error(
                 ErrorKind::Type,
                 "Cannot write a private member to an object whose class did not declare it",
-            )),
+            ));
+        };
+        if attrs & ATTR_ACCESSOR != 0 {
+            let accessor = self.heap.slot_value(&record, slot)?;
+            if self.accessor_functions(accessor)?.1.is_none() {
+                return Err(self.throw_error(
+                    ErrorKind::Type,
+                    "Cannot write a private accessor that has no setter",
+                ));
+            }
+            self.call_accessor_setter(target, accessor, value)?;
+            return Ok(());
         }
+        if attrs & ATTR_WRITABLE == 0 {
+            return Err(self.throw_error(ErrorKind::Type, "Cannot assign to a private method"));
+        }
+        Ok(self.heap.set_slot_value(object, slot, value)?)
     }
 
     /// Defines the private member of `target` keyed by `key`, which an object takes only once.
@@ -1933,6 +1958,61 @@ impl Vm {
         }
         self.heap
             .add_property_with(object, atom, value, ATTR_WRITABLE)?;
+        Ok(())
+    }
+
+    /// Defines the private method of `target` keyed by `key`. The method is read-only.
+    pub(crate) fn define_private_method(
+        &mut self,
+        target: Value,
+        key: Value,
+        method: Value,
+    ) -> VmResult<()> {
+        let (object, atom) = self.private_target(target, key, "define")?;
+        let record = *self.heap.object(object)?;
+        if self.heap.own_property(&record, atom).is_some() {
+            return Err(self.throw_error(
+                ErrorKind::Type,
+                "Cannot initialize a private member twice on the same object",
+            ));
+        }
+        self.heap.add_property_with(object, atom, method, 0)?;
+        Ok(())
+    }
+
+    /// Adds the getter, or the setter when `setter` is set, of the private accessor of `target`
+    /// keyed by `key`. An existing accessor keeps its other half.
+    pub(crate) fn define_private_accessor(
+        &mut self,
+        target: Value,
+        key: Value,
+        function: Value,
+        setter: bool,
+    ) -> VmResult<()> {
+        let (object, atom) = self.private_target(target, key, "define")?;
+        let record = *self.heap.object(object)?;
+        let existing = self.heap.own_property(&record, atom);
+        let (get, set) = match existing {
+            Some((slot, _)) => {
+                let accessor = self.heap.slot_value(&record, slot)?;
+                self.accessor_functions(accessor)?
+            }
+            None => (None, None),
+        };
+        let pair = if setter {
+            self.accessor_pair(get, Some(function))?
+        } else {
+            self.accessor_pair(Some(function), set)?
+        };
+        match existing {
+            Some((slot, _)) => self
+                .heap
+                .set_slot_value(object, slot, Value::object(pair))?,
+            None => {
+                self.heap
+                    .add_property_with(object, atom, Value::object(pair), ATTR_ACCESSOR)?;
+            }
+        }
         Ok(())
     }
 

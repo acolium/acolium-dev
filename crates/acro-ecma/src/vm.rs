@@ -2468,6 +2468,18 @@ impl Vm {
                     let key_value = tri!(self.reg(base, key));
                     tri!(self.define_private(target, key_value, acc));
                 }
+                Instr::DefinePrivateMethod { obj, key } => {
+                    save_pc!();
+                    let target = tri!(self.reg(base, obj));
+                    let key_value = tri!(self.reg(base, key));
+                    tri!(self.define_private_method(target, key_value, acc));
+                }
+                Instr::DefinePrivateAccessor { obj, key, setter } => {
+                    save_pc!();
+                    let target = tri!(self.reg(base, obj));
+                    let key_value = tri!(self.reg(base, key));
+                    tri!(self.define_private_accessor(target, key_value, acc, setter));
+                }
                 Instr::PrivateIn { key } => {
                     save_pc!();
                     let key_value = tri!(self.reg(base, key));

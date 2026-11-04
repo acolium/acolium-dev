@@ -9,8 +9,8 @@ use std::rc::Rc;
 use crate::ast::{
     BinOp, Binding, CallExpr, ClassMember, ClassMemberKind, ClassNode, DeclKind, Declarator, Expr,
     FieldKey, ForInStmt, ForInTarget, ForInit, ForStmt, FunctionNode, LogicOp, Name, Pattern, Pos,
-    PropKey, RegExpLiteral, Stmt, SuperCall, SwitchCase, SwitchStmt, TaggedTemplate,
-    TemplateLiteral, TryStmt, UnaryOp, computed_field_name,
+    PrivateElementKind, PropKey, RegExpLiteral, Stmt, SuperCall, SwitchCase, SwitchStmt,
+    TaggedTemplate, TemplateLiteral, TryStmt, UnaryOp, computed_field_name, private_element_name,
 };
 use crate::error::{SourceError, SourceErrorKind};
 use crate::lexer::{Kw, Lexer, P, TemplateChunk, Tok, Token};
@@ -1984,6 +1984,7 @@ impl<'a> Parser<'a> {
         };
         let mut kept = Vec::with_capacity(members.len());
         let mut instance_body = Vec::new();
+        let mut instance_methods = Vec::new();
         let mut static_body = Vec::new();
         let mut computed = 0;
         for mut member in members {
@@ -2007,6 +2008,17 @@ impl<'a> Parser<'a> {
                     }
                     kept.push(member);
                 }
+                ClassMemberKind::Method | ClassMemberKind::Accessor
+                    if !member.is_static && matches!(member.key, PropKey::Private(_)) =>
+                {
+                    if let PropKey::Private(name) = &member.key {
+                        let kind = PrivateElementKind::of(&member.value);
+                        let hidden = private_element_name(kind, name);
+                        let install = (kind, Rc::clone(name), hidden);
+                        instance_methods.push(Stmt::Expr(Expr::InitPrivate(Box::new(install))));
+                    }
+                    kept.push(member);
+                }
                 ClassMemberKind::StaticBlock => {
                     let block = std::mem::replace(&mut member.value, Expr::Hole);
                     static_body.push(Stmt::Expr(Expr::InvokeStatic(Box::new(block))));
@@ -2014,9 +2026,11 @@ impl<'a> Parser<'a> {
                 _ => kept.push(member),
             }
         }
-        let has_instance = !instance_body.is_empty();
+        // Private methods and accessors are installed before any field is initialized.
+        instance_methods.append(&mut instance_body);
+        let has_instance = !instance_methods.is_empty();
         if has_instance {
-            kept.push(initializer(false, instance_body));
+            kept.push(initializer(false, instance_methods));
         }
         if !static_body.is_empty() {
             kept.push(initializer(true, static_body));

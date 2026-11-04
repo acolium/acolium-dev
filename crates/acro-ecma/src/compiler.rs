@@ -341,6 +341,11 @@ impl FreeNames<'_> {
                     self.reference(&Rc::from(THIS));
                     expr.push_children(&mut pending);
                 }
+                Expr::InitPrivate(element) => {
+                    self.reference(&element.1);
+                    self.reference(&element.2);
+                    self.reference(&Rc::from(THIS));
+                }
                 Expr::SuperMember(..) => {
                     self.reference(&Rc::from(HOME));
                     self.reference(&Rc::from(THIS));

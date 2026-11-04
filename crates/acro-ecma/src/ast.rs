@@ -76,6 +76,37 @@ pub enum FieldKey {
     Private(Name),
 }
 
+/// The kind of a private method or accessor, which sets how it is installed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PrivateElementKind {
+    Method,
+    Getter,
+    Setter,
+}
+
+impl PrivateElementKind {
+    /// The kind of a private class member, from its value: an accessor's value is an
+    /// `Expr::Accessor`.
+    #[must_use]
+    pub fn of(value: &Expr) -> Self {
+        match value {
+            Expr::Accessor { setter: true, .. } => Self::Setter,
+            Expr::Accessor { .. } => Self::Getter,
+            _ => Self::Method,
+        }
+    }
+}
+
+/// The hidden binding that holds a private method or accessor until the instance initializer
+/// installs it. The `#` in `name` keeps the binding out of reach of user code.
+pub fn private_element_name(kind: PrivateElementKind, name: &str) -> Name {
+    match kind {
+        PrivateElementKind::Method => Rc::from(format!("%{name}")),
+        PrivateElementKind::Getter => Rc::from(format!("%get{name}")),
+        PrivateElementKind::Setter => Rc::from(format!("%set{name}")),
+    }
+}
+
 /// The hidden binding that holds the key of the `index`th computed field of a class.
 pub fn computed_field_name(index: usize) -> Name {
     Rc::from(format!("%key{index}"))
@@ -165,6 +196,9 @@ pub enum Expr {
     InitField(Box<(FieldKey, Expr)>),
     /// Runs the instance initializer of the class of the running constructor on `this`.
     InitFields,
+    /// Installs the private method or accessor `name` (the first name) on `this`, from the hidden
+    /// binding that holds it (the second name).
+    InitPrivate(Box<(PrivateElementKind, Name, Name)>),
     /// Calls the function with `this` as its receiver, as a static block runs.
     InvokeStatic(Box<Expr>),
     /// `[a, b.c] = value` or `({x} = value)`, which assigns the value to the pattern.
@@ -285,7 +319,7 @@ impl Expr {
             Self::Sloppy(literal) => out.push(literal),
             Self::YieldStar(operand) => out.push(operand),
             Self::PrivateMember(object, _) => out.push(object),
-            Self::PrivateName(_) | Self::InitFields => {}
+            Self::PrivateName(_) | Self::InitFields | Self::InitPrivate(_) => {}
             Self::InitField(field) => out.push(&field.1),
             Self::InvokeStatic(callee) => out.push(callee),
             Self::DestructuringAssign { pattern, value } => {
@@ -383,7 +417,7 @@ impl Expr {
             }
             Self::YieldStar(operand) => take(operand),
             Self::PrivateMember(object, _) => take(object),
-            Self::PrivateName(_) | Self::InitFields => {}
+            Self::PrivateName(_) | Self::InitFields | Self::InitPrivate(_) => {}
             Self::InitField(field) => take(&mut field.1),
             Self::InvokeStatic(callee) => take(callee),
             Self::DestructuringAssign { value, .. } => take(value),

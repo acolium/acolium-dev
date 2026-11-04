@@ -5204,3 +5204,67 @@ fn class_fields_and_private_names_follow_the_specification() {
         "TypeError"
     );
 }
+
+#[test]
+fn private_methods_and_accessors_follow_the_specification() {
+    assert_eq!(
+        text("class A { #m() { return 7 } call() { return this.#m() } }; new A().call()"),
+        "7"
+    );
+    assert_eq!(
+        text("class A { #m() {} static t(o) { return #m in o } }; [A.t(new A()), A.t({})].join()"),
+        "true,false"
+    );
+    assert_eq!(
+        text(
+            "class A { #m() { return this } call() { return this.#m() === this } }; new A().call()"
+        ),
+        "true"
+    );
+    assert_eq!(
+        text("class A { static #s() { return 'sm' } static read() { return A.#s() } }; A.read()"),
+        "sm"
+    );
+    assert_eq!(
+        text("class A { get #x() { return 4 } read() { return this.#x } }; new A().read()"),
+        "4"
+    );
+    assert_eq!(
+        text(
+            "class A { #v = 1; get #x() { return this.#v } set #x(v) { this.#v = v * 2 } go() { this.#x = 5; return this.#x } }; new A().go()"
+        ),
+        "10"
+    );
+    assert_eq!(
+        text("class A { static get #s() { return 'sg' } static read() { return A.#s } }; A.read()"),
+        "sg"
+    );
+    assert_eq!(
+        text(
+            "class A { #n = 0; get #c() { return ++this.#n } bump() { this.#c; return this.#c } }; new A().bump()"
+        ),
+        "2"
+    );
+    assert_eq!(
+        text("class A { #a() { return 'a' } b = this.#a(); }; new A().b"),
+        "a"
+    );
+    assert_eq!(
+        text(
+            "class A { get #x() { return 1 } go() { try { this.#x = 2; return 'no' } catch (e) { return e.name } } }; new A().go()"
+        ),
+        "TypeError"
+    );
+    assert_eq!(
+        text(
+            "class A { #m() {} static w(o) { try { o.#m = 1; return 'no' } catch (e) { return e.name } } }; A.w(new A())"
+        ),
+        "TypeError"
+    );
+    assert_eq!(
+        text(
+            "class A { set #x(v) {} go() { try { return this.#x } catch (e) { return e.name } } }; new A().go()"
+        ),
+        "TypeError"
+    );
+}

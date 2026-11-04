@@ -8,9 +8,10 @@ use super::{
     captured_names, collect_var_names, needs_arguments_object, needs_implicit, too_large,
 };
 use crate::ast::{
-    BinOp, Binding, ClassMemberKind, ClassNode, DeclKind, Declarator, Expr, FieldKey, ForInStmt,
-    ForInTarget, ForInit, FunctionNode, LogicOp, Name, Pattern, Pos, PropKey, Stmt, SuperCall,
-    SwitchStmt, TaggedTemplate, TryStmt, UnaryOp, computed_field_name,
+    BinOp, Binding, ClassMember, ClassMemberKind, ClassNode, DeclKind, Declarator, Expr, FieldKey,
+    ForInStmt, ForInTarget, ForInit, FunctionNode, LogicOp, Name, Pattern, Pos, PrivateElementKind,
+    PropKey, Stmt, SuperCall, SwitchStmt, TaggedTemplate, TryStmt, UnaryOp, computed_field_name,
+    private_element_name,
 };
 use crate::bytecode::{CodeTemplate, Compare, Handler, Instr, Reg, TemplateSite};
 use crate::error::{SourceError, SourceErrorKind};
@@ -178,7 +179,12 @@ impl Compiler<'_> {
             .ok_or_else(|| syntax("class without a constructor", ORIGIN))?;
         let mark = self.f().next_reg;
         let outer_strict = std::mem::replace(&mut self.f().is_strict, true);
-        let mut private_names: Vec<Name> = Vec::new();
+        // A private name's kind bits. A getter and a setter of one placement may share a name.
+        const FIELD: u8 = 1;
+        const METHOD: u8 = 2;
+        const GETTER: u8 = 4;
+        const SETTER: u8 = 8;
+        let mut private_names: Vec<(Name, bool, u8)> = Vec::new();
         let mut decls = vec![Decl::new(
             Rc::from(INITIALIZER),
             BindingKind::Var,
@@ -197,22 +203,44 @@ impl Compiler<'_> {
         for member in &class.members {
             match &member.key {
                 PropKey::Private(name) => {
-                    if member.kind != ClassMemberKind::Field {
-                        return Err(syntax(
-                            "private methods and accessors are not supported yet",
+                    let bit = if member.kind == ClassMemberKind::Field {
+                        FIELD
+                    } else {
+                        match PrivateElementKind::of(&member.value) {
+                            PrivateElementKind::Method => METHOD,
+                            PrivateElementKind::Getter => GETTER,
+                            PrivateElementKind::Setter => SETTER,
+                        }
+                    };
+                    match private_names.iter().position(|(seen, _, _)| seen == name) {
+                        None => {
+                            private_names.push((Rc::clone(name), member.is_static, bit));
+                            decls.push(Decl::new(
+                                Rc::clone(name),
+                                BindingKind::Const,
+                                ORIGIN,
+                                Source::Fresh,
+                            ));
+                        }
+                        Some(index) => {
+                            let entry = &mut private_names[index];
+                            let halves = (entry.2 == GETTER && bit == SETTER)
+                                || (entry.2 == SETTER && bit == GETTER);
+                            if !halves || entry.1 != member.is_static {
+                                return Err(syntax("identifier has already been declared", ORIGIN));
+                            }
+                            entry.2 |= bit;
+                        }
+                    }
+                    if bit != FIELD && !member.is_static {
+                        let kind = PrivateElementKind::of(&member.value);
+                        decls.push(Decl::new(
+                            private_element_name(kind, name),
+                            BindingKind::Const,
                             ORIGIN,
+                            Source::Fresh,
                         ));
                     }
-                    if private_names.contains(name) {
-                        return Err(syntax("identifier has already been declared", ORIGIN));
-                    }
-                    private_names.push(Rc::clone(name));
-                    decls.push(Decl::new(
-                        Rc::clone(name),
-                        BindingKind::Const,
-                        ORIGIN,
-                        Source::Fresh,
-                    ));
                 }
                 PropKey::Computed(_) if member.kind == ClassMemberKind::Field => {
                     decls.push(Decl::new(
@@ -227,7 +255,7 @@ impl Compiler<'_> {
             }
         }
         self.open_scope(decls, ORIGIN)?;
-        for name in &private_names {
+        for (name, _, _) in &private_names {
             self.emit(Instr::NewPrivateName);
             self.store_name(name, ORIGIN, true)?;
         }
@@ -302,6 +330,12 @@ impl Compiler<'_> {
                         ORIGIN,
                     ));
                 }
+                ClassMemberKind::Method | ClassMemberKind::Accessor
+                    if matches!(member.key, PropKey::Private(_)) =>
+                {
+                    self.private_element(member, constructor, prototype)?;
+                    continue;
+                }
                 ClassMemberKind::Method | ClassMemberKind::Accessor => {}
             }
             let target = if member.is_static {
@@ -366,6 +400,61 @@ impl Compiler<'_> {
         self.close_scope();
         self.f().is_strict = outer_strict;
         self.release(mark);
+        Ok(())
+    }
+
+    /// A private method or accessor. A static one is defined on the constructor now. An instance
+    /// one waits in a hidden class binding until the instance initializer installs it.
+    fn private_element(
+        &mut self,
+        member: &ClassMember,
+        constructor: Reg,
+        prototype: Reg,
+    ) -> CResult<()> {
+        let PropKey::Private(name) = &member.key else {
+            return Err(syntax("a private element without a name", ORIGIN));
+        };
+        let kind = PrivateElementKind::of(&member.value);
+        let home = if member.is_static {
+            constructor
+        } else {
+            prototype
+        };
+        match &member.value {
+            Expr::Accessor { function, .. } => {
+                self.expr(&Expr::Function(Rc::clone(function)))?;
+            }
+            value => self.expr(value)?,
+        }
+        let method = self.temp(ORIGIN)?;
+        self.emit(Instr::Star(method));
+        self.emit(Instr::SetHome { func: method, home });
+        if member.is_static {
+            let key = self.temp(ORIGIN)?;
+            self.load_name(name, ORIGIN)?;
+            self.emit(Instr::Star(key));
+            self.emit(Instr::Ldar(method));
+            self.emit(match kind {
+                PrivateElementKind::Method => Instr::DefinePrivateMethod {
+                    obj: constructor,
+                    key,
+                },
+                PrivateElementKind::Getter => Instr::DefinePrivateAccessor {
+                    obj: constructor,
+                    key,
+                    setter: false,
+                },
+                PrivateElementKind::Setter => Instr::DefinePrivateAccessor {
+                    obj: constructor,
+                    key,
+                    setter: true,
+                },
+            });
+        } else {
+            self.emit(Instr::Ldar(method));
+            self.store_name(&private_element_name(kind, name), ORIGIN, true)?;
+        }
+        self.release(method);
         Ok(())
     }
 
@@ -2026,6 +2115,33 @@ impl Compiler<'_> {
                         key: key_reg,
                     });
                 }
+                self.release(this);
+            }
+            Expr::InitPrivate(element) => {
+                let (kind, key, value) = &**element;
+                let this = self.temp(ORIGIN)?;
+                self.load_name(THIS, ORIGIN)?;
+                self.emit(Instr::Star(this));
+                self.load_name(key, ORIGIN)?;
+                let key_reg = self.temp(ORIGIN)?;
+                self.emit(Instr::Star(key_reg));
+                self.load_name(value, ORIGIN)?;
+                self.emit(match kind {
+                    PrivateElementKind::Method => Instr::DefinePrivateMethod {
+                        obj: this,
+                        key: key_reg,
+                    },
+                    PrivateElementKind::Getter => Instr::DefinePrivateAccessor {
+                        obj: this,
+                        key: key_reg,
+                        setter: false,
+                    },
+                    PrivateElementKind::Setter => Instr::DefinePrivateAccessor {
+                        obj: this,
+                        key: key_reg,
+                        setter: true,
+                    },
+                });
                 self.release(this);
             }
             Expr::InitFields => {
