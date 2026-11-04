@@ -4662,3 +4662,20 @@ fn array_length_converts_its_value_twice_and_respects_a_read_only_length() {
         Completion::String("2,true".into())
     );
 }
+
+#[test]
+fn string_methods_hand_regexp_protocols_the_converted_string() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval("var log = []; var sep = { toString() { log.push('sep'); throw new Error('x'); } }; try { 'foo'.split(sep, 0); } catch (e) { log.push(e.message); } var seen; var target = new String('target'); var original = RegExp.prototype[Symbol.search]; RegExp.prototype[Symbol.search] = function (s) { seen = s; return 0; }; target.search('x'); RegExp.prototype[Symbol.search] = original; [log.join(','), typeof seen, seen === 'target'].join('|')")
+            .expect("split converts its separator and search converts its receiver"),
+        Completion::String("sep,x|string|true".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("var seen = []; var o = new String('aa /./giy /./gyi'); 'aa /./iyg'.replaceAll(/./iyg, 'z'); var r = o.replaceAll(new RegExp('.', 'g'), function (m, p, s) { seen.push(typeof s); return 'z'; }); [r, seen[0], RegExp.prototype.toString.call(/a/iyg)].join('|')")
+            .expect("replace calls functions with the string and toString uses canonical flags"),
+        Completion::String("zzzzzzzzzzzzzzzz|string|/a/giy".into())
+    );
+}

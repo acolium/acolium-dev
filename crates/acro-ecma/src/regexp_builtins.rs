@@ -282,7 +282,9 @@ pub fn to_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
     let mut text: Vec<u16> = vec![u16::from(b'/')];
     text.extend_from_slice(&escaped_source(&vm.regexp_entries[index].source));
     text.push(u16::from(b'/'));
-    text.extend_from_slice(&vm.regexp_entries[index].flags);
+    // The flags are read through the `flags` getter, which lists them in the canonical order.
+    let flags = flags_getter(vm, this)?;
+    text.extend(units_of(vm, flags)?);
     string_of(vm, &text)
 }
 
@@ -558,6 +560,12 @@ pub fn symbol_replace(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Valu
             set_last_index(vm, object, advance(&input, end, unicode))?;
         }
     }
+    // A function receives the converted input string, not the value it was given.
+    let input_string = if functional {
+        string_of(vm, &input)?
+    } else {
+        Value::UNDEFINED
+    };
     let mut accumulated: Vec<u16> = Vec::new();
     let mut next_position = 0;
     for captures in &results {
@@ -570,7 +578,7 @@ pub fn symbol_replace(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Valu
                 call_args.push(capture_value(vm, &input, *capture)?);
             }
             call_args.push(Value::number(position as f64));
-            call_args.push(input_value);
+            call_args.push(input_string);
             let groups = groups_object(vm, &compiled, captures, &input)?;
             if !groups.is_undefined() {
                 call_args.push(groups);
@@ -741,12 +749,14 @@ pub fn string_match_like(
             return vm.call_value(function, pattern, &[this]);
         }
     }
+    // The receiver is converted to a string before the RegExp is created and used.
+    let string = vm.coerce_string_value(this)?;
     let proto = vm.realm.regexp_proto;
     let regexp = create(vm, pattern, Value::UNDEFINED, proto)?;
     let Some(function) = get_method(vm, regexp, symbol)? else {
         return Err(vm.throw_error(ErrorKind::Type, "RegExp symbol method is not a function"));
     };
-    vm.call_value(function, regexp, &[this])
+    vm.call_value(function, regexp, &[string])
 }
 
 /// String.prototype.split.
@@ -770,6 +780,8 @@ pub fn string_split(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
     } else {
         to_uint32(vm.coerce_number(limit)?)
     };
+    // The separator is converted even when the limit is zero, as the spec orders it.
+    let needle = units_of(vm, separator)?;
     let array = new_array(vm)?;
     if max == 0 {
         return Ok(Value::object(array));
@@ -779,7 +791,6 @@ pub fn string_split(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
         store_element(vm, array, 0, whole)?;
         return Ok(Value::object(array));
     }
-    let needle = units_of(vm, separator)?;
     let mut count = 0u32;
     if needle.is_empty() {
         for index in 0..input.len().min(max as usize) {
@@ -924,13 +935,14 @@ pub fn string_match_all(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Va
             return vm.call_value(function, pattern, &[this]);
         }
     }
+    let string = vm.coerce_string_value(this)?;
     let proto = vm.realm.regexp_proto;
     let global = vm.alloc_string_value(JsStr::from_str_lossless("g"))?;
     let regexp = create(vm, pattern, global, proto)?;
     let Some(function) = get_method(vm, regexp, names::MATCH_ALL)? else {
         return Err(vm.throw_error(ErrorKind::Type, "RegExp symbol method is not a function"));
     };
-    vm.call_value(function, regexp, &[this])
+    vm.call_value(function, regexp, &[string])
 }
 
 /// RegExp.prototype[Symbol.matchAll]: an iterator over the matches of a copy of this regexp, which
