@@ -974,6 +974,15 @@ impl Vm {
                         "Class constructor cannot be invoked without 'new'",
                     ));
                 }
+                if self
+                    .codes
+                    .get(code as usize)
+                    .is_some_and(|code| code.is_async && code.is_generator)
+                {
+                    return Err(
+                        self.throw_error(ErrorKind::Type, "async generators are not supported yet")
+                    );
+                }
                 let window = self.stack.len();
                 self.stack
                     .try_reserve(args.len() + 1)
@@ -1978,6 +1987,15 @@ impl Vm {
                         ErrorKind::Type,
                         "Class constructor cannot be invoked without 'new'",
                     ));
+                }
+                if self
+                    .codes
+                    .get(code as usize)
+                    .is_some_and(|code| code.is_async && code.is_generator)
+                {
+                    return Err(
+                        self.throw_error(ErrorKind::Type, "async generators are not supported yet")
+                    );
                 }
                 let mut new_object = Value::UNDEFINED;
                 if construct {

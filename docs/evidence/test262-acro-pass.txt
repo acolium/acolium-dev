@@ -6357,6 +6357,7 @@ test/built-ins/Object/seal/object-seal-the-extension-of-o-is-prevented-already.j
 test/built-ins/Object/seal/seal-arrowfunction.js
 test/built-ins/Object/seal/seal-asyncarrowfunction.js
 test/built-ins/Object/seal/seal-asyncfunction.js
+test/built-ins/Object/seal/seal-asyncgeneratorfunction.js
 test/built-ins/Object/seal/seal-boolean-literal.js
 test/built-ins/Object/seal/seal-boolean.js
 test/built-ins/Object/seal/seal-date.js
@@ -7592,6 +7593,7 @@ test/language/statements/switch/cptn-dflt-fall-thru-nrml.js
 test/language/statements/switch/cptn-no-dflt-match-fall-thru-abrupt-empty.js
 test/language/statements/switch/cptn-no-dflt-match-fall-thru-nrml.js
 test/language/statements/switch/scope-lex-async-function.js
+test/language/statements/switch/scope-lex-async-generator.js
 test/language/statements/switch/scope-lex-class.js
 test/language/statements/switch/scope-lex-close-case.js
 test/language/statements/switch/scope-lex-close-dflt.js
@@ -7603,13 +7605,23 @@ test/language/statements/switch/scope-lex-open-dflt.js
 test/language/statements/switch/scope-var-none-case.js
 test/language/statements/switch/scope-var-none-dflt.js
 test/language/statements/switch/syntax/redeclaration/async-function-name-redeclaration-attempt-with-async-function.js
+test/language/statements/switch/syntax/redeclaration/async-function-name-redeclaration-attempt-with-async-generator.js
 test/language/statements/switch/syntax/redeclaration/async-function-name-redeclaration-attempt-with-class.js
 test/language/statements/switch/syntax/redeclaration/async-function-name-redeclaration-attempt-with-const.js
 test/language/statements/switch/syntax/redeclaration/async-function-name-redeclaration-attempt-with-function.js
 test/language/statements/switch/syntax/redeclaration/async-function-name-redeclaration-attempt-with-generator.js
 test/language/statements/switch/syntax/redeclaration/async-function-name-redeclaration-attempt-with-let.js
 test/language/statements/switch/syntax/redeclaration/async-function-name-redeclaration-attempt-with-var.js
+test/language/statements/switch/syntax/redeclaration/async-generator-name-redeclaration-attempt-with-async-function.js
+test/language/statements/switch/syntax/redeclaration/async-generator-name-redeclaration-attempt-with-async-generator.js
+test/language/statements/switch/syntax/redeclaration/async-generator-name-redeclaration-attempt-with-class.js
+test/language/statements/switch/syntax/redeclaration/async-generator-name-redeclaration-attempt-with-const.js
+test/language/statements/switch/syntax/redeclaration/async-generator-name-redeclaration-attempt-with-function.js
+test/language/statements/switch/syntax/redeclaration/async-generator-name-redeclaration-attempt-with-generator.js
+test/language/statements/switch/syntax/redeclaration/async-generator-name-redeclaration-attempt-with-let.js
+test/language/statements/switch/syntax/redeclaration/async-generator-name-redeclaration-attempt-with-var.js
 test/language/statements/switch/syntax/redeclaration/class-name-redeclaration-attempt-with-async-function.js
+test/language/statements/switch/syntax/redeclaration/class-name-redeclaration-attempt-with-async-generator.js
 test/language/statements/switch/syntax/redeclaration/class-name-redeclaration-attempt-with-class.js
 test/language/statements/switch/syntax/redeclaration/class-name-redeclaration-attempt-with-const.js
 test/language/statements/switch/syntax/redeclaration/class-name-redeclaration-attempt-with-function.js
@@ -7617,6 +7629,7 @@ test/language/statements/switch/syntax/redeclaration/class-name-redeclaration-at
 test/language/statements/switch/syntax/redeclaration/class-name-redeclaration-attempt-with-let.js
 test/language/statements/switch/syntax/redeclaration/class-name-redeclaration-attempt-with-var.js
 test/language/statements/switch/syntax/redeclaration/const-name-redeclaration-attempt-with-async-function.js
+test/language/statements/switch/syntax/redeclaration/const-name-redeclaration-attempt-with-async-generator.js
 test/language/statements/switch/syntax/redeclaration/const-name-redeclaration-attempt-with-class.js
 test/language/statements/switch/syntax/redeclaration/const-name-redeclaration-attempt-with-const.js
 test/language/statements/switch/syntax/redeclaration/const-name-redeclaration-attempt-with-function.js
@@ -7624,6 +7637,7 @@ test/language/statements/switch/syntax/redeclaration/const-name-redeclaration-at
 test/language/statements/switch/syntax/redeclaration/const-name-redeclaration-attempt-with-let.js
 test/language/statements/switch/syntax/redeclaration/const-name-redeclaration-attempt-with-var.js
 test/language/statements/switch/syntax/redeclaration/function-name-redeclaration-attempt-with-async-function.js
+test/language/statements/switch/syntax/redeclaration/function-name-redeclaration-attempt-with-async-generator.js
 test/language/statements/switch/syntax/redeclaration/function-name-redeclaration-attempt-with-class.js
 test/language/statements/switch/syntax/redeclaration/function-name-redeclaration-attempt-with-const.js
 test/language/statements/switch/syntax/redeclaration/function-name-redeclaration-attempt-with-function.js
@@ -7631,6 +7645,7 @@ test/language/statements/switch/syntax/redeclaration/function-name-redeclaration
 test/language/statements/switch/syntax/redeclaration/function-name-redeclaration-attempt-with-let.js
 test/language/statements/switch/syntax/redeclaration/function-name-redeclaration-attempt-with-var.js
 test/language/statements/switch/syntax/redeclaration/generator-name-redeclaration-attempt-with-async-function.js
+test/language/statements/switch/syntax/redeclaration/generator-name-redeclaration-attempt-with-async-generator.js
 test/language/statements/switch/syntax/redeclaration/generator-name-redeclaration-attempt-with-class.js
 test/language/statements/switch/syntax/redeclaration/generator-name-redeclaration-attempt-with-const.js
 test/language/statements/switch/syntax/redeclaration/generator-name-redeclaration-attempt-with-function.js
@@ -7638,6 +7653,7 @@ test/language/statements/switch/syntax/redeclaration/generator-name-redeclaratio
 test/language/statements/switch/syntax/redeclaration/generator-name-redeclaration-attempt-with-let.js
 test/language/statements/switch/syntax/redeclaration/generator-name-redeclaration-attempt-with-var.js
 test/language/statements/switch/syntax/redeclaration/let-name-redeclaration-attempt-with-async-function.js
+test/language/statements/switch/syntax/redeclaration/let-name-redeclaration-attempt-with-async-generator.js
 test/language/statements/switch/syntax/redeclaration/let-name-redeclaration-attempt-with-class.js
 test/language/statements/switch/syntax/redeclaration/let-name-redeclaration-attempt-with-const.js
 test/language/statements/switch/syntax/redeclaration/let-name-redeclaration-attempt-with-function.js
@@ -7645,6 +7661,7 @@ test/language/statements/switch/syntax/redeclaration/let-name-redeclaration-atte
 test/language/statements/switch/syntax/redeclaration/let-name-redeclaration-attempt-with-let.js
 test/language/statements/switch/syntax/redeclaration/let-name-redeclaration-attempt-with-var.js
 test/language/statements/switch/syntax/redeclaration/var-name-redeclaration-attempt-with-async-function.js
+test/language/statements/switch/syntax/redeclaration/var-name-redeclaration-attempt-with-async-generator.js
 test/language/statements/switch/syntax/redeclaration/var-name-redeclaration-attempt-with-class.js
 test/language/statements/switch/syntax/redeclaration/var-name-redeclaration-attempt-with-const.js
 test/language/statements/switch/syntax/redeclaration/var-name-redeclaration-attempt-with-function.js

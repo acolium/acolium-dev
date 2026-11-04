@@ -1020,9 +1020,6 @@ impl<'a> Parser<'a> {
         let pos = self.pos();
         self.advance();
         let generator = self.eat_punct(P::Star);
-        if is_async && generator {
-            return Err(self.unsupported("async generators"));
-        }
         let name = match &self.current().tok {
             Tok::Ident(_) => Some(self.identifier()?.0),
             _ if expression => None,
@@ -1685,9 +1682,6 @@ impl<'a> Parser<'a> {
             self.advance();
         }
         let generator = self.eat_punct(P::Star);
-        if is_async && generator {
-            return Err(self.unsupported("async generators"));
-        }
         let key = self.property_key()?;
         if !self.at_punct(P::LParen) {
             return Err(self.unsupported("class fields"));
@@ -1764,9 +1758,6 @@ impl<'a> Parser<'a> {
                 self.advance();
             }
             let generator = self.eat_punct(P::Star);
-            if is_async && generator {
-                return Err(self.unsupported("async generators"));
-            }
             if self.at_punct(P::Ellipsis) {
                 return Err(self.unsupported("object spread"));
             }

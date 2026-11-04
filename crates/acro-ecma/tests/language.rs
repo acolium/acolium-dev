@@ -3292,6 +3292,22 @@ fn functions_have_a_length_that_stops_at_the_first_default() {
 }
 
 #[test]
+fn async_generator_functions_parse_and_redeclare_like_generators() {
+    assert_eq!(text("typeof (async function* g() {})"), "function");
+    assert_eq!(text("var o = { async *m() {} }; typeof o.m"), "function");
+    assert_eq!(
+        text("switch (0) { default: async function* h() {} } 'ok'"),
+        "ok"
+    );
+    assert!(matches!(
+        runtime().eval("switch (0) { case 1: async function* f() {} default: var f }"),
+        Err(EvalError::Source(error)) if error.kind == SourceErrorKind::Syntax
+    ));
+    // Calling one is not supported yet, and the call says so rather than running a sync generator.
+    assert_eq!(thrown("(async function* k() {})()").0, "TypeError");
+}
+
+#[test]
 fn object_value_of_and_regexp_search_arguments() {
     assert_eq!(
         thrown("Object.prototype.valueOf.call(undefined)").0,
