@@ -1586,7 +1586,14 @@ impl Vm {
                 Instr::DeleteKeyed(obj) => {
                     save_pc!();
                     let target = tri!(self.reg(base, obj));
-                    acc = Value::bool(tri!(self.delete_property(target, acc)));
+                    let deleted = tri!(self.delete_property(target, acc));
+                    if !deleted && code.is_strict {
+                        tri!(Err(self.throw_error(
+                            ErrorKind::Type,
+                            "Cannot delete property in strict mode",
+                        )));
+                    }
+                    acc = Value::bool(deleted);
                 }
                 Instr::DeleteGlobal { name } => {
                     save_pc!();

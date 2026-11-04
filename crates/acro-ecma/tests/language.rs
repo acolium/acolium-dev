@@ -3517,6 +3517,26 @@ fn array_to_locale_string_calls_each_element_method() {
 }
 
 #[test]
+fn strict_deletes_throw_and_index_stores_reach_inherited_setters() {
+    assert_eq!(
+        text(
+            "(function () { 'use strict'; var o = Object.seal({ a: 1 }); try { delete o.a; return 'no'; } catch (e) { return e.name; } })()"
+        ),
+        "TypeError"
+    );
+    assert_eq!(
+        text("String((function () { var o = Object.seal({ a: 1 }); return delete o.a; })())"),
+        "false"
+    );
+    assert_eq!(
+        text(
+            "var calls = 0; Object.defineProperty(Array.prototype, '0', { set(v) { calls++; }, configurable: true }); var a = []; a[0] = 5; var r = a.hasOwnProperty(0) + ':' + calls; delete Array.prototype[0]; r"
+        ),
+        "false:1"
+    );
+}
+
+#[test]
 fn object_value_of_and_regexp_search_arguments() {
     assert_eq!(
         thrown("Object.prototype.valueOf.call(undefined)").0,

@@ -1733,6 +1733,19 @@ impl Vm {
                         return self.put_named(target, atom, value, None);
                     }
                 }
+                // An absent own element goes through an inherited setter, or is refused by an
+                // inherited read-only property, before extensibility is considered.
+                if self.heap.element(&record, index)?.is_none() {
+                    if let Some(atom) = self.index_atom(index, false)? {
+                        match self.inherited_property(object, atom)? {
+                            InheritedProperty::Writable => {}
+                            InheritedProperty::ReadOnly => return Ok(false),
+                            InheritedProperty::Accessor(accessor) => {
+                                return self.call_accessor_setter(target, accessor, value);
+                            }
+                        }
+                    }
+                }
                 if record.non_extensible && self.heap.element(&record, index)?.is_none() {
                     // A non-extensible object refuses a new element.
                     return Ok(false);
