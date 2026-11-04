@@ -2808,27 +2808,35 @@ fn reflect_list(vm: &mut Vm, value: Value) -> VmResult<Vec<Value>> {
 }
 
 /// Object.fromEntries over an array-like of [key, value] pairs.
+/// Object.fromEntries: each entry of the iterable defines one property. An error from the entry
+/// closes the iterator, but an error from the iterator itself does not.
 fn object_from_entries(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
-    let entries = array_receiver(vm, arg(args, 0))?;
-    let length = array_index_length(vm, entries)?;
+    let iterator = vm.get_iterator(arg(args, 0))?;
     let proto = Value::object(vm.realm.object_proto);
     let result = vm.heap.alloc_object(proto, Kind::Ordinary)?;
     let mut work = Work::new();
-    for index in 0..length {
+    while let Some(entry) = vm.iterator_step(iterator)? {
         work.add(vm, 1)?;
-        let entry = vm.get_by_key(entries, Key::Index(index))?;
-        if entry.as_object().is_none() {
-            return Err(vm.throw_error(ErrorKind::Type, "Iterator value is not an entry object"));
-        }
-        let key = vm.get_by_key(entry, Key::Index(0))?;
-        let value = vm.get_by_key(entry, Key::Index(1))?;
-        let key = vm.property_key(key, true)?;
-        if !vm.define_property(result, key, data_descriptor(value, ATTR_DEFAULT))? {
-            return Err(vm.throw_error(ErrorKind::Type, "Cannot define property"));
+        if let Err(error) = add_entry(vm, result, entry) {
+            return Err(vm.close_iterator_on_error(iterator, error));
         }
     }
     work.finish(vm)?;
     Ok(Value::object(result))
+}
+
+/// Defines the property that one entry of Object.fromEntries names.
+fn add_entry(vm: &mut Vm, result: ObjRef, entry: Value) -> VmResult<()> {
+    if entry.as_object().is_none() {
+        return Err(vm.throw_error(ErrorKind::Type, "Iterator value is not an entry object"));
+    }
+    let key = vm.get_by_key(entry, Key::Index(0))?;
+    let value = vm.get_by_key(entry, Key::Index(1))?;
+    let key = vm.property_key(key, true)?;
+    if !vm.define_property(result, key, data_descriptor(value, ATTR_DEFAULT))? {
+        return Err(vm.throw_error(ErrorKind::Type, "Cannot define property"));
+    }
+    Ok(())
 }
 
 /// Whether a code unit is JavaScript white space or a line terminator.
@@ -3209,13 +3217,16 @@ fn array_from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
         let mut work = Work::new();
         while let Some(value) = vm.iterator_step(iterator)? {
             work.add(vm, 1)?;
-            let element = if mapper.is_undefined() {
-                value
+            let mapped = if mapper.is_undefined() {
+                Ok(value)
             } else {
                 let position = Value::number(f64::from(count));
-                vm.call_value(mapper, this_arg, &[value, position])?
+                vm.call_value(mapper, this_arg, &[value, position])
             };
-            create_data_index(vm, target, count, element)?;
+            let stored = mapped.and_then(|element| create_data_index(vm, target, count, element));
+            if let Err(error) = stored {
+                return Err(vm.close_iterator_on_error(iterator, error));
+            }
             count += 1;
         }
         work.finish(vm)?;

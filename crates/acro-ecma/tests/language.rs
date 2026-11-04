@@ -3350,6 +3350,37 @@ fn refused_prototype_changes_and_assigns_throw() {
 }
 
 #[test]
+fn object_from_entries_and_array_from_close_the_iterator_on_entry_errors() {
+    assert_eq!(text("Object.fromEntries([['a', 1], ['b', 2]]).b"), "2");
+    assert_eq!(
+        text(
+            "var i = 0; var it = { [Symbol.iterator]() { return { next() { return i++ < 2 ? { done: false, value: ['k' + i, i] } : { done: true }; } }; } }; String(Object.fromEntries(it).k1)"
+        ),
+        "1"
+    );
+    // A null entry closes the iterator. Test262 requires that a non-object result does not, so
+    // that case is checked against the spec rather than node.
+    assert_eq!(
+        text(
+            "(function () { var c = 0; var it = { [Symbol.iterator]() { return { next() { return { done: false, value: null }; }, return() { c++; return {}; } }; } }; try { Object.fromEntries(it); return 'no'; } catch (e) { return e.name + c; } })()"
+        ),
+        "TypeError1"
+    );
+    assert_eq!(
+        text(
+            "(function () { var c = 0; var it = { [Symbol.iterator]() { return { next() { return null; }, return() { c++; return {}; } }; } }; try { Object.fromEntries(it); return 'no'; } catch (e) { return e.name + c; } })()"
+        ),
+        "TypeError0"
+    );
+    assert_eq!(
+        text(
+            "(function () { var c = 0; var it = { [Symbol.iterator]() { return { next() { return { done: false, value: 1 }; }, return() { c++; return {}; } }; } }; try { Array.from(it, function () { throw new RangeError('x'); }); return 'no'; } catch (e) { return e.name + c; } })()"
+        ),
+        "RangeError1"
+    );
+}
+
+#[test]
 fn object_value_of_and_regexp_search_arguments() {
     assert_eq!(
         thrown("Object.prototype.valueOf.call(undefined)").0,

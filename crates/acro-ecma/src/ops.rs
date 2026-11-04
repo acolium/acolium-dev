@@ -1501,6 +1501,25 @@ impl Vm {
     }
 
     /// One step of an iterator: its next value, or `None` once it reports done.
+    /// IteratorClose for a throw completion: calls the iterator's `return` method, then returns the
+    /// error that closed it. The method's own failure does not replace that error, except an
+    /// interrupt, which stops the run.
+    pub fn close_iterator_on_error(&mut self, iterator: Value, error: Exn) -> Exn {
+        let Ok(name) = self.heap.intern_str("return") else {
+            return error;
+        };
+        let Ok(method) = self.get_named_uncached(iterator, name) else {
+            return error;
+        };
+        if !self.is_callable(method) {
+            return error;
+        }
+        match self.call_value(method, iterator, &[]) {
+            Err(Exn::Interrupted(reason)) => Exn::Interrupted(reason),
+            _ => error,
+        }
+    }
+
     pub fn iterator_step(&mut self, iterator: Value) -> VmResult<Option<Value>> {
         let next_name = self.heap.intern_str("next")?;
         let next = self.get_named_uncached(iterator, next_name)?;

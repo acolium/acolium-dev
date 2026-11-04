@@ -55,10 +55,12 @@ test/built-ins/Array/from/iter-cstm-ctor.js
 test/built-ins/Array/from/iter-get-iter-err.js
 test/built-ins/Array/from/iter-get-iter-val-err.js
 test/built-ins/Array/from/iter-map-fn-args.js
+test/built-ins/Array/from/iter-map-fn-err.js
 test/built-ins/Array/from/iter-map-fn-return.js
 test/built-ins/Array/from/iter-map-fn-this-arg.js
 test/built-ins/Array/from/iter-map-fn-this-non-strict.js
 test/built-ins/Array/from/iter-map-fn-this-strict.js
+test/built-ins/Array/from/iter-set-elem-prop-err.js
 test/built-ins/Array/from/iter-set-elem-prop-non-writable.js
 test/built-ins/Array/from/iter-set-elem-prop.js
 test/built-ins/Array/from/iter-set-length-err.js
@@ -5367,6 +5369,16 @@ test/built-ins/Object/freeze/frozen-object-contains-symbol-properties-strict.js
 test/built-ins/Object/freeze/name.js
 test/built-ins/Object/freeze/not-a-constructor.js
 test/built-ins/Object/fromEntries/empty-iterable.js
+test/built-ins/Object/fromEntries/evaluation-order.js
+test/built-ins/Object/fromEntries/iterator-closed-for-null-entry.js
+test/built-ins/Object/fromEntries/iterator-closed-for-string-entry.js
+test/built-ins/Object/fromEntries/iterator-closed-for-throwing-entry-key-accessor.js
+test/built-ins/Object/fromEntries/iterator-closed-for-throwing-entry-key-tostring.js
+test/built-ins/Object/fromEntries/iterator-closed-for-throwing-entry-value-accessor.js
+test/built-ins/Object/fromEntries/iterator-not-closed-for-next-returning-non-object.js
+test/built-ins/Object/fromEntries/iterator-not-closed-for-throwing-done-accessor.js
+test/built-ins/Object/fromEntries/iterator-not-closed-for-throwing-next.js
+test/built-ins/Object/fromEntries/iterator-not-closed-for-uncallable-next.js
 test/built-ins/Object/fromEntries/key-order.js
 test/built-ins/Object/fromEntries/length.js
 test/built-ins/Object/fromEntries/name.js
@@ -5380,6 +5392,7 @@ test/built-ins/Object/fromEntries/string-entry-string-object-succeeds.js
 test/built-ins/Object/fromEntries/supports-symbols.js
 test/built-ins/Object/fromEntries/to-property-key.js
 test/built-ins/Object/fromEntries/uses-define-semantics.js
+test/built-ins/Object/fromEntries/uses-keys-not-iterator.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-0-1.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-1-1.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-1-2.js
