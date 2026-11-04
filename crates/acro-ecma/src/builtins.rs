@@ -301,9 +301,12 @@ pub(crate) enum Native {
     PromiseAllElement,
     PromiseAllSettledFulfilled,
     PromiseAllSettledRejected,
+    ArrayFromAsync,
+    FromAsyncFulfilled,
+    FromAsyncRejected,
 }
 
-const ALL: [Native; 288] = [
+const ALL: [Native; 291] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -592,6 +595,9 @@ const ALL: [Native; 288] = [
     Native::PromiseAllElement,
     Native::PromiseAllSettledFulfilled,
     Native::PromiseAllSettledRejected,
+    Native::ArrayFromAsync,
+    Native::FromAsyncFulfilled,
+    Native::FromAsyncRejected,
 ];
 
 const _: () = {
@@ -890,6 +896,9 @@ fn native_length(native: Native) -> u8 {
         | Native::PromiseAllElement
         | Native::PromiseAllSettledFulfilled
         | Native::PromiseAllSettledRejected
+        | Native::ArrayFromAsync
+        | Native::FromAsyncFulfilled
+        | Native::FromAsyncRejected
         | Native::StringSearch => 1,
     }
 }
@@ -1464,6 +1473,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(array_proto, "with", Native::ArrayWith)?;
     b.method(array_proto, "fill", Native::ArrayFill)?;
     b.method(array_ctor, "of", Native::ArrayOf)?;
+    b.method(array_ctor, "fromAsync", Native::ArrayFromAsync)?;
     // Array.prototype.toString looks up the current `join` method on each call.
     b.method(array_proto, "toString", Native::ArrayToString)?;
 
@@ -3026,7 +3036,12 @@ fn create_result(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
 }
 
 /// CreateDataPropertyOrThrow(target, index, value).
-fn create_data_index(vm: &mut Vm, target: Value, index: u32, value: Value) -> VmResult<()> {
+pub(crate) fn create_data_index(
+    vm: &mut Vm,
+    target: Value,
+    index: u32,
+    value: Value,
+) -> VmResult<()> {
     let object = target
         .as_object()
         .ok_or(Exn::Internal("array result object"))?;
@@ -3514,7 +3529,7 @@ fn delete_index(vm: &mut Vm, target: Value, index: u32) -> VmResult<()> {
 }
 
 /// Set(O, "length", length, true) for the generic Array methods.
-fn set_length(vm: &mut Vm, target: Value, length: u32) -> VmResult<()> {
+pub(crate) fn set_length(vm: &mut Vm, target: Value, length: u32) -> VmResult<()> {
     if length_is_read_only(vm, target)? {
         return Err(vm.throw_error(
             ErrorKind::Type,
@@ -3606,7 +3621,7 @@ fn code_units_match(haystack: &JsStr, needle: &JsStr, offset: usize) -> bool {
 
 /// LengthOfArrayLike for staged indexed operations. The VM's property-key helper supports
 /// numeric and named keys; length is clamped to the ECMAScript safe-integer range.
-fn array_like_length(vm: &mut Vm, receiver: Value) -> VmResult<usize> {
+pub(crate) fn array_like_length(vm: &mut Vm, receiver: Value) -> VmResult<usize> {
     if receiver.is_nullish() {
         return Err(vm.throw_error(
             ErrorKind::Type,
@@ -4824,6 +4839,9 @@ pub fn call_native(
         Native::PromiseFinallyCatch => crate::promise::finally_then(vm, args, true),
         Native::PromiseValueThunk => Ok(arg(args, 0)),
         Native::PromiseThrower => Err(vm.throw_value(arg(args, 0))),
+        Native::ArrayFromAsync => crate::from_async::from_async(vm, this, args),
+        Native::FromAsyncFulfilled => crate::from_async::fulfilled(vm, args),
+        Native::FromAsyncRejected => crate::from_async::rejected(vm, args),
         Native::PromiseAll => {
             crate::promise::combinator(vm, this, args, crate::promise::Combinator::All)
         }

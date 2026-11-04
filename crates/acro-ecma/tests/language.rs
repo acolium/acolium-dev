@@ -2896,6 +2896,35 @@ fn destructuring_declarations_and_parameters() {
 }
 
 #[test]
+fn array_from_async_collects_each_kind_of_source() {
+    let mut runtime = runtime();
+    runtime
+        .eval(
+            "var log = []; \
+             Array.fromAsync([1, Promise.resolve(2), 3]).then(function (a) { log.push('a:' + a.join(',')); }); \
+             var it = { [Symbol.asyncIterator]() { var i = 0; return { next() { i++; return Promise.resolve({ value: i, done: i > 2 }); } }; } }; \
+             Array.fromAsync(it).then(function (a) { log.push('gen:' + a.join(',')); }); \
+             Array.fromAsync({ length: 2, 0: 'a', 1: 'b' }, function (x) { return x + '!'; }).then(function (a) { log.push('al:' + a.join(',')); }); \
+             Array.fromAsync([1, 2], function (x) { return Promise.resolve(x * 10); }).then(function (a) { log.push('map:' + a.join(',')); }); \
+             Array.fromAsync([], 5).catch(function (e) { log.push('bad:' + e.name); }); \
+             Array.fromAsync(5).then(function (a) { log.push('num:' + a.length); });",
+        )
+        .expect("schedule");
+    assert_eq!(
+        runtime.eval("log.sort().join(' | ')").expect("read"),
+        Completion::String(
+            "a:1,2,3 | al:a!,b! | bad:TypeError | gen:1,2 | map:10,20 | num:0".into()
+        )
+    );
+    assert_eq!(
+        runtime
+            .eval("Array.fromAsync.length + ' ' + Array.fromAsync.name")
+            .expect("shape"),
+        Completion::String("1 fromAsync".into())
+    );
+}
+
+#[test]
 fn deep_recursion_is_a_catchable_range_error() {
     let (name, message) = thrown("function f(n) { return f(n + 1) + 1; } f(0)");
     assert_eq!(name, "RangeError");

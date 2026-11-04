@@ -14,6 +14,7 @@ mod compiler;
 mod date;
 mod date_builtins;
 mod error;
+mod from_async;
 mod generator;
 mod heap;
 mod json;
