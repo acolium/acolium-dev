@@ -96,17 +96,24 @@ test/built-ins/Array/fromAsync/asyncitems-array-remove.js
 test/built-ins/Array/fromAsync/asyncitems-arraybuffer.js
 test/built-ins/Array/fromAsync/asyncitems-arraylike-holes.js
 test/built-ins/Array/fromAsync/asyncitems-arraylike-length-accessor-throws.js
+test/built-ins/Array/fromAsync/asyncitems-arraylike-promise.js
 test/built-ins/Array/fromAsync/asyncitems-arraylike-too-long.js
 test/built-ins/Array/fromAsync/asyncitems-asynciterator-not-callable.js
+test/built-ins/Array/fromAsync/asyncitems-asynciterator-null.js
+test/built-ins/Array/fromAsync/asyncitems-asynciterator-sync.js
 test/built-ins/Array/fromAsync/asyncitems-asynciterator-throws.js
 test/built-ins/Array/fromAsync/asyncitems-bigint.js
 test/built-ins/Array/fromAsync/asyncitems-boolean.js
 test/built-ins/Array/fromAsync/asyncitems-function.js
+test/built-ins/Array/fromAsync/asyncitems-iterator-exists.js
 test/built-ins/Array/fromAsync/asyncitems-iterator-not-callable.js
+test/built-ins/Array/fromAsync/asyncitems-iterator-null.js
+test/built-ins/Array/fromAsync/asyncitems-iterator-promise.js
 test/built-ins/Array/fromAsync/asyncitems-iterator-throws.js
 test/built-ins/Array/fromAsync/asyncitems-null-undefined.js
 test/built-ins/Array/fromAsync/asyncitems-number.js
 test/built-ins/Array/fromAsync/asyncitems-object-not-arraylike.js
+test/built-ins/Array/fromAsync/asyncitems-operations.js
 test/built-ins/Array/fromAsync/asyncitems-string.js
 test/built-ins/Array/fromAsync/asyncitems-symbol.js
 test/built-ins/Array/fromAsync/asyncitems-uses-intrinsic-iterator-symbols.js
@@ -118,6 +125,7 @@ test/built-ins/Array/fromAsync/mapfn-async-throws-close-async-iterator.js
 test/built-ins/Array/fromAsync/mapfn-async-throws-close-sync-iterator.js
 test/built-ins/Array/fromAsync/mapfn-async-throws.js
 test/built-ins/Array/fromAsync/mapfn-not-callable.js
+test/built-ins/Array/fromAsync/mapfn-result-awaited-once-per-iteration.js
 test/built-ins/Array/fromAsync/mapfn-sync-arraylike.js
 test/built-ins/Array/fromAsync/mapfn-sync-iterable-sync.js
 test/built-ins/Array/fromAsync/mapfn-sync-throws-close-async-iterator.js
@@ -250,6 +258,7 @@ test/built-ins/Array/prototype/Symbol.unscopables/at.js
 test/built-ins/Array/prototype/Symbol.unscopables/change-array-by-copy.js
 test/built-ins/Array/prototype/Symbol.unscopables/prop-desc.js
 test/built-ins/Array/prototype/Symbol.unscopables/value.js
+test/built-ins/Array/prototype/at/coerced-index-resize.js
 test/built-ins/Array/prototype/at/index-argument-tointeger.js
 test/built-ins/Array/prototype/at/index-non-numeric-argument-tointeger-invalid.js
 test/built-ins/Array/prototype/at/index-non-numeric-argument-tointeger.js
@@ -261,6 +270,7 @@ test/built-ins/Array/prototype/at/returns-item-relative-index.js
 test/built-ins/Array/prototype/at/returns-item.js
 test/built-ins/Array/prototype/at/returns-undefined-for-holes-in-sparse-arrays.js
 test/built-ins/Array/prototype/at/returns-undefined-for-out-of-range-index.js
+test/built-ins/Array/prototype/at/typed-array-resizable-buffer.js
 test/built-ins/Array/prototype/concat/15.4.4.4-5-b-iii-3-b-1.js
 test/built-ins/Array/prototype/concat/15.4.4.4-5-c-i-1.js
 test/built-ins/Array/prototype/concat/Array.prototype.concat_array-like-length-to-string-throws.js
@@ -351,6 +361,7 @@ test/built-ins/Array/prototype/copyWithin/non-negative-target-and-start.js
 test/built-ins/Array/prototype/copyWithin/non-negative-target-start-and-end.js
 test/built-ins/Array/prototype/copyWithin/not-a-constructor.js
 test/built-ins/Array/prototype/copyWithin/prop-desc.js
+test/built-ins/Array/prototype/copyWithin/resizable-buffer.js
 test/built-ins/Array/prototype/copyWithin/return-abrupt-from-delete-proxy-target.js
 test/built-ins/Array/prototype/copyWithin/return-abrupt-from-delete-target.js
 test/built-ins/Array/prototype/copyWithin/return-abrupt-from-end-as-symbol.js
@@ -373,6 +384,8 @@ test/built-ins/Array/prototype/entries/length.js
 test/built-ins/Array/prototype/entries/name.js
 test/built-ins/Array/prototype/entries/not-a-constructor.js
 test/built-ins/Array/prototype/entries/prop-desc.js
+test/built-ins/Array/prototype/entries/resizable-buffer-grow-mid-iteration.js
+test/built-ins/Array/prototype/entries/resizable-buffer-shrink-mid-iteration.js
 test/built-ins/Array/prototype/entries/return-abrupt-from-this.js
 test/built-ins/Array/prototype/entries/returns-iterator-from-object.js
 test/built-ins/Array/prototype/entries/returns-iterator.js
@@ -591,6 +604,9 @@ test/built-ins/Array/prototype/every/length.js
 test/built-ins/Array/prototype/every/name.js
 test/built-ins/Array/prototype/every/not-a-constructor.js
 test/built-ins/Array/prototype/every/prop-desc.js
+test/built-ins/Array/prototype/every/resizable-buffer-grow-mid-iteration.js
+test/built-ins/Array/prototype/every/resizable-buffer-shrink-mid-iteration.js
+test/built-ins/Array/prototype/every/resizable-buffer.js
 test/built-ins/Array/prototype/exotic-array.js
 test/built-ins/Array/prototype/fill/call-with-boolean.js
 test/built-ins/Array/prototype/fill/coerced-indexes.js
@@ -603,6 +619,7 @@ test/built-ins/Array/prototype/fill/length.js
 test/built-ins/Array/prototype/fill/name.js
 test/built-ins/Array/prototype/fill/not-a-constructor.js
 test/built-ins/Array/prototype/fill/prop-desc.js
+test/built-ins/Array/prototype/fill/resizable-buffer.js
 test/built-ins/Array/prototype/fill/return-abrupt-from-end-as-symbol.js
 test/built-ins/Array/prototype/fill/return-abrupt-from-end.js
 test/built-ins/Array/prototype/fill/return-abrupt-from-setting-property-value.js
@@ -612,6 +629,7 @@ test/built-ins/Array/prototype/fill/return-abrupt-from-this-length-as-symbol.js
 test/built-ins/Array/prototype/fill/return-abrupt-from-this-length.js
 test/built-ins/Array/prototype/fill/return-abrupt-from-this.js
 test/built-ins/Array/prototype/fill/return-this.js
+test/built-ins/Array/prototype/fill/typed-array-resize.js
 test/built-ins/Array/prototype/filter/15.4.4.20-1-1.js
 test/built-ins/Array/prototype/filter/15.4.4.20-1-10.js
 test/built-ins/Array/prototype/filter/15.4.4.20-1-11.js
@@ -846,6 +864,9 @@ test/built-ins/Array/prototype/filter/length.js
 test/built-ins/Array/prototype/filter/name.js
 test/built-ins/Array/prototype/filter/not-a-constructor.js
 test/built-ins/Array/prototype/filter/prop-desc.js
+test/built-ins/Array/prototype/filter/resizable-buffer-grow-mid-iteration.js
+test/built-ins/Array/prototype/filter/resizable-buffer-shrink-mid-iteration.js
+test/built-ins/Array/prototype/filter/resizable-buffer.js
 test/built-ins/Array/prototype/filter/target-array-non-extensible.js
 test/built-ins/Array/prototype/filter/target-array-with-non-configurable-property.js
 test/built-ins/Array/prototype/filter/target-array-with-non-writable-property.js
@@ -862,6 +883,9 @@ test/built-ins/Array/prototype/find/predicate-called-for-each-array-property.js
 test/built-ins/Array/prototype/find/predicate-is-not-callable-throws.js
 test/built-ins/Array/prototype/find/predicate-not-called-on-empty-array.js
 test/built-ins/Array/prototype/find/prop-desc.js
+test/built-ins/Array/prototype/find/resizable-buffer-grow-mid-iteration.js
+test/built-ins/Array/prototype/find/resizable-buffer-shrink-mid-iteration.js
+test/built-ins/Array/prototype/find/resizable-buffer.js
 test/built-ins/Array/prototype/find/return-abrupt-from-predicate-call.js
 test/built-ins/Array/prototype/find/return-abrupt-from-property.js
 test/built-ins/Array/prototype/find/return-abrupt-from-this-length-as-symbol.js
@@ -882,6 +906,9 @@ test/built-ins/Array/prototype/findIndex/predicate-called-for-each-array-propert
 test/built-ins/Array/prototype/findIndex/predicate-is-not-callable-throws.js
 test/built-ins/Array/prototype/findIndex/predicate-not-called-on-empty-array.js
 test/built-ins/Array/prototype/findIndex/prop-desc.js
+test/built-ins/Array/prototype/findIndex/resizable-buffer-grow-mid-iteration.js
+test/built-ins/Array/prototype/findIndex/resizable-buffer-shrink-mid-iteration.js
+test/built-ins/Array/prototype/findIndex/resizable-buffer.js
 test/built-ins/Array/prototype/findIndex/return-abrupt-from-predicate-call.js
 test/built-ins/Array/prototype/findIndex/return-abrupt-from-property.js
 test/built-ins/Array/prototype/findIndex/return-abrupt-from-this-length-as-symbol.js
@@ -903,6 +930,9 @@ test/built-ins/Array/prototype/findLast/predicate-called-for-each-array-property
 test/built-ins/Array/prototype/findLast/predicate-is-not-callable-throws.js
 test/built-ins/Array/prototype/findLast/predicate-not-called-on-empty-array.js
 test/built-ins/Array/prototype/findLast/prop-desc.js
+test/built-ins/Array/prototype/findLast/resizable-buffer-grow-mid-iteration.js
+test/built-ins/Array/prototype/findLast/resizable-buffer-shrink-mid-iteration.js
+test/built-ins/Array/prototype/findLast/resizable-buffer.js
 test/built-ins/Array/prototype/findLast/return-abrupt-from-predicate-call.js
 test/built-ins/Array/prototype/findLast/return-abrupt-from-property.js
 test/built-ins/Array/prototype/findLast/return-abrupt-from-this-length-as-symbol.js
@@ -924,6 +954,9 @@ test/built-ins/Array/prototype/findLastIndex/predicate-called-for-each-array-pro
 test/built-ins/Array/prototype/findLastIndex/predicate-is-not-callable-throws.js
 test/built-ins/Array/prototype/findLastIndex/predicate-not-called-on-empty-array.js
 test/built-ins/Array/prototype/findLastIndex/prop-desc.js
+test/built-ins/Array/prototype/findLastIndex/resizable-buffer-grow-mid-iteration.js
+test/built-ins/Array/prototype/findLastIndex/resizable-buffer-shrink-mid-iteration.js
+test/built-ins/Array/prototype/findLastIndex/resizable-buffer.js
 test/built-ins/Array/prototype/findLastIndex/return-abrupt-from-predicate-call.js
 test/built-ins/Array/prototype/findLastIndex/return-abrupt-from-property.js
 test/built-ins/Array/prototype/findLastIndex/return-abrupt-from-this-length-as-symbol.js
@@ -967,6 +1000,8 @@ test/built-ins/Array/prototype/flatMap/target-array-with-non-configurable-proper
 test/built-ins/Array/prototype/flatMap/target-array-with-non-writable-property.js
 test/built-ins/Array/prototype/flatMap/this-value-ctor-non-object.js
 test/built-ins/Array/prototype/flatMap/this-value-ctor-object-species-bad-throws.js
+test/built-ins/Array/prototype/flatMap/this-value-ctor-object-species-custom-ctor-poisoned-throws.js
+test/built-ins/Array/prototype/flatMap/this-value-ctor-object-species-custom-ctor.js
 test/built-ins/Array/prototype/flatMap/this-value-ctor-object-species.js
 test/built-ins/Array/prototype/flatMap/this-value-null-undefined-throws.js
 test/built-ins/Array/prototype/flatMap/thisArg-argument.js
@@ -1157,7 +1192,11 @@ test/built-ins/Array/prototype/forEach/length.js
 test/built-ins/Array/prototype/forEach/name.js
 test/built-ins/Array/prototype/forEach/not-a-constructor.js
 test/built-ins/Array/prototype/forEach/prop-desc.js
+test/built-ins/Array/prototype/forEach/resizable-buffer-grow-mid-iteration.js
+test/built-ins/Array/prototype/forEach/resizable-buffer-shrink-mid-iteration.js
+test/built-ins/Array/prototype/forEach/resizable-buffer.js
 test/built-ins/Array/prototype/includes/call-with-boolean.js
+test/built-ins/Array/prototype/includes/coerced-searchelement-fromindex-resize.js
 test/built-ins/Array/prototype/includes/fromIndex-equal-or-greater-length-returns-false.js
 test/built-ins/Array/prototype/includes/fromIndex-infinity.js
 test/built-ins/Array/prototype/includes/fromIndex-minus-zero.js
@@ -1169,6 +1208,8 @@ test/built-ins/Array/prototype/includes/name.js
 test/built-ins/Array/prototype/includes/no-arg.js
 test/built-ins/Array/prototype/includes/not-a-constructor.js
 test/built-ins/Array/prototype/includes/prop-desc.js
+test/built-ins/Array/prototype/includes/resizable-buffer-special-float-values.js
+test/built-ins/Array/prototype/includes/resizable-buffer.js
 test/built-ins/Array/prototype/includes/return-abrupt-get-length.js
 test/built-ins/Array/prototype/includes/return-abrupt-get-prop.js
 test/built-ins/Array/prototype/includes/return-abrupt-tointeger-fromindex-symbol.js
@@ -1373,6 +1414,8 @@ test/built-ins/Array/prototype/indexOf/15.4.4.14-9-b-iii-1.js
 test/built-ins/Array/prototype/indexOf/15.4.4.14-9-b-iii-2.js
 test/built-ins/Array/prototype/indexOf/call-with-boolean.js
 test/built-ins/Array/prototype/indexOf/calls-only-has-on-prototype-after-length-zeroed.js
+test/built-ins/Array/prototype/indexOf/coerced-searchelement-fromindex-grow.js
+test/built-ins/Array/prototype/indexOf/coerced-searchelement-fromindex-shrink.js
 test/built-ins/Array/prototype/indexOf/fromindex-zero-conversion.js
 test/built-ins/Array/prototype/indexOf/length-near-integer-limit.js
 test/built-ins/Array/prototype/indexOf/length-zero-returns-minus-one.js
@@ -1380,6 +1423,8 @@ test/built-ins/Array/prototype/indexOf/length.js
 test/built-ins/Array/prototype/indexOf/name.js
 test/built-ins/Array/prototype/indexOf/not-a-constructor.js
 test/built-ins/Array/prototype/indexOf/prop-desc.js
+test/built-ins/Array/prototype/indexOf/resizable-buffer-special-float-values.js
+test/built-ins/Array/prototype/indexOf/resizable-buffer.js
 test/built-ins/Array/prototype/join/S15.4.4.5_A1.1_T1.js
 test/built-ins/Array/prototype/join/S15.4.4.5_A1.2_T1.js
 test/built-ins/Array/prototype/join/S15.4.4.5_A1.2_T2.js
@@ -1396,17 +1441,21 @@ test/built-ins/Array/prototype/join/S15.4.4.5_A4_T3.js
 test/built-ins/Array/prototype/join/S15.4.4.5_A5_T1.js
 test/built-ins/Array/prototype/join/S15.4.4.5_A6.6.js
 test/built-ins/Array/prototype/join/call-with-boolean.js
+test/built-ins/Array/prototype/join/coerced-separator-grow.js
+test/built-ins/Array/prototype/join/coerced-separator-shrink.js
 test/built-ins/Array/prototype/join/length.js
 test/built-ins/Array/prototype/join/name.js
 test/built-ins/Array/prototype/join/not-a-constructor.js
 test/built-ins/Array/prototype/join/number-elements.js
 test/built-ins/Array/prototype/join/prop-desc.js
+test/built-ins/Array/prototype/join/resizable-buffer.js
 test/built-ins/Array/prototype/keys/iteration-mutable.js
 test/built-ins/Array/prototype/keys/iteration.js
 test/built-ins/Array/prototype/keys/length.js
 test/built-ins/Array/prototype/keys/name.js
 test/built-ins/Array/prototype/keys/not-a-constructor.js
 test/built-ins/Array/prototype/keys/prop-desc.js
+test/built-ins/Array/prototype/keys/resizable-buffer-grow-mid-iteration.js
 test/built-ins/Array/prototype/keys/return-abrupt-from-this.js
 test/built-ins/Array/prototype/keys/returns-iterator-from-object.js
 test/built-ins/Array/prototype/keys/returns-iterator.js
@@ -1597,6 +1646,8 @@ test/built-ins/Array/prototype/lastIndexOf/15.4.4.15-9-1.js
 test/built-ins/Array/prototype/lastIndexOf/15.4.4.15-9-2.js
 test/built-ins/Array/prototype/lastIndexOf/call-with-boolean.js
 test/built-ins/Array/prototype/lastIndexOf/calls-only-has-on-prototype-after-length-zeroed.js
+test/built-ins/Array/prototype/lastIndexOf/coerced-position-grow.js
+test/built-ins/Array/prototype/lastIndexOf/coerced-position-shrink.js
 test/built-ins/Array/prototype/lastIndexOf/fromindex-zero-conversion.js
 test/built-ins/Array/prototype/lastIndexOf/length-near-integer-limit.js
 test/built-ins/Array/prototype/lastIndexOf/length-zero-returns-minus-one.js
@@ -1604,6 +1655,7 @@ test/built-ins/Array/prototype/lastIndexOf/length.js
 test/built-ins/Array/prototype/lastIndexOf/name.js
 test/built-ins/Array/prototype/lastIndexOf/not-a-constructor.js
 test/built-ins/Array/prototype/lastIndexOf/prop-desc.js
+test/built-ins/Array/prototype/lastIndexOf/resizable-buffer.js
 test/built-ins/Array/prototype/length.js
 test/built-ins/Array/prototype/map/15.4.4.19-1-1.js
 test/built-ins/Array/prototype/map/15.4.4.19-1-10.js
@@ -1813,6 +1865,9 @@ test/built-ins/Array/prototype/map/length.js
 test/built-ins/Array/prototype/map/name.js
 test/built-ins/Array/prototype/map/not-a-constructor.js
 test/built-ins/Array/prototype/map/prop-desc.js
+test/built-ins/Array/prototype/map/resizable-buffer-grow-mid-iteration.js
+test/built-ins/Array/prototype/map/resizable-buffer-shrink-mid-iteration.js
+test/built-ins/Array/prototype/map/resizable-buffer.js
 test/built-ins/Array/prototype/map/target-array-non-extensible.js
 test/built-ins/Array/prototype/map/target-array-with-non-configurable-property.js
 test/built-ins/Array/prototype/map/target-array-with-non-writable-property.js
@@ -2122,6 +2177,9 @@ test/built-ins/Array/prototype/reduce/length.js
 test/built-ins/Array/prototype/reduce/name.js
 test/built-ins/Array/prototype/reduce/not-a-constructor.js
 test/built-ins/Array/prototype/reduce/prop-desc.js
+test/built-ins/Array/prototype/reduce/resizable-buffer-grow-mid-iteration.js
+test/built-ins/Array/prototype/reduce/resizable-buffer-shrink-mid-iteration.js
+test/built-ins/Array/prototype/reduce/resizable-buffer.js
 test/built-ins/Array/prototype/reduceRight/15.4.4.22-1-1.js
 test/built-ins/Array/prototype/reduceRight/15.4.4.22-1-10.js
 test/built-ins/Array/prototype/reduceRight/15.4.4.22-1-11.js
@@ -2379,6 +2437,9 @@ test/built-ins/Array/prototype/reduceRight/length.js
 test/built-ins/Array/prototype/reduceRight/name.js
 test/built-ins/Array/prototype/reduceRight/not-a-constructor.js
 test/built-ins/Array/prototype/reduceRight/prop-desc.js
+test/built-ins/Array/prototype/reduceRight/resizable-buffer-grow-mid-iteration.js
+test/built-ins/Array/prototype/reduceRight/resizable-buffer-shrink-mid-iteration.js
+test/built-ins/Array/prototype/reduceRight/resizable-buffer.js
 test/built-ins/Array/prototype/reverse/S15.4.4.8_A1_T1.js
 test/built-ins/Array/prototype/reverse/S15.4.4.8_A1_T2.js
 test/built-ins/Array/prototype/reverse/S15.4.4.8_A2_T1.js
@@ -2395,6 +2456,7 @@ test/built-ins/Array/prototype/reverse/length.js
 test/built-ins/Array/prototype/reverse/name.js
 test/built-ins/Array/prototype/reverse/not-a-constructor.js
 test/built-ins/Array/prototype/reverse/prop-desc.js
+test/built-ins/Array/prototype/reverse/resizable-buffer.js
 test/built-ins/Array/prototype/shift/S15.4.4.9_A1.1_T1.js
 test/built-ins/Array/prototype/shift/S15.4.4.9_A1.2_T1.js
 test/built-ins/Array/prototype/shift/S15.4.4.9_A2_T1.js
@@ -2458,6 +2520,8 @@ test/built-ins/Array/prototype/slice/S15.4.4.10_A3_T2.js
 test/built-ins/Array/prototype/slice/S15.4.4.10_A3_T3.js
 test/built-ins/Array/prototype/slice/S15.4.4.10_A4_T1.js
 test/built-ins/Array/prototype/slice/call-with-boolean.js
+test/built-ins/Array/prototype/slice/coerced-start-end-grow.js
+test/built-ins/Array/prototype/slice/coerced-start-end-shrink.js
 test/built-ins/Array/prototype/slice/create-ctor-non-object.js
 test/built-ins/Array/prototype/slice/create-ctor-poisoned.js
 test/built-ins/Array/prototype/slice/create-non-array-invalid-len.js
@@ -2478,6 +2542,7 @@ test/built-ins/Array/prototype/slice/length.js
 test/built-ins/Array/prototype/slice/name.js
 test/built-ins/Array/prototype/slice/not-a-constructor.js
 test/built-ins/Array/prototype/slice/prop-desc.js
+test/built-ins/Array/prototype/slice/resizable-buffer.js
 test/built-ins/Array/prototype/slice/target-array-non-extensible.js
 test/built-ins/Array/prototype/slice/target-array-with-non-configurable-property.js
 test/built-ins/Array/prototype/slice/target-array-with-non-writable-property.js
@@ -2697,6 +2762,9 @@ test/built-ins/Array/prototype/some/length.js
 test/built-ins/Array/prototype/some/name.js
 test/built-ins/Array/prototype/some/not-a-constructor.js
 test/built-ins/Array/prototype/some/prop-desc.js
+test/built-ins/Array/prototype/some/resizable-buffer-grow-mid-iteration.js
+test/built-ins/Array/prototype/some/resizable-buffer-shrink-mid-iteration.js
+test/built-ins/Array/prototype/some/resizable-buffer.js
 test/built-ins/Array/prototype/sort/S15.4.4.11_A1.1_T1.js
 test/built-ins/Array/prototype/sort/S15.4.4.11_A1.2_T1.js
 test/built-ins/Array/prototype/sort/S15.4.4.11_A1.2_T2.js
@@ -2719,7 +2787,10 @@ test/built-ins/Array/prototype/sort/S15.4.4.11_A8.js
 test/built-ins/Array/prototype/sort/bug_596_1.js
 test/built-ins/Array/prototype/sort/bug_596_2.js
 test/built-ins/Array/prototype/sort/call-with-primitive.js
+test/built-ins/Array/prototype/sort/comparefn-grow.js
 test/built-ins/Array/prototype/sort/comparefn-nonfunction-call-throws.js
+test/built-ins/Array/prototype/sort/comparefn-resizable-buffer.js
+test/built-ins/Array/prototype/sort/comparefn-shrink.js
 test/built-ins/Array/prototype/sort/length.js
 test/built-ins/Array/prototype/sort/name.js
 test/built-ins/Array/prototype/sort/not-a-constructor.js
@@ -2743,6 +2814,7 @@ test/built-ins/Array/prototype/sort/precise-setter-pops-elements.js
 test/built-ins/Array/prototype/sort/precise-setter-sets-predecessor.js
 test/built-ins/Array/prototype/sort/precise-setter-sets-successor.js
 test/built-ins/Array/prototype/sort/prop-desc.js
+test/built-ins/Array/prototype/sort/resizable-buffer-default-comparator.js
 test/built-ins/Array/prototype/sort/stability-11-elements.js
 test/built-ins/Array/prototype/sort/stability-2048-elements.js
 test/built-ins/Array/prototype/sort/stability-5-elements.js
@@ -2834,6 +2906,9 @@ test/built-ins/Array/prototype/toLocaleString/not-a-constructor.js
 test/built-ins/Array/prototype/toLocaleString/primitive_this_value.js
 test/built-ins/Array/prototype/toLocaleString/primitive_this_value_getter.js
 test/built-ins/Array/prototype/toLocaleString/prop-desc.js
+test/built-ins/Array/prototype/toLocaleString/resizable-buffer.js
+test/built-ins/Array/prototype/toLocaleString/user-provided-tolocalestring-grow.js
+test/built-ins/Array/prototype/toLocaleString/user-provided-tolocalestring-shrink.js
 test/built-ins/Array/prototype/toReversed/frozen-this-value.js
 test/built-ins/Array/prototype/toReversed/holes-not-preserved.js
 test/built-ins/Array/prototype/toReversed/ignores-species.js
@@ -2938,6 +3013,7 @@ test/built-ins/Array/prototype/values/length.js
 test/built-ins/Array/prototype/values/name.js
 test/built-ins/Array/prototype/values/not-a-constructor.js
 test/built-ins/Array/prototype/values/prop-desc.js
+test/built-ins/Array/prototype/values/resizable-buffer-grow-mid-iteration.js
 test/built-ins/Array/prototype/values/returns-iterator-from-object.js
 test/built-ins/Array/prototype/values/returns-iterator.js
 test/built-ins/Array/prototype/values/this-val-non-obj-coercible.js
@@ -4383,6 +4459,7 @@ test/built-ins/Object/defineProperties/property-description-must-be-an-object-no
 test/built-ins/Object/defineProperties/property-description-must-be-an-object-not-true.js
 test/built-ins/Object/defineProperties/property-description-must-be-an-object-not-undefined.js
 test/built-ins/Object/defineProperties/proxy-no-ownkeys-returned-keys-order.js
+test/built-ins/Object/defineProperties/typedarray-backed-by-resizable-buffer.js
 test/built-ins/Object/defineProperty/15.2.3.6-0-1.js
 test/built-ins/Object/defineProperty/15.2.3.6-0-2.js
 test/built-ins/Object/defineProperty/15.2.3.6-1-1.js
@@ -5490,6 +5567,8 @@ test/built-ins/Object/defineProperty/8.12.9-9-c-i_1.js
 test/built-ins/Object/defineProperty/8.12.9-9-c-i_2.js
 test/built-ins/Object/defineProperty/S15.2.3.6_A1.js
 test/built-ins/Object/defineProperty/S15.2.3.6_A2.js
+test/built-ins/Object/defineProperty/coerced-P-grow.js
+test/built-ins/Object/defineProperty/coerced-P-shrink.js
 test/built-ins/Object/defineProperty/name.js
 test/built-ins/Object/defineProperty/not-a-constructor.js
 test/built-ins/Object/defineProperty/property-description-must-be-an-object-not-bigint.js
@@ -5505,6 +5584,7 @@ test/built-ins/Object/defineProperty/symbol-data-property-configurable.js
 test/built-ins/Object/defineProperty/symbol-data-property-default-non-strict.js
 test/built-ins/Object/defineProperty/symbol-data-property-default-strict.js
 test/built-ins/Object/defineProperty/symbol-data-property-writable.js
+test/built-ins/Object/defineProperty/typedarray-backed-by-resizable-buffer.js
 test/built-ins/Object/entries/exception-during-enumeration.js
 test/built-ins/Object/entries/exception-not-object-coercible.js
 test/built-ins/Object/entries/function-length.js
@@ -7306,6 +7386,7 @@ test/built-ins/String/prototype/replaceAll/replaceValue-value-tostring.js
 test/built-ins/String/prototype/replaceAll/searchValue-empty-string-this-empty-string.js
 test/built-ins/String/prototype/replaceAll/searchValue-empty-string.js
 test/built-ins/String/prototype/replaceAll/searchValue-flags-no-g-throws.js
+test/built-ins/String/prototype/replaceAll/searchValue-replacer-RegExp-call.js
 test/built-ins/String/prototype/replaceAll/searchValue-replacer-before-tostring.js
 test/built-ins/String/prototype/replaceAll/searchValue-replacer-call-abrupt.js
 test/built-ins/String/prototype/replaceAll/searchValue-replacer-call.js

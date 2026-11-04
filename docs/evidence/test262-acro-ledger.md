@@ -36,25 +36,22 @@ Repeat `--subset` for more directories. `--write-baseline <file>` replaces the p
 | `test/built-ins/Boolean` | 51 | 50 | 50 | None. |
 | `test/language/statements/switch` | 111 | 108 | 108 | None. |
 | `test/built-ins/Math` | 327 | 327 | 327 | None. |
-| `test/built-ins/Array` | 3083 | 3067 | 2946 | Typed arrays (87 files name one), `Array.fromAsync` (22, async generators and `yield*`), and destructuring in `for`-`of` bindings (13, most in `prototype/entries` and `toLocaleString`). |
-| `test/built-ins/Object` | 3411 | 3410 | 3378 | `Object.seal` over typed arrays (about 20), mapped `arguments` in `defineProperty` (5), and a few `Proxy` invariants. |
-| `test/built-ins/String` | 1223 | 1220 | 1182 | Regular-expression syntax (the `v` flag and duplicate named groups, 10), `String.raw` template syntax (4), and `normalize` (3, which needs Unicode tables). |
+| `test/built-ins/Array` | 3083 | 3067 | 3040 | `Array.fromAsync` (7, six of them need async generators and `yield*`), `length` writes and coercion order (5), resizable-buffer iteration after a shrink (5), proxy access counts and the `toReversed`, `toSpliced` and `reverse` lengths (6), and four smaller cases. |
+| `test/built-ins/Object` | 3411 | 3410 | 3394 | `Object.defineProperty` ordering of index and named keys (6), `Object.seal` over built-ins the engine lacks (`DataView`, `AggregateError`, `WeakRef`, `FinalizationRegistry`, `SharedArrayBuffer`: 5), `toString` tags of built-ins (2), `freeze` over a resizable buffer (1), and two smaller cases. |
+| `test/built-ins/String` | 1223 | 1220 | 1185 | RegExp `v` flag and duplicate named groups (7), `String.raw` template syntax (3), `normalize` (10, which needs Unicode tables), `replaceAll` with user-supplied search objects (8), tagged templates (1), a `with` statement (1), and five smaller cases. |
 
-Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 7991, parity gap 191.
+Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 8104, parity gap 78.
 
 Outside the gate, `test/built-ins/Date` (594 files) passed 575 of the oracle's 583 when it was last measured. It is not part of the union.
 
-`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 7991 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`.
+`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 8104 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`.
 
 Blocker counts across the six subsets, from the ledger's error messages (current run):
 
-- `ReferenceError: Uint8Array is not defined` (78), with `Float64Array` (12), `Int32Array` (3) and `ArrayBuffer` (2). Most typed-array tests also use resizable or transferable buffers, so basic typed arrays alone unlock only a few.
-- `SyntaxError` (10), syntax the parser rejects. Its causes are not yet classified.
-- Destructuring in `for`-`in` and `for`-`of` bindings (13).
-- `ReferenceError: Map`, `Set`, `WeakMap` or `WeakSet` is not defined: none left in these subsets.
-- Mapped `arguments`: a parameter is not updated by a write to `arguments[i]` (5).
-- `Unsupported: class heritage` (3), `new.target` (2), and `yield delegation` (2).
-- Async generator objects (3), which throw the `not supported yet` TypeError.
-- `String.prototype.normalize` (3), which needs Unicode tables.
+- `SyntaxError` (10): the RegExp `v` flag and duplicate named groups (7), and `String.raw` template syntax (3).
+- Async generator objects and `yield*`: six `Array.fromAsync` tests, four of which throw the `not supported yet` TypeError and two of which hit `yield delegation`.
+- `String.prototype.normalize` (10), which needs Unicode tables.
+- `Object.seal` names built-ins the engine lacks: `DataView`, `AggregateError`, `WeakRef`, `FinalizationRegistry` and `SharedArrayBuffer` (5).
+- `Unsupported: tagged templates` (1) and `Unsupported: with statements` (1).
 
-The next target is typed arrays with `ArrayBuffer` and resizable buffers (about 100 gate tests), then destructuring in `for`-`in` and `for`-`of` (13), mapped `arguments` (5), class heritage with `super` and `new.target`, `yield*`, and async generator objects (3).
+The next target is the RegExp `v` flag and duplicate named groups (7), then `String.raw` and tagged templates (4), then async generator objects with `yield*` (6), then `normalize` (10), then the five built-ins that `Object.seal` names (5).
