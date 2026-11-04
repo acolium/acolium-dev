@@ -509,6 +509,23 @@ impl Compiler<'_> {
         for case in &node.cases {
             Self::lexical_decls(&case.body, &mut decls, true);
         }
+        // The case block is one scope: its lexical names are unique, and none of them may also
+        // be declared by a `var` anywhere in the block.
+        let mut lexical = super::NameSet::default();
+        for decl in &decls {
+            if !lexical.insert(Rc::clone(&decl.name)) {
+                return Err(Self::redeclaration(decl.pos));
+            }
+        }
+        let mut vars = Vec::new();
+        for case in &node.cases {
+            collect_var_names(&case.body, &mut vars);
+        }
+        for (name, pos) in &vars {
+            if decls.iter().any(|decl| decl.name == *name) {
+                return Err(Self::redeclaration(*pos));
+            }
+        }
         for decl in &mut decls {
             decl.unordered = true;
         }

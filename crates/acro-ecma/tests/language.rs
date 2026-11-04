@@ -2725,6 +2725,40 @@ fn global_parse_functions_and_symbol_keys() {
 }
 
 #[test]
+fn array_index_accessors_grow_length_and_primitives_read_no_symbols() {
+    assert_eq!(
+        text(
+            "var arr = [0, 1]; Object.defineProperty(arr, '2', { get: function () { return '20'; }, configurable: true }); String(arr.length)"
+        ),
+        "3"
+    );
+    assert_eq!(
+        text(
+            "Object.defineProperty(Boolean.prototype, Symbol.split, { get: function () { throw 'should not be called'; } }); 'atruebtruec'.split(true).join(',')"
+        ),
+        "a,b,c"
+    );
+    assert_eq!(
+        text(
+            "var d = Object.getOwnPropertyDescriptor('abc', '0'); [d.value, d.writable, d.enumerable, d.configurable].join(' ')"
+        ),
+        "a false true false"
+    );
+    assert!(matches!(
+        runtime().eval("switch (0) { case 1: let f = 0; default: var f }"),
+        Err(EvalError::Source(_))
+    ));
+    assert!(matches!(
+        runtime().eval("switch (0) { case 1: var f; default: const f = 0 }"),
+        Err(EvalError::Source(_))
+    ));
+    assert!(matches!(
+        runtime().eval("switch (0) { case 1: let g; case 2: let g; }"),
+        Err(EvalError::Source(_))
+    ));
+}
+
+#[test]
 fn deep_recursion_is_a_catchable_range_error() {
     let (name, message) = thrown("function f(n) { return f(n + 1) + 1; } f(0)");
     assert_eq!(name, "RangeError");

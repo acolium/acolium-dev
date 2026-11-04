@@ -1357,7 +1357,12 @@ impl Vm {
                     desc.enumerable.get_or_insert(true);
                     desc.configurable.get_or_insert(true);
                 }
-                self.define_named(target, atom, desc)
+                let defined = self.define_named(target, atom, desc)?;
+                if defined && record.kind == Kind::Array && index >= Heap::element_len(&record) {
+                    // A named index beyond the element store still extends the array's length.
+                    self.heap.set_element(target, index, Value::HOLE)?;
+                }
+                Ok(defined)
             }
             Key::Atom(atom) => {
                 let record = *self.heap.object(target)?;

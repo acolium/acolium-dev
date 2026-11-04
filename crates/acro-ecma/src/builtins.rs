@@ -5374,7 +5374,8 @@ pub fn call_native(
                 ));
             }
             let key = vm.property_key(arg(args, 1), false)?;
-            let found = match subject.as_object() {
+            let object = array_receiver(vm, subject)?;
+            let found = match object.as_object() {
                 Some(target) => own_descriptor(vm, target, key)?,
                 None => None,
             };
