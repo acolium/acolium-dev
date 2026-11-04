@@ -34,25 +34,26 @@ Repeat `--subset` for more directories. `--write-baseline <file>` replaces the p
 | Subset | Files | Oracle pass | acro-ecma pass | Notes |
 |---|---:|---:|---:|---|
 | `test/built-ins/Boolean` | 51 | 50 | 50 | None. |
-| `test/language/statements/switch` | 111 | 108 | 97 | Statement completion values of an empty `case` (11). |
+| `test/language/statements/switch` | 111 | 108 | 108 | None. |
 | `test/built-ins/Math` | 327 | 327 | 326 | A BigInt literal in `Math.sumPrecise`'s non-number test. |
-| `test/built-ins/Array` | 3083 | 3067 | 2871 | Typed arrays (69), sparse array length (`length` near 2^32, 40), `Array.fromAsync` (33, causes not yet classified), and `Array[Symbol.species]` as a getter. |
-| `test/built-ins/Object` | 3411 | 3410 | 3289 | `Object.seal` (27), `Object.defineProperties` (27), and `Object.prototype` checks that use `Proxy`. |
-| `test/built-ins/String` | 1223 | 1220 | 1173 | `normalize` (needs Unicode tables), BigInt literals (11), and syntax the parser rejects (10). |
+| `test/built-ins/Array` | 3083 | 3067 | 2883 | Typed arrays (84 files name one), `Array.fromAsync` (30), length arithmetic past 2^32 - 1 in the generic methods (37 `Invalid array length`), and the remaining `prototype` methods. |
+| `test/built-ins/Object` | 3411 | 3410 | 3347 | `Object.seal` (21, most of them typed arrays, Map, Set and the weak collections), `Object.prototype` (13), and `Object.defineProperty` (10). |
+| `test/built-ins/String` | 1223 | 1220 | 1173 | `normalize` (needs Unicode tables), BigInt literals (11), and regular-expression syntax (the `v` flag and duplicate named groups). |
 
-Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 7806, parity gap 376.
+Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 7887, parity gap 295.
 
 Outside the gate, `test/built-ins/Date` (594 files) passed 575 of the oracle's 583 when it was last measured. It is not part of the union.
 
-`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 7806 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`.
+`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 7887 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`.
 
 Blocker counts across the six subsets, from the ledger's error messages (current run):
 
-- `ReferenceError: Proxy is not defined` (87).
-- `ReferenceError: Uint8Array is not defined` (75), with `Float64Array` (12). 83 of these 87 typed-array tests also use resizable or transferable buffers, so basic typed arrays alone unlock only a few.
-- `RangeError: Invalid array length` (46): a length beyond this engine's dense element store, such as `a.length = 2 ** 32 - 1`.
-- `Unsupported: BigInt literals` (39).
+- `ReferenceError: Uint8Array is not defined` (75), with `Float64Array` (12), `Int32Array` (3) and `ArrayBuffer` (2). Most typed-array tests also use resizable or transferable buffers, so basic typed arrays alone unlock only a few.
+- `Unsupported: BigInt literals` (39), and `BigInt is not defined` (2).
+- `RangeError: Invalid array length` (37): a length past 2^32 - 1 in a generic Array method, such as `push` on an object whose `length` is 2^53 - 1.
 - `SyntaxError` (12), syntax the parser rejects. Its causes are not yet classified.
-- `TypeError: value is not a function` (8), missing built-in methods.
+- `ReferenceError: Map`, `Set`, `WeakMap` or `WeakSet` is not defined (8).
+- `Unsupported: class heritage` (3), `new.target` (2), `yield delegation` (2), and destructuring in `for`-`in` and `for`-`of` bindings (2).
+- Async generator objects (3), which throw the `not supported yet` TypeError.
 
-The next target is sparse array length, then `Proxy`, typed arrays with resizable buffers, BigInt, class heritage with `super`, and direct `eval`.
+The next target is the length arithmetic past 2^32 - 1 in the generic Array methods (37), then `Map`, `Set`, `WeakMap` and `WeakSet` (8), then typed arrays with resizable buffers, BigInt, class heritage with `super`, `new.target`, and direct `eval`.
