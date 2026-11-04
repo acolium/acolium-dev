@@ -1242,15 +1242,11 @@ impl Vm {
     }
 
     fn set_array_length(&mut self, array: ObjRef, value: Value) -> VmResult<bool> {
-        let number = self.coerce_number(value)?;
-        let Some(length) =
-            index_of_number(number).or((number == 4_294_967_295.0).then_some(u32::MAX))
-        else {
-            return Err(self.throw_error(ErrorKind::Range, "Invalid array length"));
-        };
+        let length = self.array_length_value(value)?;
         let record = *self.heap.object(array)?;
         if !self.array_length_writable(&record) {
-            return Ok(false);
+            // A read-only length accepts only the value it already has.
+            return Ok(length == self.array_length_of(&record));
         }
         self.store_array_length(array, length)
     }
@@ -1332,12 +1328,19 @@ impl Vm {
     /// index properties from the end and stops at a non-configurable one, so the length stays
     /// above it and the define reports failure.
     fn array_length_value(&mut self, value: Value) -> VmResult<u32> {
-        let number = self.coerce_number(value)?;
-        let length = index_of_number(number).or((number == 4_294_967_295.0).then_some(u32::MAX));
-        match length {
-            Some(length) => Ok(length),
-            None => Err(self.throw_error(ErrorKind::Range, "Invalid array length")),
+        // ArraySetLength converts the value twice, ToUint32 and then ToNumber, so `valueOf` runs
+        // twice, and the two results must agree.
+        let first = self.coerce_number(value)?;
+        let second = self.coerce_number(value)?;
+        let length = if first.is_finite() {
+            first.trunc().rem_euclid(4_294_967_296.0)
+        } else {
+            0.0
+        };
+        if length != second {
+            return Err(self.throw_error(ErrorKind::Range, "Invalid array length"));
         }
+        Ok(length as u32)
     }
 
     /// Sets an array's length to a value already validated by `array_length_value`.
@@ -1767,8 +1770,11 @@ impl Vm {
                     {
                         return Ok(false);
                     }
+                    // The conversion above may have changed the length's attributes, so the
+                    // record is read again.
+                    let record = *self.heap.object(target)?;
                     let writable = self.array_length_writable(&record);
-                    let current = Heap::element_len(&record);
+                    let current = self.array_length_of(&record);
                     if !writable
                         && (desc.writable == Some(true)
                             || new_length.is_some_and(|length| length != current))

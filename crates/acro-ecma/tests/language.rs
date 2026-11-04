@@ -4622,3 +4622,14 @@ fn array_iterators_and_freeze_follow_resizable_typed_arrays() {
         Completion::String("TypeError,TypeError".into())
     );
 }
+
+#[test]
+fn array_length_converts_its_value_twice_and_respects_a_read_only_length() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval("var calls = 0; var a = [1, 2]; var len = { valueOf() { calls++; if (calls !== 1) Object.defineProperty(a, 'length', { writable: false }); return a.length; } }; var threw = false; try { Object.defineProperty(a, 'length', { value: len, writable: true }); } catch (e) { threw = e.name === 'TypeError'; } [calls, threw].join(',')")
+            .expect("length conversion runs valueOf twice"),
+        Completion::String("2,true".into())
+    );
+}
