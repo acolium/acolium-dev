@@ -4605,3 +4605,20 @@ fn literals_define_their_properties_and_array_methods_read_in_spec_order() {
         Completion::String("2,true,true".into())
     );
 }
+
+#[test]
+fn array_iterators_and_freeze_follow_resizable_typed_arrays() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval("var rab = new ArrayBuffer(4, { maxByteLength: 8 }); var fixed = new Uint8Array(rab, 0, 4); var tracking = new Uint8Array(rab, 0); var a = Array.from(Array.prototype.keys.call(tracking)).join(','); rab.resize(2); var b = Array.from(Array.prototype.keys.call(tracking)).join(','); var c; try { Array.from(Array.prototype.keys.call(fixed)); c = 'no'; } catch (e) { c = e.name; } [a, b, c].join('|')")
+            .expect("array iterators over typed arrays"),
+        Completion::String("0,1,2,3|0,1|TypeError".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("var rab = new ArrayBuffer(4, { maxByteLength: 8 }); var names = []; [new Uint8Array(rab, 0, 0), new Uint8Array(rab, 0)].forEach(function (t) { try { Object.freeze(t); names.push('no'); } catch (e) { names.push(e.name); } }); names.join(',')")
+            .expect("freeze over a resizable buffer"),
+        Completion::String("TypeError,TypeError".into())
+    );
+}

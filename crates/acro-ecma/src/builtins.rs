@@ -3795,6 +3795,15 @@ fn symbol_descriptive_string(vm: &mut Vm, symbol: u32) -> VmResult<Value> {
 /// SetIntegrityLevel. The object stops extending first. Each own property then becomes
 /// non-configurable, and a frozen object's data properties read-only. A refused definition throws.
 fn set_integrity_level(vm: &mut Vm, object: ObjRef, frozen: bool) -> VmResult<()> {
+    // A typed array over a resizable buffer is not fixed-length, and so cannot be frozen.
+    if let Some(view) = crate::typed_array::view(vm, object)? {
+        if frozen && crate::typed_array::buffer_max_length(vm, view.buffer)?.is_some() {
+            return Err(vm.throw_error(
+                ErrorKind::Type,
+                "Cannot freeze a typed array over a resizable buffer",
+            ));
+        }
+    }
     if !vm.prevent_extensions_object(object)? {
         return Err(vm.throw_error(ErrorKind::Type, "Cannot prevent extensions"));
     }
@@ -3909,7 +3918,25 @@ fn array_iterator_next(vm: &mut Vm, this: Value) -> VmResult<Value> {
         .get_named_uncached(this, names::ITER_KIND)?
         .as_number()
         .unwrap_or(0.0) as u64;
-    let length = array_index_length(vm, target)?;
+    // A typed array that has gone out of bounds ends the iteration with a TypeError.
+    let length = match target
+        .as_object()
+        .map(|object| crate::typed_array::view(vm, object))
+    {
+        Some(view) => match view?.map(|view| view.length(vm)) {
+            Some(length) => match length? {
+                Some(length) => length as u64,
+                None => {
+                    return Err(vm.throw_error(
+                        ErrorKind::Type,
+                        "Array Iterator over a typed array that is out of bounds",
+                    ));
+                }
+            },
+            None => array_index_length(vm, target)?,
+        },
+        None => array_index_length(vm, target)?,
+    };
     if index >= length {
         vm.set_named_with(this, names::ITER_TARGET, Value::UNDEFINED, None)?;
         return iter_result(vm, Value::UNDEFINED, true);
