@@ -281,6 +281,8 @@ pub struct Vm {
     pub(crate) gc_inhibit: u32,
     /// Receivers of active Array.prototype.join calls (circular-array guard).
     pub joining: Vec<ObjRef>,
+    /// The `new.target` of the built-in that runs, undefined for a call. Restored by `call_native`.
+    pub(crate) native_new_target: Value,
     /// The patterns of RegExp objects, by the index a RegExp object's kind holds.
     pub regexp_entries: Vec<crate::regexp_builtins::RegExpEntry>,
     /// The index of each (source, flags) pair in `regexp_entries`, so equal literals share it.
@@ -465,6 +467,7 @@ impl Vm {
             native_depth: 0,
             gc_inhibit: 0,
             joining: Vec::new(),
+            native_new_target: Value::UNDEFINED,
             regexp_entries: Vec::new(),
             regexp_lookup: std::collections::HashMap::new(),
             common_strings: Vec::new(),
@@ -1055,7 +1058,8 @@ impl Vm {
             Kind::Native(id) => {
                 let args = self.stack[window + 1..window + 1 + argc].to_vec();
                 self.native_depth += 1;
-                let result = crate::builtins::call_native(self, id, Value::UNDEFINED, &args, true);
+                let result =
+                    crate::builtins::call_native(self, id, Value::UNDEFINED, &args, new_target);
                 let result = match result {
                     Ok(created) if new_target != callee => {
                         self.adopt_prototype(created, new_target)
@@ -1099,7 +1103,7 @@ impl Vm {
 
     /// The object that `new` allocates for a base constructor. Its prototype is the `prototype`
     /// of `new_target`, falling back to `Object.prototype`.
-    fn construct_receiver(&mut self, new_target: Value) -> VmResult<Value> {
+    pub(crate) fn construct_receiver(&mut self, new_target: Value) -> VmResult<Value> {
         let proto = self.get_named_uncached(new_target, crate::heap::names::PROTOTYPE)?;
         let proto = if proto.as_object().is_some() {
             proto
@@ -1235,7 +1239,7 @@ impl Vm {
             Kind::Native(id) => {
                 self.native_depth += 1;
                 self.gc_inhibit += 1;
-                let result = crate::builtins::call_native(self, id, this, args, false);
+                let result = crate::builtins::call_native(self, id, this, args, Value::UNDEFINED);
                 self.gc_inhibit -= 1;
                 self.native_depth -= 1;
                 result
@@ -2414,7 +2418,12 @@ impl Vm {
                 };
                 let this = self.stack.get(window).copied().unwrap_or(Value::UNDEFINED);
                 self.gc_inhibit += 1;
-                let result = crate::builtins::call_native(self, id, this, slice, construct);
+                let new_target = if construct {
+                    function
+                } else {
+                    Value::UNDEFINED
+                };
+                let result = crate::builtins::call_native(self, id, this, slice, new_target);
                 self.gc_inhibit -= 1;
                 result.map(Some)
             }

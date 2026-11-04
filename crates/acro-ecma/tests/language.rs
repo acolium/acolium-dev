@@ -4449,3 +4449,26 @@ fn new_target_and_super_members_follow_their_function() {
         Completion::String("ab".into())
     );
 }
+
+#[test]
+fn built_in_constructors_follow_new_target_and_iterator_tags_fall_back() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval("class O extends Object {} var o1 = new O({ a: 1 }); var o2 = Reflect.construct(Object, [{ b: 2 }], O); [o1.a, o2.b, Object.getPrototypeOf(o1) === O.prototype, Object.getPrototypeOf(o2) === O.prototype, Object({ c: 3 }).c].join(',')")
+            .expect("Object subclass"),
+        Completion::String(",,true,true,3".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("class A { constructor() { this.nt = new.target; } } class B {} Reflect.construct(A, [], B).nt === B")
+            .expect("Reflect.construct newTarget"),
+        Completion::Bool(true)
+    );
+    assert_eq!(
+        runtime
+            .eval("var t = Object.prototype.toString; var it = [][Symbol.iterator](); var p = Object.getPrototypeOf(it); var a = t.call(it); Object.defineProperty(p, Symbol.toStringTag, { configurable: true, value: null }); var b = t.call(it); delete p[Symbol.toStringTag]; [a, b, t.call(it)].join(' | ')")
+            .expect("iterator tags"),
+        Completion::String("[object Array Iterator] | [object Object] | [object Iterator]".into())
+    );
+}

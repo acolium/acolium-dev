@@ -1723,7 +1723,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(string_proto, "replace", Native::StringReplace)?;
     b.method(string_proto, "replaceAll", Native::StringReplaceAll)?;
     b.method(string_proto, "split", Native::StringSplit)?;
-    let array_iterator_proto = b.object(object_proto)?;
+    let array_iterator_proto = b.object(iterator_proto)?;
     b.method(array_iterator_proto, "next", Native::ArrayIteratorNext)?;
     b.symbol_method(
         array_iterator_proto,
@@ -2316,7 +2316,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         "[Symbol.iterator]",
         Native::StringIterator,
     )?;
-    let string_iterator_proto = b.object(object_proto)?;
+    let string_iterator_proto = b.object(iterator_proto)?;
     b.method(string_iterator_proto, "next", Native::StringIteratorNext)?;
     let tag = b.string("String Iterator")?;
     b.heap.add_property_with(
@@ -4851,7 +4851,33 @@ pub(crate) fn is_constructible_id(id: u16) -> bool {
         .is_some_and(|&native| is_constructible(native))
 }
 
+/// Whether `value` is the built-in function `native`.
+fn is_native_value(vm: &Vm, value: Value, native: Native) -> bool {
+    let Some(object) = value.as_object() else {
+        return false;
+    };
+    matches!(
+        vm.heap.object(object).map(|record| record.kind),
+        Ok(Kind::Native(id)) if ALL.get(usize::from(id)) == Some(&native)
+    )
+}
+
+/// Runs the built-in `id`. `new_target` is undefined for a call, and the constructor a `new`
+/// names otherwise; a built-in constructor reads it through `Vm::native_new_target`.
 pub fn call_native(
+    vm: &mut Vm,
+    id: u16,
+    this: Value,
+    args: &[Value],
+    new_target: Value,
+) -> VmResult<Value> {
+    let saved = core::mem::replace(&mut vm.native_new_target, new_target);
+    let result = dispatch_native(vm, id, this, args, !new_target.is_undefined());
+    vm.native_new_target = saved;
+    result
+}
+
+fn dispatch_native(
     vm: &mut Vm,
     id: u16,
     this: Value,
@@ -4867,6 +4893,11 @@ pub fn call_native(
     match native {
         Native::Noop => Ok(Value::UNDEFINED),
         Native::ObjectCtor => {
+            // A subclass of Object gets its own object, and the value it passed is ignored.
+            let new_target = vm.native_new_target;
+            if !new_target.is_undefined() && !is_native_value(vm, new_target, Native::ObjectCtor) {
+                return vm.construct_receiver(new_target);
+            }
             let value = arg(args, 0);
             if value.as_object().is_some() {
                 return Ok(value);
@@ -6141,8 +6172,6 @@ pub fn call_native(
                     "Reflect.construct target is not a constructor",
                 ));
             }
-            // newTarget must be a constructor too. The object is still built from target, since
-            // the prototype taken from newTarget is not modeled yet.
             let new_target = if args.len() > 2 { arg(args, 2) } else { target };
             if !vm.is_constructor(new_target) {
                 return Err(vm.throw_error(
@@ -6151,7 +6180,7 @@ pub fn call_native(
                 ));
             }
             let list = reflect_list(vm, arg(args, 1))?;
-            vm.construct_value(target, &list)
+            vm.construct_with_target(target, &list, new_target)
         }
         Native::ReflectDefineProperty => {
             let target = reflect_object(vm, arg(args, 0))?;
