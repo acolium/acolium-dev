@@ -3706,6 +3706,44 @@ fn own_key_listings_and_proxy_invariants_follow_the_spec() {
 }
 
 #[test]
+fn native_errors_inherit_error_and_tags_follow_the_proxy_target() {
+    assert_eq!(
+        text(
+            "String(Object.getPrototypeOf(EvalError) === Error && Object.getPrototypeOf(URIError) === Error)"
+        ),
+        "true"
+    );
+    assert_eq!(
+        text(
+            "Object.prototype.toString.call(Error()) + ' ' + Object.prototype.toString.call(Object.create(Error.prototype))"
+        ),
+        "[object Error] [object Object]"
+    );
+    assert_eq!(
+        text(
+            "Object.prototype.toString.call(new Proxy([], {})) + ' ' + Object.prototype.toString.call(new Proxy(function () {}, {}))"
+        ),
+        "[object Array] [object Function]"
+    );
+    assert_eq!(
+        text("Object.prototype.toString.call(new Proxy(new Proxy([], {}), {}))"),
+        "[object Array]"
+    );
+    assert_eq!(
+        thrown("var s = new Proxy({}, { getPrototypeOf() { throw new RangeError('boom'); } }); Object.create(s).__lookupGetter__('x')").0,
+        "RangeError"
+    );
+    assert_eq!(
+        thrown("var p = new Proxy({}, { setPrototypeOf() { throw new RangeError('boom'); } }); p.__proto__ = {};").0,
+        "RangeError"
+    );
+    assert_eq!(
+        thrown("var g = Object.getOwnPropertyDescriptor(Object.prototype, '__proto__').get; g.call(new Proxy({}, { getPrototypeOf() { throw new RangeError('boom'); } }))").0,
+        "RangeError"
+    );
+}
+
+#[test]
 fn array_length_stays_logical_beyond_the_element_store() {
     assert_eq!(
         text("var x = []; x.length = 4294967295; String(x.length)"),

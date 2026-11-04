@@ -120,12 +120,68 @@ impl Vm {
         }
     }
 
-    /// [[Set]] of `key` on `target` by the ordinary path, returning whether the store took effect.
-    pub(crate) fn store_key(&mut self, target: Value, key: Key, value: Value) -> VmResult<bool> {
-        match key {
-            Key::Atom(atom) => self.put_named(target, atom, value, None),
-            Key::Index(index) => self.put_keyed(target, Value::number(f64::from(index)), value),
-            Key::Absent => Err(Exn::Internal("absent key store")),
+    /// OrdinarySet with an explicit receiver. The property found along the prototype chain
+    /// decides: an accessor's setter runs with the receiver as `this`, and a data property is
+    /// written to the receiver. A proxy on the chain answers through its own [[Set]].
+    pub(crate) fn set_with_receiver(
+        &mut self,
+        object: ObjRef,
+        key: Key,
+        value: Value,
+        receiver: Value,
+    ) -> VmResult<bool> {
+        if self.is_proxy(object) {
+            return crate::proxy::set(self, object, key, value, receiver);
+        }
+        let desc = match crate::builtins::own_descriptor(self, object, key)? {
+            Some(desc) => desc,
+            None => {
+                if let Some(parent) = self.prototype_of_object(object)?.as_object() {
+                    return self.set_with_receiver(parent, key, value, receiver);
+                }
+                PropertyDescriptor {
+                    value: Some(Value::UNDEFINED),
+                    writable: Some(true),
+                    enumerable: Some(true),
+                    configurable: Some(true),
+                    ..PropertyDescriptor::default()
+                }
+            }
+        };
+        if desc.is_accessor() {
+            let Some(setter) = desc.set.filter(|setter| !setter.is_undefined()) else {
+                return Ok(false);
+            };
+            self.call_value(setter, receiver, &[value])?;
+            return Ok(true);
+        }
+        if desc.writable != Some(true) {
+            return Ok(false);
+        }
+        let Some(receiver_object) = receiver.as_object() else {
+            return Ok(false);
+        };
+        match crate::builtins::own_descriptor(self, receiver_object, key)? {
+            Some(existing) => {
+                if existing.is_accessor() || existing.writable != Some(true) {
+                    return Ok(false);
+                }
+                let update = PropertyDescriptor {
+                    value: Some(value),
+                    ..PropertyDescriptor::default()
+                };
+                self.define_property(receiver_object, key, update)
+            }
+            None => {
+                let created = PropertyDescriptor {
+                    value: Some(value),
+                    writable: Some(true),
+                    enumerable: Some(true),
+                    configurable: Some(true),
+                    ..PropertyDescriptor::default()
+                };
+                self.define_property(receiver_object, key, created)
+            }
         }
     }
 
@@ -187,6 +243,14 @@ impl Vm {
             }
         }
         Ok(true)
+    }
+
+    /// [[GetPrototypeOf]] for any object. A proxy asks its handler.
+    pub(crate) fn prototype_of_object(&mut self, object: ObjRef) -> VmResult<Value> {
+        if self.is_proxy(object) {
+            return crate::proxy::get_prototype(self, object);
+        }
+        Ok(self.heap.object(object)?.proto)
     }
 
     /// [[IsExtensible]] for any object. A proxy asks its handler.

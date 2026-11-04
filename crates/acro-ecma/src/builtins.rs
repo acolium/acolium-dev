@@ -1534,6 +1534,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     // Array.prototype.toString looks up the current `join` method on each call.
     b.method(array_proto, "toString", Native::ArrayToString)?;
 
+    let mut error_ctor: Option<ObjRef> = None;
     for (name, id, proto) in [
         ("Error", Native::ErrorCtor, error_proto),
         ("TypeError", Native::TypeErrorCtor, type_error_proto),
@@ -1547,7 +1548,12 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         ("EvalError", Native::EvalErrorCtor, eval_error_proto),
         ("URIError", Native::URIErrorCtor, uri_error_proto),
     ] {
-        b.constructor(global, name, id, proto)?;
+        let constructor = b.constructor(global, name, id, proto)?;
+        // Each native error constructor inherits from %Error%, which is registered first.
+        match error_ctor {
+            Some(base) => b.heap.object_mut(constructor)?.proto = Value::object(base),
+            None => error_ctor = Some(constructor),
+        }
         let text = b.string(name)?;
         b.heap.add_property(proto, names::NAME, text)?;
     }
@@ -1818,11 +1824,12 @@ fn object_to_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
             Some(value) if value.as_number().is_some() => "Number",
             Some(value) if value.as_bool().is_some() => "Boolean",
             _ => match kind {
-                Kind::Array => "Array",
                 Kind::Arguments => "Arguments",
-                Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. } => "Function",
                 Kind::RegExp { .. } => "RegExp",
                 Kind::Date => "Date",
+                Kind::Error => "Error",
+                _ if is_array_value(vm, this)? => "Array",
+                _ if vm.is_callable(this) => "Function",
                 _ => "Object",
             },
         }
@@ -3940,7 +3947,7 @@ pub(crate) fn array_like_length(vm: &mut Vm, receiver: Value) -> VmResult<usize>
 }
 
 fn create_error(vm: &mut Vm, proto: ObjRef, message: Value) -> VmResult<Value> {
-    let error = vm.heap.alloc_object(Value::object(proto), Kind::Ordinary)?;
+    let error = vm.heap.alloc_object(Value::object(proto), Kind::Error)?;
     if !message.is_undefined() {
         let message = vm.coerce_string_value(message)?;
         vm.heap.add_property(error, names::MESSAGE, message)?;
@@ -5493,7 +5500,7 @@ pub fn call_native(
             let object = array_receiver(vm, this)?
                 .as_object()
                 .ok_or(Exn::Internal("receiver object"))?;
-            Ok(vm.heap.object(object)?.proto)
+            vm.prototype_of_object(object)
         }
         Native::ObjectProtoSet => {
             if this.is_nullish() {
@@ -5507,6 +5514,14 @@ pub fn call_native(
                 proto.is_null() || proto.as_object().is_some(),
                 this.as_object(),
             ) {
+                if vm.is_proxy(object) {
+                    if !crate::proxy::set_prototype(vm, object, proto)? {
+                        return Err(
+                            vm.throw_error(ErrorKind::Type, "proxy setPrototypeOf returned false")
+                        );
+                    }
+                    return Ok(Value::UNDEFINED);
+                }
                 if object == vm.realm.object_proto && vm.heap.object(object)?.proto != proto {
                     return Err(vm.throw_error(
                         ErrorKind::Type,
@@ -5572,7 +5587,7 @@ pub fn call_native(
                     };
                     return Ok(found.unwrap_or(Value::UNDEFINED));
                 }
-                current = vm.heap.object(handle)?.proto.as_object();
+                current = vm.prototype_of_object(handle)?.as_object();
             }
             Ok(Value::UNDEFINED)
         }
@@ -5842,8 +5857,7 @@ pub fn call_native(
                 ));
             }
             match subject.as_object() {
-                Some(object) if vm.is_proxy(object) => crate::proxy::get_prototype(vm, object),
-                Some(object) => Ok(vm.heap.object(object)?.proto),
+                Some(object) => vm.prototype_of_object(object),
                 None => Ok(Value::object(vm.primitive_proto(subject, None)?)),
             }
         }

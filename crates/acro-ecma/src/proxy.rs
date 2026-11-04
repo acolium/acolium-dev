@@ -114,7 +114,7 @@ pub(crate) fn set(
             )?;
             vm.to_boolean(result)
         }
-        None => vm.store_key(Value::object(target), key, value),
+        None => vm.set_with_receiver(target, key, value, receiver),
     }
 }
 

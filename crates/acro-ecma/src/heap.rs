@@ -360,6 +360,8 @@ pub enum Kind {
     Arguments,
     /// A Date object, whose time value is a private slot.
     Date,
+    /// An Error object, which carries the [[ErrorData]] internal slot.
+    Error,
     /// A generator object. Its suspended frame is the private `GENERATOR_RECORD` property.
     Generator {
         state: u32,

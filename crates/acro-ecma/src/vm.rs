@@ -700,9 +700,7 @@ impl Vm {
     }
 
     pub fn make_error(&mut self, proto: ObjRef, message: &str) -> Result<ObjRef, Fault> {
-        let error = self
-            .heap
-            .alloc_object(Value::object(proto), Kind::Ordinary)?;
+        let error = self.heap.alloc_object(Value::object(proto), Kind::Error)?;
         let text = self
             .heap
             .alloc_string(crate::string::JsStr::from_str_lossless(message))?;
