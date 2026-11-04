@@ -377,9 +377,14 @@ pub enum Kind {
     Bound {
         data: u32,
     },
-    /// An unmapped arguments object: elements hold the argument values, and its `length` and
-    /// `callee` are ordinary properties.
-    Arguments,
+    /// An arguments object: elements hold the argument values, and its `length` and `callee` are
+    /// ordinary properties. In sloppy code an index that names a parameter is mapped to it: `env`
+    /// is the function's environment and `map` is an internal array holding each mapped index's
+    /// slot, with a hole where the index is unmapped. Both are `NO_OBJECT` until a mapping is made.
+    Arguments {
+        env: u32,
+        map: u32,
+    },
     /// A Date object, whose time value is a private slot.
     Date,
     /// An Error object, which carries the [[ErrorData]] internal slot.
@@ -1501,12 +1506,93 @@ impl Heap {
             .get((object.elems + index) as usize)
             .copied()
             .ok_or(Fault::Internal("element out of range"))?;
-        Ok((!value.is_hole()).then_some(value))
+        if value.is_hole() {
+            return Ok(None);
+        }
+        match self.mapped_argument(object, index)? {
+            Some((env, slot)) => Ok(Some(self.env_get(env, slot)?)),
+            None => Ok(Some(value)),
+        }
     }
 
-    /// Writes an element, growing densely. Returns `false` when the index is too sparse for the
-    /// dense representation.
+    /// The environment and slot of the parameter that an arguments object's index is mapped to.
+    pub(crate) fn mapped_argument(
+        &self,
+        object: &Object,
+        index: u32,
+    ) -> HeapResult<Option<(ObjRef, u16)>> {
+        let Kind::Arguments { env, map } = object.kind else {
+            return Ok(None);
+        };
+        if env == NO_OBJECT || map == NO_OBJECT {
+            return Ok(None);
+        }
+        let table = self.object(ObjRef(map))?;
+        let Some(slot) = self.element(table, index)? else {
+            return Ok(None);
+        };
+        let slot = slot.as_number().ok_or(Fault::Internal("argument slot"))?;
+        Ok(Some((ObjRef(env), slot as u16)))
+    }
+
+    /// Maps the index of an arguments object to the parameter in `slot` of the environment `env`.
+    /// Only an index that has an element is mapped.
+    pub fn map_argument(
+        &mut self,
+        handle: ObjRef,
+        env: u32,
+        index: u32,
+        slot: u16,
+    ) -> HeapResult<()> {
+        let object = *self.object(handle)?;
+        let Kind::Arguments { map, .. } = object.kind else {
+            return Ok(());
+        };
+        if self.element(&object, index)?.is_none() {
+            return Ok(());
+        }
+        let table = if map == NO_OBJECT {
+            let table = self.alloc_object(Value::NULL, Kind::Ordinary)?;
+            self.object_mut(handle)?.kind = Kind::Arguments { env, map: table.0 };
+            table
+        } else {
+            ObjRef(map)
+        };
+        self.set_element(table, index, Value::number(f64::from(slot)))?;
+        Ok(())
+    }
+
+    /// Breaks the mapping of an arguments object's index, which then keeps its own value.
+    pub fn unmap_argument(&mut self, handle: ObjRef, index: u32) -> HeapResult<()> {
+        let object = *self.object(handle)?;
+        if self.mapped_argument(&object, index)?.is_none() {
+            return Ok(());
+        }
+        if let Kind::Arguments { map, .. } = object.kind {
+            self.set_element(ObjRef(map), index, Value::HOLE)?;
+        }
+        Ok(())
+    }
+
+    /// Writes an element, growing densely, and writes the parameter an arguments object maps the
+    /// index to. Returns `false` when the index is too sparse for the dense representation.
     pub fn set_element(&mut self, handle: ObjRef, index: u32, value: Value) -> HeapResult<bool> {
+        if !self.store_element(handle, index, value)? {
+            return Ok(false);
+        }
+        let mapping = match self.object(handle)? {
+            object if matches!(object.kind, Kind::Arguments { .. }) => {
+                self.mapped_argument(object, index)?
+            }
+            _ => None,
+        };
+        if let Some((env, slot)) = mapping {
+            self.env_set(env, slot, value)?;
+        }
+        Ok(true)
+    }
+
+    fn store_element(&mut self, handle: ObjRef, index: u32, value: Value) -> HeapResult<bool> {
         let object = *self.object(handle)?;
         if index < object.elem_len {
             let cell = self
@@ -1728,6 +1814,18 @@ impl Heap {
                         &mut string_live,
                     );
                 }
+                Kind::Arguments { env, map } => {
+                    for part in [env, map] {
+                        if part != NO_OBJECT {
+                            mark(
+                                Value::object(ObjRef(part)),
+                                &mut stack,
+                                &mut object_live,
+                                &mut string_live,
+                            );
+                        }
+                    }
+                }
                 Kind::TypedArray { buffer, .. } => {
                     mark(
                         Value::object(ObjRef(buffer)),
@@ -1853,6 +1951,10 @@ impl Heap {
                 },
                 Kind::Bound { data } => Kind::Bound {
                     data: forward_object(data),
+                },
+                Kind::Arguments { env, map } => Kind::Arguments {
+                    env: forward_object(env),
+                    map: forward_object(map),
                 },
                 Kind::TypedArray { element, buffer } => Kind::TypedArray {
                     element,

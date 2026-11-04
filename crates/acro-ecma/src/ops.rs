@@ -1727,6 +1727,22 @@ impl Vm {
                 if record.non_extensible && element.is_none() && !named {
                     return Ok(false);
                 }
+                if element.is_some() && self.heap.mapped_argument(&record, index)?.is_some() {
+                    // A redefinition that leaves the element a plain data element keeps the
+                    // parameter it is mapped to. The value goes to the parameter first, since the
+                    // mapping may end here.
+                    let keeps = !desc.is_accessor()
+                        && desc.writable != Some(false)
+                        && desc.enumerable != Some(false)
+                        && desc.configurable != Some(false);
+                    if let Some(value) = desc.value {
+                        self.heap.set_element(target, index, value)?;
+                    }
+                    if keeps {
+                        return Ok(true);
+                    }
+                    self.heap.unmap_argument(target, index)?;
+                }
                 let plain = !desc.is_accessor()
                     && desc.writable == Some(true)
                     && desc.enumerable == Some(true)
@@ -1843,6 +1859,7 @@ impl Vm {
                 }
                 if self.heap.element(&record, index)?.is_some() {
                     // Deleting an element leaves a hole, so the length does not change.
+                    self.heap.unmap_argument(object, index)?;
                     self.heap.set_element(object, index, Value::HOLE)?;
                     return Ok(true);
                 }

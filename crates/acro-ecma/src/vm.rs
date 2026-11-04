@@ -853,7 +853,13 @@ impl Vm {
     /// Builds an unmapped arguments object from the `count` stack values starting at `first`.
     fn create_arguments(&mut self, callee: Value, first: usize, count: usize) -> VmResult<ObjRef> {
         let proto = Value::object(self.realm.object_proto);
-        let object = self.heap.alloc_object(proto, Kind::Arguments)?;
+        let object = self.heap.alloc_object(
+            proto,
+            Kind::Arguments {
+                env: NO_OBJECT,
+                map: NO_OBJECT,
+            },
+        )?;
         for index in 0..count {
             let value = self
                 .stack
@@ -2370,6 +2376,21 @@ impl Vm {
                         .frames
                         .last()
                         .map_or(Value::UNDEFINED, |frame| frame.callee);
+                }
+                Instr::MapArgument {
+                    arguments,
+                    index,
+                    slot,
+                } => {
+                    let env = self.current_env();
+                    let value = tri!(self.reg(base, arguments));
+                    if let Some(object) = value.as_object() {
+                        tri!(
+                            self.heap
+                                .map_argument(object, env, u32::from(index), slot)
+                                .map_err(Exn::from)
+                        );
+                    }
                 }
             }
         }

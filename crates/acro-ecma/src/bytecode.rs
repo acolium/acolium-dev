@@ -278,6 +278,13 @@ pub enum Instr {
     GetEnv(Reg),
     /// Loads the running function, for a named function expression's own binding.
     LdaCallee,
+    /// Maps the argument at `index` of the arguments object in the register to the parameter in
+    /// `slot` of the current environment.
+    MapArgument {
+        arguments: Reg,
+        index: u16,
+        slot: u16,
+    },
 }
 
 const _: () = assert!(core::mem::size_of::<Instr>() == 8);

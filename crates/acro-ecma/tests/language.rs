@@ -4719,3 +4719,78 @@ fn anonymous_functions_take_the_name_of_their_binding_before_their_own_propertie
         Completion::String("name,a".into())
     );
 }
+
+#[test]
+fn sloppy_arguments_are_mapped_to_their_parameters() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval("function f(a, b) { arguments[0] = 2; a = 3; return [a, arguments[0], b, arguments[1]].join(); } f(1, 9)")
+            .expect("mapped read and write"),
+        Completion::String("3,3,9,9".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("function f(a, b) { arguments[1] = 5; return [b, arguments.length, arguments[2]].join(); } f(1)")
+            .expect("unpassed parameter is not mapped"),
+        Completion::String(",1,".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("function f(a, a) { a = 5; return [arguments[0], arguments[1]].join(); } f(1, 2)")
+            .expect("the last duplicate is mapped"),
+        Completion::String("1,5".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("function f(a) { 'use strict'; a = 3; return arguments[0]; } f(1)")
+            .expect("strict arguments are unmapped"),
+        Completion::Number(1.0)
+    );
+    assert_eq!(
+        runtime
+            .eval("function f(a = 0) { a = 4; return arguments[0]; } f(1)")
+            .expect("non-simple parameters are unmapped"),
+        Completion::Number(1.0)
+    );
+    assert_eq!(
+        runtime
+            .eval("function f(a) { delete arguments[0]; a = 9; return arguments[0]; } f(1)")
+            .expect("delete breaks the mapping"),
+        Completion::Undefined
+    );
+}
+
+#[test]
+fn defining_a_mapped_argument_as_read_only_breaks_its_mapping() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval("function f(a) { Object.defineProperty(arguments, '0', { value: 20, writable: false }); var seen = a; a = 9; return [seen, arguments[0]].join(); } f(1)")
+            .expect("value reaches the parameter and the mapping ends"),
+        Completion::String("20,20".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("function f(a) { Object.defineProperty(arguments, '0', { writable: false }); a = 9; return arguments[0]; } f(1)")
+            .expect("a read-only redefinition keeps the parameter's value"),
+        Completion::Number(1.0)
+    );
+    assert_eq!(
+        runtime
+            .eval("function f(a) { Object.defineProperty(arguments, '0', { value: 7 }); return a; } f(1)")
+            .expect("a plain redefinition keeps the mapping"),
+        Completion::Number(7.0)
+    );
+}
+
+#[test]
+fn mapped_arguments_keep_their_parameters_across_collections() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval("function f(a) { var args = arguments; for (var i = 0; i < 300000; i++) { ({ x: i }); } a = 7; return args[0]; } f(1)")
+            .expect("the mapping survives collections"),
+        Completion::Number(7.0)
+    );
+}

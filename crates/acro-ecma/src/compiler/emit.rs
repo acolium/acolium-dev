@@ -262,6 +262,31 @@ impl Compiler<'_> {
         Ok(())
     }
 
+    /// Maps each index of the arguments object to the parameter that names it. A name repeated in
+    /// the list maps only its last index, as the specification requires.
+    fn map_arguments(&mut self, function: &FunctionNode, arguments: Reg) -> CResult<()> {
+        let mut seen = super::NameSet::default();
+        for (index, (name, pos)) in function.params.iter().enumerate().rev() {
+            if !seen.insert(Rc::clone(name)) {
+                continue;
+            }
+            let Resolved::Env { depth: 0, slot, .. } = self.resolve(name, *pos)? else {
+                return Err(SourceError {
+                    kind: SourceErrorKind::Syntax,
+                    message: "internal compiler error: unmapped parameter",
+                    line: pos.line,
+                    column: pos.column,
+                });
+            };
+            self.emit(Instr::MapArgument {
+                arguments,
+                index: index as u16,
+                slot,
+            });
+        }
+        Ok(())
+    }
+
     /// Compiles `function` into a template. `derived` marks a derived class constructor.
     fn function_template(&mut self, function: &FunctionNode, derived: bool) -> CResult<usize> {
         let index = self.templates.len();
@@ -271,10 +296,20 @@ impl Compiler<'_> {
             .ok()
             .and_then(|count| count.checked_add(1).map(|_| count))
             .ok_or_else(|| too_large(function.pos))?;
-        let captured = captured_names(&mut self.free_cache, &function.body, &function.defaults);
+        let mut captured = captured_names(&mut self.free_cache, &function.body, &function.defaults);
         let base_level = self.current_level();
         // A nested function is strict when its enclosing code is, or when its own body is.
         let is_strict = self.f().is_strict || super::has_use_strict(&function.body);
+        // A sloppy function with simple parameters maps its arguments object to them, so the
+        // parameters live in the function's environment where the object can reach them.
+        let mapped = !is_strict
+            && !function.is_arrow
+            && function.rest.is_none()
+            && function.defaults.iter().all(Option::is_none)
+            && needs_arguments_object(&mut self.free_cache, function);
+        if mapped {
+            captured.extend(function.params.iter().map(|(name, _)| Rc::clone(name)));
+        }
         let state = Self::new_fn(captured, base_level, params, is_strict);
         self.fns.push(state);
         self.f().derived = derived;
@@ -380,6 +415,9 @@ impl Compiler<'_> {
         }
         decls.append(&mut body_decls);
         self.open_scope(decls, function.pos)?;
+        if let (true, Some(arguments)) = (mapped, self.f().arguments_reg) {
+            self.map_arguments(function, arguments)?;
+        }
         for (index, default) in function.defaults.iter().enumerate() {
             let Some(default) = default else {
                 continue;

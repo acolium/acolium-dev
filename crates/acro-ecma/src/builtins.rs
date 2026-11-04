@@ -2812,7 +2812,7 @@ fn object_to_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
             Some(value) if value.as_number().is_some() => "Number",
             Some(value) if value.as_bool().is_some() => "Boolean",
             _ => match kind {
-                Kind::Arguments => "Arguments",
+                Kind::Arguments { .. } => "Arguments",
                 Kind::RegExp { .. } => "RegExp",
                 Kind::Date => "Date",
                 Kind::Error => "Error",
