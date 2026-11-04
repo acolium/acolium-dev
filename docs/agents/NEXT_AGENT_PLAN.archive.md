@@ -3542,3 +3542,8 @@ Use one finite instrumented async source whose `next()` rejects with a unique ob
 - Keep `.github/workflows/` absent. Do not push or open a pull request without authorization.
 - Preserve `.gitignore`, `latest_code_20261030a.zip` and `reference/`.
 - Do not infer complete CSS 3.0, ES2026, native accessibility, comparative performance or production-browser readiness from these results.
+
+
+## Superseded next-target selection — 2026-11-04
+
+Commit 77871c4903738378fcbc4c5553ae77426d09cb26 selected cross-node word-break:break-all as a possible next slice. Before implementation, a split-versus-joined keep-all regression exposed a concrete mismatch: the joined CJK sequence occupied one line, while the same sequence split by an inline span occupied three. The active plan replaces the speculative break-all target with the observed keep-all suppression gap. The uncommitted regression was run twice and failed both times with the same 3-versus-1 line count; the fix remains pending in the active worktree.
