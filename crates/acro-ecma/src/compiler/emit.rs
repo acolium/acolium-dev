@@ -220,6 +220,7 @@ impl Compiler<'_> {
                     self.emit(Instr::LdaConst(constant));
                 }
                 PropKey::Computed(key) => self.expr(key)?,
+                PropKey::Spread => return Err(syntax("spread is not a member key", ORIGIN)),
             }
             self.emit(Instr::Star(key_reg));
             let method = self.temp(ORIGIN)?;
@@ -499,8 +500,15 @@ impl Compiler<'_> {
     /// Destructures the value in the accumulator into the bindings of `pattern`. Array patterns
     /// step the iterator and object patterns read properties; neither closes the iterator early.
     fn bind_pattern(&mut self, pattern: &Pattern, pos: Pos) -> CResult<()> {
+        self.bind_pattern_mode(pattern, pos, true)
+    }
+
+    /// Binds the accumulator to `pattern`. A declaration initializes its names, and an assignment
+    /// (`initialize` false) stores into them, as a plain assignment does.
+    fn bind_pattern_mode(&mut self, pattern: &Pattern, pos: Pos, initialize: bool) -> CResult<()> {
         match pattern {
-            Pattern::Name(name, pos) => self.store_name(name, *pos, true),
+            Pattern::Name(name, pos) => self.store_name(name, *pos, initialize),
+            Pattern::Target(target) => self.assign_to_target(target, pos),
             Pattern::Default(target, value) => {
                 let kept = self.temp(pos)?;
                 self.emit(Instr::Star(kept));
@@ -515,7 +523,7 @@ impl Compiler<'_> {
                 let end = self.pc();
                 self.patch(done, end);
                 self.release(kept);
-                self.bind_pattern(target, pos)
+                self.bind_pattern_mode(target, pos, initialize)
             }
             Pattern::Array(elements, rest) => {
                 let iterator = self.temp(pos)?;
@@ -527,24 +535,39 @@ impl Compiler<'_> {
                 for element in elements {
                     self.emit(Instr::ArrayPatternStep { iterator, done });
                     if let Some(element) = element {
-                        self.bind_pattern(element, pos)?;
+                        self.bind_pattern_mode(element, pos, initialize)?;
                     }
                 }
                 if let Some(rest) = rest {
                     self.emit(Instr::ArrayPatternRest { iterator, done });
-                    self.bind_pattern(rest, pos)?;
+                    self.bind_pattern_mode(rest, pos, initialize)?;
                 }
                 self.release(done);
                 self.release(iterator);
                 Ok(())
             }
-            Pattern::Object(properties) => {
+            Pattern::Object(properties, rest) => {
                 let object = self.temp(pos)?;
                 self.emit(Instr::CheckObjectCoercible);
                 self.emit(Instr::Star(object));
+                // The keys the rest must leave out, gathered as the properties are read.
+                let excluded = self.temp(pos)?;
+                if rest.is_some() {
+                    self.emit(Instr::CreateArray {
+                        start: excluded,
+                        count: 0,
+                    });
+                    self.emit(Instr::Star(excluded));
+                }
                 for (key, target) in properties {
                     match key {
                         PropKey::Named(name) => {
+                            let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
+                            if rest.is_some() {
+                                let constant = self.string_constant(&units, pos)?;
+                                self.emit(Instr::LdaConst(constant));
+                                self.emit(Instr::ArrayAppend { array: excluded });
+                            }
                             let slot = self.name_slot(name, pos)?;
                             let ic = self.ic(pos)?;
                             self.emit(Instr::GetNamed {
@@ -553,17 +576,66 @@ impl Compiler<'_> {
                                 ic,
                             });
                         }
+                        PropKey::Spread => {
+                            return Err(syntax("spread is not a pattern key", pos));
+                        }
                         PropKey::Computed(key) => {
+                            let key_reg = self.temp(pos)?;
                             self.expr(key)?;
+                            self.emit(Instr::Star(key_reg));
+                            if rest.is_some() {
+                                self.emit(Instr::Ldar(key_reg));
+                                self.emit(Instr::ArrayAppend { array: excluded });
+                            }
+                            self.emit(Instr::Ldar(key_reg));
                             self.emit(Instr::GetKeyed(object));
+                            self.release(key_reg);
                         }
                     }
-                    self.bind_pattern(target, pos)?;
+                    self.bind_pattern_mode(target, pos, initialize)?;
+                }
+                if let Some(rest) = rest {
+                    self.emit(Instr::ObjectRest {
+                        source: object,
+                        excluded,
+                    });
+                    self.bind_pattern_mode(rest, pos, initialize)?;
                 }
                 self.release(object);
                 Ok(())
             }
         }
+    }
+
+    /// Assigns the accumulator to a member or index expression, the last step of an assignment
+    /// pattern. The object and key are evaluated once the value is known.
+    fn assign_to_target(&mut self, target: &Expr, pos: Pos) -> CResult<()> {
+        let value = self.temp(pos)?;
+        self.emit(Instr::Star(value));
+        match target {
+            Expr::Member(object, name) => {
+                self.expr(object)?;
+                let obj = self.temp(pos)?;
+                self.emit(Instr::Star(obj));
+                self.emit(Instr::Ldar(value));
+                let name = self.name_slot(name, pos)?;
+                let ic = self.ic(pos)?;
+                self.emit(Instr::SetNamed { obj, name, ic });
+            }
+            Expr::Index(object, key) => {
+                self.expr(object)?;
+                let obj = self.temp(pos)?;
+                self.emit(Instr::Star(obj));
+                self.expr(key)?;
+                let key_reg = self.temp(pos)?;
+                self.emit(Instr::Star(key_reg));
+                self.emit(Instr::Ldar(value));
+                self.emit(Instr::SetKeyed { obj, key: key_reg });
+            }
+            _ => return Err(syntax("invalid assignment target", pos)),
+        }
+        self.release(value);
+        Ok(())
     }
 
     /// Evaluates `value` for a binding of `name`. An anonymous function takes the name, as the
@@ -1061,7 +1133,7 @@ impl Compiler<'_> {
     fn try_catch(
         &mut self,
         block: &[Stmt],
-        param: Option<&(Name, Pos)>,
+        param: Option<&Pattern>,
         handler: &[Stmt],
     ) -> CResult<()> {
         let env_reg = self.temp(ORIGIN)?;
@@ -1072,23 +1144,21 @@ impl Compiler<'_> {
         let skip = self.emit(Instr::Jump(0));
         let target = self.pc();
         match param {
-            Some((name, pos)) => {
+            Some(pattern) => {
                 // The handler starts with the exception in the accumulator; the scope prologue
                 // below overwrites the accumulator, so keep the exception in a register.
-                let exception = self.temp(*pos)?;
+                let exception = self.temp(ORIGIN)?;
                 self.emit(Instr::Star(exception));
-                self.open_scope(
-                    vec![Decl::new(
-                        Rc::clone(name),
-                        BindingKind::Let,
-                        *pos,
-                        Source::Fresh,
-                    )],
-                    *pos,
-                )?;
+                let mut names = Vec::new();
+                pattern.bound_names(&mut names);
+                let decls = names
+                    .into_iter()
+                    .map(|(name, pos)| Decl::new(name, BindingKind::Let, pos, Source::Fresh))
+                    .collect();
+                self.open_scope(decls, ORIGIN)?;
                 self.emit(Instr::Ldar(exception));
-                self.store_name(name, *pos, true)?;
-                self.block(handler, *pos)?;
+                self.bind_pattern(pattern, ORIGIN)?;
+                self.block(handler, ORIGIN)?;
                 self.close_scope();
                 self.release(exception);
             }
@@ -1608,9 +1678,17 @@ impl Compiler<'_> {
                 self.emit(Instr::CreateObject);
                 self.emit(Instr::Star(object));
                 for (key, value) in properties {
+                    if let PropKey::Spread = key {
+                        self.expr(value)?;
+                        self.emit(Instr::CopyDataProperties { target: object });
+                        continue;
+                    }
                     if let Expr::Accessor { setter, function } = value {
                         let key_reg = self.temp(ORIGIN)?;
                         match key {
+                            PropKey::Spread => {
+                                return Err(syntax("spread is not an accessor key", ORIGIN));
+                            }
                             PropKey::Named(name) => {
                                 let units: Rc<[u16]> =
                                     name.encode_utf16().collect::<Vec<u16>>().into();
@@ -1649,6 +1727,9 @@ impl Compiler<'_> {
                     // or read-only property of the same key does not affect it.
                     let key_reg = self.temp(ORIGIN)?;
                     match key {
+                        PropKey::Spread => {
+                            return Err(syntax("spread is not a method key", ORIGIN));
+                        }
                         PropKey::Named(name) => {
                             let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
                             let constant = self.string_constant(&units, ORIGIN)?;
@@ -1659,7 +1740,7 @@ impl Compiler<'_> {
                     self.emit(Instr::Star(key_reg));
                     match key {
                         PropKey::Named(name) => self.named_expr(value, name)?,
-                        PropKey::Computed(_) => self.expr(value)?,
+                        PropKey::Computed(_) | PropKey::Spread => self.expr(value)?,
                     }
                     self.emit(Instr::DefineField {
                         obj: object,
@@ -1732,6 +1813,17 @@ impl Compiler<'_> {
             }
             Expr::YieldStar(operand) => {
                 self.yield_star(operand)?;
+            }
+            Expr::DestructuringAssign {
+                pattern,
+                value: source,
+            } => {
+                self.expr(source)?;
+                let keep = self.temp(ORIGIN)?;
+                self.emit(Instr::Star(keep));
+                self.bind_pattern_mode(pattern, ORIGIN, false)?;
+                self.emit(Instr::Ldar(keep));
+                self.release(keep);
             }
             Expr::Sloppy(literal) => {
                 if self.f().is_strict {

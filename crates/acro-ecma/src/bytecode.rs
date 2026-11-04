@@ -280,6 +280,17 @@ pub enum Instr {
     GetEnv(Reg),
     /// Loads the running function, for a named function expression's own binding.
     LdaCallee,
+    /// Copies the own enumerable properties of the accumulator onto the object in `target`, as an
+    /// object literal's spread does.
+    CopyDataProperties {
+        target: Reg,
+    },
+    /// The object rest of an object pattern: a new object of the own enumerable properties of
+    /// `source` whose keys are not in the array `excluded`.
+    ObjectRest {
+        source: Reg,
+        excluded: Reg,
+    },
     /// Converts the accumulator to an object, as a `with` statement's object is.
     ToObject,
     /// Whether the object in the register provides the name at `name` to a lookup inside a

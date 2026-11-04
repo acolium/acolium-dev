@@ -5031,7 +5031,9 @@ try { eval("(function(){ 'use strict'; with ({}) {} })"); r9 = 'no'; } catch (e)
 fn logical_assignment_escapes_legacy_octal_and_optional_chains() {
     let mut runtime = runtime();
     assert_eq!(
-        runtime.eval(r#"var o = { a: 0, b: 1 }; var r = [];
+        runtime
+            .eval(
+                r#"var o = { a: 0, b: 1 }; var r = [];
 var x = 0; x ||= 5; r.push(x);
 var y = 1; y &&= 7; r.push(y);
 var z = null; z ??= function () {}; r.push(z.name);
@@ -5040,7 +5042,9 @@ o.a ||= 9; o.b &&= 8; o.c ??= 4; r.push(o.a, o.b, o.c);
 var k = 'a'; var q = { a: 0 }; q[k] ||= 2; q[k] &&= q[k] + 1; r.push(q.a);
 var calls = 0; var g = { get p() { calls++; return 1; }, set p(v) { calls += 10; } };
 g.p ||= 5; r.push(calls);
-r.join(',');"#).expect("logical assignment"),
+r.join(',');"#
+            )
+            .expect("logical assignment"),
         Completion::String("5,7,z,0,9,8,4,3,1".into())
     );
     assert_eq!(
@@ -5064,5 +5068,66 @@ var t = { m: function () { return 'm'; } };
 r.push(t.m?.(), t.nope?.(), t?.m());
 r.map(function (v) { return String(v); }).join('|');"#).expect("optional chains"),
         Completion::String("undefined|undefined|undefined|undefined|undefined|this-ok|5|undefined|0.0|this-ok|6|this-ok|undefined|1|m|undefined|m".into())
+    );
+}
+
+#[test]
+fn object_spread_rest_destructuring_assignment_and_catch_patterns() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime.eval(r#"var src = { a: 1, b: 2, [Symbol('s')]: 3 };
+Object.defineProperty(src, 'hidden', { value: 4, enumerable: false });
+var calls = [];
+var withGetter = { get g() { calls.push('g'); return 'G'; } };
+var o1 = { ...src, c: 5, ...null, ...undefined, ...'xy', ...withGetter };
+var r = [];
+r.push(JSON.stringify(o1), Object.getOwnPropertySymbols(o1).length, calls.join(''));
+var { a, ...rest } = src;
+r.push(a, JSON.stringify(rest), Object.getPrototypeOf(rest) === Object.prototype);
+var { 'b': bb, ...rest2 } = { b: 1, c: 2, [1]: 'one' };
+r.push(bb, JSON.stringify(rest2));
+var k = 'c'; var { [k]: cc, ...rest3 } = { c: 9, d: 8 };
+r.push(cc, JSON.stringify(rest3));
+var { ...all } = null === null ? { z: 1 } : {};
+r.push(JSON.stringify(all));
+r.join('|');"#).expect("object spread and rest"),
+        Completion::String(r#"{"0":"x","1":"y","a":1,"b":2,"c":5,"g":"G"}|1|g|1|{"b":2}|true|1|{"1":"one","c":2}|9|{"d":8}|{"z":1}"#.into())
+    );
+    assert_eq!(
+        runtime
+            .eval(
+                r#"var a, b, c, d = {}, arr = [];
+var r = [];
+[a, b] = [1, 2]; r.push(a, b);
+[a = 5, b = 6] = [undefined, 7]; r.push(a, b);
+({ a, b: c } = { a: 'x', b: 'y' }); r.push(a, c);
+[d.p, d['q']] = [8, 9]; r.push(d.p, d.q);
+var res = ([a, ...arr] = [1, 2, 3]); r.push(arr.join('-'), res.length);
+var o = { x: 1 }; ({ x: arr[0], ...c } = { x: 4, y: 5, z: 6 }); r.push(arr[0], JSON.stringify(c));
+({ a = 'def' } = {}); r.push(a);
+var calls = []; var src = { get v() { calls.push('get'); return 'V'; } };
+var t = {}; ({ v: t.w } = src); r.push(t.w, calls.join());
+[, b] = [1, 2]; r.push(b);
+var e = [[1, [2]], 3]; var p, q; [[p, [q]]] = e; r.push(p, q);
+try { [a] = null; } catch (err) { r.push(err.name); }
+r.join('|');"#
+            )
+            .expect("destructuring assignment"),
+        Completion::String(
+            r#"1|2|5|7|x|y|8|9|2-3|3|4|{"y":5,"z":6}|def|V|get|2|1|2|TypeError"#.into()
+        )
+    );
+    assert_eq!(
+        runtime
+            .eval(
+                r#"var r = [];
+try { throw { a: 1, b: [2, 3] }; } catch ({ a, b: [x, y] }) { r.push(a, x, y); }
+try { throw [7, 8]; } catch ([p, ...q]) { r.push(p, q.join('-')); }
+try { throw null; } catch (e) { r.push(String(e)); }
+try { try { throw 1; } catch ({ z }) { r.push('no'); } } catch (err) { r.push(err.name); }
+r.join('|');"#
+            )
+            .expect("catch patterns"),
+        Completion::String(r#"1|2|3|7|8|null|no"#.into())
     );
 }

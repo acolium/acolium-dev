@@ -244,8 +244,12 @@ impl FreeNames<'_> {
                 } = &**node;
                 self.stmts(block);
                 if let Some(handler) = handler {
+                    let mut bound = Vec::new();
+                    if let Some(param) = param {
+                        param.bound_names(&mut bound);
+                    }
                     self.scopes
-                        .push(param.iter().map(|(name, _)| Rc::clone(name)).collect());
+                        .push(bound.into_iter().map(|(name, _)| name).collect());
                     self.stmts(handler);
                     self.scopes.pop();
                 }

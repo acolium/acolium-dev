@@ -4858,6 +4858,49 @@ pub(crate) fn data_descriptor(value: Value, attrs: u8) -> PropertyDescriptor {
 }
 
 /// [[GetOwnProperty]] as a complete descriptor, or `None` when the property is absent.
+/// CopyDataProperties: copies the own enumerable properties of `source` onto `target` as data
+/// properties, leaving out the keys in `excluded`. A nullish source copies nothing.
+pub(crate) fn copy_data_properties(
+    vm: &mut Vm,
+    target: ObjRef,
+    source: Value,
+    excluded: &[Key],
+) -> VmResult<()> {
+    if source.is_nullish() {
+        return Ok(());
+    }
+    let from = to_object_value(vm, source)?
+        .as_object()
+        .ok_or(Exn::Internal("copy source"))?;
+    for key in vm.own_keys(from)? {
+        if excluded.contains(&key) {
+            continue;
+        }
+        let Some(desc) = own_descriptor(vm, from, key)? else {
+            continue;
+        };
+        if desc.enumerable != Some(true) {
+            continue;
+        }
+        let value = vm.get_by_key(Value::object(from), key)?;
+        let defined = vm.define_property(
+            target,
+            key,
+            PropertyDescriptor {
+                value: Some(value),
+                writable: Some(true),
+                enumerable: Some(true),
+                configurable: Some(true),
+                ..PropertyDescriptor::default()
+            },
+        )?;
+        if !defined {
+            return Err(vm.throw_error(ErrorKind::Type, "Cannot define property"));
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn own_descriptor(
     vm: &mut Vm,
     target: ObjRef,

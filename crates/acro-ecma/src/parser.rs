@@ -212,6 +212,11 @@ fn sloppy_if(legacy: bool, literal: Expr) -> Expr {
     }
 }
 
+/// Moves the expression out of `expr`, leaving `Null` behind.
+fn take_expr(expr: &mut Expr) -> Expr {
+    core::mem::replace(expr, Expr::Null)
+}
+
 fn assignment_operator(punct: P) -> Option<Option<BinOp>> {
     Some(match punct {
         P::Assign => None,
@@ -917,10 +922,7 @@ impl<'a> Parser<'a> {
         let (param, handler) = if self.at_kw(Kw::Catch) {
             self.advance();
             let param = if self.eat_punct(P::LParen) {
-                if self.at_punct(P::LBracket) || self.at_punct(P::LBrace) {
-                    return Err(self.unsupported("destructuring catch parameters"));
-                }
-                let param = self.identifier()?;
+                let param = self.binding_element()?;
                 self.expect_punct(P::RParen, "expected ')'")?;
                 Some(param)
             } else {
@@ -1071,19 +1073,19 @@ impl<'a> Parser<'a> {
         }
         if self.eat_punct(P::LBrace) {
             let mut properties = Vec::new();
+            let mut rest = None;
             while !self.at_punct(P::RBrace) {
-                if self.at_punct(P::Ellipsis) {
-                    return Err(self.unsupported("object rest"));
+                if self.eat_punct(P::Ellipsis) {
+                    let (name, pos) = self.identifier()?;
+                    rest = Some(Box::new(Pattern::Name(name, pos)));
+                    if !self.at_punct(P::RBrace) {
+                        return Err(self.syntax("rest element must be last"));
+                    }
+                    break;
                 }
                 let pos = self.pos();
                 let shorthand = matches!(self.current().tok, Tok::Ident(_));
-                let key = if self.eat_punct(P::LBracket) {
-                    let key = self.assignment(true)?;
-                    self.expect_punct(P::RBracket, "expected ']' after a computed key")?;
-                    PropKey::Computed(key)
-                } else {
-                    PropKey::Named(self.property_name()?)
-                };
+                let key = self.property_key()?;
                 let target = if self.eat_punct(P::Colon) {
                     self.binding_element()?
                 } else {
@@ -1107,7 +1109,7 @@ impl<'a> Parser<'a> {
                 }
             }
             self.expect_punct(P::RBrace, "expected '}' in object pattern")?;
-            return Ok(Pattern::Object(properties));
+            return Ok(Pattern::Object(properties, rest));
         }
         let (name, pos) = self.identifier()?;
         Ok(Pattern::Name(name, pos))
@@ -1293,7 +1295,7 @@ impl<'a> Parser<'a> {
             let params = self.arrow_params()?;
             return self.arrow_function(params, pos, true);
         }
-        let target = self.conditional(allow_in)?;
+        let mut target = self.conditional(allow_in)?;
         if let Tok::Punct(punct) = self.current().tok {
             let logical = match punct {
                 P::AmpAmpAssign => Some(LogicOp::And),
@@ -1314,10 +1316,16 @@ impl<'a> Parser<'a> {
                 });
             }
             if let Some(op) = assignment_operator(punct) {
+                if op.is_none() && matches!(target, Expr::Array(_) | Expr::Object(_)) {
+                    let pattern = self.assignment_pattern(&mut target)?;
+                    self.advance();
+                    let value = self.assignment(allow_in)?;
+                    return Ok(Expr::DestructuringAssign {
+                        pattern: Box::new(pattern),
+                        value: Box::new(value),
+                    });
+                }
                 if !is_assignment_target(&target) {
-                    if matches!(target, Expr::Array(_) | Expr::Object(_)) && op.is_none() {
-                        return Err(self.unsupported("destructuring assignment"));
-                    }
                     if matches!(target, Expr::SuperMember(..)) {
                         return Err(self.unsupported("assignment to a super property"));
                     }
@@ -1333,6 +1341,60 @@ impl<'a> Parser<'a> {
             }
         }
         Ok(target)
+    }
+
+    /// Reinterprets an array or object literal on the left of `=` as an assignment pattern. Its
+    /// leaves are identifiers, members and indices, with defaults and rest elements. The literal's
+    /// parts are taken out of `target`, which is left as `Null`.
+    fn assignment_pattern(&self, target: &mut Expr) -> PResult<Pattern> {
+        match target {
+            Expr::Ident(name, pos) => Ok(Pattern::Name(Rc::clone(name), *pos)),
+            Expr::Member(..) | Expr::Index(..) => Ok(Pattern::Target(Box::new(take_expr(target)))),
+            Expr::Assign {
+                op: None,
+                target: inner,
+                value,
+            } => {
+                let pattern = self.assignment_pattern(inner)?;
+                Ok(Pattern::Default(
+                    Box::new(pattern),
+                    Box::new(take_expr(value)),
+                ))
+            }
+            Expr::Array(items) => {
+                let mut elements = Vec::new();
+                let mut rest = None;
+                let count = items.len();
+                for (index, item) in items.iter_mut().enumerate() {
+                    match item {
+                        Expr::Hole => elements.push(None),
+                        Expr::Spread(inner) if index + 1 == count => {
+                            rest = Some(Box::new(self.assignment_pattern(inner)?));
+                        }
+                        Expr::Spread(_) => return Err(self.syntax("rest element must be last")),
+                        item => elements.push(Some(self.assignment_pattern(item)?)),
+                    }
+                }
+                Ok(Pattern::Array(elements, rest))
+            }
+            Expr::Object(properties) => {
+                let mut pattern_properties = Vec::new();
+                let mut rest = None;
+                let count = properties.len();
+                for (index, (key, value)) in properties.iter_mut().enumerate() {
+                    let key = core::mem::replace(key, PropKey::Spread);
+                    match key {
+                        PropKey::Spread if index + 1 == count => {
+                            rest = Some(Box::new(self.assignment_pattern(value)?));
+                        }
+                        PropKey::Spread => return Err(self.syntax("rest element must be last")),
+                        key => pattern_properties.push((key, self.assignment_pattern(value)?)),
+                    }
+                }
+                Ok(Pattern::Object(pattern_properties, rest))
+            }
+            _ => Err(self.syntax("invalid destructuring assignment target")),
+        }
     }
 
     fn conditional(&mut self, allow_in: bool) -> PResult<Expr> {
@@ -1947,7 +2009,7 @@ impl<'a> Parser<'a> {
         );
         let name = match &key {
             PropKey::Named(name) => Some(Rc::clone(name)),
-            PropKey::Computed(_) => None,
+            PropKey::Computed(_) | PropKey::Spread => None,
         };
         let function = Rc::new(FunctionNode {
             name,
@@ -1983,6 +2045,14 @@ impl<'a> Parser<'a> {
         self.advance();
         let mut properties = Vec::new();
         while !self.at_punct(P::RBrace) {
+            if self.eat_punct(P::Ellipsis) {
+                let value = self.assignment(true)?;
+                properties.push((PropKey::Spread, value));
+                if !self.eat_punct(P::Comma) {
+                    break;
+                }
+                continue;
+            }
             let pos = self.pos();
             let shorthand_allowed = matches!(&self.current().tok, Tok::Ident(_));
             let accessor = if matches!(&self.current().tok, Tok::Ident(name) if &**name == "get" || &**name == "set")
@@ -2005,9 +2075,6 @@ impl<'a> Parser<'a> {
                 self.advance();
             }
             let generator = self.eat_punct(P::Star);
-            if self.at_punct(P::Ellipsis) {
-                return Err(self.unsupported("object spread"));
-            }
             let key = self.property_key()?;
             if (generator || is_async) && !self.at_punct(P::LParen) {
                 return Err(self.syntax("expected '('"));
@@ -2028,7 +2095,7 @@ impl<'a> Parser<'a> {
                 );
                 let name = match &key {
                     PropKey::Named(name) => Some(Rc::clone(name)),
-                    PropKey::Computed(_) => None,
+                    PropKey::Computed(_) | PropKey::Spread => None,
                 };
                 Expr::Accessor {
                     setter,
@@ -2060,7 +2127,7 @@ impl<'a> Parser<'a> {
                 );
                 let name = match &key {
                     PropKey::Named(name) => Some(Rc::clone(name)),
-                    PropKey::Computed(_) => None,
+                    PropKey::Computed(_) | PropKey::Spread => None,
                 };
                 Expr::Function(Rc::new(FunctionNode {
                     name,
@@ -2079,8 +2146,23 @@ impl<'a> Parser<'a> {
                     return Err(self.syntax("object shorthand requires an identifier"));
                 }
                 match &key {
-                    PropKey::Named(name) => Expr::Ident(Rc::clone(name), pos),
-                    PropKey::Computed(_) => return Err(self.syntax("expected ':'")),
+                    PropKey::Named(name) => {
+                        let shorthand = Expr::Ident(Rc::clone(name), pos);
+                        if self.eat_punct(P::Assign) {
+                            // `{a = 1}` is only valid as a pattern, where the parser converts it.
+                            let default = self.assignment(true)?;
+                            Expr::Assign {
+                                op: None,
+                                target: Box::new(shorthand),
+                                value: Box::new(default),
+                            }
+                        } else {
+                            shorthand
+                        }
+                    }
+                    PropKey::Computed(_) | PropKey::Spread => {
+                        return Err(self.syntax("expected ':'"));
+                    }
                 }
             };
             properties.push((key, value));

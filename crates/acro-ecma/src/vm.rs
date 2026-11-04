@@ -2406,6 +2406,45 @@ impl Vm {
                         .last()
                         .map_or(Value::UNDEFINED, |frame| frame.callee);
                 }
+                Instr::CopyDataProperties { target } => {
+                    save_pc!();
+                    let object = tri!(self.reg(base, target));
+                    let record = tri!(object.as_object().ok_or(Exn::Internal("object literal")));
+                    tri!(crate::builtins::copy_data_properties(
+                        self,
+                        record,
+                        acc,
+                        &[]
+                    ));
+                }
+                Instr::ObjectRest { source, excluded } => {
+                    save_pc!();
+                    let source_value = tri!(self.reg(base, source));
+                    let excluded_array = tri!(self.reg(base, excluded));
+                    let mut keys = Vec::new();
+                    if let Some(array) = excluded_array.as_object() {
+                        let record = *tri!(self.heap.object(array).map_err(Exn::from));
+                        for index in 0..Heap::element_len(&record) {
+                            let element =
+                                tri!(self.heap.element(&record, index).map_err(Exn::from))
+                                    .unwrap_or(Value::UNDEFINED);
+                            keys.push(tri!(self.property_key(element, true)));
+                        }
+                    }
+                    let proto = self.realm.object_proto;
+                    let rest = tri!(
+                        self.heap
+                            .alloc_object(Value::object(proto), Kind::Ordinary)
+                            .map_err(Exn::from)
+                    );
+                    tri!(crate::builtins::copy_data_properties(
+                        self,
+                        rest,
+                        source_value,
+                        &keys
+                    ));
+                    acc = Value::object(rest);
+                }
                 Instr::ToObject => {
                     save_pc!();
                     acc = tri!(crate::builtins::to_object_value(self, acc));

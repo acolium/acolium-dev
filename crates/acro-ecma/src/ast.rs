@@ -60,6 +60,8 @@ pub enum UnaryOp {
 pub enum PropKey {
     Named(Name),
     Computed(Expr),
+    /// `...source` in an object literal, whose own enumerable properties the literal copies.
+    Spread,
 }
 
 /// A class body, in source order. Its constructor is one of the members, so every walker over
@@ -127,6 +129,11 @@ pub enum Expr {
     Sloppy(Box<Expr>),
     /// `yield* operand`, which delegates to the iterator of the operand.
     YieldStar(Box<Expr>),
+    /// `[a, b.c] = value` or `({x} = value)`, which assigns the value to the pattern.
+    DestructuringAssign {
+        pattern: Box<Pattern>,
+        value: Box<Expr>,
+    },
     /// A template literal without a tag: its text chunks, and the substitutions between them.
     Template(Box<TemplateLiteral>),
     /// A tagged template call, which is compiled as a call of `tag` with the template object.
@@ -239,6 +246,10 @@ impl Expr {
             Self::Yield(argument) => out.extend(argument.as_deref()),
             Self::Sloppy(literal) => out.push(literal),
             Self::YieldStar(operand) => out.push(operand),
+            Self::DestructuringAssign { pattern, value } => {
+                pattern.expressions(out);
+                out.push(value);
+            }
             Self::Await(operand) => out.push(operand),
             Self::Spread(operand) => out.push(operand),
             Self::SuperCall(call) => out.extend(call.args.iter()),
@@ -329,6 +340,7 @@ impl Expr {
                 }
             }
             Self::YieldStar(operand) => take(operand),
+            Self::DestructuringAssign { value, .. } => take(value),
             Self::Sloppy(literal) => take(literal),
             Self::Array(items) | Self::Sequence(items) => items.iter_mut().for_each(take),
             Self::RegExp(_) | Self::BigInt(_) => {}
@@ -438,8 +450,10 @@ pub enum Pattern {
     Default(Box<Pattern>, Box<Expr>),
     /// `[a, , b, ...rest]`, where `None` is a hole.
     Array(Vec<Option<Pattern>>, Option<Box<Pattern>>),
-    /// `{key: target, [computed]: target}`. Object rest is not supported.
-    Object(Vec<(PropKey, Pattern)>),
+    /// `{key: target, [computed]: target, ...rest}`.
+    Object(Vec<(PropKey, Pattern)>, Option<Box<Pattern>>),
+    /// A member or index expression, which an assignment pattern assigns in place.
+    Target(Box<Expr>),
 }
 
 impl Pattern {
@@ -447,6 +461,7 @@ impl Pattern {
     pub fn bound_names(&self, out: &mut Vec<(Name, Pos)>) {
         match self {
             Pattern::Name(name, pos) => out.push((Name::clone(name), *pos)),
+            Pattern::Target(_) => {}
             Pattern::Default(target, _) => target.bound_names(out),
             Pattern::Array(elements, rest) => {
                 for element in elements.iter().flatten() {
@@ -456,9 +471,12 @@ impl Pattern {
                     rest.bound_names(out);
                 }
             }
-            Pattern::Object(properties) => {
+            Pattern::Object(properties, rest) => {
                 for (_, target) in properties {
                     target.bound_names(out);
+                }
+                if let Some(rest) = rest {
+                    rest.bound_names(out);
                 }
             }
         }
@@ -468,6 +486,7 @@ impl Pattern {
     pub fn expressions<'a>(&'a self, out: &mut Vec<&'a Expr>) {
         match self {
             Pattern::Name(..) => {}
+            Pattern::Target(target) => out.push(target),
             Pattern::Default(target, value) => {
                 target.expressions(out);
                 out.push(value);
@@ -480,12 +499,15 @@ impl Pattern {
                     rest.expressions(out);
                 }
             }
-            Pattern::Object(properties) => {
+            Pattern::Object(properties, rest) => {
                 for (key, target) in properties {
                     if let PropKey::Computed(key) = key {
                         out.push(key);
                     }
                     target.expressions(out);
+                }
+                if let Some(rest) = rest {
+                    rest.expressions(out);
                 }
             }
         }
@@ -585,7 +607,7 @@ pub struct SwitchCase {
 #[derive(Debug)]
 pub struct TryStmt {
     pub block: Vec<Stmt>,
-    pub param: Option<(Name, Pos)>,
+    pub param: Option<Pattern>,
     /// The `catch` block, absent when the statement has only a `finally` block.
     pub handler: Option<Vec<Stmt>>,
     pub finalizer: Option<Vec<Stmt>>,
