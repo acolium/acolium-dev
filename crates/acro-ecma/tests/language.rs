@@ -4702,3 +4702,20 @@ fn string_normalize_composes_decomposes_and_checks_its_form() {
         Completion::Number(0.0)
     );
 }
+
+#[test]
+fn anonymous_functions_take_the_name_of_their_binding_before_their_own_properties() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval("var fn = () => {}; var g = function () {}; var h = function k() {}; var o = { m: function () {}, n() {} }; var x; x = function () {}; [fn.name, g.name, h.name, o.m.name, o.n.name, x.name, Reflect.ownKeys(fn).join(',')].join('|')")
+            .expect("inferred names"),
+        Completion::String("fn|g|k|m|n|x|length,name".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("var fn = () => {}; fn.a = 1; Object.defineProperty(fn, 'name', { enumerable: true }); Object.entries(fn).map(function (e) { return e[0]; }).join(',')")
+            .expect("name keeps its position"),
+        Completion::String("name,a".into())
+    );
+}

@@ -333,6 +333,8 @@ pub struct Code {
     pub is_derived: bool,
     /// The function's `length`: its parameters before the first default value.
     pub length: u16,
+    /// The function's `name`, which is empty for an anonymous function.
+    pub name: std::rc::Rc<[u16]>,
 }
 
 /// Compiler output before constants are materialised in the heap.
@@ -360,5 +362,6 @@ pub struct CodeTemplate {
     pub is_class_constructor: bool,
     pub is_derived: bool,
     pub length: u16,
+    pub name: std::rc::Rc<[u16]>,
     pub globals: Vec<Atom>,
 }

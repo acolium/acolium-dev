@@ -907,6 +907,7 @@ impl Compiler<'_> {
             is_class_constructor: false,
             is_derived: state.derived,
             length: 0,
+            name: std::rc::Rc::from(Vec::new()),
             globals: state.globals,
         }
     }

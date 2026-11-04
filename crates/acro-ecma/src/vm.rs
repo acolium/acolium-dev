@@ -513,6 +513,7 @@ impl Vm {
                 is_class_constructor: false,
                 is_derived: false,
                 length: 0,
+                name: std::rc::Rc::from(Vec::new()),
             }),
             live_codes_after_collection: 0,
             code_slots_claimed: 0,
@@ -2015,6 +2016,24 @@ impl Vm {
                             )
                             .map_err(Exn::from)
                     );
+                    // A function's `name` follows its `length` and is configurable only.
+                    let name = self
+                        .codes
+                        .get(code_ref as usize)
+                        .map(|code| Rc::clone(&code.name));
+                    if let Some(name) = name {
+                        let value = tri!(self.alloc_string_value(JsStr::from_units(&name)));
+                        tri!(
+                            self.heap
+                                .add_property_with(
+                                    closure,
+                                    crate::heap::names::NAME,
+                                    value,
+                                    crate::heap::ATTR_CONFIGURABLE,
+                                )
+                                .map_err(Exn::from)
+                        );
+                    }
                     acc = Value::object(closure);
                 }
                 Instr::GeneratorStart => {

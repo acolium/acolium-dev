@@ -136,9 +136,23 @@ impl Compiler<'_> {
         is_class_constructor: bool,
         derived: bool,
     ) -> CResult<()> {
+        self.function_closure_named(function, is_class_constructor, derived, None)
+    }
+
+    /// Emits the closure of `function`, whose `name` is `name` when it is given.
+    fn function_closure_named(
+        &mut self,
+        function: &Rc<FunctionNode>,
+        is_class_constructor: bool,
+        derived: bool,
+        name: Option<Rc<[u16]>>,
+    ) -> CResult<()> {
         let template = self.function_template(function, derived)?;
         if let Some(Some(code)) = self.templates.get_mut(template) {
             code.is_class_constructor = is_class_constructor;
+            if let Some(name) = name {
+                code.name = name;
+            }
         }
         let state = self.f();
         let child = u16::try_from(state.children.len()).map_err(|_| too_large(function.pos))?;
@@ -402,6 +416,11 @@ impl Compiler<'_> {
             function.is_async,
         );
         template.length = expected_length(function);
+        template.name = function
+            .name
+            .as_deref()
+            .map_or_else(Vec::new, |name| name.encode_utf16().collect::<Vec<u16>>())
+            .into();
         if let Some(slot) = self.templates.get_mut(index) {
             *slot = Some(template);
         }
@@ -503,11 +522,26 @@ impl Compiler<'_> {
         }
     }
 
+    /// Evaluates `value` for a binding of `name`. An anonymous function takes the name, as the
+    /// spec's NamedEvaluation gives it.
+    fn named_expr(&mut self, value: &Expr, name: &str) -> CResult<()> {
+        match value {
+            Expr::Function(function) if function.name.is_none() => {
+                let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
+                self.function_closure_named(function, false, false, Some(units))
+            }
+            _ => self.expr(value),
+        }
+    }
+
     fn declarators(&mut self, kind: DeclKind, declarators: &[Declarator]) -> CResult<()> {
         for declarator in declarators {
             match (&declarator.init, kind) {
                 (Some(init), _) => {
-                    self.expr(init)?;
+                    match &declarator.target {
+                        Binding::Name(name) => self.named_expr(init, name)?,
+                        Binding::Pattern(_) => self.expr(init)?,
+                    }
                     self.bind_target(&declarator.target, declarator.pos)?;
                 }
                 (None, DeclKind::Let) => {
@@ -1442,7 +1476,10 @@ impl Compiler<'_> {
                         PropKey::Computed(key) => self.expr(key)?,
                     }
                     self.emit(Instr::Star(key_reg));
-                    self.expr(value)?;
+                    match key {
+                        PropKey::Named(name) => self.named_expr(value, name)?,
+                        PropKey::Computed(_) => self.expr(value)?,
+                    }
                     self.emit(Instr::DefineField {
                         obj: object,
                         key: key_reg,
@@ -1794,7 +1831,7 @@ impl Compiler<'_> {
                         self.release(left);
                     }
                 } else {
-                    self.expr(value)?;
+                    self.named_expr(value, name)?;
                 }
                 self.store_name(name, *pos, false)?;
             }
