@@ -175,10 +175,16 @@ pub struct Realm {
     pub generator_function_proto: ObjRef,
     /// The prototype of async functions, which carries `Symbol.toStringTag`.
     pub async_function_proto: ObjRef,
+    pub map_proto: ObjRef,
+    pub set_proto: ObjRef,
+    pub weak_map_proto: ObjRef,
+    pub weak_set_proto: ObjRef,
+    pub map_iterator_proto: ObjRef,
+    pub set_iterator_proto: ObjRef,
 }
 
 impl Realm {
-    fn handles_mut(&mut self) -> [&mut ObjRef; 26] {
+    fn handles_mut(&mut self) -> [&mut ObjRef; 32] {
         [
             &mut self.global,
             &mut self.object_proto,
@@ -206,6 +212,12 @@ impl Realm {
             &mut self.regexp_string_iterator_proto,
             &mut self.generator_function_proto,
             &mut self.async_function_proto,
+            &mut self.map_proto,
+            &mut self.set_proto,
+            &mut self.weak_map_proto,
+            &mut self.weak_set_proto,
+            &mut self.map_iterator_proto,
+            &mut self.set_iterator_proto,
         ]
     }
 }
@@ -240,6 +252,8 @@ pub struct Vm {
     pub(crate) yielded: bool,
     /// Set when a generator resumes with `return()`, and read by the check after its `yield`.
     pub(crate) resuming_return: bool,
+    /// The last identity number handed to an object used as a collection key.
+    pub(crate) next_object_hash: u32,
     /// The next job to run in `Realm::job_queue`.
     pub(crate) job_head: u32,
     pub limits: VmLimits,
@@ -423,6 +437,7 @@ impl Vm {
             exception: Value::UNDEFINED,
             yielded: false,
             resuming_return: false,
+            next_object_hash: 0,
             job_head: 0,
             limits,
             // Refill on the first tick so every issued tick is debited once.

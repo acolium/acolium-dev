@@ -10,6 +10,7 @@
 mod ast;
 mod builtins;
 mod bytecode;
+mod collections;
 mod compiler;
 mod date;
 mod date_builtins;

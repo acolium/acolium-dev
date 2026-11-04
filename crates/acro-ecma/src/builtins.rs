@@ -325,9 +325,42 @@ pub(crate) enum Native {
     NumberToPrecision,
     GeneratorFunctionCtor,
     AsyncFunctionCtor,
+    MapCtor,
+    MapGet,
+    MapSet,
+    MapHas,
+    MapDelete,
+    MapClear,
+    MapForEach,
+    MapKeys,
+    MapValues,
+    MapEntries,
+    MapSize,
+    SetCtor,
+    SetAdd,
+    SetHas,
+    SetDelete,
+    SetClear,
+    SetForEach,
+    SetValues,
+    SetEntries,
+    SetSize,
+    WeakMapCtor,
+    WeakMapGet,
+    WeakMapSet,
+    WeakMapHas,
+    WeakMapDelete,
+    WeakSetCtor,
+    WeakSetAdd,
+    WeakSetHas,
+    WeakSetDelete,
+    MapIteratorNext,
+    SetIteratorNext,
+    IteratorTagGet,
+    IteratorTagSet,
 }
 
-const ALL: [Native; 312] = [
+const ALL: [Native; 345] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -640,6 +673,39 @@ const ALL: [Native; 312] = [
     Native::NumberToPrecision,
     Native::GeneratorFunctionCtor,
     Native::AsyncFunctionCtor,
+    Native::MapCtor,
+    Native::MapGet,
+    Native::MapSet,
+    Native::MapHas,
+    Native::MapDelete,
+    Native::MapClear,
+    Native::MapForEach,
+    Native::MapKeys,
+    Native::MapValues,
+    Native::MapEntries,
+    Native::MapSize,
+    Native::SetCtor,
+    Native::SetAdd,
+    Native::SetHas,
+    Native::SetDelete,
+    Native::SetClear,
+    Native::SetForEach,
+    Native::SetValues,
+    Native::SetEntries,
+    Native::SetSize,
+    Native::WeakMapCtor,
+    Native::WeakMapGet,
+    Native::WeakMapSet,
+    Native::WeakMapHas,
+    Native::WeakMapDelete,
+    Native::WeakSetCtor,
+    Native::WeakSetAdd,
+    Native::WeakSetHas,
+    Native::WeakSetDelete,
+    Native::MapIteratorNext,
+    Native::SetIteratorNext,
+    Native::IteratorTagGet,
+    Native::IteratorTagSet,
 ];
 
 const _: () = {
@@ -702,6 +768,38 @@ fn native_length(native: Native) -> u8 {
         | Native::DateSetUtcMinutes => 3,
         Native::DateSetHours | Native::DateSetUtcHours => 4,
         Native::NumberToExponential | Native::NumberToPrecision => 1,
+        Native::MapCtor
+        | Native::SetCtor
+        | Native::WeakMapCtor
+        | Native::WeakSetCtor
+        | Native::MapClear
+        | Native::MapKeys
+        | Native::MapValues
+        | Native::MapEntries
+        | Native::MapSize
+        | Native::SetClear
+        | Native::SetValues
+        | Native::SetEntries
+        | Native::SetSize
+        | Native::MapIteratorNext
+        | Native::SetIteratorNext
+        | Native::IteratorTagGet => 0,
+        Native::IteratorTagSet => 1,
+        Native::MapGet
+        | Native::MapHas
+        | Native::MapDelete
+        | Native::MapForEach
+        | Native::SetHas
+        | Native::SetDelete
+        | Native::SetForEach
+        | Native::WeakMapGet
+        | Native::WeakMapHas
+        | Native::WeakMapDelete
+        | Native::WeakSetHas
+        | Native::WeakSetDelete
+        | Native::SetAdd
+        | Native::WeakSetAdd => 1,
+        Native::MapSet | Native::WeakMapSet => 2,
         Native::DateCtor | Native::DateUtc => 7,
         Native::Noop
         | Native::ObjectToString
@@ -1228,6 +1326,13 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(symbol_proto, "toString", Native::SymbolToString)?;
     b.method(symbol_proto, "valueOf", Native::SymbolValueOf)?;
     let iterator_proto = b.object(object_proto)?;
+    b.accessor_under(
+        iterator_proto,
+        names::TO_STRING_TAG,
+        "[Symbol.toStringTag]",
+        Native::IteratorTagGet,
+        Some(Native::IteratorTagSet),
+    )?;
     b.symbol_method(
         iterator_proto,
         names::ITERATOR,
@@ -1660,6 +1765,90 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.heap.add_property(error_proto, names::MESSAGE, empty)?;
     b.method(error_proto, "toString", Native::ErrorToString)?;
 
+    // Map, Set, WeakMap and WeakSet, with the iterators of Map and Set.
+    let map_proto = b.object(object_proto)?;
+    b.constructor(global, "Map", Native::MapCtor, map_proto)?;
+    b.method(map_proto, "get", Native::MapGet)?;
+    b.method(map_proto, "set", Native::MapSet)?;
+    b.method(map_proto, "has", Native::MapHas)?;
+    b.method(map_proto, "delete", Native::MapDelete)?;
+    b.method(map_proto, "clear", Native::MapClear)?;
+    b.method(map_proto, "forEach", Native::MapForEach)?;
+    b.method(map_proto, "keys", Native::MapKeys)?;
+    b.method(map_proto, "values", Native::MapValues)?;
+    let map_entries = b.method(map_proto, "entries", Native::MapEntries)?;
+    b.heap.add_property_with(
+        map_proto,
+        names::ITERATOR,
+        Value::object(map_entries),
+        ATTR_WRITABLE | ATTR_CONFIGURABLE,
+    )?;
+    b.getter(map_proto, "size", Native::MapSize)?;
+    let tag = b.string("Map")?;
+    b.heap
+        .add_property_with(map_proto, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
+    let set_proto = b.object(object_proto)?;
+    b.constructor(global, "Set", Native::SetCtor, set_proto)?;
+    b.method(set_proto, "add", Native::SetAdd)?;
+    b.method(set_proto, "has", Native::SetHas)?;
+    b.method(set_proto, "delete", Native::SetDelete)?;
+    b.method(set_proto, "clear", Native::SetClear)?;
+    b.method(set_proto, "forEach", Native::SetForEach)?;
+    let set_values = b.method(set_proto, "values", Native::SetValues)?;
+    let keys_name = b.heap.intern_str("keys")?;
+    b.heap.add_property_with(
+        set_proto,
+        keys_name,
+        Value::object(set_values),
+        ATTR_WRITABLE | ATTR_CONFIGURABLE,
+    )?;
+    b.heap.add_property_with(
+        set_proto,
+        names::ITERATOR,
+        Value::object(set_values),
+        ATTR_WRITABLE | ATTR_CONFIGURABLE,
+    )?;
+    b.method(set_proto, "entries", Native::SetEntries)?;
+    b.getter(set_proto, "size", Native::SetSize)?;
+    let tag = b.string("Set")?;
+    b.heap
+        .add_property_with(set_proto, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
+    let weak_map_proto = b.object(object_proto)?;
+    b.constructor(global, "WeakMap", Native::WeakMapCtor, weak_map_proto)?;
+    b.method(weak_map_proto, "get", Native::WeakMapGet)?;
+    b.method(weak_map_proto, "set", Native::WeakMapSet)?;
+    b.method(weak_map_proto, "has", Native::WeakMapHas)?;
+    b.method(weak_map_proto, "delete", Native::WeakMapDelete)?;
+    let tag = b.string("WeakMap")?;
+    b.heap
+        .add_property_with(weak_map_proto, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
+    let weak_set_proto = b.object(object_proto)?;
+    b.constructor(global, "WeakSet", Native::WeakSetCtor, weak_set_proto)?;
+    b.method(weak_set_proto, "add", Native::WeakSetAdd)?;
+    b.method(weak_set_proto, "has", Native::WeakSetHas)?;
+    b.method(weak_set_proto, "delete", Native::WeakSetDelete)?;
+    let tag = b.string("WeakSet")?;
+    b.heap
+        .add_property_with(weak_set_proto, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
+    let map_iterator_proto = b.object(iterator_proto)?;
+    b.method(map_iterator_proto, "next", Native::MapIteratorNext)?;
+    let tag = b.string("Map Iterator")?;
+    b.heap.add_property_with(
+        map_iterator_proto,
+        names::TO_STRING_TAG,
+        tag,
+        ATTR_CONFIGURABLE,
+    )?;
+    let set_iterator_proto = b.object(iterator_proto)?;
+    b.method(set_iterator_proto, "next", Native::SetIteratorNext)?;
+    let tag = b.string("Set Iterator")?;
+    b.heap.add_property_with(
+        set_iterator_proto,
+        names::TO_STRING_TAG,
+        tag,
+        ATTR_CONFIGURABLE,
+    )?;
+
     let string_ctor = b.constructor(global, "String", Native::StringCtor, string_proto)?;
     b.method(string_ctor, "fromCharCode", Native::StringFromCharCode)?;
     b.method(string_ctor, "fromCodePoint", Native::StringFromCodePoint)?;
@@ -1867,6 +2056,12 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         regexp_string_iterator_proto,
         generator_function_proto,
         async_function_proto,
+        map_proto,
+        set_proto,
+        weak_map_proto,
+        weak_set_proto,
+        map_iterator_proto,
+        set_iterator_proto,
     })
 }
 
@@ -4183,6 +4378,10 @@ fn is_constructible(native: Native) -> bool {
             | Native::FunctionCtor
             | Native::GeneratorFunctionCtor
             | Native::AsyncFunctionCtor
+            | Native::MapCtor
+            | Native::SetCtor
+            | Native::WeakMapCtor
+            | Native::WeakSetCtor
             | Native::ProxyCtor
     )
 }
@@ -5870,6 +6069,237 @@ pub fn call_native(
             vm.alloc_string_value(JsStr::from_units(&units))
         }
         Native::ArrayGetSpecies => Ok(this),
+        Native::IteratorTagGet => vm.alloc_string_value(JsStr::from_str_lossless("Iterator")),
+        Native::IteratorTagSet => {
+            // SetterThatIgnoresPrototypeProperties: the prototype itself cannot be written, and
+            // any other object gets its own property.
+            let Some(object) = this.as_object() else {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Iterator.prototype[Symbol.toStringTag] setter called on non-object",
+                ));
+            };
+            if object == vm.realm.iterator_proto {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Cannot assign to the Iterator prototype's toStringTag",
+                ));
+            }
+            let value = arg(args, 0);
+            if own_descriptor(vm, object, Key::Atom(names::TO_STRING_TAG))?.is_some() {
+                vm.set_named_throwing(this, names::TO_STRING_TAG, value)?;
+            } else if !vm.define_property(
+                object,
+                Key::Atom(names::TO_STRING_TAG),
+                data_descriptor(value, ATTR_DEFAULT),
+            )? {
+                return Err(vm.throw_error(ErrorKind::Type, "Cannot define toStringTag"));
+            }
+            Ok(Value::UNDEFINED)
+        }
+        Native::MapCtor => {
+            crate::collections::construct(vm, args, construct, crate::collections::MAP)
+        }
+        Native::SetCtor => {
+            crate::collections::construct(vm, args, construct, crate::collections::SET)
+        }
+        Native::WeakMapCtor => {
+            crate::collections::construct(vm, args, construct, crate::collections::WEAK_MAP)
+        }
+        Native::WeakSetCtor => {
+            crate::collections::construct(vm, args, construct, crate::collections::WEAK_SET)
+        }
+        Native::MapGet => crate::collections::get(
+            vm,
+            this,
+            args,
+            &[crate::collections::MAP],
+            "Map.prototype.get",
+        ),
+        Native::MapSet => crate::collections::set(
+            vm,
+            this,
+            args,
+            &[crate::collections::MAP],
+            "Map.prototype.set",
+        ),
+        Native::MapHas => crate::collections::has(
+            vm,
+            this,
+            args,
+            &[crate::collections::MAP],
+            "Map.prototype.has",
+        ),
+        Native::MapDelete => crate::collections::delete(
+            vm,
+            this,
+            args,
+            &[crate::collections::MAP],
+            "Map.prototype.delete",
+        ),
+        Native::MapClear => crate::collections::clear_collection(
+            vm,
+            this,
+            &[crate::collections::MAP],
+            "Map.prototype.clear",
+        ),
+        Native::MapForEach => crate::collections::for_each(
+            vm,
+            this,
+            args,
+            &[crate::collections::MAP],
+            "Map.prototype.forEach",
+        ),
+        Native::MapKeys => {
+            let proto = vm.realm.map_iterator_proto;
+            crate::collections::iterator(
+                vm,
+                this,
+                &[crate::collections::MAP],
+                "Map.prototype.keys",
+                crate::collections::ITER_KEYS,
+                proto,
+            )
+        }
+        Native::MapValues => {
+            let proto = vm.realm.map_iterator_proto;
+            crate::collections::iterator(
+                vm,
+                this,
+                &[crate::collections::MAP],
+                "Map.prototype.values",
+                crate::collections::ITER_VALUES,
+                proto,
+            )
+        }
+        Native::MapEntries => {
+            let proto = vm.realm.map_iterator_proto;
+            crate::collections::iterator(
+                vm,
+                this,
+                &[crate::collections::MAP],
+                "Map.prototype.entries",
+                crate::collections::ITER_ENTRIES,
+                proto,
+            )
+        }
+        Native::MapSize => {
+            crate::collections::size(vm, this, &[crate::collections::MAP], "Map.prototype.size")
+        }
+        Native::SetAdd => crate::collections::add(
+            vm,
+            this,
+            args,
+            &[crate::collections::SET],
+            "Set.prototype.add",
+        ),
+        Native::SetHas => crate::collections::has(
+            vm,
+            this,
+            args,
+            &[crate::collections::SET],
+            "Set.prototype.has",
+        ),
+        Native::SetDelete => crate::collections::delete(
+            vm,
+            this,
+            args,
+            &[crate::collections::SET],
+            "Set.prototype.delete",
+        ),
+        Native::SetClear => crate::collections::clear_collection(
+            vm,
+            this,
+            &[crate::collections::SET],
+            "Set.prototype.clear",
+        ),
+        Native::SetForEach => crate::collections::for_each(
+            vm,
+            this,
+            args,
+            &[crate::collections::SET],
+            "Set.prototype.forEach",
+        ),
+        Native::SetValues => {
+            let proto = vm.realm.set_iterator_proto;
+            crate::collections::iterator(
+                vm,
+                this,
+                &[crate::collections::SET],
+                "Set.prototype.values",
+                crate::collections::ITER_KEYS,
+                proto,
+            )
+        }
+        Native::SetEntries => {
+            let proto = vm.realm.set_iterator_proto;
+            crate::collections::iterator(
+                vm,
+                this,
+                &[crate::collections::SET],
+                "Set.prototype.entries",
+                crate::collections::ITER_ENTRIES,
+                proto,
+            )
+        }
+        Native::SetSize => {
+            crate::collections::size(vm, this, &[crate::collections::SET], "Set.prototype.size")
+        }
+        Native::WeakMapGet => crate::collections::get(
+            vm,
+            this,
+            args,
+            &[crate::collections::WEAK_MAP],
+            "WeakMap.prototype.get",
+        ),
+        Native::WeakMapSet => crate::collections::set(
+            vm,
+            this,
+            args,
+            &[crate::collections::WEAK_MAP],
+            "WeakMap.prototype.set",
+        ),
+        Native::WeakMapHas => crate::collections::has(
+            vm,
+            this,
+            args,
+            &[crate::collections::WEAK_MAP],
+            "WeakMap.prototype.has",
+        ),
+        Native::WeakMapDelete => crate::collections::delete(
+            vm,
+            this,
+            args,
+            &[crate::collections::WEAK_MAP],
+            "WeakMap.prototype.delete",
+        ),
+        Native::WeakSetAdd => crate::collections::add(
+            vm,
+            this,
+            args,
+            &[crate::collections::WEAK_SET],
+            "WeakSet.prototype.add",
+        ),
+        Native::WeakSetHas => crate::collections::has(
+            vm,
+            this,
+            args,
+            &[crate::collections::WEAK_SET],
+            "WeakSet.prototype.has",
+        ),
+        Native::WeakSetDelete => crate::collections::delete(
+            vm,
+            this,
+            args,
+            &[crate::collections::WEAK_SET],
+            "WeakSet.prototype.delete",
+        ),
+        Native::MapIteratorNext => {
+            crate::collections::iterator_next(vm, this, "Map Iterator.prototype.next")
+        }
+        Native::SetIteratorNext => {
+            crate::collections::iterator_next(vm, this, "Set Iterator.prototype.next")
+        }
         Native::ObjectPreventExtensions => {
             let subject = arg(args, 0);
             if let Some(object) = subject.as_object() {

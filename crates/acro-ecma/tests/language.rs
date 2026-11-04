@@ -1655,6 +1655,48 @@ fn generic_array_methods_take_lengths_past_u32() {
 }
 
 #[test]
+fn map_and_set_key_by_value_and_keep_their_order() {
+    assert_eq!(
+        text(
+            "var m = new Map([[1, 'a'], ['1', 'b'], [NaN, 'n']]); m.set(-0, 'z'); [m.size, m.get(1), m.get('1'), m.get(NaN), m.get(0), m.has(-0)].join(',')"
+        ),
+        "4,a,b,n,z,true"
+    );
+    assert_eq!(
+        text(
+            "var m = new Map([[1, 'a'], [2, 'b'], [3, 'c']]); m.delete(1); [...m.keys()].join(',')"
+        ),
+        "2,3"
+    );
+    assert_eq!(
+        text(
+            "var s = new Set([1, 2, 2, 3]); var it = s[Symbol.iterator](); [it.next().value, Object.prototype.toString.call(it), s.delete(2), s.has(2), s.size].join('|')"
+        ),
+        "1|[object Set Iterator]|true|false|2"
+    );
+    assert_eq!(
+        text(
+            "var seen = []; var m = new Map([[1, 1], [2, 2]]); m.forEach(function (v, k) { seen.push(k); if (k === 1) { m.delete(2); m.set(3, 3); } }); seen.join(',')"
+        ),
+        "1,3"
+    );
+    assert_eq!(
+        text(
+            "var o = {}; var wm = new WeakMap(); wm.set(o, 7); [wm.get(o), wm.has({}), Object.prototype.toString.call(wm)].join(',')"
+        ),
+        "7,false,[object WeakMap]"
+    );
+    assert_eq!(thrown("Map()").0, "TypeError");
+    assert_eq!(thrown("new WeakSet().add(1)").0, "TypeError");
+    assert_eq!(
+        text(
+            "Object.prototype.toString.call(new Map()) + ' ' + Object.prototype.toString.call(new Set().values())"
+        ),
+        "[object Map] [object Set Iterator]"
+    );
+}
+
+#[test]
 fn array_flat_from_and_copy_methods() {
     assert_eq!(text("[1, [2, [3, [4]]]].flat().join('|')"), "1|2|3,4");
     assert_eq!(text("[1, [2, [3, [4]]]].flat(Infinity).join()"), "1,2,3,4");

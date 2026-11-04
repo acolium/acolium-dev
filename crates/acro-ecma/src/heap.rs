@@ -82,6 +82,10 @@ pub mod names {
     pub const REGEXP_ITERATOR_STRING: Atom = Atom(29);
     /// The flags of a RegExp string iterator: global, unicode, and done.
     pub const REGEXP_ITERATOR_FLAGS: Atom = Atom(30);
+    /// The store of a Map, Set, WeakMap or WeakSet.
+    pub const COLLECTION: Atom = Atom(31);
+    /// The identity number of an object used as a collection key.
+    pub const OBJECT_HASH: Atom = Atom(32);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -161,7 +165,7 @@ impl AtomTable {
         for description in names::WELL_KNOWN_SYMBOLS {
             let _ = table.new_symbol(Some(JsStr::from_str_lossless(description)), usize::MAX);
         }
-        for _ in 0..11 {
+        for _ in 0..13 {
             let _ = table.new_private_symbol(usize::MAX);
         }
         table

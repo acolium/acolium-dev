@@ -1,0 +1,553 @@
+//! Map, Set, WeakMap and WeakSet. A collection is an ordinary object whose private `COLLECTION`
+//! slot holds a store array: element 0 is the entries array, 1 the buckets, 2 the live count, 3 the
+//! entry count and 4 the kind. The entries are triples of key, value and the next entry in the
+//! bucket chain. A deleted entry keeps its place with a hole key, so an iterator's index stays
+//! valid while entries are added and removed. A key's hash comes from the key itself: a string by
+//! its content, a number by its bits, and an object by a hidden identity number.
+
+use crate::builtins::{arg, iter_result, new_array, store_element};
+use crate::heap::{ATTR_WRITABLE, Heap, Kind, names};
+use crate::value::{ObjRef, Value};
+use crate::vm::{ErrorKind, Vm, VmResult};
+
+/// The kinds of collection a store records.
+pub(crate) const MAP: u32 = 0;
+pub(crate) const SET: u32 = 1;
+pub(crate) const WEAK_MAP: u32 = 2;
+pub(crate) const WEAK_SET: u32 = 3;
+
+/// Slots of the store array.
+const ENTRIES: u32 = 0;
+const BUCKETS: u32 = 1;
+const LIVE: u32 = 2;
+const COUNT: u32 = 3;
+const KIND: u32 = 4;
+
+/// The chain head of an empty bucket.
+const NONE: f64 = -1.0;
+/// The first bucket count, a power of two.
+const INITIAL_BUCKETS: u32 = 8;
+
+/// What an iterator yields: the keys (or a set's values), the values, or both as an entry.
+pub(crate) const ITER_KEYS: f64 = 0.0;
+pub(crate) const ITER_VALUES: f64 = 1.0;
+pub(crate) const ITER_ENTRIES: f64 = 2.0;
+
+/// The store of the collection `this`, which must be one of `kinds`.
+fn store_of(vm: &mut Vm, this: Value, kinds: &[u32], method: &str) -> VmResult<ObjRef> {
+    let store = match this.as_object() {
+        Some(object) => {
+            let record = *vm.heap.object(object)?;
+            vm.heap
+                .own_property(&record, names::COLLECTION)
+                .map(|(slot, _)| vm.heap.slot_value(&record, slot))
+                .transpose()?
+        }
+        None => None,
+    };
+    let Some(store) = store.and_then(|value| value.as_object()) else {
+        let message = format!("{method} called on incompatible receiver");
+        return Err(vm.throw_error(ErrorKind::Type, &message));
+    };
+    let kind = number(vm, store, KIND)? as u32;
+    if !kinds.contains(&kind) {
+        let message = format!("{method} called on incompatible receiver");
+        return Err(vm.throw_error(ErrorKind::Type, &message));
+    }
+    Ok(store)
+}
+
+/// Element `index` of `array`. A deleted entry's key is the hole, which the element store reports as
+/// no element, so that is returned as the hole itself.
+fn slot(vm: &Vm, array: ObjRef, index: u32) -> VmResult<Value> {
+    let record = *vm.heap.object(array)?;
+    Ok(vm.heap.element(&record, index)?.unwrap_or(Value::HOLE))
+}
+
+/// Element `index` of `array` as a number, zero when it is not one.
+fn number(vm: &Vm, array: ObjRef, index: u32) -> VmResult<f64> {
+    Ok(slot(vm, array, index)?.as_number().unwrap_or(0.0))
+}
+
+/// The array held by element `index` of `array`.
+fn array_at(vm: &Vm, array: ObjRef, index: u32) -> VmResult<ObjRef> {
+    slot(vm, array, index)?
+        .as_object()
+        .ok_or(crate::vm::Exn::Internal("collection store"))
+}
+
+fn put(vm: &mut Vm, array: ObjRef, index: u32, value: Value) -> VmResult<()> {
+    store_element(vm, array, index, value)
+}
+
+/// A 64-bit mixing function, so that nearby numbers spread over the buckets.
+fn mix(bits: u64) -> u64 {
+    let mut z = bits.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    z ^ (z >> 31)
+}
+
+/// The hidden identity number of an object, assigned on first use.
+fn identity(vm: &mut Vm, object: ObjRef) -> VmResult<u64> {
+    let record = *vm.heap.object(object)?;
+    if let Some((slot, _)) = vm.heap.own_property(&record, names::OBJECT_HASH) {
+        let value = vm.heap.slot_value(&record, slot)?;
+        return Ok(value.as_number().unwrap_or(0.0) as u64);
+    }
+    vm.next_object_hash = vm.next_object_hash.wrapping_add(1);
+    let hash = u64::from(vm.next_object_hash);
+    vm.heap
+        .add_property_with(object, names::OBJECT_HASH, Value::number(hash as f64), 0)?;
+    Ok(hash)
+}
+
+/// The hash of a key. Keys that are SameValueZero-equal hash alike, so +0 and -0 do.
+fn key_hash(vm: &mut Vm, key: Value) -> VmResult<u64> {
+    if let Some(number) = key.as_number() {
+        let number = if number == 0.0 { 0.0 } else { number };
+        let bits = if number.is_nan() {
+            f64::NAN.to_bits()
+        } else {
+            number.to_bits()
+        };
+        return Ok(mix(bits));
+    }
+    if let Some(string) = key.as_string() {
+        let length = vm.heap.string_len(string)?;
+        let flat = vm.heap.flat(string)?;
+        let mut hash = 0xcbf2_9ce4_8422_2325u64;
+        for index in 0..length {
+            let unit = flat.unit(index).unwrap_or(0);
+            hash = (hash ^ u64::from(unit)).wrapping_mul(0x0100_0000_01b3);
+        }
+        return Ok(mix(hash));
+    }
+    if let Some(symbol) = key.as_symbol() {
+        return Ok(mix(u64::from(symbol) | (1 << 40)));
+    }
+    if let Some(object) = key.as_object() {
+        return Ok(mix(identity(vm, object)? | (1 << 41)));
+    }
+    let tag = if key.is_undefined() {
+        1
+    } else if key.is_null() {
+        2
+    } else if key == Value::TRUE {
+        3
+    } else {
+        4
+    };
+    Ok(mix(tag | (1 << 42)))
+}
+
+/// SameValueZero: NaN is the same as NaN, and otherwise the strict equality holds.
+fn same_value_zero(vm: &mut Vm, left: Value, right: Value) -> VmResult<bool> {
+    if let (Some(x), Some(y)) = (left.as_number(), right.as_number()) {
+        return Ok(x == y || (x.is_nan() && y.is_nan()));
+    }
+    vm.strict_equals(left, right)
+}
+
+/// The index of the live entry whose key is `key`, if there is one.
+fn find(vm: &mut Vm, store: ObjRef, key: Value) -> VmResult<Option<u32>> {
+    let buckets = array_at(vm, store, BUCKETS)?;
+    let entries = array_at(vm, store, ENTRIES)?;
+    let hash = key_hash(vm, key)?;
+    let bucket_count = Heap::element_len(vm.heap.object(buckets)?);
+    let bucket = (hash & u64::from(bucket_count - 1)) as u32;
+    let mut entry = number(vm, buckets, bucket)?;
+    while entry >= 0.0 {
+        let index = entry as u32;
+        let base = 3 * index;
+        let stored = slot(vm, entries, base)?;
+        if !stored.is_hole() && same_value_zero(vm, stored, key)? {
+            return Ok(Some(index));
+        }
+        entry = number(vm, entries, base + 2)?;
+    }
+    Ok(None)
+}
+
+/// A new store for a collection of `kind`.
+fn new_store(vm: &mut Vm, kind: u32) -> VmResult<ObjRef> {
+    let entries = new_array(vm)?;
+    let buckets = new_array(vm)?;
+    for index in 0..INITIAL_BUCKETS {
+        put(vm, buckets, index, Value::number(NONE))?;
+    }
+    let store = new_array(vm)?;
+    put(vm, store, ENTRIES, Value::object(entries))?;
+    put(vm, store, BUCKETS, Value::object(buckets))?;
+    put(vm, store, LIVE, Value::number(0.0))?;
+    put(vm, store, COUNT, Value::number(0.0))?;
+    put(vm, store, KIND, Value::number(f64::from(kind)))?;
+    Ok(store)
+}
+
+/// Relinks every live entry into a new bucket array of `bucket_count` buckets.
+fn rehash(vm: &mut Vm, store: ObjRef, bucket_count: u32) -> VmResult<()> {
+    let entries = array_at(vm, store, ENTRIES)?;
+    let count = number(vm, store, COUNT)? as u32;
+    let buckets = new_array(vm)?;
+    for index in 0..bucket_count {
+        put(vm, buckets, index, Value::number(NONE))?;
+    }
+    for index in 0..count {
+        let base = 3 * index;
+        let key = slot(vm, entries, base)?;
+        if key.is_hole() {
+            continue;
+        }
+        let bucket = (key_hash(vm, key)? & u64::from(bucket_count - 1)) as u32;
+        let head = slot(vm, buckets, bucket)?;
+        put(vm, entries, base + 2, head)?;
+        put(vm, buckets, bucket, Value::number(f64::from(index)))?;
+    }
+    put(vm, store, BUCKETS, Value::object(buckets))
+}
+
+/// Stores `value` under `key`, replacing the value of a live entry with the same key.
+fn insert(vm: &mut Vm, store: ObjRef, key: Value, value: Value) -> VmResult<()> {
+    // Map.prototype.set and Set.prototype.add store +0 for -0.
+    let key = match key.as_number() {
+        Some(number) => Value::number(number + 0.0),
+        None => key,
+    };
+    if let Some(index) = find(vm, store, key)? {
+        let entries = array_at(vm, store, ENTRIES)?;
+        return put(vm, entries, 3 * index + 1, value);
+    }
+    let count = number(vm, store, COUNT)? as u32;
+    let live = number(vm, store, LIVE)? as u32;
+    let bucket_count = Heap::element_len(vm.heap.object(array_at(vm, store, BUCKETS)?)?);
+    if count >= 2 * bucket_count {
+        rehash(vm, store, 2 * bucket_count)?;
+    }
+    let bucket_count = Heap::element_len(vm.heap.object(array_at(vm, store, BUCKETS)?)?);
+    let buckets = array_at(vm, store, BUCKETS)?;
+    let entries = array_at(vm, store, ENTRIES)?;
+    let bucket = (key_hash(vm, key)? & u64::from(bucket_count - 1)) as u32;
+    let head = slot(vm, buckets, bucket)?;
+    put(vm, entries, 3 * count, key)?;
+    put(vm, entries, 3 * count + 1, value)?;
+    put(vm, entries, 3 * count + 2, head)?;
+    put(vm, buckets, bucket, Value::number(f64::from(count)))?;
+    put(vm, store, COUNT, Value::number(f64::from(count + 1)))?;
+    put(vm, store, LIVE, Value::number(f64::from(live + 1)))
+}
+
+/// Removes the entry under `key`, leaving a hole in its place. The result says whether one was
+/// removed.
+fn remove(vm: &mut Vm, store: ObjRef, key: Value) -> VmResult<bool> {
+    let Some(index) = find(vm, store, key)? else {
+        return Ok(false);
+    };
+    let entries = array_at(vm, store, ENTRIES)?;
+    put(vm, entries, 3 * index, Value::HOLE)?;
+    put(vm, entries, 3 * index + 1, Value::UNDEFINED)?;
+    let live = number(vm, store, LIVE)?;
+    put(vm, store, LIVE, Value::number(live - 1.0))?;
+    Ok(true)
+}
+
+/// Empties the collection. Entries keep their places, so a live iterator ends at the holes.
+fn clear(vm: &mut Vm, store: ObjRef) -> VmResult<()> {
+    let entries = array_at(vm, store, ENTRIES)?;
+    let count = number(vm, store, COUNT)? as u32;
+    for index in 0..count {
+        put(vm, entries, 3 * index, Value::HOLE)?;
+    }
+    let buckets = array_at(vm, store, BUCKETS)?;
+    let bucket_count = Heap::element_len(vm.heap.object(buckets)?);
+    for index in 0..bucket_count {
+        put(vm, buckets, index, Value::number(NONE))?;
+    }
+    put(vm, store, LIVE, Value::number(0.0))
+}
+
+/// The constructor of a collection of `kind`. `new` is required, and an iterable fills the new
+/// collection through its `set` or `add` method.
+pub(crate) fn construct(
+    vm: &mut Vm,
+    args: &[Value],
+    construct: bool,
+    kind: u32,
+) -> VmResult<Value> {
+    let name = match kind {
+        MAP => "Map",
+        SET => "Set",
+        WEAK_MAP => "WeakMap",
+        _ => "WeakSet",
+    };
+    if !construct {
+        let message = format!("Constructor {name} requires 'new'");
+        return Err(vm.throw_error(ErrorKind::Type, &message));
+    }
+    let proto = match kind {
+        MAP => vm.realm.map_proto,
+        SET => vm.realm.set_proto,
+        WEAK_MAP => vm.realm.weak_map_proto,
+        _ => vm.realm.weak_set_proto,
+    };
+    let object = vm.heap.alloc_object(Value::object(proto), Kind::Ordinary)?;
+    let store = new_store(vm, kind)?;
+    vm.heap
+        .add_property_with(object, names::COLLECTION, Value::object(store), 0)?;
+    let iterable = arg(args, 0);
+    if iterable.is_nullish() {
+        return Ok(Value::object(object));
+    }
+    let adder_name = if kind == MAP || kind == WEAK_MAP {
+        "set"
+    } else {
+        "add"
+    };
+    let adder_atom = vm.heap.intern_str(adder_name)?;
+    let adder = vm.get_named_uncached(Value::object(object), adder_atom)?;
+    if !vm.is_callable(adder) {
+        let message = format!("'{adder_name}' is not a function");
+        return Err(vm.throw_error(ErrorKind::Type, &message));
+    }
+    let iterator = vm.get_iterator(iterable)?;
+    while let Some(entry) = vm.iterator_step(iterator)? {
+        let outcome = if kind == MAP || kind == WEAK_MAP {
+            if entry.as_object().is_none() {
+                Err(vm.throw_error(ErrorKind::Type, "Iterator value is not an entry object"))
+            } else {
+                let key = vm.get_keyed(entry, Value::number(0.0));
+                match key {
+                    Ok(key) => vm.get_keyed(entry, Value::number(1.0)).and_then(|value| {
+                        vm.call_value(adder, Value::object(object), &[key, value])
+                    }),
+                    Err(error) => Err(error),
+                }
+            }
+        } else {
+            vm.call_value(adder, Value::object(object), &[entry])
+        };
+        if let Err(error) = outcome {
+            return Err(vm.close_iterator_on_error(iterator, error));
+        }
+    }
+    Ok(Value::object(object))
+}
+
+/// Map.prototype.get, WeakMap.prototype.get: the value under the key, or undefined.
+pub(crate) fn get(
+    vm: &mut Vm,
+    this: Value,
+    args: &[Value],
+    kinds: &[u32],
+    method: &str,
+) -> VmResult<Value> {
+    let store = store_of(vm, this, kinds, method)?;
+    match find(vm, store, arg(args, 0))? {
+        Some(index) => {
+            let entries = array_at(vm, store, ENTRIES)?;
+            slot(vm, entries, 3 * index + 1)
+        }
+        None => Ok(Value::UNDEFINED),
+    }
+}
+
+/// Map.prototype.set and WeakMap.prototype.set. Weak keys must be objects.
+pub(crate) fn set(
+    vm: &mut Vm,
+    this: Value,
+    args: &[Value],
+    kinds: &[u32],
+    method: &str,
+) -> VmResult<Value> {
+    let store = store_of(vm, this, kinds, method)?;
+    let key = arg(args, 0);
+    if number(vm, store, KIND)? as u32 == WEAK_MAP && key.as_object().is_none() {
+        return Err(vm.throw_error(ErrorKind::Type, "Invalid value used as weak map key"));
+    }
+    insert(vm, store, key, arg(args, 1))?;
+    Ok(this)
+}
+
+/// Set.prototype.add and WeakSet.prototype.add. Weak values must be objects.
+pub(crate) fn add(
+    vm: &mut Vm,
+    this: Value,
+    args: &[Value],
+    kinds: &[u32],
+    method: &str,
+) -> VmResult<Value> {
+    let store = store_of(vm, this, kinds, method)?;
+    let value = arg(args, 0);
+    if number(vm, store, KIND)? as u32 == WEAK_SET && value.as_object().is_none() {
+        return Err(vm.throw_error(ErrorKind::Type, "Invalid value used in weak set"));
+    }
+    insert(vm, store, value, value)?;
+    Ok(this)
+}
+
+/// `has` for any collection.
+pub(crate) fn has(
+    vm: &mut Vm,
+    this: Value,
+    args: &[Value],
+    kinds: &[u32],
+    method: &str,
+) -> VmResult<Value> {
+    let store = store_of(vm, this, kinds, method)?;
+    Ok(Value::bool(find(vm, store, arg(args, 0))?.is_some()))
+}
+
+/// `delete` for any collection.
+pub(crate) fn delete(
+    vm: &mut Vm,
+    this: Value,
+    args: &[Value],
+    kinds: &[u32],
+    method: &str,
+) -> VmResult<Value> {
+    let store = store_of(vm, this, kinds, method)?;
+    Ok(Value::bool(remove(vm, store, arg(args, 0))?))
+}
+
+/// `clear` for Map and Set.
+pub(crate) fn clear_collection(
+    vm: &mut Vm,
+    this: Value,
+    kinds: &[u32],
+    method: &str,
+) -> VmResult<Value> {
+    let store = store_of(vm, this, kinds, method)?;
+    clear(vm, store)?;
+    Ok(Value::UNDEFINED)
+}
+
+/// `size` for Map and Set: the number of live entries.
+pub(crate) fn size(vm: &mut Vm, this: Value, kinds: &[u32], method: &str) -> VmResult<Value> {
+    let store = store_of(vm, this, kinds, method)?;
+    Ok(Value::number(number(vm, store, LIVE)?))
+}
+
+/// `forEach` for Map and Set. The callback sees each live entry, including ones added during the
+/// walk, and skips the ones removed before it is reached.
+pub(crate) fn for_each(
+    vm: &mut Vm,
+    this: Value,
+    args: &[Value],
+    kinds: &[u32],
+    method: &str,
+) -> VmResult<Value> {
+    let store = store_of(vm, this, kinds, method)?;
+    let callback = arg(args, 0);
+    if !vm.is_callable(callback) {
+        return Err(vm.throw_error(ErrorKind::Type, "forEach callback is not a function"));
+    }
+    let this_arg = arg(args, 1);
+    let is_set = number(vm, store, KIND)? as u32 == SET;
+    let entries = array_at(vm, store, ENTRIES)?;
+    let mut index = 0u32;
+    loop {
+        let count = number(vm, store, COUNT)? as u32;
+        if index >= count {
+            break;
+        }
+        let key = slot(vm, entries, 3 * index)?;
+        if !key.is_hole() {
+            let value = if is_set {
+                key
+            } else {
+                slot(vm, entries, 3 * index + 1)?
+            };
+            vm.call_value(callback, this_arg, &[value, key, this])?;
+        }
+        index += 1;
+    }
+    Ok(Value::UNDEFINED)
+}
+
+/// keys, values and entries for Map and Set. A set's keys and values are its elements.
+pub(crate) fn iterator(
+    vm: &mut Vm,
+    this: Value,
+    kinds: &[u32],
+    method: &str,
+    iter_kind: f64,
+    proto: crate::value::ObjRef,
+) -> VmResult<Value> {
+    let store = store_of(vm, this, kinds, method)?;
+    let iterator = vm.heap.alloc_object(Value::object(proto), Kind::Ordinary)?;
+    vm.heap.add_property_with(
+        iterator,
+        names::ITER_TARGET,
+        Value::object(store),
+        ATTR_WRITABLE,
+    )?;
+    vm.heap.add_property_with(
+        iterator,
+        names::ITER_INDEX,
+        Value::number(0.0),
+        ATTR_WRITABLE,
+    )?;
+    vm.heap.add_property_with(
+        iterator,
+        names::ITER_KIND,
+        Value::number(iter_kind),
+        ATTR_WRITABLE,
+    )?;
+    Ok(Value::object(iterator))
+}
+
+/// The next() of a Map or Set iterator. Its target is cleared once the walk is over.
+pub(crate) fn iterator_next(vm: &mut Vm, this: Value, method: &str) -> VmResult<Value> {
+    if this.as_object().is_none() {
+        let message = format!("{method} called on incompatible receiver");
+        return Err(vm.throw_error(ErrorKind::Type, &message));
+    }
+    let target = vm.get_named_uncached(this, names::ITER_TARGET)?;
+    let Some(store) = target.as_object() else {
+        return iter_result(vm, Value::UNDEFINED, true);
+    };
+    let mut index = vm
+        .get_named_uncached(this, names::ITER_INDEX)?
+        .as_number()
+        .unwrap_or(0.0) as u32;
+    let iter_kind = vm
+        .get_named_uncached(this, names::ITER_KIND)?
+        .as_number()
+        .unwrap_or(0.0);
+    let is_set = number(vm, store, KIND)? as u32 == SET;
+    let entries = array_at(vm, store, ENTRIES)?;
+    loop {
+        let count = number(vm, store, COUNT)? as u32;
+        if index >= count {
+            vm.set_named_with(this, names::ITER_TARGET, Value::UNDEFINED, None)?;
+            return iter_result(vm, Value::UNDEFINED, true);
+        }
+        let key = slot(vm, entries, 3 * index)?;
+        let value = if is_set {
+            key
+        } else {
+            slot(vm, entries, 3 * index + 1)?
+        };
+        index += 1;
+        if key.is_hole() {
+            continue;
+        }
+        vm.set_named_with(
+            this,
+            names::ITER_INDEX,
+            Value::number(f64::from(index)),
+            None,
+        )?;
+        let item = if iter_kind == ITER_KEYS {
+            key
+        } else if iter_kind == ITER_VALUES {
+            value
+        } else {
+            let pair = new_array(vm)?;
+            put(vm, pair, 0, key)?;
+            put(vm, pair, 1, value)?;
+            Value::object(pair)
+        };
+        return iter_result(vm, item, false);
+    }
+}
