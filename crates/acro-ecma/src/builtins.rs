@@ -2712,6 +2712,16 @@ fn string_raw(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     vm.alloc_string_value(text)
 }
 
+/// Writes `values` into the result of flat or flatMap, in order.
+fn store_values(vm: &mut Vm, result: &Output, values: &[Value]) -> VmResult<()> {
+    for (index, &value) in values.iter().enumerate() {
+        let index = u32::try_from(index)
+            .map_err(|_| vm.throw_error(ErrorKind::Range, "Invalid array length"))?;
+        result.store(vm, index, value)?;
+    }
+    Ok(())
+}
+
 /// Array.prototype.flat.
 fn array_flat(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let object = array_receiver(vm, this)?;
@@ -2720,9 +2730,11 @@ fn array_flat(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     } else {
         integer_arg(vm, args, 0)?
     };
+    let result = species_array(vm, object, 0)?;
     let mut values = Vec::new();
     flatten_into(vm, &mut values, object, depth, None)?;
-    array_of_values(vm, &values)
+    store_values(vm, &result, &values)?;
+    Ok(result.value())
 }
 
 /// Array.prototype.flatMap.
@@ -2730,9 +2742,11 @@ fn array_flat_map(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let object = array_receiver(vm, this)?;
     let mapper = callback_arg(vm, args)?;
     let this_arg = arg(args, 1);
+    let result = species_array(vm, object, 0)?;
     let mut values = Vec::new();
     flatten_into(vm, &mut values, object, 1.0, Some((mapper, this_arg)))?;
-    array_of_values(vm, &values)
+    store_values(vm, &result, &values)?;
+    Ok(result.value())
 }
 
 /// The result of Array.from: `new this(...args)` when `this` is a constructor, which is how a

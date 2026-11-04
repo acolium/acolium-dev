@@ -2547,6 +2547,30 @@ fn array_species_and_concat_spreadable() {
 }
 
 #[test]
+fn array_flat_and_flat_map_use_species() {
+    assert_eq!(
+        text(
+            "function C(n) { this.len = n; } var a = [1, [2, 3]]; a.constructor = {}; a.constructor[Symbol.species] = C; var f = a.flat(); (f instanceof C) + ' ' + f.len + ' ' + f[2] + ' ' + Object.keys(f).join(',')"
+        ),
+        "true 0 3 0,1,2,len"
+    );
+    assert_eq!(
+        text(
+            "function C(n) { this.len = n; } var a = [1, [2, 3]]; a.constructor = {}; a.constructor[Symbol.species] = C; var g = a.flatMap(function (x) { return [x]; }); g.len + ' ' + g[1] + ' ' + Object.keys(g).join(',')"
+        ),
+        "0 2,3 0,1,len"
+    );
+    assert_eq!(
+        thrown("function D(n) { this.len = n; Object.preventExtensions(this); } var b = [1]; b.constructor = {}; b.constructor[Symbol.species] = D; b.flat()").0,
+        "TypeError"
+    );
+    assert_eq!(
+        thrown("var c = [1]; c.constructor = 1; c.flatMap(function (x) { return x; })").0,
+        "TypeError"
+    );
+}
+
+#[test]
 fn deep_recursion_is_a_catchable_range_error() {
     let (name, message) = thrown("function f(n) { return f(n + 1) + 1; } f(0)");
     assert_eq!(name, "RangeError");

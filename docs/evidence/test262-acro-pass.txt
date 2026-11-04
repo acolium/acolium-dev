@@ -765,12 +765,15 @@ test/built-ins/Array/prototype/flat/empty-object-elements.js
 test/built-ins/Array/prototype/flat/length.js
 test/built-ins/Array/prototype/flat/name.js
 test/built-ins/Array/prototype/flat/non-numeric-depth-should-not-throw.js
+test/built-ins/Array/prototype/flat/non-object-ctor-throws.js
 test/built-ins/Array/prototype/flat/not-a-constructor.js
 test/built-ins/Array/prototype/flat/null-undefined-elements.js
 test/built-ins/Array/prototype/flat/null-undefined-input-throws.js
 test/built-ins/Array/prototype/flat/positive-infinity.js
 test/built-ins/Array/prototype/flat/prop-desc.js
 test/built-ins/Array/prototype/flat/symbol-object-create-null-depth-throws.js
+test/built-ins/Array/prototype/flat/target-array-non-extensible.js
+test/built-ins/Array/prototype/flat/target-array-with-non-configurable-property.js
 test/built-ins/Array/prototype/flat/target-array-with-non-writable-property.js
 test/built-ins/Array/prototype/flatMap/bound-function-argument.js
 test/built-ins/Array/prototype/flatMap/call-with-boolean.js
@@ -781,7 +784,10 @@ test/built-ins/Array/prototype/flatMap/name.js
 test/built-ins/Array/prototype/flatMap/non-callable-argument-throws.js
 test/built-ins/Array/prototype/flatMap/not-a-constructor.js
 test/built-ins/Array/prototype/flatMap/prop-desc.js
+test/built-ins/Array/prototype/flatMap/target-array-non-extensible.js
+test/built-ins/Array/prototype/flatMap/target-array-with-non-configurable-property.js
 test/built-ins/Array/prototype/flatMap/target-array-with-non-writable-property.js
+test/built-ins/Array/prototype/flatMap/this-value-ctor-non-object.js
 test/built-ins/Array/prototype/flatMap/this-value-null-undefined-throws.js
 test/built-ins/Array/prototype/forEach/15.4.4.18-1-1.js
 test/built-ins/Array/prototype/forEach/15.4.4.18-1-10.js
