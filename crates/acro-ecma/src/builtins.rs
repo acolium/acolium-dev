@@ -3420,6 +3420,9 @@ fn define_properties(vm: &mut Vm, target: ObjRef, props: Value) -> VmResult<()> 
             return Err(vm.throw_error(ErrorKind::Type, "Property description must be an object"));
         }
         let desc = to_property_descriptor(vm, attributes)?;
+        // A name such as "0" is an array index, whichever form the source stored it in.
+        let name = key_value(vm, key)?;
+        let key = vm.property_key(name, true)?;
         pending.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
         pending.push((key, desc));
     }

@@ -3454,6 +3454,20 @@ fn object_assign_copies_enumerable_symbol_keys() {
 }
 
 #[test]
+fn define_properties_stores_array_index_names_as_elements() {
+    assert_eq!(
+        text("var a = [0]; Object.defineProperties(a, { '0': { value: 12 } }); String(a[0])"),
+        "12"
+    );
+    assert_eq!(
+        text(
+            "var b = []; b.length = 3; Object.defineProperties(b, { '3': { value: 26 } }); String(b.length)"
+        ),
+        "4"
+    );
+}
+
+#[test]
 fn object_value_of_and_regexp_search_arguments() {
     assert_eq!(
         thrown("Object.prototype.valueOf.call(undefined)").0,
