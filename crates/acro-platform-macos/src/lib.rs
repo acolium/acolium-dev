@@ -18,6 +18,9 @@ mod stylesheet_loader;
 pub mod owner_focus;
 
 #[cfg(target_os = "macos")]
+mod native_accessibility;
+
+#[cfg(target_os = "macos")]
 pub use owner_focus::OwnerFocusQueue;
 
 #[cfg(target_os = "macos")]
@@ -44,6 +47,7 @@ pub struct MacApplication;
 
 #[cfg(target_os = "macos")]
 mod macos {
+    use std::collections::HashMap;
     use std::io::{Read, Write};
     use std::process::{Child, Command, Stdio};
     use std::sync::mpsc::{Receiver, SyncSender, TryRecvError};
@@ -51,10 +55,13 @@ mod macos {
     use std::thread;
     use std::time::{Duration, Instant};
 
+    use accesskit::{Action, ActionRequest, TreeId};
+    use accesskit_winit::{Adapter as AccessibilityAdapter, Event as AccessibilityEvent};
     use acro_foundation::{
         INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, MAX_TEXT_INPUT_COMMIT_CHUNKS,
     };
     use acro_geometry::{Point, Size};
+    use acro_interaction::AccessibilitySnapshot;
     use acro_platform::{
         ApplicationHandler as AcroApplicationHandler, CursorStyle, KeyboardKey,
         MAX_PLATFORM_TEXT_COMMIT_BYTES, PlatformApplication, PlatformEvent, PointerButton,
@@ -64,13 +71,26 @@ mod macos {
     use winit::dpi::{LogicalSize, PhysicalPosition};
     use winit::error::{EventLoopError, OsError};
     use winit::event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent};
-    use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+    use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
     use winit::keyboard::{KeyCode, PhysicalKey};
     use winit::window::{CursorIcon, Window, WindowAttributes, WindowId as WinitWindowId};
 
     use super::MacApplication;
+    use super::native_accessibility::NativeAccessibilityTree;
 
     const CLIPBOARD_PASTE_QUEUE_CAPACITY: usize = 4;
+
+    #[derive(Debug)]
+    enum NativeUserEvent {
+        Wake,
+        Accessibility(AccessibilityEvent),
+    }
+
+    impl From<AccessibilityEvent> for NativeUserEvent {
+        fn from(event: AccessibilityEvent) -> Self {
+            Self::Accessibility(event)
+        }
+    }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     pub struct PasteTargetToken {
@@ -90,6 +110,37 @@ mod macos {
 
     pub trait MacWindowHandler: AcroApplicationHandler {
         fn window_created(&mut self, window: Arc<Window>);
+
+        fn accessibility_revision(&self) -> Option<[u64; 10]> {
+            None
+        }
+
+        fn accessibility_snapshot(&self) -> Option<(u64, AccessibilitySnapshot)> {
+            None
+        }
+
+        fn accessibility_bounds(
+            &self,
+            _snapshot: &AccessibilitySnapshot,
+        ) -> HashMap<acro_foundation::NodeId, acro_geometry::Rect> {
+            HashMap::new()
+        }
+
+        fn accessibility_action(
+            &mut self,
+            _target: acro_foundation::NodeId,
+            _action: Action,
+        ) -> bool {
+            false
+        }
+
+        fn accessibility_action_supported(
+            &self,
+            _target: acro_foundation::NodeId,
+            _action: Action,
+        ) -> bool {
+            false
+        }
 
         fn set_event_loop_waker(&mut self, _waker: Arc<dyn Fn() + Send + Sync>) {}
 
@@ -218,6 +269,7 @@ mod macos {
     struct NativeApplication<'a> {
         handler: &'a mut dyn MacWindowHandler,
         window: Option<Arc<Window>>,
+        accessibility: NativeAccessibilityState,
         pending_resize: Option<SurfaceMetrics>,
         pointer_position: NativePointerPosition,
         pressed_modifiers: PressedModifiers,
@@ -229,6 +281,14 @@ mod macos {
         input_revision: u64,
         primary_pointer_down: bool,
         clipboard_paste_worker: Option<ClipboardPasteWorker>,
+    }
+
+    #[derive(Default)]
+    struct NativeAccessibilityState {
+        adapter: Option<AccessibilityAdapter>,
+        tree: NativeAccessibilityTree,
+        revision: Option<Option<[u64; 10]>>,
+        event_loop_proxy: Option<EventLoopProxy<NativeUserEvent>>,
     }
 
     impl NativeApplication<'_> {
@@ -402,7 +462,7 @@ mod macos {
         }
     }
 
-    impl ApplicationHandler for NativeApplication<'_> {
+    impl ApplicationHandler<NativeUserEvent> for NativeApplication<'_> {
         fn resumed(&mut self, event_loop: &ActiveEventLoop) {
             if self.window.is_some() {
                 return;
@@ -410,12 +470,25 @@ mod macos {
             let attributes = WindowAttributes::default()
                 .with_title("Acrolium")
                 .with_inner_size(LogicalSize::new(800.0, 600.0))
-                .with_min_inner_size(LogicalSize::new(320.0, 240.0));
+                .with_min_inner_size(LogicalSize::new(320.0, 240.0))
+                .with_visible(false);
             match event_loop.create_window(attributes) {
                 Ok(window) => {
                     let window = Arc::new(window);
+                    self.accessibility.adapter = Some(AccessibilityAdapter::with_event_loop_proxy(
+                        event_loop,
+                        &window,
+                        self.accessibility
+                            .event_loop_proxy
+                            .as_ref()
+                            .expect("the native event loop proxy is installed")
+                            .clone(),
+                    ));
                     self.handler.window_created(Arc::clone(&window));
                     self.window = Some(window);
+                    if let Some(window) = self.window.as_ref() {
+                        window.set_visible(true);
+                    }
                     self.sync_ime_allowed();
                     self.send_resize();
                     if let Some(window) = self.window.as_ref() {
@@ -441,6 +514,12 @@ mod macos {
                 .is_none_or(|window| window.id() != window_id)
             {
                 return;
+            }
+
+            if let (Some(window), Some(adapter)) =
+                (self.window.as_ref(), self.accessibility.adapter.as_mut())
+            {
+                adapter.process_event(window, &event);
             }
 
             if self.dispatch_pending_resize_before_window_event(&event) {
@@ -593,15 +672,44 @@ mod macos {
             }
             self.sync_cursor();
             self.sync_ime_allowed();
+            self.sync_accessibility_tree(false);
             if self.handler.should_exit() {
                 self.window.take();
                 event_loop.exit();
             }
         }
 
-        fn user_event(&mut self, event_loop: &ActiveEventLoop, _event: ()) {
-            self.dispatch_pending_resize();
-            self.dispatch_user_wakeup();
+        fn user_event(&mut self, event_loop: &ActiveEventLoop, event: NativeUserEvent) {
+            match event {
+                NativeUserEvent::Wake => {
+                    self.dispatch_pending_resize();
+                    self.dispatch_user_wakeup();
+                    self.sync_accessibility_tree(false);
+                }
+                NativeUserEvent::Accessibility(event) => {
+                    if self
+                        .window
+                        .as_ref()
+                        .is_none_or(|window| window.id() != event.window_id)
+                    {
+                        return;
+                    }
+                    match event.window_event {
+                        accesskit_winit::WindowEvent::InitialTreeRequested => {
+                            self.sync_accessibility_tree(true);
+                        }
+                        accesskit_winit::WindowEvent::ActionRequested(request) => {
+                            if self.dispatch_accessibility_action(&request) {
+                                self.request_redraw();
+                            }
+                            self.sync_accessibility_tree(false);
+                        }
+                        accesskit_winit::WindowEvent::AccessibilityDeactivated => {
+                            self.accessibility.revision = None;
+                        }
+                    }
+                }
+            }
             if self.handler.should_exit() {
                 self.window.take();
                 event_loop.exit();
@@ -616,6 +724,38 @@ mod macos {
     }
 
     impl NativeApplication<'_> {
+        fn sync_accessibility_tree(&mut self, force: bool) {
+            let revision = Some(self.handler.accessibility_revision());
+            if !force && self.accessibility.revision == revision {
+                return;
+            }
+            let snapshot = self.handler.accessibility_snapshot();
+            let bounds = snapshot
+                .as_ref()
+                .map(|(_, snapshot)| self.handler.accessibility_bounds(snapshot))
+                .unwrap_or_default();
+            let update = self.accessibility.tree.update(
+                snapshot,
+                |node| bounds.get(&node).copied(),
+                |node, action| self.handler.accessibility_action_supported(node, action),
+            );
+            if let Some(adapter) = self.accessibility.adapter.as_mut() {
+                adapter.update_if_active(|| update);
+                self.accessibility.revision = revision;
+            }
+        }
+
+        fn dispatch_accessibility_action(&mut self, request: &ActionRequest) -> bool {
+            self.sync_accessibility_tree(false);
+            if request.target_tree != TreeId::ROOT {
+                return false;
+            }
+            let Some((target, action)) = self.accessibility.tree.action_target(request) else {
+                return false;
+            };
+            self.handler.accessibility_action(target, action)
+        }
+
         fn dispatch_user_wakeup(&mut self) {
             self.dispatch_clipboard_paste_completions();
             self.handler.user_wakeup();
@@ -1075,11 +1215,13 @@ mod macos {
             self,
             handler: &mut dyn MacWindowHandler,
         ) -> Result<(), MacApplicationError> {
-            let event_loop = EventLoop::new().map_err(MacApplicationError::EventLoop)?;
+            let event_loop = EventLoop::<NativeUserEvent>::with_user_event()
+                .build()
+                .map_err(MacApplicationError::EventLoop)?;
             event_loop.set_control_flow(ControlFlow::Wait);
             let proxy = event_loop.create_proxy();
             let wake_event_loop: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
-                let _ = proxy.send_event(());
+                let _ = proxy.send_event(NativeUserEvent::Wake);
             });
             handler.set_event_loop_waker(Arc::clone(&wake_event_loop));
             let clipboard_paste_worker =
@@ -1089,6 +1231,10 @@ mod macos {
             let mut application = NativeApplication {
                 handler,
                 window: None,
+                accessibility: NativeAccessibilityState {
+                    event_loop_proxy: Some(event_loop.create_proxy()),
+                    ..NativeAccessibilityState::default()
+                },
                 pending_resize: None,
                 pointer_position: NativePointerPosition::default(),
                 pressed_modifiers: PressedModifiers::default(),
@@ -1152,11 +1298,11 @@ mod macos {
 
         use super::{
             ClipboardPasteCompletion, ClipboardPasteRequest, ClipboardPasteWorker, ClipboardRead,
-            MAX_PLATFORM_TEXT_COMMIT_BYTES, MacWindowHandler, NativeApplication,
-            NativePointerPosition, PasteTargetToken, PressedModifiers, committed_text_chunks,
-            cursor_icon, cursor_is_visible, key_up_event, logical_pointer_position, map_button,
-            map_key, map_pinch_delta, map_scroll_delta, read_bounded_clipboard_child,
-            read_bounded_clipboard_text, repeats_when_held,
+            MAX_PLATFORM_TEXT_COMMIT_BYTES, MacWindowHandler, NativeAccessibilityState,
+            NativeApplication, NativePointerPosition, PasteTargetToken, PressedModifiers,
+            committed_text_chunks, cursor_icon, cursor_is_visible, key_up_event,
+            logical_pointer_position, map_button, map_key, map_pinch_delta, map_scroll_delta,
+            read_bounded_clipboard_child, read_bounded_clipboard_text, repeats_when_held,
         };
 
         #[derive(Default)]
@@ -1212,6 +1358,7 @@ mod macos {
             let mut application = NativeApplication {
                 handler: &mut handler,
                 window: None,
+                accessibility: NativeAccessibilityState::default(),
                 pending_resize: None,
                 pointer_position: NativePointerPosition::default(),
                 pressed_modifiers: PressedModifiers::default(),
@@ -1255,6 +1402,7 @@ mod macos {
             let mut application = NativeApplication {
                 handler: &mut handler,
                 window: None,
+                accessibility: NativeAccessibilityState::default(),
                 pending_resize: None,
                 pointer_position: NativePointerPosition::default(),
                 pressed_modifiers: PressedModifiers::default(),
@@ -1280,6 +1428,7 @@ mod macos {
             let mut application = NativeApplication {
                 handler: &mut handler,
                 window: None,
+                accessibility: NativeAccessibilityState::default(),
                 pending_resize: None,
                 pointer_position: NativePointerPosition::default(),
                 pressed_modifiers: PressedModifiers::default(),
@@ -1346,6 +1495,7 @@ mod macos {
             let mut application = NativeApplication {
                 handler: &mut handler,
                 window: None,
+                accessibility: NativeAccessibilityState::default(),
                 pending_resize: None,
                 pointer_position: NativePointerPosition::default(),
                 pressed_modifiers: PressedModifiers::default(),
@@ -1473,6 +1623,7 @@ mod macos {
             let mut denied_application = NativeApplication {
                 handler: &mut denied_handler,
                 window: None,
+                accessibility: NativeAccessibilityState::default(),
                 pending_resize: None,
                 pointer_position: NativePointerPosition::default(),
                 pressed_modifiers: PressedModifiers::default(),
@@ -1502,6 +1653,7 @@ mod macos {
             let mut allowed_application = NativeApplication {
                 handler: &mut allowed_handler,
                 window: None,
+                accessibility: NativeAccessibilityState::default(),
                 pending_resize: None,
                 pointer_position: NativePointerPosition::default(),
                 pressed_modifiers: PressedModifiers::default(),
@@ -1617,6 +1769,7 @@ mod macos {
             let mut application = NativeApplication {
                 handler: &mut handler,
                 window: None,
+                accessibility: NativeAccessibilityState::default(),
                 pending_resize: None,
                 pointer_position: NativePointerPosition::default(),
                 pressed_modifiers: PressedModifiers::default(),
@@ -1654,6 +1807,7 @@ mod macos {
             let mut application = NativeApplication {
                 handler: &mut handler,
                 window: None,
+                accessibility: NativeAccessibilityState::default(),
                 pending_resize: None,
                 pointer_position: NativePointerPosition::default(),
                 pressed_modifiers: PressedModifiers::default(),
@@ -1693,6 +1847,7 @@ mod macos {
             let mut application = NativeApplication {
                 handler: &mut handler,
                 window: None,
+                accessibility: NativeAccessibilityState::default(),
                 pending_resize: None,
                 pointer_position: NativePointerPosition::default(),
                 pressed_modifiers: PressedModifiers::default(),
@@ -1729,6 +1884,7 @@ mod macos {
             let mut unfocused_application = NativeApplication {
                 handler: &mut unfocused_handler,
                 window: None,
+                accessibility: NativeAccessibilityState::default(),
                 pending_resize: None,
                 pointer_position: NativePointerPosition::default(),
                 pressed_modifiers: PressedModifiers::default(),
@@ -1755,6 +1911,7 @@ mod macos {
             let mut focused_application = NativeApplication {
                 handler: &mut focused_handler,
                 window: None,
+                accessibility: NativeAccessibilityState::default(),
                 pending_resize: None,
                 pointer_position: NativePointerPosition::default(),
                 pressed_modifiers: PressedModifiers::default(),
@@ -1809,6 +1966,7 @@ mod macos {
             let mut application = NativeApplication {
                 handler: &mut handler,
                 window: None,
+                accessibility: NativeAccessibilityState::default(),
                 pending_resize: None,
                 pointer_position: NativePointerPosition::default(),
                 pressed_modifiers: PressedModifiers::default(),
@@ -1834,6 +1992,7 @@ mod macos {
             let mut application = NativeApplication {
                 handler: &mut handler,
                 window: None,
+                accessibility: NativeAccessibilityState::default(),
                 pending_resize: None,
                 pointer_position: NativePointerPosition::default(),
                 pressed_modifiers: PressedModifiers::default(),
@@ -1864,6 +2023,7 @@ mod macos {
             let mut application = NativeApplication {
                 handler: &mut handler,
                 window: None,
+                accessibility: NativeAccessibilityState::default(),
                 pending_resize: None,
                 pointer_position: NativePointerPosition::default(),
                 pressed_modifiers: PressedModifiers::default(),

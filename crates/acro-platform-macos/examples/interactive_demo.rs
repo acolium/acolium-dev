@@ -7,6 +7,7 @@ mod demo {
     use std::sync::{Arc, Mutex, OnceLock};
     use std::time::{Duration, Instant};
 
+    use accesskit::Action;
     use acro_browser::{
         BrowserKey, BrowserTask, BrowserTaskEvent, BrowserTaskPopOutcome, BrowserTaskPushOutcome,
         BrowserTaskQueue, DocumentSnapshot, DocumentSnapshotLimits, DocumentSnapshotTakeOutcome,
@@ -24,19 +25,22 @@ mod demo {
         render_document_with_linked_stylesheets_and_images_with_interaction_state,
         render_document_with_linked_stylesheets_and_images_with_interaction_state_if_styles_changed,
     };
-    use acro_geometry::{Point, Rect, Size};
+    use acro_geometry::{AxisClip, Point, Rect, Size};
     use acro_gpu::{FrameDescriptor, GpuRenderer};
     use acro_gpu_wgpu::{SystemFont, TextMeasurer, WgpuRenderer};
     use acro_image::ImageResourcesBuilder;
     use acro_interaction::{
-        AltSelectionPolicy, ContentViewport, ElementClickController, ElementKeyboardController,
-        ImageSelectionController, LinkInteractionController, NavigationRequest,
-        PageZoomAnchorPolicy, PageZoomPolicy, ScrollbarAxis, ScrollbarGeometry, ScrollbarPlacement,
-        ScrollbarPolicy, ScrollbarTrackClickBehavior, ScrollbarVisibility, TextNavigationKey,
-        TextSelectionController, clipped_outline_rects, compute_scrollbar_layout_with_visibility,
-        hit_text_input_caret, pointer_drag_threshold_exceeded, text_input_visual_vertical_target,
+        AccessibilityFocus, AccessibilitySnapshot, AltSelectionPolicy, ContentViewport,
+        ElementClickController, ElementKeyboardController, ImageSelectionController,
+        LinkInteractionController, NavigationRequest, PageZoomAnchorPolicy, PageZoomPolicy,
+        ScrollbarAxis, ScrollbarGeometry, ScrollbarPlacement, ScrollbarPolicy,
+        ScrollbarTrackClickBehavior, ScrollbarVisibility, TextNavigationKey,
+        TextSelectionController, accessibility_snapshot, clipped_outline_rects,
+        compute_scrollbar_layout_with_visibility, hit_text_input_caret,
+        pointer_drag_threshold_exceeded, text_input_visual_vertical_target,
     };
-    use acro_paint::{DisplayCommand, HitTestItem};
+    use acro_layout::MAX_CLIP_CONTEXT_DEPTH;
+    use acro_paint::{DisplayCommand, HitTestItem, NO_CLIP_CONTEXT_ID};
     use acro_platform::{
         ApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent, PointerButton, SurfaceMetrics,
     };
@@ -1079,6 +1083,103 @@ mod demo {
 
     fn content_viewport_height(viewport_height: f32) -> f32 {
         (viewport_height - CHROME_HEIGHT).max(0.0)
+    }
+
+    fn union_accessibility_bounds(current: Option<Rect>, next: Rect) -> Rect {
+        let Some(current) = current else {
+            return next;
+        };
+        let left = current.origin.x.min(next.origin.x);
+        let top = current.origin.y.min(next.origin.y);
+        let right = (current.origin.x + current.size.width).max(next.origin.x + next.size.width);
+        let bottom = (current.origin.y + current.size.height).max(next.origin.y + next.size.height);
+        Rect::new(left, top, right - left, bottom - top)
+    }
+
+    fn scale_accessibility_bounds(bounds: Rect, scale_factor: f64) -> Option<Rect> {
+        let scale_factor = scale_factor as f32;
+        if !scale_factor.is_finite() || scale_factor <= 0.0 {
+            return None;
+        }
+        let bounds = Rect::new(
+            bounds.origin.x * scale_factor,
+            bounds.origin.y * scale_factor,
+            bounds.size.width * scale_factor,
+            bounds.size.height * scale_factor,
+        );
+        let right = bounds.origin.x + bounds.size.width;
+        let bottom = bounds.origin.y + bounds.size.height;
+        (bounds.origin.x.is_finite()
+            && bounds.origin.y.is_finite()
+            && bounds.size.width.is_finite()
+            && bounds.size.height.is_finite()
+            && bounds.size.width > 0.0
+            && bounds.size.height > 0.0
+            && right.is_finite()
+            && bottom.is_finite())
+        .then_some(bounds)
+    }
+
+    fn intersect_accessibility_axis_clip(rect: Rect, clip: AxisClip) -> Option<Rect> {
+        let rect_right = rect.origin.x + rect.size.width;
+        let rect_bottom = rect.origin.y + rect.size.height;
+        let clip_right = clip.rect.origin.x + clip.rect.size.width;
+        let clip_bottom = clip.rect.origin.y + clip.rect.size.height;
+        let left = if clip.axes.x {
+            rect.origin.x.max(clip.rect.origin.x)
+        } else {
+            rect.origin.x
+        };
+        let top = if clip.axes.y {
+            rect.origin.y.max(clip.rect.origin.y)
+        } else {
+            rect.origin.y
+        };
+        let right = if clip.axes.x {
+            rect_right.min(clip_right)
+        } else {
+            rect_right
+        };
+        let bottom = if clip.axes.y {
+            rect_bottom.min(clip_bottom)
+        } else {
+            rect_bottom
+        };
+        (left.is_finite()
+            && top.is_finite()
+            && right.is_finite()
+            && bottom.is_finite()
+            && right > left
+            && bottom > top)
+            .then(|| Rect::new(left, top, right - left, bottom - top))
+    }
+
+    fn clip_accessibility_bounds(
+        rect: Rect,
+        clip_rect: Option<AxisClip>,
+        clip_context_id: u32,
+        scene: &Scene,
+    ) -> Option<Rect> {
+        let mut bounds = rect;
+        if let Some(clip_rect) = clip_rect {
+            bounds = intersect_accessibility_axis_clip(bounds, clip_rect)?;
+        }
+        if clip_context_id == NO_CLIP_CONTEXT_ID {
+            return Some(bounds);
+        }
+        let mut context_index = usize::try_from(clip_context_id).ok()?;
+        for _ in 0..MAX_CLIP_CONTEXT_DEPTH {
+            let context = scene.clip_contexts().get(context_index)?;
+            bounds = intersect_accessibility_axis_clip(
+                bounds,
+                AxisClip::new(context.shape.rect, context.axes),
+            )?;
+            let Some(parent) = context.parent_clip else {
+                return Some(bounds);
+            };
+            context_index = parent;
+        }
+        None
     }
 
     fn is_chrome_position(position: Point) -> bool {
@@ -8588,6 +8689,69 @@ mod demo {
             ))
         }
 
+        fn accessibility_bounds(
+            &self,
+            snapshot: &AccessibilitySnapshot,
+        ) -> HashMap<acro_foundation::NodeId, Rect> {
+            if snapshot.scene_generation() != self.scene.generation() {
+                return HashMap::new();
+            }
+            let mut document_bounds = snapshot
+                .items()
+                .iter()
+                .map(|item| (item.node, None))
+                .collect::<HashMap<_, Option<Rect>>>();
+            for region in self.scene.link_hit_regions() {
+                if let Some(bounds) = clip_accessibility_bounds(
+                    region.rect,
+                    region.clip_rect,
+                    NO_CLIP_CONTEXT_ID,
+                    &self.scene,
+                ) {
+                    if let Some(current) = document_bounds.get_mut(&region.target_node) {
+                        *current = Some(union_accessibility_bounds(*current, bounds));
+                    }
+                }
+            }
+            for item in self.scene.hit_test_items() {
+                let HitTestItem::Box {
+                    node,
+                    rect,
+                    clip_rect,
+                    clip_context_id,
+                    ..
+                } = *item
+                else {
+                    continue;
+                };
+                let Some(current) = document_bounds.get_mut(&node) else {
+                    continue;
+                };
+                if let Some(bounds) =
+                    clip_accessibility_bounds(rect, clip_rect, clip_context_id, &self.scene)
+                {
+                    *current = Some(union_accessibility_bounds(*current, bounds));
+                }
+            }
+            let Some(metrics) = self.metrics else {
+                return HashMap::new();
+            };
+            let viewport = metrics.logical_viewport();
+            let viewport_bounds = Rect::new(
+                0.0,
+                CHROME_HEIGHT,
+                viewport.width,
+                content_viewport_height(viewport.height),
+            );
+            document_bounds
+                .into_iter()
+                .filter_map(|(node, bounds)| {
+                    let bounds = self.viewport_document_rect(bounds?, viewport)?;
+                    Some((node, bounds.intersection(viewport_bounds)?))
+                })
+                .collect()
+        }
+
         fn update_selection_overlay(&mut self) -> bool {
             let image_selection_active = self.images.selection().is_some();
             let selection_rects = if image_selection_active {
@@ -10519,6 +10683,91 @@ mod demo {
     }
 
     impl MacWindowHandler for InteractiveDemo {
+        fn accessibility_revision(&self) -> Option<[u64; 10]> {
+            let (generation, document) = self.model.retained_document.as_ref()?;
+            if !self.model.retained_document_is_current(*generation) {
+                return None;
+            }
+            let viewport = self.model.metrics?.logical_viewport();
+            let scale_factor = self
+                .window
+                .as_ref()
+                .map_or(1.0, |window| window.scale_factor());
+            let focus_node = self
+                .model
+                .focus_target()
+                .map_or(0, |target| target.index() as u64 + 1);
+            Some([
+                self.model.scene.generation().get(),
+                generation.get(),
+                document.mutation_revision(),
+                focus_node,
+                u64::from(viewport.width.to_bits()),
+                u64::from(viewport.height.to_bits()),
+                u64::from(self.model.scroll_offset.x.to_bits()),
+                u64::from(self.model.scroll_offset.y.to_bits()),
+                u64::from(
+                    self.model
+                        .page_zoom_policy
+                        .clamp(self.model.page_zoom)
+                        .to_bits(),
+                ),
+                scale_factor.to_bits(),
+            ])
+        }
+
+        fn accessibility_snapshot(&self) -> Option<(u64, AccessibilitySnapshot)> {
+            let (generation, document) = self.model.retained_document.as_ref()?;
+            if !self.model.retained_document_is_current(*generation) {
+                return None;
+            }
+            let focus = self
+                .model
+                .focus_target()
+                .map(|target| AccessibilityFocus::new(&self.model.scene, target));
+            Some((
+                generation.get(),
+                accessibility_snapshot(&self.model.scene, document, focus),
+            ))
+        }
+
+        fn accessibility_bounds(
+            &self,
+            snapshot: &AccessibilitySnapshot,
+        ) -> HashMap<acro_foundation::NodeId, Rect> {
+            let scale_factor = self
+                .window
+                .as_ref()
+                .map_or(1.0, |window| window.scale_factor());
+            self.model
+                .accessibility_bounds(snapshot)
+                .into_iter()
+                .filter_map(|(node, bounds)| {
+                    Some((node, scale_accessibility_bounds(bounds, scale_factor)?))
+                })
+                .collect()
+        }
+
+        fn accessibility_action(
+            &mut self,
+            target: acro_foundation::NodeId,
+            action: Action,
+        ) -> bool {
+            self.perform_accessibility_action(target, action)
+        }
+
+        fn accessibility_action_supported(
+            &self,
+            target: acro_foundation::NodeId,
+            action: Action,
+        ) -> bool {
+            match action {
+                Action::Focus => self.model.page_focus_kind_for_target(target).is_some(),
+                Action::Click => self.model.page_element_click_task(target).is_some(),
+                _ => false,
+            }
+        }
+
         fn set_event_loop_waker(&mut self, waker: Arc<dyn Fn() + Send + Sync>) {
             self.event_loop_waker = Some(waker);
         }
@@ -10939,6 +11188,96 @@ mod demo {
             });
             self.next_dispatch_result_id = Some(0);
             Ok(())
+        }
+
+        fn perform_accessibility_action(
+            &mut self,
+            target: acro_foundation::NodeId,
+            action: Action,
+        ) -> bool {
+            match action {
+                Action::Focus => self.focus_accessibility_target(target),
+                Action::Click => {
+                    let Some(event) = self.model.page_element_click_task(target) else {
+                        return false;
+                    };
+                    if !self.focus_accessibility_target(target) {
+                        return false;
+                    }
+                    let Some(generation) = self.model.document_generation() else {
+                        return false;
+                    };
+                    self.submit_browser_task(BrowserTask::new(generation, event))
+                        .is_some_and(|submission| submission.accepted)
+                }
+                _ => false,
+            }
+        }
+
+        fn focus_accessibility_target(&mut self, target: acro_foundation::NodeId) -> bool {
+            let Some(kind) = self.model.page_focus_kind_for_target(target) else {
+                return false;
+            };
+            let Some(generation) = self.model.document_generation() else {
+                return false;
+            };
+            let previous_focus_state =
+                (self.model.focus_target(), self.model.focus_visible_target());
+            self.model.keyboard_focus_modality = true;
+            self.model.chrome_focus = None;
+            if kind == PageFocusKind::Link {
+                self.model
+                    .keyboard
+                    .set_focused_target(&self.model.scene, None);
+                self.model
+                    .links
+                    .set_focused_link(&self.model.scene, Some(target));
+            } else {
+                self.model
+                    .keyboard
+                    .set_focused_target(&self.model.scene, Some(target));
+                self.model.links.set_focused_link(&self.model.scene, None);
+            }
+            if self.model.focus_target() != Some(target) {
+                return false;
+            }
+            if previous_focus_state.0 != Some(target) {
+                self.model.recent_primary_click = None;
+                self.model.primary_click_candidate = None;
+                self.model.text_input_pointer_gesture = None;
+            }
+            self.model
+                .advance_focus_owner_revision(previous_focus_state);
+
+            let mut redraw = true;
+            if let Some(font) = self.font.clone() {
+                match self
+                    .model
+                    .apply_pending_interaction_restyle(&font as &dyn TextMeasurer)
+                {
+                    Ok(changed) => redraw |= changed,
+                    Err(error) => {
+                        self.error = Some(error.to_string());
+                        return false;
+                    }
+                }
+            }
+            redraw |= self.model.update_selection_overlay();
+            redraw |= self.model.update_chrome_feedback();
+
+            if previous_focus_state
+                != (self.model.focus_target(), self.model.focus_visible_target())
+            {
+                if let Err(error) = self.sync_page_worker() {
+                    self.error = Some(error.to_string());
+                    return false;
+                }
+                let _ = self.submit_owner_focus_transition(Some(generation), previous_focus_state);
+            }
+            if redraw && let Some(renderer) = self.renderer.as_ref() {
+                renderer.request_redraw();
+            }
+            true
         }
 
         fn submit_page_task(&mut self, event: BrowserTaskEvent) {
@@ -12996,7 +13335,9 @@ mod demo {
         };
         use acro_foundation::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, NodeId};
         use acro_geometry::{CornerMask, Point, Rect, Size};
-        use acro_interaction::{NavigationRequest, PageZoomAnchorPolicy, PageZoomPolicy};
+        use acro_interaction::{
+            NavigationRequest, PageZoomAnchorPolicy, PageZoomPolicy, accessibility_snapshot,
+        };
         use acro_layout::TextMeasurer;
         use acro_paint::{DisplayCommand, HitTestItem};
         use acro_platform::{
@@ -13036,13 +13377,14 @@ mod demo {
             external_implicit_submission_target_if_current, fixture_form_submission_location,
             fixture_image_resources, fixture_implicit_submission_target_if_current,
             hit_text_input_caret, interactive_demo_window_title, is_event_to_present_input,
-            primary_double_click_matches, resolve_fixture_href, spawn_external_document_worker,
-            take_completed_implicit_submission_click, take_completed_implicit_submission_keydown,
-            take_completed_label_default, take_completed_radio_default,
-            take_completed_single_select_menu_default, take_completed_tab_default,
-            take_completed_textarea_navigation, take_ready_external_form_default,
-            take_ready_implicit_submission_fallback, take_ready_link_default,
-            unicode_word_range_at, verification_pointer_details, verification_targets_changed,
+            primary_double_click_matches, resolve_fixture_href, scale_accessibility_bounds,
+            spawn_external_document_worker, take_completed_implicit_submission_click,
+            take_completed_implicit_submission_keydown, take_completed_label_default,
+            take_completed_radio_default, take_completed_single_select_menu_default,
+            take_completed_tab_default, take_completed_textarea_navigation,
+            take_ready_external_form_default, take_ready_implicit_submission_fallback,
+            take_ready_link_default, unicode_word_range_at, verification_pointer_details,
+            verification_targets_changed,
         };
         use acro_browser::{
             MainDocumentResponseMetadata, StylesheetResponseSet, discover_stylesheet_references,
@@ -13305,6 +13647,36 @@ mod demo {
                 RenderInstallOptions::default(),
             );
             model
+        }
+
+        #[test]
+        fn accessibility_bounds_follow_viewport_transform_and_backing_scale() {
+            let mut model = rendered_model_with_html(
+                "<div style='height:180px'></div><a id='target' href='/go'>Go</a>",
+                500.0,
+            );
+            let (_, document) = model.retained_document.as_ref().unwrap();
+            let target = element_with_id(document, "target").unwrap();
+            let snapshot = accessibility_snapshot(&model.scene, document, None);
+            let initial = model.accessibility_bounds(&snapshot)[&target];
+
+            model.scroll_offset = Point::new(0.0, 20.0);
+            model.page_zoom = 2.0;
+            let zoomed = model.accessibility_bounds(&snapshot)[&target];
+            assert_ne!(initial, zoomed);
+            assert!(zoomed.origin.y >= CHROME_HEIGHT);
+            assert!(zoomed.origin.y + zoomed.size.height <= 500.0);
+
+            assert_eq!(
+                scale_accessibility_bounds(zoomed, 2.0),
+                Some(Rect::new(
+                    zoomed.origin.x * 2.0,
+                    zoomed.origin.y * 2.0,
+                    zoomed.size.width * 2.0,
+                    zoomed.size.height * 2.0,
+                ))
+            );
+            assert_eq!(scale_accessibility_bounds(zoomed, f64::INFINITY), None);
         }
 
         fn rendered_model_with_html_and_bidirectional_history(
