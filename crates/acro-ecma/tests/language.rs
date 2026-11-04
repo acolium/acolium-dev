@@ -3030,6 +3030,22 @@ fn async_arrow_functions_await_and_keep_this() {
 }
 
 #[test]
+fn function_constructor_builds_functions_in_the_global_scope() {
+    assert_eq!(text("Function('a', 'b', 'return a + b')(2, 3)"), "5");
+    assert_eq!(text("new Function('return 42;')()"), "42");
+    assert_eq!(text("typeof Function()()"), "undefined");
+    assert_eq!(text("Function('return typeof anonymous')()"), "undefined");
+    assert_eq!(
+        text("String(Function('return this;')() === globalThis)"),
+        "true"
+    );
+    assert_eq!(
+        thrown("Function('}); evil(); (function(){')").0,
+        "SyntaxError"
+    );
+}
+
+#[test]
 fn object_value_of_and_regexp_search_arguments() {
     assert_eq!(
         thrown("Object.prototype.valueOf.call(undefined)").0,

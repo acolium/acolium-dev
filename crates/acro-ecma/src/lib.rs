@@ -360,10 +360,28 @@ fn register(vm: &mut Vm, templates: Vec<bytecode::CodeTemplate>) -> Result<u32, 
 
 /// Indirect `eval`: parses, compiles and runs `source` as a script in the global scope.
 pub(crate) fn indirect_eval(vm: &mut Vm, source: &str) -> VmResult<Value> {
-    let body = match parser::Parser::new(source).parse_script() {
-        Ok(body) => body,
-        Err(error) => return Err(vm.throw_error(ErrorKind::Syntax, error.message)),
-    };
+    let body = parse_source(vm, source)?;
+    run_global_script(vm, body)
+}
+
+/// CreateDynamicFunction for the Function constructor. The source must be exactly one function
+/// expression, so a body cannot close the wrapper early and append statements.
+pub(crate) fn dynamic_function(vm: &mut Vm, source: &str) -> VmResult<Value> {
+    let body = parse_source(vm, source)?;
+    if !matches!(body.as_slice(), [ast::Stmt::Expr(ast::Expr::Function(_))]) {
+        return Err(vm.throw_error(ErrorKind::Syntax, "function body is not a single function"));
+    }
+    run_global_script(vm, body)
+}
+
+fn parse_source(vm: &mut Vm, source: &str) -> VmResult<Vec<ast::Stmt>> {
+    match parser::Parser::new(source).parse_script() {
+        Ok(body) => Ok(body),
+        Err(error) => Err(vm.throw_error(ErrorKind::Syntax, error.message)),
+    }
+}
+
+fn run_global_script(vm: &mut Vm, body: Vec<ast::Stmt>) -> VmResult<Value> {
     let available = vm.heap.available_bytes();
     let cancellation = vm.cancellation();
     let templates =

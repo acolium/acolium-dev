@@ -3772,6 +3772,7 @@ fn is_constructible(native: Native) -> bool {
             | Native::RegExpCtor
             | Native::DateCtor
             | Native::PromiseCtor
+            | Native::FunctionCtor
     )
 }
 
@@ -5733,7 +5734,16 @@ pub fn call_native(
             Ok(target)
         }
         Native::FunctionCtor => {
-            Err(vm.throw_error(ErrorKind::Type, "the Function constructor is not supported"))
+            let mut params = Vec::new();
+            let mut body = String::new();
+            if let Some((last, rest)) = args.split_last() {
+                for &param in rest {
+                    params.push(vm.coerce_js_string(param)?.to_rust_string());
+                }
+                body = vm.coerce_js_string(*last)?.to_rust_string();
+            }
+            let source = format!("(function ({}\n) {{\n{}\n}})", params.join(","), body);
+            crate::dynamic_function(vm, &source)
         }
         Native::FunctionBind => {
             let Some(target) = this.as_object() else {
