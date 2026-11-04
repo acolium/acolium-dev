@@ -226,7 +226,13 @@ pub(super) enum TextIndentLength {
     Percentage(f32),
     Em(f32),
     Rem(f32),
-    Calculation(RelativeLengthCalculation),
+    Calculation(TextIndentCalculation),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct TextIndentCalculation {
+    pub(super) length: RelativeLengthCalculation,
+    pub(super) percentage: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -271,6 +277,18 @@ impl RelativeLengthCalculation {
             && combined.element_font_scale.is_finite()
             && combined.root_font_scale.is_finite())
         .then_some(combined)
+    }
+}
+
+impl TextIndentCalculation {
+    fn combine(left: Self, right: Self, subtract: bool) -> Option<Self> {
+        let sign = if subtract { -1.0 } else { 1.0 };
+        let percentage = left.percentage + sign * right.percentage;
+        let combined = Self {
+            length: RelativeLengthCalculation::combine(left.length, right.length, subtract)?,
+            percentage,
+        };
+        combined.percentage.is_finite().then_some(combined)
     }
 }
 
@@ -5156,7 +5174,12 @@ fn parse_text_indent_length(source: &str) -> Option<TextIndentLength> {
             .then_some(TextIndentLength::Percentage(value));
     }
     if has_calc_prefix(source) {
-        return parse_relative_length_calculation(source).map(TextIndentLength::Calculation);
+        return parse_length_calc_terms(
+            source,
+            parse_text_indent_calculation_term,
+            TextIndentCalculation::combine,
+        )
+        .map(TextIndentLength::Calculation);
     }
     parse_length(source, true)
         .map(TextIndentLength::Length)
@@ -5168,6 +5191,29 @@ fn parse_text_indent_length(source: &str) -> Option<TextIndentLength> {
             Some(SpacingLength::Em(value)) => Some(TextIndentLength::Em(value)),
             _ => None,
         })
+}
+
+fn parse_text_indent_calculation_term(source: &str) -> Option<TextIndentCalculation> {
+    if let Some(number_source) = source.strip_suffix('%') {
+        let percentage = parse_css_number(number_source)?;
+        if !percentage.is_finite() || (percentage == 0.0 && has_nonzero_significand(number_source))
+        {
+            return None;
+        }
+        return Some(TextIndentCalculation {
+            length: RelativeLengthCalculation {
+                absolute_px: 0.0,
+                element_font_scale: 0.0,
+                root_font_scale: 0.0,
+            },
+            percentage,
+        });
+    }
+
+    parse_relative_length_calculation_term(source).map(|length| TextIndentCalculation {
+        length,
+        percentage: 0.0,
+    })
 }
 
 fn parse_object_position(source: &str) -> Option<ObjectPosition> {
@@ -9956,6 +10002,17 @@ mod tests {
                 hanging: true,
             })]
         ));
+
+        let percentage_calculation =
+            parse_declarations("text-indent:calc(10% + 1em - 2px) hanging;text-indent:calc(25%);");
+        assert_eq!(percentage_calculation.len(), 2);
+        assert!(percentage_calculation.iter().all(|declaration| matches!(
+            declaration,
+            Property::TextIndent(TextIndentValue {
+                value: TextIndentLength::Calculation(_),
+                ..
+            })
+        )));
     }
 
     #[test]
@@ -9969,12 +10026,12 @@ mod tests {
         );
 
         for invalid in [
-            "text-indent:calc(1em + 2%);",
             "text-indent:calc(calc(1em + 2px));",
             "text-indent:calc(1em * 2);",
             "text-indent:calc(1em / 2);",
             "text-indent:calc(1em +2px);",
             "text-indent:calc(1em+ 2px);",
+            "text-indent:calc(1%+ 2em);",
             "text-indent:calc(1em + 2px) hanging hanging;",
             "text-indent:1em 2em;",
         ] {
@@ -9985,6 +10042,10 @@ mod tests {
         assert_eq!(parse_declarations(&maximum_terms).len(), 1);
         let too_many_terms = format!("text-indent:calc({});", ["1em"; 21].join(" + "));
         assert!(parse_declarations(&too_many_terms).is_empty());
+        let maximum_percentage_terms = format!("text-indent:calc({});", ["1%"; 20].join(" + "));
+        assert_eq!(parse_declarations(&maximum_percentage_terms).len(), 1);
+        let too_many_percentage_terms = format!("text-indent:calc({});", ["1%"; 21].join(" + "));
+        assert!(parse_declarations(&too_many_percentage_terms).is_empty());
     }
 
     #[test]

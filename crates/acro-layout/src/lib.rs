@@ -2280,8 +2280,7 @@ fn layout_document_with_tab_refinement_limit(
                             - style.padding_left)
                             .max(0.0);
                         let text_indent = style
-                            .text_indent
-                            .resolve(content_width)
+                            .resolve_text_indent(content_width)
                             .ok_or(LayoutError::InvalidTextMetrics)?;
                         let tracks_horizontal_extent = flow
                             .blocks
@@ -2752,8 +2751,7 @@ fn layout_document_with_tab_refinement_limit(
                             style.display != Display::Flex && element.tag_name.as_ref() != "table";
                         let text_indent = if supports_text_indent {
                             style
-                                .text_indent
-                                .resolve(content_width)
+                                .resolve_text_indent(content_width)
                                 .ok_or(LayoutError::InvalidTextMetrics)?
                         } else {
                             0.0
@@ -13887,6 +13885,44 @@ mod tests {
         assert_eq!(each_line_aa.x, 8.0);
         assert_eq!(each_line_bb.x, 0.0);
         assert_eq!(each_line_bb.y, each_line_cc.y);
+    }
+
+    #[test]
+    fn text_indent_percentage_calculations_resolve_after_inheritance() {
+        let document = parse(
+            "<div id='direct' style='width:100px;font-size:10px;text-indent:calc(10% + 1em)'>aa</div><div id='parent' style='width:100px;font-size:10px;text-indent:calc(10% + 1em)'><div id='wide-child' style='width:200px;font-size:20px'>bb</div></div><table style='width:100px'><tbody><tr><td id='cell' style='width:100px;text-indent:calc(10% + 4px)'>cc</td></tr></tbody></table>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(300.0, 100.0), &FixedMeasurer).unwrap();
+        let fragment_x = |container: &str, expected_text: &str| {
+            let container_node = node_with_id(&document, container);
+            output
+                .text
+                .iter()
+                .find_map(|fragment| {
+                    let source = output.text_sources.source(fragment.source)?;
+                    let start = fragment.range.start as usize;
+                    let end = start + fragment.range.len as usize;
+                    if source.get(start..end) != Some(expected_text) {
+                        return None;
+                    }
+                    let mut ancestor = document.node(fragment.node).and_then(|node| node.parent());
+                    while let Some(node) = ancestor {
+                        if node == container_node {
+                            return Some(fragment.rect.origin.x);
+                        }
+                        ancestor = document.node(node).and_then(|node| node.parent());
+                    }
+                    None
+                })
+                .unwrap_or_else(|| panic!("missing {expected_text:?} in {container}"))
+        };
+
+        assert_eq!(fragment_x("direct", "aa"), 20.0);
+        assert_eq!(fragment_x("wide-child", "bb"), 30.0);
+        assert_eq!(fragment_x("cell", "cc"), 14.0);
     }
 
     #[test]

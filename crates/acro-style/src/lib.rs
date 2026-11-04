@@ -1125,7 +1125,10 @@ pub struct ComputedStyle {
     pub object_position: ObjectPosition,
     pub text_align: TextAlign,
     pub text_align_last: TextAlignLast,
+    /// Base value; mixed calculations keep their additional percentage in the companion field.
     pub text_indent: LengthPercentage,
+    /// Additional percentage retained by a mixed `text-indent: calc()` value.
+    pub text_indent_percentage_component: f32,
     pub text_indent_each_line: bool,
     pub text_indent_hanging: bool,
     pub word_spacing: f32,
@@ -1211,6 +1214,7 @@ impl Default for ComputedStyle {
             text_align: TextAlign::Left,
             text_align_last: TextAlignLast::Auto,
             text_indent: LengthPercentage::Length(0.0),
+            text_indent_percentage_component: 0.0,
             text_indent_each_line: false,
             text_indent_hanging: false,
             word_spacing: 0.0,
@@ -2965,21 +2969,42 @@ fn resolve_text_indent(
     value: css::TextIndentValue,
     font_size: f32,
     inherited_values: InheritedValueBasis,
-) -> Option<LengthPercentage> {
+) -> Option<(LengthPercentage, f32)> {
     match value.value {
-        css::TextIndentLength::Length(value) => Some(LengthPercentage::Length(value)),
-        css::TextIndentLength::Percentage(value) => Some(LengthPercentage::Percentage(value)),
+        css::TextIndentLength::Length(value) => Some((LengthPercentage::Length(value), 0.0)),
+        css::TextIndentLength::Percentage(value) => {
+            Some((LengthPercentage::Percentage(value), 0.0))
+        }
         css::TextIndentLength::Em(value) => {
             resolve_spacing_length(css::SpacingLength::Em(value), font_size, inherited_values)
-                .map(LengthPercentage::Length)
+                .map(|value| (LengthPercentage::Length(value), 0.0))
         }
         css::TextIndentLength::Rem(value) => {
             resolve_spacing_length(css::SpacingLength::Rem(value), font_size, inherited_values)
-                .map(LengthPercentage::Length)
+                .map(|value| (LengthPercentage::Length(value), 0.0))
         }
         css::TextIndentLength::Calculation(value) => {
-            resolve_relative_length_calculation_value(value, font_size, inherited_values)
-                .map(LengthPercentage::Length)
+            let length = resolve_relative_length_calculation_value(
+                value.length,
+                font_size,
+                inherited_values,
+            )?;
+            if !value.percentage.is_finite()
+                || !(f64::from(f32::MIN)..=f64::from(f32::MAX)).contains(&value.percentage)
+            {
+                return None;
+            }
+            let percentage = value.percentage as f32;
+            if value.percentage != 0.0 && percentage == 0.0 {
+                return None;
+            }
+            if percentage == 0.0 {
+                Some((LengthPercentage::Length(length), 0.0))
+            } else if length == 0.0 {
+                Some((LengthPercentage::Percentage(percentage), 0.0))
+            } else {
+                Some((LengthPercentage::Length(length), percentage))
+            }
         }
     }
 }
@@ -3586,9 +3611,11 @@ fn apply_property(
         }
         Property::TextAlignLast(value) => style.text_align_last = value,
         Property::TextIndent(value) => {
-            if let Some(text_indent) = resolve_text_indent(value, style.font_size, inherited_values)
+            if let Some((text_indent, percentage_component)) =
+                resolve_text_indent(value, style.font_size, inherited_values)
             {
                 style.text_indent = text_indent;
+                style.text_indent_percentage_component = percentage_component;
                 style.text_indent_each_line = value.each_line;
                 style.text_indent_hanging = value.hanging;
             }
@@ -3820,6 +3847,17 @@ struct CandidateScratch {
 }
 
 impl ComputedStyle {
+    /// Resolves `text-indent` against the block container's content inline size.
+    #[must_use]
+    pub fn resolve_text_indent(&self, basis: f32) -> Option<f32> {
+        let length_percentage = self.text_indent.resolve(basis)?;
+        let additional_percentage =
+            LengthPercentage::Percentage(self.text_indent_percentage_component).resolve(basis)?;
+        let resolved = f64::from(length_percentage) + f64::from(additional_percentage);
+        (resolved.is_finite() && (f64::from(f32::MIN)..=f64::from(f32::MAX)).contains(&resolved))
+            .then_some(resolved as f32)
+    }
+
     fn resolve_overflow_axes(&mut self) {
         let overflow_x = self.overflow_x;
         let overflow_y = self.overflow_y;
@@ -3955,6 +3993,7 @@ fn user_agent_style(tag_name: &str, inherited: ComputedStyle, has_href: bool) ->
         text_align: inherited.text_align,
         text_align_last: inherited.text_align_last,
         text_indent: inherited.text_indent,
+        text_indent_percentage_component: inherited.text_indent_percentage_component,
         text_indent_each_line: inherited.text_indent_each_line,
         text_indent_hanging: inherited.text_indent_hanging,
         word_spacing: inherited.word_spacing,
@@ -9466,7 +9505,7 @@ mod tests {
     #[test]
     fn text_indent_inherits_lengths_percentages_and_composed_modifiers() {
         let document = parse(
-            "<style>#parent { text-indent: 12px each-line hanging; } #percentage { text-indent: 25%; } #override { text-indent: -4px; } #invalid { text-indent: calc(1% + 2em); }</style><div id='parent'><span id='inherited'><b id='deep'>text</b></span><span id='reset' style='text-indent:0'>text</span></div><div id='percentage'><span id='percentage-child'>text</span></div><div id='override'>text</div><div id='invalid'>text</div>",
+            "<style>#parent { text-indent: 12px each-line hanging; } #percentage { text-indent: 25%; } #percentage-calc { text-indent:calc(25%); } #mixed { font-size:10px; text-indent:calc(10% + 1em); } #overflow-percentage { text-indent:8px; text-indent:calc(4e38% + 1px); } #override { text-indent: -4px; } #invalid { text-indent: calc(1%+ 2em); }</style><div id='parent'><span id='inherited'><b id='deep'>text</b></span><span id='reset' style='text-indent:0'>text</span></div><div id='percentage'><span id='percentage-child'>text</span></div><div id='percentage-calc'>text</div><div id='mixed'><span id='mixed-child' style='font-size:20px'>text</span></div><div id='overflow-percentage'>text</div><div id='override'>text</div><div id='invalid'>text</div>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -9489,6 +9528,7 @@ mod tests {
             style_for("deep").text_indent,
             LengthPercentage::Length(12.0)
         );
+        assert_eq!(style_for("parent").text_indent_percentage_component, 0.0);
         assert!(style_for("parent").text_indent_each_line);
         assert!(style_for("inherited").text_indent_each_line);
         assert!(style_for("deep").text_indent_each_line);
@@ -9505,11 +9545,47 @@ mod tests {
             style_for("percentage-child").text_indent,
             LengthPercentage::Percentage(25.0)
         );
+        assert_eq!(
+            style_for("percentage-child").text_indent_percentage_component,
+            0.0
+        );
         assert!(!style_for("percentage-child").text_indent_each_line);
         assert!(!style_for("percentage-child").text_indent_hanging);
         assert_eq!(
+            style_for("percentage-calc").text_indent,
+            LengthPercentage::Percentage(25.0)
+        );
+        assert_eq!(
+            style_for("percentage-calc").text_indent_percentage_component,
+            0.0
+        );
+        assert_eq!(
+            style_for("mixed").text_indent,
+            LengthPercentage::Length(10.0)
+        );
+        assert_eq!(style_for("mixed").text_indent_percentage_component, 10.0);
+        assert_eq!(style_for("mixed").resolve_text_indent(100.0), Some(20.0));
+        assert_eq!(
+            style_for("mixed-child").text_indent,
+            LengthPercentage::Length(10.0)
+        );
+        assert_eq!(
+            style_for("mixed-child").text_indent_percentage_component,
+            10.0
+        );
+        assert_eq!(
+            style_for("mixed-child").resolve_text_indent(200.0),
+            Some(30.0)
+        );
+        assert_eq!(style_for("reset").text_indent_percentage_component, 0.0);
+        assert_eq!(
             style_for("override").text_indent,
             LengthPercentage::Length(-4.0)
+        );
+        assert_eq!(style_for("override").text_indent_percentage_component, 0.0);
+        assert_eq!(
+            style_for("overflow-percentage").text_indent,
+            LengthPercentage::Length(8.0)
         );
         assert_eq!(
             style_for("invalid").text_indent,
