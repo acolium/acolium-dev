@@ -1,4 +1,4 @@
-+# Next Agent Plan
+# Next Agent Plan
 
 ## Current checkpoint
 
