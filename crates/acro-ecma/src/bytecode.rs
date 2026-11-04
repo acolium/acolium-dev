@@ -168,6 +168,10 @@ pub enum Instr {
     GeneratorStart,
     /// Suspends the generator with the accumulator as the yielded value.
     Yield,
+    /// Runs an async body until its first `await`, and returns the body's promise.
+    AsyncStart,
+    /// Suspends an async body until the accumulator's promise settles.
+    Await,
     PushEnv(u16),
     PopEnv,
     CloneEnv,
@@ -206,6 +210,7 @@ pub struct Code {
     pub arguments_reg: Option<u16>,
     pub is_arrow: bool,
     pub is_generator: bool,
+    pub is_async: bool,
 }
 
 /// Compiler output before constants are materialised in the heap.
@@ -224,5 +229,6 @@ pub struct CodeTemplate {
     pub ic_count: u16,
     pub is_arrow: bool,
     pub is_generator: bool,
+    pub is_async: bool,
     pub globals: Vec<Atom>,
 }

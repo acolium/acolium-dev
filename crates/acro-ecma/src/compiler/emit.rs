@@ -64,7 +64,7 @@ impl Compiler<'_> {
         }
         self.emit(Instr::Ldar(completion));
         self.emit(Instr::Return);
-        Ok(self.finish_fn(0, false, false))
+        Ok(self.finish_fn(0, false, false, false))
     }
 
     /// Adds a block's `let` and `const` bindings and, when `functions` is set, its function
@@ -199,13 +199,20 @@ impl Compiler<'_> {
         self.hoist_functions(&function.body)?;
         if function.is_generator {
             self.emit(Instr::GeneratorStart);
+        } else if function.is_async {
+            self.emit(Instr::AsyncStart);
         }
         for stmt in &function.body {
             self.stmt(stmt)?;
         }
         self.emit(Instr::LdaUndefined);
         self.emit(Instr::Return);
-        let template = self.finish_fn(params, function.is_arrow, function.is_generator);
+        let template = self.finish_fn(
+            params,
+            function.is_arrow,
+            function.is_generator,
+            function.is_async,
+        );
         if let Some(slot) = self.templates.get_mut(index) {
             *slot = Some(template);
         }
@@ -857,6 +864,10 @@ impl Compiler<'_> {
                 self.patch(to_end, end);
             }
             Expr::Assign { op, target, value } => self.assign(*op, target, value)?,
+            Expr::Await(operand) => {
+                self.expr(operand)?;
+                self.emit(Instr::Await);
+            }
             Expr::Yield(argument) => {
                 match argument {
                     Some(value) => self.expr(value)?,

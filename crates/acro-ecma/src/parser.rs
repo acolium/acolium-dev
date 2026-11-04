@@ -71,6 +71,8 @@ pub struct Parser<'a> {
     in_function: bool,
     /// Whether `yield` begins a yield expression: true only in a generator body.
     in_generator: bool,
+    /// Whether `await` begins an await expression: true only in an async body.
+    in_async: bool,
     loop_depth: u32,
     switch_depth: u32,
     labels: Vec<Name>,
@@ -187,6 +189,7 @@ impl<'a> Parser<'a> {
             stack: StackGuard::here(),
             in_function: false,
             in_generator: false,
+            in_async: false,
             loop_depth: 0,
             switch_depth: 0,
             labels: Vec::new(),
@@ -426,8 +429,18 @@ impl<'a> Parser<'a> {
             Tok::Keyword(Kw::Var) => self.declaration_statement(DeclKind::Var),
             Tok::Keyword(Kw::Let) => self.declaration_statement(DeclKind::Let),
             Tok::Keyword(Kw::Const) => self.declaration_statement(DeclKind::Const),
+            Tok::Ident(name)
+                if &*name == "async" && matches!(self.peek_tok(1), Tok::Keyword(Kw::Function)) =>
+            {
+                self.advance();
+                let function = self.function(false, true)?;
+                if function.name.is_none() {
+                    return Err(self.syntax("function declaration requires a name"));
+                }
+                Ok(Stmt::Function(function))
+            }
             Tok::Keyword(Kw::Function) => {
-                let function = self.function(false)?;
+                let function = self.function(false, false)?;
                 if function.name.is_none() {
                     return Err(self.syntax("function declaration requires a name"));
                 }
@@ -772,7 +785,7 @@ impl<'a> Parser<'a> {
         })))
     }
 
-    fn function_body(&mut self, generator: bool) -> PResult<Vec<Stmt>> {
+    fn function_body(&mut self, generator: bool, is_async: bool) -> PResult<Vec<Stmt>> {
         let saved = (
             self.in_function,
             self.loop_depth,
@@ -781,9 +794,11 @@ impl<'a> Parser<'a> {
         );
         self.in_function = true;
         let saved_generator = core::mem::replace(&mut self.in_generator, generator);
+        let saved_async = core::mem::replace(&mut self.in_async, is_async);
         self.loop_depth = 0;
         self.switch_depth = 0;
         let body = self.block();
+        self.in_async = saved_async;
         self.in_generator = saved_generator;
         self.in_function = saved.0;
         self.loop_depth = saved.1;
@@ -814,17 +829,20 @@ impl<'a> Parser<'a> {
         Ok(params)
     }
 
-    fn function(&mut self, expression: bool) -> PResult<Rc<FunctionNode>> {
+    fn function(&mut self, expression: bool, is_async: bool) -> PResult<Rc<FunctionNode>> {
         let pos = self.pos();
         self.advance();
         let generator = self.eat_punct(P::Star);
+        if is_async && generator {
+            return Err(self.unsupported("async generators"));
+        }
         let name = match &self.current().tok {
             Tok::Ident(_) => Some(self.identifier()?.0),
             _ if expression => None,
             _ => return Err(self.syntax("expected function name")),
         };
         let params = self.parameters()?;
-        let body = self.function_body(generator)?;
+        let body = self.function_body(generator, is_async)?;
         Ok(Rc::new(FunctionNode {
             self_binding: expression && name.is_some(),
             name,
@@ -832,6 +850,7 @@ impl<'a> Parser<'a> {
             body,
             is_arrow: false,
             is_generator: generator,
+            is_async,
             pos,
         }))
     }
@@ -839,7 +858,7 @@ impl<'a> Parser<'a> {
     fn arrow_function(&mut self, params: Vec<(Name, Pos)>, pos: Pos) -> PResult<Expr> {
         self.expect_punct(P::Arrow, "expected '=>'")?;
         let body = if self.at_punct(P::LBrace) {
-            self.function_body(false)?
+            self.function_body(false, false)?
         } else {
             let saved = self.in_function;
             let saved_generator = core::mem::replace(&mut self.in_generator, false);
@@ -855,6 +874,7 @@ impl<'a> Parser<'a> {
             body,
             is_arrow: true,
             is_generator: false,
+            is_async: false,
             self_binding: false,
             pos,
         })))
@@ -1064,6 +1084,11 @@ impl<'a> Parser<'a> {
     }
 
     fn unary_inner(&mut self) -> PResult<Expr> {
+        if self.in_async && matches!(&self.current().tok, Tok::Ident(name) if &**name == "await") {
+            self.advance();
+            let operand = self.unary()?;
+            return Ok(Expr::Await(Box::new(operand)));
+        }
         let op = match self.current().tok {
             Tok::Punct(P::Minus) => Some(UnaryOp::Neg),
             Tok::Punct(P::Plus) => Some(UnaryOp::Plus),
@@ -1225,8 +1250,11 @@ impl<'a> Parser<'a> {
             }
             Tok::Ident(name) => {
                 self.advance();
-                if &*name == "async" && matches!(self.current().tok, Tok::Keyword(Kw::Function)) {
-                    return Err(self.unsupported("async functions"));
+                if &*name == "async"
+                    && matches!(self.current().tok, Tok::Keyword(Kw::Function))
+                    && !self.current().newline_before
+                {
+                    return Ok(Expr::Function(self.function(true, true)?));
                 }
                 Ok(Expr::Ident(Rc::from(&*name), pos))
             }
@@ -1246,7 +1274,7 @@ impl<'a> Parser<'a> {
                 self.advance();
                 Ok(Expr::This(pos))
             }
-            Tok::Keyword(Kw::Function) => Ok(Expr::Function(self.function(true)?)),
+            Tok::Keyword(Kw::Function) => Ok(Expr::Function(self.function(true, false)?)),
             Tok::Keyword(Kw::Class) => Err(self.unsupported("class expressions")),
             Tok::Keyword(Kw::Super) => Err(self.unsupported("super")),
             Tok::Keyword(Kw::Import) => Err(self.unsupported("modules")),
@@ -1291,7 +1319,18 @@ impl<'a> Parser<'a> {
         while !self.at_punct(P::RBrace) {
             let pos = self.pos();
             let shorthand_allowed = matches!(&self.current().tok, Tok::Ident(_));
+            let is_async = matches!(&self.current().tok, Tok::Ident(name) if &**name == "async")
+                && !matches!(
+                    self.peek_tok(1),
+                    Tok::Punct(P::Colon | P::Comma | P::RBrace | P::LParen)
+                );
+            if is_async {
+                self.advance();
+            }
             let generator = self.eat_punct(P::Star);
+            if is_async && generator {
+                return Err(self.unsupported("async generators"));
+            }
             let key = match self.current().tok.clone() {
                 Tok::Punct(P::LBracket) => {
                     self.advance();
@@ -1315,7 +1354,7 @@ impl<'a> Parser<'a> {
                 }
                 Tok::Punct(P::Ellipsis) => return Err(self.unsupported("object spread")),
                 Tok::Ident(name)
-                    if matches!(&*name, "get" | "set" | "async")
+                    if matches!(&*name, "get" | "set")
                         && !matches!(
                             self.peek_tok(1),
                             Tok::Punct(P::Colon | P::Comma | P::RBrace | P::LParen)
@@ -1325,14 +1364,14 @@ impl<'a> Parser<'a> {
                 }
                 _ => PropKey::Named(self.property_name()?),
             };
-            if generator && !self.at_punct(P::LParen) {
+            if (generator || is_async) && !self.at_punct(P::LParen) {
                 return Err(self.syntax("expected '('"));
             }
             let value = if self.eat_punct(P::Colon) {
                 self.assignment(true)?
             } else if self.at_punct(P::LParen) {
                 let params = self.parameters()?;
-                let body = self.function_body(generator)?;
+                let body = self.function_body(generator, is_async)?;
                 let name = match &key {
                     PropKey::Named(name) => Some(Rc::clone(name)),
                     PropKey::Computed(_) => None,
@@ -1343,6 +1382,7 @@ impl<'a> Parser<'a> {
                     body,
                     is_arrow: false,
                     is_generator: generator,
+                    is_async,
                     self_binding: false,
                     pos,
                 }))

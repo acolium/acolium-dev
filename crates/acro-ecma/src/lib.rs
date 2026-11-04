@@ -20,6 +20,7 @@ mod json;
 mod lexer;
 mod ops;
 mod parser;
+mod promise;
 mod regexp;
 mod regexp_builtins;
 mod string;
@@ -176,7 +177,10 @@ impl Runtime {
             self.collect_garbage();
         }
         let script = self.register(templates).map_err(Self::map_fault)?;
-        let result = self.vm.run_script(script);
+        let result = self.vm.run_script(script).and_then(|value| {
+            self.vm.run_jobs()?;
+            Ok(value)
+        });
         match result {
             Ok(value) => Ok(self.completion(value)),
             Err(Exn::Thrown) => {
@@ -270,6 +274,7 @@ impl Runtime {
                     arguments_reg: template.arguments_reg,
                     is_arrow: template.is_arrow,
                     is_generator: template.is_generator,
+                    is_async: template.is_async,
                 },
                 constants.into(),
                 usize::from(template.ic_count),

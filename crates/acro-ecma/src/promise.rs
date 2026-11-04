@@ -1,0 +1,424 @@
+//! Promise objects, their reactions, and the job queue that runs them. A pending promise keeps
+//! its reactions in two private arrays; settling it queues one job per reaction.
+
+use crate::builtins::{Native, arg, new_array, store_element};
+use crate::heap::{ATTR_WRITABLE, Atom, Heap, Kind, names};
+use crate::value::{ObjRef, Value};
+use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+
+pub const PENDING: u32 = 0;
+pub const FULFILLED: u32 = 1;
+pub const REJECTED: u32 = 2;
+
+/// The kind of a job, stored as its first entry.
+const FULFILL_REACTION: f64 = 0.0;
+const REJECT_REACTION: f64 = 1.0;
+const THENABLE: f64 = 2.0;
+
+/// How a reaction handler ended.
+enum Outcome {
+    Fulfilled(Value),
+    Rejected(Value),
+}
+
+impl Vm {
+    /// A pending promise with no reactions.
+    pub(crate) fn new_promise(&mut self, proto: ObjRef) -> VmResult<ObjRef> {
+        let promise = self
+            .heap
+            .alloc_object(Value::object(proto), Kind::Promise { state: PENDING })?;
+        let fulfill = new_array(self)?;
+        let reject = new_array(self)?;
+        self.heap.add_property_with(
+            promise,
+            names::PROMISE_RESULT,
+            Value::UNDEFINED,
+            ATTR_WRITABLE,
+        )?;
+        self.heap.add_property_with(
+            promise,
+            names::PROMISE_FULFILL,
+            Value::object(fulfill),
+            ATTR_WRITABLE,
+        )?;
+        self.heap.add_property_with(
+            promise,
+            names::PROMISE_REJECT,
+            Value::object(reject),
+            ATTR_WRITABLE,
+        )?;
+        Ok(promise)
+    }
+
+    fn promise_state(&self, promise: ObjRef) -> VmResult<u32> {
+        match self.heap.object(promise)?.kind {
+            Kind::Promise { state } => Ok(state),
+            _ => Err(Exn::Internal("not a promise")),
+        }
+    }
+
+    /// The entry at `index` of a helper array, or undefined past its end.
+    fn array_entry(&self, array: ObjRef, index: u32) -> VmResult<Value> {
+        let record = *self.heap.object(array)?;
+        Ok(self
+            .heap
+            .element(&record, index)?
+            .unwrap_or(Value::UNDEFINED))
+    }
+
+    fn array_length(&self, array: ObjRef) -> VmResult<u32> {
+        Ok(Heap::element_len(self.heap.object(array)?))
+    }
+
+    /// The value a JS throw carries. Other failures are passed on unchanged.
+    pub(crate) fn thrown_value(&mut self, error: Exn) -> VmResult<Value> {
+        match error {
+            Exn::Thrown => {
+                let value = self.exception;
+                self.exception = Value::UNDEFINED;
+                Ok(value)
+            }
+            other => Err(other),
+        }
+    }
+
+    /// A bound native function: calling it calls `native` with `this` and the bound values
+    /// followed by the call's arguments.
+    pub(crate) fn bound_native(
+        &mut self,
+        native: Native,
+        this: Value,
+        bound: &[Value],
+    ) -> VmResult<Value> {
+        let function_proto = self.realm.function_proto;
+        let target = self
+            .heap
+            .alloc_object(Value::object(function_proto), Kind::Native(native as u16))?;
+        let data = new_array(self)?;
+        store_element(self, data, 0, Value::object(target))?;
+        store_element(self, data, 1, this)?;
+        for (offset, &value) in bound.iter().enumerate() {
+            store_element(self, data, 2 + offset as u32, value)?;
+        }
+        let bound = self
+            .heap
+            .alloc_object(Value::object(function_proto), Kind::Bound { data: data.0 })?;
+        Ok(Value::object(bound))
+    }
+
+    /// The resolve and reject functions of `promise`, which share one "already resolved" flag.
+    pub(crate) fn resolving_functions(&mut self, promise: ObjRef) -> VmResult<(Value, Value)> {
+        let flag = new_array(self)?;
+        store_element(self, flag, 0, Value::FALSE)?;
+        let resolve = self.bound_native(
+            Native::PromiseResolveFunction,
+            Value::object(promise),
+            &[Value::object(flag)],
+        )?;
+        let reject = self.bound_native(
+            Native::PromiseRejectFunction,
+            Value::object(promise),
+            &[Value::object(flag)],
+        )?;
+        Ok((resolve, reject))
+    }
+
+    /// The steps of a promise's resolve function: a thenable is adopted by a job, and any other
+    /// value fulfils the promise.
+    pub(crate) fn resolve_promise(&mut self, promise: ObjRef, resolution: Value) -> VmResult<()> {
+        if resolution.as_object() == Some(promise) {
+            let error = self.throw_error(ErrorKind::Type, "Chaining cycle detected for promise");
+            let reason = self.thrown_value(error)?;
+            return self.settle_promise(promise, REJECTED, reason);
+        }
+        let Some(object) = resolution.as_object() else {
+            return self.settle_promise(promise, FULFILLED, resolution);
+        };
+        let then_name = self.heap.intern_str("then")?;
+        let then = match self.get_named_uncached(Value::object(object), then_name) {
+            Ok(then) => then,
+            Err(error) => {
+                let reason = self.thrown_value(error)?;
+                return self.settle_promise(promise, REJECTED, reason);
+            }
+        };
+        if !self.is_callable(then) {
+            return self.settle_promise(promise, FULFILLED, resolution);
+        }
+        self.enqueue_job(THENABLE, then, resolution, Value::object(promise))
+    }
+
+    /// Settles a pending promise, queuing a job for each of its reactions. A settled promise is
+    /// left as it is.
+    pub(crate) fn settle_promise(
+        &mut self,
+        promise: ObjRef,
+        state: u32,
+        value: Value,
+    ) -> VmResult<()> {
+        if self.promise_state(promise)? != PENDING {
+            return Ok(());
+        }
+        let (atom, kind) = if state == FULFILLED {
+            (names::PROMISE_FULFILL, FULFILL_REACTION)
+        } else {
+            (names::PROMISE_REJECT, REJECT_REACTION)
+        };
+        let reactions = self
+            .get_named_uncached(Value::object(promise), atom)?
+            .as_object()
+            .ok_or(Exn::Internal("promise reactions"))?;
+        let count = self.array_length(reactions)?;
+        for index in 0..count {
+            let reaction = self
+                .array_entry(reactions, index)?
+                .as_object()
+                .ok_or(Exn::Internal("promise reaction"))?;
+            let handler = self.array_entry(reaction, 0)?;
+            let derived = self.array_entry(reaction, 1)?;
+            self.enqueue_job(kind, handler, value, derived)?;
+        }
+        self.set_named_with(Value::object(promise), atom, Value::UNDEFINED, None)?;
+        self.heap.object_mut(promise)?.kind = Kind::Promise { state };
+        self.set_named_with(Value::object(promise), names::PROMISE_RESULT, value, None)?;
+        Ok(())
+    }
+
+    /// PerformPromiseThen: runs `on_fulfilled` or `on_rejected` when `promise` settles, and
+    /// settles `derived` with the outcome.
+    pub(crate) fn perform_then(
+        &mut self,
+        promise: ObjRef,
+        on_fulfilled: Value,
+        on_rejected: Value,
+        derived: Value,
+    ) -> VmResult<()> {
+        let state = self.promise_state(promise)?;
+        if state == PENDING {
+            self.append_reaction(promise, names::PROMISE_FULFILL, on_fulfilled, derived)?;
+            return self.append_reaction(promise, names::PROMISE_REJECT, on_rejected, derived);
+        }
+        let result = self.get_named_uncached(Value::object(promise), names::PROMISE_RESULT)?;
+        if state == FULFILLED {
+            self.enqueue_job(FULFILL_REACTION, on_fulfilled, result, derived)
+        } else {
+            self.enqueue_job(REJECT_REACTION, on_rejected, result, derived)
+        }
+    }
+
+    fn append_reaction(
+        &mut self,
+        promise: ObjRef,
+        atom: Atom,
+        handler: Value,
+        derived: Value,
+    ) -> VmResult<()> {
+        let list = self
+            .get_named_uncached(Value::object(promise), atom)?
+            .as_object()
+            .ok_or(Exn::Internal("promise reactions"))?;
+        let reaction = new_array(self)?;
+        store_element(self, reaction, 0, handler)?;
+        store_element(self, reaction, 1, derived)?;
+        let index = self.array_length(list)?;
+        store_element(self, list, index, Value::object(reaction))
+    }
+
+    fn enqueue_job(
+        &mut self,
+        kind: f64,
+        handler: Value,
+        argument: Value,
+        derived: Value,
+    ) -> VmResult<()> {
+        let job = new_array(self)?;
+        store_element(self, job, 0, Value::number(kind))?;
+        store_element(self, job, 1, handler)?;
+        store_element(self, job, 2, argument)?;
+        store_element(self, job, 3, derived)?;
+        let queue = self.realm.job_queue;
+        let index = self.array_length(queue)?;
+        store_element(self, queue, index, Value::object(job))
+    }
+
+    /// Runs queued jobs in order until none remain, including the jobs they queue.
+    pub fn run_jobs(&mut self) -> VmResult<()> {
+        loop {
+            let queue = self.realm.job_queue;
+            let length = self.array_length(queue)?;
+            if self.job_head >= length {
+                if length > 0 {
+                    self.realm.job_queue = new_array(self)?;
+                    self.job_head = 0;
+                }
+                return Ok(());
+            }
+            let job = self
+                .array_entry(queue, self.job_head)?
+                .as_object()
+                .ok_or(Exn::Internal("promise job"))?;
+            self.job_head += 1;
+            self.run_job(job)?;
+        }
+    }
+
+    fn run_job(&mut self, job: ObjRef) -> VmResult<()> {
+        let kind = self.array_entry(job, 0)?.as_number().unwrap_or(-1.0);
+        let handler = self.array_entry(job, 1)?;
+        let argument = self.array_entry(job, 2)?;
+        let derived = self.array_entry(job, 3)?;
+        if kind == THENABLE {
+            let promise = derived.as_object().ok_or(Exn::Internal("thenable job"))?;
+            let (resolve, reject) = self.resolving_functions(promise)?;
+            if let Err(error) = self.call_value(handler, argument, &[resolve, reject]) {
+                let reason = self.thrown_value(error)?;
+                self.call_value(reject, Value::UNDEFINED, &[reason])?;
+            }
+            return Ok(());
+        }
+        let outcome = if handler.is_undefined() {
+            if kind == REJECT_REACTION {
+                Outcome::Rejected(argument)
+            } else {
+                Outcome::Fulfilled(argument)
+            }
+        } else {
+            match self.call_value(handler, Value::UNDEFINED, &[argument]) {
+                Ok(value) => Outcome::Fulfilled(value),
+                Err(error) => Outcome::Rejected(self.thrown_value(error)?),
+            }
+        };
+        if let Some(promise) = derived.as_object() {
+            match outcome {
+                Outcome::Fulfilled(value) => self.resolve_promise(promise, value)?,
+                Outcome::Rejected(reason) => self.settle_promise(promise, REJECTED, reason)?,
+            }
+        }
+        Ok(())
+    }
+}
+
+fn promise_receiver(vm: &mut Vm, this: Value) -> VmResult<ObjRef> {
+    if let Some(object) = this.as_object() {
+        if matches!(vm.heap.object(object)?.kind, Kind::Promise { .. }) {
+            return Ok(object);
+        }
+    }
+    Err(vm.throw_error(ErrorKind::Type, "Promise method called on a non-promise"))
+}
+
+fn callable_or_undefined(vm: &Vm, value: Value) -> Value {
+    if vm.is_callable(value) {
+        value
+    } else {
+        Value::UNDEFINED
+    }
+}
+
+/// `new Promise(executor)`.
+pub(crate) fn constructor(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    let executor = arg(args, 0);
+    if !vm.is_callable(executor) {
+        return Err(vm.throw_error(ErrorKind::Type, "Promise resolver is not a function"));
+    }
+    let promise = vm.new_promise(vm.realm.promise_proto)?;
+    let (resolve, reject) = vm.resolving_functions(promise)?;
+    if let Err(error) = vm.call_value(executor, Value::UNDEFINED, &[resolve, reject]) {
+        let reason = vm.thrown_value(error)?;
+        vm.call_value(reject, Value::UNDEFINED, &[reason])?;
+    }
+    Ok(Value::object(promise))
+}
+
+/// Promise.prototype.then.
+pub(crate) fn then(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let promise = promise_receiver(vm, this)?;
+    let derived = vm.new_promise(vm.realm.promise_proto)?;
+    let on_fulfilled = callable_or_undefined(vm, arg(args, 0));
+    let on_rejected = callable_or_undefined(vm, arg(args, 1));
+    vm.perform_then(promise, on_fulfilled, on_rejected, Value::object(derived))?;
+    Ok(Value::object(derived))
+}
+
+/// Calls `target.then` with `args`.
+fn invoke_then(vm: &mut Vm, target: Value, args: &[Value]) -> VmResult<Value> {
+    let then_name = vm.heap.intern_str("then")?;
+    let then = vm.get_named_uncached(target, then_name)?;
+    vm.call_value(then, target, args)
+}
+
+/// Promise.prototype.catch: `this.then(undefined, onRejected)`.
+pub(crate) fn catch(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    invoke_then(vm, this, &[Value::UNDEFINED, arg(args, 0)])
+}
+
+/// Promise.prototype.finally, with the default constructor: the handlers run `onFinally` and then
+/// pass the original value or reason on.
+pub(crate) fn finally(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let on_finally = arg(args, 0);
+    if !vm.is_callable(on_finally) {
+        return invoke_then(vm, this, &[on_finally, on_finally]);
+    }
+    let then_finally =
+        vm.bound_native(Native::PromiseFinallyThen, Value::UNDEFINED, &[on_finally])?;
+    let catch_finally =
+        vm.bound_native(Native::PromiseFinallyCatch, Value::UNDEFINED, &[on_finally])?;
+    invoke_then(vm, this, &[then_finally, catch_finally])
+}
+
+/// The handler `finally` passes to `then`. Its bound state is `onFinally` and the value or reason.
+pub(crate) fn finally_then(vm: &mut Vm, args: &[Value], rejected: bool) -> VmResult<Value> {
+    let on_finally = arg(args, 0);
+    let value = arg(args, 1);
+    let result = vm.call_value(on_finally, Value::UNDEFINED, &[])?;
+    let promise = resolve_value(vm, result)?;
+    let continuation = if rejected {
+        vm.bound_native(Native::PromiseThrower, Value::UNDEFINED, &[value])?
+    } else {
+        vm.bound_native(Native::PromiseValueThunk, Value::UNDEFINED, &[value])?
+    };
+    invoke_then(vm, Value::object(promise), &[continuation])
+}
+
+/// Promise.resolve: `value` itself when it is a promise, and otherwise a promise resolved with it.
+pub(crate) fn resolve_value(vm: &mut Vm, value: Value) -> VmResult<ObjRef> {
+    if let Some(object) = value.as_object() {
+        if matches!(vm.heap.object(object)?.kind, Kind::Promise { .. }) {
+            return Ok(object);
+        }
+    }
+    let promise = vm.new_promise(vm.realm.promise_proto)?;
+    vm.resolve_promise(promise, value)?;
+    Ok(promise)
+}
+
+/// Promise.reject.
+pub(crate) fn reject_value(vm: &mut Vm, reason: Value) -> VmResult<ObjRef> {
+    let promise = vm.new_promise(vm.realm.promise_proto)?;
+    vm.settle_promise(promise, REJECTED, reason)?;
+    Ok(promise)
+}
+
+/// A resolve or reject function. Its `this` is the promise, and its first bound value is the
+/// shared "already resolved" flag.
+pub(crate) fn resolving_function(
+    vm: &mut Vm,
+    this: Value,
+    args: &[Value],
+    reject: bool,
+) -> VmResult<Value> {
+    let promise = promise_receiver(vm, this)?;
+    let flag = arg(args, 0)
+        .as_object()
+        .ok_or(Exn::Internal("promise resolving flag"))?;
+    if vm.array_entry(flag, 0)? == Value::TRUE {
+        return Ok(Value::UNDEFINED);
+    }
+    vm.heap.set_element(flag, 0, Value::TRUE)?;
+    if reject {
+        vm.settle_promise(promise, REJECTED, arg(args, 1))?;
+    } else {
+        vm.resolve_promise(promise, arg(args, 1))?;
+    }
+    Ok(Value::UNDEFINED)
+}

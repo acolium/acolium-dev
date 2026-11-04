@@ -2,8 +2,9 @@
 //! saves the frame into a record on the new generator and returns it. `next`, `throw` and
 //! `return` restore that frame, and `Yield` saves it again.
 
-use crate::builtins::{iter_result, new_array};
+use crate::builtins::{Native, arg, iter_result, new_array};
 use crate::heap::{ATTR_WRITABLE, Kind, NO_OBJECT, names};
+use crate::promise::{REJECTED, resolve_value};
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Frame, Vm, VmResult};
 
@@ -216,4 +217,118 @@ impl Vm {
         });
         Ok(())
     }
+}
+
+impl Vm {
+    /// AsyncStart: runs an async body until its first `await`, and returns the promise that the
+    /// body's result settles.
+    pub(crate) fn start_async(&mut self, frame: Frame, frame_size: usize) -> VmResult<Value> {
+        let coroutine = self.create_coroutine(frame, frame_size)?;
+        let promise = self.new_promise(self.realm.promise_proto)?;
+        self.heap.add_property_with(
+            coroutine,
+            names::ASYNC_PROMISE,
+            Value::object(promise),
+            ATTR_WRITABLE,
+        )?;
+        self.step_async(coroutine, Resume::Next, Value::UNDEFINED)?;
+        Ok(Value::object(promise))
+    }
+
+    /// A coroutine for an async body. It has no prototype, and its frame is recorded.
+    fn create_coroutine(&mut self, frame: Frame, frame_size: usize) -> VmResult<ObjRef> {
+        let coroutine = self
+            .heap
+            .alloc_object(Value::NULL, Kind::Generator { state: START })?;
+        let record = new_array(self)?;
+        self.heap.add_property_with(
+            coroutine,
+            names::GENERATOR_RECORD,
+            Value::object(record),
+            ATTR_WRITABLE,
+        )?;
+        self.save_frame(record, frame, frame_size)?;
+        Ok(coroutine)
+    }
+
+    /// Runs an async body from its suspension point until its next `await` or its end. Returning
+    /// fulfils the body's promise, and a throw rejects it.
+    pub(crate) fn step_async(
+        &mut self,
+        coroutine: ObjRef,
+        resume: Resume,
+        value: Value,
+    ) -> VmResult<()> {
+        self.set_generator_state(coroutine, RUNNING)?;
+        let record = self.generator_record(coroutine)?;
+        self.restore_frame(coroutine, record)?;
+        let depth = self.frames.len() - 1;
+        let sent = match resume {
+            Resume::Next => value,
+            Resume::Throw | Resume::Return => Value::UNDEFINED,
+        };
+        let thrown = matches!(resume, Resume::Throw).then_some(value);
+        self.native_depth += 1;
+        self.gc_inhibit += 1;
+        self.yielded = false;
+        let result = self.run_entry(depth, sent, thrown);
+        self.gc_inhibit -= 1;
+        self.native_depth -= 1;
+        if core::mem::take(&mut self.yielded) {
+            return self.set_generator_state(coroutine, SUSPENDED);
+        }
+        self.set_generator_state(coroutine, DONE)?;
+        let promise = self
+            .get_named_uncached(Value::object(coroutine), names::ASYNC_PROMISE)?
+            .as_object()
+            .ok_or(Exn::Internal("async promise"))?;
+        match result {
+            Ok(result) => self.resolve_promise(promise, result),
+            Err(error) => {
+                let reason = self.thrown_value(error)?;
+                self.settle_promise(promise, REJECTED, reason)
+            }
+        }
+    }
+
+    /// Await: subscribes the body to the promise of `value`, and suspends it until that settles.
+    pub(crate) fn await_value(
+        &mut self,
+        frame: Frame,
+        frame_size: usize,
+        value: Value,
+    ) -> VmResult<()> {
+        let coroutine = frame
+            .generator
+            .as_object()
+            .ok_or(Exn::Internal("await outside an async body"))?;
+        let promise = resolve_value(self, value)?;
+        let on_fulfilled = self.bound_native(
+            Native::AsyncFulfilled,
+            Value::UNDEFINED,
+            &[Value::object(coroutine)],
+        )?;
+        let on_rejected = self.bound_native(
+            Native::AsyncRejected,
+            Value::UNDEFINED,
+            &[Value::object(coroutine)],
+        )?;
+        self.perform_then(promise, on_fulfilled, on_rejected, Value::UNDEFINED)?;
+        self.suspend_generator(frame, frame_size)
+    }
+}
+
+/// The handler an awaited promise calls. Its bound value is the coroutine, and its argument is
+/// the fulfilment value or the rejection reason.
+pub(crate) fn async_resumed(vm: &mut Vm, args: &[Value], rejected: bool) -> VmResult<Value> {
+    let coroutine = arg(args, 0)
+        .as_object()
+        .ok_or(Exn::Internal("async coroutine"))?;
+    let resume = if rejected {
+        Resume::Throw
+    } else {
+        Resume::Next
+    };
+    vm.step_async(coroutine, resume, arg(args, 1))?;
+    Ok(Value::UNDEFINED)
 }

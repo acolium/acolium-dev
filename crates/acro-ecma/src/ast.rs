@@ -80,6 +80,8 @@ pub enum Expr {
     This(Pos),
     /// `yield` or `yield value` inside a generator body.
     Yield(Option<Box<Expr>>),
+    /// `await value` inside an async body.
+    Await(Box<Expr>),
     Ident(Name, Pos),
     Array(Vec<Expr>),
     /// An elision in an array literal, which creates a hole rather than an element.
@@ -137,6 +139,7 @@ impl Expr {
             }
             Self::Unary(_, operand) => out.push(operand),
             Self::Yield(argument) => out.extend(argument.as_deref()),
+            Self::Await(operand) => out.push(operand),
             Self::Update { target, .. } => out.push(target),
             Self::Binary(_, left, right) | Self::Logical(_, left, right) => {
                 out.push(left);
@@ -192,6 +195,7 @@ impl Expr {
             }
         };
         match self {
+            Self::Await(operand) => take(operand),
             Self::Yield(argument) => {
                 if let Some(argument) = argument {
                     take(argument);
@@ -356,6 +360,7 @@ pub struct FunctionNode {
     pub body: Vec<Stmt>,
     pub is_arrow: bool,
     pub is_generator: bool,
+    pub is_async: bool,
     /// A named function expression binds its own name inside its body.
     pub self_binding: bool,
     pub pos: Pos,

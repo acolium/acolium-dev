@@ -165,10 +165,13 @@ pub struct Realm {
     pub date_proto: ObjRef,
     pub iterator_proto: ObjRef,
     pub generator_proto: ObjRef,
+    pub promise_proto: ObjRef,
+    /// The queue of promise jobs; entries before `job_head` have already run.
+    pub job_queue: ObjRef,
 }
 
 impl Realm {
-    fn handles_mut(&mut self) -> [&mut ObjRef; 20] {
+    fn handles_mut(&mut self) -> [&mut ObjRef; 22] {
         [
             &mut self.global,
             &mut self.object_proto,
@@ -190,6 +193,8 @@ impl Realm {
             &mut self.date_proto,
             &mut self.iterator_proto,
             &mut self.generator_proto,
+            &mut self.promise_proto,
+            &mut self.job_queue,
         ]
     }
 }
@@ -221,6 +226,8 @@ pub struct Vm {
     pub exception: Value,
     /// Set by `Yield` and read by the generator resume that ran it.
     pub(crate) yielded: bool,
+    /// The next job to run in `Realm::job_queue`.
+    pub(crate) job_head: u32,
     pub limits: VmLimits,
     ticks_left: u64,
     budget_left: u64,
@@ -401,6 +408,7 @@ impl Vm {
             realm,
             exception: Value::UNDEFINED,
             yielded: false,
+            job_head: 0,
             limits,
             // Refill on the first tick so every issued tick is debited once.
             ticks_left: 0,
@@ -424,6 +432,7 @@ impl Vm {
                 arguments_reg: None,
                 is_arrow: false,
                 is_generator: false,
+                is_async: false,
             }),
             live_codes_after_collection: 0,
             code_slots_claimed: 0,
@@ -857,7 +866,7 @@ impl Vm {
             Ok(Kind::Closure { code, .. }) => self
                 .codes
                 .get(code as usize)
-                .is_some_and(|code| !code.is_arrow && !code.is_generator),
+                .is_some_and(|code| !code.is_arrow && !code.is_generator && !code.is_async),
             Ok(Kind::Native(id)) => crate::builtins::is_constructible_id(id),
             _ => false,
         }
@@ -1615,6 +1624,30 @@ impl Vm {
                     self.frames.pop();
                     load_top!();
                 }
+                Instr::AsyncStart => {
+                    save_pc!();
+                    let Some(&frame) = self.frames.last() else {
+                        return Exit::Error(Exn::Internal("async start without frame"));
+                    };
+                    let size = usize::from(code.frame_size);
+                    acc = tri!(self.start_async(frame, size));
+                    if frame.entry || self.frames.len() - 1 <= depth {
+                        *acc_slot = acc;
+                        return Exit::Return(acc);
+                    }
+                    self.frames.pop();
+                    load_top!();
+                }
+                Instr::Await => {
+                    save_pc!();
+                    let Some(&frame) = self.frames.last() else {
+                        return Exit::Error(Exn::Internal("await without frame"));
+                    };
+                    let size = usize::from(code.frame_size);
+                    tri!(self.await_value(frame, size, acc));
+                    *acc_slot = acc;
+                    return Exit::Return(acc);
+                }
                 Instr::Yield => {
                     save_pc!();
                     let Some(&frame) = self.frames.last() else {
@@ -1720,7 +1753,7 @@ impl Vm {
                     let is_arrow = self
                         .codes
                         .get(code as usize)
-                        .is_some_and(|code| code.is_arrow || code.is_generator);
+                        .is_some_and(|code| code.is_arrow || code.is_generator || code.is_async);
                     if is_arrow {
                         return Err(self.throw_error(ErrorKind::Type, "value is not a constructor"));
                     }

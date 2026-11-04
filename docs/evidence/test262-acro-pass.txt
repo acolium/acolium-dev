@@ -6034,6 +6034,7 @@ test/built-ins/Object/prototype/toString/symbol-tag-non-str-builtin.js
 test/built-ins/Object/prototype/toString/symbol-tag-non-str.js
 test/built-ins/Object/prototype/toString/symbol-tag-override-instances.js
 test/built-ins/Object/prototype/toString/symbol-tag-override-primitives.js
+test/built-ins/Object/prototype/toString/symbol-tag-promise-builtin.js
 test/built-ins/Object/prototype/toString/symbol-tag-str.js
 test/built-ins/Object/prototype/valueOf/S15.2.4.4_A10.js
 test/built-ins/Object/prototype/valueOf/S15.2.4.4_A11.js
@@ -6099,6 +6100,7 @@ test/built-ins/Object/seal/seal-nan.js
 test/built-ins/Object/seal/seal-null.js
 test/built-ins/Object/seal/seal-number.js
 test/built-ins/Object/seal/seal-object.js
+test/built-ins/Object/seal/seal-promise.js
 test/built-ins/Object/seal/seal-rangeerror.js
 test/built-ins/Object/seal/seal-referenceerror.js
 test/built-ins/Object/seal/seal-regexp.js
@@ -7232,6 +7234,7 @@ test/language/statements/switch/S12.11_A3_T3.js
 test/language/statements/switch/S12.11_A3_T4.js
 test/language/statements/switch/S12.11_A3_T5.js
 test/language/statements/switch/S12.11_A4_T1.js
+test/language/statements/switch/scope-lex-async-function.js
 test/language/statements/switch/scope-lex-close-case.js
 test/language/statements/switch/scope-lex-close-dflt.js
 test/language/statements/switch/scope-lex-const.js
@@ -7239,6 +7242,9 @@ test/language/statements/switch/scope-lex-generator.js
 test/language/statements/switch/scope-lex-let.js
 test/language/statements/switch/scope-lex-open-case.js
 test/language/statements/switch/scope-lex-open-dflt.js
+test/language/statements/switch/syntax/redeclaration/async-function-name-redeclaration-attempt-with-const.js
+test/language/statements/switch/syntax/redeclaration/async-function-name-redeclaration-attempt-with-let.js
+test/language/statements/switch/syntax/redeclaration/const-name-redeclaration-attempt-with-async-function.js
 test/language/statements/switch/syntax/redeclaration/const-name-redeclaration-attempt-with-const.js
 test/language/statements/switch/syntax/redeclaration/const-name-redeclaration-attempt-with-function.js
 test/language/statements/switch/syntax/redeclaration/const-name-redeclaration-attempt-with-generator.js
@@ -7247,6 +7253,7 @@ test/language/statements/switch/syntax/redeclaration/function-name-redeclaration
 test/language/statements/switch/syntax/redeclaration/function-name-redeclaration-attempt-with-let.js
 test/language/statements/switch/syntax/redeclaration/generator-name-redeclaration-attempt-with-const.js
 test/language/statements/switch/syntax/redeclaration/generator-name-redeclaration-attempt-with-let.js
+test/language/statements/switch/syntax/redeclaration/let-name-redeclaration-attempt-with-async-function.js
 test/language/statements/switch/syntax/redeclaration/let-name-redeclaration-attempt-with-const.js
 test/language/statements/switch/syntax/redeclaration/let-name-redeclaration-attempt-with-function.js
 test/language/statements/switch/syntax/redeclaration/let-name-redeclaration-attempt-with-generator.js

@@ -12,7 +12,7 @@ use crate::vm::{ErrorKind, Exn, Realm, Vm, VmResult};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u16)]
-enum Native {
+pub(crate) enum Native {
     Noop,
     ObjectCtor,
     ObjectToString,
@@ -277,9 +277,23 @@ enum Native {
     GeneratorNext,
     GeneratorReturn,
     GeneratorThrow,
+    PromiseCtor,
+    PromiseThen,
+    PromiseCatch,
+    PromiseFinally,
+    PromiseResolve,
+    PromiseReject,
+    PromiseResolveFunction,
+    PromiseRejectFunction,
+    PromiseFinallyThen,
+    PromiseFinallyCatch,
+    PromiseValueThunk,
+    PromiseThrower,
+    AsyncFulfilled,
+    AsyncRejected,
 }
 
-const ALL: [Native; 264] = [
+const ALL: [Native; 278] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -544,6 +558,20 @@ const ALL: [Native; 264] = [
     Native::GeneratorNext,
     Native::GeneratorReturn,
     Native::GeneratorThrow,
+    Native::PromiseCtor,
+    Native::PromiseThen,
+    Native::PromiseCatch,
+    Native::PromiseFinally,
+    Native::PromiseResolve,
+    Native::PromiseReject,
+    Native::PromiseResolveFunction,
+    Native::PromiseRejectFunction,
+    Native::PromiseFinallyThen,
+    Native::PromiseFinallyCatch,
+    Native::PromiseValueThunk,
+    Native::PromiseThrower,
+    Native::AsyncFulfilled,
+    Native::AsyncRejected,
 ];
 
 const _: () = {
@@ -684,6 +712,7 @@ fn native_length(native: Native) -> u8 {
         | Native::RegExpSymbolSplit
         | Native::StringReplace
         | Native::StringReplaceAll
+        | Native::PromiseThen
         | Native::StringSplit => 2,
         Native::ObjectDefineProperty
         | Native::ReflectApply
@@ -818,6 +847,19 @@ fn native_length(native: Native) -> u8 {
         | Native::GeneratorNext
         | Native::GeneratorReturn
         | Native::GeneratorThrow
+        | Native::PromiseCtor
+        | Native::PromiseCatch
+        | Native::PromiseFinally
+        | Native::PromiseResolve
+        | Native::PromiseReject
+        | Native::PromiseResolveFunction
+        | Native::PromiseRejectFunction
+        | Native::PromiseFinallyThen
+        | Native::PromiseFinallyCatch
+        | Native::PromiseValueThunk
+        | Native::PromiseThrower
+        | Native::AsyncFulfilled
+        | Native::AsyncRejected
         | Native::StringSearch => 1,
     }
 }
@@ -1087,6 +1129,19 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         tag,
         ATTR_CONFIGURABLE,
     )?;
+    let promise_proto = b.object(object_proto)?;
+    let promise_ctor = b.constructor(global, "Promise", Native::PromiseCtor, promise_proto)?;
+    b.method(promise_ctor, "resolve", Native::PromiseResolve)?;
+    b.method(promise_ctor, "reject", Native::PromiseReject)?;
+    b.method(promise_proto, "then", Native::PromiseThen)?;
+    b.method(promise_proto, "catch", Native::PromiseCatch)?;
+    b.method(promise_proto, "finally", Native::PromiseFinally)?;
+    let tag = b.string("Promise")?;
+    b.heap
+        .add_property_with(promise_proto, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
+    let job_queue = b
+        .heap
+        .alloc_object(Value::object(array_proto), Kind::Array)?;
     let date_proto = b.object(object_proto)?;
     let date_ctor = b.constructor(global, "Date", Native::DateCtor, date_proto)?;
     b.method(date_ctor, "now", Native::DateNow)?;
@@ -1554,6 +1609,8 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         date_proto,
         iterator_proto,
         generator_proto,
+        promise_proto,
+        job_queue,
     })
 }
 
@@ -3412,6 +3469,7 @@ fn is_constructible(native: Native) -> bool {
             | Native::URIErrorCtor
             | Native::RegExpCtor
             | Native::DateCtor
+            | Native::PromiseCtor
     )
 }
 
@@ -4552,6 +4610,30 @@ pub fn call_native(
         Native::MathF16Round => Ok(Value::number(round_to_f16(number_arg(vm, args, 0)?))),
         Native::ObjectFromEntries => object_from_entries(vm, args),
         Native::ObjectGroupBy => object_group_by(vm, args),
+        Native::PromiseCtor => {
+            if !construct {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Promise constructor cannot be invoked without 'new'",
+                ));
+            }
+            crate::promise::constructor(vm, args)
+        }
+        Native::PromiseThen => crate::promise::then(vm, this, args),
+        Native::PromiseCatch => crate::promise::catch(vm, this, args),
+        Native::PromiseFinally => crate::promise::finally(vm, this, args),
+        Native::PromiseResolve => {
+            crate::promise::resolve_value(vm, arg(args, 0)).map(Value::object)
+        }
+        Native::PromiseReject => crate::promise::reject_value(vm, arg(args, 0)).map(Value::object),
+        Native::PromiseResolveFunction => crate::promise::resolving_function(vm, this, args, false),
+        Native::PromiseRejectFunction => crate::promise::resolving_function(vm, this, args, true),
+        Native::PromiseFinallyThen => crate::promise::finally_then(vm, args, false),
+        Native::PromiseFinallyCatch => crate::promise::finally_then(vm, args, true),
+        Native::PromiseValueThunk => Ok(arg(args, 0)),
+        Native::PromiseThrower => Err(vm.throw_value(arg(args, 0))),
+        Native::AsyncFulfilled => crate::generator::async_resumed(vm, args, false),
+        Native::AsyncRejected => crate::generator::async_resumed(vm, args, true),
         Native::GeneratorNext => {
             vm.resume_generator(this, crate::generator::Resume::Next, arg(args, 0))
         }

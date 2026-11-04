@@ -529,7 +529,7 @@ impl Vm {
             Kind::Closure { code, .. } => self
                 .codes
                 .get(code as usize)
-                .is_some_and(|code| !code.is_arrow),
+                .is_some_and(|code| !code.is_arrow && !code.is_async),
             _ => false,
         }
     }

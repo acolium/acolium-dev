@@ -70,6 +70,14 @@ pub mod names {
     pub const DATE_VALUE: Atom = Atom(23);
     /// The record holding a suspended generator's frame.
     pub const GENERATOR_RECORD: Atom = Atom(24);
+    /// The result of a settled promise.
+    pub const PROMISE_RESULT: Atom = Atom(25);
+    /// The reactions a pending promise runs when it is fulfilled.
+    pub const PROMISE_FULFILL: Atom = Atom(26);
+    /// The reactions a pending promise runs when it is rejected.
+    pub const PROMISE_REJECT: Atom = Atom(27);
+    /// The promise an async body's result settles.
+    pub const ASYNC_PROMISE: Atom = Atom(28);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -149,7 +157,7 @@ impl AtomTable {
         for description in names::WELL_KNOWN_SYMBOLS {
             let _ = table.new_symbol(Some(JsStr::from_str_lossless(description)), usize::MAX);
         }
-        for _ in 0..5 {
+        for _ in 0..9 {
             let _ = table.new_private_symbol(usize::MAX);
         }
         table
@@ -349,6 +357,10 @@ pub enum Kind {
     Date,
     /// A generator object. Its suspended frame is the private `GENERATOR_RECORD` property.
     Generator {
+        state: u32,
+    },
+    /// A promise. Its result and reactions are private properties.
+    Promise {
         state: u32,
     },
     /// A RegExp object, whose compiled pattern is entry `index` of the VM's RegExp table.

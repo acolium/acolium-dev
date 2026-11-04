@@ -2624,6 +2624,53 @@ fn generator_functions_suspend_and_resume() {
 }
 
 #[test]
+fn promise_reactions_run_in_order_after_the_script() {
+    let mut runtime = runtime();
+    runtime
+        .eval(
+            "var log = []; \
+             Promise.resolve(2).then(function (v) { log.push('then ' + v); return v + 1; }).then(function (w) { log.push('again ' + w); }); \
+             new Promise(function () { throw 'boom'; }).catch(function (e) { log.push('caught ' + e); }); \
+             Promise.reject(new Error('x')).catch(function (e) { log.push(e.message); }); \
+             Promise.resolve(5).finally(function () { log.push('f'); }).then(function (v) { log.push('fin ' + v); }); \
+             Promise.resolve({ then: function (res) { res('adopted'); } }).then(function (v) { log.push(v); }); \
+             Promise.resolve(1).then(function (v) { return Promise.resolve(v + 10); }).then(function (v) { log.push('chain ' + v); }); \
+             try { new Promise(); } catch (e) { log.push(e.name); } \
+             try { Promise(function () {}); } catch (e) { log.push(e.name); }",
+        )
+        .expect("schedule");
+    assert_eq!(
+        runtime.eval("log.join(' | ')").expect("read"),
+        Completion::String("TypeError | TypeError | then 2 | caught boom | x | f | again 3 | adopted | fin 5 | chain 11".into())
+    );
+}
+
+#[test]
+fn async_functions_await_and_settle_their_promises() {
+    let mut runtime = runtime();
+    runtime
+        .eval(
+            "var log = []; \
+             async function a1() { log.push('a1 start'); await null; log.push('a1 after'); return 'r'; } \
+             a1().then(function (v) { log.push('then ' + v); }); \
+             log.push('sync'); \
+             async function t1() { throw 'bad'; } \
+             t1().catch(function (e) { log.push('caught ' + e); }); \
+             async function c1() { try { await Promise.reject('no'); } catch (e) { return 'got ' + e; } } \
+             c1().then(function (v) { log.push(v); }); \
+             async function two() { var x = await 1; var y = await (x + 1); return x + y; } \
+             two().then(function (v) { log.push('two ' + v); });",
+        )
+        .expect("schedule");
+    assert_eq!(
+        runtime.eval("log.join(' | ')").expect("read"),
+        Completion::String(
+            "a1 start | sync | a1 after | caught bad | then r | got no | two 3".into()
+        )
+    );
+}
+
+#[test]
 fn deep_recursion_is_a_catchable_range_error() {
     let (name, message) = thrown("function f(n) { return f(n + 1) + 1; } f(0)");
     assert_eq!(name, "RangeError");

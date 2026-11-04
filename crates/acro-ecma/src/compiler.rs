@@ -713,7 +713,13 @@ impl Compiler<'_> {
         }
     }
 
-    fn finish_fn(&mut self, param_count: u16, is_arrow: bool, is_generator: bool) -> CodeTemplate {
+    fn finish_fn(
+        &mut self,
+        param_count: u16,
+        is_arrow: bool,
+        is_generator: bool,
+        is_async: bool,
+    ) -> CodeTemplate {
         let state = self.fns.pop().expect("compiler function state");
         CodeTemplate {
             instrs: state.instrs,
@@ -727,6 +733,7 @@ impl Compiler<'_> {
             ic_count: state.ic_count,
             is_arrow,
             is_generator,
+            is_async,
             globals: state.globals,
         }
     }
