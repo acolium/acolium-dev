@@ -470,6 +470,9 @@ impl Vm {
             key
         } else {
             let primitive = self.coerce_primitive(key, true)?;
+            if let Some(symbol) = primitive.as_symbol() {
+                return Ok(Key::Atom(Atom(symbol)));
+            }
             self.coerce_string_value(primitive)?
         };
         let handle = key

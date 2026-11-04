@@ -180,6 +180,7 @@ test/built-ins/Array/prototype/concat/create-ctor-non-object.js
 test/built-ins/Array/prototype/concat/create-ctor-poisoned.js
 test/built-ins/Array/prototype/concat/create-non-array.js
 test/built-ins/Array/prototype/concat/create-species-abrupt.js
+test/built-ins/Array/prototype/concat/create-species-non-ctor.js
 test/built-ins/Array/prototype/concat/create-species-non-extensible-spreadable.js
 test/built-ins/Array/prototype/concat/create-species-non-extensible.js
 test/built-ins/Array/prototype/concat/create-species-null.js
@@ -266,6 +267,7 @@ test/built-ins/Array/prototype/every/15.4.4.16-2-12.js
 test/built-ins/Array/prototype/every/15.4.4.16-2-13.js
 test/built-ins/Array/prototype/every/15.4.4.16-2-14.js
 test/built-ins/Array/prototype/every/15.4.4.16-2-17.js
+test/built-ins/Array/prototype/every/15.4.4.16-2-18.js
 test/built-ins/Array/prototype/every/15.4.4.16-2-2.js
 test/built-ins/Array/prototype/every/15.4.4.16-2-3.js
 test/built-ins/Array/prototype/every/15.4.4.16-2-4.js
@@ -675,6 +677,7 @@ test/built-ins/Array/prototype/filter/create-ctor-non-object.js
 test/built-ins/Array/prototype/filter/create-ctor-poisoned.js
 test/built-ins/Array/prototype/filter/create-non-array.js
 test/built-ins/Array/prototype/filter/create-species-abrupt.js
+test/built-ins/Array/prototype/filter/create-species-non-ctor.js
 test/built-ins/Array/prototype/filter/create-species-null.js
 test/built-ins/Array/prototype/filter/create-species-poisoned.js
 test/built-ins/Array/prototype/filter/create-species-undef.js
@@ -1406,6 +1409,7 @@ test/built-ins/Array/prototype/map/15.4.4.19-2-12.js
 test/built-ins/Array/prototype/map/15.4.4.19-2-13.js
 test/built-ins/Array/prototype/map/15.4.4.19-2-14.js
 test/built-ins/Array/prototype/map/15.4.4.19-2-17.js
+test/built-ins/Array/prototype/map/15.4.4.19-2-18.js
 test/built-ins/Array/prototype/map/15.4.4.19-2-2.js
 test/built-ins/Array/prototype/map/15.4.4.19-2-3.js
 test/built-ins/Array/prototype/map/15.4.4.19-2-4.js
@@ -1569,6 +1573,7 @@ test/built-ins/Array/prototype/map/create-ctor-poisoned.js
 test/built-ins/Array/prototype/map/create-non-array-invalid-len.js
 test/built-ins/Array/prototype/map/create-non-array.js
 test/built-ins/Array/prototype/map/create-species-abrupt.js
+test/built-ins/Array/prototype/map/create-species-non-ctor.js
 test/built-ins/Array/prototype/map/create-species-null.js
 test/built-ins/Array/prototype/map/create-species-poisoned.js
 test/built-ins/Array/prototype/map/create-species-undef.js
@@ -2188,6 +2193,7 @@ test/built-ins/Array/prototype/slice/create-non-array-invalid-len.js
 test/built-ins/Array/prototype/slice/create-non-array.js
 test/built-ins/Array/prototype/slice/create-species-abrupt.js
 test/built-ins/Array/prototype/slice/create-species-neg-zero.js
+test/built-ins/Array/prototype/slice/create-species-non-ctor.js
 test/built-ins/Array/prototype/slice/create-species-null.js
 test/built-ins/Array/prototype/slice/create-species-poisoned.js
 test/built-ins/Array/prototype/slice/create-species-undef.js
@@ -2220,6 +2226,7 @@ test/built-ins/Array/prototype/some/15.4.4.17-2-12.js
 test/built-ins/Array/prototype/some/15.4.4.17-2-13.js
 test/built-ins/Array/prototype/some/15.4.4.17-2-14.js
 test/built-ins/Array/prototype/some/15.4.4.17-2-17.js
+test/built-ins/Array/prototype/some/15.4.4.17-2-18.js
 test/built-ins/Array/prototype/some/15.4.4.17-2-2.js
 test/built-ins/Array/prototype/some/15.4.4.17-2-3.js
 test/built-ins/Array/prototype/some/15.4.4.17-2-4.js
@@ -2500,6 +2507,7 @@ test/built-ins/Array/prototype/splice/create-non-array-invalid-len.js
 test/built-ins/Array/prototype/splice/create-non-array.js
 test/built-ins/Array/prototype/splice/create-species-abrupt.js
 test/built-ins/Array/prototype/splice/create-species-neg-zero.js
+test/built-ins/Array/prototype/splice/create-species-non-ctor.js
 test/built-ins/Array/prototype/splice/create-species-null.js
 test/built-ins/Array/prototype/splice/create-species-poisoned.js
 test/built-ins/Array/prototype/splice/create-species-undef.js
@@ -5423,6 +5431,7 @@ test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-46.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-47.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-48.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-49.js
+test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-5.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-50.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-52.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-53.js
@@ -5432,6 +5441,7 @@ test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-56.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-57.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-58.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-59.js
+test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-6.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-60.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-61.js
 test/built-ins/Object/getOwnPropertyDescriptor/15.2.3.3-4-62.js
@@ -5631,6 +5641,9 @@ test/built-ins/Object/hasOwn/name.js
 test/built-ins/Object/hasOwn/not-a-constructor.js
 test/built-ins/Object/hasOwn/prototype.js
 test/built-ins/Object/hasOwn/symbol_own_property.js
+test/built-ins/Object/hasOwn/symbol_property_toPrimitive.js
+test/built-ins/Object/hasOwn/symbol_property_toString.js
+test/built-ins/Object/hasOwn/symbol_property_valueOf.js
 test/built-ins/Object/hasOwn/toobject_before_topropertykey.js
 test/built-ins/Object/hasOwn/toobject_null.js
 test/built-ins/Object/hasOwn/toobject_undefined.js
@@ -6006,6 +6019,9 @@ test/built-ins/Object/prototype/hasOwnProperty/length.js
 test/built-ins/Object/prototype/hasOwnProperty/name.js
 test/built-ins/Object/prototype/hasOwnProperty/not-a-constructor.js
 test/built-ins/Object/prototype/hasOwnProperty/symbol_own_property.js
+test/built-ins/Object/prototype/hasOwnProperty/symbol_property_toPrimitive.js
+test/built-ins/Object/prototype/hasOwnProperty/symbol_property_toString.js
+test/built-ins/Object/prototype/hasOwnProperty/symbol_property_valueOf.js
 test/built-ins/Object/prototype/hasOwnProperty/topropertykey_before_toobject.js
 test/built-ins/Object/prototype/isPrototypeOf/builtin.js
 test/built-ins/Object/prototype/isPrototypeOf/length.js
@@ -6029,6 +6045,9 @@ test/built-ins/Object/prototype/propertyIsEnumerable/S15.2.4.7_A9.js
 test/built-ins/Object/prototype/propertyIsEnumerable/name.js
 test/built-ins/Object/prototype/propertyIsEnumerable/not-a-constructor.js
 test/built-ins/Object/prototype/propertyIsEnumerable/symbol_own_property.js
+test/built-ins/Object/prototype/propertyIsEnumerable/symbol_property_toPrimitive.js
+test/built-ins/Object/prototype/propertyIsEnumerable/symbol_property_toString.js
+test/built-ins/Object/prototype/propertyIsEnumerable/symbol_property_valueOf.js
 test/built-ins/Object/prototype/proto.js
 test/built-ins/Object/prototype/setPrototypeOf-with-different-values.js
 test/built-ins/Object/prototype/setPrototypeOf-with-non-circular-values-__proto__.js
@@ -7275,6 +7294,7 @@ test/built-ins/String/symbol-wrapping.js
 test/language/statements/switch/S12.11_A1_T1.js
 test/language/statements/switch/S12.11_A1_T2.js
 test/language/statements/switch/S12.11_A1_T3.js
+test/language/statements/switch/S12.11_A1_T4.js
 test/language/statements/switch/S12.11_A2_T1.js
 test/language/statements/switch/S12.11_A3_T1.js
 test/language/statements/switch/S12.11_A3_T2.js

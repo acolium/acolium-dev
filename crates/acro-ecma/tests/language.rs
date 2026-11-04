@@ -2697,6 +2697,34 @@ fn object_literal_accessors_define_getters_and_setters() {
 }
 
 #[test]
+fn global_parse_functions_and_symbol_keys() {
+    assert_eq!(
+        text(
+            "[parseInt('  -0x1F'), parseInt('0x1F'), parseInt('12px'), parseInt('abc'), parseInt('10', 2), parseInt('z', 36), parseInt(''), parseInt('9007199254740993'), String(parseInt('-0'))].join(' ')"
+        ),
+        "-31 31 12 NaN 2 35 NaN 9007199254740992 0"
+    );
+    assert_eq!(
+        text(
+            "[parseFloat('3.14abc'), parseFloat('  -.5e2x'), parseFloat('Infinityx'), parseFloat('e5'), parseFloat('1e'), parseFloat('1.'), parseFloat('.')].join(' ')"
+        ),
+        "3.14 -50 Infinity NaN 1 1 NaN"
+    );
+    assert_eq!(
+        text(
+            "[isNaN('abc'), isNaN('12'), Number.parseInt === parseInt, Number.parseFloat === parseFloat].join(' ')"
+        ),
+        "true false true true"
+    );
+    assert_eq!(
+        text(
+            "var s = Symbol('q'); var o = {}; o[s] = 1; var k = {}; k[Symbol.toPrimitive] = function () { return s; }; String(o.hasOwnProperty(k))"
+        ),
+        "true"
+    );
+}
+
+#[test]
 fn deep_recursion_is_a_catchable_range_error() {
     let (name, message) = thrown("function f(n) { return f(n + 1) + 1; } f(0)");
     assert_eq!(name, "RangeError");

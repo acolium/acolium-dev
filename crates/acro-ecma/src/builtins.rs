@@ -62,6 +62,9 @@ pub(crate) enum Native {
     MathExp,
     BooleanCtor,
     GlobalIsFinite,
+    GlobalParseInt,
+    GlobalParseFloat,
+    GlobalIsNaN,
     StringFromCharCode,
     StringFromCodePoint,
     StringRaw,
@@ -293,7 +296,7 @@ pub(crate) enum Native {
     AsyncRejected,
 }
 
-const ALL: [Native; 278] = [
+const ALL: [Native; 281] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -343,6 +346,9 @@ const ALL: [Native; 278] = [
     Native::MathExp,
     Native::BooleanCtor,
     Native::GlobalIsFinite,
+    Native::GlobalParseInt,
+    Native::GlobalParseFloat,
+    Native::GlobalIsNaN,
     Native::StringFromCharCode,
     Native::StringFromCodePoint,
     Native::StringRaw,
@@ -712,6 +718,7 @@ fn native_length(native: Native) -> u8 {
         | Native::RegExpSymbolSplit
         | Native::StringReplace
         | Native::StringReplaceAll
+        | Native::GlobalParseInt
         | Native::PromiseThen
         | Native::StringSplit => 2,
         Native::ObjectDefineProperty
@@ -760,6 +767,8 @@ fn native_length(native: Native) -> u8 {
         | Native::MathExp
         | Native::BooleanCtor
         | Native::GlobalIsFinite
+        | Native::GlobalParseFloat
+        | Native::GlobalIsNaN
         | Native::StringFromCharCode
         | Native::StringFromCodePoint
         | Native::StringRaw
@@ -1526,6 +1535,11 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     )?;
     b.method(global, "isNaN", Native::IsNaN)?;
     b.method(global, "isFinite", Native::GlobalIsFinite)?;
+    b.method(global, "isNaN", Native::GlobalIsNaN)?;
+    let parse_int = b.method(global, "parseInt", Native::GlobalParseInt)?;
+    let parse_float = b.method(global, "parseFloat", Native::GlobalParseFloat)?;
+    b.define(number_ctor, "parseInt", Value::object(parse_int))?;
+    b.define(number_ctor, "parseFloat", Value::object(parse_float))?;
     b.constructor(global, "Boolean", Native::BooleanCtor, boolean_proto)?;
     b.method(boolean_proto, "toString", Native::BooleanToString)?;
     b.method(boolean_proto, "valueOf", Native::BooleanValueOf)?;
@@ -2733,6 +2747,148 @@ fn object_from_entries(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     }
     work.finish(vm)?;
     Ok(Value::object(result))
+}
+
+/// Whether a code unit is JavaScript white space or a line terminator.
+fn is_js_space(unit: u16) -> bool {
+    matches!(
+        unit,
+        0x09 | 0x0A | 0x0B | 0x0C | 0x0D | 0x20 | 0xA0 | 0x1680 | 0x2000
+            ..=0x200A | 0x2028 | 0x2029 | 0x202F | 0x205F | 0x3000 | 0xFEFF
+    )
+}
+
+/// The value of an ASCII digit or letter in a radix of up to 36, or a value no radix accepts.
+fn digit_value(unit: u16) -> u32 {
+    match unit {
+        0x30..=0x39 => u32::from(unit - 0x30),
+        0x41..=0x5A => u32::from(unit - 0x41) + 10,
+        0x61..=0x7A => u32::from(unit - 0x61) + 10,
+        _ => u32::MAX,
+    }
+}
+
+/// The global parseInt: the longest integer prefix of the string, in the given radix.
+fn parse_int(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    let text = vm.coerce_js_string(arg(args, 0))?;
+    let mut units = Vec::new();
+    text.push_units_to(&mut units);
+    let mut index = units.iter().take_while(|&&unit| is_js_space(unit)).count();
+    let mut sign = 1.0;
+    if let Some(&unit) = units.get(index) {
+        if unit == u16::from(b'-') || unit == u16::from(b'+') {
+            if unit == u16::from(b'-') {
+                sign = -1.0;
+            }
+            index += 1;
+        }
+    }
+    let radix_arg = vm.coerce_number(arg(args, 1))?;
+    let mut radix = crate::string::to_int32(radix_arg);
+    let mut strip_prefix = true;
+    if radix != 0 {
+        if !(2..=36).contains(&radix) {
+            return Ok(Value::number(f64::NAN));
+        }
+        strip_prefix = radix == 16;
+    } else {
+        radix = 10;
+    }
+    let prefixed = units.get(index) == Some(&u16::from(b'0'))
+        && matches!(units.get(index + 1), Some(&unit) if unit == u16::from(b'x') || unit == u16::from(b'X'));
+    if strip_prefix && prefixed {
+        index += 2;
+        radix = 16;
+    }
+    let start = index;
+    let radix = radix as u32;
+    while index < units.len() && digit_value(units[index]) < radix {
+        index += 1;
+    }
+    if index == start {
+        return Ok(Value::number(f64::NAN));
+    }
+    let digits = &units[start..index];
+    let value = if radix == 10 {
+        let decimal: String = digits.iter().map(|&unit| char::from(unit as u8)).collect();
+        decimal.parse::<f64>().unwrap_or(f64::NAN)
+    } else {
+        digits.iter().fold(0.0, |value, &unit| {
+            value * f64::from(radix) + f64::from(digit_value(unit))
+        })
+    };
+    Ok(Value::number(sign * value))
+}
+
+/// The global parseFloat: the longest decimal literal prefix of the string.
+fn parse_float(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    let text = vm.coerce_js_string(arg(args, 0))?;
+    let mut units = Vec::new();
+    text.push_units_to(&mut units);
+    let mut index = units.iter().take_while(|&&unit| is_js_space(unit)).count();
+    let mut literal = String::new();
+    if let Some(&unit) = units.get(index) {
+        if unit == u16::from(b'-') || unit == u16::from(b'+') {
+            literal.push(char::from(unit as u8));
+            index += 1;
+        }
+    }
+    let rest: String = units[index..]
+        .iter()
+        .take(8)
+        .map(|&unit| char::from(unit as u8))
+        .collect();
+    if rest.starts_with("Infinity") {
+        let sign = if literal == "-" { -1.0 } else { 1.0 };
+        return Ok(Value::number(sign * f64::INFINITY));
+    }
+    let digit = |index: usize| {
+        units
+            .get(index)
+            .is_some_and(|&unit| (0x30..=0x39).contains(&unit))
+    };
+    let mut integer = 0;
+    while digit(index + integer) {
+        literal.push(char::from(units[index + integer] as u8));
+        integer += 1;
+    }
+    index += integer;
+    let mut fraction = 0;
+    if units.get(index) == Some(&u16::from(b'.')) {
+        let mut pending = String::from(".");
+        index += 1;
+        while digit(index + fraction) {
+            pending.push(char::from(units[index + fraction] as u8));
+            fraction += 1;
+        }
+        if integer > 0 || fraction > 0 {
+            literal.push_str(&pending);
+        }
+        index += fraction;
+    }
+    if integer == 0 && fraction == 0 {
+        return Ok(Value::number(f64::NAN));
+    }
+    if matches!(units.get(index), Some(&unit) if unit == u16::from(b'e') || unit == u16::from(b'E'))
+    {
+        let mut exponent = String::from("e");
+        let mut cursor = index + 1;
+        if let Some(&unit) = units.get(cursor) {
+            if unit == u16::from(b'-') || unit == u16::from(b'+') {
+                exponent.push(char::from(unit as u8));
+                cursor += 1;
+            }
+        }
+        let mut exponent_digits = 0;
+        while digit(cursor + exponent_digits) {
+            exponent.push(char::from(units[cursor + exponent_digits] as u8));
+            exponent_digits += 1;
+        }
+        if exponent_digits > 0 {
+            literal.push_str(&exponent);
+        }
+    }
+    Ok(Value::number(literal.parse::<f64>().unwrap_or(f64::NAN)))
 }
 
 /// Object.groupBy: a null-prototype object with one own property per key, each an array of the
@@ -4334,6 +4490,9 @@ pub fn call_native(
         ))),
         Native::IsNaN => Ok(Value::bool(number_arg(vm, args, 0)?.is_nan())),
         Native::GlobalIsFinite => Ok(Value::bool(number_arg(vm, args, 0)?.is_finite())),
+        Native::GlobalIsNaN => Ok(Value::bool(number_arg(vm, args, 0)?.is_nan())),
+        Native::GlobalParseInt => parse_int(vm, args),
+        Native::GlobalParseFloat => parse_float(vm, args),
         Native::BooleanCtor => {
             let boolean = Value::bool(vm.to_boolean(arg(args, 0))?);
             if !construct {
