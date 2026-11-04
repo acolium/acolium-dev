@@ -32078,6 +32078,7 @@ mod demo {
         ) {
             let deadline = std::time::Instant::now() + Duration::from_secs(5);
             let snapshot = loop {
+                application.flush_pending_page_tasks();
                 assert!(
                     std::time::Instant::now() < deadline,
                     "worker publishes a document snapshot before the deadline"
@@ -32094,6 +32095,7 @@ mod demo {
                 wake_receiver
                     .recv_timeout(remaining)
                     .expect("worker snapshot wakes the owner");
+                application.flush_pending_page_tasks();
                 assert!(
                     std::time::Instant::now() < deadline,
                     "worker publishes a document snapshot before the deadline"
@@ -32113,6 +32115,7 @@ mod demo {
                     .unwrap(),
                 SnapshotApplyOutcome::Applied
             );
+            application.flush_pending_page_tasks();
         }
 
         fn apply_worker_snapshots_until(
@@ -32128,6 +32131,7 @@ mod demo {
                 wake_receiver
                     .recv_timeout(remaining)
                     .expect("worker snapshot wakes the owner");
+                application.flush_pending_page_tasks();
                 if let Some(snapshot) = application.take_page_snapshot() {
                     assert_eq!(
                         application
@@ -32136,7 +32140,6 @@ mod demo {
                             .unwrap(),
                         SnapshotApplyOutcome::Applied
                     );
-                    application.flush_pending_page_tasks();
                 }
             }
         }
