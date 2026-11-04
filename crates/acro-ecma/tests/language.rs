@@ -3211,6 +3211,22 @@ fn array_from_reads_iterables_and_array_likes() {
 }
 
 #[test]
+fn accessors_capture_the_outer_bindings_they_use() {
+    assert_eq!(
+        text(
+            "(function () { let x = 5; var o = { get g() { return x; } }; return String(o.g); })()"
+        ),
+        "5"
+    );
+    assert_eq!(
+        text(
+            "(function () { var x = 6; var o = { set s(v) { x = v; } }; o.s = 9; return String(x); })()"
+        ),
+        "9"
+    );
+}
+
+#[test]
 fn object_value_of_and_regexp_search_arguments() {
     assert_eq!(
         thrown("Object.prototype.valueOf.call(undefined)").0,

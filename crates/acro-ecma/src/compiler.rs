@@ -279,7 +279,9 @@ impl FreeNames<'_> {
             match expr {
                 Expr::Ident(name, _) => self.reference(name),
                 Expr::This(_) => self.reference(&Rc::from(THIS)),
-                Expr::Function(function) => self.function(function),
+                Expr::Function(function) | Expr::Accessor { function, .. } => {
+                    self.function(function)
+                }
                 _ => expr.push_children(&mut pending),
             }
         }
@@ -469,7 +471,9 @@ fn captured_names(
             let mut pending = vec![root];
             while let Some(expr) = pending.pop() {
                 match expr {
-                    Expr::Function(function) => self.function(function),
+                    Expr::Function(function) | Expr::Accessor { function, .. } => {
+                        self.function(function)
+                    }
                     _ => expr.push_children(&mut pending),
                 }
             }
