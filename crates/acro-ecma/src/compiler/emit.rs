@@ -1407,8 +1407,10 @@ impl Compiler<'_> {
                         self.release(key_reg);
                         continue;
                     }
-                    match key {
-                        PropKey::Named(name) => {
+                    // `__proto__: value` sets the prototype through the inherited accessor, as
+                    // the spec's literal rule does for a non-computed key.
+                    if let PropKey::Named(name) = key {
+                        if &**name == "__proto__" {
                             self.expr(value)?;
                             let name = self.name_slot(name, ORIGIN)?;
                             let ic = self.ic(ORIGIN)?;
@@ -1417,19 +1419,27 @@ impl Compiler<'_> {
                                 name,
                                 ic,
                             });
-                        }
-                        PropKey::Computed(key) => {
-                            let key_reg = self.temp(ORIGIN)?;
-                            self.expr(key)?;
-                            self.emit(Instr::Star(key_reg));
-                            self.expr(value)?;
-                            self.emit(Instr::SetKeyed {
-                                obj: object,
-                                key: key_reg,
-                            });
-                            self.release(key_reg);
+                            continue;
                         }
                     }
+                    // A literal's data property is defined, not assigned, so an inherited setter
+                    // or read-only property of the same key does not affect it.
+                    let key_reg = self.temp(ORIGIN)?;
+                    match key {
+                        PropKey::Named(name) => {
+                            let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
+                            let constant = self.string_constant(&units, ORIGIN)?;
+                            self.emit(Instr::LdaConst(constant));
+                        }
+                        PropKey::Computed(key) => self.expr(key)?,
+                    }
+                    self.emit(Instr::Star(key_reg));
+                    self.expr(value)?;
+                    self.emit(Instr::DefineField {
+                        obj: object,
+                        key: key_reg,
+                    });
+                    self.release(key_reg);
                 }
                 self.emit(Instr::Ldar(object));
                 self.release(object);

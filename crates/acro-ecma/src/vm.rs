@@ -2188,6 +2188,21 @@ impl Vm {
                     };
                     tri!(self.define_property(target, key, desc));
                 }
+                Instr::DefineField { obj, key } => {
+                    save_pc!();
+                    let target = tri!(self.reg(base, obj));
+                    let target = tri!(target.as_object().ok_or(Exn::Internal("field target")));
+                    let key_value = tri!(self.reg(base, key));
+                    let key = tri!(self.property_key(key_value, true));
+                    let desc = PropertyDescriptor {
+                        value: Some(acc),
+                        writable: Some(true),
+                        enumerable: Some(true),
+                        configurable: Some(true),
+                        ..PropertyDescriptor::default()
+                    };
+                    tri!(self.define_property(target, key, desc));
+                }
                 Instr::AsyncStart => {
                     save_pc!();
                     let Some(&frame) = self.frames.last() else {

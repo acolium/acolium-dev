@@ -264,6 +264,12 @@ pub enum Instr {
         obj: Reg,
         key: Reg,
     },
+    /// Defines the accumulator as an own enumerable data property of the key in `key`, on `obj`,
+    /// whatever an inherited property of that key is: an object literal's property.
+    DefineField {
+        obj: Reg,
+        key: Reg,
+    },
     PushEnv(u16),
     PopEnv,
     CloneEnv,

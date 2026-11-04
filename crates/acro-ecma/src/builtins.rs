@@ -3571,8 +3571,14 @@ fn array_to_reversed(vm: &mut Vm, this: Value) -> VmResult<Value> {
     let object = array_receiver(vm, this)?;
     let length = array_index_length(vm, object)?;
     array_create_length(vm, length)?;
-    let mut values = read_all(vm, object)?;
-    values.reverse();
+    // The elements are read from the end, so each Get happens in the order the spec gives.
+    let mut values = Vec::new();
+    let mut work = Work::new();
+    for index in (0..length).rev() {
+        work.add(vm, 1)?;
+        values.push(get_index(vm, object, index)?);
+    }
+    work.finish(vm)?;
     array_of_values(vm, &values)
 }
 
@@ -3630,12 +3636,12 @@ fn array_to_spliced(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
     let mut work = Work::new();
     for index in 0..start {
         work.add(vm, 1)?;
-        values.push(vm.get_by_key(object, Key::Index(index as u32))?);
+        values.push(get_index(vm, object, index as u64)?);
     }
     values.extend_from_slice(items);
     for index in start + skip..total {
         work.add(vm, 1)?;
-        values.push(vm.get_by_key(object, Key::Index(index as u32))?);
+        values.push(get_index(vm, object, index as u64)?);
     }
     work.finish(vm)?;
     array_of_values(vm, &values)
@@ -3688,10 +3694,10 @@ fn flatten_into(
     vm: &mut Vm,
     out: &mut Vec<Value>,
     source: Value,
+    length: u64,
     depth: f64,
     mapper: Option<(Value, Value)>,
 ) -> VmResult<()> {
-    let length = array_index_length(vm, source)?;
     let mut work = Work::new();
     for index in 0..length {
         work.add(vm, 1)?;
@@ -3703,7 +3709,8 @@ fn flatten_into(
             element = vm.call_value(callback, this_arg, &[element, position, source])?;
         }
         if depth > 0.0 && is_array_value(vm, element)? {
-            flatten_into(vm, out, element, depth - 1.0, None)?;
+            let inner = array_index_length(vm, element)?;
+            flatten_into(vm, out, element, inner, depth - 1.0, None)?;
         } else {
             out.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
             out.push(element);
@@ -4261,9 +4268,10 @@ fn array_flat(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     } else {
         integer_arg(vm, args, 0)?
     };
+    let length = array_index_length(vm, object)?;
     let result = species_array(vm, object, 0)?;
     let mut values = Vec::new();
-    flatten_into(vm, &mut values, object, depth, None)?;
+    flatten_into(vm, &mut values, object, length, depth, None)?;
     store_values(vm, &result, &values)?;
     Ok(result.value())
 }
@@ -4273,9 +4281,17 @@ fn array_flat_map(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let object = array_receiver(vm, this)?;
     let mapper = callback_arg(vm, args)?;
     let this_arg = arg(args, 1);
+    let length = array_index_length(vm, object)?;
     let result = species_array(vm, object, 0)?;
     let mut values = Vec::new();
-    flatten_into(vm, &mut values, object, 1.0, Some((mapper, this_arg)))?;
+    flatten_into(
+        vm,
+        &mut values,
+        object,
+        length,
+        1.0,
+        Some((mapper, this_arg)),
+    )?;
     store_values(vm, &result, &values)?;
     Ok(result.value())
 }
@@ -7366,9 +7382,18 @@ fn dispatch_native(
         }
         Native::ReflectSet => {
             let target = reflect_object(vm, arg(args, 0))?;
-            // The writers do not report a refused write, so this reports success.
-            vm.set_keyed(Value::object(target), arg(args, 1), arg(args, 2))?;
-            Ok(Value::bool(true))
+            let key = vm.property_key(arg(args, 1), true)?;
+            let receiver = if args.len() > 3 {
+                arg(args, 3)
+            } else {
+                Value::object(target)
+            };
+            Ok(Value::bool(vm.set_with_receiver(
+                target,
+                key,
+                arg(args, 2),
+                receiver,
+            )?))
         }
         Native::ReflectSetPrototypeOf => {
             let target = reflect_object(vm, arg(args, 0))?;

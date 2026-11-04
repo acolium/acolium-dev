@@ -4576,3 +4576,32 @@ fn array_length_assignments_truncate_sparse_elements_and_call_accessors() {
         Completion::String("1 2".into())
     );
 }
+
+#[test]
+fn literals_define_their_properties_and_array_methods_read_in_spec_order() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval("Object.defineProperty(Object.prototype, '0', { get() { return false; }, configurable: true }); var o = { 0: true, 1: 1, length: 2 }; var r = [Array.prototype.indexOf.call(o, true), Object.keys(o).join(',')].join('|'); delete Object.prototype[0]; r")
+            .expect("literal defines over an inherited accessor"),
+        Completion::String("0|0,1,length".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("var log = []; var o = { length: 3 }; Object.defineProperty(o, '0', { get() { log.push(0); return 'a'; } }); Object.defineProperty(o, '2', { get() { log.push(2); return 'c'; } }); var r = Array.prototype.toReversed.call(o); log.join(',') + ' ' + r.join(',')")
+            .expect("toReversed reads from the end"),
+        Completion::String("2,0 c,,a".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("var o = {}; [Reflect.set(o, 'a', 1), o.a, Reflect.set(Object.freeze({ x: 1 }), 'x', 2)].join(',')")
+            .expect("Reflect.set reports refusal"),
+        Completion::String("true,1,false".into())
+    );
+    assert_eq!(
+        runtime
+            .eval("var arrayLike = { '9007199254740989': 2 ** 53 - 3, '9007199254740990': 2 ** 53 - 2, length: 2 ** 53 + 20 }; var r = Array.prototype.toSpliced.call(arrayLike, 0, 2 ** 53 - 3); [r.length, r[0] === 2 ** 53 - 3, r[1] === 2 ** 53 - 2].join(',')")
+            .expect("toSpliced reads indices past 2^32"),
+        Completion::String("2,true,true".into())
+    );
+}
