@@ -6946,7 +6946,8 @@ fn layout_text(
     let can_track_grapheme_boundary = transform_compatible_grapheme_context
         && ((word_break == WordBreak::BreakAll && overflow_wrap == OverflowWrap::Normal)
             || line_break == LineBreak::Anywhere)
-        && white_space == WhiteSpace::Normal
+        && (white_space == WhiteSpace::Normal
+            || (line_break == LineBreak::Anywhere && !suppresses_soft_wrap(white_space)))
         && word_spacing == 0.0
         && letter_spacing == 0.0
         && !full_width_transform;
@@ -15560,6 +15561,51 @@ mod tests {
         assert_eq!(split_mark_y, split_base_y);
         assert_eq!(split_second_mark_y, split_base_y);
         assert!(split_final_y > split_base_y);
+    }
+
+    #[test]
+    fn line_break_anywhere_keeps_split_graphemes_together_under_preserved_whitespace() {
+        let document = parse(
+            "<div id='pre-wrap' style='width:8px;white-space:pre-wrap;line-break:anywhere'>a<span id='pre-wrap-first-mark'>\u{301}</span><span id='pre-wrap-second-mark'>\u{302}</span>b</div><div id='break-spaces' style='width:8px;white-space:break-spaces;line-break:anywhere'>a<span id='break-spaces-first-mark'>\u{301}</span><span id='break-spaces-second-mark'>\u{302}</span>b</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let text_node_for = |parent_id: &str, content: &str| {
+            let parent = node_with_id(&document, parent_id);
+            document
+                .node_ids()
+                .find(|&node| {
+                    document.node(node).is_some_and(|node| {
+                        node.parent() == Some(parent)
+                            && matches!(node.kind(), NodeKind::Text(text) if &**text == content)
+                    })
+                })
+                .expect("missing preserved-whitespace grapheme fixture text")
+        };
+        let fragment_y = |node| {
+            layout
+                .text
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .expect("missing preserved-whitespace grapheme fragment")
+                .rect
+                .origin
+                .y
+        };
+
+        for id in ["pre-wrap", "break-spaces"] {
+            let first_mark = text_node_for(&format!("{id}-first-mark"), "\u{301}");
+            let second_mark = text_node_for(&format!("{id}-second-mark"), "\u{302}");
+            let base = text_node_for(id, "a");
+            let final_text = text_node_for(id, "b");
+            let base_y = fragment_y(base);
+
+            assert_eq!(fragment_y(first_mark), base_y, "{id}");
+            assert_eq!(fragment_y(second_mark), base_y, "{id}");
+            assert!(fragment_y(final_text) > base_y, "{id}");
+        }
     }
 
     #[test]

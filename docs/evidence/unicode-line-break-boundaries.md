@@ -49,6 +49,11 @@ layout regression confirms that `line-break:anywhere` can choose a later fitting
 boundary than `overflow-wrap:anywhere`; another keeps a base and two combining marks together
 across three adjacent text resources.
 
+The cross-resource grapheme guard also applies to the soft-wrapping `pre-line`, `pre-wrap`, and
+`break-spaces` modes when `line-break:anywhere` is active. `pre` and `nowrap` do not soft-wrap. A
+regression verifies that a base and two combining marks split across inline resources stay on one
+line under both `pre-wrap` and `break-spaces`.
+
 The optimized `acro-text` line-planner benchmark ran on Darwin arm64 with Rust 1.95.0 and compared
 reused scratch for the same punctuation-rich synthetic fixture (3,292 graphemes at 4 KiB; 52,646 at
 64 KiB). The seven-sample
