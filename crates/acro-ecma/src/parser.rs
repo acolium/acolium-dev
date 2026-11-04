@@ -1044,17 +1044,24 @@ impl<'a> Parser<'a> {
         }))
     }
 
-    fn arrow_function(&mut self, params: Vec<(Name, Pos)>, pos: Pos) -> PResult<Expr> {
+    fn arrow_function(
+        &mut self,
+        params: Vec<(Name, Pos)>,
+        pos: Pos,
+        is_async: bool,
+    ) -> PResult<Expr> {
         self.expect_punct(P::Arrow, "expected '=>'")?;
         let body = if self.at_punct(P::LBrace) {
-            self.function_body(false, false)?
+            self.function_body(false, is_async)?
         } else {
             let saved = self.in_function;
             let saved_generator = core::mem::replace(&mut self.in_generator, false);
+            let saved_async = core::mem::replace(&mut self.in_async, is_async);
             self.in_function = true;
             let value = self.assignment(true);
             self.in_function = saved;
             self.in_generator = saved_generator;
+            self.in_async = saved_async;
             vec![Stmt::Return(Some(value?))]
         };
         Ok(Expr::Function(Rc::new(FunctionNode {
@@ -1065,7 +1072,7 @@ impl<'a> Parser<'a> {
             body,
             is_arrow: true,
             is_generator: false,
-            is_async: false,
+            is_async,
             self_binding: false,
             pos,
         })))
@@ -1086,11 +1093,17 @@ impl<'a> Parser<'a> {
     }
 
     fn arrow_ahead(&mut self) -> bool {
-        match self.peek_tok(0) {
-            Tok::Ident(_) => *self.peek_tok(1) == Tok::Punct(P::Arrow),
+        self.arrow_head_at(0)
+    }
+
+    /// Whether the tokens from `start` are an arrow's parameters followed by `=>`.
+    fn arrow_head_at(&mut self, start: usize) -> bool {
+        self.fill(start + 1);
+        match self.peek_tok(start) {
+            Tok::Ident(_) => *self.peek_tok(start + 1) == Tok::Punct(P::Arrow),
             Tok::Punct(P::LParen) => {
                 // Scan the parenthesised parameter list: identifiers and commas only.
-                let mut offset = 1;
+                let mut offset = start + 1;
                 loop {
                     self.fill(offset + 1);
                     match self.peek_tok(offset) {
@@ -1104,6 +1117,31 @@ impl<'a> Parser<'a> {
             }
             _ => false,
         }
+    }
+
+    /// Whether `async` starts an async arrow: an arrow head follows it on the same line.
+    fn async_arrow_ahead(&mut self) -> bool {
+        if !matches!(&self.current().tok, Tok::Ident(name) if &**name == "async") {
+            return false;
+        }
+        self.fill(1);
+        !self.ahead.get(1).is_some_and(|token| token.newline_before) && self.arrow_head_at(1)
+    }
+
+    /// The parameters of an arrow head: one identifier, or a parenthesised list.
+    fn arrow_params(&mut self) -> PResult<Vec<(Name, Pos)>> {
+        if !self.eat_punct(P::LParen) {
+            return Ok(vec![self.identifier()?]);
+        }
+        let mut params = Vec::new();
+        while !self.at_punct(P::RParen) {
+            params.push(self.identifier()?);
+            if !self.eat_punct(P::Comma) {
+                break;
+            }
+        }
+        self.expect_punct(P::RParen, "expected ')'")?;
+        Ok(params)
     }
 
     /// A yield expression. `yield*` is not supported yet.
@@ -1140,20 +1178,14 @@ impl<'a> Parser<'a> {
         }
         if self.arrow_ahead() {
             let pos = self.pos();
-            let params = if self.eat_punct(P::LParen) {
-                let mut params = Vec::new();
-                while !self.at_punct(P::RParen) {
-                    params.push(self.identifier()?);
-                    if !self.eat_punct(P::Comma) {
-                        break;
-                    }
-                }
-                self.expect_punct(P::RParen, "expected ')'")?;
-                params
-            } else {
-                vec![self.identifier()?]
-            };
-            return self.arrow_function(params, pos);
+            let params = self.arrow_params()?;
+            return self.arrow_function(params, pos, false);
+        }
+        if self.async_arrow_ahead() {
+            let pos = self.pos();
+            self.advance();
+            let params = self.arrow_params()?;
+            return self.arrow_function(params, pos, true);
         }
         let target = self.conditional(allow_in)?;
         if let Tok::Punct(punct) = self.current().tok {

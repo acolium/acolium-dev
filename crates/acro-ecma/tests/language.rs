@@ -3007,6 +3007,29 @@ fn string_match_all_and_regexp_iterator() {
 }
 
 #[test]
+fn async_arrow_functions_await_and_keep_this() {
+    let mut runtime = runtime();
+    runtime
+        .eval(
+            "var log = []; \
+             var double = async (x) => x * 2; \
+             double(3).then(function (v) { log.push('double ' + v); }); \
+             var inc = async x => await x + 1; \
+             inc(4).then(function (v) { log.push('inc ' + v); }); \
+             var o = { v: 7, m() { return (async () => this.v)(); } }; \
+             o.m().then(function (v) { log.push('this ' + v); }); \
+             var async = function (x) { return x + 1; }; \
+             log.push('call ' + async(1)); \
+             log.push((async () => 1)() instanceof Promise ? 'promise' : 'other');",
+        )
+        .expect("schedule");
+    assert_eq!(
+        runtime.eval("log.join(' | ')").expect("read"),
+        Completion::String("call 2 | promise | double 6 | this 7 | inc 5".into())
+    );
+}
+
+#[test]
 fn object_value_of_and_regexp_search_arguments() {
     assert_eq!(
         thrown("Object.prototype.valueOf.call(undefined)").0,
