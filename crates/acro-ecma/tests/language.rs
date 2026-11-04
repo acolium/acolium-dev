@@ -2602,6 +2602,52 @@ fn array_flat_and_flat_map_use_species() {
 }
 
 #[test]
+fn generator_return_runs_the_finally_blocks_around_the_yield() {
+    assert_eq!(
+        text(
+            "var c = 0; function* g() { try { yield 1; } finally { c++; } } var it = g(); it.next(); var r = it.return(5); String(c) + ':' + r.value + ':' + r.done"
+        ),
+        "1:5:true"
+    );
+    assert_eq!(
+        text(
+            "function* a() { try { yield 1; } finally { yield 2; } } var it = a(); it.next(); var r1 = it.return(9); var r2 = it.next(); r1.value + ':' + r1.done + '/' + r2.value + ':' + r2.done"
+        ),
+        "2:false/9:true"
+    );
+    assert_eq!(
+        text(
+            "function* b() { try { yield 1; } finally { return 7; } } var it = b(); it.next(); var r = it.return(9); r.value + ':' + r.done"
+        ),
+        "7:true"
+    );
+    assert_eq!(
+        text(
+            "var log = ''; function* c() { try { try { yield 1; } finally { log += 'a'; } } finally { log += 'b'; } } var it = c(); it.next(); it.return(0); log"
+        ),
+        "ab"
+    );
+    assert_eq!(
+        text(
+            "var cnt = 0; function* d() { for (var i = 0; ; i++) { try { yield i; } finally { cnt++; } } } var it = d(); it.next(); it.next(); var r = it.return(4); cnt + ':' + r.value + ':' + r.done"
+        ),
+        "2:4:true"
+    );
+    assert_eq!(
+        text(
+            "var log = ''; function* e() { try { yield 1; } catch (x) { yield 'caught ' + x; } finally { log += 'e'; } } var it = e(); it.next(); var r = it.throw('boom'); var out = r.value; it.return(3); out + '|' + log"
+        ),
+        "caught boom|e"
+    );
+    assert_eq!(
+        text(
+            "function* f() { yield 1; yield 2; } var it = f(); it.next(); var r = it.return(5); r.value + ':' + r.done + ':' + it.next().done"
+        ),
+        "5:true:true"
+    );
+}
+
+#[test]
 fn generator_functions_suspend_and_resume() {
     assert_eq!(
         text(

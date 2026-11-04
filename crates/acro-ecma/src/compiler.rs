@@ -855,6 +855,7 @@ impl Compiler<'_> {
             Some(Instr::JumpIfTrue(_)) => Instr::JumpIfTrue(target),
             Some(Instr::JumpIfFalse(_)) => Instr::JumpIfFalse(target),
             Some(Instr::JumpIfNotNullish(_)) => Instr::JumpIfNotNullish(target),
+            Some(Instr::JumpUnlessReturning(_)) => Instr::JumpUnlessReturning(target),
             Some(Instr::ForInNext { state, .. }) => Instr::ForInNext {
                 state,
                 exit: target,

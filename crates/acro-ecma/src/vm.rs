@@ -232,6 +232,8 @@ pub struct Vm {
     pub exception: Value,
     /// Set by `Yield` and read by the generator resume that ran it.
     pub(crate) yielded: bool,
+    /// Set when a generator resumes with `return()`, and read by the check after its `yield`.
+    pub(crate) resuming_return: bool,
     /// The next job to run in `Realm::job_queue`.
     pub(crate) job_head: u32,
     pub limits: VmLimits,
@@ -414,6 +416,7 @@ impl Vm {
             realm,
             exception: Value::UNDEFINED,
             yielded: false,
+            resuming_return: false,
             job_head: 0,
             limits,
             // Refill on the first tick so every issued tick is debited once.
@@ -1479,6 +1482,11 @@ impl Vm {
                 }
                 Instr::JumpIfNotNullish(target) => {
                     if !acc.is_nullish() {
+                        pc = target as usize;
+                    }
+                }
+                Instr::JumpUnlessReturning(target) => {
+                    if !core::mem::take(&mut self.resuming_return) {
                         pc = target as usize;
                     }
                 }

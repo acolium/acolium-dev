@@ -1305,6 +1305,12 @@ impl Compiler<'_> {
                     }
                 }
                 self.emit(Instr::Yield);
+                // A `return()` resumes here as a `return` of the sent value, which runs the finally
+                // blocks around the yield.
+                let resumed = self.emit(Instr::JumpUnlessReturning(0));
+                self.return_value()?;
+                let next = self.pc();
+                self.patch(resumed, next);
             }
             Expr::Sequence(items) => {
                 for item in items {

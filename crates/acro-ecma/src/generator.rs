@@ -87,7 +87,7 @@ impl Vm {
                 return Err(self.throw_error(ErrorKind::Type, "Generator is already running"));
             }
             (DONE, Resume::Next) => return iter_result(self, Value::UNDEFINED, true),
-            (DONE | START | SUSPENDED, Resume::Return) => {
+            (DONE | START, Resume::Return) => {
                 self.set_generator_state(generator, DONE)?;
                 return iter_result(self, value, true);
             }
@@ -98,7 +98,7 @@ impl Vm {
             _ => {}
         }
         let sent = match resume {
-            Resume::Next if state == SUSPENDED => value,
+            Resume::Next | Resume::Return if state == SUSPENDED => value,
             _ => Value::UNDEFINED,
         };
         let thrown = matches!(resume, Resume::Throw).then_some(value);
@@ -109,7 +109,9 @@ impl Vm {
         self.native_depth += 1;
         self.gc_inhibit += 1;
         self.yielded = false;
+        self.resuming_return = matches!(resume, Resume::Return);
         let result = self.run_entry(depth, sent, thrown);
+        self.resuming_return = false;
         self.gc_inhibit -= 1;
         self.native_depth -= 1;
         let yielded = core::mem::take(&mut self.yielded);
