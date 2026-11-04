@@ -5899,6 +5899,7 @@ test/built-ins/Object/getOwnPropertyNames/not-a-constructor.js
 test/built-ins/Object/getOwnPropertyNames/order-after-define-property.js
 test/built-ins/Object/getOwnPropertyNames/proxy-invariant-absent-not-configurable-symbol-key.js
 test/built-ins/Object/getOwnPropertyNames/proxy-invariant-duplicate-symbol-entry.js
+test/built-ins/Object/getOwnPropertyNames/proxy-invariant-not-extensible-absent-symbol-key.js
 test/built-ins/Object/getOwnPropertyNames/proxy-invariant-not-extensible-extra-symbol-key.js
 test/built-ins/Object/getOwnPropertySymbols/length.js
 test/built-ins/Object/getOwnPropertySymbols/name.js
@@ -5910,6 +5911,7 @@ test/built-ins/Object/getOwnPropertySymbols/object-contains-symbol-property-with
 test/built-ins/Object/getOwnPropertySymbols/order-after-define-property.js
 test/built-ins/Object/getOwnPropertySymbols/proxy-invariant-absent-not-configurable-string-key.js
 test/built-ins/Object/getOwnPropertySymbols/proxy-invariant-duplicate-string-entry.js
+test/built-ins/Object/getOwnPropertySymbols/proxy-invariant-not-extensible-absent-string-key.js
 test/built-ins/Object/getOwnPropertySymbols/proxy-invariant-not-extensible-extra-string-key.js
 test/built-ins/Object/getPrototypeOf/15.2.3.2-0-1.js
 test/built-ins/Object/getPrototypeOf/15.2.3.2-0-2.js
@@ -6239,6 +6241,7 @@ test/built-ins/Object/keys/order-after-define-property-with-function.js
 test/built-ins/Object/keys/order-after-define-property.js
 test/built-ins/Object/keys/property-traps-order-with-proxied-array.js
 test/built-ins/Object/keys/proxy-non-enumerable-prop-invariant-1.js
+test/built-ins/Object/keys/proxy-non-enumerable-prop-invariant-2.js
 test/built-ins/Object/keys/proxy-non-enumerable-prop-invariant-3.js
 test/built-ins/Object/keys/return-order.js
 test/built-ins/Object/preventExtensions/15.2.3.10-0-1.js

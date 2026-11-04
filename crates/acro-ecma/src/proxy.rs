@@ -210,7 +210,12 @@ pub(crate) fn own_keys(vm: &mut Vm, proxy: ObjRef) -> VmResult<Vec<Key>> {
         return Ok(keys);
     }
     for key in configurable {
-        unchecked.remove(&key);
+        if !unchecked.remove(&key) {
+            return Err(vm.throw_error(
+                ErrorKind::Type,
+                "proxy ownKeys hides a key of a non-extensible target",
+            ));
+        }
     }
     if !unchecked.is_empty() {
         return Err(vm.throw_error(
