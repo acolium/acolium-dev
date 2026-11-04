@@ -111,4 +111,52 @@ fn main() {
         node_order_scratch_capacity_bytes,
         median(samples).as_secs_f64() * 1_000_000.0,
     );
+
+    let keep_all_item = "<span>ABC 日</span><span>本</span><span>語</span> ";
+    let keep_all_source = format!(
+        "<div style='width:320px;word-break:keep-all'>{}</div>",
+        keep_all_item.repeat(96)
+    );
+    let keep_all_document = parse(&keep_all_source).unwrap();
+    let keep_all_styles = compute_styles(&keep_all_document);
+    for _ in 0..2 {
+        black_box(
+            layout_document(
+                &keep_all_document,
+                &keep_all_styles,
+                Size::new(320.0, 20_000.0),
+                &measurer,
+            )
+            .unwrap(),
+        );
+    }
+
+    let mut keep_all_samples = Vec::with_capacity(7);
+    let mut keep_all_text_fragments = 0;
+    for _ in 0..7 {
+        let started = Instant::now();
+        for _ in 0..iterations {
+            let layout = layout_document(
+                &keep_all_document,
+                &keep_all_styles,
+                Size::new(320.0, 20_000.0),
+                &measurer,
+            )
+            .unwrap();
+            keep_all_text_fragments = layout.text.len();
+            let checksum = layout.text.iter().fold(0_u64, |sum, fragment| {
+                sum.wrapping_add(u64::from(fragment.rect.origin.x.to_bits()))
+                    .wrapping_add(u64::from(fragment.rect.origin.y.to_bits()))
+            });
+            black_box((keep_all_text_fragments, checksum));
+        }
+        keep_all_samples.push(started.elapsed() / iterations);
+    }
+    println!("workload,source_bytes,text_fragments,median_microseconds_per_layout");
+    println!(
+        "cross-node-keep-all,{},{},{:.3}",
+        keep_all_source.len(),
+        keep_all_text_fragments,
+        median(keep_all_samples).as_secs_f64() * 1_000_000.0,
+    );
 }

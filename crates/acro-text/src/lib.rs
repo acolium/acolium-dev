@@ -1391,7 +1391,10 @@ fn is_keep_all_candidate_character(character: char) -> bool {
     )
 }
 
-fn is_keep_all_unit(grapheme: &str) -> bool {
+/// Reports whether one extended grapheme cluster participates in a `keep-all` word.
+///
+/// Layout uses the same classifier when a word crosses adjacent inline text resources.
+pub fn is_keep_all_unit(grapheme: &str) -> bool {
     let Some(base) = grapheme.chars().find(|character| {
         !matches!(
             get_general_category(*character),

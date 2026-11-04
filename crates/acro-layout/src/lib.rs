@@ -21,7 +21,8 @@ use acro_text::{
     PlannedTextLine, ShapedClusterMetric, ShapedText, ShapedTextId, TextCaseOperation,
     TextDirection, TextLinePlanScratch, TextResourceId, TextResources, TextResourcesBuilder,
     TextTransformOptions, TextWrapMode, WordBreakMode, effective_letter_spacing,
-    is_break_spaces_separator, is_zero_width_formatting_text, plan_text_lines_with_letter_spacing,
+    is_break_spaces_separator, is_keep_all_unit, is_zero_width_formatting_text,
+    plan_text_lines_with_letter_spacing,
 };
 use unicode_bidi::BidiInfo;
 use unicode_segmentation::UnicodeSegmentation;
@@ -2698,6 +2699,23 @@ fn layout_document_with_tab_refinement_limit(
                         } else {
                             0.0
                         };
+                        let following_keep_all_width = if rendered_text.is_none()
+                            && case == TextCaseOperation::None
+                            && !full_width_transform
+                            && !full_size_kana_transform
+                            && style.word_break == WordBreak::KeepAll
+                            && style.overflow_wrap == OverflowWrap::Normal
+                            && style.white_space == WhiteSpace::Normal
+                            && style.letter_spacing == 0.0
+                            && style.word_spacing == 0.0
+                            && closing_edge_width == 0.0
+                        {
+                            following_keep_all_inline_width(
+                                document, styles, viewport, node_id, style, measurer,
+                            )
+                        } else {
+                            None
+                        };
                         layout_text(
                             node_id,
                             source,
@@ -2728,6 +2746,7 @@ fn layout_document_with_tab_refinement_limit(
                             &mut output.boxes,
                             &mut output.images,
                             &mut text_scratch,
+                            following_keep_all_width.unwrap_or(0.0),
                             closing_edge_width,
                             tab_plan_refinement_limit,
                         )?;
@@ -6136,6 +6155,8 @@ struct LayoutTextScratch {
 }
 
 const MAX_TAB_PLAN_REFINEMENTS: usize = 8;
+const MAX_KEEP_ALL_LOOKAHEAD_NODES: usize = 64;
+const MAX_KEEP_ALL_LOOKAHEAD_BYTES: usize = 512;
 
 fn text_inline_metrics(
     shaped: Option<&ShapedText>,
@@ -6209,6 +6230,7 @@ fn layout_text(
     boxes: &mut Vec<BoxFragment>,
     images: &mut [ImageFragment],
     scratch: &mut LayoutTextScratch,
+    following_keep_all_width: f32,
     closing_edge_width: f32,
     tab_plan_refinement_limit: usize,
 ) -> Result<(), LayoutError> {
@@ -6348,6 +6370,7 @@ fn layout_text(
             boxes,
             images,
             scratch,
+            following_keep_all_width,
             closing_edge_width,
             tab_plan_refinement_limit,
         );
@@ -6412,6 +6435,21 @@ fn layout_text(
     }
 
     let available_width = (flow.width - flow.line_start_x).max(0.0);
+    if word_break == WordBreak::KeepAll
+        && overflow_wrap == OverflowWrap::Normal
+        && white_space == WhiteSpace::Normal
+        && word_spacing == 0.0
+        && letter_spacing == 0.0
+        && !full_width_transform
+        && closing_edge_width == 0.0
+    {
+        extend_keep_all_planner_edge(
+            &scratch.planner_text,
+            following_keep_all_width,
+            available_width,
+            &mut scratch.cluster_metrics,
+        );
+    }
     let starts_midline = flow.x > flow.line_start_x;
     let first_line_width = if starts_midline {
         let pending_space_width = if flow.pending_space {
@@ -8132,6 +8170,228 @@ fn starts_with_collapsible_text(text: &str) -> bool {
     text.graphemes(true)
         .find(|grapheme| !is_zero_width_formatting_text(grapheme))
         .is_some_and(|grapheme| grapheme.chars().all(is_collapsible_whitespace))
+}
+
+fn leading_keep_all_prefix_len(text: &str, byte_limit: usize) -> Option<usize> {
+    let mut bounded_end = text.len().min(byte_limit);
+    while !text.is_char_boundary(bounded_end) {
+        bounded_end -= 1;
+    }
+    let truncated = bounded_end < text.len();
+    let bounded_text = &text[..bounded_end];
+    let mut end = 0;
+    for (start, grapheme) in bounded_text.grapheme_indices(true) {
+        if truncated && start + grapheme.len() == bounded_text.len() {
+            return None;
+        }
+        if !is_keep_all_unit(grapheme) {
+            return Some(end);
+        }
+        end = start + grapheme.len();
+    }
+    (!truncated).then_some(end)
+}
+
+fn trailing_keep_all_suffix_start(text: &str) -> usize {
+    if text.len() > MAX_KEEP_ALL_LOOKAHEAD_BYTES {
+        return text.len();
+    }
+    let mut start = text.len();
+    for (offset, grapheme) in text.grapheme_indices(true).rev() {
+        if !is_keep_all_unit(grapheme) {
+            break;
+        }
+        start = offset;
+    }
+    start
+}
+
+fn ends_with_keep_all_unit(text: &str) -> bool {
+    if text.len() > MAX_KEEP_ALL_LOOKAHEAD_BYTES {
+        return false;
+    }
+    text.graphemes(true)
+        .next_back()
+        .is_some_and(is_keep_all_unit)
+}
+
+fn next_inline_flow_node(
+    document: &Document,
+    styles: &StyleTree,
+    viewport: Size,
+    node_id: NodeId,
+) -> Option<NodeId> {
+    let mut current = node_id;
+    for _ in 0..MAX_KEEP_ALL_LOOKAHEAD_NODES {
+        let node = document.node(current)?;
+        if let Some(next_sibling) = node.next_sibling() {
+            return Some(next_sibling);
+        }
+        let parent = node.parent()?;
+        let parent_node = document.node(parent)?;
+        if !matches!(parent_node.kind(), NodeKind::Element(_))
+            || style_for_viewport(styles, parent, viewport).display != Display::Inline
+        {
+            return None;
+        }
+        current = parent;
+    }
+    None
+}
+
+fn is_keep_all_atomic_inline_tag(tag_name: &str) -> bool {
+    [
+        "br", "img", "input", "textarea", "select", "button", "iframe", "video", "audio", "canvas",
+        "object", "embed",
+    ]
+    .iter()
+    .any(|candidate| tag_name.eq_ignore_ascii_case(candidate))
+}
+
+fn following_keep_all_inline_width(
+    document: &Document,
+    styles: &StyleTree,
+    viewport: Size,
+    current_node: NodeId,
+    current_style: ComputedStyle,
+    measurer: &dyn TextMeasurer,
+) -> Option<f32> {
+    if current_style.word_break != WordBreak::KeepAll
+        || current_style.overflow_wrap != OverflowWrap::Normal
+        || current_style.white_space != WhiteSpace::Normal
+        || current_style.letter_spacing != 0.0
+        || current_style.word_spacing != 0.0
+    {
+        return None;
+    }
+    let current_text = match document.node(current_node)?.kind() {
+        NodeKind::Text(text) => text,
+        _ => return None,
+    };
+    if !ends_with_keep_all_unit(current_text) {
+        return None;
+    }
+
+    let mut width = 0.0_f32;
+    let mut bytes = 0usize;
+    let mut nodes = 0usize;
+    let mut candidate = next_inline_flow_node(document, styles, viewport, current_node);
+    while let Some(node_id) = candidate {
+        nodes = nodes.saturating_add(1);
+        if nodes > MAX_KEEP_ALL_LOOKAHEAD_NODES {
+            return None;
+        }
+        let node = document.node(node_id)?;
+        let style = style_for_viewport(styles, node_id, viewport);
+        if style.display == Display::None
+            || matches!(style.position, Position::Absolute | Position::Fixed)
+        {
+            candidate = next_inline_flow_node(document, styles, viewport, node_id);
+            continue;
+        }
+        match node.kind() {
+            NodeKind::Text(text) => {
+                if style.word_break != WordBreak::KeepAll
+                    || style.overflow_wrap != OverflowWrap::Normal
+                    || style.white_space != current_style.white_space
+                    || style.letter_spacing != 0.0
+                    || style.word_spacing != 0.0
+                {
+                    return None;
+                }
+                let transform = styles.text_transform_components(node_id);
+                if transform.case() != acro_style::TextTransformCase::None
+                    || transform.has_full_width()
+                    || transform.has_full_size_kana()
+                {
+                    return None;
+                }
+                let remaining_bytes = MAX_KEEP_ALL_LOOKAHEAD_BYTES.saturating_sub(bytes);
+                let prefix_len = leading_keep_all_prefix_len(text, remaining_bytes)?;
+                if text.is_empty() {
+                    candidate = next_inline_flow_node(document, styles, viewport, node_id);
+                    continue;
+                }
+                if prefix_len == 0 {
+                    break;
+                }
+                bytes = bytes.saturating_add(prefix_len);
+                if bytes > MAX_KEEP_ALL_LOOKAHEAD_BYTES {
+                    return None;
+                }
+                let size = measurer.measure_styled(
+                    &text[..prefix_len],
+                    style.font_size,
+                    style.font_weight,
+                    style.italic,
+                );
+                if !size.width.is_finite() || size.width < 0.0 {
+                    return None;
+                }
+                width += size.width;
+                if !width.is_finite() {
+                    return None;
+                }
+                if prefix_len != text.len() {
+                    break;
+                }
+                candidate = next_inline_flow_node(document, styles, viewport, node_id);
+            }
+            NodeKind::Element(element) => {
+                if style.display != Display::Inline
+                    || style.position != Position::Static
+                    || inline_style_affects_layout(style)
+                    || style.outline.is_painted()
+                    || is_keep_all_atomic_inline_tag(&element.tag_name)
+                {
+                    return None;
+                }
+                candidate = node
+                    .first_child()
+                    .or_else(|| next_inline_flow_node(document, styles, viewport, node_id));
+            }
+            NodeKind::Document => return None,
+        }
+    }
+    (width > 0.0).then_some(width)
+}
+
+fn extend_keep_all_planner_edge(
+    text: &str,
+    future_width: f32,
+    max_width: f32,
+    metrics: &mut [ShapedClusterMetric],
+) {
+    if !future_width.is_finite() || future_width <= 0.0 {
+        return;
+    }
+    let suffix_start = trailing_keep_all_suffix_start(text);
+    if suffix_start == text.len() {
+        return;
+    }
+    let mut suffix_width = 0.0_f32;
+    for metric in metrics.iter() {
+        let start = metric.range.start as usize;
+        let end = start.saturating_add(metric.range.len as usize);
+        if end <= suffix_start {
+            continue;
+        }
+        if start < suffix_start {
+            return;
+        }
+        suffix_width += metric.advance;
+    }
+    if !suffix_width.is_finite() || suffix_width + future_width > max_width {
+        return;
+    }
+    let Some(last) = metrics.last_mut() else {
+        return;
+    };
+    let last_end = (last.range.start as usize).saturating_add(last.range.len as usize);
+    if last_end != text.len() {
+        return;
+    }
+    last.advance += future_width;
 }
 
 fn planned_line_contains(line: PlannedTextLine, range: TextRange) -> bool {
@@ -15432,6 +15692,166 @@ mod tests {
             .filter(|fragment| fragment.node == keep_all_node)
             .collect::<Vec<_>>();
         assert!(keep_all_fragments[1].rect.origin.y > keep_all_fragments[0].rect.origin.y);
+    }
+
+    #[test]
+    fn word_break_keep_all_moves_cross_node_cjk_word_as_one_unit() {
+        let document = parse(
+            "<div id='joined' style='width:40px;word-break:keep-all'>ABC 日本語 </div><div id='split' style='width:40px;word-break:keep-all'>ABC 日<span id='split-child'>本</span><span id='split-final'>語</span> </div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let text_node_for = |parent_id: &str, content: &str| {
+            let parent = node_with_id(&document, parent_id);
+            document
+                .node_ids()
+                .find(|&node| {
+                    document.node(node).is_some_and(|node| {
+                        node.parent() == Some(parent)
+                            && matches!(node.kind(), NodeKind::Text(text) if &**text == content)
+                    })
+                })
+                .expect("missing word-break fixture text")
+        };
+        let joined = text_node_for("joined", "ABC 日本語 ");
+        let split_prefix = text_node_for("split", "ABC 日");
+        let split = [
+            split_prefix,
+            text_node_for("split-child", "本"),
+            text_node_for("split-final", "語"),
+        ];
+        let joined_fragments = layout
+            .text
+            .iter()
+            .filter(|fragment| fragment.node == joined)
+            .collect::<Vec<_>>();
+        let joined_prefix_y = joined_fragments
+            .iter()
+            .find(|fragment| fragment.range.start == 0)
+            .expect("missing joined prefix")
+            .rect
+            .origin
+            .y;
+        let joined_cjk_ys = joined_fragments
+            .iter()
+            .filter(|fragment| (4..13).contains(&fragment.range.start))
+            .map(|fragment| fragment.rect.origin.y)
+            .collect::<Vec<_>>();
+        let split_prefix_y = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == split_prefix && fragment.range.start == 0)
+            .expect("missing split prefix")
+            .rect
+            .origin
+            .y;
+        let split_cjk_ys = layout
+            .text
+            .iter()
+            .filter(|fragment| {
+                (fragment.node == split_prefix && fragment.range.start >= 4)
+                    || split[1..].contains(&fragment.node)
+            })
+            .map(|fragment| fragment.rect.origin.y)
+            .collect::<Vec<_>>();
+
+        assert_eq!(joined_cjk_ys.len(), 1);
+        assert!(joined_cjk_ys[0] > joined_prefix_y);
+        assert!(split_cjk_ys.iter().all(|&y| y > split_prefix_y));
+        assert!(split_cjk_ys.windows(2).all(|ys| ys[0] == ys[1]));
+    }
+
+    #[test]
+    fn keep_all_lookahead_falls_back_when_text_exceeds_its_byte_budget() {
+        let long_word = "語".repeat(super::MAX_KEEP_ALL_LOOKAHEAD_BYTES / "語".len() + 1);
+        assert_eq!(
+            super::leading_keep_all_prefix_len(&long_word, super::MAX_KEEP_ALL_LOOKAHEAD_BYTES),
+            None
+        );
+        assert_eq!(
+            super::leading_keep_all_prefix_len("日語 本", super::MAX_KEEP_ALL_LOOKAHEAD_BYTES),
+            Some("日語".len())
+        );
+    }
+
+    #[test]
+    fn keep_all_lookahead_bounds_inline_ancestor_walk() {
+        let mut markup = String::from("<div>");
+        for _ in 0..super::MAX_KEEP_ALL_LOOKAHEAD_NODES {
+            markup.push_str("<span>");
+        }
+        markup.push('日');
+        for _ in 0..super::MAX_KEEP_ALL_LOOKAHEAD_NODES {
+            markup.push_str("</span>");
+        }
+        markup.push_str("<span>本</span></div>");
+        let document = parse(&markup).unwrap();
+        let styles = compute_styles(&document);
+        let text_node = document
+            .node_ids()
+            .find(|&node| {
+                matches!(document.node(node).map(|node| node.kind()),
+                Some(NodeKind::Text(text)) if &**text == "日")
+            })
+            .expect("missing deeply nested text");
+
+        assert!(
+            super::next_inline_flow_node(&document, &styles, Size::new(80.0, 40.0), text_node,)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn word_break_keep_all_lookahead_preserves_emergency_and_style_boundaries() {
+        let document = parse(
+            "<div id='anywhere' style='width:40px;word-break:keep-all;overflow-wrap:anywhere'>ABC 日<span id='anywhere-child'>本</span>語</div><div id='mismatch' style='width:40px;word-break:keep-all'>ABC 日<span id='mismatch-child' style='word-break:normal'>本</span>語</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let text_node_for = |parent_id: &str, content: &str| {
+            let parent = node_with_id(&document, parent_id);
+            document
+                .node_ids()
+                .find(|&node| {
+                    document.node(node).is_some_and(|node| {
+                        node.parent() == Some(parent)
+                            && matches!(node.kind(), NodeKind::Text(text) if &**text == content)
+                    })
+                })
+                .expect("missing word-break fixture text")
+        };
+        let line_y_for_prefix_and_cjk = |prefix_id: &str, prefix: &str| {
+            let node = text_node_for(prefix_id, prefix);
+            let fragments = layout
+                .text
+                .iter()
+                .filter(|fragment| fragment.node == node)
+                .collect::<Vec<_>>();
+            let prefix_y = fragments
+                .iter()
+                .find(|fragment| fragment.range.start == 0)
+                .expect("missing prefix fragment")
+                .rect
+                .origin
+                .y;
+            let cjk_y = fragments
+                .iter()
+                .find(|fragment| fragment.range.start >= 4)
+                .expect("missing first CJK fragment")
+                .rect
+                .origin
+                .y;
+            (prefix_y, cjk_y)
+        };
+
+        let (anywhere_prefix_y, anywhere_cjk_y) = line_y_for_prefix_and_cjk("anywhere", "ABC 日");
+        let (mismatch_prefix_y, mismatch_cjk_y) = line_y_for_prefix_and_cjk("mismatch", "ABC 日");
+        assert_eq!(anywhere_prefix_y, anywhere_cjk_y);
+        assert_eq!(mismatch_prefix_y, mismatch_cjk_y);
     }
 
     #[test]
