@@ -4852,3 +4852,25 @@ fn duplicate_named_groups_share_a_name_across_alternatives() {
         Completion::String("SyntaxError".into())
     );
 }
+
+#[test]
+fn unicode_property_escapes_match_the_named_code_points() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval(r#"const t = "a1Ω𠮷ع٣ÄΩ_-́ \u{1F468}‍\u{1F469}Ⅻ";
+                const hex = (re) => [...t.matchAll(re)].map((m) => m[0].codePointAt(0).toString(16)).join(",");
+                [hex(/\p{Script=Han}/gu), hex(/\P{L}/gu), hex(/[\p{Lu}\d]/gu), hex(/\p{Alphabetic}/gu), /\p{Lu}/.test("p{Lu}"), /\p{Lu}/u.test("A")].join("|")"#)
+            .expect("property escapes"),
+        Completion::String(
+            "20bb7|31,663,5f,2d,301,20,1f468,200d,1f469,216b|31,3a9,c4,3a9|61,3a9,20bb7,639,c4,3a9,216b|true|true"
+                .into()
+        )
+    );
+    assert_eq!(
+        runtime
+            .eval(r#"try { new RegExp("\\p{Foo}", "u"); "no" } catch (e) { e.name }"#)
+            .expect("an unknown property name"),
+        Completion::String("SyntaxError".into())
+    );
+}

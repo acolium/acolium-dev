@@ -36,6 +36,7 @@ mod string;
 mod typed_array;
 mod typed_array_builtins;
 mod typed_array_methods;
+mod unicode_property_data;
 mod uri;
 mod value;
 mod vm;

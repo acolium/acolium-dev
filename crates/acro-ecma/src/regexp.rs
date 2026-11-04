@@ -2,6 +2,10 @@
 //! code units. In unicode mode the matcher reads code points, so a surrogate pair is one
 //! character.
 
+use crate::unicode_property_data::{
+    BINARY_PROPERTY, GENERAL_CATEGORY, Property, SCRIPT, SCRIPT_EXTENSIONS,
+};
+
 /// The flags of a RegExp.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Flags {
@@ -47,6 +51,11 @@ enum SetItem {
     Digit(bool),
     Word(bool),
     Space(bool),
+    /// A `\p{...}` property, as pairs of inclusive code points, or its complement when negated.
+    Property {
+        ranges: &'static [u32],
+        negated: bool,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -545,6 +554,7 @@ impl Parser<'_> {
             'W' => Ok(set_of(SetItem::Word(true))),
             's' => Ok(set_of(SetItem::Space(false))),
             'S' => Ok(set_of(SetItem::Space(true))),
+            'p' | 'P' if self.unicode => Ok(set_of(self.property(character == 'P')?)),
             '1'..='9' => {
                 self.pos -= 1;
                 let start = self.pos;
@@ -570,6 +580,32 @@ impl Parser<'_> {
                 Ok(Node::Char(self.character_escape(false)?))
             }
         }
+    }
+
+    /// Reads the `{name}` of a `\p` or `\P` escape, whose letter is already consumed.
+    fn property(&mut self, negated: bool) -> Result<SetItem, String> {
+        if !self.eat('{') {
+            return Err("Invalid property name".to_string());
+        }
+        let mut text = String::new();
+        loop {
+            let Some(value) = self.next() else {
+                return Err("Invalid property name".to_string());
+            };
+            if value == u32::from('}') {
+                break;
+            }
+            match char::from_u32(value) {
+                Some(character)
+                    if character.is_ascii_alphanumeric() || matches!(character, '_' | '=') =>
+                {
+                    text.push(character);
+                }
+                _ => return Err("Invalid property name".to_string()),
+            }
+        }
+        let ranges = property_ranges(&text).ok_or_else(|| "Invalid property name".to_string())?;
+        Ok(SetItem::Property { ranges, negated })
     }
 
     fn has_named_group(&self) -> bool {
@@ -744,6 +780,10 @@ impl Parser<'_> {
             'W' => self.class_item(SetItem::Word(true)),
             's' => self.class_item(SetItem::Space(false)),
             'S' => self.class_item(SetItem::Space(true)),
+            'p' | 'P' if self.unicode => {
+                self.pos += 1;
+                ClassAtom::Item(self.property(character == 'P')?)
+            }
             '0'..='7' if !self.unicode => ClassAtom::Char(self.legacy_octal()),
             _ => ClassAtom::Char(self.character_escape(true)?),
         })
@@ -1141,6 +1181,41 @@ fn item_matches(item: SetItem, value: u32) -> bool {
         SetItem::Digit(negated) => ((0x30..=0x39).contains(&value)) != negated,
         SetItem::Word(negated) => is_word(value) != negated,
         SetItem::Space(negated) => is_space(value) != negated,
+        SetItem::Property { ranges, negated } => in_ranges(ranges, value) != negated,
+    }
+}
+
+/// Whether `value` lies in one of the pairs of inclusive bounds in `ranges`, which are sorted.
+fn in_ranges(ranges: &[u32], value: u32) -> bool {
+    let pairs = ranges.len() / 2;
+    let (mut low, mut high) = (0, pairs);
+    while low < high {
+        let middle = (low + high) / 2;
+        if ranges[2 * middle + 1] < value {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    low < pairs && ranges[2 * low] <= value
+}
+
+/// The code points of a property named in `\p{...}`: `Name=value` for a General_Category, Script
+/// or Script_Extensions value, or a lone name, which is a binary property or a General_Category
+/// value.
+fn property_ranges(text: &str) -> Option<&'static [u32]> {
+    let find = |table: &'static [Property], name: &str| {
+        table
+            .iter()
+            .find(|property| property.names.contains(&name))
+            .map(|property| property.ranges)
+    };
+    match text.split_once('=') {
+        Some(("General_Category" | "gc", value)) => find(GENERAL_CATEGORY, value),
+        Some(("Script" | "sc", value)) => find(SCRIPT, value),
+        Some(("Script_Extensions" | "scx", value)) => find(SCRIPT_EXTENSIONS, value),
+        Some(_) => None,
+        None => find(BINARY_PROPERTY, text).or_else(|| find(GENERAL_CATEGORY, text)),
     }
 }
 
