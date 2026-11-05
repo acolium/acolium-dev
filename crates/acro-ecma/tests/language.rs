@@ -6456,3 +6456,19 @@ fn compound_and_update_inside_with_write_to_the_object_that_the_read_chose() {
         "7,1"
     );
 }
+
+#[test]
+fn strict_write_inside_with_throws_when_its_name_was_removed_by_the_read() {
+    assert_eq!(
+        text(
+            "var count = 0; var scope = { get x() { delete this.x; return 2; } }; with (scope) { (function () { 'use strict'; try { count++; x |= 4; count++; } catch (e) { count += 10; } })(); } [count, 'x' in scope].join(',')"
+        ),
+        "11,false"
+    );
+    assert_eq!(
+        text(
+            "var scope = { get x() { delete this.x; return 2; } }; with (scope) { x |= 4; } ('x' in scope) + ',' + scope.x"
+        ),
+        "true,6"
+    );
+}

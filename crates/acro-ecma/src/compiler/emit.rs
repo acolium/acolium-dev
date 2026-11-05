@@ -2010,6 +2010,15 @@ impl Compiler<'_> {
         let found_pc = self.pc();
         self.patch(found, found_pc);
         let slot = self.name_slot(name, pos)?;
+        if self.f().is_strict {
+            // A strict write to a name that the read found, but that a getter has since removed,
+            // is a ReferenceError, since the binding no longer exists.
+            self.emit(Instr::WithHas { object, name: slot });
+            let present = self.emit(Instr::JumpIfTrue(0));
+            self.emit(Instr::ThrowUnresolved(slot));
+            let here = self.pc();
+            self.patch(present, here);
+        }
         let ic = self.ic(pos)?;
         self.emit(Instr::Ldar(value));
         self.emit(Instr::SetNamed {

@@ -1692,6 +1692,17 @@ impl Vm {
                         "Assignment to constant variable."
                     )));
                 }
+                Instr::ThrowUnresolved(name) => {
+                    save_pc!();
+                    let atom = tri!(
+                        code.names
+                            .get(usize::from(name))
+                            .copied()
+                            .ok_or(Exn::Internal("bad name"))
+                    );
+                    let message = format!("{} is not defined", self.atom_text(atom));
+                    tri!(Err(self.throw_error(ErrorKind::Reference, &message)));
+                }
                 Instr::LdaGlobal { name, ic } | Instr::TypeofGlobal { name, ic } => {
                     let atom = tri!(
                         code.names

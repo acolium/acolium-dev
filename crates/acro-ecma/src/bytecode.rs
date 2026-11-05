@@ -48,6 +48,9 @@ pub enum Instr {
     /// Throws unless the accumulator is the hole, which `super(...)` requires of `this`.
     ThrowIfInitialized,
     ThrowConstAssign(u16),
+    /// Throws a ReferenceError for the name at this index, when a strict write finds that the name
+    /// it read no longer exists.
+    ThrowUnresolved(u16),
     LdaGlobal {
         name: u16,
         ic: u16,
