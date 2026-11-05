@@ -5498,3 +5498,30 @@ fn block_scopes_repeat_only_sloppy_plain_functions() {
         assert!(runtime().eval(source).is_ok(), "{source}");
     }
 }
+
+#[test]
+fn class_field_names_and_computed_keys_follow_the_specification() {
+    for source in [
+        "class A { static prototype = 1 }",
+        "class A { constructor = 1 }",
+        "class A { static 'prototype'() {} }",
+        "async function f() { await: 1; }",
+    ] {
+        match runtime().eval(source) {
+            Err(EvalError::Source(error)) => {
+                assert_eq!(error.kind, SourceErrorKind::Syntax, "{source}")
+            }
+            other => panic!("{source} => {other:?}"),
+        }
+    }
+    assert_eq!(
+        text("try { class A { static ['prototype'] = 1 } } catch (e) { e.name }"),
+        "TypeError"
+    );
+    assert_eq!(
+        text(
+            "var log = []; var k = { toString() { log.push('s'); return 'q'; } }; class A { [k] = (log.push('i'), 1) }; new A(); new A(); log.join()"
+        ),
+        "s,i,i"
+    );
+}

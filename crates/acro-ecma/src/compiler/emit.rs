@@ -341,6 +341,7 @@ impl Compiler<'_> {
                 ClassMemberKind::Field => {
                     if let PropKey::Computed(key) = &member.key {
                         self.expr(key)?;
+                        self.emit(Instr::ToPropertyKey);
                         self.store_name(&computed_field_name(computed_index), ORIGIN, true)?;
                         computed_index += 1;
                     }

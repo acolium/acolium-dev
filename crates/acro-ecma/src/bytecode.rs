@@ -191,6 +191,9 @@ pub enum Instr {
     Yield,
     /// Converts the accumulator to a string, as a template substitution does.
     ToStringValue,
+    /// Converts the accumulator to a property key: a symbol stays, and anything else becomes a
+    /// string. A computed class field's key is converted once, when the class is defined.
+    ToPropertyKey,
     /// Closes the iterator in the register after a destructuring pattern ends before the iterator
     /// is done: calls its `return` method, if it has one, and requires an object result.
     IteratorClose {

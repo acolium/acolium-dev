@@ -712,6 +712,18 @@ impl Vm {
 
     // ------------------------------------------------------------------ property keys
 
+    /// ToPropertyKey as a value: a symbol stays a symbol, and anything else becomes a string.
+    pub fn coerce_property_key(&mut self, key: Value) -> VmResult<Value> {
+        if key.as_symbol().is_some() || key.as_string().is_some() {
+            return Ok(key);
+        }
+        let primitive = self.coerce_primitive(key, true)?;
+        if primitive.as_symbol().is_some() {
+            return Ok(primitive);
+        }
+        self.coerce_string_value(primitive)
+    }
+
     /// ToPropertyKey. With `intern`, unseen string keys are added to the atom table.
     pub fn property_key(&mut self, key: Value, intern: bool) -> VmResult<Key> {
         if let Some(symbol) = key.as_symbol() {

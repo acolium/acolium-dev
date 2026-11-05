@@ -2306,6 +2306,10 @@ impl Vm {
                     let text = tri!(self.coerce_js_string(acc));
                     acc = tri!(self.alloc_string_value(text));
                 }
+                Instr::ToPropertyKey => {
+                    save_pc!();
+                    acc = tri!(self.coerce_property_key(acc));
+                }
                 Instr::DefineAccessor {
                     obj,
                     key,
@@ -2357,7 +2361,12 @@ impl Vm {
                         configurable: Some(true),
                         ..PropertyDescriptor::default()
                     };
-                    tri!(self.define_property(target, key, desc));
+                    if !tri!(self.define_property(target, key, desc)) {
+                        tri!(Err(self.throw_error(
+                            ErrorKind::Type,
+                            "Cannot define a class field on an object that refuses it",
+                        )));
+                    }
                 }
                 Instr::AsyncStart => {
                     save_pc!();

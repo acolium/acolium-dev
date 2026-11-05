@@ -726,6 +726,9 @@ impl<'a> Parser<'a> {
             Tok::Keyword(Kw::With) => self.with_statement(),
             Tok::Keyword(Kw::Import | Kw::Export) => Err(self.unsupported("modules")),
             Tok::Ident(name) if *self.peek_tok(1) == Tok::Punct(P::Colon) => {
+                if &*name == "await" && self.in_async {
+                    return Err(self.syntax("'await' is not a valid label in async code"));
+                }
                 let name: Name = Rc::from(&*name);
                 self.advance();
                 self.advance();
@@ -2295,6 +2298,14 @@ impl<'a> Parser<'a> {
         } else {
             self.property_key()?
         };
+        if let PropKey::Named(name) = &key {
+            if is_static && &**name == "prototype" {
+                return Err(self.syntax("a static class member may not be named 'prototype'"));
+            }
+            if !self.at_punct(P::LParen) && &**name == "constructor" {
+                return Err(self.syntax("a class field may not be named 'constructor'"));
+            }
+        }
         if !self.at_punct(P::LParen) {
             if accessor.is_some() || is_async || generator {
                 return Err(self.syntax("expected '('"));
