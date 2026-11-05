@@ -188,9 +188,20 @@ fn run_exec(
     start: usize,
     sticky: bool,
 ) -> VmResult<Option<Captures>> {
-    compiled
-        .exec(input, start, sticky)
-        .map_err(|_| vm.throw_error(ErrorKind::Range, "Regular expression is too complex"))
+    let mut interrupted = None;
+    let result = compiled.exec(input, start, sticky, &mut |units| {
+        match vm.charge_native_work(units) {
+            Ok(()) => true,
+            Err(error) => {
+                interrupted = Some(error);
+                false
+            }
+        }
+    });
+    if let Some(error) = interrupted {
+        return Err(error);
+    }
+    result.map_err(|_| vm.throw_error(ErrorKind::Range, "Regular expression is too complex"))
 }
 
 fn exec_captures(

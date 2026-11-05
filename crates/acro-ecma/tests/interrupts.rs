@@ -203,3 +203,16 @@ fn rope_completion_reports_oom_instead_of_a_false_empty_string() {
     );
     assert_eq!(runtime.eval("6 * 7"), Ok(Completion::Number(42.0)));
 }
+
+#[test]
+fn regexp_backtracking_charges_the_vm_budget() {
+    let mut runtime = budget_runtime(1000);
+    assert_eq!(
+        runtime.eval("/(a|aa)*b/.test('a'.repeat(30))"),
+        Err(EvalError::Interrupted(InterruptReason::Budget))
+    );
+    assert_eq!(
+        runtime.eval("/^a+$/.test('a'.repeat(10000))"),
+        Ok(Completion::Bool(true))
+    );
+}

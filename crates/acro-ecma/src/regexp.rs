@@ -1406,6 +1406,9 @@ struct Matcher<'a> {
     depth: usize,
     overflowed: bool,
     stack_base: usize,
+    check: &'a mut dyn FnMut(u64) -> bool,
+    pending_work: u64,
+    total_work: u64,
     /// Whether the body being matched reads right to left, as a lookbehind body does.
     backward: bool,
 }
@@ -1417,6 +1420,10 @@ const MAX_DEPTH: usize = 8_000;
 /// The native stack the matcher may use. It stays well inside a 2 MiB thread stack, and it bounds
 /// the matcher in builds whose frames are larger than release builds' frames.
 const STACK_BUDGET: usize = 512 * 1024;
+/// Check VM cancellation in batches, without a callback on every backtracking step.
+const WORK_CHECK_INTERVAL: u64 = 4096;
+/// Bound pathological backtracking even when the VM's default tick budget is large.
+const MAX_REGEX_WORK: u64 = 16 * 1024 * 1024;
 
 /// The address of a local in the current frame, which measures how much native stack is in use.
 #[inline(never)]
@@ -1431,6 +1438,36 @@ fn stack_address() -> usize {
 pub struct TooComplex;
 
 impl Matcher<'_> {
+    /// Records search/backtracking work, and periodically charges the VM's native-work budget.
+    /// The hard bound also prevents exponential patterns from monopolizing a default runtime.
+    fn charge_work(&mut self, units: u64) -> bool {
+        if self.overflowed {
+            return false;
+        }
+        self.total_work = self.total_work.saturating_add(units);
+        if self.total_work > MAX_REGEX_WORK {
+            self.overflowed = true;
+            return false;
+        }
+        self.pending_work += units;
+        if self.pending_work >= WORK_CHECK_INTERVAL {
+            return self.flush_work();
+        }
+        true
+    }
+
+    fn flush_work(&mut self) -> bool {
+        if self.overflowed {
+            return false;
+        }
+        let units = std::mem::take(&mut self.pending_work);
+        if units != 0 && !(self.check)(units) {
+            self.overflowed = true;
+            return false;
+        }
+        true
+    }
+
     /// The character at `pos` and the number of units it spans.
     fn read(&self, pos: usize) -> Option<(u32, usize)> {
         let first = u32::from(*self.input.get(pos)?);
@@ -1597,6 +1634,9 @@ impl Matcher<'_> {
         pos: usize,
         next: &mut dyn FnMut(&mut Self, usize) -> bool,
     ) -> bool {
+        if !self.charge_work(1) {
+            return false;
+        }
         if self.depth >= MAX_DEPTH || self.stack_base.abs_diff(stack_address()) > STACK_BUDGET {
             self.overflowed = true;
             return false;
@@ -1871,6 +1911,9 @@ impl Matcher<'_> {
         let mut count = 0usize;
         if bounds.greedy {
             while count < max {
+                if !self.charge_work(1) {
+                    return false;
+                }
                 match self.step(end) {
                     Some((value, after)) if self.single_char_matches(body, value) => {
                         end = after;
@@ -1883,6 +1926,9 @@ impl Matcher<'_> {
                 return false;
             }
             loop {
+                if !self.charge_work(1) {
+                    return false;
+                }
                 if next(self, end) {
                     return true;
                 }
@@ -1894,6 +1940,9 @@ impl Matcher<'_> {
             }
         } else {
             loop {
+                if !self.charge_work(1) {
+                    return false;
+                }
                 if count >= min && next(self, end) {
                     return true;
                 }
@@ -2034,6 +2083,7 @@ impl Compiled {
         input: &[u16],
         start: usize,
         sticky: bool,
+        check: &mut dyn FnMut(u64) -> bool,
     ) -> Result<Option<Captures>, TooComplex> {
         let mut matcher = Matcher {
             input,
@@ -2042,6 +2092,9 @@ impl Compiled {
             depth: 0,
             overflowed: false,
             stack_base: stack_address(),
+            check,
+            pending_work: 0,
+            total_work: 0,
             backward: false,
         };
         let mut pos = start;
@@ -2058,15 +2111,24 @@ impl Compiled {
                 return Err(TooComplex);
             }
             if found {
+                if !matcher.flush_work() {
+                    return Err(TooComplex);
+                }
                 return Ok(Some(matcher.caps));
             }
             if sticky {
+                if !matcher.flush_work() {
+                    return Err(TooComplex);
+                }
                 return Ok(None);
             }
             pos += match matcher.read(pos) {
                 Some((_, width)) => width,
                 None => 1,
             };
+        }
+        if !matcher.flush_work() {
+            return Err(TooComplex);
         }
         Ok(None)
     }
@@ -2099,5 +2161,26 @@ mod nesting_tests {
         };
         let deep = format!("{}x{}", "[".repeat(256), "]".repeat(256));
         assert_eq!(compile(&units(&deep), flags).unwrap_err(), NESTING_ERROR);
+    }
+}
+
+#[cfg(test)]
+mod matcher_budget_tests {
+    use super::{compile, Flags, TooComplex};
+
+    #[test]
+    fn backtracking_exhaustion_is_reported_instead_of_a_false_match() {
+        let regex = compile(
+            &"(a|aa)*b".encode_utf16().collect::<Vec<_>>(),
+            Flags::default(),
+        )
+        .expect("regex");
+        let input: Vec<u16> = "a".repeat(30).encode_utf16().collect();
+        let mut units = 0;
+        let result = regex.exec(&input, 0, true, &mut |work| {
+            units += work;
+            units < 128
+        });
+        assert_eq!(result, Err(TooComplex));
     }
 }
