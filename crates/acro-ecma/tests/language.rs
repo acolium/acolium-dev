@@ -6698,6 +6698,34 @@ fn finalization_registry_unregister_compacts_interleaved_tokens() {
 }
 
 #[test]
+fn for_in_of_closures_capture_fresh_per_iteration_bindings() {
+    assert_eq!(
+        text(
+            "var f = []; for (let x of [1, 2, 3]) { f.push(() => x); if (x === 2) continue; } [f[0](), f[1](), f[2]()].join(',')"
+        ),
+        "1,2,3"
+    );
+    assert_eq!(
+        text(
+            "var f = []; for (const k in { a: 1, b: 1, c: 1 }) f.push(() => k); [f[0](), f[1](), f[2]()].join(',')"
+        ),
+        "a,b,c"
+    );
+    assert_eq!(
+        text(
+            "var f = []; for (const [x] of [[1], [2], [3]]) f.push(() => x); [f[0](), f[1](), f[2]()].join(',')"
+        ),
+        "1,2,3"
+    );
+    assert_eq!(
+        text(
+            "var result; try { for (let [a = b, b] of [[1, 2], [undefined, 3]]) {} } catch (e) { result = e.name; } result"
+        ),
+        "ReferenceError"
+    );
+}
+
+#[test]
 fn rest_parameters_from_nested_calls_preserve_arguments_and_captures() {
     assert_eq!(
         text(

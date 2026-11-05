@@ -1380,8 +1380,31 @@ impl Compiler<'_> {
             }
         }
         let scoped = !decls.is_empty();
+        let mut clone_iteration_env = false;
+        let mut iteration_lexicals = Vec::new();
         if scoped {
             self.open_scope(decls, ORIGIN)?;
+            if let Some(scope) = self.f().scopes.last() {
+                clone_iteration_env = scope.env_level.is_some();
+                // An uncaptured simple name is immediately overwritten, but a
+                // destructuring default can read a later binding before it is set.
+                if clone_iteration_env
+                    || matches!(
+                        &node.target,
+                        ForInTarget::Pattern(DeclKind::Let | DeclKind::Const, _)
+                    )
+                {
+                    iteration_lexicals.extend(
+                        scope
+                            .bindings
+                            .iter()
+                            .filter(|binding| {
+                                matches!(binding.kind, BindingKind::Let | BindingKind::Const)
+                            })
+                            .map(|binding| binding.loc),
+                    );
+                }
+            }
         }
         // The body's handler restores the loop's environment, which is the one in place here.
         let env_reg = match closing {
@@ -1422,6 +1445,13 @@ impl Compiler<'_> {
             None => self.push_jump_context(true),
         }
         self.stmt(&node.body)?;
+        let continue_pc = self.pc();
+        if clone_iteration_env {
+            // Keep the preceding iteration's closure captures intact. The clone
+            // has the same parent, rather than nesting a new environment each time.
+            self.emit(Instr::CloneEnv);
+        }
+        self.reset_lexical_bindings(&iteration_lexicals);
         let region_end = self.pc();
         self.emit(Instr::Loop(start));
         let mut end = self.pc();
@@ -1473,7 +1503,7 @@ impl Compiler<'_> {
             }
         }
         self.patch(exit, end);
-        self.pop_jump_context(start, end);
+        self.pop_jump_context(continue_pc, end);
         if scoped {
             self.close_scope();
         }

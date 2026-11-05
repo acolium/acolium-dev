@@ -1289,7 +1289,14 @@ impl Compiler<'_> {
             }
         }
         // Lexical bindings start in the temporal dead zone on every scope entry.
-        for loc in lexical {
+        self.reset_lexical_bindings(&lexical);
+        Ok(())
+    }
+
+    /// Reinitializes a scope's let/const slots to the temporal dead zone. Also used
+    /// between iterations of for-in/of lexical destructuring declarations.
+    fn reset_lexical_bindings(&mut self, lexical: &[Loc]) {
+        for &loc in lexical {
             match loc {
                 Loc::Reg(reg) => {
                     self.emit(Instr::LdaHole);
@@ -1302,7 +1309,6 @@ impl Compiler<'_> {
                 Loc::Global | Loc::Callee => {}
             }
         }
-        Ok(())
     }
 
     fn close_scope(&mut self) {
