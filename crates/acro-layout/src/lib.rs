@@ -16160,6 +16160,36 @@ mod tests {
     }
 
     #[test]
+    fn lowercase_final_sigma_context_treats_pre_line_segment_breaks_as_context_boundaries() {
+        for (split_markup, joined_markup, expected) in [
+            (
+                "<div style='text-transform:lowercase;white-space:pre-line'>Ο\n<span>Σ</span></div>",
+                "<div style='text-transform:lowercase;white-space:pre-line'>Ο\nΣ</div>",
+                "ο\nσ",
+            ),
+            (
+                "<div style='text-transform:lowercase;white-space:pre-line'>Ο<span>Σ</span>\nΑ</div>",
+                "<div style='text-transform:lowercase;white-space:pre-line'>ΟΣ\nΑ</div>",
+                "ος\nα",
+            ),
+        ] {
+            let split = rendered_text_resources(split_markup);
+            let joined = rendered_text_resources(joined_markup);
+            let split_rendered = split
+                .iter()
+                .map(|(_, rendered)| rendered.as_str())
+                .collect::<String>();
+            let joined_rendered = joined
+                .iter()
+                .map(|(_, rendered)| rendered.as_str())
+                .collect::<String>();
+
+            assert_eq!(split_rendered, expected);
+            assert_eq!(joined_rendered, expected);
+        }
+    }
+
+    #[test]
     fn lowercase_final_sigma_context_stops_at_replaced_inline_elements() {
         let expected_without_preceding_cased = [
             ("Ο".to_owned(), "ο".to_owned()),
