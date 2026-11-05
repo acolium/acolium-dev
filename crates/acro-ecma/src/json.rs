@@ -388,7 +388,7 @@ impl Serializer {
         out: &mut Vec<u16>,
     ) -> VmResult<bool> {
         let mut value = vm.get_by_key(holder, key)?;
-        if value.as_object().is_some() {
+        if value.as_object().is_some() || value.as_bigint().is_some() {
             let to_json = get_named(vm, value, "toJSON")?;
             if vm.is_callable(to_json) {
                 let name = key_value(vm, key)?;
@@ -442,7 +442,7 @@ impl Serializer {
         }
         if let Some(object) = value.as_object() {
             if !vm.is_callable(value) {
-                if vm.heap.object(object)?.kind == Kind::Array {
+                if crate::builtins::is_array_value(vm, value)? {
                     self.array(vm, object, out)?;
                 } else {
                     self.object(vm, object, out)?;
@@ -556,32 +556,30 @@ pub(crate) fn stringify_args(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     };
     if vm.is_callable(replacer) {
         serializer.replacer = replacer;
-    } else if let Some(list) = replacer.as_object() {
-        if vm.heap.object(list)?.kind == Kind::Array {
-            let mut keys: Vec<Key> = Vec::new();
-            for index in 0..length_of(vm, replacer)? {
-                let item = vm.get_by_key(replacer, Key::Index(index))?;
-                let is_name = item.as_string().is_some()
-                    || item.as_number().is_some()
-                    || item.as_object().is_some_and(|object| {
-                        vm.heap
-                            .object(object)
-                            .is_ok_and(|record| matches!(record.kind, Kind::Wrapper { .. }))
-                    });
-                if !is_name {
-                    continue;
-                }
-                let text = vm.coerce_js_string(item)?;
-                let mut units = Vec::new();
-                text.push_units_to(&mut units);
-                let name = vm.alloc_string_value(JsStr::from_units(&units))?;
-                let key = vm.property_key(name, true)?;
-                if !keys.contains(&key) {
-                    keys.push(key);
-                }
+    } else if crate::builtins::is_array_value(vm, replacer)? {
+        let mut keys: Vec<Key> = Vec::new();
+        for index in 0..length_of(vm, replacer)? {
+            let item = vm.get_by_key(replacer, Key::Index(index))?;
+            let is_name = item.as_string().is_some()
+                || item.as_number().is_some()
+                || item.as_object().is_some_and(|object| {
+                    vm.heap
+                        .object(object)
+                        .is_ok_and(|record| matches!(record.kind, Kind::Wrapper { .. }))
+                });
+            if !is_name {
+                continue;
             }
-            serializer.property_list = Some(keys);
+            let text = vm.coerce_js_string(item)?;
+            let mut units = Vec::new();
+            text.push_units_to(&mut units);
+            let name = vm.alloc_string_value(JsStr::from_units(&units))?;
+            let key = vm.property_key(name, true)?;
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
         }
+        serializer.property_list = Some(keys);
     }
     let mut space = args.get(2).copied().unwrap_or(Value::UNDEFINED);
     if let Some(object) = space.as_object() {

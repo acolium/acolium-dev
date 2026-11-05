@@ -4260,7 +4260,7 @@ pub(crate) fn array_of_values(vm: &mut Vm, values: &[Value]) -> VmResult<Value> 
 }
 
 /// IsArray for a value.
-fn is_array_value(vm: &mut Vm, value: Value) -> VmResult<bool> {
+pub(crate) fn is_array_value(vm: &mut Vm, value: Value) -> VmResult<bool> {
     let Some(object) = value.as_object() else {
         return Ok(false);
     };

@@ -6093,3 +6093,23 @@ fn weak_map_upsert_checks_the_key_before_the_callback() {
         "TypeError"
     );
 }
+
+#[test]
+fn json_stringify_calls_bigint_to_json_and_sees_array_proxies() {
+    assert_eq!(
+        text("BigInt.prototype.toJSON = function () { return 'big'; }; JSON.stringify(1n)"),
+        "\"big\""
+    );
+    assert_eq!(thrown("JSON.stringify(1n)").0, "TypeError");
+    assert_eq!(text("JSON.stringify(new Proxy([1, 2], {}))"), "[1,2]");
+    assert_eq!(
+        text("JSON.stringify({ a: 1, b: 2 }, new Proxy(['b'], {}))"),
+        "{\"b\":2}"
+    );
+    assert_eq!(
+        text(
+            "var r = Proxy.revocable([], {}); r.revoke(); try { JSON.stringify(r.proxy); 'no' } catch (e) { e.name }"
+        ),
+        "TypeError"
+    );
+}
