@@ -2328,13 +2328,13 @@ impl Compiler<'_> {
             Expr::Hole => {
                 self.emit(Instr::LdaHole);
             }
-            Expr::Array(items) if items.iter().any(|item| matches!(item, Expr::Spread(_))) => {
+            Expr::Array(items, _) if items.iter().any(|item| matches!(item, Expr::Spread(_))) => {
                 let refs: Vec<&Expr> = items.iter().collect();
                 let array = self.spread_array(&refs)?;
                 self.emit(Instr::Ldar(array));
                 self.release(array);
             }
-            Expr::Array(items) => {
+            Expr::Array(items, _) => {
                 let count = u16::try_from(items.len()).map_err(|_| too_large(ORIGIN))?;
                 let start = self.temps(count, ORIGIN)?;
                 for (index, item) in items.iter().enumerate() {
@@ -2344,7 +2344,7 @@ impl Compiler<'_> {
                 self.emit(Instr::CreateArray { start, count });
                 self.release(start);
             }
-            Expr::Object(properties) => {
+            Expr::Object(properties, _) => {
                 let object = self.temp(ORIGIN)?;
                 self.emit(Instr::CreateObject);
                 self.emit(Instr::Star(object));

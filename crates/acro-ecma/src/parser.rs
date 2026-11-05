@@ -978,7 +978,7 @@ impl<'a> Parser<'a> {
             _ => {
                 let mut expr = self.expression(false)?;
                 if self.at_kw(Kw::In) {
-                    if matches!(expr, Expr::Array(_) | Expr::Object(_)) {
+                    if matches!(expr, Expr::Array(..) | Expr::Object(..)) {
                         let pattern = self.assignment_pattern(&mut expr)?;
                         self.advance();
                         return self.for_in_rest(ForInTarget::Destructure(pattern), false);
@@ -991,7 +991,7 @@ impl<'a> Parser<'a> {
                     return self.for_in_rest(ForInTarget::Target(expr), false);
                 }
                 if self.at(&Tok::Ident("of".into())) {
-                    if matches!(expr, Expr::Array(_) | Expr::Object(_)) {
+                    if matches!(expr, Expr::Array(..) | Expr::Object(..)) {
                         let pattern = self.assignment_pattern(&mut expr)?;
                         self.advance();
                         return self.for_in_rest(ForInTarget::Destructure(pattern), true);
@@ -1539,7 +1539,7 @@ impl<'a> Parser<'a> {
                 });
             }
             if let Some(op) = assignment_operator(punct) {
-                if op.is_none() && matches!(target, Expr::Array(_) | Expr::Object(_)) {
+                if op.is_none() && matches!(target, Expr::Array(..) | Expr::Object(..)) {
                     let pattern = self.assignment_pattern(&mut target)?;
                     self.advance();
                     let value = self.assignment(allow_in)?;
@@ -1587,7 +1587,10 @@ impl<'a> Parser<'a> {
                     Box::new(take_expr(value)),
                 ))
             }
-            Expr::Array(items) => {
+            Expr::Array(items, trailing_comma) => {
+                if *trailing_comma {
+                    return Err(self.syntax("a rest element cannot be followed by a comma"));
+                }
                 let mut elements = Vec::new();
                 let mut rest = None;
                 let count = items.len();
@@ -1603,7 +1606,10 @@ impl<'a> Parser<'a> {
                 }
                 Ok(Pattern::Array(elements, rest))
             }
-            Expr::Object(properties) => {
+            Expr::Object(properties, trailing_comma) => {
+                if *trailing_comma {
+                    return Err(self.syntax("a rest element cannot be followed by a comma"));
+                }
                 let mut pattern_properties = Vec::new();
                 let mut rest = None;
                 let count = properties.len();
@@ -2073,13 +2079,17 @@ impl<'a> Parser<'a> {
     fn array_literal(&mut self) -> PResult<Expr> {
         self.advance();
         let mut items = Vec::new();
+        // Set when the last element is a rest element followed by a comma.
+        let mut comma_after_rest = false;
         while !self.at_punct(P::RBracket) {
+            comma_after_rest = false;
             // A comma where an element belongs is an elision, which leaves a hole.
             if self.eat_punct(P::Comma) {
                 items.push(Expr::Hole);
                 continue;
             }
-            if self.eat_punct(P::Ellipsis) {
+            let rest = self.eat_punct(P::Ellipsis);
+            if rest {
                 items.push(Expr::Spread(Box::new(self.assignment(true)?)));
             } else {
                 items.push(self.assignment(true)?);
@@ -2087,9 +2097,10 @@ impl<'a> Parser<'a> {
             if !self.eat_punct(P::Comma) {
                 break;
             }
+            comma_after_rest = rest;
         }
         self.expect_punct(P::RBracket, "expected ']'")?;
-        Ok(Expr::Array(items))
+        Ok(Expr::Array(items, comma_after_rest))
     }
 
     /// A property name: an identifier or keyword, a string, a number, or `[expression]`.
@@ -2592,13 +2603,17 @@ impl<'a> Parser<'a> {
     fn object_literal(&mut self) -> PResult<Expr> {
         self.advance();
         let mut properties = Vec::new();
+        // Set when the last property is a rest property followed by a comma.
+        let mut comma_after_rest = false;
         while !self.at_punct(P::RBrace) {
+            comma_after_rest = false;
             if self.eat_punct(P::Ellipsis) {
                 let value = self.assignment(true)?;
                 properties.push((PropKey::Spread, value));
                 if !self.eat_punct(P::Comma) {
                     break;
                 }
+                comma_after_rest = true;
                 continue;
             }
             let pos = self.pos();
@@ -2729,7 +2744,7 @@ impl<'a> Parser<'a> {
             }
         }
         self.expect_punct(P::RBrace, "expected '}'")?;
-        Ok(Expr::Object(properties))
+        Ok(Expr::Object(properties, comma_after_rest))
     }
 }
 
@@ -2889,6 +2904,9 @@ mod tests {
             "for ([...x = 1] in o) {}",
             "for (let k = 1 in o) {}",
             "for (var [a] = [1] in o) {}",
+            "[...x,] = [];",
+            "({...x,} = {});",
+            "for ([...x,] of o) {}",
         ] {
             let error = parse(source).expect_err(source);
             assert_eq!(error.kind, SourceErrorKind::Syntax, "{source}");
@@ -2898,6 +2916,8 @@ mod tests {
             "({...x} = {});",
             "[...[a]] = [[]];",
             "for ([...x] in o) {}",
+            "[...x,];",
+            "({...x,});",
         ] {
             parse(source).expect(source);
         }

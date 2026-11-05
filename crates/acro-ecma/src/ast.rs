@@ -220,7 +220,9 @@ pub enum Expr {
         function: Rc<FunctionNode>,
     },
     Ident(Name, Pos),
-    Array(Vec<Expr>),
+    /// An array literal. The flag is set when its last element is a rest element followed by a comma,
+    /// which an expression allows and an assignment pattern does not.
+    Array(Vec<Expr>, bool),
     /// `...value` in an array literal or an argument list.
     Spread(Box<Expr>),
     /// `super(...args)`, which constructs the parent of a derived class.
@@ -231,7 +233,8 @@ pub enum Expr {
     NewTarget(Pos),
     /// An elision in an array literal, which creates a hole rather than an element.
     Hole,
-    Object(Vec<(PropKey, Expr)>),
+    /// An object literal. The flag is set for a trailing `...rest,`, as for `Array`.
+    Object(Vec<(PropKey, Expr)>, bool),
     Class(Box<ClassNode>),
     Function(Rc<FunctionNode>),
     Unary(UnaryOp, Box<Expr>),
@@ -295,9 +298,9 @@ impl Expr {
     /// by the parser.
     pub fn push_children<'a>(&'a self, out: &mut Vec<&'a Expr>) {
         match self {
-            Self::Array(items) | Self::Sequence(items) => out.extend(items.iter()),
+            Self::Array(items, _) | Self::Sequence(items) => out.extend(items.iter()),
             Self::RegExp(_) | Self::BigInt(_) => {}
-            Self::Object(properties) => {
+            Self::Object(properties, _) => {
                 for (key, value) in properties {
                     if let PropKey::Computed(key) = key {
                         out.push(key);
@@ -422,9 +425,9 @@ impl Expr {
             Self::InvokeStatic(callee) => take(callee),
             Self::DestructuringAssign { value, .. } => take(value),
             Self::Sloppy(literal) => take(literal),
-            Self::Array(items) | Self::Sequence(items) => items.iter_mut().for_each(take),
+            Self::Array(items, _) | Self::Sequence(items) => items.iter_mut().for_each(take),
             Self::RegExp(_) | Self::BigInt(_) => {}
-            Self::Object(properties) => {
+            Self::Object(properties, _) => {
                 for (key, value) in properties.iter_mut() {
                     if let PropKey::Computed(key) = key {
                         take(key);
