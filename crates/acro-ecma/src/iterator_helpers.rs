@@ -271,6 +271,70 @@ pub(crate) fn flat_map(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Val
     lazy(vm, this, args, FLAT_MAP)
 }
 
+/// Iterator.concat(...items): an iterator that yields the values of each item's iterator in turn.
+/// Each item must be an object with a callable @@iterator, which is read now. The iterators are
+/// made when the walk reaches them.
+pub(crate) fn concat(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    let items = new_array(vm)?;
+    for (index, &item) in args.iter().enumerate() {
+        if item.as_object().is_none() {
+            return Err(
+                vm.throw_error(ErrorKind::Type, "Iterator.concat argument is not an object")
+            );
+        }
+        let method = vm.get_named_uncached(item, names::ITERATOR)?;
+        if !vm.is_callable(method) {
+            return Err(vm.throw_error(ErrorKind::Type, "Iterator.concat argument is not iterable"));
+        }
+        let position = (index as u32) * 2;
+        set_slot(vm, items, position, item)?;
+        set_slot(vm, items, position + 1, method)?;
+    }
+    let record = new_record(vm, Value::UNDEFINED, Value::UNDEFINED)?;
+    set_slot(vm, record, KIND, Value::number(CONCAT))?;
+    set_slot(vm, record, CALLBACK, Value::object(items))?;
+    set_slot(vm, record, REMAINING, Value::number(args.len() as f64))?;
+    let proto = vm.realm.iterator_helper_proto;
+    make_object(vm, proto, record)
+}
+
+/// The next value of a concat iterator. Each item's iterator is opened when the walk reaches it,
+/// and an error from an iterator propagates without closing the others.
+fn concat_step(vm: &mut Vm, record: ObjRef) -> VmResult<Option<Value>> {
+    loop {
+        let inner = slot(vm, record, INNER)?;
+        if inner.is_nullish() {
+            let index = number_slot(vm, record, COUNTER)?;
+            if index >= number_slot(vm, record, REMAINING)? {
+                return Ok(None);
+            }
+            let items = slot(vm, record, CALLBACK)?
+                .as_object()
+                .ok_or(Exn::Internal("concat items"))?;
+            let position = (index as u32) * 2;
+            let item = slot(vm, items, position)?;
+            let method = slot(vm, items, position + 1)?;
+            set_slot(vm, record, COUNTER, Value::number(index + 1.0))?;
+            let iterator = vm.call_value(method, item, &[])?;
+            if iterator.as_object().is_none() {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Iterator.concat inner iterator is not an object",
+                ));
+            }
+            let next = next_method(vm, iterator)?;
+            set_slot(vm, record, INNER, iterator)?;
+            set_slot(vm, record, INNER_NEXT, next)?;
+            continue;
+        }
+        let inner_next = slot(vm, record, INNER_NEXT)?;
+        match step_value(vm, inner, inner_next)? {
+            Some(value) => return Ok(Some(value)),
+            None => set_slot(vm, record, INNER, Value::UNDEFINED)?,
+        }
+    }
+}
+
 /// The next value of a lazy helper, or `None` once it is done. An error ends the helper.
 fn helper_step(vm: &mut Vm, record: ObjRef) -> VmResult<Option<Value>> {
     let kind = number_slot(vm, record, KIND)?;
@@ -337,6 +401,9 @@ fn helper_step(vm: &mut Vm, record: ObjRef) -> VmResult<Option<Value>> {
     }
     if kind == WINDOWS {
         return window_step(vm, record, iterator, next);
+    }
+    if kind == CONCAT {
+        return concat_step(vm, record);
     }
     // flatMap: walk each inner iterator in turn, closing the outer one when an error leaves it.
     loop {
@@ -411,16 +478,31 @@ pub(crate) fn helper_return(vm: &mut Vm, this: Value) -> VmResult<Value> {
     if state == STATE_DONE {
         return iter_result(vm, Value::UNDEFINED, true);
     }
-    set_slot(vm, record, STATE, Value::number(STATE_DONE))?;
+    // A suspended helper closes as a resumption, so it is running while it closes and a
+    // re-entrant call throws. A helper that has not started has nothing to resume.
+    let suspended = state == STATE_YIELD;
+    let closing = if suspended { STATE_RUNNING } else { STATE_DONE };
+    set_slot(vm, record, STATE, Value::number(closing))?;
     let iterator = slot(vm, record, ITERATOR)?;
     let inner = slot(vm, record, INNER)?;
+    let closed = close_helper(vm, iterator, inner);
+    set_slot(vm, record, STATE, Value::number(STATE_DONE))?;
+    closed?;
+    iter_result(vm, Value::UNDEFINED, true)
+}
+
+/// Closes the inner iterator of a helper, then its outer iterator if it has one. An error from the
+/// inner close is the one that propagates, and it still closes the outer iterator.
+fn close_helper(vm: &mut Vm, iterator: Value, inner: Value) -> VmResult<()> {
     if !inner.is_nullish() {
         if let Err(error) = close_normal(vm, inner) {
             return Err(close_with_error(vm, iterator, error));
         }
     }
-    close_normal(vm, iterator)?;
-    iter_result(vm, Value::UNDEFINED, true)
+    if !iterator.is_undefined() {
+        close_normal(vm, iterator)?;
+    }
+    Ok(())
 }
 
 /// Iterator.prototype.reduce, toArray, forEach, some, every and find: walk the iterator now.
@@ -598,6 +680,7 @@ pub(crate) fn constructor_set(vm: &mut Vm, this: Value, value: Value) -> VmResul
 
 const CHUNKS: f64 = 5.0;
 const WINDOWS: f64 = 6.0;
+const CONCAT: f64 = 7.0;
 /// The mode of `windows`: a window is yielded only when it is full, or, with `allow-partial`, when
 /// the iterator never filled one.
 const ONLY_FULL: f64 = 0.0;

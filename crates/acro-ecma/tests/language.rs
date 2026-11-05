@@ -5879,3 +5879,13 @@ fn instanceof_consults_symbol_has_instance_and_the_intrinsic_is_ordinary() {
         "true false true true false function false false false [Symbol.hasInstance] 1 false TypeError TypeError"
     );
 }
+
+#[test]
+fn iterator_concat_yields_each_iterable_in_turn() {
+    assert_eq!(
+        text(
+            "var out = []; out.push(Iterator.concat([1, 2], new Set([3])).toArray().join()); out.push(Iterator.concat.length + ',' + Iterator.concat.name); try { Iterator.concat('ab'); } catch (e) { out.push(e.constructor.name); } out.join(' | ');"
+        ),
+        "1,2,3 | 0,concat | TypeError"
+    );
+}
