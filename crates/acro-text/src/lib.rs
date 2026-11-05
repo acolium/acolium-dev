@@ -7,11 +7,14 @@ use std::sync::Arc;
 use unicode_general_category::{GeneralCategory, get_general_category};
 use unicode_segmentation::UnicodeSegmentation;
 
+mod unicode_combining_class_data;
 mod unicode_full_size_kana_data;
 mod unicode_full_width_data;
 mod unicode_lowercase_data;
 mod unicode_titlecase_data;
 mod unicode_uppercase_data;
+
+pub use unicode_combining_class_data::is_unicode_17_combining_class_230;
 
 const TEXT_TRANSFORM_CHECKPOINT_GRAPHEMES: usize = 64;
 pub const MAX_RENDERED_TEXT_BYTES_PER_RESOURCE: usize = 4 * 1024 * 1024;
