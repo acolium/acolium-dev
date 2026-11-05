@@ -2699,6 +2699,39 @@ impl Compiler<'_> {
                     // A declared binding cannot be deleted; an undeclared global can, except
                     // for the non-configurable globals the compiler folds into constants.
                     let foldable = matches!(&**name, "undefined" | "NaN" | "Infinity");
+                    let scopes = self.with_scopes_for(name);
+                    if !scopes.is_empty() {
+                        // The first `with` object that has the name loses it.
+                        let object = self.temp(*pos)?;
+                        let mut hits = Vec::new();
+                        for scope in &scopes {
+                            self.load_binding_raw(scope, *pos)?;
+                            self.emit(Instr::Star(object));
+                            let slot = self.name_slot(name, *pos)?;
+                            self.emit(Instr::WithHas { object, name: slot });
+                            let miss = self.emit(Instr::JumpIfFalse(0));
+                            let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
+                            let constant = self.string_constant(&units, *pos)?;
+                            self.emit(Instr::LdaConst(constant));
+                            self.emit(Instr::DeleteKeyed(object));
+                            hits.push(self.emit(Instr::Jump(0)));
+                            let next = self.pc();
+                            self.patch(miss, next);
+                        }
+                        // No `with` object has the name, so the binding decides, as without `with`.
+                        if !foldable && matches!(self.resolve(name, *pos)?, Resolved::Global) {
+                            let slot = self.name_slot(name, *pos)?;
+                            self.emit(Instr::DeleteGlobal { name: slot });
+                        } else {
+                            self.emit(Instr::LdaFalse);
+                        }
+                        let end = self.pc();
+                        for hit in hits {
+                            self.patch(hit, end);
+                        }
+                        self.release(object);
+                        return Ok(());
+                    }
                     if !foldable && matches!(self.resolve(name, *pos)?, Resolved::Global) {
                         let name = self.name_slot(name, *pos)?;
                         self.emit(Instr::DeleteGlobal { name });

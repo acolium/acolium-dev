@@ -5546,3 +5546,21 @@ fn strict_code_may_not_bind_or_assign_eval_or_arguments() {
     assert_eq!(text("var eval; ({ eval } = { eval: 3 }); eval"), "3");
     assert_eq!(text("\"use strict\"; var x = eval; typeof x"), "function");
 }
+
+#[test]
+fn delete_inside_with_removes_the_object_property_first() {
+    assert_eq!(
+        text("var o = { p3: 3 }; var r; with (o) { r = delete p3 } [r, o.p3, typeof o.p3].join()"),
+        "true,,undefined"
+    );
+    assert_eq!(
+        text(
+            "this.p3 = 3; var o = { p3: 3 }; var r; with (o) { r = delete p3 } [r, o.p3, p3].join()"
+        ),
+        "true,,3"
+    );
+    assert_eq!(
+        text("var q = 1; var o = {}; var r; with (o) { r = delete q } [r, q].join()"),
+        "false,1"
+    );
+}
