@@ -6434,3 +6434,25 @@ fn compound_assignment_converts_the_key_once_after_the_nullish_check() {
         "1,3,true"
     );
 }
+
+#[test]
+fn compound_and_update_inside_with_write_to_the_object_that_the_read_chose() {
+    assert_eq!(
+        text(
+            "function f() { var x = 0; var scope = { get x() { delete this.x; return 2; } }; with (scope) { x *= 3; } return [scope.x, x].join(','); } f()"
+        ),
+        "6,0"
+    );
+    assert_eq!(
+        text(
+            "function f() { var x = 0; var scope = { get x() { delete this.x; return 2; } }; with (scope) { x++; } return [scope.x, x].join(','); } f()"
+        ),
+        "3,0"
+    );
+    assert_eq!(
+        text(
+            "function f() { var x = 1; var scope = { x: 5 }; with (scope) { x += 2; } return [scope.x, x].join(','); } f()"
+        ),
+        "7,1"
+    );
+}

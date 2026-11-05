@@ -1937,6 +1937,92 @@ impl Compiler<'_> {
         Ok(())
     }
 
+    /// Loads `name` for a read that a write to the same name follows, as in `x += y` and `x++`.
+    /// Inside a `with` statement the object that supplies the name is chosen here and returned, so
+    /// the write goes to that object even when the read removes the name, as a Reference does.
+    pub(super) fn load_reference(&mut self, name: &str, pos: Pos) -> CResult<Option<Reg>> {
+        let scopes = self.with_scopes_for(name);
+        if scopes.is_empty() {
+            self.load_name_static(name, pos)?;
+            return Ok(None);
+        }
+        let object = self.temp(pos)?;
+        self.emit(Instr::LdaUndefined);
+        self.emit(Instr::Star(object));
+        let slot = self.name_slot(name, pos)?;
+        let mut hits = Vec::new();
+        for scope in &scopes {
+            self.load_binding_raw(scope, pos)?;
+            let holder = self.temp(pos)?;
+            self.emit(Instr::Star(holder));
+            self.emit(Instr::WithHas {
+                object: holder,
+                name: slot,
+            });
+            let miss = self.emit(Instr::JumpIfFalse(0));
+            self.emit(Instr::Ldar(holder));
+            self.emit(Instr::Star(object));
+            hits.push(self.emit(Instr::Jump(0)));
+            let next = self.pc();
+            self.patch(miss, next);
+            self.release(holder);
+        }
+        // `object` is undefined when no `with` object has the name.
+        let chain_end = self.pc();
+        for hit in hits {
+            self.patch(hit, chain_end);
+        }
+        self.emit(Instr::Ldar(object));
+        let found = self.emit(Instr::JumpIfNotNullish(0));
+        self.load_name_static(name, pos)?;
+        let done = self.emit(Instr::Jump(0));
+        let found_pc = self.pc();
+        self.patch(found, found_pc);
+        let ic = self.ic(pos)?;
+        self.emit(Instr::GetNamed {
+            obj: object,
+            name: slot,
+            ic,
+        });
+        let end = self.pc();
+        self.patch(done, end);
+        Ok(Some(object))
+    }
+
+    /// Stores the accumulator into `name` for a write that follows `load_reference`. The object
+    /// that the read chose takes the write when there is one.
+    pub(super) fn store_reference(
+        &mut self,
+        name: &str,
+        pos: Pos,
+        object: Option<Reg>,
+    ) -> CResult<()> {
+        let Some(object) = object else {
+            return self.store_name(name, pos, false);
+        };
+        let value = self.temp(pos)?;
+        self.emit(Instr::Star(value));
+        self.emit(Instr::Ldar(object));
+        let found = self.emit(Instr::JumpIfNotNullish(0));
+        self.emit(Instr::Ldar(value));
+        self.store_name_static(name, pos, false)?;
+        let done = self.emit(Instr::Jump(0));
+        let found_pc = self.pc();
+        self.patch(found, found_pc);
+        let slot = self.name_slot(name, pos)?;
+        let ic = self.ic(pos)?;
+        self.emit(Instr::Ldar(value));
+        self.emit(Instr::SetNamed {
+            obj: object,
+            name: slot,
+            ic,
+        });
+        let end = self.pc();
+        self.patch(done, end);
+        self.release(value);
+        Ok(())
+    }
+
     /// Loads a binding without its temporal dead zone check, to test whether it is initialized.
     pub(super) fn load_binding_raw(&mut self, name: &str, pos: Pos) -> CResult<()> {
         match self.resolve(name, pos)? {
@@ -2801,7 +2887,9 @@ impl Compiler<'_> {
                 }
                 self.release(mark);
             }
-            Expr::Ident(name, pos) if prefix || !value_needed => {
+            Expr::Ident(name, pos)
+                if (prefix || !value_needed) && self.with_scopes_for(name).is_empty() =>
+            {
                 let writable_local = matches!(
                     self.binding_kind(name),
                     Some(BindingKind::Var | BindingKind::Let)
@@ -2826,18 +2914,21 @@ impl Compiler<'_> {
                 }
             }
             Expr::Ident(name, pos) => {
-                self.load_name(name, *pos)?;
+                let object = self.load_reference(name, *pos)?;
                 self.emit(Instr::ToNumeric);
                 if prefix {
                     self.emit(step);
-                    self.store_name(name, *pos, false)?;
+                    self.store_reference(name, *pos, object)?;
                 } else {
                     let old = self.temp(*pos)?;
                     self.emit(Instr::Star(old));
                     self.emit(step);
-                    self.store_name(name, *pos, false)?;
+                    self.store_reference(name, *pos, object)?;
                     self.emit(Instr::Ldar(old));
                     self.release(old);
+                }
+                if let Some(object) = object {
+                    self.release(object);
                 }
             }
             Expr::Member(object, name) => {
@@ -2965,6 +3056,20 @@ impl Compiler<'_> {
                 self.release(mark);
             }
             Expr::Ident(name, pos) => {
+                if let (Some(op), false) = (op, self.with_scopes_for(name).is_empty()) {
+                    // Inside `with`, the read chooses the object that the write updates.
+                    let object = self.load_reference(name, *pos)?;
+                    let left = self.temp(*pos)?;
+                    self.emit(Instr::Star(left));
+                    self.expr(value)?;
+                    self.emit(binary_instr(op, left));
+                    self.store_reference(name, *pos, object)?;
+                    self.release(left);
+                    if let Some(object) = object {
+                        self.release(object);
+                    }
+                    return Ok(());
+                }
                 if let Some(op) = op {
                     let (left, temp) = self.operand(target, &[value])?;
                     self.expr(value)?;
