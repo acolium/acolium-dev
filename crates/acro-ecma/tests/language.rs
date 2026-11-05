@@ -318,8 +318,8 @@ fn bound_functions_prepend_arguments_and_fix_this() {
         "function:1"
     );
     assert_eq!(
-        thrown("var B = (function () {}).bind(null); new B()").0,
-        "TypeError"
+        text("var B = (function () {}).bind(null); typeof new B()"),
+        "object"
     );
     assert_eq!(thrown("Function.prototype.bind.call({})").0, "TypeError");
 }
@@ -5847,5 +5847,15 @@ C2.all(bad).catch(function (e) { out.push('close-keep ' + e); });"#,
         Completion::String(
             "wr true | wr-nonctor TypeError | try-nonobj TypeError | wr-val 3 | try 5 | try-rej e | close-keep bad promise resolve".into()
         )
+    );
+}
+
+#[test]
+fn bound_functions_are_constructors_when_their_target_is() {
+    assert_eq!(
+        text(
+            "var bound = (function () {}).bind(); Object.defineProperty(bound, 'prototype', { get: function () { throw new Error('getter'); } }); var r = []; try { Reflect.construct(Promise, [function () {}], bound); } catch (e) { r.push(e.constructor.name + ':' + e.message); } var F = function (a) { this.a = a; }; var B = F.bind(null, 7); r.push((new B()).a); try { Reflect.construct(function () {}, [], (() => 1).bind(null)); } catch (e) { r.push(e.constructor.name); } r.join(' ');"
+        ),
+        "Error:getter 7 TypeError"
     );
 }

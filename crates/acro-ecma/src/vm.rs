@@ -1039,6 +1039,15 @@ impl Vm {
                 .is_some_and(|code| !code.is_arrow && !code.is_generator && !code.is_async),
             Ok(Kind::Native(id)) => crate::builtins::is_constructible_id(id),
             Ok(Kind::Proxy { target, .. }) => self.is_constructor(Value::object(ObjRef(target))),
+            Ok(Kind::Bound { data }) => {
+                let Ok(record) = self.heap.object(ObjRef(data)).copied() else {
+                    return false;
+                };
+                matches!(
+                    self.heap.element(&record, 0),
+                    Ok(Some(target)) if self.is_constructor(target)
+                )
+            }
             _ => false,
         }
     }
@@ -1114,6 +1123,16 @@ impl Vm {
             .ok_or(Exn::Internal("constructor object"))?;
         let kind = self.heap.object(object)?.kind;
         match kind {
+            Kind::Bound { data } => {
+                let (target, _, mut args) = self.bound_parts(data)?;
+                args.extend_from_slice(&self.stack[window + 1..window + 1 + argc]);
+                let new_target = if new_target == callee {
+                    target
+                } else {
+                    new_target
+                };
+                self.construct_with_target(target, &args, new_target)
+            }
             Kind::Proxy { .. } => {
                 let args = self.stack[window + 1..window + 1 + argc].to_vec();
                 crate::proxy::construct(self, object, &args, new_target)
@@ -2682,9 +2701,18 @@ impl Vm {
             }
             Kind::Bound { data } => {
                 if construct {
-                    return Err(
-                        self.throw_error(ErrorKind::Type, "bound functions cannot be constructed")
-                    );
+                    // `new` on a bound function makes its target the new.target.
+                    let (target, _, mut args) = self.bound_parts(data)?;
+                    args.try_reserve(argc).map_err(|_| Exn::OutOfMemory)?;
+                    for index in 0..argc {
+                        args.push(
+                            self.stack
+                                .get(window + 1 + index)
+                                .copied()
+                                .unwrap_or(Value::UNDEFINED),
+                        );
+                    }
+                    return self.construct_with_target(target, &args, target).map(Some);
                 }
                 let (target, bound_this, mut args) = self.bound_parts(data)?;
                 args.try_reserve(argc).map_err(|_| Exn::OutOfMemory)?;
