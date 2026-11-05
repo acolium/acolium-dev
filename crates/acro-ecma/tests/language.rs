@@ -5379,3 +5379,13 @@ fn for_await_closes_its_async_iterator_on_early_exit() {
         Completion::String("1,ret1,ret2,boom1,body,end".into())
     );
 }
+
+#[test]
+fn anonymous_functions_and_classes_take_their_binding_names() {
+    assert_eq!(
+        text(
+            "var f; [f = function () {}] = []; var g; ({ g = () => 1 } = {}); var h = class {}; var k; k = class {}; var m; [m = class { static s() {} }] = []; [f.name, g.name, h.name, k.name, m.name, m.s.name].join()"
+        ),
+        "f,g,h,k,m,s"
+    );
+}

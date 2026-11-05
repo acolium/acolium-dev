@@ -167,6 +167,12 @@ impl Compiler<'_> {
     /// then the static initializer, which runs last. Class code is strict. The value is the
     /// constructor.
     fn class(&mut self, class: &ClassNode) -> CResult<()> {
+        self.class_named(class, None)
+    }
+
+    /// A class whose name, when it has none of its own, is `name`: an anonymous class takes the
+    /// name of the binding it initializes.
+    fn class_named(&mut self, class: &ClassNode, name: Option<Rc<[u16]>>) -> CResult<()> {
         let constructor_function = class
             .members
             .iter()
@@ -267,7 +273,7 @@ impl Compiler<'_> {
             self.expr(heritage)?;
             self.emit(Instr::Star(parent));
         }
-        self.function_closure(&constructor_function, true, derived)?;
+        self.function_closure_named(&constructor_function, true, derived, name)?;
         self.emit(Instr::Star(constructor));
         let prototype_units: Rc<[u16]> = "prototype".encode_utf16().collect::<Vec<u16>>().into();
         let constant = self.string_constant(&prototype_units, ORIGIN)?;
@@ -710,7 +716,11 @@ impl Compiler<'_> {
                 self.emit(Instr::LdaUndefined);
                 self.emit(Instr::StrictEq(kept));
                 let keep = self.emit(Instr::JumpIfFalse(0));
-                self.expr(value)?;
+                // An anonymous function takes the name of the binding it initializes.
+                match &**target {
+                    Pattern::Name(name, _) => self.named_expr(value, name)?,
+                    _ => self.expr(value)?,
+                }
                 let done = self.emit(Instr::Jump(0));
                 let keep_pc = self.pc();
                 self.patch(keep, keep_pc);
@@ -896,6 +906,10 @@ impl Compiler<'_> {
             Expr::Function(function) if function.name.is_none() => {
                 let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
                 self.function_closure_named(function, false, false, Some(units))
+            }
+            Expr::Class(class) if class.name.is_none() => {
+                let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
+                self.class_named(class, Some(units))
             }
             _ => self.expr(value),
         }
