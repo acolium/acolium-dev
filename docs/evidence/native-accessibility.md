@@ -19,6 +19,9 @@ Bounds come from retained link and box hit regions, apply the bounded clip-conte
 - `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh`: first attempt reached strict Clippy but failed on a test-only `unnecessary_get_then_check` lint; after correction, the rerun exited 0. The successful run included 304/304 `interactive_demo` tests, 2/2 `native_render` tests, workspace checks/tests/doctests and strict Clippy. It ran before the ID-pruning correction.
 - After the ID-pruning correction, `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo clippy --locked -p acro-platform-macos --all-targets -- -D warnings` exited 0.
 - `cargo fmt --all -- --check`, `git diff --check`, and the local no-hosted-CI guard passed on the committed source tree.
+- For bounded text-value replacement, `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo test --locked -p acro-platform-macos --lib native_set_value_action_submits_ordered_value_chunks_to_the_page_queue -- --nocapture` passed 1/1. The test dispatches an AccessKit SetValue request through `NativeApplication`'s current-tree and payload checks into a handler backed by the production `BrowserTaskQueue`, then checks target, commit ID, chunk sequence and reconstructed value. It does not run the interactive demo's `PageWorker`; the source-bound CUA observation below verifies that application path.
+- On the same source tree, `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo test --locked -p acro-platform-macos --all-targets` exited 0 with 71 library tests, 304 `interactive_demo` tests and 2 `native_render` tests passed; one live HTTPS test was ignored.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0, including workspace checks, tests, doctests, examples, strict Clippy and the no-hosted-CI guard. The pointer-focus replay test passed in this suite. No accessibility-specific performance benchmark was run.
 
 ## Scope and limits
 

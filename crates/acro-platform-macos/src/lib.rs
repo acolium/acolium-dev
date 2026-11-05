@@ -1311,13 +1311,20 @@ mod macos {
 
     #[cfg(test)]
     mod tests {
-        use accesskit::{Action, ActionData, ActionRequest, TreeId};
-        use acro_foundation::INLINE_TEXT_INPUT_CAPACITY_BYTES;
-        use acro_geometry::{Point, Size};
+        use accesskit::{Action, ActionData, ActionRequest, NodeId as AccessNodeId, TreeId};
+        use acro_browser::{
+            BrowserTaskEvent, BrowserTaskPopOutcome, BrowserTaskPushOutcome, BrowserTaskQueue,
+            NavigationController,
+        };
+        use acro_foundation::{Cursor as PointerCursor, INLINE_TEXT_INPUT_CAPACITY_BYTES, NodeId};
+        use acro_geometry::{CornerMask, CornerRadius, Point, Rect, Size};
+        use acro_interaction::{AccessibilitySnapshot, accessibility_snapshot};
+        use acro_paint::{DisplayList, HitTestItem, NO_CLIP_CONTEXT_ID};
         use acro_platform::{
             ApplicationHandler as AcroApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent,
             PointerButton, SurfaceMetrics, WindowId,
         };
+        use acro_scene::Scene;
         use std::io::Cursor;
         use std::process::{Command, Stdio};
         use std::sync::mpsc::TryRecvError;
@@ -1341,6 +1348,39 @@ mod macos {
         #[derive(Default)]
         struct WakeRecorder {
             wake_count: usize,
+        }
+
+        struct SetValueQueueHandler {
+            snapshot: AccessibilitySnapshot,
+            target: NodeId,
+            queue: BrowserTaskQueue,
+        }
+
+        impl AcroApplicationHandler for SetValueQueueHandler {
+            fn event(&mut self, _event: PlatformEvent) {}
+        }
+
+        impl MacWindowHandler for SetValueQueueHandler {
+            fn window_created(&mut self, _window: Arc<super::Window>) {}
+
+            fn accessibility_snapshot(&self) -> Option<(u64, AccessibilitySnapshot)> {
+                Some((1, self.snapshot.clone()))
+            }
+
+            fn accessibility_action_supported(&self, target: NodeId, action: Action) -> bool {
+                target == self.target && action == Action::SetValue
+            }
+
+            fn accessibility_set_value(
+                &mut self,
+                target: NodeId,
+                value: &str,
+                commit_id: u64,
+            ) -> bool {
+                target == self.target
+                    && self.queue.push_text_input_value(target, value, commit_id)
+                        == BrowserTaskPushOutcome::Queued
+            }
         }
 
         #[derive(Default)]
@@ -1616,6 +1656,105 @@ mod macos {
                 )),
                 None
             );
+        }
+
+        #[test]
+        fn native_set_value_action_submits_ordered_value_chunks_to_the_page_queue() {
+            let document = acro_html::parse(
+                "<html><body><input id='value-target' type='text' value='Current value'></body></html>",
+            )
+            .expect("fixture parses");
+            let target = document
+                .node_ids()
+                .find(|node| {
+                    matches!(
+                        document.node(*node).map(|node| node.kind()),
+                        Some(acro_dom::NodeKind::Element(element))
+                            if element.tag_name.eq_ignore_ascii_case("input")
+                                && element.attributes.iter().any(|attribute| {
+                                    attribute.name.eq_ignore_ascii_case("id")
+                                        && attribute.value.as_ref() == "value-target"
+                                })
+                    )
+                })
+                .expect("fixture text input exists");
+            let mut scene = Scene::default();
+            scene.replace(&DisplayList {
+                hit_test_items: vec![HitTestItem::Box {
+                    node: target,
+                    rect: Rect::new(0.0, 0.0, 160.0, 24.0),
+                    clip_rect: None,
+                    clip_context_id: NO_CLIP_CONTEXT_ID,
+                    border_radii: [CornerRadius::default(); 4],
+                    border_radius_corners: CornerMask::ALL,
+                    cursor: PointerCursor::Default,
+                    pointer_enabled: true,
+                }],
+                ..DisplayList::default()
+            });
+            let snapshot = accessibility_snapshot(&scene, &document, None);
+            assert_eq!(snapshot.items().len(), 1);
+            assert_eq!(snapshot.items()[0].node, target);
+
+            let generation = NavigationController::new("fixture://local").current_generation();
+            let mut handler = SetValueQueueHandler {
+                snapshot,
+                target,
+                queue: BrowserTaskQueue::new(generation),
+            };
+            let mut application = NativeApplication {
+                handler: &mut handler,
+                window: None,
+                accessibility: NativeAccessibilityState::default(),
+                pending_resize: None,
+                pointer_position: NativePointerPosition::default(),
+                pressed_modifiers: PressedModifiers::default(),
+                cursor_style: CursorStyle::Default,
+                ime_allowed: false,
+                window_error: None,
+                pointer_diagnostics: false,
+                next_text_input_commit_id: 41,
+                input_revision: 0,
+                primary_pointer_down: false,
+                clipboard_paste_worker: None,
+            };
+            let value = "replacement".repeat(30);
+            let request = ActionRequest {
+                action: Action::SetValue,
+                target_tree: TreeId::ROOT,
+                target_node: AccessNodeId(2),
+                data: Some(ActionData::Value(value.clone().into())),
+            };
+
+            assert!(application.dispatch_accessibility_action(&request));
+            drop(application);
+
+            let expected_chunks = value.len().div_ceil(INLINE_TEXT_INPUT_CAPACITY_BYTES);
+            assert!(expected_chunks > 1);
+            let mut reconstructed = String::new();
+            for expected_index in 0..expected_chunks {
+                let BrowserTaskPopOutcome::Task(task) = handler.queue.pop(generation) else {
+                    panic!("all replacement chunks reach the page queue");
+                };
+                assert_eq!(task.generation(), generation);
+                let BrowserTaskEvent::SetTextInputValue {
+                    target: actual_target,
+                    text,
+                    commit_id,
+                    chunk_index,
+                    chunk_count,
+                } = task.event()
+                else {
+                    panic!("the native value action submits only replacement tasks");
+                };
+                assert_eq!(actual_target, target);
+                assert_eq!(commit_id, 41);
+                assert_eq!(usize::from(chunk_index), expected_index);
+                assert_eq!(usize::from(chunk_count), expected_chunks);
+                reconstructed.push_str(text.as_str());
+            }
+            assert_eq!(reconstructed, value);
+            assert_eq!(handler.queue.pop(generation), BrowserTaskPopOutcome::Empty);
         }
 
         #[test]
