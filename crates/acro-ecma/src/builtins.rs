@@ -2167,6 +2167,13 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     let regexp_proto = b.object(object_proto)?;
     let regexp_ctor = b.constructor(global, "RegExp", Native::RegExpCtor, regexp_proto)?;
     b.method(regexp_ctor, "escape", Native::RegExpEscape)?;
+    b.accessor_under(
+        regexp_ctor,
+        names::SPECIES,
+        "[Symbol.species]",
+        Native::ArrayGetSpecies,
+        None,
+    )?;
     b.method(regexp_proto, "exec", Native::RegExpExec)?;
     b.method(regexp_proto, "test", Native::RegExpTest)?;
     b.method(regexp_proto, "toString", Native::RegExpToString)?;

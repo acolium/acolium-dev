@@ -6601,6 +6601,18 @@ fn group_repeats_past_the_depth_limit_throw_instead_of_failing_silently() {
 }
 
 #[test]
+fn regexp_constructor_reads_regexp_like_objects_and_braced_quantifiers() {
+    assert_eq!(
+        text(
+            "var o = { [Symbol.match]: true, source: 'a+', flags: 'g' }; var r = new RegExp(o); String(r.source + '|' + r.flags)"
+        ),
+        "a+|g"
+    );
+    assert_eq!(text("String(/x{/.test('x{'))"), "true");
+    assert_eq!(thrown("new RegExp('x{1}{1,}')").0, "SyntaxError");
+}
+
+#[test]
 fn regexp_escape_follows_the_syntax_and_whitespace_rules() {
     assert_eq!(text("RegExp.escape('.a1 \\t-_')"), "\\.a1\\x20\\t\\x2d_");
     assert_eq!(text("RegExp.escape('1a')"), "\\x31a");

@@ -141,6 +141,18 @@ pub fn constructor(vm: &mut Vm, args: &[Value], proto: ObjRef) -> VmResult<Value
         let flags = string_of(vm, &flag_units)?;
         return create(vm, source, flags, proto);
     }
+    if is_regexp(vm, pattern)? {
+        // A RegExp-like object supplies its `source`, and its `flags` when none are passed.
+        let source_atom = vm.heap.intern_str("source")?;
+        let source = vm.get_named_uncached(pattern, source_atom)?;
+        let flags = if flags.is_undefined() {
+            let flags_atom = vm.heap.intern_str("flags")?;
+            vm.get_named_uncached(pattern, flags_atom)?
+        } else {
+            flags
+        };
+        return create(vm, source, flags, proto);
+    }
     create(vm, pattern, flags, proto)
 }
 
@@ -365,7 +377,7 @@ fn escaped_source(source: &[u16]) -> Vec<u16> {
 pub fn source(vm: &mut Vm, this: Value) -> VmResult<Value> {
     let index = match entry_of(vm, this)? {
         Some(index) => index,
-        None if this.as_object().is_some() => {
+        None if this == Value::object(vm.realm.regexp_proto) => {
             return string_of(vm, &"(?:)".encode_utf16().collect::<Vec<_>>());
         }
         None => {
