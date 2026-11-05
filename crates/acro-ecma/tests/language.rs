@@ -6569,6 +6569,27 @@ fn repeats_of_one_character_match_long_inputs_and_backtrack() {
 }
 
 #[test]
+fn regexp_modifiers_change_flags_for_their_group_only() {
+    assert_eq!(text("String(/(?i:a)b/.test('AB'))"), "false");
+    assert_eq!(text("String(/(?i:a)b/.test('Ab'))"), "true");
+    assert_eq!(text("String(/a(?-i:b)/i.test('AB'))"), "false");
+    assert_eq!(text("String(/a(?-i:b)/i.test('Ab'))"), "true");
+    assert_eq!(text("String(/(?s:.)/.test('\\n'))"), "true");
+    assert_eq!(text("String(/(?-s:.)/s.test('\\n'))"), "false");
+    assert_eq!(text("String(/(?m:^b)/.test('a\\nb'))"), "true");
+    assert_eq!(text("String(/(?i:a)|B/.test('B'))"), "true");
+    assert_eq!(thrown("new RegExp('(?ii:)')").0, "SyntaxError");
+    assert_eq!(thrown("new RegExp('(?i-i:)')").0, "SyntaxError");
+}
+
+#[test]
+fn word_characters_fold_long_s_and_kelvin_under_iu() {
+    assert_eq!(text("String(/\\w/iu.test('\\u017f'))"), "true");
+    assert_eq!(text("String(/\\W/iu.test('\\u212a'))"), "false");
+    assert_eq!(text("String(/\\bs\\b/iu.test('\\u017f'))"), "true");
+}
+
+#[test]
 fn regexp_escape_follows_the_syntax_and_whitespace_rules() {
     assert_eq!(text("RegExp.escape('.a1 \\t-_')"), "\\.a1\\x20\\t\\x2d_");
     assert_eq!(text("RegExp.escape('1a')"), "\\x31a");

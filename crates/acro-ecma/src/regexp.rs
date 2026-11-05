@@ -177,6 +177,14 @@ enum Node {
         negated: bool,
         body: Box<Node>,
     },
+    /// A group that turns the modifiers `i`, `m` and `s` on or off for its body, as in `(?i-s:a)`.
+    /// A modifier the group leaves alone is `None`.
+    Modified {
+        ignore_case: Option<bool>,
+        multiline: Option<bool>,
+        dot_all: Option<bool>,
+        body: Box<Node>,
+    },
     BackRef(usize),
     /// A reference by name, resolved once the whole pattern is parsed.
     NamedRef(String),
@@ -317,9 +325,10 @@ fn resolve_names(node: &mut Node, names: &[(String, Vec<usize>)]) -> Result<(), 
             *node = Node::NamedBackRef(indices);
             Ok(())
         }
-        Node::Group { body, .. } | Node::Look { body, .. } | Node::Repeat { body, .. } => {
-            resolve_names(body, names)
-        }
+        Node::Group { body, .. }
+        | Node::Look { body, .. }
+        | Node::Repeat { body, .. }
+        | Node::Modified { body, .. } => resolve_names(body, names),
         Node::Seq(nodes) | Node::Alt(nodes) => {
             for child in nodes {
                 resolve_names(child, names)?;
@@ -574,6 +583,55 @@ impl Parser<'_> {
         }
     }
 
+    /// Reads a modifier group after `(?`, as in `(?i-s:`: the modifiers to turn on, then `-` and the
+    /// modifiers to turn off. Each modifier appears at most once, and none is both turned on and
+    /// off.
+    fn modifier_group(&mut self) -> Result<Node, String> {
+        // The modifiers are `i`, `m` and `s`, in that order.
+        let mut on = [false; 3];
+        let mut off = [false; 3];
+        let mut removing = false;
+        loop {
+            if self.eat('-') {
+                if removing {
+                    return Err("Invalid regular expression modifiers".to_string());
+                }
+                removing = true;
+                continue;
+            }
+            let index = match self.peek() {
+                Some(0x69) => 0,
+                Some(0x6D) => 1,
+                Some(0x73) => 2,
+                _ => break,
+            };
+            self.pos += 1;
+            let slot = if removing {
+                &mut off[index]
+            } else {
+                &mut on[index]
+            };
+            if *slot {
+                return Err("Repeated regular expression modifier".to_string());
+            }
+            *slot = true;
+        }
+        if !self.eat(':') {
+            return Err("Invalid group".to_string());
+        }
+        if on.iter().zip(&off).any(|(on, off)| *on && *off) {
+            return Err("A regular expression modifier is both turned on and off".to_string());
+        }
+        let body = self.disjunction()?;
+        self.expect_close()?;
+        Ok(Node::Modified {
+            ignore_case: change(on[0], off[0]),
+            multiline: change(on[1], off[1]),
+            dot_all: change(on[2], off[2]),
+            body: Box::new(body),
+        })
+    }
+
     fn group(&mut self) -> Result<Node, String> {
         if self.eat('?') {
             if self.eat(':') {
@@ -600,6 +658,9 @@ impl Parser<'_> {
                     index,
                     body: Box::new(body),
                 });
+            }
+            if matches!(self.peek(), Some(0x69 | 0x6D | 0x73 | 0x2D)) {
+                return self.modifier_group();
             }
             return Err("Invalid group".to_string());
         }
@@ -1146,6 +1207,32 @@ fn is_word(value: u32) -> bool {
     matches!(value, 0x30..=0x39 | 0x41..=0x5A | 0x61..=0x7A | 0x5F)
 }
 
+/// Whether `value` is a word character for `\w` and `\b`. When `folds` is set (`i` with `u` or `v`),
+/// U+017F and U+212A are too, since their simple case folding is an ASCII letter.
+fn is_word_char(value: u32, folds: bool) -> bool {
+    is_word(value) || (folds && matches!(value, 0x017F | 0x212A))
+}
+
+/// The simple case folding of a lower-case character whose folding is another lower-case letter,
+/// such as U+017F (LATIN SMALL LETTER LONG S), which folds to `s`. Its lower case is itself, so
+/// these need a table in unicode mode.
+fn simple_fold_exception(value: u32) -> Option<u32> {
+    Some(match value {
+        0x0345 | 0x1FBE => 0x03B9,
+        0x017F => 0x0073,
+        0x03C2 => 0x03C3,
+        0x03D0 => 0x03B2,
+        0x03D1 => 0x03B8,
+        0x03D5 => 0x03C6,
+        0x03D6 => 0x03C0,
+        0x03F0 => 0x03BA,
+        0x03F1 => 0x03C1,
+        0x03F5 => 0x03B5,
+        0x1E9B => 0x1E61,
+        _ => return None,
+    })
+}
+
 /// The canonical form of a character for case-insensitive comparison: its upper case when that
 /// is a single character.
 fn canonicalize(value: u32, unicode: bool) -> u32 {
@@ -1153,6 +1240,9 @@ fn canonicalize(value: u32, unicode: bool) -> u32 {
         return value;
     };
     if unicode {
+        if let Some(folded) = simple_fold_exception(value) {
+            return folded;
+        }
         let mut lower = character.to_lowercase();
         if let (Some(mapped), None) = (lower.next(), lower.next()) {
             return u32::from(mapped);
@@ -1224,7 +1314,8 @@ impl Matcher<'_> {
 
     /// Whether one of `items` matches `value`, under case folding when the flag is set.
     fn items_match(&self, items: &[SetItem], value: u32) -> bool {
-        let direct = items.iter().any(|item| item_matches(*item, value));
+        let folds = self.flags.full_unicode() && self.flags.ignore_case;
+        let direct = items.iter().any(|item| item_matches(*item, value, folds));
         let folded = self.flags.ignore_case
             && char::from_u32(value).is_some_and(|character| {
                 character
@@ -1233,7 +1324,7 @@ impl Matcher<'_> {
                     .any(|variant| {
                         items
                             .iter()
-                            .any(|item| item_matches(*item, u32::from(variant)))
+                            .any(|item| item_matches(*item, u32::from(variant), folds))
                     })
             });
         direct || folded
@@ -1342,8 +1433,13 @@ impl Matcher<'_> {
                 at_end && next(self, pos)
             }
             Node::WordBoundary(negated) => {
-                let before = self.read_before(pos).is_some_and(is_word);
-                let after = self.read(pos).is_some_and(|(value, _)| is_word(value));
+                let folds = self.flags.full_unicode() && self.flags.ignore_case;
+                let before = self
+                    .read_before(pos)
+                    .is_some_and(|value| is_word_char(value, folds));
+                let after = self
+                    .read(pos)
+                    .is_some_and(|(value, _)| is_word_char(value, folds));
                 ((before != after) != *negated) && next(self, pos)
             }
             Node::Group { index, body } => {
@@ -1376,6 +1472,35 @@ impl Matcher<'_> {
                     }
                 }
                 false
+            }
+            Node::Modified {
+                ignore_case,
+                multiline,
+                dot_all,
+                body,
+            } => {
+                let outer = self.flags;
+                let mut inner = outer;
+                if let Some(value) = *ignore_case {
+                    inner.ignore_case = value;
+                }
+                if let Some(value) = *multiline {
+                    inner.multiline = value;
+                }
+                if let Some(value) = *dot_all {
+                    inner.dot_all = value;
+                }
+                self.flags = inner;
+                // The continuation runs after the group, so it sees the outer modifiers.
+                let matched = self.matches(body, pos, &mut |matcher, end| {
+                    let inside = matcher.flags;
+                    matcher.flags = outer;
+                    let continued = next(matcher, end);
+                    matcher.flags = inside;
+                    continued
+                });
+                self.flags = outer;
+                matched
             }
             Node::Repeat {
                 body,
@@ -1611,11 +1736,22 @@ struct RepeatBounds {
     groups: std::ops::Range<usize>,
 }
 
-fn item_matches(item: SetItem, value: u32) -> bool {
+/// The value a modifier group sets a flag to, or `None` when the group leaves the flag alone.
+fn change(on: bool, off: bool) -> Option<bool> {
+    if on {
+        Some(true)
+    } else if off {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+fn item_matches(item: SetItem, value: u32, folds: bool) -> bool {
     match item {
         SetItem::Range(low, high) => (low..=high).contains(&value),
         SetItem::Digit(negated) => ((0x30..=0x39).contains(&value)) != negated,
-        SetItem::Word(negated) => is_word(value) != negated,
+        SetItem::Word(negated) => is_word_char(value, folds) != negated,
         SetItem::Space(negated) => is_space(value) != negated,
         SetItem::Property { ranges, negated } => {
             crate::unicode_property_data::contains(ranges, value) != negated
