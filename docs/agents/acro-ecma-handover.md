@@ -18,7 +18,19 @@ Read this with three things in mind:
   replays the engine commits, so the hashes differ on this branch; the commit messages are the same
   except where the pull request description says otherwise.
 
-## Current handover for `claude/acro-ecma-engine-2026-11-03` — 2026-11-04
+## Handover for `acro-ecma/engine-2026-11` — 2026-11-05
+
+This section is the most recent. It describes the pull request branch, which holds the engine alone and was replayed from the source branch. The branch has 256 commits above `main` (`774aab31`): 250 engine commits replayed in order with their original messages and authors, the workspace Rust floor (`952352fe`), and five documentation commits (the 2026-11-04 handover, the evidence record with a ledger link fix, the architecture status, a correction to the evidence record, and this section). The source branch `claude/acro-ecma-engine-2026-11-03` and its worktree were not changed. Its accidental commit `f5a9b6e2` is not on this branch; its Atomics content is in the commit `builtins: add the Atomics object and its operations`.
+
+Verification performed on 2026-11-05 on the branch tip, before the documentation commits: `cargo test -p acro-ecma` (264 tests passed across seven test targets), `cargo clippy -p acro-ecma --all-targets -- -D warnings`, `cargo fmt -p acro-ecma -- --check`, `scripts/assert-no-ci.sh`, `cargo check --workspace`, and the six-subset gate, which gives 8,182 of 8,182 with 0 regressions. The language and built-ins measurements are in the 2026-11-05 status of `docs/architecture/07-acro-ecma-engine.md`.
+
+Not performed: `cargo test --release`; the `engine_vs_quickjs` benchmark on this branch, so no performance claim is made for it; fuzzing, sanitizer and allocation-failure runs; toolchains older than 1.87; platforms other than macOS; the `acro-script` and browser suites, because no crate in the workspace depends on `acro-ecma`.
+
+Known risks: the handover of 2026-11-04 records that the per-test deadline does not interrupt a native regular-expression match, so a long match can run past the deadline. This was not re-examined here. An earlier full `RegExp` run aborted on memory growth. The per-directory run on this branch finished, with 1,879 tests.
+
+Next bounded target: the Proxy gap (53 tests) and the WeakMap gap (33 tests), whose causes have not been analysed, and then `JSON.rawJSON` and `JSON.isRawJSON`, which are probably the 32 JSON gap. Language: the cover grammar (`({ a = 1 })` and a duplicate `__proto__` outside a pattern), then completion values, then `using` and `await using`. Invariants to keep: safe Rust only in engine crates; `vendor/rquickjs` stays a dev-dependency; the six-subset gate stays at 0 regressions with the same `--subset` flags; one concern per commit; background jobs must not run `git commit`; no push, pull request or hosted CI without explicit instruction from the user.
+
+## Current handover for `claude/acro-ecma-engine-2026-11-03` — 2026-11-04 (source branch)
 
 This section supersedes the 2026-11-03 handover below it, which is kept unchanged for history.
 
