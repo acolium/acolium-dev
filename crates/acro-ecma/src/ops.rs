@@ -707,7 +707,8 @@ impl Vm {
         let Some(object) = value.as_object() else {
             return Ok(false);
         };
-        let mut current = self.heap.object(object)?.proto;
+        // Each step is [[GetPrototypeOf]], so a proxy on the chain answers with its trap.
+        let mut current = self.prototype_of_object(object)?;
         for _ in 0..MAX_PROTO_DEPTH {
             let Some(next) = current.as_object() else {
                 return Ok(false);
@@ -715,7 +716,7 @@ impl Vm {
             if next == proto {
                 return Ok(true);
             }
-            current = self.heap.object(next)?.proto;
+            current = self.prototype_of_object(next)?;
         }
         Err(Exn::Internal("prototype chain too long"))
     }
@@ -870,7 +871,7 @@ impl Vm {
 
     /// Properties that exist without a slot: array `length` and a function's lazily created
     /// `prototype` object.
-    fn special_own(&mut self, handle: ObjRef, atom: Atom) -> VmResult<Option<Value>> {
+    pub(crate) fn special_own(&mut self, handle: ObjRef, atom: Atom) -> VmResult<Option<Value>> {
         let object = *self.heap.object(handle)?;
         if atom == names::LENGTH && object.kind == Kind::Array {
             return Ok(Some(Value::number(f64::from(
@@ -1720,6 +1721,11 @@ impl Vm {
         key: Atom,
         desc: PropertyDescriptor,
     ) -> VmResult<bool> {
+        // A function's `prototype` exists before it is first read, so the definition is checked
+        // against it rather than against nothing.
+        if key == names::PROTOTYPE {
+            self.special_own(target, key)?;
+        }
         let record = *self.heap.object(target)?;
         let Some((slot, attrs)) = self.heap.own_property(&record, key) else {
             if record.non_extensible {
@@ -1960,7 +1966,9 @@ impl Vm {
             return crate::proxy::delete(self, target, Key::Atom(key));
         }
         match self.heap.own_property(&record, key) {
-            None => Ok(true),
+            // A property without a slot is an array's `length` or a function's `prototype`, which
+            // are both non-configurable, so the delete is refused.
+            None => Ok(self.special_own(target, key)?.is_none()),
             Some((_, attrs)) if attrs & ATTR_CONFIGURABLE == 0 => Ok(false),
             Some(_) => Ok(self.heap.remove_property(target, key)?),
         }
@@ -2434,6 +2442,10 @@ impl Vm {
                         return Ok(Value::UNDEFINED);
                     };
                     let record = *self.heap.object(handle)?;
+                    if matches!(record.kind, Kind::Proxy { .. }) {
+                        // A proxy on the chain answers the read with the original receiver.
+                        return crate::proxy::get(self, handle, key, target);
+                    }
                     if let Some(value) = self.heap.element(&record, index)? {
                         return Ok(value);
                     }

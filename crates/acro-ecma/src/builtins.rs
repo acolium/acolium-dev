@@ -5489,6 +5489,10 @@ pub(crate) fn own_descriptor(
                 return Ok(Some(data_descriptor(Value::number(length), attrs)));
             }
             let Some((slot, attrs)) = vm.heap.own_property(&record, atom) else {
+                // A function's `prototype` is created on first use, so it is materialized here.
+                if vm.special_own(target, atom)?.is_some() {
+                    return own_descriptor(vm, target, key);
+                }
                 return Ok(None);
             };
             let value = vm.heap.slot_value(&record, slot)?;

@@ -6306,3 +6306,41 @@ fn proxy_set_get_has_delete_check_the_fixed_target_property() {
         "TypeError"
     );
 }
+
+#[test]
+fn lazy_function_prototype_and_proxy_chains_follow_the_spec() {
+    assert_eq!(
+        text(
+            "var d = Object.getOwnPropertyDescriptor(function () {}, 'prototype'); [d.writable, d.enumerable, d.configurable].join(',')"
+        ),
+        "true,false,false"
+    );
+    assert_eq!(
+        text(
+            "var f = function () {}; Object.getOwnPropertyDescriptor(new Proxy(new Proxy(f, {}), {}), 'prototype') !== undefined ? 'yes' : 'no'"
+        ),
+        "yes"
+    );
+    assert_eq!(
+        thrown("Object.defineProperty(function () {}, 'prototype', { set: function () {} })").0,
+        "TypeError"
+    );
+    assert_eq!(
+        text(
+            "var proto = new Proxy({}, { get: function (t, k) { return k === '0' ? 'T' : undefined; } }); Object.create(proto)[0]"
+        ),
+        "T"
+    );
+    assert_eq!(
+        text(
+            "function Custom() {} var p = new Proxy({}, { getPrototypeOf: function () { return Custom.prototype; } }); p instanceof Custom"
+        ),
+        "true"
+    );
+    assert_eq!(
+        text(
+            "var arr = [1]; var p = new Proxy(new Proxy(arr, {}), { deleteProperty: undefined }); Reflect.deleteProperty(p, 'length') + ',' + delete p[0]"
+        ),
+        "false,true"
+    );
+}
