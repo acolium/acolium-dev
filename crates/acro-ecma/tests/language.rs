@@ -5639,3 +5639,40 @@ fn iterator_helpers_produce_lazy_and_eager_results() {
         "true,r"
     );
 }
+
+#[test]
+fn iterator_proposal_methods_join_include_chunk_and_window() {
+    assert_eq!(
+        text("['one', null, 'two', undefined].values().join()"),
+        "one,,two,"
+    );
+    assert_eq!(text("[1, 2, 3].values().join('&&')"), "1&&2&&3");
+    assert_eq!(
+        text("[4, 5, 6, 7].values().includes(6) + ',' + [4, 5, 6, 7].values().includes(4, 1)"),
+        "true,false"
+    );
+    assert_eq!(
+        text("[1, 2, 3, 4, 5].values().chunks(2).toArray().map(c => c.join('+')).join('|')"),
+        "1+2|3+4|5"
+    );
+    assert_eq!(
+        text("[0, 1, 2, 3, 4].values().windows(2).toArray().map(c => c.join('')).join('|')"),
+        "01|12|23|34"
+    );
+    assert_eq!(
+        text(
+            "[0, 1, 2, 3, 4, 5].values().windows(100, 'allow-partial').toArray().map(c => c.join('')).join('|')"
+        ),
+        "012345"
+    );
+    assert_eq!(
+        text("[0, 1, 2, 3, 4, 5].values().windows(100).toArray().length"),
+        "0"
+    );
+    assert_eq!(
+        text("Symbol.dispose.toString() + ',' + Symbol.asyncDispose.toString()"),
+        "Symbol(Symbol.dispose),Symbol(Symbol.asyncDispose)"
+    );
+    assert_eq!(thrown("[1, 2].values().windows(0)").0, "RangeError");
+    assert_eq!(thrown("[1, 2].values().windows('1')").0, "TypeError");
+}

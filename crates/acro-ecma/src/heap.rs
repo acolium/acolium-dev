@@ -106,6 +106,9 @@ pub mod names {
     pub const DV_LENGTH: Atom = Atom(41);
     /// The queue of requests an async generator has not yet completed, an array of request records.
     pub const ASYNC_GENERATOR_QUEUE: Atom = Atom(42);
+    /// `Symbol.dispose` and `Symbol.asyncDispose`, created after the private names.
+    pub const DISPOSE: Atom = Atom(43);
+    pub const ASYNC_DISPOSE: Atom = Atom(44);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -187,6 +190,9 @@ impl AtomTable {
         }
         for _ in 0..23 {
             let _ = table.new_private_symbol(usize::MAX);
+        }
+        for description in ["Symbol.dispose", "Symbol.asyncDispose"] {
+            let _ = table.new_symbol(Some(JsStr::from_str_lossless(description)), usize::MAX);
         }
         table
     }

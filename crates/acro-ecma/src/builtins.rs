@@ -495,9 +495,14 @@ pub(crate) enum Native {
     IteratorHelperReturn,
     IteratorWrapNext,
     IteratorWrapReturn,
+    IteratorJoin,
+    IteratorIncludes,
+    IteratorChunks,
+    IteratorWindows,
+    IteratorDispose,
 }
 
-const ALL: [Native; 482] = [
+const ALL: [Native; 487] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -980,6 +985,11 @@ const ALL: [Native; 482] = [
     Native::IteratorHelperReturn,
     Native::IteratorWrapNext,
     Native::IteratorWrapReturn,
+    Native::IteratorJoin,
+    Native::IteratorIncludes,
+    Native::IteratorChunks,
+    Native::IteratorWindows,
+    Native::IteratorDispose,
 ];
 
 const _: () = {
@@ -1467,6 +1477,11 @@ fn native_length(native: Native) -> u8 {
         | Native::IteratorHelperReturn
         | Native::IteratorWrapNext
         | Native::IteratorWrapReturn => 1,
+        Native::IteratorJoin
+        | Native::IteratorIncludes
+        | Native::IteratorChunks
+        | Native::IteratorWindows => 1,
+        Native::IteratorDispose => 0,
     }
 }
 
@@ -1716,6 +1731,8 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(symbol_ctor, "keyFor", Native::SymbolKeyFor)?;
     for (name, atom) in [
         ("asyncIterator", names::ASYNC_ITERATOR),
+        ("dispose", names::DISPOSE),
+        ("asyncDispose", names::ASYNC_DISPOSE),
         ("hasInstance", names::HAS_INSTANCE),
         ("isConcatSpreadable", names::IS_CONCAT_SPREADABLE),
         ("iterator", names::ITERATOR),
@@ -1774,6 +1791,16 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(iterator_proto, "some", Native::IteratorSome)?;
     b.method(iterator_proto, "every", Native::IteratorEvery)?;
     b.method(iterator_proto, "find", Native::IteratorFind)?;
+    b.method(iterator_proto, "join", Native::IteratorJoin)?;
+    b.method(iterator_proto, "includes", Native::IteratorIncludes)?;
+    b.method(iterator_proto, "chunks", Native::IteratorChunks)?;
+    b.method(iterator_proto, "windows", Native::IteratorWindows)?;
+    b.symbol_method(
+        iterator_proto,
+        names::DISPOSE,
+        "[Symbol.dispose]",
+        Native::IteratorDispose,
+    )?;
     let iterator_helper_proto = b.object(iterator_proto)?;
     b.method(iterator_helper_proto, "next", Native::IteratorHelperNext)?;
     b.method(
@@ -7323,6 +7350,11 @@ fn dispatch_native(
         Native::IteratorHelperReturn => crate::iterator_helpers::helper_return(vm, this),
         Native::IteratorWrapNext => crate::iterator_helpers::wrap_next(vm, this),
         Native::IteratorWrapReturn => crate::iterator_helpers::wrap_return(vm, this),
+        Native::IteratorJoin => crate::iterator_helpers::join(vm, this, args),
+        Native::IteratorIncludes => crate::iterator_helpers::includes(vm, this, args),
+        Native::IteratorChunks => crate::iterator_helpers::chunks(vm, this, args),
+        Native::IteratorWindows => crate::iterator_helpers::windows(vm, this, args),
+        Native::IteratorDispose => crate::iterator_helpers::dispose(vm, this),
         Native::IteratorTagGet => vm.alloc_string_value(JsStr::from_str_lossless("Iterator")),
         Native::IteratorTagSet => {
             // SetterThatIgnoresPrototypeProperties: the prototype itself cannot be written, and

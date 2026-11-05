@@ -332,6 +332,12 @@ fn helper_step(vm: &mut Vm, record: ObjRef) -> VmResult<Option<Value>> {
         }
         return step_value(vm, iterator, next);
     }
+    if kind == CHUNKS {
+        return chunk_step(vm, record, iterator, next);
+    }
+    if kind == WINDOWS {
+        return window_step(vm, record, iterator, next);
+    }
     // flatMap: walk each inner iterator in turn, closing the outer one when an error leaves it.
     loop {
         let inner = slot(vm, record, INNER)?;
@@ -588,4 +594,254 @@ pub(crate) fn constructor_set(vm: &mut Vm, this: Value, value: Value) -> VmResul
         }
         Ok(())
     }
+}
+
+const CHUNKS: f64 = 5.0;
+const WINDOWS: f64 = 6.0;
+/// The mode of `windows`: a window is yielded only when it is full, or, with `allow-partial`, when
+/// the iterator never filled one.
+const ONLY_FULL: f64 = 0.0;
+const ALLOW_PARTIAL: f64 = 1.0;
+
+/// Whether `left` and `right` are the same value under SameValueZero.
+fn same_value_zero(vm: &mut Vm, left: Value, right: Value) -> VmResult<bool> {
+    if let (Some(x), Some(y)) = (left.as_number(), right.as_number()) {
+        return Ok(x == y || (x.is_nan() && y.is_nan()));
+    }
+    vm.strict_equals(left, right)
+}
+
+/// The `skippedElements` of `includes`: a number that is not negative and is an integer, or
+/// `+Infinity`.
+fn skipped_count(vm: &mut Vm, value: Value) -> VmResult<f64> {
+    if value.is_undefined() {
+        return Ok(0.0);
+    }
+    let Some(number) = value.as_number() else {
+        return Err(vm.throw_error(ErrorKind::Type, "skippedElements must be a number"));
+    };
+    if number.is_nan() {
+        return Err(vm.throw_error(ErrorKind::Type, "skippedElements must not be NaN"));
+    }
+    if number == f64::NEG_INFINITY || number < 0.0 {
+        return Err(vm.throw_error(ErrorKind::Range, "skippedElements must not be negative"));
+    }
+    if number.is_finite() && number.fract() != 0.0 {
+        return Err(vm.throw_error(ErrorKind::Type, "skippedElements must be an integer"));
+    }
+    if number.is_finite() && number > 9_007_199_254_740_991.0 {
+        return Err(vm.throw_error(ErrorKind::Range, "skippedElements is too large"));
+    }
+    Ok(number)
+}
+
+/// The `windowSize` and `chunkSize` arguments: an integer from 1 to 2^32 - 1.
+fn size_argument(vm: &mut Vm, value: Value) -> VmResult<f64> {
+    let Some(number) = value.as_number() else {
+        return Err(vm.throw_error(ErrorKind::Type, "size must be a number"));
+    };
+    if !number.is_finite() || number.fract() != 0.0 {
+        return Err(vm.throw_error(ErrorKind::Type, "size must be an integer"));
+    }
+    if !(1.0..=4_294_967_295.0).contains(&number) {
+        return Err(vm.throw_error(ErrorKind::Range, "size is out of range"));
+    }
+    Ok(number)
+}
+
+/// Iterator.prototype.join: the values, with null and undefined as empty strings, joined by the
+/// separator, which is converted before the iterator is read.
+pub(crate) fn join(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    require_object(vm, this, "join")?;
+    let separator = match arg(args, 0) {
+        value if value.is_undefined() => crate::string::JsStr::from_str_lossless(","),
+        value => match vm.coerce_js_string(value) {
+            Ok(text) => text,
+            Err(error) => return Err(close_with_error(vm, this, error)),
+        },
+    };
+    let next = next_method(vm, this)?;
+    let mut units: Vec<u16> = Vec::new();
+    let mut first = true;
+    while let Some(value) = step_value(vm, this, next)? {
+        if !first {
+            separator.push_units_to(&mut units);
+        }
+        first = false;
+        if !value.is_nullish() {
+            match vm.coerce_js_string(value) {
+                Ok(text) => text.push_units_to(&mut units),
+                Err(error) => return Err(close_with_error(vm, this, error)),
+            }
+        }
+    }
+    let joined = crate::string::JsStr::from_units(&units);
+    vm.alloc_string_value(joined)
+}
+
+/// Iterator.prototype.includes: whether a value under SameValueZero comes after the first
+/// `skippedElements` values. A match closes the iterator.
+pub(crate) fn includes(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    require_object(vm, this, "includes")?;
+    let search = arg(args, 0);
+    let mut remaining = match skipped_count(vm, arg(args, 1)) {
+        Ok(count) => count,
+        Err(error) => return Err(close_with_error(vm, this, error)),
+    };
+    let next = next_method(vm, this)?;
+    while remaining > 0.0 {
+        if remaining != f64::INFINITY {
+            remaining -= 1.0;
+        }
+        if step_value(vm, this, next)?.is_none() {
+            return Ok(Value::FALSE);
+        }
+    }
+    while let Some(value) = step_value(vm, this, next)? {
+        if same_value_zero(vm, value, search)? {
+            close_normal(vm, this)?;
+            return Ok(Value::TRUE);
+        }
+    }
+    Ok(Value::FALSE)
+}
+
+/// Iterator.prototype.chunks and windows: validate the size (and the mode of `windows`), then
+/// return a helper object that yields the chunks or the windows.
+fn sized(vm: &mut Vm, this: Value, args: &[Value], kind: f64) -> VmResult<Value> {
+    let method = if kind == CHUNKS { "chunks" } else { "windows" };
+    require_object(vm, this, method)?;
+    let size = match size_argument(vm, arg(args, 0)) {
+        Ok(size) => size,
+        Err(error) => return Err(close_with_error(vm, this, error)),
+    };
+    let mode = if kind == CHUNKS {
+        ONLY_FULL
+    } else {
+        let requested = arg(args, 1);
+        if requested.is_undefined() {
+            ONLY_FULL
+        } else {
+            match requested.as_string() {
+                Some(_) => match vm.coerce_js_string(requested)?.to_rust_string().as_str() {
+                    "only-full" => ONLY_FULL,
+                    "allow-partial" => ALLOW_PARTIAL,
+                    _ => {
+                        let error =
+                            vm.throw_error(ErrorKind::Type, "undersized must be a known mode");
+                        return Err(close_with_error(vm, this, error));
+                    }
+                },
+                None => {
+                    let error = vm.throw_error(ErrorKind::Type, "undersized must be a string");
+                    return Err(close_with_error(vm, this, error));
+                }
+            }
+        }
+    };
+    let next = next_method(vm, this)?;
+    let record = new_record(vm, this, next)?;
+    let buffer = new_array(vm)?;
+    set_slot(vm, record, KIND, Value::number(kind))?;
+    set_slot(vm, record, REMAINING, Value::number(size))?;
+    set_slot(vm, record, CALLBACK, Value::object(buffer))?;
+    set_slot(vm, record, COUNTER, Value::number(mode))?;
+    let proto = vm.realm.iterator_helper_proto;
+    make_object(vm, proto, record)
+}
+
+pub(crate) fn chunks(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    sized(vm, this, args, CHUNKS)
+}
+
+pub(crate) fn windows(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    sized(vm, this, args, WINDOWS)
+}
+
+/// The next chunk: up to `chunkSize` values, and a shorter last one.
+fn chunk_step(
+    vm: &mut Vm,
+    record: ObjRef,
+    iterator: Value,
+    next: Value,
+) -> VmResult<Option<Value>> {
+    let size = number_slot(vm, record, REMAINING)?;
+    let mut items = Vec::new();
+    while (items.len() as f64) < size {
+        match step_value(vm, iterator, next)? {
+            Some(value) => items.push(value),
+            None => break,
+        }
+    }
+    if items.is_empty() {
+        return Ok(None);
+    }
+    crate::builtins::array_of_values(vm, &items).map(Some)
+}
+
+/// The next window: each one is the last `windowSize` values, and the first is yielded as soon as
+/// it is full. The count of values seen so far is kept in the `INNER_NEXT` slot, and it is -1
+/// once a partial window has been yielded.
+fn window_step(
+    vm: &mut Vm,
+    record: ObjRef,
+    iterator: Value,
+    next: Value,
+) -> VmResult<Option<Value>> {
+    let size = number_slot(vm, record, REMAINING)? as usize;
+    let mode = number_slot(vm, record, COUNTER)?;
+    let buffer = slot(vm, record, CALLBACK)?
+        .as_object()
+        .ok_or(Exn::Internal("window buffer"))?;
+    let mut count = number_slot(vm, record, INNER_NEXT)?;
+    if count < 0.0 {
+        return Ok(None);
+    }
+    loop {
+        match step_value(vm, iterator, next)? {
+            None => {
+                if mode == ALLOW_PARTIAL && count > 0.0 && count < size as f64 {
+                    set_slot(vm, record, INNER_NEXT, Value::number(-1.0))?;
+                    let items = read_items(vm, buffer, count as usize)?;
+                    return crate::builtins::array_of_values(vm, &items).map(Some);
+                }
+                return Ok(None);
+            }
+            Some(value) => {
+                if (count as usize) < size {
+                    store_element(vm, buffer, count as u32, value)?;
+                    count += 1.0;
+                    set_slot(vm, record, INNER_NEXT, Value::number(count))?;
+                    if count as usize == size {
+                        let items = read_items(vm, buffer, size)?;
+                        return crate::builtins::array_of_values(vm, &items).map(Some);
+                    }
+                    continue;
+                }
+                for index in 1..size {
+                    let moved = slot(vm, buffer, index as u32)?;
+                    store_element(vm, buffer, (index - 1) as u32, moved)?;
+                }
+                store_element(vm, buffer, (size - 1) as u32, value)?;
+                let items = read_items(vm, buffer, size)?;
+                return crate::builtins::array_of_values(vm, &items).map(Some);
+            }
+        }
+    }
+}
+
+fn read_items(vm: &mut Vm, buffer: ObjRef, count: usize) -> VmResult<Vec<Value>> {
+    let mut items = Vec::with_capacity(count);
+    for index in 0..count {
+        items.push(slot(vm, buffer, index as u32)?);
+    }
+    Ok(items)
+}
+
+/// %IteratorPrototype%[Symbol.dispose]: calls `return`, with no arguments, and returns undefined.
+pub(crate) fn dispose(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    if let Some(method) = return_method(vm, this)? {
+        vm.call_value(method, this, &[])?;
+    }
+    Ok(Value::UNDEFINED)
 }
