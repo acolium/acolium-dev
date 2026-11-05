@@ -5564,3 +5564,25 @@ fn delete_inside_with_removes_the_object_property_first() {
         "false,1"
     );
 }
+
+#[test]
+fn regexp_writes_of_a_read_only_last_index_throw() {
+    assert_eq!(
+        text(
+            "var r = /./g; r[Symbol.replace]('x', 'x'); Object.defineProperty(r, 'lastIndex', { writable: false }); try { r[Symbol.replace]('x', 'x'); 'no' } catch (e) { e.name }"
+        ),
+        "TypeError"
+    );
+    assert_eq!(
+        text(
+            "var r = /a/g; Object.defineProperty(r, 'lastIndex', { writable: false }); try { r.exec('a'); 'no' } catch (e) { e.name }"
+        ),
+        "TypeError"
+    );
+    assert_eq!(
+        text(
+            "var r = /a/; Object.defineProperty(r, 'lastIndex', { writable: false }); r.test('a')"
+        ),
+        "true"
+    );
+}

@@ -156,14 +156,10 @@ fn last_index(vm: &mut Vm, object: ObjRef) -> VmResult<usize> {
     })
 }
 
+/// Set(R, "lastIndex", value, true): a read-only lastIndex refuses the write, which throws.
 fn set_last_index(vm: &mut Vm, object: ObjRef, value: usize) -> VmResult<()> {
     let atom = vm.heap.intern_str("lastIndex")?;
-    vm.set_named_with(
-        Value::object(object),
-        atom,
-        Value::number(value as f64),
-        None,
-    )
+    vm.set_named_throwing(Value::object(object), atom, Value::number(value as f64))
 }
 
 /// The match RegExpBuiltinExec finds, with lastIndex read and updated as the spec requires.
