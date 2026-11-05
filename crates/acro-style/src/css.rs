@@ -1485,6 +1485,9 @@ fn parse_bounded_language_tag(language: &str) -> Option<BoundedLanguageTag<'_>> 
     }
 
     let mut script = None;
+    let mut region_seen = false;
+    let mut variant_seen = false;
+    let mut extlang_count = 0;
     let mut in_extension = false;
     let mut private_use = false;
     let mut extension_needs_subtag = false;
@@ -1537,11 +1540,33 @@ fn parse_bounded_language_tag(language: &str) -> Option<BoundedLanguageTag<'_>> 
             private_use = subtag.eq_ignore_ascii_case("x");
             continue;
         }
-        if script.is_none()
-            && subtag.len() == 4
+        if subtag.len() == 4 && subtag.bytes().all(|byte| byte.is_ascii_alphabetic()) {
+            if script.is_some() || region_seen || variant_seen {
+                return None;
+            }
+            script = Some(subtag);
+        } else if (subtag.len() == 2 && subtag.bytes().all(|byte| byte.is_ascii_alphabetic()))
+            || (subtag.len() == 3 && subtag.bytes().all(|byte| byte.is_ascii_digit()))
+        {
+            if region_seen || variant_seen {
+                return None;
+            }
+            region_seen = true;
+        } else if (5..=8).contains(&subtag.len())
+            || (subtag.len() == 4 && subtag.as_bytes()[0].is_ascii_digit())
+        {
+            variant_seen = true;
+        } else if primary.len() <= 3
+            && extlang_count < 3
+            && script.is_none()
+            && !region_seen
+            && !variant_seen
+            && subtag.len() == 3
             && subtag.bytes().all(|byte| byte.is_ascii_alphabetic())
         {
-            script = Some(subtag);
+            extlang_count += 1;
+        } else {
+            return None;
         }
     }
     if extension_needs_subtag {

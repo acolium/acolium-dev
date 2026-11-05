@@ -16890,7 +16890,7 @@ mod tests {
     fn turkic_case_mapping_uses_inherited_language_for_uppercase_and_capitalize() {
         assert_eq!(
             rendered_text_resources(
-                "<style>p{text-transform:uppercase}#capitalize{text-transform:capitalize}#lower{text-transform:lowercase}</style><main lang='tr'><p id='inherited'>istanbul</p><p id='capitalize'>istanbul</p><p id='lower'>Iİ</p><p lang='en'>istanbul</p><p lang='az-Latn'>istanbul</p><p lang='az-Cyrl'>istanbul</p><p style='text-transform:uppercase full-width'>i</p></main>",
+                "<style>p{text-transform:uppercase}#capitalize{text-transform:capitalize}#lower{text-transform:lowercase}</style><main lang='tr'><p id='inherited'>istanbul</p><p id='capitalize'>istanbul</p><p id='lower'>Iİ</p><p lang='en'>istanbul</p><p lang='az-Latn'>istanbul</p><p lang='az-Cyrl'>istanbul</p><p lang='tr-TR-Latn'>istanbul</p><p style='text-transform:uppercase full-width'>i</p></main>",
             ),
             [
                 ("istanbul".to_owned(), "İSTANBUL".to_owned()),
@@ -16898,6 +16898,7 @@ mod tests {
                 ("Iİ".to_owned(), "ii\u{307}".to_owned()),
                 ("istanbul".to_owned(), "ISTANBUL".to_owned()),
                 ("istanbul".to_owned(), "İSTANBUL".to_owned()),
+                ("istanbul".to_owned(), "ISTANBUL".to_owned()),
                 ("istanbul".to_owned(), "ISTANBUL".to_owned()),
                 ("i".to_owned(), "İ".to_owned()),
             ]
