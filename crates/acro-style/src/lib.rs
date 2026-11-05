@@ -1332,6 +1332,7 @@ impl Default for ViewportOverflow {
 pub struct StyleTree {
     styles: Vec<ComputedStyle>,
     text_transform_overrides: Vec<TextTransformOverride>,
+    turkic_case_mapping_text_nodes: Vec<NodeId>,
     text_justify_overrides: Vec<TextJustifyOverride>,
     cjk_line_break_writing_systems: Vec<NodeId>,
     hyphens_none: Vec<NodeId>,
@@ -1447,11 +1448,19 @@ impl StyleTree {
                 .styles
                 .capacity()
                 .saturating_mul(std::mem::size_of::<ComputedStyle>()),
-            text_transform_override_count: self.text_transform_overrides.len(),
+            text_transform_override_count: self
+                .text_transform_overrides
+                .len()
+                .saturating_add(self.turkic_case_mapping_text_nodes.len()),
             text_transform_override_buffer_capacity_bytes: self
                 .text_transform_overrides
                 .capacity()
-                .saturating_mul(std::mem::size_of::<TextTransformOverride>()),
+                .saturating_mul(std::mem::size_of::<TextTransformOverride>())
+                .saturating_add(
+                    self.turkic_case_mapping_text_nodes
+                        .capacity()
+                        .saturating_mul(std::mem::size_of::<NodeId>()),
+                ),
             text_justify_override_count: self.text_justify_overrides.len(),
             text_justify_override_buffer_capacity_bytes: self
                 .text_justify_overrides
@@ -1530,14 +1539,27 @@ impl StyleTree {
     /// Returns the exact case, full-width and full-size-kana operations for a node.
     #[must_use]
     pub fn text_transform_components(&self, node: NodeId) -> TextTransformComponents {
-        self.text_transform_overrides
+        self.text_transform_for_node(node).0
+    }
+
+    /// Returns the computed transform components and supported Turkic casing context for text.
+    #[must_use]
+    pub fn text_transform_for_node(&self, node: NodeId) -> (TextTransformComponents, bool) {
+        let components = self
+            .text_transform_overrides
             .binary_search_by_key(&node.index(), |value| value.node.index())
             .ok()
             .and_then(|index| self.text_transform_overrides.get(index).copied())
             .map_or_else(
                 || TextTransformComponents::from_legacy(self.get(node).text_transform),
                 |value| value.components,
-            )
+            );
+        let turkic_case_mapping = !self.turkic_case_mapping_text_nodes.is_empty()
+            && self
+                .turkic_case_mapping_text_nodes
+                .binary_search_by_key(&node.index(), |candidate| candidate.index())
+                .is_ok();
+        (components, turkic_case_mapping)
     }
 
     /// Returns the supported inherited justification mode for a node.
@@ -1986,6 +2008,7 @@ struct StyleTraversalFrame {
     inherited_text_justify: TextJustify,
     inherited_text_transform_components: TextTransformComponents,
     inherited_cjk_line_break_writing_system: bool,
+    inherited_turkic_case_mapping: bool,
     hidden_by_ancestor: bool,
     parent_summary: Option<NodeId>,
     parent_details_closed: bool,
@@ -2002,6 +2025,7 @@ fn compute_styles_with_resolver(
     let mut hyphens_none = Vec::new();
     let mut text_justify_overrides = Vec::new();
     let mut text_transform_overrides = Vec::new();
+    let mut turkic_case_mapping_text_nodes = Vec::new();
     let mut cjk_line_break_writing_systems = Vec::new();
     let mut has_lowercase_text_transform = false;
     let mut has_capitalize_text_transform = false;
@@ -2026,6 +2050,7 @@ fn compute_styles_with_resolver(
         inherited_text_justify: TextJustify::Auto,
         inherited_text_transform_components: TextTransformComponents::default(),
         inherited_cjk_line_break_writing_system: false,
+        inherited_turkic_case_mapping: false,
         hidden_by_ancestor: false,
         parent_summary: None,
         parent_details_closed: false,
@@ -2038,6 +2063,7 @@ fn compute_styles_with_resolver(
         inherited_text_justify,
         inherited_text_transform_components,
         inherited_cjk_line_break_writing_system,
+        inherited_turkic_case_mapping,
         hidden_by_ancestor,
         parent_summary,
         parent_details_closed,
@@ -2058,6 +2084,16 @@ fn compute_styles_with_resolver(
                     css::has_cjk_line_break_writing_system(&attribute.value)
                 }),
             NodeKind::Document | NodeKind::Text(_) => inherited_cjk_line_break_writing_system,
+        };
+        let turkic_case_mapping = match node.kind() {
+            NodeKind::Element(element) => element
+                .attributes
+                .iter()
+                .find(|attribute| attribute.name.eq_ignore_ascii_case("lang"))
+                .map_or(inherited_turkic_case_mapping, |attribute| {
+                    css::has_turkic_case_mapping(&attribute.value)
+                }),
+            NodeKind::Document | NodeKind::Text(_) => inherited_turkic_case_mapping,
         };
         let hidden_by_details = parent_details_closed && parent_summary != Some(node_id);
         let hidden = hidden_by_ancestor || hidden_by_details;
@@ -2359,6 +2395,14 @@ fn compute_styles_with_resolver(
         has_capitalize_text_transform |= matches!(node.kind(), NodeKind::Text(_))
             && computed.display != Display::None
             && computed_text_transform_components.has_capitalize();
+        let text_uses_turkic_case_mapping = matches!(node.kind(), NodeKind::Text(_))
+            && computed.display != Display::None
+            && turkic_case_mapping
+            && (computed_text_transform_components.case() == TextTransformCase::Uppercase
+                || computed_text_transform_components.has_capitalize());
+        if text_uses_turkic_case_mapping {
+            turkic_case_mapping_text_nodes.push(node_id);
+        }
         if computed_text_transform_components
             != TextTransformComponents::from_legacy(computed.text_transform)
         {
@@ -2376,6 +2420,7 @@ fn compute_styles_with_resolver(
                 inherited_text_justify,
                 inherited_text_transform_components,
                 inherited_cjk_line_break_writing_system,
+                inherited_turkic_case_mapping,
                 hidden_by_ancestor,
                 parent_summary,
                 parent_details_closed,
@@ -2389,6 +2434,7 @@ fn compute_styles_with_resolver(
                 inherited_text_justify: computed_text_justify,
                 inherited_text_transform_components: computed_text_transform_components,
                 inherited_cjk_line_break_writing_system: cjk_line_break_writing_system,
+                inherited_turkic_case_mapping: turkic_case_mapping,
                 hidden_by_ancestor: hidden,
                 parent_summary: resolver_document.details_summary(node_id),
                 parent_details_closed: resolver_document.details_is_open(node_id) == Some(false),
@@ -2398,6 +2444,7 @@ fn compute_styles_with_resolver(
 
     absolute_inset_overrides.sort_unstable_by_key(|inset| inset.node.index());
     text_transform_overrides.sort_unstable_by_key(|value| value.node.index());
+    turkic_case_mapping_text_nodes.sort_unstable_by_key(|node| node.index());
     text_justify_overrides.sort_unstable_by_key(|value| value.node.index());
     cjk_line_break_writing_systems.sort_unstable_by_key(|node| node.index());
     hyphens_none.sort_unstable_by_key(|node| node.index());
@@ -2413,6 +2460,7 @@ fn compute_styles_with_resolver(
     StyleTree {
         styles,
         text_transform_overrides,
+        turkic_case_mapping_text_nodes,
         text_justify_overrides,
         cjk_line_break_writing_systems,
         hyphens_none,
@@ -11060,6 +11108,55 @@ mod tests {
         assert!(
             memory.accounted_bytes() >= memory.cjk_line_break_writing_system_buffer_capacity_bytes
         );
+    }
+
+    #[test]
+    fn turkic_case_mapping_follows_inherited_bounded_language_and_latin_script() {
+        let mut document = parse(
+            "<main id='root' lang='tr' style='text-transform:uppercase'><span id='inherited'>i</span><span id='region' lang='tr-TR'>i</span><span id='az-latin' lang='az-Latn'>i</span><span id='az-default' lang='az-u-ca-gregory'>i</span><span id='tr-cyrillic' lang='tr-Cyrl'>i</span><span id='az-cyrillic' lang='az-Cyrl'>i</span><span id='english' lang='en'>i</span><span id='empty' lang=''>i</span><span id='malformed' lang='tr-x'>i</span></main>",
+        )
+        .unwrap();
+        let text_for = |document: &Document, id: &str| {
+            document
+                .node(node_with_id(document, id))
+                .and_then(|node| node.first_child())
+                .unwrap()
+        };
+        let root = node_with_id(&document, "root");
+        let inherited_text = text_for(&document, "inherited");
+        let region_text = text_for(&document, "region");
+        let az_latin_text = text_for(&document, "az-latin");
+        let az_default_text = text_for(&document, "az-default");
+        let styles = compute_styles(&document);
+
+        for text in [inherited_text, region_text, az_latin_text, az_default_text] {
+            assert!(styles.text_transform_for_node(text).1);
+        }
+        for id in [
+            "tr-cyrillic",
+            "az-cyrillic",
+            "english",
+            "empty",
+            "malformed",
+        ] {
+            assert!(!styles.text_transform_for_node(text_for(&document, id)).1);
+        }
+        let memory = styles.memory_stats();
+        assert_eq!(memory.text_transform_override_count, 4);
+        assert_eq!(
+            memory.text_transform_override_buffer_capacity_bytes,
+            styles.text_transform_overrides.capacity()
+                * std::mem::size_of::<super::TextTransformOverride>()
+                + styles.turkic_case_mapping_text_nodes.capacity() * std::mem::size_of::<NodeId>()
+        );
+        assert!(memory.accounted_bytes() >= memory.text_transform_override_buffer_capacity_bytes);
+
+        document
+            .set_element_attribute_value(root, "lang", "en")
+            .unwrap();
+        let updated = compute_styles(&document);
+        assert!(!updated.text_transform_for_node(inherited_text).1);
+        assert!(updated.text_transform_for_node(region_text).1);
     }
 
     #[test]

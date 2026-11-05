@@ -31,6 +31,10 @@ name = "capitalize_context"
 harness = false
 
 [[bench]]
+name = "text_transform_locale"
+harness = false
+
+[[bench]]
 name = "inline_formatting"
 harness = false
 

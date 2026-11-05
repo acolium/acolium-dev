@@ -1467,17 +1467,21 @@ impl SelectorMatchScratch {
     }
 }
 
-pub(super) fn has_cjk_line_break_writing_system(language: &str) -> bool {
+#[derive(Clone, Copy)]
+struct BoundedLanguageTag<'a> {
+    primary: &'a str,
+    script: Option<&'a str>,
+}
+
+fn parse_bounded_language_tag(language: &str) -> Option<BoundedLanguageTag<'_>> {
     if language.is_empty() || language.len() > 64 || !language.is_ascii() {
-        return false;
+        return None;
     }
     let mut subtags = language.split('-');
-    let Some(primary) = subtags.next() else {
-        return false;
-    };
+    let primary = subtags.next()?;
     if !(2..=8).contains(&primary.len()) || !primary.bytes().all(|byte| byte.is_ascii_alphabetic())
     {
-        return false;
+        return None;
     }
 
     let mut script = None;
@@ -1499,7 +1503,7 @@ pub(super) fn has_cjk_line_break_writing_system(language: &str) -> bool {
             || subtag.len() > 8
             || !subtag.bytes().all(|byte| byte.is_ascii_alphanumeric())
         {
-            return false;
+            return None;
         }
         if private_use {
             extension_needs_subtag = false;
@@ -1508,13 +1512,13 @@ pub(super) fn has_cjk_line_break_writing_system(language: &str) -> bool {
         if in_extension {
             if extension_needs_subtag {
                 if subtag.len() < 2 {
-                    return false;
+                    return None;
                 }
                 extension_needs_subtag = false;
             } else if subtag.len() == 1 {
                 let bit = singleton_bit(subtag);
                 if extension_singletons & bit != 0 {
-                    return false;
+                    return None;
                 }
                 extension_singletons |= bit;
                 extension_needs_subtag = true;
@@ -1525,7 +1529,7 @@ pub(super) fn has_cjk_line_break_writing_system(language: &str) -> bool {
         if subtag.len() == 1 {
             let bit = singleton_bit(subtag);
             if extension_singletons & bit != 0 {
-                return false;
+                return None;
             }
             extension_singletons |= bit;
             in_extension = true;
@@ -1541,9 +1545,16 @@ pub(super) fn has_cjk_line_break_writing_system(language: &str) -> bool {
         }
     }
     if extension_needs_subtag {
-        return false;
+        return None;
     }
 
+    Some(BoundedLanguageTag { primary, script })
+}
+
+pub(super) fn has_cjk_line_break_writing_system(language: &str) -> bool {
+    let Some(BoundedLanguageTag { primary, script }) = parse_bounded_language_tag(language) else {
+        return false;
+    };
     match script {
         Some(script) => {
             script.eq_ignore_ascii_case("Hant")
@@ -1558,6 +1569,14 @@ pub(super) fn has_cjk_line_break_writing_system(language: &str) -> bool {
         }
         None => primary.eq_ignore_ascii_case("zh") || primary.eq_ignore_ascii_case("ja"),
     }
+}
+
+pub(super) fn has_turkic_case_mapping(language: &str) -> bool {
+    let Some(BoundedLanguageTag { primary, script }) = parse_bounded_language_tag(language) else {
+        return false;
+    };
+    (primary.eq_ignore_ascii_case("tr") || primary.eq_ignore_ascii_case("az"))
+        && script.is_none_or(|script| script.eq_ignore_ascii_case("Latn"))
 }
 
 #[derive(Clone, Debug)]

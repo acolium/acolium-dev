@@ -65,6 +65,7 @@ pub enum TextCaseOperation {
 pub struct TextTransformOptions {
     case: TextCaseOperation,
     capitalize: bool,
+    turkic_case_mapping: bool,
     full_width: bool,
     full_size_kana: bool,
     preserve_spaces: bool,
@@ -81,6 +82,7 @@ impl TextTransformOptions {
         Self {
             case,
             capitalize: false,
+            turkic_case_mapping: false,
             full_width,
             full_size_kana,
             preserve_spaces,
@@ -93,6 +95,15 @@ impl TextTransformOptions {
         self
     }
 
+    /// Enables Turkish/Azerbaijani dotted-I mappings for uppercase and capitalization.
+    ///
+    /// Context-sensitive locale-specific lowercase mappings are not enabled by this option.
+    #[must_use]
+    pub const fn with_turkic_case_mapping(mut self, enabled: bool) -> Self {
+        self.turkic_case_mapping = enabled;
+        self
+    }
+
     const IDENTITY: Self = Self::new(TextCaseOperation::None, false, false, false);
 
     const fn case(self) -> TextCaseOperation {
@@ -101,6 +112,10 @@ impl TextTransformOptions {
 
     const fn capitalize(self) -> bool {
         self.capitalize
+    }
+
+    const fn turkic_case_mapping(self) -> bool {
+        self.turkic_case_mapping
     }
 
     const fn full_width(self) -> bool {
@@ -3208,7 +3223,9 @@ fn for_each_text_transform_scalar(
     };
 
     if capitalize {
-        if let Some(titlecase) = titlecase_mapping(character) {
+        if transform.turkic_case_mapping() && character == 'i' {
+            emit_mapped('\u{0130}');
+        } else if let Some(titlecase) = titlecase_mapping(character) {
             for mapped in titlecase.chars() {
                 emit_mapped(mapped);
             }
@@ -3231,6 +3248,9 @@ fn for_each_text_transform_scalar(
             } else {
                 emit_mapped(character);
             }
+        }
+        TextCaseOperation::Uppercase if transform.turkic_case_mapping() && character == 'i' => {
+            emit_mapped('\u{0130}');
         }
         TextCaseOperation::Uppercase => {
             if let Some(uppercase) = uppercase_mapping(character) {
@@ -4226,6 +4246,62 @@ mod tests {
         assert_eq!(
             resources.source_range_for_rendered(source, TextRange { start: 0, len: 6 }),
             Some(TextRange { start: 0, len: 2 })
+        );
+    }
+
+    #[test]
+    fn turkic_uppercase_and_capitalize_use_dotted_i_without_changing_default_lowercase() {
+        let mut builder = TextResourcesBuilder::default();
+        let turkic = TextTransformOptions::new(TextCaseOperation::Uppercase, false, false, false)
+            .with_turkic_case_mapping(true);
+        let (turkic_uppercase_source, turkic_uppercase) = builder
+            .push_text_transform_shared(Arc::from("iIı"), turkic)
+            .unwrap();
+        assert_eq!(turkic_uppercase.as_deref(), Some("İII"));
+        assert_eq!(
+            builder.source_range_for_rendered(
+                turkic_uppercase_source,
+                super::TextRange { start: 0, len: 2 }
+            ),
+            Some(super::TextRange { start: 0, len: 1 })
+        );
+
+        let (_, default_uppercase) = builder
+            .push_text_transform_shared(
+                Arc::from("iIı"),
+                TextTransformOptions::new(TextCaseOperation::Uppercase, false, false, false),
+            )
+            .unwrap();
+        assert_eq!(default_uppercase.as_deref(), Some("III"));
+
+        let (_, turkic_capitalize) = builder
+            .push_text_transform_shared_with_capitalization_offsets(
+                Arc::from("istanbul izmir"),
+                TextTransformOptions::default()
+                    .with_capitalize(true)
+                    .with_turkic_case_mapping(true),
+                super::FinalSigmaContext::default(),
+                &[0, 9],
+            )
+            .unwrap();
+        assert_eq!(turkic_capitalize.as_deref(), Some("İstanbul İzmir"));
+
+        let (_, turkic_lowercase) = builder
+            .push_text_transform_shared(
+                Arc::from("Iİ"),
+                TextTransformOptions::new(TextCaseOperation::Lowercase, false, false, false)
+                    .with_turkic_case_mapping(true),
+            )
+            .unwrap();
+        assert_eq!(turkic_lowercase.as_deref(), Some("ii\u{307}"));
+
+        let resources = builder.finish();
+        assert_eq!(
+            resources.rendered_range_for_source(
+                turkic_uppercase_source,
+                super::TextRange { start: 0, len: 1 }
+            ),
+            Some(super::TextRange { start: 0, len: 2 })
         );
     }
 

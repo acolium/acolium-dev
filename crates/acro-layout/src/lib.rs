@@ -3089,7 +3089,8 @@ fn layout_document_with_tab_refinement_limit(
                     }
                     NodeKind::Text(text) => {
                         let has_in_flow_content = has_in_flow_text_content(text, style.white_space);
-                        let text_transform = styles.text_transform_components(node_id);
+                        let (text_transform, turkic_case_mapping) =
+                            styles.text_transform_for_node(node_id);
                         let full_width_transform = text_transform.has_full_width();
                         let full_size_kana_transform = text_transform.has_full_size_kana();
                         if has_in_flow_content {
@@ -3111,7 +3112,8 @@ fn layout_document_with_tab_refinement_limit(
                             full_size_kana_transform,
                             full_width_transform && preserves_whitespace(style.white_space),
                         )
-                        .with_capitalize(text_transform.has_capitalize());
+                        .with_capitalize(text_transform.has_capitalize())
+                        .with_turkic_case_mapping(turkic_case_mapping);
                         let transform_compatible_grapheme_context = case == TextCaseOperation::None
                             && !text_transform.has_capitalize()
                             && !full_width_transform
@@ -16881,6 +16883,24 @@ mod tests {
         assert_eq!(
             layout.text_sources.rendered_source(fragment.source),
             Some("i\u{307}")
+        );
+    }
+
+    #[test]
+    fn turkic_case_mapping_uses_inherited_language_for_uppercase_and_capitalize() {
+        assert_eq!(
+            rendered_text_resources(
+                "<style>p{text-transform:uppercase}#capitalize{text-transform:capitalize}#lower{text-transform:lowercase}</style><main lang='tr'><p id='inherited'>istanbul</p><p id='capitalize'>istanbul</p><p id='lower'>Iİ</p><p lang='en'>istanbul</p><p lang='az-Latn'>istanbul</p><p lang='az-Cyrl'>istanbul</p><p style='text-transform:uppercase full-width'>i</p></main>",
+            ),
+            [
+                ("istanbul".to_owned(), "İSTANBUL".to_owned()),
+                ("istanbul".to_owned(), "İstanbul".to_owned()),
+                ("Iİ".to_owned(), "ii\u{307}".to_owned()),
+                ("istanbul".to_owned(), "ISTANBUL".to_owned()),
+                ("istanbul".to_owned(), "İSTANBUL".to_owned()),
+                ("istanbul".to_owned(), "ISTANBUL".to_owned()),
+                ("i".to_owned(), "İ".to_owned()),
+            ]
         );
     }
 
