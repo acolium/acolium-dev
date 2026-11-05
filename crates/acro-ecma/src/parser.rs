@@ -936,6 +936,15 @@ impl<'a> Parser<'a> {
                         return Err(self.syntax("a for-in loop declares exactly one binding"));
                     };
                     if declarator.init.is_some() {
+                        // Annex B keeps the initializer only for a plain `var` name in sloppy code.
+                        if !matches!(kind, DeclKind::Var)
+                            || self.strict
+                            || !matches!(declarator.target, Binding::Name(_))
+                        {
+                            return Err(
+                                self.syntax("a for-in binding cannot have an initializer here")
+                            );
+                        }
                         return Err(self.unsupported("initialized for-in bindings"));
                     }
                     let declarator = declarators.swap_remove(0);
@@ -1586,7 +1595,7 @@ impl<'a> Parser<'a> {
                     match item {
                         Expr::Hole => elements.push(None),
                         Expr::Spread(inner) if index + 1 == count => {
-                            rest = Some(Box::new(self.assignment_pattern(inner)?));
+                            rest = Some(Box::new(self.rest_pattern(inner, false)?));
                         }
                         Expr::Spread(_) => return Err(self.syntax("rest element must be last")),
                         item => elements.push(Some(self.assignment_pattern(item)?)),
@@ -1602,7 +1611,7 @@ impl<'a> Parser<'a> {
                     let key = core::mem::replace(key, PropKey::Spread);
                     match key {
                         PropKey::Spread if index + 1 == count => {
-                            rest = Some(Box::new(self.assignment_pattern(value)?));
+                            rest = Some(Box::new(self.rest_pattern(value, true)?));
                         }
                         PropKey::Spread => return Err(self.syntax("rest element must be last")),
                         key => pattern_properties.push((key, self.assignment_pattern(value)?)),
@@ -1611,6 +1620,18 @@ impl<'a> Parser<'a> {
                 Ok(Pattern::Object(pattern_properties, rest))
             }
             _ => Err(self.syntax("invalid destructuring assignment target")),
+        }
+    }
+
+    /// The target of a rest element. It takes no initializer, and an object rest element takes a
+    /// simple target rather than a nested pattern.
+    fn rest_pattern(&self, target: &mut Expr, object: bool) -> PResult<Pattern> {
+        match self.assignment_pattern(target)? {
+            Pattern::Default(..) => Err(self.syntax("a rest element cannot have an initializer")),
+            Pattern::Array(..) | Pattern::Object(..) if object => {
+                Err(self.syntax("an object rest element must be a simple target"))
+            }
+            pattern => Ok(pattern),
         }
     }
 
@@ -2857,6 +2878,29 @@ mod tests {
         parse("a?.b.c(d)?.[e]").expect("optional chaining");
         let error = parse("for (let [a] = [1] of b) {}").expect_err("initialized for-of binding");
         assert_eq!(error.kind, SourceErrorKind::Syntax);
+    }
+
+    #[test]
+    fn rest_elements_and_for_in_initializers_are_early_errors() {
+        for source in [
+            "[...x = 1] = [];",
+            "({...x = 1} = {});",
+            "({...{a}} = {});",
+            "for ([...x = 1] in o) {}",
+            "for (let k = 1 in o) {}",
+            "for (var [a] = [1] in o) {}",
+        ] {
+            let error = parse(source).expect_err(source);
+            assert_eq!(error.kind, SourceErrorKind::Syntax, "{source}");
+        }
+        for source in [
+            "[...x] = [];",
+            "({...x} = {});",
+            "[...[a]] = [[]];",
+            "for ([...x] in o) {}",
+        ] {
+            parse(source).expect(source);
+        }
     }
 
     #[test]
