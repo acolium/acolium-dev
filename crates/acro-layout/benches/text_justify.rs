@@ -84,25 +84,50 @@ fn source_bytes(pattern: &str, target_bytes: usize) -> String {
     text
 }
 
+fn fragmented_japanese(target_bytes: usize) -> (String, usize) {
+    let repetitions = target_bytes / "日本".len();
+    let mut markup = String::with_capacity(repetitions * "<span>日本</span>".len());
+    for _ in 0..repetitions {
+        markup.push_str("<span>日本</span>");
+    }
+    (markup, repetitions * "日本".len())
+}
+
 fn run_case(alignment: &str, target_bytes: usize) {
-    let inter_character = alignment == "inter-character";
-    let shaped_workload = inter_character || alignment == "shaped-left";
-    let text = source_bytes(
-        if shaped_workload {
-            "日本語の文字間隔を行ごとに調整します。"
-        } else {
-            "Acrolium distributes word spaces across eligible lines. "
-        },
-        target_bytes,
-    );
+    let fragmented_workload = alignment.starts_with("fragmented-");
+    let shaped_workload = alignment.contains("shaped") || alignment.contains("inter-character");
+    let (content, source_text_bytes) = if fragmented_workload {
+        fragmented_japanese(target_bytes)
+    } else {
+        let text = source_bytes(
+            if shaped_workload {
+                "日本語の文字間隔を行ごとに調整します。"
+            } else {
+                "Acrolium distributes word spaces across eligible lines. "
+            },
+            target_bytes,
+        );
+        let source_text_bytes = text.len();
+        (text, source_text_bytes)
+    };
     let alignment_declarations = match alignment {
         "last-justify" => "text-align:left;text-align-last:justify".to_owned(),
         "none-justify" => "text-align:justify;text-justify:none".to_owned(),
         "inter-character" => "text-align:justify;text-justify:inter-character".to_owned(),
         "shaped-left" => "text-align:left".to_owned(),
+        "fragmented-inter-character" => {
+            "text-align:left;text-align-last:justify;text-justify:inter-character".to_owned()
+        }
+        "fragmented-shaped-left" => "text-align:left".to_owned(),
         _ => format!("text-align:{alignment}"),
     };
-    let source = format!("<div style='width:320px;{alignment_declarations}'>{text}</div>");
+    let layout_width = if fragmented_workload {
+        source_text_bytes as f32 * 3.0
+    } else {
+        320.0
+    };
+    let source =
+        format!("<div style='width:{layout_width}px;{alignment_declarations}'>{content}</div>");
     let document = parse(&source).unwrap();
     let styles = compute_styles(&document);
     let fixed_measurer = FixedMeasurer;
@@ -112,11 +137,23 @@ fn run_case(alignment: &str, target_bytes: usize) {
     } else {
         &fixed_measurer
     };
-    let iterations = if target_bytes <= 4_096 { 16 } else { 4 };
+    let iterations = if fragmented_workload {
+        if target_bytes <= 4_096 { 4 } else { 1 }
+    } else if target_bytes <= 4_096 {
+        16
+    } else {
+        4
+    };
 
     for _ in 0..2 {
         black_box(
-            layout_document(&document, &styles, Size::new(320.0, 20_000.0), measurer).unwrap(),
+            layout_document(
+                &document,
+                &styles,
+                Size::new(layout_width, 20_000.0),
+                measurer,
+            )
+            .unwrap(),
         );
     }
 
@@ -126,8 +163,13 @@ fn run_case(alignment: &str, target_bytes: usize) {
     for _ in 0..7 {
         let started = Instant::now();
         for _ in 0..iterations {
-            let layout =
-                layout_document(&document, &styles, Size::new(320.0, 20_000.0), measurer).unwrap();
+            let layout = layout_document(
+                &document,
+                &styles,
+                Size::new(layout_width, 20_000.0),
+                measurer,
+            )
+            .unwrap();
             fragment_count = layout.text.len();
             justify_scratch_bytes = layout.peak_justify_opportunity_capacity_bytes;
             let checksum = layout.text.iter().fold(0_u64, |sum, fragment| {
@@ -146,7 +188,7 @@ fn run_case(alignment: &str, target_bytes: usize) {
 
     println!(
         "{alignment},{},{fragment_count},{justify_scratch_bytes},{:.3}",
-        text.len(),
+        source_text_bytes,
         median(samples).as_secs_f64() * 1_000_000.0,
     );
 }
@@ -162,5 +204,7 @@ fn main() {
         run_case("none-justify", target_bytes);
         run_case("shaped-left", target_bytes);
         run_case("inter-character", target_bytes);
+        run_case("fragmented-shaped-left", target_bytes);
+        run_case("fragmented-inter-character", target_bytes);
     }
 }

@@ -290,3 +290,19 @@ shaped-measurer Japanese `shaped-left` and `inter-character` cases. One arm64 ma
 Each median is one seven-sample run. The synthetic shaper assigns one glyph cluster per scalar and
 does not model real font shaping, glyph caching, native rendering, allocator churn or RSS. These
 samples characterize the exercised path and establish no general latency claim.
+
+The fragment-count review added a paired synthetic case made from repeated inline `<span>日本</span>`
+elements, producing 682 and 5,461 text fragments on one line. The benchmark ran before and after
+restricting each fragment's character-opportunity count to its sorted position slice. On this arm64
+macOS environment with Rust 1.95.0, one seven-sample run for each version reported:
+
+| Case | Source bytes | Text fragments | Before µs/layout | After µs/layout |
+| --- | ---: | ---: | ---: | ---: |
+| fragmented-shaped-left | 4,092 | 682 | 693.666 | 690.854 |
+| fragmented-inter-character | 4,092 | 682 | 1,041.958 | 789.281 |
+| fragmented-shaped-left | 32,766 | 5,461 | 5,810.084 | 5,963.458 |
+| fragmented-inter-character | 32,766 | 5,461 | 22,964.125 | 6,847.875 |
+
+The before and after runs used the same synthetic benchmark workload; only the fragment-counting
+algorithm differed. These measurements characterize those two one-line inputs. They do not establish
+a general latency claim or model browser workloads, allocator churn, native rendering, or RSS.

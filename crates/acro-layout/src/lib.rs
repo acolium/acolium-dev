@@ -10817,13 +10817,17 @@ impl Flow {
             for fragment in text_fragments.iter_mut().skip(start) {
                 let origin_x = fragment.rect.origin.x;
                 let right_x = origin_x + fragment.rect.size.width;
-                let character_opportunity_count = self
+                let character_opportunity_start = self
                     .justify_opportunities
+                    .partition_point(|opportunity| opportunity.position <= origin_x);
+                let character_opportunity_end = self
+                    .justify_opportunities
+                    .partition_point(|opportunity| opportunity.position < right_x);
+                let character_opportunity_count = self.justify_opportunities
+                    [character_opportunity_start..character_opportunity_end]
                     .iter()
                     .filter(|opportunity| {
                         opportunity.kind == JustificationOpportunityKind::CharacterBoundary
-                            && opportunity.position > origin_x
-                            && opportunity.position < right_x
                     })
                     .count();
                 fragment.rect.origin.x += Self::justification_offset(
@@ -14303,6 +14307,39 @@ mod tests {
         assert_eq!(ligature.rect.origin.x, 7.0);
         assert_eq!(ligature.rect.size.width, 10.0);
         assert_eq!(ligature.letter_spacing, 0.0);
+    }
+
+    #[test]
+    fn text_justify_inter_character_distributes_across_many_inline_fragments() {
+        let document = parse(
+            "<div style='width:80px;text-align:left;text-align-last:justify;text-justify:inter-character'><span>日本</span><span>日本</span><span>日本</span><span>日本</span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(100.0, 100.0),
+            &ShapingMeasurer::default(),
+        )
+        .unwrap();
+        let fragments = layout
+            .text
+            .iter()
+            .filter(|fragment| {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                source.get(start..end) == Some("日本")
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(fragments.len(), 4);
+        for (index, fragment) in fragments.into_iter().enumerate() {
+            assert_eq!(fragment.rect.origin.x, index as f32 * 20.0);
+            assert_eq!(fragment.rect.size.width, 20.0);
+            assert_eq!(fragment.letter_spacing, 4.0);
+        }
     }
 
     #[test]
