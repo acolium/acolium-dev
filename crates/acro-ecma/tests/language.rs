@@ -6580,6 +6580,8 @@ fn regexp_modifiers_change_flags_for_their_group_only() {
     assert_eq!(text("String(/(?i:a)|B/.test('B'))"), "true");
     assert_eq!(thrown("new RegExp('(?ii:)')").0, "SyntaxError");
     assert_eq!(thrown("new RegExp('(?i-i:)')").0, "SyntaxError");
+    assert_eq!(thrown("new RegExp('(?-:a)')").0, "SyntaxError");
+    assert_eq!(text("String(/(?-ims:a)/.test('a'))"), "true");
 }
 
 #[test]

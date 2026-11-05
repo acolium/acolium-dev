@@ -622,6 +622,9 @@ impl Parser<'_> {
         if on.iter().zip(&off).any(|(on, off)| *on && *off) {
             return Err("A regular expression modifier is both turned on and off".to_string());
         }
+        if !on.contains(&true) && !off.contains(&true) {
+            return Err("A regular expression modifier group changes no modifier".to_string());
+        }
         let body = self.disjunction()?;
         self.expect_close()?;
         Ok(Node::Modified {
