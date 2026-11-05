@@ -1173,6 +1173,7 @@ impl Vm {
         match kind {
             Kind::Bound { data } => {
                 let (target, _, mut args) = self.bound_parts(data)?;
+                args.try_reserve(argc).map_err(|_| Exn::OutOfMemory)?;
                 args.extend_from_slice(&self.stack[window + 1..window + 1 + argc]);
                 let new_target = if new_target == callee {
                     target
@@ -1182,11 +1183,15 @@ impl Vm {
                 self.construct_with_target(target, &args, new_target)
             }
             Kind::Proxy { .. } => {
-                let args = self.stack[window + 1..window + 1 + argc].to_vec();
+                let mut args = Vec::new();
+                args.try_reserve(argc).map_err(|_| Exn::OutOfMemory)?;
+                args.extend_from_slice(&self.stack[window + 1..window + 1 + argc]);
                 crate::proxy::construct(self, object, &args, new_target)
             }
             Kind::Native(id) => {
-                let args = self.stack[window + 1..window + 1 + argc].to_vec();
+                let mut args = Vec::new();
+                args.try_reserve(argc).map_err(|_| Exn::OutOfMemory)?;
+                args.extend_from_slice(&self.stack[window + 1..window + 1 + argc]);
                 self.native_depth += 1;
                 let result =
                     crate::builtins::call_native(self, id, Value::UNDEFINED, &args, new_target);
@@ -2931,6 +2936,7 @@ impl Vm {
                     }
                     &args[..argc]
                 } else {
+                    spill.try_reserve(argc).map_err(|_| Exn::OutOfMemory)?;
                     spill.extend_from_slice(
                         self.stack
                             .get(window + 1..window + 1 + argc)
