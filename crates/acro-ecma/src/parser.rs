@@ -571,7 +571,11 @@ impl<'a> Parser<'a> {
         let name: Name = match &self.current().tok {
             Tok::Ident(name) | Tok::EscapedWord(name) => Rc::from(&**name),
             Tok::Keyword(keyword) => Rc::from(kw_text(*keyword)),
-            Tok::Punct(P::Hash) => return Err(self.unsupported("private names")),
+            Tok::Punct(P::Hash) => {
+                return Err(
+                    self.syntax("a private name is only valid as a class member or after '.'")
+                );
+            }
             _ => return Err(self.syntax("expected property name")),
         };
         self.advance();
@@ -1694,6 +1698,9 @@ impl<'a> Parser<'a> {
         if let Some(op) = op {
             self.advance();
             let operand = self.unary()?;
+            if op == UnaryOp::Delete && matches!(operand, Expr::PrivateMember(..)) {
+                return Err(self.syntax("a private field may not be deleted"));
+            }
             if op == UnaryOp::Delete && matches!(operand, Expr::SuperMember(..)) {
                 return Err(self.unsupported("delete of a super property"));
             }
@@ -1778,7 +1785,12 @@ impl<'a> Parser<'a> {
                     self.advance();
                     if self.at_punct(P::Hash) {
                         let hash = self.pos();
+                        let hash_start = self.current().start;
                         self.advance();
+                        if self.current().start != hash_start + 1 {
+                            return Err(self
+                                .syntax("whitespace is not allowed after '#' in a private name"));
+                        }
                         let name: Name = Rc::from(format!("#{}", self.property_name()?));
                         self.note_private_reference(&name, hash)?;
                         expr = Expr::PrivateMember(Box::new(expr), name);
@@ -2373,8 +2385,18 @@ impl<'a> Parser<'a> {
             self.advance();
         }
         let generator = self.eat_punct(P::Star);
-        let key = if self.eat_punct(P::Hash) {
+        let key = if self.at_punct(P::Hash) {
+            let hash_start = self.current().start;
+            self.advance();
+            if self.current().start != hash_start + 1 {
+                return Err(self.syntax("whitespace is not allowed after '#' in a private name"));
+            }
             let name: Name = Rc::from(format!("#{}", self.property_name()?));
+            if &*name == "#constructor" {
+                return Err(
+                    self.syntax("a class may not have a private member named '#constructor'")
+                );
+            }
             if let Some(scope) = self.private_scopes.last_mut() {
                 scope.declared.push(Rc::clone(&name));
             }

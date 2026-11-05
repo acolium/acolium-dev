@@ -5960,3 +5960,30 @@ fn function_and_method_parameter_lists_follow_their_early_errors() {
         "2"
     );
 }
+
+#[test]
+fn private_names_are_rejected_where_the_grammar_forbids_them() {
+    for source in [
+        "class C { #x; m() { delete this.#x; } }",
+        "class C { #x; m() { delete (this.#x); } }",
+        "class C { #x; m() { delete this.f().#x } }",
+        "class C { #constructor }",
+        "class C { static #constructor() {} }",
+        "class C { #x; m() { super.#x } }",
+        "class C { #x; m() { ({ #x: a } = {}) } }",
+        "class C { # x; }",
+        "class C { #x; m() { this.# x } }",
+    ] {
+        assert!(
+            matches!(
+                runtime().eval(source),
+                Err(EvalError::Source(error)) if error.kind == SourceErrorKind::Syntax
+            ),
+            "{source}"
+        );
+    }
+    assert_eq!(
+        text("class C { #x = 1; m() { return this.#x } } new C().m()"),
+        "1"
+    );
+}
