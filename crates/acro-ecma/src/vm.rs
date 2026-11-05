@@ -2329,9 +2329,9 @@ impl Vm {
                     let function = tri!(self.reg(base, callee));
                     let this_value = tri!(self.reg(base, this));
                     let array_value = tri!(self.reg(base, array));
-                    let values = tri!(self.array_values(array_value));
-                    let window = tri!(self.push_arguments(this_value, &values));
-                    match tri!(self.invoke(function, window, values.len(), false)) {
+                    let (window, argc) =
+                        tri!(self.push_array_window(array_value, Some(this_value)));
+                    match tri!(self.invoke(function, window, argc, false)) {
                         Some(value) => {
                             self.stack.truncate(window);
                             acc = value;
@@ -2359,15 +2359,8 @@ impl Vm {
                     let active = tri!(self.reg(base, callee));
                     let new_target = tri!(self.reg(base, new_target));
                     let array_value = tri!(self.reg(base, array));
-                    let values = tri!(self.array_values(array_value));
-                    let first = self.stack.len();
-                    tri!(
-                        self.stack
-                            .try_reserve(values.len())
-                            .map_err(|_| Exn::OutOfMemory)
-                    );
-                    self.stack.extend_from_slice(&values);
-                    acc = tri!(self.construct_parent(active, first, values.len(), new_target));
+                    let (first, argc) = tri!(self.push_array_window(array_value, None));
+                    acc = tri!(self.construct_parent(active, first, argc, new_target));
                     self.stack.truncate(first);
                 }
                 Instr::GetSuper { home, key, this } => {
@@ -2448,9 +2441,9 @@ impl Vm {
                     save_pc!();
                     let function = tri!(self.reg(base, callee));
                     let array_value = tri!(self.reg(base, array));
-                    let values = tri!(self.array_values(array_value));
-                    let window = tri!(self.push_arguments(Value::UNDEFINED, &values));
-                    match tri!(self.invoke(function, window, values.len(), true)) {
+                    let (window, argc) =
+                        tri!(self.push_array_window(array_value, Some(Value::UNDEFINED)));
+                    match tri!(self.invoke(function, window, argc, true)) {
                         Some(value) => {
                             self.stack.truncate(window);
                             acc = value;
@@ -2771,35 +2764,41 @@ impl Vm {
         }
     }
 
-    /// Starts a call. Script callees get a new frame and `None`; natives complete immediately.
-    /// The values of an array, with holes read as undefined.
-    pub(crate) fn array_values(&self, array: Value) -> VmResult<Vec<Value>> {
+    /// Copies a private argument-array window directly onto the VM stack. This removes
+    /// the intermediate Vec and second copy from spread calls and constructors.
+    /// Holes are passed as undefined, as in the prior array_values path.
+    fn push_array_window(
+        &mut self,
+        array: Value,
+        this: Option<Value>,
+    ) -> VmResult<(usize, usize)> {
         let object = array.as_object().ok_or(Exn::Internal("argument array"))?;
         let record = *self.heap.object(object)?;
-        let length = Heap::element_len(&record);
-        let mut values = Vec::new();
-        values
-            .try_reserve_exact(length as usize)
-            .map_err(|_| Exn::OutOfMemory)?;
-        for index in 0..length {
-            values.push(
-                self.heap
-                    .element(&record, index)?
-                    .unwrap_or(Value::UNDEFINED),
-            );
-        }
-        Ok(values)
-    }
-
-    /// Pushes a call's `this` and arguments above the live stack, returning their window.
-    fn push_arguments(&mut self, this: Value, values: &[Value]) -> VmResult<usize> {
+        let argc = Heap::element_len(&record) as usize;
+        let additional = argc
+            .checked_add(usize::from(this.is_some()))
+            .ok_or(Exn::OutOfMemory)?;
         let window = self.stack.len();
-        self.stack
-            .try_reserve(values.len() + 1)
-            .map_err(|_| Exn::OutOfMemory)?;
-        self.stack.push(this);
-        self.stack.extend_from_slice(values);
-        Ok(window)
+        let required = window.checked_add(additional).ok_or(Exn::OutOfMemory)?;
+        if required > self.limits.max_stack_values {
+            return Err(self.throw_error(ErrorKind::Range, "Maximum stack size exceeded"));
+        }
+        self.stack.try_reserve(additional).map_err(|_| Exn::OutOfMemory)?;
+        if let Some(value) = this {
+            self.stack.push(value);
+        }
+        for index in 0..argc as u32 {
+            let value = match self.heap.element(&record, index) {
+                Ok(Some(value)) => value,
+                Ok(None) => Value::UNDEFINED,
+                Err(fault) => {
+                    self.stack.truncate(window);
+                    return Err(fault.into());
+                }
+            };
+            self.stack.push(value);
+        }
+        Ok((window, argc))
     }
 
     fn invoke(

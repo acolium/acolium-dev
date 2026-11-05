@@ -6686,3 +6686,20 @@ fn finalization_registry_unregister_compacts_interleaved_tokens() {
         Completion::String("true,false,true,false".into())
     );
 }
+
+#[test]
+fn spread_calls_and_constructor_windows_keep_order_and_holes() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime.eval("function f(...xs) { return xs.join(','); } f(...[1, , 3])"),
+        Ok(Completion::String("1,,3".into()))
+    );
+    assert_eq!(
+        runtime.eval("function P(a, b) { this.n = a + b; } new P(...[4, 5]).n"),
+        Ok(Completion::Number(9.0))
+    );
+    assert_eq!(
+        runtime.eval("class A { constructor(a, b) { this.n = a + b; } } class B extends A { constructor(...a) { super(...a); } } new B(3, 7).n"),
+        Ok(Completion::Number(10.0))
+    );
+}
