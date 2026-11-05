@@ -2364,7 +2364,11 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         0,
     )?;
     let thrower = b.native(Native::ThrowTypeError)?;
-    b.function_properties(thrower, "", 0)?;
+    // %ThrowTypeError% has a fixed length and name, and it is not extensible.
+    let empty = b.string("")?;
+    b.constant(thrower, "length", Value::number(0.0))?;
+    b.constant(thrower, "name", empty)?;
+    b.heap.object_mut(thrower)?.non_extensible = true;
     for name in ["caller", "arguments"] {
         let key = b.heap.intern_str(name)?;
         let pair = b.heap.alloc_object(
@@ -3288,6 +3292,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         global,
         object_proto,
         function_proto,
+        throw_type_error: thrower,
         array_proto,
         string_proto,
         error_proto,
@@ -4456,7 +4461,54 @@ fn dynamic_function_of(vm: &mut Vm, args: &[Value], keyword: &str) -> VmResult<V
         body = vm.coerce_js_string(*last)?.to_rust_string();
     }
     let source = format!("({keyword} ({}\n) {{\n{}\n}})", params.join(","), body);
-    crate::dynamic_function(vm, &source)
+    let function = crate::dynamic_function(vm, &source)?;
+    if let Some(object) = function.as_object() {
+        // A function made by a dynamic constructor is named "anonymous", whatever its keyword.
+        let anonymous = vm.alloc_string_value(JsStr::from_str_lossless("anonymous"))?;
+        let name = vm.alloc_string_value(JsStr::from_str_lossless("name"))?;
+        let key = vm.property_key(name, true)?;
+        vm.define_property(
+            object,
+            key,
+            PropertyDescriptor {
+                value: Some(anonymous),
+                writable: Some(false),
+                enumerable: Some(false),
+                configurable: Some(true),
+                ..PropertyDescriptor::default()
+            },
+        )?;
+    }
+    Ok(function)
+}
+
+/// Whether `value` is a strict function.
+pub(crate) fn is_strict_function(vm: &Vm, value: Value) -> bool {
+    let Some(object) = value.as_object() else {
+        return false;
+    };
+    match vm.heap.object(object).map(|record| record.kind) {
+        Ok(Kind::Closure { code, .. }) => vm
+            .codes
+            .get(code as usize)
+            .is_some_and(|code| code.is_strict),
+        _ => false,
+    }
+}
+
+/// Whether `value` is a non-strict function, the only kind whose `caller` and `arguments` read as
+/// undefined rather than throwing.
+fn is_sloppy_function(vm: &Vm, value: Value) -> bool {
+    let Some(object) = value.as_object() else {
+        return false;
+    };
+    match vm.heap.object(object).map(|record| record.kind) {
+        Ok(Kind::Closure { code, .. }) => vm
+            .codes
+            .get(code as usize)
+            .is_some_and(|code| !code.is_strict && !code.is_arrow),
+        _ => false,
+    }
 }
 
 /// The iterator object of Array.prototype.values, keys and entries. `kind` is 0, 1 or 2.
@@ -7270,10 +7322,17 @@ fn dispatch_native(
         Native::FunctionHasInstance => vm
             .ordinary_has_instance(this, arg(args, 0))
             .map(Value::bool),
-        Native::ThrowTypeError => Err(vm.throw_error(
-            ErrorKind::Type,
-            "'caller', 'callee', and 'arguments' properties may not be accessed",
-        )),
+        Native::ThrowTypeError => {
+            // A read of `caller` or `arguments` on a non-strict function is undefined, as QuickJS-NG
+            // answers it. Any other call, including a direct one, throws.
+            if args.is_empty() && is_sloppy_function(vm, this) {
+                return Ok(Value::UNDEFINED);
+            }
+            Err(vm.throw_error(
+                ErrorKind::Type,
+                "'caller', 'callee', and 'arguments' properties may not be accessed",
+            ))
+        }
         Native::PromiseAllElement => {
             crate::promise::element(vm, args, crate::promise::Element::All)
         }

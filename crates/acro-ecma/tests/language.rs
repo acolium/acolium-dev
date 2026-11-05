@@ -6344,3 +6344,34 @@ fn lazy_function_prototype_and_proxy_chains_follow_the_spec() {
         "false,true"
     );
 }
+
+#[test]
+fn restricted_caller_and_arguments_callee_follow_strictness() {
+    assert_eq!(
+        text("function g() { return g.caller; } g() === undefined ? 'undef' : 'other'"),
+        "undef"
+    );
+    assert_eq!(
+        thrown("function h() { 'use strict'; return h.caller; } h()").0,
+        "TypeError"
+    );
+    assert_eq!(
+        text(
+            "var d = Object.getOwnPropertyDescriptor(function () { 'use strict'; return arguments; }(), 'callee'); [typeof d.get, typeof d.set, d.get === d.set, d.enumerable, d.configurable].join(',')"
+        ),
+        "function,function,true,false,false"
+    );
+    assert_eq!(
+        text(
+            "var d = Object.getOwnPropertyDescriptor(function () { return arguments; }(), 'callee'); [typeof d.value, d.writable, d.enumerable, d.configurable].join(',')"
+        ),
+        "function,true,false,true"
+    );
+    assert_eq!(text("Function().name"), "anonymous");
+    assert_eq!(
+        text(
+            "var T = Object.getOwnPropertyDescriptor(function () { 'use strict'; return arguments; }(), 'callee').get; [T.length, T.name, Object.isExtensible(T), Object.getOwnPropertyDescriptor(T, 'length').configurable].join(',')"
+        ),
+        "0,,false,false"
+    );
+}

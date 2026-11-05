@@ -153,6 +153,8 @@ pub struct Realm {
     pub global: ObjRef,
     pub object_proto: ObjRef,
     pub function_proto: ObjRef,
+    /// %ThrowTypeError%, the getter and setter of a strict arguments object's `callee`.
+    pub throw_type_error: ObjRef,
     pub array_proto: ObjRef,
     pub string_proto: ObjRef,
     pub error_proto: ObjRef,
@@ -221,6 +223,7 @@ impl Realm {
             &mut self.global,
             &mut self.object_proto,
             &mut self.function_proto,
+            &mut self.throw_type_error,
             &mut self.array_proto,
             &mut self.string_proto,
             &mut self.error_proto,
@@ -912,12 +915,31 @@ impl Vm {
             crate::heap::ATTR_WRITABLE | crate::heap::ATTR_CONFIGURABLE,
         )?;
         let callee_name = self.heap.intern_str("callee")?;
-        self.heap.add_property_with(
-            object,
-            callee_name,
-            callee,
-            crate::heap::ATTR_WRITABLE | crate::heap::ATTR_CONFIGURABLE,
-        )?;
+        if crate::builtins::is_strict_function(self, callee) {
+            // A strict function's arguments object has a callee that throws when read or written,
+            // and it is neither enumerable nor configurable.
+            let thrower = self.realm.throw_type_error;
+            let pair = self.heap.alloc_object(
+                Value::NULL,
+                Kind::Accessor {
+                    get: thrower.0,
+                    set: thrower.0,
+                },
+            )?;
+            self.heap.add_property_with(
+                object,
+                callee_name,
+                Value::object(pair),
+                crate::heap::ATTR_ACCESSOR,
+            )?;
+        } else {
+            self.heap.add_property_with(
+                object,
+                callee_name,
+                callee,
+                crate::heap::ATTR_WRITABLE | crate::heap::ATTR_CONFIGURABLE,
+            )?;
+        }
         Ok(object)
     }
 
