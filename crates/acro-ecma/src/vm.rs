@@ -1602,11 +1602,16 @@ impl Vm {
                 let Some(top) = self.frames.last().copied() else {
                     return Exit::Error(Exn::Internal("dispatch without frame"));
                 };
-                let Some(next) = self.codes.get(top.code as usize) else {
-                    return Exit::Error(Exn::Internal("bad code index"));
-                };
-                code = Rc::clone(next);
-                code_index = top.code as usize;
+                let next_index = top.code as usize;
+                if code_index != next_index {
+                    let Some(next) = self.codes.get(next_index) else {
+                        return Exit::Error(Exn::Internal("bad code index"));
+                    };
+                    code = Rc::clone(next);
+                    code_index = next_index;
+                }
+                // Recursive calls retain the same code; its slot remains rooted by
+                // the active frames, so no Rc increment/decrement is needed.
                 base = top.base as usize;
                 pc = top.pc as usize;
             }};

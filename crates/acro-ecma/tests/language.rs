@@ -6698,6 +6698,22 @@ fn finalization_registry_unregister_compacts_interleaved_tokens() {
 }
 
 #[test]
+fn recursive_calls_and_nested_lexical_frames_preserve_results() {
+    assert_eq!(
+        text(
+            "function fib(n) { return n < 2 ? n : fib(n - 1) + fib(n - 2); } function outer(seed) { let captured = seed; function inner(n) { if (n === 0) return captured; return inner(n - 1) + 1; } return inner; } const f = outer(4); [fib(12), f(8), f(0)].join(',')"
+        ),
+        "144,12,4"
+    );
+    assert_eq!(
+        text(
+            "function even(n) { return n === 0 ? true : odd(n - 1); } function odd(n) { return n === 0 ? false : even(n - 1); } [even(10), odd(9)].join(',')"
+        ),
+        "true,true"
+    );
+}
+
+#[test]
 fn spread_calls_and_constructor_windows_keep_order_and_holes() {
     let mut runtime = runtime();
     assert_eq!(
