@@ -584,3 +584,225 @@ pub(crate) fn iterator_next(vm: &mut Vm, this: Value, method: &str) -> VmResult<
         return iter_result(vm, item, false);
     }
 }
+
+/// The Set methods that combine a set with a set-like argument.
+#[derive(Clone, Copy)]
+pub(crate) enum SetOperation {
+    Union,
+    Intersection,
+    Difference,
+    SymmetricDifference,
+    IsSubsetOf,
+    IsSupersetOf,
+    IsDisjointFrom,
+}
+
+/// GetSetRecord: the size, `has` and `keys` of a set-like argument.
+struct SetRecord {
+    object: Value,
+    size: f64,
+    has: Value,
+    keys: Value,
+}
+
+fn set_record(vm: &mut Vm, other: Value) -> VmResult<SetRecord> {
+    if other.as_object().is_none() {
+        return Err(vm.throw_error(ErrorKind::Type, "set-like argument must be an object"));
+    }
+    let size_name = vm.heap.intern_str("size")?;
+    let raw_size = vm.get_named_uncached(other, size_name)?;
+    let number = vm.coerce_number(raw_size)?;
+    if number.is_nan() {
+        return Err(vm.throw_error(ErrorKind::Type, "set-like size is not a number"));
+    }
+    let size = if number.is_infinite() {
+        number
+    } else {
+        number.trunc()
+    };
+    if size < 0.0 {
+        return Err(vm.throw_error(ErrorKind::Range, "set-like size is negative"));
+    }
+    let has_name = vm.heap.intern_str("has")?;
+    let has = vm.get_named_uncached(other, has_name)?;
+    if !vm.is_callable(has) {
+        return Err(vm.throw_error(ErrorKind::Type, "set-like has is not a function"));
+    }
+    let keys_name = vm.heap.intern_str("keys")?;
+    let keys = vm.get_named_uncached(other, keys_name)?;
+    if !vm.is_callable(keys) {
+        return Err(vm.throw_error(ErrorKind::Type, "set-like keys is not a function"));
+    }
+    Ok(SetRecord {
+        object: other,
+        size,
+        has,
+        keys,
+    })
+}
+
+/// The live elements of a set, in order.
+fn elements(vm: &mut Vm, store: ObjRef) -> VmResult<Vec<Value>> {
+    let entries = array_at(vm, store, ENTRIES)?;
+    let count = number(vm, store, COUNT)? as u32;
+    let mut out = Vec::new();
+    for index in 0..count {
+        let key = slot(vm, entries, 3 * index)?;
+        if !key.is_hole() {
+            out.push(key);
+        }
+    }
+    Ok(out)
+}
+
+/// Whether the set-like argument's `has` says it has `key`.
+fn record_has(vm: &mut Vm, record: &SetRecord, key: Value) -> VmResult<bool> {
+    let result = vm.call_value(record.has, record.object, &[key])?;
+    vm.to_boolean(result)
+}
+
+/// The keys of the set-like argument, each in turn, with the iterator to close when a walk stops
+/// early.
+fn record_keys(vm: &mut Vm, record: &SetRecord) -> VmResult<(Value, Value)> {
+    let iterator = vm.call_value(record.keys, record.object, &[])?;
+    if iterator.as_object().is_none() {
+        return Err(vm.throw_error(ErrorKind::Type, "keys() must return an object"));
+    }
+    let next_name = vm.heap.intern_str("next")?;
+    let next = vm.get_named_uncached(iterator, next_name)?;
+    Ok((iterator, next))
+}
+
+/// A new set holding `elements`, the keys normalized so that -0 is +0.
+fn new_set(vm: &mut Vm, elements: &[Value]) -> VmResult<Value> {
+    let result = construct(vm, &[], true, SET)?;
+    let store = store_of(vm, result, &[SET], "Set.prototype")?;
+    for &key in elements {
+        let key = normalize_zero(key);
+        if find(vm, store, key)?.is_none() {
+            insert(vm, store, key, key)?;
+        }
+    }
+    Ok(result)
+}
+
+fn normalize_zero(key: Value) -> Value {
+    match key.as_number() {
+        Some(0.0) => Value::number(0.0),
+        _ => key,
+    }
+}
+
+/// One of the Set methods that combine a set with a set-like argument.
+pub(crate) fn set_operation(
+    vm: &mut Vm,
+    this: Value,
+    args: &[Value],
+    operation: SetOperation,
+) -> VmResult<Value> {
+    let store = store_of(vm, this, &[SET], "Set.prototype")?;
+    let record = set_record(vm, arg(args, 0))?;
+    let own = elements(vm, store)?;
+    let own_size = own.len() as f64;
+    match operation {
+        SetOperation::Union => {
+            let mut all = own.clone();
+            let (iterator, next) = record_keys(vm, &record)?;
+            while let Some(key) = crate::iterator_helpers::step_value(vm, iterator, next)? {
+                all.push(key);
+            }
+            new_set(vm, &all)
+        }
+        SetOperation::Intersection => {
+            let mut kept = Vec::new();
+            if own_size <= record.size {
+                for key in own {
+                    if record_has(vm, &record, key)? {
+                        kept.push(key);
+                    }
+                }
+            } else {
+                let (iterator, next) = record_keys(vm, &record)?;
+                while let Some(key) = crate::iterator_helpers::step_value(vm, iterator, next)? {
+                    if find(vm, store, key)?.is_some() {
+                        kept.push(key);
+                    }
+                }
+            }
+            new_set(vm, &kept)
+        }
+        SetOperation::Difference => {
+            let result = new_set(vm, &own)?;
+            let result_store = store_of(vm, result, &[SET], "Set.prototype")?;
+            if own_size <= record.size {
+                for key in own {
+                    if record_has(vm, &record, key)? {
+                        remove(vm, result_store, key)?;
+                    }
+                }
+            } else {
+                let (iterator, next) = record_keys(vm, &record)?;
+                while let Some(key) = crate::iterator_helpers::step_value(vm, iterator, next)? {
+                    remove(vm, result_store, normalize_zero(key))?;
+                }
+            }
+            Ok(result)
+        }
+        SetOperation::SymmetricDifference => {
+            let result = new_set(vm, &own)?;
+            let result_store = store_of(vm, result, &[SET], "Set.prototype")?;
+            let (iterator, next) = record_keys(vm, &record)?;
+            while let Some(key) = crate::iterator_helpers::step_value(vm, iterator, next)? {
+                let key = normalize_zero(key);
+                if find(vm, store, key)?.is_some() {
+                    remove(vm, result_store, key)?;
+                } else if find(vm, result_store, key)?.is_none() {
+                    insert(vm, result_store, key, key)?;
+                }
+            }
+            Ok(result)
+        }
+        SetOperation::IsSubsetOf => {
+            if own_size > record.size {
+                return Ok(Value::FALSE);
+            }
+            for key in own {
+                if !record_has(vm, &record, key)? {
+                    return Ok(Value::FALSE);
+                }
+            }
+            Ok(Value::TRUE)
+        }
+        SetOperation::IsSupersetOf => {
+            if own_size < record.size {
+                return Ok(Value::FALSE);
+            }
+            let (iterator, next) = record_keys(vm, &record)?;
+            while let Some(key) = crate::iterator_helpers::step_value(vm, iterator, next)? {
+                if find(vm, store, key)?.is_none() {
+                    crate::iterator_helpers::close_normal(vm, iterator)?;
+                    return Ok(Value::FALSE);
+                }
+            }
+            Ok(Value::TRUE)
+        }
+        SetOperation::IsDisjointFrom => {
+            if own_size <= record.size {
+                for key in own {
+                    if record_has(vm, &record, key)? {
+                        return Ok(Value::FALSE);
+                    }
+                }
+            } else {
+                let (iterator, next) = record_keys(vm, &record)?;
+                while let Some(key) = crate::iterator_helpers::step_value(vm, iterator, next)? {
+                    if find(vm, store, key)?.is_some() {
+                        crate::iterator_helpers::close_normal(vm, iterator)?;
+                        return Ok(Value::FALSE);
+                    }
+                }
+            }
+            Ok(Value::TRUE)
+        }
+    }
+}

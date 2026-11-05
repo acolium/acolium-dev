@@ -5687,3 +5687,33 @@ fn error_cause_map_group_by_and_species_follow_the_specification() {
     );
     assert_eq!(text("Object.keys(new Error('x')).length"), "0");
 }
+
+#[test]
+fn set_methods_combine_sets_and_set_like_arguments() {
+    assert_eq!(
+        text(
+            "[...new Set([1, 2, 3]).union(new Set([3, 4]))].join() + '|' + [...new Set([1, 2, 3]).intersection(new Set([3, 2, 9]))].join() + '|' + [...new Set([1, 2, 3]).difference(new Set([2]))].join() + '|' + [...new Set([1, 2, 3]).symmetricDifference(new Set([3, 4]))].join()"
+        ),
+        "1,2,3,4|2,3|1,3|1,2,4"
+    );
+    assert_eq!(
+        text(
+            "[new Set([1, 2]).isSubsetOf(new Set([1, 2, 3])), new Set([1, 2, 3]).isSupersetOf(new Set([1])), new Set([1, 2]).isDisjointFrom(new Set([3])), new Set([1, 2]).isDisjointFrom(new Set([2, 3]))].join()"
+        ),
+        "true,true,true,false"
+    );
+    assert_eq!(
+        text(
+            "[...new Set([1, 2, 3]).intersection({ size: 2, has(x) { return x > 1; }, keys() { return [2, 3][Symbol.iterator](); } })].join()"
+        ),
+        "2,3"
+    );
+    assert_eq!(
+        text("Set.prototype.union.length + ',' + Set.prototype.isSubsetOf.length"),
+        "1,1"
+    );
+    assert_eq!(
+        thrown("new Set([1]).union({ size: NaN, has() {}, keys() {} })").0,
+        "TypeError"
+    );
+}

@@ -506,9 +506,16 @@ pub(crate) enum Native {
     ErrorIsError,
     MapGetOrInsert,
     MapGetOrInsertComputed,
+    SetPrototypeUnion,
+    SetPrototypeIntersection,
+    SetPrototypeDifference,
+    SetPrototypeSymmetricDifference,
+    SetPrototypeIsSubsetOf,
+    SetPrototypeIsSupersetOf,
+    SetPrototypeIsDisjointFrom,
 }
 
-const ALL: [Native; 493] = [
+const ALL: [Native; 500] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1002,6 +1009,13 @@ const ALL: [Native; 493] = [
     Native::ErrorIsError,
     Native::MapGetOrInsert,
     Native::MapGetOrInsertComputed,
+    Native::SetPrototypeUnion,
+    Native::SetPrototypeIntersection,
+    Native::SetPrototypeDifference,
+    Native::SetPrototypeSymmetricDifference,
+    Native::SetPrototypeIsSubsetOf,
+    Native::SetPrototypeIsSupersetOf,
+    Native::SetPrototypeIsDisjointFrom,
 ];
 
 const _: () = {
@@ -1490,7 +1504,14 @@ fn native_length(native: Native) -> u8 {
         | Native::IteratorWrapNext
         | Native::IteratorWrapReturn
         | Native::PromiseTry
-        | Native::ErrorIsError => 1,
+        | Native::ErrorIsError
+        | Native::SetPrototypeUnion
+        | Native::SetPrototypeIntersection
+        | Native::SetPrototypeDifference
+        | Native::SetPrototypeSymmetricDifference
+        | Native::SetPrototypeIsSubsetOf
+        | Native::SetPrototypeIsSupersetOf
+        | Native::SetPrototypeIsDisjointFrom => 1,
         Native::MapGroupBy | Native::MapGetOrInsert | Native::MapGetOrInsertComputed => 2,
         Native::PromiseWithResolvers => 0,
         Native::IteratorJoin
@@ -2377,6 +2398,21 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(set_proto, "add", Native::SetAdd)?;
     b.method(set_proto, "has", Native::SetHas)?;
     b.method(set_proto, "delete", Native::SetDelete)?;
+    b.method(set_proto, "union", Native::SetPrototypeUnion)?;
+    b.method(set_proto, "intersection", Native::SetPrototypeIntersection)?;
+    b.method(set_proto, "difference", Native::SetPrototypeDifference)?;
+    b.method(
+        set_proto,
+        "symmetricDifference",
+        Native::SetPrototypeSymmetricDifference,
+    )?;
+    b.method(set_proto, "isSubsetOf", Native::SetPrototypeIsSubsetOf)?;
+    b.method(set_proto, "isSupersetOf", Native::SetPrototypeIsSupersetOf)?;
+    b.method(
+        set_proto,
+        "isDisjointFrom",
+        Native::SetPrototypeIsDisjointFrom,
+    )?;
     b.method(set_proto, "clear", Native::SetClear)?;
     b.method(set_proto, "forEach", Native::SetForEach)?;
     let set_values = b.method(set_proto, "values", Native::SetValues)?;
@@ -6775,6 +6811,48 @@ fn dispatch_native(
         Native::ObjectGroupBy => object_group_by(vm, args),
         Native::MapGroupBy => map_group_by(vm, args),
         Native::ErrorIsError => Ok(Value::bool(is_error(vm, arg(args, 0))?)),
+        Native::SetPrototypeUnion => crate::collections::set_operation(
+            vm,
+            this,
+            args,
+            crate::collections::SetOperation::Union,
+        ),
+        Native::SetPrototypeIntersection => crate::collections::set_operation(
+            vm,
+            this,
+            args,
+            crate::collections::SetOperation::Intersection,
+        ),
+        Native::SetPrototypeDifference => crate::collections::set_operation(
+            vm,
+            this,
+            args,
+            crate::collections::SetOperation::Difference,
+        ),
+        Native::SetPrototypeSymmetricDifference => crate::collections::set_operation(
+            vm,
+            this,
+            args,
+            crate::collections::SetOperation::SymmetricDifference,
+        ),
+        Native::SetPrototypeIsSubsetOf => crate::collections::set_operation(
+            vm,
+            this,
+            args,
+            crate::collections::SetOperation::IsSubsetOf,
+        ),
+        Native::SetPrototypeIsSupersetOf => crate::collections::set_operation(
+            vm,
+            this,
+            args,
+            crate::collections::SetOperation::IsSupersetOf,
+        ),
+        Native::SetPrototypeIsDisjointFrom => crate::collections::set_operation(
+            vm,
+            this,
+            args,
+            crate::collections::SetOperation::IsDisjointFrom,
+        ),
         Native::MapGetOrInsert => crate::collections::get_or_insert(vm, this, args, false),
         Native::MapGetOrInsertComputed => crate::collections::get_or_insert(vm, this, args, true),
         Native::PromiseWithResolvers => crate::promise::with_resolvers(vm),

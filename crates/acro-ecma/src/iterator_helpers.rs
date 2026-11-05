@@ -103,7 +103,7 @@ fn return_method(vm: &mut Vm, iterator: Value) -> VmResult<Option<Value>> {
 }
 
 /// IteratorStepValue: the next value, or `None` once the iterator is done.
-fn step_value(vm: &mut Vm, iterator: Value, next: Value) -> VmResult<Option<Value>> {
+pub(crate) fn step_value(vm: &mut Vm, iterator: Value, next: Value) -> VmResult<Option<Value>> {
     if !vm.is_callable(next) {
         return Err(vm.throw_error(ErrorKind::Type, "iterator.next is not a function"));
     }
@@ -122,7 +122,7 @@ fn step_value(vm: &mut Vm, iterator: Value, next: Value) -> VmResult<Option<Valu
 
 /// IteratorClose for a normal completion: calls `return` when there is one, and requires an
 /// object result.
-fn close_normal(vm: &mut Vm, iterator: Value) -> VmResult<()> {
+pub(crate) fn close_normal(vm: &mut Vm, iterator: Value) -> VmResult<()> {
     let Some(method) = return_method(vm, iterator)? else {
         return Ok(());
     };
