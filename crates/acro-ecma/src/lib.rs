@@ -139,6 +139,7 @@ impl Runtime {
                 max_frames: limits.frames,
                 max_native_depth: limits.native_depth,
                 tick_budget: limits.tick_budget,
+                source_bytes: limits.source_bytes,
             },
         );
         Ok(Self { vm, limits })
@@ -402,6 +403,11 @@ pub(crate) fn dynamic_function(vm: &mut Vm, source: &str) -> VmResult<Value> {
 }
 
 fn parse_source(vm: &mut Vm, source: &str) -> VmResult<Vec<ast::Stmt>> {
+    // Dynamically generated source must obey the same cap as Runtime::eval. Without
+    // this check, eval/Function could bypass the bound on transient compiler memory.
+    if source.len() > vm.limits.source_bytes {
+        return Err(Exn::OutOfMemory);
+    }
     match parser::Parser::new(source).parse_script() {
         Ok(body) => Ok(body),
         Err(error) => Err(vm.throw_error(ErrorKind::Syntax, error.message)),

@@ -171,3 +171,23 @@ fn termination_from_another_thread_stops_compilation_and_is_consumed() {
     let _ = runtime.eval("0");
     assert_eq!(runtime.eval("6 * 7"), Ok(Completion::Number(42.0)));
 }
+
+#[test]
+fn dynamically_generated_source_obeys_source_byte_cap() {
+    let mut runtime = Runtime::new(Limits {
+        source_bytes: 256,
+        ..Limits::default()
+    })
+    .expect("runtime");
+    // The outer scripts are small; only the source generated at runtime exceeds 256 bytes.
+    assert_eq!(
+        runtime.eval("eval(' '.repeat(512))"),
+        Err(EvalError::OutOfMemory)
+    );
+    assert_eq!(
+        runtime.eval("Function('return ' + '1'.repeat(512))"),
+        Err(EvalError::OutOfMemory)
+    );
+    // Resource exhaustion must not poison the runtime for later evaluations.
+    assert_eq!(runtime.eval("eval('40 + 2')"), Ok(Completion::Number(42.0)));
+}

@@ -294,6 +294,7 @@ pub struct VmLimits {
     pub max_frames: usize,
     pub max_native_depth: u32,
     pub tick_budget: u64,
+    pub source_bytes: usize,
 }
 
 pub struct Vm {
@@ -2945,6 +2946,7 @@ mod tests {
             max_frames: 1,
             max_native_depth: 1,
             tick_budget: 10,
+            source_bytes: 1024,
         };
         let mut vm = Vm::new(heap, realm, limits);
         assert_eq!(
