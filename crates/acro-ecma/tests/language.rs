@@ -6550,3 +6550,20 @@ fn completion_values_of_loops_try_and_finally() {
     assert_eq!(text("eval('1; if (true) { }')"), "undefined");
     assert_eq!(text("eval('1; do { } while (false)')"), "undefined");
 }
+
+#[test]
+fn repeats_of_one_character_match_long_inputs_and_backtrack() {
+    for source in [
+        "/^a+$/.test('a'.repeat(20000))",
+        "/^a+?$/.test('a'.repeat(20000))",
+        "/^a+a$/.test('a'.repeat(20000))",
+        "/^\\u{1F600}+\\u{1F600}$/u.test('\\u{1F600}'.repeat(5000))",
+        "/^a*b$/.test('a'.repeat(20000) + 'b')",
+    ] {
+        assert_eq!(text(&format!("String({source})")), "true", "{source}");
+    }
+    assert_eq!(
+        text("String(/^a+b$/.test('a'.repeat(20000) + 'c'))"),
+        "false"
+    );
+}

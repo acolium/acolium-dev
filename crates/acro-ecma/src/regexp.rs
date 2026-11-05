@@ -1384,18 +1384,19 @@ impl Matcher<'_> {
                 greedy,
                 first,
                 end,
-            } => self.repeat(
-                body,
-                RepeatBounds {
+            } => {
+                let bounds = RepeatBounds {
                     min: *min,
                     max: *max,
                     greedy: *greedy,
                     groups: *first..*end,
-                },
-                0,
-                pos,
-                next,
-            ),
+                };
+                if Self::is_single_char(body) {
+                    self.repeat_single(body, &bounds, pos, next)
+                } else {
+                    self.repeat(body, bounds, 0, pos, next)
+                }
+            }
         }
     }
 
@@ -1469,6 +1470,89 @@ impl Matcher<'_> {
         }
         self.caps = saved;
         false
+    }
+
+    /// Whether `node` matches exactly one character and has no captures.
+    fn is_single_char(node: &Node) -> bool {
+        matches!(node, Node::Char(_) | Node::Any | Node::Set(_))
+    }
+
+    /// Whether the single-character `node` matches `value`.
+    fn single_char_matches(&self, node: &Node, value: u32) -> bool {
+        match node {
+            Node::Char(expected) => self.same_char(value, *expected),
+            Node::Any => self.flags.dot_all || !is_line_terminator(value),
+            Node::Set(set) => self.set_matches(set, value),
+            _ => false,
+        }
+    }
+
+    /// The position where the character that ends at `pos` starts. The input is read the same way
+    /// forwards, so a surrogate pair is one character in full Unicode mode.
+    fn char_start_before(&self, pos: usize) -> usize {
+        if self.flags.full_unicode() && pos >= 2 {
+            let high = self.input[pos - 2];
+            let low = self.input[pos - 1];
+            if (0xD800..0xDC00).contains(&high) && (0xDC00..0xE000).contains(&low) {
+                return pos - 2;
+            }
+        }
+        pos - 1
+    }
+
+    /// A repetition of a single-character atom. It scans the input in a loop and tries the
+    /// continuation at each length, so a long run does not nest a call per character.
+    fn repeat_single(
+        &mut self,
+        body: &Node,
+        bounds: &RepeatBounds,
+        pos: usize,
+        next: &mut dyn FnMut(&mut Self, usize) -> bool,
+    ) -> bool {
+        let min = bounds.min as usize;
+        let max = bounds.max.map_or(usize::MAX, |max| max as usize);
+        let mut end = pos;
+        let mut count = 0usize;
+        if bounds.greedy {
+            while count < max {
+                match self.read(end) {
+                    Some((value, width)) if self.single_char_matches(body, value) => {
+                        end += width;
+                        count += 1;
+                    }
+                    _ => break,
+                }
+            }
+            if count < min {
+                return false;
+            }
+            loop {
+                if next(self, end) {
+                    return true;
+                }
+                if count == min {
+                    return false;
+                }
+                end = self.char_start_before(end);
+                count -= 1;
+            }
+        } else {
+            loop {
+                if count >= min && next(self, end) {
+                    return true;
+                }
+                if count >= max {
+                    return false;
+                }
+                match self.read(end) {
+                    Some((value, width)) if self.single_char_matches(body, value) => {
+                        end += width;
+                        count += 1;
+                    }
+                    _ => return false,
+                }
+            }
+        }
     }
 
     fn repeat(
