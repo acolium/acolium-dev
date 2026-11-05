@@ -136,16 +136,16 @@ the unknown-context samples remained close to their before values. This syntheti
 characterizes added candidate work; it is not a full layout or page-latency result and supports no
 general performance claim.
 
-The same benchmark then expanded its repeated fixture from `漢・字` to a sequence containing all ten
-supported centered marks. The before run included the already-supported U+30FB rule; the after run
-also included the remaining nine marks. It used the same 7-sample medians and iteration counts:
+The benchmark then used one fixture containing all ten supported centered marks for both runs. The
+before run used the current implementation with only U+30FB enabled; the after run enabled the
+remaining nine marks as well. It used the same 7-sample medians and iteration counts:
 
 | Source bytes | Clusters | Context | Before µs | After µs | Lines before/after |
 | ---: | ---: | --- | ---: | ---: | ---: |
-| 4,098 | 1,366 | Chinese/Japanese | 198.090 | 230.955 | 29 / 29 |
-| 4,098 | 1,366 | unknown | 183.208 | 187.639 | 29 / 29 |
-| 65,538 | 21,846 | Chinese/Japanese | 3,775.709 | 4,687.979 | 456 / 456 |
-| 65,538 | 21,846 | unknown | 3,612.521 | 3,571.271 | 456 / 456 |
+| 4,098 | 1,366 | Chinese/Japanese | 196.733 | 229.436 | 29 / 29 |
+| 4,098 | 1,366 | unknown | 185.806 | 186.495 | 29 / 29 |
+| 65,538 | 21,846 | Chinese/Japanese | 3,800.354 | 4,694.521 | 456 / 456 |
+| 65,538 | 21,846 | unknown | 3,542.771 | 3,544.459 | 456 / 456 |
 
 These synthetic CJK rows took longer after the additional nine marks were enabled. They characterize
 the expanded candidate workload only and do not establish a general layout or page-latency result.
