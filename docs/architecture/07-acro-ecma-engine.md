@@ -29,13 +29,14 @@ Measured on this branch, at commit `647efce6`, against the pinned Test262 revisi
 | JSON | 164 | 164 | 0 |
 | Reflect | 153 | 153 | 0 |
 | Proxy | 251 | 273 | 22 |
+| RegExp | 1,133 | 1,866 | 733 |
 | TypedArray | 1,252 | 1,316 | 68 |
 | TypedArrayConstructors | 630 | 662 | 32 |
 | Object | 3,410 | 3,410 | 0 |
 | Array | 3,067 | 3,067 | 0 |
 | Date | 583 | 583 | 0 |
 
-These are measured at commit `647efce6`. Not measured as full directories: `DataView`, `ArrayBuffer`, `SharedArrayBuffer`, `Uint8Array`, `Float16Array`, and the other built-in directories not in the table, including `String`, `Number`, `Math` and `Error`. The six-subset gate covers part of `Object`, `Array`, `String` and `Math`, but it is a regression gate and not a per-directory measurement.
+These are measured at commit `647efce6`, except `RegExp`, which was measured at `ad6c768c`, the commit before the last one, and has not been re-run since. The language figures above are from `647efce6`. Not measured as full directories: `DataView`, `ArrayBuffer`, `SharedArrayBuffer`, `Uint8Array`, `Float16Array`, and the other built-in directories not in the table, including `String`, `Number`, `Math` and `Error`. The six-subset gate covers part of `Object`, `Array`, `String` and `Math`, but it is a regression gate and not a per-directory measurement.
 
 Known gaps, grouped by area. The language gaps are the ones the handover ranks by size. The built-in gaps are listed by directory in the table above and below.
 
