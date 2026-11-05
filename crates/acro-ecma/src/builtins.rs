@@ -183,6 +183,8 @@ pub(crate) enum Native {
     ReflectSetPrototypeOf,
     JsonParse,
     JsonStringify,
+    JsonRawJson,
+    JsonIsRawJson,
     SymbolCtor,
     SymbolFor,
     SymbolKeyFor,
@@ -555,7 +557,7 @@ pub(crate) enum Native {
     AsyncDisposeRejected,
 }
 
-const ALL: [Native; 540] = [
+const ALL: [Native; 542] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -726,6 +728,8 @@ const ALL: [Native; 540] = [
     Native::ReflectSetPrototypeOf,
     Native::JsonParse,
     Native::JsonStringify,
+    Native::JsonRawJson,
+    Native::JsonIsRawJson,
     Native::SymbolCtor,
     Native::SymbolFor,
     Native::SymbolKeyFor,
@@ -1389,6 +1393,7 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::ReflectDefineProperty
         | Native::ReflectSet
         | Native::JsonStringify => 3,
+        Native::JsonRawJson | Native::JsonIsRawJson => 1,
         Native::ObjectCtor
         | Native::ObjectHasOwnProperty
         | Native::ArrayCtor
@@ -1876,6 +1881,8 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.define(global, "JSON", Value::object(json))?;
     b.method(json, "parse", Native::JsonParse)?;
     b.method(json, "stringify", Native::JsonStringify)?;
+    b.method(json, "rawJSON", Native::JsonRawJson)?;
+    b.method(json, "isRawJSON", Native::JsonIsRawJson)?;
     let tag = b.string("JSON")?;
     b.heap
         .add_property_with(json, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
@@ -7313,6 +7320,8 @@ fn dispatch_native(
         Native::StringNormalize => string_normalize(vm, this, args),
         Native::JsonParse => crate::json::parse_args(vm, args),
         Native::JsonStringify => crate::json::stringify_args(vm, args),
+        Native::JsonRawJson => crate::json::raw_json(vm, args),
+        Native::JsonIsRawJson => crate::json::is_raw_json(vm, args),
         Native::ReflectApply => {
             let target = arg(args, 0);
             if !vm.is_callable(target) {

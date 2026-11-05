@@ -400,6 +400,14 @@ impl Serializer {
             value = vm.call_value(self.replacer, holder, &[name, value])?;
         }
         if let Some(object) = value.as_object() {
+            if is_raw_json_object(vm, object)? {
+                let raw = get_named(vm, value, "rawJSON")?;
+                let text = vm.coerce_js_string(raw)?;
+                let mut units = Vec::new();
+                text.push_units_to(&mut units);
+                out.extend_from_slice(&units);
+                return Ok(true);
+            }
             let wrapped = vm.heap.object(object)?.kind.wrapped_value();
             if let Some(primitive) = wrapped {
                 value = if primitive.as_number().is_some() {
@@ -541,6 +549,61 @@ impl Serializer {
         self.close(&members, stepback, b'[', b']', out);
         Ok(())
     }
+}
+
+/// Whether `object` has the `[[IsRawJSON]]` slot that JSON.rawJSON gives its result.
+fn is_raw_json_object(vm: &mut Vm, object: ObjRef) -> VmResult<bool> {
+    let record = *vm.heap.object(object)?;
+    Ok(vm.heap.own_property(&record, names::IS_RAW_JSON).is_some())
+}
+
+/// JSON.rawJSON(text): a frozen object with a null prototype, whose `rawJSON` is the JSON primitive
+/// text. JSON.stringify writes that text unchanged.
+pub(crate) fn raw_json(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    let text = vm.coerce_js_string(args.first().copied().unwrap_or(Value::UNDEFINED))?;
+    let mut units = Vec::new();
+    text.push_units_to(&mut units);
+    let is_space = |unit: Option<&u16>| matches!(unit, Some(0x09 | 0x0A | 0x0D | 0x20));
+    if units.is_empty() || is_space(units.first()) || is_space(units.last()) {
+        return Err(vm.throw_error(
+            ErrorKind::Syntax,
+            "JSON.rawJSON text must not be empty or start or end with whitespace",
+        ));
+    }
+    if matches!(units.first(), Some(0x7B | 0x5B)) {
+        return Err(vm.throw_error(
+            ErrorKind::Syntax,
+            "JSON.rawJSON text must be a JSON primitive",
+        ));
+    }
+    parse(vm, &units)?;
+    let object = vm.heap.alloc_object(Value::NULL, Kind::Ordinary)?;
+    let raw = vm.alloc_string_value(JsStr::from_units(&units))?;
+    let name = vm.alloc_string_value(JsStr::from_str_lossless("rawJSON"))?;
+    let key = vm.property_key(name, true)?;
+    vm.define_property(
+        object,
+        key,
+        PropertyDescriptor {
+            value: Some(raw),
+            writable: Some(false),
+            enumerable: Some(true),
+            configurable: Some(false),
+            ..PropertyDescriptor::default()
+        },
+    )?;
+    vm.heap
+        .add_property_with(object, names::IS_RAW_JSON, Value::TRUE, 0)?;
+    crate::builtins::set_integrity_level(vm, object, true)?;
+    Ok(Value::object(object))
+}
+
+/// JSON.isRawJSON(O): whether `O` is an object that JSON.rawJSON made.
+pub(crate) fn is_raw_json(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    let Some(object) = args.first().and_then(|value| value.as_object()) else {
+        return Ok(Value::FALSE);
+    };
+    Ok(Value::bool(is_raw_json_object(vm, object)?))
 }
 
 /// JSON.stringify(value, replacer, space).

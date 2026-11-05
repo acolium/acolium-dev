@@ -6113,3 +6113,20 @@ fn json_stringify_calls_bigint_to_json_and_sees_array_proxies() {
         "TypeError"
     );
 }
+
+#[test]
+fn json_raw_json_is_frozen_and_stringifies_verbatim() {
+    assert_eq!(
+        text("JSON.stringify({ n: JSON.rawJSON('1e1000') })"),
+        "{\"n\":1e1000}"
+    );
+    assert_eq!(
+        text(
+            "var r = JSON.rawJSON('\"x\"'); [JSON.isRawJSON(r), JSON.isRawJSON({}), Object.isFrozen(r), Object.getPrototypeOf(r) === null, r.rawJSON].join(',')"
+        ),
+        "true,false,true,true,\"x\""
+    );
+    assert_eq!(thrown("JSON.rawJSON('{}')").0, "SyntaxError");
+    assert_eq!(thrown("JSON.rawJSON(' 1')").0, "SyntaxError");
+    assert_eq!(thrown("JSON.rawJSON('')").0, "SyntaxError");
+}

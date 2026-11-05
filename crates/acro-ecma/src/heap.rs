@@ -108,9 +108,11 @@ pub mod names {
     pub const ASYNC_GENERATOR_QUEUE: Atom = Atom(42);
     /// The record of a DisposableStack or AsyncDisposableStack: its state and its resources.
     pub const DISPOSABLE_STACK: Atom = Atom(43);
+    /// The `[[IsRawJSON]]` slot of an object that JSON.rawJSON made.
+    pub const IS_RAW_JSON: Atom = Atom(44);
     /// `Symbol.dispose` and `Symbol.asyncDispose`, created after the private names.
-    pub const DISPOSE: Atom = Atom(44);
-    pub const ASYNC_DISPOSE: Atom = Atom(45);
+    pub const DISPOSE: Atom = Atom(45);
+    pub const ASYNC_DISPOSE: Atom = Atom(46);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -190,7 +192,7 @@ impl AtomTable {
         for description in names::WELL_KNOWN_SYMBOLS {
             let _ = table.new_symbol(Some(JsStr::from_str_lossless(description)), usize::MAX);
         }
-        for _ in 0..24 {
+        for _ in 0..25 {
             let _ = table.new_private_symbol(usize::MAX);
         }
         for description in ["Symbol.dispose", "Symbol.asyncDispose"] {
