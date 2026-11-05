@@ -352,6 +352,39 @@ pub(crate) fn get(
 }
 
 /// Map.prototype.set and WeakMap.prototype.set. Weak keys must be objects.
+/// Map.prototype.getOrInsert and getOrInsertComputed: the value under `key`. When the key is absent,
+/// it is first stored, with the value given, or with the result of the callback.
+pub(crate) fn get_or_insert(
+    vm: &mut Vm,
+    this: Value,
+    args: &[Value],
+    computed: bool,
+) -> VmResult<Value> {
+    let method = if computed {
+        "Map.prototype.getOrInsertComputed"
+    } else {
+        "Map.prototype.getOrInsert"
+    };
+    let key = arg(args, 0);
+    let argument = arg(args, 1);
+    if computed && !vm.is_callable(argument) {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Map.prototype.getOrInsertComputed callback is not a function",
+        ));
+    }
+    if has(vm, this, &[key], &[MAP], method)? == Value::TRUE {
+        return get(vm, this, &[key], &[MAP], method);
+    }
+    let value = if computed {
+        vm.call_value(argument, Value::UNDEFINED, &[key])?
+    } else {
+        argument
+    };
+    set(vm, this, &[key, value], &[MAP], method)?;
+    Ok(value)
+}
+
 pub(crate) fn set(
     vm: &mut Vm,
     this: Value,

@@ -5676,3 +5676,14 @@ fn iterator_proposal_methods_join_include_chunk_and_window() {
     assert_eq!(thrown("[1, 2].values().windows(0)").0, "RangeError");
     assert_eq!(thrown("[1, 2].values().windows('1')").0, "TypeError");
 }
+
+#[test]
+fn error_cause_map_group_by_and_species_follow_the_specification() {
+    assert_eq!(
+        text(
+            "var m = Map.groupBy([1, 2, 3, 4], x => x % 2 ? 'odd' : 'even'); [new Error('x', { cause: 1 }).cause, Object.keys(new Error('x', { cause: 2 })).length, m.get('odd').join() + '|' + m.get('even').join(), Map[Symbol.species] === Map, Object.getOwnPropertyNames(TypeError.prototype).join(), Map.groupBy.length].join(';')"
+        ),
+        "1;0;1,3|2,4;true;constructor,name,message;2"
+    );
+    assert_eq!(text("Object.keys(new Error('x')).length"), "0");
+}

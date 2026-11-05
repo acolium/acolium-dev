@@ -500,9 +500,15 @@ pub(crate) enum Native {
     IteratorChunks,
     IteratorWindows,
     IteratorDispose,
+    MapGroupBy,
+    PromiseWithResolvers,
+    PromiseTry,
+    ErrorIsError,
+    MapGetOrInsert,
+    MapGetOrInsertComputed,
 }
 
-const ALL: [Native; 487] = [
+const ALL: [Native; 493] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -990,6 +996,12 @@ const ALL: [Native; 487] = [
     Native::IteratorChunks,
     Native::IteratorWindows,
     Native::IteratorDispose,
+    Native::MapGroupBy,
+    Native::PromiseWithResolvers,
+    Native::PromiseTry,
+    Native::ErrorIsError,
+    Native::MapGetOrInsert,
+    Native::MapGetOrInsertComputed,
 ];
 
 const _: () = {
@@ -1476,7 +1488,11 @@ fn native_length(native: Native) -> u8 {
         | Native::IteratorHelperNext
         | Native::IteratorHelperReturn
         | Native::IteratorWrapNext
-        | Native::IteratorWrapReturn => 1,
+        | Native::IteratorWrapReturn
+        | Native::PromiseTry
+        | Native::ErrorIsError => 1,
+        Native::MapGroupBy | Native::MapGetOrInsert | Native::MapGetOrInsertComputed => 2,
+        Native::PromiseWithResolvers => 0,
         Native::IteratorJoin
         | Native::IteratorIncludes
         | Native::IteratorChunks
@@ -1893,6 +1909,15 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     )?;
     let promise_proto = b.object(object_proto)?;
     let promise_ctor = b.constructor(global, "Promise", Native::PromiseCtor, promise_proto)?;
+    b.accessor_under(
+        promise_ctor,
+        names::SPECIES,
+        "[Symbol.species]",
+        Native::ArrayGetSpecies,
+        None,
+    )?;
+    b.method(promise_ctor, "withResolvers", Native::PromiseWithResolvers)?;
+    b.method(promise_ctor, "try", Native::PromiseTry)?;
     b.method(promise_ctor, "resolve", Native::PromiseResolve)?;
     b.method(promise_ctor, "reject", Native::PromiseReject)?;
     b.method(promise_ctor, "all", Native::PromiseAll)?;
@@ -2289,17 +2314,40 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
             None => error_ctor = Some(constructor),
         }
         let text = b.string(name)?;
-        b.heap.add_property(proto, names::NAME, text)?;
+        let empty = b.string("")?;
+        b.heap
+            .add_property_with(proto, names::NAME, text, ATTR_WRITABLE | ATTR_CONFIGURABLE)?;
+        b.heap.add_property_with(
+            proto,
+            names::MESSAGE,
+            empty,
+            ATTR_WRITABLE | ATTR_CONFIGURABLE,
+        )?;
     }
-    let empty = b.string("")?;
-    b.heap.add_property(error_proto, names::MESSAGE, empty)?;
+    if let Some(base) = error_ctor {
+        b.method(base, "isError", Native::ErrorIsError)?;
+    }
     b.method(error_proto, "toString", Native::ErrorToString)?;
 
     // Map, Set, WeakMap and WeakSet, with the iterators of Map and Set.
     let map_proto = b.object(object_proto)?;
-    b.constructor(global, "Map", Native::MapCtor, map_proto)?;
+    let map_ctor = b.constructor(global, "Map", Native::MapCtor, map_proto)?;
+    b.accessor_under(
+        map_ctor,
+        names::SPECIES,
+        "[Symbol.species]",
+        Native::ArrayGetSpecies,
+        None,
+    )?;
+    b.method(map_ctor, "groupBy", Native::MapGroupBy)?;
     b.method(map_proto, "get", Native::MapGet)?;
     b.method(map_proto, "set", Native::MapSet)?;
+    b.method(map_proto, "getOrInsert", Native::MapGetOrInsert)?;
+    b.method(
+        map_proto,
+        "getOrInsertComputed",
+        Native::MapGetOrInsertComputed,
+    )?;
     b.method(map_proto, "has", Native::MapHas)?;
     b.method(map_proto, "delete", Native::MapDelete)?;
     b.method(map_proto, "clear", Native::MapClear)?;
@@ -2318,7 +2366,14 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.heap
         .add_property_with(map_proto, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
     let set_proto = b.object(object_proto)?;
-    b.constructor(global, "Set", Native::SetCtor, set_proto)?;
+    let set_ctor = b.constructor(global, "Set", Native::SetCtor, set_proto)?;
+    b.accessor_under(
+        set_ctor,
+        names::SPECIES,
+        "[Symbol.species]",
+        Native::ArrayGetSpecies,
+        None,
+    )?;
     b.method(set_proto, "add", Native::SetAdd)?;
     b.method(set_proto, "has", Native::SetHas)?;
     b.method(set_proto, "delete", Native::SetDelete)?;
@@ -4436,6 +4491,52 @@ fn string_iterator_next(vm: &mut Vm, this: Value) -> VmResult<Value> {
 
 /// Object.groupBy: a null-prototype object with one own property per key, each an array of the
 /// values that produced that key.
+/// Error.isError: whether a value is an object that has error data.
+fn is_error(vm: &mut Vm, value: Value) -> VmResult<bool> {
+    let Some(object) = value.as_object() else {
+        return Ok(false);
+    };
+    Ok(vm.heap.object(object)?.kind == Kind::Error)
+}
+
+/// Map.groupBy: the values grouped under the key that the callback gives each one, by SameValueZero.
+fn map_group_by(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    let items = arg(args, 0);
+    let callback = arg(args, 1);
+    if items.is_nullish() {
+        return Err(vm.throw_error(ErrorKind::Type, "Map.groupBy called on null or undefined"));
+    }
+    if !vm.is_callable(callback) {
+        return Err(vm.throw_error(ErrorKind::Type, "Map.groupBy callback is not a function"));
+    }
+    let map = crate::collections::construct(vm, &[], true, crate::collections::MAP)?;
+    let iterator = vm.get_iterator(items)?;
+    let mut work = Work::new();
+    let mut index = 0.0;
+    while let Some(value) = vm.iterator_step(iterator)? {
+        work.add(vm, 1)?;
+        let key = vm.call_value(callback, Value::UNDEFINED, &[value, Value::number(index)])?;
+        let group =
+            crate::collections::get(vm, map, &[key], &[crate::collections::MAP], "Map.groupBy")?;
+        if group.is_undefined() {
+            let array = array_of_values(vm, &[value])?;
+            crate::collections::set(
+                vm,
+                map,
+                &[key, array],
+                &[crate::collections::MAP],
+                "Map.groupBy",
+            )?;
+        } else {
+            let length = array_index_length(vm, group)?;
+            create_data_index(vm, group, length, value)?;
+        }
+        index += 1.0;
+    }
+    work.finish(vm)?;
+    Ok(map)
+}
+
 fn object_group_by(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let items = arg(args, 0);
     let callback = arg(args, 1);
@@ -5358,11 +5459,26 @@ pub(crate) fn array_like_length(vm: &mut Vm, receiver: Value) -> VmResult<usize>
     Ok(length as usize)
 }
 
-fn create_error(vm: &mut Vm, proto: ObjRef, message: Value) -> VmResult<Value> {
+/// An error object of `proto`, with `message` when it is given, and a `cause` when the options
+/// object has one, as the `cause` option of the constructors requires.
+fn create_error(vm: &mut Vm, proto: ObjRef, message: Value, options: Value) -> VmResult<Value> {
     let error = vm.heap.alloc_object(Value::object(proto), Kind::Error)?;
     if !message.is_undefined() {
         let message = vm.coerce_string_value(message)?;
-        vm.heap.add_property(error, names::MESSAGE, message)?;
+        vm.heap.add_property_with(
+            error,
+            names::MESSAGE,
+            message,
+            ATTR_WRITABLE | ATTR_CONFIGURABLE,
+        )?;
+    }
+    if let Some(options) = options.as_object() {
+        let cause = vm.heap.intern_str("cause")?;
+        if vm.has_in_chain(options, Key::Atom(cause))? {
+            let value = vm.get_named_uncached(Value::object(options), cause)?;
+            vm.heap
+                .add_property_with(error, cause, value, ATTR_WRITABLE | ATTR_CONFIGURABLE)?;
+        }
     }
     Ok(Value::object(error))
 }
@@ -5775,7 +5891,7 @@ fn dispatch_native(
                 Native::URIErrorCtor => vm.realm.uri_error_proto,
                 _ => vm.realm.error_proto,
             };
-            create_error(vm, proto, arg(args, 0))
+            create_error(vm, proto, arg(args, 0), arg(args, 1))
         }
         Native::ErrorToString => {
             if this.as_object().is_none() {
@@ -6657,6 +6773,12 @@ fn dispatch_native(
         Native::MathSumPrecise => math_sum_precise(vm, args),
         Native::ObjectFromEntries => object_from_entries(vm, args),
         Native::ObjectGroupBy => object_group_by(vm, args),
+        Native::MapGroupBy => map_group_by(vm, args),
+        Native::ErrorIsError => Ok(Value::bool(is_error(vm, arg(args, 0))?)),
+        Native::MapGetOrInsert => crate::collections::get_or_insert(vm, this, args, false),
+        Native::MapGetOrInsertComputed => crate::collections::get_or_insert(vm, this, args, true),
+        Native::PromiseWithResolvers => crate::promise::with_resolvers(vm),
+        Native::PromiseTry => crate::promise::try_call(vm, args),
         Native::PromiseCtor => {
             if !construct {
                 return Err(vm.throw_error(
@@ -7476,7 +7598,7 @@ fn dispatch_native(
         }
         Native::AggregateErrorCtor => {
             let proto = vm.realm.aggregate_error_proto;
-            let error = create_error(vm, proto, arg(args, 1))?;
+            let error = create_error(vm, proto, arg(args, 1), arg(args, 2))?;
             let errors = crate::weak_refs::aggregate_errors(vm, arg(args, 0))?;
             if let Some(object) = error.as_object() {
                 let key = vm.heap.intern_str("errors")?;

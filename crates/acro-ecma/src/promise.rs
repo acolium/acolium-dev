@@ -569,3 +569,40 @@ fn settled_record(vm: &mut Vm, status: &str, key: &str, value: Value) -> VmResul
         .add_property_with(object, key_name, value, ATTR_DEFAULT)?;
     Ok(Value::object(object))
 }
+
+/// Promise.withResolvers: a new promise with its resolving functions, in an object.
+pub(crate) fn with_resolvers(vm: &mut Vm) -> VmResult<Value> {
+    let promise = vm.new_promise(vm.realm.promise_proto)?;
+    let (resolve, reject) = vm.resolving_functions(promise)?;
+    let object = vm
+        .heap
+        .alloc_object(Value::object(vm.realm.object_proto), Kind::Ordinary)?;
+    for (name, value) in [
+        ("promise", Value::object(promise)),
+        ("resolve", resolve),
+        ("reject", reject),
+    ] {
+        let key = vm.heap.intern_str(name)?;
+        vm.heap.add_property(object, key, value)?;
+    }
+    Ok(Value::object(object))
+}
+
+/// Promise.try: calls the callback with the rest of the arguments, and settles a new promise with
+/// its result, or with the error it throws.
+pub(crate) fn try_call(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    let promise = vm.new_promise(vm.realm.promise_proto)?;
+    let (resolve, reject) = vm.resolving_functions(promise)?;
+    let callback = args.first().copied().unwrap_or(Value::UNDEFINED);
+    let rest = args.get(1..).unwrap_or(&[]);
+    match vm.call_value(callback, Value::UNDEFINED, rest) {
+        Ok(result) => {
+            vm.call_value(resolve, Value::UNDEFINED, &[result])?;
+        }
+        Err(error) => {
+            let reason = vm.thrown_value(error)?;
+            vm.call_value(reject, Value::UNDEFINED, &[reason])?;
+        }
+    }
+    Ok(Value::object(promise))
+}
