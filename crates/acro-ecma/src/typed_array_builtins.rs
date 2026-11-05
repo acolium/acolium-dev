@@ -246,14 +246,10 @@ fn buffer_detached_view(vm: &Vm, source: &View) -> VmResult<bool> {
 fn from_object(vm: &mut Vm, element: Element, source: ObjRef, proto: ObjRef) -> VmResult<Value> {
     let source_value = Value::object(source);
     let iterator_method = vm.get_by_key(source_value, Key::Atom(names::ITERATOR))?;
-    let values = if vm.is_callable(iterator_method) {
-        let iterator = vm.get_iterator(source_value)?;
-        let mut collected = Vec::new();
-        while let Some(value) = vm.iterator_step(iterator)? {
-            collected.push(value);
-        }
-        collected
-    } else {
+    if !vm.is_callable(iterator_method) {
+        // An array-like source allocates its buffer before any element is read, so a length that
+        // cannot be allocated fails without reading the source. Each element is converted before
+        // the next is read, as InitializeTypedArrayFromArrayLike requires.
         let length_value = vm.get_by_key(source_value, Key::Atom(names::LENGTH))?;
         let length = vm.coerce_number(length_value)?;
         let length = (if length.is_nan() {
@@ -261,12 +257,24 @@ fn from_object(vm: &mut Vm, element: Element, source: ObjRef, proto: ObjRef) -> 
         } else {
             length.trunc().max(0.0)
         }) as usize;
-        let mut collected = Vec::with_capacity(length.min(1 << 20));
+        let target = allocate_typed(vm, element, length, proto)?;
+        let target_object = target
+            .as_object()
+            .ok_or(crate::vm::Exn::Internal("typed array"))?;
+        let target_view =
+            view(vm, target_object)?.ok_or(crate::vm::Exn::Internal("typed array"))?;
         for index in 0..length {
-            collected.push(vm.get_keyed(source_value, Value::number(index as f64))?);
+            let value = vm.get_keyed(source_value, Value::number(index as f64))?;
+            let converted = convert(vm, element, value)?;
+            target_view.store(vm, index, &converted)?;
         }
-        collected
-    };
+        return Ok(target);
+    }
+    let iterator = vm.get_iterator(source_value)?;
+    let mut values = Vec::new();
+    while let Some(value) = vm.iterator_step(iterator)? {
+        values.push(value);
+    }
     let target = allocate_typed(vm, element, values.len(), proto)?;
     let target_object = target
         .as_object()

@@ -6225,3 +6225,21 @@ fn proxy_prototype_and_extensibility_traps_check_their_target() {
         "true"
     );
 }
+
+#[test]
+fn typed_array_from_a_huge_array_like_throws_before_reading_it() {
+    assert_eq!(
+        thrown("new Uint8Array({ length: Math.pow(2, 53) })").0,
+        "RangeError"
+    );
+    assert_eq!(
+        thrown("var reads = 0; new Int32Array({ get length() { return 2 ** 40; }, get 0() { reads++; return 1; } })").0,
+        "RangeError"
+    );
+    assert_eq!(
+        text(
+            "var reads = []; var ta = new Int8Array({ length: 2, get 0() { reads.push('a'); return 1; }, get 1() { reads.push('b'); return 2; } }); [ta.join(','), reads.join('')].join('|')"
+        ),
+        "1,2|ab"
+    );
+}
