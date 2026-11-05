@@ -702,6 +702,54 @@ impl Parser<'_> {
         })
     }
 
+    /// A `\u` escape in a group name. Braces and a surrogate pair are allowed in every mode.
+    fn name_escape(&mut self) -> Result<u32, String> {
+        if !self.eat('u') {
+            return Err("Invalid capture group name".to_string());
+        }
+        if self.eat('{') {
+            let mut value: u32 = 0;
+            let mut digits = 0;
+            while let Some(digit) = self.peek().and_then(hex_value) {
+                value = value.saturating_mul(16).saturating_add(digit);
+                self.pos += 1;
+                digits += 1;
+            }
+            if digits == 0 || !self.eat('}') || value > 0x10FFFF {
+                return Err("Invalid capture group name".to_string());
+            }
+            return Ok(value);
+        }
+        let value = self.hex4()?;
+        if (0xD800..0xDC00).contains(&value)
+            && self.peek() == Some(u32::from('\\'))
+            && self.peek_at(1) == Some(u32::from('u'))
+        {
+            let saved = self.pos;
+            self.pos += 2;
+            match self.hex4() {
+                Ok(trail) if (0xDC00..0xE000).contains(&trail) => {
+                    return Ok(0x10000 + ((value - 0xD800) << 10) + (trail - 0xDC00));
+                }
+                _ => self.pos = saved,
+            }
+        }
+        Ok(value)
+    }
+
+    /// Four hexadecimal digits, read as one code unit.
+    fn hex4(&mut self) -> Result<u32, String> {
+        let mut value = 0;
+        for offset in 0..4 {
+            match self.peek_at(offset).and_then(hex_value) {
+                Some(digit) => value = value * 16 + digit,
+                None => return Err("Invalid capture group name".to_string()),
+            }
+        }
+        self.pos += 4;
+        Ok(value)
+    }
+
     /// Reads `name>` after `(?<` or `\k<`.
     fn group_name(&mut self) -> Result<String, String> {
         let mut name = String::new();
@@ -712,13 +760,26 @@ impl Parser<'_> {
             if value == u32::from('>') {
                 break;
             }
-            let Some(character) = char::from_u32(value) else {
+            let code = if value == u32::from('\\') {
+                self.name_escape()?
+            } else if (0xD800..0xDC00).contains(&value)
+                && self
+                    .peek()
+                    .is_some_and(|low| (0xDC00..0xE000).contains(&low))
+            {
+                // A raw surrogate pair in the source is one code point of the name.
+                let low = self.next().unwrap_or(0);
+                0x10000 + ((value - 0xD800) << 10) + (low - 0xDC00)
+            } else {
+                value
+            };
+            let Some(character) = char::from_u32(code) else {
                 return Err("Invalid capture group name".to_string());
             };
             let valid = if name.is_empty() {
-                character == '_' || character == '$' || character.is_alphabetic()
+                is_id_start(code)
             } else {
-                character == '_' || character == '$' || character.is_alphanumeric()
+                is_id_part(code)
             };
             if !valid {
                 return Err("Invalid capture group name".to_string());
@@ -1826,6 +1887,24 @@ fn item_matches(item: SetItem, value: u32, folds: bool) -> bool {
             crate::unicode_property_data::contains(ranges, value) != negated
         }
     }
+}
+
+/// Whether `code` may start a capture group name: `$`, `_`, or an `ID_Start` character.
+fn is_id_start(code: u32) -> bool {
+    code == u32::from('$')
+        || code == u32::from('_')
+        || property_ranges("ID_Start")
+            .is_some_and(|ranges| crate::unicode_property_data::contains(ranges, code))
+}
+
+/// Whether `code` may continue a capture group name: an `ID_Continue` character, `$`, ZWNJ or ZWJ,
+/// or any start character.
+fn is_id_part(code: u32) -> bool {
+    is_id_start(code)
+        || code == 0x200C
+        || code == 0x200D
+        || property_ranges("ID_Continue")
+            .is_some_and(|ranges| crate::unicode_property_data::contains(ranges, code))
 }
 
 /// The code points of a property named in `\p{...}`: `Name=value` for a General_Category, Script

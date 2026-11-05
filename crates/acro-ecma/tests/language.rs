@@ -6613,6 +6613,15 @@ fn regexp_constructor_reads_regexp_like_objects_and_braced_quantifiers() {
 }
 
 #[test]
+fn named_groups_take_identifier_characters_and_escapes() {
+    assert_eq!(text("String(/(?<π>a)/u.exec('bab').groups.π)"), "a");
+    assert_eq!(text("String(/(?<\\u{03C0}>a)/u.exec('bab').groups.π)"), "a");
+    assert_eq!(text("String(/(?<𝑓𝑜𝑥>fox)/.exec('fox').groups.𝑓𝑜𝑥)"), "fox");
+    assert_eq!(text("String(/(?<a\\uD801\\uDCA4>.)/u.test('a'))"), "true");
+    assert_eq!(thrown("new RegExp('(?<1a>x)')").0, "SyntaxError");
+}
+
+#[test]
 fn regexp_escape_follows_the_syntax_and_whitespace_rules() {
     assert_eq!(text("RegExp.escape('.a1 \\t-_')"), "\\.a1\\x20\\t\\x2d_");
     assert_eq!(text("RegExp.escape('1a')"), "\\x31a");
