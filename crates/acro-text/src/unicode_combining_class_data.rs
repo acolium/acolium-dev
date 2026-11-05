@@ -1,4 +1,5 @@
 // Generated from Unicode 17.0.0 UCD extracted/DerivedCombiningClass.txt.
+// DerivedCombiningClass.txt SHA-256: 8476878529e78de2c447b5bff12ba098e388196ed4eedc3f17954a04dd5d8193
 // Unicode data is subject to Unicode License V3.0; see LICENSES/UNICODE_LICENSE_V3.txt.
 // This is the minimal CCC=230 blocker set used by Before_Dot/After_I contexts.
 pub(crate) static UNICODE_17_COMBINING_CLASS_230: &[(u32, u32)] = &[
