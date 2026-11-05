@@ -6698,6 +6698,30 @@ fn finalization_registry_unregister_compacts_interleaved_tokens() {
 }
 
 #[test]
+fn native_bound_and_proxy_call_windows_accept_more_than_eight_arguments() {
+    assert_eq!(
+        text("Math.max(1, 2, 3, 4, 5, 6, 7, 8, 9)"),
+        "9"
+    );
+    assert_eq!(
+        text("new Array(1, 2, 3, 4, 5, 6, 7, 8, 9).length"),
+        "9"
+    );
+    assert_eq!(
+        text(
+            "function C(...xs) { this.count = xs.length; this.first = xs[0]; this.last = xs[xs.length - 1]; } var Bound = C.bind(null, 1, 2); var instance = new Bound(3, 4, 5, 6, 7, 8, 9, 10, 11); [instance.count, instance.first, instance.last].join(',')"
+        ),
+        "11,1,11"
+    );
+    assert_eq!(
+        text(
+            "var P = new Proxy(function () {}, { construct(target, args) { return { count: args.length, last: args[args.length - 1] }; } }); var p = new P(1, 2, 3, 4, 5, 6, 7, 8, 9); [p.count, p.last].join(',')"
+        ),
+        "9,9"
+    );
+}
+
+#[test]
 fn for_in_of_closures_capture_fresh_per_iteration_bindings() {
     assert_eq!(
         text(
