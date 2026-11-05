@@ -643,7 +643,10 @@ fn zip_step(vm: &mut Vm, record: ObjRef) -> VmResult<Option<Value>> {
     if count == 0 {
         return Ok(None);
     }
-    let mut values = Vec::with_capacity(count as usize);
+    let mut values = Vec::new();
+    values
+        .try_reserve_exact(count as usize)
+        .map_err(|_| Exn::OutOfMemory)?;
     let mut produced = false;
     for index in 0..count {
         let base = Z_BASE + 3 * index;
@@ -1329,7 +1332,10 @@ fn window_step(
 }
 
 fn read_items(vm: &mut Vm, buffer: ObjRef, count: usize) -> VmResult<Vec<Value>> {
-    let mut items = Vec::with_capacity(count);
+    let mut items = Vec::new();
+    items
+        .try_reserve_exact(count)
+        .map_err(|_| Exn::OutOfMemory)?;
     for index in 0..count {
         items.push(slot(vm, buffer, index as u32)?);
     }

@@ -2777,7 +2777,10 @@ impl Vm {
         let object = array.as_object().ok_or(Exn::Internal("argument array"))?;
         let record = *self.heap.object(object)?;
         let length = Heap::element_len(&record);
-        let mut values = Vec::with_capacity(length as usize);
+        let mut values = Vec::new();
+        values
+            .try_reserve_exact(length as usize)
+            .map_err(|_| Exn::OutOfMemory)?;
         for index in 0..length {
             values.push(
                 self.heap

@@ -45,7 +45,10 @@ fn relative(vm: &mut Vm, value: Value, length: usize, default: usize) -> VmResul
 
 /// The element values of a view, read in order.
 fn read_all(vm: &mut Vm, view: &View, length: usize) -> VmResult<Vec<Value>> {
-    let mut values = Vec::with_capacity(length);
+    let mut values = Vec::new();
+    values
+        .try_reserve_exact(length)
+        .map_err(|_| Exn::OutOfMemory)?;
     for index in 0..length {
         values.push(view.get(vm, index)?);
     }

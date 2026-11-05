@@ -617,7 +617,10 @@ impl crate::vm::Vm {
             return Err(crate::vm::Exn::Internal("bigint kind"));
         };
         let length = Heap::element_len(&record);
-        let mut limbs = Vec::with_capacity(length as usize);
+        let mut limbs = Vec::new();
+        limbs
+            .try_reserve_exact(length as usize)
+            .map_err(|_| crate::vm::Exn::OutOfMemory)?;
         for index in 0..length {
             let limb = self
                 .heap
