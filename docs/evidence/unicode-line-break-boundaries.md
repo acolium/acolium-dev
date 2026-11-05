@@ -45,9 +45,10 @@ boundaries.
 
 `line-break:loose` adds the bounded CSS Text allowances before Unicode line-break classes `CJ`
 and `IN`, before the supported Japanese iteration marks, and before U+2010/U+2013 when the previous
-grapheme's base has class `ID` or is treated as `ID` by `word-break:break-all`. It does not implement
-other language-conditioned punctuation tailoring, including centered punctuation, prefix and
-suffix rules.
+grapheme's base has class `ID` or is treated as `ID` by `word-break:break-all`. It also allows a
+break before U+30FB KATAKANA MIDDLE DOT when the writing system is Chinese or Japanese. `auto`,
+`normal`, `strict`, and `loose` with an unknown writing system retain the Unicode baseline at this
+boundary. Other centered punctuation, prefix and suffix tailoring remain unsupported.
 `word-break:keep-all` suppresses the added opportunities between keep-all units; `nowrap` suppresses
 soft wrapping. The helper evaluates prior grapheme context in one forward pass. Word joiner,
 non-breaking glue and zero-width joiner prohibitions remain intact, and layout still rejects a
@@ -68,11 +69,11 @@ checks, as well as non-ASCII and overlong tags, map to unknown. This context is 
 currently applies only when both adjacent characters occur in one text resource; opportunities
 spanning adjacent DOM text nodes remain unsupported.
 
-The planner regression covers both characters, unchanged `auto`, allowed and forbidden modes,
-unknown writing systems, nonbreaking `WJ`/`GL`/`ZWJ`, mandatory breaks and shaped-cluster atomicity.
-Style tests cover inherited `zh`, `zh-Hans`, `zh-Latn`, `ko-Hani`, `ja-Jpan`, `fr-Kana`, unknown,
-empty and overlong tags. Layout tests verify inherited Chinese and Japanese context plus Latin-script
-and strict-mode suppression.
+The planner regressions cover both CJK hyphen-like characters and U+30FB, unchanged `auto`, allowed
+and forbidden modes, unknown writing systems, nonbreaking `WJ`/`GL`/`ZWJ`, mandatory breaks and
+shaped-cluster atomicity. Style tests cover inherited `zh`, `zh-Hans`, `zh-Latn`, `ko-Hani`, `ja-Jpan`,
+`fr-Kana`, unknown, empty and overlong tags. Layout tests verify inherited Chinese/Japanese context,
+Latin-script and strict-mode suppression, and the new `line-break:loose` centered-punctuation case.
 
 `line-break:anywhere` adds a soft-wrap opportunity at each grapheme boundary, including around
 punctuation and word-joiner characters, while mandatory Unicode breaks remain mandatory. It
@@ -115,6 +116,23 @@ before/after improvement. The same run's `flex_layout` bench reported `ComputedS
 the writing-system context is stored outside that record. This is a current-tree observation, not a
 before/after style-pass comparison. The sorted sidecar has at most one 4-byte `NodeId` per document
 node (256 KiB of logical entries at the 65,536-node cap); vector capacity is accounted separately.
+
+The optimized `line_planner` benchmark also compares `line-break:loose` with Chinese/Japanese and
+unknown writing-system contexts on repeated `漢・字`. A before/after run on Darwin 23.6.0 arm64,
+Rust 1.95.0, used 7-sample medians with 24 iterations at 4 KiB and 2 at 64 KiB:
+
+| Source bytes | Clusters | Context | Before µs | After µs | Lines before/after |
+| ---: | ---: | --- | ---: | ---: | ---: |
+| 4,098 | 1,366 | Chinese/Japanese | 183.132 | 227.408 | 29 / 29 |
+| 4,098 | 1,366 | unknown | 177.095 | 181.557 | 29 / 29 |
+| 65,538 | 21,846 | Chinese/Japanese | 3,479.938 | 4,894.375 | 456 / 456 |
+| 65,538 | 21,846 | unknown | 3,491.104 | 3,425.396 | 456 / 456 |
+
+The CSV's opportunity count for these rows is the Unicode baseline count and excludes the new CSS
+candidate. The CJK-specific samples took longer after the additional candidates were enabled, while
+the unknown-context samples remained close to their before values. This synthetic planner workload
+characterizes added candidate work; it is not a full layout or page-latency result and supports no
+general performance claim.
 
 `acro-layout` now consumes the planner. It shapes logical bidi segments to derive cluster advances,
 adds zero-width grapheme guards when shaped glyph clusters do not cover a full grapheme, and plans

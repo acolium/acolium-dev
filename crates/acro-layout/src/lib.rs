@@ -16314,6 +16314,68 @@ mod tests {
     }
 
     #[test]
+    fn line_break_loose_centered_punctuation_uses_inherited_writing_system() {
+        let document = parse(
+            "<div id='ja' lang='ja' style='width:8px;line-break:loose'>漢・字</div><div id='latin' lang='ja-Latn' style='width:8px;line-break:loose'>漢・字</div><div id='normal' lang='ja' style='width:8px;line-break:normal'>漢・字</div><div id='strict' lang='ja' style='width:8px;line-break:strict'>漢・字</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 160.0), &FixedMeasurer).unwrap();
+        let placements_for =
+            |element_id: &str| {
+                let parent = node_with_id(&document, element_id);
+                let text_node = document
+                    .node_ids()
+                    .find(|&node| {
+                        document.node(node).is_some_and(|node| {
+                        node.parent() == Some(parent)
+                            && matches!(node.kind(), NodeKind::Text(text) if &**text == "漢・字")
+                    })
+                    })
+                    .expect("missing centered-punctuation text");
+                let fragments = layout
+                    .text
+                    .iter()
+                    .filter(|fragment| fragment.node == text_node)
+                    .collect::<Vec<_>>();
+                let first_y = fragments
+                    .iter()
+                    .map(|fragment| fragment.rect.origin.y)
+                    .min_by(f32::total_cmp)
+                    .expect("missing centered-punctuation fragments");
+                let mut placements = Vec::new();
+                for fragment in fragments {
+                    let source = layout.text_sources.source(fragment.source).unwrap();
+                    let start = fragment.range.start as usize;
+                    let end = start + fragment.range.len as usize;
+                    placements.extend(source[start..end].char_indices().map(
+                        |(offset, character)| {
+                            (start + offset, character, fragment.rect.origin.y - first_y)
+                        },
+                    ));
+                }
+                placements.sort_by_key(|(offset, _, _)| *offset);
+                placements
+                    .into_iter()
+                    .map(|(_, character, y)| (character, y))
+                    .collect::<Vec<_>>()
+            };
+
+        assert_eq!(
+            placements_for("ja"),
+            [('漢', 0.0), ('・', 16.0), ('字', 32.0)]
+        );
+        for element_id in ["latin", "normal", "strict"] {
+            assert_eq!(
+                placements_for(element_id),
+                [('漢', 0.0), ('・', 0.0), ('字', 16.0)],
+                "{element_id} must retain the default punctuation boundary"
+            );
+        }
+    }
+
+    #[test]
     fn line_break_anywhere_keeps_split_graphemes_together_across_inline_nodes() {
         let document = parse(
             "<div id='split' style='width:8px;line-break:anywhere'>a<span id='first-mark'>\u{301}</span><span id='second-mark'>\u{302}</span>b</div>",

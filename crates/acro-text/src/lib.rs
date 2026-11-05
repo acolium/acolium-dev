@@ -1637,6 +1637,7 @@ fn line_break_opportunities_for_context_with_soft_hyphen_suppression(
                     previous_context_grapheme,
                     grapheme,
                     word_break_mode == WordBreakMode::BreakAll && previous_is_letter_unit,
+                    line_break_context.writing_system,
                 );
             let is_cjk_hyphen_opportunity =
                 adds_cjk_hyphen && is_cjk_hyphen_like_boundary(previous_context_grapheme, grapheme);
@@ -1731,19 +1732,24 @@ fn is_loose_line_break_boundary(
     previous_grapheme: Option<&str>,
     next_grapheme: &str,
     previous_is_break_all_letter: bool,
+    writing_system: LineBreakWritingSystem,
 ) -> bool {
     let Some(next) = next_grapheme.chars().next() else {
         return false;
     };
     let next_class = unicode_linebreak::break_property(next as u32);
-    let has_loose_opportunity = matches!(
-        next_class,
-        unicode_linebreak::BreakClass::ConditionalJapaneseStarter
-            | unicode_linebreak::BreakClass::Inseparable
-    ) || matches!(
-        next,
-        '\u{2010}' | '\u{2013}' | '々' | '〻' | 'ゝ' | 'ゞ' | 'ヽ' | 'ヾ'
-    );
+    let cjk_centered_punctuation =
+        writing_system == LineBreakWritingSystem::ChineseOrJapanese && next == '・';
+    let has_loose_opportunity = cjk_centered_punctuation
+        || matches!(
+            next_class,
+            unicode_linebreak::BreakClass::ConditionalJapaneseStarter
+                | unicode_linebreak::BreakClass::Inseparable
+        )
+        || matches!(
+            next,
+            '\u{2010}' | '\u{2013}' | '々' | '〻' | 'ゝ' | 'ゞ' | 'ヽ' | 'ヾ'
+        );
     if !has_loose_opportunity {
         return false;
     }
@@ -1768,6 +1774,7 @@ fn is_loose_line_break_boundary(
         unicode_linebreak::BreakClass::ConditionalJapaneseStarter
             | unicode_linebreak::BreakClass::Inseparable
     ) || matches!(next, '々' | '〻' | 'ゝ' | 'ゞ' | 'ヽ' | 'ヾ')
+        || cjk_centered_punctuation
         || ((previous_class == unicode_linebreak::BreakClass::Ideographic
             || previous_is_break_all_letter)
             && matches!(next, '\u{2010}' | '\u{2013}'))
@@ -5741,6 +5748,113 @@ mod tests {
                 .iter()
                 .all(|line| line.range.start + line.range.len != split as u32),
             "the added opportunity must not split a shaped cluster"
+        );
+        assert_lines_cover_source(text, lines);
+    }
+
+    #[test]
+    fn loose_centered_punctuation_breaks_are_writing_system_conditioned() {
+        let text = "漢・字";
+        let boundary = "漢".len();
+        let has_boundary = |text: &str, context: LineBreakContext, byte_offset: usize| {
+            line_break_opportunities_for_context(
+                text,
+                TextWrapMode::Wrap,
+                WordBreakMode::Normal,
+                context,
+            )
+            .any(|opportunity| {
+                opportunity.byte_offset == byte_offset && opportunity.kind == LineBreakKind::Allowed
+            })
+        };
+        let baseline =
+            line_break_opportunities(text).any(|opportunity| opportunity.byte_offset == boundary);
+
+        assert!(
+            !baseline,
+            "the Unicode baseline must not already allow this boundary"
+        );
+        assert!(!has_boundary(
+            text,
+            LineBreakContext {
+                mode: CssLineBreakMode::Loose,
+                writing_system: LineBreakWritingSystem::Unknown,
+            },
+            boundary,
+        ));
+        assert!(has_boundary(
+            text,
+            LineBreakContext {
+                mode: CssLineBreakMode::Loose,
+                writing_system: LineBreakWritingSystem::ChineseOrJapanese,
+            },
+            boundary,
+        ));
+        for mode in [
+            CssLineBreakMode::Auto,
+            CssLineBreakMode::Normal,
+            CssLineBreakMode::Strict,
+        ] {
+            assert_eq!(
+                has_boundary(
+                    text,
+                    LineBreakContext {
+                        mode,
+                        writing_system: LineBreakWritingSystem::ChineseOrJapanese,
+                    },
+                    boundary,
+                ),
+                baseline,
+                "{mode:?} must retain the Unicode baseline"
+            );
+        }
+
+        for prefix in ["漢\u{2060}", "漢\u{00a0}", "漢\u{200d}"] {
+            let protected = format!("{prefix}・字");
+            let protected_boundary = protected.find('・').unwrap();
+            assert!(
+                !has_boundary(
+                    &protected,
+                    LineBreakContext {
+                        mode: CssLineBreakMode::Loose,
+                        writing_system: LineBreakWritingSystem::ChineseOrJapanese,
+                    },
+                    protected_boundary,
+                ),
+                "loose centered punctuation must retain nonbreaking classes in {protected:?}"
+            );
+        }
+
+        let clusters = [
+            ShapedClusterMetric {
+                range: TextRange { start: 0, len: 6 },
+                advance: 16.0,
+            },
+            ShapedClusterMetric {
+                range: TextRange { start: 6, len: 3 },
+                advance: 8.0,
+            },
+        ];
+        let mut scratch = TextLinePlanScratch::default();
+        let lines = plan_text_lines_with_widths_and_css_line_break(
+            text,
+            &clusters,
+            TextLineWidths::uniform(8.0),
+            LineBreakContext {
+                mode: CssLineBreakMode::Loose,
+                writing_system: LineBreakWritingSystem::ChineseOrJapanese,
+            },
+            TextWrapMode::Wrap,
+            WordBreakMode::Normal,
+            &[],
+            &mut scratch,
+        )
+        .unwrap();
+        assert!(
+            lines
+                .iter()
+                .all(|line| line.range.start + line.range.len != boundary as u32),
+            "the new opportunity must not split a shaped cluster"
         );
         assert_lines_cover_source(text, lines);
     }
