@@ -121,9 +121,18 @@ pub(crate) fn registry_register(vm: &mut Vm, this: Value, args: &[Value]) -> VmR
     if index > u32::MAX - 3 {
         return Err(vm.throw_error(ErrorKind::Range, "too many cells"));
     }
-    store_element(vm, cells, index, target)?;
-    store_element(vm, cells, index + 1, held)?;
-    store_element(vm, cells, index + 2, token)?;
+    // A three-element registration is one logical operation. If growing the dense
+    // array fails after a successful first or second store, restore the original
+    // length; otherwise the next registration would misalign all following cells.
+    let appended = (|| {
+        store_element(vm, cells, index, target)?;
+        store_element(vm, cells, index + 1, held)?;
+        store_element(vm, cells, index + 2, token)
+    })();
+    if let Err(error) = appended {
+        vm.heap.truncate_elements(cells, index)?;
+        return Err(error);
+    }
     Ok(Value::UNDEFINED)
 }
 
@@ -142,7 +151,15 @@ pub(crate) fn registry_unregister(vm: &mut Vm, this: Value, args: &[Value]) -> V
     // The old path copied every cell and allocated a second heap array even if no token
     // matched, adding O(N) peak temporary memory for every unregister.
     let record = *vm.heap.object(cells)?;
-    let length = Heap::element_len(&record);
+    let original_len = Heap::element_len(&record);
+    let length = original_len - original_len % 3;
+    // Charge the full scan before editing anything. An interrupt during in-place
+    // compaction would otherwise expose a partly rewritten registry on retry.
+    vm.charge_native_work(u64::from(length / 3))?;
+    // Recover incomplete records left by an earlier failed append, if any.
+    if length != original_len {
+        vm.heap.truncate_elements(cells, length)?;
+    }
     let mut write = 0u32;
     let mut removed = false;
     for read in (0..length).step_by(3) {
