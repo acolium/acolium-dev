@@ -618,6 +618,11 @@ impl<'a> Parser<'a> {
         if self.at_kw(Kw::Let) || self.at_kw(Kw::Const) {
             return Err(self.syntax("lexical declaration requires a block"));
         }
+        // Annex B treats a plain function branch as if it were in a block, so it is one.
+        if self.at_kw(Kw::Function) {
+            let function = self.statement()?;
+            return Ok(Stmt::Block(vec![function]));
+        }
         self.statement()
     }
 
