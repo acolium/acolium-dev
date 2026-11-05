@@ -560,6 +560,29 @@ impl Parser<'_> {
         }
     }
 
+    /// Whether the text after a `{` that was just read is a braced quantifier, `n}`, `n,}` or
+    /// `n,m}`. Annex B refuses such a text where an atom is expected, unlike a lone `{`.
+    fn at_braced_quantifier(&self) -> bool {
+        let digit = |offset: usize| {
+            self.peek_at(offset)
+                .is_some_and(|value| (0x30..=0x39).contains(&value))
+        };
+        let mut offset = 0;
+        if !digit(offset) {
+            return false;
+        }
+        while digit(offset) {
+            offset += 1;
+        }
+        if self.peek_at(offset) == Some(u32::from(',')) {
+            offset += 1;
+            while digit(offset) {
+                offset += 1;
+            }
+        }
+        self.peek_at(offset) == Some(u32::from('}'))
+    }
+
     fn atom(&mut self) -> Result<Node, String> {
         let Some(value) = self.next() else {
             return Err("Unexpected end of pattern".to_string());
@@ -574,6 +597,8 @@ impl Parser<'_> {
             '{' => {
                 if self.unicode {
                     Err("Lone quantifier brackets".to_string())
+                } else if self.at_braced_quantifier() {
+                    Err("Nothing to repeat".to_string())
                 } else {
                     Ok(Node::Char(value))
                 }
@@ -1076,6 +1101,28 @@ impl Parser<'_> {
             }
         }
         self.pos += 4;
+        // In unicode mode a lead surrogate escape followed by a trail escape is one code point.
+        if self.unicode
+            && (0xD800..0xDC00).contains(&value)
+            && self.peek() == Some(u32::from('\\'))
+            && self.peek_at(1) == Some(u32::from('u'))
+        {
+            let mut trail = 0;
+            let mut complete = true;
+            for offset in 0..4 {
+                match self.peek_at(2 + offset).and_then(hex_value) {
+                    Some(digit) => trail = trail * 16 + digit,
+                    None => {
+                        complete = false;
+                        break;
+                    }
+                }
+            }
+            if complete && (0xDC00..0xE000).contains(&trail) {
+                self.pos += 6;
+                return Ok(0x10000 + ((value - 0xD800) << 10) + (trail - 0xDC00));
+            }
+        }
         Ok(value)
     }
 
