@@ -1242,8 +1242,7 @@ impl Vm {
         let Some(proto) = proto.as_object() else {
             return Err(self.throw_error(ErrorKind::Type, "Cannot read properties of null"));
         };
-        let intern = self.is_proxy(proto);
-        match self.property_key(key, intern)? {
+        match self.lookup_key(key, proto)? {
             Key::Atom(atom) => self.get_named_from(this, proto, atom, None),
             Key::Index(index) => match self.index_atom(index, true)? {
                 Some(atom) => self.get_named_from(this, proto, atom, None),

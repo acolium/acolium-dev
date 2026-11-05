@@ -5968,13 +5968,17 @@ fn dispatch_native(
         Native::ObjectValueOf => array_receiver(vm, this),
         Native::ObjectHasOwnProperty => {
             // ECMA-262 converts the key before converting the receiver.
-            let key = vm.property_key(arg(args, 0), false)?;
+            let name = vm.coerce_property_key(arg(args, 0))?;
             if this.is_nullish() {
                 return Err(vm.throw_error(
                     ErrorKind::Type,
                     "Object.prototype.hasOwnProperty called on null or undefined",
                 ));
             }
+            let key = match this.as_object() {
+                Some(object) => vm.lookup_key(name, object)?,
+                None => vm.property_key(name, false)?,
+            };
             match this.as_object() {
                 Some(object) => Ok(Value::bool(vm.has_own(object, key)?)),
                 // A string's wrapper owns its index properties and `length`.
@@ -5995,7 +5999,11 @@ fn dispatch_native(
                     "Cannot convert null or undefined to object",
                 ));
             }
-            let key = vm.property_key(arg(args, 1), false)?;
+            let name = vm.coerce_property_key(arg(args, 1))?;
+            let key = match receiver.as_object() {
+                Some(object) => vm.lookup_key(name, object)?,
+                None => vm.property_key(name, false)?,
+            };
             match receiver.as_object() {
                 Some(object) => Ok(Value::bool(vm.has_own(object, key)?)),
                 None => Ok(Value::bool(match (receiver.as_string(), key) {
@@ -7364,12 +7372,14 @@ fn dispatch_native(
         }
         Native::ReflectGet => {
             let target = reflect_object(vm, arg(args, 0))?;
-            let key = vm.property_key(arg(args, 1), false)?;
+            let name = vm.coerce_property_key(arg(args, 1))?;
+            let key = vm.lookup_key(name, target)?;
             vm.get_by_key(Value::object(target), key)
         }
         Native::ReflectGetOwnPropertyDescriptor => {
             let target = reflect_object(vm, arg(args, 0))?;
-            let key = vm.property_key(arg(args, 1), false)?;
+            let name = vm.coerce_property_key(arg(args, 1))?;
+            let key = vm.lookup_key(name, target)?;
             match own_descriptor(vm, target, key)? {
                 Some(desc) => descriptor_object(vm, desc),
                 None => Ok(Value::UNDEFINED),
@@ -7698,7 +7708,11 @@ fn dispatch_native(
         }
         Native::ObjectLookupGetter | Native::ObjectLookupSetter => {
             let mut current = array_receiver(vm, this)?.as_object();
-            let key = vm.property_key(arg(args, 0), false)?;
+            let name = vm.coerce_property_key(arg(args, 0))?;
+            let key = match current {
+                Some(object) => vm.lookup_key(name, object)?,
+                None => vm.property_key(name, false)?,
+            };
             while let Some(handle) = current {
                 if let Some(desc) = own_descriptor(vm, handle, key)? {
                     if !desc.is_accessor() {
@@ -8515,8 +8529,12 @@ fn dispatch_native(
                     "Cannot convert undefined or null to object",
                 ));
             }
-            let key = vm.property_key(arg(args, 1), false)?;
             let object = array_receiver(vm, subject)?;
+            let name = vm.coerce_property_key(arg(args, 1))?;
+            let key = match object.as_object() {
+                Some(target) => vm.lookup_key(name, target)?,
+                None => vm.property_key(name, false)?,
+            };
             let found = match object.as_object() {
                 Some(target) => own_descriptor(vm, target, key)?,
                 None => None,
@@ -8547,13 +8565,17 @@ fn dispatch_native(
             Ok(Value::object(target))
         }
         Native::ObjectPropertyIsEnumerable => {
-            let key = vm.property_key(arg(args, 0), false)?;
+            let name = vm.coerce_property_key(arg(args, 0))?;
             if this.is_nullish() {
                 return Err(vm.throw_error(
                     ErrorKind::Type,
                     "Object.prototype.propertyIsEnumerable called on null or undefined",
                 ));
             }
+            let key = match this.as_object() {
+                Some(target) => vm.lookup_key(name, target)?,
+                None => vm.property_key(name, false)?,
+            };
             let found = match this.as_object() {
                 Some(target) => own_descriptor(vm, target, key)?,
                 None => None,

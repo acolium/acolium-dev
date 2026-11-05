@@ -725,9 +725,7 @@ impl Vm {
                 "Cannot use 'in' operator to search for a key in a non-object",
             ));
         };
-        // A proxy's trap receives the key as a string, so its name must be interned.
-        let intern = self.is_proxy(object);
-        let key = self.property_key(key, intern)?;
+        let key = self.lookup_key(key, object)?;
         Ok(Value::bool(self.has_in_chain(object, key)?))
     }
 
@@ -764,6 +762,21 @@ impl Vm {
             return Ok(primitive);
         }
         self.coerce_string_value(primitive)
+    }
+
+    /// ToPropertyKey for a lookup that starts at `object`. A name that no property has stays out of
+    /// the atom table, unless a proxy on the prototype chain could receive it, since its traps are
+    /// given the name as a string.
+    pub(crate) fn lookup_key(&mut self, key: Value, object: ObjRef) -> VmResult<Key> {
+        let mut current = Some(object);
+        while let Some(handle) = current {
+            let record = self.heap.object(handle)?;
+            if matches!(record.kind, Kind::Proxy { .. }) {
+                return self.property_key(key, true);
+            }
+            current = record.proto.as_object();
+        }
+        self.property_key(key, false)
     }
 
     /// ToPropertyKey. With `intern`, unseen string keys are added to the atom table.
@@ -2314,11 +2327,14 @@ impl Vm {
                 }
             }
         }
-        // A proxy's trap receives the key as a string, so its name must be interned.
-        let intern = target
-            .as_object()
-            .is_some_and(|object| self.is_proxy(object));
-        let key = self.property_key(key, intern)?;
+        let key = match target.as_object() {
+            Some(object) => self.lookup_key(key, object)?,
+            None if target.is_nullish() => self.property_key(key, false)?,
+            None => {
+                let proto = self.primitive_proto(target, None)?;
+                self.lookup_key(key, proto)?
+            }
+        };
         self.get_by_key(target, key)
     }
 

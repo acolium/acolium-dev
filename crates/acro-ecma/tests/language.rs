@@ -6162,3 +6162,31 @@ fn json_parse_reviver_walks_array_proxies_by_length_and_propagates_errors() {
         "RangeError"
     );
 }
+
+#[test]
+fn proxy_traps_receive_names_that_no_property_has() {
+    assert_eq!(
+        text(
+            r#"var p = new Proxy({}, { getOwnPropertyDescriptor: function (t, k) { return k === 'neverInterned_zz9' ? { value: 1, writable: true, enumerable: true, configurable: true } : undefined; } }); Object.prototype.hasOwnProperty.call(p, 'neverInterned_zz9') ? 'yes' : 'no'"#
+        ),
+        "yes"
+    );
+    assert_eq!(
+        text(
+            r#"var p = new Proxy({}, { getOwnPropertyDescriptor: function (t, k) { return k === 'neverInterned_zz8' ? { value: 2, writable: true, enumerable: true, configurable: true } : undefined; } }); Reflect.getOwnPropertyDescriptor(p, 'neverInterned_zz8').value"#
+        ),
+        "2"
+    );
+    assert_eq!(
+        text(
+            r#"var k = ['neverInterned', 'zz7'].join('_'); 'neverInterned_zz7' === k && (k in Object.create(new Proxy({}, { has: function () { return true; } })))"#
+        ),
+        "true"
+    );
+    assert_eq!(
+        text(
+            r#"var k = ['neverInterned', 'zz5'].join('_'); Object.create(new Proxy({}, { get: function (t, key) { return key; } }))[k]"#
+        ),
+        "neverInterned_zz5"
+    );
+}
