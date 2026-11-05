@@ -1,47 +1,45 @@
 # Next Agent Plan
 
-## Current branch, tree, and constraints
+## Branch, tree, and constraints
 
-- Continue on `codex/product-readiness-css-js-2026-10-23`. Source commit `3627ddc61793f4965603ebabeef293db69af4105` adds the CSS Text Level 3 CJK loose-prefix rule; its exact-SHA GPT-6 Luna High review found no actionable findings.
+- Continue on `codex/product-readiness-css-js-2026-10-23`. Source commit `f63e04f18666c9333e1af05060d3c0eb686dc9db` adds CSS Text Level 3 CJK `line-break:loose` breaks before qualifying wide suffixes; its exact-SHA GPT-6 Luna High review found no actionable findings.
 - Preserve the pre-existing `.gitignore` edit, untracked `latest_code_20261030a.zip`, and `reference/`. `.github/workflows/` remains absent. Do not push or open a PR without explicit authorization.
-- The superseded handover is preserved in [the pre-prefix snapshot](NEXT_AGENT_PLAN.archive-2026-11-06-before-cjk-prefix-rule.md); older decision and test history remains in [the archive ledger](NEXT_AGENT_PLAN.archive.md).
+- The superseded handover is preserved in [the pre-suffix snapshot](NEXT_AGENT_PLAN.archive-2026-11-06-before-cjk-suffix-rule.md); older history and rerun chronology remain in [the archive ledger](NEXT_AGENT_PLAN.archive.md).
 
-## Third-party review reconciliation
+## Third-party static review reconciliation
 
-The ten findings are resolved or have explicit evidence limits at the current source tree. Their detailed dispositions were verified against the files linked below and are retained in the [previous handover snapshot](NEXT_AGENT_PLAN.archive-2026-11-06-before-cjk-prefix-rule.md).
+An independent read-only audit against source HEAD `f63e04f18666c9333e1af05060d3c0eb686dc9db` found no concrete runtime regression. Items 1–9 are resolved with source tests/evidence; item 10 remains evidence-limited:
 
-1. Focus transitions use bounded FIFO `OwnerFocusQueue`, with deterministic mixed-producer, reordering, saturation, deactivation, and reserved-capacity tests in [owner_focus.rs](../../crates/acro-platform-macos/src/owner_focus.rs).
-2. Invalid transformed shaper ranges use safe original-text fallback, with empty, malformed, mid-scalar, out-of-range, and ligature-shaped coverage in [acro-layout](../../crates/acro-layout/src/lib.rs).
-3. `TextTransformComponents` composes case, full-width, and full-size-kana while preserving the public `TextTransform` enum; shared-pipeline behavior is covered in [acro-style](../../crates/acro-style/src/lib.rs) and [acro-text](../../crates/acro-text/src/lib.rs).
-4. The 16 MiB rendered-resource cap has deterministic identity fallback and a bounded `transform_budget_fallback_count()` diagnostic.
-5. Final_Sigma context crosses adjacent visible inline text resources within `DocumentLimits`; the narrow boundaries and regressions are in [text-transform evidence](../evidence/css-text-transform.md).
+1. Focus transitions use bounded FIFO `OwnerFocusQueue`. Mixed producers, result reordering, stale results, saturation, window deactivation, and reserved event capacity are covered in [owner_focus.rs](../../crates/acro-platform-macos/src/owner_focus.rs).
+2. Invalid transformed shaper ranges use safe original-text fallback. Empty, malformed, mid-scalar, out-of-range, and ligature-shaped cases are covered in [acro-layout](../../crates/acro-layout/src/lib.rs).
+3. `TextTransformComponents` composes case, full-width, full-size-kana, and capitalization while preserving the public `TextTransform` enum. Lowercase/full-size-kana mapping and legacy projection have tests in [acro-style](../../crates/acro-style/src/lib.rs) and [acro-text](../../crates/acro-text/src/lib.rs).
+4. The 16 MiB rendered-resource cap uses deterministic identity fallback and the bounded `transform_budget_fallback_count()` diagnostic.
+5. Final_Sigma context crosses adjacent visible inline text resources within `DocumentLimits`; flow boundaries and supported replaced-inline cases have regressions. Narrow boundaries are documented in [text-transform evidence](../evidence/css-text-transform.md).
 6. Collapsed-gap merging uses numeric `f32` equality, with signed-zero and one-ULP boundary tests.
-7. The intermittent pointer-focus test failure was isolated to test teardown. A test-only FIFO dispatch-result barrier synchronizes worker completion before shutdown; production replay correctness is not inferred from this test fix. The [archive ledger](NEXT_AGENT_PLAN.archive.md) records every historical rerun; the current workspace gate also ran this example test once successfully.
+7. The pointer-focus test teardown race is synchronized by a test-only FIFO result barrier; this is not evidence of changed production replay semantics. The latest full gate ran `pointer_focus_waits_for_transition_result_before_replaying_input` once successfully; no separate focused rerun occurred in this slice. Historical reruns are in the archive ledger.
 8. Superseded handovers are archived with provenance and checked local links.
-9. Bounded queue ownership and tests are in production module `owner_focus`; `interactive_demo.rs` retains example orchestration and replay. The review did not justify extracting more adapter code.
-10. Native UI interaction was tested with the running Acrolium Preview: pointer/AX checkbox toggling, pointer and keyboard radio changes, AX text `SetValue`, and keyboard text editing all worked; the input fixture was restored. The UI did not expose its source revision, so this does not prove the binary corresponds to the current commit. Physical-device input, VoiceOver, outbound clipboard, IME/composition, Windows/Linux, and accessibility performance remain unavailable or unverified; see [native accessibility evidence](../evidence/native-accessibility.md#current-source-cua-acceptance).
+9. Queue ownership and tests are in the production `owner_focus` module. The 39,016-line example retains demo orchestration; the static review did not justify further extraction.
+10. A current-source macOS preview bundle built successfully, but CUA could not bind to it. The exact failure and binary identity are in [native accessibility evidence](../evidence/native-accessibility.md). No current-source native pointer, keyboard, or AX interaction was observed. Physical-device input, VoiceOver, outbound clipboard, IME/composition, Windows/Linux, and native accessibility performance remain unavailable or unverified.
 
-## Current slice: CJK loose prefixes
+## Current source slice: CJK loose suffixes
 
-CSS Text Level 3 §5.2 allows breaks after `PR` characters with East Asian Width A/F/W in Chinese or Japanese writing systems. The implementation covers the complete intersection in pinned Unicode 15.0 data: U+00A4, U+00B1, U+20AC, U+2116, U+FE69, U+FF04, U+FFE1, U+FFE5, and U+FFE6. Negative-width PR controls, other modes and writing systems, nonbreaking classes, shaped-cluster boundaries, and a layout wrapping case are covered. The current rule and exact property table are in [Unicode line-break evidence](../evidence/unicode-line-break-boundaries.md#css-text-line-break-loose-prefix-opportunities).
+CSS Text Level 3 §5.2 permits breaks before `PO` characters with East Asian Width A/F/W in Chinese or Japanese. The implementation covers the complete ten-character intersection in pinned Unicode 15.0 data, four negative controls, non-CJK and other-mode exclusions, nonbreaking suppression, shaping-cluster integrity, and layout wrapping. The candidate set and benchmark details are in [Unicode line-break evidence](../evidence/unicode-line-break-boundaries.md#css-text-line-break-loose-suffix-opportunities).
 
-Commit `3627ddc61793f4965603ebabeef293db69af4105` received exact-SHA GPT-6 Luna High review with no actionable findings. The reviewer inspected the full diff and current CSS Text/property references; it did not run tests. The local gate below is the verification evidence.
+Exact-SHA review of `f63e04f18666c9333e1af05060d3c0eb686dc9db` found no actionable findings. The reviewer checked the full source/tests/layout/benchmark/docs diff against CSS Text §5.2; it did not rerun tests or reproduce baseline benchmark values.
 
 ## Verification and performance evidence
 
-- The planner regression first failed at the expected new boundary, then passed after implementation. The focused `acro-text` planner and `acro-layout` layout regressions passed 1/1 each.
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 ./scripts/check-local.sh` passed once after the final source change: formatting, workspace all-target check, unit and doc tests, example tests, and strict Clippy. This includes one successful run of `pointer_focus_waits_for_transition_result_before_replaying_input`; it was not separately rerun in this slice. `git diff --check` and `./scripts/assert-no-ci.sh` also passed.
-- A matched optimized `line_planner` benchmark measured the same repeated fixture with all nine eligible and four negative PR characters before and after. Seven-sample medians on Darwin 23.6.0 arm64 / Rust 1.95.0 showed CJK-loose time increased from 189.005 to 222.701 µs at 4,098 bytes and from 3,708.750 to 4,431.500 µs at 65,536 bytes. Unknown-context controls stayed within 186.830–186.901 µs and 3,622.271–3,624.625 µs. Line counts and retained scratch capacities were unchanged. This feature-dense synthetic result is a cost observation, not a general performance claim. Full conditions and limitations are in [the evidence record](../evidence/unicode-line-break-boundaries.md#css-text-line-break-loose-prefix-opportunities).
-- Native CUA values were restored. This slice did not run render-smoke or native pixel capture. The open preview binary's source revision remains unverified.
+- The focused planner and layout regressions passed 1/1 each. The planner test first failed at the expected new boundary before implementation.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 ./scripts/check-local.sh` passed once after the final source change: workspace checks, unit/doc/example tests, and strict Clippy. The pointer-focus test passed once inside that run. `cargo +1.95.0 fmt --all -- --check`, `git diff --check`, and `./scripts/assert-no-ci.sh` passed.
+- A matched seven-sample optimized planner benchmark recorded synthetic CJK-loose medians of 199.000→235.188 µs at 4,097 bytes and 3,824.041→4,642.438 µs at 65,538 bytes; unknown-context controls stayed within 192.167–197.905 µs and 3,718.125–3,734.854 µs. Line counts and retained scratch were unchanged. This is a cost observation for the fixture, not a general performance claim; conditions and limits are in the linked evidence record.
+- `RUSTUP_TOOLCHAIN=1.95.0 CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/package-preview-macos.sh` passed at source `f63e04f18666c9333e1af05060d3c0eb686dc9db`; packaged executable SHA-256: `2732d035a6d77d4bcf9ded3c9245bace81b5bc1b9e641bd02982c015c8ce9b68`. The CUA inventory reported the app running, but bind attempts by path and bundle ID timed out and display-name lookup returned `Invalid app`; no UI action or AX result was obtained.
 
 ## Next bounded target
 
-Implement the companion CSS Text Level 3 §5.2 CJK `line-break:loose` rule allowing a break before characters with Unicode line-break class `PO` and East Asian Width A/F/W. This is a separate rule from the completed prefix case.
-
-Acceptance: derive the complete eligible set from the repository's pinned Unicode 15.0 line-break data and official EastAsianWidth properties; show the baseline forbids each new boundary; add deterministic positive and negative planner tests for supported CJK context, unknown/non-CJK and auto/normal/strict contexts, GL/WJ/ZWJ suppression, and shaping-cluster atomicity; add a layout wrapping regression and matched before/after planner benchmark. Preserve mandatory breaks, source ranges, bounded scratch, and existing priority rules. Record synthetic cost and limits without claiming page performance. Stop this slice when its focused tests and the full local gate pass, the diff is reviewed, and its exact commit SHA receives GPT-6 Luna High review.
+Implement the bounded Turkish/Azerbaijani default case mappings required by CSS Text `text-transform`, after confirming the repository's Unicode 17 `SpecialCasing` data and inherited `lang` representation. Preserve the public transform enum, component composition, case→full-width→full-size-kana order, per-resource and collection budgets, and final-sigma behavior. Add deterministic lowercase/uppercase tests for `I`, `İ`, `i`, and `ı`, language inheritance/unknown-language controls, and any context rule required by the pinned data. Run focused text/layout checks, a relevant transform benchmark if available, and the broader local gate before committing. Stop this slice only after the diff is reviewed and the exact commit SHA receives GPT-6 Luna High review.
 
 ## Stop reason
 
-The bounded CJK loose-prefix slice is complete: its regression tests, full local gate, matched benchmark, and source-commit review are recorded. This session pauses to close out the handover and obtain exact-SHA review of this documentation correction before starting the companion suffix slice. Review of the preceding handover commit `efbfb8e09111230ae6925d6bf06ccce57528ccd8` found one omission—the explicit stop reason—which this update fixes.
+The CJK loose-suffix slice is complete: focused regressions, the full local gate, paired benchmark, current-source bundle build, source review, and handover updates are recorded. Work stops here to close this handover and obtain exact-SHA review of its documentation commit before starting the bounded locale-aware casing slice.
 
-Keep the broader CSS 3.0 / ES2026 JavaScript / user-interactivity readiness goal active. Do not claim full standards conformance, cross-platform support, or production-browser readiness without evidence. Preserve the named user paths and CI/PR constraints above.
+Keep the broader CSS 3.0 / ES2026 JavaScript / user-interactivity goal active. This work does not establish full standards conformance, cross-platform support, or production-browser readiness. Preserve the named user paths and CI/PR constraints above.

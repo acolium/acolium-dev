@@ -87,3 +87,9 @@ The current desktop inventory listed `Acrolium Preview` as running. Looking it u
 - AX `SetValue` changed the textarea to two probe lines. The original “AX first row” and “AX second row” values were restored. The final full accessibility tree confirmed the original checkbox, selected radio, text input and textarea values.
 
 These are simulated CUA pointer, keyboard and accessibility actions, not physical-device or VoiceOver acceptance. The tree is flat and does not establish complete ARIA mapping, accessible-name computation, hierarchy or text selection. Physical pointer/keyboard, VoiceOver, outbound clipboard, IME/composition, and Windows/Linux acceptance remain unverified. No accessibility performance benchmark was run, and no performance claim is made.
+
+## Current-source preview attach attempt — 2026-11-06
+
+`RUSTUP_TOOLCHAIN=1.95.0 CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/package-preview-macos.sh` exited 0 at source commit `f63e04f18666c9333e1af05060d3c0eb686dc9db`. The script validated `target/AcroliumPreview.app` with bundle ID `dev.acrolium.preview`; the packaged executable SHA-256 was `2732d035a6d77d4bcf9ded3c9245bace81b5bc1b9e641bd02982c015c8ce9b68`.
+
+The CUA inventory reported `Acrolium Preview` running after launch, but it could not bind to the window: lookup by bundle path timed out after 30 seconds, lookup by bundle ID timed out after 60 seconds, and display-name lookup returned `Invalid app: Acrolium Preview`. No accessibility tree or interaction result was obtained for this build. Current-source native pointer, keyboard, and accessibility behavior therefore remains unverified. Earlier successful CUA results in this document are tied to their recorded older source revisions.
