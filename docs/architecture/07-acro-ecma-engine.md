@@ -1,6 +1,50 @@
 # `acro-ecma`: Acrolium's pure-Rust ECMAScript engine
 
-Status 2026-11-03: staged engine on branch `claude/acro-ecma-engine-2026-11-03`. It is not yet used by `acro-script`, which still runs the frozen QuickJS-NG engine through `vendor/rquickjs`.
+Status 2026-11-05: staged engine on branch `acro-ecma/engine-2026-11`, proposed for merge into `main` by pull request. The sections marked as the 2026-11-03 snapshot describe that date and are kept for history. The engine is not yet used by `acro-script`, which still runs the frozen QuickJS-NG engine through `vendor/rquickjs`.
+
+## Status 2026-11-05
+
+Measured on this branch against the pinned Test262 revision `d53ebc8b1931d9f1541e43d59650776e4b766248`. The oracle is QuickJS-NG `6d46d07d04041b40f4f49eaa7fdebe44c314c699`, the same engine as `vendor/rquickjs`, and its pass count is taken on the same tests. A gap is the number of tests the oracle passes and acro-ecma does not.
+
+- Six-subset gate (Boolean, switch, Math, Array, Object, String): 8,182 of 8,182 oracle passes, 0 regressions.
+- `test/language`: 23,726 tests, 817 skipped as module tests. The oracle passes 22,351 and acro-ecma passes 20,461, a gap of 1,893. acro-ecma passes 3 tests the oracle does not.
+- `test/built-ins`, measured one directory at a time:
+
+| Directory | acro-ecma | Oracle | Gap |
+|---|---|---|---|
+| Promise | 642 | 642 | 0 |
+| Iterator | 653 | 653 | 0 |
+| Atomics | 204 | 205 | 1 |
+| DisposableStack | 92 | 92 | 0 |
+| AsyncDisposableStack | 103 | 103 | 0 |
+| SuppressedError | 21 | 21 | 0 |
+| Function | 463 | 495 | 32 |
+| Map | 201 | 203 | 2 |
+| Set | 380 | 382 | 2 |
+| WeakMap | 107 | 140 | 33 |
+| WeakRef | 26 | 28 | 2 |
+| FinalizationRegistry | 44 | 46 | 2 |
+| BigInt | 74 | 76 | 2 |
+| JSON | 132 | 164 | 32 |
+| Reflect | 148 | 153 | 5 |
+| Proxy | 220 | 273 | 53 |
+| Date | 583 | 583 | 0 |
+
+Not measured on this branch: `RegExp`, `TypedArray`, `TypedArrayConstructors`, `DataView`, `ArrayBuffer`, `SharedArrayBuffer`, `Uint8Array` and the remaining built-in directories. Engine support for these is partial or absent, and the gaps there are unknown.
+
+Known gaps, grouped by area. The language gaps are the ones the handover ranks by size; the built-in gaps other than `Atomics`, `Iterator`, `Promise` and the explicit resource management directories have not been broken down by cause.
+
+- Modules and dynamic import: `expressions/dynamic-import` (531 tests) needs a module loader, and the module tests are skipped.
+- Direct eval: `eval-code/direct` (177 tests) has no access to the calling scope.
+- Explicit resource management syntax: `using` and `await using` declarations (110 language tests) are not parsed. The `DisposableStack`, `AsyncDisposableStack` and `SuppressedError` built-ins are implemented.
+- Annex B.3.3 function hoisting: `{ function f() {} } f()` throws a ReferenceError where node returns the function.
+- Statement completion values: the `cptn-*` tests and similar checks fail.
+- Cover grammar early errors: `({ a = 1 })` and a duplicate `__proto__` are accepted outside a pattern.
+- Class private names: async generator private methods are unsupported, and `this?.#x` is rejected as unsupported syntax.
+- Compound assignment reference order: about 22 tests expect a TypeError and receive a Test262Error.
+- Built-ins: `Atomics.waitAsync` is not implemented (101 failing tests), and the agent-based `Atomics` tests need `$262.agent`. Float16Array, the DataView float16 methods, `Uint8Array` base64, `JSON.rawJSON` and `JSON.isRawJSON` are not implemented. Proxy invariants are incomplete.
+
+Deliberate differences from node: `Promise.any` rejects with an AggregateError that has no own `message`, which the specification does not require, while node adds one. `Iterator.prototype.take` and `drop` throw a RangeError for a limit of `Number.MAX_SAFE_INTEGER + 1`, which Test262 requires and node does not. `Atomics.wait` throws instead of blocking, because the engine runs on a thread that may not block. The engine follows the pinned Test262 and the specification in each case.
 
 ## Decision record
 
@@ -38,9 +82,11 @@ Status 2026-11-03: staged engine on branch `claude/acro-ecma-engine-2026-11-03`.
 | Compiler | `compiler.rs`, `compiler/emit.rs` | Static scope resolution. Bindings captured by nested functions live in heap environments; everything else is a frame register. Temporal dead-zone checks are skipped when a reference provably follows its declaration. Per-iteration `let` environments are supported. |
 | Bytecode | `bytecode.rs` | 8-byte accumulator/register instructions. Fused compare-and-branch, in-place register increments, and call windows that become the callee frame without copying. |
 | Interpreter | `vm.rs`, `ops.rs` | One dispatch loop that switches frames in place. Monomorphic inline caches cover own properties, depth-one prototypes and add-property transitions. Exception tables drive unwinding. |
-| Built-ins | `builtins.rs` | Staged subset: Object, Function.prototype.call, Array, the Error family, String, Number, Math and isNaN. |
+| Built-ins | `builtins.rs` | Growing. The 2026-11-03 row listed the first staged subset; the measured directories are in the 2026-11-05 status. |
 
-### Supported language subset
+### Supported language subset (2026-11-03 snapshot, superseded)
+
+This list is historical. The language gaps that remain are in the 2026-11-05 status.
 
 - **Declarations and statements:**
   - `var`, `let` and `const` (identifier bindings), function declarations and expressions, arrow functions with lexical `this`, and named function expressions that bind their own name.
@@ -52,7 +98,9 @@ Status 2026-11-03: staged engine on branch `claude/acro-ecma-engine-2026-11-03`.
 
 Everything else is reported as `Unsupported`. That includes classes, `switch`, `finally`, destructuring, spread, templates, regular expressions, `for-in`/`of`, generators, async, modules and optional chaining.
 
-### Known semantic limits of this stage
+### Known semantic limits of this stage (2026-11-03 snapshot)
+
+Several of these limits were lifted after 2026-11-03: the handover's language batches record accessors, private accessors, `defineProperty` and `delete`, and most of the listed syntax is supported. The limits on atom and shape retention and on sparse-array `length` were not re-checked for 2026-11-05. The current gaps are in the 2026-11-05 status.
 
 - Script-level `let` and `const` are visible only within the same script evaluation; cross-script lexical scope is not implemented.
 - All properties are plain writable, enumerable and configurable data properties; there are no accessors, `defineProperty` or `delete`.
@@ -62,6 +110,8 @@ Everything else is reported as `Unsupported`. That includes classes, `switch`, `
 - Collection is inhibited while a native built-in runs script code (for example `valueOf` during `+`).
 
 ## Migration plan
+
+Progress against this plan is recorded in the 2026-11-05 status, not in the table. The E3–E4 built-in work has started, and its measured results are listed there.
 
 | Milestone | Scope |
 |---|---|
