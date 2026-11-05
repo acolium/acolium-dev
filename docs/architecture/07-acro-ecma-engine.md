@@ -4,7 +4,7 @@ Status 2026-11-05: staged engine on branch `acro-ecma/engine-2026-11`, proposed 
 
 ## Status 2026-11-05
 
-Measured on this branch against the pinned Test262 revision `d53ebc8b1931d9f1541e43d59650776e4b766248`. The `test/language` figures are at commit `7d1dd63f`, and the built-in table is at `29576666`. The oracle is QuickJS-NG `6d46d07d04041b40f4f49eaa7fdebe44c314c699`, the same engine as `vendor/rquickjs`, and its pass count is taken on the same tests. A gap is the number of tests the oracle passes and acro-ecma does not.
+Measured on this branch against the pinned Test262 revision `d53ebc8b1931d9f1541e43d59650776e4b766248`. The `test/language` figures are at commit `0281d19e`, unchanged from `7d1dd63f`, and the built-in table is at `29576666`, except RegExp. The oracle is QuickJS-NG `6d46d07d04041b40f4f49eaa7fdebe44c314c699`, the same engine as `vendor/rquickjs`, and its pass count is taken on the same tests. A gap is the number of tests the oracle passes and acro-ecma does not.
 
 - Six-subset gate (Boolean, switch, Math, Array, Object, String): 8,182 of 8,182 oracle passes, 0 regressions.
 - `test/language`: 23,726 tests, 817 skipped as module tests. The oracle passes 22,351 and acro-ecma passes 20,703, a gap of 1,652, measured at `7d1dd63f` (from 1,662 at `47493f19` and 1,730 at `29576666`). acro-ecma passes 4 tests the oracle does not.
@@ -29,7 +29,7 @@ Measured on this branch against the pinned Test262 revision `d53ebc8b1931d9f1541
 | JSON | 164 | 164 | 0 |
 | Reflect | 153 | 153 | 0 |
 | Proxy | 273 | 273 | 0 |
-| RegExp | 1,133 | 1,866 | 733 |
+| RegExp | 1,577 | 1,866 | 289 |
 | TypedArray | 1,254 | 1,316 | 66 |
 | TypedArrayConstructors | 634 | 662 | 28 |
 | Object | 3,410 | 3,410 | 0 |
@@ -37,7 +37,7 @@ Measured on this branch against the pinned Test262 revision `d53ebc8b1931d9f1541
 | ThrowTypeError | 12 | 13 | 1 |
 | Date | 583 | 583 | 0 |
 
-These are measured at commit `29576666`, except `RegExp`, which was measured at `ad6c768c`, the commit before the last one, and has not been re-run since. Not measured as full directories: `DataView`, `ArrayBuffer`, `SharedArrayBuffer`, `Uint8Array`, `Float16Array`, and the other built-in directories not in the table, including `String`, `Number`, `Math` and `Error`. The six-subset gate covers part of `Object`, `Array`, `String` and `Math`, but it is a regression gate and not a per-directory measurement.
+These are measured at commit `29576666`, except `RegExp`, which was measured at `0281d19e`. The RegExp directory now completes in one run; it did not before the repeat and rope fixes. Not measured as full directories: `DataView`, `ArrayBuffer`, `SharedArrayBuffer`, `Uint8Array`, `Float16Array`, and the other built-in directories not in the table, including `String`, `Number`, `Math` and `Error`. The six-subset gate covers part of `Object`, `Array`, `String` and `Math`, but it is a regression gate and not a per-directory measurement.
 
 Known gaps, grouped by area. The language gaps are the ones the handover ranks by size. The built-in gaps are listed by directory in the table above and below.
 
@@ -53,6 +53,8 @@ Known gaps, grouped by area. The language gaps are the ones the handover ranks b
 - Built-ins: `Atomics.waitAsync` is not implemented (101 failing tests), and the agent-based `Atomics` tests need `$262.agent`. Float16Array, the DataView float16 methods and `Uint8Array` base64 are not implemented. `Function` has 7 gaps, `TypedArrayConstructors` 28 and `TypedArray` 66; their causes are not all analysed. `Set` has 2 gaps from set-like objects that mutate during the call. Proxy is complete for the pinned revision.
 - Function source text is not kept. `Function.prototype.toString` returns the native form for every function, so the Test262 tests that check a function's source text fail: six of the seven `Function` gaps. Keeping the source needs parser spans, a per-code source reference, and a decision about how its bytes are charged to the heap.
 - Methods and accessors are marked in compiled code (`f4b38921`), so they have no lazy `prototype` object and are not constructors.
+- RegExp: 289 gaps at `0281d19e`. `prototype` 127: the `Symbol.match`, `Symbol.replace`, `Symbol.split`, `Symbol.search` and `Symbol.matchAll` protocol on generic receivers, and the order of `exec` and `flags` reads. `regexp-modifiers` 70: the `(?i:...)` modifier syntax is a SyntaxError. `unicodeSets` 39 and `property-escapes` 7 are all properties of strings in `v` mode, such as `\p{RGI_Emoji}`, which are a SyntaxError. `escape` 19: `RegExp.escape` is not implemented. `named-groups` 7, `lookBehind` 4, `Symbol.species` 4, `match-indices` 1, and 11 top-level tests.
+- Regular expression repeats: a repeat of one character loops over the input (`fae8b18f`). A repeat of a group still recurses once per iteration, and past `MAX_DEPTH` (8,000) an attempt fails silently and reports no match. This is a wrong answer, not an error, and it is open.
 
 Deliberate differences from node: `Promise.any` rejects with an AggregateError that has no own `message`, which the specification does not require, while node adds one. `Iterator.prototype.take` and `drop` throw a RangeError for a limit of `Number.MAX_SAFE_INTEGER + 1`, which Test262 requires and node does not. `Atomics.wait` throws instead of blocking, because the engine runs on a thread that may not block. The engine follows the pinned Test262 and the specification in each case.
 
