@@ -2,7 +2,7 @@
 
 ## Repository state
 
-- Stay on branch `codex/product-readiness-css-js-2026-10-23`. The source code revision is `14e2e83ff8555aa508ce0a2934a73b99a7b03947`; its parent `1ae473e99e9d5c942093adc3fc47293102f2dbaf` is the CJK line-break source commit. The preceding docs-only handover is `deed428479adaa5e0f1126dd87e77475e4400f6b`. GPT-6 Luna High statically accepted both source exact SHAs; reviewers did not run tests.
+- Stay on branch `codex/product-readiness-css-js-2026-10-23`. The source code revision is `14e2e83ff8555aa508ce0a2934a73b99a7b03947`; its parent `1ae473e99e9d5c942093adc3fc47293102f2dbaf` is the CJK line-break source commit. The source-bound evidence handover is `c9e8e9c3d47e7ce9c394a6b129f537c74310b566`, following the archived handover `deed428479adaa5e0f1126dd87e77475e4400f6b`. GPT-6 Luna High statically accepted both source exact SHAs; reviewers did not run tests.
 - The requested commit `1f053dc985636e457e49e3639caa1a5738faa5fe` was read earlier in this thread. This branch's broader CSS 3.0, ES2026 JavaScript and user-interactivity readiness goal remains active.
 - Preserve the user-modified `.gitignore`, untracked `latest_code_20261030a.zip` and `reference/`. `.github/workflows/` remains absent. Do not push or open a PR.
 - The pre-change handover is archived in [NEXT_AGENT_PLAN.archive.md](NEXT_AGENT_PLAN.archive.md#superseded-active-handover-snapshot-2026-11-05-before-cjk-language-conditioned-line-breaking).
@@ -36,6 +36,7 @@
 - `cargo bench -p acro-text --bench line_planner --offline` characterized the explicit CJK planner path: 4,098 bytes/1,366 clusters measured 209.073 µs (CJK) versus 98.851 µs (unknown), both 29 lines; 65,538 bytes/21,846 clusters measured 4,248.562 versus 2,125.500 µs, with 456 versus 460 lines. These are synthetic classification-cost observations without a matched before-state; make no performance claim.
 - The pointer-focus test passed in five full `interactive_demo` suites in this work batch, plus one separate focused 1/1 rerun. The earlier failure and each full-suite attempt are recorded in [the archive ledger](NEXT_AGENT_PLAN.archive.md#focus-test-rerun-continuation-2026-11-05-readiness-review).
 - `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/package-preview-macos.sh` exited 0 and validated the local app bundle. CUA observed the AX page tree and the pointer/keyboard actions listed above. The `setValue` attempt failed because the field is not exposed as settable; physical input and VoiceOver were not tested.
+- GPT-6 Luna High's exact-SHA review of the source-bound evidence commit found a stale macOS platform note about the locked machine. The note is reconciled with the later same-day source-bound CUA recheck in `docs/platform/macos.md`.
 - No tests, Clippy, render smoke or benchmark were rerun for this documentation-only pass. The in-progress `soft-hyphen` benchmark workload has baseline medians of 181.889 µs at 4 KiB and 4,582.646 µs at 64 KiB; these synthetic timings support no performance claim. The temporary font-shaping probe was removed.
 
 ## Remaining limits and next bounded target
