@@ -173,6 +173,8 @@ pub struct Realm {
     pub boolean_proto: ObjRef,
     pub symbol_proto: ObjRef,
     pub regexp_proto: ObjRef,
+    /// %RegExp%, the default constructor of `SpeciesConstructor` for a RegExp.
+    pub regexp_ctor: ObjRef,
     pub array_iterator_proto: ObjRef,
     pub date_proto: ObjRef,
     pub iterator_proto: ObjRef,

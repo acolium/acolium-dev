@@ -3320,6 +3320,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         boolean_proto,
         symbol_proto,
         regexp_proto,
+        regexp_ctor,
         array_iterator_proto,
         date_proto,
         iterator_proto,

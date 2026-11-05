@@ -148,12 +148,7 @@ pub fn constructor(vm: &mut Vm, args: &[Value], proto: ObjRef) -> VmResult<Value
 fn last_index(vm: &mut Vm, object: ObjRef) -> VmResult<usize> {
     let atom = vm.heap.intern_str("lastIndex")?;
     let value = vm.get_named_uncached(Value::object(object), atom)?;
-    let number = vm.coerce_number(value)?;
-    Ok(if number.is_finite() && number > 0.0 {
-        number.min(MAX_INDEX) as usize
-    } else {
-        0
-    })
+    to_length_value(vm, value)
 }
 
 /// Set(R, "lastIndex", value, true): a read-only lastIndex refuses the write, which throws.
@@ -711,62 +706,137 @@ pub fn symbol_search(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value
     }))
 }
 
-/// RegExp.prototype[Symbol.split].
+/// SpeciesConstructor(object, %RegExp%): the constructor that `object.constructor[@@species]`
+/// names, or %RegExp% when there is none.
+fn species_regexp(vm: &mut Vm, object: Value) -> VmResult<Value> {
+    let default = Value::object(vm.realm.regexp_ctor);
+    let constructor_atom = vm.heap.intern_str("constructor")?;
+    let constructor = vm.get_named_uncached(object, constructor_atom)?;
+    if constructor.is_undefined() {
+        return Ok(default);
+    }
+    if constructor.as_object().is_none() {
+        return Err(vm.throw_error(ErrorKind::Type, "RegExp constructor is not an object"));
+    }
+    let species = vm.get_by_key(constructor, Key::Atom(names::SPECIES))?;
+    if species.is_nullish() {
+        return Ok(default);
+    }
+    if vm.is_constructor(species) {
+        return Ok(species);
+    }
+    Err(vm.throw_error(ErrorKind::Type, "RegExp species is not a constructor"))
+}
+
+/// RegExpExec(R, S): the result of a callable `exec` of R, or else the built-in match.
+fn regexp_exec(vm: &mut Vm, rx: Value, input: Value) -> VmResult<Value> {
+    let exec_atom = vm.heap.intern_str("exec")?;
+    let method = vm.get_named_uncached(rx, exec_atom)?;
+    if !vm.is_callable(method) {
+        return exec(vm, rx, &[input]);
+    }
+    let result = vm.call_value(method, rx, &[input])?;
+    if result.as_object().is_none() && result != Value::NULL {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "RegExp exec result is not an object or null",
+        ));
+    }
+    Ok(result)
+}
+
+/// ToLength(value): a value clamped to the range of an index.
+fn to_length_value(vm: &mut Vm, value: Value) -> VmResult<usize> {
+    let number = vm.coerce_number(value)?;
+    Ok(if number.is_nan() || number <= 0.0 {
+        0
+    } else {
+        number.min(MAX_INDEX) as usize
+    })
+}
+
+/// RegExp.prototype[Symbol.split], in the order the specification gives: the splitter is built with
+/// the `y` flag, and each position is tried through RegExpExec, so a user `exec` and the reads of
+/// `constructor`, `flags`, `lastIndex` and the result's `length` and captures are observed in order.
 pub fn symbol_split(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
-    let index = receiver_entry(vm, this, "[Symbol.split]")?;
+    if this.as_object().is_none() {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "RegExp.prototype[Symbol.split] called on a non-object",
+        ));
+    }
     let input = units_of(vm, arg(args, 0))?;
+    let constructor = species_regexp(vm, this)?;
+    let flags_atom = vm.heap.intern_str("flags")?;
+    let flags_value = vm.get_named_uncached(this, flags_atom)?;
+    let flags = vm.coerce_js_string(flags_value)?;
+    let mut new_flags = Vec::new();
+    flags.push_units_to(&mut new_flags);
+    let unicode = new_flags
+        .iter()
+        .any(|&unit| unit == u16::from(b'u') || unit == u16::from(b'v'));
+    if !new_flags.contains(&u16::from(b'y')) {
+        new_flags.push(u16::from(b'y'));
+    }
+    let new_flags = string_of(vm, &new_flags)?;
+    let splitter = vm.construct_value(constructor, &[this, new_flags])?;
+    let Some(splitter_object) = splitter.as_object() else {
+        return Err(vm.throw_error(ErrorKind::Type, "RegExp splitter is not an object"));
+    };
     let limit_value = arg(args, 1);
     let limit = if limit_value.is_undefined() {
         u32::MAX
     } else {
         to_uint32(vm.coerce_number(limit_value)?)
     };
-    let compiled = Rc::clone(&vm.regexp_entries[index].compiled);
-    let unicode = compiled.flags.full_unicode();
     let array = new_array(vm)?;
     if limit == 0 {
         return Ok(Value::object(array));
     }
-    if input.is_empty() {
-        if run_exec(vm, &compiled, &input, 0, true)?.is_none() {
-            let whole = string_of(vm, &input)?;
-            store_element(vm, array, 0, whole)?;
+    let text = string_of(vm, &input)?;
+    let size = input.len();
+    if size == 0 {
+        if regexp_exec(vm, splitter, text)? == Value::NULL {
+            store_element(vm, array, 0, text)?;
         }
         return Ok(Value::object(array));
     }
     let mut count = 0u32;
-    let mut start = 0;
     let mut position = 0;
-    while position < input.len() {
-        let Some(captures) = run_exec(vm, &compiled, &input, position, true)? else {
-            position = advance(&input, position, unicode);
-            continue;
-        };
-        let end = captures[0]
-            .map_or(position, |(_, end)| end)
-            .min(input.len());
-        if end == start {
-            position = advance(&input, position, unicode);
+    let mut q = 0;
+    while q < size {
+        set_last_index(vm, splitter_object, q)?;
+        let result = regexp_exec(vm, splitter, text)?;
+        if result == Value::NULL {
+            q = advance(&input, q, unicode);
             continue;
         }
-        let piece = string_of(vm, &input[start..position])?;
+        let end = last_index(vm, splitter_object)?.min(size);
+        if end == position {
+            q = advance(&input, q, unicode);
+            continue;
+        }
+        let piece = string_of(vm, &input[position..q])?;
         store_element(vm, array, count, piece)?;
         count += 1;
         if count == limit {
             return Ok(Value::object(array));
         }
-        start = end;
-        for capture in &captures[1..] {
-            let value = capture_value(vm, &input, *capture)?;
-            store_element(vm, array, count, value)?;
+        position = end;
+        let length_atom = vm.heap.intern_str("length")?;
+        let length_value = vm.get_named_uncached(result, length_atom)?;
+        let captures = to_length_value(vm, length_value)?.saturating_sub(1);
+        for index in 1..=captures {
+            let capture = vm.get_by_key(result, Key::Index(index as u32))?;
+            store_element(vm, array, count, capture)?;
             count += 1;
             if count == limit {
                 return Ok(Value::object(array));
             }
         }
-        position = start;
+        q = position;
     }
-    let tail = string_of(vm, &input[start..])?;
+    let tail = string_of(vm, &input[position..])?;
     store_element(vm, array, count, tail)?;
     Ok(Value::object(array))
 }
