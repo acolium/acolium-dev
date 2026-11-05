@@ -1958,6 +1958,11 @@ impl<'a> Parser<'a> {
             }
             Tok::Ident(name) => {
                 self.advance();
+                if self.strict && Self::is_strict_reserved(&name) {
+                    return Err(self.syntax(
+                        "a reserved word may not be used as an identifier in strict code",
+                    ));
+                }
                 if &*name == "async"
                     && matches!(self.current().tok, Tok::Keyword(Kw::Function))
                     && !self.current().newline_before
@@ -2063,7 +2068,30 @@ impl<'a> Parser<'a> {
     }
 
     /// In strict code, `eval` and `arguments` may not be bound or assigned.
+    /// The names that strict code reserves: an identifier with one of them may not be bound or used.
+    fn is_strict_reserved(name: &str) -> bool {
+        matches!(
+            name,
+            "implements"
+                | "interface"
+                | "package"
+                | "private"
+                | "protected"
+                | "public"
+                | "static"
+                | "yield"
+        )
+    }
+
     fn check_strict_binding(&self, name: &str, pos: Pos) -> PResult<()> {
+        if self.strict && Self::is_strict_reserved(name) {
+            return Err(SourceError {
+                kind: SourceErrorKind::Syntax,
+                message: "a reserved word may not be a binding name in strict code",
+                line: pos.line,
+                column: pos.column,
+            });
+        }
         if self.strict && (name == "eval" || name == "arguments") {
             return Err(SourceError {
                 kind: SourceErrorKind::Syntax,
@@ -2610,6 +2638,11 @@ impl<'a> Parser<'a> {
                 }
                 match &key {
                     PropKey::Named(name) => {
+                        if self.strict && Self::is_strict_reserved(name) {
+                            return Err(self.syntax(
+                                "a reserved word may not be used as a shorthand property in strict code",
+                            ));
+                        }
                         let shorthand = Expr::Ident(Rc::clone(name), pos);
                         if self.eat_punct(P::Assign) {
                             // `{a = 1}` is only valid as a pattern, where the parser converts it.

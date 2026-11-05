@@ -5987,3 +5987,26 @@ fn private_names_are_rejected_where_the_grammar_forbids_them() {
         "1"
     );
 }
+
+#[test]
+fn strict_reserved_words_are_neither_bound_nor_referenced() {
+    for source in [
+        "'use strict'; implements",
+        "'use strict'; ({implements})",
+        "'use strict'; var o = {implements}",
+        "'use strict'; var private;",
+        "'use strict'; function f(static) {}",
+    ] {
+        assert!(
+            matches!(
+                runtime().eval(source),
+                Err(EvalError::Source(error)) if error.kind == SourceErrorKind::Syntax
+            ),
+            "{source}"
+        );
+    }
+    assert_eq!(
+        text("var implements = 3; var o = { implements: implements }; o.implements"),
+        "3"
+    );
+}
