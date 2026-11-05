@@ -28,9 +28,11 @@ Measured on this branch against the pinned Test262 revision `d53ebc8b1931d9f1541
 | JSON | 132 | 164 | 32 |
 | Reflect | 148 | 153 | 5 |
 | Proxy | 220 | 273 | 53 |
+| RegExp | 1,133 | 1,866 | 733 |
+| TypedArray | 1,252 | 1,316 | 68 |
 | Date | 583 | 583 | 0 |
 
-Not measured on this branch: `RegExp`, `TypedArray`, `TypedArrayConstructors`, `DataView`, `ArrayBuffer`, `SharedArrayBuffer`, `Uint8Array` and the remaining built-in directories. Engine support for these is partial or absent, and the gaps there are unknown.
+Not measured on this branch as full directories: `TypedArrayConstructors`, `DataView`, `ArrayBuffer`, `SharedArrayBuffer`, `Uint8Array`, `Float16Array`, and the other built-in directories, including `Object`, `Array`, `String`, `Number`, `Math` and `Error`. The six-subset gate covers part of `Object`, `Array`, `String` and `Math`, but it is a regression gate and not a per-directory measurement. The `TypedArrayConstructors` run was stopped after about four and a half minutes without finishing; an earlier session also did not finish it. Its gap is unknown.
 
 Known gaps, grouped by area. The language gaps are the ones the handover ranks by size; the built-in gaps other than `Atomics`, `Iterator`, `Promise` and the explicit resource management directories have not been broken down by cause.
 
