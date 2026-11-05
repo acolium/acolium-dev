@@ -18,6 +18,72 @@ Read this with three things in mind:
   replays the engine commits, so the hashes differ on this branch; the commit messages are the same
   except where the pull request description says otherwise.
 
+## PR #19 follow-up review — 2026-11-06, after ten additional focused commits
+
+This section supersedes the PR #19 review handover below. The goal remains **complete
+QuickJS-NG substitution**, but `acro-script`/host integration and the switching gates are
+not ready. The review inspected all 60 changed first-party files, the workspace manifest,
+critical engine execution paths, and selected unchanged integration descriptions. The 467
+vendored files were not re-audited individually. The reviewer environment has **no Rust
+compiler or cargo**, so all results below are **static, not executable verification**.
+
+Additional commits since `05a4d66` (already pushed in order to `acro-ecma/engine-2026-11`):
+
+1. `935d14d` — keep the script completion rooted while queued Promise jobs run.
+2. `3980667` — return an OOM error, not a silently empty string, when flattening a
+   returned rope exceeds the heap limit.
+3. `8e7d118` — preserve top-level BigInt completion type and decimal value.
+4. `28dadf6` — meter RegExp matching work and bound catastrophic backtracking. The
+   explicit 16M-work limit is a robustness guard, not a claim of spec parity.
+5. `6d2b50f` — use u64 safe-integer length checks to avoid 32-bit usize literals
+   and unchecked additions in Array operations.
+6. `dfcfc83` — directly test GC forwarding of pending completions; fix the earlier
+   test's false assumption that collection occurs within native callbacks.
+7. `a797bca` — make temporary buffer reservations fallible in VM array copying,
+   BigInt decoding, iterator helpers, and typed-array reads.
+8. `4df0814` — compact FinalizationRegistry unregister entries in place, avoiding
+   the entire copy and replacement array.
+9. `bd6bf7d` — meter TypedArray.from iterator/array-like/mapping work and make
+   its temporary vector growth fallible.
+10. `1c5c83c` — fill VM argument windows directly from the private spread array,
+    removing the intermediary Vec and second copy; test calls, constructors and
+    derived-super spread.
+
+**Invariants and verification, highest priority for the local agent:**
+
+1. Check out this existing PR branch, confirm the expected head, and keep unrelated
+   branches/agents' work untouched. Run `cargo fmt -p acro-ecma -- --check`,
+   `cargo test -p acro-ecma`, and
+   `cargo clippy -p acro-ecma --all-targets -- -D warnings`.
+   **No tests for the ten commits were run by this reviewer.** Repair compile,
+   formatting or test failures in focused commits before continuing.
+2. Run a 32-bit target compile check where supported; the safe-integer constant no
+   longer overflows usize, but the broader `ToLength -> usize` conversions may still
+   saturate on 32-bit and need a separate semantics design.
+3. Run the pinned six-subset Test262 ledger with zero regressions, then full
+   RegExp, language, TypedArray/Constructors, BigInt, FinalizationRegistry and Promise
+   differential subsets. Include deep regex, catastrophic backtracking, 2M-character
+   linear regex, huge array-like source, large-rope completion, GC forwarding and
+   spread/super constructor tests. Record before/after pass counts and any newly
+   unsupported compliant case.
+4. Benchmark the new RegExp accounting and direct argument-window path against
+   the parent commit (not against unrelated benchmark runs). Confirm no meaningful
+   performance regression on ordinary linear regex matches and spread calls, and
+   report p50/p99, allocations and peak RSS. The O(N^2)->O(N) registry and
+   single-copy spread improvements are algorithmic expectations, not measurements.
+5. Complete real weak edges, WeakRef clearing and FinalizationRegistry cleanup
+   scheduling; the current implementations **retain targets strongly**. Finish
+   modules, direct eval lexical scope, other syntax, and Test262 parity.
+   Do not switch `acro-script` until compatibility, performance (>=1.3x
+   geometric mean, no workload below 1.0x), peak memory, fuzzing/fault injection
+   and the host contract gates pass.
+
+**Why this review stopped:** no Rust toolchain, no local integration/test corpus,
+and the remaining architectural rewrites cannot be statically proven compatible.
+The reviewer completed bounded source-level fixes and pushed them. Continue as one
+task on this existing branch with one measured/proven concern per commit. Do not
+open another PR or add hosted CI without explicit authorization.
+
 ## PR #19 review handover — 2026-11-06 (supersedes older priorities for review fixes)
 
 Review scope: first-party engine code, heap and VM limits, regex execution, weak-reference internals,
