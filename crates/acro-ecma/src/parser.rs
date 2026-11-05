@@ -1332,6 +1332,7 @@ impl<'a> Parser<'a> {
             self.function_body_in(FnContext::Ordinary, generator, is_async)?,
         );
         Ok(Rc::new(FunctionNode {
+            is_method: false,
             self_binding: expression && name.is_some(),
             name,
             params: names,
@@ -1370,6 +1371,7 @@ impl<'a> Parser<'a> {
             is_arrow: true,
             is_generator: false,
             is_async,
+            is_method: false,
             self_binding: false,
             pos,
         })))
@@ -2283,6 +2285,7 @@ impl<'a> Parser<'a> {
                     is_arrow: false,
                     is_generator: false,
                     is_async: false,
+                    is_method: false,
                     self_binding: false,
                     pos,
                 })),
@@ -2316,6 +2319,7 @@ impl<'a> Parser<'a> {
                 is_arrow: false,
                 is_generator: false,
                 is_async: false,
+                is_method: false,
                 self_binding: false,
                 pos,
             })),
@@ -2424,6 +2428,7 @@ impl<'a> Parser<'a> {
                 is_arrow: false,
                 is_generator: false,
                 is_async: false,
+                is_method: false,
                 self_binding: false,
                 pos,
             }));
@@ -2549,6 +2554,7 @@ impl<'a> Parser<'a> {
             is_arrow: false,
             is_generator: generator,
             is_async,
+            is_method: !named_constructor,
             self_binding: false,
             pos,
         });
@@ -2639,6 +2645,7 @@ impl<'a> Parser<'a> {
                         is_arrow: false,
                         is_generator: false,
                         is_async: false,
+                        is_method: true,
                         self_binding: false,
                         pos,
                     }),
@@ -2670,6 +2677,7 @@ impl<'a> Parser<'a> {
                     is_arrow: false,
                     is_generator: generator,
                     is_async,
+                    is_method: true,
                     self_binding: false,
                     pos,
                 }))

@@ -861,10 +861,11 @@ impl Vm {
 
     fn lazy_prototype_applies(&self, object: &crate::heap::Object) -> bool {
         match object.kind {
-            Kind::Closure { code, .. } => self
-                .codes
-                .get(code as usize)
-                .is_some_and(|code| !code.is_arrow && (!code.is_async || code.is_generator)),
+            Kind::Closure { code, .. } => self.codes.get(code as usize).is_some_and(|code| {
+                !code.is_arrow
+                    && (!code.is_async || code.is_generator)
+                    && (!code.is_method || code.is_generator)
+            }),
             _ => false,
         }
     }

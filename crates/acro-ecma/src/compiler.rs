@@ -1010,6 +1010,7 @@ impl Compiler<'_> {
             templates: state.templates,
             ic_count: state.ic_count,
             is_arrow,
+            is_method: false,
             is_generator,
             is_async,
             is_strict: state.is_strict,

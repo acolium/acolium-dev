@@ -694,6 +694,7 @@ impl Compiler<'_> {
             function.is_async,
         );
         template.length = expected_length(function);
+        template.is_method = function.is_method;
         template.name = function
             .name
             .as_deref()

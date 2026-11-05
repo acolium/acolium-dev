@@ -710,6 +710,9 @@ pub struct FunctionNode {
     pub is_arrow: bool,
     pub is_generator: bool,
     pub is_async: bool,
+    /// A method, getter or setter. It is not a constructor, and it has no `prototype` unless it is
+    /// a generator.
+    pub is_method: bool,
     /// A named function expression binds its own name inside its body.
     pub self_binding: bool,
     pub pos: Pos,

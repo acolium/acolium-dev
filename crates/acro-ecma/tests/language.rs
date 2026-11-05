@@ -6387,3 +6387,30 @@ fn constructing_through_a_proxy_revoked_during_its_prototype_read_throws() {
         "object"
     );
 }
+
+#[test]
+fn methods_and_accessors_have_no_prototype_and_are_not_constructors() {
+    assert_eq!(
+        text(
+            "var o = { m() {}, get g() { return 1; } }; [o.m.hasOwnProperty('prototype'), Object.getOwnPropertyDescriptor(o, 'g').get.hasOwnProperty('prototype')].join(',')"
+        ),
+        "false,false"
+    );
+    assert_eq!(thrown("var o = { m() {} }; new o.m()").0, "TypeError");
+    assert_eq!(
+        text("var o = { *g() {} }; o.g.hasOwnProperty('prototype') ? 'yes' : 'no'"),
+        "yes"
+    );
+    assert_eq!(
+        text("class C { m() {} }; C.prototype.m.hasOwnProperty('prototype') ? 'yes' : 'no'"),
+        "no"
+    );
+    assert_eq!(
+        text("class C { constructor() { this.x = 1; } }; new C().x"),
+        "1"
+    );
+    assert_eq!(
+        text("var o = { f: function () {} }; o.f.hasOwnProperty('prototype') ? 'yes' : 'no'"),
+        "yes"
+    );
+}

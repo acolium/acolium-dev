@@ -539,6 +539,7 @@ impl Vm {
                 new_target_reg: None,
                 templates: Box::default(),
                 is_arrow: false,
+                is_method: false,
                 is_generator: false,
                 is_async: false,
                 is_strict: false,
@@ -1061,10 +1062,9 @@ impl Vm {
             return false;
         };
         match self.heap.object(object).map(|record| record.kind) {
-            Ok(Kind::Closure { code, .. }) => self
-                .codes
-                .get(code as usize)
-                .is_some_and(|code| !code.is_arrow && !code.is_generator && !code.is_async),
+            Ok(Kind::Closure { code, .. }) => self.codes.get(code as usize).is_some_and(|code| {
+                !code.is_arrow && !code.is_generator && !code.is_async && !code.is_method
+            }),
             Ok(Kind::Native(id)) => crate::builtins::is_constructible_id(id),
             Ok(Kind::Proxy { target, .. }) => self.is_constructor(Value::object(ObjRef(target))),
             Ok(Kind::Bound { data }) => {
@@ -2796,10 +2796,9 @@ impl Vm {
                 }
                 let mut new_object = Value::UNDEFINED;
                 if construct {
-                    let is_arrow = self
-                        .codes
-                        .get(code as usize)
-                        .is_some_and(|code| code.is_arrow || code.is_generator || code.is_async);
+                    let is_arrow = self.codes.get(code as usize).is_some_and(|code| {
+                        code.is_arrow || code.is_generator || code.is_async || code.is_method
+                    });
                     if is_arrow {
                         return Err(self.throw_error(ErrorKind::Type, "value is not a constructor"));
                     }

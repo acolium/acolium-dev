@@ -440,6 +440,8 @@ pub struct Code {
     pub new_target_reg: Option<u16>,
     pub templates: Box<[TemplateSite]>,
     pub is_arrow: bool,
+    /// A method, getter or setter, which is not a constructor.
+    pub is_method: bool,
     pub is_generator: bool,
     pub is_async: bool,
     /// Code under a "use strict" directive, in its own body or an enclosing one.
@@ -473,6 +475,8 @@ pub struct CodeTemplate {
     pub templates: Vec<TemplateSite>,
     pub ic_count: u16,
     pub is_arrow: bool,
+    /// A method, getter or setter, which is not a constructor.
+    pub is_method: bool,
     pub is_generator: bool,
     pub is_async: bool,
     pub is_strict: bool,
