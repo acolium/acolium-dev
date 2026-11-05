@@ -1754,6 +1754,33 @@ fn is_cjk_loose_east_asian_width_prefix(grapheme: &str) -> bool {
     )
 }
 
+fn is_cjk_loose_east_asian_width_suffix(grapheme: &str) -> bool {
+    if !grapheme
+        .as_bytes()
+        .first()
+        .is_some_and(|byte| matches!(byte, 0xc2 | 0xe2 | 0xef))
+    {
+        return false;
+    }
+    let Some(character) = grapheme.chars().next() else {
+        return false;
+    };
+    // Complete PO and EAW A/F/W intersection in the pinned Unicode 15 data.
+    matches!(
+        character,
+        '\u{00b0}'
+            | '\u{2030}'
+            | '\u{2032}'
+            | '\u{2033}'
+            | '\u{2035}'
+            | '\u{2103}'
+            | '\u{2109}'
+            | '\u{fe6a}'
+            | '\u{ff05}'
+            | '\u{ffe0}'
+    )
+}
+
 fn is_loose_line_break_boundary(
     previous_grapheme: Option<&str>,
     next_grapheme: &str,
@@ -1771,8 +1798,11 @@ fn is_loose_line_break_boundary(
         );
     let cjk_wide_prefix = writing_system == LineBreakWritingSystem::ChineseOrJapanese
         && previous_grapheme.is_some_and(is_cjk_loose_east_asian_width_prefix);
+    let cjk_wide_suffix = writing_system == LineBreakWritingSystem::ChineseOrJapanese
+        && is_cjk_loose_east_asian_width_suffix(next_grapheme);
     let has_loose_opportunity = cjk_centered_punctuation
         || cjk_wide_prefix
+        || cjk_wide_suffix
         || matches!(
             next_class,
             unicode_linebreak::BreakClass::ConditionalJapaneseStarter
@@ -1808,6 +1838,7 @@ fn is_loose_line_break_boundary(
     ) || matches!(next, '々' | '〻' | 'ゝ' | 'ゞ' | 'ヽ' | 'ヾ')
         || cjk_centered_punctuation
         || (cjk_wide_prefix && previous_class == unicode_linebreak::BreakClass::Prefix)
+        || (cjk_wide_suffix && next_class == unicode_linebreak::BreakClass::Postfix)
         || ((previous_class == unicode_linebreak::BreakClass::Ideographic
             || previous_is_break_all_letter)
             && matches!(next, '\u{2010}' | '\u{2013}'))
@@ -5924,6 +5955,143 @@ mod tests {
             );
             assert_lines_cover_source(&text, lines);
         }
+    }
+
+    #[test]
+    fn loose_east_asian_suffix_breaks_are_writing_system_conditioned() {
+        const SUFFIXES_WITH_EAST_ASIAN_WIDTH: [char; 10] =
+            ['°', '‰', '′', '″', '‵', '℃', '℉', '﹪', '％', '￠'];
+        const NARROW_OR_NEUTRAL_SUFFIXES: [char; 4] = ['%', '¢', '٪', '‱'];
+        assert_eq!(unicode_linebreak::UNICODE_VERSION, (15, 0, 0));
+        let has_boundary = |text: &str, context: LineBreakContext, byte_offset: usize| {
+            line_break_opportunities_for_context(
+                text,
+                TextWrapMode::Wrap,
+                WordBreakMode::Normal,
+                context,
+            )
+            .any(|opportunity| {
+                opportunity.byte_offset == byte_offset && opportunity.kind == LineBreakKind::Allowed
+            })
+        };
+        let cjk_loose = LineBreakContext {
+            mode: CssLineBreakMode::Loose,
+            writing_system: LineBreakWritingSystem::ChineseOrJapanese,
+        };
+
+        for suffix in SUFFIXES_WITH_EAST_ASIAN_WIDTH {
+            assert_eq!(
+                unicode_linebreak::break_property(suffix as u32),
+                unicode_linebreak::BreakClass::Postfix,
+                "unexpected Unicode line-break class for {suffix}"
+            );
+            let text = format!("漢{suffix}字");
+            let boundary = "漢".len();
+            assert!(
+                !line_break_opportunities(&text)
+                    .any(|opportunity| opportunity.byte_offset == boundary),
+                "the Unicode baseline must not break before {suffix}"
+            );
+            assert!(
+                has_boundary(&text, cjk_loose, boundary),
+                "CJK loose mode must allow a break before {suffix}"
+            );
+            assert!(
+                !has_boundary(
+                    &text,
+                    LineBreakContext {
+                        mode: CssLineBreakMode::Loose,
+                        writing_system: LineBreakWritingSystem::Unknown,
+                    },
+                    boundary,
+                ),
+                "unknown writing system must retain the Unicode baseline before {suffix}"
+            );
+            for mode in [
+                CssLineBreakMode::Auto,
+                CssLineBreakMode::Normal,
+                CssLineBreakMode::Strict,
+            ] {
+                assert!(
+                    !has_boundary(
+                        &text,
+                        LineBreakContext {
+                            mode,
+                            writing_system: LineBreakWritingSystem::ChineseOrJapanese,
+                        },
+                        boundary,
+                    ),
+                    "{mode:?} must retain the Unicode baseline before {suffix}"
+                );
+            }
+        }
+
+        for suffix in NARROW_OR_NEUTRAL_SUFFIXES {
+            assert_eq!(
+                unicode_linebreak::break_property(suffix as u32),
+                unicode_linebreak::BreakClass::Postfix,
+                "unexpected Unicode line-break class for {suffix}"
+            );
+            let text = format!("漢{suffix}字");
+            let boundary = "漢".len();
+            assert!(
+                !line_break_opportunities(&text)
+                    .any(|opportunity| opportunity.byte_offset == boundary),
+                "the Unicode baseline must not break before {suffix}"
+            );
+            assert!(
+                !has_boundary(&text, cjk_loose, boundary),
+                "CJK loose mode must not add a break before narrow or neutral {suffix}"
+            );
+        }
+
+        for protected in ['\u{00a0}', '\u{2060}', '\u{200d}'] {
+            let text = format!("漢{protected}％字");
+            let boundary = format!("漢{protected}").len();
+            assert!(
+                !has_boundary(&text, cjk_loose, boundary),
+                "a nonbreaking class before a suffix must suppress the new boundary"
+            );
+        }
+
+        let text = "漢％字";
+        let boundary = "漢".len();
+        let suffix_end = "漢％".len();
+        let clusters = [
+            ShapedClusterMetric {
+                range: TextRange {
+                    start: 0,
+                    len: suffix_end as u32,
+                },
+                advance: 16.0,
+            },
+            ShapedClusterMetric {
+                range: TextRange {
+                    start: suffix_end as u32,
+                    len: "字".len() as u32,
+                },
+                advance: 8.0,
+            },
+        ];
+        let mut scratch = TextLinePlanScratch::default();
+        let lines = plan_text_lines_with_widths_and_css_line_break(
+            text,
+            &clusters,
+            TextLineWidths::uniform(8.0),
+            cjk_loose,
+            TextWrapMode::Wrap,
+            WordBreakMode::Normal,
+            &[],
+            &mut scratch,
+        )
+        .unwrap();
+        assert!(
+            lines
+                .iter()
+                .all(|line| line.range.start + line.range.len != boundary as u32),
+            "the new opportunity must not split a shaped cluster"
+        );
+        assert_lines_cover_source(text, lines);
     }
 
     #[test]

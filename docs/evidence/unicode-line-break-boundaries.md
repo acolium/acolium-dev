@@ -324,6 +324,54 @@ Property references: [CSS Text Level 3 §5.2](https://www.w3.org/TR/css-text-3/#
 [Unicode 15.0 EastAsianWidth.txt](https://www.unicode.org/Public/15.0.0/ucd/EastAsianWidth.txt),
 and [Unicode 15.0 LineBreak.txt](https://www.unicode.org/Public/15.0.0/ucd/LineBreak.txt).
 
+## CSS Text line-break loose suffix opportunities
+
+CSS Text Level 3 §5.2 permits breaks before characters with Unicode line-break class PO and East
+Asian Width A, F or W for Chinese and Japanese writing systems. Enumerating the 38 PO scalars in the
+Unicode 15.0 line-break table and intersecting the official Unicode 15.0 East Asian Width property
+data gives these ten eligible characters:
+
+| Character | Code point | UAX #14 | East Asian Width | Unicode baseline before character |
+| --- | --- | --- | --- | --- |
+| ° | U+00B0 | PO | A | Forbidden |
+| ‰ | U+2030 | PO | A | Forbidden |
+| ′ | U+2032 | PO | A | Forbidden |
+| ″ | U+2033 | PO | A | Forbidden |
+| ‵ | U+2035 | PO | A | Forbidden |
+| ℃ | U+2103 | PO | A | Forbidden |
+| ℉ | U+2109 | PO | A | Forbidden |
+| ﹪ | U+FE6A | PO | W | Forbidden |
+| ％ | U+FF05 | PO | F | Forbidden |
+| ￠ | U+FFE0 | PO | F | Forbidden |
+
+Four negative PO controls fall outside the required widths: % U+0025 and ¢ U+00A2 have width Na;
+٪ U+066A and ‱ U+2031 have width N. They retain the baseline without an added break before the
+character. The planner regression checks all ten eligible boundaries against the Unicode baseline,
+confirms that only CJK loose mode adds them, and checks the four negative controls, unknown writing
+systems, auto/normal/strict modes, preceding NBSP/WJ/ZWJ suppression, and shaped-cluster atomicity.
+The layout regression wraps `漢％字` before the fullwidth percent sign only for Japanese loose mode.
+
+The matched optimized benchmark used one repeated fixture with all ten eligible and four negative
+PO characters. Darwin 23.6.0 arm64 / Rust 1.95.0, seven-sample medians, 24 iterations at 4 KiB and 2
+at 64 KiB. The before measurements ran with this suffix tailoring disabled; the after measurements
+ran with it enabled:
+
+| Context | Source bytes | Before median µs | After median µs | Lines before/after | Retained scratch bytes before/after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CJK loose | 4,097 | 199.000 | 235.188 | 30 / 30 | 37,016 / 37,016 |
+| Unknown loose | 4,097 | 192.167 | 197.905 | 30 / 30 | 37,016 / 37,016 |
+| CJK loose | 65,538 | 3,824.041 | 4,642.438 | 474 / 474 | 592,176 / 592,176 |
+| Unknown loose | 65,538 | 3,718.125 | 3,734.854 | 474 / 474 | 592,176 / 592,176 |
+
+Benchmark command for both runs: `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.95.0 bench
+-p acro-text --bench line_planner`. The synthetic fixture is suffix-dense and uses deterministic
+scalar advances. The benchmark does not measure system shaping, allocator/RSS, or application
+latency and supports no general performance claim.
+
+Property references: [CSS Text Level 3 §5.2](https://www.w3.org/TR/css-text-3/#line-break-property),
+[Unicode 15.0 EastAsianWidth.txt](https://www.unicode.org/Public/15.0.0/ucd/EastAsianWidth.txt),
+and [Unicode 15.0 LineBreak.txt](https://www.unicode.org/Public/15.0.0/ucd/LineBreak.txt).
+
 ## Correctness verification
 
 The final Stage 4 source passed:
