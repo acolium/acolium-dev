@@ -5389,3 +5389,13 @@ fn anonymous_functions_and_classes_take_their_binding_names() {
         "f,g,h,k,m,s"
     );
 }
+
+#[test]
+fn generator_parameter_patterns_bind_during_the_call() {
+    assert_eq!(
+        text(
+            "var log = []; function* g([x]) { log.push('body'); } try { g({ [Symbol.iterator]() { throw 'it'; } }); log.push('no-throw'); } catch (e) { log.push('threw ' + e); } log.join()"
+        ),
+        "threw it"
+    );
+}

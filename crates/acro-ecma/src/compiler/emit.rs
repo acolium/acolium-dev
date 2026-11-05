@@ -21,6 +21,22 @@ use crate::string::FastMap;
 /// template object is the same object on every evaluation.
 static NEXT_TEMPLATE_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
 
+/// Whether a statement binds a destructuring parameter, which the parser writes as `let pattern =
+/// %pN`. A user's own declaration can not use a hidden `%pN` name.
+fn is_parameter_binding(stmt: &Stmt) -> bool {
+    let Stmt::Decl(DeclKind::Let, declarators) = stmt else {
+        return false;
+    };
+    matches!(
+        declarators.as_slice(),
+        [Declarator {
+            target: Binding::Pattern(_),
+            init: Some(Expr::Ident(name, _)),
+            ..
+        }] if name.starts_with("%p")
+    )
+}
+
 fn next_template_id() -> u32 {
     NEXT_TEMPLATE_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
@@ -641,17 +657,32 @@ impl Compiler<'_> {
         }
         self.hoist_functions(&function.body)?;
         if function.is_generator {
+            // The parameter patterns bind during the call, before the generator object exists, so
+            // an error from them throws to the caller.
+            let bindings = function
+                .body
+                .iter()
+                .take_while(|stmt| is_parameter_binding(stmt))
+                .count();
+            for stmt in &function.body[..bindings] {
+                self.stmt(stmt)?;
+            }
             let start = if function.is_async {
                 Instr::AsyncGeneratorStart
             } else {
                 Instr::GeneratorStart
             };
             self.emit(start);
-        } else if function.is_async {
-            self.emit(Instr::AsyncStart);
-        }
-        for stmt in &function.body {
-            self.stmt(stmt)?;
+            for stmt in &function.body[bindings..] {
+                self.stmt(stmt)?;
+            }
+        } else {
+            if function.is_async {
+                self.emit(Instr::AsyncStart);
+            }
+            for stmt in &function.body {
+                self.stmt(stmt)?;
+            }
         }
         self.emit(Instr::LdaUndefined);
         self.emit_return()?;
