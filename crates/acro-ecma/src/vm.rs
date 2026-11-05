@@ -1247,6 +1247,12 @@ impl Vm {
         let proto = self.get_named_uncached(new_target, crate::heap::names::PROTOTYPE)?;
         let proto = if proto.as_object().is_some() {
             proto
+        } else if self.reaches_revoked_proxy(new_target) {
+            // GetFunctionRealm of a revoked proxy throws, and that happens before the fallback.
+            return Err(self.throw_error(
+                ErrorKind::Type,
+                "Cannot perform operation on a revoked proxy",
+            ));
         } else {
             Value::object(self.realm.object_proto)
         };
@@ -1318,8 +1324,31 @@ impl Vm {
         let proto = self.get_named_uncached(new_target, crate::heap::names::PROTOTYPE)?;
         if proto.as_object().is_some() {
             self.heap.object_mut(object)?.proto = proto;
+        } else if self.reaches_revoked_proxy(new_target) {
+            // GetFunctionRealm of a revoked proxy throws, and that happens before the fallback.
+            return Err(self.throw_error(
+                ErrorKind::Type,
+                "Cannot perform operation on a revoked proxy",
+            ));
         }
         Ok(created)
+    }
+
+    /// Whether `value` is a revoked proxy, or a proxy whose target chain reaches one.
+    fn reaches_revoked_proxy(&self, value: Value) -> bool {
+        let mut current = value.as_object();
+        while let Some(object) = current {
+            match self.heap.object(object).map(|record| record.kind) {
+                Ok(Kind::Proxy { target, handler }) => {
+                    if handler == NO_OBJECT {
+                        return true;
+                    }
+                    current = Some(ObjRef(target));
+                }
+                _ => return false,
+            }
+        }
+        false
     }
 
     /// Calls `callee` from native code and runs it to completion.

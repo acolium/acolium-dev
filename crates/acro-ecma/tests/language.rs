@@ -6375,3 +6375,15 @@ fn restricted_caller_and_arguments_callee_follow_strictness() {
         "0,,false,false"
     );
 }
+
+#[test]
+fn constructing_through_a_proxy_revoked_during_its_prototype_read_throws() {
+    assert_eq!(
+        thrown("var handle = Proxy.revocable(function () {}, { get: function () { handle.revoke(); } }); var f = handle.proxy; new f()").0,
+        "TypeError"
+    );
+    assert_eq!(
+        text("var f = new Proxy(function () {}, {}); typeof new f()"),
+        "object"
+    );
+}

@@ -2341,17 +2341,19 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         "propertyIsEnumerable",
         Native::ObjectPropertyIsEnumerable,
     )?;
-    b.method(function_proto, "call", Native::FunctionCall)?;
-    b.method(function_proto, "toString", Native::FunctionToString)?;
-    let empty_name = b.string("")?;
-    b.heap
-        .add_property_with(function_proto, names::NAME, empty_name, ATTR_CONFIGURABLE)?;
+    // Function.prototype's length and name come first, length before name, as CreateBuiltinFunction
+    // sets them.
     b.heap.add_property_with(
         function_proto,
         names::LENGTH,
         Value::number(0.0),
         ATTR_CONFIGURABLE,
     )?;
+    let empty_name = b.string("")?;
+    b.heap
+        .add_property_with(function_proto, names::NAME, empty_name, ATTR_CONFIGURABLE)?;
+    b.method(function_proto, "call", Native::FunctionCall)?;
+    b.method(function_proto, "toString", Native::FunctionToString)?;
     b.method(function_proto, "apply", Native::FunctionApply)?;
     b.method(function_proto, "bind", Native::FunctionBind)?;
     // %ThrowTypeError%: one function, shared by the restricted `caller` and `arguments` accessors.
