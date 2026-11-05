@@ -18,6 +18,31 @@ Read this with three things in mind:
   replays the engine commits, so the hashes differ on this branch; the commit messages are the same
   except where the pull request description says otherwise.
 
+## Newest handover for `acro-ecma/engine-2026-11` — 2026-11-05, after the second handover
+
+This section supersedes the next one, which describes the branch at `647efce6`. Full QuickJS-NG substitution is still not reached.
+
+Commits after `91cf95c7`, in order, each with `cargo test -p acro-ecma` green (278 tests at `3fc1e511`), clippy with `-D warnings`, `cargo fmt --check`, and the six-subset gate at 8,182 of 8,182 with 0 regressions:
+
+- `f0893310` proxy: stores reach a proxy on the prototype chain, and traps keep fixed properties. An ordinary store reaching a proxy calls the proxy's `[[Set]]` with the original receiver. A missing get trap reads its target with the receiver. get, set, has and deleteProperty check the target's fixed properties.
+- `31bfc3c5` proxy: reads, instanceof and deletes reach proxies and lazy function properties. `instanceof` walks with `[[GetPrototypeOf]]`. An indexed read walks the chain through proxies. A function's `prototype` is materialised by the descriptor and define paths. Deleting an array's `length` or a function's `prototype` fails.
+- `97661862` builtins: restricted caller and callee follow strictness, and functions from the constructor are anonymous. A read of `caller` or `arguments` on a sloppy function returns undefined, as QuickJS-NG does. A strict arguments object has the accessor `callee`. `%ThrowTypeError%` has length 0, an empty name, and is not extensible.
+- `3fc1e511` builtins: Function.prototype lists length before name, and a revoked proxy stops construction.
+
+Measured at `3fc1e511` (acro-ecma passes / oracle passes): Proxy 273/273, Reflect 153/153, Function 487/495, ThrowTypeError 12/13, WeakMap 140/140, WeakSet 84/84, WeakRef 28/28, FinalizationRegistry 46/46, JSON 164/164, Object 3,410/3,410, Array 3,067/3,067, Date 583/583, Promise 642/642, Iterator 653/653, DisposableStack 92/92, AsyncDisposableStack 103/103, SuppressedError 21/21, TypedArrayConstructors 630/662, TypedArray 1,252/1,316, Set 380/382, Map 202/203, BigInt 75/76, Atomics 204/205. RegExp (1,133/1,866) was measured at `ad6c768c`. The language figure at `3fc1e511` is 20,471 of 22,351, a gap of 1,883, down from 1,893 at the start of this section. The ten tests were not attributed to a single commit.
+
+Remaining gaps, by size and cause:
+
+- Language: see the status note for the final figure. The largest groups are `expressions/dynamic-import` (531, needs a module loader), `eval-code/direct` (177, needs scope access), `using` and `await using` (110, parsing and desugaring), and the class directories.
+- RegExp: 733. TypedArray: 68. TypedArrayConstructors: 32. Not analysed by cause.
+- Function: 8. Six need `Function.prototype.toString` to return the source text, which the engine does not keep (parser spans, a per-code source reference, and a heap-accounting decision are needed). One needs methods to be marked in compiled code, so they get no lazy `prototype`. One needs the Function constructor to reject parameter text that closes its comment early.
+- ThrowTypeError: 1. The strict arguments object's `callee` is an accessor for strict functions only; a function with non-simple parameters also has an unmapped arguments object, which needs a parameter-simplicity flag in the compiled code.
+- Set: 2 (set-like objects that mutate during `isDisjointFrom` and `isSubsetOf`). Map: 1 (iterator close after a failed `set`). BigInt: 1 (`toString` over `a-z`). Atomics: 1 (the runner has no immutable-buffer factory).
+
+Known risks introduced in this section: the lazy `prototype` on methods is wrong for the object-literal getter test and for any method with `prototype` (fails `Function/Symbol.hasInstance/this-val-poisoned-prototype`). The `arguments` object is mapped for every sloppy function, including those with non-simple parameters.
+
+Next bounded target, in order: (1) mark methods and accessors in compiled code, so a method has no lazy `prototype` (one `Function` test); (2) decide the function source text design, which unlocks six `Function` tests and the class `toString` tests; (3) the cover grammar early errors and completion values in the language suite. Invariants to keep: safe Rust only in engine crates; `vendor/rquickjs` stays a dev-dependency; the six-subset gate stays at 0 regressions with the same `--subset` flags; one concern per commit; background jobs must not run `git commit`; no hosted CI without explicit instruction.
+
 ## Latest handover for `acro-ecma/engine-2026-11` — 2026-11-05, after the first handover
 
 This section supersedes the first 2026-11-05 section below, which describes the branch at `0cd89255`. Full QuickJS-NG substitution is not reached: the language gap, the RegExp gap, and the switching gates (throughput, peak heap, fuzzing) are all open.
