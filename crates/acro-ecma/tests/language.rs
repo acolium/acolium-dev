@@ -1172,7 +1172,7 @@ fn source_errors_are_deterministic() {
             "function f() { for await (x of y) {} }",
             SourceErrorKind::Syntax,
         ),
-        ("x => { yield }", SourceErrorKind::Syntax),
+        ("x => { yield 1 }", SourceErrorKind::Syntax),
     ] {
         match runtime.eval(source) {
             Err(EvalError::Source(error)) => assert_eq!(error.kind, kind, "{source}"),
@@ -5446,4 +5446,16 @@ fn class_early_errors_reject_arguments_and_undeclared_private_names() {
     ] {
         assert!(runtime().eval(source).is_ok(), "{source}");
     }
+}
+
+#[test]
+fn escaped_keywords_yield_identifiers_and_arrow_defaults_follow_the_specification() {
+    assert_eq!(text("var obj = ({ bre\\u0061k: 42 }); obj['break']"), "42");
+    assert_eq!(text("var yield = 'y'; var o = { [yield]: 1 }; o.y"), "1");
+    assert_eq!(text("var f = (_ = (3)) => 1; f()"), "1");
+    assert_eq!(thrown("const c = null; 0, [c] = [1]").0, "TypeError");
+    assert!(matches!(
+        runtime().eval("var \\u0062reak = 1"),
+        Err(EvalError::Source(error)) if error.kind == SourceErrorKind::Syntax
+    ));
 }

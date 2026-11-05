@@ -82,6 +82,11 @@ pub struct Parser<'a> {
     arguments_forbidden: Option<usize>,
     /// The private names that each enclosing class body declares and references.
     private_scopes: Vec<PrivateScope>,
+    /// Whether the code being parsed is strict: a `use strict` directive, or a class body.
+    strict: bool,
+    /// Whether the parenthesised parameters of an arrow are being parsed, where `yield` may not be
+    /// an expression.
+    arrow_params: bool,
     loop_depth: u32,
     switch_depth: u32,
     labels: Vec<Name>,
@@ -273,6 +278,8 @@ impl<'a> Parser<'a> {
             function_depth: 0,
             arguments_forbidden: None,
             private_scopes: Vec::new(),
+            strict: false,
+            arrow_params: false,
             loop_depth: 0,
             switch_depth: 0,
             labels: Vec::new(),
@@ -284,6 +291,7 @@ impl<'a> Parser<'a> {
 
     pub fn parse_script(mut self) -> PResult<Vec<Stmt>> {
         self.stack = StackGuard::here();
+        self.strict = self.starts_with_use_strict(0);
         let mut body = Vec::new();
         let mut result = Ok(());
         while !self.at(&Tok::Eof) {
@@ -541,10 +549,18 @@ impl<'a> Parser<'a> {
     fn identifier(&mut self) -> PResult<(Name, Pos)> {
         let pos = self.pos();
         match &self.current().tok {
+            Tok::Ident(name) if &**name == "await" && self.in_async => {
+                Err(self.syntax("'await' is not a valid identifier in async code"))
+            }
             Tok::Ident(name) => {
                 let name: Name = Rc::from(&**name);
                 self.advance();
                 Ok((name, pos))
+            }
+            // Outside a generator, `yield` is an ordinary identifier.
+            Tok::Keyword(Kw::Yield) if !self.in_generator && !self.strict => {
+                self.advance();
+                Ok((Rc::from("yield"), pos))
             }
             _ => Err(self.syntax("expected identifier")),
         }
@@ -552,7 +568,7 @@ impl<'a> Parser<'a> {
 
     fn property_name(&mut self) -> PResult<Name> {
         let name: Name = match &self.current().tok {
-            Tok::Ident(name) => Rc::from(&**name),
+            Tok::Ident(name) | Tok::EscapedWord(name) => Rc::from(&**name),
             Tok::Keyword(keyword) => Rc::from(kw_text(*keyword)),
             Tok::Punct(P::Hash) => return Err(self.unsupported("private names")),
             _ => return Err(self.syntax("expected property name")),
@@ -995,6 +1011,12 @@ impl<'a> Parser<'a> {
         })))
     }
 
+    /// Whether the token `offset` ahead is the string `use strict`, which begins a strict body.
+    fn starts_with_use_strict(&mut self, offset: usize) -> bool {
+        self.fill(offset + 1);
+        matches!(self.peek_tok(offset), Tok::Str(units) if units.iter().copied().eq("use strict".encode_utf16()))
+    }
+
     fn function_body(&mut self, generator: bool, is_async: bool) -> PResult<Vec<Stmt>> {
         let saved = (
             self.in_function,
@@ -1002,12 +1024,19 @@ impl<'a> Parser<'a> {
             self.switch_depth,
             core::mem::take(&mut self.labels),
         );
+        let saved_strict = self.strict;
+        if self.at_punct(P::LBrace) && self.starts_with_use_strict(1) {
+            self.strict = true;
+        }
+        let saved_arrow_params = core::mem::replace(&mut self.arrow_params, false);
         self.in_function = true;
         let saved_generator = core::mem::replace(&mut self.in_generator, generator);
         let saved_async = core::mem::replace(&mut self.in_async, is_async);
         self.loop_depth = 0;
         self.switch_depth = 0;
         let body = self.block();
+        self.arrow_params = saved_arrow_params;
+        self.strict = saved_strict;
         self.in_async = saved_async;
         self.in_generator = saved_generator;
         self.in_function = saved.0;
@@ -1034,10 +1063,17 @@ impl<'a> Parser<'a> {
     }
 
     /// The parameters of a function, which are inside the function: `arguments` in a default
-    /// refers to its own. An arrow's parameters are not, so `arrow_params` calls `parameters`.
-    fn function_parameters(&mut self) -> PResult<Params> {
+    /// refers to its own, and `yield` and `await` keep the meaning the function gives them. An
+    /// arrow's parameters are not, so `arrow_params` calls `parameters`.
+    fn function_parameters(&mut self, generator: bool, is_async: bool) -> PResult<Params> {
         self.function_depth += 1;
+        let saved_generator = core::mem::replace(&mut self.in_generator, generator);
+        let saved_async = core::mem::replace(&mut self.in_async, is_async);
+        let saved_arrow_params = core::mem::replace(&mut self.arrow_params, true);
         let params = self.parameters();
+        self.arrow_params = saved_arrow_params;
+        self.in_async = saved_async;
+        self.in_generator = saved_generator;
         self.function_depth -= 1;
         params
     }
@@ -1186,7 +1222,7 @@ impl<'a> Parser<'a> {
             defaults,
             rest,
             patterns,
-        } = self.function_parameters()?;
+        } = self.function_parameters(generator, is_async)?;
         let body = with_parameter_bindings(
             patterns,
             self.function_body_in(FnContext::Ordinary, generator, is_async)?,
@@ -1259,23 +1295,25 @@ impl<'a> Parser<'a> {
         match self.peek_tok(start) {
             Tok::Ident(_) => *self.peek_tok(start + 1) == Tok::Punct(P::Arrow),
             Tok::Punct(P::LParen) => {
-                // Scan the parenthesised parameter list. It may hold names, a rest element, defaults
-                // and destructuring patterns, but no calls or nested parentheses.
+                // The parameter list ends at the parenthesis that closes it, and only an arrow
+                // head can be followed by `=>`. The tokens between may be anything balanced.
                 let mut offset = start + 1;
                 let mut depth = 0usize;
                 loop {
                     self.fill(offset + 1);
                     match self.peek_tok(offset) {
+                        Tok::Eof => return false,
+                        Tok::Punct(P::LParen | P::LBracket | P::LBrace) => depth += 1,
                         Tok::Punct(P::RParen) if depth == 0 => {
                             return *self.peek_tok(offset + 1) == Tok::Punct(P::Arrow);
                         }
-                        Tok::Punct(P::LBracket | P::LBrace) => depth += 1,
-                        Tok::Punct(P::RBracket | P::RBrace) if depth > 0 => depth -= 1,
-                        Tok::Ident(_)
-                        | Tok::Number(_)
-                        | Tok::Str(_)
-                        | Tok::Punct(P::Comma | P::Ellipsis | P::Assign | P::Colon) => {}
-                        _ => return false,
+                        Tok::Punct(P::RParen | P::RBracket | P::RBrace) => {
+                            if depth == 0 {
+                                return false;
+                            }
+                            depth -= 1;
+                        }
+                        _ => {}
                     }
                     offset += 1;
                 }
@@ -1304,7 +1342,10 @@ impl<'a> Parser<'a> {
                 patterns: Vec::new(),
             });
         }
-        self.parameters()
+        let saved = core::mem::replace(&mut self.arrow_params, true);
+        let params = self.parameters();
+        self.arrow_params = saved;
+        params
     }
 
     /// A yield expression, or `yield*`, which may not have a line break before its `*`.
@@ -1338,7 +1379,10 @@ impl<'a> Parser<'a> {
     }
 
     fn assignment_inner(&mut self, allow_in: bool) -> PResult<Expr> {
-        if self.in_generator && matches!(self.current().tok, Tok::Keyword(Kw::Yield)) {
+        if self.in_generator
+            && !self.arrow_params
+            && matches!(self.current().tok, Tok::Keyword(Kw::Yield))
+        {
             return self.yield_expression(allow_in);
         }
         if self.arrow_ahead() {
@@ -1349,8 +1393,10 @@ impl<'a> Parser<'a> {
         if self.async_arrow_ahead() {
             let pos = self.pos();
             self.advance();
-            let params = self.arrow_params()?;
-            return self.arrow_function(params, pos, true);
+            let saved_async = core::mem::replace(&mut self.in_async, true);
+            let params = self.arrow_params();
+            self.in_async = saved_async;
+            return self.arrow_function(params?, pos, true);
         }
         let mut target = self.conditional(allow_in)?;
         if let Tok::Punct(punct) = self.current().tok {
@@ -1550,6 +1596,9 @@ impl<'a> Parser<'a> {
 
     fn unary_inner(&mut self) -> PResult<Expr> {
         if self.in_async && matches!(&self.current().tok, Tok::Ident(name) if &**name == "await") {
+            if self.arrow_params {
+                return Err(self.syntax("'await' is not allowed in async function parameters"));
+            }
             self.advance();
             let operand = self.unary()?;
             return Ok(Expr::Await(Box::new(operand)));
@@ -1852,6 +1901,10 @@ impl<'a> Parser<'a> {
                 self.advance();
                 Ok(Expr::Bool(false))
             }
+            Tok::Keyword(Kw::Yield) if !self.in_generator && !self.strict => {
+                self.advance();
+                Ok(Expr::Ident(Rc::from("yield"), pos))
+            }
             Tok::Keyword(Kw::Null) => {
                 self.advance();
                 Ok(Expr::Null)
@@ -1931,10 +1984,19 @@ impl<'a> Parser<'a> {
         })
     }
 
+    /// The name of a class. A class is strict code, so `yield` is no name for one.
+    fn class_name(&mut self) -> PResult<Name> {
+        if self.at_kw(Kw::Yield) {
+            return Err(self.syntax("'yield' is not a valid class name"));
+        }
+        Ok(self.identifier()?.0)
+    }
+
     /// A class declaration, which binds its name with `let`.
     fn class_declaration(&mut self) -> PResult<Stmt> {
         self.advance();
-        let (name, pos) = self.identifier()?;
+        let pos = self.pos();
+        let name = self.class_name()?;
         let class = self.class_tail(Some(Rc::clone(&name)))?;
         Ok(Stmt::Decl(
             DeclKind::Let,
@@ -1949,8 +2011,8 @@ impl<'a> Parser<'a> {
     /// A class expression. A name is the constructor's own binding, as for a named function.
     fn class_expression(&mut self) -> PResult<Expr> {
         self.advance();
-        let name = if matches!(self.current().tok, Tok::Ident(_)) {
-            Some(self.identifier()?.0)
+        let name = if matches!(self.current().tok, Tok::Ident(_) | Tok::Keyword(Kw::Yield)) {
+            Some(self.class_name()?)
         } else {
             None
         };
@@ -2002,6 +2064,8 @@ impl<'a> Parser<'a> {
 
     fn class_tail(&mut self, name: Option<Name>) -> PResult<ClassNode> {
         let pos = self.pos();
+        // Every part of a class is strict code.
+        let saved_strict = core::mem::replace(&mut self.strict, true);
         let heritage = if self.at_kw(Kw::Extends) {
             self.advance();
             Some(Box::new(self.call_member()?))
@@ -2158,6 +2222,7 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+        self.strict = saved_strict;
         Ok(ClassNode {
             heritage,
             members: kept,
@@ -2270,7 +2335,7 @@ impl<'a> Parser<'a> {
             defaults,
             rest,
             patterns,
-        } = self.function_parameters()?;
+        } = self.function_parameters(generator, is_async)?;
         let context = if named_constructor && derived {
             FnContext::DerivedConstructor
         } else {
@@ -2362,7 +2427,7 @@ impl<'a> Parser<'a> {
                     defaults,
                     rest,
                     patterns,
-                } = self.function_parameters()?;
+                } = self.function_parameters(false, false)?;
                 let body = with_parameter_bindings(
                     patterns,
                     self.function_body_in(FnContext::ObjectMethod, false, false)?,
@@ -2394,7 +2459,7 @@ impl<'a> Parser<'a> {
                     defaults,
                     rest,
                     patterns,
-                } = self.function_parameters()?;
+                } = self.function_parameters(generator, is_async)?;
                 let body = with_parameter_bindings(
                     patterns,
                     self.function_body_in(FnContext::ObjectMethod, generator, is_async)?,

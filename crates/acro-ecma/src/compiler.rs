@@ -350,6 +350,15 @@ impl FreeNames<'_> {
                     self.reference(&Rc::from(THIS));
                     self.reference(&Rc::from(INITIALIZER));
                 }
+                Expr::DestructuringAssign { pattern, .. } => {
+                    // The names an assignment pattern writes are references to outer bindings.
+                    let mut names = Vec::new();
+                    pattern.bound_names(&mut names);
+                    for (name, _) in &names {
+                        self.reference(name);
+                    }
+                    expr.push_children(&mut pending);
+                }
                 Expr::InvokeStatic(_) => {
                     self.reference(&Rc::from(THIS));
                     self.reference(&Rc::from(HOME));

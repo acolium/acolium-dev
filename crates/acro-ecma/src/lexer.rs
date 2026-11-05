@@ -10,6 +10,9 @@ pub(crate) type TemplateChunk = (Option<Vec<u16>>, Vec<u16>, bool);
 pub enum Tok {
     Ident(Box<str>),
     Keyword(Kw),
+    /// A reserved word spelled with a `\u` escape. It is an identifier name, so a property name
+    /// may use it, but it is no identifier reference or binding.
+    EscapedWord(Box<str>),
     Number(f64),
     /// A BigInt literal, as decimal digits.
     BigInt(Box<str>),
@@ -442,7 +445,7 @@ impl<'a> Lexer<'a> {
             None => self.text.get(begin..self.position).unwrap_or_default(),
         };
         if spelled.is_some() && keyword(word).is_some() {
-            return Err(self.error(SourceErrorKind::Syntax, "escaped reserved word"));
+            return Ok(Tok::EscapedWord(word.into()));
         }
         Ok(keyword(word).map_or_else(|| Tok::Ident(word.into()), Tok::Keyword))
     }
