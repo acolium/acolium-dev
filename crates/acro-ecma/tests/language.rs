@@ -5859,3 +5859,13 @@ fn bound_functions_are_constructors_when_their_target_is() {
         "Error:getter 7 TypeError"
     );
 }
+
+#[test]
+fn bound_functions_take_their_length_and_name_from_the_target() {
+    assert_eq!(
+        text(
+            "var out = []; function fn() {} Object.defineProperty(fn, 'length', { value: NaN }); out.push(fn.bind().length); Object.defineProperty(fn, 'length', { value: Infinity }); out.push(fn.bind(0, 0).length); Object.defineProperty(fn, 'length', { value: 3.66 }); out.push(fn.bind(1).length); Object.defineProperty(fn, 'length', { value: -Infinity }); out.push(fn.bind().length); function t() {} Object.defineProperty(t, 'name', { value: 5 }); out.push('[' + t.bind().name + ']'); function u() {} out.push(u.bind(null).name); var g = Object.defineProperty(function () {}, 'name', { get: function () { throw 'x'; } }); try { g.bind(); } catch (e) { out.push('name-throws ' + e); } var bf = (function () {}).bind(); try { bf.caller; } catch (e) { out.push('caller ' + e.constructor.name); } try { bf.arguments = {}; } catch (e) { out.push('arguments-set ' + e.constructor.name); } out.push(Object.getOwnPropertyNames(bf).join()); out.join(' | ');"
+        ),
+        "0 | Infinity | 3 | 0 | [bound ] | bound u | name-throws x | caller TypeError | arguments-set TypeError | length,name"
+    );
+}

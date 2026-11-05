@@ -529,9 +529,10 @@ pub(crate) enum Native {
     PromiseCapabilityExecutor,
     PromiseAny,
     PromiseAnyRejectElement,
+    ThrowTypeError,
 }
 
-const ALL: [Native; 516] = [
+const ALL: [Native; 517] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1048,6 +1049,7 @@ const ALL: [Native; 516] = [
     Native::PromiseCapabilityExecutor,
     Native::PromiseAny,
     Native::PromiseAnyRejectElement,
+    Native::ThrowTypeError,
 ];
 
 const _: () = {
@@ -1561,7 +1563,10 @@ pub(crate) fn native_length(native: Native) -> u8 {
         Native::AtomicsCompareExchange | Native::AtomicsWait => 4,
         Native::AtomicsIsLockFree => 1,
         Native::AtomicsLoad => 2,
-        Native::AtomicsPause | Native::PromiseValueThunk | Native::PromiseThrower => 0,
+        Native::AtomicsPause
+        | Native::PromiseValueThunk
+        | Native::PromiseThrower
+        | Native::ThrowTypeError => 0,
         Native::PromiseCapabilityExecutor => 2,
         Native::PromiseAnyRejectElement => 1,
     }
@@ -2272,6 +2277,25 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     )?;
     b.method(function_proto, "apply", Native::FunctionApply)?;
     b.method(function_proto, "bind", Native::FunctionBind)?;
+    // %ThrowTypeError%: one function, shared by the restricted `caller` and `arguments` accessors.
+    let thrower = b.native(Native::ThrowTypeError)?;
+    b.function_properties(thrower, "", 0)?;
+    for name in ["caller", "arguments"] {
+        let key = b.heap.intern_str(name)?;
+        let pair = b.heap.alloc_object(
+            Value::NULL,
+            Kind::Accessor {
+                get: thrower.0,
+                set: thrower.0,
+            },
+        )?;
+        b.heap.add_property_with(
+            function_proto,
+            key,
+            Value::object(pair),
+            ATTR_ACCESSOR | ATTR_CONFIGURABLE,
+        )?;
+    }
     let function_ctor = b.constructor(global, "Function", Native::FunctionCtor, function_proto)?;
     // %GeneratorFunction% and %AsyncFunction% are reached through their prototypes, not globals.
     for (native, name, proto) in [
@@ -5566,6 +5590,42 @@ pub(crate) fn array_like_length(vm: &mut Vm, receiver: Value) -> VmResult<usize>
 
 /// An error object of `proto`, with `message` when it is given, and a `cause` when the options
 /// object has one, as the `cause` option of the constructors requires.
+/// The `length` of a bound function: the target's own numeric length, less the bound arguments and
+/// at least zero. A target without an own numeric length gives zero.
+fn bound_length(vm: &mut Vm, target: Value, bound_count: usize) -> VmResult<Value> {
+    let Some(object) = target.as_object() else {
+        return Ok(Value::number(0.0));
+    };
+    let record = *vm.heap.object(object)?;
+    if vm.heap.own_property(&record, names::LENGTH).is_none() {
+        return Ok(Value::number(0.0));
+    }
+    let Some(length) = vm.get_named_uncached(target, names::LENGTH)?.as_number() else {
+        return Ok(Value::number(0.0));
+    };
+    if length == f64::INFINITY {
+        return Ok(Value::number(f64::INFINITY));
+    }
+    if length == f64::NEG_INFINITY {
+        return Ok(Value::number(0.0));
+    }
+    let integer = if length.is_nan() { 0.0 } else { length.trunc() };
+    let remaining = integer - bound_count as f64;
+    Ok(Value::number(if remaining > 0.0 { remaining } else { 0.0 }))
+}
+
+/// The `name` of a bound function: "bound " followed by the target's name, which counts as empty
+/// when the target's name is not a string.
+fn bound_name(vm: &mut Vm, target: Value) -> VmResult<Value> {
+    let name = vm.get_named_uncached(target, names::NAME)?;
+    let prefix = JsStr::from_str_lossless("bound ");
+    let joined = match name.as_string() {
+        Some(text) => prefix.concat(vm.heap.string(text)?),
+        None => prefix,
+    };
+    vm.alloc_string_value(joined)
+}
+
 pub(crate) fn create_error(
     vm: &mut Vm,
     proto: ObjRef,
@@ -6988,6 +7048,10 @@ fn dispatch_native(
             crate::promise::element(vm, args, crate::promise::Element::AnyRejected)
         }
         Native::PromiseCapabilityExecutor => crate::promise::capability_executor(vm, args),
+        Native::ThrowTypeError => Err(vm.throw_error(
+            ErrorKind::Type,
+            "'caller', 'callee', and 'arguments' properties may not be accessed",
+        )),
         Native::PromiseAllElement => {
             crate::promise::element(vm, args, crate::promise::Element::All)
         }
@@ -8404,6 +8468,12 @@ fn dispatch_native(
                 store_element(vm, data, index, value)?;
             }
             let bound = vm.heap.alloc_object(proto, Kind::Bound { data: data.0 })?;
+            let length = bound_length(vm, this, args.len().saturating_sub(1))?;
+            vm.heap
+                .add_property_with(bound, names::LENGTH, length, ATTR_CONFIGURABLE)?;
+            let name = bound_name(vm, this)?;
+            vm.heap
+                .add_property_with(bound, names::NAME, name, ATTR_CONFIGURABLE)?;
             Ok(Value::object(bound))
         }
     }
