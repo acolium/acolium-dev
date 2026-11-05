@@ -1313,6 +1313,7 @@ impl Default for ViewportOverflow {
 pub struct StyleTree {
     styles: Vec<ComputedStyle>,
     text_transform_overrides: Vec<TextTransformOverride>,
+    cjk_line_break_writing_systems: Vec<NodeId>,
     has_lowercase_text_transform: bool,
     has_capitalize_text_transform: bool,
     placeholder_colors: Vec<(NodeId, Color)>,
@@ -1376,6 +1377,8 @@ pub struct StyleMemoryStats {
     pub overscroll_override_buffer_capacity_bytes: usize,
     pub absolute_inset_override_count: usize,
     pub absolute_inset_override_buffer_capacity_bytes: usize,
+    pub cjk_line_break_writing_system_count: usize,
+    pub cjk_line_break_writing_system_buffer_capacity_bytes: usize,
 }
 
 impl StyleMemoryStats {
@@ -1388,6 +1391,7 @@ impl StyleMemoryStats {
             .saturating_add(self.scrollbar_override_buffer_capacity_bytes)
             .saturating_add(self.overscroll_override_buffer_capacity_bytes)
             .saturating_add(self.absolute_inset_override_buffer_capacity_bytes)
+            .saturating_add(self.cjk_line_break_writing_system_buffer_capacity_bytes)
     }
 }
 
@@ -1415,6 +1419,11 @@ impl StyleTree {
                 .text_transform_overrides
                 .capacity()
                 .saturating_mul(std::mem::size_of::<TextTransformOverride>()),
+            cjk_line_break_writing_system_count: self.cjk_line_break_writing_systems.len(),
+            cjk_line_break_writing_system_buffer_capacity_bytes: self
+                .cjk_line_break_writing_systems
+                .capacity()
+                .saturating_mul(std::mem::size_of::<NodeId>()),
             placeholder_color_count: self.placeholder_colors.len(),
             placeholder_color_buffer_capacity_bytes: self
                 .placeholder_colors
@@ -1451,6 +1460,14 @@ impl StyleTree {
     #[must_use]
     pub fn get(&self, node: NodeId) -> ComputedStyle {
         self.styles[node.index()]
+    }
+
+    /// Returns whether the nearest supported language tag implies Chinese or Japanese writing.
+    #[must_use]
+    pub fn has_cjk_line_break_writing_system(&self, node: NodeId) -> bool {
+        self.cjk_line_break_writing_systems
+            .binary_search_by_key(&node.index(), |candidate| candidate.index())
+            .is_ok()
     }
 
     /// Returns the exact case, full-width and full-size-kana operations for a node.
@@ -1895,6 +1912,16 @@ fn should_build_author_rule_index(rule_count: usize, element_count: usize) -> bo
     rule_count.saturating_mul(element_count) >= MIN_AUTHOR_SELECTOR_CHECKS_FOR_INDEX
 }
 
+struct StyleTraversalFrame {
+    node_id: NodeId,
+    inherited: ComputedStyle,
+    inherited_text_transform_components: TextTransformComponents,
+    inherited_cjk_line_break_writing_system: bool,
+    hidden_by_ancestor: bool,
+    parent_summary: Option<NodeId>,
+    parent_details_closed: bool,
+}
+
 fn compute_styles_with_resolver(
     resolver_document: &Document,
     mut resolver: impl AuthorStyleResolver,
@@ -1904,6 +1931,7 @@ fn compute_styles_with_resolver(
 ) -> StyleTree {
     let mut styles = vec![ComputedStyle::default(); resolver_document.len()];
     let mut text_transform_overrides = Vec::new();
+    let mut cjk_line_break_writing_systems = Vec::new();
     let mut has_lowercase_text_transform = false;
     let mut has_capitalize_text_transform = false;
     let mut placeholder_colors = Vec::new();
@@ -1920,35 +1948,40 @@ fn compute_styles_with_resolver(
     };
     let root_element = document_element(resolver_document);
     let mut root_font_size = MEDIUM_FONT_SIZE_PX;
-    let mut stack: Vec<(
-        NodeId,
-        ComputedStyle,
-        TextTransformComponents,
-        bool,
-        Option<NodeId>,
-        bool,
-    )> = vec![(
-        resolver_document.root(),
-        root_style,
-        TextTransformComponents::default(),
-        false,
-        None,
-        false,
-    )];
+    let mut stack = vec![StyleTraversalFrame {
+        node_id: resolver_document.root(),
+        inherited: root_style,
+        inherited_text_transform_components: TextTransformComponents::default(),
+        inherited_cjk_line_break_writing_system: false,
+        hidden_by_ancestor: false,
+        parent_summary: None,
+        parent_details_closed: false,
+    }];
 
-    while let Some((
+    while let Some(StyleTraversalFrame {
         node_id,
         inherited,
         inherited_text_transform_components,
+        inherited_cjk_line_break_writing_system,
         hidden_by_ancestor,
         parent_summary,
         parent_details_closed,
-    )) = stack.pop()
+    }) = stack.pop()
     {
         let Some(node) = resolver_document.node(node_id) else {
             continue;
         };
         let mut computed_text_transform_components = inherited_text_transform_components;
+        let cjk_line_break_writing_system = match node.kind() {
+            NodeKind::Element(element) => element
+                .attributes
+                .iter()
+                .find(|attribute| attribute.name.eq_ignore_ascii_case("lang"))
+                .map_or(inherited_cjk_line_break_writing_system, |attribute| {
+                    css::has_cjk_line_break_writing_system(&attribute.value)
+                }),
+            NodeKind::Document | NodeKind::Text(_) => inherited_cjk_line_break_writing_system,
+        };
         let hidden_by_details = parent_details_closed && parent_summary != Some(node_id);
         let hidden = hidden_by_ancestor || hidden_by_details;
         let mut computed = match node.kind() {
@@ -2214,6 +2247,9 @@ fn compute_styles_with_resolver(
                 computed
             }
         };
+        if cjk_line_break_writing_system {
+            cjk_line_break_writing_systems.push(node_id);
+        }
         if hidden {
             computed.display = Display::None;
         }
@@ -2237,29 +2273,32 @@ fn compute_styles_with_resolver(
         }
 
         if let Some(next) = node.next_sibling() {
-            stack.push((
-                next,
+            stack.push(StyleTraversalFrame {
+                node_id: next,
                 inherited,
                 inherited_text_transform_components,
+                inherited_cjk_line_break_writing_system,
                 hidden_by_ancestor,
                 parent_summary,
                 parent_details_closed,
-            ));
+            });
         }
         if let Some(child) = node.first_child() {
-            stack.push((
-                child,
-                computed,
-                computed_text_transform_components,
-                hidden,
-                resolver_document.details_summary(node_id),
-                resolver_document.details_is_open(node_id) == Some(false),
-            ));
+            stack.push(StyleTraversalFrame {
+                node_id: child,
+                inherited: computed,
+                inherited_text_transform_components: computed_text_transform_components,
+                inherited_cjk_line_break_writing_system: cjk_line_break_writing_system,
+                hidden_by_ancestor: hidden,
+                parent_summary: resolver_document.details_summary(node_id),
+                parent_details_closed: resolver_document.details_is_open(node_id) == Some(false),
+            });
         }
     }
 
     absolute_inset_overrides.sort_unstable_by_key(|inset| inset.node.index());
     text_transform_overrides.sort_unstable_by_key(|value| value.node.index());
+    cjk_line_break_writing_systems.sort_unstable_by_key(|node| node.index());
     sanitize_absolute_positions(
         resolver_document,
         &mut styles,
@@ -2272,6 +2311,7 @@ fn compute_styles_with_resolver(
     StyleTree {
         styles,
         text_transform_overrides,
+        cjk_line_break_writing_systems,
         has_lowercase_text_transform,
         has_capitalize_text_transform,
         placeholder_colors,
@@ -10773,6 +10813,72 @@ mod tests {
         assert_ne!(
             style_for("english-not-en").color,
             super::Color::rgb(128, 0, 128)
+        );
+    }
+
+    #[test]
+    fn line_break_writing_system_follows_bounded_language_and_script_subtags() {
+        let mut source = String::from(
+            "<main lang='zh'><span id='zh'></span><span id='zh-hans' lang='zh-Hans'></span><span id='zh-latn' lang='zh-Latn'></span><span id='han' lang='ko-Hani'></span><span id='japanese' lang='ja-Jpan'></span><span id='kana' lang='fr-Kana'></span><span id='english' lang='en'></span><span id='empty' lang=''></span><span id='private-use' lang='zh-x-a'></span><span id='extension' lang='ja-u-ca-japanese'></span><span id='private-use-singleton' lang='ja-u-ca-gregory-x-u-nu-latn'></span><span id='incomplete-private-use' lang='zh-x'></span><span id='malformed-private-use' lang='zh-x-!'></span><span id='empty-private-use-subtag' lang='zh-x-'></span><span id='incomplete-extension' lang='ja-u'></span><span id='duplicate-extension-singleton' lang='ja-u-ca-gregory-u-nu-latn'></span><span id='duplicate-extension-case-insensitive' lang='ja-u-ca-gregory-U-nu-latn'></span></main><span id='unknown'></span>",
+        );
+        source.push_str(&format!(
+            "<span id='long' lang='zh-{}'></span>",
+            "a".repeat(65)
+        ));
+        let document = parse(&source).unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| {
+            let node = document
+                .node_ids()
+                .find(|&id| {
+                    matches!(document.node(id).map(|node| node.kind()),
+                        Some(NodeKind::Element(element)) if element.attributes.iter().any(|attribute| &*attribute.name == "id" && &*attribute.value == target))
+                })
+                .unwrap();
+            styles.has_cjk_line_break_writing_system(node)
+        };
+
+        for target in [
+            "zh",
+            "zh-hans",
+            "han",
+            "japanese",
+            "kana",
+            "private-use",
+            "extension",
+            "private-use-singleton",
+        ] {
+            assert!(
+                style_for(target),
+                "missing CJK writing-system context for {target}"
+            );
+        }
+        for target in [
+            "zh-latn",
+            "english",
+            "empty",
+            "unknown",
+            "long",
+            "incomplete-private-use",
+            "malformed-private-use",
+            "empty-private-use-subtag",
+            "incomplete-extension",
+            "duplicate-extension-singleton",
+            "duplicate-extension-case-insensitive",
+        ] {
+            assert!(
+                !style_for(target),
+                "unexpected CJK writing-system context for {target}"
+            );
+        }
+        let memory = styles.memory_stats();
+        assert!(memory.cjk_line_break_writing_system_count > 0);
+        assert!(
+            memory.cjk_line_break_writing_system_buffer_capacity_bytes
+                >= memory.cjk_line_break_writing_system_count * std::mem::size_of::<NodeId>()
+        );
+        assert!(
+            memory.accounted_bytes() >= memory.cjk_line_break_writing_system_buffer_capacity_bytes
         );
     }
 

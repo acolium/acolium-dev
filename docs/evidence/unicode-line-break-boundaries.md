@@ -38,20 +38,41 @@ multiple runs, overflow reporting and exact once-only byte-range coverage.
 The current CSS Text Level 3 Candidate Recommendation Draft lists `auto|loose|normal|strict|anywhere`
 with initial value `auto` ([property definition](https://www.w3.org/TR/css-text-3/#line-break-property)).
 The parser accepts all five values, and the property inherits. `initial` resets to `auto`; `inherit`
-and `unset` use the inherited value. `auto`, `normal`, and `strict` currently use the existing
-Unicode 15.0 baseline without language-specific strictness tailoring, so `strict` is not yet
-conformant in cases where it requires additional prohibitions.
+and `unset` use the inherited value. The current 14 August 2026 draft marks writing-system-specific
+line-breaking adjustments as at risk. `auto` retains the existing Unicode 15.0 baseline; the
+implemented `normal`/`loose`/`strict` distinction below is limited to two required punctuation
+boundaries.
 
 `line-break:loose` adds the bounded CSS Text allowances before Unicode line-break classes `CJ`
 and `IN`, before the supported Japanese iteration marks, and before U+2010/U+2013 when the previous
 grapheme's base has class `ID` or is treated as `ID` by `word-break:break-all`. It does not implement
-language-conditioned punctuation tailoring, including the Chinese/Japanese-only punctuation,
-prefix and suffix rules.
+other language-conditioned punctuation tailoring, including centered punctuation, prefix and
+suffix rules.
 `word-break:keep-all` suppresses the added opportunities between keep-all units; `nowrap` suppresses
 soft wrapping. The helper evaluates prior grapheme context in one forward pass. Word joiner,
 non-breaking glue and zero-width joiner prohibitions remain intact, and layout still rejects a
 candidate crossed by a supplied shaping cluster. The current planner's opportunities remain local
 to each text resource.
+
+For U+301C WAVE DASH and U+30A0 KATAKANA-HIRAGANA DOUBLE HYPHEN, `normal` and `loose` allow a break
+before the character only for a Chinese or Japanese writing system; `strict` and other/unknown
+writing systems forbid it. Writing-system context follows the nearest HTML `lang` attribute through
+the existing iterative style traversal. The bounded classifier supports `zh`/`ja` when no script
+subtag is present, and `Hant|Hans|Hani|Hanb|Bopo|Jpan|Hrkt|Hira|Kana` script subtags for any primary
+language before extension/private-use subtags. The bounded classifier accepts at most 64 ASCII
+bytes, a 2–8 letter primary subtag, and nonempty 1–8 character alphanumeric subtags; it validates
+extension/private-use sequence completeness and rejects repeated extension singletons. It does not
+validate IANA registry membership or every BCP 47 ordering/uniqueness rule. Tags that fail these
+checks, as well as non-ASCII and overlong tags, map to unknown. This context is retained as a sorted
+`NodeId` sidecar, included in `StyleMemoryStats`, rather than a new `ComputedStyle` field. The rule
+currently applies only when both adjacent characters occur in one text resource; opportunities
+spanning adjacent DOM text nodes remain unsupported.
+
+The planner regression covers both characters, unchanged `auto`, allowed and forbidden modes,
+unknown writing systems, nonbreaking `WJ`/`GL`/`ZWJ`, mandatory breaks and shaped-cluster atomicity.
+Style tests cover inherited `zh`, `zh-Hans`, `zh-Latn`, `ko-Hani`, `ja-Jpan`, `fr-Kana`, unknown,
+empty and overlong tags. Layout tests verify inherited Chinese and Japanese context plus Latin-script
+and strict-mode suppression.
 
 `line-break:anywhere` adds a soft-wrap opportunity at each grapheme boundary, including around
 punctuation and word-joiner characters, while mandatory Unicode breaks remain mandatory. It
@@ -84,6 +105,17 @@ modes emitted 37 and 579 lines, respectively. This shows the extra scan cost on 
 fixture, not dense loose-mode wrapping or full-page latency, and does not support a general
 performance claim.
 
+The current `line_planner` benchmark also measures `line-break:normal` with the CJK writing-system
+context and with unknown context on repeated `漢〜字゠漢`. On Darwin 23.6.0 arm64 with Rust 1.95.0,
+seven-sample medians were 209.073 versus 98.851 µs for 4,098 bytes (1,366 clusters, 24 iterations)
+and 4,248.562 versus 2,125.500 µs for 65,538 bytes (21,846 clusters, 2 iterations). The larger
+case emitted 456 lines for CJK and 460 for unknown context; the smaller case emitted 29 for both.
+This fixture exposes the additional classification scan, not application latency or a matched
+before/after improvement. The same run's `flex_layout` bench reported `ComputedStyle` at 344 bytes;
+the writing-system context is stored outside that record. This is a current-tree observation, not a
+before/after style-pass comparison. The sorted sidecar has at most one 4-byte `NodeId` per document
+node (256 KiB of logical entries at the 65,536-node cap); vector capacity is accounted separately.
+
 `acro-layout` now consumes the planner. It shapes logical bidi segments to derive cluster advances,
 adds zero-width grapheme guards when shaped glyph clusters do not cover a full grapheme, and plans
 source ranges before applying `unicode-bidi` visual ordering inside each selected line. Exact
@@ -94,8 +126,8 @@ the first planner line uses the remaining width and later lines use the full con
 legal first-line break fits, layout closes the current line and replans at full width. Layout
 currently collapses only the five ASCII CSS whitespace bytes (`\t`, `\n`, `\f`, `\r`, and space),
 normalizing each to one planner space without changing byte offsets. Non-breaking space is preserved
-as content. Full CSS Text white-space modes, language tailoring and dictionary breaking remain
-unsupported.
+as content. Other language-conditioned line-breaking rules, opportunities spanning adjacent text
+resources, dictionary breaking and full CSS Text white-space modes remain unsupported.
 
 ## Integrated layout benchmark
 

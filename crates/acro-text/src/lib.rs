@@ -344,6 +344,45 @@ pub enum LineBreakMode {
     Anywhere,
 }
 
+/// CSS line-break property mode accepted by the source-aware layout planner.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum CssLineBreakMode {
+    #[default]
+    Auto,
+    Loose,
+    Normal,
+    Strict,
+    Anywhere,
+}
+
+/// Writing-system context needed by the CSS Text Level 3 language-conditioned rules.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum LineBreakWritingSystem {
+    #[default]
+    Unknown,
+    ChineseOrJapanese,
+}
+
+/// Line-breaking context shared by CSS style and the text planner.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct LineBreakContext {
+    pub mode: CssLineBreakMode,
+    pub writing_system: LineBreakWritingSystem,
+}
+
+impl From<LineBreakMode> for LineBreakContext {
+    fn from(mode: LineBreakMode) -> Self {
+        Self {
+            mode: match mode {
+                LineBreakMode::Auto => CssLineBreakMode::Auto,
+                LineBreakMode::Loose => CssLineBreakMode::Loose,
+                LineBreakMode::Anywhere => CssLineBreakMode::Anywhere,
+            },
+            writing_system: LineBreakWritingSystem::Unknown,
+        }
+    }
+}
+
 /// A line-break opportunity at a UTF-8 byte boundary in the source string.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LineBreakOpportunity {
@@ -503,7 +542,7 @@ pub fn plan_text_lines(
         TextLineWidths::uniform(max_width),
         TextWrapMode::Wrap,
         WordBreakMode::Normal,
-        LineBreakMode::Auto,
+        LineBreakContext::default(),
         &[],
         &mut scratch,
     )?;
@@ -526,7 +565,7 @@ pub fn plan_text_lines_with_scratch<'a>(
         TextLineWidths::uniform(max_width),
         TextWrapMode::Wrap,
         WordBreakMode::Normal,
-        LineBreakMode::Auto,
+        LineBreakContext::default(),
         &[],
         scratch,
     )?;
@@ -553,7 +592,7 @@ pub fn plan_text_lines_with_first_line_width<'a>(
         },
         TextWrapMode::Wrap,
         WordBreakMode::Normal,
-        LineBreakMode::Auto,
+        LineBreakContext::default(),
         &[],
         scratch,
     )?;
@@ -693,13 +732,37 @@ pub fn plan_text_lines_with_widths_and_line_break_mode<'a>(
     letter_spacing: &[LetterSpacingMetric],
     scratch: &'a mut TextLinePlanScratch,
 ) -> Result<&'a [PlannedTextLine], LineBreakPlanError> {
+    plan_text_lines_with_widths_and_css_line_break(
+        text,
+        clusters,
+        widths,
+        line_break_mode.into(),
+        wrap_mode,
+        word_break_mode,
+        letter_spacing,
+        scratch,
+    )
+}
+
+/// Plan lines with the complete CSS line-break mode and its bounded writing-system context.
+#[allow(clippy::too_many_arguments)]
+pub fn plan_text_lines_with_widths_and_css_line_break<'a>(
+    text: &str,
+    clusters: &[ShapedClusterMetric],
+    widths: TextLineWidths,
+    line_break_context: LineBreakContext,
+    wrap_mode: TextWrapMode,
+    word_break_mode: WordBreakMode,
+    letter_spacing: &[LetterSpacingMetric],
+    scratch: &'a mut TextLinePlanScratch,
+) -> Result<&'a [PlannedTextLine], LineBreakPlanError> {
     plan_text_lines_in_scratch(
         text,
         clusters,
         widths,
         wrap_mode,
         word_break_mode,
-        line_break_mode,
+        line_break_context,
         letter_spacing,
         scratch,
     )?;
@@ -745,7 +808,7 @@ fn plan_text_lines_in_scratch(
     widths: TextLineWidths,
     wrap_mode: TextWrapMode,
     word_break_mode: WordBreakMode,
-    line_break_mode: LineBreakMode,
+    line_break_context: LineBreakContext,
     letter_spacing: &[LetterSpacingMetric],
     scratch: &mut TextLinePlanScratch,
 ) -> Result<(), LineBreakPlanError> {
@@ -974,7 +1037,7 @@ fn plan_text_lines_in_scratch(
             .or_else(|| first_content_boundary.map(|boundary| (boundary, true)))
     };
     let final_line_floor = if last_line_width.is_some() && wrap_mode != TextWrapMode::NoWrap {
-        line_break_opportunities_for_modes(text, wrap_mode, word_break_mode, line_break_mode)
+        line_break_opportunities_for_context(text, wrap_mode, word_break_mode, line_break_context)
             .filter(|opportunity| {
                 opportunity.kind == LineBreakKind::Mandatory && opportunity.byte_offset < text.len()
             })
@@ -1007,11 +1070,11 @@ fn plan_text_lines_in_scratch(
             } else {
                 let mut latest_candidate = final_line_floor;
                 let mut fitting_candidate = None;
-                for opportunity in line_break_opportunities_for_modes(
+                for opportunity in line_break_opportunities_for_context(
                     text,
                     wrap_mode,
                     word_break_mode,
-                    line_break_mode,
+                    line_break_context,
                 ) {
                     let candidate = opportunity.byte_offset;
                     if candidate < final_line_floor
@@ -1077,7 +1140,7 @@ fn plan_text_lines_in_scratch(
         })
     };
     let mut opportunities =
-        line_break_opportunities_for_modes(text, wrap_mode, word_break_mode, line_break_mode);
+        line_break_opportunities_for_context(text, wrap_mode, word_break_mode, line_break_context);
     let mut next_opportunity = opportunities.next();
     let mut keep_all_opportunities =
         keep_all_fallback_opportunities(text, wrap_mode, word_break_mode);
@@ -1380,16 +1443,37 @@ fn line_break_opportunities_for_mode(
     line_break_opportunities_for_modes(text, wrap_mode, word_break_mode, LineBreakMode::Auto)
 }
 
+#[cfg(test)]
 fn line_break_opportunities_for_modes(
     text: &str,
     wrap_mode: TextWrapMode,
     word_break_mode: WordBreakMode,
     line_break_mode: LineBreakMode,
 ) -> impl Iterator<Item = LineBreakOpportunity> + '_ {
+    line_break_opportunities_for_context(text, wrap_mode, word_break_mode, line_break_mode.into())
+}
+
+fn line_break_opportunities_for_context(
+    text: &str,
+    wrap_mode: TextWrapMode,
+    word_break_mode: WordBreakMode,
+    line_break_context: LineBreakContext,
+) -> impl Iterator<Item = LineBreakOpportunity> + '_ {
+    let line_break_mode = line_break_context.mode;
+    let override_cjk_hyphen_rules = matches!(
+        line_break_mode,
+        CssLineBreakMode::Normal | CssLineBreakMode::Loose | CssLineBreakMode::Strict
+    );
     let mut boundary_graphemes = text.grapheme_indices(true).peekable();
     let mut previous_keep_all_unit = false;
     let ordinary = line_break_opportunities(text).filter(move |opportunity| {
-        let suppressed_by_keep_all = line_break_mode != LineBreakMode::Anywhere
+        if override_cjk_hyphen_rules
+            && opportunity.kind == LineBreakKind::Allowed
+            && is_cjk_hyphen_like_before(text, opportunity.byte_offset)
+        {
+            return false;
+        }
+        let suppressed_by_keep_all = line_break_mode != CssLineBreakMode::Anywhere
             && word_break_mode == WordBreakMode::KeepAll
             && wrap_mode != TextWrapMode::NoWrap
             && opportunity.kind == LineBreakKind::Allowed
@@ -1415,15 +1499,23 @@ fn line_break_opportunities_for_modes(
     let mut graphemes = text.grapheme_indices(true);
     let mut previous_is_letter_unit = false;
     let mut previous_is_break_space = false;
-    let mut previous_loose_grapheme = None;
-    let adds_loose = line_break_mode == LineBreakMode::Loose && wrap_mode != TextWrapMode::NoWrap;
+    let mut previous_context_grapheme = None;
+    let adds_loose =
+        line_break_mode == CssLineBreakMode::Loose && wrap_mode != TextWrapMode::NoWrap;
+    let adds_cjk_hyphen = matches!(
+        line_break_mode,
+        CssLineBreakMode::Normal | CssLineBreakMode::Loose
+    ) && line_break_context.writing_system
+        == LineBreakWritingSystem::ChineseOrJapanese
+        && wrap_mode != TextWrapMode::NoWrap;
     let mut added_boundary_graphemes = text.grapheme_indices(true).peekable();
     let mut previous_added_keep_all_unit = false;
     let mut added = std::iter::from_fn(move || {
         let adds_anywhere =
-            line_break_mode == LineBreakMode::Anywhere && wrap_mode != TextWrapMode::NoWrap;
+            line_break_mode == CssLineBreakMode::Anywhere && wrap_mode != TextWrapMode::NoWrap;
         if !adds_anywhere
             && !adds_loose
+            && !adds_cjk_hyphen
             && (wrap_mode == TextWrapMode::NoWrap || word_break_mode != WordBreakMode::BreakAll)
             && !wrap_mode.preserves_break_spaces()
         {
@@ -1436,11 +1528,13 @@ fn line_break_opportunities_for_modes(
                 .is_some_and(is_break_all_letter_unit);
             let is_loose_opportunity = adds_loose
                 && is_loose_line_break_boundary(
-                    previous_loose_grapheme,
+                    previous_context_grapheme,
                     grapheme,
                     word_break_mode == WordBreakMode::BreakAll && previous_is_letter_unit,
                 );
-            let suppressed_by_keep_all = is_loose_opportunity
+            let is_cjk_hyphen_opportunity =
+                adds_cjk_hyphen && is_cjk_hyphen_like_boundary(previous_context_grapheme, grapheme);
+            let suppressed_by_keep_all = (is_loose_opportunity || is_cjk_hyphen_opportunity)
                 && word_break_mode == WordBreakMode::KeepAll
                 && is_keep_all_boundary(
                     text,
@@ -1452,14 +1546,15 @@ fn line_break_opportunities_for_modes(
                 && !suppressed_by_keep_all
                 && (adds_anywhere
                     || is_loose_opportunity
+                    || is_cjk_hyphen_opportunity
                     || (previous_is_letter_unit
                         && is_letter_unit
                         && word_break_mode == WordBreakMode::BreakAll)
                     || (previous_is_break_space && wrap_mode.preserves_break_spaces()));
             previous_is_letter_unit = is_letter_unit;
             previous_is_break_space = grapheme.chars().any(is_break_spaces_separator);
-            if adds_loose {
-                previous_loose_grapheme = Some(grapheme);
+            if adds_loose || adds_cjk_hyphen {
+                previous_context_grapheme = Some(grapheme);
             }
             if is_opportunity {
                 return Some(LineBreakOpportunity {
@@ -1496,6 +1591,34 @@ fn grapheme_line_break_class(grapheme: &str) -> Option<unicode_linebreak::BreakC
         let class = unicode_linebreak::break_property(character as u32);
         (class != unicode_linebreak::BreakClass::CombiningMark).then_some(class)
     })
+}
+
+fn is_cjk_hyphen_like_before(text: &str, byte_offset: usize) -> bool {
+    text.get(byte_offset..)
+        .and_then(|remainder| remainder.chars().next())
+        .is_some_and(|character| matches!(character, '\u{301c}' | '\u{30a0}'))
+}
+
+fn is_cjk_hyphen_like_boundary(previous: Option<&str>, next: &str) -> bool {
+    if !next
+        .chars()
+        .next()
+        .is_some_and(|character| matches!(character, '\u{301c}' | '\u{30a0}'))
+    {
+        return false;
+    }
+    let is_non_breaking_class = |class| {
+        matches!(
+            class,
+            unicode_linebreak::BreakClass::NonBreakingGlue
+                | unicode_linebreak::BreakClass::WordJoiner
+                | unicode_linebreak::BreakClass::ZeroWidthJoiner
+        )
+    };
+    !previous
+        .and_then(grapheme_line_break_class)
+        .is_some_and(is_non_breaking_class)
+        && !grapheme_line_break_class(next).is_some_and(is_non_breaking_class)
 }
 
 fn is_loose_line_break_boundary(
@@ -3293,17 +3416,19 @@ mod tests {
     use super::unicode_lowercase_data;
     use super::unicode_titlecase_data;
     use super::{
-        FontFaceId, LetterSpacingMetric, LineBreakKind, LineBreakMode, LineBreakPlanError,
-        PlannedTextLine, ShapedClusterMetric, ShapedGlyph, ShapedRun, ShapedText,
-        TextCaseOperation, TextDirection, TextLinePlanScratch, TextLineWidths, TextRange,
-        TextResourceMemoryStats, TextResourcesBuilder, TextSource, TextTransformOptions,
-        TextWrapMode, WordBreakMode, apply_shaped_letter_spacing, full_width_mapping,
-        is_break_spaces_separator, is_keep_all_unit, keep_all_fallback_opportunities,
-        line_break_opportunities, line_break_opportunities_for_mode,
+        CssLineBreakMode, FontFaceId, LetterSpacingMetric, LineBreakContext, LineBreakKind,
+        LineBreakMode, LineBreakPlanError, LineBreakWritingSystem, PlannedTextLine,
+        ShapedClusterMetric, ShapedGlyph, ShapedRun, ShapedText, TextCaseOperation, TextDirection,
+        TextLinePlanScratch, TextLineWidths, TextRange, TextResourceMemoryStats,
+        TextResourcesBuilder, TextSource, TextTransformOptions, TextWrapMode, WordBreakMode,
+        apply_shaped_letter_spacing, full_width_mapping, is_break_spaces_separator,
+        is_keep_all_unit, keep_all_fallback_opportunities, line_break_opportunities,
+        line_break_opportunities_for_context, line_break_opportunities_for_mode,
         line_break_opportunities_for_modes, lowercase_mapping, plan_text_lines,
         plan_text_lines_with_edge_widths, plan_text_lines_with_edge_widths_and_modes,
         plan_text_lines_with_edge_widths_and_wrap_mode, plan_text_lines_with_first_line_width,
         plan_text_lines_with_letter_spacing, plan_text_lines_with_scratch,
+        plan_text_lines_with_widths_and_css_line_break,
         plan_text_lines_with_widths_and_line_break_mode, plan_text_lines_with_widths_and_modes,
     };
     use std::sync::Arc;
@@ -5168,6 +5293,164 @@ mod tests {
                 TextRange { start: 6, len: 3 }
             ],
             "loose candidates must not split a shaped cluster"
+        );
+        assert_lines_cover_source(text, lines);
+    }
+
+    #[test]
+    fn line_break_cjk_hyphen_like_rules_follow_mode_and_writing_system() {
+        let has_boundary = |text: &str, context: LineBreakContext, byte_offset: usize| {
+            line_break_opportunities_for_context(
+                text,
+                TextWrapMode::Wrap,
+                WordBreakMode::Normal,
+                context,
+            )
+            .any(|opportunity| {
+                opportunity.byte_offset == byte_offset && opportunity.kind == LineBreakKind::Allowed
+            })
+        };
+
+        for text in ["漢〜字", "漢゠字"] {
+            let boundary = "漢".len();
+            let baseline = line_break_opportunities_for_modes(
+                text,
+                TextWrapMode::Wrap,
+                WordBreakMode::Normal,
+                LineBreakMode::Auto,
+            )
+            .any(|opportunity| opportunity.byte_offset == boundary);
+            assert_eq!(
+                has_boundary(text, LineBreakContext::default(), boundary),
+                baseline,
+                "auto must preserve its Unicode baseline for {text:?}"
+            );
+
+            for mode in [CssLineBreakMode::Normal, CssLineBreakMode::Loose] {
+                assert!(
+                    has_boundary(
+                        text,
+                        LineBreakContext {
+                            mode,
+                            writing_system: LineBreakWritingSystem::ChineseOrJapanese,
+                        },
+                        boundary,
+                    ),
+                    "{mode:?} should permit this boundary for a Chinese/Japanese writing system"
+                );
+                assert!(
+                    !has_boundary(
+                        text,
+                        LineBreakContext {
+                            mode,
+                            writing_system: LineBreakWritingSystem::Unknown,
+                        },
+                        boundary,
+                    ),
+                    "{mode:?} must suppress the boundary for an unknown writing system"
+                );
+            }
+            assert!(
+                !has_boundary(
+                    text,
+                    LineBreakContext {
+                        mode: CssLineBreakMode::Strict,
+                        writing_system: LineBreakWritingSystem::ChineseOrJapanese,
+                    },
+                    boundary,
+                ),
+                "strict must suppress the boundary"
+            );
+            assert!(
+                has_boundary(
+                    text,
+                    LineBreakContext {
+                        mode: CssLineBreakMode::Anywhere,
+                        writing_system: LineBreakWritingSystem::Unknown,
+                    },
+                    boundary,
+                ),
+                "anywhere must keep its unconditional grapheme boundary"
+            );
+        }
+
+        for text in ["漢\u{2060}〜字", "漢\u{00a0}゠字", "漢\u{200d}〜字"] {
+            let boundary = text.find('〜').or_else(|| text.find('゠')).unwrap();
+            assert!(
+                !has_boundary(
+                    text,
+                    LineBreakContext {
+                        mode: CssLineBreakMode::Normal,
+                        writing_system: LineBreakWritingSystem::ChineseOrJapanese,
+                    },
+                    boundary,
+                ),
+                "the language-conditioned rule must retain nonbreaking classes in {text:?}"
+            );
+        }
+
+        let mandatory_text = "漢\n〜字";
+        let mandatory_boundary = "漢\n".len();
+        for mode in [
+            CssLineBreakMode::Normal,
+            CssLineBreakMode::Loose,
+            CssLineBreakMode::Strict,
+        ] {
+            assert!(
+                line_break_opportunities_for_context(
+                    mandatory_text,
+                    TextWrapMode::Wrap,
+                    WordBreakMode::Normal,
+                    LineBreakContext {
+                        mode,
+                        writing_system: LineBreakWritingSystem::ChineseOrJapanese,
+                    },
+                )
+                .any(|opportunity| {
+                    opportunity.byte_offset == mandatory_boundary
+                        && opportunity.kind == LineBreakKind::Mandatory
+                })
+            );
+        }
+
+        let text = "漢〜字";
+        let split = "漢".len();
+        let clusters = [
+            ShapedClusterMetric {
+                range: TextRange {
+                    start: 0,
+                    len: ("漢〜".len()) as u32,
+                },
+                advance: 16.0,
+            },
+            ShapedClusterMetric {
+                range: TextRange {
+                    start: ("漢〜".len()) as u32,
+                    len: "字".len() as u32,
+                },
+                advance: 8.0,
+            },
+        ];
+        let mut scratch = TextLinePlanScratch::default();
+        let lines = plan_text_lines_with_widths_and_css_line_break(
+            text,
+            &clusters,
+            TextLineWidths::uniform(8.0),
+            LineBreakContext {
+                mode: CssLineBreakMode::Normal,
+                writing_system: LineBreakWritingSystem::ChineseOrJapanese,
+            },
+            TextWrapMode::Wrap,
+            WordBreakMode::Normal,
+            &[],
+            &mut scratch,
+        )
+        .unwrap();
+        assert!(
+            lines
+                .iter()
+                .all(|line| line.range.start + line.range.len != split as u32),
+            "the added opportunity must not split a shaped cluster"
         );
         assert_lines_cover_source(text, lines);
     }

@@ -3,11 +3,13 @@ use std::mem::size_of;
 use std::time::Instant;
 
 use acro_text::{
-    LetterSpacingMetric, LineBreakMode, PlannedTextLine, ShapedClusterMetric, TextLinePlanScratch,
-    TextLineWidths, TextRange, TextWrapMode, WordBreakMode, line_break_opportunities,
-    plan_text_lines, plan_text_lines_with_edge_widths_and_modes,
-    plan_text_lines_with_edge_widths_and_wrap_mode, plan_text_lines_with_letter_spacing,
-    plan_text_lines_with_scratch, plan_text_lines_with_widths_and_line_break_mode,
+    CssLineBreakMode, LetterSpacingMetric, LineBreakContext, LineBreakMode, LineBreakWritingSystem,
+    PlannedTextLine, ShapedClusterMetric, TextLinePlanScratch, TextLineWidths, TextRange,
+    TextWrapMode, WordBreakMode, line_break_opportunities, plan_text_lines,
+    plan_text_lines_with_edge_widths_and_modes, plan_text_lines_with_edge_widths_and_wrap_mode,
+    plan_text_lines_with_letter_spacing, plan_text_lines_with_scratch,
+    plan_text_lines_with_widths_and_css_line_break,
+    plan_text_lines_with_widths_and_line_break_mode,
 };
 
 const SOURCE_SIZES: [usize; 2] = [4 * 1024, 64 * 1024];
@@ -59,6 +61,7 @@ fn main() {
         print_overflow_wrap_measurement(source_size);
         print_word_break_measurement(source_size);
         print_line_break_anywhere_measurement(source_size);
+        print_language_conditioned_line_break_measurement(source_size);
     }
 }
 
@@ -504,6 +507,71 @@ fn print_line_break_anywhere_measurement(target_bytes: usize) {
             &fixture,
             opportunities,
             line_count,
+            iterations,
+            samples[SAMPLE_COUNT / 2] / 1_000.0,
+            (
+                workspace_capacity_lower_bound_bytes,
+                scratch.retained_capacity_bytes(),
+            ),
+        );
+    }
+}
+
+fn print_language_conditioned_line_break_measurement(target_bytes: usize) {
+    let fixture = scalar_fixture("cjk-hyphen-like", "漢〜字゠漢", target_bytes, |_| 1.0);
+    let iterations = if target_bytes < 8 * 1024 { 24 } else { 2 };
+    let opportunities = line_break_opportunities(&fixture.source).count();
+    let workspace_capacity_lower_bound_bytes = fixture.clusters.len()
+        * (size_of::<ShapedClusterMetric>() + size_of::<(u32, f32)>() + size_of::<u32>());
+
+    for (name, writing_system) in [
+        ("cjk", LineBreakWritingSystem::ChineseOrJapanese),
+        ("unknown", LineBreakWritingSystem::Unknown),
+    ] {
+        let context = LineBreakContext {
+            mode: CssLineBreakMode::Normal,
+            writing_system,
+        };
+        let mut scratch = TextLinePlanScratch::default();
+        let lines = plan_text_lines_with_widths_and_css_line_break(
+            &fixture.source,
+            &fixture.clusters,
+            TextLineWidths::uniform(MAX_WIDTH),
+            context,
+            TextWrapMode::Wrap,
+            WordBreakMode::Normal,
+            &[],
+            &mut scratch,
+        )
+        .expect("synthetic clusters cover the source")
+        .len();
+        let mut samples = Vec::with_capacity(SAMPLE_COUNT);
+        for _ in 0..SAMPLE_COUNT {
+            let started = Instant::now();
+            for _ in 0..iterations {
+                black_box(
+                    plan_text_lines_with_widths_and_css_line_break(
+                        black_box(&fixture.source),
+                        black_box(&fixture.clusters),
+                        TextLineWidths::uniform(MAX_WIDTH),
+                        context,
+                        TextWrapMode::Wrap,
+                        WordBreakMode::Normal,
+                        &[],
+                        black_box(&mut scratch),
+                    )
+                    .expect("synthetic clusters cover the source"),
+                );
+            }
+            samples.push(started.elapsed().as_nanos() as f64 / iterations as f64);
+        }
+        samples.sort_by(f64::total_cmp);
+        let mode = format!("reused-scratch-line-break-normal-{name}");
+        print_row(
+            &mode,
+            &fixture,
+            opportunities,
+            lines,
             iterations,
             samples[SAMPLE_COUNT / 2] / 1_000.0,
             (

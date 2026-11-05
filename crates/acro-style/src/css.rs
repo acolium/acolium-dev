@@ -1463,6 +1463,99 @@ impl SelectorMatchScratch {
     }
 }
 
+pub(super) fn has_cjk_line_break_writing_system(language: &str) -> bool {
+    if language.is_empty() || language.len() > 64 || !language.is_ascii() {
+        return false;
+    }
+    let mut subtags = language.split('-');
+    let Some(primary) = subtags.next() else {
+        return false;
+    };
+    if !(2..=8).contains(&primary.len()) || !primary.bytes().all(|byte| byte.is_ascii_alphabetic())
+    {
+        return false;
+    }
+
+    let mut script = None;
+    let mut in_extension = false;
+    let mut private_use = false;
+    let mut extension_needs_subtag = false;
+    let mut extension_singletons = 0u64;
+    let singleton_bit = |subtag: &str| {
+        let byte = subtag.as_bytes()[0].to_ascii_lowercase();
+        let bit = if byte.is_ascii_digit() {
+            byte - b'0'
+        } else {
+            byte - b'a' + 10
+        };
+        1u64 << bit
+    };
+    for subtag in subtags {
+        if subtag.is_empty()
+            || subtag.len() > 8
+            || !subtag.bytes().all(|byte| byte.is_ascii_alphanumeric())
+        {
+            return false;
+        }
+        if private_use {
+            extension_needs_subtag = false;
+            continue;
+        }
+        if in_extension {
+            if extension_needs_subtag {
+                if subtag.len() < 2 {
+                    return false;
+                }
+                extension_needs_subtag = false;
+            } else if subtag.len() == 1 {
+                let bit = singleton_bit(subtag);
+                if extension_singletons & bit != 0 {
+                    return false;
+                }
+                extension_singletons |= bit;
+                extension_needs_subtag = true;
+                private_use = subtag.eq_ignore_ascii_case("x");
+            }
+            continue;
+        }
+        if subtag.len() == 1 {
+            let bit = singleton_bit(subtag);
+            if extension_singletons & bit != 0 {
+                return false;
+            }
+            extension_singletons |= bit;
+            in_extension = true;
+            extension_needs_subtag = true;
+            private_use = subtag.eq_ignore_ascii_case("x");
+            continue;
+        }
+        if script.is_none()
+            && subtag.len() == 4
+            && subtag.bytes().all(|byte| byte.is_ascii_alphabetic())
+        {
+            script = Some(subtag);
+        }
+    }
+    if extension_needs_subtag {
+        return false;
+    }
+
+    match script {
+        Some(script) => {
+            script.eq_ignore_ascii_case("Hant")
+                || script.eq_ignore_ascii_case("Hans")
+                || script.eq_ignore_ascii_case("Hani")
+                || script.eq_ignore_ascii_case("Hanb")
+                || script.eq_ignore_ascii_case("Bopo")
+                || script.eq_ignore_ascii_case("Jpan")
+                || script.eq_ignore_ascii_case("Hrkt")
+                || script.eq_ignore_ascii_case("Hira")
+                || script.eq_ignore_ascii_case("Kana")
+        }
+        None => primary.eq_ignore_ascii_case("zh") || primary.eq_ignore_ascii_case("ja"),
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(super) struct Rule {
     pub(super) selectors: Vec<Selector>,

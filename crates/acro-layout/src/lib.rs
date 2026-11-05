@@ -17,14 +17,15 @@ use acro_style::{
     WhiteSpace, WordBreak,
 };
 use acro_text::{
-    FinalSigmaContext, FinalSigmaContextScanner, LetterSpacingMetric, LineBreakMode,
-    LineBreakPlanError, MAX_RENDERED_TEXT_BYTES_PER_COLLECTION,
-    MAX_TEXT_CAPITALIZATION_BYTES_PER_COLLECTION, PlannedTextLine, ShapedClusterMetric, ShapedText,
-    ShapedTextId, TextCaseOperation, TextDirection, TextLinePlanScratch, TextLineWidths,
-    TextResourceId, TextResources, TextResourcesBuilder, TextTransformOptions, TextWrapMode,
-    WordBreakMode, effective_letter_spacing, is_break_spaces_separator, is_keep_all_unit,
-    is_unicode_17_lowercase, is_unicode_17_typographic_letter, is_zero_width_formatting_text,
-    plan_text_lines_with_widths_and_line_break_mode,
+    CssLineBreakMode, FinalSigmaContext, FinalSigmaContextScanner, LetterSpacingMetric,
+    LineBreakContext, LineBreakPlanError, LineBreakWritingSystem,
+    MAX_RENDERED_TEXT_BYTES_PER_COLLECTION, MAX_TEXT_CAPITALIZATION_BYTES_PER_COLLECTION,
+    PlannedTextLine, ShapedClusterMetric, ShapedText, ShapedTextId, TextCaseOperation,
+    TextDirection, TextLinePlanScratch, TextLineWidths, TextResourceId, TextResources,
+    TextResourcesBuilder, TextTransformOptions, TextWrapMode, WordBreakMode,
+    effective_letter_spacing, is_break_spaces_separator, is_keep_all_unit, is_unicode_17_lowercase,
+    is_unicode_17_typographic_letter, is_zero_width_formatting_text,
+    plan_text_lines_with_widths_and_css_line_break,
 };
 use unicode_bidi::BidiInfo;
 use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
@@ -3196,7 +3197,21 @@ fn layout_document_with_tab_refinement_limit(
                             style.tab_size,
                             style.overflow_wrap,
                             style.word_break,
-                            style.line_break,
+                            LineBreakContext {
+                                mode: match style.line_break {
+                                    LineBreak::Auto => CssLineBreakMode::Auto,
+                                    LineBreak::Loose => CssLineBreakMode::Loose,
+                                    LineBreak::Normal => CssLineBreakMode::Normal,
+                                    LineBreak::Strict => CssLineBreakMode::Strict,
+                                    LineBreak::Anywhere => CssLineBreakMode::Anywhere,
+                                },
+                                writing_system: if styles.has_cjk_line_break_writing_system(node_id)
+                                {
+                                    LineBreakWritingSystem::ChineseOrJapanese
+                                } else {
+                                    LineBreakWritingSystem::Unknown
+                                },
+                            },
                             link_target.as_ref(),
                             measurer,
                             &mut text_sources,
@@ -4851,7 +4866,7 @@ fn plan_textarea_visual_rows(
             None,
             TextWrapMode::Anywhere,
             WordBreakMode::Normal,
-            LineBreakMode::Auto,
+            LineBreakContext::default(),
             &mut scratch.line_plan,
         )?;
         for line in planned_lines {
@@ -6784,7 +6799,7 @@ fn layout_text(
     tab_size: TabSize,
     overflow_wrap: OverflowWrap,
     word_break: WordBreak,
-    line_break: LineBreak,
+    line_break_context: LineBreakContext,
     link_target: Option<&ActiveLink>,
     measurer: &dyn TextMeasurer,
     text_resources: &mut TextResourcesBuilder,
@@ -6926,7 +6941,7 @@ fn layout_text(
             tab_size,
             overflow_wrap,
             word_break,
-            line_break,
+            line_break_context,
             link_target,
             &fallback_measurer,
             text_resources,
@@ -6945,9 +6960,10 @@ fn layout_text(
     let grapheme_boundary_style = GraphemeBoundaryStyle::new(font_size, font_weight, italic);
     let can_track_grapheme_boundary = transform_compatible_grapheme_context
         && ((word_break == WordBreak::BreakAll && overflow_wrap == OverflowWrap::Normal)
-            || line_break == LineBreak::Anywhere)
+            || line_break_context.mode == CssLineBreakMode::Anywhere)
         && (white_space == WhiteSpace::Normal
-            || (line_break == LineBreak::Anywhere && !suppresses_soft_wrap(white_space)))
+            || (line_break_context.mode == CssLineBreakMode::Anywhere
+                && !suppresses_soft_wrap(white_space)))
         && word_spacing == 0.0
         && letter_spacing == 0.0
         && !full_width_transform;
@@ -7098,12 +7114,6 @@ fn layout_text(
         WordBreak::KeepAll => WordBreakMode::KeepAll,
         WordBreak::BreakAll => WordBreakMode::BreakAll,
     };
-    let line_break_mode = match line_break {
-        LineBreak::Auto => LineBreakMode::Auto,
-        LineBreak::Loose => LineBreakMode::Loose,
-        LineBreak::Normal | LineBreak::Strict => LineBreakMode::Auto,
-        LineBreak::Anywhere => LineBreakMode::Anywhere,
-    };
     let mut planner_line_advance = initial_line_advance;
     let mut midline_line_break = false;
     let mut first_line_width = first_line_width;
@@ -7120,7 +7130,7 @@ fn layout_text(
         after_mandatory_break_width,
         wrap_mode,
         word_break_mode,
-        line_break_mode,
+        line_break_context,
         &mut scratch.line_plan,
     )?;
     if wrap_mode != TextWrapMode::NoWrap
@@ -7153,7 +7163,7 @@ fn layout_text(
             after_mandatory_break_width,
             wrap_mode,
             word_break_mode,
-            line_break_mode,
+            line_break_context,
             &mut scratch.line_plan,
         )?;
     }
@@ -7184,7 +7194,7 @@ fn layout_text(
                 after_mandatory_break_width,
                 wrap_mode,
                 word_break_mode,
-                line_break_mode,
+                line_break_context,
                 &mut scratch.line_plan,
             )?;
             if !midline_line_break
@@ -7217,7 +7227,7 @@ fn layout_text(
                     after_mandatory_break_width,
                     wrap_mode,
                     word_break_mode,
-                    line_break_mode,
+                    line_break_context,
                     &mut scratch.line_plan,
                 )?;
             }
@@ -7235,7 +7245,7 @@ fn layout_text(
                 after_soft_wrap_width,
                 after_mandatory_break_width,
                 word_break_mode,
-                line_break_mode,
+                line_break_context,
                 planner_line_advance,
                 tab_metrics,
                 &mut scratch.line_plan,
@@ -7266,7 +7276,7 @@ fn layout_text(
                     after_soft_wrap_width,
                     after_mandatory_break_width,
                     word_break_mode,
-                    line_break_mode,
+                    line_break_context,
                     planner_line_advance,
                     tab_metrics,
                     &mut scratch.line_plan,
@@ -7311,7 +7321,7 @@ fn layout_text(
                 after_mandatory_break_width,
                 wrap_mode,
                 word_break_mode,
-                line_break_mode,
+                line_break_context,
                 &mut scratch.line_plan,
             )?;
         }
@@ -7488,10 +7498,10 @@ fn plan_layout_text_lines<'a>(
     after_mandatory_break_width: Option<f32>,
     wrap_mode: TextWrapMode,
     word_break_mode: WordBreakMode,
-    line_break_mode: LineBreakMode,
+    line_break_context: LineBreakContext,
     scratch: &'a mut TextLinePlanScratch,
 ) -> Result<&'a [PlannedTextLine], LayoutError> {
-    plan_text_lines_with_widths_and_line_break_mode(
+    plan_text_lines_with_widths_and_css_line_break(
         text,
         clusters,
         TextLineWidths {
@@ -7502,9 +7512,9 @@ fn plan_layout_text_lines<'a>(
             last_line: last_line_width,
             first_and_last_line: first_and_last_line_width,
         },
+        line_break_context,
         wrap_mode,
         word_break_mode,
-        line_break_mode,
         letter_spacing,
         scratch,
     )
@@ -7584,7 +7594,7 @@ fn plan_text_lines_without_soft_wrap<'a>(
     after_soft_wrap_width: Option<f32>,
     after_mandatory_break_width: Option<f32>,
     word_break_mode: WordBreakMode,
-    line_break_mode: LineBreakMode,
+    line_break_context: LineBreakContext,
     initial_line_advance: f32,
     tab_metrics: (f32, f32, f32),
     scratch: &'a mut TextLinePlanScratch,
@@ -7601,7 +7611,7 @@ fn plan_text_lines_without_soft_wrap<'a>(
         after_mandatory_break_width,
         TextWrapMode::NoWrap,
         word_break_mode,
-        line_break_mode,
+        line_break_context,
         scratch,
     )?;
     refresh_planned_tab_advances(text, lines, clusters, initial_line_advance, tab_metrics)?;
@@ -7617,7 +7627,7 @@ fn plan_text_lines_without_soft_wrap<'a>(
         after_mandatory_break_width,
         TextWrapMode::NoWrap,
         word_break_mode,
-        line_break_mode,
+        line_break_context,
         scratch,
     )
 }
@@ -10999,12 +11009,12 @@ mod tests {
     use unicode_segmentation::UnicodeSegmentation;
 
     use super::{
-        ClipContextCursor, InlineMetrics, LayoutError, LayoutOutput, MAX_CLIP_CONTEXT_DEPTH,
-        PaintItemKind, TextMeasurer, collect_cluster_metrics, collect_logical_visual_runs,
-        constrain_replaced_intrinsic_size, is_collapsible_whitespace, layout_document,
-        layout_document_with_images, layout_document_with_tab_refinement_limit, line_box_metrics,
-        normalize_planner_whitespace, plan_layout_text_lines, plan_text_lines_without_soft_wrap,
-        refresh_planned_tab_advances, same_inline_position,
+        ClipContextCursor, InlineMetrics, LayoutError, LayoutOutput, LineBreakContext,
+        MAX_CLIP_CONTEXT_DEPTH, PaintItemKind, TextMeasurer, collect_cluster_metrics,
+        collect_logical_visual_runs, constrain_replaced_intrinsic_size, is_collapsible_whitespace,
+        layout_document, layout_document_with_images, layout_document_with_tab_refinement_limit,
+        line_box_metrics, normalize_planner_whitespace, plan_layout_text_lines,
+        plan_text_lines_without_soft_wrap, refresh_planned_tab_advances, same_inline_position,
     };
     use acro_image::ImageResourcesBuilder;
 
@@ -15146,7 +15156,7 @@ mod tests {
             None,
             acro_text::TextWrapMode::WrapPreservedWhitespace,
             acro_text::WordBreakMode::Normal,
-            acro_text::LineBreakMode::Auto,
+            LineBreakContext::default(),
             &mut line_plan,
         )
         .unwrap();
@@ -15172,7 +15182,7 @@ mod tests {
             None,
             acro_text::TextWrapMode::WrapPreservedWhitespace,
             acro_text::WordBreakMode::Normal,
-            acro_text::LineBreakMode::Auto,
+            LineBreakContext::default(),
             &mut line_plan,
         )
         .unwrap();
@@ -15205,7 +15215,7 @@ mod tests {
             None,
             None,
             acro_text::WordBreakMode::Normal,
-            acro_text::LineBreakMode::Auto,
+            LineBreakContext::default(),
             0.0,
             (32.0, 16.0, 8.0),
             &mut line_plan,
@@ -15576,6 +15586,73 @@ mod tests {
         assert_eq!(
             placements_for("loose"),
             [('漢', 0.0), ('‐', 16.0), ('字', 32.0)]
+        );
+    }
+
+    #[test]
+    fn line_break_cjk_hyphen_like_rules_follow_inherited_writing_system() {
+        let document = parse(
+            "<section lang='zh'><div id='zh' style='width:8px;line-break:normal'>漢〜字</div></section><div id='ja' lang='ja' style='width:8px;line-break:normal'>漢゠字</div><div id='latin' lang='zh-Latn' style='width:8px;line-break:normal'>漢〜字</div><div id='strict' lang='ja' style='width:8px;line-break:strict'>漢〜字</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 120.0), &FixedMeasurer).unwrap();
+        let placements_for =
+            |element_id: &str, content: &str| {
+                let parent = node_with_id(&document, element_id);
+                let text_node = document
+                    .node_ids()
+                    .find(|&node| {
+                        document.node(node).is_some_and(|node| {
+                            node.parent() == Some(parent)
+                                && matches!(node.kind(), NodeKind::Text(text) if &**text == content)
+                        })
+                    })
+                    .expect("missing language-conditioned line-break text");
+                let fragments = layout
+                    .text
+                    .iter()
+                    .filter(|fragment| fragment.node == text_node)
+                    .collect::<Vec<_>>();
+                let first_y = fragments
+                    .iter()
+                    .map(|fragment| fragment.rect.origin.y)
+                    .min_by(f32::total_cmp)
+                    .expect("missing language-conditioned line-break fragments");
+                let mut placements = Vec::new();
+                for fragment in fragments {
+                    let source = layout.text_sources.source(fragment.source).unwrap();
+                    let start = fragment.range.start as usize;
+                    let end = start + fragment.range.len as usize;
+                    placements.extend(source[start..end].char_indices().map(
+                        |(offset, character)| {
+                            (start + offset, character, fragment.rect.origin.y - first_y)
+                        },
+                    ));
+                }
+                placements.sort_by_key(|(offset, _, _)| *offset);
+                placements
+                    .into_iter()
+                    .map(|(_, character, y)| (character, y))
+                    .collect::<Vec<_>>()
+            };
+
+        assert_eq!(
+            placements_for("zh", "漢〜字"),
+            [('漢', 0.0), ('〜', 16.0), ('字', 32.0)]
+        );
+        assert_eq!(
+            placements_for("ja", "漢゠字"),
+            [('漢', 0.0), ('゠', 16.0), ('字', 32.0)]
+        );
+        assert_eq!(
+            placements_for("latin", "漢〜字"),
+            [('漢', 0.0), ('〜', 0.0), ('字', 16.0)]
+        );
+        assert_eq!(
+            placements_for("strict", "漢〜字"),
+            [('漢', 0.0), ('〜', 0.0), ('字', 16.0)]
         );
     }
 
