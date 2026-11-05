@@ -5772,3 +5772,13 @@ Promise.resolve.call(Sub, 5).then(function (v) { log.push('res ' + v); });"#,
         )
     );
 }
+
+#[test]
+fn internal_promise_functions_have_length_and_name_own_properties() {
+    assert_eq!(
+        text(
+            "var out = []; new Promise(function (r, j) { out.push([r.length, r.name === '', Object.getOwnPropertyNames(r).join(), j.length, j.name === ''].join(',')); }); var w = Promise.withResolvers(); out.push([w.resolve.length, w.reject.length, Object.getOwnPropertyNames(w.resolve).join()].join(',')); out.join(' | ')"
+        ),
+        "1,true,length,name,1,true | 1,1,length,name"
+    );
+}

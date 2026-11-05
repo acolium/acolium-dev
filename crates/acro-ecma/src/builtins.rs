@@ -1059,7 +1059,7 @@ const _: () = {
 };
 
 /// The `length` of a built-in function, as ECMA-262 specifies it.
-fn native_length(native: Native) -> u8 {
+pub(crate) fn native_length(native: Native) -> u8 {
     match native {
         Native::DateNow
         | Native::DateGetTime

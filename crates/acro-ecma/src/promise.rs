@@ -104,6 +104,12 @@ impl Vm {
         let bound = self
             .heap
             .alloc_object(Value::object(function_proto), Kind::Bound { data: data.0 })?;
+        let length = Value::number(f64::from(crate::builtins::native_length(native)));
+        self.heap
+            .add_property_with(bound, names::LENGTH, length, ATTR_CONFIGURABLE)?;
+        let empty_name = self.alloc_string_value(JsStr::from_str_lossless(""))?;
+        self.heap
+            .add_property_with(bound, names::NAME, empty_name, ATTR_CONFIGURABLE)?;
         Ok(Value::object(bound))
     }
 
