@@ -4,10 +4,10 @@ Status 2026-11-05: staged engine on branch `acro-ecma/engine-2026-11`, proposed 
 
 ## Status 2026-11-05
 
-Measured on this branch against the pinned Test262 revision `d53ebc8b1931d9f1541e43d59650776e4b766248`. The `test/language` figures are at commit `47493f19`, and the built-in table is at `29576666`. The oracle is QuickJS-NG `6d46d07d04041b40f4f49eaa7fdebe44c314c699`, the same engine as `vendor/rquickjs`, and its pass count is taken on the same tests. A gap is the number of tests the oracle passes and acro-ecma does not.
+Measured on this branch against the pinned Test262 revision `d53ebc8b1931d9f1541e43d59650776e4b766248`. The `test/language` figures are at commit `7d1dd63f`, and the built-in table is at `29576666`. The oracle is QuickJS-NG `6d46d07d04041b40f4f49eaa7fdebe44c314c699`, the same engine as `vendor/rquickjs`, and its pass count is taken on the same tests. A gap is the number of tests the oracle passes and acro-ecma does not.
 
 - Six-subset gate (Boolean, switch, Math, Array, Object, String): 8,182 of 8,182 oracle passes, 0 regressions.
-- `test/language`: 23,726 tests, 817 skipped as module tests. The oracle passes 22,351 and acro-ecma passes 20,693, a gap of 1,662, measured at `47493f19` (from 1,730 at `29576666`). acro-ecma passes 4 tests the oracle does not.
+- `test/language`: 23,726 tests, 817 skipped as module tests. The oracle passes 22,351 and acro-ecma passes 20,703, a gap of 1,652, measured at `7d1dd63f` (from 1,662 at `47493f19` and 1,730 at `29576666`). acro-ecma passes 4 tests the oracle does not.
 - `test/built-ins`, measured one directory at a time:
 
 | Directory | acro-ecma | Oracle | Gap |
@@ -46,7 +46,7 @@ Known gaps, grouped by area. The language gaps are the ones the handover ranks b
 - Explicit resource management syntax: `using` and `await using` declarations (110 language tests) are not parsed. The `DisposableStack`, `AsyncDisposableStack` and `SuppressedError` built-ins are implemented.
 - Annex B.3.3 function hoisting: `{ function f() {} } f()` throws a ReferenceError where node returns the function.
 - Statement completion values: `47493f19` resets the completion at `if`, loops, `try` and `with`, and isolates `finally` blocks. One `cptn-*` test still fails, `statements/using/cptn-value.js`, because `using` is not parsed.
-- Loop heads: `for-in` and `for-of` head early errors, initialized `for-in` bindings, and the TDZ and fresh-binding cases in `for-in` heads. Roughly 98 `test/language` tests, counted by path.
+- Loop heads: `for-in` and `for-of` head early errors and the TDZ and fresh-binding cases in `for-in` heads. Roughly 96 `test/language` gaps have `for-in`, `for-of` or `statements/for/` in their path at `7d1dd63f`. Initialized `for-in` bindings and rest-element early errors are fixed (`d652eea9`, `7d1dd63f`).
 - Cover grammar early errors: `({ a = 1 })` and a duplicate `__proto__` are accepted outside a pattern.
 - Class private names: async generator private methods are unsupported, and `this?.#x` is rejected as unsupported syntax.
 - Compound assignment reference order: `12183fb1` and `04520b52` fixed the `with` and removed-name cases. No `compound-assignment` test in `test/language` fails at `47493f19`.

@@ -22,7 +22,7 @@ Read this with three things in mind:
 
 This section supersedes the one below it. Full QuickJS-NG substitution is still not reached: the language gap, the RegExp gap, the unmeasured throughput, peak heap and fuzzing gates, and the switch of `acro-script` all remain.
 
-Commits after `0246e38c`, in order, each with the crate tests green (284 at `29576666`, 286 at `47493f19`), clippy with `-D warnings`, `cargo fmt --check`, and the six-subset gate at 8,182 of 8,182 with 0 regressions:
+Commits after `0246e38c`, in order, each with the crate tests green (284 at `29576666`, 286 at `47493f19`, 287 at `7d1dd63f`), clippy with `-D warnings`, `cargo fmt --check`, and the six-subset gate at 8,182 of 8,182 with 0 regressions:
 
 - `f4b38921` compiler: methods and accessors are marked in compiled code, so they are not constructors and have no lazy `prototype`. A generator method keeps its `prototype`.
 - `b21d6540` compiler: a keyed read on a nullish base throws before the key is converted. A compound assignment or update on a keyed member converts the key once, through a new `ToKey` instruction.
@@ -32,20 +32,23 @@ Commits after `0246e38c`, in order, each with the crate tests green (284 at `295
 - `29576666` compiler: `super` in an object-literal method searches from the literal's prototype. The parser unit test that asserted this was unsupported is updated; the other unsupported forms it asserts remain.
 - `5497e2f7` compiler: `super` property assignment, update and delete. The compiler emits a `SetSuper` instruction that writes through the home object's prototype with the current `this`, and `ThrowSuperReference` for `delete super.x`. The parser test that asserted these forms were unsupported is updated.
 - `47493f19` compiler: completion values reset at `if`, loops, `try` and `with`, and a `finally` block is compiled without the completion register, so its own values never become the statement's completion.
+- `01e48803` docs: the status note and handover at `47493f19`, with the super and completion-value batches.
+- `d652eea9` parser: a rest element in an assignment pattern takes no initializer, an object rest element takes a simple target, and an initialized `for-in` binding is an early SyntaxError unless it is a sloppy `var` with a plain name (Annex B, still unsupported). The parser unit test `rest_elements_and_for_in_initializers_are_early_errors` covers these forms.
+- `7d1dd63f` parser: the array and object literals record a rest element followed by a comma, in an `Expr::Array` and `Expr::Object` flag, so assignment-pattern conversion rejects it. The expression forms still parse and run. This is the only AST change in the batch.
 
-Measured at `47493f19`: language 20,693 of 22,351, a gap of 1,662 (from 1,730 at `29576666`, and 1,883 at `3fc1e511`). The built-in figures below are from `29576666`, not re-measured: Function 488 of 495, TypedArrayConstructors 634 of 662, TypedArray 1,254 of 1,316, ThrowTypeError 12 of 13; Proxy, Reflect, Object, Array, WeakMap, JSON, Promise, Iterator and Date have no gap; Map 1, Set 2, BigInt 1, Atomics 1.
+Measured at `7d1dd63f`: language 20,703 of 22,351, a gap of 1,652 (from 1,662 at `47493f19`, 1,730 at `29576666`, and 1,883 at `3fc1e511`). The full run is `test/language` with no subset flags, 23,726 tests and 817 module tests skipped. The built-in figures below are from `29576666`, not re-measured: Function 488 of 495, TypedArrayConstructors 634 of 662, TypedArray 1,254 of 1,316, ThrowTypeError 12 of 13; Proxy, Reflect, Object, Array, WeakMap, JSON, Promise, Iterator and Date have no gap; Map 1, Set 2, BigInt 1, Atomics 1.
 
 Remaining language gaps by cause, from the measured ledger:
 
 - Modules and dynamic `import()`: about 531 tests. Needs a module loader.
 - Direct `eval`: about 177 tests. Needs scope access from `eval`. Of the 54 gaps whose message is a `super`, `new.target` or private-name rejection, 50 are direct-eval tests.
-- `using` and `await using`: 112 tests by path at `47493f19`. Needs parsing and desugaring to try and finally with an internal dispose instruction.
+- `using` and `await using`: 113 tests by path at `7d1dd63f`. Needs parsing and desugaring to try and finally with an internal dispose instruction.
 - Completion values: `47493f19` implements them. One test still fails, `statements/using/cptn-value.js`, because `using` is not parsed.
 - Early errors: about 180 tests expect a SyntaxError that the parser does not raise, for example in class bodies and for-of heads. Counted at `29576666`, not recounted.
-- Class directories: 234 gaps by path at `47493f19`, with `super` and private-name syntax in direct eval and some early errors.
-- Loop heads: 98 tests by path at `47493f19`. The TDZ and fresh-binding cases in `for-in` heads, and `for-in` and `for-of` head early errors.
+- Class directories: 264 gaps whose path contains `class` at `7d1dd63f`, with `super` and private-name syntax in direct eval and some early errors.
+- Loop heads: 96 tests by path at `7d1dd63f`. The TDZ and fresh-binding cases in `for-in` heads, and `for-in` and `for-of` head early errors.
 
-Next bounded target, in order: (1) the loop-head early errors and TDZ in `for-in` and `for-of` heads (about 98 tests, mostly parser and compiler work); (2) `using` and `await using` parsing and desugaring (112 tests, including the one remaining completion test); (3) the class-element early errors, after splitting out the direct-eval share, which needs scope access. Invariants to keep: safe Rust only in engine crates; `vendor/rquickjs` stays a dev-dependency; the six-subset gate stays at 0 regressions with the same `--subset` flags; one concern per commit; background jobs must not run `git commit`; no hosted CI without explicit instruction.
+Next bounded target, in order: (1) RegExp, the 733 built-in tests, which have not been analysed by cause and are part of the stop condition; (2) the remaining loop-head early errors and the TDZ in `for-in` heads (about 96 tests); (3) `using` and `await using` parsing and desugaring (113 tests, including the one remaining completion test). The class-element early errors come after the direct-eval share is split out, since direct eval needs scope access. Invariants to keep: safe Rust only in engine crates; `vendor/rquickjs` stays a dev-dependency; the six-subset gate stays at 0 regressions with the same `--subset` flags; one concern per commit; background jobs must not run `git commit`; no hosted CI without explicit instruction.
 
 ## Second newest handover for `acro-ecma/engine-2026-11` — 2026-11-05, after the second handover
 
