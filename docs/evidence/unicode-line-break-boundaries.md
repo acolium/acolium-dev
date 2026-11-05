@@ -270,6 +270,60 @@ Benchmark command run at the pre-change and after-change heads:
 CARGO_NET_OFFLINE=true cargo bench -p acro-text --bench line_planner
 ```
 
+## CSS Text line-break loose prefix opportunities
+
+CSS Text Level 3 §5.2 allows breaks after characters with Unicode line-break class PR and East
+Asian Width A, F or W when the writing system is Chinese or Japanese. The implementation uses the
+Unicode 15.0 line-break data pinned by unicode-linebreak 0.1.5 and the matching Unicode 15.0
+EastAsianWidth.txt property data. Scanning the pinned PR code points and intersecting the official
+width values yields these nine eligible characters:
+
+| Character | Code point | UAX #14 | East Asian Width | Unicode baseline after character |
+| --- | --- | --- | --- | --- |
+| ¤ | U+00A4 | PR | A | Forbidden |
+| ± | U+00B1 | PR | A | Forbidden |
+| € | U+20AC | PR | A | Forbidden |
+| № | U+2116 | PR | A | Forbidden |
+| ﹩ | U+FE69 | PR | W | Forbidden |
+| ＄ | U+FF04 | PR | F | Forbidden |
+| ￡ | U+FFE1 | PR | F | Forbidden |
+| ￥ | U+FFE5 | PR | F | Forbidden |
+| ￦ | U+FFE6 | PR | F | Forbidden |
+
+Four negative PR controls are outside the CSS width set: $ U+0024, £ U+00A3 and ¥ U+00A5 have
+East Asian Width Na, while ₩ U+20A9 has width H. Each remains without an added break after the
+character. Planner tests also verify that the Unicode baseline is unchanged in unknown writing
+systems and in auto/normal/strict modes, that following NBSP/WJ/ZWJ characters suppress the added
+boundary, and that a supplied shaping cluster cannot be split. The layout fixture places 漢＄
+together on the first line only for Japanese loose mode; unknown language, auto, normal and strict
+retain the baseline placement.
+
+The matched benchmark ran on MacBookPro18,3, macOS 14.7.1 (Darwin 23.6.0), arm64, Rust 1.95.0, in
+the optimized Cargo bench profile. It used seven samples, 24 iterations for 4 KiB and 2 for 64 KiB,
+with the same repeated fixture containing all nine eligible and four negative PR characters.
+Line counts and scratch capacities were identical before and after. The CJK loose path costs more
+in this prefix-dense synthetic fixture, while the unknown-writing-system control is stable. This
+is a targeted regression signal, not a page-latency or general performance claim.
+
+| Context | Source bytes | Before median µs | After median µs | Lines before/after | Retained scratch bytes before/after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CJK loose | 4,098 | 189.005 | 222.701 | 30 / 30 | 37,376 / 37,376 |
+| Unknown loose | 4,098 | 186.830 | 186.901 | 30 / 30 | 37,376 / 37,376 |
+| CJK loose | 65,536 | 3,708.750 | 4,431.500 | 480 / 480 | 597,736 / 597,736 |
+| Unknown loose | 65,536 | 3,624.625 | 3,622.271 | 480 / 480 | 597,736 / 597,736 |
+
+Benchmark command: CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.95.0 bench -p acro-text
+--bench line_planner.
+
+The benchmark measures the line planner with deterministic scalar advances. It does not measure
+system shaping, allocations beyond retained scratch capacity, allocator/RSS, or application
+latency. The rule adds a per-grapheme candidate check for CJK loose; reconsider its cost if broader
+performance evidence shows it matters on representative documents.
+
+Property references: [CSS Text Level 3 §5.2](https://www.w3.org/TR/css-text-3/#line-break-property),
+[Unicode 15.0 EastAsianWidth.txt](https://www.unicode.org/Public/15.0.0/ucd/EastAsianWidth.txt),
+and [Unicode 15.0 LineBreak.txt](https://www.unicode.org/Public/15.0.0/ucd/LineBreak.txt).
+
 ## Correctness verification
 
 The final Stage 4 source passed:

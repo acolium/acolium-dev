@@ -16386,6 +16386,79 @@ mod tests {
     }
 
     #[test]
+    fn line_break_loose_allows_wrapping_after_east_asian_width_prefixes() {
+        fn placements_for(
+            document: &super::Document,
+            layout: &super::LayoutOutput,
+            element_id: &str,
+        ) -> Vec<(char, f32)> {
+            let parent = node_with_id(document, element_id);
+            let text_node = document
+                .node_ids()
+                .find(|&node| {
+                    let Some(candidate) = document.node(node) else {
+                        return false;
+                    };
+                    candidate.parent() == Some(parent)
+                        && matches!(candidate.kind(), NodeKind::Text(text) if &**text == "漢＄字")
+                })
+                .expect("missing East Asian prefix text");
+            let fragments = layout
+                .text
+                .iter()
+                .filter(|fragment| fragment.node == text_node)
+                .collect::<Vec<_>>();
+            let first_y = fragments
+                .iter()
+                .map(|fragment| fragment.rect.origin.y)
+                .min_by(f32::total_cmp)
+                .expect("missing East Asian prefix fragments");
+            let mut placements = Vec::new();
+            for fragment in fragments {
+                let source = layout.text_sources.source(fragment.source).unwrap();
+                let start = fragment.range.start as usize;
+                let end = start + fragment.range.len as usize;
+                placements.extend(
+                    source[start..end]
+                        .char_indices()
+                        .map(|(offset, character)| {
+                            (start + offset, character, fragment.rect.origin.y - first_y)
+                        }),
+                );
+            }
+            placements.sort_by_key(|(offset, _, _)| *offset);
+            placements
+                .into_iter()
+                .map(|(_, character, y)| (character, y))
+                .collect()
+        }
+
+        let document = parse(
+            "<div id='auto' lang='ja' style='width:16px'>漢＄字</div><div id='loose' lang='ja' style='width:16px;line-break:loose'>漢＄字</div><div id='latin' lang='ja-Latn' style='width:16px;line-break:loose'>漢＄字</div><div id='normal' lang='ja' style='width:16px;line-break:normal'>漢＄字</div><div id='strict' lang='ja' style='width:16px;line-break:strict'>漢＄字</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 160.0), &FixedMeasurer).unwrap();
+
+        assert_eq!(
+            placements_for(&document, &layout, "auto"),
+            [('漢', 0.0), ('＄', 16.0), ('字', 16.0)]
+        );
+        assert_eq!(
+            placements_for(&document, &layout, "loose"),
+            [('漢', 0.0), ('＄', 0.0), ('字', 16.0)]
+        );
+        for element_id in ["latin", "normal", "strict"] {
+            assert_eq!(
+                placements_for(&document, &layout, element_id),
+                [('漢', 0.0), ('＄', 16.0), ('字', 16.0)],
+                "{element_id} must retain the Unicode baseline"
+            );
+        }
+    }
+
+    #[test]
     fn line_break_anywhere_keeps_split_graphemes_together_across_inline_nodes() {
         let document = parse(
             "<div id='split' style='width:8px;line-break:anywhere'>a<span id='first-mark'>\u{301}</span><span id='second-mark'>\u{302}</span>b</div>",
