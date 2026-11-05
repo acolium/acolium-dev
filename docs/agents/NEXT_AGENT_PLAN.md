@@ -2,47 +2,43 @@
 
 ## Repository state
 
-- Branch: codex/product-readiness-css-js-2026-10-23; stay on this branch.
-- Current source head: 0d70ead7a82b06da39df4cb4a17440d6de970e45, reviewed by GPT-6 Luna High and accepted with no findings. Review was static and did not run tests. The preceding Final_Sigma regression is d6e5209766289adbdcef652161e91595d22a5ea1.
-- Preserve the existing user change in .gitignore and untracked latest_code_20261030a.zip and reference/. .github/workflows/ is absent. Do not push or open a PR without authorization.
-- The prior active handover is preserved in [NEXT_AGENT_PLAN.archive.md](NEXT_AGENT_PLAN.archive.md#superseded-active-handover-snapshot-2026-11-05-before-line-break-loose-support).
+- Stay on branch `codex/product-readiness-css-js-2026-10-23`. Current HEAD is the docs-only handover commit; the source tree is at parent `14e2e83ff8555aa508ce0a2934a73b99a7b03947`, whose parent `1ae473e99e9d5c942093adc3fc47293102f2dbaf` is the CJK line-break source commit. GPT-6 Luna High statically accepted both source exact SHAs; reviewers did not run tests.
+- The requested commit `1f053dc985636e457e49e3639caa1a5738faa5fe` was read earlier in this thread. This branch's broader CSS 3.0, ES2026 JavaScript and user-interactivity readiness goal remains active.
+- Preserve the user-modified `.gitignore`, untracked `latest_code_20261030a.zip` and `reference/`. `.github/workflows/` remains absent. Do not push or open a PR.
+- The pre-change handover is archived in [NEXT_AGENT_PLAN.archive.md](NEXT_AGENT_PLAN.archive.md#superseded-active-handover-snapshot-2026-11-05-before-cjk-language-conditioned-line-breaking).
 
 ## Third-party review disposition
 
-1. Focus changes now use bounded FIFO queues in production [owner_focus.rs](../../crates/acro-platform-macos/src/owner_focus.rs). Mixed window, pointer, radio and keyboard producers, saturation, stale/reordered results and deactivation while pending have deterministic tests.
-2. merge_case_expansion_clusters in [acro-layout](../../crates/acro-layout/src/lib.rs) uses original-text shaping when transformed shaped ranges are empty or unmappable. Empty, malformed, mid-scalar, out-of-range and ligature-shaped cases are covered.
-3. The public TextTransform enum stays compatible. TextTransformComponents in [acro-style](../../crates/acro-style/src/lib.rs) composes case, width and kana without a variant for each combination; lowercase/full-size-kana is included.
-4. The 16 MiB rendered-resource cap has deterministic identity fallback and a bounded transform_budget_fallback_count diagnostic in [acro-text](../../crates/acro-text/src/lib.rs).
-5. Final_Sigma context crosses adjacent inline DOM text nodes within DocumentLimits. The documented block/flex, br and replaced-inline boundaries are a narrow subset. Split/joined and pre-line cases are covered.
-6. Collapsed-gap adjacency in [acro-layout](../../crates/acro-layout/src/lib.rs) uses numeric f32 equality; signed zero merges and a one-ULP difference stays separate in deterministic tests.
-7. The intermittent pointer-focus test failure was a worker-shutdown race. A FIFO dispatch-result barrier fixes it; rerun history is below and in the archive.
-8. Superseded handovers are archived with provenance; the active plan is concise and its links were checked.
-9. Focus/input queue ownership and tests were extracted from the 38k-line demo; see [interactive_demo.rs](../../crates/acro-platform-macos/examples/interactive_demo.rs).
-10. Native acceptance is partial. The preview built from this source head is visually reachable through CUA, but its accessibility tree exposes only the host window/menu and the pointer action returns -10005 noWindowsAvailable. Simulated Shift+Tab focused the input, direct typeText did not enter text, paste inserted “UI probe”, and Tab+Return reset the fixture input. Physical input, VoiceOver, outbound copy and IME remain unverified; Windows/Linux runtime acceptance is unavailable. See [native acceptance evidence](../evidence/native-accessibility.md).
+1. The single focus-transition slot is replaced by bounded FIFO `OwnerFocusQueue` logic in [`owner_focus.rs`](../../crates/acro-platform-macos/src/owner_focus.rs). Mixed producers, stale/reordered results, saturation, deferred input and deactivation while pending have deterministic coverage.
+2. `merge_case_expansion_clusters` falls back to original-source shaping for unmappable ranges; empty, malformed, mid-scalar, out-of-range and ligature-shaped cases are covered in [`acro-layout`](../../crates/acro-layout/src/lib.rs).
+3. The public `TextTransform` enum remains compatible. `TextTransformComponents` composes case, width and kana operations without a variant per combination; lowercase/full-size-kana is covered.
+4. The 16 MiB rendered-resource cap uses deterministic identity fallback and exposes a bounded `transform_budget_fallback_count()` diagnostic.
+5. Final_Sigma scans cross adjacent inline DOM text nodes within document limits. Block/flex, `<br>` and replaced-inline reset boundaries remain the documented narrow subset with regression coverage.
+6. Collapsed-gap adjacency uses numeric `f32` equality; signed zero merges and a one-ULP difference remains separate.
+7. The intermittent pointer-focus test's shutdown race is addressed by a test-only dispatch-result completion barrier. All current full-suite executions passed that test; the complete rerun ledger is archived below.
+8. Superseded handovers and rerun histories are archived; this active handover is concise and links were checked.
+9. Focus/input queue ownership and tests are extracted to production `owner_focus.rs`; the 38k-line example keeps event orchestration.
+10. Native acceptance is partial. The running preview was visually reachable and simulated Tab/Return reached the fixture, but it was an older bundle built from source head `0d70ead7`, not current HEAD. Its AX tree exposed only the host window/menu; pointer input returned `-10005 noWindowsAvailable`. Physical input, current-source UI behavior, VoiceOver/document AX actions, outbound clipboard, IME and Windows/Linux runtime remain unverified. See [native accessibility evidence](../evidence/native-accessibility.md).
 
-## Verification and observations
+## This work batch
 
-- On source head 0d70ead7, the full local gate passed: workspace check, unit/doc tests, examples, strict Clippy and the no-hosted-CI guard. It included 304/304 interactive_demo tests and 2/2 native_render tests; one live HTTPS test was ignored. The named pointer-focus test passed in that suite and in a separate current-source 1/1 run.
-- The full pointer-focus rerun ledger records the pre-fix iteration-4 shutdown failure, 50/50 post-fix stress pass, later focused reruns, complete example-suite passes, current-source 1/1 pass, and attempts that selected zero tests or had no captured result. See [the rerun ledger](NEXT_AGENT_PLAN.archive.md#focus-test-rerun-ledger).
-- The optimized reused-scratch line-planner benchmark characterized auto/loose at 135.319/266.141 µs for 4 KiB and 2,685.521/4,571.688 µs for 64 KiB on a punctuation-rich fixture with no loose-only boundary. This measures classification overhead, not dense loose wrapping or page latency; no general performance claim follows.
-- The source-tree render smoke matched its trace fixtures. Native render smoke passed ten pixel baselines and probes with tracked evidence unchanged. The ad-hoc preview bundle built and validated.
-- Focused pointer click was attempted on the running preview and failed with noWindowsAvailable. CUA did show the rebuilt fixture. The AX snapshot lists only the host window and menu; UI evidence is simulated and does not establish physical-device or VoiceOver acceptance.
-- Exact-SHA review accepted 0d70ead7 with no actionable findings; it was static. No full CSS 3.0, ES2026, cross-platform, native accessibility or production-browser readiness claim is supported.
+- `1ae473e99e9d5c942093adc3fc47293102f2dbaf` adds a bounded CSS Text Level 3 `line-break` subset for U+301C and U+30A0, conditioned on `normal|loose|strict` and inherited language/script context. It preserves the existing public planner API, uses a bounded `NodeId` style sidecar, validates supported extension structure and duplicate extension singletons, and documents the classifier's limits. The feature is not full CSS Text conformance; opportunities spanning adjacent DOM text nodes remain unsupported. The source SHA received an accepted static review.
+- `14e2e83ff8555aa508ce0a2934a73b99a7b03947` changes the Enter activation test to use the shared ordered page-update consumer. Its exact-SHA static review was accepted. The failure was separate from the pointer-focus test.
+- The preview CUA observations reused the older `0d70ead7` bundle and do not verify runtime behavior at current HEAD.
 
-## Before/after and remaining limits
+## Verification
 
-The single transition slot and stale-resend path are replaced by bounded FIFO ownership and correlation tests. The intermittent focus failure now waits for the worker’s dispatch result before shutdown. Invalid transformed shaper ranges retain a safe original-text path. Transform composition preserves the public enum. Final_Sigma scans are bounded across adjacent inline text nodes, with documented reset boundaries. The cap fallback remains deterministic and now exposes a bounded diagnostic.
+- Final source gate, exit 0: `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER="$PWD/scripts/macos-gpu-test-runner.sh" ./scripts/check-local.sh`. Workspace checks, tests/doctests, strict all-target Clippy and the no-hosted-CI guard passed. Notable counts: `acro-style` 404/404, `acro-layout` 319/319, `acro-text` 84/84, macOS library 69 passed/1 live-HTTPS test ignored, `interactive_demo` 304/304 and `native_render` 2/2.
+- Focused `line_break_writing_system_follows_bounded_language_and_script_subtags` passed after adding incomplete/malformed extension, duplicate-singleton and private-use regressions. The first parser correction had one failed focused run for a valid private-use tag; the state bug was corrected before the passing run.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/render-smoke.sh` matched trace fixtures. `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/native-render-smoke.sh` passed ten visual baselines, zoomed overlay and block-scroll/single-axis clip probes; tracked evidence was unchanged.
+- `cargo +1.95.0 fmt --all -- --check`, `git diff --check` and `./scripts/assert-no-ci.sh` passed. The final handover/evidence edits are documentation-only; recheck Markdown links and whitespace before the docs commit.
+- `cargo bench -p acro-text --bench line_planner --offline` characterized the explicit CJK planner path: 4,098 bytes/1,366 clusters measured 209.073 µs (CJK) versus 98.851 µs (unknown), both 29 lines; 65,538 bytes/21,846 clusters measured 4,248.562 versus 2,125.500 µs, with 456 versus 460 lines. These are synthetic classification-cost observations without a matched before-state; make no performance claim.
+- The pointer-focus test passed in five full `interactive_demo` suites in this work batch, plus one separate focused 1/1 rerun. The earlier failure and each full-suite attempt are recorded in [the archive ledger](NEXT_AGENT_PLAN.archive.md#focus-test-rerun-continuation-2026-11-05-readiness-review).
 
-The CUA app was reachable visually after packaging, but pointer operations and document-level accessibility inspection were not available. Text typing through the automation API failed; paste and keyboard navigation/reset succeeded. Native render capture is separate from native input acceptance. No accessibility performance benchmark was run. The line-planner timings above are workload characterization only.
+## Remaining limits and next bounded target
 
-## Stop reason and next bounded target
+The line-break implementation covers only two language-sensitive characters from the CSS Text Level 3 rule set. Its 2026 Candidate Recommendation Draft marks writing-system-specific adjustments at risk; the planner still uses a Unicode 15.0 baseline and this slice has no comparative performance evidence. The bounded language classifier does not validate all BCP 47 ordering, registry membership or every uniqueness rule. Do not describe the feature as complete CSS Text support.
 
-All ten review items have been reconciled against the current source. Item 10 remains only partially verified because the local CUA pointer and document accessibility surfaces are unavailable. Continue the broader CSS 3.0, ES2026 JavaScript and user-interactivity readiness goal.
+Next target: audit CSS Text Level 3 `hyphens` and establish a deterministic `hyphens: none|manual` slice for explicit U+00AD opportunities only. The specification says `none` suppresses explicit hyphenation opportunities while `manual` honors them; automatic dictionary hyphenation requires language-specific resources and remains out of scope. First prove how the existing planner, shaping, line fragments and selection/copy path treat U+00AD. Only implement the slice if a taken break can show the conditional hyphen without mutating source text, copy order, ranges or shaping-cluster atomicity. Add width-boundary and no-break regressions; keep `auto` unsupported unless a suitable bounded language resource is available. See [CSS Text Level 3 hyphenation](https://www.w3.org/TR/css-text-3/#hyphenation).
 
-Next bounded source target: audit CSS Text Level 3 language-sensitive punctuation tailoring for line-break normal/strict, whose current implementation uses the Unicode 15.0 default baseline. Select one normative prohibition with an explicit language condition, add planner and layout regressions, then implement only that case while preserving auto/loose output, mandatory breaks, grapheme/shaping-cluster atomicity, source ranges and bounded scratch. Verify the rule in [CSS Text Level 3](https://www.w3.org/TR/css-text-3/#line-break-property) before coding, run the relevant tests and full local gate, and benchmark the planner if its hot path changes. Stop at the tested subset; do not claim full CSS Text conformance. Retry native UI acceptance when CUA exposes pointer and document AX surfaces.
-
-## Invariants
-
-- Keep queues, Unicode context, resource growth and layout scratch bounded and deterministic. Preserve original source ranges/copy order, shaping clusters and the public TextTransform API.
-- Review every exact commit SHA with GPT-6 Luna High before creating the next commit. Keep .github/workflows/ absent. Do not push or open a PR without authorization.
-- Preserve .gitignore, latest_code_20261030a.zip and reference/. Keep the broader readiness goal active and do not claim completion without standards, runtime, cross-platform and performance evidence.
+Keep queues, text context and retained resources bounded; preserve existing source ranges, public APIs and deterministic output. Review every exact commit SHA with GPT-6 Luna High before creating the next commit. Keep the broader readiness goal active and do not claim full CSS 3.0, ES2026, native accessibility, cross-platform or production-browser readiness without evidence.
