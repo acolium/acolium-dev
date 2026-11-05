@@ -2101,22 +2101,35 @@ impl Vm {
                     let finished = tri!(self.reg(base, done)) == Value::TRUE;
                     acc = Value::UNDEFINED;
                     if !finished {
+                        // A step that throws leaves the iterator done, so it is not closed.
+                        tri!(self.set_reg(base, done, Value::TRUE));
                         let iterator_value = tri!(self.reg(base, iterator));
-                        match tri!(self.iterator_step(iterator_value)) {
-                            Some(value) => acc = value,
-                            None => tri!(self.set_reg(base, done, Value::TRUE)),
+                        if let Some(value) = tri!(self.iterator_step(iterator_value)) {
+                            acc = value;
+                            tri!(self.set_reg(base, done, Value::FALSE));
                         }
                     }
+                }
+                Instr::IteratorClose { iterator } => {
+                    save_pc!();
+                    let iterator = tri!(self.reg(base, iterator));
+                    tri!(self.iterator_close(iterator));
+                }
+                Instr::IteratorCloseQuietly { iterator } => {
+                    save_pc!();
+                    let iterator = tri!(self.reg(base, iterator));
+                    tri!(self.iterator_close_quietly(iterator));
                 }
                 Instr::ArrayPatternRest { iterator, done } => {
                     save_pc!();
                     let mut values = Vec::new();
                     if tri!(self.reg(base, done)) != Value::TRUE {
+                        // Marked done first, so a step that throws is not closed.
+                        tri!(self.set_reg(base, done, Value::TRUE));
                         let iterator_value = tri!(self.reg(base, iterator));
                         while let Some(value) = tri!(self.iterator_step(iterator_value)) {
                             values.push(value);
                         }
-                        tri!(self.set_reg(base, done, Value::TRUE));
                     }
                     acc = tri!(crate::builtins::array_of_values(self, &values));
                 }

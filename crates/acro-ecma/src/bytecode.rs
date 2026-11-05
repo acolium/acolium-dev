@@ -191,6 +191,16 @@ pub enum Instr {
     Yield,
     /// Converts the accumulator to a string, as a template substitution does.
     ToStringValue,
+    /// Closes the iterator in the register after a destructuring pattern ends before the iterator
+    /// is done: calls its `return` method, if it has one, and requires an object result.
+    IteratorClose {
+        iterator: Reg,
+    },
+    /// Closes the iterator in the register for a throw completion: a `return` method that throws
+    /// is ignored, so the exception that began the close propagates.
+    IteratorCloseQuietly {
+        iterator: Reg,
+    },
     /// One step of an array pattern: the next value of the iterator, or undefined once it is done.
     /// `done` records that the iterator has finished.
     ArrayPatternStep {

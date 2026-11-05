@@ -723,10 +723,13 @@ impl Compiler<'_> {
             Pattern::Array(elements, rest) => {
                 let iterator = self.temp(pos)?;
                 let done = self.temp(pos)?;
+                let env_reg = self.temp(pos)?;
+                self.emit(Instr::GetEnv(env_reg));
                 self.emit(Instr::GetIterator);
                 self.emit(Instr::Star(iterator));
                 self.emit(Instr::LdaFalse);
                 self.emit(Instr::Star(done));
+                let start = self.pc();
                 for element in elements {
                     self.emit(Instr::ArrayPatternStep { iterator, done });
                     if let Some(element) = element {
@@ -737,7 +740,32 @@ impl Compiler<'_> {
                     self.emit(Instr::ArrayPatternRest { iterator, done });
                     self.bind_pattern_mode(rest, pos, initialize)?;
                 }
-                self.release(done);
+                let end = self.pc();
+                // Leaving the pattern with the iterator not done closes it.
+                self.emit(Instr::Ldar(done));
+                let skip = self.emit(Instr::JumpIfTrue(0));
+                self.emit(Instr::IteratorClose { iterator });
+                let normal = self.emit(Instr::Jump(0));
+                // An exception from the elements closes the iterator too, and rethrows.
+                let target = self.pc();
+                let exception = self.temp(pos)?;
+                self.emit(Instr::Star(exception));
+                self.emit(Instr::Ldar(done));
+                let rethrow = self.emit(Instr::JumpIfTrue(0));
+                self.emit(Instr::IteratorCloseQuietly { iterator });
+                let rethrow_pc = self.pc();
+                self.patch(rethrow, rethrow_pc);
+                self.emit(Instr::Ldar(exception));
+                self.emit(Instr::Throw);
+                let after = self.pc();
+                self.patch(skip, after);
+                self.patch(normal, after);
+                self.f().handlers.push(Handler {
+                    start,
+                    end,
+                    target,
+                    env_reg,
+                });
                 self.release(iterator);
                 Ok(())
             }
@@ -1034,6 +1062,15 @@ impl Compiler<'_> {
         }
     }
 
+    /// Starts the jump context of a `for`-`of` loop, which records the iterator that a jump out of
+    /// the loop closes, and the flag that marks the close as begun.
+    fn push_iterator_context(&mut self, iterator: Reg, closing: Reg) {
+        self.push_jump_context(true);
+        if let Some(context) = self.f().jumps.last_mut() {
+            context.iterator = Some((iterator, closing));
+        }
+    }
+
     fn push_jump_context(&mut self, is_loop: bool) {
         self.push_context(is_loop, false);
     }
@@ -1048,6 +1085,7 @@ impl Compiler<'_> {
             is_switch,
             breaks: Vec::new(),
             continues: Vec::new(),
+            iterator: None,
             open_envs,
         });
     }
@@ -1065,8 +1103,7 @@ impl Compiler<'_> {
     }
 
     fn jump_out(&mut self, label: Option<&Name>, is_break: bool, pos: Pos) -> CResult<()> {
-        let state = self.f();
-        let index = state.jumps.iter().rposition(|context| match label {
+        let index = self.f().jumps.iter().rposition(|context| match label {
             Some(label) => context.labels.contains(label) && (is_break || context.is_loop),
             None => context.is_loop || (is_break && context.is_switch),
         });
@@ -1074,12 +1111,12 @@ impl Compiler<'_> {
             return Err(syntax("illegal break or continue target", pos));
         };
         // A target that opened before the innermost `try` leaves its `finally` block, which runs
-        // first.
-        if state
-            .finallies
-            .last()
-            .is_some_and(|context| index < context.jump_depth)
-        {
+        // first. The loops inside that `try` close now, and the rest close when the jump is
+        // replayed after the block.
+        let boundary = self.f().finallies.last().map(|context| context.jump_depth);
+        if let Some(boundary) = boundary.filter(|boundary| index < *boundary) {
+            let loops = self.exited_loops(index, is_break, boundary);
+            self.close_loops(&loops);
             let escape = Escape::Jump {
                 label: label.cloned(),
                 is_break,
@@ -1087,7 +1124,9 @@ impl Compiler<'_> {
             };
             return self.leave_through_finally(escape);
         }
-        let pops = state.open_envs - state.jumps[index].open_envs;
+        let loops = self.exited_loops(index, is_break, 0);
+        self.close_loops(&loops);
+        let pops = self.f().open_envs - self.f().jumps[index].open_envs;
         for _ in 0..pops {
             self.emit(Instr::PopEnv);
         }
@@ -1099,6 +1138,40 @@ impl Compiler<'_> {
             context.continues.push(at);
         }
         Ok(())
+    }
+
+    /// The iterators of the `for`-`of` loops that a jump to the context at `index` leaves, from
+    /// context `from` outward, innermost first. A `break` also leaves the loop it targets.
+    fn exited_loops(&mut self, index: usize, is_break: bool, from: usize) -> Vec<(Reg, Reg)> {
+        let jumps = &self.f().jumps;
+        let mut targets: Vec<usize> = ((index + 1)..jumps.len()).rev().collect();
+        if is_break {
+            targets.push(index);
+        }
+        targets
+            .into_iter()
+            .filter(|&target| target >= from)
+            .filter_map(|target| jumps[target].iterator)
+            .collect()
+    }
+
+    /// The iterators of every `for`-`of` loop at context `from` or outward, innermost first.
+    fn loops_from(&mut self, from: usize) -> Vec<(Reg, Reg)> {
+        let jumps = &self.f().jumps;
+        (from..jumps.len())
+            .rev()
+            .filter_map(|target| jumps[target].iterator)
+            .collect()
+    }
+
+    /// Closes the iterators of the loops that a jump leaves, innermost first. Each loop's flag is
+    /// set first, so its handler does not close the iterator again when `return` throws.
+    fn close_loops(&mut self, loops: &[(Reg, Reg)]) {
+        for &(iterator, closing) in loops {
+            self.emit(Instr::LdaTrue);
+            self.emit(Instr::Star(closing));
+            self.emit(Instr::IteratorClose { iterator });
+        }
     }
 
     /// `for (target in object)`. The keys are snapshotted when the loop starts, and a key that
@@ -1116,6 +1189,16 @@ impl Compiler<'_> {
         });
         let state = self.temp(ORIGIN)?;
         self.emit(Instr::Star(state));
+        // A `for`-`of` loop closes its iterator when it exits early. The flag records that a close
+        // has begun, so that its handler does not close the iterator again.
+        let closing = if node.of && !node.is_await {
+            let closing = self.temp(ORIGIN)?;
+            self.emit(Instr::LdaFalse);
+            self.emit(Instr::Star(closing));
+            Some(closing)
+        } else {
+            None
+        };
         // A `for await` loop reads its `next` method once, as GetIterator does, and calls it
         // through a window whose first slot is the iterator.
         let await_next = if node.is_await {
@@ -1160,6 +1243,15 @@ impl Compiler<'_> {
         if scoped {
             self.open_scope(decls, ORIGIN)?;
         }
+        // The body's handler restores the loop's environment, which is the one in place here.
+        let env_reg = match closing {
+            Some(_) => {
+                let env_reg = self.temp(ORIGIN)?;
+                self.emit(Instr::GetEnv(env_reg));
+                Some(env_reg)
+            }
+            None => None,
+        };
         let start = self.pc();
         let exit = if let Some((next, window)) = await_next {
             self.emit(Instr::Ldar(state));
@@ -1179,11 +1271,39 @@ impl Compiler<'_> {
         } else {
             self.emit(Instr::ForInNext { state, exit: 0 })
         };
+        let region_start = self.pc();
         self.bind_for_in_target(&node.target)?;
-        self.push_jump_context(true);
+        match closing {
+            Some(closing) => self.push_iterator_context(state, closing),
+            None => self.push_jump_context(true),
+        }
         self.stmt(&node.body)?;
+        let region_end = self.pc();
         self.emit(Instr::Loop(start));
-        let end = self.pc();
+        let mut end = self.pc();
+        if let (Some(closing), Some(env_reg)) = (closing, env_reg) {
+            // An exception from the binding or the body closes the iterator, unless a close has
+            // already begun, and then rethrows. An error from `next` is not covered: it leaves the
+            // iterator done.
+            let target = self.pc();
+            let exception = self.temp(ORIGIN)?;
+            self.emit(Instr::Star(exception));
+            self.emit(Instr::Ldar(closing));
+            let rethrow = self.emit(Instr::JumpIfTrue(0));
+            self.emit(Instr::IteratorCloseQuietly { iterator: state });
+            let rethrow_pc = self.pc();
+            self.patch(rethrow, rethrow_pc);
+            self.emit(Instr::Ldar(exception));
+            self.emit(Instr::Throw);
+            end = self.pc();
+            self.release(exception);
+            self.f().handlers.push(Handler {
+                start: region_start,
+                end: region_end,
+                target,
+                env_reg,
+            });
+        }
         self.patch(exit, end);
         self.pop_jump_context(start, end);
         if scoped {
@@ -1536,8 +1656,23 @@ impl Compiler<'_> {
         Ok(())
     }
 
-    /// Returns the accumulator, through the innermost `finally` block when one is open.
+    /// Returns the accumulator, through the innermost `finally` block when one is open. The
+    /// `for`-`of` loops that the return leaves close first, innermost first, and the value
+    /// survives the closes.
     fn return_value(&mut self) -> CResult<()> {
+        let boundary = self
+            .f()
+            .finallies
+            .last()
+            .map_or(0, |context| context.jump_depth);
+        let loops = self.loops_from(boundary);
+        if !loops.is_empty() {
+            let value = self.temp(ORIGIN)?;
+            self.emit(Instr::Star(value));
+            self.close_loops(&loops);
+            self.emit(Instr::Ldar(value));
+            self.release(value);
+        }
         if self.f().finallies.is_empty() {
             self.emit_return()?;
             return Ok(());

@@ -749,6 +749,8 @@ struct JumpContext {
     is_switch: bool,
     breaks: Vec<usize>,
     continues: Vec<usize>,
+    /// For a `for`-`of` loop, its iterator and the flag that marks its close as begun.
+    iterator: Option<(Reg, Reg)>,
     open_envs: u32,
 }
 

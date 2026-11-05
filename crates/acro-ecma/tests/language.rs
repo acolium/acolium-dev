@@ -5316,3 +5316,44 @@ fn for_loops_assign_through_destructuring_targets() {
         "a"
     );
 }
+
+#[test]
+fn for_of_and_destructuring_close_their_iterators() {
+    let mk = "var log = []; function mk(n) { var i = 0; return { [Symbol.iterator]() { return { next() { i++; return { value: i, done: i > n }; }, return(v) { log.push('ret' + i); return {}; } }; } }; } ";
+    assert_eq!(
+        text(&format!(
+            "{mk} for (const x of mk(5)) {{ if (x == 2) break; log.push(x); }} log.join()"
+        )),
+        "1,ret2"
+    );
+    assert_eq!(
+        text(&format!(
+            "{mk} var a = []; outer: for (const q of [1]) {{ for (const x of mk(5)) {{ if (x == 2) break outer; a.push(x); }} }} log.join() + '|' + a.join()"
+        )),
+        "ret2|1"
+    );
+    assert_eq!(
+        text(
+            "var log = []; var it = { [Symbol.iterator]() { return { next() { return { value: 1, done: false }; }, return() { throw 'rr'; } }; } }; var r; try { for (const x of it) { throw 'body'; } } catch (e) { r = e; } r"
+        ),
+        "body"
+    );
+    assert_eq!(
+        text(
+            "var log = []; var k = { [Symbol.iterator]() { var i = 0; return { next() { i++; return { value: i, done: false }; }, return() { log.push('c'); return {}; } }; } }; function g() { try { for (const x of k) { if (x == 2) return 'ret' + log.join(); } } finally { log.push('fin'); } } g() + '|' + log.join()"
+        ),
+        "ret|c,fin"
+    );
+    assert_eq!(
+        text(
+            "var log = []; var it = { [Symbol.iterator]() { return { next() { return { value: 1, done: false }; }, return() { log.push('closed'); return {}; } }; } }; var [a] = it; log.join()"
+        ),
+        "closed"
+    );
+    assert_eq!(
+        text(
+            "var log = []; var it = { [Symbol.iterator]() { return { next() { throw 'nx'; }, return() { log.push('closed'); return {}; } }; } }; var r; try { var [a] = it; } catch (e) { r = e; } log.length + ':' + r"
+        ),
+        "0:nx"
+    );
+}
