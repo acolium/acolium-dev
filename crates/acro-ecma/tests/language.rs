@@ -5586,3 +5586,56 @@ fn regexp_writes_of_a_read_only_last_index_throw() {
         "true"
     );
 }
+
+#[test]
+fn iterator_helpers_produce_lazy_and_eager_results() {
+    assert_eq!(
+        text("[1, 2, 3, 4].values().map(x => x * 2).toArray().join()"),
+        "2,4,6,8"
+    );
+    assert_eq!(
+        text("[1, 2, 3, 4, 5].values().filter(x => x % 2).toArray().join()"),
+        "1,3,5"
+    );
+    assert_eq!(
+        text("[1, 2, 3, 4, 5].values().take(2).toArray().join()"),
+        "1,2"
+    );
+    assert_eq!(
+        text("[1, 2, 3, 4, 5].values().drop(3).toArray().join()"),
+        "4,5"
+    );
+    assert_eq!(
+        text("[[1, 2], [3]].values().flatMap(x => x).toArray().join()"),
+        "1,2,3"
+    );
+    assert_eq!(text("[1, 2, 3].values().reduce((a, b) => a + b, 10)"), "16");
+    assert_eq!(text("[1, 2, 3].values().find(x => x > 1)"), "2");
+    assert_eq!(
+        text("[1, 2, 3].values().some(x => x > 2) + ',' + [1, 2, 3].values().every(x => x > 2)"),
+        "true,false"
+    );
+    assert_eq!(
+        text(
+            "Iterator.from({ next() { return { value: 7, done: false }; } }).take(2).toArray().join()"
+        ),
+        "7,7"
+    );
+    assert_eq!(
+        text("Object.prototype.toString.call([].values().map(x => x))"),
+        "[object Iterator Helper]"
+    );
+    assert_eq!(thrown("[1, 2, 3].values().take(NaN)").0, "RangeError");
+    assert_eq!(
+        text(
+            "var closed = 0; var c = { __proto__: Iterator.prototype, get next() { throw 'next'; }, return() { closed++; return {}; } }; try { c.map(); } catch (e) {} closed"
+        ),
+        "1"
+    );
+    assert_eq!(
+        text(
+            "var log = []; var it = { __proto__: Iterator.prototype, next() { return { value: 1, done: false }; }, return() { log.push('r'); return {}; } }; var h = it.map(x => x); h.return(); h.next().done + ',' + log.join()"
+        ),
+        "true,r"
+    );
+}

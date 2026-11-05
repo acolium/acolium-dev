@@ -476,9 +476,28 @@ pub(crate) enum Native {
     AsyncFromSyncThrow,
     AsyncFromSyncUnwrap,
     AsyncGeneratorFunctionCtor,
+    IteratorCtor,
+    IteratorFrom,
+    IteratorCtorGet,
+    IteratorCtorSet,
+    IteratorMap,
+    IteratorFilter,
+    IteratorTake,
+    IteratorDrop,
+    IteratorFlatMap,
+    IteratorReduce,
+    IteratorToArray,
+    IteratorForEach,
+    IteratorSome,
+    IteratorEvery,
+    IteratorFind,
+    IteratorHelperNext,
+    IteratorHelperReturn,
+    IteratorWrapNext,
+    IteratorWrapReturn,
 }
 
-const ALL: [Native; 463] = [
+const ALL: [Native; 482] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -942,6 +961,25 @@ const ALL: [Native; 463] = [
     Native::AsyncFromSyncThrow,
     Native::AsyncFromSyncUnwrap,
     Native::AsyncGeneratorFunctionCtor,
+    Native::IteratorCtor,
+    Native::IteratorFrom,
+    Native::IteratorCtorGet,
+    Native::IteratorCtorSet,
+    Native::IteratorMap,
+    Native::IteratorFilter,
+    Native::IteratorTake,
+    Native::IteratorDrop,
+    Native::IteratorFlatMap,
+    Native::IteratorReduce,
+    Native::IteratorToArray,
+    Native::IteratorForEach,
+    Native::IteratorSome,
+    Native::IteratorEvery,
+    Native::IteratorFind,
+    Native::IteratorHelperNext,
+    Native::IteratorHelperReturn,
+    Native::IteratorWrapNext,
+    Native::IteratorWrapReturn,
 ];
 
 const _: () = {
@@ -1410,6 +1448,25 @@ fn native_length(native: Native) -> u8 {
         | Native::GlobalDecodeUri
         | Native::GlobalDecodeUriComponent
         | Native::StringSearch => 1,
+        Native::IteratorCtor
+        | Native::IteratorFrom
+        | Native::IteratorCtorGet
+        | Native::IteratorCtorSet
+        | Native::IteratorMap
+        | Native::IteratorFilter
+        | Native::IteratorTake
+        | Native::IteratorDrop
+        | Native::IteratorFlatMap
+        | Native::IteratorReduce
+        | Native::IteratorToArray
+        | Native::IteratorForEach
+        | Native::IteratorSome
+        | Native::IteratorEvery
+        | Native::IteratorFind
+        | Native::IteratorHelperNext
+        | Native::IteratorHelperReturn
+        | Native::IteratorWrapNext
+        | Native::IteratorWrapReturn => 1,
     }
 }
 
@@ -1696,6 +1753,44 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         "[Symbol.iterator]",
         Native::IteratorSelf,
     )?;
+    let iterator_ctor = b.method(global, "Iterator", Native::IteratorCtor)?;
+    b.define_with(iterator_ctor, "prototype", Value::object(iterator_proto), 0)?;
+    b.method(iterator_ctor, "from", Native::IteratorFrom)?;
+    b.accessor_under(
+        iterator_proto,
+        names::CONSTRUCTOR,
+        "constructor",
+        Native::IteratorCtorGet,
+        Some(Native::IteratorCtorSet),
+    )?;
+    b.method(iterator_proto, "map", Native::IteratorMap)?;
+    b.method(iterator_proto, "filter", Native::IteratorFilter)?;
+    b.method(iterator_proto, "take", Native::IteratorTake)?;
+    b.method(iterator_proto, "drop", Native::IteratorDrop)?;
+    b.method(iterator_proto, "flatMap", Native::IteratorFlatMap)?;
+    b.method(iterator_proto, "reduce", Native::IteratorReduce)?;
+    b.method(iterator_proto, "toArray", Native::IteratorToArray)?;
+    b.method(iterator_proto, "forEach", Native::IteratorForEach)?;
+    b.method(iterator_proto, "some", Native::IteratorSome)?;
+    b.method(iterator_proto, "every", Native::IteratorEvery)?;
+    b.method(iterator_proto, "find", Native::IteratorFind)?;
+    let iterator_helper_proto = b.object(iterator_proto)?;
+    b.method(iterator_helper_proto, "next", Native::IteratorHelperNext)?;
+    b.method(
+        iterator_helper_proto,
+        "return",
+        Native::IteratorHelperReturn,
+    )?;
+    let tag = b.string("Iterator Helper")?;
+    b.heap.add_property_with(
+        iterator_helper_proto,
+        names::TO_STRING_TAG,
+        tag,
+        ATTR_CONFIGURABLE,
+    )?;
+    let wrap_iterator_proto = b.object(iterator_proto)?;
+    b.method(wrap_iterator_proto, "next", Native::IteratorWrapNext)?;
+    b.method(wrap_iterator_proto, "return", Native::IteratorWrapReturn)?;
     let generator_proto = b.object(iterator_proto)?;
     let generator_function_proto = b.object(function_proto)?;
     let tag = b.string("GeneratorFunction")?;
@@ -2828,6 +2923,9 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         weak_set_proto,
         map_iterator_proto,
         set_iterator_proto,
+        iterator_ctor,
+        iterator_helper_proto,
+        wrap_iterator_proto,
         bigint_proto,
         array_buffer_proto,
         typed_array_proto,
@@ -5247,6 +5345,7 @@ fn is_constructible(native: Native) -> bool {
     matches!(
         native,
         Native::ObjectCtor
+            | Native::IteratorCtor
             | Native::AggregateErrorCtor
             | Native::WeakRefCtor
             | Native::FinalizationRegistryCtor
@@ -7202,6 +7301,28 @@ fn dispatch_native(
         Native::BigIntToString => crate::bigint_builtins::to_string(vm, this, args),
         Native::BigIntToLocaleString => crate::bigint_builtins::to_locale_string(vm, this),
         Native::BigIntValueOf => crate::bigint_builtins::value_of(vm, this),
+        Native::IteratorCtor => crate::iterator_helpers::constructor(vm, construct),
+        Native::IteratorFrom => crate::iterator_helpers::from(vm, args),
+        Native::IteratorCtorGet => crate::iterator_helpers::constructor_get(vm),
+        Native::IteratorCtorSet => {
+            crate::iterator_helpers::constructor_set(vm, this, arg(args, 0))?;
+            Ok(Value::UNDEFINED)
+        }
+        Native::IteratorMap => crate::iterator_helpers::map(vm, this, args),
+        Native::IteratorFilter => crate::iterator_helpers::filter(vm, this, args),
+        Native::IteratorTake => crate::iterator_helpers::take(vm, this, args),
+        Native::IteratorDrop => crate::iterator_helpers::drop_items(vm, this, args),
+        Native::IteratorFlatMap => crate::iterator_helpers::flat_map(vm, this, args),
+        Native::IteratorReduce => crate::iterator_helpers::reduce(vm, this, args),
+        Native::IteratorToArray => crate::iterator_helpers::to_array(vm, this),
+        Native::IteratorForEach => crate::iterator_helpers::for_each(vm, this, args),
+        Native::IteratorSome => crate::iterator_helpers::some(vm, this, args),
+        Native::IteratorEvery => crate::iterator_helpers::every(vm, this, args),
+        Native::IteratorFind => crate::iterator_helpers::find(vm, this, args),
+        Native::IteratorHelperNext => crate::iterator_helpers::helper_next(vm, this),
+        Native::IteratorHelperReturn => crate::iterator_helpers::helper_return(vm, this),
+        Native::IteratorWrapNext => crate::iterator_helpers::wrap_next(vm, this),
+        Native::IteratorWrapReturn => crate::iterator_helpers::wrap_return(vm, this),
         Native::IteratorTagGet => vm.alloc_string_value(JsStr::from_str_lossless("Iterator")),
         Native::IteratorTagSet => {
             // SetterThatIgnoresPrototypeProperties: the prototype itself cannot be written, and

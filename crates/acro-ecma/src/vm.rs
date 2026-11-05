@@ -197,6 +197,11 @@ pub struct Realm {
     pub weak_map_proto: ObjRef,
     pub weak_set_proto: ObjRef,
     pub map_iterator_proto: ObjRef,
+    /// The `Iterator` constructor, and the prototypes of the helper objects and of the wrappers that
+    /// `Iterator.from` makes.
+    pub iterator_ctor: ObjRef,
+    pub iterator_helper_proto: ObjRef,
+    pub wrap_iterator_proto: ObjRef,
     pub set_iterator_proto: ObjRef,
     pub bigint_proto: ObjRef,
     pub array_buffer_proto: ObjRef,
@@ -246,6 +251,9 @@ impl Realm {
             &mut self.weak_map_proto,
             &mut self.weak_set_proto,
             &mut self.map_iterator_proto,
+            &mut self.iterator_ctor,
+            &mut self.iterator_helper_proto,
+            &mut self.wrap_iterator_proto,
             &mut self.set_iterator_proto,
             &mut self.bigint_proto,
             &mut self.array_buffer_proto,

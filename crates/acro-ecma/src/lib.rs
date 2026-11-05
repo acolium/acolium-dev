@@ -23,6 +23,7 @@ mod exact_sum;
 mod from_async;
 mod generator;
 mod heap;
+mod iterator_helpers;
 mod json;
 mod lexer;
 mod normalization;
