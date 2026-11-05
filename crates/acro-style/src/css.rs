@@ -6,13 +6,13 @@ use acro_foundation::{Cursor, NodeId};
 
 use crate::{
     AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor, Color,
-    Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineBreak,
-    MAX_LETTER_SPACING_PX, MAX_OUTLINE_OFFSET_PX, MAX_OUTLINE_WIDTH_PX, MAX_WORD_SPACING_PX,
-    MediaViewport, ObjectFit, ObjectPosition, OutlineStyle, Overflow, OverflowWrap,
-    OverscrollBehavior, OverscrollBehaviorValue, PointerEvents, Position, ScrollbarColorValue,
-    ScrollbarWidth, ScrollbarWidthValue, TextAlign, TextAlignLast, TextDecorationLine,
-    TextDecorationStyle, TextTransform, TextTransformCase, TextTransformComponents, UserSelect,
-    VerticalAlign, Visibility, WhiteSpace, WordBreak,
+    Display, FlexBasis, FlexDirection, FlexWrap, Hyphens, JustifyContent, LengthPercentage,
+    LineBreak, MAX_LETTER_SPACING_PX, MAX_OUTLINE_OFFSET_PX, MAX_OUTLINE_WIDTH_PX,
+    MAX_WORD_SPACING_PX, MediaViewport, ObjectFit, ObjectPosition, OutlineStyle, Overflow,
+    OverflowWrap, OverscrollBehavior, OverscrollBehaviorValue, PointerEvents, Position,
+    ScrollbarColorValue, ScrollbarWidth, ScrollbarWidthValue, TextAlign, TextAlignLast,
+    TextDecorationLine, TextDecorationStyle, TextTransform, TextTransformCase,
+    TextTransformComponents, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 
 pub(super) const MAX_STYLESHEET_BYTES: usize = 1024 * 1024;
@@ -165,6 +165,8 @@ pub(super) enum Property {
     WordBreak(WordBreak),
     LineBreak(LineBreak),
     LineBreakInherit,
+    Hyphens(Hyphens),
+    HyphensInherit,
     VerticalAlign(VerticalAlign),
     Position(Position),
     Left(Option<f32>),
@@ -4419,6 +4421,24 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
                     .collect()
                 }
             }
+            "hyphens" => {
+                let value = trim_css_whitespace(value);
+                if value.eq_ignore_ascii_case("initial") {
+                    vec![Property::Hyphens(Hyphens::Manual)]
+                } else if value.eq_ignore_ascii_case("inherit")
+                    || value.eq_ignore_ascii_case("unset")
+                {
+                    vec![Property::HyphensInherit]
+                } else {
+                    match value.to_ascii_lowercase().as_str() {
+                        "none" => Some(Property::Hyphens(Hyphens::None)),
+                        "manual" => Some(Property::Hyphens(Hyphens::Manual)),
+                        _ => None,
+                    }
+                    .into_iter()
+                    .collect()
+                }
+            }
             "vertical-align" => match value.to_ascii_lowercase().as_str() {
                 "baseline" => Some(Property::VerticalAlign(VerticalAlign::Baseline)),
                 "top" => Some(Property::VerticalAlign(VerticalAlign::Top)),
@@ -7165,12 +7185,12 @@ mod tests {
     };
     use crate::{
         AlignContent, AlignItems, AlignSelf, BackgroundClip, BorderStyle, BoxSizing, CaretColor,
-        Color, Cursor, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage,
-        LineBreak, MediaViewport, ObjectFit, ObjectPosition, OutlineStyle, Overflow, OverflowWrap,
-        OverscrollBehavior, OverscrollBehaviorValue, PointerEvents, Position, ScrollbarColorValue,
-        ScrollbarWidth, ScrollbarWidthValue, TextAlign, TextAlignLast, TextDecorationLine,
-        TextDecorationStyle, TextTransform, TextTransformCase, TextTransformComponents, UserSelect,
-        VerticalAlign, Visibility, WhiteSpace, WordBreak,
+        Color, Cursor, FlexBasis, FlexDirection, FlexWrap, Hyphens, JustifyContent,
+        LengthPercentage, LineBreak, MediaViewport, ObjectFit, ObjectPosition, OutlineStyle,
+        Overflow, OverflowWrap, OverscrollBehavior, OverscrollBehaviorValue, PointerEvents,
+        Position, ScrollbarColorValue, ScrollbarWidth, ScrollbarWidthValue, TextAlign,
+        TextAlignLast, TextDecorationLine, TextDecorationStyle, TextTransform, TextTransformCase,
+        TextTransformComponents, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
     };
     use acro_dom::{Attribute, Document, NodeKind};
 
@@ -10639,6 +10659,22 @@ mod tests {
                 Property::LineBreak(LineBreak::Loose),
                 Property::LineBreak(LineBreak::Normal),
                 Property::LineBreak(LineBreak::Strict),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_supported_hyphens_values_and_inheritance_keywords() {
+        assert_eq!(
+            parse_declarations(
+                "hyphens: NONE; hyphens: manual; hyphens: initial; hyphens: inherit; hyphens: unset; hyphens: auto; hyphens: unsupported;"
+            ),
+            [
+                Property::Hyphens(Hyphens::None),
+                Property::Hyphens(Hyphens::Manual),
+                Property::Hyphens(Hyphens::Manual),
+                Property::HyphensInherit,
+                Property::HyphensInherit,
             ]
         );
     }

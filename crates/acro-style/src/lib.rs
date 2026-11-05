@@ -1005,6 +1005,16 @@ pub enum LineBreak {
     Anywhere,
 }
 
+/// Supported inherited CSS Text `hyphens` values.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Hyphens {
+    /// Suppress line-break opportunities introduced by U+00AD.
+    None,
+    /// Allow explicit U+00AD opportunities and show U+2010 for supported breaks.
+    #[default]
+    Manual,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum VerticalAlign {
     #[default]
@@ -1314,6 +1324,7 @@ pub struct StyleTree {
     styles: Vec<ComputedStyle>,
     text_transform_overrides: Vec<TextTransformOverride>,
     cjk_line_break_writing_systems: Vec<NodeId>,
+    hyphens_none: Vec<NodeId>,
     has_lowercase_text_transform: bool,
     has_capitalize_text_transform: bool,
     placeholder_colors: Vec<(NodeId, Color)>,
@@ -1379,6 +1390,8 @@ pub struct StyleMemoryStats {
     pub absolute_inset_override_buffer_capacity_bytes: usize,
     pub cjk_line_break_writing_system_count: usize,
     pub cjk_line_break_writing_system_buffer_capacity_bytes: usize,
+    pub hyphens_none_count: usize,
+    pub hyphens_none_buffer_capacity_bytes: usize,
 }
 
 impl StyleMemoryStats {
@@ -1392,6 +1405,7 @@ impl StyleMemoryStats {
             .saturating_add(self.overscroll_override_buffer_capacity_bytes)
             .saturating_add(self.absolute_inset_override_buffer_capacity_bytes)
             .saturating_add(self.cjk_line_break_writing_system_buffer_capacity_bytes)
+            .saturating_add(self.hyphens_none_buffer_capacity_bytes)
     }
 }
 
@@ -1422,6 +1436,11 @@ impl StyleTree {
             cjk_line_break_writing_system_count: self.cjk_line_break_writing_systems.len(),
             cjk_line_break_writing_system_buffer_capacity_bytes: self
                 .cjk_line_break_writing_systems
+                .capacity()
+                .saturating_mul(std::mem::size_of::<NodeId>()),
+            hyphens_none_count: self.hyphens_none.len(),
+            hyphens_none_buffer_capacity_bytes: self
+                .hyphens_none
                 .capacity()
                 .saturating_mul(std::mem::size_of::<NodeId>()),
             placeholder_color_count: self.placeholder_colors.len(),
@@ -1468,6 +1487,20 @@ impl StyleTree {
         self.cjk_line_break_writing_systems
             .binary_search_by_key(&node.index(), |candidate| candidate.index())
             .is_ok()
+    }
+
+    /// Returns the supported inherited `hyphens` value for a node.
+    #[must_use]
+    pub fn hyphens(&self, node: NodeId) -> Hyphens {
+        if self
+            .hyphens_none
+            .binary_search_by_key(&node.index(), |candidate| candidate.index())
+            .is_ok()
+        {
+            Hyphens::None
+        } else {
+            Hyphens::Manual
+        }
     }
 
     /// Returns the exact case, full-width and full-size-kana operations for a node.
@@ -1915,6 +1948,7 @@ fn should_build_author_rule_index(rule_count: usize, element_count: usize) -> bo
 struct StyleTraversalFrame {
     node_id: NodeId,
     inherited: ComputedStyle,
+    inherited_hyphens: Hyphens,
     inherited_text_transform_components: TextTransformComponents,
     inherited_cjk_line_break_writing_system: bool,
     hidden_by_ancestor: bool,
@@ -1930,6 +1964,7 @@ fn compute_styles_with_resolver(
     general_sibling_prefix_index: &css::GeneralSiblingPrefixIndex<'_>,
 ) -> StyleTree {
     let mut styles = vec![ComputedStyle::default(); resolver_document.len()];
+    let mut hyphens_none = Vec::new();
     let mut text_transform_overrides = Vec::new();
     let mut cjk_line_break_writing_systems = Vec::new();
     let mut has_lowercase_text_transform = false;
@@ -1951,6 +1986,7 @@ fn compute_styles_with_resolver(
     let mut stack = vec![StyleTraversalFrame {
         node_id: resolver_document.root(),
         inherited: root_style,
+        inherited_hyphens: Hyphens::Manual,
         inherited_text_transform_components: TextTransformComponents::default(),
         inherited_cjk_line_break_writing_system: false,
         hidden_by_ancestor: false,
@@ -1961,6 +1997,7 @@ fn compute_styles_with_resolver(
     while let Some(StyleTraversalFrame {
         node_id,
         inherited,
+        inherited_hyphens,
         inherited_text_transform_components,
         inherited_cjk_line_break_writing_system,
         hidden_by_ancestor,
@@ -1971,6 +2008,7 @@ fn compute_styles_with_resolver(
         let Some(node) = resolver_document.node(node_id) else {
             continue;
         };
+        let mut computed_hyphens = inherited_hyphens;
         let mut computed_text_transform_components = inherited_text_transform_components;
         let cjk_line_break_writing_system = match node.kind() {
             NodeKind::Element(element) => element
@@ -2061,6 +2099,7 @@ fn compute_styles_with_resolver(
                 }
                 apply_sorted_candidates(
                     &mut computed,
+                    &mut computed_hyphens,
                     &mut computed_text_transform_components,
                     InheritedValueBasis {
                         font_size: inherited.font_size,
@@ -2070,6 +2109,7 @@ fn compute_styles_with_resolver(
                         font_weight: inherited.font_weight,
                         italic: inherited.italic,
                         line_break: inherited.line_break,
+                        hyphens: inherited_hyphens,
                         text_transform: inherited.text_transform,
                         text_transform_components: inherited_text_transform_components,
                         display: if has_element_parent {
@@ -2192,8 +2232,10 @@ fn compute_styles_with_resolver(
                         };
                         let mut placeholder_text_transform_components =
                             computed_text_transform_components;
+                        let mut placeholder_hyphens = computed_hyphens;
                         apply_sorted_candidates(
                             &mut placeholder,
+                            &mut placeholder_hyphens,
                             &mut placeholder_text_transform_components,
                             InheritedValueBasis {
                                 font_size: computed.font_size,
@@ -2203,6 +2245,7 @@ fn compute_styles_with_resolver(
                                 font_weight: computed.font_weight,
                                 italic: computed.italic,
                                 line_break: computed.line_break,
+                                hyphens: computed_hyphens,
                                 text_transform: computed.text_transform,
                                 text_transform_components: computed_text_transform_components,
                                 display: computed.display,
@@ -2250,6 +2293,9 @@ fn compute_styles_with_resolver(
         if cjk_line_break_writing_system {
             cjk_line_break_writing_systems.push(node_id);
         }
+        if computed_hyphens == Hyphens::None {
+            hyphens_none.push(node_id);
+        }
         if hidden {
             computed.display = Display::None;
         }
@@ -2276,6 +2322,7 @@ fn compute_styles_with_resolver(
             stack.push(StyleTraversalFrame {
                 node_id: next,
                 inherited,
+                inherited_hyphens,
                 inherited_text_transform_components,
                 inherited_cjk_line_break_writing_system,
                 hidden_by_ancestor,
@@ -2287,6 +2334,7 @@ fn compute_styles_with_resolver(
             stack.push(StyleTraversalFrame {
                 node_id: child,
                 inherited: computed,
+                inherited_hyphens: computed_hyphens,
                 inherited_text_transform_components: computed_text_transform_components,
                 inherited_cjk_line_break_writing_system: cjk_line_break_writing_system,
                 hidden_by_ancestor: hidden,
@@ -2299,6 +2347,7 @@ fn compute_styles_with_resolver(
     absolute_inset_overrides.sort_unstable_by_key(|inset| inset.node.index());
     text_transform_overrides.sort_unstable_by_key(|value| value.node.index());
     cjk_line_break_writing_systems.sort_unstable_by_key(|node| node.index());
+    hyphens_none.sort_unstable_by_key(|node| node.index());
     sanitize_absolute_positions(
         resolver_document,
         &mut styles,
@@ -2312,6 +2361,7 @@ fn compute_styles_with_resolver(
         styles,
         text_transform_overrides,
         cjk_line_break_writing_systems,
+        hyphens_none,
         has_lowercase_text_transform,
         has_capitalize_text_transform,
         placeholder_colors,
@@ -2817,6 +2867,7 @@ struct InheritedValueBasis {
     font_weight: u16,
     italic: bool,
     line_break: LineBreak,
+    hyphens: Hyphens,
     text_transform: TextTransform,
     text_transform_components: TextTransformComponents,
     display: Display,
@@ -2834,6 +2885,7 @@ struct InheritedValueBasis {
 
 fn apply_sorted_candidates(
     style: &mut ComputedStyle,
+    hyphens: &mut Hyphens,
     text_transform_components: &mut TextTransformComponents,
     inherited_values: InheritedValueBasis,
     candidates: &mut [CascadeCandidate],
@@ -2864,6 +2916,7 @@ fn apply_sorted_candidates(
         }
         apply_property(
             style,
+            hyphens,
             text_transform_components,
             inherited_values,
             candidate.property,
@@ -3341,6 +3394,7 @@ fn append_matching_rule_candidates(
 
 fn apply_property(
     style: &mut ComputedStyle,
+    hyphens: &mut Hyphens,
     text_transform_components: &mut TextTransformComponents,
     inherited_values: InheritedValueBasis,
     property: css::Property,
@@ -3707,6 +3761,8 @@ fn apply_property(
         Property::WordBreak(value) => style.word_break = value,
         Property::LineBreak(value) => style.line_break = value,
         Property::LineBreakInherit => style.line_break = inherited_values.line_break,
+        Property::Hyphens(value) => *hyphens = value,
+        Property::HyphensInherit => *hyphens = inherited_values.hyphens,
         Property::VerticalAlign(value) => style.vertical_align = value,
         Property::Position(value) => style.position = value,
         Property::Left(value) => {
@@ -4207,8 +4263,8 @@ mod tests {
     use super::{
         AbsoluteInsetEdges, AbsoluteInsetOverride, AlignContent, AlignItems, AlignSelf,
         BackgroundClip, BorderStyle, BoxSizing, CanvasBackground, CaretColor, Color, ComputedStyle,
-        Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent, LengthPercentage, LineBreak,
-        LineHeight, LinkedStylesheetError, LinkedStylesheetSource,
+        Display, FlexBasis, FlexDirection, FlexWrap, Hyphens, JustifyContent, LengthPercentage,
+        LineBreak, LineHeight, LinkedStylesheetError, LinkedStylesheetSource,
         MAX_LINKED_STYLESHEET_SOURCE_BYTES, MAX_LINKED_STYLESHEET_SOURCES, MediaViewport,
         ObjectFit, ObjectPosition, OutlineStyle, Overflow, OverflowWrap, OverscrollBehavior,
         OverscrollBehaviorAxes, PointerEvents, Position, RadiusPair, ScrollbarColor,
@@ -9912,6 +9968,30 @@ mod tests {
         assert_eq!(style_for("strict"), LineBreak::Strict);
         assert_eq!(style_for("unsupported"), LineBreak::Anywhere);
         assert_eq!(style_for("default"), LineBreak::Auto);
+    }
+
+    #[test]
+    fn hyphens_values_inherit_and_initial_resets_to_manual() {
+        let document = parse(
+            "<div id='outer' style='hyphens:none'><span id='inherited'>a\u{ad}b</span><span id='explicit-inherit' style='hyphens:inherit'>a\u{ad}b</span><span id='unset' style='hyphens:unset'>a\u{ad}b</span><span id='manual' style='hyphens:manual'>a\u{ad}b</span><span id='unsupported' style='hyphens:auto'>a\u{ad}b</span></div><p id='initial' style='hyphens:initial'>a\u{ad}b</p><p id='default'>a\u{ad}b</p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.hyphens(node_with_id(&document, target));
+
+        assert_eq!(style_for("outer"), Hyphens::None);
+        assert_eq!(style_for("inherited"), Hyphens::None);
+        assert_eq!(style_for("explicit-inherit"), Hyphens::None);
+        assert_eq!(style_for("unset"), Hyphens::None);
+        assert_eq!(style_for("manual"), Hyphens::Manual);
+        assert_eq!(style_for("unsupported"), Hyphens::None);
+        assert_eq!(style_for("initial"), Hyphens::Manual);
+        assert_eq!(style_for("default"), Hyphens::Manual);
+
+        let memory = styles.memory_stats();
+        assert!(memory.hyphens_none_count >= 5);
+        assert!(memory.hyphens_none_buffer_capacity_bytes >= std::mem::size_of::<NodeId>());
+        assert!(memory.accounted_bytes() >= memory.hyphens_none_buffer_capacity_bytes);
     }
 
     #[test]

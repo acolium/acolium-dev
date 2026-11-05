@@ -10,7 +10,7 @@ use acro_geometry::{AxisClip, ClipAxes, CornerMask, CornerRadius, Point, Rect, R
 use acro_image::{ImageInfo, ImageResourceId, ImageResources};
 use acro_style::{
     AbsoluteInsetEdges, AlignContent, AlignItems, AlignSelf, Border, BoxSizing, CanvasBackground,
-    Color, ComputedStyle, Display, FlexBasis, FlexDirection, FlexWrap, JustifyContent,
+    Color, ComputedStyle, Display, FlexBasis, FlexDirection, FlexWrap, Hyphens, JustifyContent,
     LengthPercentage, LineBreak, LineHeight, MAX_WORD_SPACING_PX, ObjectFit, ObjectPosition,
     Outline, Overflow, OverflowWrap, PointerEvents, Position, StyleTree, TabSize, TextAlign,
     TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign, Visibility,
@@ -20,12 +20,12 @@ use acro_text::{
     CssLineBreakMode, FinalSigmaContext, FinalSigmaContextScanner, LetterSpacingMetric,
     LineBreakContext, LineBreakPlanError, LineBreakWritingSystem,
     MAX_RENDERED_TEXT_BYTES_PER_COLLECTION, MAX_TEXT_CAPITALIZATION_BYTES_PER_COLLECTION,
-    PlannedTextLine, ShapedClusterMetric, ShapedText, ShapedTextId, TextCaseOperation,
-    TextDirection, TextLinePlanScratch, TextLineWidths, TextResourceId, TextResources,
-    TextResourcesBuilder, TextTransformOptions, TextWrapMode, WordBreakMode,
+    PlannedTextLine, ShapedClusterMetric, ShapedText, ShapedTextId, SoftHyphenBreakMode,
+    TextCaseOperation, TextDirection, TextLinePlanScratch, TextLineWidths, TextResourceId,
+    TextResources, TextResourcesBuilder, TextTransformOptions, TextWrapMode, WordBreakMode,
     effective_letter_spacing, is_break_spaces_separator, is_keep_all_unit, is_unicode_17_lowercase,
     is_unicode_17_typographic_letter, is_zero_width_formatting_text,
-    plan_text_lines_with_widths_and_css_line_break,
+    plan_text_lines_with_widths_and_css_line_break_and_soft_hyphens,
 };
 use unicode_bidi::BidiInfo;
 use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
@@ -3212,6 +3212,7 @@ fn layout_document_with_tab_refinement_limit(
                                     LineBreakWritingSystem::Unknown
                                 },
                             },
+                            styles.hyphens(node_id),
                             link_target.as_ref(),
                             measurer,
                             &mut text_sources,
@@ -6800,6 +6801,7 @@ fn layout_text(
     overflow_wrap: OverflowWrap,
     word_break: WordBreak,
     line_break_context: LineBreakContext,
+    hyphens: Hyphens,
     link_target: Option<&ActiveLink>,
     measurer: &dyn TextMeasurer,
     text_resources: &mut TextResourcesBuilder,
@@ -6942,6 +6944,7 @@ fn layout_text(
             overflow_wrap,
             word_break,
             line_break_context,
+            hyphens,
             link_target,
             &fallback_measurer,
             text_resources,
@@ -7114,11 +7117,82 @@ fn layout_text(
         WordBreak::KeepAll => WordBreakMode::KeepAll,
         WordBreak::BreakAll => WordBreakMode::BreakAll,
     };
+    let can_render_manual_soft_hyphen = hyphens == Hyphens::Manual
+        && text.contains('\u{00ad}')
+        && !scratch
+            .logical_runs
+            .iter()
+            .any(|run| run.direction != TextDirection::LeftToRight)
+        && wrap_mode != TextWrapMode::NoWrap
+        && !matches!(
+            wrap_mode,
+            TextWrapMode::Anywhere
+                | TextWrapMode::AnywherePreservedWhitespace
+                | TextWrapMode::AnywhereBreakSpaces
+        )
+        && word_break_mode != WordBreakMode::BreakAll
+        && line_break_context.mode != CssLineBreakMode::Anywhere;
+    let mut manual_soft_hyphen_rendering = None;
+    let soft_hyphen_mode = if hyphens == Hyphens::None {
+        SoftHyphenBreakMode::Suppress
+    } else if can_render_manual_soft_hyphen {
+        let shaped = if letter_spacing == 0.0 {
+            measurer.shape_styled(
+                "\u{2010}",
+                font_size,
+                font_weight,
+                italic,
+                TextDirection::LeftToRight,
+            )
+        } else {
+            measurer.shape_styled_for_letter_spacing(
+                "\u{2010}",
+                font_size,
+                font_weight,
+                italic,
+                TextDirection::LeftToRight,
+                LetterSpacingRequest {
+                    value: letter_spacing,
+                    apply_to_glyphs: true,
+                },
+            )
+        }
+        .filter(|shaped| {
+            shaped_ranges_are_valid(shaped, "\u{2010}")
+                && shaped.advance.is_finite()
+                && shaped.advance >= 0.0
+                && shaped.line_height.is_finite()
+                && shaped.line_height >= 0.0
+        });
+        let mut size = shaped.as_ref().map_or_else(
+            || measurer.measure_styled("\u{2010}", font_size, font_weight, italic),
+            |shaped| Size::new(shaped.advance, shaped.line_height),
+        );
+        let fallback_letter_spacing = if shaped.is_none() && letter_spacing != 0.0 {
+            let spacing = effective_letter_spacing(size.width, letter_spacing);
+            size.width += spacing;
+            spacing
+        } else {
+            0.0
+        };
+        if !size.width.is_finite()
+            || size.width < 0.0
+            || !size.height.is_finite()
+            || size.height < 0.0
+        {
+            return Err(LayoutError::InvalidTextMetrics);
+        }
+        let hyphen_advance = size.width;
+        manual_soft_hyphen_rendering = Some((size, shaped, fallback_letter_spacing));
+        SoftHyphenBreakMode::Manual { hyphen_advance }
+    } else {
+        SoftHyphenBreakMode::PreserveUnicode
+    };
     let mut planner_line_advance = initial_line_advance;
     let mut midline_line_break = false;
     let mut first_line_width = first_line_width;
     let mut first_and_last_line_width = first_and_last_line_width;
-    let mut planned_lines = plan_layout_text_lines(
+    let mut planned_lines = plan_layout_text_lines_with_soft_hyphens(
         &scratch.planner_text,
         &scratch.cluster_metrics,
         &scratch.letter_spacing_metrics,
@@ -7131,6 +7205,7 @@ fn layout_text(
         wrap_mode,
         word_break_mode,
         line_break_context,
+        soft_hyphen_mode,
         &mut scratch.line_plan,
     )?;
     if wrap_mode != TextWrapMode::NoWrap
@@ -7151,7 +7226,7 @@ fn layout_text(
         first_line_width = Some((flow.width - flow.x).max(0.0));
         first_and_last_line_width = last_line_width
             .map(|_| (first_line_width.unwrap_or(0.0) - closing_edge_width).max(0.0));
-        planned_lines = plan_layout_text_lines(
+        planned_lines = plan_layout_text_lines_with_soft_hyphens(
             &scratch.planner_text,
             &scratch.cluster_metrics,
             &scratch.letter_spacing_metrics,
@@ -7164,6 +7239,7 @@ fn layout_text(
             wrap_mode,
             word_break_mode,
             line_break_context,
+            soft_hyphen_mode,
             &mut scratch.line_plan,
         )?;
     }
@@ -7182,7 +7258,7 @@ fn layout_text(
                 tab_plan_converged = true;
                 break;
             }
-            planned_lines = plan_layout_text_lines(
+            planned_lines = plan_layout_text_lines_with_soft_hyphens(
                 &scratch.planner_text,
                 &scratch.cluster_metrics,
                 &scratch.letter_spacing_metrics,
@@ -7195,6 +7271,7 @@ fn layout_text(
                 wrap_mode,
                 word_break_mode,
                 line_break_context,
+                soft_hyphen_mode,
                 &mut scratch.line_plan,
             )?;
             if !midline_line_break
@@ -7215,7 +7292,7 @@ fn layout_text(
                 first_line_width = Some((flow.width - flow.x).max(0.0));
                 first_and_last_line_width = last_line_width
                     .map(|_| (first_line_width.unwrap_or(0.0) - closing_edge_width).max(0.0));
-                planned_lines = plan_layout_text_lines(
+                planned_lines = plan_layout_text_lines_with_soft_hyphens(
                     &scratch.planner_text,
                     &scratch.cluster_metrics,
                     &scratch.letter_spacing_metrics,
@@ -7228,6 +7305,7 @@ fn layout_text(
                     wrap_mode,
                     word_break_mode,
                     line_break_context,
+                    soft_hyphen_mode,
                     &mut scratch.line_plan,
                 )?;
             }
@@ -7235,7 +7313,7 @@ fn layout_text(
         if !tab_plan_converged {
             allow_emitted_soft_wraps = false;
             let tab_metrics = tab_metrics.ok_or(LayoutError::InvalidTextMetrics)?;
-            planned_lines = plan_text_lines_without_soft_wrap(
+            planned_lines = plan_text_lines_without_soft_wrap_with_soft_hyphens(
                 &scratch.planner_text,
                 &mut scratch.cluster_metrics,
                 first_line_width,
@@ -7246,6 +7324,7 @@ fn layout_text(
                 after_mandatory_break_width,
                 word_break_mode,
                 line_break_context,
+                soft_hyphen_mode,
                 planner_line_advance,
                 tab_metrics,
                 &mut scratch.line_plan,
@@ -7266,7 +7345,7 @@ fn layout_text(
                 first_line_width = Some((flow.width - flow.x).max(0.0));
                 first_and_last_line_width = last_line_width
                     .map(|_| (first_line_width.unwrap_or(0.0) - closing_edge_width).max(0.0));
-                planned_lines = plan_text_lines_without_soft_wrap(
+                planned_lines = plan_text_lines_without_soft_wrap_with_soft_hyphens(
                     &scratch.planner_text,
                     &mut scratch.cluster_metrics,
                     first_line_width,
@@ -7277,6 +7356,7 @@ fn layout_text(
                     after_mandatory_break_width,
                     word_break_mode,
                     line_break_context,
+                    soft_hyphen_mode,
                     planner_line_advance,
                     tab_metrics,
                     &mut scratch.line_plan,
@@ -7309,7 +7389,7 @@ fn layout_text(
             first_line_width = Some((flow.width - flow.x - pending_space_width).max(0.0));
             first_and_last_line_width = last_line_width
                 .map(|_| (first_line_width.unwrap_or(0.0) - closing_edge_width).max(0.0));
-            planned_lines = plan_layout_text_lines(
+            planned_lines = plan_layout_text_lines_with_soft_hyphens(
                 &scratch.planner_text,
                 &scratch.cluster_metrics,
                 &scratch.letter_spacing_metrics,
@@ -7322,11 +7402,14 @@ fn layout_text(
                 wrap_mode,
                 word_break_mode,
                 line_break_context,
+                soft_hyphen_mode,
                 &mut scratch.line_plan,
             )?;
         }
     }
     let line_count = planned_lines.len();
+    let mut manual_hyphen_source = None;
+    let mut manual_hyphen_shaped_text = None;
 
     for (line_index, line) in planned_lines.iter().copied().enumerate() {
         let line_start = line.range.start as usize;
@@ -7412,6 +7495,96 @@ fn layout_text(
                 boundary_for_word,
             )?;
             emitted_word = true;
+        }
+
+        if line_index + 1 < line_count
+            && text
+                .get(line_start..line_end)
+                .is_some_and(|line_text| line_text.ends_with('\u{00ad}'))
+        {
+            if let Some((size, shaped, fallback_letter_spacing)) =
+                manual_soft_hyphen_rendering.as_ref()
+            {
+                let source = if let Some(source) = manual_hyphen_source {
+                    source
+                } else {
+                    let source = text_resources
+                        .push("\u{2010}")
+                        .map_err(|_| LayoutError::TooManyTextResources)?;
+                    manual_hyphen_source = Some(source);
+                    source
+                };
+                let shaped_text = if let Some(shaped) = shaped {
+                    if let Some(id) = manual_hyphen_shaped_text {
+                        Some(id)
+                    } else {
+                        let id = text_resources
+                            .push_shaped(Arc::clone(shaped))
+                            .map_err(|_| LayoutError::TooManyTextResources)?;
+                        manual_hyphen_shaped_text = Some(id);
+                        Some(id)
+                    }
+                } else {
+                    None
+                };
+                let metrics =
+                    text_inline_metrics(shaped.as_deref(), line_height, font_size, size.height);
+                flow.include_inline(metrics, fragments.len(), images.len());
+                let rect = Rect::new(
+                    flow.x,
+                    flow.baseline_y() - metrics.ascent,
+                    size.width,
+                    size.height,
+                );
+                if !rect.origin.x.is_finite()
+                    || !rect.origin.y.is_finite()
+                    || !rect.size.width.is_finite()
+                    || rect.size.width < 0.0
+                    || !rect.size.height.is_finite()
+                    || rect.size.height < 0.0
+                    || !flow.x.is_finite()
+                {
+                    return Err(LayoutError::InvalidTextMetrics);
+                }
+                flow.mark_inline_content();
+                flow.mark_inline_box_content();
+                fragments.push(TextFragment {
+                    node,
+                    source,
+                    direction: TextDirection::LeftToRight,
+                    range: TextRange { start: 0, len: 3 },
+                    shaped_text,
+                    rect,
+                    clip_rect: None,
+                    baseline_y: flow.baseline_y(),
+                    baseline_follows_line: true,
+                    selectable: true,
+                    selection_enabled: false,
+                    color,
+                    cursor,
+                    pointer_events,
+                    font_size,
+                    font_weight,
+                    italic,
+                    letter_spacing: if shaped_text.is_none() {
+                        *fallback_letter_spacing
+                    } else {
+                        0.0
+                    },
+                    trailing_spacing: 0.0,
+                    collapsed_spacing: 0.0,
+                    leading_collapsed_spacing: 0.0,
+                    text_decoration_line,
+                    text_decoration_style,
+                    text_decoration_color,
+                    link_target: link_target.map(|link| Arc::clone(&link.target)),
+                    link_node: link_target.map(|link| link.node),
+                });
+                flow.x += size.width;
+                if !flow.x.is_finite() {
+                    return Err(LayoutError::InvalidTextMetrics);
+                }
+            }
         }
 
         if line_index + 1 < line_count {
@@ -7501,7 +7674,42 @@ fn plan_layout_text_lines<'a>(
     line_break_context: LineBreakContext,
     scratch: &'a mut TextLinePlanScratch,
 ) -> Result<&'a [PlannedTextLine], LayoutError> {
-    plan_text_lines_with_widths_and_css_line_break(
+    plan_layout_text_lines_with_soft_hyphens(
+        text,
+        clusters,
+        letter_spacing,
+        first_line_width,
+        last_line_width,
+        first_and_last_line_width,
+        max_width,
+        after_soft_wrap_width,
+        after_mandatory_break_width,
+        wrap_mode,
+        word_break_mode,
+        line_break_context,
+        SoftHyphenBreakMode::PreserveUnicode,
+        scratch,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn plan_layout_text_lines_with_soft_hyphens<'a>(
+    text: &str,
+    clusters: &[ShapedClusterMetric],
+    letter_spacing: &[LetterSpacingMetric],
+    first_line_width: Option<f32>,
+    last_line_width: Option<f32>,
+    first_and_last_line_width: Option<f32>,
+    max_width: f32,
+    after_soft_wrap_width: Option<f32>,
+    after_mandatory_break_width: Option<f32>,
+    wrap_mode: TextWrapMode,
+    word_break_mode: WordBreakMode,
+    line_break_context: LineBreakContext,
+    soft_hyphen_mode: SoftHyphenBreakMode,
+    scratch: &'a mut TextLinePlanScratch,
+) -> Result<&'a [PlannedTextLine], LayoutError> {
+    plan_text_lines_with_widths_and_css_line_break_and_soft_hyphens(
         text,
         clusters,
         TextLineWidths {
@@ -7516,6 +7724,7 @@ fn plan_layout_text_lines<'a>(
         wrap_mode,
         word_break_mode,
         letter_spacing,
+        soft_hyphen_mode,
         scratch,
     )
     .map_err(|error| match error {
@@ -7584,6 +7793,7 @@ fn refresh_planned_tab_advances(
 }
 
 #[allow(clippy::too_many_arguments)]
+#[cfg(test)]
 fn plan_text_lines_without_soft_wrap<'a>(
     text: &str,
     clusters: &mut [ShapedClusterMetric],
@@ -7599,7 +7809,42 @@ fn plan_text_lines_without_soft_wrap<'a>(
     tab_metrics: (f32, f32, f32),
     scratch: &'a mut TextLinePlanScratch,
 ) -> Result<&'a [PlannedTextLine], LayoutError> {
-    let lines = plan_layout_text_lines(
+    plan_text_lines_without_soft_wrap_with_soft_hyphens(
+        text,
+        clusters,
+        first_line_width,
+        last_line_width,
+        first_and_last_line_width,
+        max_width,
+        after_soft_wrap_width,
+        after_mandatory_break_width,
+        word_break_mode,
+        line_break_context,
+        SoftHyphenBreakMode::PreserveUnicode,
+        initial_line_advance,
+        tab_metrics,
+        scratch,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn plan_text_lines_without_soft_wrap_with_soft_hyphens<'a>(
+    text: &str,
+    clusters: &mut [ShapedClusterMetric],
+    first_line_width: Option<f32>,
+    last_line_width: Option<f32>,
+    first_and_last_line_width: Option<f32>,
+    max_width: f32,
+    after_soft_wrap_width: Option<f32>,
+    after_mandatory_break_width: Option<f32>,
+    word_break_mode: WordBreakMode,
+    line_break_context: LineBreakContext,
+    soft_hyphen_mode: SoftHyphenBreakMode,
+    initial_line_advance: f32,
+    tab_metrics: (f32, f32, f32),
+    scratch: &'a mut TextLinePlanScratch,
+) -> Result<&'a [PlannedTextLine], LayoutError> {
+    let lines = plan_layout_text_lines_with_soft_hyphens(
         text,
         clusters,
         &[],
@@ -7612,10 +7857,11 @@ fn plan_text_lines_without_soft_wrap<'a>(
         TextWrapMode::NoWrap,
         word_break_mode,
         line_break_context,
+        soft_hyphen_mode,
         scratch,
     )?;
     refresh_planned_tab_advances(text, lines, clusters, initial_line_advance, tab_metrics)?;
-    plan_layout_text_lines(
+    plan_layout_text_lines_with_soft_hyphens(
         text,
         clusters,
         &[],
@@ -7628,6 +7874,7 @@ fn plan_text_lines_without_soft_wrap<'a>(
         TextWrapMode::NoWrap,
         word_break_mode,
         line_break_context,
+        soft_hyphen_mode,
         scratch,
     )
 }
@@ -13516,6 +13763,7 @@ mod tests {
     }
 
     struct FixedMeasurer;
+    struct SoftHyphenMeasurer;
     struct FullWidthMeasurer;
     struct KanaMeasurer;
     struct ZeroWidthFormatMeasurer;
@@ -15527,6 +15775,106 @@ mod tests {
         assert_eq!(
             placements_for("anywhere"),
             [('a', 0.0), ('b', 0.0), ('c', 0.0), ('d', 16.0)]
+        );
+    }
+
+    #[test]
+    fn manual_soft_hyphen_renders_only_at_the_selected_break_and_keeps_copy_source() {
+        let document = parse(
+            "<div id='manual' style='width:24px;hyphens:manual'><a id='manual-link' href='/manual'>ab\u{00ad}cd</a></div><div id='none' style='width:24px;hyphens:none'>ab\u{00ad}cd</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(100.0, 100.0),
+            &SoftHyphenMeasurer,
+        )
+        .unwrap();
+        let text_node_for = |element_id| {
+            let child = document
+                .node(node_with_id(&document, element_id))
+                .unwrap()
+                .first_child()
+                .expect("missing soft-hyphen fixture child");
+            if matches!(
+                document.node(child).map(|node| node.kind()),
+                Some(NodeKind::Element(_))
+            ) {
+                document
+                    .node(child)
+                    .unwrap()
+                    .first_child()
+                    .expect("missing soft-hyphen fixture text")
+            } else {
+                child
+            }
+        };
+        let fragment_text = |fragment: &super::TextFragment| {
+            let source = layout.text_sources.source(fragment.source).unwrap();
+            let start = fragment.range.start as usize;
+            let end = start + fragment.range.len as usize;
+            source[start..end].to_owned()
+        };
+        let manual_node = text_node_for("manual");
+        let manual_fragments = layout
+            .text
+            .iter()
+            .filter(|fragment| fragment.node == manual_node)
+            .collect::<Vec<_>>();
+        let generated = manual_fragments
+            .iter()
+            .copied()
+            .filter(|fragment| fragment_text(fragment) == "\u{2010}")
+            .collect::<Vec<_>>();
+
+        assert_eq!(generated.len(), 1);
+        assert!(generated[0].selectable);
+        assert!(!generated[0].selection_enabled);
+        assert_eq!(generated[0].link_target.as_deref(), Some("/manual"));
+        assert_eq!(
+            generated[0].link_node,
+            Some(node_with_id(&document, "manual-link"))
+        );
+        assert_eq!(generated[0].rect.size.width, 8.0);
+        let original_manual_fragments = manual_fragments
+            .iter()
+            .filter(|fragment| fragment_text(fragment) != "\u{2010}")
+            .collect::<Vec<_>>();
+        assert!(
+            original_manual_fragments
+                .iter()
+                .any(|fragment| fragment.rect.origin.y == 0.0)
+        );
+        assert!(
+            original_manual_fragments
+                .iter()
+                .any(|fragment| fragment.rect.origin.y == 16.0)
+        );
+        let manual_copy_source = layout
+            .copy_text_nodes
+            .iter()
+            .find(|copy| copy.node == manual_node)
+            .and_then(|copy| layout.text_sources.source(copy.source))
+            .unwrap();
+        assert_eq!(manual_copy_source, "ab\u{00ad}cd");
+
+        let none_node = text_node_for("none");
+        let none_fragments = layout
+            .text
+            .iter()
+            .filter(|fragment| fragment.node == none_node)
+            .collect::<Vec<_>>();
+        assert!(
+            none_fragments
+                .iter()
+                .all(|fragment| fragment_text(fragment) != "\u{2010}")
+        );
+        assert!(
+            none_fragments
+                .iter()
+                .all(|fragment| fragment.rect.origin.y == none_fragments[0].rect.origin.y)
         );
     }
 
@@ -18186,6 +18534,17 @@ mod tests {
     impl TextMeasurer for FixedMeasurer {
         fn measure(&self, text: &str, font_size: f32) -> Size {
             Size::new(text.chars().count() as f32 * font_size * 0.5, font_size)
+        }
+    }
+
+    impl TextMeasurer for SoftHyphenMeasurer {
+        fn measure(&self, text: &str, _font_size: f32) -> Size {
+            let width = text
+                .chars()
+                .filter(|character| *character != '\u{00ad}')
+                .count() as f32
+                * 8.0;
+            Size::new(width, 16.0)
         }
     }
 

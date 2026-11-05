@@ -390,6 +390,18 @@ pub struct LineBreakOpportunity {
     pub kind: LineBreakKind,
 }
 
+/// How the line planner handles U+00AD SOFT HYPHEN opportunities.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum SoftHyphenBreakMode {
+    /// Preserve the Unicode line-break opportunities without inserting a visible glyph.
+    #[default]
+    PreserveUnicode,
+    /// Suppress opportunities introduced by U+00AD.
+    Suppress,
+    /// Account for the complete visible hyphen width, including applicable tracking.
+    Manual { hyphen_advance: f32 },
+}
+
 /// The source range and advance of one complete shaped cluster.
 ///
 /// A source position is a usable cluster boundary only when no cluster supplied to the
@@ -544,6 +556,7 @@ pub fn plan_text_lines(
         WordBreakMode::Normal,
         LineBreakContext::default(),
         &[],
+        SoftHyphenBreakMode::PreserveUnicode,
         &mut scratch,
     )?;
     Ok(std::mem::take(&mut scratch.lines))
@@ -567,6 +580,7 @@ pub fn plan_text_lines_with_scratch<'a>(
         WordBreakMode::Normal,
         LineBreakContext::default(),
         &[],
+        SoftHyphenBreakMode::PreserveUnicode,
         scratch,
     )?;
     Ok(&scratch.lines)
@@ -594,6 +608,7 @@ pub fn plan_text_lines_with_first_line_width<'a>(
         WordBreakMode::Normal,
         LineBreakContext::default(),
         &[],
+        SoftHyphenBreakMode::PreserveUnicode,
         scratch,
     )?;
     Ok(&scratch.lines)
@@ -756,6 +771,37 @@ pub fn plan_text_lines_with_widths_and_css_line_break<'a>(
     letter_spacing: &[LetterSpacingMetric],
     scratch: &'a mut TextLinePlanScratch,
 ) -> Result<&'a [PlannedTextLine], LineBreakPlanError> {
+    plan_text_lines_with_widths_and_css_line_break_and_soft_hyphens(
+        text,
+        clusters,
+        widths,
+        line_break_context,
+        wrap_mode,
+        word_break_mode,
+        letter_spacing,
+        SoftHyphenBreakMode::PreserveUnicode,
+        scratch,
+    )
+}
+
+/// Plan lines with explicit soft-hyphen handling while preserving source ranges and clusters.
+///
+/// `Manual` includes the caller-supplied visible hyphen width only when the selected boundary is
+/// after U+00AD. The caller remains responsible for rendering that glyph and keeping the source
+/// text unchanged. Existing planner entry points keep their Unicode opportunity behavior without
+/// a synthetic glyph advance.
+#[allow(clippy::too_many_arguments)]
+pub fn plan_text_lines_with_widths_and_css_line_break_and_soft_hyphens<'a>(
+    text: &str,
+    clusters: &[ShapedClusterMetric],
+    widths: TextLineWidths,
+    line_break_context: LineBreakContext,
+    wrap_mode: TextWrapMode,
+    word_break_mode: WordBreakMode,
+    letter_spacing: &[LetterSpacingMetric],
+    soft_hyphen_mode: SoftHyphenBreakMode,
+    scratch: &'a mut TextLinePlanScratch,
+) -> Result<&'a [PlannedTextLine], LineBreakPlanError> {
     plan_text_lines_in_scratch(
         text,
         clusters,
@@ -764,6 +810,7 @@ pub fn plan_text_lines_with_widths_and_css_line_break<'a>(
         word_break_mode,
         line_break_context,
         letter_spacing,
+        soft_hyphen_mode,
         scratch,
     )?;
     Ok(&scratch.lines)
@@ -810,6 +857,7 @@ fn plan_text_lines_in_scratch(
     word_break_mode: WordBreakMode,
     line_break_context: LineBreakContext,
     letter_spacing: &[LetterSpacingMetric],
+    soft_hyphen_mode: SoftHyphenBreakMode,
     scratch: &mut TextLinePlanScratch,
 ) -> Result<(), LineBreakPlanError> {
     let TextLineWidths {
@@ -832,6 +880,7 @@ fn plan_text_lines_in_scratch(
         || mandatory_line_width.is_some_and(|width| !width.is_finite() || width < 0.0)
         || last_line_width.is_some_and(|width| !width.is_finite() || width < 0.0)
         || first_and_last_line_width.is_some_and(|width| !width.is_finite() || width < 0.0)
+        || matches!(soft_hyphen_mode, SoftHyphenBreakMode::Manual { hyphen_advance } if !hyphen_advance.is_finite() || hyphen_advance < 0.0)
     {
         return Err(LineBreakPlanError::InvalidWidth);
     }
@@ -958,6 +1007,28 @@ fn plan_text_lines_in_scratch(
             ordered_clusters.partition_point(|cluster| cluster.range.start < offset);
         preceding_clusters == 0 || max_ends[preceding_clusters - 1] <= offset
     };
+    let manual_soft_hyphen_advance = match soft_hyphen_mode {
+        SoftHyphenBreakMode::Manual { hyphen_advance }
+            if wrap_mode != TextWrapMode::NoWrap
+                && !wrap_mode.allows_anywhere()
+                && word_break_mode != WordBreakMode::BreakAll
+                && line_break_context.mode != CssLineBreakMode::Anywhere =>
+        {
+            hyphen_advance
+        }
+        _ => 0.0,
+    };
+    let width_between = |line_start, line_end| {
+        let width = width_through(line_end) - width_through(line_start)
+            + letter_spacing_between(line_start, line_end);
+        let hyphen_advance = if line_end < text.len() && text[..line_end].ends_with('\u{00ad}') {
+            manual_soft_hyphen_advance
+        } else {
+            0.0
+        };
+        let width = width + hyphen_advance;
+        if width.is_finite() { width } else { f32::MAX }
+    };
     let line_fit_width = |start: usize, end: usize| {
         let line_text = &text[start..end];
         if wrap_mode.preserves_break_spaces() {
@@ -969,10 +1040,6 @@ fn plan_text_lines_in_scratch(
             if start >= visible_end {
                 return (0.0, false);
             }
-            let width_between = |line_start, line_end| {
-                width_through(line_end) - width_through(line_start)
-                    + letter_spacing_between(line_start, line_end)
-            };
             return if is_cluster_boundary(start) && is_cluster_boundary(visible_end) {
                 (width_between(start, visible_end), true)
             } else {
@@ -991,10 +1058,6 @@ fn plan_text_lines_in_scratch(
         if visible_start >= visible_end {
             return (0.0, false);
         }
-        let width_between = |line_start, line_end| {
-            width_through(line_end) - width_through(line_start)
-                + letter_spacing_between(line_start, line_end)
-        };
         if is_cluster_boundary(visible_start) && is_cluster_boundary(visible_end) {
             (width_between(visible_start, visible_end), true)
         } else {
@@ -1037,13 +1100,19 @@ fn plan_text_lines_in_scratch(
             .or_else(|| first_content_boundary.map(|boundary| (boundary, true)))
     };
     let final_line_floor = if last_line_width.is_some() && wrap_mode != TextWrapMode::NoWrap {
-        line_break_opportunities_for_context(text, wrap_mode, word_break_mode, line_break_context)
-            .filter(|opportunity| {
-                opportunity.kind == LineBreakKind::Mandatory && opportunity.byte_offset < text.len()
-            })
-            .map(|opportunity| opportunity.byte_offset)
-            .last()
-            .unwrap_or(0)
+        line_break_opportunities_for_context_with_soft_hyphen_suppression(
+            text,
+            wrap_mode,
+            word_break_mode,
+            line_break_context,
+            matches!(soft_hyphen_mode, SoftHyphenBreakMode::Suppress),
+        )
+        .filter(|opportunity| {
+            opportunity.kind == LineBreakKind::Mandatory && opportunity.byte_offset < text.len()
+        })
+        .map(|opportunity| opportunity.byte_offset)
+        .last()
+        .unwrap_or(0)
     } else {
         0
     };
@@ -1070,11 +1139,12 @@ fn plan_text_lines_in_scratch(
             } else {
                 let mut latest_candidate = final_line_floor;
                 let mut fitting_candidate = None;
-                for opportunity in line_break_opportunities_for_context(
+                for opportunity in line_break_opportunities_for_context_with_soft_hyphen_suppression(
                     text,
                     wrap_mode,
                     word_break_mode,
                     line_break_context,
+                    matches!(soft_hyphen_mode, SoftHyphenBreakMode::Suppress),
                 ) {
                     let candidate = opportunity.byte_offset;
                     if candidate < final_line_floor
@@ -1093,7 +1163,13 @@ fn plan_text_lines_in_scratch(
                     }
                 }
                 let fitting_keep_all_candidate = if fitting_candidate.is_none() {
-                    keep_all_fallback_opportunities(text, wrap_mode, word_break_mode).find_map(
+                    keep_all_fallback_opportunities_with_soft_hyphen_suppression(
+                        text,
+                        wrap_mode,
+                        word_break_mode,
+                        matches!(soft_hyphen_mode, SoftHyphenBreakMode::Suppress),
+                    )
+                    .find_map(
                         |opportunity| {
                             let candidate = opportunity.byte_offset;
                             if candidate < final_line_floor
@@ -1139,11 +1215,21 @@ fn plan_text_lines_in_scratch(
             }
         })
     };
-    let mut opportunities =
-        line_break_opportunities_for_context(text, wrap_mode, word_break_mode, line_break_context);
+    let suppress_soft_hyphens = matches!(soft_hyphen_mode, SoftHyphenBreakMode::Suppress);
+    let mut opportunities = line_break_opportunities_for_context_with_soft_hyphen_suppression(
+        text,
+        wrap_mode,
+        word_break_mode,
+        line_break_context,
+        suppress_soft_hyphens,
+    );
     let mut next_opportunity = opportunities.next();
-    let mut keep_all_opportunities =
-        keep_all_fallback_opportunities(text, wrap_mode, word_break_mode);
+    let mut keep_all_opportunities = keep_all_fallback_opportunities_with_soft_hyphen_suppression(
+        text,
+        wrap_mode,
+        word_break_mode,
+        suppress_soft_hyphens,
+    );
     let mut next_keep_all_opportunity = keep_all_opportunities.next();
     let lines = &mut scratch.lines;
     let mut line_start = 0usize;
@@ -1453,11 +1539,28 @@ fn line_break_opportunities_for_modes(
     line_break_opportunities_for_context(text, wrap_mode, word_break_mode, line_break_mode.into())
 }
 
+#[cfg(test)]
 fn line_break_opportunities_for_context(
     text: &str,
     wrap_mode: TextWrapMode,
     word_break_mode: WordBreakMode,
     line_break_context: LineBreakContext,
+) -> impl Iterator<Item = LineBreakOpportunity> + '_ {
+    line_break_opportunities_for_context_with_soft_hyphen_suppression(
+        text,
+        wrap_mode,
+        word_break_mode,
+        line_break_context,
+        false,
+    )
+}
+
+fn line_break_opportunities_for_context_with_soft_hyphen_suppression(
+    text: &str,
+    wrap_mode: TextWrapMode,
+    word_break_mode: WordBreakMode,
+    line_break_context: LineBreakContext,
+    suppress_soft_hyphens: bool,
 ) -> impl Iterator<Item = LineBreakOpportunity> + '_ {
     let line_break_mode = line_break_context.mode;
     let override_cjk_hyphen_rules = matches!(
@@ -1467,6 +1570,9 @@ fn line_break_opportunities_for_context(
     let mut boundary_graphemes = text.grapheme_indices(true).peekable();
     let mut previous_keep_all_unit = false;
     let ordinary = line_break_opportunities(text).filter(move |opportunity| {
+        if suppress_soft_hyphens && is_soft_hyphen_break(text, opportunity.byte_offset) {
+            return false;
+        }
         if override_cjk_hyphen_rules
             && opportunity.kind == LineBreakKind::Allowed
             && is_cjk_hyphen_like_before(text, opportunity.byte_offset)
@@ -1667,15 +1773,31 @@ fn is_loose_line_break_boundary(
             && matches!(next, '\u{2010}' | '\u{2013}'))
 }
 
+#[cfg(test)]
 fn keep_all_fallback_opportunities(
     text: &str,
     wrap_mode: TextWrapMode,
     word_break_mode: WordBreakMode,
 ) -> impl Iterator<Item = LineBreakOpportunity> + '_ {
+    keep_all_fallback_opportunities_with_soft_hyphen_suppression(
+        text,
+        wrap_mode,
+        word_break_mode,
+        false,
+    )
+}
+
+fn keep_all_fallback_opportunities_with_soft_hyphen_suppression(
+    text: &str,
+    wrap_mode: TextWrapMode,
+    word_break_mode: WordBreakMode,
+    suppress_soft_hyphens: bool,
+) -> impl Iterator<Item = LineBreakOpportunity> + '_ {
     let mut boundary_graphemes = text.grapheme_indices(true).peekable();
     let mut previous_keep_all_unit = false;
     line_break_opportunities(text).filter(move |opportunity| {
-        word_break_mode == WordBreakMode::KeepAll
+        (!suppress_soft_hyphens || !is_soft_hyphen_break(text, opportunity.byte_offset))
+            && word_break_mode == WordBreakMode::KeepAll
             && wrap_mode.allows_keep_all_relaxation()
             && opportunity.kind == LineBreakKind::Allowed
             && is_keep_all_boundary(
@@ -1685,6 +1807,11 @@ fn keep_all_fallback_opportunities(
                 &mut previous_keep_all_unit,
             )
     })
+}
+
+fn is_soft_hyphen_break(text: &str, byte_offset: usize) -> bool {
+    text.get(..byte_offset)
+        .is_some_and(|prefix| prefix.ends_with('\u{00ad}'))
 }
 
 fn is_keep_all_boundary(
@@ -3418,17 +3545,18 @@ mod tests {
     use super::{
         CssLineBreakMode, FontFaceId, LetterSpacingMetric, LineBreakContext, LineBreakKind,
         LineBreakMode, LineBreakPlanError, LineBreakWritingSystem, PlannedTextLine,
-        ShapedClusterMetric, ShapedGlyph, ShapedRun, ShapedText, TextCaseOperation, TextDirection,
-        TextLinePlanScratch, TextLineWidths, TextRange, TextResourceMemoryStats,
-        TextResourcesBuilder, TextSource, TextTransformOptions, TextWrapMode, WordBreakMode,
-        apply_shaped_letter_spacing, full_width_mapping, is_break_spaces_separator,
-        is_keep_all_unit, keep_all_fallback_opportunities, line_break_opportunities,
-        line_break_opportunities_for_context, line_break_opportunities_for_mode,
-        line_break_opportunities_for_modes, lowercase_mapping, plan_text_lines,
-        plan_text_lines_with_edge_widths, plan_text_lines_with_edge_widths_and_modes,
-        plan_text_lines_with_edge_widths_and_wrap_mode, plan_text_lines_with_first_line_width,
-        plan_text_lines_with_letter_spacing, plan_text_lines_with_scratch,
-        plan_text_lines_with_widths_and_css_line_break,
+        ShapedClusterMetric, ShapedGlyph, ShapedRun, ShapedText, SoftHyphenBreakMode,
+        TextCaseOperation, TextDirection, TextLinePlanScratch, TextLineWidths, TextRange,
+        TextResourceMemoryStats, TextResourcesBuilder, TextSource, TextTransformOptions,
+        TextWrapMode, WordBreakMode, apply_shaped_letter_spacing, full_width_mapping,
+        is_break_spaces_separator, is_keep_all_unit, keep_all_fallback_opportunities,
+        line_break_opportunities, line_break_opportunities_for_context,
+        line_break_opportunities_for_mode, line_break_opportunities_for_modes, lowercase_mapping,
+        plan_text_lines, plan_text_lines_with_edge_widths,
+        plan_text_lines_with_edge_widths_and_modes, plan_text_lines_with_edge_widths_and_wrap_mode,
+        plan_text_lines_with_first_line_width, plan_text_lines_with_letter_spacing,
+        plan_text_lines_with_scratch, plan_text_lines_with_widths_and_css_line_break,
+        plan_text_lines_with_widths_and_css_line_break_and_soft_hyphens,
         plan_text_lines_with_widths_and_line_break_mode, plan_text_lines_with_widths_and_modes,
     };
     use std::sync::Arc;
@@ -4627,6 +4755,168 @@ mod tests {
         );
         assert!(lines.iter().all(|line| !line.overflows));
         assert_lines_cover_source(text, &lines);
+    }
+
+    #[test]
+    fn manual_soft_hyphen_break_counts_the_visible_glyph_and_keeps_source_ranges() {
+        let text = "ab\u{00ad}cd";
+        let break_offset = "ab\u{00ad}".len();
+        let clusters = text
+            .char_indices()
+            .map(|(start, character)| ShapedClusterMetric {
+                range: TextRange {
+                    start: start as u32,
+                    len: character.len_utf8() as u32,
+                },
+                advance: if character == '\u{00ad}' { 0.0 } else { 1.0 },
+            })
+            .collect::<Vec<_>>();
+        assert!(line_break_opportunities(text).any(|opportunity| {
+            opportunity.byte_offset == break_offset && opportunity.kind == LineBreakKind::Allowed
+        }));
+
+        let mut scratch = TextLinePlanScratch::default();
+        let lines = plan_text_lines_with_widths_and_css_line_break_and_soft_hyphens(
+            text,
+            &clusters,
+            TextLineWidths::uniform(3.0),
+            LineBreakContext::default(),
+            TextWrapMode::Wrap,
+            WordBreakMode::Normal,
+            &[],
+            SoftHyphenBreakMode::Manual {
+                hyphen_advance: 1.0,
+            },
+            &mut scratch,
+        )
+        .unwrap();
+
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 4 },
+                TextRange { start: 4, len: 2 }
+            ]
+        );
+        assert!(lines.iter().all(|line| !line.overflows));
+        assert_lines_cover_source(text, lines);
+    }
+
+    #[test]
+    fn manual_soft_hyphen_fit_boundary_and_suppression_are_deterministic() {
+        let text = "ab\u{00ad}cd";
+        let clusters = text
+            .char_indices()
+            .map(|(start, character)| ShapedClusterMetric {
+                range: TextRange {
+                    start: start as u32,
+                    len: character.len_utf8() as u32,
+                },
+                advance: if character == '\u{00ad}' { 0.0 } else { 1.0 },
+            })
+            .collect::<Vec<_>>();
+        let plan = |mode, width| {
+            plan_text_lines_with_widths_and_css_line_break_and_soft_hyphens(
+                text,
+                &clusters,
+                TextLineWidths::uniform(width),
+                LineBreakContext::default(),
+                TextWrapMode::Wrap,
+                WordBreakMode::Normal,
+                &[],
+                mode,
+                &mut TextLinePlanScratch::default(),
+            )
+            .unwrap()
+            .to_vec()
+        };
+
+        let baseline = plan(SoftHyphenBreakMode::PreserveUnicode, 2.5);
+        let manual = plan(
+            SoftHyphenBreakMode::Manual {
+                hyphen_advance: 1.0,
+            },
+            2.5,
+        );
+        assert_eq!(baseline[0].range.len, 4);
+        assert!(!baseline[0].overflows);
+        assert_eq!(manual[0].range.len, 4);
+        assert!(manual[0].overflows);
+
+        let suppressed = plan(SoftHyphenBreakMode::Suppress, 2.5);
+        assert_eq!(suppressed.len(), 1);
+        assert_eq!(suppressed[0].range, TextRange { start: 0, len: 6 });
+        assert!(suppressed[0].overflows);
+    }
+
+    #[test]
+    fn manual_soft_hyphen_width_is_ignored_for_emergency_break_modes_and_validated() {
+        let text = "ab\u{00ad}cd";
+        let clusters = text
+            .char_indices()
+            .map(|(start, character)| ShapedClusterMetric {
+                range: TextRange {
+                    start: start as u32,
+                    len: character.len_utf8() as u32,
+                },
+                advance: if character == '\u{00ad}' { 0.0 } else { 1.0 },
+            })
+            .collect::<Vec<_>>();
+        for (wrap_mode, word_break_mode, line_break_mode) in [
+            (
+                TextWrapMode::Anywhere,
+                WordBreakMode::Normal,
+                CssLineBreakMode::Auto,
+            ),
+            (
+                TextWrapMode::Wrap,
+                WordBreakMode::BreakAll,
+                CssLineBreakMode::Auto,
+            ),
+            (
+                TextWrapMode::Wrap,
+                WordBreakMode::Normal,
+                CssLineBreakMode::Anywhere,
+            ),
+        ] {
+            let mut scratch = TextLinePlanScratch::default();
+            let lines = plan_text_lines_with_widths_and_css_line_break_and_soft_hyphens(
+                text,
+                &clusters,
+                TextLineWidths::uniform(2.5),
+                LineBreakContext {
+                    mode: line_break_mode,
+                    ..LineBreakContext::default()
+                },
+                wrap_mode,
+                word_break_mode,
+                &[],
+                SoftHyphenBreakMode::Manual {
+                    hyphen_advance: 1.0,
+                },
+                &mut scratch,
+            )
+            .unwrap();
+            assert!(!lines[0].overflows);
+        }
+
+        for hyphen_advance in [f32::INFINITY, -0.1] {
+            let mut scratch = TextLinePlanScratch::default();
+            assert_eq!(
+                plan_text_lines_with_widths_and_css_line_break_and_soft_hyphens(
+                    text,
+                    &clusters,
+                    TextLineWidths::uniform(3.0),
+                    LineBreakContext::default(),
+                    TextWrapMode::Wrap,
+                    WordBreakMode::Normal,
+                    &[],
+                    SoftHyphenBreakMode::Manual { hyphen_advance },
+                    &mut scratch,
+                ),
+                Err(LineBreakPlanError::InvalidWidth),
+            );
+        }
     }
 
     #[test]
