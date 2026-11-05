@@ -18724,16 +18724,9 @@ mod demo {
                 effects.pending_link_default,
             );
 
-            let deadline = std::time::Instant::now() + Duration::from_secs(5);
-            while fixture_status_text(&application.model) != "Fixture button activated." {
-                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
-                wake_receiver
-                    .recv_timeout(remaining)
-                    .expect("the ordered keydown and click tasks publish their final snapshot");
-                if let Some(snapshot) = application.take_page_snapshot() {
-                    application.apply_page_snapshot(snapshot, &TestMeasurer);
-                }
-            }
+            consume_page_updates_until(&mut application, &wake_receiver, |application| {
+                fixture_status_text(&application.model) == "Fixture button activated."
+            });
 
             assert!(matches!(
                 application.page_worker.take().unwrap().worker.shutdown(),
