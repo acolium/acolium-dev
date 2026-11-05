@@ -5933,3 +5933,30 @@ fn async_disposable_stack_awaits_each_entry_in_reverse() {
         Completion::String("x,done".into())
     );
 }
+
+#[test]
+fn function_and_method_parameter_lists_follow_their_early_errors() {
+    for source in [
+        "function f(a, a) { 'use strict'; }",
+        "function f(a, a = 1) {}",
+        "function f(a, ...a) {}",
+        "({ m(a, a) {} })",
+        "({ m(a = 1) { 'use strict'; } })",
+        "({ get x(a) {} })",
+        "({ set x() {} })",
+        "({ set x(...a) {} })",
+        "class C { set x(a, b) {} }",
+    ] {
+        assert!(
+            matches!(
+                runtime().eval(source),
+                Err(EvalError::Source(error)) if error.kind == SourceErrorKind::Syntax
+            ),
+            "{source}"
+        );
+    }
+    assert_eq!(
+        text("function f(a, a) { return a; } f(1, 2) + ({ set x(a = 1) {} }, 0)"),
+        "2"
+    );
+}

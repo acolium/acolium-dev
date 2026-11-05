@@ -1084,6 +1084,52 @@ impl<'a> Parser<'a> {
         params
     }
 
+    /// The early errors of a parameter list, checked before the body. The names are distinct when the
+    /// list is unique (a method, an accessor, a generator or an async function) or strict, and always
+    /// when it is non-simple. A `'use strict'` directive may not follow a non-simple list.
+    fn check_parameters(
+        &mut self,
+        names: &[(Name, Pos)],
+        rest: &Option<(Name, Pos)>,
+        defaults: &[Option<Expr>],
+        has_patterns: bool,
+        unique: bool,
+    ) -> PResult<()> {
+        let simple = rest.is_none() && !has_patterns && defaults.iter().all(Option::is_none);
+        let directive = self.at_punct(P::LBrace) && self.starts_with_use_strict(1);
+        if directive && !simple {
+            return Err(self.syntax(
+                "'use strict' is not allowed in a function with a non-simple parameter list",
+            ));
+        }
+        if unique || self.strict || directive || !simple {
+            let mut seen = std::collections::HashSet::new();
+            for (name, _) in names.iter().chain(rest.iter()) {
+                if !seen.insert(&**name) {
+                    return Err(self.syntax("duplicate parameter name"));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// A getter takes no parameters, and a setter takes exactly one, which is not a rest parameter.
+    fn check_accessor(
+        &self,
+        names: &[(Name, Pos)],
+        rest: &Option<(Name, Pos)>,
+        setter: bool,
+    ) -> PResult<()> {
+        let count = names.len() + usize::from(rest.is_some());
+        if setter && (count != 1 || rest.is_some()) {
+            return Err(self.syntax("a setter takes exactly one parameter"));
+        }
+        if !setter && count != 0 {
+            return Err(self.syntax("a getter takes no parameters"));
+        }
+        Ok(())
+    }
+
     fn parameters(&mut self) -> PResult<Params> {
         self.expect_punct(P::LParen, "expected '('")?;
         let mut params = Params {
@@ -1229,6 +1275,13 @@ impl<'a> Parser<'a> {
             rest,
             patterns,
         } = self.function_parameters(generator, is_async)?;
+        self.check_parameters(
+            &names,
+            &rest,
+            &defaults,
+            !patterns.is_empty(),
+            generator || is_async,
+        )?;
         let body = with_parameter_bindings(
             patterns,
             self.function_body_in(FnContext::Ordinary, generator, is_async)?,
@@ -2378,6 +2431,10 @@ impl<'a> Parser<'a> {
             rest,
             patterns,
         } = self.function_parameters(generator, is_async)?;
+        self.check_parameters(&names, &rest, &defaults, !patterns.is_empty(), true)?;
+        if let Some(setter) = accessor {
+            self.check_accessor(&names, &rest, setter)?;
+        }
         let context = if named_constructor && derived {
             FnContext::DerivedConstructor
         } else {
@@ -2470,6 +2527,8 @@ impl<'a> Parser<'a> {
                     rest,
                     patterns,
                 } = self.function_parameters(false, false)?;
+                self.check_accessor(&names, &rest, setter)?;
+                self.check_parameters(&names, &rest, &defaults, !patterns.is_empty(), true)?;
                 let body = with_parameter_bindings(
                     patterns,
                     self.function_body_in(FnContext::ObjectMethod, false, false)?,
@@ -2502,6 +2561,7 @@ impl<'a> Parser<'a> {
                     rest,
                     patterns,
                 } = self.function_parameters(generator, is_async)?;
+                self.check_parameters(&names, &rest, &defaults, !patterns.is_empty(), true)?;
                 let body = with_parameter_bindings(
                     patterns,
                     self.function_body_in(FnContext::ObjectMethod, generator, is_async)?,
