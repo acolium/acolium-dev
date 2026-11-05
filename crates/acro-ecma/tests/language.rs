@@ -5472,3 +5472,29 @@ fn numeric_separators_sit_between_digits() {
         }
     }
 }
+
+#[test]
+fn block_scopes_repeat_only_sloppy_plain_functions() {
+    for source in [
+        "\"use strict\"; { function f() {} function f() {} }",
+        "{ async function f() {} async function f() {} }",
+        "{ function f() {} async function f() {} }",
+        "{ function *g() {} function *g() {} }",
+        "{ var f; function f() {} }",
+        "{ function f() {} { var f; } }",
+    ] {
+        match runtime().eval(source) {
+            Err(EvalError::Source(error)) => {
+                assert_eq!(error.kind, SourceErrorKind::Syntax, "{source}")
+            }
+            other => panic!("{source} => {other:?}"),
+        }
+    }
+    for source in [
+        "{ function f() {} function f() {} }; 1",
+        "switch (1) { case 1: function f() {} case 2: function f() {} }; 1",
+        "{ function f() {} let g; } { function f() {} }; 1",
+    ] {
+        assert!(runtime().eval(source).is_ok(), "{source}");
+    }
+}

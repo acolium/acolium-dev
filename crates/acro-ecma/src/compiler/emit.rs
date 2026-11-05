@@ -705,6 +705,7 @@ impl Compiler<'_> {
     }
 
     fn block(&mut self, stmts: &[Stmt], pos: Pos) -> CResult<()> {
+        self.check_block_scope(&[stmts])?;
         let mut decls = Vec::new();
         Self::lexical_decls(stmts, &mut decls, true);
         let scoped = !decls.is_empty();
@@ -717,6 +718,62 @@ impl Compiler<'_> {
         }
         if scoped {
             self.close_scope();
+        }
+        Ok(())
+    }
+
+    /// The early errors of one block scope, whose statement lists `bodies` share it. A name may be
+    /// declared once, except that sloppy code may repeat a plain function. No `var` in the scope may
+    /// declare a name that the scope declares with `let`, `const` or a function.
+    fn check_block_scope(&mut self, bodies: &[&[Stmt]]) -> CResult<()> {
+        let strict = self.f().is_strict;
+        // Each declared name, with `None` for a lexical name and `Some(plain)` for a function.
+        let mut declared: Vec<(Name, Option<bool>)> = Vec::new();
+        for body in bodies {
+            for stmt in body.iter() {
+                let entries: Vec<(Name, Pos, Option<bool>)> = match stmt {
+                    Stmt::Decl(DeclKind::Let | DeclKind::Const, declarators) => {
+                        let mut names = Vec::new();
+                        for declarator in declarators {
+                            declarator.bound_names(&mut names);
+                        }
+                        names
+                            .into_iter()
+                            .map(|(name, pos)| (name, pos, None))
+                            .collect()
+                    }
+                    Stmt::Function(function) => match &function.name {
+                        Some(name) => vec![(
+                            Rc::clone(name),
+                            function.pos,
+                            Some(!function.is_async && !function.is_generator),
+                        )],
+                        None => Vec::new(),
+                    },
+                    _ => Vec::new(),
+                };
+                for (name, pos, kind) in entries {
+                    match declared.iter().find(|(seen, _)| *seen == name) {
+                        None => declared.push((name, kind)),
+                        Some((_, previous)) => {
+                            let repeatable =
+                                !strict && *previous == Some(true) && kind == Some(true);
+                            if !repeatable {
+                                return Err(Self::redeclaration(pos));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let mut vars = Vec::new();
+        for body in bodies {
+            collect_var_names(body, &mut vars);
+        }
+        for (name, pos) in &vars {
+            if declared.iter().any(|(seen, _)| seen == name) {
+                return Err(Self::redeclaration(*pos));
+            }
         }
         Ok(())
     }
@@ -1468,26 +1525,12 @@ impl Compiler<'_> {
             self.emit(Instr::LdaUndefined);
             self.emit(Instr::Star(completion));
         }
+        // The case block is one scope, and its early errors are those of any block scope.
+        let bodies: Vec<&[Stmt]> = node.cases.iter().map(|case| case.body.as_slice()).collect();
+        self.check_block_scope(&bodies)?;
         let mut decls = Vec::new();
         for case in &node.cases {
             Self::lexical_decls(&case.body, &mut decls, true);
-        }
-        // The case block is one scope: its lexical names are unique, and none of them may also
-        // be declared by a `var` anywhere in the block.
-        let mut lexical = super::NameSet::default();
-        for decl in &decls {
-            if !lexical.insert(Rc::clone(&decl.name)) {
-                return Err(Self::redeclaration(decl.pos));
-            }
-        }
-        let mut vars = Vec::new();
-        for case in &node.cases {
-            collect_var_names(&case.body, &mut vars);
-        }
-        for (name, pos) in &vars {
-            if decls.iter().any(|decl| decl.name == *name) {
-                return Err(Self::redeclaration(*pos));
-            }
         }
         for decl in &mut decls {
             decl.unordered = true;
