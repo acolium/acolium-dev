@@ -18,7 +18,34 @@ Read this with three things in mind:
   replays the engine commits, so the hashes differ on this branch; the commit messages are the same
   except where the pull request description says otherwise.
 
-## Newest handover for `acro-ecma/engine-2026-11` — 2026-11-05, after the second handover
+## Newest handover for `acro-ecma/engine-2026-11` — 2026-11-05, after the third handover
+
+This section supersedes the one below it. Full QuickJS-NG substitution is still not reached: the language gap, the RegExp gap, the unmeasured throughput, peak heap and fuzzing gates, and the switch of `acro-script` all remain.
+
+Commits after `0246e38c`, in order, each with the crate tests green (284 at `29576666`), clippy with `-D warnings`, `cargo fmt --check`, and the six-subset gate at 8,182 of 8,182 with 0 regressions:
+
+- `f4b38921` compiler: methods and accessors are marked in compiled code, so they are not constructors and have no lazy `prototype`. A generator method keeps its `prototype`.
+- `b21d6540` compiler: a keyed read on a nullish base throws before the key is converted. A compound assignment or update on a keyed member converts the key once, through a new `ToKey` instruction.
+- `12183fb1` compiler: a compound assignment or update inside `with` writes to the object the read chose (`load_reference` and `store_reference`).
+- `04520b52` compiler: a strict write to a name that its read removed throws a ReferenceError (`ThrowUnresolved`).
+- `90674c1e` parser and compiler: hashbang comments are skipped at the start of a script or eval code, and a private name is a valid logical-assignment target.
+- `29576666` compiler: `super` in an object-literal method searches from the literal's prototype. The parser unit test that asserted this was unsupported is updated; the other unsupported forms it asserts remain.
+
+Measured at `29576666`: language 20,624 of 22,351, a gap of 1,730 (from 1,883 at `3fc1e511`). Built-ins: Function 488 of 495, TypedArrayConstructors 634 of 662, TypedArray 1,254 of 1,316, ThrowTypeError 12 of 13; Proxy, Reflect, Object, Array, WeakMap, JSON, Promise, Iterator and Date have no gap; Map 1, Set 2, BigInt 1, Atomics 1.
+
+Remaining language gaps by cause, from the measured ledger:
+
+- Modules and dynamic `import()`: about 531 tests. Needs a module loader.
+- Direct `eval`: about 177 tests. Needs scope access from `eval`.
+- `using` and `await using`: about 110 tests. Needs parsing and desugaring to try and finally with an internal dispose instruction.
+- Completion values: 44 `cptn-*` tests across try, for-in, if, for-of, for, while, with and do-while. A compiler feature across statements.
+- Early errors: about 180 tests expect a SyntaxError that the parser does not raise, for example in class bodies and for-of heads.
+- Class directories: about 107 gaps, with `super` and private-name syntax in direct-eval and some early errors.
+- Strict-mode and `let` scope in loop heads: the TDZ and fresh-binding-per-iteration cases in `for-in`.
+
+Next bounded target, in order: (1) the `super` assignment, update and delete forms, which the parser still refuses as unsupported (about 15 tests); (2) the completion-value design for statements, which unlocks 44 tests; (3) the early-error family in class bodies. Invariants to keep: safe Rust only in engine crates; `vendor/rquickjs` stays a dev-dependency; the six-subset gate stays at 0 regressions with the same `--subset` flags; one concern per commit; background jobs must not run `git commit`; no hosted CI without explicit instruction.
+
+## Second newest handover for `acro-ecma/engine-2026-11` — 2026-11-05, after the second handover
 
 This section supersedes the next one, which describes the branch at `647efce6`. Full QuickJS-NG substitution is still not reached.
 
