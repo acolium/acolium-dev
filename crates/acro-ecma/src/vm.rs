@@ -2012,6 +2012,20 @@ impl Vm {
                     let target = tri!(self.reg(base, obj));
                     acc = tri!(self.get_keyed(target, acc));
                 }
+                Instr::ToKey(obj) => {
+                    save_pc!();
+                    let target = tri!(self.reg(base, obj));
+                    if target.is_nullish() {
+                        let kind = if target.is_null() {
+                            "null"
+                        } else {
+                            "undefined"
+                        };
+                        let message = format!("Cannot read properties of {kind}");
+                        tri!(Err(self.throw_error(ErrorKind::Type, &message)));
+                    }
+                    acc = tri!(self.coerce_property_key(acc));
+                }
                 Instr::DeleteKeyed(obj) => {
                     save_pc!();
                     let target = tri!(self.reg(base, obj));

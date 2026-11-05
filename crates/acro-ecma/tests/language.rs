@@ -6414,3 +6414,23 @@ fn methods_and_accessors_have_no_prototype_and_are_not_constructors() {
         "yes"
     );
 }
+
+#[test]
+fn compound_assignment_converts_the_key_once_after_the_nullish_check() {
+    assert_eq!(
+        thrown("var base = null; var prop = { toString: function () { throw new RangeError('key'); } }; base[prop] *= 1").0,
+        "TypeError"
+    );
+    assert_eq!(
+        text(
+            "var calls = 0; var base = {}; var prop = { toString: function () { calls++; return 'k'; } }; base[prop] = 1; base[prop] += 2; base[prop]++; [calls, base.k].join(',')"
+        ),
+        "3,4"
+    );
+    assert_eq!(
+        text(
+            "var calls = 0; var base = { k: 1 }; var prop = { toString: function () { calls++; return 'k'; } }; var variable = prop; base[variable] *= 3; [calls, base.k, variable === prop].join(',')"
+        ),
+        "1,3,true"
+    );
+}

@@ -2398,7 +2398,17 @@ impl Vm {
         }
         let key = match target.as_object() {
             Some(object) => self.lookup_key(key, object)?,
-            None if target.is_nullish() => self.property_key(key, false)?,
+            None if target.is_nullish() => {
+                // ToObject fails on a nullish base before the key is converted, so the key's
+                // conversion never runs.
+                let kind = if target.is_null() {
+                    "null"
+                } else {
+                    "undefined"
+                };
+                let message = format!("Cannot read properties of {kind}");
+                return Err(self.throw_error(ErrorKind::Type, &message));
+            }
             None => {
                 let proto = self.primitive_proto(target, None)?;
                 self.lookup_key(key, proto)?

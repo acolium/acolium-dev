@@ -159,6 +159,9 @@ pub enum Instr {
         ic: u16,
     },
     GetKeyed(Reg),
+    /// Converts the accumulator to a property key once, after the nullish check on the base register,
+    /// so that a compound assignment reads and writes with the same key.
+    ToKey(Reg),
     SetKeyed {
         obj: Reg,
         key: Reg,

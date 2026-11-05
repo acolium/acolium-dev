@@ -2871,6 +2871,9 @@ impl Compiler<'_> {
                 self.emit(Instr::Star(obj));
                 self.expr(key)?;
                 self.emit(Instr::Star(key_reg));
+                self.emit(Instr::Ldar(key_reg));
+                self.emit(Instr::ToKey(obj));
+                self.emit(Instr::Star(key_reg));
                 self.emit(Instr::GetKeyed(obj));
                 self.emit(Instr::ToNumeric);
                 let old = self.temp(ORIGIN)?;
@@ -2997,9 +3000,19 @@ impl Compiler<'_> {
             Expr::Index(object, key) => {
                 let (obj, obj_temp) = self.operand(object, &[key, value])?;
                 let (key_reg, key_temp) = self.operand(key, &[value])?;
+                let mut set_key = key_reg;
+                let mut converted_key = None;
                 if let Some(op) = op {
-                    let left = self.temp(ORIGIN)?;
+                    // The key is converted once, into a temporary, so the read and the write use
+                    // the same key. The variable that holds the key is left as it was.
+                    let converted = self.temp(ORIGIN)?;
                     self.emit(Instr::Ldar(key_reg));
+                    self.emit(Instr::ToKey(obj));
+                    self.emit(Instr::Star(converted));
+                    set_key = converted;
+                    converted_key = Some(converted);
+                    let left = self.temp(ORIGIN)?;
+                    self.emit(Instr::Ldar(converted));
                     self.emit(Instr::GetKeyed(obj));
                     self.emit(Instr::Star(left));
                     self.expr(value)?;
@@ -3008,7 +3021,10 @@ impl Compiler<'_> {
                 } else {
                     self.expr(value)?;
                 }
-                self.emit(Instr::SetKeyed { obj, key: key_reg });
+                self.emit(Instr::SetKeyed { obj, key: set_key });
+                if let Some(converted) = converted_key {
+                    self.release(converted);
+                }
                 if key_temp {
                     self.release(key_reg);
                 }
