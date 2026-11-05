@@ -6569,6 +6569,15 @@ fn repeats_of_one_character_match_long_inputs_and_backtrack() {
 }
 
 #[test]
+fn regexp_escape_follows_the_syntax_and_whitespace_rules() {
+    assert_eq!(text("RegExp.escape('.a1 \\t-_')"), "\\.a1\\x20\\t\\x2d_");
+    assert_eq!(text("RegExp.escape('1a')"), "\\x31a");
+    assert_eq!(text("RegExp.escape('\\u2028\\ud800')"), "\\u2028\\ud800");
+    assert_eq!(text("RegExp.escape('')"), "");
+    assert_eq!(thrown("RegExp.escape(1)").0, "TypeError");
+}
+
+#[test]
 fn long_appends_keep_the_heap_proportional_to_the_string() {
     assert_eq!(
         text(

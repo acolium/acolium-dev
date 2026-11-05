@@ -313,6 +313,7 @@ pub(crate) enum Native {
     StringMatchAll,
     RegExpSymbolMatchAll,
     RegExpStringIteratorNext,
+    RegExpEscape,
     GlobalEncodeUri,
     GlobalEncodeUriComponent,
     GlobalDecodeUri,
@@ -557,7 +558,7 @@ pub(crate) enum Native {
     AsyncDisposeRejected,
 }
 
-const ALL: [Native; 542] = [
+const ALL: [Native; 543] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -858,6 +859,7 @@ const ALL: [Native; 542] = [
     Native::StringMatchAll,
     Native::RegExpSymbolMatchAll,
     Native::RegExpStringIteratorNext,
+    Native::RegExpEscape,
     Native::GlobalEncodeUri,
     Native::GlobalEncodeUriComponent,
     Native::GlobalDecodeUri,
@@ -1523,6 +1525,7 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::ObjectLookupSetter
         | Native::RegExpExec
         | Native::RegExpTest
+        | Native::RegExpEscape
         | Native::RegExpSymbolMatch
         | Native::RegExpSymbolSearch
         | Native::StringMatch
@@ -2162,7 +2165,8 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(date_proto, "valueOf", Native::DateGetTime)?;
     b.method(date_proto, "toGMTString", Native::DateToUtcString)?;
     let regexp_proto = b.object(object_proto)?;
-    b.constructor(global, "RegExp", Native::RegExpCtor, regexp_proto)?;
+    let regexp_ctor = b.constructor(global, "RegExp", Native::RegExpCtor, regexp_proto)?;
+    b.method(regexp_ctor, "escape", Native::RegExpEscape)?;
     b.method(regexp_proto, "exec", Native::RegExpExec)?;
     b.method(regexp_proto, "test", Native::RegExpTest)?;
     b.method(regexp_proto, "toString", Native::RegExpToString)?;
@@ -7658,6 +7662,7 @@ fn dispatch_native(
         }
         Native::RegExpExec => crate::regexp_builtins::exec(vm, this, args),
         Native::RegExpTest => crate::regexp_builtins::test(vm, this, args),
+        Native::RegExpEscape => crate::regexp_builtins::escape(vm, args),
         Native::RegExpToString => crate::regexp_builtins::to_string(vm, this),
         Native::RegExpGetSource => crate::regexp_builtins::source(vm, this),
         Native::RegExpGetFlags => crate::regexp_builtins::flags_getter(vm, this),

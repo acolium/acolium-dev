@@ -1082,3 +1082,67 @@ pub fn string_iterator_next(vm: &mut Vm, this: Value) -> VmResult<Value> {
     }
     iter_result(vm, result, false)
 }
+
+/// `RegExp.escape(string)`. The result matches the input text exactly: syntax characters, control
+/// characters, the punctuators and whitespace that a pattern would not take literally, and a
+/// leading letter or digit are escaped.
+pub fn escape(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    let Some(text) = arg(args, 0).as_string() else {
+        return Err(vm.throw_error(ErrorKind::Type, "RegExp.escape requires a string"));
+    };
+    vm.heap.flat(text)?;
+    let mut units = Vec::new();
+    vm.heap.string(text)?.push_units_to(&mut units);
+    let mut out: Vec<u16> = Vec::with_capacity(units.len());
+    let mut index = 0;
+    while index < units.len() {
+        let first = units[index];
+        // A surrogate pair is one code point, and a lone surrogate is escaped on its own.
+        let (code, width) = match units.get(index + 1) {
+            Some(&low) if (0xD800..0xDC00).contains(&first) && (0xDC00..0xE000).contains(&low) => (
+                0x10000 + ((u32::from(first) - 0xD800) << 10) + (u32::from(low) - 0xDC00),
+                2,
+            ),
+            _ => (u32::from(first), 1),
+        };
+        let start = out.is_empty();
+        push_escaped(&mut out, code, start, &units[index..index + width]);
+        index += width;
+    }
+    string_of(vm, &out)
+}
+
+/// Appends the escape of one code point of `RegExp.escape`. `start` is whether it is the first
+/// code point of the result, and `raw` is its code units, copied when no escape applies.
+fn push_escaped(out: &mut Vec<u16>, code: u32, start: bool, raw: &[u16]) {
+    let escaped = match code {
+        0x09 => "\\t".to_owned(),
+        0x0A => "\\n".to_owned(),
+        0x0B => "\\v".to_owned(),
+        0x0C => "\\f".to_owned(),
+        0x0D => "\\r".to_owned(),
+        0x5E | 0x24 | 0x5C | 0x2E | 0x2A | 0x2B | 0x3F | 0x28 | 0x29 | 0x5B | 0x5D | 0x7B
+        | 0x7D | 0x7C | 0x2F => format!("\\{}", char::from(code as u8)),
+        _ if start && code < 0x80 && char::from(code as u8).is_ascii_alphanumeric() => {
+            format!("\\x{code:02x}")
+        }
+        // Punctuators, space and no-break space take the two-digit form.
+        0x2C | 0x2D | 0x3D | 0x3C | 0x3E | 0x23 | 0x26 | 0x21 | 0x25 | 0x3A | 0x3B | 0x40
+        | 0x7E | 0x27 | 0x60 | 0x22 | 0x20 | 0xA0 => format!("\\x{code:02x}"),
+        // Other whitespace, the line terminators and lone surrogates take the four-digit form.
+        0xFEFF
+        | 0x1680
+        | 0x2000..=0x200A
+        | 0x2028
+        | 0x2029
+        | 0x202F
+        | 0x205F
+        | 0x3000
+        | 0xD800..=0xDFFF => format!("\\u{code:04x}"),
+        _ => {
+            out.extend_from_slice(raw);
+            return;
+        }
+    };
+    out.extend(escaped.encode_utf16());
+}
