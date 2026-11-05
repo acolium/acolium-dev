@@ -1485,8 +1485,6 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::PromiseRejectFunction
         | Native::PromiseFinallyThen
         | Native::PromiseFinallyCatch
-        | Native::PromiseValueThunk
-        | Native::PromiseThrower
         | Native::AsyncFulfilled
         | Native::AsyncRejected
         | Native::AsyncGeneratorNext
@@ -1563,7 +1561,7 @@ pub(crate) fn native_length(native: Native) -> u8 {
         Native::AtomicsCompareExchange | Native::AtomicsWait => 4,
         Native::AtomicsIsLockFree => 1,
         Native::AtomicsLoad => 2,
-        Native::AtomicsPause => 0,
+        Native::AtomicsPause | Native::PromiseValueThunk | Native::PromiseThrower => 0,
         Native::PromiseCapabilityExecutor => 2,
         Native::PromiseAnyRejectElement => 1,
     }
