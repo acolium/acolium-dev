@@ -2,7 +2,7 @@
 
 ## Pins
 
-- Test262: `d53ebc8b1931d9f1541e43d59650776e4b766248`, the same revision as [javascript-test262.md](javascript-test262.md).
+- Test262: `d53ebc8b1931d9f1541e43d59650776e4b766248`. The browser lineage's JavaScript evidence uses the same revision; that document is not part of this branch.
 - Oracle: QuickJS-NG `6d46d07d04041b40f4f49eaa7fdebe44c314c699` (0.17.0), bundled in `vendor/rquickjs/sys/quickjs`. The example runs it in-process as a test-only dependency.
 
 ## Reproduce
