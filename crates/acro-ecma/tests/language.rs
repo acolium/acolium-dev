@@ -5899,3 +5899,13 @@ fn iterator_zip_and_zip_keyed_take_values_in_step() {
         "1,3;2,4 | 1,2;,3 | 1:2 | TypeError"
     );
 }
+
+#[test]
+fn iterator_helpers_keep_their_reason_when_the_close_throws() {
+    assert_eq!(
+        text(
+            "var it = Object.create(Iterator.prototype, { next: { value: function () { return { done: false, value: 1 }; } }, return: { value: function () { throw 'b'; } } }); var caught; try { it.map(function () { throw 'a'; }).next(); } catch (e) { caught = e; } var ctor; try { new Iterator(); } catch (e) { ctor = e.constructor.name; } var limit; try { it.take(Number.MAX_SAFE_INTEGER + 1); } catch (e) { limit = e.constructor.name; } [caught, Iterator.length, Iterator.prototype.toArray.length, ctor, limit].join(',');"
+        ),
+        "a,0,0,TypeError,RangeError"
+    );
+}

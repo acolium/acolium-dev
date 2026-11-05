@@ -137,10 +137,15 @@ pub(crate) fn close_normal(vm: &mut Vm, iterator: Value) -> VmResult<()> {
 /// IteratorClose for a throw completion: any error from `return` is dropped, and the error that
 /// began the close is the one that propagates.
 fn close_with_error(vm: &mut Vm, iterator: Value, error: Exn) -> Exn {
+    // A close that throws would replace the pending reason, so the reason is kept first.
+    let reason = match vm.thrown_value(error) {
+        Ok(reason) => reason,
+        Err(other) => return other,
+    };
     if let Ok(Some(method)) = return_method(vm, iterator) {
         let _ = vm.call_value(method, iterator, &[]);
     }
-    error
+    vm.throw_value(reason)
 }
 
 /// The `this` of a method that takes an iterator, which must be an object.
@@ -235,6 +240,10 @@ fn lazy(vm: &mut Vm, this: Value, args: &[Value], kind: f64) -> VmResult<Value> 
         };
         if limit < 0.0 {
             let error = vm.throw_error(ErrorKind::Range, "limit must not be negative");
+            return Err(close_with_error(vm, this, error));
+        }
+        if limit.is_finite() && limit > 9_007_199_254_740_991.0 {
+            let error = vm.throw_error(ErrorKind::Range, "limit exceeds Number.MAX_SAFE_INTEGER");
             return Err(close_with_error(vm, this, error));
         }
     } else {
@@ -1007,6 +1016,11 @@ pub(crate) fn constructor(vm: &mut Vm, construct: bool) -> VmResult<Value> {
     if !construct {
         return Err(vm.throw_error(ErrorKind::Type, "Constructor Iterator requires 'new'"));
     }
+    // Iterator is abstract: `new Iterator()` names the constructor itself as new.target.
+    let new_target = vm.native_new_target;
+    if crate::builtins::is_native_value(vm, new_target, crate::builtins::Native::IteratorCtor) {
+        return Err(vm.throw_error(ErrorKind::Type, "Iterator is an abstract class"));
+    }
     let proto = vm.realm.iterator_proto;
     Ok(Value::object(
         vm.heap.alloc_object(Value::object(proto), Kind::Ordinary)?,
@@ -1107,11 +1121,11 @@ fn skipped_count(vm: &mut Vm, value: Value) -> VmResult<f64> {
     if number.is_nan() {
         return Err(vm.throw_error(ErrorKind::Type, "skippedElements must not be NaN"));
     }
-    if number == f64::NEG_INFINITY || number < 0.0 {
-        return Err(vm.throw_error(ErrorKind::Range, "skippedElements must not be negative"));
-    }
     if number.is_finite() && number.fract() != 0.0 {
         return Err(vm.throw_error(ErrorKind::Type, "skippedElements must be an integer"));
+    }
+    if number == f64::NEG_INFINITY || number < 0.0 {
+        return Err(vm.throw_error(ErrorKind::Range, "skippedElements must not be negative"));
     }
     if number.is_finite() && number > 9_007_199_254_740_991.0 {
         return Err(vm.throw_error(ErrorKind::Range, "skippedElements is too large"));

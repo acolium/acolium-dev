@@ -1525,8 +1525,7 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::GlobalDecodeUri
         | Native::GlobalDecodeUriComponent
         | Native::StringSearch => 1,
-        Native::IteratorCtor
-        | Native::IteratorFrom
+        Native::IteratorFrom
         | Native::IteratorCtorGet
         | Native::IteratorCtorSet
         | Native::IteratorMap
@@ -1535,7 +1534,6 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::IteratorDrop
         | Native::IteratorFlatMap
         | Native::IteratorReduce
-        | Native::IteratorToArray
         | Native::IteratorForEach
         | Native::IteratorSome
         | Native::IteratorEvery
@@ -1577,7 +1575,7 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::ThrowTypeError => 0,
         Native::PromiseCapabilityExecutor => 2,
         Native::FunctionHasInstance => 1,
-        Native::IteratorConcat => 0,
+        Native::IteratorConcat | Native::IteratorCtor | Native::IteratorToArray => 0,
         Native::IteratorZip | Native::IteratorZipKeyed => 1,
         Native::PromiseAnyRejectElement => 1,
     }
