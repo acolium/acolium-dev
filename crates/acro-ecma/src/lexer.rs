@@ -223,14 +223,36 @@ fn is_identifier_char(character: char, first: bool) -> bool {
 impl<'a> Lexer<'a> {
     #[must_use]
     pub fn new(text: &'a str) -> Self {
-        Self {
+        let mut lexer = Self {
             source: text.as_bytes(),
             text,
             position: 0,
             line: 1,
             line_start: 0,
             legacy: false,
+        };
+        lexer.skip_hashbang();
+        lexer
+    }
+
+    /// A hashbang comment, `#!` to the end of the first line, is ignored at the start of a script.
+    /// The line terminator that ends it is left for the lexer, so line tracking stays exact.
+    fn skip_hashbang(&mut self) {
+        if !self.source.starts_with(b"#!") {
+            return;
         }
+        let mut index = 2;
+        while index < self.source.len() {
+            let rest = &self.source[index..];
+            let ends_line = matches!(rest[0], b'\n' | b'\r')
+                || rest.starts_with(&[0xE2, 0x80, 0xA8])
+                || rest.starts_with(&[0xE2, 0x80, 0xA9]);
+            if ends_line {
+                break;
+            }
+            index += 1;
+        }
+        self.position = index;
     }
 
     fn error(&self, kind: SourceErrorKind, message: &'static str) -> SourceError {

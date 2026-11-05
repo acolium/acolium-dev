@@ -6472,3 +6472,19 @@ fn strict_write_inside_with_throws_when_its_name_was_removed_by_the_read() {
         "true,6"
     );
 }
+
+#[test]
+fn hashbang_comments_and_private_logical_assignment() {
+    assert_eq!(text("#!/usr/bin/env node\n'after'"), "after");
+    assert_eq!(text("eval('#!x\\n1 + 1')"), "2");
+    assert_eq!(
+        text(
+            "class C { #x = 0; run() { this.#x ||= 5; this.#x &&= this.#x + 1; this.#x ??= 9; return this.#x; } } new C().run()"
+        ),
+        "6"
+    );
+    assert_eq!(
+        text("class C { #x = null; run() { this.#x ??= 3; return this.#x; } } new C().run()"),
+        "3"
+    );
+}

@@ -3039,6 +3039,20 @@ impl Compiler<'_> {
                     self.release(obj);
                 }
             }
+            Expr::PrivateMember(object, name) => {
+                let mark = self.f().next_reg;
+                let (obj, _) = self.operand(object, &[value])?;
+                self.load_name(name, ORIGIN)?;
+                let key = self.temp(ORIGIN)?;
+                self.emit(Instr::Star(key));
+                self.emit(Instr::GetPrivate { obj, key });
+                let keep = self.emit(keep_when(op));
+                self.expr(value)?;
+                self.emit(Instr::SetPrivate { obj, key });
+                let end = self.pc();
+                self.patch(keep, end);
+                self.release(mark);
+            }
             _ => return Err(syntax("invalid assignment target", ORIGIN)),
         }
         Ok(())
