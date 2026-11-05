@@ -4,10 +4,10 @@ Status 2026-11-05: staged engine on branch `acro-ecma/engine-2026-11`, proposed 
 
 ## Status 2026-11-05
 
-Measured on this branch, at commit `29576666`, against the pinned Test262 revision `d53ebc8b1931d9f1541e43d59650776e4b766248`. The oracle is QuickJS-NG `6d46d07d04041b40f4f49eaa7fdebe44c314c699`, the same engine as `vendor/rquickjs`, and its pass count is taken on the same tests. A gap is the number of tests the oracle passes and acro-ecma does not.
+Measured on this branch against the pinned Test262 revision `d53ebc8b1931d9f1541e43d59650776e4b766248`. The `test/language` figures are at commit `47493f19`, and the built-in table is at `29576666`. The oracle is QuickJS-NG `6d46d07d04041b40f4f49eaa7fdebe44c314c699`, the same engine as `vendor/rquickjs`, and its pass count is taken on the same tests. A gap is the number of tests the oracle passes and acro-ecma does not.
 
 - Six-subset gate (Boolean, switch, Math, Array, Object, String): 8,182 of 8,182 oracle passes, 0 regressions.
-- `test/language`: 23,726 tests, 817 skipped as module tests. The oracle passes 22,351 and acro-ecma passes 20,624, a gap of 1,730, measured at `29576666`. acro-ecma passes 3 tests the oracle does not.
+- `test/language`: 23,726 tests, 817 skipped as module tests. The oracle passes 22,351 and acro-ecma passes 20,693, a gap of 1,662, measured at `47493f19` (from 1,730 at `29576666`). acro-ecma passes 4 tests the oracle does not.
 - `test/built-ins`, measured one directory at a time:
 
 | Directory | acro-ecma | Oracle | Gap |
@@ -42,16 +42,17 @@ These are measured at commit `29576666`, except `RegExp`, which was measured at 
 Known gaps, grouped by area. The language gaps are the ones the handover ranks by size. The built-in gaps are listed by directory in the table above and below.
 
 - Modules and dynamic import: `expressions/dynamic-import` (531 tests) needs a module loader, and the module tests are skipped.
-- Direct eval: `eval-code/direct` (177 tests) has no access to the calling scope.
+- Direct eval: `eval-code/direct` (177 tests) has no access to the calling scope. Of the 54 `test/language` gaps whose message is a `super`, `new.target` or private-name rejection, 50 are direct-eval tests: eval code is parsed as a script, so those forms are rejected inside it.
 - Explicit resource management syntax: `using` and `await using` declarations (110 language tests) are not parsed. The `DisposableStack`, `AsyncDisposableStack` and `SuppressedError` built-ins are implemented.
 - Annex B.3.3 function hoisting: `{ function f() {} } f()` throws a ReferenceError where node returns the function.
-- Statement completion values: the `cptn-*` tests and similar checks fail.
+- Statement completion values: `47493f19` resets the completion at `if`, loops, `try` and `with`, and isolates `finally` blocks. One `cptn-*` test still fails, `statements/using/cptn-value.js`, because `using` is not parsed.
+- Loop heads: `for-in` and `for-of` head early errors, initialized `for-in` bindings, and the TDZ and fresh-binding cases in `for-in` heads. Roughly 98 `test/language` tests, counted by path.
 - Cover grammar early errors: `({ a = 1 })` and a duplicate `__proto__` are accepted outside a pattern.
 - Class private names: async generator private methods are unsupported, and `this?.#x` is rejected as unsupported syntax.
-- Compound assignment reference order: about 22 tests expect a TypeError and receive a Test262Error.
+- Compound assignment reference order: `12183fb1` and `04520b52` fixed the `with` and removed-name cases. No `compound-assignment` test in `test/language` fails at `47493f19`.
 - Built-ins: `Atomics.waitAsync` is not implemented (101 failing tests), and the agent-based `Atomics` tests need `$262.agent`. Float16Array, the DataView float16 methods and `Uint8Array` base64 are not implemented. `Function` has 7 gaps, `TypedArrayConstructors` 28 and `TypedArray` 66; their causes are not all analysed. `Set` has 2 gaps from set-like objects that mutate during the call. Proxy is complete for the pinned revision.
-- Function source text is not kept. `Function.prototype.toString` returns the native form for every function, so the Test262 tests that check a function's source text fail: six of the eight `Function` gaps. Keeping the source needs parser spans, a per-code source reference, and a decision about how its bytes are charged to the heap.
-- Methods and accessors are not marked as such in compiled code, so a method still gets a lazy `prototype` object. One `Function` test fails for this reason.
+- Function source text is not kept. `Function.prototype.toString` returns the native form for every function, so the Test262 tests that check a function's source text fail: six of the seven `Function` gaps. Keeping the source needs parser spans, a per-code source reference, and a decision about how its bytes are charged to the heap.
+- Methods and accessors are marked in compiled code (`f4b38921`), so they have no lazy `prototype` object and are not constructors.
 
 Deliberate differences from node: `Promise.any` rejects with an AggregateError that has no own `message`, which the specification does not require, while node adds one. `Iterator.prototype.take` and `drop` throw a RangeError for a limit of `Number.MAX_SAFE_INTEGER + 1`, which Test262 requires and node does not. `Atomics.wait` throws instead of blocking, because the engine runs on a thread that may not block. The engine follows the pinned Test262 and the specification in each case.
 
