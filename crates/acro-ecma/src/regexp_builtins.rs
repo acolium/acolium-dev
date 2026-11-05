@@ -555,37 +555,15 @@ fn substitute(
     out
 }
 
-/// The captured text of a match, as the substitution helpers take it.
-fn capture_texts(input: &[u16], captures: &Captures) -> Vec<Option<Vec<u16>>> {
-    captures[1..]
-        .iter()
-        .map(|capture| capture.map(|(start, end)| input[start..end].to_vec()))
-        .collect()
-}
-
-/// The named captures of a match, as the substitution helpers take them.
-fn name_texts(
-    compiled: &Compiled,
-    input: &[u16],
-    captures: &Captures,
-) -> Vec<(String, Option<Vec<u16>>)> {
-    compiled
-        .names
-        .iter()
-        .map(|(name, indices)| {
-            let capture = indices.iter().find_map(|&group| captures[group]);
-            let text = capture.map(|(start, end)| input[start..end].to_vec());
-            (name.clone(), text)
-        })
-        .collect()
-}
-
 /// RegExp.prototype[Symbol.replace].
 pub fn symbol_replace(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
-    let index = receiver_entry(vm, this, "[Symbol.replace]")?;
-    let object = this.as_object().ok_or(Exn::Internal("regexp receiver"))?;
-    let input_value = arg(args, 0);
-    let input = units_of(vm, input_value)?;
+    let Some(object) = this.as_object() else {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "RegExp.prototype[Symbol.replace] called on a non-object",
+        ));
+    };
+    let input = units_of(vm, arg(args, 0))?;
     let replace_value = arg(args, 1);
     let functional = vm.is_callable(replace_value);
     let template = if functional {
@@ -593,68 +571,136 @@ pub fn symbol_replace(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Valu
     } else {
         units_of(vm, replace_value)?
     };
-    let compiled = Rc::clone(&vm.regexp_entries[index].compiled);
-    let global = compiled.flags.global;
-    let unicode = compiled.flags.full_unicode();
+    let flags_atom = vm.heap.intern_str("flags")?;
+    let flags_value = vm.get_named_uncached(this, flags_atom)?;
+    let flags = vm.coerce_js_string(flags_value)?;
+    let mut flag_units = Vec::new();
+    flags.push_units_to(&mut flag_units);
+    let global = flag_units.contains(&u16::from(b'g'));
+    let unicode = flag_units
+        .iter()
+        .any(|&unit| unit == u16::from(b'u') || unit == u16::from(b'v'));
+    let last_index_atom = vm.heap.intern_str("lastIndex")?;
     if global {
-        set_last_index(vm, object, 0)?;
+        vm.set_named_throwing(this, last_index_atom, Value::number(0.0))?;
     }
-    let mut results: Vec<Captures> = Vec::new();
-    while let Some(captures) = exec_captures(vm, object, index, &input)? {
-        let (start, end) = captures[0].unwrap_or((0, 0));
-        results.push(captures);
+    let input_string = string_of(vm, &input)?;
+    // Every match is found before any replacement is computed, as the specification orders them.
+    let mut results = Vec::new();
+    loop {
+        let result = regexp_exec(vm, this, input_string)?;
+        if result == Value::NULL {
+            break;
+        }
+        results.push(result);
         if !global {
             break;
         }
-        if start == end {
-            set_last_index(vm, object, advance(&input, end, unicode))?;
+        let matched = vm.get_by_key(result, Key::Index(0))?;
+        if units_of(vm, matched)?.is_empty() {
+            let this_index = last_index(vm, object)?;
+            let next = advance(&input, this_index, unicode);
+            vm.set_named_throwing(this, last_index_atom, Value::number(next as f64))?;
         }
     }
-    // A function receives the converted input string, not the value it was given.
-    let input_string = if functional {
-        string_of(vm, &input)?
-    } else {
-        Value::UNDEFINED
-    };
     let mut accumulated: Vec<u16> = Vec::new();
     let mut next_position = 0;
-    for captures in &results {
-        let (start, end) = captures[0].unwrap_or((0, 0));
-        let position = start.min(input.len());
-        let matched = &input[start..end];
+    for result in results {
+        let length_atom = vm.heap.intern_str("length")?;
+        let length_value = vm.get_named_uncached(result, length_atom)?;
+        let captures_count = to_length_value(vm, length_value)?.saturating_sub(1);
+        let matched_value = vm.get_by_key(result, Key::Index(0))?;
+        let matched = units_of(vm, matched_value)?;
+        let index_atom = vm.heap.intern_str("index")?;
+        let index_value = vm.get_named_uncached(result, index_atom)?;
+        let index_number = vm.coerce_number(index_value)?;
+        let position = if index_number.is_nan() {
+            0
+        } else {
+            index_number.trunc().clamp(0.0, input.len() as f64) as usize
+        };
+        let mut captures: Vec<Option<Vec<u16>>> = Vec::with_capacity(captures_count);
+        for number in 1..=captures_count {
+            let capture = vm.get_by_key(result, Key::Index(number as u32))?;
+            captures.push(if capture.is_undefined() {
+                None
+            } else {
+                Some(units_of(vm, capture)?)
+            });
+        }
+        let groups_atom = vm.heap.intern_str("groups")?;
+        let groups = vm.get_named_uncached(result, groups_atom)?;
         let replacement = if functional {
-            let mut call_args = vec![string_of(vm, matched)?];
-            for capture in &captures[1..] {
-                call_args.push(capture_value(vm, &input, *capture)?);
+            let mut call_args = vec![string_of(vm, &matched)?];
+            for capture in &captures {
+                call_args.push(match capture {
+                    Some(text) => string_of(vm, text)?,
+                    None => Value::UNDEFINED,
+                });
             }
             call_args.push(Value::number(position as f64));
             call_args.push(input_string);
-            let groups = groups_object(vm, &compiled, captures, &input)?;
             if !groups.is_undefined() {
                 call_args.push(groups);
             }
-            let result = vm.call_value(replace_value, Value::UNDEFINED, &call_args)?;
-            units_of(vm, result)?
+            let value = vm.call_value(replace_value, Value::UNDEFINED, &call_args)?;
+            units_of(vm, value)?
         } else {
-            substitute(
-                &template,
-                matched,
-                &input,
-                position,
-                &capture_texts(&input, captures),
-                &name_texts(&compiled, &input, captures),
-            )
+            let names = if groups.is_undefined() {
+                Vec::new()
+            } else {
+                if groups == Value::NULL {
+                    return Err(vm.throw_error(ErrorKind::Type, "RegExp named captures are null"));
+                }
+                template_names(vm, &template, groups)?
+            };
+            substitute(&template, &matched, &input, position, &captures, &names)
         };
         if position >= next_position {
             accumulated.extend_from_slice(&input[next_position..position]);
             accumulated.extend_from_slice(&replacement);
-            next_position = end;
+            next_position = position + matched.len();
         }
     }
     if next_position < input.len() {
         accumulated.extend_from_slice(&input[next_position..]);
     }
     string_of(vm, &accumulated)
+}
+
+/// The group names that a replacement template refers to with `$<name>`, each with its value in
+/// the result's `groups` object, read as the specification reads it.
+fn template_names(
+    vm: &mut Vm,
+    template: &[u16],
+    groups: Value,
+) -> VmResult<Vec<(String, Option<Vec<u16>>)>> {
+    let mut names: Vec<(String, Option<Vec<u16>>)> = Vec::new();
+    let mut index = 0;
+    while index + 1 < template.len() {
+        if template[index] == u16::from(b'$') && template[index + 1] == u16::from(b'<') {
+            if let Some(offset) = template[index + 2..]
+                .iter()
+                .position(|&unit| unit == u16::from(b'>'))
+            {
+                let name = text_of(&template[index + 2..index + 2 + offset]);
+                if !names.iter().any(|(known, _)| *known == name) {
+                    let atom = vm.heap.intern_str(&name)?;
+                    let value = vm.get_named_uncached(groups, atom)?;
+                    let text = if value.is_undefined() {
+                        None
+                    } else {
+                        Some(units_of(vm, value)?)
+                    };
+                    names.push((name, text));
+                }
+                index += 2 + offset + 1;
+                continue;
+            }
+        }
+        index += 1;
+    }
+    Ok(names)
 }
 
 /// RegExp.prototype[Symbol.match], in the order the specification gives. Without `g` the result is
