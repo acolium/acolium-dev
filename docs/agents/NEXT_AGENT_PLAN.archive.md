@@ -3859,3 +3859,14 @@ Test: `pointer_focus_waits_for_transition_result_before_replaying_input`.
 - These are three actual executions in this batch. No failure occurred. The earlier pre-fix shutdown failure, 50/50 post-fix stress result, and previous reruns remain in the preceding ledger; they are not replaced or recounted here.
 
 The current source handover is [NEXT_AGENT_PLAN.md](NEXT_AGENT_PLAN.md). The superseded checkpoint before bounded text-value replacement is [archived separately](NEXT_AGENT_PLAN.archive-2026-11-05-before-accessibility-setvalue.md).
+
+## Focus test rerun continuation — 2026-11-05 native SetValue regression
+
+Test: `pointer_focus_waits_for_transition_result_before_replaying_input`.
+
+- The test passed once in the macOS all-target run before its test module was briefly relocated: `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo test --locked -p acro-platform-macos --all-targets`.
+- After restoring the test to the `NativeApplication` owner module, it passed again in the final macOS all-target run with 71 library tests, 304 `interactive_demo` tests, and 2 `native_render` tests.
+- It passed a third time in `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh`.
+- These are the three actual executions in the native SetValue regression batch. All passed; no other test invocation is counted as a pointer-focus rerun.
+
+The current source handover is [NEXT_AGENT_PLAN.md](NEXT_AGENT_PLAN.md). The preceding active handover is preserved in [the snapshot before the native queue regression](NEXT_AGENT_PLAN.archive-2026-11-05-before-native-queue-regression.md).

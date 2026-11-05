@@ -1,39 +1,41 @@
 # Next Agent Plan
 
-## Current state
+## Repository state
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`. Current source: `347998124dabea7a57f22c2e3dddf2aa91899104` (`accessibility: support bounded text value replacement`). GPT-6 Luna High reviewed that exact SHA and found no actionable findings; the reviewer did not run tests.
-- The requested `1f053dc985636e457e49e3639caa1a5738faa5fe` was read. The broad CSS 3.0, ES2026 JavaScript, and user-interactivity readiness goal remains active; this branch is not release-ready.
+- Branch: `codex/product-readiness-css-js-2026-10-23`; source head: `da9948b986c71f9478c8b4899cdf68780556349b` (`test: cover native accessibility value submission`). GPT-6 Luna High reviewed this exact SHA and found no actionable findings; the reviewer did not run tests.
+- The request to read `1f053dc985636e457e49e3639caa1a5738faa5fe` was completed. The broader CSS 3.0, ES2026 JavaScript, and user-interactivity goal remains active; the branch is not release-ready.
 - Preserve the user's `.gitignore` modification, untracked `latest_code_20261030a.zip`, and `reference/`. Keep `.github/workflows/` absent. Do not push or open a PR.
-- The superseded active handover is archived [here](NEXT_AGENT_PLAN.archive-2026-11-05-before-accessibility-setvalue.md); earlier handovers and test history remain in the [archive](NEXT_AGENT_PLAN.archive.md).
+- The superseded handover is preserved in [the snapshot](NEXT_AGENT_PLAN.archive-2026-11-05-before-native-queue-regression.md); earlier snapshots and rerun history are in [the archive ledger](NEXT_AGENT_PLAN.archive.md).
 
-## Static-review findings reconciled against the current tree
+## Completed static-review findings
 
-1. Focus transitions use bounded FIFO `OwnerFocusQueue`, including window, pointer, radio, and keyboard producers. Deterministic tests cover saturation, reordering/stale results, replay order, and deactivation while a transition is pending.
-2. `merge_case_expansion_clusters` rejects empty or unmappable shaped ranges and falls back to original-source shaping. Malformed and ligature-shaped ranges have regression coverage.
-3. The public `TextTransform` enum remains compatible; `TextTransformComponents` composes case, capitalization, full-width, and full-size-kana operations. Lowercase/full-size-kana coverage uses this representation rather than adding combination variants.
-4. The 16 MiB rendered-resource cap degrades deterministically to identity and increments bounded `transform_budget_fallback_count`; the diagnostic and policy are recorded in [text-transform evidence](../evidence/css-text-transform.md).
-5. Final-sigma context crosses adjacent CSS-visible inline DOM text resources within document/string limits. Documented block/flex, `<br>`, and replaced-inline boundaries reset context and have regressions.
-6. Collapsed-gap adjacency uses numeric `f32` equality. Deterministic rounding coverage includes signed zero and a one-ULP separation.
-7. The intermittent pointer-focus failure was a worker-shutdown race fixed by a FIFO dispatch-result barrier. Historical failure and stress results, plus every actual rerun from this batch, are recorded in the [focus-test ledger](NEXT_AGENT_PLAN.archive.md#focus-test-rerun-continuation-2026-11-05-explicit-soft-hyphen-batch).
-8. Superseded handovers are archived with provenance; the active plan is concise and its relative links were checked.
-9. Bounded focus ownership and task/text-commit queues live in production modules with deterministic tests, not in the large demo. The example retains only window/worker submission and UI-specific validation; no larger extraction is justified by the current behavior.
-10. The app was reachable in CUA. The source-bound preview accepted a coordinate checkbox click, keyboard radio movement, and AX `SetValue` for a text input and textarea. This is simulated UI evidence, not physical-device or VoiceOver acceptance. Other-platform runtime behavior and accessibility-path performance remain unverified.
+1. Focus transitions use bounded FIFO `OwnerFocusQueue`; saturation, producer ordering, stale/reordered results, replay, and window deactivation while pending have deterministic tests.
+2. Invalid shaped ranges fall back to original-source shaping; empty, malformed, and ligature-shaped cases are covered.
+3. `TextTransformComponents` composes case, capitalization, full-width, and full-size-kana operations while preserving the public `TextTransform` enum.
+4. The 16 MiB rendered-resource cap has deterministic identity fallback and a bounded diagnostic; policy is recorded in [text-transform evidence](../evidence/css-text-transform.md).
+5. Final-sigma context crosses adjacent inline DOM text resources within bounds; documented block/flex, `<br>`, and replaced-inline resets have regressions.
+6. Collapsed-gap merging uses numeric `f32` equality; signed zero and one-ULP separation are tested.
+7. The pointer-focus race was a worker-shutdown race fixed by an ordered dispatch-result barrier. Historical failure, stress results, and each actual rerun are in the [test ledger](NEXT_AGENT_PLAN.archive.md).
+8. Superseded plans are archived with provenance and corrected relative links.
+9. Focus ownership and input/task queue logic live in production modules with deterministic tests; no larger extraction from the 38k-line example is justified by the current seam.
+10. The running macOS preview accepted coordinate pointer activation, keyboard radio movement and text entry, and native AX `SetValue`. This is simulated CUA evidence; physical-device input and VoiceOver remain unverified. Other-platform behavior and accessibility performance are not evidenced.
 
-## Current source behavior and evidence
+## Current source and verification
 
-Commit `34799812` exposes current bounded textbox/textarea values in the accessibility snapshot and routes native `SetValue` requests through the current rendered writable-control check and bounded browser task queue. Snapshot storage is capped at 256 KiB total and 8 KiB per value; an individual replacement is capped at 8,000 UTF-8 bytes. Ordered chunks are assembled before the value is applied. Changed replacements dispatch cancelable `beforeinput` and `input` with `insertReplacementText`; unchanged, read-only, disabled, and stale targets do not produce an edit.
+`da9948b` adds a deterministic native `SetValue` dispatch-to-production-queue test to the bounded replacement path from `34799812`. It checks current-tree targeting, bounded payload acceptance, assigned commit ID, ordered chunks, and reconstructed text. It does not execute the demo `PageWorker`; the source-bound CUA run covers that integrated app path. The exact-SHA review found no actionable issue and ran no tests.
 
-Focused queue, event-dispatch, read-only, and ordered-chunk tests passed. The affected-package all-target run passed: `acro-browser` 198, `acro-interaction` 96, and macOS 70 library tests, plus 304 `interactive_demo` and 2 `native_render` example tests; one live HTTPS test was ignored. `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` also exited 0, including workspace checks/tests/doctests/examples, strict Clippy, and the no-hosted-CI guard. Formatting and `git diff --check` passed.
+On the final tree, `cargo +1.95.0 fmt --all --check`, `git diff --check`, and `./scripts/assert-no-ci.sh` passed. The focused native queue test passed 1/1; macOS all-target tests passed (71 library, 304 `interactive_demo`, 2 `native_render`; one live HTTPS test ignored); and `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0. The three actual pointer-focus test executions in these suite runs are listed in the [rerun ledger](NEXT_AGENT_PLAN.archive.md#focus-test-rerun-continuation-2026-11-05-native-setvalue-regression).
 
-`scripts/package-preview-macos.sh` built and validated a preview from tracked source matching this commit. CUA observed checkbox pointer activation, `Tab`/`Right` radio movement, and successful AX `SetValue` for both single-line input and multiline textarea; the displayed values updated. These observations verify the simulated path on this bundle only. The reviewer noted that Rust tests cover native payload filtering, queueing, and runner application separately; no single test follows a native action through the demo handler into the worker queue. The live CUA check covers that integrated route, but a deterministic end-to-end regression remains a useful next target.
+The running preview bundle is from tracked source `34799812`; `da9948b` adds only a Rust test and documentation, so its runtime code matches that bundle. CUA changed and restored the checkbox, radio selection, and text field. Native `SetValue` and keyboard typing both changed the accessible text value. See [native accessibility evidence](../evidence/native-accessibility.md). No performance benchmark was run and no performance claim is made.
 
-Three actual post-fix executions of `pointer_focus_waits_for_transition_result_before_replaying_input` occurred in this batch: it passed once inside the `acro-interaction` + `acro-platform-macos` all-target run, once inside the expanded `acro-browser` + `acro-interaction` + `acro-platform-macos` all-target run, and once inside `scripts/check-local.sh`. All three passed; they are appended to the historical ledger. Do not count unrelated test runs as pointer-test executions.
+## Remaining limits and next bounded target
 
-No accessibility snapshot/value-replacement performance benchmark was run. The input-workload target executed in the all-target run is unrelated and supports no accessibility performance claim. No performance claim is made.
+Physical pointer/keyboard, VoiceOver, outbound clipboard behavior, IME/composition, and Windows/Linux runtime acceptance remain unverified. The flat macOS tree still lacks hierarchical relationships, complete ARIA mapping, complete Accessible Name computation, and text selection ranges. No accessibility-path benchmark is available.
 
-## Stop point and next bounded target
+Continue with a bounded CSS Text Level 3 `text-justify: inter-character` slice: first verify the current normative text and shaping/cluster ownership, then implement only a case with deterministic source and hit geometry. Add cascade and layout regressions while preserving `auto`, `none`, and `inter-word`; if safe cluster boundaries cannot be established, document the exact blocker and choose the next supported CSS or JavaScript behavior. Benchmark the changed planner/layout path before making any performance claim.
 
-The ten static-review items have been checked against current source and evidence. Native CUA interaction is partially verified; physical pointer/keyboard, VoiceOver, outbound clipboard, IME, and Windows/Linux acceptance remain unverified or unavailable. Continue independently with the bounded native `SetValue` integration regression identified above: trace one supported textbox action from payload validation through demo-handler submission and ordered worker application, and add a deterministic test at the smallest production seam. Preserve atomic bounded writes, current-target/editability checks, unchanged-value behavior, and cancelable event ordering. Extract only the minimal shared seam needed for the test; do not grow `interactive_demo.rs` or perform a broad refactor. If no minimal seam can prove the path, keep the source-bound CUA evidence and document the exact missing deterministic layer.
+## Invariants and workflow
 
-For each source change, inspect the current before-state, add focused regressions, run relevant checks and the required broader local gate, inspect the complete diff, commit one coherent concern, then obtain GPT-6 Luna High review of that exact SHA before another commit. Benchmark only if a performance-sensitive path changes, and make no performance claim without relevant measurements. Before stopping, update and commit this handover. Preserve the public APIs, bounded storage and deterministic behavior; keep hosted CI absent and do not publish without authorization.
+- Preserve bounded deterministic queues, resource caps, Unicode context, source ranges, copy order, shaping clusters, and public APIs.
+- Inspect current state before each change. Make one coherent verified commit at a time and obtain GPT-6 Luna High review of its exact SHA before the next commit.
+- Update this handover and the archive ledger before stopping. Keep `.github/workflows/` absent, preserve the user's files, and do not push or open a PR without authorization.

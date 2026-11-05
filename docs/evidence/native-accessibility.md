@@ -58,3 +58,13 @@ On 2026-11-05, `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/package-prev
 These are simulated pointer, keyboard, and accessibility actions on the packaged macOS app. They verify the available integrated CUA path, not physical-device behavior, VoiceOver, or broader system AX navigation. Text-value storage is bounded to 256 KiB per snapshot and 8 KiB per item; each replacement is capped at 8,000 UTF-8 bytes. Native payload validation, queue bounds, ordered chunk assembly, editability checks, and input-event semantics have separate deterministic Rust tests. No single Rust test exercises the complete native-action → demo-handler → worker-queue route; the CUA run observed that integrated route.
 
 Physical pointer/keyboard, VoiceOver announcements/navigation, outbound clipboard copy, IME/composition, and Windows/Linux runtime acceptance remain unverified. No accessibility snapshot or value-replacement performance benchmark was run, and no performance claim is made.
+
+## Running-preview CUA acceptance — 2026-11-05
+
+The running `Acrolium Preview` window exposed the document `RootWebArea`, checkbox, radio buttons, editable text input and textarea through the CUA accessibility tree. The bundle was built from tracked source `347998124dabea7a57f22c2e3dddf2aa91899104`; current source `da9948b986c71f9478c8b4899cdf68780556349b` adds only the native queue regression test and documentation, so the runtime code is unchanged.
+
+- A coordinate click at `[18, 520]` toggled the checkbox from on to off; a second click restored it.
+- `Tab` focused the selected second radio; `Left` selected the first and `Right` restored the second.
+- Native AX `SetValue` changed the text field to “Native AX verification”. `End` plus keyboard text entry appended `!`. A final `SetValue` restored the original “AX replacement value”. The final full tree confirmed the checkbox, selected radio, input value and textarea contents were restored.
+
+This verifies simulated native pointer, keyboard, and accessibility actions through this packaged macOS preview. It does not establish physical-device input or VoiceOver behavior. Outbound clipboard, IME/composition, and Windows/Linux acceptance remain unavailable or unverified. No performance benchmark was run and no performance claim is made.
