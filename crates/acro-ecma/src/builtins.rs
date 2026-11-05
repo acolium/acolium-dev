@@ -7659,14 +7659,8 @@ fn dispatch_native(
         Native::ArrayIteratorNext => array_iterator_next(vm, this),
         Native::IteratorSelf => Ok(this),
         Native::RegExpCtor => {
-            if !construct
-                && arg(args, 1).is_undefined()
-                && crate::regexp_builtins::is_regexp(vm, arg(args, 0))?
-            {
-                return Ok(arg(args, 0));
-            }
             let proto = vm.realm.regexp_proto;
-            crate::regexp_builtins::constructor(vm, args, proto)
+            crate::regexp_builtins::constructor(vm, args, proto, construct)
         }
         Native::RegExpExec => crate::regexp_builtins::exec(vm, this, args),
         Native::RegExpTest => crate::regexp_builtins::test(vm, this, args),

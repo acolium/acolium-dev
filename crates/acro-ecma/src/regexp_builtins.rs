@@ -126,10 +126,19 @@ pub fn create(vm: &mut Vm, pattern: Value, flags: Value, proto: ObjRef) -> VmRes
     Ok(Value::object(object))
 }
 
-/// The RegExp constructor, which also accepts a RegExp as its pattern.
-pub fn constructor(vm: &mut Vm, args: &[Value], proto: ObjRef) -> VmResult<Value> {
+/// The RegExp constructor, which also accepts a RegExp as its pattern. Called as a function, a
+/// pattern that is a RegExp with %RegExp% as its `constructor` is returned as it is.
+pub fn constructor(vm: &mut Vm, args: &[Value], proto: ObjRef, construct: bool) -> VmResult<Value> {
     let pattern = arg(args, 0);
     let flags = arg(args, 1);
+    let pattern_is_regexp = is_regexp(vm, pattern)?;
+    if !construct && flags.is_undefined() && pattern_is_regexp {
+        let constructor_atom = vm.heap.intern_str("constructor")?;
+        let pattern_constructor = vm.get_named_uncached(pattern, constructor_atom)?;
+        if pattern_constructor == Value::object(vm.realm.regexp_ctor) {
+            return Ok(pattern);
+        }
+    }
     if let Some(index) = entry_of(vm, pattern)? {
         let source = vm.regexp_entries[index].source.clone();
         let flag_units = if flags.is_undefined() {
@@ -141,7 +150,7 @@ pub fn constructor(vm: &mut Vm, args: &[Value], proto: ObjRef) -> VmResult<Value
         let flags = string_of(vm, &flag_units)?;
         return create(vm, source, flags, proto);
     }
-    if is_regexp(vm, pattern)? {
+    if pattern_is_regexp {
         // A RegExp-like object supplies its `source`, and its `flags` when none are passed.
         let source_atom = vm.heap.intern_str("source")?;
         let source = vm.get_named_uncached(pattern, source_atom)?;

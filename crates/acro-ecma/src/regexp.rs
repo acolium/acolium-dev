@@ -1340,6 +1340,9 @@ fn simple_fold_exception(value: u32) -> Option<u32> {
         0x03F1 => 0x03C1,
         0x03F5 => 0x03B5,
         0x1E9B => 0x1E61,
+        0x1FD3 => 0x0390,
+        0xFB05 => 0xFB06,
+        0x1FE3 => 0x03B0,
         _ => return None,
     })
 }
@@ -1447,17 +1450,30 @@ impl Matcher<'_> {
     fn items_match(&self, items: &[SetItem], value: u32) -> bool {
         let folds = self.flags.full_unicode() && self.flags.ignore_case;
         let direct = items.iter().any(|item| item_matches(*item, value, folds));
-        let folded = self.flags.ignore_case
-            && char::from_u32(value).is_some_and(|character| {
-                character
-                    .to_lowercase()
-                    .chain(character.to_uppercase())
-                    .any(|variant| {
-                        items
-                            .iter()
-                            .any(|item| item_matches(*item, u32::from(variant), folds))
-                    })
-            });
+        if direct || !self.flags.ignore_case {
+            return direct;
+        }
+        // A single-character item matches when both characters have the same canonical form, which
+        // covers folds such as U+1FD3 to U+0390 that are not case variants of each other.
+        let unicode = self.flags.full_unicode();
+        let canonical = canonicalize(value, unicode);
+        let same_canonical = items.iter().any(|item| {
+            matches!(item, SetItem::Range(low, high) if low == high
+                && canonicalize(*low, unicode) == canonical)
+        });
+        if same_canonical {
+            return true;
+        }
+        let folded = char::from_u32(value).is_some_and(|character| {
+            character
+                .to_lowercase()
+                .chain(character.to_uppercase())
+                .any(|variant| {
+                    items
+                        .iter()
+                        .any(|item| item_matches(*item, u32::from(variant), folds))
+                })
+        });
         direct || folded
     }
 
