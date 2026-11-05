@@ -6,6 +6,10 @@
 - Preserve the pre-existing `.gitignore` edit, untracked `latest_code_20261030a.zip`, and `reference/`. `.github/workflows/` remains absent. Do not push or open a PR without explicit authorization.
 - The superseded handover is preserved in [the pre-suffix snapshot](NEXT_AGENT_PLAN.archive-2026-11-06-before-cjk-suffix-rule.md); older history and rerun chronology remain in [the archive ledger](NEXT_AGENT_PLAN.archive.md).
 
+## PR state
+
+As of 2026-11-06, this local branch has no upstream tracking ref. GitHub branch search and open/all PR searches for `head:codex/product-readiness-css-js-2026-10-23` in `acolium/acolium-dev` returned no matches. No PR is associated with this branch. Read-only checks used the authenticated account `cyfung1031`.
+
 ## Third-party static review reconciliation
 
 An independent read-only audit against source HEAD `f63e04f18666c9333e1af05060d3c0eb686dc9db` found no concrete runtime regression. Items 1–9 are resolved with source tests/evidence; item 10 remains evidence-limited:
@@ -38,8 +42,13 @@ Exact-SHA review of `f63e04f18666c9333e1af05060d3c0eb686dc9db` found no actionab
 
 Implement the bounded Turkish/Azerbaijani default case mappings required by CSS Text `text-transform`, after confirming the repository's Unicode 17 `SpecialCasing` data and inherited `lang` representation. Preserve the public transform enum, component composition, case→full-width→full-size-kana order, per-resource and collection budgets, and final-sigma behavior. Add deterministic lowercase/uppercase tests for `I`, `İ`, `i`, and `ı`, language inheritance/unknown-language controls, and any context rule required by the pinned data. Run focused text/layout checks, a relevant transform benchmark if available, and the broader local gate before committing. Stop this slice only after the diff is reviewed and the exact commit SHA receives GPT-6 Luna High review.
 
+First actions:
+1. Read [CSS text-transform evidence](../evidence/css-text-transform.md), `scripts/generate_unicode_titlecase.rs`, `crates/acro-text/src/unicode_lowercase_data.rs`, and the existing scalar pipeline/tests in `crates/acro-text/src/lib.rs`; inspect inherited `lang` handling in `crates/acro-style/src/lib.rs` and `build_final_sigma_context_map` in `crates/acro-layout/src/lib.rs`.
+2. Establish the baseline with `CARGO_NET_OFFLINE=true cargo test -p acro-text lowercase_uses_unicode_17_mappings_and_final_sigma_context -- --nocapture`, `CARGO_NET_OFFLINE=true cargo test -p acro-style line_break_writing_system_follows_bounded_language_and_script_subtags -- --nocapture`, and `CARGO_NET_OFFLINE=true cargo test -p acro-layout lowercase_final_sigma_context_crosses_inline_dom_text_resources -- --nocapture`.
+3. Check whether `crates/acro-layout/benches/final_sigma_context.rs` can provide a matched locale-mapping cost observation; add a focused benchmark only if it can isolate the new path. Make no performance claim without that comparison.
+
 ## Stop reason
 
-The CJK loose-suffix slice is complete: focused regressions, the full local gate, paired benchmark, current-source bundle build, source review, and handover updates are recorded. Work stops here to close this handover and obtain exact-SHA review of its documentation commit before starting the bounded locale-aware casing slice.
+The CJK loose-suffix slice is complete: focused regressions, the full local gate, paired benchmark, current-source bundle build, source review, and handover updates are recorded. The preceding handover review found two documentation omissions; this correction records the branch PR state and concrete first actions. Work stops here to obtain exact-SHA review of this documentation correction before starting the bounded locale-aware casing slice.
 
 Keep the broader CSS 3.0 / ES2026 JavaScript / user-interactivity goal active. This work does not establish full standards conformance, cross-platform support, or production-browser readiness. Preserve the named user paths and CI/PR constraints above.
