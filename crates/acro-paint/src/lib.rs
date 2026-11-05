@@ -291,7 +291,7 @@ pub struct TextHitRegion {
     pub clip_context_id: u32,
     pub cursor: Cursor,
     pub selection_enabled: bool,
-    /// Nonzero only when the renderer uses its unshaped fallback path.
+    /// Additional tracking for unshaped fallback text or bounded shaped justification.
     pub letter_spacing: f32,
     /// Extra advance after the final cluster at a supported inline text boundary.
     pub trailing_spacing: f32,
@@ -2110,6 +2110,8 @@ fn push_border_rect(commands: &mut Vec<DisplayCommand>, rect: Rect, color: Color
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use acro_dom::{NodeKind, TextInputCaretMove};
     use acro_geometry::{ClipAxes, Rect, Size};
     use acro_html::parse;
@@ -2122,6 +2124,7 @@ mod tests {
         Color, LengthPercentage, ObjectPosition, OutlineStyle, StyleInteractionState,
         compute_styles, compute_styles_with_interaction_state,
     };
+    use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
 
     use super::{
         AxisClip, DisplayCommand, HitTestItem, build_display_list, build_display_list_with_images,
@@ -2129,6 +2132,54 @@ mod tests {
     };
 
     struct FixedMeasurer;
+
+    struct InterCharacterMeasurer;
+
+    impl TextMeasurer for InterCharacterMeasurer {
+        fn measure(&self, text: &str, font_size: f32) -> Size {
+            Size::new(text.chars().count() as f32 * 8.0, font_size)
+        }
+
+        fn shape_styled(
+            &self,
+            text: &str,
+            font_size: f32,
+            _font_weight: u16,
+            _italic: bool,
+            direction: TextDirection,
+        ) -> Option<Arc<ShapedText>> {
+            let mut glyphs = Vec::new();
+            for (index, (start, character)) in text.char_indices().enumerate() {
+                glyphs.push(ShapedGlyph {
+                    glyph_id: index as u32 + 1,
+                    cluster: TextRange {
+                        start: u32::try_from(start).ok()?,
+                        len: character.len_utf8() as u32,
+                    },
+                    x_advance: 8.0,
+                    x_offset: 0.0,
+                    y_offset: 0.0,
+                });
+            }
+            Some(Arc::new(ShapedText {
+                runs: vec![ShapedRun {
+                    font_face: FontFaceId::new(1)?,
+                    direction,
+                    source_range: TextRange {
+                        start: 0,
+                        len: u32::try_from(text.len()).ok()?,
+                    },
+                    glyphs,
+                }],
+                advance: text.chars().count() as f32 * 8.0,
+                line_height: font_size,
+                ascent: font_size * 0.75,
+                descent: font_size * 0.25,
+                primary_ascent: font_size * 0.75,
+                primary_descent: font_size * 0.25,
+            }))
+        }
+    }
 
     fn circular_radii(
         [top_left, top_right, bottom_right, bottom_left]: [f32; 4],
@@ -2409,6 +2460,35 @@ mod tests {
         );
         assert!(display.commands.iter().any(|command| matches!(command,
             DisplayCommand::DrawText { color, .. } if *color == Color::rgb(0, 0, 255))));
+    }
+
+    #[test]
+    fn inter_character_spacing_reaches_shaped_draw_and_hit_records() {
+        let document = parse(
+            "<div style='width:40px;text-align:left;text-align-last:justify;text-justify:distribute'>日本語</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(100.0, 100.0),
+            &InterCharacterMeasurer,
+        )
+        .unwrap();
+        let display = build_display_list(&layout);
+
+        assert_eq!(layout.text.len(), 1);
+        assert_eq!(layout.text[0].letter_spacing, 8.0);
+        assert_eq!(display.text_hit_regions.len(), 1);
+        assert_eq!(display.text_hit_regions[0].letter_spacing, 8.0);
+        assert!(display.commands.iter().any(|command| matches!(
+            command,
+            DisplayCommand::DrawText {
+                letter_spacing: 8.0,
+                ..
+            }
+        )));
     }
 
     #[test]

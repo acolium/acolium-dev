@@ -211,13 +211,14 @@ Native pixel and physical input acceptance were not performed for this value.
 
 ## Bounded `text-justify` values
 
-The inherited CSS Text Level 3 `text-justify` subset accepts `auto`, `none` and `inter-word`.
-`auto` and `inter-word` retain the existing horizontal LTR word-separator method. `none` removes
-justification opportunities supplied by collapsed U+0020 separators whose source text inherits or
-specifies that value. The opportunity follows its source text node across inline boundaries, so an
-inline `text-justify:auto` or `inter-word` override can re-enable only the separators it owns. When
-`none` leaves a justified line without an eligible separator, the existing `text-align-last` fallback
-aligns it; explicit `text-align-last:justify` centers unexpandable lines.
+The inherited CSS Text Level 3 `text-justify` subset accepts `auto`, `none`, `inter-word` and
+`inter-character`; the legacy `distribute` keyword computes to `inter-character`. `auto` and
+`inter-word` retain the existing horizontal LTR word-separator method. `none` removes justification
+opportunities supplied by collapsed U+0020 separators whose source text inherits or specifies that
+value. The opportunity follows its source text node across inline boundaries, so an inline
+`text-justify:auto` or `inter-word` override can re-enable only the separators it owns. When `none`
+leaves a justified line without an eligible separator, the existing `text-align-last` fallback aligns
+it; explicit `text-align-last:justify` centers unexpandable lines.
 
 Parser/style tests cover stylesheet cascade, inheritance through element and text nodes, inline
 overrides, `initial|inherit|unset`, unsupported values and sparse override accounting. Layout tests
@@ -230,8 +231,7 @@ opportunity vector remains the only line-expansion scratch.
 The current CSS Text Level 3 Candidate Recommendation Draft dated 14 August 2026 marks the
 `text-justify` property at-risk. W3C defines this term as a feature that may be dropped if it cannot be
 interoperably implemented in time; it does not necessarily mean the feature will be dropped. This
-Acrolium subset is not full justification conformance. `inter-character`, legacy `distribute`, CJK,
-Thai and script-specific opportunities remain unsupported. See [CSS Text Level 3 §6.4 and §6.4.1](https://www.w3.org/TR/css-text-3/#text-justify-property).
+Acrolium subset is not full justification conformance. See [CSS Text Level 3 §6.4 and §6.4.1](https://www.w3.org/TR/css-text-3/#text-justify-property).
 
 The optimized `text_justify` benchmark now includes `none-justify`. A pre-change run and a post-change
 run on this arm64 macOS environment with Rust 1.95.0 measured:
@@ -252,3 +252,41 @@ row is post-change characterization because the pre-change parser ignored `text-
 synthetic timings are noisy and establish no general latency or allocation claim. The printed scratch
 metric covers only `Flow` opportunity-vector capacity; it excludes the sorted style sidecar's capacity,
 allocator metadata, RSS, real shaping and native rendering.
+
+## Bounded `inter-character` / `distribute` values
+
+`inter-character` and its `distribute` alias expand positive remaining width equally across
+opportunities between adjacent shaping clusters when all of these conditions hold: the fragment has
+one left-to-right shaped run, its non-empty clusters cover the complete fragment source contiguously,
+each cluster starts and ends on a grapheme boundary, and no cluster contains zero-width formatting
+text. A cluster can cover multiple graphemes, so a shaping ligature remains indivisible. If the
+shaper returns multiple runs, gaps, malformed ranges, or boundaries that split a grapheme, layout
+creates no character opportunities and uses the normal unexpandable-line alignment fallback.
+
+The current slice creates opportunities only inside one shaped text fragment. It does not expand
+collapsed spaces or cross DOM text-node, inline-style, bidi-run, or script-specific boundaries. It
+does not provide `inter-character` spacing for unshaped fallback text. Paint carries the selected
+extra advance through the existing fragment spacing field; shaped rendering and text hit geometry
+apply it between the same cluster groups. The resulting hit regions, caret stops, selection
+rectangles and copied source remain based on the original text ranges.
+
+Parser/style tests verify case-insensitive parsing, inheritance and canonical equivalence of
+`inter-character` and `distribute`. Layout tests cover CJK cluster distribution and keep an `fi`
+ligature intact when no eligible boundary exists. Interaction tests verify pointer caret and
+selection geometry after shaped spacing; a layout-to-paint regression verifies that the spacing value
+reaches both draw commands and text hit regions.
+
+The optimized `text_justify` benchmark compares a fixed-measurer Latin path with the paired
+shaped-measurer Japanese `shaped-left` and `inter-character` cases. One arm64 macOS run with Rust
+1.95.0 reported:
+
+| Case | Source bytes | Text fragments | Opportunity capacity bytes | Median µs/layout |
+| --- | ---: | ---: | ---: | ---: |
+| shaped-left | 4,095 | 35 | 0 | 669.619 |
+| inter-character | 4,095 | 35 | 512 | 736.255 |
+| shaped-left | 32,766 | 274 | 0 | 21,855.521 |
+| inter-character | 32,766 | 274 | 512 | 22,347.271 |
+
+Each median is one seven-sample run. The synthetic shaper assigns one glyph cluster per scalar and
+does not model real font shaping, glyph caching, native rendering, allocator churn or RSS. These
+samples characterize the exercised path and establish no general latency claim.

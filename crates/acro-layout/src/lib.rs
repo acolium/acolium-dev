@@ -184,7 +184,7 @@ pub struct TextFragment {
     pub font_size: f32,
     pub font_weight: u16,
     pub italic: bool,
-    /// Used only when shaping is unavailable and paint emits unshaped glyphs.
+    /// Additional tracking for unshaped fallback glyphs or bounded post-shaping justification.
     pub letter_spacing: f32,
     /// Extra advance after the final cluster at a supported inline text boundary.
     pub trailing_spacing: f32,
@@ -6819,7 +6819,8 @@ fn layout_text(
     closing_edge_width: f32,
     tab_plan_refinement_limit: usize,
 ) -> Result<(), LayoutError> {
-    let justify_spaces = text_justify != TextJustify::None;
+    let justify_spaces = matches!(text_justify, TextJustify::Auto | TextJustify::InterWord);
+    let justify_characters = text_justify == TextJustify::InterCharacter;
     normalize_planner_whitespace(text, white_space, &mut scratch.planner_text);
     let preserves_whitespace = preserves_whitespace(white_space);
     let letter_spacing = if preserves_whitespace {
@@ -7487,6 +7488,7 @@ fn layout_text(
                         && line_index == 0
                         && scratch.words[word_index].0 == 0),
                 justify_spaces,
+                justify_characters,
                 link_target,
                 measurer,
                 text_resources,
@@ -8713,6 +8715,7 @@ fn emit_directional_word(
     allow_soft_wrap: bool,
     wrap_if_overflow: bool,
     justify_spaces: bool,
+    justify_characters: bool,
     link_target: Option<&ActiveLink>,
     measurer: &dyn TextMeasurer,
     text_resources: &mut TextResourcesBuilder,
@@ -8941,6 +8944,19 @@ fn emit_directional_word(
     }
 
     for (pending_index, pending) in pending_segments.iter_mut().enumerate() {
+        if justify_characters
+            && (flow.text_align == TextAlign::Justify
+                || flow.text_align_last == TextAlignLast::Justify)
+            && flow.text_justify_allowed
+            && flow.flex_containers.is_empty()
+            && flow.line_justify_eligible
+        {
+            flow.note_inter_character_opportunities(
+                pending.shaped.as_deref(),
+                &text[pending.start..pending.end],
+                flow.x,
+            );
+        }
         let range_start =
             u32::try_from(pending.start).map_err(|_| LayoutError::TextNodeTooLarge)?;
         let range_len = u32::try_from(pending.end - pending.start)
@@ -9585,6 +9601,18 @@ struct InlineImageAlignment {
     text_baseline_from_outer_top: Option<f32>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum JustificationOpportunityKind {
+    WordSpace,
+    CharacterBoundary,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct JustificationOpportunity {
+    position: f32,
+    kind: JustificationOpportunityKind,
+}
+
 #[derive(Clone, Copy)]
 struct TextBoundaryTail {
     fragment_index: usize,
@@ -9637,7 +9665,7 @@ struct Flow {
     peak_inline_box_context_capacity_bytes: usize,
     inline_image_alignments: Vec<InlineImageAlignment>,
     peak_inline_image_alignment_capacity_bytes: usize,
-    justify_opportunities: Vec<f32>,
+    justify_opportunities: Vec<JustificationOpportunity>,
     peak_justify_opportunity_capacity_bytes: usize,
     line_justify_eligible: bool,
     flex_containers: Vec<FlexContext>,
@@ -10662,14 +10690,118 @@ impl Flow {
             && self.flex_containers.is_empty()
             && self.line_justify_eligible
         {
-            self.justify_opportunities.push(self.x);
-            self.peak_justify_opportunity_capacity_bytes =
-                self.peak_justify_opportunity_capacity_bytes.max(
-                    self.justify_opportunities
-                        .capacity()
-                        .saturating_mul(std::mem::size_of::<f32>()),
-                );
+            self.justify_opportunities.push(JustificationOpportunity {
+                position: self.x,
+                kind: JustificationOpportunityKind::WordSpace,
+            });
+            self.record_justify_opportunity_capacity();
         }
+    }
+
+    fn note_inter_character_opportunities(
+        &mut self,
+        shaped: Option<&ShapedText>,
+        text: &str,
+        origin_x: f32,
+    ) {
+        let Some(shaped) = shaped else {
+            return;
+        };
+        let Some(run) = shaped.runs.first().filter(|_| shaped.runs.len() == 1) else {
+            return;
+        };
+        if run.direction != TextDirection::LeftToRight || !shaped_ranges_are_valid(shaped, text) {
+            return;
+        }
+        if !origin_x.is_finite() {
+            return;
+        }
+
+        let opportunity_start = self.justify_opportunities.len();
+        let mut glyph_index = 0;
+        let mut source_offset = 0usize;
+        let mut cursor_x = origin_x;
+        let mut previous_cluster = false;
+        while glyph_index < run.glyphs.len() {
+            let cluster = run.glyphs[glyph_index].cluster;
+            let cluster_start = cluster.start as usize;
+            let Some(cluster_end) = cluster_start.checked_add(cluster.len as usize) else {
+                self.discard_inter_character_opportunities(opportunity_start);
+                return;
+            };
+            if cluster.len == 0 || cluster_start != source_offset {
+                self.discard_inter_character_opportunities(opportunity_start);
+                return;
+            }
+
+            let mut cluster_advance = 0.0;
+            while glyph_index < run.glyphs.len() && run.glyphs[glyph_index].cluster == cluster {
+                let advance = run.glyphs[glyph_index].x_advance.abs();
+                cluster_advance += advance;
+                glyph_index += 1;
+            }
+            if !cluster_advance.is_finite()
+                || cluster_advance <= 0.0
+                || text.get(cluster_start..cluster_end).is_none()
+            {
+                self.discard_inter_character_opportunities(opportunity_start);
+                return;
+            }
+
+            let mut grapheme_end = cluster_start;
+            while grapheme_end < cluster_end {
+                let Some(grapheme) = text[grapheme_end..].graphemes(true).next() else {
+                    self.discard_inter_character_opportunities(opportunity_start);
+                    return;
+                };
+                if is_zero_width_formatting_text(grapheme) {
+                    self.discard_inter_character_opportunities(opportunity_start);
+                    return;
+                }
+                grapheme_end += grapheme.len();
+                if grapheme_end > cluster_end {
+                    self.discard_inter_character_opportunities(opportunity_start);
+                    return;
+                }
+            }
+            if grapheme_end != cluster_end {
+                self.discard_inter_character_opportunities(opportunity_start);
+                return;
+            }
+
+            if previous_cluster {
+                self.justify_opportunities.push(JustificationOpportunity {
+                    position: cursor_x,
+                    kind: JustificationOpportunityKind::CharacterBoundary,
+                });
+            }
+            cursor_x += cluster_advance;
+            if !cursor_x.is_finite() {
+                self.discard_inter_character_opportunities(opportunity_start);
+                return;
+            }
+            source_offset = cluster_end;
+            previous_cluster = true;
+        }
+        if !previous_cluster || source_offset != text.len() {
+            self.discard_inter_character_opportunities(opportunity_start);
+            return;
+        }
+        self.record_justify_opportunity_capacity();
+    }
+
+    fn discard_inter_character_opportunities(&mut self, start: usize) {
+        self.justify_opportunities.truncate(start);
+        self.record_justify_opportunity_capacity();
+    }
+
+    fn record_justify_opportunity_capacity(&mut self) {
+        self.peak_justify_opportunity_capacity_bytes =
+            self.peak_justify_opportunity_capacity_bytes.max(
+                self.justify_opportunities
+                    .capacity()
+                    .saturating_mul(std::mem::size_of::<JustificationOpportunity>()),
+            );
     }
 
     fn distribute_justified_line(
@@ -10683,12 +10815,27 @@ impl Flow {
         let shared_extra = extra / opportunity_count as f32;
         if let Some(start) = self.line_text_start {
             for fragment in text_fragments.iter_mut().skip(start) {
+                let origin_x = fragment.rect.origin.x;
+                let right_x = origin_x + fragment.rect.size.width;
+                let character_opportunity_count = self
+                    .justify_opportunities
+                    .iter()
+                    .filter(|opportunity| {
+                        opportunity.kind == JustificationOpportunityKind::CharacterBoundary
+                            && opportunity.position > origin_x
+                            && opportunity.position < right_x
+                    })
+                    .count();
                 fragment.rect.origin.x += Self::justification_offset(
                     &self.justify_opportunities,
-                    fragment.rect.origin.x,
+                    origin_x,
                     shared_extra,
                     extra,
                 );
+                if character_opportunity_count > 0 {
+                    fragment.rect.size.width += shared_extra * character_opportunity_count as f32;
+                    fragment.letter_spacing += shared_extra;
+                }
             }
         }
         if let Some(start) = self.line_image_start {
@@ -10738,9 +10885,14 @@ impl Flow {
         self.x += extra;
     }
 
-    fn justification_offset(opportunities: &[f32], x: f32, shared_extra: f32, extra: f32) -> f32 {
+    fn justification_offset(
+        opportunities: &[JustificationOpportunity],
+        x: f32,
+        shared_extra: f32,
+        extra: f32,
+    ) -> f32 {
         let opportunities_before =
-            opportunities.partition_point(|after_space_x| *after_space_x <= x);
+            opportunities.partition_point(|opportunity| opportunity.position <= x);
         if opportunities_before == opportunities.len() {
             extra
         } else {
@@ -11267,8 +11419,8 @@ mod tests {
     use acro_style::{
         AlignSelf, Color, Display, FlexDirection, FlexWrap, JustifyContent, LengthPercentage,
         MediaViewport, Position, StyleInteractionState, TextAlign, TextAlignLast,
-        TextDecorationLine, WhiteSpace, compute_styles, compute_styles_with_interaction_state,
-        compute_styles_with_linked_stylesheets_for_viewport,
+        TextDecorationLine, TextJustify, WhiteSpace, compute_styles,
+        compute_styles_with_interaction_state, compute_styles_with_linked_stylesheets_for_viewport,
     };
     use acro_text::{
         FontFaceId, MAX_TEXT_CAPITALIZATION_BYTES_PER_COLLECTION, ShapedClusterMetric, ShapedGlyph,
@@ -14095,6 +14247,62 @@ mod tests {
         assert_eq!(text_position("mixed", "aa").0, 0.0);
         assert_eq!(text_position("mixed", "bb").0, 24.0);
         assert_eq!(text_position("mixed", "cc").0, 52.0);
+    }
+
+    #[test]
+    fn text_justify_inter_character_uses_shaped_cluster_boundaries_and_preserves_ligatures() {
+        let document = parse(
+            "<div id='cjk' style='width:40px;text-align:left;text-align-last:justify;text-justify:inter-character'>日本語</div><div id='ligature' style='width:24px;text-align:left;text-align-last:justify;text-justify:distribute'>fi</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let cjk_layout = layout_document(
+            &document,
+            &styles,
+            Size::new(100.0, 100.0),
+            &ShapingMeasurer::default(),
+        )
+        .unwrap();
+        let cjk = cjk_layout
+            .text
+            .iter()
+            .find(|fragment| {
+                let source = cjk_layout.text_sources.source(fragment.source).unwrap();
+                &source[fragment.range.start as usize
+                    ..(fragment.range.start + fragment.range.len) as usize]
+                    == "日本語"
+            })
+            .unwrap();
+        assert_eq!(cjk.rect.size.width, 40.0);
+        assert_eq!(cjk.letter_spacing, 8.0);
+        assert_eq!(
+            styles.text_justify(node_with_id(&document, "cjk")),
+            TextJustify::InterCharacter
+        );
+
+        let ligature_layout = layout_document(
+            &document,
+            &styles,
+            Size::new(100.0, 100.0),
+            &LigatureMeasurer { prefix_width: 5.0 },
+        )
+        .unwrap();
+        let ligature = ligature_layout
+            .text
+            .iter()
+            .find(|fragment| {
+                let source = ligature_layout
+                    .text_sources
+                    .source(fragment.source)
+                    .unwrap();
+                &source[fragment.range.start as usize
+                    ..(fragment.range.start + fragment.range.len) as usize]
+                    == "fi"
+            })
+            .unwrap();
+        assert_eq!(ligature.rect.origin.x, 7.0);
+        assert_eq!(ligature.rect.size.width, 10.0);
+        assert_eq!(ligature.letter_spacing, 0.0);
     }
 
     #[test]

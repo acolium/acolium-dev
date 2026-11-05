@@ -2651,6 +2651,7 @@ fn text_caret_for_region_with_policy(
                     region.source,
                     region.rendered_range,
                     shaped,
+                    region.letter_spacing,
                     local_x - leading_collapsed_spacing,
                 )
             })
@@ -2674,17 +2675,25 @@ fn shaped_source_caret_offset(
     source: acro_text::TextResourceId,
     rendered_range: TextRange,
     shaped: &ShapedText,
+    letter_spacing: f32,
     x: f32,
 ) -> Option<usize> {
     let mut nearest = None;
-    visit_shaped_source_cells(scene, source, rendered_range, shaped, |cell| {
-        let start = cell.range.start as usize;
-        let end = start.saturating_add(cell.range.len as usize);
-        let (left_offset, right_offset) = if cell.rtl { (end, start) } else { (start, end) };
-        consider_caret(&mut nearest, cell.left, left_offset, x);
-        consider_caret(&mut nearest, cell.right, right_offset, x);
-        false
-    });
+    visit_shaped_source_cells(
+        scene,
+        source,
+        rendered_range,
+        shaped,
+        letter_spacing,
+        |cell| {
+            let start = cell.range.start as usize;
+            let end = start.saturating_add(cell.range.len as usize);
+            let (left_offset, right_offset) = if cell.rtl { (end, start) } else { (start, end) };
+            consider_caret(&mut nearest, cell.left, left_offset, x);
+            consider_caret(&mut nearest, cell.right, right_offset, x);
+            false
+        },
+    );
     nearest.map(|(_, offset)| offset)
 }
 
@@ -2872,6 +2881,7 @@ fn visit_shaped_source_cells(
     source: acro_text::TextResourceId,
     rendered_range: TextRange,
     shaped: &ShapedText,
+    letter_spacing: f32,
     mut visit: impl FnMut(ShapedSourceCell) -> bool,
 ) -> bool {
     let rendered_start = rendered_range.start as usize;
@@ -2880,6 +2890,13 @@ fn visit_shaped_source_cells(
     };
     let mut pending: Option<ShapedSourceCell> = None;
     let mut run_origin = 0.0;
+    let apply_tracking = letter_spacing.is_finite()
+        && letter_spacing > 0.0
+        && shaped.runs.len() == 1
+        && shaped
+            .runs
+            .first()
+            .is_some_and(|run| run.direction == TextDirection::LeftToRight);
     for run in &shaped.runs {
         let run_advance = run
             .glyphs
@@ -2893,6 +2910,8 @@ fn visit_shaped_source_cells(
             run_origin
         };
         let mut index = 0;
+        let mut previous_cluster = false;
+        let mut added_spacing = 0.0;
         while index < run.glyphs.len() {
             let cluster = run.glyphs[index].cluster;
             let mut advance = 0.0;
@@ -2907,6 +2926,11 @@ fn visit_shaped_source_cells(
                 cursor += if rtl { -advance } else { advance };
                 continue;
             }
+            if apply_tracking && previous_cluster {
+                cursor += letter_spacing;
+                added_spacing += letter_spacing;
+            }
+            previous_cluster = true;
             let (left, right) = if rtl {
                 let right = cursor;
                 cursor -= advance;
@@ -2969,7 +2993,7 @@ fn visit_shaped_source_cells(
                 None => pending = Some(current),
             }
         }
-        run_origin += run_advance;
+        run_origin += run_advance + added_spacing;
     }
     pending.is_some_and(visit)
 }
@@ -3115,6 +3139,7 @@ fn visit_caret_stops_in_region(
             region.source,
             region.rendered_range,
             shaped,
+            region.letter_spacing,
             |cell| {
                 let start = cell.range.start as usize;
                 let end = start.saturating_add(cell.range.len as usize);
@@ -3922,6 +3947,7 @@ fn selection_rect_for_region(
             region.source,
             region.rendered_range,
             shaped,
+            region.letter_spacing,
             |cell| {
                 let source_start = cell.range.start as usize;
                 let source_end = source_start.saturating_add(cell.range.len as usize);
@@ -5739,6 +5765,106 @@ mod tests {
             &mut clip_context_ids,
         );
         assert_eq!(rects[0].origin.x, 16.0);
+    }
+
+    #[test]
+    fn shaped_justification_spacing_aligns_pointer_and_selection_geometry() {
+        let mut resources = TextResourcesBuilder::default();
+        let source = resources.push("AB").unwrap();
+        let shaped = resources
+            .push_shaped(Arc::new(ShapedText {
+                runs: vec![ShapedRun {
+                    font_face: FontFaceId::new(1).unwrap(),
+                    direction: TextDirection::LeftToRight,
+                    source_range: TextRange { start: 0, len: 2 },
+                    glyphs: vec![
+                        ShapedGlyph {
+                            glyph_id: 1,
+                            cluster: TextRange { start: 0, len: 1 },
+                            x_advance: 12.0,
+                            x_offset: 0.0,
+                            y_offset: 0.0,
+                        },
+                        ShapedGlyph {
+                            glyph_id: 2,
+                            cluster: TextRange { start: 1, len: 1 },
+                            x_advance: 8.0,
+                            x_offset: 0.0,
+                            y_offset: 0.0,
+                        },
+                    ],
+                }],
+                advance: 20.0,
+                line_height: 10.0,
+                ascent: 8.0,
+                descent: 2.0,
+                primary_ascent: 8.0,
+                primary_descent: 2.0,
+            }))
+            .unwrap();
+        let node = NodeId::from_index(1).unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            text_sources: resources.finish(),
+            text_hit_regions: vec![TextHitRegion {
+                node,
+                source,
+                range: TextRange { start: 0, len: 2 },
+                rendered_range: TextRange { start: 0, len: 2 },
+                shaped_text: Some(shaped),
+                rect: Rect::new(0.0, 0.0, 24.0, 10.0),
+                clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                cursor: Cursor::Auto,
+                selection_enabled: true,
+                letter_spacing: 4.0,
+                trailing_spacing: 0.0,
+                collapsed_spacing: 0.0,
+                leading_collapsed_spacing: 0.0,
+                direction: TextDirection::LeftToRight,
+            }],
+            copy_text_nodes: vec![CopyTextNode {
+                node,
+                source,
+                hard_breaks_before: 0,
+                selection_enabled: true,
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+        let position = |offset| TextPosition {
+            node,
+            source,
+            offset,
+            scene_generation: scene.generation(),
+        };
+
+        assert_eq!(
+            hit_text_position(&scene, viewport(), Point::new(18.0, 5.0))
+                .unwrap()
+                .offset,
+            1
+        );
+
+        let mut rects = Vec::new();
+        let mut clip_context_ids = Vec::new();
+        for (start, end, expected) in [
+            (0, 1, Rect::new(0.0, 0.0, 12.0, 10.0)),
+            (1, 2, Rect::new(16.0, 0.0, 8.0, 10.0)),
+        ] {
+            rects.clear();
+            clip_context_ids.clear();
+            build_selection_rects(
+                &scene,
+                TextSelection {
+                    anchor: position(start),
+                    focus: position(end),
+                },
+                None,
+                &mut rects,
+                &mut clip_context_ids,
+            );
+            assert_eq!(rects, [expected]);
+        }
     }
 
     #[test]

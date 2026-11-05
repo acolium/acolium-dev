@@ -4371,6 +4371,9 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
                         "auto" => Some(Property::TextJustify(TextJustify::Auto)),
                         "none" => Some(Property::TextJustify(TextJustify::None)),
                         "inter-word" => Some(Property::TextJustify(TextJustify::InterWord)),
+                        "inter-character" | "distribute" => {
+                            Some(Property::TextJustify(TextJustify::InterCharacter))
+                        }
                         _ => None,
                     }
                     .into_iter()
@@ -10088,6 +10091,8 @@ mod tests {
                 Property::TextJustify(TextJustify::Auto),
                 Property::TextJustifyInherit,
                 Property::TextJustifyInherit,
+                Property::TextJustify(TextJustify::InterCharacter),
+                Property::TextJustify(TextJustify::InterCharacter),
             ]
         );
     }

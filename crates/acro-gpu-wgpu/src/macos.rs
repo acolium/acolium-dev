@@ -2988,6 +2988,7 @@ impl WgpuRenderer {
                             *baseline_y,
                             *color,
                             *font_size,
+                            *letter_spacing,
                             scale_factor,
                             viewport,
                         )?;
@@ -3301,6 +3302,7 @@ impl WgpuRenderer {
         baseline_y: f32,
         color: Color,
         font_size: f32,
+        letter_spacing: f32,
         scale_factor: f32,
         viewport: Size,
     ) -> Result<(), WgpuRendererError> {
@@ -3316,6 +3318,11 @@ impl WgpuRenderer {
             .clamp(1.0, f32::from(u16::MAX)) as u16;
         let linear_color = color_to_linear_array(color);
         let mut run_origin_x = origin.x;
+        let letter_spacing = if letter_spacing.is_finite() {
+            letter_spacing.max(0.0)
+        } else {
+            0.0
+        };
 
         for run in &shaped.runs {
             let face = self
@@ -3333,44 +3340,60 @@ impl WgpuRenderer {
             } else {
                 run_origin_x
             };
-            for shaped_glyph in &run.glyphs {
-                let glyph_id = u16::try_from(shaped_glyph.glyph_id)
-                    .map_err(|_| WgpuRendererError::InvalidTextRange)?;
-                let id = GlyphId(glyph_id);
-                if let Some(glyph) =
-                    self.atlas
-                        .glyph(&face.raster, id, pixel_size, run.font_face)?
-                {
-                    let rect = Rect::new(
-                        cursor_x + shaped_glyph.x_offset + glyph.bearing_x / scale_factor,
-                        baseline_y - shaped_glyph.y_offset + glyph.bearing_y / scale_factor,
-                        glyph.width as f32 / scale_factor,
-                        glyph.height as f32 / scale_factor,
-                    );
-                    let uv = [
-                        glyph.x as f32 / ATLAS_SIZE as f32,
-                        glyph.y as f32 / ATLAS_SIZE as f32,
-                        (glyph.x + glyph.width) as f32 / ATLAS_SIZE as f32,
-                        (glyph.y + glyph.height) as f32 / ATLAS_SIZE as f32,
-                    ];
-                    if !append_quad_with_linear_color(
-                        &mut self.vertices,
-                        rect,
-                        uv,
-                        linear_color,
-                        1.0,
-                        viewport,
-                    ) {
-                        return Err(WgpuRendererError::SceneTooLarge);
-                    }
+            let apply_tracking = letter_spacing > 0.0
+                && shaped.runs.len() == 1
+                && run.direction == TextDirection::LeftToRight;
+            let mut previous_cluster = None;
+            let mut added_spacing = 0.0;
+            let mut glyph_index = 0;
+            while glyph_index < run.glyphs.len() {
+                let cluster = run.glyphs[glyph_index].cluster;
+                if apply_tracking && previous_cluster.is_some() {
+                    cursor_x += letter_spacing;
+                    added_spacing += letter_spacing;
                 }
-                cursor_x += if rtl {
-                    -shaped_glyph.x_advance.abs()
-                } else {
-                    shaped_glyph.x_advance.abs()
-                };
+                previous_cluster = Some(cluster);
+                while glyph_index < run.glyphs.len() && run.glyphs[glyph_index].cluster == cluster {
+                    let shaped_glyph = &run.glyphs[glyph_index];
+                    let glyph_id = u16::try_from(shaped_glyph.glyph_id)
+                        .map_err(|_| WgpuRendererError::InvalidTextRange)?;
+                    let id = GlyphId(glyph_id);
+                    if let Some(glyph) =
+                        self.atlas
+                            .glyph(&face.raster, id, pixel_size, run.font_face)?
+                    {
+                        let rect = Rect::new(
+                            cursor_x + shaped_glyph.x_offset + glyph.bearing_x / scale_factor,
+                            baseline_y - shaped_glyph.y_offset + glyph.bearing_y / scale_factor,
+                            glyph.width as f32 / scale_factor,
+                            glyph.height as f32 / scale_factor,
+                        );
+                        let uv = [
+                            glyph.x as f32 / ATLAS_SIZE as f32,
+                            glyph.y as f32 / ATLAS_SIZE as f32,
+                            (glyph.x + glyph.width) as f32 / ATLAS_SIZE as f32,
+                            (glyph.y + glyph.height) as f32 / ATLAS_SIZE as f32,
+                        ];
+                        if !append_quad_with_linear_color(
+                            &mut self.vertices,
+                            rect,
+                            uv,
+                            linear_color,
+                            1.0,
+                            viewport,
+                        ) {
+                            return Err(WgpuRendererError::SceneTooLarge);
+                        }
+                    }
+                    cursor_x += if rtl {
+                        -shaped_glyph.x_advance.abs()
+                    } else {
+                        shaped_glyph.x_advance.abs()
+                    };
+                    glyph_index += 1;
+                }
             }
-            run_origin_x += run_advance;
+            run_origin_x += run_advance + added_spacing;
         }
         Ok(())
     }

@@ -787,6 +787,7 @@ pub enum TextJustify {
     Auto,
     None,
     InterWord,
+    InterCharacter,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -10056,7 +10057,7 @@ mod tests {
     #[test]
     fn text_justify_values_inherit_with_sparse_node_overrides() {
         let document = parse(
-            "<style>#outer { text-justify: none; } #inter-word { text-justify: inter-word; }</style><div id='outer'><span id='inherited'>a b</span><span id='explicit-inherit' style='text-justify:inherit'>a b</span><span id='unset' style='text-justify:unset'>a b</span><span id='auto' style='text-justify:auto'>a b</span><span id='inter-word'>a b</span><span id='initial' style='text-justify:initial'>a b</span><span id='unsupported' style='text-justify:inter-character'>a b</span></div><p id='default'>a b</p>",
+            "<style>#outer { text-justify: none; } #inter-word { text-justify: inter-word; } #inter-character { text-justify: inter-character; } #distribute { text-justify: distribute; }</style><div id='outer'><span id='inherited'>a b</span><span id='explicit-inherit' style='text-justify:inherit'>a b</span><span id='unset' style='text-justify:unset'>a b</span><span id='auto' style='text-justify:auto'>a b</span><span id='inter-word'>a b</span><span id='initial' style='text-justify:initial'>a b</span><span id='unsupported' style='text-justify:bogus'>a b</span><span id='inter-character'>a b</span><span id='distribute'>a b</span></div><p id='default'>a b</p>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -10080,6 +10081,8 @@ mod tests {
         assert_eq!(style_for("inter-word"), TextJustify::InterWord);
         assert_eq!(style_for("initial"), TextJustify::Auto);
         assert_eq!(style_for("unsupported"), TextJustify::None);
+        assert_eq!(style_for("inter-character"), TextJustify::InterCharacter);
+        assert_eq!(style_for("distribute"), TextJustify::InterCharacter);
         assert_eq!(style_for("default"), TextJustify::Auto);
 
         let memory = styles.memory_stats();
