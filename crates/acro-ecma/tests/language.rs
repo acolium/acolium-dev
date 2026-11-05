@@ -5459,3 +5459,16 @@ fn escaped_keywords_yield_identifiers_and_arrow_defaults_follow_the_specificatio
         Err(EvalError::Source(error)) if error.kind == SourceErrorKind::Syntax
     ));
 }
+
+#[test]
+fn numeric_separators_sit_between_digits() {
+    assert_eq!(text("1_000 + 0b1_0 + 1_0.5 + 1e1_0"), "10000001012.5");
+    for source in ["0_0", "08_1", "0_1n", "1__0", "1_", "1._5"] {
+        match runtime().eval(source) {
+            Err(EvalError::Source(error)) => {
+                assert_eq!(error.kind, SourceErrorKind::Syntax, "{source}")
+            }
+            other => panic!("{source} => {other:?}"),
+        }
+    }
+}

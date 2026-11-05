@@ -551,15 +551,22 @@ impl<'a> Lexer<'a> {
             _ => 10,
         };
         let value = if radix == 10 {
+            if self.peek_byte(0) == Some(b'0') && self.peek_byte(1) == Some(b'_') {
+                return Err(self.error(SourceErrorKind::Syntax, "invalid numeric separator"));
+            }
             if self.peek_byte(0) == Some(b'0')
                 && self.peek_byte(1).is_some_and(|b| b.is_ascii_digit())
             {
                 // A leading zero makes a legacy octal literal when every digit is octal. Otherwise
-                // the digits are a decimal literal, which may still have a fraction.
+                // the digits are a decimal literal, which may still have a fraction. Neither form
+                // takes a numeric separator.
                 self.legacy = true;
                 let start = self.position;
                 while self.peek_byte(0).is_some_and(|byte| byte.is_ascii_digit()) {
                     self.position += 1;
+                }
+                if self.peek_byte(0) == Some(b'_') {
+                    return Err(self.error(SourceErrorKind::Syntax, "invalid numeric separator"));
                 }
                 let digits = self.text.get(start..self.position).unwrap_or_default();
                 if digits.bytes().all(|byte| byte < b'8') {
