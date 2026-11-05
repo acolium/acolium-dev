@@ -307,6 +307,8 @@ pub struct Vm {
     pub frames: Vec<Frame>,
     pub realm: Realm,
     pub exception: Value,
+    /// Script result held across the microtask drain; the collector may move it.
+    pub(crate) pending_completion: Value,
     /// Set by `Yield` and read by the generator resume that ran it.
     pub(crate) yielded: bool,
     /// Set by `Await`, so that the resume that ran it can tell an await from a yield.
@@ -354,6 +356,7 @@ struct VmRoots<'a> {
     frames: &'a mut [Frame],
     realm: &'a mut Realm,
     exception: &'a mut Value,
+    pending_completion: &'a mut Value,
     codes: &'a mut [Rc<Code>],
     constants: &'a mut [Box<[Value]>],
     feedback: &'a mut [Vec<Ic>],
@@ -436,6 +439,7 @@ impl Roots for VmRoots<'_> {
             }
         }
         visitor(self.exception);
+        visitor(self.pending_completion);
         visitor(self.acc);
         for entries in self.feedback.iter_mut() {
             for entry in entries.iter_mut() {
@@ -509,6 +513,7 @@ impl Vm {
             frames: Vec::new(),
             realm,
             exception: Value::UNDEFINED,
+            pending_completion: Value::UNDEFINED,
             yielded: false,
             awaiting: false,
             resuming_return: false,
@@ -753,6 +758,7 @@ impl Vm {
             frames: &mut self.frames,
             realm: &mut self.realm,
             exception: &mut self.exception,
+            pending_completion: &mut self.pending_completion,
             codes: &mut self.codes,
             constants: &mut self.constants,
             feedback: &mut self.feedback,

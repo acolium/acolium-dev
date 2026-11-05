@@ -198,8 +198,13 @@ impl Runtime {
         }
         let script = register(&mut self.vm, templates).map_err(Self::map_fault)?;
         let result = self.vm.run_script(script).and_then(|value| {
-            self.vm.run_jobs()?;
-            Ok(value)
+            // The script's result is otherwise only a Rust local while pending promise
+            // jobs run. Jobs can collect and move the heap, so root it until they finish.
+            self.vm.pending_completion = value;
+            let jobs = self.vm.run_jobs();
+            let completion = std::mem::replace(&mut self.vm.pending_completion, Value::UNDEFINED);
+            jobs?;
+            Ok(completion)
         });
         match result {
             Ok(value) => Ok(self.completion(value)),
