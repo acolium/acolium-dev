@@ -998,12 +998,23 @@ impl Vm {
         // The rest parameter collects the arguments that no named parameter takes.
         let rest = match rest_reg {
             Some(_) => {
-                let extra: Vec<Value> = if argc > param_count {
-                    self.stack[window + 1 + param_count..window + 1 + argc].to_vec()
-                } else {
-                    Vec::new()
-                };
-                Some(crate::builtins::array_of_values(self, &extra)?)
+                // Build the rest array from the still-live argument window. The previous
+                // path copied every extra argument into a temporary Vec, then copied
+                // that Vec into the heap array (with an infallible allocation).
+                let extra_count = argc.saturating_sub(param_count);
+                self.charge_native_work(extra_count as u64)?;
+                let array = crate::builtins::new_array(self)?;
+                for index in 0..extra_count {
+                    let source = window + 1 + param_count + index;
+                    let value = *self
+                        .stack
+                        .get(source)
+                        .ok_or(Exn::Internal("rest argument out of range"))?;
+                    let element = u32::try_from(index)
+                        .map_err(|_| self.throw_error(ErrorKind::Range, "Invalid array length"))?;
+                    crate::builtins::store_element(self, array, element, value)?;
+                }
+                Some(Value::object(array))
             }
             None => None,
         };

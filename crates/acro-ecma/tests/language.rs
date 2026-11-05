@@ -6698,6 +6698,22 @@ fn finalization_registry_unregister_compacts_interleaved_tokens() {
 }
 
 #[test]
+fn rest_parameters_from_nested_calls_preserve_arguments_and_captures() {
+    assert_eq!(
+        text(
+            "function make(seed) { let captured = seed; return (...xs) => () => captured + xs[0] + xs[xs.length - 1]; } const get = make(5)(1, 2, 3, 4); get()"
+        ),
+        "10"
+    );
+    assert_eq!(
+        text(
+            "function use(first, ...rest) { return [first, rest.length, rest[0], rest[2], arguments.length, arguments[3]].join(','); } use(7, 8, 9, 10)"
+        ),
+        "7,3,8,10,4,10"
+    );
+}
+
+#[test]
 fn recursive_calls_and_nested_lexical_frames_preserve_results() {
     assert_eq!(
         text(
