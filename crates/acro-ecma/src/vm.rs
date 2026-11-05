@@ -2961,4 +2961,34 @@ mod tests {
         );
         assert!(vm.stack.is_empty());
     }
+
+    #[test]
+    fn pending_completion_is_forwarded_by_compacting_collection() {
+        let mut heap = Heap::new(1024 * 1024);
+        let realm = crate::builtins::create_realm(&mut heap).expect("realm");
+        let limits = VmLimits {
+            max_stack_values: 128,
+            max_frames: 4,
+            max_native_depth: 2,
+            tick_budget: 1000,
+            source_bytes: 1024,
+        };
+        let mut vm = Vm::new(heap, realm, limits);
+        let _unreachable = vm
+            .heap
+            .alloc_string(crate::string::JsStr::from_str_lossless("unreachable"))
+            .expect("garbage string");
+        let retained = vm
+            .heap
+            .alloc_string(crate::string::JsStr::from_str_lossless("retained"))
+            .expect("completion string");
+        vm.pending_completion = Value::string(retained);
+        let mut acc = Value::UNDEFINED;
+        vm.collect_now(&mut acc);
+        let forwarded = vm.pending_completion.as_string().expect("rooted string");
+        assert_eq!(
+            vm.heap.flat(forwarded).expect("still in the heap").to_rust_string(),
+            "retained"
+        );
+    }
 }
