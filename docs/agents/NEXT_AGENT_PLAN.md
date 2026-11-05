@@ -2,40 +2,87 @@
 
 ## Repository state
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`; source head: `da9948b986c71f9478c8b4899cdf68780556349b` (`test: cover native accessibility value submission`). GPT-6 Luna High reviewed this exact SHA and found no actionable findings; the reviewer did not run tests.
-- The request to read `1f053dc985636e457e49e3639caa1a5738faa5fe` was completed. The broader CSS 3.0, ES2026 JavaScript, and user-interactivity goal remains active; the branch is not release-ready.
-- Preserve the user's `.gitignore` modification, untracked `latest_code_20261030a.zip`, and `reference/`. Keep `.github/workflows/` absent. Do not push or open a PR.
-- The superseded handover is preserved in [the snapshot](NEXT_AGENT_PLAN.archive-2026-11-05-before-native-queue-regression.md); earlier snapshots and rerun history are in [the archive ledger](NEXT_AGENT_PLAN.archive.md).
+- Branch: `codex/product-readiness-css-js-2026-10-23`. Runtime source head: `da9948b986c71f9478c8b4899cdf68780556349b`; documentation commits `5de8d084` and `63a39343` follow it. This handover refresh is the current branch tip.
+- Existing PR: GitHub search for the exact branch head returned no PR. No PR was created in this work.
+- Preserve the user's `.gitignore` modification, untracked `latest_code_20261030a.zip`, and `reference/`. `.github/workflows/` remains absent.
+- The previous active handover is archived [here](NEXT_AGENT_PLAN.archive-2026-11-05-before-handover-contract-refresh.md); earlier handovers and focus-test reruns are preserved in [the archive ledger](NEXT_AGENT_PLAN.archive.md).
 
-## Completed static-review findings
+## Target pursued
 
-1. Focus transitions use bounded FIFO `OwnerFocusQueue`; saturation, producer ordering, stale/reordered results, replay, and window deactivation while pending have deterministic tests.
-2. Invalid shaped ranges fall back to original-source shaping; empty, malformed, and ligature-shaped cases are covered.
-3. `TextTransformComponents` composes case, capitalization, full-width, and full-size-kana operations while preserving the public `TextTransform` enum.
-4. The 16 MiB rendered-resource cap has deterministic identity fallback and a bounded diagnostic; policy is recorded in [text-transform evidence](../evidence/css-text-transform.md).
-5. Final-sigma context crosses adjacent inline DOM text resources within bounds; documented block/flex, `<br>`, and replaced-inline resets have regressions.
-6. Collapsed-gap merging uses numeric `f32` equality; signed zero and one-ULP separation are tested.
-7. The pointer-focus race was a worker-shutdown race fixed by an ordered dispatch-result barrier. Historical failure, stress results, and each actual rerun are in the [test ledger](NEXT_AGENT_PLAN.archive.md).
-8. Superseded plans are archived with provenance and corrected relative links.
-9. Focus ownership and input/task queue logic live in production modules with deterministic tests; no larger extraction from the 38k-line example is justified by the current seam.
-10. The running macOS preview accepted coordinate pointer activation, keyboard radio movement and text entry, and native AX `SetValue`. This is simulated CUA evidence; physical-device input and VoiceOver remain unverified. Other-platform behavior and accessibility performance are not evidenced.
+Investigate and close the ten remaining third-party static-review items against the committed tree, add the missing deterministic native accessibility dispatch-to-queue regression, and verify available native preview interaction through CUA. Preserve the broader CSS 3.0 / ES2026 JavaScript / user-interactivity readiness goal.
 
-## Current source and verification
+## Completed
 
-`da9948b` adds a deterministic native `SetValue` dispatch-to-production-queue test to the bounded replacement path from `34799812`. It checks current-tree targeting, bounded payload acceptance, assigned commit ID, ordered chunks, and reconstructed text. It does not execute the demo `PageWorker`; the source-bound CUA run covers that integrated app path. The exact-SHA review found no actionable issue and ran no tests.
+- Findings 1–9 were verified against current production code and deterministic tests: bounded FIFO focus ownership; safe original-text fallback for invalid shaped ranges; composable `TextTransformComponents`; deterministic 16 MiB identity fallback with a bounded counter; bounded cross-inline final-sigma context with documented boundaries; numeric collapsed-gap comparison; the pointer-focus worker-shutdown fix; archived handovers; and focus/task queue extraction from the large demo.
+- Finding 10: the running packaged macOS preview accepted a coordinate checkbox click, Tab/arrow radio selection, keyboard text entry, and native accessibility `SetValue`. The final CUA tree confirmed the checkbox, radio, text input, and textarea were restored after probing. Physical-device behavior and VoiceOver remain separate unverified checks.
+- `da9948b` adds a Rust regression from native `SetValue` dispatch through current-tree/payload validation into the production browser queue. Exact-SHA reviews found no actionable findings on `da9948b`, `5de8d084`, and `63a39343`.
+- Superseded handovers are archived; current and historical relative links were checked. The new active plan follows the mandatory handover structure.
 
-On the final tree, `cargo +1.95.0 fmt --all --check`, `git diff --check`, and `./scripts/assert-no-ci.sh` passed. The focused native queue test passed 1/1; macOS all-target tests passed (71 library, 304 `interactive_demo`, 2 `native_render`; one live HTTPS test ignored); and `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` exited 0. The three actual pointer-focus test executions in these suite runs are listed in the [rerun ledger](NEXT_AGENT_PLAN.archive.md#focus-test-rerun-continuation-2026-11-05-native-setvalue-regression).
+## Commits created
 
-The running preview bundle is from tracked source `34799812`; `da9948b` adds only a Rust test and documentation, so its runtime code matches that bundle. CUA changed and restored the checkbox, radio selection, and text field. Native `SetValue` and keyboard typing both changed the accessible text value. See [native accessibility evidence](../evidence/native-accessibility.md). No performance benchmark was run and no performance claim is made.
+- `da9948b986c71f9478c8b4899cdf68780556349b` — test native accessibility value submission through the production queue; exact review: no findings.
+- `5de8d084823cda000a318fb675ce48aa11631680` — record current native CUA acceptance and refresh the handover; exact review: no findings.
+- `63a393433f1b01688c63ad293f3873075a6eb13d` — refine the next CSS justification target from the current W3C draft; exact review: no findings.
+- This contract-complete handover refresh is committed as the current branch tip.
 
-## Remaining limits and next bounded target
+## Verification actually performed
 
-Physical pointer/keyboard, VoiceOver, outbound clipboard behavior, IME/composition, and Windows/Linux runtime acceptance remain unverified. The flat macOS tree still lacks hierarchical relationships, complete ARIA mapping, complete Accessible Name computation, and text selection ranges. No accessibility-path benchmark is available.
+- `cargo +1.95.0 fmt --all --check` — passed.
+- Focused native queue regression `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo test --locked -p acro-platform-macos --lib native_set_value_action_submits_ordered_value_chunks_to_the_page_queue -- --nocapture` — passed 1/1.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo test --locked -p acro-platform-macos --all-targets` — passed 71 library, 304 `interactive_demo`, and 2 `native_render` tests; one live HTTPS test was ignored.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` — exited 0, including workspace checks/tests/doctests/examples, strict Clippy, and the no-hosted-CI guard.
+- `git diff --check`, `./scripts/assert-no-ci.sh`, and local Markdown target checks — passed; `.github/workflows/` is absent.
+- CUA on the running preview verified pointer, keyboard, text-entry, and native AX `SetValue` paths. Details and restored values are in [native accessibility evidence](../evidence/native-accessibility.md).
+- All three actual pointer-focus regression executions in the native queue batch passed; the exact rerun record is in [the archive ledger](NEXT_AGENT_PLAN.archive.md#focus-test-rerun-continuation-2026-11-05-native-setvalue-regression).
 
-Continue with a bounded CSS Text Level 3 `text-justify: inter-character` slice and its required legacy `distribute` alias. The current [W3C draft](https://www.w3.org/TR/css-text-3/#text-justify-property) marks the property at-risk, defines `distribute` as computing to `inter-character`, and requires that justification not break required shaping ligatures. Derive opportunities only from proven shaped-cluster boundaries; preserve source, hit, selection and copy geometry, plus the existing `auto`, `none` and `inter-word` output. Start with deterministic same-text-segment layout coverage and document any cross-node or script-specific exclusions. If a bounded cluster representation cannot satisfy these invariants, record the exact reason and choose the next supported CSS or JavaScript behavior. Benchmark the changed planner/layout path before making any performance claim; do not claim full CSS Text conformance.
+## Verification not performed
 
-## Invariants and workflow
+- Exact-SHA review agents did not run tests; local test results above were run separately.
+- No physical-device pointer/keyboard session, VoiceOver session, outbound clipboard acceptance, IME/composition acceptance, Windows/Linux run, or accessibility-path performance benchmark was available or performed.
+- The running preview was built from source `34799812`. `da9948b` changes only a Rust test and documentation, so its runtime source matches the preview; no new bundle was built during this handover update.
 
-- Preserve bounded deterministic queues, resource caps, Unicode context, source ranges, copy order, shaping clusters, and public APIs.
-- Inspect current state before each change. Make one coherent verified commit at a time and obtain GPT-6 Luna High review of its exact SHA before the next commit.
-- Update this handover and the archive ledger before stopping. Keep `.github/workflows/` absent, preserve the user's files, and do not push or open a PR without authorization.
+## Before/after observations
+
+- Before `da9948b`, native payload validation, queueing, and worker application were tested at separate seams. After it, one Rust test verifies native action dispatch through the production queue; the demo `PageWorker` path remains covered by source-bound CUA rather than one Rust end-to-end test.
+- CUA toggled the checkbox, radio, and input values during the probe, then restored them. The full final accessibility tree showed the original states and values.
+- No runtime behavior changed in commits `5de8d084` or `63a39343`; both are documentation-only.
+
+## Known limitations / risks
+
+- The macOS accessibility tree is flat and has incomplete ARIA mapping, accessible-name computation, text selection, and hierarchy.
+- Physical hardware, VoiceOver, outbound clipboard, IME, and Windows/Linux runtime behavior remain unverified. No accessibility performance result is available, so no performance claim is made.
+- Acrolium remains a limited preview, not a production-ready general browser or a fully conformant CSS 3.0 / ES2026 implementation.
+
+## Why this agent stopped
+
+- Completed target: all ten static-review items have a current-tree disposition, the available packaged-preview CUA acceptance ran, the native queue regression is committed, and the handover is current.
+- The broader readiness objective remains active; this is a bounded stop, not a product-completion claim.
+
+## Next bounded target
+
+Investigate a bounded CSS Text Level 3 `text-justify: inter-character` implementation together with the required `distribute` alias. The [current W3C draft](https://www.w3.org/TR/css-text-3/#text-justify-property) marks the property at-risk, requires `distribute` to compute as `inter-character`, and requires justification to preserve required shaping ligatures. Implement only opportunities that can be tied to proven shaped-cluster boundaries while preserving source, hit, selection, and copy geometry and existing `auto|none|inter-word` output. Begin with deterministic same-text-segment style/layout tests; document cross-node and script-specific exclusions. If bounded cluster geometry cannot be proven, record the concrete reason and choose another supported CSS or JavaScript slice. Measure the changed planner/layout path before making any performance claim; do not claim full CSS Text conformance.
+
+## Invariants to preserve
+
+- Keep focus/input queues, transform resources, Unicode context, justification scratch, and stored accessibility values bounded and deterministic.
+- Preserve public APIs, source ranges, copy order, grapheme/shaping clusters, cancellation/event ordering, and the current `auto|none|inter-word` justification behavior.
+- Make one coherent verified local commit at a time. GPT-6 Luna High must review each exact commit SHA before the next commit.
+
+## Recommended first actions
+
+1. Recheck `git status`, branch, and current `TextJustify` parsing/style tests before coding.
+2. Inspect `Flow::note_justify_opportunity`, `Flow::distribute_justified_line`, shaped cluster metrics, and [text alignment evidence](../evidence/text-alignment.md) to establish whether line-local cluster spacing can preserve paint/hit/selection geometry without unbounded retained shapes.
+3. Add focused `inter-character`/`distribute` parser and layout regressions, then implement only the proven subset. Run the planner benchmark if the hot path changes, the relevant package suite, the local integration gate, and an exact-SHA Luna High review before the next commit.
+
+## Do not assume
+
+- CUA uses synthesized input; it does not prove physical-device behavior or VoiceOver acceptance.
+- The single Rust native-value test does not execute the demo `PageWorker`.
+- No accessibility benchmark, full CSS Text conformance, full ES2026 conformance, production-browser readiness, or Windows/Linux support is established.
+- The current active branch has no PR association returned by the exact-head search; no push was made.
+
+## PR / CI constraints
+
+- Do not push or create a pull request without explicit human authorization.
+- Keep `.github/workflows/` absent.
+- Preserve `.gitignore`, `latest_code_20261030a.zip`, and `reference/`.
