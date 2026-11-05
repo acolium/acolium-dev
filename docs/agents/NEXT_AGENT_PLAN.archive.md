@@ -3848,3 +3848,14 @@ Test: `pointer_focus_waits_for_transition_result_before_replaying_input`.
 - No pointer-focus assertion failure occurred in these two suite executions. This records both actual full-gate reruns in addition to the prior focused/stress and suite history above; do not count benchmark/test attempts as pointer-focus runs unless the named test was selected or its enclosing suite actually ran.
 
 The current source handover is [NEXT_AGENT_PLAN.md](NEXT_AGENT_PLAN.md). The superseded active snapshot before the explicit soft-hyphen source work is [archived separately](NEXT_AGENT_PLAN.archive-2026-11-05-before-explicit-soft-hyphens.md).
+
+## Focus test rerun continuation — 2026-11-05 bounded text-value batch
+
+Test: `pointer_focus_waits_for_transition_result_before_replaying_input`.
+
+- On the worktree whose source changes were committed as `347998124dabea7a57f22c2e3dddf2aa91899104`, the test passed once within `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo test --locked -p acro-interaction -p acro-platform-macos --all-targets`.
+- It passed once within `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo test --locked -p acro-browser -p acro-interaction -p acro-platform-macos --all-targets`.
+- It passed once within `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh`.
+- These are three actual executions in this batch. No failure occurred. The earlier pre-fix shutdown failure, 50/50 post-fix stress result, and previous reruns remain in the preceding ledger; they are not replaced or recounted here.
+
+The current source handover is [NEXT_AGENT_PLAN.md](NEXT_AGENT_PLAN.md). The superseded checkpoint before bounded text-value replacement is [archived separately](NEXT_AGENT_PLAN.archive-2026-11-05-before-accessibility-setvalue.md).

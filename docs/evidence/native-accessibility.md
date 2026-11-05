@@ -22,9 +22,9 @@ Bounds come from retained link and box hit regions, apply the bounded clip-conte
 
 ## Scope and limits
 
-This is a flat macOS tree for the snapshot's current role subset, not full native accessibility support. It does not create hierarchical relationships, listbox option children, text-control values or selection ranges, editable SetValue actions, complete ARIA state mapping, or a complete Accessible Name implementation. Only Focus and Click are routed. Cross-platform adapters are not implemented.
+This is a flat macOS tree for the snapshot's current role subset, not full native accessibility support. It exposes bounded values and editable `SetValue` actions for supported writable text inputs and textareas, in addition to Focus and Click. It does not create hierarchical relationships or listbox option children, expose text selection ranges, provide complete ARIA state mapping, or implement complete Accessible Name computation. Cross-platform adapters are not implemented.
 
-## Historical CUA observations
+## Historical CUA observations — previous source revisions
 
 On 2026-11-05, CUA visually inspected the running Acrolium Preview bundle built from source head 0d70ead7a82b06da39df4cb4a17440d6de970e45. Its AX tree exposed only the host window and menu, not document controls. Simulated Shift+Tab focused the text input; direct typeText did not change it; paste inserted “UI probe”; then Tab and Return reset it to “Acrolium input”. A pointer click returned -10005 noWindowsAvailable. These observations establish limited UI automation behavior only. Physical pointer/keyboard, VoiceOver, document-level native accessibility navigation/actions, outbound clipboard copy, IME, and Windows/Linux runtime behavior remain unverified. No native accessibility performance benchmark was run and no performance claim is made.
 
@@ -40,10 +40,18 @@ Simulated pointer input activated the Reset button and checkbox. `typeText` chan
 
 The CUA `setValue` action failed because the text field is not exposed as settable. The AX tree exposes the text field role, name and focus state, but the current adapter does not expose text values, selection ranges, or SetValue actions. VoiceOver itself, physical pointer/keyboard, outbound clipboard copy, IME, and Windows/Linux runtime acceptance remain unverified. No performance benchmark was run and no performance claim is made.
 
-## Source-bound CUA recheck — explicit soft-hyphen source
+## Historical source-bound CUA recheck — explicit soft-hyphen source
 
 On 2026-11-05, `scripts/package-preview-macos.sh` exited 0 after building source commit `890d40a8d316078ec1134d8e14db0761b58e8ea4`; the script validated the app bundle and byte-compared its executable with the Cargo example binary. CUA opened the rebuilt `Acrolium Preview` and exposed a `RootWebArea`, links, checkbox, radio buttons, text field, multiline textarea, button, list and popup button.
 
 At the displayed scale, coordinate click `[18,495]` changed the checkbox from off to on. ArrowRight from the first focused radio selected the second radio. Keyboard text entry replaced the text input with “Acrolium native input” and the fixture displayed the corresponding live input status. Multiline entry displayed “Native textarea row” and “second row” on separate lines. AX-index clicks activated checkbox and radio controls; AX SetValue and the radio `Pick` secondary action did not change their state in this run.
 
-These are source-bound simulated UI observations. They verify the available CUA pointer, keyboard and AX element-click paths, not physical-device behavior or VoiceOver. Text values and selection ranges remain absent from the AX snapshot; outbound clipboard copy, IME, and Windows/Linux runtime acceptance remain unverified. No interaction-performance benchmark was run.
+These are source-bound simulated UI observations on the pre-SetValue source. They verify the available CUA pointer, keyboard and AX element-click paths, not physical-device behavior or VoiceOver. Text values and selection ranges were absent from that AX snapshot; outbound clipboard copy, IME, and Windows/Linux runtime acceptance were unverified. No interaction-performance benchmark was run.
+
+## Source-bound CUA recheck: bounded text value replacement
+
+On 2026-11-05, `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/package-preview-macos.sh` exited 0 and validated the preview built from tracked source matching commit `347998124dabea7a57f22c2e3dddf2aa91899104`. The AX tree exposed a `RootWebArea`, links, checkbox, radios, text input, textarea, button, list, and popup button. CUA `setValue` on the text input and textarea updated their AX values and the displayed text. A coordinate click toggled the checkbox, and `Tab` followed by `Right` moved radio selection from the first radio to the second.
+
+These are simulated pointer, keyboard, and accessibility actions on the packaged macOS app. They verify the available integrated CUA path, not physical-device behavior, VoiceOver, or broader system AX navigation. Text-value storage is bounded to 256 KiB per snapshot and 8 KiB per item; each replacement is capped at 8,000 UTF-8 bytes. Native payload validation, queue bounds, ordered chunk assembly, editability checks, and input-event semantics have separate deterministic Rust tests. No single Rust test exercises the complete native-action → demo-handler → worker-queue route; the CUA run observed that integrated route.
+
+Physical pointer/keyboard, VoiceOver announcements/navigation, outbound clipboard copy, IME/composition, and Windows/Linux runtime acceptance remain unverified. No accessibility snapshot or value-replacement performance benchmark was run, and no performance claim is made.
