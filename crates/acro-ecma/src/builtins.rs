@@ -8433,20 +8433,8 @@ fn dispatch_native(
                     "Object prototype may only be an Object or null",
                 ));
             }
-            // Object.prototype is an immutable prototype exotic object.
-            if target == vm.realm.object_proto && vm.heap.object(target)?.proto != proto {
-                return Ok(Value::bool(false));
-            }
-            // A chain that would contain `target` again is refused.
-            let mut current = proto.as_object();
-            while let Some(handle) = current {
-                if handle == target {
-                    return Ok(Value::bool(false));
-                }
-                current = vm.heap.object(handle)?.proto.as_object();
-            }
-            vm.heap.object_mut(target)?.proto = proto;
-            Ok(Value::bool(true))
+            let stored = crate::proxy::set_prototype_of_object(vm, target, proto)?;
+            Ok(Value::bool(stored))
         }
         Native::ArrayFill => {
             let this = array_receiver(vm, this)?;

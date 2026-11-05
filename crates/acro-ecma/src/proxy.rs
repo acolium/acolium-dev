@@ -372,7 +372,7 @@ pub(crate) fn define_property(
 pub(crate) fn get_prototype(vm: &mut Vm, proxy: ObjRef) -> VmResult<Value> {
     let (target, handler) = parts(vm, proxy)?;
     let Some(method) = trap(vm, handler, "getPrototypeOf")? else {
-        return Ok(vm.heap.object(target)?.proto);
+        return vm.prototype_of_object(target);
     };
     let result = vm.call_value(method, Value::object(handler), &[Value::object(target)])?;
     if result.as_object().is_none() && !result.is_null() {
@@ -381,64 +381,105 @@ pub(crate) fn get_prototype(vm: &mut Vm, proxy: ObjRef) -> VmResult<Value> {
             "proxy getPrototypeOf did not return an object or null",
         ));
     }
+    if !vm.is_extensible_object(target)? {
+        let target_proto = vm.prototype_of_object(target)?;
+        if !vm.same_value(result, target_proto)? {
+            return Err(vm.throw_error(
+                ErrorKind::Type,
+                "proxy getPrototypeOf differs from a non-extensible target",
+            ));
+        }
+    }
     Ok(result)
 }
 
-/// [[SetPrototypeOf]]. A non-extensible target keeps its prototype, and a cycle is refused.
+/// [[SetPrototypeOf]] of a proxy. A true answer for a non-extensible target must name its prototype.
 pub(crate) fn set_prototype(vm: &mut Vm, proxy: ObjRef, proto: Value) -> VmResult<bool> {
     let (target, handler) = parts(vm, proxy)?;
-    match trap(vm, handler, "setPrototypeOf")? {
-        Some(method) => {
-            let result = vm.call_value(
-                method,
-                Value::object(handler),
-                &[Value::object(target), proto],
-            )?;
-            vm.to_boolean(result)
-        }
-        None => {
-            let record = *vm.heap.object(target)?;
-            if record.proto == proto {
-                return Ok(true);
-            }
-            if record.non_extensible {
-                return Ok(false);
-            }
-            let mut current = proto.as_object();
-            while let Some(handle) = current {
-                if handle == target {
-                    return Ok(false);
-                }
-                current = vm.heap.object(handle)?.proto.as_object();
-            }
-            vm.heap.object_mut(target)?.proto = proto;
-            Ok(true)
+    let Some(method) = trap(vm, handler, "setPrototypeOf")? else {
+        return set_prototype_of_object(vm, target, proto);
+    };
+    let result = vm.call_value(
+        method,
+        Value::object(handler),
+        &[Value::object(target), proto],
+    )?;
+    if !vm.to_boolean(result)? {
+        return Ok(false);
+    }
+    if !vm.is_extensible_object(target)? {
+        let target_proto = vm.prototype_of_object(target)?;
+        if !vm.same_value(proto, target_proto)? {
+            return Err(vm.throw_error(
+                ErrorKind::Type,
+                "proxy setPrototypeOf differs from a non-extensible target",
+            ));
         }
     }
+    Ok(true)
 }
 
-/// [[IsExtensible]].
+/// OrdinarySetPrototypeOf for any object. A proxy asks its own trap. Object.prototype is an
+/// immutable prototype, a non-extensible object keeps its prototype, and a cycle is refused.
+pub(crate) fn set_prototype_of_object(vm: &mut Vm, object: ObjRef, proto: Value) -> VmResult<bool> {
+    if vm.is_proxy(object) {
+        return set_prototype(vm, object, proto);
+    }
+    let record = *vm.heap.object(object)?;
+    if record.proto == proto {
+        return Ok(true);
+    }
+    if record.non_extensible || object == vm.realm.object_proto {
+        return Ok(false);
+    }
+    let mut current = proto.as_object();
+    while let Some(handle) = current {
+        if handle == object {
+            return Ok(false);
+        }
+        // A proxy on the chain answers for its own prototype, so the walk for a cycle stops there.
+        let ancestor = *vm.heap.object(handle)?;
+        if matches!(ancestor.kind, Kind::Proxy { .. }) {
+            break;
+        }
+        current = ancestor.proto.as_object();
+    }
+    vm.heap.object_mut(object)?.proto = proto;
+    Ok(true)
+}
+
+/// [[IsExtensible]]. The trap's answer must agree with the target.
 pub(crate) fn is_extensible(vm: &mut Vm, proxy: ObjRef) -> VmResult<bool> {
     let (target, handler) = parts(vm, proxy)?;
-    match trap(vm, handler, "isExtensible")? {
-        Some(method) => {
-            let result = vm.call_value(method, Value::object(handler), &[Value::object(target)])?;
-            vm.to_boolean(result)
-        }
-        None => vm.is_extensible_object(target),
+    let Some(method) = trap(vm, handler, "isExtensible")? else {
+        return vm.is_extensible_object(target);
+    };
+    let result = vm.call_value(method, Value::object(handler), &[Value::object(target)])?;
+    let answer = vm.to_boolean(result)?;
+    if answer != vm.is_extensible_object(target)? {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "proxy isExtensible differs from its target",
+        ));
     }
+    Ok(answer)
 }
 
-/// [[PreventExtensions]].
+/// [[PreventExtensions]]. A true answer requires a target that is no longer extensible.
 pub(crate) fn prevent_extensions(vm: &mut Vm, proxy: ObjRef) -> VmResult<bool> {
     let (target, handler) = parts(vm, proxy)?;
-    match trap(vm, handler, "preventExtensions")? {
-        Some(method) => {
-            let result = vm.call_value(method, Value::object(handler), &[Value::object(target)])?;
-            vm.to_boolean(result)
-        }
-        None => vm.prevent_extensions_object(target),
+    let Some(method) = trap(vm, handler, "preventExtensions")? else {
+        return vm.prevent_extensions_object(target);
+    };
+    let result = vm.call_value(method, Value::object(handler), &[Value::object(target)])?;
+    let answer = vm.to_boolean(result)?;
+    if answer && vm.is_extensible_object(target)? {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "proxy preventExtensions returned true for an extensible target",
+        ));
     }
+    Ok(answer)
 }
 
 /// [[Call]] of a proxy whose target is callable.
@@ -480,6 +521,6 @@ pub(crate) fn construct(
             }
             Ok(result)
         }
-        None => vm.construct_value(Value::object(target), args),
+        None => vm.construct_with_target(Value::object(target), args, new_target),
     }
 }

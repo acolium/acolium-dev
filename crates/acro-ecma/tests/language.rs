@@ -6190,3 +6190,38 @@ fn proxy_traps_receive_names_that_no_property_has() {
         "neverInterned_zz5"
     );
 }
+
+#[test]
+fn proxy_prototype_and_extensibility_traps_check_their_target() {
+    assert_eq!(
+        thrown("var t = Object.preventExtensions({}); Object.getPrototypeOf(new Proxy(t, { getPrototypeOf: function () { return Array.prototype; } }))").0,
+        "TypeError"
+    );
+    assert_eq!(
+        text(
+            "Reflect.setPrototypeOf(new Proxy({}, { setPrototypeOf: function () { return false; } }), null)"
+        ),
+        "false"
+    );
+    assert_eq!(
+        thrown("Object.setPrototypeOf(new Proxy({}, { setPrototypeOf: function () { return false; } }), null)").0,
+        "TypeError"
+    );
+    assert_eq!(
+        thrown(
+            "Object.isExtensible(new Proxy({}, { isExtensible: function () { return false; } }))"
+        )
+        .0,
+        "TypeError"
+    );
+    assert_eq!(
+        thrown("Object.preventExtensions(new Proxy({}, { preventExtensions: function () { return true; } }))").0,
+        "TypeError"
+    );
+    assert_eq!(
+        text(
+            "var F = function () { this.nt = new.target; }; var G = function () {}; Reflect.construct(new Proxy(F, {}), [], G).nt === G"
+        ),
+        "true"
+    );
+}
