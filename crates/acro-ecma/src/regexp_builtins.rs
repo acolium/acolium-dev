@@ -300,13 +300,14 @@ fn index_pair(vm: &mut Vm, capture: Option<(usize, usize)>) -> VmResult<Value> {
 pub fn exec(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let index = receiver_entry(vm, this, "exec")?;
     let object = this.as_object().ok_or(Exn::Internal("regexp receiver"))?;
-    let input_value = arg(args, 0);
-    let input = units_of(vm, input_value)?;
+    let input = units_of(vm, arg(args, 0))?;
     let Some(captures) = exec_captures(vm, object, index, &input)? else {
         return Ok(Value::NULL);
     };
+    // The result's `input` is the converted string, not the argument, which may be an object.
+    let input_string = string_of(vm, &input)?;
     let compiled = Rc::clone(&vm.regexp_entries[index].compiled);
-    match_result(vm, &compiled, &captures, input_value, &input)
+    match_result(vm, &compiled, &captures, input_string, &input)
 }
 
 /// RegExp.prototype.test.
@@ -1100,30 +1101,35 @@ pub fn string_match_all(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Va
 /// RegExp.prototype[Symbol.matchAll]: an iterator over the matches of a copy of this regexp, which
 /// starts at this regexp's lastIndex.
 pub fn symbol_match_all(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
-    let index = receiver_entry(vm, this, "[Symbol.matchAll]")?;
-    let object = this.as_object().ok_or(Exn::Internal("regexp receiver"))?;
-    let input = vm.coerce_js_string(arg(args, 0))?;
-    let input_value = vm.alloc_string_value(input)?;
-    let (source, flags, compiled) = {
-        let entry = &vm.regexp_entries[index];
-        (
-            entry.source.clone(),
-            entry.flags.clone(),
-            Rc::clone(&entry.compiled),
-        )
+    let Some(object) = this.as_object() else {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "RegExp.prototype[Symbol.matchAll] called on a non-object",
+        ));
     };
-    let source_value = vm.alloc_string_value(JsStr::from_units(&source))?;
-    let flags_value = vm.alloc_string_value(JsStr::from_units(&flags))?;
-    let proto = vm.realm.regexp_proto;
-    let matcher = create(vm, source_value, flags_value, proto)?;
-    let matcher_object = matcher.as_object().ok_or(Exn::Internal("regexp copy"))?;
+    let units = units_of(vm, arg(args, 0))?;
+    let input_value = string_of(vm, &units)?;
+    let constructor = species_regexp(vm, this)?;
+    let flags_atom = vm.heap.intern_str("flags")?;
+    let flags_value = vm.get_named_uncached(this, flags_atom)?;
+    let flags = vm.coerce_js_string(flags_value)?;
+    let mut flag_units = Vec::new();
+    flags.push_units_to(&mut flag_units);
+    let flags_string = string_of(vm, &flag_units)?;
+    let matcher = vm.construct_value(constructor, &[this, flags_string])?;
+    let Some(matcher_object) = matcher.as_object() else {
+        return Err(vm.throw_error(ErrorKind::Type, "RegExp matcher is not an object"));
+    };
     let last = last_index(vm, object)?;
     set_last_index(vm, matcher_object, last)?;
     let mut bits = 0;
-    if compiled.flags.global {
+    if flag_units.contains(&u16::from(b'g')) {
         bits |= ITERATOR_GLOBAL;
     }
-    if compiled.flags.full_unicode() {
+    if flag_units
+        .iter()
+        .any(|&unit| unit == u16::from(b'u') || unit == u16::from(b'v'))
+    {
         bits |= ITERATOR_UNICODE;
     }
     let iterator_proto = vm.realm.regexp_string_iterator_proto;
@@ -1158,14 +1164,9 @@ pub fn string_iterator_next(vm: &mut Vm, this: Value) -> VmResult<Value> {
         return iter_result(vm, Value::UNDEFINED, true);
     }
     let matcher = vm.get_named_uncached(this, names::ITER_TARGET)?;
-    let matcher_object = matcher
-        .as_object()
-        .ok_or(Exn::Internal("regexp iterator matcher"))?;
     let input_value = vm.get_named_uncached(this, names::REGEXP_ITERATOR_STRING)?;
-    let input = units_of(vm, input_value)?;
-    let index = entry_of(vm, matcher)?.ok_or(Exn::Internal("regexp iterator entry"))?;
-    let compiled = Rc::clone(&vm.regexp_entries[index].compiled);
-    let Some(captures) = exec_captures(vm, matcher_object, index, &input)? else {
+    let result = regexp_exec(vm, matcher, input_value)?;
+    if result == Value::NULL {
         vm.set_named_with(
             this,
             names::REGEXP_ITERATOR_FLAGS,
@@ -1173,9 +1174,7 @@ pub fn string_iterator_next(vm: &mut Vm, this: Value) -> VmResult<Value> {
             None,
         )?;
         return iter_result(vm, Value::UNDEFINED, true);
-    };
-    let (start, end) = captures[0].unwrap_or((0, 0));
-    let result = match_result(vm, &compiled, &captures, input_value, &input)?;
+    }
     if bits & ITERATOR_GLOBAL == 0 {
         vm.set_named_with(
             this,
@@ -1183,12 +1182,18 @@ pub fn string_iterator_next(vm: &mut Vm, this: Value) -> VmResult<Value> {
             Value::number(f64::from(bits | ITERATOR_DONE)),
             None,
         )?;
-    } else if start == end {
-        set_last_index(
-            vm,
-            matcher_object,
-            advance(&input, end, compiled.flags.full_unicode()),
-        )?;
+        return iter_result(vm, result, false);
+    }
+    let matched = vm.get_by_key(result, Key::Index(0))?;
+    let matched_units = units_of(vm, matched)?;
+    if matched_units.is_empty() {
+        let matcher_object = matcher
+            .as_object()
+            .ok_or(Exn::Internal("regexp iterator matcher"))?;
+        let input = units_of(vm, input_value)?;
+        let this_index = last_index(vm, matcher_object)?;
+        let next = advance(&input, this_index, bits & ITERATOR_UNICODE != 0);
+        set_last_index(vm, matcher_object, next)?;
     }
     iter_result(vm, result, false)
 }
