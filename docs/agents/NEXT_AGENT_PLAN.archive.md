@@ -3837,3 +3837,14 @@ Next bounded source target: audit CSS Text Level 3 language-sensitive punctuatio
 - Keep queues, Unicode context, resource growth and layout scratch bounded and deterministic. Preserve original source ranges/copy order, shaping clusters and the public TextTransform API.
 - Review every exact commit SHA with GPT-6 Luna High before creating the next commit. Keep .github/workflows/ absent. Do not push or open a PR without authorization.
 - Preserve .gitignore, latest_code_20261030a.zip and reference/. Keep the broader readiness goal active and do not claim completion without standards, runtime, cross-platform and performance evidence.
+
+## Focus test rerun continuation — 2026-11-05 explicit soft-hyphen batch
+
+Test: `pointer_focus_waits_for_transition_result_before_replaying_input`.
+
+- Full local gate attempt 1 on the worktree leading to source `890d40a8`: the workspace tests and examples passed, including `interactive_demo` 304/304 and `native_render` 2/2; the pointer-focus regression was included and passed. The script then failed strict Clippy on the test-only old helper and two new private helper arity lints.
+- After adding `#[cfg(test)]` to the compatibility helper and narrowly allowing the two private helper signatures, focused `acro-layout` all-target Clippy passed.
+- Full local gate attempt 2 on the same source tree exited 0, including `interactive_demo` 304/304 and strict workspace Clippy; the pointer-focus regression passed in that suite as well.
+- No pointer-focus assertion failure occurred in these two suite executions. This records both actual full-gate reruns in addition to the prior focused/stress and suite history above; do not count benchmark/test attempts as pointer-focus runs unless the named test was selected or its enclosing suite actually ran.
+
+The current source handover is [NEXT_AGENT_PLAN.md](NEXT_AGENT_PLAN.md). The superseded active snapshot before the explicit soft-hyphen source work is [archived separately](NEXT_AGENT_PLAN.archive-2026-11-05-before-explicit-soft-hyphens.md).

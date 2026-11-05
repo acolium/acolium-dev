@@ -39,3 +39,11 @@ On 2026-11-05, `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/package-prev
 Simulated pointer input activated the Reset button and checkbox. `typeText` changed the focused text field and its fixture output; Tab followed by Return activated Reset and restored the initial value. Space toggled the checkbox, Tab plus Right moved selection from the first radio to the second, and clicking the first radio through its AX node selected it. These checks confirm current-source UI routing through CUA; they do not establish physical-device acceptance.
 
 The CUA `setValue` action failed because the text field is not exposed as settable. The AX tree exposes the text field role, name and focus state, but the current adapter does not expose text values, selection ranges, or SetValue actions. VoiceOver itself, physical pointer/keyboard, outbound clipboard copy, IME, and Windows/Linux runtime acceptance remain unverified. No performance benchmark was run and no performance claim is made.
+
+## Source-bound CUA recheck — explicit soft-hyphen source
+
+On 2026-11-05, `scripts/package-preview-macos.sh` exited 0 after building source commit `890d40a8d316078ec1134d8e14db0761b58e8ea4`; the script validated the app bundle and byte-compared its executable with the Cargo example binary. CUA opened the rebuilt `Acrolium Preview` and exposed a `RootWebArea`, links, checkbox, radio buttons, text field, multiline textarea, button, list and popup button.
+
+At the displayed scale, coordinate click `[18,495]` changed the checkbox from off to on. ArrowRight from the first focused radio selected the second radio. Keyboard text entry replaced the text input with “Acrolium native input” and the fixture displayed the corresponding live input status. Multiline entry displayed “Native textarea row” and “second row” on separate lines. AX-index clicks activated checkbox and radio controls; AX SetValue and the radio `Pick` secondary action did not change their state in this run.
+
+These are source-bound simulated UI observations. They verify the available CUA pointer, keyboard and AX element-click paths, not physical-device behavior or VoiceOver. Text values and selection ranges remain absent from the AX snapshot; outbound clipboard copy, IME, and Windows/Linux runtime acceptance remain unverified. No interaction-performance benchmark was run.

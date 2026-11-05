@@ -64,6 +64,8 @@ CSS Inline Layout Level 3 `line-height` supports `normal`, non-negative unitless
 
 The CSS Fonts Level 3 `font-weight` subset also accepts exact case-insensitive `inherit`, copying the parent’s computed numeric weight and using initial `normal` (400) on the root element; other CSS-wide `font-weight` values remain unsupported. See [relative font-weight evidence](../evidence/css-relative-font-weight.md).
 
+The inherited CSS Text Level 3 `hyphens` subset accepts `none|manual`. `none` suppresses U+00AD opportunities. In simple left-to-right text, `manual` measures and emits U+2010 only when an explicit U+00AD break is selected, while DOM text, selection ranges and copy retain the original source. Automatic dictionary hyphenation, `hyphenate-character`, RTL placement, emergency-wrap glyphs and text-control values remain unsupported. See [hyphens evidence](../evidence/css-hyphens.md).
+
 ## Phase 5 — modern layout — active subset
 CSS Box Alignment Level 3 `gap`, `row-gap` and `column-gap` accept standalone `em` and `rem` lengths and bounded `calc()` sums/differences of absolute lengths, `em` and `rem` in the bounded row Flexbox path. Relative values resolve against the element's final computed font size or document root's computed size before computed-style storage; standalone percentages remain for layout-time resolution against the flex container content box. The shorthand splits its one or two values only outside a supported calculation. If either shorthand component overflows the representable range, neither computed gap changes. Percentages inside calculations and grid, columns and multicol gap layout remain unsupported. See [Flexbox layout evidence](../evidence/flex-layout.md#relative-calculations-in-flexbox-gaps).
 
