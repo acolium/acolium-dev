@@ -163,6 +163,20 @@ fn set_last_index(vm: &mut Vm, object: ObjRef, value: usize) -> VmResult<()> {
 }
 
 /// The match RegExpBuiltinExec finds, with lastIndex read and updated as the spec requires.
+/// Runs a compiled pattern. When the matcher cannot decide the answer, the result is a RangeError
+/// rather than a wrong match.
+fn run_exec(
+    vm: &mut Vm,
+    compiled: &Compiled,
+    input: &[u16],
+    start: usize,
+    sticky: bool,
+) -> VmResult<Option<Captures>> {
+    compiled
+        .exec(input, start, sticky)
+        .map_err(|_| vm.throw_error(ErrorKind::Range, "Regular expression is too complex"))
+}
+
 fn exec_captures(
     vm: &mut Vm,
     object: ObjRef,
@@ -177,7 +191,7 @@ fn exec_captures(
     let found = if start > input.len() {
         None
     } else {
-        compiled.exec(input, start, flags.sticky)
+        run_exec(vm, &compiled, input, start, flags.sticky)?
     };
     match found {
         Some(captures) => {
@@ -714,7 +728,7 @@ pub fn symbol_split(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
         return Ok(Value::object(array));
     }
     if input.is_empty() {
-        if compiled.exec(&input, 0, true).is_none() {
+        if run_exec(vm, &compiled, &input, 0, true)?.is_none() {
             let whole = string_of(vm, &input)?;
             store_element(vm, array, 0, whole)?;
         }
@@ -724,7 +738,7 @@ pub fn symbol_split(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
     let mut start = 0;
     let mut position = 0;
     while position < input.len() {
-        let Some(captures) = compiled.exec(&input, position, true) else {
+        let Some(captures) = run_exec(vm, &compiled, &input, position, true)? else {
             position = advance(&input, position, unicode);
             continue;
         };

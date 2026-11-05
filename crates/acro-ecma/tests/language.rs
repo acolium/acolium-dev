@@ -6592,6 +6592,15 @@ fn word_characters_fold_long_s_and_kelvin_under_iu() {
 }
 
 #[test]
+fn group_repeats_past_the_depth_limit_throw_instead_of_failing_silently() {
+    assert_eq!(text("String(/^(?:ab)+$/.test('ab'.repeat(100)))"), "true");
+    assert_eq!(
+        thrown("/^(?:ab)+$/.test('ab'.repeat(20000))").0,
+        "RangeError"
+    );
+}
+
+#[test]
 fn regexp_escape_follows_the_syntax_and_whitespace_rules() {
     assert_eq!(text("RegExp.escape('.a1 \\t-_')"), "\\.a1\\x20\\t\\x2d_");
     assert_eq!(text("RegExp.escape('1a')"), "\\x31a");

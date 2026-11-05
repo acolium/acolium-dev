@@ -1266,11 +1266,29 @@ struct Matcher<'a> {
     flags: Flags,
     caps: Captures,
     depth: usize,
+    overflowed: bool,
+    stack_base: usize,
 }
 
-/// A recursion limit beyond which an attempt fails, which keeps long inputs from exhausting the
-/// native stack.
+/// A recursion limit beyond which an attempt cannot continue, which keeps long inputs from
+/// exhausting the native stack.
 const MAX_DEPTH: usize = 8_000;
+
+/// The native stack the matcher may use. It stays well inside a 2 MiB thread stack, and it bounds
+/// the matcher in builds whose frames are larger than release builds' frames.
+const STACK_BUDGET: usize = 512 * 1024;
+
+/// The address of a local in the current frame, which measures how much native stack is in use.
+#[inline(never)]
+fn stack_address() -> usize {
+    let marker = 0u8;
+    std::ptr::from_ref(&marker) as usize
+}
+
+/// The matcher reached `MAX_DEPTH`, so it cannot say whether the pattern matches. A repeat of a
+/// group recurses once per iteration, and a long enough input reaches this limit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TooComplex;
 
 impl Matcher<'_> {
     /// The character at `pos` and the number of units it spans.
@@ -1390,7 +1408,8 @@ impl Matcher<'_> {
         pos: usize,
         next: &mut dyn FnMut(&mut Self, usize) -> bool,
     ) -> bool {
-        if self.depth >= MAX_DEPTH {
+        if self.depth >= MAX_DEPTH || self.stack_base.abs_diff(stack_address()) > STACK_BUDGET {
+            self.overflowed = true;
             return false;
         }
         self.depth += 1;
@@ -1783,13 +1802,19 @@ fn property_ranges(text: &str) -> Option<&'static [u32]> {
 
 impl Compiled {
     /// Finds the first match at or after `start`, or only at `start` when `sticky`.
-    #[must_use]
-    pub fn exec(&self, input: &[u16], start: usize, sticky: bool) -> Option<Captures> {
+    pub fn exec(
+        &self,
+        input: &[u16],
+        start: usize,
+        sticky: bool,
+    ) -> Result<Option<Captures>, TooComplex> {
         let mut matcher = Matcher {
             input,
             flags: self.flags,
             caps: vec![None; self.group_count + 1],
             depth: 0,
+            overflowed: false,
+            stack_base: stack_address(),
         };
         let mut pos = start;
         while pos <= input.len() {
@@ -1801,17 +1826,20 @@ impl Compiled {
                 inner.caps[0] = Some((pos, end));
                 true
             });
+            if matcher.overflowed {
+                return Err(TooComplex);
+            }
             if found {
-                return Some(matcher.caps);
+                return Ok(Some(matcher.caps));
             }
             if sticky {
-                return None;
+                return Ok(None);
             }
             pos += match matcher.read(pos) {
                 Some((_, width)) => width,
                 None => 1,
             };
         }
-        None
+        Ok(None)
     }
 }
