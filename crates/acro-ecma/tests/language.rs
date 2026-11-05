@@ -4503,6 +4503,17 @@ fn weak_references_and_aggregate_errors_are_built_in() {
 }
 
 #[test]
+fn finalization_registry_many_registrations_preserve_unregister_semantics() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval("var token = {}; var registry = new FinalizationRegistry(function () {}); for (let i = 0; i < 400; i++) { registry.register({i}, i, token); } [registry.unregister(token), registry.unregister(token)].join(',')")
+            .expect("many FinalizationRegistry registrations"),
+        Completion::String("true,false".into())
+    );
+}
+
+#[test]
 fn data_views_read_both_byte_orders_and_shared_buffers_grow() {
     let mut runtime = runtime();
     assert_eq!(

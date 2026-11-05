@@ -4,7 +4,7 @@
 //! private `REGISTRY_CELLS` slot as a flat array of target, held value and token triples.
 
 use crate::builtins::{arg, array_of_values, new_array, store_element};
-use crate::heap::{Atom, Kind, names};
+use crate::heap::{Atom, Heap, Kind, names};
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Vm, VmResult};
 
@@ -114,9 +114,13 @@ pub(crate) fn registry_register(vm: &mut Vm, this: Value, args: &[Value]) -> VmR
             "FinalizationRegistry.prototype.register: unregister token cannot be held weakly",
         ));
     }
-    let length = vm.array_values(Value::object(cells))?.len();
-    let index =
-        u32::try_from(length).map_err(|_| vm.throw_error(ErrorKind::Range, "too many cells"))?;
+    // The cells array is private and append-only. Its element count is already stored
+    // in the heap record; materializing all prior cells made N registrations quadratic
+    // in time and allocated O(N) temporary memory on every registration.
+    let index = Heap::element_len(vm.heap.object(cells)?);
+    if index > u32::MAX - 3 {
+        return Err(vm.throw_error(ErrorKind::Range, "too many cells"));
+    }
     store_element(vm, cells, index, target)?;
     store_element(vm, cells, index + 1, held)?;
     store_element(vm, cells, index + 2, token)?;
