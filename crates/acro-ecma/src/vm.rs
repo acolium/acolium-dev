@@ -2342,6 +2342,8 @@ impl Vm {
                     array,
                 } => {
                     save_pc!();
+                    tri!(self.tick());
+                    self.safepoint(&mut acc);
                     let function = tri!(self.reg(base, callee));
                     let this_value = tri!(self.reg(base, this));
                     let array_value = tri!(self.reg(base, array));
@@ -2455,6 +2457,8 @@ impl Vm {
                 }
                 Instr::NewArray { callee, array } => {
                     save_pc!();
+                    tri!(self.tick());
+                    self.safepoint(&mut acc);
                     let function = tri!(self.reg(base, callee));
                     let array_value = tri!(self.reg(base, array));
                     let (window, argc) =

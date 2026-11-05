@@ -22,6 +22,27 @@ fn budget_runtime(tick_budget: u64) -> Runtime {
 }
 
 #[test]
+fn recursive_spread_calls_and_constructors_charge_call_ticks() {
+    let mut runtime = budget_runtime(100);
+    assert_eq!(
+        runtime.eval(
+            "function recursive(n) { return n === 0 ? 1 : recursive(...[n - 1]); } recursive(300)"
+        ),
+        Err(EvalError::Interrupted(InterruptReason::Budget))
+    );
+    assert_eq!(
+        runtime.eval(
+            "function Box(n) { if (n > 0) return new Box(...[n - 1]); this.value = 4; } new Box(...[300]).value"
+        ),
+        Err(EvalError::Interrupted(InterruptReason::Budget))
+    );
+    assert_eq!(
+        runtime.eval("function small(a) { return a + 1; } small(...[3])"),
+        Ok(Completion::Number(4.0))
+    );
+}
+
+#[test]
 fn string_search_work_counts_against_the_tick_budget() {
     let mut runtime = budget_runtime(100_000);
     runtime
