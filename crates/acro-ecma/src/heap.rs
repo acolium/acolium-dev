@@ -129,6 +129,11 @@ pub const MAX_STRING_UNITS: usize = (1 << 30) - 1;
 const MIN_ROPE_UNITS: usize = 64;
 /// Accounted size of a rope node's payload.
 const ROPE_NODE_BYTES: usize = 16;
+/// A rope may be this deep before it is flattened when built. Deeper chains keep every node live,
+/// so a long run of appends would otherwise cost one node per append.
+const MIN_ROPE_DEPTH: usize = 1024;
+/// The depth limit grows with the string: one node per this many units is allowed.
+const ROPE_DEPTH_DIVISOR: usize = 16;
 
 enum StrEntry {
     Flat(JsStr),
@@ -137,6 +142,7 @@ enum StrEntry {
         right: StrRef,
         len: u32,
         latin1: bool,
+        depth: u32,
     },
 }
 
@@ -923,11 +929,25 @@ impl Heap {
             return self.alloc_string(joined);
         }
         let latin1 = self.entry(left)?.is_latin1() && self.entry(right)?.is_latin1();
+        let depth = 1 + self.rope_depth(left)?.max(self.rope_depth(right)?);
+        if depth as usize > (len / ROPE_DEPTH_DIVISOR).max(MIN_ROPE_DEPTH) {
+            let joined = self.flat(left)?.clone().concat(self.flat(right)?);
+            return self.alloc_string(joined);
+        }
         self.push_string(StrEntry::Rope {
             left,
             right,
             len: len as u32,
             latin1,
+            depth,
+        })
+    }
+
+    /// The number of rope nodes on the longest chain below `handle`; a flat string has none.
+    fn rope_depth(&self, handle: StrRef) -> HeapResult<u32> {
+        Ok(match self.entry(handle)? {
+            StrEntry::Rope { depth, .. } => *depth,
+            StrEntry::Flat(_) => 0,
         })
     }
 
@@ -2058,11 +2078,13 @@ impl Heap {
                     right,
                     len,
                     latin1,
+                    depth,
                 } => StrEntry::Rope {
                     left: forward_string(left),
                     right: forward_string(right),
                     len,
                     latin1,
+                    depth,
                 },
                 flat => flat,
             });

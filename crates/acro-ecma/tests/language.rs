@@ -6567,3 +6567,13 @@ fn repeats_of_one_character_match_long_inputs_and_backtrack() {
         "false"
     );
 }
+
+#[test]
+fn long_appends_keep_the_heap_proportional_to_the_string() {
+    assert_eq!(
+        text(
+            "let r = ''; for (let i = 0; i < 1200000; i++) { r += 'a'; } String(r.length === 1200000 && r.charAt(1199999) === 'a')"
+        ),
+        "true"
+    );
+}
