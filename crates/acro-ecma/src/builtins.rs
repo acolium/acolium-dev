@@ -5651,7 +5651,7 @@ pub(crate) fn is_constructible_id(id: u16) -> bool {
 }
 
 /// Whether `value` is the built-in function `native`.
-fn is_native_value(vm: &Vm, value: Value, native: Native) -> bool {
+pub(crate) fn is_native_value(vm: &Vm, value: Value, native: Native) -> bool {
     let Some(object) = value.as_object() else {
         return false;
     };

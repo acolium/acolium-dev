@@ -1,7 +1,7 @@
 //! Promise objects, their reactions, and the job queue that runs them. A pending promise keeps
 //! its reactions in two private arrays; settling it queues one job per reaction.
 
-use crate::builtins::{Native, arg, new_array, store_element};
+use crate::builtins::{Native, arg, is_native_value, new_array, store_element};
 use crate::heap::{ATTR_CONFIGURABLE, ATTR_DEFAULT, ATTR_WRITABLE, Atom, Heap, Kind, names};
 use crate::string::JsStr;
 use crate::value::{ObjRef, Value};
@@ -295,10 +295,25 @@ impl Vm {
                 Err(error) => Outcome::Rejected(self.thrown_value(error)?),
             }
         };
-        if let Some(promise) = derived.as_object() {
+        let Some(target) = derived.as_object() else {
+            return Ok(());
+        };
+        if matches!(self.heap.object(target)?.kind, Kind::Promise { .. }) {
             match outcome {
-                Outcome::Fulfilled(value) => self.resolve_promise(promise, value)?,
-                Outcome::Rejected(reason) => self.settle_promise(promise, REJECTED, reason)?,
+                Outcome::Fulfilled(value) => self.resolve_promise(target, value)?,
+                Outcome::Rejected(reason) => self.settle_promise(target, REJECTED, reason)?,
+            }
+            return Ok(());
+        }
+        // A capability record that `then` made for a subclass: its resolve and reject functions.
+        match outcome {
+            Outcome::Fulfilled(value) => {
+                let resolve = self.array_entry(target, 0)?;
+                self.call_value(resolve, Value::UNDEFINED, &[value])?;
+            }
+            Outcome::Rejected(reason) => {
+                let reject = self.array_entry(target, 1)?;
+                self.call_value(reject, Value::UNDEFINED, &[reason])?;
             }
         }
         Ok(())
@@ -322,6 +337,27 @@ fn callable_or_undefined(vm: &Vm, value: Value) -> Value {
     }
 }
 
+/// SpeciesConstructor(object, %Promise%). It gives `None` when the species is the intrinsic
+/// constructor, which callers serve without a capability.
+fn species_constructor(vm: &mut Vm, object: Value) -> VmResult<Option<Value>> {
+    let constructor_name = vm.heap.intern_str("constructor")?;
+    let constructor = vm.get_named_uncached(object, constructor_name)?;
+    if constructor.is_undefined() {
+        return Ok(None);
+    }
+    if constructor.as_object().is_none() {
+        return Err(vm.throw_error(ErrorKind::Type, "Promise constructor is not an object"));
+    }
+    let species = vm.get_named_uncached(constructor, names::SPECIES)?;
+    if species.is_nullish() || is_native_value(vm, species, Native::PromiseCtor) {
+        return Ok(None);
+    }
+    if vm.is_constructor(species) {
+        return Ok(Some(species));
+    }
+    Err(vm.throw_error(ErrorKind::Type, "Promise species is not a constructor"))
+}
+
 /// `new Promise(executor)`. The promise takes its prototype from `new.target`, so a subclass's
 /// instances are subclass instances.
 pub(crate) fn constructor(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
@@ -339,14 +375,23 @@ pub(crate) fn constructor(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     Ok(Value::object(promise))
 }
 
-/// Promise.prototype.then.
+/// Promise.prototype.then. A promise whose species is the intrinsic constructor gets an internal
+/// derived promise. Any other species gets a capability, and the reaction settles its functions.
 pub(crate) fn then(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let promise = promise_receiver(vm, this)?;
-    let derived = vm.new_promise(vm.realm.promise_proto)?;
     let on_fulfilled = callable_or_undefined(vm, arg(args, 0));
     let on_rejected = callable_or_undefined(vm, arg(args, 1));
-    vm.perform_then(promise, on_fulfilled, on_rejected, Value::object(derived))?;
-    Ok(Value::object(derived))
+    let Some(constructor) = species_constructor(vm, this)? else {
+        let derived = vm.new_promise(vm.realm.promise_proto)?;
+        vm.perform_then(promise, on_fulfilled, on_rejected, Value::object(derived))?;
+        return Ok(Value::object(derived));
+    };
+    let capability = new_capability(vm, constructor)?;
+    let record = new_array(vm)?;
+    store_element(vm, record, 0, capability.resolve)?;
+    store_element(vm, record, 1, capability.reject)?;
+    vm.perform_then(promise, on_fulfilled, on_rejected, Value::object(record))?;
+    Ok(capability.promise)
 }
 
 /// Calls `target.then` with `args`.
@@ -361,32 +406,51 @@ pub(crate) fn catch(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
     invoke_then(vm, this, &[Value::UNDEFINED, arg(args, 0)])
 }
 
-/// Promise.prototype.finally, with the default constructor: the handlers run `onFinally` and then
-/// pass the original value or reason on.
+/// Promise.prototype.finally. The species of `this` is looked up first, and the handlers that run
+/// `onFinally` resolve through it. Undefined stands for the intrinsic constructor.
 pub(crate) fn finally(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    if this.as_object().is_none() {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Promise.prototype.finally called on a non-object",
+        ));
+    }
+    let constructor = species_constructor(vm, this)?.unwrap_or(Value::UNDEFINED);
     let on_finally = arg(args, 0);
     if !vm.is_callable(on_finally) {
         return invoke_then(vm, this, &[on_finally, on_finally]);
     }
-    let then_finally =
-        vm.bound_native(Native::PromiseFinallyThen, Value::UNDEFINED, &[on_finally])?;
-    let catch_finally =
-        vm.bound_native(Native::PromiseFinallyCatch, Value::UNDEFINED, &[on_finally])?;
+    let then_finally = vm.bound_native(
+        Native::PromiseFinallyThen,
+        Value::UNDEFINED,
+        &[on_finally, constructor],
+    )?;
+    let catch_finally = vm.bound_native(
+        Native::PromiseFinallyCatch,
+        Value::UNDEFINED,
+        &[on_finally, constructor],
+    )?;
     invoke_then(vm, this, &[then_finally, catch_finally])
 }
 
-/// The handler `finally` passes to `then`. Its bound state is `onFinally` and the value or reason.
+/// The handler `finally` passes to `then`. Its bound state is `onFinally`, the constructor (or
+/// undefined), and the value or reason.
 pub(crate) fn finally_then(vm: &mut Vm, args: &[Value], rejected: bool) -> VmResult<Value> {
     let on_finally = arg(args, 0);
-    let value = arg(args, 1);
+    let constructor = arg(args, 1);
+    let value = arg(args, 2);
     let result = vm.call_value(on_finally, Value::UNDEFINED, &[])?;
-    let promise = resolve_value(vm, result)?;
+    let promise = if constructor.is_undefined() {
+        Value::object(resolve_value(vm, result)?)
+    } else {
+        static_resolve(vm, constructor, result)?
+    };
     let continuation = if rejected {
         vm.bound_native(Native::PromiseThrower, Value::UNDEFINED, &[value])?
     } else {
         vm.bound_native(Native::PromiseValueThunk, Value::UNDEFINED, &[value])?
     };
-    invoke_then(vm, Value::object(promise), &[continuation])
+    invoke_then(vm, promise, &[continuation])
 }
 
 /// Promise.resolve: `value` itself when it is a promise, and otherwise a promise resolved with it.

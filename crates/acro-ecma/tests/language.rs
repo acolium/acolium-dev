@@ -5782,3 +5782,40 @@ fn internal_promise_functions_have_length_and_name_own_properties() {
         "1,true,length,name,1,true | 1,1,length,name"
     );
 }
+
+#[test]
+fn promise_then_and_finally_derive_their_promise_from_the_species() {
+    let mut runtime = runtime();
+    runtime
+        .eval(
+            r#"var log = [];
+class Sub extends Promise {}
+var s = new Sub(function (r) { r(1); });
+var t = s.then(function (v) { return v + 1; });
+log.push('then-sub ' + (t instanceof Sub));
+s.then(function (v) { log.push('then-val ' + v); });
+t.then(function (v) { log.push('t ' + v); });
+var f = s.finally(function () { return 9; });
+log.push('finally-sub ' + (f instanceof Sub));
+f.then(function (v) { log.push('finally ' + v); });
+Sub.reject(2).then(null, function (e) { log.push('rej ' + e); });
+var q = new Promise(function (r) { r(3); });
+q.constructor = { [Symbol.species]: null };
+log.push('null-species ' + (q.then() instanceof Promise));
+var bad = new Promise(function (r) { r(3); });
+bad.constructor = { [Symbol.species]: 1 };
+try { bad.then(); } catch (e) { log.push('bad-species ' + e.constructor.name); }
+var c2 = new Promise(function (r) { r(3); });
+c2.constructor = 1;
+try { c2.then(); } catch (e) { log.push('bad-ctor ' + e.constructor.name); }
+try { Promise.prototype.finally.call(1, function () {}); } catch (e) { log.push('fin-nonobj ' + e.constructor.name); }
+new Sub(function (r) { r(5); }).finally(function () { throw 'x'; }).catch(function (e) { log.push('fin-throw ' + e); });"#,
+        )
+        .expect("schedule");
+    assert_eq!(
+        runtime.eval("log.join(' | ')").expect("read"),
+        Completion::String(
+            "then-sub true | finally-sub true | null-species true | bad-species TypeError | bad-ctor TypeError | fin-nonobj TypeError | then-val 1 | rej 2 | t 2 | fin-throw x | finally 1".into()
+        )
+    );
+}
