@@ -306,3 +306,6 @@ macOS environment with Rust 1.95.0, one seven-sample run for each version report
 The before and after runs used the same synthetic benchmark workload; only the fragment-counting
 algorithm differed. These measurements characterize those two one-line inputs. They do not establish
 a general latency claim or model browser workloads, allocator churn, native rendering, or RSS.
+
+The corrected one-text-run CJK fixture was also inspected in the current-source macOS preview. Its
+rendered spacing and pointer selection are recorded in [native CUA evidence](native-accessibility.md#current-source-cua-acceptance); this is synthesized UI acceptance, not physical-device input or a real-font performance benchmark.

@@ -3870,3 +3870,16 @@ Test: `pointer_focus_waits_for_transition_result_before_replaying_input`.
 - These are the three actual executions in the native SetValue regression batch. All passed; no other test invocation is counted as a pointer-focus rerun.
 
 The current source handover is [NEXT_AGENT_PLAN.md](NEXT_AGENT_PLAN.md). The preceding active handover is preserved in [the snapshot before the native queue regression](NEXT_AGENT_PLAN.archive-2026-11-05-before-native-queue-regression.md).
+
+## Focus test rerun continuation (2026-11-06 CJK fixture correction)
+
+Test: `pointer_focus_waits_for_transition_result_before_replaying_input`.
+
+- Suite run 1: `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.95.0 test --locked -p acro-platform-macos --example interactive_demo` ran 304 tests after the sample was inserted before existing controls: 292 passed and 12 coordinate-based pointer tests failed because the fixture shifted their targets. The named pointer-focus test passed within this run.
+- Suite run 2: the same command after moving the sample to the end passed 304/304.
+- Gate run: `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 ./scripts/check-local.sh` exited 0, including `interactive_demo` 304/304 and the pointer-focus test.
+- Focused run: `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.95.0 test --locked -p acro-platform-macos --example interactive_demo pointer_focus_waits_for_transition_result_before_replaying_input -- --nocapture` passed 1/1.
+- Suite run 3: after exact-SHA review required the sample to be one text run, `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.95.0 test --locked -p acro-platform-macos --example interactive_demo` passed 304/304, including the pointer-focus test. A subsequent `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.95.0 build --locked -p acro-platform-macos --example interactive_demo` exited 0; it did not run the test.
+- These are all actual pointer-focus executions in this work session: one in the initial failing suite, one in the 304/304 relocation rerun, one in the full local gate, one separate focused run, and one in the post-review-correction suite. All five executions passed. The suite's 12 unrelated coordinate failures are recorded above and were corrected by moving the sample, not by changing production focus behavior.
+
+This failure episode does not change the historical diagnosis: the intermittent pointer-focus shutdown assertion was a test teardown race. The dispatch-result barrier is test-only; production queue correctness is covered separately by [OwnerFocusQueue tests](../../crates/acro-platform-macos/src/owner_focus.rs). Earlier pre-fix stress failure, 50/50 post-fix stress, and all prior sessions remain in the preceding ledger sections.

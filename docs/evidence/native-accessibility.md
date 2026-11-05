@@ -59,6 +59,14 @@ These are simulated pointer, keyboard, and accessibility actions on the packaged
 
 Physical pointer/keyboard, VoiceOver announcements/navigation, outbound clipboard copy, IME/composition, and Windows/Linux runtime acceptance remain unverified. No accessibility snapshot or value-replacement performance benchmark was run, and no performance claim is made.
 
+## Current-source CUA acceptance
+
+On 2026-11-06, `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.95.0 build --locked -p acro-platform-macos --example interactive_demo` exited 0 for source commit `7af042d7e52a0e4cbbe470b36e3a59ad4f45d525`. The unsigned example binary SHA-256 was `0972911c014a810eee9aded726171d91fd1a913e660b459636a3d565e5fc947b`. It was packaged at `/private/tmp/AcroliumPreviewReadiness-20261105-corrected.app` with bundle ID `dev.acrolium.preview.readiness.corrected`, signed ad hoc, and passed `codesign --verify --deep --strict` and `plutil -lint`. The signed bundle executable SHA-256 was `7eec45a42ce4d387ce4f857a17afb7af1371d54388a331e35a3432585521d264`.
+
+The CUA accessibility tree exposed the document, checkbox, radio buttons, editable text input and textarea. Pointer clicks toggled the checkbox off→on→off; Right/Left moved radio selection to the second option and restored the first. Native AX `SetValue` changed the text input to “Accessibility probe”; End plus keyboard text entry appended “ keyboard”; `SetValue` restored “Acrolium input”. A pointer drag visibly selected a substring in the corrected one-span `<span>日本語の文字間隔を確認</span>` sample. At 100% page zoom, the screenshot showed characters distributed across the sample's 240 CSS-pixel width. The captured app window was 1600×1256 pixels. The screenshot was inspected in-session but was not saved in the repository.
+
+These are synthesized CUA actions through the current-source macOS preview. They verify the available pointer, keyboard, native accessibility value-editing, and CJK selection/rendering paths. Physical-device pointer/keyboard, VoiceOver, outbound clipboard copy, IME/composition, and Windows/Linux remain unverified. No accessibility or CJK performance benchmark was run, and no performance claim is made.
+
 ## Running-preview CUA acceptance — 2026-11-05
 
 The running `Acrolium Preview` window exposed the document `RootWebArea`, checkbox, radio buttons, editable text input and textarea through the CUA accessibility tree. The bundle was built from tracked source `347998124dabea7a57f22c2e3dddf2aa91899104`; current source `da9948b986c71f9478c8b4899cdf68780556349b` adds only the native queue regression test and documentation, so the runtime code is unchanged.
