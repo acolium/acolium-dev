@@ -1,5 +1,6 @@
 use acro_foundation::{
-    INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, MAX_TEXT_INPUT_COMMIT_CHUNKS, NodeId,
+    INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, MAX_TEXT_INPUT_COMMIT_BYTES,
+    MAX_TEXT_INPUT_COMMIT_CHUNKS, NodeId,
 };
 use acro_geometry::Point;
 use acro_script::{ClickEventDetail, ScriptKey, ScriptTimer};
@@ -163,6 +164,14 @@ pub enum BrowserTaskEvent {
         target: NodeId,
         text: InlineUtf8<INLINE_TEXT_INPUT_CAPACITY_BYTES>,
         /// Identifies one logical commit across its chunks.
+        commit_id: u64,
+        chunk_index: u8,
+        chunk_count: u8,
+    },
+    /// Replaces a text control's complete value from one bounded accessibility action.
+    SetTextInputValue {
+        target: NodeId,
+        text: InlineUtf8<INLINE_TEXT_INPUT_CAPACITY_BYTES>,
         commit_id: u64,
         chunk_index: u8,
         chunk_count: u8,
@@ -451,6 +460,7 @@ pub enum BrowserTaskPushOutcome {
     InvalidPointerPosition,
     EmptyTextInput,
     InvalidTextInputChunk,
+    TextInputValueTooLarge,
     InvalidTextareaScroll,
 }
 
@@ -500,10 +510,11 @@ impl BrowserTaskQueue {
             return BrowserTaskPushOutcome::InvalidPointerPosition;
         }
         if matches!(task.event, BrowserTaskEvent::TextInput { text, .. } | BrowserTaskEvent::PasteText { text, .. } | BrowserTaskEvent::SelectTypeahead { text, .. } if text.is_empty())
+            || matches!(task.event, BrowserTaskEvent::SetTextInputValue { text, chunk_count, .. } if text.is_empty() && chunk_count != 1)
         {
             return BrowserTaskPushOutcome::EmptyTextInput;
         }
-        if matches!(task.event, BrowserTaskEvent::TextInput { chunk_index, chunk_count, .. } | BrowserTaskEvent::PasteText { chunk_index, chunk_count, .. } | BrowserTaskEvent::SelectTypeahead { chunk_index, chunk_count, .. }
+        if matches!(task.event, BrowserTaskEvent::TextInput { chunk_index, chunk_count, .. } | BrowserTaskEvent::PasteText { chunk_index, chunk_count, .. } | BrowserTaskEvent::SelectTypeahead { chunk_index, chunk_count, .. } | BrowserTaskEvent::SetTextInputValue { chunk_index, chunk_count, .. }
             if chunk_count == 0
                 || usize::from(chunk_count) > MAX_TEXT_INPUT_COMMIT_CHUNKS
                 || chunk_index >= chunk_count)
@@ -580,6 +591,68 @@ impl BrowserTaskQueue {
         BrowserTaskPushOutcome::Queued
     }
 
+    /// Atomically appends the UTF-8 chunks for one complete text-control value replacement.
+    ///
+    /// The value is rejected whole when it exceeds the existing bounded text-commit budget or
+    /// when the queue cannot retain every chunk.
+    pub fn push_text_input_value(
+        &mut self,
+        target: NodeId,
+        value: &str,
+        commit_id: u64,
+    ) -> BrowserTaskPushOutcome {
+        if self.retired {
+            return BrowserTaskPushOutcome::StaleGeneration;
+        }
+        if value.len() > MAX_TEXT_INPUT_COMMIT_BYTES {
+            return BrowserTaskPushOutcome::TextInputValueTooLarge;
+        }
+
+        let mut chunk_count = 0usize;
+        let mut start = 0usize;
+        if value.is_empty() {
+            chunk_count = 1;
+        } else {
+            while start < value.len() {
+                start = next_text_chunk_end(value, start);
+                chunk_count += 1;
+            }
+        }
+        if chunk_count > MAX_TEXT_INPUT_COMMIT_CHUNKS {
+            return BrowserTaskPushOutcome::TextInputValueTooLarge;
+        }
+        if self.len + chunk_count > BROWSER_TASK_QUEUE_CAPACITY {
+            return BrowserTaskPushOutcome::QueueFull;
+        }
+
+        let chunk_count =
+            u8::try_from(chunk_count).expect("the bounded text commit chunk count fits in u8");
+        let mut start = 0usize;
+        for chunk_index in 0..chunk_count {
+            let end = if value.is_empty() {
+                0
+            } else {
+                next_text_chunk_end(value, start)
+            };
+            let text = InlineUtf8::try_from_str(&value[start..end])
+                .expect("each UTF-8 text chunk fits the inline task payload");
+            let task = BrowserTask::new(
+                self.generation,
+                BrowserTaskEvent::SetTextInputValue {
+                    target,
+                    text,
+                    commit_id,
+                    chunk_index,
+                    chunk_count,
+                },
+            );
+            let outcome = self.push(task);
+            debug_assert_eq!(outcome, BrowserTaskPushOutcome::Queued);
+            start = end;
+        }
+        BrowserTaskPushOutcome::Queued
+    }
+
     /// Pops one task for the current page, retiring and clearing stale queues.
     pub fn pop(&mut self, current_generation: NavigationGeneration) -> BrowserTaskPopOutcome {
         if self.retired || current_generation != self.generation {
@@ -637,6 +710,16 @@ impl BrowserTaskQueue {
     }
 }
 
+fn next_text_chunk_end(value: &str, start: usize) -> usize {
+    let mut end = start
+        .saturating_add(INLINE_TEXT_INPUT_CAPACITY_BYTES)
+        .min(value.len());
+    while !value.is_char_boundary(end) {
+        end -= 1;
+    }
+    end
+}
+
 #[cfg(test)]
 mod tests {
     use acro_foundation::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, NodeId};
@@ -688,6 +771,86 @@ mod tests {
         assert_eq!(BrowserKey::PageUp.script_key(), ScriptKey::PageUp);
         assert_eq!(BrowserKey::PageDown.script_key(), ScriptKey::PageDown);
         assert_eq!(BrowserKey::Other.script_key(), ScriptKey::Unidentified);
+    }
+
+    #[test]
+    fn accessibility_text_value_chunks_preserve_utf8_and_replace_empty_values() {
+        let generation = generation();
+        let target = NodeId::from_index(7).unwrap();
+        let value = "a界🦀".repeat(100);
+        let mut queue = BrowserTaskQueue::new(generation);
+
+        assert_eq!(
+            queue.push_text_input_value(target, &value, 41),
+            BrowserTaskPushOutcome::Queued
+        );
+        let chunk_count = queue.len();
+        assert!(chunk_count > 1);
+        let mut reconstructed = String::new();
+        for expected_index in 0..chunk_count {
+            let BrowserTaskPopOutcome::Task(task) = queue.pop(generation) else {
+                panic!("all accessibility replacement chunks are queued");
+            };
+            let BrowserTaskEvent::SetTextInputValue {
+                target: actual_target,
+                text,
+                commit_id,
+                chunk_index,
+                chunk_count: actual_count,
+            } = task.event()
+            else {
+                panic!("the accessibility batch contains only replacement chunks");
+            };
+            assert_eq!(actual_target, target);
+            assert_eq!(commit_id, 41);
+            assert_eq!(usize::from(chunk_index), expected_index);
+            assert_eq!(usize::from(actual_count), chunk_count);
+            assert!(text.as_str().len() <= INLINE_TEXT_INPUT_CAPACITY_BYTES);
+            reconstructed.push_str(text.as_str());
+        }
+        assert_eq!(reconstructed, value);
+
+        assert_eq!(
+            queue.push_text_input_value(target, "", 42),
+            BrowserTaskPushOutcome::Queued
+        );
+        let BrowserTaskPopOutcome::Task(empty_task) = queue.pop(generation) else {
+            panic!("an empty replacement is represented by one task");
+        };
+        assert!(matches!(
+            empty_task.event(),
+            BrowserTaskEvent::SetTextInputValue {
+                text,
+                chunk_index: 0,
+                chunk_count: 1,
+                ..
+            } if text.is_empty()
+        ));
+    }
+
+    #[test]
+    fn accessibility_text_value_batch_rejects_oversize_and_saturation_atomically() {
+        let generation = generation();
+        let target = NodeId::from_index(7).unwrap();
+        let mut oversized_queue = BrowserTaskQueue::new(generation);
+        assert_eq!(
+            oversized_queue.push_text_input_value(target, &"x".repeat(8_001), 1),
+            BrowserTaskPushOutcome::TextInputValueTooLarge
+        );
+        assert_eq!(oversized_queue.len(), 0);
+
+        let mut saturated_queue = BrowserTaskQueue::new(generation);
+        for index in 0..BROWSER_TASK_QUEUE_CAPACITY - 2 {
+            assert_eq!(
+                saturated_queue.push(click(generation, index)),
+                BrowserTaskPushOutcome::Queued
+            );
+        }
+        assert_eq!(
+            saturated_queue.push_text_input_value(target, &"x".repeat(257), 2),
+            BrowserTaskPushOutcome::QueueFull
+        );
+        assert_eq!(saturated_queue.len(), BROWSER_TASK_QUEUE_CAPACITY - 2);
     }
 
     #[test]

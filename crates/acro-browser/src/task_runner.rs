@@ -96,6 +96,7 @@ impl PageDispatchDiagnosticsHandle {
             BrowserTaskEvent::KeyDown { .. }
             | BrowserTaskEvent::KeyUp { .. }
             | BrowserTaskEvent::TextInput { .. }
+            | BrowserTaskEvent::SetTextInputValue { .. }
             | BrowserTaskEvent::PasteText { .. }
             | BrowserTaskEvent::Paste { .. }
             | BrowserTaskEvent::SelectTypeahead { .. } => &mut counters.keyboard_dispatch_errors,
@@ -265,6 +266,7 @@ struct PendingTextCommit {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PendingTextCommitKind {
     TextInput,
+    SetTextInputValue,
     PasteText,
     SelectTypeahead,
 }
@@ -620,6 +622,66 @@ fn insert_complete_text_with_input_type(
     }
 }
 
+fn replace_complete_text_input_value(
+    runtime: &mut ScriptRuntime,
+    target: NodeId,
+    text: &str,
+) -> TextInputCommitOutcome {
+    if !is_editable_supported_text_input_target(runtime, target) {
+        return TextInputCommitOutcome::default();
+    }
+    if runtime
+        .with_document(|document| document.text_input_value_cow(target).as_deref() == Some(text))
+        .unwrap_or(false)
+    {
+        return TextInputCommitOutcome::default();
+    }
+    let before_input = match runtime.dispatch_before_input(
+        target,
+        Some(text),
+        ScriptInputType::InsertReplacementText,
+    ) {
+        Ok(before_input) => before_input,
+        Err(script_error) => {
+            return TextInputCommitOutcome {
+                script_error: Some(script_error),
+                ..TextInputCommitOutcome::default()
+            };
+        }
+    };
+    if before_input.default_prevented || !is_editable_supported_text_input_target(runtime, target) {
+        return TextInputCommitOutcome {
+            before_input: Some(before_input),
+            ..TextInputCommitOutcome::default()
+        };
+    }
+    let changed = matches!(
+        runtime.with_document_mut(|document| {
+            if document.text_input_value_cow(target).as_deref() == Some(text) {
+                return Ok(false);
+            }
+            document.set_text_input_value(target, text)
+        }),
+        Ok(Ok(true))
+    );
+    let input_script_error = if changed {
+        runtime
+            .dispatch_input_for_text_edit(
+                target,
+                Some(text),
+                ScriptInputType::InsertReplacementText,
+            )
+            .err()
+    } else {
+        None
+    };
+    TextInputCommitOutcome {
+        before_input: Some(before_input),
+        input_script_error,
+        ..TextInputCommitOutcome::default()
+    }
+}
+
 #[derive(Default)]
 struct PendingTextCommits {
     commits: [PendingTextCommit; MAX_PENDING_TEXT_COMMITS],
@@ -943,6 +1005,7 @@ impl PageTaskRunner {
             if !matches!(
                 task.event(),
                 BrowserTaskEvent::TextInput { .. }
+                    | BrowserTaskEvent::SetTextInputValue { .. }
                     | BrowserTaskEvent::PasteText { .. }
                     | BrowserTaskEvent::Paste { .. }
                     | BrowserTaskEvent::SelectTypeahead { .. }
@@ -994,6 +1057,7 @@ impl PageTaskRunner {
                 | BrowserTaskEvent::SetTextInputSelection { target, .. }
                 | BrowserTaskEvent::TextareaScroll { target, .. }
                 | BrowserTaskEvent::TextInput { target, .. }
+                | BrowserTaskEvent::SetTextInputValue { target, .. }
                 | BrowserTaskEvent::PasteText { target, .. }
                 | BrowserTaskEvent::Paste { target }
                 | BrowserTaskEvent::SelectTypeahead { target, .. } => Some(target),
@@ -1014,6 +1078,7 @@ impl PageTaskRunner {
             });
             let non_editable_text_input_task = match task.event() {
                 BrowserTaskEvent::TextInput { target, .. }
+                | BrowserTaskEvent::SetTextInputValue { target, .. }
                 | BrowserTaskEvent::PasteText { target, .. }
                 | BrowserTaskEvent::Paste { target } => !is_editable_supported_text_input_target(
                     self.runtime
@@ -1025,6 +1090,7 @@ impl PageTaskRunner {
             };
             if disabled_form_control_task || non_editable_text_input_task {
                 if let BrowserTaskEvent::TextInput { commit_id, .. }
+                | BrowserTaskEvent::SetTextInputValue { commit_id, .. }
                 | BrowserTaskEvent::PasteText { commit_id, .. }
                 | BrowserTaskEvent::SelectTypeahead { commit_id, .. } = task.event()
                 {
@@ -1096,6 +1162,27 @@ impl PageTaskRunner {
                         |target, text| insert_complete_text(runtime, target, text),
                     )
                     .unwrap_or_default(),
+                BrowserTaskEvent::SetTextInputValue {
+                    target,
+                    text,
+                    commit_id,
+                    chunk_index,
+                    chunk_count,
+                } => self
+                    .pending_text_commits
+                    .insert_chunk(
+                        TextCommitChunk {
+                            target,
+                            text: text.as_str(),
+                            commit_id,
+                            chunk_index,
+                            chunk_count,
+                            kind: PendingTextCommitKind::SetTextInputValue,
+                            allow_new_commit: true,
+                        },
+                        |target, text| replace_complete_text_input_value(runtime, target, text),
+                    )
+                    .unwrap_or_default(),
                 BrowserTaskEvent::PasteText {
                     target,
                     text,
@@ -1140,6 +1227,7 @@ impl PageTaskRunner {
             let is_text_input_task = matches!(
                 task.event(),
                 BrowserTaskEvent::TextInput { .. }
+                    | BrowserTaskEvent::SetTextInputValue { .. }
                     | BrowserTaskEvent::PasteText { .. }
                     | BrowserTaskEvent::Paste { .. }
             );
@@ -2217,11 +2305,11 @@ mod tests {
     };
 
     use crate::{
-        BrowserKey, BrowserTask, BrowserTaskEvent, DocumentSnapshotCaptureOutcome,
-        DocumentSnapshotLimits, DocumentSnapshotTakeOutcome, KeyboardActivationKey,
-        LatestDocumentSnapshot, NavigationController, PageDispatchDiagnostics,
-        PageTaskDispatchOutcome, PageTaskEnqueueOutcome, PageTaskRunOutcome, PageTaskRunner,
-        TaskRuntimeRetirementReason, TextareaVisualCaretTarget,
+        BrowserKey, BrowserTask, BrowserTaskEvent, BrowserTaskPopOutcome, BrowserTaskQueue,
+        DocumentSnapshotCaptureOutcome, DocumentSnapshotLimits, DocumentSnapshotTakeOutcome,
+        KeyboardActivationKey, LatestDocumentSnapshot, NavigationController,
+        PageDispatchDiagnostics, PageTaskDispatchOutcome, PageTaskEnqueueOutcome,
+        PageTaskRunOutcome, PageTaskRunner, TaskRuntimeRetirementReason, TextareaVisualCaretTarget,
     };
 
     fn generation() -> crate::NavigationGeneration {
@@ -3253,6 +3341,28 @@ mod tests {
             Ok((Some("ab".to_owned()), Some(2), Some((0, 2))))
         );
 
+        let read_only_replacement = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::SetTextInputValue {
+                target: input,
+                text: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("blocked")
+                    .expect("replacement fits the bounded task payload"),
+                commit_id: 14,
+                chunk_index: 0,
+                chunk_count: 1,
+            },
+        );
+        enqueue(&mut runner, read_only_replacement);
+        assert_eq!(
+            runner.run_next(generation, |_, _| -> () {
+                panic!("read-only accessibility replacement is not dispatched")
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: read_only_replacement,
+                jobs_attempted: 0,
+            }
+        );
+
         let script_write = BrowserTask::new(generation, BrowserTaskEvent::Click { target: input });
         enqueue(&mut runner, script_write);
         assert_eq!(
@@ -3562,6 +3672,207 @@ mod tests {
                 .map(|runtime| runtime.evaluate("1 + 1")),
             Some(Ok(ScriptValue::Number(2.0)))
         ));
+    }
+
+    #[test]
+    fn accessibility_value_replacement_dispatches_cancelable_input_events() {
+        let generation = generation();
+        let (document, input, status_text) = document_with_text_input_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let setup_task = BrowserTask::new(generation, BrowserTaskEvent::Click { target: input });
+        enqueue(&mut runner, setup_task);
+        assert_eq!(
+            runner.run_next(generation, |_, runtime| {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const input = document.getElementById('text-input'); const status = document.getElementById('status').firstChild; status.data = ''; input.addEventListener('beforeinput', event => { status.data += 'before:' + event.inputType + ':' + event.data + ':' + input.value + ';'; if (event.data === 'blocked') event.preventDefault(); }); input.addEventListener('input', event => { status.data += 'input:' + event.inputType + ':' + event.data + ':' + input.value + ';'; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                runtime.dispatch_click(input)
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: setup_task,
+                jobs_attempted: 0,
+            }
+        );
+
+        let replacement = "replacement";
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::SetTextInputValue {
+                target: input,
+                text: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str(replacement)
+                    .expect("replacement fits the inline task payload"),
+                commit_id: 81,
+                chunk_index: 0,
+                chunk_count: 1,
+            },
+        );
+        enqueue(&mut runner, task);
+        assert_eq!(
+            runner.run_next(generation, |_, _| -> () {
+                panic!("text replacement events are dispatched by the page task runner")
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((
+                Some(replacement.to_owned()),
+                Some("before:insertReplacementText:replacement:seed;input:insertReplacementText:replacement:replacement;".to_owned()),
+            ))
+        );
+
+        let blocked = "blocked";
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::SetTextInputValue {
+                target: input,
+                text: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str(blocked)
+                    .expect("replacement fits the inline task payload"),
+                commit_id: 82,
+                chunk_index: 0,
+                chunk_count: 1,
+            },
+        );
+        enqueue(&mut runner, task);
+        assert_eq!(
+            runner.run_next(generation, |_, _| -> () {
+                panic!("text replacement events are dispatched by the page task runner")
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        let after_cancellation = "before:insertReplacementText:replacement:seed;input:insertReplacementText:replacement:replacement;before:insertReplacementText:blocked:replacement;";
+        assert_eq!(
+            runner.with_document(|document| (
+                document.text_input_value(input),
+                document.node(status_text).map(|node| match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }),
+            )),
+            Ok((
+                Some(replacement.to_owned()),
+                Some(after_cancellation.to_owned()),
+            ))
+        );
+
+        let task = BrowserTask::new(
+            generation,
+            BrowserTaskEvent::SetTextInputValue {
+                target: input,
+                text: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str(replacement)
+                    .expect("replacement fits the inline task payload"),
+                commit_id: 83,
+                chunk_index: 0,
+                chunk_count: 1,
+            },
+        );
+        enqueue(&mut runner, task);
+        assert_eq!(
+            runner.run_next(generation, |_, _| -> () {
+                panic!("unchanged text replacement does not dispatch events")
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task,
+                jobs_attempted: 0,
+            }
+        );
+        assert_eq!(
+            runner.with_document(|document| document.node(status_text).map(|node| {
+                match node.kind() {
+                    NodeKind::Text(text) => text.to_string(),
+                    _ => String::new(),
+                }
+            })),
+            Ok(Some(after_cancellation.to_owned()))
+        );
+    }
+
+    #[test]
+    fn accessibility_value_commit_waits_for_every_ordered_chunk() {
+        let generation = generation();
+        let (document, input, status_text) = document_with_text_input_and_status();
+        let mut runner = PageTaskRunner::new(generation, document, ScriptLimits::default())
+            .expect("page task runner starts");
+        let setup_task = BrowserTask::new(generation, BrowserTaskEvent::Click { target: input });
+        enqueue(&mut runner, setup_task);
+        assert_eq!(
+            runner.run_next(generation, |_, runtime| {
+                assert_eq!(
+                    runtime.evaluate(
+                        "const input = document.getElementById('text-input'); const status = document.getElementById('status').firstChild; status.data = ''; input.addEventListener('beforeinput', event => { status.data += 'before:' + event.inputType + ':' + event.data.length + ':' + input.value + '|'; }); input.addEventListener('input', event => { status.data += 'input:' + event.inputType + ':' + event.data.length + ':' + input.value; });"
+                    ),
+                    Ok(ScriptValue::Undefined)
+                );
+                runtime.dispatch_click(input)
+            }),
+            PageTaskRunOutcome::CheckpointComplete {
+                task: setup_task,
+                jobs_attempted: 0,
+            }
+        );
+
+        let value = "x".repeat(INLINE_TEXT_INPUT_CAPACITY_BYTES + 2);
+        let mut chunks = BrowserTaskQueue::new(generation);
+        assert_eq!(
+            chunks.push_text_input_value(input, &value, 91),
+            crate::BrowserTaskPushOutcome::Queued
+        );
+        assert_eq!(chunks.len(), 2);
+        for chunk_index in 0..2 {
+            let BrowserTaskPopOutcome::Task(task) = chunks.pop(generation) else {
+                panic!("both replacement chunks were queued");
+            };
+            enqueue(&mut runner, task);
+            assert_eq!(
+                runner.run_next(generation, |_, _| -> () {
+                    panic!("accessibility value chunks are handled by the runner")
+                }),
+                PageTaskRunOutcome::CheckpointComplete {
+                    task,
+                    jobs_attempted: 0,
+                }
+            );
+            let expected = if chunk_index == 0 {
+                Some("seed".to_owned())
+            } else {
+                Some(value.clone())
+            };
+            assert_eq!(
+                runner.with_document(|document| (
+                    document.text_input_value(input),
+                    document.node(status_text).map(|node| match node.kind() {
+                        NodeKind::Text(text) => text.to_string(),
+                        _ => String::new(),
+                    }),
+                )),
+                Ok((
+                    expected,
+                    Some(if chunk_index == 0 {
+                        String::new()
+                    } else {
+                        "before:insertReplacementText:130:seed|input:insertReplacementText:130:"
+                            .to_owned()
+                            + &value
+                    }),
+                ))
+            );
+        }
     }
 
     #[test]

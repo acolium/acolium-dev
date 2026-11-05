@@ -877,6 +877,9 @@ impl PageWorker {
             BrowserTaskPushOutcome::InvalidTextInputChunk => {
                 PageWorkerSubmitOutcome::InvalidTextInputChunk
             }
+            BrowserTaskPushOutcome::TextInputValueTooLarge => {
+                PageWorkerSubmitOutcome::InvalidTextInputChunk
+            }
             BrowserTaskPushOutcome::InvalidTextareaScroll => {
                 PageWorkerSubmitOutcome::InvalidTextareaScroll
             }
@@ -2856,6 +2859,7 @@ mod tests {
                     },
                     BrowserTaskEvent::KeyUp { .. } => PageTaskDispatchOutcome::default(),
                     BrowserTaskEvent::TextInput { .. }
+                    | BrowserTaskEvent::SetTextInputValue { .. }
                     | BrowserTaskEvent::PasteText { .. }
                     | BrowserTaskEvent::Paste { .. }
                     | BrowserTaskEvent::SelectTypeahead { .. }

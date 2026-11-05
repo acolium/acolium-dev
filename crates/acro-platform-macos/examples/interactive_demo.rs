@@ -5770,6 +5770,17 @@ mod demo {
             Some(kind)
         }
 
+        fn writable_text_input_target(&self, target: acro_foundation::NodeId) -> bool {
+            if self.page_focus_kind_for_target(target) != Some(PageFocusKind::TextInput) {
+                return false;
+            }
+            let Some((generation, document)) = self.retained_document.as_ref() else {
+                return false;
+            };
+            self.retained_document_is_current(*generation)
+                && document.text_control_is_read_only(target) == Some(false)
+        }
+
         fn external_interactive_kind_is_supported(
             &self,
             target: acro_foundation::NodeId,
@@ -5902,12 +5913,7 @@ mod demo {
                 return None;
             }
             let target = self.focused_text_input_target()?;
-            let (generation, document) = self.retained_document.as_ref()?;
-            if !self.retained_document_is_current(*generation)
-                || document.text_control_is_read_only(target) != Some(false)
-                || document.is_within_disabled_supported_form_control(target)
-                || !page_focus_candidate_is_rendered(document, self.styles.as_ref()?, target)
-            {
+            if !self.writable_text_input_target(target) {
                 return None;
             }
             Some(target)
@@ -9533,6 +9539,7 @@ mod demo {
                         client_position.y,
                     )),
                     BrowserTaskEvent::TextInput { .. }
+                    | BrowserTaskEvent::SetTextInputValue { .. }
                     | BrowserTaskEvent::PasteText { .. }
                     | BrowserTaskEvent::Paste { .. }
                     | BrowserTaskEvent::SelectTypeahead { .. }
@@ -10764,8 +10771,18 @@ mod demo {
             match action {
                 Action::Focus => self.model.page_focus_kind_for_target(target).is_some(),
                 Action::Click => self.model.page_element_click_task(target).is_some(),
+                Action::SetValue => self.model.writable_text_input_target(target),
                 _ => false,
             }
+        }
+
+        fn accessibility_set_value(
+            &mut self,
+            target: acro_foundation::NodeId,
+            value: &str,
+            commit_id: u64,
+        ) -> bool {
+            self.submit_accessibility_text_value(target, value, commit_id)
         }
 
         fn set_event_loop_waker(&mut self, waker: Arc<dyn Fn() + Send + Sync>) {
@@ -11212,6 +11229,40 @@ mod demo {
                 }
                 _ => false,
             }
+        }
+
+        fn submit_accessibility_text_value(
+            &mut self,
+            target: acro_foundation::NodeId,
+            value: &str,
+            commit_id: u64,
+        ) -> bool {
+            if !self.model.writable_text_input_target(target) {
+                return false;
+            }
+            let Some(generation) = self.model.document_generation() else {
+                return false;
+            };
+            if !self.retry_pending_owner_focus_transitions() {
+                return false;
+            }
+            self.flush_pending_page_tasks();
+
+            let outcome = if let Some(pending) = self.pending_page_tasks.as_mut() {
+                pending.push_text_input_value(target, value, commit_id)
+            } else {
+                let mut pending = BrowserTaskQueue::new(generation);
+                let outcome = pending.push_text_input_value(target, value, commit_id);
+                if outcome == BrowserTaskPushOutcome::Queued {
+                    self.pending_page_tasks = Some(pending);
+                }
+                outcome
+            };
+            if outcome != BrowserTaskPushOutcome::Queued {
+                return false;
+            }
+            self.flush_pending_page_tasks();
+            true
         }
 
         fn focus_accessibility_target(&mut self, target: acro_foundation::NodeId) -> bool {

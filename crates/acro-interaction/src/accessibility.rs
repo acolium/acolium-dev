@@ -8,11 +8,13 @@ use acro_scene::{Scene, SceneGeneration};
 
 pub const MAX_ACCESSIBILITY_ITEMS: usize = 2_048;
 pub const MAX_ACCESSIBILITY_NAME_BYTES: usize = 256 * 1024;
+const MAX_ACCESSIBILITY_VALUE_BYTES: usize = 256 * 1024;
 
 const MAX_SCENE_ITEMS_SCANNED: usize = 65_536;
 const MAX_DOCUMENT_NODES_SCANNED: usize = 65_536;
 const MAX_NAME_SOURCE_NODES_SCANNED: usize = 65_536;
 const MAX_ACCESSIBILITY_NAME_BYTES_PER_ITEM: usize = 1_024;
+const MAX_ACCESSIBILITY_VALUE_BYTES_PER_ITEM: usize = 8 * 1024;
 const MAX_NAME_REFERENCE_DEPTH: usize = 64;
 const GLOBAL_ARIA_ATTRIBUTES: [&str; 24] = [
     "aria-atomic",
@@ -163,6 +165,7 @@ pub struct AccessibilityItem {
     pub node: NodeId,
     pub role: AccessibilityRole,
     name: Option<Range<usize>>,
+    value: Option<Range<usize>>,
     pub focused: bool,
     pub disabled: Option<bool>,
     pub checked: Option<bool>,
@@ -175,6 +178,7 @@ pub struct AccessibilitySnapshot {
     document_revision: u64,
     items: Vec<AccessibilityItem>,
     names: String,
+    values: String,
     truncated: bool,
     has_unsupported_name_reference: bool,
     has_unsupported_role_override: bool,
@@ -202,7 +206,13 @@ impl AccessibilitySnapshot {
         self.names.get(range.clone())
     }
 
-    /// Returns whether a logical item, DOM-walk, or name-storage limit was reached.
+    #[must_use]
+    pub fn value(&self, item_index: usize) -> Option<&str> {
+        let range = self.items.get(item_index)?.value.as_ref()?;
+        self.values.get(range.clone())
+    }
+
+    /// Returns whether a logical item, DOM-walk, name-storage, or value-storage limit was reached.
     #[must_use]
     pub const fn is_truncated(&self) -> bool {
         self.truncated
@@ -316,6 +326,7 @@ pub fn accessibility_snapshot(
         document_revision: document.mutation_revision(),
         items: Vec::new(),
         names: String::new(),
+        values: String::new(),
         truncated: truncated || control_relations.truncated,
         has_unsupported_name_reference: false,
         has_unsupported_role_override: false,
@@ -427,10 +438,27 @@ pub fn accessibility_snapshot(
             }
         };
 
+        let value = if role == AccessibilityRole::Textbox {
+            document.text_input_value_cow(node).and_then(|value| {
+                let remaining = MAX_ACCESSIBILITY_VALUE_BYTES.saturating_sub(snapshot.values.len());
+                if value.len() > MAX_ACCESSIBILITY_VALUE_BYTES_PER_ITEM || value.len() > remaining {
+                    snapshot.truncated = true;
+                    None
+                } else {
+                    let start = snapshot.values.len();
+                    snapshot.values.push_str(&value);
+                    Some(start..snapshot.values.len())
+                }
+            })
+        } else {
+            None
+        };
+
         snapshot.items.push(AccessibilityItem {
             node,
             role,
             name,
+            value,
             focused: focus.is_some_and(|focus| focus.node == node),
             disabled,
             checked: document.input_checkedness(node),
@@ -1426,6 +1454,42 @@ mod tests {
         scene.replace(&display);
         let stale_focus = accessibility_snapshot(&scene, &document, Some(focus));
         assert!(stale_focus.items().iter().all(|item| !item.focused));
+    }
+
+    #[test]
+    fn visible_text_controls_expose_bounded_live_values() {
+        let mut document = acro_html::parse(
+            "<html><body><input id='single-line' value='default'><textarea id='multiline'>default area</textarea><input id='large'></body></html>",
+        )
+        .unwrap();
+        let single_line = element(&document, "input", "single-line");
+        let multiline = element(&document, "textarea", "multiline");
+        let large = element(&document, "input", "large");
+        document
+            .set_text_input_value(single_line, "current input")
+            .unwrap();
+        document
+            .set_text_input_value(multiline, "current area\nsecond line")
+            .unwrap();
+        document
+            .set_text_input_value(
+                large,
+                &"x".repeat(super::MAX_ACCESSIBILITY_VALUE_BYTES_PER_ITEM + 1),
+            )
+            .unwrap();
+
+        let mut scene = Scene::default();
+        scene.replace(&DisplayList {
+            hit_test_items: vec![box_hit(single_line), box_hit(multiline), box_hit(large)],
+            ..DisplayList::default()
+        });
+        let snapshot = accessibility_snapshot(&scene, &document, None);
+
+        assert_eq!(snapshot.items().len(), 3);
+        assert_eq!(snapshot.value(0), Some("current input"));
+        assert_eq!(snapshot.value(1), Some("current area\nsecond line"));
+        assert_eq!(snapshot.value(2), None);
+        assert!(snapshot.is_truncated());
     }
 
     #[test]

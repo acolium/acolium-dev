@@ -165,6 +165,7 @@ pub enum ScriptKey {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScriptInputType {
     InsertText,
+    InsertReplacementText,
     InsertFromPaste,
     InsertLineBreak,
     DeleteContentBackward,
@@ -175,6 +176,7 @@ impl ScriptInputType {
     const fn as_str(self) -> &'static str {
         match self {
             Self::InsertText => "insertText",
+            Self::InsertReplacementText => "insertReplacementText",
             Self::InsertFromPaste => "insertFromPaste",
             Self::InsertLineBreak => "insertLineBreak",
             Self::DeleteContentBackward => "deleteContentBackward",

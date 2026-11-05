@@ -37,6 +37,7 @@ struct ActionTarget {
     node: NodeId,
     can_focus: bool,
     can_click: bool,
+    can_set_value: bool,
 }
 
 impl NativeAccessibilityTree {
@@ -83,9 +84,15 @@ impl NativeAccessibilityTree {
                 let can_click = !disabled
                     && item.role != AccessibilityRole::Textbox
                     && supports_action(item.node, Action::Click);
+                let can_set_value = !disabled
+                    && item.role == AccessibilityRole::Textbox
+                    && supports_action(item.node, Action::SetValue);
                 let mut node = Node::new(role);
                 if let Some(name) = snapshot.name(index) {
                     node.set_label(name);
+                }
+                if let Some(value) = snapshot.value(index) {
+                    node.set_value(value);
                 }
                 if let Some(bounds) = bounds_for_node(item.node) {
                     let right = bounds.origin.x + bounds.size.width;
@@ -129,6 +136,9 @@ impl NativeAccessibilityTree {
                 if can_click {
                     node.add_action(Action::Click);
                 }
+                if can_set_value {
+                    node.add_action(Action::SetValue);
+                }
                 children.push(id);
                 nodes.push((id, node));
                 self.action_targets.insert(
@@ -137,6 +147,7 @@ impl NativeAccessibilityTree {
                         node: item.node,
                         can_focus,
                         can_click,
+                        can_set_value,
                     },
                 );
                 if item.focused {
@@ -166,6 +177,7 @@ impl NativeAccessibilityTree {
         let supported = match request.action {
             Action::Focus => target.can_focus,
             Action::Click => target.can_click,
+            Action::SetValue => target.can_set_value,
             _ => false,
         };
         supported.then_some((target.node, request.action))
@@ -286,10 +298,11 @@ mod tests {
         AccessibilitySnapshot,
     ) {
         let document = acro_html::parse(
-            "<html><body><a id='go' href='/go'>Go</a><input id='agree' type='checkbox' checked disabled><button id='submit'>Send</button></body></html>",
+            "<html><body><a id='go' href='/go'>Go</a><input id='text' type='text' value='Current value'><input id='agree' type='checkbox' checked disabled><button id='submit'>Send</button></body></html>",
         )
         .expect("fixture parses");
         let link = item_node(&document, "a", "go");
+        let text_input = item_node(&document, "input", "text");
         let checkbox = item_node(&document, "input", "agree");
         let button = item_node(&document, "button", "submit");
         let link_text = document
@@ -335,7 +348,7 @@ mod tests {
                     text_hit(link_text, link_source, text.len()),
                     text_hit(button_text, button_source, button_text_value.len()),
                 ],
-                hit_test_items: vec![box_hit(checkbox), box_hit(button)],
+                hit_test_items: vec![box_hit(text_input), box_hit(checkbox), box_hit(button)],
                 ..DisplayList::default()
             });
             scene
@@ -363,10 +376,11 @@ mod tests {
             .iter()
             .find(|(id, _)| *id == AccessNodeId(1))
             .unwrap();
-        assert_eq!(root.1.children().len(), 3);
+        assert_eq!(root.1.children().len(), 4);
         let link_id = root.1.children()[0];
-        let checkbox_id = root.1.children()[1];
-        let button_id = root.1.children()[2];
+        let text_input_id = root.1.children()[1];
+        let checkbox_id = root.1.children()[2];
+        let button_id = root.1.children()[3];
         let link_node = update.nodes.iter().find(|(id, _)| *id == link_id).unwrap();
         assert_eq!(link_node.1.role(), Role::Link);
         assert_eq!(link_node.1.label(), Some("Go"));
@@ -376,6 +390,18 @@ mod tests {
         );
         assert!(link_node.1.supports_action(accesskit::Action::Click));
         assert_eq!(link, tree.action_targets[&link_id].node);
+        let text_input_node = update
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == text_input_id)
+            .unwrap();
+        assert_eq!(text_input_node.1.role(), Role::TextInput);
+        assert_eq!(text_input_node.1.value(), Some("Current value"));
+        assert!(
+            text_input_node
+                .1
+                .supports_action(accesskit::Action::SetValue)
+        );
         let checkbox_node = update
             .nodes
             .iter()
@@ -418,6 +444,22 @@ mod tests {
             ..request.clone()
         };
         assert_eq!(tree.action_target(&unsupported), None);
+
+        let (text_input, text_input_id) = tree
+            .action_targets
+            .iter()
+            .find_map(|(id, target)| target.can_set_value.then_some((target.node, *id)))
+            .unwrap();
+        let set_value = ActionRequest {
+            action: accesskit::Action::SetValue,
+            target_tree: TreeId::ROOT,
+            target_node: text_input_id,
+            data: Some(accesskit::ActionData::Value("updated".into())),
+        };
+        assert_eq!(
+            tree.action_target(&set_value),
+            Some((text_input, accesskit::Action::SetValue))
+        );
     }
 
     #[test]
@@ -432,6 +474,17 @@ mod tests {
         let link_node = update.nodes.iter().find(|(id, _)| *id == link_id).unwrap();
         assert!(link_node.1.supports_action(accesskit::Action::Focus));
         assert!(!link_node.1.supports_action(accesskit::Action::Click));
+        let text_input_id = update.nodes[0].1.children()[1];
+        let text_input_node = update
+            .nodes
+            .iter()
+            .find(|(id, _)| *id == text_input_id)
+            .unwrap();
+        assert!(
+            !text_input_node
+                .1
+                .supports_action(accesskit::Action::SetValue)
+        );
         let request = ActionRequest {
             action: accesskit::Action::Click,
             target_tree: TreeId::ROOT,

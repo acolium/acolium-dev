@@ -55,7 +55,7 @@ mod macos {
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use accesskit::{Action, ActionRequest, TreeId};
+    use accesskit::{Action, ActionData, ActionRequest, TreeId};
     use accesskit_winit::{Adapter as AccessibilityAdapter, Event as AccessibilityEvent};
     use acro_foundation::{
         INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, MAX_TEXT_INPUT_COMMIT_CHUNKS,
@@ -138,6 +138,15 @@ mod macos {
             &self,
             _target: acro_foundation::NodeId,
             _action: Action,
+        ) -> bool {
+            false
+        }
+
+        fn accessibility_set_value(
+            &mut self,
+            _target: acro_foundation::NodeId,
+            _value: &str,
+            _commit_id: u64,
         ) -> bool {
             false
         }
@@ -753,7 +762,30 @@ mod macos {
             let Some((target, action)) = self.accessibility.tree.action_target(request) else {
                 return false;
             };
+            if action == Action::SetValue {
+                let Some(value) = Self::accessibility_set_value_data(request) else {
+                    return false;
+                };
+                let Some(commit_id) = self.allocate_text_input_commit_id() else {
+                    return false;
+                };
+                return self
+                    .handler
+                    .accessibility_set_value(target, value, commit_id);
+            }
             self.handler.accessibility_action(target, action)
+        }
+
+        fn accessibility_set_value_data(request: &ActionRequest) -> Option<&str> {
+            if request.action != Action::SetValue {
+                return None;
+            }
+            match request.data.as_ref() {
+                Some(ActionData::Value(value)) if value.len() <= MAX_PLATFORM_TEXT_COMMIT_BYTES => {
+                    Some(value)
+                }
+                _ => None,
+            }
         }
 
         fn dispatch_user_wakeup(&mut self) {
@@ -1279,6 +1311,7 @@ mod macos {
 
     #[cfg(test)]
     mod tests {
+        use accesskit::{Action, ActionData, ActionRequest, TreeId};
         use acro_foundation::INLINE_TEXT_INPUT_CAPACITY_BYTES;
         use acro_geometry::{Point, Size};
         use acro_platform::{
@@ -1537,6 +1570,51 @@ mod macos {
                     .map(|chunk| chunk.text.as_str())
                     .collect::<String>(),
                 text
+            );
+        }
+
+        #[test]
+        fn accessibility_set_value_requires_a_bounded_string_action_payload() {
+            let request = |action, data| ActionRequest {
+                action,
+                target_tree: TreeId::ROOT,
+                target_node: accesskit::NodeId(2),
+                data,
+            };
+
+            assert_eq!(
+                NativeApplication::accessibility_set_value_data(&request(
+                    Action::SetValue,
+                    Some(ActionData::Value("replacement".into())),
+                )),
+                Some("replacement")
+            );
+            assert_eq!(
+                NativeApplication::accessibility_set_value_data(&request(
+                    Action::SetValue,
+                    Some(ActionData::Value(String::new().into())),
+                )),
+                Some("")
+            );
+            assert_eq!(
+                NativeApplication::accessibility_set_value_data(&request(
+                    Action::SetValue,
+                    Some(ActionData::NumericValue(1.0)),
+                )),
+                None
+            );
+            assert_eq!(
+                NativeApplication::accessibility_set_value_data(&request(Action::Focus, None)),
+                None
+            );
+            assert_eq!(
+                NativeApplication::accessibility_set_value_data(&request(
+                    Action::SetValue,
+                    Some(ActionData::Value(
+                        "x".repeat(MAX_PLATFORM_TEXT_COMMIT_BYTES + 1).into(),
+                    )),
+                )),
+                None
             );
         }
 
