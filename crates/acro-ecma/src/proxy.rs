@@ -79,23 +79,44 @@ pub(crate) fn revoke(vm: &mut Vm, this: Value) -> VmResult<Value> {
     Ok(Value::UNDEFINED)
 }
 
-/// [[Get]] with `receiver`.
+/// [[Get]] with `receiver`. A getter on the target that is not configurable and not writable must
+/// agree with the trap's answer.
 pub(crate) fn get(vm: &mut Vm, proxy: ObjRef, key: Key, receiver: Value) -> VmResult<Value> {
     let (target, handler) = parts(vm, proxy)?;
-    match trap(vm, handler, "get")? {
-        Some(method) => {
-            let key = key_value(vm, key)?;
-            vm.call_value(
-                method,
-                Value::object(handler),
-                &[Value::object(target), key, receiver],
-            )
+    let Some(method) = trap(vm, handler, "get")? else {
+        return vm.get_with_receiver(target, key, receiver);
+    };
+    let name = key_value(vm, key)?;
+    let result = vm.call_value(
+        method,
+        Value::object(handler),
+        &[Value::object(target), name, receiver],
+    )?;
+    if let Some(desc) = crate::builtins::own_descriptor(vm, target, key)? {
+        if desc.configurable == Some(false) {
+            if desc.is_accessor() {
+                if desc.get.is_none_or(|getter| getter.is_undefined()) && !result.is_undefined() {
+                    return Err(vm.throw_error(
+                        ErrorKind::Type,
+                        "proxy get returned a value for a non-configurable accessor without a getter",
+                    ));
+                }
+            } else if desc.writable == Some(false) {
+                let value = desc.value.unwrap_or(Value::UNDEFINED);
+                if !vm.same_value(result, value)? {
+                    return Err(vm.throw_error(
+                        ErrorKind::Type,
+                        "proxy get returned a different value for a non-configurable, non-writable property",
+                    ));
+                }
+            }
         }
-        None => vm.get_by_key(Value::object(target), key),
     }
+    Ok(result)
 }
 
-/// [[Set]] with `receiver`. The result says whether the store took effect.
+/// [[Set]] with `receiver`. The result says whether the store took effect. A true answer must not
+/// change a non-configurable property that the target keeps fixed.
 pub(crate) fn set(
     vm: &mut Vm,
     proxy: ObjRef,
@@ -104,58 +125,108 @@ pub(crate) fn set(
     receiver: Value,
 ) -> VmResult<bool> {
     let (target, handler) = parts(vm, proxy)?;
-    match trap(vm, handler, "set")? {
-        Some(method) => {
-            let key = key_value(vm, key)?;
-            let result = vm.call_value(
-                method,
-                Value::object(handler),
-                &[Value::object(target), key, value, receiver],
-            )?;
-            vm.to_boolean(result)
-        }
-        None => vm.set_with_receiver(target, key, value, receiver),
+    let Some(method) = trap(vm, handler, "set")? else {
+        return vm.set_with_receiver(target, key, value, receiver);
+    };
+    let name = key_value(vm, key)?;
+    let result = vm.call_value(
+        method,
+        Value::object(handler),
+        &[Value::object(target), name, value, receiver],
+    )?;
+    if !vm.to_boolean(result)? {
+        return Ok(false);
     }
+    if let Some(desc) = crate::builtins::own_descriptor(vm, target, key)? {
+        if desc.configurable == Some(false) {
+            if desc.is_accessor() {
+                if desc.set.is_none_or(|setter| setter.is_undefined()) {
+                    return Err(vm.throw_error(
+                        ErrorKind::Type,
+                        "proxy set succeeded for a non-configurable accessor without a setter",
+                    ));
+                }
+            } else if desc.writable == Some(false) {
+                let fixed = desc.value.unwrap_or(Value::UNDEFINED);
+                if !vm.same_value(value, fixed)? {
+                    return Err(vm.throw_error(
+                        ErrorKind::Type,
+                        "proxy set changed a non-configurable, non-writable property",
+                    ));
+                }
+            }
+        }
+    }
+    Ok(true)
 }
 
-/// [[HasProperty]].
+/// [[HasProperty]]. A false answer may not hide a property the target keeps fixed.
 pub(crate) fn has(vm: &mut Vm, proxy: ObjRef, key: Key) -> VmResult<bool> {
     let (target, handler) = parts(vm, proxy)?;
-    match trap(vm, handler, "has")? {
-        Some(method) => {
-            let key = key_value(vm, key)?;
-            let result = vm.call_value(
-                method,
-                Value::object(handler),
-                &[Value::object(target), key],
-            )?;
-            vm.to_boolean(result)
+    let Some(method) = trap(vm, handler, "has")? else {
+        return vm.has_in_chain(target, key);
+    };
+    let name = key_value(vm, key)?;
+    let result = vm.call_value(
+        method,
+        Value::object(handler),
+        &[Value::object(target), name],
+    )?;
+    let answer = vm.to_boolean(result)?;
+    if !answer {
+        if let Some(desc) = crate::builtins::own_descriptor(vm, target, key)? {
+            if desc.configurable == Some(false) {
+                return Err(
+                    vm.throw_error(ErrorKind::Type, "proxy has hid a non-configurable property")
+                );
+            }
+            if !vm.is_extensible_object(target)? {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "proxy has hid a property of a non-extensible target",
+                ));
+            }
         }
-        None => vm.has_in_chain(target, key),
     }
+    Ok(answer)
 }
 
-/// [[Delete]].
+/// [[Delete]]. A true answer may not remove a property the target keeps fixed.
 pub(crate) fn delete(vm: &mut Vm, proxy: ObjRef, key: Key) -> VmResult<bool> {
     let (target, handler) = parts(vm, proxy)?;
-    match trap(vm, handler, "deleteProperty")? {
-        Some(method) => {
-            let key = key_value(vm, key)?;
-            let result = vm.call_value(
-                method,
-                Value::object(handler),
-                &[Value::object(target), key],
-            )?;
-            vm.to_boolean(result)
-        }
-        None => match key {
+    let Some(method) = trap(vm, handler, "deleteProperty")? else {
+        return match key {
             Key::Atom(atom) => vm.delete_named(target, atom),
             Key::Index(index) => {
                 vm.delete_property(Value::object(target), Value::number(f64::from(index)))
             }
             Key::Absent => Ok(true),
-        },
+        };
+    };
+    let name = key_value(vm, key)?;
+    let result = vm.call_value(
+        method,
+        Value::object(handler),
+        &[Value::object(target), name],
+    )?;
+    let answer = vm.to_boolean(result)?;
+    if answer {
+        if let Some(desc) = crate::builtins::own_descriptor(vm, target, key)? {
+            if desc.configurable == Some(false) {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "proxy deleteProperty removed a non-configurable property",
+                ));
+            }
+            if !vm.is_extensible_object(target)? {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "proxy deleteProperty removed a property of a non-extensible target",
+                ));
+            }
+        }
     }
+    Ok(answer)
 }
 
 /// [[OwnPropertyKeys]]: the keys the trap gives, checked against the target's keys.

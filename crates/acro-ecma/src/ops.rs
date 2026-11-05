@@ -18,6 +18,8 @@ enum InheritedProperty {
     Writable,
     ReadOnly,
     Accessor(Value),
+    /// A proxy on the chain answers the store through its own [[Set]].
+    Proxy(ObjRef),
 }
 
 /// A property descriptor after ToPropertyDescriptor. An absent field is `None`.
@@ -1291,6 +1293,9 @@ impl Vm {
             InheritedProperty::Accessor(accessor) => {
                 return self.call_accessor_setter(target, accessor, value);
             }
+            InheritedProperty::Proxy(proxy) => {
+                return crate::proxy::set(self, proxy, Key::Atom(atom), value, target);
+            }
         }
         // A non-extensible object refuses a new property.
         if record.non_extensible {
@@ -1623,6 +1628,9 @@ impl Vm {
                 break;
             };
             let record = *self.heap.object(handle)?;
+            if matches!(record.kind, Kind::Proxy { .. }) {
+                return Ok(InheritedProperty::Proxy(handle));
+            }
             if let Some((slot, attrs)) = self.heap.own_property(&record, atom) {
                 if attrs & ATTR_ACCESSOR != 0 {
                     return Ok(InheritedProperty::Accessor(
@@ -1638,6 +1646,58 @@ impl Vm {
             current = record.proto.as_object();
         }
         Ok(InheritedProperty::Writable)
+    }
+
+    /// The proxy that answers a store to `index` on `object`: the first object on the prototype
+    /// chain that is a proxy, unless an ancestor has an element at `index` first.
+    fn proxy_on_chain(&mut self, object: ObjRef, index: u32) -> VmResult<Option<ObjRef>> {
+        let mut current = self.heap.object(object)?.proto.as_object();
+        for _ in 0..MAX_PROTO_DEPTH {
+            let Some(handle) = current else {
+                break;
+            };
+            let record = *self.heap.object(handle)?;
+            if matches!(record.kind, Kind::Proxy { .. }) {
+                return Ok(Some(handle));
+            }
+            if self.heap.element(&record, index)?.is_some() {
+                return Ok(None);
+            }
+            current = record.proto.as_object();
+        }
+        Ok(None)
+    }
+
+    /// [[Get]] of `key` along the prototype chain from `object`, with `receiver` as the `this` of
+    /// any getter. A proxy on the chain answers through its own trap. Used when a proxy has no get
+    /// trap, so its target is read with the proxy's receiver.
+    pub(crate) fn get_with_receiver(
+        &mut self,
+        object: ObjRef,
+        key: Key,
+        receiver: Value,
+    ) -> VmResult<Value> {
+        let mut current = object;
+        for _ in 0..MAX_PROTO_DEPTH {
+            if self.is_proxy(current) {
+                return crate::proxy::get(self, current, key, receiver);
+            }
+            if let Some(desc) = crate::builtins::own_descriptor(self, current, key)? {
+                if desc.is_accessor() {
+                    let getter = desc.get.unwrap_or(Value::UNDEFINED);
+                    if getter.is_undefined() {
+                        return Ok(Value::UNDEFINED);
+                    }
+                    return self.call_value(getter, receiver, &[]);
+                }
+                return Ok(desc.value.unwrap_or(Value::UNDEFINED));
+            }
+            match self.prototype_of_object(current)?.as_object() {
+                Some(parent) => current = parent,
+                None => return Ok(Value::UNDEFINED),
+            }
+        }
+        Err(self.throw_error(ErrorKind::Range, "Maximum prototype chain depth exceeded"))
     }
 
     /// SameValue: `NaN` equals `NaN`, and `+0` differs from `-0`.
@@ -2464,14 +2524,35 @@ impl Vm {
                     }
                 }
                 // An absent own element goes through an inherited setter, or is refused by an
-                // inherited read-only property, before extensibility is considered.
+                // inherited read-only property, before extensibility is considered. A proxy on the
+                // chain answers the store itself.
                 if self.heap.element(&record, index)?.is_none() {
-                    if let Some(atom) = self.index_atom(index, false)? {
-                        match self.inherited_property(object, atom)? {
+                    match self.index_atom(index, false)? {
+                        Some(atom) => match self.inherited_property(object, atom)? {
                             InheritedProperty::Writable => {}
                             InheritedProperty::ReadOnly => return Ok(false),
                             InheritedProperty::Accessor(accessor) => {
                                 return self.call_accessor_setter(target, accessor, value);
+                            }
+                            InheritedProperty::Proxy(proxy) => {
+                                return crate::proxy::set(
+                                    self,
+                                    proxy,
+                                    Key::Index(index),
+                                    value,
+                                    target,
+                                );
+                            }
+                        },
+                        None => {
+                            if let Some(proxy) = self.proxy_on_chain(object, index)? {
+                                return crate::proxy::set(
+                                    self,
+                                    proxy,
+                                    Key::Index(index),
+                                    value,
+                                    target,
+                                );
                             }
                         }
                     }

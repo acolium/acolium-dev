@@ -6268,3 +6268,41 @@ fn reflect_get_uses_its_receiver_and_bigint_is_a_constructor_that_refuses_new() 
         "zero"
     );
 }
+
+#[test]
+fn proxy_set_get_has_delete_check_the_fixed_target_property() {
+    assert_eq!(
+        text(
+            "var handler = {}; var recv; var seen = false; handler.set = function (t, k, v, r) { seen = this === handler && r === recv && k === 'prop' && v === 'value'; return true; }; var p = new Proxy({}, handler); recv = Object.create(p); recv.prop = 'value'; seen + ',' + Object.prototype.hasOwnProperty.call(recv, 'prop')"
+        ),
+        "true,false"
+    );
+    assert_eq!(
+        text(
+            "var pParent = Object.create(new Proxy({ get attr() { return this; } }, {})); pParent.attr === pParent"
+        ),
+        "true"
+    );
+    assert_eq!(
+        text(
+            "var log = []; var recv = Object.create(new Proxy({}, { set: function (t, k, v, r) { log.push(k); return true; } })); recv[3] = 'v'; log.join(',')"
+        ),
+        "3"
+    );
+    assert_eq!(
+        thrown("var t = {}; Object.defineProperty(t, 'x', { value: 1, writable: false, configurable: false }); new Proxy(t, { get: function () { return 2; } }).x").0,
+        "TypeError"
+    );
+    assert_eq!(
+        thrown("var t = {}; Object.defineProperty(t, 'x', { value: 1, configurable: false }); 'x' in new Proxy(t, { has: function () { return false; } })").0,
+        "TypeError"
+    );
+    assert_eq!(
+        thrown("var t = {}; Object.defineProperty(t, 'x', { value: 1, configurable: false }); delete new Proxy(t, { deleteProperty: function () { return true; } }).x").0,
+        "TypeError"
+    );
+    assert_eq!(
+        thrown("var t = {}; Object.defineProperty(t, 'x', { value: 1, writable: false, configurable: false }); new Proxy(t, { set: function () { return true; } }).x = 2").0,
+        "TypeError"
+    );
+}
