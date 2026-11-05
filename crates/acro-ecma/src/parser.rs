@@ -597,7 +597,43 @@ impl<'a> Parser<'a> {
         if self.at_kw(Kw::Let) || self.at_kw(Kw::Const) {
             return Err(self.syntax("lexical declaration requires a block"));
         }
+        if self.at_kw(Kw::Function) || self.at_async_function() {
+            return Err(self.syntax("a function declaration is not allowed in this statement"));
+        }
         self.statement()
+    }
+
+    /// The branch of an `if`, which may be a plain function declaration in sloppy code (Annex B),
+    /// but never an async or generator one.
+    fn if_branch(&mut self) -> PResult<Stmt> {
+        let generator = self.at_kw(Kw::Function) && matches!(self.peek_tok(1), Tok::Punct(P::Star));
+        if self.at_async_function() || generator {
+            return Err(
+                self.syntax("a generator or async function declaration is not allowed here")
+            );
+        }
+        if self.at_kw(Kw::Function) && self.strict {
+            return Err(self.syntax("in strict code a function declaration is not allowed here"));
+        }
+        if self.at_kw(Kw::Let) || self.at_kw(Kw::Const) {
+            return Err(self.syntax("lexical declaration requires a block"));
+        }
+        self.statement()
+    }
+
+    /// The body of a label: a plain function declaration is allowed in sloppy code (Annex B).
+    fn label_body(&mut self) -> PResult<Stmt> {
+        let plain = self.at_kw(Kw::Function) && !matches!(self.peek_tok(1), Tok::Punct(P::Star));
+        if plain && !self.strict {
+            return self.statement();
+        }
+        self.single_statement()
+    }
+
+    /// Whether the current token starts `async function` on one line.
+    fn at_async_function(&self) -> bool {
+        matches!(&self.current().tok, Tok::Ident(name) if &**name == "async")
+            && matches!(self.peek_tok(1), Tok::Keyword(Kw::Function))
     }
 
     fn statement_inner(&mut self) -> PResult<Stmt> {
@@ -633,10 +669,10 @@ impl<'a> Parser<'a> {
                 self.expect_punct(P::LParen, "expected '(' after if")?;
                 let test = self.expression(true)?;
                 self.expect_punct(P::RParen, "expected ')'")?;
-                let consequent = Box::new(self.single_statement()?);
+                let consequent = Box::new(self.if_branch()?);
                 let alternate = if self.at_kw(Kw::Else) {
                     self.advance();
-                    Some(Box::new(self.single_statement()?))
+                    Some(Box::new(self.if_branch()?))
                 } else {
                     None
                 };
@@ -738,7 +774,7 @@ impl<'a> Parser<'a> {
                 self.advance();
                 self.advance();
                 self.labels.push(Rc::clone(&name));
-                let body = self.single_statement();
+                let body = self.label_body();
                 self.labels.pop();
                 Ok(Stmt::Labeled(name, Box::new(body?)))
             }

@@ -6010,3 +6010,27 @@ fn strict_reserved_words_are_neither_bound_nor_referenced() {
         "3"
     );
 }
+
+#[test]
+fn function_declarations_in_statement_positions_follow_annex_b() {
+    for source in [
+        "if (true) async function f() {}",
+        "if (true) function* g() {}",
+        "'use strict'; if (true) function f() {}",
+        "while (false) function f() {}",
+        "while (false) async function f() {}",
+        "'use strict'; lbl: function f() {}",
+    ] {
+        assert!(
+            matches!(
+                runtime().eval(source),
+                Err(EvalError::Source(error)) if error.kind == SourceErrorKind::Syntax
+            ),
+            "{source}"
+        );
+    }
+    assert_eq!(
+        text("if (true) function f() { return 1; } lbl: function g() { return 2; } 'accepted'"),
+        "accepted"
+    );
+}
