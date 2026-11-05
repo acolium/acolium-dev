@@ -362,6 +362,8 @@ pub(crate) fn get_or_insert(
     computed: bool,
     weak: bool,
 ) -> VmResult<Value> {
+    // The callback and the stored entry both see +0 for -0.
+    let key = normalize_zero(arg(args, 0));
     let method = match (weak, computed) {
         (false, false) => "Map.prototype.getOrInsert",
         (false, true) => "Map.prototype.getOrInsertComputed",
@@ -369,7 +371,6 @@ pub(crate) fn get_or_insert(
         (true, true) => "WeakMap.prototype.getOrInsertComputed",
     };
     let kinds: &[u32] = if weak { &[WEAK_MAP] } else { &[MAP] };
-    let key = arg(args, 0);
     let argument = arg(args, 1);
     if computed && !vm.is_callable(argument) {
         let message = format!("{method} callback is not a function");

@@ -6243,3 +6243,28 @@ fn typed_array_from_a_huge_array_like_throws_before_reading_it() {
         "1,2|ab"
     );
 }
+
+#[test]
+fn reflect_get_uses_its_receiver_and_bigint_is_a_constructor_that_refuses_new() {
+    assert_eq!(
+        text("var target = { get x() { return this.v; } }; Reflect.get(target, 'x', { v: 42 })"),
+        "42"
+    );
+    assert_eq!(
+        text(
+            "Reflect.getPrototypeOf(new Proxy({}, { getPrototypeOf: function () { return Array.prototype; } })) === Array.prototype"
+        ),
+        "true"
+    );
+    assert_eq!(
+        text("Object.getPrototypeOf(Reflect.construct(Object, [], BigInt)) === BigInt.prototype"),
+        "true"
+    );
+    assert_eq!(thrown("new BigInt(1)").0, "TypeError");
+    assert_eq!(
+        text(
+            "var m = new Map(); m.getOrInsertComputed(-0, function (k) { return Object.is(k, 0) ? 'zero' : 'other'; }); m.get(0)"
+        ),
+        "zero"
+    );
+}

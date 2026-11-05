@@ -5853,6 +5853,7 @@ fn is_constructible(native: Native) -> bool {
     matches!(
         native,
         Native::ObjectCtor
+            | Native::BigIntCtor
             | Native::IteratorCtor
             | Native::AggregateErrorCtor
             | Native::SuppressedErrorCtor
@@ -7374,7 +7375,15 @@ fn dispatch_native(
             let target = reflect_object(vm, arg(args, 0))?;
             let name = vm.coerce_property_key(arg(args, 1))?;
             let key = vm.lookup_key(name, target)?;
-            vm.get_by_key(Value::object(target), key)
+            let receiver = if args.len() > 2 {
+                arg(args, 2)
+            } else {
+                Value::object(target)
+            };
+            match key {
+                Key::Atom(atom) => vm.get_named_from(receiver, target, atom, None),
+                _ => vm.get_by_key(Value::object(target), key),
+            }
         }
         Native::ReflectGetOwnPropertyDescriptor => {
             let target = reflect_object(vm, arg(args, 0))?;
@@ -7387,7 +7396,7 @@ fn dispatch_native(
         }
         Native::ReflectGetPrototypeOf => {
             let target = reflect_object(vm, arg(args, 0))?;
-            Ok(vm.heap.object(target)?.proto)
+            vm.prototype_of_object(target)
         }
         Native::ReflectHas => {
             let target = reflect_object(vm, arg(args, 0))?;
