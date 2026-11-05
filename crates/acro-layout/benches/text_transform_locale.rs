@@ -19,13 +19,13 @@ fn median(mut values: Vec<Duration>) -> Duration {
     values[values.len() / 2]
 }
 
-fn measure(language: &str) -> (usize, usize, usize, usize, usize, Duration) {
-    let mut body = String::new();
-    for _ in 0..512 {
-        body.push_str("istanbul ");
-    }
+fn measure(
+    language: &str,
+    transform: &str,
+    body: &str,
+) -> (usize, usize, usize, usize, usize, Duration) {
     let markup = format!(
-        "<style>div{{width:320px;text-transform:uppercase}}</style><div lang='{language}'>{body}</div>"
+        "<style>div{{width:320px;text-transform:{transform}}}</style><div lang='{language}'>{body}</div>"
     );
     let source_bytes = markup.len();
     let document = parse(&markup).unwrap();
@@ -78,13 +78,30 @@ fn measure(language: &str) -> (usize, usize, usize, usize, usize, Duration) {
 
 fn main() {
     println!(
-        "language,source_bytes,dom_nodes,text_fragments,rendered_source_bytes,transform_context_capacity_bytes,median_microseconds_per_layout"
+        "language,transform,source_bytes,dom_nodes,text_fragments,rendered_source_bytes,transform_context_capacity_bytes,median_microseconds_per_layout"
     );
-    for language in ["tr", "en"] {
+    let mut uppercase_body = String::new();
+    for _ in 0..512 {
+        uppercase_body.push_str("istanbul ");
+    }
+    let mut lowercase_body = String::new();
+    for _ in 0..64 {
+        lowercase_body
+            .push_str("<span>I</span><span>\u{0323}</span><span>\u{0307}</span><span> </span>");
+        lowercase_body
+            .push_str("<span>I</span><span>\u{0301}</span><span>\u{0307}</span><span> </span>");
+        lowercase_body.push_str("<span>İ</span><span>İstanbul</span>");
+    }
+    for (language, transform, body) in [
+        ("tr", "uppercase", uppercase_body.as_str()),
+        ("en", "uppercase", uppercase_body.as_str()),
+        ("tr", "lowercase", lowercase_body.as_str()),
+        ("en", "lowercase", lowercase_body.as_str()),
+    ] {
         let (source_bytes, nodes, fragments, rendered_bytes, context_bytes, elapsed) =
-            measure(language);
+            measure(language, transform, body);
         println!(
-            "{language},{source_bytes},{nodes},{fragments},{rendered_bytes},{context_bytes},{:.3}",
+            "{language},{transform},{source_bytes},{nodes},{fragments},{rendered_bytes},{context_bytes},{:.3}",
             elapsed.as_secs_f64() * 1_000_000.0,
         );
     }
