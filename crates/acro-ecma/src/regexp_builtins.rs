@@ -387,17 +387,19 @@ pub fn flags_getter(vm: &mut Vm, this: Value) -> VmResult<Value> {
         ));
     };
     let mut text = String::new();
-    for (letter, flag) in [
-        ('d', FlagName::HasIndices),
-        ('g', FlagName::Global),
-        ('i', FlagName::IgnoreCase),
-        ('m', FlagName::Multiline),
-        ('s', FlagName::DotAll),
-        ('u', FlagName::Unicode),
-        ('v', FlagName::UnicodeSets),
-        ('y', FlagName::Sticky),
+    for (letter, name) in [
+        ('d', "hasIndices"),
+        ('g', "global"),
+        ('i', "ignoreCase"),
+        ('m', "multiline"),
+        ('s', "dotAll"),
+        ('u', "unicode"),
+        ('v', "unicodeSets"),
+        ('y', "sticky"),
     ] {
-        if flag_of(vm, object, flag)? == Some(true) {
+        let atom = vm.heap.intern_str(name)?;
+        let value = vm.get_named_uncached(Value::object(object), atom)?;
+        if vm.to_boolean(value)? {
             text.push(letter);
         }
     }
@@ -654,56 +656,80 @@ pub fn symbol_replace(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Valu
     string_of(vm, &accumulated)
 }
 
-/// RegExp.prototype[Symbol.match].
+/// RegExp.prototype[Symbol.match], in the order the specification gives. Without `g` the result is
+/// RegExpExec's. With `g`, each matched string is collected, and an empty match advances `lastIndex`.
 pub fn symbol_match(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
-    let index = receiver_entry(vm, this, "[Symbol.match]")?;
-    let object = this.as_object().ok_or(Exn::Internal("regexp receiver"))?;
-    let input = units_of(vm, arg(args, 0))?;
-    // The result's `input` is the string that was matched, not the value that was passed.
-    let input_value = string_of(vm, &input)?;
-    let compiled = Rc::clone(&vm.regexp_entries[index].compiled);
-    if !compiled.flags.global {
-        let Some(captures) = exec_captures(vm, object, index, &input)? else {
-            return Ok(Value::NULL);
-        };
-        return match_result(vm, &compiled, &captures, input_value, &input);
+    let Some(object) = this.as_object() else {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "RegExp.prototype[Symbol.match] called on a non-object",
+        ));
+    };
+    let units = units_of(vm, arg(args, 0))?;
+    let input = string_of(vm, &units)?;
+    let flags_atom = vm.heap.intern_str("flags")?;
+    let flags_value = vm.get_named_uncached(this, flags_atom)?;
+    let flags = vm.coerce_js_string(flags_value)?;
+    let mut flag_units = Vec::new();
+    flags.push_units_to(&mut flag_units);
+    if !flag_units.contains(&u16::from(b'g')) {
+        return regexp_exec(vm, this, input);
     }
-    set_last_index(vm, object, 0)?;
-    let mut matched = Vec::new();
-    while let Some(captures) = exec_captures(vm, object, index, &input)? {
-        let (start, end) = captures[0].unwrap_or((0, 0));
-        matched.push(string_of(vm, &input[start..end])?);
-        if start == end {
-            set_last_index(
-                vm,
-                object,
-                advance(&input, end, compiled.flags.full_unicode()),
-            )?;
+    let unicode = flag_units
+        .iter()
+        .any(|&unit| unit == u16::from(b'u') || unit == u16::from(b'v'));
+    let last_index_atom = vm.heap.intern_str("lastIndex")?;
+    vm.set_named_throwing(this, last_index_atom, Value::number(0.0))?;
+    let array = new_array(vm)?;
+    let mut count = 0u32;
+    loop {
+        let result = regexp_exec(vm, this, input)?;
+        if result == Value::NULL {
+            return Ok(if count == 0 {
+                Value::NULL
+            } else {
+                Value::object(array)
+            });
+        }
+        let matched = vm.get_by_key(result, Key::Index(0))?;
+        let matched_units = units_of(vm, matched)?;
+        let matched_value = string_of(vm, &matched_units)?;
+        store_element(vm, array, count, matched_value)?;
+        count += 1;
+        if matched_units.is_empty() {
+            let this_index = last_index(vm, object)?;
+            let next = advance(&units, this_index, unicode);
+            vm.set_named_throwing(this, last_index_atom, Value::number(next as f64))?;
         }
     }
-    if matched.is_empty() {
-        return Ok(Value::NULL);
-    }
-    let array = new_array(vm)?;
-    for (position, value) in matched.into_iter().enumerate() {
-        store_element(vm, array, position as u32, value)?;
-    }
-    Ok(Value::object(array))
 }
 
-/// RegExp.prototype[Symbol.search].
+/// RegExp.prototype[Symbol.search], in the order the specification gives. `lastIndex` is read as
+/// a value, reset only when it is not +0, and restored only when RegExpExec changed it.
 pub fn symbol_search(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
-    let index = receiver_entry(vm, this, "[Symbol.search]")?;
-    let object = this.as_object().ok_or(Exn::Internal("regexp receiver"))?;
-    let input = units_of(vm, arg(args, 0))?;
-    let previous = last_index(vm, object)?;
-    set_last_index(vm, object, 0)?;
-    let found = exec_captures(vm, object, index, &input)?;
-    set_last_index(vm, object, previous)?;
-    Ok(Value::number(match found {
-        Some(captures) => captures[0].map_or(-1.0, |(start, _)| start as f64),
-        None => -1.0,
-    }))
+    if this.as_object().is_none() {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "RegExp.prototype[Symbol.search] called on a non-object",
+        ));
+    }
+    let units = units_of(vm, arg(args, 0))?;
+    let input = string_of(vm, &units)?;
+    let atom = vm.heap.intern_str("lastIndex")?;
+    let previous = vm.get_named_uncached(this, atom)?;
+    if !vm.same_value(previous, Value::number(0.0))? {
+        vm.set_named_throwing(this, atom, Value::number(0.0))?;
+    }
+    let result = regexp_exec(vm, this, input)?;
+    let current = vm.get_named_uncached(this, atom)?;
+    if !vm.same_value(current, previous)? {
+        vm.set_named_throwing(this, atom, previous)?;
+    }
+    if result == Value::NULL {
+        return Ok(Value::number(-1.0));
+    }
+    let index_atom = vm.heap.intern_str("index")?;
+    vm.get_named_uncached(result, index_atom)
 }
 
 /// SpeciesConstructor(object, %RegExp%): the constructor that `object.constructor[@@species]`
