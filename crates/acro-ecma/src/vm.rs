@@ -2115,6 +2115,23 @@ impl Vm {
                     let iterator = tri!(self.reg(base, iterator));
                     tri!(self.iterator_close(iterator));
                 }
+                Instr::AsyncIteratorReturn { iterator, skip } => {
+                    save_pc!();
+                    let iterator = tri!(self.reg(base, iterator));
+                    match tri!(self.iterator_return_method(iterator)) {
+                        Some(method) => acc = tri!(self.call_value(method, iterator, &[])),
+                        None => pc = skip as usize,
+                    }
+                }
+                Instr::IteratorResultCheck => {
+                    save_pc!();
+                    if acc.as_object().is_none() {
+                        tri!(Err(self.throw_error(
+                            ErrorKind::Type,
+                            "Iterator result is not an object",
+                        )));
+                    }
+                }
                 Instr::IteratorCloseQuietly { iterator } => {
                     save_pc!();
                     let iterator = tri!(self.reg(base, iterator));

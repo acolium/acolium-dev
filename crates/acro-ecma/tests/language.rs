@@ -5357,3 +5357,25 @@ fn for_of_and_destructuring_close_their_iterators() {
         "0:nx"
     );
 }
+
+#[test]
+fn for_await_closes_its_async_iterator_on_early_exit() {
+    let mut runtime = runtime();
+    runtime
+        .eval(
+            "var log = []; \
+             function mk(n) { var i = 0; return { [Symbol.asyncIterator]() { return { next() { i++; return Promise.resolve({ value: i, done: i > n }); }, return(v) { log.push('ret' + i); return Promise.resolve({}); } }; } }; } \
+             async function brk() { for await (const x of mk(5)) { if (x == 2) break; log.push(x); } log.push('end'); } \
+             brk(); \
+             async function thrown() { try { for await (const x of mk(5)) { throw 'boom' + x; } } catch (e) { log.push(e); } } \
+             thrown(); \
+             var rejecting = { [Symbol.asyncIterator]() { return { next() { return Promise.resolve({ value: 1, done: false }); }, return() { return Promise.reject('rr'); } }; } }; \
+             async function swallowed() { try { for await (const x of rejecting) { throw 'body'; } } catch (e) { log.push(e); } } \
+             swallowed();",
+        )
+        .expect("schedule");
+    assert_eq!(
+        runtime.eval("log.join()").expect("read"),
+        Completion::String("1,ret1,ret2,boom1,body,end".into())
+    );
+}

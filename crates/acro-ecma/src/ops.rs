@@ -2124,17 +2124,25 @@ impl Vm {
     }
 
     /// The value of an iterator result, or `None` once the result is done.
-    /// IteratorClose for a normal completion: calls the iterator's `return` method when it has one,
-    /// and requires the result to be an object.
-    pub fn iterator_close(&mut self, iterator: Value) -> VmResult<()> {
+    /// The `return` method of an iterator, if it has one.
+    pub fn iterator_return_method(&mut self, iterator: Value) -> VmResult<Option<Value>> {
         let return_name = self.heap.intern_str("return")?;
         let method = self.get_named_uncached(iterator, return_name)?;
         if method.is_nullish() {
-            return Ok(());
+            return Ok(None);
         }
         if !self.is_callable(method) {
             return Err(self.throw_error(ErrorKind::Type, "iterator.return is not a function"));
         }
+        Ok(Some(method))
+    }
+
+    /// IteratorClose for a normal completion: calls the iterator's `return` method when it has one,
+    /// and requires the result to be an object.
+    pub fn iterator_close(&mut self, iterator: Value) -> VmResult<()> {
+        let Some(method) = self.iterator_return_method(iterator)? else {
+            return Ok(());
+        };
         let result = self.call_value(method, iterator, &[])?;
         if result.as_object().is_none() {
             return Err(self.throw_error(ErrorKind::Type, "Iterator result is not an object"));

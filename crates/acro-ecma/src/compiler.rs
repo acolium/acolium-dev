@@ -742,6 +742,15 @@ impl Scope {
     }
 }
 
+/// A `for`-`of` loop's iterator, the flag that marks its close as begun, and whether its steps are
+/// awaited, which makes the close an async one.
+#[derive(Clone, Copy)]
+struct LoopIterator {
+    iterator: Reg,
+    closing: Reg,
+    is_async: bool,
+}
+
 struct JumpContext {
     labels: Vec<Name>,
     is_loop: bool,
@@ -749,8 +758,8 @@ struct JumpContext {
     is_switch: bool,
     breaks: Vec<usize>,
     continues: Vec<usize>,
-    /// For a `for`-`of` loop, its iterator and the flag that marks its close as begun.
-    iterator: Option<(Reg, Reg)>,
+    /// For a `for`-`of` loop, the iterator that a jump out of the loop closes.
+    iterator: Option<LoopIterator>,
     open_envs: u32,
 }
 
@@ -1034,6 +1043,10 @@ impl Compiler<'_> {
                 exit: target,
             },
             Some(Instr::AsyncIteratorResult { .. }) => Instr::AsyncIteratorResult { exit: target },
+            Some(Instr::AsyncIteratorReturn { iterator, .. }) => Instr::AsyncIteratorReturn {
+                iterator,
+                skip: target,
+            },
             Some(Instr::JumpUnlessCompare { op, reg, .. }) => {
                 Instr::JumpUnlessCompare { op, reg, target }
             }

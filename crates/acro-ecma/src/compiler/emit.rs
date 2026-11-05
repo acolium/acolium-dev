@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use super::{
     ARGUMENTS, BindingKind, CResult, Compiler, Decl, Escape, FUNCTION, FinallyContext, HOME,
-    INITIALIZER, JumpContext, NEW_TARGET, ORIGIN, Resolved, Source, THIS, WithScope,
+    INITIALIZER, JumpContext, LoopIterator, NEW_TARGET, ORIGIN, Resolved, Source, THIS, WithScope,
     captured_names, collect_var_names, needs_arguments_object, needs_implicit, too_large,
 };
 use crate::ast::{
@@ -1063,11 +1063,11 @@ impl Compiler<'_> {
     }
 
     /// Starts the jump context of a `for`-`of` loop, which records the iterator that a jump out of
-    /// the loop closes, and the flag that marks the close as begun.
-    fn push_iterator_context(&mut self, iterator: Reg, closing: Reg) {
+    /// the loop closes.
+    fn push_iterator_context(&mut self, loop_iterator: LoopIterator) {
         self.push_jump_context(true);
         if let Some(context) = self.f().jumps.last_mut() {
-            context.iterator = Some((iterator, closing));
+            context.iterator = Some(loop_iterator);
         }
     }
 
@@ -1140,9 +1140,9 @@ impl Compiler<'_> {
         Ok(())
     }
 
-    /// The iterators of the `for`-`of` loops that a jump to the context at `index` leaves, from
-    /// context `from` outward, innermost first. A `break` also leaves the loop it targets.
-    fn exited_loops(&mut self, index: usize, is_break: bool, from: usize) -> Vec<(Reg, Reg)> {
+    /// The `for`-`of` loops that a jump to the context at `index` leaves, from context `from`
+    /// outward, innermost first. A `break` also leaves the loop it targets.
+    fn exited_loops(&mut self, index: usize, is_break: bool, from: usize) -> Vec<LoopIterator> {
         let jumps = &self.f().jumps;
         let mut targets: Vec<usize> = ((index + 1)..jumps.len()).rev().collect();
         if is_break {
@@ -1155,8 +1155,8 @@ impl Compiler<'_> {
             .collect()
     }
 
-    /// The iterators of every `for`-`of` loop at context `from` or outward, innermost first.
-    fn loops_from(&mut self, from: usize) -> Vec<(Reg, Reg)> {
+    /// The `for`-`of` loops at context `from` or outward, innermost first.
+    fn loops_from(&mut self, from: usize) -> Vec<LoopIterator> {
         let jumps = &self.f().jumps;
         (from..jumps.len())
             .rev()
@@ -1165,12 +1165,26 @@ impl Compiler<'_> {
     }
 
     /// Closes the iterators of the loops that a jump leaves, innermost first. Each loop's flag is
-    /// set first, so its handler does not close the iterator again when `return` throws.
-    fn close_loops(&mut self, loops: &[(Reg, Reg)]) {
-        for &(iterator, closing) in loops {
+    /// set first, so its handler does not close the iterator again when `return` throws. An async
+    /// loop awaits the result of `return`.
+    fn close_loops(&mut self, loops: &[LoopIterator]) {
+        for loop_iterator in loops {
+            let LoopIterator {
+                iterator,
+                closing,
+                is_async,
+            } = *loop_iterator;
             self.emit(Instr::LdaTrue);
             self.emit(Instr::Star(closing));
-            self.emit(Instr::IteratorClose { iterator });
+            if is_async {
+                let skip = self.emit(Instr::AsyncIteratorReturn { iterator, skip: 0 });
+                self.emit(Instr::Await);
+                self.emit(Instr::IteratorResultCheck);
+                let after = self.pc();
+                self.patch(skip, after);
+            } else {
+                self.emit(Instr::IteratorClose { iterator });
+            }
         }
     }
 
@@ -1191,7 +1205,7 @@ impl Compiler<'_> {
         self.emit(Instr::Star(state));
         // A `for`-`of` loop closes its iterator when it exits early. The flag records that a close
         // has begun, so that its handler does not close the iterator again.
-        let closing = if node.of && !node.is_await {
+        let closing = if node.of {
             let closing = self.temp(ORIGIN)?;
             self.emit(Instr::LdaFalse);
             self.emit(Instr::Star(closing));
@@ -1274,7 +1288,11 @@ impl Compiler<'_> {
         let region_start = self.pc();
         self.bind_for_in_target(&node.target)?;
         match closing {
-            Some(closing) => self.push_iterator_context(state, closing),
+            Some(closing) => self.push_iterator_context(LoopIterator {
+                iterator: state,
+                closing,
+                is_async: node.is_await,
+            }),
             None => self.push_jump_context(true),
         }
         self.stmt(&node.body)?;
@@ -1289,10 +1307,26 @@ impl Compiler<'_> {
             let exception = self.temp(ORIGIN)?;
             self.emit(Instr::Star(exception));
             self.emit(Instr::Ldar(closing));
-            let rethrow = self.emit(Instr::JumpIfTrue(0));
-            self.emit(Instr::IteratorCloseQuietly { iterator: state });
-            let rethrow_pc = self.pc();
-            self.patch(rethrow, rethrow_pc);
+            let skip_close = self.emit(Instr::JumpIfTrue(0));
+            // The close here drops its own error, and an async one awaits its `return` result.
+            let quiet_start = self.pc();
+            let pending_return = if node.is_await {
+                let at = self.emit(Instr::AsyncIteratorReturn {
+                    iterator: state,
+                    skip: 0,
+                });
+                self.emit(Instr::Await);
+                Some(at)
+            } else {
+                self.emit(Instr::IteratorCloseQuietly { iterator: state });
+                None
+            };
+            let quiet_end = self.pc();
+            if let Some(at) = pending_return {
+                self.patch(at, quiet_end);
+            }
+            let rethrow = self.pc();
+            self.patch(skip_close, rethrow);
             self.emit(Instr::Ldar(exception));
             self.emit(Instr::Throw);
             end = self.pc();
@@ -1303,6 +1337,14 @@ impl Compiler<'_> {
                 target,
                 env_reg,
             });
+            if node.is_await {
+                self.f().handlers.push(Handler {
+                    start: quiet_start,
+                    end: quiet_end,
+                    target: rethrow,
+                    env_reg,
+                });
+            }
         }
         self.patch(exit, end);
         self.pop_jump_context(start, end);

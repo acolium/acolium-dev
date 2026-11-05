@@ -201,6 +201,14 @@ pub enum Instr {
     IteratorCloseQuietly {
         iterator: Reg,
     },
+    /// The `return` method of the async iterator in the register, called for an async close: its
+    /// result goes to the accumulator, to be awaited. An iterator without the method jumps to `skip`.
+    AsyncIteratorReturn {
+        iterator: Reg,
+        skip: u32,
+    },
+    /// Requires the accumulator to be an object, as the awaited result of a `return` call must be.
+    IteratorResultCheck,
     /// One step of an array pattern: the next value of the iterator, or undefined once it is done.
     /// `done` records that the iterator has finished.
     ArrayPatternStep {
