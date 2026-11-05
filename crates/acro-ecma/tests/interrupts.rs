@@ -191,3 +191,15 @@ fn dynamically_generated_source_obeys_source_byte_cap() {
     // Resource exhaustion must not poison the runtime for later evaluations.
     assert_eq!(runtime.eval("eval('40 + 2')"), Ok(Completion::Number(42.0)));
 }
+
+#[test]
+fn rope_completion_reports_oom_instead_of_a_false_empty_string() {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime");
+    // The string is a short chain of ropes describing 2^25 code units. Producing its
+    // flat representation would require 32 MiB, above the default 16 MiB heap cap.
+    assert_eq!(
+        runtime.eval("var huge = 'x'; for (var i = 0; i < 25; i++) { huge = huge + huge; } huge"),
+        Err(EvalError::OutOfMemory)
+    );
+    assert_eq!(runtime.eval("6 * 7"), Ok(Completion::Number(42.0)));
+}

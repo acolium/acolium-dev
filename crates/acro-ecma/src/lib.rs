@@ -207,7 +207,7 @@ impl Runtime {
             Ok(completion)
         });
         match result {
-            Ok(value) => Ok(self.completion(value)),
+            Ok(value) => self.completion(value),
             Err(Exn::Thrown) => {
                 let thrown = self.vm.exception;
                 self.vm.exception = Value::UNDEFINED;
@@ -235,24 +235,21 @@ impl Runtime {
         }
     }
 
-    fn completion(&mut self, value: Value) -> Completion {
+    fn completion(&mut self, value: Value) -> Result<Completion, EvalError> {
         if let Some(number) = value.as_number() {
-            return Completion::Number(number);
+            return Ok(Completion::Number(number));
         }
         if let Some(boolean) = value.as_bool() {
-            return Completion::Bool(boolean);
+            return Ok(Completion::Bool(boolean));
         }
         if value.is_null() {
-            return Completion::Null;
+            return Ok(Completion::Null);
         }
         if let Some(string) = value.as_string() {
-            return Completion::String(
-                self.vm
-                    .heap
-                    .flat(string)
-                    .map(string::JsStr::to_rust_string)
-                    .unwrap_or_default(),
-            );
+            // Flattening a rope can require more heap than is available. Never return an
+            // empty string on that failure: it would silently corrupt an eval result.
+            let text = self.vm.heap.flat(string).map_err(Self::map_fault)?;
+            return Ok(Completion::String(text.to_rust_string()));
         }
         if let Some(symbol) = value.as_symbol() {
             let description = self
@@ -262,17 +259,18 @@ impl Runtime {
                 .description(heap::Atom(symbol))
                 .map(string::JsStr::to_rust_string)
                 .unwrap_or_default();
-            return Completion::Symbol(format!("Symbol({description})"));
+            return Ok(Completion::Symbol(format!("Symbol({description})")));
         }
         if let Some(object) = value.as_object() {
-            return match self.vm.heap.object(object).map(|record| record.kind) {
-                Ok(Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. }) => {
+            let kind = self.vm.heap.object(object).map_err(Self::map_fault)?.kind;
+            return Ok(match kind {
+                Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. } => {
                     Completion::Function
                 }
                 _ => Completion::Object,
-            };
+            });
         }
-        Completion::Undefined
+        Ok(Completion::Undefined)
     }
 }
 
