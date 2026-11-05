@@ -352,6 +352,7 @@ impl FreeNames<'_> {
                 }
                 Expr::InvokeStatic(_) => {
                     self.reference(&Rc::from(THIS));
+                    self.reference(&Rc::from(HOME));
                     expr.push_children(&mut pending);
                 }
                 Expr::InitPrivate(element) => {

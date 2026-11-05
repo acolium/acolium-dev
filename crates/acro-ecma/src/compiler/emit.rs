@@ -2407,6 +2407,15 @@ impl Compiler<'_> {
                 self.expr(callee)?;
                 let callee_reg = self.temp(ORIGIN)?;
                 self.emit(Instr::Star(callee_reg));
+                // A static block's `super` searches from the class, the home object of the static
+                // initializer that runs it.
+                let home = self.temp(ORIGIN)?;
+                self.load_name(HOME, ORIGIN)?;
+                self.emit(Instr::Star(home));
+                self.emit(Instr::SetHome {
+                    func: callee_reg,
+                    home,
+                });
                 let window = self.temps(1, ORIGIN)?;
                 self.load_name(THIS, ORIGIN)?;
                 self.emit(Instr::Star(window));

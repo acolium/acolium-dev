@@ -5399,3 +5399,13 @@ fn generator_parameter_patterns_bind_during_the_call() {
         "threw it"
     );
 }
+
+#[test]
+fn static_blocks_read_super_properties() {
+    assert_eq!(
+        text(
+            "class A { static x = 7 }; class B extends A { static y = (() => 1)(); static { this.z = super.x + 1 } }; [B.z, B.y].join()"
+        ),
+        "8,1"
+    );
+}
