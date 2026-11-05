@@ -6540,3 +6540,13 @@ fn super_property_assignment_update_and_delete() {
         "TypeError"
     );
 }
+
+#[test]
+fn completion_values_of_loops_try_and_finally() {
+    assert_eq!(text("eval('1; for (var a in { x: 0 }) { }')"), "undefined");
+    assert_eq!(text("eval('2; for (var b in { x: 0 }) { 3; }')"), "3");
+    assert_eq!(text("eval('4; try { } finally { 5; }')"), "undefined");
+    assert_eq!(text("eval('6; try { 7; } finally { 8; }')"), "7");
+    assert_eq!(text("eval('1; if (true) { }')"), "undefined");
+    assert_eq!(text("eval('1; do { } while (false)')"), "undefined");
+}

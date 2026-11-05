@@ -94,6 +94,14 @@ impl Compiler<'_> {
         Ok(self.finish_fn(0, false, false, false))
     }
 
+    /// Sets the script's completion value to undefined, when the script tracks one.
+    fn reset_completion(&mut self) {
+        if let Some(completion) = self.f().completion {
+            self.emit(Instr::LdaUndefined);
+            self.emit(Instr::Star(completion));
+        }
+    }
+
     /// Adds a block's `let` and `const` bindings and, when `functions` is set, its function
     /// declarations (script-level functions are global properties instead).
     fn lexical_decls(stmts: &[Stmt], decls: &mut Vec<Decl>, functions: bool) {
@@ -1030,6 +1038,20 @@ impl Compiler<'_> {
             return Err(syntax("nesting too deep", ORIGIN));
         }
         self.poll(ORIGIN)?;
+        // These statements complete with undefined when their body produces no value, so the
+        // completion of an earlier statement does not survive them.
+        if matches!(
+            stmt,
+            Stmt::If(..)
+                | Stmt::With(..)
+                | Stmt::While(..)
+                | Stmt::DoWhile(..)
+                | Stmt::For(_)
+                | Stmt::ForIn(_)
+                | Stmt::Try(_)
+        ) {
+            self.reset_completion();
+        }
         match stmt {
             Stmt::Decl(kind, declarators) => self.declarators(*kind, declarators),
             Stmt::Expr(expr) => {
@@ -1740,7 +1762,11 @@ impl Compiler<'_> {
         for at in context.entry_jumps {
             self.patch(at, entry);
         }
+        // A finally block's own values never become the completion of the statement, so its
+        // statements are compiled without the completion register.
+        let completion = self.f().completion.take();
         self.block(finalizer, ORIGIN)?;
+        self.f().completion = completion;
         // Dispatch on the completion kind. The finally block's own exits go to the enclosing
         // contexts, because this one is no longer on the stack.
         self.emit(Instr::LdaSmi(1));
