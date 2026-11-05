@@ -137,7 +137,7 @@ image fragments and adjusts inline-box fragments at line completion. Link hit re
 positioned text geometry. Source ranges, shaping clusters, line breaks and fragment widths are
 unchanged. The implementation excludes preserved-whitespace lines, flex-container content, lines
 containing bidirectional runs, vertical writing modes and language-specific inter-character or
-cursive justification. It does not implement `text-justify`.
+cursive justification. A bounded `text-justify` subset is described below.
 
 Parser/cascade tests cover case-insensitive `justify`, rejection of unsupported values, inheritance
 and the shorthand reset. Layout tests cover positive distribution, final and forced-line alignment,
@@ -208,3 +208,47 @@ scratch storage was added for this value; it selects the already measured alignm
 above. These checks cover the same bounded horizontal LTR block-flow behavior and exclusions, not
 complete CSS Text conformance. No benchmark was rerun because the value adds no new layout operation.
 Native pixel and physical input acceptance were not performed for this value.
+
+## Bounded `text-justify` values
+
+The inherited CSS Text Level 3 `text-justify` subset accepts `auto`, `none` and `inter-word`.
+`auto` and `inter-word` retain the existing horizontal LTR word-separator method. `none` removes
+justification opportunities supplied by collapsed U+0020 separators whose source text inherits or
+specifies that value. The opportunity follows its source text node across inline boundaries, so an
+inline `text-justify:auto` or `inter-word` override can re-enable only the separators it owns. When
+`none` leaves a justified line without an eligible separator, the existing `text-align-last` fallback
+aligns it; explicit `text-align-last:justify` centers unexpandable lines.
+
+Parser/style tests cover stylesheet cascade, inheritance through element and text nodes, inline
+overrides, `initial|inherit|unset`, unsupported values and sparse override accounting. Layout tests
+cover `none` and `inter-word` soft lines, final and forced lines, and mixed inline ownership where a
+disabled separator stays fixed while an enabled one expands. No generated content, source range,
+copy text, line break or line metric changes. The style values use a sorted `StyleTree` sidecar;
+`ComputedStyle` remains unchanged. Pending collapsed spaces carry one ownership bit, and the existing
+opportunity vector remains the only line-expansion scratch.
+
+The current CSS Text Level 3 Candidate Recommendation Draft dated 14 August 2026 marks the
+`text-justify` property at-risk. W3C defines this term as a feature that may be dropped if it cannot be
+interoperably implemented in time; it does not necessarily mean the feature will be dropped. This
+Acrolium subset is not full justification conformance. `inter-character`, legacy `distribute`, CJK,
+Thai and script-specific opportunities remain unsupported. See [CSS Text Level 3 §6.4 and §6.4.1](https://www.w3.org/TR/css-text-3/#text-justify-property).
+
+The optimized `text_justify` benchmark now includes `none-justify`. A pre-change run and a post-change
+run on this arm64 macOS environment with Rust 1.95.0 measured:
+
+| Case | Source bytes | Pre-change µs/layout | Post-change µs/layout | Post-change scratch bytes |
+| --- | ---: | ---: | ---: | ---: |
+| left | 4,096 | 5,249.575 | 5,253.906 | 0 |
+| justify | 4,096 | 5,271.697 | 5,266.820 | 16 |
+| last-justify | 4,096 | 5,260.218 | 5,263.208 | 16 |
+| none-justify | 4,096 | not available | 5,251.393 | 0 |
+| left | 32,768 | 305,955.073 | 306,109.218 | 0 |
+| justify | 32,768 | 306,046.291 | 306,296.281 | 16 |
+| last-justify | 32,768 | 306,163.781 | 306,204.354 | 16 |
+| none-justify | 32,768 | not available | 305,997.270 | 0 |
+
+Each cell is one seven-sample median over the benchmark's fixed-measurer workload. The none-specific
+row is post-change characterization because the pre-change parser ignored `text-justify`. These
+synthetic timings are noisy and establish no general latency or allocation claim. The printed scratch
+metric covers only `Flow` opportunity-vector capacity; it excludes the sorted style sidecar's capacity,
+allocator metadata, RSS, real shaping and native rendering.

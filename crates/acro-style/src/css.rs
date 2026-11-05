@@ -11,7 +11,7 @@ use crate::{
     MAX_WORD_SPACING_PX, MediaViewport, ObjectFit, ObjectPosition, OutlineStyle, Overflow,
     OverflowWrap, OverscrollBehavior, OverscrollBehaviorValue, PointerEvents, Position,
     ScrollbarColorValue, ScrollbarWidth, ScrollbarWidthValue, TextAlign, TextAlignLast,
-    TextDecorationLine, TextDecorationStyle, TextTransform, TextTransformCase,
+    TextDecorationLine, TextDecorationStyle, TextJustify, TextTransform, TextTransformCase,
     TextTransformComponents, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
 };
 
@@ -153,6 +153,8 @@ pub(super) enum Property {
     TextAlign(TextAlign),
     TextAlignJustifyAll,
     TextAlignLast(TextAlignLast),
+    TextJustify(TextJustify),
+    TextJustifyInherit,
     TextIndent(TextIndentValue),
     WordSpacing(WordSpacingValue),
     LetterSpacing(LetterSpacingValue),
@@ -4356,6 +4358,25 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
             }
             .into_iter()
             .collect(),
+            "text-justify" => {
+                let value = trim_css_whitespace(value);
+                if value.eq_ignore_ascii_case("initial") {
+                    vec![Property::TextJustify(TextJustify::Auto)]
+                } else if value.eq_ignore_ascii_case("inherit")
+                    || value.eq_ignore_ascii_case("unset")
+                {
+                    vec![Property::TextJustifyInherit]
+                } else {
+                    match value.to_ascii_lowercase().as_str() {
+                        "auto" => Some(Property::TextJustify(TextJustify::Auto)),
+                        "none" => Some(Property::TextJustify(TextJustify::None)),
+                        "inter-word" => Some(Property::TextJustify(TextJustify::InterWord)),
+                        _ => None,
+                    }
+                    .into_iter()
+                    .collect()
+                }
+            }
             "text-indent" => parse_text_indent_value(value)
                 .map(Property::TextIndent)
                 .into_iter()
@@ -7189,8 +7210,9 @@ mod tests {
         LengthPercentage, LineBreak, MediaViewport, ObjectFit, ObjectPosition, OutlineStyle,
         Overflow, OverflowWrap, OverscrollBehavior, OverscrollBehaviorValue, PointerEvents,
         Position, ScrollbarColorValue, ScrollbarWidth, ScrollbarWidthValue, TextAlign,
-        TextAlignLast, TextDecorationLine, TextDecorationStyle, TextTransform, TextTransformCase,
-        TextTransformComponents, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
+        TextAlignLast, TextDecorationLine, TextDecorationStyle, TextJustify, TextTransform,
+        TextTransformCase, TextTransformComponents, UserSelect, VerticalAlign, Visibility,
+        WhiteSpace, WordBreak,
     };
     use acro_dom::{Attribute, Document, NodeKind};
 
@@ -10049,6 +10071,23 @@ mod tests {
                 Property::TextAlignLast(TextAlignLast::End),
                 Property::TextAlignLast(TextAlignLast::Left),
                 Property::TextAlignLast(TextAlignLast::Justify),
+            ]
+        );
+    }
+
+    #[test]
+    fn parses_bounded_text_justify_values_and_supported_css_wide_keywords() {
+        assert_eq!(
+            parse_declarations(
+                "text-justify: auto; text-justify: NONE; text-justify: INTER-WORD; text-justify: initial; text-justify: inherit; text-justify: unset; text-justify: inter-character; text-justify: distribute;"
+            ),
+            [
+                Property::TextJustify(TextJustify::Auto),
+                Property::TextJustify(TextJustify::None),
+                Property::TextJustify(TextJustify::InterWord),
+                Property::TextJustify(TextJustify::Auto),
+                Property::TextJustifyInherit,
+                Property::TextJustifyInherit,
             ]
         );
     }

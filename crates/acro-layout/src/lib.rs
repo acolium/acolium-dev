@@ -13,8 +13,8 @@ use acro_style::{
     Color, ComputedStyle, Display, FlexBasis, FlexDirection, FlexWrap, Hyphens, JustifyContent,
     LengthPercentage, LineBreak, LineHeight, MAX_WORD_SPACING_PX, ObjectFit, ObjectPosition,
     Outline, Overflow, OverflowWrap, PointerEvents, Position, StyleTree, TabSize, TextAlign,
-    TextAlignLast, TextDecorationLine, TextDecorationStyle, UserSelect, VerticalAlign, Visibility,
-    WhiteSpace, WordBreak,
+    TextAlignLast, TextDecorationLine, TextDecorationStyle, TextJustify, UserSelect, VerticalAlign,
+    Visibility, WhiteSpace, WordBreak,
 };
 use acro_text::{
     CssLineBreakMode, FinalSigmaContext, FinalSigmaContextScanner, LetterSpacingMetric,
@@ -2195,6 +2195,7 @@ fn layout_document_with_tab_refinement_limit(
                         }
                         flow.pending_space = false;
                         flow.pending_space_width = None;
+                        flow.pending_space_justify_allowed = false;
                     }
                     NodeKind::Element(element)
                         if element.tag_name.as_ref() == "tr"
@@ -3212,6 +3213,7 @@ fn layout_document_with_tab_refinement_limit(
                                     LineBreakWritingSystem::Unknown
                                 },
                             },
+                            styles.text_justify(node_id),
                             styles.hyphens(node_id),
                             link_target.as_ref(),
                             measurer,
@@ -6449,7 +6451,7 @@ fn place_inline_image(
     }
     if flow.pending_space && flow.x > flow.line_start_x {
         flow.x += space_width;
-        flow.note_justify_opportunity();
+        flow.note_justify_opportunity(flow.pending_space_justify_allowed);
     }
 
     let outer_origin_x = flow.x + style.margin_left;
@@ -6511,6 +6513,7 @@ fn place_inline_image(
     flow.x += left_advance + width + right_advance;
     flow.pending_space = false;
     flow.pending_space_width = None;
+    flow.pending_space_justify_allowed = false;
     Ok(rect)
 }
 
@@ -6801,6 +6804,7 @@ fn layout_text(
     overflow_wrap: OverflowWrap,
     word_break: WordBreak,
     line_break_context: LineBreakContext,
+    text_justify: TextJustify,
     hyphens: Hyphens,
     link_target: Option<&ActiveLink>,
     measurer: &dyn TextMeasurer,
@@ -6815,6 +6819,7 @@ fn layout_text(
     closing_edge_width: f32,
     tab_plan_refinement_limit: usize,
 ) -> Result<(), LayoutError> {
+    let justify_spaces = text_justify != TextJustify::None;
     normalize_planner_whitespace(text, white_space, &mut scratch.planner_text);
     let preserves_whitespace = preserves_whitespace(white_space);
     let letter_spacing = if preserves_whitespace {
@@ -6944,6 +6949,7 @@ fn layout_text(
             overflow_wrap,
             word_break,
             line_break_context,
+            text_justify,
             hyphens,
             link_target,
             &fallback_measurer,
@@ -7480,6 +7486,7 @@ fn layout_text(
                     && !(continues_grapheme_from_previous
                         && line_index == 0
                         && scratch.words[word_index].0 == 0),
+                justify_spaces,
                 link_target,
                 measurer,
                 text_resources,
@@ -7618,6 +7625,7 @@ fn layout_text(
         flow.pending_space = true;
         flow.pending_space_width =
             Some(scratch.space_width.ok_or(LayoutError::InvalidTextMetrics)?);
+        flow.pending_space_justify_allowed = justify_spaces;
     }
     if matches!(
         white_space,
@@ -8704,6 +8712,7 @@ fn emit_directional_word(
     wrap_mode: TextWrapMode,
     allow_soft_wrap: bool,
     wrap_if_overflow: bool,
+    justify_spaces: bool,
     link_target: Option<&ActiveLink>,
     measurer: &dyn TextMeasurer,
     text_resources: &mut TextResourcesBuilder,
@@ -8722,6 +8731,7 @@ fn emit_directional_word(
         flow.clear_text_boundary_tail();
         flow.pending_space = true;
         flow.pending_space_width = Some(collapsed_space_width);
+        flow.pending_space_justify_allowed = justify_spaces;
     }
 
     pending_segments.clear();
@@ -8922,7 +8932,7 @@ fn emit_directional_word(
             }
         }
         flow.x += space_width;
-        flow.note_justify_opportunity();
+        flow.note_justify_opportunity(flow.pending_space_justify_allowed);
     }
     flow.mark_inline_box_content();
 
@@ -9002,6 +9012,7 @@ fn emit_directional_word(
     }
     flow.pending_space = false;
     flow.pending_space_width = None;
+    flow.pending_space_justify_allowed = false;
     Ok(())
 }
 
@@ -9607,6 +9618,7 @@ struct Flow {
     invalid_text_metrics: bool,
     pending_space: bool,
     pending_space_width: Option<f32>,
+    pending_space_justify_allowed: bool,
     text_boundary_tail: Option<TextBoundaryTail>,
     block_depth: usize,
     pending_block_margin: Option<(usize, MarginStrut)>,
@@ -9889,6 +9901,7 @@ impl Flow {
             invalid_text_metrics: false,
             pending_space: false,
             pending_space_width: None,
+            pending_space_justify_allowed: false,
             text_boundary_tail: None,
             block_depth: 0,
             pending_block_margin: None,
@@ -9956,6 +9969,7 @@ impl Flow {
             self.width = item.x + context.content_width;
             self.pending_space = false;
             self.pending_space_width = None;
+            self.pending_space_justify_allowed = false;
             self.line_height = 0.0;
             self.line_box = None;
             self.line_text_start = None;
@@ -10017,6 +10031,7 @@ impl Flow {
             self.width = context.content_start_x + context.content_width;
             self.pending_space = false;
             self.pending_space_width = None;
+            self.pending_space_justify_allowed = false;
             self.line_height = 0.0;
             self.line_box = None;
             self.line_text_start = None;
@@ -10040,6 +10055,7 @@ impl Flow {
         self.width = context.content_start_x + context.content_width;
         self.pending_space = false;
         self.pending_space_width = None;
+        self.pending_space_justify_allowed = false;
         self.line_height = 0.0;
         self.line_box = None;
         self.line_text_start = None;
@@ -10332,6 +10348,7 @@ impl Flow {
         self.line_box_start = None;
         self.pending_space = false;
         self.pending_space_width = None;
+        self.pending_space_justify_allowed = false;
         self.clear_text_boundary_tail();
         self.justify_opportunities.clear();
         self.line_justify_eligible = true;
@@ -10557,6 +10574,7 @@ impl Flow {
             full_width_transform,
         } = resolved_style;
         let mut consumed_space = false;
+        let mut consumed_space_justify_allowed = false;
         if self.pending_space {
             if self.x > self.line_start_x {
                 let space_width = pending_collapsed_space_width(
@@ -10570,9 +10588,11 @@ impl Flow {
                 )?;
                 self.x += space_width;
                 consumed_space = true;
+                consumed_space_justify_allowed = self.pending_space_justify_allowed;
             }
             self.pending_space = false;
             self.pending_space_width = None;
+            self.pending_space_justify_allowed = false;
         }
 
         let [_, _, _, border_left] = style.border.used_widths();
@@ -10586,7 +10606,7 @@ impl Flow {
                 LineBreakCause::SoftWrap,
             );
         } else if consumed_space {
-            self.note_justify_opportunity();
+            self.note_justify_opportunity(consumed_space_justify_allowed);
         }
 
         let fragment_origin_x = self.x + style.margin_left;
@@ -10634,8 +10654,10 @@ impl Flow {
         self.x += context.right_edge_advance();
     }
 
-    fn note_justify_opportunity(&mut self) {
-        if (self.text_align == TextAlign::Justify || self.text_align_last == TextAlignLast::Justify)
+    fn note_justify_opportunity(&mut self, space_justify_allowed: bool) {
+        if space_justify_allowed
+            && (self.text_align == TextAlign::Justify
+                || self.text_align_last == TextAlignLast::Justify)
             && self.text_justify_allowed
             && self.flex_containers.is_empty()
             && self.line_justify_eligible
@@ -14031,6 +14053,48 @@ mod tests {
                 .peak_justify_opportunity_capacity_bytes,
             output.peak_justify_opportunity_capacity_bytes
         );
+    }
+
+    #[test]
+    fn text_justify_none_disables_owned_spaces_and_keeps_last_line_alignment() {
+        let document = parse(
+            "<div id='disabled-soft' style='width:44px;text-align:justify;text-justify:none'>aa bb cc</div><div id='inter-word-soft' style='width:44px;text-align:justify;text-justify:inter-word'>aa bb cc</div><div id='disabled-final' style='width:80px;text-align:left;text-align-last:justify;text-justify:none'>aa bb cc</div><div id='disabled-forced' style='width:80px;text-align:left;text-align-last:justify;text-justify:none'>aa bb<br>cc</div><div id='mixed' style='width:68px;text-align:left;text-align-last:justify;text-justify:none'><span style='text-justify:none'>aa </span><span style='text-justify:auto'>bb cc</span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let output =
+            layout_document(&document, &styles, Size::new(100.0, 300.0), &FixedMeasurer).unwrap();
+        let text_position = |container: &str, value: &str| {
+            let container_node = node_with_id(&document, container);
+            output
+                .text
+                .iter()
+                .find_map(|fragment| {
+                    let mut ancestor = document.node(fragment.node).and_then(|node| node.parent());
+                    while let Some(node) = ancestor {
+                        if node == container_node {
+                            let source = output.text_sources.source(fragment.source)?;
+                            let start = fragment.range.start as usize;
+                            let end = start + fragment.range.len as usize;
+                            if source.get(start..end) == Some(value) {
+                                return Some((fragment.rect.origin.x, fragment.rect.origin.y));
+                            }
+                        }
+                        ancestor = document.node(node).and_then(|node| node.parent());
+                    }
+                    None
+                })
+                .unwrap_or_else(|| panic!("missing {value:?} text in {container:?}"))
+        };
+
+        assert_eq!(text_position("disabled-soft", "bb").0, 24.0);
+        assert_eq!(text_position("inter-word-soft", "bb").0, 28.0);
+        assert_eq!(text_position("disabled-final", "aa").0, 8.0);
+        assert_eq!(text_position("disabled-forced", "aa").0, 20.0);
+        assert_eq!(text_position("disabled-forced", "bb").0, 44.0);
+        assert_eq!(text_position("mixed", "aa").0, 0.0);
+        assert_eq!(text_position("mixed", "bb").0, 24.0);
+        assert_eq!(text_position("mixed", "cc").0, 52.0);
     }
 
     #[test]

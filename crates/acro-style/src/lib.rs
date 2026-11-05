@@ -782,6 +782,14 @@ pub enum TextAlignLast {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TextJustify {
+    #[default]
+    Auto,
+    None,
+    InterWord,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WhiteSpace {
     #[default]
     Normal,
@@ -1323,6 +1331,7 @@ impl Default for ViewportOverflow {
 pub struct StyleTree {
     styles: Vec<ComputedStyle>,
     text_transform_overrides: Vec<TextTransformOverride>,
+    text_justify_overrides: Vec<TextJustifyOverride>,
     cjk_line_break_writing_systems: Vec<NodeId>,
     hyphens_none: Vec<NodeId>,
     has_lowercase_text_transform: bool,
@@ -1339,6 +1348,12 @@ pub struct StyleTree {
 struct TextTransformOverride {
     node: NodeId,
     components: TextTransformComponents,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct TextJustifyOverride {
+    node: NodeId,
+    value: TextJustify,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1378,6 +1393,8 @@ pub struct StyleMemoryStats {
     pub record_buffer_capacity_bytes: usize,
     pub text_transform_override_count: usize,
     pub text_transform_override_buffer_capacity_bytes: usize,
+    pub text_justify_override_count: usize,
+    pub text_justify_override_buffer_capacity_bytes: usize,
     pub placeholder_color_count: usize,
     pub placeholder_color_buffer_capacity_bytes: usize,
     pub placeholder_decoration_count: usize,
@@ -1399,6 +1416,7 @@ impl StyleMemoryStats {
     pub fn accounted_bytes(self) -> usize {
         self.record_buffer_capacity_bytes
             .saturating_add(self.text_transform_override_buffer_capacity_bytes)
+            .saturating_add(self.text_justify_override_buffer_capacity_bytes)
             .saturating_add(self.placeholder_color_buffer_capacity_bytes)
             .saturating_add(self.placeholder_decoration_buffer_capacity_bytes)
             .saturating_add(self.scrollbar_override_buffer_capacity_bytes)
@@ -1433,6 +1451,11 @@ impl StyleTree {
                 .text_transform_overrides
                 .capacity()
                 .saturating_mul(std::mem::size_of::<TextTransformOverride>()),
+            text_justify_override_count: self.text_justify_overrides.len(),
+            text_justify_override_buffer_capacity_bytes: self
+                .text_justify_overrides
+                .capacity()
+                .saturating_mul(std::mem::size_of::<TextJustifyOverride>()),
             cjk_line_break_writing_system_count: self.cjk_line_break_writing_systems.len(),
             cjk_line_break_writing_system_buffer_capacity_bytes: self
                 .cjk_line_break_writing_systems
@@ -1514,6 +1537,16 @@ impl StyleTree {
                 || TextTransformComponents::from_legacy(self.get(node).text_transform),
                 |value| value.components,
             )
+    }
+
+    /// Returns the supported inherited justification mode for a node.
+    #[must_use]
+    pub fn text_justify(&self, node: NodeId) -> TextJustify {
+        self.text_justify_overrides
+            .binary_search_by_key(&node.index(), |value| value.node.index())
+            .ok()
+            .and_then(|index| self.text_justify_overrides.get(index).copied())
+            .map_or(TextJustify::Auto, |value| value.value)
     }
 
     /// Returns whether a visible text node needs adjacent-text Final_Sigma context.
@@ -1949,6 +1982,7 @@ struct StyleTraversalFrame {
     node_id: NodeId,
     inherited: ComputedStyle,
     inherited_hyphens: Hyphens,
+    inherited_text_justify: TextJustify,
     inherited_text_transform_components: TextTransformComponents,
     inherited_cjk_line_break_writing_system: bool,
     hidden_by_ancestor: bool,
@@ -1965,6 +1999,7 @@ fn compute_styles_with_resolver(
 ) -> StyleTree {
     let mut styles = vec![ComputedStyle::default(); resolver_document.len()];
     let mut hyphens_none = Vec::new();
+    let mut text_justify_overrides = Vec::new();
     let mut text_transform_overrides = Vec::new();
     let mut cjk_line_break_writing_systems = Vec::new();
     let mut has_lowercase_text_transform = false;
@@ -1987,6 +2022,7 @@ fn compute_styles_with_resolver(
         node_id: resolver_document.root(),
         inherited: root_style,
         inherited_hyphens: Hyphens::Manual,
+        inherited_text_justify: TextJustify::Auto,
         inherited_text_transform_components: TextTransformComponents::default(),
         inherited_cjk_line_break_writing_system: false,
         hidden_by_ancestor: false,
@@ -1998,6 +2034,7 @@ fn compute_styles_with_resolver(
         node_id,
         inherited,
         inherited_hyphens,
+        inherited_text_justify,
         inherited_text_transform_components,
         inherited_cjk_line_break_writing_system,
         hidden_by_ancestor,
@@ -2009,6 +2046,7 @@ fn compute_styles_with_resolver(
             continue;
         };
         let mut computed_hyphens = inherited_hyphens;
+        let mut computed_text_justify = inherited_text_justify;
         let mut computed_text_transform_components = inherited_text_transform_components;
         let cjk_line_break_writing_system = match node.kind() {
             NodeKind::Element(element) => element
@@ -2100,6 +2138,7 @@ fn compute_styles_with_resolver(
                 apply_sorted_candidates(
                     &mut computed,
                     &mut computed_hyphens,
+                    &mut computed_text_justify,
                     &mut computed_text_transform_components,
                     InheritedValueBasis {
                         font_size: inherited.font_size,
@@ -2110,6 +2149,7 @@ fn compute_styles_with_resolver(
                         italic: inherited.italic,
                         line_break: inherited.line_break,
                         hyphens: inherited_hyphens,
+                        text_justify: inherited_text_justify,
                         text_transform: inherited.text_transform,
                         text_transform_components: inherited_text_transform_components,
                         display: if has_element_parent {
@@ -2233,9 +2273,11 @@ fn compute_styles_with_resolver(
                         let mut placeholder_text_transform_components =
                             computed_text_transform_components;
                         let mut placeholder_hyphens = computed_hyphens;
+                        let mut placeholder_text_justify = computed_text_justify;
                         apply_sorted_candidates(
                             &mut placeholder,
                             &mut placeholder_hyphens,
+                            &mut placeholder_text_justify,
                             &mut placeholder_text_transform_components,
                             InheritedValueBasis {
                                 font_size: computed.font_size,
@@ -2246,6 +2288,7 @@ fn compute_styles_with_resolver(
                                 italic: computed.italic,
                                 line_break: computed.line_break,
                                 hyphens: computed_hyphens,
+                                text_justify: computed_text_justify,
                                 text_transform: computed.text_transform,
                                 text_transform_components: computed_text_transform_components,
                                 display: computed.display,
@@ -2296,6 +2339,12 @@ fn compute_styles_with_resolver(
         if computed_hyphens == Hyphens::None {
             hyphens_none.push(node_id);
         }
+        if computed_text_justify != TextJustify::Auto {
+            text_justify_overrides.push(TextJustifyOverride {
+                node: node_id,
+                value: computed_text_justify,
+            });
+        }
         if hidden {
             computed.display = Display::None;
         }
@@ -2323,6 +2372,7 @@ fn compute_styles_with_resolver(
                 node_id: next,
                 inherited,
                 inherited_hyphens,
+                inherited_text_justify,
                 inherited_text_transform_components,
                 inherited_cjk_line_break_writing_system,
                 hidden_by_ancestor,
@@ -2335,6 +2385,7 @@ fn compute_styles_with_resolver(
                 node_id: child,
                 inherited: computed,
                 inherited_hyphens: computed_hyphens,
+                inherited_text_justify: computed_text_justify,
                 inherited_text_transform_components: computed_text_transform_components,
                 inherited_cjk_line_break_writing_system: cjk_line_break_writing_system,
                 hidden_by_ancestor: hidden,
@@ -2346,6 +2397,7 @@ fn compute_styles_with_resolver(
 
     absolute_inset_overrides.sort_unstable_by_key(|inset| inset.node.index());
     text_transform_overrides.sort_unstable_by_key(|value| value.node.index());
+    text_justify_overrides.sort_unstable_by_key(|value| value.node.index());
     cjk_line_break_writing_systems.sort_unstable_by_key(|node| node.index());
     hyphens_none.sort_unstable_by_key(|node| node.index());
     sanitize_absolute_positions(
@@ -2360,6 +2412,7 @@ fn compute_styles_with_resolver(
     StyleTree {
         styles,
         text_transform_overrides,
+        text_justify_overrides,
         cjk_line_break_writing_systems,
         hyphens_none,
         has_lowercase_text_transform,
@@ -2868,6 +2921,7 @@ struct InheritedValueBasis {
     italic: bool,
     line_break: LineBreak,
     hyphens: Hyphens,
+    text_justify: TextJustify,
     text_transform: TextTransform,
     text_transform_components: TextTransformComponents,
     display: Display,
@@ -2886,6 +2940,7 @@ struct InheritedValueBasis {
 fn apply_sorted_candidates(
     style: &mut ComputedStyle,
     hyphens: &mut Hyphens,
+    text_justify: &mut TextJustify,
     text_transform_components: &mut TextTransformComponents,
     inherited_values: InheritedValueBasis,
     candidates: &mut [CascadeCandidate],
@@ -2917,6 +2972,7 @@ fn apply_sorted_candidates(
         apply_property(
             style,
             hyphens,
+            text_justify,
             text_transform_components,
             inherited_values,
             candidate.property,
@@ -3395,6 +3451,7 @@ fn append_matching_rule_candidates(
 fn apply_property(
     style: &mut ComputedStyle,
     hyphens: &mut Hyphens,
+    text_justify: &mut TextJustify,
     text_transform_components: &mut TextTransformComponents,
     inherited_values: InheritedValueBasis,
     property: css::Property,
@@ -3763,6 +3820,8 @@ fn apply_property(
         Property::LineBreakInherit => style.line_break = inherited_values.line_break,
         Property::Hyphens(value) => *hyphens = value,
         Property::HyphensInherit => *hyphens = inherited_values.hyphens,
+        Property::TextJustify(value) => *text_justify = value,
+        Property::TextJustifyInherit => *text_justify = inherited_values.text_justify,
         Property::VerticalAlign(value) => style.vertical_align = value,
         Property::Position(value) => style.position = value,
         Property::Left(value) => {
@@ -4269,7 +4328,7 @@ mod tests {
         ObjectFit, ObjectPosition, OutlineStyle, Overflow, OverflowWrap, OverscrollBehavior,
         OverscrollBehaviorAxes, PointerEvents, Position, RadiusPair, ScrollbarColor,
         ScrollbarStyle, ScrollbarWidth, StyleInteractionState, TabSize, TextAlign, TextAlignLast,
-        TextDecorationLine, TextDecorationStyle, TextTransform, TextTransformCase,
+        TextDecorationLine, TextDecorationStyle, TextJustify, TextTransform, TextTransformCase,
         TextTransformComponents, UserSelect, VerticalAlign, Visibility, WhiteSpace, WordBreak,
         author_styles, compute_styles, compute_styles_with_hover_target,
         compute_styles_with_interaction_state, compute_styles_with_linked_stylesheets,
@@ -9992,6 +10051,44 @@ mod tests {
         assert!(memory.hyphens_none_count >= 5);
         assert!(memory.hyphens_none_buffer_capacity_bytes >= std::mem::size_of::<NodeId>());
         assert!(memory.accounted_bytes() >= memory.hyphens_none_buffer_capacity_bytes);
+    }
+
+    #[test]
+    fn text_justify_values_inherit_with_sparse_node_overrides() {
+        let document = parse(
+            "<style>#outer { text-justify: none; } #inter-word { text-justify: inter-word; }</style><div id='outer'><span id='inherited'>a b</span><span id='explicit-inherit' style='text-justify:inherit'>a b</span><span id='unset' style='text-justify:unset'>a b</span><span id='auto' style='text-justify:auto'>a b</span><span id='inter-word'>a b</span><span id='initial' style='text-justify:initial'>a b</span><span id='unsupported' style='text-justify:inter-character'>a b</span></div><p id='default'>a b</p>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let style_for = |target: &str| styles.text_justify(node_with_id(&document, target));
+
+        assert_eq!(style_for("outer"), TextJustify::None);
+        assert_eq!(style_for("inherited"), TextJustify::None);
+        assert_eq!(
+            styles.text_justify(
+                document
+                    .node(node_with_id(&document, "inherited"))
+                    .unwrap()
+                    .first_child()
+                    .unwrap()
+            ),
+            TextJustify::None
+        );
+        assert_eq!(style_for("explicit-inherit"), TextJustify::None);
+        assert_eq!(style_for("unset"), TextJustify::None);
+        assert_eq!(style_for("auto"), TextJustify::Auto);
+        assert_eq!(style_for("inter-word"), TextJustify::InterWord);
+        assert_eq!(style_for("initial"), TextJustify::Auto);
+        assert_eq!(style_for("unsupported"), TextJustify::None);
+        assert_eq!(style_for("default"), TextJustify::Auto);
+
+        let memory = styles.memory_stats();
+        assert!(memory.text_justify_override_count >= 5);
+        assert!(
+            memory.text_justify_override_buffer_capacity_bytes
+                >= std::mem::size_of::<super::TextJustifyOverride>()
+        );
+        assert!(memory.accounted_bytes() >= memory.text_justify_override_buffer_capacity_bytes);
     }
 
     #[test]
