@@ -18,6 +18,52 @@ Read this with three things in mind:
   replays the engine commits, so the hashes differ on this branch; the commit messages are the same
   except where the pull request description says otherwise.
 
+## PR #19 review handover — 2026-11-06 (supersedes older priorities for review fixes)
+
+Review scope: first-party engine code, heap and VM limits, regex execution, weak-reference internals,
+the benchmark harness, test coverage and the staged switching contract. The vendored QuickJS-NG
+source was not exhaustively audited. This review was performed through the GitHub source connector;
+**no Rust toolchain is installed in the review environment**, so the following commits are
+*uncompiled and untested there*. Do not treat their tests as passing until run locally.
+
+Focused commits pushed to the existing PR branch, in order:
+
+- `46977cf`: enforce the public source byte cap for dynamically generated `eval` and
+  `Function` source, including regression tests and recovery after exhaustion.
+- `56b1e76`: bound RegExp pattern-parser nesting (groups, lookarounds and Unicode-set classes)
+  to 128 levels to avoid native-stack exhaustion; add deep-input tests.
+- `973bebb`: read the private FinalizationRegistry cell-array length in O(1), rather than
+  copying every earlier cell on every registration; test repeated registration and removal.
+
+**Next agent — execute in order, without starting a new PR:**
+
+1. Check out `acro-ecma/engine-2026-11` and preserve unrelated changes. Verify all three
+   commits with `cargo fmt -p acro-ecma -- --check`,
+   `cargo test -p acro-ecma`, and
+   `cargo clippy -p acro-ecma --all-targets -- -D warnings`. Repair any failures
+   as small isolated commits. This is the immediate stop reason for the present review.
+2. Run the pinned six-subset Test262 regression gate with the existing ledger, plus complete
+   `test/built-ins/RegExp`, `test/built-ins/FinalizationRegistry` and
+   `test/language` comparisons. Record before/after totals and any new mismatch.
+3. **Correctness/availability blocker:** `regexp.rs::Compiled::exec` and recursive matcher
+   backtracking have no VM tick/deadline/cross-thread cancellation checks while a match is
+   in progress. An exponential pattern can monopolize the execution thread. Design a
+   bounded, periodically checked work budget tied to VM interrupts. On exhaustion, report
+   a failure or interruption explicitly; never silently return a false match. Add adversarial
+   regex tests for both timeout and ordinary long linear matches.
+4. **Semantics/memory blocker:** `weak_refs.rs` deliberately retains WeakRef and
+   FinalizationRegistry targets strongly and never dispatches cleanup callbacks. Passing
+   synchronous Test262 cases is not evidence of real weak-reference behavior. Implement
+   actual weak edges, GC clearing, job scheduling and observable callback semantics before
+   claiming a production-compatible substitute.
+5. Finish the documented module loader, direct-eval lexical scope, explicit resource-management
+   syntax, missing built-ins and language/RegExp gaps. Repeat the full oracle parity gate,
+   throughput gate (1.3x geometric mean, no workload below 1.0x), peak RSS/heap and p99
+   latency measurements, fault injection, fuzzing and relevant browser tests.
+6. Keep `acro-script` on QuickJS-NG until all switching gates pass. No hosted CI, new PR,
+   or unrelated workspace changes without user authorization. Commit one concern at a
+   time; always leave the next handover with measurements and why any work stopped.
+
 ## Newest handover for `acro-ecma/engine-2026-11` — 2026-11-05, after the third handover
 
 This section supersedes the one below it. Full QuickJS-NG substitution is still not reached: the language gap, the RegExp gap, the unmeasured throughput, peak heap and fuzzing gates, and the switch of `acro-script` all remain.
