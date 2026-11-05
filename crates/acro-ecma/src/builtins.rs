@@ -4082,7 +4082,7 @@ fn array_splice(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
         _ => integer_arg(vm, args, 1)?.clamp(0.0, (length - start) as f64) as u64,
     };
     let item_count = items.len() as u64;
-    if length - delete_count + item_count > MAX_SAFE_INTEGER_LENGTH as u64 {
+    if length - delete_count + item_count > MAX_SAFE_INTEGER_LENGTH {
         return Err(vm.throw_error(
             ErrorKind::Type,
             "Array length exceeds the safe integer limit",
@@ -4241,13 +4241,14 @@ fn array_to_spliced(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
         1 => total - start,
         _ => integer_arg(vm, args, 1)?.clamp(0.0, (total - start) as f64) as usize,
     };
-    if total - skip + items.len() > MAX_SAFE_INTEGER_LENGTH {
+    let output_length = ((total - skip) as u64).saturating_add(items.len() as u64);
+    if output_length > MAX_SAFE_INTEGER_LENGTH {
         return Err(vm.throw_error(
             ErrorKind::Type,
             "Array length exceeds the safe integer limit",
         ));
     }
-    array_create_length(vm, (total - skip + items.len()) as u64)?;
+    array_create_length(vm, output_length)?;
     let mut values = Vec::new();
     let mut work = Work::new();
     for index in 0..start {
@@ -5770,19 +5771,19 @@ pub(crate) fn set_length(vm: &mut Vm, target: Value, length: u64) -> VmResult<()
 }
 
 /// The largest length an array-like object can have, 2^53 - 1.
-const MAX_SAFE_INTEGER_LENGTH: usize = 9_007_199_254_740_991;
+const MAX_SAFE_INTEGER_LENGTH: u64 = 9_007_199_254_740_991;
 
 /// The length of `object` before `added` elements are appended. The result must stay within the
 /// safe integer range, which is a TypeError.
 fn length_before_append(vm: &mut Vm, object: Value, added: usize) -> VmResult<u64> {
-    let length = array_like_length(vm, object)?;
-    if length + added > MAX_SAFE_INTEGER_LENGTH {
+    let length = array_like_length(vm, object)? as u64;
+    if length.saturating_add(added as u64) > MAX_SAFE_INTEGER_LENGTH {
         return Err(vm.throw_error(
             ErrorKind::Type,
             "Array length exceeds the safe integer limit",
         ));
     }
-    Ok(length as u64)
+    Ok(length)
 }
 
 /// Whether assigning `length` on `target` fails: an Array with a read-only length, or any object
@@ -7110,7 +7111,7 @@ fn dispatch_native(
                     continue;
                 }
                 let length = array_like_length(vm, item)?;
-                if (count as usize).saturating_add(length) > MAX_SAFE_INTEGER_LENGTH {
+                if count.saturating_add(length as u64) > MAX_SAFE_INTEGER_LENGTH {
                     return Err(vm.throw_error(
                         ErrorKind::Type,
                         "Array length exceeds the safe integer limit",
