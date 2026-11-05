@@ -5909,3 +5909,27 @@ fn iterator_helpers_keep_their_reason_when_the_close_throws() {
         "a,0,0,TypeError,RangeError"
     );
 }
+
+#[test]
+fn disposable_stack_disposes_in_reverse_and_combines_errors_in_suppressed_error() {
+    assert_eq!(
+        text(
+            "var log = []; var s = new DisposableStack(); s.defer(function () { log.push('d1'); }); s.defer(function () { log.push('d2'); }); s.dispose(); log.push(s.disposed); var t = new DisposableStack(); t.defer(function () { throw 'first'; }); t.defer(function () { throw 'second'; }); var caught; try { t.dispose(); } catch (e) { caught = e; } log.push([caught.constructor.name, caught.error, caught.suppressed].join(',')); log.join(' ');"
+        ),
+        "d2 d1 true SuppressedError,first,second"
+    );
+}
+
+#[test]
+fn async_disposable_stack_awaits_each_entry_in_reverse() {
+    let mut runtime = runtime();
+    runtime
+        .eval(
+            "var out = []; var a = new AsyncDisposableStack(); a.defer(function () { out.push('x'); }); a.use(null); a.disposeAsync().then(function () { out.push('done'); });",
+        )
+        .expect("schedule");
+    assert_eq!(
+        runtime.eval("out.join()").expect("read"),
+        Completion::String("x,done".into())
+    );
+}

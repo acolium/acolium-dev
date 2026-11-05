@@ -534,9 +534,26 @@ pub(crate) enum Native {
     IteratorConcat,
     IteratorZip,
     IteratorZipKeyed,
+    DisposableStackCtor,
+    DisposableStackUse,
+    DisposableStackAdopt,
+    DisposableStackDefer,
+    DisposableStackDispose,
+    DisposableStackMove,
+    DisposableStackDisposed,
+    SuppressedErrorCtor,
+    AsyncDisposableStackCtor,
+    AsyncDisposableStackUse,
+    AsyncDisposableStackAdopt,
+    AsyncDisposableStackDefer,
+    AsyncDisposableStackDisposeAsync,
+    AsyncDisposableStackMove,
+    AsyncDisposableStackDisposed,
+    AsyncDisposeFulfilled,
+    AsyncDisposeRejected,
 }
 
-const ALL: [Native; 521] = [
+const ALL: [Native; 538] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1058,6 +1075,23 @@ const ALL: [Native; 521] = [
     Native::IteratorConcat,
     Native::IteratorZip,
     Native::IteratorZipKeyed,
+    Native::DisposableStackCtor,
+    Native::DisposableStackUse,
+    Native::DisposableStackAdopt,
+    Native::DisposableStackDefer,
+    Native::DisposableStackDispose,
+    Native::DisposableStackMove,
+    Native::DisposableStackDisposed,
+    Native::SuppressedErrorCtor,
+    Native::AsyncDisposableStackCtor,
+    Native::AsyncDisposableStackUse,
+    Native::AsyncDisposableStackAdopt,
+    Native::AsyncDisposableStackDefer,
+    Native::AsyncDisposableStackDisposeAsync,
+    Native::AsyncDisposableStackMove,
+    Native::AsyncDisposableStackDisposed,
+    Native::AsyncDisposeFulfilled,
+    Native::AsyncDisposeRejected,
 ];
 
 const _: () = {
@@ -1577,6 +1611,21 @@ pub(crate) fn native_length(native: Native) -> u8 {
         Native::FunctionHasInstance => 1,
         Native::IteratorConcat | Native::IteratorCtor | Native::IteratorToArray => 0,
         Native::IteratorZip | Native::IteratorZipKeyed => 1,
+        Native::DisposableStackCtor
+        | Native::DisposableStackDispose
+        | Native::DisposableStackMove
+        | Native::DisposableStackDisposed => 0,
+        Native::DisposableStackUse | Native::DisposableStackDefer => 1,
+        Native::DisposableStackAdopt => 2,
+        Native::SuppressedErrorCtor => 3,
+        Native::AsyncDisposableStackCtor
+        | Native::AsyncDisposableStackDisposeAsync
+        | Native::AsyncDisposableStackMove
+        | Native::AsyncDisposableStackDisposed => 0,
+        Native::AsyncDisposableStackUse | Native::AsyncDisposableStackDefer => 1,
+        Native::AsyncDisposableStackAdopt => 2,
+        Native::AsyncDisposeFulfilled => 1,
+        Native::AsyncDisposeRejected => 2,
         Native::PromiseAnyRejectElement => 1,
     }
 }
@@ -1779,6 +1828,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     let eval_error_proto = b.object(error_proto)?;
     let uri_error_proto = b.object(error_proto)?;
     let aggregate_error_proto = b.object(error_proto)?;
+    let suppressed_error_proto = b.object(error_proto)?;
     let number_proto = b.heap.alloc_object(
         Value::object(object_proto),
         Kind::wrapper(Value::number(0.0)),
@@ -2316,6 +2366,102 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
             ATTR_ACCESSOR | ATTR_CONFIGURABLE,
         )?;
     }
+    // Explicit resource management: DisposableStack and the methods of its prototype.
+    let disposable_stack_proto = b.object(object_proto)?;
+    b.constructor(
+        global,
+        "DisposableStack",
+        Native::DisposableStackCtor,
+        disposable_stack_proto,
+    )?;
+    b.method(
+        disposable_stack_proto,
+        "adopt",
+        Native::DisposableStackAdopt,
+    )?;
+    b.method(
+        disposable_stack_proto,
+        "defer",
+        Native::DisposableStackDefer,
+    )?;
+    b.method(disposable_stack_proto, "use", Native::DisposableStackUse)?;
+    b.method(disposable_stack_proto, "move", Native::DisposableStackMove)?;
+    let dispose = b.method(
+        disposable_stack_proto,
+        "dispose",
+        Native::DisposableStackDispose,
+    )?;
+    b.heap.add_property_with(
+        disposable_stack_proto,
+        names::DISPOSE,
+        Value::object(dispose),
+        ATTR_WRITABLE | ATTR_CONFIGURABLE,
+    )?;
+    b.accessor(
+        disposable_stack_proto,
+        "disposed",
+        Native::DisposableStackDisposed,
+        None,
+    )?;
+    let tag = b.string("DisposableStack")?;
+    b.heap.add_property_with(
+        disposable_stack_proto,
+        names::TO_STRING_TAG,
+        tag,
+        ATTR_CONFIGURABLE,
+    )?;
+    // AsyncDisposableStack: the same shape, with disposeAsync and Symbol.asyncDispose.
+    let async_disposable_stack_proto = b.object(object_proto)?;
+    b.constructor(
+        global,
+        "AsyncDisposableStack",
+        Native::AsyncDisposableStackCtor,
+        async_disposable_stack_proto,
+    )?;
+    b.method(
+        async_disposable_stack_proto,
+        "adopt",
+        Native::AsyncDisposableStackAdopt,
+    )?;
+    b.method(
+        async_disposable_stack_proto,
+        "defer",
+        Native::AsyncDisposableStackDefer,
+    )?;
+    b.method(
+        async_disposable_stack_proto,
+        "use",
+        Native::AsyncDisposableStackUse,
+    )?;
+    b.method(
+        async_disposable_stack_proto,
+        "move",
+        Native::AsyncDisposableStackMove,
+    )?;
+    let dispose_async = b.method(
+        async_disposable_stack_proto,
+        "disposeAsync",
+        Native::AsyncDisposableStackDisposeAsync,
+    )?;
+    b.heap.add_property_with(
+        async_disposable_stack_proto,
+        names::ASYNC_DISPOSE,
+        Value::object(dispose_async),
+        ATTR_WRITABLE | ATTR_CONFIGURABLE,
+    )?;
+    b.accessor(
+        async_disposable_stack_proto,
+        "disposed",
+        Native::AsyncDisposableStackDisposed,
+        None,
+    )?;
+    let async_tag = b.string("AsyncDisposableStack")?;
+    b.heap.add_property_with(
+        async_disposable_stack_proto,
+        names::TO_STRING_TAG,
+        async_tag,
+        ATTR_CONFIGURABLE,
+    )?;
     let function_ctor = b.constructor(global, "Function", Native::FunctionCtor, function_proto)?;
     // %GeneratorFunction% and %AsyncFunction% are reached through their prototypes, not globals.
     for (native, name, proto) in [
@@ -2416,6 +2562,11 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
             "AggregateError",
             Native::AggregateErrorCtor,
             aggregate_error_proto,
+        ),
+        (
+            "SuppressedError",
+            Native::SuppressedErrorCtor,
+            suppressed_error_proto,
         ),
     ] {
         let constructor = b.constructor(global, name, id, proto)?;
@@ -3126,6 +3277,9 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         eval_error_proto,
         uri_error_proto,
         aggregate_error_proto,
+        suppressed_error_proto,
+        disposable_stack_proto,
+        async_disposable_stack_proto,
         weak_ref_proto,
         finalization_registry_proto,
         shared_array_buffer_proto,
@@ -5680,6 +5834,9 @@ fn is_constructible(native: Native) -> bool {
         Native::ObjectCtor
             | Native::IteratorCtor
             | Native::AggregateErrorCtor
+            | Native::SuppressedErrorCtor
+            | Native::DisposableStackCtor
+            | Native::AsyncDisposableStackCtor
             | Native::WeakRefCtor
             | Native::FinalizationRegistryCtor
             | Native::SharedArrayBufferCtor
@@ -7699,6 +7856,50 @@ fn dispatch_native(
         Native::IteratorConcat => crate::iterator_helpers::concat(vm, args),
         Native::IteratorZip => crate::iterator_helpers::zip(vm, args, false),
         Native::IteratorZipKeyed => crate::iterator_helpers::zip(vm, args, true),
+        Native::DisposableStackCtor => {
+            crate::disposable::constructor(vm, construct, crate::disposable::SYNC)
+        }
+        Native::DisposableStackUse => {
+            crate::disposable::use_value(vm, this, args, crate::disposable::SYNC)
+        }
+        Native::DisposableStackAdopt => {
+            crate::disposable::adopt(vm, this, args, crate::disposable::SYNC)
+        }
+        Native::DisposableStackDefer => {
+            crate::disposable::defer(vm, this, args, crate::disposable::SYNC)
+        }
+        Native::DisposableStackDispose => crate::disposable::dispose(vm, this),
+        Native::DisposableStackMove => {
+            crate::disposable::move_stack(vm, this, crate::disposable::SYNC)
+        }
+        Native::DisposableStackDisposed => {
+            crate::disposable::disposed(vm, this, crate::disposable::SYNC)
+        }
+        Native::AsyncDisposableStackCtor => {
+            crate::disposable::constructor(vm, construct, crate::disposable::ASYNC)
+        }
+        Native::AsyncDisposableStackUse => {
+            crate::disposable::use_value(vm, this, args, crate::disposable::ASYNC)
+        }
+        Native::AsyncDisposableStackAdopt => {
+            crate::disposable::adopt(vm, this, args, crate::disposable::ASYNC)
+        }
+        Native::AsyncDisposableStackDefer => {
+            crate::disposable::defer(vm, this, args, crate::disposable::ASYNC)
+        }
+        Native::AsyncDisposableStackDisposeAsync => crate::disposable::dispose_async(vm, this),
+        Native::AsyncDisposableStackMove => {
+            crate::disposable::move_stack(vm, this, crate::disposable::ASYNC)
+        }
+        Native::AsyncDisposableStackDisposed => {
+            crate::disposable::disposed(vm, this, crate::disposable::ASYNC)
+        }
+        Native::AsyncDisposeFulfilled => crate::disposable::async_dispose_fulfilled(vm, args),
+        Native::AsyncDisposeRejected => crate::disposable::async_dispose_rejected(vm, args),
+        Native::SuppressedErrorCtor => {
+            let new_target = vm.native_new_target;
+            crate::disposable::suppressed_error_ctor(vm, args, new_target)
+        }
         Native::IteratorCtorGet => crate::iterator_helpers::constructor_get(vm),
         Native::IteratorCtorSet => {
             crate::iterator_helpers::constructor_set(vm, this, arg(args, 0))?;
