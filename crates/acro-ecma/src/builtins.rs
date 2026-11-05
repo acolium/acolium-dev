@@ -530,9 +530,10 @@ pub(crate) enum Native {
     PromiseAny,
     PromiseAnyRejectElement,
     ThrowTypeError,
+    FunctionHasInstance,
 }
 
-const ALL: [Native; 517] = [
+const ALL: [Native; 518] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1050,6 +1051,7 @@ const ALL: [Native; 517] = [
     Native::PromiseAny,
     Native::PromiseAnyRejectElement,
     Native::ThrowTypeError,
+    Native::FunctionHasInstance,
 ];
 
 const _: () = {
@@ -1568,6 +1570,7 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::PromiseThrower
         | Native::ThrowTypeError => 0,
         Native::PromiseCapabilityExecutor => 2,
+        Native::FunctionHasInstance => 1,
         Native::PromiseAnyRejectElement => 1,
     }
 }
@@ -2278,6 +2281,14 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(function_proto, "apply", Native::FunctionApply)?;
     b.method(function_proto, "bind", Native::FunctionBind)?;
     // %ThrowTypeError%: one function, shared by the restricted `caller` and `arguments` accessors.
+    let has_instance = b.native(Native::FunctionHasInstance)?;
+    b.function_properties(has_instance, "[Symbol.hasInstance]", 1)?;
+    b.heap.add_property_with(
+        function_proto,
+        names::HAS_INSTANCE,
+        Value::object(has_instance),
+        0,
+    )?;
     let thrower = b.native(Native::ThrowTypeError)?;
     b.function_properties(thrower, "", 0)?;
     for name in ["caller", "arguments"] {
@@ -7048,6 +7059,9 @@ fn dispatch_native(
             crate::promise::element(vm, args, crate::promise::Element::AnyRejected)
         }
         Native::PromiseCapabilityExecutor => crate::promise::capability_executor(vm, args),
+        Native::FunctionHasInstance => vm
+            .ordinary_has_instance(this, arg(args, 0))
+            .map(Value::bool),
         Native::ThrowTypeError => Err(vm.throw_error(
             ErrorKind::Type,
             "'caller', 'callee', and 'arguments' properties may not be accessed",

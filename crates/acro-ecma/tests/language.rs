@@ -5869,3 +5869,13 @@ fn bound_functions_take_their_length_and_name_from_the_target() {
         "0 | Infinity | 3 | 0 | [bound ] | bound u | name-throws x | caller TypeError | arguments-set TypeError | length,name"
     );
 }
+
+#[test]
+fn instanceof_consults_symbol_has_instance_and_the_intrinsic_is_ordinary() {
+    assert_eq!(
+        text(
+            "var out = []; function F() {} out.push(new F() instanceof F); out.push(({}) instanceof F); var B = F.bind(null); out.push(new F() instanceof B); var custom = { [Symbol.hasInstance](v) { return v === 1; } }; out.push(1 instanceof custom, 2 instanceof custom); out.push(typeof Function.prototype[Symbol.hasInstance]); var d = Object.getOwnPropertyDescriptor(Function.prototype, Symbol.hasInstance); out.push(d.writable, d.enumerable, d.configurable, Function.prototype[Symbol.hasInstance].name, Function.prototype[Symbol.hasInstance].length); out.push(Function.prototype[Symbol.hasInstance].call({}, 1)); try { ({}) instanceof {}; } catch (e) { out.push(e.constructor.name); } try { 1 instanceof { [Symbol.hasInstance]: 3 }; } catch (e) { out.push(e.constructor.name); } out.join(' ');"
+        ),
+        "true false true true false function false false false [Symbol.hasInstance] 1 false TypeError TypeError"
+    );
+}

@@ -646,12 +646,54 @@ impl Vm {
         Ok(false)
     }
 
+    /// InstanceofOperator: the constructor's `Symbol.hasInstance` when it defines one, and
+    /// OrdinaryHasInstance otherwise. The intrinsic `Function.prototype[Symbol.hasInstance]` is
+    /// taken without the call, since it does the same work.
     pub fn instance_of(&mut self, value: Value, constructor: Value) -> VmResult<Value> {
+        if constructor.as_object().is_none() {
+            return Err(self.throw_error(
+                ErrorKind::Type,
+                "Right-hand side of 'instanceof' is not callable",
+            ));
+        }
+        let handler = self.get_named_uncached(constructor, names::HAS_INSTANCE)?;
+        if !handler.is_nullish()
+            && !crate::builtins::is_native_value(
+                self,
+                handler,
+                crate::builtins::Native::FunctionHasInstance,
+            )
+        {
+            if !self.is_callable(handler) {
+                return Err(self.throw_error(ErrorKind::Type, "Symbol.hasInstance is not callable"));
+            }
+            let result = self.call_value(handler, constructor, &[value])?;
+            return Ok(Value::bool(self.to_boolean(result)?));
+        }
         if !self.is_callable(constructor) {
             return Err(self.throw_error(
                 ErrorKind::Type,
                 "Right-hand side of 'instanceof' is not callable",
             ));
+        }
+        Ok(Value::bool(self.ordinary_has_instance(constructor, value)?))
+    }
+
+    /// OrdinaryHasInstance: whether the `prototype` of `constructor` is on the prototype chain of
+    /// `value`. A bound function defers to its target.
+    pub(crate) fn ordinary_has_instance(
+        &mut self,
+        constructor: Value,
+        value: Value,
+    ) -> VmResult<bool> {
+        if !self.is_callable(constructor) {
+            return Ok(false);
+        }
+        if let Some(object) = constructor.as_object() {
+            if let Kind::Bound { data } = self.heap.object(object)?.kind {
+                let (target, _, _) = self.bound_parts(data)?;
+                return Ok(self.instance_of(value, target)? == Value::TRUE);
+            }
         }
         let proto = self.get_named_uncached(constructor, names::PROTOTYPE)?;
         let Some(proto) = proto.as_object() else {
@@ -661,15 +703,15 @@ impl Vm {
             ));
         };
         let Some(object) = value.as_object() else {
-            return Ok(Value::FALSE);
+            return Ok(false);
         };
         let mut current = self.heap.object(object)?.proto;
         for _ in 0..MAX_PROTO_DEPTH {
             let Some(next) = current.as_object() else {
-                return Ok(Value::FALSE);
+                return Ok(false);
             };
             if next == proto {
-                return Ok(Value::TRUE);
+                return Ok(true);
             }
             current = self.heap.object(next)?.proto;
         }
