@@ -4,6 +4,10 @@
 
 The static HTTPS page worker also supports bounded disclosure interaction: the first direct `summary` child of each `details` element can be focused and toggled by primary pointer, Enter or Space. Closed content is omitted from layout, paint and hit testing, while scripts and inline handlers remain inert. See [external details disclosure evidence](external-details-disclosure.md).
 
+## Current-source UI automation observation — 2026-11-05
+
+The ad-hoc preview bundle built from source head 0d70ead7a82b06da39df4cb4a17440d6de970e45 opened to the local fixture. CUA showed the rendered document; its accessibility tree exposed only the host window and menu. Simulated Shift+Tab focused the text input. The direct text-entry action did not change its value, while paste inserted “UI probe”; Tab followed by Return activated Reset and restored “Acrolium input”. A pointer click returned -10005 noWindowsAvailable. These observations cover the automation surface only; physical pointer/keyboard delivery, outbound copy, IME and VoiceOver remain unverified. See [native accessibility evidence](native-accessibility.md).
+
 Run the opt-in macOS example with:
 
 ```sh
