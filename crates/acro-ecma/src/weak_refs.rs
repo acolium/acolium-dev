@@ -129,7 +129,7 @@ pub(crate) fn registry_register(vm: &mut Vm, this: Value, args: &[Value]) -> VmR
 
 /// FinalizationRegistry.prototype.unregister: removes every cell registered with the token.
 pub(crate) fn registry_unregister(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
-    let (object, cells) = registry_cells(vm, this, "FinalizationRegistry.prototype.unregister")?;
+    let (_, cells) = registry_cells(vm, this, "FinalizationRegistry.prototype.unregister")?;
     let token = arg(args, 0);
     if !can_be_held(vm, token) {
         return Err(vm.throw_error(
@@ -137,23 +137,31 @@ pub(crate) fn registry_unregister(vm: &mut Vm, this: Value, args: &[Value]) -> V
             "FinalizationRegistry.prototype.unregister: unregister token cannot be held weakly",
         ));
     }
-    let values = vm.array_values(Value::object(cells))?;
-    let kept = new_array(vm)?;
+    // The private cells array is a sequence of triples. Compact it in place: the read
+    // cursor is never behind the write cursor, and neither property gets exposed to JS.
+    // The old path copied every cell and allocated a second heap array even if no token
+    // matched, adding O(N) peak temporary memory for every unregister.
+    let record = *vm.heap.object(cells)?;
+    let length = Heap::element_len(&record);
+    let mut write = 0u32;
     let mut removed = false;
-    let mut index = 0_u32;
-    for cell in values.chunks(3) {
-        if cell.get(2) == Some(&token) {
+    for read in (0..length).step_by(3) {
+        let target = vm.heap.element(&record, read)?.unwrap_or(Value::UNDEFINED);
+        let held = vm.heap.element(&record, read + 1)?.unwrap_or(Value::UNDEFINED);
+        let registered = vm.heap.element(&record, read + 2)?.unwrap_or(Value::UNDEFINED);
+        if registered == token {
             removed = true;
             continue;
         }
-        for &value in cell {
-            store_element(vm, kept, index, value)?;
-            index += 1;
+        if write != read {
+            vm.heap.set_element(cells, write, target)?;
+            vm.heap.set_element(cells, write + 1, held)?;
+            vm.heap.set_element(cells, write + 2, registered)?;
         }
+        write += 3;
     }
-    let record = *vm.heap.object(object)?;
-    if let Some((slot, _)) = vm.heap.own_property(&record, names::REGISTRY_CELLS) {
-        vm.heap.set_slot_value(object, slot, Value::object(kept))?;
+    if removed {
+        vm.heap.truncate_elements(cells, write)?;
     }
     Ok(Value::bool(removed))
 }

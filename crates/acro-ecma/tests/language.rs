@@ -6675,3 +6675,14 @@ fn bigint_primitive_completion_preserves_type_and_decimal_value() {
     );
     assert_eq!(runtime.eval("0n").expect("zero BigInt").to_js_string(), "0");
 }
+
+#[test]
+fn finalization_registry_unregister_compacts_interleaved_tokens() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval("var a = {}, b = {}, f = new FinalizationRegistry(function () {}); f.register({}, 1, a); f.register({}, 2, b); f.register({}, 3, a); [f.unregister(a), f.unregister(a), f.unregister(b), f.unregister(b)].join(',')")
+            .expect("unregister with interleaved tokens"),
+        Completion::String("true,false,true,false".into())
+    );
+}
