@@ -68,3 +68,14 @@ The running `Acrolium Preview` window exposed the document `RootWebArea`, checkb
 - Native AX `SetValue` changed the text field to “Native AX verification”. `End` plus keyboard text entry appended `!`. A final `SetValue` restored the original “AX replacement value”. The final full tree confirmed the checkbox, selected radio, input value and textarea contents were restored.
 
 This verifies simulated native pointer, keyboard, and accessibility actions through this packaged macOS preview. It does not establish physical-device input or VoiceOver behavior. Outbound clipboard, IME/composition, and Windows/Linux acceptance remain unavailable or unverified. No performance benchmark was run and no performance claim is made.
+
+## Current CUA recheck — 2026-11-05
+
+The current desktop inventory listed `Acrolium Preview` as running. Looking it up by display name failed; binding by bundle ID `dev.acrolium.preview` succeeded and exposed the document `RootWebArea`, checkbox, radio buttons, editable text input and textarea. This recheck used the already-running packaged preview; it did not rebuild the app. Existing packaging evidence identifies that bundle as source commit `347998124dabea7a57f22c2e3dddf2aa91899104`. Commits after that source commit changed tests or documentation only; the current uncommitted `text-justify` work was not in the bundle.
+
+- Coordinate click `[18, 520]` changed the checkbox from on to off; a second click restored it.
+- Clicking the first radio and pressing `Right` restored the original second-radio selection.
+- AX `SetValue` changed the text input to “Native AX value”; `End` plus keyboard typing appended “ keyboard”. The value was restored to “AX replacement value”.
+- AX `SetValue` changed the textarea to two probe lines. The original “AX first row” and “AX second row” values were restored. The final full accessibility tree confirmed the original checkbox, selected radio, text input and textarea values.
+
+These are simulated CUA pointer, keyboard and accessibility actions, not physical-device or VoiceOver acceptance. The tree is flat and does not establish complete ARIA mapping, accessible-name computation, hierarchy or text selection. Physical pointer/keyboard, VoiceOver, outbound clipboard, IME/composition, and Windows/Linux acceptance remain unverified. No accessibility performance benchmark was run, and no performance claim is made.
