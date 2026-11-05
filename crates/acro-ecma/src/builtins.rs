@@ -532,9 +532,11 @@ pub(crate) enum Native {
     ThrowTypeError,
     FunctionHasInstance,
     IteratorConcat,
+    IteratorZip,
+    IteratorZipKeyed,
 }
 
-const ALL: [Native; 519] = [
+const ALL: [Native; 521] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1054,6 +1056,8 @@ const ALL: [Native; 519] = [
     Native::ThrowTypeError,
     Native::FunctionHasInstance,
     Native::IteratorConcat,
+    Native::IteratorZip,
+    Native::IteratorZipKeyed,
 ];
 
 const _: () = {
@@ -1574,6 +1578,7 @@ pub(crate) fn native_length(native: Native) -> u8 {
         Native::PromiseCapabilityExecutor => 2,
         Native::FunctionHasInstance => 1,
         Native::IteratorConcat => 0,
+        Native::IteratorZip | Native::IteratorZipKeyed => 1,
         Native::PromiseAnyRejectElement => 1,
     }
 }
@@ -1867,6 +1872,8 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.define_with(iterator_ctor, "prototype", Value::object(iterator_proto), 0)?;
     b.method(iterator_ctor, "from", Native::IteratorFrom)?;
     b.method(iterator_ctor, "concat", Native::IteratorConcat)?;
+    b.method(iterator_ctor, "zip", Native::IteratorZip)?;
+    b.method(iterator_ctor, "zipKeyed", Native::IteratorZipKeyed)?;
     b.accessor_under(
         iterator_proto,
         names::CONSTRUCTOR,
@@ -7692,6 +7699,8 @@ fn dispatch_native(
         Native::IteratorCtor => crate::iterator_helpers::constructor(vm, construct),
         Native::IteratorFrom => crate::iterator_helpers::from(vm, args),
         Native::IteratorConcat => crate::iterator_helpers::concat(vm, args),
+        Native::IteratorZip => crate::iterator_helpers::zip(vm, args, false),
+        Native::IteratorZipKeyed => crate::iterator_helpers::zip(vm, args, true),
         Native::IteratorCtorGet => crate::iterator_helpers::constructor_get(vm),
         Native::IteratorCtorSet => {
             crate::iterator_helpers::constructor_set(vm, this, arg(args, 0))?;

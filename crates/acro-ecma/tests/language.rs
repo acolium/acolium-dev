@@ -5889,3 +5889,13 @@ fn iterator_concat_yields_each_iterable_in_turn() {
         "1,2,3 | 0,concat | TypeError"
     );
 }
+
+#[test]
+fn iterator_zip_and_zip_keyed_take_values_in_step() {
+    assert_eq!(
+        text(
+            "var out = []; out.push(Iterator.zip([[1, 2], [3, 4, 5]]).toArray().map(function (x) { return x.join(','); }).join(';')); out.push(Iterator.zip([[1], [2, 3]], { mode: 'longest' }).toArray().map(function (x) { return String(x); }).join(';')); out.push(Iterator.zipKeyed({ a: [1], b: [2, 3] }).toArray().map(function (o) { return o.a + ':' + o.b; }).join()); try { Iterator.zip([[1], [2, 3]], { mode: 'strict' }).toArray(); } catch (e) { out.push(e.constructor.name); } out.join(' | ');"
+        ),
+        "1,3;2,4 | 1,2;,3 | 1:2 | TypeError"
+    );
+}

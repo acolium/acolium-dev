@@ -8,6 +8,7 @@
 use crate::builtins::{arg, iter_result, new_array, own_descriptor, store_element};
 use crate::heap::{ATTR_DEFAULT, Kind, names};
 use crate::ops::Key;
+use crate::string::JsStr;
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Vm, VmResult};
 
@@ -298,6 +299,398 @@ pub(crate) fn concat(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     make_object(vm, proto, record)
 }
 
+// Iterator.zip and Iterator.zipKeyed.
+
+const ZIP: f64 = 8.0;
+const SHORTEST: f64 = 0.0;
+const LONGEST: f64 = 1.0;
+const STRICT: f64 = 2.0;
+
+/// The zip state, kept in the record's CALLBACK slot. It holds the mode, the count of iterators,
+/// the padding (an iterator for `zip`, or an array of values for `zipKeyed`), the padding
+/// iterator's next method and its done flag, and the keys (an array for `zipKeyed`, otherwise
+/// undefined). Each iterator follows, as its iterator, its next method and a done flag.
+const Z_MODE: u32 = 0;
+const Z_COUNT: u32 = 1;
+const Z_PADDING: u32 = 2;
+const Z_KEYS: u32 = 3;
+const Z_BASE: u32 = 4;
+
+/// Closes an iterator for an abrupt completion: its return method runs and its errors are ignored.
+fn close_ignoring(vm: &mut Vm, iterator: Value) {
+    if let Ok(Some(method)) = return_method(vm, iterator) {
+        let _ = vm.call_value(method, iterator, &[]);
+    }
+}
+
+/// Closes the open iterators of a zip for an abrupt completion, and returns `error` rethrown. Its
+/// value is kept first, because a close may throw and replace it.
+fn abort_zip(vm: &mut Vm, state: ObjRef, count: u32, error: Exn) -> Exn {
+    let reason = match vm.thrown_value(error) {
+        Ok(reason) => reason,
+        Err(other) => return other,
+    };
+    for index in (0..count).rev() {
+        let base = Z_BASE + 3 * index;
+        if let Ok(done) = slot(vm, state, base + 2) {
+            if done != Value::TRUE {
+                let _ = set_slot(vm, state, base + 2, Value::TRUE);
+                if let Ok(iterator) = slot(vm, state, base) {
+                    close_ignoring(vm, iterator);
+                }
+            }
+        }
+    }
+    vm.throw_value(reason)
+}
+
+/// Closes the open iterators of a zip in reverse order. The first error from a close propagates,
+/// and the closes after it ignore their errors, as IteratorCloseAll does.
+fn close_zip(vm: &mut Vm, state: ObjRef, count: u32) -> VmResult<()> {
+    let mut failure: Option<Value> = None;
+    for index in (0..count).rev() {
+        let base = Z_BASE + 3 * index;
+        if slot(vm, state, base + 2)? == Value::TRUE {
+            continue;
+        }
+        set_slot(vm, state, base + 2, Value::TRUE)?;
+        let iterator = slot(vm, state, base)?;
+        if failure.is_some() {
+            close_ignoring(vm, iterator);
+        } else if let Err(error) = close_normal(vm, iterator) {
+            failure = Some(vm.thrown_value(error)?);
+        }
+    }
+    match failure {
+        Some(reason) => Err(vm.throw_value(reason)),
+        None => Ok(()),
+    }
+}
+
+/// The mode and the padding option of a zip call. The mode must be one of the three names, and a
+/// String object is not one of them. The padding is read only in `longest` mode.
+fn zip_options(vm: &mut Vm, options: Value) -> VmResult<(f64, Value)> {
+    if options.is_undefined() {
+        return Ok((SHORTEST, Value::UNDEFINED));
+    }
+    if options.as_object().is_none() {
+        return Err(vm.throw_error(ErrorKind::Type, "Iterator.zip options is not an object"));
+    }
+    let mode_name = vm.heap.intern_str("mode")?;
+    let value = vm.get_named_uncached(options, mode_name)?;
+    let mode = if value.is_undefined() {
+        SHORTEST
+    } else {
+        let name = match value.as_string() {
+            Some(text) => vm.heap.string(text)?.clone(),
+            None => JsStr::from_str_lossless(""),
+        };
+        if name == JsStr::from_str_lossless("shortest") {
+            SHORTEST
+        } else if name == JsStr::from_str_lossless("longest") {
+            LONGEST
+        } else if name == JsStr::from_str_lossless("strict") {
+            STRICT
+        } else {
+            return Err(vm.throw_error(
+                ErrorKind::Type,
+                "Iterator.zip mode is not shortest, longest or strict",
+            ));
+        }
+    };
+    let padding = if mode == LONGEST {
+        let padding_name = vm.heap.intern_str("padding")?;
+        let padding = vm.get_named_uncached(options, padding_name)?;
+        if !padding.is_undefined() && padding.as_object().is_none() {
+            return Err(vm.throw_error(ErrorKind::Type, "Iterator.zip padding is not an object"));
+        }
+        padding
+    } else {
+        Value::UNDEFINED
+    };
+    Ok((mode, padding))
+}
+
+/// Opens each iterable of `zip`, flattened to an iterator and its next method.
+fn open_zip(vm: &mut Vm, iterables: Value, opened: &mut Vec<(Value, Value)>) -> VmResult<()> {
+    let outer = vm.get_iterator(iterables)?;
+    let outer_next = next_method(vm, outer)?;
+    while let Some(element) = step_value(vm, outer, outer_next)? {
+        match flattenable(vm, element, false) {
+            Ok(pair) => opened.push(pair),
+            Err(error) => {
+                // The opened iterators close first, then the iterables' iterator.
+                let reason = vm.thrown_value(error)?;
+                for (iterator, _) in opened.iter().rev() {
+                    close_ignoring(vm, *iterator);
+                }
+                opened.clear();
+                close_ignoring(vm, outer);
+                return Err(vm.throw_value(reason));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Opens each enumerable own property of `zipKeyed`'s iterables that has a value, and records its key.
+fn open_keyed(
+    vm: &mut Vm,
+    source: ObjRef,
+    opened: &mut Vec<(Value, Value)>,
+    keys: &mut Vec<Value>,
+) -> VmResult<()> {
+    for key in vm.own_keys(source)? {
+        let enumerable = match own_descriptor(vm, source, key)? {
+            Some(descriptor) => descriptor.enumerable == Some(true),
+            None => false,
+        };
+        if !enumerable {
+            continue;
+        }
+        let value = vm.get_by_key(Value::object(source), key)?;
+        if value.is_undefined() {
+            continue;
+        }
+        opened.push(flattenable(vm, value, false)?);
+        keys.push(crate::builtins::key_value(vm, key)?);
+    }
+    Ok(())
+}
+
+/// Opens the iterables, then reads the padding in `longest` mode: an iterator for `zip`, or the
+/// padding value of each key for `zipKeyed`. It returns the padding and the padding's next method.
+fn open_all(
+    vm: &mut Vm,
+    source: ObjRef,
+    keyed: bool,
+    mode: f64,
+    padding_option: Value,
+    opened: &mut Vec<(Value, Value)>,
+    keys: &mut Vec<Value>,
+) -> VmResult<(Value, Value)> {
+    if keyed {
+        open_keyed(vm, source, opened, keys)?;
+    } else {
+        open_zip(vm, Value::object(source), opened)?;
+    }
+    if mode != LONGEST || padding_option.is_undefined() {
+        return Ok((Value::UNDEFINED, Value::UNDEFINED));
+    }
+    if keyed {
+        let values = new_array(vm)?;
+        for (index, key) in keys.iter().enumerate() {
+            let key = vm.property_key(*key, true)?;
+            let value = vm.get_by_key(padding_option, key)?;
+            store_element(vm, values, index as u32, value)?;
+        }
+        return Ok((Value::object(values), Value::UNDEFINED));
+    }
+    // The padding is read now, one value per iterator. An iterator that is still open after that
+    // is closed, and the values past the end of the padding are undefined.
+    let iterator = vm.get_iterator(padding_option)?;
+    let next = next_method(vm, iterator)?;
+    let values = new_array(vm)?;
+    let mut exhausted = false;
+    for index in 0..opened.len() as u32 {
+        match step_value(vm, iterator, next)? {
+            Some(value) => store_element(vm, values, index, value)?,
+            None => {
+                exhausted = true;
+                break;
+            }
+        }
+    }
+    if !exhausted {
+        close_normal(vm, iterator)?;
+    }
+    Ok((Value::object(values), Value::UNDEFINED))
+}
+
+/// Iterator.zip(iterables, options) and Iterator.zipKeyed(iterables, options): an iterator of one
+/// value per iterable, or of one value per key.
+pub(crate) fn zip(vm: &mut Vm, args: &[Value], keyed: bool) -> VmResult<Value> {
+    let Some(source) = arg(args, 0).as_object() else {
+        return Err(vm.throw_error(ErrorKind::Type, "Iterator.zip argument is not an object"));
+    };
+    let (mode, padding_option) = zip_options(vm, arg(args, 1))?;
+    let mut opened = Vec::new();
+    let mut keys = Vec::new();
+    let padding = match open_all(
+        vm,
+        source,
+        keyed,
+        mode,
+        padding_option,
+        &mut opened,
+        &mut keys,
+    ) {
+        Ok(padding) => padding,
+        Err(error) => {
+            let reason = vm.thrown_value(error)?;
+            for (iterator, _) in opened.iter().rev() {
+                close_ignoring(vm, *iterator);
+            }
+            return Err(vm.throw_value(reason));
+        }
+    };
+    let state = new_array(vm)?;
+    set_slot(vm, state, Z_MODE, Value::number(mode))?;
+    set_slot(vm, state, Z_COUNT, Value::number(opened.len() as f64))?;
+    for (index, &(iterator, next)) in opened.iter().enumerate() {
+        let base = Z_BASE + 3 * index as u32;
+        set_slot(vm, state, base, iterator)?;
+        set_slot(vm, state, base + 1, next)?;
+        set_slot(vm, state, base + 2, Value::FALSE)?;
+    }
+    set_slot(vm, state, Z_PADDING, padding.0)?;
+    if keyed {
+        let key_array = new_array(vm)?;
+        for (index, key) in keys.into_iter().enumerate() {
+            store_element(vm, key_array, index as u32, key)?;
+        }
+        set_slot(vm, state, Z_KEYS, Value::object(key_array))?;
+    }
+    let record = new_record(vm, Value::UNDEFINED, Value::UNDEFINED)?;
+    set_slot(vm, record, KIND, Value::number(ZIP))?;
+    set_slot(vm, record, CALLBACK, Value::object(state))?;
+    let proto = vm.realm.iterator_helper_proto;
+    make_object(vm, proto, record)
+}
+
+/// The padding value of a zip iterator's `index`, which is read when that iterator is done in
+/// `longest` mode. The padding values were read when the zip was made.
+fn zip_padding(vm: &mut Vm, state: ObjRef, index: u32) -> VmResult<Value> {
+    match slot(vm, state, Z_PADDING)?.as_object() {
+        Some(values) => slot(vm, values, index),
+        None => Ok(Value::UNDEFINED),
+    }
+}
+
+/// The error of a strict zip whose iterators do not finish together. The open iterators close.
+fn strict_mismatch(vm: &mut Vm, state: ObjRef, count: u32) -> Exn {
+    let error = vm.throw_error(
+        ErrorKind::Type,
+        "Iterator.zip strict iterators finish at different times",
+    );
+    abort_zip(vm, state, count, error)
+}
+
+/// A strict zip whose first iterator is done: every other iterator must be done too, or it is an
+/// error. Each is stepped once to check.
+fn strict_rest(vm: &mut Vm, state: ObjRef, count: u32) -> VmResult<()> {
+    for index in 1..count {
+        let base = Z_BASE + 3 * index;
+        let iterator = slot(vm, state, base)?;
+        let next = slot(vm, state, base + 1)?;
+        match step_value(vm, iterator, next) {
+            Ok(None) => set_slot(vm, state, base + 2, Value::TRUE)?,
+            Ok(Some(_)) => return Err(strict_mismatch(vm, state, count)),
+            Err(error) => {
+                set_slot(vm, state, base + 2, Value::TRUE)?;
+                return Err(abort_zip(vm, state, count, error));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The result of one zip step: an array of the values, or an object keyed by the zipKeyed keys.
+fn build_zip_result(vm: &mut Vm, state: ObjRef, values: Vec<Value>) -> VmResult<Value> {
+    let keys = slot(vm, state, Z_KEYS)?;
+    let Some(keys) = keys.as_object() else {
+        let array = new_array(vm)?;
+        for (position, value) in values.into_iter().enumerate() {
+            store_element(vm, array, position as u32, value)?;
+        }
+        return Ok(Value::object(array));
+    };
+    let object = vm.heap.alloc_object(Value::NULL, Kind::Ordinary)?;
+    for (position, value) in values.into_iter().enumerate() {
+        let key = slot(vm, keys, position as u32)?;
+        match vm.property_key(key, true)? {
+            Key::Index(index) => {
+                vm.heap.set_element(object, index, value)?;
+            }
+            Key::Atom(atom) => {
+                vm.heap
+                    .add_property_with(object, atom, value, ATTR_DEFAULT)?;
+            }
+            Key::Absent => {}
+        }
+    }
+    Ok(Value::object(object))
+}
+
+/// The next value of a zip. Its mode decides when the walk ends: `shortest` stops at the first
+/// done iterator, `longest` pads each done iterator until all are done, and `strict` requires all
+/// to finish together.
+fn zip_step(vm: &mut Vm, record: ObjRef) -> VmResult<Option<Value>> {
+    let state = slot(vm, record, CALLBACK)?
+        .as_object()
+        .ok_or(Exn::Internal("zip state"))?;
+    let mode = number_slot(vm, state, Z_MODE)?;
+    let count = number_slot(vm, state, Z_COUNT)? as u32;
+    if count == 0 {
+        return Ok(None);
+    }
+    let mut values = Vec::with_capacity(count as usize);
+    let mut produced = false;
+    for index in 0..count {
+        let base = Z_BASE + 3 * index;
+        if slot(vm, state, base + 2)? == Value::TRUE {
+            match zip_padding(vm, state, index) {
+                Ok(padding) => values.push(padding),
+                Err(error) => return Err(abort_zip(vm, state, count, error)),
+            }
+            continue;
+        }
+        let iterator = slot(vm, state, base)?;
+        let next = slot(vm, state, base + 1)?;
+        match step_value(vm, iterator, next) {
+            Ok(Some(value)) => {
+                produced = true;
+                values.push(value);
+            }
+            Ok(None) => {
+                set_slot(vm, state, base + 2, Value::TRUE)?;
+                if mode == SHORTEST {
+                    close_zip(vm, state, count)?;
+                    return Ok(None);
+                }
+                if mode == STRICT {
+                    if index != 0 {
+                        return Err(strict_mismatch(vm, state, count));
+                    }
+                    strict_rest(vm, state, count)?;
+                    return Ok(None);
+                }
+                match zip_padding(vm, state, index) {
+                    Ok(padding) => values.push(padding),
+                    Err(error) => return Err(abort_zip(vm, state, count, error)),
+                }
+            }
+            Err(error) => {
+                set_slot(vm, state, base + 2, Value::TRUE)?;
+                return Err(abort_zip(vm, state, count, error));
+            }
+        }
+    }
+    if mode == LONGEST && !produced {
+        return Ok(None);
+    }
+    build_zip_result(vm, state, values).map(Some)
+}
+
+/// Closes a zip for return: its open iterators in reverse order.
+fn close_zip_helper(vm: &mut Vm, record: ObjRef) -> VmResult<()> {
+    let state = slot(vm, record, CALLBACK)?
+        .as_object()
+        .ok_or(Exn::Internal("zip state"))?;
+    let count = number_slot(vm, state, Z_COUNT)? as u32;
+    close_zip(vm, state, count)
+}
+
 /// The next value of a concat iterator. Each item's iterator is opened when the walk reaches it,
 /// and an error from an iterator propagates without closing the others.
 fn concat_step(vm: &mut Vm, record: ObjRef) -> VmResult<Option<Value>> {
@@ -402,6 +795,9 @@ fn helper_step(vm: &mut Vm, record: ObjRef) -> VmResult<Option<Value>> {
     if kind == WINDOWS {
         return window_step(vm, record, iterator, next);
     }
+    if kind == ZIP {
+        return zip_step(vm, record);
+    }
     if kind == CONCAT {
         return concat_step(vm, record);
     }
@@ -483,9 +879,14 @@ pub(crate) fn helper_return(vm: &mut Vm, this: Value) -> VmResult<Value> {
     let suspended = state == STATE_YIELD;
     let closing = if suspended { STATE_RUNNING } else { STATE_DONE };
     set_slot(vm, record, STATE, Value::number(closing))?;
+    let zip = number_slot(vm, record, KIND)? == ZIP;
     let iterator = slot(vm, record, ITERATOR)?;
     let inner = slot(vm, record, INNER)?;
-    let closed = close_helper(vm, iterator, inner);
+    let closed = if zip {
+        close_zip_helper(vm, record)
+    } else {
+        close_helper(vm, iterator, inner)
+    };
     set_slot(vm, record, STATE, Value::number(STATE_DONE))?;
     closed?;
     iter_result(vm, Value::UNDEFINED, true)
