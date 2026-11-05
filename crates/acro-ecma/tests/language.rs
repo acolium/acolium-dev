@@ -5733,3 +5733,42 @@ fn atomics_operations_wrap_to_the_element_and_wait_throws_on_this_thread() {
         "[object Atomics],3,4"
     );
 }
+
+#[test]
+fn promise_statics_and_combinators_use_the_receiver_as_the_capability_constructor() {
+    let mut runtime = runtime();
+    runtime
+        .eval(
+            r#"var log = [];
+Promise.any([Promise.reject('a'), Promise.resolve('b'), 'c']).then(function (v) { log.push('any ' + v); });
+Promise.any([Promise.reject('x'), Promise.reject('y')]).catch(function (e) {
+  log.push('agg ' + (e instanceof AggregateError) + ' ' + e.errors.join(',') + ' ' + Object.prototype.hasOwnProperty.call(e, 'message') + ' ' + Object.keys(e).length);
+});
+Promise.any([]).catch(function (e) { log.push('empty ' + e.errors.length); });
+class Sub extends Promise {}
+Sub.all([1]).then(function (v) { log.push('sub-all ' + v.join(',')); });
+log.push('sub-resolve ' + (Sub.resolve(3) instanceof Sub) + ' ' + (Sub.resolve(3) instanceof Promise));
+var sp = Sub.resolve(4);
+log.push('same ' + (Promise.resolve.call(Sub, sp) === sp) + ' ' + (Promise.resolve.call(Promise, sp) === sp));
+log.push('all-species ' + (Sub.all([]) instanceof Sub) + ' ' + (new Sub(function (r) { r(1); }) instanceof Sub));
+try { Promise.all.call(1, []); } catch (e) { log.push('non-ctor ' + e.constructor.name); }
+try { Promise.resolve.call(1, 2); } catch (e) { log.push('resolve-nonobj ' + e.constructor.name); }
+function Twice(executor) { executor(function () {}, function () {}); executor(function () {}, function () {}); }
+try { Promise.resolve.call(Twice, 1); } catch (e) { log.push('twice ' + e.constructor.name); }
+var closed = 0;
+var iterable = { [Symbol.iterator]() { return { next() { return { value: 1, done: false }; }, return() { closed++; return {}; } }; } };
+function C(executor) { return new Promise(executor); }
+C.resolve = function () { throw 'boom'; };
+C.all = Promise.all;
+C.all(iterable).catch(function (e) { log.push('closed ' + closed + ' ' + e); });
+Promise.reject.call(Promise, 'r').catch(function (e) { log.push('rej ' + e); });
+Promise.resolve.call(Sub, 5).then(function (v) { log.push('res ' + v); });"#,
+        )
+        .expect("schedule");
+    assert_eq!(
+        runtime.eval("log.join(' | ')").expect("read"),
+        Completion::String(
+            "sub-resolve true true | same true false | all-species true true | non-ctor TypeError | resolve-nonobj TypeError | twice TypeError | empty 0 | closed 1 boom | rej r | res 5 | any b | agg true x,y false 0 | sub-all 1".into()
+        )
+    );
+}

@@ -526,9 +526,12 @@ pub(crate) enum Native {
     AtomicsNotify,
     AtomicsXor,
     AtomicsPause,
+    PromiseCapabilityExecutor,
+    PromiseAny,
+    PromiseAnyRejectElement,
 }
 
-const ALL: [Native; 513] = [
+const ALL: [Native; 516] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1042,6 +1045,9 @@ const ALL: [Native; 513] = [
     Native::AtomicsNotify,
     Native::AtomicsXor,
     Native::AtomicsPause,
+    Native::PromiseCapabilityExecutor,
+    Native::PromiseAny,
+    Native::PromiseAnyRejectElement,
 ];
 
 const _: () = {
@@ -1495,6 +1501,7 @@ fn native_length(native: Native) -> u8 {
         | Native::AsyncFromSyncThrow
         | Native::AsyncFromSyncUnwrap
         | Native::PromiseAll
+        | Native::PromiseAny
         | Native::PromiseRace
         | Native::PromiseAllSettled
         | Native::PromiseAllElement
@@ -1557,6 +1564,8 @@ fn native_length(native: Native) -> u8 {
         Native::AtomicsIsLockFree => 1,
         Native::AtomicsLoad => 2,
         Native::AtomicsPause => 0,
+        Native::PromiseCapabilityExecutor => 2,
+        Native::PromiseAnyRejectElement => 1,
     }
 }
 
@@ -1982,6 +1991,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(promise_ctor, "all", Native::PromiseAll)?;
     b.method(promise_ctor, "race", Native::PromiseRace)?;
     b.method(promise_ctor, "allSettled", Native::PromiseAllSettled)?;
+    b.method(promise_ctor, "any", Native::PromiseAny)?;
     b.method(promise_proto, "then", Native::PromiseThen)?;
     b.method(promise_proto, "catch", Native::PromiseCatch)?;
     b.method(promise_proto, "finally", Native::PromiseFinally)?;
@@ -5558,7 +5568,12 @@ pub(crate) fn array_like_length(vm: &mut Vm, receiver: Value) -> VmResult<usize>
 
 /// An error object of `proto`, with `message` when it is given, and a `cause` when the options
 /// object has one, as the `cause` option of the constructors requires.
-fn create_error(vm: &mut Vm, proto: ObjRef, message: Value, options: Value) -> VmResult<Value> {
+pub(crate) fn create_error(
+    vm: &mut Vm,
+    proto: ObjRef,
+    message: Value,
+    options: Value,
+) -> VmResult<Value> {
     let error = vm.heap.alloc_object(Value::object(proto), Kind::Error)?;
     if !message.is_undefined() {
         let message = vm.coerce_string_value(message)?;
@@ -6930,10 +6945,8 @@ fn dispatch_native(
         Native::PromiseThen => crate::promise::then(vm, this, args),
         Native::PromiseCatch => crate::promise::catch(vm, this, args),
         Native::PromiseFinally => crate::promise::finally(vm, this, args),
-        Native::PromiseResolve => {
-            crate::promise::resolve_value(vm, arg(args, 0)).map(Value::object)
-        }
-        Native::PromiseReject => crate::promise::reject_value(vm, arg(args, 0)).map(Value::object),
+        Native::PromiseResolve => crate::promise::static_resolve(vm, this, arg(args, 0)),
+        Native::PromiseReject => crate::promise::static_reject(vm, this, arg(args, 0)),
         Native::PromiseResolveFunction => crate::promise::resolving_function(vm, this, args, false),
         Native::PromiseRejectFunction => crate::promise::resolving_function(vm, this, args, true),
         Native::PromiseFinallyThen => crate::promise::finally_then(vm, args, false),
@@ -6970,6 +6983,13 @@ fn dispatch_native(
         Native::PromiseAllSettled => {
             crate::promise::combinator(vm, this, args, crate::promise::Combinator::AllSettled)
         }
+        Native::PromiseAny => {
+            crate::promise::combinator(vm, this, args, crate::promise::Combinator::Any)
+        }
+        Native::PromiseAnyRejectElement => {
+            crate::promise::element(vm, args, crate::promise::Element::AnyRejected)
+        }
+        Native::PromiseCapabilityExecutor => crate::promise::capability_executor(vm, args),
         Native::PromiseAllElement => {
             crate::promise::element(vm, args, crate::promise::Element::All)
         }

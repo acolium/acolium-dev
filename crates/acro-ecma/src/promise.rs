@@ -2,7 +2,7 @@
 //! its reactions in two private arrays; settling it queues one job per reaction.
 
 use crate::builtins::{Native, arg, new_array, store_element};
-use crate::heap::{ATTR_DEFAULT, ATTR_WRITABLE, Atom, Heap, Kind, names};
+use crate::heap::{ATTR_CONFIGURABLE, ATTR_DEFAULT, ATTR_WRITABLE, Atom, Heap, Kind, names};
 use crate::string::JsStr;
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Vm, VmResult};
@@ -316,13 +316,15 @@ fn callable_or_undefined(vm: &Vm, value: Value) -> Value {
     }
 }
 
-/// `new Promise(executor)`.
+/// `new Promise(executor)`. The promise takes its prototype from `new.target`, so a subclass's
+/// instances are subclass instances.
 pub(crate) fn constructor(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let executor = arg(args, 0);
     if !vm.is_callable(executor) {
         return Err(vm.throw_error(ErrorKind::Type, "Promise resolver is not a function"));
     }
-    let promise = vm.new_promise(vm.realm.promise_proto)?;
+    let proto = constructed_proto(vm, vm.native_new_target)?;
+    let promise = vm.new_promise(proto)?;
     let (resolve, reject) = vm.resolving_functions(promise)?;
     if let Err(error) = vm.call_value(executor, Value::UNDEFINED, &[resolve, reject]) {
         let reason = vm.thrown_value(error)?;
@@ -393,11 +395,40 @@ pub(crate) fn resolve_value(vm: &mut Vm, value: Value) -> VmResult<ObjRef> {
     Ok(promise)
 }
 
-/// Promise.reject.
-pub(crate) fn reject_value(vm: &mut Vm, reason: Value) -> VmResult<ObjRef> {
-    let promise = vm.new_promise(vm.realm.promise_proto)?;
-    vm.settle_promise(promise, REJECTED, reason)?;
-    Ok(promise)
+/// GetPrototypeFromConstructor for a promise: the `prototype` of `new_target`, or the intrinsic
+/// prototype when that is not an object.
+fn constructed_proto(vm: &mut Vm, new_target: Value) -> VmResult<ObjRef> {
+    let prototype = vm.get_named_uncached(new_target, names::PROTOTYPE)?;
+    Ok(prototype.as_object().unwrap_or(vm.realm.promise_proto))
+}
+
+/// Promise.resolve called on `this`: `value` itself when it is a promise whose constructor is
+/// `this`, and otherwise a promise from `this`'s capability, resolved with `value`.
+pub(crate) fn static_resolve(vm: &mut Vm, this: Value, value: Value) -> VmResult<Value> {
+    if this.as_object().is_none() {
+        return Err(vm.throw_error(ErrorKind::Type, "Promise.resolve called on a non-object"));
+    }
+    if let Some(object) = value.as_object() {
+        if matches!(vm.heap.object(object)?.kind, Kind::Promise { .. }) {
+            let constructor_name = vm.heap.intern_str("constructor")?;
+            if vm.get_named_uncached(value, constructor_name)? == this {
+                return Ok(value);
+            }
+        }
+    }
+    let capability = new_capability(vm, this)?;
+    vm.call_value(capability.resolve, Value::UNDEFINED, &[value])?;
+    Ok(capability.promise)
+}
+
+/// Promise.reject called on `this`: a promise from `this`'s capability, rejected with `reason`.
+pub(crate) fn static_reject(vm: &mut Vm, this: Value, reason: Value) -> VmResult<Value> {
+    if this.as_object().is_none() {
+        return Err(vm.throw_error(ErrorKind::Type, "Promise.reject called on a non-object"));
+    }
+    let capability = new_capability(vm, this)?;
+    vm.call_value(capability.reject, Value::UNDEFINED, &[reason])?;
+    Ok(capability.promise)
 }
 
 /// A resolve or reject function. Its `this` is the promise, and its first bound value is the
@@ -424,98 +455,232 @@ pub(crate) fn resolving_function(
     Ok(Value::UNDEFINED)
 }
 
-/// The combinators that iterate their argument: `all`, `race` and `allSettled`.
+/// A promise capability: the promise, and the resolve and reject functions that settle it.
+#[derive(Clone, Copy)]
+pub(crate) struct Capability {
+    pub(crate) promise: Value,
+    pub(crate) resolve: Value,
+    pub(crate) reject: Value,
+}
+
+/// The combinators that iterate their argument: `all`, `race`, `allSettled` and `any`.
 #[derive(Clone, Copy)]
 pub(crate) enum Combinator {
     All,
     Race,
     AllSettled,
+    Any,
 }
 
-/// The per-element handlers of `all` and `allSettled`.
+/// The per-element handlers of `all`, `allSettled` and `any`.
 #[derive(Clone, Copy)]
 pub(crate) enum Element {
     All,
     Fulfilled,
     Rejected,
+    AnyRejected,
 }
 
-/// Promise.all, Promise.race and Promise.allSettled. Each element is passed through `this.resolve`
-/// and then subscribed to. An abrupt step rejects the result promise.
+/// The state that every element of one combinator call shares.
+#[derive(Clone, Copy)]
+struct Run {
+    constructor: Value,
+    promise_resolve: Value,
+    kind: Combinator,
+    capability: Capability,
+    values: ObjRef,
+    remaining: ObjRef,
+}
+
+/// NewPromiseCapability(C): a promise made by `constructor`, with the resolve and reject functions
+/// that its executor received.
+pub(crate) fn new_capability(vm: &mut Vm, constructor: Value) -> VmResult<Capability> {
+    if !vm.is_constructor(constructor) {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Promise capability target is not a constructor",
+        ));
+    }
+    let slots = new_array(vm)?;
+    let executor = vm.bound_native(
+        Native::PromiseCapabilityExecutor,
+        Value::UNDEFINED,
+        &[Value::object(slots)],
+    )?;
+    let promise = vm.construct_value(constructor, &[executor])?;
+    let resolve = vm.array_entry(slots, 0)?;
+    let reject = vm.array_entry(slots, 1)?;
+    if !vm.is_callable(resolve) || !vm.is_callable(reject) {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Promise resolve or reject function is not callable",
+        ));
+    }
+    Ok(Capability {
+        promise,
+        resolve,
+        reject,
+    })
+}
+
+/// The executor of a capability. Its bound state is the slots array, which records the resolve and
+/// reject functions and refuses a second call.
+pub(crate) fn capability_executor(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    let slots = arg(args, 0)
+        .as_object()
+        .ok_or(Exn::Internal("capability slots"))?;
+    if !vm.array_entry(slots, 0)?.is_undefined() || !vm.array_entry(slots, 1)?.is_undefined() {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Promise capability executor was already called",
+        ));
+    }
+    store_element(vm, slots, 0, arg(args, 1))?;
+    store_element(vm, slots, 1, arg(args, 2))?;
+    Ok(Value::UNDEFINED)
+}
+
+/// Promise.all, Promise.race, Promise.allSettled and Promise.any. The receiver is the constructor of
+/// the result, and each element is passed through its `resolve` and then subscribed to. An abrupt
+/// step rejects the result, and an abrupt step during iteration closes the iterator first.
 pub(crate) fn combinator(
     vm: &mut Vm,
     this: Value,
     args: &[Value],
     kind: Combinator,
 ) -> VmResult<Value> {
-    let promise = vm.new_promise(vm.realm.promise_proto)?;
-    let (resolve, reject) = vm.resolving_functions(promise)?;
-    if let Err(error) = combinator_steps(vm, this, arg(args, 0), kind, resolve, reject) {
+    let capability = new_capability(vm, this)?;
+    if let Err(error) = combinator_steps(vm, this, arg(args, 0), kind, capability) {
         let reason = vm.thrown_value(error)?;
-        vm.call_value(reject, Value::UNDEFINED, &[reason])?;
+        vm.call_value(capability.reject, Value::UNDEFINED, &[reason])?;
     }
-    Ok(Value::object(promise))
+    Ok(capability.promise)
 }
 
 fn combinator_steps(
     vm: &mut Vm,
-    this: Value,
+    constructor: Value,
     iterable: Value,
     kind: Combinator,
-    resolve: Value,
-    reject: Value,
+    capability: Capability,
 ) -> VmResult<()> {
     let resolve_name = vm.heap.intern_str("resolve")?;
-    let promise_resolve = vm.get_named_uncached(this, resolve_name)?;
+    let promise_resolve = vm.get_named_uncached(constructor, resolve_name)?;
     if !vm.is_callable(promise_resolve) {
         return Err(vm.throw_error(ErrorKind::Type, "Promise resolve is not a function"));
     }
     let iterator = vm.get_iterator(iterable)?;
-    let values = new_array(vm)?;
     // The count of elements still pending, plus one until iteration ends.
     let remaining = new_array(vm)?;
     store_element(vm, remaining, 0, Value::number(1.0))?;
-    let then_name = vm.heap.intern_str("then")?;
+    let run = Run {
+        constructor,
+        promise_resolve,
+        kind,
+        capability,
+        values: new_array(vm)?,
+        remaining,
+    };
     let mut index: u32 = 0;
     while let Some(value) = vm.iterator_step(iterator)? {
-        if !matches!(kind, Combinator::Race) {
-            store_element(vm, values, index, Value::UNDEFINED)?;
+        if let Err(error) = combinator_element(vm, &run, value, index) {
+            vm.iterator_close_quietly(iterator)?;
+            return Err(error);
         }
-        let next = vm.call_value(promise_resolve, this, &[value])?;
-        let flag = new_array(vm)?;
-        store_element(vm, flag, 0, Value::FALSE)?;
-        let state = [
-            Value::object(values),
-            Value::number(f64::from(index)),
-            Value::object(remaining),
-            Value::object(flag),
-            resolve,
-        ];
-        let (on_fulfilled, on_rejected) = match kind {
-            Combinator::Race => (resolve, reject),
-            Combinator::All => {
-                count_pending(vm, remaining, 1.0)?;
-                (
-                    vm.bound_native(Native::PromiseAllElement, Value::UNDEFINED, &state)?,
-                    reject,
-                )
-            }
-            Combinator::AllSettled => {
-                count_pending(vm, remaining, 1.0)?;
-                (
-                    vm.bound_native(Native::PromiseAllSettledFulfilled, Value::UNDEFINED, &state)?,
-                    vm.bound_native(Native::PromiseAllSettledRejected, Value::UNDEFINED, &state)?,
-                )
-            }
-        };
-        let then = vm.get_named_uncached(next, then_name)?;
-        vm.call_value(then, next, &[on_fulfilled, on_rejected])?;
         index += 1;
     }
     if !matches!(kind, Combinator::Race) && count_pending(vm, remaining, -1.0)? == 0.0 {
-        vm.call_value(resolve, Value::UNDEFINED, &[Value::object(values)])?;
+        settle_combined(vm, &run)?;
     }
     Ok(())
+}
+
+/// One element of a combinator: it is passed through `promiseResolve` and subscribed to.
+fn combinator_element(vm: &mut Vm, run: &Run, value: Value, index: u32) -> VmResult<()> {
+    if !matches!(run.kind, Combinator::Race) {
+        store_element(vm, run.values, index, Value::UNDEFINED)?;
+    }
+    let next = vm.call_value(run.promise_resolve, run.constructor, &[value])?;
+    let flag = new_array(vm)?;
+    store_element(vm, flag, 0, Value::FALSE)?;
+    let shared = [
+        Value::object(run.values),
+        Value::number(f64::from(index)),
+        Value::object(run.remaining),
+        Value::object(flag),
+    ];
+    let capability = run.capability;
+    let (on_fulfilled, on_rejected) = match run.kind {
+        Combinator::Race => (capability.resolve, capability.reject),
+        Combinator::All => {
+            count_pending(vm, run.remaining, 1.0)?;
+            let state = element_state(&shared, capability.resolve);
+            (
+                vm.bound_native(Native::PromiseAllElement, Value::UNDEFINED, &state)?,
+                capability.reject,
+            )
+        }
+        Combinator::AllSettled => {
+            count_pending(vm, run.remaining, 1.0)?;
+            let state = element_state(&shared, capability.resolve);
+            (
+                vm.bound_native(Native::PromiseAllSettledFulfilled, Value::UNDEFINED, &state)?,
+                vm.bound_native(Native::PromiseAllSettledRejected, Value::UNDEFINED, &state)?,
+            )
+        }
+        Combinator::Any => {
+            count_pending(vm, run.remaining, 1.0)?;
+            let state = element_state(&shared, capability.reject);
+            (
+                capability.resolve,
+                vm.bound_native(Native::PromiseAnyRejectElement, Value::UNDEFINED, &state)?,
+            )
+        }
+    };
+    let then_name = vm.heap.intern_str("then")?;
+    let then = vm.get_named_uncached(next, then_name)?;
+    vm.call_value(then, next, &[on_fulfilled, on_rejected])?;
+    Ok(())
+}
+
+/// The bound state of an element function: the shared state, then the function that settles the
+/// result, which is `resolve` for the fulfilment side of `all` and `reject` for `any`.
+fn element_state(shared: &[Value; 4], settle: Value) -> [Value; 5] {
+    [shared[0], shared[1], shared[2], shared[3], settle]
+}
+
+/// Settles the result once every element has settled: `any` rejects with an AggregateError, and the
+/// other combinators fulfil with the values.
+fn settle_combined(vm: &mut Vm, run: &Run) -> VmResult<()> {
+    match run.kind {
+        Combinator::Any => {
+            let error = aggregate_error(vm, run.values)?;
+            vm.call_value(run.capability.reject, Value::UNDEFINED, &[error])?;
+        }
+        _ => {
+            vm.call_value(
+                run.capability.resolve,
+                Value::UNDEFINED,
+                &[Value::object(run.values)],
+            )?;
+        }
+    }
+    Ok(())
+}
+
+/// An AggregateError whose `errors` property is `errors`, as Promise.any rejects with.
+fn aggregate_error(vm: &mut Vm, errors: ObjRef) -> VmResult<Value> {
+    let proto = vm.realm.aggregate_error_proto;
+    let error = crate::builtins::create_error(vm, proto, Value::UNDEFINED, Value::UNDEFINED)?;
+    let object = error.as_object().ok_or(Exn::Internal("aggregate error"))?;
+    let key = vm.heap.intern_str("errors")?;
+    vm.heap.add_property_with(
+        object,
+        key,
+        Value::object(errors),
+        ATTR_WRITABLE | ATTR_CONFIGURABLE,
+    )?;
+    Ok(error)
 }
 
 /// Adds `delta` to the pending count in `remaining`, and returns the new count.
@@ -538,19 +703,23 @@ pub(crate) fn element(vm: &mut Vm, args: &[Value], kind: Element) -> VmResult<Va
     let flag = arg(args, 3)
         .as_object()
         .ok_or(Exn::Internal("combinator flag"))?;
-    let resolve = arg(args, 4);
+    let settle = arg(args, 4);
     if vm.array_entry(flag, 0)? == Value::TRUE {
         return Ok(Value::UNDEFINED);
     }
     store_element(vm, flag, 0, Value::TRUE)?;
     let stored = match kind {
-        Element::All => arg(args, 5),
+        Element::All | Element::AnyRejected => arg(args, 5),
         Element::Fulfilled => settled_record(vm, "fulfilled", "value", arg(args, 5))?,
         Element::Rejected => settled_record(vm, "rejected", "reason", arg(args, 5))?,
     };
     store_element(vm, values, index, stored)?;
     if count_pending(vm, remaining, -1.0)? == 0.0 {
-        vm.call_value(resolve, Value::UNDEFINED, &[Value::object(values)])?;
+        let outcome = match kind {
+            Element::AnyRejected => aggregate_error(vm, values)?,
+            _ => Value::object(values),
+        };
+        vm.call_value(settle, Value::UNDEFINED, &[outcome])?;
     }
     Ok(Value::UNDEFINED)
 }
