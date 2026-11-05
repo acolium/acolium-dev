@@ -333,12 +333,14 @@ pub enum WordBreakMode {
     BreakAll,
 }
 
-/// Whether ordinary Unicode line-break restrictions apply or every grapheme boundary is
-/// a soft-wrap opportunity.
+/// CSS line-break tailoring applied to ordinary Unicode line-break opportunities.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum LineBreakMode {
     #[default]
     Auto,
+    /// Add the bounded CSS Text Level 3 loose opportunities supported by the planner.
+    Loose,
+    /// Add a soft-wrap opportunity at every grapheme boundary.
     Anywhere,
 }
 
@@ -1413,10 +1415,15 @@ fn line_break_opportunities_for_modes(
     let mut graphemes = text.grapheme_indices(true);
     let mut previous_is_letter_unit = false;
     let mut previous_is_break_space = false;
+    let mut previous_loose_grapheme = None;
+    let adds_loose = line_break_mode == LineBreakMode::Loose && wrap_mode != TextWrapMode::NoWrap;
+    let mut added_boundary_graphemes = text.grapheme_indices(true).peekable();
+    let mut previous_added_keep_all_unit = false;
     let mut added = std::iter::from_fn(move || {
         let adds_anywhere =
             line_break_mode == LineBreakMode::Anywhere && wrap_mode != TextWrapMode::NoWrap;
         if !adds_anywhere
+            && !adds_loose
             && (wrap_mode == TextWrapMode::NoWrap || word_break_mode != WordBreakMode::BreakAll)
             && !wrap_mode.preserves_break_spaces()
         {
@@ -1427,14 +1434,33 @@ fn line_break_opportunities_for_modes(
                 .chars()
                 .next()
                 .is_some_and(is_break_all_letter_unit);
+            let is_loose_opportunity = adds_loose
+                && is_loose_line_break_boundary(
+                    previous_loose_grapheme,
+                    grapheme,
+                    word_break_mode == WordBreakMode::BreakAll && previous_is_letter_unit,
+                );
+            let suppressed_by_keep_all = is_loose_opportunity
+                && word_break_mode == WordBreakMode::KeepAll
+                && is_keep_all_boundary(
+                    text,
+                    byte_offset,
+                    &mut added_boundary_graphemes,
+                    &mut previous_added_keep_all_unit,
+                );
             let is_opportunity = byte_offset != 0
+                && !suppressed_by_keep_all
                 && (adds_anywhere
+                    || is_loose_opportunity
                     || (previous_is_letter_unit
                         && is_letter_unit
                         && word_break_mode == WordBreakMode::BreakAll)
                     || (previous_is_break_space && wrap_mode.preserves_break_spaces()));
             previous_is_letter_unit = is_letter_unit;
             previous_is_break_space = grapheme.chars().any(is_break_spaces_separator);
+            if adds_loose {
+                previous_loose_grapheme = Some(grapheme);
+            }
             if is_opportunity {
                 return Some(LineBreakOpportunity {
                     byte_offset,
@@ -1463,6 +1489,59 @@ fn line_break_opportunities_for_modes(
             (None, None) => None,
         }
     })
+}
+
+fn grapheme_line_break_class(grapheme: &str) -> Option<unicode_linebreak::BreakClass> {
+    grapheme.chars().rev().find_map(|character| {
+        let class = unicode_linebreak::break_property(character as u32);
+        (class != unicode_linebreak::BreakClass::CombiningMark).then_some(class)
+    })
+}
+
+fn is_loose_line_break_boundary(
+    previous_grapheme: Option<&str>,
+    next_grapheme: &str,
+    previous_is_break_all_letter: bool,
+) -> bool {
+    let Some(next) = next_grapheme.chars().next() else {
+        return false;
+    };
+    let next_class = unicode_linebreak::break_property(next as u32);
+    let has_loose_opportunity = matches!(
+        next_class,
+        unicode_linebreak::BreakClass::ConditionalJapaneseStarter
+            | unicode_linebreak::BreakClass::Inseparable
+    ) || matches!(
+        next,
+        '\u{2010}' | '\u{2013}' | '々' | '〻' | 'ゝ' | 'ゞ' | 'ヽ' | 'ヾ'
+    );
+    if !has_loose_opportunity {
+        return false;
+    }
+    let Some(previous_class) = previous_grapheme.and_then(grapheme_line_break_class) else {
+        return false;
+    };
+    let is_non_breaking_class = |class| {
+        matches!(
+            class,
+            unicode_linebreak::BreakClass::NonBreakingGlue
+                | unicode_linebreak::BreakClass::WordJoiner
+                | unicode_linebreak::BreakClass::ZeroWidthJoiner
+        )
+    };
+
+    if is_non_breaking_class(previous_class) || is_non_breaking_class(next_class) {
+        return false;
+    }
+
+    matches!(
+        next_class,
+        unicode_linebreak::BreakClass::ConditionalJapaneseStarter
+            | unicode_linebreak::BreakClass::Inseparable
+    ) || matches!(next, '々' | '〻' | 'ゝ' | 'ゞ' | 'ヽ' | 'ヾ')
+        || ((previous_class == unicode_linebreak::BreakClass::Ideographic
+            || previous_is_break_all_letter)
+            && matches!(next, '\u{2010}' | '\u{2013}'))
 }
 
 fn keep_all_fallback_opportunities(
@@ -4988,6 +5067,109 @@ mod tests {
         assert!(!ends.contains(&3));
         assert!(!ends.contains(&9));
         assert_lines_cover_source(text, &lines);
+    }
+
+    #[test]
+    fn line_break_loose_adds_the_unconditional_css_cjk_opportunities() {
+        let has_allowed_boundary = |text: &str, mode: LineBreakMode, byte_offset: usize| {
+            line_break_opportunities_for_modes(
+                text,
+                TextWrapMode::Wrap,
+                WordBreakMode::Normal,
+                mode,
+            )
+            .any(|opportunity| {
+                opportunity.byte_offset == byte_offset && opportunity.kind == LineBreakKind::Allowed
+            })
+        };
+
+        for text in ["漢‐字", "漢ゃ字", "漢々字", "漢…字"] {
+            let boundary = "漢".len();
+            assert!(
+                !has_allowed_boundary(text, LineBreakMode::Auto, boundary),
+                "default line breaking unexpectedly permits a boundary in {text:?}"
+            );
+            assert!(
+                has_allowed_boundary(text, LineBreakMode::Loose, boundary),
+                "loose line breaking should permit a boundary in {text:?}"
+            );
+        }
+
+        let word_joiner_text = "漢\u{2060}ゃ字";
+        assert!(
+            !has_allowed_boundary(word_joiner_text, LineBreakMode::Loose, "漢\u{2060}".len(),),
+            "loose line breaking must retain the word-joiner prohibition"
+        );
+
+        for text in ["漢\u{00a0}ゃ字", "漢\u{200d}ゃ字"] {
+            assert!(
+                !has_allowed_boundary(text, LineBreakMode::Loose, "漢".len()),
+                "loose line breaking must retain the non-breaking class in {text:?}"
+            );
+        }
+        assert!(
+            !has_allowed_boundary("漢\u{00a0}ゃ字", LineBreakMode::Loose, "漢\u{00a0}".len(),),
+            "loose line breaking must retain the non-breaking glue prohibition"
+        );
+
+        assert!(
+            !line_break_opportunities_for_modes(
+                "漢ゃ字",
+                TextWrapMode::Wrap,
+                WordBreakMode::KeepAll,
+                LineBreakMode::Loose,
+            )
+            .any(|opportunity| opportunity.byte_offset == "漢".len()),
+            "word-break: keep-all must suppress the additional loose opportunity"
+        );
+
+        assert!(
+            !has_allowed_boundary("A‐B", LineBreakMode::Loose, "A".len()),
+            "the loose hyphen allowance requires an ideographic preceding class"
+        );
+        assert!(
+            line_break_opportunities_for_modes(
+                "A‐B",
+                TextWrapMode::Wrap,
+                WordBreakMode::BreakAll,
+                LineBreakMode::Loose,
+            )
+            .any(|opportunity| opportunity.byte_offset == "A".len()),
+            "break-all letter units act as ideographs for the loose hyphen allowance"
+        );
+
+        let text = "漢‐字";
+        let clusters = [
+            ShapedClusterMetric {
+                range: TextRange { start: 0, len: 6 },
+                advance: 16.0,
+            },
+            ShapedClusterMetric {
+                range: TextRange { start: 6, len: 3 },
+                advance: 8.0,
+            },
+        ];
+        let mut scratch = TextLinePlanScratch::default();
+        let lines = plan_text_lines_with_widths_and_line_break_mode(
+            text,
+            &clusters,
+            TextLineWidths::uniform(8.0),
+            TextWrapMode::Wrap,
+            WordBreakMode::Normal,
+            LineBreakMode::Loose,
+            &[],
+            &mut scratch,
+        )
+        .unwrap();
+        assert_eq!(
+            lines.iter().map(|line| line.range).collect::<Vec<_>>(),
+            [
+                TextRange { start: 0, len: 6 },
+                TextRange { start: 6, len: 3 }
+            ],
+            "loose candidates must not split a shaped cluster"
+        );
+        assert_lines_cover_source(text, lines);
     }
 
     #[test]

@@ -455,6 +455,7 @@ fn print_line_break_anywhere_measurement(target_bytes: usize) {
 
     for (name, line_break_mode) in [
         ("auto", LineBreakMode::Auto),
+        ("loose", LineBreakMode::Loose),
         ("anywhere", LineBreakMode::Anywhere),
     ] {
         let opportunities = if line_break_mode == LineBreakMode::Anywhere {

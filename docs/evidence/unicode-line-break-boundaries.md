@@ -33,13 +33,25 @@ and emoji ZWJ clusters, a long URL, an unbreakable Latin token, mixed-direction 
 mandatory newlines, repeated narrow breaks, line-edge whitespace, overlapping clusters from
 multiple runs, overflow reporting and exact once-only byte-range coverage.
 
-## CSS `line-break:anywhere` subset
+## CSS `line-break` subset
 
 The current CSS Text Level 3 Candidate Recommendation Draft lists `auto|loose|normal|strict|anywhere`
 with initial value `auto` ([property definition](https://www.w3.org/TR/css-text-3/#line-break-property)).
-This engine increment accepts `auto` and `anywhere`; the strictness values `loose`, `normal`, and
-`strict` remain unsupported, so those declarations are ignored. The property inherits, and its
-supported `initial`, `inherit`, and `unset` keywords follow that behavior.
+The parser accepts all five values, and the property inherits. `initial` resets to `auto`; `inherit`
+and `unset` use the inherited value. `auto`, `normal`, and `strict` currently use the existing
+Unicode 15.0 baseline without language-specific strictness tailoring, so `strict` is not yet
+conformant in cases where it requires additional prohibitions.
+
+`line-break:loose` adds the bounded CSS Text allowances before Unicode line-break classes `CJ`
+and `IN`, before the supported Japanese iteration marks, and before U+2010/U+2013 when the previous
+grapheme's base has class `ID` or is treated as `ID` by `word-break:break-all`. It does not implement
+language-conditioned punctuation tailoring, including the Chinese/Japanese-only punctuation,
+prefix and suffix rules.
+`word-break:keep-all` suppresses the added opportunities between keep-all units; `nowrap` suppresses
+soft wrapping. The helper evaluates prior grapheme context in one forward pass. Word joiner,
+non-breaking glue and zero-width joiner prohibitions remain intact, and layout still rejects a
+candidate crossed by a supplied shaping cluster. The current planner's opportunities remain local
+to each text resource.
 
 `line-break:anywhere` adds a soft-wrap opportunity at each grapheme boundary, including around
 punctuation and word-joiner characters, while mandatory Unicode breaks remain mandatory. It
@@ -62,6 +74,15 @@ medians were 134.137 µs (`auto`) versus 467.406 µs (`anywhere`) for the 4 KiB 
 respectively. This measures planner work with synthetic cluster advances, not full layout, font
 shaping, allocator traffic, or page latency; the increased candidate count is an opt-in cost signal,
 not a general performance claim.
+
+The `loose` regression uses the rules above in deterministic planner and layout tests. The updated
+line-planner benchmark also times `loose` on the existing punctuation-rich fixture; because that
+fixture contains no supported loose-only boundary, its result characterizes the additional
+classification pass rather than dense loose-mode wrapping. In the same seven-sample reused-scratch
+run, `auto`/`loose` measured 135.319/266.141 µs at 4 KiB and 2,685.521/4,571.688 µs at 64 KiB; both
+modes emitted 37 and 579 lines, respectively. This shows the extra scan cost on this synthetic
+fixture, not dense loose-mode wrapping or full-page latency, and does not support a general
+performance claim.
 
 `acro-layout` now consumes the planner. It shapes logical bidi segments to derive cluster advances,
 adds zero-width grapheme guards when shaped glyph clusters do not cover a full grapheme, and plans

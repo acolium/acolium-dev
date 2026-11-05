@@ -999,6 +999,9 @@ pub enum WordBreak {
 pub enum LineBreak {
     #[default]
     Auto,
+    Loose,
+    Normal,
+    Strict,
     Anywhere,
 }
 
@@ -9851,9 +9854,9 @@ mod tests {
     }
 
     #[test]
-    fn line_break_anywhere_inherits_and_initial_resets_to_auto() {
+    fn line_break_values_inherit_and_initial_resets_to_auto() {
         let document = parse(
-            "<div id='outer' style='line-break:ANYWHERE'><span id='inherited'>a b</span><span id='explicit-inherit' style='line-break:inherit'>a b</span><span id='unset' style='line-break:unset'>a b</span><span id='initial' style='line-break:initial'>a b</span><span id='unsupported' style='line-break:strict'>a b</span></div><p id='default'>a b</p>",
+            "<div id='outer' style='line-break:ANYWHERE'><span id='inherited'>a b</span><span id='explicit-inherit' style='line-break:inherit'>a b</span><span id='unset' style='line-break:unset'>a b</span><span id='initial' style='line-break:initial'>a b</span><span id='loose' style='line-break:loose'>a b</span><span id='normal' style='line-break:normal'>a b</span><span id='strict' style='line-break:strict'>a b</span><span id='unsupported' style='line-break:unsupported'>a b</span></div><p id='default'>a b</p>",
         )
         .unwrap();
         let styles = compute_styles(&document);
@@ -9864,6 +9867,9 @@ mod tests {
         assert_eq!(style_for("explicit-inherit"), LineBreak::Anywhere);
         assert_eq!(style_for("unset"), LineBreak::Anywhere);
         assert_eq!(style_for("initial"), LineBreak::Auto);
+        assert_eq!(style_for("loose"), LineBreak::Loose);
+        assert_eq!(style_for("normal"), LineBreak::Normal);
+        assert_eq!(style_for("strict"), LineBreak::Strict);
         assert_eq!(style_for("unsupported"), LineBreak::Anywhere);
         assert_eq!(style_for("default"), LineBreak::Auto);
     }

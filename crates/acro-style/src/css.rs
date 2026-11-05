@@ -4316,6 +4316,9 @@ pub(super) fn parse_declarations_with_importance_for_viewport(
                 } else {
                     match value.to_ascii_lowercase().as_str() {
                         "auto" => Some(Property::LineBreak(LineBreak::Auto)),
+                        "loose" => Some(Property::LineBreak(LineBreak::Loose)),
+                        "normal" => Some(Property::LineBreak(LineBreak::Normal)),
+                        "strict" => Some(Property::LineBreak(LineBreak::Strict)),
                         "anywhere" => Some(Property::LineBreak(LineBreak::Anywhere)),
                         _ => None,
                     }
@@ -10532,7 +10535,7 @@ mod tests {
     fn parses_supported_line_break_values_and_inheritance_keywords() {
         assert_eq!(
             parse_declarations(
-                "line-break: ANYWHERE; line-break: auto; line-break: initial; line-break: inherit; line-break: unset; line-break: loose;"
+                "line-break: ANYWHERE; line-break: auto; line-break: initial; line-break: inherit; line-break: unset; line-break: loose; line-break: normal; line-break: strict; line-break: unsupported;"
             ),
             [
                 Property::LineBreak(LineBreak::Anywhere),
@@ -10540,6 +10543,9 @@ mod tests {
                 Property::LineBreak(LineBreak::Auto),
                 Property::LineBreakInherit,
                 Property::LineBreakInherit,
+                Property::LineBreak(LineBreak::Loose),
+                Property::LineBreak(LineBreak::Normal),
+                Property::LineBreak(LineBreak::Strict),
             ]
         );
     }

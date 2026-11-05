@@ -7100,6 +7100,8 @@ fn layout_text(
     };
     let line_break_mode = match line_break {
         LineBreak::Auto => LineBreakMode::Auto,
+        LineBreak::Loose => LineBreakMode::Loose,
+        LineBreak::Normal | LineBreak::Strict => LineBreakMode::Auto,
         LineBreak::Anywhere => LineBreakMode::Anywhere,
     };
     let mut planner_line_advance = initial_line_advance;
@@ -15515,6 +15517,65 @@ mod tests {
         assert_eq!(
             placements_for("anywhere"),
             [('a', 0.0), ('b', 0.0), ('c', 0.0), ('d', 16.0)]
+        );
+    }
+
+    #[test]
+    fn line_break_loose_adds_cjk_punctuation_wraps() {
+        let document = parse(
+            "<div id='auto' style='width:8px'>漢‐字</div><div id='loose' style='width:8px;line-break:loose'>漢‐字</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let placements_for =
+            |element_id: &str| {
+                let parent = node_with_id(&document, element_id);
+                let text_node = document
+                    .node_ids()
+                    .find(|&node| {
+                        document.node(node).is_some_and(|node| {
+                            node.parent() == Some(parent)
+                                && matches!(node.kind(), NodeKind::Text(text) if &**text == "漢‐字")
+                        })
+                    })
+                    .expect("missing loose line-break fixture text");
+                let fragments = layout
+                    .text
+                    .iter()
+                    .filter(|fragment| fragment.node == text_node)
+                    .collect::<Vec<_>>();
+                let first_y = fragments
+                    .iter()
+                    .map(|fragment| fragment.rect.origin.y)
+                    .min_by(f32::total_cmp)
+                    .expect("missing loose line-break fixture fragments");
+                let mut placements = Vec::new();
+                for fragment in fragments {
+                    let source = layout.text_sources.source(fragment.source).unwrap();
+                    let start = fragment.range.start as usize;
+                    let end = start + fragment.range.len as usize;
+                    placements.extend(source[start..end].char_indices().map(
+                        |(offset, character)| {
+                            (start + offset, character, fragment.rect.origin.y - first_y)
+                        },
+                    ));
+                }
+                placements.sort_by_key(|(offset, _, _)| *offset);
+                placements
+                    .into_iter()
+                    .map(|(_, character, y)| (character, y))
+                    .collect::<Vec<_>>()
+            };
+
+        assert_eq!(
+            placements_for("auto"),
+            [('漢', 0.0), ('‐', 0.0), ('字', 16.0)]
+        );
+        assert_eq!(
+            placements_for("loose"),
+            [('漢', 0.0), ('‐', 16.0), ('字', 32.0)]
         );
     }
 
