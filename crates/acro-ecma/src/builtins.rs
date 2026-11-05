@@ -6931,8 +6931,8 @@ fn dispatch_native(
         ),
         Native::MapGetOrInsert => crate::collections::get_or_insert(vm, this, args, false),
         Native::MapGetOrInsertComputed => crate::collections::get_or_insert(vm, this, args, true),
-        Native::PromiseWithResolvers => crate::promise::with_resolvers(vm),
-        Native::PromiseTry => crate::promise::try_call(vm, args),
+        Native::PromiseWithResolvers => crate::promise::with_resolvers(vm, this),
+        Native::PromiseTry => crate::promise::try_call(vm, this, args),
         Native::PromiseCtor => {
             if !construct {
                 return Err(vm.throw_error(

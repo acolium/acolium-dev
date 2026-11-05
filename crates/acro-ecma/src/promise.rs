@@ -654,8 +654,10 @@ fn combinator_steps(
     let mut index: u32 = 0;
     while let Some(value) = vm.iterator_step(iterator)? {
         if let Err(error) = combinator_element(vm, &run, value, index) {
+            // Closing may throw, and that throw would replace the pending reason, so keep it first.
+            let reason = vm.thrown_value(error)?;
             vm.iterator_close_quietly(iterator)?;
-            return Err(error);
+            return Err(vm.throw_value(reason));
         }
         index += 1;
     }
@@ -809,17 +811,17 @@ fn settled_record(vm: &mut Vm, status: &str, key: &str, value: Value) -> VmResul
     Ok(Value::object(object))
 }
 
-/// Promise.withResolvers: a new promise with its resolving functions, in an object.
-pub(crate) fn with_resolvers(vm: &mut Vm) -> VmResult<Value> {
-    let promise = vm.new_promise(vm.realm.promise_proto)?;
-    let (resolve, reject) = vm.resolving_functions(promise)?;
+/// Promise.withResolvers called on `this`: the promise and resolving functions of `this`'s
+/// capability, in an object.
+pub(crate) fn with_resolvers(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let capability = new_capability(vm, this)?;
     let object = vm
         .heap
         .alloc_object(Value::object(vm.realm.object_proto), Kind::Ordinary)?;
     for (name, value) in [
-        ("promise", Value::object(promise)),
-        ("resolve", resolve),
-        ("reject", reject),
+        ("promise", capability.promise),
+        ("resolve", capability.resolve),
+        ("reject", capability.reject),
     ] {
         let key = vm.heap.intern_str(name)?;
         vm.heap.add_property(object, key, value)?;
@@ -827,21 +829,23 @@ pub(crate) fn with_resolvers(vm: &mut Vm) -> VmResult<Value> {
     Ok(Value::object(object))
 }
 
-/// Promise.try: calls the callback with the rest of the arguments, and settles a new promise with
-/// its result, or with the error it throws.
-pub(crate) fn try_call(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
-    let promise = vm.new_promise(vm.realm.promise_proto)?;
-    let (resolve, reject) = vm.resolving_functions(promise)?;
+/// Promise.try called on `this`: calls the callback with the rest of the arguments, and settles a
+/// capability of `this` with its result, or with the error it throws.
+pub(crate) fn try_call(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    if this.as_object().is_none() {
+        return Err(vm.throw_error(ErrorKind::Type, "Promise.try called on a non-object"));
+    }
+    let capability = new_capability(vm, this)?;
     let callback = args.first().copied().unwrap_or(Value::UNDEFINED);
     let rest = args.get(1..).unwrap_or(&[]);
     match vm.call_value(callback, Value::UNDEFINED, rest) {
         Ok(result) => {
-            vm.call_value(resolve, Value::UNDEFINED, &[result])?;
+            vm.call_value(capability.resolve, Value::UNDEFINED, &[result])?;
         }
         Err(error) => {
             let reason = vm.thrown_value(error)?;
-            vm.call_value(reject, Value::UNDEFINED, &[reason])?;
+            vm.call_value(capability.reject, Value::UNDEFINED, &[reason])?;
         }
     }
-    Ok(Value::object(promise))
+    Ok(capability.promise)
 }

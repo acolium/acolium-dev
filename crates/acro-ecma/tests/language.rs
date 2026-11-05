@@ -5819,3 +5819,33 @@ new Sub(function (r) { r(5); }).finally(function () { throw 'x'; }).catch(functi
         )
     );
 }
+
+#[test]
+fn promise_with_resolvers_and_try_use_the_receiver_and_keep_the_reason_when_closing() {
+    let mut runtime = runtime();
+    runtime
+        .eval(
+            r#"var out = [];
+class Sub extends Promise {}
+var w = Sub.withResolvers();
+out.push('wr ' + (w.promise instanceof Sub));
+w.resolve(3);
+w.promise.then(function (v) { out.push('wr-val ' + v); });
+try { Promise.withResolvers.call(1); } catch (e) { out.push('wr-nonctor ' + e.constructor.name); }
+Promise.try.call(Sub, function (a) { return a + 1; }, 4).then(function (v) { out.push('try ' + v); });
+Promise.try.call(Sub, function () { throw 'e'; }).catch(function (e) { out.push('try-rej ' + e); });
+try { Promise.try.call(1, function () { return 1; }); } catch (e) { out.push('try-nonobj ' + e.constructor.name); }
+var bad = { [Symbol.iterator]() { return { next() { return { value: 1, done: false }; }, return: 5 }; } };
+function C2(ex) { return new Promise(ex); }
+C2.resolve = function () { throw 'bad promise resolve'; };
+C2.all = Promise.all;
+C2.all(bad).catch(function (e) { out.push('close-keep ' + e); });"#,
+        )
+        .expect("schedule");
+    assert_eq!(
+        runtime.eval("out.join(' | ')").expect("read"),
+        Completion::String(
+            "wr true | wr-nonctor TypeError | try-nonobj TypeError | wr-val 3 | try 5 | try-rej e | close-keep bad promise resolve".into()
+        )
+    );
+}
