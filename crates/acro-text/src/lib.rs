@@ -1738,8 +1738,11 @@ fn is_loose_line_break_boundary(
         return false;
     };
     let next_class = unicode_linebreak::break_property(next as u32);
-    let cjk_centered_punctuation =
-        writing_system == LineBreakWritingSystem::ChineseOrJapanese && next == '・';
+    let cjk_centered_punctuation = writing_system == LineBreakWritingSystem::ChineseOrJapanese
+        && matches!(
+            next,
+            '・' | '：' | '；' | '･' | '‼' | '⁇' | '⁈' | '⁉' | '！' | '？'
+        );
     let has_loose_opportunity = cjk_centered_punctuation
         || matches!(
             next_class,
@@ -5754,8 +5757,18 @@ mod tests {
 
     #[test]
     fn loose_centered_punctuation_breaks_are_writing_system_conditioned() {
-        let text = "漢・字";
-        let boundary = "漢".len();
+        let cases = [
+            ('・', false),
+            ('：', false),
+            ('；', false),
+            ('･', false),
+            ('‼', false),
+            ('⁇', false),
+            ('⁈', false),
+            ('⁉', false),
+            ('！', false),
+            ('？', false),
+        ];
         let has_boundary = |text: &str, context: LineBreakContext, byte_offset: usize| {
             line_break_opportunities_for_context(
                 text,
@@ -5767,96 +5780,120 @@ mod tests {
                 opportunity.byte_offset == byte_offset && opportunity.kind == LineBreakKind::Allowed
             })
         };
-        let baseline =
-            line_break_opportunities(text).any(|opportunity| opportunity.byte_offset == boundary);
+        for (punctuation, expected_baseline) in cases {
+            let text = format!("漢{punctuation}字");
+            let boundary = "漢".len();
+            let baseline = line_break_opportunities(&text)
+                .any(|opportunity| opportunity.byte_offset == boundary);
+            assert_eq!(
+                baseline, expected_baseline,
+                "unexpected Unicode baseline before {punctuation}"
+            );
+        }
 
-        assert!(
-            !baseline,
-            "the Unicode baseline must not already allow this boundary"
-        );
-        assert!(!has_boundary(
-            text,
-            LineBreakContext {
-                mode: CssLineBreakMode::Loose,
-                writing_system: LineBreakWritingSystem::Unknown,
-            },
-            boundary,
-        ));
-        assert!(has_boundary(
-            text,
-            LineBreakContext {
-                mode: CssLineBreakMode::Loose,
-                writing_system: LineBreakWritingSystem::ChineseOrJapanese,
-            },
-            boundary,
-        ));
-        for mode in [
-            CssLineBreakMode::Auto,
-            CssLineBreakMode::Normal,
-            CssLineBreakMode::Strict,
-        ] {
+        for (punctuation, _) in cases {
+            let text = format!("漢{punctuation}字");
+            let boundary = "漢".len();
+            let baseline = line_break_opportunities(&text)
+                .any(|opportunity| opportunity.byte_offset == boundary);
             assert_eq!(
                 has_boundary(
-                    text,
+                    &text,
                     LineBreakContext {
-                        mode,
-                        writing_system: LineBreakWritingSystem::ChineseOrJapanese,
+                        mode: CssLineBreakMode::Loose,
+                        writing_system: LineBreakWritingSystem::Unknown,
                     },
                     boundary,
                 ),
                 baseline,
-                "{mode:?} must retain the Unicode baseline"
+                "unknown writing system must retain the Unicode baseline before {punctuation}"
             );
-        }
-
-        for prefix in ["漢\u{2060}", "漢\u{00a0}", "漢\u{200d}"] {
-            let protected = format!("{prefix}・字");
-            let protected_boundary = protected.find('・').unwrap();
             assert!(
-                !has_boundary(
-                    &protected,
+                has_boundary(
+                    &text,
                     LineBreakContext {
                         mode: CssLineBreakMode::Loose,
                         writing_system: LineBreakWritingSystem::ChineseOrJapanese,
                     },
-                    protected_boundary,
+                    boundary,
                 ),
-                "loose centered punctuation must retain nonbreaking classes in {protected:?}"
+                "CJK loose mode must allow a break before {punctuation}"
             );
-        }
+            for mode in [
+                CssLineBreakMode::Auto,
+                CssLineBreakMode::Normal,
+                CssLineBreakMode::Strict,
+            ] {
+                assert_eq!(
+                    has_boundary(
+                        &text,
+                        LineBreakContext {
+                            mode,
+                            writing_system: LineBreakWritingSystem::ChineseOrJapanese,
+                        },
+                        boundary,
+                    ),
+                    baseline,
+                    "{mode:?} must retain the Unicode baseline before {punctuation}"
+                );
+            }
 
-        let clusters = [
-            ShapedClusterMetric {
-                range: TextRange { start: 0, len: 6 },
-                advance: 16.0,
-            },
-            ShapedClusterMetric {
-                range: TextRange { start: 6, len: 3 },
-                advance: 8.0,
-            },
-        ];
-        let mut scratch = TextLinePlanScratch::default();
-        let lines = plan_text_lines_with_widths_and_css_line_break(
-            text,
-            &clusters,
-            TextLineWidths::uniform(8.0),
-            LineBreakContext {
-                mode: CssLineBreakMode::Loose,
-                writing_system: LineBreakWritingSystem::ChineseOrJapanese,
-            },
-            TextWrapMode::Wrap,
-            WordBreakMode::Normal,
-            &[],
-            &mut scratch,
-        )
-        .unwrap();
-        assert!(
-            lines
-                .iter()
-                .all(|line| line.range.start + line.range.len != boundary as u32),
-            "the new opportunity must not split a shaped cluster"
-        );
-        assert_lines_cover_source(text, lines);
+            for prefix in ["漢\u{2060}", "漢\u{00a0}", "漢\u{200d}"] {
+                let protected = format!("{prefix}{punctuation}字");
+                let protected_boundary = protected.find(punctuation).unwrap();
+                assert!(
+                    !has_boundary(
+                        &protected,
+                        LineBreakContext {
+                            mode: CssLineBreakMode::Loose,
+                            writing_system: LineBreakWritingSystem::ChineseOrJapanese,
+                        },
+                        protected_boundary,
+                    ),
+                    "loose centered punctuation must retain nonbreaking classes in {protected:?}"
+                );
+            }
+
+            let first_cluster_len = "漢".len() + punctuation.len_utf8();
+            let clusters = [
+                ShapedClusterMetric {
+                    range: TextRange {
+                        start: 0,
+                        len: first_cluster_len as u32,
+                    },
+                    advance: 16.0,
+                },
+                ShapedClusterMetric {
+                    range: TextRange {
+                        start: first_cluster_len as u32,
+                        len: "字".len() as u32,
+                    },
+                    advance: 8.0,
+                },
+            ];
+            let mut scratch = TextLinePlanScratch::default();
+            let lines = plan_text_lines_with_widths_and_css_line_break(
+                &text,
+                &clusters,
+                TextLineWidths::uniform(8.0),
+                LineBreakContext {
+                    mode: CssLineBreakMode::Loose,
+                    writing_system: LineBreakWritingSystem::ChineseOrJapanese,
+                },
+                TextWrapMode::Wrap,
+                WordBreakMode::Normal,
+                &[],
+                &mut scratch,
+            )
+            .unwrap();
+            assert!(
+                lines
+                    .iter()
+                    .all(|line| line.range.start + line.range.len != boundary as u32),
+                "loose centered punctuation must not split shaped cluster before {punctuation}"
+            );
+            assert_lines_cover_source(&text, lines);
+        }
     }
 
     #[test]

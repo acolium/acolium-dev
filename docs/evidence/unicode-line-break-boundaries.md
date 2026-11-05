@@ -39,16 +39,17 @@ The current CSS Text Level 3 Candidate Recommendation Draft lists `auto|loose|no
 with initial value `auto` ([property definition](https://www.w3.org/TR/css-text-3/#line-break-property)).
 The parser accepts all five values, and the property inherits. `initial` resets to `auto`; `inherit`
 and `unset` use the inherited value. The current 14 August 2026 draft marks writing-system-specific
-line-breaking adjustments as at risk. `auto` retains the existing Unicode 15.0 baseline; the
-implemented `normal`/`loose`/`strict` distinction below is limited to two required punctuation
-boundaries.
+line-breaking adjustments as at risk. `auto` retains the existing Unicode 15.0 baseline. The
+implemented `normal`/`loose`/`strict` distinctions cover the two required CJK hyphen-like boundaries
+and the listed CJK centered-punctuation subset below.
 
 `line-break:loose` adds the bounded CSS Text allowances before Unicode line-break classes `CJ`
 and `IN`, before the supported Japanese iteration marks, and before U+2010/U+2013 when the previous
-grapheme's base has class `ID` or is treated as `ID` by `word-break:break-all`. It also allows a
-break before U+30FB KATAKANA MIDDLE DOT when the writing system is Chinese or Japanese. `auto`,
-`normal`, `strict`, and `loose` with an unknown writing system retain the Unicode baseline at this
-boundary. Other centered punctuation, prefix and suffix tailoring remain unsupported.
+grapheme's base has class `ID` or is treated as `ID` by `word-break:break-all`. For Chinese or
+Japanese writing systems, it also allows breaks before U+30FB, U+FF1A, U+FF1B, U+FF65, U+203C,
+U+2047, U+2048, U+2049, U+FF01, and U+FF1F. The Unicode baseline forbids the tested boundaries
+before these marks; `auto`, `normal`, `strict`, and `loose` with an unknown writing system retain
+that baseline. Other centered punctuation, prefix and suffix tailoring remain unsupported.
 `word-break:keep-all` suppresses the added opportunities between keep-all units; `nowrap` suppresses
 soft wrapping. The helper evaluates prior grapheme context in one forward pass. Word joiner,
 non-breaking glue and zero-width joiner prohibitions remain intact, and layout still rejects a
@@ -69,11 +70,12 @@ checks, as well as non-ASCII and overlong tags, map to unknown. This context is 
 currently applies only when both adjacent characters occur in one text resource; opportunities
 spanning adjacent DOM text nodes remain unsupported.
 
-The planner regressions cover both CJK hyphen-like characters and U+30FB, unchanged `auto`, allowed
-and forbidden modes, unknown writing systems, nonbreaking `WJ`/`GL`/`ZWJ`, mandatory breaks and
-shaped-cluster atomicity. Style tests cover inherited `zh`, `zh-Hans`, `zh-Latn`, `ko-Hani`, `ja-Jpan`,
-`fr-Kana`, unknown, empty and overlong tags. Layout tests verify inherited Chinese/Japanese context,
-Latin-script and strict-mode suppression, and the new `line-break:loose` centered-punctuation case.
+The planner regressions cover both CJK hyphen-like characters and all ten supported centered marks,
+unchanged `auto`, allowed and forbidden modes, unknown writing systems, nonbreaking
+`WJ`/`GL`/`ZWJ`, mandatory breaks and shaped-cluster atomicity. Style tests cover inherited `zh`,
+`zh-Hans`, `zh-Latn`, `ko-Hani`, `ja-Jpan`, `fr-Kana`, unknown, empty and overlong tags. Layout tests
+verify inherited Chinese/Japanese context, Latin-script and strict-mode suppression, and wrapping
+before every supported centered mark.
 
 `line-break:anywhere` adds a soft-wrap opportunity at each grapheme boundary, including around
 punctuation and word-joiner characters, while mandatory Unicode breaks remain mandatory. It
@@ -133,6 +135,20 @@ candidate. The CJK-specific samples took longer after the additional candidates 
 the unknown-context samples remained close to their before values. This synthetic planner workload
 characterizes added candidate work; it is not a full layout or page-latency result and supports no
 general performance claim.
+
+The same benchmark then expanded its repeated fixture from `漢・字` to a sequence containing all ten
+supported centered marks. The before run included the already-supported U+30FB rule; the after run
+also included the remaining nine marks. It used the same 7-sample medians and iteration counts:
+
+| Source bytes | Clusters | Context | Before µs | After µs | Lines before/after |
+| ---: | ---: | --- | ---: | ---: | ---: |
+| 4,098 | 1,366 | Chinese/Japanese | 198.090 | 230.955 | 29 / 29 |
+| 4,098 | 1,366 | unknown | 183.208 | 187.639 | 29 / 29 |
+| 65,538 | 21,846 | Chinese/Japanese | 3,775.709 | 4,687.979 | 456 / 456 |
+| 65,538 | 21,846 | unknown | 3,612.521 | 3,571.271 | 456 / 456 |
+
+These synthetic CJK rows took longer after the additional nine marks were enabled. They characterize
+the expanded candidate workload only and do not establish a general layout or page-latency result.
 
 `acro-layout` now consumes the planner. It shapes logical bidi segments to derive cluster advances,
 adds zero-width grapheme guards when shaped glyph clusters do not cover a full grapheme, and plans

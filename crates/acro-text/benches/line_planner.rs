@@ -602,8 +602,8 @@ fn print_language_conditioned_line_break_measurement(target_bytes: usize) {
 
 fn print_loose_centered_punctuation_measurement(target_bytes: usize) {
     let fixture = scalar_fixture(
-        "loose-centered-punctuation",
-        "漢・字",
+        "loose-centered-punctuation-set",
+        "漢・字漢：字漢；字漢･字漢‼字漢⁇字漢⁈字漢⁉字漢！字漢？字",
         target_bytes,
         |_| 1.0,
     );
