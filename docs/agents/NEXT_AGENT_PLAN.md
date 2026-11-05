@@ -40,4 +40,8 @@ Implement the companion CSS Text Level 3 §5.2 CJK `line-break:loose` rule allow
 
 Acceptance: derive the complete eligible set from the repository's pinned Unicode 15.0 line-break data and official EastAsianWidth properties; show the baseline forbids each new boundary; add deterministic positive and negative planner tests for supported CJK context, unknown/non-CJK and auto/normal/strict contexts, GL/WJ/ZWJ suppression, and shaping-cluster atomicity; add a layout wrapping regression and matched before/after planner benchmark. Preserve mandatory breaks, source ranges, bounded scratch, and existing priority rules. Record synthetic cost and limits without claiming page performance. Stop this slice when its focused tests and the full local gate pass, the diff is reviewed, and its exact commit SHA receives GPT-6 Luna High review.
 
+## Stop reason
+
+The bounded CJK loose-prefix slice is complete: its regression tests, full local gate, matched benchmark, and source-commit review are recorded. This session pauses to close out the handover and obtain exact-SHA review of this documentation correction before starting the companion suffix slice. Review of the preceding handover commit `efbfb8e09111230ae6925d6bf06ccce57528ccd8` found one omission—the explicit stop reason—which this update fixes.
+
 Keep the broader CSS 3.0 / ES2026 JavaScript / user-interactivity readiness goal active. Do not claim full standards conformance, cross-platform support, or production-browser readiness without evidence. Preserve the named user paths and CI/PR constraints above.
