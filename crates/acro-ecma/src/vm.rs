@@ -1280,6 +1280,31 @@ impl Vm {
         }
     }
 
+    /// `super[key] = value`: stores `value` on the prototype of `home` with `this` as the receiver.
+    /// A refused store is a TypeError in strict code.
+    fn super_set(
+        &mut self,
+        home: Value,
+        key: Value,
+        value: Value,
+        this: Value,
+        strict: bool,
+    ) -> VmResult<()> {
+        let home = home
+            .as_object()
+            .ok_or(Exn::Internal("super property without a home object"))?;
+        let proto = self.prototype_of_object(home)?;
+        let Some(proto) = proto.as_object() else {
+            return Err(self.throw_error(ErrorKind::Type, "Cannot set properties of null"));
+        };
+        let key = self.property_key(key, true)?;
+        let stored = self.set_with_receiver(proto, key, value, this)?;
+        if !stored && strict {
+            return Err(self.throw_error(ErrorKind::Type, "Cannot assign to read only property"));
+        }
+        Ok(())
+    }
+
     /// Links a derived class to its parent: the constructor inherits from `parent`, and the
     /// prototype from the parent's `prototype`. `extends null` leaves the prototype without one.
     fn setup_derived(
@@ -2342,6 +2367,21 @@ impl Vm {
                     let key_value = tri!(self.reg(base, key));
                     let this_value = tri!(self.reg(base, this));
                     acc = tri!(self.super_get(home_value, key_value, this_value));
+                }
+                Instr::SetSuper { home, key, this } => {
+                    save_pc!();
+                    let home_value = tri!(self.reg(base, home));
+                    let key_value = tri!(self.reg(base, key));
+                    let this_value = tri!(self.reg(base, this));
+                    let strict = code.is_strict;
+                    tri!(self.super_set(home_value, key_value, acc, this_value, strict));
+                }
+                Instr::ThrowSuperReference => {
+                    save_pc!();
+                    tri!(Err(self.throw_error(
+                        ErrorKind::Reference,
+                        "Unsupported reference to 'super'"
+                    )));
                 }
                 Instr::SetHome { func, home } => {
                     save_pc!();

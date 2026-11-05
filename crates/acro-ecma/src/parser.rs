@@ -259,7 +259,11 @@ struct PrivateScope {
 fn is_assignment_target(expr: &Expr) -> bool {
     matches!(
         expr,
-        Expr::Ident(..) | Expr::Member(..) | Expr::Index(..) | Expr::PrivateMember(..)
+        Expr::Ident(..)
+            | Expr::Member(..)
+            | Expr::Index(..)
+            | Expr::PrivateMember(..)
+            | Expr::SuperMember(..)
     )
 }
 
@@ -1537,9 +1541,6 @@ impl<'a> Parser<'a> {
                 }
                 self.check_strict_target(&target)?;
                 if !is_assignment_target(&target) {
-                    if matches!(target, Expr::SuperMember(..)) {
-                        return Err(self.unsupported("assignment to a super property"));
-                    }
                     return Err(self.syntax("invalid assignment target"));
                 }
                 self.advance();
@@ -1744,9 +1745,6 @@ impl<'a> Parser<'a> {
             if op == UnaryOp::Delete && matches!(operand, Expr::PrivateMember(..)) {
                 return Err(self.syntax("a private field may not be deleted"));
             }
-            if op == UnaryOp::Delete && matches!(operand, Expr::SuperMember(..)) {
-                return Err(self.unsupported("delete of a super property"));
-            }
             if self.at_punct(P::StarStar) {
                 return Err(self.syntax("unary operand of '**' must be parenthesized"));
             }
@@ -1934,10 +1932,7 @@ impl<'a> Parser<'a> {
 
     /// The error for a target that cannot be assigned, updated or iterated into. A `super`
     /// property is a valid target, which is not supported yet.
-    fn invalid_target(&self, target: &Expr, message: &'static str) -> SourceError {
-        if matches!(target, Expr::SuperMember(..)) {
-            return self.unsupported("assignment or update of a super property");
-        }
+    fn invalid_target(&self, _target: &Expr, message: &'static str) -> SourceError {
         self.syntax(message)
     }
 
@@ -2887,8 +2882,7 @@ mod tests {
             "class A extends B { m() { delete super.x; } }",
             "class A extends B { m() { for (super.x in o) {} } }",
         ] {
-            let error = parse(source).expect_err(source);
-            assert_eq!(error.kind, SourceErrorKind::Unsupported, "{source}");
+            parse(source).expect(source);
         }
     }
 }

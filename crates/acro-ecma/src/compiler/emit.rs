@@ -2808,6 +2808,16 @@ impl Compiler<'_> {
                     self.release(mark);
                     return Ok(());
                 }
+                Expr::SuperMember(key, _) => {
+                    // The key is evaluated, and then the delete fails, since a super reference
+                    // cannot be deleted.
+                    let mark = self.f().next_reg;
+                    self.load_name(THIS, ORIGIN)?;
+                    self.expr(key)?;
+                    self.emit(Instr::ThrowSuperReference);
+                    self.release(mark);
+                    return Ok(());
+                }
                 Expr::Ident(name, pos) => {
                     // A declared binding cannot be deleted; an undeclared global can, except
                     // for the non-configurable globals the compiler folds into constants.
@@ -2908,6 +2918,36 @@ impl Compiler<'_> {
                 self.emit(Instr::Star(old));
                 self.emit(step);
                 self.emit(Instr::SetPrivate { obj, key });
+                if !prefix {
+                    self.emit(Instr::Ldar(old));
+                }
+                self.release(mark);
+            }
+            Expr::SuperMember(key, pos) => {
+                let mark = self.f().next_reg;
+                let this = self.temp(*pos)?;
+                self.load_name(THIS, *pos)?;
+                self.emit(Instr::Star(this));
+                let home = self.temp(*pos)?;
+                self.load_name(HOME, *pos)?;
+                self.emit(Instr::Star(home));
+                let key_reg = self.temp(*pos)?;
+                self.expr(key)?;
+                self.emit(Instr::Star(key_reg));
+                self.emit(Instr::GetSuper {
+                    home,
+                    key: key_reg,
+                    this,
+                });
+                self.emit(Instr::ToNumeric);
+                let old = self.temp(*pos)?;
+                self.emit(Instr::Star(old));
+                self.emit(step);
+                self.emit(Instr::SetSuper {
+                    home,
+                    key: key_reg,
+                    this,
+                });
                 if !prefix {
                     self.emit(Instr::Ldar(old));
                 }
@@ -3093,6 +3133,38 @@ impl Compiler<'_> {
                     self.expr(value)?;
                 }
                 self.emit(Instr::SetPrivate { obj, key });
+                self.release(mark);
+            }
+            Expr::SuperMember(key, pos) => {
+                // `this` and the home object are read first, then the key, then the value is stored.
+                let mark = self.f().next_reg;
+                let this = self.temp(*pos)?;
+                self.load_name(THIS, *pos)?;
+                self.emit(Instr::Star(this));
+                let home = self.temp(*pos)?;
+                self.load_name(HOME, *pos)?;
+                self.emit(Instr::Star(home));
+                let key_reg = self.temp(*pos)?;
+                self.expr(key)?;
+                self.emit(Instr::Star(key_reg));
+                if let Some(op) = op {
+                    let left = self.temp(*pos)?;
+                    self.emit(Instr::GetSuper {
+                        home,
+                        key: key_reg,
+                        this,
+                    });
+                    self.emit(Instr::Star(left));
+                    self.expr(value)?;
+                    self.emit(binary_instr(op, left));
+                } else {
+                    self.expr(value)?;
+                }
+                self.emit(Instr::SetSuper {
+                    home,
+                    key: key_reg,
+                    this,
+                });
                 self.release(mark);
             }
             Expr::Ident(name, pos) => {

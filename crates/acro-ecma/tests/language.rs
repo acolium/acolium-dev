@@ -6508,3 +6508,35 @@ fn super_in_object_literal_methods_searches_from_the_literal_prototype() {
         "1"
     );
 }
+
+#[test]
+fn super_property_assignment_update_and_delete() {
+    assert_eq!(
+        text(
+            "var base = {}; var o = { __proto__: base, m() { super.x = 5; return this.x + ',' + base.x; } }; o.m()"
+        ),
+        "5,undefined"
+    );
+    assert_eq!(
+        text(
+            "var base = { v: 1 }; var o = { __proto__: base, m() { super.v += 2; super.v++; return [this.v, base.v].join(','); } }; o.m()"
+        ),
+        "2,1"
+    );
+    assert_eq!(
+        thrown("var o = { m() { delete super.x; } }; Object.setPrototypeOf(o, { x: 1 }); o.m()").0,
+        "ReferenceError"
+    );
+    assert_eq!(
+        text(
+            "var base = Object.freeze({ v: 1 }); var o = { __proto__: base, m() { super.v = 2; return 'sloppy ok'; } }; o.m()"
+        ),
+        "sloppy ok"
+    );
+    assert_eq!(
+        text(
+            "var base = Object.freeze({ v: 1 }); var o = { __proto__: base, m() { 'use strict'; try { super.v = 2; return 'no'; } catch (e) { return e.name; } } }; o.m()"
+        ),
+        "TypeError"
+    );
+}

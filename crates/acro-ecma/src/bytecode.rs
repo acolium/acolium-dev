@@ -269,6 +269,16 @@ pub enum Instr {
         key: Reg,
         this: Reg,
     },
+    /// Stores the accumulator as the property `key` of the prototype of `home`, with `this` as the
+    /// receiver. A refused store is a TypeError in strict code. The accumulator is unchanged.
+    SetSuper {
+        home: Reg,
+        key: Reg,
+        this: Reg,
+    },
+    /// Throws the ReferenceError that `delete super.name` raises, since a super reference is never
+    /// deletable.
+    ThrowSuperReference,
     /// Makes `home` the home object of the method `func`.
     SetHome {
         func: Reg,
