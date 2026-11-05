@@ -2,7 +2,8 @@
 
 ## Current branch and constraints
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`. The reviewed code tip is `9081544b956efe02c7f41a4121b84a6080ed9bfd`; this handover refresh is the terminal documentation commit for the current batch.
+- Branch: `codex/product-readiness-css-js-2026-10-23`. The reviewed implementation tip is `9081544b956efe02c7f41a4121b84a6080ed9bfd`; commits after it only refresh the handover.
+- Existing PR: GitHub pull-request search in `acolium/acolium-dev` for head `acolium:codex/product-readiness-css-js-2026-10-23` returned no results. Local commits have not been pushed, so this records branch PR association only and does not claim remote synchronization.
 - Preserve the existing `.gitignore` edit, untracked `latest_code_20261030a.zip`, and `reference/`. `.github/workflows/` is absent. Do not push or open a PR without explicit authorization.
 - The superseded active handover was copied to [the dated archive](NEXT_AGENT_PLAN.archive-2026-11-05-before-final-inter-character-handover.md). Older focus-test history remains in [the archive ledger](NEXT_AGENT_PLAN.archive.md#focus-test-rerun-continuation--2026-11-05-native-setvalue-regression).
 
@@ -19,7 +20,8 @@ The exact-SHA review of `fa14e0217b2d2020cf5241c3e70d286ebf3d9381` found that in
 - `410fbacb2581faa1aad0f3f53d291cbb4e91aeee` — record current native interaction acceptance; exact review found no actionable findings.
 - `fa14e0217b2d2020cf5241c3e70d286ebf3d9381` — add bounded inter-character justification and the `distribute` alias; exact review found the fragment-counting issue corrected by the next commit.
 - `9081544b956efe02c7f41a4121b84a6080ed9bfd` — bound inter-character fragment counting; exact review found no actionable findings. Reviewers did not run tests or benchmarks; local results below were run separately.
-- The handover refresh is the current tip. Its own exact-SHA review must complete before any subsequent commit.
+- `633d51759878465ed265e4a49116361443b0fdf6` — refresh the handover and archive its predecessor; exact review requested an explicit existing-PR status. The search result is recorded above in this correction.
+- This correction is the current documentation tip. Its own exact-SHA review must complete before any subsequent commit.
 
 ## Verification performed
 
