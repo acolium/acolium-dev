@@ -18,6 +18,27 @@ Read this with three things in mind:
   replays the engine commits, so the hashes differ on this branch; the commit messages are the same
   except where the pull request description says otherwise.
 
+## PR #19 final static sweep addendum — 2026-11-06
+
+After the ten engine commits listed below, two more focused commits were pushed:
+
+- `fc5b3b5` — make FinalizationRegistry.register atomic under heap exhaustion by
+  rolling back any incomplete private triple. Precharge unregister's native work
+  before compacting, and recover trailing partial triples left by older failures.
+- `4220801` — propagate native temporary Vec allocation failures from
+  AggregateError iterable collection as VM out-of-memory, with a regression test
+  for collecting 256 items in order.
+
+These are also **static-only fixes**; the reviewer could not run cargo or
+fault-injection tests. The next agent should in particular inject allocation
+failure between the first, second and third registry cell writes and verify that
+retry/unregister preserves record alignment. Under a tiny VM tick budget,
+verify that a failed unregister does not alter the cell array; then retry with
+sufficient budget. Test AggregateError's iterable completion, exceptions,
+large collections, and allocation failure. Retain the conformance, benchmark,
+32-bit compile and host-switch gates below. This addendum brings the review to
+**twelve focused engine commits** after `05a4d66`.
+
 ## PR #19 follow-up review — 2026-11-06, after ten additional focused commits
 
 This section supersedes the PR #19 review handover below. The goal remains **complete
