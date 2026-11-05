@@ -105,6 +105,8 @@ pub enum Completion {
     Bool(bool),
     Number(f64),
     String(String),
+    /// Decimal text of an ECMAScript BigInt primitive.
+    BigInt(String),
     /// A symbol, as its descriptive string such as `Symbol(description)`.
     Symbol(String),
     Object,
@@ -251,6 +253,15 @@ impl Runtime {
             let text = self.vm.heap.flat(string).map_err(Self::map_fault)?;
             return Ok(Completion::String(text.to_rust_string()));
         }
+        if value.as_bigint().is_some() {
+            let number = self.vm.read_bigint(value).map_err(|error| match error {
+                Exn::OutOfMemory => EvalError::OutOfMemory,
+                Exn::Interrupted(reason) => EvalError::Interrupted(reason),
+                Exn::Internal(message) => EvalError::Internal(message),
+                Exn::Thrown => EvalError::Internal("BigInt completion unexpectedly threw"),
+            })?;
+            return Ok(Completion::BigInt(number.to_string_radix(10)));
+        }
         if let Some(symbol) = value.as_symbol() {
             let description = self
                 .vm
@@ -295,7 +306,7 @@ impl Completion {
             Self::Null => "null".into(),
             Self::Bool(value) => value.to_string(),
             Self::Number(value) => number_to_string(*value),
-            Self::String(value) | Self::Symbol(value) => value.clone(),
+            Self::String(value) | Self::BigInt(value) | Self::Symbol(value) => value.clone(),
             Self::Object => "[object]".into(),
             Self::Function => "[function]".into(),
         }

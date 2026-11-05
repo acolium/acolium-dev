@@ -6661,3 +6661,17 @@ fn long_appends_keep_the_heap_proportional_to_the_string() {
         "true"
     );
 }
+
+#[test]
+fn bigint_primitive_completion_preserves_type_and_decimal_value() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime.eval("12n"),
+        Ok(Completion::BigInt("12".into()))
+    );
+    assert_eq!(
+        runtime.eval("-123456789012345678901234567890n"),
+        Ok(Completion::BigInt("-123456789012345678901234567890".into()))
+    );
+    assert_eq!(runtime.eval("0n").expect("zero BigInt").to_js_string(), "0");
+}
