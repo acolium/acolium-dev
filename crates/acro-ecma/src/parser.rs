@@ -554,6 +554,7 @@ impl<'a> Parser<'a> {
             }
             Tok::Ident(name) => {
                 let name: Name = Rc::from(&**name);
+                self.check_strict_binding(&name, pos)?;
                 self.advance();
                 Ok((name, pos))
             }
@@ -924,6 +925,7 @@ impl<'a> Parser<'a> {
                         self.advance();
                         return self.for_in_rest(ForInTarget::Destructure(pattern), false);
                     }
+                    self.check_strict_target(&expr)?;
                     if !is_assignment_target(&expr) {
                         return Err(self.invalid_target(&expr, "invalid for-in target"));
                     }
@@ -936,6 +938,7 @@ impl<'a> Parser<'a> {
                         self.advance();
                         return self.for_in_rest(ForInTarget::Destructure(pattern), true);
                     }
+                    self.check_strict_target(&expr)?;
                     if !is_assignment_target(&expr) {
                         return Err(self.invalid_target(&expr, "invalid for-of target"));
                     }
@@ -1410,6 +1413,7 @@ impl<'a> Parser<'a> {
                 _ => None,
             };
             if let Some(op) = logical {
+                self.check_strict_target(&target)?;
                 if !is_assignment_target(&target) {
                     return Err(self.syntax("invalid assignment target"));
                 }
@@ -1431,6 +1435,7 @@ impl<'a> Parser<'a> {
                         value: Box::new(value),
                     });
                 }
+                self.check_strict_target(&target)?;
                 if !is_assignment_target(&target) {
                     if matches!(target, Expr::SuperMember(..)) {
                         return Err(self.unsupported("assignment to a super property"));
@@ -1454,7 +1459,10 @@ impl<'a> Parser<'a> {
     /// parts are taken out of `target`, which is left as `Null`.
     fn assignment_pattern(&self, target: &mut Expr) -> PResult<Pattern> {
         match target {
-            Expr::Ident(name, pos) => Ok(Pattern::Name(Rc::clone(name), *pos)),
+            Expr::Ident(name, pos) => {
+                self.check_strict_binding(name, *pos)?;
+                Ok(Pattern::Name(Rc::clone(name), *pos))
+            }
             Expr::Member(..) | Expr::Index(..) | Expr::PrivateMember(..) => {
                 Ok(Pattern::Target(Box::new(take_expr(target))))
             }
@@ -1618,6 +1626,7 @@ impl<'a> Parser<'a> {
                 let increment = self.at_punct(P::PlusPlus);
                 self.advance();
                 let target = self.unary()?;
+                self.check_strict_target(&target)?;
                 if !is_assignment_target(&target) {
                     return Err(self.invalid_target(&target, "invalid update target"));
                 }
@@ -1644,6 +1653,7 @@ impl<'a> Parser<'a> {
         if (self.at_punct(P::PlusPlus) || self.at_punct(P::MinusMinus))
             && !self.current().newline_before
         {
+            self.check_strict_target(&expr)?;
             if !is_assignment_target(&expr) {
                 return Err(self.invalid_target(&expr, "invalid update target"));
             }
@@ -1985,6 +1995,27 @@ impl<'a> Parser<'a> {
             }
             _ => PropKey::Named(self.property_name()?),
         })
+    }
+
+    /// In strict code, `eval` and `arguments` may not be bound or assigned.
+    fn check_strict_binding(&self, name: &str, pos: Pos) -> PResult<()> {
+        if self.strict && (name == "eval" || name == "arguments") {
+            return Err(SourceError {
+                kind: SourceErrorKind::Syntax,
+                message: "'eval' and 'arguments' may not be bound or assigned in strict code",
+                line: pos.line,
+                column: pos.column,
+            });
+        }
+        Ok(())
+    }
+
+    /// The target of an assignment or update, which strict code may not make `eval` or `arguments`.
+    fn check_strict_target(&self, target: &Expr) -> PResult<()> {
+        match target {
+            Expr::Ident(name, pos) => self.check_strict_binding(name, *pos),
+            _ => Ok(()),
+        }
     }
 
     /// The name of a class. A class is strict code, so `yield` is no name for one.

@@ -5525,3 +5525,24 @@ fn class_field_names_and_computed_keys_follow_the_specification() {
         "s,i,i"
     );
 }
+
+#[test]
+fn strict_code_may_not_bind_or_assign_eval_or_arguments() {
+    for source in [
+        "\"use strict\"; eval = 42",
+        "\"use strict\"; var arguments",
+        "\"use strict\"; arguments++",
+        "\"use strict\"; function f(arguments) {}",
+        "\"use strict\"; (eval => 1)",
+        "\"use strict\"; ({ eval } = {})",
+    ] {
+        match runtime().eval(source) {
+            Err(EvalError::Source(error)) => {
+                assert_eq!(error.kind, SourceErrorKind::Syntax, "{source}")
+            }
+            other => panic!("{source} => {other:?}"),
+        }
+    }
+    assert_eq!(text("var eval; ({ eval } = { eval: 3 }); eval"), "3");
+    assert_eq!(text("\"use strict\"; var x = eval; typeof x"), "function");
+}
