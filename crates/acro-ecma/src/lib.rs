@@ -9,6 +9,7 @@
 
 mod ast;
 mod async_generator;
+mod atomics;
 mod bigint;
 mod bigint_builtins;
 mod builtins;

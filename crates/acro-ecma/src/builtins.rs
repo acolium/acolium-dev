@@ -513,9 +513,22 @@ pub(crate) enum Native {
     SetPrototypeIsSubsetOf,
     SetPrototypeIsSupersetOf,
     SetPrototypeIsDisjointFrom,
+    AtomicsAdd,
+    AtomicsAnd,
+    AtomicsCompareExchange,
+    AtomicsExchange,
+    AtomicsIsLockFree,
+    AtomicsLoad,
+    AtomicsOr,
+    AtomicsStore,
+    AtomicsSub,
+    AtomicsWait,
+    AtomicsNotify,
+    AtomicsXor,
+    AtomicsPause,
 }
 
-const ALL: [Native; 500] = [
+const ALL: [Native; 513] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1016,6 +1029,19 @@ const ALL: [Native; 500] = [
     Native::SetPrototypeIsSubsetOf,
     Native::SetPrototypeIsSupersetOf,
     Native::SetPrototypeIsDisjointFrom,
+    Native::AtomicsAdd,
+    Native::AtomicsAnd,
+    Native::AtomicsCompareExchange,
+    Native::AtomicsExchange,
+    Native::AtomicsIsLockFree,
+    Native::AtomicsLoad,
+    Native::AtomicsOr,
+    Native::AtomicsStore,
+    Native::AtomicsSub,
+    Native::AtomicsWait,
+    Native::AtomicsNotify,
+    Native::AtomicsXor,
+    Native::AtomicsPause,
 ];
 
 const _: () = {
@@ -1519,6 +1545,18 @@ fn native_length(native: Native) -> u8 {
         | Native::IteratorChunks
         | Native::IteratorWindows => 1,
         Native::IteratorDispose => 0,
+        Native::AtomicsAdd
+        | Native::AtomicsAnd
+        | Native::AtomicsExchange
+        | Native::AtomicsOr
+        | Native::AtomicsStore
+        | Native::AtomicsSub
+        | Native::AtomicsNotify
+        | Native::AtomicsXor => 3,
+        Native::AtomicsCompareExchange | Native::AtomicsWait => 4,
+        Native::AtomicsIsLockFree => 1,
+        Native::AtomicsLoad => 2,
+        Native::AtomicsPause => 0,
     }
 }
 
@@ -2998,6 +3036,29 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     let tag = b.string("Math")?;
     b.heap
         .add_property_with(math, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
+
+    let atomics = b.object(object_proto)?;
+    b.define(global, "Atomics", Value::object(atomics))?;
+    for (name, id) in [
+        ("add", Native::AtomicsAdd),
+        ("and", Native::AtomicsAnd),
+        ("compareExchange", Native::AtomicsCompareExchange),
+        ("exchange", Native::AtomicsExchange),
+        ("isLockFree", Native::AtomicsIsLockFree),
+        ("load", Native::AtomicsLoad),
+        ("or", Native::AtomicsOr),
+        ("store", Native::AtomicsStore),
+        ("sub", Native::AtomicsSub),
+        ("wait", Native::AtomicsWait),
+        ("notify", Native::AtomicsNotify),
+        ("xor", Native::AtomicsXor),
+        ("pause", Native::AtomicsPause),
+    ] {
+        b.method(atomics, name, id)?;
+    }
+    let tag = b.string("Atomics")?;
+    b.heap
+        .add_property_with(atomics, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
 
     Ok(Realm {
         global,
@@ -7555,6 +7616,31 @@ fn dispatch_native(
         Native::IteratorChunks => crate::iterator_helpers::chunks(vm, this, args),
         Native::IteratorWindows => crate::iterator_helpers::windows(vm, this, args),
         Native::IteratorDispose => crate::iterator_helpers::dispose(vm, this),
+        Native::AtomicsAdd => {
+            crate::atomics::read_modify_write(vm, args, crate::atomics::Operation::Add)
+        }
+        Native::AtomicsAnd => {
+            crate::atomics::read_modify_write(vm, args, crate::atomics::Operation::And)
+        }
+        Native::AtomicsExchange => {
+            crate::atomics::read_modify_write(vm, args, crate::atomics::Operation::Exchange)
+        }
+        Native::AtomicsOr => {
+            crate::atomics::read_modify_write(vm, args, crate::atomics::Operation::Or)
+        }
+        Native::AtomicsSub => {
+            crate::atomics::read_modify_write(vm, args, crate::atomics::Operation::Sub)
+        }
+        Native::AtomicsXor => {
+            crate::atomics::read_modify_write(vm, args, crate::atomics::Operation::Xor)
+        }
+        Native::AtomicsCompareExchange => crate::atomics::compare_exchange(vm, args),
+        Native::AtomicsIsLockFree => crate::atomics::is_lock_free(vm, args),
+        Native::AtomicsLoad => crate::atomics::load(vm, args),
+        Native::AtomicsStore => crate::atomics::store(vm, args),
+        Native::AtomicsWait => crate::atomics::wait(vm, args),
+        Native::AtomicsNotify => crate::atomics::notify(vm, args),
+        Native::AtomicsPause => crate::atomics::pause(vm, args),
         Native::IteratorTagGet => vm.alloc_string_value(JsStr::from_str_lossless("Iterator")),
         Native::IteratorTagSet => {
             // SetterThatIgnoresPrototypeProperties: the prototype itself cannot be written, and

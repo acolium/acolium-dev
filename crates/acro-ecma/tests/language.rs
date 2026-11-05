@@ -5717,3 +5717,19 @@ fn set_methods_combine_sets_and_set_like_arguments() {
         "TypeError"
     );
 }
+
+#[test]
+fn atomics_operations_wrap_to_the_element_and_wait_throws_on_this_thread() {
+    assert_eq!(
+        text(
+            "(() => { const t = (f) => { try { return String(f()); } catch (e) { return e.constructor.name; } }; const a = new Int32Array(new SharedArrayBuffer(16)); const b = new Int8Array(new SharedArrayBuffer(4)); const c = new BigInt64Array(new SharedArrayBuffer(16)); return [t(() => Atomics.store(b, 0, 200)), t(() => b[0]), t(() => Atomics.compareExchange(b, 0, 200, 1)), t(() => b[0]), t(() => Atomics.add(b, 1, Infinity)), t(() => Atomics.add(c, 0, 5n)), t(() => Atomics.compareExchange(c, 0, 5n, 9n)), t(() => c[0]), t(() => Atomics.load(new Float64Array(4), 0)), t(() => Atomics.wait(new Int32Array(4), 0, 0, 0)), t(() => Atomics.wait(a, 0, 1, 0)), t(() => Atomics.wait(a, 0, 0, 0)), t(() => Atomics.isLockFree(3)), t(() => Atomics.pause(1.5))].join(','); })()"
+        ),
+        "200,-56,-56,1,0,0,5,9,TypeError,TypeError,TypeError,TypeError,false,TypeError"
+    );
+    assert_eq!(
+        text(
+            "Object.prototype.toString.call(Atomics) + ',' + Atomics.add.length + ',' + Atomics.compareExchange.length"
+        ),
+        "[object Atomics],3,4"
+    );
+}
