@@ -351,6 +351,8 @@ pub(crate) enum Native {
     WeakMapSet,
     WeakMapHas,
     WeakMapDelete,
+    WeakMapGetOrInsert,
+    WeakMapGetOrInsertComputed,
     WeakSetCtor,
     WeakSetAdd,
     WeakSetHas,
@@ -553,7 +555,7 @@ pub(crate) enum Native {
     AsyncDisposeRejected,
 }
 
-const ALL: [Native; 538] = [
+const ALL: [Native; 540] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -892,6 +894,8 @@ const ALL: [Native; 538] = [
     Native::WeakMapSet,
     Native::WeakMapHas,
     Native::WeakMapDelete,
+    Native::WeakMapGetOrInsert,
+    Native::WeakMapGetOrInsertComputed,
     Native::WeakSetCtor,
     Native::WeakSetAdd,
     Native::WeakSetHas,
@@ -1585,7 +1589,11 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::SetPrototypeIsSubsetOf
         | Native::SetPrototypeIsSupersetOf
         | Native::SetPrototypeIsDisjointFrom => 1,
-        Native::MapGroupBy | Native::MapGetOrInsert | Native::MapGetOrInsertComputed => 2,
+        Native::MapGroupBy
+        | Native::MapGetOrInsert
+        | Native::MapGetOrInsertComputed
+        | Native::WeakMapGetOrInsert
+        | Native::WeakMapGetOrInsertComputed => 2,
         Native::PromiseWithResolvers => 0,
         Native::IteratorJoin
         | Native::IteratorIncludes
@@ -2681,6 +2689,12 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(weak_map_proto, "set", Native::WeakMapSet)?;
     b.method(weak_map_proto, "has", Native::WeakMapHas)?;
     b.method(weak_map_proto, "delete", Native::WeakMapDelete)?;
+    b.method(weak_map_proto, "getOrInsert", Native::WeakMapGetOrInsert)?;
+    b.method(
+        weak_map_proto,
+        "getOrInsertComputed",
+        Native::WeakMapGetOrInsertComputed,
+    )?;
     let tag = b.string("WeakMap")?;
     b.heap
         .add_property_with(weak_map_proto, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
@@ -7164,8 +7178,16 @@ fn dispatch_native(
             args,
             crate::collections::SetOperation::IsDisjointFrom,
         ),
-        Native::MapGetOrInsert => crate::collections::get_or_insert(vm, this, args, false),
-        Native::MapGetOrInsertComputed => crate::collections::get_or_insert(vm, this, args, true),
+        Native::MapGetOrInsert => crate::collections::get_or_insert(vm, this, args, false, false),
+        Native::MapGetOrInsertComputed => {
+            crate::collections::get_or_insert(vm, this, args, true, false)
+        }
+        Native::WeakMapGetOrInsert => {
+            crate::collections::get_or_insert(vm, this, args, false, true)
+        }
+        Native::WeakMapGetOrInsertComputed => {
+            crate::collections::get_or_insert(vm, this, args, true, true)
+        }
         Native::PromiseWithResolvers => crate::promise::with_resolvers(vm, this),
         Native::PromiseTry => crate::promise::try_call(vm, this, args),
         Native::PromiseCtor => {

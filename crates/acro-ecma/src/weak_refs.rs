@@ -8,9 +8,12 @@ use crate::heap::{Atom, Kind, names};
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Vm, VmResult};
 
-/// Whether `value` can be held weakly, which in this engine means it is an object.
-fn can_be_held(value: Value) -> bool {
-    value.as_object().is_some()
+/// CanBeHeldWeakly: an object, or a symbol that `Symbol.for` does not return.
+pub(crate) fn can_be_held(vm: &Vm, value: Value) -> bool {
+    match value.as_symbol() {
+        Some(symbol) => !vm.heap.atoms.is_registered(Atom(symbol)),
+        None => value.as_object().is_some(),
+    }
 }
 
 /// The private slot `atom` of `this`, or `None` when `this` lacks it.
@@ -31,8 +34,8 @@ pub(crate) fn weak_ref_construct(vm: &mut Vm, args: &[Value], construct: bool) -
         return Err(vm.throw_error(ErrorKind::Type, "Constructor WeakRef requires 'new'"));
     }
     let target = arg(args, 0);
-    if !can_be_held(target) {
-        return Err(vm.throw_error(ErrorKind::Type, "WeakRef: target must be an object"));
+    if !can_be_held(vm, target) {
+        return Err(vm.throw_error(ErrorKind::Type, "WeakRef: target cannot be held weakly"));
     }
     let proto = Value::object(vm.realm.weak_ref_proto);
     let object = vm.heap.alloc_object(proto, Kind::Ordinary)?;
@@ -93,10 +96,10 @@ pub(crate) fn registry_register(vm: &mut Vm, this: Value, args: &[Value]) -> VmR
     let target = arg(args, 0);
     let held = arg(args, 1);
     let token = arg(args, 2);
-    if !can_be_held(target) {
+    if !can_be_held(vm, target) {
         return Err(vm.throw_error(
             ErrorKind::Type,
-            "FinalizationRegistry.prototype.register: target must be an object",
+            "FinalizationRegistry.prototype.register: target cannot be held weakly",
         ));
     }
     if target == held {
@@ -105,10 +108,10 @@ pub(crate) fn registry_register(vm: &mut Vm, this: Value, args: &[Value]) -> VmR
             "FinalizationRegistry.prototype.register: target and held value must differ",
         ));
     }
-    if !token.is_undefined() && !can_be_held(token) {
+    if !token.is_undefined() && !can_be_held(vm, token) {
         return Err(vm.throw_error(
             ErrorKind::Type,
-            "FinalizationRegistry.prototype.register: unregister token must be an object",
+            "FinalizationRegistry.prototype.register: unregister token cannot be held weakly",
         ));
     }
     let length = vm.array_values(Value::object(cells))?.len();
@@ -124,10 +127,10 @@ pub(crate) fn registry_register(vm: &mut Vm, this: Value, args: &[Value]) -> VmR
 pub(crate) fn registry_unregister(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let (object, cells) = registry_cells(vm, this, "FinalizationRegistry.prototype.unregister")?;
     let token = arg(args, 0);
-    if !can_be_held(token) {
+    if !can_be_held(vm, token) {
         return Err(vm.throw_error(
             ErrorKind::Type,
-            "FinalizationRegistry.prototype.unregister: unregister token must be an object",
+            "FinalizationRegistry.prototype.unregister: unregister token cannot be held weakly",
         ));
     }
     let values = vm.array_values(Value::object(cells))?;

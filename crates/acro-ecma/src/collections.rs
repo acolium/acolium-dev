@@ -351,40 +351,46 @@ pub(crate) fn get(
     }
 }
 
-/// Map.prototype.set and WeakMap.prototype.set. Weak keys must be objects.
-/// Map.prototype.getOrInsert and getOrInsertComputed: the value under `key`. When the key is absent,
-/// it is first stored, with the value given, or with the result of the callback.
+/// Map.prototype.getOrInsert and getOrInsertComputed, and their WeakMap forms. The value under
+/// `key` is returned. When the key is absent, it is first stored, with the value given, or with the
+/// result of the callback. A weak key must be holdable weakly, and that is checked before the
+/// callback runs.
 pub(crate) fn get_or_insert(
     vm: &mut Vm,
     this: Value,
     args: &[Value],
     computed: bool,
+    weak: bool,
 ) -> VmResult<Value> {
-    let method = if computed {
-        "Map.prototype.getOrInsertComputed"
-    } else {
-        "Map.prototype.getOrInsert"
+    let method = match (weak, computed) {
+        (false, false) => "Map.prototype.getOrInsert",
+        (false, true) => "Map.prototype.getOrInsertComputed",
+        (true, false) => "WeakMap.prototype.getOrInsert",
+        (true, true) => "WeakMap.prototype.getOrInsertComputed",
     };
+    let kinds: &[u32] = if weak { &[WEAK_MAP] } else { &[MAP] };
     let key = arg(args, 0);
     let argument = arg(args, 1);
     if computed && !vm.is_callable(argument) {
-        return Err(vm.throw_error(
-            ErrorKind::Type,
-            "Map.prototype.getOrInsertComputed callback is not a function",
-        ));
+        let message = format!("{method} callback is not a function");
+        return Err(vm.throw_error(ErrorKind::Type, &message));
     }
-    if has(vm, this, &[key], &[MAP], method)? == Value::TRUE {
-        return get(vm, this, &[key], &[MAP], method);
+    if weak && !crate::weak_refs::can_be_held(vm, key) {
+        return Err(vm.throw_error(ErrorKind::Type, "Invalid value used as weak map key"));
+    }
+    if has(vm, this, &[key], kinds, method)? == Value::TRUE {
+        return get(vm, this, &[key], kinds, method);
     }
     let value = if computed {
         vm.call_value(argument, Value::UNDEFINED, &[key])?
     } else {
         argument
     };
-    set(vm, this, &[key, value], &[MAP], method)?;
+    set(vm, this, &[key, value], kinds, method)?;
     Ok(value)
 }
 
+/// Map.prototype.set and WeakMap.prototype.set. Weak keys must be holdable weakly.
 pub(crate) fn set(
     vm: &mut Vm,
     this: Value,
@@ -394,14 +400,14 @@ pub(crate) fn set(
 ) -> VmResult<Value> {
     let store = store_of(vm, this, kinds, method)?;
     let key = arg(args, 0);
-    if number(vm, store, KIND)? as u32 == WEAK_MAP && key.as_object().is_none() {
+    if number(vm, store, KIND)? as u32 == WEAK_MAP && !crate::weak_refs::can_be_held(vm, key) {
         return Err(vm.throw_error(ErrorKind::Type, "Invalid value used as weak map key"));
     }
     insert(vm, store, key, arg(args, 1))?;
     Ok(this)
 }
 
-/// Set.prototype.add and WeakSet.prototype.add. Weak values must be objects.
+/// Set.prototype.add and WeakSet.prototype.add. Weak values must be holdable weakly.
 pub(crate) fn add(
     vm: &mut Vm,
     this: Value,
@@ -411,7 +417,7 @@ pub(crate) fn add(
 ) -> VmResult<Value> {
     let store = store_of(vm, this, kinds, method)?;
     let value = arg(args, 0);
-    if number(vm, store, KIND)? as u32 == WEAK_SET && value.as_object().is_none() {
+    if number(vm, store, KIND)? as u32 == WEAK_SET && !crate::weak_refs::can_be_held(vm, value) {
         return Err(vm.throw_error(ErrorKind::Type, "Invalid value used in weak set"));
     }
     insert(vm, store, value, value)?;

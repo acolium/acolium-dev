@@ -331,6 +331,13 @@ impl AtomTable {
         self.registry.get(key).copied()
     }
 
+    /// Whether `atom` is the symbol that `Symbol.for` returns for its own description.
+    #[must_use]
+    pub fn is_registered(&self, atom: Atom) -> bool {
+        self.description(atom)
+            .is_some_and(|key| self.registered_symbol(key) == Some(atom))
+    }
+
     /// Records a symbol as the one `Symbol.for(key)` returns. Registered symbols are never
     /// collected, since the atom table is permanent.
     pub fn register_symbol(&mut self, key: JsStr, atom: Atom) -> HeapResult<()> {

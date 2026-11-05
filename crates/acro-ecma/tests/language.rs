@@ -6034,3 +6034,62 @@ fn function_declarations_in_statement_positions_follow_annex_b() {
         "accepted"
     );
 }
+
+#[test]
+fn unregistered_symbols_can_be_held_weakly() {
+    assert_eq!(
+        text(
+            "var s = Symbol('k'); var wm = new WeakMap(); wm.set(s, 1); [wm.get(s), wm.has(s), wm.delete(s), wm.has(s)].join(',')"
+        ),
+        "1,true,true,false"
+    );
+    assert_eq!(
+        text("var s = Symbol(); var ws = new WeakSet(); ws.add(s); ws.has(s)"),
+        "true"
+    );
+    assert_eq!(
+        text("var s = Symbol(); new WeakRef(s).deref() === s"),
+        "true"
+    );
+    assert_eq!(
+        thrown("new WeakMap().set(Symbol.for('registered'), 1)").0,
+        "TypeError"
+    );
+    assert_eq!(thrown("new WeakMap().set(1, 1)").0, "TypeError");
+    assert_eq!(
+        thrown("new WeakSet().add(Symbol.for('registered'))").0,
+        "TypeError"
+    );
+    assert_eq!(
+        thrown("new WeakRef(Symbol.for('registered'))").0,
+        "TypeError"
+    );
+}
+
+#[test]
+fn weak_map_upsert_checks_the_key_before_the_callback() {
+    assert_eq!(
+        text("var s = Symbol(); var wm = new WeakMap(); wm.getOrInsert(s, 5) + ',' + wm.get(s)"),
+        "5,5"
+    );
+    assert_eq!(
+        text(
+            "var k = {}; var wm = new WeakMap(); [wm.getOrInsert(k, 1), wm.getOrInsert(k, 2), wm.getOrInsertComputed({}, function (x) { return typeof x; }), WeakMap.prototype.getOrInsert.length, WeakMap.prototype.getOrInsertComputed.length].join(',')"
+        ),
+        "1,1,object,2,2"
+    );
+    assert_eq!(
+        text(
+            "var calls = 0; try { new WeakMap().getOrInsertComputed(1, function () { calls++; }); } catch (e) { } calls"
+        ),
+        "0"
+    );
+    assert_eq!(
+        thrown("new WeakMap().getOrInsertComputed({}, 1)").0,
+        "TypeError"
+    );
+    assert_eq!(
+        thrown("new WeakMap().getOrInsert(Symbol.for('registered'), 1)").0,
+        "TypeError"
+    );
+}
