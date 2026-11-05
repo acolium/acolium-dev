@@ -6613,6 +6613,17 @@ fn regexp_constructor_reads_regexp_like_objects_and_braced_quantifiers() {
 }
 
 #[test]
+fn lookbehind_bodies_match_right_to_left() {
+    assert_eq!(
+        text("String(/(?<=(\\d+)(\\d+))$/.exec('1053').slice(1))"),
+        "1,053"
+    );
+    assert_eq!(text("String(/(?<=(a+))b/.exec('aab').slice(1))"), "aa");
+    assert_eq!(text("String(/(?<!a)b/.test('ab'))"), "false");
+    assert_eq!(text("String(/(?<=a(?=b)b)/.test('ab'))"), "true");
+}
+
+#[test]
 fn named_groups_take_identifier_characters_and_escapes() {
     assert_eq!(text("String(/(?<π>a)/u.exec('bab').groups.π)"), "a");
     assert_eq!(text("String(/(?<\\u{03C0}>a)/u.exec('bab').groups.π)"), "a");

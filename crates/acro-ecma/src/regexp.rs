@@ -1376,6 +1376,8 @@ struct Matcher<'a> {
     depth: usize,
     overflowed: bool,
     stack_base: usize,
+    /// Whether the body being matched reads right to left, as a lookbehind body does.
+    backward: bool,
 }
 
 /// A recursion limit beyond which an attempt cannot continue, which keeps long inputs from
@@ -1487,23 +1489,59 @@ impl Matcher<'_> {
                 }
             }
         }
-        if let Some((value, width)) = self.read(pos) {
-            if self.char_set_matches(&class.chars, value) && next(self, pos + width) {
+        if let Some((value, after)) = self.step(pos) {
+            if self.char_set_matches(&class.chars, value) && next(self, after) {
                 return true;
             }
         }
         class.strings.iter().any(|string| string.is_empty()) && next(self, pos)
     }
 
-    /// The end of the code points `expected` at `pos`, or `None` when they do not match there.
-    fn match_code_points(&self, expected: &[u32], pos: usize) -> Option<usize> {
-        let mut at = pos;
-        for &value in expected {
-            let (actual, width) = self.read(at)?;
-            if !self.same_char(actual, value) {
+    /// The character one step from `pos` in the matching direction, and the position after it.
+    fn step(&self, pos: usize) -> Option<(u32, usize)> {
+        if self.backward {
+            if pos == 0 {
                 return None;
             }
-            at += width;
+            let start = self.char_start_before(pos);
+            let (value, _) = self.read(start)?;
+            Some((value, start))
+        } else {
+            let (value, width) = self.read(pos)?;
+            Some((value, pos + width))
+        }
+    }
+
+    /// The position one step back from `pos` in the matching direction, which is the position the
+    /// step that reached `pos` started from.
+    fn unstep(&self, pos: usize) -> usize {
+        if self.backward {
+            pos + self.read(pos).map_or(1, |(_, width)| width)
+        } else {
+            self.char_start_before(pos)
+        }
+    }
+
+    /// The end of the code points `expected` at `pos` in the matching direction, or `None` when
+    /// they do not match there. A backward match reads `expected` from its last code point.
+    fn match_code_points(&self, expected: &[u32], pos: usize) -> Option<usize> {
+        let mut at = pos;
+        if self.backward {
+            for &value in expected.iter().rev() {
+                let (actual, after) = self.step(at)?;
+                if !self.same_char(actual, value) {
+                    return None;
+                }
+                at = after;
+            }
+        } else {
+            for &value in expected {
+                let (actual, after) = self.step(at)?;
+                if !self.same_char(actual, value) {
+                    return None;
+                }
+                at = after;
+            }
         }
         Some(at)
     }
@@ -1534,18 +1572,18 @@ impl Matcher<'_> {
     ) -> bool {
         match node {
             Node::Empty => next(self, pos),
-            Node::Char(expected) => match self.read(pos) {
-                Some((value, width)) if self.same_char(value, *expected) => next(self, pos + width),
+            Node::Char(expected) => match self.step(pos) {
+                Some((value, after)) if self.same_char(value, *expected) => next(self, after),
                 _ => false,
             },
-            Node::Any => match self.read(pos) {
-                Some((value, width)) if self.flags.dot_all || !is_line_terminator(value) => {
-                    next(self, pos + width)
+            Node::Any => match self.step(pos) {
+                Some((value, after)) if self.flags.dot_all || !is_line_terminator(value) => {
+                    next(self, after)
                 }
                 _ => false,
             },
-            Node::Set(set) => match self.read(pos) {
-                Some((value, width)) if self.set_matches(set, value) => next(self, pos + width),
+            Node::Set(set) => match self.step(pos) {
+                Some((value, after)) if self.set_matches(set, value) => next(self, after),
                 _ => false,
             },
             Node::LineStart => {
@@ -1574,9 +1612,12 @@ impl Matcher<'_> {
             }
             Node::Group { index, body } => {
                 let index = *index;
+                let backward = self.backward;
                 self.matches(body, pos, &mut |matcher, end| {
                     let saved = matcher.caps[index];
-                    matcher.caps[index] = Some((pos, end));
+                    // A body that reads right to left starts at its right end, so the span is
+                    // stored from its left end to its right end.
+                    matcher.caps[index] = Some(if backward { (end, pos) } else { (pos, end) });
                     if next(matcher, end) {
                         return true;
                     }
@@ -1670,16 +1711,25 @@ impl Matcher<'_> {
             return next(self, pos);
         };
         let length = end - start;
-        if pos + length > self.input.len() {
+        // A backward body reads the captured text as the text that ends at `pos`.
+        let from = if self.backward {
+            match pos.checked_sub(length) {
+                Some(from) => from,
+                None => return false,
+            }
+        } else {
+            pos
+        };
+        if from + length > self.input.len() {
             return false;
         }
         let matched = (0..length).all(|offset| {
             self.same_char(
                 u32::from(self.input[start + offset]),
-                u32::from(self.input[pos + offset]),
+                u32::from(self.input[from + offset]),
             )
         });
-        matched && next(self, pos + length)
+        matched && next(self, if self.backward { from } else { pos + length })
     }
 
     fn sequence(
@@ -1688,6 +1738,15 @@ impl Matcher<'_> {
         pos: usize,
         next: &mut dyn FnMut(&mut Self, usize) -> bool,
     ) -> bool {
+        // A backward body matches its last node first, since it reads from its right end.
+        if self.backward {
+            return match nodes.split_last() {
+                None => next(self, pos),
+                Some((last, rest)) => self.matches(last, pos, &mut |matcher, end| {
+                    matcher.sequence(rest, end, next)
+                }),
+            };
+        }
         match nodes.split_first() {
             None => next(self, pos),
             Some((first, rest)) => self.matches(first, pos, &mut |matcher, end| {
@@ -1696,6 +1755,8 @@ impl Matcher<'_> {
         }
     }
 
+    /// A lookaround. Its body reads backward for a lookbehind and forward for a lookahead, and
+    /// the continuation after it reads in the direction the lookaround was reached in.
     fn look(
         &mut self,
         behind: bool,
@@ -1705,13 +1766,10 @@ impl Matcher<'_> {
         next: &mut dyn FnMut(&mut Self, usize) -> bool,
     ) -> bool {
         let saved = self.caps.clone();
-        let found = if behind {
-            (0..=pos)
-                .rev()
-                .any(|start| self.matches(body, start, &mut |_, end| end == pos))
-        } else {
-            self.matches(body, pos, &mut |_, _| true)
-        };
+        let outer = self.backward;
+        self.backward = behind;
+        let found = self.matches(body, pos, &mut |_, _| true);
+        self.backward = outer;
         if negated {
             self.caps = saved;
             return !found && next(self, pos);
@@ -1770,9 +1828,9 @@ impl Matcher<'_> {
         let mut count = 0usize;
         if bounds.greedy {
             while count < max {
-                match self.read(end) {
-                    Some((value, width)) if self.single_char_matches(body, value) => {
-                        end += width;
+                match self.step(end) {
+                    Some((value, after)) if self.single_char_matches(body, value) => {
+                        end = after;
                         count += 1;
                     }
                     _ => break,
@@ -1788,7 +1846,7 @@ impl Matcher<'_> {
                 if count == min {
                     return false;
                 }
-                end = self.char_start_before(end);
+                end = self.unstep(end);
                 count -= 1;
             }
         } else {
@@ -1799,9 +1857,9 @@ impl Matcher<'_> {
                 if count >= max {
                     return false;
                 }
-                match self.read(end) {
-                    Some((value, width)) if self.single_char_matches(body, value) => {
-                        end += width;
+                match self.step(end) {
+                    Some((value, after)) if self.single_char_matches(body, value) => {
+                        end = after;
                         count += 1;
                     }
                     _ => return false,
@@ -1941,6 +1999,7 @@ impl Compiled {
             depth: 0,
             overflowed: false,
             stack_base: stack_address(),
+            backward: false,
         };
         let mut pos = start;
         while pos <= input.len() {
