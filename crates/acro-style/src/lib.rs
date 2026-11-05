@@ -11113,7 +11113,7 @@ mod tests {
     #[test]
     fn turkic_case_mapping_follows_inherited_bounded_language_and_latin_script() {
         let mut document = parse(
-            "<main id='root' lang='tr' style='text-transform:uppercase'><span id='inherited'>i</span><span id='region' lang='tr-TR'>i</span><span id='az-latin' lang='az-Latn'>i</span><span id='az-default' lang='az-u-ca-gregory'>i</span><span id='tr-cyrillic' lang='tr-Cyrl'>i</span><span id='az-cyrillic' lang='az-Cyrl'>i</span><span id='english' lang='en'>i</span><span id='empty' lang=''>i</span><span id='malformed' lang='tr-x'>i</span><span id='late-script-after-region' lang='tr-TR-Latn'>i</span><span id='late-script-after-variant' lang='tr-rozaj-Latn'>i</span></main>",
+            "<main id='root' lang='tr' style='text-transform:uppercase'><span id='inherited'>i</span><span id='region' lang='tr-TR'>i</span><span id='az-latin' lang='az-Latn'>i</span><span id='az-default' lang='az-u-ca-gregory'>i</span><span id='tr-cyrillic' lang='tr-Cyrl'>i</span><span id='az-cyrillic' lang='az-Cyrl'>i</span><span id='english' lang='en'>i</span><span id='empty' lang=''>i</span><span id='malformed' lang='tr-x'>i</span><span id='late-script-after-region' lang='tr-TR-Latn'>i</span><span id='late-script-after-variant' lang='tr-rozaj-Latn'>i</span><span id='duplicate-variant' lang='tr-rozaj-ROZAJ'>i</span></main>",
         )
         .unwrap();
         let text_for = |document: &Document, id: &str| {
@@ -11140,6 +11140,7 @@ mod tests {
             "malformed",
             "late-script-after-region",
             "late-script-after-variant",
+            "duplicate-variant",
         ] {
             assert!(!styles.text_transform_for_node(text_for(&document, id)).1);
         }

@@ -1487,6 +1487,7 @@ fn parse_bounded_language_tag(language: &str) -> Option<BoundedLanguageTag<'_>> 
     let mut script = None;
     let mut region_seen = false;
     let mut variant_seen = false;
+    let mut first_variant_start = None;
     let mut extlang_count = 0;
     let mut in_extension = false;
     let mut private_use = false;
@@ -1501,7 +1502,10 @@ fn parse_bounded_language_tag(language: &str) -> Option<BoundedLanguageTag<'_>> 
         };
         1u64 << bit
     };
+    let mut next_subtag_start = primary.len() + 1;
     for subtag in subtags {
+        let current_subtag_start = next_subtag_start;
+        next_subtag_start += subtag.len() + 1;
         if subtag.is_empty()
             || subtag.len() > 8
             || !subtag.bytes().all(|byte| byte.is_ascii_alphanumeric())
@@ -1555,6 +1559,16 @@ fn parse_bounded_language_tag(language: &str) -> Option<BoundedLanguageTag<'_>> 
         } else if (5..=8).contains(&subtag.len())
             || (subtag.len() == 4 && subtag.as_bytes()[0].is_ascii_digit())
         {
+            if let Some(start) = first_variant_start {
+                if language[start..current_subtag_start]
+                    .split('-')
+                    .any(|previous| previous.eq_ignore_ascii_case(subtag))
+                {
+                    return None;
+                }
+            } else {
+                first_variant_start = Some(current_subtag_start);
+            }
             variant_seen = true;
         } else if primary.len() <= 3
             && extlang_count < 3
