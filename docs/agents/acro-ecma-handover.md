@@ -18,7 +18,40 @@ Read this with three things in mind:
   replays the engine commits, so the hashes differ on this branch; the commit messages are the same
   except where the pull request description says otherwise.
 
-## Handover for `acro-ecma/engine-2026-11` — 2026-11-05
+## Latest handover for `acro-ecma/engine-2026-11` — 2026-11-05, after the first handover
+
+This section supersedes the first 2026-11-05 section below, which describes the branch at `0cd89255`. Full QuickJS-NG substitution is not reached: the language gap, the RegExp gap, and the switching gates (throughput, peak heap, fuzzing) are all open.
+
+Commits after `0cd89255`, in order, each with `cargo test -p acro-ecma` green (274 tests at the tip), clippy with `-D warnings`, `cargo fmt --check`, and the six-subset gate at 8,182 of 8,182 with 0 regressions:
+
+- `b817c623` collections: hold unregistered symbols weakly and add WeakMap upserts. WeakMap, WeakSet, WeakRef and FinalizationRegistry accept unregistered symbols. Symbol.for keys are still refused.
+- `9610fe19` json: stringify calls toJSON on BigInts and treats array proxies as arrays.
+- `6e59528b` json: add JSON.rawJSON and JSON.isRawJSON. This adds a private name, so the dispose symbols move to atoms 45 and 46 and there are 25 private names.
+- `7f0ba296` json: give the reviver a source context and walk array proxies by length.
+- `e520eb6f` proxy: keep names that no property has, so proxy traps can receive them. Ordinary lookups still leave unseen names out of the atom table.
+- `1d3dc17b` proxy: check the prototype and extensibility traps against the target.
+- `ad6c768c` typed-array: throw a RangeError for an oversized array-like before reading it. This was a hang: `new TypedArray({ length: 2**53 })` looped over the whole range.
+- `647efce6` builtins: Reflect.get uses its receiver, and BigInt is a constructor that refuses new.
+
+Measured at `647efce6` with `--subset` per directory (acro-ecma passes / oracle passes): WeakMap 140/140, WeakSet 84/84, WeakRef 28/28, FinalizationRegistry 46/46, JSON 164/164, Reflect 153/153, Object 3,410/3,410, Array 3,067/3,067, Date 583/583, Promise 642/642, Iterator 653/653, DisposableStack 92/92, AsyncDisposableStack 103/103, SuppressedError 21/21, TypedArrayConstructors 630/662, Proxy 251/273, Function 463/495, TypedArray 1,252/1,316, Set 380/382, Map 202/203, BigInt 75/76, Atomics 204/205.
+
+Remaining gaps, by size:
+
+- Language: `test/language` gap 1,893 (20,461 of 22,351). The largest groups are `expressions/dynamic-import` (531, needs a module loader), `eval-code/direct` (177), `statements/class` and `expressions/class`, and `using`/`await using` (110). Not changed by this continuation.
+- RegExp: gap 733 (1,133 of 1,866). Not re-analysed.
+- TypedArray: gap 68. Not analysed by cause.
+- Proxy: gap 22. Left: `set` trap invariants and the receiver of a `set` with a null trap, `has` and `deleteProperty` invariants, `defineProperty` with a proxy target and no trap, `getOwnPropertyDescriptor` for a missing trap on a proxy target, `get` invariants on accessors, and `setPrototypeOf` with a non-callable trap.
+- Function: gap 32. Constructor and call-site cases, `toString` detail, and property order (per the first handover).
+- TypedArrayConstructors: gap 32. Not analysed by cause.
+- Set: gap 2 (set-like objects that mutate during `isDisjointFrom` and `isSubsetOf`). Map 1 (iterator close after a `set` failure). BigInt 1 (`toString` over `a-z` converts a BigInt to a number). Atomics 1 (`notify` immutable-buffer factory missing from the runner, not the engine).
+
+Known deviation introduced in `647efce6`: `Reflect.get` with a receiver forwards the receiver for named keys only. Index keys still read with the target as receiver. The fix is to read elements through the receiver as well.
+
+Not performed on this continuation: `cargo test --release`; the benchmark; fuzzing; sanitizers; toolchains below 1.87; platforms other than macOS; the `acro-script` and browser suites.
+
+Next bounded target, in order: (1) the remaining Proxy invariants listed above, starting with `set` and `has`; (2) the `Function` gap; (3) the cover grammar early errors and completion values in the language suite. Invariants to keep: safe Rust only in engine crates; `vendor/rquickjs` stays a dev-dependency; the six-subset gate stays at 0 regressions with the same `--subset` flags; one concern per commit; background jobs must not run `git commit`; no hosted CI without explicit instruction.
+
+## First handover for `acro-ecma/engine-2026-11` — 2026-11-05
 
 This section is the most recent. It describes the pull request branch, which holds the engine alone and was replayed from the source branch. The branch has 258 commits above `main` (`774aab31`): 250 engine commits replayed in order with their original messages and authors, the workspace Rust floor (`952352fe`), and seven documentation commits (the handovers, the evidence record and its ledger link fix, the architecture status, and the corrections and additions made after the first status). The source branch `claude/acro-ecma-engine-2026-11-03` and its worktree were not changed. Its accidental commit `f5a9b6e2` is not on this branch; its Atomics content is in the commit `builtins: add the Atomics object and its operations`.
 

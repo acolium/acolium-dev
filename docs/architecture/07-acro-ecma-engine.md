@@ -4,7 +4,7 @@ Status 2026-11-05: staged engine on branch `acro-ecma/engine-2026-11`, proposed 
 
 ## Status 2026-11-05
 
-Measured on this branch against the pinned Test262 revision `d53ebc8b1931d9f1541e43d59650776e4b766248`. The oracle is QuickJS-NG `6d46d07d04041b40f4f49eaa7fdebe44c314c699`, the same engine as `vendor/rquickjs`, and its pass count is taken on the same tests. A gap is the number of tests the oracle passes and acro-ecma does not.
+Measured on this branch, at commit `647efce6`, against the pinned Test262 revision `d53ebc8b1931d9f1541e43d59650776e4b766248`. The oracle is QuickJS-NG `6d46d07d04041b40f4f49eaa7fdebe44c314c699`, the same engine as `vendor/rquickjs`, and its pass count is taken on the same tests. A gap is the number of tests the oracle passes and acro-ecma does not.
 
 - Six-subset gate (Boolean, switch, Math, Array, Object, String): 8,182 of 8,182 oracle passes, 0 regressions.
 - `test/language`: 23,726 tests, 817 skipped as module tests. The oracle passes 22,351 and acro-ecma passes 20,461, a gap of 1,893. acro-ecma passes 3 tests the oracle does not.
@@ -19,22 +19,25 @@ Measured on this branch against the pinned Test262 revision `d53ebc8b1931d9f1541
 | AsyncDisposableStack | 103 | 103 | 0 |
 | SuppressedError | 21 | 21 | 0 |
 | Function | 463 | 495 | 32 |
-| Map | 201 | 203 | 2 |
+| Map | 202 | 203 | 1 |
 | Set | 380 | 382 | 2 |
-| WeakMap | 107 | 140 | 33 |
-| WeakRef | 26 | 28 | 2 |
-| FinalizationRegistry | 44 | 46 | 2 |
-| BigInt | 74 | 76 | 2 |
-| JSON | 132 | 164 | 32 |
-| Reflect | 148 | 153 | 5 |
-| Proxy | 220 | 273 | 53 |
-| RegExp | 1,133 | 1,866 | 733 |
+| WeakMap | 140 | 140 | 0 |
+| WeakSet | 84 | 84 | 0 |
+| WeakRef | 28 | 28 | 0 |
+| FinalizationRegistry | 46 | 46 | 0 |
+| BigInt | 75 | 76 | 1 |
+| JSON | 164 | 164 | 0 |
+| Reflect | 153 | 153 | 0 |
+| Proxy | 251 | 273 | 22 |
 | TypedArray | 1,252 | 1,316 | 68 |
+| TypedArrayConstructors | 630 | 662 | 32 |
+| Object | 3,410 | 3,410 | 0 |
+| Array | 3,067 | 3,067 | 0 |
 | Date | 583 | 583 | 0 |
 
-Not measured on this branch as full directories: `TypedArrayConstructors`, `DataView`, `ArrayBuffer`, `SharedArrayBuffer`, `Uint8Array`, `Float16Array`, and the other built-in directories, including `Object`, `Array`, `String`, `Number`, `Math` and `Error`. The six-subset gate covers part of `Object`, `Array`, `String` and `Math`, but it is a regression gate and not a per-directory measurement. The `TypedArrayConstructors` run was stopped after about four and a half minutes without finishing; an earlier session also did not finish it. Its gap is unknown.
+These are measured at commit `647efce6`. Not measured as full directories: `DataView`, `ArrayBuffer`, `SharedArrayBuffer`, `Uint8Array`, `Float16Array`, and the other built-in directories not in the table, including `String`, `Number`, `Math` and `Error`. The six-subset gate covers part of `Object`, `Array`, `String` and `Math`, but it is a regression gate and not a per-directory measurement.
 
-Known gaps, grouped by area. The language gaps are the ones the handover ranks by size; the built-in gaps other than `Atomics`, `Iterator`, `Promise` and the explicit resource management directories have not been broken down by cause.
+Known gaps, grouped by area. The language gaps are the ones the handover ranks by size. The built-in gaps are listed by directory in the table above and below.
 
 - Modules and dynamic import: `expressions/dynamic-import` (531 tests) needs a module loader, and the module tests are skipped.
 - Direct eval: `eval-code/direct` (177 tests) has no access to the calling scope.
@@ -44,7 +47,7 @@ Known gaps, grouped by area. The language gaps are the ones the handover ranks b
 - Cover grammar early errors: `({ a = 1 })` and a duplicate `__proto__` are accepted outside a pattern.
 - Class private names: async generator private methods are unsupported, and `this?.#x` is rejected as unsupported syntax.
 - Compound assignment reference order: about 22 tests expect a TypeError and receive a Test262Error.
-- Built-ins: `Atomics.waitAsync` is not implemented (101 failing tests), and the agent-based `Atomics` tests need `$262.agent`. Float16Array, the DataView float16 methods, `Uint8Array` base64, `JSON.rawJSON` and `JSON.isRawJSON` are not implemented. Proxy invariants are incomplete.
+- Built-ins: `Atomics.waitAsync` is not implemented (101 failing tests), and the agent-based `Atomics` tests need `$262.agent`. Float16Array, the DataView float16 methods and `Uint8Array` base64 are not implemented. Proxy has 22 gaps, `Function` 32, `TypedArrayConstructors` 32 and `TypedArray` 68; their causes are not all analysed. `Set` has 2 gaps from set-like objects that mutate during the call.
 
 Deliberate differences from node: `Promise.any` rejects with an AggregateError that has no own `message`, which the specification does not require, while node adds one. `Iterator.prototype.take` and `drop` throw a RangeError for a limit of `Number.MAX_SAFE_INTEGER + 1`, which Test262 requires and node does not. `Atomics.wait` throws instead of blocking, because the engine runs on a thread that may not block. The engine follows the pinned Test262 and the specification in each case.
 
