@@ -216,3 +216,14 @@ fn regexp_backtracking_charges_the_vm_budget() {
         Ok(Completion::Bool(true))
     );
 }
+
+#[test]
+fn typed_array_from_array_like_charges_native_work() {
+    let mut runtime = budget_runtime(1000);
+    // The object has a large length but no iterator, and every absent element is
+    // undefined. Collecting it must not bypass the VM budget or allocate forever.
+    assert_eq!(
+        runtime.eval("Uint8Array.from({ length: 1000000000 })"),
+        Err(EvalError::Interrupted(InterruptReason::Budget))
+    );
+}

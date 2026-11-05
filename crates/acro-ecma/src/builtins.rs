@@ -3360,18 +3360,18 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
 }
 
 /// Batches native loop work so the tick budget is charged once per `BATCH` units.
-struct Work {
+pub(crate) struct Work {
     pending: u64,
 }
 
 impl Work {
     const BATCH: u64 = 4096;
 
-    const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Self { pending: 0 }
     }
 
-    fn add(&mut self, vm: &mut Vm, units: usize) -> VmResult<()> {
+    pub(crate) fn add(&mut self, vm: &mut Vm, units: usize) -> VmResult<()> {
         self.pending = self.pending.saturating_add(units as u64);
         if self.pending >= Self::BATCH {
             vm.charge_native_work(self.pending)?;
@@ -3380,7 +3380,7 @@ impl Work {
         Ok(())
     }
 
-    fn finish(self, vm: &mut Vm) -> VmResult<()> {
+    pub(crate) fn finish(self, vm: &mut Vm) -> VmResult<()> {
         vm.charge_native_work(self.pending)
     }
 }

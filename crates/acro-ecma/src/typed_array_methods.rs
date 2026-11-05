@@ -1,6 +1,6 @@
 //! The methods of %TypedArray%.prototype and the statics of %TypedArray%.
 
-use crate::builtins::{arg, to_object_value};
+use crate::builtins::{Work, arg, to_object_value};
 use crate::ops::Key;
 use crate::string::JsStr;
 use crate::typed_array::{Element, Numeric, View, allocate_buffer, convert, view};
@@ -769,10 +769,15 @@ pub(crate) fn from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
     }
     let source = arg(args, 0);
     let iterator_method = vm.get_by_key(source, Key::Atom(crate::heap::names::ITERATOR))?;
+    let mut gather_work = Work::new();
     let values: Vec<Value> = if vm.is_callable(iterator_method) {
         let iterator = vm.get_iterator(source)?;
         let mut collected = Vec::new();
         while let Some(value) = vm.iterator_step(iterator)? {
+            gather_work.add(vm, 1)?;
+            if collected.len() == collected.capacity() {
+                collected.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+            }
             collected.push(value);
         }
         collected
@@ -785,12 +790,20 @@ pub(crate) fn from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
         } else {
             length.trunc().max(0.0)
         } as usize;
-        let mut collected = Vec::with_capacity(length.min(1 << 20));
+        let mut collected = Vec::new();
+        collected
+            .try_reserve_exact(length.min(1 << 20))
+            .map_err(|_| Exn::OutOfMemory)?;
         for index in 0..length {
+            gather_work.add(vm, 1)?;
+            if collected.len() == collected.capacity() {
+                collected.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+            }
             collected.push(vm.get_keyed(object, Value::number(index as f64))?);
         }
         collected
     };
+    gather_work.finish(vm)?;
     let target = vm.construct_value(this, &[Value::number(values.len() as f64)])?;
     let target_object = target.as_object().ok_or_else(|| {
         vm.throw_error(
@@ -799,7 +812,9 @@ pub(crate) fn from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
         )
     })?;
     let target_view = view_of(vm, target_object)?;
+    let mut map_work = Work::new();
     for (index, value) in values.into_iter().enumerate() {
+        map_work.add(vm, 1)?;
         let mapped = if mapper.is_undefined() {
             value
         } else {
@@ -808,6 +823,7 @@ pub(crate) fn from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
         let converted = convert(vm, target_view.element, mapped)?;
         target_view.store(vm, index, &converted)?;
     }
+    map_work.finish(vm)?;
     Ok(target)
 }
 
