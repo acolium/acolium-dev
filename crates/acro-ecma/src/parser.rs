@@ -906,7 +906,7 @@ impl<'a> Parser<'a> {
                         return Err(self.syntax("a for-of loop declares exactly one binding"));
                     };
                     if declarator.init.is_some() {
-                        return Err(self.unsupported("initialized for-of bindings"));
+                        return Err(self.syntax("a for-of binding may not have an initializer"));
                     }
                     let declarator = declarators.swap_remove(0);
                     let target = match declarator.target {
@@ -2782,7 +2782,7 @@ mod tests {
         parse("with (a) {}").expect("with statement");
         parse("a?.b.c(d)?.[e]").expect("optional chaining");
         let error = parse("for (let [a] = [1] of b) {}").expect_err("initialized for-of binding");
-        assert_eq!(error.kind, SourceErrorKind::Unsupported);
+        assert_eq!(error.kind, SourceErrorKind::Syntax);
     }
 
     #[test]
