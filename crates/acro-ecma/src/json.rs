@@ -67,10 +67,32 @@ fn get_named(vm: &mut Vm, target: Value, name: &str) -> VmResult<Value> {
     vm.get_by_key(target, key)
 }
 
+/// What JSON.parse's reviver context reads about one parsed value. It is built only when a reviver
+/// is present. A primitive keeps its value and the span of its source text. A container keeps its
+/// identity and its members, so that a member is matched to its source only while the container
+/// is still the one that was parsed.
+enum Source {
+    None,
+    Primitive {
+        value: Value,
+        start: usize,
+        end: usize,
+    },
+    Array {
+        object: ObjRef,
+        items: Vec<Source>,
+    },
+    Object {
+        object: ObjRef,
+        members: Vec<(Vec<u16>, Source)>,
+    },
+}
+
 /// A parser for the JSON grammar over UTF-16 units.
 struct Parser<'a> {
     units: &'a [u16],
     pos: usize,
+    track: bool,
 }
 
 impl Parser<'_> {
@@ -98,18 +120,29 @@ impl Parser<'_> {
         Err(self.error(vm))
     }
 
-    fn value(&mut self, vm: &mut Vm) -> VmResult<Value> {
+    fn value(&mut self, vm: &mut Vm) -> VmResult<(Value, Source)> {
         self.skip_space();
-        match self.peek() {
-            Some(0x7B) => self.object(vm),
-            Some(0x5B) => self.array(vm),
+        let start = self.pos;
+        let value = match self.peek() {
+            Some(0x7B) => return self.object(vm),
+            Some(0x5B) => return self.array(vm),
             Some(0x22) => {
                 let units = self.string(vm)?;
-                vm.alloc_string_value(JsStr::from_units(&units))
+                vm.alloc_string_value(JsStr::from_units(&units))?
             }
-            Some(0x2D | 0x30..=0x39) => self.number(vm),
-            _ => self.literal(vm),
-        }
+            Some(0x2D | 0x30..=0x39) => self.number(vm)?,
+            _ => self.literal(vm)?,
+        };
+        let source = if self.track {
+            Source::Primitive {
+                value,
+                start,
+                end: self.pos,
+            }
+        } else {
+            Source::None
+        };
+        Ok((value, source))
     }
 
     fn literal(&mut self, vm: &mut Vm) -> VmResult<Value> {
@@ -221,89 +254,165 @@ impl Parser<'_> {
         }
     }
 
-    fn array(&mut self, vm: &mut Vm) -> VmResult<Value> {
+    fn array(&mut self, vm: &mut Vm) -> VmResult<(Value, Source)> {
         self.pos += 1;
         let array = vm
             .heap
             .alloc_object(Value::object(vm.realm.array_proto), Kind::Array)?;
+        let mut items = Vec::new();
         self.skip_space();
         if self.peek() == Some(0x5D) {
             self.pos += 1;
-            return Ok(Value::object(array));
-        }
-        let mut index = 0u32;
-        loop {
-            let value = self.value(vm)?;
-            vm.set_keyed(Value::object(array), Value::number(f64::from(index)), value)?;
-            index += 1;
-            self.skip_space();
-            match self.peek() {
-                Some(0x2C) => self.pos += 1,
-                Some(0x5D) => {
-                    self.pos += 1;
-                    return Ok(Value::object(array));
+        } else {
+            let mut index = 0u32;
+            loop {
+                let (value, source) = self.value(vm)?;
+                vm.set_keyed(Value::object(array), Value::number(f64::from(index)), value)?;
+                if self.track {
+                    items.push(source);
                 }
-                _ => return Err(self.error(vm)),
+                index += 1;
+                self.skip_space();
+                match self.peek() {
+                    Some(0x2C) => self.pos += 1,
+                    Some(0x5D) => {
+                        self.pos += 1;
+                        break;
+                    }
+                    _ => return Err(self.error(vm)),
+                }
             }
         }
+        let source = if self.track {
+            Source::Array {
+                object: array,
+                items,
+            }
+        } else {
+            Source::None
+        };
+        Ok((Value::object(array), source))
     }
 
-    fn object(&mut self, vm: &mut Vm) -> VmResult<Value> {
+    fn object(&mut self, vm: &mut Vm) -> VmResult<(Value, Source)> {
         self.pos += 1;
         let object = vm
             .heap
             .alloc_object(Value::object(vm.realm.object_proto), Kind::Ordinary)?;
+        let mut members = Vec::new();
         self.skip_space();
         if self.peek() == Some(0x7D) {
             self.pos += 1;
-            return Ok(Value::object(object));
-        }
-        loop {
-            self.skip_space();
-            if self.peek() != Some(0x22) {
-                return Err(self.error(vm));
-            }
-            let name = self.string(vm)?;
-            let name = vm.alloc_string_value(JsStr::from_units(&name))?;
-            let key = vm.property_key(name, true)?;
-            self.expect(vm, b':')?;
-            let value = self.value(vm)?;
-            vm.define_property(object, key, data(value))?;
-            self.skip_space();
-            match self.peek() {
-                Some(0x2C) => self.pos += 1,
-                Some(0x7D) => {
-                    self.pos += 1;
-                    return Ok(Value::object(object));
+        } else {
+            loop {
+                self.skip_space();
+                if self.peek() != Some(0x22) {
+                    return Err(self.error(vm));
                 }
-                _ => return Err(self.error(vm)),
+                let name = self.string(vm)?;
+                let key_name = vm.alloc_string_value(JsStr::from_units(&name))?;
+                let key = vm.property_key(key_name, true)?;
+                self.expect(vm, b':')?;
+                let (value, source) = self.value(vm)?;
+                vm.define_property(object, key, data(value))?;
+                if self.track {
+                    members.push((name, source));
+                }
+                self.skip_space();
+                match self.peek() {
+                    Some(0x2C) => self.pos += 1,
+                    Some(0x7D) => {
+                        self.pos += 1;
+                        break;
+                    }
+                    _ => return Err(self.error(vm)),
+                }
             }
         }
+        let source = if self.track {
+            Source::Object { object, members }
+        } else {
+            Source::None
+        };
+        Ok((Value::object(object), source))
     }
 }
 
-/// JSON.parse for the text in `units`, without a reviver.
-fn parse(vm: &mut Vm, units: &[u16]) -> VmResult<Value> {
-    let mut parser = Parser { units, pos: 0 };
-    let value = parser.value(vm)?;
+/// JSON.parse for the text in `units`. The source of the parsed value is recorded only when `track`
+/// is set.
+fn parse(vm: &mut Vm, units: &[u16], track: bool) -> VmResult<(Value, Source)> {
+    let mut parser = Parser {
+        units,
+        pos: 0,
+        track,
+    };
+    let parsed = parser.value(vm)?;
     parser.skip_space();
     if parser.pos != units.len() {
         return Err(parser.error(vm));
     }
-    Ok(value)
+    Ok(parsed)
 }
 
-/// InternalizeJSONProperty: applies `reviver` bottom-up to `holder[key]`.
-fn internalize(vm: &mut Vm, holder: ObjRef, key: Key, reviver: Value) -> VmResult<Value> {
+/// The source of `holder`'s member `key`, when `source` describes `holder` as it was parsed.
+fn member_source<'s>(
+    vm: &Vm,
+    source: Option<&'s Source>,
+    holder: ObjRef,
+    key: Key,
+) -> VmResult<Option<&'s Source>> {
+    match (source, key) {
+        (Some(Source::Array { object, items }), Key::Index(index)) if *object == holder => {
+            Ok(items.get(index as usize))
+        }
+        (Some(Source::Object { object, members }), _) if *object == holder => {
+            let name = key_units(vm, key)?;
+            Ok(members
+                .iter()
+                .rev()
+                .find(|(member, _)| *member == name)
+                .map(|(_, source)| source))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// InternalizeJSONProperty: applies `reviver` bottom-up to `holder[key]`. The context the reviver
+/// receives has a `source` property when the value is a primitive that is still the one parsed.
+fn internalize(
+    vm: &mut Vm,
+    holder: ObjRef,
+    key: Key,
+    reviver: Value,
+    text: &[u16],
+    source: Option<&Source>,
+) -> VmResult<Value> {
     let value = vm.get_by_key(Value::object(holder), key)?;
+    let context = vm
+        .heap
+        .alloc_object(Value::object(vm.realm.object_proto), Kind::Ordinary)?;
+    if let Some(Source::Primitive {
+        value: parsed,
+        start,
+        end,
+    }) = source
+    {
+        if vm.same_value(value, *parsed)? {
+            let source_name = vm.alloc_string_value(JsStr::from_str_lossless("source"))?;
+            let source_key = vm.property_key(source_name, true)?;
+            let source_text = vm.alloc_string_value(JsStr::from_units(&text[*start..*end]))?;
+            vm.define_property(context, source_key, data(source_text))?;
+        }
+    }
     if let Some(object) = value.as_object() {
-        let keys: Vec<Key> = if vm.heap.object(object)?.kind == Kind::Array {
+        let keys: Vec<Key> = if crate::builtins::is_array_value(vm, value)? {
             (0..length_of(vm, value)?).map(Key::Index).collect()
         } else {
             enumerable_keys(vm, object)?
         };
         for child in keys {
-            let revived = internalize(vm, object, child, reviver)?;
+            let child_source = member_source(vm, source, object, child)?;
+            let revived = internalize(vm, object, child, reviver, text, child_source)?;
             if revived.is_undefined() {
                 let name = key_value(vm, child)?;
                 vm.delete_property(value, name)?;
@@ -313,7 +422,11 @@ fn internalize(vm: &mut Vm, holder: ObjRef, key: Key, reviver: Value) -> VmResul
         }
     }
     let name = key_value(vm, key)?;
-    vm.call_value(reviver, Value::object(holder), &[name, value])
+    vm.call_value(
+        reviver,
+        Value::object(holder),
+        &[name, value, Value::object(context)],
+    )
 }
 
 /// JSON.parse(text, reviver).
@@ -321,9 +434,10 @@ pub(crate) fn parse_args(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let text = vm.coerce_js_string(args.first().copied().unwrap_or(Value::UNDEFINED))?;
     let mut units = Vec::new();
     text.push_units_to(&mut units);
-    let value = parse(vm, &units)?;
     let reviver = args.get(1).copied().unwrap_or(Value::UNDEFINED);
-    if !vm.is_callable(reviver) {
+    let track = vm.is_callable(reviver);
+    let (value, source) = parse(vm, &units, track)?;
+    if !track {
         return Ok(value);
     }
     let holder = vm
@@ -332,7 +446,7 @@ pub(crate) fn parse_args(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let empty = vm.alloc_string_value(JsStr::from_str_lossless(""))?;
     let key = vm.property_key(empty, true)?;
     vm.define_property(holder, key, data(value))?;
-    internalize(vm, holder, key, reviver)
+    internalize(vm, holder, key, reviver, &units, Some(&source))
 }
 
 /// Appends `units` as a JSON string literal. Lone surrogates are escaped, as the well-formed
@@ -576,7 +690,7 @@ pub(crate) fn raw_json(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
             "JSON.rawJSON text must be a JSON primitive",
         ));
     }
-    parse(vm, &units)?;
+    parse(vm, &units, false)?;
     let object = vm.heap.alloc_object(Value::NULL, Kind::Ordinary)?;
     let raw = vm.alloc_string_value(JsStr::from_units(&units))?;
     let name = vm.alloc_string_value(JsStr::from_str_lossless("rawJSON"))?;

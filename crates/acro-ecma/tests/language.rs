@@ -6130,3 +6130,35 @@ fn json_raw_json_is_frozen_and_stringifies_verbatim() {
     assert_eq!(thrown("JSON.rawJSON(' 1')").0, "SyntaxError");
     assert_eq!(thrown("JSON.rawJSON('')").0, "SyntaxError");
 }
+
+#[test]
+fn json_parse_reviver_context_carries_source_of_unmodified_primitives() {
+    assert_eq!(
+        text(
+            r#"var seen = []; JSON.parse('[1, "a", {"b": true}]', function (k, v, c) { seen.push(k + ':' + (c.source === undefined ? '-' : c.source)); return v; }); seen.join(' ')"#
+        ),
+        r#"0:1 1:"a" b:true 2:- :-"#
+    );
+    assert_eq!(
+        text(
+            r#"JSON.parse('[1, 2]', function (k, v, c) { if (k === '0') { this[1] = 3; } return k === '1' ? (c.source === undefined ? 'none' : c.source) : v; })[1]"#
+        ),
+        "none"
+    );
+}
+
+#[test]
+fn json_parse_reviver_walks_array_proxies_by_length_and_propagates_errors() {
+    assert_eq!(
+        text(
+            r#"var keys = []; var p = new Proxy([7], {}); p.other = 0; JSON.parse('[null, null]', function (k, v) { keys.push(k); if (k === '0') { this[1] = p; } return v; }); keys.join(',')"#
+        ),
+        "0,0,1,"
+    );
+    assert_eq!(
+        text(
+            r#"try { JSON.parse('[0, 0]', function (k) { if (k === '0') { this[1] = new Proxy([], { get: function (_, name) { if (name === 'length') { throw new RangeError('x'); } } }); } return 0; }); 'no' } catch (e) { e.name }"#
+        ),
+        "RangeError"
+    );
+}
