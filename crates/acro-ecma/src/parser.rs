@@ -75,6 +75,13 @@ pub struct Parser<'a> {
     in_generator: bool,
     /// Whether `await` begins an await expression: true only in an async body.
     in_async: bool,
+    /// How many function bodies enclose the parser, which `arguments_forbidden` is measured against.
+    function_depth: usize,
+    /// The function depth at which `arguments` is an early error: inside a class field initializer
+    /// or a static block, where no function of its own has been entered.
+    arguments_forbidden: Option<usize>,
+    /// The private names that each enclosing class body declares and references.
+    private_scopes: Vec<PrivateScope>,
     loop_depth: u32,
     switch_depth: u32,
     labels: Vec<Name>,
@@ -236,6 +243,14 @@ fn assignment_operator(punct: P) -> Option<Option<BinOp>> {
     })
 }
 
+/// The private names of one class body: the ones it declares, and the references to names it does
+/// not declare, which an enclosing class may still declare.
+#[derive(Default)]
+struct PrivateScope {
+    declared: Vec<Name>,
+    referenced: Vec<(Name, Pos)>,
+}
+
 fn is_assignment_target(expr: &Expr) -> bool {
     matches!(
         expr,
@@ -255,6 +270,9 @@ impl<'a> Parser<'a> {
             in_function: false,
             in_generator: false,
             in_async: false,
+            function_depth: 0,
+            arguments_forbidden: None,
+            private_scopes: Vec::new(),
             loop_depth: 0,
             switch_depth: 0,
             labels: Vec::new(),
@@ -1008,9 +1026,20 @@ impl<'a> Parser<'a> {
         is_async: bool,
     ) -> PResult<Vec<Stmt>> {
         let saved = core::mem::replace(&mut self.home, context);
+        self.function_depth += 1;
         let body = self.function_body(generator, is_async);
+        self.function_depth -= 1;
         self.home = saved;
         body
+    }
+
+    /// The parameters of a function, which are inside the function: `arguments` in a default
+    /// refers to its own. An arrow's parameters are not, so `arrow_params` calls `parameters`.
+    fn function_parameters(&mut self) -> PResult<Params> {
+        self.function_depth += 1;
+        let params = self.parameters();
+        self.function_depth -= 1;
+        params
     }
 
     fn parameters(&mut self) -> PResult<Params> {
@@ -1157,7 +1186,7 @@ impl<'a> Parser<'a> {
             defaults,
             rest,
             patterns,
-        } = self.parameters()?;
+        } = self.function_parameters()?;
         let body = with_parameter_bindings(
             patterns,
             self.function_body_in(FnContext::Ordinary, generator, is_async)?,
@@ -1632,9 +1661,12 @@ impl<'a> Parser<'a> {
             match self.current().tok {
                 Tok::Punct(P::Dot) => {
                     self.advance();
-                    if self.eat_punct(P::Hash) {
-                        let name = self.property_name()?;
-                        expr = Expr::PrivateMember(Box::new(expr), Rc::from(format!("#{name}")));
+                    if self.at_punct(P::Hash) {
+                        let hash = self.pos();
+                        self.advance();
+                        let name: Name = Rc::from(format!("#{}", self.property_name()?));
+                        self.note_private_reference(&name, hash)?;
+                        expr = Expr::PrivateMember(Box::new(expr), name);
                     } else {
                         let name = self.property_name()?;
                         expr = Expr::Member(Box::new(expr), name);
@@ -1793,8 +1825,9 @@ impl<'a> Parser<'a> {
             Tok::Punct(P::Hash) => {
                 // `#name` is only valid before `in`, which the binary operator checks.
                 self.advance();
-                let name = self.property_name()?;
-                Ok(Expr::PrivateName(Rc::from(format!("#{name}"))))
+                let name: Name = Rc::from(format!("#{}", self.property_name()?));
+                self.note_private_reference(&name, pos)?;
+                Ok(Expr::PrivateName(name))
             }
             Tok::Ident(name) => {
                 self.advance();
@@ -1803,6 +1836,11 @@ impl<'a> Parser<'a> {
                     && !self.current().newline_before
                 {
                     return Ok(Expr::Function(self.function(true, true)?));
+                }
+                if &*name == "arguments" && self.arguments_forbidden == Some(self.function_depth) {
+                    return Err(self.syntax(
+                        "'arguments' is not allowed in a class field initializer or static block",
+                    ));
                 }
                 Ok(Expr::Ident(Rc::from(&*name), pos))
             }
@@ -1921,6 +1959,47 @@ impl<'a> Parser<'a> {
 
     /// A class body after its name: the optional heritage, then the members. Fields are not
     /// supported yet.
+    /// Records a reference to the private name `name`, which an enclosing class body must declare.
+    fn note_private_reference(&mut self, name: &Name, pos: Pos) -> PResult<()> {
+        match self.private_scopes.last_mut() {
+            Some(scope) => {
+                scope.referenced.push((Rc::clone(name), pos));
+                Ok(())
+            }
+            None => Err(SourceError {
+                kind: SourceErrorKind::Syntax,
+                message: "a private name is only valid inside a class body",
+                line: pos.line,
+                column: pos.column,
+            }),
+        }
+    }
+
+    /// Ends the innermost class body. A reference it does not declare moves to the enclosing class
+    /// body, and one with no enclosing class is an early error.
+    fn close_private_scope(&mut self) -> PResult<()> {
+        let Some(scope) = self.private_scopes.pop() else {
+            return Ok(());
+        };
+        for (name, pos) in scope.referenced {
+            if scope.declared.contains(&name) {
+                continue;
+            }
+            match self.private_scopes.last_mut() {
+                Some(outer) => outer.referenced.push((name, pos)),
+                None => {
+                    return Err(SourceError {
+                        kind: SourceErrorKind::Syntax,
+                        message: "undeclared private name",
+                        line: pos.line,
+                        column: pos.column,
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn class_tail(&mut self, name: Option<Name>) -> PResult<ClassNode> {
         let pos = self.pos();
         let heritage = if self.at_kw(Kw::Extends) {
@@ -1932,12 +2011,14 @@ impl<'a> Parser<'a> {
         let derived = heritage.is_some();
         self.expect_punct(P::LBrace, "expected '{'")?;
         let mut members = Vec::new();
+        self.private_scopes.push(PrivateScope::default());
         while !self.eat_punct(P::RBrace) {
             if self.eat_punct(P::Semicolon) {
                 continue;
             }
             members.push(self.class_member(derived)?);
         }
+        self.close_private_scope()?;
         let constructors = members
             .iter()
             .filter(|member| member.kind == ClassMemberKind::Constructor)
@@ -2096,7 +2177,11 @@ impl<'a> Parser<'a> {
             self.advance();
         }
         if is_static && self.at_punct(P::LBrace) {
-            let body = self.function_body_in(FnContext::Method, false, false)?;
+            // The body of a static block is a function body, one level inside the forbidden depth.
+            let saved_arguments = self.arguments_forbidden.replace(self.function_depth + 1);
+            let body = self.function_body_in(FnContext::Method, false, false);
+            self.arguments_forbidden = saved_arguments;
+            let body = body?;
             let value = Expr::Function(Rc::new(FunctionNode {
                 name: None,
                 params: Vec::new(),
@@ -2137,7 +2222,11 @@ impl<'a> Parser<'a> {
         }
         let generator = self.eat_punct(P::Star);
         let key = if self.eat_punct(P::Hash) {
-            PropKey::Private(Rc::from(format!("#{}", self.property_name()?)))
+            let name: Name = Rc::from(format!("#{}", self.property_name()?));
+            if let Some(scope) = self.private_scopes.last_mut() {
+                scope.declared.push(Rc::clone(&name));
+            }
+            PropKey::Private(name)
         } else {
             self.property_key()?
         };
@@ -2149,7 +2238,9 @@ impl<'a> Parser<'a> {
             // parsed as a method body, where `new.target` and `super` are valid.
             let value = if self.eat_punct(P::Assign) {
                 let saved = std::mem::replace(&mut self.home, FnContext::Method);
+                let saved_arguments = self.arguments_forbidden.replace(self.function_depth);
                 let init = self.assignment(true);
+                self.arguments_forbidden = saved_arguments;
                 self.home = saved;
                 init?
             } else {
@@ -2179,7 +2270,7 @@ impl<'a> Parser<'a> {
             defaults,
             rest,
             patterns,
-        } = self.parameters()?;
+        } = self.function_parameters()?;
         let context = if named_constructor && derived {
             FnContext::DerivedConstructor
         } else {
@@ -2271,7 +2362,7 @@ impl<'a> Parser<'a> {
                     defaults,
                     rest,
                     patterns,
-                } = self.parameters()?;
+                } = self.function_parameters()?;
                 let body = with_parameter_bindings(
                     patterns,
                     self.function_body_in(FnContext::ObjectMethod, false, false)?,
@@ -2303,7 +2394,7 @@ impl<'a> Parser<'a> {
                     defaults,
                     rest,
                     patterns,
-                } = self.parameters()?;
+                } = self.function_parameters()?;
                 let body = with_parameter_bindings(
                     patterns,
                     self.function_body_in(FnContext::ObjectMethod, generator, is_async)?,

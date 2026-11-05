@@ -5419,3 +5419,31 @@ fn for_loops_assign_to_private_member_targets() {
         "5,6,a"
     );
 }
+
+#[test]
+fn class_early_errors_reject_arguments_and_undeclared_private_names() {
+    for source in [
+        "class A { x = arguments }",
+        "class A { static { arguments } }",
+        "class A { x = () => arguments }",
+        "class A { #x; m(o) { return o.#y } }",
+        "var o = {}; o.#x",
+    ] {
+        match runtime().eval(source) {
+            Err(EvalError::Source(error)) => {
+                assert_eq!(error.kind, SourceErrorKind::Syntax, "{source}")
+            }
+            other => panic!("{source} => {other:?}"),
+        }
+    }
+    for source in [
+        "class A { x = function () { return arguments }; }; 1",
+        "class A { static { function f() { return arguments } } }; 1",
+        "class A { static { (function ({ t = arguments }) {})({}); } }; 1",
+        "class A { m(o) { return o.#x } #x; }; 1",
+        "class A { #x; m() { class B { m(o) { return o.#x } } } }; 1",
+        "class A { #y; n() { return class { #x; m() { return this.#y } } } }; 1",
+    ] {
+        assert!(runtime().eval(source).is_ok(), "{source}");
+    }
+}
