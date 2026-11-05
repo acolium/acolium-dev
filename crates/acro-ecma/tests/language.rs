@@ -6488,3 +6488,23 @@ fn hashbang_comments_and_private_logical_assignment() {
         "3"
     );
 }
+
+#[test]
+fn super_in_object_literal_methods_searches_from_the_literal_prototype() {
+    assert_eq!(
+        text(
+            "var base = { greet() { return 'base'; } }; var o = { __proto__: base, greet() { return 'own+' + super.greet(); } }; o.greet()"
+        ),
+        "own+base"
+    );
+    assert_eq!(
+        text(
+            "var base = { v: 4 }; var o = { __proto__: base, get v2() { return super.v * 2; } }; o.v2"
+        ),
+        "8"
+    );
+    assert_eq!(
+        text("var base = { m: 1 }; var o = { __proto__: base, m() { return super.m; } }; o.m()"),
+        "1"
+    );
+}

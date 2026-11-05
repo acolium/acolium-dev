@@ -1956,10 +1956,7 @@ impl<'a> Parser<'a> {
             FnContext::TopLevel | FnContext::Ordinary => {
                 return Err(self.syntax("'super' is only valid in a method"));
             }
-            FnContext::ObjectMethod => {
-                return Err(self.unsupported("super in object literal methods"));
-            }
-            FnContext::Method | FnContext::DerivedConstructor => {}
+            FnContext::Method | FnContext::ObjectMethod | FnContext::DerivedConstructor => {}
         }
         if self.eat_punct(P::Dot) {
             let name = self.property_name()?;
@@ -2872,6 +2869,7 @@ mod tests {
         parse("class A extends B { constructor() { super(); } m() { return super.m; } }")
             .expect("derived class");
         parse("class A extends B { constructor() { () => super(); } }").expect("arrow super call");
+        parse("var o = { m() { return super.x; } };").expect("super in an object literal method");
         parse("function F() { return new.target; }").expect("new.target in a function");
         for source in [
             "super.x",
@@ -2884,7 +2882,6 @@ mod tests {
             assert_eq!(error.kind, SourceErrorKind::Syntax, "{source}");
         }
         for source in [
-            "var o = { m() { return super.x; } };",
             "class A extends B { m() { super.x = 1; } }",
             "class A extends B { m() { super.x++; } }",
             "class A extends B { m() { delete super.x; } }",

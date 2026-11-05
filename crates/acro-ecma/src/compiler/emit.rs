@@ -1904,6 +1904,17 @@ impl Compiler<'_> {
         Ok(())
     }
 
+    /// Makes `home` the home object of the function in the accumulator, leaving the accumulator as it
+    /// was. Methods of an object literal use this, so that `super` searches from the literal.
+    fn set_method_home(&mut self, home: Reg) -> CResult<()> {
+        let method = self.temp(ORIGIN)?;
+        self.emit(Instr::Star(method));
+        self.emit(Instr::SetHome { func: method, home });
+        self.emit(Instr::Ldar(method));
+        self.release(method);
+        Ok(())
+    }
+
     /// `typeof name` for a global name inside a `with` statement: the object of each enclosing
     /// `with` is checked first, and a name that no object has is typed as a global.
     fn typeof_in_with(&mut self, name: &str, pos: Pos, scopes: &[Name]) -> CResult<()> {
@@ -2333,6 +2344,7 @@ impl Compiler<'_> {
                         }
                         self.emit(Instr::Star(key_reg));
                         self.expr(&Expr::Function(Rc::clone(function)))?;
+                        self.set_method_home(object)?;
                         self.emit(Instr::DefineAccessor {
                             obj: object,
                             key: key_reg,
@@ -2377,6 +2389,11 @@ impl Compiler<'_> {
                         PropKey::Computed(_) | PropKey::Spread | PropKey::Private(_) => {
                             self.expr(value)?
                         }
+                    }
+                    // A method of the literal has the literal as its home object, so `super` in its
+                    // body searches from the literal's prototype.
+                    if matches!(value, Expr::Function(function) if function.is_method) {
+                        self.set_method_home(object)?;
                     }
                     self.emit(Instr::DefineField {
                         obj: object,
