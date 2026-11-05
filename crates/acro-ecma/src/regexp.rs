@@ -220,6 +220,11 @@ pub struct Compiled {
 /// A successful match: the whole match and each capture, as code-unit ranges.
 pub type Captures = Vec<Option<(usize, usize)>>;
 
+/// Bounds recursive pattern parsing on ordinary native thread stacks. This is independent of
+/// the matcher's depth limit: the pattern itself can be attacker-controlled.
+const MAX_PARSE_NESTING: usize = 128;
+const NESTING_ERROR: &str = "Regular expression nesting limit exceeded";
+
 /// Compiles `pattern`, given as UTF-16 units, under `flags`. An error is a message such as
 /// "Unterminated group", without the pattern.
 pub fn compile(pattern: &[u16], flags: Flags) -> Result<Compiled, String> {
@@ -243,6 +248,7 @@ pub fn compile(pattern: &[u16], flags: Flags) -> Result<Compiled, String> {
         names: Vec::new(),
         path: Vec::new(),
         disjunctions: 0,
+        nesting: 0,
     };
     let root = parser.disjunction()?;
     if parser.pos != chars.len() {
@@ -357,6 +363,7 @@ struct Parser<'a> {
     path: Vec<(usize, usize)>,
     /// The disjunctions parsed so far, which number them.
     disjunctions: usize,
+    nesting: usize,
 }
 
 impl Parser<'_> {
@@ -386,6 +393,16 @@ impl Parser<'_> {
     }
 
     fn disjunction(&mut self) -> Result<Node, String> {
+        if self.nesting >= MAX_PARSE_NESTING {
+            return Err(NESTING_ERROR.to_string());
+        }
+        self.nesting += 1;
+        let result = self.disjunction_inner();
+        self.nesting -= 1;
+        result
+    }
+
+    fn disjunction_inner(&mut self) -> Result<Node, String> {
         let id = self.disjunctions;
         self.disjunctions += 1;
         let mut alternatives = Vec::new();
@@ -861,6 +878,16 @@ impl Parser<'_> {
     /// A class of the `v` flag, whose `[` is consumed. A negated class takes the complement of its
     /// set, which can have no strings.
     fn class_v(&mut self) -> Result<ClassV, String> {
+        if self.nesting >= MAX_PARSE_NESTING {
+            return Err(NESTING_ERROR.to_string());
+        }
+        self.nesting += 1;
+        let result = self.class_v_inner();
+        self.nesting -= 1;
+        result
+    }
+
+    fn class_v_inner(&mut self) -> Result<ClassV, String> {
         let negated = self.eat('^');
         let mut class = self.class_v_body()?;
         class
@@ -2042,5 +2069,35 @@ impl Compiled {
             };
         }
         Ok(None)
+    }
+}
+
+#[cfg(test)]
+mod nesting_tests {
+    use super::{compile, Flags, NESTING_ERROR};
+
+    fn units(text: &str) -> Vec<u16> {
+        text.encode_utf16().collect()
+    }
+
+    #[test]
+    fn deeply_nested_capture_groups_are_rejected_without_stack_overflow() {
+        let shallow = format!("{}x{}", "(".repeat(16), ")".repeat(16));
+        assert!(compile(&units(&shallow), Flags::default()).is_ok());
+        let deep = format!("{}x{}", "(".repeat(256), ")".repeat(256));
+        assert_eq!(
+            compile(&units(&deep), Flags::default()).unwrap_err(),
+            NESTING_ERROR
+        );
+    }
+
+    #[test]
+    fn deeply_nested_unicode_set_classes_are_rejected_without_stack_overflow() {
+        let flags = Flags {
+            unicode_sets: true,
+            ..Flags::default()
+        };
+        let deep = format!("{}x{}", "[".repeat(256), "]".repeat(256));
+        assert_eq!(compile(&units(&deep), flags).unwrap_err(), NESTING_ERROR);
     }
 }
