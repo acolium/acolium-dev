@@ -1,13 +1,15 @@
 # `acro-ecma` engine evidence
 
-All numbers below were measured on 2026-11-03 on an Apple M1 Pro (16 GiB) running macOS 14.7.1, with `rustc 1.95.0`. The baseline is the frozen QuickJS-NG 0.17.0 in `vendor/rquickjs`, evaluated in sloppy mode like classic browser scripts. The bench profile is the workspace release profile: thin LTO, one codegen unit, `panic = "abort"`.
+The throughput, memory and binary-size numbers below were measured on 2026-11-03 on an Apple M1 Pro (16 GiB) running macOS 14.7.1, with `rustc 1.95.0`. They were not re-measured on this branch, and the engine has changed since, so they describe the commits named in the tables and not the current code. The baseline is the frozen QuickJS-NG 0.17.0 in `vendor/rquickjs`, evaluated in sloppy mode like classic browser scripts. The bench profile is the workspace release profile: thin LTO, one codegen unit, `panic = "abort"`.
+
+The commit hashes in the tables are from the source branch `claude/acro-ecma-engine-2026-11-03`. This branch replays those commits with the same messages under new hashes, so the hashes do not resolve here. Test262 results for the current code are in [the 2026-11-05 status](../architecture/07-acro-ecma-engine.md#status-2026-11-05).
 
 ## Correctness evidence
 
-`CARGO_NET_OFFLINE=true cargo test -p acro-ecma` runs:
+On 2026-11-05, on this branch, `cargo test -p acro-ecma` passes all 264 tests across its seven test targets: 34 unit tests, 213 in `tests/language.rs`, and 17 in the other test targets. `CARGO_NET_OFFLINE=true cargo test -p acro-ecma` runs:
 
-- **21 unit tests:** values, numbers and strings, lexer, parser, shapes, dictionaries, ropes, collection, accounting and limits.
-- **22 language tests:**
+- **34 unit tests:** values, numbers and strings, lexer, parser, shapes, dictionaries, ropes, collection, accounting and limits.
+- **213 language tests:**
   - Closures, per-iteration `let`, the temporal dead zone, prototypes and exceptions.
   - Labels, coercion, built-ins and cross-evaluation globals.
   - Budget, deadline and termination limits; stack depth; heap limits and reachable-graph preservation.
@@ -74,7 +76,8 @@ This is also not like-for-like: acro-ecma implements far less of the language an
 
 ## Not measured
 
-- Test262 has not been run through `acro-ecma`.
+- Test262 results are not in this file. They are in the 2026-11-05 status of the architecture note.
+- The benchmarks have not been re-run on this branch, and `cargo test --release` has not been run on it.
 - No fuzzing, sanitizer or allocation-failure-injection runs.
 - No peak-RSS comparison.
 - No DOM or host-binding workloads: `acro-script` does not use `acro-ecma` yet.
