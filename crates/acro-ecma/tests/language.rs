@@ -4503,6 +4503,16 @@ fn weak_references_and_aggregate_errors_are_built_in() {
 }
 
 #[test]
+fn aggregate_error_collects_large_iterables_in_order() {
+    let mut runtime = runtime();
+    assert_eq!(
+        runtime
+            .eval("var items = []; for (let i = 0; i < 256; i++) items.push(i); var error = new AggregateError(items); [error.errors.length, error.errors[0], error.errors[255]].join(',')"),
+        Ok(Completion::String("256,0,255".into()))
+    );
+}
+
+#[test]
 fn finalization_registry_many_registrations_preserve_unregister_semantics() {
     let mut runtime = runtime();
     assert_eq!(

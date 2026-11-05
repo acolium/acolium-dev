@@ -6,7 +6,7 @@
 use crate::builtins::{arg, array_of_values, new_array, store_element};
 use crate::heap::{Atom, Heap, Kind, names};
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Vm, VmResult};
 
 /// CanBeHeldWeakly: an object, or a symbol that `Symbol.for` does not return.
 pub(crate) fn can_be_held(vm: &Vm, value: Value) -> bool {
@@ -188,6 +188,11 @@ pub(crate) fn aggregate_errors(vm: &mut Vm, iterable: Value) -> VmResult<Value> 
     let iterator = vm.get_iterator(iterable)?;
     let mut errors = Vec::new();
     while let Some(error) = vm.iterator_step(iterator)? {
+        // The list is temporary native memory, not a heap-managed allocation.
+        // A failed growth must become the VM's OOM error instead of panicking.
+        if errors.len() == errors.capacity() {
+            errors.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+        }
         errors.push(error);
     }
     array_of_values(vm, &errors)
