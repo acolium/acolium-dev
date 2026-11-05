@@ -5409,3 +5409,13 @@ fn static_blocks_read_super_properties() {
         "8,1"
     );
 }
+
+#[test]
+fn for_loops_assign_to_private_member_targets() {
+    assert_eq!(
+        text(
+            "class A { static #x = 1; static t() { var r = []; for (this.#x of [5, 6]) r.push(this.#x); for (this.#x in { a: 1 }) r.push(this.#x); return r.join() } }; A.t()"
+        ),
+        "5,6,a"
+    );
+}

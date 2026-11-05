@@ -1421,6 +1421,20 @@ impl Compiler<'_> {
                 self.emit(Instr::SetNamed { obj, name, ic });
                 self.release(mark);
             }
+            ForInTarget::Target(Expr::PrivateMember(object, name)) => {
+                let mark = self.f().next_reg;
+                let key = self.temp(ORIGIN)?;
+                self.emit(Instr::Star(key));
+                let obj = self.temp(ORIGIN)?;
+                self.expr(object)?;
+                self.emit(Instr::Star(obj));
+                self.load_name(name, ORIGIN)?;
+                let name_reg = self.temp(ORIGIN)?;
+                self.emit(Instr::Star(name_reg));
+                self.emit(Instr::Ldar(key));
+                self.emit(Instr::SetPrivate { obj, key: name_reg });
+                self.release(mark);
+            }
             ForInTarget::Target(Expr::Index(object, index)) => {
                 let mark = self.f().next_reg;
                 let key = self.temp(ORIGIN)?;
