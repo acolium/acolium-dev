@@ -18,6 +18,67 @@ Read this with three things in mind:
   replays the engine commits, so the hashes differ on this branch; the commit messages are the same
   except where the pull request description says otherwise.
 
+## PR #19 nested-scope and function-call review — 2026-11-06
+
+Six further focused commits on the existing PR branch after `51b2774`:
+
+1. `1ec238b` — the dispatcher's same-code frame transitions reuse their existing
+   `Rc<Code>` rather than cloning/dropping it on every recursive call and return.
+   Frames root active code indices; tests cover self-recursion, mutual recursion
+   and nested lexical captures.
+2. `22ec458` — construct rest parameter arrays directly from the live VM stack,
+   removing the temporary native Vec and second copy; meter proportional work.
+   Tests combine nested closure capture, rest and `arguments`.
+3. `f6e6cf6` — fix fresh lexical bindings in `for...of` and `for...in`
+   iterations. Clone captured loop environments at continue/iteration transitions,
+   reset captured bindings and destructuring TDZ slots, and keep errors in the
+   loop's iterator-close region. This closes a definite JavaScript semantic bug
+   against ECMA-262 §14.7.5.7 ForIn/OfBodyEvaluation, which creates a distinct
+   lexical environment on every lexical-binding iteration.
+4. `29a7254` — charge call ticks and run GC safepoints on `CallArray` and
+   `NewArray`, matching ordinary calls and preventing recursive spread calls
+   from avoiding the intended call-site budget.
+5. `162dec7` — use fallible temporary reservations for native call spill
+   arguments and bound/proxy/native constructor argument copies.
+6. `2faefd7` — test more-than-eight-argument native, bound and proxy windows.
+
+**Verification:** Static source review and GitHub read-back of all five affected
+source/test files succeeded; JavaScript expected results for for-in/of closure
+captures, destructuring TDZ and constructor arguments were checked with Node.
+**The Rust code has not been compiled, formatted or exercised in this environment.**
+A GitHub ref-update service error required REST file updates for the last two
+commits; the final branch ref and file contents were independently verified.
+
+**Next local agent — continuous task, one focused commit per verified issue:**
+
+1. Check out the branch and run `cargo fmt -p acro-ecma -- --check`,
+   `cargo test -p acro-ecma`, and
+   `cargo clippy -p acro-ecma --all-targets -- -D warnings`.
+   Fix compilation, formatting or tests before benchmarking; do not treat the
+   added tests as passing merely because they were committed.
+2. Differential-test the precise `for...of`, `for...in`, and
+   `for await...of` lexical environment behavior: per-iteration closure capture,
+   nested shadowing, destructuring defaults/TDZ, labeled continue, break, early
+   return, iterator-close exceptions and generator suspension. Also stress-test
+   extremely deep nested function calls and exception unwinding.
+3. Benchmark `fib_recursive`, mutual recursion, nested lexical access,
+   rest-argument calls and spread calls against `51b2774` with an unloaded
+   machine. Report run-to-run spread, peak RSS and allocations. Fresh lexical
+   environments necessarily cost allocations where previously the engine was
+   incorrect; no conformance shortcuts are permitted to recover speed.
+4. Inspect `is_constructor` and `construct_with_target` for deep bound/proxy
+   recursion and stack-depth control. Their native recursion remains a possible
+   stack-exhaustion risk; an iterative or bounded solution needs executable
+   compatibility tests before acceptance. The copying collector still retains
+   broad environments rather than individual captures.
+5. Complete Test262 and production host-switch gates from the sections below.
+   Do not create a new PR or enable hosted CI without user authorization.
+
+**Why this cycle stopped:** five bounded code improvements plus a separate
+regression-test commit were pushed and read back. Further compiler/constructor
+architecture changes cannot be shown safe using static inspection alone, and
+this environment has no Rust compiler or pinned Test262 corpus to validate them.
+
 ## PR #19 final static sweep addendum — 2026-11-06
 
 After the ten engine commits listed below, two more focused commits were pushed:
