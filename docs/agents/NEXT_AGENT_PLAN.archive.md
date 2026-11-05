@@ -3883,3 +3883,13 @@ Test: `pointer_focus_waits_for_transition_result_before_replaying_input`.
 - These are all actual pointer-focus executions in this work session: one in the initial failing suite, one in the 304/304 relocation rerun, one in the full local gate, one separate focused run, and one in the post-review-correction suite. All five executions passed. The suite's 12 unrelated coordinate failures are recorded above and were corrected by moving the sample, not by changing production focus behavior.
 
 This failure episode does not change the historical diagnosis: the intermittent pointer-focus shutdown assertion was a test teardown race. The dispatch-result barrier is test-only; production queue correctness is covered separately by [OwnerFocusQueue tests](../../crates/acro-platform-macos/src/owner_focus.rs). Earlier pre-fix stress failure, 50/50 post-fix stress, and all prior sessions remain in the preceding ledger sections.
+
+## Focus test rerun continuation — 2026-11-06 CJK line-break batches
+
+Test: `pointer_focus_waits_for_transition_result_before_replaying_input`.
+
+- The full local gate for the U+30FB loose-break implementation passed `interactive_demo` 304/304; the named test ran and passed once.
+- The full local gate for the nine additional centered punctuation marks also passed `interactive_demo` 304/304; the named test ran and passed once.
+- These are two actual pointer-focus executions in the CJK line-break batches. No failure occurred. The benchmark runs and focused text/layout tests did not run this pointer test.
+
+The current source handover is [NEXT_AGENT_PLAN.md](NEXT_AGENT_PLAN.md). The superseded handover before centered-punctuation expansion is [archived separately](NEXT_AGENT_PLAN.archive-2026-11-06-before-cjk-centered-set.md).
