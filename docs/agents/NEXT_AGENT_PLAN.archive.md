@@ -3937,3 +3937,16 @@ Test: `pointer_focus_waits_for_transition_result_before_replaying_input`.
 - The focused placeholder/style regression commands did not execute this test. No separate direct focus-test rerun was performed in this follow-up.
 
 This is one actual pointer-focus execution in this batch. The current source handover is [NEXT_AGENT_PLAN.md](NEXT_AGENT_PLAN.md).
+
+## Archived active handover before live-input transform — 2026-11-06
+
+The complete active handover from the `f631af3a38ac2f6f451fc062c1e905f68ee48782` base is preserved in [the pre-live-input snapshot](NEXT_AGENT_PLAN.archive-2026-11-06-before-live-input-transform.md). It is superseded by the current [NEXT_AGENT_PLAN.md](NEXT_AGENT_PLAN.md). Relative links in the snapshot resolve from this directory.
+
+## Focus test rerun continuation — 2026-11-06 live-input transform
+
+Test: `pointer_focus_waits_for_transition_result_before_replaying_input`.
+
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 ./scripts/check-local.sh` completed with exit code 0. Its `interactive_demo` example suite passed 304/304, including one pass of this focus test.
+- No separate focused rerun of this test was performed in this batch.
+
+This is one actual execution in this batch. The current source handover is [NEXT_AGENT_PLAN.md](NEXT_AGENT_PLAN.md).

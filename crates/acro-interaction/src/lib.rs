@@ -2490,15 +2490,38 @@ pub fn hit_text_input_caret(
         return (range.len == 0).then_some((region.node, range.start as usize));
     };
     let source = scene.text_source(source_id)?;
-    let start = range.start as usize;
-    let end = start.checked_add(range.len as usize)?;
-    let text = source.get(start..end)?;
+    let rendered_source = scene.rendered_text_source(source_id)?;
+    let rendered_start = range.start as usize;
+    let rendered_end = rendered_start.checked_add(range.len as usize)?;
+    rendered_source.get(rendered_start..rendered_end)?;
     let local_x = point.x - text_origin_x;
     let offset = shaped_text
         .and_then(|shaped_id| scene.shaped_text(shaped_id))
-        .and_then(|shaped| shaped_caret_offset(shaped, range, local_x))
-        .or_else(|| fallback_caret_offset(text, start, text_width, local_x, 0.0, 0.0))?;
-    let offset = nearest_grapheme_boundary(source, offset, start, end)?;
+        .and_then(|shaped| {
+            shaped_source_caret_offset(scene, source_id, range, shaped, 0.0, local_x)
+        })
+        .or_else(|| {
+            let source_range = scene.source_range_for_rendered(source_id, range)?;
+            let mut nearest = None;
+            visit_fallback_source_cells(
+                scene,
+                source_id,
+                source_range,
+                range,
+                text_width,
+                0.0,
+                |cell, left, right, _| {
+                    let start = cell.start as usize;
+                    let end = start.saturating_add(cell.len as usize);
+                    consider_caret(&mut nearest, left, start, local_x);
+                    consider_caret(&mut nearest, right, end, local_x);
+                    false
+                },
+            );
+            nearest.map(|(_, offset)| offset)
+        })
+        .or_else(|| fallback_caret_offset(source, 0, text_width, local_x, 0.0, 0.0))?;
+    let offset = nearest_grapheme_boundary(source, offset, 0, source.len())?;
     (source.is_char_boundary(offset)).then_some((region.node, offset))
 }
 
@@ -6074,6 +6097,103 @@ mod tests {
             Some((field, 0))
         );
         assert_eq!(document.textarea_value_cow(field).as_deref(), Some(""));
+    }
+
+    #[test]
+    fn transformed_text_input_pointer_maps_expansion_to_source_boundary() {
+        let document =
+            acro_html::parse("<input id='field' value='ßx' style='text-transform:uppercase'>")
+                .unwrap();
+        let field = document
+            .node_ids()
+            .find(|&node| document.text_input_value_cow(node).is_some())
+            .expect("text input exists");
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(field),
+                ..StyleInteractionState::default()
+            },
+        );
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(200.0, 100.0),
+            &RelativeLetterSpacingMeasurer,
+        )
+        .unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::build_display_list(&layout));
+        let hit = scene
+            .text_input_hit_fragment()
+            .expect("focused input has a caret hit region");
+        let fragment = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == field)
+            .unwrap();
+        assert_eq!(layout.text_sources.source(fragment.source), Some("ßx"));
+        assert_eq!(
+            layout.text_sources.rendered_source(fragment.source),
+            Some("SSX")
+        );
+
+        let pointer = Point::new(
+            hit.text_origin_x + 20.0,
+            hit.rect.origin.y + hit.rect.size.height * 0.5,
+        );
+        assert_eq!(
+            hit_text_input_caret(&scene, viewport(), pointer),
+            Some((field, 2)),
+            "the boundary after an uppercase expansion maps to the source grapheme end"
+        );
+    }
+
+    #[test]
+    fn transformed_text_input_fallback_pointer_maps_contraction_to_source_boundary() {
+        let mut resources = TextResourcesBuilder::default();
+        let (source, rendered) = resources
+            .push_full_size_kana_shared(Arc::from("𛄲x"))
+            .unwrap();
+        assert_eq!(rendered.as_deref(), Some("こx"));
+        let node = NodeId::from_index(1).unwrap();
+        let rect = Rect::new(10.0, 20.0, 40.0, 20.0);
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            text_sources: resources.finish(),
+            text_input_hit_region: Some(TextInputHitFragment {
+                node,
+                rect,
+                caret_rect: None,
+                text_origin_x: 12.0,
+                text_width: 20.0,
+                source: Some(source),
+                range: TextRange { start: 0, len: 4 },
+                shaped_text: None,
+                lines: None,
+                first_visual_line_index: 0,
+                visible_visual_line_start: 0,
+                visible_line_count: 1,
+                total_visual_line_count: 1,
+            }),
+            hit_test_items: vec![HitTestItem::Box {
+                node,
+                rect,
+                clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                pointer_enabled: true,
+                border_radii: [acro_geometry::CornerRadius::default(); 4],
+                border_radius_corners: CornerMask::ALL,
+                cursor: Cursor::Auto,
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+
+        assert_eq!(
+            hit_text_input_caret(&scene, viewport(), Point::new(22.0, 30.0)),
+            Some((node, 4)),
+            "the fallback cell after the kana contraction maps to its source byte boundary"
+        );
     }
 
     #[test]

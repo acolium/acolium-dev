@@ -113,3 +113,9 @@ On a later reattach attempt, `cua.getState()` still listed the same bundle as ru
 ## Preview attach retry 2026-11-06
 
 At source HEAD `bb842a979b66ae98dab54b67c9024ceec8204aa8`, `cua.getState()` listed `Acrolium Preview` (`dev.acrolium.preview`) as running. `cua.getApp("dev.acrolium.preview")` timed out after 60 seconds and reset the CUA session. No current-source window, accessibility tree, screenshot, or interaction was obtained. Native pointer, keyboard, accessibility, clipboard, and IME acceptance for this source remain unavailable through this bridge; physical-device and VoiceOver acceptance are also unverified. This retry did not build or identify the running bundle's source revision. No performance benchmark was run and no performance claim is made.
+
+## Latest-source CUA attach attempt: live-input transform work (2026-11-06)
+
+The worktree was based on `f631af3a38ac2f6f451fc062c1e905f68ee48782` with the live-input transform changes uncommitted. The CUA inventory listed `Acrolium Preview` (`dev.acrolium.preview`) as running. `cua.getApp("dev.acrolium.preview")` timed out after 90 seconds and reset the CUA session; after reinitialization, `cua.getApp("Acrolium Preview")` returned `Invalid app: Acrolium Preview`.
+
+No preview package was rebuilt for this source state. The executable on disk had SHA-256 `97d4629a07ed6b2867cc91f4bd22e9ceb012fd934fcd6e118f3f6c21e0a8d14e`, matching the existing artifact recorded under [the earlier Turkic-lowercase source attempt](#current-source-preview-attach-attempt-bounded-turkic-lowercase-2026-11-06), so it does not establish the live-input changes. No current-tree window, screenshot, accessibility tree, pointer, or keyboard result was obtained. Native acceptance for this source remains unavailable through CUA; VoiceOver, physical-device input, clipboard, IME/composition, and Windows/Linux acceptance also remain unverified. No performance benchmark was run and no performance claim is made.

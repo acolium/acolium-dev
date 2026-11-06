@@ -1885,12 +1885,23 @@ fn layout_document_with_tab_refinement_limit(
                     };
                 let mut text_control_transform_source = None;
                 let mut text_control_transformed_value = None;
-                if text_control_is_placeholder {
-                    if let Some(value) = text_control_value.as_deref() {
+                if let Some(value) = text_control_value.as_deref() {
+                    let is_live_single_line_input = !matches!(
+                        node.kind(),
+                        NodeKind::Element(element)
+                            if element.tag_name.eq_ignore_ascii_case("textarea")
+                    ) && !text_control_is_placeholder;
+                    if !value.is_empty()
+                        && (text_control_is_placeholder || is_live_single_line_input)
+                    {
                         let (_, turkic_case_mapping) = styles.text_transform_for_node(node_id);
-                        let transform = styles
-                            .placeholder_text_transform_components(node_id)
-                            .unwrap_or_else(|| styles.text_transform_components(node_id));
+                        let transform = if text_control_is_placeholder {
+                            styles
+                                .placeholder_text_transform_components(node_id)
+                                .unwrap_or_else(|| styles.text_transform_components(node_id))
+                        } else {
+                            styles.text_transform_components(node_id)
+                        };
                         let case = match transform.case() {
                             acro_style::TextTransformCase::None => TextCaseOperation::None,
                             acro_style::TextTransformCase::Lowercase => {
@@ -1986,6 +1997,7 @@ fn layout_document_with_tab_refinement_limit(
                         };
                         let focused = styles.focus_target() == Some(node_id)
                             && !is_button_input_element(element);
+                        let source_value_len = value.len();
                         let value = text_control_transformed_value
                             .as_deref()
                             .unwrap_or_else(|| value.as_ref());
@@ -2133,9 +2145,24 @@ fn layout_document_with_tab_refinement_limit(
                             measurement.text_size.width,
                             measurement.text_size.height,
                         );
+                        let rendered_offset_for_source = |offset: usize| {
+                            let range = TextRange {
+                                start: u32::try_from(offset).ok()?,
+                                len: 0,
+                            };
+                            let rendered = text_control_transform_source.map_or_else(
+                                || Some(range),
+                                |source| text_sources.rendered_range_for_source(source, range),
+                            )?;
+                            let rendered_offset = rendered.start as usize;
+                            (rendered_offset <= measurement.rendered_value_len)
+                                .then_some(rendered_offset)
+                        };
                         let caret_advance = if focused && !multiline {
                             document
                                 .text_input_caret_offset(node_id)
+                                .filter(|offset| *offset <= source_value_len)
+                                .and_then(rendered_offset_for_source)
                                 .map(|offset| {
                                     text_input_caret_advance(
                                         value,
@@ -2153,28 +2180,29 @@ fn layout_document_with_tab_refinement_limit(
                         let selection_advances = if focused && !multiline {
                             if let Some((start, end)) = document.text_input_selection_range(node_id)
                             {
-                                let start = start.min(measurement.rendered_value_len);
-                                let end = end.min(measurement.rendered_value_len);
-                                if start < end {
-                                    let start_advance = text_input_caret_advance(
-                                        value,
-                                        start,
-                                        &measurement,
-                                        style,
-                                        measurer,
-                                    )?;
-                                    let end_advance = text_input_caret_advance(
-                                        value,
-                                        end,
-                                        &measurement,
-                                        style,
-                                        measurer,
-                                    )?;
-                                    start_advance
-                                        .zip(end_advance)
-                                        .map(|(start, end)| (start.min(end), start.max(end)))
-                                } else {
-                                    None
+                                let start = rendered_offset_for_source(start.min(source_value_len));
+                                let end = rendered_offset_for_source(end.min(source_value_len));
+                                match (start, end) {
+                                    (Some(start), Some(end)) if start < end => {
+                                        let start_advance = text_input_caret_advance(
+                                            value,
+                                            start,
+                                            &measurement,
+                                            style,
+                                            measurer,
+                                        )?;
+                                        let end_advance = text_input_caret_advance(
+                                            value,
+                                            end,
+                                            &measurement,
+                                            style,
+                                            measurer,
+                                        )?;
+                                        start_advance
+                                            .zip(end_advance)
+                                            .map(|(start, end)| (start.min(end), start.max(end)))
+                                    }
+                                    _ => None,
                                 }
                             } else {
                                 None
@@ -18245,6 +18273,100 @@ mod tests {
         let hit = layout.text_input_hit_fragment.unwrap();
         assert_eq!(hit.source, None);
         assert_eq!(hit.range.len, 0);
+    }
+
+    #[test]
+    fn text_transform_applies_to_live_input_and_maps_source_caret_and_selection() {
+        let mut document = parse(
+            "<main lang='tr'><input id='field' value='ßx' style='text-transform:uppercase'><input id='locale' value='i' style='text-transform:uppercase'><input id='locale-lower' value='I\u{0307}' style='text-transform:lowercase'></main>",
+        )
+        .unwrap();
+        let input = node_with_id(&document, "field");
+        let locale_input = node_with_id(&document, "locale");
+        let locale_lower_input = node_with_id(&document, "locale-lower");
+        assert_eq!(
+            document.set_text_input_selection_offsets(input, 0, 2),
+            Ok(true)
+        );
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(input),
+                ..StyleInteractionState::default()
+            },
+        );
+
+        let layout =
+            layout_document(&document, &styles, Size::new(240.0, 60.0), &FixedMeasurer).unwrap();
+        let fragment = |node| {
+            layout
+                .text
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .expect("live input value is rendered")
+        };
+        let transformed = fragment(input);
+        let locale = fragment(locale_input);
+        let locale_lower = fragment(locale_lower_input);
+        let caret = layout.text_input_caret.unwrap();
+        let selection = layout.text_input_selection.unwrap();
+
+        assert_eq!(layout.text_sources.source(transformed.source), Some("ßx"));
+        assert_eq!(
+            layout.text_sources.rendered_source(transformed.source),
+            Some("SSX")
+        );
+        assert_eq!(
+            layout.text_sources.rendered_source(locale.source),
+            Some("İ")
+        );
+        assert_eq!(
+            layout.text_sources.rendered_source(locale_lower.source),
+            Some("i")
+        );
+        assert_eq!(document.text_input_value_cow(input).as_deref(), Some("ßx"));
+        assert_eq!(document.text_input_selection_range(input), Some((0, 2)));
+        assert_eq!(caret.rect.origin.x, transformed.rect.origin.x + 16.0);
+        assert_eq!(selection.rect.origin.x, transformed.rect.origin.x);
+        assert_eq!(selection.rect.size.width, 16.0);
+    }
+
+    #[test]
+    fn text_transform_maps_live_input_contraction_for_caret_and_selection() {
+        let mut document =
+            parse("<input id='field' value='𛄲x' style='text-transform:full-size-kana'>").unwrap();
+        let input = node_with_id(&document, "field");
+        assert_eq!(
+            document.set_text_input_selection_offsets(input, 0, 4),
+            Ok(true)
+        );
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(input),
+                ..StyleInteractionState::default()
+            },
+        );
+
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 60.0), &FixedMeasurer).unwrap();
+        let fragment = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == input)
+            .expect("live input value is rendered");
+
+        assert_eq!(layout.text_sources.source(fragment.source), Some("𛄲x"));
+        assert_eq!(
+            layout.text_sources.rendered_source(fragment.source),
+            Some("こx")
+        );
+        assert_eq!(document.text_input_selection_range(input), Some((0, 4)));
+        assert_eq!(
+            layout.text_input_caret.unwrap().rect.origin.x,
+            fragment.rect.origin.x + 8.0
+        );
+        assert_eq!(layout.text_input_selection.unwrap().rect.size.width, 8.0);
     }
 
     #[test]

@@ -1553,7 +1553,8 @@ impl StyleTree {
     }
 
     /// Returns the computed transform components and supported Turkic casing context for a node.
-    /// Placeholder-capable controls are included when their displayed hint uses case mapping.
+    /// Editable text controls and placeholder hints are included when their displayed text uses
+    /// case mapping.
     #[must_use]
     pub fn text_transform_for_node(&self, node: NodeId) -> (TextTransformComponents, bool) {
         let components = self
@@ -1772,6 +1773,7 @@ impl StyleTree {
     #[must_use]
     pub fn has_same_computed_values(&self, other: &Self) -> bool {
         self.styles == other.styles
+            && self.text_transform_overrides == other.text_transform_overrides
             && self.turkic_case_mapping_nodes == other.turkic_case_mapping_nodes
             && self.placeholder_colors == other.placeholder_colors
             && self.placeholder_decorations == other.placeholder_decorations
@@ -2445,13 +2447,18 @@ fn compute_styles_with_resolver(
         let text_uses_turkic_case_mapping = matches!(node.kind(), NodeKind::Text(_))
             && (computed_text_transform_components.case() != TextTransformCase::None
                 || computed_text_transform_components.has_capitalize());
-        let placeholder_uses_turkic_case_mapping = matches!(
-            node.kind(),
-            NodeKind::Element(element) if is_placeholder_text_control(element)
-        ) && placeholder_has_case_transform;
+        let control_uses_turkic_case_mapping = match node.kind() {
+            NodeKind::Element(element) => {
+                (is_text_input_element(element)
+                    && (computed_text_transform_components.case() != TextTransformCase::None
+                        || computed_text_transform_components.has_capitalize()))
+                    || (is_placeholder_text_control(element) && placeholder_has_case_transform)
+            }
+            NodeKind::Document | NodeKind::Text(_) => false,
+        };
         if computed.display != Display::None
             && turkic_case_mapping
-            && (text_uses_turkic_case_mapping || placeholder_uses_turkic_case_mapping)
+            && (text_uses_turkic_case_mapping || control_uses_turkic_case_mapping)
         {
             turkic_case_mapping_nodes.push(node_id);
         }
@@ -7439,6 +7446,34 @@ mod tests {
         assert!(
             memory.accounted_bytes() >= memory.placeholder_text_transform_buffer_capacity_bytes
         );
+    }
+
+    #[test]
+    fn computed_value_equality_includes_composed_text_transform_overrides() {
+        let plain = parse("<input value='A' style='text-transform:uppercase'>").unwrap();
+        let composed =
+            parse("<input value='A' style='text-transform:uppercase full-width'>").unwrap();
+        let plain_styles = compute_styles(&plain);
+        let composed_styles = compute_styles(&composed);
+        let plain_input = plain
+            .node_ids()
+            .find(|&node| matches!(plain.node(node).map(|node| node.kind()), Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("input")))
+            .unwrap();
+        let composed_input = composed
+            .node_ids()
+            .find(|&node| matches!(composed.node(node).map(|node| node.kind()), Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("input")))
+            .unwrap();
+
+        assert_eq!(
+            plain_styles.get(plain_input).text_transform,
+            composed_styles.get(composed_input).text_transform,
+            "the compatibility projection cannot represent the width operation"
+        );
+        assert_ne!(
+            plain_styles.text_transform_components(plain_input),
+            composed_styles.text_transform_components(composed_input)
+        );
+        assert!(!plain_styles.has_same_computed_values(&composed_styles));
     }
 
     #[test]

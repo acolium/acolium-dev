@@ -2,76 +2,35 @@
 
 ## Repository state
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`. The parent is `bb842a979b66ae98dab54b67c9024ceec8204aa8`; its exact-SHA GPT-6 Luna High review found missing host-language casing for placeholders and stale architecture scope text. This follow-up addresses both, adds locale-change invalidation, and is the containing commit; its own OID is provided by Git and cannot be embedded in its tree.
-- No upstream is configured; no PR lookup was performed. Do not push or open a PR without authorization.
-- Preserve the user-owned `.gitignore` edit, untracked `latest_code_20261030a.zip`, and `reference/`. `.github/workflows/` must remain absent.
-- The superseded handover is preserved in [the archived snapshot](NEXT_AGENT_PLAN.archive-2026-11-06-before-turkic-lowercase.md); detailed run history is in [the archive ledger](NEXT_AGENT_PLAN.archive.md).
+- Branch: `codex/product-readiness-css-js-2026-10-23`; work remains on this branch. The live-input slice is based on `f631af3a38ac2f6f451fc062c1e905f68ee48782` and is committed with this handover. Resolve its exact SHA with `git rev-parse HEAD`.
+- Preserve the user's `.gitignore` change, `latest_code_20261030a.zip`, and `reference/`. `.github/workflows/` must remain absent. Do not push or open a PR without authorization.
+- The prior active plan is preserved in [the pre-live-input snapshot](NEXT_AGENT_PLAN.archive-2026-11-06-before-live-input-transform.md); historical run evidence is in [the archive ledger](NEXT_AGENT_PLAN.archive.md).
 
-## Target pursued
+## Target and result
 
-Reconcile the ten third-party review items against the committed source, close the justified focus/input queue extraction, and continue the broader CSS 3.0, ES2026 JavaScript and user-interactivity readiness work. This slice applies host-language-sensitive CSS `text-transform` to displayed input/textarea hints within the existing render bound and updates stale scope documentation.
+The bounded slice applies composed CSS `text-transform` to non-empty single-line input values while preserving the DOM value and translating source UTF-8 caret, selection, and pointer offsets through the rendered-text crosswalk. Placeholder behavior remains intact. Live textarea values are not transformed yet. The public `TextTransform` enum remains source-compatible.
 
-## Review-item disposition
+The ten static-review items were reconciled against the committed source before this slice: findings 1–9 have deterministic code/tests or documented boundaries in the cited history; finding 10 remains unavailable through the native UI bridge. The current source details are in [native accessibility evidence](../evidence/native-accessibility.md#latest-source-cua-attach-attempt-live-input-transform-work-2026-11-06). No full CSS 3.0, ES2026, cross-platform, or browser-readiness claim is supported.
 
-- Findings 1–6 are supported by code and deterministic tests: `OwnerFocusQueue` retains bounded FIFO transitions across producers and deactivation; malformed transformed shaped ranges fall back to original-source shaping; `TextTransformComponents` composes operations without changing the public enum; the 16 MiB identity fallback is deterministic and counted; Final_Sigma context crosses supported adjacent inline text with documented boundaries; collapsed-gap adjacency uses numeric equality with signed-zero and one-ULP coverage.
-- Finding 7: the pointer-focus test waits for its correlated dispatch result before worker shutdown. The separate implicit-Enter race waits for the exact result ID in `85bffbd76857a56e8c12c721cffa2194f6487960`.
-- Finding 8: superseded handovers are archived; the active handover and local links were refreshed and checked.
-- Finding 9: six deferred-input lanes now use production `DeferredInputEventQueue` for the shared bound and FIFO storage. Event routing and replay remain in `interactive_demo.rs` because they apply demo page/control effects; that residual boundary is deliberate and should not grow without a separately justified extraction.
-- Finding 10 remains unverified. At parent `bb842a979b66ae98dab54b67c9024ceec8204aa8`, CUA inventory listed `dev.acrolium.preview` as running, but `getApp("dev.acrolium.preview")` timed out after 60 seconds. No current follow-up preview package was built; no window, AX tree, screenshot or native pointer/keyboard/accessibility interaction was returned. See the [source-bound attach record](../evidence/native-accessibility.md#preview-attach-retry-2026-11-06).
-- The 16 MiB fallback policy remains deterministic identity output with a bounded diagnostic counter and no user-visible warning. The existing locale benchmark is synthetic workload characterization, not a performance claim.
+## Changes and verification
 
-## Changes and commits
+- Input values now use the existing bounded transform resources; source values and copy data remain original. Caret and selection geometry and pointer-hit results map across expansions and contractions. Style equality includes composed-transform overrides, and the text-resource builder exposes source-to-rendered range mapping.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 ./scripts/check-local.sh` passed: workspace all-target check, workspace unit/doc tests, `interactive_demo` 304/304, `native_render` 2/2, and strict Clippy. The focus replay regression ran once and passed in `interactive_demo`; the exact run is in the [focus-test ledger](NEXT_AGENT_PLAN.archive.md#focus-test-rerun-continuation-2026-11-06-live-input-transform).
+- Focused style, layout, text-resource, and interaction regressions passed, including Turkish casing, composed-style invalidation, expansion/contraction caret-selection mapping, and pointer mapping. `cargo +1.95.0 fmt --all -- --check`, `git diff --check`, `./scripts/assert-no-ci.sh`, and the explicit `.github/workflows/` absence check passed after the final edits.
+- CUA inventory listed the preview as running, but attachment by bundle ID timed out after 90 seconds and display-name lookup returned `Invalid app`. No current-tree screenshot, accessibility tree, or native input was obtained. No performance benchmark was run; no performance claim is made.
 
-- `1f053dc985636e457e49e3639caa1a5738faa5fe` was read and confirmed as an ancestor; it changes verification guidance only.
-- `ff47c6ee97ed0d99960ca9442eae19c795abb352` — `docs: bind handover to reviewed evidence revision`; exact-SHA GPT-6 Luna High review accepted it.
-- `0374787fecd706bbd759b2f696cde8c5ec1bd77f` — `platform: extract bounded deferred input queues`; exact-SHA GPT-6 Luna High review accepted it without actionable findings.
-- `bb842a979b66ae98dab54b67c9024ceec8204aa8` — `text: transform displayed control placeholders`; exact-SHA review found the two issues above.
-- This follow-up adds Turkic host-language context for placeholder transforms, correct style invalidation when that context changes, deterministic Turkish/Azerbaijani regressions, and refreshed placeholder architecture/evidence docs. Its own OID is the containing Git commit.
+## Before/after, limits, and next target
 
-## Verification performed
+- Before, non-empty live input values ignored `text-transform`; after, only their rendered form is transformed and source byte offsets map to rendered caret, selection, and pointer positions. The 4,096-byte control-render bound remains.
+- Live textarea values remain unchanged because row planning, scrolling, vertical navigation, and hit testing require multiline source/render mapping. Selection endpoints beyond the visible transformed prefix remain subject to the existing visibility behavior. Native pointer, keyboard, accessibility/VoiceOver, clipboard, IME, and Windows/Linux acceptance remain unverified.
+- Next, add transformed live textarea values with source/render mapping across visual rows, preserving original `.value`, caret/selection, scroll, vertical navigation, and pointer-hit semantics. Add deterministic tests first; then retry native acceptance if the app bridge can attach. Keep CSS 3.0 and ES2026 readiness active, and make no performance claim without relevant benchmarks.
 
-- `DeferredInputEventQueue` tests passed 2/2 for saturation/FIFO order, front reinsertion, clear and reuse. The final full local gate also passed all 74 `acro-platform-macos` library tests.
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 ./scripts/check-local.sh` passed on this source state: workspace all-target check, unit/doc tests (one live HTTPS test ignored), `interactive_demo` 304/304, `native_render` 2/2, and strict Clippy. The direct `cargo clippy --workspace --all-targets -- -D warnings` confirmation exited 0. `cargo +1.95.0 fmt --all -- --check`, `git diff --check`, and `./scripts/assert-no-ci.sh` passed.
-- The new locale test first failed with `I` instead of `İ`; the style-equality test first showed a false equality after changing `lang=tr` to `lang=en`. After the fixes, the Turkish/Azerbaijani placeholder regression passed, all eight focused layout placeholder tests passed, and the focused style invalidation regression passed. No performance benchmark was run or claimed.
-- The focus-test rerun ledger records one execution in this follow-up: it passed within the full `interactive_demo` 304/304 suite. See the [rerun ledger](NEXT_AGENT_PLAN.archive.md#focus-test-rerun-continuation-2026-11-06-turkic-placeholder-follow-up).
-- Exact-SHA reviews are required before another commit. Do not stage `.gitignore`, `latest_code_20261030a.zip`, or `reference/`.
+## Why this slice stops
 
-## Verification not performed
+The single-line input slice and full local gate are complete. Native acceptance could not be performed because the running preview was listed but CUA could not attach; the exact attempt and stale on-disk bundle identity are recorded in the evidence log. Continue with the textarea mapping target after this commit receives exact-SHA review.
 
-- No current follow-up preview package, native window, AX tree, physical pointer/keyboard input, VoiceOver, clipboard, IME/composition or display-transition acceptance was verified. Windows/Linux runtime acceptance is also absent.
-- No allocator/RSS or accessibility performance benchmark was run. Full CSS 3.0, ES2026, cross-platform and general-browser readiness remain unproven.
+## Invariants and review discipline
 
-## Before/after observations
-
-- Before: six demo-owned deferred event lanes each stored a `VecDeque<PlatformEvent>` and repeated the same capacity check. After: the macOS adapter's `DeferredInputEventQueue` owns that capacity/FIFO mechanic, and the demo uses it for Tab, radio, textarea, label, select-menu and implicit-submission input. Capacity and lazy `VecDeque` allocation remain unchanged.
-- Demo-specific event classification, default application and replay remain local to `interactive_demo.rs`; the example remains large.
-- Before: placeholder transforms ignored host Turkish/Azerbaijani context and architecture text described only color/decorations. After: uppercase, capitalization and lowercase dotted-I use the host's supported locale context; changing that context invalidates the computed style, and both architecture descriptions match the implemented placeholder subset. Original placeholder source and empty-value hit/copy semantics remain covered by the prior tests.
-- The full gate ran the named pointer-focus test once and it passed. The exact command and count are in the [archive ledger](NEXT_AGENT_PLAN.archive.md#focus-test-rerun-continuation-2026-11-06-turkic-placeholder-follow-up).
-
-## Known limitations and risks
-
-- `DeferredInputEventQueue` moves bounded storage mechanics and tests, not event policy or replay side effects. Do not move unbounded coordination into engine code.
-- Non-empty live input and textarea values still render without `text-transform`; supporting them needs source-to-rendered caret, selection, multiline row and hit-offset translation. Transformed-placeholder native pixels remain unverified.
-- Lane saturation retains its prior log-and-drop behavior; owner-focus transition/deferred-input hard-cap exhaustion still stops the demo to avoid stale focus state.
-- The public transform projection remains intentionally lossy for callers that need composed values; `StyleTree::text_transform_components` is the exact composed API.
-- Native acceptance and broad standards conformance are still open. The worktree's `.gitignore` edit and untracked archive/reference paths are user-owned.
-
-## Why work stopped
-
-The placeholder locale correction passed the local gate, and CUA still cannot attach to the running preview. Continue the broader readiness goal with bounded source/test slices; live control values remain the next target.
-
-## Next bounded target
-
-Extend CSS `text-transform` to non-empty input and textarea values. Map the bounded rendered prefix back to source UTF-8 caret/selection offsets, including transformed expansions and contractions, and preserve textarea row, scroll and pointer-hit semantics plus original `.value` and copy data. Add deterministic regressions before changing behavior; keep the 4,096-byte render bound and transform-resource budgets. Then gather native pointer, keyboard and accessibility acceptance if the preview can be attached; otherwise append the exact tool failure and unresolved acceptance items to the source-bound record.
-
-## Invariants and first actions
-
-- Preserve the legacy `TextTransform` enum, composed phase order, original source/copy semantics, Unicode context bounds and transform-resource caps.
-- Keep focus transitions correlated/FIFO and all deferred-input queues bounded. Do not claim native, cross-platform, performance or full CSS/ES readiness without evidence.
-- Read [CSS text-transform evidence](../evidence/css-text-transform.md), [placeholder evidence](../evidence/css-placeholder.md), and [text-input render bounds](../evidence/text-input-render-bounds.md); use the accepted placeholder source/resource mapping as the before-state for live-value offset work.
-- Review every exact commit SHA with GPT-6 Luna High before creating the next commit. Do not add hosted CI, push or create a PR without explicit authorization.
-
-## PR / CI constraints
-
-- Do not create a new PR or push without explicit human authorization.
-- Do not add hosted CI; `.github/workflows/` must remain absent.
+- Keep transform composition in `TextTransformComponents` without breaking the public enum; preserve source text, bounded Unicode context/work, and deterministic resource-cap fallback.
+- Keep focus transitions and deferred input bounded, ordered, and correlated. Do not grow example-only queue policy when a small production extraction is justified.
+- Review this commit's exact SHA with GPT-6 Luna High before creating another commit. Commit one verified concern at a time. Do not add hosted CI, push, or create a PR without authorization.

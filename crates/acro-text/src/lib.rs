@@ -3071,6 +3071,17 @@ impl TextResourcesBuilder {
     }
 
     #[must_use]
+    pub fn rendered_range_for_source(
+        &self,
+        id: TextResourceId,
+        range: TextRange,
+    ) -> Option<TextRange> {
+        self.sources
+            .get(id.index())?
+            .rendered_range_for_source(range)
+    }
+
+    #[must_use]
     pub fn range_mapper_for_rendered(
         &self,
         id: TextResourceId,
@@ -4298,6 +4309,10 @@ mod tests {
         );
         assert_eq!(
             builder.source_range_for_rendered(source, TextRange { start: 2, len: 2 }),
+            Some(TextRange { start: 0, len: 4 })
+        );
+        assert_eq!(
+            builder.rendered_range_for_source(source, TextRange { start: 0, len: 4 }),
             Some(TextRange { start: 0, len: 4 })
         );
         let resources = builder.finish();
