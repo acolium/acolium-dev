@@ -147,3 +147,9 @@ At branch HEAD `a5603168b57afe56b3384a0b79071255a6702abf`, the CUA inventory lis
 `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/package-preview-macos.sh` exited 0 from commit `e5b009018ecfb833ad733fc6e2f908738d4276b5` and validated the preview bundle. The executable SHA-256 was `90fa6735b5d91a97fa668031e14afcd4db07caa93c323da36185ed68b60e75d2`.
 
 `cua.getState()` listed the preview as running. `cua.getApp("dev.acrolium.preview")` timed out after 60 seconds and reset the CUA session. After reinitialization, display-name lookup returned `Invalid app: Acrolium Preview`. No current-source window, screenshot, accessibility tree, or interaction was obtained. This attempt predates the f6cfd988 boundary-cap correction and is not evidence for that source.
+
+## Current-source CUA attach attempt — 2026-11-07 2 KiB normal-wrap context
+
+`CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/package-preview-macos.sh` exited 0 at source commit `e1d8d731e746b80b813a485cf5f10c169164faaf`. It validated `target/AcroliumPreview.app` with bundle ID `dev.acrolium.preview`; the packaged executable SHA-256 was `a68108be0e3685bb94bb910f1f064f853e3e7f54ce6a788ce06a227f2d8ce2a9`.
+
+`cua.getState()` listed `Acrolium Preview` (`dev.acrolium.preview`) as running. `cua.getApp("dev.acrolium.preview")` timed out after 65 seconds and reset the CUA kernel. The inventory's running-app entry did not provide a source-bound window. No screenshot, accessibility tree, pointer action, or keyboard action was obtained. Current-source native pointer, keyboard, and accessibility acceptance therefore remains unavailable through this bridge. Physical-device input, VoiceOver, clipboard, IME/composition, Windows/Linux, and accessibility performance remain unverified; no native performance claim is made.
