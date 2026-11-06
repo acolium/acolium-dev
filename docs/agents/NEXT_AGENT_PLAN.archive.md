@@ -3982,3 +3982,7 @@ The pre-correction handover is preserved in [the exact snapshot](NEXT_AGENT_PLAN
 GPT-6 Luna High reviewed `9746b27b8517ea4db1864faac59c7d5302b90e92`. It found no source-code issue in the crosswalk rebasing, shaped-range fallback, bounded row planning, or expansion-row caret/pointer regression. The only requested change was to identify `9746b27` as the current implementation commit in `NEXT_AGENT_PLAN.md` and distinguish it from the rejected `c518027` parent. This documentation-only follow-up records that state; it does not rerun tests or change implementation code.
 
 The handover immediately before that update is preserved byte-for-byte in [the pre-review snapshot](NEXT_AGENT_PLAN.archive-2026-11-06-before-reviewed-head-record.md). Continue only after exact-SHA review of the documentation follow-up; then begin the bounded focus-transition submission-loss fix.
+
+## Handover-link review continuation — 2026-11-06
+
+GPT-6 Luna High reviewed documentation-only commit `f04d105cc4ae16933f4fe1d532b1b495933c7271` and rejected two active-plan anchors: the archive section heading contains an em dash, which produces a double hyphen in its GitHub heading slug. The corrected anchors are `#review-correction--2026-11-06-textarea-expansion-rows` and `#focus-test-rerun-continuation--2026-11-06-live-textarea-transform`. The pre-fix handover is preserved byte-for-byte in [the pre-anchor-fix snapshot](NEXT_AGENT_PLAN.archive-2026-11-06-before-anchor-fix.md). This documentation-only correction does not change implementation code or rerun tests.
