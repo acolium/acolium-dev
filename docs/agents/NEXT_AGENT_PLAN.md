@@ -1,5 +1,50 @@
 # Next Agent Plan
 
+## PR #20 review handover — 2026-11-07
+
+### Repository state and bounded target
+
+- Existing open PR: [#20](https://github.com/acolium/acolium-dev/pull/20), branch `codex/product-readiness-css-js-2026-10-23`, base `main`. Reviewed code head before this handover: `185a6e1b2610a69b3cbe4aa4440494338cd00a61`.
+- Target: identify and correct narrowly provable correctness/robustness/performance/memory problems at page-load boundaries without changing successful fetch semantics, navigation ownership, response caps, or cancellation behavior.
+- Scope inspected: PR metadata and changed paths; browser URL, HTML/CSS/image response, discovery and snapshot paths; page-worker ingress; script timer and DOM-binding entry points; macOS transport/loaders; shaping-cache and GPU memory-cap definitions. This was a targeted static review, **not** an exhaustive audit of the 975-path cumulative PR.
+- Working environment: the GitHub connection permitted source reads and branch commits, but the local workspace had no Git checkout or Rust/Cargo toolchain. No native macOS host or renderer was available.
+
+### Corrections committed
+
+1. `090ce48e4165b92412cfe22a4e317efe8e367c50` — `platform-macos: isolate main-document fetch panics`. Previously a Rust panic inside the main-document fetch callback unwound out of the single loader worker, so later submissions could be accepted without service. The callback now uses the existing sibling-loader panic-isolation convention and reports a generic network failure; normal response identity and cancellation checks remain unchanged. Added a regression for failed-fetch notification and a succeeding later request.
+2. `185a6e1b2610a69b3cbe4aa4440494338cd00a61` — `platform-macos: avoid post-deadline stylesheet polling spin`. With active scoped stylesheet fetches after the batch deadline, the receiver's calculated timeout was zero and its loop polled continuously. A helper now returns a nonzero 25 ms bounded wait only after expiration, while preserving the pre-deadline minimum; added exact-boundary unit assertions. This changes no response ordering, timeout eligibility, retained buffer or request admission limit.
+
+### Verification actually performed
+
+- Fetched PR #20 metadata at source head `a729a78ea77148777c254030715c0b162d843904` and confirmed its open branch/base and 1,655-commit/975-path cumulative scope.
+- Fetched the relevant production functions and existing loader tests before editing. Compared the new main-document panic boundary with the existing image/stylesheet fetch panic handling.
+- Fetched the first pushed commit's exact GitHub patch and the resulting source blob; confirmed it changed only `main_document_loader.rs` and contains the recovery regression. Inspected the second edit's exact replacement context and test before committing.
+- Reviewed logical limits and ownership statically: 8 MiB main-document body, 1 MiB aggregate stylesheet source, bounded image resource bytes, fixed-capacity page worker input/results, and bounded shaping/GPU caches. These are **code-level observations**, not RSS or runtime measurements.
+- No local files, user-owned changes, hosted CI configuration, new PR, or vendor sources were modified.
+
+### Verification not performed and remaining risks
+
+- **Unrun:** Rust formatting, `cargo check`, the two new tests, `scripts/check-local.sh`, rendering smokes, macOS native UI, memory profiling, and performance benchmarks. This environment has neither the repository checkout nor the compiler/toolchain; do not treat the new code as compile- or runtime-verified.
+- The runtime cost improvement of avoiding zero-time receiver polls follows from the control flow; no CPU-time improvement was measured. The main-loader panic recovery is source-level evidence only until the regression runs.
+- The shaping cache's 4 MiB figure counts text and glyph payload but is not a total allocator/RSS cap (e.g. run/collection/map overhead); do not extrapolate its figure into total process memory.
+- PR #19 still overlaps vendored JS sources and Cargo manifests. No compatibility judgment about merge order was established in this review.
+- The original broader CSS/ES2026/browser-readiness and cross-resource shaping limitations remain open. Native pointer/keyboard/accessibility acceptance is still unavailable.
+
+### Stop reason and exact continuation
+
+The bounded static fixes and review notes are complete. Stop because the current environment cannot run the Rust or macOS verification required for further behavior/performance changes. Next, from a checkout at the latest PR #20 head on a Rust-equipped macOS host:
+
+1. Run `cargo fmt --all -- --check`, then focused `cargo test -p acro-platform-macos` (including `panicking_fetch_reports_failure_and_preserves_worker_for_next_request` and `response_wait_interval_stays_positive_after_the_batch_deadline`).
+2. Run `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` and applicable render/native-render smokes. Resolve any formatting, compiler or regression issues in separate green commits before further changes.
+3. Benchmark or profile a stylesheet batch with active fetch workers crossing its deadline to quantify CPU/latency effects; test long-session resource retention and keep measured RSS separate from logical cache accounting.
+4. Resume risk-ranked review of page-worker dispatch/backpressure, JS DOM wrapper lifetimes and deep-chain behavior, image/text resource retention and GPU capacity; apply one proven change per commit. Preserve PR/CI rules and avoid broad vendored-code churn.
+
+**Invariants:** keep response/generation identity, same-origin and no-redirect policy, byte/resource limits, FIFO input semantics, document ownership, cancellation and deterministic outputs. Do not create another PR, merge #20, force-push, or enable hosted CI without explicit instruction.
+
+---
+
+## Prior shaping handover (preserved from the previous agent)
+
 ## Repository state
 
 - Branch: `codex/product-readiness-css-js-2026-10-23`. The source code and tests were validated at `0dcdab3a21ccd7c19841089372798b5dc5ec9d6b`; this handover is a docs-only update for open [PR #20](https://github.com/acolium/acolium-dev/pull/20), based on `main` at `774aab31940836cc9bd12b57bf39881d5a57a4c4`.
