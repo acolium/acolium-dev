@@ -3928,3 +3928,12 @@ Test: `pointer_focus_waits_for_transition_result_before_replaying_input`.
 - These are the two pointer-focus executions in this batch. No failure occurred. Placeholder/layout focused tests and the separate transform rerun did not execute this focus test.
 
 The current source handover is [NEXT_AGENT_PLAN.md](NEXT_AGENT_PLAN.md).
+
+## Focus test rerun continuation 2026-11-06 Turkic placeholder follow-up
+
+Test: `pointer_focus_waits_for_transition_result_before_replaying_input`.
+
+- The full local gate `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 ./scripts/check-local.sh` passed and ran `interactive_demo` 304/304, including one pass of the named test.
+- The focused placeholder/style regression commands did not execute this test. No separate direct focus-test rerun was performed in this follow-up.
+
+This is one actual pointer-focus execution in this batch. The current source handover is [NEXT_AGENT_PLAN.md](NEXT_AGENT_PLAN.md).

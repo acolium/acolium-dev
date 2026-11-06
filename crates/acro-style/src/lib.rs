@@ -1332,7 +1332,7 @@ impl Default for ViewportOverflow {
 pub struct StyleTree {
     styles: Vec<ComputedStyle>,
     text_transform_overrides: Vec<TextTransformOverride>,
-    turkic_case_mapping_text_nodes: Vec<NodeId>,
+    turkic_case_mapping_nodes: Vec<NodeId>,
     text_justify_overrides: Vec<TextJustifyOverride>,
     cjk_line_break_writing_systems: Vec<NodeId>,
     hyphens_none: Vec<NodeId>,
@@ -1456,13 +1456,13 @@ impl StyleTree {
             text_transform_override_count: self
                 .text_transform_overrides
                 .len()
-                .saturating_add(self.turkic_case_mapping_text_nodes.len()),
+                .saturating_add(self.turkic_case_mapping_nodes.len()),
             text_transform_override_buffer_capacity_bytes: self
                 .text_transform_overrides
                 .capacity()
                 .saturating_mul(std::mem::size_of::<TextTransformOverride>())
                 .saturating_add(
-                    self.turkic_case_mapping_text_nodes
+                    self.turkic_case_mapping_nodes
                         .capacity()
                         .saturating_mul(std::mem::size_of::<NodeId>()),
                 ),
@@ -1552,7 +1552,8 @@ impl StyleTree {
         self.text_transform_for_node(node).0
     }
 
-    /// Returns the computed transform components and supported Turkic casing context for text.
+    /// Returns the computed transform components and supported Turkic casing context for a node.
+    /// Placeholder-capable controls are included when their displayed hint uses case mapping.
     #[must_use]
     pub fn text_transform_for_node(&self, node: NodeId) -> (TextTransformComponents, bool) {
         let components = self
@@ -1564,9 +1565,9 @@ impl StyleTree {
                 || TextTransformComponents::from_legacy(self.get(node).text_transform),
                 |value| value.components,
             );
-        let turkic_case_mapping = !self.turkic_case_mapping_text_nodes.is_empty()
+        let turkic_case_mapping = !self.turkic_case_mapping_nodes.is_empty()
             && self
-                .turkic_case_mapping_text_nodes
+                .turkic_case_mapping_nodes
                 .binary_search_by_key(&node.index(), |candidate| candidate.index())
                 .is_ok();
         (components, turkic_case_mapping)
@@ -1771,6 +1772,7 @@ impl StyleTree {
     #[must_use]
     pub fn has_same_computed_values(&self, other: &Self) -> bool {
         self.styles == other.styles
+            && self.turkic_case_mapping_nodes == other.turkic_case_mapping_nodes
             && self.placeholder_colors == other.placeholder_colors
             && self.placeholder_decorations == other.placeholder_decorations
             && self.placeholder_text_transform_overrides
@@ -2058,7 +2060,7 @@ fn compute_styles_with_resolver(
     let mut hyphens_none = Vec::new();
     let mut text_justify_overrides = Vec::new();
     let mut text_transform_overrides = Vec::new();
-    let mut turkic_case_mapping_text_nodes = Vec::new();
+    let mut turkic_case_mapping_nodes = Vec::new();
     let mut cjk_line_break_writing_systems = Vec::new();
     let mut has_lowercase_text_transform = false;
     let mut has_capitalize_text_transform = false;
@@ -2132,6 +2134,7 @@ fn compute_styles_with_resolver(
         };
         let hidden_by_details = parent_details_closed && parent_summary != Some(node_id);
         let hidden = hidden_by_ancestor || hidden_by_details;
+        let mut placeholder_has_case_transform = false;
         let mut computed = match node.kind() {
             NodeKind::Document => root_style,
             NodeKind::Text(_) => inherited,
@@ -2331,8 +2334,10 @@ fn compute_styles_with_resolver(
                         &mut candidates,
                         &mut selector_scratch,
                     );
+                    let mut placeholder = computed;
+                    let mut placeholder_text_transform_components =
+                        computed_text_transform_components;
                     if !candidates.is_empty() {
-                        let mut placeholder = computed;
                         placeholder.text_decoration_line = TextDecorationLine::None;
                         placeholder.text_decoration_style = TextDecorationStyle::Solid;
                         placeholder.text_decoration_color = placeholder.color;
@@ -2342,8 +2347,6 @@ fn compute_styles_with_resolver(
                             inherited_background_clip: placeholder.background_clip,
                             ..CandidateScratch::default()
                         };
-                        let mut placeholder_text_transform_components =
-                            computed_text_transform_components;
                         let mut placeholder_hyphens = computed_hyphens;
                         let mut placeholder_text_justify = computed_text_justify;
                         apply_sorted_candidates(
@@ -2407,6 +2410,9 @@ fn compute_styles_with_resolver(
                             ));
                         }
                     }
+                    placeholder_has_case_transform = placeholder_text_transform_components.case()
+                        != TextTransformCase::None
+                        || placeholder_text_transform_components.has_capitalize();
                 }
                 computed
             }
@@ -2437,13 +2443,17 @@ fn compute_styles_with_resolver(
             && computed.display != Display::None
             && computed_text_transform_components.has_capitalize();
         let text_uses_turkic_case_mapping = matches!(node.kind(), NodeKind::Text(_))
-            && computed.display != Display::None
-            && turkic_case_mapping
-            && (computed_text_transform_components.case() == TextTransformCase::Uppercase
-                || computed_text_transform_components.case() == TextTransformCase::Lowercase
+            && (computed_text_transform_components.case() != TextTransformCase::None
                 || computed_text_transform_components.has_capitalize());
-        if text_uses_turkic_case_mapping {
-            turkic_case_mapping_text_nodes.push(node_id);
+        let placeholder_uses_turkic_case_mapping = matches!(
+            node.kind(),
+            NodeKind::Element(element) if is_placeholder_text_control(element)
+        ) && placeholder_has_case_transform;
+        if computed.display != Display::None
+            && turkic_case_mapping
+            && (text_uses_turkic_case_mapping || placeholder_uses_turkic_case_mapping)
+        {
+            turkic_case_mapping_nodes.push(node_id);
         }
         has_turkic_lowercase_text_transform |= matches!(node.kind(), NodeKind::Text(_))
             && computed.display != Display::None
@@ -2490,7 +2500,7 @@ fn compute_styles_with_resolver(
 
     absolute_inset_overrides.sort_unstable_by_key(|inset| inset.node.index());
     text_transform_overrides.sort_unstable_by_key(|value| value.node.index());
-    turkic_case_mapping_text_nodes.sort_unstable_by_key(|node| node.index());
+    turkic_case_mapping_nodes.sort_unstable_by_key(|node| node.index());
     text_justify_overrides.sort_unstable_by_key(|value| value.node.index());
     cjk_line_break_writing_systems.sort_unstable_by_key(|node| node.index());
     hyphens_none.sort_unstable_by_key(|node| node.index());
@@ -2507,7 +2517,7 @@ fn compute_styles_with_resolver(
     StyleTree {
         styles,
         text_transform_overrides,
-        turkic_case_mapping_text_nodes,
+        turkic_case_mapping_nodes,
         text_justify_overrides,
         cjk_line_break_writing_systems,
         hyphens_none,
@@ -11245,7 +11255,7 @@ mod tests {
             memory.text_transform_override_buffer_capacity_bytes,
             styles.text_transform_overrides.capacity()
                 * std::mem::size_of::<super::TextTransformOverride>()
-                + styles.turkic_case_mapping_text_nodes.capacity() * std::mem::size_of::<NodeId>()
+                + styles.turkic_case_mapping_nodes.capacity() * std::mem::size_of::<NodeId>()
         );
         assert!(memory.accounted_bytes() >= memory.text_transform_override_buffer_capacity_bytes);
 
@@ -11749,6 +11759,24 @@ mod tests {
             compute_styles(&document).get(target_node).color,
             super::Color::BLACK
         );
+    }
+
+    #[test]
+    fn computed_style_equality_tracks_placeholder_case_language_context() {
+        let mut document =
+            parse("<input id='field' lang='tr' placeholder='i' style='text-transform:uppercase'>")
+                .unwrap();
+        let field = node_with_id(&document, "field");
+        let turkish = compute_styles(&document);
+
+        assert!(turkish.text_transform_for_node(field).1);
+        document
+            .set_element_attribute_value(field, "lang", "en")
+            .unwrap();
+        let english = compute_styles(&document);
+
+        assert!(!english.text_transform_for_node(field).1);
+        assert!(!english.has_same_computed_values(&turkish));
     }
 
     #[test]

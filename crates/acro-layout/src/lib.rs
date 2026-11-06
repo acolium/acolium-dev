@@ -1887,6 +1887,7 @@ fn layout_document_with_tab_refinement_limit(
                 let mut text_control_transformed_value = None;
                 if text_control_is_placeholder {
                     if let Some(value) = text_control_value.as_deref() {
+                        let (_, turkic_case_mapping) = styles.text_transform_for_node(node_id);
                         let transform = styles
                             .placeholder_text_transform_components(node_id)
                             .unwrap_or_else(|| styles.text_transform_components(node_id));
@@ -1910,20 +1911,32 @@ fn layout_document_with_tab_refinement_limit(
                                 transform.has_full_size_kana(),
                                 transform.has_full_width(),
                             )
-                            .with_capitalize(transform.has_capitalize());
-                            let capitalization_offsets = if transform.has_capitalize() {
-                                text_control_capitalize_offsets(value)
+                            .with_capitalize(transform.has_capitalize())
+                            .with_turkic_case_mapping(turkic_case_mapping);
+                            let source_text: Arc<str> = Arc::from(value);
+                            let transformed = if turkic_case_mapping
+                                && case == TextCaseOperation::Lowercase
+                            {
+                                text_sources.push_text_transform_shared_with_final_sigma_context(
+                                    source_text,
+                                    options,
+                                    FinalSigmaContext::default(),
+                                )
                             } else {
-                                Vec::new()
-                            };
-                            let (source, rendered) = text_sources
-                                .push_text_transform_shared_with_context_offsets(
-                                    Arc::from(value),
+                                let capitalization_offsets = if transform.has_capitalize() {
+                                    text_control_capitalize_offsets(value)
+                                } else {
+                                    Vec::new()
+                                };
+                                text_sources.push_text_transform_shared_with_context_offsets(
+                                    source_text,
                                     options,
                                     FinalSigmaContext::default(),
                                     &capitalization_offsets,
                                 )
-                                .map_err(|_| LayoutError::TooManyTextResources)?;
+                            };
+                            let (source, rendered) =
+                                transformed.map_err(|_| LayoutError::TooManyTextResources)?;
                             text_control_transform_source = Some(source);
                             if let Some(rendered) = rendered {
                                 if rendered.len() > MAX_TEXT_INPUT_RENDER_BYTES {
@@ -18281,6 +18294,36 @@ mod tests {
         let hit = layout.text_input_hit_fragment.unwrap();
         assert_eq!(hit.source, None);
         assert_eq!(hit.range.len, 0);
+    }
+
+    #[test]
+    fn placeholder_case_transform_uses_turkic_host_language() {
+        let document = parse(
+            "<style>#tr-pseudo::placeholder { text-transform:uppercase }</style><main lang='tr'><input id='tr-upper' placeholder='i' style='text-transform:uppercase'><input id='tr-pseudo' placeholder='i'><input id='tr-capitalize' placeholder='istanbul' style='text-transform:capitalize'><input id='tr-lower' placeholder='I\u{0307}' style='text-transform:lowercase'></main><input id='az-upper' lang='az-Latn' placeholder='i' style='text-transform:uppercase'><input id='az-lower' lang='az-Latn' placeholder='I\u{0307}' style='text-transform:lowercase'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(400.0, 80.0), &FixedMeasurer).unwrap();
+        let rendered_for = |id| {
+            let node = node_with_id(&document, id);
+            let fragment = layout
+                .text
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .expect("placeholder is laid out");
+            layout
+                .text_sources
+                .rendered_source(fragment.source)
+                .unwrap()
+        };
+
+        assert_eq!(rendered_for("tr-upper"), "İ");
+        assert_eq!(rendered_for("tr-pseudo"), "İ");
+        assert_eq!(rendered_for("tr-capitalize"), "İstanbul");
+        assert_eq!(rendered_for("az-upper"), "İ");
+        assert_eq!(rendered_for("tr-lower"), "i");
+        assert_eq!(rendered_for("az-lower"), "i");
     }
 
     #[test]
