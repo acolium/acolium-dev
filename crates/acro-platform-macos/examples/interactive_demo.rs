@@ -12041,8 +12041,11 @@ mod demo {
                     BrowserTaskPushOutcome::QueueFull => return false,
                     other => {
                         eprintln!("interactive demo: could not defer focus transition: {other:?}");
-                        self.owner_focus.discard_next_transition();
-                        return true;
+                        self.fail_owner_focus_transition_submission(
+                            task,
+                            format!("could not defer owner focus transition: {other:?}"),
+                        );
+                        return false;
                     }
                 }
             }
@@ -12082,11 +12085,27 @@ mod demo {
                     }
                 }
                 other => {
-                    eprintln!("interactive demo: dropping pending focus transition: {other:?}");
-                    self.owner_focus.discard_next_transition();
-                    true
+                    eprintln!(
+                        "interactive demo: owner focus transition submission failed: {other:?}"
+                    );
+                    self.fail_owner_focus_transition_submission(
+                        task,
+                        format!("owner focus transition submission failed: {other:?}"),
+                    );
+                    false
                 }
             }
+        }
+
+        fn fail_owner_focus_transition_submission(&mut self, task: BrowserTask, reason: String) {
+            let retained = task
+                .dispatch_result_id()
+                .is_some_and(|result_id| self.owner_focus.mark_submission_failed(result_id));
+            self.error = Some(if retained {
+                reason
+            } else {
+                "owner focus transition submission failed after its queue head was lost".into()
+            });
         }
 
         fn flush_pending_page_tasks(&mut self) {

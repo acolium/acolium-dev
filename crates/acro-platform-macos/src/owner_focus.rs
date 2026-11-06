@@ -24,6 +24,7 @@ pub const DEFERRED_FOCUS_EVENT_CAPACITY: usize =
 pub struct OwnerFocusQueue {
     transitions: VecDeque<BrowserTask>,
     active_result_id: Option<u64>,
+    submission_failed: bool,
     deferred_events: VecDeque<PlatformEvent>,
 }
 
@@ -39,13 +40,14 @@ impl OwnerFocusQueue {
         Self {
             transitions: VecDeque::with_capacity(OWNER_FOCUS_TRANSITION_CAPACITY),
             active_result_id: None,
+            submission_failed: false,
             deferred_events: VecDeque::with_capacity(DEFERRED_FOCUS_EVENT_CAPACITY),
         }
     }
 
     /// Appends a transition without replacing an earlier accepted transition.
     pub fn push_transition(&mut self, task: BrowserTask) -> bool {
-        if self.transitions.len() == OWNER_FOCUS_TRANSITION_CAPACITY {
+        if self.submission_failed || self.transitions.len() == OWNER_FOCUS_TRANSITION_CAPACITY {
             return false;
         }
         self.transitions.push_back(task);
@@ -55,7 +57,7 @@ impl OwnerFocusQueue {
     /// Returns the oldest transition that has not been submitted for a result.
     #[must_use]
     pub fn next_transition(&self) -> Option<BrowserTask> {
-        if self.active_result_id.is_some() {
+        if self.active_result_id.is_some() || self.submission_failed {
             None
         } else {
             self.transitions.front().copied()
@@ -64,7 +66,7 @@ impl OwnerFocusQueue {
 
     /// Updates the oldest unsent transition after assigning its result identifier.
     pub fn replace_next_transition(&mut self, task: BrowserTask) -> bool {
-        if self.active_result_id.is_some() {
+        if self.active_result_id.is_some() || self.submission_failed {
             return false;
         }
         let Some(front) = self.transitions.front_mut() else {
@@ -86,6 +88,7 @@ impl OwnerFocusQueue {
     /// Marks the oldest transition as submitted, retaining it until the matching result arrives.
     pub fn mark_submitted(&mut self, dispatch_result_id: u64) -> bool {
         if self.active_result_id.is_some()
+            || self.submission_failed
             || self
                 .transitions
                 .front()
@@ -95,6 +98,23 @@ impl OwnerFocusQueue {
             return false;
         }
         self.active_result_id = Some(dispatch_result_id);
+        true
+    }
+
+    /// Retains an unsubmitted transition and prevents it from being sent again after a terminal
+    /// admission failure.
+    pub fn mark_submission_failed(&mut self, dispatch_result_id: u64) -> bool {
+        if self.active_result_id.is_some()
+            || self.submission_failed
+            || self
+                .transitions
+                .front()
+                .and_then(|task| task.dispatch_result_id())
+                != Some(dispatch_result_id)
+        {
+            return false;
+        }
+        self.submission_failed = true;
         true
     }
 
@@ -143,6 +163,9 @@ impl OwnerFocusQueue {
     /// `false` means the hard queue bound was reached; the adapter must stop instead of continuing
     /// with an unprocessed focus or input change.
     pub fn defer_event(&mut self, event: PlatformEvent) -> bool {
+        if self.submission_failed {
+            return false;
+        }
         let event_capacity = if can_use_reserved_capacity(event) {
             DEFERRED_FOCUS_EVENT_CAPACITY
         } else {
@@ -174,6 +197,7 @@ impl OwnerFocusQueue {
     pub fn clear_transitions(&mut self) {
         self.transitions.clear();
         self.active_result_id = None;
+        self.submission_failed = false;
     }
 }
 
@@ -243,6 +267,33 @@ mod tests {
         }
         assert!(!queue.has_pending_transition());
         assert!(!queue.is_waiting_for_result());
+    }
+
+    #[test]
+    fn failed_submission_retains_the_head_without_resending_or_accepting_input() {
+        let mut queue = OwnerFocusQueue::new();
+        let task = transition(None, Some(1)).with_dispatch_result_id(42);
+        assert!(queue.push_transition(task));
+
+        assert!(!queue.mark_submission_failed(41));
+        assert_eq!(queue.next_transition(), Some(task));
+        assert!(queue.mark_submission_failed(42));
+        assert!(queue.has_pending_transition());
+        assert!(!queue.is_waiting_for_result());
+        assert_eq!(queue.assigned_transition_count(), 1);
+        assert!(queue.next_transition().is_none());
+        assert!(!queue.mark_submitted(42));
+        assert!(!queue.push_transition(transition(None, Some(2))));
+        assert!(!queue.defer_event(PlatformEvent::KeyDown {
+            window: WindowId::new(1),
+            key: KeyboardKey::Tab,
+            shift: false,
+        }));
+
+        queue.clear();
+        assert!(!queue.has_pending_transition());
+        assert!(!queue.is_waiting_for_result());
+        assert!(queue.next_transition().is_none());
     }
 
     #[test]
