@@ -4060,3 +4060,52 @@ Commit `c0a28a574575b0227ca87080efd82f000f36bbf9` (`layout: preflight split norm
 `./scripts/package-preview-macos.sh` exited 0 at c0a28a57. The validated `dev.acrolium.preview` executable SHA-256 was `6d2c9ab2aa0ae9b9dbf46c32dddef1b332ed5cb34af955e1c406d99d14a5aa68`. `cua.getState()` listed the app as running, but `cua.getApp("dev.acrolium.preview")` timed out after 60 seconds and reset the session. No source-bound window, screenshot, accessibility tree, pointer action or keyboard action was obtained. Physical-device input, VoiceOver, clipboard, IME/composition, Windows/Linux and native accessibility latency remain unverified.
 
 The active handover immediately before replacement is preserved byte-for-byte in [the pre-token-preflight snapshot](NEXT_AGENT_PLAN.archive-2026-11-06-before-normal-token-preflight.md), SHA-256 `c041b3371402b12bf27e5cc9e76982a50dd3a1f441cecc10dd8726cf352db923`. The new concise handover identifies c0a28a57 as the accepted source head and keeps the broader CSS 3.0, ES2026 JavaScript and user-interactivity readiness goal active. The current `word-break:normal` lookahead deliberately abstains outside matching styles and its 64-node/512-byte bounds; over-cap split-token behavior remains a possible next bounded target.
+
+## Normal-wrap preflight extension and third-party review reconciliation — 2026-11-07
+
+Current code head: `f6cfd988bd2c163e439152ad3765ed9ab3e19ddc` (`layout: align normal wrap boundary context cap`), exact-SHA reviewed by GPT-6 Luna High against `e5b009018ecfb833ad733fc6e2f908738d4276b5` with no findings.
+
+The normal-wrap preflight work proceeded in reviewable commits:
+
+- `3d9dec0465a4d0dd6521eb1ebcaf9be3bb37065a` was rejected with two P2 findings: a future-text scan could run past the byte cap, and partial shaped-prefix width was not a sound lower bound.
+- `93ad9b2cde0e494b3d73ade84efefbdd12117a6f` fixed those issues. Exact review found undercounted source bytes after normalization and an inaccurate aggregate ancestor-walk bound.
+- `c7d6c46f2b2835fae27a7d6adc2c4bba6d4d3862` counted raw source bytes and shared the 64-step ancestor budget. Exact review found no source issue. Its first full gate passed tests and examples, then strict Clippy failed on `op_ref`; the corrected full gate passed.
+- `e5b009018ecfb833ad733fc6e2f908738d4276b5` raised the normal-only source lookahead bound to 1,024 bytes and added a 520-byte split-token case. Exact review found that the regression compared only one character's y position, while the evidence claimed complete geometry equality.
+- `f6cfd988bd2c163e439152ad3765ed9ab3e19ddc` expanded the regression to compare all visible characters' normalized x/y positions. That comparison exposed the separate 512-byte boundary-query cap, which placed the remaining split fragment one line too far. The normal boundary query now uses the same 1,024-byte bound as preflight. The geometry regression and boundary-cap test pass.
+
+At the start of this batch, the active handover was copied byte-for-byte to [the pre-follow-up snapshot](NEXT_AGENT_PLAN.archive-2026-11-07-before-normal-wrap-boundary-follow-up.md). `cmp` passed; both SHA-256 digests are `aa7cd28a435babfbd88808ecc2bb96fdce9f58b860f5c18da656dc9776328584`.
+
+### Third-party static-review findings checked against current HEAD
+
+Findings 1–9 already have committed code, deterministic coverage, or a documented scope disposition; no new code change for them was justified by this inspection:
+
+1. `OwnerFocusQueue` uses bounded FIFO transition storage and deferred input queues. Mixed producer ordering, saturation, stale results, failed submission retention, and window deactivation while a pointer transition is active are covered in `crates/acro-platform-macos/src/owner_focus.rs`. The former single `pending_tab_focus_transition` slot is absent.
+2. `merge_case_expansion_clusters` returns an original-source fallback signal for empty nonempty-source metrics, mid-character and out-of-range mappings. Malformed and ligature-shaped ranges are covered in `crates/acro-layout/src/lib.rs`; caller fallback is separate from whole-layout failure.
+3. `TextTransformComponents` composes case, full-width, and full-size-kana flags while preserving the legacy `TextTransform` projection. The shared transform path and lowercase/full-size-kana coverage are present in `crates/acro-style/src/lib.rs`, `crates/acro-text/src/lib.rs`, and layout/engine tests.
+4. The 16 MiB rendered-byte cap uses deterministic identity fallback and a bounded saturating `transform_budget_fallback_count`; the policy and tests are in `docs/evidence/css-text-transform.md` and `crates/acro-text/src/lib.rs`.
+5. Final_Sigma context crosses adjacent visible inline DOM text resources with bounded traversal/context storage. Regressions cover case-ignorable and non-lowercase neighbors, hidden/out-of-flow descendants, block/flex/break boundaries, and both sides of `<img>`/`<input>`. The replaced atomic-inline reset is explicitly documented as Acrolium's narrow boundary, not a CSS Text requirement.
+6. Collapsed-gap adjacency uses numeric `f32` equality (`left == right`), which equates signed zero and distinguishes adjacent representable positions. `collapsed_gap_merge_preserves_a_one_ulp_inline_edge` covers the one-ULP boundary.
+7. The pointer-focus replay test waits for the worker transition result before deferred input resumes. Every actual run in this normal-preflight batch was:
+   - after `3d9dec0`: one `interactive_demo` full-suite pass (304/304);
+   - during exact review of `93ad9b2`: one focused pass (1/1);
+   - after `93ad9b`: one `interactive_demo` full-suite pass (304/304);
+   - first full gate after `c7d6c`: one suite pass before strict Clippy failed on `op_ref`;
+   - corrected full gate after `c7d6c`: one suite pass (304/304);
+   - one explicit focused pass (1/1);
+   - after `e5b0090`: one suite pass (304/304);
+   - after `f6cfd98`: one suite pass (304/304).
+   All eight executions passed. The failed c7d6 Clippy stage is recorded separately; the test itself passed. Earlier intermittent failures and prior-batch runs remain in the preceding archive entries.
+8. Superseded handovers have byte-for-byte snapshots and the archive ledger; stale active links were replaced in the new concise handover.
+9. Focus transition and deferred-input FIFO storage plus unit tests are in production modules `owner_focus.rs` and `deferred_input.rs`. `interactive_demo.rs` retains application-level event/result orchestration, not another copy of the queue implementation.
+10. The f6 preview package built and validated, but CUA could not attach; exact package and attach evidence is in [native accessibility evidence](../evidence/native-accessibility.md). No current-source native pointer, keyboard, screenshot, or accessibility acceptance is claimed. Physical-device input, VoiceOver, clipboard, IME/composition, Windows/Linux, and accessibility performance remain unverified.
+
+### Verification and benchmark record
+
+- Focused tests passed for `word_break_normal_520_byte_split_token_matches_joined_geometry`, `inline_text_boundary_query_abstains_when_context_is_truncated_or_over_cap`, the six `word_break_normal_` cases, and the shared inline-ancestor budget case.
+- `CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER="$PWD/scripts/macos-gpu-test-runner.sh" CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 ./scripts/check-local.sh` exited 0 at f6. Workspace all-target checking, workspace tests and doc-tests, examples, formatting, no-hosted-CI guard, and strict workspace Clippy passed. `interactive_demo` passed 304/304 and `native_render` 2/2.
+- A seven-sample/24-layout `inline_formatting` benchmark after the shared 1,024-byte boundary cap measured `cross-node-word-break-normal-520-byte-token` at 651.638 µs/layout; normal, mixed-inline, keep-all, and break-all were 370.239, 948.324, 396.559, and 217.519 µs/layout. The preceding pre-boundary-cap 520-byte reading was 756.145 µs/layout. These are synthetic after-state readings without a matched baseline or allocation/RSS profile and support no performance claim.
+- The e5 package executable SHA-256 was `90fa6735b5d91a97fa668031e14afcd4db07caa93c323da36185ed68b60e75d2`. CUA listed the app as running; bundle-ID attachment timed out after 60 seconds, and display-name lookup returned `Invalid app`.
+- The f6 package executable SHA-256 was `45efbdbe6d424af8b80bf4b6fb7ec7b9986c07e3f8cf53232f8b983eb01ec784`. CUA listed the app as running; bundle-ID attachment timed out after 65 seconds and reset the kernel. `cua.computer.launch_app` was unavailable. No f6 screenshot, accessibility tree, or interaction was obtained.
+- `.gitignore`, `latest_code_20261030a.zip`, and `reference/` were left untouched. `.github/workflows/` remains absent. Nothing was pushed and no PR was opened.
+
+The broader CSS 3.0, ES2026 JavaScript, and user-interactivity readiness goal remains active. Next bounded target: characterize joined-versus-split `word-break:normal` geometry at and beyond the shared 1,024-byte abstention limit. Establish deterministic cases before behavior changes, consult the current CSS Text boundary rules, preserve resource/source ranges and shaped-cluster atomicity, and keep lookahead CPU/memory explicitly bounded. No readiness completion claim is supported.
