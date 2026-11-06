@@ -19999,9 +19999,20 @@ mod demo {
                 } if target == checkbox
             ));
             while application.owner_focus.is_waiting_for_result() {
+                let remaining = focus_restore_deadline.saturating_duration_since(Instant::now());
                 update_receiver
-                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-                    .expect("the restored focus transition wakes its owner");
+                    .recv_timeout(remaining)
+                    .unwrap_or_else(|error| {
+                        panic!(
+                            "worker update did not acknowledge the restored focus transition: {error}; waiting_for_result={}; pending_page_tasks={:?}; error={:?}",
+                            application.owner_focus.is_waiting_for_result(),
+                            application
+                                .pending_page_tasks
+                                .as_ref()
+                                .map(|tasks| tasks.len()),
+                            application.error,
+                        )
+                    });
                 application.consume_page_updates(Some(&TestMeasurer));
             }
             assert_eq!(
