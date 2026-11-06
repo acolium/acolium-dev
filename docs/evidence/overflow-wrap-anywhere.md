@@ -12,6 +12,14 @@ Focused verification passed with Rust 1.87.0: `CARGO_NET_OFFLINE=true cargo +1.8
 
 The full `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/check-local.sh` gate passed, including workspace/example tests, strict Clippy, formatting and the no-hosted-CI policy check. `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` matched the refreshed computed-style trace. `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` failed before application capture because LaunchServices returned `NSOSStatusErrorDomain -10822`; native pixel acceptance is unverified.
 
+## Grapheme boundaries across inline text resources
+
+CSS Text Level 3 keeps grapheme clusters intact for `overflow-wrap:anywhere` and `break-word`, and prohibits soft-wrap breaks inside typographic character units ([§5.4](https://www.w3.org/TR/css-text-3/#overflow-wrap-property), [§5.5](https://www.w3.org/TR/css-text-3/#line-breaking)). The layout boundary tracker now carries bounded grapheme context across adjacent inline text resources for either emergency-wrap value, including `white-space:normal`, `pre-wrap`, and `break-spaces`. It retains the existing requirements for compatible untransformed text, zero letter/word spacing, matching font metrics, and an actual adjacent inline position; supplied shaped clusters remain intact.
+
+`overflow_wrap_preserves_combining_graphemes_across_inline_text_resources` compares joined text with a base letter and combining mark split across an inline `<span>`. Before the fix, the `anywhere` case placed the mark 16px below the base. After the fix the mark stays with its base and the following grapheme starts on the next line. Coverage runs the same check for `anywhere` and `break-word` with `normal`, `pre-wrap`, and `break-spaces` wrapping modes. The focused regression passed 1/1, the `acro-layout` suite passed 340/340, and strict `acro-layout` Clippy passed. The final local workspace gate passed its format, all-target check, workspace unit/doc tests, example suite (304 interactive-demo and 2 native-render tests), and strict workspace Clippy; see the current agent handover for its exact command. This gate does not provide native UI input or accessibility acceptance.
+
+The `inline_formatting` benchmark was run on the same macOS arm64 host with Rust 1.95.0. The pre-change source state (commit `fb9d7b377b82e083b1a1203c108a959f787cea1a`) measured mixed-inline / cross-node-keep-all / cross-node-break-all-graphemes at 913.239 / 404.369 / 219.859 µs per layout. Two post-change runs measured 918.439 / 418.928 / 226.699 and 906.208 / 403.461 / 219.201 µs. The harness reports per-workload medians; repeated runs varied, and it does not include a dedicated `overflow-wrap` cross-node grapheme workload. These observations support no performance claim.
+
 ## Synthetic planner measurement
 
 Command: `CARGO_NET_OFFLINE=true cargo +1.87.0 bench -p acro-text --bench line_planner --locked`.

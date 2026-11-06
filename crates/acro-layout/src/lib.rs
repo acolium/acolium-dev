@@ -7368,10 +7368,11 @@ fn layout_text(
 
     let grapheme_boundary_style = GraphemeBoundaryStyle::new(font_size, font_weight, italic);
     let can_track_grapheme_boundary = transform_compatible_grapheme_context
-        && ((word_break == WordBreak::BreakAll && overflow_wrap == OverflowWrap::Normal)
-            || line_break_context.mode == CssLineBreakMode::Anywhere)
-        && (white_space == WhiteSpace::Normal
-            || (line_break_context.mode == CssLineBreakMode::Anywhere
+        && ((word_break == WordBreak::BreakAll
+            && overflow_wrap == OverflowWrap::Normal
+            && white_space == WhiteSpace::Normal)
+            || ((overflow_wrap != OverflowWrap::Normal
+                || line_break_context.mode == CssLineBreakMode::Anywhere)
                 && !suppresses_soft_wrap(white_space)))
         && word_spacing == 0.0
         && letter_spacing == 0.0
@@ -17236,6 +17237,66 @@ mod tests {
 
         assert_eq!(joined_base_y, 0.0);
         assert_eq!(split_mark_y, split_base_y);
+    }
+
+    #[test]
+    fn overflow_wrap_preserves_combining_graphemes_across_inline_text_resources() {
+        for (white_space, wrapping) in [
+            ("normal", "anywhere"),
+            ("normal", "break-word"),
+            ("pre-wrap", "anywhere"),
+            ("break-spaces", "break-word"),
+        ] {
+            let mark = '\u{0301}'.to_string();
+            let joined_text = format!("a{mark}b");
+            let markup = format!(
+                "<div id='joined' style='width:8px;white-space:{white_space};overflow-wrap:{wrapping}'>{joined_text}</div><div id='split' style='width:8px;white-space:{white_space};overflow-wrap:{wrapping}'>a<span id='mark'>{mark}</span>b</div>"
+            );
+            let document = parse(&markup).unwrap();
+            let styles = compute_styles(&document);
+            let layout =
+                layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer)
+                    .unwrap();
+            let text_node_for = |parent_id: &str, content: &str| {
+                let parent = node_with_id(&document, parent_id);
+                document
+                    .node_ids()
+                    .find(|&node| {
+                        document.node(node).is_some_and(|node| {
+                            node.parent() == Some(parent)
+                                && matches!(node.kind(), NodeKind::Text(text) if &**text == content)
+                        })
+                    })
+                    .expect("missing overflow-wrap grapheme fixture text")
+            };
+            let joined = text_node_for("joined", &joined_text);
+            let split_base = text_node_for("split", "a");
+            let split_mark = text_node_for("mark", &mark);
+            let split_b = text_node_for("split", "b");
+            let fragment_y = |node, start| {
+                layout
+                    .text
+                    .iter()
+                    .find(|fragment| fragment.node == node && fragment.range.start == start)
+                    .expect("missing overflow-wrap grapheme fragment")
+                    .rect
+                    .origin
+                    .y
+            };
+            let joined_grapheme_y = fragment_y(joined, 0);
+            let joined_b_y = fragment_y(joined, 3);
+            let split_base_y = fragment_y(split_base, 0);
+            let split_mark_y = fragment_y(split_mark, 0);
+            let split_b_y = fragment_y(split_b, 0);
+
+            assert_eq!(split_mark_y, split_base_y, "{white_space}/{wrapping}");
+            assert_eq!(
+                joined_b_y - joined_grapheme_y,
+                16.0,
+                "{white_space}/{wrapping}"
+            );
+            assert_eq!(split_b_y - split_base_y, 16.0, "{white_space}/{wrapping}");
+        }
     }
 
     #[test]
