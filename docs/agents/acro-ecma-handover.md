@@ -18,6 +18,76 @@ Read this with three things in mind:
   replays the engine commits, so the hashes differ on this branch; the commit messages are the same
   except where the pull request description says otherwise.
 
+## PR #19 deep-chain and closure-construction review — 2026-11-06
+
+This review follows the nested-scope/function-call pass below. Seven focused
+source/test commits were pushed on the same PR branch; no new PR was created:
+
+1. `21ec9b8` — make `Vm::is_constructor` and `Vm::is_callable` iterative
+   over proxy/bound wrappers. A VM unit test constructs 2,048 proxy wrappers
+   followed by 512 bound-function wrappers without native recursion.
+2. `ba8bbd6` — flatten deeply nested bound *calls* in one argument pass.
+   The innermost bound function's `this` wins; older bound arguments precede
+   newer ones and call-site arguments. Keep the common one-bind path lean.
+3. `8008380` — flatten deeply nested bound *constructors*, preserving each
+   ECMA-262 `new.target` substitution and user-supplied `Reflect.construct`
+   targets. Avoid N recursive constructor frames and repeated stack copies.
+4. `df11c70` — share a single rooted empty-string value as the `name` of
+   anonymous closures, avoiding one heap-string allocation per closure.
+   Make the fixed-string root cache's Vec growth fallible.
+5. `f191713` — iterate through transparent proxy `apply` and `construct`
+   chains, preserving trap lookup, revocation and `new.target` behavior.
+6. `a5134a3` — iterate through transparent proxy `get` chains, including
+   `new.target.prototype` reads on ordinary `new` of deeply proxied constructors.
+7. `42a57b8` — add tests for trap lookup order, fixed-property invariants,
+   and revocation through transparent wrappers.
+
+**Checks performed:** static source review, JavaScript expected-output checks
+under Node for representative bind/proxy/function-name scenarios, and GitHub
+commit/ref checks. The Rust toolchain and pinned Test262 corpus are absent
+here: tests were *added but not run* and no performance/RSS measurements were
+made. The real engine and QuickJS-NG results must be measured locally.
+
+**Next agent plan (continue automatically, one verified concern per commit):**
+
+1. Verify this exact PR head and run `cargo fmt -p acro-ecma -- --check`,
+   `cargo test -p acro-ecma`, and
+   `cargo clippy -p acro-ecma --all-targets -- -D warnings`.
+   Repair any compile, borrow-check, formatting, lint or regression failure in
+   a focused commit before proceeding; do not infer passing tests from source.
+2. Differential-test 1, 2, 10, 100, 512, and 2,048 layers of bound functions,
+   proxies, and mixed wrappers. Cover argument order, `this`, `new.target`,
+   `Reflect.construct`, class extension, revoked proxies, getters with side
+   effects, trap exceptions and non-configurable-property invariants.
+   Test under low stack, frame, heap and tick budgets; check recovery after
+   caught and uncaught errors and GC forwarding during nested callbacks.
+3. Benchmark representative framework patterns against the pre-review head
+   `8ac4ce9`: higher-order callbacks, 100k closures, nested component-style
+   factories, repeated bound method invocations, construction through proxies,
+   and shallow/deep wrapper calls. Record throughput, allocation counts,
+   collections, peak RSS and p95/p99; report any regression in common one-bind
+   and one-proxy cases before considering further changes.
+4. Investigate the remaining property operations on transparent proxy chains
+   (`set`, `has`, `getPrototypeOf`, `ownKeys`, etc.). Some still recurse;
+   only refactor with invariant/trap-order differential coverage. Deep chains
+   with actual user traps still require bounded native re-entry.
+5. Examine **closure allocation architecture**: `Heap::add_property_with`
+   forces dictionary mode for non-default attributes, including function own
+   `length` and `name`, so each closure pays for dictionary metadata.
+   Captured lexical environments also retain whole scopes, not individual
+   captured variables. Shared shape attribute descriptors or virtual own
+   function properties and selective captures may help materially, but these
+   are architectural changes requiring Test262, GC, mutation/descriptors,
+   memory and benchmark evidence before any implementation.
+6. Continue full QuickJS-NG parity, host integration and switching gates from
+   below. Preserve external changes; do not create another PR or add hosted
+   CI without explicit authorization. Leave a new handover when stopping.
+
+**Why this review stopped:** all statically bounded chain/call fixes identified
+in this pass were pushed. The remaining class of high-impact changes affects
+property descriptors, capture representation and collector roots, which cannot
+be established safe without compiler/runtime and conformance validation.
+
 ## PR #19 nested-scope and function-call review — 2026-11-06
 
 Six further focused commits on the existing PR branch after `51b2774`:
