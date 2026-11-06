@@ -5177,6 +5177,22 @@ fn large_class_private_names_and_captured_fields_remain_correct() {
 }
 
 #[test]
+fn shared_non_default_function_and_method_descriptors_remain_independent() {
+    assert_eq!(
+        text(
+            "function maker() { return function named(a, b) {}; } const a = maker(), b = maker(); Object.defineProperty(a, 'name', { writable: true }); a.name = 'override'; [a.name, b.name, Object.getOwnPropertyDescriptor(a, 'length').configurable, Object.getOwnPropertyDescriptor(b, 'name').writable].join(':')"
+        ),
+        "override:named:true:false"
+    );
+    assert_eq!(
+        text(
+            "class Example { method() {} } const d = Object.getOwnPropertyDescriptor(Example.prototype, 'method'); [d.enumerable, d.writable, d.configurable].join(':')"
+        ),
+        "false:true:true"
+    );
+}
+
+#[test]
 fn many_nested_closures_and_class_instances_preserve_private_state() {
     assert_eq!(
         text(

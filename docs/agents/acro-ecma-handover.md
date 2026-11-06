@@ -18,6 +18,92 @@ Read this with three things in mind:
   replays the engine commits, so the hashes differ on this branch; the commit messages are the same
   except where the pull request description says otherwise.
 
+## PR #19 memory review: nested closures, object/class initialization — 2026-11-06
+
+This follow-up stays on `acro-ecma/engine-2026-11` (the existing PR #19) and
+targets allocation/retention in React/Vue/Angular-like closure and class patterns.
+The source was reviewed in multiple passes. No new PR was created.
+
+**Focused commits pushed:**
+
+1. `17ce292` — property shape transitions now encode `(Atom, attributes)`
+   instead of only the atom. Descriptor bits travel with each shared shape
+   node, including through `own_property`, `own_named`, and one-object-only
+   dictionary conversion. Previously *every* closure's own configurable-only
+   `length` and `name`, plus class methods, private fields, and non-default
+   descriptors, forced a private `Dict` allocation. The hot path now shares
+   immutable descriptor layouts and materializes a private dictionary only
+   for descriptor mutation, deletion, or the 64-property threshold. Shape
+   transitions with the same name but different descriptor bits stay distinct.
+2. `c033495` — reserve dense slots once for fixed-size array literals and
+   `Array(...values)`. Avoid repeated copy-on-growth slab runs while building
+   arrays and reduce the unused capacity of small initial arrays. The common
+   capacity helper bounds arena offsets before allocating; element index
+   increment is checked.
+3. `1ccc882` — preallocate dense slots in `arguments` and rest-parameter
+   arrays. Their call-entry size is known, so growing 4/8/16/... during
+   argument copying was avoidable. Convert/count-check once, then use the
+   checked range.
+4. `d54bd8b` — for large class declarations only, index private names after
+   eight distinct names; keep the no-index common case. This removes
+   quadratic duplicate-name lookup during compilation of generated classes.
+5. This handover/test commit — pin transition-map accounting and add
+   descriptor/method property tests. JS oracle outputs were checked in Node.
+
+**Static checks and evidence:** traced `Heap::add_property_with`,
+`shape_transition`, `convert_to_dictionary`, `own_property`, `own_named`,
+`set_attributes`, the named write inline cache (which populates only after
+checking writable/accessor flags), `Instr::Closure`, `Instr::CreateArray`,
+`Native::ArrayCtor`, `create_arguments`, `push_frame`, and class emission.
+Added heap-level tests for shared descriptor shapes, per-object reconfiguration,
+different descriptor flags for the same key, exact array reservation, and
+transition-table allocation prediction. Added language tests for nested class
+captures, dozens of public/private fields, private-name collision, long
+rest/arguments arrays, dense holes, method attributes, and closure descriptor
+independence. The JavaScript expected outputs were verified with Node.
+
+**Unverified here:** no `cargo`/`rustc`/`rustfmt` binary was present; the
+new Rust tests and all existing suites were **not run**, and no Acro-ECMA vs
+QuickJS-NG speed/RSS measurements were taken. GitHub showed no workflow runs
+on the commits checked. These changes are promising, not proven production
+ready; fix formatting/compile/test failures before measuring performance.
+
+**Next local-agent plan (do all feasible phases continuously; one concern per
+commit, no new PR):**
+
+1. Check out this PR branch and run `cargo fmt --all -- --check`,
+   `cargo test -p acro-ecma`, `cargo clippy -p acro-ecma --all-targets
+   -- -D warnings`, the available Test262 subset, and integration tests.
+   First fix any syntax, type, borrow-check, accounting, or semantic failures.
+2. Differential-test `Object.getOwnPropertyDescriptor`, `Reflect.ownKeys`,
+   `Object.freeze/seal`, `Object.defineProperty`, delete, method/private
+   descriptor flags, symbol names, prototype modifications, strict writes and
+   inline-cache reuse, before/after GC and at 63/64/65 properties.
+   Explicitly prove dictionary conversion preserves descriptor flags and
+   cached writes never bypass non-writable or accessor properties.
+3. With fixed heap sizes and low-noise pinning, compare against pre-review
+   `7914c63`: 100k retained closures, 1/2/10/24/64 field instances,
+   re-instantiated classes, deep closures and shadowed lexical bindings,
+   small/large array literals, rest and `arguments` calls. Record heap used,
+   object/dictionary/shape counts, collections, peak RSS, throughput and p95.
+   Reject regressions in normal small-object, array-push and direct-call cases.
+4. Evaluate architecture gaps with profiling and differential coverage:
+   shapes are currently monotonic and are not GC-pruned, and atom/private-name
+   interning also retains names indefinitely; repeated dynamically generated
+   classes can therefore accumulate metadata. Named closure `name` strings
+   are still allocated per instance. Capture analysis is conservative per
+   identifier rather than precise per binding, which can over-allocate
+   environments when nested scopes shadow names. Retained environments need
+   generational/incremental collection and allocation pacing under live heaps.
+   Optimize only after rooting, cache invalidation, GC forwarding and limit
+   accounting are established; do not introduce silent semantics changes.
+5. Complete full QuickJS-NG substitution gates: Test262 coverage, modules,
+   host API/ABI, interrupts, memory bounds, security hardening, embedding
+   integration, long-running GC/finalization tests and production benchmarks.
+   This review does not claim those gaps closed. Preserve unrelated branch
+   changes, push focused commits, and leave the next handover describing
+   why work stopped.
+
 ## PR #19 deep-chain and closure-construction review — 2026-11-06
 
 This review follows the nested-scope/function-call pass below. Seven focused

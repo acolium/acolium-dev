@@ -2161,6 +2161,23 @@ mod tests {
                 "key {key}"
             );
         }
+        // Transition keys now include descriptor flags, so they use a wider entry
+        // layout than the ordinary dictionary's atom-to-slot table.
+        let mut transitions: IdMap<u64, u32> = IdMap::default();
+        for key in 0..5000 {
+            let predicted = table_bytes_after_insert(
+                transitions.len(),
+                transitions.capacity(),
+                TRANSITION_ENTRY_BYTES,
+            );
+            transitions.try_reserve(1).expect("reserve transition");
+            transitions.insert(u64::from(key), key);
+            assert_eq!(
+                table_bytes(transitions.capacity(), TRANSITION_ENTRY_BYTES),
+                predicted,
+                "transition key {key}"
+            );
+        }
         for count in 0..2000 {
             let mut map: IdMap<Atom, u32> = IdMap::default();
             map.try_reserve(count).expect("reserve");
