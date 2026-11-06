@@ -1,5 +1,43 @@
 # Next Agent Plan
 
+## Follow-up PR #20 review — 2026-11-07
+
+### Branch, target and scope
+
+- Open PR [#20](https://github.com/acolium/acolium-dev/pull/20), branch `codex/product-readiness-css-js-2026-10-23`; code head reviewed before this handover: `2f4063c2d4d6043d58f169fa8c4d5cd452dae886`. The base remains `main`; do not merge, create a new PR, force-push or enable hosted CI without explicit instruction.
+- Target: additional independent passes for correctness, robustness, runtime and memory effectiveness. Inspect queue/cancellation progress, DOM mutation and script listener boundaries, renderer image identity, fallback shaping, and resource accounting. Preserve output, generation/collection identity, bounded memory and event ordering.
+- This is another **targeted static** review, not an exhaustive audit of PR #20. The GitHub connection permitted source inspection and commits; no local Git checkout, Rust/Cargo compiler or macOS renderer was available.
+
+### Commit created
+
+- `2f4063c2d4d6043d58f169fa8c4d5cd452dae886` — `gpu: move fallback shaped runs without cloning glyphs`. In `SystemFont::shape_with_fallback`, finished `ShapedRun` values and their `Vec<ShapedGlyph>` payloads were cloned before the original `ShapedText` was discarded. The loop now owns each run directly, rebases the same source/cluster offsets and moves it into the result. This structurally removes one glyph-vector clone and associated copy/allocation per non-empty fallback run without adding retained storage. The relevant existing installed-fallback and source-range tests have not been run.
+
+### Further review observations
+
+1. **Concurrency/cancellation:** reviewed bounded `BrowserTaskQueue` admission/coalescing, `PageWorker` dispatch backpressure, snapshot update notifications and shutdown, macOS response deadline checks, and prior loader corrections. No additional change had sufficiently strong regression evidence in this environment.
+2. **Image identity and GPU retention:** verified `ImageResourceId` encodes an immutable collection ID plus slot, and the texture planner reuses textures by that full ID. This protects against slot reuse across collections. Image, shaping and GPU counters are logical resource accounting, not complete RSS/allocator/GPU-driver footprints.
+3. **DOM/JS:** inspected DOM reparenting/radio normalization, bound script pending-event rings, and timer and wrapper lifetime structures. Their presence of explicit limits is not a standards-conformance or leak-free-runtime proof.
+4. **Unfixed high-priority performance risk:** `crates/acro-gpu-wgpu/src/font.rs`, `shape_with_fallback`, builds sorted unique glyph cluster starts and then calls `glyphs.iter().any(...)` for **every** start. With G shaped glyphs and U distinct clusters this performs up to O(G×U) comparisons, potentially quadratic for a long string containing a missing primary-face glyph. An in-place grouping or missing-cluster lookup may eliminate this work, but could alter temporary memory/CPU costs or bidi behavior. Do not change it without deterministic LTR/RTL fallback cluster/output equivalence and a matched benchmark.
+
+### Verification and before/after
+
+- Actually performed: retrieved the current PR head and relevant source; checked the exact predecessor loop and `ShapedText`/`ShapedRun` ownership declarations; inspected the committed one-file GitHub diff and existing fallback tests; reasoned about the `Vec` move versus clone semantics. No unrelated source, vendor tree or user-owned file was touched.
+- Not performed: `cargo fmt --all -- --check`, `cargo test -p acro-gpu-wgpu`, `scripts/check-local.sh`, render/native smoke checks, CPU benchmark, allocator profiling, long-session memory/RSS, Windows/Linux runtime, or native UI acceptance. **Do not claim compile, visual or measured performance verification** for this commit.
+- Before: every resulting fallback run copied its glyph vector into a fresh run; after: the same constructed buffer is moved into output. Observable output should be identical, but must be confirmed on a Rust-equipped macOS host.
+
+### Why stopped and next bounded work
+
+The copy-elimination is source-level provable and the subsequent worst-case complexity finding needs executable comparisons. The available environment cannot run the required Rust/macOS checks; further algorithmic change would violate the proof rule.
+
+1. At the latest PR #20 head, run formatting, targeted `acro-gpu-wgpu` fallback-font tests, full local gate and relevant native render smokes. Correct any failure in separately verified commits.
+2. Add a deterministic fallback-cluster regression that pins glyph IDs, run/source ranges, RTL/LTR ordering and shape metrics before optimizing the per-cluster missing-glyph scan. Benchmark sparse and dense fallback at increasing input lengths, track scratch capacity, and compare before/after.
+3. Profile heap allocations and long-session retention in shaping and text/scene resources, keeping logical bytes separate from RSS. Review the `PageWorker` callback/drain progress behavior under sustained feedback without changing FIFO/backpressure semantics speculatively.
+4. Continue one bounded, proven concern per commit. Preserve the current browser-readiness limitations and PR #19 overlap coordination.
+
+---
+
+## Earlier PR #20 handover (preserved)
+
 ## PR #20 review handover — 2026-11-07
 
 ### Repository state and bounded target
