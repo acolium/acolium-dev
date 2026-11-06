@@ -17,6 +17,7 @@ Third-party findings 1–9 remain addressed in committed code and regressions: b
 - `f3e9fb8194f0c540b92488b310e783ad5a02dad3` — `layout: preserve long ASCII normal-wrap words`; exact-SHA GPT-6 Luna High review found no actionable issues.
 - `066364b185e32f4a33562582ff57ec2eddc0b009` — `docs: record bounded ASCII wrap follow-up`; exact-SHA GPT-6 Luna High review found no actionable issues.
 - `7fe202cde5980553a5e034b8e986f2b7d7a5853e` — `layout: pin cross-resource ligature limit`; exact-SHA GPT-6 Luna High review found no actionable issues.
+- `b1062fc697d09c1788b643fe21f7e3cbe1ccab99` — `docs: hand over cross-resource shaping limit`; exact-SHA review found one missing explicit stop reason, corrected in this documentation follow-up. The reviewer found no source/evidence overclaim.
 - This handover records the commits above; its own documentation commit SHA and review result must be recorded in the next handover.
 
 ## Verification and observations
@@ -27,6 +28,10 @@ Third-party findings 1–9 remain addressed in committed code and regressions: b
 - No benchmark was run for this test/documentation-only limitation probe. No performance claim is made.
 - The f3e9 preview package validated with executable SHA-256 `0a2f58e8acda2b158197f26da2757ffae52c5c7247523d78f27be6188b15e8b5`. CUA listed it as running, but attachment by bundle ID and direct package path each timed out after 70 seconds. No source-bound window, screenshot, accessibility tree, pointer or keyboard action was obtained. Physical-device input, VoiceOver, clipboard, IME/composition, Windows/Linux and accessibility performance remain unverified.
 
+## Why this bounded work stopped
+
+The synthetic cross-resource ligature probe and its evidence are complete. Implementing cross-resource shaping needs a separate source-range, paint-ownership and selection-mapping contract, so it is the next bounded target rather than an unverified extension of this probe. This scope boundary does not complete or pause the broader readiness goal.
+
 ## Known limits and next bounded target
 
 Cross-resource ligature shaping is unsupported: layout shapes one DOM text resource at a time, and the normal-wrap preflight sums measured per-resource widths. General/non-ASCII normal-wrap lookahead remains capped at 2,048 source bytes; same-style ASCII alphanumeric continuation is bounded by 16 MiB, 64 nodes and 64 cumulative inline-ancestor steps. These limits do not establish arbitrary cross-node shaping or overall CSS Text conformance.
@@ -35,5 +40,5 @@ Next target: design and prototype shaping across adjacent style-compatible inlin
 
 ## Handover provenance and invariants
 
-- The prior current plan is preserved byte-for-byte in [the pre-shaping-scope snapshot](NEXT_AGENT_PLAN.archive-2026-11-07-before-cross-resource-ligature-scope.md), SHA-256 `93fa3063032e8f90acbd91257a560b58d8d4630d34e27e5b3635da714ba06749`; detailed history remains in [the archive ledger](NEXT_AGENT_PLAN.archive.md).
+- The prior current plan is preserved byte-for-byte in [the pre-stop-reason snapshot](NEXT_AGENT_PLAN.archive-2026-11-07-before-stop-reason-correction.md), SHA-256 `b4aa03e1b95bfb6d2bf46e3641ef756a7941cf5a380b0ed158066e123ebd9ae5`. Earlier provenance remains in [the pre-shaping-scope snapshot](NEXT_AGENT_PLAN.archive-2026-11-07-before-cross-resource-ligature-scope.md) and [the archive ledger](NEXT_AGENT_PLAN.archive.md).
 - Keep shaped clusters atomic and source ranges reversible. Preserve `.gitignore`, `latest_code_20261030a.zip`, and `reference/`; keep `.github/workflows/` absent. Continue one verified local commit at a time and exact-SHA GPT-6 Luna High review before the next commit. No push or PR without explicit authorization.
