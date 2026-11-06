@@ -3551,7 +3551,6 @@ fn layout_document_with_tab_refinement_limit(
                                     previous_style: text_scratch.word_break_boundary_style,
                                     previous_end_x: flow.inline_text_end_x,
                                     current_x: flow.x,
-                                    remaining_line_width: (flow.width - flow.x).max(0.0),
                                 },
                                 measurer,
                                 &mut text_scratch.inline_text_probe,
@@ -9825,7 +9824,6 @@ struct NormalWordLookahead<'a> {
     previous_style: Option<WordBreakBoundaryStyle>,
     previous_end_x: Option<f32>,
     current_x: f32,
-    remaining_line_width: f32,
 }
 
 fn following_normal_word_width(
@@ -9848,7 +9846,6 @@ fn following_normal_word_width(
         previous_style,
         previous_end_x,
         current_x,
-        remaining_line_width,
     } = input;
     if current_style.word_break != WordBreak::Normal
         || current_style.overflow_wrap != OverflowWrap::Normal
@@ -9971,7 +9968,6 @@ fn following_normal_word_width(
                     || transform.has_capitalize()
                     || transform.has_full_width()
                     || transform.has_full_size_kana()
-                    || text.contains('\u{00ad}')
                 {
                     return None;
                 }
@@ -9979,39 +9975,17 @@ fn following_normal_word_width(
                     candidate = next_inline_flow_node(document, styles, viewport, node_id);
                     continue;
                 }
+                let remaining_bytes = MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES.saturating_sub(bytes);
+                if text.len() > remaining_bytes {
+                    return None;
+                }
                 if starts_with_collapsible_text(text) {
                     return (width > 0.0).then_some(width);
                 }
-                let remaining_bytes = MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES.saturating_sub(bytes);
-                if text.len() > remaining_bytes {
-                    // Only measure a bounded ASCII prefix: it proves that the token
-                    // cannot fit without scanning an arbitrarily large text node.
-                    if !ascii_word_context {
-                        return None;
-                    }
-                    let prefix_bytes = &text.as_bytes()[..remaining_bytes];
-                    if !prefix_bytes.iter().all(u8::is_ascii_alphanumeric) {
-                        return None;
-                    }
-                    if !prefix_bytes.is_empty() {
-                        let prefix = text.get(..remaining_bytes)?;
-                        let size = measurer.measure_styled(
-                            prefix,
-                            style.font_size,
-                            style.font_weight,
-                            style.italic,
-                        );
-                        if !size.width.is_finite() || size.width < 0.0 {
-                            return None;
-                        }
-                        width += size.width;
-                        if !width.is_finite() {
-                            return None;
-                        }
-                    }
-                    return (width > remaining_line_width).then_some(width);
-                }
                 bytes = bytes.saturating_add(text.len());
+                if text.contains('\u{00ad}') {
+                    return None;
+                }
                 let future_is_ascii_word = text.bytes().all(|byte| byte.is_ascii_alphanumeric());
                 let boundary = probe.len();
                 probe.extend(text.chars().map(|character| {
@@ -17696,18 +17670,13 @@ mod tests {
 
     #[test]
     fn word_break_normal_moves_a_split_token_before_its_first_fragment() {
-        let long_token = "c".repeat(520);
-        let long_first_rest = &long_token[1..512];
-        let long_final_rest = &long_token[512..];
-        let long_single_rest = &long_token[1..];
-        let joined_long_text = format!("a {long_token}");
-        let html = format!(
-            "<div id='joined' style='width:24px;word-break:normal'>a cdef</div><div id='split' style='width:24px;word-break:normal'>a <span id='first'>c</span><span id='rest'>def</span></div><div id='joined-long' style='width:24px;word-break:normal'>{joined_long_text}</div><div id='split-long' style='width:24px;word-break:normal'>a <span id='first-long'>c</span><span id='middle-long'>{long_first_rest}</span><span id='rest-long'>{long_final_rest}</span></div><div id='split-long-single' style='width:24px;word-break:normal'>a <span id='first-long-single'>c</span><span id='rest-long-single'>{long_single_rest}</span></div><div id='joined-wide' style='width:5000px;word-break:normal'>{joined_long_text}</div><div id='split-wide' style='width:5000px;word-break:normal'>a <span id='first-wide'>c</span><span id='middle-wide'>{long_first_rest}</span><span id='rest-wide'>{long_final_rest}</span></div>"
-        );
-        let document = parse(&html).unwrap();
+        let document = parse(
+            "<div id='joined' style='width:24px;word-break:normal'>a cdef</div><div id='split' style='width:24px;word-break:normal'>a <span id='first'>c</span><span id='rest'>def</span></div>",
+        )
+        .unwrap();
         let styles = compute_styles(&document);
         let layout =
-            layout_document(&document, &styles, Size::new(6000.0, 100.0), &FixedMeasurer).unwrap();
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
         let text_node_for = |parent_id: &str, content: &str| {
             let parent = node_with_id(&document, parent_id);
             document
@@ -17768,47 +17737,63 @@ mod tests {
             ]
         );
         assert_eq!(joined, split);
+    }
 
-        let joined_long = placements(
-            "joined-long",
-            &[text_node_for("joined-long", &joined_long_text)],
-        );
-        let split_long = placements(
-            "split-long",
-            &[
-                text_node_for("split-long", "a "),
-                text_node_for("first-long", "c"),
-                text_node_for("middle-long", long_first_rest),
-                text_node_for("rest-long", long_final_rest),
-            ],
-        );
-        assert_eq!(joined_long.get(1), split_long.get(1));
+    #[test]
+    fn word_break_normal_preflight_abstains_before_measuring_over_cap_text() {
+        struct PanicMeasurer;
 
-        let split_long_single = placements(
-            "split-long-single",
-            &[
-                text_node_for("split-long-single", "a "),
-                text_node_for("first-long-single", "c"),
-                text_node_for("rest-long-single", long_single_rest),
-            ],
-        );
-        assert_eq!(joined_long.get(1), split_long_single.get(1));
+        impl TextMeasurer for PanicMeasurer {
+            fn measure(&self, _text: &str, _font_size: f32) -> Size {
+                panic!("over-cap lookahead must not measure a partial token")
+            }
+        }
 
-        let joined_wide = placements(
-            "joined-wide",
-            &[text_node_for("joined-wide", &joined_long_text)],
+        let long_tail = "c".repeat(super::MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES * 2);
+        let html = format!(
+            "<div style='width:24px;word-break:normal'>a <span id='first'>c</span><span>{long_tail}</span></div>"
         );
-        let split_wide = placements(
-            "split-wide",
-            &[
-                text_node_for("split-wide", "a "),
-                text_node_for("first-wide", "c"),
-                text_node_for("middle-wide", long_first_rest),
-                text_node_for("rest-wide", long_final_rest),
-            ],
+        let document = parse(&html).unwrap();
+        let styles = compute_styles(&document);
+        let first = node_with_id(&document, "first");
+        let current_node = document
+            .node_ids()
+            .find(|&node| {
+                document.node(node).is_some_and(|node| {
+                    node.parent() == Some(first)
+                        && matches!(node.kind(), NodeKind::Text(text) if &**text == "c")
+                })
+            })
+            .expect("missing first over-cap lookahead fragment");
+        let viewport = Size::new(100.0, 100.0);
+        let current_style = super::style_for_viewport(&styles, current_node, viewport);
+
+        let width = super::following_normal_word_width(
+            super::NormalWordLookahead {
+                document: &document,
+                styles: &styles,
+                viewport,
+                current_node,
+                current_style,
+                current_text: "c",
+                line_break_context: super::line_break_context_for_node(
+                    &styles,
+                    current_node,
+                    current_style,
+                ),
+                hyphens: styles.hyphens(current_node),
+                pending_space: true,
+                previous_context: "",
+                previous_context_truncated: false,
+                previous_style: None,
+                previous_end_x: None,
+                current_x: 0.0,
+            },
+            &PanicMeasurer,
+            &mut String::new(),
         );
-        assert_eq!(joined_wide.get(1), split_wide.get(1));
-        assert_eq!(joined_wide.get(1), Some(&('c', 0.0)));
+
+        assert_eq!(width, None);
     }
 
     #[test]

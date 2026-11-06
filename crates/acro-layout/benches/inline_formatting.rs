@@ -203,7 +203,7 @@ fn main() {
     }
     println!("workload,source_bytes,text_fragments,median_microseconds_per_layout");
     println!(
-        "cross-node-word-break-normal-over-cap,{},{},{:.3}",
+        "cross-node-word-break-normal-over-cap-abstain,{},{},{:.3}",
         over_cap_source.len(),
         over_cap_text_fragments,
         median(over_cap_samples).as_secs_f64() * 1_000_000.0,
