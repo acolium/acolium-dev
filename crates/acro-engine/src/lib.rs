@@ -396,7 +396,7 @@ mod tests {
     use acro_image::{ImageResources, ImageResourcesBuilder};
     use acro_interaction::{
         ContentViewport, ImageSelectionController, LinkInteractionController,
-        TextSelectionController,
+        TextSelectionController, hit_text_input_caret,
     };
     use acro_layout::TextMeasurer;
     use acro_paint::DisplayCommand;
@@ -1140,6 +1140,107 @@ mod tests {
         .expect("moving focus away clears caret paint");
         assert!(blurred.layout.text_input_caret.is_none());
         assert!(blurred.styles.has_same_computed_values(&base.styles));
+    }
+
+    #[test]
+    fn transformed_textarea_expansion_stays_atomic_across_rows_and_maps_pointer_caret() {
+        let mut document = acro_html::parse(
+            "<textarea id='area' rows='2' style='width:8px;height:80px;padding:0;border:0;text-transform:uppercase'>a\nßx</textarea>",
+        )
+        .unwrap();
+        let textarea = document
+            .node_ids()
+            .find(|&node_id| {
+                matches!(document.node(node_id).map(|node| node.kind()),
+                    Some(NodeKind::Element(element)) if element.tag_name.eq_ignore_ascii_case("textarea") && element.attributes.iter().any(|attribute| attribute.name.as_ref() == "id" && attribute.value.as_ref() == "area"))
+            })
+            .unwrap();
+        assert_eq!(
+            document.set_text_input_selection_offsets(textarea, 4, 4),
+            Ok(true)
+        );
+
+        let output = render_document_with_linked_stylesheets_and_images_with_interaction_state(
+            document,
+            &[],
+            Size::new(120.0, 120.0),
+            &FixedMeasurer,
+            &ImageResources::default(),
+            StyleInteractionState {
+                focus_target: Some(textarea),
+                ..StyleInteractionState::default()
+            },
+        )
+        .unwrap();
+        let rows = output
+            .layout
+            .text
+            .iter()
+            .filter(|fragment| fragment.node == textarea)
+            .collect::<Vec<_>>();
+        let source = output
+            .layout
+            .text_input_hit_fragment
+            .as_ref()
+            .unwrap()
+            .source
+            .unwrap();
+
+        assert_eq!(output.layout.text_sources.source(source), Some("a\nßx"));
+        assert_eq!(
+            output.layout.text_sources.rendered_source(source),
+            Some("A\nSSX")
+        );
+        assert_eq!(
+            rows.len(),
+            3,
+            "ranges={:?}, total_rows={}",
+            rows.iter()
+                .map(|fragment| (fragment.range.start, fragment.range.len))
+                .collect::<Vec<_>>(),
+            output
+                .layout
+                .text_input_hit_fragment
+                .as_ref()
+                .unwrap()
+                .total_visual_line_count
+        );
+        assert_eq!(
+            rows.iter()
+                .map(|fragment| (fragment.range.start, fragment.range.len))
+                .collect::<Vec<_>>(),
+            [(0, 1), (2, 2), (4, 1)]
+        );
+        assert_eq!(
+            output
+                .layout
+                .text_input_caret
+                .as_ref()
+                .unwrap()
+                .rect
+                .origin
+                .y,
+            rows[2].rect.origin.y
+        );
+
+        let hit = output.layout.text_input_hit_fragment.as_ref().unwrap();
+        let expansion_line = hit.lines.as_deref().unwrap().get(1).unwrap();
+        let point = Point::new(
+            expansion_line.rect.origin.x + expansion_line.rect.size.width - 1.0,
+            expansion_line.rect.origin.y + expansion_line.rect.size.height * 0.5,
+        );
+        let mut scene = Scene::default();
+        scene.replace(&output.display_list);
+        let (_, source_offset) = hit_text_input_caret(
+            &scene,
+            ContentViewport::new(Rect::new(0.0, 0.0, 120.0, 120.0), Point::new(0.0, 0.0)),
+            point,
+        )
+        .expect("pointer hit resolves to a textarea source caret");
+        assert!(
+            source_offset == 2 || source_offset == 4,
+            "pointer caret {source_offset} must stay on the ß grapheme boundary"
+        );
     }
 
     #[test]

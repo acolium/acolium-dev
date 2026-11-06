@@ -3963,3 +3963,16 @@ Test: `demo::tests::pointer_focus_waits_for_transition_result_before_replaying_i
 - The first no-runner full-gate attempt was interrupted after the workspace check and before tests; it did not run this test. No pointer-focus failure occurred in this batch.
 
 These are three actual executions in this batch: the earlier standalone focused pass, the 304/304 suite pass, and the fully qualified 1/1 run. The two unsuccessful filter attempts and the interrupted gate are retained above for audit but did not execute the test. The current handover is [NEXT_AGENT_PLAN.md](NEXT_AGENT_PLAN.md).
+
+## Review correction — 2026-11-06 textarea expansion rows
+
+Exact-SHA GPT-6 Luna High review of `c518027adea965d4c23247362e95f27db9c97a5c` rejected the commit because textarea visual-row planning shaped rendered text without consulting the source/rendered crosswalk. At 8px width, uppercase `ßx` rendered as three ranges `(0,1)`, `(1,1)`, `(2,1)`, splitting the `SS` expansion.
+
+- The first focused test selection used `--exact` without the `tests::` module prefix and ran zero tests. The corrected command `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 cargo +1.95.0 test --locked -p acro-engine tests::transformed_textarea_expansion_stays_atomic_across_rows_and_maps_pointer_caret -- --exact` failed before the fix with three rows, reproducing the review finding.
+- The same corrected focused command passed 1/1 after `plan_textarea_visual_rows` merged rendered clusters through the source crosswalk. The initial `ßx` case asserted two rows `(0,2)` and `(2,1)`, caret placement on row two, and pointer placement on a source grapheme boundary.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 cargo +1.95.0 test --locked -p acro-layout -p acro-interaction -p acro-engine` exited 0; the layout suite passed 338/338 and all tests/doc-tests in the three selected packages passed.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.95.0 clippy --locked -p acro-layout -p acro-engine --all-targets -- -D warnings` exited 0. Formatting passed.
+- The regression was then strengthened to `a\nßx` to verify the nonzero rendered-line base. It passed again with ranges `(0,1)`, `(2,2)`, `(4,1)`, caret placement on row three, and a pointer hit at source offset 2 or 4. The exact focused test and strict Clippy both passed after this test-only strengthening.
+- The full local gate was not rerun after this correction and remains due at the end of the current substantive finding batch. No `pointer_focus_waits_for_transition_result_before_replaying_input` execution occurred in this correction.
+
+The pre-correction handover is preserved in [the exact snapshot](NEXT_AGENT_PLAN.archive-2026-11-06-before-expansion-row-fix.md). The correction awaits exact-SHA GPT-6 Luna High review before another commit.

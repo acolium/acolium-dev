@@ -2042,6 +2042,7 @@ fn layout_document_with_tab_refinement_limit(
                                 measurement.content_width,
                                 style,
                                 measurer,
+                                text_control_transform_source.map(|source| (source, &text_sources)),
                                 &mut text_scratch,
                             )?;
                         }
@@ -5130,6 +5131,7 @@ pub fn textarea_visual_line_count(
         content_width,
         style,
         measurer,
+        None,
         &mut scratch,
     )?;
     Ok(scratch.textarea_visual_rows.len())
@@ -5141,6 +5143,7 @@ fn plan_textarea_visual_rows(
     content_width: f32,
     style: ComputedStyle,
     measurer: &dyn TextMeasurer,
+    transform_mapping: Option<(TextResourceId, &TextResourcesBuilder)>,
     scratch: &mut LayoutTextScratch,
 ) -> Result<(), LayoutError> {
     let rendered_value = &value[..rendered_value_len];
@@ -5169,7 +5172,7 @@ fn plan_textarea_visual_rows(
 
         scratch.cluster_metrics.clear();
         scratch.prepared_segments.clear();
-        let invalid_shaped_range = append_segment_cluster_metrics(
+        let mut invalid_shaped_range = append_segment_cluster_metrics(
             source_line,
             0..source_line.len(),
             TextDirection::LeftToRight,
@@ -5182,6 +5185,15 @@ fn plan_textarea_visual_rows(
             &mut scratch.letter_spacing_metrics,
             &mut scratch.prepared_segments,
         )?;
+        if !invalid_shaped_range
+            && !merge_textarea_case_expansion_clusters(
+                transform_mapping,
+                hard_line_start,
+                &mut scratch.cluster_metrics,
+            )?
+        {
+            invalid_shaped_range = true;
+        }
         if invalid_shaped_range {
             scratch.cluster_metrics.clear();
             scratch.letter_spacing_metrics.clear();
@@ -5201,6 +5213,13 @@ fn plan_textarea_visual_rows(
                 &mut scratch.prepared_segments,
             )?;
             debug_assert!(!still_invalid);
+            if !merge_textarea_case_expansion_clusters(
+                transform_mapping,
+                hard_line_start,
+                &mut scratch.cluster_metrics,
+            )? {
+                return Err(LayoutError::InvalidTextMetrics);
+            }
         }
         let planned_lines = plan_layout_text_lines(
             source_line,
@@ -5237,6 +5256,34 @@ fn plan_textarea_visual_rows(
             .saturating_add(1);
     }
     Ok(())
+}
+
+fn merge_textarea_case_expansion_clusters(
+    transform_mapping: Option<(TextResourceId, &TextResourcesBuilder)>,
+    rendered_line_start: usize,
+    metrics: &mut Vec<ShapedClusterMetric>,
+) -> Result<bool, LayoutError> {
+    let Some((source, text_resources)) =
+        transform_mapping.filter(|(source, resources)| resources.has_crosswalk(*source))
+    else {
+        return Ok(true);
+    };
+    let rendered_line_start =
+        u32::try_from(rendered_line_start).map_err(|_| LayoutError::TextNodeTooLarge)?;
+    for metric in metrics.iter_mut() {
+        let Some(start) = metric.range.start.checked_add(rendered_line_start) else {
+            return Ok(false);
+        };
+        metric.range.start = start;
+    }
+    let mapping_valid = merge_case_expansion_clusters(source, text_resources, metrics)?;
+    for metric in metrics.iter_mut() {
+        let Some(start) = metric.range.start.checked_sub(rendered_line_start) else {
+            return Ok(false);
+        };
+        metric.range.start = start;
+    }
+    Ok(mapping_valid)
 }
 
 fn textarea_visual_line_for_offset(rows: &[TextareaVisualRow], offset: usize) -> usize {
