@@ -63,3 +63,7 @@ To characterize the first over-cap ASCII case, the seven-sample/24-layout `inlin
 ## Limits
 
 This feature does not establish complete CSS Text conformance, language-specific line breaking, dictionary-based segmentation, arbitrary cross-text-node boundary behavior, intrinsic sizing, system shaping quality or native pixel and input behavior. The cross-node lookahead and normal-boundary query deliberately fall back outside their bounded compatible subsets; general normal preflight and boundary inference abstain beyond 2,048 source bytes, while the same-style ASCII alphanumeric preflight abstains beyond 16 MiB. The Unicode data versions differ between General_Category and line-break lookup tables.
+
+### Cross-resource shaping boundary
+
+`word_break_normal_does_not_claim_cross_resource_ligature_geometry` uses a synthetic shaper that gives joined `fix` a 16-pixel advance with `fi` in one cluster. At 32-pixel content width, joined `a fix` fits on one line. When `f` and `ix` are separate DOM text resources, the layout shapes each resource independently; this shaper falls back to 8-pixel and 16-pixel measured advances, so the token starts on the next line. The test asserts this current divergence and that no split-resource cluster is fabricated. It is a limitation probe, not evidence of system shaping or CSS Text conformance. Cross-resource ligature shaping remains unsupported by this path.

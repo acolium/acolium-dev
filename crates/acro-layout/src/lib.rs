@@ -17751,6 +17751,85 @@ mod tests {
     }
 
     #[test]
+    fn word_break_normal_does_not_claim_cross_resource_ligature_geometry() {
+        let document = parse(
+            "<div id='joined' style='width:32px;word-break:normal'>a fix</div><div id='split' style='width:32px;word-break:normal'>a <span id='split-f'>f</span><span id='split-ix'>ix</span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(100.0, 100.0),
+            &LigatureMeasurer { prefix_width: 8.0 },
+        )
+        .unwrap();
+        let fragment_for = |parent_id: &str, source_text: &str, fragment_text: &str| {
+            let parent = node_with_id(&document, parent_id);
+            let text_node = document
+                .node_ids()
+                .find(|&node| {
+                    document.node(node).is_some_and(|node| {
+                        node.parent() == Some(parent)
+                            && matches!(node.kind(), NodeKind::Text(source) if &**source == source_text)
+                    })
+                })
+                .expect("missing ligature fixture text node");
+            layout
+                .text
+                .iter()
+                .find(|fragment| {
+                    if fragment.node != text_node {
+                        return false;
+                    }
+                    let Some(source) = layout.text_sources.source(fragment.source) else {
+                        return false;
+                    };
+                    let start = fragment.range.start as usize;
+                    let end = start + fragment.range.len as usize;
+                    source.get(start..end) == Some(fragment_text)
+                })
+                .expect("missing ligature fixture text fragment")
+        };
+
+        let joined_prefix = fragment_for("joined", "a fix", "a");
+        let joined = fragment_for("joined", "a fix", "fix");
+        let split_f = fragment_for("split-f", "f", "f");
+        let split_ix = fragment_for("split-ix", "ix", "ix");
+        let joined_shape = layout
+            .text_sources
+            .shaped_text(joined.shaped_text.unwrap())
+            .unwrap();
+        let block_y = |id| {
+            layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, id))
+                .unwrap()
+                .rect
+                .origin
+                .y
+        };
+
+        assert_eq!(joined_prefix.rect.origin.y - block_y("joined"), 0.0);
+        assert_eq!(joined.rect.origin.y - block_y("joined"), 0.0);
+        assert_eq!(joined.rect.size.width, 16.0);
+        assert_eq!(split_f.rect.origin.y - block_y("split"), 16.0);
+        assert_eq!(split_ix.rect.origin.y - block_y("split"), 16.0);
+        assert_eq!(split_f.rect.size.width, 8.0);
+        assert_eq!(split_ix.rect.size.width, 16.0);
+        assert_eq!(joined_shape.advance, 16.0);
+        assert!(
+            joined_shape.runs[0]
+                .glyphs
+                .iter()
+                .any(|glyph| glyph.cluster == TextRange { start: 0, len: 2 })
+        );
+        assert_eq!(split_f.shaped_text, None);
+        assert_eq!(split_ix.shaped_text, None);
+    }
+
+    #[test]
     fn word_break_normal_moves_a_split_token_before_its_first_fragment() {
         let document = parse(
             "<div id='joined' style='width:24px;word-break:normal'>a cdef</div><div id='split' style='width:24px;word-break:normal'>a <span id='first'>c</span><span id='rest'>def</span></div>",
