@@ -6331,6 +6331,28 @@ fn proxy_prototype_and_extensibility_traps_check_their_target() {
 }
 
 #[test]
+fn typed_array_set_streams_array_like_getters_but_snapshots_overlapping_views() {
+    assert_eq!(
+        text(
+            "const target = new Uint8Array([0, 0]); const source = { length: 2, get 0() { return 5; }, get 1() { return target[0] + 1; } }; target.set(source); target.join(',')"
+        ),
+        "5,6"
+    );
+    assert_eq!(
+        text(
+            "const bytes = new Uint8Array([1, 2, 3]); bytes.set(bytes.subarray(0, 2), 1); bytes.join(',')"
+        ),
+        "1,1,2"
+    );
+    assert_eq!(
+        text(
+            "const target = new Int16Array(3); let log = ''; const src = { length: 2, get 0() { log += 'a'; return 4; }, get 1() { log += target[1]; return 6; } }; target.set(src, 1); log + '|' + target.join(',')"
+        ),
+        "a4|0,4,6"
+    );
+}
+
+#[test]
 fn typed_array_constructor_reads_iterator_once_and_checks_buffer_arithmetic() {
     assert_eq!(
         text(

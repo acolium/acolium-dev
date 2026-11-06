@@ -529,8 +529,8 @@ pub(crate) fn set(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
         ));
     };
     let source = arg(args, 0);
-    let values: Vec<Value> = match source.as_object().map(|object| view(vm, object)) {
-        Some(Ok(Some(from))) => {
+    if let Some(source_object) = source.as_object() {
+        if let Some(from) = view(vm, source_object)? {
             let Some(from_length) = from.length(vm)? else {
                 return Err(vm.throw_error(ErrorKind::Type, "source is detached or out of bounds"));
             };
@@ -543,28 +543,30 @@ pub(crate) fn set(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
             if from_length as f64 + offset > target_length as f64 {
                 return Err(vm.throw_error(ErrorKind::Range, "offset is out of bounds"));
             }
-            read_all(vm, &from, from_length)?
-        }
-        _ => {
-            let object = to_object_value(vm, source)?;
-            let length_value = vm.get_named_uncached(object, crate::heap::names::LENGTH)?;
-            let length = vm.coerce_number(length_value)?;
-            let length = if length.is_nan() {
-                0.0
-            } else {
-                length.trunc().max(0.0)
-            };
-            if length + offset > target_length as f64 {
-                return Err(vm.throw_error(ErrorKind::Range, "offset is out of bounds"));
+            // Views may overlap the same buffer: capture the source before any write.
+            let values = read_all(vm, &from, from_length)?;
+            for (index, value) in values.into_iter().enumerate() {
+                let converted = convert(vm, target.element, value)?;
+                target.store(vm, offset as usize + index, &converted)?;
             }
-            let mut collected = Vec::new();
-            for index in 0..length as usize {
-                collected.push(vm.get_keyed(object, Value::number(index as f64))?);
-            }
-            collected
+            return Ok(Value::UNDEFINED);
         }
+    }
+    // An array-like source is not snapshotted. Each Get, conversion and Set must
+    // precede the next Get, since getters can observe earlier target writes.
+    let object = to_object_value(vm, source)?;
+    let length_value = vm.get_named_uncached(object, crate::heap::names::LENGTH)?;
+    let length = vm.coerce_number(length_value)?;
+    let length = if length.is_nan() {
+        0.0
+    } else {
+        length.trunc().max(0.0)
     };
-    for (index, value) in values.into_iter().enumerate() {
+    if length + offset > target_length as f64 {
+        return Err(vm.throw_error(ErrorKind::Range, "offset is out of bounds"));
+    }
+    for index in 0..length as usize {
+        let value = vm.get_keyed(object, Value::number(index as f64))?;
         let converted = convert(vm, target.element, value)?;
         target.store(vm, offset as usize + index, &converted)?;
     }
