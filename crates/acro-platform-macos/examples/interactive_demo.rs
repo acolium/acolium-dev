@@ -25964,20 +25964,24 @@ mod demo {
             );
             assert_eq!(application.pending_default_count(), 1);
 
-            wake_receiver
-                .recv_timeout(Duration::from_secs(5))
-                .expect("the correlated synthetic click wakes the owner");
             let mut click_result = None;
-            let _ = application
-                .page_worker
-                .as_ref()
-                .unwrap()
-                .worker
-                .take_updates(generation, |result| {
-                    if result.task.dispatch_result_id() == Some(1) {
-                        click_result = Some(result);
-                    }
-                });
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while click_result.is_none() {
+                let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                wake_receiver
+                    .recv_timeout(remaining)
+                    .expect("the correlated synthetic click wakes the owner");
+                let _ = application
+                    .page_worker
+                    .as_ref()
+                    .unwrap()
+                    .worker
+                    .take_updates(generation, |result| {
+                        if result.task.dispatch_result_id() == Some(1) {
+                            click_result = Some(result);
+                        }
+                    });
+            }
             let click_result = click_result.expect("the submitter click has a correlated result");
             let worker = application.page_worker.as_ref().unwrap();
             let submission = worker
