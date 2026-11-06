@@ -769,9 +769,14 @@ pub(crate) fn from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
     }
     let source = arg(args, 0);
     let iterator_method = vm.get_by_key(source, Key::Atom(crate::heap::names::ITERATOR))?;
+    // GetMethod must reject a present non-callable @@iterator. Reuse the result
+    // when opening the iterator so observable accessors are invoked only once.
+    if !iterator_method.is_nullish() && !vm.is_callable(iterator_method) {
+        return Err(vm.throw_error(ErrorKind::Type, "Symbol.iterator is not callable"));
+    }
     let mut gather_work = Work::new();
     let values: Vec<Value> = if vm.is_callable(iterator_method) {
-        let iterator = vm.get_iterator(source)?;
+        let iterator = vm.iterator_from_method(source, iterator_method)?;
         let mut collected = Vec::new();
         while let Some(value) = vm.iterator_step(iterator)? {
             gather_work.add(vm, 1)?;
@@ -812,6 +817,14 @@ pub(crate) fn from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
         )
     })?;
     let target_view = view_of(vm, target_object)?;
+    // TypedArrayCreate rejects an instance too short for the requested length.
+    // Otherwise View::store would silently discard some elements.
+    if target_view.length(vm)?.is_none_or(|length| length < values.len()) {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "TypedArray.from constructor returned a short or invalid view",
+        ));
+    }
     let mut map_work = Work::new();
     for (index, value) in values.into_iter().enumerate() {
         map_work.add(vm, 1)?;
@@ -840,6 +853,12 @@ pub(crate) fn of(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
         )
     })?;
     let target_view = view_of(vm, target_object)?;
+    if target_view.length(vm)?.is_none_or(|length| length < args.len()) {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "TypedArray.of constructor returned a short or invalid view",
+        ));
+    }
     for (index, &value) in args.iter().enumerate() {
         let converted = convert(vm, target_view.element, value)?;
         target_view.store(vm, index, &converted)?;

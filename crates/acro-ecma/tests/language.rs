@@ -6331,6 +6331,40 @@ fn proxy_prototype_and_extensibility_traps_check_their_target() {
 }
 
 #[test]
+fn typed_array_from_and_of_validate_iterators_and_constructed_length() {
+    assert_eq!(
+        text(
+            "const src = { get [Symbol.iterator]() { this.reads = (this.reads || 0) + 1; return function() { let index = 0; return { next() { return index < 2 ? { value: ++index, done: false } : { done: true }; } }; }; } }; const result = Uint8Array.from(src); src.reads + ':' + Array.from(result).join(',')"
+        ),
+        "1:1,2"
+    );
+    assert_eq!(
+        thrown("Uint8Array.from({ 0: 5, length: 1, [Symbol.iterator]: 7 })").0,
+        "TypeError"
+    );
+    assert_eq!(
+        text(
+            "Array.from(Uint8Array.from({ 0: 8, 1: 9, length: 2, [Symbol.iterator]: null })).join(',')"
+        ),
+        "8,9"
+    );
+    assert_eq!(
+        thrown(
+            "function Short(count) { return new Uint8Array(Math.max(0, count - 1)); } Uint8Array.from.call(Short, [1, 2])"
+        )
+        .0,
+        "TypeError"
+    );
+    assert_eq!(
+        thrown(
+            "function Short(count) { return new Uint8Array(Math.max(0, count - 1)); } Uint8Array.of.call(Short, 1, 2)"
+        )
+        .0,
+        "TypeError"
+    );
+}
+
+#[test]
 fn typed_array_from_a_huge_array_like_throws_before_reading_it() {
     assert_eq!(
         thrown("new Uint8Array({ length: Math.pow(2, 53) })").0,
