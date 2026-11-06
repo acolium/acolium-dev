@@ -155,6 +155,19 @@ struct RadioIndex {
     form_owner_index_valid: bool,
 }
 
+fn insert_radio_group_name(
+    groups: &mut HashMap<RadioGroupScope, HashSet<Box<str>>>,
+    scope: RadioGroupScope,
+    name: &str,
+) -> bool {
+    let names = groups.entry(scope).or_default();
+    if names.contains(name) {
+        false
+    } else {
+        names.insert(name.into())
+    }
+}
+
 #[derive(Clone, Copy)]
 enum PendingFormResetKind<'a> {
     TextInputValue,
@@ -2365,6 +2378,29 @@ impl Document {
         let name = element_attribute_value(element, "name").filter(|name| !name.is_empty())?;
         let tree_root = self.tree_root(id)?;
         Some((tree_root, self.radio_form_owner(id, tree_root), name))
+    }
+
+    fn radio_group_key_in_context(
+        &self,
+        id: NodeId,
+        tree_root: NodeId,
+        form_owner: Option<NodeId>,
+    ) -> Option<(RadioGroupScope, &str)> {
+        let node = self.node(id)?;
+        let NodeKind::Element(element) = node.kind() else {
+            return None;
+        };
+        if !is_radio_input(element) {
+            return None;
+        }
+        let name = element_attribute_value(element, "name").filter(|name| !name.is_empty())?;
+        Some((
+            RadioGroupScope {
+                tree_root,
+                form_owner,
+            },
+            name,
+        ))
     }
 
     /// Returns whether the radio group containing `id` has any checked member.
@@ -4709,57 +4745,93 @@ impl Document {
         subtree_root: NodeId,
         tree_root: NodeId,
     ) {
-        let mut checked_subtree_radios = Vec::new();
-        let mut current = Some(subtree_root);
-        while let Some(id) = current {
-            if self.input_checkedness(id) == Some(true) && self.radio_group_key(id).is_some() {
-                checked_subtree_radios.push(id);
+        let mut pending = vec![(subtree_root, None)];
+        let mut has_checked_subtree_radio = false;
+        while let Some((id, _)) = pending.pop() {
+            let node = &self.nodes[id.index()];
+            if self.input_checkedness(id) == Some(true)
+                && matches!(&node.kind, NodeKind::Element(element) if is_radio_input(element)
+                    && element_attribute_value(element, "name").is_some_and(|name| !name.is_empty()))
+            {
+                has_checked_subtree_radio = true;
+                break;
             }
-            current = self.next_node_within_subtree(id, subtree_root);
+            if id != subtree_root {
+                if let Some(next_sibling) = node.next_sibling {
+                    pending.push((next_sibling, None));
+                }
+            }
+            if let Some(first_child) = node.first_child {
+                pending.push((first_child, None));
+            }
         }
-        if checked_subtree_radios.is_empty() {
+        if !has_checked_subtree_radio {
             return;
         }
 
-        let mut occupied_groups: HashSet<(RadioGroupScope, Box<str>)> = HashSet::new();
-        let mut current = Some(tree_root);
-        while let Some(id) = current {
+        let mut occupied_groups: HashMap<RadioGroupScope, HashSet<Box<str>>> = HashMap::new();
+        let mut subtree_parent_form_owner = None;
+        pending.clear();
+        pending.push((tree_root, None));
+        while let Some((id, parent_form_owner)) = pending.pop() {
+            let node = &self.nodes[id.index()];
+            let current_form_owner = match &node.kind {
+                NodeKind::Element(element) if element.tag_name.eq_ignore_ascii_case("form") => {
+                    Some(id)
+                }
+                _ => parent_form_owner,
+            };
             if id == subtree_root {
-                current = self.next_node_after_subtree(id, tree_root);
-                continue;
-            }
-            if self.input_checkedness(id) == Some(true) {
-                if let Some((group_tree_root, form_owner, name)) = self.radio_group_key(id) {
-                    occupied_groups.insert((
-                        RadioGroupScope {
-                            tree_root: group_tree_root,
-                            form_owner,
-                        },
-                        name.into(),
-                    ));
+                subtree_parent_form_owner = parent_form_owner;
+            } else if self.input_checkedness(id) == Some(true) {
+                if let Some((scope, name)) =
+                    self.radio_group_key_in_context(id, tree_root, current_form_owner)
+                {
+                    insert_radio_group_name(&mut occupied_groups, scope, name);
                 }
             }
-            current = self.next_node_within_subtree(id, tree_root);
+            if let Some(next_sibling) = node.next_sibling {
+                pending.push((next_sibling, parent_form_owner));
+            }
+            if id != subtree_root {
+                if let Some(first_child) = node.first_child {
+                    pending.push((first_child, current_form_owner));
+                }
+            }
         }
 
-        for id in checked_subtree_radios {
-            if let Some((group_tree_root, form_owner, name)) = self.radio_group_key(id) {
-                let group = (
-                    RadioGroupScope {
-                        tree_root: group_tree_root,
-                        form_owner,
-                    },
-                    name.into(),
-                );
-                if !occupied_groups.insert(group) {
-                    let state_bytes = self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE);
-                    self.checkedness_states.resize(state_bytes, 0);
-                    set_checkedness_state(
-                        &mut self.checkedness_states,
-                        id.index(),
-                        CHECKEDNESS_DIRTY_UNCHECKED,
-                    );
+        pending.clear();
+        pending.push((subtree_root, subtree_parent_form_owner));
+        while let Some((id, parent_form_owner)) = pending.pop() {
+            let node = &self.nodes[id.index()];
+            let current_form_owner = match &node.kind {
+                NodeKind::Element(element) if element.tag_name.eq_ignore_ascii_case("form") => {
+                    Some(id)
                 }
+                _ => parent_form_owner,
+            };
+            if self.input_checkedness(id) == Some(true) {
+                if let Some((scope, name)) =
+                    self.radio_group_key_in_context(id, tree_root, current_form_owner)
+                {
+                    if !insert_radio_group_name(&mut occupied_groups, scope, name) {
+                        let state_bytes = self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE);
+                        self.checkedness_states.resize(state_bytes, 0);
+                        set_checkedness_state(
+                            &mut self.checkedness_states,
+                            id.index(),
+                            CHECKEDNESS_DIRTY_UNCHECKED,
+                        );
+                    }
+                }
+            }
+            if id != subtree_root {
+                if let Some(next_sibling) = node.next_sibling {
+                    pending.push((next_sibling, parent_form_owner));
+                }
+            }
+            if let Some(first_child) = node.first_child {
+                pending.push((first_child, current_form_owner));
             }
         }
     }
@@ -6859,6 +6931,37 @@ mod tests {
         assert_eq!(document.input_checkedness(second_radio), Some(false));
         assert_eq!(document.radio_group_key(first_radio).unwrap().1, None);
         assert_eq!(document.radio_group_key(second_radio).unwrap().1, None);
+
+        let occupied_destination = document
+            .create_element("form", vec![Attribute::new("id", "detached-form")])
+            .unwrap();
+        let destination_radio = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        document
+            .append_child(occupied_destination, destination_radio)
+            .unwrap();
+        document
+            .append_child(occupied_destination, wrapper)
+            .unwrap();
+        assert_eq!(document.input_checkedness(destination_radio), Some(true));
+        assert_eq!(document.input_checkedness(first_radio), Some(false));
+        assert_eq!(document.input_checkedness(second_radio), Some(false));
+        assert_eq!(
+            document.radio_group_key(destination_radio).unwrap().1,
+            Some(occupied_destination)
+        );
+        assert_eq!(
+            document.radio_group_key(first_radio).unwrap().1,
+            Some(occupied_destination)
+        );
 
         let first_textarea = document.create_element("textarea", vec![]).unwrap();
         let second_textarea = document.create_element("textarea", vec![]).unwrap();
