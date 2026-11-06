@@ -201,7 +201,11 @@ fn from_buffer(
         }
     } else {
         let length = to_index(vm, length_value, "Invalid typed array length")?;
-        if offset + length * size > bytes {
+        let end = length
+            .checked_mul(size)
+            .and_then(|byte_length| offset.checked_add(byte_length))
+            .ok_or_else(|| vm.throw_error(ErrorKind::Range, "Invalid typed array length"))?;
+        if end > bytes {
             return Err(vm.throw_error(ErrorKind::Range, "Invalid typed array length"));
         }
         Some(length)
@@ -246,6 +250,9 @@ fn buffer_detached_view(vm: &Vm, source: &View) -> VmResult<bool> {
 fn from_object(vm: &mut Vm, element: Element, source: ObjRef, proto: ObjRef) -> VmResult<Value> {
     let source_value = Value::object(source);
     let iterator_method = vm.get_by_key(source_value, Key::Atom(names::ITERATOR))?;
+    if !iterator_method.is_nullish() && !vm.is_callable(iterator_method) {
+        return Err(vm.throw_error(ErrorKind::Type, "Symbol.iterator is not callable"));
+    }
     if !vm.is_callable(iterator_method) {
         // An array-like source allocates its buffer before any element is read, so a length that
         // cannot be allocated fails without reading the source. Each element is converted before
@@ -270,9 +277,12 @@ fn from_object(vm: &mut Vm, element: Element, source: ObjRef, proto: ObjRef) -> 
         }
         return Ok(target);
     }
-    let iterator = vm.get_iterator(source_value)?;
+    let iterator = vm.iterator_from_method(source_value, iterator_method)?;
     let mut values = Vec::new();
     while let Some(value) = vm.iterator_step(iterator)? {
+        if values.len() == values.capacity() {
+            values.try_reserve(1).map_err(|_| crate::vm::Exn::OutOfMemory)?;
+        }
         values.push(value);
     }
     let target = allocate_typed(vm, element, values.len(), proto)?;

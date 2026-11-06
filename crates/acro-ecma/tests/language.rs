@@ -6331,6 +6331,28 @@ fn proxy_prototype_and_extensibility_traps_check_their_target() {
 }
 
 #[test]
+fn typed_array_constructor_reads_iterator_once_and_checks_buffer_arithmetic() {
+    assert_eq!(
+        text(
+            "const src = { get [Symbol.iterator]() { this.reads = (this.reads || 0) + 1; return function() { let index = 0; return { next() { return index < 3 ? { value: ++index, done: false } : { done: true }; } }; }; } }; const out = new Uint8Array(src); src.reads + ':' + out.join(',')"
+        ),
+        "1:1,2,3"
+    );
+    assert_eq!(
+        thrown("new Uint8Array({ [Symbol.iterator]: 5, length: 1, 0: 7 })").0,
+        "TypeError"
+    );
+    assert_eq!(
+        text("new Uint8Array({ [Symbol.iterator]: null, length: 2, 0: 5, 1: 6 }).join(',')"),
+        "5,6"
+    );
+    assert_eq!(
+        thrown("new Float64Array(new ArrayBuffer(8), 0, Number.MAX_SAFE_INTEGER)").0,
+        "RangeError"
+    );
+}
+
+#[test]
 fn typed_array_from_and_of_validate_iterators_and_constructed_length() {
     assert_eq!(
         text(
