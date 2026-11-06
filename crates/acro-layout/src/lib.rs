@@ -3551,6 +3551,7 @@ fn layout_document_with_tab_refinement_limit(
                                     previous_style: text_scratch.word_break_boundary_style,
                                     previous_end_x: flow.inline_text_end_x,
                                     current_x: flow.x,
+                                    remaining_line_width: (flow.width - flow.x).max(0.0),
                                 },
                                 measurer,
                                 &mut text_scratch.inline_text_probe,
@@ -9824,6 +9825,7 @@ struct NormalWordLookahead<'a> {
     previous_style: Option<WordBreakBoundaryStyle>,
     previous_end_x: Option<f32>,
     current_x: f32,
+    remaining_line_width: f32,
 }
 
 fn following_normal_word_width(
@@ -9846,6 +9848,7 @@ fn following_normal_word_width(
         previous_style,
         previous_end_x,
         current_x,
+        remaining_line_width,
     } = input;
     if current_style.word_break != WordBreak::Normal
         || current_style.overflow_wrap != OverflowWrap::Normal
@@ -9979,12 +9982,38 @@ fn following_normal_word_width(
                 if starts_with_collapsible_text(text) {
                     return (width > 0.0).then_some(width);
                 }
-                bytes = bytes.saturating_add(text.len());
-                if bytes > MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES {
-                    return None;
+                let remaining_bytes = MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES.saturating_sub(bytes);
+                if text.len() > remaining_bytes {
+                    // Only measure a bounded ASCII prefix: it proves that the token
+                    // cannot fit without scanning an arbitrarily large text node.
+                    if !ascii_word_context {
+                        return None;
+                    }
+                    let prefix_bytes = &text.as_bytes()[..remaining_bytes];
+                    if !prefix_bytes.iter().all(u8::is_ascii_alphanumeric) {
+                        return None;
+                    }
+                    if !prefix_bytes.is_empty() {
+                        let prefix = text.get(..remaining_bytes)?;
+                        let size = measurer.measure_styled(
+                            prefix,
+                            style.font_size,
+                            style.font_weight,
+                            style.italic,
+                        );
+                        if !size.width.is_finite() || size.width < 0.0 {
+                            return None;
+                        }
+                        width += size.width;
+                        if !width.is_finite() {
+                            return None;
+                        }
+                    }
+                    return (width > remaining_line_width).then_some(width);
                 }
-                let boundary = probe.len();
+                bytes = bytes.saturating_add(text.len());
                 let future_is_ascii_word = text.bytes().all(|byte| byte.is_ascii_alphanumeric());
+                let boundary = probe.len();
                 probe.extend(text.chars().map(|character| {
                     if is_collapsible_whitespace(character) {
                         ' '
@@ -17667,13 +17696,18 @@ mod tests {
 
     #[test]
     fn word_break_normal_moves_a_split_token_before_its_first_fragment() {
-        let document = parse(
-            "<div id='joined' style='width:24px;word-break:normal'>a cdef</div><div id='split' style='width:24px;word-break:normal'>a <span id='first'>c</span><span id='rest'>def</span></div>",
-        )
-        .unwrap();
+        let long_token = "c".repeat(520);
+        let long_first_rest = &long_token[1..512];
+        let long_final_rest = &long_token[512..];
+        let long_single_rest = &long_token[1..];
+        let joined_long_text = format!("a {long_token}");
+        let html = format!(
+            "<div id='joined' style='width:24px;word-break:normal'>a cdef</div><div id='split' style='width:24px;word-break:normal'>a <span id='first'>c</span><span id='rest'>def</span></div><div id='joined-long' style='width:24px;word-break:normal'>{joined_long_text}</div><div id='split-long' style='width:24px;word-break:normal'>a <span id='first-long'>c</span><span id='middle-long'>{long_first_rest}</span><span id='rest-long'>{long_final_rest}</span></div><div id='split-long-single' style='width:24px;word-break:normal'>a <span id='first-long-single'>c</span><span id='rest-long-single'>{long_single_rest}</span></div><div id='joined-wide' style='width:5000px;word-break:normal'>{joined_long_text}</div><div id='split-wide' style='width:5000px;word-break:normal'>a <span id='first-wide'>c</span><span id='middle-wide'>{long_first_rest}</span><span id='rest-wide'>{long_final_rest}</span></div>"
+        );
+        let document = parse(&html).unwrap();
         let styles = compute_styles(&document);
         let layout =
-            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+            layout_document(&document, &styles, Size::new(6000.0, 100.0), &FixedMeasurer).unwrap();
         let text_node_for = |parent_id: &str, content: &str| {
             let parent = node_with_id(&document, parent_id);
             document
@@ -17734,6 +17768,47 @@ mod tests {
             ]
         );
         assert_eq!(joined, split);
+
+        let joined_long = placements(
+            "joined-long",
+            &[text_node_for("joined-long", &joined_long_text)],
+        );
+        let split_long = placements(
+            "split-long",
+            &[
+                text_node_for("split-long", "a "),
+                text_node_for("first-long", "c"),
+                text_node_for("middle-long", long_first_rest),
+                text_node_for("rest-long", long_final_rest),
+            ],
+        );
+        assert_eq!(joined_long.get(1), split_long.get(1));
+
+        let split_long_single = placements(
+            "split-long-single",
+            &[
+                text_node_for("split-long-single", "a "),
+                text_node_for("first-long-single", "c"),
+                text_node_for("rest-long-single", long_single_rest),
+            ],
+        );
+        assert_eq!(joined_long.get(1), split_long_single.get(1));
+
+        let joined_wide = placements(
+            "joined-wide",
+            &[text_node_for("joined-wide", &joined_long_text)],
+        );
+        let split_wide = placements(
+            "split-wide",
+            &[
+                text_node_for("split-wide", "a "),
+                text_node_for("first-wide", "c"),
+                text_node_for("middle-wide", long_first_rest),
+                text_node_for("rest-wide", long_final_rest),
+            ],
+        );
+        assert_eq!(joined_wide.get(1), split_wide.get(1));
+        assert_eq!(joined_wide.get(1), Some(&('c', 0.0)));
     }
 
     #[test]
