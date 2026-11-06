@@ -503,15 +503,23 @@ const _: () = assert!(core::mem::size_of::<Object>() <= 48);
 
 enum Transitions {
     None,
-    One(Atom, u32),
-    Many(Box<IdMap<Atom, u32>>),
+    One(u64, u32),
+    Many(Box<IdMap<u64, u32>>),
 }
 
 struct Shape {
     parent: u32,
     key: Atom,
     count: u32,
+    /// Attributes are shared by all objects with this property-layout prefix.
+    attrs: u8,
     transitions: Transitions,
+}
+
+/// A shape transition is identified by both the property name and its descriptor flags.
+#[inline]
+fn shape_transition_key(key: Atom, attrs: u8) -> u64 {
+    (u64::from(attrs) << 32) | u64::from(key.0)
 }
 
 struct Dict {
@@ -609,6 +617,7 @@ pub struct Heap {
 
 /// Bytes of one `Atom -> u32` table entry.
 const ENTRY_BYTES: usize = core::mem::size_of::<(Atom, u32)>();
+const TRANSITION_ENTRY_BYTES: usize = core::mem::size_of::<(u64, u32)>();
 /// Control-group width and alignment of std's hash tables: 16 with SSE2, 8 elsewhere, so 16
 /// is an upper bound.
 const TABLE_GROUP: usize = 16;
@@ -659,7 +668,8 @@ fn table_bytes_after_insert(len: usize, capacity: usize, entry: usize) -> usize 
 fn transition_bytes(transitions: &Transitions) -> usize {
     match transitions {
         Transitions::Many(map) => {
-            core::mem::size_of::<IdMap<Atom, u32>>() + table_bytes(map.capacity(), ENTRY_BYTES)
+            core::mem::size_of::<IdMap<u64, u32>>()
+                + table_bytes(map.capacity(), TRANSITION_ENTRY_BYTES)
         }
         Transitions::None | Transitions::One(..) => 0,
     }
@@ -713,6 +723,7 @@ impl Heap {
                 parent: ROOT_SHAPE,
                 key: Atom(u32::MAX),
                 count: 0,
+                attrs: ATTR_DEFAULT,
                 transitions: Transitions::None,
             }],
             dicts: Vec::new(),
@@ -1135,18 +1146,19 @@ impl Heap {
 
     // ------------------------------------------------------------------ named properties
 
-    fn shape_lookup(&self, mut shape: u32, key: Atom) -> Option<u32> {
+    fn shape_lookup(&self, mut shape: u32, key: Atom) -> Option<(u32, u8)> {
         while shape != ROOT_SHAPE {
             let node = self.shapes.get(shape as usize)?;
             if node.key == key {
-                return Some(node.count - 1);
+                return Some((node.count - 1, node.attrs));
             }
             shape = node.parent;
         }
         None
     }
 
-    fn shape_transition(&mut self, shape: u32, key: Atom) -> HeapResult<u32> {
+    fn shape_transition(&mut self, shape: u32, key: Atom, attrs: u8) -> HeapResult<u32> {
+        let transition_key = shape_transition_key(key, attrs);
         let existing = match &self
             .shapes
             .get(shape as usize)
@@ -1154,8 +1166,8 @@ impl Heap {
             .transitions
         {
             Transitions::None => None,
-            Transitions::One(atom, next) => (*atom == key).then_some(*next),
-            Transitions::Many(map) => map.get(&key).copied(),
+            Transitions::One(atom, next) => (*atom == transition_key).then_some(*next),
+            Transitions::Many(map) => map.get(&transition_key).copied(),
         };
         if let Some(next) = existing {
             return Ok(next);
@@ -1172,12 +1184,12 @@ impl Heap {
             Transitions::None => 0,
             // The first key allocates the minimum table, which the second key fits.
             Transitions::One(..) => {
-                core::mem::size_of::<IdMap<Atom, u32>>()
-                    + table_bytes_after_insert(0, 0, ENTRY_BYTES)
+                core::mem::size_of::<IdMap<u64, u32>>()
+                    + table_bytes_after_insert(0, 0, TRANSITION_ENTRY_BYTES)
             }
             Transitions::Many(map) => {
-                core::mem::size_of::<IdMap<Atom, u32>>()
-                    + table_bytes_after_insert(map.len(), map.capacity(), ENTRY_BYTES)
+                core::mem::size_of::<IdMap<u64, u32>>()
+                    + table_bytes_after_insert(map.len(), map.capacity(), TRANSITION_ENTRY_BYTES)
             }
         };
         let used_with_table = self.charged_total(table_after - table_before)?;
@@ -1188,6 +1200,7 @@ impl Heap {
             parent: shape,
             key,
             count,
+            attrs,
             transitions: Transitions::None,
         });
         let node = self
@@ -1195,15 +1208,15 @@ impl Heap {
             .get_mut(shape as usize)
             .ok_or(Fault::Internal("bad shape"))?;
         node.transitions = match core::mem::replace(&mut node.transitions, Transitions::None) {
-            Transitions::None => Transitions::One(key, next),
+            Transitions::None => Transitions::One(transition_key, next),
             Transitions::One(atom, other) => {
                 let mut map = IdMap::default();
                 map.insert(atom, other);
-                map.insert(key, next);
+                map.insert(transition_key, next);
                 Transitions::Many(Box::new(map))
             }
             Transitions::Many(mut map) => {
-                map.insert(key, next);
+                map.insert(transition_key, next);
                 Transitions::Many(map)
             }
         };
@@ -1237,7 +1250,7 @@ impl Heap {
                     .get(shape as usize)
                     .ok_or(Fault::Internal("bad shape"))?;
                 if let Some(entry) = out.get_mut(node.count as usize - 1) {
-                    entry.0 = node.key;
+                    *entry = (node.key, node.attrs);
                 }
                 shape = node.parent;
             }
@@ -1254,16 +1267,18 @@ impl Heap {
             Some((slot, *dict.attrs.get(slot as usize)?))
         } else {
             self.shape_lookup(object.shape, key)
-                .map(|slot| (slot, ATTR_DEFAULT))
         }
     }
 
-    /// Changes the attribute bits of an existing own property. The object becomes a dictionary
-    /// unless every property keeps its default attributes.
+    /// Changes the attribute bits of an existing own property. A descriptor change
+    /// converts the object to a dictionary; its original shared shape remains immutable.
     pub fn set_attributes(&mut self, handle: ObjRef, key: Atom, attrs: u8) -> HeapResult<()> {
         let object = *self.object(handle)?;
         if object.shape & DICT_FLAG == 0 {
-            if attrs == ATTR_DEFAULT {
+            if self
+                .shape_lookup(object.shape, key)
+                .is_some_and(|(_, current)| current == attrs)
+            {
                 return Ok(());
             }
             self.convert_to_dictionary(handle)?;
@@ -1328,7 +1343,7 @@ impl Heap {
             let dict = self.dicts.get((object.shape & !DICT_FLAG) as usize)?;
             dict.index.get(&key).copied()
         } else {
-            self.shape_lookup(object.shape, key)
+            self.shape_lookup(object.shape, key).map(|(slot, _)| slot)
         }
     }
 
@@ -1410,8 +1425,8 @@ impl Heap {
         self.add_property_with(handle, key, value, ATTR_DEFAULT)
     }
 
-    /// Adds a new own property with the given attribute bits. Non-default attributes make the
-    /// object a dictionary, because shapes cannot record them.
+    /// Adds a new own property with the given attribute bits. Immutable descriptor
+    /// layouts are shared in shapes; a later descriptor mutation uses a dictionary.
     pub fn add_property_with(
         &mut self,
         handle: ObjRef,
@@ -1422,8 +1437,7 @@ impl Heap {
         self.allocated = true;
         let object = *self.object(handle)?;
         let count = self.property_count(&object);
-        if object.shape & DICT_FLAG == 0 && (count >= DICTIONARY_THRESHOLD || attrs != ATTR_DEFAULT)
-        {
+        if object.shape & DICT_FLAG == 0 && count >= DICTIONARY_THRESHOLD {
             self.convert_to_dictionary(handle)?;
         }
         let object = *self.object(handle)?;
@@ -1462,7 +1476,7 @@ impl Heap {
             debug_assert!(now <= after, "dictionary outgrew its charge");
             self.accounted = self.accounted + now - before;
         } else {
-            let next = self.shape_transition(object.shape, key)?;
+            let next = self.shape_transition(object.shape, key, attrs)?;
             self.object_mut(handle)?.shape = next;
         }
         self.set_slot_value(handle, count, value)?;
@@ -1519,6 +1533,7 @@ impl Heap {
                 .ok_or(Fault::Internal("bad shape"))?;
             if let Some(key) = keys.get_mut(node.count as usize - 1) {
                 *key = node.key;
+                attrs[node.count as usize - 1] = node.attrs;
             }
             shape = node.parent;
         }
@@ -2176,6 +2191,85 @@ mod tests {
         assert_eq!(shape_a, heap.object(b).expect("b").shape);
         assert_eq!(heap.shapes.len(), 3);
         assert_eq!(heap.get_own(b, y).expect("get"), Some(Value::number(2.0)));
+    }
+
+    #[test]
+    fn non_default_descriptor_layouts_share_shapes_without_dictionaries() {
+        let mut heap = Heap::new(1 << 22);
+        let length = names::LENGTH;
+        let name = names::NAME;
+        let mut objects = Vec::new();
+        for _ in 0..1000 {
+            let object = heap
+                .alloc_object(Value::NULL, Kind::Ordinary)
+                .expect("object");
+            heap.add_property_with(
+                object,
+                length,
+                Value::number(1.0),
+                ATTR_CONFIGURABLE,
+            )
+            .expect("length");
+            heap.add_property_with(object, name, Value::UNDEFINED, ATTR_CONFIGURABLE)
+                .expect("name");
+            objects.push(object);
+        }
+        let shared = heap.object(objects[0]).expect("first").shape;
+        assert!(Heap::cacheable_shape(shared));
+        assert!(objects
+            .iter()
+            .all(|&obj| heap.object(obj).expect("object").shape == shared));
+        assert_eq!(heap.shapes.len(), 3, "one shared prefix per property");
+        assert_eq!(heap.dicts.len(), 0, "no private dictionary per closure");
+        assert_eq!(
+            heap.own_property(heap.object(objects[10]).expect("object"), length),
+            Some((0, ATTR_CONFIGURABLE))
+        );
+        assert_eq!(
+            heap.own_named(heap.object(objects[10]).expect("object")).expect("keys"),
+            vec![(length, ATTR_CONFIGURABLE), (name, ATTR_CONFIGURABLE)]
+        );
+
+        // Redefinition is object-local and must retain unchanged descriptor flags.
+        heap.set_attributes(objects[0], name, ATTR_DEFAULT)
+            .expect("reconfigure");
+        assert!(!Heap::cacheable_shape(heap.object(objects[0]).expect("first").shape));
+        assert_eq!(heap.dicts.len(), 1);
+        assert_eq!(
+            heap.own_property(heap.object(objects[0]).expect("first"), length),
+            Some((0, ATTR_CONFIGURABLE))
+        );
+        assert_eq!(
+            heap.own_property(heap.object(objects[0]).expect("first"), name),
+            Some((1, ATTR_DEFAULT))
+        );
+        assert_eq!(
+            heap.own_property(heap.object(objects[1]).expect("second"), name),
+            Some((1, ATTR_CONFIGURABLE))
+        );
+    }
+
+    #[test]
+    fn descriptor_flags_are_part_of_shared_shape_transition_identity() {
+        let mut heap = Heap::new(1 << 20);
+        let key = heap.intern_str("property").expect("intern");
+        let variants = [ATTR_DEFAULT, ATTR_CONFIGURABLE, ATTR_WRITABLE, 0];
+        let mut shapes = Vec::new();
+        for attrs in variants {
+            let object = heap
+                .alloc_object(Value::NULL, Kind::Ordinary)
+                .expect("object");
+            heap.add_property_with(object, key, Value::number(7.0), attrs)
+                .expect("property");
+            let record = heap.object(object).expect("record");
+            assert_eq!(heap.own_property(record, key), Some((0, attrs)));
+            shapes.push(record.shape);
+        }
+        shapes.sort_unstable();
+        shapes.dedup();
+        assert_eq!(shapes.len(), variants.len());
+        assert_eq!(heap.dicts.len(), 0);
+        assert_eq!(heap.accounted, heap.recount());
     }
 
     #[test]
