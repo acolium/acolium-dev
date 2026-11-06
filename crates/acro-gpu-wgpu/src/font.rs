@@ -450,7 +450,7 @@ impl SystemFont {
         let mut ascent: f32 = 0.0;
         let mut descent: f32 = 0.0;
         for (face, range) in segments {
-            let mut shaped = shape_with_face(
+            let shaped = shape_with_face(
                 &face,
                 text.get(range.clone())?,
                 options.font_size,
@@ -461,12 +461,12 @@ impl SystemFont {
             line_height = line_height.max(shaped.line_height);
             ascent = ascent.max(shaped.ascent);
             descent = descent.max(shaped.descent);
-            for run in &mut shaped.runs {
+            for mut run in shaped.runs {
                 run.source_range.start = run.source_range.start.saturating_add(range.start as u32);
                 for glyph in &mut run.glyphs {
                     glyph.cluster.start = glyph.cluster.start.saturating_add(range.start as u32);
                 }
-                runs.push(run.clone());
+                runs.push(run);
             }
         }
         Some(ShapedText {
