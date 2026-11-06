@@ -2,7 +2,7 @@
 
 ## Repository state
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`; source head before this handover: `8a6f8bb1038d3bca838dd03681ea5feb7d09fa0d`.
+- Branch: `codex/product-readiness-css-js-2026-10-23`; documentation head before this handover: `fb6b14a3d483985344ae0be26139b2baf2d63e5a`; source head: `8a6f8bb1038d3bca838dd03681ea5feb7d09fa0d`.
 - The branch has no configured upstream in `git branch -vv`; no PR lookup was performed. Do not push or open a PR without authorization.
 - Preserve the user-owned `.gitignore` edit, untracked `latest_code_20261030a.zip`, and `reference/`. `.github/workflows/` must remain absent.
 - The superseded handover is preserved verbatim in [the archived snapshot](NEXT_AGENT_PLAN.archive-2026-11-06-before-turkic-lowercase.md). Earlier run history remains in [the archive ledger](NEXT_AGENT_PLAN.archive.md).
@@ -16,16 +16,16 @@ Reconcile all ten third-party static-review items against the current committed 
 - Findings 1–6 are covered in the current tree: focus transitions use a bounded FIFO with mixed-producer, saturation, stale/reordered-result and deactivation tests; invalid shaped ranges take the original-text fallback; `TextTransformComponents` composes case/width/kana while preserving the public enum; the 16 MiB identity fallback is deterministic and counted; Final_Sigma scans adjacent visible inline text with tested reset boundaries; collapsed-gap coordinates use numeric `f32` equality with signed-zero and one-ULP tests.
 - Finding 7: the focus-transition test waits for its correlated worker result before teardown. The separate implicit-Enter test flake was a coalesced update wake before dispatch completion; `85bffbd` waits for the exact result ID.
 - Findings 8–9: the stale handover is archived and the production `OwnerFocusQueue` owns bounded queue state; app-level event replay still remains in the large demo.
-- Finding 10 is only partly verified. The current-source preview packaged and signed successfully, but CUA attachment by bundle ID and bundle path each timed out after 60 seconds. The app inventory listed it as running; no window, AX tree, screenshot or native interaction was returned.
+- Finding 10 is only partly verified. The current-source preview packaged and signed successfully. CUA attachment by bundle ID and bundle path each timed out after 60 seconds; the app inventory listed it as running, but no window, AX tree, screenshot or native interaction was returned. The executable hash and exact outcomes are in [the source-bound CUA record](../evidence/native-accessibility.md#current-source-preview-attach-attempt-bounded-turkic-lowercase-2026-11-06).
 - `8a6f8bb` adds bounded Unicode 17 `tr`/`az` lowercase `Not_Before_Dot`, `Before_Dot` and `After_I` context across adjacent inline text resources. The CSS Text evidence and roadmap now reflect the implementation and its editable-value/placeholder limit.
 - Cap decision: deterministic identity rendering at the 16 MiB collection cap is accepted as bounded degraded behavior; the public fallback counter is the diagnostic. There is no user-visible warning today.
 
 ## Commits created
 
 - `85bffbd76857a56e8c12c721cffa2194f6487960` — `test: wait for correlated form click result`.
-- `8a6f8bb1038d3bca838dd03681ea5feb7d09fa0d` — `text: support bounded Turkic lowercase context`.
-- Exact-SHA GPT-6 Luna High review found no actionable findings on either commit. The reviewer could not independently regenerate the combining-class table because the pinned extracted input file is absent.
-- This handover and evidence update are the documentation commit at the resulting branch tip; obtain its exact ID with `git rev-parse HEAD` after commit.
+- `8a6f8bb1038d3bca838dd03681ea5feb7d09fa0d` — `text: support bounded Turkic lowercase context`; exact-SHA review found no actionable findings. The reviewer could not independently regenerate the combining-class table because its pinned extracted input file is absent.
+- `fb6b14a3d483985344ae0be26139b2baf2d63e5a` — `docs: reconcile Turkic text transform handover`; exact-SHA review identified a missing source-bound native evidence record, corrected in this follow-up.
+- This handover and native evidence correction are the documentation commit at the resulting branch tip; obtain its exact ID with `git rev-parse HEAD` after commit.
 
 ## Verification actually performed
 
@@ -33,7 +33,7 @@ Reconcile all ten third-party static-review items against the current committed 
 - The implicit-Enter test passed once focused and 10 direct repetitions. The two focused locale-context regressions passed; the four Unicode combining-class generator tests passed.
 - `cargo +1.95.0 fmt --all -- --check`, generator `rustfmt --check`, `git diff --check`, and `./scripts/assert-no-ci.sh` passed.
 - `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.95.0 bench --locked -p acro-layout --bench text_transform_locale` recorded `tr`/`en` lowercase output at 1,280/1,600 rendered bytes, context capacities 6,439/5,399 bytes and medians 777.812/779.850 µs per layout. This is workload characterization only; no performance improvement is claimed.
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/package-preview-macos.sh` rebuilt and validated `target/AcroliumPreview.app` from `8a6f8bb`.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/package-preview-macos.sh` rebuilt and validated `target/AcroliumPreview.app` from `8a6f8bb`; the executable SHA-256 was `97d4629a07ed6b2867cc91f4bd22e9ceb012fd934fcd6e118f3f6c21e0a8d14e`. Both CUA route outcomes are recorded in the linked source-bound evidence.
 - All changed Markdown local-link targets were checked; the complete documentation diff and `git diff --check` passed before commit.
 
 ## Verification not performed
@@ -57,7 +57,7 @@ Reconcile all ten third-party static-review items against the current committed 
 
 ## Why this agent stopped
 
-The static findings are reconciled against source and tests, and the locale slice is committed and reviewed. Current-source packaging succeeded; native acceptance is blocked by the CUA attachment timeout. Continue with the next bounded CSS/user-interactivity gap while keeping the broad CSS 3.0 / ES2026 readiness goal active.
+The static findings are reconciled against source and tests, and the locale slice is committed and reviewed. The P2 provenance finding on `fb6b14a3` is corrected by this evidence update. Current-source packaging succeeded; native acceptance is blocked by the CUA attachment timeout. Continue with the next bounded CSS/user-interactivity gap while keeping the broad CSS 3.0 / ES2026 readiness goal active.
 
 ## Next bounded target
 
