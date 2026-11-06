@@ -3893,3 +3893,14 @@ Test: `pointer_focus_waits_for_transition_result_before_replaying_input`.
 - These are two actual pointer-focus executions in the CJK line-break batches. No failure occurred. The benchmark runs and focused text/layout tests did not run this pointer test.
 
 The current source handover is [NEXT_AGENT_PLAN.md](NEXT_AGENT_PLAN.md). The superseded handover before centered-punctuation expansion is [archived separately](NEXT_AGENT_PLAN.archive-2026-11-06-before-cjk-centered-set.md).
+
+## Focus test rerun continuation: 2026-11-06 locale-context batch
+
+Test: `pointer_focus_waits_for_transition_result_before_replaying_input`.
+
+- Full-gate run 1: `./scripts/check-local.sh` ran `interactive_demo` 304/304, including one pass of the named test. The gate later failed strict Clippy on four `acro-layout` lints in the locale-context scanner.
+- Full-gate run 2: after those lint-only corrections, `./scripts/check-local.sh` ran `interactive_demo` 304/304, including one pass of the named test; the full gate exited 0.
+- Two earlier full-gate attempts in the same locale batch also ran the named test: run 1 passed within `interactive_demo` 304/304 before Clippy failed on an `acro-text` collapsible-if; run 2 passed within `interactive_demo` 303/304, where the unrelated `external_get_forms_submit_through_implicit_enter_once` test failed.
+- These are all four actual executions of the pointer-focus test in this batch. It passed in each. The failed implicit-Enter run is separately covered by the exact-result wait fix in `85bffbd76857a56e8c12c721cffa2194f6487960`; the zero-test command and locale benchmark did not execute the pointer-focus test.
+
+The current source handover is [NEXT_AGENT_PLAN.md](NEXT_AGENT_PLAN.md). The superseded pre-locale handover is [archived separately](NEXT_AGENT_PLAN.archive-2026-11-06-before-turkic-lowercase.md).

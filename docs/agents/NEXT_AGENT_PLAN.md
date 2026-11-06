@@ -2,69 +2,83 @@
 
 ## Repository state
 
-- Continue on `codex/product-readiness-css-js-2026-10-23`. Latest source commit: `87d1039ad484b8f697cae8e2379d4ffadfb6d95f`; this handover and the native-accessibility evidence update are the only intended changes in the next commit.
-- Preserve the user-owned `.gitignore` edit, untracked `latest_code_20261030a.zip`, and `reference/`. `.github/workflows/` must remain absent. Do not push or open a PR without explicit authorization.
-- Superseded plans are preserved in [the archived snapshot](NEXT_AGENT_PLAN.archive-2026-11-06-before-cjk-suffix-rule.md); prior decision history and historical pointer-focus reruns remain in [the archive ledger](NEXT_AGENT_PLAN.archive.md).
+- Branch: `codex/product-readiness-css-js-2026-10-23`; source head before this handover: `8a6f8bb1038d3bca838dd03681ea5feb7d09fa0d`.
+- The branch has no configured upstream in `git branch -vv`; no PR lookup was performed. Do not push or open a PR without authorization.
+- Preserve the user-owned `.gitignore` edit, untracked `latest_code_20261030a.zip`, and `reference/`. `.github/workflows/` must remain absent.
+- The superseded handover is preserved verbatim in [the archived snapshot](NEXT_AGENT_PLAN.archive-2026-11-06-before-turkic-lowercase.md). Earlier run history remains in [the archive ledger](NEXT_AGENT_PLAN.archive.md).
 
 ## Target pursued
 
-Reconcile all ten third-party static-review items against committed source/tests, complete the planned bounded Turkish/Azerbaijani casing slice, and retry native acceptance using a preview built from the latest reviewed source. Treat review items as hypotheses and separate deterministic source evidence from runtime evidence.
+Reconcile all ten third-party static-review items against the current committed tree, complete bounded Turkish/Azerbaijani lowercase context, verify the intermittent interaction-test failure, and retry native acceptance from a current-source preview.
 
 ## Completed
 
-- Findings 1–9 remain covered by the committed source/tests: bounded FIFO focus transitions and deactivation cases in [owner_focus.rs](../../crates/acro-platform-macos/src/owner_focus.rs); safe shaped-range fallback and Final_Sigma boundaries in [acro-layout](../../crates/acro-layout/src/lib.rs); composable transforms with the legacy enum preserved in [acro-style](../../crates/acro-style/src/lib.rs); the deterministic 16 MiB fallback diagnostic in [acro-text](../../crates/acro-text/src/lib.rs); the focus-result teardown barrier in [interactive_demo.rs](../../crates/acro-platform-macos/examples/interactive_demo.rs); archived handovers; and production queue ownership outside the large example. The archive ledger retains the historical test names and reruns.
-- Added inherited `tr`/`az` Latin-script `uppercase` and `capitalize` mapping for `i` → `İ`, without changing the public transform enum or default lowercase. Context-sensitive locale lowercase remains unsupported. The bounded parser rejects late scripts and repeated variants case-insensitively; it does not validate registry membership. See [CSS text-transform evidence](../evidence/css-text-transform.md).
-- The latest preview built and validated from source commit `87d1039` has executable SHA-256 `7fa6f35f2bfd2f7c8574d0f1fe8667bcb7d393318641032a4da89d1537a8aa92`. CUA listed it as running, but attaching by bundle path and then by bundle ID each timed out after 60 seconds and reset the session. No window, AX tree, or interaction was obtained. Exact evidence is in [native accessibility evidence](../evidence/native-accessibility.md).
+- Findings 1–6 are covered in the current tree: focus transitions use a bounded FIFO with mixed-producer, saturation, stale/reordered-result and deactivation tests; invalid shaped ranges take the original-text fallback; `TextTransformComponents` composes case/width/kana while preserving the public enum; the 16 MiB identity fallback is deterministic and counted; Final_Sigma scans adjacent visible inline text with tested reset boundaries; collapsed-gap coordinates use numeric `f32` equality with signed-zero and one-ULP tests.
+- Finding 7: the focus-transition test waits for its correlated worker result before teardown. The separate implicit-Enter test flake was a coalesced update wake before dispatch completion; `85bffbd` waits for the exact result ID.
+- Findings 8–9: the stale handover is archived and the production `OwnerFocusQueue` owns bounded queue state; app-level event replay still remains in the large demo.
+- Finding 10 is only partly verified. The current-source preview packaged and signed successfully, but CUA attachment by bundle ID and bundle path each timed out after 60 seconds. The app inventory listed it as running; no window, AX tree, screenshot or native interaction was returned.
+- `8a6f8bb` adds bounded Unicode 17 `tr`/`az` lowercase `Not_Before_Dot`, `Before_Dot` and `After_I` context across adjacent inline text resources. The CSS Text evidence and roadmap now reflect the implementation and its editable-value/placeholder limit.
+- Cap decision: deterministic identity rendering at the 16 MiB collection cap is accepted as bounded degraded behavior; the public fallback counter is the diagnostic. There is no user-visible warning today.
 
 ## Commits created
 
-- `93856eeea4c13000b621864faf106954b202da4e` — `text: support bounded Turkic casing`. Exact-SHA GPT-6 Luna High review found a malformed late-script tag could enable Turkic mapping.
-- `12a7386cca8d2f4e2c6f99fa60186129a1d0aa0f` — `style: reject out-of-order language subtags`. Exact-SHA review confirmed the ordering fix and found repeated variants were still accepted.
-- `87d1039ad484b8f697cae8e2379d4ffadfb6d95f` — `style: reject duplicate language variants`. Exact-SHA GPT-6 Luna High review found no findings.
-- This handover/evidence commit must also receive exact-SHA GPT-6 Luna High review before any later commit.
+- `85bffbd76857a56e8c12c721cffa2194f6487960` — `test: wait for correlated form click result`.
+- `8a6f8bb1038d3bca838dd03681ea5feb7d09fa0d` — `text: support bounded Turkic lowercase context`.
+- Exact-SHA GPT-6 Luna High review found no actionable findings on either commit. The reviewer could not independently regenerate the combining-class table because the pinned extracted input file is absent.
+- This handover and evidence update are the documentation commit at the resulting branch tip; obtain its exact ID with `git rev-parse HEAD` after commit.
 
 ## Verification actually performed
 
-- An earlier `check-local.sh` shell session was no longer attachable after resuming work; its final result was discarded. A fresh `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 ./scripts/check-local.sh` run passed the no-CI guard, formatting, workspace all-target check, workspace unit/doc tests, and examples (304 `interactive_demo` and 2 `native_render` tests). It stopped in strict Clippy on `unnecessary_map_or` in the new locale matcher. After changing that expression to equivalent `is_none_or`, `cargo +1.95.0 clippy --workspace --all-targets -- -D warnings` passed. `cargo +1.95.0 test --locked -p acro-style` then passed 409 tests.
-- Pointer-focus test history for this work: the fresh example suite passed 304/304, including `pointer_focus_waits_for_transition_result_before_replaying_input`; one corrected focused invocation ran that test and passed 1/1. A first focused command selected the wrong package and ran no tests; a second used `--exact` without the module-qualified name and ran 0 tests (304 filtered). The original detached shell's test result is unknown and is not counted. Earlier failures and every recorded historical rerun remain in the archive ledger.
-- After parser-order changes, the focused Turkic style and layout regressions each passed 1/1; the existing bounded CJK language/script test passed 1/1; strict Clippy passed for `acro-style` and `acro-layout`. After duplicate-variant rejection, the Turkic style/layout regressions again passed 1/1 each, the CJK test passed 1/1, and strict all-target Clippy passed for `acro-style`.
-- `cargo +1.95.0 fmt --all -- --check`, `git diff --check`, and `./scripts/assert-no-ci.sh` passed. `.github/workflows/` is absent. `scripts/render-smoke.sh` passed with matching render traces after the locale feature was added.
-- The `text_transform_locale` optimized benchmark ran before/after the locale mapping. It records output expansion and variable timing, not a performance improvement; there is no allocator or RSS measurement. Full sample conditions and values are in [text-transform evidence](../evidence/css-text-transform.md#deterministic-evidence).
-- `RUSTUP_TOOLCHAIN=1.95.0 CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/package-preview-macos.sh` passed for source `87d1039`; both current-source CUA attach attempts then timed out as described above.
+- Four `./scripts/check-local.sh` attempts in the locale batch ran `pointer_focus_waits_for_transition_result_before_replaying_input`; it passed in all four. Run 1 had 304/304 demo tests, then Clippy failed on an `acro-text` collapsible-if. Run 2 had 303/304 because `external_get_forms_submit_through_implicit_enter_once` failed; pointer-focus passed. Run 3 had 304/304, then Clippy failed on four `acro-layout` lints. Run 4 had 304/304 and the full local gate exited 0. The complete per-run record is in [the archive ledger](NEXT_AGENT_PLAN.archive.md#focus-test-rerun-continuation-2026-11-06-locale-context-batch).
+- The implicit-Enter test passed once focused and 10 direct repetitions. The two focused locale-context regressions passed; the four Unicode combining-class generator tests passed.
+- `cargo +1.95.0 fmt --all -- --check`, generator `rustfmt --check`, `git diff --check`, and `./scripts/assert-no-ci.sh` passed.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.95.0 bench --locked -p acro-layout --bench text_transform_locale` recorded `tr`/`en` lowercase output at 1,280/1,600 rendered bytes, context capacities 6,439/5,399 bytes and medians 777.812/779.850 µs per layout. This is workload characterization only; no performance improvement is claimed.
+- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 ./scripts/package-preview-macos.sh` rebuilt and validated `target/AcroliumPreview.app` from `8a6f8bb`.
+- All changed Markdown local-link targets were checked; the complete documentation diff and `git diff --check` passed before commit.
 
 ## Verification not performed
 
-- No current-source native pointer, keyboard, or AX interaction was observed. Physical-device input, VoiceOver, outbound clipboard, IME/composition, Windows/Linux behavior, and native accessibility performance remain unverified.
-- The full workspace test suite was not rerun after the final language-tag parser refinements; focused style/layout/CJK tests and strict relevant Clippy checks passed on those changes.
-- No performance improvement is claimed. The locale benchmark does not measure allocations or RSS; no accessibility benchmark was run.
-- Full CSS 3.0, ECMAScript 2026, browser interoperability, external-script safety, and cross-platform readiness are not established by these slices.
+- CUA `getApp("dev.acrolium.preview")` and `getApp("/Users/cyfung/Documents/GitHub/acolium-dev/target/AcroliumPreview.app")` each timed out after 60 seconds. `cua.computer.launch_app` was unavailable in the initialized API. No native pointer, keyboard, AX, VoiceOver, clipboard, IME/composition or current-source GUI acceptance was observed; Windows/Linux runtime acceptance is also absent.
+- The Unicode combining-class table could not be independently regenerated from the pinned `DerivedCombiningClass.txt`, which is not checked into this repository. The reviewer verified checked-in lookup/parser behavior and regressions.
+- No allocator/RSS measurement or accessibility performance benchmark was run. Full CSS 3.0, ES2026, cross-platform behavior and general-browser readiness remain unproven.
 
 ## Before/after observations
 
-- `lang=tr` and supported `az` tags now produce dotted-I output for uppercase and capitalization while preserving original source text and range mapping. Invalid late-script and duplicate-variant forms fall back to default casing. Default and locale-sensitive lowercase behavior is unchanged.
-- The transform benchmark retained 4,608 rendered bytes for `en` before and after, and 5,120 for `tr` after the feature versus 4,608 before. Timing varied across post-change runs, so no cost or speed conclusion is supported.
-- Native acceptance remains unchanged: a valid latest-source app bundle exists, but the CUA bridge did not expose its window or accessibility tree.
+- Turkish/Azerbaijani lowercase now removes the dot above in `I` sequences that satisfy the bounded Unicode context, including across adjacent text resources; English/default mapping and source text/copy remain unchanged. The synthetic locale benchmark records the changed `tr` rendered-byte count, not a speed claim.
+- The implicit-Enter flake now waits for the exact correlated result instead of treating any worker wake as completion. Four full-suite focus-test executions all passed in this batch.
+- The current-source bundle is valid, but the CUA bridge did not expose its window or accessibility tree. Native acceptance is therefore still open.
 
 ## Known limitations / risks
 
-- Turkish/Azerbaijani support is limited to `i` in uppercase/capitalize with absent or explicit `Latn` script. Context-sensitive Turkic lowercase, tag registry membership validation, and broader locale casing remain unsupported.
-- The ten static-review items are addressed at source/test level for items 1–9; item 10 has an exact latest-source attach failure record but no runtime acceptance result.
-- The broad CSS 3.0 / ES2026 JavaScript / user-interactivity readiness goal remains active and is not complete.
+- Locale casing recognizes only the bounded supported `tr`/`az` tags and Latin-script rules; locale-aware editable values/placeholders remain unsupported. CCC provenance cannot be independently regenerated without the pinned extracted input.
+- Final_Sigma and Turkic context cross supported adjacent inline text resources and reset at documented block/flex-item, break and atomic-inline boundaries; this is a bounded subset, not general CSS Text conformance.
+- The identity fallback at the 16 MiB transform cap preserves determinism and memory bounds but can visibly omit a requested transform; callers must inspect the bounded diagnostic counter.
+- Native pointer, keyboard and accessibility acceptance remains unverified because app attachment failed. No performance claim follows from the available benchmark.
 
 ## Why this agent stopped
 
-The requested static-review reconciliation and bounded locale slice are complete. A latest-source preview was packaged, and both supported CUA attach routes timed out; further interaction acceptance cannot be established through this environment. This is a bounded handover, not a readiness or conformance claim.
+The static findings are reconciled against source and tests, and the locale slice is committed and reviewed. Current-source packaging succeeded; native acceptance is blocked by the CUA attachment timeout. Continue with the next bounded CSS/user-interactivity gap while keeping the broad CSS 3.0 / ES2026 readiness goal active.
 
 ## Next bounded target
 
-Implement Unicode 17 Turkish/Azerbaijani context-sensitive lowercase rules (`Not_Before_Dot`, `Before_Dot`, and `After_I`) across adjacent inline text nodes, using bounded combining-class scans. Preserve per-resource source/rendered ownership and the existing transform-component API. Add split-node, combining-mark, script override, source-range, and original-copy regressions; measure the relevant path before making any performance claim. Begin with the Unicode 17 `SpecialCasing.txt` conditions and current Final_Sigma traversal contracts; do not assume the locale contexts have identical boundary rules.
+Resolve the `text-transform` contract for supported input/textarea display text, beginning with placeholder hints and live values. Reconcile CSS Text and placeholder pseudo-element requirements against the existing negative regression `full_width_text_transform_does_not_change_input_placeholder`; implement only the supported display mapping while preserving the underlying value, UTF-8 caret/selection offsets, copy contents, placeholder source-less hit mapping and the 4,096-byte render bound. Add deterministic style/layout/paint/interaction regressions. If the specs exclude the behavior for these control surfaces, document that boundary with a source-backed explanation instead of changing output.
 
 ## Invariants to preserve
 
-- Keep `TextTransform` and `TextTransformComponents` compatibility; preserve case → full-width → full-size-kana order and deterministic rendered-resource/crosswalk budgets.
-- Preserve default Unicode casing and Final_Sigma behavior outside explicitly supported Turkish/Azerbaijani mappings. Keep locale context bounded and test malformed language tags.
-- Keep `.github/workflows/` absent; do not push or create a PR without explicit authorization. Preserve the named user-owned paths.
+- Keep `TextTransform` and `TextTransformComponents` compatible; preserve case → full-width → full-size-kana order, original source/copy semantics, and bounded context/resource/crosswalk storage.
+- Keep queue behavior correlated and FIFO; do not move unbounded app coordination into engine code.
+- Review every commit's exact SHA with GPT-6 Luna High before making the next commit. Keep `.github/workflows/` absent; do not push or create a PR without explicit authorization.
+- Preserve `.gitignore`, `latest_code_20261030a.zip` and `reference/`. Do not claim full CSS 3.0, ES2026, native, cross-platform or performance readiness without evidence.
+
+## Recommended first actions
+
+1. Read [CSS text-transform evidence](../evidence/css-text-transform.md), [placeholder evidence](../evidence/css-placeholder.md), and [text-input render bounds](../evidence/text-input-render-bounds.md).
+2. Inspect `full_width_text_transform_does_not_change_input_placeholder` and the style/layout path for live control values before editing.
+3. Establish the exact specification support and baseline source/value/caret/copy/paint behavior; add one focused regression before implementation.
+4. Run affected crate tests and the applicable local gate for the completed code batch; update this handover with each actual pointer-focus test rerun.
 
 ## PR / CI constraints
 
-- Do not create a new PR without explicit human instruction. Do not add hosted CI.
+- Do not create a new PR without explicit human instruction.
+- Do not add hosted CI; `.github/workflows/` must remain absent.
+- Do not push without explicit authorization.
