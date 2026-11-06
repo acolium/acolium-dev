@@ -2452,6 +2452,9 @@ fn compute_styles_with_resolver(
                 (is_text_input_element(element)
                     && (computed_text_transform_components.case() != TextTransformCase::None
                         || computed_text_transform_components.has_capitalize()))
+                    || (element.tag_name.eq_ignore_ascii_case("textarea")
+                        && (computed_text_transform_components.case() != TextTransformCase::None
+                            || computed_text_transform_components.has_capitalize()))
                     || (is_placeholder_text_control(element) && placeholder_has_case_transform)
             }
             NodeKind::Document | NodeKind::Text(_) => false,

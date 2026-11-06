@@ -2,36 +2,40 @@
 
 ## Repository state
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`; work remains on this branch. Live-input commit `d038cc42be18b9edf5f4678f772dcfbd0308875f` is based on `f631af3a38ac2f6f451fc062c1e905f68ee48782`; exact-SHA GPT-6 Luna High review rejected it for dropping carets beyond the rendered prefix. This follow-up clamps those offsets and bounds transform input before mapping.
-- Preserve the user's `.gitignore` change, `latest_code_20261030a.zip`, and `reference/`. `.github/workflows/` must remain absent. Do not push or open a PR without authorization.
-- The prior active plan is preserved in [the pre-caret-clamp snapshot](NEXT_AGENT_PLAN.archive-2026-11-06-before-live-input-caret-clamp.md), with earlier provenance in [the pre-live-input snapshot](NEXT_AGENT_PLAN.archive-2026-11-06-before-live-input-transform.md). Historical run evidence is in [the archive ledger](NEXT_AGENT_PLAN.archive.md).
+- Continue on `codex/product-readiness-css-js-2026-10-23`; the accepted base is `90a94db0021eff0afc2ce69d0eae15d9898eff39`. The carried live-textarea transform slice is being completed on that branch.
+- Preserve the user's `.gitignore` change, `latest_code_20261030a.zip`, and `reference/`. Keep `.github/workflows/` absent. Do not push or open a PR without authorization.
+- The superseded handover from the accepted base is preserved in [the pre-textarea snapshot](NEXT_AGENT_PLAN.archive-2026-11-06-before-textarea-text-transform.md); older run history and focus-test reruns are in [the archive ledger](NEXT_AGENT_PLAN.archive.md).
 
-## Target and result
+## Completed slice in this worktree
 
-This correction applies composed CSS `text-transform` only to the grapheme-safe 4,096-byte source prefix, preserving the complete DOM value. Caret and selection offsets beyond the transformed or measured prefix clamp to its mapped visible end. The public `TextTransform` enum remains source-compatible; live textarea values are still untransformed.
+Apply the bounded CSS `text-transform` subset to live textarea display values. Transform only the bounded rendered source prefix; preserve the complete DOM value and source UTF-8 edit offsets. Map source caret and selection endpoints through transform crosswalks before visual-row planning, and map pointer/vertical-navigation stops back to source grapheme boundaries. Keep `TextTransform` public variants unchanged and apply inherited Turkic casing for textarea values.
 
-The ten static-review items were reconciled against the committed source before this slice: findings 1–9 have deterministic code/tests or documented boundaries in the cited history; finding 10 remains unavailable through the native UI bridge. The current source details are in [native accessibility evidence](../evidence/native-accessibility.md#latest-source-cua-attach-attempt-live-input-transform-work-2026-11-06). No full CSS 3.0, ES2026, cross-platform, or browser-readiness claim is supported.
+Before/after: live textarea values were rendered without this transform; they now use the shared bounded transform pipeline while value and edit state remain source text. This does not establish full CSS Text 3.0, browser, or runtime readiness.
 
-## Changes and verification
+Verification actually performed:
 
-- Input transforms now start from the bounded source prefix, so a long borrowed `.value` does not trigger identity fallback merely because its complete string exceeds the display bound. Caret, selection, and pointer mapping retain source offsets; out-of-prefix caret/selection endpoints clamp through the crosswalk to the visible end.
-- `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 ./scripts/check-local.sh` passed: workspace all-target check, workspace unit/doc tests, `interactive_demo` 304/304, `native_render` 2/2, and strict Clippy. The focus replay regression ran once and passed in `interactive_demo`; the exact run is in the [focus-test ledger](NEXT_AGENT_PLAN.archive.md#focus-test-rerun-continuation-2026-11-06-live-input-transform).
-- The long-input regression first failed against the reviewed code; after bounding the transform source, temporarily restoring the rejected caret filter reproduced a missing caret, and the clamp fix passed. `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 cargo +1.95.0 test --locked -p acro-layout -p acro-interaction` passed 336 layout and 100 interaction tests. Targeted strict Clippy, formatting, `git diff --check`, no-CI, and local-link checks passed.
-- The workspace gate passed before this small review correction and was not rerun afterward. The pointer-focus test was not rerun in this correction; its one pass in the preceding full gate remains recorded in the [focus-test ledger](NEXT_AGENT_PLAN.archive.md#focus-test-rerun-continuation-2026-11-06-live-input-transform).
-- CUA inventory listed the preview as running, but attachment by bundle ID timed out after 90 seconds and display-name lookup returned `Invalid app`. No current-tree screenshot, accessibility tree, or native input was obtained. No performance benchmark was run; no performance claim is made.
+- `CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER="$PWD/scripts/macos-gpu-test-runner.sh" CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 ./scripts/check-local.sh` exited 0. Workspace checks, unit/doc tests, examples, strict Clippy and no-CI guard passed; `interactive_demo` passed 304/304 and `native_render` 2/2.
+- Focused layout/interaction tests for visible-prefix caret, transformed rows/caret/selection/scroll, Turkish textarea casing, and source-mapped pointer/vertical targets passed. A first focused Turkish assertion did not compile because it compared a string with `Option<&str>`; the assertion was corrected and the test passed. The batch-end suite passed the corrected code.
+- The no-runner gate attempt passed the workspace check but was interrupted after more than two minutes without test output; it did not provide test results. A later runner-enabled gate completed successfully.
+- The pointer-focus rerun outcomes and non-executing filter attempts are recorded in the [focus-test ledger](NEXT_AGENT_PLAN.archive.md#focus-test-rerun-continuation-2026-11-06-live-textarea-transform).
+- The existing CUA attempt is recorded in [native accessibility evidence](../evidence/native-accessibility.md#latest-source-cua-attach-attempt-live-input-transform-work-2026-11-06): inventory listed the preview as running, but bundle-ID attachment timed out after 90 seconds and display-name lookup failed. No current-tree screenshot, accessibility tree or native interaction was obtained.
+- No benchmark was run for this slice; do not make a performance claim.
 
-## Before/after, limits, and next target
+## Remaining third-party findings
 
-- Before, long input values could fall back to identity and their out-of-prefix caret could disappear; after, only the bounded source prefix is transformed and endpoints clamp to the measured visible range. The complete `.value` and edit offsets remain unchanged.
-- Live textarea values remain unchanged because row planning, scrolling, vertical navigation, and hit testing require multiline source/render mapping. Native pointer, keyboard, accessibility/VoiceOver, clipboard, IME, and Windows/Linux acceptance remain unverified.
-- Next, add transformed live textarea values with source/render mapping across visual rows, preserving original `.value`, caret/selection, scroll, vertical navigation, and pointer-hit semantics. Add deterministic tests first; then retry native acceptance if the app bridge can attach. Keep CSS 3.0 and ES2026 readiness active, and make no performance claim without relevant benchmarks.
+1. **Focus transitions:** a bounded FIFO queue, mixed-producer ordering, saturation and pending-transition/deactivation coverage already exist in `owner_focus.rs`. `interactive_demo.rs` still discards the queue head on unexpected pending-queue or worker submission outcomes. Next, preserve the head and fail-stop/report that condition; test the behavior without losing window, pointer, radio or keyboard transitions.
+2. **Shaped range fallback:** malformed, empty-range, mid-character and ligature-shaped cases have source-fallback coverage. `merge_case_expansion_clusters` still returns success for an empty metric list, so transformed content can disappear. Treat this as unmappable and prove deterministic original-source fallback.
+3. **Transform composition:** the public enum remains compatible and the case/width/kana sidecar already represents combinations without a variant per combination. Preserve it; do not add enum variants for combinations.
+4. **Resource cap:** over-budget transforms deterministically use identity output and expose a saturating `transform_budget_fallback_count()`. The policy is documented in [CSS text-transform evidence](../evidence/css-text-transform.md).
+5. **Final sigma:** context crosses adjacent text resources with bounded work, but the current scanner resets it at atomic/replaced inline elements. Align inline adjacency with CSS Text while retaining real segment-break and block/flex boundaries; add regressions.
+6. **Collapsed-gap edge:** numeric `f32` equality replaced bitwise equality; signed zero and one-ULP boundary tests are present. No further change is justified.
+7. **Intermittent focus test:** the prior diagnosis and barrier address a test teardown race; historical failures/stress results are in the archive ledger. The current full suite and direct focused rerun passed. Continue to record every actual execution and investigate any recurrence.
+8. **Handover archive:** the prior active plan is preserved as a byte-exact snapshot and links were checked. Keep this active plan concise and move superseded detail to the archive ledger.
+9. **Production extraction:** bounded focus/input queue storage and tests live in production modules `owner_focus.rs` and `deferred_input.rs`. The remaining `InteractiveDemo` orchestration depends on demo-owned worker, generation, result-slot and replay state; keep this boundary unless a smaller production abstraction can be tested without moving that state.
+10. **Native acceptance/performance:** current-source CUA attachment is unavailable as recorded above. Physical input, VoiceOver, clipboard, IME/composition and Windows/Linux remain unverified. No relevant performance benchmark is evidenced.
 
-## Why this slice stops
+## Next bounded work
 
-The review correction is locally verified. Native acceptance could not be performed because the running preview was listed but CUA could not attach; the exact attempt and stale on-disk bundle identity are recorded in the evidence log. Continue with the textarea mapping target after this correction receives exact-SHA review.
+After committing and obtaining exact-SHA GPT-6 Luna High review for the textarea slice, fix finding 1's unexpected submission loss, then finding 2's empty-metrics fallback, then finding 5's replaced-inline context boundary. Keep each concern in its own verified commit and obtain its exact-SHA review before the next commit. Preserve CSS 3.0 / ES2026 JavaScript / user-interactivity readiness as the broader target; do not claim completion without supported evidence.
 
-## Invariants and review discipline
-
-- Keep transform composition in `TextTransformComponents` without breaking the public enum; preserve source text, bounded Unicode context/work, and deterministic resource-cap fallback.
-- Keep focus transitions and deferred input bounded, ordered, and correlated. Do not grow example-only queue policy when a small production extraction is justified.
-- Review this commit's exact SHA with GPT-6 Luna High before creating another commit. Commit one verified concern at a time. Do not add hosted CI, push, or create a PR without authorization.
+Keep resource and queue bounds, source/edit semantics, deterministic fallback, and the no-hosted-CI/no-push/no-PR constraints. Record checks actually run, every pointer-focus execution, before/after behavior, outstanding native/performance evidence and the next bounded target before stopping.

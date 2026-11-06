@@ -2552,6 +2552,19 @@ pub fn text_input_visual_vertical_target(
     if !caret_center_y.is_finite() {
         return None;
     }
+    let current_source_id = region
+        .source
+        .or_else(|| lines.iter().find_map(|line| line.source))?;
+    let current_source = scene.text_source(current_source_id)?;
+    let current_rendered_offset = scene
+        .rendered_range_for_source(
+            current_source_id,
+            TextRange {
+                start: u32::try_from(current_offset.min(current_source.len())).ok()?,
+                len: 0,
+            },
+        )?
+        .start as usize;
     let current_line = lines
         .iter()
         .enumerate()
@@ -2559,7 +2572,9 @@ pub fn text_input_visual_vertical_target(
             let start = line.range.start as usize;
             start
                 .checked_add(line.range.len as usize)
-                .is_some_and(|end| start <= current_offset && current_offset <= end)
+                .is_some_and(|end| {
+                    start <= current_rendered_offset && current_rendered_offset <= end
+                })
         })
         .min_by(|(_, left), (_, right)| {
             let center_y = |line: &acro_layout::TextInputHitLine| {
@@ -2583,23 +2598,48 @@ pub fn text_input_visual_vertical_target(
     {
         return None;
     }
-    let start = target_line.range.start as usize;
-    let end = start.checked_add(target_line.range.len as usize)?;
-    let offset = if start == end {
-        start
+    let source_id = target_line.source?;
+    let source = scene.text_source(source_id)?;
+    let source_range = scene.source_range_for_rendered(source_id, target_line.range)?;
+    let source_start = source_range.start as usize;
+    let source_end = source_start.checked_add(source_range.len as usize)?;
+    let offset = if target_line.range.len == 0 {
+        source_start
     } else {
-        let source_id = target_line.source?;
-        let source = scene.text_source(source_id)?;
-        let text = source.get(start..end)?;
         let local_x = desired_x - target_line.text_origin_x;
         let offset = target_line
             .shaped_text
             .and_then(|shaped_id| scene.shaped_text(shaped_id))
-            .and_then(|shaped| shaped_caret_offset(shaped, target_line.range, local_x))
+            .and_then(|shaped| {
+                shaped_source_caret_offset(
+                    scene,
+                    source_id,
+                    target_line.range,
+                    shaped,
+                    0.0,
+                    local_x,
+                )
+            })
             .or_else(|| {
-                fallback_caret_offset(text, start, target_line.text_width, local_x, 0.0, 0.0)
+                let mut nearest = None;
+                visit_fallback_source_cells(
+                    scene,
+                    source_id,
+                    source_range,
+                    target_line.range,
+                    target_line.text_width,
+                    0.0,
+                    |cell, left, right, _| {
+                        let source_start = cell.start as usize;
+                        let source_end = source_start.saturating_add(cell.len as usize);
+                        consider_caret(&mut nearest, left, source_start, local_x);
+                        consider_caret(&mut nearest, right, source_end, local_x);
+                        false
+                    },
+                );
+                nearest.map(|(_, offset)| offset)
             })?;
-        nearest_grapheme_boundary(source, offset, start, end)?
+        nearest_grapheme_boundary(source, offset, source_start, source_end)?
     };
     let target_visual_line = region.first_visual_line_index.saturating_add(target_index);
     let mut scroll_top_visual_line = region.visible_visual_line_start;
@@ -3526,66 +3566,6 @@ fn navigate_caret(
         false
     });
     adjacent
-}
-
-fn shaped_caret_offset(shaped: &ShapedText, range: TextRange, x: f32) -> Option<usize> {
-    let mut run_origin = 0.0;
-    let mut nearest = None;
-    for run in &shaped.runs {
-        let run_advance = run
-            .glyphs
-            .iter()
-            .map(|glyph| glyph.x_advance.abs())
-            .sum::<f32>();
-        let rtl = run.direction == TextDirection::RightToLeft;
-        let mut cursor = if rtl {
-            run_origin + run_advance
-        } else {
-            run_origin
-        };
-        let mut index = 0;
-        while index < run.glyphs.len() {
-            let glyph = run.glyphs[index];
-            let cluster = glyph.cluster;
-            let mut advance = 0.0;
-            while index < run.glyphs.len()
-                && run.glyphs[index].cluster.start == cluster.start
-                && run.glyphs[index].cluster.len == cluster.len
-            {
-                advance += run.glyphs[index].x_advance.abs();
-                index += 1;
-            }
-            if cluster.len == 0 {
-                cursor += if rtl { -advance } else { advance };
-                continue;
-            }
-            let (left, right) = if rtl {
-                let right = cursor;
-                cursor -= advance;
-                (cursor, right)
-            } else {
-                let left = cursor;
-                cursor += advance;
-                (left, cursor)
-            };
-            let local_start = cluster.start as usize;
-            let local_end = local_start.checked_add(cluster.len as usize)?;
-            if local_end > range.len as usize {
-                continue;
-            }
-            let source_start = range.start as usize + local_start;
-            let source_end = range.start as usize + local_end;
-            let (left_offset, right_offset) = if rtl {
-                (source_end, source_start)
-            } else {
-                (source_start, source_end)
-            };
-            consider_caret(&mut nearest, left, left_offset, x);
-            consider_caret(&mut nearest, right, right_offset, x);
-        }
-        run_origin += run_advance;
-    }
-    nearest.map(|(_, offset)| offset)
 }
 
 fn consider_caret(nearest: &mut Option<(f32, usize)>, x: f32, offset: usize, target_x: f32) {
@@ -6241,6 +6221,78 @@ mod tests {
             text_input_visual_vertical_target(&scene, node, 1, TextNavigationKey::ArrowUp, None,),
             None,
             "movement beyond the bounded visual rows requests the caller's fallback",
+        );
+    }
+
+    #[test]
+    fn transformed_textarea_pointer_and_vertical_targets_map_to_source_offsets() {
+        let mut resources = TextResourcesBuilder::default();
+        let (source, rendered) = resources.push_full_width_shared(Arc::from("a\nb")).unwrap();
+        assert_eq!(rendered.as_deref(), Some("ａ\nｂ"));
+        let node = NodeId::from_index(1).unwrap();
+        let rect = Rect::new(10.0, 20.0, 40.0, 20.0);
+        let lines = [
+            TextInputHitLine {
+                rect: Rect::new(10.0, 20.0, 10.0, 10.0),
+                text_origin_x: 12.0,
+                text_width: 10.0,
+                source: Some(source),
+                range: TextRange { start: 0, len: 3 },
+                shaped_text: None,
+            },
+            TextInputHitLine {
+                rect: Rect::new(10.0, 30.0, 10.0, 10.0),
+                text_origin_x: 12.0,
+                text_width: 10.0,
+                source: Some(source),
+                range: TextRange { start: 4, len: 3 },
+                shaped_text: None,
+            },
+        ];
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::DisplayList {
+            text_sources: resources.finish(),
+            text_input_hit_region: Some(TextInputHitFragment {
+                node,
+                rect,
+                caret_rect: Some(Rect::new(20.0, 20.0, 1.0, 10.0)),
+                text_origin_x: 12.0,
+                text_width: 10.0,
+                source: Some(source),
+                range: TextRange { start: 0, len: 3 },
+                shaped_text: None,
+                lines: Some(lines.into()),
+                first_visual_line_index: 0,
+                visible_visual_line_start: 0,
+                visible_line_count: 2,
+                total_visual_line_count: 2,
+            }),
+            hit_test_items: vec![HitTestItem::Box {
+                node,
+                rect,
+                clip_rect: None,
+                clip_context_id: acro_paint::NO_CLIP_CONTEXT_ID,
+                pointer_enabled: true,
+                border_radii: [acro_geometry::CornerRadius::default(); 4],
+                border_radius_corners: CornerMask::ALL,
+                cursor: Cursor::Auto,
+            }],
+            ..acro_paint::DisplayList::default()
+        });
+
+        assert_eq!(
+            super::hit_text_input_caret(&scene, viewport(), Point::new(20.0, 35.0)),
+            Some((node, 3))
+        );
+        assert_eq!(
+            super::text_input_visual_vertical_target(
+                &scene,
+                node,
+                1,
+                TextNavigationKey::ArrowDown,
+                None,
+            ),
+            Some((3, 20.0, 0))
         );
     }
 

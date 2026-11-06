@@ -1891,8 +1891,15 @@ fn layout_document_with_tab_refinement_limit(
                         NodeKind::Element(element)
                             if element.tag_name.eq_ignore_ascii_case("textarea")
                     ) && !text_control_is_placeholder;
+                    let is_live_textarea = matches!(
+                        node.kind(),
+                        NodeKind::Element(element)
+                            if element.tag_name.eq_ignore_ascii_case("textarea")
+                    ) && !text_control_is_placeholder;
                     if !value.is_empty()
-                        && (text_control_is_placeholder || is_live_single_line_input)
+                        && (text_control_is_placeholder
+                            || is_live_single_line_input
+                            || is_live_textarea)
                     {
                         let (_, turkic_case_mapping) = styles.text_transform_for_node(node_id);
                         let transform = if text_control_is_placeholder {
@@ -2017,6 +2024,17 @@ fn layout_document_with_tab_refinement_limit(
                             measurer,
                         )?;
                         let multiline = measurement.multiline;
+                        let rendered_offset_for_source = |offset: usize| {
+                            let range = TextRange {
+                                start: u32::try_from(offset.min(source_value_len)).ok()?,
+                                len: 0,
+                            };
+                            let rendered = text_control_transform_source.map_or_else(
+                                || Some(range),
+                                |source| text_sources.rendered_range_for_source(source, range),
+                            )?;
+                            Some((rendered.start as usize).min(measurement.rendered_value_len))
+                        };
                         if multiline {
                             plan_textarea_visual_rows(
                                 value,
@@ -2030,7 +2048,8 @@ fn layout_document_with_tab_refinement_limit(
                         let textarea_caret_offset = focused
                             .then(|| document.text_input_caret_offset(node_id))
                             .flatten()
-                            .filter(|offset| *offset <= measurement.rendered_value_len);
+                            .filter(|offset| *offset <= source_value_len)
+                            .and_then(rendered_offset_for_source);
                         let visible_line_start = if multiline {
                             textarea_visible_line_start(
                                 &text_scratch.textarea_visual_rows,
@@ -2045,6 +2064,18 @@ fn layout_document_with_tab_refinement_limit(
                             )
                         } else {
                             0
+                        };
+                        let textarea_selection_offsets = if focused && multiline {
+                            document
+                                .text_input_selection_range(node_id)
+                                .map(|(start, end)| {
+                                    (
+                                        rendered_offset_for_source(start),
+                                        rendered_offset_for_source(end),
+                                    )
+                                })
+                        } else {
+                            None
                         };
                         let border_widths = style.border.used_widths();
                         let [border_top, border_right, border_bottom, border_left] = border_widths;
@@ -2149,17 +2180,6 @@ fn layout_document_with_tab_refinement_limit(
                             measurement.text_size.width,
                             measurement.text_size.height,
                         );
-                        let rendered_offset_for_source = |offset: usize| {
-                            let range = TextRange {
-                                start: u32::try_from(offset.min(source_value_len)).ok()?,
-                                len: 0,
-                            };
-                            let rendered = text_control_transform_source.map_or_else(
-                                || Some(range),
-                                |source| text_sources.rendered_range_for_source(source, range),
-                            )?;
-                            Some((rendered.start as usize).min(measurement.rendered_value_len))
-                        };
                         let caret_advance = if focused && !multiline {
                             document
                                 .text_input_caret_offset(node_id)
@@ -2407,10 +2427,7 @@ fn layout_document_with_tab_refinement_limit(
                                     });
                                 }
                             }
-                            if let Some((start, end)) = document.text_input_selection_range(node_id)
-                            {
-                                let start = start.min(measurement.rendered_value_len);
-                                let end = end.min(measurement.rendered_value_len);
+                            if let Some((Some(start), Some(end))) = textarea_selection_offsets {
                                 let rects = text_input_line_selection_rects(
                                     value,
                                     start.min(end),
@@ -18426,6 +18443,98 @@ mod tests {
             fragment.rect.origin.x + 8.0
         );
         assert_eq!(layout.text_input_selection.unwrap().rect.size.width, 8.0);
+    }
+
+    #[test]
+    fn text_transform_maps_live_textarea_rows_caret_selection_and_scroll() {
+        let mut document = parse(
+            "<textarea id='area' rows='2' cols='2' style='text-transform:full-width;width:16px'>abcdef</textarea>",
+        )
+        .unwrap();
+        let textarea = node_with_id(&document, "area");
+        assert_eq!(
+            document.set_text_input_selection_offsets(textarea, 2, 3),
+            Ok(true)
+        );
+        assert_eq!(
+            document.scroll_textarea_visual_lines_by(textarea, 1.0, 1),
+            Ok(true)
+        );
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(textarea),
+                ..StyleInteractionState::default()
+            },
+        );
+
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 100.0), &FixedMeasurer).unwrap();
+        let fragments = layout
+            .text
+            .iter()
+            .filter(|fragment| fragment.node == textarea)
+            .collect::<Vec<_>>();
+        let hit = layout.text_input_hit_fragment.as_ref().unwrap();
+
+        assert_eq!(fragments.len(), 2);
+        assert_eq!(
+            fragments
+                .iter()
+                .map(|fragment| (fragment.range.start, fragment.range.len))
+                .collect::<Vec<_>>(),
+            [(6, 6), (12, 6)]
+        );
+        assert_eq!(
+            layout.text_sources.source(fragments[0].source),
+            Some("abcdef")
+        );
+        assert_eq!(
+            layout.text_sources.rendered_source(fragments[0].source),
+            Some("ａｂｃｄｅｆ")
+        );
+        assert_eq!(hit.visible_visual_line_start, 1);
+        assert_eq!(hit.total_visual_line_count, 3);
+        assert_eq!(document.text_input_selection_range(textarea), Some((2, 3)));
+        assert_eq!(document.text_input_caret_offset(textarea), Some(3));
+        assert_eq!(
+            layout.text_input_caret.unwrap().rect.origin.x,
+            fragments[0].rect.origin.x + 8.0
+        );
+        assert_eq!(layout.text_input_selection.unwrap().rect.size.width, 8.0);
+    }
+
+    #[test]
+    fn text_transform_uses_turkic_locale_for_live_textarea_values() {
+        let document = parse(
+            "<main lang='tr'><textarea id='upper' style='text-transform:uppercase'>i</textarea><textarea id='lower' style='text-transform:lowercase'>I\u{0307}</textarea></main>",
+        )
+        .unwrap();
+        let upper = node_with_id(&document, "upper");
+        let lower = node_with_id(&document, "lower");
+        let styles = compute_styles(&document);
+
+        let layout =
+            layout_document(&document, &styles, Size::new(240.0, 80.0), &FixedMeasurer).unwrap();
+        let rendered_for = |node| {
+            let fragment = layout
+                .text
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .expect("live textarea value is rendered");
+            layout
+                .text_sources
+                .rendered_source(fragment.source)
+                .expect("rendered textarea resource exists")
+        };
+
+        assert_eq!(rendered_for(upper), "İ");
+        assert_eq!(rendered_for(lower), "i");
+        assert_eq!(document.text_input_value_cow(upper).as_deref(), Some("i"));
+        assert_eq!(
+            document.text_input_value_cow(lower).as_deref(),
+            Some("I\u{0307}")
+        );
     }
 
     #[test]

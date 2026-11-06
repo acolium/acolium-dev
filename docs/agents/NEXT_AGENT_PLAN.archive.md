@@ -3950,3 +3950,16 @@ Test: `pointer_focus_waits_for_transition_result_before_replaying_input`.
 - No separate focused rerun of this test was performed in this batch.
 
 This is one actual execution in this batch. The current source handover is [NEXT_AGENT_PLAN.md](NEXT_AGENT_PLAN.md).
+
+## Focus test rerun continuation — 2026-11-06 live-textarea transform
+
+Test: `demo::tests::pointer_focus_waits_for_transition_result_before_replaying_input`.
+
+- A standalone focused run performed earlier in this batch passed 1/1; the condensed execution record did not retain its exact shell flags.
+- The runner-enabled `./scripts/check-local.sh` completed with exit code 0. Its `interactive_demo` suite passed 304/304, including one pass of this test.
+- `cargo +1.95.0 test --locked -p acro-engine --example interactive_demo pointer_focus_waits_for_transition_result_before_replaying_input -- --exact` failed before test discovery because `acro-engine` has no `interactive_demo` example.
+- The corrected package command with the unqualified name and `--exact` exited 0 but ran zero tests (304 filtered out); it is not counted as a test execution.
+- The fully qualified focused command `CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER="$PWD/scripts/macos-gpu-test-runner.sh" CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 cargo +1.95.0 test --locked -p acro-platform-macos --example interactive_demo demo::tests::pointer_focus_waits_for_transition_result_before_replaying_input -- --exact` passed 1/1.
+- The first no-runner full-gate attempt was interrupted after the workspace check and before tests; it did not run this test. No pointer-focus failure occurred in this batch.
+
+These are three actual executions in this batch: the earlier standalone focused pass, the 304/304 suite pass, and the fully qualified 1/1 run. The two unsuccessful filter attempts and the interrupted gate are retained above for audit but did not execute the test. The current handover is [NEXT_AGENT_PLAN.md](NEXT_AGENT_PLAN.md).
