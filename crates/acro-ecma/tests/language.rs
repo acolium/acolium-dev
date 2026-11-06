@@ -6698,6 +6698,22 @@ fn finalization_registry_unregister_compacts_interleaved_tokens() {
 }
 
 #[test]
+fn deeply_bound_calls_preserve_this_and_argument_order() {
+    assert_eq!(
+        text(
+            "function f(...a) { return [this.id, a.length, a[0], a[127], a[128]].join(','); } var b = f; for (let i = 0; i < 128; i++) b = b.bind({ id: i }, i); b(999)"
+        ),
+        "0,129,0,127,999"
+    );
+    assert_eq!(
+        text(
+            "var p = new Proxy(function () {}, { apply(target, thisArg, args) { return [thisArg.id, args[0], args[1], args[2]].join(','); } }); var b = p.bind({ id: 7 }, 1).bind({ id: 8 }, 2); b(3)"
+        ),
+        "7,1,2,3"
+    );
+}
+
+#[test]
 fn native_bound_and_proxy_call_windows_accept_more_than_eight_arguments() {
     assert_eq!(
         text("Math.max(1, 2, 3, 4, 5, 6, 7, 8, 9)"),

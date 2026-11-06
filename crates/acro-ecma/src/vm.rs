@@ -1406,6 +1406,53 @@ impl Vm {
         false
     }
 
+    /// Unwraps nested bound functions without a recursive native frame or repeated
+    /// copying of previously accumulated arguments. The innermost bind controls
+    /// `this`, and its arguments precede those of every later bind.
+    fn call_bound_chain(&mut self, data: u32, args: &[Value]) -> VmResult<Value> {
+        let (mut target, mut bound_this, mut head_args) = self.bound_parts(data)?;
+        let mut total = head_args
+            .len()
+            .checked_add(args.len())
+            .ok_or(Exn::OutOfMemory)?;
+        let mut outer_blocks: Vec<Vec<Value>> = Vec::new();
+        let mut pending_work = 0u64;
+        while let Some(object) = target.as_object() {
+            let Kind::Bound { data } = self.heap.object(object)?.kind else {
+                break;
+            };
+            outer_blocks.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+            outer_blocks.push(head_args);
+            let (next, next_this, next_args) = self.bound_parts(data)?;
+            total = total.checked_add(next_args.len()).ok_or(Exn::OutOfMemory)?;
+            target = next;
+            bound_this = next_this;
+            head_args = next_args;
+            pending_work += 1;
+            if pending_work == 256 {
+                self.charge_native_work(pending_work)?;
+                pending_work = 0;
+            }
+        }
+        if pending_work != 0 {
+            self.charge_native_work(pending_work)?;
+        }
+        if outer_blocks.is_empty() {
+            // Keep the one-bind case allocation-compatible with the prior path.
+            head_args.try_reserve(args.len()).map_err(|_| Exn::OutOfMemory)?;
+            head_args.extend_from_slice(args);
+            return self.call_value(target, bound_this, &head_args);
+        }
+        let mut flattened = Vec::new();
+        flattened.try_reserve_exact(total).map_err(|_| Exn::OutOfMemory)?;
+        flattened.extend_from_slice(&head_args);
+        for block in outer_blocks.iter().rev() {
+            flattened.extend_from_slice(block);
+        }
+        flattened.extend_from_slice(args);
+        self.call_value(target, bound_this, &flattened)
+    }
+
     /// Calls `callee` from native code and runs it to completion.
     pub fn call_value(&mut self, callee: Value, this: Value, args: &[Value]) -> VmResult<Value> {
         if self.native_depth >= self.limits.max_native_depth {
@@ -1458,14 +1505,7 @@ impl Vm {
                 self.native_depth -= 1;
                 result
             }
-            Kind::Bound { data } => {
-                let (target, bound_this, mut bound_args) = self.bound_parts(data)?;
-                bound_args
-                    .try_reserve(args.len())
-                    .map_err(|_| Exn::OutOfMemory)?;
-                bound_args.extend_from_slice(args);
-                self.call_value(target, bound_this, &bound_args)
-            }
+            Kind::Bound { data } => self.call_bound_chain(data, args),
             Kind::Proxy { .. } => crate::proxy::call(self, object, this, args),
             _ => Err(self.throw_error(ErrorKind::Type, "value is not a function")),
         }
