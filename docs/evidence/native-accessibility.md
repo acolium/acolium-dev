@@ -123,3 +123,9 @@ No preview package was rebuilt for this source state. The executable on disk had
 ## Current branch CUA attach attempt — 2026-11-06
 
 At branch HEAD `a5603168b57afe56b3384a0b79071255a6702abf`, the CUA inventory listed `Acrolium Preview` (`dev.acrolium.preview`) as running. No preview bundle was rebuilt for this branch head. `cua.getApp("dev.acrolium.preview")` timed out after 120 seconds and reset the CUA session. No window, screenshot, accessibility tree, or pointer/keyboard interaction was obtained; the running app could not be bound to this source revision. Native acceptance for the current branch therefore remains unverified. Physical-device input, VoiceOver, outbound clipboard, IME/composition, and Windows/Linux acceptance also remain unverified. No benchmark was run and no performance claim is made.
+
+## Current-source CUA attach attempt — 2026-11-06 radio normalization
+
+`./scripts/package-preview-macos.sh` exited 0 at source commit `6bada51c0b8b9f18e3455faeb058d57f275c774c`. It validated `target/AcroliumPreview.app` with bundle ID `dev.acrolium.preview`; the packaged executable SHA-256 was `4aa8490ecf9c02864091da0c43e24cca4797ee78dd5588cad8eed23942f8f477`.
+
+`cua.getState()` listed `Acrolium Preview` as running. `cua.getApp("dev.acrolium.preview")` timed out after 120 seconds and reset the CUA session. No source-bound window, screenshot, accessibility tree, pointer action, or keyboard action was obtained. Current-source native acceptance therefore remains unavailable through this CUA bridge. Physical-device input, VoiceOver, outbound clipboard, IME/composition, and Windows/Linux acceptance also remain unverified. No performance benchmark was run and no performance claim is made.
