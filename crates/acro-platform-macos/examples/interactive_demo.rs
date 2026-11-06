@@ -19967,10 +19967,31 @@ mod demo {
                     ..
                 } if target == checkbox
             ));
+            assert_eq!(application.model.focus_target(), Some(checkbox));
+            assert!(application.owner_focus.has_pending_transition());
+            let focus_restore_deadline = Instant::now() + Duration::from_secs(15);
+            let focus_transition = loop {
+                if let Ok(event) = processed_receiver.try_recv() {
+                    break event;
+                }
+                let remaining = focus_restore_deadline.saturating_duration_since(Instant::now());
+                update_receiver
+                    .recv_timeout(remaining)
+                    .unwrap_or_else(|error| {
+                        panic!(
+                            "worker update did not complete the restored focus transition: {error}; waiting_for_result={}; pending_page_tasks={:?}; error={:?}",
+                            application.owner_focus.is_waiting_for_result(),
+                            application
+                                .pending_page_tasks
+                                .as_ref()
+                                .map(|tasks| tasks.len()),
+                            application.error,
+                        )
+                    });
+                application.consume_page_updates(Some(&TestMeasurer));
+            };
             assert!(matches!(
-                processed_receiver
-                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-                    .expect("focus restoration follows the pointer default"),
+                focus_transition,
                 BrowserTaskEvent::FocusTransition {
                     previous_target: None,
                     next_target: Some(target),
