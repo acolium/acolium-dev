@@ -1078,25 +1078,30 @@ impl Vm {
 
     /// Whether `value` has [[Construct]]: a non-arrow closure, or a native that is a constructor.
     pub(crate) fn is_constructor(&self, value: Value) -> bool {
-        let Some(object) = value.as_object() else {
-            return false;
-        };
-        match self.heap.object(object).map(|record| record.kind) {
-            Ok(Kind::Closure { code, .. }) => self.codes.get(code as usize).is_some_and(|code| {
-                !code.is_arrow && !code.is_generator && !code.is_async && !code.is_method
-            }),
-            Ok(Kind::Native(id)) => crate::builtins::is_constructible_id(id),
-            Ok(Kind::Proxy { target, .. }) => self.is_constructor(Value::object(ObjRef(target))),
-            Ok(Kind::Bound { data }) => {
-                let Ok(record) = self.heap.object(ObjRef(data)).copied() else {
-                    return false;
-                };
-                matches!(
-                    self.heap.element(&record, 0),
-                    Ok(Some(target)) if self.is_constructor(target)
-                )
+        let mut current = value;
+        loop {
+            let Some(object) = current.as_object() else {
+                return false;
+            };
+            match self.heap.object(object).map(|record| record.kind) {
+                Ok(Kind::Closure { code, .. }) => {
+                    return self.codes.get(code as usize).is_some_and(|code| {
+                        !code.is_arrow && !code.is_generator && !code.is_async && !code.is_method
+                    });
+                }
+                Ok(Kind::Native(id)) => return crate::builtins::is_constructible_id(id),
+                Ok(Kind::Proxy { target, .. }) => current = Value::object(ObjRef(target)),
+                Ok(Kind::Bound { data }) => {
+                    let Ok(record) = self.heap.object(ObjRef(data)).copied() else {
+                        return false;
+                    };
+                    let Ok(Some(target)) = self.heap.element(&record, 0) else {
+                        return false;
+                    };
+                    current = target;
+                }
+                _ => return false,
             }
-            _ => false,
         }
     }
 
@@ -2970,6 +2975,53 @@ impl Vm {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deep_proxy_and_bound_classification_avoids_native_recursion() {
+        let mut heap = Heap::new(16 * 1024 * 1024);
+        let realm = crate::builtins::create_realm(&mut heap).expect("realm");
+        let limits = VmLimits {
+            max_stack_values: 128,
+            max_frames: 4,
+            max_native_depth: 4,
+            tick_budget: 1_000,
+            source_bytes: 1_024,
+        };
+        let mut vm = Vm::new(heap, realm, limits);
+        let object_name = vm.heap.intern_str("Object").expect("name");
+        let mut function = vm
+            .get_named_uncached(Value::object(vm.realm.global), object_name)
+            .expect("Object constructor");
+        for _ in 0..2_048 {
+            let target = function.as_object().expect("function object");
+            let proxy = vm
+                .heap
+                .alloc_object(
+                    Value::NULL,
+                    Kind::Proxy {
+                        target: target.0,
+                        handler: vm.realm.object_proto.0,
+                    },
+                )
+                .expect("proxy");
+            function = Value::object(proxy);
+        }
+        assert!(vm.is_callable(function));
+        assert!(vm.is_constructor(function));
+        for _ in 0..512 {
+            let data = crate::builtins::new_array(&mut vm).expect("bound data");
+            crate::builtins::store_element(&mut vm, data, 0, function).expect("target");
+            crate::builtins::store_element(&mut vm, data, 1, Value::UNDEFINED)
+                .expect("bound this");
+            let bound = vm
+                .heap
+                .alloc_object(Value::NULL, Kind::Bound { data: data.0 })
+                .expect("bound function");
+            function = Value::object(bound);
+        }
+        assert!(vm.is_callable(function));
+        assert!(vm.is_constructor(function));
+    }
 
     #[test]
     fn rejected_script_entry_restores_stack() {

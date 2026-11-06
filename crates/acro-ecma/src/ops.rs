@@ -110,16 +110,20 @@ impl Vm {
     }
 
     pub fn is_callable(&self, value: Value) -> bool {
-        let Some(object) = value.as_object() else {
-            return false;
-        };
-        match self.heap.object(object) {
-            Ok(record) => match record.kind {
-                Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. } => true,
-                Kind::Proxy { target, .. } => self.is_callable(Value::object(ObjRef(target))),
-                _ => false,
-            },
-            Err(_) => false,
+        let mut current = value;
+        loop {
+            let Some(object) = current.as_object() else {
+                return false;
+            };
+            match self.heap.object(object).map(|record| record.kind) {
+                Ok(Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. }) => return true,
+                Ok(Kind::Proxy { target, .. }) => {
+                    // Proxy chains can be arbitrarily deep; classification must not
+                    // recurse on the native stack merely to follow their targets.
+                    current = Value::object(ObjRef(target));
+                }
+                _ => return false,
+            }
         }
     }
 
