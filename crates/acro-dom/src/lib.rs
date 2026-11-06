@@ -4704,6 +4704,66 @@ impl Document {
         }
     }
 
+    fn normalize_disconnected_radio_subtree_after_tree_change(
+        &mut self,
+        subtree_root: NodeId,
+        tree_root: NodeId,
+    ) {
+        let mut checked_subtree_radios = Vec::new();
+        let mut current = Some(subtree_root);
+        while let Some(id) = current {
+            if self.input_checkedness(id) == Some(true) && self.radio_group_key(id).is_some() {
+                checked_subtree_radios.push(id);
+            }
+            current = self.next_node_within_subtree(id, subtree_root);
+        }
+        if checked_subtree_radios.is_empty() {
+            return;
+        }
+
+        let mut occupied_groups: HashSet<(RadioGroupScope, Box<str>)> = HashSet::new();
+        let mut current = Some(tree_root);
+        while let Some(id) = current {
+            if id == subtree_root {
+                current = self.next_node_after_subtree(id, tree_root);
+                continue;
+            }
+            if self.input_checkedness(id) == Some(true) {
+                if let Some((group_tree_root, form_owner, name)) = self.radio_group_key(id) {
+                    occupied_groups.insert((
+                        RadioGroupScope {
+                            tree_root: group_tree_root,
+                            form_owner,
+                        },
+                        name.into(),
+                    ));
+                }
+            }
+            current = self.next_node_within_subtree(id, tree_root);
+        }
+
+        for id in checked_subtree_radios {
+            if let Some((group_tree_root, form_owner, name)) = self.radio_group_key(id) {
+                let group = (
+                    RadioGroupScope {
+                        tree_root: group_tree_root,
+                        form_owner,
+                    },
+                    name.into(),
+                );
+                if !occupied_groups.insert(group) {
+                    let state_bytes = self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE);
+                    self.checkedness_states.resize(state_bytes, 0);
+                    set_checkedness_state(
+                        &mut self.checkedness_states,
+                        id.index(),
+                        CHECKEDNESS_DIRTY_UNCHECKED,
+                    );
+                }
+            }
+        }
+    }
+
     fn rebuild_connected_radio_groups(&mut self) {
         if self.radio_index.is_none() {
             return;
@@ -5747,7 +5807,13 @@ impl Document {
         }
 
         let next_revision = self.next_mutation_revision()?;
-        let was_connected = self.tree_root(old_parent) == Some(self.root());
+        let old_tree_root = self
+            .tree_root(child)
+            .expect("a parented node has a tree root");
+        let destination_tree_root = self
+            .tree_root(parent)
+            .expect("the destination parent has a tree root");
+        let was_connected = old_tree_root == self.root();
         let rebuild_radio_groups =
             self.subtree_affects_connected_radio_groups(child, was_connected);
         self.detach_child_links(old_parent, child);
@@ -5761,7 +5827,13 @@ impl Document {
         self.reset_clean_textarea_carets_for_ancestors(Some(parent));
         if rebuild_radio_groups && self.radio_index.is_some() {
             self.rebuild_connected_radio_groups();
-        } else {
+        }
+        if destination_tree_root != self.root() {
+            self.normalize_disconnected_radio_subtree_after_tree_change(
+                child,
+                destination_tree_root,
+            );
+        } else if !rebuild_radio_groups || self.radio_index.is_none() {
             self.normalize_radio_subtree_after_tree_change(child);
         }
         Ok(())
@@ -6732,6 +6804,7 @@ mod tests {
             .unwrap();
         let source = document.create_element("section", vec![]).unwrap();
         let destination = document.create_element("aside", vec![]).unwrap();
+        let detached_destination = document.create_element("detached", vec![]).unwrap();
         let wrapper = document.create_element("div", vec![]).unwrap();
         let first_radio = document
             .create_element(
@@ -6778,6 +6851,14 @@ mod tests {
             document.radio_group_key(second_radio).unwrap().1,
             Some(second_form)
         );
+
+        document
+            .append_child(detached_destination, wrapper)
+            .unwrap();
+        assert_eq!(document.input_checkedness(first_radio), Some(true));
+        assert_eq!(document.input_checkedness(second_radio), Some(false));
+        assert_eq!(document.radio_group_key(first_radio).unwrap().1, None);
+        assert_eq!(document.radio_group_key(second_radio).unwrap().1, None);
 
         let first_textarea = document.create_element("textarea", vec![]).unwrap();
         let second_textarea = document.create_element("textarea", vec![]).unwrap();
