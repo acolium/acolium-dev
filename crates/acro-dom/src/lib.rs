@@ -5449,6 +5449,50 @@ impl Document {
         rebuild_radio_groups
     }
 
+    fn subtree_affects_connected_radio_groups(
+        &self,
+        subtree_root: NodeId,
+        was_connected: bool,
+    ) -> bool {
+        if !was_connected {
+            return false;
+        }
+        let Some(index) = self.radio_index.as_ref() else {
+            return false;
+        };
+        if !index.form_owner_index_valid && !index.explicit_form_radios.is_empty() {
+            return true;
+        }
+
+        let mut current = Some(subtree_root);
+        while let Some(id) = current {
+            if let Some(NodeKind::Element(element)) = self.node(id).map(Node::kind) {
+                if is_radio_input(element)
+                    || (!index.form_owner_references.is_empty()
+                        && element_attribute_value(element, "id")
+                            .is_some_and(|value| index.form_owner_references.contains_key(value)))
+                {
+                    return true;
+                }
+            }
+            current = self.next_node_within_subtree(id, subtree_root);
+        }
+        false
+    }
+
+    fn recompute_subtree_textarea_ancestor_state(&mut self, subtree_root: NodeId) {
+        let mut current = Some(subtree_root);
+        while let Some(id) = current {
+            let has_textarea_ancestor = self.nodes[id.index()].parent.is_some_and(|parent_id| {
+                let parent = &self.nodes[parent_id.index()];
+                parent.has_textarea_ancestor
+                    || matches!(&parent.kind, NodeKind::Element(element) if is_textarea(element))
+            });
+            self.nodes[id.index()].has_textarea_ancestor = has_textarea_ancestor;
+            current = self.next_node_within_subtree(id, subtree_root);
+        }
+    }
+
     /// Detaches a direct child while preserving its node IDs and internal subtree links.
     pub fn remove_child(&mut self, parent: NodeId, child: NodeId) -> Result<(), DomError> {
         if parent.index() >= self.nodes.len() || child.index() >= self.nodes.len() {
@@ -5462,22 +5506,8 @@ impl Document {
         }
         let was_connected = self.tree_root(parent) == Some(self.root());
 
-        let previous = self.nodes[child.index()].previous_sibling;
         let next_revision = self.next_mutation_revision()?;
-        let next_sibling = self.nodes[child.index()].next_sibling;
-        if let Some(previous) = previous {
-            self.nodes[previous.index()].next_sibling = next_sibling;
-        } else {
-            self.nodes[parent.index()].first_child = next_sibling;
-        }
-        if let Some(next_sibling) = next_sibling {
-            self.nodes[next_sibling.index()].previous_sibling = previous;
-        } else {
-            self.nodes[parent.index()].last_child = previous;
-        }
-        self.nodes[child.index()].parent = None;
-        self.nodes[child.index()].previous_sibling = None;
-        self.nodes[child.index()].next_sibling = None;
+        self.detach_child_links(parent, child);
         self.mutation_revision = next_revision;
 
         self.invalidate_textarea_value_revisions_for_ancestors(Some(parent), next_revision);
@@ -5697,19 +5727,56 @@ impl Document {
         if parent == child || matches!(&self.nodes[parent.index()].kind, NodeKind::Text(_)) {
             return Err(DomError::InvalidParent);
         }
-        if self.nodes[child.index()].parent.is_some() || child == self.root() {
+        if child == self.root() {
             return Err(DomError::AlreadyParented);
         }
         if self.would_create_cycle(parent, child) {
             return Err(DomError::InvalidParent);
         }
 
+        let Some(old_parent) = self.nodes[child.index()].parent else {
+            let next_revision = self.next_mutation_revision()?;
+            self.append_child_with_revision(parent, child, next_revision);
+            return Ok(());
+        };
+        if !self.sibling_links_are_consistent(old_parent, child) {
+            return Err(DomError::InvalidParent);
+        }
+        if old_parent == parent && self.nodes[parent.index()].last_child == Some(child) {
+            return Ok(());
+        }
+
         let next_revision = self.next_mutation_revision()?;
-        self.append_child_with_revision(parent, child, next_revision);
+        let was_connected = self.tree_root(old_parent) == Some(self.root());
+        let rebuild_radio_groups =
+            self.subtree_affects_connected_radio_groups(child, was_connected);
+        self.detach_child_links(old_parent, child);
+        self.mutation_revision = next_revision;
+        self.invalidate_textarea_value_revisions_for_ancestors(Some(old_parent), next_revision);
+        self.reset_clean_textarea_carets_for_ancestors(Some(old_parent));
+
+        self.append_child_links(parent, child);
+        self.recompute_subtree_textarea_ancestor_state(child);
+        self.invalidate_textarea_value_revisions_for_ancestors(Some(parent), next_revision);
+        self.reset_clean_textarea_carets_for_ancestors(Some(parent));
+        if rebuild_radio_groups && self.radio_index.is_some() {
+            self.rebuild_connected_radio_groups();
+        } else {
+            self.normalize_radio_subtree_after_tree_change(child);
+        }
         Ok(())
     }
 
     fn append_child_with_revision(&mut self, parent: NodeId, child: NodeId, revision: u64) {
+        self.append_child_links(parent, child);
+        self.mutation_revision = revision;
+        self.update_textarea_ancestor_state_for_subtree(child);
+        self.invalidate_textarea_value_revisions_for_ancestors(Some(parent), revision);
+        self.reset_clean_textarea_carets_for_ancestors(Some(parent));
+        self.normalize_radio_subtree_after_tree_change(child);
+    }
+
+    fn append_child_links(&mut self, parent: NodeId, child: NodeId) {
         let previous_last = self.nodes[parent.index()].last_child;
         self.nodes[child.index()].parent = Some(parent);
         self.nodes[child.index()].previous_sibling = previous_last;
@@ -5720,11 +5787,24 @@ impl Document {
             self.nodes[parent.index()].first_child = Some(child);
         }
         self.nodes[parent.index()].last_child = Some(child);
-        self.mutation_revision = revision;
-        self.update_textarea_ancestor_state_for_subtree(child);
-        self.invalidate_textarea_value_revisions_for_ancestors(Some(parent), revision);
-        self.reset_clean_textarea_carets_for_ancestors(Some(parent));
-        self.normalize_radio_subtree_after_tree_change(child);
+    }
+
+    fn detach_child_links(&mut self, parent: NodeId, child: NodeId) {
+        let previous = self.nodes[child.index()].previous_sibling;
+        let next = self.nodes[child.index()].next_sibling;
+        if let Some(previous) = previous {
+            self.nodes[previous.index()].next_sibling = next;
+        } else {
+            self.nodes[parent.index()].first_child = next;
+        }
+        if let Some(next) = next {
+            self.nodes[next.index()].previous_sibling = previous;
+        } else {
+            self.nodes[parent.index()].last_child = previous;
+        }
+        self.nodes[child.index()].parent = None;
+        self.nodes[child.index()].previous_sibling = None;
+        self.nodes[child.index()].next_sibling = None;
     }
 
     fn detach_all_children_for_replacement(
@@ -6585,6 +6665,196 @@ mod tests {
             vec![a, b]
         );
         assert!(matches!(document.node(b).unwrap().kind(), NodeKind::Text(text) if &**text == "b"));
+    }
+
+    #[test]
+    fn append_moves_attached_subtrees_to_the_destination_end() {
+        let mut document = Document::new();
+        let source = document.create_element("source", vec![]).unwrap();
+        let destination = document.create_element("destination", vec![]).unwrap();
+        let first = document.create_element("first", vec![]).unwrap();
+        let moving = document.create_element("moving", vec![]).unwrap();
+        let source_last = document.create_element("source-last", vec![]).unwrap();
+        let nested = document.create_text("nested").unwrap();
+        let destination_first = document
+            .create_element("destination-first", vec![])
+            .unwrap();
+        document.append_child(document.root(), source).unwrap();
+        document.append_child(document.root(), destination).unwrap();
+        document.append_child(source, first).unwrap();
+        document.append_child(source, moving).unwrap();
+        document.append_child(source, source_last).unwrap();
+        document.append_child(moving, nested).unwrap();
+        document
+            .append_child(destination, destination_first)
+            .unwrap();
+
+        let before_move = document.mutation_revision();
+        document.append_child(destination, moving).unwrap();
+        assert_eq!(document.mutation_revision(), before_move + 1);
+        assert_eq!(
+            document.children(source).collect::<Vec<_>>(),
+            [first, source_last]
+        );
+        assert_eq!(
+            document.children(destination).collect::<Vec<_>>(),
+            [destination_first, moving]
+        );
+        assert_eq!(document.node(moving).unwrap().parent(), Some(destination));
+        assert_eq!(
+            document.node(moving).unwrap().previous_sibling(),
+            Some(destination_first)
+        );
+        assert_eq!(document.node(moving).unwrap().next_sibling(), None);
+        assert_eq!(document.node(nested).unwrap().parent(), Some(moving));
+
+        let before_reorder = document.mutation_revision();
+        document.append_child(source, first).unwrap();
+        assert_eq!(document.mutation_revision(), before_reorder + 1);
+        assert_eq!(
+            document.children(source).collect::<Vec<_>>(),
+            [source_last, first]
+        );
+
+        let before_no_op = document.mutation_revision();
+        document.append_child(source, first).unwrap();
+        assert_eq!(document.mutation_revision(), before_no_op);
+    }
+
+    #[test]
+    fn append_reparent_preserves_connected_radio_groups_and_textarea_ancestry() {
+        let mut document = Document::new();
+        let first_form = document
+            .create_element("form", vec![Attribute::new("id", "first-form")])
+            .unwrap();
+        let second_form = document
+            .create_element("form", vec![Attribute::new("id", "second-form")])
+            .unwrap();
+        let source = document.create_element("section", vec![]).unwrap();
+        let destination = document.create_element("aside", vec![]).unwrap();
+        let wrapper = document.create_element("div", vec![]).unwrap();
+        let first_radio = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("form", "first-form"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        let second_radio = document
+            .create_element(
+                "input",
+                vec![
+                    Attribute::new("type", "radio"),
+                    Attribute::new("name", "choice"),
+                    Attribute::new("form", "second-form"),
+                    Attribute::new("checked", ""),
+                ],
+            )
+            .unwrap();
+        document.append_child(document.root(), first_form).unwrap();
+        document.append_child(document.root(), second_form).unwrap();
+        document.append_child(document.root(), source).unwrap();
+        document.append_child(document.root(), destination).unwrap();
+        document.append_child(wrapper, first_radio).unwrap();
+        document.append_child(wrapper, second_radio).unwrap();
+        document.append_child(source, wrapper).unwrap();
+        document.set_input_checkedness(first_radio, true).unwrap();
+        document.set_input_checkedness(second_radio, true).unwrap();
+        assert_eq!(document.input_checkedness(first_radio), Some(true));
+        assert_eq!(document.input_checkedness(second_radio), Some(true));
+
+        document.append_child(destination, wrapper).unwrap();
+        assert_eq!(document.input_checkedness(first_radio), Some(true));
+        assert_eq!(document.input_checkedness(second_radio), Some(true));
+        assert_eq!(
+            document.radio_group_key(first_radio).unwrap().1,
+            Some(first_form)
+        );
+        assert_eq!(
+            document.radio_group_key(second_radio).unwrap().1,
+            Some(second_form)
+        );
+
+        let first_textarea = document.create_element("textarea", vec![]).unwrap();
+        let second_textarea = document.create_element("textarea", vec![]).unwrap();
+        let outside = document.create_element("div", vec![]).unwrap();
+        let textarea_child = document.create_element("span", vec![]).unwrap();
+        let text = document.create_text("value").unwrap();
+        document
+            .append_child(document.root(), first_textarea)
+            .unwrap();
+        document
+            .append_child(document.root(), second_textarea)
+            .unwrap();
+        document.append_child(document.root(), outside).unwrap();
+        document
+            .append_child(first_textarea, textarea_child)
+            .unwrap();
+        document.append_child(textarea_child, text).unwrap();
+        assert!(document.node(textarea_child).unwrap().has_textarea_ancestor);
+        assert!(document.node(text).unwrap().has_textarea_ancestor);
+
+        document.append_child(outside, textarea_child).unwrap();
+        assert!(!document.node(textarea_child).unwrap().has_textarea_ancestor);
+        assert!(!document.node(text).unwrap().has_textarea_ancestor);
+        document
+            .append_child(second_textarea, textarea_child)
+            .unwrap();
+        assert!(document.node(textarea_child).unwrap().has_textarea_ancestor);
+        assert!(document.node(text).unwrap().has_textarea_ancestor);
+        assert_eq!(
+            document.textarea_value(second_textarea).as_deref(),
+            Some("value")
+        );
+    }
+
+    #[test]
+    fn append_reparent_rejects_cycles_and_revision_exhaustion_atomically() {
+        let mut document = Document::new();
+        let source = document.create_element("source", vec![]).unwrap();
+        let destination = document.create_element("destination", vec![]).unwrap();
+        let moving = document.create_element("moving", vec![]).unwrap();
+        let descendant = document.create_element("descendant", vec![]).unwrap();
+        let source_last = document.create_element("source-last", vec![]).unwrap();
+        document.append_child(document.root(), source).unwrap();
+        document.append_child(document.root(), destination).unwrap();
+        document.append_child(source, moving).unwrap();
+        document.append_child(moving, descendant).unwrap();
+        document.append_child(source, source_last).unwrap();
+
+        let revision = document.mutation_revision();
+        assert_eq!(
+            document.append_child(descendant, moving),
+            Err(DomError::InvalidParent)
+        );
+        assert_eq!(document.mutation_revision(), revision);
+        assert_eq!(document.node(moving).unwrap().parent(), Some(source));
+        assert_eq!(document.node(descendant).unwrap().first_child(), None);
+
+        document.mutation_revision = u64::MAX;
+        assert_eq!(
+            document.append_child(destination, moving),
+            Err(DomError::MutationRevisionExhausted)
+        );
+        assert_eq!(document.node(moving).unwrap().parent(), Some(source));
+        assert_eq!(document.node(moving).unwrap().previous_sibling(), None);
+        assert_eq!(
+            document.node(moving).unwrap().next_sibling(),
+            Some(source_last)
+        );
+        assert_eq!(document.node(source).unwrap().first_child(), Some(moving));
+        assert_eq!(
+            document.node(source).unwrap().last_child(),
+            Some(source_last)
+        );
+        assert_eq!(document.node(destination).unwrap().first_child(), None);
+
+        document.append_child(source, source_last).unwrap();
+        assert_eq!(document.mutation_revision(), u64::MAX);
     }
 
     #[test]

@@ -8449,14 +8449,14 @@ mod tests {
     }
 
     #[test]
-    fn append_child_rejects_text_parents_reparenting_and_stale_generations_atomically() {
+    fn append_child_rejects_text_parents_and_stale_generations_atomically() {
         let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
         runtime
             .bind_document(document_with_status("Ready"))
             .expect("document binds");
         assert_eq!(
             runtime.evaluate(
-                "globalThis.status = document.getElementById('status'); globalThis.detached = document.createTextNode('child'); true"
+                "globalThis.status = document.getElementById('status'); globalThis.detached = document.createTextNode('child'); globalThis.attached = document.createElement('span'); status.appendChild(attached); true"
             ),
             Ok(ScriptValue::Boolean(true))
         );
@@ -8466,26 +8466,12 @@ mod tests {
         assert_throws_named(
             &mut runtime,
             "status.firstChild.appendChild(detached)",
-            "TypeError",
+            "HierarchyRequestError",
         );
         assert_eq!(
             runtime.with_document(|document| document.mutation_revision()),
             Ok(before_text_parent),
             "a rejected text parent leaves the document revision unchanged"
-        );
-
-        assert_eq!(
-            runtime.evaluate("globalThis.attached = document.createElement('span'); status.appendChild(attached) === attached"),
-            Ok(ScriptValue::Boolean(true))
-        );
-        let before_reparent = runtime
-            .with_document(|document| document.mutation_revision())
-            .expect("document remains bound");
-        assert_throws_named(&mut runtime, "status.appendChild(attached)", "TypeError");
-        assert_eq!(
-            runtime.with_document(|document| document.mutation_revision()),
-            Ok(before_reparent),
-            "already-parented nodes are rejected without partial mutation"
         );
 
         runtime
@@ -8503,6 +8489,97 @@ mod tests {
             runtime.with_document(|document| document.mutation_revision()),
             Ok(before_stale_append),
             "a handle from the previous generation cannot mutate the replacement document"
+        );
+    }
+
+    #[test]
+    fn append_child_moves_attached_nodes_and_preserves_wrapper_identity() {
+        let mut runtime = ScriptRuntime::new(ScriptLimits::default()).expect("runtime starts");
+        runtime
+            .bind_document(document_with_query_targets())
+            .expect("document binds");
+        assert_eq!(
+            runtime.evaluate(
+                r###"(() => {
+                  const root = document.querySelector('#main');
+                  globalThis.source = document.createElement('section');
+                  globalThis.destination = document.createElement('aside');
+                  globalThis.before = document.createElement('i');
+                  globalThis.moving = document.createElement('span');
+                  globalThis.after = document.createElement('b');
+                  globalThis.destinationFirst = document.createElement('strong');
+                  globalThis.nested = document.createTextNode('nested');
+                  root.appendChild(source);
+                  root.appendChild(destination);
+                  source.appendChild(before);
+                  source.appendChild(moving);
+                  source.appendChild(after);
+                  moving.appendChild(nested);
+                  destination.appendChild(destinationFirst);
+                  return true;
+                })()"###
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+
+        let before_move = runtime
+            .with_document(|document| document.mutation_revision())
+            .expect("document remains bound");
+        assert_eq!(
+            runtime.evaluate(
+                "destination.appendChild(moving) === moving && source.firstChild === before && before.nextSibling === after && after.nextSibling === null && destination.firstChild === destinationFirst && destinationFirst.nextSibling === moving && moving.parentNode === destination && moving.firstChild === nested"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(before_move + 1),
+            "reparenting advances one mutation revision"
+        );
+
+        let before_cycle = before_move + 1;
+        assert_throws_named(
+            &mut runtime,
+            "moving.appendChild(destination)",
+            "HierarchyRequestError",
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(before_cycle),
+            "a rejected cycle leaves the mutation revision unchanged"
+        );
+        assert_throws_named(
+            &mut runtime,
+            "source.insertBefore(moving, null)",
+            "HierarchyRequestError",
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(before_cycle),
+            "insertBefore retains its detached-node-only limit"
+        );
+
+        let before_reorder = before_move + 1;
+        assert_eq!(
+            runtime.evaluate(
+                "destination.appendChild(destinationFirst) === destinationFirst && destination.firstChild === moving && moving.nextSibling === destinationFirst && destination.lastChild === destinationFirst"
+            ),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(before_reorder + 1),
+            "same-parent append moves the child to the end"
+        );
+
+        assert_eq!(
+            runtime.evaluate("destination.appendChild(destinationFirst) === destinationFirst"),
+            Ok(ScriptValue::Boolean(true))
+        );
+        assert_eq!(
+            runtime.with_document(|document| document.mutation_revision()),
+            Ok(before_reorder + 1),
+            "appending the last child leaves the tree revision unchanged"
         );
     }
 

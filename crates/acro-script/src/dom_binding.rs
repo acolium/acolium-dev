@@ -4918,7 +4918,10 @@ const DOM_BOOTSTRAP: &str = r#"
     } },
     appendChild: { value(child) {
       if (arguments.length === 0) throw new TypeErrorCtor("appendChild requires a node argument");
-      bridge.appendChild(handleFor(this), handleFor(child));
+      const result = bridge.appendChild(handleFor(this), handleFor(child));
+      if (result === 1) {
+        throw namedError("HierarchyRequestError", "The requested insertion would violate the node hierarchy");
+      }
       return child;
     } },
     insertBefore: { value(child, referenceChild) {
@@ -5566,6 +5569,12 @@ pub enum DocumentBindingError {
     GenerationExhausted,
     ListenerRegistryResetFailed,
     Dom(DomError),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AppendChildResult {
+    Appended,
+    HierarchyRequest,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -6604,13 +6613,17 @@ impl DomBinding {
             "appendChild",
             Function::new(
                 ctx.clone(),
-                move |ctx: Ctx<'js>, parent: Object<'js>, child: Object<'js>| {
+                move |ctx: Ctx<'js>, parent: Object<'js>, child: Object<'js>| -> JsResult<i32> {
                     let parent =
                         parse_token(&parent).map_err(|error| throw_binding_error(&ctx, error))?;
                     let child =
                         parse_token(&child).map_err(|error| throw_binding_error(&ctx, error))?;
-                    append_child(&state, parent, child)
-                        .map_err(|error| throw_binding_error(&ctx, error))
+                    let result = append_child(&state, parent, child)
+                        .map_err(|error| throw_binding_error(&ctx, error))?;
+                    Ok(match result {
+                        AppendChildResult::Appended => 0,
+                        AppendChildResult::HierarchyRequest => 1,
+                    })
                 },
             )?,
         )?;
@@ -8376,7 +8389,7 @@ fn append_child(
     state: &Rc<RefCell<BindingState>>,
     parent: NodeHandle,
     child: NodeHandle,
-) -> Result<(), DocumentBindingError> {
+) -> Result<AppendChildResult, DocumentBindingError> {
     if parent.generation != child.generation {
         return Err(DocumentBindingError::StaleHandle);
     }
@@ -8385,10 +8398,14 @@ fn append_child(
     if document.node(child.node_id).is_none() {
         return Err(DocumentBindingError::InvalidNode);
     }
-    let result = document
-        .append_child(parent.node_id, child.node_id)
-        .map_err(DocumentBindingError::Dom);
-    if result.is_ok() {
+    let result = match document.append_child(parent.node_id, child.node_id) {
+        Ok(()) => Ok(AppendChildResult::Appended),
+        Err(DomError::InvalidParent | DomError::AlreadyParented) => {
+            Ok(AppendChildResult::HierarchyRequest)
+        }
+        Err(error) => Err(DocumentBindingError::Dom(error)),
+    };
+    if matches!(result, Ok(AppendChildResult::Appended)) {
         clear_disconnected_selector_targets(&mut state);
     }
     result
@@ -8467,6 +8484,12 @@ fn insert_before(
 
     let result = match reference {
         Some(reference) => document.insert_before(parent.node_id, reference.node_id, child.node_id),
+        None if document
+            .node(child.node_id)
+            .is_some_and(|node| node.parent().is_some()) =>
+        {
+            Err(DomError::AlreadyParented)
+        }
         None => document.append_child(parent.node_id, child.node_id),
     };
     let outcome = match result {
