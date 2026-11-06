@@ -18,6 +18,86 @@ Read this with three things in mind:
   replays the engine commits, so the hashes differ on this branch; the commit messages are the same
   except where the pull request description says otherwise.
 
+## PR #19 RegExp and TypedArray conformance follow-up — 2026-11-07
+
+The reported Test262 gaps motivated a further pass on the existing
+`acro-ecma/engine-2026-11` PR branch. The counts (RegExp 289, TypedArray 68,
+TypedArrayConstructors 32, Function 7) were supplied by the user and have **not**
+been remeasured in this environment. Current sources already implement RegExp
+symbol protocols, `RegExp.escape`, modifier groups, Unicode property escapes,
+and the `v` flag; this pass targeted observable bugs in those implementations.
+
+**Focused commits pushed (in order):**
+
+1. `0365fdf` — `get_method` for `String.prototype.match`, `replace`,
+   `split`, `search`, and `matchAll` now performs [[Get]] on non-nullish
+   *primitive* patterns. A primitive's prototype can provide an own symbol
+   method, and GetMethod must see it.
+2. `29aaf1e` — `TypedArray.from` rejects present, non-callable
+   `Symbol.iterator`, uses the result of one observable property read
+   instead of looking it up twice, and rejects custom constructors returning
+   typed arrays shorter than the requested length. `TypedArray.of` applies
+   the same short-target check.
+3. `65c90b4` — typed-array concrete constructors apply the same
+   GetMethod/one-read rules and use fallible growth for collected iterator
+   values. Typed-array buffer length/offset multiplication and addition
+   are checked before comparing with the buffer size.
+4. `01b53a2` — `TypedArray.prototype.set` streams each source Get,
+   conversion and target write for array-like sources, instead of gathering
+   all source values first. Keep a full temporary snapshot **only** when
+   the source is another typed array, because two views may overlap.
+5. `266da50` — `RegExp.escape` emits UTF-16 escape sequences directly,
+   avoiding a temporary Rust `String` per escaped code point. No escape
+   classes or textual outputs were intentionally changed.
+
+**Validation evidence:** Added Rust integration tests covering primitive
+`@@match`/`@@replace`/`@@split`/`@@search`/`@@matchAll` dispatch,
+typed-array iterator getter call counts and noncallable iterators, custom
+undersized `from`/`of` constructors, typed-array constructor overflow,
+array-like `set` getters observing earlier writes, overlapping views, and
+long `RegExp.escape` inputs. The JavaScript expectations were checked in
+Node 24. `RegExp.escape` classification/output was cross-checked against
+Node for all 65,536 individual UTF-16 code units and selected supplementary
+pairs, with no differences in that comparison. This is *not* evidence that
+Acro compiled or passed its new Rust tests.
+
+**Environment limitations:** `cargo`, `rustc` and `rustfmt` were not
+available; no Acro test suite, Test262 run, QuickJS-NG differential sweep,
+performance benchmark or RSS profile was executed. GitHub branch writes were
+checked before and after pushes. This is a bounded static/conformance pass,
+not an assertion that any category's gap count is now zero.
+
+**Next local-agent plan (continuous, focused commits, no new PR):**
+
+1. First compile and validate this branch: `cargo fmt --all -- --check`,
+   `cargo test -p acro-ecma`, `cargo clippy -p acro-ecma --all-targets
+   -- -D warnings`, then existing differential and Test262 harnesses.
+   Repair *all* resulting failures before treating any change as verified.
+2. Rerun the pinned Test262 categories exactly as originally counted; save a
+   machine-readable pass/fail inventory and classify test failures by root
+   cause, avoiding double-counting shared harness failures or spec/oracle
+   mismatches. Preserve the four typed-array outcomes that appear correct
+   under the spec even when the oracle differs, until independently verified.
+3. Prioritize the 127 reported RegExp generic-receiver protocol gaps:
+   descriptor getter/call order, overrides of `exec`, `flags`, `lastIndex`,
+   constructor/species, proxy traps, throwing getters, zero-length matches,
+   replacement callbacks, and iterator closing. Differential-test the five
+   symbol methods on both real regexes and spoofed ordinary receivers.
+4. Group the 70 modifier-syntax failures by parser stage (`(?ims-ims:...)`,
+   lexical restrictions, nested groups, Unicode modes and flag scope).
+   Audit v-mode property-of-strings (46 failures) against Unicode data,
+   `\q` strings, intersections/subtractions, case-folding and negated sets.
+   Do not invent partial Unicode tables or silently approximate regex results.
+5. Benchmark and profile `RegExp.escape`, long global matches and replace,
+   typed-array `from`/`of` and `set` with side-effecting sources and
+   overlapping views. Verify OOM/interrupt paths, live heap accounting,
+   callbacks that detach or resize buffers, species constructors, and GC
+   forwarding. Compare performance and peak RSS to `4c78af0` as baseline.
+6. Inspect the remaining typed-array prototype/constructor and Function
+   failures separately. Correct spec differences, not merely differences
+   against QuickJS-NG. Make one focused verified commit per concern and
+   update this handover with the actual unresolved findings.
+
 ## PR #19 memory review: nested closures, object/class initialization — 2026-11-06
 
 This follow-up stays on `acro-ecma/engine-2026-11` (the existing PR #19) and
