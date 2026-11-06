@@ -6698,6 +6698,28 @@ fn finalization_registry_unregister_compacts_interleaved_tokens() {
 }
 
 #[test]
+fn transparent_proxy_chains_keep_inner_get_invariants_and_revocation() {
+    assert_eq!(
+        text(
+            "var log = []; var inner = new Proxy({ x: 21 }, { get(target, key, receiver) { log.push(key); return Reflect.get(target, key, receiver); } }); var p = inner; for (let i = 0; i < 64; i++) p = new Proxy(p, {}); [p.x, log.join('|')].join(',')"
+        ),
+        "21,x"
+    );
+    assert_eq!(
+        text(
+            "var target = {}; Object.defineProperty(target, 'x', { value: 5, configurable: false, writable: false }); var p = new Proxy(target, { get() { return 6; } }); for (let i = 0; i < 64; i++) p = new Proxy(p, {}); try { p.x; 'no' } catch (e) { e.name }"
+        ),
+        "TypeError"
+    );
+    assert_eq!(
+        text(
+            "var rev = Proxy.revocable(function () { return 2; }, {}); var p = rev.proxy; for (let i = 0; i < 64; i++) p = new Proxy(p, {}); rev.revoke(); try { p(); 'no' } catch (e) { e.name }"
+        ),
+        "TypeError"
+    );
+}
+
+#[test]
 fn new_through_deep_transparent_proxies_resolves_prototype_without_recursion() {
     assert_eq!(
         text(
