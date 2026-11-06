@@ -7124,6 +7124,7 @@ const MAX_TAB_PLAN_REFINEMENTS: usize = 8;
 const MAX_KEEP_ALL_LOOKAHEAD_NODES: usize = 64;
 const MAX_KEEP_ALL_LOOKAHEAD_BYTES: usize = 512;
 const MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES: usize = 512;
+const MAX_NORMAL_WORD_LOOKAHEAD_BYTES: usize = 1024;
 
 fn grapheme_continues_across_resource_boundary(
     previous_context: &str,
@@ -9869,7 +9870,7 @@ fn following_normal_word_width(
         || current_style.letter_spacing != 0.0
         || current_style.word_spacing != 0.0
         || current_text.is_empty()
-        || current_text.len() > MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES
+        || current_text.len() > MAX_NORMAL_WORD_LOOKAHEAD_BYTES
         || current_text.contains('\u{00ad}')
         || current_text
             .chars()
@@ -10009,7 +10010,7 @@ fn following_normal_word_width(
                     );
                     continue;
                 }
-                let remaining_bytes = MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES.saturating_sub(bytes);
+                let remaining_bytes = MAX_NORMAL_WORD_LOOKAHEAD_BYTES.saturating_sub(bytes);
                 if text.len() > remaining_bytes {
                     return None;
                 }
@@ -17801,7 +17802,7 @@ mod tests {
             }
         }
 
-        let long_tail = "c".repeat(super::MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES * 2);
+        let long_tail = "c".repeat(super::MAX_NORMAL_WORD_LOOKAHEAD_BYTES * 2);
         let html = format!(
             "<div style='width:24px;word-break:normal'>a <span id='first'>c</span><span>{long_tail}</span></div>"
         );
@@ -17859,7 +17860,7 @@ mod tests {
         }
 
         let current_text = format!("a{}c", " ".repeat(500));
-        let future_text = "d".repeat(20);
+        let future_text = "d".repeat(600);
         let html = format!(
             "<div style='word-break:normal'><span id='first'>{current_text}</span><span>{future_text}</span></div>"
         );
@@ -17903,6 +17904,71 @@ mod tests {
         );
 
         assert_eq!(width, None);
+    }
+
+    #[test]
+    fn word_break_normal_520_byte_split_token_matches_joined_geometry() {
+        let long_word = "c".repeat(super::MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES + 8);
+        let rest = &long_word[1..];
+        let joined_text = format!("a {long_word}");
+        let html = format!(
+            "<div id='joined' style='width:24px;word-break:normal'>{joined_text}</div><div id='split' style='width:24px;word-break:normal'>a <span id='first'>c</span><span id='rest'>{rest}</span></div>"
+        );
+        let document = parse(&html).unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let text_node_for = |parent_id: &str, content: &str| {
+            let parent = node_with_id(&document, parent_id);
+            document
+                .node_ids()
+                .find(|&node| {
+                    document.node(node).is_some_and(|node| {
+                        node.parent() == Some(parent)
+                            && matches!(node.kind(), NodeKind::Text(text) if &**text == content)
+                    })
+                })
+                .expect("missing over-cap word-break fixture text")
+        };
+        let joined = [text_node_for("joined", &joined_text)];
+        let split = [
+            text_node_for("split", "a "),
+            text_node_for("first", "c"),
+            text_node_for("rest", rest),
+        ];
+        let placements = |block_id: &str, nodes: &[NodeId]| {
+            let block_y = layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, block_id))
+                .expect("missing over-cap word-break block")
+                .rect
+                .origin
+                .y;
+            nodes
+                .iter()
+                .flat_map(|node| {
+                    layout
+                        .text
+                        .iter()
+                        .filter(|fragment| fragment.node == *node)
+                        .flat_map(|fragment| {
+                            let source = layout.text_sources.source(fragment.source).unwrap();
+                            let start = fragment.range.start as usize;
+                            let end = start + fragment.range.len as usize;
+                            source[start..end]
+                                .chars()
+                                .map(move |character| (character, fragment.rect.origin.y - block_y))
+                        })
+                })
+                .collect::<Vec<_>>()
+        };
+
+        let joined_placements = placements("joined", &joined);
+        let split_placements = placements("split", &split);
+        assert_eq!(joined_placements.len(), joined_text.chars().count() - 1);
+        assert_eq!(split_placements.len(), joined_placements.len());
+        assert_eq!(split_placements.get(1), joined_placements.get(1));
     }
 
     #[test]
