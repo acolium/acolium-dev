@@ -9452,7 +9452,9 @@ fn merge_case_expansion_clusters(
     metrics: &mut Vec<ShapedClusterMetric>,
 ) -> Result<bool, LayoutError> {
     if metrics.is_empty() {
-        return Ok(true);
+        return Ok(text_resources
+            .rendered_source(source)
+            .is_some_and(str::is_empty));
     }
     let Some(mut mapper) = text_resources.range_mapper_for_rendered(source, metrics[0].range.start)
     else {
@@ -11827,7 +11829,8 @@ mod tests {
     };
     use acro_text::{
         FontFaceId, MAX_TEXT_CAPITALIZATION_BYTES_PER_COLLECTION, ShapedClusterMetric, ShapedGlyph,
-        ShapedRun, ShapedText, TextDirection, TextRange, TextResourcesBuilder,
+        ShapedRun, ShapedText, TextCaseOperation, TextDirection, TextRange, TextResourcesBuilder,
+        TextTransformOptions,
     };
     use unicode_bidi::BidiInfo;
     use unicode_segmentation::UnicodeSegmentation;
@@ -17825,6 +17828,12 @@ mod tests {
         let mut resources = TextResourcesBuilder::default();
         let (source, _) = resources.push_lowercase_shared(Arc::from("İ")).unwrap();
 
+        let mut empty_metrics = Vec::new();
+        assert!(
+            !super::merge_case_expansion_clusters(source, &resources, &mut empty_metrics).unwrap()
+        );
+        assert_eq!(resources.fallback_to_source(source).as_deref(), Some("İ"));
+
         for range in [
             TextRange { start: 0, len: 0 },
             TextRange { start: 2, len: 1 },
@@ -17838,6 +17847,25 @@ mod tests {
                 !super::merge_case_expansion_clusters(source, &resources, &mut metrics,).unwrap()
             );
         }
+    }
+
+    #[test]
+    fn empty_shaped_metrics_are_valid_when_the_transformed_source_is_empty() {
+        let mut resources = TextResourcesBuilder::default();
+        let options = TextTransformOptions::new(TextCaseOperation::Lowercase, false, false, false)
+            .with_turkic_case_mapping(true);
+        let (source, rendered) = resources
+            .push_text_transform_shared_with_context_offsets(
+                Arc::from("\u{0307}"),
+                options,
+                acro_text::FinalSigmaContext::default(),
+                &[0],
+            )
+            .unwrap();
+
+        assert_eq!(rendered.as_deref(), Some(""));
+        let mut metrics = Vec::new();
+        assert!(super::merge_case_expansion_clusters(source, &resources, &mut metrics).unwrap());
     }
 
     #[test]
