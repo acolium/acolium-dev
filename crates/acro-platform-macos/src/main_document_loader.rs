@@ -1,4 +1,5 @@
 use std::io;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 
@@ -193,20 +194,23 @@ where
             }
         };
 
-        let result =
-            fetch(request.generation, &request.url, cancellation.clone()).and_then(|response| {
-                if response.generation() != request.generation {
-                    Err(MainDocumentFetchError::ResponseRejected(
-                        MainDocumentResponseError::StaleGeneration,
-                    ))
-                } else if response.url() != &request.url {
-                    Err(MainDocumentFetchError::ResponseRejected(
-                        MainDocumentResponseError::ResponseUrlMismatch,
-                    ))
-                } else {
-                    Ok(response)
-                }
-            });
+        let fetched = catch_unwind(AssertUnwindSafe(|| {
+            fetch(request.generation, &request.url, cancellation.clone())
+        }))
+        .unwrap_or(Err(MainDocumentFetchError::NetworkFailure { code: -1 }));
+        let result = fetched.and_then(|response| {
+            if response.generation() != request.generation {
+                Err(MainDocumentFetchError::ResponseRejected(
+                    MainDocumentResponseError::StaleGeneration,
+                ))
+            } else if response.url() != &request.url {
+                Err(MainDocumentFetchError::ResponseRejected(
+                    MainDocumentResponseError::ResponseUrlMismatch,
+                ))
+            } else {
+                Ok(response)
+            }
+        });
         let should_wake = {
             let mut state = lock_state(&shared);
             let active_matches = state.active.as_ref().is_some_and(|active| {
@@ -484,6 +488,51 @@ mod tests {
                 MainDocumentResponseError::ResponseUrlMismatch
             ))
         );
+    }
+
+    #[test]
+    fn panicking_fetch_reports_failure_and_preserves_worker_for_next_request() {
+        let (first_generation, first_url) = request("https://example.test/panic");
+        let (next_generation, next_url) = request("https://example.test/after-panic");
+        let (wake_tx, wake_rx) = mpsc::sync_channel(2);
+        let loader = MainDocumentLoader::spawn_with_fetch(waker(wake_tx), |generation, url, _| {
+            if url.as_str().ends_with("/panic") {
+                panic!("simulate a failing transport callback");
+            }
+            response(generation, url)
+        })
+        .expect("worker thread starts");
+
+        assert!(loader.submit(first_generation, first_url.clone()));
+        wake_rx
+            .recv_timeout(Duration::from_secs(1))
+            .expect("a panicking request reports its failure");
+        let completion = loader
+            .take_completion()
+            .expect("failed request has a completion");
+        let (generation, url, result) = completion.into_parts();
+        assert_eq!(generation, first_generation);
+        assert_eq!(url, first_url);
+        assert_eq!(
+            result,
+            Err(MainDocumentFetchError::NetworkFailure { code: -1 })
+        );
+
+        assert!(loader.submit(next_generation, next_url.clone()));
+        wake_rx
+            .recv_timeout(Duration::from_secs(1))
+            .expect("the worker handles the next request");
+        let completion = loader
+            .take_completion()
+            .expect("next request has a completion");
+        let (generation, url, result) = completion.into_parts();
+        assert_eq!(generation, next_generation);
+        assert_eq!(url, next_url);
+        assert_eq!(result.expect("next fetch succeeds").url(), &next_url);
+
+        let shared = Arc::clone(&loader.shared);
+        drop(loader);
+        assert!(wait_for_termination(&shared, Duration::from_secs(1)));
     }
 
     #[test]
