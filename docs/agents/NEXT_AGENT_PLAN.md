@@ -2,7 +2,7 @@
 
 ## Repository state
 
-- Branch: `codex/product-readiness-css-js-2026-10-23`; documentation head before this handover: `fb6b14a3d483985344ae0be26139b2baf2d63e5a`; source head: `8a6f8bb1038d3bca838dd03681ea5feb7d09fa0d`.
+- Branch: `codex/product-readiness-css-js-2026-10-23`; source head: `8a6f8bb1038d3bca838dd03681ea5feb7d09fa0d`; exact evidence revision reviewed before this plan refresh: `6748ed043160ffb2e7e09d60095fbc8e20a116b6` (parent of this handover commit).
 - The branch has no configured upstream in `git branch -vv`; no PR lookup was performed. Do not push or open a PR without authorization.
 - Preserve the user-owned `.gitignore` edit, untracked `latest_code_20261030a.zip`, and `reference/`. `.github/workflows/` must remain absent.
 - The superseded handover is preserved verbatim in [the archived snapshot](NEXT_AGENT_PLAN.archive-2026-11-06-before-turkic-lowercase.md). Earlier run history remains in [the archive ledger](NEXT_AGENT_PLAN.archive.md).
@@ -25,7 +25,8 @@ Reconcile all ten third-party static-review items against the current committed 
 - `85bffbd76857a56e8c12c721cffa2194f6487960` — `test: wait for correlated form click result`.
 - `8a6f8bb1038d3bca838dd03681ea5feb7d09fa0d` — `text: support bounded Turkic lowercase context`; exact-SHA review found no actionable findings. The reviewer could not independently regenerate the combining-class table because its pinned extracted input file is absent.
 - `fb6b14a3d483985344ae0be26139b2baf2d63e5a` — `docs: reconcile Turkic text transform handover`; exact-SHA review identified a missing source-bound native evidence record, corrected in this follow-up.
-- This handover and native evidence correction are the documentation commit at the resulting branch tip; obtain its exact ID with `git rev-parse HEAD` after commit.
+- `6748ed043160ffb2e7e09d60095fbc8e20a116b6` — `docs: record current-source preview attach result`; exact-SHA review confirmed its source-bound evidence and found the handover revision field needed an exact OID.
+- This plan refresh is committed as the current branch tip, a child of `6748ed043160ffb2e7e09d60095fbc8e20a116b6`. Its own OID is the containing Git commit and cannot be embedded in its tree.
 
 ## Verification actually performed
 
@@ -57,7 +58,7 @@ Reconcile all ten third-party static-review items against the current committed 
 
 ## Why this agent stopped
 
-The static findings are reconciled against source and tests, and the locale slice is committed and reviewed. The P2 provenance finding on `fb6b14a3` is corrected by this evidence update. Current-source packaging succeeded; native acceptance is blocked by the CUA attachment timeout. Continue with the next bounded CSS/user-interactivity gap while keeping the broad CSS 3.0 / ES2026 readiness goal active.
+The static findings are reconciled against source and tests, and the locale slice is committed and reviewed. The provenance finding on `fb6b14a3` is corrected in `6748ed04`; this plan refresh addresses that review's exact-OID handover request. Current-source packaging succeeded; native acceptance is blocked by the CUA attachment timeout. Continue with the next bounded CSS/user-interactivity gap while keeping the broad CSS 3.0 / ES2026 readiness goal active.
 
 ## Next bounded target
 
