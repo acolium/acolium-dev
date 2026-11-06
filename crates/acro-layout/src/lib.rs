@@ -24,8 +24,8 @@ use acro_text::{
     ShapedText, ShapedTextId, SoftHyphenBreakMode, TextCaseOperation, TextDirection,
     TextLinePlanScratch, TextLineWidths, TextResourceId, TextResources, TextResourcesBuilder,
     TextTransformOptions, TextWrapMode, WordBreakMode, effective_letter_spacing,
-    is_break_spaces_separator, is_keep_all_unit, is_unicode_17_lowercase,
-    is_unicode_17_typographic_letter, is_zero_width_formatting_text,
+    has_soft_wrap_opportunity_at, is_break_spaces_separator, is_keep_all_unit,
+    is_unicode_17_lowercase, is_unicode_17_typographic_letter, is_zero_width_formatting_text,
     plan_text_lines_with_widths_and_css_line_break_and_soft_hyphens,
     unicode_17_canonical_combining_class,
 };
@@ -7041,9 +7041,11 @@ struct LayoutTextScratch {
     segments: Vec<DirectionalTextSegment>,
     word_segment_ranges: Vec<(usize, usize)>,
     pending_segments: Vec<PendingTextSegment>,
-    grapheme_boundary_context: String,
-    grapheme_boundary_probe: String,
+    inline_text_context: String,
+    inline_text_probe: String,
+    inline_text_context_truncated: bool,
     grapheme_boundary_style: Option<GraphemeBoundaryStyle>,
+    word_break_boundary_style: Option<WordBreakBoundaryStyle>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -7059,6 +7061,33 @@ impl GraphemeBoundaryStyle {
             font_size_bits: font_size.to_bits(),
             font_weight,
             italic,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct WordBreakBoundaryStyle {
+    word_break: WordBreak,
+    overflow_wrap: OverflowWrap,
+    white_space: WhiteSpace,
+    line_break_context: LineBreakContext,
+    hyphens: Hyphens,
+}
+
+impl WordBreakBoundaryStyle {
+    fn new(
+        word_break: WordBreak,
+        overflow_wrap: OverflowWrap,
+        white_space: WhiteSpace,
+        line_break_context: LineBreakContext,
+        hyphens: Hyphens,
+    ) -> Self {
+        Self {
+            word_break,
+            overflow_wrap,
+            white_space,
+            line_break_context,
+            hyphens,
         }
     }
 }
@@ -7107,22 +7136,26 @@ fn grapheme_continues_across_resource_boundary(
     !matches!(cursor.is_boundary(probe, chunk_start), Ok(true))
 }
 
-fn update_grapheme_boundary_context(
+fn update_inline_text_context(
     context: &mut String,
     probe: &mut String,
+    context_truncated: &mut bool,
     text: &str,
-    continues_previous: bool,
+    continues_inline_text: bool,
 ) {
-    if !continues_previous {
+    if !continues_inline_text {
         context.clear();
+        *context_truncated = false;
     }
     if text.len() >= MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES {
+        let missing_prior_context = continues_inline_text && !context.is_empty();
         context.clear();
         let mut suffix_start = text.len() - MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES;
         while !text.is_char_boundary(suffix_start) {
             suffix_start += 1;
         }
         context.push_str(&text[suffix_start..]);
+        *context_truncated = suffix_start != 0 || missing_prior_context;
         return;
     }
     context.push_str(text);
@@ -7135,7 +7168,38 @@ fn update_grapheme_boundary_context(
         probe.push_str(&context[suffix_start..]);
         context.clear();
         context.push_str(probe);
+        *context_truncated = true;
     }
+}
+
+fn soft_wrap_opportunity_at_inline_text_boundary(
+    previous_context: &str,
+    current_text: &str,
+    context_truncated: bool,
+    line_break_context: LineBreakContext,
+    suppress_soft_hyphens: bool,
+    probe: &mut String,
+) -> Option<bool> {
+    if context_truncated
+        || previous_context.is_empty()
+        || current_text.is_empty()
+        || previous_context.len().saturating_add(current_text.len())
+            > MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES
+    {
+        return None;
+    }
+    let boundary_offset = previous_context.len();
+    probe.clear();
+    probe.push_str(previous_context);
+    probe.push_str(current_text);
+    Some(has_soft_wrap_opportunity_at(
+        probe,
+        boundary_offset,
+        TextWrapMode::Wrap,
+        WordBreakMode::Normal,
+        line_break_context,
+        suppress_soft_hyphens,
+    ))
 }
 
 fn text_inline_metrics(
@@ -7367,6 +7431,13 @@ fn layout_text(
     }
 
     let grapheme_boundary_style = GraphemeBoundaryStyle::new(font_size, font_weight, italic);
+    let word_break_boundary_style = WordBreakBoundaryStyle::new(
+        word_break,
+        overflow_wrap,
+        white_space,
+        line_break_context,
+        hyphens,
+    );
     let can_track_grapheme_boundary = transform_compatible_grapheme_context
         && ((word_break == WordBreak::BreakAll
             && overflow_wrap == OverflowWrap::Normal
@@ -7377,24 +7448,50 @@ fn layout_text(
         && word_spacing == 0.0
         && letter_spacing == 0.0
         && !full_width_transform;
-    if !text.is_empty() && !can_track_grapheme_boundary {
-        scratch.grapheme_boundary_context.clear();
+    let can_track_word_boundary = transform_compatible_grapheme_context
+        && word_break == WordBreak::Normal
+        && overflow_wrap == OverflowWrap::Normal
+        && white_space == WhiteSpace::Normal
+        && line_break_context.mode != CssLineBreakMode::Anywhere
+        && word_spacing == 0.0
+        && letter_spacing == 0.0
+        && !full_width_transform;
+    let can_track_text_boundaries = can_track_grapheme_boundary || can_track_word_boundary;
+    if !text.is_empty() && !can_track_text_boundaries {
+        scratch.inline_text_context.clear();
+        scratch.inline_text_context_truncated = false;
         scratch.grapheme_boundary_style = None;
+        scratch.word_break_boundary_style = None;
     }
-    let continues_grapheme_from_previous = can_track_grapheme_boundary
+    let continues_inline_text_context = can_track_text_boundaries
         && !text.is_empty()
         && !flow.pending_space
         && !starts_with_collapsible_text(text)
-        && flow.text_boundary_tail.is_some_and(|tail| {
-            same_inline_position(tail.end_x, flow.x)
-                && scratch.grapheme_boundary_style == Some(grapheme_boundary_style)
-        })
+        && flow
+            .inline_text_end_x
+            .is_some_and(|end_x| same_inline_position(end_x, flow.x));
+    let continues_grapheme_from_previous = can_track_grapheme_boundary
+        && continues_inline_text_context
+        && scratch.grapheme_boundary_style == Some(grapheme_boundary_style)
         && grapheme_continues_across_resource_boundary(
-            &scratch.grapheme_boundary_context,
+            &scratch.inline_text_context,
             text,
-            &mut scratch.grapheme_boundary_probe,
+            &mut scratch.inline_text_probe,
         );
-
+    let previous_soft_hyphen_has_no_inserted_glyph =
+        hyphens == Hyphens::Manual && scratch.inline_text_context.ends_with('\u{00ad}');
+    let preserves_unbreakable_word_boundary = can_track_word_boundary
+        && continues_inline_text_context
+        && scratch.word_break_boundary_style == Some(word_break_boundary_style)
+        && !previous_soft_hyphen_has_no_inserted_glyph
+        && soft_wrap_opportunity_at_inline_text_boundary(
+            &scratch.inline_text_context,
+            text,
+            scratch.inline_text_context_truncated,
+            line_break_context,
+            hyphens == Hyphens::None,
+            &mut scratch.inline_text_probe,
+        ) == Some(false);
     let first_boundary_unit = first_letter_spacing_unit(text, &scratch.cluster_metrics, &bidi);
     if preserves_whitespace || flow.pending_space || starts_with_collapsible_text(text) {
         flow.clear_text_boundary_tail();
@@ -7619,6 +7716,7 @@ fn layout_text(
         && starts_midline
         && planned_lines.first().is_some_and(|line| line.overflows)
         && !continues_grapheme_from_previous
+        && !preserves_unbreakable_word_boundary
     {
         flow.break_line(
             fragments,
@@ -7886,6 +7984,9 @@ fn layout_text(
                     || (white_space == WhiteSpace::PreWrap && original_space_before))
                     && !(continues_grapheme_from_previous
                         && line_index == 0
+                        && scratch.words[word_index].0 == 0)
+                    && !(preserves_unbreakable_word_boundary
+                        && line_index == 0
                         && scratch.words[word_index].0 == 0),
                 justify_spaces,
                 justify_characters,
@@ -8050,20 +8151,25 @@ fn layout_text(
     }
     if text.is_empty() {
         // Empty text resources do not break an otherwise adjacent inline text run.
-    } else if can_track_grapheme_boundary
-        && !flow.pending_space
-        && flow.text_boundary_tail.is_some()
-    {
-        update_grapheme_boundary_context(
-            &mut scratch.grapheme_boundary_context,
-            &mut scratch.grapheme_boundary_probe,
+    } else if can_track_text_boundaries && !flow.pending_space {
+        update_inline_text_context(
+            &mut scratch.inline_text_context,
+            &mut scratch.inline_text_probe,
+            &mut scratch.inline_text_context_truncated,
             text,
-            continues_grapheme_from_previous,
+            continues_inline_text_context,
         );
-        scratch.grapheme_boundary_style = Some(grapheme_boundary_style);
+        scratch.grapheme_boundary_style =
+            can_track_grapheme_boundary.then_some(grapheme_boundary_style);
+        scratch.word_break_boundary_style =
+            can_track_word_boundary.then_some(word_break_boundary_style);
+        flow.inline_text_end_x = Some(flow.x);
     } else {
-        scratch.grapheme_boundary_context.clear();
+        scratch.inline_text_context.clear();
+        scratch.inline_text_context_truncated = false;
         scratch.grapheme_boundary_style = None;
+        scratch.word_break_boundary_style = None;
+        flow.inline_text_end_x = None;
     }
     Ok(())
 }
@@ -10050,6 +10156,7 @@ struct Flow {
     pending_space_width: Option<f32>,
     pending_space_justify_allowed: bool,
     text_boundary_tail: Option<TextBoundaryTail>,
+    inline_text_end_x: Option<f32>,
     block_depth: usize,
     pending_block_margin: Option<(usize, MarginStrut)>,
     blocks: Vec<BlockContext>,
@@ -10306,6 +10413,7 @@ fn next_within_subtree(document: &Document, root: NodeId, node_id: NodeId) -> Op
 impl Flow {
     fn clear_text_boundary_tail(&mut self) {
         self.text_boundary_tail = None;
+        self.inline_text_end_x = None;
     }
 
     fn new(width: f32) -> Self {
@@ -10333,6 +10441,7 @@ impl Flow {
             pending_space_width: None,
             pending_space_justify_allowed: false,
             text_boundary_tail: None,
+            inline_text_end_x: None,
             block_depth: 0,
             pending_block_margin: None,
             blocks: Vec::new(),
@@ -17099,6 +17208,207 @@ mod tests {
             ]
         );
         assert_eq!(joined_placements, split_placements);
+    }
+
+    #[test]
+    fn word_break_normal_matches_joined_text_across_inline_text_resources() {
+        let document = parse(
+            "<div id='joined' style='width:16px;word-break:normal'>abcdef</div><div id='split' style='width:16px;word-break:normal'>ab<span id='middle'>cd</span>ef</div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let text_node_for = |parent_id: &str, content: &str| {
+            let parent = node_with_id(&document, parent_id);
+            document
+                .node_ids()
+                .find(|&node| {
+                    document.node(node).is_some_and(|node| {
+                        node.parent() == Some(parent)
+                            && matches!(node.kind(), NodeKind::Text(text) if &**text == content)
+                    })
+                })
+                .expect("missing normal word-break fixture text")
+        };
+        let joined = [text_node_for("joined", "abcdef")];
+        let split = [
+            text_node_for("split", "ab"),
+            text_node_for("middle", "cd"),
+            text_node_for("split", "ef"),
+        ];
+        let placements = |block_id: &str, nodes: &[NodeId]| {
+            let block_y = layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, block_id))
+                .expect("missing normal word-break block")
+                .rect
+                .origin
+                .y;
+            nodes
+                .iter()
+                .flat_map(|node| {
+                    layout
+                        .text
+                        .iter()
+                        .filter(|fragment| fragment.node == *node)
+                        .flat_map(|fragment| {
+                            let source = layout.text_sources.source(fragment.source).unwrap();
+                            let start = fragment.range.start as usize;
+                            let end = start + fragment.range.len as usize;
+                            source[start..end]
+                                .chars()
+                                .map(move |character| (character, fragment.rect.origin.y - block_y))
+                        })
+                })
+                .collect::<Vec<_>>()
+        };
+
+        let joined_placements = placements("joined", &joined);
+        let split_placements = placements("split", &split);
+        assert_eq!(
+            joined_placements,
+            [
+                ('a', 0.0),
+                ('b', 0.0),
+                ('c', 0.0),
+                ('d', 0.0),
+                ('e', 0.0),
+                ('f', 0.0)
+            ]
+        );
+        assert_eq!(joined_placements, split_placements);
+    }
+
+    #[test]
+    fn word_break_normal_keeps_cjk_opportunities_across_inline_text_resources() {
+        let long_tail = "本".repeat(171);
+        let joined_long_text = format!("日本{long_tail}");
+        let split_long_text = format!("本{long_tail}");
+        let html = format!(
+            "<div id='joined-short' style='width:12px;word-break:normal'>日本語</div><div id='split-short' style='width:12px;word-break:normal'>日<span id='short-rest'>本語</span></div><div id='joined-long' style='width:12px;word-break:normal'>{joined_long_text}</div><div id='split-long' style='width:12px;word-break:normal'>日<span id='long-rest'>{split_long_text}</span></div>"
+        );
+        let document = parse(&html).unwrap();
+        let styles = compute_styles(&document);
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(100.0, 4_000.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let text_node_for = |parent_id: &str, content: &str| {
+            let parent = node_with_id(&document, parent_id);
+            document
+                .node_ids()
+                .find(|&node| {
+                    document.node(node).is_some_and(|node| {
+                        node.parent() == Some(parent)
+                            && matches!(node.kind(), NodeKind::Text(text) if &**text == content)
+                    })
+                })
+                .expect("missing CJK word-break fixture text")
+        };
+        let placements = |block_id: &str, nodes: &[NodeId]| {
+            let block_y = layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, block_id))
+                .expect("missing CJK word-break fixture block")
+                .rect
+                .origin
+                .y;
+            nodes
+                .iter()
+                .flat_map(|node| {
+                    layout
+                        .text
+                        .iter()
+                        .filter(|fragment| fragment.node == *node)
+                        .flat_map(|fragment| {
+                            let source = layout.text_sources.source(fragment.source).unwrap();
+                            let start = fragment.range.start as usize;
+                            let end = start + fragment.range.len as usize;
+                            source[start..end]
+                                .chars()
+                                .map(move |character| (character, fragment.rect.origin.y - block_y))
+                        })
+                })
+                .collect::<Vec<_>>()
+        };
+        let joined_short = placements("joined-short", &[text_node_for("joined-short", "日本語")]);
+        let split_short = placements(
+            "split-short",
+            &[
+                text_node_for("split-short", "日"),
+                text_node_for("short-rest", "本語"),
+            ],
+        );
+        let joined_long_placements = placements(
+            "joined-long",
+            &[text_node_for("joined-long", &joined_long_text)],
+        );
+        let split_long_placements = placements(
+            "split-long",
+            &[
+                text_node_for("split-long", "日"),
+                text_node_for("long-rest", &split_long_text),
+            ],
+        );
+
+        assert_eq!(joined_short, [('日', 0.0), ('本', 16.0), ('語', 32.0)]);
+        assert_eq!(joined_short, split_short);
+        assert_eq!(joined_long_placements.first(), Some(&('日', 0.0)));
+        assert_eq!(joined_long_placements.get(1), Some(&('本', 16.0)));
+        let first_difference = joined_long_placements
+            .iter()
+            .zip(&split_long_placements)
+            .position(|(joined, split)| joined != split);
+        assert!(
+            first_difference.is_none()
+                && joined_long_placements.len() == split_long_placements.len(),
+            "long CJK placement differs at {first_difference:?} with lengths {} and {}: joined={:?}, split={:?}",
+            joined_long_placements.len(),
+            split_long_placements.len(),
+            first_difference.map(|index| joined_long_placements[index]),
+            first_difference.map(|index| split_long_placements[index]),
+        );
+    }
+
+    #[test]
+    fn inline_text_boundary_query_abstains_when_context_is_truncated_or_over_cap() {
+        let context = LineBreakContext::default();
+        let mut probe = String::new();
+        assert_eq!(
+            super::soft_wrap_opportunity_at_inline_text_boundary(
+                "ab", "c", false, context, false, &mut probe,
+            ),
+            Some(false),
+        );
+        assert_eq!(
+            super::soft_wrap_opportunity_at_inline_text_boundary(
+                "日", "本", false, context, false, &mut probe,
+            ),
+            Some(true),
+        );
+        assert_eq!(
+            super::soft_wrap_opportunity_at_inline_text_boundary(
+                "日",
+                &"本".repeat(171),
+                false,
+                context,
+                false,
+                &mut probe,
+            ),
+            None,
+        );
+        assert_eq!(
+            super::soft_wrap_opportunity_at_inline_text_boundary(
+                "日", "本", true, context, false, &mut probe,
+            ),
+            None,
+        );
     }
 
     #[test]

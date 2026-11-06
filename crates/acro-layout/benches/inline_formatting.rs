@@ -112,6 +112,54 @@ fn main() {
         median(samples).as_secs_f64() * 1_000_000.0,
     );
 
+    let normal_item = "<span>ab</span><span>cd</span><span>ef</span> ";
+    let normal_source = format!(
+        "<div style='width:320px;word-break:normal'>{}</div>",
+        normal_item.repeat(96)
+    );
+    let normal_document = parse(&normal_source).unwrap();
+    let normal_styles = compute_styles(&normal_document);
+    for _ in 0..2 {
+        black_box(
+            layout_document(
+                &normal_document,
+                &normal_styles,
+                Size::new(320.0, 20_000.0),
+                &measurer,
+            )
+            .unwrap(),
+        );
+    }
+
+    let mut normal_samples = Vec::with_capacity(7);
+    let mut normal_text_fragments = 0;
+    for _ in 0..7 {
+        let started = Instant::now();
+        for _ in 0..iterations {
+            let layout = layout_document(
+                &normal_document,
+                &normal_styles,
+                Size::new(320.0, 20_000.0),
+                &measurer,
+            )
+            .unwrap();
+            normal_text_fragments = layout.text.len();
+            let checksum = layout.text.iter().fold(0_u64, |sum, fragment| {
+                sum.wrapping_add(u64::from(fragment.rect.origin.x.to_bits()))
+                    .wrapping_add(u64::from(fragment.rect.origin.y.to_bits()))
+            });
+            black_box((normal_text_fragments, checksum));
+        }
+        normal_samples.push(started.elapsed() / iterations);
+    }
+    println!("workload,source_bytes,text_fragments,median_microseconds_per_layout");
+    println!(
+        "cross-node-word-break-normal,{},{},{:.3}",
+        normal_source.len(),
+        normal_text_fragments,
+        median(normal_samples).as_secs_f64() * 1_000_000.0,
+    );
+
     let keep_all_item = "<span>ABC 日</span><span>本</span><span>語</span> ";
     let keep_all_source = format!(
         "<div style='width:320px;word-break:keep-all'>{}</div>",
