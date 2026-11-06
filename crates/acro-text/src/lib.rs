@@ -1546,6 +1546,23 @@ pub fn line_break_opportunities(text: &str) -> impl Iterator<Item = LineBreakOpp
     })
 }
 
+/// Return soft-wrap opportunities after applying the supplied CSS text wrapping context.
+pub fn line_break_opportunities_for_css_context(
+    text: &str,
+    wrap_mode: TextWrapMode,
+    word_break_mode: WordBreakMode,
+    line_break_context: LineBreakContext,
+    suppress_soft_hyphens: bool,
+) -> impl Iterator<Item = LineBreakOpportunity> + '_ {
+    line_break_opportunities_for_context_with_soft_hyphen_suppression(
+        text,
+        wrap_mode,
+        word_break_mode,
+        line_break_context,
+        suppress_soft_hyphens,
+    )
+}
+
 /// Returns whether a soft-wrap opportunity exists at `byte_offset` under the supplied CSS text
 /// wrapping context.
 pub fn has_soft_wrap_opportunity_at(
@@ -1559,7 +1576,7 @@ pub fn has_soft_wrap_opportunity_at(
     if byte_offset == 0 || byte_offset >= text.len() {
         return false;
     }
-    line_break_opportunities_for_context_with_soft_hyphen_suppression(
+    line_break_opportunities_for_css_context(
         text,
         wrap_mode,
         word_break_mode,
@@ -3762,12 +3779,12 @@ mod tests {
         TextWrapMode, WordBreakMode, apply_shaped_letter_spacing, full_width_mapping,
         has_soft_wrap_opportunity_at, is_break_spaces_separator, is_keep_all_unit,
         keep_all_fallback_opportunities, line_break_opportunities,
-        line_break_opportunities_for_context, line_break_opportunities_for_mode,
-        line_break_opportunities_for_modes, lowercase_mapping, plan_text_lines,
-        plan_text_lines_with_edge_widths, plan_text_lines_with_edge_widths_and_modes,
-        plan_text_lines_with_edge_widths_and_wrap_mode, plan_text_lines_with_first_line_width,
-        plan_text_lines_with_letter_spacing, plan_text_lines_with_scratch,
-        plan_text_lines_with_widths_and_css_line_break,
+        line_break_opportunities_for_context, line_break_opportunities_for_css_context,
+        line_break_opportunities_for_mode, line_break_opportunities_for_modes, lowercase_mapping,
+        plan_text_lines, plan_text_lines_with_edge_widths,
+        plan_text_lines_with_edge_widths_and_modes, plan_text_lines_with_edge_widths_and_wrap_mode,
+        plan_text_lines_with_first_line_width, plan_text_lines_with_letter_spacing,
+        plan_text_lines_with_scratch, plan_text_lines_with_widths_and_css_line_break,
         plan_text_lines_with_widths_and_css_line_break_and_soft_hyphens,
         plan_text_lines_with_widths_and_line_break_mode, plan_text_lines_with_widths_and_modes,
     };
@@ -5106,6 +5123,35 @@ mod tests {
             context,
             true,
         ));
+    }
+
+    #[test]
+    fn css_line_break_opportunity_iterator_applies_wrap_context() {
+        let context = LineBreakContext::default();
+        assert!(
+            line_break_opportunities_for_css_context(
+                "日本",
+                TextWrapMode::Wrap,
+                WordBreakMode::Normal,
+                context,
+                false,
+            )
+            .any(|opportunity| {
+                opportunity.byte_offset == "日".len() && opportunity.kind == LineBreakKind::Allowed
+            })
+        );
+        assert!(
+            !line_break_opportunities_for_css_context(
+                "日本",
+                TextWrapMode::Wrap,
+                WordBreakMode::KeepAll,
+                context,
+                false,
+            )
+            .any(|opportunity| {
+                opportunity.byte_offset == "日".len() && opportunity.kind == LineBreakKind::Allowed
+            })
+        );
     }
 
     #[test]

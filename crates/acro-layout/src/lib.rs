@@ -18,7 +18,7 @@ use acro_style::{
 };
 use acro_text::{
     CssLineBreakMode, FinalSigmaContext, FinalSigmaContextScanner, LetterSpacingMetric,
-    LineBreakContext, LineBreakPlanError, LineBreakWritingSystem,
+    LineBreakContext, LineBreakKind, LineBreakPlanError, LineBreakWritingSystem,
     MAX_RENDERED_TEXT_BYTES_PER_COLLECTION, MAX_TEXT_CAPITALIZATION_BYTES_PER_COLLECTION,
     MAX_TEXT_TRANSFORM_CONTEXT_BYTES_PER_COLLECTION, PlannedTextLine, ShapedClusterMetric,
     ShapedText, ShapedTextId, SoftHyphenBreakMode, TextCaseOperation, TextDirection,
@@ -26,6 +26,7 @@ use acro_text::{
     TextTransformOptions, TextWrapMode, WordBreakMode, effective_letter_spacing,
     has_soft_wrap_opportunity_at, is_break_spaces_separator, is_keep_all_unit,
     is_unicode_17_lowercase, is_unicode_17_typographic_letter, is_zero_width_formatting_text,
+    line_break_opportunities_for_css_context,
     plan_text_lines_with_widths_and_css_line_break_and_soft_hyphens,
     unicode_17_canonical_combining_class,
 };
@@ -3498,6 +3499,9 @@ fn layout_document_with_tab_refinement_limit(
                         } else {
                             0.0
                         };
+                        let line_break_context =
+                            line_break_context_for_node(styles, node_id, style);
+                        let hyphens = styles.hyphens(node_id);
                         let following_keep_all_width = if rendered_text.is_none()
                             && case == TextCaseOperation::None
                             && !text_transform.has_capitalize()
@@ -3513,6 +3517,43 @@ fn layout_document_with_tab_refinement_limit(
                         {
                             following_keep_all_inline_width(
                                 document, styles, viewport, node_id, style, measurer,
+                            )
+                        } else {
+                            None
+                        };
+                        let following_normal_word_width = if rendered_text.is_none()
+                            && case == TextCaseOperation::None
+                            && !text_transform.has_capitalize()
+                            && !full_width_transform
+                            && !full_size_kana_transform
+                            && style.word_break == WordBreak::Normal
+                            && style.line_break != LineBreak::Anywhere
+                            && style.overflow_wrap == OverflowWrap::Normal
+                            && style.white_space == WhiteSpace::Normal
+                            && style.letter_spacing == 0.0
+                            && style.word_spacing == 0.0
+                            && closing_edge_width == 0.0
+                        {
+                            following_normal_word_width(
+                                NormalWordLookahead {
+                                    document,
+                                    styles,
+                                    viewport,
+                                    current_node: node_id,
+                                    current_style: style,
+                                    current_text: text,
+                                    line_break_context,
+                                    hyphens,
+                                    pending_space: flow.pending_space,
+                                    previous_context: &text_scratch.inline_text_context,
+                                    previous_context_truncated: text_scratch
+                                        .inline_text_context_truncated,
+                                    previous_style: text_scratch.word_break_boundary_style,
+                                    previous_end_x: flow.inline_text_end_x,
+                                    current_x: flow.x,
+                                },
+                                measurer,
+                                &mut text_scratch.inline_text_probe,
                             )
                         } else {
                             None
@@ -3539,23 +3580,9 @@ fn layout_document_with_tab_refinement_limit(
                             style.tab_size,
                             style.overflow_wrap,
                             style.word_break,
-                            LineBreakContext {
-                                mode: match style.line_break {
-                                    LineBreak::Auto => CssLineBreakMode::Auto,
-                                    LineBreak::Loose => CssLineBreakMode::Loose,
-                                    LineBreak::Normal => CssLineBreakMode::Normal,
-                                    LineBreak::Strict => CssLineBreakMode::Strict,
-                                    LineBreak::Anywhere => CssLineBreakMode::Anywhere,
-                                },
-                                writing_system: if styles.has_cjk_line_break_writing_system(node_id)
-                                {
-                                    LineBreakWritingSystem::ChineseOrJapanese
-                                } else {
-                                    LineBreakWritingSystem::Unknown
-                                },
-                            },
+                            line_break_context,
                             styles.text_justify(node_id),
-                            styles.hyphens(node_id),
+                            hyphens,
                             link_target.as_ref(),
                             measurer,
                             &mut text_sources,
@@ -3566,6 +3593,7 @@ fn layout_document_with_tab_refinement_limit(
                             &mut text_scratch,
                             transform_compatible_grapheme_context,
                             following_keep_all_width.unwrap_or(0.0),
+                            following_normal_word_width.unwrap_or(0.0),
                             closing_edge_width,
                             tab_plan_refinement_limit,
                         )?;
@@ -7279,6 +7307,7 @@ fn layout_text(
     scratch: &mut LayoutTextScratch,
     transform_compatible_grapheme_context: bool,
     following_keep_all_width: f32,
+    following_normal_word_width: f32,
     closing_edge_width: f32,
     tab_plan_refinement_limit: usize,
 ) -> Result<(), LayoutError> {
@@ -7425,6 +7454,7 @@ fn layout_text(
             scratch,
             transform_compatible_grapheme_context,
             following_keep_all_width,
+            following_normal_word_width,
             closing_edge_width,
             tab_plan_refinement_limit,
         );
@@ -7570,6 +7600,22 @@ fn layout_text(
             &scratch.planner_text,
             following_keep_all_width,
             available_width,
+            &mut scratch.cluster_metrics,
+        );
+    }
+    if word_break == WordBreak::Normal
+        && overflow_wrap == OverflowWrap::Normal
+        && white_space == WhiteSpace::Normal
+        && word_spacing == 0.0
+        && letter_spacing == 0.0
+        && !full_width_transform
+        && closing_edge_width == 0.0
+    {
+        extend_normal_word_planner_edge(
+            &scratch.planner_text,
+            following_normal_word_width,
+            line_break_context,
+            hyphens == Hyphens::None,
             &mut scratch.cluster_metrics,
         );
     }
@@ -9733,6 +9779,27 @@ fn next_inline_flow_node(
     None
 }
 
+fn line_break_context_for_node(
+    styles: &StyleTree,
+    node_id: NodeId,
+    style: ComputedStyle,
+) -> LineBreakContext {
+    LineBreakContext {
+        mode: match style.line_break {
+            LineBreak::Auto => CssLineBreakMode::Auto,
+            LineBreak::Loose => CssLineBreakMode::Loose,
+            LineBreak::Normal => CssLineBreakMode::Normal,
+            LineBreak::Strict => CssLineBreakMode::Strict,
+            LineBreak::Anywhere => CssLineBreakMode::Anywhere,
+        },
+        writing_system: if styles.has_cjk_line_break_writing_system(node_id) {
+            LineBreakWritingSystem::ChineseOrJapanese
+        } else {
+            LineBreakWritingSystem::Unknown
+        },
+    }
+}
+
 fn is_keep_all_atomic_inline_tag(tag_name: &str) -> bool {
     [
         "br", "img", "input", "textarea", "select", "button", "iframe", "video", "audio", "canvas",
@@ -9740,6 +9807,273 @@ fn is_keep_all_atomic_inline_tag(tag_name: &str) -> bool {
     ]
     .iter()
     .any(|candidate| tag_name.eq_ignore_ascii_case(candidate))
+}
+
+struct NormalWordLookahead<'a> {
+    document: &'a Document,
+    styles: &'a StyleTree,
+    viewport: Size,
+    current_node: NodeId,
+    current_style: ComputedStyle,
+    current_text: &'a str,
+    line_break_context: LineBreakContext,
+    hyphens: Hyphens,
+    pending_space: bool,
+    previous_context: &'a str,
+    previous_context_truncated: bool,
+    previous_style: Option<WordBreakBoundaryStyle>,
+    previous_end_x: Option<f32>,
+    current_x: f32,
+}
+
+fn following_normal_word_width(
+    input: NormalWordLookahead<'_>,
+    measurer: &dyn TextMeasurer,
+    probe: &mut String,
+) -> Option<f32> {
+    let NormalWordLookahead {
+        document,
+        styles,
+        viewport,
+        current_node,
+        current_style,
+        current_text,
+        line_break_context,
+        hyphens,
+        pending_space,
+        previous_context,
+        previous_context_truncated,
+        previous_style,
+        previous_end_x,
+        current_x,
+    } = input;
+    if current_style.word_break != WordBreak::Normal
+        || current_style.overflow_wrap != OverflowWrap::Normal
+        || current_style.white_space != WhiteSpace::Normal
+        || current_style.line_break == LineBreak::Anywhere
+        || current_style.letter_spacing != 0.0
+        || current_style.word_spacing != 0.0
+        || current_text.is_empty()
+        || current_text.len() > MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES
+        || current_text.contains('\u{00ad}')
+        || current_text
+            .chars()
+            .last()
+            .is_some_and(is_collapsible_whitespace)
+    {
+        return None;
+    }
+
+    let current_boundary_style = WordBreakBoundaryStyle::new(
+        current_style.word_break,
+        current_style.overflow_wrap,
+        current_style.white_space,
+        line_break_context,
+        hyphens,
+    );
+    let current_is_ascii_word = current_text
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric());
+    let continues_previous = !pending_space
+        && !starts_with_collapsible_text(current_text)
+        && previous_end_x.is_some_and(|end_x| same_inline_position(end_x, current_x));
+    let previous_ascii_word_continues = current_is_ascii_word
+        && previous_context
+            .as_bytes()
+            .last()
+            .is_some_and(u8::is_ascii_alphanumeric);
+    let previous_boundary_is_soft_break = continues_previous
+        && !previous_ascii_word_continues
+        && previous_style == Some(current_boundary_style)
+        && soft_wrap_opportunity_at_inline_text_boundary(
+            previous_context,
+            current_text,
+            previous_context_truncated,
+            line_break_context,
+            hyphens == Hyphens::None,
+            probe,
+        ) == Some(true);
+    if current_is_ascii_word
+        && !pending_space
+        && (!continues_previous || previous_ascii_word_continues)
+    {
+        return None;
+    }
+
+    normalize_planner_whitespace(current_text, WhiteSpace::Normal, probe);
+    let mut trailing_word_start = 0;
+    let mut has_soft_break_at_end = false;
+    if !current_is_ascii_word {
+        for opportunity in line_break_opportunities_for_css_context(
+            probe,
+            TextWrapMode::Wrap,
+            WordBreakMode::Normal,
+            line_break_context,
+            hyphens == Hyphens::None,
+        ) {
+            if opportunity.kind != LineBreakKind::Allowed {
+                continue;
+            }
+            if opportunity.byte_offset == probe.len() {
+                has_soft_break_at_end = true;
+            } else if opportunity.byte_offset < probe.len() {
+                trailing_word_start = opportunity.byte_offset;
+            }
+        }
+    }
+    if has_soft_break_at_end {
+        return None;
+    }
+    if trailing_word_start == 0 && !pending_space && !previous_boundary_is_soft_break {
+        return None;
+    }
+    probe.drain(..trailing_word_start);
+    if probe.is_empty() {
+        return None;
+    }
+
+    let mut width = 0.0_f32;
+    let mut bytes = probe.len();
+    let mut nodes = 0usize;
+    let mut ascii_word_context = current_is_ascii_word;
+    let mut candidate = next_inline_flow_node(document, styles, viewport, current_node);
+    while let Some(node_id) = candidate {
+        nodes = nodes.saturating_add(1);
+        if nodes > MAX_KEEP_ALL_LOOKAHEAD_NODES {
+            return None;
+        }
+        let node = document.node(node_id)?;
+        let style = style_for_viewport(styles, node_id, viewport);
+        if style.display == Display::None
+            || matches!(style.position, Position::Absolute | Position::Fixed)
+        {
+            candidate = next_inline_flow_node(document, styles, viewport, node_id);
+            continue;
+        }
+        match node.kind() {
+            NodeKind::Text(text) => {
+                let future_line_break_context = line_break_context_for_node(styles, node_id, style);
+                if style.word_break != current_style.word_break
+                    || style.overflow_wrap != current_style.overflow_wrap
+                    || style.white_space != current_style.white_space
+                    || future_line_break_context != line_break_context
+                    || style.letter_spacing != 0.0
+                    || style.word_spacing != 0.0
+                    || styles.hyphens(node_id) != hyphens
+                {
+                    return None;
+                }
+                let transform = styles.text_transform_components(node_id);
+                if transform.case() != acro_style::TextTransformCase::None
+                    || transform.has_capitalize()
+                    || transform.has_full_width()
+                    || transform.has_full_size_kana()
+                    || text.contains('\u{00ad}')
+                {
+                    return None;
+                }
+                if text.is_empty() {
+                    candidate = next_inline_flow_node(document, styles, viewport, node_id);
+                    continue;
+                }
+                if starts_with_collapsible_text(text) {
+                    return (width > 0.0).then_some(width);
+                }
+                bytes = bytes.saturating_add(text.len());
+                if bytes > MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES {
+                    return None;
+                }
+                let boundary = probe.len();
+                let future_is_ascii_word = text.bytes().all(|byte| byte.is_ascii_alphanumeric());
+                probe.extend(text.chars().map(|character| {
+                    if is_collapsible_whitespace(character) {
+                        ' '
+                    } else {
+                        character
+                    }
+                }));
+                if ascii_word_context && future_is_ascii_word {
+                    let size = measurer.measure_styled(
+                        text,
+                        style.font_size,
+                        style.font_weight,
+                        style.italic,
+                    );
+                    if !size.width.is_finite() || size.width < 0.0 {
+                        return None;
+                    }
+                    width += size.width;
+                    if !width.is_finite() {
+                        return None;
+                    }
+                    candidate = next_inline_flow_node(document, styles, viewport, node_id);
+                    continue;
+                }
+                ascii_word_context = false;
+                let opportunity = line_break_opportunities_for_css_context(
+                    probe,
+                    TextWrapMode::Wrap,
+                    WordBreakMode::Normal,
+                    line_break_context,
+                    hyphens == Hyphens::None,
+                )
+                .find(|opportunity| {
+                    opportunity.kind == LineBreakKind::Allowed
+                        && opportunity.byte_offset >= boundary
+                });
+                if let Some(opportunity) = opportunity {
+                    if opportunity.byte_offset == boundary {
+                        return (width > 0.0).then_some(width);
+                    }
+                    let segment = probe[boundary..opportunity.byte_offset].trim_end_matches(' ');
+                    let size = measurer.measure_styled(
+                        segment,
+                        style.font_size,
+                        style.font_weight,
+                        style.italic,
+                    );
+                    if !size.width.is_finite() || size.width < 0.0 {
+                        return None;
+                    }
+                    width += size.width;
+                    return width
+                        .is_finite()
+                        .then_some(width)
+                        .filter(|width| *width > 0.0);
+                }
+
+                let size = measurer.measure_styled(
+                    &probe[boundary..],
+                    style.font_size,
+                    style.font_weight,
+                    style.italic,
+                );
+                if !size.width.is_finite() || size.width < 0.0 {
+                    return None;
+                }
+                width += size.width;
+                if !width.is_finite() {
+                    return None;
+                }
+                candidate = next_inline_flow_node(document, styles, viewport, node_id);
+            }
+            NodeKind::Element(element) => {
+                if style.display != Display::Inline
+                    || style.position != Position::Static
+                    || inline_style_affects_layout(style)
+                    || style.outline.is_painted()
+                    || is_keep_all_atomic_inline_tag(&element.tag_name)
+                {
+                    return None;
+                }
+                candidate = node
+                    .first_child()
+                    .or_else(|| next_inline_flow_node(document, styles, viewport, node_id));
+            }
+            NodeKind::Document => return None,
+        }
+    }
+    (width > 0.0).then_some(width)
 }
 
 fn following_keep_all_inline_width(
@@ -9886,6 +10220,56 @@ fn extend_keep_all_planner_edge(
         return;
     }
     last.advance += future_width;
+}
+
+fn extend_normal_word_planner_edge(
+    text: &str,
+    future_width: f32,
+    line_break_context: LineBreakContext,
+    suppress_soft_hyphens: bool,
+    metrics: &mut [ShapedClusterMetric],
+) {
+    if !future_width.is_finite()
+        || future_width <= 0.0
+        || text.is_empty()
+        || text.len() > MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES
+    {
+        return;
+    }
+    let mut suffix_start = 0;
+    for opportunity in line_break_opportunities_for_css_context(
+        text,
+        TextWrapMode::Wrap,
+        WordBreakMode::Normal,
+        line_break_context,
+        suppress_soft_hyphens,
+    ) {
+        if opportunity.kind == LineBreakKind::Allowed && opportunity.byte_offset < text.len() {
+            suffix_start = opportunity.byte_offset;
+        }
+    }
+    if suffix_start == text.len() {
+        return;
+    }
+    for metric in metrics.iter() {
+        let start = metric.range.start as usize;
+        let end = start.saturating_add(metric.range.len as usize);
+        if end <= suffix_start {
+            continue;
+        }
+        if start < suffix_start {
+            return;
+        }
+    }
+    let Some(last) = metrics.last_mut() else {
+        return;
+    };
+    let last_end = (last.range.start as usize).saturating_add(last.range.len as usize);
+    let extended_advance = last.advance + future_width;
+    // Include the compatible tail before planning this fragment's line placement.
+    if last_end == text.len() && extended_advance.is_finite() {
+        last.advance = extended_advance;
+    }
 }
 
 fn planned_line_contains(line: PlannedTextLine, range: TextRange) -> bool {
@@ -17279,6 +17663,77 @@ mod tests {
             ]
         );
         assert_eq!(joined_placements, split_placements);
+    }
+
+    #[test]
+    fn word_break_normal_moves_a_split_token_before_its_first_fragment() {
+        let document = parse(
+            "<div id='joined' style='width:24px;word-break:normal'>a cdef</div><div id='split' style='width:24px;word-break:normal'>a <span id='first'>c</span><span id='rest'>def</span></div>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
+        let text_node_for = |parent_id: &str, content: &str| {
+            let parent = node_with_id(&document, parent_id);
+            document
+                .node_ids()
+                .find(|&node| {
+                    document.node(node).is_some_and(|node| {
+                        node.parent() == Some(parent)
+                            && matches!(node.kind(), NodeKind::Text(text) if &**text == content)
+                    })
+                })
+                .expect("missing prefixed normal word-break fixture text")
+        };
+        let placements = |block_id: &str, nodes: &[NodeId]| {
+            let block_y = layout
+                .boxes
+                .iter()
+                .find(|fragment| fragment.node == node_with_id(&document, block_id))
+                .expect("missing prefixed normal word-break fixture block")
+                .rect
+                .origin
+                .y;
+            nodes
+                .iter()
+                .flat_map(|node| {
+                    layout
+                        .text
+                        .iter()
+                        .filter(|fragment| fragment.node == *node)
+                        .flat_map(|fragment| {
+                            let source = layout.text_sources.source(fragment.source).unwrap();
+                            let start = fragment.range.start as usize;
+                            let end = start + fragment.range.len as usize;
+                            source[start..end]
+                                .chars()
+                                .map(move |character| (character, fragment.rect.origin.y - block_y))
+                        })
+                })
+                .collect::<Vec<_>>()
+        };
+        let joined = placements("joined", &[text_node_for("joined", "a cdef")]);
+        let split = placements(
+            "split",
+            &[
+                text_node_for("split", "a "),
+                text_node_for("first", "c"),
+                text_node_for("rest", "def"),
+            ],
+        );
+
+        assert_eq!(
+            joined,
+            [
+                ('a', 0.0),
+                ('c', 16.0),
+                ('d', 16.0),
+                ('e', 16.0),
+                ('f', 16.0)
+            ]
+        );
+        assert_eq!(joined, split);
     }
 
     #[test]
