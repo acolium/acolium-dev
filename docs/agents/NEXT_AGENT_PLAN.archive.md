@@ -3904,3 +3904,17 @@ Test: `pointer_focus_waits_for_transition_result_before_replaying_input`.
 - These are all four actual executions of the pointer-focus test in this batch. It passed in each. The failed implicit-Enter run is separately covered by the exact-result wait fix in `85bffbd76857a56e8c12c721cffa2194f6487960`; the zero-test command and locale benchmark did not execute the pointer-focus test.
 
 The current source handover is [NEXT_AGENT_PLAN.md](NEXT_AGENT_PLAN.md). The superseded pre-locale handover is [archived separately](NEXT_AGENT_PLAN.archive-2026-11-06-before-turkic-lowercase.md).
+
+## Focus test rerun continuation: 2026-11-06 deferred-input queue extraction
+
+Test: `pointer_focus_waits_for_transition_result_before_replaying_input`.
+
+- One initial full `interactive_demo` invocation yielded after 30 seconds. Its tool wrapper did not retain the nested command session ID or final exit status, and the captured test list ended before the pointer-focus test. This invocation is not counted as a pass; whether the test later ran is unknown.
+- The direct focused command `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 cargo +1.95.0 test --locked -p acro-platform-macos --example interactive_demo pointer_focus_waits_for_transition_result_before_replaying_input -- --nocapture` passed 1/1.
+- A captured standalone `interactive_demo` run passed 304/304. The pointer-focus test was one of those tests.
+- Full-gate attempt 1 stopped while compiling the example tests because four setup calls ignored the new queue's `must_use` enqueue result. It did not run the `interactive_demo` suite, so it did not run the pointer-focus test.
+- After asserting those enqueue results, a second captured standalone `interactive_demo` run passed 304/304, including the pointer-focus test.
+- Full-gate attempt 2 ran `interactive_demo` 304/304 and `native_render` 2/2, including the pointer-focus test, then failed strict Clippy on `manual_is_multiple_of` in the new test helper.
+- Full-gate attempt 3 passed: workspace all-target check, unit and doc tests, `interactive_demo` 304/304, `native_render` 2/2, and strict Clippy. The pointer-focus test ran and passed once in that suite.
+
+Thus, four completed example-suite runs and one direct focused run in this batch observed the pointer-focus test pass. The initial yielded invocation remains uncounted with its test outcome unknown. Earlier runs are recorded in the preceding ledger sections.

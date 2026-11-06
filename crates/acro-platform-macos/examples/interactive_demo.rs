@@ -45,10 +45,10 @@ mod demo {
         ApplicationHandler, CursorStyle, KeyboardKey, PlatformEvent, PointerButton, SurfaceMetrics,
     };
     use acro_platform_macos::{
-        ImageLoadCompletion, ImageLoadRequest, ImageLoader, MacApplication, MacPointerSample,
-        MacWindow, MacWindowHandler, MainDocumentFetchError, MainDocumentLoadCompletion,
-        MainDocumentLoader, OwnerFocusQueue, PasteTargetToken, StylesheetLoadCompletion,
-        StylesheetLoadRequest, StylesheetLoader,
+        DeferredInputEventQueue, ImageLoadCompletion, ImageLoadRequest, ImageLoader,
+        MacApplication, MacPointerSample, MacWindow, MacWindowHandler, MainDocumentFetchError,
+        MainDocumentLoadCompletion, MainDocumentLoader, OwnerFocusQueue, PasteTargetToken,
+        StylesheetLoadCompletion, StylesheetLoadRequest, StylesheetLoader,
     };
     use acro_scene::{
         OverlayRect, Scene, SceneBlockScrollPort, SceneGeneration, SceneHit, ScrollbarOverlayRect,
@@ -109,12 +109,6 @@ mod demo {
     const SCROLLBAR_THIN_THICKNESS: f32 = 6.0;
     const SCROLLBAR_MINIMUM_THUMB: f32 = 20.0;
     const PENDING_DEFAULT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
-    const PENDING_TAB_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
-    const PENDING_RADIO_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
-    const PENDING_TEXTAREA_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
-    const PENDING_LABEL_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
-    const PENDING_SINGLE_SELECT_MENU_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
-    const PENDING_IMPLICIT_SUBMISSION_EVENT_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
     const EXTERNAL_FORM_SUBMISSION_CAPACITY: usize = PAGE_WORKER_DISPATCH_RESULT_CAPACITY;
 
     #[derive(Clone, Copy, Debug, PartialEq)]
@@ -10310,22 +10304,22 @@ mod demo {
         pending_tab_defaults: VecDeque<PendingTabDefault>,
         owner_focus: OwnerFocusQueue,
         pending_radio_default_click: Option<PendingRadioDefaultClick>,
-        deferred_tab_events: VecDeque<PlatformEvent>,
+        deferred_tab_events: DeferredInputEventQueue,
         pending_radio_defaults: VecDeque<PendingRadioDefault>,
-        deferred_radio_events: VecDeque<PlatformEvent>,
+        deferred_radio_events: DeferredInputEventQueue,
         pending_textarea_navigations: VecDeque<PendingTextareaNavigation>,
-        deferred_textarea_events: VecDeque<PlatformEvent>,
+        deferred_textarea_events: DeferredInputEventQueue,
         pending_label_defaults: VecDeque<PendingLabelDefault>,
         deferred_label_activation: Option<DeferredLabelActivation>,
-        deferred_label_events: VecDeque<PlatformEvent>,
+        deferred_label_events: DeferredInputEventQueue,
         pending_single_select_menu_defaults: VecDeque<PendingSingleSelectMenuDefault>,
         deferred_single_select_menu_activation: Option<DeferredSingleSelectMenuActivation>,
-        deferred_single_select_menu_events: VecDeque<PlatformEvent>,
+        deferred_single_select_menu_events: DeferredInputEventQueue,
         pending_external_form_defaults: VecDeque<PendingExternalFormDefault>,
         external_form_submissions: VecDeque<ExternalFormSubmission>,
         pending_implicit_submission_keydowns: VecDeque<PendingImplicitSubmissionKeydown>,
         pending_implicit_submission_clicks: VecDeque<PendingImplicitSubmissionClick>,
-        deferred_implicit_submission_events: VecDeque<PlatformEvent>,
+        deferred_implicit_submission_events: DeferredInputEventQueue,
     }
 
     impl ApplicationHandler for InteractiveDemo {
@@ -10355,11 +10349,7 @@ mod demo {
                 )
             {
                 self.exclude_deferred_probe_input(probe_input);
-                if self.deferred_implicit_submission_events.len()
-                    < PENDING_IMPLICIT_SUBMISSION_EVENT_CAPACITY
-                {
-                    self.deferred_implicit_submission_events.push_back(event);
-                } else {
+                if !self.deferred_implicit_submission_events.push_back(event) {
                     eprintln!("interactive demo: dropping excess input during implicit submission");
                 }
                 return;
@@ -10392,9 +10382,7 @@ mod demo {
                     }
                 ) {
                     self.exclude_deferred_probe_input(probe_input);
-                    if self.deferred_tab_events.len() < PENDING_TAB_EVENT_CAPACITY {
-                        self.deferred_tab_events.push_back(event);
-                    } else {
+                    if !self.deferred_tab_events.push_back(event) {
                         eprintln!("interactive demo: dropping excess pending Tab input");
                     }
                     return;
@@ -10420,9 +10408,7 @@ mod demo {
                 );
                 if is_radio_navigation_event {
                     self.exclude_deferred_probe_input(probe_input);
-                    if self.deferred_radio_events.len() < PENDING_RADIO_EVENT_CAPACITY {
-                        self.deferred_radio_events.push_back(event);
-                    } else {
+                    if !self.deferred_radio_events.push_back(event) {
                         eprintln!(
                             "interactive demo: dropping excess pending radio navigation input"
                         );
@@ -10438,9 +10424,7 @@ mod demo {
                 )
             {
                 self.exclude_deferred_probe_input(probe_input);
-                if self.deferred_textarea_events.len() < PENDING_TEXTAREA_EVENT_CAPACITY {
-                    self.deferred_textarea_events.push_back(event);
-                } else {
+                if !self.deferred_textarea_events.push_back(event) {
                     eprintln!("interactive demo: dropping excess input during textarea navigation");
                 }
                 return;
@@ -10449,20 +10433,14 @@ mod demo {
                 || self.deferred_single_select_menu_activation.is_some()
             {
                 self.exclude_deferred_probe_input(probe_input);
-                if self.deferred_single_select_menu_events.len()
-                    < PENDING_SINGLE_SELECT_MENU_EVENT_CAPACITY
-                {
-                    self.deferred_single_select_menu_events.push_back(event);
-                } else {
+                if !self.deferred_single_select_menu_events.push_back(event) {
                     eprintln!("interactive demo: dropping excess input during select menu action");
                 }
                 return;
             }
             if !self.pending_label_defaults.is_empty() || self.deferred_label_activation.is_some() {
                 self.exclude_deferred_probe_input(probe_input);
-                if self.deferred_label_events.len() < PENDING_LABEL_EVENT_CAPACITY {
-                    self.deferred_label_events.push_back(event);
-                } else {
+                if !self.deferred_label_events.push_back(event) {
                     eprintln!("interactive demo: dropping excess input during label activation");
                 }
                 return;
@@ -11463,7 +11441,7 @@ mod demo {
                     _ => None,
                 };
                 let tracks_tab_default = matching_tab.is_some()
-                    && self.pending_tab_defaults.len() < PENDING_TAB_EVENT_CAPACITY;
+                    && self.pending_tab_defaults.len() < PENDING_DEFAULT_CAPACITY;
                 let tracks_radio_default = matching_radio.is_some()
                     && self.pending_radio_defaults.len() < PENDING_DEFAULT_CAPACITY;
                 let tracks_textarea_navigation = matching_textarea.is_some()
@@ -12926,7 +12904,8 @@ mod demo {
                     return;
                 }
                 if !self.submit_owner_focus_transition(input_generation, previous_focus_state) {
-                    self.deferred_tab_events.push_front(event);
+                    let restored = self.deferred_tab_events.push_front(event);
+                    debug_assert!(restored);
                     return;
                 }
                 self.submit_page_pointer_effect(input_generation, effects.page_pointer_task);
@@ -19128,13 +19107,15 @@ mod demo {
                 effects.page_task,
                 effects.pending_link_default,
             );
-            application
-                .deferred_tab_events
-                .push_back(PlatformEvent::KeyUp {
-                    window: WindowId::new(1),
-                    key: KeyboardKey::Tab,
-                    shift: false,
-                });
+            assert!(
+                application
+                    .deferred_tab_events
+                    .push_back(PlatformEvent::KeyUp {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Tab,
+                        shift: false,
+                    })
+            );
 
             let expected_status =
                 "Trusted fixture received keyup Tab on another element. Focus events: 2.";
@@ -20039,20 +20020,24 @@ mod demo {
                 effects.pending_link_default,
             );
             assert_eq!(application.pending_tab_defaults.len(), 1);
-            application
-                .deferred_tab_events
-                .push_back(PlatformEvent::KeyUp {
-                    window: WindowId::new(1),
-                    key: KeyboardKey::Tab,
-                    shift: false,
-                });
-            application
-                .deferred_tab_events
-                .push_back(PlatformEvent::KeyDown {
-                    window: WindowId::new(1),
-                    key: KeyboardKey::Tab,
-                    shift: false,
-                });
+            assert!(
+                application
+                    .deferred_tab_events
+                    .push_back(PlatformEvent::KeyUp {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Tab,
+                        shift: false,
+                    })
+            );
+            assert!(
+                application
+                    .deferred_tab_events
+                    .push_back(PlatformEvent::KeyDown {
+                        window: WindowId::new(1),
+                        key: KeyboardKey::Tab,
+                        shift: false,
+                    })
+            );
 
             let deadline = std::time::Instant::now() + Duration::from_secs(5);
             while !application.pending_tab_defaults.is_empty()
@@ -26059,13 +26044,13 @@ mod demo {
                     submitter: target,
                 },
             );
-            application
-                .deferred_implicit_submission_events
-                .push_back(PlatformEvent::KeyDown {
+            assert!(application.deferred_implicit_submission_events.push_back(
+                PlatformEvent::KeyDown {
                     window: WindowId::new(1),
                     key: KeyboardKey::Enter,
                     shift: false,
-                });
+                }
+            ));
 
             assert!(application.model.navigation.navigate(FixtureLocation {
                 page: FixturePage::Details,

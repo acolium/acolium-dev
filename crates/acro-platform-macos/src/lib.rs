@@ -18,10 +18,16 @@ mod stylesheet_loader;
 pub mod owner_focus;
 
 #[cfg(target_os = "macos")]
+mod deferred_input;
+
+#[cfg(target_os = "macos")]
 mod native_accessibility;
 
 #[cfg(target_os = "macos")]
 pub use owner_focus::OwnerFocusQueue;
+
+#[cfg(target_os = "macos")]
+pub use deferred_input::{DEFERRED_INPUT_EVENT_CAPACITY, DeferredInputEventQueue};
 
 #[cfg(target_os = "macos")]
 pub use url_session::{
