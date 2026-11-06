@@ -3976,3 +3976,9 @@ Exact-SHA GPT-6 Luna High review of `c518027adea965d4c23247362e95f27db9c97a5c` r
 - The full local gate was not rerun after this correction and remains due at the end of the current substantive finding batch. No `pointer_focus_waits_for_transition_result_before_replaying_input` execution occurred in this correction.
 
 The pre-correction handover is preserved in [the exact snapshot](NEXT_AGENT_PLAN.archive-2026-11-06-before-expansion-row-fix.md). The correction awaits exact-SHA GPT-6 Luna High review before another commit.
+
+## Exact-SHA review continuation — 2026-11-06 textarea expansion correction
+
+GPT-6 Luna High reviewed `9746b27b8517ea4db1864faac59c7d5302b90e92`. It found no source-code issue in the crosswalk rebasing, shaped-range fallback, bounded row planning, or expansion-row caret/pointer regression. The only requested change was to identify `9746b27` as the current implementation commit in `NEXT_AGENT_PLAN.md` and distinguish it from the rejected `c518027` parent. This documentation-only follow-up records that state; it does not rerun tests or change implementation code.
+
+The handover immediately before that update is preserved byte-for-byte in [the pre-review snapshot](NEXT_AGENT_PLAN.archive-2026-11-06-before-reviewed-head-record.md). Continue only after exact-SHA review of the documentation follow-up; then begin the bounded focus-transition submission-loss fix.
