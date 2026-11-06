@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
 use std::sync::{Arc, Mutex};
@@ -60,13 +60,23 @@ impl AsRef<[u8]> for FontData {
 #[derive(Default)]
 struct FallbackFontCache {
     faces: Vec<FallbackFontEntry>,
-    tested_face_ids: HashSet<fontdb::ID>,
+    // A failed coverage probe may be retried for text without its missing character.
+    // At most MAX_FALLBACK_FACE_SCANS distinct face IDs are retained here.
+    tested_face_status: HashMap<fontdb::ID, FallbackProbe>,
     retained_bytes: usize,
 }
 
 struct FallbackFontEntry {
     database_id: fontdb::ID,
     face: Option<Arc<FontFace>>,
+}
+
+#[derive(Clone, Copy)]
+enum FallbackProbe {
+    /// The candidate cannot shape text containing this character.
+    MissingCharacter(char),
+    /// The candidate was selected, could not be loaded, or exceeded the retention budget.
+    Done,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -488,9 +498,7 @@ impl SystemFont {
                 return Some(face);
             }
         }
-        if cache.faces.len() >= MAX_FALLBACK_FACES
-            || cache.tested_face_ids.len() >= MAX_FALLBACK_FACE_SCANS
-        {
+        if cache.faces.len() >= MAX_FALLBACK_FACES {
             return None;
         }
 
@@ -509,22 +517,25 @@ impl SystemFont {
             for candidate in self.database.faces() {
                 if (candidate.style == requested_style) != style_matches
                     || primary_face_ids.contains(&candidate.id)
-                    || cache.tested_face_ids.contains(&candidate.id)
+                    || !fallback_candidate_needs_probe(
+                        cache.tested_face_status.get(&candidate.id).copied(),
+                        text,
+                        cache.tested_face_status.len() >= MAX_FALLBACK_FACE_SCANS,
+                    )
                 {
                     continue;
                 }
-                if cache.tested_face_ids.len() >= MAX_FALLBACK_FACE_SCANS {
-                    return None;
-                }
                 let database_id = candidate.id;
-                cache.tested_face_ids.insert(database_id);
+                cache.tested_face_status.insert(database_id, FallbackProbe::Done);
                 let face_id = FontFaceId::new(
                     FIRST_FALLBACK_FACE_ID.saturating_add(cache.faces.len() as u32),
                 )?;
                 let Ok(face) = load_face_by_id(&self.database, database_id, face_id) else {
                     continue;
                 };
-                if !face.supports(text) {
+                if let Some(character) = face.first_unsupported_character(text) {
+                    cache.tested_face_status
+                        .insert(database_id, FallbackProbe::MissingCharacter(character));
                     continue;
                 }
                 let retained_bytes = face.raster.font_data().len();
@@ -570,6 +581,21 @@ impl SystemFont {
         cache.retained_bytes += retained_bytes;
         cache.faces.get_mut(index)?.face = Some(Arc::clone(&face));
         Some(face)
+    }
+}
+
+/// A negative font-coverage result excludes only texts containing its absent character.
+/// Completed or invalid candidates are not re-probed, while a distinct-ID cap still applies
+/// to candidates never tested before.
+fn fallback_candidate_needs_probe(
+    status: Option<FallbackProbe>,
+    text: &str,
+    distinct_limit_reached: bool,
+) -> bool {
+    match status {
+        Some(FallbackProbe::MissingCharacter(character)) => !text.contains(character),
+        Some(FallbackProbe::Done) => false,
+        None => !distinct_limit_reached,
     }
 }
 
@@ -776,12 +802,16 @@ fn load_face_by_id(
 }
 
 impl FontFace {
-    fn supports(&self, text: &str) -> bool {
-        text.chars().all(|character| {
-            matches!(character, '\u{200c}' | '\u{200d}' | '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}')
-                || character.is_control()
-                || self.raster.glyph_id(character).0 != 0
+    fn first_unsupported_character(&self, text: &str) -> Option<char> {
+        text.chars().find(|character| {
+            !matches!(*character, '\u{200c}' | '\u{200d}' | '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}')
+                && !character.is_control()
+                && self.raster.glyph_id(*character).0 == 0
         })
+    }
+
+    fn supports(&self, text: &str) -> bool {
+        self.first_unsupported_character(text).is_none()
     }
 }
 
@@ -942,8 +972,24 @@ mod tests {
     use acro_text::{FontFaceId, ShapedGlyph, ShapedText, TextDirection, TextRange};
 
     use super::{
-        FontData, ShapingCache, SystemFont, fallback_cluster_groups, shaping_cache_key,
+        FallbackProbe, FontData, ShapingCache, SystemFont, fallback_candidate_needs_probe,
+        fallback_cluster_groups, shaping_cache_key,
     };
+
+    #[test]
+    fn fallback_candidate_negative_coverage_is_text_specific_even_at_scan_cap() {
+        assert!(fallback_candidate_needs_probe(None, "β", false));
+        assert!(!fallback_candidate_needs_probe(None, "β", true));
+        let failed_on_beta = Some(FallbackProbe::MissingCharacter('β'));
+        assert!(!fallback_candidate_needs_probe(failed_on_beta, "β", false));
+        assert!(!fallback_candidate_needs_probe(failed_on_beta, "αβ", true));
+        assert!(fallback_candidate_needs_probe(failed_on_beta, "α", true));
+        assert!(!fallback_candidate_needs_probe(
+            Some(FallbackProbe::Done),
+            "α",
+            false
+        ));
+    }
 
     #[test]
     fn fallback_clusters_group_missing_glyphs_without_duplicate_or_order_assumptions() {
