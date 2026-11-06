@@ -1159,6 +1159,55 @@ impl Vm {
         result
     }
 
+    /// Resolves a chain of bound constructors iteratively. An ordinary `new`
+    /// replaces new.target at each bound layer that names that layer, whereas
+    /// Reflect.construct may supply a distinct target that must be preserved.
+    fn construct_bound_chain(
+        &mut self,
+        callee: Value,
+        window: usize,
+        argc: usize,
+        new_target: Value,
+    ) -> VmResult<Value> {
+        let mut current = callee;
+        let mut target_for_new = new_target;
+        let mut blocks: Vec<Vec<Value>> = Vec::new();
+        let mut total = argc;
+        let mut pending_work = 0u64;
+        while let Some(object) = current.as_object() {
+            let Kind::Bound { data } = self.heap.object(object)?.kind else {
+                break;
+            };
+            let (target, _, bound_args) = self.bound_parts(data)?;
+            total = total.checked_add(bound_args.len()).ok_or(Exn::OutOfMemory)?;
+            blocks.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+            blocks.push(bound_args);
+            if target_for_new == current {
+                target_for_new = target;
+            }
+            current = target;
+            pending_work += 1;
+            if pending_work == 256 {
+                self.charge_native_work(pending_work)?;
+                pending_work = 0;
+            }
+        }
+        if pending_work != 0 {
+            self.charge_native_work(pending_work)?;
+        }
+        let mut flattened = Vec::new();
+        flattened.try_reserve_exact(total).map_err(|_| Exn::OutOfMemory)?;
+        for block in blocks.iter().rev() {
+            flattened.extend_from_slice(block);
+        }
+        let original_args = self
+            .stack
+            .get(window + 1..window + 1 + argc)
+            .ok_or(Exn::Internal("constructor argument window out of range"))?;
+        flattened.extend_from_slice(original_args);
+        self.construct_with_target(current, &flattened, target_for_new)
+    }
+
     /// Constructs `callee` from the stack: the receiver slot is at `window` and the `argc`
     /// arguments follow it. The caller keeps the arguments rooted and restores the stack.
     fn construct_on_stack(
@@ -1176,16 +1225,8 @@ impl Vm {
             .ok_or(Exn::Internal("constructor object"))?;
         let kind = self.heap.object(object)?.kind;
         match kind {
-            Kind::Bound { data } => {
-                let (target, _, mut args) = self.bound_parts(data)?;
-                args.try_reserve(argc).map_err(|_| Exn::OutOfMemory)?;
-                args.extend_from_slice(&self.stack[window + 1..window + 1 + argc]);
-                let new_target = if new_target == callee {
-                    target
-                } else {
-                    new_target
-                };
-                self.construct_with_target(target, &args, new_target)
+            Kind::Bound { .. } => {
+                self.construct_bound_chain(callee, window, argc, new_target)
             }
             Kind::Proxy { .. } => {
                 let mut args = Vec::new();

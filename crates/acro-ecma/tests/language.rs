@@ -6698,6 +6698,22 @@ fn finalization_registry_unregister_compacts_interleaved_tokens() {
 }
 
 #[test]
+fn deeply_bound_constructors_preserve_new_target_and_argument_order() {
+    assert_eq!(
+        text(
+            "function C(...xs) { this.first = xs[0]; this.last = xs[xs.length - 1]; this.count = xs.length; this.original = new.target === C; } var B = C; for (let i = 0; i < 128; i++) B = B.bind(null, i); var o = new B(999); [o.first, o.last, o.count, o.original].join(',')"
+        ),
+        "0,999,129,true"
+    );
+    assert_eq!(
+        text(
+            "function C(...xs) { this.first = xs[0]; this.last = xs[xs.length - 1]; this.count = xs.length; } function Other() {} var B = C.bind(null, 1).bind(null, 2); var o = Reflect.construct(B, [3], Other); [o instanceof Other, o.first, o.last, o.count].join(',')"
+        ),
+        "true,1,3,3"
+    );
+}
+
+#[test]
 fn deeply_bound_calls_preserve_this_and_argument_order() {
     assert_eq!(
         text(
