@@ -2303,7 +2303,13 @@ impl Vm {
                         .get(code_ref as usize)
                         .map(|code| Rc::clone(&code.name));
                     if let Some(name) = name {
-                        let value = tri!(self.alloc_string_value(JsStr::from_units(&name)));
+                        // Anonymous callbacks are common in UI frameworks. Reuse one rooted
+                        // empty string rather than allocating a new string per closure.
+                        let value = if name.is_empty() {
+                            tri!(self.intern_value(""))
+                        } else {
+                            tri!(self.alloc_string_value(JsStr::from_units(&name)))
+                        };
                         tri!(
                             self.heap
                                 .add_property_with(

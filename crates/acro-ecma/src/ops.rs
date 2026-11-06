@@ -105,6 +105,9 @@ impl Vm {
             return Ok(value);
         }
         let value = self.alloc_string_value(JsStr::from_str_lossless(text))?;
+        self.common_strings
+            .try_reserve(1)
+            .map_err(|_| Exn::OutOfMemory)?;
         self.common_strings.push((text, value));
         Ok(value)
     }

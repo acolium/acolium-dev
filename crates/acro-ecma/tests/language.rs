@@ -6698,6 +6698,17 @@ fn finalization_registry_unregister_compacts_interleaved_tokens() {
 }
 
 #[test]
+fn repeated_anonymous_closures_keep_name_semantics() {
+    assert_eq!(
+        text(
+            "function factory() { return () => 1; } var callbacks = []; for (let i = 0; i < 64; i++) callbacks.push(factory()); [callbacks[0].name, callbacks[63].name, callbacks[63](), Object.getOwnPropertyDescriptor(callbacks[0], 'name').writable].join(',')"
+        ),
+        ",,1,false"
+    );
+    assert_eq!(text("var named = () => 1; named.name"), "named");
+}
+
+#[test]
 fn deeply_bound_constructors_preserve_new_target_and_argument_order() {
     assert_eq!(
         text(
