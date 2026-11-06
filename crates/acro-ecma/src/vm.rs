@@ -905,15 +905,16 @@ impl Vm {
                 map: NO_OBJECT,
             },
         )?;
+        let dense_count = u32::try_from(count)
+            .map_err(|_| self.throw_error(ErrorKind::Range, "Invalid array length"))?;
+        self.heap.reserve_element_capacity(object, dense_count)?;
         for index in 0..count {
             let value = self
                 .stack
                 .get(first + index)
                 .copied()
                 .unwrap_or(Value::UNDEFINED);
-            let index = u32::try_from(index)
-                .map_err(|_| self.throw_error(ErrorKind::Range, "Invalid array length"))?;
-            if !self.heap.set_element(object, index, value)? {
+            if !self.heap.set_element(object, index as u32, value)? {
                 return Err(self.throw_error(ErrorKind::Range, "Invalid array length"));
             }
         }
@@ -1004,15 +1005,16 @@ impl Vm {
                 let extra_count = argc.saturating_sub(param_count);
                 self.charge_native_work(extra_count as u64)?;
                 let array = crate::builtins::new_array(self)?;
+                let dense_count = u32::try_from(extra_count)
+                    .map_err(|_| self.throw_error(ErrorKind::Range, "Invalid array length"))?;
+                self.heap.reserve_element_capacity(array, dense_count)?;
                 for index in 0..extra_count {
                     let source = window + 1 + param_count + index;
                     let value = *self
                         .stack
                         .get(source)
                         .ok_or(Exn::Internal("rest argument out of range"))?;
-                    let element = u32::try_from(index)
-                        .map_err(|_| self.throw_error(ErrorKind::Range, "Invalid array length"))?;
-                    crate::builtins::store_element(self, array, element, value)?;
+                    crate::builtins::store_element(self, array, index as u32, value)?;
                 }
                 Some(Value::object(array))
             }

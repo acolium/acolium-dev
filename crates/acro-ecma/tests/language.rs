@@ -5154,6 +5154,50 @@ r.join('|');"#
 }
 
 #[test]
+fn many_nested_closures_and_class_instances_preserve_private_state() {
+    assert_eq!(
+        text(
+            "function make(seed) { return class Box { #value = seed; read = () => this.#value; get() { return this.read(); } }; } const Box = make(7); let total = 0; for (let i = 0; i < 300; i++) total += new Box().get(); total"
+        ),
+        "2100"
+    );
+    assert_eq!(
+        text(
+            "function outer(x) { return function (y) { return class C { #value = x + y; value() { return this.#value; } }; }; } const C = outer(2)(3); const a = new C(), b = new C(); a.value() + b.value()"
+        ),
+        "10"
+    );
+}
+
+#[test]
+fn array_literals_rest_parameters_and_arguments_preserve_dense_values() {
+    assert_eq!(
+        text(
+            "function f(...xs) { return xs.length + ':' + xs[0] + ':' + xs[19]; } f(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19)"
+        ),
+        "20:0:19"
+    );
+    assert_eq!(
+        text(
+            "function f() { return arguments.length + ':' + arguments[0] + ':' + arguments[19]; } f(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19)"
+        ),
+        "20:0:19"
+    );
+    assert_eq!(
+        text(
+            "const a = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]; a.push(20); a.length + ':' + a[0] + ':' + a[20]"
+        ),
+        "21:0:20"
+    );
+    assert_eq!(
+        text(
+            "const a = [1, , 3]; a.length + ':' + (1 in a) + ':' + a[2]"
+        ),
+        "3:false:3"
+    );
+}
+
+#[test]
 fn class_fields_and_private_names_follow_the_specification() {
     assert_eq!(
         text("class A { x = 1; y = this.x + 1 }; const a = new A(); [a.x, a.y].join()"),
