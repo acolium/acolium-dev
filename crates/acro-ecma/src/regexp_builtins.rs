@@ -948,9 +948,11 @@ pub fn symbol_split(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
 
 /// GetMethod(value, symbol): the callable method under a symbol key, or `None` when it is absent.
 fn get_method(vm: &mut Vm, value: Value, symbol: Atom) -> VmResult<Option<Value>> {
-    if value.as_object().is_none() {
+    if value.is_nullish() {
         return Ok(None);
     }
+    // GetMethod boxes primitives for property lookup. A symbol method on, for example,
+    // String.prototype must be observable when the pattern is a primitive string.
     let method = vm.get_by_key(value, Key::Atom(symbol))?;
     if method.is_nullish() {
         return Ok(None);

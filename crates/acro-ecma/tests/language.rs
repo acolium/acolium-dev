@@ -6737,6 +6737,40 @@ fn named_groups_take_identifier_characters_and_escapes() {
 }
 
 #[test]
+fn string_regexp_protocol_observes_symbol_methods_on_primitive_patterns() {
+    assert_eq!(
+        text(
+            "String.prototype[Symbol.match] = function(input) { 'use strict'; return typeof this + ':' + this + ':' + input; }; 'abc'.match('x')"
+        ),
+        "string:x:abc"
+    );
+    assert_eq!(
+        text(
+            "Number.prototype[Symbol.search] = function(input) { 'use strict'; return Number(this) + input.length; }; 'abc'.search(2)"
+        ),
+        "5"
+    );
+    assert_eq!(
+        text(
+            "String.prototype[Symbol.replace] = function(input, replacement) { 'use strict'; return this + '|' + input + '|' + replacement; }; 'abc'.replace('x', 'r')"
+        ),
+        "x|abc|r"
+    );
+    assert_eq!(
+        text(
+            "Boolean.prototype[Symbol.split] = function(input, limit) { 'use strict'; return [typeof this, input, limit].join(':'); }; 'abc'.split(true, 2)"
+        ),
+        "boolean:abc:2"
+    );
+    assert_eq!(
+        text(
+            "String.prototype[Symbol.matchAll] = function(input) { 'use strict'; return ['matchAll', this, input].join(':'); }; 'abc'.matchAll('x')"
+        ),
+        "matchAll:x:abc"
+    );
+}
+
+#[test]
 fn regexp_escape_follows_the_syntax_and_whitespace_rules() {
     assert_eq!(text("RegExp.escape('.a1 \\t-_')"), "\\.a1\\x20\\t\\x2d_");
     assert_eq!(text("RegExp.escape('1a')"), "\\x31a");
