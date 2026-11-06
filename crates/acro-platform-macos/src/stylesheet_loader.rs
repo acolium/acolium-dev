@@ -367,9 +367,7 @@ fn fetch_batch(
                 }
             }
 
-            let wait = deadline
-                .saturating_duration_since(Instant::now())
-                .min(WAIT_POLL_INTERVAL);
+            let wait = response_wait_interval(deadline, Instant::now());
             match receiver.recv_timeout(wait) {
                 Ok((link_node, Ok((status, content_type, body)))) => {
                     active_count = active_count.saturating_sub(1);
@@ -410,6 +408,16 @@ fn fetch_batch(
     })
 }
 
+/// Keep waiting without spinning while scoped fetch threads wind down after the deadline.
+fn response_wait_interval(deadline: Instant, now: Instant) -> Duration {
+    let remaining = deadline.saturating_duration_since(now);
+    if remaining.is_zero() {
+        WAIT_POLL_INTERVAL
+    } else {
+        remaining.min(WAIT_POLL_INTERVAL)
+    }
+}
+
 fn same_origin(left: &NavigationUrl, right: &NavigationUrl) -> bool {
     left.as_url().origin() == right.as_url().origin()
 }
@@ -423,7 +431,10 @@ fn lock_state(shared: &SharedLoader) -> MutexGuard<'_, LoaderState> {
 
 #[cfg(test)]
 mod tests {
-    use super::{MAX_ACTIVE_STYLESHEET_REQUESTS, StylesheetLoadRequest, StylesheetLoader};
+    use super::{
+        MAX_ACTIVE_STYLESHEET_REQUESTS, WAIT_POLL_INTERVAL, StylesheetLoadRequest,
+        StylesheetLoader, response_wait_interval,
+    };
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Barrier, mpsc};
     use std::thread;
@@ -435,6 +446,22 @@ mod tests {
     };
 
     use crate::MainDocumentFetchError;
+
+    #[test]
+    fn response_wait_interval_stays_positive_after_the_batch_deadline() {
+        let now = std::time::Instant::now();
+        let deadline = now + Duration::from_secs(1);
+        assert_eq!(response_wait_interval(deadline, deadline), WAIT_POLL_INTERVAL);
+        assert_eq!(
+            response_wait_interval(deadline, deadline + Duration::from_secs(1)),
+            WAIT_POLL_INTERVAL
+        );
+        assert_eq!(
+            response_wait_interval(deadline, deadline - Duration::from_millis(5)),
+            Duration::from_millis(5)
+        );
+        assert_eq!(response_wait_interval(deadline, now), WAIT_POLL_INTERVAL);
+    }
 
     fn request(source: &str) -> StylesheetLoadRequest {
         let mut navigation = NavigationController::new(
