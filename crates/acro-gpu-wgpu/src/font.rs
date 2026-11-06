@@ -404,26 +404,15 @@ impl SystemFont {
             .as_scaled(PxScale::from(options.font_size));
         let primary_ascent = primary_metrics.ascent();
         let primary_descent = primary_metrics.descent().abs();
-        let glyphs = &primary.runs.first()?.glyphs;
-        let mut starts = glyphs
-            .iter()
-            .map(|glyph| glyph.cluster.start)
-            .collect::<Vec<_>>();
-        starts.sort_unstable();
-        starts.dedup();
+        let mut primary = primary;
+        let glyphs = &mut primary.runs.first_mut()?.glyphs;
         let mut segments: Vec<(Arc<FontFace>, Range<usize>)> = Vec::new();
 
-        for (index, start) in starts.iter().copied().enumerate() {
-            let end = starts
-                .get(index + 1)
-                .copied()
-                .unwrap_or_else(|| u32::try_from(text.len()).unwrap_or(u32::MAX));
-            let start = usize::try_from(start).ok()?;
-            let end = usize::try_from(end).ok()?.min(text.len());
+        let source_len = u32::try_from(text.len()).unwrap_or(u32::MAX);
+        for (source_start, source_end, is_missing) in fallback_cluster_groups(glyphs, source_len) {
+            let start = usize::try_from(source_start).ok()?;
+            let end = usize::try_from(source_end).ok()?.min(text.len());
             let cluster = text.get(start..end)?;
-            let is_missing = glyphs
-                .iter()
-                .any(|glyph| glyph.cluster.start == start as u32 && glyph.glyph_id == 0);
             let face = if is_missing {
                 self.fallback_font_for(cluster, options.italic)
                     .unwrap_or_else(|| Arc::clone(&primary_face))
@@ -582,6 +571,33 @@ impl SystemFont {
         cache.faces.get_mut(index)?.face = Some(Arc::clone(&face));
         Some(face)
     }
+}
+
+/// Groups the expendable primary glyphs by source cluster with no heap scratch.
+///
+/// The primary glyph order is not used after fallback begins: each resulting segment is
+/// shaped anew. Sorting that owned buffer avoids scanning all glyphs for every cluster.
+fn fallback_cluster_groups(
+    glyphs: &mut [ShapedGlyph],
+    source_len: u32,
+) -> impl Iterator<Item = (u32, u32, bool)> + '_ {
+    glyphs.sort_unstable_by_key(|glyph| glyph.cluster.start);
+    let mut remaining: &[ShapedGlyph] = glyphs;
+    std::iter::from_fn(move || {
+        let start = remaining.first()?.cluster.start;
+        let mut group_end = 0;
+        let mut missing = false;
+        while let Some(glyph) = remaining.get(group_end) {
+            if glyph.cluster.start != start {
+                break;
+            }
+            missing |= glyph.glyph_id == 0;
+            group_end += 1;
+        }
+        remaining = &remaining[group_end..];
+        let end = remaining.first().map_or(source_len, |glyph| glyph.cluster.start);
+        Some((start, end, missing))
+    })
 }
 
 fn shaping_cache_key(
@@ -923,9 +939,58 @@ mod tests {
 
     use ab_glyph::{Font, PxScale, ScaleFont};
     use acro_layout::{LetterSpacingRequest, TextMeasurer};
-    use acro_text::{FontFaceId, ShapedText, TextDirection};
+    use acro_text::{FontFaceId, ShapedGlyph, ShapedText, TextDirection, TextRange};
 
-    use super::{FontData, ShapingCache, SystemFont, shaping_cache_key};
+    use super::{
+        FontData, ShapingCache, SystemFont, fallback_cluster_groups, shaping_cache_key,
+    };
+
+    #[test]
+    fn fallback_clusters_group_missing_glyphs_without_duplicate_or_order_assumptions() {
+        let glyph = |start: u32, missing: bool| ShapedGlyph {
+            glyph_id: if missing { 0 } else { 7 },
+            cluster: TextRange { start, len: 1 },
+            x_advance: 1.0,
+            x_offset: 0.0,
+            y_offset: 0.0,
+        };
+
+        for count in [0_usize, 1, 2, 3, 8, 31, 128] {
+            let mut glyphs = (0..count)
+                .map(|index| glyph(((index * 37 + 11) % 41 * 3) as u32, index % 5 == 2))
+                .collect::<Vec<_>>();
+            let mut starts = glyphs
+                .iter()
+                .map(|glyph| glyph.cluster.start)
+                .collect::<Vec<_>>();
+            starts.sort_unstable();
+            starts.dedup();
+            let reference = starts
+                .iter()
+                .copied()
+                .enumerate()
+                .map(|(index, start)| {
+                    let end = starts.get(index + 1).copied().unwrap_or(128);
+                    let missing = glyphs
+                        .iter()
+                        .any(|glyph| glyph.cluster.start == start && glyph.glyph_id == 0);
+                    (start, end, missing)
+                })
+                .collect::<Vec<_>>();
+
+            let grouped = fallback_cluster_groups(&mut glyphs, 128).collect::<Vec<_>>();
+            assert_eq!(grouped, reference);
+            assert!(glyphs.windows(2).all(|pair| {
+                pair[0].cluster.start <= pair[1].cluster.start
+            }));
+        }
+
+        let mut glyphs = [glyph(9, false), glyph(2, false), glyph(2, true), glyph(2, false)];
+        assert_eq!(
+            fallback_cluster_groups(&mut glyphs, 16).collect::<Vec<_>>(),
+            [(2, 9, true), (9, 16, false)]
+        );
+    }
 
     #[test]
     fn shaping_cache_evicts_zero_payload_runs_consistently() {
