@@ -7125,6 +7125,7 @@ const MAX_KEEP_ALL_LOOKAHEAD_NODES: usize = 64;
 const MAX_KEEP_ALL_LOOKAHEAD_BYTES: usize = 512;
 const MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES: usize = 512;
 const MAX_NORMAL_WORD_LOOKAHEAD_BYTES: usize = 2048;
+const MAX_NORMAL_ASCII_WORD_LOOKAHEAD_BYTES: usize = MAX_RENDERED_TEXT_BYTES_PER_COLLECTION;
 
 fn grapheme_continues_across_resource_boundary(
     previous_context: &str,
@@ -7209,9 +7210,21 @@ fn soft_wrap_opportunity_at_inline_text_boundary(
     suppress_soft_hyphens: bool,
     probe: &mut String,
 ) -> Option<bool> {
+    if previous_context.is_empty() || current_text.is_empty() {
+        return None;
+    }
+    if previous_context
+        .as_bytes()
+        .last()
+        .is_some_and(u8::is_ascii_alphanumeric)
+        && current_text
+            .as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_alphanumeric)
+    {
+        return Some(false);
+    }
     if context_truncated
-        || previous_context.is_empty()
-        || current_text.is_empty()
         || previous_context.len().saturating_add(current_text.len())
             > MAX_NORMAL_WORD_LOOKAHEAD_BYTES
     {
@@ -9863,6 +9876,14 @@ fn following_normal_word_width(
         previous_end_x,
         current_x,
     } = input;
+    let current_is_ascii_word = current_text
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric());
+    let current_lookahead_limit = if current_is_ascii_word {
+        MAX_NORMAL_ASCII_WORD_LOOKAHEAD_BYTES
+    } else {
+        MAX_NORMAL_WORD_LOOKAHEAD_BYTES
+    };
     if current_style.word_break != WordBreak::Normal
         || current_style.overflow_wrap != OverflowWrap::Normal
         || current_style.white_space != WhiteSpace::Normal
@@ -9870,7 +9891,7 @@ fn following_normal_word_width(
         || current_style.letter_spacing != 0.0
         || current_style.word_spacing != 0.0
         || current_text.is_empty()
-        || current_text.len() > MAX_NORMAL_WORD_LOOKAHEAD_BYTES
+        || current_text.len() > current_lookahead_limit
         || current_text.contains('\u{00ad}')
         || current_text
             .chars()
@@ -9887,9 +9908,6 @@ fn following_normal_word_width(
         line_break_context,
         hyphens,
     );
-    let current_is_ascii_word = current_text
-        .bytes()
-        .all(|byte| byte.is_ascii_alphanumeric());
     let continues_previous = !pending_space
         && !starts_with_collapsible_text(current_text)
         && previous_end_x.is_some_and(|end_x| same_inline_position(end_x, current_x));
@@ -9916,10 +9934,13 @@ fn following_normal_word_width(
         return None;
     }
 
-    normalize_planner_whitespace(current_text, WhiteSpace::Normal, probe);
     let mut trailing_word_start = 0;
     let mut has_soft_break_at_end = false;
-    if !current_is_ascii_word {
+    if current_is_ascii_word {
+        probe.clear();
+        probe.push(current_text.chars().next_back()?);
+    } else {
+        normalize_planner_whitespace(current_text, WhiteSpace::Normal, probe);
         for opportunity in line_break_opportunities_for_css_context(
             probe,
             TextWrapMode::Wrap,
@@ -10010,27 +10031,25 @@ fn following_normal_word_width(
                     );
                     continue;
                 }
-                let remaining_bytes = MAX_NORMAL_WORD_LOOKAHEAD_BYTES.saturating_sub(bytes);
-                if text.len() > remaining_bytes {
-                    return None;
-                }
                 if starts_with_collapsible_text(text) {
                     return (width > 0.0).then_some(width);
                 }
-                bytes = bytes.saturating_add(text.len());
                 if text.contains('\u{00ad}') {
                     return None;
                 }
                 let future_is_ascii_word = text.bytes().all(|byte| byte.is_ascii_alphanumeric());
-                let boundary = probe.len();
-                probe.extend(text.chars().map(|character| {
-                    if is_collapsible_whitespace(character) {
-                        ' '
-                    } else {
-                        character
-                    }
-                }));
-                if ascii_word_context && future_is_ascii_word {
+                let continues_ascii_word = ascii_word_context && future_is_ascii_word;
+                let lookahead_limit = if continues_ascii_word {
+                    MAX_NORMAL_ASCII_WORD_LOOKAHEAD_BYTES
+                } else {
+                    MAX_NORMAL_WORD_LOOKAHEAD_BYTES
+                };
+                let remaining_bytes = lookahead_limit.saturating_sub(bytes);
+                if text.len() > remaining_bytes {
+                    return None;
+                }
+                bytes = bytes.saturating_add(text.len());
+                if continues_ascii_word {
                     let size = measurer.measure_styled(
                         text,
                         style.font_size,
@@ -10044,6 +10063,8 @@ fn following_normal_word_width(
                     if !width.is_finite() {
                         return None;
                     }
+                    probe.clear();
+                    probe.push(text.chars().next_back()?);
                     candidate = next_inline_flow_node_with_budget(
                         document,
                         styles,
@@ -10053,6 +10074,14 @@ fn following_normal_word_width(
                     );
                     continue;
                 }
+                let boundary = probe.len();
+                probe.extend(text.chars().map(|character| {
+                    if is_collapsible_whitespace(character) {
+                        ' '
+                    } else {
+                        character
+                    }
+                }));
                 ascii_word_context = false;
                 let opportunity = line_break_opportunities_for_css_context(
                     probe,
@@ -17802,7 +17831,7 @@ mod tests {
             }
         }
 
-        let long_tail = "c".repeat(super::MAX_NORMAL_WORD_LOOKAHEAD_BYTES * 2);
+        let long_tail = "本".repeat(super::MAX_NORMAL_WORD_LOOKAHEAD_BYTES / 3 + 1);
         let html = format!(
             "<div style='width:24px;word-break:normal'>a <span id='first'>c</span><span>{long_tail}</span></div>"
         );
@@ -17908,10 +17937,11 @@ mod tests {
     }
 
     #[test]
-    fn word_break_normal_split_tokens_match_joined_geometry_within_budget() {
+    fn word_break_normal_split_tokens_match_joined_geometry_at_and_beyond_budget() {
         for long_word_len in [
             super::MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES + 8,
             super::MAX_NORMAL_WORD_LOOKAHEAD_BYTES - 100,
+            super::MAX_NORMAL_WORD_LOOKAHEAD_BYTES + 1,
         ] {
             let long_word = "c".repeat(long_word_len);
             let rest = &long_word[1..];
@@ -18105,7 +18135,7 @@ mod tests {
     }
 
     #[test]
-    fn inline_text_boundary_query_respects_exact_source_byte_cap() {
+    fn inline_text_boundary_query_respects_cap_and_safe_ascii_pairs() {
         let context = LineBreakContext::default();
         let mut probe = String::new();
         assert_eq!(
@@ -18144,10 +18174,28 @@ mod tests {
             ),
             None,
         );
+        let over_cap_ascii = "c".repeat(super::MAX_NORMAL_WORD_LOOKAHEAD_BYTES);
         assert_eq!(
             super::soft_wrap_opportunity_at_inline_text_boundary(
                 "c",
-                &"c".repeat(super::MAX_NORMAL_WORD_LOOKAHEAD_BYTES),
+                &over_cap_ascii,
+                false,
+                context,
+                false,
+                &mut probe,
+            ),
+            Some(false),
+        );
+        assert_eq!(
+            super::soft_wrap_opportunity_at_inline_text_boundary(
+                "7", "2", true, context, false, &mut probe,
+            ),
+            Some(false),
+        );
+        assert_eq!(
+            super::soft_wrap_opportunity_at_inline_text_boundary(
+                " ",
+                &over_cap_ascii,
                 false,
                 context,
                 false,
@@ -18161,6 +18209,32 @@ mod tests {
             ),
             None,
         );
+    }
+
+    #[test]
+    fn ascii_alphanumeric_pairs_have_no_normal_soft_break_opportunity() {
+        const ASCII_ALPHANUMERIC: &[u8] =
+            b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+
+        for &left in ASCII_ALPHANUMERIC {
+            for &right in ASCII_ALPHANUMERIC {
+                let pair = [left, right];
+                let text = core::str::from_utf8(&pair).unwrap();
+                assert!(
+                    !super::has_soft_wrap_opportunity_at(
+                        text,
+                        1,
+                        acro_text::TextWrapMode::Wrap,
+                        acro_text::WordBreakMode::Normal,
+                        LineBreakContext::default(),
+                        false,
+                    ),
+                    "unexpected line break between {:?} and {:?}",
+                    char::from(left),
+                    char::from(right),
+                );
+            }
+        }
     }
 
     #[test]
