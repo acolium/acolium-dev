@@ -7213,7 +7213,7 @@ fn soft_wrap_opportunity_at_inline_text_boundary(
         || previous_context.is_empty()
         || current_text.is_empty()
         || previous_context.len().saturating_add(current_text.len())
-            > MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES
+            > MAX_NORMAL_WORD_LOOKAHEAD_BYTES
     {
         return None;
     }
@@ -17937,14 +17937,13 @@ mod tests {
             text_node_for("rest", rest),
         ];
         let placements = |block_id: &str, nodes: &[NodeId]| {
-            let block_y = layout
+            let block_origin = layout
                 .boxes
                 .iter()
                 .find(|fragment| fragment.node == node_with_id(&document, block_id))
                 .expect("missing over-cap word-break block")
                 .rect
-                .origin
-                .y;
+                .origin;
             nodes
                 .iter()
                 .flat_map(|node| {
@@ -17956,9 +17955,20 @@ mod tests {
                             let source = layout.text_sources.source(fragment.source).unwrap();
                             let start = fragment.range.start as usize;
                             let end = start + fragment.range.len as usize;
-                            source[start..end]
-                                .chars()
-                                .map(move |character| (character, fragment.rect.origin.y - block_y))
+                            let font_size =
+                                super::style_for_viewport(&styles, *node, Size::new(100.0, 100.0))
+                                    .font_size;
+                            let advance = font_size * 0.5;
+                            let mut character_x = fragment.rect.origin.x;
+                            source[start..end].chars().map(move |character| {
+                                let placement = (
+                                    character,
+                                    character_x - block_origin.x,
+                                    fragment.rect.origin.y - block_origin.y,
+                                );
+                                character_x += advance;
+                                placement
+                            })
                         })
                 })
                 .collect::<Vec<_>>()
@@ -17968,7 +17978,17 @@ mod tests {
         let split_placements = placements("split", &split);
         assert_eq!(joined_placements.len(), joined_text.chars().count() - 1);
         assert_eq!(split_placements.len(), joined_placements.len());
-        assert_eq!(split_placements.get(1), joined_placements.get(1));
+        let first_mismatch = joined_placements
+            .iter()
+            .zip(&split_placements)
+            .position(|(joined, split)| joined != split);
+        assert!(
+            first_mismatch.is_none(),
+            "first differing placement: {:?}; joined prefix: {:?}; split prefix: {:?}",
+            first_mismatch.map(|index| (joined_placements[index], split_placements[index])),
+            &joined_placements[..6],
+            &split_placements[..6],
+        );
     }
 
     #[test]
@@ -18085,13 +18105,24 @@ mod tests {
         assert_eq!(
             super::soft_wrap_opportunity_at_inline_text_boundary(
                 "日",
-                &"本".repeat(171),
+                &"本".repeat(342),
                 false,
                 context,
                 false,
                 &mut probe,
             ),
             None,
+        );
+        assert_eq!(
+            super::soft_wrap_opportunity_at_inline_text_boundary(
+                "c",
+                &"c".repeat(519),
+                false,
+                context,
+                false,
+                &mut probe,
+            ),
+            Some(false),
         );
         assert_eq!(
             super::soft_wrap_opportunity_at_inline_text_boundary(
