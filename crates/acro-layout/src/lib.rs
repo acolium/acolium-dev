@@ -20,12 +20,14 @@ use acro_text::{
     CssLineBreakMode, FinalSigmaContext, FinalSigmaContextScanner, LetterSpacingMetric,
     LineBreakContext, LineBreakPlanError, LineBreakWritingSystem,
     MAX_RENDERED_TEXT_BYTES_PER_COLLECTION, MAX_TEXT_CAPITALIZATION_BYTES_PER_COLLECTION,
-    PlannedTextLine, ShapedClusterMetric, ShapedText, ShapedTextId, SoftHyphenBreakMode,
-    TextCaseOperation, TextDirection, TextLinePlanScratch, TextLineWidths, TextResourceId,
-    TextResources, TextResourcesBuilder, TextTransformOptions, TextWrapMode, WordBreakMode,
-    effective_letter_spacing, is_break_spaces_separator, is_keep_all_unit, is_unicode_17_lowercase,
+    MAX_TEXT_TRANSFORM_CONTEXT_BYTES_PER_COLLECTION, PlannedTextLine, ShapedClusterMetric,
+    ShapedText, ShapedTextId, SoftHyphenBreakMode, TextCaseOperation, TextDirection,
+    TextLinePlanScratch, TextLineWidths, TextResourceId, TextResources, TextResourcesBuilder,
+    TextTransformOptions, TextWrapMode, WordBreakMode, effective_letter_spacing,
+    is_break_spaces_separator, is_keep_all_unit, is_unicode_17_lowercase,
     is_unicode_17_typographic_letter, is_zero_width_formatting_text,
     plan_text_lines_with_widths_and_css_line_break_and_soft_hyphens,
+    unicode_17_canonical_combining_class,
 };
 use unicode_bidi::BidiInfo;
 use unicode_segmentation::{GraphemeCursor, UnicodeSegmentation};
@@ -589,7 +591,34 @@ pub fn line_box_metrics(items: &[InlineMetrics]) -> Option<LineBoxMetrics> {
 
 struct FinalSigmaContextMap {
     contexts: Vec<FinalSigmaContext>,
+    turkic_lowercase_offsets: Vec<TurkicLowercaseContextOffset>,
+    turkic_lowercase_budget_fallback: bool,
     peak_capacity_bytes: usize,
+}
+
+#[derive(Clone, Copy)]
+struct TurkicLowercaseContextOffset {
+    node: NodeId,
+    source_offset: u32,
+}
+
+impl FinalSigmaContextMap {
+    fn context_offsets_for<'a>(&self, node: NodeId, scratch: &'a mut Vec<u32>) -> &'a [u32] {
+        scratch.clear();
+        if self.turkic_lowercase_budget_fallback {
+            return scratch;
+        }
+        let start = self
+            .turkic_lowercase_offsets
+            .partition_point(|offset| offset.node.index() < node.index());
+        for offset in self.turkic_lowercase_offsets[start..]
+            .iter()
+            .take_while(|offset| offset.node == node)
+        {
+            scratch.push(offset.source_offset);
+        }
+        scratch
+    }
 }
 
 #[derive(Clone)]
@@ -639,6 +668,8 @@ fn build_final_sigma_context_map(
     let mut contexts = vec![FinalSigmaContext::default(); document.len()];
     let mut text_run = Vec::new();
     let mut traversal = Vec::new();
+    let mut turkic_lowercase_offsets = Vec::new();
+    let mut turkic_lowercase_budget_fallback = false;
     for root in document.node_ids() {
         let Some(node) = document.node(root) else {
             continue;
@@ -655,6 +686,8 @@ fn build_final_sigma_context_map(
                 root,
                 &mut contexts,
                 &mut text_run,
+                &mut turkic_lowercase_offsets,
+                &mut turkic_lowercase_budget_fallback,
             );
         } else {
             collect_inline_final_sigma_contexts(
@@ -665,10 +698,16 @@ fn build_final_sigma_context_map(
                 &mut contexts,
                 &mut text_run,
                 &mut traversal,
+                &mut turkic_lowercase_offsets,
+                &mut turkic_lowercase_budget_fallback,
             );
         }
     }
 
+    if !turkic_lowercase_budget_fallback {
+        turkic_lowercase_offsets
+            .sort_unstable_by_key(|offset| (offset.node.index(), offset.source_offset));
+    }
     let peak_capacity_bytes = contexts
         .capacity()
         .saturating_mul(std::mem::size_of::<FinalSigmaContext>())
@@ -681,9 +720,16 @@ fn build_final_sigma_context_map(
             traversal
                 .capacity()
                 .saturating_mul(std::mem::size_of::<NodeId>()),
+        )
+        .saturating_add(
+            turkic_lowercase_offsets
+                .capacity()
+                .saturating_mul(std::mem::size_of::<TurkicLowercaseContextOffset>()),
         );
     Some(FinalSigmaContextMap {
         contexts,
+        turkic_lowercase_offsets,
+        turkic_lowercase_budget_fallback,
         peak_capacity_bytes,
     })
 }
@@ -1086,6 +1132,7 @@ fn is_final_sigma_context_root(
             })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn collect_inline_final_sigma_contexts(
     document: &Document,
     styles: &StyleTree,
@@ -1094,6 +1141,8 @@ fn collect_inline_final_sigma_contexts(
     contexts: &mut [FinalSigmaContext],
     text_run: &mut Vec<NodeId>,
     traversal: &mut Vec<NodeId>,
+    turkic_lowercase_offsets: &mut Vec<TurkicLowercaseContextOffset>,
+    turkic_lowercase_budget_fallback: &mut bool,
 ) {
     text_run.clear();
     traversal.clear();
@@ -1131,7 +1180,14 @@ fn collect_inline_final_sigma_contexts(
                 } else if matches!(style.display, Display::Block | Display::Flex)
                     || is_final_sigma_atomic_inline(element)
                 {
-                    assign_final_sigma_contexts(document, text_run, contexts);
+                    assign_final_sigma_contexts(
+                        document,
+                        styles,
+                        text_run,
+                        contexts,
+                        turkic_lowercase_offsets,
+                        turkic_lowercase_budget_fallback,
+                    );
                     current = next_sibling;
                 } else {
                     if let Some(next_sibling) = next_sibling {
@@ -1148,9 +1204,17 @@ fn collect_inline_final_sigma_contexts(
             }
         }
     }
-    assign_final_sigma_contexts(document, text_run, contexts);
+    assign_final_sigma_contexts(
+        document,
+        styles,
+        text_run,
+        contexts,
+        turkic_lowercase_offsets,
+        turkic_lowercase_budget_fallback,
+    );
 }
 
+#[allow(clippy::too_many_arguments)]
 fn collect_flex_final_sigma_contexts(
     document: &Document,
     styles: &StyleTree,
@@ -1158,6 +1222,8 @@ fn collect_flex_final_sigma_contexts(
     root: NodeId,
     contexts: &mut [FinalSigmaContext],
     text_run: &mut Vec<NodeId>,
+    turkic_lowercase_offsets: &mut Vec<TurkicLowercaseContextOffset>,
+    turkic_lowercase_budget_fallback: &mut bool,
 ) {
     text_run.clear();
     let Some(root_node) = document.node(root) else {
@@ -1180,24 +1246,49 @@ fn collect_flex_final_sigma_contexts(
                 if style.display != Display::None
                     && !matches!(style.position, Position::Absolute | Position::Fixed)
                 {
-                    assign_final_sigma_contexts(document, text_run, contexts);
+                    assign_final_sigma_contexts(
+                        document,
+                        styles,
+                        text_run,
+                        contexts,
+                        turkic_lowercase_offsets,
+                        turkic_lowercase_budget_fallback,
+                    );
                 }
             }
-            NodeKind::Document => assign_final_sigma_contexts(document, text_run, contexts),
+            NodeKind::Document => assign_final_sigma_contexts(
+                document,
+                styles,
+                text_run,
+                contexts,
+                turkic_lowercase_offsets,
+                turkic_lowercase_budget_fallback,
+            ),
         }
     }
-    assign_final_sigma_contexts(document, text_run, contexts);
+    assign_final_sigma_contexts(
+        document,
+        styles,
+        text_run,
+        contexts,
+        turkic_lowercase_offsets,
+        turkic_lowercase_budget_fallback,
+    );
 }
 
 fn assign_final_sigma_contexts(
     document: &Document,
+    styles: &StyleTree,
     text_run: &mut Vec<NodeId>,
     contexts: &mut [FinalSigmaContext],
+    turkic_lowercase_offsets: &mut Vec<TurkicLowercaseContextOffset>,
+    turkic_lowercase_budget_fallback: &mut bool,
 ) {
     if text_run.is_empty() {
         return;
     }
     let mut scanner = FinalSigmaContextScanner::default();
+    let mut preceding_i: Option<(NodeId, usize, bool)> = None;
     for node_id in text_run.iter().copied() {
         let Some(NodeKind::Text(text)) = document.node(node_id).map(|node| node.kind()) else {
             continue;
@@ -1205,7 +1296,53 @@ fn assign_final_sigma_contexts(
         if let Some(context) = contexts.get_mut(node_id.index()) {
             *context = FinalSigmaContext::new(scanner.state(), false);
         }
+        if styles.has_turkic_lowercase_text_transform() {
+            let (transform, turkic_case_mapping) = styles.text_transform_for_node(node_id);
+            let turkic_lowercase =
+                turkic_case_mapping && transform.case() == acro_style::TextTransformCase::Lowercase;
+            for (source_offset, character) in text.char_indices() {
+                if character == '\u{0307}' && preceding_i.is_some() && turkic_lowercase {
+                    push_turkic_lowercase_context_offset(
+                        turkic_lowercase_offsets,
+                        node_id,
+                        source_offset,
+                        turkic_lowercase_budget_fallback,
+                    );
+                }
+                let combining_class = unicode_17_canonical_combining_class(character);
+                if combining_class == 0 || combining_class == 230 {
+                    if character != '\u{0307}' {
+                        if let Some((preceding_node, preceding_offset, preceding_turkic)) =
+                            preceding_i
+                        {
+                            if preceding_turkic {
+                                push_turkic_lowercase_context_offset(
+                                    turkic_lowercase_offsets,
+                                    preceding_node,
+                                    preceding_offset,
+                                    turkic_lowercase_budget_fallback,
+                                );
+                            }
+                        }
+                    }
+                    preceding_i = None;
+                }
+                if character == 'I' {
+                    preceding_i = Some((node_id, source_offset, turkic_lowercase));
+                }
+            }
+        }
         scanner.advance_text(text);
+    }
+    if let Some((preceding_node, preceding_offset, preceding_turkic)) = preceding_i {
+        if preceding_turkic {
+            push_turkic_lowercase_context_offset(
+                turkic_lowercase_offsets,
+                preceding_node,
+                preceding_offset,
+                turkic_lowercase_budget_fallback,
+            );
+        }
     }
 
     let mut scanner = FinalSigmaContextScanner::default();
@@ -1221,6 +1358,35 @@ fn assign_final_sigma_contexts(
         }
     }
     text_run.clear();
+}
+
+fn push_turkic_lowercase_context_offset(
+    offsets: &mut Vec<TurkicLowercaseContextOffset>,
+    node: NodeId,
+    source_offset: usize,
+    budget_fallback: &mut bool,
+) {
+    let Ok(source_offset) = u32::try_from(source_offset) else {
+        offsets.clear();
+        *budget_fallback = true;
+        return;
+    };
+    if *budget_fallback {
+        return;
+    }
+    let next_bytes = offsets
+        .len()
+        .saturating_add(1)
+        .saturating_mul(std::mem::size_of::<TurkicLowercaseContextOffset>());
+    if next_bytes > MAX_TEXT_TRANSFORM_CONTEXT_BYTES_PER_COLLECTION {
+        offsets.clear();
+        *budget_fallback = true;
+    } else {
+        offsets.push(TurkicLowercaseContextOffset {
+            node,
+            source_offset,
+        });
+    }
 }
 
 fn is_final_sigma_atomic_inline(element: &acro_dom::ElementData) -> bool {
@@ -1566,9 +1732,16 @@ fn layout_document_with_tab_refinement_limit(
     {
         text_sources.record_transform_context_fallback();
     }
+    if final_sigma_context_map
+        .as_ref()
+        .is_some_and(|map| map.turkic_lowercase_budget_fallback)
+    {
+        text_sources.record_transform_context_fallback();
+    }
     let mut flow = Flow::new(viewport.width.max(0.0));
     let viewport_overflow = styles.viewport_overflow(document);
     let mut text_scratch = LayoutTextScratch::default();
+    let mut turkic_context_offsets_scratch = Vec::new();
     let mut copy_hard_breaks_before_next_text = 0_u32;
     let mut node_order = vec![u32::MAX; document.len()];
     let mut flex_paint_parents = Vec::new();
@@ -3132,13 +3305,35 @@ fn layout_document_with_tab_refinement_limit(
                                 .and_then(|map| map.contexts.get(node_id.index()))
                                 .copied()
                                 .unwrap_or_default();
-                            text_sources.push_text_transform_shared_with_capitalization_offsets(
+                            let turkic_context_offsets =
+                                if turkic_case_mapping && case == TextCaseOperation::Lowercase {
+                                    final_sigma_context_map.as_ref().map_or(&[][..], |map| {
+                                        map.context_offsets_for(
+                                            node_id,
+                                            &mut turkic_context_offsets_scratch,
+                                        )
+                                    })
+                                } else {
+                                    &[][..]
+                                };
+                            let capitalization_offsets = if text_transform.has_capitalize() {
+                                capitalize_mark_map
+                                    .as_ref()
+                                    .map_or(&[][..], |map| map.offsets_for(node_id))
+                            } else {
+                                &[][..]
+                            };
+                            let context_offsets =
+                                if turkic_case_mapping && case == TextCaseOperation::Lowercase {
+                                    turkic_context_offsets
+                                } else {
+                                    capitalization_offsets
+                                };
+                            text_sources.push_text_transform_shared_with_context_offsets(
                                 Arc::clone(text),
                                 options,
                                 final_sigma_context,
-                                capitalize_mark_map
-                                    .as_ref()
-                                    .map_or(&[], |map| map.offsets_for(node_id)),
+                                context_offsets,
                             )
                         }
                         .map_err(|_| LayoutError::TooManyTextResources)?;
@@ -3672,6 +3867,11 @@ fn layout_document_with_tab_refinement_limit(
             capitalize_mark_map
                 .as_ref()
                 .map_or(0, |map| map.peak_capacity_bytes),
+        )
+        .saturating_add(
+            turkic_context_offsets_scratch
+                .capacity()
+                .saturating_mul(std::mem::size_of::<u32>()),
         );
     for region in &mut output.textarea_scroll_hit_regions {
         let Some(box_fragment) = output.boxes.get(region.box_index) else {
@@ -16890,19 +17090,112 @@ mod tests {
     fn turkic_case_mapping_uses_inherited_language_for_uppercase_and_capitalize() {
         assert_eq!(
             rendered_text_resources(
-                "<style>p{text-transform:uppercase}#capitalize{text-transform:capitalize}#lower{text-transform:lowercase}</style><main lang='tr'><p id='inherited'>istanbul</p><p id='capitalize'>istanbul</p><p id='lower'>Iİ</p><p lang='en'>istanbul</p><p lang='az-Latn'>istanbul</p><p lang='az-Cyrl'>istanbul</p><p lang='tr-TR-Latn'>istanbul</p><p lang='tr-rozaj-ROZAJ'>istanbul</p><p style='text-transform:uppercase full-width'>i</p></main>",
+                "<style>p{text-transform:uppercase}#capitalize{text-transform:capitalize}#lower,#lower-split,#lower-blocked,#lower-width,#lower-dot-lang,#lower-i-lang{text-transform:lowercase}#lower-width{text-transform:lowercase full-width}</style><main lang='tr'><p id='inherited'>istanbul</p><p id='capitalize'>istanbul</p><p id='lower'>Iİ</p><p id='lower-split'>I<span>\u{0323}</span><span>\u{0307}</span></p><p id='lower-blocked'>I\u{0301}\u{0307}</p><p id='lower-dot-lang'><span lang='en'>I</span><span>\u{0307}</span></p><p id='lower-i-lang'><span>I</span><span lang='en'>\u{0307}</span></p><p id='lower-width'>Iİ</p><p lang='en'>istanbul</p><p lang='az-Latn'>istanbul</p><p lang='az-Cyrl'>istanbul</p><p lang='tr-TR-Latn'>istanbul</p><p lang='tr-rozaj-ROZAJ'>istanbul</p><p lang='az-Cyrl' style='text-transform:lowercase'>Iİ</p><p style='text-transform:uppercase full-width'>i</p></main>",
             ),
             [
                 ("istanbul".to_owned(), "İSTANBUL".to_owned()),
                 ("istanbul".to_owned(), "İstanbul".to_owned()),
-                ("Iİ".to_owned(), "ii\u{307}".to_owned()),
+                ("Iİ".to_owned(), "ıi".to_owned()),
+                ("I".to_owned(), "i".to_owned()),
+                ("\u{0323}".to_owned(), "\u{0323}".to_owned()),
+                ("\u{0307}".to_owned(), "".to_owned()),
+                (
+                    "I\u{0301}\u{0307}".to_owned(),
+                    "ı\u{0301}\u{0307}".to_owned()
+                ),
+                ("I".to_owned(), "i".to_owned()),
+                ("\u{0307}".to_owned(), "".to_owned()),
+                ("I".to_owned(), "i".to_owned()),
+                ("\u{0307}".to_owned(), "\u{0307}".to_owned()),
+                ("Iİ".to_owned(), "ıｉ".to_owned()),
                 ("istanbul".to_owned(), "ISTANBUL".to_owned()),
                 ("istanbul".to_owned(), "İSTANBUL".to_owned()),
                 ("istanbul".to_owned(), "ISTANBUL".to_owned()),
                 ("istanbul".to_owned(), "ISTANBUL".to_owned()),
                 ("istanbul".to_owned(), "ISTANBUL".to_owned()),
+                ("Iİ".to_owned(), "ii\u{307}".to_owned()),
                 ("i".to_owned(), "İ".to_owned()),
             ]
+        );
+    }
+
+    #[test]
+    fn turkic_lowercase_context_crosses_inline_nodes_and_preserves_source_copy_and_ranges() {
+        let document =
+            parse("<main lang='tr' style='text-transform:lowercase'>I<span>\u{0323}</span><span>\u{0307}</span></main>")
+                .unwrap();
+        let styles = compute_styles(&document);
+        let layout =
+            layout_document(&document, &styles, Size::new(80.0, 40.0), &FixedMeasurer).unwrap();
+        let copied = layout
+            .copy_text_nodes
+            .iter()
+            .map(|copy| layout.text_sources.source(copy.source).unwrap())
+            .collect::<String>();
+        assert_eq!(copied, "I\u{0323}\u{0307}");
+
+        let rendered = layout
+            .copy_text_nodes
+            .iter()
+            .map(|copy| layout.text_sources.rendered_source(copy.source).unwrap())
+            .collect::<String>();
+        assert_eq!(rendered, "i\u{0323}");
+
+        let first = layout.copy_text_nodes[0].source;
+        let last = layout.copy_text_nodes[2].source;
+        assert_eq!(
+            layout
+                .text_sources
+                .rendered_range_for_source(first, TextRange { start: 0, len: 1 }),
+            Some(TextRange { start: 0, len: 1 })
+        );
+        assert_eq!(
+            layout
+                .text_sources
+                .rendered_range_for_source(last, TextRange { start: 0, len: 2 }),
+            Some(TextRange { start: 0, len: 0 })
+        );
+    }
+
+    #[test]
+    fn turkic_after_i_context_stops_at_a_dot_above_in_an_adjacent_text_node() {
+        let resources = rendered_text_resources(
+            "<main lang='tr' style='text-transform:lowercase'>I<span>\u{0307}</span><span>\u{0307}</span></main>",
+        );
+        let rendered = resources
+            .iter()
+            .map(|(_, rendered)| rendered.as_str())
+            .collect::<String>();
+
+        assert_eq!(rendered, "i\u{0307}");
+    }
+
+    #[test]
+    fn turkic_lowercase_context_budget_fallback_is_complete_and_diagnostic() {
+        let pair_count = acro_text::MAX_TEXT_TRANSFORM_CONTEXT_BYTES_PER_COLLECTION
+            / std::mem::size_of::<super::TurkicLowercaseContextOffset>()
+            + 1;
+        let source = "I\u{0307}".repeat(pair_count);
+        let markup = format!("<main lang='tr' style='text-transform:lowercase'>{source}</main>");
+        let document = parse(&markup).unwrap();
+        let styles = compute_styles(&document);
+        let map = super::build_final_sigma_context_map(&document, &styles, Size::new(100.0, 40.0))
+            .unwrap();
+
+        assert!(map.turkic_lowercase_budget_fallback);
+        assert!(map.turkic_lowercase_offsets.is_empty());
+        let layout =
+            layout_document(&document, &styles, Size::new(100.0, 40.0), &FixedMeasurer).unwrap();
+        assert_eq!(layout.text_sources.transform_budget_fallback_count(), 1);
+        assert_eq!(
+            layout
+                .text_sources
+                .rendered_source(layout.copy_text_nodes[0].source)
+                .unwrap()
+                .chars()
+                .take(2)
+                .collect::<String>(),
+            "i\u{0307}"
         );
     }
 

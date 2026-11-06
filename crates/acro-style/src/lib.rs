@@ -1338,6 +1338,7 @@ pub struct StyleTree {
     hyphens_none: Vec<NodeId>,
     has_lowercase_text_transform: bool,
     has_capitalize_text_transform: bool,
+    has_turkic_lowercase_text_transform: bool,
     placeholder_colors: Vec<(NodeId, Color)>,
     placeholder_decorations: Vec<(NodeId, TextDecorationLine, TextDecorationStyle, Color)>,
     scrollbar_overrides: Vec<ScrollbarStyleOverride>,
@@ -1582,6 +1583,12 @@ impl StyleTree {
     #[must_use]
     pub const fn has_capitalize_text_transform(&self) -> bool {
         self.has_capitalize_text_transform
+    }
+
+    /// Returns whether a visible Turkish/Azerbaijani lowercase text node needs context mapping.
+    #[must_use]
+    pub const fn has_turkic_lowercase_text_transform(&self) -> bool {
+        self.has_turkic_lowercase_text_transform
     }
 
     /// Returns whether a supported absolute block is anchored to its right or bottom inset.
@@ -2029,6 +2036,7 @@ fn compute_styles_with_resolver(
     let mut cjk_line_break_writing_systems = Vec::new();
     let mut has_lowercase_text_transform = false;
     let mut has_capitalize_text_transform = false;
+    let mut has_turkic_lowercase_text_transform = false;
     let mut placeholder_colors = Vec::new();
     let mut placeholder_decorations = Vec::new();
     let mut scrollbar_overrides = Vec::new();
@@ -2399,10 +2407,15 @@ fn compute_styles_with_resolver(
             && computed.display != Display::None
             && turkic_case_mapping
             && (computed_text_transform_components.case() == TextTransformCase::Uppercase
+                || computed_text_transform_components.case() == TextTransformCase::Lowercase
                 || computed_text_transform_components.has_capitalize());
         if text_uses_turkic_case_mapping {
             turkic_case_mapping_text_nodes.push(node_id);
         }
+        has_turkic_lowercase_text_transform |= matches!(node.kind(), NodeKind::Text(_))
+            && computed.display != Display::None
+            && turkic_case_mapping
+            && computed_text_transform_components.case() == TextTransformCase::Lowercase;
         if computed_text_transform_components
             != TextTransformComponents::from_legacy(computed.text_transform)
         {
@@ -2466,6 +2479,7 @@ fn compute_styles_with_resolver(
         hyphens_none,
         has_lowercase_text_transform,
         has_capitalize_text_transform,
+        has_turkic_lowercase_text_transform,
         placeholder_colors,
         placeholder_decorations,
         scrollbar_overrides,
@@ -11160,6 +11174,34 @@ mod tests {
         let updated = compute_styles(&document);
         assert!(!updated.text_transform_for_node(inherited_text).1);
         assert!(updated.text_transform_for_node(region_text).1);
+    }
+
+    #[test]
+    fn turkic_lowercase_context_is_indexed_only_for_supported_language_and_script() {
+        let document = parse(
+            "<main lang='tr' style='text-transform:lowercase'><span id='inherited'>I</span><span id='az-latin' lang='az-Latn'>I</span><span id='english' lang='en'>I</span><span id='tr-cyrillic' lang='tr-Cyrl'>I</span><span id='late-script' lang='tr-TR-Latn'>I</span></main>",
+        )
+        .unwrap();
+        let text_for = |document: &Document, id: &str| {
+            document
+                .node(node_with_id(document, id))
+                .and_then(|node| node.first_child())
+                .unwrap()
+        };
+        let styles = compute_styles(&document);
+
+        assert!(styles.has_turkic_lowercase_text_transform());
+        for id in ["inherited", "az-latin"] {
+            let node = text_for(&document, id);
+            assert!(styles.text_transform_for_node(node).1);
+            assert_eq!(
+                styles.text_transform_components(node).case(),
+                TextTransformCase::Lowercase
+            );
+        }
+        for id in ["english", "tr-cyrillic", "late-script"] {
+            assert!(!styles.text_transform_for_node(text_for(&document, id)).1);
+        }
     }
 
     #[test]
