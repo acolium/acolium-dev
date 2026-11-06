@@ -1924,7 +1924,10 @@ fn layout_document_with_tab_refinement_limit(
                             )
                             .with_capitalize(transform.has_capitalize())
                             .with_turkic_case_mapping(turkic_case_mapping);
-                            let source_text: Arc<str> = Arc::from(value);
+                            let source_prefix_len =
+                                text_input_rendered_prefix_len(value, MAX_TEXT_INPUT_RENDER_BYTES);
+                            let source_prefix = &value[..source_prefix_len];
+                            let source_text: Arc<str> = Arc::from(source_prefix);
                             let transformed = if turkic_case_mapping
                                 && case == TextCaseOperation::Lowercase
                             {
@@ -1935,7 +1938,7 @@ fn layout_document_with_tab_refinement_limit(
                                 )
                             } else {
                                 let capitalization_offsets = if transform.has_capitalize() {
-                                    text_control_capitalize_offsets(value)
+                                    text_control_capitalize_offsets(source_prefix)
                                 } else {
                                     Vec::new()
                                 };
@@ -1997,7 +2000,8 @@ fn layout_document_with_tab_refinement_limit(
                         };
                         let focused = styles.focus_target() == Some(node_id)
                             && !is_button_input_element(element);
-                        let source_value_len = value.len();
+                        let source_value_len =
+                            text_input_rendered_prefix_len(&value, MAX_TEXT_INPUT_RENDER_BYTES);
                         let value = text_control_transformed_value
                             .as_deref()
                             .unwrap_or_else(|| value.as_ref());
@@ -2147,21 +2151,18 @@ fn layout_document_with_tab_refinement_limit(
                         );
                         let rendered_offset_for_source = |offset: usize| {
                             let range = TextRange {
-                                start: u32::try_from(offset).ok()?,
+                                start: u32::try_from(offset.min(source_value_len)).ok()?,
                                 len: 0,
                             };
                             let rendered = text_control_transform_source.map_or_else(
                                 || Some(range),
                                 |source| text_sources.rendered_range_for_source(source, range),
                             )?;
-                            let rendered_offset = rendered.start as usize;
-                            (rendered_offset <= measurement.rendered_value_len)
-                                .then_some(rendered_offset)
+                            Some((rendered.start as usize).min(measurement.rendered_value_len))
                         };
                         let caret_advance = if focused && !multiline {
                             document
                                 .text_input_caret_offset(node_id)
-                                .filter(|offset| *offset <= source_value_len)
                                 .and_then(rendered_offset_for_source)
                                 .map(|offset| {
                                     text_input_caret_advance(
@@ -18329,6 +18330,64 @@ mod tests {
         assert_eq!(caret.rect.origin.x, transformed.rect.origin.x + 16.0);
         assert_eq!(selection.rect.origin.x, transformed.rect.origin.x);
         assert_eq!(selection.rect.size.width, 16.0);
+    }
+
+    #[test]
+    fn text_transform_clamps_live_input_caret_to_rendered_prefix() {
+        let source_prefix_characters = super::MAX_TEXT_INPUT_RENDER_BYTES / '𛄲'.len_utf8();
+        let value = "𛄲".repeat(source_prefix_characters + 32);
+        let mut document = parse(&format!(
+            "<style>input {{ text-transform:full-size-kana; width:100000px }}</style><input id='field' value='{value}'>"
+        ))
+        .unwrap();
+        let input = node_with_id(&document, "field");
+        assert_eq!(
+            document.set_text_input_selection_offsets(input, 0, value.len()),
+            Ok(true)
+        );
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(input),
+                ..StyleInteractionState::default()
+            },
+        );
+        assert!(styles.text_transform_components(input).has_full_size_kana());
+
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(120_000.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let fragment = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == input)
+            .unwrap();
+
+        let source = layout.text_sources.source(fragment.source).unwrap();
+        let rendered = layout
+            .text_sources
+            .rendered_source(fragment.source)
+            .unwrap();
+        assert_eq!(source.len(), super::MAX_TEXT_INPUT_RENDER_BYTES);
+        assert_eq!(rendered.len(), source_prefix_characters * 'こ'.len_utf8());
+        assert!(rendered.chars().all(|character| character == 'こ'));
+        assert_eq!(
+            document.text_input_selection_range(input),
+            Some((0, value.len()))
+        );
+        assert_eq!(document.text_input_caret_offset(input), Some(value.len()));
+        assert_eq!(
+            layout.text_input_caret.unwrap().rect.origin.x,
+            fragment.rect.origin.x + (source_prefix_characters as f32 * 8.0)
+        );
+        assert_eq!(
+            layout.text_input_selection.unwrap().rect.size.width,
+            source_prefix_characters as f32 * 8.0
+        );
     }
 
     #[test]
