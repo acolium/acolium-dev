@@ -209,6 +209,55 @@ fn main() {
         median(bounded_token_samples).as_secs_f64() * 1_000_000.0,
     );
 
+    let extended_token = "c".repeat(1948);
+    let extended_token_item = format!("a <span>c</span><span>{}</span> ", &extended_token[1..]);
+    let extended_token_source = format!(
+        "<div style='width:320px;word-break:normal'>{}</div>",
+        extended_token_item.repeat(12)
+    );
+    let extended_token_document = parse(&extended_token_source).unwrap();
+    let extended_token_styles = compute_styles(&extended_token_document);
+    for _ in 0..2 {
+        black_box(
+            layout_document(
+                &extended_token_document,
+                &extended_token_styles,
+                Size::new(320.0, 20_000.0),
+                &measurer,
+            )
+            .unwrap(),
+        );
+    }
+
+    let mut extended_token_samples = Vec::with_capacity(7);
+    let mut extended_token_text_fragments = 0;
+    for _ in 0..7 {
+        let started = Instant::now();
+        for _ in 0..iterations {
+            let layout = layout_document(
+                &extended_token_document,
+                &extended_token_styles,
+                Size::new(320.0, 20_000.0),
+                &measurer,
+            )
+            .unwrap();
+            extended_token_text_fragments = layout.text.len();
+            let checksum = layout.text.iter().fold(0_u64, |sum, fragment| {
+                sum.wrapping_add(u64::from(fragment.rect.origin.x.to_bits()))
+                    .wrapping_add(u64::from(fragment.rect.origin.y.to_bits()))
+            });
+            black_box((extended_token_text_fragments, checksum));
+        }
+        extended_token_samples.push(started.elapsed() / iterations);
+    }
+    println!("workload,source_bytes,text_fragments,median_microseconds_per_layout");
+    println!(
+        "cross-node-word-break-normal-1948-byte-token,{},{},{:.3}",
+        extended_token_source.len(),
+        extended_token_text_fragments,
+        median(extended_token_samples).as_secs_f64() * 1_000_000.0,
+    );
+
     let keep_all_item = "<span>ABC 日</span><span>本</span><span>語</span> ";
     let keep_all_source = format!(
         "<div style='width:320px;word-break:keep-all'>{}</div>",

@@ -7124,7 +7124,7 @@ const MAX_TAB_PLAN_REFINEMENTS: usize = 8;
 const MAX_KEEP_ALL_LOOKAHEAD_NODES: usize = 64;
 const MAX_KEEP_ALL_LOOKAHEAD_BYTES: usize = 512;
 const MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES: usize = 512;
-const MAX_NORMAL_WORD_LOOKAHEAD_BYTES: usize = 1024;
+const MAX_NORMAL_WORD_LOOKAHEAD_BYTES: usize = 2048;
 
 fn grapheme_continues_across_resource_boundary(
     previous_context: &str,
@@ -17860,7 +17860,8 @@ mod tests {
         }
 
         let current_text = format!("a{}c", " ".repeat(500));
-        let future_text = "d".repeat(600);
+        let future_text =
+            "d".repeat(super::MAX_NORMAL_WORD_LOOKAHEAD_BYTES - current_text.len() + 1);
         let html = format!(
             "<div style='word-break:normal'><span id='first'>{current_text}</span><span>{future_text}</span></div>"
         );
@@ -17907,88 +17908,105 @@ mod tests {
     }
 
     #[test]
-    fn word_break_normal_520_byte_split_token_matches_joined_geometry() {
-        let long_word = "c".repeat(super::MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES + 8);
-        let rest = &long_word[1..];
-        let joined_text = format!("a {long_word}");
-        let html = format!(
-            "<div id='joined' style='width:24px;word-break:normal'>{joined_text}</div><div id='split' style='width:24px;word-break:normal'>a <span id='first'>c</span><span id='rest'>{rest}</span></div>"
-        );
-        let document = parse(&html).unwrap();
-        let styles = compute_styles(&document);
-        let layout =
-            layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer).unwrap();
-        let text_node_for = |parent_id: &str, content: &str| {
-            let parent = node_with_id(&document, parent_id);
-            document
-                .node_ids()
-                .find(|&node| {
-                    document.node(node).is_some_and(|node| {
-                        node.parent() == Some(parent)
-                            && matches!(node.kind(), NodeKind::Text(text) if &**text == content)
-                    })
-                })
-                .expect("missing over-cap word-break fixture text")
-        };
-        let joined = [text_node_for("joined", &joined_text)];
-        let split = [
-            text_node_for("split", "a "),
-            text_node_for("first", "c"),
-            text_node_for("rest", rest),
-        ];
-        let placements = |block_id: &str, nodes: &[NodeId]| {
-            let block_origin = layout
-                .boxes
-                .iter()
-                .find(|fragment| fragment.node == node_with_id(&document, block_id))
-                .expect("missing over-cap word-break block")
-                .rect
-                .origin;
-            nodes
-                .iter()
-                .flat_map(|node| {
-                    layout
-                        .text
-                        .iter()
-                        .filter(|fragment| fragment.node == *node)
-                        .flat_map(|fragment| {
-                            let source = layout.text_sources.source(fragment.source).unwrap();
-                            let start = fragment.range.start as usize;
-                            let end = start + fragment.range.len as usize;
-                            let font_size =
-                                super::style_for_viewport(&styles, *node, Size::new(100.0, 100.0))
-                                    .font_size;
-                            let advance = font_size * 0.5;
-                            let mut character_x = fragment.rect.origin.x;
-                            source[start..end].chars().map(move |character| {
-                                let placement = (
-                                    character,
-                                    character_x - block_origin.x,
-                                    fragment.rect.origin.y - block_origin.y,
-                                );
-                                character_x += advance;
-                                placement
-                            })
+    fn word_break_normal_split_tokens_match_joined_geometry_within_budget() {
+        for long_word_len in [
+            super::MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES + 8,
+            super::MAX_NORMAL_WORD_LOOKAHEAD_BYTES - 100,
+        ] {
+            let long_word = "c".repeat(long_word_len);
+            let rest = &long_word[1..];
+            let joined_text = format!("a {long_word}");
+            let html = format!(
+                "<div id='joined' style='width:24px;word-break:normal'>{joined_text}</div><div id='split' style='width:24px;word-break:normal'>a <span id='first'>c</span><span id='rest'>{rest}</span></div>"
+            );
+            let document = parse(&html).unwrap();
+            let styles = compute_styles(&document);
+            let layout =
+                layout_document(&document, &styles, Size::new(100.0, 100.0), &FixedMeasurer)
+                    .unwrap();
+            let text_node_for = |parent_id: &str, content: &str| {
+                let parent = node_with_id(&document, parent_id);
+                document
+                    .node_ids()
+                    .find(|&node| {
+                        document.node(node).is_some_and(|node| {
+                            node.parent() == Some(parent)
+                                && matches!(node.kind(), NodeKind::Text(text) if &**text == content)
                         })
-                })
-                .collect::<Vec<_>>()
-        };
+                    })
+                    .expect("missing split-token word-break fixture text")
+            };
+            let joined = [text_node_for("joined", &joined_text)];
+            let split = [
+                text_node_for("split", "a "),
+                text_node_for("first", "c"),
+                text_node_for("rest", rest),
+            ];
+            let placements = |block_id: &str, nodes: &[NodeId]| {
+                let block_origin = layout
+                    .boxes
+                    .iter()
+                    .find(|fragment| fragment.node == node_with_id(&document, block_id))
+                    .expect("missing split-token word-break block")
+                    .rect
+                    .origin;
+                nodes
+                    .iter()
+                    .flat_map(|node| {
+                        layout
+                            .text
+                            .iter()
+                            .filter(|fragment| fragment.node == *node)
+                            .flat_map(|fragment| {
+                                let source = layout.text_sources.source(fragment.source).unwrap();
+                                let start = fragment.range.start as usize;
+                                let end = start + fragment.range.len as usize;
+                                let font_size = super::style_for_viewport(
+                                    &styles,
+                                    *node,
+                                    Size::new(100.0, 100.0),
+                                )
+                                .font_size;
+                                let advance = font_size * 0.5;
+                                let mut character_x = fragment.rect.origin.x;
+                                source[start..end].chars().map(move |character| {
+                                    let placement = (
+                                        character,
+                                        character_x - block_origin.x,
+                                        fragment.rect.origin.y - block_origin.y,
+                                    );
+                                    character_x += advance;
+                                    placement
+                                })
+                            })
+                    })
+                    .collect::<Vec<_>>()
+            };
 
-        let joined_placements = placements("joined", &joined);
-        let split_placements = placements("split", &split);
-        assert_eq!(joined_placements.len(), joined_text.chars().count() - 1);
-        assert_eq!(split_placements.len(), joined_placements.len());
-        let first_mismatch = joined_placements
-            .iter()
-            .zip(&split_placements)
-            .position(|(joined, split)| joined != split);
-        assert!(
-            first_mismatch.is_none(),
-            "first differing placement: {:?}; joined prefix: {:?}; split prefix: {:?}",
-            first_mismatch.map(|index| (joined_placements[index], split_placements[index])),
-            &joined_placements[..6],
-            &split_placements[..6],
-        );
+            let joined_placements = placements("joined", &joined);
+            let split_placements = placements("split", &split);
+            assert_eq!(
+                joined_placements.len(),
+                joined_text.chars().count() - 1,
+                "token length: {long_word_len}"
+            );
+            assert_eq!(
+                split_placements.len(),
+                joined_placements.len(),
+                "token length: {long_word_len}"
+            );
+            let first_mismatch = joined_placements
+                .iter()
+                .zip(&split_placements)
+                .position(|(joined, split)| joined != split);
+            assert!(
+                first_mismatch.is_none(),
+                "token length {long_word_len}; first differing placement: {:?}; joined prefix: {:?}; split prefix: {:?}",
+                first_mismatch.map(|index| (joined_placements[index], split_placements[index])),
+                &joined_placements[..6],
+                &split_placements[..6],
+            );
+        }
     }
 
     #[test]
@@ -18087,7 +18105,7 @@ mod tests {
     }
 
     #[test]
-    fn inline_text_boundary_query_abstains_when_context_is_truncated_or_over_cap() {
+    fn inline_text_boundary_query_respects_exact_source_byte_cap() {
         let context = LineBreakContext::default();
         let mut probe = String::new();
         assert_eq!(
@@ -18102,10 +18120,23 @@ mod tests {
             ),
             Some(true),
         );
+        let exact_cap_ascii = "c".repeat(super::MAX_NORMAL_WORD_LOOKAHEAD_BYTES - 1);
+        assert_eq!(
+            super::soft_wrap_opportunity_at_inline_text_boundary(
+                "c",
+                &exact_cap_ascii,
+                false,
+                context,
+                false,
+                &mut probe,
+            ),
+            Some(false),
+        );
+        let over_cap_cjk = "本".repeat((super::MAX_NORMAL_WORD_LOOKAHEAD_BYTES - 2) / 3);
         assert_eq!(
             super::soft_wrap_opportunity_at_inline_text_boundary(
                 "日",
-                &"本".repeat(342),
+                &over_cap_cjk,
                 false,
                 context,
                 false,
@@ -18116,13 +18147,13 @@ mod tests {
         assert_eq!(
             super::soft_wrap_opportunity_at_inline_text_boundary(
                 "c",
-                &"c".repeat(519),
+                &"c".repeat(super::MAX_NORMAL_WORD_LOOKAHEAD_BYTES),
                 false,
                 context,
                 false,
                 &mut probe,
             ),
-            Some(false),
+            None,
         );
         assert_eq!(
             super::soft_wrap_opportunity_at_inline_text_boundary(
