@@ -9761,11 +9761,26 @@ fn next_inline_flow_node(
     viewport: Size,
     node_id: NodeId,
 ) -> Option<NodeId> {
+    let mut ancestor_steps = 0;
+    next_inline_flow_node_with_budget(document, styles, viewport, node_id, &mut ancestor_steps)
+}
+
+fn next_inline_flow_node_with_budget(
+    document: &Document,
+    styles: &StyleTree,
+    viewport: Size,
+    node_id: NodeId,
+    ancestor_steps: &mut usize,
+) -> Option<NodeId> {
     let mut current = node_id;
     for _ in 0..MAX_KEEP_ALL_LOOKAHEAD_NODES {
         let node = document.node(current)?;
         if let Some(next_sibling) = node.next_sibling() {
             return Some(next_sibling);
+        }
+        *ancestor_steps = ancestor_steps.saturating_add(1);
+        if *ancestor_steps > MAX_KEEP_ALL_LOOKAHEAD_NODES {
+            return None;
         }
         let parent = node.parent()?;
         let parent_node = document.node(parent)?;
@@ -9933,10 +9948,17 @@ fn following_normal_word_width(
     }
 
     let mut width = 0.0_f32;
-    let mut bytes = probe.len();
+    let mut bytes = current_text.len();
     let mut nodes = 0usize;
+    let mut ancestor_steps = 0usize;
     let mut ascii_word_context = current_is_ascii_word;
-    let mut candidate = next_inline_flow_node(document, styles, viewport, current_node);
+    let mut candidate = next_inline_flow_node_with_budget(
+        document,
+        styles,
+        viewport,
+        current_node,
+        &mut ancestor_steps,
+    );
     while let Some(node_id) = candidate {
         nodes = nodes.saturating_add(1);
         if nodes > MAX_KEEP_ALL_LOOKAHEAD_NODES {
@@ -9947,7 +9969,13 @@ fn following_normal_word_width(
         if style.display == Display::None
             || matches!(style.position, Position::Absolute | Position::Fixed)
         {
-            candidate = next_inline_flow_node(document, styles, viewport, node_id);
+            candidate = next_inline_flow_node_with_budget(
+                document,
+                styles,
+                viewport,
+                node_id,
+                &mut ancestor_steps,
+            );
             continue;
         }
         match node.kind() {
@@ -9972,7 +10000,13 @@ fn following_normal_word_width(
                     return None;
                 }
                 if text.is_empty() {
-                    candidate = next_inline_flow_node(document, styles, viewport, node_id);
+                    candidate = next_inline_flow_node_with_budget(
+                        document,
+                        styles,
+                        viewport,
+                        node_id,
+                        &mut ancestor_steps,
+                    );
                     continue;
                 }
                 let remaining_bytes = MAX_GRAPHEME_BOUNDARY_CONTEXT_BYTES.saturating_sub(bytes);
@@ -10009,7 +10043,13 @@ fn following_normal_word_width(
                     if !width.is_finite() {
                         return None;
                     }
-                    candidate = next_inline_flow_node(document, styles, viewport, node_id);
+                    candidate = next_inline_flow_node_with_budget(
+                        document,
+                        styles,
+                        viewport,
+                        node_id,
+                        &mut ancestor_steps,
+                    );
                     continue;
                 }
                 ascii_word_context = false;
@@ -10058,7 +10098,13 @@ fn following_normal_word_width(
                 if !width.is_finite() {
                     return None;
                 }
-                candidate = next_inline_flow_node(document, styles, viewport, node_id);
+                candidate = next_inline_flow_node_with_budget(
+                    document,
+                    styles,
+                    viewport,
+                    node_id,
+                    &mut ancestor_steps,
+                );
             }
             NodeKind::Element(element) => {
                 if style.display != Display::Inline
@@ -10069,9 +10115,15 @@ fn following_normal_word_width(
                 {
                     return None;
                 }
-                candidate = node
-                    .first_child()
-                    .or_else(|| next_inline_flow_node(document, styles, viewport, node_id));
+                candidate = node.first_child().or_else(|| {
+                    next_inline_flow_node_with_budget(
+                        document,
+                        styles,
+                        viewport,
+                        node_id,
+                        &mut ancestor_steps,
+                    )
+                });
             }
             NodeKind::Document => return None,
         }
@@ -17797,6 +17849,63 @@ mod tests {
     }
 
     #[test]
+    fn word_break_normal_preflight_counts_source_bytes_before_normalization() {
+        struct PanicMeasurer;
+
+        impl TextMeasurer for PanicMeasurer {
+            fn measure(&self, _text: &str, _font_size: f32) -> Size {
+                panic!("lookahead over the source-byte cap must abstain before measuring")
+            }
+        }
+
+        let current_text = format!("a{}c", " ".repeat(500));
+        let future_text = "d".repeat(20);
+        let html = format!(
+            "<div style='word-break:normal'><span id='first'>{current_text}</span><span>{future_text}</span></div>"
+        );
+        let document = parse(&html).unwrap();
+        let styles = compute_styles(&document);
+        let first = node_with_id(&document, "first");
+        let current_node = document
+            .node_ids()
+            .find(|&node| {
+                document.node(node).is_some_and(|node| {
+                    node.parent() == Some(first)
+                        && matches!(node.kind(), NodeKind::Text(text) if text.as_ref() == current_text.as_str())
+                })
+            })
+            .expect("missing normalized source-byte fixture text");
+        let current_style =
+            super::style_for_viewport(&styles, current_node, Size::new(100.0, 100.0));
+        let width = super::following_normal_word_width(
+            super::NormalWordLookahead {
+                document: &document,
+                styles: &styles,
+                viewport: Size::new(100.0, 100.0),
+                current_node,
+                current_style,
+                current_text: &current_text,
+                line_break_context: super::line_break_context_for_node(
+                    &styles,
+                    current_node,
+                    current_style,
+                ),
+                hyphens: styles.hyphens(current_node),
+                pending_space: true,
+                previous_context: "",
+                previous_context_truncated: false,
+                previous_style: None,
+                previous_end_x: None,
+                current_x: 0.0,
+            },
+            &PanicMeasurer,
+            &mut String::new(),
+        );
+
+        assert_eq!(width, None);
+    }
+
+    #[test]
     fn word_break_normal_keeps_cjk_opportunities_across_inline_text_resources() {
         let long_tail = "本".repeat(171);
         let joined_long_text = format!("日本{long_tail}");
@@ -20079,6 +20188,63 @@ mod tests {
             super::next_inline_flow_node(&document, &styles, Size::new(80.0, 40.0), text_node,)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn normal_word_lookahead_shares_inline_ancestor_walk_budget() {
+        let branch = |id: &str| {
+            format!(
+                "{}<span id='{id}'>x</span>{}",
+                "<span>".repeat(40),
+                "</span>".repeat(40)
+            )
+        };
+        let markup = format!(
+            "<div>{}{}{}</div>",
+            branch("first"),
+            branch("second"),
+            branch("third")
+        );
+        let document = parse(&markup).unwrap();
+        let styles = compute_styles(&document);
+        let text_node_for = |id: &str| {
+            let parent = node_with_id(&document, id);
+            document
+                .node_ids()
+                .find(|&node| {
+                    document.node(node).is_some_and(|node| {
+                        node.parent() == Some(parent)
+                            && matches!(node.kind(), NodeKind::Text(text) if &**text == "x")
+                    })
+                })
+                .expect("missing deeply nested sibling text")
+        };
+        let mut ancestor_steps = 0;
+        let first = text_node_for("first");
+        let second = text_node_for("second");
+
+        assert!(
+            super::next_inline_flow_node_with_budget(
+                &document,
+                &styles,
+                Size::new(80.0, 40.0),
+                first,
+                &mut ancestor_steps,
+            )
+            .is_some()
+        );
+        assert!(ancestor_steps > 0);
+        assert!(
+            super::next_inline_flow_node_with_budget(
+                &document,
+                &styles,
+                Size::new(80.0, 40.0),
+                second,
+                &mut ancestor_steps,
+            )
+            .is_none()
+        );
+        assert!(ancestor_steps > super::MAX_KEEP_ALL_LOOKAHEAD_NODES);
     }
 
     #[test]

@@ -46,6 +46,8 @@ The two broad-tracking runs preceded a source-level narrowing that avoids storin
 
 On 2026-11-07, the `inline_formatting` benchmark added an over-cap split-token workload with twelve 520-byte ASCII tokens (6,637 source bytes, 36 text fragments). The bounded-abstention path measured 705.994 µs/layout; the same seven-sample/24-layout run measured normal, mixed-inline, keep-all and break-all workloads at 364.470, 944.805, 398.748 and 212.548 µs/layout. This synthetic after-state run has no matched before-state or allocation/RSS profile and supports no performance claim.
 
+After correcting source-byte accounting for preflight normalization and sharing the inline-ancestor traversal budget, a rerun on 2026-11-07 measured the over-cap workload at 709.619 µs/layout and normal, mixed-inline, keep-all and break-all at 366.927, 938.774, 400.946 and 218.220 µs/layout. These are separate synthetic after-state medians with no matched before-state or allocation/RSS profile and support no performance claim.
+
 ## Limits
 
 This feature does not establish complete CSS Text conformance, language-specific line breaking, dictionary-based segmentation, arbitrary cross-text-node boundary behavior, intrinsic sizing, system shaping quality or native pixel and input behavior. The cross-node lookahead and normal-boundary query deliberately fall back outside their bounded compatible subsets. The Unicode data versions differ between General_Category and line-break lookup tables.
