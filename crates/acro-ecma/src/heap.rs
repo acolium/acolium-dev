@@ -1657,6 +1657,34 @@ impl Heap {
         Ok(true)
     }
 
+    /// Reserves one dense element run for an array whose size is already known. Array literals
+    /// and array constructors can avoid intermediate doubled runs and their compaction cost.
+    /// The unused capacity contains holes and is not visible until element_len grows.
+    pub fn reserve_element_capacity(&mut self, handle: ObjRef, capacity: u32) -> HeapResult<()> {
+        let object = *self.object(handle)?;
+        if capacity <= object.elem_cap {
+            return Ok(());
+        }
+        let start = self.elems.len();
+        let end = start
+            .checked_add(capacity as usize)
+            .ok_or(Fault::OutOfMemory)?;
+        if end > u32::MAX as usize {
+            return Err(Fault::OutOfMemory);
+        }
+        self.allocated = true;
+        let used = self.used_bytes();
+        self.accounted += reserve(&mut self.elems, capacity as usize, used, self.limit)?;
+        let from = object.elems as usize;
+        self.elems
+            .extend_from_within(from..from + object.elem_len as usize);
+        self.elems.resize(end, Value::HOLE);
+        let record = self.object_mut(handle)?;
+        record.elems = start as u32;
+        record.elem_cap = capacity;
+        Ok(())
+    }
+
     fn store_element(&mut self, handle: ObjRef, index: u32, value: Value) -> HeapResult<bool> {
         let object = *self.object(handle)?;
         if index < object.elem_len {
@@ -1675,20 +1703,10 @@ impl Heap {
         if index >= DENSE_HOLE_LIMIT && index - object.elem_len > 1024 {
             return Ok(false);
         }
-        let new_len = index + 1;
+        let new_len = index.checked_add(1).ok_or(Fault::OutOfMemory)?;
         if new_len > object.elem_cap {
-            self.allocated = true;
             let new_cap = new_len.max(object.elem_cap.saturating_mul(2)).max(4);
-            let used = self.used_bytes();
-            self.accounted += reserve(&mut self.elems, new_cap as usize, used, self.limit)?;
-            let start = self.elems.len();
-            let from = object.elems as usize;
-            self.elems
-                .extend_from_within(from..from + object.elem_len as usize);
-            self.elems.resize(start + new_cap as usize, Value::HOLE);
-            let record = self.object_mut(handle)?;
-            record.elems = start as u32;
-            record.elem_cap = new_cap;
+            self.reserve_element_capacity(handle, new_cap)?;
         }
         let record = *self.object(handle)?;
         for slot in record.elem_len..index {
@@ -2269,6 +2287,33 @@ mod tests {
         shapes.dedup();
         assert_eq!(shapes.len(), variants.len());
         assert_eq!(heap.dicts.len(), 0);
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn preallocated_dense_arrays_avoid_intermediate_element_runs() {
+        let mut heap = Heap::new(1 << 20);
+        let array = heap
+            .alloc_object(Value::NULL, Kind::Array)
+            .expect("array");
+        heap.reserve_element_capacity(array, 17)
+            .expect("reserve");
+        let start = heap.object(array).expect("array").elems;
+        for index in 0..17 {
+            assert!(heap
+                .set_element(array, index, Value::number(f64::from(index)))
+                .expect("element"));
+        }
+        let object = heap.object(array).expect("array");
+        assert_eq!(object.elems, start, "no intermediate copied runs");
+        assert_eq!(object.elem_cap, 17);
+        assert_eq!(object.elem_len, 17);
+        for index in 0..17 {
+            assert_eq!(
+                heap.element(object, index).expect("element"),
+                Some(Value::number(f64::from(index)))
+            );
+        }
         assert_eq!(heap.accounted, heap.recount());
     }
 

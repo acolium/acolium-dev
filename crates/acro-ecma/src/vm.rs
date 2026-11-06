@@ -2121,6 +2121,11 @@ impl Vm {
                             .alloc_object(proto, Kind::Array)
                             .map_err(Exn::from)
                     );
+                    tri!(
+                        self.heap
+                            .reserve_element_capacity(array, u32::from(count))
+                            .map_err(Exn::from)
+                    );
                     for index in 0..count {
                         let value = tri!(self.reg(base, start + index));
                         tri!(

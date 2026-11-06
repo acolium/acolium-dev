@@ -6111,6 +6111,8 @@ fn dispatch_native(
                     return Ok(Value::object(array));
                 }
             }
+            let count = u32::try_from(args.len()).map_err(|_| Fault::OutOfMemory)?;
+            vm.heap.reserve_element_capacity(array, count)?;
             for (index, &value) in args.iter().enumerate() {
                 vm.heap.set_element(array, index as u32, value)?;
             }
