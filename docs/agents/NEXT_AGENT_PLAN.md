@@ -2,8 +2,8 @@
 
 ## Current state
 
-- Continue on `codex/product-readiness-css-js-2026-10-23`; latest implementation commit is `8e4af93b6bbf61eff48472285e3aa06533e15154`. This handover follows that commit.
-- The four commits in this review batch (`3874df1`, `fb9d7b3`, `a560316`, `8e4af93`) each received an exact-SHA GPT-6 Luna High review before the next commit; all were accepted.
+- Continue on `codex/product-readiness-css-js-2026-10-23`; the latest code-changing commits in this batch are `3874df1ef26a2b3b17ac68d1d5309539a5e037b8` and `fb9d7b377b82e083b1a1203c108a959f787cea1a`. Later commits `a5603168b57afe56b3384a0b79071255a6702abf` and `8e4af93b6bbf61eff48472285e3aa06533e15154` only update evidence documentation.
+- Those four commits each received an exact-SHA GPT-6 Luna High review before the next commit and were accepted. The first handover rewrite, `4e4e8ebfa4f73bbcb0d002856f5836e1e64fa29d`, was rejected for two metadata phrases; this follow-up corrects them. See the archive ledger.
 - The previous active plan is preserved byte-for-byte in [the pre-reconciliation snapshot](NEXT_AGENT_PLAN.archive-2026-11-06-before-static-review-reconciliation.md). Detailed evidence and historical reruns remain in [the archive ledger](NEXT_AGENT_PLAN.archive.md).
 - Preserve the user-owned `.gitignore` edit, `latest_code_20261030a.zip`, and `reference/`. `.github/workflows/` is absent. The local branch has no upstream; a read-only repository search found no pull request for this branch. Do not push or open a PR without authorization.
 
@@ -18,7 +18,7 @@
 7. **Focus replay failure:** The focused `pointer_focus_waits_for_transition_result_before_replaying_input` run passed 1/1, and the final example suite passed 304/304. Both actual executions in this batch are logged in the archive; no recurrence occurred.
 8. **Handover history:** The superseded plan is preserved byte-for-byte, and the archive ledger records this batch. This active plan's relative links were checked.
 9. **Queue extraction:** Focus and deferred-input storage/tests live in [owner_focus.rs](../../crates/acro-platform-macos/src/owner_focus.rs) and [deferred_input.rs](../../crates/acro-platform-macos/src/deferred_input.rs). `InteractiveDemo` still owns worker/result sequencing and event-loop orchestration; no smaller coherent extraction was justified.
-10. **Native acceptance/performance:** The current preview was listed as running, but CUA attachment by bundle ID timed out after 120 seconds. No current-source window, screenshot, accessibility tree, or interaction was obtained. Physical input, VoiceOver, clipboard, IME/composition, and Windows/Linux remain unverified. No performance benchmark was run and no performance claim is made. See [native-accessibility evidence](../evidence/native-accessibility.md).
+10. **Native acceptance/performance:** CUA listed an Acrolium Preview process as running, but did not establish its source revision; attachment by bundle ID timed out after 120 seconds. No branch-bound window, screenshot, accessibility tree, or interaction was obtained. Physical input, VoiceOver, clipboard, IME/composition, and Windows/Linux remain unverified. No performance benchmark was run and no performance claim is made. See [native-accessibility evidence](../evidence/native-accessibility.md).
 
 ## Verification and observations
 
