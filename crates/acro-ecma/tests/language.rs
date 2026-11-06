@@ -6698,6 +6698,28 @@ fn finalization_registry_unregister_compacts_interleaved_tokens() {
 }
 
 #[test]
+fn deep_transparent_proxy_calls_and_constructs_keep_traps_and_new_target() {
+    assert_eq!(
+        text(
+            "var f = function (x) { return x + 1; }; for (let i = 0; i < 512; i++) f = new Proxy(f, {}); f(41)"
+        ),
+        "42"
+    );
+    assert_eq!(
+        text(
+            "function C(x) { this.x = x; } var p = C; for (let i = 0; i < 512; i++) p = new Proxy(p, {}); Reflect.construct(p, [7], C).x"
+        ),
+        "7"
+    );
+    assert_eq!(
+        text(
+            "var inner = new Proxy(function () {}, { apply(target, thisArg, args) { return thisArg.k + args[0]; } }); var outer = inner; for (let i = 0; i < 64; i++) outer = new Proxy(outer, {}); Reflect.apply(outer, { k: 5 }, [9])"
+        ),
+        "14"
+    );
+}
+
+#[test]
 fn repeated_anonymous_closures_keep_name_semantics() {
     assert_eq!(
         text(

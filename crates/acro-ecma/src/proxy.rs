@@ -555,17 +555,35 @@ pub(crate) fn prevent_extensions(vm: &mut Vm, proxy: ObjRef) -> VmResult<bool> {
 
 /// [[Call]] of a proxy whose target is callable.
 pub(crate) fn call(vm: &mut Vm, proxy: ObjRef, this: Value, args: &[Value]) -> VmResult<Value> {
-    let (target, handler) = parts(vm, proxy)?;
-    match trap(vm, handler, "apply")? {
-        Some(method) => {
+    let mut current = proxy;
+    let mut pending_work = 0u64;
+    loop {
+        let (target, handler) = parts(vm, current)?;
+        if let Some(method) = trap(vm, handler, "apply")? {
+            if pending_work != 0 {
+                vm.charge_native_work(pending_work)?;
+            }
             let list = array_of_values(vm, args)?;
-            vm.call_value(
+            return vm.call_value(
                 method,
                 Value::object(handler),
                 &[Value::object(target), this, list],
-            )
+            );
         }
-        None => vm.call_value(Value::object(target), this, args),
+        if matches!(vm.heap.object(target)?.kind, Kind::Proxy { .. }) {
+            // No trap: a transparent proxy does not need another native frame.
+            current = target;
+            pending_work += 1;
+            if pending_work == 256 {
+                vm.charge_native_work(pending_work)?;
+                pending_work = 0;
+            }
+        } else {
+            if pending_work != 0 {
+                vm.charge_native_work(pending_work)?;
+            }
+            return vm.call_value(Value::object(target), this, args);
+        }
     }
 }
 
@@ -576,9 +594,14 @@ pub(crate) fn construct(
     args: &[Value],
     new_target: Value,
 ) -> VmResult<Value> {
-    let (target, handler) = parts(vm, proxy)?;
-    match trap(vm, handler, "construct")? {
-        Some(method) => {
+    let mut current = proxy;
+    let mut pending_work = 0u64;
+    loop {
+        let (target, handler) = parts(vm, current)?;
+        if let Some(method) = trap(vm, handler, "construct")? {
+            if pending_work != 0 {
+                vm.charge_native_work(pending_work)?;
+            }
             let list = array_of_values(vm, args)?;
             let result = vm.call_value(
                 method,
@@ -590,8 +613,20 @@ pub(crate) fn construct(
                     vm.throw_error(ErrorKind::Type, "proxy construct did not return an object")
                 );
             }
-            Ok(result)
+            return Ok(result);
         }
-        None => vm.construct_with_target(Value::object(target), args, new_target),
+        if matches!(vm.heap.object(target)?.kind, Kind::Proxy { .. }) {
+            current = target;
+            pending_work += 1;
+            if pending_work == 256 {
+                vm.charge_native_work(pending_work)?;
+                pending_work = 0;
+            }
+        } else {
+            if pending_work != 0 {
+                vm.charge_native_work(pending_work)?;
+            }
+            return vm.construct_with_target(Value::object(target), args, new_target);
+        }
     }
 }
