@@ -215,6 +215,9 @@ impl Compiler<'_> {
         const GETTER: u8 = 4;
         const SETTER: u8 = 8;
         let mut private_names: Vec<(Name, bool, u8)> = Vec::new();
+        // Private-name lookup is linear for small classes, indexed for large ones.
+        // A large generated class must not make compilation quadratic in its field count.
+        let mut private_name_index: Option<FastMap<Name, usize>> = None;
         let mut decls = vec![Decl::new(
             Rc::from(INITIALIZER),
             BindingKind::Var,
@@ -242,8 +245,22 @@ impl Compiler<'_> {
                             PrivateElementKind::Setter => SETTER,
                         }
                     };
-                    match private_names.iter().position(|(seen, _, _)| seen == name) {
+                    let existing = match &private_name_index {
+                        Some(index) => index.get(name).copied(),
+                        None => private_names.iter().position(|(seen, _, _)| seen == name),
+                    };
+                    match existing {
                         None => {
+                            if let Some(index) = &mut private_name_index {
+                                index.insert(Rc::clone(name), private_names.len());
+                            } else if private_names.len() == 8 {
+                                let mut index = FastMap::default();
+                                for (position, (seen, _, _)) in private_names.iter().enumerate() {
+                                    index.insert(Rc::clone(seen), position);
+                                }
+                                index.insert(Rc::clone(name), private_names.len());
+                                private_name_index = Some(index);
+                            }
                             private_names.push((Rc::clone(name), member.is_static, bit));
                             decls.push(Decl::new(
                                 Rc::clone(name),

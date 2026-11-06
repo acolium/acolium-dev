@@ -5154,6 +5154,29 @@ r.join('|');"#
 }
 
 #[test]
+fn large_class_private_names_and_captured_fields_remain_correct() {
+    let fields = (0..48)
+        .map(|index| format!("#value{index} = {index};"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let script = format!(
+        "class Large {{ {fields} sum() {{ return this.#value0 + this.#value47; }} }} new Large().sum()"
+    );
+    assert_eq!(text(&script), "47");
+    let duplicate = format!("class Duplicate {{ {fields} #value30 = 123; }}");
+    assert_eq!(thrown(&duplicate).0, "SyntaxError");
+
+    let public_fields = (0..24)
+        .map(|index| format!("field{index} = seed + {index};"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let source = format!(
+        "function build(seed) {{ return class Model {{ {public_fields} sum() {{ return this.field0 + this.field23; }} }} }} const Model = build(3); let sum = 0; for (let i = 0; i < 100; i++) sum += new Model().sum(); sum"
+    );
+    assert_eq!(text(&source), "2900");
+}
+
+#[test]
 fn many_nested_closures_and_class_instances_preserve_private_state() {
     assert_eq!(
         text(
