@@ -6698,6 +6698,16 @@ fn finalization_registry_unregister_compacts_interleaved_tokens() {
 }
 
 #[test]
+fn new_through_deep_transparent_proxies_resolves_prototype_without_recursion() {
+    assert_eq!(
+        text(
+            "function C(x) { this.x = x; this.ownTarget = new.target; } var p = C; for (let i = 0; i < 512; i++) p = new Proxy(p, {}); var o = new p(19); [o.x, o.ownTarget === p, o instanceof C].join(',')"
+        ),
+        "19,true,true"
+    );
+}
+
+#[test]
 fn deep_transparent_proxy_calls_and_constructs_keep_traps_and_new_target() {
     assert_eq!(
         text(

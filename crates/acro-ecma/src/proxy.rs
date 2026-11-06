@@ -82,10 +82,31 @@ pub(crate) fn revoke(vm: &mut Vm, this: Value) -> VmResult<Value> {
 /// [[Get]] with `receiver`. A getter on the target that is not configurable and not writable must
 /// agree with the trap's answer.
 pub(crate) fn get(vm: &mut Vm, proxy: ObjRef, key: Key, receiver: Value) -> VmResult<Value> {
-    let (target, handler) = parts(vm, proxy)?;
-    let Some(method) = trap(vm, handler, "get")? else {
-        return vm.get_with_receiver(target, key, receiver);
+    let mut current = proxy;
+    let mut pending_work = 0u64;
+    let (target, handler, method) = loop {
+        let (target, handler) = parts(vm, current)?;
+        if let Some(method) = trap(vm, handler, "get")? {
+            break (target, handler, method);
+        }
+        if !matches!(vm.heap.object(target)?.kind, Kind::Proxy { .. }) {
+            if pending_work != 0 {
+                vm.charge_native_work(pending_work)?;
+            }
+            return vm.get_with_receiver(target, key, receiver);
+        }
+        // Preserve the original receiver and each handler lookup, but do not
+        // recurse through native frames when a proxy has no get trap.
+        current = target;
+        pending_work += 1;
+        if pending_work == 256 {
+            vm.charge_native_work(pending_work)?;
+            pending_work = 0;
+        }
     };
+    if pending_work != 0 {
+        vm.charge_native_work(pending_work)?;
+    }
     let name = key_value(vm, key)?;
     let result = vm.call_value(
         method,
