@@ -1341,6 +1341,7 @@ pub struct StyleTree {
     has_turkic_lowercase_text_transform: bool,
     placeholder_colors: Vec<(NodeId, Color)>,
     placeholder_decorations: Vec<(NodeId, TextDecorationLine, TextDecorationStyle, Color)>,
+    placeholder_text_transform_overrides: Vec<(NodeId, TextTransformComponents)>,
     scrollbar_overrides: Vec<ScrollbarStyleOverride>,
     overscroll_overrides: Vec<OverscrollBehaviorOverride>,
     absolute_inset_overrides: Vec<AbsoluteInsetOverride>,
@@ -1402,6 +1403,8 @@ pub struct StyleMemoryStats {
     pub placeholder_color_buffer_capacity_bytes: usize,
     pub placeholder_decoration_count: usize,
     pub placeholder_decoration_buffer_capacity_bytes: usize,
+    pub placeholder_text_transform_count: usize,
+    pub placeholder_text_transform_buffer_capacity_bytes: usize,
     pub scrollbar_override_count: usize,
     pub scrollbar_override_buffer_capacity_bytes: usize,
     pub overscroll_override_count: usize,
@@ -1422,6 +1425,7 @@ impl StyleMemoryStats {
             .saturating_add(self.text_justify_override_buffer_capacity_bytes)
             .saturating_add(self.placeholder_color_buffer_capacity_bytes)
             .saturating_add(self.placeholder_decoration_buffer_capacity_bytes)
+            .saturating_add(self.placeholder_text_transform_buffer_capacity_bytes)
             .saturating_add(self.scrollbar_override_buffer_capacity_bytes)
             .saturating_add(self.overscroll_override_buffer_capacity_bytes)
             .saturating_add(self.absolute_inset_override_buffer_capacity_bytes)
@@ -1492,6 +1496,11 @@ impl StyleTree {
                     TextDecorationStyle,
                     Color,
                 )>()),
+            placeholder_text_transform_count: self.placeholder_text_transform_overrides.len(),
+            placeholder_text_transform_buffer_capacity_bytes: self
+                .placeholder_text_transform_overrides
+                .capacity()
+                .saturating_mul(std::mem::size_of::<(NodeId, TextTransformComponents)>()),
             scrollbar_override_count: self.scrollbar_overrides.len(),
             scrollbar_override_buffer_capacity_bytes: self
                 .scrollbar_overrides
@@ -1745,10 +1754,27 @@ impl StyleTree {
     }
 
     #[must_use]
+    pub fn placeholder_text_transform_components(
+        &self,
+        node: NodeId,
+    ) -> Option<TextTransformComponents> {
+        self.placeholder_text_transform_overrides
+            .binary_search_by_key(&node.index(), |(stored_node, _)| stored_node.index())
+            .ok()
+            .and_then(|index| {
+                self.placeholder_text_transform_overrides
+                    .get(index)
+                    .map(|(_, components)| *components)
+            })
+    }
+
+    #[must_use]
     pub fn has_same_computed_values(&self, other: &Self) -> bool {
         self.styles == other.styles
             && self.placeholder_colors == other.placeholder_colors
             && self.placeholder_decorations == other.placeholder_decorations
+            && self.placeholder_text_transform_overrides
+                == other.placeholder_text_transform_overrides
             && self.scrollbar_overrides == other.scrollbar_overrides
             && self.overscroll_overrides == other.overscroll_overrides
             && self.absolute_inset_overrides == other.absolute_inset_overrides
@@ -2039,6 +2065,7 @@ fn compute_styles_with_resolver(
     let mut has_turkic_lowercase_text_transform = false;
     let mut placeholder_colors = Vec::new();
     let mut placeholder_decorations = Vec::new();
+    let mut placeholder_text_transform_overrides = Vec::new();
     let mut scrollbar_overrides = Vec::new();
     let mut overscroll_overrides = Vec::new();
     let mut absolute_inset_overrides = Vec::new();
@@ -2357,6 +2384,12 @@ fn compute_styles_with_resolver(
                         if placeholder.color != computed.color {
                             placeholder_colors.push((node_id, placeholder.color));
                         }
+                        if placeholder_text_transform_components
+                            != computed_text_transform_components
+                        {
+                            placeholder_text_transform_overrides
+                                .push((node_id, placeholder_text_transform_components));
+                        }
                         if candidates.iter().any(|candidate| {
                             matches!(
                                 candidate.property,
@@ -2468,6 +2501,7 @@ fn compute_styles_with_resolver(
     );
     placeholder_colors.sort_unstable_by_key(|(node_id, _)| node_id.index());
     placeholder_decorations.sort_unstable_by_key(|(node_id, ..)| node_id.index());
+    placeholder_text_transform_overrides.sort_unstable_by_key(|(node_id, _)| node_id.index());
     scrollbar_overrides.sort_unstable_by_key(|style| style.node.index());
     overscroll_overrides.sort_unstable_by_key(|style| style.node.index());
     StyleTree {
@@ -2482,6 +2516,7 @@ fn compute_styles_with_resolver(
         has_turkic_lowercase_text_transform,
         placeholder_colors,
         placeholder_decorations,
+        placeholder_text_transform_overrides,
         scrollbar_overrides,
         overscroll_overrides,
         absolute_inset_overrides,
@@ -3495,6 +3530,9 @@ fn append_matching_rule_candidates(
                     css::Property::Color(_)
                         | css::Property::ColorCurrentColor
                         | css::Property::ColorInherit
+                        | css::Property::TextTransform(_)
+                        | css::Property::TextTransformComponents(_)
+                        | css::Property::TextTransformInherit
                         | css::Property::TextDecorationLine(_)
                         | css::Property::TextDecorationStyle(_)
                         | css::Property::TextDecorationColor(_)
@@ -7348,6 +7386,49 @@ mod tests {
         assert_eq!(priority.padding_left, 4.0);
         assert_eq!(priority.font_size, 17.0);
         assert_eq!(normal.color, Color::rgb(255, 0, 0));
+    }
+
+    #[test]
+    fn placeholder_text_transform_overrides_inherited_host_value() {
+        let document = parse(
+            "<style>#caps::placeholder { text-transform: uppercase !important; } #reset::placeholder { text-transform: none; }</style><input id='inherited' placeholder='hint' style='text-transform:full-width'><input id='caps' placeholder='hint' style='text-transform:lowercase'><input id='reset' placeholder='hint' style='text-transform:uppercase'>",
+        )
+        .unwrap();
+        let styles = compute_styles(&document);
+        let node = |id| node_with_id(&document, id);
+
+        assert_eq!(
+            styles.text_transform_components(node("inherited")),
+            TextTransformComponents::new(TextTransformCase::None, true, false)
+        );
+        assert_eq!(
+            styles.placeholder_text_transform_components(node("inherited")),
+            None,
+            "the pseudo-element inherits its host's value"
+        );
+        assert_eq!(
+            styles.placeholder_text_transform_components(node("caps")),
+            Some(TextTransformComponents::new(
+                TextTransformCase::Uppercase,
+                false,
+                false,
+            ))
+        );
+        assert_eq!(
+            styles.placeholder_text_transform_components(node("reset")),
+            Some(TextTransformComponents::default()),
+            "an explicit pseudo-element 'none' overrides an inherited host transform"
+        );
+
+        let memory = styles.memory_stats();
+        assert_eq!(memory.placeholder_text_transform_count, 2);
+        assert!(
+            memory.placeholder_text_transform_buffer_capacity_bytes
+                >= 2 * std::mem::size_of::<(NodeId, TextTransformComponents)>()
+        );
+        assert!(
+            memory.accounted_bytes() >= memory.placeholder_text_transform_buffer_capacity_bytes
+        );
     }
 
     #[test]

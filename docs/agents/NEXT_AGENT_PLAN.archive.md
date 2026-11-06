@@ -3918,3 +3918,13 @@ Test: `pointer_focus_waits_for_transition_result_before_replaying_input`.
 - Full-gate attempt 3 passed: workspace all-target check, unit and doc tests, `interactive_demo` 304/304, `native_render` 2/2, and strict Clippy. The pointer-focus test ran and passed once in that suite.
 
 Thus, four completed example-suite runs and one direct focused run in this batch observed the pointer-focus test pass. The initial yielded invocation remains uncounted with its test outcome unknown. Earlier runs are recorded in the preceding ledger sections.
+
+## Focus test rerun continuation — 2026-11-06 placeholder transform batch
+
+Test: `pointer_focus_waits_for_transition_result_before_replaying_input`.
+
+- The full local gate `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 ./scripts/check-local.sh` ran `interactive_demo` 304/304, including one pass of the named test; strict workspace Clippy also passed.
+- The explicit focused command `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.95.0 test -p acro-platform-macos --example interactive_demo pointer_focus_waits_for_transition_result_before_replaying_input -- --nocapture` passed 1/1.
+- These are the two pointer-focus executions in this batch. No failure occurred. Placeholder/layout focused tests and the separate transform rerun did not execute this focus test.
+
+The current source handover is [NEXT_AGENT_PLAN.md](NEXT_AGENT_PLAN.md).

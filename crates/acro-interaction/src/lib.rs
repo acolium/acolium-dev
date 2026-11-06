@@ -4076,7 +4076,9 @@ mod tests {
     use acro_paint::{HitTestItem, ImageHitRegion, LinkHitRegion, TextHitRegion};
     use acro_platform::{CursorStyle, PointerButton};
     use acro_scene::{OverlayRect, Scene};
-    use acro_style::compute_styles;
+    use acro_style::{
+        StyleInteractionState, compute_styles, compute_styles_with_interaction_state,
+    };
     use acro_text::{
         FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange,
         TextResourcesBuilder,
@@ -6028,6 +6030,50 @@ mod tests {
             hit_text_input_caret(&empty, viewport, Point::new(20.0, 25.0)),
             Some((node, 0))
         );
+    }
+
+    #[test]
+    fn transformed_textarea_placeholder_pointer_maps_to_empty_value_offset() {
+        let document = acro_html::parse(
+            "<textarea id='field' rows='3' cols='8' placeholder='first line\nsecond line' style='text-transform:full-width'>",
+        )
+        .unwrap();
+        let field = document
+            .node_ids()
+            .find(|&node| document.textarea_value_cow(node).is_some())
+            .expect("textarea exists");
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(field),
+                ..StyleInteractionState::default()
+            },
+        );
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(200.0, 120.0),
+            &RelativeLetterSpacingMeasurer,
+        )
+        .unwrap();
+        let mut scene = Scene::default();
+        scene.replace(&acro_paint::build_display_list(&layout));
+        let hit = scene
+            .text_input_hit_fragment()
+            .expect("focused textarea has an input hit region");
+        assert_eq!(hit.source, None);
+        assert_eq!(hit.range.len, 0);
+        assert!(hit.lines.is_none());
+
+        let pointer = Point::new(
+            hit.rect.origin.x + hit.rect.size.width * 0.5,
+            hit.rect.origin.y + hit.rect.size.height * 0.5,
+        );
+        assert_eq!(
+            hit_text_input_caret(&scene, viewport(), pointer),
+            Some((field, 0))
+        );
+        assert_eq!(document.textarea_value_cow(field).as_deref(), Some(""));
     }
 
     #[test]

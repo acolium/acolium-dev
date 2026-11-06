@@ -1105,6 +1105,19 @@ fn assign_capitalize_marks(
     spans.clear();
 }
 
+fn text_control_capitalize_offsets(text: &str) -> Vec<u32> {
+    text.split_word_bound_indices()
+        .filter_map(|(word_start, word)| {
+            let (letter_offset, letter) = word
+                .char_indices()
+                .find(|(_, character)| is_unicode_17_typographic_letter(*character))?;
+            is_unicode_17_lowercase(letter)
+                .then(|| u32::try_from(word_start.saturating_add(letter_offset)).ok())
+                .flatten()
+        })
+        .collect()
+}
+
 fn is_final_sigma_context_root(
     document: &Document,
     styles: &StyleTree,
@@ -1870,6 +1883,62 @@ fn layout_document_with_tab_refinement_limit(
                     } else {
                         None
                     };
+                let mut text_control_transform_source = None;
+                let mut text_control_transformed_value = None;
+                if text_control_is_placeholder {
+                    if let Some(value) = text_control_value.as_deref() {
+                        let transform = styles
+                            .placeholder_text_transform_components(node_id)
+                            .unwrap_or_else(|| styles.text_transform_components(node_id));
+                        let case = match transform.case() {
+                            acro_style::TextTransformCase::None => TextCaseOperation::None,
+                            acro_style::TextTransformCase::Lowercase => {
+                                TextCaseOperation::Lowercase
+                            }
+                            acro_style::TextTransformCase::Uppercase => {
+                                TextCaseOperation::Uppercase
+                            }
+                        };
+                        if case != TextCaseOperation::None
+                            || transform.has_capitalize()
+                            || transform.has_full_width()
+                            || transform.has_full_size_kana()
+                        {
+                            let options = TextTransformOptions::new(
+                                case,
+                                transform.has_full_width(),
+                                transform.has_full_size_kana(),
+                                transform.has_full_width(),
+                            )
+                            .with_capitalize(transform.has_capitalize());
+                            let capitalization_offsets = if transform.has_capitalize() {
+                                text_control_capitalize_offsets(value)
+                            } else {
+                                Vec::new()
+                            };
+                            let (source, rendered) = text_sources
+                                .push_text_transform_shared_with_context_offsets(
+                                    Arc::from(value),
+                                    options,
+                                    FinalSigmaContext::default(),
+                                    &capitalization_offsets,
+                                )
+                                .map_err(|_| LayoutError::TooManyTextResources)?;
+                            text_control_transform_source = Some(source);
+                            if let Some(rendered) = rendered {
+                                if rendered.len() > MAX_TEXT_INPUT_RENDER_BYTES {
+                                    let source = text_sources
+                                        .fallback_to_source(source)
+                                        .ok_or(LayoutError::TooManyTextResources)?;
+                                    text_sources.record_transform_context_fallback();
+                                    text_control_transformed_value = Some(source);
+                                } else {
+                                    text_control_transformed_value = Some(rendered);
+                                }
+                            }
+                        }
+                    }
+                }
                 let link_target = match node.kind() {
                     NodeKind::Element(element) => {
                         link_target_for(node_id, element, link_target.as_ref())
@@ -1904,7 +1973,9 @@ fn layout_document_with_tab_refinement_limit(
                         };
                         let focused = styles.focus_target() == Some(node_id)
                             && !is_button_input_element(element);
-                        let value = value.as_ref();
+                        let value = text_control_transformed_value
+                            .as_deref()
+                            .unwrap_or_else(|| value.as_ref());
                         let mut measurement = measure_text_input(
                             element,
                             value,
@@ -2209,14 +2280,16 @@ fn layout_document_with_tab_refinement_limit(
                                 });
                             }
                         }
-                        let mut text_input_lines = Vec::with_capacity(if focused && multiline {
-                            measurement
-                                .visible_line_count
-                                .saturating_add(2)
-                                .min(MAX_TEXTAREA_ROWS + 2)
-                        } else {
-                            0
-                        });
+                        let mut text_input_lines = Vec::with_capacity(
+                            if focused && multiline && !text_control_is_placeholder {
+                                measurement
+                                    .visible_line_count
+                                    .saturating_add(2)
+                                    .min(MAX_TEXTAREA_ROWS + 2)
+                            } else {
+                                0
+                            },
+                        );
                         let mut text_fragment_style = style;
                         text_fragment_style.text_decoration_line = TextDecorationLine::None;
                         if text_control_is_placeholder {
@@ -2241,6 +2314,7 @@ fn layout_document_with_tab_refinement_limit(
                                 scratch: &mut text_scratch,
                             },
                             value,
+                            text_control_transform_source,
                             &mut measurement,
                             TextInputFragmentGeometry {
                                 rect: text_rect,
@@ -2253,18 +2327,28 @@ fn layout_document_with_tab_refinement_limit(
                             TextInputFragmentOutput {
                                 text_resources: &mut text_sources,
                                 fragments: &mut output.text,
-                                hit_lines: (focused && multiline).then_some(&mut text_input_lines),
+                                hit_lines: (focused && multiline && !text_control_is_placeholder)
+                                    .then_some(&mut text_input_lines),
                             },
                         )?;
                         if focused && multiline {
                             if let Some(offset) = textarea_caret_offset {
-                                if let Some((x, y, height)) = text_input_line_caret_position(
-                                    value,
-                                    offset,
-                                    &text_input_lines,
-                                    style,
-                                    measurer,
-                                )? {
+                                let caret_position = if text_control_is_placeholder && offset == 0 {
+                                    Some((
+                                        border_left + style.padding_left + text_alignment_offset,
+                                        text_top_from_outer_top,
+                                        measurement.text_metrics.line_height,
+                                    ))
+                                } else {
+                                    text_input_line_caret_position(
+                                        value,
+                                        offset,
+                                        &text_input_lines,
+                                        style,
+                                        measurer,
+                                    )?
+                                };
+                                if let Some((x, y, height)) = caret_position {
                                     text_input_caret_seed = Some(TextInputCaretSeed {
                                         node: node_id,
                                         box_index,
@@ -5270,6 +5354,7 @@ struct TextInputFragmentOutput<'a> {
 fn append_text_input_fragment(
     context: TextInputFragmentContext<'_>,
     value: &str,
+    transformed_source: Option<TextResourceId>,
     measurement: &mut TextInputMeasurement,
     geometry: TextInputFragmentGeometry,
     visible_line_start: usize,
@@ -5284,6 +5369,8 @@ fn append_text_input_fragment(
         let rendered_value = &value[..measurement.rendered_value_len];
         let source = if rendered_value.is_empty() {
             None
+        } else if let Some(source) = transformed_source {
+            Some(source)
         } else {
             Some(
                 text_resources
@@ -5415,14 +5502,18 @@ fn append_text_input_fragment(
     }
     let range_len =
         u32::try_from(measurement.rendered_value_len).map_err(|_| LayoutError::TextNodeTooLarge)?;
-    let source_text = if measurement.rendered_value_len == value.len() {
-        value.to_owned()
+    let source = if let Some(source) = transformed_source {
+        source
     } else {
-        value[..measurement.rendered_value_len].to_owned()
+        let source_text = if measurement.rendered_value_len == value.len() {
+            value.to_owned()
+        } else {
+            value[..measurement.rendered_value_len].to_owned()
+        };
+        text_resources
+            .push_owned(source_text)
+            .map_err(|_| LayoutError::TooManyTextResources)?
     };
-    let source = text_resources
-        .push_owned(source_text)
-        .map_err(|_| LayoutError::TooManyTextResources)?;
     let shaped_text = measurement
         .shaped
         .take()
@@ -18112,7 +18203,7 @@ mod tests {
     }
 
     #[test]
-    fn full_width_text_transform_does_not_change_input_placeholder() {
+    fn full_width_text_transform_applies_to_input_placeholder_without_changing_value() {
         let document =
             parse("<input id='field' placeholder='hint' style='text-transform:full-width'>")
                 .unwrap();
@@ -18135,8 +18226,101 @@ mod tests {
         assert_eq!(layout.text_sources.source(fragment.source), Some("hint"));
         assert_eq!(
             layout.text_sources.rendered_source(fragment.source),
-            Some("hint")
+            Some("ｈｉｎｔ")
         );
+        assert_eq!(document.text_input_value_cow(input).as_deref(), Some(""));
+        let hit = layout.text_input_hit_fragment.unwrap();
+        assert_eq!(hit.source, None);
+        assert_eq!(hit.range.len, 0);
+    }
+
+    #[test]
+    fn placeholder_text_transform_uses_pseudo_cascade_for_inputs_and_textareas() {
+        let document = parse(
+            "<style>input { text-transform:lowercase } input::placeholder { text-transform:uppercase } textarea::placeholder { text-transform:full-size-kana }</style><input id='field' placeholder='ß'><textarea id='area' placeholder='ｧ'></textarea>",
+        )
+        .unwrap();
+        let input = node_with_id(&document, "field");
+        let textarea = node_with_id(&document, "area");
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(input),
+                ..StyleInteractionState::default()
+            },
+        );
+        let layout =
+            layout_document(&document, &styles, Size::new(200.0, 80.0), &FixedMeasurer).unwrap();
+        let fragment_for = |node| {
+            layout
+                .text
+                .iter()
+                .find(|fragment| fragment.node == node)
+                .expect("placeholder text is laid out")
+        };
+        let input_fragment = fragment_for(input);
+        let textarea_fragment = fragment_for(textarea);
+
+        assert_eq!(layout.text_sources.source(input_fragment.source), Some("ß"));
+        assert_eq!(
+            layout.text_sources.rendered_source(input_fragment.source),
+            Some("SS")
+        );
+        assert_eq!(
+            layout.text_sources.source(textarea_fragment.source),
+            Some("ｧ")
+        );
+        assert_eq!(
+            layout
+                .text_sources
+                .rendered_source(textarea_fragment.source),
+            Some("ｱ")
+        );
+        assert_eq!(document.text_input_value_cow(input).as_deref(), Some(""));
+        assert_eq!(document.textarea_value_cow(textarea).as_deref(), Some(""));
+        let hit = layout.text_input_hit_fragment.unwrap();
+        assert_eq!(hit.source, None);
+        assert_eq!(hit.range.len, 0);
+    }
+
+    #[test]
+    fn placeholder_transform_expansion_falls_back_at_the_control_render_bound() {
+        let placeholder = "a".repeat(super::MAX_TEXT_INPUT_RENDER_BYTES);
+        let document = parse(&format!(
+            "<input id='field' placeholder='{placeholder}' style='width:100000px;text-transform:full-width'>"
+        ))
+        .unwrap();
+        let input = node_with_id(&document, "field");
+        let styles = compute_styles_with_interaction_state(
+            &document,
+            StyleInteractionState {
+                focus_target: Some(input),
+                ..StyleInteractionState::default()
+            },
+        );
+        let layout = layout_document(
+            &document,
+            &styles,
+            Size::new(120_000.0, 100.0),
+            &FixedMeasurer,
+        )
+        .unwrap();
+        let fragment = layout
+            .text
+            .iter()
+            .find(|fragment| fragment.node == input)
+            .expect("bounded placeholder text is laid out");
+
+        assert_eq!(
+            fragment.range.len,
+            super::MAX_TEXT_INPUT_RENDER_BYTES as u32
+        );
+        assert_eq!(
+            layout.text_sources.rendered_source(fragment.source),
+            Some(placeholder.as_str())
+        );
+        assert_eq!(layout.text_sources.transform_budget_fallback_count(), 1);
+        assert_eq!(document.text_input_value_cow(input).as_deref(), Some(""));
     }
 
     #[test]
@@ -21792,6 +21976,7 @@ mod tests {
         assert_eq!(hinted_hit.source, None);
         assert_eq!(hinted_hit.range.start, 0);
         assert_eq!(hinted_hit.range.len, 0);
+        assert!(hinted_hit.lines.is_none());
         assert_eq!(
             baseline_layout.textarea_scroll_hit_regions[0].content_rect,
             hinted_layout.textarea_scroll_hit_regions[0].content_rect
