@@ -6858,6 +6858,16 @@ fn regexp_escape_follows_the_syntax_and_whitespace_rules() {
 }
 
 #[test]
+fn regexp_escape_handles_long_inputs_without_per_character_temporary_strings() {
+    assert_eq!(text("RegExp.escape('-'.repeat(4096)).length"), "16384");
+    assert_eq!(text("RegExp.escape('a'.repeat(10000)).length"), "10003");
+    assert_eq!(
+        text("RegExp.escape('😀') === '😀' && RegExp.escape('a😀').length === 6"),
+        "true"
+    );
+}
+
+#[test]
 fn long_appends_keep_the_heap_proportional_to_the_string() {
     assert_eq!(
         text(

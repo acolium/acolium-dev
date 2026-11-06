@@ -1310,34 +1310,50 @@ pub fn escape(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
 /// Appends the escape of one code point of `RegExp.escape`. `start` is whether it is the first
 /// code point of the result, and `raw` is its code units, copied when no escape applies.
 fn push_escaped(out: &mut Vec<u16>, code: u32, start: bool, raw: &[u16]) {
-    let escaped = match code {
-        0x09 => "\\t".to_owned(),
-        0x0A => "\\n".to_owned(),
-        0x0B => "\\v".to_owned(),
-        0x0C => "\\f".to_owned(),
-        0x0D => "\\r".to_owned(),
-        0x5E | 0x24 | 0x5C | 0x2E | 0x2A | 0x2B | 0x3F | 0x28 | 0x29 | 0x5B | 0x5D | 0x7B
-        | 0x7D | 0x7C | 0x2F => format!("\\{}", char::from(code as u8)),
-        _ if start && code < 0x80 && char::from(code as u8).is_ascii_alphanumeric() => {
-            format!("\\x{code:02x}")
-        }
-        // Punctuators, space and no-break space take the two-digit form.
-        0x2C | 0x2D | 0x3D | 0x3C | 0x3E | 0x23 | 0x26 | 0x21 | 0x25 | 0x3A | 0x3B | 0x40
-        | 0x7E | 0x27 | 0x60 | 0x22 | 0x20 | 0xA0 => format!("\\x{code:02x}"),
-        // Other whitespace, the line terminators and lone surrogates take the four-digit form.
-        0xFEFF
-        | 0x1680
-        | 0x2000..=0x200A
-        | 0x2028
-        | 0x2029
-        | 0x202F
-        | 0x205F
-        | 0x3000
-        | 0xD800..=0xDFFF => format!("\\u{code:04x}"),
-        _ => {
-            out.extend_from_slice(raw);
-            return;
-        }
+    const BACKSLASH: u16 = b'\\' as u16;
+    let control = match code {
+        0x09 => Some(b't'),
+        0x0A => Some(b'n'),
+        0x0B => Some(b'v'),
+        0x0C => Some(b'f'),
+        0x0D => Some(b'r'),
+        _ => None,
     };
-    out.extend(escaped.encode_utf16());
+    if let Some(letter) = control {
+        out.extend_from_slice(&[BACKSLASH, u16::from(letter)]);
+    } else if matches!(
+        code,
+        0x5E | 0x24 | 0x5C | 0x2E | 0x2A | 0x2B | 0x3F | 0x28 | 0x29 | 0x5B | 0x5D
+            | 0x7B | 0x7D | 0x7C | 0x2F
+    ) {
+        out.extend_from_slice(&[BACKSLASH, code as u16]);
+    } else if (start && code < 0x80 && char::from(code as u8).is_ascii_alphanumeric())
+        || matches!(
+            code,
+            0x2C | 0x2D | 0x3D | 0x3C | 0x3E | 0x23 | 0x26 | 0x21 | 0x25 | 0x3A | 0x3B
+                | 0x40 | 0x7E | 0x27 | 0x60 | 0x22 | 0x20 | 0xA0
+        )
+    {
+        push_hex_escape(out, code, false);
+    } else if matches!(
+        code,
+        0xFEFF | 0x1680 | 0x2000..=0x200A | 0x2028 | 0x2029 | 0x202F | 0x205F
+            | 0x3000 | 0xD800..=0xDFFF
+    ) {
+        push_hex_escape(out, code, true);
+    } else {
+        out.extend_from_slice(raw);
+    }
+}
+
+/// Writes an ASCII \xNN or \uNNNN escape directly, without allocating a temporary String
+/// for each escaped input character.
+fn push_hex_escape(out: &mut Vec<u16>, code: u32, wide: bool) {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    out.extend_from_slice(&[u16::from(b'\\'), u16::from(if wide { b'u' } else { b'x' })]);
+    let digits = if wide { 4 } else { 2 };
+    for index in (0..digits).rev() {
+        let nibble = ((code >> (index * 4)) & 0xF) as usize;
+        out.push(u16::from(DIGITS[nibble]));
+    }
 }
