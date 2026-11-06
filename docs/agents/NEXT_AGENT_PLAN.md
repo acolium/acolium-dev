@@ -1,5 +1,27 @@
 # Next Agent Plan
 
+## Fallback grouping complexity pass — 2026-11-07
+
+### Bounded target and change
+
+- PR #20 branch `codex/product-readiness-css-js-2026-10-23`, base `main`. Reviewed and committed source head `1b5b38469b75fa7c3028845df1a46c7670b23766`; no merge, new PR, CI or vendor changes.
+- `1b5b38469b75fa7c3028845df1a46c7670b23766` — `gpu: group fallback clusters without quadratic scans`. The old `SystemFont::shape_with_fallback` collected/sorted/deduplicated all G cluster starts, then scanned all G primary glyphs for each of U starts to find missing glyphs: O(G log G + G×U) time and O(G) heap scratch. The new `fallback_cluster_groups` sorts the expendable primary glyph buffer in place, processes each equal-start group once and emits the same (start, next-start/end, any-glyph-missing) tuple. Its grouping stage is O(G log G) worst-case with O(log G) sorting stack and no extra O(G) heap start array; run segmentation, RTL reversal and downstream shaping are otherwise unchanged.
+- Added `fallback_clusters_group_missing_glyphs_without_duplicate_or_order_assumptions` under `acro-gpu-wgpu` unit tests, comparing the new group iterator to the previous reference algorithm for empty, short and larger unsorted/deduplicated/missing-glyph inputs. It does **not** replace real shaping/RTL integration tests.
+
+### Proof and limitations
+
+- Inspected the exact GitHub commit diff after the write; confirmed PR head equals `1b5b38469b75fa7c3028845df1a46c7670b23766` immediately afterward. A separately run JavaScript equivalence model matched the previous sorted-start and glyph-missing grouping results across **7,967 synthetic cases** with unsorted and repeated starts. This checks the algorithm only, **not** Rust compilation or end-to-end shaping.
+- No Rust toolchain, local Git checkout, linked macOS UI, compiled test run or matched benchmark was available in this workspace. Unrun: `cargo fmt --all -- --check`, `cargo test -p acro-gpu-wgpu`, `scripts/check-local.sh`, renderer smokes, CPU/allocator profiles. Avoid claiming measured speedup or unchanged bidi output. Sorting full `ShapedGlyph` structs in place could trade differently from sorting temporary u32 keys for small G / few unique clusters; benchmark both distributions.
+- Static follow-up observations, **not** additional proven regressions: `acro-text/src/lib.rs::plan_text_lines_in_scratch` calls `line_fit_width(candidate, text.len())` for terminal candidate boundaries, and each call can retrim a long suffix, potentially superlinear on adversarial whitespace patterns. `acro-gpu-wgpu/src/font.rs::fallback_font_for` can repeatedly try cached faces and scan database faces, with a lifetime `tested_face_ids` limit of 512. Any optimization must preserve font coverage, fixed caps, and supported-language behavior. In `acro-dom`, `update_radio_node_index` has O(R) search plus ordered removal; a swap removal is not justified because radio ordering may be observable.
+
+### Next single continuous task / why paused
+
+1. On a Rust-equipped host, run formatting, targeted fallback tests, existing LTR/RTL real-font rendering tests and the complete local gate. First correct failures in separate focused commits. Profile before/after shaping with many distinct clusters, few unique clusters and mixed missing glyphs; record allocations, timings and font selection/output metrics.
+2. If an additional complexity optimization is warranted, start from a deterministic regression and a measured baseline for terminal-line whitespace scanning or fallback face selection, rather than changing semantics based solely on static suspicion.
+3. Preserve browser rendering invariants, bounded resource ownership and the existing PR #20 / PR #19 coordination. Commit one proven change per step; append the next agent handover. Stop only if unblocked local execution cannot be safely obtained.
+
+---
+
 ## Follow-up PR #20 review — 2026-11-07
 
 ### Branch, target and scope
