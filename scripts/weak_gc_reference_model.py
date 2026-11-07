@@ -38,23 +38,6 @@ class Graph:
         The returned snapshot is a proposal: no input containers are mutated.
         The production GC must additionally make OOM in scratch planning atomic.
         """
-        known = set(self.strong) | set(self.weak_refs) | set(self.registries)
-        known |= set(self.weak_maps) | set(self.weak_sets)
-        for targets in self.strong.values():
-            known.update(targets)
-        for callback, cells in self.registries.values():
-            known.add(callback)
-            for cell in cells:
-                known.update((cell.target, cell.held))
-                if cell.token is not None:
-                    known.add(cell.token)
-        for pairs in self.weak_maps.values():
-            for key, value in pairs:
-                known.update((key, value))
-        for keys in self.weak_sets.values():
-            known.update(keys)
-        known.update(self.weak_refs.values())
-
         live: set[int] = set()
         pending: list[int] = []
         waiting: dict[int, list[int]] = {}
@@ -139,7 +122,6 @@ class Graph:
             "ephemeron_scans": inspected,
             "ephemeron_activations": activated,
             "ephemeron_waiters": sum(map(len, waiting.values())),
-            "known_nodes": len(known),
         }
 
 
