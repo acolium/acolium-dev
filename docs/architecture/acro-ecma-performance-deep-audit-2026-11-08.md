@@ -1,5 +1,43 @@
 # Acro-ECMA performance architecture: adversarial source audit (2026-11-08)
 
+## Continued source pass: native callback frames and closure metadata — 2026-11-08
+
+The existing `FrameEntry` specialization was limited to `Instr::Call` before this
+pass. Native built-ins invoke ordinary JavaScript callbacks through
+`Vm::call_value`, which still unconditionally selected the generic `push_frame`
+path. Commit `0b905685` applies the *same* compiled-code frame classification
+to these entry calls: plain strict/arrow frames and sloppy calls with object or
+nullish receivers may use `push_simple_frame`, while primitive receiver boxing,
+materialized `arguments`/rest/hidden registers, invalid code slots and other
+function kinds retain the generic entry path. Class constructor rejection,
+stack and frame bounds, fallible reservations, local initialization, GC
+inhibition and exception unwinding are not bypassed. The class check and frame
+classification now share one Code lookup.
+
+The retained-closure path also had two measurable-in-source redundancies:
+
+- Commit `0986ad9e` moves `Rc::clone(&child_code.name)` into the name-cache
+  miss branch. Subsequent closures with the same code reuse the already rooted
+  JS string without native `Rc` increment/decrement work.
+- Commit `2d71ae2a` combines three child-Code metadata reads (parent-env need,
+  function prototype category and function length) into one, preserving each
+  category's exact realm prototype. The immutable name is cloned only when the
+  per-code cache is missing. A missing child Code now fails before creating an
+  orphaned function object; this difference affects only an internal corrupt
+  code index, not a valid script.
+
+New regressions exercise native Array callbacks with strict, sloppy, object
+and primitive `this`, nested native-to-JS reentry, exception cleanup, class
+call rejection, four function-prototype categories and independent captured
+values. Eight source snippets passed under Node.js as an independent
+JavaScript-result reference; **the Acro tests were not executed**. No Rust
+toolchain was available in this environment; compilability, benchmark impact,
+GC/OOM stress, full Test262 and peak RSS remain unverified. Expected reductions
+are narrower frame setup for callbacks and fewer hot closure metadata/refcount
+operations; no specific percentage or workload speedup is claimed. Full
+balanced same-machine A/B measurements against the exact pre-pass SHA
+`14149f4d` and final code SHA `2d71ae2a` are still required.
+
 ## Targeted implementation follow-up — 2026-11-08
 
 **This section supersedes the earlier proposed-only status for the first three priorities below.** Existing PR #19 branch `acro-ecma/engine-2026-11` is still staged. This pass made concrete source-level changes, but **the Rust toolchain and reliable paired performance measurements are unavailable in the current environment**, so compilation, release throughput and full conformance have not been established.
