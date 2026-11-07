@@ -49,8 +49,6 @@ pub enum Instr {
     /// Executes `acc = left <op> register(src)` and skips the following ordinary opcode.
     /// The following opcode remains executable when it is a direct branch target.
     LdarArith { src: Reg, left: Reg, op: Arith },
-    LdarArithNumber { src: Reg, left: Reg, op: Arith },
-    LdarArithGeneric { src: Reg, left: Reg, op: Arith },
     LdaSmiStar { value: i16, dst: Reg },
     /// A constant load followed by a register store, with the second PC preserved.
     LdaConstStar { index: u16, dst: Reg },
@@ -495,8 +493,8 @@ pub(crate) fn fuse_load_store(instrs: &mut [Instr]) {
 /// Compiled function, owned by the runtime for its lifetime. Its heap constants live in the
 /// VM's constant table, where the collector can rewrite them while the code is running.
 pub struct Code {
-    /// Per-opcode interior mutability permits same-size quickening without extra native storage.
-    pub instrs: Box<[core::cell::Cell<Instr>]>,
+    /// Immutable after compilation: dynamic arithmetic guards live in the dispatcher.
+    pub instrs: Box<[Instr]>,
     pub names: Box<[Atom]>,
     /// Runtime code indices of nested functions, addressed by `Closure`.
     pub children: Box<[u32]>,
@@ -569,7 +567,6 @@ mod quickening_tests {
     #[test]
     fn instructions_remain_eight_bytes_after_specialization() {
         assert_eq!(core::mem::size_of::<Instr>(), 8);
-        assert_eq!(core::mem::size_of::<core::cell::Cell<Instr>>(), 8);
     }
 
     #[test]
