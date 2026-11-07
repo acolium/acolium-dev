@@ -210,6 +210,9 @@ struct Measurement<T> {
     outcome: T,
     median: Duration,
     execution_median: Duration,
+    /// Median of per-sample time spent constructing the runtime and context.
+    /// Calculated before sorting, never as the difference of independent medians.
+    setup_median: Duration,
     min: Duration,
     max: Duration,
     heap: Option<usize>,
@@ -220,6 +223,7 @@ fn measure<T: Clone + PartialEq>(count: usize, mut run: impl FnMut() -> Sample<T
     let first = run();
     let mut times = vec![first.time];
     let mut executions = vec![first.execution];
+    let mut setups = vec![first.time.saturating_sub(first.execution)];
     let mut stable = true;
     let mut heap = first.heap;
     for _ in 1..count {
@@ -227,14 +231,17 @@ fn measure<T: Clone + PartialEq>(count: usize, mut run: impl FnMut() -> Sample<T
         stable &= sample.outcome == first.outcome;
         times.push(sample.time);
         executions.push(sample.execution);
+        setups.push(sample.time.saturating_sub(sample.execution));
         heap = sample.heap.or(heap);
     }
     times.sort_unstable();
     executions.sort_unstable();
+    setups.sort_unstable();
     Measurement {
         outcome: first.outcome,
         median: times[times.len() / 2],
         execution_median: executions[executions.len() / 2],
+        setup_median: setups[setups.len() / 2],
         min: times[0],
         max: times[times.len() - 1],
         heap,
@@ -951,11 +958,11 @@ fn run(opts: &Options) -> Result<Summary, String> {
         let status = compare(&acro, &quickjs);
         summary.add(status, false);
         let description = format!(
-            "Exact completion string or thrown exception type; isolated classic script. Evaluate+conversion median: Acro {:.3} ms; QuickJS {:.3} ms. Approximate runtime/context startup contribution (fresh median minus evaluate median): Acro {:.3} ms; QuickJS {:.3} ms. These differences of independent medians are diagnostic estimates, not paired startup samples.",
+            "Exact completion string or thrown exception type; isolated classic script. Evaluate+conversion median: Acro {:.3} ms; QuickJS {:.3} ms. Paired runtime/context setup median: Acro {:.3} ms; QuickJS {:.3} ms. Setup includes runtime construction and deadline/interrupt configuration; both medians are taken from matching individual samples.",
             acro.execution_median.as_secs_f64() * 1000.0,
             quickjs.execution_median.as_secs_f64() * 1000.0,
-            acro.median.saturating_sub(acro.execution_median).as_secs_f64() * 1000.0,
-            quickjs.median.saturating_sub(quickjs.execution_median).as_secs_f64() * 1000.0,
+            acro.setup_median.as_secs_f64() * 1000.0,
+            quickjs.setup_median.as_secs_f64() * 1000.0,
         );
         write_row(&mut out, &Item {
             suite: "differential",
@@ -1119,6 +1126,36 @@ mod tests {
     use super::*;
 
     #[test]
+    fn setup_median_uses_paired_samples_not_difference_of_medians() {
+        let mut samples = [
+            (Duration::from_millis(9), Duration::from_millis(1)),
+            (Duration::from_millis(20), Duration::from_millis(19)),
+            (Duration::from_millis(30), Duration::from_millis(29)),
+        ].into_iter();
+        let measured = measure(3, || {
+            let (time, execution) = samples.next().expect("three samples");
+            Sample { outcome: (), time, execution, heap: None }
+        });
+        assert_eq!(measured.median, Duration::from_millis(20));
+        assert_eq!(measured.execution_median, Duration::from_millis(19));
+        assert_eq!(measured.setup_median, Duration::from_millis(1));
+        // The median total minus median execution happens to equal 1 here,
+        // but the first sample proves setup is recorded before sorting.
+        let mut skewed = [
+            (Duration::from_millis(10), Duration::from_millis(9)),
+            (Duration::from_millis(20), Duration::from_millis(1)),
+            (Duration::from_millis(30), Duration::from_millis(29)),
+        ].into_iter();
+        let measured = measure(3, || {
+            let (time, execution) = skewed.next().expect("three samples");
+            Sample { outcome: (), time, execution, heap: None }
+        });
+        assert_eq!(measured.setup_median, Duration::from_millis(1));
+        assert_eq!(measured.median.saturating_sub(measured.execution_median),
+                   Duration::from_millis(11));
+    }
+
+    #[test]
     fn oracle_context_is_material_to_the_memory_snapshot() {
         let runtime = rquickjs::Runtime::new().expect("oracle runtime");
         let context = rquickjs::Context::full(&runtime).expect("oracle context");
@@ -1161,12 +1198,12 @@ mod tests {
     fn comparison_rejects_matching_engine_failures() {
         let a = Measurement {
             outcome: Outcome::Error("OOM".into()), median: Duration::ZERO,
-            execution_median: Duration::ZERO,
+            execution_median: Duration::ZERO, setup_median: Duration::ZERO,
             min: Duration::ZERO, max: Duration::ZERO, heap: None, stable: true,
         };
         let q = Measurement {
             outcome: Outcome::Error("OOM".into()), median: Duration::ZERO,
-            execution_median: Duration::ZERO,
+            execution_median: Duration::ZERO, setup_median: Duration::ZERO,
             min: Duration::ZERO, max: Duration::ZERO, heap: None, stable: true,
         };
         assert!(matches!(compare(&a, &q), Status::OracleFail));
@@ -1184,12 +1221,12 @@ mod tests {
         };
         let a = Measurement {
             outcome: Err("TypeError: acro detail".into()), median: Duration::ZERO,
-            execution_median: Duration::ZERO,
+            execution_median: Duration::ZERO, setup_median: Duration::ZERO,
             min: Duration::ZERO, max: Duration::ZERO, heap: None, stable: true,
         };
         let q = Measurement {
             outcome: Err("TypeError: oracle detail".into()), median: Duration::ZERO,
-            execution_median: Duration::ZERO,
+            execution_median: Duration::ZERO, setup_median: Duration::ZERO,
             min: Duration::ZERO, max: Duration::ZERO, heap: None, stable: true,
         };
         assert!(matches!(compare_test262(&case, &a, &q), Status::Pass));
@@ -1199,12 +1236,12 @@ mod tests {
     fn different_values_are_not_parity() {
         let a = Measurement {
             outcome: Outcome::Value("10".into()), median: Duration::ZERO,
-            execution_median: Duration::ZERO,
+            execution_median: Duration::ZERO, setup_median: Duration::ZERO,
             min: Duration::ZERO, max: Duration::ZERO, heap: None, stable: true,
         };
         let q = Measurement {
             outcome: Outcome::Value("20".into()), median: Duration::ZERO,
-            execution_median: Duration::ZERO,
+            execution_median: Duration::ZERO, setup_median: Duration::ZERO,
             min: Duration::ZERO, max: Duration::ZERO, heap: None, stable: true,
         };
         assert!(matches!(compare(&a, &q), Status::Mismatch));
