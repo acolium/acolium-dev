@@ -1,5 +1,117 @@
 # Next Agent Plan
 
+## PR #19 benchmark parser repair, closure path and weak inline-cache pass — 2026-11-07 (latest)
+
+**Branch:** `acro-ecma/engine-2026-11`, existing PR #19. Preserve all
+intervening branch commits, push with head compare-and-swap, and do not create
+another PR.
+
+**Commits pushed in order:**
+
+1. `76ee3c9136f42811c3366c3fe1f5f29d2ebd8385` — fix a concrete
+   build-blocking `regexp_churn` workload string in
+   `crates/acro-ecma/benches/support/workloads.rs`. Part of
+   `workload_source()` had been accidentally inserted into the JavaScript
+   literal, producing Rust errors at line 51 and a five-element tuple. The
+   repaired remote Git blob was independently read back and compared byte for
+   byte before commit. `workload_source` now appears exactly once.
+2. `6c8793e056a142c593e875a2920e08c43ac97d13` — a script closure
+   can install its two own `length` and `name` properties using an immutable,
+   validated, two-slot shape learned from the first closure. The function
+   values and attributes remain per-instance, and later property extension
+   still uses normal shape transitions. Add unit regression for independent
+   properties, extension and compaction.
+3. `5e513ebe70996b6c727f073304ac284959e88aa9` — lazily cache the
+   immutable function-name string once per compiled-code slot, instead of
+   allocating the same primitive string for each named closure. The added
+   `name_values` code table uses an eight-byte Value per reserved slot and
+   participates in the existing charged code-table capacity. It is traced
+   only for code that can still run and cleared on release or GC reclaim.
+   Test cached name lifetime across moving GC and dead-code release.
+4. `8ee761138694264238378fa11df2db53e3ac863d` — inline-cache
+   prototype holders stop being strong roots. The collector now forwards
+   weak optimization metadata only after successful compaction: live holders
+   receive new object indices, dead holders invalidate the entire IC record.
+   This prevents a live code site's cache from pinning otherwise-dead
+   prototype graphs, including those observed through WeakRef. Add explicit
+   dead-holder and live-holder forwarding/fallback tests.
+5. `91a11f5c6c5269ce5030d82277353bb4a011dcb3` — repair the user's
+   compile error `E0616` in the preceding regression: make
+   `Vm.name_values` `pub(crate)`, not public to downstream crates, so
+   sibling-module `lib.rs` tests can inspect its collector lifecycle.
+
+**Required verification before interpreting performance:** This execution
+environment has no `rustc`, `cargo`, or `rustfmt`. These commits have been
+statically reviewed, but have **not** been compiled, tested or benchmarked.
+The user reported `E0616` on the intermediate name-cache test; its narrow
+visibility fix is pushed but not yet confirmed by a followup compiler run.
+
+```sh
+cargo fmt --all -- --check
+cargo check --release -p acro-ecma --example parity_bench
+cargo test -p acro-ecma --lib
+cargo test -p acro-ecma --test closure_environment_retention
+cargo test -p acro-ecma --test weak_gc
+cargo test -p acro-ecma --test regexp_cache_reuse
+cargo run --release -p acro-ecma --example parity_bench -- \
+  --samples 7 --output target/acro-parity-after-weak-ic-and-name-cache.html
+```
+
+Compare all nine long-running workloads, fresh-runtime short tests,
+evaluate-only timings, and *process peak RSS* against the same QuickJS-NG
+revision/hardware. Specifically test closure name creation under OOM,
+IC holder invalidation after shape/prototype changes, code-slot reuse,
+GC skipped for scratch-OOM, WeakRef/FinalizationRegistry reachability, and
+the `regexp_churn` checksum. Correctness/parity gates must precede any
+performance claims.
+
+**Remaining higher-priority architecture work:**
+
+- **P0 native allocation accounting:** `regexp_entries` now release
+  unused compiled patterns on successful GC but neither `Compiled`'s nested
+  `Node`/`CharSet` dynamic buffers nor lookup-table capacities are charged
+  against the managed heap budget. Implement fallible, bounded accounting
+  for native retained allocations, with a separate transient compile budget
+  and OOM-atomic insertion/eviction. Beware left-deep RegExp-v class-set trees;
+  naive recursive size traversal can itself overflow the host stack. The
+  current `external_bytes == code_charges()` debug assertion must be
+  adjusted to include any new cache charges and independently tested after
+  collection failures and cache remapping.
+- **P0 parser/compiler peak native scratch:** upper bounds based solely on
+  source length are not exact native-RSS caps. Track temporary arena/scratch
+  reservations, enforce operation limits and fault injection before claiming
+  replacement robustness. Capture equivalent peak-process RSS on both
+  engines, not just live post-GC heap accounting.
+- **P1 closure and call execution:** verify faster two-property shape and
+  per-code name caching on `closures` and `closure_one_shot`. The current
+  `push_frame` still incurs per-call metadata/argument processing. Profile
+  recursive `fib_recursive` and nested Promise callbacks before adding
+  register quickening or inline capture cells; preserve per-iteration lexical
+  snapshots and delayed-callback rooting.
+- **P1 tagged template retention:** `template_objects` is still a strong
+  map, but current `compiler.rs` does **not** emit
+  `Instr::TemplateObject` (only VM decoding exists), so changing that cache
+  is not currently a measurable runtime improvement. Once tagged-template
+  compilation is enabled, bind cache entries to live code and test
+  site-identity/GC/lifetime semantics.
+- **P1 cache correctness:** new weak IC holder policy must be validated with
+  property access through proxies, accessors, prototype changes and
+  FinalizationRegistry/WeakRef, plus long-lived code and repeated compactions.
+  The cached-name root is a primitive string, not a JS object, and must be
+  cleared when the owning code becomes unreachable.
+- **P0 full replacement gate:** the selected parity matrix is not a proof of
+  QuickJS-NG interchangeability. Keep the pinned full Test262 superset,
+  host/DOM contract, OOM/fuzz, memory and geometric-mean throughput gates.
+  Do not switch shipped `acro-script` until all gates hold.
+
+**Stop reason:** the benchmark parse failure and exposed test-field access
+were repaired, and three focused runtime allocation/retention changes were
+committed. Local compilation and performance measurement are blocked by the
+unavailable Rust toolchain. Next step is the exact verification above; if any
+new test fails, commit a narrow repair before further optimization.
+
+---
+
 ## PR #19 RegExp-cache lifecycle and closure-memory pass — 2026-11-07 (latest)
 
 **Branch:** `acro-ecma/engine-2026-11` in the *existing* PR #19.
