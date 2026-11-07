@@ -1,0 +1,106 @@
+# Acro-ECMA performance architecture: adversarial source audit (2026-11-08)
+
+**Scope:** PR #19, \`acro-ecma/engine-2026-11\`; newest code after the removal of ineffective arithmetic quickening. Sources inspected at PR head include \`vm.rs\`, \`bytecode.rs\`, \`compiler.rs\`, \`compiler/emit.rs\`, \`heap.rs\`, \`ops.rs\`, \`builtins.rs\`, \`regexp.rs\`, \`regexp_builtins.rs\`, \`string.rs\` and \`lib.rs\`. The analysis is **not** a claim that every semantic path in the whole ECMAScript implementation has been proved correct.
+
+## Evidence discipline and benchmark economics
+
+The user-supplied \`acro-a32.html\` reports 179/179 selected parity passes; 170 differential cases, nine workloads, 11 samples per differential/workload, 256 MiB engine heap limit, **no Test262 corpus**. The HTML does not uniquely identify the exact post-edit source commit; numbers are a **baseline**, not proof of a change's effect. The selected tests do not establish full engine replacement conformance, native peak-RSS safety, or browser correctness. Fresh-runtime timing includes creation and compilation; workload throughput is dominated by dispatch. The heap columns are distinct accounting models, not comparable RSS.
+
+| A32 workload | Acro ms | QuickJS-NG ms | QJS/Acro | Acro - QJS ms | Architectural interpretation |
+| --- | ---: | ---: | ---: | ---: | --- |
+| fib_recursive, fib(25) | 15.677 | 9.985 | 0.64 | +5.692 | Script call/return, frame setup, safepoints and repeated register traffic |
+| closures, 100k captured callbacks + invocations | 46.116 | 36.154 | 0.78 | +9.962 | Environment cloning + retained function allocations + calls |
+| array_push_sum, 300k pushes and dense reads | 30.616 | 27.836 | 0.91 | +2.780 | Dynamic method lookup, native call path, indexed reads, capacity checks |
+| regexp_churn, 1k distinct anchored patterns | 1.495 | 1.131 | 0.76 | +0.364 | Mostly cache misses, UTF-16 copying, pattern compilation and object setup |
+| loop_arithmetic, 3M iterations | 113.825 | 112.615 | 0.99 | +1.210 | Already near parity; opcode arithmetic overhaul is NOT the first investment |
+| property_access, 1M iterations | 60.911 | 68.638 | 1.13 | -7.727 | Existing monomorphic ICs and shared shapes are effective |
+| constructor_objects, 300k | 80.846 | 89.587 | 1.11 | -8.741 | Existing object shape/call/constructor fast paths already competitive |
+| closure_one_shot, 100k | 16.403 | 18.238 | 1.11 | -1.835 | Existing ephemeral closure behavior is good; avoid collateral regression |
+| string_build, 20k appends | 1.310 | 2.153 | 1.64 | -0.843 | Current rope/concatenation design is an advantage |
+
+The median across the 170 rounded A32 short-case ratios is about **0.82×**, with 164 below 1. More diagnostic: the median A32 *paired per-case setup* is **Acro 0.101 ms** versus **QuickJS 0.083 ms**, a gap near **18 microseconds per fresh realm**. The median separately instrumented Acro realm/bootstrap phase is about **0.098 ms**; parse about **0.0067 ms**, compilation **0.00285 ms**, dispatch **0.0016 ms** for these short cases. Do not compare phase clocks to paired case medians as if they were from the same sample: phase profiling runs separately. The independently reported 0.098-ms bootstrap accounts for most of Acro's startup budget.
+
+**Quantified call opportunity:** fib(25) enters fib **242,785 times** (including leaves). At A32 durations this is about 64.6 ns/call for the entire Acro workload versus 41.1 ns/call for QuickJS, **not** just the call-entry routine. A hypothetical 10 ns reduction in Acro *amortized work per invocation* would save approximately 2.43 ms, subject to code-size/cache effects; this is an arithmetic sensitivity analysis, not a speedup claim.
+
+## High-value changes, ranked by actual exposed deficit
+
+### P0 — Script-call fast frame tier and return transitions (largest compute-only opportunity)
+
+**Confirmed current work:** In \`vm.rs\`, \`Instr::Call/CallUndefined/New\` executes \`save_pc!\`, \`tick\`, \`safepoint\`, callee lookup and \`Kind::Closure\` classification on each call. A direct closure already avoids generic proxy/bound/native \`invoke\`, but still invokes \`push_frame\`: reads Code metadata; checks stack limits; checks Vec reservation; resizes/initializes local registers; considers arguments/rest/home/new.target; checks sloppy \`this\`; pushes the frame. Each return copies frame metadata and reloads top state. These are especially costly at >240k fib calls.
+
+**Architecture to implement:** a *verified fast-entry template* for ordinary closures with no arguments object, no rest, no home and no special constructor/generator/async requirements; preserve the original slow frame entry as fallback. The template contains prevalidated register bounds, callee code index, frame size, parameter count, \`this\` conversion mode and flags. Fuse call classification with ordinary frame preparation when the receiver is an actual \`Kind::Closure\`. Do not key solely by function-object **shape**: distinct same-shaped closures may have different Code, environments or class-constructor behavior. Preserve per-call budget tick, cancellation, GC roots, max-depth, argument count, mutable closure values and \`this\` semantics. Consider hot/cold frame-field layout only after validating frame size and GC handles.
+
+**Acceptance:** recursion, sloppy/strict \`this\`, arrows, named recursion, deopt to Proxy/bound/native/class, reentrant accessors, call stack OOM and frame unwind tests; no partial frame push after OOM; sustained reduction in *execution-only* fib latency with no constructor or one-shot closure regression.
+
+### P0 — Per-iteration closure/environment allocation layout
+
+**Confirmed current work:** \`Instr::Closure\` calls a safepoint, allocates a heap object, initializes \`length\`/\`name\` storage and roots its environment. \`CloneEnv\` copies the environment: \`Heap::clone_env\` allocates an object and a slot-run copy. In the \`closures\` workload this occurs ~100k times for distinct captured \`let i\` bindings, followed by 100k closure calls.
+
+**Architecture to implement:** capture-size-specific allocations and an allocator/compaction scheme for the dominant 1-slot environment and 2-property function-object cases. Reuse canonical function shapes and names (already present). Reduce allocation book-keeping and obsolete slab runs, not live identity. Optionally use compiler-proven by-value captured binding storage **only** when writes, aliasing, eval/with and cross-invocation reads have been exhaustively excluded. An escaped closure must keep its own environment and exact iteration value. Do not simply reuse the same binding object across loop iterations; that would break JavaScript.
+
+**Acceptance:** 100k retained closures + post-GC reachability, per-iteration \`let\` distinctness, mutation visibility, WeakRef and GC compaction, OOM-at-each-allocation tests; lower time and peak native/managed memory, without harming \`closure_one_shot\`.
+
+### P1 — Builtin-call specialization for packed array push (and, secondarily, dense reads)
+
+**Confirmed current work:** \`a.push(i)\` goes through named method lookup, generic \`Call\`/native invocation, then \`Native::ArrayPush\` and \`Vm::try_append_packed_array\`. The packed append is already optimized and prototype guarded; its *dispatch and call scaffolding* remains. Dense indexed reads already have direct \`GetKeyed\` fast paths, so duplicating dense-array code without reducing a call is weak.
+
+**Architecture to implement:** a call-site intrinsic for the *current, identity-verified* native \`Array.prototype.push\` with one value, and stable receiver/prototype/length invariants. Guard callee identity every time it could be observable, including when the property or prototype is replaced. Preserve calls to an extracted/borrowed push, Proxy/accessors, non-writable length, non-extensible arrays, holes and inherited indexed setters via generic fallback. Reuse \`try_append_packed_array\`, not a separate unchecked \`length++\` implementation.
+
+**Acceptance:** 300k push/sum improvement without extra per-element heap allocations, plus tests for monkey-patched push, custom/proxied prototypes, length descriptors, sparse arrays, wrong receiver, exceptions and GC.
+
+### P1 — Declarative realm/bootstrap blueprint (largest cold-start opportunity)
+
+**Confirmed current work:** every \`Runtime::new\` calls \`builtins::create_realm\`. The builder allocates all built-in native-function objects, installs numerous properties using atom and shape transitions, then gives each function \`length\` and \`name\`. Shared native shapes and a 16-entry name cache exist, but the realm is still built procedurally on every fresh runtime. The A32 median setup difference (~18 microseconds) matters to most short scripts.
+
+**Architecture to implement:** immutable **bootstrap descriptors** generated at build time (native IDs, atom IDs, final property shapes/attributes, builtin initializers and lengths), with fallible bulk reservation of the object/slot/shape/atom arenas and per-realm instantiation. Separate static *metadata* from *live JavaScript objects*: each Realm must receive its own distinct mutable Object, Function, prototype and constructor objects; no cross-realm identity sharing. Treat memory charges, deterministic OOM, descriptor order, getter/setter identities and GC roots as release invariants. Do **not** lazily omit standard globals unless an observability-equivalent initialization protocol is demonstrated.
+
+**Acceptance:** realm-visible descriptors/identities/prototypes, Object.keys/reflection, method overwrites and separate realms, OOM after every construction stage, and a lower paired fresh-runtime setup median while preserving persistent-runtime throughput.
+
+### P1/P2 — RegExp construction and short-pattern compilation
+
+**Confirmed current work:** \`regexp_builtins::create\` coerces patterns and flags, copies them into UTF-16 \`Vec<u16>\`, hashes/caches compiled patterns, compiles every miss, allocates RegExp instances and sets \`lastIndex\`. The 1000-workload patterns are intentionally different (\`^r0$\`, \`^r1$\`, ...); the cache will not eliminate misses. \`regexp.rs\` already has an anchored-ASCII recognition path. A blanket cache enlargement would likely cost memory without improving this benchmark.
+
+**Architecture to implement:** use a compact specialized compiled form for provably simple anchored ASCII literals, with a direct matcher; avoid constructing a general \`Node::Seq\` tree and avoid repeat conversion/copy of already-canonical flat text where semantics permit. Flag processing and Unicode/lone-surrogate behavior still need strict equivalence. Split costs of string creation, UTF-16 conversion, hash lookup, compile and execution before extending the generic matcher.
+
+**Acceptance:** distinct patterns and repeated patterns separately; unchanged \`lastIndex\`, flags, captures, Unicode modes, stateful /g/y semantics, interrupt budget, OOM charges and GC reclamation.
+
+### P2 — Truly useful superinstructions and *real* adaptive quickening
+
+**Definite defect corrected in this audit:** \`LdarArith\`, \`LdarArithNumber\` and \`LdarArithGeneric\` all matched the **same handler** and executed the same number guards, arithmetic and fallback. Their only distinct behavior was rewriting a \`Cell<Instr>\` with the next label: **no actual specialized CPU path**. This is marker churn, not useful quickening. Removed both redundant variants, their writes and the now-unnecessary mutable \`Code.instrs\` representation; restored \`Box<[Instr]>\`. This does not remove the valuable \`Ldar + arithmetic\` superinstruction, which still saves a dispatch.
+
+**Already useful:** PC-preserving fused \`Ldar+Star\`, \`LdaSmi/Const/Undefined+Star\`, and \`Ldar+(Add/Sub/Mul/Div)\`. Every second opcode remains in the stream as a jump/handler target; ordinary entry skips it. The compiler fusion scan costs O(instruction count), no additional metadata. Avoid unguided opcode proliferation: more variants enlarge VM I-cache and compilation without a guaranteed hit frequency.
+
+**Architecture for *genuine* quickening:** compiler-validated feedback for a small number of hot, frequently executed sites, where specialized code demonstrably omits work: monomorphic builtin-call sites, fixed-layout local/frame moves, or prototype-guarded indexed operations. Each variant must retain a type/identity guard and explicit fallback. Measure counts of eligible fused pairs *at compilation*, run-time hits, deopts, and amortized dispatches/op. Keep bytecode PCs, exception-handler ownership, GC, native work ticks, cancellation and OOM limits stable. Never fake a win by replacing the same handler with a renamed opcode.
+
+### P2 — Scope analysis/compiler allocation optimization for large frameworks
+
+Existing compiler has preindexed large lexical scopes, single-pass hidden-binding analysis and template compilation. A32's median cold short-case compile phase (~2.85 microseconds) is much smaller than realm construction. Full React/Vue/Angular bundles can differ radically: profile AST parse and nested capture analysis on representative *large* modules, then consider linear-time preindexed name/scope tables and preallocated code buffers. Do not perturb hot object construction to optimize cold compilation prematurely. Code registration, template sites and closure parent-env flags must remain GC and error atomic.
+
+### P3 — Shapes, ICs, arrays, strings and Value storage: protect demonstrated wins
+
+- **Hidden classes:** \`Heap::shape_lookup\` walks ancestor shapes, but transitions use a keyed map after the first branch and ordinary objects switch to dictionaries after 64 named properties. A 64-bound miss is not an unbounded framework-size algorithmic pathology. Shared shapes/monomorphic named property caches are productive; avoid replacing them wholesale.
+- **Prototype IC correctness:** the cached-add guard already excludes non-extensible objects and changed/custom prototype chains to preserve inherited setters/read-only data and Proxy traps. Future guarded *polymorphic* caches require holder identity + shape + prototype-chain mutation epoch and safe invalidation, not just receiver shape.
+- **Elements:** a packed run can now extend in place when it owns the end of the element arena; holes and prototype fallback are implemented. Avoid unguarded “all arrays packed” assumptions or uncharged element representations.
+- **Strings:** the current rope-like concatenation is significantly faster in A32; do not eager-flatten or replace \`JsStr\` representation based on an unrelated benchmark.
+- **Values:** 8-byte NaN-boxing/32-bit handles are already effective; no evidence supports rewriting the tagged representation, switching to 16-byte enum Values or adopting unsafe tagged pointers. The Rust crate explicitly forbids unsafe code.
+- **Compiled-code ownership:** immutable \`Rc<Code>\`, per-code constant GC roots, and bounded per-site IC arrays are appropriate. Any future adaptive instruction mutation must again justify its code-size, memory, deopt and GC contracts; \`Cell\` by itself confers no speedup.
+- **GC:** moving collection and weak processing have tests, but native scratch, compiler buffers and RSS are not all charged under the single heap limit. New hot caches must be capacity-bounded, fallible, accounted and GC-remappable. A performance win that adds unbounded native memory is unacceptable.
+
+## Execution order: one invariant per isolated commit
+
+1. **Already done in this audit:** remove fake fused arithmetic quickening and restore immutable instructions. It is a reduction of repeated writes, redundant states and mutable code, not a claimed measured speedup.
+2. Implement fast script-call entry for simplest closures, guarded by actual Code and \`Kind::Closure\`. Prove no semantic change to \`this\`, arity, arguments/rest, class, proxy, native, OOM or interrupts. Compare fib and closure workloads, guard constructor/property regressions.
+3. Improve retained one-slot closure/environment allocation in a separate commit; test cloned lexical binding identity, GC and peak memory.
+4. Add identity/prototype-guarded intrinsic for one-arg Array.push; preserve the generic fallback. Guard array and prototype descriptor tests.
+5. Prototype bootstrap blueprint with per-realm object identity and failure-atomic bulk initialization; compare fresh-runtime median and memory.
+6. Specialized, charged anchored ASCII RegExp compilation for genuinely distinct patterns; do not mistake cache hits for compile speed.
+7. Expand quickening/superinstructions **only** where static dispatch count and observable fallback invariants show a benefit, and where instruction-frequency or paired workload results support it.
+
+### Nonnegotiable gates
+
+- Syntax/format/compiler: \`cargo fmt -p acro-ecma -- --check\`, \`cargo check -p acro-ecma --all-targets\`.
+- Unit/integration: \`cargo test -p acro-ecma --lib\`, \`cargo test -p acro-ecma --test quickening_superinstructions\`, existing \`weak_gc\`, \`closure_environment_retention\`, \`regexp_cache_reuse\`, parity benchmark example.
+- Independent execution timing: paired same-host, same-release A/B runs at **specific commit SHAs**; compare per-phase **parse, compile, startup, dispatch, GC** and warm evaluation; record medians/spread; no claims of speedup from unpaired runs.
+- Stability: Test262 full pinned revision, browser/integration, throw/side-effect ordering, Proxy, Unicode, OOM/failure atomicity, memory charge and process peak RSS. No default engine switch until release gates pass.
+
+**This document is a source-grounded priority decision, not a promise or claim that all proposed architecture has already been implemented.** The cloud environment for this pass has no Rust toolchain; new source edits are GitHub-readback verified but remain uncompiled. Correctness and runtime speedups are not asserted without execution.
