@@ -1677,13 +1677,17 @@ impl Heap {
         name: Value,
     ) -> HeapResult<()> {
         let record = *self.object(handle)?;
+        // Builder::native_shape comes only from the first length/name native
+        // installation, and shared shapes are immutable. Avoid a redundant
+        // shape-table lookup for every later native during realm bootstrap.
+        debug_assert!(
+            self.shapes
+                .get(shape as usize)
+                .is_some_and(|node| node.count == 2)
+        );
         if !matches!(record.kind, Kind::Native(_))
             || record.shape != ROOT_SHAPE
             || record.slot_cap != 0
-            || self
-                .shapes
-                .get(shape as usize)
-                .map_or(true, |node| node.count != 2)
         {
             return Err(Fault::Internal("invalid native bootstrap layout"));
         }
