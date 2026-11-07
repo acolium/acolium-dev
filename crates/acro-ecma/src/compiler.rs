@@ -463,19 +463,23 @@ fn needs_arguments_object(
     analyzer.free.iter().any(|name| &**name == ARGUMENTS)
 }
 
-/// Whether a non-arrow function refers to the implicit binding `name`, directly or from the
-/// arrow functions inside it. Only those functions declare the binding.
-fn needs_implicit(
+/// Which hidden bindings a non-arrow function references, directly or from
+/// nested arrows. Their names cannot be JS identifiers, so excluding all three
+/// together gives the same answers as three separate free-name analyses while
+/// walking a potentially large function body only once.
+fn needs_implicit_bindings(
     cache: &mut FastMap<usize, Rc<NameSet>>,
     function: &FunctionNode,
-    name: &str,
-) -> bool {
+) -> (bool, bool, bool) {
     if function.is_arrow {
-        return false;
+        return (false, false, false);
     }
     let scope: Vec<Name> = function_scope_names(function)
         .into_iter()
-        .filter(|bound| &**bound != name)
+        .filter(|bound| {
+            let name = &**bound;
+            name != HOME && name != FUNCTION && name != NEW_TARGET
+        })
         .collect();
     let mut analyzer = FreeNames {
         cache: &mut *cache,
@@ -488,7 +492,11 @@ fn needs_implicit(
     for default in function.defaults.iter().flatten() {
         analyzer.expr(default);
     }
-    analyzer.free.iter().any(|free| &**free == name)
+    (
+        analyzer.free.contains(HOME),
+        analyzer.free.contains(FUNCTION),
+        analyzer.free.contains(NEW_TARGET),
+    )
 }
 
 /// Names a function references that are not bound inside it.

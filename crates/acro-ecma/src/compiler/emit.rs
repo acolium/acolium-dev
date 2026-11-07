@@ -5,7 +5,7 @@ use std::rc::Rc;
 use super::{
     ARGUMENTS, BindingKind, CResult, Compiler, Decl, Escape, FUNCTION, FinallyContext, HOME,
     INITIALIZER, JumpContext, LoopIterator, NEW_TARGET, ORIGIN, Resolved, Source, THIS, WithScope,
-    captured_names, collect_var_names, needs_arguments_object, needs_implicit, too_large,
+    captured_names, collect_var_names, needs_arguments_object, needs_implicit_bindings, too_large,
 };
 use crate::ast::{
     BinOp, Binding, ClassMember, ClassMemberKind, ClassNode, DeclKind, Declarator, Expr, FieldKey,
@@ -544,13 +544,16 @@ impl Compiler<'_> {
         let base_level = self.current_level();
         // A nested function is strict when its enclosing code is, or when its own body is.
         let is_strict = self.f().is_strict || super::has_use_strict(&function.body);
+        // The arguments analysis is shared by mapped-parameter setup and the
+        // implicit arguments register. Do not rescan the whole body twice.
+        let needs_arguments = needs_arguments_object(&mut self.free_cache, function);
         // A sloppy function with simple parameters maps its arguments object to them, so the
         // parameters live in the function's environment where the object can reach them.
         let mapped = !is_strict
             && !function.is_arrow
             && function.rest.is_none()
             && function.defaults.iter().all(Option::is_none)
-            && needs_arguments_object(&mut self.free_cache, function);
+            && needs_arguments;
         if mapped {
             captured.extend(function.params.iter().map(|(name, _)| Rc::clone(name)));
         }
@@ -560,6 +563,8 @@ impl Compiler<'_> {
         self.f().async_generator = function.is_async && function.is_generator;
         let mut decls = Vec::new();
         if !function.is_arrow {
+            let (needs_home, needs_function, needs_new_target) =
+                needs_implicit_bindings(&mut self.free_cache, function);
             // A derived constructor's `this` is in its temporal dead zone until `super(...)`.
             let this_kind = if derived {
                 BindingKind::Let
@@ -570,7 +575,7 @@ impl Compiler<'_> {
             // `super(...)` binds `this` after the constructor starts, so every read checks it.
             this_decl.unordered = derived;
             decls.push(this_decl);
-            if needs_implicit(&mut self.free_cache, function, HOME) {
+            if needs_home {
                 let home = self.temp(function.pos)?;
                 self.f().home_reg = Some(home);
                 decls.push(Decl::new(
@@ -580,7 +585,7 @@ impl Compiler<'_> {
                     Source::Reg(home),
                 ));
             }
-            if needs_implicit(&mut self.free_cache, function, FUNCTION) {
+            if needs_function {
                 decls.push(Decl::new(
                     Rc::from(FUNCTION),
                     BindingKind::Var,
@@ -588,7 +593,7 @@ impl Compiler<'_> {
                     Source::Callee,
                 ));
             }
-            if needs_implicit(&mut self.free_cache, function, NEW_TARGET) {
+            if needs_new_target {
                 let new_target = self.temp(function.pos)?;
                 self.f().new_target_reg = Some(new_target);
                 decls.push(Decl::new(
@@ -600,7 +605,7 @@ impl Compiler<'_> {
             }
         }
         // The first temporary after the parameters receives the arguments object at entry.
-        if needs_arguments_object(&mut self.free_cache, function) {
+        if needs_arguments {
             let arguments = self.temp(function.pos)?;
             self.f().arguments_reg = Some(arguments);
             decls.push(Decl::new(
