@@ -1,5 +1,40 @@
 # Next Agent Plan
 
+## PR #19 strict full-replacement parity gate — 2026-11-07 (latest)
+
+### Scope, outcome and commit
+
+- Existing branch `acro-ecma/engine-2026-11`, PR #19; no new PR, engine switch or CI-workflow edits.
+- Code/docs commit: [4895955f8f92d2e1074cda22f63ee8400439bee2](https://github.com/acolium/acolium-dev/commit/4895955f8f92d2e1074cda22f63ee8400439bee2).
+- Goal: extend the existing Rust HTML parity CLI with a fail-closed `--replacement-gate` whose exit 0 is an explicit release-policy verdict, not merely agreement between selected example scripts. The default benchmarking mode is unchanged. Usage and evidence format: `docs/evidence/acro-ecma-parity-matrix.md`.
+
+### Implemented invariants
+
+1. `--replacement-gate` requires complete Test262 checkout, at least five samples, full-size workload and independent `--gate-evidence`; rejects filtering, source caps and subset selection. The tool verifies the exact pinned Test262 Git revision `d53ebc8b1931d9f1541e43d59650776e4b766248` and clean current Acro source revision.
+2. Gate checks every QuickJS-passing Test262 variant against Acro, zero skipped/unstable cases, and all non-Test262 differential/workload parity. Oracle-failing Test262 cases remain visible but are not incorrectly demanded by the repository's switching policy.
+3. The seven shared workloads get separately measured evaluate+outcome-conversion medians excluding runtime/context construction; gate requires >=1.3× geometric mean speedup and >=1.0× per workload. The original fresh-runtime timing columns are retained. Missing/invalid measurements block the gate.
+4. Separate external evidence is required for module parity, Acro-powered browser host, HTML event loop and cleanup scheduling, weak refs/GC-compaction/OOM tests, fuzzing, browser latency and peak managed heap <= QuickJS on an equivalent workload. These figures are not invented from post-GC heap snapshots. Evidence fields must identify matching source and frozen QuickJS-NG versions.
+5. Every check is rendered in the HTML report with a PASS or BLOCKED status and precise explanation. HTML escape is retained; search/filter counts only the benchmark table (not gate-check rows). Default browser opening and `--no-open` behavior remain unchanged.
+6. The evidence text file is **not authenticated** by this CLI. A full PASS is conditional on a human/CI verification of the independent runner, source, raw logs, measurement methodology and scope. It is not a mathematical proof of ECMAScript/Web API equivalence.
+
+### Immediate mandatory verification
+
+1. Run `cargo fmt --all -- --check`, `cargo test -p acro-ecma --example parity_bench`, `cargo test -p acro-ecma`, and a smoke `cargo run --release -p acro-ecma --example parity_bench -- --samples 1 --workload-percent 1 --no-open` in a full checkout. No Rust compiler/cargo/rustfmt exists in the environment where this commit was authored; nothing was compiled or benchmarked here. Correct any format/compile errors in one-by-one commits.
+2. Exercise negative gate tests: no evidence, wrong corpus SHA, partial inputs, module skips, invalid evidence version/source, unstable results, regression below 1× and geomean below 1.3×. Verify exit 1 (or invalid-args 2), accurate HTML blockers, and no false green. Test a synthetic fully-populated positive gate evaluator without pretending it is real production evidence.
+3. The existing `examples/test262.rs` explicitly skips module tests. This currently blocks genuine full coverage; implement and audit module Test262 harness and metadata variants before trying to claim replacement readiness.
+4. `acro-script` currently still uses rquickjs. Add and independently execute Acro-powered host integration, Promise jobs/microtasks, timers, browser callbacks and deferred FinalizationRegistry host tasks; do not treat QuickJS host tests as Acro evidence.
+5. Generate CI/artifact-traceable and reviewer-audited external evidence for modules, browser host, task/microtask ordering, weak/ephemeron GC, compaction/OOM/fault injection, fuzzing, peak managed heap (same metric and workloads) and runtime/browser latency. A manually fabricated `pass` file is **not credible**. Consider replacing the text attestation with direct execution and cryptographically verifiable CI evidence once available.
+6. Review timing fairness and memory overhead on a full benchmark machine; the evaluate+conversion metric is a practical per-script comparison, not steady-state optimized compiler throughput. Measure both startup and long-lived browser scenarios, and independently compare process RSS where relevant.
+7. Only after all gates have real evidence, consider a separately reviewed engine-switch commit with rollback tests. Maintain a new handover after further work; do not create a PR without user instruction.
+
+### Stop reason and remaining risks
+
+- Static inspection and GitHub commit verification only: this environment lacks the Rust toolchain and vetted Test262/QuickJS execution environment. Therefore **no runtime parity, performance, memory, HTML-render, module or browser integration test was executed**.
+- A complete corpus currently includes module tests skipped by the existing Test262 harness; the gate should be blocked. Browser integration is not yet Acro-powered. The evidence file's provenance needs independent verification.
+- A PASS certifies defined and reviewed operational release criteria, not equivalence over all possible programs and integrations.
+
+---
+
 ## PR #19 user-facing parity/benchmark HTML CLI — 2026-11-07 (latest)
 
 ### Bounded target and commit
