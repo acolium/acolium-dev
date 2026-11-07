@@ -1647,10 +1647,15 @@ impl Heap {
             return Err(Fault::OutOfMemory);
         }
         self.allocated = true;
-        let used = self.used_bytes();
-        self.accounted += reserve(&mut self.slots, 2, used, self.limit)?;
-        // The successful reservation guarantees both pushes stay within the
-        // already charged capacity and cannot allocate or fail.
+        // Reserved arena cells are already fully budgeted. Closure creation
+        // usually reuses this capacity many times before the next grow; only
+        // enter native reservation/accounting when fewer than two cells remain.
+        if self.slots.capacity() - self.slots.len() < 2 {
+            let used = self.used_bytes();
+            self.accounted += reserve(&mut self.slots, 2, used, self.limit)?;
+        }
+        // Either existing charged capacity or a successful fallible growth
+        // guarantees both stores can execute without another allocation.
         self.slots.push(length);
         self.slots.push(name);
         let object = self.object_mut(handle)?;
