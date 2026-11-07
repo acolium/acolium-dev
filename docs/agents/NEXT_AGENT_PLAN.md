@@ -1,5 +1,38 @@
 # Next Agent Plan
 
+## PR #19 real-world Promise/closure resilience — 2026-11-07 (latest)
+
+### Bounded objective and commits
+
+- Continue existing `acro-ecma/engine-2026-11` / PR #19. No PR creation, no browser engine switch.
+- [Promise memory change 4b3de8329457d8f17838a637e39cb130eb60c584](https://github.com/acolium/acolium-dev/commit/4b3de8329457d8f17838a637e39cb130eb60c584): lazy reaction arrays for unobserved Promise instances, including dedicated retained-object and ordering regressions.
+- [Compiler scope change c1f3d652cb7f4829112ffb7cb292c85fe0f079cf](https://github.com/acolium/acolium-dev/commit/c1f3d652cb7f4829112ffb7cb292c85fe0f079cf): adaptive wide lexical name index with nested shadowing regression.
+- See `docs/evidence/acro-ecma-real-world-pattern-review.md` for precise workload evidence, complexity, tradeoffs and validation checklist. The attached 2.6 MB and 9.7 MB JavaScript bundles are user-provided inputs and were not committed.
+
+### Invariants and intended Pareto improvements
+
+1. A Promise's unobservable initial reaction lists are now represented by an internal undefined sentinel. An unobserved pending or settled Promise need not retain two empty arrays. A pending first `.then` initializes each list before registering its reaction; the existing atomic rollback keeps a failed registration from leaving a fulfilment handler. Promise jobs still run in FIFO order, and settlement still clears all losing and winning reaction roots.
+2. Compiler free-name analysis retains exact lexical semantics, name shadowing and transitive capture requirements. For scopes with at most eight names, maintain the old linear allocation-free lookup. For wide scopes, build a temporary hash index to reduce repeated declaration scans from roughly O(references × names per scope) to expected O(references + names), with O(names) temporary memory; search innermost scopes first.
+3. Both changes are focused on patterns visible in supplied bundles: `await`/Promise-heavy asynchronous application code and nested wide minified scopes. Occurrence counts are approximate lexical counts, not dynamic performance evidence.
+4. No new runtime dependency or browser host wiring was added; no silent feature downgrade or algorithmic semantics change intended.
+
+### Mandatory validation / next steps
+
+1. The authoring environment has no cargo/rustc/rustfmt. **No compiler, runtime, Test262, memory or latency test ran.** In a full checkout run `cargo fmt --all -- --check`, `cargo test -p acro-ecma --test promise_lazy_reactions`, `cargo test -p acro-ecma --test promise_retention`, `cargo test -p acro-ecma --test closure_environment_retention`, `cargo test -p acro-ecma --test weak_gc`, and `cargo test -p acro-ecma`. Review each failure; fix in isolated verified commits.
+2. Check reaction-array OOM partial initialization, pending-to-settled races, subclassed Promise species, Promise.resolve/reject and late `.then`, then re-run Test262 Promise, AsyncFunction and AsyncGenerator subsets. Confirm weak targets and stale closure environments release under explicit GC and compaction.
+3. Benchmark both engines on executable reductions of real-world bundles, not the full scripts without browser globals. Measure startup and compilation latency, allocation count, retained heap, peak RSS, persistent microtask workloads and browser host event scheduling. Compare before/after: no introduced regressions on existing numerical/closure workload suites.
+4. Investigate the known pending-job OOM boundary in `promise.rs::drain_jobs` separately: a job is dequeued before `run_job`, so an OOM may leave a derived promise unsettled. Do not replay side-effecting handler after failure; establish safe completion semantics first.
+5. Review additional high-value, proven improvements only when bounded by correctness invariants. Retain the strict replacement gate's fail-closed semantics. `acro-script` still runs QuickJS-NG and Test262 modules still skip.
+6. Update this handover with the next batch, including why work stopped.
+
+### Stop reason and risks
+
+- No Rust execution environment or measurable browser host profile was available, so implementation was statically checked and pushed but **performance and memory wins are reasoned, not measured**.
+- Conditional release-gate evidence remains separate; no QuickJS-NG replacement claim can be made yet.
+- The temporary hash index trades some compilation memory for lower wide-scope analysis time; profile both small and wide scopes before asserting a universal win.
+
+---
+
 ## PR #19 strict full-replacement parity gate — 2026-11-07 (latest)
 
 ### Scope, outcome and commit
