@@ -1,5 +1,16 @@
 # `acro-ecma` engine evidence
 
+## 2026-11-07 v5 supplied baseline and subsequent static JSON optimizations (not benchmarked)
+
+The user-provided `acro-parity-after-isnan-bootstrap_v5.html` passed all **179/179** selected rows, yet **168 of 170** short differential cases were slower than QuickJS-NG. The short-case median QuickJS/Acro ratio was approximately **0.825×** (v4: 0.82×, 166 slower). Paired setup medians were **0.103 ms Acro / 0.085 ms QuickJS**, with Acro realm/bootstrap diagnostic **0.09855 ms**, compile **0.00285 ms** and bytecode dispatch **0.0017 ms**. Synthetic workloads: recursive Fibonacci **0.65×**, closures **0.75×**, RegExp churn **0.78×**, array push/sum **0.97×**, constructors **1.27×**, property access **1.16×**, string build **1.84×**, closure one-shot **1.12×** and arithmetic loop **1.02×**. V4-v5 changes include environmental and sample variation and do **not** establish causal improvements.
+
+After that measurement, three PR #19 branch commits updated `crates/acro-ecma/src/json.rs`:
+- `9ae707d`: direct `JsStr` JSON quoting avoids a temporary UTF-16 vector, and direct hexadecimal `\\u` emission avoids a temporary Rust formatted string for each escaped control code unit.
+- `0769597`: object keys are emitted directly from `AtomTable::name` and callback keys cloned as `JsStr`, removing lossy UTF-16→Rust String→UTF-16 round trips. The old path could replace lone-surrogate property keys; a JS regression explicitly checks a `String.fromCharCode(0xD800)` object property.
+- `3f621b9`: JSON objects stream completed member values immediately and arrays write elements directly, eliminating retained `Vec<Vec<u16>>` member buffers and redundant final concatenation; indentation is restored with length bookmarks rather than cloned at each depth. JS regression checks skipped object properties, array `undefined`→`null`, and pretty printing.
+
+The performance/memory improvements are **static allocation/copy-count deductions**, not measurements. The four new regression tests were not compiled or executed. Final source readback matched the submitted replacement. Remaining suspected superlinear JSON paths are cycle stack checks, replacer-array key deduplication, and reviver source-member lookup; none was changed here without sufficient GC/OOM/callback proofs. No independent RSS, full pinned Test262, browser integration, framework workload, or deterministic allocation-failure evidence was obtained. QuickJS-NG remains production default, and PR #19 remains open.
+
 ## 2026-11-07 v4 baseline and subsequently committed source optimizations
 
 The user-supplied `acro-parity-after-isnan-bootstrap_v4.html` passed **179/179 selected rows**. Of the 170 short differential cases, **166 were slower than QuickJS-NG** and the median QuickJS/Acro ratio was **0.82×** (v3: 0.82× and 167 slower). Median paired setup was **0.109 ms Acro / 0.090 ms QuickJS** (v3: 0.100 / 0.083 ms); the separate Acro realm diagnostic median was **0.1078 ms** (v3: 0.0960 ms). Recursive Fibonacci was **0.63×**, closures **0.82×**, RegExp churn **0.78×**, array push/sum **0.97×**. Both engines' timing drift prohibits attributing changes to individual code commits; these are not full conformance or RSS results.
