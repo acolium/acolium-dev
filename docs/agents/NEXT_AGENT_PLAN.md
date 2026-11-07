@@ -1,5 +1,126 @@
 # Next Agent Plan
 
+## PR #19 systemic startup and baseline heap pass — 2026-11-07 (latest)
+
+**Branch:** `acro-ecma/engine-2026-11` (existing PR #19; never create a new PR).
+**New commits:** `bb99d4c33fa833cda0f6684831732ab146536dbd`,
+`344f8151a04bf4c3a4a46df181bd2c11cd88ea5b`,
+`62be518f1d1a4c5d5241895a9fa4b5e39df531a7`,
+`267baaafb0b138a50caa2aee0ccc67500596d2c0`,
+`23a83d90783213092ae6a8de0fb25887793bbdd3`.
+**Status:** code pushed. No `rustc`, `cargo`, or `rustfmt` is installed
+in this environment; all compile/test/benchmark claims remain **unverified**
+until the user reruns them. No CI status was available on the preceding head.
+
+### Why this architecture pass changed direction
+
+The newly supplied `acro-parity-packed-array-v2.html` has 177 passing selected
+cases. Of the **170 short differential tests, Acro is slower in every one**;
+the median Acro/QuickJS fresh-runtime ratio is approximately **1.86x**.
+These rows measure startup/realm creation **plus** compile/evaluation/return
+conversion; they are not isolated interpreter throughput measurements.
+The seven longer workload medians (Acro/QuickJS, milliseconds) were:
+`fib_recursive` 15.614/9.881, `loop_arithmetic` 99.190/102.006,
+`property_access` 56.159/67.941, `constructor_objects` 71.124/90.000,
+`array_push_sum` 29.308/27.670, `closures` 48.258/35.300,
+`string_build` 1.313/2.161. Thus `array_push_sum` dropped from 83.414 ms
+after the earlier array pass to 29.308 ms after guarded native push, while
+the short-script creation overhead and closure/fib performance remain urgent.
+Post-GC **managed heap with live contexts** was about 0.13 MiB Acro versus
+0.09 MiB QuickJS. This is still not peak RSS or uniform allocator accounting.
+
+### Verified-by-inspection design and changes to test
+
+`Runtime::new` eagerly calls `builtins::create_realm`, constructing hundreds
+of native function objects; each gets own `length` and `name` properties.
+Previously `Builder::function_properties` reinterned these two fixed atom
+names for every native, and `Heap::ensure_slot_capacity` allocated at least
+four slots even when a native needed only these two. This creates both
+per-runtime work and a larger managed-heap footprint. The following source
+changes are intentionally conservative and do **not** defer the observable
+availability of any built-in property:
+
+1. `bb99d4c`: native functions reserve two initial property slots; the
+   built-in builder uses the existing reserved `names::LENGTH` and
+   `names::NAME` atoms. Native functions can still grow to four slots when
+   script adds properties; `%ThrowTypeError%` keeps its special nonwritable,
+   nonconfigurable properties. Added heap and JS descriptor tests.
+2. `344f815`: `Heap::intern_str` resolves all seven predefined atoms without
+   creating a temporary `JsStr` and hashing it. Their canonical indices
+   come from `AtomTable::new` and are tested against `names::PREDEFINED`.
+3. `62be518`: a fixed 16-value temporary builder cache shares commonly
+   duplicated **immutable primitive string** handles used for native `name`
+   values. No JS-visible mutable object is shared; each function retains
+   an independent own descriptor/slot. The cache holds no extra retained
+   per-runtime map and dies after realm construction. The engine does not
+   collect during bootstrap. Added independent-descriptor mutation tests.
+4. `267baaa`: after the first standard native's pair of descriptors creates
+   the shared hidden-class shape, each later fresh native installs its own
+   two values directly into a checked two-slot run and adopts that identical
+   shape. This avoids hundreds of repeated transition and descriptor-add
+   operations. The fast helper rejects nonnative, nonempty or invalid-shape
+   objects; later user modifications still use the generic property path.
+   Unit tests verify shape sharing, independent values, growth and heap
+   accounting. The exceptional `%ThrowTypeError%` remains on the old path.
+5. `23a83d9`: the HTML descriptions for **every differential row** now show
+   evaluate+conversion medians and an *approximate* runtime/context startup
+   contribution, computed as fresh-runtime median minus evaluate median.
+   The two independently sorted medians do not form paired startup samples;
+   the report labels this as diagnostic, not a precise timing statistic.
+
+### Immediate verification on user's Rust environment
+
+```bash
+cargo fmt --all -- --check
+cargo check --release -p acro-ecma --example parity_bench
+cargo test -p acro-ecma --lib
+cargo test -p acro-ecma --test native_bootstrap_layout
+cargo test -p acro-ecma --test array_dense_fast_paths
+cargo test -p acro-ecma --example parity_bench
+cargo run --release -p acro-ecma --example parity_bench -- \
+  --samples 7 --output target/acro-parity-bootstrap-v3.html
+```
+
+If a test or compilation fails, fix before interpreting results. When
+comparing runs, use the exact same macOS hardware/profile/heap cap and
+separate short-test fresh-runtime medians from the new evaluate-only
+diagnostics. Compare retained managed heap as well, while explicitly
+labeling it **not** process RSS. Do not claim complete QuickJS replacement
+from a selected 177-case pass; the pinned Test262 full-replacement gate and
+independent host/GC/fuzz/peak-memory evidence remain required.
+
+### Remaining architecture opportunities, ordered by evidence
+
+1. **Startup:** if the next report still shows a wide short-case gap,
+   profile `create_realm` allocations and parser/compiler setup separately.
+   A shared immutable realm snapshot might make cloning cheaper than repeated
+   built-in registration, but it requires a fallible, quota-accounted clone
+   and exact independence of mutable objects, maps, names, GC handles and
+   weak edges. A persistent template may *increase* total RSS; prove a net
+   time/memory improvement before making it the default.
+2. **Closures/fib recursion:** profile `Vm::push_frame`, bytecode `Call`,
+   lexical `CloneEnv` and per-iteration captured bindings. Reusing mutable
+   loop environments is **wrong** when closures capture distinct iterations.
+   Test nested closures, callbacks retained through tasks/microtasks and
+   cycle collection before implementing inline capture cells or baseline
+   bytecode dispatch specialization. Validate OOM and compaction forwarding.
+3. **Memory instrumentation:** add independent process RSS/high-water and
+   transient peak heap tracking to complement post-GC managed heap, with
+   equivalent live contexts. Do not silently redefine comparisons to favor
+   either engine or weaken the release gate.
+4. **Other collections and scripting patterns:** interleaved element-run
+   compaction, sparse arrays, `unshift`, Map/Set churn, object churn,
+   allocation pressure, GC adaptation and caches must be profiled before
+   another representation-wide refactor. Preserve Proxy/accessor/
+   non-extensibility behavior and the hard budget under OOM.
+
+**Next action:** obtain the user's `acro-parity-bootstrap-v3.html` and any
+compiler failures; fix correctness first, then evaluate startup and
+retained-heap deltas. Push one reviewed change per commit, and renew this
+handover. The source changes above are hypotheses until benchmarked.
+
+---
+
 ## PR #19 second packed-array architecture pass — 2026-11-07 (latest)
 
 **Branch:** `acro-ecma/engine-2026-11` (existing PR #19; do not open a PR).
