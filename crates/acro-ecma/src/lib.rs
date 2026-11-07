@@ -700,6 +700,34 @@ mod allocation_regressions {
     }
 
     #[test]
+    fn regexp_cache_hash_collisions_check_full_keys_and_survive_compaction() {
+        let mut runtime = Runtime::new(Limits::default()).expect("realm");
+        runtime.eval("var alpha = new RegExp('alpha');").expect("first pattern");
+        assert_eq!(runtime.vm.regexp_entries.len(), 1);
+
+        // Force the lookup for beta to begin at alpha: an otherwise rare
+        // fingerprint collision must neither reuse the wrong compiled pattern
+        // nor leave dangling links after the old entry is collected.
+        let beta: Vec<u16> = "beta".encode_utf16().collect();
+        let fingerprint = regexp_builtins::pattern_hash(&beta, &[]);
+        runtime.vm.regexp_lookup.insert(fingerprint, 0);
+        runtime.eval("var beta = new RegExp('beta');").expect("colliding pattern");
+        assert_eq!(runtime.vm.regexp_entries.len(), 2);
+        assert_eq!(runtime.vm.regexp_entries[1].next_same_hash, Some(0));
+        assert_eq!(runtime.eval("alpha.test('alpha') && beta.test('beta') && !beta.test('alpha')")
+            .expect("distinct compiled regexps"), Completion::Bool(true));
+
+        runtime.eval("alpha = undefined;").expect("drop first target");
+        runtime.collect_garbage();
+        assert_eq!(runtime.vm.regexp_entries.len(), 1);
+        assert_eq!(runtime.vm.regexp_entries[0].next_same_hash, None);
+        runtime.eval("var beta2 = new RegExp('beta');").expect("cached regex");
+        assert_eq!(runtime.vm.regexp_entries.len(), 1);
+        assert_eq!(runtime.eval("beta2.test('beta')").expect("surviving cache"),
+                   Completion::Bool(true));
+    }
+
+    #[test]
     fn regexp_last_index_atom_reused_through_cache_churn_and_gc() {
         let mut runtime = Runtime::new(Limits::default()).expect("realm");
         let atom = runtime.vm.regexp_last_index_atom().expect("intern lastIndex");

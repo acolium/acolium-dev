@@ -1,6 +1,7 @@
 //! RegExp objects and the built-in methods that use them, including the String methods that
 //! dispatch to a pattern's Symbol methods.
 
+use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 use crate::builtins::{arg, data_descriptor, iter_result, new_array, store_element};
@@ -16,6 +17,18 @@ pub struct RegExpEntry {
     pub source: Vec<u16>,
     pub flags: Vec<u16>,
     pub compiled: Rc<Compiled>,
+    /// Index of the previous entry with the same fingerprint. Full UTF-16
+    /// comparisons below still resolve collisions without changing semantics.
+    pub next_same_hash: Option<u32>,
+}
+
+/// Hash a pair without copying either UTF-16 buffer. The cache always
+/// checks both complete strings, so even an adversarial collision is safe.
+pub(crate) fn pattern_hash(source: &[u16], flags: &[u16]) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    source.hash(&mut hasher);
+    flags.hash(&mut hasher);
+    hasher.finish()
 }
 
 /// The largest index a string can have, 2^53 - 1.
@@ -105,12 +118,25 @@ pub fn create(vm: &mut Vm, pattern: Value, flags: Value, proto: ObjRef) -> VmRes
         );
         return Err(vm.throw_error(ErrorKind::Syntax, &message));
     };
-    // Keep the lookup key for insertion on a miss. Rebuilding a second copy
-    // after the lookup doubled the UTF-16 allocations and copying for every
-    // newly compiled (source, flags) pair.
-    let lookup_key = (clone_units(&source)?, clone_units(&flag_units)?);
-    let (index, new_entry) = match vm.regexp_lookup.get(&lookup_key) {
-        Some(&index) => (index, None),
+    // A hash-only index avoids retaining a second copy of every source and
+    // flags buffer, and avoids allocating lookup keys on repeated RegExp calls.
+    // Hash collisions form short chains; equality always checks both strings.
+    let fingerprint = pattern_hash(&source, &flag_units);
+    let mut candidate = vm.regexp_lookup.get(&fingerprint).copied();
+    let mut found = None;
+    while let Some(index) = candidate {
+        let entry = vm
+            .regexp_entries
+            .get(index as usize)
+            .ok_or(Exn::Internal("bad regexp cache chain"))?;
+        if entry.source == source && entry.flags == flag_units {
+            found = Some(index);
+            break;
+        }
+        candidate = entry.next_same_hash;
+    }
+    let (index, new_entry) = match found {
+        Some(index) => (index, None),
         None => {
             let compiled = match regexp::compile(&source, parsed) {
                 Ok(compiled) => compiled,
@@ -136,6 +162,7 @@ pub fn create(vm: &mut Vm, pattern: Value, flags: Value, proto: ObjRef) -> VmRes
                 source,
                 flags: flag_units,
                 compiled: Rc::new(compiled),
+                next_same_hash: vm.regexp_lookup.get(&fingerprint).copied(),
             }))
         }
     };
@@ -149,7 +176,7 @@ pub fn create(vm: &mut Vm, pattern: Value, flags: Value, proto: ObjRef) -> VmRes
         // Both tables were reserved before object allocation. No fallible
         // operation remains between publishing the index and returning it.
         vm.regexp_entries.push(entry);
-        vm.regexp_lookup.insert(lookup_key, index);
+        vm.regexp_lookup.insert(fingerprint, index);
     }
     Ok(Value::object(object))
 }

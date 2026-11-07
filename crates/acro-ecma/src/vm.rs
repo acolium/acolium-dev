@@ -359,8 +359,10 @@ pub struct Vm {
     pub(crate) native_new_target: Value,
     /// The patterns of RegExp objects, by the index a RegExp object's kind holds.
     pub regexp_entries: Vec<crate::regexp_builtins::RegExpEntry>,
-    /// The index of each (source, flags) pair in `regexp_entries`, so equal literals share it.
-    pub regexp_lookup: std::collections::HashMap<(Vec<u16>, Vec<u16>), u32>,
+    /// Fingerprint -> first compiled RegExp entry. Collisions are linked through
+    /// RegExpEntry::next_same_hash and always checked against full UTF-16 data.
+    /// No duplicate source/flags buffers are retained by this native index.
+    pub regexp_lookup: std::collections::HashMap<u64, u32>,
     /// Lazily interned stable property key: RegExp creates and executes many
     /// instances, but atoms are immutable and survive compaction.
     regexp_last_index_atom: Option<Atom>,
@@ -1063,7 +1065,7 @@ impl Vm {
     /// successful collection.
     fn reclaim_unused_regexps(&mut self) {
         let count = self.regexp_entries.len();
-        if count == 0 || self.regexp_lookup.len() != count
+        if count == 0
             || self.regexp_lookup.values().any(|&index| index as usize >= count)
         {
             return;
@@ -1100,9 +1102,9 @@ impl Vm {
         }
         mapping.resize(count, u32::MAX);
 
-        // From here on no allocation is needed: entry and lookup-key buffers
-        // move into already-reserved destinations. Stale compiled Rc payloads
-        // are dropped and all live RegExp objects receive the same remapping.
+        // All scratch reservations are complete. Move live payloads without
+        // cloning UTF-16 data, then reconstruct collision chains from the
+        // surviving entries. The old head may have died during collection.
         for (index, entry) in core::mem::take(&mut self.regexp_entries)
             .into_iter()
             .enumerate()
@@ -1112,11 +1114,9 @@ impl Vm {
                 entries.push(entry);
             }
         }
-        for (key, old_index) in core::mem::take(&mut self.regexp_lookup) {
-            let new_index = mapping[old_index as usize];
-            if new_index != u32::MAX {
-                lookup.insert(key, new_index);
-            }
+        for (index, entry) in entries.iter_mut().enumerate() {
+            let fingerprint = crate::regexp_builtins::pattern_hash(&entry.source, &entry.flags);
+            entry.next_same_hash = lookup.insert(fingerprint, index as u32);
         }
         self.heap.remap_regexp_indices(&mapping);
         self.regexp_entries = entries;
