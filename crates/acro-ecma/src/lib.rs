@@ -707,7 +707,7 @@ fn register(vm: &mut Vm, templates: Vec<bytecode::CodeTemplate>) -> Result<u32, 
         let installed = vm.install_code(
             slot,
             Code {
-                instrs: template.instrs.into_iter().map(core::cell::Cell::new).collect(),
+                instrs: template.instrs.into(),
                 names: template.names.into(),
                 children: children.into_boxed_slice(),
                 handlers: template.handlers.into(),
