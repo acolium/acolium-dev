@@ -1,5 +1,58 @@
 # Next Agent Plan
 
+## PR #19 paired startup accounting, RegExp index, direct calls and OOM — 2026-11-07 (latest)
+
+**Existing branch:** `acro-ecma/engine-2026-11`, [PR #19](https://github.com/acolium/acolium-dev/pull/19). All changes were made on that branch, in order, with a freshly verified branch head and guarded updates; no intervening commits were removed. This pass began at `04883f4e5040d18d0ff8ae31dfc5f2401223281f`.
+
+### User-supplied before-state: after RegExp shortcuts
+
+The attached `acro-parity-after-regexp-shortcuts.html` contains **179 PASS**, no reported differences in the *selected* 170 differential + nine workload cases, and no full pinned Test262/replacement-gate evidence. The short differential cases remain dominated by fresh-runtime startup: 165/170 Acro ratios below 1.0x; median QuickJS/Acro fresh-time ratio **0.798x** (geometric mean **0.800x**). Workload ratios: `fib_recursive` 0.628x; `loop_arithmetic` 1.014x; `property_access` 1.161x; `constructor_objects` 1.230x; `array_push_sum` 0.882x; `closures` 0.778x; `string_build` 1.822x; `closure_one_shot` 1.040x; `regexp_churn` 0.731x. This is evidence of continuing general call/startup cost, not proof of a regression or a speed gain from the changes below. The report's post-GC **managed** memory was about 0.12 MiB Acro vs 0.09 MiB QuickJS with live realms. That is neither allocator RSS nor peak native memory, and memory numbers are not yet fully comparable.
+
+### Ordered commits delivered
+
+1. `002ff0eba2693478cd57806c03ce32f04eaf10eb` — paired runtime/context setup medians in `examples/parity_bench.rs`. Each fresh sample records `total - evaluate` before sorting, so a skewed distribution no longer yields the misleading difference of two independently sorted medians. Added a deterministic skewed-sample regression. The HTML still reports evaluate+conversion separately; it does **not** isolate parse, compile and bytecode dispatch within `Runtime::eval`.
+2. `d176af449e0f1ce8845de0c9f4f1f8e7fe62db4c` — replace `HashMap<(Vec<u16>,Vec<u16>),u32>` with a `HashMap<u64,u32>` fingerprint index and collision chains in `RegExpEntry`. Match every candidate by **both complete UTF-16 arrays**, so even a forced hash collision cannot give a wrong compiled matcher. This removes duplicate retained key payloads and their copies on cache hits. After moving-GC, rebuild the chains using survivor indices and publish the remap only after all scratch reservations succeed. A synthetic collision/compaction regression covers the last point. Hashing is internal only; RegExp's JavaScript identity, `lastIndex` state, and observable semantics are unchanged.
+3. `673806c29a4e845a079d5c27e5219af8ffe808f2` — ordinary `Kind::Closure` calls take the interpreter's frame path directly; constructor, native, proxy, bound and other calls continue through `invoke`. Keep the original class-constructor TypeError guard, `push_frame` argument/rest/`this` setup, capture environment and iterative return handling. Added recursive and captured-environment tests.
+4. `9681a2f768d1f6a5d20965ff2a18e2d3ac1e20e3` — the script `register` path now reserves its slot list, constant list, and child-code list fallibly, rolling back claimed slots and returning VM OOM if a native scratch reservation fails. This removes three infallible allocations from script-controlled code registration; it is **not** a claim of complete native allocation coverage.
+5. This documentation-only handover. Record its SHA after the guarded update.
+
+### Read-back semantics and failure audit
+
+- **RegExp:** Same `(source, flags)` pair shares a compiled matcher; fingerprint equality alone never establishes equality. A miss compiles before publishing, and the JS object plus `lastIndex` property must initialize before native cache publication; existing OOM tests enforce this. Compaction may remove a chain head, so the lookup is reconstructed from the surviving native entries rather than forwarding only the old hash head. No irreversible cache changes occur when collector scratch allocation fails. Refer to [ECMA-262 RegExp creation](https://tc39.es/ecma262/2025/multipage/text-processing.html).
+- **Call semantics:** The direct case invokes the same `push_frame` with the same window, arguments, closure environment, and class guard as `invoke`. `new`, proxies, bound functions and native callables retain their prior path. The entry-frame and exception checks remain in `dispatch`. Refer to [ECMA-262 function [[Call]]](https://tc39.es/ecma262/2024/multipage/ordinary-and-exotic-objects-behaviours.html).
+- **OOM:** New fallible registration reservations are checked before pushing/iterating their corresponding storage; already claimed slots are released after subsequent reservation failures. The RegExp index still has uncharged native matcher trees and is therefore not hard-memory-budget complete.
+- **Benchmark:** Fresh-total, evaluation+conversion and paired setup medians have separate, explicit boundaries. Sample count and result parity remain unchanged. No performance improvement is claimed without a new same-host run.
+
+### Required verification (not run in this cloud environment)
+
+**No `rustc`, `cargo` or `rustfmt` is installed here.** Remote file readback confirmed exact source content but **did not** establish compilation, test success, runtime stability, RSS reduction or performance improvement. In a complete Rust checkout, execute and repair any failures before relying on the optimization:
+
+```sh
+cargo fmt --all -- --check
+cargo check -p acro-ecma --all-targets
+cargo test -p acro-ecma --lib
+cargo test -p acro-ecma --test regexp_cache_reuse
+cargo test -p acro-ecma --test weak_gc
+cargo test -p acro-ecma --test closure_environment_retention
+cargo test -p acro-ecma --example parity_bench
+cargo run --release -p acro-ecma --example parity_bench -- \
+  --samples 7 --output target/acro-parity-after-fingerprint-direct-calls.html
+```
+
+Compare all 179 selected results and **fresh-total vs evaluate vs paired setup** on the same hardware, before and after. `fib_recursive`, `closures`, `regexp_churn` and startup-heavy differential rows are the primary hypotheses; remeasure `array_push_sum`, since noisy runs cannot prove its regression. Sample process **peak RSS** and live-state retained native bytes, not just managed post-GC heaps. Keep the Test262 and browser-host finalization task gate separate.
+
+### Remaining work, priority and acceptance criteria
+
+1. **P0: exact native-memory bounds (RegExp and compiler):** Account compiled RegExp `Node`/`Set`/`ClassV` trees, embedded vectors/strings, lookup/table capacity and temporary compilation scratch; charge before ownership is published, release on GC compaction, and cover OOM during `RegExpInitialize`. Avoid recursive size accounting on adversarial deep set expressions; preserve a bounded traversal and release semantics. Add deterministic forced-OOM tests for miss, hit, hash collision, compacted survivor and live many-pattern pressure. Extend `HeapStats`/reporting only when metrics are comparable, and verify total process RSS.
+2. **P0: compiler native allocation audit:** Many parser/RegExp compiler `Vec::push`, `collect`, `String::format!` and boxed AST paths still allocate outside explicit `Heap::charge_external`; bound them with fallible reserves and carefully checked frame/AST limits. No change to parse errors, lexical scopes or source-conformance semantics.
+3. **P1: isolate timing within `Runtime::eval`:** Measure parser, compiler/register, dispatcher, Promise drain and conversion with optional profiling (no overhead to production default path), then rank costs by aggregate samples rather than startup-only ratios.
+4. **P1: closure/call-path and array profiles:** Verify the direct closure case improves `fib_recursive` and `closures`; inspect inherited `this`, arrow/generator/async, classes, native/proxy/bound calls and nested captures under GC and OOM. Use allocations/call, instruction count, and wall-clock profiles before more invasive frame layouts or allocation tiers. Preserve escaped closures and the HTML task/microtask checkpoint semantics.
+5. **P0: complete replacement gate:** Run pinned complete Test262, release/parity evidence, differential edge cases, browser integration and long-duration OOM/GC/host-task scheduling. A PASS for 179 samples is *necessary evidence only*, never a full QuickJS-NG replacement proof.
+
+**Stop reason / handoff:** Four bounded changes pushed and independently read back from GitHub. This environment cannot run Rust, sanitizer, browser host, or RSS benchmarks, so do not stack a major allocator rewrite without confirming the above invariants and baselines first. Keep PR #19 open; do not create a new PR, merge, or rewrite intervening commits. Continue one verified change per commit and update this handover after each batch.
+
+---
+
 ## PR #19 179-case performance response and RegExp hot-path work — 2026-11-07 (latest)
 
 **Existing PR:** #19 `acro-ecma/engine-2026-11`. Do not create another
