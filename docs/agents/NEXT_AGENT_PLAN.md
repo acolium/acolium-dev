@@ -1,3 +1,22 @@
+## PR #19 continuation: direct script calls, packed native calls and lexical clones — 2026-11-08 (latest)
+
+**Goal:** Continue benchmark-targeted architecture after the adversarial audit at \`a3899fa\` while retaining ECMAScript behavior, fallible heap bounds, exact GC reachability, interrupt ticks, checked prototype semantics, and the shipped QuickJS-NG default. All work stays on the existing \`acro-ecma/engine-2026-11\` branch; no new PR, merge or force-push.
+
+**Targeted implementation completed (static, not compiled here):**
+
+- \`vm.rs\`: direct \`Kind::Closure\` execution now checks per-Code \`FrameEntry\` and enters \`push_simple_frame\` for simple strict/arrow or safe sloppy receiver calls. All implicit binding materialization and boxing cases use generic \`push_frame\`; class constructors still reject calls without \`new\`. Identical per-call frame/stack limits, checked reservations, local clearing, tick/safepoint and error unwind. Key commits \`7e95835\`, \`e53809a\`, \`6d52a17\`, \`131f12f\`.
+- \`vm.rs\`: recognized real native \`ArrayPush\` with one argument and \`ArrayPop\` with zero arguments bypass the generic native argument-copy and dispatch layer **only** when the preexisting guarded packed helper accepts the receiver. Ordinary function replacement, Proxy, bound functions, generic receiver and altered prototype/descriptor fall through. One callee-kind lookup is reused by closure and native paths; \`u16\` argument-index overflow guarded. Key commits \`de4ac80\`, \`9b5aa4a\`, \`1a3a8a0\`, \`5f0a6e3\`.
+- \`heap.rs\`: one-slot lexical environment cloning and one-slot arena initialization are now single-\`Value\` pushes; cloning does not re-enter charged reservation unless arena capacity is exceeded. Persistent environment object identity and isolated capture slots are retained. Key commits \`856cd3b\`, \`11f7ccd\`.
+- Test coverage: \`tests/packed_native_calls.rs\` (\`a125f10\`, \`88ea9d5\`), \`tests/simple_frame_fastpath.rs\` (\`688df92\`), and inline \`heap.rs\` lexical clone accounting/identity tests (\`651d668\`).
+- Architectural report: [source-grounded changes, fallback invariants and next Pareto opportunities](../architecture/acro-ecma-performance-deep-audit-2026-11-08.md).
+
+**Benchmark basis:** User-provided \`acro-a32.html\`, **pre-change**, 179/179 selected parity passes, no full Test262. Warm workload median examples: Fibonacci Acro/QuickJS **15.556 / 9.878 ms**, retained closures **45.932 / 36.025 ms**, packed array push/sum **30.479 / 27.703 ms**; property access, constructors, strings already lead the oracle. The new code cannot be credited with any specific measured gain. No independent \`cargo\`/\`rustc\`/\`rustfmt\` in this execution environment; GitHub readback only.
+
+**Next high-value work:** (1) true capture-size-specific storage/GC to address retained closure heap+slot-run allocation, (2) simplified register/local state and frame-return path without skipping observable initialization, (3) bootstrap shape/atom/function descriptor blueprint with distinct per-realm identities and exact memory charges, (4) unique short anchored RegExp compilation, (5) only demonstrated hot-site specialization. Avoid broad changes to shapes, rope strings or 8-byte Values absent new evidence.
+
+**Release gates:** \`cargo fmt -p acro-ecma -- --check\`; \`cargo check -p acro-ecma --all-targets\`; \`cargo test -p acro-ecma --lib\`; \`cargo test -p acro-ecma --test packed_native_calls\`; \`cargo test -p acro-ecma --test simple_frame_fastpath\`; existing closure/weak-GC/RegExp/benchmark tests; pinned Test262, OOM/GC/peak RSS and browser integration; randomized balanced \`--release\` before/after benchmark against exact commit hashes. Do not promote to QuickJS-NG replacement without these. The architecture is statically credible, not yet verified as a runtime win.
+
+
 ## PR #19 adversarial audit: correct ineffective quickening, prioritize real benchmark bottlenecks — 2026-11-08 (newest)
 
 **Current goal and immutable invariants:** Improve Acro-ECMA performance without changing ECMAScript-observable behavior, interrupt timing guarantees, GC rooting/compaction, OOM failure atomicity, or code/heap memory accounting. Work only on existing PR #19 branch \`acro-ecma/engine-2026-11\`. Do not merge, force-push, create another PR, or switch \`acro-script\` from QuickJS-NG.
