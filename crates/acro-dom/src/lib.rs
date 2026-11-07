@@ -4545,8 +4545,8 @@ impl Document {
             .map_or(&[][..], |index| index.node_ids.as_slice());
         for candidate in radio_node_ids.iter().copied() {
             if candidate != id
-                && self.same_radio_group(id, candidate)
                 && self.input_checkedness(candidate) == Some(true)
+                && self.same_radio_group(id, candidate)
             {
                 let state_bytes = self.nodes.len().div_ceil(CHECKEDNESS_STATES_PER_BYTE);
                 self.checkedness_states.resize(state_bytes, 0);
@@ -4649,8 +4649,8 @@ impl Document {
             return None;
         }
         self.radio_node_ids().iter().copied().find(|candidate| {
-            self.same_radio_group(id, *candidate)
-                && self.input_checkedness(*candidate) == Some(true)
+            self.input_checkedness(*candidate) == Some(true)
+                && self.same_radio_group(id, *candidate)
         })
     }
 
@@ -4668,8 +4668,8 @@ impl Document {
         }
         self.radio_node_ids().iter().copied().any(|candidate| {
             candidate != id
-                && self.same_radio_group(id, candidate)
                 && self.input_checkedness(candidate) == Some(true)
+                && self.same_radio_group(id, candidate)
         })
     }
 
@@ -5292,7 +5292,12 @@ impl Document {
                 .push(id),
             (true, false) => {
                 if let Some(radio_index) = self.radio_index.as_mut() {
-                    if let Some(index) = radio_index
+                    // Removing the most recently indexed radio needs no scan or shift.
+                    // Preserve order for other removals because detached-group lookups
+                    // may observe which member is encountered first.
+                    if radio_index.node_ids.last() == Some(&id) {
+                        let _ = radio_index.node_ids.pop();
+                    } else if let Some(index) = radio_index
                         .node_ids
                         .iter()
                         .position(|candidate| *candidate == id)
@@ -13393,6 +13398,29 @@ mod tests {
             .unwrap();
         assert_eq!(document.input_checkedness(inserted), Some(false));
         assert_eq!(document.input_checkedness(inserted_last), Some(true));
+    }
+
+    #[test]
+    fn radio_index_tail_and_middle_type_changes_preserve_candidate_order() {
+        let mut document = Document::new();
+        let ids = (0..4)
+            .map(|_| {
+                document
+                    .create_element("input", vec![Attribute::new("type", "radio")])
+                    .unwrap()
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(document.radio_node_ids(), ids.as_slice());
+
+        document.set_element_attribute(ids[3], "type", "text").unwrap();
+        assert_eq!(document.radio_node_ids(), &ids[..3]);
+        document.set_element_attribute(ids[1], "type", "text").unwrap();
+        assert_eq!(document.radio_node_ids(), &[ids[0], ids[2]]);
+
+        document.set_element_attribute(ids[1], "type", "radio").unwrap();
+        assert_eq!(document.radio_node_ids(), &[ids[0], ids[2], ids[1]]);
+        document.set_element_attribute(ids[1], "type", "text").unwrap();
+        assert_eq!(document.radio_node_ids(), &[ids[0], ids[2]]);
     }
 
     #[test]
