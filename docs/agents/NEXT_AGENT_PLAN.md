@@ -1,5 +1,102 @@
 # Next Agent Plan
 
+## PR #19 deep attached-design and parity review — 2026-11-07 (latest)
+
+**Inputs:** user-provided `js-engine-g01.md` and `js-engine-g02.md`
+(architectural recommendations), and `acro-parity-after-proto-guard.html`
+(177 selected benchmark/parity cases). **Branch:**
+`acro-ecma/engine-2026-11` in the existing PR #19. Do not create a new PR.
+
+**Commits made on top of `e38bddc38eab4e55bf64bbc18cd83320b4517398`:**
+
+1. `acec2485d14ad13ce52dbda90f8f53f1f13e3152`: fix a confirmed
+   FinalizationRegistry production defect. `Heap::element` deliberately maps
+   `Value::HOLE` to `None`; both `Heap::has_pending_finalization` and
+   `take_ready_cleanup` had tested `is_hole` on the already filtered value.
+   Worse, in-place `registry_unregister` and cleanup batching converted a
+   cleared target from HOLE to UNDEFINED when moving triples, permanently
+   losing eligibility. The new fallible, allocation-free
+   `Heap::internal_element` reads raw private slots. All three operations
+   now preserve the marker. A deterministic integration test covers GC,
+   unregister compaction, a one-callback batch, a swapped ready tail and the
+   next host task. Browser integration must poll and deduplicate cleanup tasks.
+2. `56f81058c8eed0a192d879b2268a01c0591d9855`: correct RegExp cache
+   failure atomicity. Newly compiled native regex data and its lookup key are
+   only inserted after the RegExp object and `lastIndex` are successfully
+   initialized. Tables still reserve capacity before object allocation. A
+   fault-injection unit test verifies failure leaves no published cache entry
+   and a later retry inserts exactly one.
+
+**Important verification limit:** This execution workspace has no `cargo`,
+`rustc`, or `rustfmt`. The commits are static-reviewed but **not compiled or
+executed** here. They must not be described as tested or as measured speedups.
+Run at least `cargo test -p acro-ecma --lib` and
+`cargo test -p acro-ecma --test weak_gc`, then rerun the differential suites
+and the pinned Test262 gate. Include GC compaction and allocation-fault tests.
+
+### What the attached benchmark actually establishes
+
+The new HTML matrix records **177/177 agreement** with QuickJS-NG on its
+selected rows, with **no Test262 checkout supplied**. In the 170 short
+fresh-runtime differential rows, Acro is slower on **164**. The median
+Acro/QuickJS time ratio is about **1.286x**; its geometric mean is about
+**1.275x** (computed from each row's median nanoseconds). These timings
+include runtime setup and are not isolated opcode throughput. Evaluate-only
+workload speedups (QuickJS time divided by Acro time) are:
+`fib_recursive` 0.646x, `loop_arithmetic` 1.003x,
+`property_access` 1.243x, `constructor_objects` 1.247x,
+`array_push_sum` 0.938x, `closures` 0.691x, `string_build` 2.028x.
+Managed post-GC heap values are not comparable process peak RSS. The full
+QuickJS-NG replacement gate is **not met** by these selected samples.
+
+### Prioritized follow-on investigation (not implemented in this batch)
+
+1. **P0 — native RegExp lifetime and accounting:** despite the atomic
+   insertion repair, `vm.regexp_entries` and `regexp_lookup` retain every
+   distinct successfully constructed pattern until runtime destruction, even
+   if all associated JS objects become unreachable. Memory is not charged
+   to `Limits.heap_bytes`. Design live-index tracing at successful GC,
+   removal of dead lookup keys, stable/reusable indices, bounded native cache
+   capacity, and OOM-atomic publication. Verify with tens of thousands of
+   unique patterns, live handles across compaction, and cache-hit parity.
+   Reclaiming indices without tracking every live RegExp would be unsafe.
+2. **P0 — total resource boundaries:** separately account permanent native
+   caches, transient parser/compiler scratch, and the managed heap; define a
+   failure-atomic total budget. The 16 MiB managed default is not an RSS cap.
+   Add peak RSS and latency measurements with consistent process isolation.
+3. **P1 — cached template ownership:** `VmRoots::visit` treats every
+   `template_objects` entry as a strong root. Tie tag-site cache entries to
+   code that can still execute, preserving identity for retained functions.
+   Check whether the current compiler actually emits `TemplateObject`
+   before choosing a migration; do not break function-site identity.
+4. **P1 — inline-cache holder retention:** `VmRoots::visit` retains holders
+   strongly. Design weak cache metadata with forwarding/invalidations and
+   probe prototype mutations, accessors, proxies and WeakRef semantics.
+5. **P1 — selective optimizations:** shadow-safe declaration-identity closure
+   capture analysis, profile-guided fast paths, numeric quickening and
+   superinstructions only after consistent warm execution profiles.
+   `g02` describes these as directions; it does not prove a speedup for this
+   engine. Keep slow paths as authoritative semantics.
+6. **P2 — adaptive GC:** collect allocation/survival/pause measurements before
+   choosing trigger policies; incremental or generational GC needs complete
+   write-barrier/remembered-set design for closures, host references, Promise
+   jobs, WeakMap ephemerons and finalizers. No native JIT or concurrency
+   until profiling justifies violating the current safe-Rust small-binary
+   boundary.
+7. **P0 — parity methodology:** benchmark separate startup, parse/compile,
+   evaluate+conversion, warm execution, managed heap and peak RSS; inspect
+   `engine_vs_quickjs` timing symmetry in the version actually under test.
+   Add realistic nested closures, reactive component patterns, regex churn,
+   template-site churn, long-lived workloads and adversarial OOM tests.
+
+**Stop reason:** two narrow correctness/robustness fixes completed; broader
+cache lifetime and compiler/collector architecture needs an executable Rust
+regression environment plus representative before/after timings. Preserve
+all intervening commits, make one small provable change per commit, and write
+another handover after the next batch.
+
+---
+
 ## PR #19 branch-head rebase and weak-collection regression repair — 2026-11-07 (latest)
 
 **Branch:** `acro-ecma/engine-2026-11` (PR #19). The prior optimization
