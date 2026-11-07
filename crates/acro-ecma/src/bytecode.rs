@@ -492,6 +492,19 @@ pub(crate) fn fuse_load_store(instrs: &mut [Instr]) {
 
 /// Compiled function, owned by the runtime for its lifetime. Its heap constants live in the
 /// VM's constant table, where the collector can rewrite them while the code is running.
+/// Computed once at code registration for the most frequent script-call entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum FrameEntry {
+    /// Frame must materialize implicit bindings or run complex setup.
+    General,
+    /// Strict or arrow function: the receiver is never converted here.
+    Plain,
+    /// Sloppy function: object receivers pass through and nullish ones
+    /// are replaced with the global object.
+    Sloppy,
+}
+
 pub struct Code {
     /// Immutable after compilation: dynamic arithmetic guards live in the dispatcher.
     pub instrs: Box<[Instr]>,
@@ -501,6 +514,8 @@ pub struct Code {
     pub handlers: Box<[Handler]>,
     pub frame_size: u16,
     pub param_count: u16,
+    /// Cached frame-entry mode independent of a closure object's shared shape.
+    pub frame_entry: FrameEntry,
     pub arguments_reg: Option<u16>,
     pub rest_reg: Option<u16>,
     /// The registers that the frame fills with the implicit `%home` and `%new.target`.
