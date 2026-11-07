@@ -32,6 +32,14 @@ fn units_of(vm: &mut Vm, value: Value) -> VmResult<Vec<u16>> {
     Ok(units)
 }
 
+/// Clone script-controlled UTF-16 data without an infallible Vec allocation.
+fn clone_units(units: &[u16]) -> VmResult<Vec<u16>> {
+    let mut copy = Vec::new();
+    copy.try_reserve_exact(units.len()).map_err(|_| Exn::OutOfMemory)?;
+    copy.extend_from_slice(units);
+    Ok(copy)
+}
+
 fn string_of(vm: &mut Vm, units: &[u16]) -> VmResult<Value> {
     vm.alloc_string_value(JsStr::from_units(units))
 }
@@ -100,7 +108,7 @@ pub fn create(vm: &mut Vm, pattern: Value, flags: Value, proto: ObjRef) -> VmRes
     // Keep the lookup key for insertion on a miss. Rebuilding a second copy
     // after the lookup doubled the UTF-16 allocations and copying for every
     // newly compiled (source, flags) pair.
-    let lookup_key = (source.clone(), flag_units.clone());
+    let lookup_key = (clone_units(&source)?, clone_units(&flag_units)?);
     let (index, new_entry) = match vm.regexp_lookup.get(&lookup_key) {
         Some(&index) => (index, None),
         None => {
@@ -160,9 +168,9 @@ pub fn constructor(vm: &mut Vm, args: &[Value], proto: ObjRef, construct: bool) 
         }
     }
     if let Some(index) = entry_of(vm, pattern)? {
-        let source = vm.regexp_entries[index].source.clone();
+        let source = clone_units(&vm.regexp_entries[index].source)?;
         let flag_units = if flags.is_undefined() {
-            vm.regexp_entries[index].flags.clone()
+            clone_units(&vm.regexp_entries[index].flags)?
         } else {
             units_of(vm, flags)?
         };
