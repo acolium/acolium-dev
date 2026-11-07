@@ -1251,7 +1251,13 @@ impl Heap {
         } else {
             &mut self.elems
         };
-        slab.resize(end, Value::UNDEFINED);
+        // A single lexical binding or element needs one initialized cell:
+        // avoid Vec::resize's generic cloning path on this frequent case.
+        if size == 1 {
+            slab.push(Value::UNDEFINED);
+        } else {
+            slab.resize(end, Value::UNDEFINED);
+        }
         Ok(start as u32)
     }
 
