@@ -391,8 +391,11 @@ fn acro_phase_description(source: &str, opts: &Options) -> String {
         runtime.set_deadline(Some(Instant::now() + opts.timeout));
         let (result, phases) = runtime.eval_profiled(source);
         let before_gc = runtime.native_memory_stats();
+        let collections_before = runtime.heap_stats().collections;
         runtime.collect_garbage();
+        let gc_completed = runtime.heap_stats().collections > collections_before;
         let after_gc = runtime.native_memory_stats();
+        let gc_status = if gc_completed { "completed" } else { "skipped/failed" };
         let status = if phases.completed {
             "complete"
         } else {
@@ -400,7 +403,7 @@ fn acro_phase_description(source: &str, opts: &Options) -> String {
         };
         let error = result.err().map_or_else(String::new, |e| format!("; result {e}"));
         format!(
-            " Separate Acro diagnostic run ({status}{error}; excluded from timing medians): preflight {:.4} ms, parse {:.4} ms, compile {:.4} ms, register/GC {:.4} ms, dispatch {:.4} ms, Promise jobs {:.4} ms, completion {:.4} ms. Native before/after explicit GC: retained RegExp payload {} / {} bytes ({} / {} entries), compiled code {} / {} bytes, VM stack reservations {} / {} bytes, frame reservations {} / {} bytes; lookup table usable entries {} / {}. These are Acro-only phases and partial native categories, not QuickJS internal timings or process peak RSS.",
+            " Separate Acro diagnostic run ({status}{error}; excluded from timing medians): preflight {:.4} ms, parse {:.4} ms, compile {:.4} ms, register/GC {:.4} ms, dispatch {:.4} ms, Promise jobs {:.4} ms, completion {:.4} ms. Native before/after explicit GC ({gc_status}): retained RegExp payload {} / {} bytes ({} / {} entries), compiled code {} / {} bytes, VM stack reservations {} / {} bytes, frame reservations {} / {} bytes; lookup table usable entries {} / {}. These are Acro-only phases and partial native categories, not QuickJS internal timings or process peak RSS.",
             phases.preflight.as_secs_f64() * 1000.0,
             phases.parse.as_secs_f64() * 1000.0,
             phases.compile.as_secs_f64() * 1000.0,
@@ -1223,6 +1226,8 @@ mod tests {
         assert!(detail.contains("parse "));
         assert!(detail.contains("Promise jobs "));
         assert!(detail.contains("excluded from timing medians"));
+        assert!(detail.contains("explicit GC (completed)"),
+            "the diagnostic must establish whether GC actually completed");
     }
 
     #[test]
