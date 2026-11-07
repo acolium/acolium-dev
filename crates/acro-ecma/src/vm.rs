@@ -3272,7 +3272,8 @@ impl Vm {
                         self,
                         record,
                         acc,
-                        &[]
+                        &[],
+                        false
                     ));
                 }
                 Instr::ObjectRest { source, excluded } => {
@@ -3286,7 +3287,11 @@ impl Vm {
                             let element =
                                 tri!(self.heap.element(&record, index).map_err(Exn::from))
                                     .unwrap_or(Value::UNDEFINED);
-                            keys.push(tri!(self.property_key(element, true)));
+                            let key = tri!(self.property_key(element, true));
+                            if keys.len() == keys.capacity() {
+                                tri!(keys.try_reserve(1).map_err(|_| Exn::OutOfMemory));
+                            }
+                            keys.push(key);
                         }
                     }
                     let proto = self.realm.object_proto;
@@ -3295,11 +3300,20 @@ impl Vm {
                             .alloc_object(Value::object(proto), Kind::Ordinary)
                             .map_err(Exn::from)
                     );
+                    // Exclusion membership is all that matters; sorting happens
+                    // after every observable ToPropertyKey conversion, so it
+                    // cannot reorder user callbacks. No new scratch allocation.
+                    let excluded_sorted = keys.len() > 8;
+                    if excluded_sorted {
+                        keys.sort_unstable_by_key(|&key| crate::builtins::key_sort_key(key));
+                        keys.dedup();
+                    }
                     tri!(crate::builtins::copy_data_properties(
                         self,
                         rest,
                         source_value,
-                        &keys
+                        &keys,
+                        excluded_sorted
                     ));
                     acc = Value::object(rest);
                 }

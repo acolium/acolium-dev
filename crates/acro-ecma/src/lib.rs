@@ -796,6 +796,21 @@ mod allocation_regressions {
     use std::rc::Rc;
 
     #[test]
+    fn large_object_rest_exclusions_keep_remaining_keys_and_values() {
+        let mut runtime = Runtime::new(Limits::default()).expect("realm");
+        let result = runtime
+            .eval(
+                "const source = { a: 0, b: 1, c: 2, d: 3, e: 4, f: 5, g: 6, h: 7, \
+                 i: 8, j: 9, k: 10, l: 11, m: 12 }; \
+                 const { a, b, c, d, e, f, g, h, i, j, k, ...rest } = source; \
+                 Object.keys(rest).join(',') === 'l,m' && rest.l === 11 && \
+                 rest.m === 12 && source.a === 0 && source.m === 12",
+            )
+            .expect("large object rest");
+        assert_eq!(result, Completion::Bool(true));
+    }
+
+    #[test]
     fn global_is_nan_keeps_coercive_semantics_distinct_from_number_is_nan() {
         let mut runtime = Runtime::new(Limits::default()).expect("realm");
         let result = runtime

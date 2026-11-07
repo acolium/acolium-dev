@@ -5525,6 +5525,17 @@ pub(crate) fn data_descriptor(value: Value, attrs: u8) -> PropertyDescriptor {
 }
 
 /// [[GetOwnProperty]] as a complete descriptor, or `None` when the property is absent.
+/// An order-preserving, allocation-free comparison key for exclusion lookups.
+/// Distinct Key variants always have distinct ranks; equality is unchanged.
+#[inline]
+pub(crate) fn key_sort_key(key: Key) -> u64 {
+    match key {
+        Key::Atom(atom) => u64::from(atom.0),
+        Key::Index(index) => (1_u64 << 32) | u64::from(index),
+        Key::Absent => 2_u64 << 32,
+    }
+}
+
 /// CopyDataProperties: copies the own enumerable properties of `source` onto `target` as data
 /// properties, leaving out the keys in `excluded`. A nullish source copies nothing.
 pub(crate) fn copy_data_properties(
@@ -5532,6 +5543,7 @@ pub(crate) fn copy_data_properties(
     target: ObjRef,
     source: Value,
     excluded: &[Key],
+    excluded_sorted: bool,
 ) -> VmResult<()> {
     if source.is_nullish() {
         return Ok(());
@@ -5539,8 +5551,22 @@ pub(crate) fn copy_data_properties(
     let from = to_object_value(vm, source)?
         .as_object()
         .ok_or(Exn::Internal("copy source"))?;
+    debug_assert!(
+        !excluded_sorted
+            || excluded
+                .windows(2)
+                .all(|pair| key_sort_key(pair[0]) <= key_sort_key(pair[1])),
+        "sorted exclusion list contract"
+    );
     for key in vm.own_keys(from)? {
-        if excluded.contains(&key) {
+        let is_excluded = if excluded_sorted {
+            excluded
+                .binary_search_by_key(&key_sort_key(key), |&item| key_sort_key(item))
+                .is_ok()
+        } else {
+            excluded.contains(&key)
+        };
+        if is_excluded {
             continue;
         }
         let Some(desc) = own_descriptor(vm, from, key)? else {
