@@ -406,12 +406,19 @@ pub fn to_int32(value: f64) -> i32 {
 /// ECMA-262 ToUint32.
 #[must_use]
 pub fn to_uint32(value: f64) -> u32 {
+    const MODULUS: f64 = 4_294_967_296.0;
+    // Rust float-to-integer casts truncate toward zero. In this bounded
+    // range they implement ToUint32 exactly without floating-point modulo.
+    if (0.0..MODULUS).contains(&value) {
+        return value as u32;
+    }
+    if value < 0.0 && value > -MODULUS {
+        return (value as i64) as u32;
+    }
     if !value.is_finite() {
         return 0;
     }
-    let truncated = value.trunc();
-    let modulo = truncated.rem_euclid(4_294_967_296.0);
-    modulo as u32
+    value.trunc().rem_euclid(MODULUS) as u32
 }
 
 /// Returns the array index for a canonical numeric string such as `"12"`.
@@ -441,6 +448,42 @@ mod tests {
         let mut hasher = FastHasher(seed);
         hasher.write_u64(value);
         hasher.finish()
+    }
+
+    #[test]
+    fn to_uint32_small_number_fast_path_matches_modulo() {
+        const MODULUS: f64 = 4_294_967_296.0;
+        let boundary = [
+            f64::NEG_INFINITY,
+            -1e300,
+            -MODULUS - 1.0,
+            -MODULUS,
+            -MODULUS + 0.5,
+            -1.75,
+            -0.0,
+            0.0,
+            0.25,
+            1.75,
+            2_147_483_648.0,
+            MODULUS - 1.0,
+            MODULUS,
+            MODULUS + 1.0,
+            9_007_199_254_740_992.0,
+            1e300,
+            f64::INFINITY,
+            f64::NAN,
+        ];
+        for value in boundary
+            .into_iter()
+            .chain((-4096..=4096).map(|n| f64::from(n) * 0.75))
+        {
+            let expected = if value.is_finite() {
+                value.trunc().rem_euclid(MODULUS) as u32
+            } else {
+                0
+            };
+            assert_eq!(to_uint32(value), expected, "ToUint32({value})");
+        }
     }
 
     #[test]
