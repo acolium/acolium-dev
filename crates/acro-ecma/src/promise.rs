@@ -932,4 +932,3 @@ pub(crate) fn try_call(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Val
     }
     Ok(capability.promise)
 }
-
