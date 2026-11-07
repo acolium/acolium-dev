@@ -1,3 +1,32 @@
+## PR #19 continuation — native callback frames and closure metadata, 2026-11-08 (latest)
+
+**Target and scope:** Continue the existing `acro-ecma/engine-2026-11` branch at `14149f4d12b06e37065caae734b7b2bf431db0aa`. Target the demonstrable redundant work in ordinary JS callback entry and retained-closure creation. Preserve ECMAScript `this` conversion, class-call errors, argument/rest materialization, distinct per-iteration captures, frame/stack bounds, GC roots and OOM paths. No QuickJS-NG substitution, no new PR, merge, force-push or hosted CI.
+
+**Completed commits on PR #19, in order:**
+
+1. `0b905685d0a0b887fb4c80de2d08efa93af2264e` — `acro-ecma: use simple frames for guarded native callbacks`. `Vm::call_value` now uses the already-implemented compiled-code `FrameEntry` fast tier for qualifying plain or sloppy object/nullish receiver closures, with the same generic fallback as bytecode `Call`. Existing stack limits, local clearing, frame commit, native-depth/GC inhibition, error unwind and primitive-receiver boxing remain. One Code lookup now supplies both class-constructor rejection and entry classification. Two JS regression tests were added.
+2. `0986ad9e2b5a54195ace99955d7dc94938e21228` — `acro-ecma: avoid refcount churn for cached closure names`. Clone the immutable Code's `Rc` name only on the first name-cache miss, not on every retained closure created from the same Code.
+3. `2d71ae2a7e94505a4298dc37f65c964b94dbbf92` — `acro-ecma: resolve closure metadata once per creation`. `Instr::Closure` uses one checked child-Code lookup for its parent environment requirement, exact function-prototype category and length, and conditionally clones the name on cache miss. An additional test exercises generator/async prototype categories and independent captures.
+4. `0fe5a78bb48bf39c1a99e6442528f6ab34c88dc2` — `docs(acro-ecma): record callback and closure-path optimizations`. The performance deep audit now records this pass's invariant argument and proof limits.
+5. This handover update is the final documentation commit following those four exact commits.
+
+**Verification actually performed:**
+
+- Fetched and inspected the exact PR head and relevant `vm.rs`, `heap.rs`, `bytecode.rs`, `lib.rs`, compiler and integration-test source at the starting SHA. Compared code edits against the original source, including a complete `vm.rs` diff and the test diff.
+- Node.js v24.22.1 evaluated all eight `simple_frame_fastpath.rs` JavaScript snippets to boolean `true` (8/8). This establishes the independent expected JS results, **not** Acro runtime correctness.
+- GitHub fast-forward commits were accepted without force. Fetched final `vm.rs` and `tests/simple_frame_fastpath.rs` at `2d71ae2a` and verified both contents byte-for-byte against the locally reviewed source; the resulting blob SHAs were `f1e3f112...` and `79567123...`.
+- No unrelated crate, production `acro-script` engine selection, CI workflow, separate PR or branch history was changed.
+
+**Verification not performed:** The attached environment contains neither `cargo`, `rustc` nor `rustfmt`, and direct Git clone of this private repository requires credentials unavailable to the local git client. The connected repository API supported source inspection and commits. Thus no Rust compile, `cargo fmt`, Acro regression execution, Test262, OOM/GC fault-injection, browser integration, randomized same-host benchmark or peak-RSS evidence was obtained. The source-level improvements have **no proven numeric speedup**. Pre-change A32 workload timings remain historical and must not be attributed to these commits.
+
+**Before/after static observation:** Before, native-to-JS callback `call_value` always used generic `push_frame`; after, Code-qualified callbacks may use the identical bounded simple-frame tier already used by direct calls. Before, each `Instr::Closure` made three child-Code metadata reads and cloned the immutable name `Rc` even when a cached JS name was available; after, child metadata is read once, and `Rc::clone` occurs only when the cached name is absent. Function prototype categories, capture ownership and rooted JS name values remain unchanged by construction. Unmeasured CPU cache, inlining and native allocation effects remain possible.
+
+**Why stopped:** The bounded redundancies with local source-level equivalence arguments are committed. Larger inline captured-binding layouts, more aggressive call/return changes, realm bootstrap blueprints and new RegExp specializations need executable Rust + adversarial GC/OOM and same-machine A/B evidence to satisfy the repository proof rule. The unavailable toolchain is a verification blocker, not a claim of source correctness.
+
+**Next bounded target:** First obtain a usable Rust toolchain and complete private checkout in a properly authorized execution environment, and run `cargo fmt -p acro-ecma -- --check`, `cargo check -p acro-ecma --all-targets`, `cargo test -p acro-ecma --lib`, `cargo test -p acro-ecma --test simple_frame_fastpath`, `cargo test -p acro-ecma --test packed_native_calls`, and existing closure/weak-GC/RegExp suites. Compare the exact `14149f4d` baseline against the present head with randomized balanced release iterations of native callbacks, retained closures, fib recursion and cold realm setup under equal limits. Investigate deviations; repair any compile/test regression atomically. Then profile allocation/CPU distribution before attempting an inline one-slot captured-environment representation with coordinated environment get/set, cloning, GC mark/compact, per-iteration identity and OOM accounting.
+
+**Invariants and constraints:** Treat `FrameEntry::General`, sloppy primitive receiver boxing, class constructor errors, interrupt ticks, active-frame stack roots, exact OOM failure and separate environment/closure identities as non-negotiable. No unsafe code, new dependencies, hosted CI or new PR; keep production QuickJS-NG. PR #19 remains the only authorized destination. Do not consider selected Node.js oracle checks, source-level review or old A32 timings as Acro-ECMA runtime verification.
+
 ## PR #19 next pass — compact RegExp, charged-capacity reuse and packed-array store, 2026-11-08 (latest)
 
 **User objective:** Continue substantive, benchmark-targeted work in one autonomous pass; critically review each optimization's CPU benefit and memory/semantic effects. Preserve the existing PR #19 branch \`acro-ecma/engine-2026-11\`; do not create a PR, merge, force-push, or switch production QuickJS-NG.
