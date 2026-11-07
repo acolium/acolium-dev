@@ -2614,10 +2614,10 @@ impl Vm {
                     let direct = if let (Some(array), Some(number)) =
                         (target.as_object(), acc.as_number())
                     {
-                        if number >= 0.0 && number < u32::MAX as f64 && number.fract() == 0.0 {
+                        if let Some(index) = crate::ops::index_of_number(number) {
                             let record = *tri!(self.heap.object(array).map_err(Exn::from));
                             if matches!(record.kind, Kind::Array | Kind::Ordinary) {
-                                tri!(self.heap.element(&record, number as u32).map_err(Exn::from))
+                                tri!(self.heap.element(&record, index).map_err(Exn::from))
                             } else {
                                 None
                             }
@@ -2715,15 +2715,15 @@ impl Vm {
                     let direct = if let (Some(array), Some(number)) =
                         (target.as_object(), key.as_number())
                     {
-                        if number >= 0.0 && number < u32::MAX as f64 && number.fract() == 0.0 {
+                        if let Some(index) = crate::ops::index_of_number(number) {
                             let record = *tri!(self.heap.object(array).map_err(Exn::from));
                             if matches!(record.kind, Kind::Array | Kind::Ordinary)
                                 && tri!(
-                                    self.heap.element(&record, number as u32).map_err(Exn::from)
+                                    self.heap.element(&record, index).map_err(Exn::from)
                                 )
                                 .is_some()
                             {
-                                Some((array, number as u32))
+                                Some((array, index))
                             } else {
                                 None
                             }
