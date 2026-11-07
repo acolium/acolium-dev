@@ -2209,6 +2209,17 @@ impl Vm {
                             .ok_or(Exn::Internal("bad constant"))
                     );
                 }
+                Instr::LdaConstStar { index, dst } => {
+                    acc = tri!(
+                        self.constants
+                            .get(code_index)
+                            .and_then(|table| table.get(usize::from(index)))
+                            .copied()
+                            .ok_or(Exn::Internal("bad constant"))
+                    );
+                    pc += 1;
+                    tri!(self.set_reg(base, dst, acc));
+                }
                 Instr::Ldar(reg) => acc = tri!(self.reg(base, reg)),
                 Instr::Star(reg) => tri!(self.set_reg(base, reg, acc)),
                 Instr::LdarStar { src, dst } => {
