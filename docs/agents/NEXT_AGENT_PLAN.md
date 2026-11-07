@@ -1,5 +1,100 @@
 # Next Agent Plan
 
+## PR #19 RegExp-cache lifecycle and closure-memory pass — 2026-11-07 (latest)
+
+**Branch:** `acro-ecma/engine-2026-11` in the *existing* PR #19.
+**Starting head:** `532e5380cdfe551d2f49cf891564e4279e52245b`.
+**Commits in this batch:**
+
+1. `1927428279b07eeda95ddd019eb22b9032d28012`:
+   - Reclaim native compiled RegExp entries and lookup keys after a **successful**
+     compacting GC, scanning only surviving `Kind::RegExp` objects. The VM
+     preallocates its live flags, remap table, destination entry vector and
+     hash table with fallible APIs *before* moving anything. If scratch fails,
+     leave the entire old cache and live indices intact. Remap all live heap
+     kinds together, so no freed index can be reused accidentally.
+   - Add a geometric native-regex-churn GC trigger (minimum baseline 128,
+     trigger at at least twice baseline) independently of managed-heap
+     allocation. Update its baseline even after failed collections to avoid
+     tight retry loops. Test live-index remapping, native Rc reclamation,
+     cache-hit reuse and 600 unique patterns triggering a collection.
+   - Reserve only **two** initial property slots for script closures (like
+     native functions): ordinary closures start with `length` and `name`.
+     This can avoid two unused 8-byte cells per short-lived callback (about
+     1.6 MB of *theoretical* slot reservations across 100k closures, not a
+     measured RSS improvement). Added compaction, later property-growth and
+     heap-accounting tests. Make Frame vector growth and tagged-template
+     array/cache reservations fallible instead of allowing native allocator
+     aborts on memory pressure.
+2. `1b8a24234d1b3d83d8aef8fa6673d333f4645656`:
+   fallible copies of script-controlled RegExp source/flag UTF-16 buffers.
+3. `6b91294447eab4df2261c2ee84e06228d945c238`:
+   shared benchmark workload additions `closure_one_shot` (100k callbacks)
+   and `regexp_churn` (1k unique patterns + `test` per pattern). The full
+   default HTML matrix will now contain **179** selected rows (170 differential
+   and nine workloads) if no filtering is requested; the strict replacement
+   gate also includes these new workloads.
+
+### Evidence and limits
+
+The uploaded `acro-parity-after-proto-guard_v2.html` contains 177/177 selected
+parity agreement and no Test262 checkout. Its 170 fresh-runtime differential
+rows have Acro slower on 164; median Acro/QuickJS ratio **1.289x**, geometric
+mean **1.274x**, p90 **1.394x**. Evaluate-only speedups (QuickJS/Acro) were
+`fib_recursive` 0.630x, `loop_arithmetic` 1.049x,
+`property_access` 1.212x, `constructor_objects` 1.260x,
+`array_push_sum` 0.964x, `closures` 0.672x, `string_build` 2.015x.
+This v2 report predates the current code and is **not** evidence of its speed
+or memory benefit. Post-GC managed heap numbers are not peak native RSS.
+
+No `cargo`, `rustc`, or `rustfmt` is present in the coding environment,
+and the local source snapshot lacks some crate files. The above commits are
+**source-reviewed only**, with no compile, Test262, perf or OOM test run.
+The user should run without pausing between phases:
+
+```sh
+cargo test -p acro-ecma --lib
+cargo test -p acro-ecma --test weak_gc
+cargo run --release -p acro-ecma --example parity_bench -- \\
+  --samples 7 --output target/acro-parity-after-regexp-gc.html
+```
+
+Review the two new workload rows; compare medians and peak process RSS with
+previous samples using the same host, pinned oracle and release profile.
+If a test fails, diagnose and commit a narrow repair before interpreting
+performance. Test GC with a surviving RegExp originally at a nonzero entry
+index, GC during loop/microtask execution, cache reuse, and allocator failures.
+
+### Still required after this batch
+
+- **P0:** native compiled RegExp payloads are *reclaimed* at successful GC but
+  their retained byte size is still **not charged** against `Limits.heap_bytes`.
+  Add a fallible, exact or conservatively bounded native allocation budget;
+  `regexp::compile` has additional internal native temporaries. The new
+  cache sweep uses O(entries + live heap objects) work per successful GC and
+  allocates temporary liveness/mapping tables; benchmark overhead and consider
+  a no-allocation incremental alternative only if it proves beneficial.
+- **P0:** reconcile parser/compiler scratch budgets with total native heap,
+  record process peak RSS, and make Test262/fuzz/OOM evidence reproducible.
+  Full QuickJS-NG replacement is still unproven; no host/DOM gate is met.
+- **P1:** analyze named-function string allocation per closure; a per-Code
+  shared primitive value requires correctly rooted/forwarded references and
+  safe eviction with dead code. Profile recursive calls and closure capture
+  precision before adding quickening or superinstructions.
+- **P1:** tagged-template cache strong roots and inline-cache prototype-holder
+  roots can retain objects; change their lifetime only with regression tests
+  for site identity, GC compaction, accessors, proxies and weak references.
+- **P2:** adaptive GC and native compilation remain profile-gated, with safe
+  fallback and complete barriers for WeakMap, WeakRef, FinalizationRegistry,
+  Promise jobs, host references and suspended frames.
+
+**Stop reason:** focused source changes and new benchmark coverage are ready;
+no Rust toolchain or complete local checkout is available for executing the
+required before/after verification. The next agent should validate and repair
+as needed, then leave a fresh handover; do not create a new PR.
+
+---
+
 ## PR #19 deep attached-design and parity review — 2026-11-07 (latest)
 
 **Inputs:** user-provided `js-engine-g01.md` and `js-engine-g02.md`
