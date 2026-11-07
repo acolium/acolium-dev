@@ -90,8 +90,15 @@ pub fn remainder(dividend: f64, divisor: f64) -> f64 {
     dividend % divisor
 }
 
-fn index_of_number(number: f64) -> Option<u32> {
-    ((0.0..4_294_967_295.0).contains(&number) && number.fract() == 0.0).then_some(number as u32)
+#[inline]
+pub(crate) fn index_of_number(number: f64) -> Option<u32> {
+    // Casting truncates toward zero. The round-trip rejects fractions without
+    // a floating-point fract() call; the upper bound excludes the non-index key 2^32-1.
+    if !(0.0..4_294_967_295.0).contains(&number) {
+        return None;
+    }
+    let index = number as u32;
+    (f64::from(index) == number).then_some(index)
 }
 
 impl Vm {
@@ -1162,7 +1169,12 @@ impl Vm {
         let Some(object) = target.as_object() else {
             return false;
         };
-        if self.is_proxy(object) {
+        let Ok(record) = self.heap.object(object) else {
+            return false;
+        };
+        // Read the receiver record only once; its kind and shape guard both
+        // precede any cached write, just as on the cached read path.
+        if matches!(record.kind, Kind::Proxy { .. }) {
             return false;
         }
         let Some(entry) = self
@@ -1173,15 +1185,18 @@ impl Vm {
         else {
             return false;
         };
-        let Ok(record) = self.heap.object(object) else {
-            return false;
-        };
         if entry.shape != record.shape {
             return false;
         }
         match entry.holder {
             NO_OBJECT => self.heap.set_slot_value(object, entry.slot, value).is_ok(),
             ADD_TRANSITION => {
+                // Extensibility is per-object, not part of the shared shape.
+                // A cached transition from an extensible peer cannot add a
+                // property to an Object.preventExtensions receiver.
+                if record.non_extensible {
+                    return false;
+                }
                 self.heap
                     .try_cached_add(object, entry.holder_shape, entry.slot, value)
             }
@@ -2606,6 +2621,46 @@ impl Vm {
             }
             Key::Atom(atom) => self.put_named(target, atom, value, None),
             Key::Absent => Err(Exn::Internal("interned key reported absent")),
+        }
+    }
+}
+
+#[cfg(test)]
+mod indexed_number_regressions {
+    use super::index_of_number;
+
+    #[test]
+    fn cached_named_add_respects_nonextensible_object_with_same_shape() {
+        let mut runtime = crate::Runtime::new(crate::Limits::default()).expect("realm");
+        let result = runtime
+            .eval(
+                "function add(o) { o.b = 2; } \
+                 let first = { a: 1 }; add(first); \
+                 let second = { a: 1 }; Object.preventExtensions(second); add(second); \
+                 first.b === 2 && !second.hasOwnProperty('b') && second.a === 1",
+            )
+            .expect("non-extensible cached transition");
+        assert_eq!(result, crate::Completion::Bool(true));
+    }
+
+    #[test]
+    fn integer_index_classifier_preserves_ecmascript_boundaries() {
+        for (number, expected) in [
+            (-1.0, None),
+            (-0.5, None),
+            (-0.0, Some(0)),
+            (0.0, Some(0)),
+            (0.5, None),
+            (1.0, Some(1)),
+            (1.25, None),
+            (4_294_967_294.0, Some(4_294_967_294)),
+            (4_294_967_295.0, None),
+            (4_294_967_296.0, None),
+            (f64::INFINITY, None),
+            (f64::NEG_INFINITY, None),
+            (f64::NAN, None),
+        ] {
+            assert_eq!(index_of_number(number), expected, "index {number}");
         }
     }
 }
