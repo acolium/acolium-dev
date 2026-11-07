@@ -1,0 +1,184 @@
+# acro-ecma weak GC: implementation and acceptance contract
+
+Status: **design/verification scaffold only (2026-11-07)**. No collector or
+built-in behavior has changed in this document's commit. PR #19 remains a staged
+engine; production `acro-script` continues using QuickJS-NG.
+
+## Normative sources and boundaries
+
+- [ECMA-262 2026, Managing Memory](https://tc39.es/ecma262/2026/multipage/managing-memory.html):
+  `WeakRef`, `FinalizationRegistry`, weakly holdable targets and kept objects.
+- [ECMA-262, Weak Reference Processing Model](https://tc39.es/ecma262/2026/multipage/executable-code-and-execution-contexts.html#sec-processing-model-of-weakref-and-finalizationregistry-targets):
+  liveness, atomic weak clearing, cleanup eligibility and host hooks.
+- [WHATWG HTML, job-related host hooks and microtask checkpoints](https://html.spec.whatwg.org/multipage/webappapis.html):
+  `ClearKeptObjects` after the microtask drain; registry cleanup as an HTML
+  JavaScript-engine **task**, not a Promise reaction or GC callback.
+
+The ECMAScript specification deliberately does not require collection or cleanup
+by a given deadline. Explicit deterministic GC tests below are *engine tests*,
+not timing assumptions allowed in ordinary JavaScript. The above semantics are
+TC39/Ecma International and WHATWG requirements, not W3C-defined APIs.
+
+## Existing code to change together
+
+At PR #19 head `4256a657`, `heap.rs::try_collect` traces **every** slot and
+array element strongly and forwards them indiscriminately. Consequently:
+
+1. `weak_refs.rs::weak_ref_construct` stores the referent in the ordinary
+   `WEAK_REF_TARGET` property, so it is strong.
+2. `registry_construct` discards the cleanup callback; the private
+   `REGISTRY_CELLS` array stores target/held/token triples, all strong.
+3. `collections.rs::new_store` creates an ordinary entries array for every map
+   and set, including WeakMap and WeakSet; their keys and values are strong.
+4. `VmRoots` tracks VM roots but no agent-level kept-object set; `Runtime::eval`
+   runs Promise jobs internally and exposes no browser cleanup-task hook.
+5. Atom/symbol storage is permanent; dynamic symbols need separate liveness
+   accounting for fully memory-effective weak keys/referents.
+
+Changing only `weak_refs.rs`, or weakening map keys without ephemeron processing,
+cannot meet this contract.
+
+## Bounded goal and invariants
+
+Target: one GC reachability model shared by WeakRef, FinalizationRegistry,
+WeakMap and WeakSet, with object and eligible-symbol semantics, compacting
+forwarding, agent kept-alive roots, and correctly scheduled host cleanup.
+
+Invariants:
+
+- Keep `#![forbid(unsafe_code)]`, `size_of::<Object>() <= 48` and the existing
+  twelve-byte `Kind` representation; no per-target `Rc`/`Weak` allocation.
+- Ordinary objects, properties and Map/Set retain strong tracing unchanged.
+- A WeakRef's target, a registry's target and unregister token, a WeakMap key and
+  a WeakSet member do not become roots solely because their owners are live.
+- A live WeakMap's value is marked **iff** its map and key are live (including
+  transitive fixed-point cases). A value pointing back to its key must not
+  make the key live by itself.
+- Registry callback, realm and held values are strong while their registry and
+  respective cells are live. A pending cleanup's held value stays rooted until
+  processed or unregistered; the target does not.
+- Weak references to the same dead referent clear within the same successful GC;
+  surviving handles forward exactly once. A dead handle must never alias a later
+  allocation reusing its former object index.
+- Constructing and successfully dereferencing a WeakRef adds its target to
+  agent-level kept objects. `deref()` is O(1) and avoids per-call allocations
+  after the kept-root collection reaches a deduplicated steady state.
+- Kept roots live through the synchronous job **and** Promise microtask drain;
+  the host clears them at the checkpoint. A host must not clear them on an
+  arbitrary nested `Runtime::eval` return or ahead of queued microtasks.
+- No JavaScript executes inside GC. Browser cleanup runs in its recorded realm
+  through a separate task source; at most one task per registry is pending.
+- Any fallible GC scratch allocation or cleanup-queue reservation happens before
+  mutation. On failure, weak edges, arrays, roots, counts and queues remain
+  coherent; no partial compaction or attempted callback.
+- No native recursion proportional to attacker-controlled graph depth, no
+  unbounded permanent side tables, no new shipped `acro-script` dependency.
+
+## Integration design
+
+### Representation and trace ownership
+
+Use a compact `Kind::WeakRef` with a split tagged `Value` for its referent, or
+an equivalent in-object non-traced handle; no ordinary property may mirror the
+target. Retain a distinct empty sentinel for cleared targets. The target can be
+an eligible symbol, not just an object; `Symbol.for` symbols are ineligible.
+
+Give private backing arrays a GC-recognizable representation, rather than
+making all `Kind::Array` elements weak. The registry cell representation must
+trace only the held field; the registry owner must retain callback and realm.
+WeakMap entries are ephemerons; WeakSet entries are weak keys. The backing store
+and its metadata are otherwise normal strong edges from a live collection.
+Check that no private backing array is exposed through reflection or an
+iterator before specializing its tracing; strong Map/Set iteration is unchanged.
+
+Prefer contiguous entry triples and existing bucket hashes. A dead WeakMap/
+WeakSet entry must release **both** key and value and not permanently inflate
+the entry count, bucket chains or array capacity. Weak collections expose no
+iterators, so their dead slots may be compacted/rebuilt at GC, if bucket
+metadata is forwarded/reconstructed transactionally. A private freelist plus
+bounded shrink policy is also viable, but must have measured memory overhead.
+
+### Collector mark, plan and commit
+
+1. Mark strong VM roots (including kept-alive objects and pending cleanup
+   tasks), ordinary edges, registry callbacks/held values and collection
+   backing-store metadata. Omit weak referents and keys.
+2. While visiting a *live* WeakMap's entries, immediately mark values whose
+   keys are live. Index the others by key in **fallible, GC-temporary** scratch;
+   when marking a new key, activate its pending values. This implements the
+   ephemeron fixpoint without rescanning all entries once per marking wave.
+   The per-key heads and entry nodes must be bounded by heap object and weak
+   entry counts; omit a permanent reverse-reference table.
+3. After reaching the fixpoint, decide weak survival and eligible registry
+   cleanup. Count/plan surviving weak entries and reserve all forwarding,
+   compaction, cell and task-queue buffers before beginning mutations.
+4. During the existing no-allocation commit, forward live weak targets/tokens,
+   replace dead ones with empty sentinels, and rebuild weak entry metadata and
+   live counts. Update VM kept roots and pending task handles through the same
+   object-forwarding map. Preserve all nonweak forwarding behavior.
+5. Only after the GC is committed may the host be told to queue cleanup tasks.
+   Do not clear a pending held value until a cleanup task consumes it or a
+   matching `unregister` removes it. Batch work fairly and report exceptions
+   through the host, without turning finalization into a microtask.
+
+The present `heap.rs` mark phase reserves an object stack, and its plan phase
+reserves new object/slot/element/string arenas. Weak processing must retain
+this failure-atomic contract. Existing `roots.visit_code` may release dead
+compiled-code roots before planning; do not silently widen its mutation scope.
+
+### Host checkpoint contract
+
+Separate the two mechanisms: kept-alive roots cleared after the full microtask
+checkpoint, and finalization tasks dispatched later. `Runtime::eval` currently
+drains jobs only after a successful script result; define the host checkpoint
+and error paths explicitly before relying on eval return as the lifetime
+boundary. A `collect_garbage()` call within a job must not clear kept roots.
+The E0 host interface must specify task ownership, realm, cancellation on
+runtime destruction, duplicate scheduling, exception reporting and a bounded
+per-task cleanup budget. The pure-Rust engine remains staged until integration.
+
+## Independent reference model and necessary actual tests
+
+Run `python3 scripts/weak_gc_reference_model.py` to exercise an independently
+specified **object-only** graph algorithm. This verifies the intended
+reachability relationships and an O(entries) ephemeron worklist model; it does
+**not** compile, exercise or prove the engine GC or its memory accounting.
+
+For the Rust implementation, require deterministic tests for:
+
+1. All weak references to the same dead target clear; live targets preserve
+   identity across repeated compaction (including reclaimed-index reuse).
+2. Kept-alive constructor/deref roots survive GC through nested calls and all
+   Promise microtasks, then release at the checkpoint; repeated deref allocation
+   and root duplication remain bounded.
+3. Registry callback/realm/held value remain strong; target/token are weak;
+   indirect references from held value to target are correctly strong; `register`
+   and `unregister` remain atomic under OOM and interrupts.
+4. Dead registry target is never passed as a cleanup argument; pending held
+   values are rooted, at most one task is scheduled, exceptions are reported,
+   callbacks do not run in GC or microtasks, and unregister can cancel pending.
+5. WeakMap back-reference cycles die, late-live keys activate values to a
+   fixed point, dead entries/buckets/capacity are reclaimed, and retained memory
+   stays bounded through many insert/collect cycles. WeakSet similarly releases
+   dead members. Strong Map/Set results remain bit-identical to baseline.
+6. Dynamic eligible-symbol liveness and `Symbol.for` exclusion; cross-realm
+   callback and task behavior when multiple realms are introduced.
+7. Fallible reservation/interrupt injection at every newly allocated scratch
+   stage and at queue reservation; failures leave heap and roots unmodified.
+8. Heap-limit recount, compiled-code root handling, 48-byte object/12-byte
+   Kind assertions, Test262 weak-built-in subsets, and differential oracle.
+
+Use at least small/medium/large cardinalities, mostly-live/mostly-dead/cyclic
+graphs, many compaction cycles, and long churn with dead keys. Record heap
+retention, peak scratch, allocator bytes, throughput and GC p50/p95/p99, with
+matched before/after profile and hardware. **No measurement is claimed here.**
+
+## Integration and stop gates
+
+Implement and test in green, separately reviewable commits: GC trace and
+ephemeron substrate; WeakRef and checkpoint roots; registry cells and host
+cleanup; weak collections and compaction; symbol liveness; memory/time stress.
+Never claim a partial stage is production-equivalent merely because its
+WeakRef/FinalizationRegistry Test262 subset passes. Do not switch E9 or modify
+`acro-script` until E0 host integration, local compiler/test gates, fault
+injection, conformance and memory/latency evidence are all available.
