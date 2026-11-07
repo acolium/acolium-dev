@@ -1,5 +1,114 @@
 # Next Agent Plan
 
+## PR #19 179-case performance response and RegExp hot-path work — 2026-11-07 (latest)
+
+**Existing PR:** #19 `acro-ecma/engine-2026-11`. Do not create another
+PR or overwrite any intervening commits. This batch follows
+`ec380b7b524ce0f3b4ad56af97756680ae12a225`.
+
+### User benchmark evidence (before this batch)
+
+The user ran the repaired parity executable and supplied its console output:
+**all 170 differential and nine workload cases reported PASS** (179 selected
+rows, no displayed parity differences). Speeds are QuickJS-NG elapsed
+time divided by Acro elapsed time, so a value below **1.0x** is an Acro
+slowdown. **167/170** differential rows are below 1.0x, only rows
+#027 (1.24x), #105 (1.10x) and #166 (1.10x) are above. Long workloads:
+`fib_recursive` 0.63x; `loop_arithmetic` 0.98x;
+`property_access` 1.17x; `constructor_objects` 1.21x;
+`array_push_sum` 0.94x; `closures` 0.74x;
+`string_build` 1.67x; `closure_one_shot` 1.02x;
+`regexp_churn` **0.43x**. These short differential tests combine
+runtime/bootstrap and execution; do not treat their ratio as bytecode
+throughput. No process peak RSS data accompanied the console output.
+Selected parity is **not** the full QuickJS replacement gate.
+
+### Additional commits pushed in this batch
+
+1. `a795b5b5fb305e918efadfc7890a09f0432e983d`:
+   a narrow RegExp compiler shortcut for simple anchored ASCII words
+   (`^[A-Za-z0-9_]+$`, up to 128 UTF-16 units). Bypass decoded
+   scratch and general parser for these unambiguous patterns; positive
+   exact matches use a checked early path and all other cases defer to
+   the established matcher. Includes comparisons to a noncapturing
+   equivalent pattern and interruption polling.
+2. `4f165601c880df4792176d8190361b5673433fa6`:
+   cache the stable `lastIndex` atom lazily once per VM. Six
+   RegExp creation/execution sites no longer allocate UTF-16 names and
+   repeat atom lookups. A failed first interning still returns OOM
+   without poisoning the cache. Add a GC/churn/state regression.
+3. `bad228e374b8b4e163b684b4c27eacec8fa730d2`:
+   extend the anchored ASCII RegExp shortcut to **both** matching and
+   nonmatching inputs whenever ignore-case and multiline are off.
+   For `i`/`m` flags, exact positives are still safe but other cases
+   use the general matcher. The result continues to charge native
+   work; expand equivalence tests over flag combinations, line endings,
+   global/sticky offsets and nonmatches. This avoids per-exec capture
+   buffer allocations for the common negative path.
+4. `7b748c3d1740630c0bf2acb0837fb7ce42c5ca9f`:
+   guard the heap arena's geometric reserve calculation with checked
+   size multiplication/addition, returning OOM instead of a panic or
+   release-build wraparound for pathological requested sizes. Add a
+   deterministic overflow regression.
+
+**Validation limitation:** The cloud coding workspace has **no cargo,
+rustc or rustfmt**. Commits were read back byte-for-byte from GitHub
+and statically reviewed, but were not compiled, fuzzed, unit-tested or
+benchmarked. Do not report a measured gain, peak-RSS reduction or
+full-interchangeability result until the commands below succeed.
+
+```sh
+cargo fmt --all -- --check
+cargo check --release -p acro-ecma --example parity_bench
+cargo test -p acro-ecma --lib
+cargo test -p acro-ecma --test weak_gc
+cargo test -p acro-ecma --test regexp_cache_reuse
+cargo test -p acro-ecma --test closure_environment_retention
+cargo run --release -p acro-ecma --example parity_bench -- \
+  --samples 7 --output target/acro-parity-after-regexp-shortcuts.html
+```
+
+**Compare before/after on the same host:** per-case parity and median
+times, especially `regexp_churn` (0.43x baseline), `fib_recursive`
+(0.63x baseline), `closures` (0.74x baseline), all 170 startup-heavy
+differentials, managed post-GC bytes **and peak RSS**. Report any new
+compiler/test failure immediately; repair before accepting a speed
+result.
+
+### Remaining architecture work (not claimed complete)
+
+- **P0 — broad startup deficit:** 167/170 short differential runs are
+  slower, clustered around 0.6–0.9x. Profile `Runtime::new`,
+  `builtins::create_realm`, atom/string allocation, parser setup,
+  compile, eval and result marshaling **separately**. A shared realm
+  snapshot is high risk without independent mutable state, exact roots,
+  fallible clone and RSS evidence. Do not introduce a permanent global
+  cache merely to win single-run microbenchmarks.
+- **P0 — native RegExp memory:** caching short regexes is now faster
+  in principle but the compiled native `Node`/`CharSet` tree and
+  map capacity remain incompletely budgeted. Add fallible native
+  allocation accounting, an OOM-safe constructor commit point, and
+  release charges together with GC remapping. Probe adversarial
+  Unicode set expressions and left-deep class-set trees without
+  recursive size/accounting overflow.
+- **P1 — retained closures and recursive calls:** `fib_recursive`
+  and `closures` are still below QuickJS; profile call setup,
+  capture-environment clones, `Frame` metadata and heap allocator
+  pressure. Preserve escaping function identities, per-iteration
+  lexical snapshots, async callbacks, getters and weak GC roots.
+- **P0 — full parity and memory evidence:** run pinned full Test262,
+  host contract/DOM tasks, OOM/fault injection, long-lived closure/
+  RegExp churn and peak process RSS; the selected 179 PASS results do
+  not establish a production replacement. Document any new failures
+  and ensure per-commit bisectability.
+
+**Stop reason:** four narrow, source-reviewed improvements pushed
+for a confirmed hot workload and one allocation robustness issue.
+No local Rust toolchain or profiler is available; measured improvements
+and all compile/tests await the user's next run.
+
+---
+
 ## PR #19 benchmark parser repair, closure path and weak inline-cache pass — 2026-11-07 (latest)
 
 **Branch:** `acro-ecma/engine-2026-11`, existing PR #19. Preserve all
