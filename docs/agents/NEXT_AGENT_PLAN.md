@@ -1,5 +1,44 @@
 # Next Agent Plan
 
+## Confirmed complexity/correctness fixes — 2026-11-07
+
+### Repository state and bounded target
+
+- Existing open [PR #20](https://github.com/acolium/acolium-dev/pull/20); branch `codex/product-readiness-css-js-2026-10-23`, base `main`. Source head after three single-file commits: `17058aeed482592737ea8cabd15466b56c06f232`. Do not merge, force push, create another PR, or enable hosted CI without authorization.
+- Target: correct the cross-text fallback-face exclusion, eliminate confirmed quadratic candidate suffix trimming in terminal-line planning, and reduce clearly avoidable radio-index scans while preserving font/cap, source-boundary/layout and DOM ordering/checkedness contracts.
+- Scope confined to `crates/acro-gpu-wgpu/src/font.rs`, `crates/acro-text/src/lib.rs`, `crates/acro-dom/src/lib.rs`, plus this handover. No vendor, manifests, tests outside these crates, or user-owned scratch files were edited.
+
+### Commits created (one concern each)
+
+1. `5e326360f02424c96821fa80f8f2b1d12f02a164` — `gpu: retry fallback faces for distinct missing characters`. Replace the global `HashSet<ID>` of all attempted candidates with a bounded `HashMap<ID, FallbackProbe>`. A negative face now records one character that it cannot cover; it is skipped only when the next text contains that character. Previously failed faces can be retried for different scripts even after the 512-distinct-ID limit, while new IDs cannot exceed that limit. The eight-selected-face and 32 MiB retained-font limits remain. Extracted the exactly equivalent glyph coverage predicate and added a pure state-transition regression. This fixes a demonstrated cross-text exclusion path, not general Unicode font fallback completeness.
+2. `573e0991e443313c62f17c35ec1478fefec8f928` — `text: reuse terminal whitespace trim across line candidates`. For optional final-line width searches, precompute the trailing trim boundary and reuse a two-`usize` cursor across ascending candidate starts, restarting on descending passes. Prefix and fallback width calculations and cluster-boundary checks are unchanged. Long leading whitespace runs on repeated final-suffix queries now scan in amortized linear time per ordered pass rather than quadratically, with O(1) scratch. Added direct-trim equivalence and a long-space, zero-final-width source-coverage regression.
+3. `17058aeed482592737ea8cabd15466b56c06f232` — `dom: avoid needless scans in radio candidate paths`. Tail radio-index removal is now O(1) using `pop`; non-tail removal keeps ordered `Vec::remove`. Detached radio searches check checkedness before the more expensive group/ancestor walk. Added a middle/tail type-mutation order regression. Remaining non-tail removal is O(R); all-checked detached scans can still reach O(R×H). No new indexing allocation.
+
+### Verification actually performed
+
+- Retrieved and inspected current PR metadata, source, relevant tests and complete exact-SHA GitHub patches for all three commits. Patches affected only the intended crate files; prior font grouping and no-CI policy were untouched.
+- Independent JavaScript control-flow models (not Rust execution): 20,000 randomized multi-text synthetic query cases, 269,400 coverage probes, zero witness-based false exclusions; 765,228 randomized suffix-trim boundary comparisons with pass restarts, zero mismatches; 80,000 radio-index add/remove operations, zero order mismatches. Synthetic 4,096-space terminal candidate model from prior review had ~8.39 million redundant leading-space checks under the old algorithm.
+- Source-level invariants checked: `FallbackProbe` map has at most 512 distinct entries; face/retained-byte limits unchanged; source and grapheme boundaries are untouched; terminal cursor stores two indices and does not allocate; radio non-tail order remains stable and checkedness-first condition is a pure reordering.
+
+### Verification not performed / risks
+
+- No local repository checkout, `cargo`, `rustc`, `rustfmt` or macOS WGPU host was available. **Unrun:** `cargo fmt --all -- --check`, `cargo test -p acro-gpu-wgpu`, `cargo test -p acro-text`, `cargo test -p acro-dom`, full `scripts/check-local.sh`, deterministic render/native smoke checks, memory/RSS and latency benchmarks. Do not infer compile success or measured speedup.
+- Crucial remaining runtime check: a controlled two-face database with disjoint Unicode coverage must show request for character B does not permanently exclude font A that supports later character A. Repeated probes of one candidate on many disjoint missing characters can still incur font-data copies; negative cache retains only one sound witness per face to cap space. Measure worst-case fonts, scripts, 512-cap exhaustion and `trim_memory` rehydration before further optimization. Global distinct-face cap still intentionally prevents trying entirely new faces after saturation.
+- The line fix only targets the optional **terminal-line** suffix-width candidate loop. Other general line-planning paths may still perform repeated trimming in some distributions. Verify LTR/RTL, zero final width, Unicode grapheme, soft hyphen, preserve-break-spaces, text metrics and line/source equivalence with the full test suite.
+- Radio index non-tail removal remains linear to preserve insertion order; detached lookups still scan candidate IDs. A swap/remove or map index would need an explicit observability/memory contract and matched benchmarks; do not rewrite based on asymptotic concerns alone.
+
+### Why stopped / next bounded continuous work
+
+The three bounded source-level corrections and deterministic regression source were committed and exact patches inspected. The environment cannot run Rust or the native renderer, and broader reworks would violate the proof threshold without executable evidence.
+
+1. On the next Rust-equipped checkout at current PR #20 head, first run formatting and focused tests for all three crates; correct any failure in individual commits. Run `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` and relevant render/native smokes before accepting visual equivalence.
+2. Build a tiny controlled two-font coverage fixture for the fallback-selection issue, then test alternating scripts/unsupported glyphs, budgets, trim/reload and font-face ID persistence. Profile rejected-face allocations and choose a bounded coverage-probe design if needed.
+3. Compare `acro-text` source ranges, final-line widths, rendered glyph/paint outputs and CPU/allocator curves across increasing whitespace runs under `line-break:anywhere` and other modes. Extend optimization outside the terminal branch only if a separate regression and benchmark justify it.
+4. Benchmark radio type mutations (tail versus middle) and large detached sets, especially mostly-unchecked versus all-checked scenarios; preserve stable order and checkedness semantics.
+5. Append a new handover after each further proven commit. Keep PR #19 overlap coordination, no-new-PR and no-hosted-CI rules.
+
+---
+
 ## Fallback grouping complexity pass — 2026-11-07
 
 ### Bounded target and change
