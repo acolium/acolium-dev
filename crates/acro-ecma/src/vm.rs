@@ -2868,7 +2868,11 @@ impl Vm {
                             Some(push) => {
                                 let receiver = tri!(self.reg(base, args));
                                 if push {
-                                    let value = tri!(self.reg(base, args + 1));
+                                    let value = tri!(self
+                                        .stack
+                                        .get(window + 1)
+                                        .copied()
+                                        .ok_or(Exn::Internal("array push argument out of range")));
                                     tri!(self.try_append_packed_array(receiver, &[value]))
                                 } else {
                                     tri!(self.try_pop_packed_array(receiver))
