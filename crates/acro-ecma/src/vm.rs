@@ -578,6 +578,7 @@ impl Vm {
                 is_strict: false,
                 is_class_constructor: false,
                 is_derived: false,
+                needs_parent_env: false,
                 length: 0,
                 name: std::rc::Rc::from(Vec::new()),
             }),
@@ -2345,7 +2346,20 @@ impl Vm {
                             .copied()
                             .ok_or(Exn::Internal("bad child"))
                     );
-                    let env = self.current_env();
+                    // Most callbacks in compiled UI bundles do not read any
+                    // enclosing binding. Retaining their creation environment
+                    // pins objects used by unrelated sibling closures. The
+                    // compiler has conservatively marked transitive outer
+                    // references, including through nested functions/with.
+                    let env = if self
+                        .codes
+                        .get(code_ref as usize)
+                        .is_some_and(|code| code.needs_parent_env)
+                    {
+                        self.current_env()
+                    } else {
+                        NO_OBJECT
+                    };
                     let proto = Value::object(self.closure_proto(code_ref));
                     let closure = tri!(
                         self.heap

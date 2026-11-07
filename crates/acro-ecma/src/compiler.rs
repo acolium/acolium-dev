@@ -774,6 +774,10 @@ struct JumpContext {
 }
 
 struct FnState {
+    /// A reference resolved to an environment in an enclosing function (or
+    /// the same reference made by a descendant) needs this function to carry
+    /// its parent's environment into later calls.
+    needs_parent_env: bool,
     /// The register that the prologue fills with the implicit `arguments` object.
     arguments_reg: Option<u16>,
     rest_reg: Option<u16>,
@@ -956,6 +960,7 @@ impl Compiler<'_> {
         // `params` leaves space for it before constructing this state.
         let first_local = params + 1;
         FnState {
+            needs_parent_env: false,
             arguments_reg: None,
             rest_reg: None,
             home_reg: None,
@@ -1016,6 +1021,7 @@ impl Compiler<'_> {
             is_strict: state.is_strict,
             is_class_constructor: false,
             is_derived: state.derived,
+            needs_parent_env: state.needs_parent_env,
             length: 0,
             name: std::rc::Rc::from(Vec::new()),
             globals: state.globals,
@@ -1333,7 +1339,7 @@ impl Compiler<'_> {
                 };
                 let lexical = matches!(binding.kind, BindingKind::Let | BindingKind::Const);
                 let check = lexical && !(same_fn && binding.decl_offset < pos.offset);
-                return match binding.loc {
+                let resolved = match binding.loc {
                     Loc::Reg(reg) if same_fn => Ok(Resolved::Reg(reg, check)),
                     Loc::Callee if same_fn => Ok(Resolved::Callee),
                     Loc::Env { level, slot } => Ok(Resolved::Env {
@@ -1349,6 +1355,16 @@ impl Compiler<'_> {
                         column: pos.column,
                     }),
                 };
+                if !same_fn && matches!(binding.loc, Loc::Env { .. }) {
+                    // All intermediate closures must carry this environment:
+                    // a grandchild may be created only after the middle
+                    // closure returns to its caller. Do not mark sibling
+                    // functions or unrelated locally captured bindings.
+                    for enclosing_child in &mut self.fns[fn_index + 1..] {
+                        enclosing_child.needs_parent_env = true;
+                    }
+                }
+                return resolved;
             }
         }
         Ok(Resolved::Global)

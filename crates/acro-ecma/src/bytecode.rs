@@ -466,6 +466,10 @@ pub struct Code {
     pub is_class_constructor: bool,
     /// The constructor of a class with a heritage, whose `this` is bound by `super(...)`.
     pub is_derived: bool,
+    /// This function, or a nested function created by it, reads a binding in an
+    /// enclosing function. Only these closures need to retain their creator's
+    /// environment; other closures must not pin unrelated sibling captures.
+    pub needs_parent_env: bool,
     /// The function's `length`: its parameters before the first default value.
     pub length: u16,
     /// The function's `name`, which is empty for an anonymous function.
@@ -498,6 +502,7 @@ pub struct CodeTemplate {
     pub is_strict: bool,
     pub is_class_constructor: bool,
     pub is_derived: bool,
+    pub needs_parent_env: bool,
     pub length: u16,
     pub name: std::rc::Rc<[u16]>,
     pub globals: Vec<Atom>,
