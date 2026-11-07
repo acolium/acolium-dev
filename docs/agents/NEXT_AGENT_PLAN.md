@@ -1,5 +1,57 @@
 # Next Agent Plan
 
+## PR #19 instrumented phases and retained native RegExp payloads — 2026-11-07 (latest)
+
+**Existing PR:** [#19](https://github.com/acolium/acolium-dev/pull/19), branch `acro-ecma/engine-2026-11`, based on prior head `81d8cb9a365e061f0509eaffddafcfa10eee9c0b`. Preserve all intervening commits. No new PR, main merge, hosted CI or forceful history rewrite was requested. This is a *bounded implementation* of the next prioritized architectural work, not proof of complete browser replacement or process-wide native OOM safety.
+
+### New user benchmark baseline (before these changes)
+
+Source: attached `acro-parity-after-fingerprint-direct-calls.html` compared with `acro-parity-after-regexp-shortcuts.html` on the user's host. Both have **179/179 PASS** among selected cases; full Test262 and browser-gate evidence are absent. The latest has **167/170** differential fresh-runtime ratios below 1.0×, median reported ratio **0.78×** (prior approximately 0.80×). Workload QuickJS/Acro ratios: `fib_recursive` **0.63×**, `loop_arithmetic` **0.99×**, `property_access` **1.16×**, `constructor_objects` **1.23×**, `array_push_sum` **0.94×**, `closures` **0.75×**, `string_build` **1.81×**, `closure_one_shot` **1.08×**, `regexp_churn` **0.75×**. Do not attribute tiny changes to the last optimization without repeated same-host profiling. The prior fast closure-dispatch change did **not** demonstrate a broad benchmark speedup. Managed post-GC Acro heap around 0.12 MiB vs QuickJS around 0.09 MiB is **not process RSS**.
+
+### Commits in this pass
+
+1. `3d3dfaca3052513e4ff40309b4f104663796b7e5` — `Runtime::eval_profiled` records preflight, parser, compiler, code registration/pre-run GC, dispatch, Promise-job checkpoint, and completion conversion in an optional `EvalPhaseProfile`. Ordinary `Runtime::eval` takes the same logic without phase clocks; the benchmark's new `--profile-phases` switch runs a separate diagnostic Acro sample for each differential/workload/custom row, **excluded** from its timed median and parity comparison. Normal result, thrown result, and early parse errors get regressions.
+2. `c4407a1821e8147b74eaf4a8ca74ae277fa7fe44` — account retained native RegExp payloads (Rc-allocated `Compiled`, `Node`/`CharSet`/class-set tree, owned name/string/vector data and source/flags buffers) against `Heap::external`. Traversal is iterative and reserves scratch fallibly to avoid stack overflow on deep left-associated `v`-set expressions. Simple anchored ASCII patterns use constant-time size accounting. Charge before cache publication, release after any initialization failure, and release dead entries after successful GC remap. Test OOM rollback, GC release, and charge invariants. **This is not a comprehensive native heap cap**: hash-table slack, some allocator overhead and compiler/parser transient allocations remain outside exact accounting.
+3. `76ef5e673f1fab2e509ca66009f022f40902cf7f` — add `Runtime::native_memory_stats` for charged code, charged RegExp payload, cache entry counts/capacities and native stack/frame reserved bytes. With `--profile-phases`, HTML includes these before/after an explicit **separate** GC, clearly labeled as partial native accounting, not peak RSS.
+4. Documentation handover (this entry); record its SHA from the following docs commit.
+
+### Read-back architecture and semantic requirements
+
+- **RegExp ownership:** Cache miss compiles once; an entry holds the only owned source/flags buffers and Rc matcher, plus a collision chain checked against both full UTF-16 strings. The per-entry `charged_bytes` remains immutable after publication. Cache hits do not double-charge shared compiled data. The initialization transaction releases a charge if JS object creation or `lastIndex` setup fails. If GC scratch allocation fails, the old cache and its charges remain intact; if compaction succeeds, survivors remap indices and dead entry charges are released exactly once. This is consistent with the separation between internal RegExp matcher state and observable constructor/instance behavior in [ECMA-262](https://tc39.es/ecma262/2025/multipage/text-processing.html).
+- **Profiler semantics:** Preflight, parse, compile, registration (including optional GC), bytecode dispatch, Promise-job drain, completion conversion have explicit boundaries; early failures produce partial data. Instrumented runs never replace uninstrumented parity samples. HTML escaping is preserved. Compiler and Promise-work timing **within QuickJS** is not available in the same process and is not inferred from Acro internals.
+- **Finalization host:** ECMAScript's HostEnqueueFinalizationRegistryCleanupJob is a host hook; the [HTML Standard](https://html.spec.whatwg.org/multipage/webappapis.html) requires callbacks to run in JavaScript-engine tasks, not in the active synchronous evaluation or as Promise microtasks. The engine already exposes `has_pending_finalization_cleanup()` and bounded `run_finalization_cleanup_task(max_callbacks)`. The browser must deduplicate queued tasks per agent, set/reset its pending flag at task execution, recheck after a batch, handle realm teardown and report callback errors, while preserving the HTML microtask checkpoint's `ClearKeptObjects` ordering. **This PR does not yet wire the browser task source or prove browser-host scheduling.**
+- **Limits honesty:** `Limits.heap_bytes` is a charged engine-resource limit, *not* a process-wide allocator cap. The `NativeMemoryStats` cache capacities and stack/frame reservations are diagnostic categories, not all allocator bytes; avoid double-counting the charged code/RegExp fields already inside `HeapStats::external_bytes`.
+
+### Required tests/benchmark and exact interpretation
+
+The current cloud executor has **no `cargo`, `rustc`, `rustfmt`, full Test262 checkout, browser event-loop executable, or comparable process RSS measurements**. Static changes were read back, but **no compile, test, performance, crash/fuzz or live-memory results have been established for these commits**.
+
+```sh
+cargo fmt --all -- --check
+cargo check -p acro-ecma --all-targets
+cargo test -p acro-ecma --lib
+cargo test -p acro-ecma --test regexp_cache_reuse
+cargo test -p acro-ecma --test weak_gc
+cargo test -p acro-ecma --test closure_environment_retention
+cargo test -p acro-ecma --example parity_bench
+cargo run --release -p acro-ecma --example parity_bench -- \
+  --samples 7 --profile-phases \
+  --output target/acro-parity-with-native-phases.html
+```
+
+Review the new per-item phase breakdowns to rank broad costs. Test `regexp_churn` for the overhead introduced by native charging; repeated construction of the same source/flags, hash collisions, heterogeneous `v` classes, dead/live Compiled Rc references and repeated compaction. Use low `heap_bytes` and OOM-fault injection to check charge rollback and no stale indices. Verify browser `FinalizationRegistry` cleanup task deduplication separately. Compare **isolated-process peak RSS** (same host/build/samples) for each engine; the matrix's managed post-GC memory cannot support that claim.
+
+### Remaining mandatory architecture work, not completed
+
+1. **P0 native scratch allocator and exact total budget:** Replace remaining infallible/parser/compiler/RegExp scratch `Vec` and `Box` growth with a bounded, fallible allocator or allocator-backed arenas; include codegen scratch, Unicode decoding, temporary regex matcher buffers, hash table buckets and allocator alignment/slack. Ensure OOM is an engine failure, never a SyntaxError or Rust allocation panic. A realistic phase-in can use per-evaluation scratch arenas with max bytes and fallible allocation, but must preserve nested script/host re-entry and error atomicity. Add before/after RSS under adversarial source sizes.
+2. **P0 browser host task integration:** Wire the existing engine cleanup/pending APIs through the actual HTML event loop, schedule a single JavaScript-engine task per pending agent/registry work batch, reschedule while eligible, never synchronously from GC or ordinary Promise microtasks, and validate shutdown, re-entry, exceptions and weakly retained registry lifetimes. Preserve task-source fairness and user-observable ordering.
+3. **P0 full conformance and replacement gate:** Pinned full Test262 and QuickJS-NG differential suites, host DOM/timer/microtask contract, GC/weak collection/OOM/compaction stress, native peak RSS, latency distributions, real JS bundle acceptance, and browser backpressure. The 179 selected PASS rows cannot establish drop-in QuickJS-NG replacement.
+4. **P1 call/closure allocation and runtime performance:** The last fast closure dispatch produced little broad gain. Use the new *separate* Acro phase numbers to distinguish startup, compilation and interpreter cost; then profile instruction counts, frame/argument/closure allocations and inline-cache misses. Require measured wins on representative recursive, nested-closure, dynamic-object and array workloads without regressions before redesigning frames or introducing interpreter/JIT tiers. Avoid growing long-lived optimization caches without retention caps.
+
+**Stop reason:** Three focused code commits deliver phase observability and bounded retained native RegExp charges; this workspace cannot execute Rust or browser/peak-RSS validation. The remaining items require a compiler-equipped host, full conformance corpus, allocator redesign, and/or coordinated browser-host source integration. Do not assert completion of those gates. Preserve the branch, keep the PR open, and continue green one-at-a-time commits after the specified checks.
+
+---
+
 ## PR #19 paired startup accounting, RegExp index, direct calls and OOM — 2026-11-07 (latest)
 
 **Existing branch:** `acro-ecma/engine-2026-11`, [PR #19](https://github.com/acolium/acolium-dev/pull/19). All changes were made on that branch, in order, with a freshly verified branch head and guarded updates; no intervening commits were removed. This pass began at `04883f4e5040d18d0ff8ae31dfc5f2401223281f`.
