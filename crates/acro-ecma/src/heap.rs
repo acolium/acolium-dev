@@ -426,10 +426,13 @@ pub enum Kind {
     Generator {
         state: u32,
     },
-    /// An async generator object, whose state the async generator driver reads. Its suspended
-    /// frame is the private `GENERATOR_RECORD` property, and its requests the `ASYNC_GENERATOR_QUEUE`.
+    /// An async generator object. Its suspended frame is the private
+    /// `GENERATOR_RECORD` property; `head` indexes its private request array.
+    /// Keeping the dequeue cursor here avoids O(n) array shifts per request
+    /// without increasing the twelve-byte Kind representation.
     AsyncGenerator {
         state: u32,
+        head: u32,
     },
     /// A promise. Its result and reactions are private properties.
     Promise {
@@ -536,6 +539,7 @@ pub struct Object {
 }
 
 const _: () = assert!(core::mem::size_of::<Object>() <= 48);
+const _: () = assert!(core::mem::size_of::<Kind>() <= 12);
 
 enum Transitions {
     None,

@@ -47,7 +47,7 @@ pub(crate) fn is_async_generator(vm: &Vm, object: ObjRef) -> bool {
 }
 
 fn state_of(vm: &mut Vm, generator: ObjRef) -> VmResult<u32> {
-    let Kind::AsyncGenerator { state } = vm.heap.object(generator)?.kind else {
+    let Kind::AsyncGenerator { state, .. } = vm.heap.object(generator)?.kind else {
         return Err(Exn::Internal("async generator kind"));
     };
     Ok(state)
@@ -57,7 +57,27 @@ fn set_state(vm: &mut Vm, generator: ObjRef, state: u32) -> VmResult<()> {
     if state == DONE {
         vm.clear_finished_generator_frame(generator)?;
     }
-    vm.heap.object_mut(generator)?.kind = Kind::AsyncGenerator { state };
+    let object = vm.heap.object_mut(generator)?;
+    let Kind::AsyncGenerator { head, .. } = object.kind else {
+        return Err(Exn::Internal("async generator kind"));
+    };
+    object.kind = Kind::AsyncGenerator { state, head };
+    Ok(())
+}
+
+fn queue_head(vm: &Vm, generator: ObjRef) -> VmResult<u32> {
+    let Kind::AsyncGenerator { head, .. } = vm.heap.object(generator)?.kind else {
+        return Err(Exn::Internal("async generator kind"));
+    };
+    Ok(head)
+}
+
+fn set_queue_head(vm: &mut Vm, generator: ObjRef, head: u32) -> VmResult<()> {
+    let object = vm.heap.object_mut(generator)?;
+    let Kind::AsyncGenerator { state, .. } = object.kind else {
+        return Err(Exn::Internal("async generator kind"));
+    };
+    object.kind = Kind::AsyncGenerator { state, head };
     Ok(())
 }
 
@@ -93,14 +113,20 @@ fn enqueue(
 /// The request at the front of the queue, which is the one the body is serving.
 fn front(vm: &mut Vm, generator: ObjRef) -> VmResult<Option<Request>> {
     let queue = queue_of(vm, generator)?;
+    let head = queue_head(vm, generator)?;
     let queue_record = *vm.heap.object(queue)?;
-    let Some(record) = vm
-        .heap
-        .element(&queue_record, 0)?
-        .and_then(|value| value.as_object())
-    else {
+    let length = Heap::element_len(&queue_record);
+    if length == 0 && head == 0 {
         return Ok(None);
-    };
+    }
+    if head >= length {
+        return Err(Exn::Internal("async generator queue cursor"));
+    }
+    let record = vm
+        .heap
+        .element(&queue_record, head)?
+        .and_then(|value| value.as_object())
+        .ok_or(Exn::Internal("async generator request"))?;
     let record = *vm.heap.object(record)?;
     let kind = vm
         .heap
@@ -120,23 +146,35 @@ fn front(vm: &mut Vm, generator: ObjRef) -> VmResult<Option<Request>> {
     }))
 }
 
-/// Removes the request at the front of the queue, shifting the rest down.
+/// Removes a request in O(1). Periodically rebase only the unread suffix,
+/// yielding O(total requests) aggregate copying even for a huge backlog.
 fn dequeue(vm: &mut Vm, generator: ObjRef) -> VmResult<()> {
     let queue = queue_of(vm, generator)?;
     let length = Heap::element_len(vm.heap.object(queue)?);
-    if length == 0 {
+    let head = queue_head(vm, generator)?;
+    if length == 0 && head == 0 {
         return Ok(());
     }
-    for index in 1..length {
-        let queue_record = *vm.heap.object(queue)?;
-        let value = vm
-            .heap
-            .element(&queue_record, index)?
-            .unwrap_or(Value::UNDEFINED);
-        store_element(vm, queue, index - 1, value)?;
+    if head >= length {
+        return Err(Exn::Internal("async generator queue cursor"));
     }
-    vm.heap.truncate_elements(queue, length - 1)?;
-    Ok(())
+    let next = head + 1;
+    if next == length {
+        vm.heap.truncate_elements(queue, 0)?;
+        return set_queue_head(vm, generator, 0);
+    }
+    if next >= 1024 && next >= length / 2 {
+        // In-place, allocation-free compaction is already amortized linear.
+        // Do not introduce a new interrupt between Yield and settling its
+        // request: the generator has already advanced to the next PC.
+        vm.heap.discard_element_prefix(queue, next)?;
+        set_queue_head(vm, generator, 0)
+    } else {
+        if !vm.heap.set_element(queue, head, Value::UNDEFINED)? {
+            return Err(Exn::Internal("async generator request slot"));
+        }
+        set_queue_head(vm, generator, next)
+    }
 }
 
 /// AsyncGeneratorCompleteStep: completes the front request. A normal outcome resolves its promise
@@ -250,7 +288,7 @@ pub(crate) fn create(vm: &mut Vm, frame: Frame, frame_size: usize) -> VmResult<V
     };
     let generator = vm
         .heap
-        .alloc_object(Value::object(proto), Kind::AsyncGenerator { state: START })?;
+        .alloc_object(Value::object(proto), Kind::AsyncGenerator { state: START, head: 0 })?;
     let record = new_array(vm)?;
     vm.heap.add_property_with(
         generator,
@@ -338,47 +376,58 @@ fn resume(vm: &mut Vm, generator: ObjRef, kind: Resume, value: Value) -> VmResul
 
 /// Runs the body from its suspension point until it awaits, yields or ends, and completes the
 /// requests that this finishes. A yield with requests still queued resumes at once for the next.
-fn run(vm: &mut Vm, generator: ObjRef, kind: Resume, value: Value) -> VmResult<()> {
-    set_state(vm, generator, RUNNING)?;
-    let record = vm.generator_record(generator)?;
-    vm.restore_frame(generator, record)?;
-    let depth = vm.frames.len() - 1;
-    let sent = match kind {
-        Resume::Throw => Value::UNDEFINED,
-        Resume::Next | Resume::Return => value,
-    };
-    let thrown = matches!(kind, Resume::Throw).then_some(value);
-    vm.native_depth += 1;
-    vm.gc_inhibit += 1;
-    vm.yielded = false;
-    vm.awaiting = false;
-    vm.resuming_return = matches!(kind, Resume::Return);
-    let result = vm.run_entry(depth, sent, thrown);
-    vm.resuming_return = false;
-    vm.gc_inhibit -= 1;
-    vm.native_depth -= 1;
-    let yielded = core::mem::take(&mut vm.yielded);
-    let awaiting = core::mem::take(&mut vm.awaiting);
-    match result {
-        Ok(_) if awaiting => Ok(()),
-        Ok(produced) if yielded => {
-            set_state(vm, generator, SUSPENDED)?;
-            complete(vm, generator, Ok((produced, false)))?;
-            match front(vm, generator)? {
-                Some(next) => resume(vm, generator, next.kind, next.value),
-                None => Ok(()),
+fn run(vm: &mut Vm, generator: ObjRef, mut kind: Resume, mut value: Value) -> VmResult<()> {
+    // A backlog of thousands of next() requests must not create thousands
+    // of native frames. Only an awaited return crosses the asynchronous
+    // resume boundary; ordinary yields can be served iteratively.
+    loop {
+        set_state(vm, generator, RUNNING)?;
+        let record = vm.generator_record(generator)?;
+        vm.restore_frame(generator, record)?;
+        let depth = vm.frames.len() - 1;
+        let sent = match kind {
+            Resume::Throw => Value::UNDEFINED,
+            Resume::Next | Resume::Return => value,
+        };
+        let thrown = matches!(kind, Resume::Throw).then_some(value);
+        vm.native_depth += 1;
+        vm.gc_inhibit += 1;
+        vm.yielded = false;
+        vm.awaiting = false;
+        vm.resuming_return = matches!(kind, Resume::Return);
+        let result = vm.run_entry(depth, sent, thrown);
+        vm.resuming_return = false;
+        vm.gc_inhibit -= 1;
+        vm.native_depth -= 1;
+        let yielded = core::mem::take(&mut vm.yielded);
+        let awaiting = core::mem::take(&mut vm.awaiting);
+        match result {
+            Ok(_) if awaiting => return Ok(()),
+            Ok(produced) if yielded => {
+                set_state(vm, generator, SUSPENDED)?;
+                complete(vm, generator, Ok((produced, false)))?;
+                match front(vm, generator)? {
+                    Some(next) if matches!(next.kind, Resume::Return) => {
+                        return resume(vm, generator, next.kind, next.value);
+                    }
+                    Some(next) => {
+                        kind = next.kind;
+                        value = next.value;
+                    }
+                    None => return Ok(()),
+                }
             }
-        }
-        Ok(produced) => {
-            set_state(vm, generator, DONE)?;
-            complete(vm, generator, Ok((produced, true)))?;
-            drain(vm, generator)
-        }
-        Err(error) => {
-            let reason = vm.thrown_value(error)?;
-            set_state(vm, generator, DONE)?;
-            complete(vm, generator, Err(reason))?;
-            drain(vm, generator)
+            Ok(produced) => {
+                set_state(vm, generator, DONE)?;
+                complete(vm, generator, Ok((produced, true)))?;
+                return drain(vm, generator);
+            }
+            Err(error) => {
+                let reason = vm.thrown_value(error)?;
+                set_state(vm, generator, DONE)?;
+                complete(vm, generator, Err(reason))?;
+                return drain(vm, generator);
+            }
         }
     }
 }
