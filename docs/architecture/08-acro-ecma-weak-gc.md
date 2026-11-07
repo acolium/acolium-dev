@@ -1,8 +1,30 @@
 # acro-ecma weak GC: implementation and acceptance contract
 
-Status: **design/verification scaffold only (2026-11-07)**. No collector or
-built-in behavior has changed in this document's commit. PR #19 remains a staged
-engine; production `acro-script` continues using QuickJS-NG.
+Status: **provisional source implementation, not compiled or runtime-verified
+(2026-11-07)**. PR #19 commit `89710ee2a0b30b8ac907c6c8252ed699d6131507`
+implements GC-native object weak edges, ephemeron marking, kept-alive roots,
+registry held-value/callback tracing, an explicit host cleanup-task entrypoint,
+and weak-collection tombstone compaction. Production `acro-script` continues
+using QuickJS-NG; the source was prepared in an environment without Cargo.
+
+## Implementation read-back against this design (2026-11-07)
+
+| Requirement | Source state after `89710ee` | Verification / remaining gap |
+|---|---|---|
+| Compact `WeakRef` target, no strong private property | `Kind::WeakRef`, weak forwarding/clearing in `heap.rs` | Heap and integration tests **added, not run** |
+| Kept objects until microtask checkpoint | `Vm.kept_alive` roots and hash dedup; `Runtime::eval` clears after Promise jobs | Browser/HTML checkpoint contract E0 still not connected; errors and nested host calls need runtime tests |
+| Registry callback strong, target/token weak, held strong | `Kind::FinalizationRegistry`, `Kind::RegistryCells`; pending values survive until consumed | Realm identity is not explicitly stored; multi-realm and callback behavior untested |
+| Cleanup is a task, never inside GC or Promise microtasks | `Runtime::has_pending_finalization_cleanup` and `run_finalization_cleanup_task` | The browser must arrange/deduplicate actual tasks; no automatic E0 scheduling or exception reporter integration |
+| WeakMap ephemeron fixed point | `WeakMapEntries` and transient pending-by-key worklist; compaction forwards surviving edges | Transitive/cyclic heap tests **added, not run**; symbol-key reachability remains conservative |
+| WeakSet weak members and dead-cell reclaim | `WeakSetEntries`, cleared weak handles; weak collections compact entries when rehashing | Tombstones persist until the next rehash; long-session RSS/pause cost unmeasured |
+| Failure-atomic GC/OOM | All new ephemeron scratch reserved in mark before compaction; fault-injection test added | **Not executed**; host cleanup queue and hash-table allocations need accounting audits |
+| Eligible symbol liveness | Object edges handled; symbols remain in permanent atom arena | **Unimplemented**; symbol-linked values can be retained conservatively |
+| O(W) weak processing and bounded memory | Pending-by-key activation avoids repeated full ephemeron rescans; kept-root and cleanup batches are bounded | Queue polling scans heap; scratch/allocator/RSS and p99 benchmarks **not run** |
+
+This table was checked against the original user-supplied design after editing
+the source. It is a source-level audit, not an assertion of conformance. In
+particular, task scheduling, symbol liveness, heap accounting of VM-side kept
+buffers, and performance measurements remain open before production readiness.
 
 ## Normative sources and boundaries
 
