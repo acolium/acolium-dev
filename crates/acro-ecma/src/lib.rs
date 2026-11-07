@@ -796,6 +796,20 @@ mod allocation_regressions {
     use std::rc::Rc;
 
     #[test]
+    fn date_constructor_methods_keep_names_and_callable_identity() {
+        let mut runtime = Runtime::new(Limits::default()).expect("realm");
+        let result = runtime
+            .eval(
+                "typeof Date.now === 'function' && Date.now.name === 'now' && \
+                 typeof Date.parse === 'function' && Date.parse.name === 'parse' && \
+                 typeof Date.UTC === 'function' && Date.UTC.name === 'UTC' && \
+                 Date.now === Date.now && Date.parse === Date.parse && Date.UTC === Date.UTC",
+            )
+            .expect("Date constructor methods");
+        assert_eq!(result, Completion::Bool(true));
+    }
+
+    #[test]
     fn opt_in_runtime_init_profile_preserves_default_behavior_and_limits() {
         let limits = Limits::default();
         let mut ordinary = Runtime::new(limits).expect("ordinary realm");

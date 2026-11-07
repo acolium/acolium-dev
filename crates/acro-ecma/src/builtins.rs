@@ -2131,9 +2131,6 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(date_ctor, "now", Native::DateNow)?;
     b.method(date_ctor, "parse", Native::DateParse)?;
     b.method(date_ctor, "UTC", Native::DateUtc)?;
-    b.method(date_ctor, "now", Native::DateNow)?;
-    b.method(date_ctor, "parse", Native::DateParse)?;
-    b.method(date_ctor, "UTC", Native::DateUtc)?;
     b.method(date_proto, "getTime", Native::DateGetTime)?;
     b.method(date_proto, "getFullYear", Native::DateGetFullYear)?;
     b.method(date_proto, "getUTCFullYear", Native::DateGetUtcFullYear)?;
