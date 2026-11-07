@@ -1028,7 +1028,8 @@ impl Compiler<'_> {
         is_generator: bool,
         is_async: bool,
     ) -> CodeTemplate {
-        let state = self.fns.pop().expect("compiler function state");
+        let mut state = self.fns.pop().expect("compiler function state");
+        crate::bytecode::fuse_load_store(&mut state.instrs);
         CodeTemplate {
             instrs: state.instrs,
             constants: state.constants,
