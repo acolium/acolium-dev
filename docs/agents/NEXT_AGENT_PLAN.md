@@ -1,5 +1,37 @@
 # Next Agent Plan
 
+## PR #19 complete remaining-work and memory-allocation review — 2026-11-07 (latest)
+
+### Scope and durable deliverables
+
+- Existing PR #19 / `acro-ecma/engine-2026-11` only. This pass is a comprehensive static review and documentation commit, **not** a runtime code change or browser engine switch.
+- Primary, detailed remaining-work ledger: [ACRO_ECMA_REMAINING_WORK.md](ACRO_ECMA_REMAINING_WORK.md). Treat the older handovers below as historical progress, not proof that their old gap counts still apply to current HEAD.
+- Deep memory allocation/retention strategy: [acro-ecma-memory-allocation-strategy.md](../evidence/acro-ecma-memory-allocation-strategy.md), including M01–M11, code evidence, complexity/space tradeoffs, benchmarking scenarios, invariants and conditional architectural options.
+- Source input: the two user-supplied JS bundles (~12 MB combined), reviewed by static token patterns only; no redistributed source files or runtime measurements.
+
+### Urgent confirmed findings
+
+1. `collections.rs::clear` marks Map/Set keys as HOLE but leaves each value slot strongly referenced. This violates the ECMA-262 Map.clear clearing of key **and** value, and may pin deep object graphs after the Map/Set is cleared. First next code batch: clear both slots and verify WeakRef after-GC release, iterator clear/add semantics, and OOM atomicity. **No fix has been applied in this documentation pass.**
+2. `regexp_builtins.rs::create` adds unique compiled patterns to `Vm::regexp_entries`/`regexp_lookup` through ordinary Rust Vec/HashMap growth, with no visible external heap charge, fallible reservation or reclamation. First bound native memory and prove OOM behavior; then design safe live-index cache reclamation without invalidating RegExp objects.
+3. `AtomTable` and shared shapes/transition graph retain dynamic names/layouts across object GC. This is a confirmed lifetime design but the magnitude is unmeasured; instrument dynamic-name/shape-churn baselines before risky co-collection.
+4. Map/Set tombstone history, eager empty collection stores, array `shift/splice` per-index generic operations, per-job Promise array allocation, GC scratch peak RSS, non-collected native caches and conservative closure capture all warrant targeted profiles. No major GC rewrite is recommended before those measurements.
+
+### Next safe implementation/validation order
+
+- V00: Full checkout Rust 1.87+ `cargo fmt --all -- --check`, `cargo check -p acro-ecma --all-targets`, `cargo test -p acro-ecma`, Promise/WeakRef/closure/async-generator test files, pinned Test262 subsets, parity CLI smoke. **None ran in this authoring environment.**
+- M01: Fix Map/Set.clear retained values in one isolated commit with exact ECMA-262 and iterator tests, before undertaking any data-structure rewrite.
+- M02: Bound and account RegExp native cache; inject allocation failure, test live-index GC and unique-pattern churn. Re-run oracle parity.
+- M03/M04: Add allocation/GC/profile counters; quantify atom/shape and tombstone retention, then evaluate safe reclamation with compaction and OOM invariants.
+- Continue phases 2–5 from the detailed ledger for arrays/objects/closures/async and remaining language/built-in gaps; host integration and strict QuickJS replacement gate come only after code+runtime evidence.
+- Record per-commit baseline, before/after tests, measured allocs/bytes/latency/RSS, precise stop reason and next plan. No PR creation or engine switch without user instructions.
+
+### Stop reason
+
+- User requested thorough documentation and architectural advice; no runtime source changes were authorized in this turn.
+- The workspace lacks Rust/cargo/rustfmt and a real Acro-backed browser host test runner. Source findings are detailed; performance changes are recommendations until verified. Do **not** claim production replacement readiness.
+
+---
+
 ## PR #19 real-world Promise/closure resilience — 2026-11-07 (latest)
 
 ### Bounded objective and commits
