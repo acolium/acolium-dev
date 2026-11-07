@@ -453,7 +453,8 @@ fn register(vm: &mut Vm, templates: Vec<bytecode::CodeTemplate>) -> Result<u32, 
             }
         }
     }
-    let mut slots = Vec::with_capacity(templates.len());
+    let mut slots = Vec::new();
+    slots.try_reserve_exact(templates.len()).map_err(|_| heap::Fault::OutOfMemory)?;
     for _ in 0..templates.len() {
         match vm.claim_code_slot() {
             Ok(slot) => slots.push(slot),
@@ -468,7 +469,11 @@ fn register(vm: &mut Vm, templates: Vec<bytecode::CodeTemplate>) -> Result<u32, 
         .copied()
         .ok_or(heap::Fault::Internal("empty script"))?;
     for (template, &slot) in templates.into_iter().zip(&slots) {
-        let mut constants = Vec::with_capacity(template.constants.len());
+        let mut constants = Vec::new();
+        if constants.try_reserve_exact(template.constants.len()).is_err() {
+            vm.release_code_slots(&slots);
+            return Err(heap::Fault::OutOfMemory);
+        }
         for constant in template.constants {
             constants.push(match constant {
                 Constant::Number(number) => Value::number(number),
@@ -483,17 +488,19 @@ fn register(vm: &mut Vm, templates: Vec<bytecode::CodeTemplate>) -> Result<u32, 
                 },
             });
         }
-        let children = template
-            .children
-            .iter()
-            .map(|&child| slots.get(child).copied().unwrap_or(u32::MAX))
-            .collect();
+        let mut children = Vec::new();
+        if children.try_reserve_exact(template.children.len()).is_err() {
+            vm.release_code_slots(&slots);
+            return Err(heap::Fault::OutOfMemory);
+        }
+        children.extend(template.children.iter()
+            .map(|&child| slots.get(child).copied().unwrap_or(u32::MAX)));
         let installed = vm.install_code(
             slot,
             Code {
                 instrs: template.instrs.into(),
                 names: template.names.into(),
-                children,
+                children: children.into_boxed_slice(),
                 handlers: template.handlers.into(),
                 frame_size: template.frame_size,
                 param_count: template.param_count,
