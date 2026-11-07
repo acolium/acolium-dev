@@ -566,3 +566,49 @@ pub struct CodeTemplate {
     pub name: std::rc::Rc<[u16]>,
     pub globals: Vec<Atom>,
 }
+
+#[cfg(test)]
+mod quickening_tests {
+    use super::{Arith, Instr, fuse_load_store};
+
+    #[test]
+    fn instructions_remain_eight_bytes_after_specialization() {
+        assert_eq!(core::mem::size_of::<Instr>(), 8);
+        assert_eq!(core::mem::size_of::<core::cell::Cell<Instr>>(), 8);
+    }
+
+    #[test]
+    fn fused_instructions_keep_the_second_instruction_and_every_pc() {
+        let mut instrs = [
+            Instr::Ldar(1), Instr::Star(2),
+            Instr::Ldar(3), Instr::Add(4),
+            Instr::Ldar(5), Instr::Mul(6),
+            Instr::Jump(1), Instr::Return,
+        ];
+        fuse_load_store(&mut instrs);
+        assert_eq!(instrs.len(), 8);
+        assert_eq!(instrs[0], Instr::LdarStar { src: 1, dst: 2 });
+        assert_eq!(instrs[1], Instr::Star(2));
+        assert_eq!(instrs[2], Instr::LdarArith { src: 3, left: 4, op: Arith::Add });
+        assert_eq!(instrs[3], Instr::Add(4));
+        assert_eq!(instrs[4], Instr::LdarArith { src: 5, left: 6, op: Arith::Mul });
+        assert_eq!(instrs[5], Instr::Mul(6));
+        assert_eq!(instrs[6], Instr::Jump(1));
+    }
+
+    #[test]
+    fn large_immediates_are_not_truncated_when_fusing() {
+        let mut instrs = [
+            Instr::LdaSmi(i32::MAX), Instr::Star(0),
+            Instr::LdaSmi(i16::MAX as i32), Instr::Star(1),
+            Instr::LdaUndefined, Instr::Star(2),
+        ];
+        fuse_load_store(&mut instrs);
+        assert_eq!(instrs[0], Instr::LdaSmi(i32::MAX));
+        assert_eq!(instrs[1], Instr::Star(0));
+        assert_eq!(instrs[2], Instr::LdaSmiStar { value: i16::MAX, dst: 1 });
+        assert_eq!(instrs[3], Instr::Star(1));
+        assert_eq!(instrs[4], Instr::LdaUndefinedStar(2));
+        assert_eq!(instrs[5], Instr::Star(2));
+    }
+}
