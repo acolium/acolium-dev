@@ -670,6 +670,10 @@ impl Vm {
                 .heap
                 .own_property(&record, crate::heap::names::LENGTH)
                 .is_some()
+            // A numeric own descriptor can shadow a dense index. The packed
+            // path cannot skip an accessor or changed descriptor even when
+            // the prototype chain is pristine.
+            || self.heap.has_indexed_named_property(&record)?
         {
             return Ok(None);
         }
