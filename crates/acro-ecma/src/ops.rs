@@ -1164,6 +1164,27 @@ impl Vm {
 
     // ------------------------------------------------------------------ named set
 
+    /// Only cache a negative prototype lookup when the chain is provably
+    /// unchanged at subsequent executions of a monomorphic add site.
+    #[inline]
+    fn cached_add_prototype_stable(&self, record: &Object) -> bool {
+        if record.non_extensible {
+            return false;
+        }
+        if record.proto.is_null() {
+            return true;
+        }
+        let Some((_, baseline_shape)) = self.clean_array_proto_shapes else {
+            return false;
+        };
+        if record.proto != Value::object(self.realm.object_proto) {
+            return false;
+        }
+        self.heap
+            .object(self.realm.object_proto)
+            .is_ok_and(|proto| proto.shape == baseline_shape && proto.proto.is_null())
+    }
+
     #[inline]
     pub fn set_named_cached(&mut self, target: Value, value: Value, code: usize, ic: u16) -> bool {
         let Some(object) = target.as_object() else {
@@ -1191,27 +1212,10 @@ impl Vm {
         match entry.holder {
             NO_OBJECT => self.heap.set_slot_value(object, entry.slot, value).is_ok(),
             ADD_TRANSITION => {
-                // A shared shape does not encode per-object extensibility or
-                // prototype identity. A different prototype may supply a
-                // setter, a read-only property or a Proxy trap for this name.
-                // Only null-prototype objects and the unchanged built-in
-                // Object.prototype chain can reuse a negative lookup.
-                if record.non_extensible {
+                // Shared shapes do not encode receiver extensibility or
+                // inherited setters. The same predicate gates IC publication.
+                if !self.cached_add_prototype_stable(record) {
                     return false;
-                }
-                if !record.proto.is_null() {
-                    let Some((_, baseline_shape)) = self.clean_array_proto_shapes else {
-                        return false;
-                    };
-                    if record.proto != Value::object(self.realm.object_proto) {
-                        return false;
-                    }
-                    let Ok(proto) = self.heap.object(self.realm.object_proto) else {
-                        return false;
-                    };
-                    if proto.shape != baseline_shape || !proto.proto.is_null() {
-                        return false;
-                    }
                 }
                 self.heap
                     .try_cached_add(object, entry.holder_shape, entry.slot, value)
@@ -1344,7 +1348,10 @@ impl Vm {
         let (old_shape, slot) = self.heap.add_property(object, atom, value)?;
         let new_shape = self.heap.object(object)?.shape;
         if let Some((code, ic)) = site {
-            if Heap::cacheable_shape(old_shape) && Heap::cacheable_shape(new_shape) {
+            if Heap::cacheable_shape(old_shape)
+                && Heap::cacheable_shape(new_shape)
+                && self.cached_add_prototype_stable(&record)
+            {
                 self.update_ic(
                     code,
                     ic,
