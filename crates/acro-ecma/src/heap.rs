@@ -1720,6 +1720,23 @@ impl Heap {
         }
     }
 
+    /// Read an internal dense slot without hiding the HOLE sentinel. This is
+    /// for private WeakMap/WeakSet/FinalizationRegistry storage only: ordinary
+    /// JavaScript indexed reads must keep using `element`, which maps holes to
+    /// missing properties and handles mapped arguments.
+    pub(crate) fn internal_element(&self, object: &Object, index: u32) -> HeapResult<Value> {
+        if index >= object.elem_len {
+            return Err(Fault::Internal("internal element index out of bounds"));
+        }
+        let offset = (object.elems as usize)
+            .checked_add(index as usize)
+            .ok_or(Fault::Internal("internal element offset overflow"))?;
+        self.elems
+            .get(offset)
+            .copied()
+            .ok_or(Fault::Internal("internal element out of range"))
+    }
+
     /// The environment and slot of the parameter that an arguments object's index is mapped to.
     pub(crate) fn mapped_argument(
         &self,
@@ -2009,9 +2026,11 @@ impl Heap {
                 .ok().flatten().and_then(Value::as_object);
             let Some(cells) = cells else { return false; };
             let Ok(record) = self.object(cells) else { return false; };
-            (0..record.elem_len).step_by(3).any(|index| {
-                self.element(record, index).ok().flatten().is_some_and(Value::is_hole)
-            })
+            // `element` hides HOLE as None, but a cleared target is represented
+            // by precisely that sentinel in a private registry triple.
+            (0..record.elem_len - record.elem_len % 3)
+                .step_by(3)
+                .any(|index| self.internal_element(record, index).is_ok_and(Value::is_hole))
         })
     }
 

@@ -176,9 +176,12 @@ pub(crate) fn registry_unregister(vm: &mut Vm, this: Value, args: &[Value]) -> V
     let mut write = 0u32;
     let mut removed = false;
     for read in (0..length).step_by(3) {
-        let target = vm.heap.element(&record, read)?.unwrap_or(Value::UNDEFINED);
-        let held = vm.heap.element(&record, read + 1)?.unwrap_or(Value::UNDEFINED);
-        let registered = vm.heap.element(&record, read + 2)?.unwrap_or(Value::UNDEFINED);
+        // Preserve a GC-cleared target's HOLE marker when compacting triples.
+        // Ordinary indexed lookup turns HOLE into None, which would silently
+        // turn an eligible finalizer into a permanently pending live-looking cell.
+        let target = vm.heap.internal_element(&record, read)?;
+        let held = vm.heap.internal_element(&record, read + 1)?;
+        let registered = vm.heap.internal_element(&record, read + 2)?;
         if registered == token {
             removed = true;
             continue;
@@ -216,16 +219,17 @@ pub(crate) fn take_ready_cleanup(
     let record = *vm.heap.object(cells)?;
     let length = Heap::element_len(&record);
     for index in (0..length - length % 3).step_by(3) {
-        let target = vm.heap.element(&record, index)?.unwrap_or(Value::UNDEFINED);
+        let target = vm.heap.internal_element(&record, index)?;
         if !target.is_hole() {
             continue;
         }
-        let held = vm.heap.element(&record, index + 1)?.unwrap_or(Value::UNDEFINED);
+        let held = vm.heap.internal_element(&record, index + 1)?;
         let last = length - 3;
         if index != last {
             for offset in 0..3 {
-                let value = vm.heap.element(&record, last + offset)?
-                    .unwrap_or(Value::UNDEFINED);
+                // The last cell may itself be eligible. Keep its cleared
+                // target marker intact when moving it into the removed slot.
+                let value = vm.heap.internal_element(&record, last + offset)?;
                 vm.heap.set_element(cells, index + offset, value)?;
             }
         }

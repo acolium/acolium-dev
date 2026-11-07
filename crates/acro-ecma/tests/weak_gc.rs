@@ -85,3 +85,28 @@ fn unregister_prevents_cleanup_and_releases_held_values() {
                Completion::Bool(true));
     assert!(!runtime.has_pending_finalization_cleanup());
 }
+
+#[test]
+fn finalization_queue_survives_unregistration_and_batched_cleanup_swaps() {
+    let mut runtime = runtime();
+    runtime.eval(r#"
+        var seen = [];
+        var registry = new FinalizationRegistry(function (held) { seen.push(held); });
+        var token = {};
+        var live = {};
+        registry.register(live, "still-live", token);
+        registry.register({}, "gone-a");
+        registry.register({}, "gone-b");
+    "#).expect("register three cells");
+    runtime.collect_garbage();
+    assert!(runtime.has_pending_finalization_cleanup(), "cleared targets must schedule a task");
+    assert_eq!(runtime.eval("registry.unregister(token)").expect("unregister live cell"),
+               Completion::Bool(true));
+    assert!(runtime.has_pending_finalization_cleanup(), "compaction must preserve cleared slots");
+    assert_eq!(runtime.run_finalization_cleanup_task(1).expect("first task"), 1);
+    assert!(runtime.has_pending_finalization_cleanup(), "swapped final cell is still eligible");
+    assert_eq!(runtime.run_finalization_cleanup_task(64).expect("second task"), 1);
+    assert!(!runtime.has_pending_finalization_cleanup());
+    assert_eq!(runtime.eval("seen.sort().join(',')").expect("both callbacks"),
+               Completion::String("gone-a,gone-b".into()));
+}
