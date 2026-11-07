@@ -86,3 +86,20 @@ fn custom_prototype_setter_cannot_be_bypassed() {
         "#,
     );
 }
+
+#[test]
+fn indexed_accessor_is_not_treated_as_packed_storage() {
+    passes(
+        r#"
+        const a = [3];
+        let reads = 0;
+        Object.defineProperty(a, '0', {
+            get() { reads++; return 29; },
+            configurable: true
+        });
+        const result = a.pop();
+        result === 29 && reads === 1 && a.length === 0 &&
+        !Object.prototype.hasOwnProperty.call(a, '0')
+        "#,
+    );
+}
