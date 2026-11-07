@@ -17,20 +17,38 @@ fn data(value: Value) -> PropertyDescriptor {
     }
 }
 
-/// The name of `key` as UTF-16 units.
+/// The name of `key` as UTF-16 units. Atom names must not be passed through
+/// Rust UTF-8 strings, since an atom can contain an unpaired UTF-16 surrogate.
 fn key_units(vm: &Vm, key: Key) -> VmResult<Vec<u16>> {
-    let text = match key {
-        Key::Index(index) => index.to_string(),
-        Key::Atom(atom) => vm.atom_text(atom),
-        Key::Absent => return Err(Exn::Internal("absent JSON key")),
-    };
-    Ok(text.encode_utf16().collect())
+    match key {
+        Key::Index(index) => Ok(index.to_string().encode_utf16().collect()),
+        Key::Atom(atom) => {
+            let name = vm.heap.atoms.name(atom).ok_or(Exn::Internal("missing JSON key atom"))?;
+            let mut units = Vec::new();
+            units
+                .try_reserve_exact(name.len())
+                .map_err(|_| Exn::OutOfMemory)?;
+            name.push_units_to(&mut units);
+            Ok(units)
+        }
+        Key::Absent => Err(Exn::Internal("absent JSON key")),
+    }
 }
 
-/// The name of `key` as a string value.
+/// The name of `key` as a string value. Clone the atom's native string
+/// representation directly, avoiding UTF-16 scratch and re-encoding.
 fn key_value(vm: &mut Vm, key: Key) -> VmResult<Value> {
-    let units = key_units(vm, key)?;
-    vm.alloc_string_value(JsStr::from_units(&units))
+    let name = match key {
+        Key::Index(index) => JsStr::from_str_lossless(&index.to_string()),
+        Key::Atom(atom) => vm
+            .heap
+            .atoms
+            .name(atom)
+            .ok_or(Exn::Internal("missing JSON key atom"))?
+            .clone(),
+        Key::Absent => return Err(Exn::Internal("absent JSON key")),
+    };
+    vm.alloc_string_value(name)
 }
 
 /// The own enumerable string-keyed properties of `object`, in property order.
@@ -511,6 +529,23 @@ fn append_quoted_jsstr(text: &JsStr, out: &mut Vec<u16>) {
     }
 }
 
+/// Quote an object member's property key without allocating a temporary
+/// UTF-16 copy (and without changing lone-surrogate code units).
+fn append_quoted_key(vm: &Vm, key: Key, out: &mut Vec<u16>) -> VmResult<()> {
+    match key {
+        Key::Index(index) => {
+            let digits = index.to_string();
+            append_quoted_from(digits.len(), |i| u16::from(digits.as_bytes()[i]), out);
+        }
+        Key::Atom(atom) => {
+            let name = vm.heap.atoms.name(atom).ok_or(Exn::Internal("missing JSON key atom"))?;
+            append_quoted_jsstr(name, out);
+        }
+        Key::Absent => return Err(Exn::Internal("absent JSON key")),
+    }
+    Ok(())
+}
+
 /// The state of one JSON.stringify call.
 struct Serializer {
     replacer: Value,
@@ -676,7 +711,7 @@ impl Serializer {
             let mut value = Vec::new();
             if self.property(vm, Value::object(object), key, &mut value)? {
                 let mut member = Vec::new();
-                append_quoted(&key_units(vm, key)?, &mut member);
+                append_quoted_key(vm, key, &mut member)?;
                 member.push(u16::from(b':'));
                 if !self.gap.is_empty() {
                     member.push(u16::from(b' '));
@@ -859,6 +894,20 @@ mod quoted_string_regressions {
             append_quoted_jsstr(&text, &mut actual);
             assert_eq!(actual, expected);
         }
+    }
+
+    #[test]
+    fn json_object_key_keeps_lone_surrogate_code_units() {
+        let mut runtime = crate::Runtime::new(crate::Limits::default()).expect("realm");
+        let result = runtime
+            .eval(
+                r#"let key = String.fromCharCode(0xD800);
+                   let value = {};
+                   value[key] = 42;
+                   JSON.stringify(value) === '{"\\ud800":42}'"#,
+            )
+            .expect("JSON key UTF-16 preservation");
+        assert_eq!(result, crate::Completion::Bool(true));
     }
 
     #[test]
