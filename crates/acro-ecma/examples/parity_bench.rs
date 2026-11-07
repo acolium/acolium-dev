@@ -294,8 +294,14 @@ fn measure_paired<T: Clone + PartialEq>(
     let mut acro_samples = acro_samples.into_iter();
     let mut quickjs_samples = quickjs_samples.into_iter();
     (
-        measure(count, || acro_samples.next().expect("one Acro sample per round")),
-        measure(count, || quickjs_samples.next().expect("one QuickJS sample per round")),
+        measure(count, || {
+            acro_samples.next().expect("one Acro sample per round")
+        }),
+        measure(count, || {
+            quickjs_samples
+                .next()
+                .expect("one QuickJS sample per round")
+        }),
     )
 }
 
@@ -1594,7 +1600,10 @@ mod tests {
                 }
             },
         );
-        assert_eq!(order.into_inner(), vec!['A', 'Q', 'Q', 'A', 'A', 'Q', 'Q', 'A', 'A', 'Q']);
+        assert_eq!(
+            order.into_inner(),
+            vec!['A', 'Q', 'Q', 'A', 'A', 'Q', 'Q', 'A', 'A', 'Q']
+        );
         assert_eq!(acro.median, Duration::from_micros(110));
         assert_eq!(acro.setup_median, Duration::from_micros(100));
         assert_eq!(quickjs.median, Duration::from_micros(90));
