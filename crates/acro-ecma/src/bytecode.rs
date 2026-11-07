@@ -34,6 +34,10 @@ pub enum Instr {
     LdaSmi(i32),
     Ldar(Reg),
     Star(Reg),
+    /// Fused load/store: the following Star remains a valid direct jump target.
+    LdarStar { src: Reg, dst: Reg },
+    LdaSmiStar { value: i32, dst: Reg },
+    LdaUndefinedStar(Reg),
     LdaEnv {
         depth: u16,
         slot: u16,
@@ -95,9 +99,17 @@ pub enum Instr {
         ic: u16,
     },
     Add(Reg),
+    AddNumber(Reg),
+    AddGeneric(Reg),
     Sub(Reg),
+    SubNumber(Reg),
+    SubGeneric(Reg),
     Mul(Reg),
+    MulNumber(Reg),
+    MulGeneric(Reg),
     Div(Reg),
+    DivNumber(Reg),
+    DivGeneric(Reg),
     Mod(Reg),
     Exp(Reg),
     Shl(Reg),
@@ -439,10 +451,26 @@ pub struct TemplateSite {
     pub raw: Vec<std::rc::Rc<[u16]>>,
 }
 
+/// Fuses pure load/store pairs without shifting any PC, branch target or handler range.
+/// The second Star stays in the stream and is skipped only on entry through the fused first opcode.
+pub(crate) fn fuse_load_store(instrs: &mut [Instr]) {
+    for pc in 0..instrs.len().saturating_sub(1) {
+        if let Instr::Star(dst) = instrs[pc + 1] {
+            instrs[pc] = match instrs[pc] {
+                Instr::Ldar(src) => Instr::LdarStar { src, dst },
+                Instr::LdaSmi(value) => Instr::LdaSmiStar { value, dst },
+                Instr::LdaUndefined => Instr::LdaUndefinedStar(dst),
+                other => other,
+            };
+        }
+    }
+}
+
 /// Compiled function, owned by the runtime for its lifetime. Its heap constants live in the
 /// VM's constant table, where the collector can rewrite them while the code is running.
 pub struct Code {
-    pub instrs: Box<[Instr]>,
+    /// Per-opcode interior mutability permits same-size quickening without extra native storage.
+    pub instrs: Box<[core::cell::Cell<Instr>]>,
     pub names: Box<[Atom]>,
     /// Runtime code indices of nested functions, addressed by `Closure`.
     pub children: Box<[u32]>,
