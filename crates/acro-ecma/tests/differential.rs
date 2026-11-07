@@ -3,6 +3,9 @@
 //! Each program is evaluated by both engines and the completion value is compared after
 //! `String()` conversion. Programs that throw are compared by error name.
 
+// The parity executable reuses PROGRAMS from this integration-test file.
+// These evaluators are needed only when Rust runs the integration tests.
+#[cfg(test)]
 fn quickjs(source: &str) -> Result<String, String> {
     let runtime = rquickjs::Runtime::new().expect("quickjs runtime");
     let context = rquickjs::Context::full(&runtime).expect("quickjs context");
@@ -23,6 +26,7 @@ fn quickjs(source: &str) -> Result<String, String> {
     })
 }
 
+#[cfg(test)]
 fn acro(source: &str) -> Result<String, String> {
     let mut runtime = acro_ecma::Runtime::new(acro_ecma::Limits::default()).expect("runtime");
     match runtime.eval(source) {

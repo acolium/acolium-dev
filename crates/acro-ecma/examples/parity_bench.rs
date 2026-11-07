@@ -19,6 +19,9 @@ use acro_ecma::{EvalError, Limits, Runtime, SourceErrorKind};
 
 #[path = "../tests/differential.rs"]
 mod differential_cases;
+// This file doubles as an independent `test262` example. Its standalone CLI
+// functions are intentionally unused when imported for the report helpers.
+#[allow(dead_code)]
 #[path = "test262.rs"]
 mod test262_runner;
 include!("../benches/support/workloads.rs");
@@ -71,7 +74,7 @@ fn usage() -> &'static str {
      --output FILE          HTML report (default target/acro-ecma-parity.html)\n\
      --no-open              Do not open the resulting HTML page in a browser\n\
      --samples N            Fresh-runtime samples per differential/workload row (default 5)\n\
-     --test262 DIR          Test262 checkout; default: no Test262 rows (INCOMPLETE)\n\
+     --test262 DIR          Existing Test262 checkout; not downloaded automatically\n\
      --subset PATH          Subdirectory within Test262, repeatable (default test)\n\
      --test262-samples N    Fresh-runtime samples per Test262 variant (default 1)\n\
      --max-test262 N        Limit Test262 source files (marks coverage INCOMPLETE)\n\
@@ -525,6 +528,48 @@ fn git_clean(dir: &Path) -> bool {
         .output().is_ok_and(|output| output.status.success() && output.stdout.is_empty())
 }
 
+/// A release gate must consume the pinned corpus, not silently treat a
+/// missing, misplaced or arbitrarily newer checkout as passing coverage.
+/// Diagnosing this before creating the HTML avoids spending hours on a run
+/// which cannot satisfy the release gate.
+fn validate_test262_checkout(root: &Path, replacement_gate: bool) -> Result<(), String> {
+    if !root.join("harness/assert.js").is_file() || !root.join("test").is_dir() {
+        let reason = if !root.exists() {
+            "the directory does not exist"
+        } else if !root.is_dir() {
+            "the path is not a directory"
+        } else {
+            "harness/assert.js or the test/ directory is missing"
+        };
+        return Err(format!(
+            "Test262 checkout {} is invalid: {reason}.\n\
+             --test262 must name the checkout root (containing harness/assert.js and test/).\n\
+             To prepare the required pinned checkout from the repository root,\n\
+             use an empty destination and run:\n\
+               git clone https://github.com/tc39/test262.git target/test262\n\
+               git -C target/test262 checkout {TEST262_REVISION}\n\
+             If the destination already exists, select a different empty path\n\
+             and pass that path to --test262. The benchmark never downloads a corpus automatically.",
+            root.display()
+        ));
+    }
+    if replacement_gate {
+        let revision = git_revision(root).map_err(|error| format!(
+            "--replacement-gate requires a Git checkout of pinned Test262 at {}: {error}",
+            root.display()
+        ))?;
+        if revision != TEST262_REVISION {
+            return Err(format!(
+                "Test262 checkout {} is at revision {revision}, but the replacement gate requires\n\
+                 {TEST262_REVISION}. Check out that exact commit before rerunning the gate:\n\
+                   git -C {} checkout {TEST262_REVISION}",
+                root.display(), root.display()
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn evaluate_gate(
     opts: &Options, summary: &Summary, all_test262_paths: usize,
     evidence: Result<BTreeMap<String, String>, String>,
@@ -869,7 +914,10 @@ fn open_report(path: &Path) {
 fn run(opts: &Options) -> Result<Summary, String> {
     // Validate the external corpus before touching any previous report.
     let test262_paths = match &opts.test262 {
-        Some(root) => Some(test262_runner::report_paths(root, &opts.subsets)?),
+        Some(root) => {
+            validate_test262_checkout(root, opts.replacement_gate)?;
+            Some(test262_runner::report_paths(root, &opts.subsets)?)
+        }
         None => None,
     };
     let scripts = opts.scripts.iter().map(|path| {
@@ -1056,6 +1104,26 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn footer_keeps_javascript_selector_in_the_html() {
+        let mut html = Vec::new();
+        write_footer(&mut html, &Summary::default(), &Options::default(), false)
+            .expect("write footer");
+        let html = String::from_utf8(html).expect("utf-8 report");
+        assert!(html.contains("document.querySelectorAll(\"#matrix-rows tr\")"));
+        assert!(html.contains("function filter(){"));
+    }
+
+    #[test]
+    fn invalid_test262_root_explains_pinned_checkout_setup() {
+        // The crate root contains `tests/`, not the Test262 `test/` tree.
+        let error = validate_test262_checkout(Path::new(env!("CARGO_MANIFEST_DIR")), true)
+            .expect_err("a crate is not a Test262 checkout");
+        assert!(error.contains("harness/assert.js"));
+        assert!(error.contains("git clone https://github.com/tc39/test262.git"));
+        assert!(error.contains(TEST262_REVISION));
+    }
 
     #[test]
     fn html_escaping_does_not_expose_script_markup() {
