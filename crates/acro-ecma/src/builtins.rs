@@ -6136,6 +6136,9 @@ fn dispatch_native(
         }
         Native::ArrayIsArray => Ok(Value::bool(is_array_value(vm, arg(args, 0))?)),
         Native::ArrayPush => {
+            if let Some(length) = vm.try_append_packed_array(this, args)? {
+                return Ok(length);
+            }
             let object = array_receiver(vm, this)?;
             let length = length_before_append(vm, object, args.len())?;
             let end = length + args.len() as u64;

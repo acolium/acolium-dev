@@ -125,3 +125,65 @@ fn read_only_array_length_still_refuses_push() {
         threw && a.length === 1 && a[0] === 1
     "#);
 }
+
+#[test]
+fn repeated_packed_appends_keep_values_and_length() {
+    check(r#"
+        const array = [];
+        for (let i = 0; i < 2048; i++) array.push(i);
+        array.length === 2048 && array[0] === 0 &&
+            array[255] === 255 && array[1023] === 1023 &&
+            array[2047] === 2047
+    "#);
+}
+
+#[test]
+fn adding_inherited_indexed_setter_after_fast_push_invalidates_guard() {
+    check(r#"
+        const array = [];
+        array.push(12);
+        let observed = 0;
+        Object.defineProperty(Array.prototype, '1', {
+            set(value) { observed = value; }, configurable: true
+        });
+        const returned = array.push(27);
+        returned === 2 && observed === 27 &&
+            !Object.prototype.hasOwnProperty.call(array, '1') && array.length === 2
+    "#);
+}
+
+#[test]
+fn object_prototype_indexed_setter_disables_fast_append() {
+    check(r#"
+        let observed = 0;
+        Object.defineProperty(Object.prototype, '0', {
+            set(value) { observed = value; }, configurable: true
+        });
+        const array = [];
+        const length = array.push(43);
+        observed === 43 && length === 1 && array.length === 1 &&
+            !Object.prototype.hasOwnProperty.call(array, '0')
+    "#);
+}
+
+#[test]
+fn non_extensible_array_rejects_packed_append() {
+    check(r#"
+        const array = [1];
+        Object.preventExtensions(array);
+        let threw = false;
+        try { array.push(2); } catch (e) { threw = e.name === 'TypeError'; }
+        threw && array.length === 1 && array[0] === 1
+    "#);
+}
+
+#[test]
+fn zero_argument_push_still_sets_length() {
+    check(r#"
+        const array = [];
+        Object.defineProperty(array, 'length', { writable: false });
+        let threw = false;
+        try { array.push(); } catch (e) { threw = e.name === 'TypeError'; }
+        threw && array.length === 0
+    "#);
+}

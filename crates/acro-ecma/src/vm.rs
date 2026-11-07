@@ -340,6 +340,9 @@ pub struct Vm {
     pub(crate) gc_inhibit: u32,
     /// Receivers of active Array.prototype.join calls (circular-array guard).
     pub joining: Vec<ObjRef>,
+    /// Baseline shapes for built-in Array/Object prototypes that had no indexed properties.
+    /// A shape or prototype-chain change disables the packed-array append shortcut.
+    clean_array_proto_shapes: Option<(u32, u32)>,
     /// The template object of each tagged template site that has run, by site id.
     pub(crate) template_objects: std::collections::HashMap<u32, ObjRef>,
     /// The `new.target` of the built-in that runs, undefined for a call. Restored by `call_native`.
@@ -524,6 +527,31 @@ enum Exit {
 impl Vm {
     pub fn new(heap: Heap, realm: Realm, limits: VmLimits) -> Self {
         let budget = limits.tick_budget;
+        // Capture the *post-bootstrap* prototype shapes, not empty-root shapes.
+        // Checking for numeric names once avoids constructing a decimal string
+        // and walking the prototype chain on every ordinary Array.push(i).
+        // Allocation failure while inspecting bootstrap names only disables
+        // this optimization; it must not change runtime initialization.
+        let clean_array_proto_shapes = (|| {
+            let array = *heap.object(realm.array_proto).ok()?;
+            let object = *heap.object(realm.object_proto).ok()?;
+            if array.proto != Value::object(realm.object_proto)
+                || !object.proto.is_null()
+                || Heap::element_len(&array) != 0
+                || Heap::element_len(&object) != 0
+            {
+                return None;
+            }
+            for record in [array, object] {
+                let properties = heap.own_named(&record).ok()?;
+                if properties.iter().any(|(atom, _)| {
+                    heap.atoms.name(*atom).and_then(crate::string::parse_array_index).is_some()
+                }) {
+                    return None;
+                }
+            }
+            Some((array.shape, object.shape))
+        })();
         Self {
             heap,
             codes: Vec::new(),
@@ -553,6 +581,7 @@ impl Vm {
             native_depth: 0,
             gc_inhibit: 0,
             joining: Vec::new(),
+            clean_array_proto_shapes,
             template_objects: std::collections::HashMap::new(),
             native_new_target: Value::UNDEFINED,
             regexp_entries: Vec::new(),
@@ -586,6 +615,77 @@ impl Vm {
             code_slots_claimed: 0,
             code_table_capacity: 0,
         }
+    }
+
+    /// Append onto a packed built-in Array without allocating a decimal index
+    /// string or running the generic [[Set]] prototype walk per element.
+    ///
+    /// This is deliberately guarded more narrowly than ordinary element stores:
+    /// a *new* index must invoke an inherited setter (or proxy trap) and may be
+    /// rejected by a read-only inherited descriptor. Once any built-in
+    /// prototype gains indexed properties, changes shape or changes its parent,
+    /// this path stays disabled until the original shapes/chain are restored.
+    /// A changed receiver prototype, own length descriptor or extensibility
+    /// also falls back to the specification's observable Set operations.
+    pub(crate) fn try_append_packed_array(
+        &mut self,
+        receiver: Value,
+        values: &[Value],
+    ) -> VmResult<Option<Value>> {
+        let Some((array_shape, object_shape)) = self.clean_array_proto_shapes else {
+            return Ok(None);
+        };
+        // A zero-argument push still performs Set(length) and may throw.
+        if values.is_empty() {
+            return Ok(None);
+        }
+        let Some(array) = receiver.as_object() else {
+            return Ok(None);
+        };
+        let record = *self.heap.object(array)?;
+        if record.kind != Kind::Array
+            || record.non_extensible
+            || record.proto != Value::object(self.realm.array_proto)
+            || self.heap.own_property(&record, crate::heap::names::LENGTH).is_some()
+        {
+            return Ok(None);
+        }
+        let start = Heap::element_len(&record);
+        let Some(end) = u32::try_from(values.len())
+            .ok()
+            .and_then(|count| start.checked_add(count))
+        else {
+            // Beyond the final valid array index, generic push handles named
+            // properties and the eventual invalid array length assignment.
+            return Ok(None);
+        };
+
+        // Shared shapes are immutable; adding/reconfiguring/removing a named
+        // indexed property switches the prototype's shape. Dense elements and
+        // links in the chain are separately checked because they do not alter
+        // a shape. Thus the bootstrap proof of no indexed properties holds.
+        let array_proto = *self.heap.object(self.realm.array_proto)?;
+        let object_proto = *self.heap.object(self.realm.object_proto)?;
+        if array_proto.shape != array_shape
+            || object_proto.shape != object_shape
+            || Heap::element_len(&array_proto) != 0
+            || Heap::element_len(&object_proto) != 0
+            || array_proto.proto != Value::object(self.realm.object_proto)
+            || !object_proto.proto.is_null()
+        {
+            return Ok(None);
+        }
+
+        for (offset, &value) in values.iter().enumerate() {
+            let index = start + offset as u32;
+            if !self.heap.set_element(array, index, value)? {
+                return Err(Exn::Internal("packed Array append became sparse"));
+            }
+        }
+        // Array.length is virtual for a dense Array with no own length slot.
+        // The contiguous stores increased elem_len, so Set(length) is already
+        // reflected without invoking any script and cannot be refused.
+        Ok(Some(Value::number(f64::from(end))))
     }
 
     /// The termination flag and deadline, for work outside the interpreter such as compiling.
