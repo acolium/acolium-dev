@@ -3046,15 +3046,17 @@ impl Vm {
                             .ok_or(Exn::Internal("bad child code"))
                     );
                     let length = Value::number(f64::from(child_code.length));
-                    let name = Rc::clone(&child_code.name);
                     // Anonymous callbacks reuse a rooted empty string; nonempty names
-                    // are independent primitive string values.
+                    // are independent primitive string values. The compiled
+                    // name only needs an Rc clone on the first cache miss;
+                    // retained closures hit the rooted value on later iterations.
                     let cached = *tri!(
                         self.name_values
                             .get(code_ref as usize)
                             .ok_or(Exn::Internal("missing code name cache"))
                     );
                     let name_value = if cached.is_undefined() {
+                        let name = Rc::clone(&child_code.name);
                         let value = if name.is_empty() {
                             tri!(self.intern_value(""))
                         } else {
