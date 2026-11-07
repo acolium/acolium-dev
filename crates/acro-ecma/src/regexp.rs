@@ -2530,7 +2530,7 @@ mod anchored_ascii_fast_path_tests {
     fn compact_anchored_literal_preserves_flags_and_bounded_payload() {
         let pattern = "^r123$".encode_utf16().collect::<Vec<_>>();
         let compiled = compile(&pattern, Flags::default()).expect("literal");
-        assert!(matches!(compiled.root, Node::AnchoredAscii(ref bytes) if bytes == b"r123"));
+        assert!(matches!(compiled.root, Node::AnchoredAscii(ref bytes) if bytes.as_slice() == b"r123"));
         let casefold = compile(&pattern, Flags {
             ignore_case: true,
             ..Flags::default()
