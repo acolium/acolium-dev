@@ -172,6 +172,14 @@ fn find(vm: &mut Vm, store: ObjRef, key: Value) -> VmResult<Option<u32>> {
 /// A new store for a collection of `kind`.
 fn new_store(vm: &mut Vm, kind: u32) -> VmResult<ObjRef> {
     let entries = new_array(vm)?;
+    // The backing array is private. Its Kind informs the moving collector that
+    // weak keys/members must not become strong roots. Ordinary Map/Set arrays
+    // keep the pre-existing strong tracing and iterator semantics.
+    if kind == WEAK_MAP {
+        vm.heap.object_mut(entries)?.kind = Kind::WeakMapEntries;
+    } else if kind == WEAK_SET {
+        vm.heap.object_mut(entries)?.kind = Kind::WeakSetEntries;
+    }
     let buckets = new_array(vm)?;
     for index in 0..INITIAL_BUCKETS {
         put(vm, buckets, index, Value::number(NONE))?;
@@ -187,6 +195,10 @@ fn new_store(vm: &mut Vm, kind: u32) -> VmResult<ObjRef> {
 
 /// Relinks every live entry into a new bucket array of `bucket_count` buckets.
 fn rehash(vm: &mut Vm, store: ObjRef, bucket_count: u32) -> VmResult<()> {
+    let kind = number(vm, store, KIND)? as u32;
+    if kind == WEAK_MAP || kind == WEAK_SET {
+        return compact_weak_entries(vm, store, kind);
+    }
     let entries = array_at(vm, store, ENTRIES)?;
     let count = number(vm, store, COUNT)? as u32;
     let buckets = new_array(vm)?;
@@ -207,6 +219,60 @@ fn rehash(vm: &mut Vm, store: ObjRef, bucket_count: u32) -> VmResult<()> {
     put(vm, store, BUCKETS, Value::object(buckets))
 }
 
+/// Weak collections have no observable iteration indices. Rebuild their private
+/// entry/bucket arrays when a rehash is needed, discarding keys cleared by GC
+/// and ordinary deletion tombstones. Without this, repeated GC/insert cycles
+/// retain an ever-growing array even though the referents were collected.
+/// All fallible construction happens before the four private store updates.
+fn compact_weak_entries(vm: &mut Vm, store: ObjRef, kind: u32) -> VmResult<()> {
+    let old = array_at(vm, store, ENTRIES)?;
+    let count = number(vm, store, COUNT)? as u32;
+    vm.charge_native_work(u64::from(count))?;
+    let mut live = 0u32;
+    for index in 0..count {
+        if !slot(vm, old, 3 * index)?.is_hole() {
+            live += 1;
+        }
+    }
+    // At most half-full after compaction; use checked arithmetic so adversarial
+    // counts produce the VM's range error instead of overflow or an abort.
+    let buckets_needed = live.checked_add(1).and_then(u32::checked_next_power_of_two)
+        .and_then(|capacity| capacity.checked_mul(2))
+        .ok_or(crate::vm::Exn::OutOfMemory)?;
+    let bucket_count = buckets_needed.max(INITIAL_BUCKETS);
+    vm.charge_native_work(u64::from(bucket_count))?;
+    let entries = new_array(vm)?;
+    vm.heap.object_mut(entries)?.kind = if kind == WEAK_MAP {
+        Kind::WeakMapEntries
+    } else {
+        Kind::WeakSetEntries
+    };
+    let buckets = new_array(vm)?;
+    for index in 0..bucket_count {
+        put(vm, buckets, index, Value::number(NONE))?;
+    }
+    let mut write = 0u32;
+    for index in 0..count {
+        let base = 3 * index;
+        let key = slot(vm, old, base)?;
+        if key.is_hole() { continue; }
+        let value = slot(vm, old, base + 1)?;
+        let bucket = (key_hash(vm, key)? & u64::from(bucket_count - 1)) as u32;
+        let head = slot(vm, buckets, bucket)?;
+        put(vm, entries, 3 * write, key)?;
+        put(vm, entries, 3 * write + 1, value)?;
+        put(vm, entries, 3 * write + 2, head)?;
+        put(vm, buckets, bucket, Value::number(f64::from(write)))?;
+        write += 1;
+    }
+    // These indices exist in the fixed five-element store. Replacing entries
+    // first preserves the new arrays' reachability for all later operations.
+    put(vm, store, ENTRIES, Value::object(entries))?;
+    put(vm, store, BUCKETS, Value::object(buckets))?;
+    put(vm, store, LIVE, Value::number(f64::from(write)))?;
+    put(vm, store, COUNT, Value::number(f64::from(write)))
+}
+
 /// Stores `value` under `key`, replacing the value of a live entry with the same key.
 fn insert(vm: &mut Vm, store: ObjRef, key: Value, value: Value) -> VmResult<()> {
     // Map.prototype.set and Set.prototype.add store +0 for -0.
@@ -218,11 +284,13 @@ fn insert(vm: &mut Vm, store: ObjRef, key: Value, value: Value) -> VmResult<()> 
         let entries = array_at(vm, store, ENTRIES)?;
         return put(vm, entries, 3 * index + 1, value);
     }
-    let count = number(vm, store, COUNT)? as u32;
-    let live = number(vm, store, LIVE)? as u32;
+    let mut count = number(vm, store, COUNT)? as u32;
+    let mut live = number(vm, store, LIVE)? as u32;
     let bucket_count = Heap::element_len(vm.heap.object(array_at(vm, store, BUCKETS)?)?);
-    if count >= 2 * bucket_count {
-        rehash(vm, store, 2 * bucket_count)?;
+    if u64::from(count) >= 2 * u64::from(bucket_count) {
+        rehash(vm, store, bucket_count.checked_mul(2).ok_or(crate::vm::Exn::OutOfMemory)?)?;
+        count = number(vm, store, COUNT)? as u32;
+        live = number(vm, store, LIVE)? as u32;
     }
     let bucket_count = Heap::element_len(vm.heap.object(array_at(vm, store, BUCKETS)?)?);
     let buckets = array_at(vm, store, BUCKETS)?;

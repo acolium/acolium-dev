@@ -56,7 +56,7 @@ pub use heap::HeapStats;
 use bytecode::{Code, Constant};
 use heap::{Heap, Kind};
 use string::number_to_string;
-use value::Value;
+use value::{ObjRef, Value};
 use vm::{ErrorKind, Exn, Vm, VmLimits, VmResult};
 
 /// Execution and memory limits for one runtime.
@@ -174,6 +174,88 @@ impl Runtime {
         self.vm.collect_now(&mut acc);
     }
 
+    /// Whether a completed collection left registry cells eligible for cleanup.
+    /// Hosts may use this to schedule a future JavaScript-engine **task**. This
+    /// query never calls script and is not a Promise microtask checkpoint.
+    #[must_use]
+    pub fn has_pending_finalization_cleanup(&self) -> bool {
+        self.vm.heap.has_pending_finalization()
+    }
+
+    /// Execute a host-scheduled batch of finalization callbacks, never from GC
+    /// or the Promise-job queue. A browser host must call this from its own
+    /// JavaScript-engine task source and schedule further batches while pending.
+    /// Work is capped per call so cleanup cannot monopolize the event loop.
+    pub fn run_finalization_cleanup_task(&mut self, max_callbacks: usize)
+        -> Result<usize, EvalError>
+    {
+        let max_callbacks = max_callbacks.min(64);
+        if max_callbacks == 0 { return Ok(0); }
+        self.vm.reset_budget();
+        let mut completed = 0usize;
+        let mut error = None;
+        // The collector retains only live registries. A callback may compact
+        // the heap; the active registry is rooted and forwarded in VmRoots.
+        // Other registries can be revisited by the next host task if indices
+        // move during a callback.
+        let initial_objects = self.vm.heap.stats().objects;
+        for index in 0..initial_objects {
+            if completed == max_callbacks { break; }
+            let registry = ObjRef(index as u32);
+            let is_registry = matches!(
+                self.vm.heap.object(registry),
+                Ok(record) if matches!(record.kind, Kind::FinalizationRegistry { .. })
+            );
+            if !is_registry { continue; }
+            self.vm.cleanup_registry = Value::object(registry);
+            while completed < max_callbacks {
+                let Some(current) = self.vm.cleanup_registry.as_object() else {
+                    error = Some(Exn::Internal("cleanup registry root lost"));
+                    break;
+                };
+                let next = weak_refs::take_ready_cleanup(&mut self.vm, current);
+                let (callback, held) = match next {
+                    Ok(Some(pair)) => pair,
+                    Ok(None) => break,
+                    Err(fault) => { error = Some(fault); break; }
+                };
+                // The cell is removed before JS is invoked, so re-entry and
+                // exceptions cannot cause duplicate finalization.
+                self.vm.cleanup_held = held;
+                let called = self.vm.call_value(callback, Value::UNDEFINED, &[held]);
+                self.vm.cleanup_held = Value::UNDEFINED;
+                completed += 1;
+                if let Err(fault) = called {
+                    error = Some(fault);
+                    break;
+                }
+            }
+            self.vm.cleanup_registry = Value::UNDEFINED;
+            if error.is_some() { break; }
+        }
+        // A finalizer may queue Promise reactions. Drain those at the normal
+        // checkpoint, not inside GC, before releasing its kept-alive targets.
+        if matches!(error, Some(Exn::Thrown)) {
+            self.vm.pending_completion = self.vm.exception;
+            self.vm.exception = Value::UNDEFINED;
+        }
+        let jobs = if matches!(error, Some(Exn::OutOfMemory | Exn::Interrupted(_) | Exn::Internal(_))) {
+            Ok(())
+        } else {
+            self.vm.run_jobs()
+        };
+        if matches!(error, Some(Exn::Thrown)) {
+            self.vm.exception = self.vm.pending_completion;
+            self.vm.pending_completion = Value::UNDEFINED;
+        }
+        self.vm.clear_kept_objects();
+        if let Some(error) = error {
+            return Err(self.execution_error(error));
+        }
+        jobs.map_err(|error| self.execution_error(error))?;
+        Ok(completed)
+    }
+
     /// Parses, compiles and runs a script, returning its completion value.
     pub fn eval(&mut self, source: &str) -> Result<Completion, EvalError> {
         self.vm.reset_budget();
@@ -199,15 +281,37 @@ impl Runtime {
             self.collect_garbage();
         }
         let script = register(&mut self.vm, templates).map_err(Self::map_fault)?;
-        let result = self.vm.run_script(script).and_then(|value| {
-            // The script's result is otherwise only a Rust local while pending promise
-            // jobs run. Jobs can collect and move the heap, so root it until they finish.
-            self.vm.pending_completion = value;
-            let jobs = self.vm.run_jobs();
-            let completion = std::mem::replace(&mut self.vm.pending_completion, Value::UNDEFINED);
-            jobs?;
-            Ok(completion)
-        });
+        let script_result = self.vm.run_script(script);
+        // Promise jobs run at the checkpoint even when the script throws. Keep
+        // either the completion or the thrown value rooted while jobs may GC.
+        self.vm.pending_completion = match script_result {
+            Ok(value) => value,
+            Err(Exn::Thrown) => {
+                let thrown = self.vm.exception;
+                self.vm.exception = Value::UNDEFINED;
+                thrown
+            }
+            Err(_) => Value::UNDEFINED,
+        };
+        let jobs = if matches!(script_result,
+            Err(Exn::OutOfMemory | Exn::Interrupted(_) | Exn::Internal(_))) {
+            Ok(())
+        } else {
+            self.vm.run_jobs()
+        };
+        let completion = std::mem::replace(&mut self.vm.pending_completion, Value::UNDEFINED);
+        let result = match script_result {
+            Ok(_) => jobs.map(|_| completion),
+            Err(Exn::Thrown) => {
+                self.vm.exception = completion;
+                Err(Exn::Thrown)
+            }
+            Err(error) => Err(error),
+        };
+        // The standalone runtime owns one synchronous evaluation/checkpoint.
+        // Do not clear these roots inside collect_garbage(): microtasks may GC
+        // after a successful deref but before the checkpoint finishes.
+        self.vm.clear_kept_objects();
         match result {
             Ok(value) => self.completion(value),
             Err(Exn::Thrown) => {
@@ -234,6 +338,19 @@ impl Runtime {
         match fault {
             heap::Fault::OutOfMemory | heap::Fault::StringTooLong => EvalError::OutOfMemory,
             heap::Fault::Internal(message) => EvalError::Internal(message),
+        }
+    }
+
+    fn execution_error(&mut self, error: Exn) -> EvalError {
+        match error {
+            Exn::Thrown => {
+                let thrown = std::mem::replace(&mut self.vm.exception, Value::UNDEFINED);
+                let (name, message) = builtins::describe_thrown(&mut self.vm, thrown);
+                EvalError::Thrown { name, message }
+            }
+            Exn::OutOfMemory => EvalError::OutOfMemory,
+            Exn::Interrupted(reason) => EvalError::Interrupted(reason),
+            Exn::Internal(message) => EvalError::Internal(message),
         }
     }
 

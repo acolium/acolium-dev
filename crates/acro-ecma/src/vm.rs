@@ -5,6 +5,7 @@
 //! re-enters [`Vm::run`], bounded by `max_native_depth`.
 
 use std::rc::Rc;
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
@@ -309,6 +310,14 @@ pub struct Vm {
     pub exception: Value,
     /// Script result held across the microtask drain; the collector may move it.
     pub(crate) pending_completion: Value,
+    /// Agent-level strong roots added by WeakRef construction/successful deref.
+    /// They remain live through the associated Promise-microtask checkpoint.
+    pub(crate) kept_alive: Vec<Value>,
+    /// Deduplicates repeated derefs in expected O(1) time; rebuilt after moving GC.
+    kept_lookup: HashSet<Value>,
+    /// Temporary roots while a host-initiated finalization task invokes JS.
+    pub(crate) cleanup_registry: Value,
+    pub(crate) cleanup_held: Value,
     /// Set by `Yield` and read by the generator resume that ran it.
     pub(crate) yielded: bool,
     /// Set by `Await`, so that the resume that ran it can tell an await from a yield.
@@ -357,6 +366,9 @@ struct VmRoots<'a> {
     realm: &'a mut Realm,
     exception: &'a mut Value,
     pending_completion: &'a mut Value,
+    kept_alive: &'a mut [Value],
+    cleanup_registry: &'a mut Value,
+    cleanup_held: &'a mut Value,
     codes: &'a mut [Rc<Code>],
     constants: &'a mut [Box<[Value]>],
     feedback: &'a mut [Vec<Ic>],
@@ -440,6 +452,11 @@ impl Roots for VmRoots<'_> {
         }
         visitor(self.exception);
         visitor(self.pending_completion);
+        for value in self.kept_alive.iter_mut() {
+            visitor(value);
+        }
+        visitor(self.cleanup_registry);
+        visitor(self.cleanup_held);
         visitor(self.acc);
         for entries in self.feedback.iter_mut() {
             for entry in entries.iter_mut() {
@@ -514,6 +531,10 @@ impl Vm {
             realm,
             exception: Value::UNDEFINED,
             pending_completion: Value::UNDEFINED,
+            kept_alive: Vec::new(),
+            kept_lookup: HashSet::new(),
+            cleanup_registry: Value::UNDEFINED,
+            cleanup_held: Value::UNDEFINED,
             yielded: false,
             awaiting: false,
             resuming_return: false,
@@ -747,6 +768,38 @@ impl Vm {
         self.code_slots_claimed > self.live_codes_after_collection.max(MIN_CODE_GROWTH)
     }
 
+    /// AddToKeptObjects, retained across a synchronous job and its microtasks.
+    /// Explicitly fallible so untrusted code cannot bypass the VM's memory limits.
+    pub(crate) fn add_kept_object(&mut self, target: Value) -> VmResult<()> {
+        if self.kept_lookup.contains(&target) {
+            return Ok(());
+        }
+        if self.kept_alive.len() >= self.limits.max_stack_values {
+            return Err(Exn::OutOfMemory);
+        }
+        self.kept_alive.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+        self.kept_lookup.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+        self.kept_lookup.insert(target);
+        self.kept_alive.push(target);
+        Ok(())
+    }
+
+    /// ClearKeptObjects. The host calls this only after draining Promise jobs.
+    pub(crate) fn clear_kept_objects(&mut self) {
+        // Retain a modest working set for the next job, but do not pin the
+        // capacity of a one-off huge batch for the lifetime of the runtime.
+        if self.kept_alive.capacity() > 4096 {
+            self.kept_alive = Vec::new();
+        } else {
+            self.kept_alive.clear();
+        }
+        if self.kept_lookup.capacity() > 8192 {
+            self.kept_lookup = HashSet::new();
+        } else {
+            self.kept_lookup.clear();
+        }
+    }
+
     pub fn collect_now(&mut self, acc: &mut Value) {
         let live_end = self.live_stack_end();
         self.stack.truncate(live_end);
@@ -759,6 +812,9 @@ impl Vm {
             realm: &mut self.realm,
             exception: &mut self.exception,
             pending_completion: &mut self.pending_completion,
+            kept_alive: &mut self.kept_alive,
+            cleanup_registry: &mut self.cleanup_registry,
+            cleanup_held: &mut self.cleanup_held,
             codes: &mut self.codes,
             constants: &mut self.constants,
             feedback: &mut self.feedback,
@@ -770,7 +826,16 @@ impl Vm {
         // A skipped collection leaves the heap intact; later allocations then report
         // OutOfMemory against the limit as usual. Both triggers still advance, so a failing
         // collection is retried only at a geometric rate.
-        let _skipped = self.heap.collect(&mut roots).is_err();
+        let collected = self.heap.collect(&mut roots).is_ok();
+        if collected {
+            // The compacting collector forwarded the vector's roots. Hash keys
+            // must not keep their former object indices (which can be reused).
+            // Reusing the already reserved hash capacity allocates nothing.
+            self.kept_lookup.clear();
+            for &target in &self.kept_alive {
+                self.kept_lookup.insert(target);
+            }
+        }
         self.live_codes_after_collection = self.codes.len() - self.free_codes.len();
         self.code_slots_claimed = 0;
         debug_assert_eq!(

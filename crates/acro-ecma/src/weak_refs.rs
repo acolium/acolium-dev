@@ -1,7 +1,6 @@
-//! WeakRef and FinalizationRegistry. A target is held strongly and no cleanup callback ever runs,
-//! so a script cannot observe the difference from a registry whose targets are never collected.
-//! A WeakRef's target lives in its private `WEAK_REF_TARGET` slot. A registry's cells live in its
-//! private `REGISTRY_CELLS` slot as a flat array of target, held value and token triples.
+//! WeakRef and FinalizationRegistry. The heap recognizes weak targets and registry cells during
+//! collection; a registry's held values and cleanup callback remain strongly reachable. The
+//! registry's cells are a private flat array of target, held value and token triples.
 
 use crate::builtins::{arg, array_of_values, new_array, store_element};
 use crate::heap::{Atom, Heap, Kind, names};
@@ -38,16 +37,25 @@ pub(crate) fn weak_ref_construct(vm: &mut Vm, args: &[Value], construct: bool) -
         return Err(vm.throw_error(ErrorKind::Type, "WeakRef: target cannot be held weakly"));
     }
     let proto = Value::object(vm.realm.weak_ref_proto);
-    let object = vm.heap.alloc_object(proto, Kind::Ordinary)?;
-    vm.heap
-        .add_property_with(object, names::WEAK_REF_TARGET, target, 0)?;
+    let object = vm.heap.alloc_object(proto, Kind::weak_ref(target))?;
+    // A newly constructed weak reference protects its target through this job
+    // and the Promise-microtask checkpoint, even if a collection runs first.
+    vm.add_kept_object(target)?;
     Ok(Value::object(object))
 }
 
 /// WeakRef.prototype.deref.
 pub(crate) fn weak_ref_deref(vm: &mut Vm, this: Value) -> VmResult<Value> {
-    match private_slot(vm, this, names::WEAK_REF_TARGET)? {
-        Some(target) => Ok(target),
+    let target = match this.as_object() {
+        Some(object) => vm.heap.object(object)?.kind.weak_target(),
+        None => None,
+    };
+    match target {
+        Some(target) if target.is_hole() => Ok(Value::UNDEFINED),
+        Some(target) => {
+            vm.add_kept_object(target)?;
+            Ok(target)
+        }
         None => Err(vm.throw_error(
             ErrorKind::Type,
             "WeakRef.prototype.deref called on an incompatible receiver",
@@ -70,8 +78,9 @@ pub(crate) fn registry_construct(vm: &mut Vm, args: &[Value], construct: bool) -
         ));
     }
     let proto = Value::object(vm.realm.finalization_registry_proto);
-    let object = vm.heap.alloc_object(proto, Kind::Ordinary)?;
+    let object = vm.heap.alloc_object(proto, Kind::finalization_registry(arg(args, 0)))?;
     let cells = new_array(vm)?;
+    vm.heap.object_mut(cells)?.kind = Kind::RegistryCells;
     vm.heap
         .add_property_with(object, names::REGISTRY_CELLS, Value::object(cells), 0)?;
     Ok(Value::object(object))
@@ -82,7 +91,11 @@ pub(crate) fn registry_construct(vm: &mut Vm, args: &[Value], construct: bool) -
 fn registry_cells(vm: &mut Vm, this: Value, method: &str) -> VmResult<(ObjRef, ObjRef)> {
     let cells = private_slot(vm, this, names::REGISTRY_CELLS)?.and_then(|cells| cells.as_object());
     match (this.as_object(), cells) {
-        (Some(object), Some(cells)) => Ok((object, cells)),
+        (Some(object), Some(cells))
+            if matches!(vm.heap.object(object)?.kind, Kind::FinalizationRegistry { .. }) =>
+        {
+            Ok((object, cells))
+        }
         _ => {
             let message = format!("{method} called on an incompatible receiver");
             Err(vm.throw_error(ErrorKind::Type, &message))
@@ -181,6 +194,45 @@ pub(crate) fn registry_unregister(vm: &mut Vm, this: Value, args: &[Value]) -> V
         vm.heap.truncate_elements(cells, write)?;
     }
     Ok(Value::bool(removed))
+}
+
+/// Remove and return one eligible held value. This is called only by a host
+/// finalization task, never by the collector or a Promise microtask.
+///
+/// The cleanup order is intentionally unspecified. Moving the final triple
+/// into the hole is O(1) after the scan, keeps the remaining unregister tokens
+/// valid, and releases the held value from the registry before invoking JS.
+pub(crate) fn take_ready_cleanup(
+    vm: &mut Vm,
+    registry: ObjRef,
+) -> VmResult<Option<(Value, Value)>> {
+    let callback = vm.heap.object(registry)?.kind.cleanup_callback()
+        .ok_or(Exn::Internal("finalization registry kind"))?;
+    let (_, cells) = registry_cells(
+        vm,
+        Value::object(registry),
+        "FinalizationRegistry cleanup",
+    )?;
+    let record = *vm.heap.object(cells)?;
+    let length = Heap::element_len(&record);
+    for index in (0..length - length % 3).step_by(3) {
+        let target = vm.heap.element(&record, index)?.unwrap_or(Value::UNDEFINED);
+        if !target.is_hole() {
+            continue;
+        }
+        let held = vm.heap.element(&record, index + 1)?.unwrap_or(Value::UNDEFINED);
+        let last = length - 3;
+        if index != last {
+            for offset in 0..3 {
+                let value = vm.heap.element(&record, last + offset)?
+                    .unwrap_or(Value::UNDEFINED);
+                vm.heap.set_element(cells, index + offset, value)?;
+            }
+        }
+        vm.heap.truncate_elements(cells, last)?;
+        return Ok(Some((callback, held)));
+    }
+    Ok(None)
 }
 
 /// The `errors` array of an AggregateError, built from the iterable it was given.
