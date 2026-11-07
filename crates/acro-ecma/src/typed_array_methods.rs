@@ -645,10 +645,19 @@ pub(crate) fn sorted_values(
         return Ok(values);
     }
     // A merge sort, because the comparator may throw and may be inconsistent.
+    // Reuse one fallibly allocated scratch buffer across passes. The previous
+    // implementation allocated another full-sized buffer for every merge level.
     let mut items = values;
+    if items.len() < 2 {
+        return Ok(items);
+    }
+    let mut merged = Vec::new();
+    merged
+        .try_reserve_exact(items.len())
+        .map_err(|_| Exn::OutOfMemory)?;
     let mut width = 1;
     while width < items.len() {
-        let mut merged = Vec::with_capacity(items.len());
+        merged.clear();
         let mut start = 0;
         while start < items.len() {
             let middle = (start + width).min(items.len());
@@ -670,7 +679,7 @@ pub(crate) fn sorted_values(
             merged.extend_from_slice(&items[right..end]);
             start = end;
         }
-        items = merged;
+        std::mem::swap(&mut items, &mut merged);
         width *= 2;
     }
     Ok(items)
