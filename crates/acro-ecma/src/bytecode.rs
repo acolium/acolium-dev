@@ -18,6 +18,16 @@ pub enum Compare {
     StrictNe,
 }
 
+/// The arithmetic operators eligible for a register-load arithmetic superinstruction.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Arith {
+    Add,
+    Sub,
+    Mul,
+    Div,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Instr {
     LdaUndefined,
@@ -36,6 +46,11 @@ pub enum Instr {
     Star(Reg),
     /// Fused load/store: the following Star remains a valid direct jump target.
     LdarStar { src: Reg, dst: Reg },
+    /// Executes `acc = left <op> register(src)` and skips the following ordinary opcode.
+    /// The following opcode remains executable when it is a direct branch target.
+    LdarArith { src: Reg, left: Reg, op: Arith },
+    LdarArithNumber { src: Reg, left: Reg, op: Arith },
+    LdarArithGeneric { src: Reg, left: Reg, op: Arith },
     LdaSmiStar { value: i16, dst: Reg },
     LdaUndefinedStar(Reg),
     LdaEnv {
@@ -455,6 +470,19 @@ pub struct TemplateSite {
 /// The second Star stays in the stream and is skipped only on entry through the fused first opcode.
 pub(crate) fn fuse_load_store(instrs: &mut [Instr]) {
     for pc in 0..instrs.len().saturating_sub(1) {
+        if let Instr::Ldar(src) = instrs[pc] {
+            let arithmetic = match instrs[pc + 1] {
+                Instr::Add(left) => Some((left, Arith::Add)),
+                Instr::Sub(left) => Some((left, Arith::Sub)),
+                Instr::Mul(left) => Some((left, Arith::Mul)),
+                Instr::Div(left) => Some((left, Arith::Div)),
+                _ => None,
+            };
+            if let Some((left, op)) = arithmetic {
+                instrs[pc] = Instr::LdarArith { src, left, op };
+                continue;
+            }
+        }
         if let Instr::Star(dst) = instrs[pc + 1] {
             instrs[pc] = match instrs[pc] {
                 Instr::Ldar(src) => Instr::LdarStar { src, dst },
