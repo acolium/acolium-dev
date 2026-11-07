@@ -220,6 +220,108 @@ pub struct Compiled {
     fast_anchored_ascii: bool,
 }
 
+/// Retained allocation bytes of a compiled matcher (not temporary parser
+/// scratch). Traverse iteratively: repeated Unicode-set operations can create
+/// a deep left spine without consuming regular-expression grouping depth.
+fn add_allocated<T>(total: &mut usize, capacity: usize) -> Option<()> {
+    *total = (*total).checked_add(
+        capacity.checked_mul(core::mem::size_of::<T>())?
+    )?;
+    Some(())
+}
+
+impl Compiled {
+    /// Size of the Rc allocation and all nested, owned variable-length data.
+    /// The caller additionally charges RegExpEntry's source/flags buffers.
+    /// Returns None on size overflow or failure to reserve traversal scratch.
+    pub(crate) fn native_payload_bytes(&self) -> Option<usize> {
+        enum Visit<'a> {
+            Node(&'a Node),
+            ClassSet(&'a CharSet),
+        }
+        let mut total = core::mem::size_of::<Compiled>()
+            .checked_add(2 * core::mem::size_of::<usize>())?;
+        // The common ^ASCII$ shortcut owns a single flat Node::Seq with no
+        // names, captures, class sets or nested buffers. Keep native memory
+        // bookkeeping O(1) for the regexp_churn benchmark hot path.
+        if self.fast_anchored_ascii {
+            if let Node::Seq(nodes) = &self.root {
+                debug_assert!(self.names.is_empty());
+                debug_assert!(nodes.iter().all(|node| matches!(
+                    node, Node::LineStart | Node::LineEnd | Node::Char(_)
+                )));
+                add_allocated::<Node>(&mut total, nodes.capacity())?;
+                return Some(total);
+            }
+        }
+        add_allocated::<(String, Vec<usize>)>(&mut total, self.names.capacity())?;
+        for (name, indices) in &self.names {
+            add_allocated::<u8>(&mut total, name.capacity())?;
+            add_allocated::<usize>(&mut total, indices.capacity())?;
+        }
+        let mut pending = Vec::new();
+        pending.try_reserve(1).ok()?;
+        pending.push(Visit::Node(&self.root));
+        while let Some(item) = pending.pop() {
+            match item {
+                Visit::Node(node) => match node {
+                    Node::Set(set) => add_allocated::<SetItem>(
+                        &mut total, set.items.capacity(),
+                    )?,
+                    Node::NamedRef(name) => {
+                        add_allocated::<u8>(&mut total, name.capacity())?;
+                    }
+                    Node::NamedBackRef(indices) => {
+                        add_allocated::<usize>(&mut total, indices.capacity())?;
+                    }
+                    Node::Seq(nodes) | Node::Alt(nodes) => {
+                        add_allocated::<Node>(&mut total, nodes.capacity())?;
+                        pending.try_reserve(nodes.len()).ok()?;
+                        pending.extend(nodes.iter().map(Visit::Node));
+                    }
+                    Node::Group { body, .. }
+                    | Node::Look { body, .. }
+                    | Node::Modified { body, .. }
+                    | Node::Repeat { body, .. } => {
+                        add_allocated::<Node>(&mut total, 1)?;
+                        pending.try_reserve(1).ok()?;
+                        pending.push(Visit::Node(body));
+                    }
+                    Node::Class(class) => {
+                        add_allocated::<ClassV>(&mut total, 1)?;
+                        add_allocated::<Vec<u32>>(&mut total, class.strings.capacity())?;
+                        for sequence in &class.strings {
+                            add_allocated::<u32>(&mut total, sequence.capacity())?;
+                        }
+                        pending.try_reserve(1).ok()?;
+                        pending.push(Visit::ClassSet(&class.chars));
+                    }
+                    Node::Empty | Node::Char(_) | Node::Any | Node::LineStart
+                    | Node::LineEnd | Node::WordBoundary(_) | Node::BackRef(_) => {}
+                },
+                Visit::ClassSet(set) => match set {
+                    CharSet::Items(items) => {
+                        add_allocated::<SetItem>(&mut total, items.capacity())?;
+                    }
+                    CharSet::Union(children) => {
+                        add_allocated::<CharSet>(&mut total, children.capacity())?;
+                        pending.try_reserve(children.len()).ok()?;
+                        pending.extend(children.iter().map(Visit::ClassSet));
+                    }
+                    CharSet::Intersection(left, right)
+                    | CharSet::Difference(left, right) => {
+                        add_allocated::<CharSet>(&mut total, 2)?;
+                        pending.try_reserve(2).ok()?;
+                        pending.push(Visit::ClassSet(left));
+                        pending.push(Visit::ClassSet(right));
+                    }
+                },
+            }
+        }
+        Some(total)
+    }
+}
+
 /// A successful match: the whole match and each capture, as code-unit ranges.
 pub type Captures = Vec<Option<(usize, usize)>>;
 

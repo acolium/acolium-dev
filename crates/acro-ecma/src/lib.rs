@@ -61,16 +61,19 @@ use vm::{ErrorKind, Exn, Vm, VmLimits, VmResult};
 
 /// Execution and memory limits for one runtime.
 ///
-/// `heap_bytes` bounds everything the runtime retains between evaluations except the register
-/// stack and frame list, which `stack_values` and `frames` bound separately. Each evaluation
-/// also uses transient memory that is freed before it returns and is not charged: the syntax
+/// `heap_bytes` bounds the engine's charged heap arenas, compiled code and retained
+/// RegExp matcher payloads. It is not yet a hard process-wide native-memory limit:
+/// stack/frame lists are bounded separately by `stack_values` and `frames`, while native
+/// hash-table slack and some allocator overhead are excluded. Each evaluation also uses
+/// uncharged transient memory that is freed before it returns: the syntax
 /// tree and compiler buffers (measured at about 30 bytes per source byte for ordinary code and
 /// up to about 65 for dense expressions, so at most about 70 MB at the default
 /// `source_bytes`), and collector scratch proportional to the live heap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
     /// Engine heap bytes: objects, slots, elements, strings, shapes, atoms and retained
-    /// compiled code (instructions, constants and inline caches).
+    /// compiled code (instructions, constants and inline caches), and
+    /// retained compiled RegExp AST payloads (excluding native table slack).
     pub heap_bytes: usize,
     /// Maximum register-stack values across all active frames.
     pub stack_values: usize,

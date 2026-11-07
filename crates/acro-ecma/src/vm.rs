@@ -1058,8 +1058,9 @@ impl Vm {
         self.code_slots_claimed = 0;
         debug_assert_eq!(
             self.heap.stats().external_bytes,
-            self.code_charges(),
-            "code charges drifted"
+            self.code_charges() + self.regexp_entries.iter()
+                .map(|entry| entry.charged_bytes).sum::<usize>(),
+            "code or regexp native charges drifted"
         );
     }
 
@@ -1129,6 +1130,7 @@ impl Vm {
         // All scratch reservations are complete. Move live payloads without
         // cloning UTF-16 data, then reconstruct collision chains from the
         // surviving entries. The old head may have died during collection.
+        let mut released_native_bytes = 0usize;
         for (index, entry) in core::mem::take(&mut self.regexp_entries)
             .into_iter()
             .enumerate()
@@ -1136,6 +1138,8 @@ impl Vm {
             if live[index] {
                 mapping[index] = entries.len() as u32;
                 entries.push(entry);
+            } else {
+                released_native_bytes += entry.charged_bytes;
             }
         }
         for (index, entry) in entries.iter_mut().enumerate() {
@@ -1145,6 +1149,7 @@ impl Vm {
         self.heap.remap_regexp_indices(&mapping);
         self.regexp_entries = entries;
         self.regexp_lookup = lookup;
+        self.heap.release_external(released_native_bytes);
     }
 
     /// Recomputes the external charge from the code tables; the reference for debug checks.

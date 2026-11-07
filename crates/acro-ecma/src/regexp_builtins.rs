@@ -17,6 +17,8 @@ pub struct RegExpEntry {
     pub source: Vec<u16>,
     pub flags: Vec<u16>,
     pub compiled: Rc<Compiled>,
+    /// Bytes charged to Heap::external for this entry's owned native payload.
+    pub charged_bytes: usize,
     /// Index of the previous entry with the same fingerprint. Full UTF-16
     /// comparisons below still resolve collisions without changing semantics.
     pub next_same_hash: Option<u32>,
@@ -155,23 +157,48 @@ pub fn create(vm: &mut Vm, pattern: Value, flags: Value, proto: ObjRef) -> VmRes
             // pattern churn must report VM OOM instead of an allocator panic.
             vm.regexp_entries.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
             vm.regexp_lookup.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
-            // Keep the new entry private until the JS object and its own
-            // lastIndex property have been fully initialized. A later heap
-            // OOM must not strand an unreachable compiled native pattern.
+            let compiled = Rc::new(compiled);
+            let charged_bytes = compiled.native_payload_bytes()
+                .and_then(|bytes| bytes.checked_add(
+                    source.capacity().checked_mul(core::mem::size_of::<u16>())?
+                ))
+                .and_then(|bytes| bytes.checked_add(
+                    flag_units.capacity().checked_mul(core::mem::size_of::<u16>())?
+                ))
+                .and_then(|bytes| bytes.checked_add(
+                    core::mem::size_of::<RegExpEntry>()
+                ))
+                .ok_or(Exn::OutOfMemory)?;
+            // Charge the native allocation before publishing its cache index.
+            // Unsuccessful object/lastIndex initialization releases the charge.
+            vm.heap.charge_external(charged_bytes)?;
             (index, Some(RegExpEntry {
                 source,
                 flags: flag_units,
-                compiled: Rc::new(compiled),
+                compiled,
+                charged_bytes,
                 next_same_hash: vm.regexp_lookup.get(&fingerprint).copied(),
             }))
         }
     };
-    let object = vm
-        .heap
-        .alloc_object(Value::object(proto), Kind::RegExp { index })?;
-    let last_index = vm.regexp_last_index_atom()?;
-    vm.heap
-        .add_property_with(object, last_index, Value::number(0.0), ATTR_WRITABLE)?;
+    let initialized = (|| -> VmResult<ObjRef> {
+        let object = vm
+            .heap
+            .alloc_object(Value::object(proto), Kind::RegExp { index })?;
+        let last_index = vm.regexp_last_index_atom()?;
+        vm.heap
+            .add_property_with(object, last_index, Value::number(0.0), ATTR_WRITABLE)?;
+        Ok(object)
+    })();
+    let object = match initialized {
+        Ok(object) => object,
+        Err(error) => {
+            if let Some(entry) = &new_entry {
+                vm.heap.release_external(entry.charged_bytes);
+            }
+            return Err(error);
+        }
+    };
     if let Some(entry) = new_entry {
         // Both tables were reserved before object allocation. No fallible
         // operation remains between publishing the index and returning it.

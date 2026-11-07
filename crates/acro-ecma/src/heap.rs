@@ -573,7 +573,8 @@ struct Dict {
 pub struct HeapStats {
     pub used_bytes: usize,
     pub limit_bytes: usize,
-    /// Part of `used_bytes` held outside the heap arenas, such as compiled code.
+    /// Part of `used_bytes` held outside the heap arenas: compiled code and
+    /// charged retained native RegExp payloads (not all native allocator overhead).
     pub external_bytes: usize,
     pub objects: usize,
     pub strings: usize,
@@ -660,7 +661,8 @@ pub struct Heap {
     allocated: bool,
     /// Running total of [`Heap::recount`], updated at every capacity or payload change.
     accounted: usize,
-    /// Bytes charged by the owner for memory outside the arenas, such as compiled code.
+    /// Bytes charged by the owner for memory outside the arenas, including
+    /// compiled code and retained RegExp matcher payloads.
     external: usize,
 }
 
