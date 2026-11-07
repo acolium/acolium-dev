@@ -1495,6 +1495,32 @@ impl Heap {
         Ok(())
     }
 
+    /// Initializes a fresh built-in function using the shared two-property
+    /// (`length`, `name`) shape created by the first native during bootstrap.
+    /// A single exact two-slot reservation replaces repeated shape-transition
+    /// lookups; later user properties still go through add_property_with.
+    pub(crate) fn initialize_builtin_function(
+        &mut self,
+        handle: ObjRef,
+        shape: u32,
+        length: Value,
+        name: Value,
+    ) -> HeapResult<()> {
+        let record = *self.object(handle)?;
+        if !matches!(record.kind, Kind::Native(_))
+            || record.shape != ROOT_SHAPE
+            || record.slot_cap != 0
+            || self.shapes.get(shape as usize).map_or(true, |node| node.count != 2)
+        {
+            return Err(Fault::Internal("invalid native bootstrap layout"));
+        }
+        self.ensure_slot_capacity(handle, 2)?;
+        self.set_slot_value(handle, 0, length)?;
+        self.set_slot_value(handle, 1, name)?;
+        self.object_mut(handle)?.shape = shape;
+        Ok(())
+    }
+
     /// Adds a new own property. The caller has established that `key` is not present.
     /// Returns the previous shape and the slot, for inline-cache updates.
     pub fn add_property(
@@ -2739,6 +2765,32 @@ mod tests {
         assert_eq!(heap.get_own(native, names::LENGTH).expect("length"), Some(Value::number(1.0)));
         assert_eq!(heap.get_own(native, names::NAME).expect("name"), Some(Value::number(2.0)));
         assert_eq!(heap.get_own(native, extra).expect("extra"), Some(Value::number(3.0)));
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn builtin_function_shape_can_be_shared_without_repeated_transitions() {
+        let mut heap = Heap::new(1 << 20);
+        let first = heap.alloc_object(Value::NULL, Kind::Native(1)).expect("first");
+        heap.add_property_with(first, names::LENGTH, Value::number(1.0), ATTR_CONFIGURABLE)
+            .expect("length");
+        heap.add_property_with(first, names::NAME, Value::number(2.0), ATTR_CONFIGURABLE)
+            .expect("name");
+        let shape = heap.object(first).expect("shape").shape;
+
+        let next = heap.alloc_object(Value::NULL, Kind::Native(2)).expect("second");
+        heap.initialize_builtin_function(next, shape, Value::number(3.0), Value::number(4.0))
+            .expect("shared shape");
+        assert_eq!(heap.object(next).expect("second").shape, shape);
+        assert_eq!(heap.object(next).expect("second").slot_cap, 2);
+        assert_eq!(heap.get_own(next, names::LENGTH).expect("length"), Some(Value::number(3.0)));
+        assert_eq!(heap.get_own(next, names::NAME).expect("name"), Some(Value::number(4.0)));
+        assert_eq!(heap.get_own(first, names::LENGTH).expect("original"), Some(Value::number(1.0)));
+
+        let extra = heap.intern_str("extra").expect("atom");
+        heap.add_property_with(next, extra, Value::number(5.0), ATTR_DEFAULT)
+            .expect("extend second");
+        assert_eq!(heap.get_own(next, extra).expect("extra"), Some(Value::number(5.0)));
         assert_eq!(heap.accounted, heap.recount());
     }
 

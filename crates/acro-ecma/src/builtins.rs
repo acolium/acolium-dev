@@ -1649,6 +1649,9 @@ pub(crate) fn native_length(native: Native) -> u8 {
 struct Builder<'h> {
     heap: &'h mut Heap,
     function_proto: ObjRef,
+    /// Every standard built-in function starts with the same descriptor
+    /// layout; bootstrap the shape once and reuse it for subsequent natives.
+    native_shape: Option<u32>,
     /// Immutable primitive strings can be shared across built-in function
     /// `name` properties. A fixed small cache avoids a per-realm hash table.
     frequent_names: [Value; 16],
@@ -1781,18 +1784,23 @@ impl Builder<'_> {
         name: &str,
         length: u8,
     ) -> Result<(), Fault> {
+        let name = self.string(name)?;
+        let length = Value::number(f64::from(length));
+        if let Some(shape) = self.native_shape {
+            return self.heap.initialize_builtin_function(function, shape, length, name);
+        }
         // Every native function uses the reserved atoms. Re-interning the
         // literal names hundreds of times during each realm bootstrap builds
         // temporary UTF-16 strings and performs redundant hash lookups.
         self.heap.add_property_with(
             function,
             names::LENGTH,
-            Value::number(f64::from(length)),
+            length,
             ATTR_CONFIGURABLE,
         )?;
-        let name = self.string(name)?;
         self.heap
             .add_property_with(function, names::NAME, name, ATTR_CONFIGURABLE)?;
+        self.native_shape = Some(self.heap.object(function)?.shape);
         Ok(())
     }
 
@@ -1858,6 +1866,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     let mut b = Builder {
         heap,
         function_proto,
+        native_shape: None,
         frequent_names: [Value::UNDEFINED; 16],
     };
     // Array.prototype is itself an array exotic object with length zero.
