@@ -1,5 +1,48 @@
 # Next Agent Plan
 
+## PR #19 async-generator completion / OOM follow-up — 2026-11-07 (latest)
+
+### Scope, branch, and stop condition
+
+- Branch: `acro-ecma/engine-2026-11`, existing PR #19; no new PR or workflow changes.
+- Code commit: [9dad705f53499f4048a154fc1137900dfba9f79b](https://github.com/acolium/acolium-dev/commit/9dad705f53499f4048a154fc1137900dfba9f79b).
+- Goal: preserve both the completion outcome and its Promise if iterator-result allocation or Promise-reaction scheduling reports OOM; do not advance the generator twice, reorder FIFO requests, or retain completed request records beyond successful settlement.
+- This pass stops after static/specification review, code commit, and a focused test suite. Rust tooling is absent from the execution environment, so the tests have been added but **not executed**.
+
+### Implemented invariants
+
+1. `async_generator::complete` now publishes a recoverable completion phase into the existing three-element queue record before any fallible allocation. Four internal status numbers distinguish a pending yield, terminal return, rejection, and constructed iterator result. Writing the existing slots allocates no extra queue capacity.
+2. `finish_completion` allocates the iterator-result object while the request remains queued, then stores that result in the same record to root it. It temporarily marks the generator as executing during the fallible Promise resolution (whose `then` lookup may run JS), restores its original state on both success and OOM, and removes the front queue record only after the Promise operation succeeds.
+3. A subsequent `next`, `throw`, or `return` first retries any older staged completion. If the body was suspended it resumes the earliest queued request, and if done it drains remaining requests. Recovery happens before allocating the new call's Promise, avoiding an otherwise unrooted object during a possible GC.
+4. The prior amortized-O(1) dequeue cursor is unchanged; no new production heap fields, per-request arrays, or unbounded caches were introduced. `set_state_raw` avoids redundant completed-frame clearing during Promise resolution. The heap's allocation-failure switch exists only under `cfg(test)`.
+5. The external JS tests exercise a `then` getter which re-enters the generator via `next()` and `return()`. Internal unit tests exercise OOM during iterator-result construction, rejection reaction-job scheduling, completion from a prepared result, and FIFO draining after an OOM/retry.
+
+### Specification readback
+
+ECMA-262's `AsyncGeneratorCompleteStep` conceptually removes the head request before constructing the result and invoking the Promise capability. A real engine adds a fallible allocation boundary that abstract specification steps do not model. Holding the original request in a private staged record is **not directly observable by script**: while a user-defined `then` getter runs, the generator temporarily appears executing, and reentrant requests join the FIFO tail. Read together with `AsyncGeneratorYield`, `AsyncGeneratorDrainQueue`, and Promise resolution's thenable-job scheduling.
+
+- [AsyncGeneratorCompleteStep, ECMA-262 § 27.9.3.5](https://tc39.es/ecma262/multipage/control-abstraction-objects.html#sec-asyncgeneratorcompletestep)
+- [AsyncGeneratorYield, ECMA-262 § 27.9.3.8](https://tc39.es/ecma262/multipage/control-abstraction-objects.html#sec-asyncgeneratoryield)
+- [AsyncGeneratorDrainQueue, ECMA-262 § 27.9.3.10](https://tc39.es/ecma262/multipage/control-abstraction-objects.html#sec-asyncgeneratordrainqueue)
+- [Promise resolution, ECMA-262](https://tc39.es/ecma262/multipage/control-abstraction-objects.html#sec-promise-objects)
+
+### Mandatory validation gates for next agent
+
+1. From a full checked-out repository, run `cargo fmt --all -- --check`, `cargo test -p acro-ecma --lib async_generator::tests`, `cargo test -p acro-ecma --test async_generator_completion_atomicity`, `cargo test -p acro-ecma --test async_generator_backlog`, and `cargo test -p acro-ecma`. Investigate, fix, and commit failures one at a time.
+2. Run repeated tests with small and large `heap_bytes` limits, explicitly invoke `collect_garbage()` after completion, and compare pre/post `heap_stats()` for retained arrays. Include a proxy/accessor `then` getter reentry case and an OOM during the second or later reaction job.
+3. Inspect the Promise settlement implementation's post-enqueue property writes for all-or-nothing behavior; verify no scheduled job is duplicated on recoverable errors.
+4. Benchmark at least 1,400 and 50,000 queued `next()` requests before/after this commit. Separate wall-time, peak managed heap, retained heap, and process RSS. Do not claim speedups without measurements.
+5. Re-read the linked ECMA-262 steps against the final tested implementation and verify FIFO results, Promise state transitions, and reentrant `return()` behavior. Confirm current main integration and PR mergeability before merging.
+
+### Remaining limitations and why work stopped
+
+- This patch prevents loss of the request and its produced result. It cannot promise immediate settlement when the engine has no available memory; a later generator request is the retry trigger. The browser host does not yet proactively schedule retries after a fatal evaluation OOM.
+- If a user-defined `then` getter performs external side effects and a later allocation fails, retrying Promise resolution can execute the getter again. Fully transactional recovery across arbitrary user JavaScript is not achievable with this limited patch; consider a separately reviewed Promise resolution-state design if recoverable OOM must guarantee exactly-once getter side effects.
+- Rust toolchain, compaction/OOM runtime tests, and latency/memory measurements were unavailable or not run here. A subsequent agent should keep these gates explicit instead of treating static review as successful execution.
+
+---
+
+
 ## PR #19 async-generator backlog complexity fix — 2026-11-07
 
 ### Branch and bounded target
