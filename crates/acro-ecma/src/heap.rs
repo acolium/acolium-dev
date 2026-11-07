@@ -647,6 +647,10 @@ pub struct Heap {
     /// Test-only fault injection: fail the collector scratch reservation after this many.
     #[cfg(test)]
     fail_scratch_after: Option<usize>,
+    /// Test-only fault injection for a single object allocation, including iterator
+    /// results and Promise reaction jobs even when arena capacity is spare.
+    #[cfg(test)]
+    fail_next_object_alloc: bool,
     /// Set by allocation paths; lets non-allocating loops skip the threshold check.
     allocated: bool,
     /// Running total of [`Heap::recount`], updated at every capacity or payload change.
@@ -774,6 +778,8 @@ impl Heap {
             collections_skipped: 0,
             #[cfg(test)]
             fail_scratch_after: None,
+            #[cfg(test)]
+            fail_next_object_alloc: false,
             allocated: false,
         };
         heap.accounted = heap.recount();
@@ -786,6 +792,12 @@ impl Heap {
     #[must_use]
     pub fn used_bytes(&self) -> usize {
         self.accounted + self.atoms.bytes + self.external
+    }
+
+    /// Test-only deterministic object-allocation fault for failure-atomicity checks.
+    #[cfg(test)]
+    pub(crate) fn fail_next_object_allocation_for_test(&mut self) {
+        self.fail_next_object_alloc = true;
     }
 
     /// Charges memory the owner keeps outside the arenas, such as compiled code, against the
@@ -1066,6 +1078,10 @@ impl Heap {
     // ------------------------------------------------------------------ objects
 
     pub fn alloc_object(&mut self, proto: Value, kind: Kind) -> HeapResult<ObjRef> {
+        #[cfg(test)]
+        if core::mem::take(&mut self.fail_next_object_alloc) {
+            return Err(Fault::OutOfMemory);
+        }
         self.allocated = true;
         let used = self.used_bytes();
         self.accounted += reserve(&mut self.objects, 1, used, self.limit)?;

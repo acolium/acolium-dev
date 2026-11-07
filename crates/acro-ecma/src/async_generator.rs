@@ -16,9 +16,28 @@ use crate::vm::{ErrorKind, Exn, Frame, Vm, VmResult};
 /// is awaited.
 const AWAITING_RETURN: u32 = 4;
 
+// Private request-record states used only while completing the front request.
+// The body has already advanced by this point. Keep its outcome in the existing
+// record so an allocation failure cannot discard the only copy of that result.
+const COMPLETING_YIELD: u32 = 3;
+const COMPLETING_DONE: u32 = 4;
+const COMPLETING_THROW: u32 = 5;
+const COMPLETING_RESULT: u32 = 6;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RequestPhase {
+    Pending,
+    Yield,
+    Done,
+    Throw,
+    Result,
+}
+
 /// A queued request: the kind of call, its argument, and the promise of the call's result.
 struct Request {
+    record: ObjRef,
     kind: Resume,
+    phase: RequestPhase,
     value: Value,
     promise: ObjRef,
 }
@@ -57,6 +76,13 @@ fn set_state(vm: &mut Vm, generator: ObjRef, state: u32) -> VmResult<()> {
     if state == DONE {
         vm.clear_finished_generator_frame(generator)?;
     }
+    set_state_raw(vm, generator, state)
+}
+
+/// A temporary state transition that never changes the generator-frame lifetime.
+/// Completion uses this to guard user-defined `then` getters and restore the
+/// original state without repeatedly clearing a finished frame for each drain.
+fn set_state_raw(vm: &mut Vm, generator: ObjRef, state: u32) -> VmResult<()> {
     let object = vm.heap.object_mut(generator)?;
     let Kind::AsyncGenerator { head, .. } = object.kind else {
         return Err(Exn::Internal("async generator kind"));
@@ -127,23 +153,44 @@ fn front(vm: &mut Vm, generator: ObjRef) -> VmResult<Option<Request>> {
         .element(&queue_record, head)?
         .and_then(|value| value.as_object())
         .ok_or(Exn::Internal("async generator request"))?;
-    let record = *vm.heap.object(record)?;
+    let record_data = *vm.heap.object(record)?;
     let kind = vm
         .heap
-        .element(&record, 0)?
+        .element(&record_data, 0)?
         .and_then(|value| value.as_number())
         .unwrap_or(0.0);
-    let value = vm.heap.element(&record, 1)?.unwrap_or(Value::UNDEFINED);
+    let phase = match kind as u32 {
+        COMPLETING_YIELD => RequestPhase::Yield,
+        COMPLETING_DONE => RequestPhase::Done,
+        COMPLETING_THROW => RequestPhase::Throw,
+        COMPLETING_RESULT => RequestPhase::Result,
+        _ => RequestPhase::Pending,
+    };
+    let value = vm.heap.element(&record_data, 1)?.unwrap_or(Value::UNDEFINED);
     let promise = vm
         .heap
-        .element(&record, 2)?
+        .element(&record_data, 2)?
         .and_then(|value| value.as_object())
         .ok_or(Exn::Internal("async generator request"))?;
     Ok(Some(Request {
+        record,
         kind: kind_of(kind),
+        phase,
         value,
         promise,
     }))
+}
+
+/// Updates two existing elements; neither write grows the array. Store the
+/// outcome first, then publish the phase so a failure cannot expose a new phase
+/// with an old value. The request remains rooted in the queue throughout.
+fn stage_completion(vm: &mut Vm, request: &Request, phase: u32, value: Value) -> VmResult<()> {
+    if !vm.heap.set_element(request.record, 1, value)?
+        || !vm.heap.set_element(request.record, 0, Value::number(f64::from(phase)))?
+    {
+        return Err(Exn::Internal("async generator request stage"));
+    }
+    Ok(())
 }
 
 /// Removes a request in O(1). Periodically rebase only the unread suffix,
@@ -177,20 +224,77 @@ fn dequeue(vm: &mut Vm, generator: ObjRef) -> VmResult<()> {
     }
 }
 
-/// AsyncGeneratorCompleteStep: completes the front request. A normal outcome resolves its promise
-/// with an iterator result, and a throw rejects it.
+/// Finishes a staged request. A failed allocation or Promise settlement leaves
+/// both the promise and the recorded outcome in the queue for a later retry.
+/// While Promise resolution reads `then` (which can run arbitrary script), the
+/// generator must appear to be executing, so reentrant requests enqueue instead
+/// of resuming past the request whose settlement is still in progress.
+fn finish_completion(vm: &mut Vm, generator: ObjRef) -> VmResult<()> {
+    let request = front(vm, generator)?
+        .ok_or(Exn::Internal("async generator completion without request"))?;
+    let settlement = match request.phase {
+        RequestPhase::Yield | RequestPhase::Done => {
+            let result = iter_result(vm, request.value, request.phase == RequestPhase::Done)?;
+            stage_completion(vm, &request, COMPLETING_RESULT, result)?;
+            Ok(result)
+        }
+        RequestPhase::Result => Ok(request.value),
+        RequestPhase::Throw => Err(request.value),
+        RequestPhase::Pending => return Err(Exn::Internal("async generator request not staged")),
+    };
+    let state = state_of(vm, generator)?;
+    set_state_raw(vm, generator, RUNNING)?;
+    let settled = match settlement {
+        Ok(result) => vm.resolve_promise(request.promise, result),
+        Err(reason) => vm.settle_promise(request.promise, REJECTED, reason),
+    };
+    // Restore even on OOM. Any nested next()/throw()/return() was queued while
+    // the state was RUNNING; no nested body execution or queue drain occurred.
+    set_state_raw(vm, generator, state)?;
+    settled?;
+    dequeue(vm, generator)
+}
+
+/// AsyncGeneratorCompleteStep. Stage the outcome before any potentially
+/// failing iterator-result allocation or Promise work; dequeue only on success.
 fn complete(vm: &mut Vm, generator: ObjRef, outcome: Result<(Value, bool), Value>) -> VmResult<()> {
     let Some(request) = front(vm, generator)? else {
         return Ok(());
     };
-    dequeue(vm, generator)?;
-    match outcome {
-        Ok((value, done)) => {
-            let result = iter_result(vm, value, done)?;
-            vm.resolve_promise(request.promise, result)
-        }
-        Err(reason) => vm.settle_promise(request.promise, REJECTED, reason),
+    if request.phase != RequestPhase::Pending {
+        return Err(Exn::Internal("async generator request completed twice"));
     }
+    let (phase, value) = match outcome {
+        Ok((value, false)) => (COMPLETING_YIELD, value),
+        Ok((value, true)) => (COMPLETING_DONE, value),
+        Err(reason) => (COMPLETING_THROW, reason),
+    };
+    stage_completion(vm, &request, phase, value)?;
+    finish_completion(vm, generator)
+}
+
+/// If an earlier evaluation ran out of memory during completion, first retry
+/// that already-produced outcome. It would be incorrect to resume the body for
+/// a newer request while an older request still owns the suspended yield.
+fn recover_completion(vm: &mut Vm, generator: ObjRef) -> VmResult<()> {
+    let state = state_of(vm, generator)?;
+    if state == RUNNING {
+        return Ok(());
+    }
+    if !front(vm, generator)?.is_some_and(|request| request.phase != RequestPhase::Pending) {
+        return Ok(());
+    }
+    finish_completion(vm, generator)?;
+    match state_of(vm, generator)? {
+        SUSPENDED => {
+            if let Some(request) = front(vm, generator)? {
+                resume(vm, generator, request.kind, request.value)?;
+            }
+        }
+        DONE => drain(vm, generator)?,
+        _ => {}
+    }
+    Ok(())
 }
 
 /// AsyncGeneratorDrainQueue: a finished generator completes the requests that are left. A queued
@@ -310,9 +414,16 @@ pub(crate) fn create(vm: &mut Vm, frame: Frame, frame_size: usize) -> VmResult<V
 /// AsyncGenerator.prototype.next, throw and return. The call queues its request and returns the
 /// request's promise. An idle generator resumes its body for the request at once.
 pub(crate) fn request(vm: &mut Vm, this: Value, kind: Resume, value: Value) -> VmResult<Value> {
+    let generator = this.as_object().filter(|&object| is_async_generator(vm, object));
+    // Retry any previously failed completion *before* allocating this call's
+    // Promise. A Promise kept only in a Rust local would otherwise be an
+    // unrooted object if recovery triggers a compacting collection.
+    if let Some(generator) = generator {
+        recover_completion(vm, generator)?;
+    }
     let promise = vm.new_promise(vm.realm.promise_proto)?;
-    let generator = match this.as_object() {
-        Some(object) if is_async_generator(vm, object) => object,
+    let generator = match generator {
+        Some(object) => object,
         _ => {
             let error = vm.throw_error(ErrorKind::Type, "not an async generator object");
             let reason = vm.thrown_value(error)?;
@@ -640,4 +751,162 @@ fn from_sync_step(
 pub(crate) fn from_sync_unwrap(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let done = arg(args, 0) == Value::TRUE;
     iter_result(vm, arg(args, 1), done)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::promise::{FULFILLED, PENDING};
+    use crate::vm::VmLimits;
+
+    const TEST_LIMIT: usize = 16 * 1024 * 1024;
+
+    fn setup() -> (Vm, ObjRef, ObjRef) {
+        let mut heap = Heap::new(TEST_LIMIT);
+        let realm = crate::builtins::create_realm(&mut heap).expect("realm");
+        let mut vm = Vm::new(
+            heap,
+            realm,
+            VmLimits {
+                max_stack_values: 1024,
+                max_frames: 16,
+                max_native_depth: 16,
+                tick_budget: 1_000_000,
+                source_bytes: 1024,
+            },
+        );
+        let generator = vm
+            .heap
+            .alloc_object(
+                Value::object(vm.realm.async_generator_proto),
+                Kind::AsyncGenerator {
+                    state: SUSPENDED,
+                    head: 0,
+                },
+            )
+            .expect("generator");
+        let queue = new_array(&mut vm).expect("queue");
+        vm.heap
+            .add_property_with(
+                generator,
+                names::ASYNC_GENERATOR_QUEUE,
+                Value::object(queue),
+                ATTR_WRITABLE,
+            )
+            .expect("private queue");
+        let frame_record = new_array(&mut vm).expect("frame record");
+        vm.heap
+            .add_property_with(
+                generator,
+                names::GENERATOR_RECORD,
+                Value::object(frame_record),
+                ATTR_WRITABLE,
+            )
+            .expect("private frame");
+        let promise = vm.new_promise(vm.realm.promise_proto).expect("promise");
+        enqueue(&mut vm, generator, Resume::Next, Value::UNDEFINED, promise)
+            .expect("queued request");
+        (vm, generator, promise)
+    }
+
+    fn assert_promise_state(vm: &Vm, promise: ObjRef, expected: u32) {
+        assert!(matches!(
+            vm.heap.object(promise).expect("promise object").kind,
+            Kind::Promise { state } if state == expected
+        ));
+    }
+
+    #[test]
+    fn iterator_result_oom_keeps_original_yield_for_retry() {
+        let (mut vm, generator, promise) = setup();
+        vm.heap.fail_next_object_allocation_for_test();
+        assert_eq!(
+            complete(&mut vm, generator, Ok((Value::number(17.0), false))),
+            Err(Exn::OutOfMemory)
+        );
+        let request = front(&mut vm, generator).expect("front").expect("retained");
+        assert!(request.phase == RequestPhase::Yield);
+        assert_eq!(request.value, Value::number(17.0));
+        assert_promise_state(&vm, promise, PENDING);
+        recover_completion(&mut vm, generator).expect("retry");
+        assert!(front(&mut vm, generator).expect("empty").is_none());
+        assert_promise_state(&vm, promise, FULFILLED);
+    }
+
+    #[test]
+    fn promise_reaction_oom_preserves_request_and_reactions() {
+        let (mut vm, generator, promise) = setup();
+        vm.perform_then(
+            promise,
+            Value::UNDEFINED,
+            Value::UNDEFINED,
+            Value::UNDEFINED,
+        )
+        .expect("register reaction");
+        let queued_before = Heap::element_len(vm.heap.object(vm.realm.job_queue).expect("jobs"));
+        vm.heap.fail_next_object_allocation_for_test();
+        assert_eq!(
+            complete(&mut vm, generator, Err(Value::number(42.0))),
+            Err(Exn::OutOfMemory)
+        );
+        let request = front(&mut vm, generator).expect("front").expect("retained");
+        assert!(request.phase == RequestPhase::Throw);
+        assert_eq!(request.value, Value::number(42.0));
+        assert_promise_state(&vm, promise, PENDING);
+        assert_eq!(
+            Heap::element_len(vm.heap.object(vm.realm.job_queue).expect("jobs")),
+            queued_before
+        );
+        recover_completion(&mut vm, generator).expect("retry");
+        assert!(front(&mut vm, generator).expect("empty").is_none());
+        assert_promise_state(&vm, promise, REJECTED);
+        assert_eq!(
+            Heap::element_len(vm.heap.object(vm.realm.job_queue).expect("jobs")),
+            queued_before + 1
+        );
+    }
+
+    #[test]
+    fn prepared_iterator_result_survives_promise_settlement_oom() {
+        let (mut vm, generator, promise) = setup();
+        vm.perform_then(
+            promise,
+            Value::UNDEFINED,
+            Value::UNDEFINED,
+            Value::UNDEFINED,
+        )
+        .expect("register reaction");
+        let result = iter_result(&mut vm, Value::number(9.0), false).expect("result");
+        let request = front(&mut vm, generator).expect("front").expect("request");
+        stage_completion(&mut vm, &request, COMPLETING_RESULT, result).expect("prepared");
+        vm.heap.fail_next_object_allocation_for_test();
+        assert_eq!(finish_completion(&mut vm, generator), Err(Exn::OutOfMemory));
+        let retained = front(&mut vm, generator).expect("front").expect("retained");
+        assert!(retained.phase == RequestPhase::Result);
+        assert_eq!(retained.value, result);
+        assert_promise_state(&vm, promise, PENDING);
+        recover_completion(&mut vm, generator).expect("retry");
+        assert!(front(&mut vm, generator).expect("empty").is_none());
+        assert_promise_state(&vm, promise, FULFILLED);
+    }
+
+    #[test]
+    fn retry_finished_result_drains_queued_requests_in_fifo_order() {
+        let (mut vm, generator, first) = setup();
+        let second = vm.new_promise(vm.realm.promise_proto).expect("second promise");
+        enqueue(&mut vm, generator, Resume::Next, Value::UNDEFINED, second)
+            .expect("second request");
+        set_state(&mut vm, generator, DONE).expect("body finished");
+        vm.heap.fail_next_object_allocation_for_test();
+        assert_eq!(
+            complete(&mut vm, generator, Ok((Value::number(23.0), true))),
+            Err(Exn::OutOfMemory)
+        );
+        assert_promise_state(&vm, first, PENDING);
+        assert_promise_state(&vm, second, PENDING);
+        recover_completion(&mut vm, generator).expect("drain after retry");
+        assert!(front(&mut vm, generator).expect("empty").is_none());
+        assert_promise_state(&vm, first, FULFILLED);
+        assert_promise_state(&vm, second, FULFILLED);
+    }
 }
