@@ -22,7 +22,7 @@ fn unobserved_pending_promises_do_not_retain_empty_reaction_arrays() {
 }
 
 #[test]
-fn settled_promises_without_reactions_do_not_retain_empty_reaction_arrays() {
+fn settled_promises_without_reactions_preserve_behavior_and_bounded_retention() {
     let mut runtime = Runtime::new(Limits::default()).expect("runtime");
     runtime.eval("globalThis.done = []").expect("array");
     runtime.collect_garbage();

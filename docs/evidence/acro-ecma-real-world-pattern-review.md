@@ -32,9 +32,10 @@ short numeric loops alone says little about their memory and latency needs.
 ### Lazy Promise reactions
 
 Previously `new_promise` unconditionally created two empty array objects for
-the fulfill and reject reaction lists. An unobserved pending or already-settled
-Promise therefore retained three objects instead of one after collection,
-before including its result object. The new internal `undefined` sentinel
+the fulfill and reject reaction lists. An unobserved **pending** Promise
+therefore retained three objects instead of one after collection; a Promise
+settled without handlers already released those arrays, but still incurred
+their two temporary allocations. The new internal `undefined` sentinel
 represents an empty list. `perform_then` allocates a list when a pending
 Promise first registers reactions; settlement visits zero reactions without
 allocating a list, and releases any lists that were actually created.

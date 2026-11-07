@@ -23,9 +23,8 @@ enum Outcome {
 }
 
 impl Vm {
-    /// A pending promise with no reactions. Most Promise.resolve/reject and async return values
-    /// are never observed with `.then`; allocating two empty arrays for each would make their
-    /// retained heap footprint three objects rather than one.
+    /// A pending promise with no reactions. Unobserved pending promises would otherwise retain
+    /// two empty arrays, while immediately settled promises would allocate and discard them.
     pub(crate) fn new_promise(&mut self, proto: ObjRef) -> VmResult<ObjRef> {
         let promise = self
             .heap
