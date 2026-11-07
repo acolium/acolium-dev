@@ -490,9 +490,7 @@ pub(crate) fn fuse_load_store(instrs: &mut [Instr]) {
     }
 }
 
-/// Compiled function, owned by the runtime for its lifetime. Its heap constants live in the
-/// VM's constant table, where the collector can rewrite them while the code is running.
-/// Computed once at code registration for the most frequent script-call entry.
+/// Cached call-frame setup category, computed once when the Code is installed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum FrameEntry {
@@ -505,6 +503,8 @@ pub enum FrameEntry {
     Sloppy,
 }
 
+/// Compiled function, owned by the runtime for its lifetime. Its heap constants live in the
+/// VM's constant table, where the collector can rewrite them while the code is running.
 pub struct Code {
     /// Immutable after compilation: dynamic arithmetic guards live in the dispatcher.
     pub instrs: Box<[Instr]>,
