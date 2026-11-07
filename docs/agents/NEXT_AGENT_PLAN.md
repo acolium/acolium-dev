@@ -1,5 +1,28 @@
 # Next Agent Plan
 
+## PR #19 v3 follow-up: slot-arena reuse and wide source sweep — 2026-11-07 (newest)
+
+**Current scope and intent:** Continue [PR #19](https://github.com/acolium/acolium-dev/pull/19) on `acro-ecma/engine-2026-11`, preserving existing history, open PR, PR #20 and QuickJS-NG production selection. The user requested a single autonomous static pass with no further routine benchmark/test handoff.
+
+### Supplied v3 evidence (not causal proof)
+
+The new attachment `acro-parity-after-isnan-bootstrap_v3.html` reports **179/179 selected PASS**, with **167 of 170 short differential cases below QuickJS-NG parity** and median QuickJS/Acro ratio **0.82×** (v2: 0.79×). Median paired setup is **0.100 ms Acro / 0.083 ms QuickJS** (v2: 0.105 / 0.083 ms). The separate opt-in Acro startup phases have a realm/bootstrap median **0.0960 ms** (v2: 0.1008 ms), parse **0.0061 ms**, compile **0.00245 ms**, and dispatch **0.0015 ms** on the selected differential cases. Workload ratios: fib_recursive **0.64×** (v2: 0.61×), closures **0.85×** (v2: 0.76×), loop_arithmetic **0.99×**, array_push_sum **0.93×**, regexp_churn **0.77×**, property_access **1.18×**, constructor_objects **1.25×**, string_build **1.82×**, closure_one_shot **1.09×**. Different benchmark runs vary, and the HTML does not establish a code-commit fingerprint; do **not** assign numerical wins causally to an individual source edit or infer full conformance.
+
+### Additional source commits and proof boundaries
+
+1. **`23f6b0ddfdc8f363fa2fc4bf62ddaee63c391b80`** (`heap.rs`) — `ensure_slot_capacity` now grows an object's property slot run *in place* when the run already owns the tail of the append-only slot arena. As with the preexisting dense-element tail optimization, every reference is an offset, so the Vec allocation may move without exposing an invalid pointer. Only the additional `new_cap - old_cap` cells are reserved and charged; old property values remain at the same offsets, eliminating a redundant copy and superseded arena run. Interleaved objects still take the previous copy path. Capacity doubling uses `saturating_mul`, and resulting ends are checked against the `u32` slot address limit before mutation. Two regressions cover tail growth, interleaved non-tail growth, independent values, completed GC and exact arena recount.
+2. **`76a2b89ec78f5744f9907db3fe4685ec0b025dd7`** (`heap.rs`) — common lexical-environment/element slab reservations skip the allocation helper when already-charged Vec capacity suffices, while out-of-range `u32` ends reject before reserving. Heap-string metadata also skips a no-op reservation when table capacity is available, but still charges every string payload against the configured limit before publication. Growth, accounting, OOM handling and observable values remain on the same paths.
+
+**Readback and verification:** Fetched `heap.rs` at the second exact commit SHA; it matched the intended replacement byte-for-byte. The cloud workspace has no `cargo`, `rustc` or `rustfmt`; no compiled execution or post-commit benchmark is claimed. The source edits are semantically bounded but not dynamically validated. Keep full Test262, browser-host integration, injected OOM, sanitizer, representative framework cases and independent peak RSS as hard readiness gates.
+
+### Expanded static review, remaining performance work and why stopped
+
+- Fetched and mechanically scanned **37 non-generated `acro-ecma/src` Rust modules**, excluding the two static generated Unicode data tables. Also inspected the relevant heap, VM, compiler, built-in, RegExp and JSON code around reported matches. This is broad **pattern-oriented static coverage**, not a formal proof of every engine algorithm.
+- `json.rs` uses linear `Serializer::stack.contains` cycle checks at each nesting level (potential quadratic behavior on deeply nested acyclic objects) and `keys.contains` while deduplicating a long stringify replacer property list. `builtins.rs::copy_data_properties` tests each own key against a linear excluded-key list. These remain candidate adversarial input costs. Adding hash/sort scratch state could increase uncharged native allocation, alter exception timing or interact with JS callback/GC forwarding. No unconditional mutation was made without a bounded design and conformance proof. Prior large-string RegExp `v` set improvements remain in place.
+- Structural speed gap persists: 167/170 short cases slower than QuickJS-NG; recursion and closure workloads trail; full realm initialization still dominates startup. Profile exclusive phases and safe stack/object lifecycle paths in an autonomous Rust-equipped environment before considering calling-convention, direct-JIT, lazy-realm or prototype sharing changes. Do not burden the user with repeated test commands.
+- **Stop reason:** The verified static slot/arena opportunities were committed in sequence. Remaining candidates require a testable native-memory and JS-observability contract; further speculative changes could undo conformance, robustness or memory efficiency. Continue from this handover when build/CI execution is available; do not merge or declare QuickJS-NG replacement readiness.
+
+
 ## PR #19 bounded follow-up: v2 benchmark and static hot-path reductions — 2026-11-07 (newest)
 
 **Branch and instruction:** Continue the existing PR #19 on `acro-ecma/engine-2026-11`. The user requests a single uninterrupted static review and does **not** want another routine test-command handoff. Preserve prior commits, PR #20, the shipped QuickJS-NG runtime, and the existing PR; never create a new PR or merge on this basis.

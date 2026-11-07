@@ -1,5 +1,14 @@
 # `acro-ecma` engine evidence
 
+## 2026-11-07 v3 selected baseline and static property-arena reductions
+
+The latest supplied `acro-parity-after-isnan-bootstrap_v3.html` shows **179/179 selected PASS**, **167/170** short differential cases slower than QuickJS-NG, a **0.82×** short-case median ratio (previous v2: **0.79×**), and paired startup/setup medians **0.100 ms Acro / 0.083 ms QuickJS** (v2: 0.105 / 0.083 ms). The separately instrumented realm/bootstrap median was **0.0960 ms** (v2: 0.1008 ms). The workload ratios were fib_recursive **0.64×**, closures **0.85×**, RegExp churn **0.77×**, property access **1.18×** and constructors **1.25×**. Report-to-report variance and absent commit fingerprints prohibit causal attribution; neither report establishes replacement readiness.
+
+Additional static fixes committed *after* report intake: `23f6b0d` extends a property slot run in place when it already occupies the heap slot arena tail, avoiding a copied/abandoned run while preserving offset references, capacity charges and interleaved-object semantics; `76a2b89` skips redundant native reservation checks for already-capacious environment/element slabs and heap-string tables, with checked `u32` slab ends and unchanged payload charging. Added heap tests cover tail/interleaved property growth, retained values, GC and accounting. GitHub readback of the final code file matched exactly; the changes are **not compiled or performance-tested here**.
+
+A sweep fetched and keyword-scanned 37 non-generated engine Rust source files. Relevant unresolved superlinear candidates include JSON.stringify deep-stack cycle checks and replacer deduplication, plus object-rest key exclusion against large lists. Those need explicit scratch memory/OOM and GC-callback safety proofs before replacing linear scans with indexes. Full Test262, browser/host integration, adverse OOM, independent RSS, repeated workloads and other release gates remain open; the active production engine stays QuickJS-NG.
+
+
 ## 2026-11-07 v2 benchmark and subsequent static call/heap/compiler changes (not remeasured)
 
 The uploaded `acro-parity-after-isnan-bootstrap_v2.html` reports **179/179 selected parity rows PASS**, a **0.79×** median QuickJS/Acro ratio across 170 short differential cases (167 below 1.0×), and **0.105 ms** paired Acro setup versus **0.083 ms** QuickJS. Separately instrumented Acro startup was **0.0030 ms heap**, **0.1008 ms realm**, **0.0003 ms VM**. Recursive Fibonacci was **0.61×**, closures **0.76×**, RegExp churn **0.76×**. The preceding non-v2 report's short-case median was **0.76×**, with **0.110 ms** paired Acro setup, but cross-report timing variation must not be assigned causally to a specific change. These figures predate the following edits.
