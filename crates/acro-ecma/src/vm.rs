@@ -328,6 +328,9 @@ pub struct Vm {
     pub(crate) next_object_hash: u32,
     /// The next job to run in `Realm::job_queue`.
     pub(crate) job_head: u32,
+    /// HTML microtask checkpoints are non-reentrant. Keep the active job
+    /// rooted throughout its callback, even across host re-entry.
+    pub(crate) job_drain_active: bool,
     pub limits: VmLimits,
     ticks_left: u64,
     budget_left: u64,
@@ -540,6 +543,7 @@ impl Vm {
             resuming_return: false,
             next_object_hash: 0,
             job_head: 0,
+            job_drain_active: false,
             limits,
             // Refill on the first tick so every issued tick is debited once.
             ticks_left: 0,
@@ -3231,3 +3235,4 @@ mod tests {
         );
     }
 }
+

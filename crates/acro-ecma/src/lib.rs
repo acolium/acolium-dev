@@ -248,7 +248,11 @@ impl Runtime {
             self.vm.exception = self.vm.pending_completion;
             self.vm.pending_completion = Value::UNDEFINED;
         }
-        self.vm.clear_kept_objects();
+        // An embedded host may re-enter a Runtime API from a callback. Its
+        // nested checkpoint does not end the outer agent checkpoint.
+        if !self.vm.job_drain_active {
+            self.vm.clear_kept_objects();
+        }
         if let Some(error) = error {
             return Err(self.execution_error(error));
         }
@@ -311,7 +315,9 @@ impl Runtime {
         // The standalone runtime owns one synchronous evaluation/checkpoint.
         // Do not clear these roots inside collect_garbage(): microtasks may GC
         // after a successful deref but before the checkpoint finishes.
-        self.vm.clear_kept_objects();
+        if !self.vm.job_drain_active {
+            self.vm.clear_kept_objects();
+        }
         match result {
             Ok(value) => self.completion(value),
             Err(Exn::Thrown) => {
@@ -566,3 +572,4 @@ fn run_global_script(vm: &mut Vm, body: Vec<ast::Stmt>) -> VmResult<Value> {
     })?;
     vm.run_script(script)
 }
+

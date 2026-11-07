@@ -185,7 +185,22 @@ impl Vm {
             let derived = self.array_entry(reaction, 1)?;
             self.enqueue_job(kind, handler, value, derived)?;
         }
-        self.set_named_with(Value::object(promise), atom, Value::UNDEFINED, None)?;
+        // Both alternatives become permanently unreachable after settlement.
+        // Keeping the unchosen reaction list would retain every losing handler
+        // and its captured lexical environment for as long as the settled
+        // Promise remains live (often the entire page session).
+        self.set_named_with(
+            Value::object(promise),
+            names::PROMISE_FULFILL,
+            Value::UNDEFINED,
+            None,
+        )?;
+        self.set_named_with(
+            Value::object(promise),
+            names::PROMISE_REJECT,
+            Value::UNDEFINED,
+            None,
+        )?;
         self.heap.object_mut(promise)?.kind = Kind::Promise { state };
         self.set_named_with(Value::object(promise), names::PROMISE_RESULT, value, None)?;
         Ok(())
@@ -250,6 +265,18 @@ impl Vm {
 
     /// Runs queued jobs in order until none remain, including the jobs they queue.
     pub fn run_jobs(&mut self) -> VmResult<()> {
+        // A nested checkpoint could otherwise remove and unroot the running
+        // callback while it is still on the Rust/JavaScript execution stack.
+        if self.job_drain_active {
+            return Ok(());
+        }
+        self.job_drain_active = true;
+        let result = self.drain_jobs();
+        self.job_drain_active = false;
+        result
+    }
+
+    fn drain_jobs(&mut self) -> VmResult<()> {
         loop {
             let queue = self.realm.job_queue;
             let length = self.array_length(queue)?;
@@ -260,12 +287,39 @@ impl Vm {
                 }
                 return Ok(());
             }
+            let index = self.job_head;
             let job = self
-                .array_entry(queue, self.job_head)?
+                .array_entry(queue, index)?
                 .as_object()
                 .ok_or(Exn::Internal("promise job"))?;
             self.job_head += 1;
-            self.run_job(job)?;
+            // Keep the current job rooted in the queue throughout its call:
+            // native/JS callbacks can trigger a compacting collection. Once
+            // it finishes, immediately release its handler, argument and
+            // derived promise, including on a job error. Otherwise every
+            // executed closure remains strongly retained until the *entire*
+            // (possibly very long) microtask queue finally empties.
+            let result = self.run_job(job);
+            let queue = self.realm.job_queue;
+            if !self.heap.set_element(queue, index, Value::UNDEFINED)? {
+                return Err(Exn::Internal("executed promise job slot"));
+            }
+            result?;
+
+            // A chain which adds one job for every completed job would make
+            // the array length grow with total jobs ever executed. Rebase its
+            // private unread suffix only after consuming at least half (and
+            // at least 1,024 jobs). Total suffix-copy work is amortized linear.
+            let queue = self.realm.job_queue;
+            let length = self.array_length(queue)?;
+            if self.job_head >= 1024
+                && self.job_head < length
+                && self.job_head >= length / 2
+            {
+                self.charge_native_work(u64::from(length - self.job_head))?;
+                self.heap.discard_element_prefix(queue, self.job_head)?;
+                self.job_head = 0;
+            }
         }
     }
 
@@ -849,3 +903,4 @@ pub(crate) fn try_call(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Val
     }
     Ok(capability.promise)
 }
+

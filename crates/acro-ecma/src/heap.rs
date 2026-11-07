@@ -1765,6 +1765,31 @@ impl Heap {
         Ok(())
     }
 
+    /// Discard an internal array's already-consumed prefix without allocating.
+    /// Moving the unread suffix in place avoids holding an ever-growing dense
+    /// run when a long Promise microtask chain keeps appending one more job.
+    /// The caller must ensure no script can observe the private queue indices.
+    pub(crate) fn discard_element_prefix(
+        &mut self,
+        handle: ObjRef,
+        count: u32,
+    ) -> HeapResult<()> {
+        let object = *self.object(handle)?;
+        if count > object.elem_len {
+            return Err(Fault::Internal("element prefix exceeds length"));
+        }
+        let start = object.elems as usize;
+        let end = start
+            .checked_add(object.elem_len as usize)
+            .ok_or(Fault::Internal("element run overflow"))?;
+        if end > self.elems.len() {
+            return Err(Fault::Internal("element run out of bounds"));
+        }
+        self.elems.copy_within(start + count as usize..end, start);
+        self.object_mut(handle)?.elem_len -= count;
+        Ok(())
+    }
+
     // ------------------------------------------------------------------ collection
 
     /// Reserves `additional` items of collector scratch without aborting on allocation failure.
@@ -3094,3 +3119,4 @@ mod tests {
         assert!(heap.used_bytes() <= 64 * 1024);
     }
 }
+
