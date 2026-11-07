@@ -2835,9 +2835,54 @@ impl Vm {
                         tri!(self.push_frame(frame, argc));
                         load_top!();
                     } else {
-                        match tri!(self.invoke(function, window, argc, construct)) {
-                            Some(value) => acc = value,
-                            None => load_top!(),
+                        // Avoid generic native argument copying and dispatch for the common
+                        // single-element Array.prototype.push and zero-argument pop calls.
+                        // The callee has already been evaluated (including getters/Proxy
+                        // traps), so matching the *actual* native function preserves
+                        // monkey-patching and call-order semantics. The packed helpers
+                        // prove prototype, length and dense-storage invariants; any
+                        // failed guard returns to the original invocation path.
+                        let packed_method = if !construct {
+                            function
+                                .as_object()
+                                .and_then(|object| self.heap.object(object).ok())
+                                .and_then(|record| match record.kind {
+                                    Kind::Native(id)
+                                        if id == crate::builtins::Native::ArrayPush as u16
+                                            && argc == 1 =>
+                                    {
+                                        Some(true)
+                                    }
+                                    Kind::Native(id)
+                                        if id == crate::builtins::Native::ArrayPop as u16
+                                            && argc == 0 =>
+                                    {
+                                        Some(false)
+                                    }
+                                    _ => None,
+                                })
+                        } else {
+                            None
+                        };
+                        let packed_result = match packed_method {
+                            Some(push) => {
+                                let receiver = tri!(self.reg(base, args));
+                                if push {
+                                    let value = tri!(self.reg(base, args + 1));
+                                    tri!(self.try_append_packed_array(receiver, &[value]))
+                                } else {
+                                    tri!(self.try_pop_packed_array(receiver))
+                                }
+                            }
+                            None => None,
+                        };
+                        if let Some(value) = packed_result {
+                            acc = value;
+                        } else {
+                            match tri!(self.invoke(function, window, argc, construct)) {
+                                Some(value) => acc = value,
+                                None => load_top!(),
+                            }
                         }
                     }
                 }
