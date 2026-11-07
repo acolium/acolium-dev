@@ -94,8 +94,8 @@ pub mod names {
     pub const TA_LENGTH: Atom = Atom(35);
     /// The home object of a method, which the `super` forms of its body search from.
     pub const HOME_OBJECT: Atom = Atom(36);
-    /// The target a WeakRef holds.
-    pub const WEAK_REF_TARGET: Atom = Atom(37);
+    // Private atom 37 is deliberately unused: WeakRef targets now live in
+    // Kind::WeakRef, and later predefined atom IDs must stay stable.
     /// The flat array of target, held value and token triples a FinalizationRegistry holds.
     pub const REGISTRY_CELLS: Atom = Atom(38);
     /// The buffer a DataView views.

@@ -803,7 +803,10 @@ fn write_footer(out: &mut impl Write, summary: &Summary, opts: &Options, full: b
     } else { "NOT ESTABLISHED" };
     writeln!(
         out,
-        r#"</tbody></table></div><footer><h2>Completed report</h2>
+        // The embedded selector `"#matrix-rows tr"` contains the terminator
+        // of an r#"..."# literal. Use two hashes so the JavaScript is kept
+        // verbatim instead of being parsed as Rust source.
+        r##"</tbody></table></div><footer><h2>Completed report</h2>
 <p><b>Selected cases:</b> {}. <b>Pass:</b> {}. <b>Different:</b> {}.
 <b>Acro failures:</b> {}. <b>Oracle failures:</b> {}.
 <b>Skipped:</b> {}. <b>Unstable:</b> {}.
@@ -833,7 +836,7 @@ function filter(){{
 }}
 let pending; search.addEventListener("input",()=>{{clearTimeout(pending);pending=setTimeout(filter,150)}});
 suite.addEventListener("change",filter);status.addEventListener("change",filter);filter();
-</script></body></html>"#,
+</script></body></html>"##,
         summary.total, summary.pass, summary.mismatch, summary.engine_fail,
         summary.oracle_fail, summary.skipped, summary.unstable, summary.test262_rows,
         summary.test262_source_files, verdict, escape(reason), gate_html,
