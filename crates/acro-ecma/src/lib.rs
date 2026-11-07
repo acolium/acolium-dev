@@ -751,6 +751,26 @@ mod allocation_regressions {
     }
 
     #[test]
+    fn idle_gc_safely_trims_native_stack_high_water_capacity() {
+        let mut runtime = Runtime::new(Limits::default()).expect("realm");
+        runtime.eval("var held = { answer: 42 };").expect("keep reachable state");
+        // Model the high-water mark of a transient deep call chain without
+        // requiring a fragile host stack depth or an expensive recursive test.
+        runtime.vm.stack.try_reserve_exact(128 * 1024).expect("stack reserve");
+        runtime.vm.frames.try_reserve_exact(8 * 1024).expect("frame reserve");
+        let stack_before = runtime.vm.stack.capacity();
+        let frames_before = runtime.vm.frames.capacity();
+        assert!(stack_before > 64 * 1024 && frames_before > 2 * 1024);
+        runtime.collect_garbage();
+        // Vec::shrink_to may retain allocator-specific extra capacity; it
+        // must never grow either buffer or discard any reachable JS state.
+        assert!(runtime.vm.stack.capacity() <= stack_before);
+        assert!(runtime.vm.frames.capacity() <= frames_before);
+        assert_eq!(runtime.eval("held.answer").expect("live object after GC"),
+                   Completion::Number(42.0));
+    }
+
+    #[test]
     fn regexp_last_index_atom_reused_through_cache_churn_and_gc() {
         let mut runtime = Runtime::new(Limits::default()).expect("realm");
         let atom = runtime.vm.regexp_last_index_atom().expect("intern lastIndex");

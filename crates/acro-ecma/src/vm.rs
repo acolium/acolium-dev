@@ -1046,6 +1046,12 @@ impl Vm {
                 self.kept_lookup.insert(target);
             }
             self.reclaim_unused_regexps();
+            // Deep but short-lived recursive calls can leave native vectors
+            // near their peak capacity long after all frames have returned.
+            // Trim only after a successful compacting GC and only when there
+            // is substantial slack, avoiding growth/shrink thrash in normal
+            // call-heavy workloads. Live entries retain their indices.
+            self.trim_slack_native_stacks();
         }
         self.regexp_entries_at_last_collection = self.regexp_entries.len();
         self.live_codes_after_collection = self.codes.len() - self.free_codes.len();
@@ -1055,6 +1061,24 @@ impl Vm {
             self.code_charges(),
             "code charges drifted"
         );
+    }
+
+    /// Reclaim native call-stack high-water storage only at a GC safepoint.
+    /// Values and frames above len are already dead; neither buffer is part of
+    /// the moving heap, so capacity changes cannot invalidate object handles.
+    fn trim_slack_native_stacks(&mut self) {
+        const STACK_THRESHOLD: usize = 64 * 1024;
+        const FRAME_THRESHOLD: usize = 2 * 1024;
+        if self.stack.capacity() > STACK_THRESHOLD
+            && self.stack.len().saturating_mul(8) < self.stack.capacity()
+        {
+            self.stack.shrink_to(self.stack.len().max(2 * 1024));
+        }
+        if self.frames.capacity() > FRAME_THRESHOLD
+            && self.frames.len().saturating_mul(8) < self.frames.capacity()
+        {
+            self.frames.shrink_to(self.frames.len().max(128));
+        }
     }
 
     /// Reclaim native compiled patterns no longer referenced by any live
