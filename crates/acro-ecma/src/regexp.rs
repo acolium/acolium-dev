@@ -2120,18 +2120,28 @@ impl Compiled {
         sticky: bool,
         check: &mut dyn FnMut(u64) -> bool,
     ) -> Result<Option<Captures>, TooComplex> {
-        // Positive fast path only. Even for ^word$ a suffix, sticky offset,
-        // different case, or multiline input can require the full ECMA
-        // matcher; it remains authoritative for all non-exact inputs.
-        if self.fast_anchored_ascii && start == 0 {
+        if self.fast_anchored_ascii {
             if let Node::Seq(nodes) = &self.root {
                 let literal = &nodes[1..nodes.len() - 1];
-                if input.len() == literal.len()
+                let exact = start == 0
+                    && input.len() == literal.len()
                     && input.iter().zip(literal).all(|(&unit, node)| {
                         matches!(node, Node::Char(value) if u32::from(unit) == *value)
-                    })
-                {
-                    if !check(input.len() as u64 + 1) {
+                    });
+                // Without case-folding or multiline anchors this simple
+                // pattern can match *only* the exact whole input. Avoid
+                // constructing Matcher/capture vectors on its common negative
+                // path, while charging native work on both outcomes.
+                if !self.flags.ignore_case && !self.flags.multiline {
+                    if !check(literal.len() as u64 + 1) {
+                        return Err(TooComplex);
+                    }
+                    return Ok(exact.then(|| vec![Some((0, input.len()))]));
+                }
+                // With i/m, an exact match is still always safe, but other
+                // cases (different case or line boundaries) need the matcher.
+                if exact {
+                    if !check(literal.len() as u64 + 1) {
                         return Err(TooComplex);
                     }
                     return Ok(Some(vec![Some((0, input.len()))]));
@@ -2244,21 +2254,29 @@ mod anchored_ascii_fast_path_tests {
 
     #[test]
     fn exact_positive_and_generic_fallback_have_equivalent_results() {
-        let fast = compile(&"^r123$".encode_utf16().collect::<Vec<_>>(), Flags::default())
-            .expect("simple pattern");
-        assert!(fast.fast_anchored_ascii);
-        let generic = compile(&"^(?:r123)$".encode_utf16().collect::<Vec<_>>(), Flags::default())
-            .expect("equivalent generic pattern");
-        assert!(!generic.fast_anchored_ascii);
-        for input in ["r123", "r123\n", "r123x", "xr123", "", "R123", "r12", "r123\r\n"] {
-            let input: Vec<u16> = input.encode_utf16().collect();
-            for start in [0, 1] {
-                for sticky in [false, true] {
-                    assert_eq!(
-                        fast.exec(&input, start, sticky, &mut |_| true),
-                        generic.exec(&input, start, sticky, &mut |_| true),
-                        "input={input:?}, start={start}, sticky={sticky}"
-                    );
+        for flags in [
+            Flags::default(),
+            Flags { ignore_case: true, ..Flags::default() },
+            Flags { multiline: true, ..Flags::default() },
+            Flags { unicode: true, sticky: true, ..Flags::default() },
+            Flags { has_indices: true, global: true, ..Flags::default() },
+        ] {
+            let fast = compile(&"^r123$".encode_utf16().collect::<Vec<_>>(), flags)
+                .expect("simple pattern");
+            assert!(fast.fast_anchored_ascii);
+            let generic = compile(&"^(?:r123)$".encode_utf16().collect::<Vec<_>>(), flags)
+                .expect("equivalent generic pattern");
+            assert!(!generic.fast_anchored_ascii);
+            for input in ["r123", "r123\n", "r123x", "xr123", "", "R123", "r12", "r123\r\n"] {
+                let input: Vec<u16> = input.encode_utf16().collect();
+                for start in [0, 1] {
+                    for sticky in [false, true] {
+                        assert_eq!(
+                            fast.exec(&input, start, sticky, &mut |_| true),
+                            generic.exec(&input, start, sticky, &mut |_| true),
+                            "flags={flags:?}, input={input:?}, start={start}, sticky={sticky}"
+                        );
+                    }
                 }
             }
         }
