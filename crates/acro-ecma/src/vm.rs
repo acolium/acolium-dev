@@ -349,7 +349,7 @@ pub struct Vm {
     pub joining: Vec<ObjRef>,
     /// Baseline shapes for built-in Array/Object prototypes that had no indexed properties.
     /// A shape or prototype-chain change disables the packed-array append shortcut.
-    clean_array_proto_shapes: Option<(u32, u32)>,
+    pub(crate) clean_array_proto_shapes: Option<(u32, u32)>,
     /// The standard length/name shape learned from the first script closure.
     /// Shapes are immutable and never reclaimed; no closure or string is rooted here.
     closure_shape: Option<u32>,
