@@ -7,6 +7,7 @@
 //! never part of the engine or the shipped browser.
 
 use std::env;
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
@@ -24,6 +25,8 @@ include!("../benches/support/workloads.rs");
 
 const DEFAULT_HEAP_BYTES: usize = 256 * 1024 * 1024;
 const BENCH_TIMEOUT: Duration = Duration::from_secs(60);
+const TEST262_REVISION: &str = "d53ebc8b1931d9f1541e43d59650776e4b766248";
+const QUICKJS_REVISION: &str = "6d46d07d04041b40f4f49eaa7fdebe44c314c699";
 
 struct Options {
     output: PathBuf,
@@ -38,6 +41,8 @@ struct Options {
     heap_bytes: usize,
     workload_percent: u32,
     timeout: Duration,
+    replacement_gate: bool,
+    gate_evidence: Option<PathBuf>,
 }
 
 impl Default for Options {
@@ -55,6 +60,8 @@ impl Default for Options {
             heap_bytes: DEFAULT_HEAP_BYTES,
             workload_percent: 100,
             timeout: BENCH_TIMEOUT,
+            replacement_gate: false,
+            gate_evidence: None,
         }
     }
 }
@@ -73,6 +80,8 @@ fn usage() -> &'static str {
      --heap-bytes N         Acro-ECMA and QuickJS heap limit (default 268435456)\n\
      --timeout-seconds N    Deadline per non-Test262 sample (default 60)\n\
      --workload-percent N   Iteration count percent, 1..100 (default 100)\n\
+     --replacement-gate     Evaluate strict full-replacement release gates; fail closed\n\
+     --gate-evidence FILE   Independently produced host/GC/fuzz/peak-memory evidence\n\
      --help                 Show this help\n\
      Report timings measure fresh runtime + compile/evaluate + result conversion.\n\
      They do NOT represent steady-state interpreter throughput."
@@ -97,6 +106,10 @@ fn parse_args() -> Result<Option<Options>, String> {
             opts.open = false;
             continue;
         }
+        if flag == "--replacement-gate" {
+            opts.replacement_gate = true;
+            continue;
+        }
         let val = args.next().ok_or_else(|| format!("{flag} requires a value"))?;
         match flag.as_str() {
             "--output" => opts.output = PathBuf::from(val),
@@ -119,6 +132,7 @@ fn parse_args() -> Result<Option<Options>, String> {
                     return Err("--workload-percent must be from 1 to 100".into());
                 }
             }
+            "--gate-evidence" => opts.gate_evidence = Some(PathBuf::from(val)),
             other => return Err(format!("unknown argument {other}")),
         }
     }
@@ -137,6 +151,16 @@ fn parse_args() -> Result<Option<Options>, String> {
     }
     if opts.subsets.is_empty() {
         opts.subsets.push("test".into());
+    }
+    if opts.replacement_gate && (opts.test262.is_none()
+        || opts.max_test262.is_some() || opts.filter.is_some()
+        || opts.subsets.len() != 1 || opts.subsets[0] != "test"
+        || opts.workload_percent != 100
+        || opts.samples < 5 || opts.gate_evidence.is_none()) {
+        return Err("--replacement-gate requires --test262, --gate-evidence, at least 5 samples, full workload and corpus; --subset, --max-test262 and --filter are forbidden".into());
+    }
+    if !opts.replacement_gate && opts.gate_evidence.is_some() {
+        return Err("--gate-evidence requires --replacement-gate".into());
     }
     Ok(Some(opts))
 }
@@ -175,12 +199,14 @@ impl Outcome {
 struct Sample<T> {
     outcome: T,
     time: Duration,
+    execution: Duration,
     heap: Option<usize>,
 }
 
 struct Measurement<T> {
     outcome: T,
     median: Duration,
+    execution_median: Duration,
     min: Duration,
     max: Duration,
     heap: Option<usize>,
@@ -190,18 +216,22 @@ struct Measurement<T> {
 fn measure<T: Clone + PartialEq>(count: usize, mut run: impl FnMut() -> Sample<T>) -> Measurement<T> {
     let first = run();
     let mut times = vec![first.time];
+    let mut executions = vec![first.execution];
     let mut stable = true;
     let mut heap = first.heap;
     for _ in 1..count {
         let sample = run();
         stable &= sample.outcome == first.outcome;
         times.push(sample.time);
+        executions.push(sample.execution);
         heap = sample.heap.or(heap);
     }
     times.sort_unstable();
+    executions.sort_unstable();
     Measurement {
         outcome: first.outcome,
         median: times[times.len() / 2],
+        execution_median: executions[executions.len() / 2],
         min: times[0],
         max: times[times.len() - 1],
         heap,
@@ -220,11 +250,13 @@ fn acro_sample(source: &str, heap_limit: usize, timeout: Duration) -> Sample<Out
             return Sample {
                 outcome: Outcome::Error(format!("initialization: {error}")),
                 time: start.elapsed(),
+                execution: Duration::ZERO,
                 heap: None,
             };
         }
     };
     runtime.set_deadline(Some(Instant::now() + timeout));
+    let execution_start = Instant::now();
     let outcome = match runtime.eval(source) {
         Ok(value) => Outcome::Value(value.to_js_string()),
         Err(EvalError::Thrown { name, .. }) => Outcome::Throw(name),
@@ -236,11 +268,13 @@ fn acro_sample(source: &str, heap_limit: usize, timeout: Duration) -> Sample<Out
         }
         Err(error) => Outcome::Error(error.to_string()),
     };
+    let execution = execution_start.elapsed();
     let time = start.elapsed();
     runtime.collect_garbage();
     Sample {
         outcome,
         time,
+        execution,
         heap: Some(runtime.heap_stats().used_bytes),
     }
 }
@@ -267,6 +301,7 @@ fn quickjs_sample(source: &str, heap_limit: usize, timeout: Duration) -> Sample<
             return Sample {
                 outcome: Outcome::Error(format!("initialization: {error}")),
                 time: start.elapsed(),
+                execution: Duration::ZERO,
                 heap: None,
             };
         }
@@ -274,8 +309,17 @@ fn quickjs_sample(source: &str, heap_limit: usize, timeout: Duration) -> Sample<
     runtime.set_memory_limit(heap_limit);
     let deadline = Instant::now() + timeout;
     runtime.set_interrupt_handler(Some(Box::new(move || Instant::now() >= deadline)));
-    let outcome = match rquickjs::Context::full(&runtime) {
-        Ok(context) => context.with(|ctx| {
+    let context = match rquickjs::Context::full(&runtime) {
+        Ok(context) => context,
+        Err(error) => {
+            return Sample {
+                outcome: Outcome::Error(format!("context initialization: {error}")),
+                time: start.elapsed(), execution: Duration::ZERO, heap: None,
+            };
+        }
+    };
+    let execution_start = Instant::now();
+    let outcome = context.with(|ctx| {
             let mut options = rquickjs::context::EvalOptions::default();
             options.strict = false; // Both engines evaluate classic sloppy scripts.
             match ctx.eval_with_options::<rquickjs::Value, _>(source, options) {
@@ -295,14 +339,15 @@ fn quickjs_sample(source: &str, heap_limit: usize, timeout: Duration) -> Sample<
                 }
                 Err(error) => quickjs_error(&ctx, error),
             }
-        }),
-        Err(error) => Outcome::Error(format!("initialization: {error}")),
-    };
+        });
+    let execution = execution_start.elapsed();
     let time = start.elapsed();
+    drop(context);
     runtime.run_gc();
     Sample {
         outcome,
         time,
+        execution,
         heap: usize::try_from(runtime.memory_usage().memory_used_size).ok(),
     }
 }
@@ -321,6 +366,7 @@ fn test262_sample(
     Sample {
         outcome,
         time: start.elapsed(),
+        execution: Duration::ZERO,
         heap: None,
     }
 }
@@ -333,6 +379,7 @@ fn guarded_sample<T>(
     panic::catch_unwind(AssertUnwindSafe(run)).unwrap_or_else(|_| Sample {
         outcome: on_panic,
         time: start.elapsed(),
+        execution: Duration::ZERO,
         heap: None,
     })
 }
@@ -393,6 +440,9 @@ struct Summary {
     unstable: usize,
     test262_rows: usize,
     test262_source_files: usize,
+    non_test262_failures: usize,
+    workload_speedups: Vec<f64>,
+    gate: Option<GateReport>,
 }
 
 impl Summary {
@@ -400,6 +450,8 @@ impl Summary {
         self.total += 1;
         if test262 {
             self.test262_rows += 1;
+        } else if !matches!(status, Status::Pass) {
+            self.non_test262_failures += 1;
         }
         match status {
             Status::Pass => self.pass += 1,
@@ -414,6 +466,133 @@ impl Summary {
     fn selected_clean(&self) -> bool {
         self.total > 0 && self.pass == self.total
     }
+}
+
+struct GateCheck {
+    name: &'static str,
+    passed: bool,
+    detail: String,
+}
+
+#[derive(Default)]
+struct GateReport {
+    checks: Vec<GateCheck>,
+}
+
+impl GateReport {
+    fn check(&mut self, name: &'static str, passed: bool, detail: impl Into<String>) {
+        self.checks.push(GateCheck { name, passed, detail: detail.into() });
+    }
+
+    fn passed(&self) -> bool {
+        !self.checks.is_empty() && self.checks.iter().all(|check| check.passed)
+    }
+}
+
+// Evidence is produced by separately audited integration, fuzz and memory
+// runners, not inferred from the script-level differential test. Its integrity
+// and underlying test coverage must be reviewed before accepting a PASS.
+fn read_evidence(path: &Path) -> Result<BTreeMap<String, String>, String> {
+    let bytes = fs::read(path).map_err(|error| format!("evidence {}: {error}", path.display()))?;
+    if bytes.len() > 65_536 { return Err("gate evidence exceeds 64 KiB".into()); }
+    let content = String::from_utf8(bytes).map_err(|error| format!("evidence UTF-8: {error}"))?;
+    let mut map = BTreeMap::new();
+    for (index, line) in content.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') { continue; }
+        let (key, value) = line.split_once('=')
+            .ok_or_else(|| format!("evidence line {}: expected key=value", index + 1))?;
+        if !key.bytes().all(|byte| byte.is_ascii_lowercase() || byte == b'_')
+            || value.trim().is_empty() || map.insert(key.to_string(), value.trim().to_string()).is_some() {
+            return Err(format!("evidence line {}: invalid or duplicate key", index + 1));
+        }
+    }
+    Ok(map)
+}
+
+fn git_revision(dir: &Path) -> Result<String, String> {
+    let output = Command::new("git").args(["-C"]).arg(dir)
+        .args(["rev-parse", "HEAD"]).output()
+        .map_err(|error| format!("git revision {}: {error}", dir.display()))?;
+    if !output.status.success() { return Err(format!("git revision failed for {}", dir.display())); }
+    String::from_utf8(output.stdout).map(|value| value.trim().to_string())
+        .map_err(|error| format!("git revision output: {error}"))
+}
+
+fn git_clean(dir: &Path) -> bool {
+    Command::new("git").arg("-C").arg(dir)
+        .args(["status", "--porcelain", "--untracked-files=no"])
+        .output().is_ok_and(|output| output.status.success() && output.stdout.is_empty())
+}
+
+fn evaluate_gate(
+    opts: &Options, summary: &Summary, all_test262_paths: usize,
+    evidence: Result<BTreeMap<String, String>, String>,
+) -> GateReport {
+    let mut gate = GateReport::default();
+    let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let acro_revision = git_revision(&repository);
+    let corpus_revision = opts.test262.as_ref().map(|root| git_revision(root));
+    gate.check("Complete pinned Test262 corpus",
+        corpus_revision.as_ref().is_some_and(|rev| rev.as_ref().is_ok_and(|rev| rev == TEST262_REVISION))
+            && summary.test262_source_files == all_test262_paths && all_test262_paths > 0,
+        format!("revision: {:?}; enumerated: {all_test262_paths}; processed: {}", corpus_revision, summary.test262_source_files));
+    gate.check("Every QuickJS-passing Test262 variant passes Acro",
+        summary.test262_rows > 0 && summary.skipped == 0 && summary.engine_fail == 0
+            && summary.mismatch == 0 && summary.unstable == 0,
+        format!("variants: {}; engine failures: {}; skipped: {}; unstable: {}",
+            summary.test262_rows, summary.engine_fail, summary.skipped, summary.unstable));
+    gate.check("Differential and workload parity",
+        summary.non_test262_failures == 0 && summary.total > summary.test262_rows,
+        format!("non-Test262 failures: {}", summary.non_test262_failures));
+    let expected_workloads = WORKLOADS.len();
+    let geo = if summary.workload_speedups.len() == expected_workloads
+        && summary.workload_speedups.iter().all(|ratio| ratio.is_finite() && *ratio > 0.0) {
+        Some((summary.workload_speedups.iter().map(|ratio| ratio.ln()).sum::<f64>()
+            / expected_workloads as f64).exp())
+    } else { None };
+    gate.check("Throughput: >=1.3x geomean, no regression",
+        geo.is_some_and(|value| value >= 1.3)
+            && summary.workload_speedups.iter().all(|ratio| *ratio >= 1.0),
+        format!("geomean: {geo:?}; measured workloads: {}/{}; speedups: {:?}",
+            summary.workload_speedups.len(), expected_workloads, summary.workload_speedups));
+    gate.check("Clean, identifiable source revision",
+        acro_revision.is_ok() && git_clean(&repository),
+        format!("revision: {acro_revision:?}; clean tracked checkout: {}", git_clean(&repository)));
+
+    let evidence = match evidence {
+        Ok(evidence) => evidence,
+        Err(error) => {
+            gate.check("Independent evidence readable", false, error);
+            return gate;
+        }
+    };
+    gate.check("Evidence identifies the exact runners and revisions",
+        evidence.get("schema").is_some_and(|value| value == "acro-replacement-v1")
+            && evidence.get("acro_revision") == acro_revision.as_ref().ok()
+            && evidence.get("quickjs_revision").is_some_and(|rev| rev == QUICKJS_REVISION)
+            && evidence.get("test262_revision").is_some_and(|rev| rev == TEST262_REVISION)
+            && evidence.get("runner").is_some_and(|runner| runner.len() >= 8),
+        format!("runner: {:?}; Acro: {:?}; QuickJS: {:?}; Test262: {:?}",
+            evidence.get("runner"), evidence.get("acro_revision"),
+            evidence.get("quickjs_revision"), evidence.get("test262_revision")));
+    for (key, name) in [
+        ("module_parity", "Module, import and export parity"),
+        ("browser_host", "Acro-powered browser host binding integration"),
+        ("event_loop", "HTML event-loop, microtask and cleanup integration"),
+        ("gc_oom", "Weak references, compaction and OOM fault injection"),
+        ("fuzz", "Differential fuzzing and crash resistance"),
+        ("browser_latency", "Browser workload latency and responsiveness"),
+    ] {
+        gate.check(name, evidence.get(key).is_some_and(|value| value == "pass"),
+            format!("independent evidence {key}: {:?}", evidence.get(key)));
+    }
+    let acro_peak = evidence.get("acro_peak_bytes").and_then(|n| n.parse::<u64>().ok());
+    let quickjs_peak = evidence.get("quickjs_peak_bytes").and_then(|n| n.parse::<u64>().ok());
+    gate.check("Peak managed heap <= QuickJS-NG on same workload",
+        matches!((acro_peak, quickjs_peak), (Some(a), Some(q)) if a > 0 && q > 0 && a <= q),
+        format!("Acro peak: {acro_peak:?} bytes; QuickJS peak: {quickjs_peak:?} bytes"));
+    gate
 }
 
 fn compare(a: &Measurement<Outcome>, q: &Measurement<Outcome>) -> Status {
@@ -565,12 +744,13 @@ footer{{margin:20px 0;color:#53677d}}code{{background:#edf1f7;padding:1px 4px;bo
 <p class="sub">Differential parity, Test262 conformance and fresh-runtime timing matrix. Frozen QuickJS-NG is the oracle.</p>
 <section class="banner"><h2>Review verdict</h2>
 <p id="tested">Running selected cases: see completion summary below.</p>
-<div class="warning"><b>Not a browser-engine replacement certificate.</b>
-Matching the selected cases cannot prove complete ECMAScript/Web API parity.
-Modules and unsupported Test262 cases, browser host bindings, DOM/event-loop integration,
-GC/OOM safety, runtime memory and latency gates must also be proven before replacing QuickJS-NG.</div>
+<div class="warning"><b>Replacement must pass every declared release gate.</b>
+Selected-case agreement alone cannot establish complete ECMAScript/Web API parity.
+Use <code>--replacement-gate</code> with complete pinned Test262 coverage and independent
+browser/GC/fuzz/peak-memory evidence. A gate PASS remains conditional on auditing that evidence.</div>
 <p>Time is measured as <b>fresh runtime creation + compile/evaluate + outcome conversion</b>
 for both engines. Per-item min/median/max are available by hovering the times.
+The strict throughput gate separately measures evaluate + outcome conversion, excluding runtime/context setup.
 Managed heap figures are post-GC and use each engine's distinct accounting model;
 they are <b>not directly comparable RSS measurements</b>.</p>
 <p><b>Samples:</b> {} per differential/workload, {} per Test262 variant.
@@ -587,7 +767,7 @@ they are <b>not directly comparable RSS measurements</b>.</p>
 <span id="shown"></span></div>
 <div class="table-wrap"><table><thead><tr><th>#</th><th>Item and review details</th>
 <th>Acro-ECMA</th><th>QuickJS-NG</th><th>QJS / Acro</th>
-<th>Acro heap</th><th>QuickJS heap</th><th>Parity</th></tr></thead><tbody>"#,
+<th>Acro heap</th><th>QuickJS heap</th><th>Parity</th></tr></thead><tbody id="matrix-rows">"#,
         opts.samples,
         opts.test262_samples,
         opts.heap_bytes,
@@ -598,7 +778,9 @@ they are <b>not directly comparable RSS measurements</b>.</p>
 }
 
 fn write_footer(out: &mut impl Write, summary: &Summary, opts: &Options, full: bool) -> io::Result<()> {
-    let reason = if opts.test262.is_none() {
+    let reason = if summary.gate.as_ref().is_some_and(GateReport::passed) {
+        "All declared release checks passed; independent evidence must still be audited before the browser switch."
+    } else if opts.test262.is_none() {
         "No Test262 checkout supplied; only the built-in differential and workload suites ran."
     } else if !full {
         "A Test262 subset or source-file limit was used; this is not full conformance coverage."
@@ -607,6 +789,18 @@ fn write_footer(out: &mut impl Write, summary: &Summary, opts: &Options, full: b
     } else {
         "Engine-level tests cannot establish browser host integration or all production gates."
     };
+    let mut gate_html = String::new();
+    let verdict = if let Some(gate) = &summary.gate {
+        gate_html.push_str("<section class=\"banner\"><h2>Full replacement gate</h2><table><thead><tr><th>Required check</th><th>Verdict</th><th>Evidence</th></tr></thead><tbody>");
+        for check in &gate.checks {
+            let state = if check.passed { "PASS" } else { "BLOCKED" };
+            gate_html.push_str(&format!(
+                "<tr><td>{}</td><td><span class=\"badge {}\">{state}</span></td><td>{}</td></tr>",
+                escape(check.name), if check.passed { "pass" } else { "fail" }, escape(&check.detail)));
+        }
+        gate_html.push_str("</tbody></table><p>External evidence is an auditable input, not a cryptographic proof: reviewers must validate the runner, coverage and raw logs. A gate PASS establishes readiness against the declared release policy, not formal equivalence for all possible programs.</p></section>");
+        if gate.passed() { "RELEASE GATES PASSED (subject to evidence audit)" } else { "BLOCKED" }
+    } else { "NOT ESTABLISHED" };
     writeln!(
         out,
         r#"</tbody></table></div><footer><h2>Completed report</h2>
@@ -614,11 +808,12 @@ fn write_footer(out: &mut impl Write, summary: &Summary, opts: &Options, full: b
 <b>Acro failures:</b> {}. <b>Oracle failures:</b> {}.
 <b>Skipped:</b> {}. <b>Unstable:</b> {}.
 <b>Test262 variants:</b> {} across {} source files.</p>
-<div class="warning"><b>Full replacement readiness: NOT ESTABLISHED.</b> {}<br>
-Browser integration and production switch gates remain separate from this engine-only report.</div>
+<div class="warning"><b>Full replacement readiness: {}.</b> {}<br>
+In gate mode, passing all required checks supports a controlled QuickJS-NG replacement decision, subject to independent verification of the evidence.</div>
+{}
 <p>Report generated offline. Failures and skips are preserved; no implicit skips count as passes.</p></footer>
 <script>
-const rows=Array.from(document.querySelectorAll("tbody tr"));
+const rows=Array.from(document.querySelectorAll("#matrix-rows tr"));
 const search=document.getElementById("search"),suite=document.getElementById("suite"),
 status=document.getElementById("status"),shown=document.getElementById("shown");
 const stats=[["Items",{}],["Passed",{}],["Different",{}],["Acro fails",{}],
@@ -641,11 +836,13 @@ suite.addEventListener("change",filter);status.addEventListener("change",filter)
 </script></body></html>"#,
         summary.total, summary.pass, summary.mismatch, summary.engine_fail,
         summary.oracle_fail, summary.skipped, summary.unstable, summary.test262_rows,
-        summary.test262_source_files, escape(reason),
+        summary.test262_source_files, verdict, escape(reason), gate_html,
         summary.total, summary.pass, summary.mismatch, summary.engine_fail,
         summary.oracle_fail, summary.skipped, summary.unstable,
-        if summary.selected_clean() {
-            "Selected rows agree, but replacement readiness is NOT ESTABLISHED."
+        if summary.gate.as_ref().is_some_and(GateReport::passed) {
+            "All declared replacement gates passed. Review the independent evidence before switching."
+        } else if summary.selected_clean() {
+            "Selected rows agree; full replacement requirements remain unproven."
         } else {
             "Selected rows include failures or incomplete verdicts. Replacement readiness is NOT ESTABLISHED."
         },
@@ -684,6 +881,7 @@ fn run(opts: &Options) -> Result<Summary, String> {
     let mut out = BufWriter::new(file);
     write_header(&mut out, opts).map_err(|error| format!("HTML header: {error}"))?;
     let mut summary = Summary::default();
+    let all_test262_paths = test262_paths.as_ref().map_or(0, Vec::len);
     let filtered = |name: &str| opts.filter.as_deref().is_none_or(|f| name.contains(f));
 
     for (i, source) in differential_cases::PROGRAMS.iter().enumerate() {
@@ -720,9 +918,14 @@ fn run(opts: &Options) -> Result<Summary, String> {
         let quickjs = measure(opts.samples, || guarded_quickjs(&source, opts.heap_bytes, opts.timeout));
         let status = compare(&acro, &quickjs);
         summary.add(status, false);
+        let speedup = if matches!(status, Status::Pass) && !acro.execution_median.is_zero() {
+            quickjs.execution_median.as_secs_f64() / acro.execution_median.as_secs_f64()
+        } else { f64::NAN };
+        summary.workload_speedups.push(speedup);
         let description = format!(
-            "Shared engine_vs_quickjs workload. {count} iterations, {}% of the reference size; returns a checksum.",
-            opts.workload_percent,
+            "Shared engine_vs_quickjs workload. {count} iterations, {}% of the reference size; returns a checksum. Evaluate+conversion median: Acro {:.3} ms; QuickJS {:.3} ms; speedup {:.3}x (distinct from the fresh-runtime time columns).",
+            opts.workload_percent, acro.execution_median.as_secs_f64() * 1000.0,
+            quickjs.execution_median.as_secs_f64() * 1000.0, speedup,
         );
         write_row(&mut out, &Item {
             suite: "workload", name, description: &description, script: &source,
@@ -801,6 +1004,10 @@ fn run(opts: &Options) -> Result<Summary, String> {
             }
         }
     }
+    if opts.replacement_gate {
+        let evidence = opts.gate_evidence.as_ref().expect("validated by argument parser");
+        summary.gate = Some(evaluate_gate(opts, &summary, all_test262_paths, read_evidence(evidence)));
+    }
     write_footer(&mut out, &summary, opts, full_test262)
         .map_err(|error| format!("HTML footer: {error}"))?;
     out.flush().map_err(|error| format!("write report: {error}"))?;
@@ -820,11 +1027,21 @@ fn main() -> ExitCode {
                 options.output.display(), summary.pass, summary.total,
                 summary.skipped, summary.oracle_fail
             );
-            println!("Full QuickJS-NG replacement readiness is NOT established by this report.");
+            match &summary.gate {
+                Some(gate) => {
+                    let passed = gate.checks.iter().filter(|check| check.passed).count();
+                    println!("Replacement gate: {passed}/{} checks passed; {}",
+                        gate.checks.len(), if gate.passed() { "RELEASE GATES PASSED (evidence audit required)" } else { "BLOCKED" });
+                }
+                None => println!("Full QuickJS-NG replacement readiness is NOT established by this report."),
+            }
             if options.open {
                 open_report(&options.output);
             }
-            if summary.selected_clean() { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+            if summary.gate.as_ref().is_some_and(GateReport::passed)
+                || (summary.gate.is_none() && summary.selected_clean()) {
+                ExitCode::SUCCESS
+            } else { ExitCode::FAILURE }
         }
         Err(error) => {
             eprintln!("parity_bench: {error}");
@@ -847,10 +1064,12 @@ mod tests {
     fn comparison_rejects_matching_engine_failures() {
         let a = Measurement {
             outcome: Outcome::Error("OOM".into()), median: Duration::ZERO,
+            execution_median: Duration::ZERO,
             min: Duration::ZERO, max: Duration::ZERO, heap: None, stable: true,
         };
         let q = Measurement {
             outcome: Outcome::Error("OOM".into()), median: Duration::ZERO,
+            execution_median: Duration::ZERO,
             min: Duration::ZERO, max: Duration::ZERO, heap: None, stable: true,
         };
         assert!(matches!(compare(&a, &q), Status::OracleFail));
@@ -868,10 +1087,12 @@ mod tests {
         };
         let a = Measurement {
             outcome: Err("TypeError: acro detail".into()), median: Duration::ZERO,
+            execution_median: Duration::ZERO,
             min: Duration::ZERO, max: Duration::ZERO, heap: None, stable: true,
         };
         let q = Measurement {
             outcome: Err("TypeError: oracle detail".into()), median: Duration::ZERO,
+            execution_median: Duration::ZERO,
             min: Duration::ZERO, max: Duration::ZERO, heap: None, stable: true,
         };
         assert!(matches!(compare_test262(&case, &a, &q), Status::Pass));
@@ -881,12 +1102,33 @@ mod tests {
     fn different_values_are_not_parity() {
         let a = Measurement {
             outcome: Outcome::Value("10".into()), median: Duration::ZERO,
+            execution_median: Duration::ZERO,
             min: Duration::ZERO, max: Duration::ZERO, heap: None, stable: true,
         };
         let q = Measurement {
             outcome: Outcome::Value("20".into()), median: Duration::ZERO,
+            execution_median: Duration::ZERO,
             min: Duration::ZERO, max: Duration::ZERO, heap: None, stable: true,
         };
         assert!(matches!(compare(&a, &q), Status::Mismatch));
+    }
+
+    #[test]
+    fn replacement_gate_fails_closed_if_any_required_evidence_is_missing() {
+        let mut gate = GateReport::default();
+        assert!(!gate.passed());
+        gate.check("all conformance tests", true, "pinned corpus");
+        assert!(gate.passed());
+        gate.check("browser integration", false, "no host adapter");
+        assert!(!gate.passed());
+    }
+
+    #[test]
+    fn workload_gate_requires_geomean_and_no_regressions() {
+        let strong = [1.4_f64, 1.4, 1.4];
+        let geomean = (strong.iter().map(|ratio| ratio.ln()).sum::<f64>() / 3.0).exp();
+        assert!(geomean >= 1.3 && strong.iter().all(|ratio| *ratio >= 1.0));
+        let regressed = [0.99_f64, 2.0, 2.0];
+        assert!(!regressed.iter().all(|ratio| *ratio >= 1.0));
     }
 }

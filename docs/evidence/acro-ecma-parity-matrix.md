@@ -71,28 +71,83 @@ Non-Test262 samples have a configurable --timeout-seconds deadline (default
 
 ## Production replacement gate
 
-Even if every **selected** row passes, the report **must not** label
-Acro-ECMA a drop-in QuickJS-NG replacement. The required gate includes:
+The separate `--replacement-gate` mode is a strict, fail-closed release
+readiness check. It returns **exit 0 only when every declared switching gate
+passes** and prints a check-by-check HTML matrix. Ordinary benchmark mode
+retains its previous meaning: exit 0 covers only the selected rows.
+
+To run a release gate against the exact pinned Test262 revision:
+
+~~~bash
+cargo run --release -p acro-ecma --example parity_bench -- \
+  --replacement-gate --test262 target/test262 \
+  --gate-evidence target/acro-release-evidence.txt \
+  --samples 7 --test262-samples 1 \
+  --output target/acro-replacement-gate.html
+~~~
+
+The evidence file is a *machine-produced input from separately audited test
+runners*, not a substitute for running those tests. Example schema (the values
+below are illustrative and **not** evidence of passing):
+
+~~~text
+schema=acro-replacement-v1
+acro_revision=<40-character checked-out repository commit>
+quickjs_revision=6d46d07d04041b40f4f49eaa7fdebe44c314c699
+test262_revision=d53ebc8b1931d9f1541e43d59650776e4b766248
+runner=<immutable CI artifact or build/run identifier>
+module_parity=pass
+browser_host=pass
+event_loop=pass
+gc_oom=pass
+fuzz=pass
+browser_latency=pass
+acro_peak_bytes=<actual measured peak bytes>
+quickjs_peak_bytes=<actual measured peak bytes, same workload and metric>
+~~~
+
+The release gate checks the input's revision identities and named results,
+but **cannot authenticate an evidence file or prove its producer actually
+exercised the required scenarios**. Reviewers must examine the named runner,
+source revisions, execution logs, feature coverage, resource limits and peak
+measurement methodology. Unverifiable attestations cannot support a credible
+replacement claim. For this reason the HTML labels a full PASS *subject to
+evidence audit*, and engine switching is a separate reviewed change.
+
+The gate requirements are:
 
 1. A pinned, complete Test262 execution with no unexplained skips, including
-   ECMAScript module tests once a module harness exists; passing the oracle
-   alone is not conformance.
-2. Zero confirmed differential behavioral regressions across the shared
-   corpus, Test262, real modern-framework scripts, and nested closures,
+   ECMAScript module tests once a module harness exists; **every test passed
+   by frozen QuickJS-NG must pass Acro**, while oracle-failing cases are not
+   silently counted as an Acro failure. Missing/unprepared cases block the
+   gate. The CLI requires all `test` directories and rejects filtered,
+   subset and source-file-limited runs.
+2. Zero differential behavioral regressions across the shared fixed corpus,
+   all seven performance workloads, plus any additional `--script` inputs;
+   separate module and modern-app evidence must cover nested closures,
    classes, proxies, weak references, async generators, and Promise queues.
-3. Browser-host parity: DOM bindings, event-loop task/microtask checkpoints,
+3. Throughput **>=1.3x QuickJS-NG geometric mean** over all shared workloads,
+   and **>=1.0x on every workload**, at 100% reference iteration count and at
+   least five independent runs. This uses median *evaluate and conversion*
+   time, without runtime/context setup, so there is no claim of precise
+   steady-state JIT throughput. Exact sample timings remain in the HTML.
+4. Browser-host parity: DOM bindings, event-loop task/microtask checkpoints,
    timers, modules, native callbacks, FinalizationRegistry scheduling,
-   navigation and supported Web APIs. This executable cannot certify browser
-   integration because acro-script still uses QuickJS-NG.
-4. Bounded stack, heap, OOM, GC-compaction, cancellation, memory-retention and
-   reentrancy tests under representative workloads.
-5. Documented startup/steady-state latency, throughput, peak memory and RSS
-   comparisons, with predeclared acceptance criteria and no unacceptable
-   regressions, plus a separate engine-switch change and rollout tests.
+   navigation and supported Web APIs. An **Acro-powered** host is required:
+   acro-script's existing QuickJS-NG implementation is not sufficient.
+5. Bounded stack, heap, OOM, GC-compaction, weak/ephemeron retention,
+   cancellation, reentrancy and differential fuzzing evidence.
+6. Directly measured peak managed heap no greater than QuickJS-NG on the
+   *same workload and accounting basis*, plus independent browser latency
+   evidence. Post-GC snapshot numbers in the matrix are **not** peak heap.
+7. Clean source checkout and matching Acro-ECMA, Test262 and QuickJS-NG
+   revision identities. The gate is designed to **block today** until
+   module/host/GC/peak-memory proof is actually available.
 
-The matrix is a repeatable evidence generator for these gates, **not a
-substitute for them**. A browser-engine switch must remain a separately
-reviewed and verified change.
+Passing all these gates supports an auditable decision to replace QuickJS-NG
+within the **declared compatibility and workload scope**. It does **not**
+constitute a mathematical proof that every possible ECMAScript program or
+Web API behaves identically: conformance suites are necessarily incomplete.
 
 ## Verification
 
