@@ -1,5 +1,13 @@
 # `acro-ecma` engine evidence
 
+## 2026-11-07 verified Date-bootstrap run (selected-case evidence)
+
+At PR #19 commit `acaccdb`, the Mac host reported clean `cargo fmt -p acro-ecma -- --check` and successful all-target `cargo check` (six dead-code warnings in the standalone Test262 example). The 78 library, 2 RegExp-cache, 6 weak-GC, 5 closure-retention and 13 benchmark-example tests **all passed (104 total)**. The 11-sample balanced-order release report `acro-parity-after-date-bootstrap.html` passed **179/179 selected rows**, with no full Test262 corpus.
+
+The Acro realm/bootstrap median from separate phase diagnostics was **0.10765 ms** versus **0.1044 ms** in the preceding balanced-order run. This is not evidence of a measurable latency win from eliminating the three redundant Date methods, although that removal reduces unnecessary object creation by construction. Median short-case QuickJS/Acro ratio remained about **0.76×**. Runtime performance and memory are still subject to multi-run timing noise; the RegExp retained-payload charge continues to be reclaimed after completed GC but is not process peak RSS.
+
+After this verified run, `af879c3` removed an additional overridden global `isNaN` native-function registration and added a regression distinguishing global coercive `isNaN` from `Number.isNaN`. That follow-up is **not compiled or benchmarked in the provided host evidence**. Full Test262, browser host integration, injected OOM and independent peak RSS remain open gates.
+
 ## 2026-11-07 balanced-order startup-phase report (selected, not replacement evidence)
 
 The Mac report `acro-parity-after-startup-phases.html` at commit `e02ea7a` passed 179/179 selected parity rows with 11 alternating-order samples. The associated host commands passed 103 targeted tests and `cargo check --all-targets`. Engine-only rustfmt found two benchmark-only differences subsequently corrected in `4d4176d`.

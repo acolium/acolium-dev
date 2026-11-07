@@ -1,5 +1,30 @@
 # Next Agent Plan
 
+## PR #19 clean Date-bootstrap verification and global isNaN cleanup — 2026-11-07 (latest)
+
+**Existing PR/branch:** [#19](https://github.com/acolium/acolium-dev/pull/19), `acro-ecma/engine-2026-11`. No merge, force-push, new PR, hosted CI or shipped-runtime switch. This pass began at `acaccdbcc49bfcdf673fabff4cc1f725ba72368e`; user supplied `Pasted markdown(2).md` and `acro-parity-after-date-bootstrap.html`.
+
+### Verified Mac host outcome at `acaccdb`
+
+- `cargo fmt -p acro-ecma -- --check` **passed with no formatting diffs**. `cargo check -p acro-ecma --all-targets` passed with the same six standalone Test262-example `dead_code` warnings.
+- Library **78 tests passed**, RegExp cache **2**, weak-GC **6**, closure environment **5**, benchmark example **13**: **104/104 selected tests passed**.
+- Release 11-sample alternating-order parity with opt-in phase diagnostics: **179/179 selected PASS**, zero skipped and zero oracle failures. Full Test262, browser integration, OOM/fuzz and peak RSS not established.
+- Differential median QuickJS/Acro ratio approximately **0.76×** (168/170 below 1×), paired setup Acro **0.112 ms** versus QuickJS **0.086 ms**. Differential startup-phase medians on the separate Acro diagnostic: heap **0.0034 ms**, realm/bootstrap **0.10765 ms**, VM **0.0003 ms**; realm remains about **96.7%** of these phases. `fib_recursive` **0.64×**, closures **0.80×**, regexp churn **0.77×**, property access **1.18×**, constructors **1.26×**, string build **1.83×**.
+- The prior balanced-order run had startup realm median **0.1044 ms**, now **0.10765 ms**. Three Date-method duplicate registrations removed in `41b4117` provably save three native-function allocations per realm, but the available benchmark does **not** establish a latency win. Variation in clock, CPU thermals and measurement noise must not be misattributed.
+- `regexp_churn` still reports completed GC releasing **235 compiled entries / 100,580 charged native RegExp payload bytes** to zero; this is partial retained accounting, not process peak RSS.
+
+### Additional confirmed static improvement, pushed after this host run
+
+- `af879c338b94de55c3ae76fdd1cecd8e4dc671b0` — `builtins::create_realm` was registering the global `isNaN` twice: first with `Native::IsNaN`, then immediately with `Native::GlobalIsNaN`, the latter overwriting the former before any JavaScript ran. Removed the first redundant `b.method(global,...)`, preserving the final coercive global `isNaN` implementation. A new library test asserts `isNaN('not a number')`, `!isNaN('12')`, `!Number.isNaN('not a number')`, `Number.isNaN(NaN)` and the global function name. One native-function object and associated property initialization are avoided per realm. A scan of direct method registrations and four simple method tables found no other exact duplicates. **Not compiled or benchmarked after this commit**.
+
+### Continuous next-agent work and proof boundary
+
+1. On the host run `cargo fmt -p acro-ecma -- --check`, `cargo check -p acro-ecma --all-targets`, `cargo test -p acro-ecma --lib`, the RegExp/weak-GC/closure test binaries and `cargo test -p acro-ecma --example parity_bench`. Validate the new `isNaN` test and ensure no style changes. Fix failures in isolated commits.
+2. Rerun release 11-sample balanced-order `parity_bench --profile-phases --no-open --output target/acro-parity-after-isnan-bootstrap.html`. Use multiple runs for startup; attribute no numerical speedup until the variation excludes measurement noise.
+3. The largest measured short-case cost is **realm/bootstrap**, but broad lazy-intrinsic, shared-object or identity-changing rewrites are unsafe without full conformance/GC/host evidence. Profile exclusive costs of native function allocation, shape transitions and atom interning; pursue only bounded, semantics-preserving changes with before/after proof. Explicitly preserve independent per-realm function identity, property descriptors, OOM atomicity and GC rooting.
+4. For long workloads, CPU-profile recursive calls and closures before changing frame setup or environment capture. RegExp compiler scratch, Unicode-set work, hash slack, peak RSS, full Test262 and browser task scheduling remain unresolved. The final replacement gate is **not met**.
+5. Continue preserving existing history and updating this plan. Cloud workspace has GitHub source access but no Rust compiler/toolchain; the new `isNaN` commit is static-proof only until host verification. This is the current stopping reason for further behavior changes.
+
 ## PR #19 balanced-sampling host proof and Date bootstrap cleanup — 2026-11-07 (latest)
 
 **PR/branch:** existing [#19](https://github.com/acolium/acolium-dev/pull/19), `acro-ecma/engine-2026-11`; preserve open PR, history, commits, and the shipped QuickJS-NG binding. This pass began at `e02ea7ab989e88b14646be754f43f85530e3c6ad`. The user supplied `Pasted markdown(1).md` (Mac terminal output) and `acro-parity-after-startup-phases.html` (11-sample report) and requested one continuous best-effort pass.
