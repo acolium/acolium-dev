@@ -1,5 +1,14 @@
 # `acro-ecma` engine evidence
 
+## 2026-11-07 v4 baseline and subsequently committed source optimizations
+
+The user-supplied `acro-parity-after-isnan-bootstrap_v4.html` passed **179/179 selected rows**. Of the 170 short differential cases, **166 were slower than QuickJS-NG** and the median QuickJS/Acro ratio was **0.82×** (v3: 0.82× and 167 slower). Median paired setup was **0.109 ms Acro / 0.090 ms QuickJS** (v3: 0.100 / 0.083 ms); the separate Acro realm diagnostic median was **0.1078 ms** (v3: 0.0960 ms). Recursive Fibonacci was **0.63×**, closures **0.82×**, RegExp churn **0.78×**, array push/sum **0.97×**. Both engines' timing drift prohibits attributing changes to individual code commits; these are not full conformance or RSS results.
+
+After v4 intake, the PR #19 branch received `6857671` (fixed-size bootstrap string-name cache now reuses the seven `get [Symbol.species]` getters in place of a three-use entry), `6b7847a` (large object-rest exclusion vectors sorted/deduplicated in place and binary-searched, reducing O(M·K) scans to O(K log K + M log K), with checked temporary vector reservations), and `9e873dc` (one lazily interned `toJSON` atom per JSON.stringify serializer instead of allocating a JS String for every nested object; each actual [[Get]] and callback remains). The latter two commits include regression tests for large rest exclusion semantics and repeated `toJSON` calls. All four modified source files matched GitHub readback at the final code commit. **No new code has been compiled, benchmarked, fuzzed or OOM/peak-RSS tested in this workspace.**
+
+Further static candidates remain JSON circular-reference lookup on deep acyclic graphs and replacer-list deduplication, which are potentially superlinear but need proof of GC and native scratch-accounting behavior before changing. Do not claim QuickJS-NG replacement readiness; full Test262, browser integration, deterministic OOM, representative application workloads and independent peak RSS remain open.
+
+
 ## 2026-11-07 v3 selected baseline and static property-arena reductions
 
 The latest supplied `acro-parity-after-isnan-bootstrap_v3.html` shows **179/179 selected PASS**, **167/170** short differential cases slower than QuickJS-NG, a **0.82×** short-case median ratio (previous v2: **0.79×**), and paired startup/setup medians **0.100 ms Acro / 0.083 ms QuickJS** (v2: 0.105 / 0.083 ms). The separately instrumented realm/bootstrap median was **0.0960 ms** (v2: 0.1008 ms). The workload ratios were fib_recursive **0.64×**, closures **0.85×**, RegExp churn **0.77×**, property access **1.18×** and constructors **1.25×**. Report-to-report variance and absent commit fingerprints prohibit causal attribution; neither report establishes replacement readiness.
