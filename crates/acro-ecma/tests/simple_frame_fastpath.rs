@@ -74,3 +74,30 @@ fn retained_closures_and_class_call_refusals_remain_correct() {
         "#,
     );
 }
+
+#[test]
+fn cached_closure_shape_keeps_independent_function_descriptors() {
+    passes(
+        r#"
+        const callbacks = [];
+        for (let i = 0; i < 300; i++) {
+            callbacks.push(function saved(a) { return a + i; });
+        }
+        const first = callbacks[0];
+        const last = callbacks[299];
+        const name = Object.getOwnPropertyDescriptor(first, 'name');
+        const length = Object.getOwnPropertyDescriptor(first, 'length');
+        Object.defineProperty(first, 'name', {
+            value: 'changed',
+            configurable: true
+        });
+        first.name === 'changed' && last.name === 'saved' &&
+        first.length === 1 && last.length === 1 &&
+        name.value === 'saved' && name.configurable === true &&
+        name.enumerable === false && name.writable === false &&
+        length.value === 1 && length.configurable === true &&
+        length.enumerable === false && length.writable === false &&
+        first(1) === 1 && last(1) === 300
+        "#,
+    );
+}
