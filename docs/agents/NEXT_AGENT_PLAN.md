@@ -1,5 +1,31 @@
 # Next Agent Plan
 
+## PR #19 one-pass static performance review — 2026-11-07 (latest)
+
+**Scope:** Existing [PR #19](https://github.com/acolium/acolium-dev/pull/19), `acro-ecma/engine-2026-11`. The user explicitly requests independent static performance review and commits without asking them to act as a local test runner. Do **not** ask the user for another routine Mac command batch. Preserve branch history, PR identity, separate PR #20 work and the shipped QuickJS-NG runtime.
+
+### Intake and evidence at starting head `464cc08db7d69058bfbab67164e86ebbf93bd1f7`
+
+- The attached 11-sample balanced-order `acro-parity-after-isnan-bootstrap.html` contains **179/179 selected PASS**. Differential median QuickJS/Acro ratio **0.76×** (167/170 below parity), median setup **0.110 ms Acro / 0.084 ms QuickJS**. Separately instrumented Acro startup medians: **heap 0.0032 ms, realm 0.10525 ms, VM 0.0003 ms**. Workload ratios: recursion 0.64×, loop 1.02×, property access 1.17×, constructors 1.22×, array push/sum 0.92×, closures 0.83×, string build 1.82×, closure-one-shot 1.04×, RegExp churn 0.77×. This does not prove replacement readiness or isolate exclusive CPU call costs.
+- The source review included `builtins.rs` bootstrap and name cache, `heap.rs` atom allocation/shape transitions and native slot initialization, `vm.rs` dispatch and call-frame setup, `regexp.rs` Unicode sets and its matcher, and `string.rs`/value storage. Normal heap and script limits are not a hard cap on all native scratch allocations.
+
+### New isolated commits and static complexity proof
+
+1. `dd0463f8dd4ab3d224c988d14c27cd42e06c9c12` — for Unicode RegExp `v`-mode **string sets larger than eight elements**, replace nested linear membership scans with lexicographic in-place sort/dedup for union and sorted binary search for intersection and difference. Large union is now O((n+m) log(n+m)) comparisons versus O(n·m), and intersection/difference become O(m log m + n log m) versus O(n·m), aside from string-comparison cost. Existing small-set linear paths remain unchanged; no extra large heap lookup table is introduced. The completed class still sorts alternatives by descending matched-string length. Internal Rust regressions test large and small unions, intersections and differences. This is a bounded worst-case algorithm improvement, **not** an expected speedup to the supplied simple-pattern RegExp churn workload.
+2. `179aa9202c277472b3c0cb17d5d1047892ab02ff` — formatting-only cleanup of new RegExp assertion expressions.
+3. `4769c631806ac69536900d61fcad7f517a4cce78` — keep the 16-slot bootstrapping function-name cache the same size while replacing cached `parse` (two direct method usages) with `set` (four direct method usages), as counted from 426 direct/literal-loop method registrations. This should avoid two duplicate heap-string allocations per fresh realm with no cache capacity increase and unchanged string/name semantics; it is not a measured latency claim.
+
+### Remaining fundamental performance blockers and audit conclusions
+
+- The **~0.105 ms realm/bootstrap phase** dominates short-script startup, with several hundred native methods/accessors installed per fresh realm. Broad lazy initialization, cross-realm shared objects and object-template copying could materially change function identity, descriptors, GC roots and OOM semantics; **do not** implement such architecture without full dynamic proof. The Date and global `isNaN` redundancies are removed; direct duplicate registration scan and four simple method tables found no further exact duplicates.
+- Recursive Fibonacci at **0.64×** and closure workloads at **0.83×** are dispatch dominated. VM call/frame initialization, environment walk, stack and local initialization remain high-priority for **exclusive CPU profiling**. Do not alter instruction tick accounting, exception unwinding, parameter semantics, sloppy/strict `this`, class/bound/proxy behavior or GC liveness speculatively.
+- RegExp `v`-mode set construction previously had repeated `Vec::contains` membership scans. The new large-set approach is statically better asymptotically, but transient vector growth, compiler `Vec<u32>` materialization, Unicode AST allocations, and exact cache capacity charging remain unresolved. Full Unicode-set/Test262 behavior requires conformance runs before declaring substitution.
+- The supplied benchmark's result is **selected parity only**. Full unfiltered pinned Test262, real browser scheduling/integration, injected OOM, fuzz, independent RSS/peak memory, security and production benchmark gates remain incomplete.
+
+### Verification and handover without burdening user
+
+The shared cloud executor has GitHub source/read/write access, but **no checked-out Rust workspace and no `cargo`, `rustc` or `rustfmt`**. These new source commits are **uncompiled and unbenchmarked**; static readback and reasoning cannot replace runtime proof. Do not claim the end-to-end Acro/QuickJS ratio changed. An agent with a preconfigured Rust environment can perform formatting, full tests, the selected parity comparator, adversarial large-`v` set tests, Unicode conformance, peak RSS and profiler runs autonomously in a single pass, recording any failure and fixing it in a focused commit. Do not turn those steps into a new user testing request. Preserve existing PR and commit a fresh next-agent handover upon stopping.
+
 ## PR #19 clean Date-bootstrap verification and global isNaN cleanup — 2026-11-07 (latest)
 
 **Existing PR/branch:** [#19](https://github.com/acolium/acolium-dev/pull/19), `acro-ecma/engine-2026-11`. No merge, force-push, new PR, hosted CI or shipped-runtime switch. This pass began at `acaccdbcc49bfcdf673fabff4cc1f725ba72368e`; user supplied `Pasted markdown(2).md` and `acro-parity-after-date-bootstrap.html`.

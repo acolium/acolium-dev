@@ -1,5 +1,11 @@
 # `acro-ecma` engine evidence
 
+## 2026-11-07 one-pass static review after `isNaN` (not a replacement gate)
+
+The attached `acro-parity-after-isnan-bootstrap.html` selected 179 cases and reported 179 PASS using 11 alternating-order samples. The 170 short cases' median total QuickJS/Acro ratio remained **0.76×**; median paired setup was **0.110 ms Acro versus 0.084 ms QuickJS**. The separate opt-in Acro startup diagnostic was **0.0032 ms heap / 0.10525 ms realm / 0.0003 ms VM**. Recursive Fibonacci was 0.64×, closures 0.83× and RegExp churn 0.77×. These results apply to the starting head `464cc08`, not to later performance commits.
+
+Static follow-up found quadratic Unicode RegExp `v`-set string operations, replaced for large sets with sorting and binary search in `dd0463f` (formatted in `179aa92`), with internal large/small-set tests. The fixed-size built-in function-name reuse cache was adjusted in `4769c63` to cache four occurrences of `set` instead of two of `parse`, with unchanged cache capacity. Neither edit has new runtime timing, conformance, compiler or peak-RSS evidence in this cloud workspace. Full Test262, browser host integration and native allocation budget remain open.
+
 ## 2026-11-07 verified Date-bootstrap run (selected-case evidence)
 
 At PR #19 commit `acaccdb`, the Mac host reported clean `cargo fmt -p acro-ecma -- --check` and successful all-target `cargo check` (six dead-code warnings in the standalone Test262 example). The 78 library, 2 RegExp-cache, 6 weak-GC, 5 closure-retention and 13 benchmark-example tests **all passed (104 total)**. The 11-sample balanced-order release report `acro-parity-after-date-bootstrap.html` passed **179/179 selected rows**, with no full Test262 corpus.
