@@ -1191,11 +1191,27 @@ impl Vm {
         match entry.holder {
             NO_OBJECT => self.heap.set_slot_value(object, entry.slot, value).is_ok(),
             ADD_TRANSITION => {
-                // Extensibility is per-object, not part of the shared shape.
-                // A cached transition from an extensible peer cannot add a
-                // property to an Object.preventExtensions receiver.
+                // A shared shape does not encode per-object extensibility or
+                // prototype identity. A different prototype may supply a
+                // setter, a read-only property or a Proxy trap for this name.
+                // Only null-prototype objects and the unchanged built-in
+                // Object.prototype chain can reuse a negative lookup.
                 if record.non_extensible {
                     return false;
+                }
+                if !record.proto.is_null() {
+                    let Some((_, baseline_shape)) = self.clean_array_proto_shapes else {
+                        return false;
+                    };
+                    if record.proto != Value::object(self.realm.object_proto) {
+                        return false;
+                    }
+                    let Ok(proto) = self.heap.object(self.realm.object_proto) else {
+                        return false;
+                    };
+                    if proto.shape != baseline_shape || !proto.proto.is_null() {
+                        return false;
+                    }
                 }
                 self.heap
                     .try_cached_add(object, entry.holder_shape, entry.slot, value)
@@ -2628,6 +2644,30 @@ impl Vm {
 #[cfg(test)]
 mod indexed_number_regressions {
     use super::index_of_number;
+
+    #[test]
+    fn cached_named_add_respects_changed_or_custom_prototype_setters() {
+        let mut runtime = crate::Runtime::new(crate::Limits::default()).expect("realm");
+        let result = runtime
+            .eval(
+                "let hits = 0; \
+                 function assignB(o) { o.b = 9; } \
+                 let first = { a: 1 }; assignB(first); \
+                 let proto = {}; \
+                 Object.defineProperty(proto, 'b', { set: function(v) { hits += v; } }); \
+                 let second = Object.create(proto); second.a = 1; assignB(second); \
+                 let customOk = hits === 9 && !second.hasOwnProperty('b'); \
+                 function assignC(o) { o.c = 7; } \
+                 let third = { a: 1 }; assignC(third); \
+                 Object.defineProperty(Object.prototype, 'c', { \
+                   configurable: true, set: function(v) { hits += v; } }); \
+                 let fourth = { a: 1 }; assignC(fourth); \
+                 let changedOk = hits === 16 && !fourth.hasOwnProperty('c'); \
+                 delete Object.prototype.c; customOk && changedOk",
+            )
+            .expect("prototype-sensitive cached additions");
+        assert_eq!(result, crate::Completion::Bool(true));
+    }
 
     #[test]
     fn cached_named_add_respects_nonextensible_object_with_same_shape() {
