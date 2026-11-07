@@ -4,7 +4,8 @@
 
 **Branch:** `acro-ecma/engine-2026-11` (existing PR #19; do not open a PR).
 **New code commits:** `ad95bdb7fc7b7d4b8c3b8cb0924120e3a3d6e917` and
-`6b5fcda782434a399817d63a9379549acf34856b`.
+`6b5fcda782434a399817d63a9379549acf34856b`, plus
+`0f456bb72b4cae3947d84ea9ad358bca50b18cd1`.
 **Verification:** Static inspection only; this environment has no `cargo`,
 `rustc`, or `rustfmt`. The user will run the revised Rust tests/benchmarks.
 
@@ -49,6 +50,17 @@ live-context post-GC managed heap was approximately 0.13 MiB for Acro versus
    setters, non-extensibility, zero-argument push, trailing-hole inherited
    getters, non-configurable element deletion, read-only length's partial
    effects on pop, and proxy traps.
+4. Commit `0f456bb` introduces a similarly guarded Array.prototype.shift
+   specialization. When the receiver has **no own named properties**, and
+   the prototype/length/extensibility checks above pass, shifting the dense
+   element run via an overlapping suffix copy replaces O(n) per-index
+   abstract property operations with one O(n) data movement. Internal HOLE
+   cells are copied as holes, preserving absent properties. The general
+   algorithm remains responsible for named index descriptors, inherited
+   indexed getters/setters, non-extensible objects, sparse exotic receivers,
+   empty arrays and proxies. Tests cover normal shifts, internal holes,
+   indexed accessors and non-extensible receivers. `Heap::discard_element_prefix`
+   now documents its external precondition explicitly.
 
 **Review invariants:** A new array index is an observable `[[Set]]` if an
 inherited accessor/read-only descriptor/proxy is present. The bootstrap
@@ -95,8 +107,10 @@ HTML on the same host, not solely one reported aggregate speedup.
    amortized, but interleaved arrays still abandon previous runs until GC.
    Evaluate a compactable span allocator or segmented element runs using
    realistic frameworks; do not add fragmentation or indirection overhead
-   without before/after evidence. `shift`/`unshift` remain costly for long
-   arrays and require separate semantic/performance validation.
+   without before/after evidence. The new packed `shift` retains O(n) copies,
+   while `unshift` and generic sparse/exotic `shift` remain costly; they need
+   separate semantic and performance validation before introducing deque-like
+   representations.
 4. **Remaining engine features and host lifecycle:** keep the full Test262
    replacement gate, reg-exp and typed-array conformance, WeakRef kept-alive
    roots, FinalizationRegistry deferred host tasks, browser microtask/task
