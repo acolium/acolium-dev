@@ -26,6 +26,83 @@ the source. It is a source-level audit, not an assertion of conformance. In
 particular, task scheduling, symbol liveness, heap accounting of VM-side kept
 buffers, and performance measurements remain open before production readiness.
 
+## Async-generator queue and native stack audit (2026-11-07)
+
+The two user-supplied bundles also include 43 textual `function*`
+occurrences (20 Kevlar, 23 `base.js`) and async-iterator references.
+Those counts are not runtime frequencies, but their scheduled
+iterator/Promise patterns motivated a separate queue-complexity pass.
+
+### Confirmed source findings and committed correction
+
+Before commit `a41728f70ce1f190f781f72d6c18826ee813a6e6`,
+`async_generator.rs::dequeue` shifted every remaining request one
+slot left. A generator waiting on one unresolved Promise could accept
+thousands of queued `next()` calls; completing them required
+1 + 2 + ... + n = **O(n²)** element copies. A yielded value with
+another queued request also called `resume -> run -> resume`
+recursively, producing O(n) native call depth, even with bounded
+JavaScript frames.
+
+After:
+
+- The existing twelve-byte `Kind::AsyncGenerator` carries a `u32`
+  private request head in addition to state. Front lookup and ordinary
+  dequeue are O(1); consumed slots immediately cease retaining
+  arguments and promises.
+- When at least 1,024 entries and half the backing array have been
+  consumed, the unread suffix moves once in place using the existing
+  GC-safe heap helper. Each move is charged against entries previously
+  consumed, yielding **O(n) total copies**, no extra permanent
+  hash map and no per-request allocation. Empty queues reset cursor
+  and logical length.
+- Consecutive yield/next requests are served by an iterative native
+  loop; `return` continues to use the separate awaited-return path.
+  The native stack remains O(1) for a large ordinary backlog.
+- Private cursor invariants reject corrupt queue positions instead of
+  treating corruption as a silently empty queue. No new fallible work
+  or interruption point is inserted between a produced `yield` and
+  settlement of its request. `Kind` remains at most 12 bytes by a
+  static size assertion.
+
+### Read-back to ECMAScript and HTML
+
+ECMA-262's `AsyncGeneratorCompleteStep` consumes the oldest request
+and resolves/rejects its associated Promise; `AsyncGeneratorDrainQueue`
+processes the remaining requests in order until an awaited return.
+Replacing a linear-shift physical queue with a head cursor changes
+neither observable request order nor completion values. Ordinary
+yielded requests are processed in the same order; a queued `return`
+still follows the asynchronous return path.
+
+The browser must still execute resulting Promise continuations as
+HTML microtasks and use a non-reentrant checkpoint. This commit does
+not touch the production QuickJS-NG event loop or E0 finalization
+task scheduling.
+
+### Verification status and remaining limits
+
+- Independent non-engine queue model: **120,000** randomized
+  enqueue/dequeue operations; 47,964 dequeues and 30,254 suffix
+  element copies, all orders/lengths matched a FIFO reference. This
+  demonstrates the index/copy invariant **only**, not Rust execution.
+- Added `tests/async_generator_backlog.rs` for 1,400 queued
+  `next()` requests after an awaited gate, and 1,300 requests
+  drained after generator completion. The tests **have not run**:
+  Cargo, rustc and rustfmt are unavailable in this executor.
+- Still requires compilation, Test262 async-generator/oracle coverage,
+  GC/compaction and interrupt/OOM tests, memory/RSS and latency
+  benchmarks, and real browser microtask integration.
+- The pre-existing `complete` operation removes its request before
+  creating iterator-result objects and settling the Promise; an OOM
+  during that later work may still leave an unsettled request Promise.
+  A failure-atomic design needs proof around reentrancy and reaction
+  scheduling, not merely moving the dequeue call after arbitrary
+  JavaScript-capable resolution operations.
+
+Sources: [ECMA-262 async generator queue operations](https://tc39.es/ecma262/2026/multipage/control-abstraction-objects.html)
+and [WHATWG HTML microtask checkpoint](https://html.spec.whatwg.org/multipage/webappapis.html#perform-a-microtask-checkpoint).
+
 ## Closure-retention audit against attached production-style bundles (2026-11-07)
 
 Two user-provided, compiled JavaScript bundles were inspected without executing

@@ -1,5 +1,67 @@
 # Next Agent Plan
 
+## PR #19 async-generator backlog complexity fix — 2026-11-07
+
+### Branch and bounded target
+
+- Existing PR [#19](https://github.com/acolium/acolium-dev/pull/19),
+  branch `acro-ecma/engine-2026-11`; started at
+  `e12beaa624c8fed5482e5210a957ce7ded2c015f`.
+- Commit `a41728f70ce1f190f781f72d6c18826ee813a6e6`:
+  `ecma: make async generator request draining linear and nonrecursive`.
+- Goal: preserve FIFO `next/throw/return` semantics while removing
+  quadratic queue shifts and native recursion from large backlogs
+  accumulated during an awaited Promise. Invariants: O(1) front and
+  usual dequeue, O(n) aggregate suffix moves, O(1) native drain stack,
+  no new per-request allocation, unchanged 12-byte `Kind`, and no
+  engine switch or production browser task changes.
+
+### Before/after and actual proof
+
+- Before: `async_generator::dequeue` moved O(n) unread requests
+  per completion. A yielded value resumed the next request through
+  `resume -> run` recursive calls (O(n) native depth).
+- After: `Kind::AsyncGenerator` uses its spare payload word for a
+  cursor; dequeuing clears consumed roots or reclaims the prefix in
+  place after at least 1,024 and half the array. The yield drain is
+  a native loop; the awaited-return path remains asynchronous.
+  State changes preserve the cursor; DONE frame snapshot clearing
+  from the prior pass remains unchanged.
+- Independent 120,000-step JavaScript FIFO-model comparison passed:
+  47,964 dequeues, 30,254 moved elements, no ordering mismatch,
+  `moves <= dequeues`. **This is a model, not a Rust test.**
+- Added `tests/async_generator_backlog.rs` with 1,400 pending
+  `next()` completions and 1,300 requests drained through terminal
+  completion. These fixtures are **unexecuted**.
+
+### Requirements read-back and exact next actions
+
+- ECMA-262 `AsyncGeneratorCompleteStep` consumes the oldest
+  request, `AsyncGeneratorDrainQueue` preserves order and awaits
+  queued returns. Our logical queue and the special return-resume
+  path preserve these. WHATWG HTML still owns the Promise microtask
+  checkpoint and the separate FinalizationRegistry cleanup tasks.
+- Build and run `cargo fmt --check`,
+  `cargo test -p acro-ecma --test async_generator_backlog`,
+  all `acro-ecma` package tests, Test262 async-generator/Promise
+  subsets and the pinned QuickJS oracle. Correct any compile or
+  semantic failures in isolated commits before benchmark claims.
+- Add targeted tests for mixed next/throw/return queues, rejection
+  of awaited returns, GC across compaction, heap exhaustion, runtime
+  cancellation during pending requests, and many independent
+  generators. Compare matched RSS, engine live bytes, p95/p99
+  checkpoint latency and throughput; require no conformance or
+  fairness regression.
+- OOM follow-up: `complete` currently dequeues before iterator
+  result allocation and Promise resolution. Failure afterward may
+  strand a pending Promise. Reordering dequeue naively can admit
+  reentrant duplicate completion, so design/test failure-atomic
+  settlement before modifying it.
+- No `cargo`, `rustc` or `rustfmt` available in this executor.
+  This source-only pass stopped at the planned verification boundary.
+  No new PR, hosted CI, force push or production `acro-script`/E0
+  integration was introduced.
+
 ## PR #19 production-bundle closure retention and terminal frames — 2026-11-07
 
 ### Repository, bounded goal and commits
