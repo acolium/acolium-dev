@@ -1818,7 +1818,9 @@ impl Builder<'_> {
             "has" => Some(11),
             "delete" => Some(12),
             "set" => Some(13),
-            "from" => Some(14),
+            // Seven standard species accessors share this immutable getter name.
+            // Reuse it instead of a three-use short name without growing the cache.
+            "get [Symbol.species]" => Some(14),
             "concat" => Some(15),
             _ => None,
         };
