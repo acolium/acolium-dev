@@ -561,11 +561,11 @@ pub struct CodeTemplate {
 }
 
 #[cfg(test)]
-mod quickening_tests {
+mod superinstruction_tests {
     use super::{Arith, Instr, fuse_load_store};
 
     #[test]
-    fn instructions_remain_eight_bytes_after_specialization() {
+    fn instructions_remain_eight_bytes_after_fusion() {
         assert_eq!(core::mem::size_of::<Instr>(), 8);
     }
 
