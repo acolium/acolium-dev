@@ -37,7 +37,7 @@ fn acro(source: &str) -> Result<String, String> {
     }
 }
 
-const PROGRAMS: &[&str] = &[
+pub(crate) const PROGRAMS: &[&str] = &[
     "1 + 2 * 3 - 4 / 8",
     "(5 >>> 1) + (1 << 31) + (-8 >> 1) + (6 & 3) + (6 | 1) + (6 ^ 3)",
     "-7 % 3 + 7 % -3 + 2 ** -1 + (-2) ** 3",

@@ -370,8 +370,13 @@ fn list_value(value: &str, nested: &[&str]) -> Vec<String> {
 }
 
 fn acro_outcome(script: &str, is_async: bool) -> Outcome {
+    acro_outcome_with_limit(script, is_async, Limits::default().heap_bytes)
+}
+
+fn acro_outcome_with_limit(script: &str, is_async: bool, heap_bytes: usize) -> Outcome {
     let mut runtime =
-        Runtime::new(Limits::default()).map_err(|error| format!("setup {error:?}"))?;
+        Runtime::new(Limits { heap_bytes, ..Limits::default() })
+            .map_err(|error| format!("setup {error:?}"))?;
     runtime.set_deadline(Some(Instant::now() + TIMEOUT));
     runtime.eval(script).map_err(|error| acro_error(&error))?;
     if !is_async {
@@ -399,7 +404,14 @@ fn acro_error(error: &EvalError) -> String {
 }
 
 fn oracle_outcome(script: &str, is_async: bool) -> Outcome {
+    oracle_outcome_with_limit(script, is_async, None)
+}
+
+fn oracle_outcome_with_limit(script: &str, is_async: bool, heap_bytes: Option<usize>) -> Outcome {
     let runtime = rquickjs::Runtime::new().map_err(|error| format!("setup {error}"))?;
+    if let Some(heap_bytes) = heap_bytes {
+        runtime.set_memory_limit(heap_bytes);
+    }
     let deadline = Instant::now() + TIMEOUT;
     runtime.set_interrupt_handler(Some(Box::new(move || Instant::now() >= deadline)));
     let context = rquickjs::Context::full(&runtime).map_err(|error| format!("setup {error}"))?;
@@ -409,10 +421,16 @@ fn oracle_outcome(script: &str, is_async: bool) -> Outcome {
         if let Err(error) = ctx.eval_with_options::<rquickjs::Value, _>(script, options) {
             return Err(oracle_error(&ctx, error));
         }
+        // Both engines must reach the same job checkpoint even when a test
+        // does not opt into Test262's explicit async completion protocol.
+        while ctx.execute_pending_job() {
+            if Instant::now() >= deadline {
+                return Err("Timeout: QuickJS-NG Promise job deadline".into());
+            }
+        }
         if !is_async {
             return Ok(());
         }
-        while ctx.execute_pending_job() {}
         match ctx.eval::<String, _>("__t262_out") {
             Ok(text) => async_outcome(&text),
             Err(error) => Err(oracle_error(&ctx, error)),
@@ -496,4 +514,73 @@ fn verdict_name(verdict: Verdict) -> &'static str {
         Verdict::Fail => "fail",
         Verdict::Skip => "skip",
     }
+}
+
+// This interface is shared with the user-facing parity report. Keep Test262
+// metadata, modes, harness includes, async completion and oracle semantics in
+// one place: the HTML report must not silently use a different test harness.
+pub(crate) struct ReportCase {
+    pub name: String,
+    pub description: String,
+    pub script: String,
+    /// Only the actual test source is displayed in the HTML, not duplicated
+    /// copies of the large Test262 harness included in each execution script.
+    pub display_source: String,
+    pub is_async: bool,
+    pub negative: Option<String>,
+}
+
+pub(crate) fn report_paths(root: &Path, subsets: &[String]) -> Result<Vec<String>, String> {
+    if !root.join("harness/assert.js").is_file() {
+        return Err(format!("{} is not a Test262 checkout", root.display()));
+    }
+    let mut files = BTreeSet::new();
+    for subset in subsets {
+        collect(root, &root.join(subset), &mut files)
+            .map_err(|error| format!("{subset}: {error}"))?;
+    }
+    Ok(files.into_iter().collect())
+}
+
+pub(crate) fn report_cases(root: &Path, relative: &str) -> Result<Vec<ReportCase>, String> {
+    let source = fs::read_to_string(root.join(relative))
+        .map_err(|error| format!("read: {error}"))?;
+    let meta = parse_meta(&source);
+    if has_flag(&meta, "module") {
+        return Err("module tests require an unimplemented module harness".into());
+    }
+    let mut cases = Vec::new();
+    for mode in modes(&meta) {
+        let mode_name = match mode {
+            Mode::Sloppy => "sloppy",
+            Mode::Strict => "strict",
+            Mode::Raw => "raw",
+        };
+        cases.push(ReportCase {
+            name: format!("{relative} [{mode_name}]"),
+            description: format!(
+                "Test262; flags: [{}]; includes: [{}]; expected error: {}",
+                meta.flags.join(", "),
+                meta.includes.join(", "),
+                meta.negative.as_deref().unwrap_or("none"),
+            ),
+            script: build_script(root, &meta, &source, mode)?,
+            display_source: source.clone(),
+            is_async: has_flag(&meta, "async"),
+            negative: meta.negative.clone(),
+        });
+    }
+    Ok(cases)
+}
+
+pub(crate) fn report_acro(case: &ReportCase, heap_bytes: usize) -> Result<(), String> {
+    guarded(|| acro_outcome_with_limit(&case.script, case.is_async, heap_bytes))
+}
+
+pub(crate) fn report_oracle(case: &ReportCase, heap_bytes: usize) -> Result<(), String> {
+    guarded(|| oracle_outcome_with_limit(&case.script, case.is_async, Some(heap_bytes)))
+}
+
+pub(crate) fn report_pass(case: &ReportCase, outcome: &Result<(), String>) -> bool {
+    verdict(case.negative.as_deref(), outcome)
 }
