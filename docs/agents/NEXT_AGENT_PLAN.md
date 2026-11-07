@@ -1,5 +1,36 @@
 # Next Agent Plan
 
+## Additional PR #20 correctness/performance review — 2026-11-07
+
+### State, target, and scope
+
+- Open PR #20 on `codex/product-readiness-css-js-2026-10-23`, base `main`; source head for this review `db0c9368ef72df00844ef25b897be7f20096458a`. Do not merge, force-push, create another PR, or add hosted CI.
+- Target: independent source-level passes on the previous font-fallback, terminal-line and radio corrections for correctness, robustness, allocation and worst-case CPU behavior. Scope: source checks in `acro-gpu-wgpu`, `acro-text`, `acro-dom`; one bounded font-copy reduction; this handover.
+- Invariants: repeated font coverage failures must not permanently exclude a face that can support different text; 512 unique inspected face IDs, 8 selected fallback faces, and 32 MiB retained fallback-font bytes stay bounded; existing glyph/run ordering and UTF-8 source ranges unchanged; DOM radio order and checkedness unchanged.
+
+### Commit created
+
+- `db0c9368ef72df00844ef25b897be7f20096458a` — `gpu: probe rejected fallback faces without font data copies`. On **previously rejected** font candidates only, call `fontdb::Database::with_face_data` with the pinned `ab_glyph::FontRef::try_from_slice_and_index` to determine whether the new text still contains a glyph absent from that face. A negative result updates its one-character witness and continues before `load_face_by_id` (which calls `data.to_vec()`). A positive result still uses the unchanged owned face load and final coverage check. Newly discovered faces follow the original path, and no new retained cache/heap buffer or dependency is added. A generic `Font`-trait coverage helper is shared by borrowed and owned probes; added `borrowed_coverage_probe_matches_owned_face_glyph_coverage` using the same installed primary face. The exact GitHub diff contains only `crates/acro-gpu-wgpu/src/font.rs`.
+
+### Proof actually performed and limitations
+
+- Verified the PR head and fetched current source and exact commit diff; reviewed cache limit guards, `trim_memory`, fallback output ownership, main text line planning and detached radio paths. Checked the pinned `ab_glyph 0.2.32` API source on docs.rs: `FontRef` borrows a byte slice and implements `Font`; `try_from_slice_and_index` accepts the same collection face index as `FontVec`. The existing `fontdb::with_face_data` path already supplies data/index for owned loading. The negative retry now exits before the full-byte copy, a structural allocation reduction for that path; CPU/allocator measurements were not made.
+- **Still unavailable:** local checkout, `cargo`, `rustc`, `rustfmt`, native macOS renderer. No Rust test, format check, workspace gate, native smoke, benchmark, RSS or allocator profile ran. Added Rust regression is source only until run; do not assert compile, runtime equivalence or measured throughput.
+- Known tradeoff: borrowed face parsing and glyph coverage traversal still cost CPU per new character; successful previously rejected probes now do a borrowed check before owned loading. The one-character negative cache can be re-evaluated frequently on adversarial alternating missing scripts, although the retry no longer copies full font bytes on a negative result. Borrowed and owned parser coverage equivalence must be executed with the system-font test and ideally a deterministic two-face fixture before broad compatibility claims.
+
+### Further audit observations / next bounded work
+
+1. **General line planner:** in `acro-text/src/lib.rs::plan_text_lines_in_scratch`, the regular line-candidate loop still invokes `line_fit_width(line_start, offset)`, which can re-trim a growing trailing whitespace run on each allowed boundary (e.g. `line-break:anywhere`). This is a distinct possible O(N²) case from the fixed terminal-suffix loop. Add an adversarial source-range/output regression and a measured baseline before changing general line width logic; preserve grapheme/cluster boundaries and whitespace modes.
+2. **Font retries:** run `cargo fmt --all -- --check`, `cargo test -p acro-gpu-wgpu`, `cargo test -p acro-text`, `cargo test -p acro-dom`, then the full `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` gate. Verify a two-font disjoint-coverage fixture with alternating requests, >512 distinct candidates, trim/reload, mixed RTL/LTR and retained face IDs. Profile attempts, font-data copied bytes, parser CPU, peak allocator use and actual retained/RSS separately.
+3. **Radio index:** non-tail `Vec::remove` remains O(R) because order is preserved; detached all-checked peer searches can still perform O(R×H) ancestry checks. Benchmark prior to storage redesign or further mutations.
+4. Continue single, provable commits. Update this plan on the next stop. Maintain PR #19 shared-path coordination and no-hosted-CI policy.
+
+### Stop reason
+
+A bounded copy-elimination change was committed and exact source patch reviewed. Further correctness and optimization claims require the missing Rust/macOS runtime evidence. The remaining potential hot paths have no safely proven behavior-preserving rewrite under the present environment.
+
+---
+
 ## Confirmed complexity/correctness fixes — 2026-11-07
 
 ### Repository state and bounded target
