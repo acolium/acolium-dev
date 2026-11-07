@@ -745,10 +745,19 @@ fn reserve<T>(vec: &mut Vec<T>, additional: usize, used: usize, limit: usize) ->
     }
     let size = core::mem::size_of::<T>();
     let before = vec.capacity();
-    let mut target = needed.max(before + before / 2).max(8);
-    if used + (target - before) * size > limit {
+    // A source-controlled vector length can approach native usize limits.
+    // Never let the geometric capacity heuristic overflow in debug builds or
+    // wrap to a spuriously affordable reservation in release builds.
+    let fits = |capacity: usize| {
+        capacity.checked_sub(before)
+            .and_then(|added| added.checked_mul(size))
+            .and_then(|bytes| used.checked_add(bytes))
+            .is_some_and(|total| total <= limit)
+    };
+    let mut target = needed.max(before.saturating_add(before / 2)).max(8);
+    if !fits(target) {
         target = needed;
-        if used + (target - before) * size > limit {
+        if !fits(target) {
             return Err(Fault::OutOfMemory);
         }
     }
@@ -2899,6 +2908,20 @@ mod tests {
         assert!(!heap.has_indexed_named_property(heap.object(object).expect("dictionary"))
             .expect("dictionary scan"));
         assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn vector_reservation_rejects_capacity_arithmetic_overflow() {
+        let mut items: Vec<[u8; 32]> = Vec::new();
+        assert_eq!(
+            reserve(&mut items, usize::MAX / 4, 0, usize::MAX),
+            Err(Fault::OutOfMemory),
+        );
+        assert!(items.is_empty());
+        assert_eq!(
+            reserve(&mut items, 8, usize::MAX - 64, usize::MAX),
+            Err(Fault::OutOfMemory),
+        );
     }
 
     #[test]
