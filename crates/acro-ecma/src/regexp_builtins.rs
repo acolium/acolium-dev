@@ -142,7 +142,7 @@ pub fn create(vm: &mut Vm, pattern: Value, flags: Value, proto: ObjRef) -> VmRes
     let object = vm
         .heap
         .alloc_object(Value::object(proto), Kind::RegExp { index })?;
-    let last_index = vm.heap.intern_str("lastIndex")?;
+    let last_index = vm.regexp_last_index_atom()?;
     vm.heap
         .add_property_with(object, last_index, Value::number(0.0), ATTR_WRITABLE)?;
     if let Some(entry) = new_entry {
@@ -195,14 +195,14 @@ pub fn constructor(vm: &mut Vm, args: &[Value], proto: ObjRef, construct: bool) 
 
 /// ToLength(Get(R, "lastIndex")).
 fn last_index(vm: &mut Vm, object: ObjRef) -> VmResult<usize> {
-    let atom = vm.heap.intern_str("lastIndex")?;
+    let atom = vm.regexp_last_index_atom()?;
     let value = vm.get_named_uncached(Value::object(object), atom)?;
     to_length_value(vm, value)
 }
 
 /// Set(R, "lastIndex", value, true): a read-only lastIndex refuses the write, which throws.
 fn set_last_index(vm: &mut Vm, object: ObjRef, value: usize) -> VmResult<()> {
-    let atom = vm.heap.intern_str("lastIndex")?;
+    let atom = vm.regexp_last_index_atom()?;
     vm.set_named_throwing(Value::object(object), atom, Value::number(value as f64))
 }
 
@@ -640,7 +640,7 @@ pub fn symbol_replace(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Valu
     let unicode = flag_units
         .iter()
         .any(|&unit| unit == u16::from(b'u') || unit == u16::from(b'v'));
-    let last_index_atom = vm.heap.intern_str("lastIndex")?;
+    let last_index_atom = vm.regexp_last_index_atom()?;
     if global {
         vm.set_named_throwing(this, last_index_atom, Value::number(0.0))?;
     }
@@ -785,7 +785,7 @@ pub fn symbol_match(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
     let unicode = flag_units
         .iter()
         .any(|&unit| unit == u16::from(b'u') || unit == u16::from(b'v'));
-    let last_index_atom = vm.heap.intern_str("lastIndex")?;
+    let last_index_atom = vm.regexp_last_index_atom()?;
     vm.set_named_throwing(this, last_index_atom, Value::number(0.0))?;
     let array = new_array(vm)?;
     let mut count = 0u32;
@@ -822,7 +822,7 @@ pub fn symbol_search(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value
     }
     let units = units_of(vm, arg(args, 0))?;
     let input = string_of(vm, &units)?;
-    let atom = vm.heap.intern_str("lastIndex")?;
+    let atom = vm.regexp_last_index_atom()?;
     let previous = vm.get_named_uncached(this, atom)?;
     if !vm.same_value(previous, Value::number(0.0))? {
         vm.set_named_throwing(this, atom, Value::number(0.0))?;

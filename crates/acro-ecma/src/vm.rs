@@ -361,6 +361,9 @@ pub struct Vm {
     pub regexp_entries: Vec<crate::regexp_builtins::RegExpEntry>,
     /// The index of each (source, flags) pair in `regexp_entries`, so equal literals share it.
     pub regexp_lookup: std::collections::HashMap<(Vec<u16>, Vec<u16>), u32>,
+    /// Lazily interned stable property key: RegExp creates and executes many
+    /// instances, but atoms are immutable and survive compaction.
+    regexp_last_index_atom: Option<Atom>,
     /// Native cache size at the last collection attempt. Advance this even
     /// after an OOM to prevent repeated collection attempts at every call.
     regexp_entries_at_last_collection: usize,
@@ -613,6 +616,7 @@ impl Vm {
             native_new_target: Value::UNDEFINED,
             regexp_entries: Vec::new(),
             regexp_lookup: std::collections::HashMap::new(),
+            regexp_last_index_atom: None,
             regexp_entries_at_last_collection: 0,
             common_strings: Vec::new(),
             free_codes: Vec::new(),
@@ -819,6 +823,18 @@ impl Vm {
             ticks -= taken;
         }
         Ok(())
+    }
+
+    /// The canonical `lastIndex` key, interned only once per VM. Avoid a
+    /// temporary UTF-16 string and atom-table lookup for every RegExp
+    /// constructor, test and exec. Failed interning does not poison the cache.
+    pub(crate) fn regexp_last_index_atom(&mut self) -> VmResult<Atom> {
+        if let Some(atom) = self.regexp_last_index_atom {
+            return Ok(atom);
+        }
+        let atom = self.heap.intern_str("lastIndex")?;
+        self.regexp_last_index_atom = Some(atom);
+        Ok(atom)
     }
 
     /// Runs a collection when the heap asks for one and no native frame holds raw values.

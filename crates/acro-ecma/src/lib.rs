@@ -700,6 +700,21 @@ mod allocation_regressions {
     }
 
     #[test]
+    fn regexp_last_index_atom_reused_through_cache_churn_and_gc() {
+        let mut runtime = Runtime::new(Limits::default()).expect("realm");
+        let atom = runtime.vm.regexp_last_index_atom().expect("intern lastIndex");
+        runtime.eval(
+            "var retained = new RegExp('a', 'g');
+             for (let i = 0; i < 256; i++) new RegExp('p' + i);
+             retained.exec('ba');",
+        ).expect("RegExp churn");
+        runtime.collect_garbage();
+        assert_eq!(runtime.vm.regexp_last_index_atom().expect("cached atom"), atom);
+        assert_eq!(runtime.eval("retained.lastIndex").expect("state preserved"),
+            Completion::Number(2.0));
+    }
+
+    #[test]
     fn regexp_churn_triggers_collection_without_explicit_heap_pressure() {
         let mut runtime = Runtime::new(Limits::default()).expect("realm");
         let before = runtime.heap_stats().collections;
