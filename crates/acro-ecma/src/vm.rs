@@ -310,7 +310,7 @@ pub struct Vm {
     pub feedback: Vec<Vec<Ic>>,
     /// Lazily materialized immutable function names, indexed by compiled Code.
     /// Traced only while their code is live; dead code slots clear their cache.
-    name_values: Vec<Value>,
+    pub(crate) name_values: Vec<Value>,
     pub stack: Vec<Value>,
     pub frames: Vec<Frame>,
     pub realm: Realm,
