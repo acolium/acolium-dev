@@ -1,5 +1,85 @@
 # Next Agent Plan
 
+## PR #19 deferred closures, Promise roots and E0 task contract — 2026-11-07
+
+### Branch, bounded target and invariants
+
+- Existing PR [#19](https://github.com/acolium/acolium-dev/pull/19);
+  branch `acro-ecma/engine-2026-11`, based on previous head
+  `e76b57cbb41c4a6794bc0333294576efed413c42`.
+- Commit `d8b959ef85e1ead0cad01422521eb97320b75990`:
+  `ecma: release settled Promise handlers and consumed microtask roots`.
+- Goal: retain only *currently reachable* nested-closure captures across
+  settled Promises and long-lived microtask queues; preserve pending and active
+  callback roots, error behavior, linear-amortized queue maintenance, and the
+  HTML checkpoint boundary. Do **not** wire the staged engine into production.
+- Invariants: both Promise reaction lists cleared at settlement; selected
+  callbacks owned by queued jobs until execution completes; no recursive
+  checkpoint drains; active job and `WeakRef` kept objects live through the
+  entire checkpoint; no JavaScript executes from garbage collection.
+
+### Changes and source-level review
+
+1. `promise.rs`: settlement clears *both* reaction lists, avoiding permanent
+   retention of the losing handlers, derived capabilities, and nested lexical
+   environments while the settled Promise stays globally reachable.
+2. `promise.rs`: consumed jobs are set to `undefined` after callback return,
+   including error paths. Pending slots are untouched; current job stays
+   strongly rooted during callback/GC. Suppress reentrant `run_jobs` to avoid
+   the executing job's root being removed by a nested drain.
+3. `heap.rs` and `vm.rs`: add a private, nonallocating element-prefix shift
+   and a checkpoint-active flag. Shift only after >=1,024 consumed jobs and at
+   least half the queue, providing amortized O(total jobs) suffix-copy work.
+   No new per-closure allocation or permanent per-target reference table.
+4. `lib.rs`: nested calls during an active job drain cannot prematurely
+   clear agent kept-alive roots.
+5. `tests/promise_retention.rs`: add both fulfil/reject losing-closure
+   weak-GC tests and a 3,000-job nested closure chain checking queue-order
+   and rebasing behavior. **Added but not executed**.
+6. `docs/architecture/08-acro-ecma-weak-gc.md`: read back the closure
+   ownership boundaries and future browser E0 task scheduling contract.
+
+### Before/after, proof actually performed
+
+- Before: `settle_promise` cleared only the selected reaction array.
+  A globally reachable settled Promise therefore held the losing callback
+  indefinitely. After: both are cleared after selected jobs are enqueued.
+- Before: `run_jobs` retained every executed job array element until *all*
+  jobs drained. Replenishing chains could grow the queue with all historical
+  jobs. After: each completed slot is cleared; private suffix rebasing has an
+  O(jobs) amortized move bound.
+- Before: a recursively invoked job drain could invalidate a still-running
+  callback's ownership. After: nested drains defer to the outer checkpoint.
+- Static review only: code paths for current queued jobs, Promise error
+  propagation, heap-element bounds, and host timer callback ownership were
+  inspected. Verified the production QuickJS-NG timer registry removes
+  completed/canceled one-shot entries. This **does not** prove behavior under
+  compacting GC or embedding re-entry.
+
+### Tests not performed / exact next bounded task
+
+- This executor lacks `cargo`, `rustc`, `rustfmt` and an authenticated
+  local git checkout. Do not claim a successful Rust build, Test262 run,
+  conformance, OOM/fault injection, browser integration or performance result.
+- First, execute:
+  `cargo fmt --check`,
+  `cargo test -p acro-ecma --test promise_retention`, the prior
+  `weak_gc` suite and full package tests. Fix compile/test issues in
+  small commits without regressing other engine semantics.
+- Then add adversarial stress for GC during active closures, job errors,
+  interrupted drains, OOM while enqueueing settlement reactions, long
+  self-replenishing microtasks, reentrant host callbacks, timer cancellation
+  and once-listener removal. Measure memory/RSS and latency before/after.
+- For E0: define host callbacks for finalization pending-work notification,
+  realm/generation identity, task coalescing and cancellation, exception
+  reporting and fair bounded batches. Keep **cleanup tasks separate from
+  Promise microtasks**, clear agent kept-alive roots after the real HTML
+  checkpoint, and prevent a stale navigation generation dispatch.
+- The staged engine still has no production `acro-script` dependency.
+  No new PR was created, no CI workflow was added, and no switch to
+  `acro-ecma` is authorized. The task stops at the source/verification
+  boundary because the local Rust toolchain is unavailable.
+
 ## PR #19 provisional weak-GC engine implementation — 2026-11-07
 
 ### Repository state

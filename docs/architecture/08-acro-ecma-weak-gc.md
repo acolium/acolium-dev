@@ -26,6 +26,78 @@ the source. It is a source-level audit, not an assertion of conformance. In
 particular, task scheduling, symbol liveness, heap accounting of VM-side kept
 buffers, and performance measurements remain open before production readiness.
 
+## Deferred closure ownership and HTML event loop (2026-11-07 follow-up)
+
+A nested closure keeps its lexical environment and all *reachable* objects only
+while a live owner keeps the closure; completion of a callback is not itself an
+unconditional disposal event. If the callback escapes into a listener, another
+closure, a Promise reaction, an interval or an object property, that new owner
+must keep it alive until the corresponding reference is released.
+
+| Owner / state | Required strong references | Point at which captured graphs become eligible for GC |
+|---|---|---|
+| Pending Promise | Both registered reaction lists and derived capabilities | On either settlement, **both** lists are cleared. Only the selected reactions transfer into queued jobs. |
+| Queued Promise reaction | Handler, argument and derived capability | After the job executes (including error paths), not before: the job must remain a GC root during user code and nested allocations. |
+| Long, continuously replenished microtask queue | Only unread jobs and currently executing job | Clear each consumed array slot; periodically compact the private unread suffix in-place at an amortized linear cost. |
+| Scheduled one-shot `setTimeout` | Callback and captured environment in the host timer registry | Cancellation removes the entry; a due task takes ownership before calling, then drops the callback when dispatch returns. Microtasks enqueued by that callback own their separate roots. |
+| Registered event listener / recurring timer | Callback for as long as registration remains live | Explicit removal, once-listener completion, timer cancellation, or document/runtime teardown. Do **not** free solely because the function returned once. |
+| WeakMap / WeakSet and registry | Weak keys/members/targets; live-key WeakMap values and registry holdings/callbacks retain according to their own GC policy | Fixed-point weak processing on GC; a registry's held value survives until its deferred cleanup or unregister, even after the target dies. |
+
+The source-only engine changes in PR #19 commit
+`d8b959ef85e1ead0cad01422521eb97320b75990` clear both Promise
+reaction lists, retire executed job slots, rebase a long private queue after
+consuming at least 1,024 entries and half its length, and suppress **recursive**
+Promise-job drains. The recursion guard is important: re-entering a checkpoint
+could otherwise discard the *executing* callback's only GC root while it is
+still reading its captured environment. A nested `Runtime::eval` or cleanup
+API call inside such a callback must not clear kept-alive roots before the
+outer checkpoint ends. Reentrancy beyond the currently exposed embedding API
+still requires host integration tests.
+
+Production `acro-script` continues to use QuickJS-NG. Its
+`crates/acro-script/src/timers.rs` timer registry owns
+`Persistent<Function>` callbacks only while scheduled; `take_due`
+removes the one-shot entry and returns a due-task owner.
+`ScriptRuntime::dispatch_timeout` in `crates/acro-script/src/lib.rs`
+temporarily owns the due callback and releases it after invocation (including
+errors). `acro-browser/src/task_runner.rs` runs timer tasks and sliced
+microtask checkpoints. This pass found no reason to change those production
+paths; they **do not yet** execute the staged `acro-ecma` cleanup APIs.
+
+### E0 scheduling contract still needed in the browser
+
+1. Treat Promise reactions as **microtasks**: run the entire permitted
+   checkpoint (or host-defined bounded continuation without resetting agent
+   kept-alive roots), and suppress nested checkpoints using the event-loop
+   checkpoint-running flag. Never release currently running task roots early.
+2. After a **successful GC commit**, inspect pending finalization cleanup.
+   Coalesce/deduplicate host-scheduled cleanup tasks per live runtime/registry
+   (one per registry at most) and track the appropriate realm and document
+   generation. Collection may occur inside a timer callback or microtask, but
+   GC must never directly run JavaScript cleanup or synchronously dispatch
+   cleanup during that checkpoint.
+3. Dispatch cleanup through a later JavaScript-engine **task**, not a Promise
+   microtask. Use a finite batch (the current staged API caps work at 64
+   callbacks), perform the normal microtask checkpoint afterward, report
+   cleanup exceptions through host diagnostics, and requeue only if eligible
+   holdings remain. Cleanup timing is nondeterministic and not guaranteed.
+4. On navigation, realm/runtime destruction, or registration cancellation,
+   invalidate generation-bound queued tasks and release their callback/held
+   value roots according to reachability. Do not post tasks against stale
+   documents. The staged API currently exposes global pending-work polling
+   but not all per-registry realm/task identities: E0 must extend that
+   contract *before* the engine switch.
+5. Test timer cancellation and completion, once-listeners, nested closures,
+   self-replenishing Promise chains, event-loop re-entry, GC inside callbacks,
+   OOM/interrupt recovery, and task deduplication with both engines. Compare
+   heap retention, RSS, p95/p99 checkpoint latency and timer fairness on
+   matched workloads. **No Rust build, runtime measurement or browser
+   integration test was possible in this executor.**
+
+Official algorithms: [ECMA-262 PerformPromiseThen, FulfillPromise and
+RejectPromise](https://tc39.es/ecma262/multipage/control-abstraction-objects.html)
+and [WHATWG HTML perform a microtask checkpoint](https://html.spec.whatwg.org/multipage/webappapis.html#perform-a-microtask-checkpoint).
+
 ## Normative sources and boundaries
 
 - [ECMA-262 2026, Managing Memory](https://tc39.es/ecma262/2026/multipage/managing-memory.html):
