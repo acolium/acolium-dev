@@ -81,3 +81,18 @@ fn fused_load_immediate_does_not_truncate_large_integer_literals() {
         Completion::Bool(true)
     );
 }
+
+#[test]
+fn constant_load_store_fusion_preserves_primitive_values() {
+    assert_eq!(
+        evaluate(r#"
+            function f() {
+                const fractional = 1.5;
+                const text = 'value:';
+                return text + fractional;
+            }
+            f()
+        "#),
+        Completion::String("value:1.5".into())
+    );
+}
