@@ -24,6 +24,9 @@ const TICK_CHUNK: u64 = 4096;
 pub const NATIVE_UNITS_PER_TICK: u64 = 64;
 /// Code slots that may be claimed between collections regardless of the live amount.
 const MIN_CODE_GROWTH: usize = 1024;
+/// Native regex patterns are not part of the managed heap allocation trigger.
+/// Reclaim their cache at geometric intervals during high-cardinality churn.
+const MIN_REGEXP_GROWTH: usize = 128;
 pub const ADD_TRANSITION: u32 = u32::MAX - 1;
 /// Feedback marker for an array's virtual own `length` property (not a slot or GC handle).
 pub const ARRAY_LENGTH_IC: u32 = u32::MAX - 2;
@@ -351,6 +354,9 @@ pub struct Vm {
     pub regexp_entries: Vec<crate::regexp_builtins::RegExpEntry>,
     /// The index of each (source, flags) pair in `regexp_entries`, so equal literals share it.
     pub regexp_lookup: std::collections::HashMap<(Vec<u16>, Vec<u16>), u32>,
+    /// Native cache size at the last collection attempt. Advance this even
+    /// after an OOM to prevent repeated collection attempts at every call.
+    regexp_entries_at_last_collection: usize,
     /// Shared heap strings for fixed text such as `typeof` results; collector roots.
     pub common_strings: Vec<(&'static str, Value)>,
     /// Code slots freed by the collector, reused by `claim_code_slot`.
@@ -583,6 +589,7 @@ impl Vm {
             native_new_target: Value::UNDEFINED,
             regexp_entries: Vec::new(),
             regexp_lookup: std::collections::HashMap::new(),
+            regexp_entries_at_last_collection: 0,
             common_strings: Vec::new(),
             free_codes: Vec::new(),
             empty_code: Rc::new(Code {
@@ -793,7 +800,11 @@ impl Vm {
     /// Runs a collection when the heap asks for one and no native frame holds raw values.
     #[inline]
     fn safepoint(&mut self, acc: &mut Value) {
-        if self.gc_inhibit == 0 && self.heap.should_collect() {
+        let regex_pressure = self.regexp_entries.len()
+            >= self.regexp_entries_at_last_collection
+                .max(MIN_REGEXP_GROWTH)
+                .saturating_mul(2);
+        if self.gc_inhibit == 0 && (self.heap.should_collect() || regex_pressure) {
             self.collect_now(acc);
         }
     }
@@ -983,7 +994,9 @@ impl Vm {
             for &target in &self.kept_alive {
                 self.kept_lookup.insert(target);
             }
+            self.reclaim_unused_regexps();
         }
+        self.regexp_entries_at_last_collection = self.regexp_entries.len();
         self.live_codes_after_collection = self.codes.len() - self.free_codes.len();
         self.code_slots_claimed = 0;
         debug_assert_eq!(
@@ -991,6 +1004,74 @@ impl Vm {
             self.code_charges(),
             "code charges drifted"
         );
+    }
+
+    /// Reclaim native compiled patterns no longer referenced by any live
+    /// RegExp. Compaction can change native entry indices because no script or
+    /// native callback is running at this safepoint. All allocations are
+    /// fallible and happen before moving any entry or rewriting a heap Kind;
+    /// on memory pressure we safely retain the existing cache until the next
+    /// successful collection.
+    fn reclaim_unused_regexps(&mut self) {
+        let count = self.regexp_entries.len();
+        if count == 0 || self.regexp_lookup.len() != count
+            || self.regexp_lookup.values().any(|&index| index as usize >= count)
+        {
+            return;
+        }
+
+        let mut live = Vec::new();
+        if live.try_reserve_exact(count).is_err() {
+            return;
+        }
+        live.resize(count, false);
+        for index in self.heap.live_regexp_indices() {
+            let Some(flag) = live.get_mut(index as usize) else {
+                // An inconsistent heap/cache must never be partially rewritten.
+                return;
+            };
+            *flag = true;
+        }
+        let survivors = live.iter().filter(|&&present| present).count();
+        if survivors == count {
+            return;
+        }
+
+        let mut entries = Vec::new();
+        if entries.try_reserve_exact(survivors).is_err() {
+            return;
+        }
+        let mut lookup = std::collections::HashMap::new();
+        if lookup.try_reserve(survivors).is_err() {
+            return;
+        }
+        let mut mapping = Vec::new();
+        if mapping.try_reserve_exact(count).is_err() {
+            return;
+        }
+        mapping.resize(count, u32::MAX);
+
+        // From here on no allocation is needed: entry and lookup-key buffers
+        // move into already-reserved destinations. Stale compiled Rc payloads
+        // are dropped and all live RegExp objects receive the same remapping.
+        for (index, entry) in core::mem::take(&mut self.regexp_entries)
+            .into_iter()
+            .enumerate()
+        {
+            if live[index] {
+                mapping[index] = entries.len() as u32;
+                entries.push(entry);
+            }
+        }
+        for (key, old_index) in core::mem::take(&mut self.regexp_lookup) {
+            let new_index = mapping[old_index as usize];
+            if new_index != u32::MAX {
+                lookup.insert(key, new_index);
+            }
+        }
+        self.heap.remap_regexp_indices(&mapping);
+        self.regexp_entries = entries;
+        self.regexp_lookup = lookup;
     }
 
     /// Recomputes the external charge from the code tables; the reference for debug checks.
@@ -1197,6 +1278,13 @@ impl Vm {
         let needed = window + frame_size.max(1 + argc.min(param_count));
         if needed > self.limits.max_stack_values || self.frames.len() >= self.limits.max_frames {
             return Err(self.throw_error(ErrorKind::Range, "Maximum call stack size exceeded"));
+        }
+        // A recursive call may grow the native Frame vector even when the
+        // register stack already has spare capacity. Avoid infallible Vec::push
+        // allocation on this untrusted path; the capacity check is cheap on
+        // hot calls that fit the current frame buffer.
+        if self.frames.len() == self.frames.capacity() {
+            self.frames.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
         }
         if needed > self.stack.len() {
             self.stack
@@ -1503,12 +1591,18 @@ impl Vm {
     /// `raw` property is a frozen array of the raw strings. A cooked string with an invalid escape
     /// is undefined. The object is kept for the site.
     fn make_template_object(&mut self, id: u32, site: &TemplateSite) -> VmResult<Value> {
-        let mut raw = Vec::with_capacity(site.raw.len());
+        // Every reservation depends on source-controlled template count. Fail
+        // with a VM OOM before publishing the site's identity if native
+        // capacity is exhausted; HashMap::insert must not allocate afterward.
+        self.template_objects.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+        let mut raw = Vec::new();
+        raw.try_reserve_exact(site.raw.len()).map_err(|_| Exn::OutOfMemory)?;
         for units in &site.raw {
             raw.push(self.alloc_string_value(JsStr::from_units(units))?);
         }
         let raw = crate::builtins::array_of_values(self, &raw)?;
-        let mut cooked = Vec::with_capacity(site.cooked.len());
+        let mut cooked = Vec::new();
+        cooked.try_reserve_exact(site.cooked.len()).map_err(|_| Exn::OutOfMemory)?;
         for units in &site.cooked {
             cooked.push(match units {
                 Some(units) => self.alloc_string_value(JsStr::from_units(units))?,

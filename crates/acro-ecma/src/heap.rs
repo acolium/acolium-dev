@@ -1504,11 +1504,11 @@ impl Heap {
             return Ok(());
         }
         self.allocated = true;
-        // Built-in functions start with exactly two own properties (`length`
-        // and `name`). Reserving four slots for every function wastes two
-        // cells across hundreds of instances in each newly created realm.
-        // A later user-defined property still grows this run normally.
-        let minimum = if matches!(object.kind, Kind::Native(_)) {
+        // Native functions and ordinary script closures start with two own
+        // properties (`length` and `name`). React-style short-lived callbacks
+        // commonly never gain any others, so reserving four slots retains two
+        // unused Values per closure. A later property still grows to four.
+        let minimum = if matches!(object.kind, Kind::Native(_) | Kind::Closure { .. }) {
             2
         } else {
             4
@@ -2032,6 +2032,30 @@ impl Heap {
                 .step_by(3)
                 .any(|index| self.internal_element(record, index).is_ok_and(Value::is_hole))
         })
+    }
+
+    /// Native RegExp entries are indexed by live RegExp heap objects. After
+    /// collection, this iterator contains only indices that must remain valid;
+    /// the VM can discard every other compiled pattern.
+    pub(crate) fn live_regexp_indices(&self) -> impl Iterator<Item = u32> + '_ {
+        self.objects.iter().filter_map(|object| match object.kind {
+            Kind::RegExp { index } => Some(index),
+            _ => None,
+        })
+    }
+
+    /// Rewrite native cache indices after the VM has prepared a complete,
+    /// fallible-to-allocate remapping. The caller has already verified every
+    /// live index, so no allocation or failure is possible in this commit.
+    pub(crate) fn remap_regexp_indices(&mut self, mapping: &[u32]) {
+        for object in &mut self.objects {
+            if let Kind::RegExp { index } = object.kind {
+                debug_assert_ne!(mapping[index as usize], u32::MAX);
+                object.kind = Kind::RegExp {
+                    index: mapping[index as usize],
+                };
+            }
+        }
     }
 
     fn try_collect(&mut self, roots: &mut dyn Roots) -> HeapResult<()> {
@@ -2853,6 +2877,32 @@ mod tests {
         assert_eq!(heap.get_own(native, names::LENGTH).expect("length"), Some(Value::number(1.0)));
         assert_eq!(heap.get_own(native, names::NAME).expect("name"), Some(Value::number(2.0)));
         assert_eq!(heap.get_own(native, extra).expect("extra"), Some(Value::number(3.0)));
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn script_closures_start_with_two_slots_and_grow_after_compaction() {
+        let mut heap = Heap::new(1 << 20);
+        let closure = heap.alloc_object(Value::NULL,
+            Kind::Closure { code: 0, env: NO_OBJECT }).expect("closure");
+        heap.add_property_with(closure, names::LENGTH, Value::number(2.0), ATTR_CONFIGURABLE)
+            .expect("length");
+        heap.add_property_with(closure, names::NAME, Value::UNDEFINED, ATTR_CONFIGURABLE)
+            .expect("name");
+        assert_eq!(heap.object(closure).expect("closure").slot_cap, 2);
+        let mut roots = VecRoots(vec![Value::object(closure)]);
+        heap.collect(&mut roots).expect("compact");
+        let closure = roots.0[0].as_object().expect("forwarded closure");
+        assert_eq!(heap.object(closure).expect("closure").slot_cap, 2);
+
+        let custom = heap.intern_str("custom").expect("atom");
+        heap.add_property_with(closure, custom, Value::number(3.0), ATTR_DEFAULT)
+            .expect("extend closure");
+        assert_eq!(heap.object(closure).expect("closure").slot_cap, 4);
+        assert_eq!(heap.get_own(closure, names::LENGTH).expect("length"),
+                   Some(Value::number(2.0)));
+        assert_eq!(heap.get_own(closure, custom).expect("custom"),
+                   Some(Value::number(3.0)));
         assert_eq!(heap.accounted, heap.recount());
     }
 

@@ -577,6 +577,7 @@ fn run_global_script(vm: &mut Vm, body: Vec<ast::Stmt>) -> VmResult<Value> {
 #[cfg(test)]
 mod allocation_regressions {
     use super::*;
+    use std::rc::Rc;
 
     #[test]
     fn regexp_cache_miss_does_not_publish_entry_before_object_allocation() {
@@ -605,6 +606,49 @@ mod allocation_regressions {
         ).is_ok());
         assert_eq!(runtime.vm.regexp_entries.len(), before_entries + 1);
         assert_eq!(runtime.vm.regexp_lookup.len(), before_lookup + 1);
+    }
+
+    #[test]
+    fn regexp_cache_reclaims_dead_patterns_and_remaps_live_objects() {
+        let mut runtime = Runtime::new(Limits::default()).expect("realm");
+        runtime.eval("new RegExp('orphan'); var retained = new RegExp('retained');")
+            .expect("two distinct patterns");
+        assert_eq!(runtime.vm.regexp_entries.len(), 2);
+        let abandoned = Rc::downgrade(&runtime.vm.regexp_entries[0].compiled);
+
+        // The live object originally points at entry 1. The collector must
+        // reclaim entry 0 and remap entry 1 without changing observable RegExp
+        // behavior or leaving a stale lookup key.
+        runtime.collect_garbage();
+        assert!(abandoned.upgrade().is_none(), "dead compiled pattern was retained");
+        assert_eq!(runtime.vm.regexp_entries.len(), 1);
+        assert_eq!(runtime.vm.regexp_lookup.len(), 1);
+        assert_eq!(runtime.eval("retained.test('retained')").expect("live regex"),
+                   Completion::Bool(true));
+
+        // High-cardinality RegExp churn should not accumulate compiled native
+        // payload across collections, and a surviving cache hit stays valid.
+        runtime.eval("for (let i = 0; i < 250; i++) new RegExp('temp' + i);")
+            .expect("pattern churn");
+        runtime.collect_garbage();
+        assert_eq!(runtime.vm.regexp_entries.len(), 1);
+        assert_eq!(runtime.vm.regexp_lookup.len(), 1);
+        runtime.eval("var same = new RegExp('retained');").expect("cache hit");
+        assert_eq!(runtime.vm.regexp_entries.len(), 1);
+        assert_eq!(runtime.eval("same.test('retained')").expect("reused compiled regex"),
+                   Completion::Bool(true));
+    }
+
+    #[test]
+    fn regexp_churn_triggers_collection_without_explicit_heap_pressure() {
+        let mut runtime = Runtime::new(Limits::default()).expect("realm");
+        let before = runtime.heap_stats().collections;
+        runtime.eval("for (let i = 0; i < 600; i++) new RegExp('churn-' + i);")
+            .expect("many distinct compiled patterns");
+        assert!(runtime.heap_stats().collections > before,
+                "native regex churn must trigger a GC checkpoint");
+        assert!(runtime.vm.regexp_entries.len() < 2 * 128,
+                "obsolete compiled patterns must not remain unbounded");
     }
 }
 
