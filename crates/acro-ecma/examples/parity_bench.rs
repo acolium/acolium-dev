@@ -45,6 +45,7 @@ struct Options {
     workload_percent: u32,
     timeout: Duration,
     replacement_gate: bool,
+    profile_phases: bool,
     gate_evidence: Option<PathBuf>,
 }
 
@@ -64,6 +65,7 @@ impl Default for Options {
             workload_percent: 100,
             timeout: BENCH_TIMEOUT,
             replacement_gate: false,
+            profile_phases: false,
             gate_evidence: None,
         }
     }
@@ -84,6 +86,7 @@ fn usage() -> &'static str {
      --timeout-seconds N    Deadline per non-Test262 sample (default 60)\n\
      --workload-percent N   Iteration count percent, 1..100 (default 100)\n\
      --replacement-gate     Evaluate strict full-replacement release gates; fail closed\n\
+     --profile-phases       Include a separately instrumented Acro phase sample per row\n\
      --gate-evidence FILE   Independently produced host/GC/fuzz/peak-memory evidence\n\
      --help                 Show this help\n\
      Report timings measure fresh runtime + compile/evaluate + result conversion.\n\
@@ -111,6 +114,10 @@ fn parse_args() -> Result<Option<Options>, String> {
         }
         if flag == "--replacement-gate" {
             opts.replacement_gate = true;
+            continue;
+        }
+        if flag == "--profile-phases" {
+            opts.profile_phases = true;
             continue;
         }
         let val = args.next().ok_or_else(|| format!("{flag} requires a value"))?;
@@ -365,6 +372,42 @@ fn quickjs_sample(source: &str, heap_limit: usize, timeout: Duration) -> Sample<
         execution,
         heap,
     }
+}
+
+/// A distinct diagnostic run, intentionally excluded from both engines'
+/// sample distributions and from parity verdicts.
+fn acro_phase_description(source: &str, opts: &Options) -> String {
+    if !opts.profile_phases {
+        return String::new();
+    }
+    let result = panic::catch_unwind(AssertUnwindSafe(|| {
+        let mut runtime = match Runtime::new(Limits {
+            heap_bytes: opts.heap_bytes,
+            ..Limits::default()
+        }) {
+            Ok(runtime) => runtime,
+            Err(error) => return format!(" Acro phase profile unavailable: {error}."),
+        };
+        runtime.set_deadline(Some(Instant::now() + opts.timeout));
+        let (result, phases) = runtime.eval_profiled(source);
+        let status = if phases.completed {
+            "complete"
+        } else {
+            "partial (early parse/compile/preflight failure)"
+        };
+        let error = result.err().map_or_else(String::new, |e| format!("; result {e}"));
+        format!(
+            " Separate Acro diagnostic run ({status}{error}; excluded from timing medians): preflight {:.4} ms, parse {:.4} ms, compile {:.4} ms, register/GC {:.4} ms, dispatch {:.4} ms, Promise jobs {:.4} ms, completion {:.4} ms. These are Acro-only phases, not QuickJS internal timings.",
+            phases.preflight.as_secs_f64() * 1000.0,
+            phases.parse.as_secs_f64() * 1000.0,
+            phases.compile.as_secs_f64() * 1000.0,
+            phases.register.as_secs_f64() * 1000.0,
+            phases.dispatch.as_secs_f64() * 1000.0,
+            phases.jobs.as_secs_f64() * 1000.0,
+            phases.completion.as_secs_f64() * 1000.0,
+        )
+    }));
+    result.unwrap_or_else(|_| " Acro phase profile panicked (excluded from parity timings).".into())
 }
 
 fn test262_sample(
@@ -957,13 +1000,14 @@ fn run(opts: &Options) -> Result<Summary, String> {
         let quickjs = measure(opts.samples, || guarded_quickjs(source, opts.heap_bytes, opts.timeout));
         let status = compare(&acro, &quickjs);
         summary.add(status, false);
-        let description = format!(
+        let mut description = format!(
             "Exact completion string or thrown exception type; isolated classic script. Evaluate+conversion median: Acro {:.3} ms; QuickJS {:.3} ms. Paired runtime/context setup median: Acro {:.3} ms; QuickJS {:.3} ms. Setup includes runtime construction and deadline/interrupt configuration; both medians are taken from matching individual samples.",
             acro.execution_median.as_secs_f64() * 1000.0,
             quickjs.execution_median.as_secs_f64() * 1000.0,
             acro.setup_median.as_secs_f64() * 1000.0,
             quickjs.setup_median.as_secs_f64() * 1000.0,
         );
+        description.push_str(&acro_phase_description(source, opts));
         write_row(&mut out, &Item {
             suite: "differential",
             name: &name,
@@ -993,11 +1037,12 @@ fn run(opts: &Options) -> Result<Summary, String> {
             quickjs.execution_median.as_secs_f64() / acro.execution_median.as_secs_f64()
         } else { f64::NAN };
         summary.workload_speedups.push(speedup);
-        let description = format!(
+        let mut description = format!(
             "Shared engine_vs_quickjs workload. {count} iterations, {}% of the reference size; returns a checksum. Evaluate+conversion median: Acro {:.3} ms; QuickJS {:.3} ms; speedup {:.3}x (distinct from the fresh-runtime time columns).",
             opts.workload_percent, acro.execution_median.as_secs_f64() * 1000.0,
             quickjs.execution_median.as_secs_f64() * 1000.0, speedup,
         );
+        description.push_str(&acro_phase_description(&source, opts));
         write_row(&mut out, &Item {
             suite: "workload", name, description: &description, script: &source,
             acro: format!("{}: {}", acro.outcome.label(), acro.outcome.details()),
@@ -1015,9 +1060,13 @@ fn run(opts: &Options) -> Result<Summary, String> {
         let quickjs = measure(opts.samples, || guarded_quickjs(source, opts.heap_bytes, opts.timeout));
         let status = compare(&acro, &quickjs);
         summary.add(status, false);
+        let description = format!(
+            "User-supplied classic JavaScript file, isolated fresh runtime per sample.{}",
+            acro_phase_description(source, opts),
+        );
         write_row(&mut out, &Item {
             suite: "custom", name: &name,
-            description: "User-supplied classic JavaScript file, isolated fresh runtime per sample.",
+            description: &description,
             script: source,
             acro: format!("{}: {}", acro.outcome.label(), acro.outcome.details()),
             oracle: format!("{}: {}", quickjs.outcome.label(), quickjs.outcome.details()),
@@ -1153,6 +1202,18 @@ mod tests {
         assert_eq!(measured.setup_median, Duration::from_millis(1));
         assert_eq!(measured.median.saturating_sub(measured.execution_median),
                    Duration::from_millis(11));
+    }
+
+    #[test]
+    fn phase_diagnostics_are_opt_in_and_separate_from_measured_samples() {
+        let mut opts = Options::default();
+        assert!(acro_phase_description("1 + 2", &opts).is_empty());
+        opts.profile_phases = true;
+        let detail = acro_phase_description("1 + 2", &opts);
+        assert!(detail.contains("Separate Acro diagnostic run (complete"));
+        assert!(detail.contains("parse "));
+        assert!(detail.contains("Promise jobs "));
+        assert!(detail.contains("excluded from timing medians"));
     }
 
     #[test]

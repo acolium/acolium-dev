@@ -48,7 +48,7 @@ mod weak_refs;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 pub use error::{EvalError, InterruptReason, SourceError, SourceErrorKind};
 pub use heap::HeapStats;
@@ -127,6 +127,47 @@ pub struct Runtime {
     vm: Vm,
     limits: Limits,
 }
+
+/// Diagnostic breakdown of one evaluated script. Timings are collected only
+/// when the caller explicitly opts in; ordinary Runtime::eval avoids the clocks.
+/// They describe Acro-ECMA, not an equivalent QuickJS-NG internal breakdown.
+#[derive(Clone, Debug, Default)]
+pub struct EvalPhaseProfile {
+    pub preflight: Duration,
+    pub parse: Duration,
+    pub compile: Duration,
+    /// Code registration plus any pre-execution GC.
+    pub register: Duration,
+    pub dispatch: Duration,
+    pub jobs: Duration,
+    pub completion: Duration,
+    /// False for early failures (e.g. syntax error or compilation OOM).
+    pub completed: bool,
+    last: Option<Instant>,
+}
+
+#[derive(Clone, Copy)]
+enum EvalPhase {
+    Preflight, Parse, Compile, Register, Dispatch, Jobs, Completion,
+}
+
+impl EvalPhaseProfile {
+    fn checkpoint(&mut self, phase: EvalPhase) {
+        let now = Instant::now();
+        let elapsed = self.last.replace(now)
+            .map_or(Duration::ZERO, |start| now.saturating_duration_since(start));
+        match phase {
+            EvalPhase::Preflight => self.preflight = elapsed,
+            EvalPhase::Parse => self.parse = elapsed,
+            EvalPhase::Compile => self.compile = elapsed,
+            EvalPhase::Register => self.register = elapsed,
+            EvalPhase::Dispatch => self.dispatch = elapsed,
+            EvalPhase::Jobs => self.jobs = elapsed,
+            EvalPhase::Completion => self.completion = elapsed,
+        }
+    }
+}
+
 
 impl Runtime {
     /// Creates a runtime with its own heap and realm.
@@ -262,12 +303,38 @@ impl Runtime {
 
     /// Parses, compiles and runs a script, returning its completion value.
     pub fn eval(&mut self, source: &str) -> Result<Completion, EvalError> {
+        self.eval_internal(source, None)
+    }
+
+    /// Runs the identical script/checkpoint path with optional phase clocks.
+    /// The benchmark runs this separately from its uninstrumented timing
+    /// samples to avoid charging Acro-ECMA for profiling overhead.
+    pub fn eval_profiled(&mut self, source: &str)
+        -> (Result<Completion, EvalError>, EvalPhaseProfile)
+    {
+        let mut phases = EvalPhaseProfile {
+            last: Some(Instant::now()),
+            ..EvalPhaseProfile::default()
+        };
+        let result = self.eval_internal(source, Some(&mut phases));
+        (result, phases)
+    }
+
+    fn eval_internal(&mut self, source: &str, mut profile: Option<&mut EvalPhaseProfile>)
+        -> Result<Completion, EvalError>
+    {
         self.vm.reset_budget();
         self.preflight()?;
         if source.len() > self.limits.source_bytes {
             return Err(EvalError::SourceTooLarge);
         }
+        if let Some(profile) = profile.as_deref_mut() {
+            profile.checkpoint(EvalPhase::Preflight);
+        }
         let body = parser::Parser::new(source).parse_script()?;
+        if let Some(profile) = profile.as_deref_mut() {
+            profile.checkpoint(EvalPhase::Parse);
+        }
         let available = self.vm.heap.available_bytes();
         let cancellation = self.vm.cancellation();
         let templates =
@@ -277,6 +344,9 @@ impl Runtime {
                     compiler::CompileError::OutOfMemory => EvalError::OutOfMemory,
                     compiler::CompileError::Interrupted(reason) => EvalError::Interrupted(reason),
                 })?;
+        if let Some(profile) = profile.as_deref_mut() {
+            profile.checkpoint(EvalPhase::Compile);
+        }
         drop(body);
         self.preflight()?;
         let code_bytes = templates.iter().map(template_bytes).sum();
@@ -285,7 +355,13 @@ impl Runtime {
             self.collect_garbage();
         }
         let script = register(&mut self.vm, templates).map_err(Self::map_fault)?;
+        if let Some(profile) = profile.as_deref_mut() {
+            profile.checkpoint(EvalPhase::Register);
+        }
         let script_result = self.vm.run_script(script);
+        if let Some(profile) = profile.as_deref_mut() {
+            profile.checkpoint(EvalPhase::Dispatch);
+        }
         // Promise jobs run at the checkpoint even when the script throws. Keep
         // either the completion or the thrown value rooted while jobs may GC.
         self.vm.pending_completion = match script_result {
@@ -318,7 +394,10 @@ impl Runtime {
         if !self.vm.job_drain_active {
             self.vm.clear_kept_objects();
         }
-        match result {
+        if let Some(profile) = profile.as_deref_mut() {
+            profile.checkpoint(EvalPhase::Jobs);
+        }
+        let outcome = match result {
             Ok(value) => self.completion(value),
             Err(Exn::Thrown) => {
                 let thrown = self.vm.exception;
@@ -329,7 +408,12 @@ impl Runtime {
             Err(Exn::OutOfMemory) => Err(EvalError::OutOfMemory),
             Err(Exn::Interrupted(reason)) => Err(EvalError::Interrupted(reason)),
             Err(Exn::Internal(message)) => Err(EvalError::Internal(message)),
+        };
+        if let Some(profile) = profile.as_deref_mut() {
+            profile.checkpoint(EvalPhase::Completion);
+            profile.completed = true;
         }
+        outcome
     }
 
     /// Reports a pending termination, an expired deadline or an exhausted budget before work.
@@ -587,6 +671,23 @@ mod allocation_regressions {
     use std::rc::Rc;
 
     #[test]
+    fn opt_in_evaluation_profile_preserves_completion_and_error_semantics() {
+        let source = "function answer(x) { return x + 2; } answer(40);";
+        let mut ordinary = Runtime::new(Limits::default()).expect("ordinary realm");
+        let mut profiled = Runtime::new(Limits::default()).expect("profiled realm");
+        let expected = ordinary.eval(source).expect("ordinary result");
+        let (result, phases) = profiled.eval_profiled(source);
+        assert_eq!(result.expect("profiled result"), expected);
+        assert!(phases.completed);
+        let (result, phases) = profiled.eval_profiled("throw new TypeError('intentional');");
+        assert!(matches!(result, Err(EvalError::Thrown { name, .. }) if name == "TypeError"));
+        assert!(phases.completed, "thrown scripts still drain their checkpoint");
+        let (result, phases) = profiled.eval_profiled("function (");
+        assert!(matches!(result, Err(EvalError::Source(_))));
+        assert!(!phases.completed, "parse errors have partial timings");
+    }
+
+    #[test]
     fn inline_cache_holders_are_weak_and_invalidated_after_compaction() {
         let mut runtime = Runtime::new(Limits::default()).expect("realm");
         runtime.eval(
@@ -644,6 +745,30 @@ mod allocation_regressions {
         runtime.collect_garbage();
         assert_eq!(runtime.vm.name_values[code_index], Value::UNDEFINED,
             "a dead code slot must not pin an unused function-name string");
+    }
+
+    #[test]
+    fn regexp_retained_native_payload_charge_is_failure_atomic_and_gc_released() {
+        let mut runtime = Runtime::new(Limits::default()).expect("realm");
+        let proto = runtime.vm.realm.regexp_proto;
+        let before = runtime.heap_stats().external_bytes;
+        runtime.vm.heap.fail_next_object_allocation_for_test();
+        let failed = regexp_builtins::create(
+            &mut runtime.vm, Value::UNDEFINED, Value::UNDEFINED, proto,
+        );
+        assert!(matches!(failed, Err(Exn::OutOfMemory)));
+        assert_eq!(runtime.heap_stats().external_bytes, before,
+            "failed initialization must release native matcher charge");
+
+        let _unrooted = regexp_builtins::create(
+            &mut runtime.vm, Value::UNDEFINED, Value::UNDEFINED, proto,
+        ).expect("regexp");
+        let with_regexp = runtime.heap_stats().external_bytes;
+        assert!(with_regexp > before, "compiled matcher must be budgeted");
+        runtime.collect_garbage();
+        assert_eq!(runtime.heap_stats().external_bytes, before,
+            "collected regexp must release the full native matcher charge");
+        assert!(runtime.vm.regexp_entries.is_empty());
     }
 
     #[test]
