@@ -1,3 +1,31 @@
+## PR #19 bytecode quickening and superinstructions — 2026-11-08 (newest)
+
+**Scope:** Implement both requested architecture priorities on the existing PR #19 branch. Do not change production QuickJS-NG or merge/create another PR. The most recent user-supplied `acro-parity-after-isnan-bootstrap_v9.html` has **179/179** selected passes, **167/170** differential cases slower than QuickJS-NG and a **0.80×** median differential speed ratio. Workload QJS/Acro ratios: recursive Fibonacci **0.64×**, arithmetic loop **1.05×**, property access **1.18×**, constructor objects **1.11×**, array push/sum **0.91×**, closures **0.80×**, string building **1.76×**, one-shot closures **1.15×**, RegExp churn **0.77×**. These are **pre-change measurements** with no Test262 corpus and no peak-RSS comparison.
+
+### Implemented architecture
+
+- **Same-size numeric quickening:** `Add`, `Sub`, `Mul`, `Div` specialize to `*Number` after the first numeric pair; a nonnumeric pair permanently changes a specialized site to `*Generic` *before* any coercion, callback or exception. All variants retain full generic ECMAScript semantics. No repeated deopt/reopt thrashing; no new per-site sidecar or metadata. The instruction cell is eight bytes, charged by the existing code byte limit.
+- **PC-preserving superinstructions:** The compiler folds adjacent `Ldar+Star`, `LdaSmi(i16-range)+Star`, `LdaUndefined+Star`, and `Ldar+(Add/Sub/Mul/Div)` into one first opcode. The original second opcode remains in the stream at its exact index and is executed if targeted by a branch or handler. When entered from the first opcode, the interpreter executes both operations and skips the second, reducing one dispatch per fused pair. No jump offset or exception table is rewritten. Large `LdaSmi` values remain unfused to preserve the **exact eight-byte `Instr` invariant**.
+- **Fused arithmetic quickening:** `LdarArith` becomes `LdarArithNumber` when numerically stable and deoptimizes to `LdarArithGeneric` on a type mismatch. It advances the saved PC to the original second opcode's successor before any potentially throwing conversion, preserving exception-handler ownership. No emitted branch displacement changes.
+- **Regression coverage added:** `bytecode::quickening_tests` checks instruction size, direct-target preservation, and large-literal safety; `tests/quickening_superinstructions.rs` checks numeric-to-object/string deopt, observable `valueOf` exactly once, thrown error propagation, loop arithmetic, register stores, and large literal values.
+
+**Commits in order:** `56e07d7`, `117a166`, `f43b8a9`, `bec7aa1`, `9b9313f`, `4ecdb77`, `791384b`, `695e4fe`, `5583c6a`. They modify the existing PR branch, not a new PR. The first pass was statically checked across compiler, bytecode, VM, library registration, generator, promises, builtins and heap. The environment has **no Rust compiler**, so `cargo check`, `cargo fmt`, runtime regression suites, Test262 and before/after performance/RSS measurements are **not verified** in this pass. Do not report performance speedups until measured; bytecode fusion is expected to reduce dispatches for matching patterns but changes startup and instruction-cache behavior, which require data.
+
+### Release gates and invariant checks for next execution environment
+
+```sh
+cargo fmt -p acro-ecma -- --check
+cargo check -p acro-ecma --all-targets
+cargo test -p acro-ecma --lib
+cargo test -p acro-ecma --test quickening_superinstructions
+cargo test -p acro-ecma --test closure_environment_retention
+cargo test -p acro-ecma --test weak_gc
+cargo test -p acro-ecma --example parity_bench
+cargo run --release -p acro-ecma --example parity_bench -- --samples 11 --profile-phases --no-open --output target/acro-parity-after-quickening.html
+```
+
+Check no selected parity regression, compare paired warm execution plus fresh-runtime timing and compiled-code memory, then run the pinned Test262 superset gate and fault-injection/GC stress. If a regression arises, revert only its isolated commit after a reproducer; **never silently disable correctness gates**. The complete replacement gate still requires complete Test262, browser integration, fuzzing and peak RSS evidence; PR #19 is staged and not used by shipped code. A future speed optimization should first identify the dominant unfused opcode pairs from profiling, while keeping the exact PC and allocation semantics.
+
 # Next Agent Plan
 
 ## PR #19 v8 continuous architectural pass: prototype-safe ICs and dense slots — 2026-11-08 (newest)
