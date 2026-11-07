@@ -1,5 +1,34 @@
 # Next Agent Plan
 
+## PR #19 11-sample Mac evidence, startup phases and balanced sampling — 2026-11-07 (latest)
+
+**PR/branch:** Existing [#19](https://github.com/acolium/acolium-dev/pull/19), `acro-ecma/engine-2026-11`; preserve history, keep the PR open and do not switch `acro-script` away from QuickJS-NG. This pass began at `aa97f95c97ac9300cf79acac0f6f3e2538cd36b2` after the user supplied `Pasted markdown.md` (host command output) and `acro-parity-after-rustfmt.html` (11-sample report).
+
+### Observed host verification (pre-new-changes)
+
+- Engine-only `cargo fmt -p acro-ecma -- --check` still reported exactly one difference: one trailing blank line at the end of `crates/acro-ecma/src/promise.rs`. `cargo check -p acro-ecma --all-targets` succeeded, with the same six dead-code warnings from the standalone Test262 example.
+- `cargo test -p acro-ecma --lib`: 76 pass; `--test regexp_cache_reuse`: 2 pass; `--test weak_gc`: 6 pass; `--test closure_environment_retention`: 5 pass; `--example parity_bench`: 12 pass. Total **101 pass / 0 fail** among the requested targets.
+- Release `parity_bench --samples 11 --profile-phases --no-open` reported **179/179 selected PASS** (170 differential, nine workload) and correctly stated that full replacement readiness is not established. No Test262 corpus was supplied.
+- Differential median total QuickJS/Acro ratio: approximately **0.78×**, versus 0.80× in the previous seven-sample report; **168 of 170** short cases below 1×, versus 166 previously. Median setup Acro 0.102 ms and QuickJS 0.079 ms; median evaluate+conversion Acro 0.011 ms and QuickJS 0.008 ms. Separately instrumented median Acro phase times: parse 7.2 µs, compile 3.3 µs, registration 1.4 µs, dispatch 2.0 µs. These diagnostic clocks are outside benchmark samples and cannot simply be summed or compared to QuickJS internals.
+- Workloads (QuickJS/Acro speed ratios): `fib_recursive` 0.64×, `closures` 0.80×, `regexp_churn` 0.75×, `property_access` 1.16×, `constructor_objects` 1.25×, `string_build` 1.80×. `fib_recursive` dispatched for approximately 15.14 ms in a separate diagnostic; execution and the call path remain the priority there.
+- Differential #126 had ratio 0.22× in this run versus 0.81× before, with Acro elapsed min/median/max 0.134/0.402/1.078 ms versus prior 0.104/0.110/0.119 ms. It is a large unsteady measurement outlier and must not be called a code regression without repeated isolated samples and host CPU context.
+- `regexp_churn`: charged retained compiled-RegExp payload 100,580 bytes / 235 entries before completed diagnostic GC and 0 bytes / 0 entries afterward. This is one charged retained category, not process peak RSS or full transient/native allocation budgeting.
+
+### New commits in this pass — read/compile status
+
+1. `b2fc4281b64aba069eacf686d10e83257396a8c0` — remove the single remaining `promise.rs` trailing blank line. Exactly matches the host's last rustfmt diagnostic; no runtime code behavior changed. **Not yet rechecked on host**.
+2. `2a21ba2090b0434f2aae2854c2d14f6a7cdbf5e0` — add an opt-in `Runtime::new_profiled` returning `RuntimeInitProfile { heap, realm, vm }`; render those categories in the separately instrumented `--profile-phases` HTML diagnostic. The production `Runtime::new` path and comparative timing samples are left untouched. Added a test that checks ordinary/profiled completion parity and low-heap OOM parity. **Static review only, no Rust toolchain**.
+3. `1029145000945902bd6e8c226b1f766aedf13aa1` — change differential/workload/custom benchmark sampling from all-Acro then all-QuickJS to alternating Acro/QuickJS, QuickJS/Acro per item; preserve fresh-runtime isolation and paired setup+execution medians via the existing aggregator. Add order/median/heap regression test, and document the order in the HTML. This is a **measurement methodology change**; new ratios must not be assumed comparable to the prior grouped-sampling run. Test262 variant sampling remains separate. **Static review only, no Rust toolchain**.
+
+### Required continuous next steps and invariants
+
+1. On a Rust host, run `cargo fmt -p acro-ecma -- --check`; `cargo check -p acro-ecma --all-targets`; the five test targets above. If the new profiling/sampling code needs rustfmt correction or has a compile/test failure, fix it as an isolated commit before optimization. Do not conflate engine-only formatting with unrelated browser crate changes visible under `cargo fmt --all`.
+2. Run an 11+ sample release matrix after the balanced-order change, with `--samples 11 --profile-phases --no-open --output target/acro-parity-after-startup-phases.html`. Record startup heap/realm/VM timing distributions. The diagnostic has one separate sample per case: repeat in controlled conditions before optimizing built-in initialization. Check that 179 selected cases retain agreement; do not interpret ratios across changed sampling methodology as code speedups.
+3. Run isolated release-mode CPU flamegraphs for recursive Fibonacci, closure construction/calls and RegExp churn. Establish precise dominant call-frame, dispatch, closure-environment, cache and GC sites before behavioral rewrites. A speed gain must preserve strict/sloppy `this`, lexical scope, arguments, class call guards, proxies, bound functions, GC liveness, exception semantics and termination/stack bounds; require before/after runtime proof.
+4. Address OOM/peak-RSS gates independently: include RegExp compilation transient UTF-16/u32 vectors, Unicode-set AST scratch and set operations, compiler arenas, cache slack, native frame reservations and collector scratch. Make failure atomic and fully tested. The reported retained matcher charge is not an exact native allocator budget.
+5. Full pinned/unfiltered Test262, browser-host integration (including Promise job and FinalizationRegistry task scheduling), fuzz/OOM, multiple machines, peak RSS and size/throughput criteria remain blocked. Do not replace QuickJS-NG in shipped code or claim full conformance.
+6. Continue one coherent commit per change and update this handover. The cloud executor has GitHub source access but **no cargo/rustc/rustfmt**, so these three commits were not compiled/benchmarked after being pushed. Stop further behavior-changing optimization at that proof boundary if local execution remains unavailable.
+
 ## PR #19 host benchmark intake and engine-only rustfmt — 2026-11-07 (latest)
 
 **Branch:** `acro-ecma/engine-2026-11` in existing [PR #19](https://github.com/acolium/acolium-dev/pull/19); do not merge, force-push, open a new PR, run hosted CI or change the shipped QuickJS-NG runtime. This pass started from verified branch head `1ccf369220c10150dfb2df2f284a24a70c9fe2a2` and received the user's Mac benchmark report `acro-parity-with-native-phases.html` and terminal output `Pasted text(3).txt`.
