@@ -104,3 +104,30 @@ fn per_iteration_lexical_captures_remain_distinct() {
         Completion::Number(3.0)
     );
 }
+
+#[test]
+fn large_nested_scopes_resolve_shadowed_capture_names() {
+    let mut runtime = runtime();
+    runtime.eval(r#"
+        function outer() {
+            let a0 = 0, a1 = 1, a2 = 2, a3 = 3, a4 = 4,
+                a5 = 5, a6 = 6, a7 = 7, a8 = 8, a9 = 9,
+                a10 = 10, a11 = 11;
+            function middle() {
+                let a0 = 900, m0 = 0, m1 = 1, m2 = 2, m3 = 3,
+                    m4 = 4, m5 = 5, m6 = 6, m7 = 7, m8 = 8,
+                    m9 = 9, m10 = 10;
+                return function inner() {
+                    return a0 + a11 + m10;
+                };
+            }
+            return middle();
+        }
+        globalThis.largeScopeClosure = outer();
+    "#).expect("large nested lexical scopes");
+    runtime.collect_garbage();
+    assert_eq!(
+        runtime.eval("largeScopeClosure()").expect("shadowed captures after GC"),
+        Completion::Number(921.0)
+    );
+}

@@ -131,17 +131,40 @@ fn lexical_names(stmts: &[Stmt]) -> Vec<Name> {
     out
 }
 
+/// Temporary binding lookup for free-name analysis. Most lexical blocks have only a few
+/// declarations; larger minified-framework scopes use an index to avoid repeated linear scans
+/// for every identifier and nested closure reference.
+struct BoundScope {
+    names: Vec<Name>,
+    index: Option<NameSet>,
+}
+
+impl BoundScope {
+    fn new(names: Vec<Name>) -> Self {
+        let index = (names.len() > SCOPE_INDEX_THRESHOLD)
+            .then(|| names.iter().cloned().collect());
+        Self { names, index }
+    }
+
+    fn contains(&self, name: &str) -> bool {
+        match &self.index {
+            Some(index) => index.contains(name),
+            None => self.names.iter().any(|bound| &**bound == name),
+        }
+    }
+}
+
 struct FreeNames<'c> {
     cache: &'c mut FastMap<usize, Rc<NameSet>>,
-    scopes: Vec<Vec<Name>>,
+    scopes: Vec<BoundScope>,
     free: NameSet,
 }
 
 impl FreeNames<'_> {
     fn bound(&self, name: &str) -> bool {
         self.scopes
-            .iter()
-            .any(|scope| scope.iter().any(|bound| &**bound == name))
+            .iter().rev()
+            .any(|scope| scope.contains(name))
     }
 
     fn reference(&mut self, name: &Name) {
@@ -158,7 +181,7 @@ impl FreeNames<'_> {
     }
 
     fn stmts(&mut self, stmts: &[Stmt]) {
-        self.scopes.push(lexical_names(stmts));
+        self.scopes.push(BoundScope::new(lexical_names(stmts)));
         for stmt in stmts {
             self.stmt(stmt);
         }
@@ -211,7 +234,7 @@ impl FreeNames<'_> {
                     }
                     _ => Vec::new(),
                 };
-                self.scopes.push(names);
+                self.scopes.push(BoundScope::new(names));
                 match init {
                     Some(ForInit::Decl(_, declarators)) => {
                         for declarator in declarators {
@@ -250,8 +273,8 @@ impl FreeNames<'_> {
                     if let Some(param) = param {
                         param.bound_names(&mut bound);
                     }
-                    self.scopes
-                        .push(bound.into_iter().map(|(name, _)| name).collect());
+                    self.scopes.push(BoundScope::new(
+                        bound.into_iter().map(|(name, _)| name).collect()));
                     self.stmts(handler);
                     self.scopes.pop();
                 }
@@ -266,7 +289,7 @@ impl FreeNames<'_> {
                     .iter()
                     .flat_map(|case| lexical_names(&case.body))
                     .collect();
-                self.scopes.push(names);
+                self.scopes.push(BoundScope::new(names));
                 for case in &node.cases {
                     if let Some(test) = &case.test {
                         self.expr(test);
@@ -307,7 +330,7 @@ impl FreeNames<'_> {
                         Vec::new()
                     }
                 };
-                self.scopes.push(names);
+                self.scopes.push(BoundScope::new(names));
                 self.stmt(&node.body);
                 self.scopes.pop();
             }
@@ -433,7 +456,7 @@ fn needs_arguments_object(
         .collect();
     let mut analyzer = FreeNames {
         cache: &mut *cache,
-        scopes: vec![scope],
+        scopes: vec![BoundScope::new(scope)],
         free: NameSet::default(),
     };
     for stmt in &function.body {
@@ -458,7 +481,7 @@ fn needs_implicit(
         .collect();
     let mut analyzer = FreeNames {
         cache: &mut *cache,
-        scopes: vec![scope],
+        scopes: vec![BoundScope::new(scope)],
         free: NameSet::default(),
     };
     for stmt in &function.body {
@@ -478,7 +501,7 @@ fn free_names(cache: &mut FastMap<usize, Rc<NameSet>>, function: &FunctionNode) 
     }
     let mut analyzer = FreeNames {
         cache: &mut *cache,
-        scopes: vec![function_scope_names(function)],
+        scopes: vec![BoundScope::new(function_scope_names(function))],
         free: NameSet::default(),
     };
     for stmt in &function.body {
