@@ -979,7 +979,9 @@ impl Heap {
         if used_with_payload > self.limit {
             return Err(Fault::OutOfMemory);
         }
-        self.accounted += reserve(&mut self.strings, 1, used_with_payload, self.limit)?;
+        if self.strings.len() == self.strings.capacity() {
+            self.accounted += reserve(&mut self.strings, 1, used_with_payload, self.limit)?;
+        }
         if self.strings.len() >= u32::MAX as usize {
             return Err(Fault::OutOfMemory);
         }
@@ -1205,18 +1207,32 @@ impl Heap {
 
     fn alloc_run(&mut self, size: usize, slots: bool) -> HeapResult<u32> {
         self.allocated = true;
-        let used = self.used_bytes();
+        let (start, capacity) = if slots {
+            (self.slots.len(), self.slots.capacity())
+        } else {
+            (self.elems.len(), self.elems.capacity())
+        };
+        let end = start
+            .checked_add(size)
+            .filter(|&end| end <= u32::MAX as usize)
+            .ok_or(Fault::OutOfMemory)?;
+        // Each already reserved slab cell is fully charged. Only the actual
+        // growth path needs an allocator call and an updated budget check.
+        if end > capacity {
+            let used = self.used_bytes();
+            let slab = if slots {
+                &mut self.slots
+            } else {
+                &mut self.elems
+            };
+            self.accounted += reserve(slab, size, used, self.limit)?;
+        }
         let slab = if slots {
             &mut self.slots
         } else {
             &mut self.elems
         };
-        self.accounted += reserve(slab, size, used, self.limit)?;
-        let start = slab.len();
-        if start + size > u32::MAX as usize {
-            return Err(Fault::OutOfMemory);
-        }
-        slab.resize(start + size, Value::UNDEFINED);
+        slab.resize(end, Value::UNDEFINED);
         Ok(start as u32)
     }
 
