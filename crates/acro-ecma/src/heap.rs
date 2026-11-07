@@ -1550,15 +1550,40 @@ impl Heap {
         } else {
             4
         };
-        let new_cap = needed.max(object.slot_cap * 2).max(minimum);
+        let new_cap = needed.max(object.slot_cap.saturating_mul(2)).max(minimum);
+        let start = self.slots.len();
+        let old_end = (object.slots as usize)
+            .checked_add(object.slot_cap as usize)
+            .ok_or(Fault::OutOfMemory)?;
+        if old_end == start {
+            // Like dense array elements, a property run at the tail can grow
+            // without copying its live values into a second arena run. The
+            // underlying Vec may move, but all references use slot offsets.
+            let end = (object.slots as usize)
+                .checked_add(new_cap as usize)
+                .filter(|&end| end <= u32::MAX as usize)
+                .ok_or(Fault::OutOfMemory)?;
+            let used = self.used_bytes();
+            self.accounted += reserve(
+                &mut self.slots,
+                (new_cap - object.slot_cap) as usize,
+                used,
+                self.limit,
+            )?;
+            self.slots.resize(end, Value::UNDEFINED);
+            self.object_mut(handle)?.slot_cap = new_cap;
+            return Ok(());
+        }
+        let end = start
+            .checked_add(new_cap as usize)
+            .filter(|&end| end <= u32::MAX as usize)
+            .ok_or(Fault::OutOfMemory)?;
         let used = self.used_bytes();
         self.accounted += reserve(&mut self.slots, new_cap as usize, used, self.limit)?;
-        let start = self.slots.len();
         let live = self.property_count(&object) as usize;
         let from = object.slots as usize;
         self.slots.extend_from_within(from..from + live);
-        self.slots
-            .resize(start + new_cap as usize, Value::UNDEFINED);
+        self.slots.resize(end, Value::UNDEFINED);
         let object = self.object_mut(handle)?;
         object.slots = start as u32;
         object.slot_cap = new_cap;
@@ -3367,6 +3392,71 @@ mod tests {
                 Some(Value::number(f64::from(index)))
             );
         }
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn tail_property_growth_reuses_its_slot_run() {
+        let mut heap = Heap::new(1 << 20);
+        let object = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("object");
+        let keys: Vec<_> = (0..12)
+            .map(|i| heap.intern_str(&format!("tail{i}")).expect("atom"))
+            .collect();
+        for (i, &key) in keys.iter().enumerate() {
+            heap.add_property(object, key, Value::number(i as f64))
+                .expect("add");
+            let record = heap.object(object).expect("object");
+            assert_eq!(record.slots, 0, "the tail run must stay in place");
+            assert_eq!(heap.slots.len(), record.slot_cap as usize);
+        }
+        for (i, &key) in keys.iter().enumerate() {
+            assert_eq!(
+                heap.get_own(object, key).expect("read"),
+                Some(Value::number(i as f64))
+            );
+        }
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn interleaved_property_growth_copies_only_the_non_tail_run() {
+        let mut heap = Heap::new(1 << 20);
+        let first = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("first");
+        let second = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("second");
+        let keys: Vec<_> = (0..20)
+            .map(|i| heap.intern_str(&format!("item{i}")).expect("atom"))
+            .collect();
+        for (i, &key) in keys.iter().take(12).enumerate() {
+            heap.add_property(first, key, Value::number(i as f64))
+                .expect("first add");
+        }
+        let before = heap.object(first).expect("first").slots;
+        let other_key = heap.intern_str("other").expect("atom");
+        heap.add_property(second, other_key, Value::number(99.0))
+            .expect("second add");
+        for (i, &key) in keys.iter().enumerate().skip(12) {
+            heap.add_property(first, key, Value::number(i as f64))
+                .expect("non-tail add");
+        }
+        assert_ne!(heap.object(first).expect("first").slots, before);
+        assert_eq!(
+            heap.get_own(second, other_key).expect("second read"),
+            Some(Value::number(99.0))
+        );
+        let mut roots = VecRoots(vec![Value::object(first), Value::object(second)]);
+        heap.collect(&mut roots).expect("compact");
+        let first = roots.0[0].as_object().expect("first root");
+        let second = roots.0[1].as_object().expect("second root");
+        for (i, &key) in keys.iter().enumerate() {
+            assert_eq!(
+                heap.get_own(first, key).expect("first read"),
+                Some(Value::number(i as f64))
+            );
+        }
+        assert_eq!(
+            heap.get_own(second, other_key).expect("second read"),
+            Some(Value::number(99.0))
+        );
         assert_eq!(heap.accounted, heap.recount());
     }
 
