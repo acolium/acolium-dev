@@ -1132,8 +1132,12 @@ impl Heap {
             return Err(Fault::OutOfMemory);
         }
         self.allocated = true;
-        let used = self.used_bytes();
-        self.accounted += reserve(&mut self.objects, 1, used, self.limit)?;
+        // Reusing an already charged object arena cannot allocate. Only pay
+        // for growth (and check the native-memory budget) when it is full.
+        if self.objects.len() == self.objects.capacity() {
+            let used = self.used_bytes();
+            self.accounted += reserve(&mut self.objects, 1, used, self.limit)?;
+        }
         if self.objects.len() >= NO_OBJECT as usize {
             return Err(Fault::OutOfMemory);
         }
@@ -1561,6 +1565,35 @@ impl Heap {
         Ok(())
     }
 
+    /// Install the two prevalidated function descriptors directly into the
+    /// append-only slot arena. The general property-growth path would first
+    /// zero-fill both cells, then look up and overwrite each cell separately.
+    /// Reserving the same two cells once preserves exact arena accounting.
+    fn initialize_two_slot_function(
+        &mut self,
+        handle: ObjRef,
+        shape: u32,
+        length: Value,
+        name: Value,
+    ) -> HeapResult<()> {
+        let start = self.slots.len();
+        if start > u32::MAX as usize - 2 {
+            return Err(Fault::OutOfMemory);
+        }
+        self.allocated = true;
+        let used = self.used_bytes();
+        self.accounted += reserve(&mut self.slots, 2, used, self.limit)?;
+        // The successful reservation guarantees both pushes stay within the
+        // already charged capacity and cannot allocate or fail.
+        self.slots.push(length);
+        self.slots.push(name);
+        let object = self.object_mut(handle)?;
+        object.slots = start as u32;
+        object.slot_cap = 2;
+        object.shape = shape;
+        Ok(())
+    }
+
     /// Initializes a fresh built-in function using the shared two-property
     /// (`length`, `name`) shape created by the first native during bootstrap.
     /// A single exact two-slot reservation replaces repeated shape-transition
@@ -1583,11 +1616,7 @@ impl Heap {
         {
             return Err(Fault::Internal("invalid native bootstrap layout"));
         }
-        self.ensure_slot_capacity(handle, 2)?;
-        self.set_slot_value(handle, 0, length)?;
-        self.set_slot_value(handle, 1, name)?;
-        self.object_mut(handle)?.shape = shape;
-        Ok(())
+        self.initialize_two_slot_function(handle, shape, length, name)
     }
 
     /// Installs the standard own `length` and `name` properties on a new
@@ -1619,11 +1648,7 @@ impl Heap {
         {
             return Err(Fault::Internal("invalid closure function layout"));
         }
-        self.ensure_slot_capacity(handle, 2)?;
-        self.set_slot_value(handle, 0, length)?;
-        self.set_slot_value(handle, 1, name)?;
-        self.object_mut(handle)?.shape = shape;
-        Ok(())
+        self.initialize_two_slot_function(handle, shape, length, name)
     }
 
     /// Adds a new own property. The caller has established that `key` is not present.
@@ -3237,8 +3262,11 @@ mod tests {
                 },
             )
             .expect("second");
+        let slots_before = heap.slots.len();
         heap.initialize_closure_function(second, shape, Value::number(3.0), Value::number(4.0))
             .expect("shared layout");
+        assert_eq!(heap.slots.len(), slots_before + 2);
+        assert_eq!(heap.accounted, heap.recount());
         assert_eq!(heap.object(second).expect("shape").shape, shape);
         assert_eq!(heap.object(second).expect("slots").slot_cap, 2);
         assert_eq!(
@@ -3287,8 +3315,11 @@ mod tests {
         let next = heap
             .alloc_object(Value::NULL, Kind::Native(2))
             .expect("second");
+        let slots_before = heap.slots.len();
         heap.initialize_builtin_function(next, shape, Value::number(3.0), Value::number(4.0))
             .expect("shared shape");
+        assert_eq!(heap.slots.len(), slots_before + 2);
+        assert_eq!(heap.accounted, heap.recount());
         assert_eq!(heap.object(next).expect("second").shape, shape);
         assert_eq!(heap.object(next).expect("second").slot_cap, 2);
         assert_eq!(
