@@ -45,19 +45,19 @@ The user-supplied `acro-a32.html` reports 179/179 selected parity passes; 170 di
 
 | A32 workload | Acro ms | QuickJS-NG ms | QJS/Acro | Acro - QJS ms | Architectural interpretation |
 | --- | ---: | ---: | ---: | ---: | --- |
-| fib_recursive, fib(25) | 15.677 | 9.985 | 0.64 | +5.692 | Script call/return, frame setup, safepoints and repeated register traffic |
-| closures, 100k captured callbacks + invocations | 46.116 | 36.154 | 0.78 | +9.962 | Environment cloning + retained function allocations + calls |
-| array_push_sum, 300k pushes and dense reads | 30.616 | 27.836 | 0.91 | +2.780 | Dynamic method lookup, native call path, indexed reads, capacity checks |
-| regexp_churn, 1k distinct anchored patterns | 1.495 | 1.131 | 0.76 | +0.364 | Mostly cache misses, UTF-16 copying, pattern compilation and object setup |
-| loop_arithmetic, 3M iterations | 113.825 | 112.615 | 0.99 | +1.210 | Already near parity; opcode arithmetic overhaul is NOT the first investment |
-| property_access, 1M iterations | 60.911 | 68.638 | 1.13 | -7.727 | Existing monomorphic ICs and shared shapes are effective |
-| constructor_objects, 300k | 80.846 | 89.587 | 1.11 | -8.741 | Existing object shape/call/constructor fast paths already competitive |
-| closure_one_shot, 100k | 16.403 | 18.238 | 1.11 | -1.835 | Existing ephemeral closure behavior is good; avoid collateral regression |
-| string_build, 20k appends | 1.310 | 2.153 | 1.64 | -0.843 | Current rope/concatenation design is an advantage |
+| fib_recursive, fib(25) | 15.556 | 9.878 | 0.64 | +5.678 | Script call/return, frame setup, safepoints and repeated register traffic |
+| closures, 100k captured callbacks + invocations | 45.932 | 36.025 | 0.78 | +9.907 | Environment cloning + retained function allocations + calls |
+| array_push_sum, 300k pushes and dense reads | 30.479 | 27.703 | 0.91 | +2.776 | Dynamic method lookup, native call path, indexed reads, capacity checks |
+| regexp_churn, 1k distinct anchored patterns | 1.370 | 1.015 | 0.74 | +0.355 | Mostly cache misses, UTF-16 copying, pattern compilation and object setup |
+| loop_arithmetic, 3M iterations | 113.681 | 112.487 | 0.99 | +1.194 | Already near parity; opcode arithmetic overhaul is NOT the first investment |
+| property_access, 1M iterations | 60.787 | 68.507 | 1.13 | -7.720 | Existing monomorphic ICs and shared shapes are effective |
+| constructor_objects, 300k | 80.668 | 89.456 | 1.11 | -8.788 | Existing object shape/call/constructor fast paths already competitive |
+| closure_one_shot, 100k | 16.283 | 18.106 | 1.11 | -1.823 | Existing ephemeral closure behavior is good; avoid collateral regression |
+| string_build, 20k appends | 1.193 | 2.050 | 1.72 | -0.857 | Current rope/concatenation design is an advantage |
 
 The median across the 170 rounded A32 short-case ratios is about **0.82×**, with 164 below 1. More diagnostic: the median A32 *paired per-case setup* is **Acro 0.101 ms** versus **QuickJS 0.083 ms**, a gap near **18 microseconds per fresh realm**. The median separately instrumented Acro realm/bootstrap phase is about **0.098 ms**; parse about **0.0067 ms**, compilation **0.00285 ms**, dispatch **0.0016 ms** for these short cases. Do not compare phase clocks to paired case medians as if they were from the same sample: phase profiling runs separately. The independently reported 0.098-ms bootstrap accounts for most of Acro's startup budget.
 
-**Quantified call opportunity:** fib(25) enters fib **242,785 times** (including leaves). At A32 durations this is about 64.6 ns/call for the entire Acro workload versus 41.1 ns/call for QuickJS, **not** just the call-entry routine. A hypothetical 10 ns reduction in Acro *amortized work per invocation* would save approximately 2.43 ms, subject to code-size/cache effects; this is an arithmetic sensitivity analysis, not a speedup claim.
+**Quantified call opportunity:** fib(25) enters fib **242,785 times** (including leaves). At A32 durations this is about 64.1 ns/call for the entire Acro workload versus 40.7 ns/call for QuickJS, **not** just the call-entry routine. A hypothetical 10 ns reduction in Acro *amortized work per invocation* would save approximately 2.43 ms, subject to code-size/cache effects; this is an arithmetic sensitivity analysis, not a speedup claim.
 
 ## High-value changes, ranked by actual exposed deficit
 
@@ -141,3 +141,19 @@ Existing compiler has preindexed large lexical scopes, single-pass hidden-bindin
 - Stability: Test262 full pinned revision, browser/integration, throw/side-effect ordering, Proxy, Unicode, OOM/failure atomicity, memory charge and process peak RSS. No default engine switch until release gates pass.
 
 **This document is a source-grounded priority decision, not a promise or claim that all proposed architecture has already been implemented.** The cloud environment for this pass has no Rust toolchain; new source edits are GitHub-readback verified but remain uncompiled. Correctness and runtime speedups are not asserted without execution.
+
+
+## Continuation after the initial audit — source changes on 2026-11-08
+
+The branch subsequently gained guarded ordinary \`FrameEntry\`/simple-frame calls, guarded one-arg native \`ArrayPush\` and zero-arg \`ArrayPop\`, plus one-slot per-iteration environment clone specialization. They are *already present* in current \`vm.rs\`, \`bytecode.rs\` and \`heap.rs\`; do not implement duplicate tiers.
+
+This continuation found and corrected additional definite hot-path waste:
+
+1. Short unique \`^ASCII$\` RegExp programs with neither ignore-case nor multiline now retain one compact ASCII byte buffer rather than a \`Node::Seq\` allocation containing full AST \`Node\` records for every character. The matcher keeps exactly the earlier direct-check, capture and budget behavior. \`/i\` and \`/m\` use the old AST path, and denied scratch allocation falls back to the previous compiler route rather than inventing a SyntaxError. Compiled native payload accounting charges the byte buffer capacity. Source: \`regexp.rs\`.
+2. The function \`length\`/\`name\` two-slot initialization path now checks charged arena capacity before invoking its reservation-and-memory-accounting helper. The common retained closure workload performs this allocation 100,000 times; existing capacity requires no new reservation or charge. Source: \`heap.rs\`.
+3. Guarded Array \`push\` uses the low-level dense storage primitive instead of \`set_element\`, which includes unnecessary mapped-Arguments bookkeeping. The guard proves the receiver is a real Array, not an Arguments object; sparse growth and budget checks are unchanged. Source: \`vm.rs\` and \`heap.rs\`.
+4. The cached standard closure layout is verified when first constructed; shared shapes never mutate or disappear. Repeating the 2-node shape ancestry walk for every subsequent closure was redundant. It is retained as a debug assertion and per-object type/shape/capacity guards remain. Source: \`heap.rs\`.
+
+These changes are credible improvements in allocations, branch work and retained native payload; they are **not measured** post-change and have not been compiled or executed by this cloud environment.
+
+**Evidence correction:** The original A32 HTML was re-read directly. Earlier versions of this document used some workload values differing by ~0.1 ms from that file. The table above has been corrected to the exact A32 workload median values and rounded QJS/Acro ratios. For the next optimization decision, the throughput ranking remains calls, retained closures, packed array methods, and RegExp churn, with realm bootstrap dominating tiny fresh-runtime cases. Do not claim parity based on 179 selected cases or claim source fixes cause the A32 timings.
