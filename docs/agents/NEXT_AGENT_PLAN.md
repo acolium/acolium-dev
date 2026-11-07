@@ -1,5 +1,124 @@
 # Next Agent Plan
 
+## PR #19 measured workload architectural pass — 2026-11-07 (latest)
+
+**Branch:** `acro-ecma/engine-2026-11` (existing PR #19; do not open another PR).
+**Code commits:** `e9a0a6cbf1a32a4ba2b792679528309aa6f90fdf`,
+`23f7b6de7626c3b657a75eb216cc933af44d71df`.
+**Status:** pushed; Rust compilation, parity, runtime benchmarks and peak-RSS measurements
+remain **unverified** in this tool environment because `cargo`, `rustc` and `rustfmt`
+are unavailable. The user will run the revised implementation and return the HTML.
+
+### Input evidence and intervention
+
+The attached `acro-parity-benchmark.html` sampled 177 cases (170 differential cases,
+7 runtime workloads). All selected parity cases passed, **not** a replacement gate.
+Median execution times in milliseconds, Acro versus QuickJS-NG respectively:
+`fib_recursive` 15.258/9.765; `loop_arithmetic` 98.801/99.733;
+`property_access` 56.755/70.925; `constructor_objects` 73.074/90.752;
+`array_push_sum` 90.185/27.878; `closures` 66.582/37.697;
+`string_build` 1.320/2.145. The most credible first-order bottleneck was
+dense-array append and keyed-index overhead, with closure execution next.
+
+Commit `e9a0a6c`:
+
+1. Reads Array `length` from the array's internal length without performing a
+   generic named-property lookup. Generic array-likes and proxies still use
+   `Get`/`ToLength`.
+2. Specializes bytecode numeric GetKeyed/SetKeyed for **present own dense data**
+   elements of ordinary objects or arrays. Holes, inherited indexed setters,
+   own named-index accessors, proxies, non-extensibility and new indexed writes
+   continue through the full object-operation algorithms.
+3. Extends the heap's final dense element run **in place**, if it is exactly at
+   the arena tail. The previous behavior copied a growing array's entire run
+   into a new range and left the old range allocated until GC, even when no
+   other object had intervened. Interleaved arrays still use the former safe
+   allocate-and-copy path. Added heap and JS regression tests for both paths.
+4. Pre-reserves result capacity for a known-size dense array value collection.
+
+Commit `23f7b6d` corrects a **critical benchmark interpretation bug**: Acro's
+post-GC managed heap was measured while the realm was alive, while QuickJS's
+post-GC managed heap was previously measured *after dropping its context*.
+QuickJS's context now remains live through `run_gc` and `memory_usage`.
+The earlier repeated 0.13 MiB Acro versus 0.03 MiB QuickJS figures therefore
+cannot establish a true comparative memory deficit. Heap accounting across
+different engines still is not equivalent to RSS or retained external memory.
+
+### Immediate verification gate (next agent with Rust toolchain)
+
+```bash
+cargo fmt --all -- --check
+cargo check --release -p acro-ecma --example parity_bench
+cargo test -p acro-ecma --lib
+cargo test -p acro-ecma --test array_dense_fast_paths
+cargo test -p acro-ecma --example parity_bench
+cargo run --release -p acro-ecma --example parity_bench -- \
+  --samples 7 --output target/acro-parity-after-array-fast-path.html
+```
+
+If the command now fails to compile or a new regression fails, fix that
+before interpreting performance. Run each benchmark on the same hardware,
+profile and compiler options as the attached baseline, retain before/after
+HTML files, examine per-workload correctness, and compare medians and
+dispersion; a single run is insufficient to claim an improvement. The full
+`--replacement-gate` still requires the pinned Test262 checkout and release
+evidence file. Do not weaken its fail-closed behavior.
+
+### Architecture work remaining; implement only after profiling
+
+1. **Array append specialization:** `Array.prototype.push` currently calls
+   general `Set` for each appended index and then general `Set(length)`.
+   A specialized packed-array path could be valuable, but it MUST preserve
+   setters/nonwritable properties on the prototype chain, own indexed
+   descriptors, revoked/proxy receivers, array-length writability,
+   non-extensibility, `2^32 - 1` index boundaries, side-effect order and
+   partial writes when an exception occurs. Do not blindly call
+   `heap.set_element` for a new index. Investigate index-atom creation and
+   per-append prototype walks in `ops.rs` first.
+2. **Closure dispatch and environment allocation:** profile `Vm::push_frame`,
+   `call_value`, bytecode `Call` handling and creation of environments for
+   nested closures. Retain captured bindings as long as *any* live closure,
+   event listener, queued Promise reaction or timer callback can execute;
+   do not assume a callback dies just because it ran once. Explore captured
+   slot classification, frame reuse, and lazy context allocation only with
+   strong differential and GC-stress tests.
+3. **Element arena retention:** the tail-growth fix eliminates many superseded
+   runs, but interleaved arrays still abandon old ranges until compaction.
+   Evaluate a compactable span allocator or size-class runs and the cost of
+   free-list metadata, fragmentation and forwarding. Any release must be
+   precise about live object handles and collector roots under OOM.
+4. **Indexed property names:** `Vm::index_atom` currently constructs decimal
+   strings for lookup. Profile the high-frequency `push`/indexed `Set`
+   paths before adding a reusable index-key cache or allocation-free
+   decimal lookup. Maintain observable property descriptors and the heap
+   accounting invariant.
+5. **GC and caches:** code-slot reclamation exists, but a running tagged
+   template cache is rooted by the VM (`template_objects`), and IC holder
+   objects can be retained by the feedback roots. Any weak-cache design
+   needs explicit mark/forward/clear semantics through compaction; otherwise
+   use conservative strong roots. Bound and account RegExp compiled-pattern
+   caches against the engine memory limit. Do not change these without
+   fault-injection and live-closure tests.
+6. **Memory comparison:** add process-RSS and peak-RSS measurements through
+   an isolated process harness, allocator byte counters, live/post-GC
+   retained heap, and a realistic multi-run steady-state test. Do not compare
+   one engine with a live context against another with that context dropped.
+   Include large objects, Promises, recursive/nested closures, weak keys,
+   ArrayBuffers and proxy-heavy operations.
+7. **Broader parity and integration:** Test262 pinned corpus and the
+   replacement gate, async job ordering, WeakRef kept-alive semantics,
+   FinalizationRegistry deferred cleanup task scheduling, browser HTML event
+   loop deduplication and exceptional/OOM paths remain required. A selection
+   of 177 passing cases does not prove full QuickJS-NG replacement.
+
+The next task is **receive user benchmark, verify compilation, identify
+whether array throughput changed and whether the corrected memory snapshot
+is comparable, then perform another bounded optimization**. Prioritize
+correctness and OOM safety above unchecked speedups; push independent
+commits and refresh this handover after each pass.
+
+---
+
 ## PR #19 Test262 corpus and parity warnings follow-up — 2026-11-07 (latest)
 
 **Source commit:** `26d3b2405d5ab7b5f7ac0dd0e4c7da38b0f80dc5` on
