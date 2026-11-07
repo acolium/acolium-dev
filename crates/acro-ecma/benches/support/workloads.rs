@@ -38,6 +38,21 @@ const WORKLOADS: &[(&str, &str, u32)] = &[
         "function run() { let s = ''; for (let i = 0; i < {N}; i++) { s = s + 'ab'; } return s.length; } run()",
         20_000,
     ),
+    (
+        "closure_one_shot",
+        "function run() { let sum = 0; for (let i = 0; i < {N}; i++) { const f = () => i + 1; sum += f(); } return sum; } run()",
+        100_000,
+    ),
+    (
+        "regexp_churn",
+        "function run() { let hits = 0; for (let i = 0; i < {N}; i++) { const re = new RegExp('^r' + i + '
+
+fn workload_source(template: &str, iterations: u32) -> String {
+    template.replace("{N}", &iterations.to_string())
+}
+); if (re.test('r' + i)) hits++; } return hits; } run()",
+        1_000,
+    ),
 ];
 
 fn workload_source(template: &str, iterations: u32) -> String {
