@@ -300,7 +300,9 @@ impl Compiled {
         while let Some(item) = pending.pop() {
             match item {
                 Visit::Node(node) => match node {
-                    Node::AnchoredAscii(literal) => add_allocated::<u8>(&mut total, literal.capacity())?,
+                    Node::AnchoredAscii(literal) => {
+                        add_allocated::<u8>(&mut total, literal.capacity())?;
+                    }
                     Node::Set(set) => add_allocated::<SetItem>(&mut total, set.items.capacity())?,
                     Node::NamedRef(name) => {
                         add_allocated::<u8>(&mut total, name.capacity())?;
@@ -410,7 +412,11 @@ pub fn compile(pattern: &[u16], flags: Flags) -> Result<Compiled, String> {
         // On scratch-allocation refusal keep the prior compiler path rather
         // than converting an allocation failure into a JavaScript SyntaxError.
         if literal.try_reserve_exact(pattern.len() - 2).is_ok() {
-            literal.extend(pattern[1..pattern.len() - 1].iter().map(|&unit| unit as u8));
+            literal.extend(
+                pattern[1..pattern.len() - 1]
+                    .iter()
+                    .map(|&unit| unit as u8),
+            );
             return Ok(Compiled {
                 root: Node::AnchoredAscii(literal),
                 group_count: 0,
@@ -1859,10 +1865,16 @@ impl Matcher<'_> {
             Node::Empty => next(self, pos),
             // Normally matched directly by Compiled::exec, retain a safe
             // exhaustive Node interpreter fallback.
-            Node::AnchoredAscii(literal) => pos == 0
-                && self.input.len() == literal.len()
-                && self.input.iter().zip(literal).all(|(&unit, &byte)| unit == u16::from(byte))
-                && next(self, self.input.len()),
+            Node::AnchoredAscii(literal) => {
+                pos == 0
+                    && self.input.len() == literal.len()
+                    && self
+                        .input
+                        .iter()
+                        .zip(literal)
+                        .all(|(&unit, &byte)| unit == u16::from(byte))
+                    && next(self, self.input.len())
+            }
             Node::Char(expected) => match self.step(pos) {
                 Some((value, after)) if self.same_char(value, *expected) => next(self, after),
                 _ => false,
@@ -2295,8 +2307,12 @@ impl Compiled {
     ) -> Result<Option<Captures>, TooComplex> {
         if self.fast_anchored_ascii {
             if let Node::AnchoredAscii(literal) = &self.root {
-                let exact = start == 0 && input.len() == literal.len()
-                    && input.iter().zip(literal).all(|(&unit, &byte)| unit == u16::from(byte));
+                let exact = start == 0
+                    && input.len() == literal.len()
+                    && input
+                        .iter()
+                        .zip(literal)
+                        .all(|(&unit, &byte)| unit == u16::from(byte));
                 if !check(literal.len() as u64 + 1) {
                     return Err(TooComplex);
                 }
@@ -2530,7 +2546,10 @@ mod anchored_ascii_fast_path_tests {
     fn compact_anchored_literal_preserves_flags_and_bounded_payload() {
         let pattern = "^r123$".encode_utf16().collect::<Vec<_>>();
         let compiled = compile(&pattern, Flags::default()).expect("literal");
-        assert!(matches!(compiled.root, Node::AnchoredAscii(ref bytes) if bytes.as_slice() == b"r123"));
+        assert!(matches!(
+            compiled.root,
+            Node::AnchoredAscii(ref bytes) if bytes.as_slice() == b"r123"
+        ));
         let casefold = compile(&pattern, Flags {
             ignore_case: true,
             ..Flags::default()
@@ -2543,13 +2562,17 @@ mod anchored_ascii_fast_path_tests {
         assert!(matches!(multiline.root, Node::Seq(_)));
         let generic_pattern = "^(?:r123)$".encode_utf16().collect::<Vec<_>>();
         let generic = compile(&generic_pattern, Flags::default()).expect("generic");
-        assert!(compiled.native_payload_bytes().unwrap() < generic.native_payload_bytes().unwrap());
+        assert!(
+            compiled.native_payload_bytes().unwrap() < generic.native_payload_bytes().unwrap()
+        );
         for input in ["r123", "r123\n", "R123", "r123x", "xr123", ""] {
             let units = input.encode_utf16().collect::<Vec<_>>();
             for start in [0, 1] {
-                assert_eq!(compiled.exec(&units, start, false, &mut |_| true),
+                assert_eq!(
+                    compiled.exec(&units, start, false, &mut |_| true),
                     generic.exec(&units, start, false, &mut |_| true),
-                    "input={input:?}, start={start}");
+                    "input={input:?}, start={start}"
+                );
             }
         }
     }
