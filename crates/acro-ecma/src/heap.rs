@@ -4017,3 +4017,45 @@ mod tests {
         assert!(heap.used_bytes() <= 64 * 1024);
     }
 }
+
+#[cfg(test)]
+mod lexical_clone_capacity_tests {
+    use super::{Heap, NO_OBJECT, Value};
+
+    #[test]
+    fn one_slot_clones_preserve_independent_mutable_bindings_and_accounting() {
+        let mut heap = Heap::new(16 * 1024 * 1024);
+        let original = heap.alloc_env(NO_OBJECT, 1).expect("original");
+        heap.env_set(original, 0, Value::number(10.0)).expect("write");
+        let mut clones = Vec::new();
+        for i in 0..2_000 {
+            let copy = heap.clone_env(original).expect("clone");
+            heap.env_set(copy, 0, Value::number(f64::from(i)))
+                .expect("independent write");
+            clones.push(copy);
+        }
+        for (i, copy) in clones.into_iter().enumerate() {
+            assert_eq!(heap.env_get(copy, 0), Ok(Value::number(i as f64)));
+        }
+        assert_eq!(heap.env_get(original, 0), Ok(Value::number(10.0)));
+        assert_eq!(heap.accounted, heap.recount(), "arena accounting");
+    }
+
+    #[test]
+    fn larger_environments_copy_all_slots_without_aliasing() {
+        let mut heap = Heap::new(1024 * 1024);
+        let original = heap.alloc_env(NO_OBJECT, 3).expect("original");
+        for i in 0..3 {
+            heap.env_set(original, i, Value::number(i as f64 + 1.0))
+                .expect("write");
+        }
+        let copy = heap.clone_env(original).expect("copy");
+        heap.env_set(original, 1, Value::number(88.0))
+            .expect("overwrite original");
+        assert_eq!(heap.env_get(copy, 0), Ok(Value::number(1.0)));
+        assert_eq!(heap.env_get(copy, 1), Ok(Value::number(2.0)));
+        assert_eq!(heap.env_get(copy, 2), Ok(Value::number(3.0)));
+        assert_eq!(heap.env_get(original, 1), Ok(Value::number(88.0)));
+        assert_eq!(heap.accounted, heap.recount(), "arena accounting");
+    }
+}
