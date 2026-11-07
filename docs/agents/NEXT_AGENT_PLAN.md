@@ -1,5 +1,28 @@
 # Next Agent Plan
 
+## PR #19 v6 operator hot paths: bounded static fixes — 2026-11-07 (newest)
+
+**Scope:** Continue only existing PR #19, branch `acro-ecma/engine-2026-11`. The user requested operator-focused performance work in one autonomous pass. Preserve prior history and PR #20; do not create a PR, merge, force-push, enable Acro as the shipped engine or use unproven semantic shortcuts.
+
+### Intake evidence
+
+User-supplied `acro-parity-after-isnan-bootstrap_v6.html`: **179/179 selected PASS**, **168/170** short differential cases slower than QuickJS-NG, median speed ratio **0.79×** (v5 approximately 0.825×; 168/170 slower). V6 synthetic ratios: `fib_recursive` **0.64×**, `closures` **0.82×**, `regexp_churn` **0.78×**, `loop_arithmetic` **0.98×**, `array_push_sum` **0.94×**, `property_access` **1.16×**, `constructor_objects` **1.25×**, `string_build` **1.82×**, `closure_one_shot` **1.05×**. Reports are from different runs and do not isolate code effects; v6 was measured before the changes below.
+
+### Implemented operator-path commits
+
+1. **`a90cdde704c0ef86ce66da1ad6f352e4400e7b3e` — fast VM Number equality and bitwise NOT.** `Instr::StrictEq`, `StrictNe`, `Eq` and `Ne` now compare two Number-tagged values directly, preserving ECMAScript `NaN` inequality and `+0/-0` equality; loose equality of two Numbers has no coercion, so it no longer writes frame PCs or takes a fallible generic path. `Instr::BitNot` directly applies `to_int32` for Number-tagged values; BigInt, objects and all coercion-sensitive cases retain the old `numeric_unary` path and stack-PC checkpoint. A regression covers NaN, signed zero, numeric and mixed equality, user `valueOf` side effects, bitwise boundaries and a loop.
+2. **`f7fdaf7fb94c65c921abcc641a1a147e4279f261` — allocation-free Latin-1 StringToNumber.** Trim ECMA whitespace by directly indexed UTF-16 code units, then parse an existing Latin-1 ASCII byte slice with zero temporary Vecs instead of first cloning all units and then allocating a second ASCII Vec. Non-ASCII interior code units still produce NaN; the Utf16 arm retains one bounded-slice conversion (rather than two full copies). The parser itself and coercion order are unchanged. Regression covers blank strings, hex/exponents, negative zero, Infinity, Unicode whitespace, non-ASCII digits, unpaired surrogates, and both storage variants.
+3. **`7d849f640fa537c18905f2cff06f356c960a8f76` — bounded ToUint32 fast path.** For finite values in `[0, 2^32)`, truncating `as u32` is equivalent to the ECMA wrap; for `(-2^32, 0)`, truncating to `i64` then casting to `u32` gives the same modulo result. Other values follow the old `trunc().rem_euclid(2^32)` code, with NaN/Infinity mapped to zero. This accelerates all Number bitwise shifts/operations (and `~`) without changing the out-of-range algorithm. Regression cross-checks against the old formula on boundaries, fractions, negative numbers, 2^53, infinity, NaN and 8,193 deterministic small values.
+
+**Source review:** Focused on `ops.rs` coercions, relational/strict/abstract equality and bitwise operation semantics; `vm.rs` bytecode dispatch and fused compares; `bytecode.rs`/`compiler.rs`; `bigint.rs` Number/BigInt unary parity; `value.rs` NaN-boxing; and `string.rs` conversion helpers. Existing arithmetic and relational Number fast paths were retained. All changed sources were read back byte-for-byte from the branch. There is no `cargo`, `rustc` or `rustfmt` executable in the current workspace. The added source tests are **not compiled or executed**; there are no new measured throughput or RSS results.
+
+### Remaining operator risks, next bounded work and stop reason
+
+- Measure Number equality/bitwise/ToNumber microbenchmarks separately from fresh-realm startup before claiming a win; v6 short-case results remain startup-dominated. Guard against signed zero, NaN, `ToPrimitive` callback order, BigInt and Symbol throws, proxy getters and error PC attribution in conformance.
+- Deep mixed BigInt/String comparisons, long rope-string ordering, string-to-number UTF-16 conversion, exponentiation/remainder edge paths and primitive boxing remain candidates, but there is no static proof justifying a large rewrite. Preserve exact overflow/2^32 wrapping, IEEE-754 semantics, resource limits, OOM error paths and GC reachability.
+- Full pinned Test262, browser/host integration, reentrant operator behavior, deterministic OOM, adversarial memory and process peak RSS still gate any QuickJS-NG replacement claim.
+- **Stop reason:** Completed a bounded, operator-specific static pass, three sequential source commits, targeted source regressions and GitHub readback. Changes are uncompiled and unbenchmarked in this environment. Do not ask the user for routine testing or approval; continue only when new evidence/toolchain is available, and leave production QuickJS-NG selected.
+
 ## PR #19 v5 one-pass static review: JSON output and UTF-16 allocation paths — 2026-11-07 (newest)
 
 **Scope and guardrail:** Existing PR #19 only, branch `acro-ecma/engine-2026-11`. The user explicitly requested static review and fixes in a single autonomous pass without local-testing handoffs. Keep commits linear, retain all prior history, leave PR #20 and the production QuickJS-NG selection untouched; neither merge nor open a new PR.
