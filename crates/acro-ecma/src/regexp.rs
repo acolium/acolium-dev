@@ -407,16 +407,18 @@ pub fn compile(pattern: &[u16], flags: Flags) -> Result<Compiled, String> {
     // or multiline flags keep the existing generic fallback.
     if !flags.ignore_case && !flags.multiline && anchored_ascii_eligible(pattern) {
         let mut literal = Vec::new();
-        literal.try_reserve_exact(pattern.len() - 2)
-            .map_err(|_| "Out of memory compiling anchored literal".to_string())?;
-        literal.extend(pattern[1..pattern.len() - 1].iter().map(|&unit| unit as u8));
-        return Ok(Compiled {
-            root: Node::AnchoredAscii(literal),
-            group_count: 0,
-            names: Vec::new(),
-            flags,
-            fast_anchored_ascii: true,
-        });
+        // On scratch-allocation refusal keep the prior compiler path rather
+        // than converting an allocation failure into a JavaScript SyntaxError.
+        if literal.try_reserve_exact(pattern.len() - 2).is_ok() {
+            literal.extend(pattern[1..pattern.len() - 1].iter().map(|&unit| unit as u8));
+            return Ok(Compiled {
+                root: Node::AnchoredAscii(literal),
+                group_count: 0,
+                names: Vec::new(),
+                flags,
+                fast_anchored_ascii: true,
+            });
+        }
     }
     if let Some(nodes) = anchored_ascii_nodes(pattern) {
         return Ok(Compiled {
