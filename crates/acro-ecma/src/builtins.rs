@@ -1817,7 +1817,7 @@ impl Builder<'_> {
             "keys" => Some(10),
             "has" => Some(11),
             "delete" => Some(12),
-            "parse" => Some(13),
+            "set" => Some(13),
             "from" => Some(14),
             "concat" => Some(15),
             _ => None,
