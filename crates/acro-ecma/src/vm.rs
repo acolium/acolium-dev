@@ -724,7 +724,10 @@ impl Vm {
 
         for (offset, &value) in values.iter().enumerate() {
             let index = start + offset as u32;
-            if !self.heap.set_element(array, index, value)? {
+            // default_packed_array proved a genuine Array. Unlike Arguments,
+            // its elements have no aliased environment mapping to update, so
+            // the low-level dense store is exactly the observable Set result.
+            if !self.heap.store_element(array, index, value)? {
                 return Err(Exn::Internal("packed Array append became sparse"));
             }
         }
