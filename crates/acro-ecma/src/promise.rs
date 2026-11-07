@@ -176,6 +176,8 @@ impl Vm {
             .as_object()
             .ok_or(Exn::Internal("promise reactions"))?;
         let count = self.array_length(reactions)?;
+        let queue = self.realm.job_queue;
+        let queued_before = self.array_length(queue)?;
         for index in 0..count {
             let reaction = self
                 .array_entry(reactions, index)?
@@ -183,7 +185,13 @@ impl Vm {
                 .ok_or(Exn::Internal("promise reaction"))?;
             let handler = self.array_entry(reaction, 0)?;
             let derived = self.array_entry(reaction, 1)?;
-            self.enqueue_job(kind, handler, value, derived)?;
+            if let Err(error) = self.enqueue_job(kind, handler, value, derived) {
+                // Allocation can fail partway through a large reaction list.
+                // Keep the promise pending with all reactions intact and
+                // discard jobs scheduled by this failed settlement attempt.
+                self.heap.truncate_elements(queue, queued_before)?;
+                return Err(error);
+            }
         }
         // Both alternatives become permanently unreachable after settlement.
         // Keeping the unchosen reaction list would retain every losing handler
@@ -217,8 +225,21 @@ impl Vm {
     ) -> VmResult<()> {
         let state = self.promise_state(promise)?;
         if state == PENDING {
-            self.append_reaction(promise, names::PROMISE_FULFILL, on_fulfilled, derived)?;
-            return self.append_reaction(promise, names::PROMISE_REJECT, on_rejected, derived);
+            let index =
+                self.append_reaction(promise, names::PROMISE_FULFILL, on_fulfilled, derived)?;
+            if let Err(error) =
+                self.append_reaction(promise, names::PROMISE_REJECT, on_rejected, derived)
+            {
+                // Both alternatives must register together: the failed then()
+                // must not leave a phantom success handler capturing objects.
+                let fulfill = self
+                    .get_named_uncached(Value::object(promise), names::PROMISE_FULFILL)?
+                    .as_object()
+                    .ok_or(Exn::Internal("promise reactions"))?;
+                self.heap.truncate_elements(fulfill, index)?;
+                return Err(error);
+            }
+            return Ok(());
         }
         let result = self.get_named_uncached(Value::object(promise), names::PROMISE_RESULT)?;
         if state == FULFILLED {
@@ -234,7 +255,7 @@ impl Vm {
         atom: Atom,
         handler: Value,
         derived: Value,
-    ) -> VmResult<()> {
+    ) -> VmResult<u32> {
         let list = self
             .get_named_uncached(Value::object(promise), atom)?
             .as_object()
@@ -243,7 +264,8 @@ impl Vm {
         store_element(self, reaction, 0, handler)?;
         store_element(self, reaction, 1, derived)?;
         let index = self.array_length(list)?;
-        store_element(self, list, index, Value::object(reaction))
+        store_element(self, list, index, Value::object(reaction))?;
+        Ok(index)
     }
 
     fn enqueue_job(
