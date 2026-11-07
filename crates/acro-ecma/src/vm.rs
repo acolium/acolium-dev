@@ -1353,6 +1353,48 @@ impl Vm {
         Ok(object)
     }
 
+    /// Fast entry for an ordinary script closure whose Code has no materialized
+    /// arguments/rest/home/new.target registers and whose receiver needs no
+    /// user-observable ToObject. The dispatch caller has already verified those
+    /// conditions against the *actual* callee's Code, not its shared shape.
+    ///
+    /// Keep exactly the generic frame's stack limits, argument window, local
+    /// initialization and commit-after-reservation discipline. A failed push
+    /// cannot expose a partly installed Frame to GC or exception unwinding.
+    #[inline]
+    fn push_simple_frame(
+        &mut self,
+        frame: Frame,
+        argc: usize,
+        frame_size: usize,
+        param_count: usize,
+        global_this: bool,
+    ) -> VmResult<()> {
+        let window = frame.base as usize;
+        let needed = window + frame_size.max(1 + argc.min(param_count));
+        if needed > self.limits.max_stack_values || self.frames.len() >= self.limits.max_frames {
+            return Err(self.throw_error(ErrorKind::Range, "Maximum call stack size exceeded"));
+        }
+        if self.frames.len() == self.frames.capacity() {
+            self.frames.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+        }
+        if needed > self.stack.len() {
+            self.reserve_stack_additional(needed - self.stack.len())?;
+            self.stack.resize(needed, Value::UNDEFINED);
+        }
+        let first_local = window + 1 + argc.min(param_count);
+        if let Some(locals) = self.stack.get_mut(first_local..needed) {
+            locals.fill(Value::UNDEFINED);
+        }
+        if global_this {
+            if let Some(receiver) = self.stack.get_mut(window) {
+                *receiver = Value::object(self.realm.global);
+            }
+        }
+        self.frames.push(frame);
+        Ok(())
+    }
+
     fn push_frame(&mut self, frame: Frame, argc: usize) -> VmResult<()> {
         let window = frame.base as usize;
         let (
@@ -2820,11 +2862,36 @@ impl Vm {
                             })
                     };
                     if let Some((callee_code, env)) = direct {
-                        if self
-                            .codes
-                            .get(callee_code as usize)
-                            .is_some_and(|code| code.is_class_constructor)
-                        {
+                        // Guard by the callee's own compiled Code. A closure's
+                        // shared object shape does not imply its frame layout.
+                        // Sloppy non-arrow receivers are fast only when they
+                        // are already objects or nullish (global-this case);
+                        // primitive boxing remains on the generic path.
+                        let (class_constructor, simple) =
+                            match self.codes.get(callee_code as usize) {
+                                Some(compiled) => {
+                                    let receiver = self.stack.get(window).copied();
+                                    let no_implicit = compiled.arguments_reg.is_none()
+                                        && compiled.rest_reg.is_none()
+                                        && compiled.home_reg.is_none()
+                                        && compiled.new_target_reg.is_none();
+                                    let needs_global_this =
+                                        !compiled.is_arrow && !compiled.is_strict;
+                                    let receiver_simple = !needs_global_this
+                                        || receiver.is_some_and(|value| {
+                                            value.is_nullish() || value.as_object().is_some()
+                                        });
+                                    let simple = (no_implicit && receiver_simple).then_some((
+                                        usize::from(compiled.frame_size),
+                                        usize::from(compiled.param_count),
+                                        needs_global_this
+                                            && receiver.is_some_and(Value::is_nullish),
+                                    ));
+                                    (compiled.is_class_constructor, simple)
+                                }
+                                None => (false, None),
+                            };
+                        if class_constructor {
                             *acc_slot = acc;
                             return Exit::Error(self.throw_error(
                                 ErrorKind::Type,
@@ -2832,7 +2899,13 @@ impl Vm {
                             ));
                         }
                         let frame = Self::new_frame(callee_code, window, env, function, false);
-                        tri!(self.push_frame(frame, argc));
+                        if let Some((frame_size, param_count, global_this)) = simple {
+                            tri!(self.push_simple_frame(
+                                frame, argc, frame_size, param_count, global_this
+                            ));
+                        } else {
+                            tri!(self.push_frame(frame, argc));
+                        }
                         load_top!();
                     } else {
                         // Avoid generic native argument copying and dispatch for the common
