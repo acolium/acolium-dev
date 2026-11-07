@@ -580,6 +580,34 @@ mod allocation_regressions {
     use std::rc::Rc;
 
     #[test]
+    fn named_closure_strings_are_shared_and_released_with_dead_code() {
+        let mut runtime = Runtime::new(Limits::default()).expect("realm");
+        runtime.eval(
+            "function make() { return function recurring() { return 17; }; }
+             globalThis.a = make(); globalThis.b = make();",
+        ).expect("create two closures");
+        assert_eq!(runtime.eval("a.name === b.name && a.name === 'recurring' && a() === 17")
+            .expect("function behavior"), Completion::Bool(true));
+        let name: Vec<u16> = "recurring".encode_utf16().collect();
+        let code_index = runtime.vm.codes.iter()
+            .position(|code| code.name.as_ref() == name.as_slice())
+            .expect("recurring code");
+        let cached = runtime.vm.name_values[code_index];
+        assert!(cached.as_string().is_some(), "name is materialized once per code");
+        runtime.collect_garbage();
+        assert!(runtime.vm.name_values[code_index].as_string().is_some(),
+            "live code must forward its cached name through GC");
+        assert_eq!(runtime.eval("a.name === 'recurring' && b() === 17")
+            .expect("post-compaction semantics"), Completion::Bool(true));
+
+        runtime.eval("a = undefined; b = undefined; make = undefined;")
+            .expect("drop all functions");
+        runtime.collect_garbage();
+        assert_eq!(runtime.vm.name_values[code_index], Value::UNDEFINED,
+            "a dead code slot must not pin an unused function-name string");
+    }
+
+    #[test]
     fn regexp_cache_miss_does_not_publish_entry_before_object_allocation() {
         let mut runtime = Runtime::new(Limits::default()).expect("realm");
         let before_entries = runtime.vm.regexp_entries.len();

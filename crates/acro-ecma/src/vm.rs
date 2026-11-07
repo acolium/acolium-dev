@@ -34,6 +34,7 @@ pub const ARRAY_LENGTH_IC: u32 = u32::MAX - 2;
 const CODE_SLOT_BYTES: usize = core::mem::size_of::<Rc<Code>>()
     + core::mem::size_of::<Box<[Value]>>()
     + core::mem::size_of::<Vec<Ic>>()
+    + core::mem::size_of::<Value>()
     + core::mem::size_of::<u32>();
 
 /// Heap-limit charge for one installed code: its `Rc` allocation, arrays, constants and
@@ -307,6 +308,9 @@ pub struct Vm {
     /// Heap constants per code index; collector roots.
     pub constants: Vec<Box<[Value]>>,
     pub feedback: Vec<Vec<Ic>>,
+    /// Lazily materialized immutable function names, indexed by compiled Code.
+    /// Traced only while their code is live; dead code slots clear their cache.
+    name_values: Vec<Value>,
     pub stack: Vec<Value>,
     pub frames: Vec<Frame>,
     pub realm: Realm,
@@ -387,6 +391,7 @@ struct VmRoots<'a> {
     codes: &'a mut [Rc<Code>],
     constants: &'a mut [Box<[Value]>],
     feedback: &'a mut [Vec<Ic>],
+    name_values: &'a mut [Value],
     free_codes: &'a mut Vec<u32>,
     empty_code: &'a Rc<Code>,
     acc: &'a mut Value,
@@ -494,10 +499,11 @@ impl Roots for VmRoots<'_> {
     /// Idempotent for the same `closure_codes`: the forwarding pass frees nothing more.
     fn visit_code(&mut self, closure_codes: &[u32], visitor: &mut dyn FnMut(&mut Value)) {
         let Some(live) = self.live_codes(closure_codes) else {
-            // Without liveness scratch, keep every code and visit all constants.
+            // Without liveness scratch, keep every code and its cached name.
             for table in self.constants.iter_mut() {
                 table.iter_mut().for_each(&mut *visitor);
             }
+            self.name_values.iter_mut().for_each(&mut *visitor);
             return;
         };
         for (index, &is_live) in live.iter().enumerate() {
@@ -508,7 +514,13 @@ impl Roots for VmRoots<'_> {
                 if let Some(table) = self.constants.get_mut(index) {
                     table.iter_mut().for_each(&mut *visitor);
                 }
+                if let Some(value) = self.name_values.get_mut(index) {
+                    visitor(value);
+                }
             } else if !Rc::ptr_eq(code, self.empty_code) {
+                if let Some(value) = self.name_values.get_mut(index) {
+                    *value = Value::UNDEFINED;
+                }
                 let table = self.constants.get_mut(index).map(core::mem::take);
                 let entries = self.feedback.get_mut(index).map(core::mem::take);
                 self.released += slot_bytes(
@@ -563,6 +575,7 @@ impl Vm {
             codes: Vec::new(),
             constants: Vec::new(),
             feedback: Vec::new(),
+            name_values: Vec::new(),
             stack: Vec::new(),
             frames: Vec::new(),
             realm,
@@ -832,6 +845,7 @@ impl Vm {
         self.codes.push(Rc::clone(&self.empty_code));
         self.constants.push(Box::default());
         self.feedback.push(Vec::new());
+        self.name_values.push(Value::UNDEFINED);
         Ok(index)
     }
 
@@ -852,6 +866,10 @@ impl Vm {
             .and_then(|()| {
                 self.feedback
                     .try_reserve_exact(target - self.feedback.len())
+            })
+            .and_then(|()| {
+                self.name_values
+                    .try_reserve_exact(target - self.name_values.len())
             })
             .and_then(|()| {
                 self.free_codes
@@ -917,6 +935,9 @@ impl Vm {
                     entries.as_deref().unwrap_or_default(),
                 ));
                 *slot = Rc::clone(&self.empty_code);
+                if let Some(value) = self.name_values.get_mut(index) {
+                    *value = Value::UNDEFINED;
+                }
                 self.free_codes.push(index as u32);
             }
         }
@@ -981,6 +1002,7 @@ impl Vm {
             codes: &mut self.codes,
             constants: &mut self.constants,
             feedback: &mut self.feedback,
+            name_values: &mut self.name_values,
             free_codes: &mut self.free_codes,
             empty_code: &self.empty_code,
             acc,
@@ -2682,10 +2704,18 @@ impl Vm {
                     let name = Rc::clone(&child_code.name);
                     // Anonymous callbacks reuse a rooted empty string; nonempty names
                     // are independent primitive string values.
-                    let name_value = if name.is_empty() {
-                        tri!(self.intern_value(""))
+                    let cached = *tri!(self.name_values.get(code_ref as usize)
+                        .ok_or(Exn::Internal("missing code name cache")));
+                    let name_value = if cached.is_undefined() {
+                        let value = if name.is_empty() {
+                            tri!(self.intern_value(""))
+                        } else {
+                            tri!(self.alloc_string_value(JsStr::from_units(&name)))
+                        };
+                        self.name_values[code_ref as usize] = value;
+                        value
                     } else {
-                        tri!(self.alloc_string_value(JsStr::from_units(&name)))
+                        cached
                     };
                     if let Some(shape) = self.closure_shape {
                         tri!(
