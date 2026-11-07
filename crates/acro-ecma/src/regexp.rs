@@ -2356,7 +2356,10 @@ mod unicode_set_operations_tests {
     fn large_string_set_operations_match_mathematical_sets() {
         let left = set(0..32);
         let right = set(16..48);
-        assert_eq!(sorted(left.clone().union(right.clone())), sorted(set(0..48)));
+        assert_eq!(
+            sorted(left.clone().union(right.clone())),
+            sorted(set(0..48))
+        );
         assert_eq!(
             sorted(left.clone().intersection(right.clone())),
             sorted(set(16..32))
@@ -2368,8 +2371,14 @@ mod unicode_set_operations_tests {
     fn small_string_sets_still_preserve_deduplication() {
         let left = set([1, 2]);
         let right = set([2, 3]);
-        assert_eq!(sorted(left.clone().union(right.clone())), sorted(set([1, 2, 3])));
-        assert_eq!(sorted(left.clone().intersection(right.clone())), sorted(set([2])));
+        assert_eq!(
+            sorted(left.clone().union(right.clone())),
+            sorted(set([1, 2, 3]))
+        );
+        assert_eq!(
+            sorted(left.clone().intersection(right.clone())),
+            sorted(set([2]))
+        );
         assert_eq!(sorted(left.difference(right)), sorted(set([1])));
     }
 }
