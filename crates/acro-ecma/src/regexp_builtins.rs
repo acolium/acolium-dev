@@ -93,7 +93,11 @@ pub fn create(vm: &mut Vm, pattern: Value, flags: Value, proto: ObjRef) -> VmRes
         );
         return Err(vm.throw_error(ErrorKind::Syntax, &message));
     };
-    let index = match vm.regexp_lookup.get(&(source.clone(), flag_units.clone())) {
+    // Keep the lookup key for insertion on a miss. Rebuilding a second copy
+    // after the lookup doubled the UTF-16 allocations and copying for every
+    // newly compiled (source, flags) pair.
+    let lookup_key = (source.clone(), flag_units.clone());
+    let index = match vm.regexp_lookup.get(&lookup_key) {
         Some(&index) => index,
         None => {
             let compiled = match regexp::compile(&source, parsed) {
@@ -108,12 +112,17 @@ pub fn create(vm: &mut Vm, pattern: Value, flags: Value, proto: ObjRef) -> VmRes
                 }
             };
             let index = u32::try_from(vm.regexp_entries.len()).map_err(|_| Exn::OutOfMemory)?;
+            // Reserve both native tables before publishing an index. A failed
+            // growth must not leave a dangling lookup, and script-controlled
+            // pattern churn must report VM OOM instead of an allocator panic.
+            vm.regexp_entries.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+            vm.regexp_lookup.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
             vm.regexp_entries.push(RegExpEntry {
-                source: source.clone(),
-                flags: flag_units.clone(),
+                source,
+                flags: flag_units,
                 compiled: Rc::new(compiled),
             });
-            vm.regexp_lookup.insert((source, flag_units), index);
+            vm.regexp_lookup.insert(lookup_key, index);
             index
         }
     };
