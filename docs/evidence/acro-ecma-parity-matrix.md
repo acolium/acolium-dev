@@ -76,7 +76,11 @@ Non-Test262 samples have a configurable --timeout-seconds deadline (default
   QuickJS oracle. An oracle-failing test is **not** a pass; skipped module or
   unprepared tests are reported individually.
 - Post-GC managed heap statistics appear for ordinary differential/workload
-  rows. Heap counters from the two engines are **not directly comparable
+  rows, with both engines' global JavaScript contexts still alive when sampled.
+  Previously QuickJS-NG's context was destroyed *before* its post-GC sample,
+  while Acro-ECMA's realm remained alive; that understated the QuickJS figure
+  and invalidated the direct lifetime comparison. Heap counters still use
+  distinct engine accounting models and are **not directly comparable
   process-RSS metrics**. Test262 memory is n/a because its shared harness
   reports only conformance outcomes; the CLI does not invent measurements.
 - The HTML is written incrementally using a buffered file writer. A full

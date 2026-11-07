@@ -345,13 +345,18 @@ fn quickjs_sample(source: &str, heap_limit: usize, timeout: Duration) -> Sample<
         });
     let execution = execution_start.elapsed();
     let time = start.elapsed();
-    drop(context);
+    // Keep QuickJS's global context alive through the post-GC measurement.
+    // Acro-ECMA's Runtime/realm remains alive at the corresponding snapshot;
+    // dropping only QuickJS's context first measured a mostly-empty runtime
+    // (about 0.03 MiB in the reported run) against Acro's live realm.
     runtime.run_gc();
+    let heap = usize::try_from(runtime.memory_usage().memory_used_size).ok();
+    drop(context);
     Sample {
         outcome,
         time,
         execution,
-        heap: usize::try_from(runtime.memory_usage().memory_used_size).ok(),
+        heap,
     }
 }
 
@@ -796,7 +801,8 @@ browser/GC/fuzz/peak-memory evidence. A gate PASS remains conditional on auditin
 <p>Time is measured as <b>fresh runtime creation + compile/evaluate + outcome conversion</b>
 for both engines. Per-item min/median/max are available by hovering the times.
 The strict throughput gate separately measures evaluate + outcome conversion, excluding runtime/context setup.
-Managed heap figures are post-GC and use each engine's distinct accounting model;
+Managed heap figures are post-GC with both engines' global contexts still alive,
+and use each engine's distinct accounting model;
 they are <b>not directly comparable RSS measurements</b>.</p>
 <p><b>Samples:</b> {} per differential/workload, {} per Test262 variant.
 <b>Heap cap:</b> {} bytes. <b>Workload size:</b> {}%.
@@ -1104,6 +1110,19 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn oracle_context_is_material_to_the_memory_snapshot() {
+        let runtime = rquickjs::Runtime::new().expect("oracle runtime");
+        let context = rquickjs::Context::full(&runtime).expect("oracle context");
+        runtime.run_gc();
+        let with_context = runtime.memory_usage().memory_used_size;
+        drop(context);
+        runtime.run_gc();
+        let after_context_drop = runtime.memory_usage().memory_used_size;
+        assert!(with_context > after_context_drop,
+            "the benchmark must not measure the oracle only after destroying its context");
+    }
 
     #[test]
     fn footer_keeps_javascript_selector_in_the_html() {
