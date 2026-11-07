@@ -1,5 +1,15 @@
 # `acro-ecma` engine evidence
 
+## 2026-11-07 v7 baseline and shape/IC/dense-index static pass
+
+The user-supplied `acro-parity-after-isnan-bootstrap_v7.html` reports **179/179 selected PASS**, **167/170** short differential cases slower than QuickJS-NG, median speed ratio **0.82×** (v6 0.79×, 168 slower). Synthetic results: property access **1.17×**, object constructors **1.27×**, loop arithmetic **0.99×**, array push/sum **0.93×**, recursive Fibonacci **0.64×**, closures **0.79×** and RegExp churn **0.76×**. None is a post-commit v7 measurement of the changes below.
+
+Static inspection found shared hidden-class transitions keyed by atom/attributes with dictionary fallback at 64 named properties, shape-guarded monomorphic read/write caches, guarded dense-array indexed reads and overwrites, bytecode fusion (`JumpUnlessCompare`, `IncReg`/`DecReg`, `CallUndefined`) and 8-byte NaN-boxed values already implemented. The two bounded commits were:
+- `74e89a5`: cached named writes now inspect a receiver's object record once, index classification uses an exact bounded float-to-u32 roundtrip rather than `fract()`, and cached add transitions refuse a non-extensible receiver even when its shape matches a previously extensible peer. Pure index-boundary and JS Object.preventExtensions regression tests added.
+- `04f52d4`: `GetKeyed` and `SetKeyed` bytecodes reuse that exact numeric-key check, preserving existing hole, array/ordinary-kind, prototype and fallback guards.
+
+The findings are **static reductions in repeated lookups and numeric classification work**, not measured speedups. The new tests were not compiled or run: no `cargo`, `rustc` or `rustfmt` exists in this environment. A significant correctness/invalidation boundary remains for cached property-add transitions across same-shaped objects with differing/mutated prototypes and inherited setters/non-writable properties; a full safe guard must be designed before broader quickening. Extra shape hash indexes, adaptive opcode rewrites, larger IC records and new superinstructions were deliberately not introduced without verified memory/GC/error/interrupt contracts. Full Test262, browser integration, deterministic allocation failures and independent peak RSS remain open; QuickJS-NG stays shipped.
+
 ## 2026-11-07 v6 operator baseline and subsequent static dispatch/conversion fixes
 
 The user-supplied `acro-parity-after-isnan-bootstrap_v6.html` reports **179/179 selected PASS**, with **168/170** short differential cases below QuickJS-NG, short-case median speed ratio **0.79×** (v5: approximately 0.825×, also 168 below parity). Synthetic workload speed ratios were recursive Fibonacci **0.64×**, closures **0.82×**, RegExp churn **0.78×**, loop arithmetic **0.98×**, array push/sum **0.94×**, property access **1.16×**, constructors **1.25×**, string building **1.82×** and one-shot closures **1.05×**. Both engines' setup and sample medians drift across runs; do not assign v5→v6 variation to a code change.

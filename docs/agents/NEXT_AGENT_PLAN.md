@@ -1,5 +1,41 @@
 # Next Agent Plan
 
+## PR #19 v7 priority review: shapes, ICs, arrays, quickening — 2026-11-07 (newest)
+
+**Scope:** Existing PR #19, `acro-ecma/engine-2026-11`, only. User prioritized (1) hidden classes, (2) monomorphic inline caches, (3) arithmetic specialization, (4) bytecode quickening, (5) array specialization, (6) superinstructions and (7) value representation. Continue autonomous, narrow source changes; preserve PR #20, branch history and the production QuickJS-NG selection. Do not open/merge PRs or broaden the behavioral envelope on static evidence.
+
+### V7 baseline, before these edits
+
+The attached `acro-parity-after-isnan-bootstrap_v7.html` passes **179/179** selected rows; **167/170** short differential cases are below QuickJS-NG, median ratio **0.82×** (v6 0.79×, 168 slower). V7 workload ratios: `property_access` **1.17×**, `constructor_objects` **1.27×**, `loop_arithmetic` **0.99×**, `array_push_sum` **0.93×**, `fib_recursive` **0.64×**, `closures` **0.79×**, `string_build` **1.81×**, `closure_one_shot` **1.11×**, `regexp_churn` **0.76×**. Cross-report timing drift prevents causal attribution to the v6 operator commits. The short-case ratio remains heavily influenced by cold realm setup.
+
+### Static architecture review and bounded changes
+
+| Priority | Verified current architecture | Scope decision |
+|---|---|---|
+| 1. Shapes | `heap.rs` shares immutable transition nodes keyed by property atom and descriptor bits; dictionary mode begins at 64 named properties. Shape lookup is linear in the prefix depth when not cached. | Keep representation and GC/accounting stable; avoid a second hash index without a peak-memory proof. |
+| 2. Monomorphic IC | `ops.rs` already caches own data slots, direct-prototype reads, virtual array length and add-property transitions; shape and receiver/prototype guards handle reads. | `74e89a5`: remove duplicate object-record lookup on cached named writes, and reject cached add transitions on non-extensible receivers even if another object's shared shape matches. |
+| 3. Arithmetic | `vm.rs` has Number-specialized arithmetic/relational paths and prior v6 equality/bitwise work. | Preserve signed-zero/NaN/BigInt semantics, no unmeasured rewrite. |
+| 4. Quickening | Existing opcode- and IC-site specialization, but no robust adaptive opcode rewrite/deopt generation contract. | Defer self-modifying bytecode tiers until invalidation, GC and code-budget invariants are defined. |
+| 5. Arrays | `GetKeyed` and `SetKeyed` have guarded dense existing-slot paths; holes/proxies/exotic receivers fall back. | `74e89a5` + `04f52d4`: share a precise numeric-index check based on truncating cast + f64 roundtrip instead of `fract()`, including the upper-bound exclusion; preserve all existing hole/prototype guards. |
+| 6. Superinstructions | Interpreter already has `JumpUnlessCompare`, `IncReg`/`DecReg`, `CallUndefined`, `LdaSmi`. | No speculative new fused opcode; measure opcode pairs and GC/interrupt safepoint placement first. |
+| 7. Value representation | `Value` is already an eight-byte NaN-boxed word; heap strings use Latin-1/UTF-16, objects use 32-bit handles. | Do not add an alternate representation without a measured correctness and memory win. |
+
+**Commits:**
+- `74e89a54e973f7c8865cc35db94fd5656550748e` — `ops.rs` shared numeric index classification, cached named-write receiver-record reuse, non-extensible `ADD_TRANSITION` guard. Added tests for integer/fractional/signed-zero/nonfinite/2^32-1 boundaries and shape-sharing non-extensible writes.
+- `04f52d4c4bc2a694af2683f0253eef596aa6f2cf` — both keyed bytecodes use the shared `index_of_number` helper instead of duplicated `fract()` classification; existing fast element read and overwrite behavior unchanged.
+
+**Review invariants:** Key `2^32-1` is not an array index; `-0` is index zero; fractional/negative/nonfinite keys retain generic property conversion. No fast path may bypass holes, accessors, prototype setters, Proxies, typed arrays, strict writes or array-length effects. Shared shape identity does not encode per-object extensibility: cached adds now check `non_extensible`. Inline-cache entries must be invalidated when a prototype/shape assumption ceases to hold; never mistake identical receiver shapes for equivalent prototype behavior.
+
+### Remaining risks and next agent target
+
+1. **Prototype-sensitive cached adds:** `ADD_TRANSITION` entries currently guard receiver shape and per-object extensibility, but do not encode receiver prototype identity or ancestor descriptor mutation. A receiver with the same shape and a different/mutated prototype may have an inherited setter or read-only property. Define a proven prototype-version/identity guard with exact GC forwarding and OOM behavior; build a failing regression for same-shape/different-prototype writes before enabling or preserving a wider cached-add fast path. Do not add memory-heavy per-site metadata without benchmark evidence.
+2. **Shape lookup complexity:** Prefix walk is O(P) until the dictionary threshold 64. Prioritize an experimentally proven small-shape lookup index/shape-local side metadata only if total charged bytes and invalidation remain correct. Read ICs already perform well on v7 synthetic property access; do not destabilize this path with speculative megamorphic caches.
+3. **Array specialization:** Existing dense slots only. Typed-array detach/length semantics, sparse holes, mapped arguments, proxies and prototype numeric accessors need explicit guards before any further quickening.
+4. **Adaptive quickening / superinstructions:** First measure opcode frequencies/pairs, allocation and deadline safepoints, deopt/rewrite atomicity and inline-cache mutation under GC. Preserve full Interpreter fallback and per-site feedback budget.
+5. **Release evidence:** Full pinned Test262, browser/DOM integrations, framework workloads, deterministic OOM, process peak RSS and compiling the added regressions. Do not claim QuickJS-NG replacement readiness.
+
+**Verification and stop reason:** Reviewed `heap.rs`, `ops.rs`, `vm.rs`, `bytecode.rs`, `compiler.rs`, `value.rs`, `builtins.rs` and v7 HTML; final edited Rust files were fetched back and matched precisely. This cloud workspace has no Rust toolchain, so no newly compiled tests, benchmark, crash/OOM or peak-RSS evidence exists. Stopped after the two bounded low-risk commits and documented the larger architectural invariants; no user test handoff is requested.
+
 ## PR #19 v6 operator hot paths: bounded static fixes — 2026-11-07 (newest)
 
 **Scope:** Continue only existing PR #19, branch `acro-ecma/engine-2026-11`. The user requested operator-focused performance work in one autonomous pass. Preserve prior history and PR #20; do not create a PR, merge, force-push, enable Acro as the shipped engine or use unproven semantic shortcuts.
