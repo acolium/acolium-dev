@@ -2039,7 +2039,10 @@ impl Heap {
         Ok(())
     }
 
-    fn store_element(&mut self, handle: ObjRef, index: u32, value: Value) -> HeapResult<bool> {
+    /// Low-level dense element storage. Unlike set_element, this does not
+    /// synchronize mapped Arguments bindings; callers must prove that their
+    /// receiver is an ordinary Array with no such mapping.
+    pub(crate) fn store_element(&mut self, handle: ObjRef, index: u32, value: Value) -> HeapResult<bool> {
         let object = *self.object(handle)?;
         if index < object.elem_len {
             let cell = self
