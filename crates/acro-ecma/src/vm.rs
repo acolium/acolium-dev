@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use crate::bigint::{NumericOp, NumericUnary};
-use crate::bytecode::{Arith, Code, Compare, Handler, Instr, TemplateSite};
+use crate::bytecode::{Arith, Code, Compare, FrameEntry, Handler, Instr, TemplateSite};
 use crate::error::InterruptReason;
 use crate::heap::{Atom, Fault, Heap, Kind, NO_OBJECT, Roots};
 use crate::ops::{Key, PropertyDescriptor};
@@ -629,6 +629,7 @@ impl Vm {
                 handlers: Box::default(),
                 frame_size: 1,
                 param_count: 0,
+                frame_entry: FrameEntry::General,
                 arguments_reg: None,
                 rest_reg: None,
                 home_reg: None,
@@ -2870,23 +2871,25 @@ impl Vm {
                         let (class_constructor, simple) =
                             match self.codes.get(callee_code as usize) {
                                 Some(compiled) => {
-                                    let receiver = self.stack.get(window).copied();
-                                    let no_implicit = compiled.arguments_reg.is_none()
-                                        && compiled.rest_reg.is_none()
-                                        && compiled.home_reg.is_none()
-                                        && compiled.new_target_reg.is_none();
-                                    let needs_global_this =
-                                        !compiled.is_arrow && !compiled.is_strict;
-                                    let receiver_simple = !needs_global_this
-                                        || receiver.is_some_and(|value| {
-                                            value.is_nullish() || value.as_object().is_some()
-                                        });
-                                    let simple = (no_implicit && receiver_simple).then_some((
-                                        usize::from(compiled.frame_size),
-                                        usize::from(compiled.param_count),
-                                        needs_global_this
-                                            && receiver.is_some_and(Value::is_nullish),
-                                    ));
+                                    let frame_size = usize::from(compiled.frame_size);
+                                    let param_count = usize::from(compiled.param_count);
+                                    let simple = match compiled.frame_entry {
+                                        FrameEntry::General => None,
+                                        FrameEntry::Plain => Some((frame_size, param_count, false)),
+                                        FrameEntry::Sloppy => self
+                                            .stack
+                                            .get(window)
+                                            .copied()
+                                            .and_then(|receiver| {
+                                                if receiver.is_nullish() {
+                                                    Some((frame_size, param_count, true))
+                                                } else if receiver.as_object().is_some() {
+                                                    Some((frame_size, param_count, false))
+                                                } else {
+                                                    None
+                                                }
+                                            }),
+                                    };
                                     (compiled.is_class_constructor, simple)
                                 }
                                 None => (false, None),
