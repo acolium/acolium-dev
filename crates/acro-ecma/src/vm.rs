@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use crate::bigint::{NumericOp, NumericUnary};
-use crate::bytecode::{Code, Compare, Handler, Instr, TemplateSite};
+use crate::bytecode::{Arith, Code, Compare, Handler, Instr, TemplateSite};
 use crate::error::InterruptReason;
 use crate::heap::{Atom, Fault, Heap, Kind, NO_OBJECT, Roots};
 use crate::ops::{Key, PropertyDescriptor};
@@ -2213,18 +2213,50 @@ impl Vm {
                 Instr::Star(reg) => tri!(self.set_reg(base, reg, acc)),
                 Instr::LdarStar { src, dst } => {
                     acc = tri!(self.reg(base, src));
-                    tri!(self.set_reg(base, dst, acc));
                     pc += 1;
+                    tri!(self.set_reg(base, dst, acc));
                 }
                 Instr::LdaSmiStar { value, dst } => {
                     acc = Value::number(f64::from(value));
-                    tri!(self.set_reg(base, dst, acc));
                     pc += 1;
+                    tri!(self.set_reg(base, dst, acc));
                 }
                 Instr::LdaUndefinedStar(dst) => {
                     acc = Value::UNDEFINED;
-                    tri!(self.set_reg(base, dst, acc));
                     pc += 1;
+                    tri!(self.set_reg(base, dst, acc));
+                }
+                Instr::LdarArith { src, left, op }
+                | Instr::LdarArithNumber { src, left, op }
+                | Instr::LdarArithGeneric { src, left, op } => {
+                    // Leave the second opcode available to direct branches. When entered
+                    // at the first opcode, skip it before any potentially throwing operation
+                    // so exception PC and handler ownership match the original instruction.
+                    acc = tri!(self.reg(base, src));
+                    pc += 1;
+                    let lhs = tri!(self.reg(base, left));
+                    if let (Some(a), Some(b)) = (lhs.as_number(), acc.as_number()) {
+                        acc = Value::number(match op {
+                            Arith::Add => a + b,
+                            Arith::Sub => a - b,
+                            Arith::Mul => a * b,
+                            Arith::Div => a / b,
+                        });
+                        if matches!(instr, Instr::LdarArith { .. }) {
+                            code.instrs[pc - 2].set(Instr::LdarArithNumber { src, left, op });
+                        }
+                    } else {
+                        if matches!(instr, Instr::LdarArithNumber { .. }) {
+                            code.instrs[pc - 2].set(Instr::LdarArithGeneric { src, left, op });
+                        }
+                        save_pc!();
+                        acc = tri!(match op {
+                            Arith::Add => self.add(lhs, acc),
+                            Arith::Sub => self.numeric_binary(NumericOp::Sub, lhs, acc),
+                            Arith::Mul => self.numeric_binary(NumericOp::Mul, lhs, acc),
+                            Arith::Div => self.numeric_binary(NumericOp::Div, lhs, acc),
+                        });
+                    }
                 }
                 Instr::LdaEnv { depth, slot } => {
                     let env = tri!(self.env_at(depth));
