@@ -64,6 +64,29 @@ errors). `acro-browser/src/task_runner.rs` runs timer tasks and sliced
 microtask checkpoints. This pass found no reason to change those production
 paths; they **do not yet** execute the staged `acro-ecma` cleanup APIs.
 
+### Further static findings and failure paths
+
+Commit `5bc7724669a2b644a7318d1d2b872ce5d4272502` makes
+Promise registration/settlement **allocation-failure atomic with respect to
+newly appended reaction slots**: if the second half of `then()` registration
+fails, the first appended handler is removed; if a settlement fails while
+enqueuing many jobs, only jobs newly appended by that attempt are discarded
+and the still-pending Promise retains its reaction lists. This avoids ghost
+callbacks and half-scheduled nested closures under out-of-memory conditions.
+It does not constitute exhaustive OOM fault-injection proof, including possible
+errors in subsequent internal Promise property writes.
+
+A *still-reachable* closure is different from an already-consumed job.
+`Kind::Closure { env }` strongly traces its enclosing `Kind::Env` chain;
+the current environment representation retains **all live scope slots**
+while that environment is reachable. A closure that captures only one binding
+may conservatively keep objects in other slots of the same environment.
+Optimizing that cost requires compiler-proven capture projection, shared
+mutable cell semantics, and careful treatment of `eval`, block scoping,
+TDZ, generators and cross-closure writes. **Do not clear environment slots
+merely because one callback ran**: the function may escape or run again.
+This is an unimplemented memory optimization, not evidence of a GC leak.
+
 ### E0 scheduling contract still needed in the browser
 
 1. Treat Promise reactions as **microtasks**: run the entire permitted

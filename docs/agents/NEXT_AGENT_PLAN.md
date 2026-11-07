@@ -1,5 +1,36 @@
 # Next Agent Plan
 
+## PR #19 additional OOM rollback and nested-env memory audit — 2026-11-07
+
+- Additional source commit
+  `5bc7724669a2b644a7318d1d2b872ce5d4272502`:
+  `ecma: roll back partial Promise reactions after allocation failure`.
+  In `perform_then`, a failed second reaction insertion now truncates the
+  first private reaction array to its previous length. In `settle_promise`,
+  failure to enqueue any selected job truncates the newly queued job suffix
+  and leaves the original pending reaction lists intact.
+- Static proof: all rollback operations reduce the private array's
+  `elem_len` in place; the collector only traces elements below that bound.
+  Successful reaction registration costs the same number of job allocations;
+  a settled Promise only performs one extra O(1) queue-length lookup.
+- Unverified: compile, Rust fault-injection, OOM in subsequent Promise private
+  property updates, interruption/reentrancy, GC under actively running nested
+  closures, and real memory/latency benchmark results.
+- Additional retention risk identified: a live `Kind::Closure` roots an
+  entire `Kind::Env` parent chain and the slots therein. Some unrelated
+  objects in the same lexical environment can remain retained by an
+  *intentionally live* closure. Capture-projection is possible only with
+  compiler/dataflow proof that preserves direct eval, mutable shared
+  bindings, block scoping, TDZ, generators and subsequent executions.
+  **Do not** delete or null captured slots on callback completion.
+- Next exact actions: run `cargo fmt --check`, `cargo test -p acro-ecma`,
+  injected OOM tests for both rollback branches, long-chain heap profiling,
+  and future E0 browser task/realm integration tests before changing any
+  production runtime ownership semantics.
+- The user plans to test/review later; this handover stops because the
+  current environment lacks the Rust toolchain. Keep PR #19 open; no new PR,
+  hosted CI or engine switch was introduced.
+
 ## PR #19 deferred closures, Promise roots and E0 task contract — 2026-11-07
 
 ### Branch, bounded target and invariants
