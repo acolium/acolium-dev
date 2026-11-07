@@ -125,9 +125,18 @@ impl ClassV {
 
     fn union(self, other: Self) -> Self {
         let mut strings = self.strings;
-        for string in other.strings {
-            if !strings.contains(&string) {
-                strings.push(string);
+        if strings.len().saturating_add(other.strings.len()) > 8 {
+            // String-set union is set-valued, and the completed class sorts
+            // matches by descending length. Sort/dedup in place instead of
+            // comparing each incoming string with every previous one.
+            strings.extend(other.strings);
+            strings.sort_unstable();
+            strings.dedup();
+        } else {
+            for string in other.strings {
+                if !strings.contains(&string) {
+                    strings.push(string);
+                }
             }
         }
         Self {
@@ -137,23 +146,41 @@ impl ClassV {
     }
 
     fn intersection(self, other: Self) -> Self {
-        Self {
-            strings: self
-                .strings
+        let strings = if other.strings.len() > 8 {
+            let mut candidates = other.strings;
+            candidates.sort_unstable();
+            self.strings
+                .into_iter()
+                .filter(|string| candidates.binary_search(string).is_ok())
+                .collect()
+        } else {
+            self.strings
                 .into_iter()
                 .filter(|string| other.strings.contains(string))
-                .collect(),
+                .collect()
+        };
+        Self {
+            strings,
             chars: CharSet::Intersection(Box::new(self.chars), Box::new(other.chars)),
         }
     }
 
     fn difference(self, other: Self) -> Self {
-        Self {
-            strings: self
-                .strings
+        let strings = if other.strings.len() > 8 {
+            let mut candidates = other.strings;
+            candidates.sort_unstable();
+            self.strings
+                .into_iter()
+                .filter(|string| candidates.binary_search(string).is_err())
+                .collect()
+        } else {
+            self.strings
                 .into_iter()
                 .filter(|string| !other.strings.contains(string))
-                .collect(),
+                .collect()
+        };
+        Self {
+            strings,
             chars: CharSet::Difference(Box::new(self.chars), Box::new(other.chars)),
         }
     }
@@ -2306,6 +2333,44 @@ impl Compiled {
             return Err(TooComplex);
         }
         Ok(None)
+    }
+}
+
+#[cfg(test)]
+mod unicode_set_operations_tests {
+    use super::{CharSet, ClassV};
+
+    fn set(values: impl IntoIterator<Item = u32>) -> ClassV {
+        ClassV {
+            chars: CharSet::Items(Vec::new()),
+            strings: values.into_iter().map(|unit| vec![unit]).collect(),
+        }
+    }
+
+    fn sorted(mut set: ClassV) -> Vec<Vec<u32>> {
+        set.strings.sort_unstable();
+        set.strings
+    }
+
+    #[test]
+    fn large_string_set_operations_match_mathematical_sets() {
+        let left = set(0..32);
+        let right = set(16..48);
+        assert_eq!(sorted(left.clone().union(right.clone())), sorted(set(0..48)));
+        assert_eq!(
+            sorted(left.clone().intersection(right.clone())),
+            sorted(set(16..32))
+        );
+        assert_eq!(sorted(left.difference(right)), sorted(set(0..16)));
+    }
+
+    #[test]
+    fn small_string_sets_still_preserve_deduplication() {
+        let left = set([1, 2]);
+        let right = set([2, 3]);
+        assert_eq!(sorted(left.clone().union(right.clone())), sorted(set([1, 2, 3])));
+        assert_eq!(sorted(left.clone().intersection(right.clone())), sorted(set([2])));
+        assert_eq!(sorted(left.difference(right)), sorted(set([1])));
     }
 }
 
