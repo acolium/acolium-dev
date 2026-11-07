@@ -1156,9 +1156,33 @@ fn plan_text_lines_in_scratch(
         None
     } else {
         last_line_width.map(|last_width| {
+            // Candidate starts in each search move forward. Preserve the exact edge-
+            // whitespace semantics without trimming the same suffix for every start.
+            let terminal_visible_end = if wrap_mode.preserves_break_spaces() {
+                text.len()
+            } else {
+                text.trim_end_matches(is_collapsible_line_edge_whitespace).len()
+            };
+            let mut trim_cursor = SuffixWhitespaceCursor::default();
+            let mut terminal_fit_width = |start: usize| {
+                if wrap_mode.preserves_break_spaces() {
+                    return line_fit_width(start, text.len());
+                }
+                let visible_start = trim_cursor.visible_start(text, start);
+                if visible_start >= terminal_visible_end {
+                    return (0.0, false);
+                }
+                if is_cluster_boundary(visible_start)
+                    && is_cluster_boundary(terminal_visible_end)
+                {
+                    (width_between(visible_start, terminal_visible_end), true)
+                } else {
+                    (width_between(start, text.len()), true)
+                }
+            };
             // Do not force an optional break when the entire final segment already fits.
             // Mandatory breaks before the segment remain owned by the normal planner.
-            let (tail_width, has_tail_content) = line_fit_width(final_line_floor, text.len());
+            let (tail_width, has_tail_content) = terminal_fit_width(final_line_floor);
             let unsplit_width = final_line_width(final_line_floor, last_width);
             if !has_tail_content || tail_width <= unsplit_width {
                 final_line_floor
@@ -1181,7 +1205,7 @@ fn plan_text_lines_in_scratch(
                         continue;
                     }
                     latest_candidate = candidate;
-                    let (width, has_content) = line_fit_width(candidate, text.len());
+                    let (width, has_content) = terminal_fit_width(candidate);
                     let candidate_width = final_line_width(candidate, last_width);
                     if has_content && width <= candidate_width {
                         fitting_candidate = Some(candidate);
@@ -1204,7 +1228,7 @@ fn plan_text_lines_in_scratch(
                             {
                                 return None;
                             }
-                            let (width, has_content) = line_fit_width(candidate, text.len());
+                            let (width, has_content) = terminal_fit_width(candidate);
                             (has_content && width <= final_line_width(candidate, last_width))
                                 .then_some(candidate)
                         },
@@ -1226,7 +1250,7 @@ fn plan_text_lines_in_scratch(
                             continue;
                         }
                         latest_anywhere_candidate = Some(candidate);
-                        let (width, has_content) = line_fit_width(candidate, text.len());
+                        let (width, has_content) = terminal_fit_width(candidate);
                         if !has_content || width <= final_line_width(candidate, last_width) {
                             fitting_anywhere_candidate = Some(candidate);
                             break;
@@ -2070,6 +2094,31 @@ fn is_collapsible_line_edge_whitespace(character: char) -> bool {
 
 fn is_collapsible_line_edge_whitespace_byte(byte: u8) -> bool {
     matches!(byte, b'\t' | b'\n' | b'\x0c' | b'\r' | b' ')
+}
+
+/// Reuse the first non-whitespace offset across ascending terminal-line candidates.
+/// A new pass beginning at an earlier offset resets the cursor. Only ASCII CSS
+/// collapsible whitespace is skipped, so UTF-8 source offsets stay intact.
+#[derive(Default)]
+struct SuffixWhitespaceCursor {
+    previous_start: usize,
+    visible_start: usize,
+}
+
+impl SuffixWhitespaceCursor {
+    fn visible_start(&mut self, text: &str, start: usize) -> usize {
+        if start < self.previous_start || start > self.visible_start {
+            self.visible_start = start;
+        }
+        self.previous_start = start;
+        let bytes = text.as_bytes();
+        while self.visible_start < bytes.len()
+            && is_collapsible_line_edge_whitespace_byte(bytes[self.visible_start])
+        {
+            self.visible_start += 1;
+        }
+        self.visible_start
+    }
 }
 
 /// A font-face slot selected by the text shaper for one shaped run.
@@ -3774,7 +3823,8 @@ mod tests {
         CssLineBreakMode, FontFaceId, LetterSpacingMetric, LineBreakContext, LineBreakKind,
         LineBreakMode, LineBreakPlanError, LineBreakWritingSystem, PlannedTextLine,
         ShapedClusterMetric, ShapedGlyph, ShapedRun, ShapedText, SoftHyphenBreakMode,
-        TextCaseOperation, TextDirection, TextLinePlanScratch, TextLineWidths, TextRange,
+        SuffixWhitespaceCursor, TextCaseOperation, TextDirection, TextLinePlanScratch,
+        TextLineWidths, TextRange,
         TextResourceMemoryStats, TextResourcesBuilder, TextSource, TextTransformOptions,
         TextWrapMode, WordBreakMode, apply_shaped_letter_spacing, full_width_mapping,
         has_soft_wrap_opportunity_at, is_break_spaces_separator, is_keep_all_unit,
@@ -3790,6 +3840,59 @@ mod tests {
     };
     use std::sync::Arc;
     use unicode_segmentation::UnicodeSegmentation;
+
+    #[test]
+    fn terminal_anywhere_width_with_long_spaces_preserves_source_and_overflow() {
+        let text = format!("x{}y", " ".repeat(2_048));
+        let clusters = one_cluster_per_character(&text);
+        let mut scratch = TextLinePlanScratch::default();
+        let lines = plan_text_lines_with_widths_and_css_line_break(
+            &text,
+            &clusters,
+            TextLineWidths {
+                last_line: Some(0.0),
+                ..TextLineWidths::uniform(4.0)
+            },
+            LineBreakContext {
+                mode: CssLineBreakMode::Anywhere,
+                writing_system: LineBreakWritingSystem::Unknown,
+            },
+            TextWrapMode::Anywhere,
+            WordBreakMode::Normal,
+            &[],
+            &mut scratch,
+        )
+        .expect("cluster-safe terminal wrapping");
+        assert_lines_cover_source(&text, lines);
+        assert!(lines.last().is_some_and(|line| line.overflows));
+    }
+
+    #[test]
+    fn suffix_whitespace_cursor_matches_direct_trimming_across_pass_restarts() {
+        let long = format!("x{}y   ", " ".repeat(2_048));
+        for text in ["", "x y", " x   y  ", "\t\nα  β\r\n", long.as_str()] {
+            let starts = text
+                .char_indices()
+                .map(|(start, _)| start)
+                .chain(std::iter::once(text.len()))
+                .collect::<Vec<_>>();
+            let mut cursor = SuffixWhitespaceCursor::default();
+            for start in starts
+                .iter()
+                .copied()
+                .chain(starts.iter().rev().copied())
+                .chain(starts.iter().copied())
+            {
+                let remaining = &text[start..];
+                let expected = start
+                    + remaining.len()
+                    - remaining
+                        .trim_start_matches(super::is_collapsible_line_edge_whitespace)
+                        .len();
+                assert_eq!(cursor.visible_start(text, start), expected);
+            }
+        }
+    }
 
     fn one_cluster_per_character(text: &str) -> Vec<ShapedClusterMetric> {
         text.char_indices()
