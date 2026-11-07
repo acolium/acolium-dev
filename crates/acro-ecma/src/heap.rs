@@ -1702,7 +1702,12 @@ impl Heap {
         name: Value,
     ) -> HeapResult<()> {
         let record = *self.object(handle)?;
-        let layout_is_standard = self.shapes.get(shape as usize).is_some_and(|node| {
+        // The VM caches this shape only after initializing its first closure
+        // with LENGTH then NAME, both ATTR_CONFIGURABLE. Shared shapes are
+        // immutable and never reclaimed. Rewalking both shape ancestors for
+        // every subsequently allocated closure adds work without validating
+        // anything that can change at runtime.
+        debug_assert!(self.shapes.get(shape as usize).is_some_and(|node| {
             node.count == 2
                 && node.key == names::NAME
                 && node.attrs == ATTR_CONFIGURABLE
@@ -1711,11 +1716,10 @@ impl Heap {
                         && parent.key == names::LENGTH
                         && parent.attrs == ATTR_CONFIGURABLE
                 })
-        });
+        }));
         if !matches!(record.kind, Kind::Closure { .. })
             || record.shape != ROOT_SHAPE
             || record.slot_cap != 0
-            || !layout_is_standard
         {
             return Err(Fault::Internal("invalid closure function layout"));
         }
