@@ -796,6 +796,21 @@ mod allocation_regressions {
     use std::rc::Rc;
 
     #[test]
+    fn json_stringify_reuses_internal_to_json_key_without_skipping_calls() {
+        let mut runtime = Runtime::new(Limits::default()).expect("realm");
+        let result = runtime
+            .eval(
+                "let calls = 0; \
+                 const first = { toJSON: function() { calls++; return 1; } }; \
+                 const second = { toJSON: function() { calls++; return 2; } }; \
+                 const output = JSON.stringify({ first: first, second: second, again: first }); \
+                 output === '{\"first\":1,\"second\":2,\"again\":1}' && calls === 3",
+            )
+            .expect("nested toJSON calls");
+        assert_eq!(result, Completion::Bool(true));
+    }
+
+    #[test]
     fn large_object_rest_exclusions_keep_remaining_keys_and_values() {
         let mut runtime = Runtime::new(Limits::default()).expect("realm");
         let result = runtime

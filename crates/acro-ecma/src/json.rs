@@ -1,6 +1,6 @@
 //! The JSON object: `JSON.parse` and `JSON.stringify` over the engine's values.
 
-use crate::heap::{Kind, names};
+use crate::heap::{Atom, Kind, names};
 use crate::ops::{Key, PropertyDescriptor};
 use crate::string::{JsStr, number_to_string};
 use crate::value::{ObjRef, Value};
@@ -62,9 +62,8 @@ fn length_of(vm: &mut Vm, target: Value) -> VmResult<u32> {
 
 /// Get(target, name) for a name spelled in Rust.
 fn get_named(vm: &mut Vm, target: Value, name: &str) -> VmResult<Value> {
-    let name_value = vm.alloc_string_value(JsStr::from_str_lossless(name))?;
-    let key = vm.property_key(name_value, true)?;
-    vm.get_by_key(target, key)
+    let atom = vm.heap.intern_str(name)?;
+    vm.get_by_key(target, Key::Atom(atom))
 }
 
 /// What JSON.parse's reviver context reads about one parsed value. It is built only when a reviver
@@ -489,9 +488,24 @@ struct Serializer {
     gap: Vec<u16>,
     indent: Vec<u16>,
     stack: Vec<ObjRef>,
+    /// Atom names survive collection; reuse the same immutable toJSON key for
+    /// every nested object rather than allocating a new JS string each time.
+    to_json_atom: Option<Atom>,
 }
 
 impl Serializer {
+    fn get_to_json(&mut self, vm: &mut Vm, receiver: Value) -> VmResult<Value> {
+        let atom = match self.to_json_atom {
+            Some(atom) => atom,
+            None => {
+                let atom = vm.heap.intern_str("toJSON")?;
+                self.to_json_atom = Some(atom);
+                atom
+            }
+        };
+        vm.get_by_key(receiver, Key::Atom(atom))
+    }
+
     /// SerializeJSONProperty: writes `holder[key]` to `out`. Returns false when the value has no
     /// JSON form, such as undefined or a function.
     fn property(
@@ -503,7 +517,7 @@ impl Serializer {
     ) -> VmResult<bool> {
         let mut value = vm.get_by_key(holder, key)?;
         if value.as_object().is_some() || value.as_bigint().is_some() {
-            let to_json = get_named(vm, value, "toJSON")?;
+            let to_json = self.get_to_json(vm, value)?;
             if vm.is_callable(to_json) {
                 let name = key_value(vm, key)?;
                 value = vm.call_value(to_json, value, &[name])?;
@@ -730,6 +744,7 @@ pub(crate) fn stringify_args(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
         gap: Vec::new(),
         indent: Vec::new(),
         stack: Vec::new(),
+        to_json_atom: None,
     };
     if vm.is_callable(replacer) {
         serializer.replacer = replacer;
