@@ -1276,6 +1276,18 @@ impl Vm {
 
     // ------------------------------------------------------------------ calls
 
+    /// A Vec with adequate capacity cannot fail to append, so avoid a
+    /// fallible allocator/reservation call on every reused call window.
+    #[inline]
+    fn reserve_stack_additional(&mut self, additional: usize) -> VmResult<()> {
+        if additional > self.stack.capacity() - self.stack.len() {
+            self.stack
+                .try_reserve(additional)
+                .map_err(|_| Exn::OutOfMemory)?;
+        }
+        Ok(())
+    }
+
     /// Pushes `frame`, whose `this` and `argc` arguments already occupy the stack from
     /// `frame.base`.
     ///
@@ -1380,9 +1392,7 @@ impl Vm {
             self.frames.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
         }
         if needed > self.stack.len() {
-            self.stack
-                .try_reserve(needed - self.stack.len())
-                .map_err(|_| Exn::OutOfMemory)?;
+            self.reserve_stack_additional(needed - self.stack.len())?;
             self.stack.resize(needed, Value::UNDEFINED);
         }
         // The arguments object copies the values before the locals below overwrite the extras.
@@ -1515,9 +1525,7 @@ impl Vm {
         new_target: Value,
     ) -> VmResult<Value> {
         let window = self.stack.len();
-        self.stack
-            .try_reserve(args.len() + 1)
-            .map_err(|_| Exn::OutOfMemory)?;
+        self.reserve_stack_additional(args.len() + 1)?;
         self.stack.push(Value::UNDEFINED);
         self.stack.extend_from_slice(args);
         self.gc_inhibit += 1;
@@ -1543,9 +1551,7 @@ impl Vm {
             None => Value::NULL,
         };
         let window = self.stack.len();
-        self.stack
-            .try_reserve(argc + 1)
-            .map_err(|_| Exn::OutOfMemory)?;
+        self.reserve_stack_additional(argc + 1)?;
         self.stack.push(Value::UNDEFINED);
         self.stack.extend_from_within(first..first + argc);
         self.gc_inhibit += 1;
@@ -1929,9 +1935,7 @@ impl Vm {
                     ));
                 }
                 let window = self.stack.len();
-                self.stack
-                    .try_reserve(args.len() + 1)
-                    .map_err(|_| Exn::OutOfMemory)?;
+                self.reserve_stack_additional(args.len() + 1)?;
                 self.stack.push(this);
                 self.stack.extend_from_slice(args);
                 self.native_depth += 1;
@@ -3433,9 +3437,7 @@ impl Vm {
         if required > self.limits.max_stack_values {
             return Err(self.throw_error(ErrorKind::Range, "Maximum stack size exceeded"));
         }
-        self.stack
-            .try_reserve(additional)
-            .map_err(|_| Exn::OutOfMemory)?;
+        self.reserve_stack_additional(additional)?;
         if let Some(value) = this {
             self.stack.push(value);
         }
