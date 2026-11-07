@@ -1,5 +1,44 @@
 # Next Agent Plan
 
+## PR #19 diagnostic reliability and native/host boundary audit — 2026-11-07 (latest)
+
+**Existing PR:** [#19](https://github.com/acolium/acolium-dev/pull/19), branch `acro-ecma/engine-2026-11`. This pass started at `eed10df66ba5c69005a595de4c3f9978c7e6a75b`, preserving the profiler, RegExp payload accounting and native-memory diagnostics. Keep the PR open; do not create another PR, merge, rewrite history or switch the shipped engine.
+
+### Focused commits pushed and read back
+
+1. `18c9b16d404af1acae61caf9e3ec5ff70633d959`: checkpoint preflight, parse, compile and registration **before propagating their errors**. The previous profiler omitted failed parse/compile/register time and displayed zero even when that phase had consumed time. Normal `Runtime::eval` still uses no phase clocks; no production timing speedup is claimed. The existing parse-error regression now also checks that its failed parse was timed and compile was not reached.
+2. `734028ae083145cb5ca81c42659f0202e1d4bd81`: diagnostic before/after native-memory output checks the heap's successful collection counter and explicitly says whether its requested GC **completed** or was **skipped/failed**. The previous wording could suggest a successful compacting GC even after its fallible preparation failed. The HTML test checks the normal successful case.
+
+Both replacements were read back from the remote branch and matched their exact submitted UTF-8 contents. No Rust build, test, benchmark or peak-RSS run was possible in this cloud executor: it has no `cargo`, `rustc` or `rustfmt`, and no checked-out repository. Treat even these narrow patches as **uncompiled** until the next host run. The existing 179 selected PASS measurements predate this pass.
+
+### Additional static audit (not fixed by these commits)
+
+- **Native compile scratch remains unbudgeted.** `src/regexp.rs` converts UTF-16 source to a `Vec<u32>` with infallible `collect` (around lines 367–375); `ClassV::union/intersection/difference` uses ordinary `Vec` growth and `Box::new`. `src/parser.rs` builds many boxed AST nodes and vector contents without `try_reserve`; `src/compiler.rs` creates free-name indexes, code templates and scope vectors with normal `collect`/`push`. The bounded source size and compile cancellation checks do **not** prove a process-wide OOM bound. Native RegExp matcher `Rc::new` is also infallible before payload charging. Distinguish syntax errors from allocator failures when implementing fallible RegExp compilation.
+- **Retained RegExp payload charge is partial by design.** The iterative `Compiled::native_payload_bytes` tree walk accounts owned payloads, but cache hash buckets, excess `Vec` capacity, allocator metadata/alignment and temporary GC-remapping scratch are outside the charge. `Vm::reclaim_unused_regexps` prepares live flags, a survivor vector, a lookup table and an index mapping **while retaining the old cache**, so peak transient memory can exceed the reported retained charge. Never describe `Limits.heap_bytes` as an exact native allocation limit or add charged fields twice to `HeapStats`.
+- **Deep Unicode-set cleanup deserves a stack-safety test.** The new size traversal is iterative, but a deeply left-associated `CharSet::Intersection/Difference` still owns recursively nested `Box<CharSet>` values. Normal Rust drop of such a `Compiled` when a dead cache entry is reclaimed may recurse through that chain. Create a subprocess or bounded-stack regression and design an allocation-safe iterative teardown before claiming deep-expression robustness; do not apply an untested destructor rewrite.
+- **Browser task integration is a separate E0/E6 gate.** `crates/acro-script/src/lib.rs` still constructs a `rquickjs` runtime and pumps QuickJS jobs through `execute_pending_job()` (around line 1658); its timeout task calls require a microtask checkpoint. `acro-ecma` exposes `has_pending_finalization_cleanup` and bounded `run_finalization_cleanup_task`, but no shipped host calls them. Extract and test a task-source/engine-neutral host contract before changing shipped scheduling, and ensure finalizer callbacks are deduplicated per agent, run as later JS-engine tasks, and respect realm teardown/error/microtask ordering.
+
+### Next executable gate (do in order, repair failures before further optimization)
+
+```sh
+cargo fmt --all -- --check
+cargo check -p acro-ecma --all-targets
+cargo test -p acro-ecma --lib
+cargo test -p acro-ecma --test regexp_cache_reuse
+cargo test -p acro-ecma --test weak_gc
+cargo test -p acro-ecma --test closure_environment_retention
+cargo test -p acro-ecma --example parity_bench
+cargo run --release -p acro-ecma --example parity_bench -- \
+  --samples 7 --profile-phases --no-open \
+  --output target/acro-parity-with-native-phases.html
+```
+
+Then acquire multiple same-host profiler samples and isolated-process **peak RSS**, compare Acro and the pinned QuickJS-NG oracle, and only target measured frame/closure or compiler hot spots. Run pinned full Test262, browser task-ordering, GC, forced-OOM and adversarial Unicode-set tests before any replacement claim. Keep a fresh handover and preserve one-commit-at-a-time bisectability.
+
+**Stop reason:** Diagnostic correctness was repaired with two source-readback commits. The larger exact-budget allocator and browser-host work remains blocked on an executable Rust checkout, integration tests and an explicit host-contract change; a speculative rewrite would not meet the project's demonstrated-no-regression rule.
+
+---
+
 ## PR #19 instrumented phases and retained native RegExp payloads — 2026-11-07 (latest)
 
 **Existing PR:** [#19](https://github.com/acolium/acolium-dev/pull/19), branch `acro-ecma/engine-2026-11`, based on prior head `81d8cb9a365e061f0509eaffddafcfa10eee9c0b`. Preserve all intervening commits. No new PR, main merge, hosted CI or forceful history rewrite was requested. This is a *bounded implementation* of the next prioritized architectural work, not proof of complete browser replacement or process-wide native OOM safety.
