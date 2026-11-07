@@ -8,6 +8,24 @@ crates gain no dependency on QuickJS-NG from this utility.
 
 ## Run
 
+First, prepare the exact Test262 revision used by the strict replacement gate.
+This corpus is an **external checkout**; Cargo does not install it, and the
+benchmark intentionally does not silently fetch it. From the repository root:
+
+~~~bash
+git clone https://github.com/tc39/test262.git target/test262
+git -C target/test262 checkout d53ebc8b1931d9f1541e43d59650776e4b766248
+git -C target/test262 rev-parse HEAD
+~~~
+
+These commands require `target/test262` to **not exist yet**. If it already
+exists, inspect it instead of deleting or overwriting it. Point `--test262`
+at the actual checkout root containing both `harness/assert.js` and `test/`.
+The replacement gate checks the exact pinned Git revision **before** starting
+the expensive Test262 run and reports corrective instructions when missing or
+incorrect. A successful corpus checkout alone cannot satisfy the independent
+`--gate-evidence` checks.
+
 From the repository root, using Rust 1.87+ and the vendored oracle:
 
 ~~~bash

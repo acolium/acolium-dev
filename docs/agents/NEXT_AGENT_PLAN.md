@@ -1,5 +1,53 @@
 # Next Agent Plan
 
+## PR #19 Test262 corpus and parity warnings follow-up — 2026-11-07 (latest)
+
+**Source commit:** `26d3b2405d5ab7b5f7ac0dd0e4c7da38b0f80dc5` on
+`acro-ecma/engine-2026-11`, existing PR #19. No new PR.
+
+The user compiled the parity benchmark and reported 16 warnings caused by
+reusing the standalone `examples/test262.rs` program as a module and the two
+integration-test evaluator functions from `tests/differential.rs`. The source
+fix scopes `#[allow(dead_code)]` to the imported standalone Test262 example;
+the two differential helpers are now `#[cfg(test)]` so normal example builds
+do not compile test-only functions. No Test262 runner behavior was disabled.
+
+The user's runtime error, `target/test262 is not a Test262 checkout`, means
+the external corpus is missing or points to the wrong directory. The parity
+benchmark does **not** download it implicitly. `parity_bench.rs` now explains
+the missing `harness/assert.js` and `test/` prerequisite, gives pinned setup
+commands, and (in `--replacement-gate`) checks the exact corpus Git revision
+before creating a report or running thousands of tests. The revision
+`d53ebc8b1931d9f1541e43d59650776e4b766248` was verified to exist in
+`tc39/test262` on GitHub. `docs/evidence/acro-ecma-parity-matrix.md` now
+documents how to install and verify it without overwriting existing files.
+New regression checks exercise footer JavaScript rendering and invalid
+checkout diagnostics.
+
+**Immediate user steps (only when `target/test262` is absent):**
+
+```bash
+git clone https://github.com/tc39/test262.git target/test262
+git -C target/test262 checkout d53ebc8b1931d9f1541e43d59650776e4b766248
+git -C target/test262 rev-parse HEAD
+```
+
+Then rerun the original replacement-gate command. If the path exists but is
+not a checkout, inspect it and use a different empty destination; never
+delete it automatically. The external evidence file remains independently
+required and all release gates continue to fail closed.
+
+**Verification deferred:** No `rustc`, `cargo`, or `rustfmt` in this
+environment. After pulling, run `cargo fmt --all -- --check`,
+`cargo check --release -p acro-ecma --example parity_bench` and
+`cargo test -p acro-ecma --example parity_bench`, followed by the user's full
+command. Verify the warning count, error messages, pinned revision, HTML
+contents and exit codes, then continue the full Test262, memory and browser
+integration roadmap in `ACRO_ECMA_REMAINING_WORK.md`. Do not infer full
+QuickJS-NG replacement readiness from a successful checkout or compilation.
+
+---
+
 ## PR #19 parity benchmark compile fix — 2026-11-07 (latest)
 
 **Branch:** `acro-ecma/engine-2026-11` (existing PR #19).
