@@ -26,6 +26,85 @@ the source. It is a source-level audit, not an assertion of conformance. In
 particular, task scheduling, symbol liveness, heap accounting of VM-side kept
 buffers, and performance measurements remain open before production readiness.
 
+## Closure-retention audit against attached production-style bundles (2026-11-07)
+
+Two user-provided, compiled JavaScript bundles were inspected without executing
+them: a roughly 9.7 MB Kevlar module bundle and a 2.7 MB `base.js` bundle.
+These are **raw substring counts, not AST counts or measured execution
+frequencies**; comments, strings, minifier output and qualified names can
+affect them. The counts establish relevant *coding patterns*, not workload
+weights or performance claims.
+
+| Textual pattern | Kevlar bundle | `base.js` |
+|---|---:|---:|
+| Arrow syntax `=>` | 17,400 | 2,805 |
+| `function(` | 11,584 | 4,952 |
+| Promise `.then(` | 508 | 213 |
+| `setTimeout(` | 167 | 42 |
+| `addEventListener(` | 634 | 102 |
+| `removeEventListener(` | 436 | 52 |
+| `.unsubscribe(` / `.dispose(` | 38 / 105 | 72 / 202 |
+| `function*` | 20 | 23 |
+
+Observed patterns include nested Promise and observable continuations,
+debounced callbacks retaining their invocation arguments, listener registration
+paired with removal/disposal, abort-triggered callbacks, iterators, and one
+FinalizationRegistry-based native-resource cleanup scheme. Nothing here
+justifies eagerly destroying a callback merely because it executed once:
+a pending Promise, repeating timer, subscriber, listener or another live
+closure may intentionally retain it.
+
+### New source changes grounded by this review
+
+1. **Proven noncapturing callbacks.** Commit
+   `55ed76eead844385769f95bb3898906380cc8e61` adds one
+   `needs_parent_env` bit per compiled function. During static binding
+   resolution, a read of an outer *heap-environment* binding marks the
+   current function and every intermediate nested function as requiring
+   the parent environment. Functions with no such dependency create a
+   `Kind::Closure` with `env = NO_OBJECT`, even if their creator has
+   sibling closures with captured objects. This avoids pinning unrelated
+   lexical graphs through a stored but capture-free callback. Local
+   registers, actually captured slots, `with` bindings, arrow `this`,
+   and transitive grandchild captures keep their existing semantics.
+   The existing 8-byte `Instr` and 12-byte `Kind` layouts remain
+   unchanged; there is no per-closure allocation. The compiler adds
+   O(depth) marking only on outer-bound references, which already require
+   O(depth) scope resolution. Runtime closure creation adds a metadata
+   check; benchmark its cost before claiming a throughput win.
+2. **Terminal generator snapshots.** Commit
+   `b10aedfef8406430442a14528b6dfb718e036ab7` truncates the
+   *private saved frame* of a synchronous generator, async coroutine
+   or async generator when it permanently reaches `DONE`. Previously
+   a retained iterator could keep frame registers, arguments, the
+   callee and its environment live indefinitely after completion.
+   Suspended generators still retain their entire frame; the request
+   queues of async generators remain independent. Truncation is O(1)
+   and allocation-free, though physical arena reclamation awaits GC.
+3. **Regression fixtures added, not executed.** New tests verify that
+   a pending callback without outer reads does not pin a sibling
+   capture; that grandchild captures, dynamic `with` and per-iteration
+   bindings survive; and that terminal generator frames release weakly
+   observed payloads while suspended frames preserve them.
+
+### Requirement read-back and unimplemented boundaries
+
+| Requirement | Source status after these commits |
+|---|---|
+| Live scheduled callbacks retain necessary object graphs | Preserved by Promise-job/timer owner rules; captured outer envs are marked transitively |
+| Stale callbacks and completed generator frames can be collected | Consumed Promise slots and terminal generator records stop tracing old references |
+| Unrelated sibling captures do not leak through capture-free callbacks | Compiler-proven parent environment elision implemented |
+| A live capturing closure retains all semantically reachable bindings | Conservatively preserved; scope-level environment slots can still be shared by separate live closures |
+| FinalizationRegistry executes only from the browser's deduplicated task scheduler | **Not integrated**: staged engine exposes hooks, production `acro-script` still uses QuickJS-NG |
+| Compaction, fault-injection, Test262 and real RSS/latency proof | **Not executed** in this executor (Rust toolchain unavailable) |
+
+Further optimization of *partially* capturing closures may split per-scope
+environment slots into independently shared cells, but must preserve mutable
+bindings, scope identity, TDZ, per-iteration `let`, `with` and transitive
+capture semantics. Source-only analysis cannot establish its net benefit.
+Do not alter production task scheduling or switch engines before E0 host
+integration and measured correctness/performance gates.
+
 ## Deferred closure ownership and HTML event loop (2026-11-07 follow-up)
 
 A nested closure keeps its lexical environment and all *reachable* objects only

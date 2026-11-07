@@ -1,5 +1,94 @@
 # Next Agent Plan
 
+## PR #19 production-bundle closure retention and terminal frames — 2026-11-07
+
+### Repository, bounded goal and commits
+
+- PR [#19](https://github.com/acolium/acolium-dev/pull/19);
+  branch `acro-ecma/engine-2026-11`. Started from
+  `fcb4f3ba7771ef2c5e075da9aad598dfb81aefa5`.
+- Commit `55ed76eead844385769f95bb3898906380cc8e61`:
+  `ecma: avoid retaining outer lexical environments in capture-free closures`.
+  Adds a per-compiled-function flag, marks transitive outer-environment
+  references during static resolution, omits the creator's environment
+  pointer only for functions proven not to need it, and adds
+  `tests/closure_environment_retention.rs`.
+- Commit `b10aedfef8406430442a14528b6dfb718e036ab7`:
+  `ecma: release completed generator frame snapshots`.
+  Truncates private saved register/callee/environment arrays on the
+  permanent DONE state for generator, async coroutine and async generator;
+  adds `tests/generator_frame_retention.rs`.
+- This documentation commit records the user-script evidence and read-back.
+  Neither attached JavaScript bundle is copied into the repository.
+
+### Bundle analysis and before/after
+
+The attached Kevlar bundle (~9.7 MB) and `base.js` (~2.7 MB) include
+approximately 20,205 textual arrow tokens, 16,536 `function(` occurrences,
+721 `.then(` continuations, 209 `setTimeout(` occurrences and 736
+`addEventListener(` occurrences **in aggregate**. This is substring
+frequency, **not** parsed AST or measured runtime execution. Specific
+patterns observed include debounced closures carrying `arguments`,
+nested subscription/Promise handlers, event-removal/disposal, abort
+callbacks, generators and registry-triggered native-resource cleanup.
+
+- Before: each `Instr::Closure` stored the current frame environment,
+  regardless of whether the child (or descendants) accessed an outer
+  binding. A retained, noncapturing callback could therefore pin objects
+  held only by defunct sibling closures. After: the compiler marks
+  transitive outer references; only needing closures retain that pointer.
+- Before: the generator's saved-frame array remained rooted on a
+  reachable iterator even after its permanent DONE state. After:
+  `truncate_elements(record, 0)` leaves no traced registers, env or
+  callee. Suspended records and async request queues are unchanged.
+- Complexity: no new per-closure allocation, `Instr` still 8 bytes,
+  `Kind` still 12 bytes, only a per-`Code` flag and a closure-creation
+  condition. Frame truncation O(1); compiler propagation adds O(scope
+  depth) work on outer binding resolutions, not a new asymptotic class.
+
+### Static verification and unresolved gates
+
+- Reviewed source branch, compiler's per-name capture analysis and
+  `resolve`/scope levels, inner-to-outer parent-env propagation,
+  closure construction, GC environment tracing, all three kinds of
+  terminal generator transition and private record ownership.
+- Reconciled the implementation against the attached code patterns
+  and the previous ECMA-262 / WHATWG ownership requirements.
+- Rust build/tests, `cargo fmt`, Test262, differential oracle, GC/OOM
+  injection, end-to-end timer/event loop, throughput and RSS/p99 latency
+  **not executed**: this executor does not have `cargo`, `rustc`
+  or `rustfmt`. Tests added are regression specifications, not results.
+- Potential remaining retention: a *live capturing* closure still
+  retains the scope environment's other captured slots. Per-binding
+  projection needs a proven shared-cell/TDZ/`with`/mutation design.
+- E0 still must schedule/de-duplicate FinalizationRegistry tasks in
+  the HTML JavaScript-engine task source, apply realm/generation
+  cancellation, report exceptions, and clear WeakRef kept roots only
+  after the full checkpoint. Production `acro-script` uses QuickJS-NG.
+
+### Exact next continuous task and reason for stopping
+
+1. Run `cargo fmt --check`, then
+   `cargo test -p acro-ecma --test closure_environment_retention`,
+   `cargo test -p acro-ecma --test generator_frame_retention`,
+   `cargo test -p acro-ecma --test promise_retention`, and the
+   complete crate suite. Fix any build/test failures in small commits.
+2. Extend fixtures to direct/indirect eval, nested `with`, arrow
+   `this`/arguments/super/private names, default/rest params,
+   for-let clones, self-referential closures, exception unwinding,
+   return/throw before first generator yield, async-await races,
+   OOM during generator completion and GC inside callbacks.
+3. Compare baseline/head on matched allocations and closure creation
+   throughput, live-heap/RSS after finished iterators and pending
+   callbacks, GC p50/p95/p99 and event-loop timer fairness. Reject
+   a change if correctness or aggregate performance regresses.
+4. Integrate E0 only with a dedicated, reviewed contract; do not
+   couple the staged engine to production `acro-script` yet.
+
+Stopped at the source-only proof boundary because the Rust toolchain is
+unavailable and the user plans to test/review later. No new PR, hosted CI,
+force-push, or production engine switch was performed.
+
 ## PR #19 additional OOM rollback and nested-env memory audit — 2026-11-07
 
 - Additional source commit
