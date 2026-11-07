@@ -448,13 +448,28 @@ pub(crate) fn parse_args(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     internalize(vm, holder, key, reviver, &units, Some(&source))
 }
 
+/// Emit a six-unit JSON Unicode escape without allocating a formatted String.
+/// Each digit matches four-place lowercase hexadecimal formatting.
+#[inline]
+fn append_unicode_escape(unit: u16, out: &mut Vec<u16>) {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    out.extend([
+        0x5C,
+        0x75,
+        u16::from(HEX[((unit >> 12) & 0xF) as usize]),
+        u16::from(HEX[((unit >> 8) & 0xF) as usize]),
+        u16::from(HEX[((unit >> 4) & 0xF) as usize]),
+        u16::from(HEX[(unit & 0xF) as usize]),
+    ]);
+}
+
 /// Appends `units` as a JSON string literal. Lone surrogates are escaped, as the well-formed
 /// JSON.stringify requires.
-fn append_quoted(units: &[u16], out: &mut Vec<u16>) {
+fn append_quoted_from(len: usize, unit_at: impl Fn(usize) -> u16, out: &mut Vec<u16>) {
     out.push(u16::from(b'"'));
     let mut index = 0;
-    while index < units.len() {
-        let unit = units[index];
+    while index < len {
+        let unit = unit_at(index);
         match unit {
             0x22 => out.extend([0x5C, 0x22]),
             0x5C => out.extend([0x5C, 0x5C]),
@@ -463,22 +478,37 @@ fn append_quoted(units: &[u16], out: &mut Vec<u16>) {
             0x0A => out.extend([0x5C, u16::from(b'n')]),
             0x0D => out.extend([0x5C, u16::from(b'r')]),
             0x09 => out.extend([0x5C, u16::from(b't')]),
-            0x00..=0x1F => out.extend(format!("\\u{unit:04x}").encode_utf16()),
+            0x00..=0x1F => append_unicode_escape(unit, out),
             0xD800..=0xDBFF
-                if units
-                    .get(index + 1)
-                    .is_some_and(|next| (0xDC00..=0xDFFF).contains(next)) =>
+                if index + 1 < len
+                    && (0xDC00..=0xDFFF).contains(&unit_at(index + 1)) =>
             {
                 out.push(unit);
-                out.push(units[index + 1]);
+                out.push(unit_at(index + 1));
                 index += 1;
             }
-            0xD800..=0xDFFF => out.extend(format!("\\u{unit:04x}").encode_utf16()),
+            0xD800..=0xDFFF => append_unicode_escape(unit, out),
             _ => out.push(unit),
         }
         index += 1;
     }
     out.push(u16::from(b'"'));
+}
+
+/// Quote an existing UTF-16 slice without making another copy.
+fn append_quoted(units: &[u16], out: &mut Vec<u16>) {
+    append_quoted_from(units.len(), |index| units[index], out);
+}
+
+/// Quote Latin-1 or UTF-16 heap strings directly, avoiding the intermediate
+/// UTF-16 Vec previously allocated for every JSON string value.
+fn append_quoted_jsstr(text: &JsStr, out: &mut Vec<u16>) {
+    match text {
+        JsStr::Latin1(bytes) => {
+            append_quoted_from(bytes.len(), |index| u16::from(bytes[index]), out);
+        }
+        JsStr::Utf16(units) => append_quoted(units, out),
+    }
 }
 
 /// The state of one JSON.stringify call.
@@ -557,9 +587,7 @@ impl Serializer {
         }
         if value.as_string().is_some() {
             let text = vm.coerce_js_string(value)?;
-            let mut units = Vec::new();
-            text.push_units_to(&mut units);
-            append_quoted(&units, out);
+            append_quoted_jsstr(&text, out);
             return Ok(true);
         }
         if value.as_bigint().is_some() {
@@ -809,5 +837,34 @@ pub(crate) fn stringify_args(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
         vm.alloc_string_value(JsStr::from_units(&out))
     } else {
         Ok(Value::UNDEFINED)
+    }
+}
+
+#[cfg(test)]
+mod quoted_string_regressions {
+    use super::*;
+
+    #[test]
+    fn direct_json_quoting_preserves_latin1_and_surrogate_sequences() {
+        let cases = [
+            JsStr::Latin1(vec![0x61, 0x0A, 0x22, 0x5C, 0xE9].into()),
+            JsStr::Utf16(vec![0xD83D, 0xDE00, 0xD800, 0x0061, 0xDC00].into()),
+        ];
+        for text in cases {
+            let mut units = Vec::new();
+            text.push_units_to(&mut units);
+            let mut expected = Vec::new();
+            append_quoted(&units, &mut expected);
+            let mut actual = Vec::new();
+            append_quoted_jsstr(&text, &mut actual);
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[test]
+    fn unicode_escape_is_lowercase_and_four_digits() {
+        let mut out = Vec::new();
+        append_unicode_escape(0x0D8A, &mut out);
+        assert_eq!(out, vec![0x5C, 0x75, 0x30, 0x64, 0x38, 0x61]);
     }
 }
