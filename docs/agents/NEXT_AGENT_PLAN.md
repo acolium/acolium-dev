@@ -1,5 +1,36 @@
 # Next Agent Plan
 
+## PR #19 host benchmark intake and engine-only rustfmt — 2026-11-07 (latest)
+
+**Branch:** `acro-ecma/engine-2026-11` in existing [PR #19](https://github.com/acolium/acolium-dev/pull/19); do not merge, force-push, open a new PR, run hosted CI or change the shipped QuickJS-NG runtime. This pass started from verified branch head `1ccf369220c10150dfb2df2f284a24a70c9fe2a2` and received the user's Mac benchmark report `acro-parity-with-native-phases.html` and terminal output `Pasted text(3).txt`.
+
+### Verified host results from the user's attached run (on the pre-format head)
+
+- `cargo check -p acro-ecma --all-targets` succeeded. Six `dead_code` warnings arose in the standalone Test262 example's report helpers; no compilation error.
+- `cargo test -p acro-ecma --lib`: **76 passed**; `--test regexp_cache_reuse`: **2 passed**; `--test weak_gc`: **6 passed**; `--test closure_environment_retention`: **5 passed**; `--example parity_bench`: **12 passed**. **101/101 passed across these commands**.
+- Release parity benchmark: **179/179 selected cases passed** (170 short differential scripts and 9 longer workloads). This is selected parity, **not** full Test262, browser-host integration, OOM/fuzz proof or a QuickJS-NG replacement gate.
+- `cargo fmt --all -- --check` **failed**. The host rustfmt output included many engine changes plus unrelated `acro-dom`, `acro-gpu-wgpu`, `acro-text` and `acro-platform-macos` formatting diffs.
+
+### Atomic format-only commit
+
+- `8dd4a570963094ad84b4c1a8617bd55f6634ac51` — `style(acro-ecma): apply verified rustfmt output to engine only`. Reconstructed **330 unique** engine formatting hunks across 27 files from the supplied host diagnostics, matching original full source before replacing it. Duplicate `examples/test262.rs` diagnostics were applied only once. The trailing-EOF contexts were normalized against the checked-in file; the resulting Git blobs were published as **one atomic tree commit** without touching other crates. Representative files were read back and matched the submitted contents. No engine behavior change was intended.
+- The formatter and tests **have not yet been rerun on `8dd4a57`**. The previous successful tests and benchmark apply to `1ccf369`. The cloud workspace still has no Rust toolchain. **Do not claim post-commit build success or full-workspace formatting success.**
+
+### What the phase profile actually says
+
+- Short differential median QuickJS/Acro end-to-end ratio: approximately **0.80×** (166/170 below parity). Median paired context/setup: Acro **0.105 ms**, QuickJS **0.085 ms**; median evaluate/conversion: Acro **0.011 ms**, QuickJS **0.008 ms**. Parsing **6.7 µs**, compilation **3.0 µs**, registration/GC **1.3 µs** and dispatch **1.9 µs** are median *separate instrumented Acro runs*, **not additive subdivisions of a single benchmark median**. Startup/realm creation remains an important short-case cost.
+- Long workloads (QuickJS/Acro throughput ratio): `fib_recursive` **0.64×** with approximately 15.1 ms instrumented dispatch; `closures` **0.84×** (separately measured dispatch approximately 48.2 ms); `regexp_churn` **0.78×**. `property_access` **1.15×**, `constructor_objects` **1.26×**, and `string_build` **1.63×**. Do not attribute differences from older reports to a single commit without controlled A/B repetitions.
+- The `regexp_churn` diagnostic retained 235 compiled RegExp entries / 100,580 charged native payload bytes before an explicitly successful GC, and **0 entries / 0 bytes afterward**; all 179 diagnostic GCs completed. This establishes that this retained-payload charge was reclaimed in these runs, **not exact live native allocation accounting or process peak RSS**.
+
+### Next agent: continuous prioritized work with proof boundaries
+
+1. **Run host verification after the format commit:** `cargo fmt -p acro-ecma -- --check`, `cargo check -p acro-ecma --all-targets`, the above five test commands, and the release benchmark with `--samples 11 --profile-phases --no-open --output target/acro-parity-after-rustfmt.html`. Retain output and compare to the provided baseline; expect no semantic or meaningful performance change from formatting. A full workspace `cargo fmt --all -- --check` can remain red from unrelated crates; do not pull browser PR #20 files into this branch without targeted authorization.
+2. **Profile hot dispatch paths on the host:** sample CPU stacks for `fib_recursive`, `closures` and `regexp_churn` separately in release mode. Investigate direct ordinary closure invocation, frame initialization, environment capture, reference-counting/heap barriers, and RegExp cache behavior in proportion to measured exclusive/inclusive costs. Keep constructor/proxy/bound-function semantics, lexical `this`, strict mode, arguments, class guards, and GC roots invariant. Do not rewrite calls speculatively based on the end-to-end ratio alone.
+3. **Split startup costs if justified:** use opt-in diagnostic sampling around heap, realm, built-in bootstrap and VM creation; leave normal eval timing unchanged. Avoid overlapping clock costs in comparative samples. Benchmark repeated process-start versus warm-runtime behavior separately and report distinct metrics.
+4. **Finish native memory-budget coverage:** compiler temporary UTF-16/u32 vectors, RegExp Unicode-set AST intermediates and set operations, cache table capacities, frame/stack growth and allocator capacity effects. Add fallible bounded allocations and release accounting with checked error paths only where precise ownership and tests prove no double charging/leaks. Validate injected OOM and independently sampled peak RSS, not only charged heap counters.
+5. **Close release gates before substitution:** full unfiltered Test262 with pinned revision, host/browser integration and Promise job scheduling, real browser use, security/OOM/fuzz and independent RSS/binary measurements. The shipped `acro-script` binding must remain QuickJS-NG until explicit criteria are met.
+6. **Maintain agent handover and commit discipline:** one isolated, tested change per commit; document invariant, risks, before/after and missing evidence. Preserve concurrent work, branch history and existing PR. If no runtime/toolchain is available, stop behavior-changing optimization at the static-proof boundary and explicitly request the host traces.
+
 ## PR #19 diagnostic reliability and native/host boundary audit — 2026-11-07 (latest)
 
 **Existing PR:** [#19](https://github.com/acolium/acolium-dev/pull/19), branch `acro-ecma/engine-2026-11`. This pass started at `eed10df66ba5c69005a595de4c3f9978c7e6a75b`, preserving the profiler, RegExp payload accounting and native-memory diagnostics. Keep the PR open; do not create another PR, merge, rewrite history or switch the shipped engine.
