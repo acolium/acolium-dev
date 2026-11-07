@@ -896,6 +896,22 @@ impl Heap {
     }
 
     pub fn intern_str(&mut self, name: &str) -> HeapResult<Atom> {
+        // These seven atoms are installed at fixed indices by AtomTable::new.
+        // The common path (notably native bootstrap and property descriptors)
+        // must not allocate a temporary JsStr or hash the same name again.
+        let predefined = match name {
+            "length" => Some(names::LENGTH),
+            "prototype" => Some(names::PROTOTYPE),
+            "constructor" => Some(names::CONSTRUCTOR),
+            "message" => Some(names::MESSAGE),
+            "name" => Some(names::NAME),
+            "valueOf" => Some(names::VALUE_OF),
+            "toString" => Some(names::TO_STRING),
+            _ => None,
+        };
+        if let Some(atom) = predefined {
+            return Ok(atom);
+        }
         self.intern(JsStr::from_str_lossless(name))
     }
 
@@ -2691,6 +2707,17 @@ mod tests {
         shapes.dedup();
         assert_eq!(shapes.len(), variants.len());
         assert_eq!(heap.dicts.len(), 0);
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn predefined_property_names_need_no_new_allocation() {
+        let mut heap = Heap::new(1 << 20);
+        let before = heap.used_bytes();
+        for (index, name) in names::PREDEFINED.iter().enumerate() {
+            assert_eq!(heap.intern_str(name).expect("predefined"), Atom(index as u32));
+        }
+        assert_eq!(heap.used_bytes(), before);
         assert_eq!(heap.accounted, heap.recount());
     }
 
