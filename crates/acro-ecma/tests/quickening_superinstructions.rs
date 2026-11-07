@@ -1,4 +1,4 @@
-//! Exercise instruction quickening across repeated calls and nonnumeric type transitions.
+//! Exercise fused instruction dispatch across repeated calls and nonnumeric type transitions.
 //! These tests run the actual compiler and interpreter, including fused load/arithmetic.
 
 use acro_ecma::{Completion, Limits, Runtime};
@@ -11,7 +11,7 @@ fn evaluate(source: &str) -> Completion {
 }
 
 #[test]
-fn arithmetic_quickening_deoptimizes_before_observable_conversions() {
+fn fused_arithmetic_preserves_observable_nonnumeric_conversions() {
     assert_eq!(
         evaluate(r#"
             let calls = 0;
