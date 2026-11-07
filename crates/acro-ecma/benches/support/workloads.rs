@@ -45,12 +45,7 @@ const WORKLOADS: &[(&str, &str, u32)] = &[
     ),
     (
         "regexp_churn",
-        "function run() { let hits = 0; for (let i = 0; i < {N}; i++) { const re = new RegExp('^r' + i + '
-
-fn workload_source(template: &str, iterations: u32) -> String {
-    template.replace("{N}", &iterations.to_string())
-}
-); if (re.test('r' + i)) hits++; } return hits; } run()",
+        "function run() { let hits = 0; for (let i = 0; i < {N}; i++) { const re = new RegExp('^r' + i + '$'); if (re.test('r' + i)) hits++; } return hits; } run()",
         1_000,
     ),
 ];
