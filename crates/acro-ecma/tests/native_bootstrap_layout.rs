@@ -42,3 +42,14 @@ fn native_functions_remain_extensible_and_property_updates_work() {
             Object.keys(fn).join() === 'custom'
     "#);
 }
+
+#[test]
+fn sharing_immutable_builtin_name_strings_does_not_alias_descriptors() {
+    check(r#"
+        const left = Array.prototype.toString;
+        const right = Object.prototype.toString;
+        const initial = left.name === 'toString' && right.name === 'toString';
+        Object.defineProperty(left, 'name', { value: 'arrayString', configurable: true });
+        initial && left.name === 'arrayString' && right.name === 'toString'
+    "#);
+}

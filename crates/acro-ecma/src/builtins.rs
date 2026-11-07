@@ -1649,6 +1649,9 @@ pub(crate) fn native_length(native: Native) -> u8 {
 struct Builder<'h> {
     heap: &'h mut Heap,
     function_proto: ObjRef,
+    /// Immutable primitive strings can be shared across built-in function
+    /// `name` properties. A fixed small cache avoids a per-realm hash table.
+    frequent_names: [Value; 16],
 }
 
 impl Builder<'_> {
@@ -1794,9 +1797,36 @@ impl Builder<'_> {
     }
 
     fn string(&mut self, text: &str) -> Result<Value, Fault> {
-        Ok(Value::string(
-            self.heap.alloc_string(JsStr::from_str_lossless(text))?,
-        ))
+        let cached = match text {
+            "toString" => Some(0),
+            "next" => Some(1),
+            "valueOf" => Some(2),
+            "toLocaleString" => Some(3),
+            "forEach" => Some(4),
+            "return" => Some(5),
+            "values" => Some(6),
+            "entries" => Some(7),
+            "slice" => Some(8),
+            "includes" => Some(9),
+            "keys" => Some(10),
+            "has" => Some(11),
+            "delete" => Some(12),
+            "parse" => Some(13),
+            "from" => Some(14),
+            "concat" => Some(15),
+            _ => None,
+        };
+        if let Some(index) = cached {
+            let value = self.frequent_names[index];
+            if !value.is_undefined() {
+                return Ok(value);
+            }
+        }
+        let value = Value::string(self.heap.alloc_string(JsStr::from_str_lossless(text))?);
+        if let Some(index) = cached {
+            self.frequent_names[index] = value;
+        }
+        Ok(value)
     }
 
     fn constructor(
@@ -1828,6 +1858,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     let mut b = Builder {
         heap,
         function_proto,
+        frequent_names: [Value::UNDEFINED; 16],
     };
     // Array.prototype is itself an array exotic object with length zero.
     let array_proto = b
