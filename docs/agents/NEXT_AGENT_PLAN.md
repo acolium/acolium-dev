@@ -14,6 +14,8 @@
 
 **Next high-value work:** (1) true capture-size-specific storage/GC to address retained closure heap+slot-run allocation, (2) simplified register/local state and frame-return path without skipping observable initialization, (3) bootstrap shape/atom/function descriptor blueprint with distinct per-realm identities and exact memory charges, (4) unique short anchored RegExp compilation, (5) only demonstrated hot-site specialization. Avoid broad changes to shapes, rope strings or 8-byte Values absent new evidence.
 
+**Repository gate at final readback:** PR #19 is open, but GitHub currently reports `mergeable: false` and zero commit-status checks on the current head. No merge or rebase was attempted; the cause of GitHub's mergeability result has not been established. Resolve independently of these performance changes before considering promotion.
+
 **Release gates:** \`cargo fmt -p acro-ecma -- --check\`; \`cargo check -p acro-ecma --all-targets\`; \`cargo test -p acro-ecma --lib\`; \`cargo test -p acro-ecma --test packed_native_calls\`; \`cargo test -p acro-ecma --test simple_frame_fastpath\`; existing closure/weak-GC/RegExp/benchmark tests; pinned Test262, OOM/GC/peak RSS and browser integration; randomized balanced \`--release\` before/after benchmark against exact commit hashes. Do not promote to QuickJS-NG replacement without these. The architecture is statically credible, not yet verified as a runtime win.
 
 
