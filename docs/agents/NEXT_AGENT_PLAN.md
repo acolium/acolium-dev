@@ -1,5 +1,33 @@
 # Next Agent Plan
 
+## PR #19 parity benchmark compile fix — 2026-11-07 (latest)
+
+**Branch:** `acro-ecma/engine-2026-11` (existing PR #19).
+**Commit:** `0f81c5e4c8a952f4181b90feebe306ae73e0b9c8`.
+
+The user reported a Rust compiler error in
+`crates/acro-ecma/examples/parity_bench.rs` at the embedded JavaScript
+selector `document.querySelectorAll("#matrix-rows tr")`. The footer HTML was
+in an `r#"..."#` literal, so the selector's `"#` closed the literal early,
+and Rust then interpreted JavaScript tokens as Rust. The fix uses `r##"..."##`
+for the entire footer, leaving the HTML/JS unchanged. A static brace check
+found exactly 20 expected `writeln!` format arguments, zero unescaped braces,
+and no embedded `"##` closing sequence. The warning for the unused private
+atom `WEAK_REF_TARGET` was also removed by deleting its unused declaration;
+all later numeric atom IDs and the private atom allocation count remain
+unchanged. No runtime semantics or production JavaScript host were changed.
+
+**Verification required:** This environment did not have `rustc` or `cargo`.
+Run `cargo fmt --all -- --check`, then
+`cargo check --release -p acro-ecma --example parity_bench`, followed by the
+user's full replacement-gate command. Record the first new compiler/test
+error, if any; do not assert the replacement gate passes solely because the
+example compiles. The previous full Test262/browser/GC/performance gates are
+still pending. This was a narrow syntax and dead-code cleanup, not a GC or
+benchmark-performance result.
+
+---
+
 ## PR #19 follow-up source patches — 2026-11-07 (latest)
 
 ### State, commits and scope
