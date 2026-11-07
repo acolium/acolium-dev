@@ -1,0 +1,12 @@
+<style>
+#scope > .before/**/ + #rendered { color: blue; }
+#scope .before + #rendered { color: green; }
+.before + #rendered { color: red; }
+#other > .before + #not-adjacent { color: red; }
+.before + #different-parent { color: red; }
+.before + #first-child { color: red; }
+</style>
+<div id="scope"><span class="before"></span> text <!-- ignored comment --> <span id="rendered">Adjacent target</span></div>
+<div id="other"><span class="before"></span><i></i><span id="not-adjacent">Intervening element</span></div>
+<div><span class="before"></span></div><span id="different-parent">Different parent</span>
+<div><span id="first-child">First child</span></div>

@@ -1,15 +1,16 @@
 use std::hint::black_box;
+use std::mem::size_of;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use acro_foundation::NodeId;
+use acro_foundation::{Cursor, NodeId};
 use acro_geometry::{Point, Rect};
 use acro_interaction::{
     ContentViewport, ImageSelectionController, LinkInteractionController, TextNavigationKey,
     TextSelectionController,
 };
 use acro_layout::CopyTextNode;
-use acro_paint::{DisplayList, HitTestItem, LinkHitRegion, TextHitRegion};
+use acro_paint::{DisplayList, HitTestItem, LinkHitRegion, NO_CLIP_CONTEXT_ID, TextHitRegion};
 use acro_platform::PointerButton;
 use acro_scene::Scene;
 use acro_text::{
@@ -54,23 +55,37 @@ fn build_scene(fragments: usize, overlap_links: bool) -> Scene {
         links.push(LinkHitRegion {
             target_node: node,
             rect: link_rect,
+            clip_rect: None,
             target: Arc::clone(&target),
         });
         text.push(TextHitRegion {
             node,
             source,
             range: TextRange { start: 0, len: 1 },
+            rendered_range: TextRange { start: 0, len: 1 },
             shaped_text: None,
+            letter_spacing: 0.0,
+            trailing_spacing: 0.0,
+            collapsed_spacing: 0.0,
+            leading_collapsed_spacing: 0.0,
+            direction: acro_text::TextDirection::LeftToRight,
             rect,
+            clip_rect: None,
+            clip_context_id: NO_CLIP_CONTEXT_ID,
+            cursor: Cursor::Auto,
+            selection_enabled: true,
         });
         copy_nodes.push(CopyTextNode {
             node,
             source,
             hard_breaks_before: u32::from(index != 0),
+            selection_enabled: true,
         });
         hit_items.push(HitTestItem::Text {
             region_index: text_index,
             link_region_index: Some(link_index),
+            clip_context_id: NO_CLIP_CONTEXT_ID,
+            pointer_enabled: true,
         });
     }
 
@@ -100,7 +115,6 @@ fn build_mixed_bidi_shaped_line(graphemes: usize) -> Scene {
                 len: 1,
             },
             x_advance: 1.0,
-            y_advance: 0.0,
             x_offset: 0.0,
             y_offset: 0.0,
         })
@@ -113,7 +127,6 @@ fn build_mixed_bidi_shaped_line(graphemes: usize) -> Scene {
                 len: 'א'.len_utf8() as u32,
             },
             x_advance: 1.0,
-            y_advance: 0.0,
             x_offset: 0.0,
             y_offset: 0.0,
         })
@@ -160,17 +173,33 @@ fn build_mixed_bidi_shaped_line(graphemes: usize) -> Scene {
                 start: 0,
                 len: source.len() as u32,
             },
+            rendered_range: TextRange {
+                start: 0,
+                len: source.len() as u32,
+            },
             shaped_text: Some(shaped_id),
+            letter_spacing: 0.0,
+            trailing_spacing: 0.0,
+            collapsed_spacing: 0.0,
+            leading_collapsed_spacing: 0.0,
+            direction: acro_text::TextDirection::LeftToRight,
             rect: Rect::new(0.0, 0.0, graphemes as f32, SCROLL_LINE_HEIGHT),
+            clip_rect: None,
+            clip_context_id: NO_CLIP_CONTEXT_ID,
+            cursor: Cursor::Auto,
+            selection_enabled: true,
         }],
         copy_text_nodes: vec![CopyTextNode {
             node: NodeId::from_index(0).unwrap(),
             source: source_id,
             hard_breaks_before: 0,
+            selection_enabled: true,
         }],
         hit_test_items: vec![HitTestItem::Text {
             region_index: 0,
             link_region_index: None,
+            clip_context_id: NO_CLIP_CONTEXT_ID,
+            pointer_enabled: true,
         }],
         ..DisplayList::default()
     });
@@ -472,6 +501,7 @@ fn run_mixed_bidi_shaped_line_case() {
 }
 
 fn main() {
+    println!("# hit_test_item_bytes={}", size_of::<HitTestItem>());
     print!("fragments");
     for metric in [
         "pointer_miss",

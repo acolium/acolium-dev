@@ -1,0 +1,9 @@
+# CSS `white-space: pre-wrap` evidence
+
+The inherited CSS Text Level 3 subset now accepts `white-space: pre-wrap`. It preserves spaces and tabs, treats LF as a forced break and allows soft wrapping at the end of a preserved space/tab sequence. Break selection retains UTF-8 source ranges and honors the existing grapheme and shaped-cluster boundaries. When a soft wrap moves a preserved tab to another line, layout recalculates its inherited [`tab-size` interval](css-tab-size.md) from the block content edge. `overflow-wrap: anywhere` retains its existing emergency-break behavior. The separate `break-spaces` mode wraps after each preserved separator and counts trailing separators; see [break-spaces evidence](css-white-space-break-spaces.md). Language-specific tailoring and full CSS Text conformance remain unsupported.
+
+Deterministic style tests cover case-insensitive parsing, inheritance to a nested inline element and override behavior. The line-planner regression keeps a run of three spaces in one source range before wrapping. Layout tests cover preserved spaces across wraps, a forced LF between soft-wrapped lines, tab-stop recalculation after a soft wrap, and source fragments for each preserved segment. These are CPU layout checks; this slice has no dedicated native-pixel baseline or live macOS interaction claim.
+
+The optimized line-planner benchmark includes alternating words, three-space runs and tabs at 4 KiB and 64 KiB. On this macOS run, reused-scratch medians were 138.446 μs and 3,069.188 μs; 64 KiB retained capacity was 1,185,808 bytes. This is a new-path synthetic measurement, not a before/after comparison, system-shaping measurement, allocator/RSS result or real-page latency bound.
+
+The implementation follows the [CSS Text Level 3 `white-space` property](https://www.w3.org/TR/css-text-3/#white-space-property) and [white-space processing rules](https://www.w3.org/TR/css-text-3/#white-space-processing) within the documented subset.

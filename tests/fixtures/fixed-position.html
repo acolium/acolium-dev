@@ -1,0 +1,21 @@
+<style>
+body { position: relative; left: 9px; top: 11px; margin: 0; }
+#flow-before { height: 20px; outline: 2px solid #cc2200; }
+#fixed-first { position: fixed; left: 5px; top: 7px; width: 20px; height: 10px; background-color: #123456; outline: 2px solid #0044cc; }
+#fixed-percent { position: fixed; left: 10%; top: 25%; width: 14px; height: 9px; background-color: #7744bb; }
+#fixed-percent-end { position: fixed; right: 10%; bottom: 10%; width: 12px; height: 8px; background-color: #bb7744; }
+#absolute-page { position: absolute; left: 5px; top: 107px; width: 20px; height: 10px; background-color: #abcdef; }
+#fixed-link { display: block; position: fixed; inset: auto 4px 6px auto; width: 30px; height: 12px; }
+#fixed-long { position: fixed; left: 0; top: 0; width: 10px; height: 300px; }
+#flow-after { height: 15px; }
+</style>
+<body>
+  <div id="flow-before"></div>
+  <div id="fixed-first"></div>
+  <div id="fixed-percent"></div>
+  <div id="fixed-percent-end"></div>
+  <a id="fixed-link" href="/fixed">fixed</a>
+  <div id="absolute-page"></div>
+  <div id="fixed-long"></div>
+  <div id="flow-after"></div>
+</body>

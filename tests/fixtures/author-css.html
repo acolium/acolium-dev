@@ -3,14 +3,15 @@
 <head>
   <title>Author CSS fixture</title>
   <style>
-    body { color: #204060; font-size: 16px; }
+    body { color: rgb(32, 64, 96); font-size: 16px; }
     h1 { color: #778899; }
     #title { color: #113366; font-size: 28px; font-weight: 700; }
     p { margin: 8px; }
     .note { color: #008000; font-size: 18px; }
     .note { color: #006600; }
-    #lede { color: #a00000; }
-    .panel { display: block; background-color: #e8f0ff; margin: 12px; padding: 12px; width: 320px; }
+    #lede { color: #a00000; text-indent: 24px; }
+    .panel { display: block; background-color: hsla(216, 72%, 56.5%, 0.35); background-clip: content-box; margin: 12px; box-sizing: border-box; padding: 10px 9px 8px 7px; width: 344px; border-style: solid; border-width: 2px 3px 4px 5px; border-color: #223344; border-radius: 16px 8px / 12px 6px; }
+    input::placeholder { color: #006600; text-decoration: double #0055cc underline; }
     #hidden { display: none; }
   </style>
 </head>
@@ -19,6 +20,22 @@
   <p id="lede" class="note">ID specificity wins and later class declarations set the inherited size.</p>
   <div class="panel">A padded colored block wraps its text within a fixed width.</div>
   <p>Body color and font size inherit into this paragraph.</p>
+  <p style="text-transform:lowercase">LOWERCASE: İ ΟΣ ΟΣΑ</p>
+  <p style="text-transform:uppercase full-width">UPPER: ß</p>
+  <p style="text-transform:lowercase full-width">LOWER: İ ΟΣ ΟΣΑ <span style="text-transform:lowercase full-size-kana">KANA: ぁｧ</span></p>
+  <pre style="width:180px">pre preserves   spaces	stop
+and forces a break</pre>
+  <div style="box-sizing:border-box;width:74px;height:34px;padding:0px;border-style:solid;border-width:1px;border-color:rgb(0%, 0%, 0%);overflow:hidden;border-radius:50% / 25%;background-color:#00aa00;background-clip:padding-box">
+    <div style="width:120px;height:48px;padding:3px;border-style:solid;border-width:2px;border-color:transparent;background-color:#cc0000;background-clip:border-box"></div>
+  </div>
+  <div style="visibility:hidden;width:240px;height:32px;background-color:#ff00ff">
+    <span>hidden visibility text</span>
+    <span style="visibility:visible">visible descendant</span>
+  </div>
+  <input placeholder="Search by title" style="width:260px;height:28px;padding:4px;border-style:solid;border-width:1px;border-color:#223344">
+  <div style="width:64px;height:32px;overflow-x:clip;overflow-y:visible;border-radius:16px">
+    <div style="width:120px;height:72px;background-color:#f00dd1"></div>
+  </div>
   <p id="hidden">This content is hidden.</p>
 </body>
 </html>

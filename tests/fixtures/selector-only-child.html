@@ -1,0 +1,10 @@
+<style>
+#only-parent > .only:only-child { color: green; }
+#specificity-parent > #specificity:first-child:last-child { color: red; }
+#specificity-parent > #specificity:only-child { color: blue; }
+#multiple > .item:not(:only-child) { color: purple; }
+html:only-child { color: blue; }
+</style>
+<div id="only-parent">before<span id="only" class="only">Only child match</span>after</div>
+<div id="multiple"><span id="first" class="item">Multiple child match</span><em id="other">Other element child</em></div>
+<div id="specificity-parent">before<span id="specificity">Only child specificity</span>after</div>

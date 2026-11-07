@@ -1,0 +1,9 @@
+<style>
+div.card:not(.disabled):not([data-state=off]):not(:nth-child(2)) { color: green; }
+.card.disabled { color: blue; }
+#specificity { color: red; }
+div#specificity:not(#never) { color: navy; }
+</style>
+<div id="target" class="card" data-state="on">Negation match</div>
+<div id="excluded" class="card disabled" data-state="on">Negation control</div>
+<div id="specificity">Negation specificity</div>

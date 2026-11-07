@@ -1,0 +1,22 @@
+[package]
+name = "acro-script"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+acro-dom = { path = "../acro-dom" }
+acro-foundation = { path = "../acro-foundation" }
+rquickjs = { path = "../../vendor/rquickjs", default-features = false, features = ["std"] }
+
+[[bench]]
+name = "evaluation"
+harness = false
+
+[[bench]]
+name = "pointermove"
+harness = false
+
+[lints]
+workspace = true

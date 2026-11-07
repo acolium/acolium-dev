@@ -1,111 +1,222 @@
-# Next Agent Plan — PR #17 Review and a Usable CSS + JavaScript Browser Preview
+# Next Agent Plan
 
-Date: 2026-10-21
+## Additional PR #20 correctness/performance review — 2026-11-07
 
-## Authoritative repository and PR state
+### State, target, and scope
 
-- Repository: `acolium/acolium-dev`. **PR #17:** https://github.com/acolium/acolium-dev/pull/17 — `macos: clear stale modifiers after focus loss`. Branch: `codex/preview-shell-2026-10-21`. Base: merged PR #16 on `main` at `dc5cdff73358f8281a0dc27b26b8ae257b0c3007`.
-- Review-start head: `0f0a46ffb52d6c336c9382ec8b397aad0e95c4a8`. Author's executable changes: `2cfff99` applies canonical Rust 1.95 formatting to merged navigation-owner counter; `08e4e80` clears pressed Shift/Command-Control on window focus loss with a deterministic adapter test. Remaining author changes are documentation/evidence.
-- Reviewer commits: `131f836c197063712ac1348a298a78d1d7bf1283` extends the focus-loss regression to prove ordinary `C` is not misread as Copy after refocus and a fresh modifier update restores Copy; `60b09efb3f961d3114e7e3077449d2b621b3f116` corrects README/architecture/roadmap/platform/testing/evidence drift. This final handover is another commit on the same PR.
-- The **human** performs final PR verification and merge. Do not merge, force-push, create a new PR or add hosted CI without explicit authorization. Keep `.github/workflows/` absent. Never expand this narrow review into an unapproved security-sensitive network/scripting deployment.
-- Treat all **feasible work phases as one continuous autonomous task** without routine reviewer approval or back-and-forth. Decide normal APIs, tests and small architecture tradeoffs from project invariants; ask only for genuinely missing credentials, security/product policy authority, destructive changes, PR/merge authorization, or a blocker stopping all remaining safe work.
+- Open PR #20 on `codex/product-readiness-css-js-2026-10-23`, base `main`; source head for this review `db0c9368ef72df00844ef25b897be7f20096458a`. Do not merge, force-push, create another PR, or add hosted CI.
+- Target: independent source-level passes on the previous font-fallback, terminal-line and radio corrections for correctness, robustness, allocation and worst-case CPU behavior. Scope: source checks in `acro-gpu-wgpu`, `acro-text`, `acro-dom`; one bounded font-copy reduction; this handover.
+- Invariants: repeated font coverage failures must not permanently exclude a face that can support different text; 512 unique inspected face IDs, 8 selected fallback faces, and 32 MiB retained fallback-font bytes stay bounded; existing glyph/run ordering and UTF-8 source ranges unchanged; DOM radio order and checkedness unchanged.
 
-## PR #17 code review: correctness, robustness, performance and memory
+### Commit created
 
-The native `PressedModifiers` struct contains only two booleans, replacing separate modifier flags on the Winit application. `WindowEvent::ModifiersChanged` updates them. `WindowEvent::Focused(false)` clears the state **before** notifying the higher-level controller; `Focused(true)` does not restore stale flags. Key and pointer-down mapping consume the same flags. This fixes the narrow case where modifier key release was delivered to another focused application, and a later event in Acrolium inherited Shift or Command/Control.
+- `db0c9368ef72df00844ef25b897be7f20096458a` — `gpu: probe rejected fallback faces without font data copies`. On **previously rejected** font candidates only, call `fontdb::Database::with_face_data` with the pinned `ab_glyph::FontRef::try_from_slice_and_index` to determine whether the new text still contains a glyph absent from that face. A negative result updates its one-character witness and continues before `load_face_by_id` (which calls `data.to_vec()`). A positive result still uses the unchanged owned face load and final coverage check. Newly discovered faces follow the original path, and no new retained cache/heap buffer or dependency is added. A generic `Font`-trait coverage helper is shared by borrowed and owned probes; added `borrowed_coverage_probe_matches_owned_face_glyph_coverage` using the same installed primary face. The exact GitHub diff contains only `crates/acro-gpu-wgpu/src/font.rs`.
 
-The author's deterministic macOS adapter regression resets the struct across blur/refocus. The reviewer adds a downstream key-mapping check that a stale Command+C cannot be dispatched as Copy and that a newly observed Command state can be dispatched again. The test is tiny and allocates no unbounded objects. Native per-event cost stays fixed; `PressedModifiers` remains stack/struct-owned and uses no heap or cache.
+### Proof actually performed and limitations
 
-Source audit found no further established blocker in the narrow focus reset/formatting diff. This **does not** prove the native event loop actually receives touchpad taps/clicks, pointer-up, drag selection, scroll, copy, accessibility focus or browser navigation events reliably. The user's report of touchpad click and text-selection failure is **still unresolved**. Do not claim PR #17 repaired either behavior or turn a successful app-bundle open into a passing live-input test.
+- Verified the PR head and fetched current source and exact commit diff; reviewed cache limit guards, `trim_memory`, fallback output ownership, main text line planning and detached radio paths. Checked the pinned `ab_glyph 0.2.32` API source on docs.rs: `FontRef` borrows a byte slice and implements `Font`; `try_from_slice_and_index` accepts the same collection face index as `FontVec`. The existing `fontdb::with_face_data` path already supplies data/index for owned loading. The negative retry now exits before the full-byte copy, a structural allocation reduction for that path; CPU/allocator measurements were not made.
+- **Still unavailable:** local checkout, `cargo`, `rustc`, `rustfmt`, native macOS renderer. No Rust test, format check, workspace gate, native smoke, benchmark, RSS or allocator profile ran. Added Rust regression is source only until run; do not assert compile, runtime equivalence or measured throughput.
+- Known tradeoff: borrowed face parsing and glyph coverage traversal still cost CPU per new character; successful previously rejected probes now do a borrowed check before owned loading. The one-character negative cache can be re-evaluated frequently on adversarial alternating missing scripts, although the retry no longer copies full font bytes on a negative result. Borrowed and owned parser coverage equivalence must be executed with the system-font test and ideally a deterministic two-face fixture before broad compatibility claims.
 
-The broader browser baseline remains a fixture-only two-route macOS demo plus `acro-browser::NavigationController` with bounded per-tab history, owner-scoped navigation tokens and Back/Forward/Reload/Stop state (no Stop UI). CSS support is limited to embedded and inline rules with partial selectors, cascade and layout; no external linked stylesheets or network loader. **There is no JavaScript execution, DOM scripting, complete CSS layout, or general web-site compatibility.** The history bound is an entry-count cap, not a cap on `Location` byte length. `acro-profile` ledger estimates category capacities but does not own tabs or reclaim memory.
+### Further audit observations / next bounded work
 
-## Verification provenance and required final-head checks
+1. **General line planner:** in `acro-text/src/lib.rs::plan_text_lines_in_scratch`, the regular line-candidate loop still invokes `line_fit_width(line_start, offset)`, which can re-trim a growing trailing whitespace run on each allowed boundary (e.g. `line-break:anywhere`). This is a distinct possible O(N²) case from the fixed terminal-suffix loop. Add an adversarial source-range/output regression and a measured baseline before changing general line width logic; preserve grapheme/cluster boundaries and whitespace modes.
+2. **Font retries:** run `cargo fmt --all -- --check`, `cargo test -p acro-gpu-wgpu`, `cargo test -p acro-text`, `cargo test -p acro-dom`, then the full `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` gate. Verify a two-font disjoint-coverage fixture with alternating requests, >512 distinct candidates, trim/reload, mixed RTL/LTR and retained face IDs. Profile attempts, font-data copied bytes, parser CPU, peak allocator use and actual retained/RSS separately.
+3. **Radio index:** non-tail `Vec::remove` remains O(R) because order is preserved; detached all-checked peer searches can still perform O(R×H) ancestry checks. Benchmark prior to storage redesign or further mutations.
+4. Continue single, provable commits. Update this plan on the next stop. Maintain PR #19 shared-path coordination and no-hosted-CI policy.
 
-The **author** recorded on macOS arm64/Rust 1.95 at executable head `08e4e80`:
+### Stop reason
 
-- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed workspace tests, strict Clippy, formatting and local policy gate.
-- `CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --lib`: **5 passed** (including the focus-loss state test).
-- Separate native renderer smoke run with normal macOS GUI privileges at unchanged merged base `dc5cdff`: all **nine RGB baselines passed**, checked-in files unchanged. Sandboxed command execution could still trigger LaunchServices `-10822`. This is renderer/base evidence, not post-review native pixel evidence or UI input acceptance.
-- Interactive demo compiled and launched through a temporary `.app`, but the CUA automation bridge timed out attaching to both known app-bundle paths and listing running apps. **No actual touchpad click, text selection, clipboard or keyboard input was observed.**
+A bounded copy-elimination change was committed and exact source patch reviewed. Further correctness and optimization claims require the missing Rust/macOS runtime evidence. The remaining potential hot paths have no safely proven behavior-preserving rewrite under the present environment.
 
-The reviewer has **no Cargo/rustc or functioning macOS session**. Reviewer test/doc changes have **not been executed on their final head**. Run the exact final PR head before human merge:
+---
 
-```sh
-CARGO_NET_OFFLINE=true ./scripts/check-local.sh
-CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --lib
-CARGO_NET_OFFLINE=true cargo test -p acro-platform-macos --example interactive_demo
-CARGO_NET_OFFLINE=true cargo test -p acro-browser
-CARGO_NET_OFFLINE=true cargo test -p acro-interaction
-CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh
-cargo fmt --all -- --check
-git diff --check
-./scripts/assert-no-ci.sh
-git status --short
-```
+## Confirmed complexity/correctness fixes — 2026-11-07
 
-In a real macOS GUI session additionally run `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` with appropriate host GUI access and launch `interactive_demo -- --verify-interactions`. Personally exercise mouse/touchpad click, drag selection, linked images, Command+C, Tab/Shift+Tab, Back/Forward/Reload, window blur/refocus and scale/scroll. Record input event counts, hit result, logical/physical positions, overlay revision, clipboard intent and scene redraw/rebuild. A CUA timeout must be reported as an unavailable observation, **not** proof of an engine failure or success. Do not regenerate canonical pixel baselines to hide unexplained drift. Windows/Linux runtime remains unverified.
+### Repository state and bounded target
 
-## Product objective: users can experience real CSS and JavaScript pages
+- Existing open [PR #20](https://github.com/acolium/acolium-dev/pull/20); branch `codex/product-readiness-css-js-2026-10-23`, base `main`. Source head after three single-file commits: `17058aeed482592737ea8cabd15466b56c06f232`. Do not merge, force push, create another PR, or enable hosted CI without authorization.
+- Target: correct the cross-text fallback-face exclusion, eliminate confirmed quadratic candidate suffix trimming in terminal-line planning, and reduce clearly avoidable radio-index scans while preserving font/cap, source-boundary/layout and DOM ordering/checkedness contracts.
+- Scope confined to `crates/acro-gpu-wgpu/src/font.rs`, `crates/acro-text/src/lib.rs`, `crates/acro-dom/src/lib.rs`, plus this handover. No vendor, manifests, tests outside these crates, or user-owned scratch files were edited.
 
-**Near-term deliverable:** a reproducibly installable, Finder-launchable macOS `Acrolium Preview.app` that renders a small documented set of actual/static HTTPS sites with externally loaded CSS and PNG/JPEG, provides a visible address bar plus Back/Forward/Reload/Stop, allows native link click/scroll/text and image selection, and demonstrates a narrow, controlled JavaScript/DOM click-update scenario on **explicitly trusted test pages**. Expose loading/errors/unsupported features instead of silent blank results.
+### Commits created (one concern each)
 
-The preview must have a **written, defensible compatibility and security boundary**. Do not interpret "CSS and JavaScript support" as permission to run arbitrary untrusted third-party code inside the native UI/renderer process. Arbitrary site JavaScript requires actual isolation/sandboxing, origin/network/permissions policy, enforceable time/heap limits and adversarial testing. No user credential/cookie reuse, scripts opening OS processes, unrestricted filesystem access or privileged network requests.
+1. `5e326360f02424c96821fa80f8f2b1d12f02a164` — `gpu: retry fallback faces for distinct missing characters`. Replace the global `HashSet<ID>` of all attempted candidates with a bounded `HashMap<ID, FallbackProbe>`. A negative face now records one character that it cannot cover; it is skipped only when the next text contains that character. Previously failed faces can be retried for different scripts even after the 512-distinct-ID limit, while new IDs cannot exceed that limit. The eight-selected-face and 32 MiB retained-font limits remain. Extracted the exactly equivalent glyph coverage predicate and added a pure state-transition regression. This fixes a demonstrated cross-text exclusion path, not general Unicode font fallback completeness.
+2. `573e0991e443313c62f17c35ec1478fefec8f928` — `text: reuse terminal whitespace trim across line candidates`. For optional final-line width searches, precompute the trailing trim boundary and reuse a two-`usize` cursor across ascending candidate starts, restarting on descending passes. Prefix and fallback width calculations and cluster-boundary checks are unchanged. Long leading whitespace runs on repeated final-suffix queries now scan in amortized linear time per ordered pass rather than quadratically, with O(1) scratch. Added direct-trim equivalence and a long-space, zero-final-width source-coverage regression.
+3. `17058aeed482592737ea8cabd15466b56c06f232` — `dom: avoid needless scans in radio candidate paths`. Tail radio-index removal is now O(1) using `pop`; non-tail removal keeps ordered `Vec::remove`. Detached radio searches check checkedness before the more expensive group/ancestor walk. Added a middle/tail type-mutation order regression. Remaining non-tail removal is O(R); all-checked detached scans can still reach O(R×H). No new indexing allocation.
 
-Acceptance matrix (each item needs deterministic CPU evidence and native macOS evidence where possible):
+### Verification actually performed
 
-1. **Fixture and native input:** cold start, reliable touchpad primary click versus drag, selection highlight/copy, link/image click precedence, Back/Forward/Reload, scroll, keyboard focus and text caret after blur/refocus; no layout rebuild on unchanged pointer motion.
-2. **Static HTTPS page:** user enters a supported URL; HTML loads over validated TLS; relative links, a separate author CSS file and PNG/JPEG load within explicit time/body/decoded budgets; fonts/colors/background/borders/wrapping are visible and deterministic. Handle wrong MIME, offline, TLS error, timeout, redirect loop and oversized/decompression-bomb responses with a useful error UI.
-3. **CSS layout and interaction:** exercise selective cascade, `display:none`, box sizing, percentage dimensions, an extensible minimal flex foundation, clipping/overflow, viewport resizing, and consistent painted/hit/selection geometry. Declare unsupported CSS instead of making falsely confident full-standards claims.
-4. **Controlled JavaScript demo:** a trusted JS script registers a click event, updates text/content or a CSS class/attribute, schedules a bounded timer, and causes DOM → computed style → layout/paint → retained scene changes. Verify text selection and links still target the updated node/scene generation. Capture before/after output and resource costs.
-5. **Stress and safety:** malicious/oversized HTML/CSS/script, navigation cancellation and late callbacks, script infinite loop/heap abuse, rapid Back/Reload, 10k/100k hit regions, long mixed-bidi lines, repeated page switches and memory pressure. Fail within explicit caps, not UI hangs/unbounded growth.
+- Retrieved and inspected current PR metadata, source, relevant tests and complete exact-SHA GitHub patches for all three commits. Patches affected only the intended crate files; prior font grouping and no-CI policy were untouched.
+- Independent JavaScript control-flow models (not Rust execution): 20,000 randomized multi-text synthetic query cases, 269,400 coverage probes, zero witness-based false exclusions; 765,228 randomized suffix-trim boundary comparisons with pass restarts, zero mismatches; 80,000 radio-index add/remove operations, zero order mismatches. Synthetic 4,096-space terminal candidate model from prior review had ~8.39 million redundant leading-space checks under the old algorithm.
+- Source-level invariants checked: `FallbackProbe` map has at most 512 distinct entries; face/retained-byte limits unchanged; source and grapheme boundaries are untouched; terminal cursor stores two indices and does not allocate; radio non-tail order remains stable and checkedness-first condition is a pure reordering.
 
-## Continuous work program — prioritize visible user experience
+### Verification not performed / risks
 
-### Stage 0 — native gesture correctness with no speculative shortcuts
+- No local repository checkout, `cargo`, `rustc`, `rustfmt` or macOS WGPU host was available. **Unrun:** `cargo fmt --all -- --check`, `cargo test -p acro-gpu-wgpu`, `cargo test -p acro-text`, `cargo test -p acro-dom`, full `scripts/check-local.sh`, deterministic render/native smoke checks, memory/RSS and latency benchmarks. Do not infer compile success or measured speedup.
+- Crucial remaining runtime check: a controlled two-face database with disjoint Unicode coverage must show request for character B does not permanently exclude font A that supports later character A. Repeated probes of one candidate on many disjoint missing characters can still incur font-data copies; negative cache retains only one sound witness per face to cap space. Measure worst-case fonts, scripts, 512-cap exhaustion and `trim_memory` rehydration before further optimization. Global distinct-face cap still intentionally prevents trying entirely new faces after saturation.
+- The line fix only targets the optional **terminal-line** suffix-width candidate loop. Other general line-planning paths may still perform repeated trimming in some distributions. Verify LTR/RTL, zero final width, Unicode grapheme, soft hyphen, preserve-break-spaces, text metrics and line/source equivalence with the full test suite.
+- Radio index non-tail removal remains linear to preserve insertion order; detached lookups still scan candidate IDs. A swap/remove or map index would need an explicit observability/memory contract and matched benchmarks; do not rewrite based on asymptotic concerns alone.
 
-- Complete final-head PR #17 local gate. On the next authorized merged-main task, use a native macOS session to instrument the whole path: Winit events → button/modifier state → content inset/scale/scroll coordinates → retained scene hit order → link or text/image controller → selection overlay → requested redraw/Metal. Reproduce the user-reported click/selection failure; do not infer its cause from the CUA bridge timeout.
-- Test physical press vs tap-to-click, moving during click, drag threshold, lost focus or missed release, scroll while dragging, resize/2× scale, link over image and pointer on clipped content. Cross-check native event logs against deterministic synthetic replay. Fix reproducible bugs with small regressions.
-- A failed native automation tool blocks only live native acceptance; continue safe platform-neutral contracts. Never start a broad CSS/JavaScript implementation by dismissing broken basic pointer input.
+### Why stopped / next bounded continuous work
 
-### Stage 1 — installable one-tab shell and typed navigation
+The three bounded source-level corrections and deterministic regression source were committed and exact patches inspected. The environment cannot run Rust or the native renderer, and broader reworks would violate the proof threshold without executable evidence.
 
-- Extract a reusable `PageViewController` from `interactive_demo`, keeping page DOM/style/layout/scene and browser chrome separate. Add a real native app target with an address/location input, page title, Back/Forward/Reload/Stop, loading state, start page, error/status view and keyboard shortcuts; keep the existing two fixture routes for offline tests.
-- Reuse `acro-browser::NavigationController` with owner-scoped load generations and actual asynchronous work cancellation. A navigation-state `stop()` alone does not cancel a loader/decode/script worker. Preserve explicit URL length/history entry limits, correct fragment and redirect behavior, and avoid automatic shell/file URL delegation.
-- Provide a reproducible local unsigned `.app` build/launch script and real manual smoke checklist. Signing, entitlements and notarization need owner credentials and must not be falsely claimed or bypassed.
+1. On the next Rust-equipped checkout at current PR #20 head, first run formatting and focused tests for all three crates; correct any failure in individual commits. Run `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` and relevant render/native smokes before accepting visual equivalence.
+2. Build a tiny controlled two-font coverage fixture for the fallback-selection issue, then test alternating scripts/unsupported glyphs, budgets, trim/reload and font-face ID persistence. Profile rejected-face allocations and choose a bounded coverage-probe design if needed.
+3. Compare `acro-text` source ranges, final-line widths, rendered glyph/paint outputs and CPU/allocator curves across increasing whitespace runs under `line-break:anywhere` and other modes. Extend optimization outside the terminal branch only if a separate regression and benchmark justify it.
+4. Benchmark radio type mutations (tail versus middle) and large detached sets, especially mostly-unchecked versus all-checked scenarios; preserve stable order and checkedness semantics.
+5. Append a new handover after each further proven commit. Keep PR #19 overlap coordination, no-new-PR and no-hosted-CI rules.
 
-### Stage 2 — bounded HTTPS and external CSS
+---
 
-- Establish one typed URL resolver/security policy above `acro-browser` and the engine. Reject unexpected schemes (`javascript:`, `file:`, `data:`, etc.), credentials, dangerous redirects, loopback/private-network targets on Internet navigation (or require explicit host allowlisting), non-TLS/mixed-content resources and excessively long inputs. Use an audited maintained TLS/HTTP library with certificate validation; never improvise TLS.
-- Fetch HTML, CSS and image bytes asynchronously with fixed concurrency, timeouts, redirect count and body/decompressed-size limits; enforce memory backpressure and generation checks at enqueue, completion and publication. Reuse `PageResourceOwner` for already-obtained bounded image bytes rather than teaching decoders networking.
-- Parse `<link rel="stylesheet" href="...">` into document-owned ordered stylesheet requests. Resolve resource URLs against page URL/base and follow CSS `@import` only if bounded and necessary. Preserve cascade/source order/specificity for embedded, linked and inline styles. Recompute affected style/layout/scene on stylesheet arrival and discard late responses on navigation. Test deterministic fixture HTTP responses, failure states and one curated external CSS page end to end.
+## Fallback grouping complexity pass — 2026-11-07
 
-### Stage 3 — CSS capability to recognize and use web pages
+### Bounded target and change
 
-- Prioritize normal flow, box model, CSS Text wrapping, a measured limited `display:flex`, layout percentage/auto sizing, overflow hidden clipping, viewport/media rules and basic positioning. Preserve a composable standards-inspired model; don't hardcode a screenshot's dimensions or load full flex/grid implementations prematurely.
-- Ensure clipping/painting/selection/hit-testing share the same visible bounds, including nested scroll and overlays. A clipped link cannot stay clickable. Add deterministic CPU paint/hit tests and decoded-RGB native fixture evidence.
-- Build a small, frozen HTML/CSS page corpus for headings/links, images, CJK/RTL, tables/forms subset, narrow/mobile width and responsive stylesheet. Track fidelity and page memory/cold load before and after each change. Display an unsupported-content hint when essential behavior is missing.
+- PR #20 branch `codex/product-readiness-css-js-2026-10-23`, base `main`. Reviewed and committed source head `1b5b38469b75fa7c3028845df1a46c7670b23766`; no merge, new PR, CI or vendor changes.
+- `1b5b38469b75fa7c3028845df1a46c7670b23766` — `gpu: group fallback clusters without quadratic scans`. The old `SystemFont::shape_with_fallback` collected/sorted/deduplicated all G cluster starts, then scanned all G primary glyphs for each of U starts to find missing glyphs: O(G log G + G×U) time and O(G) heap scratch. The new `fallback_cluster_groups` sorts the expendable primary glyph buffer in place, processes each equal-start group once and emits the same (start, next-start/end, any-glyph-missing) tuple. Its grouping stage is O(G log G) worst-case with O(log G) sorting stack and no extra O(G) heap start array; run segmentation, RTL reversal and downstream shaping are otherwise unchanged.
+- Added `fallback_clusters_group_missing_glyphs_without_duplicate_or_order_assumptions` under `acro-gpu-wgpu` unit tests, comparing the new group iterator to the previous reference algorithm for empty, short and larger unsorted/deduplicated/missing-glyph inputs. It does **not** replace real shaping/RTL integration tests.
 
-### Stage 4 — staged, explicitly bounded JavaScript/DOM runtime
+### Proof and limitations
 
-- Evaluate a maintained embeddable JS engine versus an in-repo VM with **licensing, platform footprint, heap/stack/instruction interruption, FFI attack surface and maintenance** evidence. Choose an engine only after ensuring scripts cannot monopolize the macOS event thread and memory use has enforceable caps; if not safely isolatable, restrict JS to non-networked trusted test pages and keep untrusted script execution disabled.
-- Add independent `acro-script`/DOM binding + browser scheduler layers, with page/realm/generation ownership. Implement a deliberately small but real subset: ordered inline/external scripts, `DOMContentLoaded`, `document.getElementById`, `textContent`, `classList`, bounded attribute/style mutation, `addEventListener('click', …)`, timer task and microtask ordering. Do not expose OS, file, unrestricted network, secret storage or arbitrary native handles.
-- Make DOM mutation/version counters trigger bounded style/layout/paint invalidation and retained scene replacement while preserving the event and selection identity rules. Measure mutation and rerender CPU/bytes; avoid unconditional DOM reparse on each click/keypress.
-- Test click → JS handler → DOM update → CSS restyle → visible pixels; cancellation on Back/Stop/tab discard; script exception and infinite-loop/GC/heap-pressure behavior; timer cancellation; stale callback rejection and no cross-document handle aliasing. Track language/WebIDL/Web API gaps explicitly, rather than claiming full JavaScript interoperability.
-- Before broadening beyond explicitly allowlisted fixtures, require reviewed origin/isolation, script heap/time/stack containment, hostile-page parser/property/fuzz tests, CSP/CORS/mixed content/network permission decisions and a security threat model.
+- Inspected the exact GitHub commit diff after the write; confirmed PR head equals `1b5b38469b75fa7c3028845df1a46c7670b23766` immediately afterward. A separately run JavaScript equivalence model matched the previous sorted-start and glyph-missing grouping results across **7,967 synthetic cases** with unsorted and repeated starts. This checks the algorithm only, **not** Rust compilation or end-to-end shaping.
+- No Rust toolchain, local Git checkout, linked macOS UI, compiled test run or matched benchmark was available in this workspace. Unrun: `cargo fmt --all -- --check`, `cargo test -p acro-gpu-wgpu`, `scripts/check-local.sh`, renderer smokes, CPU/allocator profiles. Avoid claiming measured speedup or unchanged bidi output. Sorting full `ShapedGlyph` structs in place could trade differently from sorting temporary u32 keys for small G / few unique clusters; benchmark both distributions.
+- Static follow-up observations, **not** additional proven regressions: `acro-text/src/lib.rs::plan_text_lines_in_scratch` calls `line_fit_width(candidate, text.len())` for terminal candidate boundaries, and each call can retrim a long suffix, potentially superlinear on adversarial whitespace patterns. `acro-gpu-wgpu/src/font.rs::fallback_font_for` can repeatedly try cached faces and scan database faces, with a lifetime `tested_face_ids` limit of 512. Any optimization must preserve font coverage, fixed caps, and supported-language behavior. In `acro-dom`, `update_radio_node_index` has O(R) search plus ordered removal; a swap removal is not justified because radio ordering may be observable.
 
-### Stage 5 — user preview release, performance and memory budgets
+### Next single continuous task / why paused
 
-- Test a controlled handful of real static sites plus at least one trusted dynamic JS page through the **actual** native app; verify URL input, Back/Forward/Reload/Stop, loading/errors, touchpad/click, scroll, text/image selection/copy and loss/recovery of focus. Record macOS version, hardware, exact commit, reproducible fixtures, screenshots/pixel diffs and known unsupported features.
-- Profile real pages and repeated navigation, 1/10/50 tabs *when implemented*, native p50/p95/p99 input delay, cold load, idle redraw, CSS parse/style/reflow, script heap/GC and decoded image/renderer CPU/GPU capacities. Distinguish unique `Arc` payloads, allocator overhead, GPU driver reservation and process RSS. Measure `PageResourceOwner` drops and real renderer trim—`acro-profile` ledger categories alone do not free memory.
-- Supply a small About/limitations page, visible failure UI, crash-log location with privacy-safe defaults, and documented minimum macOS/arm64 requirements. Do not advertise authenticated web browsing, general JavaScript/CSS compatibility, Windows/Linux or signed/notarized distribution without their real gates. Limit external script execution to trusted fixtures until credible isolation.
+1. On a Rust-equipped host, run formatting, targeted fallback tests, existing LTR/RTL real-font rendering tests and the complete local gate. First correct failures in separate focused commits. Profile before/after shaping with many distinct clusters, few unique clusters and mixed missing glyphs; record allocations, timings and font selection/output metrics.
+2. If an additional complexity optimization is warranted, start from a deterministic regression and a measured baseline for terminal-line whitespace scanning or fallback face selection, rather than changing semantics based solely on static suspicion.
+3. Preserve browser rendering invariants, bounded resource ownership and the existing PR #20 / PR #19 coordination. Commit one proven change per step; append the next agent handover. Stop only if unblocked local execution cannot be safely obtained.
 
-### Stage 6 — expand real-page coverage and standards based on evidence
+---
 
-- Progressively add DOM/HTML5 insertion-mode conformance, CSS positioning/flex/table/overflow, JS event delegation, microtasks, forms and IME, accessibility semantics/VoiceOver, safe history/storage and incremental style/layout invalidation. Prioritize ordinary page failures and measured Pareto improvements over new synthetic-only metrics. Keep modular source/fixtures/docs evidence synchronized and avoid GPUI/egui code or runtime dependencies.
+## Follow-up PR #20 review — 2026-11-07
 
-## Operating discipline and precise next action
+### Branch, target and scope
 
-Use safe Rust engine APIs, compact arena identities, explicit generation/invalidation, bounded parser/network/decoder/script work and cancellation, demand-driven frames, platform-neutral layout/paint and narrow native/GPU/FFI interfaces. One coherent concern per commit; check Rust format/Clippy/unit tests/CPU trace and native pixels when actually available. Report precisely what passed at which head, don't call synthetic controller timings process RSS or native input proof. Do not add hosted CI or merge/create PRs without authorization. Sweep README/architecture/roadmap/platform/testing/performance/evidence drift whenever functionality changes.
+- Open PR [#20](https://github.com/acolium/acolium-dev/pull/20), branch `codex/product-readiness-css-js-2026-10-23`; code head reviewed before this handover: `2f4063c2d4d6043d58f169fa8c4d5cd452dae886`. The base remains `main`; do not merge, create a new PR, force-push or enable hosted CI without explicit instruction.
+- Target: additional independent passes for correctness, robustness, runtime and memory effectiveness. Inspect queue/cancellation progress, DOM mutation and script listener boundaries, renderer image identity, fallback shaping, and resource accounting. Preserve output, generation/collection identity, bounded memory and event ordering.
+- This is another **targeted static** review, not an exhaustive audit of PR #20. The GitHub connection permitted source inspection and commits; no local Git checkout, Rust/Cargo compiler or macOS renderer was available.
 
-**Why this PR review stops:** PR #17 is open for the human's final check and merge; no reviewer-side Rust/macOS execution is available. **Immediate next action:** run the exact final PR-head gate, including the strengthened modifier-to-Copy regression; on a functioning macOS GUI session inspect actual pointer/text selection and pixel smoke; then the human merges. For the next *authorized* implementation assignment start from the merged `main`, complete Stage 0, and continue autonomously into the user-facing app, external CSS and safe controlled JavaScript/DOM vertical slice without routine approval exchanges.
+### Commit created
+
+- `2f4063c2d4d6043d58f169fa8c4d5cd452dae886` — `gpu: move fallback shaped runs without cloning glyphs`. In `SystemFont::shape_with_fallback`, finished `ShapedRun` values and their `Vec<ShapedGlyph>` payloads were cloned before the original `ShapedText` was discarded. The loop now owns each run directly, rebases the same source/cluster offsets and moves it into the result. This structurally removes one glyph-vector clone and associated copy/allocation per non-empty fallback run without adding retained storage. The relevant existing installed-fallback and source-range tests have not been run.
+
+### Further review observations
+
+1. **Concurrency/cancellation:** reviewed bounded `BrowserTaskQueue` admission/coalescing, `PageWorker` dispatch backpressure, snapshot update notifications and shutdown, macOS response deadline checks, and prior loader corrections. No additional change had sufficiently strong regression evidence in this environment.
+2. **Image identity and GPU retention:** verified `ImageResourceId` encodes an immutable collection ID plus slot, and the texture planner reuses textures by that full ID. This protects against slot reuse across collections. Image, shaping and GPU counters are logical resource accounting, not complete RSS/allocator/GPU-driver footprints.
+3. **DOM/JS:** inspected DOM reparenting/radio normalization, bound script pending-event rings, and timer and wrapper lifetime structures. Their presence of explicit limits is not a standards-conformance or leak-free-runtime proof.
+4. **Unfixed high-priority performance risk:** `crates/acro-gpu-wgpu/src/font.rs`, `shape_with_fallback`, builds sorted unique glyph cluster starts and then calls `glyphs.iter().any(...)` for **every** start. With G shaped glyphs and U distinct clusters this performs up to O(G×U) comparisons, potentially quadratic for a long string containing a missing primary-face glyph. An in-place grouping or missing-cluster lookup may eliminate this work, but could alter temporary memory/CPU costs or bidi behavior. Do not change it without deterministic LTR/RTL fallback cluster/output equivalence and a matched benchmark.
+
+### Verification and before/after
+
+- Actually performed: retrieved the current PR head and relevant source; checked the exact predecessor loop and `ShapedText`/`ShapedRun` ownership declarations; inspected the committed one-file GitHub diff and existing fallback tests; reasoned about the `Vec` move versus clone semantics. No unrelated source, vendor tree or user-owned file was touched.
+- Not performed: `cargo fmt --all -- --check`, `cargo test -p acro-gpu-wgpu`, `scripts/check-local.sh`, render/native smoke checks, CPU benchmark, allocator profiling, long-session memory/RSS, Windows/Linux runtime, or native UI acceptance. **Do not claim compile, visual or measured performance verification** for this commit.
+- Before: every resulting fallback run copied its glyph vector into a fresh run; after: the same constructed buffer is moved into output. Observable output should be identical, but must be confirmed on a Rust-equipped macOS host.
+
+### Why stopped and next bounded work
+
+The copy-elimination is source-level provable and the subsequent worst-case complexity finding needs executable comparisons. The available environment cannot run the required Rust/macOS checks; further algorithmic change would violate the proof rule.
+
+1. At the latest PR #20 head, run formatting, targeted `acro-gpu-wgpu` fallback-font tests, full local gate and relevant native render smokes. Correct any failure in separately verified commits.
+2. Add a deterministic fallback-cluster regression that pins glyph IDs, run/source ranges, RTL/LTR ordering and shape metrics before optimizing the per-cluster missing-glyph scan. Benchmark sparse and dense fallback at increasing input lengths, track scratch capacity, and compare before/after.
+3. Profile heap allocations and long-session retention in shaping and text/scene resources, keeping logical bytes separate from RSS. Review the `PageWorker` callback/drain progress behavior under sustained feedback without changing FIFO/backpressure semantics speculatively.
+4. Continue one bounded, proven concern per commit. Preserve the current browser-readiness limitations and PR #19 overlap coordination.
+
+---
+
+## Earlier PR #20 handover (preserved)
+
+## PR #20 review handover — 2026-11-07
+
+### Repository state and bounded target
+
+- Existing open PR: [#20](https://github.com/acolium/acolium-dev/pull/20), branch `codex/product-readiness-css-js-2026-10-23`, base `main`. Reviewed code head before this handover: `185a6e1b2610a69b3cbe4aa4440494338cd00a61`.
+- Target: identify and correct narrowly provable correctness/robustness/performance/memory problems at page-load boundaries without changing successful fetch semantics, navigation ownership, response caps, or cancellation behavior.
+- Scope inspected: PR metadata and changed paths; browser URL, HTML/CSS/image response, discovery and snapshot paths; page-worker ingress; script timer and DOM-binding entry points; macOS transport/loaders; shaping-cache and GPU memory-cap definitions. This was a targeted static review, **not** an exhaustive audit of the 975-path cumulative PR.
+- Working environment: the GitHub connection permitted source reads and branch commits, but the local workspace had no Git checkout or Rust/Cargo toolchain. No native macOS host or renderer was available.
+
+### Corrections committed
+
+1. `090ce48e4165b92412cfe22a4e317efe8e367c50` — `platform-macos: isolate main-document fetch panics`. Previously a Rust panic inside the main-document fetch callback unwound out of the single loader worker, so later submissions could be accepted without service. The callback now uses the existing sibling-loader panic-isolation convention and reports a generic network failure; normal response identity and cancellation checks remain unchanged. Added a regression for failed-fetch notification and a succeeding later request.
+2. `185a6e1b2610a69b3cbe4aa4440494338cd00a61` — `platform-macos: avoid post-deadline stylesheet polling spin`. With active scoped stylesheet fetches after the batch deadline, the receiver's calculated timeout was zero and its loop polled continuously. A helper now returns a nonzero 25 ms bounded wait only after expiration, while preserving the pre-deadline minimum; added exact-boundary unit assertions. This changes no response ordering, timeout eligibility, retained buffer or request admission limit.
+
+### Verification actually performed
+
+- Fetched PR #20 metadata at source head `a729a78ea77148777c254030715c0b162d843904` and confirmed its open branch/base and 1,655-commit/975-path cumulative scope.
+- Fetched the relevant production functions and existing loader tests before editing. Compared the new main-document panic boundary with the existing image/stylesheet fetch panic handling.
+- Fetched the first pushed commit's exact GitHub patch and the resulting source blob; confirmed it changed only `main_document_loader.rs` and contains the recovery regression. Inspected the second edit's exact replacement context and test before committing.
+- Reviewed logical limits and ownership statically: 8 MiB main-document body, 1 MiB aggregate stylesheet source, bounded image resource bytes, fixed-capacity page worker input/results, and bounded shaping/GPU caches. These are **code-level observations**, not RSS or runtime measurements.
+- No local files, user-owned changes, hosted CI configuration, new PR, or vendor sources were modified.
+
+### Verification not performed and remaining risks
+
+- **Unrun:** Rust formatting, `cargo check`, the two new tests, `scripts/check-local.sh`, rendering smokes, macOS native UI, memory profiling, and performance benchmarks. This environment has neither the repository checkout nor the compiler/toolchain; do not treat the new code as compile- or runtime-verified.
+- The runtime cost improvement of avoiding zero-time receiver polls follows from the control flow; no CPU-time improvement was measured. The main-loader panic recovery is source-level evidence only until the regression runs.
+- The shaping cache's 4 MiB figure counts text and glyph payload but is not a total allocator/RSS cap (e.g. run/collection/map overhead); do not extrapolate its figure into total process memory.
+- PR #19 still overlaps vendored JS sources and Cargo manifests. No compatibility judgment about merge order was established in this review.
+- The original broader CSS/ES2026/browser-readiness and cross-resource shaping limitations remain open. Native pointer/keyboard/accessibility acceptance is still unavailable.
+
+### Stop reason and exact continuation
+
+The bounded static fixes and review notes are complete. Stop because the current environment cannot run the Rust or macOS verification required for further behavior/performance changes. Next, from a checkout at the latest PR #20 head on a Rust-equipped macOS host:
+
+1. Run `cargo fmt --all -- --check`, then focused `cargo test -p acro-platform-macos` (including `panicking_fetch_reports_failure_and_preserves_worker_for_next_request` and `response_wait_interval_stays_positive_after_the_batch_deadline`).
+2. Run `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` and applicable render/native-render smokes. Resolve any formatting, compiler or regression issues in separate green commits before further changes.
+3. Benchmark or profile a stylesheet batch with active fetch workers crossing its deadline to quantify CPU/latency effects; test long-session resource retention and keep measured RSS separate from logical cache accounting.
+4. Resume risk-ranked review of page-worker dispatch/backpressure, JS DOM wrapper lifetimes and deep-chain behavior, image/text resource retention and GPU capacity; apply one proven change per commit. Preserve PR/CI rules and avoid broad vendored-code churn.
+
+**Invariants:** keep response/generation identity, same-origin and no-redirect policy, byte/resource limits, FIFO input semantics, document ownership, cancellation and deterministic outputs. Do not create another PR, merge #20, force-push, or enable hosted CI without explicit instruction.
+
+---
+
+## Prior shaping handover (preserved from the previous agent)
+
+## Repository state
+
+- Branch: `codex/product-readiness-css-js-2026-10-23`. The source code and tests were validated at `0dcdab3a21ccd7c19841089372798b5dc5ec9d6b`; this handover is a docs-only update for open [PR #20](https://github.com/acolium/acolium-dev/pull/20), based on `main` at `774aab31940836cc9bd12b57bf39881d5a57a4c4`.
+- PR #20 opened as a cumulative review of 1,654 commits and 975 paths; this handover adds one docs-only commit. It does not claim CSS 3.0, ES2026, or overall browser readiness. Open [PR #19](https://github.com/acolium/acolium-dev/pull/19) overlaps 469 paths (467 under `vendor/rquickjs`, plus `Cargo.toml` and `Cargo.lock`); coordinate merge order and reconcile those files.
+- Preserve the user-owned `.gitignore` edit, untracked `latest_code_20261030a.zip`, and untracked `reference/`. `.github/workflows/` remains absent. Do not merge the PR or add hosted CI without authorization.
+- The broader CSS 3.0, ES2026 JavaScript and full user-interactivity goal remains active. Overall readiness is not established.
+
+## Target pursued and result
+
+Verified bounded long-ASCII normal wrapping against a synthetic cross-resource `fi` ligature. At 32-pixel content width, joined `a fix` shapes `fi` as one cluster and fits on the first line. Split `f` and `ix` resources are shaped independently, measure 8 and 16 pixels, and start on the next line. This deterministic limitation probe changes no production behavior and does not claim system shaping or CSS Text conformance.
+
+Third-party static-review findings 1–9 are addressed in committed code and regressions: bounded focus/input queues; safe source-text fallback for unmappable shaped ranges; composable transform components behind the compatible enum; deterministic counted identity fallback at the resource cap; bounded Final_Sigma context with a tested replaced-atomic boundary; numeric collapsed-gap comparison; pointer-focus replay synchronization; archived handovers; and queue extraction from the demo. Finding 10 remains unverified because CUA could not bind the current preview to a source-bound window. See [the archive ledger](NEXT_AGENT_PLAN.archive.md), [text-transform evidence](../evidence/css-text-transform.md), and [native accessibility evidence](../evidence/native-accessibility.md).
+
+## Commits and review
+
+- `f3e9fb8194f0c540b92488b310e783ad5a02dad3` — `layout: preserve long ASCII normal-wrap words`; exact-SHA GPT-6 Luna High review found no actionable issues.
+- `066364b185e32f4a33562582ff57ec2eddc0b009` — `docs: record bounded ASCII wrap follow-up`; exact-SHA GPT-6 Luna High review found no actionable issues.
+- `7fe202cde5980553a5e034b8e986f2b7d7a5853e` — `layout: pin cross-resource ligature limit`; exact-SHA GPT-6 Luna High review found no actionable issues.
+- `b1062fc697d09c1788b643fe21f7e3cbe1ccab99` — `docs: hand over cross-resource shaping limit`; exact-SHA review found one missing explicit stop reason, corrected in the next documentation commit. The reviewer found no source/evidence overclaim.
+- `0dcdab3a21ccd7c19841089372798b5dc5ec9d6b` — `docs: explain shaping handover stop reason`; exact-SHA GPT-6 Luna High review found no actionable findings.
+- This handover is a docs-only PR update. Record its commit SHA and exact-SHA review in the next handover.
+
+## Verification and observations
+
+- `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` exited 0 at `0dcdab3a`: the no-hosted-CI assertion, formatting, workspace/all-target check, workspace tests, example tests, and strict Clippy passed.
+- `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` exited 0; render traces matched fixtures.
+- `CARGO_NET_OFFLINE=true ./scripts/native-render-smoke.sh` first failed inside the command sandbox before launch with LaunchServices `-10822`. Retried with host GUI access, it exited 0: ten visual baselines, zoomed-overlay checks, and the block-scroll probe passed; tracked evidence stayed unchanged.
+- `pointer_focus_waits_for_transition_result_before_replaying_input` passed once earlier on `f3e9`. It was rerun once on 2026-11-07 inside `interactive_demo`; all 304 example tests passed. No additional selective rerun was performed.
+- `git diff --check origin/main...HEAD` reported 125 trailing-whitespace or final-blank-line findings across 29 newly vendored files under `vendor/rquickjs`; none were outside the vendored tree. Vendored source was left intact.
+- No benchmark was run for the latest bounded work, so no new performance claim is made. The CUA attach attempts by bundle ID and package path each timed out after 70 seconds. No current-window pointer action, keyboard action, or accessibility tree was captured. Physical input, VoiceOver, outbound clipboard behavior, IME/composition, and Windows/Linux runtime behavior remain unverified.
+
+## Why this bounded work stopped
+
+The requested PR is open for review, and the current cross-resource ligature probe and its evidence are complete. Implementing cross-resource shaping needs a separate source-range, paint-ownership, caret, selection, and cluster-atomicity contract. This scope boundary does not complete or pause the broader readiness goal.
+
+## Next bounded target and invariants
+
+Design and prototype shaping across adjacent style-compatible inline text resources while preserving per-node UTF-8 source ranges, caret/selection mapping, paint ownership, and cluster atomicity. First inspect `TextMeasurer::shape_styled` and the layout shaping call in `crates/acro-layout/src/lib.rs`, `ShapedText`/`TextResources` in `crates/acro-text/src/lib.rs`, and source-range selection/caret tests. Use the existing limitation probe as the before-state and define an acceptance test before changing production APIs. Bound candidate-node/source bytes and stop at incompatible styles, preserved whitespace, replaced elements, or other source discontinuities unless the mapping contract proves them safe. If a cluster crossing DOM resources cannot be represented without losing source ownership, document that as an architecture boundary. Run relevant performance benchmarks before making performance claims.
+
+Keep shaped clusters atomic and source ranges reversible. Preserve `.gitignore`, `latest_code_20261030a.zip`, and `reference/`; keep `.github/workflows/` absent. Continue one verified local commit at a time and exact-SHA GPT-6 Luna High review before the next commit. PR #20 is open and must not be merged without authorization.
+
+## Handover provenance
+
+- The prior current plan is preserved byte-for-byte in [the pre-stop-reason snapshot](NEXT_AGENT_PLAN.archive-2026-11-07-before-stop-reason-correction.md), SHA-256 `b4aa03e1b95bfb6d2bf46e3641ef756a7941cf5a380b0ed158066e123ebd9ae5`.
+- Earlier shaping scope remains in [the pre-shaping-scope snapshot](NEXT_AGENT_PLAN.archive-2026-11-07-before-cross-resource-ligature-scope.md) and [the archive ledger](NEXT_AGENT_PLAN.archive.md).

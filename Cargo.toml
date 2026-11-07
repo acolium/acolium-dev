@@ -18,13 +18,15 @@ members = [
     "crates/acro-gpu",
     "crates/acro-gpu-wgpu",
     "crates/acro-engine",
+    "crates/acro-script",
     "crates/acro-profile",
 ]
+exclude = ["vendor/rquickjs"]
 
 [workspace.package]
 version = "0.0.1"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.87"
 repository = "https://github.com/acolium/acolium-dev"
 
 [workspace.lints.rust]

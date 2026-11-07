@@ -33,6 +33,123 @@ and emoji ZWJ clusters, a long URL, an unbreakable Latin token, mixed-direction 
 mandatory newlines, repeated narrow breaks, line-edge whitespace, overlapping clusters from
 multiple runs, overflow reporting and exact once-only byte-range coverage.
 
+## CSS `line-break` subset
+
+The current CSS Text Level 3 Candidate Recommendation Draft lists `auto|loose|normal|strict|anywhere`
+with initial value `auto` ([property definition](https://www.w3.org/TR/css-text-3/#line-break-property)).
+The parser accepts all five values, and the property inherits. `initial` resets to `auto`; `inherit`
+and `unset` use the inherited value. The current 14 August 2026 draft marks writing-system-specific
+line-breaking adjustments as at risk. `auto` retains the existing Unicode 15.0 baseline. The
+implemented `normal`/`loose`/`strict` distinctions cover the two required CJK hyphen-like boundaries
+and the listed CJK centered-punctuation subset below.
+
+`line-break:loose` adds the bounded CSS Text allowances before Unicode line-break classes `CJ`
+and `IN`, before the supported Japanese iteration marks, and before U+2010/U+2013 when the previous
+grapheme's base has class `ID` or is treated as `ID` by `word-break:break-all`. For Chinese or
+Japanese writing systems, it also allows breaks before U+30FB, U+FF1A, U+FF1B, U+FF65, U+203C,
+U+2047, U+2048, U+2049, U+FF01, and U+FF1F. The Unicode baseline forbids the tested boundaries
+before these marks; `auto`, `normal`, `strict`, and `loose` with an unknown writing system retain
+that baseline. Other centered punctuation, prefix and suffix tailoring remain unsupported.
+`word-break:keep-all` suppresses the added opportunities between keep-all units; `nowrap` suppresses
+soft wrapping. The helper evaluates prior grapheme context in one forward pass. Word joiner,
+non-breaking glue and zero-width joiner prohibitions remain intact, and layout still rejects a
+candidate crossed by a supplied shaping cluster. The current planner's opportunities remain local
+to each text resource.
+
+For U+301C WAVE DASH and U+30A0 KATAKANA-HIRAGANA DOUBLE HYPHEN, `normal` and `loose` allow a break
+before the character only for a Chinese or Japanese writing system; `strict` and other/unknown
+writing systems forbid it. Writing-system context follows the nearest HTML `lang` attribute through
+the existing iterative style traversal. The bounded classifier supports `zh`/`ja` when no script
+subtag is present, and `Hant|Hans|Hani|Hanb|Bopo|Jpan|Hrkt|Hira|Kana` script subtags for any primary
+language before extension/private-use subtags. The bounded classifier accepts at most 64 ASCII
+bytes, a 2–8 letter primary subtag, and nonempty 1–8 character alphanumeric subtags; it validates
+extension/private-use sequence completeness and rejects repeated extension singletons. It does not
+validate IANA registry membership or every BCP 47 ordering/uniqueness rule. Tags that fail these
+checks, as well as non-ASCII and overlong tags, map to unknown. This context is retained as a sorted
+`NodeId` sidecar, included in `StyleMemoryStats`, rather than a new `ComputedStyle` field. The rule
+currently applies only when both adjacent characters occur in one text resource; opportunities
+spanning adjacent DOM text nodes remain unsupported.
+
+The planner regressions cover both CJK hyphen-like characters and all ten supported centered marks,
+unchanged `auto`, allowed and forbidden modes, unknown writing systems, nonbreaking
+`WJ`/`GL`/`ZWJ`, mandatory breaks and shaped-cluster atomicity. Style tests cover inherited `zh`,
+`zh-Hans`, `zh-Latn`, `ko-Hani`, `ja-Jpan`, `fr-Kana`, unknown, empty and overlong tags. Layout tests
+verify inherited Chinese/Japanese context, Latin-script and strict-mode suppression, and wrapping
+before every supported centered mark.
+
+`line-break:anywhere` adds a soft-wrap opportunity at each grapheme boundary, including around
+punctuation and word-joiner characters, while mandatory Unicode breaks remain mandatory. It
+overrides `word-break:keep-all` suppression. `white-space:nowrap` still suppresses soft wrapping,
+and the line planner continues to reject candidates crossed by any supplied shaping cluster. A
+layout regression confirms that `line-break:anywhere` can choose a later fitting punctuation
+boundary than `overflow-wrap:anywhere`; another keeps a base and two combining marks together
+across three adjacent text resources.
+
+The cross-resource grapheme guard also applies to the soft-wrapping `pre-line`, `pre-wrap`, and
+`break-spaces` modes when `line-break:anywhere` is active. `pre` and `nowrap` do not soft-wrap. A
+regression verifies that a base and two combining marks split across inline resources stay on one
+line under all three modes.
+
+The optimized `acro-text` line-planner benchmark ran on Darwin arm64 with Rust 1.95.0 and compared
+reused scratch for the same punctuation-rich synthetic fixture (3,292 graphemes at 4 KiB; 52,646 at
+64 KiB). The seven-sample
+medians were 134.137 µs (`auto`) versus 467.406 µs (`anywhere`) for the 4 KiB fixture, and
+2,656.438 µs versus 9,687.125 µs for the 64 KiB fixture. Both cases emitted 36/37 and 565/579 lines,
+respectively. This measures planner work with synthetic cluster advances, not full layout, font
+shaping, allocator traffic, or page latency; the increased candidate count is an opt-in cost signal,
+not a general performance claim.
+
+The `loose` regression uses the rules above in deterministic planner and layout tests. The updated
+line-planner benchmark also times `loose` on the existing punctuation-rich fixture; because that
+fixture contains no supported loose-only boundary, its result characterizes the additional
+classification pass rather than dense loose-mode wrapping. In the same seven-sample reused-scratch
+run, `auto`/`loose` measured 135.319/266.141 µs at 4 KiB and 2,685.521/4,571.688 µs at 64 KiB; both
+modes emitted 37 and 579 lines, respectively. This shows the extra scan cost on this synthetic
+fixture, not dense loose-mode wrapping or full-page latency, and does not support a general
+performance claim.
+
+The current `line_planner` benchmark also measures `line-break:normal` with the CJK writing-system
+context and with unknown context on repeated `漢〜字゠漢`. On Darwin 23.6.0 arm64 with Rust 1.95.0,
+seven-sample medians were 209.073 versus 98.851 µs for 4,098 bytes (1,366 clusters, 24 iterations)
+and 4,248.562 versus 2,125.500 µs for 65,538 bytes (21,846 clusters, 2 iterations). The larger
+case emitted 456 lines for CJK and 460 for unknown context; the smaller case emitted 29 for both.
+This fixture exposes the additional classification scan, not application latency or a matched
+before/after improvement. The same run's `flex_layout` bench reported `ComputedStyle` at 344 bytes;
+the writing-system context is stored outside that record. This is a current-tree observation, not a
+before/after style-pass comparison. The sorted sidecar has at most one 4-byte `NodeId` per document
+node (256 KiB of logical entries at the 65,536-node cap); vector capacity is accounted separately.
+
+The optimized `line_planner` benchmark also compares `line-break:loose` with Chinese/Japanese and
+unknown writing-system contexts on repeated `漢・字`. A before/after run on Darwin 23.6.0 arm64,
+Rust 1.95.0, used 7-sample medians with 24 iterations at 4 KiB and 2 at 64 KiB:
+
+| Source bytes | Clusters | Context | Before µs | After µs | Lines before/after |
+| ---: | ---: | --- | ---: | ---: | ---: |
+| 4,098 | 1,366 | Chinese/Japanese | 183.132 | 227.408 | 29 / 29 |
+| 4,098 | 1,366 | unknown | 177.095 | 181.557 | 29 / 29 |
+| 65,538 | 21,846 | Chinese/Japanese | 3,479.938 | 4,894.375 | 456 / 456 |
+| 65,538 | 21,846 | unknown | 3,491.104 | 3,425.396 | 456 / 456 |
+
+The CSV's opportunity count for these rows is the Unicode baseline count and excludes the new CSS
+candidate. The CJK-specific samples took longer after the additional candidates were enabled, while
+the unknown-context samples remained close to their before values. This synthetic planner workload
+characterizes added candidate work; it is not a full layout or page-latency result and supports no
+general performance claim.
+
+The benchmark then used one fixture containing all ten supported centered marks for both runs. The
+before run used the current implementation with only U+30FB enabled; the after run enabled the
+remaining nine marks as well. It used the same 7-sample medians and iteration counts:
+
+| Source bytes | Clusters | Context | Before µs | After µs | Lines before/after |
+| ---: | ---: | --- | ---: | ---: | ---: |
+| 4,098 | 1,366 | Chinese/Japanese | 196.733 | 229.436 | 29 / 29 |
+| 4,098 | 1,366 | unknown | 185.806 | 186.495 | 29 / 29 |
+| 65,538 | 21,846 | Chinese/Japanese | 3,800.354 | 4,694.521 | 456 / 456 |
+| 65,538 | 21,846 | unknown | 3,542.771 | 3,544.459 | 456 / 456 |
+
+These synthetic CJK rows took longer after the additional nine marks were enabled. They characterize
+the expanded candidate workload only and do not establish a general layout or page-latency result.
+
 `acro-layout` now consumes the planner. It shapes logical bidi segments to derive cluster advances,
 adds zero-width grapheme guards when shaped glyph clusters do not cover a full grapheme, and plans
 source ranges before applying `unicode-bidi` visual ordering inside each selected line. Exact
@@ -43,8 +160,8 @@ the first planner line uses the remaining width and later lines use the full con
 legal first-line break fits, layout closes the current line and replans at full width. Layout
 currently collapses only the five ASCII CSS whitespace bytes (`\t`, `\n`, `\f`, `\r`, and space),
 normalizing each to one planner space without changing byte offsets. Non-breaking space is preserved
-as content. Full CSS Text white-space modes, language tailoring and dictionary breaking remain
-unsupported.
+as content. Other language-conditioned line-breaking rules, opportunities spanning adjacent text
+resources, dictionary breaking and full CSS Text white-space modes remain unsupported.
 
 ## Integrated layout benchmark
 
@@ -152,6 +269,108 @@ Benchmark command run at the pre-change and after-change heads:
 ```sh
 CARGO_NET_OFFLINE=true cargo bench -p acro-text --bench line_planner
 ```
+
+## CSS Text line-break loose prefix opportunities
+
+CSS Text Level 3 §5.2 allows breaks after characters with Unicode line-break class PR and East
+Asian Width A, F or W when the writing system is Chinese or Japanese. The implementation uses the
+Unicode 15.0 line-break data pinned by unicode-linebreak 0.1.5 and the matching Unicode 15.0
+EastAsianWidth.txt property data. Scanning the pinned PR code points and intersecting the official
+width values yields these nine eligible characters:
+
+| Character | Code point | UAX #14 | East Asian Width | Unicode baseline after character |
+| --- | --- | --- | --- | --- |
+| ¤ | U+00A4 | PR | A | Forbidden |
+| ± | U+00B1 | PR | A | Forbidden |
+| € | U+20AC | PR | A | Forbidden |
+| № | U+2116 | PR | A | Forbidden |
+| ﹩ | U+FE69 | PR | W | Forbidden |
+| ＄ | U+FF04 | PR | F | Forbidden |
+| ￡ | U+FFE1 | PR | F | Forbidden |
+| ￥ | U+FFE5 | PR | F | Forbidden |
+| ￦ | U+FFE6 | PR | F | Forbidden |
+
+Four negative PR controls are outside the CSS width set: $ U+0024, £ U+00A3 and ¥ U+00A5 have
+East Asian Width Na, while ₩ U+20A9 has width H. Each remains without an added break after the
+character. Planner tests also verify that the Unicode baseline is unchanged in unknown writing
+systems and in auto/normal/strict modes, that following NBSP/WJ/ZWJ characters suppress the added
+boundary, and that a supplied shaping cluster cannot be split. The layout fixture places 漢＄
+together on the first line only for Japanese loose mode; unknown language, auto, normal and strict
+retain the baseline placement.
+
+The matched benchmark ran on MacBookPro18,3, macOS 14.7.1 (Darwin 23.6.0), arm64, Rust 1.95.0, in
+the optimized Cargo bench profile. It used seven samples, 24 iterations for 4 KiB and 2 for 64 KiB,
+with the same repeated fixture containing all nine eligible and four negative PR characters.
+Line counts and scratch capacities were identical before and after. The CJK loose path costs more
+in this prefix-dense synthetic fixture, while the unknown-writing-system control is stable. This
+is a targeted regression signal, not a page-latency or general performance claim.
+
+| Context | Source bytes | Before median µs | After median µs | Lines before/after | Retained scratch bytes before/after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CJK loose | 4,098 | 189.005 | 222.701 | 30 / 30 | 37,376 / 37,376 |
+| Unknown loose | 4,098 | 186.830 | 186.901 | 30 / 30 | 37,376 / 37,376 |
+| CJK loose | 65,536 | 3,708.750 | 4,431.500 | 480 / 480 | 597,736 / 597,736 |
+| Unknown loose | 65,536 | 3,624.625 | 3,622.271 | 480 / 480 | 597,736 / 597,736 |
+
+Benchmark command: CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.95.0 bench -p acro-text
+--bench line_planner.
+
+The benchmark measures the line planner with deterministic scalar advances. It does not measure
+system shaping, allocations beyond retained scratch capacity, allocator/RSS, or application
+latency. The rule adds a per-grapheme candidate check for CJK loose; reconsider its cost if broader
+performance evidence shows it matters on representative documents.
+
+Property references: [CSS Text Level 3 §5.2](https://www.w3.org/TR/css-text-3/#line-break-property),
+[Unicode 15.0 EastAsianWidth.txt](https://www.unicode.org/Public/15.0.0/ucd/EastAsianWidth.txt),
+and [Unicode 15.0 LineBreak.txt](https://www.unicode.org/Public/15.0.0/ucd/LineBreak.txt).
+
+## CSS Text line-break loose suffix opportunities
+
+CSS Text Level 3 §5.2 permits breaks before characters with Unicode line-break class PO and East
+Asian Width A, F or W for Chinese and Japanese writing systems. Enumerating the 38 PO scalars in the
+Unicode 15.0 line-break table and intersecting the official Unicode 15.0 East Asian Width property
+data gives these ten eligible characters:
+
+| Character | Code point | UAX #14 | East Asian Width | Unicode baseline before character |
+| --- | --- | --- | --- | --- |
+| ° | U+00B0 | PO | A | Forbidden |
+| ‰ | U+2030 | PO | A | Forbidden |
+| ′ | U+2032 | PO | A | Forbidden |
+| ″ | U+2033 | PO | A | Forbidden |
+| ‵ | U+2035 | PO | A | Forbidden |
+| ℃ | U+2103 | PO | A | Forbidden |
+| ℉ | U+2109 | PO | A | Forbidden |
+| ﹪ | U+FE6A | PO | W | Forbidden |
+| ％ | U+FF05 | PO | F | Forbidden |
+| ￠ | U+FFE0 | PO | F | Forbidden |
+
+Four negative PO controls fall outside the required widths: % U+0025 and ¢ U+00A2 have width Na;
+٪ U+066A and ‱ U+2031 have width N. They retain the baseline without an added break before the
+character. The planner regression checks all ten eligible boundaries against the Unicode baseline,
+confirms that only CJK loose mode adds them, and checks the four negative controls, unknown writing
+systems, auto/normal/strict modes, preceding NBSP/WJ/ZWJ suppression, and shaped-cluster atomicity.
+The layout regression wraps `漢％字` before the fullwidth percent sign only for Japanese loose mode.
+
+The matched optimized benchmark used one repeated fixture with all ten eligible and four negative
+PO characters. Darwin 23.6.0 arm64 / Rust 1.95.0, seven-sample medians, 24 iterations at 4 KiB and 2
+at 64 KiB. The before measurements ran with this suffix tailoring disabled; the after measurements
+ran with it enabled:
+
+| Context | Source bytes | Before median µs | After median µs | Lines before/after | Retained scratch bytes before/after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CJK loose | 4,097 | 199.000 | 235.188 | 30 / 30 | 37,016 / 37,016 |
+| Unknown loose | 4,097 | 192.167 | 197.905 | 30 / 30 | 37,016 / 37,016 |
+| CJK loose | 65,538 | 3,824.041 | 4,642.438 | 474 / 474 | 592,176 / 592,176 |
+| Unknown loose | 65,538 | 3,718.125 | 3,734.854 | 474 / 474 | 592,176 / 592,176 |
+
+Benchmark command for both runs: `CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=1 cargo +1.95.0 bench
+-p acro-text --bench line_planner`. The synthetic fixture is suffix-dense and uses deterministic
+scalar advances. The benchmark does not measure system shaping, allocator/RSS, or application
+latency and supports no general performance claim.
+
+Property references: [CSS Text Level 3 §5.2](https://www.w3.org/TR/css-text-3/#line-break-property),
+[Unicode 15.0 EastAsianWidth.txt](https://www.unicode.org/Public/15.0.0/ucd/EastAsianWidth.txt),
+and [Unicode 15.0 LineBreak.txt](https://www.unicode.org/Public/15.0.0/ucd/LineBreak.txt).
 
 ## Correctness verification
 

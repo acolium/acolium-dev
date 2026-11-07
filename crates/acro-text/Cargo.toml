@@ -6,7 +6,9 @@ rust-version.workspace = true
 repository.workspace = true
 
 [dependencies]
+unicode-general-category = "1.1.0"
 unicode-linebreak = "0.1.5"
+unicode-segmentation = "1.13.3"
 
 [[bench]]
 name = "line_planner"

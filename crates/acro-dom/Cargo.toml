@@ -7,6 +7,19 @@ repository.workspace = true
 
 [dependencies]
 acro-foundation = { path = "../acro-foundation" }
+unicode-segmentation = "1.13.3"
+
+[[bench]]
+name = "radio_groups"
+harness = false
+
+[[bench]]
+name = "document_snapshots"
+harness = false
+
+[[bench]]
+name = "previous_sibling"
+harness = false
 
 [lints]
 workspace = true

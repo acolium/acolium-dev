@@ -1,0 +1,35 @@
+<style>
+#inherited:lang(fr) { color: red; }
+#override:lang(en) { color: blue; }
+#override:lang(fr) { color: red; }
+#hyphen:lang(EN) { font-weight: 700; }
+#exact:lang(en-US) { font-weight: 700; }
+#boundary:lang(en) { color: red; }
+#empty:lang(en), #empty-descendant:lang(en) { color: red; }
+#missing:lang(en) { color: red; }
+#xml:lang(fr) { color: red; }
+#unknown-code:lang(xyzzy) { color: orange; }
+#not-en:not(:lang(en)) { color: green; }
+#english-not-en:not(:lang(en)) { color: purple; }
+.specificity { color: red; }
+:lang(en) { color: blue; }
+</style>
+<div lang="fr">
+  <p id="inherited">Inherited French</p>
+  <p id="override" lang="en">Local English</p>
+  <p id="not-en">French negation target</p>
+</div>
+<div lang="EN">
+  <p id="hyphen" lang="eN-uS">Regional English</p>
+  <p id="exact" lang="EN-us">Exact regional English</p>
+  <p id="boundary" lang="english">English word</p>
+</div>
+<div lang="en">
+  <p id="empty" lang="">Unknown language</p>
+  <div lang=""><p id="empty-descendant">Unknown inherited language</p></div>
+  <p id="english-not-en">English negation target</p>
+  <p id="specificity" class="specificity" lang="en">Specificity tie</p>
+</div>
+<p id="missing">No language</p>
+<div xml:lang="fr"><p id="xml">HTML xml:lang is ignored</p></div>
+<p id="unknown-code" lang="xyzzy">Unknown language tag</p>

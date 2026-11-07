@@ -89,7 +89,7 @@ For every commit:
 1. define the exact intended delta;
 2. inspect the relevant before state;
 3. implement only that delta;
-4. run the relevant checks available to the agent;
+4. run the smallest checks that establish the commit's correctness, expanding when its risk or scope requires it;
 5. inspect the resulting diff;
 6. compare expected and actual behavior/output;
 7. correct unexpected changes;
@@ -224,6 +224,16 @@ Use only when runtime/build tooling is unavailable and the change can genuinely 
 
 If only Level C proof is available for executable code, keep the change narrow and record that compile/runtime verification remains outstanding.
 
+### macOS GPU test startup
+
+On Apple silicon macOS, if `acro-gpu-wgpu` tests stall before listing or running tests, AppKit may be scanning a crowded Cargo executable directory. The opt-in runner documented in `README.md` isolates only `acro_gpu_wgpu-*` executables in a temporary directory and leaves other executables on their original path. For example, run the full local gate from the repository root with:
+
+```sh
+CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER="$PWD/scripts/macos-gpu-test-runner.sh" ./scripts/check-local.sh
+```
+
+The runner changes the GPU executable's path and falls back to the original path if isolation fails. Check whether a test depends on its executable or bundle path, and preserve any required custom Cargo runner. This workaround does not replace workspace, example, documentation, Clippy or rendering checks; report the checks and environment actually used. Do not delete build artifacts merely to address this delay.
+
 ### Required before/after checklist
 
 For each significant change, ask:
@@ -267,8 +277,12 @@ Before each commit:
 - verify no hosted CI configuration was introduced;
 - verify no secrets, local machine paths or large accidental artifacts were added;
 - run the smallest relevant correctness checks;
-- run broader checks when the environment permits;
+- expand checks before the commit when shared interfaces, dependency changes, cross-component behavior or another risk requires it;
 - verify the commit message describes exactly one concern.
+
+Do not run the entire workspace gate, documentation tests, rendering smokes or other expensive checks after every small commit by default. During iteration, select tests for the changed behavior and affected packages, including dependent packages when needed. For documentation-only changes, check the changed text and applicable lightweight policy/diff checks; run a documentation build or other specific check when the content requires it. Do not rerun unchanged code checks solely for a later documentation or handover commit.
+
+Before completing a substantive code batch, run the applicable broader local gate, normally `scripts/check-local.sh`, and the relevant rendering or performance checks for the change. Run documentation tests at this integration point or earlier when Rust documentation examples change. A focused run does not replace those checks. Reuse a prior result only if subsequent changes cannot affect its scope; rerun affected checks after relevant changes. Record each check actually run, its result, and any required check not run or deferred, without claiming unverified coverage. Explicit user or higher-priority requirements for a particular check still apply.
 
 Use `<area>: <imperative summary>` style unless an existing repository convention supersedes it.
 
@@ -746,6 +760,7 @@ Target:
 - exceptions/prototypes/functions/closures/modules as staged;
 - browser task/microtask model;
 - DOM bindings;
+- bounded trusted-fixture event callbacks as a staged precursor to general event dispatch;
 - WebIDL conversion/binding generation strategy;
 - staged essential Web APIs.
 
@@ -758,7 +773,8 @@ Exit evidence:
 - semantic suites;
 - GC stress/reachability tests;
 - deterministic microtask/task ordering;
-- DOM binding lifetime correctness.
+- DOM binding lifetime correctness;
+- event-listener generation, cap and dispatch behavior.
 
 ### Phase 8 — incremental style/layout/paint and compositor work
 

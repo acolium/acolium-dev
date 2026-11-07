@@ -1,19 +1,20 @@
-# Block min/max sizing and visible overflow evidence
+# Block min/max sizing and overflow behavior evidence
 
 ## Supported contract
 
-- The CSS subset accepts non-negative pixel and zero values for `min-width`, `max-width`, `min-height` and `max-height`; only the max properties accept `none`. Unsupported or negative values are ignored.
+- `width`, `min-width` and `max-width` accept non-negative CSS absolute lengths or absolute-length `calc()` sums/differences converted to pixels and unitless zero; width constraints also accept percentages resolved against the containing block's content width. `width:auto` uses the supported block auto-width calculation. `height`, `min-height` and `max-height` accept non-negative CSS absolute lengths or absolute-length `calc()` sums/differences converted to pixels and unitless zero; `height:auto` remains content-based, and percentage heights are unsupported. Only the max properties accept `none`. Unsupported or negative values are ignored.
 - Non-replaced block content dimensions are clamped after their tentative used size is calculated. A minimum larger than a maximum wins.
+- `box-sizing: content-box|border-box` applies to supported block and replaced-image dimensions and min/max constraints. For `border-box`, layout subtracts the used padding and border edges from the specified size and floors the inner size at zero. Normal-flow block `width:auto` uses the supported available-width calculation, `height:auto` remains content-based, and replaced-image auto dimensions use intrinsic sizing where available. `box-sizing` does not change those base automatic-size calculations, while min/max constraints still bound the resulting size.
 - Replaced images use the CSS 2.2 intrinsic-ratio constraint table when both dimensions are automatic and a positive intrinsic size is available. When one dimension is explicit, the dimension and its ratio-derived counterpart are constrained independently; when both are explicit, each is constrained independently.
 - A nonzero `min-height` prevents the supported parent/last-child bottom margin-collapse edge; parent/first-child top margins may still collapse. A max-height constraint does not change the computed `height:auto` collapse condition.
-- Visible descendants remain laid out and paintable when they extend beyond a max-constrained block. The following in-flow block starts at the constrained block's used bottom edge, and `LayoutOutput.content_size` includes the maximum emitted right and bottom edges. There is no clipping, scroll container, scroll offset or scroll-range model yet.
-- Min/max sizing is not applied to non-replaced inline boxes. Percentages, `auto`, borders, writing modes and general box-sizing are outside this subset.
+- With default `overflow:visible`, descendants remain paintable beyond a max-constrained block. `overflow:hidden|auto|scroll` on supported block and flex containers clips descendants to the padding box, while normal-flow sizing and following-block placement continue to use the container's used dimensions. The [CSS overflow clipping evidence](css-overflow-clipping.md) covers how clipped extents, painting and interaction share those bounds. Nested scroll containers and scroll ranges are not implemented.
+- Min/max sizing is not applied to non-replaced inline boxes. Percentage heights, writing modes and intrinsic auto sizing for blocks are outside this subset. The separate decoded-raster `<img>` `object-fit:fill|contain|cover|none|scale-down` and `object-position` subset is recorded in [CSS object-fit evidence](css-object-fit.md); it does not change block sizing. Table-cell widths still use the equal-column table subset.
 
-The sizing rules are based on [CSS 2.2, sections 10.4 and 10.7](https://www.w3.org/TR/CSS22/visudet.html#min-max-widths). Its replaced-element constraint table preserves intrinsic ratios in the both-dimensions-automatic case and gives minimum values precedence when a maximum is smaller. Margin-collapse boundaries follow [CSS 2.2, section 8.3.1](https://www.w3.org/TR/CSS22/box.html#collapsing-margins).
+The sizing rules are based on [CSS 2.2, sections 10.4 and 10.7](https://www.w3.org/TR/CSS22/visudet.html#min-max-widths). Its replaced-element constraint table preserves intrinsic ratios in the both-dimensions-automatic case and gives minimum values precedence when a maximum is smaller. Box conversions follow the [CSS Basic User Interface Module Level 3 `box-sizing` definition](https://www.w3.org/TR/css-ui-3/#box-sizing). Margin-collapse boundaries follow [CSS 2.2, section 8.3.1](https://www.w3.org/TR/CSS22/box.html#collapsing-margins).
 
 ## Before and after
 
-Before this slice, layout ignored min/max declarations and reported viewport width as the page width even when emitted content extended farther right. Block height was either its content height or specified height, with no min/max clamp or visible-overflow page extent.
+Before the min/max slice, layout ignored min/max declarations and reported viewport width as the page width even when emitted content extended farther right. Before overflow clipping, all descendants remained visible and contributed their emitted extents.
 
 After this slice, deterministic fixtures establish:
 
@@ -28,6 +29,6 @@ Fixtures: [`block-minmax.html`](../../tests/fixtures/block-minmax.html), [`image
 
 ## Cost and verification limits
 
-The four new `ComputedStyle` fields increase its measured size from 76 to 100 bytes on this target, or 24 bytes per stored element. Final horizontal extent adds one allocation-free linear scan over emitted layout fragments. No layout speedup is claimed; allocator/RSS and multi-document retained-memory effects are not measured.
+The four min/max `ComputedStyle` fields increased its measured size from 76 to 100 bytes on the target used by that earlier change, or 24 bytes per stored element. The later overflow field size and clip-context costs are recorded in [CSS overflow clipping evidence](css-overflow-clipping.md). Final horizontal extent adds one allocation-free linear scan over emitted layout fragments. No layout speedup is claimed; allocator/RSS and multi-document retained-memory effects are not measured.
 
 `CARGO_NET_OFFLINE=true ./scripts/check-local.sh` passed at the verified head, including workspace checks, tests, Clippy and the no-CI assertion. `CARGO_NET_OFFLINE=true ./scripts/render-smoke.sh` passed after the expected `ComputedStyle` trace-schema update. The non-style lines of `tests/fixtures/basic.trace` were identical before and after. Native capture was attempted and stopped before capture with `NSOSStatusErrorDomain Code=-10822` (`kLSServerCommunicationErr`); no canonical image was updated. The platform-neutral geometry and style tests are the primary evidence, and native pixel appearance remains unverified.

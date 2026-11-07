@@ -13,5 +13,9 @@ acro-foundation = { path = "../acro-foundation" }
 name = "active_formatting"
 harness = false
 
+[[bench]]
+name = "text_entities"
+harness = false
+
 [lints]
 workspace = true

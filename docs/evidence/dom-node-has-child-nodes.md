@@ -1,0 +1,7 @@
+# Trusted-fixture `Node.hasChildNodes()` evidence
+
+The base trusted-fixture `Node` prototype exposes `hasChildNodes()`. It returns true when the node has a child and false otherwise, including for text nodes and empty detached elements. The [DOM Standard method](https://dom.spec.whatwg.org/#dom-node-haschildnodes) is a Boolean query over the receiver's current child set.
+
+The bridge validates wrapper and document-generation identity, reads the existing first-child link and returns whether it is present. Appends, replacements and removals are visible immediately on connected or detached nodes. No child collection, new DOM storage, traversal buffer or query cache is added. Bridge token handling was not allocation-profiled, and no standalone latency benchmark was run.
+
+Deterministic script tests cover the document node, a nonempty element, a text node, an empty detached element, append/replace/remove updates, wrong receivers and stale generations. The focused `trusted_node_has_child_nodes` selection passed both tests. One full-gate attempt hit the known intermittent timeout in `listbox_tab_keyboard_and_pointer_updates_reach_checked_paint`; the isolated test rerun passed, then the subsequent full gate passed, including all 206 interactive-demo tests and strict Clippy. `cargo fmt --all -- --check`, `git diff --check` and `scripts/assert-no-ci.sh` also passed. Render smoke, native input, allocator/RSS, standalone latency and complete CSS Level 3 / ES2026 conformance are not covered by this slice.

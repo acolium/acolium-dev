@@ -6,6 +6,7 @@ rust-version.workspace = true
 repository.workspace = true
 
 [dependencies]
+acro-dom = { path = "../acro-dom" }
 acro-foundation = { path = "../acro-foundation" }
 acro-geometry = { path = "../acro-geometry" }
 acro-image = { path = "../acro-image" }
@@ -13,8 +14,12 @@ acro-layout = { path = "../acro-layout" }
 acro-paint = { path = "../acro-paint" }
 acro-platform = { path = "../acro-platform" }
 acro-scene = { path = "../acro-scene" }
+acro-style = { path = "../acro-style" }
 acro-text = { path = "../acro-text" }
 unicode-segmentation = "1.13.3"
+
+[dev-dependencies]
+acro-html = { path = "../acro-html" }
 
 [[bench]]
 name = "input_workload"
