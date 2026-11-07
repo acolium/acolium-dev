@@ -190,6 +190,8 @@ impl ClassV {
 enum Node {
     Empty,
     Char(u32),
+    /// Compact non-/i, non-/m anchored literal program.
+    AnchoredAscii(Vec<u8>),
     Set(Set),
     Any,
     LineStart,
@@ -270,6 +272,11 @@ impl Compiled {
         // names, captures, class sets or nested buffers. Keep native memory
         // bookkeeping O(1) for the regexp_churn benchmark hot path.
         if self.fast_anchored_ascii {
+            if let Node::AnchoredAscii(literal) = &self.root {
+                debug_assert!(self.names.is_empty());
+                add_allocated::<u8>(&mut total, literal.capacity())?;
+                return Some(total);
+            }
             if let Node::Seq(nodes) = &self.root {
                 debug_assert!(self.names.is_empty());
                 debug_assert!(
@@ -293,6 +300,7 @@ impl Compiled {
         while let Some(item) = pending.pop() {
             match item {
                 Visit::Node(node) => match node {
+                    Node::AnchoredAscii(literal) => add_allocated::<u8>(&mut total, literal.capacity())?,
                     Node::Set(set) => add_allocated::<SetItem>(&mut total, set.items.capacity())?,
                     Node::NamedRef(name) => {
                         add_allocated::<u8>(&mut total, name.capacity())?;
@@ -364,17 +372,20 @@ const NESTING_ERROR: &str = "Regular expression nesting limit exceeded";
 /// without allocating a second decoded character buffer or running the
 /// general recursive parser. All matching semantics stay in the regular
 /// `Node` representation.
-fn anchored_ascii_nodes(pattern: &[u16]) -> Option<Vec<Node>> {
-    if pattern.len() < 3
-        || pattern.len() > 128
-        || pattern[0] != u16::from(b'^')
-        || pattern[pattern.len() - 1] != u16::from(b'$')
-        || !pattern[1..pattern.len() - 1].iter().all(|&unit| {
+fn anchored_ascii_eligible(pattern: &[u16]) -> bool {
+    pattern.len() >= 3
+        && pattern.len() <= 128
+        && pattern[0] == u16::from(b'^')
+        && pattern[pattern.len() - 1] == u16::from(b'$')
+        && pattern[1..pattern.len() - 1].iter().all(|&unit| {
             u8::try_from(unit)
                 .ok()
                 .is_some_and(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
         })
-    {
+}
+
+fn anchored_ascii_nodes(pattern: &[u16]) -> Option<Vec<Node>> {
+    if !anchored_ascii_eligible(pattern) {
         return None;
     }
     let mut nodes = Vec::new();
@@ -392,6 +403,21 @@ fn anchored_ascii_nodes(pattern: &[u16]) -> Option<Vec<Node>> {
 /// Compiles `pattern`, given as UTF-16 units, under `flags`. An error is a message such as
 /// "Unterminated group", without the pattern.
 pub fn compile(pattern: &[u16], flags: Flags) -> Result<Compiled, String> {
+    // A short anchored literal needs no per-character AST nodes; case-folding
+    // or multiline flags keep the existing generic fallback.
+    if !flags.ignore_case && !flags.multiline && anchored_ascii_eligible(pattern) {
+        let mut literal = Vec::new();
+        literal.try_reserve_exact(pattern.len() - 2)
+            .map_err(|_| "Out of memory compiling anchored literal".to_string())?;
+        literal.extend(pattern[1..pattern.len() - 1].iter().map(|&unit| unit as u8));
+        return Ok(Compiled {
+            root: Node::AnchoredAscii(literal),
+            group_count: 0,
+            names: Vec::new(),
+            flags,
+            fast_anchored_ascii: true,
+        });
+    }
     if let Some(nodes) = anchored_ascii_nodes(pattern) {
         return Ok(Compiled {
             root: Node::Seq(nodes),
@@ -1829,6 +1855,12 @@ impl Matcher<'_> {
     ) -> bool {
         match node {
             Node::Empty => next(self, pos),
+            // Normally matched directly by Compiled::exec, retain a safe
+            // exhaustive Node interpreter fallback.
+            Node::AnchoredAscii(literal) => pos == 0
+                && self.input.len() == literal.len()
+                && self.input.iter().zip(literal).all(|(&unit, &byte)| unit == u16::from(byte))
+                && next(self, self.input.len()),
             Node::Char(expected) => match self.step(pos) {
                 Some((value, after)) if self.same_char(value, *expected) => next(self, after),
                 _ => false,
@@ -2260,6 +2292,14 @@ impl Compiled {
         check: &mut dyn FnMut(u64) -> bool,
     ) -> Result<Option<Captures>, TooComplex> {
         if self.fast_anchored_ascii {
+            if let Node::AnchoredAscii(literal) = &self.root {
+                let exact = start == 0 && input.len() == literal.len()
+                    && input.iter().zip(literal).all(|(&unit, &byte)| unit == u16::from(byte));
+                if !check(literal.len() as u64 + 1) {
+                    return Err(TooComplex);
+                }
+                return Ok(exact.then(|| vec![Some((0, input.len()))]));
+            }
             if let Node::Seq(nodes) = &self.root {
                 let literal = &nodes[1..nodes.len() - 1];
                 let exact = start == 0
@@ -2480,6 +2520,34 @@ mod anchored_ascii_fast_path_tests {
                         );
                     }
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn compact_anchored_literal_preserves_flags_and_bounded_payload() {
+        let pattern = "^r123$".encode_utf16().collect::<Vec<_>>();
+        let compiled = compile(&pattern, Flags::default()).expect("literal");
+        assert!(matches!(compiled.root, Node::AnchoredAscii(ref bytes) if bytes == b"r123"));
+        let casefold = compile(&pattern, Flags {
+            ignore_case: true,
+            ..Flags::default()
+        }).expect("casefold");
+        let multiline = compile(&pattern, Flags {
+            multiline: true,
+            ..Flags::default()
+        }).expect("multiline");
+        assert!(matches!(casefold.root, Node::Seq(_)));
+        assert!(matches!(multiline.root, Node::Seq(_)));
+        let generic_pattern = "^(?:r123)$".encode_utf16().collect::<Vec<_>>();
+        let generic = compile(&generic_pattern, Flags::default()).expect("generic");
+        assert!(compiled.native_payload_bytes().unwrap() < generic.native_payload_bytes().unwrap());
+        for input in ["r123", "r123\n", "R123", "r123x", "xr123", ""] {
+            let units = input.encode_utf16().collect::<Vec<_>>();
+            for start in [0, 1] {
+                assert_eq!(compiled.exec(&units, start, false, &mut |_| true),
+                    generic.exec(&units, start, false, &mut |_| true),
+                    "input={input:?}, start={start}");
             }
         }
     }
