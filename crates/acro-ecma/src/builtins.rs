@@ -6149,6 +6149,9 @@ fn dispatch_native(
             Ok(Value::number(end as f64))
         }
         Native::ArrayPop => {
+            if let Some(value) = vm.try_pop_packed_array(this)? {
+                return Ok(value);
+            }
             let object = array_receiver(vm, this)?;
             let length = array_index_length(vm, object)?;
             if length == 0 {

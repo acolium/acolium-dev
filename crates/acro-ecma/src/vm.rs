@@ -617,28 +617,13 @@ impl Vm {
         }
     }
 
-    /// Append onto a packed built-in Array without allocating a decimal index
-    /// string or running the generic [[Set]] prototype walk per element.
-    ///
-    /// This is deliberately guarded more narrowly than ordinary element stores:
-    /// a *new* index must invoke an inherited setter (or proxy trap) and may be
-    /// rejected by a read-only inherited descriptor. Once any built-in
-    /// prototype gains indexed properties, changes shape or changes its parent,
-    /// this path stays disabled until the original shapes/chain are restored.
-    /// A changed receiver prototype, own length descriptor or extensibility
-    /// also falls back to the specification's observable Set operations.
-    pub(crate) fn try_append_packed_array(
-        &mut self,
-        receiver: Value,
-        values: &[Value],
-    ) -> VmResult<Option<Value>> {
+    /// The receiver and dense length of a normal built-in Array whose entire
+    /// prototype chain is proven free of indexed keys. The same guard enables
+    /// safe append and last-element deletion without a general property walk.
+    fn default_packed_array(&self, receiver: Value) -> VmResult<Option<(ObjRef, u32)>> {
         let Some((array_shape, object_shape)) = self.clean_array_proto_shapes else {
             return Ok(None);
         };
-        // A zero-argument push still performs Set(length) and may throw.
-        if values.is_empty() {
-            return Ok(None);
-        }
         let Some(array) = receiver.as_object() else {
             return Ok(None);
         };
@@ -651,15 +636,6 @@ impl Vm {
             return Ok(None);
         }
         let start = Heap::element_len(&record);
-        let Some(end) = u32::try_from(values.len())
-            .ok()
-            .and_then(|count| start.checked_add(count))
-        else {
-            // Beyond the final valid array index, generic push handles named
-            // properties and the eventual invalid array length assignment.
-            return Ok(None);
-        };
-
         // Shared shapes are immutable; adding/reconfiguring/removing a named
         // indexed property switches the prototype's shape. Dense elements and
         // links in the chain are separately checked because they do not alter
@@ -676,6 +652,34 @@ impl Vm {
             return Ok(None);
         }
 
+        Ok(Some((array, start)))
+    }
+
+    /// Append onto a normal Array without allocating a decimal index string
+    /// or running the generic [[Set]] prototype walk per element. This is
+    /// narrower than an ordinary element store: a new index must honor any
+    /// inherited setter, read-only descriptor or proxy trap.
+    pub(crate) fn try_append_packed_array(
+        &mut self,
+        receiver: Value,
+        values: &[Value],
+    ) -> VmResult<Option<Value>> {
+        // Even zero-argument push performs Set(length), which may throw.
+        if values.is_empty() {
+            return Ok(None);
+        }
+        let Some((array, start)) = self.default_packed_array(receiver)? else {
+            return Ok(None);
+        };
+        let Some(end) = u32::try_from(values.len())
+            .ok()
+            .and_then(|count| start.checked_add(count))
+        else {
+            // Beyond the final valid array index, generic push handles named
+            // properties and the eventual invalid array length assignment.
+            return Ok(None);
+        };
+
         for (offset, &value) in values.iter().enumerate() {
             let index = start + offset as u32;
             if !self.heap.set_element(array, index, value)? {
@@ -686,6 +690,26 @@ impl Vm {
         // The contiguous stores increased elem_len, so Set(length) is already
         // reflected without invoking any script and cannot be refused.
         Ok(Some(Value::number(f64::from(end))))
+    }
+
+    /// Remove an ordinary Array's present final data element. An accessor,
+    /// trailing hole, read-only length, altered prototype or proxy still goes
+    /// through Array.prototype.pop's observable Get/Delete/Set sequence.
+    pub(crate) fn try_pop_packed_array(&mut self, receiver: Value) -> VmResult<Option<Value>> {
+        let Some((array, length)) = self.default_packed_array(receiver)? else {
+            return Ok(None);
+        };
+        let Some(index) = length.checked_sub(1) else {
+            return Ok(None);
+        };
+        let record = *self.heap.object(array)?;
+        let Some(value) = self.heap.element(&record, index)? else {
+            return Ok(None);
+        };
+        // Own dense entries have the default configurable descriptor; with
+        // no own length slot, truncating the run updates the virtual length.
+        self.heap.truncate_elements(array, index)?;
+        Ok(Some(value))
     }
 
     /// The termination flag and deadline, for work outside the interpreter such as compiling.

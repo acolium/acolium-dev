@@ -187,3 +187,72 @@ fn zero_argument_push_still_sets_length() {
         threw && array.length === 0
     "#);
 }
+
+#[test]
+fn packed_array_pop_releases_last_index_and_reuses_space() {
+    check(r#"
+        const a = [];
+        for (let i = 0; i < 100; i++) a.push(i);
+        const last = a.pop();
+        const previous = a.pop();
+        a.push(999);
+        last === 99 && previous === 98 && a.length === 99 &&
+            a[97] === 97 && a[98] === 999 &&
+            !Object.prototype.hasOwnProperty.call(a, '99')
+    "#);
+}
+
+#[test]
+fn pop_trailing_hole_observes_inherited_getter() {
+    check(r#"
+        let reads = 0;
+        Object.defineProperty(Array.prototype, '1', {
+            get() { reads++; return 77; }, configurable: true
+        });
+        const a = [10, ,];
+        const value = a.pop();
+        value === 77 && reads === 1 && a.length === 1 && a[0] === 10
+    "#);
+}
+
+#[test]
+fn pop_nonconfigurable_element_still_throws() {
+    check(r#"
+        const a = [7];
+        Object.defineProperty(a, '0', { configurable: false });
+        let threw = false;
+        try { a.pop(); } catch (e) { threw = e.name === 'TypeError'; }
+        threw && a.length === 1 && a[0] === 7
+    "#);
+}
+
+#[test]
+fn pop_read_only_length_preserves_partial_effects() {
+    check(r#"
+        const a = [5];
+        Object.defineProperty(a, 'length', { writable: false });
+        let threw = false;
+        try { a.pop(); } catch (e) { threw = e.name === 'TypeError'; }
+        threw && a.length === 1 && !Object.prototype.hasOwnProperty.call(a, '0')
+    "#);
+}
+
+#[test]
+fn pop_proxy_still_invokes_get_and_delete_traps() {
+    check(r#"
+        let reads = 0, deletes = 0;
+        const target = [42];
+        const proxy = new Proxy(target, {
+            get(obj, key, receiver) {
+                if (key === '0') reads++;
+                return Reflect.get(obj, key, receiver);
+            },
+            deleteProperty(obj, key) {
+                if (key === '0') deletes++;
+                return Reflect.deleteProperty(obj, key);
+            }
+        });
+        const value = Array.prototype.pop.call(proxy);
+        value === 42 && reads === 1 && deletes === 1 && target.length === 0
+    "#);
+}
