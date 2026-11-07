@@ -2237,9 +2237,37 @@ impl Vm {
                     }
                 }
                 Instr::GetKeyed(obj) => {
-                    save_pc!();
                     let target = tri!(self.reg(base, obj));
-                    acc = tri!(self.get_keyed(target, acc));
+                    // An existing dense element of a plain object or Array is an
+                    // own writable data property. Its Get cannot invoke a
+                    // proxy, inherited accessor or user-defined getter.
+                    // Holes, named descriptors and exotic receivers keep
+                    // the fully observable generic path.
+                    let direct = if let (Some(array), Some(number)) =
+                        (target.as_object(), acc.as_number())
+                    {
+                        if number >= 0.0
+                            && number < u32::MAX as f64
+                            && number.fract() == 0.0
+                        {
+                            let record = *tri!(self.heap.object(array).map_err(Exn::from));
+                            if matches!(record.kind, Kind::Array | Kind::Ordinary) {
+                                tri!(self.heap.element(&record, number as u32).map_err(Exn::from))
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    };
+                    if let Some(value) = direct {
+                        acc = value;
+                    } else {
+                        save_pc!();
+                        acc = tri!(self.get_keyed(target, acc));
+                    }
                 }
                 Instr::ToKey(obj) => {
                     save_pc!();
@@ -2314,10 +2342,39 @@ impl Vm {
                     }
                 }
                 Instr::SetKeyed { obj, key } => {
-                    save_pc!();
                     let target = tri!(self.reg(base, obj));
                     let key = tri!(self.reg(base, key));
-                    tri!(self.set_keyed_checked(target, key, acc, code.is_strict));
+                    // Only overwrite an *existing* own dense data slot.
+                    // Adding an index must still check inherited setters,
+                    // extensibility, length writability and Proxy traps.
+                    let direct = if let (Some(array), Some(number)) =
+                        (target.as_object(), key.as_number())
+                    {
+                        if number >= 0.0
+                            && number < u32::MAX as f64
+                            && number.fract() == 0.0
+                        {
+                            let record = *tri!(self.heap.object(array).map_err(Exn::from));
+                            if matches!(record.kind, Kind::Array | Kind::Ordinary)
+                                && tri!(self.heap.element(&record, number as u32).map_err(Exn::from))
+                                    .is_some()
+                            {
+                                Some((array, number as u32))
+                            } else {
+                                None
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    };
+                    if let Some((array, index)) = direct {
+                        tri!(self.heap.set_element(array, index, acc).map_err(Exn::from));
+                    } else {
+                        save_pc!();
+                        tri!(self.set_keyed_checked(target, key, acc, code.is_strict));
+                    }
                 }
                 Instr::Call { callee, args, argc }
                 | Instr::CallUndefined { callee, args, argc }

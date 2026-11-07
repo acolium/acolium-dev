@@ -4280,6 +4280,12 @@ fn read_all(vm: &mut Vm, object: Value) -> VmResult<Vec<Value>> {
 /// A new array holding `values` in order.
 pub(crate) fn array_of_values(vm: &mut Vm, values: &[Value]) -> VmResult<Value> {
     let array = new_array(vm)?;
+    // All elements are known up front. Avoid the doubling copies and retired
+    // dense runs that repeated appends would leave behind until the next GC.
+    let length = u32::try_from(values.len()).map_err(|_| Exn::OutOfMemory)?;
+    if length != 0 {
+        vm.heap.reserve_element_capacity(array, length)?;
+    }
     for (index, &value) in values.iter().enumerate() {
         store_element(vm, array, index as u32, value)?;
     }
@@ -5843,6 +5849,16 @@ pub(crate) fn array_like_length(vm: &mut Vm, receiver: Value) -> VmResult<usize>
             ErrorKind::Type,
             "Cannot convert null or undefined to object",
         ));
+    }
+    if let Some(object) = receiver.as_object() {
+        let record = *vm.heap.object(object)?;
+        // An ordinary Array has a non-configurable own data `length`.
+        // Reading its internal length is observationally identical to Get,
+        // even when its prototype has getters or indexed properties. Proxies
+        // and generic array-like objects retain their observable Get path.
+        if record.kind == Kind::Array {
+            return Ok(vm.array_length_of(&record) as usize);
+        }
     }
     let raw_length = vm.get_named_uncached(receiver, names::LENGTH)?;
     let number = vm.coerce_number(raw_length)?;

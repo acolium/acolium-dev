@@ -1722,12 +1722,35 @@ impl Heap {
             return Ok(());
         }
         let start = self.elems.len();
+        // When this array already owns the last element run, grow that run
+        // in place. The Vec may relocate its backing allocation, but element
+        // offsets are stable; no other object can observe the old pointer.
+        // Appending to a single long-lived array therefore takes amortized
+        // linear work without retaining each superseded doubled run until GC.
+        let old_end = (object.elems as usize)
+            .checked_add(object.elem_cap as usize)
+            .ok_or(Fault::OutOfMemory)?;
+        if old_end == start {
+            let end = (object.elems as usize)
+                .checked_add(capacity as usize)
+                .filter(|&end| end <= u32::MAX as usize)
+                .ok_or(Fault::OutOfMemory)?;
+            self.allocated = true;
+            let used = self.used_bytes();
+            self.accounted += reserve(
+                &mut self.elems,
+                (capacity - object.elem_cap) as usize,
+                used,
+                self.limit,
+            )?;
+            self.elems.resize(end, Value::HOLE);
+            self.object_mut(handle)?.elem_cap = capacity;
+            return Ok(());
+        }
         let end = start
             .checked_add(capacity as usize)
+            .filter(|&end| end <= u32::MAX as usize)
             .ok_or(Fault::OutOfMemory)?;
-        if end > u32::MAX as usize {
-            return Err(Fault::OutOfMemory);
-        }
         self.allocated = true;
         let used = self.used_bytes();
         self.accounted += reserve(&mut self.elems, capacity as usize, used, self.limit)?;
@@ -2685,6 +2708,44 @@ mod tests {
                 Some(Value::number(f64::from(index)))
             );
         }
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn tail_dense_array_growth_does_not_abandon_prior_runs() {
+        let mut heap = Heap::new(1 << 20);
+        let array = heap.alloc_object(Value::NULL, Kind::Array).expect("array");
+        for index in 0..1024u32 {
+            heap.set_element(array, index, Value::number(f64::from(index)))
+                .expect("append");
+        }
+        let record = *heap.object(array).expect("array");
+        assert_eq!(record.elems, 0);
+        assert_eq!(record.elem_len, 1024);
+        assert_eq!(heap.elems.len(), record.elem_cap as usize,
+            "tail growth must not leave inaccessible dense runs");
+        for index in [0, 1, 7, 127, 511, 1023] {
+            assert_eq!(heap.element(&record, index).expect("read"),
+                Some(Value::number(f64::from(index))));
+        }
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn interleaved_arrays_use_distinct_runs_without_overwriting_each_other() {
+        let mut heap = Heap::new(1 << 20);
+        let a = heap.alloc_object(Value::NULL, Kind::Array).expect("a");
+        heap.set_element(a, 0, Value::number(13.0)).expect("a 0");
+        let b = heap.alloc_object(Value::NULL, Kind::Array).expect("b");
+        heap.set_element(b, 0, Value::number(29.0)).expect("b 0");
+        for index in 1..100u32 {
+            heap.set_element(a, index, Value::number(f64::from(index)))
+                .expect("grow a");
+        }
+        assert_eq!(heap.element(heap.object(b).expect("b"), 0).expect("read b"),
+            Some(Value::number(29.0)));
+        assert_eq!(heap.element(heap.object(a).expect("a"), 0).expect("read a"),
+            Some(Value::number(13.0)));
         assert_eq!(heap.accounted, heap.recount());
     }
 
