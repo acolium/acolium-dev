@@ -620,6 +620,11 @@ impl MarkBits {
 pub trait Roots {
     fn visit(&mut self, visitor: &mut dyn FnMut(&mut Value));
 
+    /// Forward weak optimization handles after successful compaction. Dead
+    /// object indices map to NO_OBJECT, so caches must discard those entries.
+    /// These handles must never participate in marking.
+    fn forward_weak(&mut self, _object_map: &[u32]) {}
+
     /// Called once object marking is complete, with the code index of every live closure, and
     /// again when forwarding. The implementation decides which compiled code stays alive and
     /// visits its constants. Constants must not refer to objects: object marking is finished.
@@ -2509,6 +2514,7 @@ impl Heap {
         roots.visit_code(&closure_codes, &mut |value| {
             *value = value.forwarded(&object_map, &string_map);
         });
+        roots.forward_weak(&object_map);
         self.collections += 1;
         Ok(())
     }

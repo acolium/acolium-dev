@@ -580,6 +580,38 @@ mod allocation_regressions {
     use std::rc::Rc;
 
     #[test]
+    fn inline_cache_holders_are_weak_and_invalidated_after_compaction() {
+        let mut runtime = Runtime::new(Limits::default()).expect("realm");
+        runtime.eval(
+            "globalThis.data = { x: 41 };
+             function reader() { return data.x + 1; }
+             reader();",
+        ).expect("create live IC site");
+        let name: Vec<u16> = "reader".encode_utf16().collect();
+        let code_index = runtime.vm.codes.iter()
+            .position(|code| code.name.as_ref() == name.as_slice())
+            .expect("reader code");
+        assert!(!runtime.vm.feedback[code_index].is_empty(), "IC site exists");
+        let unreachable = runtime.vm.heap
+            .alloc_object(Value::NULL, heap::Kind::Ordinary).expect("orphan");
+        runtime.vm.feedback[code_index][0].holder = unreachable.0;
+        runtime.collect_garbage();
+        assert_eq!(runtime.vm.feedback[code_index][0].shape, u32::MAX,
+            "a dead holder must invalidate, not pin or alias a compacted index");
+        assert_eq!(runtime.eval("reader()").expect("slow fallback"),
+            Completion::Number(42.0));
+
+        let live = runtime.vm.heap
+            .alloc_object(Value::NULL, heap::Kind::Ordinary).expect("live holder");
+        runtime.vm.pending_completion = Value::object(live);
+        runtime.vm.feedback[code_index][0].holder = live.0;
+        runtime.collect_garbage();
+        let forwarded = runtime.vm.pending_completion.as_object().expect("root");
+        assert_eq!(runtime.vm.feedback[code_index][0].holder, forwarded.0,
+            "a live holder must be forwarded rather than invalidated");
+    }
+
+    #[test]
     fn named_closure_strings_are_shared_and_released_with_dead_code() {
         let mut runtime = Runtime::new(Limits::default()).expect("realm");
         runtime.eval(

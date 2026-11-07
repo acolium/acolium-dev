@@ -478,21 +478,6 @@ impl Roots for VmRoots<'_> {
         visitor(self.cleanup_registry);
         visitor(self.cleanup_held);
         visitor(self.acc);
-        for entries in self.feedback.iter_mut() {
-            for entry in entries.iter_mut() {
-                if entry.holder != NO_OBJECT
-                    && entry.holder != ADD_TRANSITION
-                    && entry.holder != ARRAY_LENGTH_IC
-                {
-                    let mut holder = Value::object(ObjRef(entry.holder));
-                    visitor(&mut holder);
-                    match holder.as_object() {
-                        Some(holder) => entry.holder = holder.0,
-                        None => *entry = EMPTY_IC,
-                    }
-                }
-            }
-        }
     }
 
     /// Frees code that can no longer run, then visits the constants of the code that remains.
@@ -531,6 +516,28 @@ impl Roots for VmRoots<'_> {
                 );
                 *code = Rc::clone(self.empty_code);
                 self.free_codes.push(index as u32);
+            }
+        }
+    }
+
+    fn forward_weak(&mut self, object_map: &[u32]) {
+        // IC holders are disposable hints, not strong references. Keeping
+        // them alive changes WeakRef/FinalizationRegistry reachability and can
+        // retain large detached prototype graphs through otherwise-live code.
+        // Invalidate on death; forward survivors before the arena indices can
+        // be reused, without allocating or running JavaScript.
+        for entries in self.feedback.iter_mut() {
+            for entry in entries.iter_mut() {
+                if entry.holder == NO_OBJECT
+                    || entry.holder == ADD_TRANSITION
+                    || entry.holder == ARRAY_LENGTH_IC
+                {
+                    continue;
+                }
+                match object_map.get(entry.holder as usize).copied() {
+                    Some(index) if index != NO_OBJECT => entry.holder = index,
+                    _ => *entry = EMPTY_IC,
+                }
             }
         }
     }
