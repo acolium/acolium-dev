@@ -2495,7 +2495,12 @@ mod tests {
             .expect("slot").expect("cells").as_object().expect("object");
         assert!(record.kind.cleanup_callback().unwrap().as_object().is_some());
         let cells = heap.object(cells).expect("cells");
-        assert_eq!(heap.element(cells, 0).expect("target"), Some(Value::HOLE));
+        // Public element lookup hides the internal HOLE sentinel as a missing entry.
+        // Verify both the observable absence and the physical cleared slot: the
+        // latter protects against dangling pre-compaction object indices.
+        assert!(cells.elem_len >= 3);
+        assert_eq!(heap.element(cells, 0).expect("target"), None);
+        assert_eq!(heap.elems[cells.elems as usize], Value::HOLE);
         assert!(heap.element(cells, 1).expect("held").unwrap().as_object().is_some());
         assert_eq!(heap.element(cells, 2).expect("token"), Some(Value::UNDEFINED));
     }
@@ -2523,7 +2528,9 @@ mod tests {
         let entries = heap.get_own(owner, names::COLLECTION).expect("slot").unwrap()
             .as_object().unwrap();
         let record = heap.object(entries).expect("entries");
-        assert_eq!(heap.element(record, 0).expect("key"), Some(Value::HOLE));
+        assert!(record.elem_len >= 3);
+        assert_eq!(heap.element(record, 0).expect("key"), None);
+        assert_eq!(heap.elems[record.elems as usize], Value::HOLE);
         assert_eq!(heap.element(record, 1).expect("value"), Some(Value::UNDEFINED));
     }
 
@@ -2565,7 +2572,10 @@ mod tests {
         heap.collect(&mut roots).expect("collect");
         assert_eq!(heap.stats().objects, 1);
         let entries = roots.0[0].as_object().expect("entries");
-        assert_eq!(heap.element(heap.object(entries).unwrap(), 0).unwrap(), Some(Value::HOLE));
+        let record = heap.object(entries).expect("entries");
+        assert!(record.elem_len >= 3);
+        assert_eq!(heap.element(record, 0).expect("member"), None);
+        assert_eq!(heap.elems[record.elems as usize], Value::HOLE);
     }
 
     #[test]
