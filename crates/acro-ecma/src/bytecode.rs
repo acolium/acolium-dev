@@ -52,6 +52,8 @@ pub enum Instr {
     LdarArithNumber { src: Reg, left: Reg, op: Arith },
     LdarArithGeneric { src: Reg, left: Reg, op: Arith },
     LdaSmiStar { value: i16, dst: Reg },
+    /// A constant load followed by a register store, with the second PC preserved.
+    LdaConstStar { index: u16, dst: Reg },
     LdaUndefinedStar(Reg),
     LdaEnv {
         depth: u16,
@@ -483,6 +485,7 @@ pub(crate) fn fuse_load_store(instrs: &mut [Instr]) {
                     Err(_) => Instr::LdaSmi(value),
                 },
                 Instr::LdaUndefined => Instr::LdaUndefinedStar(dst),
+                Instr::LdaConst(index) => Instr::LdaConstStar { index, dst },
                 other => other,
             };
         }
@@ -615,6 +618,8 @@ mod quickening_tests {
             Instr::Star(1),
             Instr::LdaUndefined,
             Instr::Star(2),
+            Instr::LdaConst(11),
+            Instr::Star(3),
         ];
         fuse_load_store(&mut instrs);
         assert_eq!(instrs[0], Instr::LdaSmi(i32::MAX));
@@ -629,5 +634,7 @@ mod quickening_tests {
         assert_eq!(instrs[3], Instr::Star(1));
         assert_eq!(instrs[4], Instr::LdaUndefinedStar(2));
         assert_eq!(instrs[5], Instr::Star(2));
+        assert_eq!(instrs[6], Instr::LdaConstStar { index: 11, dst: 3 });
+        assert_eq!(instrs[7], Instr::Star(3));
     }
 }
