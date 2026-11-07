@@ -704,6 +704,17 @@ fn register(vm: &mut Vm, templates: Vec<bytecode::CodeTemplate>) -> Result<u32, 
                 .iter()
                 .map(|&child| slots.get(child).copied().unwrap_or(u32::MAX)),
         );
+        let frame_entry = if template.arguments_reg.is_some()
+            || template.rest_reg.is_some()
+            || template.home_reg.is_some()
+            || template.new_target_reg.is_some()
+        {
+            bytecode::FrameEntry::General
+        } else if template.is_arrow || template.is_strict {
+            bytecode::FrameEntry::Plain
+        } else {
+            bytecode::FrameEntry::Sloppy
+        };
         let installed = vm.install_code(
             slot,
             Code {
@@ -713,6 +724,7 @@ fn register(vm: &mut Vm, templates: Vec<bytecode::CodeTemplate>) -> Result<u32, 
                 handlers: template.handlers.into(),
                 frame_size: template.frame_size,
                 param_count: template.param_count,
+                frame_entry,
                 arguments_reg: template.arguments_reg,
                 rest_reg: template.rest_reg,
                 home_reg: template.home_reg,
