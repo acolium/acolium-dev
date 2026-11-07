@@ -2176,7 +2176,7 @@ impl Vm {
         }
 
         loop {
-            let Some(instr) = code.instrs.get(pc).map(core::cell::Cell::get) else {
+            let Some(&instr) = code.instrs.get(pc) else {
                 return Exit::Error(Exn::Internal("pc out of range"));
             };
             pc += 1;
@@ -2237,9 +2237,7 @@ impl Vm {
                     pc += 1;
                     tri!(self.set_reg(base, dst, acc));
                 }
-                Instr::LdarArith { src, left, op }
-                | Instr::LdarArithNumber { src, left, op }
-                | Instr::LdarArithGeneric { src, left, op } => {
+                Instr::LdarArith { src, left, op } => {
                     // Leave the second opcode available to direct branches. When entered
                     // at the first opcode, skip it before any potentially throwing operation
                     // so exception PC and handler ownership match the original instruction.
@@ -2253,13 +2251,7 @@ impl Vm {
                             Arith::Mul => a * b,
                             Arith::Div => a / b,
                         });
-                        if matches!(instr, Instr::LdarArith { .. }) {
-                            code.instrs[pc - 2].set(Instr::LdarArithNumber { src, left, op });
-                        }
                     } else {
-                        if matches!(instr, Instr::LdarArithNumber { .. }) {
-                            code.instrs[pc - 2].set(Instr::LdarArithGeneric { src, left, op });
-                        }
                         save_pc!();
                         acc = tri!(match op {
                             Arith::Add => self.add(lhs, acc),
