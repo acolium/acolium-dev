@@ -1,5 +1,29 @@
 # Next Agent Plan
 
+## PR #19 bounded follow-up: v2 benchmark and static hot-path reductions — 2026-11-07 (newest)
+
+**Branch and instruction:** Continue the existing PR #19 on `acro-ecma/engine-2026-11`. The user requests a single uninterrupted static review and does **not** want another routine test-command handoff. Preserve prior commits, PR #20, the shipped QuickJS-NG runtime, and the existing PR; never create a new PR or merge on this basis.
+
+### Most recent supplied evidence (before these commits)
+
+The attached `acro-parity-after-isnan-bootstrap_v2.html` selected **179/179 PASS**, with **167/170** short differential cases slower than QuickJS-NG; median short-case QuickJS/Acro ratio **0.79×**. Median paired setup was **0.105 ms Acro / 0.083 ms QuickJS**. The separate opt-in Acro startup phases were approximately **0.0030 ms heap / 0.1008 ms realm / 0.0003 ms VM**, still dominated by full realm bootstrap. Workload ratios: fib_recursive **0.61×**, closures **0.76×**, regexp_churn **0.76×**, property_access **1.17×**, constructor_objects **1.22×**, string_build **1.82×**. The preceding report (`acro-parity-after-isnan-bootstrap.html`) had a 0.76× short-case median, 0.110 ms paired Acro setup, fib 0.64× and closures 0.83×; this is run-to-run evidence, **not** a proven change attributable to an individual commit. These are selected correctness and timing observations, not full Test262, browser, OOM or peak-RSS evidence.
+
+### Isolated implementation commits and static proof
+
+1. **`91f1659`** — `vm.rs`: added `reserve_stack_additional` to skip a `Vec::try_reserve` call when already-charged register-stack capacity accommodates a frame/constructor/native argument window or spread. On a growth event it calls the same checked reservation and maps its failure to `OutOfMemory`; the frame-size, call-depth, stack-value, closure, constructor, proxy and tick semantics are untouched. Recursion with reusable spare capacity is the motivating hot path.
+2. **`c5c0b0b`** — `heap.rs`: object allocation calls the arena-growth helper only when the object vector is full. A fresh native/script closure with validated two-property shape now appends its own `[length, name]` slot pair directly after the same charged two-value reservation, removing general-path zero initialization and two slot lookups. The shape validation, per-function slot ownership, `allocated` marker, capacity accounting, OOM failure-before-publication, and later property growth remain intact; relevant existing tests were extended to assert exact two-slot append and `accounted == recount()`.
+3. **`f24bf0d`** — `compiler.rs` and `compiler/emit.rs`: reuses the `arguments` free-name analysis for mapping and register creation, and analyzes all three hidden bindings (`%home`, `%function`, `%new.target`) together. The hidden names are inaccessible as source identifiers. For each one, removing the other two from the initial outer binding set does not change whether that name is free; the resulting flags and declarations are unchanged, while up to three full syntax-tree traversals collapse into one. This targets parsing-adjacent compilation of deep/large framework functions; runtime dispatch is unaffected.
+
+**Readback:** The resulting GitHub commit `f24bf0d7fde4fd814ef8a2e90a1a8f51c64f5598` was inspected by fetching the four modified source files at that exact SHA; all four matched the generated replacements byte-for-byte. GitHub reported no status entries or check runs at inspection time. There is **no Rust toolchain or source checkout in this cloud execution workspace**, so none of these new commits has a local `cargo check`, `rustfmt`, Test262, benchmark, browser integration, injected-OOM, sanitizer, or independent peak-RSS result. Avoid attributing measured speedups to them or claiming replacement readiness.
+
+### Remaining work and safe stopping boundary
+
+- The startup gap is still realm/bootstrap work; broad lazy initialization or cross-realm sharing is **not statically proven safe** for JS function identity, descriptors, mutability, roots, accounting and OOM. Do not ship an unmeasured architectural rewrite.
+- Fib/closure ratios still demand exclusive CPU profiling of dispatch, stack windows, environment and return paths. Profile compile phases independently of the paired QuickJS benchmark before changing calling conventions or closures. The new capacity guard and native initialization should be measured by CI or an available autonomous Rust environment; do not offload routine tests to the user.
+- Native scratch and RegExp cache-capacity charging, complete Test262/host conformance, representative framework workloads, strict heap limits and process peak RSS remain non-negotiable QuickJS-NG replacement gates. Keep production on QuickJS-NG until proven otherwise.
+- Stop here because the bounded source-level optimizations with straightforward invariants were applied and published; further speculative dispatch or lazy-bootstrap changes exceed what can be validated statically without an executing Rust environment. Continue autonomously when verification capabilities become available. Preserve every prior handover section below.
+
+
 ## PR #19 one-pass static performance review — 2026-11-07 (latest)
 
 **Scope:** Existing [PR #19](https://github.com/acolium/acolium-dev/pull/19), `acro-ecma/engine-2026-11`. The user explicitly requests independent static performance review and commits without asking them to act as a local test runner. Do **not** ask the user for another routine Mac command batch. Preserve branch history, PR identity, separate PR #20 work and the shipped QuickJS-NG runtime.

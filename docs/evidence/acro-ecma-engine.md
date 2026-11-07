@@ -1,5 +1,14 @@
 # `acro-ecma` engine evidence
 
+## 2026-11-07 v2 benchmark and subsequent static call/heap/compiler changes (not remeasured)
+
+The uploaded `acro-parity-after-isnan-bootstrap_v2.html` reports **179/179 selected parity rows PASS**, a **0.79×** median QuickJS/Acro ratio across 170 short differential cases (167 below 1.0×), and **0.105 ms** paired Acro setup versus **0.083 ms** QuickJS. Separately instrumented Acro startup was **0.0030 ms heap**, **0.1008 ms realm**, **0.0003 ms VM**. Recursive Fibonacci was **0.61×**, closures **0.76×**, RegExp churn **0.76×**. The preceding non-v2 report's short-case median was **0.76×**, with **0.110 ms** paired Acro setup, but cross-report timing variation must not be assigned causally to a specific change. These figures predate the following edits.
+
+Source-level optimizations applied to PR #19 afterward: `91f1659` skips redundant fallible reservations of already-capacious VM register-stack windows; `c5c0b0b` avoids redundant object-arena growth checks and initializes the two own properties of built-in/closure functions directly in their charged slot arena; `f24bf0d` shares `arguments` analysis and computes three hidden function-binding needs in one AST traversal rather than three. The function-slot regression tests also check exact slot growth and arena-accounting reconciliation. The code of all four modified files was fetched and matched byte-for-byte at final code commit `f24bf0d7fde4fd814ef8a2e90a1a8f51c64f5598`.
+
+These edits are **not compiled, benchmarked or dynamically validated in this cloud environment**. GitHub returned no checks on the code commit at inspection time. The user explicitly declined further test-command handoffs. A claimed performance improvement or QuickJS-NG substitution would still require independent compiler/build, full Test262, browser-host behavior, malicious-input/OOM stress, parallel-order benchmark repeats and peak RSS. The engine remains non-replacement-ready, and this source review covered the identified hot paths, not every Acrolium subsystem.
+
+
 ## 2026-11-07 one-pass static review after `isNaN` (not a replacement gate)
 
 The attached `acro-parity-after-isnan-bootstrap.html` selected 179 cases and reported 179 PASS using 11 alternating-order samples. The 170 short cases' median total QuickJS/Acro ratio remained **0.76×**; median paired setup was **0.110 ms Acro versus 0.084 ms QuickJS**. The separate opt-in Acro startup diagnostic was **0.0032 ms heap / 0.10525 ms realm / 0.0003 ms VM**. Recursive Fibonacci was 0.64×, closures 0.83× and RegExp churn 0.77×. These results apply to the starting head `464cc08`, not to later performance commits.
