@@ -950,10 +950,17 @@ fn run(opts: &Options) -> Result<Summary, String> {
         let quickjs = measure(opts.samples, || guarded_quickjs(source, opts.heap_bytes, opts.timeout));
         let status = compare(&acro, &quickjs);
         summary.add(status, false);
+        let description = format!(
+            "Exact completion string or thrown exception type; isolated classic script. Evaluate+conversion median: Acro {:.3} ms; QuickJS {:.3} ms. Approximate runtime/context startup contribution (fresh median minus evaluate median): Acro {:.3} ms; QuickJS {:.3} ms. These differences of independent medians are diagnostic estimates, not paired startup samples.",
+            acro.execution_median.as_secs_f64() * 1000.0,
+            quickjs.execution_median.as_secs_f64() * 1000.0,
+            acro.median.saturating_sub(acro.execution_median).as_secs_f64() * 1000.0,
+            quickjs.median.saturating_sub(quickjs.execution_median).as_secs_f64() * 1000.0,
+        );
         write_row(&mut out, &Item {
             suite: "differential",
             name: &name,
-            description: "Exact completion string or thrown exception type; isolated classic script.",
+            description: &description,
             script: source,
             acro: format!("{}: {}", acro.outcome.label(), acro.outcome.details()),
             oracle: format!("{}: {}", quickjs.outcome.label(), quickjs.outcome.details()),
