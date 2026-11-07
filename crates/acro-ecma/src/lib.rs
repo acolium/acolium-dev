@@ -131,6 +131,25 @@ pub struct Runtime {
     limits: Limits,
 }
 
+/// Native memory categories visible to the engine. These are allocator
+/// reservations/charges, not peak process RSS. The two charged fields are
+/// included in HeapStats::external_bytes; do not add them to used_bytes again.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NativeMemoryStats {
+    pub compiled_code_bytes: usize,
+    pub regexp_payload_bytes: usize,
+    pub regexp_entries: usize,
+    /// Number of usable hash-table buckets/entries, not an exact byte count.
+    pub regexp_lookup_capacity: usize,
+    /// Capacity including unused entries; occupied entries are already
+    /// represented in regexp_payload_bytes.
+    pub regexp_entry_capacity: usize,
+    /// Native VM stacks have separate hard element-count limits.
+    pub stack_capacity_bytes: usize,
+    pub frame_capacity_bytes: usize,
+}
+
+
 /// Diagnostic breakdown of one evaluated script. Timings are collected only
 /// when the caller explicitly opts in; ordinary Runtime::eval avoids the clocks.
 /// They describe Acro-ECMA, not an equivalent QuickJS-NG internal breakdown.
@@ -211,6 +230,26 @@ impl Runtime {
     pub fn compiled_functions(&self) -> usize {
         self.vm.live_code_count()
     }
+
+    /// Breakdown for retention diagnostics. Cache hash-table allocation
+    /// overhead and compiler scratch are not exact here, so a caller must not
+    /// interpret these numbers as process-wide native bytes.
+    #[must_use]
+    pub fn native_memory_stats(&self) -> NativeMemoryStats {
+        NativeMemoryStats {
+            compiled_code_bytes: self.vm.code_charges(),
+            regexp_payload_bytes: self.vm.regexp_entries.iter()
+                .map(|entry| entry.charged_bytes).sum(),
+            regexp_entries: self.vm.regexp_entries.len(),
+            regexp_lookup_capacity: self.vm.regexp_lookup.capacity(),
+            regexp_entry_capacity: self.vm.regexp_entries.capacity(),
+            stack_capacity_bytes: self.vm.stack.capacity()
+                * core::mem::size_of::<Value>(),
+            frame_capacity_bytes: self.vm.frames.capacity()
+                * core::mem::size_of::<vm::Frame>(),
+        }
+    }
+
 
     /// Runs a full compacting collection now.
     pub fn collect_garbage(&mut self) {
@@ -755,6 +794,9 @@ mod allocation_regressions {
         let mut runtime = Runtime::new(Limits::default()).expect("realm");
         let proto = runtime.vm.realm.regexp_proto;
         let before = runtime.heap_stats().external_bytes;
+        let before_native = runtime.native_memory_stats();
+        assert_eq!(before,
+            before_native.compiled_code_bytes + before_native.regexp_payload_bytes);
         runtime.vm.heap.fail_next_object_allocation_for_test();
         let failed = regexp_builtins::create(
             &mut runtime.vm, Value::UNDEFINED, Value::UNDEFINED, proto,
@@ -768,6 +810,7 @@ mod allocation_regressions {
         ).expect("regexp");
         let with_regexp = runtime.heap_stats().external_bytes;
         assert!(with_regexp > before, "compiled matcher must be budgeted");
+        assert_eq!(runtime.native_memory_stats().regexp_entries, 1);
         runtime.collect_garbage();
         assert_eq!(runtime.heap_stats().external_bytes, before,
             "collected regexp must release the full native matcher charge");

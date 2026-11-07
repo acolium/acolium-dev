@@ -390,6 +390,9 @@ fn acro_phase_description(source: &str, opts: &Options) -> String {
         };
         runtime.set_deadline(Some(Instant::now() + opts.timeout));
         let (result, phases) = runtime.eval_profiled(source);
+        let before_gc = runtime.native_memory_stats();
+        runtime.collect_garbage();
+        let after_gc = runtime.native_memory_stats();
         let status = if phases.completed {
             "complete"
         } else {
@@ -397,7 +400,7 @@ fn acro_phase_description(source: &str, opts: &Options) -> String {
         };
         let error = result.err().map_or_else(String::new, |e| format!("; result {e}"));
         format!(
-            " Separate Acro diagnostic run ({status}{error}; excluded from timing medians): preflight {:.4} ms, parse {:.4} ms, compile {:.4} ms, register/GC {:.4} ms, dispatch {:.4} ms, Promise jobs {:.4} ms, completion {:.4} ms. These are Acro-only phases, not QuickJS internal timings.",
+            " Separate Acro diagnostic run ({status}{error}; excluded from timing medians): preflight {:.4} ms, parse {:.4} ms, compile {:.4} ms, register/GC {:.4} ms, dispatch {:.4} ms, Promise jobs {:.4} ms, completion {:.4} ms. Native before/after explicit GC: retained RegExp payload {} / {} bytes ({} / {} entries), compiled code {} / {} bytes, VM stack reservations {} / {} bytes, frame reservations {} / {} bytes; lookup table usable entries {} / {}. These are Acro-only phases and partial native categories, not QuickJS internal timings or process peak RSS.",
             phases.preflight.as_secs_f64() * 1000.0,
             phases.parse.as_secs_f64() * 1000.0,
             phases.compile.as_secs_f64() * 1000.0,
@@ -405,6 +408,12 @@ fn acro_phase_description(source: &str, opts: &Options) -> String {
             phases.dispatch.as_secs_f64() * 1000.0,
             phases.jobs.as_secs_f64() * 1000.0,
             phases.completion.as_secs_f64() * 1000.0,
+            before_gc.regexp_payload_bytes, after_gc.regexp_payload_bytes,
+            before_gc.regexp_entries, after_gc.regexp_entries,
+            before_gc.compiled_code_bytes, after_gc.compiled_code_bytes,
+            before_gc.stack_capacity_bytes, after_gc.stack_capacity_bytes,
+            before_gc.frame_capacity_bytes, after_gc.frame_capacity_bytes,
+            before_gc.regexp_lookup_capacity, after_gc.regexp_lookup_capacity,
         )
     }));
     result.unwrap_or_else(|_| " Acro phase profile panicked (excluded from parity timings).".into())

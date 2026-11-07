@@ -1153,7 +1153,7 @@ impl Vm {
     }
 
     /// Recomputes the external charge from the code tables; the reference for debug checks.
-    fn code_charges(&self) -> usize {
+    pub(crate) fn code_charges(&self) -> usize {
         let installed: usize = self
             .codes
             .iter()
