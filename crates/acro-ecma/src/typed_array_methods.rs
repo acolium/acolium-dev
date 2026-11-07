@@ -638,9 +638,11 @@ pub(crate) fn sorted_values(
     comparator: Value,
 ) -> VmResult<Vec<Value>> {
     if comparator.is_undefined() {
-        let mut keyed: Vec<(Value, Value)> = values.iter().map(|&value| (value, value)).collect();
-        keyed.sort_by(|left, right| default_order(vm, left.0, right.0));
-        return Ok(keyed.into_iter().map(|(value, _)| value).collect());
+        // Sort the values directly: sorting (value, value) pairs and then collecting
+        // the second copy held the equivalent data in two extra heap vectors.
+        let mut values = values;
+        values.sort_by(|left, right| default_order(vm, *left, *right));
+        return Ok(values);
     }
     // A merge sort, because the comparator may throw and may be inconsistent.
     let mut items = values;
