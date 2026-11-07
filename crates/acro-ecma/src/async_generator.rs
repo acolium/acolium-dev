@@ -54,6 +54,9 @@ fn state_of(vm: &mut Vm, generator: ObjRef) -> VmResult<u32> {
 }
 
 fn set_state(vm: &mut Vm, generator: ObjRef, state: u32) -> VmResult<()> {
+    if state == DONE {
+        vm.clear_finished_generator_frame(generator)?;
+    }
     vm.heap.object_mut(generator)?.kind = Kind::AsyncGenerator { state };
     Ok(())
 }

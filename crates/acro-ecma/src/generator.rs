@@ -133,7 +133,20 @@ impl Vm {
     }
 
     pub(crate) fn set_generator_state(&mut self, generator: ObjRef, state: u32) -> VmResult<()> {
+        if state == DONE {
+            self.clear_finished_generator_frame(generator)?;
+        }
         self.heap.object_mut(generator)?.kind = Kind::Generator { state };
+        Ok(())
+    }
+
+    /// A generator's frame must survive yields, but never its terminal state.
+    /// An application can retain a completed iterator indefinitely: leaving
+    /// the snapshot in its private record would pin the final registers,
+    /// captured environment and callee long after their last execution.
+    pub(crate) fn clear_finished_generator_frame(&mut self, generator: ObjRef) -> VmResult<()> {
+        let record = self.generator_record(generator)?;
+        self.heap.truncate_elements(record, 0)?;
         Ok(())
     }
 
