@@ -284,31 +284,47 @@ fn is_js_whitespace(unit: u16) -> bool {
     )
 }
 
-/// ECMA-262 StringToNumber.
+/// ECMA-262 StringToNumber. Most web numeric strings are Latin-1;
+/// scan their code units in place and parse an ASCII slice without scratch Vecs.
 #[must_use]
 pub fn string_to_number(text: &JsStr) -> f64 {
-    let mut units = Vec::with_capacity(text.len());
-    text.push_units_to(&mut units);
-    let start = units.iter().position(|&unit| !is_js_whitespace(unit));
-    let Some(start) = start else {
+    let mut start = 0;
+    while start < text.len() && is_js_whitespace(text.unit(start).unwrap_or(0)) {
+        start += 1;
+    }
+    if start == text.len() {
         return 0.0;
-    };
-    let end = units
-        .iter()
-        .rposition(|&unit| !is_js_whitespace(unit))
-        .map_or(start, |index| index + 1);
-    let Some(trimmed) = units.get(start..end).and_then(|slice| {
-        slice
-            .iter()
-            .map(|&unit| u8::try_from(unit).ok())
-            .collect::<Option<Vec<u8>>>()
-    }) else {
-        return f64::NAN;
-    };
-    let Ok(ascii) = core::str::from_utf8(&trimmed) else {
-        return f64::NAN;
-    };
-    parse_numeric_literal(ascii).unwrap_or(f64::NAN)
+    }
+    let mut end = text.len();
+    while end > start && is_js_whitespace(text.unit(end - 1).unwrap_or(0)) {
+        end -= 1;
+    }
+    match text {
+        JsStr::Latin1(bytes) => {
+            let trimmed = &bytes[start..end];
+            // ECMAScript numeric grammar is ASCII after Unicode whitespace trim.
+            if !trimmed.is_ascii() {
+                return f64::NAN;
+            }
+            let Ok(ascii) = core::str::from_utf8(trimmed) else {
+                return f64::NAN;
+            };
+            parse_numeric_literal(ascii).unwrap_or(f64::NAN)
+        }
+        JsStr::Utf16(units) => {
+            let trimmed = &units[start..end];
+            if trimmed.iter().any(|&unit| unit > 0x7F) {
+                return f64::NAN;
+            }
+            // A noncanonical UTF-16 representation still needs one conversion,
+            // but no longer duplicates the entire source before trimming.
+            let ascii: Vec<u8> = trimmed.iter().map(|&unit| unit as u8).collect();
+            let Ok(ascii) = core::str::from_utf8(&ascii) else {
+                return f64::NAN;
+            };
+            parse_numeric_literal(ascii).unwrap_or(f64::NAN)
+        }
+    }
 }
 
 fn parse_radix_integer(digits: &str, radix: u32) -> Option<f64> {
@@ -425,6 +441,38 @@ mod tests {
         let mut hasher = FastHasher(seed);
         hasher.write_u64(value);
         hasher.finish()
+    }
+
+    #[test]
+    fn string_to_number_keeps_ecmascript_whitespace_and_number_edge_cases() {
+        let cases = [
+            ("", 0.0),
+            ("  \t ", 0.0),
+            (" 12.5 ", 12.5),
+            ("0x10", 16.0),
+            ("1e3", 1_000.0),
+            ("-0", -0.0),
+            ("Infinity", f64::INFINITY),
+            ("\u{00A0} -0 \u{FEFF}", -0.0),
+        ];
+        for (input, expected) in cases {
+            let canonical = JsStr::from_str_lossless(input);
+            let utf16 = JsStr::Utf16(input.encode_utf16().collect::<Vec<_>>().into());
+            for text in [&canonical, &utf16] {
+                assert_eq!(
+                    string_to_number(text).to_bits(),
+                    expected.to_bits(),
+                    "StringToNumber of {input:?}"
+                );
+            }
+        }
+        for text in [
+            JsStr::from_str_lossless("not a number"),
+            JsStr::from_str_lossless("\u{0661}"),
+            JsStr::Utf16(vec![0xD800, 0x0031].into()),
+        ] {
+            assert!(string_to_number(&text).is_nan());
+        }
     }
 
     #[test]
