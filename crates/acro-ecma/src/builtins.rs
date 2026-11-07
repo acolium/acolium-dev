@@ -1778,14 +1778,18 @@ impl Builder<'_> {
         name: &str,
         length: u8,
     ) -> Result<(), Fault> {
-        self.define_with(
+        // Every native function uses the reserved atoms. Re-interning the
+        // literal names hundreds of times during each realm bootstrap builds
+        // temporary UTF-16 strings and performs redundant hash lookups.
+        self.heap.add_property_with(
             function,
-            "length",
+            names::LENGTH,
             Value::number(f64::from(length)),
             ATTR_CONFIGURABLE,
         )?;
         let name = self.string(name)?;
-        self.define_with(function, "name", name, ATTR_CONFIGURABLE)?;
+        self.heap
+            .add_property_with(function, names::NAME, name, ATTR_CONFIGURABLE)?;
         Ok(())
     }
 
@@ -2379,8 +2383,9 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     let thrower = b.native(Native::ThrowTypeError)?;
     // %ThrowTypeError% has a fixed length and name, and it is not extensible.
     let empty = b.string("")?;
-    b.constant(thrower, "length", Value::number(0.0))?;
-    b.constant(thrower, "name", empty)?;
+    b.heap
+        .add_property_with(thrower, names::LENGTH, Value::number(0.0), 0)?;
+    b.heap.add_property_with(thrower, names::NAME, empty, 0)?;
     b.heap.object_mut(thrower)?.non_extensible = true;
     for name in ["caller", "arguments"] {
         let key = b.heap.intern_str(name)?;

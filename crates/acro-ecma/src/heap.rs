@@ -1455,7 +1455,16 @@ impl Heap {
             return Ok(());
         }
         self.allocated = true;
-        let new_cap = needed.max(object.slot_cap * 2).max(4);
+        // Built-in functions start with exactly two own properties (`length`
+        // and `name`). Reserving four slots for every function wastes two
+        // cells across hundreds of instances in each newly created realm.
+        // A later user-defined property still grows this run normally.
+        let minimum = if matches!(object.kind, Kind::Native(_)) {
+            2
+        } else {
+            4
+        };
+        let new_cap = needed.max(object.slot_cap * 2).max(minimum);
         let used = self.used_bytes();
         self.accounted += reserve(&mut self.slots, new_cap as usize, used, self.limit)?;
         let start = self.slots.len();
@@ -2682,6 +2691,27 @@ mod tests {
         shapes.dedup();
         assert_eq!(shapes.len(), variants.len());
         assert_eq!(heap.dicts.len(), 0);
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn native_function_property_runs_start_with_two_slots_and_grow_safely() {
+        let mut heap = Heap::new(1 << 20);
+        let native = heap.alloc_object(Value::NULL, Kind::Native(0)).expect("native");
+        heap.add_property_with(native, names::LENGTH, Value::number(1.0), ATTR_CONFIGURABLE)
+            .expect("length");
+        heap.add_property_with(native, names::NAME, Value::number(2.0), ATTR_CONFIGURABLE)
+            .expect("name");
+        assert_eq!(heap.object(native).expect("native").slot_cap, 2);
+
+        let extra = heap.intern_str("extra").expect("extra atom");
+        heap.add_property_with(native, extra, Value::number(3.0), ATTR_DEFAULT)
+            .expect("grow");
+        let record = heap.object(native).expect("grown native");
+        assert_eq!(record.slot_cap, 4);
+        assert_eq!(heap.get_own(native, names::LENGTH).expect("length"), Some(Value::number(1.0)));
+        assert_eq!(heap.get_own(native, names::NAME).expect("name"), Some(Value::number(2.0)));
+        assert_eq!(heap.get_own(native, extra).expect("extra"), Some(Value::number(3.0)));
         assert_eq!(heap.accounted, heap.recount());
     }
 
