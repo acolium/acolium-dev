@@ -3,7 +3,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
 use std::sync::{Arc, Mutex};
 
-use ab_glyph::{Font, FontArc, FontVec, GlyphId, PxScale, ScaleFont};
+use ab_glyph::{Font, FontArc, FontRef, FontVec, GlyphId, PxScale, ScaleFont};
 use acro_geometry::Size;
 use acro_layout::{LetterSpacingRequest, TextMeasurer};
 use acro_text::{
@@ -517,16 +517,36 @@ impl SystemFont {
             for candidate in self.database.faces() {
                 if (candidate.style == requested_style) != style_matches
                     || primary_face_ids.contains(&candidate.id)
-                    || !fallback_candidate_needs_probe(
-                        cache.tested_face_status.get(&candidate.id).copied(),
-                        text,
-                        cache.tested_face_status.len() >= MAX_FALLBACK_FACE_SCANS,
-                    )
                 {
+                    continue;
+                }
+                let previous_status = cache.tested_face_status.get(&candidate.id).copied();
+                if !fallback_candidate_needs_probe(
+                    previous_status,
+                    text,
+                    cache.tested_face_status.len() >= MAX_FALLBACK_FACE_SCANS,
+                ) {
                     continue;
                 }
                 let database_id = candidate.id;
                 cache.tested_face_status.insert(database_id, FallbackProbe::Done);
+                // Retry a previously rejected face using a borrowed font view: a
+                // negative coverage result need not copy the entire font file.
+                if matches!(previous_status, Some(FallbackProbe::MissingCharacter(_))) {
+                    let coverage = self.database.with_face_data(database_id, |data, index| {
+                        FontRef::try_from_slice_and_index(data, index)
+                            .map(|font| missing_character_for_font(&font, text))
+                    });
+                    match coverage {
+                        Some(Ok(Some(character))) => {
+                            cache.tested_face_status
+                                .insert(database_id, FallbackProbe::MissingCharacter(character));
+                            continue;
+                        }
+                        Some(Ok(None)) => {}
+                        Some(Err(_)) | None => continue,
+                    }
+                }
                 let face_id = FontFaceId::new(
                     FIRST_FALLBACK_FACE_ID.saturating_add(cache.faces.len() as u32),
                 )?;
@@ -801,13 +821,17 @@ fn load_face_by_id(
         .ok_or(FontError::InvalidFontData)
 }
 
+fn missing_character_for_font(font: &impl Font, text: &str) -> Option<char> {
+    text.chars().find(|character| {
+        !matches!(*character, '\u{200c}' | '\u{200d}' | '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}')
+            && !character.is_control()
+            && font.glyph_id(*character).0 == 0
+    })
+}
+
 impl FontFace {
     fn first_unsupported_character(&self, text: &str) -> Option<char> {
-        text.chars().find(|character| {
-            !matches!(*character, '\u{200c}' | '\u{200d}' | '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}')
-                && !character.is_control()
-                && self.raster.glyph_id(*character).0 == 0
-        })
+        missing_character_for_font(&self.raster, text)
     }
 
     fn supports(&self, text: &str) -> bool {
@@ -967,14 +991,31 @@ impl TextMeasurer for SystemFont {
 mod tests {
     use std::sync::Arc;
 
-    use ab_glyph::{Font, PxScale, ScaleFont};
+    use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
     use acro_layout::{LetterSpacingRequest, TextMeasurer};
     use acro_text::{FontFaceId, ShapedGlyph, ShapedText, TextDirection, TextRange};
 
     use super::{
         FallbackProbe, FontData, ShapingCache, SystemFont, fallback_candidate_needs_probe,
-        fallback_cluster_groups, shaping_cache_key,
+        fallback_cluster_groups, missing_character_for_font, shaping_cache_key,
     };
+
+    #[test]
+    fn borrowed_coverage_probe_matches_owned_face_glyph_coverage() {
+        let font = SystemFont::load_default().expect("system font");
+        let face = &font.regular;
+        let matched = font.database.with_face_data(face.database_id, |data, index| {
+            let borrowed = FontRef::try_from_slice_and_index(data, index)
+                .expect("borrowed primary font parses");
+            for sample in ["Acrolium", "Ω", "𐐀", "👩‍💻", "\u{200d}", "\n"] {
+                assert_eq!(
+                    missing_character_for_font(&borrowed, sample),
+                    face.first_unsupported_character(sample)
+                );
+            }
+        });
+        assert!(matched.is_some());
+    }
 
     #[test]
     fn fallback_candidate_negative_coverage_is_text_specific_even_at_scan_cap() {
