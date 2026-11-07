@@ -2353,122 +2353,14 @@ impl Vm {
                     let left = tri!(self.reg(base, reg));
                     if let (Some(a), Some(b)) = (left.as_number(), acc.as_number()) {
                         acc = Value::number(a + b);
-                        code.instrs[pc - 1].set(Instr::AddNumber(reg));
                     } else {
                         save_pc!();
                         acc = tri!(self.add(left, acc));
                     }
                 }
-                Instr::AddNumber(reg) => {
-                    let left = tri!(self.reg(base, reg));
-                    if let (Some(a), Some(b)) = (left.as_number(), acc.as_number()) {
-                        acc = Value::number(a + b);
-                    } else {
-                        // Deopt before observable coercion; never requicken this site.
-                        code.instrs[pc - 1].set(Instr::AddGeneric(reg));
-                        save_pc!();
-                        acc = tri!(self.add(left, acc));
-                    }
-                }
-                Instr::AddGeneric(reg) => {
-                    let left = tri!(self.reg(base, reg));
-                    if let (Some(a), Some(b)) = (left.as_number(), acc.as_number()) {
-                        acc = Value::number(a + b);
-                    } else {
-                        save_pc!();
-                        acc = tri!(self.add(left, acc));
-                    }
-                }
-                Instr::Sub(reg) => {
-                    let left = tri!(self.reg(base, reg));
-                    if let (Some(a), Some(b)) = (left.as_number(), acc.as_number()) {
-                        acc = Value::number(a - b);
-                        code.instrs[pc - 1].set(Instr::SubNumber(reg));
-                    } else {
-                        save_pc!();
-                        acc = tri!(self.numeric_binary(NumericOp::Sub, left, acc));
-                    }
-                }
-                Instr::SubNumber(reg) => {
-                    let left = tri!(self.reg(base, reg));
-                    if let (Some(a), Some(b)) = (left.as_number(), acc.as_number()) {
-                        acc = Value::number(a - b);
-                    } else {
-                        // Deopt before observable coercion; never requicken this site.
-                        code.instrs[pc - 1].set(Instr::SubGeneric(reg));
-                        save_pc!();
-                        acc = tri!(self.numeric_binary(NumericOp::Sub, left, acc));
-                    }
-                }
-                Instr::SubGeneric(reg) => {
-                    let left = tri!(self.reg(base, reg));
-                    if let (Some(a), Some(b)) = (left.as_number(), acc.as_number()) {
-                        acc = Value::number(a - b);
-                    } else {
-                        save_pc!();
-                        acc = tri!(self.numeric_binary(NumericOp::Sub, left, acc));
-                    }
-                }
-                Instr::Mul(reg) => {
-                    let left = tri!(self.reg(base, reg));
-                    if let (Some(a), Some(b)) = (left.as_number(), acc.as_number()) {
-                        acc = Value::number(a * b);
-                        code.instrs[pc - 1].set(Instr::MulNumber(reg));
-                    } else {
-                        save_pc!();
-                        acc = tri!(self.numeric_binary(NumericOp::Mul, left, acc));
-                    }
-                }
-                Instr::MulNumber(reg) => {
-                    let left = tri!(self.reg(base, reg));
-                    if let (Some(a), Some(b)) = (left.as_number(), acc.as_number()) {
-                        acc = Value::number(a * b);
-                    } else {
-                        // Deopt before observable coercion; never requicken this site.
-                        code.instrs[pc - 1].set(Instr::MulGeneric(reg));
-                        save_pc!();
-                        acc = tri!(self.numeric_binary(NumericOp::Mul, left, acc));
-                    }
-                }
-                Instr::MulGeneric(reg) => {
-                    let left = tri!(self.reg(base, reg));
-                    if let (Some(a), Some(b)) = (left.as_number(), acc.as_number()) {
-                        acc = Value::number(a * b);
-                    } else {
-                        save_pc!();
-                        acc = tri!(self.numeric_binary(NumericOp::Mul, left, acc));
-                    }
-                }
-                Instr::Div(reg) => {
-                    let left = tri!(self.reg(base, reg));
-                    if let (Some(a), Some(b)) = (left.as_number(), acc.as_number()) {
-                        acc = Value::number(a / b);
-                        code.instrs[pc - 1].set(Instr::DivNumber(reg));
-                    } else {
-                        save_pc!();
-                        acc = tri!(self.numeric_binary(NumericOp::Div, left, acc));
-                    }
-                }
-                Instr::DivNumber(reg) => {
-                    let left = tri!(self.reg(base, reg));
-                    if let (Some(a), Some(b)) = (left.as_number(), acc.as_number()) {
-                        acc = Value::number(a / b);
-                    } else {
-                        // Deopt before observable coercion; never requicken this site.
-                        code.instrs[pc - 1].set(Instr::DivGeneric(reg));
-                        save_pc!();
-                        acc = tri!(self.numeric_binary(NumericOp::Div, left, acc));
-                    }
-                }
-                Instr::DivGeneric(reg) => {
-                    let left = tri!(self.reg(base, reg));
-                    if let (Some(a), Some(b)) = (left.as_number(), acc.as_number()) {
-                        acc = Value::number(a / b);
-                    } else {
-                        save_pc!();
-                        acc = tri!(self.numeric_binary(NumericOp::Div, left, acc));
-                    }
-                }
+                Instr::Sub(reg) => numeric!(reg, NumericOp::Sub, |a, b| a - b),
+                Instr::Mul(reg) => numeric!(reg, NumericOp::Mul, |a, b| a * b),
+                Instr::Div(reg) => numeric!(reg, NumericOp::Div, |a, b| a / b),
                 Instr::Mod(reg) => {
                     numeric!(reg, NumericOp::Mod, |a, b| crate::ops::remainder(a, b))
                 }
