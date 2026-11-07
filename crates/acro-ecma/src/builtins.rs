@@ -3232,7 +3232,6 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         "MIN_SAFE_INTEGER",
         Value::number(-9_007_199_254_740_991.0),
     )?;
-    b.method(global, "isNaN", Native::IsNaN)?;
     b.method(global, "isFinite", Native::GlobalIsFinite)?;
     b.method(global, "isNaN", Native::GlobalIsNaN)?;
     b.method(global, "encodeURI", Native::GlobalEncodeUri)?;

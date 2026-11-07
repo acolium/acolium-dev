@@ -796,6 +796,19 @@ mod allocation_regressions {
     use std::rc::Rc;
 
     #[test]
+    fn global_is_nan_keeps_coercive_semantics_distinct_from_number_is_nan() {
+        let mut runtime = Runtime::new(Limits::default()).expect("realm");
+        let result = runtime
+            .eval(
+                "typeof isNaN === 'function' && isNaN.name === 'isNaN' && \
+                 isNaN('not a number') && !isNaN('12') && \
+                 !Number.isNaN('not a number') && Number.isNaN(NaN)",
+            )
+            .expect("isNaN global and Number methods");
+        assert_eq!(result, Completion::Bool(true));
+    }
+
+    #[test]
     fn date_constructor_methods_keep_names_and_callable_identity() {
         let mut runtime = Runtime::new(Limits::default()).expect("realm");
         let result = runtime
