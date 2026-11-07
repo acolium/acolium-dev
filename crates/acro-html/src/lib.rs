@@ -5,8 +5,9 @@
 //! Its public boundary already separates source parsing from the DOM so the
 //! tokenizer and WHATWG tree-construction state machine can grow in place.
 
-use acro_dom::{Attribute, Document, DomError, NodeKind};
+use acro_dom::{Attribute, Document, DocumentLimits, DomError, NodeKind};
 use acro_foundation::NodeId;
+use std::borrow::Cow;
 use std::collections::HashSet;
 
 #[cfg(test)]
@@ -74,7 +75,35 @@ impl From<(usize, DomError)> for ParseError {
 
 #[must_use = "parsing creates the document used by later rendering stages"]
 pub fn parse(source: &str) -> Result<Document, ParseError> {
-    Parser::new(source)?.parse()
+    parse_with_limits(source, DocumentLimits::default())
+}
+
+/// Parses HTML using caller-selected logical document limits at or below the defaults.
+#[must_use = "parsing creates the document used by later rendering stages"]
+pub fn parse_with_limits(source: &str, limits: DocumentLimits) -> Result<Document, ParseError> {
+    Parser::new(source, limits)?.parse()
+}
+
+fn normalize_literal_line_endings(input: &str) -> Cow<'_, str> {
+    let Some(first_carriage_return) = input.find('\r') else {
+        return Cow::Borrowed(input);
+    };
+
+    let normalized_capacity = input.len() - input.match_indices("\r\n").count();
+    let mut normalized = String::with_capacity(normalized_capacity);
+    normalized.push_str(&input[..first_carriage_return]);
+    let mut characters = input[first_carriage_return..].chars().peekable();
+    while let Some(character) = characters.next() {
+        if character == '\r' {
+            if characters.peek() == Some(&'\n') {
+                characters.next();
+            }
+            normalized.push('\n');
+        } else {
+            normalized.push(character);
+        }
+    }
+    Cow::Owned(normalized)
 }
 
 struct Parser<'a> {
@@ -92,8 +121,8 @@ struct Parser<'a> {
 }
 
 impl<'a> Parser<'a> {
-    fn new(source: &'a str) -> Result<Self, ParseError> {
-        let mut document = Document::new();
+    fn new(source: &'a str, limits: DocumentLimits) -> Result<Self, ParseError> {
+        let mut document = Document::with_limits(limits).map_err(|error| (0, error))?;
         let root = document.root();
         let html = document
             .create_element("html", Vec::new())
@@ -424,13 +453,14 @@ impl<'a> Parser<'a> {
     }
 
     fn close_table_before_nested_start(&mut self) {
-        if let Some(table_index) = self.open_element_index("table")
-            && self
+        if let Some(table_index) = self.open_element_index("table") {
+            if self
                 .table_descendant_index(table_index, &["td", "th"])
                 .is_none()
-        {
-            self.clear_table_formatting_markers(table_index);
-            self.truncate_open_elements(table_index);
+            {
+                self.clear_table_formatting_markers(table_index);
+                self.truncate_open_elements(table_index);
+            }
         }
     }
 
@@ -810,10 +840,10 @@ impl<'a> Parser<'a> {
         };
         let text_end = closing_start.unwrap_or(self.bytes.len());
         if text_start < text_end {
-            let source_text = &self.source[text_start..text_end];
+            let source_text = normalize_literal_line_endings(&self.source[text_start..text_end]);
             let text = match mode {
-                TextMode::RawText => Box::<str>::from(source_text),
-                TextMode::RcData { .. } => decode_entities(source_text, false),
+                TextMode::RawText => Box::<str>::from(source_text.into_owned()),
+                TextMode::RcData { .. } => decode_normalized_entities(source_text, false),
             };
             if !text.is_empty() {
                 let text = self
@@ -1110,7 +1140,9 @@ impl<'a> Parser<'a> {
                 {
                     self.position += 1;
                 }
-                let value = decode_entities(&self.source[start..self.position], true);
+                let source_value =
+                    normalize_literal_line_endings(&self.source[start..self.position]);
+                let value = decode_normalized_entities(source_value, true);
                 if self.position < self.bytes.len() {
                     self.position += 1;
                 }
@@ -1124,7 +1156,9 @@ impl<'a> Parser<'a> {
                     }
                     self.position += 1;
                 }
-                decode_entities(&self.source[start..self.position], true)
+                let source_value =
+                    normalize_literal_line_endings(&self.source[start..self.position]);
+                decode_normalized_entities(source_value, true)
             }
         };
         Some(Attribute::new(name, value))
@@ -1138,7 +1172,8 @@ impl<'a> Parser<'a> {
         if self.position == start {
             return Ok(());
         }
-        let decoded = decode_entities(&self.source[start..self.position], false);
+        let source_text = normalize_literal_line_endings(&self.source[start..self.position]);
+        let decoded = decode_normalized_entities(source_text, false);
         if decoded.is_empty() {
             return Ok(());
         }
@@ -1401,13 +1436,31 @@ fn is_void_element(name: &str) -> bool {
     )
 }
 
-fn decode_entities(input: &str, in_attribute: bool) -> Box<str> {
-    if !input.as_bytes().contains(&b'&') {
-        return input.into();
-    }
+fn decode_normalized_entities(input: Cow<'_, str>, in_attribute: bool) -> Box<str> {
+    let text = input.as_ref();
+    let Some(first_ampersand) = text.find('&') else {
+        return match input {
+            Cow::Borrowed(input) => input.into(),
+            Cow::Owned(input) => input.into_boxed_str(),
+        };
+    };
 
+    decode_entities_from(text, first_ampersand, in_attribute)
+}
+
+#[cfg(test)]
+fn decode_entities(input: &str, in_attribute: bool) -> Box<str> {
+    let Some(first_ampersand) = input.find('&') else {
+        return input.into();
+    };
+
+    decode_entities_from(input, first_ampersand, in_attribute)
+}
+
+fn decode_entities_from(input: &str, first_ampersand: usize, in_attribute: bool) -> Box<str> {
     let mut decoded = String::with_capacity(input.len());
-    let mut cursor = 0;
+    decoded.push_str(&input[..first_ampersand]);
+    let mut cursor = first_ampersand;
     while let Some(relative_ampersand) = input[cursor..].find('&') {
         let ampersand = cursor + relative_ampersand;
         decoded.push_str(&input[cursor..ampersand]);
@@ -1548,8 +1601,9 @@ mod tests {
 
     use super::{
         FOSTER_PREDECESSOR_SCAN, NAMED_CHARACTER_REFERENCES, decode_entities,
-        is_html_ascii_whitespace, parse,
+        is_html_ascii_whitespace, parse, parse_with_limits,
     };
+    use acro_dom::{DocumentLimits, DomError};
 
     #[test]
     fn html_ascii_whitespace_is_exactly_the_five_html_bytes() {
@@ -1557,6 +1611,57 @@ mod tests {
             let expected = matches!(byte, b'\t' | b'\n' | b'\x0C' | b'\r' | b' ');
             assert_eq!(is_html_ascii_whitespace(byte), expected, "byte {byte:#04x}");
         }
+    }
+
+    #[test]
+    fn parser_enforces_custom_document_limits_with_source_offsets() {
+        let limits = DocumentLimits {
+            max_nodes: 6,
+            max_attributes: 0,
+            max_string_payload_bytes: 15,
+        };
+        let document = parse_with_limits("<p>ab", limits).unwrap();
+        let stats = document.memory_stats();
+        assert_eq!(stats.node_count, 6);
+        assert_eq!(stats.attribute_count, 0);
+        assert_eq!(stats.string_payload_bytes, 15);
+
+        let error = parse_with_limits(
+            "<p>ab",
+            DocumentLimits {
+                max_string_payload_bytes: 14,
+                ..limits
+            },
+        )
+        .unwrap_err();
+        assert_eq!(error.byte_offset, 3);
+        assert_eq!(
+            error.kind,
+            super::ParseErrorKind::Dom(DomError::StringPayloadLimitExceeded)
+        );
+
+        let attribute_limits = DocumentLimits {
+            max_nodes: 6,
+            max_attributes: 1,
+            max_string_payload_bytes: 16,
+        };
+        let document = parse_with_limits("<p x='y'>z", attribute_limits).unwrap();
+        assert_eq!(document.memory_stats().attribute_count, 1);
+        assert_eq!(document.memory_stats().string_payload_bytes, 16);
+
+        let error = parse_with_limits(
+            "<p x='y'>z",
+            DocumentLimits {
+                max_attributes: 0,
+                ..attribute_limits
+            },
+        )
+        .unwrap_err();
+        assert_eq!(error.byte_offset, 0);
+        assert_eq!(
+            error.kind,
+            super::ParseErrorKind::Dom(DomError::AttributeLimitExceeded)
+        );
     }
 
     fn child_element(document: &Document, parent: NodeId, name: &str) -> Option<NodeId> {
@@ -2093,6 +2198,46 @@ mod tests {
                 Some(node) if matches!(node.kind(), NodeKind::Text(text) if &**text == expected)
             ));
         }
+    }
+
+    #[test]
+    fn normalizes_literal_line_endings_before_decoding_text_and_attribute_references() {
+        for (source, expected) in [
+            ("<div>a\r\nb\rc&#13;d</div>", "a\nb\nc\rd"),
+            ("<textarea>\r\nfirst\rsecond</textarea>", "first\nsecond"),
+            ("<script>raw\r\ntext\rsource</script>", "raw\ntext\nsource"),
+        ] {
+            let document = parse(source).unwrap();
+            assert!(
+                document.node_ids().any(|node_id| {
+                    matches!(document.node(node_id).map(|node| node.kind()),
+                    Some(NodeKind::Text(text)) if &**text == expected)
+                }),
+                "missing normalized text {expected:?} from {source:?}"
+            );
+        }
+
+        let document =
+            parse("<div title=\"a\r\nb\rc&#13;d\" data-line=\"x\r\ny\rz\"></div>").unwrap();
+        let element = document
+            .node_ids()
+            .find_map(|node_id| match document.node(node_id)?.kind() {
+                NodeKind::Element(element) if element.tag_name.as_ref() == "div" => Some(element),
+                NodeKind::Document | NodeKind::Text(_) | NodeKind::Element(_) => None,
+            })
+            .expect("div element");
+        let title = element
+            .attributes
+            .iter()
+            .find(|attribute| attribute.name.as_ref() == "title")
+            .expect("title attribute");
+        let data_line = element
+            .attributes
+            .iter()
+            .find(|attribute| attribute.name.as_ref() == "data-line")
+            .expect("data-line attribute");
+        assert_eq!(title.value.as_ref(), "a\nb\nc\rd");
+        assert_eq!(data_line.value.as_ref(), "x\ny\nz");
     }
 
     #[test]

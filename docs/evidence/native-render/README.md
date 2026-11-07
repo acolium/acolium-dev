@@ -1,6 +1,6 @@
 # Native HTML render evidence
 
-The checked-in native evidence was captured locally on macOS 14.7.1, arm64, Apple M1 Pro using WGPU's Metal backend. One renderer produced nine canonical captures at backing scale factor 2; metadata reports CSS viewport sizes in logical pixels.
+The checked-in native evidence was captured locally on macOS 14.7.1, arm64, Apple M1 Pro using WGPU's Metal backend. One renderer produced ten canonical captures at backing scale factor 2; metadata reports CSS viewport sizes in logical pixels.
 
 Reproduce the current baselines with `./scripts/native-render-smoke.sh`. The script writes PPM frames, JSON metadata and PNG previews under `target/native-captures/`, validates decoded pixels/counters, and compares generated RGB pixels with the checked-in PNG baselines. PNG compression bytes are not the visual contract. Ordinary smoke runs must leave tracked evidence unchanged; intentional regeneration uses the explicit update mode and requires semantic review of every changed frame.
 
@@ -8,15 +8,16 @@ Reproduce the current baselines with `./scripts/native-render-smoke.sh`. The scr
 
 | Frame | Logical viewport | Physical capture | Scene generation | Recorded uploaded bytes | Recorded GPU capacity |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| `basic-800x600` | 800×600 | 1600×1200 | 2 | 46,460 | 11,907,184 B |
-| `basic-320x480` | 320×480 | 640×960 | 3 | 19,224 | 6,684,784 B |
-| `basic-1000x600` | 1000×600 | 2000×1200 | 4 | 19,224 | 13,827,184 B |
-| `tall-top-320x480` | 320×480 | 640×960 | 5 | 289,090 | 6,914,160 B |
-| `tall-scrolled-320x480` | 320×480 | 640×960 | 5 | 16 | 6,914,160 B |
-| `lists-400x500` | 400×500 | 800×1000 | 6 | 22,064 | 7,656,560 B |
-| `links-420x520` | 420×520 | 840×1040 | 7 | 33,464 | 7,950,960 B |
-| `images-440x540` | 440×540 | 880×1080 | 8 | 30,540 | 8,262,256 B |
-| `author-css-500x520` | 500×520 | 1000×1040 | 9 | 60,056 | 8,419,952 B |
+| `basic-800x600` | 800×600 | 1600×1200 | 2 | 58,228 | 11,907,344 B |
+| `basic-320x480` | 320×480 | 640×960 | 3 | 29,040 | 6,684,944 B |
+| `basic-1000x600` | 1000×600 | 2000×1200 | 4 | 29,040 | 13,827,344 B |
+| `tall-top-320x480` | 320×480 | 640×960 | 5 | 324,914 | 7,181,008 B |
+| `tall-scrolled-320x480` | 320×480 | 640×960 | 5 | 16 | 7,181,008 B |
+| `lists-400x500` | 400×500 | 800×1000 | 6 | 23,888 | 7,923,408 B |
+| `links-420x520` | 420×520 | 840×1040 | 7 | 35,960 | 8,217,808 B |
+| `images-440x540` | 440×540 | 880×1080 | 8 | 41,100 | 8,529,104 B |
+| `author-css-500x520` | 500×520 | 1000×1040 | 9 | 130,112 | 8,516,576 B |
+| `opacity-groups-121x80` | 121×80 | 242×160 | 27 | 2,880 | 4,821,712 B |
 
 These numbers belong to the recorded run that generated the evidence. They are observations, not benchmark thresholds. Later source changes require a new successful run before the same values or pixels can be claimed for that later head.
 
@@ -40,7 +41,11 @@ Decoded pixel backing and source-name `Arc<str>` payloads are shared across immu
 
 ## CSS/layout evidence boundary
 
-The captured author-CSS frame documents the earlier embedded stylesheet/inline-style subset, inheritance, specificity/source order, display, dimensions/padding/margins and canvas-background propagation. Later CPU-only PR #10 additions include solid borders, definite width percentages, sparse table `colspan`, wrapped inline fragments and active-formatting parser recovery. The native images must not be used as proof of those later additions without a fresh run.
+The captured author-CSS frame documents embedded stylesheet/inline-style behavior, inheritance, specificity/source order, display, dimensions/padding/margins, canvas-background propagation and block overflow clipping. Its current baseline also captures bounded `uppercase full-width`, `lowercase full-width` and `lowercase full-size-kana` text-transform samples; see [CSS text-transform evidence](../css-text-transform.md). Its overflow-hidden fixture adds one draw call as clip transitions split batching; the native pixel comparison and CPU contracts are recorded in [CSS overflow clipping evidence](../css-overflow-clipping.md). Later CPU-only PR #10 additions include solid borders, definite width percentages, sparse table `colspan`, wrapped inline fragments and active-formatting parser recovery. The native images must not be used as proof of those later additions without a fresh run.
+
+The current basic fixture adds two links positioned in a limited single-line row Flexbox layout. Compared with the earlier `basic-800x600` baseline, only that row and the following content change; the visual comparison recorded 9,129 changed pixels out of 1,920,000 (0.4755%) at 1600×1200. The expected row addition moves following text down by 36 CSS pixels. The current native smoke was rerun after that comparison and all ten frames matched their checked-in RGB baselines.
+
+The `opacity-groups-121x80` fixture keeps the zero-opacity red parent, linked blue child and outline ahead of a visible green sibling, then overlaps nested 0.5-opacity groups over that sibling using translucent blue content. Native pixel assertions preserve the hidden-content checks and distinguish single group compositing from applying opacity to each draw. Metadata confirms the hidden link remains in scene hit regions, hidden text is skipped before GPU preparation, the two visible groups require two retained targets, and both group outlines are composited. The capture itself does not exercise activation. `acro-engine::tests::opacity_zero_parent_keeps_descendant_link_pointer_activation` verifies controller-level pointer activation; interactive-demo tests verify synthetic pointer navigation and Enter navigation through the correlated keydown result, including cancellation. Physical native pointer and keyboard activation remain unverified.
 
 ## Runtime/resource accounting
 
@@ -56,7 +61,7 @@ Historical reports under this directory explain intentional transitions such as 
 
 ## Current verification boundary
 
-The checked-in run establishes the nine listed macOS frames, decoded-RGB baselines and renderer invariants **at the commit(s) that produced that evidence**. Separate deterministic tests establish later parser/style/layout/resource/accounting contracts.
+The checked-in run establishes the ten listed macOS frames, decoded-RGB baselines and renderer invariants **at the commit(s) that produced that evidence**. Separate deterministic tests establish later parser/style/layout/resource/accounting contracts.
 
 PR #10 did not obtain fresh current-head native evidence. `/usr/bin/open` returned LaunchServices `NSOSStatusErrorDomain -10822`; a direct example execution then failed to complete the capture loop after a HIServices connection problem and was interrupted. No PR #10 border/inline/percentage/resource/profile pixel result is claimed.
 

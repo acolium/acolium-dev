@@ -7,6 +7,7 @@ repository.workspace = true
 
 [dependencies]
 acro-dom = { path = "../acro-dom" }
+acro-foundation = { path = "../acro-foundation" }
 acro-geometry = { path = "../acro-geometry" }
 acro-html = { path = "../acro-html" }
 acro-image = { path = "../acro-image" }
@@ -18,6 +19,10 @@ acro-style = { path = "../acro-style" }
 acro-interaction = { path = "../acro-interaction" }
 acro-platform = { path = "../acro-platform" }
 acro-scene = { path = "../acro-scene" }
+
+[[bench]]
+name = "display_text_retention"
+harness = false
 
 [lints]
 workspace = true

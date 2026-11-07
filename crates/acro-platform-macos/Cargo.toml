@@ -10,6 +10,9 @@ acro-geometry = { path = "../acro-geometry" }
 acro-platform = { path = "../acro-platform" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+accesskit = "=0.25.2"
+accesskit_winit = { version = "=0.34.1", default-features = false, features = ["rwh_06"] }
+acro-foundation = { path = "../acro-foundation" }
 acro-browser = { path = "../acro-browser" }
 acro-dom = { path = "../acro-dom" }
 acro-interaction = { path = "../acro-interaction" }
@@ -20,7 +23,33 @@ acro-gpu = { path = "../acro-gpu" }
 acro-gpu-wgpu = { path = "../acro-gpu-wgpu" }
 acro-layout = { path = "../acro-layout" }
 acro-scene = { path = "../acro-scene" }
+acro-style = { path = "../acro-style" }
+unicode-segmentation = "1.13.3"
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
+objc2 = { version = "=0.5.3", features = ["relax-sign-encoding"] }
+block2 = "=0.5.1"
+objc2-foundation = { version = "=0.2.2", features = [
+    "NSError",
+    "block2",
+    "NSDate",
+    "NSData",
+    "NSHTTPCookieStorage",
+    "NSOperation",
+    "NSURL",
+    "NSURLCache",
+    "NSURLCredentialStorage",
+    "NSURLRequest",
+    "NSURLResponse",
+    "NSURLSession",
+    "NSRange",
+    "NSString",
+] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+acro-html = { path = "../acro-html" }
+acro-paint = { path = "../acro-paint" }
+acro-text = { path = "../acro-text" }
+acro-script = { path = "../acro-script" }
 
 [lints]
 workspace = true

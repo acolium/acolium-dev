@@ -1,13 +1,16 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::ops::Range;
 use std::sync::{Arc, Mutex};
 
-use ab_glyph::{Font, FontArc, FontVec, PxScale, ScaleFont};
+use ab_glyph::{Font, FontArc, FontRef, FontVec, GlyphId, PxScale, ScaleFont};
 use acro_geometry::Size;
-use acro_layout::TextMeasurer;
-use acro_text::{FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange};
-use harfrust::{Buffer, ClusterLevel, Direction, ShapeOptions, ShaperFont};
+use acro_layout::{LetterSpacingRequest, TextMeasurer};
+use acro_text::{
+    FontFaceId, ShapedGlyph, ShapedRun, ShapedText, TextDirection, TextRange,
+    apply_shaped_letter_spacing,
+};
+use harfrust::{Buffer, ClusterLevel, Direction, Feature, ShapeOptions, ShaperFont, Tag};
 
 const MAX_SHAPING_CACHE_BYTES: usize = 4 * 1024 * 1024;
 const MAX_SHAPING_CACHE_RUNS: usize = 4_096;
@@ -16,6 +19,16 @@ const MAX_FALLBACK_FACES: usize = 8;
 const MAX_FALLBACK_FONT_BYTES: usize = 32 * 1024 * 1024;
 const MAX_FALLBACK_FACE_SCANS: usize = 512;
 const FIRST_FALLBACK_FACE_ID: u32 = 5;
+
+#[derive(Clone, Copy)]
+struct FontShapeRequest {
+    font_size: f32,
+    font_weight: u16,
+    italic: bool,
+    direction: TextDirection,
+    letter_spacing: f32,
+    disable_optional_ligatures: bool,
+}
 
 #[derive(Clone)]
 pub struct SystemFont {
@@ -47,13 +60,23 @@ impl AsRef<[u8]> for FontData {
 #[derive(Default)]
 struct FallbackFontCache {
     faces: Vec<FallbackFontEntry>,
-    tested_face_ids: HashSet<fontdb::ID>,
+    // A failed coverage probe may be retried for text without its missing character.
+    // At most MAX_FALLBACK_FACE_SCANS distinct face IDs are retained here.
+    tested_face_status: HashMap<fontdb::ID, FallbackProbe>,
     retained_bytes: usize,
 }
 
 struct FallbackFontEntry {
     database_id: fontdb::ID,
     face: Option<Arc<FontFace>>,
+}
+
+#[derive(Clone, Copy)]
+enum FallbackProbe {
+    /// The candidate cannot shape text containing this character.
+    MissingCharacter(char),
+    /// The candidate was selected, could not be loaded, or exceeded the retention budget.
+    Done,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -89,6 +112,8 @@ struct ShapingCacheKey {
     font_size: u32,
     font_face: FontFaceId,
     direction: TextDirection,
+    letter_spacing_bits: u32,
+    disable_optional_ligatures: bool,
 }
 
 struct ShapingCacheEntry {
@@ -239,6 +264,38 @@ impl SystemFont {
         }
     }
 
+    pub(super) fn visit_unshaped_glyphs<E>(
+        &self,
+        text: &str,
+        font_size: f32,
+        font_weight: u16,
+        italic: bool,
+        mut visit: impl FnMut(usize, &FontFace, Option<GlyphId>, f32) -> Result<(), E>,
+    ) -> Result<f32, E> {
+        if !font_size.is_finite() || font_size <= 0.0 {
+            return Ok(0.0);
+        }
+        let font = self.font_for(font_weight, italic);
+        let scale = font.raster.as_scaled(PxScale::from(font_size));
+        let mut advance = 0.0;
+        let mut previous = None;
+        for (byte_offset, character) in text.char_indices() {
+            if character == '\t' {
+                previous = None;
+                visit(byte_offset, font, None, advance)?;
+                continue;
+            }
+            let glyph = font.raster.glyph_id(character);
+            if let Some(previous) = previous {
+                advance += scale.kern(previous, glyph);
+            }
+            visit(byte_offset, font, Some(glyph), advance)?;
+            advance += scale.h_advance(glyph);
+            previous = Some(glyph);
+        }
+        Ok(advance)
+    }
+
     pub(super) fn font_by_id(&self, id: FontFaceId) -> Option<Arc<FontFace>> {
         if let Some(face) = [&self.regular, &self.bold, &self.italic, &self.bold_italic]
             .into_iter()
@@ -288,21 +345,21 @@ impl SystemFont {
         fallback.retained_bytes = 0;
     }
 
-    fn shape_text(
-        &self,
-        text: &str,
-        font_size: f32,
-        font_weight: u16,
-        italic: bool,
-        direction: TextDirection,
-    ) -> Option<Arc<ShapedText>> {
-        let font_size = if font_size.is_finite() {
-            font_size.max(0.0)
+    fn shape_text(&self, text: &str, options: FontShapeRequest) -> Option<Arc<ShapedText>> {
+        let font_size = if options.font_size.is_finite() {
+            options.font_size.max(0.0)
         } else {
             0.0
         };
-        let face = self.font_for(font_weight, italic);
-        let key = shaping_cache_key(text, font_size, face.id, direction);
+        let face = self.font_for(options.font_weight, options.italic);
+        let key = shaping_cache_key(
+            text,
+            font_size,
+            face.id,
+            options.direction,
+            options.letter_spacing,
+            options.disable_optional_ligatures,
+        );
         if let Some(shaped) = self
             .shaping_cache
             .lock()
@@ -312,24 +369,32 @@ impl SystemFont {
             return Some(shaped);
         }
 
-        let primary = shape_with_face(face, text, font_size, direction)?;
-        let shaped = if primary
+        let primary = shape_with_face(
+            face,
+            text,
+            font_size,
+            options.direction,
+            options.disable_optional_ligatures,
+        )?;
+        let mut shaped = if primary
             .runs
             .iter()
             .flat_map(|run| &run.glyphs)
             .any(|glyph| glyph.glyph_id == 0)
         {
-            Arc::new(self.shape_with_fallback(
-                text,
-                font_size,
-                font_weight,
-                italic,
-                direction,
-                primary,
-            )?)
+            Arc::new(self.shape_with_fallback(text, options, primary)?)
         } else {
             Arc::new(primary)
         };
+        if options.letter_spacing != 0.0
+            && !apply_shaped_letter_spacing(
+                Arc::make_mut(&mut shaped),
+                text,
+                options.letter_spacing,
+            )
+        {
+            return None;
+        }
         self.shaping_cache
             .lock()
             .expect("font shaping cache mutex poisoned")
@@ -340,38 +405,26 @@ impl SystemFont {
     fn shape_with_fallback(
         &self,
         text: &str,
-        font_size: f32,
-        font_weight: u16,
-        italic: bool,
-        direction: TextDirection,
+        options: FontShapeRequest,
         primary: ShapedText,
     ) -> Option<ShapedText> {
-        let primary_face = Arc::clone(self.primary_font_for(font_weight, italic));
-        let primary_metrics = primary_face.raster.as_scaled(PxScale::from(font_size));
+        let primary_face = Arc::clone(self.primary_font_for(options.font_weight, options.italic));
+        let primary_metrics = primary_face
+            .raster
+            .as_scaled(PxScale::from(options.font_size));
         let primary_ascent = primary_metrics.ascent();
         let primary_descent = primary_metrics.descent().abs();
-        let glyphs = &primary.runs.first()?.glyphs;
-        let mut starts = glyphs
-            .iter()
-            .map(|glyph| glyph.cluster.start)
-            .collect::<Vec<_>>();
-        starts.sort_unstable();
-        starts.dedup();
+        let mut primary = primary;
+        let glyphs = &mut primary.runs.first_mut()?.glyphs;
         let mut segments: Vec<(Arc<FontFace>, Range<usize>)> = Vec::new();
 
-        for (index, start) in starts.iter().copied().enumerate() {
-            let end = starts
-                .get(index + 1)
-                .copied()
-                .unwrap_or_else(|| u32::try_from(text.len()).unwrap_or(u32::MAX));
-            let start = usize::try_from(start).ok()?;
-            let end = usize::try_from(end).ok()?.min(text.len());
+        let source_len = u32::try_from(text.len()).unwrap_or(u32::MAX);
+        for (source_start, source_end, is_missing) in fallback_cluster_groups(glyphs, source_len) {
+            let start = usize::try_from(source_start).ok()?;
+            let end = usize::try_from(source_end).ok()?.min(text.len());
             let cluster = text.get(start..end)?;
-            let is_missing = glyphs
-                .iter()
-                .any(|glyph| glyph.cluster.start == start as u32 && glyph.glyph_id == 0);
             let face = if is_missing {
-                self.fallback_font_for(cluster, italic)
+                self.fallback_font_for(cluster, options.italic)
                     .unwrap_or_else(|| Arc::clone(&primary_face))
             } else {
                 Arc::clone(&primary_face)
@@ -386,7 +439,7 @@ impl SystemFont {
             }
         }
 
-        if direction == TextDirection::RightToLeft {
+        if options.direction == TextDirection::RightToLeft {
             segments.reverse();
         }
 
@@ -396,18 +449,23 @@ impl SystemFont {
         let mut ascent: f32 = 0.0;
         let mut descent: f32 = 0.0;
         for (face, range) in segments {
-            let mut shaped =
-                shape_with_face(&face, text.get(range.clone())?, font_size, direction)?;
+            let shaped = shape_with_face(
+                &face,
+                text.get(range.clone())?,
+                options.font_size,
+                options.direction,
+                options.disable_optional_ligatures,
+            )?;
             advance += shaped.advance;
             line_height = line_height.max(shaped.line_height);
             ascent = ascent.max(shaped.ascent);
             descent = descent.max(shaped.descent);
-            for run in &mut shaped.runs {
+            for mut run in shaped.runs {
                 run.source_range.start = run.source_range.start.saturating_add(range.start as u32);
                 for glyph in &mut run.glyphs {
                     glyph.cluster.start = glyph.cluster.start.saturating_add(range.start as u32);
                 }
-                runs.push(run.clone());
+                runs.push(run);
             }
         }
         Some(ShapedText {
@@ -440,9 +498,7 @@ impl SystemFont {
                 return Some(face);
             }
         }
-        if cache.faces.len() >= MAX_FALLBACK_FACES
-            || cache.tested_face_ids.len() >= MAX_FALLBACK_FACE_SCANS
-        {
+        if cache.faces.len() >= MAX_FALLBACK_FACES {
             return None;
         }
 
@@ -461,22 +517,45 @@ impl SystemFont {
             for candidate in self.database.faces() {
                 if (candidate.style == requested_style) != style_matches
                     || primary_face_ids.contains(&candidate.id)
-                    || cache.tested_face_ids.contains(&candidate.id)
                 {
                     continue;
                 }
-                if cache.tested_face_ids.len() >= MAX_FALLBACK_FACE_SCANS {
-                    return None;
+                let previous_status = cache.tested_face_status.get(&candidate.id).copied();
+                if !fallback_candidate_needs_probe(
+                    previous_status,
+                    text,
+                    cache.tested_face_status.len() >= MAX_FALLBACK_FACE_SCANS,
+                ) {
+                    continue;
                 }
                 let database_id = candidate.id;
-                cache.tested_face_ids.insert(database_id);
+                cache.tested_face_status.insert(database_id, FallbackProbe::Done);
+                // Retry a previously rejected face using a borrowed font view: a
+                // negative coverage result need not copy the entire font file.
+                if matches!(previous_status, Some(FallbackProbe::MissingCharacter(_))) {
+                    let coverage = self.database.with_face_data(database_id, |data, index| {
+                        FontRef::try_from_slice_and_index(data, index)
+                            .map(|font| missing_character_for_font(&font, text))
+                    });
+                    match coverage {
+                        Some(Ok(Some(character))) => {
+                            cache.tested_face_status
+                                .insert(database_id, FallbackProbe::MissingCharacter(character));
+                            continue;
+                        }
+                        Some(Ok(None)) => {}
+                        Some(Err(_)) | None => continue,
+                    }
+                }
                 let face_id = FontFaceId::new(
                     FIRST_FALLBACK_FACE_ID.saturating_add(cache.faces.len() as u32),
                 )?;
                 let Ok(face) = load_face_by_id(&self.database, database_id, face_id) else {
                     continue;
                 };
-                if !face.supports(text) {
+                if let Some(character) = face.first_unsupported_character(text) {
+                    cache.tested_face_status
+                        .insert(database_id, FallbackProbe::MissingCharacter(character));
                     continue;
                 }
                 let retained_bytes = face.raster.font_data().len();
@@ -525,11 +604,55 @@ impl SystemFont {
     }
 }
 
+/// A negative font-coverage result excludes only texts containing its absent character.
+/// Completed or invalid candidates are not re-probed, while a distinct-ID cap still applies
+/// to candidates never tested before.
+fn fallback_candidate_needs_probe(
+    status: Option<FallbackProbe>,
+    text: &str,
+    distinct_limit_reached: bool,
+) -> bool {
+    match status {
+        Some(FallbackProbe::MissingCharacter(character)) => !text.contains(character),
+        Some(FallbackProbe::Done) => false,
+        None => !distinct_limit_reached,
+    }
+}
+
+/// Groups the expendable primary glyphs by source cluster with no heap scratch.
+///
+/// The primary glyph order is not used after fallback begins: each resulting segment is
+/// shaped anew. Sorting that owned buffer avoids scanning all glyphs for every cluster.
+fn fallback_cluster_groups(
+    glyphs: &mut [ShapedGlyph],
+    source_len: u32,
+) -> impl Iterator<Item = (u32, u32, bool)> + '_ {
+    glyphs.sort_unstable_by_key(|glyph| glyph.cluster.start);
+    let mut remaining: &[ShapedGlyph] = glyphs;
+    std::iter::from_fn(move || {
+        let start = remaining.first()?.cluster.start;
+        let mut group_end = 0;
+        let mut missing = false;
+        while let Some(glyph) = remaining.get(group_end) {
+            if glyph.cluster.start != start {
+                break;
+            }
+            missing |= glyph.glyph_id == 0;
+            group_end += 1;
+        }
+        remaining = &remaining[group_end..];
+        let end = remaining.first().map_or(source_len, |glyph| glyph.cluster.start);
+        Some((start, end, missing))
+    })
+}
+
 fn shaping_cache_key(
     text: &str,
     font_size: f32,
     font_face: FontFaceId,
     direction: TextDirection,
+    letter_spacing: f32,
+    disable_optional_ligatures: bool,
 ) -> ShapingCacheKey {
     let mut hasher = DefaultHasher::new();
     text.hash(&mut hasher);
@@ -538,6 +661,8 @@ fn shaping_cache_key(
         font_size: font_size.to_bits(),
         font_face,
         direction,
+        letter_spacing_bits: letter_spacing.to_bits(),
+        disable_optional_ligatures,
     }
 }
 
@@ -546,6 +671,7 @@ fn shape_with_face(
     text: &str,
     font_size: f32,
     direction: TextDirection,
+    disable_optional_ligatures: bool,
 ) -> Option<ShapedText> {
     if font_size <= 0.0 || text.len() > u32::MAX as usize {
         return None;
@@ -569,7 +695,22 @@ fn shape_with_face(
         return None;
     }
     let shaper_font = ShaperFont::new(&font);
-    harfrust::shape(&shaper_font, &mut buffer, ShapeOptions::new()).ok()?;
+    if disable_optional_ligatures {
+        let features = [
+            Feature::new(Tag::new(b"liga"), 0, ..),
+            Feature::new(Tag::new(b"clig"), 0, ..),
+            Feature::new(Tag::new(b"dlig"), 0, ..),
+            Feature::new(Tag::new(b"hlig"), 0, ..),
+        ];
+        harfrust::shape(
+            &shaper_font,
+            &mut buffer,
+            ShapeOptions::new().features(&features),
+        )
+        .ok()?;
+    } else {
+        harfrust::shape(&shaper_font, &mut buffer, ShapeOptions::new()).ok()?;
+    }
     if !buffer.allocation_successful() {
         return None;
     }
@@ -609,7 +750,6 @@ fn shape_with_face(
                     len: cluster_end.saturating_sub(cluster_start),
                 },
                 x_advance,
-                y_advance: position.y_advance as f32 * scale,
                 x_offset: position.x_offset as f32 * scale,
                 y_offset: position.y_offset as f32 * scale,
             }
@@ -681,13 +821,21 @@ fn load_face_by_id(
         .ok_or(FontError::InvalidFontData)
 }
 
+fn missing_character_for_font(font: &impl Font, text: &str) -> Option<char> {
+    text.chars().find(|character| {
+        !matches!(*character, '\u{200c}' | '\u{200d}' | '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}')
+            && !character.is_control()
+            && font.glyph_id(*character).0 == 0
+    })
+}
+
 impl FontFace {
+    fn first_unsupported_character(&self, text: &str) -> Option<char> {
+        missing_character_for_font(&self.raster, text)
+    }
+
     fn supports(&self, text: &str) -> bool {
-        text.chars().all(|character| {
-            matches!(character, '\u{200c}' | '\u{200d}' | '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}')
-                || character.is_control()
-                || self.raster.glyph_id(character).0 != 0
-        })
+        self.first_unsupported_character(text).is_none()
     }
 }
 
@@ -704,16 +852,56 @@ impl TextMeasurer for SystemFont {
         italic: bool,
         direction: TextDirection,
     ) -> Option<Arc<ShapedText>> {
-        self.shape_text(text, font_size, font_weight, italic, direction)
+        self.shape_text(
+            text,
+            FontShapeRequest {
+                font_size,
+                font_weight,
+                italic,
+                direction,
+                letter_spacing: 0.0,
+                disable_optional_ligatures: false,
+            },
+        )
+    }
+
+    fn shape_styled_for_letter_spacing(
+        &self,
+        text: &str,
+        font_size: f32,
+        font_weight: u16,
+        italic: bool,
+        direction: TextDirection,
+        letter_spacing: LetterSpacingRequest,
+    ) -> Option<Arc<ShapedText>> {
+        self.shape_text(
+            text,
+            FontShapeRequest {
+                font_size,
+                font_weight,
+                italic,
+                direction,
+                letter_spacing: if letter_spacing.apply_to_glyphs {
+                    letter_spacing.value
+                } else {
+                    0.0
+                },
+                disable_optional_ligatures: letter_spacing.value != 0.0,
+            },
+        )
     }
 
     fn measure_styled(&self, text: &str, font_size: f32, font_weight: u16, italic: bool) -> Size {
         if let Some(shaped) = self.shape_text(
             text,
-            font_size,
-            font_weight,
-            italic,
-            TextDirection::LeftToRight,
+            FontShapeRequest {
+                font_size,
+                font_weight,
+                italic,
+                direction: TextDirection::LeftToRight,
+                letter_spacing: 0.0,
+                disable_optional_ligatures: false,
+            },
         ) {
             return Size::new(shaped.advance, shaped.line_height);
         }
@@ -740,17 +928,156 @@ impl TextMeasurer for SystemFont {
             (scaled.ascent() - scaled.descent() + scaled.line_gap()).max(size),
         )
     }
+
+    fn measure_unshaped_styled(
+        &self,
+        text: &str,
+        font_size: f32,
+        font_weight: u16,
+        italic: bool,
+    ) -> Size {
+        if !font_size.is_finite() || font_size <= 0.0 {
+            return Size::new(0.0, 0.0);
+        }
+        let face = self.font_for(font_weight, italic);
+        let scale = face.raster.as_scaled(PxScale::from(font_size));
+        let advance = self
+            .visit_unshaped_glyphs(text, font_size, font_weight, italic, |_, _, _, _| {
+                Ok::<(), std::convert::Infallible>(())
+            })
+            .unwrap_or_else(|never| match never {});
+        Size::new(
+            advance.max(0.0),
+            (scale.ascent() - scale.descent() + scale.line_gap()).max(font_size),
+        )
+    }
+
+    fn measure_unshaped_caret_advance(
+        &self,
+        text: &str,
+        byte_offset: usize,
+        font_size: f32,
+        font_weight: u16,
+        italic: bool,
+    ) -> f32 {
+        if !text.is_char_boundary(byte_offset) {
+            return 0.0;
+        }
+        if byte_offset == text.len() {
+            return self
+                .measure_unshaped_styled(text, font_size, font_weight, italic)
+                .width;
+        }
+
+        let mut caret_advance = None;
+        let result = self.visit_unshaped_glyphs(
+            text,
+            font_size,
+            font_weight,
+            italic,
+            |source_offset, _, _, advance| {
+                if source_offset == byte_offset {
+                    caret_advance = Some(advance);
+                }
+                Ok::<(), std::convert::Infallible>(())
+            },
+        );
+        result.unwrap_or_else(|never| match never {});
+        caret_advance.unwrap_or(0.0)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
 
-    use ab_glyph::{Font, PxScale, ScaleFont};
-    use acro_layout::TextMeasurer;
-    use acro_text::{FontFaceId, ShapedText, TextDirection};
+    use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
+    use acro_layout::{LetterSpacingRequest, TextMeasurer};
+    use acro_text::{FontFaceId, ShapedGlyph, ShapedText, TextDirection, TextRange};
 
-    use super::{FontData, ShapingCache, SystemFont, shaping_cache_key};
+    use super::{
+        FallbackProbe, FontData, ShapingCache, SystemFont, fallback_candidate_needs_probe,
+        fallback_cluster_groups, missing_character_for_font, shaping_cache_key,
+    };
+
+    #[test]
+    fn borrowed_coverage_probe_matches_owned_face_glyph_coverage() {
+        let font = SystemFont::load_default().expect("system font");
+        let face = &font.regular;
+        let matched = font.database.with_face_data(face.database_id, |data, index| {
+            let borrowed = FontRef::try_from_slice_and_index(data, index)
+                .expect("borrowed primary font parses");
+            for sample in ["Acrolium", "Ω", "𐐀", "👩‍💻", "\u{200d}", "\n"] {
+                assert_eq!(
+                    missing_character_for_font(&borrowed, sample),
+                    face.first_unsupported_character(sample)
+                );
+            }
+        });
+        assert!(matched.is_some());
+    }
+
+    #[test]
+    fn fallback_candidate_negative_coverage_is_text_specific_even_at_scan_cap() {
+        assert!(fallback_candidate_needs_probe(None, "β", false));
+        assert!(!fallback_candidate_needs_probe(None, "β", true));
+        let failed_on_beta = Some(FallbackProbe::MissingCharacter('β'));
+        assert!(!fallback_candidate_needs_probe(failed_on_beta, "β", false));
+        assert!(!fallback_candidate_needs_probe(failed_on_beta, "αβ", true));
+        assert!(fallback_candidate_needs_probe(failed_on_beta, "α", true));
+        assert!(!fallback_candidate_needs_probe(
+            Some(FallbackProbe::Done),
+            "α",
+            false
+        ));
+    }
+
+    #[test]
+    fn fallback_clusters_group_missing_glyphs_without_duplicate_or_order_assumptions() {
+        let glyph = |start: u32, missing: bool| ShapedGlyph {
+            glyph_id: if missing { 0 } else { 7 },
+            cluster: TextRange { start, len: 1 },
+            x_advance: 1.0,
+            x_offset: 0.0,
+            y_offset: 0.0,
+        };
+
+        for count in [0_usize, 1, 2, 3, 8, 31, 128] {
+            let mut glyphs = (0..count)
+                .map(|index| glyph(((index * 37 + 11) % 41 * 3) as u32, index % 5 == 2))
+                .collect::<Vec<_>>();
+            let mut starts = glyphs
+                .iter()
+                .map(|glyph| glyph.cluster.start)
+                .collect::<Vec<_>>();
+            starts.sort_unstable();
+            starts.dedup();
+            let reference = starts
+                .iter()
+                .copied()
+                .enumerate()
+                .map(|(index, start)| {
+                    let end = starts.get(index + 1).copied().unwrap_or(128);
+                    let missing = glyphs
+                        .iter()
+                        .any(|glyph| glyph.cluster.start == start && glyph.glyph_id == 0);
+                    (start, end, missing)
+                })
+                .collect::<Vec<_>>();
+
+            let grouped = fallback_cluster_groups(&mut glyphs, 128).collect::<Vec<_>>();
+            assert_eq!(grouped, reference);
+            assert!(glyphs.windows(2).all(|pair| {
+                pair[0].cluster.start <= pair[1].cluster.start
+            }));
+        }
+
+        let mut glyphs = [glyph(9, false), glyph(2, false), glyph(2, true), glyph(2, false)];
+        assert_eq!(
+            fallback_cluster_groups(&mut glyphs, 16).collect::<Vec<_>>(),
+            [(2, 9, true), (9, 16, false)]
+        );
+    }
 
     #[test]
     fn shaping_cache_evicts_zero_payload_runs_consistently() {
@@ -760,6 +1087,8 @@ mod tests {
             16.0,
             FontFaceId::new(1).unwrap(),
             TextDirection::LeftToRight,
+            0.0,
+            false,
         );
         cache.insert(
             key,
@@ -856,6 +1185,120 @@ mod tests {
                     .iter()
                     .all(|glyph| glyph.cluster.start + glyph.cluster.len <= "👩‍💻".len() as u32)
         }));
+    }
+
+    #[test]
+    fn letter_spacing_disables_optional_ligatures_and_uses_a_distinct_cache_entry() {
+        let font = SystemFont::load_default().expect("system sans-serif font");
+        let ordinary = font
+            .shape_styled("fi", 16.0, 400, false, TextDirection::LeftToRight)
+            .unwrap();
+        let without_optional_ligatures = font
+            .shape_styled_for_letter_spacing(
+                "fi",
+                16.0,
+                400,
+                false,
+                TextDirection::LeftToRight,
+                LetterSpacingRequest {
+                    value: 2.0,
+                    apply_to_glyphs: false,
+                },
+            )
+            .unwrap();
+        let tracked = font
+            .shape_styled_for_letter_spacing(
+                "fi",
+                16.0,
+                400,
+                false,
+                TextDirection::LeftToRight,
+                LetterSpacingRequest {
+                    value: 2.0,
+                    apply_to_glyphs: true,
+                },
+            )
+            .unwrap();
+        let group_count = |shaped: &ShapedText| {
+            shaped
+                .runs
+                .iter()
+                .map(|run| {
+                    run.glyphs
+                        .iter()
+                        .map(|glyph| glyph.cluster)
+                        .collect::<Vec<_>>()
+                        .windows(2)
+                        .filter(|pair| pair[0] != pair[1])
+                        .count()
+                        + usize::from(!run.glyphs.is_empty())
+                })
+                .sum::<usize>()
+        };
+        let groups = group_count(&without_optional_ligatures);
+
+        assert!(groups >= 2);
+        assert!(groups >= group_count(&ordinary));
+        assert_eq!(group_count(&tracked), groups);
+        assert_eq!(tracked.advance, without_optional_ligatures.advance + 2.0);
+        assert_eq!(font.shaping_cache_stats().cached_run_count, 3);
+
+        font.shape_styled_for_letter_spacing(
+            "fi",
+            16.0,
+            400,
+            false,
+            TextDirection::LeftToRight,
+            LetterSpacingRequest {
+                value: 2.0,
+                apply_to_glyphs: true,
+            },
+        )
+        .unwrap();
+        assert!(font.shaping_cache_stats().hit_count > 0);
+    }
+
+    #[test]
+    fn unshaped_measurement_uses_the_renderer_glyph_positions() {
+        let font = SystemFont::load_default().expect("system sans-serif font");
+        let text = "To\tfi";
+        let mut positions = Vec::new();
+        let renderer_advance = font
+            .visit_unshaped_glyphs(text, 16.0, 400, false, |offset, _, glyph, advance| {
+                positions.push((offset, glyph, advance));
+                Ok::<(), std::convert::Infallible>(())
+            })
+            .unwrap();
+        let measured_advance = font.measure_unshaped_styled(text, 16.0, 400, false).width;
+
+        assert_eq!(positions.len(), 5);
+        assert_eq!(measured_advance, renderer_advance);
+        let o_position = positions
+            .iter()
+            .find(|(offset, glyph, _)| *offset == 1 && glyph.is_some())
+            .expect("the second glyph has a cursor position")
+            .2;
+        let tab_position = positions
+            .iter()
+            .find(|(offset, glyph, _)| *offset == 2 && glyph.is_none())
+            .expect("the tab boundary has a cursor position")
+            .2;
+        assert_eq!(
+            font.measure_unshaped_caret_advance(text, 1, 16.0, 400, false),
+            o_position
+        );
+        assert_eq!(
+            font.measure_unshaped_caret_advance(text, 2, 16.0, 400, false),
+            tab_position
+        );
+        assert_eq!(
+            font.measure_unshaped_caret_advance(text, text.len(), 16.0, 400, false),
+            renderer_advance
+        );
+        assert_eq!(
+            font.measure_unshaped_caret_advance("Té", 2, 16.0, 400, false),
+            0.0
+        );
     }
 
     #[test]

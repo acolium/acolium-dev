@@ -1,0 +1,24 @@
+<!doctype html>
+<html>
+<head>
+<style>
+html:nth-child(1) { background-color: yellow; }
+#items > .item:nth-child(odd) { color: green; }
+#items > .item:nth-child(-n + 2) { font-weight: 700; }
+#groups > .group:nth-child(even) > .target:nth-child(3n - 2) { background-color: blue; }
+</style>
+</head>
+<body>
+<ul id="items">
+<li id="one" class="item">First item</li>
+<!-- Non-element nodes do not affect nth-child positions. -->
+<li id="two" class="item">Second item</li>
+<li id="three" class="item">Third item</li>
+<li id="four" class="item">Fourth item</li>
+</ul>
+<div id="groups">
+<section class="group"><span id="group-one-first" class="target">One first</span><span class="target">One second</span><span class="target">One third</span><span class="target">One fourth</span></section>
+<section class="group"><span id="group-two-first" class="target">Two first</span><span id="group-two-second" class="target">Two second</span><span class="target">Two third</span><span id="group-two-fourth" class="target">Two fourth</span></section>
+</div>
+</body>
+</html>

@@ -9017,6 +9017,7 @@ static JSValue js_bytecode_autoinit(JSContext *ctx, JSObject *p, JSAtom atom,
                 JS_NewCFunctionMagic(ctx, js_object_defineProperty,
                                      "Object.defineProperty", 3,
                                      JS_CFUNC_generic_magic, 0),
+                JS_NewCFunction(ctx, js_call_function, "call", 2),
                 JS_AtomToValue(ctx, JS_ATOM_Symbol_iterator),
             };
             return js_bytecode_eval(ctx, qjsc_builtin_array_fromasync,

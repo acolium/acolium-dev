@@ -1,0 +1,27 @@
+<style>
+  .target { color: blue; }
+  .marker ~ .target { color: red; }
+  section .marker ~ .target { font-weight: bold; }
+  .adjacent-target { background-color: blue; }
+  .adjacent-marker + .adjacent-prefix ~ .adjacent-target { background-color: green; }
+</style>
+<div>
+  <span class="marker"></span>
+  <!-- Non-element nodes do not interrupt sibling matching. -->
+  <span id="rendered" class="target">Matched sibling</span>
+  <span id="continued" class="target">Later sibling</span>
+  <section>
+    <span class="marker"></span>
+    <span id="ancestor-prefix" class="target">Ancestor prefix</span>
+  </section>
+  <div><span id="self-prefix" class="marker target">Self is not prior</span></div>
+  <div><span id="different-parent" class="target">Different parent</span></div>
+  <div>
+    <span id="before-prefix" class="adjacent-target">Before prefix</span>
+  </div>
+  <div>
+    <span class="adjacent-marker"></span> text
+    <span class="adjacent-prefix"></span>
+    <span id="after-prefix" class="adjacent-target">After prefix</span>
+  </div>
+</div>

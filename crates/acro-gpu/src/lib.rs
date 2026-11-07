@@ -2,8 +2,7 @@
 //! Backend-neutral GPU renderer contract.
 
 use acro_geometry::{Point, Size};
-use acro_platform::PhysicalSize;
-use acro_platform::SurfaceMetrics;
+use acro_platform::{MAX_PAGE_ZOOM, MIN_PAGE_ZOOM, PhysicalSize, SurfaceMetrics};
 use acro_scene::{Scene, SceneGeneration};
 use acro_style::Color;
 
@@ -20,8 +19,12 @@ pub struct FrameDescriptor {
     pub logical_viewport: Size,
     pub physical_size: PhysicalSize,
     pub scale_factor: f32,
+    /// Page-wide presentation scale, separate from the platform backing scale.
+    pub page_zoom: f32,
     /// Document scroll offset in logical pixels. Positive values reveal lower/right content.
     pub scroll_offset: Point,
+    /// Viewport-space origin where document coordinates are placed.
+    pub document_origin: Point,
     pub clear_color: Color,
     pub scene_generation: u64,
     pub scissor: ScissorRect,
@@ -35,7 +38,9 @@ impl FrameDescriptor {
             logical_viewport: surface.logical_viewport(),
             physical_size,
             scale_factor: surface.normalized_scale_factor(),
+            page_zoom: 1.0,
             scroll_offset: Point::default(),
+            document_origin: Point::default(),
             clear_color: scene.canvas_background(),
             scene_generation: generation_as_u64(scene.generation()),
             scissor: ScissorRect {
@@ -44,6 +49,16 @@ impl FrameDescriptor {
                 width: physical_size.width,
                 height: physical_size.height,
             },
+        }
+    }
+
+    /// Returns a finite, bounded page scale for renderer transforms and glyph rasterization.
+    #[must_use]
+    pub fn normalized_page_zoom(self) -> f32 {
+        if self.page_zoom.is_finite() {
+            self.page_zoom.clamp(MIN_PAGE_ZOOM, MAX_PAGE_ZOOM)
+        } else {
+            1.0
         }
     }
 }
@@ -168,6 +183,7 @@ mod tests {
             }
         );
         assert_eq!(frame.scale_factor, 2.0);
+        assert_eq!(frame.normalized_page_zoom(), 1.0);
         assert_eq!(frame.scroll_offset, Point::default());
         assert_eq!(frame.clear_color, Color::rgb(12, 34, 56));
         assert_eq!(frame.scene_generation, generation.get());
@@ -179,6 +195,43 @@ mod tests {
                 width: 1280,
                 height: 960,
             }
+        );
+    }
+
+    #[test]
+    fn frame_descriptor_bounds_page_zoom_and_rejects_non_finite_values() {
+        let scene = Scene::default();
+        let frame = FrameDescriptor::for_scene(
+            SurfaceMetrics {
+                logical_size: Size::new(10.0, 10.0),
+                scale_factor: 1.0,
+            },
+            &scene,
+        );
+
+        assert_eq!(
+            FrameDescriptor {
+                page_zoom: 0.1,
+                ..frame
+            }
+            .normalized_page_zoom(),
+            0.25
+        );
+        assert_eq!(
+            FrameDescriptor {
+                page_zoom: 9.0,
+                ..frame
+            }
+            .normalized_page_zoom(),
+            5.0
+        );
+        assert_eq!(
+            FrameDescriptor {
+                page_zoom: f32::NAN,
+                ..frame
+            }
+            .normalized_page_zoom(),
+            1.0
         );
     }
 

@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 //! Platform-neutral application/window/event contracts.
 
+use acro_foundation::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8, MAX_TEXT_INPUT_COMMIT_BYTES};
 use acro_geometry::{Point, Size};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -20,6 +21,10 @@ impl WindowId {
 
 pub const MAX_PHYSICAL_SURFACE_DIMENSION: u32 = 32_768;
 pub const MAX_PHYSICAL_SURFACE_PIXELS: u64 = 64 * 1024 * 1024;
+pub const MAX_PLATFORM_TEXT_COMMIT_BYTES: usize = MAX_TEXT_INPUT_COMMIT_BYTES;
+pub const MIN_PAGE_ZOOM: f32 = 0.25;
+pub const MAX_PAGE_ZOOM: f32 = 5.0;
+pub const DEFAULT_PAGE_ZOOM: f32 = 1.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PhysicalSize {
@@ -131,8 +136,14 @@ pub enum PointerButton {
 pub enum KeyboardKey {
     Tab,
     Enter,
+    Backspace,
+    Delete,
+    Space,
     Escape,
     Copy,
+    Paste,
+    SelectAll,
+    FocusAddress,
     Back,
     Forward,
     Reload,
@@ -142,6 +153,11 @@ pub enum KeyboardKey {
     ArrowDown,
     Home,
     End,
+    PageUp,
+    PageDown,
+    ZoomIn,
+    ZoomOut,
+    ZoomReset,
     #[default]
     Other,
 }
@@ -150,7 +166,40 @@ pub enum KeyboardKey {
 pub enum CursorStyle {
     #[default]
     Default,
+    None,
+    ContextMenu,
+    Help,
     Link,
+    Progress,
+    Wait,
+    Cell,
+    Crosshair,
+    Text,
+    VerticalText,
+    Alias,
+    Copy,
+    Move,
+    NoDrop,
+    NotAllowed,
+    Grab,
+    Grabbing,
+    EResize,
+    NResize,
+    NeResize,
+    NwResize,
+    SResize,
+    SeResize,
+    SwResize,
+    WResize,
+    EwResize,
+    NsResize,
+    NeswResize,
+    NwseResize,
+    ColResize,
+    RowResize,
+    AllScroll,
+    ZoomIn,
+    ZoomOut,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -174,6 +223,7 @@ pub enum PlatformEvent {
         button: PointerButton,
         position: Point,
         shift: bool,
+        alt: bool,
     },
     PointerUp {
         window: WindowId,
@@ -192,10 +242,54 @@ pub enum PlatformEvent {
         key: KeyboardKey,
         shift: bool,
     },
+    KeyUp {
+        window: WindowId,
+        key: KeyboardKey,
+        shift: bool,
+    },
+    /// One UTF-8 chunk from a bounded OS committed-text event.
+    ///
+    /// Every chunk in one commit carries the same ID, unique among commits submitted to a page
+    /// worker, so concurrent producers cannot combine separate text commits.
+    TextInput {
+        window: WindowId,
+        text: InlineUtf8<INLINE_TEXT_INPUT_CAPACITY_BYTES>,
+        commit_id: u64,
+        chunk_index: u8,
+        chunk_count: u8,
+    },
+    /// One UTF-8 chunk from a bounded, user-requested plain-text clipboard paste.
+    PasteText {
+        window: WindowId,
+        text: InlineUtf8<INLINE_TEXT_INPUT_CAPACITY_BYTES>,
+        /// Identifies one logical paste across its chunks.
+        commit_id: u64,
+        chunk_index: u8,
+        chunk_count: u8,
+    },
+    /// A user-requested paste with no accepted plain-text payload.
+    Paste {
+        window: WindowId,
+    },
     /// Scroll distance in logical pixels. Positive values reveal content farther right/down.
     Scroll {
         window: WindowId,
         delta: Point,
+    },
+    /// Multiplicative page zoom input. `factor` is positive and `anchor` is in logical viewport
+    /// coordinates; consumers apply their configured bounds and anchor policy.
+    PageZoom {
+        window: WindowId,
+        factor: f32,
+        anchor: Point,
+    },
+    /// Additive page zoom change, used by pinch APIs whose gesture delta is defined additively.
+    /// `anchor` is in logical viewport coordinates; consumers apply their configured bounds and
+    /// anchor policy.
+    PageZoomDelta {
+        window: WindowId,
+        delta: f32,
+        anchor: Point,
     },
 }
 
@@ -218,11 +312,54 @@ pub trait PlatformApplication {
 
 #[cfg(test)]
 mod tests {
+    use acro_foundation::{INLINE_TEXT_INPUT_CAPACITY_BYTES, InlineUtf8};
     use acro_geometry::Size;
 
     use super::{
-        MAX_PHYSICAL_SURFACE_DIMENSION, MAX_PHYSICAL_SURFACE_PIXELS, PhysicalSize, SurfaceMetrics,
+        MAX_PHYSICAL_SURFACE_DIMENSION, MAX_PHYSICAL_SURFACE_PIXELS,
+        MAX_PLATFORM_TEXT_COMMIT_BYTES, PhysicalSize, PlatformEvent, SurfaceMetrics, WindowId,
     };
+
+    #[test]
+    fn committed_text_platform_event_is_copyable_and_utf8_complete() {
+        let event = PlatformEvent::TextInput {
+            window: WindowId::new(4),
+            text: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("東京")
+                .expect("text fits the platform payload"),
+            commit_id: 7,
+            chunk_index: 0,
+            chunk_count: 1,
+        };
+        let copy = event;
+
+        assert_eq!(copy, event);
+        assert_eq!(MAX_PLATFORM_TEXT_COMMIT_BYTES, 8_000);
+        assert!(matches!(
+            copy,
+            PlatformEvent::TextInput { text, .. } if text.as_str() == "東京"
+        ));
+        let paste = PlatformEvent::PasteText {
+            window: WindowId::new(4),
+            text: InlineUtf8::<INLINE_TEXT_INPUT_CAPACITY_BYTES>::try_from_str("paste")
+                .expect("text fits the platform payload"),
+            commit_id: 8,
+            chunk_index: 0,
+            chunk_count: 1,
+        };
+        assert!(matches!(
+            paste,
+            PlatformEvent::PasteText { text, commit_id: 8, .. } if text.as_str() == "paste"
+        ));
+        let empty_paste = PlatformEvent::Paste {
+            window: WindowId::new(4),
+        };
+        assert_eq!(
+            empty_paste,
+            PlatformEvent::Paste {
+                window: WindowId::new(4)
+            }
+        );
+    }
 
     #[test]
     fn surface_metrics_convert_logical_to_physical_pixels() {

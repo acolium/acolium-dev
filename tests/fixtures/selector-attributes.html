@@ -1,0 +1,17 @@
+<style>
+[data-action=run] { color: green; }
+[data-mode~=primary] { font-weight: 700; }
+[lang|=en] { font-style: italic; }
+[data-file^="img/"] { background-color: #010203; }
+[data-file$=".png"] { border-width: 2px; }
+[data-file*=thumb] { border-color: #040506; }
+[data-label="mixed" i] { font-size: 18px; }
+.attribute-class { color: red; }
+[data-state=ready] { color: green; }
+#atomic { color: green; }
+#atomic, [data-action=] { color: red; }
+</style>
+<p id="target" data-action="run" data-mode="compact primary" lang="en-US" data-file="img/thumb/photo.png" data-label="Mixed">Selector match</p>
+<p id="miss" data-action="stop" data-mode="compact" lang="fr" data-file="photo.jpg" data-label="Other">Control</p>
+<p id="specificity" class="attribute-class" data-state="ready">Attribute specificity</p>
+<p id="atomic" data-action="run">Atomic group control</p>

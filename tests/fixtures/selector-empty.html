@@ -1,0 +1,27 @@
+<style>
+#empty { color: red; }
+#empty:EMPTY { color: green; }
+#comment-only:empty { background-color: yellow; }
+#whitespace { color: purple; }
+#whitespace:empty { color: red; }
+#element-child { color: purple; }
+#element-child:empty { color: red; }
+.container .nested-empty:empty { background-color: blue; }
+.descendant { color: purple; }
+#nonempty-ancestor:empty .descendant { color: red; }
+#specificity:empty { color: red; }
+#specificity:empty:empty { color: blue; }
+#invalid-target { color: green; }
+#invalid-target, .bad:empty() { color: red; }
+#empty-painted:empty { width: 20px; height: 12px; background-color: #123456; }
+</style>
+<div id="empty"></div>
+<div id="comment-only"><!-- comments do not make an element non-empty --></div>
+<div id="whitespace"> </div>
+<div id="element-child"><span></span></div>
+<div class="container"><span id="nested-empty" class="nested-empty"></span></div>
+<div id="nonempty-ancestor"><span id="descendant" class="descendant"></span></div>
+<div id="specificity"></div>
+<div id="invalid-target"></div>
+<div class="bad"></div>
+<div id="empty-painted"></div>

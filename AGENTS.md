@@ -24,7 +24,7 @@ Build Acrolium into a production browser in small, verified increments. Runtime 
 7. For rendering changes, keep output capturable and comparable.
 8. For performance-sensitive work, benchmark the smallest relevant path and record results when runtime tooling is available.
 9. Inspect ownership, allocation churn, cache growth, retained buffers, and background work; prefer Pareto improvements that reduce cost without harming another project property.
-10. Run all local checks available in the current environment and never claim checks that were not actually performed.
+10. Run checks proportionate to the change: use focused checks before each commit, and run the applicable broader local gate at the end of a substantive code batch or sooner when risk requires it. Do not repeat unchanged checks for documentation-only commits. Never claim checks that were not actually performed.
 11. Inspect the complete diff and commit each green, reviewable concern separately.
 12. Continue through reachable batches/phases autonomously unless a genuine blocker is reached or the bounded target is complete.
 13. Before stopping for any reason, update and commit `/docs/agents/NEXT_AGENT_PLAN.md`.
