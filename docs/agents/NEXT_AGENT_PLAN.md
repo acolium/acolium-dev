@@ -1,5 +1,115 @@
 # Next Agent Plan
 
+## PR #19 second packed-array architecture pass — 2026-11-07 (latest)
+
+**Branch:** `acro-ecma/engine-2026-11` (existing PR #19; do not open a PR).
+**New code commits:** `ad95bdb7fc7b7d4b8c3b8cb0924120e3a3d6e917` and
+`6b5fcda782434a399817d63a9379549acf34856b`.
+**Verification:** Static inspection only; this environment has no `cargo`,
+`rustc`, or `rustfmt`. The user will run the revised Rust tests/benchmarks.
+
+### Observed benchmark, and why these specific paths were changed
+
+The user's newly attached `acro-parity-after-array-fast-path.html` contains
+177 passing selected cases. The median fresh-runtime workload timings,
+Acro versus QuickJS-NG in milliseconds, were: `fib_recursive` 15.316/9.878,
+`loop_arithmetic` 98.838/105.590, `property_access` 56.066/71.321,
+`constructor_objects` 70.533/89.961, `array_push_sum` 83.414/28.271,
+`closures` 68.976/36.005, and `string_build` 1.336/2.251.
+Thus the previous dense-element optimization improved `array_push_sum`
+only modestly (prior Acro median 90.185 ms); appending 300,000 elements
+still issued a general `Set` for every new index, including decimal-index
+conversion, inherited-property checks, and a generic length assignment.
+Closure creation/invocation was the next largest deficit. The corrected
+live-context post-GC managed heap was approximately 0.13 MiB for Acro versus
+0.09 MiB for QuickJS; *neither* figure is process RSS or peak transient memory.
+
+### Pushed changes and invariants
+
+1. Commit `ad95bdb` records the post-bootstrap Array/Object prototype
+   shapes only after verifying those prototypes have **no own indexed
+   properties**, dense elements, or unexpected prototype links. A packed
+   built-in Array with its standard prototype, no explicit own length slot,
+   and no extensibility restriction may then append contiguous indices using
+   `Heap::set_element`, bypassing per-index decimal key construction and the
+   general `[[Set]]` prototype traversal. The virtual Array length follows
+   `elem_len`. The guarded path rejects zero-argument push, overflow beyond
+   the last array index, altered prototype shapes/links, proxy receivers,
+   non-extensible arrays and arrays with an own length descriptor. All these
+   cases retain the full observable generic algorithm.
+2. Commit `6b5fcda` centralizes the conservative packed-array guard and
+   permits `Array.prototype.pop` to read and truncate a **present own dense
+   element** without generic `Get`, `Delete`, and `Set(length)`. Holes,
+   indexed accessors, non-configurable descriptors, read-only length,
+   zero-length arrays and proxies retain the original algorithm. Truncating
+   an element only removes it from the live root range; a later GC can
+   reclaim any now-unreachable referenced object.
+3. Regression scripts now check repeated append/pop, prototype-indexed
+   setters added **after** an initially fast append, Object.prototype
+   setters, non-extensibility, zero-argument push, trailing-hole inherited
+   getters, non-configurable element deletion, read-only length's partial
+   effects on pop, and proxy traps.
+
+**Review invariants:** A new array index is an observable `[[Set]]` if an
+inherited accessor/read-only descriptor/proxy is present. The bootstrap
+shape comparison is insufficient by itself: dense indexed elements and
+prototype pointers are independently rechecked. Array length is derivable
+from dense storage only when there is no explicit own length slot.
+Do **not** generalize the shortcut to sparse arrays, subclasses, generic
+array-likes or numeric named properties without additional proof.
+
+### Immediate Mac/Linux verification
+
+```bash
+cargo fmt --all -- --check
+cargo check --release -p acro-ecma --example parity_bench
+cargo test -p acro-ecma --lib
+cargo test -p acro-ecma --test array_dense_fast_paths
+cargo test -p acro-ecma --example parity_bench
+cargo run --release -p acro-ecma --example parity_bench -- \
+  --samples 7 --output target/acro-parity-packed-array-v2.html
+```
+
+Compile or test failures take precedence over performance claims. A clean
+matrix is not a whole-engine replacement proof; the pinned Test262 corpus,
+full replacement gate and browser/host integration evidence remain required.
+Compare per-workload medians and spread against the attached `...after-array-fast-path`
+HTML on the same host, not solely one reported aggregate speedup.
+
+### Still open: highest-value next work
+
+1. **Captured closure environments:** profile the `CloneEnv`, closure object
+   allocation, calls, frame pushes, lexical environment walks and GC tracing
+   in the 100,000-closure workload. A `for (let i...)` loop must provide
+   distinct capture values across iterations; a lazily reused environment
+   must never alias later iterations. Deferred Promise, event and timer
+   closures must retain captures until the last actual reference disappears.
+   Consider inline single-slot environments or capture-cell slabs only after
+   proving collector forwarding, write barriers, memory limits and OOM
+   atomicity across GC stress and Test262.
+2. **Memory peak/latency:** the HTML reports post-GC managed heap, not peak
+   process RSS, allocator overhead or transient memory. Add equivalent
+   live-context peak and steady-state process measurements plus memory budget
+   fault injection, before claiming a memory lead.
+3. **Array allocation under interleaved growth:** contiguous tail growth is
+   amortized, but interleaved arrays still abandon previous runs until GC.
+   Evaluate a compactable span allocator or segmented element runs using
+   realistic frameworks; do not add fragmentation or indirection overhead
+   without before/after evidence. `shift`/`unshift` remain costly for long
+   arrays and require separate semantic/performance validation.
+4. **Remaining engine features and host lifecycle:** keep the full Test262
+   replacement gate, reg-exp and typed-array conformance, WeakRef kept-alive
+   roots, FinalizationRegistry deferred host tasks, browser microtask/task
+   ordering, and OOM/compaction robustness on the roadmap. See the older
+   sections below and `ACRO_ECMA_REMAINING_WORK.md`.
+
+**Handoff target:** Wait for the user's next HTML or first compiler/test
+failure, diagnose that concrete evidence, push narrowly proven corrections,
+and refresh this plan. No outcome/throughput/RSS improvement is claimed for
+the new two commits until the user runs them.
+
+---
+
 ## PR #19 measured workload architectural pass — 2026-11-07 (latest)
 
 **Branch:** `acro-ecma/engine-2026-11` (existing PR #19; do not open another PR).
