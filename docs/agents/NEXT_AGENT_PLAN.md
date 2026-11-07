@@ -1,5 +1,43 @@
 # Next Agent Plan
 
+## PR #19 user-facing parity/benchmark HTML CLI — 2026-11-07 (latest)
+
+### Bounded target and commit
+
+- Existing branch acro-ecma/engine-2026-11, PR #19, no engine switch and no new PR.
+- Code commit: [f8572388a76f612ca9e38c40f2a903dd794a43a5](https://github.com/acolium/acolium-dev/commit/f8572388a76f612ca9e38c40f2a903dd794a43a5).
+- Goal: a Rust user-facing executable which executes the same ECMAScript cases on Acro-ECMA and frozen QuickJS-NG, emits a self-contained per-item HTML parity/timing matrix, and attempts to open the completed HTML report by default (disable using --no-open).
+- Run: cargo run --release -p acro-ecma --example parity_bench -- --test262 target/test262 --output target/acro-ecma-parity.html
+- Smaller smoke: cargo run --release -p acro-ecma --example parity_bench -- --samples 1 --workload-percent 1 --no-open --output target/parity-smoke.html
+- Guide: [docs/evidence/acro-ecma-parity-matrix.md](https://github.com/acolium/acolium-dev/blob/acro-ecma/engine-2026-11/docs/evidence/acro-ecma-parity-matrix.md).
+
+### Implementation / correctness properties
+
+1. The Rust example is built only with the acro-ecma dev dependency on the frozen vendor/rquickjs; no production dependencies were added. It reuses all original differential PROGRAMS, the seven shared benchmark WORKLOADS, and the existing Test262 parser, flags, strict/sloppy/raw variants, includes, async completion protocol and expected-negative verdict rules rather than maintaining a second corpus.
+2. --test262 points at a pinned Test262 checkout; default --subset test traverses all source files except the runner's existing fixture exclusion. Module and unpreparable tests appear as SKIPPED rows. Every executed variant has per-engine outcome, timing (single or median of N fresh runs), min/max, source or metadata, and status. Both engines run Promise job checkpoints. User scripts may be added with repeatable --script FILE.
+3. The example writes HTML incrementally to a buffered stream to bound memory during large corpora; HTML content is escaped, searchable/filterable, and contains complete mismatch details. It attempts OS-native browser opening after the report is flushed unless --no-open is passed. A failed opener warns without discarding the report.
+4. Differential/workload/custom timing includes fresh runtime creation, parse/compile/evaluation, job checkpoint and result string conversion for both engines. Configurable matching heap limits and per-case deadlines are used. Test262 uses the shared harness and a 10-second deadline; post-GC heap stats for ordinary rows are labeled as non-comparable to process RSS.
+5. A selected-row PASS is not a browser replacement certificate. Oracle failures, acro failures, skipped cases and unstable sample outcomes are not counted as successes. The report explicitly says FULL REPLACEMENT READINESS NOT ESTABLISHED regardless of selected-case pass count. This is necessary because module coverage, browser-host bindings, task/microtask scheduling, GC/OOM and deployment-gate tests are outside the engine-only command. TC39 also explicitly says even Test262 coverage is incomplete.
+6. Added focused unit tests for HTML escaping, exact mismatch detection, failed engine pairs and negative Test262 error-name parity. The original Test262 example has one matching Promise-job deadline refinement and parameterized heap limits for this report.
+
+### Mandatory next actions / validation gates
+
+1. From a full checkout with Rust 1.87+, run cargo fmt --all -- --check, cargo test -p acro-ecma --test differential, cargo test -p acro-ecma --test workloads, cargo test -p acro-ecma --example parity_bench, and cargo test -p acro-ecma. This environment had no cargo/rustc/rustfmt, so code was statically inspected only and these commands have NOT been run.
+2. Execute the small smoke command with --no-open and visually review target/parity-smoke.html for proper HTML escaping, filters, totals, status colors, timing values, job checkpoint results, and correct exit code. Then run it without --no-open on supported OS desktops to verify default launch and headless failures.
+3. Run a selected pinned Test262 subset with --test262, then the complete --subset test mode (without --max-test262), and validate every skip/failure from the ledger; do not label skipped modules as passes. Check that the included metadata/negative modes match the old Test262 runner and compare counts to its legacy ledger.
+4. Run modern-framework script files with --script, collect CPU/latency/RSS measurements and compare against the older engine_vs_quickjs benchmark. The new fresh-runtime timing includes startup and conversion deliberately; add separate warm throughput benchmarks before production conclusions. Measure memory with an OS process monitor, not by interpreting managed heaps as RSS.
+5. Run the browser host integration and release switch gates separately (DOM, modules, Web APIs, microtasks, FinalizationRegistry host tasks, weak GC, memory caps, abort handling, nested closures, prolonged event loops). Only after independently proving them and complete conformance can an engine-switch commit be considered.
+6. Review any test failures and implementation gaps; commit fixes one at a time, verify before/after, do not introduce new PR or switch acro-script without explicit instruction, and leave a new next-agent handover.
+
+### Stop reason and residual limitations
+
+- No Rust toolchain or vetted Test262 checkout could be executed here. No actual measurements or rendered HTML files were generated; benchmark results will be produced only by the executable on the user's machine.
+- A self-contained engine-only HTML matrix is evidence, not proof of all ECMAScript/Web-browser behavior. The existing Test262 harness skips modules and uses bounded runner semantics. This prevents a credible full-replacement claim even if every selected row passes.
+- Very large complete Test262 runs can create large HTML reports and the browser may require significant memory to inspect all rows. Use --max-test262 for diagnosis while keeping it marked incomplete; verify disk and memory use for full runs.
+
+---
+
+
 ## PR #19 async-generator completion / OOM follow-up — 2026-11-07 (latest)
 
 ### Scope, branch, and stop condition
