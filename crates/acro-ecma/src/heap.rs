@@ -1179,11 +1179,30 @@ impl Heap {
         let size = source.slot_cap as usize;
         let copy = self.alloc_object(Value::NULL, Kind::Env { parent })?;
         if size > 0 {
-            let used = self.used_bytes();
-            self.accounted += reserve(&mut self.slots, size, used, self.limit)?;
             let start = self.slots.len();
+            let end = start
+                .checked_add(size)
+                .filter(|&end| end <= u32::MAX as usize)
+                .ok_or(Fault::OutOfMemory)?;
+            // The arena's reserved capacity is already fully budgeted. A
+            // per-iteration lexical clone should not re-enter the accounting
+            // and allocation helper unless its slot run actually grows.
+            if end > self.slots.capacity() {
+                let used = self.used_bytes();
+                self.accounted += reserve(&mut self.slots, size, used, self.limit)?;
+            }
             let from = source.slots as usize;
-            self.slots.extend_from_within(from..from + size);
+            if size == 1 {
+                // Common captured for(let i=...) environment. One Copy value
+                // avoids the generic extend_from_within slice cloning path.
+                let value = *self
+                    .slots
+                    .get(from)
+                    .ok_or(Fault::Internal("environment slot out of range"))?;
+                self.slots.push(value);
+            } else {
+                self.slots.extend_from_within(from..from + size);
+            }
             let object = self.object_mut(copy)?;
             object.slots = start as u32;
             object.slot_cap = size as u32;
