@@ -325,6 +325,11 @@ fn clear(vm: &mut Vm, store: ObjRef) -> VmResult<()> {
     let count = number(vm, store, COUNT)? as u32;
     for index in 0..count {
         put(vm, entries, 3 * index, Value::HOLE)?;
+        // A Map entry owns both its key and its value. A Set uses the same
+        // object in both positions. Leaving the value slot intact would keep
+        // the entire removed object graph alive after clear(), even though
+        // iterators must no longer observe the entry.
+        put(vm, entries, 3 * index + 1, Value::UNDEFINED)?;
     }
     let buckets = array_at(vm, store, BUCKETS)?;
     let bucket_count = Heap::element_len(vm.heap.object(buckets)?);
@@ -881,3 +886,4 @@ pub(crate) fn set_operation(
         }
     }
 }
+
