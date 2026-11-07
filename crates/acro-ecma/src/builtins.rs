@@ -3994,6 +3994,9 @@ fn array_reduce(vm: &mut Vm, this: Value, args: &[Value], from_right: bool) -> V
 
 /// Array.prototype.shift.
 fn array_shift(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    if let Some(value) = vm.try_shift_packed_array(this)? {
+        return Ok(value);
+    }
     let object = array_receiver(vm, this)?;
     let length = array_index_length(vm, object)?;
     if length == 0 {

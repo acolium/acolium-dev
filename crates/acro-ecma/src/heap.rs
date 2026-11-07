@@ -1808,10 +1808,11 @@ impl Heap {
         Ok(())
     }
 
-    /// Discard an internal array's already-consumed prefix without allocating.
-    /// Moving the unread suffix in place avoids holding an ever-growing dense
-    /// run when a long Promise microtask chain keeps appending one more job.
-    /// The caller must ensure no script can observe the private queue indices.
+    /// Discard a dense element prefix without allocating. The private Promise
+    /// queue uses this to compact consumed jobs. Array.prototype.shift may
+    /// also use it only after proving that all indexed properties are ordinary
+    /// dense slots/holes, no prototype interceptors exist, and length is the
+    /// virtual dense length; the caller owns those ECMAScript checks.
     pub(crate) fn discard_element_prefix(
         &mut self,
         handle: ObjRef,

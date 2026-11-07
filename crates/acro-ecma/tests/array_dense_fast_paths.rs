@@ -256,3 +256,47 @@ fn pop_proxy_still_invokes_get_and_delete_traps() {
         value === 42 && reads === 1 && deletes === 1 && target.length === 0
     "#);
 }
+
+#[test]
+fn packed_shift_moves_suffix_without_changing_index_semantics() {
+    check(r#"
+        const a = [3, 5, 7, 9];
+        const first = a.shift();
+        const second = a.shift();
+        first === 3 && second === 5 && a.length === 2 &&
+            a[0] === 7 && a[1] === 9 && !('2' in a)
+    "#);
+}
+
+#[test]
+fn shifting_dense_holes_preserves_absence() {
+    check(r#"
+        const a = [1, , 3];
+        const first = a.shift();
+        first === 1 && a.length === 2 && !('0' in a) && a[1] === 3
+    "#);
+}
+
+#[test]
+fn shifting_named_index_accessor_observes_getter() {
+    check(r#"
+        let reads = 0;
+        const a = [1, 2];
+        Object.defineProperty(a, '1', {
+            get() { reads++; return 81; }, configurable: true
+        });
+        const first = a.shift();
+        first === 1 && reads === 1 && a.length === 1 && a[0] === 81
+    "#);
+}
+
+#[test]
+fn shifting_nonextensible_array_hole_still_throws() {
+    check(r#"
+        const a = [, 11];
+        Object.preventExtensions(a);
+        let threw = false;
+        try { a.shift(); } catch (e) { threw = e.name === 'TypeError'; }
+        threw && a.length === 2 && !('0' in a) && a[1] === 11
+    "#);
+}

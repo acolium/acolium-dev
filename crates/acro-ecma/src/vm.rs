@@ -712,6 +712,28 @@ impl Vm {
         Ok(Some(value))
     }
 
+    /// Shift a built-in Array whose own indexed properties are all ordinary
+    /// dense elements or holes. The private element slab can move its suffix
+    /// as one overlapping copy, while the generic algorithm remains necessary
+    /// for named indexed descriptors, inherited accessors and proxies.
+    pub(crate) fn try_shift_packed_array(&mut self, receiver: Value) -> VmResult<Option<Value>> {
+        let Some((array, length)) = self.default_packed_array(receiver)? else {
+            return Ok(None);
+        };
+        // The empty-array case still performs a length assignment; leave it
+        // on the generic path rather than extending this shortcut's contract.
+        if length == 0 {
+            return Ok(None);
+        }
+        let record = *self.heap.object(array)?;
+        if !matches!(self.heap.own_named(&record), Ok(properties) if properties.is_empty()) {
+            return Ok(None);
+        }
+        let first = self.heap.element(&record, 0)?.unwrap_or(Value::UNDEFINED);
+        self.heap.discard_element_prefix(array, 1)?;
+        Ok(Some(first))
+    }
+
     /// The termination flag and deadline, for work outside the interpreter such as compiling.
     #[must_use]
     pub fn cancellation(&self) -> Cancellation {
