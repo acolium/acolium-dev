@@ -36,7 +36,7 @@ pub enum Instr {
     Star(Reg),
     /// Fused load/store: the following Star remains a valid direct jump target.
     LdarStar { src: Reg, dst: Reg },
-    LdaSmiStar { value: i32, dst: Reg },
+    LdaSmiStar { value: i16, dst: Reg },
     LdaUndefinedStar(Reg),
     LdaEnv {
         depth: u16,
@@ -458,7 +458,10 @@ pub(crate) fn fuse_load_store(instrs: &mut [Instr]) {
         if let Instr::Star(dst) = instrs[pc + 1] {
             instrs[pc] = match instrs[pc] {
                 Instr::Ldar(src) => Instr::LdarStar { src, dst },
-                Instr::LdaSmi(value) => Instr::LdaSmiStar { value, dst },
+                Instr::LdaSmi(value) => match i16::try_from(value) {
+                    Ok(value) => Instr::LdaSmiStar { value, dst },
+                    Err(_) => Instr::LdaSmi(value),
+                },
                 Instr::LdaUndefined => Instr::LdaUndefinedStar(dst),
                 other => other,
             };
