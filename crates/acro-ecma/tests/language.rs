@@ -5229,9 +5229,7 @@ fn array_literals_rest_parameters_and_arguments_preserve_dense_values() {
         "21:0:20"
     );
     assert_eq!(
-        text(
-            "const a = [1, , 3]; a.length + ':' + (1 in a) + ':' + a[2]"
-        ),
+        text("const a = [1, , 3]; a.length + ':' + (1 in a) + ':' + a[2]"),
         "3:false:3"
     );
 }
@@ -6880,10 +6878,7 @@ fn long_appends_keep_the_heap_proportional_to_the_string() {
 #[test]
 fn bigint_primitive_completion_preserves_type_and_decimal_value() {
     let mut runtime = runtime();
-    assert_eq!(
-        runtime.eval("12n"),
-        Ok(Completion::BigInt("12".into()))
-    );
+    assert_eq!(runtime.eval("12n"), Ok(Completion::BigInt("12".into())));
     assert_eq!(
         runtime.eval("-123456789012345678901234567890n"),
         Ok(Completion::BigInt("-123456789012345678901234567890".into()))
@@ -7001,14 +6996,8 @@ fn deeply_bound_calls_preserve_this_and_argument_order() {
 
 #[test]
 fn native_bound_and_proxy_call_windows_accept_more_than_eight_arguments() {
-    assert_eq!(
-        text("Math.max(1, 2, 3, 4, 5, 6, 7, 8, 9)"),
-        "9"
-    );
-    assert_eq!(
-        text("new Array(1, 2, 3, 4, 5, 6, 7, 8, 9).length"),
-        "9"
-    );
+    assert_eq!(text("Math.max(1, 2, 3, 4, 5, 6, 7, 8, 9)"), "9");
+    assert_eq!(text("new Array(1, 2, 3, 4, 5, 6, 7, 8, 9).length"), "9");
     assert_eq!(
         text(
             "function C(...xs) { this.count = xs.length; this.first = xs[0]; this.last = xs[xs.length - 1]; } var Bound = C.bind(null, 1, 2); var instance = new Bound(3, 4, 5, 6, 7, 8, 9, 10, 11); [instance.count, instance.first, instance.last].join(',')"

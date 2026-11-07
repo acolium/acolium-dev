@@ -170,7 +170,9 @@ impl Vm {
         } else {
             (names::PROMISE_REJECT, REJECT_REACTION)
         };
-        let reactions = self.get_named_uncached(Value::object(promise), atom)?.as_object();
+        let reactions = self
+            .get_named_uncached(Value::object(promise), atom)?
+            .as_object();
         let count = match reactions {
             Some(reactions) => self.array_length(reactions)?,
             None => 0,
@@ -255,7 +257,10 @@ impl Vm {
         handler: Value,
         derived: Value,
     ) -> VmResult<u32> {
-        let list = match self.get_named_uncached(Value::object(promise), atom)?.as_object() {
+        let list = match self
+            .get_named_uncached(Value::object(promise), atom)?
+            .as_object()
+        {
             Some(list) => list,
             None => {
                 // The own writable internal slot is present from construction.
@@ -340,10 +345,7 @@ impl Vm {
             // at least 1,024 jobs). Total suffix-copy work is amortized linear.
             let queue = self.realm.job_queue;
             let length = self.array_length(queue)?;
-            if self.job_head >= 1024
-                && self.job_head < length
-                && self.job_head >= length / 2
-            {
+            if self.job_head >= 1024 && self.job_head < length && self.job_head >= length / 2 {
                 self.charge_native_work(u64::from(length - self.job_head))?;
                 self.heap.discard_element_prefix(queue, self.job_head)?;
                 self.job_head = 0;
@@ -708,7 +710,6 @@ pub(crate) fn combinator(
     }
     Ok(capability.promise)
 }
-
 fn combinator_steps(
     vm: &mut Vm,
     constructor: Value,

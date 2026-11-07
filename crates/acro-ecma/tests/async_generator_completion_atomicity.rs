@@ -30,9 +30,18 @@ fn reentrant_then_getter_cannot_resume_a_request_before_completion() {
             "#,
         )
         .expect("reentrant completion");
-    assert_eq!(runtime.eval("getterCalls").expect("getter"), Completion::Number(1.0));
-    assert_eq!(runtime.eval("firstSeen").expect("first"), Completion::Number(10.0));
-    assert_eq!(runtime.eval("secondSeen").expect("second"), Completion::Number(20.0));
+    assert_eq!(
+        runtime.eval("getterCalls").expect("getter"),
+        Completion::Number(1.0)
+    );
+    assert_eq!(
+        runtime.eval("firstSeen").expect("first"),
+        Completion::Number(10.0)
+    );
+    assert_eq!(
+        runtime.eval("secondSeen").expect("second"),
+        Completion::Number(20.0)
+    );
 }
 
 #[test]
@@ -64,7 +73,16 @@ fn reentrant_return_from_then_getter_preserves_yield_then_return() {
             "#,
         )
         .expect("reentrant return");
-    assert_eq!(runtime.eval("yielded").expect("yield"), Completion::Number(1.0));
-    assert_eq!(runtime.eval("returned").expect("return"), Completion::Number(99.0));
-    assert_eq!(runtime.eval("returnDone").expect("done"), Completion::Bool(true));
+    assert_eq!(
+        runtime.eval("yielded").expect("yield"),
+        Completion::Number(1.0)
+    );
+    assert_eq!(
+        runtime.eval("returned").expect("return"),
+        Completion::Number(99.0)
+    );
+    assert_eq!(
+        runtime.eval("returnDone").expect("done"),
+        Completion::Bool(true)
+    );
 }

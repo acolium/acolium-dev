@@ -6,7 +6,9 @@ use acro_ecma::{Completion, Limits, Runtime};
 #[test]
 fn map_clear_releases_key_value_and_nested_value_graph() {
     let mut runtime = Runtime::new(Limits::default()).expect("runtime");
-    runtime.eval(r#"
+    runtime
+        .eval(
+            r#"
         var map = new Map();
         var weakKey;
         var weakValue;
@@ -21,20 +23,31 @@ fn map_clear_releases_key_value_and_nested_value_graph() {
             map.set(key, value);
         })();
         map.clear();
-    "#).expect("clear map");
+    "#,
+        )
+        .expect("clear map");
     runtime.collect_garbage();
-    assert_eq!(runtime.eval(r#"
+    assert_eq!(
+        runtime
+            .eval(
+                r#"
         map.size === 0 &&
         weakKey.deref() === undefined &&
         weakValue.deref() === undefined &&
         weakChild.deref() === undefined
-    "#).expect("verify released references"), Completion::Bool(true));
+    "#
+            )
+            .expect("verify released references"),
+        Completion::Bool(true)
+    );
 }
 
 #[test]
 fn set_clear_releases_duplicate_member_value_slot() {
     let mut runtime = Runtime::new(Limits::default()).expect("runtime");
-    runtime.eval(r#"
+    runtime
+        .eval(
+            r#"
         var set = new Set();
         var weakMember;
         (function () {
@@ -43,16 +56,25 @@ fn set_clear_releases_duplicate_member_value_slot() {
             set.add(member);
         })();
         set.clear();
-    "#).expect("clear set");
+    "#,
+        )
+        .expect("clear set");
     runtime.collect_garbage();
-    assert_eq!(runtime.eval("set.size === 0 && weakMember.deref() === undefined")
-        .expect("verify released member"), Completion::Bool(true));
+    assert_eq!(
+        runtime
+            .eval("set.size === 0 && weakMember.deref() === undefined")
+            .expect("verify released member"),
+        Completion::Bool(true)
+    );
 }
 
 #[test]
 fn iterators_continue_after_clear_and_subsequent_insertions() {
     let mut runtime = Runtime::new(Limits::default()).expect("runtime");
-    assert_eq!(runtime.eval(r#"
+    assert_eq!(
+        runtime
+            .eval(
+                r#"
         const map = new Map([['old', { child: 1 }]]);
         const mapIter = map.entries();
         map.clear();
@@ -68,5 +90,9 @@ fn iterators_continue_after_clear_and_subsequent_insertions() {
         first.value[0] === 'fresh' && first.value[1] === 3 &&
         !first.done && mapDone.done &&
         second.value === 'fresh' && !second.done && setDone.done
-    "#).expect("iterator after clear"), Completion::Bool(true));
+    "#
+            )
+            .expect("iterator after clear"),
+        Completion::Bool(true)
+    );
 }

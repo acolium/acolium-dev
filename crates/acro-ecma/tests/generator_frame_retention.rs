@@ -21,7 +21,9 @@ fn completed_sync_generator_drops_unreachable_frame_values() {
         .expect("suspend");
     runtime.collect_garbage();
     assert_eq!(
-        runtime.eval("probe.deref() !== undefined").expect("live frame"),
+        runtime
+            .eval("probe.deref() !== undefined")
+            .expect("live frame"),
         Completion::Bool(true)
     );
     assert_eq!(
@@ -30,7 +32,9 @@ fn completed_sync_generator_drops_unreachable_frame_values() {
     );
     runtime.collect_garbage();
     assert_eq!(
-        runtime.eval("probe.deref() === undefined").expect("released frame"),
+        runtime
+            .eval("probe.deref() === undefined")
+            .expect("released frame"),
         Completion::Bool(true)
     );
 }
@@ -53,7 +57,9 @@ fn return_before_first_yield_drops_saved_generator_argument() {
         .expect("return before start");
     runtime.collect_garbage();
     assert_eq!(
-        runtime.eval("probe.deref() === undefined").expect("released argument"),
+        runtime
+            .eval("probe.deref() === undefined")
+            .expect("released argument"),
         Completion::Bool(true)
     );
 }
@@ -74,19 +80,29 @@ fn completed_async_generator_drops_suspended_frame_snapshot() {
         "#,
         )
         .expect("first async yield");
-    assert_eq!(runtime.eval("first").expect("first value"), Completion::Number(1.0));
+    assert_eq!(
+        runtime.eval("first").expect("first value"),
+        Completion::Number(1.0)
+    );
     runtime.collect_garbage();
     assert_eq!(
-        runtime.eval("probe.deref() !== undefined").expect("suspended frame"),
+        runtime
+            .eval("probe.deref() !== undefined")
+            .expect("suspended frame"),
         Completion::Bool(true)
     );
     runtime
         .eval("iterator.next().then(function (result) { globalThis.last = result.value; });")
         .expect("complete async generator");
-    assert_eq!(runtime.eval("last").expect("last value"), Completion::Number(2.0));
+    assert_eq!(
+        runtime.eval("last").expect("last value"),
+        Completion::Number(2.0)
+    );
     runtime.collect_garbage();
     assert_eq!(
-        runtime.eval("probe.deref() === undefined").expect("released snapshot"),
+        runtime
+            .eval("probe.deref() === undefined")
+            .expect("released snapshot"),
         Completion::Bool(true)
     );
 }

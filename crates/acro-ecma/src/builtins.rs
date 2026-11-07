@@ -1787,17 +1787,15 @@ impl Builder<'_> {
         let name = self.string(name)?;
         let length = Value::number(f64::from(length));
         if let Some(shape) = self.native_shape {
-            return self.heap.initialize_builtin_function(function, shape, length, name);
+            return self
+                .heap
+                .initialize_builtin_function(function, shape, length, name);
         }
         // Every native function uses the reserved atoms. Re-interning the
         // literal names hundreds of times during each realm bootstrap builds
         // temporary UTF-16 strings and performs redundant hash lookups.
-        self.heap.add_property_with(
-            function,
-            names::LENGTH,
-            length,
-            ATTR_CONFIGURABLE,
-        )?;
+        self.heap
+            .add_property_with(function, names::LENGTH, length, ATTR_CONFIGURABLE)?;
         self.heap
             .add_property_with(function, names::NAME, name, ATTR_CONFIGURABLE)?;
         self.native_shape = Some(self.heap.object(function)?.shape);

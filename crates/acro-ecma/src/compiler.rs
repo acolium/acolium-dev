@@ -141,8 +141,7 @@ struct BoundScope {
 
 impl BoundScope {
     fn new(names: Vec<Name>) -> Self {
-        let index = (names.len() > SCOPE_INDEX_THRESHOLD)
-            .then(|| names.iter().cloned().collect());
+        let index = (names.len() > SCOPE_INDEX_THRESHOLD).then(|| names.iter().cloned().collect());
         Self { names, index }
     }
 
@@ -162,9 +161,7 @@ struct FreeNames<'c> {
 
 impl FreeNames<'_> {
     fn bound(&self, name: &str) -> bool {
-        self.scopes
-            .iter().rev()
-            .any(|scope| scope.contains(name))
+        self.scopes.iter().rev().any(|scope| scope.contains(name))
     }
 
     fn reference(&mut self, name: &Name) {
@@ -274,7 +271,8 @@ impl FreeNames<'_> {
                         param.bound_names(&mut bound);
                     }
                     self.scopes.push(BoundScope::new(
-                        bound.into_iter().map(|(name, _)| name).collect()));
+                        bound.into_iter().map(|(name, _)| name).collect(),
+                    ));
                     self.stmts(handler);
                     self.scopes.pop();
                 }

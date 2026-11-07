@@ -35,12 +35,27 @@ fn thousands_of_pending_next_requests_drain_in_order() {
         "#,
         )
         .expect("drain backlog");
-    assert_eq!(runtime.eval("received").expect("count"), Completion::Number(1400.0));
-    assert_eq!(runtime.eval("first").expect("first"), Completion::Number(0.0));
-    assert_eq!(runtime.eval("last").expect("last"), Completion::Number(1399.0));
-    assert_eq!(runtime.eval("total").expect("sum"), Completion::Number(979_300.0));
+    assert_eq!(
+        runtime.eval("received").expect("count"),
+        Completion::Number(1400.0)
+    );
+    assert_eq!(
+        runtime.eval("first").expect("first"),
+        Completion::Number(0.0)
+    );
+    assert_eq!(
+        runtime.eval("last").expect("last"),
+        Completion::Number(1399.0)
+    );
+    assert_eq!(
+        runtime.eval("total").expect("sum"),
+        Completion::Number(979_300.0)
+    );
     runtime.collect_garbage();
-    assert_eq!(runtime.eval("received").expect("stable"), Completion::Number(1400.0));
+    assert_eq!(
+        runtime.eval("received").expect("stable"),
+        Completion::Number(1400.0)
+    );
 }
 
 #[test]
@@ -74,8 +89,14 @@ fn completion_drains_remaining_requests_after_queue_rebase() {
         "#,
         )
         .expect("complete and drain");
-    assert_eq!(runtime.eval("yields").expect("yielded"), Completion::Number(1.0));
-    assert_eq!(runtime.eval("done").expect("done"), Completion::Number(1299.0));
+    assert_eq!(
+        runtime.eval("yields").expect("yielded"),
+        Completion::Number(1.0)
+    );
+    assert_eq!(
+        runtime.eval("done").expect("done"),
+        Completion::Number(1299.0)
+    );
     assert_eq!(
         runtime.eval("undefinedResults").expect("missing values"),
         Completion::Number(1298.0)

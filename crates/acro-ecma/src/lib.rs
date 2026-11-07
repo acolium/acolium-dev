@@ -149,7 +149,6 @@ pub struct NativeMemoryStats {
     pub frame_capacity_bytes: usize,
 }
 
-
 /// Diagnostic breakdown of one evaluated script. Timings are collected only
 /// when the caller explicitly opts in; ordinary Runtime::eval avoids the clocks.
 /// They describe Acro-ECMA, not an equivalent QuickJS-NG internal breakdown.
@@ -170,13 +169,21 @@ pub struct EvalPhaseProfile {
 
 #[derive(Clone, Copy)]
 enum EvalPhase {
-    Preflight, Parse, Compile, Register, Dispatch, Jobs, Completion,
+    Preflight,
+    Parse,
+    Compile,
+    Register,
+    Dispatch,
+    Jobs,
+    Completion,
 }
 
 impl EvalPhaseProfile {
     fn checkpoint(&mut self, phase: EvalPhase) {
         let now = Instant::now();
-        let elapsed = self.last.replace(now)
+        let elapsed = self
+            .last
+            .replace(now)
             .map_or(Duration::ZERO, |start| now.saturating_duration_since(start));
         match phase {
             EvalPhase::Preflight => self.preflight = elapsed,
@@ -189,7 +196,6 @@ impl EvalPhaseProfile {
         }
     }
 }
-
 
 impl Runtime {
     /// Creates a runtime with its own heap and realm.
@@ -238,18 +244,19 @@ impl Runtime {
     pub fn native_memory_stats(&self) -> NativeMemoryStats {
         NativeMemoryStats {
             compiled_code_bytes: self.vm.code_charges(),
-            regexp_payload_bytes: self.vm.regexp_entries.iter()
-                .map(|entry| entry.charged_bytes).sum(),
+            regexp_payload_bytes: self
+                .vm
+                .regexp_entries
+                .iter()
+                .map(|entry| entry.charged_bytes)
+                .sum(),
             regexp_entries: self.vm.regexp_entries.len(),
             regexp_lookup_capacity: self.vm.regexp_lookup.capacity(),
             regexp_entry_capacity: self.vm.regexp_entries.capacity(),
-            stack_capacity_bytes: self.vm.stack.capacity()
-                * core::mem::size_of::<Value>(),
-            frame_capacity_bytes: self.vm.frames.capacity()
-                * core::mem::size_of::<vm::Frame>(),
+            stack_capacity_bytes: self.vm.stack.capacity() * core::mem::size_of::<Value>(),
+            frame_capacity_bytes: self.vm.frames.capacity() * core::mem::size_of::<vm::Frame>(),
         }
     }
-
 
     /// Runs a full compacting collection now.
     pub fn collect_garbage(&mut self) {
@@ -269,11 +276,14 @@ impl Runtime {
     /// or the Promise-job queue. A browser host must call this from its own
     /// JavaScript-engine task source and schedule further batches while pending.
     /// Work is capped per call so cleanup cannot monopolize the event loop.
-    pub fn run_finalization_cleanup_task(&mut self, max_callbacks: usize)
-        -> Result<usize, EvalError>
-    {
+    pub fn run_finalization_cleanup_task(
+        &mut self,
+        max_callbacks: usize,
+    ) -> Result<usize, EvalError> {
         let max_callbacks = max_callbacks.min(64);
-        if max_callbacks == 0 { return Ok(0); }
+        if max_callbacks == 0 {
+            return Ok(0);
+        }
         self.vm.reset_budget();
         let mut completed = 0usize;
         let mut error = None;
@@ -283,13 +293,17 @@ impl Runtime {
         // move during a callback.
         let initial_objects = self.vm.heap.stats().objects;
         for index in 0..initial_objects {
-            if completed == max_callbacks { break; }
+            if completed == max_callbacks {
+                break;
+            }
             let registry = ObjRef(index as u32);
             let is_registry = matches!(
                 self.vm.heap.object(registry),
                 Ok(record) if matches!(record.kind, Kind::FinalizationRegistry { .. })
             );
-            if !is_registry { continue; }
+            if !is_registry {
+                continue;
+            }
             self.vm.cleanup_registry = Value::object(registry);
             while completed < max_callbacks {
                 let Some(current) = self.vm.cleanup_registry.as_object() else {
@@ -300,7 +314,10 @@ impl Runtime {
                 let (callback, held) = match next {
                     Ok(Some(pair)) => pair,
                     Ok(None) => break,
-                    Err(fault) => { error = Some(fault); break; }
+                    Err(fault) => {
+                        error = Some(fault);
+                        break;
+                    }
                 };
                 // The cell is removed before JS is invoked, so re-entry and
                 // exceptions cannot cause duplicate finalization.
@@ -314,7 +331,9 @@ impl Runtime {
                 }
             }
             self.vm.cleanup_registry = Value::UNDEFINED;
-            if error.is_some() { break; }
+            if error.is_some() {
+                break;
+            }
         }
         // A finalizer may queue Promise reactions. Drain those at the normal
         // checkpoint, not inside GC, before releasing its kept-alive targets.
@@ -322,7 +341,10 @@ impl Runtime {
             self.vm.pending_completion = self.vm.exception;
             self.vm.exception = Value::UNDEFINED;
         }
-        let jobs = if matches!(error, Some(Exn::OutOfMemory | Exn::Interrupted(_) | Exn::Internal(_))) {
+        let jobs = if matches!(
+            error,
+            Some(Exn::OutOfMemory | Exn::Interrupted(_) | Exn::Internal(_))
+        ) {
             Ok(())
         } else {
             self.vm.run_jobs()
@@ -351,9 +373,10 @@ impl Runtime {
     /// Runs the identical script/checkpoint path with optional phase clocks.
     /// The benchmark runs this separately from its uninstrumented timing
     /// samples to avoid charging Acro-ECMA for profiling overhead.
-    pub fn eval_profiled(&mut self, source: &str)
-        -> (Result<Completion, EvalError>, EvalPhaseProfile)
-    {
+    pub fn eval_profiled(
+        &mut self,
+        source: &str,
+    ) -> (Result<Completion, EvalError>, EvalPhaseProfile) {
         let mut phases = EvalPhaseProfile {
             last: Some(Instant::now()),
             ..EvalPhaseProfile::default()
@@ -362,9 +385,11 @@ impl Runtime {
         (result, phases)
     }
 
-    fn eval_internal(&mut self, source: &str, mut profile: Option<&mut EvalPhaseProfile>)
-        -> Result<Completion, EvalError>
-    {
+    fn eval_internal(
+        &mut self,
+        source: &str,
+        mut profile: Option<&mut EvalPhaseProfile>,
+    ) -> Result<Completion, EvalError> {
         self.vm.reset_budget();
         let preflight = self.preflight();
         if let Some(profile) = profile.as_deref_mut() {
@@ -419,8 +444,10 @@ impl Runtime {
             }
             Err(_) => Value::UNDEFINED,
         };
-        let jobs = if matches!(script_result,
-            Err(Exn::OutOfMemory | Exn::Interrupted(_) | Exn::Internal(_))) {
+        let jobs = if matches!(
+            script_result,
+            Err(Exn::OutOfMemory | Exn::Interrupted(_) | Exn::Internal(_))
+        ) {
             Ok(())
         } else {
             self.vm.run_jobs()
@@ -528,9 +555,7 @@ impl Runtime {
         if let Some(object) = value.as_object() {
             let kind = self.vm.heap.object(object).map_err(Self::map_fault)?.kind;
             return Ok(match kind {
-                Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. } => {
-                    Completion::Function
-                }
+                Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. } => Completion::Function,
                 _ => Completion::Object,
             });
         }
@@ -584,7 +609,9 @@ fn register(vm: &mut Vm, templates: Vec<bytecode::CodeTemplate>) -> Result<u32, 
         }
     }
     let mut slots = Vec::new();
-    slots.try_reserve_exact(templates.len()).map_err(|_| heap::Fault::OutOfMemory)?;
+    slots
+        .try_reserve_exact(templates.len())
+        .map_err(|_| heap::Fault::OutOfMemory)?;
     for _ in 0..templates.len() {
         match vm.claim_code_slot() {
             Ok(slot) => slots.push(slot),
@@ -600,7 +627,10 @@ fn register(vm: &mut Vm, templates: Vec<bytecode::CodeTemplate>) -> Result<u32, 
         .ok_or(heap::Fault::Internal("empty script"))?;
     for (template, &slot) in templates.into_iter().zip(&slots) {
         let mut constants = Vec::new();
-        if constants.try_reserve_exact(template.constants.len()).is_err() {
+        if constants
+            .try_reserve_exact(template.constants.len())
+            .is_err()
+        {
             vm.release_code_slots(&slots);
             return Err(heap::Fault::OutOfMemory);
         }
@@ -623,8 +653,12 @@ fn register(vm: &mut Vm, templates: Vec<bytecode::CodeTemplate>) -> Result<u32, 
             vm.release_code_slots(&slots);
             return Err(heap::Fault::OutOfMemory);
         }
-        children.extend(template.children.iter()
-            .map(|&child| slots.get(child).copied().unwrap_or(u32::MAX)));
+        children.extend(
+            template
+                .children
+                .iter()
+                .map(|&child| slots.get(child).copied().unwrap_or(u32::MAX)),
+        );
         let installed = vm.install_code(
             slot,
             Code {
@@ -727,74 +761,125 @@ mod allocation_regressions {
         assert!(phases.completed);
         let (result, phases) = profiled.eval_profiled("throw new TypeError('intentional');");
         assert!(matches!(result, Err(EvalError::Thrown { name, .. }) if name == "TypeError"));
-        assert!(phases.completed, "thrown scripts still drain their checkpoint");
+        assert!(
+            phases.completed,
+            "thrown scripts still drain their checkpoint"
+        );
         let (result, phases) = profiled.eval_profiled("function (");
         assert!(matches!(result, Err(EvalError::Source(_))));
         assert!(!phases.completed, "parse errors have partial timings");
-        assert!(phases.parse > Duration::ZERO,
-            "failed parsing must still be included in phase diagnostics");
-        assert_eq!(phases.compile, Duration::ZERO,
-            "compilation did not begin after a parse error");
+        assert!(
+            phases.parse > Duration::ZERO,
+            "failed parsing must still be included in phase diagnostics"
+        );
+        assert_eq!(
+            phases.compile,
+            Duration::ZERO,
+            "compilation did not begin after a parse error"
+        );
     }
 
     #[test]
     fn inline_cache_holders_are_weak_and_invalidated_after_compaction() {
         let mut runtime = Runtime::new(Limits::default()).expect("realm");
-        runtime.eval(
-            "globalThis.data = { x: 41 };
+        runtime
+            .eval(
+                "globalThis.data = { x: 41 };
              function reader() { return data.x + 1; }
              reader();",
-        ).expect("create live IC site");
+            )
+            .expect("create live IC site");
         let name: Vec<u16> = "reader".encode_utf16().collect();
-        let code_index = runtime.vm.codes.iter()
+        let code_index = runtime
+            .vm
+            .codes
+            .iter()
             .position(|code| code.name.as_ref() == name.as_slice())
             .expect("reader code");
-        assert!(!runtime.vm.feedback[code_index].is_empty(), "IC site exists");
-        let unreachable = runtime.vm.heap
-            .alloc_object(Value::NULL, heap::Kind::Ordinary).expect("orphan");
+        assert!(
+            !runtime.vm.feedback[code_index].is_empty(),
+            "IC site exists"
+        );
+        let unreachable = runtime
+            .vm
+            .heap
+            .alloc_object(Value::NULL, heap::Kind::Ordinary)
+            .expect("orphan");
         runtime.vm.feedback[code_index][0].holder = unreachable.0;
         runtime.collect_garbage();
-        assert_eq!(runtime.vm.feedback[code_index][0].shape, u32::MAX,
-            "a dead holder must invalidate, not pin or alias a compacted index");
-        assert_eq!(runtime.eval("reader()").expect("slow fallback"),
-            Completion::Number(42.0));
+        assert_eq!(
+            runtime.vm.feedback[code_index][0].shape,
+            u32::MAX,
+            "a dead holder must invalidate, not pin or alias a compacted index"
+        );
+        assert_eq!(
+            runtime.eval("reader()").expect("slow fallback"),
+            Completion::Number(42.0)
+        );
 
-        let live = runtime.vm.heap
-            .alloc_object(Value::NULL, heap::Kind::Ordinary).expect("live holder");
+        let live = runtime
+            .vm
+            .heap
+            .alloc_object(Value::NULL, heap::Kind::Ordinary)
+            .expect("live holder");
         runtime.vm.pending_completion = Value::object(live);
         runtime.vm.feedback[code_index][0].holder = live.0;
         runtime.collect_garbage();
         let forwarded = runtime.vm.pending_completion.as_object().expect("root");
-        assert_eq!(runtime.vm.feedback[code_index][0].holder, forwarded.0,
-            "a live holder must be forwarded rather than invalidated");
+        assert_eq!(
+            runtime.vm.feedback[code_index][0].holder, forwarded.0,
+            "a live holder must be forwarded rather than invalidated"
+        );
     }
 
     #[test]
     fn named_closure_strings_are_shared_and_released_with_dead_code() {
         let mut runtime = Runtime::new(Limits::default()).expect("realm");
-        runtime.eval(
-            "function make() { return function recurring() { return 17; }; }
+        runtime
+            .eval(
+                "function make() { return function recurring() { return 17; }; }
              globalThis.a = make(); globalThis.b = make();",
-        ).expect("create two closures");
-        assert_eq!(runtime.eval("a.name === b.name && a.name === 'recurring' && a() === 17")
-            .expect("function behavior"), Completion::Bool(true));
+            )
+            .expect("create two closures");
+        assert_eq!(
+            runtime
+                .eval("a.name === b.name && a.name === 'recurring' && a() === 17")
+                .expect("function behavior"),
+            Completion::Bool(true)
+        );
         let name: Vec<u16> = "recurring".encode_utf16().collect();
-        let code_index = runtime.vm.codes.iter()
+        let code_index = runtime
+            .vm
+            .codes
+            .iter()
             .position(|code| code.name.as_ref() == name.as_slice())
             .expect("recurring code");
         let cached = runtime.vm.name_values[code_index];
-        assert!(cached.as_string().is_some(), "name is materialized once per code");
+        assert!(
+            cached.as_string().is_some(),
+            "name is materialized once per code"
+        );
         runtime.collect_garbage();
-        assert!(runtime.vm.name_values[code_index].as_string().is_some(),
-            "live code must forward its cached name through GC");
-        assert_eq!(runtime.eval("a.name === 'recurring' && b() === 17")
-            .expect("post-compaction semantics"), Completion::Bool(true));
+        assert!(
+            runtime.vm.name_values[code_index].as_string().is_some(),
+            "live code must forward its cached name through GC"
+        );
+        assert_eq!(
+            runtime
+                .eval("a.name === 'recurring' && b() === 17")
+                .expect("post-compaction semantics"),
+            Completion::Bool(true)
+        );
 
-        runtime.eval("a = undefined; b = undefined; make = undefined;")
+        runtime
+            .eval("a = undefined; b = undefined; make = undefined;")
             .expect("drop all functions");
         runtime.collect_garbage();
-        assert_eq!(runtime.vm.name_values[code_index], Value::UNDEFINED,
-            "a dead code slot must not pin an unused function-name string");
+        assert_eq!(
+            runtime.vm.name_values[code_index],
+            Value::UNDEFINED,
+            "a dead code slot must not pin an unused function-name string"
+        );
     }
 
     #[test]
@@ -803,25 +888,32 @@ mod allocation_regressions {
         let proto = runtime.vm.realm.regexp_proto;
         let before = runtime.heap_stats().external_bytes;
         let before_native = runtime.native_memory_stats();
-        assert_eq!(before,
-            before_native.compiled_code_bytes + before_native.regexp_payload_bytes);
-        runtime.vm.heap.fail_next_object_allocation_for_test();
-        let failed = regexp_builtins::create(
-            &mut runtime.vm, Value::UNDEFINED, Value::UNDEFINED, proto,
+        assert_eq!(
+            before,
+            before_native.compiled_code_bytes + before_native.regexp_payload_bytes
         );
+        runtime.vm.heap.fail_next_object_allocation_for_test();
+        let failed =
+            regexp_builtins::create(&mut runtime.vm, Value::UNDEFINED, Value::UNDEFINED, proto);
         assert!(matches!(failed, Err(Exn::OutOfMemory)));
-        assert_eq!(runtime.heap_stats().external_bytes, before,
-            "failed initialization must release native matcher charge");
+        assert_eq!(
+            runtime.heap_stats().external_bytes,
+            before,
+            "failed initialization must release native matcher charge"
+        );
 
-        let _unrooted = regexp_builtins::create(
-            &mut runtime.vm, Value::UNDEFINED, Value::UNDEFINED, proto,
-        ).expect("regexp");
+        let _unrooted =
+            regexp_builtins::create(&mut runtime.vm, Value::UNDEFINED, Value::UNDEFINED, proto)
+                .expect("regexp");
         let with_regexp = runtime.heap_stats().external_bytes;
         assert!(with_regexp > before, "compiled matcher must be budgeted");
         assert_eq!(runtime.native_memory_stats().regexp_entries, 1);
         runtime.collect_garbage();
-        assert_eq!(runtime.heap_stats().external_bytes, before,
-            "collected regexp must release the full native matcher charge");
+        assert_eq!(
+            runtime.heap_stats().external_bytes,
+            before,
+            "collected regexp must release the full native matcher charge"
+        );
         assert!(runtime.vm.regexp_entries.is_empty());
     }
 
@@ -832,24 +924,18 @@ mod allocation_regressions {
         let before_lookup = runtime.vm.regexp_lookup.len();
         let proto = runtime.vm.realm.regexp_proto;
         runtime.vm.heap.fail_next_object_allocation_for_test();
-        let failed = regexp_builtins::create(
-            &mut runtime.vm,
-            Value::UNDEFINED,
-            Value::UNDEFINED,
-            proto,
-        );
+        let failed =
+            regexp_builtins::create(&mut runtime.vm, Value::UNDEFINED, Value::UNDEFINED, proto);
         assert!(matches!(failed, Err(Exn::OutOfMemory)));
         assert_eq!(runtime.vm.regexp_entries.len(), before_entries);
         assert_eq!(runtime.vm.regexp_lookup.len(), before_lookup);
 
         // A later attempt must not find an index for an object that was never
         // created, and successful creation should publish exactly one entry.
-        assert!(regexp_builtins::create(
-            &mut runtime.vm,
-            Value::UNDEFINED,
-            Value::UNDEFINED,
-            proto,
-        ).is_ok());
+        assert!(
+            regexp_builtins::create(&mut runtime.vm, Value::UNDEFINED, Value::UNDEFINED, proto,)
+                .is_ok()
+        );
         assert_eq!(runtime.vm.regexp_entries.len(), before_entries + 1);
         assert_eq!(runtime.vm.regexp_lookup.len(), before_lookup + 1);
     }
@@ -857,7 +943,8 @@ mod allocation_regressions {
     #[test]
     fn regexp_cache_reclaims_dead_patterns_and_remaps_live_objects() {
         let mut runtime = Runtime::new(Limits::default()).expect("realm");
-        runtime.eval("new RegExp('orphan'); var retained = new RegExp('retained');")
+        runtime
+            .eval("new RegExp('orphan'); var retained = new RegExp('retained');")
             .expect("two distinct patterns");
         assert_eq!(runtime.vm.regexp_entries.len(), 2);
         let abandoned = Rc::downgrade(&runtime.vm.regexp_entries[0].compiled);
@@ -866,29 +953,45 @@ mod allocation_regressions {
         // reclaim entry 0 and remap entry 1 without changing observable RegExp
         // behavior or leaving a stale lookup key.
         runtime.collect_garbage();
-        assert!(abandoned.upgrade().is_none(), "dead compiled pattern was retained");
+        assert!(
+            abandoned.upgrade().is_none(),
+            "dead compiled pattern was retained"
+        );
         assert_eq!(runtime.vm.regexp_entries.len(), 1);
         assert_eq!(runtime.vm.regexp_lookup.len(), 1);
-        assert_eq!(runtime.eval("retained.test('retained')").expect("live regex"),
-                   Completion::Bool(true));
+        assert_eq!(
+            runtime
+                .eval("retained.test('retained')")
+                .expect("live regex"),
+            Completion::Bool(true)
+        );
 
         // High-cardinality RegExp churn should not accumulate compiled native
         // payload across collections, and a surviving cache hit stays valid.
-        runtime.eval("for (let i = 0; i < 250; i++) new RegExp('temp' + i);")
+        runtime
+            .eval("for (let i = 0; i < 250; i++) new RegExp('temp' + i);")
             .expect("pattern churn");
         runtime.collect_garbage();
         assert_eq!(runtime.vm.regexp_entries.len(), 1);
         assert_eq!(runtime.vm.regexp_lookup.len(), 1);
-        runtime.eval("var same = new RegExp('retained');").expect("cache hit");
+        runtime
+            .eval("var same = new RegExp('retained');")
+            .expect("cache hit");
         assert_eq!(runtime.vm.regexp_entries.len(), 1);
-        assert_eq!(runtime.eval("same.test('retained')").expect("reused compiled regex"),
-                   Completion::Bool(true));
+        assert_eq!(
+            runtime
+                .eval("same.test('retained')")
+                .expect("reused compiled regex"),
+            Completion::Bool(true)
+        );
     }
 
     #[test]
     fn regexp_cache_hash_collisions_check_full_keys_and_survive_compaction() {
         let mut runtime = Runtime::new(Limits::default()).expect("realm");
-        runtime.eval("var alpha = new RegExp('alpha');").expect("first pattern");
+        runtime
+            .eval("var alpha = new RegExp('alpha');")
+            .expect("first pattern");
         assert_eq!(runtime.vm.regexp_entries.len(), 1);
 
         // Force the lookup for beta to begin at alpha: an otherwise rare
@@ -897,46 +1000,72 @@ mod allocation_regressions {
         let beta: Vec<u16> = "beta".encode_utf16().collect();
         let fingerprint = regexp_builtins::pattern_hash(&beta, &[]);
         runtime.vm.regexp_lookup.insert(fingerprint, 0);
-        runtime.eval("var beta = new RegExp('beta');").expect("colliding pattern");
+        runtime
+            .eval("var beta = new RegExp('beta');")
+            .expect("colliding pattern");
         assert_eq!(runtime.vm.regexp_entries.len(), 2);
         assert_eq!(runtime.vm.regexp_entries[1].next_same_hash, Some(0));
-        assert_eq!(runtime.eval("alpha.test('alpha') && beta.test('beta') && !beta.test('alpha')")
-            .expect("distinct compiled regexps"), Completion::Bool(true));
+        assert_eq!(
+            runtime
+                .eval("alpha.test('alpha') && beta.test('beta') && !beta.test('alpha')")
+                .expect("distinct compiled regexps"),
+            Completion::Bool(true)
+        );
 
-        runtime.eval("alpha = undefined;").expect("drop first target");
+        runtime
+            .eval("alpha = undefined;")
+            .expect("drop first target");
         runtime.collect_garbage();
         assert_eq!(runtime.vm.regexp_entries.len(), 1);
         assert_eq!(runtime.vm.regexp_entries[0].next_same_hash, None);
-        runtime.eval("var beta2 = new RegExp('beta');").expect("cached regex");
+        runtime
+            .eval("var beta2 = new RegExp('beta');")
+            .expect("cached regex");
         assert_eq!(runtime.vm.regexp_entries.len(), 1);
-        assert_eq!(runtime.eval("beta2.test('beta')").expect("surviving cache"),
-                   Completion::Bool(true));
+        assert_eq!(
+            runtime.eval("beta2.test('beta')").expect("surviving cache"),
+            Completion::Bool(true)
+        );
     }
 
     #[test]
     fn direct_script_call_preserves_recursive_and_captured_environment_semantics() {
         let mut runtime = Runtime::new(Limits::default()).expect("realm");
-        let result = runtime.eval(
-            "function fib(n) { return n < 2 ? n : fib(n - 1) + fib(n - 2); }
+        let result = runtime
+            .eval(
+                "function fib(n) { return n < 2 ? n : fib(n - 1) + fib(n - 2); }
              function capture(x) { return function(y) { return x + y; }; }
              var f = capture(4);
              fib(8) + f(2) + f(3);",
-        ).expect("direct recursive and captured calls");
+            )
+            .expect("direct recursive and captured calls");
         assert_eq!(result, Completion::Number(34.0));
         // Class constructors still throw when called without new; they must
         // not accidentally become ordinary closure calls on the fast path.
-        let error = runtime.eval("class OnlyNew {} OnlyNew();").expect_err("class call");
+        let error = runtime
+            .eval("class OnlyNew {} OnlyNew();")
+            .expect_err("class call");
         assert!(matches!(error, EvalError::Thrown { name, .. } if name == "TypeError"));
     }
 
     #[test]
     fn idle_gc_safely_trims_native_stack_high_water_capacity() {
         let mut runtime = Runtime::new(Limits::default()).expect("realm");
-        runtime.eval("var held = { answer: 42 };").expect("keep reachable state");
+        runtime
+            .eval("var held = { answer: 42 };")
+            .expect("keep reachable state");
         // Model the high-water mark of a transient deep call chain without
         // requiring a fragile host stack depth or an expensive recursive test.
-        runtime.vm.stack.try_reserve_exact(128 * 1024).expect("stack reserve");
-        runtime.vm.frames.try_reserve_exact(8 * 1024).expect("frame reserve");
+        runtime
+            .vm
+            .stack
+            .try_reserve_exact(128 * 1024)
+            .expect("stack reserve");
+        runtime
+            .vm
+            .frames
+            .try_reserve_exact(8 * 1024)
+            .expect("frame reserve");
         let stack_before = runtime.vm.stack.capacity();
         let frames_before = runtime.vm.frames.capacity();
         assert!(stack_before > 64 * 1024 && frames_before > 2 * 1024);
@@ -945,35 +1074,51 @@ mod allocation_regressions {
         // must never grow either buffer or discard any reachable JS state.
         assert!(runtime.vm.stack.capacity() <= stack_before);
         assert!(runtime.vm.frames.capacity() <= frames_before);
-        assert_eq!(runtime.eval("held.answer").expect("live object after GC"),
-                   Completion::Number(42.0));
+        assert_eq!(
+            runtime.eval("held.answer").expect("live object after GC"),
+            Completion::Number(42.0)
+        );
     }
 
     #[test]
     fn regexp_last_index_atom_reused_through_cache_churn_and_gc() {
         let mut runtime = Runtime::new(Limits::default()).expect("realm");
-        let atom = runtime.vm.regexp_last_index_atom().expect("intern lastIndex");
-        runtime.eval(
-            "var retained = new RegExp('a', 'g');
+        let atom = runtime
+            .vm
+            .regexp_last_index_atom()
+            .expect("intern lastIndex");
+        runtime
+            .eval(
+                "var retained = new RegExp('a', 'g');
              for (let i = 0; i < 256; i++) new RegExp('p' + i);
              retained.exec('ba');",
-        ).expect("RegExp churn");
+            )
+            .expect("RegExp churn");
         runtime.collect_garbage();
-        assert_eq!(runtime.vm.regexp_last_index_atom().expect("cached atom"), atom);
-        assert_eq!(runtime.eval("retained.lastIndex").expect("state preserved"),
-            Completion::Number(2.0));
+        assert_eq!(
+            runtime.vm.regexp_last_index_atom().expect("cached atom"),
+            atom
+        );
+        assert_eq!(
+            runtime.eval("retained.lastIndex").expect("state preserved"),
+            Completion::Number(2.0)
+        );
     }
 
     #[test]
     fn regexp_churn_triggers_collection_without_explicit_heap_pressure() {
         let mut runtime = Runtime::new(Limits::default()).expect("realm");
         let before = runtime.heap_stats().collections;
-        runtime.eval("for (let i = 0; i < 600; i++) new RegExp('churn-' + i);")
+        runtime
+            .eval("for (let i = 0; i < 600; i++) new RegExp('churn-' + i);")
             .expect("many distinct compiled patterns");
-        assert!(runtime.heap_stats().collections > before,
-                "native regex churn must trigger a GC checkpoint");
-        assert!(runtime.vm.regexp_entries.len() < 2 * 128,
-                "obsolete compiled patterns must not remain unbounded");
+        assert!(
+            runtime.heap_stats().collections > before,
+            "native regex churn must trigger a GC checkpoint"
+        );
+        assert!(
+            runtime.vm.regexp_entries.len() < 2 * 128,
+            "obsolete compiled patterns must not remain unbounded"
+        );
     }
 }
-

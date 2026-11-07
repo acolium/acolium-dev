@@ -374,9 +374,11 @@ fn acro_outcome(script: &str, is_async: bool) -> Outcome {
 }
 
 fn acro_outcome_with_limit(script: &str, is_async: bool, heap_bytes: usize) -> Outcome {
-    let mut runtime =
-        Runtime::new(Limits { heap_bytes, ..Limits::default() })
-            .map_err(|error| format!("setup {error:?}"))?;
+    let mut runtime = Runtime::new(Limits {
+        heap_bytes,
+        ..Limits::default()
+    })
+    .map_err(|error| format!("setup {error:?}"))?;
     runtime.set_deadline(Some(Instant::now() + TIMEOUT));
     runtime.eval(script).map_err(|error| acro_error(&error))?;
     if !is_async {
@@ -543,8 +545,8 @@ pub(crate) fn report_paths(root: &Path, subsets: &[String]) -> Result<Vec<String
 }
 
 pub(crate) fn report_cases(root: &Path, relative: &str) -> Result<Vec<ReportCase>, String> {
-    let source = fs::read_to_string(root.join(relative))
-        .map_err(|error| format!("read: {error}"))?;
+    let source =
+        fs::read_to_string(root.join(relative)).map_err(|error| format!("read: {error}"))?;
     let meta = parse_meta(&source);
     if has_flag(&meta, "module") {
         return Err("module tests require an unimplemented module harness".into());

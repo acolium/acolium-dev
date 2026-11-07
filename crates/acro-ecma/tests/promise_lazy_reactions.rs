@@ -18,7 +18,10 @@ fn unobserved_pending_promises_do_not_retain_empty_reaction_arrays() {
         added <= 512,
         "256 unobserved promises should not retain two empty arrays each: {added} objects"
     );
-    assert_eq!(runtime.eval("pending.length").expect("length"), Completion::Number(256.0));
+    assert_eq!(
+        runtime.eval("pending.length").expect("length"),
+        Completion::Number(256.0)
+    );
 }
 
 #[test]
@@ -36,13 +39,18 @@ fn settled_promises_without_reactions_preserve_behavior_and_bounded_retention() 
         added <= 512,
         "256 settled promises should not retain two empty arrays each: {added} objects"
     );
-    assert_eq!(runtime.eval("done[255] instanceof Promise").expect("type"), Completion::Bool(true));
+    assert_eq!(
+        runtime.eval("done[255] instanceof Promise").expect("type"),
+        Completion::Bool(true)
+    );
 }
 
 #[test]
 fn late_and_pending_handlers_preserve_fulfilment_rejection_and_fifo_order() {
     let mut runtime = Runtime::new(Limits::default()).expect("runtime");
-    runtime.eval(r#"
+    runtime
+        .eval(
+            r#"
         globalThis.events = [];
         globalThis.pending = new Promise(function(resolve, reject) {
             globalThis.resolvePending = resolve;
@@ -54,11 +62,17 @@ fn late_and_pending_handlers_preserve_fulfilment_rejection_and_fifo_order() {
                      function(x) { events.push('wrong2:' + x); });
         resolvePending(17);
         pending.then(function(x) { events.push('late:' + x); });
-    "#).expect("fulfil");
-    assert_eq!(runtime.eval("events.join(',')").expect("FIFO"),
-        Completion::String("one:17,two:17,late:17".into()));
+    "#,
+        )
+        .expect("fulfil");
+    assert_eq!(
+        runtime.eval("events.join(',')").expect("FIFO"),
+        Completion::String("one:17,two:17,late:17".into())
+    );
 
-    runtime.eval(r#"
+    runtime
+        .eval(
+            r#"
         globalThis.rejected = new Promise(function(resolve, reject) {
             globalThis.rejectLater = reject;
         });
@@ -66,7 +80,13 @@ fn late_and_pending_handlers_preserve_fulfilment_rejection_and_fifo_order() {
                       function(x) { events.push('reject:' + x); });
         rejectLater('reason');
         rejected.then(undefined, function(x) { events.push('lateReject:' + x); });
-    "#).expect("reject");
-    assert_eq!(runtime.eval("events.slice(-2).join(',')").expect("rejection order"),
-        Completion::String("reject:reason,lateReject:reason".into()));
+    "#,
+        )
+        .expect("reject");
+    assert_eq!(
+        runtime
+            .eval("events.slice(-2).join(',')")
+            .expect("rejection order"),
+        Completion::String("reject:reason,lateReject:reason".into())
+    );
 }

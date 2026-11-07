@@ -281,7 +281,9 @@ fn from_object(vm: &mut Vm, element: Element, source: ObjRef, proto: ObjRef) -> 
     let mut values = Vec::new();
     while let Some(value) = vm.iterator_step(iterator)? {
         if values.len() == values.capacity() {
-            values.try_reserve(1).map_err(|_| crate::vm::Exn::OutOfMemory)?;
+            values
+                .try_reserve(1)
+                .map_err(|_| crate::vm::Exn::OutOfMemory)?;
         }
         values.push(value);
     }

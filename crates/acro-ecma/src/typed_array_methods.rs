@@ -832,7 +832,10 @@ pub(crate) fn from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
     let target_view = view_of(vm, target_object)?;
     // TypedArrayCreate rejects an instance too short for the requested length.
     // Otherwise View::store would silently discard some elements.
-    if target_view.length(vm)?.is_none_or(|length| length < values.len()) {
+    if target_view
+        .length(vm)?
+        .is_none_or(|length| length < values.len())
+    {
         return Err(vm.throw_error(
             ErrorKind::Type,
             "TypedArray.from constructor returned a short or invalid view",
@@ -866,7 +869,10 @@ pub(crate) fn of(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
         )
     })?;
     let target_view = view_of(vm, target_object)?;
-    if target_view.length(vm)?.is_none_or(|length| length < args.len()) {
+    if target_view
+        .length(vm)?
+        .is_none_or(|length| length < args.len())
+    {
         return Err(vm.throw_error(
             ErrorKind::Type,
             "TypedArray.of constructor returned a short or invalid view",

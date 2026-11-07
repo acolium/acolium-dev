@@ -29,12 +29,17 @@ fn pending_callback_without_outer_reads_does_not_pin_sibling_captures() {
         .expect("setup");
     runtime.collect_garbage();
     assert_eq!(
-        runtime.eval("probe.deref() === undefined").expect("weak lookup"),
+        runtime
+            .eval("probe.deref() === undefined")
+            .expect("weak lookup"),
         Completion::Bool(true),
         "a pending callback must not pin a sibling's discarded capture"
     );
     runtime.eval("finish(1)").expect("settle");
-    assert_eq!(runtime.eval("completed").expect("callback"), Completion::Bool(true));
+    assert_eq!(
+        runtime.eval("completed").expect("callback"),
+        Completion::Bool(true)
+    );
 }
 
 #[test]
@@ -54,14 +59,24 @@ fn live_nested_grandchild_keeps_outer_binding_across_intermediate_call() {
         )
         .expect("setup");
     runtime.collect_garbage();
-    assert_eq!(runtime.eval("make()()").expect("transitive capture"), Completion::Number(19.0));
-    runtime.eval("globalThis.keep = make(); make = undefined").expect("retain inner");
+    assert_eq!(
+        runtime.eval("make()()").expect("transitive capture"),
+        Completion::Number(19.0)
+    );
+    runtime
+        .eval("globalThis.keep = make(); make = undefined")
+        .expect("retain inner");
     runtime.collect_garbage();
-    assert_eq!(runtime.eval("keep()").expect("retained value"), Completion::Number(19.0));
+    assert_eq!(
+        runtime.eval("keep()").expect("retained value"),
+        Completion::Number(19.0)
+    );
     runtime.eval("keep = undefined").expect("drop last owner");
     runtime.collect_garbage();
     assert_eq!(
-        runtime.eval("probe.deref() === undefined").expect("weak lookup"),
+        runtime
+            .eval("probe.deref() === undefined")
+            .expect("weak lookup"),
         Completion::Bool(true)
     );
 }
@@ -82,7 +97,10 @@ fn with_statement_callback_preserves_dynamic_scope() {
         )
         .expect("setup");
     runtime.collect_garbage();
-    assert_eq!(runtime.eval("callback()").expect("dynamic with"), Completion::Number(23.0));
+    assert_eq!(
+        runtime.eval("callback()").expect("dynamic with"),
+        Completion::Number(23.0)
+    );
 }
 
 #[test]
@@ -100,7 +118,9 @@ fn per_iteration_lexical_captures_remain_distinct() {
         .expect("setup");
     runtime.collect_garbage();
     assert_eq!(
-        runtime.eval("callbacks[0]() + callbacks[1]() + callbacks[2]()").expect("values"),
+        runtime
+            .eval("callbacks[0]() + callbacks[1]() + callbacks[2]()")
+            .expect("values"),
         Completion::Number(3.0)
     );
 }
@@ -108,7 +128,9 @@ fn per_iteration_lexical_captures_remain_distinct() {
 #[test]
 fn large_nested_scopes_resolve_shadowed_capture_names() {
     let mut runtime = runtime();
-    runtime.eval(r#"
+    runtime
+        .eval(
+            r#"
         function outer() {
             let a0 = 0, a1 = 1, a2 = 2, a3 = 3, a4 = 4,
                 a5 = 5, a6 = 6, a7 = 7, a8 = 8, a9 = 9,
@@ -124,10 +146,14 @@ fn large_nested_scopes_resolve_shadowed_capture_names() {
             return middle();
         }
         globalThis.largeScopeClosure = outer();
-    "#).expect("large nested lexical scopes");
+    "#,
+        )
+        .expect("large nested lexical scopes");
     runtime.collect_garbage();
     assert_eq!(
-        runtime.eval("largeScopeClosure()").expect("shadowed captures after GC"),
+        runtime
+            .eval("largeScopeClosure()")
+            .expect("shadowed captures after GC"),
         Completion::Number(921.0)
     );
 }

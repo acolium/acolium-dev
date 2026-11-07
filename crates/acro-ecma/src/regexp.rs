@@ -224,9 +224,7 @@ pub struct Compiled {
 /// scratch). Traverse iteratively: repeated Unicode-set operations can create
 /// a deep left spine without consuming regular-expression grouping depth.
 fn add_allocated<T>(total: &mut usize, capacity: usize) -> Option<()> {
-    *total = (*total).checked_add(
-        capacity.checked_mul(core::mem::size_of::<T>())?
-    )?;
+    *total = (*total).checked_add(capacity.checked_mul(core::mem::size_of::<T>())?)?;
     Some(())
 }
 
@@ -239,17 +237,20 @@ impl Compiled {
             Node(&'a Node),
             ClassSet(&'a CharSet),
         }
-        let mut total = core::mem::size_of::<Compiled>()
-            .checked_add(2 * core::mem::size_of::<usize>())?;
+        let mut total =
+            core::mem::size_of::<Compiled>().checked_add(2 * core::mem::size_of::<usize>())?;
         // The common ^ASCII$ shortcut owns a single flat Node::Seq with no
         // names, captures, class sets or nested buffers. Keep native memory
         // bookkeeping O(1) for the regexp_churn benchmark hot path.
         if self.fast_anchored_ascii {
             if let Node::Seq(nodes) = &self.root {
                 debug_assert!(self.names.is_empty());
-                debug_assert!(nodes.iter().all(|node| matches!(
-                    node, Node::LineStart | Node::LineEnd | Node::Char(_)
-                )));
+                debug_assert!(
+                    nodes.iter().all(|node| matches!(
+                        node,
+                        Node::LineStart | Node::LineEnd | Node::Char(_)
+                    ))
+                );
                 add_allocated::<Node>(&mut total, nodes.capacity())?;
                 return Some(total);
             }
@@ -265,9 +266,7 @@ impl Compiled {
         while let Some(item) = pending.pop() {
             match item {
                 Visit::Node(node) => match node {
-                    Node::Set(set) => add_allocated::<SetItem>(
-                        &mut total, set.items.capacity(),
-                    )?,
+                    Node::Set(set) => add_allocated::<SetItem>(&mut total, set.items.capacity())?,
                     Node::NamedRef(name) => {
                         add_allocated::<u8>(&mut total, name.capacity())?;
                     }
@@ -296,8 +295,13 @@ impl Compiled {
                         pending.try_reserve(1).ok()?;
                         pending.push(Visit::ClassSet(&class.chars));
                     }
-                    Node::Empty | Node::Char(_) | Node::Any | Node::LineStart
-                    | Node::LineEnd | Node::WordBoundary(_) | Node::BackRef(_) => {}
+                    Node::Empty
+                    | Node::Char(_)
+                    | Node::Any
+                    | Node::LineStart
+                    | Node::LineEnd
+                    | Node::WordBoundary(_)
+                    | Node::BackRef(_) => {}
                 },
                 Visit::ClassSet(set) => match set {
                     CharSet::Items(items) => {
@@ -308,8 +312,7 @@ impl Compiled {
                         pending.try_reserve(children.len()).ok()?;
                         pending.extend(children.iter().map(Visit::ClassSet));
                     }
-                    CharSet::Intersection(left, right)
-                    | CharSet::Difference(left, right) => {
+                    CharSet::Intersection(left, right) | CharSet::Difference(left, right) => {
                         add_allocated::<CharSet>(&mut total, 2)?;
                         pending.try_reserve(2).ok()?;
                         pending.push(Visit::ClassSet(left));
@@ -335,11 +338,14 @@ const NESTING_ERROR: &str = "Regular expression nesting limit exceeded";
 /// general recursive parser. All matching semantics stay in the regular
 /// `Node` representation.
 fn anchored_ascii_nodes(pattern: &[u16]) -> Option<Vec<Node>> {
-    if pattern.len() < 3 || pattern.len() > 128
+    if pattern.len() < 3
+        || pattern.len() > 128
         || pattern[0] != u16::from(b'^')
         || pattern[pattern.len() - 1] != u16::from(b'$')
         || !pattern[1..pattern.len() - 1].iter().all(|&unit| {
-            u8::try_from(unit).ok().is_some_and(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+            u8::try_from(unit)
+                .ok()
+                .is_some_and(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
         })
     {
         return None;
@@ -347,7 +353,11 @@ fn anchored_ascii_nodes(pattern: &[u16]) -> Option<Vec<Node>> {
     let mut nodes = Vec::new();
     nodes.try_reserve_exact(pattern.len()).ok()?;
     nodes.push(Node::LineStart);
-    nodes.extend(pattern[1..pattern.len() - 1].iter().map(|&unit| Node::Char(u32::from(unit))));
+    nodes.extend(
+        pattern[1..pattern.len() - 1]
+            .iter()
+            .map(|&unit| Node::Char(u32::from(unit))),
+    );
     nodes.push(Node::LineEnd);
     Some(nodes)
 }
@@ -2301,7 +2311,7 @@ impl Compiled {
 
 #[cfg(test)]
 mod nesting_tests {
-    use super::{compile, Flags, NESTING_ERROR};
+    use super::{Flags, NESTING_ERROR, compile};
 
     fn units(text: &str) -> Vec<u16> {
         text.encode_utf16().collect()
@@ -2331,7 +2341,7 @@ mod nesting_tests {
 
 #[cfg(test)]
 mod matcher_budget_tests {
-    use super::{compile, Flags, TooComplex};
+    use super::{Flags, TooComplex, compile};
 
     #[test]
     fn backtracking_exhaustion_is_reported_instead_of_a_false_match() {
@@ -2352,16 +2362,30 @@ mod matcher_budget_tests {
 
 #[cfg(test)]
 mod anchored_ascii_fast_path_tests {
-    use super::{compile, Flags, TooComplex};
+    use super::{Flags, TooComplex, compile};
 
     #[test]
     fn exact_positive_and_generic_fallback_have_equivalent_results() {
         for flags in [
             Flags::default(),
-            Flags { ignore_case: true, ..Flags::default() },
-            Flags { multiline: true, ..Flags::default() },
-            Flags { unicode: true, sticky: true, ..Flags::default() },
-            Flags { has_indices: true, global: true, ..Flags::default() },
+            Flags {
+                ignore_case: true,
+                ..Flags::default()
+            },
+            Flags {
+                multiline: true,
+                ..Flags::default()
+            },
+            Flags {
+                unicode: true,
+                sticky: true,
+                ..Flags::default()
+            },
+            Flags {
+                has_indices: true,
+                global: true,
+                ..Flags::default()
+            },
         ] {
             let fast = compile(&"^r123$".encode_utf16().collect::<Vec<_>>(), flags)
                 .expect("simple pattern");
@@ -2369,7 +2393,9 @@ mod anchored_ascii_fast_path_tests {
             let generic = compile(&"^(?:r123)$".encode_utf16().collect::<Vec<_>>(), flags)
                 .expect("equivalent generic pattern");
             assert!(!generic.fast_anchored_ascii);
-            for input in ["r123", "r123\n", "r123x", "xr123", "", "R123", "r12", "r123\r\n"] {
+            for input in [
+                "r123", "r123\n", "r123x", "xr123", "", "R123", "r12", "r123\r\n",
+            ] {
                 let input: Vec<u16> = input.encode_utf16().collect();
                 for start in [0, 1] {
                     for sticky in [false, true] {
@@ -2386,8 +2412,11 @@ mod anchored_ascii_fast_path_tests {
 
     #[test]
     fn fast_literal_still_polls_runtime_budget() {
-        let fast = compile(&"^abc$".encode_utf16().collect::<Vec<_>>(), Flags::default())
-            .expect("simple pattern");
+        let fast = compile(
+            &"^abc$".encode_utf16().collect::<Vec<_>>(),
+            Flags::default(),
+        )
+        .expect("simple pattern");
         let input: Vec<u16> = "abc".encode_utf16().collect();
         assert_eq!(fast.exec(&input, 0, false, &mut |_| false), Err(TooComplex));
     }

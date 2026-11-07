@@ -42,7 +42,9 @@ fn units_of(vm: &mut Vm, value: Value) -> VmResult<Vec<u16>> {
     // `push_units_to` copies exactly `len` code units, including Latin-1
     // widening. Reserve the entire input fallibly before copying an
     // attacker-controlled, dynamically assembled pattern or flags string.
-    units.try_reserve_exact(text.len()).map_err(|_| Exn::OutOfMemory)?;
+    units
+        .try_reserve_exact(text.len())
+        .map_err(|_| Exn::OutOfMemory)?;
     text.push_units_to(&mut units);
     Ok(units)
 }
@@ -50,7 +52,8 @@ fn units_of(vm: &mut Vm, value: Value) -> VmResult<Vec<u16>> {
 /// Clone script-controlled UTF-16 data without an infallible Vec allocation.
 fn clone_units(units: &[u16]) -> VmResult<Vec<u16>> {
     let mut copy = Vec::new();
-    copy.try_reserve_exact(units.len()).map_err(|_| Exn::OutOfMemory)?;
+    copy.try_reserve_exact(units.len())
+        .map_err(|_| Exn::OutOfMemory)?;
     copy.extend_from_slice(units);
     Ok(copy)
 }
@@ -155,30 +158,40 @@ pub fn create(vm: &mut Vm, pattern: Value, flags: Value, proto: ObjRef) -> VmRes
             // Reserve both native tables before publishing an index. A failed
             // growth must not leave a dangling lookup, and script-controlled
             // pattern churn must report VM OOM instead of an allocator panic.
-            vm.regexp_entries.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
-            vm.regexp_lookup.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+            vm.regexp_entries
+                .try_reserve(1)
+                .map_err(|_| Exn::OutOfMemory)?;
+            vm.regexp_lookup
+                .try_reserve(1)
+                .map_err(|_| Exn::OutOfMemory)?;
             let compiled = Rc::new(compiled);
-            let charged_bytes = compiled.native_payload_bytes()
-                .and_then(|bytes| bytes.checked_add(
-                    source.capacity().checked_mul(core::mem::size_of::<u16>())?
-                ))
-                .and_then(|bytes| bytes.checked_add(
-                    flag_units.capacity().checked_mul(core::mem::size_of::<u16>())?
-                ))
-                .and_then(|bytes| bytes.checked_add(
-                    core::mem::size_of::<RegExpEntry>()
-                ))
+            let charged_bytes = compiled
+                .native_payload_bytes()
+                .and_then(|bytes| {
+                    bytes.checked_add(source.capacity().checked_mul(core::mem::size_of::<u16>())?)
+                })
+                .and_then(|bytes| {
+                    bytes.checked_add(
+                        flag_units
+                            .capacity()
+                            .checked_mul(core::mem::size_of::<u16>())?,
+                    )
+                })
+                .and_then(|bytes| bytes.checked_add(core::mem::size_of::<RegExpEntry>()))
                 .ok_or(Exn::OutOfMemory)?;
             // Charge the native allocation before publishing its cache index.
             // Unsuccessful object/lastIndex initialization releases the charge.
             vm.heap.charge_external(charged_bytes)?;
-            (index, Some(RegExpEntry {
-                source,
-                flags: flag_units,
-                compiled,
-                charged_bytes,
-                next_same_hash: vm.regexp_lookup.get(&fingerprint).copied(),
-            }))
+            (
+                index,
+                Some(RegExpEntry {
+                    source,
+                    flags: flag_units,
+                    compiled,
+                    charged_bytes,
+                    next_same_hash: vm.regexp_lookup.get(&fingerprint).copied(),
+                }),
+            )
         }
     };
     let initialized = (|| -> VmResult<ObjRef> {
@@ -271,15 +284,18 @@ fn run_exec(
     sticky: bool,
 ) -> VmResult<Option<Captures>> {
     let mut interrupted = None;
-    let result = compiled.exec(input, start, sticky, &mut |units| {
-        match vm.charge_native_work(units) {
+    let result = compiled.exec(
+        input,
+        start,
+        sticky,
+        &mut |units| match vm.charge_native_work(units) {
             Ok(()) => true,
             Err(error) => {
                 interrupted = Some(error);
                 false
             }
-        }
-    });
+        },
+    );
     if let Some(error) = interrupted {
         return Err(error);
     }
@@ -1405,15 +1421,42 @@ fn push_escaped(out: &mut Vec<u16>, code: u32, start: bool, raw: &[u16]) {
         out.extend_from_slice(&[BACKSLASH, u16::from(letter)]);
     } else if matches!(
         code,
-        0x5E | 0x24 | 0x5C | 0x2E | 0x2A | 0x2B | 0x3F | 0x28 | 0x29 | 0x5B | 0x5D
-            | 0x7B | 0x7D | 0x7C | 0x2F
+        0x5E | 0x24
+            | 0x5C
+            | 0x2E
+            | 0x2A
+            | 0x2B
+            | 0x3F
+            | 0x28
+            | 0x29
+            | 0x5B
+            | 0x5D
+            | 0x7B
+            | 0x7D
+            | 0x7C
+            | 0x2F
     ) {
         out.extend_from_slice(&[BACKSLASH, code as u16]);
     } else if (start && code < 0x80 && char::from(code as u8).is_ascii_alphanumeric())
         || matches!(
             code,
-            0x2C | 0x2D | 0x3D | 0x3C | 0x3E | 0x23 | 0x26 | 0x21 | 0x25 | 0x3A | 0x3B
-                | 0x40 | 0x7E | 0x27 | 0x60 | 0x22 | 0x20 | 0xA0
+            0x2C | 0x2D
+                | 0x3D
+                | 0x3C
+                | 0x3E
+                | 0x23
+                | 0x26
+                | 0x21
+                | 0x25
+                | 0x3A
+                | 0x3B
+                | 0x40
+                | 0x7E
+                | 0x27
+                | 0x60
+                | 0x22
+                | 0x20
+                | 0xA0
         )
     {
         push_hex_escape(out, code, false);

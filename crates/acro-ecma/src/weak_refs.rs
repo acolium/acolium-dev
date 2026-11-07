@@ -78,7 +78,9 @@ pub(crate) fn registry_construct(vm: &mut Vm, args: &[Value], construct: bool) -
         ));
     }
     let proto = Value::object(vm.realm.finalization_registry_proto);
-    let object = vm.heap.alloc_object(proto, Kind::finalization_registry(arg(args, 0)))?;
+    let object = vm
+        .heap
+        .alloc_object(proto, Kind::finalization_registry(arg(args, 0)))?;
     let cells = new_array(vm)?;
     vm.heap.object_mut(cells)?.kind = Kind::RegistryCells;
     vm.heap
@@ -92,7 +94,10 @@ fn registry_cells(vm: &mut Vm, this: Value, method: &str) -> VmResult<(ObjRef, O
     let cells = private_slot(vm, this, names::REGISTRY_CELLS)?.and_then(|cells| cells.as_object());
     match (this.as_object(), cells) {
         (Some(object), Some(cells))
-            if matches!(vm.heap.object(object)?.kind, Kind::FinalizationRegistry { .. }) =>
+            if matches!(
+                vm.heap.object(object)?.kind,
+                Kind::FinalizationRegistry { .. }
+            ) =>
         {
             Ok((object, cells))
         }
@@ -209,13 +214,13 @@ pub(crate) fn take_ready_cleanup(
     vm: &mut Vm,
     registry: ObjRef,
 ) -> VmResult<Option<(Value, Value)>> {
-    let callback = vm.heap.object(registry)?.kind.cleanup_callback()
+    let callback = vm
+        .heap
+        .object(registry)?
+        .kind
+        .cleanup_callback()
         .ok_or(Exn::Internal("finalization registry kind"))?;
-    let (_, cells) = registry_cells(
-        vm,
-        Value::object(registry),
-        "FinalizationRegistry cleanup",
-    )?;
+    let (_, cells) = registry_cells(vm, Value::object(registry), "FinalizationRegistry cleanup")?;
     let record = *vm.heap.object(cells)?;
     let length = Heap::element_len(&record);
     for index in (0..length - length % 3).step_by(3) {

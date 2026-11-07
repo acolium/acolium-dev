@@ -4,8 +4,8 @@
 //! and registers in one contiguous `stack`. Only host or builtin code calling back into script
 //! re-enters [`Vm::run`], bounded by `max_native_depth`.
 
-use std::rc::Rc;
 use std::collections::HashSet;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
@@ -665,7 +665,10 @@ impl Vm {
         if record.kind != Kind::Array
             || record.non_extensible
             || record.proto != Value::object(self.realm.array_proto)
-            || self.heap.own_property(&record, crate::heap::names::LENGTH).is_some()
+            || self
+                .heap
+                .own_property(&record, crate::heap::names::LENGTH)
+                .is_some()
         {
             return Ok(None);
         }
@@ -843,7 +846,8 @@ impl Vm {
     #[inline]
     fn safepoint(&mut self, acc: &mut Value) {
         let regex_pressure = self.regexp_entries.len()
-            >= self.regexp_entries_at_last_collection
+            >= self
+                .regexp_entries_at_last_collection
                 .max(MIN_REGEXP_GROWTH)
                 .saturating_mul(2);
         if self.gc_inhibit == 0 && (self.heap.should_collect() || regex_pressure) {
@@ -986,8 +990,12 @@ impl Vm {
         if self.kept_alive.len() >= self.limits.max_stack_values {
             return Err(Exn::OutOfMemory);
         }
-        self.kept_alive.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
-        self.kept_lookup.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+        self.kept_alive
+            .try_reserve(1)
+            .map_err(|_| Exn::OutOfMemory)?;
+        self.kept_lookup
+            .try_reserve(1)
+            .map_err(|_| Exn::OutOfMemory)?;
         self.kept_lookup.insert(target);
         self.kept_alive.push(target);
         Ok(())
@@ -1058,8 +1066,12 @@ impl Vm {
         self.code_slots_claimed = 0;
         debug_assert_eq!(
             self.heap.stats().external_bytes,
-            self.code_charges() + self.regexp_entries.iter()
-                .map(|entry| entry.charged_bytes).sum::<usize>(),
+            self.code_charges()
+                + self
+                    .regexp_entries
+                    .iter()
+                    .map(|entry| entry.charged_bytes)
+                    .sum::<usize>(),
             "code or regexp native charges drifted"
         );
     }
@@ -1091,7 +1103,10 @@ impl Vm {
     fn reclaim_unused_regexps(&mut self) {
         let count = self.regexp_entries.len();
         if count == 0
-            || self.regexp_lookup.values().any(|&index| index as usize >= count)
+            || self
+                .regexp_lookup
+                .values()
+                .any(|&index| index as usize >= count)
         {
             return;
         }
@@ -1560,7 +1575,9 @@ impl Vm {
                 break;
             };
             let (target, _, bound_args) = self.bound_parts(data)?;
-            total = total.checked_add(bound_args.len()).ok_or(Exn::OutOfMemory)?;
+            total = total
+                .checked_add(bound_args.len())
+                .ok_or(Exn::OutOfMemory)?;
             blocks.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
             blocks.push(bound_args);
             if target_for_new == current {
@@ -1577,7 +1594,9 @@ impl Vm {
             self.charge_native_work(pending_work)?;
         }
         let mut flattened = Vec::new();
-        flattened.try_reserve_exact(total).map_err(|_| Exn::OutOfMemory)?;
+        flattened
+            .try_reserve_exact(total)
+            .map_err(|_| Exn::OutOfMemory)?;
         for block in blocks.iter().rev() {
             flattened.extend_from_slice(block);
         }
@@ -1606,9 +1625,7 @@ impl Vm {
             .ok_or(Exn::Internal("constructor object"))?;
         let kind = self.heap.object(object)?.kind;
         match kind {
-            Kind::Bound { .. } => {
-                self.construct_bound_chain(callee, window, argc, new_target)
-            }
+            Kind::Bound { .. } => self.construct_bound_chain(callee, window, argc, new_target),
             Kind::Proxy { .. } => {
                 let mut args = Vec::new();
                 args.try_reserve(argc).map_err(|_| Exn::OutOfMemory)?;
@@ -1672,15 +1689,20 @@ impl Vm {
         // Every reservation depends on source-controlled template count. Fail
         // with a VM OOM before publishing the site's identity if native
         // capacity is exhausted; HashMap::insert must not allocate afterward.
-        self.template_objects.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+        self.template_objects
+            .try_reserve(1)
+            .map_err(|_| Exn::OutOfMemory)?;
         let mut raw = Vec::new();
-        raw.try_reserve_exact(site.raw.len()).map_err(|_| Exn::OutOfMemory)?;
+        raw.try_reserve_exact(site.raw.len())
+            .map_err(|_| Exn::OutOfMemory)?;
         for units in &site.raw {
             raw.push(self.alloc_string_value(JsStr::from_units(units))?);
         }
         let raw = crate::builtins::array_of_values(self, &raw)?;
         let mut cooked = Vec::new();
-        cooked.try_reserve_exact(site.cooked.len()).map_err(|_| Exn::OutOfMemory)?;
+        cooked
+            .try_reserve_exact(site.cooked.len())
+            .map_err(|_| Exn::OutOfMemory)?;
         for units in &site.cooked {
             cooked.push(match units {
                 Some(units) => self.alloc_string_value(JsStr::from_units(units))?,
@@ -1867,12 +1889,16 @@ impl Vm {
         }
         if outer_blocks.is_empty() {
             // Keep the one-bind case allocation-compatible with the prior path.
-            head_args.try_reserve(args.len()).map_err(|_| Exn::OutOfMemory)?;
+            head_args
+                .try_reserve(args.len())
+                .map_err(|_| Exn::OutOfMemory)?;
             head_args.extend_from_slice(args);
             return self.call_value(target, bound_this, &head_args);
         }
         let mut flattened = Vec::new();
-        flattened.try_reserve_exact(total).map_err(|_| Exn::OutOfMemory)?;
+        flattened
+            .try_reserve_exact(total)
+            .map_err(|_| Exn::OutOfMemory)?;
         flattened.extend_from_slice(&head_args);
         for block in outer_blocks.iter().rev() {
             flattened.extend_from_slice(block);
@@ -2561,10 +2587,7 @@ impl Vm {
                     let direct = if let (Some(array), Some(number)) =
                         (target.as_object(), acc.as_number())
                     {
-                        if number >= 0.0
-                            && number < u32::MAX as f64
-                            && number.fract() == 0.0
-                        {
+                        if number >= 0.0 && number < u32::MAX as f64 && number.fract() == 0.0 {
                             let record = *tri!(self.heap.object(array).map_err(Exn::from));
                             if matches!(record.kind, Kind::Array | Kind::Ordinary) {
                                 tri!(self.heap.element(&record, number as u32).map_err(Exn::from))
@@ -2665,14 +2688,13 @@ impl Vm {
                     let direct = if let (Some(array), Some(number)) =
                         (target.as_object(), key.as_number())
                     {
-                        if number >= 0.0
-                            && number < u32::MAX as f64
-                            && number.fract() == 0.0
-                        {
+                        if number >= 0.0 && number < u32::MAX as f64 && number.fract() == 0.0 {
                             let record = *tri!(self.heap.object(array).map_err(Exn::from));
                             if matches!(record.kind, Kind::Array | Kind::Ordinary)
-                                && tri!(self.heap.element(&record, number as u32).map_err(Exn::from))
-                                    .is_some()
+                                && tri!(
+                                    self.heap.element(&record, number as u32).map_err(Exn::from)
+                                )
+                                .is_some()
                             {
                                 Some((array, number as u32))
                             } else {
@@ -2721,7 +2743,9 @@ impl Vm {
                             })
                     };
                     if let Some((callee_code, env)) = direct {
-                        if self.codes.get(callee_code as usize)
+                        if self
+                            .codes
+                            .get(callee_code as usize)
                             .is_some_and(|code| code.is_class_constructor)
                         {
                             *acc_slot = acc;
@@ -2730,9 +2754,7 @@ impl Vm {
                                 "Class constructor cannot be invoked without 'new'",
                             ));
                         }
-                        let frame = Self::new_frame(
-                            callee_code, window, env, function, false,
-                        );
+                        let frame = Self::new_frame(callee_code, window, env, function, false);
                         tri!(self.push_frame(frame, argc));
                         load_top!();
                     } else {
@@ -2782,15 +2804,19 @@ impl Vm {
                     // initialization, avoiding two shape-transition lookups on every
                     // subsequent closure (especially short-lived callbacks).
                     let child_code = tri!(
-                        self.codes.get(code_ref as usize)
+                        self.codes
+                            .get(code_ref as usize)
                             .ok_or(Exn::Internal("bad child code"))
                     );
                     let length = Value::number(f64::from(child_code.length));
                     let name = Rc::clone(&child_code.name);
                     // Anonymous callbacks reuse a rooted empty string; nonempty names
                     // are independent primitive string values.
-                    let cached = *tri!(self.name_values.get(code_ref as usize)
-                        .ok_or(Exn::Internal("missing code name cache")));
+                    let cached = *tri!(
+                        self.name_values
+                            .get(code_ref as usize)
+                            .ok_or(Exn::Internal("missing code name cache"))
+                    );
                     let name_value = if cached.is_undefined() {
                         let value = if name.is_empty() {
                             tri!(self.intern_value(""))
@@ -2809,17 +2835,28 @@ impl Vm {
                                 .map_err(Exn::from)
                         );
                     } else {
-                        tri!(self.heap.add_property_with(
-                            closure, crate::heap::names::LENGTH, length,
-                            crate::heap::ATTR_CONFIGURABLE,
-                        ).map_err(Exn::from));
-                        tri!(self.heap.add_property_with(
-                            closure, crate::heap::names::NAME, name_value,
-                            crate::heap::ATTR_CONFIGURABLE,
-                        ).map_err(Exn::from));
-                        self.closure_shape = Some(tri!(
-                            self.heap.object(closure).map_err(Exn::from)
-                        ).shape);
+                        tri!(
+                            self.heap
+                                .add_property_with(
+                                    closure,
+                                    crate::heap::names::LENGTH,
+                                    length,
+                                    crate::heap::ATTR_CONFIGURABLE,
+                                )
+                                .map_err(Exn::from)
+                        );
+                        tri!(
+                            self.heap
+                                .add_property_with(
+                                    closure,
+                                    crate::heap::names::NAME,
+                                    name_value,
+                                    crate::heap::ATTR_CONFIGURABLE,
+                                )
+                                .map_err(Exn::from)
+                        );
+                        self.closure_shape =
+                            Some(tri!(self.heap.object(closure).map_err(Exn::from)).shape);
                     }
                     acc = Value::object(closure);
                 }
@@ -3384,11 +3421,7 @@ impl Vm {
     /// Copies a private argument-array window directly onto the VM stack. This removes
     /// the intermediate Vec and second copy from spread calls and constructors.
     /// Holes are passed as undefined, as in the prior array_values path.
-    fn push_array_window(
-        &mut self,
-        array: Value,
-        this: Option<Value>,
-    ) -> VmResult<(usize, usize)> {
+    fn push_array_window(&mut self, array: Value, this: Option<Value>) -> VmResult<(usize, usize)> {
         let object = array.as_object().ok_or(Exn::Internal("argument array"))?;
         let record = *self.heap.object(object)?;
         let argc = Heap::element_len(&record) as usize;
@@ -3400,7 +3433,9 @@ impl Vm {
         if required > self.limits.max_stack_values {
             return Err(self.throw_error(ErrorKind::Range, "Maximum stack size exceeded"));
         }
-        self.stack.try_reserve(additional).map_err(|_| Exn::OutOfMemory)?;
+        self.stack
+            .try_reserve(additional)
+            .map_err(|_| Exn::OutOfMemory)?;
         if let Some(value) = this {
             self.stack.push(value);
         }
@@ -3598,8 +3633,7 @@ mod tests {
         for _ in 0..512 {
             let data = crate::builtins::new_array(&mut vm).expect("bound data");
             crate::builtins::store_element(&mut vm, data, 0, function).expect("target");
-            crate::builtins::store_element(&mut vm, data, 1, Value::UNDEFINED)
-                .expect("bound this");
+            crate::builtins::store_element(&mut vm, data, 1, Value::UNDEFINED).expect("bound this");
             let bound = vm
                 .heap
                 .alloc_object(Value::NULL, Kind::Bound { data: data.0 })
@@ -3654,9 +3688,11 @@ mod tests {
         vm.collect_now(&mut acc);
         let forwarded = vm.pending_completion.as_string().expect("rooted string");
         assert_eq!(
-            vm.heap.flat(forwarded).expect("still in the heap").to_rust_string(),
+            vm.heap
+                .flat(forwarded)
+                .expect("still in the heap")
+                .to_rust_string(),
             "retained"
         );
     }
 }
-

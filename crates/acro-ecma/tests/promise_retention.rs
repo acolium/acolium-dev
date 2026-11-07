@@ -42,7 +42,9 @@ fn check_settlement_releases_losing_closure(rejected: bool) {
     );
     runtime.collect_garbage();
     assert_eq!(
-        runtime.eval("probe.deref() === undefined").expect("weak probe"),
+        runtime
+            .eval("probe.deref() === undefined")
+            .expect("weak probe"),
         Completion::Bool(true)
     );
 }

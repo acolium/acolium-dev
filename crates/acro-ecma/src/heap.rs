@@ -385,9 +385,15 @@ pub enum Kind {
     Ordinary,
     Array,
     /// Target is a weak edge: it must not be visited by the strong tracer.
-    WeakRef { low: u32, high: u32 },
+    WeakRef {
+        low: u32,
+        high: u32,
+    },
     /// The cleanup callback is a strong edge, unlike the registry's targets.
-    FinalizationRegistry { low: u32, high: u32 },
+    FinalizationRegistry {
+        low: u32,
+        high: u32,
+    },
     /// Private arrays with a selective tracing policy; never exposed to script.
     RegistryCells,
     WeakMapEntries,
@@ -477,19 +483,27 @@ impl Kind {
     #[must_use]
     pub fn weak_ref(target: Value) -> Self {
         let bits = target.bits();
-        Self::WeakRef { low: bits as u32, high: (bits >> 32) as u32 }
+        Self::WeakRef {
+            low: bits as u32,
+            high: (bits >> 32) as u32,
+        }
     }
 
     #[must_use]
     pub fn finalization_registry(callback: Value) -> Self {
         let bits = callback.bits();
-        Self::FinalizationRegistry { low: bits as u32, high: (bits >> 32) as u32 }
+        Self::FinalizationRegistry {
+            low: bits as u32,
+            high: (bits >> 32) as u32,
+        }
     }
 
     #[must_use]
     pub fn weak_target(self) -> Option<Value> {
         match self {
-            Self::WeakRef { low, high } => Some(Value::from_bits(u64::from(low) | (u64::from(high) << 32))),
+            Self::WeakRef { low, high } => {
+                Some(Value::from_bits(u64::from(low) | (u64::from(high) << 32)))
+            }
             _ => None,
         }
     }
@@ -497,7 +511,9 @@ impl Kind {
     #[must_use]
     pub fn cleanup_callback(self) -> Option<Value> {
         match self {
-            Self::FinalizationRegistry { low, high } => Some(Value::from_bits(u64::from(low) | (u64::from(high) << 32))),
+            Self::FinalizationRegistry { low, high } => {
+                Some(Value::from_bits(u64::from(low) | (u64::from(high) << 32)))
+            }
             _ => None,
         }
     }
@@ -751,7 +767,8 @@ fn reserve<T>(vec: &mut Vec<T>, additional: usize, used: usize, limit: usize) ->
     // Never let the geometric capacity heuristic overflow in debug builds or
     // wrap to a spuriously affordable reservation in release builds.
     let fits = |capacity: usize| {
-        capacity.checked_sub(before)
+        capacity
+            .checked_sub(before)
             .and_then(|added| added.checked_mul(size))
             .and_then(|bytes| used.checked_add(bytes))
             .is_some_and(|total| total <= limit)
@@ -1559,7 +1576,10 @@ impl Heap {
         if !matches!(record.kind, Kind::Native(_))
             || record.shape != ROOT_SHAPE
             || record.slot_cap != 0
-            || self.shapes.get(shape as usize).map_or(true, |node| node.count != 2)
+            || self
+                .shapes
+                .get(shape as usize)
+                .map_or(true, |node| node.count != 2)
         {
             return Err(Fault::Internal("invalid native bootstrap layout"));
         }
@@ -1966,11 +1986,7 @@ impl Heap {
     /// also use it only after proving that all indexed properties are ordinary
     /// dense slots/holes, no prototype interceptors exist, and length is the
     /// virtual dense length; the caller owns those ECMAScript checks.
-    pub(crate) fn discard_element_prefix(
-        &mut self,
-        handle: ObjRef,
-        count: u32,
-    ) -> HeapResult<()> {
+    pub(crate) fn discard_element_prefix(&mut self, handle: ObjRef, count: u32) -> HeapResult<()> {
         let object = *self.object(handle)?;
         if count > object.elem_len {
             return Err(Fault::Internal("element prefix exceeds length"));
@@ -2074,15 +2090,25 @@ impl Heap {
             if !matches!(object.kind, Kind::FinalizationRegistry { .. }) {
                 return false;
             }
-            let cells = self.get_own(ObjRef(index as u32), names::REGISTRY_CELLS)
-                .ok().flatten().and_then(Value::as_object);
-            let Some(cells) = cells else { return false; };
-            let Ok(record) = self.object(cells) else { return false; };
+            let cells = self
+                .get_own(ObjRef(index as u32), names::REGISTRY_CELLS)
+                .ok()
+                .flatten()
+                .and_then(Value::as_object);
+            let Some(cells) = cells else {
+                return false;
+            };
+            let Ok(record) = self.object(cells) else {
+                return false;
+            };
             // `element` hides HOLE as None, but a cleared target is represented
             // by precisely that sentinel in a private registry triple.
             (0..record.elem_len - record.elem_len % 3)
                 .step_by(3)
-                .any(|index| self.internal_element(record, index).is_ok_and(Value::is_hole))
+                .any(|index| {
+                    self.internal_element(record, index)
+                        .is_ok_and(Value::is_hole)
+                })
         })
     }
 
@@ -2276,7 +2302,9 @@ impl Heap {
                     Kind::WeakMapEntries => {
                         for triple in elems.chunks_exact(3) {
                             let key = triple[0];
-                            if key.is_hole() { continue; }
+                            if key.is_hole() {
+                                continue;
+                            }
                             let value = triple[1];
                             if let Some(key_object) = key.as_object() {
                                 let key_index = key_object.0 as usize;
@@ -2374,7 +2402,11 @@ impl Heap {
         let forward_weak = |value: Value| -> Value {
             if let Some(handle) = value.as_object() {
                 let index = forward_object(handle.0);
-                if index == NO_OBJECT { Value::HOLE } else { Value::object(ObjRef(index)) }
+                if index == NO_OBJECT {
+                    Value::HOLE
+                } else {
+                    Value::object(ObjRef(index))
+                }
             } else {
                 // Eligible symbols remain stable until the atom arena can collect them.
                 value
@@ -2390,12 +2422,15 @@ impl Heap {
             let mut moved = *object;
             moved.proto = object.proto.forwarded(&object_map, &string_map);
             moved.kind = match object.kind {
-                Kind::WeakRef { .. } => Kind::weak_ref(
-                    forward_weak(object.kind.weak_target().unwrap_or(Value::HOLE))
-                ),
+                Kind::WeakRef { .. } => Kind::weak_ref(forward_weak(
+                    object.kind.weak_target().unwrap_or(Value::HOLE),
+                )),
                 Kind::FinalizationRegistry { .. } => Kind::finalization_registry(
-                    object.kind.cleanup_callback().unwrap_or(Value::UNDEFINED)
-                        .forwarded(&object_map, &string_map)
+                    object
+                        .kind
+                        .cleanup_callback()
+                        .unwrap_or(Value::UNDEFINED)
+                        .forwarded(&object_map, &string_map),
                 ),
                 Kind::Closure { code, env } => Kind::Closure {
                     code,
@@ -2466,13 +2501,20 @@ impl Heap {
                         Kind::RegistryCells if offset % 3 == 0 => forward_weak(value),
                         Kind::RegistryCells if offset % 3 == 2 => {
                             let token = forward_weak(value);
-                            if token.is_hole() { Value::UNDEFINED } else { token }
+                            if token.is_hole() {
+                                Value::UNDEFINED
+                            } else {
+                                token
+                            }
                         }
                         Kind::WeakMapEntries | Kind::WeakSetEntries if offset % 3 == 0 => {
                             forward_weak(value)
                         }
-                        Kind::WeakMapEntries | Kind::WeakSetEntries if offset % 3 == 1
-                            && forward_weak(run[offset - 1]).is_hole() => Value::UNDEFINED,
+                        Kind::WeakMapEntries | Kind::WeakSetEntries
+                            if offset % 3 == 1 && forward_weak(run[offset - 1]).is_hole() =>
+                        {
+                            Value::UNDEFINED
+                        }
                         _ => value.forwarded(&object_map, &string_map),
                     };
                     elems.push(forwarded);
@@ -2538,58 +2580,110 @@ mod tests {
     #[test]
     fn weakref_target_clears_and_never_aliases_reused_object_index() {
         let mut heap = Heap::new(1 << 20);
-        let target = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("target");
-        let weak = heap.alloc_object(Value::NULL, Kind::weak_ref(Value::object(target)))
+        let target = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("target");
+        let weak = heap
+            .alloc_object(Value::NULL, Kind::weak_ref(Value::object(target)))
             .expect("weak ref");
         let mut roots = VecRoots(vec![Value::object(weak)]);
         heap.collect(&mut roots).expect("collect");
         assert_eq!(heap.stats().objects, 1);
         let weak = roots.0[0].as_object().expect("forwarded root");
-        assert_eq!(heap.object(weak).expect("weak").kind.weak_target(), Some(Value::HOLE));
-        let replacement = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("reuse");
-        assert_ne!(heap.object(weak).expect("weak").kind.weak_target(),
-                   Some(Value::object(replacement)));
+        assert_eq!(
+            heap.object(weak).expect("weak").kind.weak_target(),
+            Some(Value::HOLE)
+        );
+        let replacement = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("reuse");
+        assert_ne!(
+            heap.object(weak).expect("weak").kind.weak_target(),
+            Some(Value::object(replacement))
+        );
     }
 
     #[test]
     fn live_weakref_target_follows_compaction() {
         let mut heap = Heap::new(1 << 20);
-        heap.alloc_object(Value::NULL, Kind::Ordinary).expect("garbage");
-        let target = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("target");
-        let weak = heap.alloc_object(Value::NULL, Kind::weak_ref(Value::object(target)))
+        heap.alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("garbage");
+        let target = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("target");
+        let weak = heap
+            .alloc_object(Value::NULL, Kind::weak_ref(Value::object(target)))
             .expect("weak");
         let mut roots = VecRoots(vec![Value::object(weak), Value::object(target)]);
         for _ in 0..3 {
             heap.collect(&mut roots).expect("collect");
             let weak = roots.0[0].as_object().expect("weak");
-            assert_eq!(heap.object(weak).expect("weak").kind.weak_target(), Some(roots.0[1]));
+            assert_eq!(
+                heap.object(weak).expect("weak").kind.weak_target(),
+                Some(roots.0[1])
+            );
         }
     }
 
     #[test]
     fn registry_cells_trace_held_values_and_callback_but_not_target_or_token() {
         let mut heap = Heap::new(1 << 20);
-        let target = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("target");
-        let held = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("held");
-        let token = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("token");
-        let callback = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("callback");
-        let cells = heap.alloc_object(Value::NULL, Kind::RegistryCells).expect("cells");
-        for (i, value) in [Value::object(target), Value::object(held), Value::object(token)]
-            .into_iter().enumerate() {
+        let target = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("target");
+        let held = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("held");
+        let token = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("token");
+        let callback = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("callback");
+        let cells = heap
+            .alloc_object(Value::NULL, Kind::RegistryCells)
+            .expect("cells");
+        for (i, value) in [
+            Value::object(target),
+            Value::object(held),
+            Value::object(token),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             assert!(heap.set_element(cells, i as u32, value).expect("cell"));
         }
-        let registry = heap.alloc_object(Value::NULL,
-            Kind::finalization_registry(Value::object(callback))).expect("registry");
+        let registry = heap
+            .alloc_object(
+                Value::NULL,
+                Kind::finalization_registry(Value::object(callback)),
+            )
+            .expect("registry");
         heap.add_property_with(registry, names::REGISTRY_CELLS, Value::object(cells), 0)
             .expect("private cells");
         let mut roots = VecRoots(vec![Value::object(registry)]);
         heap.collect(&mut roots).expect("collect");
-        assert_eq!(heap.stats().objects, 4, "registry, cells, callback and held");
+        assert_eq!(
+            heap.stats().objects,
+            4,
+            "registry, cells, callback and held"
+        );
         let registry = roots.0[0].as_object().expect("registry");
         let record = *heap.object(registry).expect("record");
-        let cells = heap.get_own(registry, names::REGISTRY_CELLS)
-            .expect("slot").expect("cells").as_object().expect("object");
-        assert!(record.kind.cleanup_callback().unwrap().as_object().is_some());
+        let cells = heap
+            .get_own(registry, names::REGISTRY_CELLS)
+            .expect("slot")
+            .expect("cells")
+            .as_object()
+            .expect("object");
+        assert!(
+            record
+                .kind
+                .cleanup_callback()
+                .unwrap()
+                .as_object()
+                .is_some()
+        );
         let cells = heap.object(cells).expect("cells");
         // Public element lookup hides the internal HOLE sentinel as a missing entry.
         // Verify both the observable absence and the physical cleared slot: the
@@ -2597,73 +2691,143 @@ mod tests {
         assert!(cells.elem_len >= 3);
         assert_eq!(heap.element(cells, 0).expect("target"), None);
         assert_eq!(heap.elems[cells.elems as usize], Value::HOLE);
-        assert!(heap.element(cells, 1).expect("held").unwrap().as_object().is_some());
-        assert_eq!(heap.element(cells, 2).expect("token"), Some(Value::UNDEFINED));
+        assert!(
+            heap.element(cells, 1)
+                .expect("held")
+                .unwrap()
+                .as_object()
+                .is_some()
+        );
+        assert_eq!(
+            heap.element(cells, 2).expect("token"),
+            Some(Value::UNDEFINED)
+        );
     }
 
     #[test]
     fn weakmap_value_backreference_does_not_keep_key_alive() {
         let mut heap = Heap::new(1 << 20);
         let key = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("key");
-        let value = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("value");
+        let value = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("value");
         let back = heap.intern_str("back").expect("name");
         heap.add_property_with(value, back, Value::object(key), 0)
             .expect("backreference");
-        let entries = heap.alloc_object(Value::NULL, Kind::WeakMapEntries).expect("entries");
-        for (index, item) in [Value::object(key), Value::object(value), Value::number(-1.0)]
-            .into_iter().enumerate() {
-            assert!(heap.set_element(entries, index as u32, item).expect("entry"));
+        let entries = heap
+            .alloc_object(Value::NULL, Kind::WeakMapEntries)
+            .expect("entries");
+        for (index, item) in [
+            Value::object(key),
+            Value::object(value),
+            Value::number(-1.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert!(
+                heap.set_element(entries, index as u32, item)
+                    .expect("entry")
+            );
         }
-        let owner = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("owner");
+        let owner = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("owner");
         heap.add_property_with(owner, names::COLLECTION, Value::object(entries), 0)
             .expect("entries slot");
         let mut roots = VecRoots(vec![Value::object(owner)]);
         heap.collect(&mut roots).expect("collect");
         assert_eq!(heap.stats().objects, 2);
         let owner = roots.0[0].as_object().expect("owner");
-        let entries = heap.get_own(owner, names::COLLECTION).expect("slot").unwrap()
-            .as_object().unwrap();
+        let entries = heap
+            .get_own(owner, names::COLLECTION)
+            .expect("slot")
+            .unwrap()
+            .as_object()
+            .unwrap();
         let record = heap.object(entries).expect("entries");
         assert!(record.elem_len >= 3);
         assert_eq!(heap.element(record, 0).expect("key"), None);
         assert_eq!(heap.elems[record.elems as usize], Value::HOLE);
-        assert_eq!(heap.element(record, 1).expect("value"), Some(Value::UNDEFINED));
+        assert_eq!(
+            heap.element(record, 1).expect("value"),
+            Some(Value::UNDEFINED)
+        );
     }
 
     #[test]
     fn ephemeron_values_activate_transitive_weakmap_keys() {
         let mut heap = Heap::new(1 << 20);
-        let first_key = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("key1");
-        let next_key = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("key2");
-        let first_value = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("value1");
-        let next_value = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("value2");
+        let first_key = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("key1");
+        let next_key = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("key2");
+        let first_value = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("value1");
+        let next_value = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("value2");
         let next = heap.intern_str("next").expect("name");
         heap.add_property_with(first_value, next, Value::object(next_key), 0)
             .expect("transitive key");
-        let entries = heap.alloc_object(Value::NULL, Kind::WeakMapEntries).expect("entries");
+        let entries = heap
+            .alloc_object(Value::NULL, Kind::WeakMapEntries)
+            .expect("entries");
         for (index, item) in [
-            Value::object(next_key), Value::object(next_value), Value::number(-1.0),
-            Value::object(first_key), Value::object(first_value), Value::number(-1.0),
-        ].into_iter().enumerate() {
-            assert!(heap.set_element(entries, index as u32, item).expect("entry"));
+            Value::object(next_key),
+            Value::object(next_value),
+            Value::number(-1.0),
+            Value::object(first_key),
+            Value::object(first_value),
+            Value::number(-1.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert!(
+                heap.set_element(entries, index as u32, item)
+                    .expect("entry")
+            );
         }
         let mut roots = VecRoots(vec![Value::object(entries), Value::object(first_key)]);
         heap.collect(&mut roots).expect("ephemeron fixpoint");
         assert_eq!(heap.stats().objects, 5);
         let record = heap.object(roots.0[0].as_object().unwrap()).unwrap();
         for index in [0, 1, 3, 4] {
-            assert!(heap.element(record, index).unwrap().unwrap().as_object().is_some());
+            assert!(
+                heap.element(record, index)
+                    .unwrap()
+                    .unwrap()
+                    .as_object()
+                    .is_some()
+            );
         }
     }
 
     #[test]
     fn weakset_member_is_not_a_gc_root() {
         let mut heap = Heap::new(1 << 20);
-        let member = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("member");
-        let entries = heap.alloc_object(Value::NULL, Kind::WeakSetEntries).expect("entries");
-        assert!(heap.set_element(entries, 0, Value::object(member)).expect("member entry"));
-        assert!(heap.set_element(entries, 1, Value::UNDEFINED).expect("value"));
-        assert!(heap.set_element(entries, 2, Value::number(-1.0)).expect("link"));
+        let member = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("member");
+        let entries = heap
+            .alloc_object(Value::NULL, Kind::WeakSetEntries)
+            .expect("entries");
+        assert!(
+            heap.set_element(entries, 0, Value::object(member))
+                .expect("member entry")
+        );
+        assert!(
+            heap.set_element(entries, 1, Value::UNDEFINED)
+                .expect("value")
+        );
+        assert!(
+            heap.set_element(entries, 2, Value::number(-1.0))
+                .expect("link")
+        );
         let mut roots = VecRoots(vec![Value::object(entries)]);
         heap.collect(&mut roots).expect("collect");
         assert_eq!(heap.stats().objects, 1);
@@ -2679,15 +2843,29 @@ mod tests {
         let setup = || {
             let mut heap = Heap::new(1 << 20);
             let key = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("key");
-            let value = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("value");
-            let entries = heap.alloc_object(Value::NULL, Kind::WeakMapEntries).expect("entries");
-            for (i, item) in [Value::object(key), Value::object(value), Value::number(-1.0)]
-                .into_iter().enumerate() {
+            let value = heap
+                .alloc_object(Value::NULL, Kind::Ordinary)
+                .expect("value");
+            let entries = heap
+                .alloc_object(Value::NULL, Kind::WeakMapEntries)
+                .expect("entries");
+            for (i, item) in [
+                Value::object(key),
+                Value::object(value),
+                Value::number(-1.0),
+            ]
+            .into_iter()
+            .enumerate()
+            {
                 assert!(heap.set_element(entries, i as u32, item).expect("entry"));
             }
-            let weak = heap.alloc_object(Value::NULL,
-                Kind::weak_ref(Value::object(key))).expect("weak");
-            (heap, VecRoots(vec![Value::object(entries), Value::object(weak)]))
+            let weak = heap
+                .alloc_object(Value::NULL, Kind::weak_ref(Value::object(key)))
+                .expect("weak");
+            (
+                heap,
+                VecRoots(vec![Value::object(entries), Value::object(weak)]),
+            )
         };
         let (mut counted, mut roots) = setup();
         counted.fail_scratch_after = Some(usize::MAX);
@@ -2704,13 +2882,30 @@ mod tests {
             assert_eq!(roots.0, original_roots);
             assert_eq!(heap.accounted, heap.recount());
             let weak = roots.0[1].as_object().unwrap();
-            assert!(heap.object(weak).unwrap().kind.weak_target().unwrap().as_object().is_some());
+            assert!(
+                heap.object(weak)
+                    .unwrap()
+                    .kind
+                    .weak_target()
+                    .unwrap()
+                    .as_object()
+                    .is_some()
+            );
             let entries = heap.object(roots.0[0].as_object().unwrap()).unwrap();
-            assert!(heap.element(entries, 0).unwrap().unwrap().as_object().is_some());
+            assert!(
+                heap.element(entries, 0)
+                    .unwrap()
+                    .unwrap()
+                    .as_object()
+                    .is_some()
+            );
             heap.fail_scratch_after = None;
             heap.collect(&mut roots).expect("retry");
             let weak = roots.0[1].as_object().unwrap();
-            assert_eq!(heap.object(weak).unwrap().kind.weak_target(), Some(Value::HOLE));
+            assert_eq!(
+                heap.object(weak).unwrap().kind.weak_target(),
+                Some(Value::HOLE)
+            );
         }
     }
 
@@ -2806,22 +3001,19 @@ mod tests {
             let object = heap
                 .alloc_object(Value::NULL, Kind::Ordinary)
                 .expect("object");
-            heap.add_property_with(
-                object,
-                length,
-                Value::number(1.0),
-                ATTR_CONFIGURABLE,
-            )
-            .expect("length");
+            heap.add_property_with(object, length, Value::number(1.0), ATTR_CONFIGURABLE)
+                .expect("length");
             heap.add_property_with(object, name, Value::UNDEFINED, ATTR_CONFIGURABLE)
                 .expect("name");
             objects.push(object);
         }
         let shared = heap.object(objects[0]).expect("first").shape;
         assert!(Heap::cacheable_shape(shared));
-        assert!(objects
-            .iter()
-            .all(|&obj| heap.object(obj).expect("object").shape == shared));
+        assert!(
+            objects
+                .iter()
+                .all(|&obj| heap.object(obj).expect("object").shape == shared)
+        );
         assert_eq!(heap.shapes.len(), 3, "one shared prefix per property");
         assert_eq!(heap.dicts.len(), 0, "no private dictionary per closure");
         assert_eq!(
@@ -2829,14 +3021,17 @@ mod tests {
             Some((0, ATTR_CONFIGURABLE))
         );
         assert_eq!(
-            heap.own_named(heap.object(objects[10]).expect("object")).expect("keys"),
+            heap.own_named(heap.object(objects[10]).expect("object"))
+                .expect("keys"),
             vec![(length, ATTR_CONFIGURABLE), (name, ATTR_CONFIGURABLE)]
         );
 
         // Redefinition is object-local and must retain unchanged descriptor flags.
         heap.set_attributes(objects[0], name, ATTR_DEFAULT)
             .expect("reconfigure");
-        assert!(!Heap::cacheable_shape(heap.object(objects[0]).expect("first").shape));
+        assert!(!Heap::cacheable_shape(
+            heap.object(objects[0]).expect("first").shape
+        ));
         assert_eq!(heap.dicts.len(), 1);
         assert_eq!(
             heap.own_property(heap.object(objects[0]).expect("first"), length),
@@ -2880,7 +3075,10 @@ mod tests {
         let mut heap = Heap::new(1 << 20);
         let before = heap.used_bytes();
         for (index, name) in names::PREDEFINED.iter().enumerate() {
-            assert_eq!(heap.intern_str(name).expect("predefined"), Atom(index as u32));
+            assert_eq!(
+                heap.intern_str(name).expect("predefined"),
+                Atom(index as u32)
+            );
         }
         assert_eq!(heap.used_bytes(), before);
         assert_eq!(heap.accounted, heap.recount());
@@ -2889,26 +3087,39 @@ mod tests {
     #[test]
     fn indexed_named_key_guard_scans_shapes_and_dictionaries_without_allocating() {
         let mut heap = Heap::new(1 << 20);
-        let object = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("object");
+        let object = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("object");
         assert!(!heap.has_named_properties(heap.object(object).expect("empty")));
         let text = heap.intern_str("other").expect("name");
         heap.add_property_with(object, text, Value::number(1.0), ATTR_DEFAULT)
             .expect("ordinary name");
         assert!(heap.has_named_properties(heap.object(object).expect("shape")));
-        assert!(!heap.has_indexed_named_property(heap.object(object).expect("shape"))
-            .expect("shape scan"));
+        assert!(
+            !heap
+                .has_indexed_named_property(heap.object(object).expect("shape"))
+                .expect("shape scan")
+        );
 
         let index = heap.intern_str("27").expect("numeric name");
         heap.add_property_with(object, index, Value::number(2.0), ATTR_DEFAULT)
             .expect("numeric property");
-        assert!(heap.has_indexed_named_property(heap.object(object).expect("shape"))
-            .expect("shape scan"));
-        heap.convert_to_dictionary(object).expect("dictionary conversion");
-        assert!(heap.has_indexed_named_property(heap.object(object).expect("dictionary"))
-            .expect("dictionary scan"));
+        assert!(
+            heap.has_indexed_named_property(heap.object(object).expect("shape"))
+                .expect("shape scan")
+        );
+        heap.convert_to_dictionary(object)
+            .expect("dictionary conversion");
+        assert!(
+            heap.has_indexed_named_property(heap.object(object).expect("dictionary"))
+                .expect("dictionary scan")
+        );
         assert!(heap.remove_property(object, index).expect("delete"));
-        assert!(!heap.has_indexed_named_property(heap.object(object).expect("dictionary"))
-            .expect("dictionary scan"));
+        assert!(
+            !heap
+                .has_indexed_named_property(heap.object(object).expect("dictionary"))
+                .expect("dictionary scan")
+        );
         assert_eq!(heap.accounted, heap.recount());
     }
 
@@ -2929,7 +3140,9 @@ mod tests {
     #[test]
     fn native_function_property_runs_start_with_two_slots_and_grow_safely() {
         let mut heap = Heap::new(1 << 20);
-        let native = heap.alloc_object(Value::NULL, Kind::Native(0)).expect("native");
+        let native = heap
+            .alloc_object(Value::NULL, Kind::Native(0))
+            .expect("native");
         heap.add_property_with(native, names::LENGTH, Value::number(1.0), ATTR_CONFIGURABLE)
             .expect("length");
         heap.add_property_with(native, names::NAME, Value::number(2.0), ATTR_CONFIGURABLE)
@@ -2941,19 +3154,40 @@ mod tests {
             .expect("grow");
         let record = heap.object(native).expect("grown native");
         assert_eq!(record.slot_cap, 4);
-        assert_eq!(heap.get_own(native, names::LENGTH).expect("length"), Some(Value::number(1.0)));
-        assert_eq!(heap.get_own(native, names::NAME).expect("name"), Some(Value::number(2.0)));
-        assert_eq!(heap.get_own(native, extra).expect("extra"), Some(Value::number(3.0)));
+        assert_eq!(
+            heap.get_own(native, names::LENGTH).expect("length"),
+            Some(Value::number(1.0))
+        );
+        assert_eq!(
+            heap.get_own(native, names::NAME).expect("name"),
+            Some(Value::number(2.0))
+        );
+        assert_eq!(
+            heap.get_own(native, extra).expect("extra"),
+            Some(Value::number(3.0))
+        );
         assert_eq!(heap.accounted, heap.recount());
     }
 
     #[test]
     fn script_closures_start_with_two_slots_and_grow_after_compaction() {
         let mut heap = Heap::new(1 << 20);
-        let closure = heap.alloc_object(Value::NULL,
-            Kind::Closure { code: 0, env: NO_OBJECT }).expect("closure");
-        heap.add_property_with(closure, names::LENGTH, Value::number(2.0), ATTR_CONFIGURABLE)
-            .expect("length");
+        let closure = heap
+            .alloc_object(
+                Value::NULL,
+                Kind::Closure {
+                    code: 0,
+                    env: NO_OBJECT,
+                },
+            )
+            .expect("closure");
+        heap.add_property_with(
+            closure,
+            names::LENGTH,
+            Value::number(2.0),
+            ATTR_CONFIGURABLE,
+        )
+        .expect("length");
         heap.add_property_with(closure, names::NAME, Value::UNDEFINED, ATTR_CONFIGURABLE)
             .expect("name");
         assert_eq!(heap.object(closure).expect("closure").slot_cap, 2);
@@ -2966,35 +3200,59 @@ mod tests {
         heap.add_property_with(closure, custom, Value::number(3.0), ATTR_DEFAULT)
             .expect("extend closure");
         assert_eq!(heap.object(closure).expect("closure").slot_cap, 4);
-        assert_eq!(heap.get_own(closure, names::LENGTH).expect("length"),
-                   Some(Value::number(2.0)));
-        assert_eq!(heap.get_own(closure, custom).expect("custom"),
-                   Some(Value::number(3.0)));
+        assert_eq!(
+            heap.get_own(closure, names::LENGTH).expect("length"),
+            Some(Value::number(2.0))
+        );
+        assert_eq!(
+            heap.get_own(closure, custom).expect("custom"),
+            Some(Value::number(3.0))
+        );
         assert_eq!(heap.accounted, heap.recount());
     }
 
     #[test]
     fn script_closures_reuse_standard_shape_with_independent_values() {
         let mut heap = Heap::new(1 << 20);
-        let first = heap.alloc_object(Value::NULL,
-            Kind::Closure { code: 0, env: NO_OBJECT }).expect("first");
+        let first = heap
+            .alloc_object(
+                Value::NULL,
+                Kind::Closure {
+                    code: 0,
+                    env: NO_OBJECT,
+                },
+            )
+            .expect("first");
         heap.add_property_with(first, names::LENGTH, Value::number(1.0), ATTR_CONFIGURABLE)
             .expect("length");
         heap.add_property_with(first, names::NAME, Value::number(2.0), ATTR_CONFIGURABLE)
             .expect("name");
         let shape = heap.object(first).expect("shape").shape;
-        let second = heap.alloc_object(Value::NULL,
-            Kind::Closure { code: 0, env: NO_OBJECT }).expect("second");
+        let second = heap
+            .alloc_object(
+                Value::NULL,
+                Kind::Closure {
+                    code: 0,
+                    env: NO_OBJECT,
+                },
+            )
+            .expect("second");
         heap.initialize_closure_function(second, shape, Value::number(3.0), Value::number(4.0))
             .expect("shared layout");
         assert_eq!(heap.object(second).expect("shape").shape, shape);
         assert_eq!(heap.object(second).expect("slots").slot_cap, 2);
-        assert_eq!(heap.get_own(first, names::LENGTH).expect("first length"),
-            Some(Value::number(1.0)));
-        assert_eq!(heap.get_own(second, names::LENGTH).expect("second length"),
-            Some(Value::number(3.0)));
-        assert_eq!(heap.get_own(second, names::NAME).expect("second name"),
-            Some(Value::number(4.0)));
+        assert_eq!(
+            heap.get_own(first, names::LENGTH).expect("first length"),
+            Some(Value::number(1.0))
+        );
+        assert_eq!(
+            heap.get_own(second, names::LENGTH).expect("second length"),
+            Some(Value::number(3.0))
+        );
+        assert_eq!(
+            heap.get_own(second, names::NAME).expect("second name"),
+            Some(Value::number(4.0))
+        );
         let extra = heap.intern_str("extra").expect("atom");
         heap.add_property_with(second, extra, Value::number(5.0), ATTR_DEFAULT)
             .expect("later property");
@@ -3003,52 +3261,70 @@ mod tests {
         heap.collect(&mut roots).expect("compact");
         let first = roots.0[0].as_object().expect("first survived");
         let second = roots.0[1].as_object().expect("second survived");
-        assert_eq!(heap.get_own(first, names::NAME).expect("first name"),
-            Some(Value::number(2.0)));
-        assert_eq!(heap.get_own(second, extra).expect("later property"),
-            Some(Value::number(5.0)));
+        assert_eq!(
+            heap.get_own(first, names::NAME).expect("first name"),
+            Some(Value::number(2.0))
+        );
+        assert_eq!(
+            heap.get_own(second, extra).expect("later property"),
+            Some(Value::number(5.0))
+        );
         assert_eq!(heap.accounted, heap.recount());
     }
 
     #[test]
     fn builtin_function_shape_can_be_shared_without_repeated_transitions() {
         let mut heap = Heap::new(1 << 20);
-        let first = heap.alloc_object(Value::NULL, Kind::Native(1)).expect("first");
+        let first = heap
+            .alloc_object(Value::NULL, Kind::Native(1))
+            .expect("first");
         heap.add_property_with(first, names::LENGTH, Value::number(1.0), ATTR_CONFIGURABLE)
             .expect("length");
         heap.add_property_with(first, names::NAME, Value::number(2.0), ATTR_CONFIGURABLE)
             .expect("name");
         let shape = heap.object(first).expect("shape").shape;
 
-        let next = heap.alloc_object(Value::NULL, Kind::Native(2)).expect("second");
+        let next = heap
+            .alloc_object(Value::NULL, Kind::Native(2))
+            .expect("second");
         heap.initialize_builtin_function(next, shape, Value::number(3.0), Value::number(4.0))
             .expect("shared shape");
         assert_eq!(heap.object(next).expect("second").shape, shape);
         assert_eq!(heap.object(next).expect("second").slot_cap, 2);
-        assert_eq!(heap.get_own(next, names::LENGTH).expect("length"), Some(Value::number(3.0)));
-        assert_eq!(heap.get_own(next, names::NAME).expect("name"), Some(Value::number(4.0)));
-        assert_eq!(heap.get_own(first, names::LENGTH).expect("original"), Some(Value::number(1.0)));
+        assert_eq!(
+            heap.get_own(next, names::LENGTH).expect("length"),
+            Some(Value::number(3.0))
+        );
+        assert_eq!(
+            heap.get_own(next, names::NAME).expect("name"),
+            Some(Value::number(4.0))
+        );
+        assert_eq!(
+            heap.get_own(first, names::LENGTH).expect("original"),
+            Some(Value::number(1.0))
+        );
 
         let extra = heap.intern_str("extra").expect("atom");
         heap.add_property_with(next, extra, Value::number(5.0), ATTR_DEFAULT)
             .expect("extend second");
-        assert_eq!(heap.get_own(next, extra).expect("extra"), Some(Value::number(5.0)));
+        assert_eq!(
+            heap.get_own(next, extra).expect("extra"),
+            Some(Value::number(5.0))
+        );
         assert_eq!(heap.accounted, heap.recount());
     }
 
     #[test]
     fn preallocated_dense_arrays_avoid_intermediate_element_runs() {
         let mut heap = Heap::new(1 << 20);
-        let array = heap
-            .alloc_object(Value::NULL, Kind::Array)
-            .expect("array");
-        heap.reserve_element_capacity(array, 17)
-            .expect("reserve");
+        let array = heap.alloc_object(Value::NULL, Kind::Array).expect("array");
+        heap.reserve_element_capacity(array, 17).expect("reserve");
         let start = heap.object(array).expect("array").elems;
         for index in 0..17 {
-            assert!(heap
-                .set_element(array, index, Value::number(f64::from(index)))
-                .expect("element"));
+            assert!(
+                heap.set_element(array, index, Value::number(f64::from(index)))
+                    .expect("element")
+            );
         }
         let object = heap.object(array).expect("array");
         assert_eq!(object.elems, start, "no intermediate copied runs");
@@ -3074,11 +3350,16 @@ mod tests {
         let record = *heap.object(array).expect("array");
         assert_eq!(record.elems, 0);
         assert_eq!(record.elem_len, 1024);
-        assert_eq!(heap.elems.len(), record.elem_cap as usize,
-            "tail growth must not leave inaccessible dense runs");
+        assert_eq!(
+            heap.elems.len(),
+            record.elem_cap as usize,
+            "tail growth must not leave inaccessible dense runs"
+        );
         for index in [0, 1, 7, 127, 511, 1023] {
-            assert_eq!(heap.element(&record, index).expect("read"),
-                Some(Value::number(f64::from(index))));
+            assert_eq!(
+                heap.element(&record, index).expect("read"),
+                Some(Value::number(f64::from(index)))
+            );
         }
         assert_eq!(heap.accounted, heap.recount());
     }
@@ -3094,10 +3375,14 @@ mod tests {
             heap.set_element(a, index, Value::number(f64::from(index)))
                 .expect("grow a");
         }
-        assert_eq!(heap.element(heap.object(b).expect("b"), 0).expect("read b"),
-            Some(Value::number(29.0)));
-        assert_eq!(heap.element(heap.object(a).expect("a"), 0).expect("read a"),
-            Some(Value::number(13.0)));
+        assert_eq!(
+            heap.element(heap.object(b).expect("b"), 0).expect("read b"),
+            Some(Value::number(29.0))
+        );
+        assert_eq!(
+            heap.element(heap.object(a).expect("a"), 0).expect("read a"),
+            Some(Value::number(13.0))
+        );
         assert_eq!(heap.accounted, heap.recount());
     }
 
@@ -3552,4 +3837,3 @@ mod tests {
         assert!(heap.used_bytes() <= 64 * 1024);
     }
 }
-

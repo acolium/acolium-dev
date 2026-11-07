@@ -236,7 +236,9 @@ fn compact_weak_entries(vm: &mut Vm, store: ObjRef, kind: u32) -> VmResult<()> {
     }
     // At most half-full after compaction; use checked arithmetic so adversarial
     // counts produce the VM's range error instead of overflow or an abort.
-    let buckets_needed = live.checked_add(1).and_then(u32::checked_next_power_of_two)
+    let buckets_needed = live
+        .checked_add(1)
+        .and_then(u32::checked_next_power_of_two)
         .and_then(|capacity| capacity.checked_mul(2))
         .ok_or(crate::vm::Exn::OutOfMemory)?;
     let bucket_count = buckets_needed.max(INITIAL_BUCKETS);
@@ -255,7 +257,9 @@ fn compact_weak_entries(vm: &mut Vm, store: ObjRef, kind: u32) -> VmResult<()> {
     for index in 0..count {
         let base = 3 * index;
         let key = slot(vm, old, base)?;
-        if key.is_hole() { continue; }
+        if key.is_hole() {
+            continue;
+        }
         let value = slot(vm, old, base + 1)?;
         let bucket = (key_hash(vm, key)? & u64::from(bucket_count - 1)) as u32;
         let head = slot(vm, buckets, bucket)?;
@@ -288,7 +292,13 @@ fn insert(vm: &mut Vm, store: ObjRef, key: Value, value: Value) -> VmResult<()> 
     let mut live = number(vm, store, LIVE)? as u32;
     let bucket_count = Heap::element_len(vm.heap.object(array_at(vm, store, BUCKETS)?)?);
     if u64::from(count) >= 2 * u64::from(bucket_count) {
-        rehash(vm, store, bucket_count.checked_mul(2).ok_or(crate::vm::Exn::OutOfMemory)?)?;
+        rehash(
+            vm,
+            store,
+            bucket_count
+                .checked_mul(2)
+                .ok_or(crate::vm::Exn::OutOfMemory)?,
+        )?;
         count = number(vm, store, COUNT)? as u32;
         live = number(vm, store, LIVE)? as u32;
     }
@@ -886,4 +896,3 @@ pub(crate) fn set_operation(
         }
     }
 }
-

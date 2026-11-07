@@ -166,7 +166,10 @@ fn front(vm: &mut Vm, generator: ObjRef) -> VmResult<Option<Request>> {
         COMPLETING_RESULT => RequestPhase::Result,
         _ => RequestPhase::Pending,
     };
-    let value = vm.heap.element(&record_data, 1)?.unwrap_or(Value::UNDEFINED);
+    let value = vm
+        .heap
+        .element(&record_data, 1)?
+        .unwrap_or(Value::UNDEFINED);
     let promise = vm
         .heap
         .element(&record_data, 2)?
@@ -186,7 +189,9 @@ fn front(vm: &mut Vm, generator: ObjRef) -> VmResult<Option<Request>> {
 /// with an old value. The request remains rooted in the queue throughout.
 fn stage_completion(vm: &mut Vm, request: &Request, phase: u32, value: Value) -> VmResult<()> {
     if !vm.heap.set_element(request.record, 1, value)?
-        || !vm.heap.set_element(request.record, 0, Value::number(f64::from(phase)))?
+        || !vm
+            .heap
+            .set_element(request.record, 0, Value::number(f64::from(phase)))?
     {
         return Err(Exn::Internal("async generator request stage"));
     }
@@ -230,8 +235,8 @@ fn dequeue(vm: &mut Vm, generator: ObjRef) -> VmResult<()> {
 /// generator must appear to be executing, so reentrant requests enqueue instead
 /// of resuming past the request whose settlement is still in progress.
 fn finish_completion(vm: &mut Vm, generator: ObjRef) -> VmResult<()> {
-    let request = front(vm, generator)?
-        .ok_or(Exn::Internal("async generator completion without request"))?;
+    let request =
+        front(vm, generator)?.ok_or(Exn::Internal("async generator completion without request"))?;
     let settlement = match request.phase {
         RequestPhase::Yield | RequestPhase::Done => {
             let result = iter_result(vm, request.value, request.phase == RequestPhase::Done)?;
@@ -390,9 +395,13 @@ pub(crate) fn create(vm: &mut Vm, frame: Frame, frame_size: usize) -> VmResult<V
         Some(proto) => proto,
         None => vm.realm.async_generator_proto,
     };
-    let generator = vm
-        .heap
-        .alloc_object(Value::object(proto), Kind::AsyncGenerator { state: START, head: 0 })?;
+    let generator = vm.heap.alloc_object(
+        Value::object(proto),
+        Kind::AsyncGenerator {
+            state: START,
+            head: 0,
+        },
+    )?;
     let record = new_array(vm)?;
     vm.heap.add_property_with(
         generator,
@@ -414,7 +423,9 @@ pub(crate) fn create(vm: &mut Vm, frame: Frame, frame_size: usize) -> VmResult<V
 /// AsyncGenerator.prototype.next, throw and return. The call queues its request and returns the
 /// request's promise. An idle generator resumes its body for the request at once.
 pub(crate) fn request(vm: &mut Vm, this: Value, kind: Resume, value: Value) -> VmResult<Value> {
-    let generator = this.as_object().filter(|&object| is_async_generator(vm, object));
+    let generator = this
+        .as_object()
+        .filter(|&object| is_async_generator(vm, object));
     // Retry any previously failed completion *before* allocating this call's
     // Promise. A Promise kept only in a Rust local would otherwise be an
     // unrooted object if recovery triggers a compacting collection.
@@ -893,7 +904,9 @@ mod tests {
     #[test]
     fn retry_finished_result_drains_queued_requests_in_fifo_order() {
         let (mut vm, generator, first) = setup();
-        let second = vm.new_promise(vm.realm.promise_proto).expect("second promise");
+        let second = vm
+            .new_promise(vm.realm.promise_proto)
+            .expect("second promise");
         enqueue(&mut vm, generator, Resume::Next, Value::UNDEFINED, second)
             .expect("second request");
         set_state(&mut vm, generator, DONE).expect("body finished");
