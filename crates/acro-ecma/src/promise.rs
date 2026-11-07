@@ -1,5 +1,5 @@
-//! Promise objects, their reactions, and the job queue that runs them. A pending promise keeps
-//! its reactions in two private arrays; settling it queues one job per reaction.
+//! Promise objects, their reactions, and the job queue that runs them. A pending promise lazily
+//! creates reaction arrays only once a handler is registered; settling queues their jobs.
 
 use crate::builtins::{Native, arg, is_native_value, new_array, store_element};
 use crate::heap::{ATTR_CONFIGURABLE, ATTR_DEFAULT, ATTR_WRITABLE, Atom, Heap, Kind, names};
@@ -23,13 +23,13 @@ enum Outcome {
 }
 
 impl Vm {
-    /// A pending promise with no reactions.
+    /// A pending promise with no reactions. Most Promise.resolve/reject and async return values
+    /// are never observed with `.then`; allocating two empty arrays for each would make their
+    /// retained heap footprint three objects rather than one.
     pub(crate) fn new_promise(&mut self, proto: ObjRef) -> VmResult<ObjRef> {
         let promise = self
             .heap
             .alloc_object(Value::object(proto), Kind::Promise { state: PENDING })?;
-        let fulfill = new_array(self)?;
-        let reject = new_array(self)?;
         self.heap.add_property_with(
             promise,
             names::PROMISE_RESULT,
@@ -39,13 +39,13 @@ impl Vm {
         self.heap.add_property_with(
             promise,
             names::PROMISE_FULFILL,
-            Value::object(fulfill),
+            Value::UNDEFINED,
             ATTR_WRITABLE,
         )?;
         self.heap.add_property_with(
             promise,
             names::PROMISE_REJECT,
-            Value::object(reject),
+            Value::UNDEFINED,
             ATTR_WRITABLE,
         )?;
         Ok(promise)
@@ -171,16 +171,16 @@ impl Vm {
         } else {
             (names::PROMISE_REJECT, REJECT_REACTION)
         };
-        let reactions = self
-            .get_named_uncached(Value::object(promise), atom)?
-            .as_object()
-            .ok_or(Exn::Internal("promise reactions"))?;
-        let count = self.array_length(reactions)?;
+        let reactions = self.get_named_uncached(Value::object(promise), atom)?.as_object();
+        let count = match reactions {
+            Some(reactions) => self.array_length(reactions)?,
+            None => 0,
+        };
         let queue = self.realm.job_queue;
         let queued_before = self.array_length(queue)?;
         for index in 0..count {
             let reaction = self
-                .array_entry(reactions, index)?
+                .array_entry(reactions.ok_or(Exn::Internal("promise reactions"))?, index)?
                 .as_object()
                 .ok_or(Exn::Internal("promise reaction"))?;
             let handler = self.array_entry(reaction, 0)?;
@@ -256,10 +256,17 @@ impl Vm {
         handler: Value,
         derived: Value,
     ) -> VmResult<u32> {
-        let list = self
-            .get_named_uncached(Value::object(promise), atom)?
-            .as_object()
-            .ok_or(Exn::Internal("promise reactions"))?;
+        let list = match self.get_named_uncached(Value::object(promise), atom)?.as_object() {
+            Some(list) => list,
+            None => {
+                // The own writable internal slot is present from construction.
+                // Publish the array before creating a reaction so OOM cannot
+                // strand a registered handler in an unrooted local object.
+                let list = new_array(self)?;
+                self.set_named_with(Value::object(promise), atom, Value::object(list), None)?;
+                list
+            }
+        };
         let reaction = new_array(self)?;
         store_element(self, reaction, 0, handler)?;
         store_element(self, reaction, 1, derived)?;
