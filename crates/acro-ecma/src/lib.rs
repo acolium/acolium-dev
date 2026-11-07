@@ -366,29 +366,32 @@ impl Runtime {
         -> Result<Completion, EvalError>
     {
         self.vm.reset_budget();
-        self.preflight()?;
-        if source.len() > self.limits.source_bytes {
-            return Err(EvalError::SourceTooLarge);
-        }
+        let preflight = self.preflight();
         if let Some(profile) = profile.as_deref_mut() {
             profile.checkpoint(EvalPhase::Preflight);
         }
-        let body = parser::Parser::new(source).parse_script()?;
+        preflight?;
+        if source.len() > self.limits.source_bytes {
+            return Err(EvalError::SourceTooLarge);
+        }
+        let parsed = parser::Parser::new(source).parse_script();
         if let Some(profile) = profile.as_deref_mut() {
             profile.checkpoint(EvalPhase::Parse);
         }
+        let body = parsed?;
         let available = self.vm.heap.available_bytes();
         let cancellation = self.vm.cancellation();
-        let templates =
+        let compiled =
             compiler::compile_script(&body, &mut self.vm.heap.atoms, available, cancellation)
                 .map_err(|error| match error {
                     compiler::CompileError::Source(error) => EvalError::Source(error),
                     compiler::CompileError::OutOfMemory => EvalError::OutOfMemory,
                     compiler::CompileError::Interrupted(reason) => EvalError::Interrupted(reason),
-                })?;
+                });
         if let Some(profile) = profile.as_deref_mut() {
             profile.checkpoint(EvalPhase::Compile);
         }
+        let templates = compiled?;
         drop(body);
         self.preflight()?;
         let code_bytes = templates.iter().map(template_bytes).sum();
@@ -396,10 +399,11 @@ impl Runtime {
             // No script is running between evaluations, so this is a safe collection point.
             self.collect_garbage();
         }
-        let script = register(&mut self.vm, templates).map_err(Self::map_fault)?;
+        let registered = register(&mut self.vm, templates).map_err(Self::map_fault);
         if let Some(profile) = profile.as_deref_mut() {
             profile.checkpoint(EvalPhase::Register);
         }
+        let script = registered?;
         let script_result = self.vm.run_script(script);
         if let Some(profile) = profile.as_deref_mut() {
             profile.checkpoint(EvalPhase::Dispatch);
@@ -727,6 +731,10 @@ mod allocation_regressions {
         let (result, phases) = profiled.eval_profiled("function (");
         assert!(matches!(result, Err(EvalError::Source(_))));
         assert!(!phases.completed, "parse errors have partial timings");
+        assert!(phases.parse > Duration::ZERO,
+            "failed parsing must still be included in phase diagnostics");
+        assert_eq!(phases.compile, Duration::ZERO,
+            "compilation did not begin after a parse error");
     }
 
     #[test]
