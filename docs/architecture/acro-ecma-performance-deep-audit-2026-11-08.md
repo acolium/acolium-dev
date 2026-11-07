@@ -1,5 +1,42 @@
 # Acro-ECMA performance architecture: adversarial source audit (2026-11-08)
 
+## Targeted implementation follow-up — 2026-11-08
+
+**This section supersedes the earlier proposed-only status for the first three priorities below.** Existing PR #19 branch \`acro-ecma/engine-2026-11\` is still staged. This pass made concrete source-level changes, but **the Rust toolchain and reliable paired performance measurements are unavailable in the current environment**, so compilation, release throughput and full conformance have not been established.
+
+### Implemented: fast ordinary closure calls
+
+- \`vm.rs::push_simple_frame\` is a minimal setup path for a real \`Kind::Closure\` whose compiled Code does not need an \`arguments\` object, rest array, home object or new.target hidden register. It performs **the same max-frame/max-stack checks**, fallible reservation, argument window sizing, \`undefined\` local initialization and deferred frame push as \`push_frame\`. Caller tick, interrupt and GC safepoint remain in the existing \`Call\` dispatch.
+- \`bytecode.rs::FrameEntry\` stores one compiled-code-local mode: \`General\`, \`Plain\` (strict or arrow; receiver unchanged), or \`Sloppy\` (object receiver unchanged; nullish receiver becomes global). \`lib.rs::register\` computes it once during code installation. Direct calls inspect the actual callee's Code and choose the fast path only with valid receiver semantics. A sloppy function called with a primitive receiver, or code needing implicit bindings, takes the original generic \`push_frame\`; constructors continue down \`invoke\`. Class constructors still throw when called without \`new\`.
+- This avoids repeated tests for four option-register fields, some redundant Code lookups and conditional argument/rest/home/receiver setup on ordinary recursive calls; it **does not** eliminate register initialization, budget ticks, GC or function-kind guards. The Fibonacci speedup is therefore expected to be **bounded and nonmagical**. \`tests/simple_frame_fastpath.rs\` covers strict/sloppy/arrow and object receivers, arguments/rest fallback, recursion and exception unwind, retained closures and prohibited class calls.
+- Extra field footprint is automatically included in the existing installed-Code \`size_of::<Code>()\` memory charge; do not treat a new code-layout field as free native memory.
+
+### Implemented: packed Array native call bypass
+
+- Actual \`Kind::Native(Native::ArrayPush/ArrayPop)\` callees in \`Instr::Call\` with **exact arity one or zero** now try \`Vm::try_append_packed_array\` / \`Vm::try_pop_packed_array\` directly. A single callee-kind heap read services **both** the ordinary closure and native candidates (no duplicated object-record lookup).
+- The named-property lookup that produced the callee, argument evaluation, \`tick\`, \`safepoint\`, receiver \`this\`, and the helper's existing packed/length/prototype guards remain. Failed helper guards fall back to \`invoke\` and \`Native::ArrayPush/Pop\` with full generic observable semantics. Proxy/bound/replaced functions and arbitrary receiver objects cannot masquerade as these native functions.
+- \`default_packed_array\` additionally rejects own *indexed named property descriptors*; this prevents fast native helpers from skipping accessors or nondefault index descriptors. The common root-shaped packed array does not run a property-key scan. Single-arg retrieval indexes the stack with \`usize\`, not \`u16 + 1\`, avoiding an integer overflow in extreme register windows.
+- \`tests/packed_native_calls.rs\` covers 3,000 ordinary pushes, pops, method replacement, generic array-like receivers, nonwritable lengths, sparse holes, custom prototype setters, and indexed own accessors. This targets the observed \`array_push_sum\` deficit, not a general array representation rewrite.
+
+### Implemented: compact one-slot lexical environment operations
+
+- \`Heap::clone_env\` now checks arena capacity **before** invoking the fallible reserve/accounting helper and copies the frequent single-slot \`for (let i=...)\` environment with one \`Value\` push. It checks slot offsets against \`u32\` bounds and leaves distinct environment objects, parent relationships, slot caps, GC tracing, and allocation-error handling unchanged.
+- \`Heap::alloc_run\` directly pushes a single initialized slot instead of calling generic \`Vec::resize\`. The \`size > 1\` path remains unchanged.
+- Heap unit regressions cover 2,000 independent single-slot clones and multislots with original mutation after clone and exact arena-accounting equality. These are source-level operation and allocation reductions, **not** proof that the larger closure-memory footprint is solved.
+
+### Still highest-value architecture after this pass
+
+1. **True compact/capture-specific environment representation** (more than a \`Vec\` copy improvement): retained closures still create heap Env objects and per-closure named slot runs. Prove escape/lifetime aliasing, GC moving trace and OOM before any inline capture layout. The **~10ms** original closure workload gap remains the highest measured deficit.
+2. **More efficient generic script call/return state**: the fast entry eliminates setup branching but not stack-register initialization, frame transitions and per-call safepoint/tick. A sufficiently verified frame layout could reduce overhead more, but avoid skipping initialization of observable \`undefined\` locals or weakening OOM/interrupt semantics. Original \`fib_recursive\` gap is **~5.7ms**.
+3. **Per-realm bootstrap blueprint and early capacity planning**: fresh-runtime overhead remains dominated by creating standard objects, functions and properties. Do not share mutable JavaScript prototypes across realms or eagerly allocate uncharged native memory.
+4. **Anchored short-pattern RegExp compiler**: optimize the cache-miss path for genuinely distinct simple patterns; do not enlarge the cache for the 1,000 unique-pattern workload.
+5. **Prototype-guarded method call feedback**: the current native identity check is already safe; future call-site caches must be invalidated by property/prototype mutations and GC. Do not replace it with an unsound shape-only call cache.
+6. **Avoid rewriting value representation, ropes or shape system** without a new workload demonstrating a regression; A32 already outperforms QuickJS-NG on property reads, constructors, one-shot closures and string concatenation.
+
+### Required independent evidence
+
+Use **exact base and head SHAs** on one machine, \`--release\` A/B randomized order, >=11 alternating samples, identical heap/time limits. Separate fresh-setup, parsing, compilation, execution, GC, and warm repeated execution. Run full pinned Test262, new \`packed_native_calls\` and \`simple_frame_fastpath\` integration tests, \`cargo test -p acro-ecma --lib\` (including lexical clone tests), existing closure, weak GC, native budget/OOM tests and browser embedding before any engine replacement. The structural CPU savings are credible, but workload gain and zero-regression remain unverified.
+
 **Scope:** PR #19, \`acro-ecma/engine-2026-11\`; newest code after the removal of ineffective arithmetic quickening. Sources inspected at PR head include \`vm.rs\`, \`bytecode.rs\`, \`compiler.rs\`, \`compiler/emit.rs\`, \`heap.rs\`, \`ops.rs\`, \`builtins.rs\`, \`regexp.rs\`, \`regexp_builtins.rs\`, \`string.rs\` and \`lib.rs\`. The analysis is **not** a claim that every semantic path in the whole ECMAScript implementation has been proved correct.
 
 ## Evidence discipline and benchmark economics
