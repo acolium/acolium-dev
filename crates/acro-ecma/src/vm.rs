@@ -2855,16 +2855,20 @@ impl Vm {
                     // rather than routing every call through invoke's native,
                     // proxy and bound-function machinery. All other kinds,
                     // including constructors, preserve the generic path.
-                    let direct = if construct {
+                    // Classify a real callee object only once. The previous
+                    // closure-versus-native fast paths each fetched the same
+                    // heap record separately on every Array.push/pop call.
+                    let ordinary_kind = if construct {
                         None
                     } else {
                         function
                             .as_object()
                             .and_then(|object| self.heap.object(object).ok())
-                            .and_then(|record| match record.kind {
-                                Kind::Closure { code, env } => Some((code, env)),
-                                _ => None,
-                            })
+                            .map(|record| record.kind)
+                    };
+                    let direct = match ordinary_kind {
+                        Some(Kind::Closure { code, env }) => Some((code, env)),
+                        _ => None,
                     };
                     if let Some((callee_code, env)) = direct {
                         // Guard by the callee's own compiled Code. A closure's
@@ -2922,27 +2926,20 @@ impl Vm {
                         // monkey-patching and call-order semantics. The packed helpers
                         // prove prototype, length and dense-storage invariants; any
                         // failed guard returns to the original invocation path.
-                        let packed_method = if !construct {
-                            function
-                                .as_object()
-                                .and_then(|object| self.heap.object(object).ok())
-                                .and_then(|record| match record.kind {
-                                    Kind::Native(id)
-                                        if id == crate::builtins::Native::ArrayPush as u16
-                                            && argc == 1 =>
-                                    {
-                                        Some(true)
-                                    }
-                                    Kind::Native(id)
-                                        if id == crate::builtins::Native::ArrayPop as u16
-                                            && argc == 0 =>
-                                    {
-                                        Some(false)
-                                    }
-                                    _ => None,
-                                })
-                        } else {
-                            None
+                        let packed_method = match ordinary_kind {
+                            Some(Kind::Native(id))
+                                if id == crate::builtins::Native::ArrayPush as u16
+                                    && argc == 1 =>
+                            {
+                                Some(true)
+                            }
+                            Some(Kind::Native(id))
+                                if id == crate::builtins::Native::ArrayPop as u16
+                                    && argc == 0 =>
+                            {
+                                Some(false)
+                            }
+                            _ => None,
                         };
                         let packed_result = match packed_method {
                             Some(push) => {
