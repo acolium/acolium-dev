@@ -101,8 +101,8 @@ pub fn create(vm: &mut Vm, pattern: Value, flags: Value, proto: ObjRef) -> VmRes
     // after the lookup doubled the UTF-16 allocations and copying for every
     // newly compiled (source, flags) pair.
     let lookup_key = (source.clone(), flag_units.clone());
-    let index = match vm.regexp_lookup.get(&lookup_key) {
-        Some(&index) => index,
+    let (index, new_entry) = match vm.regexp_lookup.get(&lookup_key) {
+        Some(&index) => (index, None),
         None => {
             let compiled = match regexp::compile(&source, parsed) {
                 Ok(compiled) => compiled,
@@ -121,13 +121,14 @@ pub fn create(vm: &mut Vm, pattern: Value, flags: Value, proto: ObjRef) -> VmRes
             // pattern churn must report VM OOM instead of an allocator panic.
             vm.regexp_entries.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
             vm.regexp_lookup.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
-            vm.regexp_entries.push(RegExpEntry {
+            // Keep the new entry private until the JS object and its own
+            // lastIndex property have been fully initialized. A later heap
+            // OOM must not strand an unreachable compiled native pattern.
+            (index, Some(RegExpEntry {
                 source,
                 flags: flag_units,
                 compiled: Rc::new(compiled),
-            });
-            vm.regexp_lookup.insert(lookup_key, index);
-            index
+            }))
         }
     };
     let object = vm
@@ -136,6 +137,12 @@ pub fn create(vm: &mut Vm, pattern: Value, flags: Value, proto: ObjRef) -> VmRes
     let last_index = vm.heap.intern_str("lastIndex")?;
     vm.heap
         .add_property_with(object, last_index, Value::number(0.0), ATTR_WRITABLE)?;
+    if let Some(entry) = new_entry {
+        // Both tables were reserved before object allocation. No fallible
+        // operation remains between publishing the index and returning it.
+        vm.regexp_entries.push(entry);
+        vm.regexp_lookup.insert(lookup_key, index);
+    }
     Ok(Value::object(object))
 }
 

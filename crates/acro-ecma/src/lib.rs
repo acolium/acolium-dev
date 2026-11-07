@@ -574,3 +574,37 @@ fn run_global_script(vm: &mut Vm, body: Vec<ast::Stmt>) -> VmResult<Value> {
     vm.run_script(script)
 }
 
+#[cfg(test)]
+mod allocation_regressions {
+    use super::*;
+
+    #[test]
+    fn regexp_cache_miss_does_not_publish_entry_before_object_allocation() {
+        let mut runtime = Runtime::new(Limits::default()).expect("realm");
+        let before_entries = runtime.vm.regexp_entries.len();
+        let before_lookup = runtime.vm.regexp_lookup.len();
+        let proto = runtime.vm.realm.regexp_proto;
+        runtime.vm.heap.fail_next_object_allocation_for_test();
+        let failed = regexp_builtins::create(
+            &mut runtime.vm,
+            Value::UNDEFINED,
+            Value::UNDEFINED,
+            proto,
+        );
+        assert!(matches!(failed, Err(Exn::OutOfMemory)));
+        assert_eq!(runtime.vm.regexp_entries.len(), before_entries);
+        assert_eq!(runtime.vm.regexp_lookup.len(), before_lookup);
+
+        // A later attempt must not find an index for an object that was never
+        // created, and successful creation should publish exactly one entry.
+        assert!(regexp_builtins::create(
+            &mut runtime.vm,
+            Value::UNDEFINED,
+            Value::UNDEFINED,
+            proto,
+        ).is_ok());
+        assert_eq!(runtime.vm.regexp_entries.len(), before_entries + 1);
+        assert_eq!(runtime.vm.regexp_lookup.len(), before_lookup + 1);
+    }
+}
+
