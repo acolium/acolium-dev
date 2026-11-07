@@ -1,5 +1,138 @@
 # Next Agent Plan
 
+## PR #19 provisional weak-GC engine implementation — 2026-11-07
+
+### Repository state
+
+- Existing PR: [#19](https://github.com/acolium/acolium-dev/pull/19), branch
+  `acro-ecma/engine-2026-11`; base `main` was
+  `9dd69a874fc3eba6467f7e9a152b5f43f9ce5d52` when inspected.
+- The branch previously merged main with a two-parent commit to resolve
+  manifest/vendor conflicts. That operation was not a linear rebase; do not
+  force-push it away or drop main's `acro-script` and QuickJS-NG fixes.
+- Source was modified through authenticated GitHub Git-data commits because
+  the current executor has **no Rust compiler, Cargo, rustfmt or authenticated
+  Git checkout**. The user explicitly requested source implementation now and
+  deferred compilation/tests and review until a later local pass.
+
+### Bounded target and changes
+
+Target: implement GC-native object weak edges, ephemeron fixed-point marking,
+kept-alive roots, selectively traced registry cells, deferred cleanup entrypoints
+and bounded weak-collection entry reuse without switching the production engine.
+
+Commits created in this implementation pass:
+
+1. `89710ee2a0b30b8ac907c6c8252ed699d6131507` —
+   `ecma: implement weak-edge tracing and deferred finalization hooks`.
+   - `heap.rs`: compact `Kind::WeakRef`/`FinalizationRegistry`, private weak
+     backing-array kinds, GC-temporary pending-by-key ephemerons, weak clearing
+     and forwarding during the no-allocation compacting commit, pending-registry
+     inspection and heap-level reachability/fault-injection tests.
+   - `vm.rs`: agent-level kept-object roots and deduplication; forward/rekey
+     the lookup after compaction; cap the root count and trim very large
+     checkpoint buffers; root an in-progress cleanup registry and held value.
+   - `weak_refs.rs`: real weak targets, strong callback, weak registry target/
+     unregister token, and eligible-held-value extraction for host cleanup.
+   - `collections.rs`: tag weak backing arrays, implement ephemeron/weakset
+     policies and rehash-time compacting of GC-cleared tombstones.
+   - `lib.rs`: clear kept roots after the Promise drain, drain microtasks also
+     after catchable script throws, and expose explicit host-only finalization
+     task polling/batched execution (maximum 64 callbacks per call).
+   - `tests/weak_gc.rs`: integration tests for the above contracts.
+2. `0a053477454abb7e49fab3d74816a8d0e6486b92` —
+   `docs: reconcile weak-GC design against provisional implementation`.
+   Updated `docs/architecture/08-acro-ecma-weak-gc.md` with a requirement-by-
+   requirement read-back after editing source, including incomplete areas.
+3. This documentation-only handover commit records the work and blockers.
+
+### Verification actually performed
+
+- Re-read the supplied 366-line architecture requirements and the ECMA-262 /
+  WHATWG HTML weak-processing and scheduling contracts after implementing.
+- Inspected complete source diffs, including all weak edge mark/forward cases,
+  VM roots, cleanup callback ownership, collection indexing and error paths.
+- Independently executed `python3 scripts/weak_gc_reference_model.py`:
+  **11/11 passed** (object-graph oracle only; not a Rust engine test).
+- Executed `git diff --no-index --check` for all five modified Rust source
+  files: no whitespace diagnostics (exit status 1 because files differ).
+- Verified the submitted GitHub Git tree against the expected six paths only;
+  read back all five modified source blobs and matched their contents exactly.
+  No new hosted CI, production engine switch, runtime dependency, unsafe code
+  or separate PR was introduced.
+
+### Verification not performed / current risks
+
+- **No Rust compilation, rustfmt, Clippy, engine tests, Test262, stress/fault
+  injection execution, allocator/RSS or pause/throughput profiling** in this
+  environment. The user explicitly authorized deferring these checks; do **not**
+  interpret this source commit as a passing build or conformance result.
+- The explicit cleanup task entrypoint is not automatically connected to the
+  browser's HTML event loop (E0). A future host must schedule/deduplicate tasks
+  separately from Promise microtasks, set the relevant realm and report errors.
+  `Runtime::has_pending_finalization_cleanup` scans heap objects; calling it
+  every event-loop tick or processing many tiny cleanup tasks can be costly.
+- Dynamic symbol liveness/atom collection is **not implemented**; symbol-keyed
+  values can remain conservatively retained. The engine currently has one
+  realm, so cross-realm `FinalizationRegistry` behavior is unverified.
+- VM kept-object dedup uses an extra `HashSet<Value>` outside heap byte
+  accounting. Root count is bounded by `max_stack_values`, and unusually large
+  capacities are trimmed at checkpoints, but peak memory must be measured.
+- WeakMap/WeakSet tombstones are compacted at a later rehash, not immediately
+  on every GC. The `LIVE` count can be stale until that compaction. Test
+  high-churn storage growth and lookup correctness across multiple collections.
+- Run fail-scratch tests through every reserve point, especially the new
+  pending-by-key scratch and callback/held rooting. Ensure no stale handle
+  after a skipped collection, and no uncatchable failure swallowed by cleanup.
+- `Runtime::eval` now drains Promise jobs after a catchable script throw to
+  preserve the full checkpoint; verify thrown-error precedence and the existing
+  Promise suite against the pinned oracle.
+
+### Before/after observation and design read-back
+
+Before: WeakRef and registry targets were ordinary strong properties/array
+elements; the callback was discarded; WeakMap/WeakSet entries traced strongly.
+After (source-level only): object weak edges are deliberately skipped during
+mark, resolved against the completed bitmap and forwarded or cleared in the
+transactional commit. WeakMap uses a transient pending-key worklist, and
+FinalizationRegistry has strongly retained callbacks/held values with explicit
+later-task execution. Remaining contract gaps are listed above and in
+`docs/architecture/08-acro-ecma-weak-gc.md`.
+
+### Next bounded target and exact first actions
+
+1. Obtain a checked-out PR #19 branch on a Rust 1.87+ executor; re-fetch main
+   and branch heads. Run `cargo fmt -p acro-ecma -- --check`, `cargo check -p
+   acro-ecma`, `cargo clippy -p acro-ecma --all-targets -- -D warnings`.
+   Resolve any compilation/format issues introduced by `89710ee` *before*
+   making another behavior change.
+2. Run `cargo test -p acro-ecma --test weak_gc` and focused `heap.rs` GC tests;
+   test fault-injection and object-size/heap-accounting assertions. Correct all
+   unexpected behavior; add a transitive-symbol and registry mutation test.
+3. Run `cargo test -p acro-ecma` and the pinned six-subset Test262 gate; compare
+   WeakRef, FinalizationRegistry, WeakMap, WeakSet, Promise and Map/Set subset
+   results against the previous branch/oracle. Verify error precedence on
+   thrown scripts and interrupted Promise jobs.
+4. Integrate E0 browser cleanup-task scheduling, deduplicate pending tasks,
+   preserve realm identity, report exceptions and bound queue capacity with
+   fallible reservations; write deterministic task/microtask ordering tests.
+5. Implement liveness of eligible symbols without retaining all dynamic atoms,
+   then profile ephemeron O(W) processing, peak scratch, WeakMap churn,
+   kept-root allocation, long-session RSS and GC pause p50/p95/p99 against
+   a matched pre-change baseline. Optimize only with evidence.
+
+### Why this session stopped / invariants
+
+- Stopped at the requested source-implementation milestone because local Rust
+  execution/profiling is unavailable and the user will test/review subsequently.
+- Preserve the compact object/Kind size asserts, panic/unsafe prohibition,
+  failure atomicity, no JS in GC, exact handle forwarding, bounded work,
+  production QuickJS-NG integration and existing `acro-script` behavior.
+- PR #19 is the only authorized PR; do not create another, force-push shared
+  history or enable hosted CI without explicit human instruction.
+
+---
+
 ## PR #19 weak-GC implementation proof blocker — 2026-11-07
 
 ### Repository state and bounded target
