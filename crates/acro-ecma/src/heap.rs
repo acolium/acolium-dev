@@ -1554,6 +1554,42 @@ impl Heap {
         Ok(())
     }
 
+    /// Installs the standard own `length` and `name` properties on a new
+    /// script closure using an immutable layout learned from an earlier closure.
+    /// A closure still owns its own values and later mutations copy-on-write
+    /// through the normal shape/dictionary transitions.
+    pub(crate) fn initialize_closure_function(
+        &mut self,
+        handle: ObjRef,
+        shape: u32,
+        length: Value,
+        name: Value,
+    ) -> HeapResult<()> {
+        let record = *self.object(handle)?;
+        let layout_is_standard = self.shapes.get(shape as usize).is_some_and(|node| {
+            node.count == 2
+                && node.key == names::NAME
+                && node.attrs == ATTR_CONFIGURABLE
+                && self.shapes.get(node.parent as usize).is_some_and(|parent| {
+                    parent.count == 1
+                        && parent.key == names::LENGTH
+                        && parent.attrs == ATTR_CONFIGURABLE
+                })
+        });
+        if !matches!(record.kind, Kind::Closure { .. })
+            || record.shape != ROOT_SHAPE
+            || record.slot_cap != 0
+            || !layout_is_standard
+        {
+            return Err(Fault::Internal("invalid closure function layout"));
+        }
+        self.ensure_slot_capacity(handle, 2)?;
+        self.set_slot_value(handle, 0, length)?;
+        self.set_slot_value(handle, 1, name)?;
+        self.object_mut(handle)?.shape = shape;
+        Ok(())
+    }
+
     /// Adds a new own property. The caller has established that `key` is not present.
     /// Returns the previous shape and the slot, for inline-cache updates.
     pub fn add_property(
@@ -2903,6 +2939,43 @@ mod tests {
                    Some(Value::number(2.0)));
         assert_eq!(heap.get_own(closure, custom).expect("custom"),
                    Some(Value::number(3.0)));
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn script_closures_reuse_standard_shape_with_independent_values() {
+        let mut heap = Heap::new(1 << 20);
+        let first = heap.alloc_object(Value::NULL,
+            Kind::Closure { code: 0, env: NO_OBJECT }).expect("first");
+        heap.add_property_with(first, names::LENGTH, Value::number(1.0), ATTR_CONFIGURABLE)
+            .expect("length");
+        heap.add_property_with(first, names::NAME, Value::number(2.0), ATTR_CONFIGURABLE)
+            .expect("name");
+        let shape = heap.object(first).expect("shape").shape;
+        let second = heap.alloc_object(Value::NULL,
+            Kind::Closure { code: 0, env: NO_OBJECT }).expect("second");
+        heap.initialize_closure_function(second, shape, Value::number(3.0), Value::number(4.0))
+            .expect("shared layout");
+        assert_eq!(heap.object(second).expect("shape").shape, shape);
+        assert_eq!(heap.object(second).expect("slots").slot_cap, 2);
+        assert_eq!(heap.get_own(first, names::LENGTH).expect("first length"),
+            Some(Value::number(1.0)));
+        assert_eq!(heap.get_own(second, names::LENGTH).expect("second length"),
+            Some(Value::number(3.0)));
+        assert_eq!(heap.get_own(second, names::NAME).expect("second name"),
+            Some(Value::number(4.0)));
+        let extra = heap.intern_str("extra").expect("atom");
+        heap.add_property_with(second, extra, Value::number(5.0), ATTR_DEFAULT)
+            .expect("later property");
+        assert_eq!(heap.get_own(first, extra).expect("independent"), None);
+        let mut roots = VecRoots(vec![Value::object(first), Value::object(second)]);
+        heap.collect(&mut roots).expect("compact");
+        let first = roots.0[0].as_object().expect("first survived");
+        let second = roots.0[1].as_object().expect("second survived");
+        assert_eq!(heap.get_own(first, names::NAME).expect("first name"),
+            Some(Value::number(2.0)));
+        assert_eq!(heap.get_own(second, extra).expect("later property"),
+            Some(Value::number(5.0)));
         assert_eq!(heap.accounted, heap.recount());
     }
 

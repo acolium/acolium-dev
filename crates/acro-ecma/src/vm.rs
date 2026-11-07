@@ -346,6 +346,9 @@ pub struct Vm {
     /// Baseline shapes for built-in Array/Object prototypes that had no indexed properties.
     /// A shape or prototype-chain change disables the packed-array append shortcut.
     clean_array_proto_shapes: Option<(u32, u32)>,
+    /// The standard length/name shape learned from the first script closure.
+    /// Shapes are immutable and never reclaimed; no closure or string is rooted here.
+    closure_shape: Option<u32>,
     /// The template object of each tagged template site that has run, by site id.
     pub(crate) template_objects: std::collections::HashMap<u32, ObjRef>,
     /// The `new.target` of the built-in that runs, undefined for a call. Restored by `call_native`.
@@ -585,6 +588,7 @@ impl Vm {
             gc_inhibit: 0,
             joining: Vec::new(),
             clean_array_proto_shapes,
+            closure_shape: None,
             template_objects: std::collections::HashMap::new(),
             native_new_target: Value::UNDEFINED,
             regexp_entries: Vec::new(),
@@ -2666,44 +2670,41 @@ impl Vm {
                             )
                             .map_err(Exn::from)
                     );
-                    // A function's `length` is an own, read-only, configurable property.
-                    let length = self
-                        .codes
-                        .get(code_ref as usize)
-                        .map_or(0, |code| code.length);
-                    tri!(
-                        self.heap
-                            .add_property_with(
-                                closure,
-                                crate::heap::names::LENGTH,
-                                Value::number(f64::from(length)),
-                                crate::heap::ATTR_CONFIGURABLE,
-                            )
-                            .map_err(Exn::from)
+                    // All ordinary script functions have own configurable length/name
+                    // properties. Reuse the first closure's immutable shape after
+                    // initialization, avoiding two shape-transition lookups on every
+                    // subsequent closure (especially short-lived callbacks).
+                    let child_code = tri!(
+                        self.codes.get(code_ref as usize)
+                            .ok_or(Exn::Internal("bad child code"))
                     );
-                    // A function's `name` follows its `length` and is configurable only.
-                    let name = self
-                        .codes
-                        .get(code_ref as usize)
-                        .map(|code| Rc::clone(&code.name));
-                    if let Some(name) = name {
-                        // Anonymous callbacks are common in UI frameworks. Reuse one rooted
-                        // empty string rather than allocating a new string per closure.
-                        let value = if name.is_empty() {
-                            tri!(self.intern_value(""))
-                        } else {
-                            tri!(self.alloc_string_value(JsStr::from_units(&name)))
-                        };
+                    let length = Value::number(f64::from(child_code.length));
+                    let name = Rc::clone(&child_code.name);
+                    // Anonymous callbacks reuse a rooted empty string; nonempty names
+                    // are independent primitive string values.
+                    let name_value = if name.is_empty() {
+                        tri!(self.intern_value(""))
+                    } else {
+                        tri!(self.alloc_string_value(JsStr::from_units(&name)))
+                    };
+                    if let Some(shape) = self.closure_shape {
                         tri!(
                             self.heap
-                                .add_property_with(
-                                    closure,
-                                    crate::heap::names::NAME,
-                                    value,
-                                    crate::heap::ATTR_CONFIGURABLE,
-                                )
+                                .initialize_closure_function(closure, shape, length, name_value)
                                 .map_err(Exn::from)
                         );
+                    } else {
+                        tri!(self.heap.add_property_with(
+                            closure, crate::heap::names::LENGTH, length,
+                            crate::heap::ATTR_CONFIGURABLE,
+                        ).map_err(Exn::from));
+                        tri!(self.heap.add_property_with(
+                            closure, crate::heap::names::NAME, name_value,
+                            crate::heap::ATTR_CONFIGURABLE,
+                        ).map_err(Exn::from));
+                        self.closure_shape = Some(tri!(
+                            self.heap.object(closure).map_err(Exn::from)
+                        ).shape);
                     }
                     acc = Value::object(closure);
                 }
