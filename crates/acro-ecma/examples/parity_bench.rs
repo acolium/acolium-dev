@@ -271,6 +271,34 @@ fn measure<T: Clone + PartialEq>(
     }
 }
 
+/// Alternate engine order (A,B,B,A,...) within one benchmark item so
+/// clock drift, CPU frequency and thermal changes are less order-dependent.
+/// Samples still use isolated fresh runtimes; the existing aggregator computes
+/// each engine's own medians from its own paired time/execution observations.
+fn measure_paired<T: Clone + PartialEq>(
+    count: usize,
+    mut run_acro: impl FnMut() -> Sample<T>,
+    mut run_quickjs: impl FnMut() -> Sample<T>,
+) -> (Measurement<T>, Measurement<T>) {
+    let mut acro_samples = Vec::with_capacity(count);
+    let mut quickjs_samples = Vec::with_capacity(count);
+    for index in 0..count {
+        if index % 2 == 0 {
+            acro_samples.push(run_acro());
+            quickjs_samples.push(run_quickjs());
+        } else {
+            quickjs_samples.push(run_quickjs());
+            acro_samples.push(run_acro());
+        }
+    }
+    let mut acro_samples = acro_samples.into_iter();
+    let mut quickjs_samples = quickjs_samples.into_iter();
+    (
+        measure(count, || acro_samples.next().expect("one Acro sample per round")),
+        measure(count, || quickjs_samples.next().expect("one QuickJS sample per round")),
+    )
+}
+
 fn acro_sample(source: &str, heap_limit: usize, timeout: Duration) -> Sample<Outcome> {
     let start = Instant::now();
     let mut runtime = match Runtime::new(Limits {
@@ -1001,7 +1029,9 @@ Selected-case agreement alone cannot establish complete ECMAScript/Web API parit
 Use <code>--replacement-gate</code> with complete pinned Test262 coverage and independent
 browser/GC/fuzz/peak-memory evidence. A gate PASS remains conditional on auditing that evidence.</div>
 <p>Time is measured as <b>fresh runtime creation + compile/evaluate + outcome conversion</b>
-for both engines. Per-item min/median/max are available by hovering the times.
+for both engines. Differential, workload and custom-script samples alternate engine order
+(Acro/QuickJS, then QuickJS/Acro) to reduce systematic clock drift; Test262 variants
+are measured separately. Per-item min/median/max are available by hovering the times.
 The strict throughput gate separately measures evaluate + outcome conversion, excluding runtime/context setup.
 Managed heap figures are post-GC with both engines' global contexts still alive,
 and use each engine's distinct accounting model;
@@ -1191,12 +1221,11 @@ fn run(opts: &Options) -> Result<Summary, String> {
         if !filtered(&name) && !filtered(source) {
             continue;
         }
-        let acro = measure(opts.samples, || {
-            guarded_acro(source, opts.heap_bytes, opts.timeout)
-        });
-        let quickjs = measure(opts.samples, || {
-            guarded_quickjs(source, opts.heap_bytes, opts.timeout)
-        });
+        let (acro, quickjs) = measure_paired(
+            opts.samples,
+            || guarded_acro(source, opts.heap_bytes, opts.timeout),
+            || guarded_quickjs(source, opts.heap_bytes, opts.timeout),
+        );
         let status = compare(&acro, &quickjs);
         summary.add(status, false);
         let mut description = format!(
@@ -1244,12 +1273,11 @@ fn run(opts: &Options) -> Result<Summary, String> {
         let count = (u64::from(*iterations) * u64::from(opts.workload_percent) / 100).max(1);
         let count = u32::try_from(count).map_err(|_| "workload size overflow")?;
         let source = workload_source(template, count);
-        let acro = measure(opts.samples, || {
-            guarded_acro(&source, opts.heap_bytes, opts.timeout)
-        });
-        let quickjs = measure(opts.samples, || {
-            guarded_quickjs(&source, opts.heap_bytes, opts.timeout)
-        });
+        let (acro, quickjs) = measure_paired(
+            opts.samples,
+            || guarded_acro(&source, opts.heap_bytes, opts.timeout),
+            || guarded_quickjs(&source, opts.heap_bytes, opts.timeout),
+        );
         let status = compare(&acro, &quickjs);
         summary.add(status, false);
         let speedup = if matches!(status, Status::Pass) && !acro.execution_median.is_zero() {
@@ -1298,12 +1326,11 @@ fn run(opts: &Options) -> Result<Summary, String> {
 
     for (path, source) in &scripts {
         let name = path.display().to_string();
-        let acro = measure(opts.samples, || {
-            guarded_acro(source, opts.heap_bytes, opts.timeout)
-        });
-        let quickjs = measure(opts.samples, || {
-            guarded_quickjs(source, opts.heap_bytes, opts.timeout)
-        });
+        let (acro, quickjs) = measure_paired(
+            opts.samples,
+            || guarded_acro(source, opts.heap_bytes, opts.timeout),
+            || guarded_quickjs(source, opts.heap_bytes, opts.timeout),
+        );
         let status = compare(&acro, &quickjs);
         summary.add(status, false);
         let description = format!(
@@ -1541,6 +1568,39 @@ mod tests {
             measured.median.saturating_sub(measured.execution_median),
             Duration::from_millis(11)
         );
+    }
+
+    #[test]
+    fn paired_samples_alternate_order_without_mixing_engine_statistics() {
+        let order = std::cell::RefCell::new(Vec::new());
+        let (acro, quickjs) = measure_paired(
+            5,
+            || {
+                order.borrow_mut().push('A');
+                Sample {
+                    outcome: Outcome::Value("acro".into()),
+                    time: Duration::from_micros(110),
+                    execution: Duration::from_micros(10),
+                    heap: Some(42),
+                }
+            },
+            || {
+                order.borrow_mut().push('Q');
+                Sample {
+                    outcome: Outcome::Value("quickjs".into()),
+                    time: Duration::from_micros(90),
+                    execution: Duration::from_micros(5),
+                    heap: Some(24),
+                }
+            },
+        );
+        assert_eq!(order.into_inner(), vec!['A', 'Q', 'Q', 'A', 'A', 'Q', 'Q', 'A', 'A', 'Q']);
+        assert_eq!(acro.median, Duration::from_micros(110));
+        assert_eq!(acro.setup_median, Duration::from_micros(100));
+        assert_eq!(quickjs.median, Duration::from_micros(90));
+        assert_eq!(quickjs.setup_median, Duration::from_micros(85));
+        assert_eq!(acro.heap, Some(42));
+        assert_eq!(quickjs.heap, Some(24));
     }
 
     #[test]
