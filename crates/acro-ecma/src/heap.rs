@@ -1852,6 +1852,12 @@ impl Heap {
         if value.is_hole() {
             return Ok(None);
         }
+        // Only mapped Arguments objects redirect a present dense element to
+        // an environment binding. Arrays and ordinary objects can return the
+        // slot directly without a second object-kind dispatch.
+        if !matches!(object.kind, Kind::Arguments { .. }) {
+            return Ok(Some(value));
+        }
         match self.mapped_argument(object, index)? {
             Some((env, slot)) => Ok(Some(self.env_get(env, slot)?)),
             None => Ok(Some(value)),
@@ -3384,6 +3390,24 @@ mod tests {
             Some(Value::number(5.0))
         );
         assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn dense_present_slots_bypass_argument_mapping_without_exposing_holes() {
+        let mut heap = Heap::new(1 << 20);
+        for kind in [Kind::Array, Kind::Ordinary] {
+            let array = heap.alloc_object(Value::NULL, kind).expect("object");
+            heap.set_element(array, 3, Value::number(42.0))
+                .expect("element");
+            let object = heap.object(array).expect("object");
+            assert_eq!(heap.element(object, 0).expect("hole"), None);
+            assert_eq!(heap.element(object, 2).expect("hole"), None);
+            assert_eq!(
+                heap.element(object, 3).expect("present"),
+                Some(Value::number(42.0))
+            );
+            assert_eq!(heap.element(object, 4).expect("out of bounds"), None);
+        }
     }
 
     #[test]
