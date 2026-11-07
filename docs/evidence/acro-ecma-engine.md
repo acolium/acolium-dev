@@ -1,5 +1,13 @@
 # `acro-ecma` engine evidence
 
+## 2026-11-07 balanced-order startup-phase report (selected, not replacement evidence)
+
+The Mac report `acro-parity-after-startup-phases.html` at commit `e02ea7a` passed 179/179 selected parity rows with 11 alternating-order samples. The associated host commands passed 103 targeted tests and `cargo check --all-targets`. Engine-only rustfmt found two benchmark-only differences subsequently corrected in `4d4176d`.
+
+Median short-case QuickJS/Acro total ratio was 0.76×; median paired setup was Acro 0.109 ms, QuickJS-NG 0.083 ms. The **separate opt-in Acro startup diagnostic** showed heap 0.0032 ms, realm/bootstrap 0.1044 ms, VM 0.0003 ms, making built-in realm construction about 96.7% of these measured startup phases. These figures are one diagnostic run per case and must not be added to the independently sampled benchmark medians. The GC diagnostic retained 235 RegExp entries / 100,580 charged bytes before a completed GC and zero after, not peak RSS. Full Test262 and browser integration were not exercised.
+
+Static code review then identified `b.method(date_ctor, "now"/"parse"/"UTC", ...)` redundantly repeated twice in immediate succession; `41b4117` removes the second triplet and adds a Date public-property regression test. That commit has not been compiled or benchmarked locally and should not be credited with a numerical speedup until an equivalent balanced-order host run is supplied. Profiling of individual bootstrap allocations, native scratch memory, independent peak RSS, full Test262 and host integration remain outstanding.
+
 ## 2026-11-07 host-provided 11-sample parity evidence (selected cases only)
 
 The contributor supplied `acro-parity-after-rustfmt.html` and matching Mac terminal output for PR #19 at `aa97f95`. The commands produced **101 passed / 0 failed** tests among the selected library, RegExp-cache, weak-GC, closure-retention and benchmark-example targets; `cargo check -p acro-ecma --all-targets` passed (six standalone Test262-example dead-code warnings). `cargo fmt -p acro-ecma -- --check` failed solely for one terminal blank line in `src/promise.rs`, subsequently removed in `b2fc428`. The change has not yet been rechecked by the host.

@@ -1,5 +1,32 @@
 # Next Agent Plan
 
+## PR #19 balanced-sampling host proof and Date bootstrap cleanup — 2026-11-07 (latest)
+
+**PR/branch:** existing [#19](https://github.com/acolium/acolium-dev/pull/19), `acro-ecma/engine-2026-11`; preserve open PR, history, commits, and the shipped QuickJS-NG binding. This pass began at `e02ea7ab989e88b14646be754f43f85530e3c6ad`. The user supplied `Pasted markdown(1).md` (Mac terminal output) and `acro-parity-after-startup-phases.html` (11-sample report) and requested one continuous best-effort pass.
+
+### New host evidence (applies to `e02ea7a`, not to commits below)
+
+- `cargo check -p acro-ecma --all-targets` passed. Six standalone Test262-example dead-code warnings remain. `cargo test -p acro-ecma --lib`: **77 passed**; RegExp cache test **2**, weak-GC test **6**, closure retention **5**, benchmark example tests **13**: **103/103 selected tests passed**.
+- Release parity with `--samples 11 --profile-phases --no-open`: **179/179 selected PASS** (170 differential scripts + nine workloads). Full Test262, host integration, injected OOM, real peak RSS and replacement gates are **not** established.
+- `cargo fmt -p acro-ecma -- --check` failed solely for two formatting hunks in `examples/parity_bench.rs`: the two `measure(...)` closure bodies and the paired-order test assertion. No other formatter differences were reported.
+- Balanced-order short-case median QuickJS/Acro ratio **0.76×** (167/170 below parity); median paired setup Acro **0.109 ms** versus QuickJS **0.083 ms**. Recursion **0.63×**, closures **0.81×**, RegExp churn **0.76×**, property access **1.18×**, constructors **1.23×**, string build **1.81×**. Do **not** claim a performance regression against the earlier grouped-sampling series because benchmark order and local clock conditions changed.
+- Separately instrumented startup phase medians over 170 short cases: heap construction **0.0032 ms**, built-in realm/bootstrap **0.1044 ms**, VM creation **0.0003 ms**. Realm bootstrap accounts for about **96.7%** of these Acro-only diagnostic startup phases; this is one separately instrumented sample per row, not a breakdown of each uninstrumented median. This identifies the next optimization target without implying that individual bootstrap methods dominate.
+- RegExp churn still reclaimed **235 retained entries / 100,580 charged bytes** to zero after a completed GC. These counters exclude transient compiler allocations, allocator overhead and process peak RSS.
+
+### Focused commits pushed in this pass (no local Rust build available)
+
+1. `4d4176db04450c99268f40ecd348ad9bdeb1a7b6` — exact host-rustfmt transformations for two remaining benchmark hunks. Formatting-only; **requires fresh `cargo fmt` verification**.
+2. `41b4117908f8bc2b71e1fd5653b4efde3686cec1` — remove three immediately repeated Date constructor registrations (`now`, `parse`, `UTC`) in `builtins::create_realm`. Each `Builder::method` call allocated a new native function, defined the same own property and installed name/length; the second set overwrote the first before any JavaScript ran. Removing it avoids exactly three redundant native-function objects and property initialization passes in every fresh realm while retaining the same Native IDs, names and descriptors. An ordinary-runtime unit regression checks the visible methods' callability, names and stable property retrieval. This is a logically safe small bootstrap/memory improvement, **not a measured end-to-end speedup**.
+
+### Next continuous agent plan and stop condition
+
+1. On the Mac host, run `cargo fmt -p acro-ecma -- --check`, `cargo check -p acro-ecma --all-targets`, `cargo test -p acro-ecma --lib`, the three targeted test binaries and `cargo test -p acro-ecma --example parity_bench`. Verify the new Date test and that no formatter differences remain; fix any discovered failures immediately as isolated commits.
+2. Run `cargo run --release -p acro-ecma --example parity_bench -- --samples 11 --profile-phases --no-open --output target/acro-parity-after-date-bootstrap.html`. Compare like-for-like with the supplied balanced-order report (not the older grouped-order baseline). If the measured gain is within timing noise, do not ascribe a numerical speedup to this commit; this change has static allocation-count proof but not process-RSS or latency proof.
+3. Do **not** jump to lazy builtin creation, shared realm objects, global object templates or reordered bootstrap without a full conformance/identity/GC/host proof. The next likely opportunities are measured exclusive costs of creating native functions, shapes and atoms during realm bootstrap. Obtain CPU sampling or opt-in per-bootstrap-group diagnostics before pursuing them. Maintain independent realm identity and OOM fault atomicity.
+4. Profile `fib_recursive` and closure-heavy workloads for dispatch/call frame costs before rewriting VM paths. Preserve nested environment capture, arguments, `this`, constructor/proxy/bound function behavior and GC roots.
+5. Continue compiler/RegExp scratch and cache capacity budgeting, explicit OOM/fuzz, full pinned Test262, browser job/task scheduling and independent peak RSS. Do not claim replacement readiness. No new PR, merge, force-push, hosted CI or runtime switch.
+6. Preserve a fresh handover at every stop. This cloud executor still has no cargo/rustc/rustfmt and no checked-out repository; the new changes are statically reviewed and GitHub-readback verified but **uncompiled after the supplied host run**. This is the stop boundary for additional behavior-changing optimization without new host proof.
+
 ## PR #19 11-sample Mac evidence, startup phases and balanced sampling — 2026-11-07 (latest)
 
 **PR/branch:** Existing [#19](https://github.com/acolium/acolium-dev/pull/19), `acro-ecma/engine-2026-11`; preserve history, keep the PR open and do not switch `acro-script` away from QuickJS-NG. This pass began at `aa97f95c97ac9300cf79acac0f6f3e2538cd36b2` after the user supplied `Pasted markdown.md` (host command output) and `acro-parity-after-rustfmt.html` (11-sample report).
