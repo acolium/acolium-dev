@@ -24,6 +24,10 @@ const MAX_INDEX: f64 = 9_007_199_254_740_991.0;
 fn units_of(vm: &mut Vm, value: Value) -> VmResult<Vec<u16>> {
     let text = vm.coerce_js_string(value)?;
     let mut units = Vec::new();
+    // `push_units_to` copies exactly `len` code units, including Latin-1
+    // widening. Reserve the entire input fallibly before copying an
+    // attacker-controlled, dynamically assembled pattern or flags string.
+    units.try_reserve_exact(text.len()).map_err(|_| Exn::OutOfMemory)?;
     text.push_units_to(&mut units);
     Ok(units)
 }
