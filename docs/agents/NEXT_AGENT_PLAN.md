@@ -1,3 +1,34 @@
+## PR #19 adversarial audit: correct ineffective quickening, prioritize real benchmark bottlenecks — 2026-11-08 (newest)
+
+**Current goal and immutable invariants:** Improve Acro-ECMA performance without changing ECMAScript-observable behavior, interrupt timing guarantees, GC rooting/compaction, OOM failure atomicity, or code/heap memory accounting. Work only on existing PR #19 branch \`acro-ecma/engine-2026-11\`. Do not merge, force-push, create another PR, or switch \`acro-script\` from QuickJS-NG.
+
+**Primary detailed deliverable:** [Architecture source audit and ranked optimization roadmap](../architecture/acro-ecma-performance-deep-audit-2026-11-08.md). Read that document before any further optimization. It challenges quickening, call frames, environments, packed Array methods, bootstrap shape/allocation work, RegExp construction, bytecode fusion, shape ICs, memory representation and GC.
+
+### Evidence and source-level finding
+
+The user-supplied A32 report (179/179 selected pass, no full Test262) has 170 differential cases, 164 below QuickJS (median rounded per-case QJS/Acro ratio 0.82×). A32 includes Fibonacci 15.677/9.985 ms, retained closures 46.116/36.154 ms, packed-array push/sum 30.616/27.836 ms and RegExp churn 1.495/1.131 ms (Acro/QuickJS). Property access, object construction, one-shot closures and string building are faster than QuickJS: preserve those good paths. Fresh-runtime Acro/QuickJS paired setup medians across 170 cases are ~0.101/~0.083 ms; separate Acro realm/bootstrap median ~0.098 ms, explaining most cold-start overhead. These A32 timings **cannot be attributed to the current source head**, because the report does not include an exact current commit SHA or matched A/B comparison.
+
+Confirmed architectural defect: \`LdarArith\`, \`LdarArithNumber\` and \`LdarArithGeneric\` all matched **the same handler** and did the same numeric checks, arithmetic and fallback; only instruction marker writes differentiated them. This was not a meaningful specialized CPU path. Three isolated commits removed the dead opcode states, instruction rewrites, and unnecessary \`Cell<Instr>\` interior mutability, retaining the dispatch-saving fused \`Ldar+arithmetic\` implementation:
+
+- \`5d67d31c9ddf53e6dd5716ca0161e362e3a92b5d\` — simplify the \`Instr\` variants and restore immutable \`Code.instrs\`.
+- \`61edb6a18879faadad9e203bc707b05289460282\` — register immutable instruction boxes.
+- \`ef87af432a245fe0ac608ac30f93eaabed7505fa\` — remove ineffective fused quickening writes/branches and load instructions immutably.
+- \`28470de259b512e76876f6cd32f9e5886ecb1025\` — publish the audit and ranked architecture plan.
+
+**Source-level checks:** Full GitHub file readback and cross-module references confirm there are no remaining \`LdarArithNumber\`, \`LdarArithGeneric\`, or \`code.instrs[..].set(..)\` paths. Original PC-preserving fused dispatch and branch-target second opcodes remain. Bytecode is statically asserted to stay eight bytes. No Rust toolchain in this environment; the source edits, new tests and release gates have **not** been compiled or executed here, and GitHub reported no checks on the latest audit commit.
+
+### Clear next architectural implementation order
+
+1. **Ordinary JS call fast entry/return tier**: preserve callee-code/environment identity, \`this\` coercion, arguments/rest, class/generator/proxy fallback, tick/safepoint, OOM. Fibonacci's 242,785 call entries bound plausible workload impact; 10 ns/call saved would translate to 2.43 ms workload saving under ideal assumptions.
+2. **Retained lexical closure allocation**: one-slot cloned \`let\` environments and two-slot function objects; reduce allocation bookkeeping/copy and peak memory without sharing distinct iteration bindings. Keep one-shot closure gains.
+3. **Native Array.push call-site intrinsic**: identity+prototype+receiver guard; reuse packed append and preserve mutation/Proxy/accessor/length fallback.
+4. **Realm bootstrap metadata blueprint**: precomputed shape/atom/descriptor metadata, fallible bulk reservation, per-realm *distinct* mutable JS function and prototype identities. Aim at observed ~18 µs fresh-start deficit without sharing objects between realms.
+5. **RegExp short anchored literal construction**: the 1,000 patterns are distinct so existing hash cache does not help; cut miss-time compiler and UTF-16 overhead while preserving flags, lastIndex, GC/memory budgets.
+6. Only after those, **measured hot opcode superinstructions** where dispatch count materially decreases; no fake quickening states, general op sprawl or value-layout rewrite. Shapes/monomorphic ICs and ropes already win measured scenarios.
+
+**Stop boundary for this audit:** The user requested to *find* the true high-value required changes. The audit diagnoses and ranks, and implements the provably useless state-machine removal; it does not claim uncompiled changes are safe to ship or that the wider architectural redesign is already implemented. A future code-equipped execution environment must run Rust compiler, formatting, tests, pinned Test262, GC/OOM and randomized paired release benchmarks at exact commit SHAs before any replacement-readiness claim. Do not ask the user to supply manual test labor.
+
+
 ## PR #19 follow-up: effectiveness assessment and lean fused execution — 2026-11-08 (newest)
 
 **User directive:** When precise post-change timing is unavailable, make an engineering judgment rather than deferring indefinitely. Review both exact executed instruction costs and the supplied A32 report, prefer credible Pareto improvements, preserve all correctness invariants and existing PR #19 branch.
