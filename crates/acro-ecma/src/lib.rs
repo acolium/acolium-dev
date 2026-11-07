@@ -728,6 +728,22 @@ mod allocation_regressions {
     }
 
     #[test]
+    fn direct_script_call_preserves_recursive_and_captured_environment_semantics() {
+        let mut runtime = Runtime::new(Limits::default()).expect("realm");
+        let result = runtime.eval(
+            "function fib(n) { return n < 2 ? n : fib(n - 1) + fib(n - 2); }
+             function capture(x) { return function(y) { return x + y; }; }
+             var f = capture(4);
+             fib(8) + f(2) + f(3);",
+        ).expect("direct recursive and captured calls");
+        assert_eq!(result, Completion::Number(34.0));
+        // Class constructors still throw when called without new; they must
+        // not accidentally become ordinary closure calls on the fast path.
+        let error = runtime.eval("class OnlyNew {} OnlyNew();").expect_err("class call");
+        assert!(matches!(error, EvalError::Thrown { name, .. } if name == "TypeError"));
+    }
+
+    #[test]
     fn regexp_last_index_atom_reused_through_cache_churn_and_gc() {
         let mut runtime = Runtime::new(Limits::default()).expect("realm");
         let atom = runtime.vm.regexp_last_index_atom().expect("intern lastIndex");

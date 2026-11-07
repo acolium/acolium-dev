@@ -2675,9 +2675,42 @@ impl Vm {
                     }
                     let argc = usize::from(argc);
                     let construct = matches!(instr, Instr::New { .. });
-                    match tri!(self.invoke(function, window, argc, construct)) {
-                        Some(value) => acc = value,
-                        None => load_top!(),
+                    // The overwhelmingly common JS-to-JS call is an ordinary
+                    // closure. Keep it on the interpreter's direct frame path
+                    // rather than routing every call through invoke's native,
+                    // proxy and bound-function machinery. All other kinds,
+                    // including constructors, preserve the generic path.
+                    let direct = if construct {
+                        None
+                    } else {
+                        function
+                            .as_object()
+                            .and_then(|object| self.heap.object(object).ok())
+                            .and_then(|record| match record.kind {
+                                Kind::Closure { code, env } => Some((code, env)),
+                                _ => None,
+                            })
+                    };
+                    if let Some((callee_code, env)) = direct {
+                        if self.codes.get(callee_code as usize)
+                            .is_some_and(|code| code.is_class_constructor)
+                        {
+                            *acc_slot = acc;
+                            return Exit::Error(self.throw_error(
+                                ErrorKind::Type,
+                                "Class constructor cannot be invoked without 'new'",
+                            ));
+                        }
+                        let frame = Self::new_frame(
+                            callee_code, window, env, function, false,
+                        );
+                        tri!(self.push_frame(frame, argc));
+                        load_top!();
+                    } else {
+                        match tri!(self.invoke(function, window, argc, construct)) {
+                            Some(value) => acc = value,
+                            None => load_top!(),
+                        }
                     }
                 }
                 Instr::Closure(child) => {
