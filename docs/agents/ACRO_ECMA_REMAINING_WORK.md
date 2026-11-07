@@ -67,8 +67,8 @@ a fresh pinned-corpus remeasurement before implementation.
 | ID | Priority | Area and current evidence | Deliverable / acceptance criterion |
 | --- | --- | --- | --- |
 | V00 | **P0** | New code/tests unexecuted; full checkout needed | `cargo fmt`, compile, targeted and full tests, smoke HTML/report; record exact HEAD and results |
-| M01 | **P0 confirmed** | `collections.rs::clear` clears keys but retains Map/Set values | Clear dead value roots; WeakRef after-GC test; live-iterator clear/add semantics and OOM tests |
-| M02 | **P0 confirmed** | `regexp_builtins.rs::create` grows uncharged `regexp_entries/lookup` | Fallible byte-capped RegExp cache; valid reuse/reclamation, low-cap OOM tests, no Rust allocation abort |
+| M01 | **Patched, validation pending** | `703aee0` clears Map/Set key and value slots; adds nested-WeakRef and iterator tests | Execute the new tests with rustc, inject OOM, verify GC forwarding and Test262 |
+| M02 | **P0 partially patched** | `1609d3c` removes extra RegExp key copies and makes cache-table reservations fallible; `0b1c94b` makes UTF-16 conversion reservation fallible | Charge/cache-cap compiled AST and native table capacity, GC-aware reclamation and low-cap OOM tests; no Rust allocation abort |
 | M03 | **P0 investigate** | `AtomTable` and shape-transition graph outlive dead objects | Instrument and quantify property-key/shape churn; GC-aware reclaim design only if justified |
 | V01 | **P0** | Strict replacement gate cannot substantiate modules/host/peak-memory/fuzz today | Genuine independent evidence producers and fail-closed verifier; no self-attested fake green |
 | C01 | **P1** | Promise job dequeued before a fallible completion | Fault-injected phase/settlement policy that cannot replay user effects or leave unexplained pending Promises |
@@ -123,11 +123,24 @@ GC in another job, and verify no target remains. Keep iteration semantics
 across `clear` and add. This is likely the smallest high-value fix; do not
 combine it with the larger tombstone redesign.
 
+**2026-11-07 progress:** The source and regression tests are committed as
+`703aee0`. Static inspection confirms both slots are cleared and existing
+iterator positions remain stable. The Rust tests and fault injection are
+**not yet executed** at the user's request; do not mark M01 fully verified.
+
 **M02 (next):** Account, cap, and safely reclaim RegExp native compiled
 entries. First add a budget/fallible reservation to prevent unbounded native
 memory, then design index liveness and cache reuse across object movement;
 avoid a one-shot cache/GC refactor. Exercise unique patterns and regexps
 retained by closures across compaction, and injection at each reservation.
+
+**2026-11-07 progress:** `1609d3c` reserves `regexp_entries` and
+`regexp_lookup` fallibly before publishing an index and reuses the temporary
+lookup key on cache misses. `0b1c94b` reserves `units_of` UTF-16 storage
+fallibly. `regexp_cache_reuse.rs` has two unexecuted regression cases.
+**Still unresolved:** compiled AST / `Rc` allocations are not fully fallible,
+the entire native cache is uncharged, no byte cap or reachability-aware
+eviction exists, and current cache hits copy both key buffers. M02 remains P0.
 
 **M03:** Only after profiling, prototype atom/shape reclamation behind a
 feature or diagnostic build. Preserve compiled-code constants, shape and
@@ -253,9 +266,9 @@ actually scheduled and drained a separate cleanup task.
 
 Recommended first three concrete engineering batches:
 
-1. **V00/M01:** validate branch/tests, fix `Map/Set.clear` value retention,
-   commit with precise WeakRef/iterator regressions.
-2. **M02/M05:** harden native RegExp cache allocation limit and accounting;
+1. **V00/M01:** compile and run `collection_clear_retention.rs` alongside the
+   existing weak-GC and collection tests; fault-inject the clear path.
+2. **M02/M05:** finish native RegExp cache byte cap/reclamation/accounting;
    collect peak-memory data before designing cache collection.
 3. **M03/M04:** profile atom/shape and Map tombstone growth, then prototype
    one reclamation approach with forwarded-handle/OOM tests.

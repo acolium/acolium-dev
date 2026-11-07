@@ -1,5 +1,104 @@
 # Next Agent Plan
 
+## PR #19 follow-up source patches — 2026-11-07 (latest)
+
+### State, commits and scope
+
+Continuing `acro-ecma/engine-2026-11` on existing PR #19; do not create a
+new PR or switch the production `acro-script` QuickJS-NG host. The user
+explicitly deferred Rust compiler/test execution and benchmarking to a later
+pass. These are **committed but statically reviewed, not Rust-validated**:
+
+1. `703aee094810ac23a9b77fb914157b7954202dda` — write HOLE to the
+   key and UNDEFINED to the value of every Map/Set entry on `clear()`.
+   Added `tests/collection_clear_retention.rs` checking a nested value
+   graph, Set's duplicated member reference, and iterator visibility after
+   `clear()` followed by `set/add`.
+2. `1609d3c2478fd7f948b56415511dd81155dc5ded` — keep the RegExp
+   lookup tuple and insert it on a cache miss (no second source/flag
+   vector clone); reserve `regexp_entries` and `regexp_lookup`
+   fallibly before publishing an index. Added
+   `tests/regexp_cache_reuse.rs` for cache hits/misses and independent
+   RegExp `lastIndex` state.
+3. `0b1c94ba06541b6a6e627a8660cd89f8a1d21b8f` — reserve exact
+   UTF-16 input units fallibly in `regexp_builtins::units_of`, prior to
+   `push_units_to` on script-controlled patterns and flags.
+
+The accompanying evidence/remaining-work inventory has been updated.
+Do not claim any performance speedup or hard memory cap before a controlled
+before/after benchmark. The commits fix definite or likely redundant
+retention/allocation paths but do not establish full QuickJS-NG parity.
+
+### Required immediate validation (deferred by user)
+
+* Obtain the *entire* checkout at the new HEAD, Rust >=1.87 and vendored
+  dependencies. Run `cargo fmt --all -- --check` and
+  `cargo check -p acro-ecma --all-targets`.
+* Run `cargo test -p acro-ecma --test collection_clear_retention` and
+  `cargo test -p acro-ecma --test regexp_cache_reuse`, followed by
+  all `acro-ecma` unit/GC/parity and workspace integration tests.
+  The regression tests have **not been executed** in this turn.
+* Inspect any test issues before wider rollout. For Map/Set, confirm
+  weakly referenced objects are collected after a checkpoint and that
+  iterators retain historic entry positions, including error injection.
+  For RegExp, confirm that `try_reserve` errors leave no dangling index,
+  compile failures do not grow cache entries, and separate instances
+  retain independent state.
+* Benchmark matched QuickJS-NG and Acro work with the frozen harness:
+  warmup, p50/p95 and peak RSS under high Map churn and high unique/hot
+  RegExp churn; do not compare unmeasured figures.
+
+### Specification and lifetime re-check
+
+Map.prototype.clear must empty **both** Key and Value without renumbering
+entries, because a live Map iterator may see entries added after clearing.
+The implementation leaves `COUNT` unchanged and does not rewrite the
+index-linked entries; `Map.delete` already cleared both slots. The new
+writes target existing slots and are not expected to allocate, but failure
+atomicity is not experimentally demonstrated. Set duplicates its member
+in both private slots; clearing the value is necessary there too.
+
+RegExp cache lookup keys must distinguish source and flags and preserve
+stable `Kind::RegExp { index }` handles for live objects. Reserving both
+tables before publishing the index makes their *table growth* fallible;
+it does **not** make `regexp::compile`, its AST's nested Box/Vec, `Rc::new`
+or all conversion/error formatting allocations fallible. The lookup still
+clones two UTF-16 buffers even on cache hits, and dead compiled entries
+are never evicted or charged to `Heap::used_bytes`. Thus M02 is still
+a P0 resource-budget and retention issue; do not mark it resolved.
+
+### Next one-by-one batches
+
+1. **M02:** Add a hard byte/entry budget including nested compiled RegExp
+   payloads, owned key/index capacities and metadata, with transactional
+   charges, checked reservations and no unreachable-index publication.
+   Then implement GC-aware dead-entry removal or a proven bounded cache
+   without invalidating live RegExp indices. Prioritize memory/latency
+   profiles of hot cached patterns and unique dynamic patterns.
+2. **M03/M04:** Instrument atom/shape lifetime and historical Map/Set
+   `COUNT`/tombstones. Only compact strong collection entries when live
+   iterator semantics have been tracked/proven. Preserve WeakMap ephemeron
+   and WeakSet weak reachability.
+3. **M05/M08/C01:** Account native/GC scratch peaks and test Promise
+   completion OOM. Never replay callbacks whose user-code effects may
+   have partially executed, and never drop the only promise settlement
+   path without a documented terminal failure policy.
+4. Resume the complete documented `ACRO_ECMA_REMAINING_WORK.md` roadmap:
+   Test262 modules, host task/microtask/finalization integration,
+   differential/fuzz/OOM evidence and the fail-closed QuickJS replacement
+   gate. The production engine switch remains unauthorized/unproven.
+
+### Why this pass stopped
+
+User requested the maximum safe source fixes **with Rust compilation and
+benchmark testing deferred**. Three narrow code commits and unexecuted
+regressions were pushed; further GC/cache/layout redesigns are high-risk
+without a full toolchain and objective measurements. Continue the roadmap
+in coherent single-purpose commits, re-read spec/source invariants before
+and after, and append a new dated handover here.
+
+---
+
 ## PR #19 complete remaining-work and memory-allocation review — 2026-11-07 (latest)
 
 ### Scope and durable deliverables

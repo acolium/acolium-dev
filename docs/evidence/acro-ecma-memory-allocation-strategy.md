@@ -66,7 +66,13 @@ only a microbenchmark loop would miss major allocation and retention costs.
 
 ## Confirmed issues: address before architectural speculation
 
-### M01 — `Map.clear` and `Set.clear` retain references (P0, confirmed)
+### M01 — `Map.clear` and `Set.clear` retain references (P0, patched; testing pending)
+
+**2026-11-07 update:** `703aee0` implements the two-slot clear and adds
+`collection_clear_retention.rs` (nested WeakRef graph, Set member and live
+iterators with clear/add). Static re-review found no index renumbering and no
+new allocation in the clear loop. Rust execution and fault injection remain
+pending by user request; the evidence below describes the previous defect.
 
 **Evidence:** `collections.rs::clear` writes `HOLE` to entry `3*i` (the key)
 and resets bucket heads, but does not clear entry `3*i+1` (the value). Ordinary
@@ -94,6 +100,15 @@ collect, and verify the referent is gone. Repeat with live iterators and
 with fault injection. Test262 Map/Set and held-value GC suites must agree.
 
 ### M02 — dynamic RegExp cache growth escapes the engine budget (P0, confirmed)
+
+**2026-11-07 partial update:** `1609d3c` moves the source/flag lookup pair
+into the index on a cache miss, avoiding a redundant copy of both vectors,
+and adds fallible cache-table reservations before mutation.
+`0b1c94b` adds a fallible exact UTF-16 buffer reservation before copying
+source/flags. The `regexp_cache_reuse.rs` regressions are unexecuted.
+These changes **do not** bound the compiled AST or `Rc` allocations, prevent
+cache lifetime accumulation, account its persistent bytes or avoid lookup
+key clones on cache hits. M02 remains unresolved; no hard-RSS claim follows.
 
 **Evidence:** `regexp_builtins.rs::create` uses `vm.regexp_lookup` and
 `vm.regexp_entries`, compiled patterns stored in `Rc<Compiled>`. A new
