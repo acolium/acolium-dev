@@ -1,5 +1,16 @@
 # `acro-ecma` engine evidence
 
+## 2026-11-08 v8 baseline and prototype-aware IC / dense-array static changes
+
+The user supplied `acro-parity-after-isnan-bootstrap_v8.html`: **179/179 selected PASS**, **167/170** short differential cases slower than QuickJS-NG, median short ratio **0.81×** (v7 **0.82×**, also 167 slower). Synthetic workload ratios: recursive Fibonacci **0.64×**, arithmetic loop **1.04×**, property access **1.19×**, constructors **1.27×**, array push/sum **0.94×**, closures **0.78×**, one-shot closure **1.11×**, RegExp churn **0.78×**, string build **1.67×**. Timing drift is not attributable to these subsequent source changes.
+
+This pass reviewed hidden-class transition nodes, IC slot and holder guards, array element storage, fast Number bytecodes, fused instructions and 8-byte NaN-boxed values. It added three code commits:
+- `66f07c7`: share the already captured post-bootstrap `Object.prototype` shape snapshot within the crate, without extra state.
+- `e067ccd`: prevent a shape-matching `ADD_TRANSITION` from bypassing a custom/changed prototype's inherited setter, read-only data property or Proxy. It remains fast only for null prototype or unchanged standard Object.prototype chain; other cases take the existing complete `put_named` path. Added same-shape/custom-prototype and Object.prototype mutation regressions. **A possible constructor-throughput cost for custom prototypes is acknowledged; this is a correctness guard, not a measured speed optimization.**
+- `536fddb`: present dense slots in ordinary objects and Arrays return directly from `Heap::element`, without the irrelevant mapped-arguments redirection branch. Arguments-object aliasing and holes continue unchanged. Added sparse-hole and present-value heap regression.
+
+Current static evidence does **not** justify invasive polymorphic shape maps, rewritable bytecodes, new superinstructions, or an alternative Value representation: their native memory budget, GC forwarding, exception ordering, interrupt safepoints and deoptimization need executable proof. Final code files matched GitHub readback, but no Rust toolchain/compile/tests or new measured performance/peak-RSS data were available. Pinned Test262, browser/DOM host integration, deterministic OOM and application workloads remain open; production still uses QuickJS-NG.
+
 ## 2026-11-07 v7 baseline and shape/IC/dense-index static pass
 
 The user-supplied `acro-parity-after-isnan-bootstrap_v7.html` reports **179/179 selected PASS**, **167/170** short differential cases slower than QuickJS-NG, median speed ratio **0.82×** (v6 0.79×, 168 slower). Synthetic results: property access **1.17×**, object constructors **1.27×**, loop arithmetic **0.99×**, array push/sum **0.93×**, recursive Fibonacci **0.64×**, closures **0.79×** and RegExp churn **0.76×**. None is a post-commit v7 measurement of the changes below.

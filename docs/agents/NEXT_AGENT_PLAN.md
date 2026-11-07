@@ -1,5 +1,35 @@
 # Next Agent Plan
 
+## PR #19 v8 continuous architectural pass: prototype-safe ICs and dense slots — 2026-11-08 (newest)
+
+**Scope:** Existing PR #19 only, `acro-ecma/engine-2026-11`. The user requested all applicable changes across hidden classes, monomorphic IC, specialized arithmetic, bytecode quickening, arrays, superinstructions and efficient value representation in one autonomous pass. Preserve the branch history, separate PR #20 and production QuickJS-NG. Never force-push, merge or create a new PR without instruction.
+
+### Latest supplied evidence before these edits
+
+`acro-parity-after-isnan-bootstrap_v8.html` passes **179/179 selected cases**; short differential cases below QuickJS-NG **167/170**, median ratio **0.81×** (v7 **0.82×**, also 167 below parity). Workload speed ratios: `fib_recursive` **0.64×**, `loop_arithmetic` **1.04×**, `property_access` **1.19×**, `constructor_objects` **1.27×**, `array_push_sum` **0.94×**, `closures` **0.78×**, `closure_one_shot` **1.11×**, `regexp_churn` **0.78×**, `string_build` **1.67×**. Sample/run drift makes v7→v8 changes noncausal. These are selected parity and workload cases, not full replacement evidence.
+
+### Commits delivered
+
+1. **`66f07c7b34c73439fef21e4b1d52431a4da8a6f9` — share the immutable post-bootstrap Object.prototype shape snapshot.** The existing `Vm::clean_array_proto_shapes` records both Array/Object prototype shapes, checks prototype-chain topology and indexed pollution, and already guards packed-array optimizations. Expose this existing Option within the crate for safe named-store IC decisions; no new runtime field or allocation.
+2. **`e067ccd28e43e846f82b70b7a83a1f2088feeb2c` — prototype-sensitive cached-add correctness.** The `ADD_TRANSITION` IC previously guarded receiver shape and nonextensibility but not its prototype. An extensible same-shaped receiver with a different prototype could bypass an inherited setter, read-only data property or proxy trap. Keep the cached-add path only for null-prototype objects or receivers whose direct prototype is the built-in `Object.prototype` and whose immutable baseline shape and null tail prototype still match. All custom/changed proto chains fall back to `put_named`, retaining observed setters/strict errors/Proxies. Added regression for two same-shaped objects with different prototypes and for mutation of Object.prototype after cache warmup. **Tradeoff:** Custom-prototype constructor writes can lose cached-add acceleration until a fully guarded, memory-budgeted per-site prototype identity/shape IC exists. This is a correctness fix; do not claim a Pareto performance improvement without measurement.
+3. **`536fddb39ffe0fbbc81b44b639fd8575645be789` — reduce dense-element dispatch.** `Heap::element` now directly returns present non-HOLE slots for all non-`Kind::Arguments` objects, skipping a redundant `mapped_argument` call and kind check; mapped arguments continue the original environment-aliasing path. Added a heap test for Array/Ordinary present and sparse-hole reads. The user-observable indexed fast paths and prototype fallback in `vm.rs` were not changed.
+
+### Seven architectural priority outcomes
+
+| Priority | Existing architecture / safe decision | Next bounded target |
+|---|---|---|
+| Hidden classes | Immutable shared shape transitions and max-64 prefix walks remain; no extra native table without strict charging. | Profile misses/prototype polymorphism, then evaluate a small bounded shape lookup index with explicit space cost and GC invariants. |
+| Monomorphic IC | Own-slot and first-prototype read caches retained; cached writes now guard identity/topology for supported prototype cases. | Add opt-in per-site prototype identity+shape feedback with GC forwarding, mutation invalidation and exact memory accounting. Test setter, readonly, Proxy, `preventExtensions`, `setPrototypeOf`, accessor redefinition and GC. |
+| Arithmetic | Number-specialized dispatch, ToUint32 and string-conversion shortcuts from prior v6 retained. | Phase-separated Number/BigInt/ToPrimitive benchmarks; no unsafe assumption that operations are side-effect-free for generic objects. |
+| Quickening | Feedback uses `Ic`, but interpreter bytecode is not dynamically patched across guards. | Define deopt protocol, generation/shape invalidation, atomic patch publication, memory budget and low-frequency interpreter fallback before implementation. |
+| Arrays | Existing dense element fast paths preserved; new internal bypass for non-Arguments. | Measure packed versus holey/sparse transitions, prototype indexed setters, typed-array detach and mapped arguments; guard any new arrays tier. |
+| Superinstructions | `JumpUnlessCompare`, `IncReg`/`DecReg`, `CallUndefined` already fuse common work. | Instrument opcode pair frequencies, branch target rewrites, exceptions and interrupt/GC safepoints before introducing more. |
+| Values | Eight-byte NaN-boxing, 32-bit handles, compact Latin-1/UTF-16 strings are already present. | Keep representation stable unless a measured improvement justifies GC, IEEE-754 and memory-accounting costs. |
+
+**Verification:** Source readback matched all three code files after their sequential commits. No Rust/Cargo/rustfmt executables exist in this cloud workspace; new regressions have not been compiled or run. No new measured speedup, peak RSS, full Test262 or browser/host compatibility claim is made. The correctness guard may trade constructor throughput for correct JavaScript property semantics; quantify before enabling a richer guarded IC.
+
+**Stop reason:** Completed all statically safe bounded source changes identified in this pass, recorded the architectural proof obligations and preserved existing branch history. The remaining adaptive compiler tiers/shape indices require profiling and dynamic conformance to prove benefit and no hidden memory or runtime regression. The user is not asked to execute routine commands.
+
 ## PR #19 v7 priority review: shapes, ICs, arrays, quickening — 2026-11-07 (newest)
 
 **Scope:** Existing PR #19, `acro-ecma/engine-2026-11`, only. User prioritized (1) hidden classes, (2) monomorphic inline caches, (3) arithmetic specialization, (4) bytecode quickening, (5) array specialization, (6) superinstructions and (7) value representation. Continue autonomous, narrow source changes; preserve PR #20, branch history and the production QuickJS-NG selection. Do not open/merge PRs or broaden the behavioral envelope on static evidence.
