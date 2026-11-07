@@ -1465,6 +1465,39 @@ impl Heap {
         }
     }
 
+    /// Read-only, allocation-free property introspection for conservative
+    /// built-in fast-path guards. It never creates a name or changes a shape.
+    pub(crate) fn has_named_properties(&self, object: &Object) -> bool {
+        self.property_count(object) != 0
+    }
+
+    pub(crate) fn has_indexed_named_property(&self, object: &Object) -> HeapResult<bool> {
+        let numeric = |key: Atom| {
+            self.atoms
+                .name(key)
+                .is_some_and(|name| crate::string::parse_array_index(name).is_some())
+        };
+        if object.shape & DICT_FLAG != 0 {
+            let dict = self
+                .dicts
+                .get((object.shape & !DICT_FLAG) as usize)
+                .ok_or(Fault::Internal("bad dictionary"))?;
+            return Ok(dict.keys.iter().copied().any(numeric));
+        }
+        let mut shape = object.shape;
+        while shape != ROOT_SHAPE {
+            let node = self
+                .shapes
+                .get(shape as usize)
+                .ok_or(Fault::Internal("bad shape"))?;
+            if numeric(node.key) {
+                return Ok(true);
+            }
+            shape = node.parent;
+        }
+        Ok(false)
+    }
+
     fn ensure_slot_capacity(&mut self, handle: ObjRef, needed: u32) -> HeapResult<()> {
         let object = *self.object(handle)?;
         if needed <= object.slot_cap {
@@ -2744,6 +2777,32 @@ mod tests {
             assert_eq!(heap.intern_str(name).expect("predefined"), Atom(index as u32));
         }
         assert_eq!(heap.used_bytes(), before);
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn indexed_named_key_guard_scans_shapes_and_dictionaries_without_allocating() {
+        let mut heap = Heap::new(1 << 20);
+        let object = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("object");
+        assert!(!heap.has_named_properties(heap.object(object).expect("empty")));
+        let text = heap.intern_str("other").expect("name");
+        heap.add_property_with(object, text, Value::number(1.0), ATTR_DEFAULT)
+            .expect("ordinary name");
+        assert!(heap.has_named_properties(heap.object(object).expect("shape")));
+        assert!(!heap.has_indexed_named_property(heap.object(object).expect("shape"))
+            .expect("shape scan"));
+
+        let index = heap.intern_str("27").expect("numeric name");
+        heap.add_property_with(object, index, Value::number(2.0), ATTR_DEFAULT)
+            .expect("numeric property");
+        assert!(heap.has_indexed_named_property(heap.object(object).expect("shape"))
+            .expect("shape scan"));
+        heap.convert_to_dictionary(object).expect("dictionary conversion");
+        assert!(heap.has_indexed_named_property(heap.object(object).expect("dictionary"))
+            .expect("dictionary scan"));
+        assert!(heap.remove_property(object, index).expect("delete"));
+        assert!(!heap.has_indexed_named_property(heap.object(object).expect("dictionary"))
+            .expect("dictionary scan"));
         assert_eq!(heap.accounted, heap.recount());
     }
 

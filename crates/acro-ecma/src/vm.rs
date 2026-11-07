@@ -530,8 +530,8 @@ impl Vm {
         // Capture the *post-bootstrap* prototype shapes, not empty-root shapes.
         // Checking for numeric names once avoids constructing a decimal string
         // and walking the prototype chain on every ordinary Array.push(i).
-        // Allocation failure while inspecting bootstrap names only disables
-        // this optimization; it must not change runtime initialization.
+        // Inspect shape/dictionary metadata directly: building temporary
+        // property lists here penalizes every newly created runtime.
         let clean_array_proto_shapes = (|| {
             let array = *heap.object(realm.array_proto).ok()?;
             let object = *heap.object(realm.object_proto).ok()?;
@@ -542,13 +542,10 @@ impl Vm {
             {
                 return None;
             }
-            for record in [array, object] {
-                let properties = heap.own_named(&record).ok()?;
-                if properties.iter().any(|(atom, _)| {
-                    heap.atoms.name(*atom).and_then(crate::string::parse_array_index).is_some()
-                }) {
-                    return None;
-                }
+            if heap.has_indexed_named_property(&array).ok()?
+                || heap.has_indexed_named_property(&object).ok()?
+            {
+                return None;
             }
             Some((array.shape, object.shape))
         })();
@@ -726,7 +723,7 @@ impl Vm {
             return Ok(None);
         }
         let record = *self.heap.object(array)?;
-        if !matches!(self.heap.own_named(&record), Ok(properties) if properties.is_empty()) {
+        if self.heap.has_named_properties(&record) {
             return Ok(None);
         }
         let first = self.heap.element(&record, 0)?.unwrap_or(Value::UNDEFINED);
