@@ -153,3 +153,31 @@ fn native_callback_errors_and_nested_reentry_preserve_frame_state() {
         "#,
     );
 }
+
+#[test]
+fn closure_prototype_kinds_and_captures_stay_distinct() {
+    passes(
+        r#"
+        function outer(x) {
+            return [
+                () => x,
+                async function () { return x; },
+                function* () { yield x; },
+                async function* () { yield x; }
+            ];
+        }
+        const first = outer(11);
+        const second = outer(29);
+        const types = [
+            function () {},
+            async function () {},
+            function* () {},
+            async function* () {}
+        ];
+        first.every((fn, i) => Object.getPrototypeOf(fn) ===
+            Object.getPrototypeOf(types[i])) &&
+        first[0]() === 11 && second[0]() === 29 &&
+        first[2]().next().value === 11 && second[2]().next().value === 29
+        "#,
+    );
+}

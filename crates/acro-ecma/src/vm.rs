@@ -1208,18 +1208,6 @@ impl Vm {
         }
     }
 
-    /// The prototype of a closure of the code at `code_ref`, by the kind of function it is.
-    fn closure_proto(&self, code_ref: u32) -> ObjRef {
-        match self.codes.get(code_ref as usize) {
-            Some(code) if code.is_generator && code.is_async => {
-                self.realm.async_generator_function_proto
-            }
-            Some(code) if code.is_generator => self.realm.generator_function_proto,
-            Some(code) if code.is_async => self.realm.async_function_proto,
-            _ => self.realm.function_proto,
-        }
-    }
-
     pub fn make_error(&mut self, proto: ObjRef, message: &str) -> Result<ObjRef, Fault> {
         let error = self.heap.alloc_object(Value::object(proto), Kind::Error)?;
         let text = self
@@ -3010,21 +2998,46 @@ impl Vm {
                             .copied()
                             .ok_or(Exn::Internal("bad child"))
                     );
+                    // Resolve the immutable child metadata once. The old path
+                    // looked up the Code for its environment flag, prototype
+                    // kind, and length separately on every closure creation.
+                    let cached = *tri!(
+                        self.name_values
+                            .get(code_ref as usize)
+                            .ok_or(Exn::Internal("missing code name cache"))
+                    );
+                    let (needs_parent_env, proto, length, name_on_miss) = tri!(
+                        self.codes
+                            .get(code_ref as usize)
+                            .map(|child_code| {
+                                let proto = if child_code.is_generator && child_code.is_async {
+                                    self.realm.async_generator_function_proto
+                                } else if child_code.is_generator {
+                                    self.realm.generator_function_proto
+                                } else if child_code.is_async {
+                                    self.realm.async_function_proto
+                                } else {
+                                    self.realm.function_proto
+                                };
+                                (
+                                    child_code.needs_parent_env,
+                                    Value::object(proto),
+                                    Value::number(f64::from(child_code.length)),
+                                    cached.is_undefined().then(|| Rc::clone(&child_code.name)),
+                                )
+                            })
+                            .ok_or(Exn::Internal("bad child code"))
+                    );
                     // Most callbacks in compiled UI bundles do not read any
                     // enclosing binding. Retaining their creation environment
                     // pins objects used by unrelated sibling closures. The
                     // compiler has conservatively marked transitive outer
                     // references, including through nested functions/with.
-                    let env = if self
-                        .codes
-                        .get(code_ref as usize)
-                        .is_some_and(|code| code.needs_parent_env)
-                    {
+                    let env = if needs_parent_env {
                         self.current_env()
                     } else {
                         NO_OBJECT
                     };
-                    let proto = Value::object(self.closure_proto(code_ref));
                     let closure = tri!(
                         self.heap
                             .alloc_object(
@@ -3040,23 +3053,10 @@ impl Vm {
                     // properties. Reuse the first closure's immutable shape after
                     // initialization, avoiding two shape-transition lookups on every
                     // subsequent closure (especially short-lived callbacks).
-                    let child_code = tri!(
-                        self.codes
-                            .get(code_ref as usize)
-                            .ok_or(Exn::Internal("bad child code"))
-                    );
-                    let length = Value::number(f64::from(child_code.length));
                     // Anonymous callbacks reuse a rooted empty string; nonempty names
-                    // are independent primitive string values. The compiled
-                    // name only needs an Rc clone on the first cache miss;
-                    // retained closures hit the rooted value on later iterations.
-                    let cached = *tri!(
-                        self.name_values
-                            .get(code_ref as usize)
-                            .ok_or(Exn::Internal("missing code name cache"))
-                    );
-                    let name_value = if cached.is_undefined() {
-                        let name = Rc::clone(&child_code.name);
+                    // are independent primitive string values. Clone the compiled
+                    // name only when the per-code rooted value is not cached.
+                    let name_value = if let Some(name) = name_on_miss {
                         let value = if name.is_empty() {
                             tri!(self.intern_value(""))
                         } else {
