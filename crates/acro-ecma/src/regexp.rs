@@ -215,6 +215,9 @@ pub struct Compiled {
     /// may belong to several groups in different alternatives.
     pub names: Vec<(String, Vec<usize>)>,
     pub flags: Flags,
+    /// Safe positive-match shortcut for simple ^ASCII$ patterns. Other inputs
+    /// always fall back to the same general matcher.
+    fast_anchored_ascii: bool,
 }
 
 /// A successful match: the whole match and each capture, as code-unit ranges.
@@ -225,9 +228,40 @@ pub type Captures = Vec<Option<(usize, usize)>>;
 const MAX_PARSE_NESTING: usize = 128;
 const NESTING_ERROR: &str = "Regular expression nesting limit exceeded";
 
+/// A common, unambiguous anchor/literal/anchor sequence can be compiled
+/// without allocating a second decoded character buffer or running the
+/// general recursive parser. All matching semantics stay in the regular
+/// `Node` representation.
+fn anchored_ascii_nodes(pattern: &[u16]) -> Option<Vec<Node>> {
+    if pattern.len() < 3 || pattern.len() > 128
+        || pattern[0] != u16::from(b'^')
+        || pattern[pattern.len() - 1] != u16::from(b'$')
+        || !pattern[1..pattern.len() - 1].iter().all(|&unit| {
+            u8::try_from(unit).ok().is_some_and(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        })
+    {
+        return None;
+    }
+    let mut nodes = Vec::new();
+    nodes.try_reserve_exact(pattern.len()).ok()?;
+    nodes.push(Node::LineStart);
+    nodes.extend(pattern[1..pattern.len() - 1].iter().map(|&unit| Node::Char(u32::from(unit))));
+    nodes.push(Node::LineEnd);
+    Some(nodes)
+}
+
 /// Compiles `pattern`, given as UTF-16 units, under `flags`. An error is a message such as
 /// "Unterminated group", without the pattern.
 pub fn compile(pattern: &[u16], flags: Flags) -> Result<Compiled, String> {
+    if let Some(nodes) = anchored_ascii_nodes(pattern) {
+        return Ok(Compiled {
+            root: Node::Seq(nodes),
+            group_count: 0,
+            names: Vec::new(),
+            flags,
+            fast_anchored_ascii: true,
+        });
+    }
     let chars: Vec<u32> = if flags.full_unicode() {
         char::decode_utf16(pattern.iter().copied())
             .map(|result| {
@@ -262,6 +296,7 @@ pub fn compile(pattern: &[u16], flags: Flags) -> Result<Compiled, String> {
         group_count: parser.groups,
         names,
         flags,
+        fast_anchored_ascii: false,
     })
 }
 
@@ -2085,6 +2120,24 @@ impl Compiled {
         sticky: bool,
         check: &mut dyn FnMut(u64) -> bool,
     ) -> Result<Option<Captures>, TooComplex> {
+        // Positive fast path only. Even for ^word$ a suffix, sticky offset,
+        // different case, or multiline input can require the full ECMA
+        // matcher; it remains authoritative for all non-exact inputs.
+        if self.fast_anchored_ascii && start == 0 {
+            if let Node::Seq(nodes) = &self.root {
+                let literal = &nodes[1..nodes.len() - 1];
+                if input.len() == literal.len()
+                    && input.iter().zip(literal).all(|(&unit, node)| {
+                        matches!(node, Node::Char(value) if u32::from(unit) == *value)
+                    })
+                {
+                    if !check(input.len() as u64 + 1) {
+                        return Err(TooComplex);
+                    }
+                    return Ok(Some(vec![Some((0, input.len()))]));
+                }
+            }
+        }
         let mut matcher = Matcher {
             input,
             flags: self.flags,
@@ -2182,5 +2235,40 @@ mod matcher_budget_tests {
             units < 128
         });
         assert_eq!(result, Err(TooComplex));
+    }
+}
+
+#[cfg(test)]
+mod anchored_ascii_fast_path_tests {
+    use super::{compile, Flags, TooComplex};
+
+    #[test]
+    fn exact_positive_and_generic_fallback_have_equivalent_results() {
+        let fast = compile(&"^r123$".encode_utf16().collect::<Vec<_>>(), Flags::default())
+            .expect("simple pattern");
+        assert!(fast.fast_anchored_ascii);
+        let generic = compile(&"^(?:r123)$".encode_utf16().collect::<Vec<_>>(), Flags::default())
+            .expect("equivalent generic pattern");
+        assert!(!generic.fast_anchored_ascii);
+        for input in ["r123", "r123\n", "r123x", "xr123", "", "R123", "r12", "r123\r\n"] {
+            let input: Vec<u16> = input.encode_utf16().collect();
+            for start in [0, 1] {
+                for sticky in [false, true] {
+                    assert_eq!(
+                        fast.exec(&input, start, sticky, &mut |_| true),
+                        generic.exec(&input, start, sticky, &mut |_| true),
+                        "input={input:?}, start={start}, sticky={sticky}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn fast_literal_still_polls_runtime_budget() {
+        let fast = compile(&"^abc$".encode_utf16().collect::<Vec<_>>(), Flags::default())
+            .expect("simple pattern");
+        let input: Vec<u16> = "abc".encode_utf16().collect();
+        assert_eq!(fast.exec(&input, 0, false, &mut |_| false), Err(TooComplex));
     }
 }
