@@ -1,5 +1,47 @@
 # Next Agent Plan
 
+## PR #19 branch-head rebase and weak-collection regression repair — 2026-11-07 (latest)
+
+**Branch:** `acro-ecma/engine-2026-11` (PR #19). The prior optimization
+commit `46ab9d849c3dc1fe14d2aae756d313a0c1e9d174` was *not* pushed
+because the branch advanced to `2193aa566a543d5fc3a49028205ba7871980f409`
+with a separate documentation commit. The branch-head rebase preserved it:
+
+1. `dd3c7520d4c10301911e0d6306e6275581a6e62c` reapplies the VM/heap
+   prototype-index check optimization on top of `2193aa5`. The current files
+   matched the original optimization baseline, so the rebased code is byte-for-byte
+   the same as the reviewed pending patch. Shape/dictionary reads replace
+   temporary `own_named` vectors in baseline prototype checks and the packed
+   array shift guard. Scanning is O(number of prototype keys), without temporary
+   heap allocation; on the short-script path this removes two property-list
+   constructions per runtime.
+2. `84e09360a40e73087a3de4462979d049891cd537` corrects three GC tests
+   reported by the user: registry cells, a weak-map backreference, and a weak-set
+   member. The old tests expected `Some(Value::HOLE)` from `Heap::element`,
+   but this accessor deliberately returns `None` for HOLE. New assertions
+   verify both `None` and the raw backing element being `Value::HOLE`, plus
+   the element run's length, so a dangling pre-compaction index is detectable.
+   The collector itself is unchanged.
+
+**Validation:** static review of the affected collectors, `Heap::element`,
+shape/dictionary metadata, and commit ancestry. Local `rustc`/`cargo` are
+unavailable, so these commits have *not yet been compiled or benchmarked*.
+The supplied pre-fix run reported **56 passing, 3 failing** library tests;
+post-fix status is pending. The user should run:
+
+```sh
+cargo test -p acro-ecma --lib
+cargo run --release -p acro-ecma --example parity_bench -- --samples 7 --output target/acro-parity-after-proto-guard.html
+```
+
+Compare the new HTML differential timings against the earlier packed-array
+report before claiming any gain. Do not infer total process memory from the
+post-GC managed-heap figure. Keep all subsequent work in small commits,
+recheck correctness/robustness and allocation/latency, preserve concurrent
+branch commits, and leave a new handover. Do not create a new PR.
+
+---
+
 ## PR #19 systemic startup and baseline heap pass — 2026-11-07 (latest)
 
 **Branch:** `acro-ecma/engine-2026-11` (existing PR #19; never create a new PR).
