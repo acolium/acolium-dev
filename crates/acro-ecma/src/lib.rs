@@ -131,6 +131,16 @@ pub struct Runtime {
     limits: Limits,
 }
 
+/// Breakdown of a separately instrumented runtime initialization.
+/// This is not measured on the ordinary `Runtime::new` path, and excludes
+/// caller-side deadline/interrupt setup and subsequent script evaluation.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RuntimeInitProfile {
+    pub heap: Duration,
+    pub realm: Duration,
+    pub vm: Duration,
+}
+
 /// Native memory categories visible to the engine. These are allocator
 /// reservations/charges, not peak process RSS. The two charged fields are
 /// included in HeapStats::external_bytes; do not add them to used_bytes again.
@@ -214,6 +224,41 @@ impl Runtime {
             },
         );
         Ok(Self { vm, limits })
+    }
+
+    /// Constructs the same runtime with opt-in clocks around heap creation,
+    /// built-in realm/bootstrap and VM initialization. This deliberately keeps
+    /// the ordinary startup path untouched, including its instruction count.
+    pub fn new_profiled(limits: Limits) -> Result<(Self, RuntimeInitProfile), EvalError> {
+        let start = Instant::now();
+        let mut heap = Heap::new(limits.heap_bytes);
+        let heap_elapsed = start.elapsed();
+
+        let start = Instant::now();
+        let realm = builtins::create_realm(&mut heap).map_err(|_| EvalError::OutOfMemory)?;
+        let realm_elapsed = start.elapsed();
+
+        let start = Instant::now();
+        let vm = Vm::new(
+            heap,
+            realm,
+            VmLimits {
+                max_stack_values: limits.stack_values,
+                max_frames: limits.frames,
+                max_native_depth: limits.native_depth,
+                tick_budget: limits.tick_budget,
+                source_bytes: limits.source_bytes,
+            },
+        );
+        let vm_elapsed = start.elapsed();
+        Ok((
+            Self { vm, limits },
+            RuntimeInitProfile {
+                heap: heap_elapsed,
+                realm: realm_elapsed,
+                vm: vm_elapsed,
+            },
+        ))
     }
 
     #[must_use]
@@ -749,6 +794,28 @@ fn run_global_script(vm: &mut Vm, body: Vec<ast::Stmt>) -> VmResult<Value> {
 mod allocation_regressions {
     use super::*;
     use std::rc::Rc;
+
+    #[test]
+    fn opt_in_runtime_init_profile_preserves_default_behavior_and_limits() {
+        let limits = Limits::default();
+        let mut ordinary = Runtime::new(limits).expect("ordinary realm");
+        let (mut profiled, phases) = Runtime::new_profiled(limits).expect("profiled realm");
+        assert!(phases.heap + phases.realm + phases.vm > Duration::ZERO);
+        let source = "function answer(x) { return x + 2; } answer(40);";
+        assert_eq!(
+            profiled.eval(source).expect("profiled result"),
+            ordinary.eval(source).expect("ordinary result")
+        );
+        let small = Limits {
+            heap_bytes: 1,
+            ..Limits::default()
+        };
+        assert!(matches!(Runtime::new(small), Err(EvalError::OutOfMemory)));
+        assert!(matches!(
+            Runtime::new_profiled(small),
+            Err(EvalError::OutOfMemory)
+        ));
+    }
 
     #[test]
     fn opt_in_evaluation_profile_preserves_completion_and_error_semantics() {

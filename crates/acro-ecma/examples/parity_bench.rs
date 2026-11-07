@@ -398,11 +398,11 @@ fn acro_phase_description(source: &str, opts: &Options) -> String {
         return String::new();
     }
     let result = panic::catch_unwind(AssertUnwindSafe(|| {
-        let mut runtime = match Runtime::new(Limits {
+        let (mut runtime, init) = match Runtime::new_profiled(Limits {
             heap_bytes: opts.heap_bytes,
             ..Limits::default()
         }) {
-            Ok(runtime) => runtime,
+            Ok(result) => result,
             Err(error) => return format!(" Acro phase profile unavailable: {error}."),
         };
         runtime.set_deadline(Some(Instant::now() + opts.timeout));
@@ -426,7 +426,10 @@ fn acro_phase_description(source: &str, opts: &Options) -> String {
             .err()
             .map_or_else(String::new, |e| format!("; result {e}"));
         format!(
-            " Separate Acro diagnostic run ({status}{error}; excluded from timing medians): preflight {:.4} ms, parse {:.4} ms, compile {:.4} ms, register/GC {:.4} ms, dispatch {:.4} ms, Promise jobs {:.4} ms, completion {:.4} ms. Native before/after explicit GC ({gc_status}): retained RegExp payload {} / {} bytes ({} / {} entries), compiled code {} / {} bytes, VM stack reservations {} / {} bytes, frame reservations {} / {} bytes; lookup table usable entries {} / {}. These are Acro-only phases and partial native categories, not QuickJS internal timings or process peak RSS.",
+            " Separate Acro diagnostic run ({status}{error}; excluded from timing medians): startup heap {:.4} ms, realm/bootstrap {:.4} ms, VM {:.4} ms (excluding deadline setup); preflight {:.4} ms, parse {:.4} ms, compile {:.4} ms, register/GC {:.4} ms, dispatch {:.4} ms, Promise jobs {:.4} ms, completion {:.4} ms. Native before/after explicit GC ({gc_status}): retained RegExp payload {} / {} bytes ({} / {} entries), compiled code {} / {} bytes, VM stack reservations {} / {} bytes, frame reservations {} / {} bytes; lookup table usable entries {} / {}. These are Acro-only phases and partial native categories, not QuickJS internal timings or process peak RSS.",
+            init.heap.as_secs_f64() * 1000.0,
+            init.realm.as_secs_f64() * 1000.0,
+            init.vm.as_secs_f64() * 1000.0,
             phases.preflight.as_secs_f64() * 1000.0,
             phases.parse.as_secs_f64() * 1000.0,
             phases.compile.as_secs_f64() * 1000.0,
@@ -1547,6 +1550,9 @@ mod tests {
         opts.profile_phases = true;
         let detail = acro_phase_description("1 + 2", &opts);
         assert!(detail.contains("Separate Acro diagnostic run (complete"));
+        assert!(detail.contains("startup heap "));
+        assert!(detail.contains("realm/bootstrap "));
+        assert!(detail.contains("VM "));
         assert!(detail.contains("parse "));
         assert!(detail.contains("Promise jobs "));
         assert!(detail.contains("excluded from timing medians"));
