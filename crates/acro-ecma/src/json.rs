@@ -661,83 +661,79 @@ impl Serializer {
         Ok(())
     }
 
-    /// Writes the members between `open` and `close`, indented when there is a gap.
-    fn close(
+    /// Prefix one emitted member. No per-member output buffers are retained.
+    fn member_prefix(&self, wrote_any: bool, out: &mut Vec<u16>) {
+        if wrote_any {
+            out.push(u16::from(b','));
+        }
+        if !self.gap.is_empty() {
+            out.push(0x0A);
+            out.extend_from_slice(&self.indent);
+        }
+    }
+
+    /// Finish a container and restore indentation using its previous length,
+    /// avoiding a growing indent clone at every nesting level.
+    fn finish(
         &mut self,
-        members: &[Vec<u16>],
-        stepback: Vec<u16>,
-        open: u8,
+        wrote_any: bool,
+        stepback_len: usize,
         close: u8,
         out: &mut Vec<u16>,
     ) {
-        out.push(u16::from(open));
-        if !members.is_empty() {
-            if self.gap.is_empty() {
-                for (index, member) in members.iter().enumerate() {
-                    if index > 0 {
-                        out.push(u16::from(b','));
-                    }
-                    out.extend_from_slice(member);
-                }
-            } else {
-                out.push(0x0A);
-                for (index, member) in members.iter().enumerate() {
-                    if index > 0 {
-                        out.push(u16::from(b','));
-                        out.push(0x0A);
-                    }
-                    out.extend_from_slice(&self.indent);
-                    out.extend_from_slice(member);
-                }
-                out.push(0x0A);
-                out.extend_from_slice(&stepback);
-            }
+        if wrote_any && !self.gap.is_empty() {
+            out.push(0x0A);
+            out.extend_from_slice(&self.indent[..stepback_len]);
         }
         out.push(u16::from(close));
         self.stack.pop();
-        self.indent = stepback;
+        self.indent.truncate(stepback_len);
     }
 
     fn object(&mut self, vm: &mut Vm, object: ObjRef, out: &mut Vec<u16>) -> VmResult<()> {
         self.enter(vm, object)?;
-        let stepback = self.indent.clone();
-        self.indent.extend_from_slice(&self.gap.clone());
+        let stepback_len = self.indent.len();
+        self.indent.extend_from_slice(&self.gap);
         let keys = match &self.property_list {
             Some(list) => list.clone(),
             None => enumerable_keys(vm, object)?,
         };
-        let mut members = Vec::new();
+        out.push(u16::from(b'{'));
+        let mut wrote_any = false;
         for key in keys {
             let mut value = Vec::new();
+            // The value must be resolved before emitting the key: the replacer
+            // may omit it, and user callbacks keep their original evaluation order.
             if self.property(vm, Value::object(object), key, &mut value)? {
-                let mut member = Vec::new();
-                append_quoted_key(vm, key, &mut member)?;
-                member.push(u16::from(b':'));
+                self.member_prefix(wrote_any, out);
+                append_quoted_key(vm, key, out)?;
+                out.push(u16::from(b':'));
                 if !self.gap.is_empty() {
-                    member.push(u16::from(b' '));
+                    out.push(u16::from(b' '));
                 }
-                member.extend(value);
-                members.push(member);
+                out.extend(value);
+                wrote_any = true;
             }
         }
-        self.close(&members, stepback, b'{', b'}', out);
+        self.finish(wrote_any, stepback_len, b'}', out);
         Ok(())
     }
 
     fn array(&mut self, vm: &mut Vm, array: ObjRef, out: &mut Vec<u16>) -> VmResult<()> {
         self.enter(vm, array)?;
-        let stepback = self.indent.clone();
-        self.indent.extend_from_slice(&self.gap.clone());
+        let stepback_len = self.indent.len();
+        self.indent.extend_from_slice(&self.gap);
         let length = length_of(vm, Value::object(array))?;
-        let mut members = Vec::new();
+        out.push(u16::from(b'['));
         for index in 0..length {
-            let mut member = Vec::new();
-            if !self.property(vm, Value::object(array), Key::Index(index), &mut member)? {
-                member.extend("null".encode_utf16());
+            self.member_prefix(index != 0, out);
+            // Array elements are always represented; undefined and functions
+            // become null, so no temporary member Vec is needed.
+            if !self.property(vm, Value::object(array), Key::Index(index), out)? {
+                out.extend("null".encode_utf16());
             }
-            members.push(member);
         }
-        self.close(&members, stepback, b'[', b']', out);
+        self.finish(length != 0, stepback_len, b']', out);
         Ok(())
     }
 }
@@ -907,6 +903,20 @@ mod quoted_string_regressions {
                    JSON.stringify(value) === '{"\\ud800":42}'"#,
             )
             .expect("JSON key UTF-16 preservation");
+        assert_eq!(result, crate::Completion::Bool(true));
+    }
+
+    #[test]
+    fn streaming_stringify_preserves_omissions_arrays_and_pretty_printing() {
+        let mut runtime = crate::Runtime::new(crate::Limits::default()).expect("realm");
+        let result = runtime
+            .eval(
+                r#"let obj = { x: 1, skip: undefined, nested: [1, undefined, null], y: 2 };
+                   JSON.stringify(obj) === '{"x":1,"nested":[1,null,null],"y":2}' &&
+                   JSON.stringify(obj, null, 2) ===
+                     '{\n  "x": 1,\n  "nested": [\n    1,\n    null,\n    null\n  ],\n  "y": 2\n}'"#,
+            )
+            .expect("JSON streaming serialization");
         assert_eq!(result, crate::Completion::Bool(true));
     }
 
