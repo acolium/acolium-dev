@@ -1,5 +1,122 @@
 # Next Agent Plan
 
+## PR #19 weak-GC implementation proof blocker — 2026-11-07
+
+### Repository state and bounded target
+
+- Existing PR: [#19](https://github.com/acolium/acolium-dev/pull/19), branch
+  `acro-ecma/engine-2026-11`, merged forward with main on the preceding session
+  (not a history-rewriting rebase). PR base remained
+  `9dd69a874fc3eba6467f7e9a152b5f43f9ce5d52` on inspection.
+- This session's target was production-equivalent weak semantics for `WeakRef`,
+  `FinalizationRegistry`, `WeakMap` and `WeakSet` in the staging engine, while
+  preserving GC compaction/forwarding, abort-safe OOM and host-task ordering.
+- Explicit stop condition from `AGENTS.md`/master plan: if behavior-changing GC
+  code cannot be compiled and tested, only make Level-C-proven scaffolding and
+  record the exact blocker. Do not turn this into an unverified GC rewrite.
+
+### Completed and commits
+
+1. `b0957ca02d82c920b29b9584c165881ff1705098` —
+   `ecma: add deterministic weak-gc reachability reference model`.
+   Added `scripts/weak_gc_reference_model.py`, an independently executable,
+   object-only graph oracle for strong edges, weak handles/tokens, registry held
+   values, weak maps/sets, ephemeron activation and compacting forwarding.
+2. `16cb1b7e5ac569e44301e29fc9a04dca355162b1` —
+   `docs: specify weak-reference GC integration and acceptance gates`.
+   Added `docs/architecture/08-acro-ecma-weak-gc.md` with representation,
+   marking/worklist/transactional commit, VM checkpoints, host tasks, symbol
+   limitations and deterministic/benchmark gates.
+3. `cef2b70f6eeeaebc260f82115388d88e4c265178` —
+   `ecma: avoid needless object-universe allocation in GC oracle`.
+   Removed an unnecessary per-collection set of all referenced object IDs from
+   the model; expected semantics are unchanged, scratch use is lower.
+4. The handover commit that adds this section is documentation-only and must
+   not be mistaken for GC implementation.
+
+### Verification actually performed
+
+- Read the user-supplied 366-line WeakRef/FinalizationRegistry architecture
+  requirements, `AGENTS.md`, master agent plan, current handover and engine,
+  testing and performance documents.
+- Re-read ECMA-262 2026 memory/weak processing and WHATWG HTML host scheduling.
+- Inspected current `weak_refs.rs`, `collections.rs`, GC mark/forwarding in
+  `heap.rs`, `VmRoots` in `vm.rs` and `Runtime::eval` checkpoint behavior.
+- Ran `python3 scripts/weak_gc_reference_model.py` **11/11 passing**, both
+  before and after the oracle scratch reduction (0.031s/0.013s on this host).
+  The model covers dead/live weak targets, common-target clearing, moving-handle
+  forwarding, kept roots before/after checkpoint, registry callback/held/token,
+  held-to-target indirect retention, weakset, weakmap back-reference cycles,
+  late/transitive ephemerons and 10,000-entry linear scan count.
+- Fetched the pushed source and contract back from GitHub and checked their
+  contents and byte lengths. The PR head was initially `4256a657`; it was
+  advanced by the three commits above. No compiled engine behavior changed.
+
+### Verification not performed / blocker
+
+- This workspace has **no `rustc`, `cargo`, `rustup` or `rustfmt`**, and no
+  checked-out Git repository; `gh` exists but an authenticated Git CLI checkout
+  was not available. The GitHub connector can read files and push file commits,
+  but cannot locally compile, run unit tests, or profile `acro-ecma`.
+- Accordingly **not run**: Rust typechecking, formatting, Clippy, engine unit
+  and GC tests, Test262, failure-injection, heap accounting, allocator/RSS,
+  throughput, GC latency or cross-VM event-loop tests. Hosted CI is prohibited.
+- The reference model is **not** the runtime collector. WeakRef targets,
+  registry targets/tokens and WeakMap/WeakSet entries still trace **strongly**
+  in production engine code, and finalization jobs still do not run.
+
+### Second requirements pass after implementation of the scaffold
+
+| Requirement in supplied design | Model / specification | Actual engine |
+|---|---|---|
+| Weak target and shared atomic clearing | Covered in oracle | **Unimplemented** |
+| Kept-alive roots through microtask checkpoint | Root-set behavior modeled; host boundary specified | **Unimplemented** |
+| Registry target/token weak, held/callback strong | Graph model covered; realm/task contract specified | **Unimplemented** |
+| WeakMap ephemeron fixpoint, weakset membership | Indexed worklist model covered, including cycles | **Unimplemented** |
+| Moving-handle forwarding and no ABA | Object-forwarding model covered | **Unimplemented** |
+| Fallible scratch, atomic commit, cleanup task queue | Algorithm and tests specified | **Unimplemented** |
+| Eligible symbols and memory reclaim | Limitation explicitly recorded | **Unimplemented** |
+| O(W) work and bounded RSS/p99 | Model's 10,000-entry scan count checked | **Unmeasured/unimplemented** |
+
+**Read-back conclusion:** the scaffold conforms to its stated object-graph
+model and the supplied design at that level, but the requested JavaScript
+engine implementation is **not complete** and must not be represented as such.
+
+### Next bounded target and exact first actions
+
+1. Provide a writable, authenticated checkout **with Rust 1.87+ and cargo**;
+   re-check PR/head/main and run `cargo test -p acro-ecma` as the unchanged
+   baseline. Do not use hosted CI or create a new PR.
+2. Use `docs/architecture/08-acro-ecma-weak-gc.md` and the oracle as acceptance
+   references. First implement GC-recognizable weak/ephemeron storage and
+   deterministic heap-level mark/forward tests, preserving the 48-byte `Object`
+   and 12-byte `Kind` limits. Keep the first implementation change small and
+   green before continuing to built-ins.
+3. Add VM agent kept objects and explicit microtask checkpoint; test constructor,
+   deref and repeated-GC identity before/after checkpoint. Ensure native GC
+   inhibition and OOM do not bypass roots.
+4. Add registry callback/realm, selectively traced cells and post-GC cleanup
+   request queue. Then integrate actual browser host task scheduling; do not
+   invoke JS in GC or Promise microtasks.
+5. Add WeakMap ephemeron activation with transient pending-by-key scratch, dead
+   entry reclamation/bucket rebuilding, WeakSet clearing, and eligible-symbol
+   liveness. Check key/value cycles and memory churn.
+6. Run Test262, interrupt/OOM injection, before/after allocator/RSS, GC pause
+   and throughput workloads; reconcile each result with the acceptance contract.
+   Keep `acro-script` on QuickJS-NG until E0/E9 gates are met.
+
+### Invariants / constraints
+
+- No engine `unsafe`, no runtime dependencies, no silent behavior deviation,
+  unbounded GC scratch/queue, partial forwarding, or GC-time JavaScript.
+- Preserve main's `acro-script` and newer vendor fixes, and both workspace
+  crates. The PR #19 conflict resolution remains a two-parent merge, not a
+  linear rebase; no force push was attempted.
+- No new PR or hosted CI without new human authorization. No claim of measured
+  memory/performance improvement without engine benchmarks.
+
+---
+
 ## PR #19 conflict resolution onto main — 2026-11-07
 
 - **Resolution method:** integrated `main` at `9dd69a874fc3eba6467f7e9a152b5f43f9ce5d52` into the existing PR #19 branch as a **two-parent merge commit**, retaining the original 349 PR commits and author identities. This is deliberately **not** a history-rewriting rebase; an authenticated Git CLI was unavailable.
