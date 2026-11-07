@@ -2380,21 +2380,39 @@ impl Vm {
                 }
                 Instr::StrictEq(reg) => {
                     let left = tri!(self.reg(base, reg));
-                    acc = Value::bool(tri!(self.strict_equals(left, acc)));
+                    // Number equality has no coercions, user callbacks or GC.
+                    if let (Some(a), Some(b)) = (left.as_number(), acc.as_number()) {
+                        acc = Value::bool(a == b);
+                    } else {
+                        acc = Value::bool(tri!(self.strict_equals(left, acc)));
+                    }
                 }
                 Instr::StrictNe(reg) => {
                     let left = tri!(self.reg(base, reg));
-                    acc = Value::bool(!tri!(self.strict_equals(left, acc)));
+                    if let (Some(a), Some(b)) = (left.as_number(), acc.as_number()) {
+                        acc = Value::bool(a != b);
+                    } else {
+                        acc = Value::bool(!tri!(self.strict_equals(left, acc)));
+                    }
                 }
                 Instr::Eq(reg) => {
-                    save_pc!();
                     let left = tri!(self.reg(base, reg));
-                    acc = Value::bool(tri!(self.loose_equals(left, acc)));
+                    if let (Some(a), Some(b)) = (left.as_number(), acc.as_number()) {
+                        acc = Value::bool(a == b);
+                    } else {
+                        // Mixed types may run ToPrimitive and invoke user code.
+                        save_pc!();
+                        acc = Value::bool(tri!(self.loose_equals(left, acc)));
+                    }
                 }
                 Instr::Ne(reg) => {
-                    save_pc!();
                     let left = tri!(self.reg(base, reg));
-                    acc = Value::bool(!tri!(self.loose_equals(left, acc)));
+                    if let (Some(a), Some(b)) = (left.as_number(), acc.as_number()) {
+                        acc = Value::bool(a != b);
+                    } else {
+                        save_pc!();
+                        acc = Value::bool(!tri!(self.loose_equals(left, acc)));
+                    }
                 }
                 Instr::In(reg) => {
                     save_pc!();
@@ -2434,8 +2452,13 @@ impl Vm {
                 }
                 Instr::Not => acc = Value::bool(!tri!(self.to_boolean(acc))),
                 Instr::BitNot => {
-                    save_pc!();
-                    acc = tri!(self.numeric_unary(NumericUnary::BitNot, acc));
+                    if let Some(number) = acc.as_number() {
+                        acc = Value::number(f64::from(!crate::string::to_int32(number)));
+                    } else {
+                        // BigInt and coercible objects retain the full ToNumeric path.
+                        save_pc!();
+                        acc = tri!(self.numeric_unary(NumericUnary::BitNot, acc));
+                    }
                 }
                 Instr::TypeOf => acc = tri!(self.type_of(acc)),
                 Instr::Inc | Instr::Dec => {
@@ -3710,5 +3733,24 @@ mod tests {
                 .to_rust_string(),
             "retained"
         );
+    }
+
+    #[test]
+    fn number_operator_fast_paths_keep_coercion_nan_and_bitwise_semantics() {
+        let mut runtime = crate::Runtime::new(crate::Limits::default()).expect("realm");
+        let result = runtime
+            .eval(
+                "let calls = 0; let object = { valueOf() { calls++; return 3; } }; \
+                 let counter = 0; while (counter != 20) counter++; \
+                 counter === 20 && 3 == 3 && !(3 != 3) && \
+                 3 !== 4 && !(3 === 4) && 0 === -0 && \
+                 !(NaN === NaN) && NaN !== NaN && \
+                 '3' == 3 && '3' !== 3 && \
+                 object == 3 && !(object != 3) && calls === 2 && \
+                 ~5 === -6 && ~(-1) === 0 && ~NaN === -1 && \
+                 ~4294967296 === -1",
+            )
+            .expect("operator semantics");
+        assert_eq!(result, crate::Completion::Bool(true));
     }
 }
