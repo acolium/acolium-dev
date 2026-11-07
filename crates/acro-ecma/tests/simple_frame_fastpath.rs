@@ -101,3 +101,55 @@ fn cached_closure_shape_keeps_independent_function_descriptors() {
         "#,
     );
 }
+
+#[test]
+fn native_callbacks_use_plain_sloppy_and_generic_frames_correctly() {
+    passes(
+        r#"
+        const values = [1, 2, 3, 4];
+        const doubled = values.map(function (n) { return n * 2; });
+        const total = doubled.reduce((a, b) => a + b, 0);
+        const boxed = values.map(function (n) {
+            return this.valueOf() + n;
+        }, 12);
+        const object = { base: 7 };
+        const own = values.map(function (n) { return this.base + n; }, object);
+        const strict = values.map(function (n) {
+            'use strict';
+            return this === undefined ? n : -1;
+        });
+        const global = values.map(function (n) {
+            return this === globalThis ? n : -1;
+        });
+        total === 20 && boxed.join(',') === '13,14,15,16' &&
+        own.join(',') === '8,9,10,11' && strict.join(',') === '1,2,3,4' &&
+        global.join(',') === '1,2,3,4'
+        "#,
+    );
+}
+
+#[test]
+fn native_callback_errors_and_nested_reentry_preserve_frame_state() {
+    passes(
+        r#"
+        let count = 0;
+        function sum(n) {
+            return [n, n + 1].reduce((a, b) => a + b, 0);
+        }
+        const outer = [1, 2, 3].map(function (n) {
+            count++;
+            return sum(n);
+        });
+        class NotCallable {}
+        let refused = false;
+        try { [1].map(NotCallable); }
+        catch (e) { refused = e instanceof TypeError; }
+        let caught = false;
+        try { [1, 2, 3].forEach(function (n) {
+            if (n === 2) throw new Error('callback');
+        }); } catch (e) { caught = e.message === 'callback'; }
+        refused && caught && count === 3 && outer.join(',') === '3,5,7' &&
+        sum(5) === 11
+        "#,
+    );
+}

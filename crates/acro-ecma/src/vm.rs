@@ -1974,11 +1974,31 @@ impl Vm {
         let kind = self.heap.object(object)?.kind;
         match kind {
             Kind::Closure { code, env } => {
-                if self
-                    .codes
-                    .get(code as usize)
-                    .is_some_and(|code| code.is_class_constructor)
-                {
+                // Native built-ins (Array iteration, Promise reactions, etc.)
+                // also enter ordinary script closures through call_value. Use
+                // the same precomputed frame-entry guard as bytecode Call:
+                // only plain frames and sloppy receivers that need no boxing
+                // can skip materializing the generic implicit bindings.
+                let (class_constructor, simple) = match self.codes.get(code as usize) {
+                    Some(compiled) => {
+                        let frame_size = usize::from(compiled.frame_size);
+                        let param_count = usize::from(compiled.param_count);
+                        let simple = match compiled.frame_entry {
+                            FrameEntry::General => None,
+                            FrameEntry::Plain => Some((frame_size, param_count, false)),
+                            FrameEntry::Sloppy if this.is_nullish() => {
+                                Some((frame_size, param_count, true))
+                            }
+                            FrameEntry::Sloppy if this.as_object().is_some() => {
+                                Some((frame_size, param_count, false))
+                            }
+                            FrameEntry::Sloppy => None,
+                        };
+                        (compiled.is_class_constructor, simple)
+                    }
+                    None => (false, None),
+                };
+                if class_constructor {
                     return Err(self.throw_error(
                         ErrorKind::Type,
                         "Class constructor cannot be invoked without 'new'",
@@ -1991,7 +2011,18 @@ impl Vm {
                 self.native_depth += 1;
                 self.gc_inhibit += 1;
                 let frame = Self::new_frame(code, window, env, callee, true);
-                let result = match self.push_frame(frame, args.len()) {
+                let pushed = if let Some((frame_size, param_count, global_this)) = simple {
+                    self.push_simple_frame(
+                        frame,
+                        args.len(),
+                        frame_size,
+                        param_count,
+                        global_this,
+                    )
+                } else {
+                    self.push_frame(frame, args.len())
+                };
+                let result = match pushed {
                     Ok(()) => {
                         let depth = self.frames.len() - 1;
                         self.run(depth)
