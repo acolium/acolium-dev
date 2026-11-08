@@ -1732,6 +1732,7 @@ impl Heap {
     /// script closure using an immutable layout learned from an earlier closure.
     /// A closure still owns its own values and later mutations copy-on-write
     /// through the normal shape/dictionary transitions.
+    #[cfg(test)]
     pub(crate) fn initialize_closure_function(
         &mut self,
         handle: ObjRef,
