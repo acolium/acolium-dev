@@ -1,3 +1,37 @@
+## PR #19 A36 failure analysis, shape-family IC and A37 host handover — 2026-11-08 (latest)
+
+**Target and scope:** Continue one pass from G03/A36 evidence on `acro-ecma/engine-2026-11`, preserving the current PR #19, default QuickJS-NG engine, no unsafe Rust, no hosted CI and no unbudgeted native allocations. The user's A36 HTML and terminal output were analyzed, including the extra full all-target test run. The changes below were made as individual commits, with complete readback of edited code from GitHub.
+
+**Commits in order:**
+1. `db1912610b4fbe2babceb34bc5f6e307a0fffbd9` — repair **test scheduling**, not JavaScript semantics: retain the inherited `then` getter through the first async-generator promise reaction, and additionally assert that reentrant `return` actually occurred.
+2. `05dd4dc25c96de9f485e632286ca047212672943` — add allocation-free, at-most-three-parent shared-shape ancestry guard in `Heap`, only for non-dictionary shapes.
+3. `3b6d391425676e11088f9ef9f3c4ea8441b8fe4f` — let `GetNamed` reuse an own-data slot through a bounded descendant shape; inherited holder, virtual length, proxy, unrelated shape and dictionary sites continue to fall back.
+4. `4eeab30d9264be443d072a104ed337ef0d4afdf6` — regression for three shape-family layouts, accessor redefinition, property delete/inheritance, and inherited-property shadowing.
+5. `041e1106369c5057d0441e55a7b027744272a2b4` — add `scripts/acro-ecma-a37.sh`: formatter, all-target check, the two targeted suites, **full all-target tests**, then 11-sample 181-case parity report.
+6. `9b1fbf8de8e272909a99ea1ecfe67ad91908748e` — add real A36 results and source invariants to the architecture audit, and repair its malformed A34 RegExp table row.
+7. This mandatory handover commit.
+
+**A36 measured evidence at the previous head `5d81d60ca83e06d486f508101091ce9d8b176281`:** formatter, all-target compile, 105 lib tests, several targeted integration tests, 13 parity-example tests and **181/181 benchmark cases** passed with zero oracle failures. A separate `cargo test -p acro-ecma --all-targets` **did not pass**: the two `async_generator_completion_atomicity` cases expected an inherited `then` getter that each test deleted synchronously before async `yield` completion. The unmodified scripts behaved the same way in Node.js: the getter was never observed. With the getter retained until the first `.then` reaction, Node.js produced both expected sequences (`getterCalls=1; firstSeen=10; secondSeen=20` and `reentered=true; yielded=1; returned=99; returnDone=true`). The corrected tests have **not yet** been executed on Acro.
+
+A36 evaluate+conversion medians (Acro/QuickJS ms, QuickJS÷Acro) show the new performance target: `polymorphic_named_reads 37.893/25.201, 0.665×`, `fib_recursive 10.782/7.406, 0.687×`, `regexp_churn 1.000/0.773, 0.774×`, `closures 33.690/27.803, 0.825×`, `retained_nested_closures 30.211/29.561, 0.978×`. Existing monomorphic property reads are faster, `42.300/51.473, 1.217×`. These are measurements **before the new shape-family guard**; no new speedup is claimed. A36 and A35 were not matched A/B runs.
+
+**Why the new guard is bounded and GC/memory safe:** Shape transitions only append immutable named data-layout nodes; existing slot indices remain stable in descendants, whereas delete/attribute redefinition uses dictionary mode. The new guard accepts only an existing own-slot cache entry with non-dictionary ancestor and receiver shapes no more than three links apart. It cannot reuse an inherited/proxy/accessor cache entry or make a virtual array length into a real slot; any miss takes the existing generic path and update logic. There are **no new heap buffers, code bytes, GC roots, weak holder references or memory charges**. New integration cases exercise semantic changes after cache warming, with independent Node.js oracle output. Acro build/test/GC/OOM/profile evidence remains mandatory.
+
+**One exact next host command from the repository root:**
+
+~~~bash
+git fetch origin acro-ecma/engine-2026-11
+git switch acro-ecma/engine-2026-11
+git pull --ff-only origin acro-ecma/engine-2026-11
+bash scripts/acro-ecma-a37.sh
+~~~
+
+The gate stops at the first formatter, compile, async-generator, shape-family, all-target, or parity failure. Attach **`target/acro-a37.html` and the entire terminal output**. On any failure, fix the exact diagnostic in a small commit; do not weaken regression expectations. Only after a clean gate compare A36 and A37 under matched workload/toolchain/heap/sample conditions and repeat the polymorphic-read test enough to check for noise. Explicitly include monomorphic property throughput, peak RSS and heap-limited OOM so a faster family path is not mistaken for a general Pareto improvement.
+
+**Remaining G03 priorities (next pass, ordered by A36 evidence):** (1) verify the bounded shared-shape guard quantitatively; if unrelated-shape polymorphism still dominates, profile misses before exploring lazily allocated, **exactly budgeted** PIC overflow with non-allocating OOM fallback and GC weak forwarding. (2) Quantify Fibonacci call/return costs and closure retention with exclusive timings; maintain full `this`/arguments/TDZ/GC invariants. (3) Profile unique RegExp program compilation/caching and retained native payloads. (4) Run isolated opt-in LLVM PGO A/B using the existing script, noting that missing coverage for a profiling training binary does not itself fail the default parity gate. (5) Full pinned Test262, adversarial GC/OOM, browser integration and process peak-RSS before any production replacement. Do not attempt general adaptive quickening/unsafe computed gotos/generational nursery or persistent bytecode without their full invalidation, fault and accounting proofs.
+
+**Verified here:** All five changed source/gate files were fetched back from GitHub at the resulting branch and contents matched or were read back; `bash -n` passed for the A37 script; the corrected asynchronous scenarios and new shared-shape semantic cases were checked under Node.js. **Not verified here:** `rustfmt`, Rust build/tests, the new Acro performance, low-memory behavior, full Test262, and peak RSS, because there is no `cargo`/`rustc` on this runtime. This is the explicit reason for handing the A37 gate to the user; PR #19 stays open, with QuickJS-NG unchanged as the shipped backend.
+
 ## PR #19 G03 implementation follow-through — opt-in PGO + A36 definitive handover, 2026-11-08 (latest)
 
 **Requested outcome, branch and stop condition:** Continue all safely applicable G03 next targets in one pass on the existing `acro-ecma/engine-2026-11` branch, with no PR creation or production QuickJS-NG switch. Implement low-risk AOT/PGO infrastructure and missing benchmark coverage; challenge speculative adaptive/GC work against exact accounting, monomorphic performance, weak GC forwarding, exception PCs, stack limits and runtime stability. Hand control to the user **only** with one exact final verification/benchmark command and explicit evidence gaps. This handover follows source commits from `be815c5135779ea61da89d958affb51f8a2625b9`.
