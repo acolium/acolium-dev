@@ -521,6 +521,7 @@ fn verdict_name(verdict: Verdict) -> &'static str {
 // This interface is shared with the user-facing parity report. Keep Test262
 // metadata, modes, harness includes, async completion and oracle semantics in
 // one place: the HTML report must not silently use a different test harness.
+#[allow(dead_code)]
 pub(crate) struct ReportCase {
     pub name: String,
     pub description: String,
@@ -532,6 +533,7 @@ pub(crate) struct ReportCase {
     pub negative: Option<String>,
 }
 
+#[allow(dead_code)]
 pub(crate) fn report_paths(root: &Path, subsets: &[String]) -> Result<Vec<String>, String> {
     if !root.join("harness/assert.js").is_file() {
         return Err(format!("{} is not a Test262 checkout", root.display()));
@@ -544,6 +546,7 @@ pub(crate) fn report_paths(root: &Path, subsets: &[String]) -> Result<Vec<String
     Ok(files.into_iter().collect())
 }
 
+#[allow(dead_code)]
 pub(crate) fn report_cases(root: &Path, relative: &str) -> Result<Vec<ReportCase>, String> {
     let source =
         fs::read_to_string(root.join(relative)).map_err(|error| format!("read: {error}"))?;
@@ -575,14 +578,17 @@ pub(crate) fn report_cases(root: &Path, relative: &str) -> Result<Vec<ReportCase
     Ok(cases)
 }
 
+#[allow(dead_code)]
 pub(crate) fn report_acro(case: &ReportCase, heap_bytes: usize) -> Result<(), String> {
     guarded(|| acro_outcome_with_limit(&case.script, case.is_async, heap_bytes))
 }
 
+#[allow(dead_code)]
 pub(crate) fn report_oracle(case: &ReportCase, heap_bytes: usize) -> Result<(), String> {
     guarded(|| oracle_outcome_with_limit(&case.script, case.is_async, Some(heap_bytes)))
 }
 
+#[allow(dead_code)]
 pub(crate) fn report_pass(case: &ReportCase, outcome: &Result<(), String>) -> bool {
     verdict(case.negative.as_deref(), outcome)
 }

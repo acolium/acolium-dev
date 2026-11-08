@@ -438,7 +438,7 @@ impl Runtime {
     ) -> Result<Completion, EvalError> {
         self.vm.reset_budget();
         let preflight = self.preflight();
-        if let Some(profile) = profile.as_deref_mut() {
+        if let Some(profile) = profile.as_mut() {
             profile.checkpoint(EvalPhase::Preflight);
         }
         preflight?;
@@ -446,7 +446,7 @@ impl Runtime {
             return Err(EvalError::SourceTooLarge);
         }
         let parsed = parser::Parser::new(source).parse_script();
-        if let Some(profile) = profile.as_deref_mut() {
+        if let Some(profile) = profile.as_mut() {
             profile.checkpoint(EvalPhase::Parse);
         }
         let body = parsed?;
@@ -459,7 +459,7 @@ impl Runtime {
                     compiler::CompileError::OutOfMemory => EvalError::OutOfMemory,
                     compiler::CompileError::Interrupted(reason) => EvalError::Interrupted(reason),
                 });
-        if let Some(profile) = profile.as_deref_mut() {
+        if let Some(profile) = profile.as_mut() {
             profile.checkpoint(EvalPhase::Compile);
         }
         let templates = compiled?;
@@ -471,12 +471,12 @@ impl Runtime {
             self.collect_garbage();
         }
         let registered = register(&mut self.vm, templates).map_err(Self::map_fault);
-        if let Some(profile) = profile.as_deref_mut() {
+        if let Some(profile) = profile.as_mut() {
             profile.checkpoint(EvalPhase::Register);
         }
         let script = registered?;
         let script_result = self.vm.run_script(script);
-        if let Some(profile) = profile.as_deref_mut() {
+        if let Some(profile) = profile.as_mut() {
             profile.checkpoint(EvalPhase::Dispatch);
         }
         // Promise jobs run at the checkpoint even when the script throws. Keep
@@ -513,7 +513,7 @@ impl Runtime {
         if !self.vm.job_drain_active {
             self.vm.clear_kept_objects();
         }
-        if let Some(profile) = profile.as_deref_mut() {
+        if let Some(profile) = profile.as_mut() {
             profile.checkpoint(EvalPhase::Jobs);
         }
         let outcome = match result {
@@ -528,7 +528,7 @@ impl Runtime {
             Err(Exn::Interrupted(reason)) => Err(EvalError::Interrupted(reason)),
             Err(Exn::Internal(message)) => Err(EvalError::Internal(message)),
         };
-        if let Some(profile) = profile.as_deref_mut() {
+        if let Some(profile) = profile.as_mut() {
             profile.checkpoint(EvalPhase::Completion);
             profile.completed = true;
         }

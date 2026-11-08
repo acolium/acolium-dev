@@ -228,7 +228,7 @@ fn decode_chunk(
 fn skip_whitespace(vm: &mut Vm, input: StrRef, mut index: usize, length: usize) -> VmResult<usize> {
     while index < length && whitespace(unit(vm, input, index)?) {
         index += 1;
-        if index % 4096 == 0 {
+        if (index & 4095) == 0 {
             vm.charge_native_work(4096)?;
         }
     }
@@ -271,7 +271,7 @@ fn from_base64(
         }
         let character = unit(vm, input, index)?;
         index += 1;
-        if index % 4096 == 0 {
+        if (index & 4095) == 0 {
             vm.charge_native_work(4096)?;
         }
         if character == 61 {
@@ -324,7 +324,7 @@ fn from_base64(
 
 fn write_decoded(vm: &mut Vm, view: View, result: &Decoded) -> VmResult<()> {
     for (index, &byte) in result.bytes.iter().enumerate() {
-        if index != 0 && index % 4096 == 0 {
+        if index != 0 && (index & 4095) == 0 {
             vm.charge_native_work(4096)?;
         }
         vm.heap.set_element(
@@ -435,7 +435,7 @@ pub(crate) fn to_hex(vm: &mut Vm, this: Value) -> VmResult<Value> {
         .try_reserve_exact(capacity)
         .map_err(|_| Exn::OutOfMemory)?;
     for index in 0..length {
-        if index != 0 && index % 4096 == 0 {
+        if index != 0 && (index & 4095) == 0 {
             vm.charge_native_work(4096)?;
         }
         let byte = read_bytes(vm, view.buffer, view.offset + index, 1)?[0];
