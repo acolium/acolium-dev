@@ -2598,8 +2598,11 @@ mod anchored_ascii_fast_path_tests {
             compiled.root,
             Node::AnchoredShort { ref bytes, len: 4 } if &bytes[..4] == b"r123"
         ));
-        let long = compile(&"^123456789$".encode_utf16().collect::<Vec<_>>(), Flags::default())
-            .expect("longer literal");
+        let long = compile(
+            &"^123456789$".encode_utf16().collect::<Vec<_>>(),
+            Flags::default(),
+        )
+        .expect("longer literal");
         assert!(matches!(long.root, Node::AnchoredAscii(ref bytes) if bytes.len() == 9));
         let casefold = compile(
             &pattern,
