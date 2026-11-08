@@ -853,12 +853,19 @@ impl Vm {
     /// Runs a collection when the heap asks for one and no native frame holds raw values.
     #[inline]
     fn safepoint(&mut self, acc: &mut Value) {
-        let regex_pressure = self.regexp_entries.len()
-            >= self
-                .regexp_entries_at_last_collection
-                .max(MIN_REGEXP_GROWTH)
-                .saturating_mul(2);
-        if self.gc_inhibit == 0 && (self.heap.should_collect() || regex_pressure) {
+        // A native callback can enter script with GC inhibited. It must not
+        // consume the heap's allocation trigger or evaluate RegExp pressure;
+        // the next eligible safepoint will make that decision instead.
+        if self.gc_inhibit != 0 {
+            return;
+        }
+        if self.heap.should_collect()
+            || self.regexp_entries.len()
+                >= self
+                    .regexp_entries_at_last_collection
+                    .max(MIN_REGEXP_GROWTH)
+                    .saturating_mul(2)
+        {
             self.collect_now(acc);
         }
     }
@@ -3029,17 +3036,6 @@ impl Vm {
                     } else {
                         NO_OBJECT
                     };
-                    let closure = tri!(
-                        self.heap
-                            .alloc_object(
-                                proto,
-                                Kind::Closure {
-                                    code: code_ref,
-                                    env
-                                }
-                            )
-                            .map_err(Exn::from)
-                    );
                     // All ordinary script functions have own configurable length/name
                     // properties. Reuse the first closure's immutable shape after
                     // initialization, avoiding two shape-transition lookups on every
@@ -3058,13 +3054,29 @@ impl Vm {
                     } else {
                         cached
                     };
-                    if let Some(shape) = self.closure_shape {
-                        tri!(
-                            self.heap
-                                .initialize_closure_function(closure, shape, length, name_value)
-                                .map_err(Exn::from)
-                        );
+                    let closure = if let Some(shape) = self.closure_shape {
+                        // The factory knows this is a new root-shape closure and
+                        // installs its two descriptor cells directly. This
+                        // avoids a second object lookup and layout recheck on
+                        // every retained callback, while preserving charged,
+                        // fallible allocation and independent property values.
+                        tri!(self
+                            .heap
+                            .alloc_closure_with_shape(
+                                proto, code_ref, env, shape, length, name_value
+                            )
+                            .map_err(Exn::from))
                     } else {
+                        let closure = tri!(self
+                            .heap
+                            .alloc_object(
+                                proto,
+                                Kind::Closure {
+                                    code: code_ref,
+                                    env
+                                }
+                            )
+                            .map_err(Exn::from));
                         tri!(
                             self.heap
                                 .add_property_with(
@@ -3087,7 +3099,8 @@ impl Vm {
                         );
                         self.closure_shape =
                             Some(tri!(self.heap.object(closure).map_err(Exn::from)).shape);
-                    }
+                        closure
+                    };
                     acc = Value::object(closure);
                 }
                 Instr::AsyncGeneratorStart => {
