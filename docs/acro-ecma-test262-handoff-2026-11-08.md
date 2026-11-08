@@ -13,6 +13,9 @@
 | `TypedArray.prototype.fill` | Revalidate fixed-length views after value/start/end coercion; bound stores by the current length of a length-tracking view. | `typed_array_resize_coercion` |
 | Integer-indexed `[[Set]]` | Dispatch canonical numeric keys before ordinary setters, respecting the distinct cases of identical vs alternate receiver, valid vs invalid index, ToNumber/ToBigInt conversion, and successful no-op writes to invalid indices. | `typed_array_receiver_set` |
 | `new TypedArray(sourceTypedArray)` | Throw `TypeError` for a detached or out-of-bounds source instead of treating it as zero length. Valid length-tracking arrays of current length zero continue to work. | `typed_array_constructor_resizable` |
+| `Error.prototype.stack` | Add accessor descriptors with standardized function names/lengths; check the non-inheritable ErrorData slot and implement proxy-observable setter semantics with strict TypeError failures. The current getter returns a minimal implementation-defined string, not a full captured frame trace. | `error_stack_accessor` |
+| Error constructors with custom `newTarget` | Resolve `newTarget.prototype` before message/cause coercion and GC-root the chosen prototype and new Error instance. | `error_stack_accessor` |
+| Arguments objects | Add an own `Symbol.iterator` property on mapped and unmapped arguments objects, retaining the primordial Array `values` method as a GC-rooted realm intrinsic. | `arguments_iterator` |
 | Gate and diagnostics | Register all new regression suites in the ES2026 gate; add a Test262 progress runner with pinned revision checks, comparable scoped counts, and baseline regression detection. | `scripts/acro-ecma-es2026.sh`, `scripts/acro-ecma-test262-progress.sh` |
 
 The source changes are intended to preserve native-memory limits: no full-array temporary buffer is used for `copyWithin`; other changes are constant-time validations and exotic-property dispatch.
@@ -31,6 +34,8 @@ cargo test -p acro-ecma --test data_view_newtarget
 cargo test -p acro-ecma --test typed_array_resize_coercion
 cargo test -p acro-ecma --test typed_array_receiver_set
 cargo test -p acro-ecma --test typed_array_constructor_resizable
+cargo test -p acro-ecma --test error_stack_accessor
+cargo test -p acro-ecma --test arguments_iterator
 cargo test -p acro-ecma --test typed_array_resize_locale
 cargo test -p acro-ecma --test uint8_coding
 
