@@ -2494,7 +2494,7 @@ mod matcher_budget_tests {
 
 #[cfg(test)]
 mod anchored_ascii_fast_path_tests {
-    use super::{Flags, TooComplex, compile};
+    use super::{Flags, Node, TooComplex, compile};
 
     #[test]
     fn exact_positive_and_generic_fallback_have_equivalent_results() {
