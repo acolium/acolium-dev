@@ -1253,6 +1253,7 @@ impl Vm {
         Ok(())
     }
 
+    #[inline]
     fn current_env(&self) -> u32 {
         self.frames.last().map_or(NO_OBJECT, |frame| frame.env)
     }
@@ -1263,16 +1264,38 @@ impl Vm {
         }
     }
 
+    #[inline]
     fn env_at(&self, depth: u16) -> VmResult<ObjRef> {
         let mut env = self.current_env();
-        for _ in 0..depth {
+        if env == NO_OBJECT {
+            return Err(Exn::Internal("environment chain too short"));
+        }
+        // A direct capture lives at depth zero, and a child closure commonly
+        // reads its immediate parent's environment at depth one. Avoid a
+        // dynamically counted parent-chain loop for these hot instructions;
+        // deeper captures still use the same checked generic walk.
+        if depth == 0 {
+            return Ok(ObjRef(env));
+        }
+        env = self.heap.env_parent(ObjRef(env))?;
+        if env == NO_OBJECT {
+            return Err(Exn::Internal("environment chain too short"));
+        }
+        if depth == 1 {
+            return Ok(ObjRef(env));
+        }
+        env = self.heap.env_parent(ObjRef(env))?;
+        if env == NO_OBJECT {
+            return Err(Exn::Internal("environment chain too short"));
+        }
+        if depth == 2 {
+            return Ok(ObjRef(env));
+        }
+        for _ in 2..depth {
+            env = self.heap.env_parent(ObjRef(env))?;
             if env == NO_OBJECT {
                 return Err(Exn::Internal("environment chain too short"));
             }
-            env = self.heap.env_parent(ObjRef(env))?;
-        }
-        if env == NO_OBJECT {
-            return Err(Exn::Internal("environment chain too short"));
         }
         Ok(ObjRef(env))
     }
@@ -2188,10 +2211,16 @@ impl Vm {
 
         macro_rules! load_top {
             () => {{
-                let Some(top) = self.frames.last().copied() else {
+                // Only code/base/pc are needed at a frame handoff. Retained
+                // closures and recursive calls keep many frames live, so do
+                // not materialize a copy of the whole Frame (including its
+                // Value roots) at every call and return.
+                let Some(top) = self.frames.last() else {
                     return Exit::Error(Exn::Internal("dispatch without frame"));
                 };
                 let next_index = top.code as usize;
+                base = top.base as usize;
+                pc = top.pc as usize;
                 if code_index != next_index {
                     let Some(next) = self.codes.get(next_index) else {
                         return Exit::Error(Exn::Internal("bad code index"));
@@ -2201,8 +2230,6 @@ impl Vm {
                 }
                 // Recursive calls retain the same code; its slot remains rooted by
                 // the active frames, so no Rc increment/decrement is needed.
-                base = top.base as usize;
-                pc = top.pc as usize;
             }};
         }
 
@@ -3452,16 +3479,21 @@ impl Vm {
                     return Exit::Return(acc);
                 }
                 Instr::Return => {
-                    let Some(&frame) = self.frames.last() else {
+                    let Some(frame) = self.frames.last() else {
                         return Exit::Error(Exn::Internal("return without frame"));
                     };
-                    if frame.entry || self.frames.len() - 1 <= depth {
+                    // The returned frame is still a root until it is popped.
+                    // Save only the constructor fallback value across the pop,
+                    // avoiding a full Frame copy on ordinary JS returns.
+                    let entry = frame.entry;
+                    let construct = frame.construct;
+                    if entry || self.frames.len() - 1 <= depth {
                         *acc_slot = acc;
                         return Exit::Return(acc);
                     }
                     self.frames.pop();
-                    if !frame.construct.is_undefined() && acc.as_object().is_none() {
-                        acc = frame.construct;
+                    if !construct.is_undefined() && acc.as_object().is_none() {
+                        acc = construct;
                     }
                     load_top!();
                 }
