@@ -6125,6 +6125,8 @@ fn is_constructible(native: Native) -> bool {
             | Native::WeakMapCtor
             | Native::WeakSetCtor
             | Native::ArrayBufferCtor
+            // %TypedArray% has [[Construct]] although invoking it directly throws.
+            | Native::TypedArrayAbstractCtor
             | Native::Int8ArrayCtor
             | Native::Uint8ArrayCtor
             | Native::Uint8ClampedArrayCtor

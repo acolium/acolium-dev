@@ -785,23 +785,39 @@ pub(crate) fn to_sorted(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Va
 pub(crate) fn with(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let (view, length) = validate(vm, this, "%TypedArray%.prototype.with")?;
     let relative_index = integer(vm, arg(args, 0))?;
+    // Relative negative indices are resolved against the original snapshot.
     let index = if relative_index >= 0.0 {
         relative_index
     } else {
         length as f64 + relative_index
     };
-    let value = convert(vm, view.element, arg(args, 1))?;
-    if index < 0.0 || index >= length as f64 {
-        return Err(vm.throw_error(ErrorKind::Range, "Invalid typed array index"));
-    }
-    let mut values = read_all(vm, &view, length)?;
-    let target = index as usize;
-    let replacement = match value {
-        Numeric::Number(number) => Value::number(number),
-        Numeric::Big(number) => vm.bigint_value(&number)?,
-    };
-    values[target] = replacement;
-    store_new(vm, view.element, values)
+    // Value coercion can resize the buffer. IsValidIntegerIndex is evaluated
+    // afterwards against the *current* view, while the copied result retains
+    // its original length. Re-read the view from a traced receiver after JS.
+    let base = vm.native_roots.len();
+    vm.native_roots.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+    vm.native_roots.push(this);
+    let result = (|| {
+        let value = convert(vm, view.element, arg(args, 1))?;
+        let receiver = vm.native_roots[base];
+        let current_view = vm.typed_array_view(receiver, "%TypedArray%.prototype.with")?;
+        let current_length = current_view.length(vm)?;
+        if current_length.is_none_or(|current| index < 0.0 || index >= current as f64) {
+            return Err(vm.throw_error(ErrorKind::Range, "Invalid typed array index"));
+        }
+        let mut values = read_all(vm, &current_view, length)?;
+        let target = index as usize;
+        if target < values.len() {
+            let replacement = match value {
+                Numeric::Number(number) => Value::number(number),
+                Numeric::Big(number) => vm.bigint_value(&number)?,
+            };
+            values[target] = replacement;
+        }
+        store_new(vm, current_view.element, values)
+    })();
+    vm.native_roots.truncate(base);
+    result
 }
 
 /// A new typed array of `element` holding `values`.
