@@ -155,12 +155,29 @@ pub(crate) fn copy_within(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<
     let to = relative(vm, arg(args, 0), length, 0)?;
     let from = relative(vm, arg(args, 1), length, 0)?;
     let end = relative(vm, arg(args, 2), length, length)?;
+
+    // ToIntegerOrInfinity can invoke user code, including resizing the buffer.
+    // A fixed-length view may now be out of bounds; a length-tracking view
+    // remains valid but has fewer present integer-indexed properties.
+    let current_length = view.length(vm)?.ok_or_else(|| {
+        vm.throw_error(
+            ErrorKind::Type,
+            "%TypedArray%.prototype.copyWithin called on a detached or out-of-bounds typed array",
+        )
+    })?;
     let count = end.saturating_sub(from).min(length - to);
-    if count > 0 {
-        let values = read_all(vm, &view, length)?;
-        for offset in 0..count {
-            let converted = convert(vm, view.element, values[from + offset])?;
-            view.store(vm, to + offset, &converted)?;
+    let backwards = from < to && to < from + count;
+    for step in 0..count {
+        let offset = if backwards { count - step - 1 } else { step };
+        let source = from + offset;
+        let target = to + offset;
+        // A source index lost to resizing is absent, not an undefined
+        // element. CopyWithin deletes the target in that case, which is a
+        // no-op for integer-indexed typed-array properties.
+        if source < current_length && target < current_length {
+            let value = view.get(vm, source)?;
+            let converted = convert(vm, view.element, value)?;
+            view.store(vm, target, &converted)?;
         }
     }
     Ok(Value::object(view.object))
@@ -385,7 +402,15 @@ pub(crate) fn fill(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
     let value = convert(vm, view.element, arg(args, 0))?;
     let start = relative(vm, arg(args, 1), length, 0)?;
     let end = relative(vm, arg(args, 2), length, length)?;
-    for index in start..end {
+    // Conversion of the value and bounds can resize/detach the backing
+    // buffer. Fixed-length views must be revalidated before any writes.
+    let current_length = view.length(vm)?.ok_or_else(|| {
+        vm.throw_error(
+            ErrorKind::Type,
+            "%TypedArray%.prototype.fill called on a detached or out-of-bounds typed array",
+        )
+    })?;
+    for index in start..end.min(current_length) {
         view.store(vm, index, &value)?;
     }
     Ok(Value::object(view.object))
