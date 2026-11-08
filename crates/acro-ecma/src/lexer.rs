@@ -255,6 +255,14 @@ impl<'a> Lexer<'a> {
         self.position = index;
     }
 
+    /// A directive must have the exact unescaped source spelling, regardless of its cooked
+    /// string value. In particular, "use\\x20strict" is not a Use Strict Directive.
+    pub(crate) fn is_unescaped_use_strict_literal(&self, start: u32) -> bool {
+        self.source.get(start as usize..).is_some_and(|source| {
+            source.starts_with(b"\"use strict\"") || source.starts_with(b"'use strict'")
+        })
+    }
+
     fn error(&self, kind: SourceErrorKind, message: &'static str) -> SourceError {
         SourceError {
             kind,
