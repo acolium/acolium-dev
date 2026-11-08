@@ -4658,6 +4658,19 @@ fn is_sloppy_function(vm: &Vm, value: Value) -> bool {
     }
 }
 
+/// %TypedArray%.prototype.{values,keys,entries} must validate the receiver
+/// and its current buffer bounds before creating an Array Iterator. Reusing
+/// Array.prototype's coercing entry point alone incorrectly accepts any object.
+fn typed_array_iterator(vm: &mut Vm, this: Value, kind: u8) -> VmResult<Value> {
+    let method = match kind {
+        0 => "%TypedArray%.prototype.values",
+        1 => "%TypedArray%.prototype.keys",
+        _ => "%TypedArray%.prototype.entries",
+    };
+    crate::typed_array_methods::validate(vm, this, method)?;
+    array_iterator(vm, this, kind)
+}
+
 /// The iterator object of Array.prototype.values, keys and entries. `kind` is 0, 1 or 2.
 fn array_iterator(vm: &mut Vm, this: Value, kind: u8) -> VmResult<Value> {
     let target = array_receiver(vm, this)?;
@@ -8013,7 +8026,7 @@ fn dispatch_native(
         Native::ArrayGetSpecies => Ok(this),
         Native::TypedArrayAt => crate::typed_array_methods::at(vm, this, args),
         Native::TypedArrayCopyWithin => crate::typed_array_methods::copy_within(vm, this, args),
-        Native::TypedArrayEntries => crate::builtins::array_iterator(vm, this, 2),
+        Native::TypedArrayEntries => crate::builtins::typed_array_iterator(vm, this, 2),
         Native::TypedArrayEvery => crate::typed_array_methods::every(vm, this, args),
         Native::TypedArrayFill => crate::typed_array_methods::fill(vm, this, args),
         Native::TypedArrayFilter => crate::typed_array_methods::filter(vm, this, args),
@@ -8027,7 +8040,7 @@ fn dispatch_native(
         Native::TypedArrayIncludes => crate::typed_array_methods::includes(vm, this, args),
         Native::TypedArrayIndexOf => crate::typed_array_methods::index_of(vm, this, args),
         Native::TypedArrayJoin => crate::typed_array_methods::join(vm, this, args),
-        Native::TypedArrayKeys => crate::builtins::array_iterator(vm, this, 1),
+        Native::TypedArrayKeys => crate::builtins::typed_array_iterator(vm, this, 1),
         Native::TypedArrayLastIndexOf => crate::typed_array_methods::last_index_of(vm, this, args),
         Native::TypedArrayMap => crate::typed_array_methods::map(vm, this, args),
         Native::TypedArrayReduce => crate::typed_array_methods::reduce(vm, this, args),
@@ -8042,7 +8055,7 @@ fn dispatch_native(
         Native::TypedArrayToReversed => crate::typed_array_methods::to_reversed(vm, this),
         Native::TypedArrayToSorted => crate::typed_array_methods::to_sorted(vm, this, args),
         Native::TypedArrayWith => crate::typed_array_methods::with(vm, this, args),
-        Native::TypedArrayValues => crate::builtins::array_iterator(vm, this, 0),
+        Native::TypedArrayValues => crate::builtins::typed_array_iterator(vm, this, 0),
         Native::TypedArrayFrom => crate::typed_array_methods::from(vm, this, args),
         Native::TypedArrayOf => crate::typed_array_methods::of(vm, this, args),
         Native::ArrayBufferSlice => crate::typed_array_builtins::array_buffer_slice(vm, this, args),
