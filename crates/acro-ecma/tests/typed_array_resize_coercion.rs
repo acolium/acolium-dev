@@ -158,3 +158,29 @@ fn fixed_bigint_view_revalidates_after_value_coercion() {
         "#,
     );
 }
+
+#[test]
+fn copy_within_preserves_float_nan_payload_bits() {
+    truth(
+        r#"
+        const f32Buffer = new ArrayBuffer(8);
+        const f32Words = new Uint32Array(f32Buffer);
+        f32Words[0] = 0x7fc00001;
+        new Float32Array(f32Buffer).copyWithin(1, 0, 1);
+
+        const f16Buffer = new ArrayBuffer(4);
+        const f16Words = new Uint16Array(f16Buffer);
+        f16Words[0] = 0x7e01;
+        new Float16Array(f16Buffer).copyWithin(1, 0, 1);
+
+        const f64Buffer = new ArrayBuffer(16);
+        const f64Words = new BigUint64Array(f64Buffer);
+        f64Words[0] = 0x7ff8000000000042n;
+        new Float64Array(f64Buffer).copyWithin(1, 0, 1);
+
+        f32Words[1] === 0x7fc00001 &&
+            f16Words[1] === 0x7e01 &&
+            f64Words[1] === 0x7ff8000000000042n;
+        "#,
+    );
+}
