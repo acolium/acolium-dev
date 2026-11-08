@@ -20,6 +20,8 @@ enum InheritedProperty {
     Accessor(Value),
     /// A proxy on the chain answers the store through its own [[Set]].
     Proxy(ObjRef),
+    /// An integer-indexed exotic parent handles canonical numeric keys.
+    TypedArray(ObjRef),
 }
 
 /// A property descriptor after ToPropertyDescriptor. An absent field is `None`.
@@ -1358,6 +1360,9 @@ impl Vm {
             InheritedProperty::Proxy(proxy) => {
                 return crate::proxy::set(self, proxy, Key::Atom(atom), value, target);
             }
+            InheritedProperty::TypedArray(ancestor) => {
+                return self.set_with_receiver(ancestor, Key::Atom(atom), value, target);
+            }
         }
         // A non-extensible object refuses a new property.
         if record.non_extensible {
@@ -1695,6 +1700,11 @@ impl Vm {
             let record = *self.heap.object(handle)?;
             if matches!(record.kind, Kind::Proxy { .. }) {
                 return Ok(InheritedProperty::Proxy(handle));
+            }
+            if matches!(record.kind, Kind::TypedArray { .. })
+                && crate::typed_array::numeric_key(self, Key::Atom(atom)).is_some()
+            {
+                return Ok(InheritedProperty::TypedArray(handle));
             }
             if let Some((slot, attrs)) = self.heap.own_property(&record, atom) {
                 if attrs & ATTR_ACCESSOR != 0 {
@@ -2651,6 +2661,14 @@ impl Vm {
                                 return crate::proxy::set(
                                     self,
                                     proxy,
+                                    Key::Index(index),
+                                    value,
+                                    target,
+                                );
+                            }
+                            InheritedProperty::TypedArray(ancestor) => {
+                                return self.set_with_receiver(
+                                    ancestor,
                                     Key::Index(index),
                                     value,
                                     target,
