@@ -1,3 +1,36 @@
+## PR #19 ES2026 readiness corrections and verification blocker — 2026-11-08 (latest)
+
+**Target:** Implement the attached ECMAScript 2026 gap-closure program on the existing PR #19 branch `acro-ecma/engine-2026-11`, excluding browser integration, while preserving correctness, robustness, memory limits and throughput. No new branch, PR, hosted CI or shipped-engine switch. **Outcome:** two bounded, source-reviewed correctness fixes; **the full readiness target is not complete or verified**. Do not label this work an ES2026 conformance handover.
+
+**Repository and commits:** The reviewed starting head was `e02d22a6487eb7c45599c951641b9edefd3d6c84`. The following commits were applied by fast-forward, with readback from GitHub matching the intended full files:
+
+1. `73eaadfde6cae2abcd2b6ab4f51c3efaf7578ada` — `ecma: forward Reflect.get receiver for numeric accessors`. A numeric `Key::Index` now uses the existing prototype-aware `Vm::get_with_receiver` path, so indexed own/inherited accessors receive the explicit receiver. The existing named-key fast path remains unchanged. New `tests/reflect_get_receiver.rs` covers numeric accessor, prototype, data-index and transparent Proxy cases.
+2. `b17c729cd5c622b5f7812ea9558d9090119f5fa7` — `ecma: visit live Set data during set-like mutation`. `isSubsetOf` and the receiver-iterating arm of `isDisjointFrom` now walk live SetData slots, skipping tombstones and observing appended entries through callbacks. They avoid allocating a full element snapshot, and `union` avoids a redundant Vec clone. New `tests/set_mutation.rs` covers inserted and removed entries.
+
+**Evidence actually obtained:** GitHub connector readback matched both edited Rust files and both new test files; prior and proposed property traversal were statically inspected. Node.js v24.22.1 reference probes returned `42` for own/inherited numeric Reflect getters and confirmed `isDisjointFrom=false` and `isSubsetOf=true` with observed callback sequence `1,2`; removal was skipped as expected. The published A38 gate predates these changes. No browser integration was attempted.
+
+**Verification not performed / exact blocker:** This managed executor contains neither a local checkout of this private repository nor `cargo`, `rustc`, or `rustfmt`. GitHub access exists through the connector but the shell has no authenticated Git clone, and no Rust toolchain or approved package installer is present. Therefore **neither new integration test was compiled or run**, and no post-change formatting, Clippy, Test262, differential, A39, fuzzing, allocation-fault, peak-RSS or throughput run is claimed. The project's proof rule forbids certifying broad behavior-changing architectural work from source-only review. Earlier A39 engine changes also remain Rust-unverified on this executor.
+
+**Before / after and risks:** Before, Reflect numeric-index access discarded the explicit receiver; after, it forwards it through the generic `[[Get]]` traversal. Before, the two Set predicates used a stale Vec snapshot of the receiver; after, live entries are visited and that snapshot allocation is absent. New code is deliberately narrow and uses existing GC-owned handles; callback-driven Set iteration can still grow unboundedly under adversarial user mutation, so interrupt/tick behavior must be exercised when Rust is available. There are no measured speedups or memory deltas.
+
+**Next bounded target and first commands:** On a host with Rust >=1.87, stay on `acro-ecma/engine-2026-11` and run:
+
+```sh
+git fetch origin acro-ecma/engine-2026-11
+git pull --ff-only origin acro-ecma/engine-2026-11
+cargo fmt --all -- --check
+cargo test -p acro-ecma --test reflect_get_receiver --test set_mutation
+cargo test -p acro-ecma --all-targets
+cargo clippy -p acro-ecma --all-targets -- -D warnings
+bash scripts/acro-ecma-a39.sh
+```
+
+Resolve any concrete compilation, formatting, semantic or benchmark regression before further P0 changes. Then continue all applicable items in the user-attached ES2026 gap analysis as one sustained program with separate verified commits: all six Uint8Array Base64/hex APIs; Float16Array/DataView; host-independent modules, dynamic import, top-level await and import attributes/JSON; direct eval; Atomics.waitAsync and agents; Unicode RegExp string properties; remaining grammar/function-source/typed-array/collection gaps; native-memory and GC/PROMISE-OOM hardening; full applicable Test262 inventory/fuzzing and QuickJS-NG throughput/peak-memory gates. Each needs normative tests and bounded allocations; do not infer conformance from existence of registrations.
+
+**Why stopping:** Without executable Rust verification this environment cannot safely certify or merge the broader changes demanded by the attached plan; two small source-level corrections were the independently justifiable scope. This is an explicit verification/resource blocker, not an assertion of completion. The user will provide the final benchmark after a green source gate. Keep the PR open, do not create another PR, do not switch branch, and keep hosted CI absent. The shipped engine remains QuickJS-NG.
+
+---
+
 ## PR #19 A38 -> A39 QuickJS-NG hot-path follow-through — 2026-11-08 (latest)
 
 **Goal and stopping boundary:** Continue the existing PR #19 branch `acro-ecma/engine-2026-11` from the clean A38 source checkpoint `23c6bfd3ffc286ed3758c852a1a39b43d9fd4aa6`. Compare the Acro paths to the pinned QuickJS-NG v0.17.0 implementation and implement the safely provable reductions in RegExp string/copy overhead and the remaining JavaScript call/closure hot paths. Retain exact GC roots, moving-collector forwarding, frame/stack limits, interrupt ticks, exceptions, this/prototype behavior, uncatchable OOM semantics and native-memory charges. Never create a new PR, switch the production QuickJS-NG engine, add a JIT/unsafe frame stack, or force a broad GC/value rewrite.
