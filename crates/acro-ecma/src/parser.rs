@@ -2059,7 +2059,7 @@ impl<'a> Parser<'a> {
         }
         if self.eat_punct(P::Dot) {
             let name = self.property_name()?;
-            let key = Expr::Str(name.encode_utf16().collect::<Vec<u16>>().into());
+            let key = Expr::Str(name.encode_utf16().collect::<Vec<u16>>().into(), false);
             return Ok(Expr::SuperMember(Box::new(key), pos));
         }
         if self.eat_punct(P::LBracket) {
@@ -2085,8 +2085,11 @@ impl<'a> Parser<'a> {
             }
             Tok::Str(units) => {
                 let legacy = self.current().legacy;
+                let raw_strict = self
+                    .lexer
+                    .is_unescaped_use_strict_literal(self.current().start);
                 self.advance();
-                Ok(sloppy_if(legacy, Expr::Str(Rc::from(&*units))))
+                Ok(sloppy_if(legacy, Expr::Str(Rc::from(&*units), raw_strict)))
             }
             Tok::Punct(P::Hash) => {
                 // `#name` is only valid before `in`, which the binary operator checks.
@@ -2196,7 +2199,7 @@ impl<'a> Parser<'a> {
                     // JS property names are UTF-16 sequences, not necessarily
                     // valid Unicode scalar strings. Preserve lone surrogates
                     // through the existing computed-string key path.
-                    Err(_) => PropKey::Computed(Expr::Str(Rc::from(&*units))),
+                    Err(_) => PropKey::Computed(Expr::Str(Rc::from(&*units), false)),
                 }
             }
             Tok::BigInt(digits) => {
@@ -2488,7 +2491,7 @@ impl<'a> Parser<'a> {
                         let at = function
                             .body
                             .iter()
-                            .take_while(|stmt| matches!(stmt, Stmt::Expr(Expr::Str(_))))
+                            .take_while(|stmt| matches!(stmt, Stmt::Expr(Expr::Str(..))))
                             .count();
                         function.body.insert(at, Stmt::Expr(Expr::InitFields));
                     }
