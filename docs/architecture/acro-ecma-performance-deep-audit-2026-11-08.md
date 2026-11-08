@@ -1,5 +1,31 @@
 # Acro-ECMA performance architecture: adversarial source audit (2026-11-08)
 
+## A37 evidence, previously uncovered language failures and A38 repairs — 2026-11-08
+
+**A37 user-host results.** The new targeted async-generator completion tests passed **2/2**, and shape-family property tests passed **2/2**. Rust formatting and all-target compilation passed with the existing six `examples/test262.rs` dead-code warnings. The complete `cargo test -p acro-ecma --all-targets` reached `tests/language.rs` and stopped at **264 passed, 4 failed**. Therefore A37 **did not** pass the complete source gate; its attached parity HTML should be treated as a separately supplied benchmark report rather than the output of a successful gated invocation.
+
+| Warm evaluate+conversion workload | A36 Acro ms | A37 Acro ms | A37 QuickJS-NG ms | A37 QJS/Acro |
+| --- | ---: | ---: | ---: | ---: |
+| Polymorphic named reads | 37.893 | 26.081 | 25.230 | 0.967× |
+| Recursive Fibonacci | 10.782 | 11.035 | 7.544 | 0.684× |
+| Retained closures | 33.690 | 36.380 | 27.437 | 0.754× |
+| Retained nested closures | 30.211 | 31.379 | 29.659 | 0.945× |
+| Ordinary monomorphic reads | 42.300 | 44.810 | 51.719 | 1.154× |
+| RegExp churn | 1.000 | 1.012 | 0.772 | 0.763× |
+| Array push/sum | 19.793 | 20.801 | 21.953 | 1.055× |
+
+The polymorphic workload improved by **31.2% of Acro time**, consistent with the new shared-shape-prefix guard; Acro moved from 0.665× to 0.967× QuickJS throughput. This is promising **separate-run evidence**, not a balanced alternating source A/B test; the 5–8% increases in other Acro workloads demand repeat measurement before claiming Pareto improvement. No peak-RSS or whole-engine memory measurement is provided. The new shared-shape helper allocates no memory and preserves monomorphic hits, but this alone does not prove universal performance gains.
+
+**Classification of A37's four failed language tests (against exact failing source and Node.js oracle):**
+
+1. `array_index_accessors_grow_length_and_primitives_read_no_symbols`: the original test expected `String.prototype.split` to ignore an inherited `Boolean.prototype[Symbol.split]` getter. ECMA-262 `GetMethod(separator, @@split)` must invoke that getter, including its deliberate throw. Acro already threw as expected; the test expectation was incorrect. Test now covers both the ordinary primitive-string fallback and the observed getter exception.
+2. `deeply_bound_calls_preserve_this_and_argument_order`: binding a callable Proxy returned a bound function with the wrong `[[Prototype]]`; `FunctionBind` read the Proxy's private `heap.object(target)?.proto` instead of invoking observable `[[GetPrototypeOf]]`. That broke subsequent `.bind`. Fixed to use `Vm::prototype_of_object`; added a Proxy `getPrototypeOf` trap-count/identity assertion and retained the nested bound-argument check.
+3. `group_repeats_past_the_depth_limit_throw_instead_of_failing_silently`: `/(?:ab)+/` took one recursive matcher frame per two-character repetition, reaching a 512 KiB stack guard even for 100 ordinary repetitions in the user's debug Rust build. Added an **allocation-free iterative repetition** for bounded-size, capture-free `Node::Seq` of 2–32 literal `Char` atoms. It preserves unicode decoding, backward lookbehind, captures elsewhere, greedy/lazy continuation order and the native work charge, with all ambiguous/capturing patterns on the generic backtracking fallback. The test now requires full correct matching of 20,000 simple repetitions (as in Node.js) plus forward/backward, lazy/greedy, /i and /u checks, and still requires a deterministic complexity RangeError for long ambiguous alternatives.
+4. `large_class_private_names_and_captured_fields_remain_correct`: duplicate class-private identifiers were rightly rejected by the preflight compiler as `EvalError::Source(Syntax)`; the test incorrectly expected a post-compilation catchable `EvalError::Thrown(SyntaxError)`. Updated the assertion to the runtime API's established early-error contract, preserving the requirement to reject duplicates.
+
+**A38 verification boundary.** The A38 changes include no new allocations in the fixed-string hot matcher, no changes to the production engine or release flags, and no relaxation of error limits for ambiguous regular expressions. Correct JS expectations were checked against Node.js; files were read back from GitHub and `bash -n scripts/acro-ecma-a38.sh` passed. There is no Rust toolchain in this environment, so `cargo fmt`, compiler, full language suite, all targets, OOM, GC/fuzz or A38 parity **have not run** since these commits. The mandatory A38 script requires those gates in sequence, outputting `target/acro-a38.html` only on success. If any regression appears, fix the exact failing source without weakening conformance requirements.
+
+
 ## A36 all-target follow-up and bounded shared-shape reads — 2026-11-08
 
 **Observed A36 on the user's Rust host (before the changes below):** `cargo fmt --check` and `cargo check --all-targets` passed; library tests 105/105, targeted simple-frame 8/8, quickening 5/5, retained closures 5/5, weak GC 6/6, RegExp reuse 2/2, workload smoke 1/1 and parity-example 13/13 all passed. The differential parity report selected **181/181 PASS** with zero oracle failures. However, an additional `cargo test -p acro-ecma --all-targets` **FAILED** two `async_generator_completion_atomicity` tests; do not call A36 a full clean test run. The six previously known unused-report warnings and PGO training coverage warnings do not explain the two failures.
