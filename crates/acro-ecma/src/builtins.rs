@@ -7594,7 +7594,10 @@ fn dispatch_native(
             };
             match key {
                 Key::Atom(atom) => vm.get_named_from(receiver, target, atom, None),
-                _ => vm.get_by_key(Value::object(target), key),
+                // A numeric property key can name an accessor too. [[Get]] must pass the
+                // explicit receiver through the entire prototype chain, not substitute
+                // the target merely because the key is represented as an array index.
+                _ => vm.get_with_receiver(target, key, receiver),
             }
         }
         Native::ReflectGetOwnPropertyDescriptor => {
