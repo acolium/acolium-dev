@@ -218,10 +218,10 @@ pub struct Realm {
     pub bigint_proto: ObjRef,
     pub array_buffer_proto: ObjRef,
     pub typed_array_proto: ObjRef,
-    /// The prototypes of the eleven typed array constructors, in `Element::ALL` order.
-    pub typed_protos: [ObjRef; 11],
-    /// The constructors of the eleven typed arrays, in `Element::ALL` order.
-    pub typed_ctors: [ObjRef; 11],
+    /// The prototypes of the twelve typed array constructors, in `Element::ALL` order.
+    pub typed_protos: [ObjRef; 12],
+    /// The constructors of the twelve typed arrays, in `Element::ALL` order.
+    pub typed_ctors: [ObjRef; 12],
 }
 
 impl Realm {

@@ -17,7 +17,7 @@ fn integer_view(vm: &mut Vm, array: Value, waitable: bool) -> VmResult<View> {
     let view = vm.typed_array_view(array, "Atomics")?;
     let integer = !matches!(
         view.element,
-        Element::Float32 | Element::Float64 | Element::Uint8Clamped
+        Element::Float16 | Element::Float32 | Element::Float64 | Element::Uint8Clamped
     );
     let waitable_element = matches!(view.element, Element::Int32 | Element::BigInt64);
     if !integer || (waitable && !waitable_element) {

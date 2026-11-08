@@ -397,6 +397,7 @@ pub(crate) enum Native {
     Uint16ArrayCtor,
     Int32ArrayCtor,
     Uint32ArrayCtor,
+    Float16ArrayCtor,
     Float32ArrayCtor,
     Float64ArrayCtor,
     BigInt64ArrayCtor,
@@ -459,6 +460,7 @@ pub(crate) enum Native {
     DataViewGetUint16,
     DataViewGetInt32,
     DataViewGetUint32,
+    DataViewGetFloat16,
     DataViewGetFloat32,
     DataViewGetFloat64,
     DataViewGetBigInt64,
@@ -469,6 +471,7 @@ pub(crate) enum Native {
     DataViewSetUint16,
     DataViewSetInt32,
     DataViewSetUint32,
+    DataViewSetFloat16,
     DataViewSetFloat32,
     DataViewSetFloat64,
     DataViewSetBigInt64,
@@ -564,7 +567,7 @@ pub(crate) enum Native {
     AsyncDisposeRejected,
 }
 
-const ALL: [Native; 549] = [
+const ALL: [Native; 552] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -949,6 +952,7 @@ const ALL: [Native; 549] = [
     Native::Uint16ArrayCtor,
     Native::Int32ArrayCtor,
     Native::Uint32ArrayCtor,
+    Native::Float16ArrayCtor,
     Native::Float32ArrayCtor,
     Native::Float64ArrayCtor,
     Native::BigInt64ArrayCtor,
@@ -1011,6 +1015,7 @@ const ALL: [Native; 549] = [
     Native::DataViewGetUint16,
     Native::DataViewGetInt32,
     Native::DataViewGetUint32,
+    Native::DataViewGetFloat16,
     Native::DataViewGetFloat32,
     Native::DataViewGetFloat64,
     Native::DataViewGetBigInt64,
@@ -1021,6 +1026,7 @@ const ALL: [Native; 549] = [
     Native::DataViewSetUint16,
     Native::DataViewSetInt32,
     Native::DataViewSetUint32,
+    Native::DataViewSetFloat16,
     Native::DataViewSetFloat32,
     Native::DataViewSetFloat64,
     Native::DataViewSetBigInt64,
@@ -1258,6 +1264,7 @@ pub(crate) fn native_length(native: Native) -> u8 {
         Native::Uint16ArrayCtor => 3,
         Native::Int32ArrayCtor => 3,
         Native::Uint32ArrayCtor => 3,
+        Native::Float16ArrayCtor => 3,
         Native::Float32ArrayCtor => 3,
         Native::Float64ArrayCtor => 3,
         Native::BigInt64ArrayCtor => 3,
@@ -1295,6 +1302,7 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::DataViewGetUint16
         | Native::DataViewGetInt32
         | Native::DataViewGetUint32
+        | Native::DataViewGetFloat16
         | Native::DataViewGetFloat32
         | Native::DataViewGetFloat64
         | Native::DataViewGetBigInt64
@@ -1305,6 +1313,7 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::DataViewSetUint16
         | Native::DataViewSetInt32
         | Native::DataViewSetUint32
+        | Native::DataViewSetFloat16
         | Native::DataViewSetFloat32
         | Native::DataViewSetFloat64
         | Native::DataViewSetBigInt64
@@ -2910,6 +2919,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(data_view_proto, "getUint16", Native::DataViewGetUint16)?;
     b.method(data_view_proto, "getInt32", Native::DataViewGetInt32)?;
     b.method(data_view_proto, "getUint32", Native::DataViewGetUint32)?;
+    b.method(data_view_proto, "getFloat16", Native::DataViewGetFloat16)?;
     b.method(data_view_proto, "getFloat32", Native::DataViewGetFloat32)?;
     b.method(data_view_proto, "getFloat64", Native::DataViewGetFloat64)?;
     b.method(data_view_proto, "getBigInt64", Native::DataViewGetBigInt64)?;
@@ -2924,6 +2934,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.method(data_view_proto, "setUint16", Native::DataViewSetUint16)?;
     b.method(data_view_proto, "setInt32", Native::DataViewSetInt32)?;
     b.method(data_view_proto, "setUint32", Native::DataViewSetUint32)?;
+    b.method(data_view_proto, "setFloat16", Native::DataViewSetFloat16)?;
     b.method(data_view_proto, "setFloat32", Native::DataViewSetFloat32)?;
     b.method(data_view_proto, "setFloat64", Native::DataViewSetFloat64)?;
     b.method(data_view_proto, "setBigInt64", Native::DataViewSetBigInt64)?;
@@ -3127,8 +3138,8 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         Native::ArrayBufferTransferToFixedLength,
     )?;
     let bytes_name = b.heap.intern_str("BYTES_PER_ELEMENT")?;
-    let mut typed_protos = [object_proto; 11];
-    let mut typed_ctors = [object_proto; 11];
+    let mut typed_protos = [object_proto; 12];
+    let mut typed_ctors = [object_proto; 12];
     let concrete = [
         (
             "Int8Array",
@@ -3164,6 +3175,11 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
             "Uint32Array",
             Native::Uint32ArrayCtor,
             crate::typed_array::Element::Uint32,
+        ),
+        (
+            "Float16Array",
+            Native::Float16ArrayCtor,
+            crate::typed_array::Element::Float16,
         ),
         (
             "Float32Array",
@@ -6116,6 +6132,7 @@ fn is_constructible(native: Native) -> bool {
             | Native::Uint16ArrayCtor
             | Native::Int32ArrayCtor
             | Native::Uint32ArrayCtor
+            | Native::Float16ArrayCtor
             | Native::Float32ArrayCtor
             | Native::Float64ArrayCtor
             | Native::BigInt64ArrayCtor
@@ -8112,6 +8129,12 @@ fn dispatch_native(
             construct,
             crate::typed_array::Element::Uint32,
         ),
+        Native::Float16ArrayCtor => crate::typed_array_builtins::typed_array_constructor(
+            vm,
+            args,
+            construct,
+            crate::typed_array::Element::Float16,
+        ),
         Native::Float32ArrayCtor => crate::typed_array_builtins::typed_array_constructor(
             vm,
             args,
@@ -8314,6 +8337,9 @@ fn dispatch_native(
         Native::DataViewGetUint32 => {
             crate::data_view::get(vm, this, args, crate::typed_array::Element::Uint32)
         }
+        Native::DataViewGetFloat16 => {
+            crate::data_view::get(vm, this, args, crate::typed_array::Element::Float16)
+        }
         Native::DataViewGetFloat32 => {
             crate::data_view::get(vm, this, args, crate::typed_array::Element::Float32)
         }
@@ -8343,6 +8369,9 @@ fn dispatch_native(
         }
         Native::DataViewSetUint32 => {
             crate::data_view::set(vm, this, args, crate::typed_array::Element::Uint32)
+        }
+        Native::DataViewSetFloat16 => {
+            crate::data_view::set(vm, this, args, crate::typed_array::Element::Float16)
         }
         Native::DataViewSetFloat32 => {
             crate::data_view::set(vm, this, args, crate::typed_array::Element::Float32)
