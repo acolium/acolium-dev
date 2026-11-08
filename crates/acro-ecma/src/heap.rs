@@ -1565,6 +1565,37 @@ impl Heap {
         shape & DICT_FLAG == 0
     }
 
+    /// A shared shape only gains properties as its parent chain grows. Thus a
+    /// cached *own data* slot remains at the same index in a descendant shape.
+    /// Attribute changes and deletes switch the object to dictionary mode.
+    /// Limit this check to three extensions: an unrelated polymorphic receiver
+    /// must not turn a cache miss into an unbounded shape-ancestry walk.
+    #[inline]
+    pub(crate) fn extends_cached_shape(&self, mut shape: u32, ancestor: u32) -> bool {
+        if !Self::cacheable_shape(shape) || !Self::cacheable_shape(ancestor) {
+            return false;
+        }
+        let Some(parent_count) = self.shapes.get(ancestor as usize).map(|node| node.count) else {
+            return false;
+        };
+        let Some(child_count) = self.shapes.get(shape as usize).map(|node| node.count) else {
+            return false;
+        };
+        let Some(distance) = child_count.checked_sub(parent_count) else {
+            return false;
+        };
+        if !(1..=3).contains(&distance) {
+            return false;
+        }
+        for _ in 0..distance {
+            let Some(node) = self.shapes.get(shape as usize) else {
+                return false;
+            };
+            shape = node.parent;
+        }
+        shape == ancestor
+    }
+
     fn property_count(&self, object: &Object) -> u32 {
         if object.shape & DICT_FLAG != 0 {
             self.dicts
