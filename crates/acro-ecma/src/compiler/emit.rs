@@ -2355,7 +2355,7 @@ impl Compiler<'_> {
         match expr {
             Expr::Number(value) => self.number(*value, ORIGIN)?,
             Expr::BigInt(digits) => self.bigint(digits, ORIGIN)?,
-            Expr::Str(units) => self.string(units, ORIGIN)?,
+            Expr::Str(units, _) => self.string(units, ORIGIN)?,
             Expr::RegExp(literal) => self.regexp(literal, ORIGIN)?,
             Expr::Bool(true) => {
                 self.emit(Instr::LdaTrue);
