@@ -105,7 +105,10 @@ if (( DO_TEST262 )); then
   else
     subsets=(
       test/built-ins/Uint8Array
-      test/built-ins/Float16Array
+      # Float16Array is covered by the generic typed-array constructor suites,
+      # plus DataView/Math below; Test262 has no Float16Array root directory.
+      test/built-ins/TypedArray
+      test/built-ins/TypedArrayConstructors
       test/built-ins/DataView
       test/built-ins/Array/fromAsync
       test/built-ins/Error
@@ -120,25 +123,45 @@ if (( DO_TEST262 )); then
     )
   fi
   test262_args=(--test262 "$TEST262_DIR")
+  missing_subsets="$REPORT_DIR/test262-missing-subsets.txt"
+  : > "$missing_subsets"
+  found_subsets=0
   for subset in "${subsets[@]}"; do
     if [[ ! -d "$TEST262_DIR/$subset" ]]; then
-      printf 'Missing required Test262 subset: %s\n' "$subset" >&2
-      exit 2
+      printf '%s\n' "$subset" >> "$missing_subsets"
+      printf 'Missing Test262 subset (recording coverage gap): %s\n' "$subset" >&2
+      continue
     fi
     test262_args+=(--subset "$subset")
+    found_subsets=$((found_subsets + 1))
   done
+  if (( found_subsets == 0 )); then
+    printf 'No Test262 subsets available; see %s\n' "$missing_subsets" >&2
+    exit 2
+  fi
   test262_args+=(--ledger "$REPORT_DIR/test262-ledger.tsv")
   run cargo run --release -p acro-ecma --example test262 -- "${test262_args[@]}"
 
   # An oracle may itself fail cases. Count any ACRO non-pass independently.
-  awk -F '\t' '
+  test262_gate_ok=1
+  if ! awk -F '\t' '
     NR == 1 { if ($1 != "path" || $3 != "acro") exit 2; next }
     { total++; if ($3 == "pass") pass++; else if ($3 == "fail") fail++; else if ($3 == "skip") skip++; else invalid++ }
     END {
       printf "total=%d pass=%d fail=%d skip=%d invalid=%d\n", total, pass, fail, skip, invalid
       if (total == 0 || fail || skip || invalid) exit 1
     }
-  ' "$REPORT_DIR/test262-ledger.tsv" | tee "$REPORT_DIR/test262-summary.txt"
+  ' "$REPORT_DIR/test262-ledger.tsv" | tee "$REPORT_DIR/test262-summary.txt"; then
+    test262_gate_ok=0
+  fi
+  if [[ -s "$missing_subsets" ]]; then
+    printf 'Test262 coverage incomplete: unavailable subsets listed in %s\n' "$missing_subsets" >&2
+    test262_gate_ok=0
+  fi
+  if (( ! test262_gate_ok )); then
+    printf 'Test262 release gate failed; ledger and coverage reports are retained.\n' >&2
+    exit 1
+  fi
 fi
 
 if (( DO_BENCHMARK )); then
