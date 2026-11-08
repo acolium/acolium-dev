@@ -1075,10 +1075,87 @@ impl<'a> Parser<'a> {
         })))
     }
 
-    /// Whether the token `offset` ahead is the string `use strict`, which begins a strict body.
-    fn starts_with_use_strict(&mut self, offset: usize) -> bool {
-        self.fill(offset + 1);
-        matches!(self.peek_tok(offset), Tok::Str(units) if units.iter().copied().eq("use strict".encode_utf16()))
+    /// Detect a Use Strict Directive anywhere in the initial Directive Prologue.
+    /// Every preceding statement must consist of a standalone string literal; in particular,
+    /// a string followed by a call/member/operator token is an expression, not a directive.
+    fn starts_with_use_strict(&mut self, mut offset: usize) -> bool {
+        loop {
+            self.fill(offset + 1);
+            let Some(token) = self.ahead.get(offset) else {
+                return false;
+            };
+            let Tok::Str(_) = &token.tok else {
+                return false;
+            };
+            // Only the raw spelling counts; escaped spellings that cook to the
+            // same value are not Use Strict Directives.
+            let directive = !token.legacy
+                && self.lexer.is_unescaped_use_strict_literal(token.start);
+            let next = self.peek_tok(offset + 1);
+            let semicolon = matches!(next, Tok::Punct(P::Semicolon));
+            let end = matches!(next, Tok::Punct(P::RBrace) | Tok::Eof);
+            let newline = self
+                .ahead
+                .get(offset + 1)
+                .is_some_and(|next| next.newline_before);
+            let punctuation_continues = matches!(
+                next,
+                Tok::Punct(
+                    P::LParen
+                        | P::LBracket
+                        | P::Dot
+                        | P::QuestionDot
+                        | P::Plus
+                        | P::Minus
+                        | P::Star
+                        | P::StarStar
+                        | P::Slash
+                        | P::Percent
+                        | P::Shl
+                        | P::Shr
+                        | P::UShr
+                        | P::Lt
+                        | P::Gt
+                        | P::Le
+                        | P::Ge
+                        | P::EqEq
+                        | P::NotEq
+                        | P::EqEqEq
+                        | P::NotEqEq
+                        | P::Amp
+                        | P::Pipe
+                        | P::Caret
+                        | P::AmpAmp
+                        | P::PipePipe
+                        | P::QuestionQuestion
+                        | P::Question
+                        | P::Assign
+                        | P::PlusAssign
+                        | P::MinusAssign
+                        | P::StarAssign
+                        | P::StarStarAssign
+                        | P::SlashAssign
+                        | P::PercentAssign
+                        | P::AmpAssign
+                        | P::PipeAssign
+                        | P::CaretAssign
+                        | P::AmpAmpAssign
+                        | P::PipePipeAssign
+                        | P::QuestionQuestionAssign
+                        | P::Comma
+                        | P::Backtick
+                )
+            );
+            let can_continue =
+                punctuation_continues || matches!(next, Tok::Keyword(Kw::In | Kw::Instanceof));
+            if !semicolon && !end && (!newline || can_continue) {
+                return false;
+            }
+            if directive {
+                return true;
+            }
+            offset += if semicolon { 2 } else { 1 };
+        }
     }
 
     fn function_body(&mut self, generator: bool, is_async: bool) -> PResult<Vec<Stmt>> {
