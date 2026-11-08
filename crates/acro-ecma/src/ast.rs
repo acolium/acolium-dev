@@ -176,7 +176,8 @@ pub enum Expr {
     Number(f64),
     /// A BigInt literal, as decimal digits.
     BigInt(Box<str>),
-    Str(Rc<[u16]>),
+    /// Cooked units and whether the source was the exact unescaped strict directive spelling.
+    Str(Rc<[u16]>, bool),
     /// A regular expression literal, boxed so the expression stays small.
     RegExp(Rc<RegExpLiteral>),
     Bool(bool),
@@ -370,7 +371,7 @@ impl Expr {
                 out.push(key);
             }
             Self::Number(_)
-            | Self::Str(_)
+            | Self::Str(..)
             | Self::Bool(_)
             | Self::Null
             | Self::This(_)
@@ -384,7 +385,7 @@ impl Expr {
         matches!(
             self,
             Self::Number(_)
-                | Self::Str(_)
+                | Self::Str(..)
                 | Self::Bool(_)
                 | Self::Null
                 | Self::This(_)
@@ -476,7 +477,7 @@ impl Expr {
                 take(key);
             }
             Self::Number(_)
-            | Self::Str(_)
+            | Self::Str(..)
             | Self::Bool(_)
             | Self::Null
             | Self::This(_)
