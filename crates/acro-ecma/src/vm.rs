@@ -3060,23 +3060,25 @@ impl Vm {
                         // avoids a second object lookup and layout recheck on
                         // every retained callback, while preserving charged,
                         // fallible allocation and independent property values.
-                        tri!(self
-                            .heap
-                            .alloc_closure_with_shape(
-                                proto, code_ref, env, shape, length, name_value
-                            )
-                            .map_err(Exn::from))
+                        tri!(
+                            self.heap
+                                .alloc_closure_with_shape(
+                                    proto, code_ref, env, shape, length, name_value
+                                )
+                                .map_err(Exn::from)
+                        )
                     } else {
-                        let closure = tri!(self
-                            .heap
-                            .alloc_object(
-                                proto,
-                                Kind::Closure {
-                                    code: code_ref,
-                                    env
-                                }
-                            )
-                            .map_err(Exn::from));
+                        let closure = tri!(
+                            self.heap
+                                .alloc_object(
+                                    proto,
+                                    Kind::Closure {
+                                        code: code_ref,
+                                        env
+                                    }
+                                )
+                                .map_err(Exn::from)
+                        );
                         tri!(
                             self.heap
                                 .add_property_with(
