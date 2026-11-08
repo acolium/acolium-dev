@@ -320,6 +320,9 @@ pub struct Vm {
     /// Agent-level strong roots added by WeakRef construction/successful deref.
     /// They remain live through the associated Promise-microtask checkpoint.
     pub(crate) kept_alive: Vec<Value>,
+    /// Reentrant IteratorClose roots: iterator receivers and original thrown values
+    /// must survive user-defined `return` accessors and moving collections.
+    pub(crate) iterator_close_roots: Vec<Value>,
     /// Deduplicates repeated derefs in expected O(1) time; rebuilt after moving GC.
     kept_lookup: HashSet<Value>,
     /// Temporary roots while a host-initiated finalization task invokes JS.
@@ -391,6 +394,7 @@ struct VmRoots<'a> {
     exception: &'a mut Value,
     pending_completion: &'a mut Value,
     kept_alive: &'a mut [Value],
+    iterator_close_roots: &'a mut [Value],
     cleanup_registry: &'a mut Value,
     cleanup_held: &'a mut Value,
     codes: &'a mut [Rc<Code>],
@@ -478,6 +482,9 @@ impl Roots for VmRoots<'_> {
         visitor(self.exception);
         visitor(self.pending_completion);
         for value in self.kept_alive.iter_mut() {
+            visitor(value);
+        }
+        for value in self.iterator_close_roots.iter_mut() {
             visitor(value);
         }
         visitor(self.cleanup_registry);
@@ -594,6 +601,7 @@ impl Vm {
             exception: Value::UNDEFINED,
             pending_completion: Value::UNDEFINED,
             kept_alive: Vec::new(),
+            iterator_close_roots: Vec::new(),
             kept_lookup: HashSet::new(),
             cleanup_registry: Value::UNDEFINED,
             cleanup_held: Value::UNDEFINED,
@@ -1045,6 +1053,7 @@ impl Vm {
             exception: &mut self.exception,
             pending_completion: &mut self.pending_completion,
             kept_alive: &mut self.kept_alive,
+            iterator_close_roots: &mut self.iterator_close_roots,
             cleanup_registry: &mut self.cleanup_registry,
             cleanup_held: &mut self.cleanup_held,
             codes: &mut self.codes,

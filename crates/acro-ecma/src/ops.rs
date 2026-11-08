@@ -2278,22 +2278,49 @@ impl Vm {
     }
 
     /// One step of an iterator: its next value, or `None` once it reports done.
-    /// IteratorClose for a throw completion: calls the iterator's `return` method, then returns the
-    /// error that closed it. The method's own failure does not replace that error, except an
-    /// interrupt, which stops the run.
+    /// IteratorClose for a throw completion. A user-defined `return` getter/call may
+    /// throw, allocate, trigger a moving collection, or reenter IteratorClose. In the
+    /// first two cases the *original* thrown value still wins. Keep it and the
+    /// iterator receiver as independently traced, reentrant roots until cleanup ends.
     pub fn close_iterator_on_error(&mut self, iterator: Value, error: Exn) -> Exn {
-        let Ok(name) = self.heap.intern_str("return") else {
-            return error;
-        };
-        let Ok(method) = self.get_named_uncached(iterator, name) else {
-            return error;
-        };
-        if !self.is_callable(method) {
-            return error;
+        let thrown = matches!(error, Exn::Thrown);
+        let base = self.iterator_close_roots.len();
+        let count = if thrown { 2 } else { 1 };
+        if self.iterator_close_roots.try_reserve(count).is_err() {
+            return Exn::OutOfMemory;
         }
-        match self.call_value(method, iterator, &[]) {
+        self.iterator_close_roots.push(iterator);
+        if thrown {
+            self.iterator_close_roots.push(self.exception);
+        }
+
+        let cleanup = (|| {
+            let name = self.heap.intern_str("return")?;
+            let receiver = self.iterator_close_roots[base];
+            let method = self.get_named_uncached(receiver, name)?;
+            if self.is_callable(method) {
+                // Read the receiver again: property lookup can invoke JS and move it.
+                let receiver = self.iterator_close_roots[base];
+                self.call_value(method, receiver, &[])?;
+            }
+            Ok(())
+        })();
+
+        let original = if thrown {
+            self.iterator_close_roots[base + 1]
+        } else {
+            Value::UNDEFINED
+        };
+        self.iterator_close_roots.truncate(base);
+        match cleanup {
             Err(Exn::Interrupted(reason)) => Exn::Interrupted(reason),
-            _ => error,
+            Err(Exn::OutOfMemory) => Exn::OutOfMemory,
+            _ => {
+                if thrown {
+                    self.exception = original;
+                }
+                error
+            }
         }
     }
 
