@@ -30,6 +30,8 @@ pub(crate) enum Native {
     ReferenceErrorCtor,
     SyntaxErrorCtor,
     ErrorToString,
+    ErrorStackGet,
+    ErrorStackSet,
     StringCtor,
     StringCharCodeAt,
     StringIndexOf,
@@ -567,7 +569,7 @@ pub(crate) enum Native {
     AsyncDisposeRejected,
 }
 
-const ALL: [Native; 552] = [
+const ALL: [Native; 554] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -585,6 +587,8 @@ const ALL: [Native; 552] = [
     Native::ReferenceErrorCtor,
     Native::SyntaxErrorCtor,
     Native::ErrorToString,
+    Native::ErrorStackGet,
+    Native::ErrorStackSet,
     Native::StringCtor,
     Native::StringCharCodeAt,
     Native::StringIndexOf,
@@ -1133,6 +1137,8 @@ const _: () = {
 /// The `length` of a built-in function, as ECMA-262 specifies it.
 pub(crate) fn native_length(native: Native) -> u8 {
     match native {
+        Native::ErrorStackGet => 0,
+        Native::ErrorStackSet => 1,
         Native::DateNow
         | Native::DateGetTime
         | Native::DateGetFullYear
@@ -2731,6 +2737,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         b.method(base, "isError", Native::ErrorIsError)?;
     }
     b.method(error_proto, "toString", Native::ErrorToString)?;
+    b.accessor(error_proto, "stack", Native::ErrorStackGet, Some(Native::ErrorStackSet))?;
 
     // Map, Set, WeakMap and WeakSet, with the iterators of Map and Set.
     let map_proto = b.object(object_proto)?;
@@ -6073,7 +6080,54 @@ fn bound_name(vm: &mut Vm, target: Value) -> VmResult<Value> {
     vm.alloc_string_value(joined)
 }
 
-pub(crate) fn create_error(
+pub(crate) /// Error.prototype.stack uses the Error object's non-inheritable [[ErrorData]]
+/// slot. A compact implementation-defined trace string keeps this getter
+/// side-effect free and avoids collecting or retaining live execution frames.
+fn error_stack_get(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let Some(object) = this.as_object() else {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Error.prototype.stack getter called on a non-object",
+        ));
+    };
+    if vm.heap.object(object)?.kind != Kind::Error {
+        return Ok(Value::UNDEFINED);
+    }
+    vm.intern_value("Error")
+}
+
+/// SetterThatIgnoresPrototypeProperties: an own property takes precedence over
+/// the inherited accessor, and Proxy traps must observe [[GetOwnProperty]]
+/// before [[DefineOwnProperty]] or [[Set]].
+fn error_stack_set(vm: &mut Vm, this: Value, value: Value) -> VmResult<Value> {
+    let Some(object) = this.as_object() else {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Error.prototype.stack setter called on a non-object",
+        ));
+    };
+    if value.as_string().is_none() {
+        return Err(vm.throw_error(ErrorKind::Type, "Error.stack must be a string"));
+    }
+    if object == vm.realm.error_proto {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "Cannot set stack on Error.prototype",
+        ));
+    }
+    let key = Key::Atom(vm.heap.intern_str("stack")?);
+    let success = if own_descriptor(vm, object, key)?.is_some() {
+        vm.set_with_receiver(object, key, value, this)?
+    } else {
+        vm.define_property(object, key, data_descriptor(value, ATTR_DEFAULT))?
+    };
+    if !success {
+        return Err(vm.throw_error(ErrorKind::Type, "Cannot assign Error.stack"));
+    }
+    Ok(Value::UNDEFINED)
+}
+
+fn create_error(
     vm: &mut Vm,
     proto: ObjRef,
     message: Value,
@@ -6561,6 +6615,8 @@ fn dispatch_native(
             };
             vm.alloc_string_value(joined)
         }
+        Native::ErrorStackGet => error_stack_get(vm, this),
+        Native::ErrorStackSet => error_stack_set(vm, this, arg(args, 0)),
         Native::StringCtor => {
             let string = if args.is_empty() {
                 vm.intern_value("")?
