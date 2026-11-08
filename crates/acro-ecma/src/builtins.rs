@@ -3437,6 +3437,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         function_proto,
         throw_type_error: thrower,
         array_proto,
+        array_values: values,
         string_proto,
         error_proto,
         type_error_proto,
