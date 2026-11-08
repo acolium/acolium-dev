@@ -109,3 +109,47 @@ fn inherited_valid_index_respects_non_extensible_receiver() {
         "#,
     );
 }
+
+#[test]
+fn assignment_through_typed_array_prototype_uses_receiver_for_valid_index() {
+    truth(
+        r#"
+        const target = new Uint8Array([4]);
+        const receiver = Object.create(target);
+        let calls = 0;
+        let setterCalls = 0;
+        Object.defineProperty(Uint8Array.prototype, '0', {
+            set(_) { ++setterCalls; }, configurable: true
+        });
+        let result = false;
+        try {
+            const value = { valueOf() { ++calls; return 9; } };
+            receiver[0] = value;
+            result = target[0] === 4 && receiver[0] === value &&
+                Object.prototype.hasOwnProperty.call(receiver, '0');
+        } finally {
+            delete Uint8Array.prototype['0'];
+        }
+        result && calls === 0 && setterCalls === 0;
+        "#,
+    );
+}
+
+#[test]
+fn assignment_through_typed_array_prototype_ignores_invalid_numeric_index() {
+    truth(
+        r#"
+        const target = new Uint8Array([4]);
+        const receiver = Object.create(target);
+        let calls = 0;
+        const value = { valueOf() { ++calls; return 9; } };
+        // An uncached numeric index takes the indexed prototype-walk path.
+        receiver[123456] = value;
+        // Negative canonical numeric keys take the named property path.
+        receiver['-1'] = value;
+        calls === 0 &&
+            !Object.prototype.hasOwnProperty.call(receiver, '123456') &&
+            !Object.prototype.hasOwnProperty.call(receiver, '-1');
+        "#,
+    );
+}
