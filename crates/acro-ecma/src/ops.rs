@@ -1723,9 +1723,13 @@ impl Vm {
         Ok(InheritedProperty::Writable)
     }
 
-    /// The proxy that answers a store to `index` on `object`: the first object on the prototype
-    /// chain that is a proxy, unless an ancestor has an element at `index` first.
-    fn proxy_on_chain(&mut self, object: ObjRef, index: u32) -> VmResult<Option<ObjRef>> {
+    /// The first proxy or integer-indexed exotic ancestor of an indexed store.
+    /// An ordinary ancestor with the index as an own element stops traversal.
+    fn indexed_exotic_on_chain(
+        &mut self,
+        object: ObjRef,
+        index: u32,
+    ) -> VmResult<Option<InheritedProperty>> {
         let mut current = self.heap.object(object)?.proto.as_object();
         for _ in 0..MAX_PROTO_DEPTH {
             let Some(handle) = current else {
@@ -1733,7 +1737,10 @@ impl Vm {
             };
             let record = *self.heap.object(handle)?;
             if matches!(record.kind, Kind::Proxy { .. }) {
-                return Ok(Some(handle));
+                return Ok(Some(InheritedProperty::Proxy(handle)));
+            }
+            if matches!(record.kind, Kind::TypedArray { .. }) {
+                return Ok(Some(InheritedProperty::TypedArray(handle)));
             }
             if self.heap.element(&record, index)?.is_some() {
                 return Ok(None);
@@ -2676,14 +2683,25 @@ impl Vm {
                             }
                         },
                         None => {
-                            if let Some(proxy) = self.proxy_on_chain(object, index)? {
-                                return crate::proxy::set(
-                                    self,
-                                    proxy,
-                                    Key::Index(index),
-                                    value,
-                                    target,
-                                );
+                            match self.indexed_exotic_on_chain(object, index)? {
+                                Some(InheritedProperty::Proxy(proxy)) => {
+                                    return crate::proxy::set(
+                                        self,
+                                        proxy,
+                                        Key::Index(index),
+                                        value,
+                                        target,
+                                    );
+                                }
+                                Some(InheritedProperty::TypedArray(ancestor)) => {
+                                    return self.set_with_receiver(
+                                        ancestor,
+                                        Key::Index(index),
+                                        value,
+                                        target,
+                                    );
+                                }
+                                _ => {}
                             }
                         }
                     }
