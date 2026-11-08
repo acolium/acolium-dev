@@ -220,3 +220,52 @@ fn stack_getter_and_setter_are_not_constructors() {
         "#,
     );
 }
+
+#[test]
+fn error_new_target_uses_custom_prototype_and_preserves_error_data() {
+    truth(
+        r#"
+        function Target() {}
+        const prototype = { marker: 'custom' };
+        Target.prototype = prototype;
+        const error = Reflect.construct(Error, ['message'], Target);
+        const get = Object.getOwnPropertyDescriptor(Error.prototype, 'stack').get;
+        Object.getPrototypeOf(error) === prototype &&
+            error.message === 'message' &&
+            error.stack === undefined &&
+            typeof get.call(error) === 'string';
+        "#,
+    );
+}
+
+#[test]
+fn error_new_target_prototype_lookup_precedes_message_and_cause() {
+    truth(
+        r#"
+        let log = '';
+        const Target = function () {}.bind(null);
+        const prototype = {};
+        Object.defineProperty(Target, 'prototype', {
+            get() { log += 'p'; return prototype; }
+        });
+        const message = { toString() { log += 'm'; return 'text'; } };
+        const options = { get cause() { log += 'c'; return 7; } };
+        const error = Reflect.construct(TypeError, [message, options], Target);
+        Object.getPrototypeOf(error) === prototype &&
+            error.message === 'text' && error.cause === 7 && log === 'pmc';
+        "#,
+    );
+}
+
+#[test]
+fn error_new_target_primitive_prototype_uses_intrinsic_fallback() {
+    truth(
+        r#"
+        const Target = function () {}.bind(null);
+        Object.defineProperty(Target, 'prototype', { get() { return 3; } });
+        const error = Reflect.construct(RangeError, ['x'], Target);
+        Object.getPrototypeOf(error) === RangeError.prototype &&
+            error.message === 'x' && typeof error.stack === 'string';
+        "#,
+    );
+}
