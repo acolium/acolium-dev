@@ -407,6 +407,12 @@ fn search(
     let needle = arg(args, 0);
     for index in start..length {
         let value = view.get(vm, index)?;
+        // Integer-indexed arrays never contain undefined elements. A resized
+        // or detached buffer makes these indices absent; indexOf skips them,
+        // whereas includes deliberately uses SameValueZero(Get(...), needle).
+        if !same_value_zero && value.is_undefined() {
+            continue;
+        }
         let equal = if same_value_zero {
             match (value.as_number(), needle.as_number()) {
                 (Some(x), Some(y)) if x.is_nan() && y.is_nan() => true,
@@ -458,7 +464,7 @@ pub(crate) fn last_index_of(vm: &mut Vm, this: Value, args: &[Value]) -> VmResul
     let mut index = from as usize;
     loop {
         let value = view.get(vm, index)?;
-        if vm.strict_equals(value, needle)? {
+        if !value.is_undefined() && vm.strict_equals(value, needle)? {
             return Ok(Value::number(index as f64));
         }
         if index == 0 {
@@ -482,25 +488,66 @@ pub(crate) fn join(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
             separator.push_units_to(&mut units);
         }
         let value = view.get(vm, index)?;
-        let text = vm.coerce_js_string(value)?;
-        text.push_units_to(&mut units);
+        // Join converts null/undefined (including elements lost to a shrink)
+        // to the empty string. Other values use ToString.
+        if !value.is_nullish() {
+            let text = vm.coerce_js_string(value)?;
+            units
+                .try_reserve(text.len())
+                .map_err(|_| Exn::OutOfMemory)?;
+            text.push_units_to(&mut units);
+        }
     }
     vm.alloc_string_value(JsStr::from_units(&units))
 }
 
 /// `toLocaleString`: each element's `toLocaleString`, joined with commas.
 pub(crate) fn to_locale_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
-    let (view, length) = validate(vm, this, "%TypedArray%.prototype.toLocaleString")?;
-    let mut units: Vec<u16> = Vec::new();
-    for index in 0..length {
-        if index > 0 {
-            ",".encode_utf16().for_each(|unit| units.push(unit));
+    let (_, length) = validate(vm, this, "%TypedArray%.prototype.toLocaleString")?;
+    // Element ToLocaleString is observable. It can invoke JS, resize/detach the
+    // receiver and trigger moving GC. Retain the receiver and intermediate
+    // results in traced roots, rather than caching a stale View across calls.
+    let base = vm.native_roots.len();
+    vm.native_roots.try_reserve(3).map_err(|_| Exn::OutOfMemory)?;
+    vm.native_roots.push(this);
+    let result = (|| {
+        let name = vm.heap.intern_str("toLocaleString")?;
+        let mut units: Vec<u16> = Vec::new();
+        let mut work = Work::new();
+        for index in 0..length {
+            work.add(vm, 1)?;
+            if index > 0 {
+                units.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+                units.push(',' as u16);
+            }
+            let receiver = vm.native_roots[base];
+            let view = vm.typed_array_view(receiver, "%TypedArray%.prototype.toLocaleString")?;
+            let value = view.get(vm, index)?;
+            // A shrunken buffer yields undefined at absent indices. The array
+            // algorithm treats undefined and null as empty output fields.
+            if value.is_nullish() {
+                continue;
+            }
+            vm.native_roots.push(value);
+            let value = vm.native_roots[base + 1];
+            let method = vm.get_named_uncached(value, name)?;
+            if !vm.is_callable(method) {
+                return Err(vm.throw_error(ErrorKind::Type, "toLocaleString is not callable"));
+            }
+            let value = vm.native_roots[base + 1];
+            let rendered = vm.call_value(method, value, &[])?;
+            vm.native_roots.push(rendered);
+            let rendered = vm.native_roots[base + 2];
+            let text = vm.coerce_js_string(rendered)?;
+            units.try_reserve(text.len()).map_err(|_| Exn::OutOfMemory)?;
+            text.push_units_to(&mut units);
+            vm.native_roots.truncate(base + 1);
         }
-        let value = view.get(vm, index)?;
-        let text = vm.coerce_js_string(value)?;
-        text.push_units_to(&mut units);
-    }
-    vm.alloc_string_value(JsStr::from_units(&units))
+        work.finish(vm)?;
+        vm.alloc_string_value(JsStr::from_units(&units))
+    })();
+    vm.native_roots.truncate(base);
+    result
 }
 
 /// `reverse`, in place.

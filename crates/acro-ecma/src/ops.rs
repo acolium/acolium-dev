@@ -2284,34 +2284,34 @@ impl Vm {
     /// iterator receiver as independently traced, reentrant roots until cleanup ends.
     pub fn close_iterator_on_error(&mut self, iterator: Value, error: Exn) -> Exn {
         let thrown = matches!(error, Exn::Thrown);
-        let base = self.iterator_close_roots.len();
+        let base = self.native_roots.len();
         let count = if thrown { 2 } else { 1 };
-        if self.iterator_close_roots.try_reserve(count).is_err() {
+        if self.native_roots.try_reserve(count).is_err() {
             return Exn::OutOfMemory;
         }
-        self.iterator_close_roots.push(iterator);
+        self.native_roots.push(iterator);
         if thrown {
-            self.iterator_close_roots.push(self.exception);
+            self.native_roots.push(self.exception);
         }
 
         let cleanup = (|| {
             let name = self.heap.intern_str("return")?;
-            let receiver = self.iterator_close_roots[base];
+            let receiver = self.native_roots[base];
             let method = self.get_named_uncached(receiver, name)?;
             if self.is_callable(method) {
                 // Read the receiver again: property lookup can invoke JS and move it.
-                let receiver = self.iterator_close_roots[base];
+                let receiver = self.native_roots[base];
                 self.call_value(method, receiver, &[])?;
             }
             Ok(())
         })();
 
         let original = if thrown {
-            self.iterator_close_roots[base + 1]
+            self.native_roots[base + 1]
         } else {
             Value::UNDEFINED
         };
-        self.iterator_close_roots.truncate(base);
+        self.native_roots.truncate(base);
         match cleanup {
             Err(Exn::Interrupted(reason)) => Exn::Interrupted(reason),
             Err(Exn::OutOfMemory) => Exn::OutOfMemory,
