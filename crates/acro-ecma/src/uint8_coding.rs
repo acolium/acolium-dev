@@ -118,9 +118,8 @@ fn uint8_view(vm: &mut Vm, this: Value, method: &str) -> VmResult<View> {
 }
 
 fn view_length(vm: &mut Vm, view: &View) -> VmResult<usize> {
-    view.length(vm)?.ok_or_else(|| {
-        vm.throw_error(ErrorKind::Type, "Uint8Array is detached or out of bounds")
-    })
+    view.length(vm)?
+        .ok_or_else(|| vm.throw_error(ErrorKind::Type, "Uint8Array is detached or out of bounds"))
 }
 
 fn hex_digit(unit: u16) -> Option<u8> {
@@ -213,9 +212,7 @@ fn decode_chunk(
     strict: bool,
     budget: usize,
 ) -> VmResult<bool> {
-    if strict
-        && ((count == 2 && chunk[1] & 15 != 0) || (count == 3 && chunk[2] & 3 != 0))
-    {
+    if strict && ((count == 2 && chunk[1] & 15 != 0) || (count == 3 && chunk[2] & 3 != 0)) {
         return Ok(false);
     }
     push_byte(bytes, (chunk[0] << 2) | (chunk[1] >> 4), budget)?;
@@ -424,8 +421,7 @@ pub(crate) fn set_from_base64(vm: &mut Vm, this: Value, args: &[Value]) -> VmRes
 
 const HEX: &[u8; 16] = b"0123456789abcdef";
 const BASE64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-const BASE64URL: &[u8; 64] =
-    b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+const BASE64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
 pub(crate) fn to_hex(vm: &mut Vm, this: Value) -> VmResult<Value> {
     let view = uint8_view(vm, this, "Uint8Array.prototype.toHex")?;
@@ -435,7 +431,9 @@ pub(crate) fn to_hex(vm: &mut Vm, this: Value) -> VmResult<Value> {
         return Err(Exn::OutOfMemory);
     }
     let mut output = Vec::new();
-    output.try_reserve_exact(capacity).map_err(|_| Exn::OutOfMemory)?;
+    output
+        .try_reserve_exact(capacity)
+        .map_err(|_| Exn::OutOfMemory)?;
     for index in 0..length {
         if index != 0 && index % 4096 == 0 {
             vm.charge_native_work(4096)?;
@@ -461,7 +459,9 @@ pub(crate) fn to_base64(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Va
         return Err(Exn::OutOfMemory);
     }
     let mut output = Vec::new();
-    output.try_reserve_exact(capacity).map_err(|_| Exn::OutOfMemory)?;
+    output
+        .try_reserve_exact(capacity)
+        .map_err(|_| Exn::OutOfMemory)?;
     let alphabet = if options.url { BASE64URL } else { BASE64 };
     let mut index = 0;
     while index < length {

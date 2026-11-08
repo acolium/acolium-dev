@@ -217,9 +217,7 @@ pub(crate) fn decode(vm: &mut Vm, element: Element, raw: [u8; 8]) -> VmResult<Va
         Element::Uint32 => Value::number(f64::from(u32::from_le_bytes([
             raw[0], raw[1], raw[2], raw[3],
         ]))),
-        Element::Float16 => Value::number(float16_to_number(u16::from_le_bytes([
-            raw[0], raw[1],
-        ]))),
+        Element::Float16 => Value::number(float16_to_number(u16::from_le_bytes([raw[0], raw[1]]))),
         Element::Float32 => Value::number(f64::from(f32::from_le_bytes([
             raw[0], raw[1], raw[2], raw[3],
         ]))),
@@ -259,7 +257,9 @@ pub(crate) fn encode(element: Element, value: &Numeric) -> [u8; 8] {
                 Element::Int32 | Element::Uint32 => {
                     raw[..4].copy_from_slice(&to_uint32(number).to_le_bytes());
                 }
-                Element::Float16 => raw[..2].copy_from_slice(&number_to_float16(number).to_le_bytes()),
+                Element::Float16 => {
+                    raw[..2].copy_from_slice(&number_to_float16(number).to_le_bytes())
+                }
                 Element::Float32 => raw[..4].copy_from_slice(&(number as f32).to_le_bytes()),
                 Element::Float64 => raw = number.to_le_bytes(),
                 Element::BigInt64 | Element::BigUint64 => {}
@@ -303,8 +303,8 @@ pub(crate) fn number_to_float16(number: f64) -> u16 {
     let quotient = significand >> shift;
     let remainder = significand & ((1u64 << shift) - 1);
     let midpoint = 1u64 << (shift - 1);
-    let rounded = quotient
-        + u64::from(remainder > midpoint || (remainder == midpoint && quotient & 1 != 0));
+    let rounded =
+        quotient + u64::from(remainder > midpoint || (remainder == midpoint && quotient & 1 != 0));
     if power < -14 {
         // Rounding can carry the largest subnormal into the smallest normal.
         return sign | rounded as u16;
@@ -333,11 +333,7 @@ pub(crate) fn float16_to_number(raw: u16) -> f64 {
     }
     if exponent == 0 {
         let magnitude = f64::from(fraction) / 16_777_216.0;
-        return if negative {
-            -magnitude
-        } else {
-            magnitude
-        };
+        return if negative { -magnitude } else { magnitude };
     }
     let bits = (u32::from(raw & 0x8000) << 16)
         | ((u32::from(exponent) + 112) << 23)

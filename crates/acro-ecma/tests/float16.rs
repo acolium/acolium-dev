@@ -31,22 +31,13 @@ fn float16_constructor_and_ties_even() {
         text("new Float16Array([65504,65520,-65520])[0] + ':' + new Float16Array([65520])[0]"),
         "65504:Infinity"
     );
-    assert_eq!(
-        text("Object.is(new Float16Array([-0])[0], -0)"),
-        "true"
-    );
-    assert_eq!(
-        text("Number.isNaN(new Float16Array([NaN])[0])"),
-        "true"
-    );
+    assert_eq!(text("Object.is(new Float16Array([-0])[0], -0)"), "true");
+    assert_eq!(text("Number.isNaN(new Float16Array([NaN])[0])"), "true");
     assert_eq!(
         text("new Float16Array([5.960464477539063e-8])[0]"),
         "5.960464477539063e-8"
     );
-    assert_eq!(
-        text("new Float16Array([2.9802322387695312e-8])[0]"),
-        "0"
-    );
+    assert_eq!(text("new Float16Array([2.9802322387695312e-8])[0]"), "0");
 }
 
 #[test]
@@ -87,12 +78,6 @@ fn float16_shared_operations_are_not_atomic_integer_operations() {
         thrown_name("Atomics.add(new Float16Array(new SharedArrayBuffer(2)),0,1)"),
         "TypeError"
     );
-    assert_eq!(
-        text("ArrayBuffer.isView(new Float16Array(1))"),
-        "true"
-    );
-    assert_eq!(
-        text("new Float16Array([1,2]).map(x=>x*2).join(':')"),
-        "2:4"
-    );
+    assert_eq!(text("ArrayBuffer.isView(new Float16Array(1))"), "true");
+    assert_eq!(text("new Float16Array([1,2]).map(x=>x*2).join(':')"), "2:4");
 }

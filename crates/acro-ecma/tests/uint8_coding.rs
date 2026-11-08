@@ -39,15 +39,9 @@ fn methods_and_function_lengths() {
 
 #[test]
 fn roundtrip_base64_hex_and_url_alphabet() {
-    assert_eq!(
-        text("new Uint8Array([0, 15, 255]).toHex()"),
-        "000fff"
-    );
+    assert_eq!(text("new Uint8Array([0, 15, 255]).toHex()"), "000fff");
     assert_eq!(text("Uint8Array.fromHex('deadBEEF').toHex()"), "deadbeef");
-    assert_eq!(
-        text("new Uint8Array([0, 255]).toBase64()"),
-        "AP8="
-    );
+    assert_eq!(text("new Uint8Array([0, 255]).toBase64()"), "AP8=");
     assert_eq!(
         text("new Uint8Array([251, 255]).toBase64({alphabet:'base64url'})"),
         "-_8="
@@ -60,10 +54,7 @@ fn roundtrip_base64_hex_and_url_alphabet() {
         text("Uint8Array.fromBase64('-_8=',{alphabet:'base64url'}).toHex()"),
         "fbff"
     );
-    assert_eq!(
-        text("Uint8Array.fromBase64('Z m9v\\t').toHex()"),
-        "666f6f"
-    );
+    assert_eq!(text("Uint8Array.fromBase64('Z m9v\\t').toHex()"), "666f6f");
 }
 
 #[test]
@@ -85,14 +76,8 @@ fn base64_tail_modes_and_strict_extra_bits() {
         thrown_name("Uint8Array.fromBase64('Zh==',{lastChunkHandling:'strict'})"),
         "SyntaxError"
     );
-    assert_eq!(
-        thrown_name("Uint8Array.fromBase64('Z')"),
-        "SyntaxError"
-    );
-    assert_eq!(
-        thrown_name("Uint8Array.fromBase64('Zg=')"),
-        "SyntaxError"
-    );
+    assert_eq!(thrown_name("Uint8Array.fromBase64('Z')"), "SyntaxError");
+    assert_eq!(thrown_name("Uint8Array.fromBase64('Zg=')"), "SyntaxError");
     assert_eq!(
         thrown_name("Uint8Array.fromBase64('Zg==!',{lastChunkHandling:'loose'})"),
         "SyntaxError"
@@ -173,10 +158,7 @@ fn options_order_and_detachment_revalidation() {
         thrown_name("Uint8Array.fromBase64('Zg==',{alphabet:'other'})"),
         "TypeError"
     );
-    assert_eq!(
-        thrown_name("new Uint8ClampedArray(1).toHex()"),
-        "TypeError"
-    );
+    assert_eq!(thrown_name("new Uint8ClampedArray(1).toHex()"), "TypeError");
     assert_eq!(
         thrown_name(
             "const b=new ArrayBuffer(2,{maxByteLength:2});const a=new Uint8Array(b);\

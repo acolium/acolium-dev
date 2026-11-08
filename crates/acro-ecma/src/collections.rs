@@ -899,7 +899,9 @@ pub(crate) fn set_operation(
         }
         SetOperation::IsDisjointFrom => {
             if own_size <= record.size {
-                return Ok(Value::bool(live_set_has_results(vm, store, &record, false)?));
+                return Ok(Value::bool(live_set_has_results(
+                    vm, store, &record, false,
+                )?));
             } else {
                 let (iterator, next) = record_keys(vm, &record)?;
                 while let Some(key) = crate::iterator_helpers::step_value(vm, iterator, next)? {
