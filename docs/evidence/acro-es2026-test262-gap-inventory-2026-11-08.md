@@ -2,6 +2,27 @@
 
 This is a **baseline gap inventory**, not an ES2026 conformance certificate. Browser integration is excluded. The baseline is from the user-provided `Archive.zip`, pinned Test262 revision `d53ebc8b1931d9f1541e43d59650776e4b766248`, against PR branch head `b6bbfc5a12612f0baaa314a332d157825d553938`. The follow-up source commits listed below **have not been benchmarked or rerun against Test262**; do not subtract expected improvements from these measured counts.
 
+## User-verified post-fix evidence — commit `b027dee` (2026-11-08)
+
+The attached `Archive(1).zip` and shell transcript are pinned to PR branch `b027dee85be2bef417cc1b829bf550027d7c8ae8`. Formatting, all-target compilation/tests, Clippy with warnings denied, and the local `--no-test262` gate were green. The corrected TypedArray locale/resize suite passed 6/6.
+
+| Measured item | Pre-fix baseline | Verified after `b027dee` | Delta |
+| --- | ---: | ---: | ---: |
+| Test262 pass | 26,805 | 26,857 | +52 |
+| Test262 fail | 2,874 | 2,822 | -52 |
+| Test262 skip | 817 | 817 | 0 |
+| Test262 missing subset directories | 0 | 0 | 0 |
+| TypedArray prototype failures | 185 | 140 | -45 |
+| TypedArray prototype parity failures | 55 | 10 | -45 |
+
+All 52 changes in the two ledgers were fail-to-pass, with **zero regressions**: Map IteratorClose (1), TypedArray.from (6), and TypedArray.prototype (45). The 433 failures mentioning `$262` are unchanged; they are harness evidence, not grounds for silent suppression.
+
+The fresh-runtime A39 differential report passed all 183/183 correctness comparisons (170 differential and 13 workloads). Recomputed geometric means from its displayed *QJS/Acro* row ratios are **0.807× for 170 fresh-runtime differential cases** and **1.069× for the 13 workload cases**. Ratios include rounding to two decimals in HTML, so these aggregates are approximations. Managed heap statistics are not equivalent to peak RSS; A39 does not establish complete replacement readiness.
+
+A subsequent unverified source change targets the two `DataView/custom-proto-access-resizes-buffer-invalid-*` failures by observing `newTarget.prototype`, revalidating bounds after the getter, and rooting allocations during construction. These **are not counted as passes** until a new user-run ledger confirms them.
+
+---
+
 ## Exact baseline
 
 | Metric | Count | Meaning |

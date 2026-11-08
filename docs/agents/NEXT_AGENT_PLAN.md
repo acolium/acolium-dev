@@ -1,3 +1,20 @@
+## PR #19 verified +52 Test262 improvements and DataView constructor follow-up — 2026-11-08 (latest)
+
+**Received and verified evidence:** user-run `Archive(1).zip` and transcript at `b027dee`: all Rust source gates, formatting, 6/6 TypedArray resize locale, full all-target tests and Clippy passed. Test262 now **26,857 pass, 2,822 fail, 817 skip** (same 30,496 cases); exactly 52 former failures passed and no new failures. New A39 HTML reports 183/183 correctness pass; approximate per-suite ratios: 170 differential fresh-runtime `0.807×`, 13 workload `1.069×` (QJS/Acro). Performance/peak-RSS/replacement readiness still not certified.
+
+**Root-cause-confirmed next fix:** `DataView` constructor omitted observable `newTarget.prototype` access, so two pinned Test262 tests that resize the buffer in that getter did not throw expected RangeErrors. Fix reads prototype, uses it for the resulting view, revalidates offset/byteLength after potential shrink/detach, and maintains GC-traced temporary roots for buffer/prototype/result during native allocations. Added `data_view_newtarget` integration tests and gate routing; Rust confirmation pending user rerun. Browser integration stays excluded. Do not weaken the strict Test262 gate.
+
+Run:
+```bash
+git pull --ff-only
+cargo test -p acro-ecma --test data_view_newtarget
+bash scripts/acro-ecma-es2026.sh --no-test262
+bash scripts/acro-ecma-es2026.sh --test262 target/test262
+bash scripts/acro-ecma-es2026.sh --no-test262 --with-benchmark
+```
+
+---
+
 ## PR #19 TypedArray resize regression correction — 2026-11-08 (latest)
 
 **User-run result:** Four of five tests in `typed_array_resize_locale` passed; `index_of_and_last_index_of_skip_absent_typed_array_indices` returned `false` because its assertion incorrectly expected `array.includes(undefined)` to be `true` **after** a length-tracking TypedArray's resizable buffer was reduced to zero. ECMA-262 2026 §23.2.3.16 explicitly returns `false` when current `len` is zero. This is a **test expectation defect**, not evidence that `indexOf`/`lastIndexOf` was wrong.

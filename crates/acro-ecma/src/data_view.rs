@@ -79,44 +79,97 @@ pub(crate) fn construct(vm: &mut Vm, args: &[Value], construct: bool) -> VmResul
             ));
         }
     };
-    let offset = to_index(
-        vm,
-        arg(args, 1),
-        "Start offset is outside the bounds of the buffer",
-    )?;
-    if buffer_detached(vm, buffer)? {
-        return Err(vm.throw_error(ErrorKind::Type, "DataView buffer is detached"));
-    }
-    let current = buffer_len(vm, buffer)?;
-    if offset > current {
-        return Err(vm.throw_error(
-            ErrorKind::Range,
+    // Coercion of offset/length and access to newTarget.prototype can all
+    // execute JS and compact the heap. Root the buffer, then the resolved
+    // prototype and fresh view, for the entire constructor operation.
+    let base = vm.native_roots.len();
+    vm.native_roots
+        .try_reserve(3)
+        .map_err(|_| crate::vm::Exn::OutOfMemory)?;
+    vm.native_roots.push(Value::object(buffer));
+    let result = (|| -> VmResult<Value> {
+        let offset = to_index(
+            vm,
+            arg(args, 1),
             "Start offset is outside the bounds of the buffer",
-        ));
-    }
-    let resizable = buffer_max_length(vm, buffer)?.is_some();
-    let length_arg = arg(args, 2);
-    let length = if length_arg.is_undefined() {
-        if resizable {
-            Value::UNDEFINED
+        )?;
+        let buffer = vm.native_roots[base].as_object().unwrap();
+        if buffer_detached(vm, buffer)? {
+            return Err(vm.throw_error(ErrorKind::Type, "DataView buffer is detached"));
+        }
+        let current = buffer_len(vm, buffer)?;
+        if offset > current {
+            return Err(vm.throw_error(
+                ErrorKind::Range,
+                "Start offset is outside the bounds of the buffer",
+            ));
+        }
+        let resizable = buffer_max_length(vm, buffer)?.is_some();
+        let length_arg = arg(args, 2);
+        let length = if length_arg.is_undefined() {
+            if resizable {
+                Value::UNDEFINED
+            } else {
+                Value::number((current - offset) as f64)
+            }
         } else {
-            Value::number((current - offset) as f64)
+            let length = to_index(vm, length_arg, "Invalid DataView length")?;
+            // The buffer may have resized during byteLength coercion.
+            let buffer = vm.native_roots[base].as_object().unwrap();
+            if buffer_detached(vm, buffer)? {
+                return Err(vm.throw_error(ErrorKind::Type, "DataView buffer is detached"));
+            }
+            let current = buffer_len(vm, buffer)?;
+            if offset > current || length > current - offset {
+                return Err(vm.throw_error(ErrorKind::Range, "Invalid DataView length"));
+            }
+            Value::number(length as f64)
+        };
+
+        // GetPrototypeFromConstructor(newTarget, %DataView.prototype%) is
+        // observable. Its getter can shrink/detach the buffer *after* the
+        // initial offset and length checks.
+        let new_target = vm.native_new_target;
+        let candidate = vm.get_named_uncached(new_target, names::PROTOTYPE)?;
+        let prototype = candidate
+            .as_object()
+            .map(Value::object)
+            .unwrap_or(Value::object(vm.realm.data_view_proto));
+        vm.native_roots.push(prototype);
+
+        let buffer = vm.native_roots[base].as_object().unwrap();
+        if buffer_detached(vm, buffer)? {
+            return Err(vm.throw_error(ErrorKind::Type, "DataView buffer is detached"));
         }
-    } else {
-        let length = to_index(vm, length_arg, "Invalid DataView length")?;
-        if offset + length > current {
-            return Err(vm.throw_error(ErrorKind::Range, "Invalid DataView length"));
+        let current = buffer_len(vm, buffer)?;
+        if offset > current {
+            return Err(vm.throw_error(
+                ErrorKind::Range,
+                "Start offset is outside the bounds of the buffer",
+            ));
         }
-        Value::number(length as f64)
-    };
-    let proto = Value::object(vm.realm.data_view_proto);
-    let view = vm.heap.alloc_object(proto, Kind::Ordinary)?;
-    vm.heap
-        .add_property_with(view, VIEW_BUFFER, Value::object(buffer), 0)?;
-    vm.heap
-        .add_property_with(view, VIEW_OFFSET, Value::number(offset as f64), 0)?;
-    vm.heap.add_property_with(view, VIEW_LENGTH, length, 0)?;
-    Ok(Value::object(view))
+        if let Some(fixed) = length.as_number() {
+            if fixed as usize > current - offset {
+                return Err(vm.throw_error(ErrorKind::Range, "Invalid DataView length"));
+            }
+        }
+
+        let prototype = vm.native_roots[base + 1];
+        let view = vm.heap.alloc_object(prototype, Kind::Ordinary)?;
+        vm.native_roots.push(Value::object(view));
+
+        let view = vm.native_roots[base + 2].as_object().unwrap();
+        let buffer = vm.native_roots[base];
+        vm.heap.add_property_with(view, VIEW_BUFFER, buffer, 0)?;
+        let view = vm.native_roots[base + 2].as_object().unwrap();
+        vm.heap
+            .add_property_with(view, VIEW_OFFSET, Value::number(offset as f64), 0)?;
+        let view = vm.native_roots[base + 2].as_object().unwrap();
+        vm.heap.add_property_with(view, VIEW_LENGTH, length, 0)?;
+        Ok(vm.native_roots[base + 2])
+    })();
+    vm.native_roots.truncate(base);
+    result
 }
 
 /// DataView.prototype.buffer.
