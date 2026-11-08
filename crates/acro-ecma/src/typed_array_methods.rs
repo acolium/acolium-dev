@@ -175,9 +175,7 @@ pub(crate) fn copy_within(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<
         // element. CopyWithin deletes the target in that case, which is a
         // no-op for integer-indexed typed-array properties.
         if source < current_length && target < current_length {
-            let value = view.get(vm, source)?;
-            let converted = convert(vm, view.element, value)?;
-            view.store(vm, target, &converted)?;
+            view.copy_element(vm, source, target)?;
         }
     }
     Ok(Value::object(view.object))
