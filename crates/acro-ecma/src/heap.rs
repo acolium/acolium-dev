@@ -4151,7 +4151,10 @@ mod lexical_clone_capacity_tests {
             .expect("captured object survives")
             .as_object()
             .expect("object value");
-        assert!(matches!(heap.object(held).expect("reachable").kind, Kind::Ordinary));
+        assert!(matches!(
+            heap.object(held).expect("reachable").kind,
+            Kind::Ordinary
+        ));
         assert_eq!(heap.env_get(clone, 0), Ok(Value::object(held)));
         heap.env_set(original, 0, Value::number(3.0))
             .expect("independent post-GC write");
