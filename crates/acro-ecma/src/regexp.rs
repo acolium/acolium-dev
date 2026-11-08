@@ -2310,11 +2310,12 @@ impl Matcher<'_> {
                 if count >= max || !self.charge_work(charge) {
                     return false;
                 }
-                end = match if self.backward {
+                let after = if self.backward {
                     self.match_char_run(nodes.iter().rev(), end)
                 } else {
                     self.match_char_run(nodes.iter(), end)
-                } {
+                };
+                end = match after {
                     Some(after) => after,
                     None => return false,
                 };
