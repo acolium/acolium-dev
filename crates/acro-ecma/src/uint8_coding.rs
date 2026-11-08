@@ -6,7 +6,7 @@
 //! observable option getters. No host codec, external crate, or unsafe code.
 
 use crate::builtins::arg;
-use crate::heap::{ATTR_DEFAULT, Kind};
+use crate::heap::{ATTR_DEFAULT, Kind, MAX_STRING_UNITS};
 use crate::ops::Key;
 use crate::string::JsStr;
 use crate::typed_array::{Element, View, read_bytes};
@@ -156,9 +156,19 @@ fn unit(vm: &Vm, handle: StrRef, index: usize) -> VmResult<u16> {
         .ok_or(Exn::Internal("string index"))
 }
 
-fn push_byte(output: &mut Vec<u8>, byte: u8) -> VmResult<()> {
+fn push_byte(output: &mut Vec<u8>, byte: u8, budget: usize) -> VmResult<()> {
+    // A decoder's transient native vector must not bypass the configured
+    // managed-heap allocation ceiling. The remaining live heap is separately
+    // checked when the resulting typed array is allocated.
+    if output.len() >= budget {
+        return Err(Exn::OutOfMemory);
+    }
     if output.len() == output.capacity() {
-        output.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+        let capacity = output.capacity();
+        let next = capacity.saturating_mul(2).max(64).min(budget);
+        output
+            .try_reserve_exact(next - output.len())
+            .map_err(|_| Exn::OutOfMemory)?;
     }
     output.push(byte);
     Ok(())
@@ -174,6 +184,7 @@ fn decoded(bytes: Vec<u8>, read: usize, invalid: bool) -> Decoded {
 
 fn from_hex(vm: &mut Vm, input: StrRef, max: usize) -> VmResult<Decoded> {
     let length = vm.heap.string(input)?.len();
+    let native_budget = vm.heap.stats().limit_bytes;
     let mut bytes = Vec::new();
     if length % 2 != 0 {
         return Ok(decoded(bytes, 0, true));
@@ -188,25 +199,31 @@ fn from_hex(vm: &mut Vm, input: StrRef, max: usize) -> VmResult<Decoded> {
         let (Some(left), Some(right)) = (left, right) else {
             return Ok(decoded(bytes, read, true));
         };
-        push_byte(&mut bytes, (left << 4) | right)?;
+        push_byte(&mut bytes, (left << 4) | right, native_budget)?;
         read += 2;
     }
     vm.charge_native_work((read % 4096) as u64)?;
     Ok(decoded(bytes, read, false))
 }
 
-fn decode_chunk(bytes: &mut Vec<u8>, chunk: &[u8; 4], count: usize, strict: bool) -> VmResult<bool> {
+fn decode_chunk(
+    bytes: &mut Vec<u8>,
+    chunk: &[u8; 4],
+    count: usize,
+    strict: bool,
+    budget: usize,
+) -> VmResult<bool> {
     if strict
         && ((count == 2 && chunk[1] & 15 != 0) || (count == 3 && chunk[2] & 3 != 0))
     {
         return Ok(false);
     }
-    push_byte(bytes, (chunk[0] << 2) | (chunk[1] >> 4))?;
+    push_byte(bytes, (chunk[0] << 2) | (chunk[1] >> 4), budget)?;
     if count >= 3 {
-        push_byte(bytes, (chunk[1] << 4) | (chunk[2] >> 2))?;
+        push_byte(bytes, (chunk[1] << 4) | (chunk[2] >> 2), budget)?;
     }
     if count == 4 {
-        push_byte(bytes, (chunk[2] << 6) | chunk[3])?;
+        push_byte(bytes, (chunk[2] << 6) | chunk[3], budget)?;
     }
     Ok(true)
 }
@@ -228,6 +245,7 @@ fn from_base64(
     max: usize,
 ) -> VmResult<Decoded> {
     let length = vm.heap.string(input)?.len();
+    let native_budget = vm.heap.stats().limit_bytes;
     let mut bytes = Vec::new();
     if max == 0 {
         return Ok(decoded(bytes, 0, false));
@@ -247,7 +265,7 @@ fn from_base64(
                         if count == 1 {
                             return Ok(decoded(bytes, read, true));
                         }
-                        decode_chunk(&mut bytes, &chunk, count, false)?;
+                        decode_chunk(&mut bytes, &chunk, count, false, native_budget)?;
                     }
                 }
             }
@@ -275,7 +293,13 @@ fn from_base64(
             if index < length {
                 return Ok(decoded(bytes, read, true));
             }
-            if !decode_chunk(&mut bytes, &chunk, count, matches!(options.tail, Tail::Strict))? {
+            if !decode_chunk(
+                &mut bytes,
+                &chunk,
+                count,
+                matches!(options.tail, Tail::Strict),
+                native_budget,
+            )? {
                 return Ok(decoded(bytes, read, true));
             }
             return Ok(decoded(bytes, length, false));
@@ -290,7 +314,7 @@ fn from_base64(
         chunk[count] = digit;
         count += 1;
         if count == 4 {
-            decode_chunk(&mut bytes, &chunk, 4, false)?;
+            decode_chunk(&mut bytes, &chunk, 4, false, native_budget)?;
             count = 0;
             chunk = [0; 4];
             read = index;
@@ -407,6 +431,9 @@ pub(crate) fn to_hex(vm: &mut Vm, this: Value) -> VmResult<Value> {
     let view = uint8_view(vm, this, "Uint8Array.prototype.toHex")?;
     let length = view_length(vm, &view)?;
     let capacity = length.checked_mul(2).ok_or(Exn::OutOfMemory)?;
+    if capacity > MAX_STRING_UNITS || capacity > vm.heap.stats().limit_bytes {
+        return Err(Exn::OutOfMemory);
+    }
     let mut output = Vec::new();
     output.try_reserve_exact(capacity).map_err(|_| Exn::OutOfMemory)?;
     for index in 0..length {
@@ -430,6 +457,9 @@ pub(crate) fn to_base64(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Va
         .and_then(|count| count.checked_div(3))
         .and_then(|count| count.checked_mul(4))
         .ok_or(Exn::OutOfMemory)?;
+    if capacity > MAX_STRING_UNITS || capacity > vm.heap.stats().limit_bytes {
+        return Err(Exn::OutOfMemory);
+    }
     let mut output = Vec::new();
     output.try_reserve_exact(capacity).map_err(|_| Exn::OutOfMemory)?;
     let alphabet = if options.url { BASE64URL } else { BASE64 };
