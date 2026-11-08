@@ -8941,8 +8941,10 @@ fn dispatch_native(
                     "Function.prototype.bind called on non-function",
                 ));
             }
-            // A bound function inherits the prototype of its target.
-            let proto = vm.heap.object(target)?.proto;
+            // BoundFunctionCreate uses the target's observable [[GetPrototypeOf]].
+            // A callable Proxy stores its target separately; reading its
+            // private heap proto would skip the proxy trap (often yielding null).
+            let proto = vm.prototype_of_object(target)?;
             let data = new_array(vm)?;
             store_element(vm, data, 0, this)?;
             store_element(vm, data, 1, arg(args, 0))?;
