@@ -37,11 +37,23 @@ pub(crate) fn pattern_hash(source: &[u16], flags: &[u16]) -> u64 {
 const MAX_INDEX: f64 = 9_007_199_254_740_991.0;
 
 fn units_of(vm: &mut Vm, value: Value) -> VmResult<Vec<u16>> {
+    // A RegExp receives string primitives on its hot path. Read their
+    // flattened UTF-16 units directly: coerce_js_string would first clone
+    // the entire boxed string, only for us to allocate and copy it again.
+    // Flattening is still charged by Heap, and no borrowed string survives
+    // a subsequent VM allocation or user-observable coercion.
+    if let Some(handle) = value.as_string() {
+        let text = vm.heap.flat(handle)?;
+        return copy_units(text);
+    }
     let text = vm.coerce_js_string(value)?;
+    copy_units(&text)
+}
+
+fn copy_units(text: &JsStr) -> VmResult<Vec<u16>> {
     let mut units = Vec::new();
-    // `push_units_to` copies exactly `len` code units, including Latin-1
-    // widening. Reserve the entire input fallibly before copying an
-    // attacker-controlled, dynamically assembled pattern or flags string.
+    // Preserve a checked, fallible reservation for attacker-controlled input,
+    // including widening Latin-1 to UTF-16 code units.
     units
         .try_reserve_exact(text.len())
         .map_err(|_| Exn::OutOfMemory)?;
@@ -101,6 +113,18 @@ fn receiver_entry(vm: &mut Vm, this: Value, method: &str) -> VmResult<usize> {
             Err(vm.throw_error(ErrorKind::Type, &message))
         }
     }
+}
+
+/// Materialize another RegExp referencing an already compiled cache entry.
+/// Its own lastIndex is freshly initialized; the compiled program is immutable.
+fn instantiate(vm: &mut Vm, index: u32, proto: ObjRef) -> VmResult<ObjRef> {
+    let object = vm
+        .heap
+        .alloc_object(Value::object(proto), Kind::RegExp { index })?;
+    let last_index = vm.regexp_last_index_atom()?;
+    vm.heap
+        .add_property_with(object, last_index, Value::number(0.0), ATTR_WRITABLE)?;
+    Ok(object)
 }
 
 /// Creates a RegExp object from a pattern and flags, both given as values. Equal sources and
@@ -194,15 +218,7 @@ pub fn create(vm: &mut Vm, pattern: Value, flags: Value, proto: ObjRef) -> VmRes
             )
         }
     };
-    let initialized = (|| -> VmResult<ObjRef> {
-        let object = vm
-            .heap
-            .alloc_object(Value::object(proto), Kind::RegExp { index })?;
-        let last_index = vm.regexp_last_index_atom()?;
-        vm.heap
-            .add_property_with(object, last_index, Value::number(0.0), ATTR_WRITABLE)?;
-        Ok(object)
-    })();
+    let initialized = instantiate(vm, index, proto);
     let object = match initialized {
         Ok(object) => object,
         Err(error) => {
@@ -235,12 +251,18 @@ pub fn constructor(vm: &mut Vm, args: &[Value], proto: ObjRef, construct: bool) 
         }
     }
     if let Some(index) = entry_of(vm, pattern)? {
+        if flags.is_undefined() {
+            // Copying an existing RegExp with unchanged flags must not clone
+            // source/flags into temporary strings and rehash/recompile them.
+            // is_regexp above already performed the observable @@match Get.
+            if vm.regexp_entries.get(index).is_none() {
+                return Err(Exn::Internal("bad regexp entry"));
+            }
+            let index = u32::try_from(index).map_err(|_| Exn::Internal("bad regexp entry"))?;
+            return Ok(Value::object(instantiate(vm, index, proto)?));
+        }
         let source = clone_units(&vm.regexp_entries[index].source)?;
-        let flag_units = if flags.is_undefined() {
-            clone_units(&vm.regexp_entries[index].flags)?
-        } else {
-            units_of(vm, flags)?
-        };
+        let flag_units = units_of(vm, flags)?;
         let source = string_of(vm, &source)?;
         let flags = string_of(vm, &flag_units)?;
         return create(vm, source, flags, proto);
