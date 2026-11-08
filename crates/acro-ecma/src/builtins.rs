@@ -5720,7 +5720,17 @@ pub(crate) fn own_descriptor(
                 return Ok(Some(data_descriptor(value, ATTR_ENUMERABLE)));
             }
             match vm.index_atom(index, false)? {
-                Some(atom) => own_descriptor(vm, target, Key::Atom(atom)),
+                Some(atom) => {
+                    let mut desc = own_descriptor(vm, target, Key::Atom(atom))?;
+                    if let Some(ref mut data) = desc {
+                        if !data.is_accessor() {
+                            if let Some((env, slot)) = vm.heap.mapped_argument(&record, index)? {
+                                data.value = Some(vm.heap.env_get(env, slot)?);
+                            }
+                        }
+                    }
+                    Ok(desc)
+                }
                 None => Ok(None),
             }
         }
