@@ -1,5 +1,34 @@
 # Acro-ECMA performance architecture: adversarial source audit (2026-11-08)
 
+## A34 validation and targeted call/closure/bootstrap follow-up — 2026-11-08
+
+**Input and validation scope.** The user-provided macOS A34 transcript follows head `9fdfa0d8`, the previous A33 changes. It reports 179/179 selected parity cases and successful `cargo check -p acro-ecma --all-targets`, 104 library tests, 2 RegExp-cache tests, 6 weak-GC tests, 5 closure-retention tests, 13 parity-example tests, and successful `--release` example compilation. It also reports two **format-only** `cargo fmt --check` differences, both corrected in commits `b55c549b` (`heap.rs`) and `ed43e4d0` (`regexp.rs`). The six `test262.rs` dead-code warnings in `cargo check --all-targets` are not compiler errors and were not silenced. These macOS results precede the follow-up performance source commits described below.
+
+| A34 warm workload | Acro ms | QuickJS-NG ms | QJS/Acro | Interpretation |
+| --- | ---: | ---: | ---: | --- |
+| Recursive Fibonacci | 10.778 | 7.612 | 0.71× | Dispatch diagnostic 10.6819 ms dominates parse + compile (0.0256 ms) |
+| Retained closures | 36.354 | 28.242 | 0.78× | Remains slower; A33 was 0.875×, but separate runs cannot establish regression causality |
+| One-shot closures | 11.038 | 13.995 | 1.27× | Faster than oracle in A34; A33 was 1.073× |
+| Array push/sum | 19.970 | 21.052 | 1.05× | Near parity; guard must stay exact |
+| RegExp churn | 1.081 | 0.840 | 0.78× | Unique short `^rN# Acro-ECMA performance architecture: adversarial source audit (2026-11-08)
+ programs still slower |
+| Arithmetic | 80.193 | 79.102 | 0.99× | Remains near parity |
+| Property access | 41.116 | 52.456 | 1.28× | Preserve inline-cache results |
+| Constructors | 60.280 | 68.660 | 1.14× | Preserve current object initialization |
+| String building | 0.902 | 1.656 | 1.84× | Preserve current rope strategy |
+
+A34 phase measurements are Acro-only diagnostic runs, not measured QuickJS phases; A33 and A34 reflect different runs, and neither is a balanced before/after experiment for the code commits below. Reported memory categories are partial native buckets, **not** peak RSS.
+
+**Further bounded code work:**
+
+1. `fdf80f58` + `4b541128`: Introduced `Heap::alloc_closure_with_shape` for an already-verified two-descriptor layout, and used it in the ordinary repeated `Instr::Closure` path. One charged and fallible fresh object allocation is followed by the existing exact two-slot installer; a second object lookup / general-layout check is skipped. The first closure still bootstraps `length` then `name` through the existing full property system. Each closure retains independent length/name slots, prototype, code, and capture environment. Regression test covers the combined factory, descriptor values, later independent additions, GC forwarding and heap recount. An unreachable incomplete allocation on OOM has the same lifetime and cannot escape to JavaScript.
+2. `4b541128`: Reordered the interpreter safepoint's pure checks to return immediately when native callbacks inhibit GC, and to check allocation pressure before RegExp pressure. This preserves the heap allocation-flag consumption, interrupt ticks, RegExp growth threshold and all collection eligibility, with less repeated work on inhibited entries and heap-pressure collections.
+3. `01717f54`: Added a 64-entry, fixed-size, **per-realm** direct-mapped property-atom lookup cache for ASCII names in `Builder`. Every hit compares the complete byte sequence against the stored atom before reuse; colliding names cannot alias. Non-ASCII strings retain the original UTF-16-aware intern path. Only a successful interning operation populates a hint. No native allocation, new dependency, shared realm mutable objects or cross-realm handles are introduced. A focused test exercises colliding ASCII names and non-ASCII names. Existing descriptor order and shape internals are unchanged.
+
+**Verification and proof boundary.** Exact final source contents were read back from the connected GitHub repository and compared byte-for-byte with reviewed local files for `heap.rs`, `vm.rs`, `builtins.rs`; the reported RegExp formatting repair was also read back. This environment still has **no `cargo`, `rustc` or `rustfmt`**; the three new performance changes have not been compiled, formatter-checked, run through tests, fault injected, measured in balanced A/B runs or checked for peak RSS. They are source-level optimization candidates, **not established throughput improvements**. The old A34 successes must not be represented as post-change validation.
+
+**Architectural stop boundary.** Neither full dead-register-elision on call/return nor a wholesale prebuilt mutable realm image is safe to claim from static reasoning alone. Register initialization determines both reads of `undefined` and GC roots, and generic `this`/arguments/proxy paths must remain intact. Prebuilt mutable builtin objects would violate realm isolation; name/shape blueprints need charged fallible allocation, atom-ID remapping and exact descriptor order. The limited fast paths above preserve these invariants. Continue only after a fresh A35 compile, full regression run and balanced A/B profiles have isolated the next cost.
+
 ## A33 validation intake and bounded follow-up — 2026-11-08
 
 **Input:** User-provided `acro-a33.html` and macOS terminal transcript, from the
