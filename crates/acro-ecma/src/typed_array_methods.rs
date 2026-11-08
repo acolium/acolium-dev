@@ -318,7 +318,12 @@ pub(crate) fn map(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
 }
 
 fn view_of(vm: &mut Vm, object: ObjRef) -> VmResult<View> {
-    view(vm, object)?.ok_or(Exn::Internal("typed array species"))
+    view(vm, object)?.ok_or_else(|| {
+        vm.throw_error(
+            ErrorKind::Type,
+            "TypedArray constructor or species must return a typed array",
+        )
+    })
 }
 
 /// `filter`: a species-created array of the elements the callback keeps.
