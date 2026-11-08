@@ -386,6 +386,12 @@ pub(crate) enum Native {
     TypedArrayToStringTag,
     Int8ArrayCtor,
     Uint8ArrayCtor,
+    Uint8ArrayFromBase64,
+    Uint8ArrayFromHex,
+    Uint8ArrayToBase64,
+    Uint8ArrayToHex,
+    Uint8ArraySetFromBase64,
+    Uint8ArraySetFromHex,
     Uint8ClampedArrayCtor,
     Int16ArrayCtor,
     Uint16ArrayCtor,
@@ -558,7 +564,7 @@ pub(crate) enum Native {
     AsyncDisposeRejected,
 }
 
-const ALL: [Native; 543] = [
+const ALL: [Native; 549] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -932,6 +938,12 @@ const ALL: [Native; 543] = [
     Native::TypedArrayToStringTag,
     Native::Int8ArrayCtor,
     Native::Uint8ArrayCtor,
+    Native::Uint8ArrayFromBase64,
+    Native::Uint8ArrayFromHex,
+    Native::Uint8ArrayToBase64,
+    Native::Uint8ArrayToHex,
+    Native::Uint8ArraySetFromBase64,
+    Native::Uint8ArraySetFromHex,
     Native::Uint8ClampedArrayCtor,
     Native::Int16ArrayCtor,
     Native::Uint16ArrayCtor,
@@ -1198,6 +1210,8 @@ pub(crate) fn native_length(native: Native) -> u8 {
         Native::ArrayBufferCtor => 1,
         Native::TypedArrayEntries
         | Native::TypedArrayKeys
+        | Native::Uint8ArrayToBase64
+        | Native::Uint8ArrayToHex
         | Native::TypedArrayReverse
         | Native::TypedArrayToLocaleString
         | Native::TypedArrayToReversed
@@ -1206,6 +1220,10 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::ArrayBufferTransfer
         | Native::ArrayBufferTransferToFixedLength => 0,
         Native::TypedArrayAt
+        | Native::Uint8ArrayFromBase64
+        | Native::Uint8ArrayFromHex
+        | Native::Uint8ArraySetFromBase64
+        | Native::Uint8ArraySetFromHex
         | Native::TypedArrayEvery
         | Native::TypedArrayFill
         | Native::TypedArrayFilter
@@ -3175,6 +3193,14 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         let size = Value::number(element.size() as f64);
         b.heap.add_property_with(ctor, bytes_name, size, 0)?;
         b.heap.add_property_with(proto, bytes_name, size, 0)?;
+        if element == crate::typed_array::Element::Uint8 {
+            b.method(ctor, "fromBase64", Native::Uint8ArrayFromBase64)?;
+            b.method(ctor, "fromHex", Native::Uint8ArrayFromHex)?;
+            b.method(proto, "toBase64", Native::Uint8ArrayToBase64)?;
+            b.method(proto, "toHex", Native::Uint8ArrayToHex)?;
+            b.method(proto, "setFromBase64", Native::Uint8ArraySetFromBase64)?;
+            b.method(proto, "setFromHex", Native::Uint8ArraySetFromHex)?;
+        }
         typed_protos[usize::from(element.index())] = proto;
         typed_ctors[usize::from(element.index())] = ctor;
     }
@@ -8050,6 +8076,12 @@ fn dispatch_native(
             construct,
             crate::typed_array::Element::Uint8,
         ),
+        Native::Uint8ArrayFromBase64 => crate::uint8_coding::from_base64_method(vm, args),
+        Native::Uint8ArrayFromHex => crate::uint8_coding::from_hex_method(vm, args),
+        Native::Uint8ArrayToBase64 => crate::uint8_coding::to_base64(vm, this, args),
+        Native::Uint8ArrayToHex => crate::uint8_coding::to_hex(vm, this),
+        Native::Uint8ArraySetFromBase64 => crate::uint8_coding::set_from_base64(vm, this, args),
+        Native::Uint8ArraySetFromHex => crate::uint8_coding::set_from_hex(vm, this, args),
         Native::Uint8ClampedArrayCtor => crate::typed_array_builtins::typed_array_constructor(
             vm,
             args,

@@ -133,7 +133,7 @@ pub(crate) fn typed_array_constructor(
 }
 
 /// A typed array of `length` zero elements, over a new buffer.
-fn allocate_typed(vm: &mut Vm, element: Element, length: usize, proto: ObjRef) -> VmResult<Value> {
+pub(crate) fn allocate_typed(vm: &mut Vm, element: Element, length: usize, proto: ObjRef) -> VmResult<Value> {
     let bytes = length
         .checked_mul(element.size())
         .ok_or_else(|| vm.throw_error(ErrorKind::Range, "Invalid typed array length"))?;
