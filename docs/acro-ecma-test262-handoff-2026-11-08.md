@@ -16,9 +16,12 @@
 | `Error.prototype.stack` | Add accessor descriptors with standardized function names/lengths; check the non-inheritable ErrorData slot and implement proxy-observable setter semantics with strict TypeError failures. The current getter returns a minimal implementation-defined string, not a full captured frame trace. | `error_stack_accessor` |
 | Error constructors with custom `newTarget` | Resolve `newTarget.prototype` before message/cause coercion and GC-root the chosen prototype and new Error instance. | `error_stack_accessor` |
 | Arguments objects | Add an own `Symbol.iterator` property on mapped and unmapped arguments objects, retaining the primordial Array `values` method as a GC-rooted realm intrinsic. | `arguments_iterator` |
+| Leading-zero BigInt early errors | Reject legacy decimal spellings such as `08n`, `09n` and `012348n` at tokenization, while preserving valid modern BigInt and sloppy legacy Number forms. | `numeric_bigint_early_error` |
+| Mapped arguments descriptors | Preserve the argument-to-parameter map after non-configurable/non-enumerable redefinitions; route named-index reads and descriptors through live parameter bindings; update the binding on successful value definitions; disconnect only on successful accessor/nonwritable definitions and deletes. | `mapped_arguments_descriptors` |
+| Custom TypedArray.from/of constructor result | Reject objects returned by invalid user constructors with JavaScript `TypeError`, rather than leaking an internal engine error. Maintain the short-result check. | `typed_array_custom_constructor` |
 | Gate and diagnostics | Register all new regression suites in the ES2026 gate; add a Test262 progress runner with pinned revision checks, comparable scoped counts, and baseline regression detection. | `scripts/acro-ecma-es2026.sh`, `scripts/acro-ecma-test262-progress.sh` |
 
-The source changes are intended to preserve native-memory limits: no full-array temporary buffer is used for `copyWithin`; other changes are constant-time validations and exotic-property dispatch.
+The source changes are intended to preserve native-memory limits: no full-array temporary buffer is used for `copyWithin`; other changes are constant-time validations, exotic-property dispatch, and indexed-arguments metadata changes. The mapped-arguments fix may turn a dense element into a named property, incurring one property slot for that index, but does not allocate proportional to the argument array.
 
 ## Local compilation and focused tests
 
@@ -36,6 +39,9 @@ cargo test -p acro-ecma --test typed_array_receiver_set
 cargo test -p acro-ecma --test typed_array_constructor_resizable
 cargo test -p acro-ecma --test error_stack_accessor
 cargo test -p acro-ecma --test arguments_iterator
+cargo test -p acro-ecma --test numeric_bigint_early_error
+cargo test -p acro-ecma --test mapped_arguments_descriptors
+cargo test -p acro-ecma --test typed_array_custom_constructor
 cargo test -p acro-ecma --test typed_array_resize_locale
 cargo test -p acro-ecma --test uint8_coding
 
@@ -108,4 +114,4 @@ The largest overlapping baseline failure clusters were:
 | Explicit resource management `using`/`await using` | 110 | Edition scope and full lifecycle still need separate specification checks. |
 | Immutable-buffer proposal tests | 28 | Do not attribute all such proposal failures to ES2026 readiness. |
 
-The targeted fixes above address demonstrable typed-array and test-harness root causes; they **do not close the remaining thousands of independent failures**. The next Test262 ledger, rather than a guessed pass count, is the source of truth.
+The targeted fixes above address several demonstrable Test262 root causes, including the 18-case mapped-arguments descriptor family and four leading-zero BigInt cases. The 72 async-generator delegation failures recording `TypeError: value is not iterable` also exercise `[...arguments]`, so they may already be resolved by the separate `arguments[Symbol.iterator]` correction; this remains an inference until the next ledger. These commits **do not establish closure of the remaining thousands of independent failures**. An unverified patch is not counted as a passing test. The next Test262 ledger, rather than a guessed pass count, is the source of truth.
