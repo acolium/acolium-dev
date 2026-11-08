@@ -981,7 +981,10 @@ impl Vm {
             return None;
         }
         let entry = *self.feedback.get(code)?.get(usize::from(ic))?;
-        if entry.shape != record.shape {
+        if entry.shape != record.shape
+            && !(entry.holder == NO_OBJECT
+                && self.heap.extends_cached_shape(record.shape, entry.shape))
+        {
             return None;
         }
         match entry.holder {
