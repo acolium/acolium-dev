@@ -192,6 +192,12 @@ enum Node {
     Char(u32),
     /// Compact non-/i, non-/m anchored literal program.
     AnchoredAscii(Vec<u8>),
+    /// Eight or fewer ASCII units fit in the Node itself, avoiding a native
+    /// allocation for the common short, unique anchored pattern.
+    AnchoredShort {
+        bytes: [u8; 8],
+        len: u8,
+    },
     Set(Set),
     Any,
     LineStart,
@@ -272,6 +278,10 @@ impl Compiled {
         // names, captures, class sets or nested buffers. Keep native memory
         // bookkeeping O(1) for the regexp_churn benchmark hot path.
         if self.fast_anchored_ascii {
+            if matches!(&self.root, Node::AnchoredShort { .. }) {
+                debug_assert!(self.names.is_empty());
+                return Some(total);
+            }
             if let Node::AnchoredAscii(literal) = &self.root {
                 debug_assert!(self.names.is_empty());
                 add_allocated::<u8>(&mut total, literal.capacity())?;
@@ -300,6 +310,7 @@ impl Compiled {
         while let Some(item) = pending.pop() {
             match item {
                 Visit::Node(node) => match node {
+                    Node::AnchoredShort { .. } => {}
                     Node::AnchoredAscii(literal) => {
                         add_allocated::<u8>(&mut total, literal.capacity())?;
                     }
@@ -408,6 +419,23 @@ pub fn compile(pattern: &[u16], flags: Flags) -> Result<Compiled, String> {
     // A short anchored literal needs no per-character AST nodes; case-folding
     // or multiline flags keep the existing generic fallback.
     if !flags.ignore_case && !flags.multiline && anchored_ascii_eligible(pattern) {
+        let size = pattern.len() - 2;
+        if size <= 8 {
+            let mut bytes = [0; 8];
+            for (dest, &unit) in bytes.iter_mut().zip(&pattern[1..pattern.len() - 1]) {
+                *dest = unit as u8;
+            }
+            return Ok(Compiled {
+                root: Node::AnchoredShort {
+                    bytes,
+                    len: size as u8,
+                },
+                group_count: 0,
+                names: Vec::new(),
+                flags,
+                fast_anchored_ascii: true,
+            });
+        }
         let mut literal = Vec::new();
         // On scratch-allocation refusal keep the prior compiler path rather
         // than converting an allocation failure into a JavaScript SyntaxError.
@@ -1861,6 +1889,17 @@ impl Matcher<'_> {
             Node::Empty => next(self, pos),
             // Normally matched directly by Compiled::exec, retain a safe
             // exhaustive Node interpreter fallback.
+            Node::AnchoredShort { bytes, len } => {
+                let literal = &bytes[..usize::from(*len)];
+                pos == 0
+                    && self.input.len() == literal.len()
+                    && self
+                        .input
+                        .iter()
+                        .zip(literal)
+                        .all(|(&unit, &byte)| unit == u16::from(byte))
+                    && next(self, self.input.len())
+            }
             Node::AnchoredAscii(literal) => {
                 pos == 0
                     && self.input.len() == literal.len()
@@ -2302,6 +2341,19 @@ impl Compiled {
         check: &mut dyn FnMut(u64) -> bool,
     ) -> Result<Option<Captures>, TooComplex> {
         if self.fast_anchored_ascii {
+            if let Node::AnchoredShort { bytes, len } = &self.root {
+                let literal = &bytes[..usize::from(*len)];
+                let exact = start == 0
+                    && input.len() == literal.len()
+                    && input
+                        .iter()
+                        .zip(literal)
+                        .all(|(&unit, &byte)| unit == u16::from(byte));
+                if !check(literal.len() as u64 + 1) {
+                    return Err(TooComplex);
+                }
+                return Ok(exact.then(|| vec![Some((0, input.len()))]));
+            }
             if let Node::AnchoredAscii(literal) = &self.root {
                 let exact = start == 0
                     && input.len() == literal.len()
@@ -2544,8 +2596,11 @@ mod anchored_ascii_fast_path_tests {
         let compiled = compile(&pattern, Flags::default()).expect("literal");
         assert!(matches!(
             compiled.root,
-            Node::AnchoredAscii(ref bytes) if bytes.as_slice() == b"r123"
+            Node::AnchoredShort { ref bytes, len: 4 } if &bytes[..4] == b"r123"
         ));
+        let long = compile(&"^123456789$".encode_utf16().collect::<Vec<_>>(), Flags::default())
+            .expect("longer literal");
+        assert!(matches!(long.root, Node::AnchoredAscii(ref bytes) if bytes.len() == 9));
         let casefold = compile(
             &pattern,
             Flags {
