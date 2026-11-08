@@ -9,7 +9,7 @@
 | Root cause | Implementation | Focused tests |
 | --- | --- | --- |
 | `DataView` custom `newTarget.prototype` | Corrected an invalid test assumption: an unrelated custom prototype cannot inherit `DataView.prototype.byteLength`; invoke its intrinsic accessor explicitly to inspect the valid internal slot. | `data_view_newtarget` |
-| `TypedArray.prototype.copyWithin` | Revalidate after coercion. For length-tracking arrays, skip source indices absent following a shrink and copy in overlap-safe order. The copy no longer allocates a snapshot of the entire source typed array (O(1) temporary array storage). | `typed_array_resize_coercion` |
+| `TypedArray.prototype.copyWithin` | Revalidate after coercion. For length-tracking arrays, skip source indices absent following a shrink and copy in overlap-safe order. The copy uses raw bytes (preserving Float16/32/64 NaN payload bits), never boxes BigInts per element and no longer allocates a snapshot of the entire typed array (O(1) temporary storage). | `typed_array_resize_coercion` |
 | `TypedArray.prototype.fill` | Revalidate fixed-length views after value/start/end coercion; bound stores by the current length of a length-tracking view. | `typed_array_resize_coercion` |
 | Integer-indexed `[[Set]]` | Dispatch canonical numeric keys before ordinary setters, respecting the distinct cases of identical vs alternate receiver, valid vs invalid index, ToNumber/ToBigInt conversion, and successful no-op writes to invalid indices. | `typed_array_receiver_set` |
 | `new TypedArray(sourceTypedArray)` | Throw `TypeError` for a detached or out-of-bounds source instead of treating it as zero length. Valid length-tracking arrays of current length zero continue to work. | `typed_array_constructor_resizable` |
