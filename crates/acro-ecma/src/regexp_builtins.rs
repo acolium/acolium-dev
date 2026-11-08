@@ -140,6 +140,18 @@ pub fn create(vm: &mut Vm, pattern: Value, flags: Value, proto: ObjRef) -> VmRes
     } else {
         units_of(vm, flags)?
     };
+    create_units(vm, source, flag_units, proto)
+}
+
+/// Once source and flags have been converted to UTF-16, keep them in native
+/// buffers through compilation. RegExp-from-RegExp with explicit flags can
+/// reuse this path without allocating two temporary heap strings.
+fn create_units(
+    vm: &mut Vm,
+    source: Vec<u16>,
+    flag_units: Vec<u16>,
+    proto: ObjRef,
+) -> VmResult<Value> {
     let Some(parsed) = Flags::parse(&flag_units) else {
         let message = format!(
             "Invalid flags supplied to RegExp constructor '{}'",
@@ -263,9 +275,7 @@ pub fn constructor(vm: &mut Vm, args: &[Value], proto: ObjRef, construct: bool) 
         }
         let source = clone_units(&vm.regexp_entries[index].source)?;
         let flag_units = units_of(vm, flags)?;
-        let source = string_of(vm, &source)?;
-        let flags = string_of(vm, &flag_units)?;
-        return create(vm, source, flags, proto);
+        return create_units(vm, source, flag_units, proto);
     }
     if pattern_is_regexp {
         // A RegExp-like object supplies its `source`, and its `flags` when none are passed.
