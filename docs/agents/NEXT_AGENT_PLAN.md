@@ -1,3 +1,38 @@
+## PR #19 ES2026 implementation and local validation handover — 2026-11-08 (current)
+
+**Branch:** `acro-ecma/engine-2026-11` (unchanged; no branch switch or hosted CI). **Scope:** language/runtime/standard library; browser integration explicitly excluded. **Status: implementation partial, NOT production/ES2026 ready and NOT Rust-verified.** The user's final benchmark is pending. This environment has no `rustc`, `cargo` or `rustfmt`; no Rust test, Clippy, Test262, OOM or A39 performance evidence was produced here. The newly added shell gate passed `bash -n` only. GitHub read-back confirmed exact source content after writes. Node cross-check of the Float16 rounding algorithm exercised 99,952 test inputs and matched its DataView implementation, but is not a substitute for compiled engine tests.
+
+### Completed focused commits on the existing PR
+
+- `73eaadf`: repair numeric-key `Reflect.get` explicit receiver forwarding; add regression.
+- `b17c729`: repair Set membership operations under live mutation; no full snapshot; add regressions.
+- `80a99fb`: implement six ES2026 Uint8Array Base64/hex conversion methods, option order, strict/loose/stop tails, partial writes, native work charging, and `tests/uint8_coding.rs`.
+- `7affcfd`: implement Float16Array, IEEE-754 binary16 conversion, DataView getFloat16/setFloat16, non-atomic classification, and `tests/float16.rs`.
+- `8c6006b`: add `scripts/acro-ecma-es2026.sh`, refusing wrong branches and providing source/targeted/full tests, Clippy, pinned Test262 ledger with fail-on-skip and fail-on-nonpass, optional A39 benchmark, provenance.
+- `cb678c9`: bound temporary Base64/hex buffers and output string allocation to heap ceiling; avoid native Vec overgrowth past budget.
+
+### Run on the exact existing branch
+
+1. `bash scripts/acro-ecma-es2026.sh --no-test262` — formatting, compilation, targeted regression tests, full Rust target tests, Clippy; **expected first step** for catching source-only errors.
+2. `bash scripts/acro-ecma-es2026.sh --test262 target/test262` — runs selected suites, produces `target/acro-es2026-gate/test262-ledger.tsv`, fails if any case fails or is skipped. The checkout must be at `d53ebc8b1931d9f1541e43d59650776e4b766248`; `test/language` is intentionally included.
+3. `bash scripts/acro-ecma-es2026.sh --full-test262 --test262 target/test262` — all language and built-in cases. This will remain red until the module and agent harness support and remaining semantic gaps are complete.
+4. `bash scripts/acro-ecma-es2026.sh --no-test262 --with-benchmark` — A39 report even if the current conformance gate remains red; this is the user-run final benchmark.
+
+**No source gate has been run successfully in this environment**; do not interpret code presence as test success or production certification. In particular, source-level changes must be adjusted if the user's first `cargo fmt`/`cargo check` reports errors.
+
+### Remaining P0/P1 gaps (must not be marked complete)
+
+- Full native ECMAScript module graph, import/export/link/evaluate/live bindings, dynamic import, top-level await, import attributes and JSON modules, and module Test262 harness.
+- Direct eval caller-scope binding; language grammar/early errors/private-class edge cases; Function source-text preservation/constructor parsing; Annex B semantics.
+- Atomics.waitAsync and shared-memory agent wait/notify queues and the Test262 `$262.agent` host.
+- RegExp `v` Unicode string properties; backtracking complexity/correctness; unresolved RegExp and TypedArray parity.
+- Exact memory budgets and failure-safe cleanup for compilation/GC scratch, Promise jobs, weak refs, atom/shape lifetime, and native stack; full fuzz/GC fault injection.
+- Full current-head Test262 and differential measurements, no unexplained skips, and the stipulated 1.3x geomean, >=1.0x per-case QuickJS-NG throughput, heap and RSS measurements.
+
+**Next execution rule:** remain on the PR branch, first run the source gate and correct any failures; then measure current-head Test262 and benchmark. Do not merge or assert full ES2026 readiness while these blockers remain.
+
+---
+
 ## PR #19 ES2026 readiness corrections and verification blocker — 2026-11-08 (latest)
 
 **Target:** Implement the attached ECMAScript 2026 gap-closure program on the existing PR #19 branch `acro-ecma/engine-2026-11`, excluding browser integration, while preserving correctness, robustness, memory limits and throughput. No new branch, PR, hosted CI or shipped-engine switch. **Outcome:** two bounded, source-reviewed correctness fixes; **the full readiness target is not complete or verified**. Do not label this work an ES2026 conformance handover.
