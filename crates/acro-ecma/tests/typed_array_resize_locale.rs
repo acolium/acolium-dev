@@ -78,13 +78,34 @@ fn join_renders_resized_out_of_bounds_items_as_empty_fields() {
 fn index_of_and_last_index_of_skip_absent_typed_array_indices() {
     truth(
         r#"
+        const firstBuffer = new ArrayBuffer(4, { maxByteLength: 4 });
+        const firstArray = new Uint8Array(firstBuffer);
+        const first = firstArray.indexOf(undefined, {
+            valueOf() { firstBuffer.resize(0); return 0; }
+        });
+        const lastBuffer = new ArrayBuffer(4, { maxByteLength: 4 });
+        const lastArray = new Uint8Array(lastBuffer);
+        const last = lastArray.lastIndexOf(undefined, {
+            valueOf() { lastBuffer.resize(0); return 3; }
+        });
+        // A length-tracking array with zero current elements has nothing to include.
+        first === -1 && last === -1 && firstArray.includes(undefined) === false;
+        "#,
+    );
+}
+
+#[test]
+fn includes_observes_initial_length_when_coercion_shrinks_buffer() {
+    truth(
+        r#"
         const buffer = new ArrayBuffer(4, { maxByteLength: 4 });
         const array = new Uint8Array(buffer);
-        const first = array.indexOf(undefined, {
+        const duringShrink = array.includes(undefined, {
             valueOf() { buffer.resize(0); return 0; }
         });
-        const last = array.lastIndexOf(undefined);
-        first === -1 && last === -1 && array.includes(undefined);
+        // The initial length is 4, and subsequent Get of an absent index is
+        // undefined. A new invocation after the shrink sees length 0.
+        duringShrink === true && array.includes(undefined) === false;
         "#,
     );
 }

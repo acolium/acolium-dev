@@ -1,3 +1,19 @@
+## PR #19 TypedArray resize regression correction — 2026-11-08 (latest)
+
+**User-run result:** Four of five tests in `typed_array_resize_locale` passed; `index_of_and_last_index_of_skip_absent_typed_array_indices` returned `false` because its assertion incorrectly expected `array.includes(undefined)` to be `true` **after** a length-tracking TypedArray's resizable buffer was reduced to zero. ECMA-262 2026 §23.2.3.16 explicitly returns `false` when current `len` is zero. This is a **test expectation defect**, not evidence that `indexOf`/`lastIndexOf` was wrong.
+
+The follow-up commit corrects the final assertion, makes `indexOf` and `lastIndexOf` use *independent* buffers so each conversion genuinely triggers its own resize, and adds a positive `includes` test for shrink *during* `fromIndex` conversion (initial length remains 4; absent entries are subsequently read as undefined). No engine semantics or runtime allocation paths changed.
+
+Run:
+```bash
+cargo test -p acro-ecma --test typed_array_resize_locale
+bash scripts/acro-ecma-es2026.sh --no-test262
+```
+
+Strict pinned Test262 and release benchmark remain unverified against the post-fix head. Stay on `acro-ecma/engine-2026-11`; no branch switching or hosted CI.
+
+---
+
 ## PR #19 post-Test262 differential source fixes — 2026-11-08 (latest)
 
 **Branch retained:** `acro-ecma/engine-2026-11`, no checkout/merge. The user-supplied `Archive.zip` pinned to Test262 `d53ebc8b1931d9f1541e43d59650776e4b766248` contains 30,496 cases (Acro 26,805 pass, 2,874 fail, 817 skip); 1,819 Oracle-pass/Acro-fail, 1,055 both fail, eight Acro-only passes. These numbers are **baseline at `b6bbfc5a`**, not new post-fix measurements.
