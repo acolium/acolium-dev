@@ -1,5 +1,29 @@
 # Acro-ECMA performance architecture: adversarial source audit (2026-11-08)
 
+## A36 all-target follow-up and bounded shared-shape reads — 2026-11-08
+
+**Observed A36 on the user's Rust host (before the changes below):** `cargo fmt --check` and `cargo check --all-targets` passed; library tests 105/105, targeted simple-frame 8/8, quickening 5/5, retained closures 5/5, weak GC 6/6, RegExp reuse 2/2, workload smoke 1/1 and parity-example 13/13 all passed. The differential parity report selected **181/181 PASS** with zero oracle failures. However, an additional `cargo test -p acro-ecma --all-targets` **FAILED** two `async_generator_completion_atomicity` tests; do not call A36 a full clean test run. The six previously known unused-report warnings and PGO training coverage warnings do not explain the two failures.
+
+| A36 warm workload | Acro ms | QuickJS-NG ms | QJS/Acro |
+| --- | ---: | ---: | ---: |
+| Polymorphic named reads | 37.893 | 25.201 | 0.665× |
+| Recursive Fibonacci | 10.782 | 7.406 | 0.687× |
+| RegExp churn | 1.000 | 0.773 | 0.774× |
+| Retained closures | 33.690 | 27.803 | 0.825× |
+| Retained nested closures | 30.211 | 29.561 | 0.978× |
+| Array push/sum | 19.793 | 20.688 | 1.045× |
+| Arithmetic | 78.420 | 86.423 | 1.102× |
+| Property access (monomorphic) | 42.300 | 51.473 | 1.217× |
+
+The columns above use the report's **evaluate+conversion warm medians**, not fresh-runtime totals. A36 and A35 are separate runs, not matched source A/B experiments. A36's diagnostics show polymorphic reads spending 37.8306 ms in dispatch versus 0.0201 ms parse+compile; the new workload is useful evidence for targeting property lookup, not proof of improvement by any later commit.
+
+**Root cause of the two test failures:** Both tests installed an inherited `Object.prototype.then` getter and synchronously removed it immediately after `g.next().then(...)`. Async-generator `yield` awaits its operand; the Promise resolution of the iterator result runs after the synchronous script, so the getter is already gone. The original expectation of a getter call was therefore wrong. The exact original JavaScript produced `getterCalls=0` and an unset second result in Node.js as well. Moving the deletion into the first promise reaction invokes the getter once and verifies the intended reentrant `next`/`return` operations. Both corrected scripts and all expected results were independently exercised against Node.js; Acro execution of the corrections is pending host verification. No runtime behavior, expected yielded/returned values or FIFO assertions were weakened.
+
+**Source optimization after examining the new bottleneck:** Added `Heap::extends_cached_shape` and a guarded call in the `GetNamed` own-slot cache. Shared shape records are immutable and property-slot prefixes persist across append-only shape transitions. Thus `{x}`, `{x,y}` and `{x,y,z}` safely reuse the same cached own `x` slot while retaining normal receiver semantics. The check is **bounded to at most three parent edges**, requires non-dictionary shapes and `holder == NO_OBJECT`, and is disabled for inherited cache hits, proxies, accessors and non-prefix unrelated shapes. Descriptor changes and deletes enter the original dictionary/generic path. It allocates **zero** cache entries and does not change retained native-memory charges or GC weak-holder forwarding. A regression tests the prefix case, accessor redefinition, delete+inherited fallback, and inherited-property shadowing. Node.js confirms the expected results. Acro format/compile/tests, performance and OOM remain **unverified** for this change, because this environment has no Rust toolchain.
+
+**Verification/handover:** The new `scripts/acro-ecma-a37.sh` runs rustfmt, all-target compile, both targeted regressions, then **the complete all-target test suite** before the 11-sample 181-case release parity report to `target/acro-a37.html`. Its shell syntax passed `bash -n`. Do not infer source gains from A36. Compare A36 and A37 with equal host/toolchain and repeat or alternate baselines before retaining the new IC guard on performance grounds. If it regresses unrelated high-diversity shape workloads, remove only the bounded ancestor extension and preserve the existing monomorphic IC. Fibonacci, deep closure allocation, RegExp churn, bytecode/JITless PGO and full Test262 + OOM + peak RSS still need separate evidence.
+
+
 ## A34 validation and targeted call/closure/bootstrap follow-up — 2026-11-08
 
 **Input and validation scope.** The user-provided macOS A34 transcript follows head `9fdfa0d8`, the previous A33 changes. It reports 179/179 selected parity cases and successful `cargo check -p acro-ecma --all-targets`, 104 library tests, 2 RegExp-cache tests, 6 weak-GC tests, 5 closure-retention tests, 13 parity-example tests, and successful `--release` example compilation. It also reports two **format-only** `cargo fmt --check` differences, both corrected in commits `b55c549b` (`heap.rs`) and `ed43e4d0` (`regexp.rs`). The six `test262.rs` dead-code warnings in `cargo check --all-targets` are not compiler errors and were not silenced. These macOS results precede the follow-up performance source commits described below.
@@ -10,8 +34,7 @@
 | Retained closures | 36.354 | 28.242 | 0.78× | Remains slower; A33 was 0.875×, but separate runs cannot establish regression causality |
 | One-shot closures | 11.038 | 13.995 | 1.27× | Faster than oracle in A34; A33 was 1.073× |
 | Array push/sum | 19.970 | 21.052 | 1.05× | Near parity; guard must stay exact |
-| RegExp churn | 1.081 | 0.840 | 0.78× | Unique short `^rN# Acro-ECMA performance architecture: adversarial source audit (2026-11-08)
- programs still slower |
+| RegExp churn | 1.081 | 0.840 | 0.78× | Unique short anchored programs still slower |
 | Arithmetic | 80.193 | 79.102 | 0.99× | Remains near parity |
 | Property access | 41.116 | 52.456 | 1.28× | Preserve inline-cache results |
 | Constructors | 60.280 | 68.660 | 1.14× | Preserve current object initialization |
