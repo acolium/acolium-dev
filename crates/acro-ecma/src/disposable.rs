@@ -9,7 +9,7 @@
 //! later one. An async stack awaits the result of each entry before the next. A sync dispose method
 //! that an async stack uses has its result ignored, and the wait is on `undefined`.
 
-use crate::builtins::{Native, arg, create_error, new_array, store_element};
+use crate::builtins::{Native, arg, create_error_with_prototype, new_array, store_element};
 use crate::heap::{ATTR_CONFIGURABLE, ATTR_WRITABLE, Kind, names};
 use crate::promise::{REJECTED, resolve_value};
 use crate::value::{ObjRef, Value};
@@ -461,7 +461,7 @@ pub(crate) fn suppressed_error_ctor(
 ) -> VmResult<Value> {
     let fallback = vm.realm.suppressed_error_proto;
     let proto = prototype_of(vm, new_target, fallback)?;
-    let value = create_error(vm, proto, arg(args, 2), Value::UNDEFINED)?;
+    let value = create_error_with_prototype(vm, proto, arg(args, 2), Value::UNDEFINED)?;
     let object = value.as_object().ok_or(Exn::Internal("suppressed error"))?;
     define_hidden(vm, object, "error", arg(args, 0))?;
     define_hidden(vm, object, "suppressed", arg(args, 1))?;
