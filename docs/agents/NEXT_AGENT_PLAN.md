@@ -1,3 +1,44 @@
+## PR #19 A34 continuation — compact closure factory and per-realm atom cache, 2026-11-08 (latest)
+
+**Target and permitted scope.** Continue the existing `acro-ecma/engine-2026-11` branch at `9fdfa0d86a77bef52adbb1c66dab3e039f6a2327`, using the user-provided `acro-a34.html` and macOS transcript. Repair observed format differences, then make only bounded, semantics-preserving changes along call/return, repeated retained-closure creation and realm initialization. Preserve independent captured bindings, configurable function descriptors, GC forwarding, non-native-memory limits, interrupt ticks, OOM failure atomicity, exact JavaScript `this` semantics and full builtin descriptor order. No unsafe Rust, new dependencies, new PR, production QuickJS-NG switch, hosted CI, branch rewrite, or merge.
+
+**Commits pushed to existing PR #19 (in order):**
+
+1. `b55c549b1b3a514a80427f1ce13f088e96b7c766` — format the inline lexical environment assertion exactly as A34 `rustfmt --check` requested.
+2. `ed43e4d008a6089d8d50056334484c0de5d82e8f` — format the long anchored-literal RegExp unit test exactly as A34 `rustfmt --check` requested.
+3. `fdf80f584e93272c13b6069cc4622e948a638af4` — add an atomic, two-slot, prevalidated closure factory in the heap, with descriptor/GC/accounting regression.
+4. `4b54112806bcda9d04bab9da7e07cfb83298535b` — invoke that closure factory from bytecode and skip repeated native-inhibited safepoint pressure computation.
+5. `01717f54b31d60248784a622208a435865cec1c2` — add a collision-verified, fallible, fixed-size **realm-local** ASCII property-atom cache in the builtin builder, plus collision and Unicode tests.
+6. `1f9bb13a274f31e4d01af7ce28e80093a946c76c` — document A34 evidence and the proof boundary in the source architecture audit.
+7. This handover is the final commit in the pass.
+
+**Measured A34 input, BEFORE commits 1–7:** 179/179 selected parity PASS, 0 oracle failures. Warm median Acro ms / QuickJS-NG ms / QJS÷Acro: Fibonacci `10.778 / 7.612 / 0.71×`, retained closures `36.354 / 28.242 / 0.78×`, one-shot closures `11.038 / 13.995 / 1.27×`, RegExp churn `1.081 / 0.840 / 0.78×`, array push/sum `19.970 / 21.052 / 1.05×`, arithmetic `80.193 / 79.102 / 0.99×`, property access `41.116 / 52.456 / 1.28×`, constructors `60.280 / 68.660 / 1.14×`, string building `0.902 / 1.656 / 1.84×`. Separate diagnostic reports Fibonacci's 10.6819 ms dispatch and only 0.0256 ms parse+compile; this points to execution overhead, not the compiler, but cannot isolate call-entry cycles. A33 and A34 are not a balanced A/B and cannot prove benefit or regression from the A33 source commits. Native memory buckets are partial; no peak RSS was provided.
+
+**Actual A34 host verification:** `cargo check -p acro-ecma --all-targets` passed with six **warnings**, not errors, in `examples/test262.rs` about unused report helpers. `cargo test -p acro-ecma --lib` passed 104; `regexp_cache_reuse` passed 2; `weak_gc` passed 6; `closure_environment_retention` passed 5; parity-bench example tests passed 13; release parity benchmark built and selected 179/179 passed. `cargo fmt --check` had only two identified differences, now fixed in commits 1–2. These successes apply to the **older** head `9fdfa0d8`, not the newly committed fast paths.
+
+**Static verification of new code:** Reviewed heap object/slot arena reservation, immutable closure shape guard, first-closure generic initializer, independent function property mutation, marked/forwarded values and stored code/env identity. Confirmed the per-realm atom cache always verifies full Latin1 bytes on hits, does not cache failures, and falls back to the original interner for non-ASCII. Checked that GC-inhibit early exit preserves the allocation trigger and RegExp collection threshold. The three source files were fetched from the connected GitHub branch after commits 3–5 and matched the reviewed local versions byte for byte; the RegExp formatting repair was fetched as well. The new tests are committed **but not run**.
+
+**Unverified and next mandatory verification gate:** This execution environment has no `cargo`, `rustc` or `rustfmt`. From this new branch head run, in order:
+
+```bash
+cargo fmt -p acro-ecma -- --check
+cargo check -p acro-ecma --all-targets
+cargo test -p acro-ecma --lib
+cargo test -p acro-ecma --test simple_frame_fastpath
+cargo test -p acro-ecma --test quickening_superinstructions
+cargo test -p acro-ecma --test closure_environment_retention
+cargo test -p acro-ecma --test weak_gc
+cargo test -p acro-ecma --test regexp_cache_reuse
+cargo test -p acro-ecma --example parity_bench
+cargo run --release -p acro-ecma --example parity_bench -- --samples 11 --profile-phases --no-open --output target/acro-a35.html
+```
+
+Resolve any compiler, formatter, panic, conformance or OOM failure before further optimization. Also execute the pinned six-subset Test262 gate and targeted descriptor/receiver/closure/RegExp cases; collect peak RSS separately. The six prior report-helper warnings may be addressed separately if strict warning enforcement is required; do not suppress the tests or make unrelated speculative edits.
+
+**Next source targets, bounded by new evidence:** (1) A/B alternating matched builds from `9fdfa0d8` and this head, 11+ samples, cold bootstrap, retained vs one-shot closures, Fibonacci, diverse native callbacks, unique short and long RegExps, and matched heap limits; reject or revert only conclusively measured regressions after accounting for noise. (2) Instrument exclusive call-site tick/safepoint, receiver classification, register clearing, frame preparation, return reload and GC work; only skip register initialization if a proven whole-CFG definite-assignment and exception-path analysis preserves GC roots, TDZ and `undefined`. (3) Before promoting a full bootstrap blueprint, verify per-realm atom name frequency and whether the new cache actually saves creation time; prove object identity, prototype chain, descriptor insertion order, exact native-memory charges and OOM rollback. (4) Only then profile RegExp constructor/source/flag allocation, program cache costs and compiler work beyond the already inlined short anchored literal. (5) Longer-term full Test262, fuzzing, fault injection, peak RSS, browser integration and production replacement gates remain unmet.
+
+**Stop condition and reason:** The user-authorized bounded optimizations and observed formatter repairs have been committed. Unverified large-scale register-liveness elision, closure/environment coallocation and reusable mutable realm images would risk semantics, GC forwarding and OOM; do **not** claim these are done. Their next safe step is measured profiling on a Rust host plus conformance and GC/OOM tests. No post-change throughput improvement or overall Pareto guarantee is claimed. PR #19 remains open.
+
 ## PR #19 A33 continuation — repair compiler/format errors and inline hot data, 2026-11-08 (latest)
 
 **Target and baseline:** Continue the authorized `acro-ecma/engine-2026-11` PR #19 branch from `5f06f6adf156ef1afb5d040c7d8e4ae2885798f6`. The supplied macOS A33 log includes 179/179 selected parity passes, 11-sample warm workloads and failed `cargo fmt -- --check`/`cargo check --all-targets`/`cargo test --lib`. Fix those concrete source defects first, then target the remaining retained-closure and unique-RegExp costs without changing GC identity, stack, OOM or observable JS semantics. Do not switch production away from QuickJS-NG or create another PR.
