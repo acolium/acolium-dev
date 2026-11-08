@@ -867,16 +867,26 @@ enum Escape {
     Return,
 }
 
-/// Whether a body begins with a "use strict" directive: a string-literal statement in its
-/// prologue. The AST keeps only the decoded text, so a spelling with escapes, which the spec does
-/// not count as the directive, is accepted here too.
+/// Whether the directive prologue contains an unescaped Use Strict Directive. A legacy
+/// string in the prologue still counts as a directive for scanning purposes; it becomes an
+/// early error if strictness is established by a later directive.
 fn has_use_strict(body: &[Stmt]) -> bool {
-    body.iter()
-        .take_while(|stmt| matches!(stmt, Stmt::Expr(Expr::Str(_))))
-        .any(|stmt| match stmt {
-            Stmt::Expr(Expr::Str(text)) => text.iter().copied().eq("use strict".encode_utf16()),
-            _ => false,
-        })
+    for stmt in body {
+        let raw_strict = match stmt {
+            Stmt::Expr(Expr::Str(_, raw)) => Some(*raw),
+            Stmt::Expr(Expr::Sloppy(literal)) => match &**literal {
+                Expr::Str(_, raw) => Some(*raw),
+                _ => None,
+            },
+            _ => None,
+        };
+        match raw_strict {
+            Some(true) => return true,
+            Some(false) => {}
+            None => return false,
+        }
+    }
+    false
 }
 
 enum Resolved {
