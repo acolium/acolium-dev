@@ -21,7 +21,11 @@ fn reflect_construct_respects_custom_data_view_prototype() {
         const prototype = { marker: 'custom' };
         Target.prototype = prototype;
         const view = Reflect.construct(DataView, [new ArrayBuffer(3)], Target);
-        Object.getPrototypeOf(view) === prototype && view.byteLength === 3;
+        // The unrelated prototype does not inherit DataView.prototype's getter.
+        const getLength = Object.getOwnPropertyDescriptor(DataView.prototype, 'byteLength').get;
+        Object.getPrototypeOf(view) === prototype &&
+            view.byteLength === undefined &&
+            getLength.call(view) === 3;
         "#,
     );
 }
