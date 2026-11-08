@@ -278,7 +278,10 @@ pub(crate) fn number_to_float16(number: f64) -> u16 {
     let exponent = ((bits >> 52) & 0x7ff) as i32;
     let fraction = bits & ((1u64 << 52) - 1);
     if exponent == 0x7ff {
-        return sign | if fraction == 0 { 0x7c00 } else { 0x7e00 };
+        if fraction == 0 {
+            return sign | 0x7c00;
+        }
+        return sign | 0x7e00;
     }
     if exponent == 0 {
         // Binary64 subnormals are far below half of binary16's minimum unit.
@@ -319,14 +322,22 @@ pub(crate) fn float16_to_number(raw: u16) -> f64 {
     let fraction = raw & 0x03ff;
     if exponent == 31 {
         return if fraction == 0 {
-            if negative { f64::NEG_INFINITY } else { f64::INFINITY }
+            if negative {
+                f64::NEG_INFINITY
+            } else {
+                f64::INFINITY
+            }
         } else {
             f64::NAN
         };
     }
     if exponent == 0 {
         let magnitude = f64::from(fraction) / 16_777_216.0;
-        return if negative { -magnitude } else { magnitude };
+        return if negative {
+            -magnitude
+        } else {
+            magnitude
+        };
     }
     let bits = (u32::from(raw & 0x8000) << 16)
         | ((u32::from(exponent) + 112) << 23)
