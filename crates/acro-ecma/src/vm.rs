@@ -161,6 +161,8 @@ pub struct Realm {
     /// %ThrowTypeError%, the getter and setter of a strict arguments object's `callee`.
     pub throw_type_error: ObjRef,
     pub array_proto: ObjRef,
+    /// Original %Array.prototype.values%, used as arguments @@iterator.
+    pub array_values: ObjRef,
     pub string_proto: ObjRef,
     pub error_proto: ObjRef,
     pub type_error_proto: ObjRef,
@@ -232,6 +234,7 @@ impl Realm {
             &mut self.function_proto,
             &mut self.throw_type_error,
             &mut self.array_proto,
+            &mut self.array_values,
             &mut self.string_proto,
             &mut self.error_proto,
             &mut self.type_error_proto,
@@ -1357,6 +1360,15 @@ impl Vm {
             object,
             crate::heap::names::LENGTH,
             length,
+            crate::heap::ATTR_WRITABLE | crate::heap::ATTR_CONFIGURABLE,
+        )?;
+        // Every mapped and unmapped arguments object owns the original
+        // %Array.prototype.values% iterator method. Keep that intrinsic even
+        // if user code replaces Array.prototype.values later.
+        self.heap.add_property_with(
+            object,
+            crate::heap::names::ITERATOR,
+            Value::object(self.realm.array_values),
             crate::heap::ATTR_WRITABLE | crate::heap::ATTR_CONFIGURABLE,
         )?;
         let callee_name = self.heap.intern_str("callee")?;
