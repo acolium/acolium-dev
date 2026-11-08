@@ -49,6 +49,16 @@ const WORKLOADS: &[(&str, &str, u32)] = &[
         1_000,
     ),
     (
+        "regexp_copy_churn",
+        "function run() { const original = /^r42$/; let hits = 0; for (let i = 0; i < {N}; i++) { const re = new RegExp(original); if (re.test('r42')) hits++; } return hits; } run()",
+        20_000,
+    ),
+    (
+        "regexp_flag_override_churn",
+        "function run() { const original = /^r42$/; let hits = 0; for (let i = 0; i < {N}; i++) { const re = new RegExp(original, 'i'); if (re.test('R42')) hits++; } return hits; } run()",
+        10_000,
+    ),
+    (
         "polymorphic_named_reads",
         "function run() { const a = [{x:1},{x:2,y:3},{x:3,y:4,z:5}]; let s=0; for(let i=0;i<{N};i++) s+=a[i%3].x; return s; } run()",
         750_000,
