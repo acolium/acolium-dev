@@ -1,3 +1,20 @@
+## PR #19 first local gate result and formatting correction — 2026-11-08 (latest)
+
+The user ran all four commands from `scripts/acro-ecma-es2026.sh`; every invocation stopped at the **same first gate**, `cargo fmt -p acro-ecma -- --check`. The attached local log contains 18 distinct formatting hunks across six files; no Rust compilation, tests, Test262 or benchmarks executed after this failure.
+
+Commit `ce07ee8497156ccba381584f205e7c2738937798` applies **all 18 exact rustfmt changes** from the local log, changing `collections.rs`, `typed_array.rs`, `typed_array_builtins.rs`, `uint8_coding.rs`, `tests/float16.rs`, and `tests/uint8_coding.rs`. All files were fetched from GitHub after the commit and matched the expected formatted content exactly. This agent environment does not have `cargo`, `rustc` or `rustfmt`; the formatting correction is therefore source-verified, not yet locally executed.
+
+**Next action on the existing branch only:**
+
+```bash
+git pull --ff-only
+bash scripts/acro-ecma-es2026.sh --no-test262
+```
+
+If the source gate passes, run the other Test262 and benchmark commands recorded below. No branch switch or hosted CI was performed.
+
+---
+
 ## PR #19 ES2026 implementation and local validation handover — 2026-11-08 (current)
 
 **Branch:** `acro-ecma/engine-2026-11` (unchanged; no branch switch or hosted CI). **Scope:** language/runtime/standard library; browser integration explicitly excluded. **Status: implementation partial, NOT production/ES2026 ready and NOT Rust-verified.** The user's final benchmark is pending. This environment has no `rustc`, `cargo` or `rustfmt`; no Rust test, Clippy, Test262, OOM or A39 performance evidence was produced here. The newly added shell gate passed `bash -n` only. GitHub read-back confirmed exact source content after writes. Node cross-check of the Float16 rounding algorithm exercised 99,952 test inputs and matched its DataView implementation, but is not a substitute for compiled engine tests.
