@@ -2,10 +2,11 @@
 
 **Branch retained:** `acro-ecma/engine-2026-11`, no checkout/merge. The user-supplied `Archive.zip` pinned to Test262 `d53ebc8b1931d9f1541e43d59650776e4b766248` contains 30,496 cases (Acro 26,805 pass, 2,874 fail, 817 skip); 1,819 Oracle-pass/Acro-fail, 1,055 both fail, eight Acro-only passes. These numbers are **baseline at `b6bbfc5a`**, not new post-fix measurements.
 
-Three fast-forward commits address confirmed cross-cutting defects:
+Four fast-forward source commits address confirmed cross-cutting defects:
 - `c2927ae`: IteratorClose original-error preservation, reentrant and moving-GC roots, Map/Set cleanup regression tests.
 - `3ad95ec`: TypedArray `toLocaleString` element hooks and exceptions, resize-aware `join`/index searches, five new regression tests.
 - `07b749a`: Abstract %TypedArray% constructor has [[Construct]], `.with` index checked after value coercion against current view, five regression tests.
+- `038a93d`: Validate TypedArray iterator receiver and buffer bounds before creating entries/keys/values iterators, three regression tests.
 
 A reproducible `scripts/acro-ecma-test262-gaps.sh` report and `docs/evidence/acro-es2026-test262-gap-inventory-2026-11-08.md` inventory are being added in the final documentation commit. In the managed environment **Rust/cargo were unavailable**, so new code is not claimed compiled; `bash -n` and archived ledger reporter were locally verified.
 

@@ -52,6 +52,7 @@ Primary standards references: [TC39 finished proposals](https://github.com/tc39/
 | `c2927ae` | Preserve original IteratorClose throw against failing `return` getter/callback; moving-GC/reentrant native roots; OOM/interrupt priority | `iterator_close_throw` |
 | `3ad95ec` | Per-element TypedArray `toLocaleString` calls and callback exception propagation; resize-aware `join`, `indexOf`, `lastIndexOf` | `typed_array_resize_locale` |
 | `07b749a` | Abstract %TypedArray% constructor classification; `.with` index validation after value coercion while retaining original result length | `typed_array_abstract_with` |
+| `038a93d` | Validate TypedArray receivers and buffer bounds for `entries`/`keys`/`values` before generic Array iterator creation | `typed_array_iterator_validation` |
 
 These are **source fixes awaiting local compilation and full Test262 confirmation**, not a reduction already measured in the ledger. The target PR branch remains `acro-ecma/engine-2026-11`; no branch checkout or merge was performed.
 
@@ -76,4 +77,4 @@ The gate checks formatting, all targets, targeted integration suites, Clippy, an
 3. RegExp Unicode string properties, advanced typed-array resize/species cases, and remaining object/function ordering rules require focused test-driven implementation.
 4. Peak RSS and native allocations (compiled RegExp trees, caches, compiler scratch, closure frames), OOM fault injection, interrupt safety, and release A39 performance parity are unproven.
 
-**Release state:** not ES2026-ready by the strict full source gate. Preserve the raw ledger, rerun on the three new commits, and use the new ledger to prioritize root causes. Browser integration is intentionally out of scope.
+**Release state:** not ES2026-ready by the strict full source gate. Preserve the raw ledger, rerun on the new source commits, and use the new ledger to prioritize root causes. Browser integration is intentionally out of scope.
