@@ -3069,18 +3069,22 @@ fn global_parse_functions_and_symbol_keys() {
 }
 
 #[test]
-fn array_index_accessors_grow_length_and_primitives_read_no_symbols() {
+fn array_index_accessors_grow_length_and_primitives_observe_symbols() {
     assert_eq!(
         text(
             "var arr = [0, 1]; Object.defineProperty(arr, '2', { get: function () { return '20'; }, configurable: true }); String(arr.length)"
         ),
         "3"
     );
+    assert_eq!(text("'atruebtruec'.split(true).join(',')"), "a,b,c");
+    // GetMethod(separator, @@split) boxes primitives and observes inherited
+    // symbol getters, including exceptions. The original expectation skipped
+    // the getter and disagreed with ECMA-262 and the reference engine.
     assert_eq!(
-        text(
-            "Object.defineProperty(Boolean.prototype, Symbol.split, { get: function () { throw 'should not be called'; } }); 'atruebtruec'.split(true).join(',')"
-        ),
-        "a,b,c"
+        thrown(
+            "Object.defineProperty(Boolean.prototype, Symbol.split, { get: function () { throw 'should not be called'; } }); 'atruebtruec'.split(true)"
+        ).1,
+        "should not be called"
     );
     assert_eq!(
         text(
@@ -5164,7 +5168,12 @@ fn large_class_private_names_and_captured_fields_remain_correct() {
     );
     assert_eq!(text(&script), "47");
     let duplicate = format!("class Duplicate {{ {fields} #value30 = 123; }}");
-    assert_eq!(thrown(&duplicate).0, "SyntaxError");
+    // Runtime::eval preflights early errors and reports them as Source errors,
+    // before a script frame exists to throw a catchable JavaScript exception.
+    assert!(matches!(
+        runtime().eval(&duplicate),
+        Err(EvalError::Source(error)) if error.kind == SourceErrorKind::Syntax
+    ));
 
     let public_fields = (0..24)
         .map(|index| format!("field{index} = seed + {index};"))
@@ -6773,9 +6782,18 @@ fn word_characters_fold_long_s_and_kelvin_under_iu() {
 
 #[test]
 fn group_repeats_past_the_depth_limit_throw_instead_of_failing_silently() {
+    // Fixed-string repetition must use bounded native stack, even for very
+    // long input. Generic, ambiguous alternatives still exercise the hard
+    // matcher depth limit and must fail explicitly instead of returning false.
     assert_eq!(text("String(/^(?:ab)+$/.test('ab'.repeat(100)))"), "true");
+    assert_eq!(text("String(/^(?:ab)+$/.test('ab'.repeat(20000)))"), "true");
+    assert_eq!(text("String(/^(?:ab)+ab$/.test('abab'))"), "true");
+    assert_eq!(text("String(/^(?:ab)+?c$/.test('ababc'))"), "true");
+    assert_eq!(text("String(/^(?:ab)+$/i.test('ABab'))"), "true");
+    assert_eq!(text("String(/^(?:a💡)+$/u.test('a💡a💡'))"), "true");
+    assert_eq!(text("String(/(?<=(?:ab)+)c/.test('ababc'))"), "true");
     assert_eq!(
-        thrown("/^(?:ab)+$/.test('ab'.repeat(20000))").0,
+        thrown("/^(?:(?:ab)|(?:cd))+$/.test('ab'.repeat(20000))").0,
         "RangeError"
     );
 }
@@ -6991,6 +7009,12 @@ fn deeply_bound_calls_preserve_this_and_argument_order() {
             "var p = new Proxy(function () {}, { apply(target, thisArg, args) { return [thisArg.id, args[0], args[1], args[2]].join(','); } }); var b = p.bind({ id: 7 }, 1).bind({ id: 8 }, 2); b(3)"
         ),
         "7,1,2,3"
+    );
+    assert_eq!(
+        text(
+            "var seen = 0; var target = function () {}; var p = new Proxy(target, { getPrototypeOf() { seen++; return Function.prototype; } }); var b = p.bind(null); [seen, Object.getPrototypeOf(b) === Function.prototype].join(',')"
+        ),
+        "1,true"
     );
 }
 
