@@ -1,3 +1,18 @@
+## PR #19 local Rust gate results and strict Clippy remediation — 2026-11-08 (latest)
+
+**User-executed evidence:** The corrected `uint8_coding` integration tests passed 5/5. The source gate passed `cargo fmt -p acro-ecma -- --check`, `cargo check -p acro-ecma --all-targets`, the four targeted regression suites (`uint8_coding` 5/5, `float16` 3/3, `set_mutation` 3/3, `reflect_get_receiver` 1/1), and `cargo test -p acro-ecma --all-targets` (the full unit/integration/example/bench target run shown in the attached log). The standalone `test262` example emitted six dead-code warnings for its reusable parity-report interface. The 13-workload bench target reported a **0.46x geometric-mean speedup relative to QuickJS-NG** (i.e. slower), with all 13 workloads <1.0x; these figures are from a debug-profile `cargo test --all-targets` execution and **do not establish the A39 optimized performance gate**. No full Test262 or A39 HTML result was supplied.
+
+The gate stopped at `cargo clippy -p acro-ecma --all-targets -- -D warnings` with three strict lint errors: two manual multiple-of-4096 checks in `uint8_coding.rs`, and seven `Option<&mut T>::as_deref_mut()` uses in `lib.rs` (Clippy reported one site). Commit `f130fcca80c1fe5a841ff4a29045c45fa6e35b4c` changes all relevant 4096 checks to equivalent power-of-two bitmasks, uses `Option::as_mut()` for reborrowed profiler access, and narrowly suppresses dead-code warnings on six shared Test262/HTML report items in the standalone example. All three source files were fetched back exactly from GitHub. No engine JS semantics were intentionally modified. **This patch is not Rust-run in the agent environment**, which has no Rust toolchain.
+
+**Next on the same PR branch:**
+```bash
+git pull --ff-only
+cargo clippy -p acro-ecma --all-targets -- -D warnings
+```
+If clean, continue `bash scripts/acro-ecma-es2026.sh --no-test262`, then the selected/full Test262 ledger and A39 release benchmark. Do not merge or declare ES2026/production readiness: modules, eval, agents, RegExp string properties, GC/OOM, full conformance, 1.3x geomean and per-case performance/memory remain open. No browser work or hosted CI was attempted.
+
+---
+
 ## PR #19 Uint8 conversion regression correction — 2026-11-08 (latest)
 
 **User-reported targeted Rust test gate:** `cargo test -p acro-ecma --test uint8_coding` compiled and ran five tests; three passed and two failed. Failures were **incorrect test expectations**, not observed engine misbehavior. For `setFromBase64('Zm9v!')`, a destination of length three is completely filled by `Zm9v` and deliberately stops before examining `!`; it must return `{read:4,written:3}`. A destination of length four instead throws a `SyntaxError` after partially writing `666f6f00`. For resizable buffers, `new Uint8Array(buffer)` is length-tracking and valid but empty after a shrink to zero; `new Uint8Array(buffer,0,2)` is fixed-length and becomes out of bounds, so `toBase64` must throw `TypeError` after the option getter shrinks the buffer.
