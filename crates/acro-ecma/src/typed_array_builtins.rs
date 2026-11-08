@@ -234,7 +234,12 @@ fn from_typed(vm: &mut Vm, element: Element, source: View, proto: ObjRef) -> VmR
             "Content types of the typed arrays do not match",
         ));
     }
-    let length = source.length(vm)?.unwrap_or(0);
+    let length = source.length(vm)?.ok_or_else(|| {
+        vm.throw_error(
+            ErrorKind::Type,
+            "Cannot construct from a detached or out-of-bounds typed array",
+        )
+    })?;
     let target = allocate_typed(vm, element, length, proto)?
         .as_object()
         .ok_or(crate::vm::Exn::Internal("typed array"))?;
