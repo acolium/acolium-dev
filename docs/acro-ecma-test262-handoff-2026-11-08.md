@@ -1,0 +1,106 @@
+# PR #19 — Test262 correction handoff (2026-11-08)
+
+**Branch:** `acro-ecma/engine-2026-11` (no checkout, rebase or force push performed).
+**Scope:** ECMAScript runtime/parser and Test262 conformance; browser integration excluded.
+**Test execution:** The authoring environment has no Rust/Cargo toolchain. The commits below are source-reviewed but are **not compiled or benchmark-verified here**. Run the local gate and send back failures before claiming production/ES2026 readiness.
+
+## Corrections committed on top of the user's format commit
+
+| Root cause | Implementation | Focused tests |
+| --- | --- | --- |
+| `DataView` custom `newTarget.prototype` | Corrected an invalid test assumption: an unrelated custom prototype cannot inherit `DataView.prototype.byteLength`; invoke its intrinsic accessor explicitly to inspect the valid internal slot. | `data_view_newtarget` |
+| `TypedArray.prototype.copyWithin` | Revalidate after coercion. For length-tracking arrays, skip source indices absent following a shrink and copy in overlap-safe order. The copy no longer allocates a snapshot of the entire source typed array (O(1) temporary array storage). | `typed_array_resize_coercion` |
+| `TypedArray.prototype.fill` | Revalidate fixed-length views after value/start/end coercion; bound stores by the current length of a length-tracking view. | `typed_array_resize_coercion` |
+| Integer-indexed `[[Set]]` | Dispatch canonical numeric keys before ordinary setters, respecting the distinct cases of identical vs alternate receiver, valid vs invalid index, ToNumber/ToBigInt conversion, and successful no-op writes to invalid indices. | `typed_array_receiver_set` |
+| `new TypedArray(sourceTypedArray)` | Throw `TypeError` for a detached or out-of-bounds source instead of treating it as zero length. Valid length-tracking arrays of current length zero continue to work. | `typed_array_constructor_resizable` |
+| Gate and diagnostics | Register all new regression suites in the ES2026 gate; add a Test262 progress runner with pinned revision checks, comparable scoped counts, and baseline regression detection. | `scripts/acro-ecma-es2026.sh`, `scripts/acro-ecma-test262-progress.sh` |
+
+The source changes are intended to preserve native-memory limits: no full-array temporary buffer is used for `copyWithin`; other changes are constant-time validations and exotic-property dispatch.
+
+## Local compilation and focused tests
+
+Do not switch branches. Run these commands **on the existing PR branch**, in order:
+
+```bash
+git branch --show-current
+git status --short
+cargo fmt -p acro-ecma -- --check
+cargo check -p acro-ecma --all-targets
+
+cargo test -p acro-ecma --test data_view_newtarget
+cargo test -p acro-ecma --test typed_array_resize_coercion
+cargo test -p acro-ecma --test typed_array_receiver_set
+cargo test -p acro-ecma --test typed_array_constructor_resizable
+cargo test -p acro-ecma --test typed_array_resize_locale
+cargo test -p acro-ecma --test uint8_coding
+
+cargo test -p acro-ecma --all-targets
+cargo clippy -p acro-ecma --all-targets -- -D warnings
+bash scripts/acro-ecma-es2026.sh --no-test262
+```
+
+If formatting needs adjustment, run `cargo fmt -p acro-ecma` and commit only those formatting changes on the current branch.
+
+## Pinned Test262 before/after comparison
+
+The earlier attached `Archive(1).zip` includes `test262-ledger.tsv`. Extract it as a **baseline**, outside the new report directory, for example:
+
+```bash
+mkdir -p target/acro-test262-baseline
+unzip -p 'Archive(1).zip' test262-ledger.tsv > target/acro-test262-baseline/20261108-ledger.tsv
+```
+
+If the archive is stored elsewhere, use its actual path. Ensure `target/test262` is checked out at pinned revision `d53ebc8b1931d9f1541e43d59650776e4b766248`. The script refuses the wrong project branch or Test262 revision and **does not invoke hosted CI**.
+
+```bash
+bash scripts/acro-ecma-test262-progress.sh \
+  --test262 target/test262 \
+  --baseline target/acro-test262-baseline/20261108-ledger.tsv \
+  --report-dir target/acro-test262-after-fixes
+```
+
+For a fast focused diagnostic:
+
+```bash
+bash scripts/acro-ecma-test262-progress.sh \
+  --subset test/built-ins/TypedArray \
+  --subset test/built-ins/TypedArrayConstructors \
+  --subset test/built-ins/DataView \
+  --report-dir target/acro-test262-typed
+```
+
+For the entire upstream Test262 `test/` tree (larger than the previously measured scope):
+
+```bash
+bash scripts/acro-ecma-test262-progress.sh \
+  --full \
+  --report-dir target/acro-test262-full
+```
+
+The progress runner deliberately does **not** fail on known Test262 failures; it does fail if a previously passing test regresses, the runner fails, the ledger is invalid, or coverage/revision is incomplete. The strict release gate (`scripts/acro-ecma-es2026.sh`) continues to require zero failures and zero skips.
+
+## Performance and robustness gate
+
+```bash
+cargo run --release -p acro-ecma --example parity_bench -- \
+  --samples 11 --profile-phases --no-open \
+  --output target/acro-a39-after-test262-fixes.html
+```
+
+Compare correctness, native-memory/RSS, early compilation, cold runtime and warm execution against your pre-change A39 evidence. Send both `test262-summary.txt`, `test262-delta.tsv`, focused failures and the benchmark HTML for final review.
+
+## What the original 2,822 failures represent
+
+From the supplied baseline ledger, **30,496** tests were examined: **26,857 passed**, **2,822 failed**, **817 skipped**. The failures split into **1,767 oracle-pass/Acro-fail** and **1,055 oracle-fail/Acro-fail**. Eight tests passed in Acro while failing in the comparison oracle. This is not the count of distinct implementation bugs or exclusively ES2026-standard features.
+
+The largest overlapping baseline failure clusters were:
+
+| Cluster | Baseline failing tests | Caveat |
+| --- | ---: | --- |
+| Dynamic `import()` syntax/semantics | 966 | Requires module-loader and host-contract work; not fixed by this patch series. |
+| Class declarations/expressions | 290 | Multiple independent parsing, early-error, environment and async-delegation issues. |
+| Direct eval | 191 | Lexical environment, binding and early-error correctness remain. |
+| Explicit resource management `using`/`await using` | 110 | Edition scope and full lifecycle still need separate specification checks. |
+| Immutable-buffer proposal tests | 28 | Do not attribute all such proposal failures to ES2026 readiness. |
+
+The targeted fixes above address demonstrable typed-array and test-harness root causes; they **do not close the remaining thousands of independent failures**. The next Test262 ledger, rather than a guessed pass count, is the source of truth.
