@@ -104,11 +104,19 @@ fn partial_writes_and_consumed_counts() {
     );
     assert_eq!(
         text(
-            "const a=new Uint8Array(3);let out;\
+            "const a=new Uint8Array(4);let out;\
              try { a.setFromBase64('Zm9v!'); }\
              catch(e) { out=[e.name,a.toHex()].join(':'); }out"
         ),
-        "SyntaxError:666f6f"
+        "SyntaxError:666f6f00"
+    );
+    // A filled destination intentionally stops scanning before trailing bad input.
+    assert_eq!(
+        text(
+            "const a=new Uint8Array(3);const r=a.setFromBase64('Zm9v!');\
+             [r.read,r.written,a.toHex()].join(':')"
+        ),
+        "4:3:666f6f"
     );
     assert_eq!(
         text(
@@ -159,9 +167,17 @@ fn options_order_and_detachment_revalidation() {
         "TypeError"
     );
     assert_eq!(thrown_name("new Uint8ClampedArray(1).toHex()"), "TypeError");
+    // A length-tracking view remains valid (but empty) after shrinking to zero.
+    assert_eq!(
+        text(
+            "const b=new ArrayBuffer(2,{maxByteLength:2});const a=new Uint8Array(b);\
+             a.toBase64({get alphabet(){b.resize(0);return 'base64'}})"
+        ),
+        ""
+    );
     assert_eq!(
         thrown_name(
-            "const b=new ArrayBuffer(2,{maxByteLength:2});const a=new Uint8Array(b);\
+            "const b=new ArrayBuffer(2,{maxByteLength:2});const a=new Uint8Array(b,0,2);\
              a.toBase64({get alphabet(){b.resize(0);return 'base64'}})"
         ),
         "TypeError"
