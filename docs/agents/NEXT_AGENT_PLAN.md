@@ -1,3 +1,27 @@
+## PR #19 post-Test262 differential source fixes — 2026-11-08 (latest)
+
+**Branch retained:** `acro-ecma/engine-2026-11`, no checkout/merge. The user-supplied `Archive.zip` pinned to Test262 `d53ebc8b1931d9f1541e43d59650776e4b766248` contains 30,496 cases (Acro 26,805 pass, 2,874 fail, 817 skip); 1,819 Oracle-pass/Acro-fail, 1,055 both fail, eight Acro-only passes. These numbers are **baseline at `b6bbfc5a`**, not new post-fix measurements.
+
+Three fast-forward commits address confirmed cross-cutting defects:
+- `c2927ae`: IteratorClose original-error preservation, reentrant and moving-GC roots, Map/Set cleanup regression tests.
+- `3ad95ec`: TypedArray `toLocaleString` element hooks and exceptions, resize-aware `join`/index searches, five new regression tests.
+- `07b749a`: Abstract %TypedArray% constructor has [[Construct]], `.with` index checked after value coercion against current view, five regression tests.
+
+A reproducible `scripts/acro-ecma-test262-gaps.sh` report and `docs/evidence/acro-es2026-test262-gap-inventory-2026-11-08.md` inventory are being added in the final documentation commit. In the managed environment **Rust/cargo were unavailable**, so new code is not claimed compiled; `bash -n` and archived ledger reporter were locally verified.
+
+Run in order on the existing PR branch:
+```bash
+git pull --ff-only
+bash scripts/acro-ecma-es2026.sh --no-test262
+bash scripts/acro-ecma-es2026.sh --test262 target/test262
+bash scripts/acro-ecma-test262-gaps.sh target/acro-es2026-gate/test262-ledger.tsv
+bash scripts/acro-ecma-es2026.sh --no-test262 --with-benchmark
+```
+
+Keep the gate strict, do not claim completion: 966 dynamic-import, 177 direct-eval, 290 class, remaining TypedArray/Object/RegExp, 433 `$262`-mentioning harness cases and 817 skips are unresolved at baseline; browser integration excluded. Future-edition `using`/`await using` and stage-2.7 immutable ArrayBuffer are documented separately, not suppressed. Production memory/RSS, fault injection, interrupt safety, release A39 parity and whole-suite correctness still need evidence. See the machine-readable inventory and preserve the user's new ledger for the next root-cause pass.
+
+---
+
 ## PR #19 pinned Test262 subset routing correction — 2026-11-08 (latest)
 
 **User-reported blocker:** The source gate was green, but `bash scripts/acro-ecma-es2026.sh --test262 target/test262` stopped before the conformance runner with `Missing required Test262 subset: test/built-ins/Float16Array`. This was a **test script path error**, not an engine failure. Test262's Float16 coverage is represented by the generic `test/built-ins/TypedArray` and `test/built-ins/TypedArrayConstructors` suites and the `DataView`/`Math` feature tests, rather than a `Float16Array` root directory. The official Test262 `WEB_FEATURES.yml` `float16array` record lists `DataView/prototype/getFloat16`, `setFloat16`, and `Math/f16round`, and notes that generic typed-array constructor tests cover constructors in parallel.
