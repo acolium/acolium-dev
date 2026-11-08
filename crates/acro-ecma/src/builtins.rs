@@ -6135,24 +6135,30 @@ fn create_error(
     options: Value,
 ) -> VmResult<Value> {
     // OrdinaryCreateFromConstructor observes newTarget.prototype before
-    // converting the message or reading options. Keep both the chosen
-    // prototype and the new ErrorData-bearing instance rooted across user
-    // coercions, which may trigger GC.
+    // converting the message or reading options.
     let prototype = if vm.native_new_target.is_undefined() {
-        Value::object(proto)
+        proto
     } else {
         let new_target = vm.native_new_target;
         let candidate = vm.get_named_uncached(new_target, names::PROTOTYPE)?;
-        candidate
-            .as_object()
-            .map(Value::object)
-            .unwrap_or(Value::object(proto))
+        candidate.as_object().unwrap_or(proto)
     };
+    create_error_with_prototype(vm, prototype, message, options)
+}
+
+/// Constructs with an already resolved prototype (e.g. SuppressedError).
+/// Root both the prototype and the new instance across user coercions.
+pub(crate) fn create_error_with_prototype(
+    vm: &mut Vm,
+    proto: ObjRef,
+    message: Value,
+    options: Value,
+) -> VmResult<Value> {
     let base = vm.native_roots.len();
     vm.native_roots
         .try_reserve(1)
         .map_err(|_| Exn::OutOfMemory)?;
-    vm.native_roots.push(prototype);
+    vm.native_roots.push(Value::object(proto));
     let result = (|| -> VmResult<Value> {
         let error = vm.heap.alloc_object(vm.native_roots[base], Kind::Error)?;
         vm.native_roots[base] = Value::object(error);
