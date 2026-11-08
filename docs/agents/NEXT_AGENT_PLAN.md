@@ -1,3 +1,20 @@
+## PR #19 Uint8 conversion regression correction — 2026-11-08 (latest)
+
+**User-reported targeted Rust test gate:** `cargo test -p acro-ecma --test uint8_coding` compiled and ran five tests; three passed and two failed. Failures were **incorrect test expectations**, not observed engine misbehavior. For `setFromBase64('Zm9v!')`, a destination of length three is completely filled by `Zm9v` and deliberately stops before examining `!`; it must return `{read:4,written:3}`. A destination of length four instead throws a `SyntaxError` after partially writing `666f6f00`. For resizable buffers, `new Uint8Array(buffer)` is length-tracking and valid but empty after a shrink to zero; `new Uint8Array(buffer,0,2)` is fixed-length and becomes out of bounds, so `toBase64` must throw `TypeError` after the option getter shrinks the buffer.
+
+Commit `b2efb60eb92aedcf7916b4cf769be64a8e9a5975` fixes both expectations and adds affirmative regression tests of the corresponding successful behavior, preserving the existing branch and engine semantics. The test source was read back exactly from GitHub. This agent environment lacks Rust tooling, so the revised cases need execution by the user.
+
+**Next command (existing branch):**
+
+```bash
+git pull --ff-only
+cargo test -p acro-ecma --test uint8_coding
+```
+
+If green, continue the complete source gate `bash scripts/acro-ecma-es2026.sh --no-test262`. No hosted CI, benchmark, or Test262 evidence was generated in this correction pass.
+
+---
+
 ## PR #19 first local gate result and formatting correction — 2026-11-08 (latest)
 
 The user ran all four commands from `scripts/acro-ecma-es2026.sh`; every invocation stopped at the **same first gate**, `cargo fmt -p acro-ecma -- --check`. The attached local log contains 18 distinct formatting hunks across six files; no Rust compilation, tests, Test262 or benchmarks executed after this failure.
