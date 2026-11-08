@@ -150,6 +150,21 @@ impl Vm {
         if self.is_proxy(object) {
             return crate::proxy::set(self, object, key, value, receiver);
         }
+        // Integer-indexed exotic [[Set]] distinguishes writes to the typed
+        // array itself from writes to a different Receiver. An invalid
+        // canonical numeric key succeeds without coercing the value when the
+        // receiver differs; a valid key follows OrdinarySet in that case.
+        // Do this before traversing the prototype chain or inherited setters.
+        if crate::typed_array::numeric_key(self, key).is_some()
+            && crate::typed_array::view(self, object)?.is_some()
+        {
+            if self.same_value(receiver, Value::object(object))? {
+                return Ok(crate::typed_array::set_key(self, object, key, value)?.unwrap_or(true));
+            }
+            if crate::typed_array::has_key(self, object, key)? == Some(false) {
+                return Ok(true);
+            }
+        }
         let desc = match crate::builtins::own_descriptor(self, object, key)? {
             Some(desc) => desc,
             None => {
