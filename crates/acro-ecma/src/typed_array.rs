@@ -432,6 +432,18 @@ impl View {
         }
     }
 
+    /// Copies one in-bounds element as raw bytes. The caller must establish
+    /// that both indices are present and choose a safe overlap direction.
+    /// Avoiding a Number/BigInt round trip preserves NaN payload bits and
+    /// does not allocate a BigInt for each element copied.
+    pub(crate) fn copy_element(&self, vm: &mut Vm, from: usize, to: usize) -> VmResult<()> {
+        let size = self.element.size();
+        let source_offset = self.offset + from * size;
+        let target_offset = self.offset + to * size;
+        let raw = read_bytes(vm, self.buffer, source_offset, size)?;
+        write_bytes(vm, self.buffer, target_offset, size, raw)
+    }
+
     /// The element at `index` as a value, or undefined when the index is not in the window.
     pub(crate) fn get(&self, vm: &mut Vm, index: usize) -> VmResult<Value> {
         let length = self.length(vm)?;
