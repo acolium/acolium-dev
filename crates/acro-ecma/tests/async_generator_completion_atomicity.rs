@@ -25,8 +25,13 @@ fn reentrant_then_getter_cannot_resume_a_request_before_completion() {
                     return undefined;
                 }
             });
-            g.next().then(function (result) { firstSeen = result.value; });
-            delete Object.prototype.then;
+            // Yield awaits its operand. Its result is resolved in a later job,
+            // after this script has returned. Keep the getter installed until
+            // that resolution so the reentrant call actually occurs.
+            g.next().then(function (result) {
+                firstSeen = result.value;
+                delete Object.prototype.then;
+            });
             "#,
         )
         .expect("reentrant completion");
@@ -68,14 +73,20 @@ fn reentrant_return_from_then_getter_preserves_yield_then_return() {
                     return undefined;
                 }
             });
-            g.next().then(function (result) { yielded = result.value; });
-            delete Object.prototype.then;
+            g.next().then(function (result) {
+                yielded = result.value;
+                delete Object.prototype.then;
+            });
             "#,
         )
         .expect("reentrant return");
     assert_eq!(
         runtime.eval("yielded").expect("yield"),
         Completion::Number(1.0)
+    );
+    assert_eq!(
+        runtime.eval("reentered").expect("getter"),
+        Completion::Bool(true)
     );
     assert_eq!(
         runtime.eval("returned").expect("return"),
