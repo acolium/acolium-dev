@@ -1,3 +1,20 @@
+## PR #19 pinned Test262 subset routing correction — 2026-11-08 (latest)
+
+**User-reported blocker:** The source gate was green, but `bash scripts/acro-ecma-es2026.sh --test262 target/test262` stopped before the conformance runner with `Missing required Test262 subset: test/built-ins/Float16Array`. This was a **test script path error**, not an engine failure. Test262's Float16 coverage is represented by the generic `test/built-ins/TypedArray` and `test/built-ins/TypedArrayConstructors` suites and the `DataView`/`Math` feature tests, rather than a `Float16Array` root directory. The official Test262 `WEB_FEATURES.yml` `float16array` record lists `DataView/prototype/getFloat16`, `setFloat16`, and `Math/f16round`, and notes that generic typed-array constructor tests cover constructors in parallel.
+
+Commit `f3b0982d57243b8ad988ce0e661997340900e9b9` replaces the nonexistent Float16Array path with the generic typed-array suite paths. It also makes `scripts/acro-ecma-es2026.sh` record any genuinely missing Test262 directories in `target/acro-es2026-gate/test262-missing-subsets.txt`, run all **available** subsets, emit the regular TSV ledger and summary, then fail the strict readiness gate if a required directory is missing or any case fails/skips. This prevents silent scope loss while preserving useful diagnostics in one run. The script passed `bash -n` locally and was fetched back exactly from GitHub; full Test262 execution must be confirmed by the user.
+
+**Next local command on the existing PR branch:**
+
+```bash
+git pull --ff-only
+bash scripts/acro-ecma-es2026.sh --test262 target/test262
+```
+
+Collect `target/acro-es2026-gate/test262-ledger.tsv`, `test262-summary.txt` and `test262-missing-subsets.txt` even if the strict gate is red. No branch switch, hosted CI, or ES2026 conformance certification.
+
+---
+
 ## PR #19 source gate green — user-run evidence on 2026-11-08 (latest)
 
 The user supplied the complete rerun of `bash scripts/acro-ecma-es2026.sh --no-test262` after commit `f130fcca`. The script completed successfully with the final line `ES2026 gate passed. Evidence: target/acro-es2026-gate`. It passed `cargo fmt -p acro-ecma -- --check`, `cargo check -p acro-ecma --all-targets`, the four targeted regression suites (`uint8_coding` 5/5, `float16` 3/3, `set_mutation` 3/3, `reflect_get_receiver` 1/1), `cargo test -p acro-ecma --all-targets` (including 105 library unit tests and the remaining integration/example suites shown in the log), `cargo clippy -p acro-ecma --all-targets -- -D warnings`, and `bash scripts/assert-no-ci.sh` (`no hosted CI configuration present`). The standalone Clippy command also completed without warnings/errors. **No code fix is required for this new log.**
