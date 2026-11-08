@@ -1764,6 +1764,36 @@ impl Heap {
         self.initialize_two_slot_function(handle, shape, length, name)
     }
 
+    /// The repeated-closure path creates a fresh root-shape object and installs
+    /// its already-proven standard descriptors as one operation. Because the
+    /// object is freshly returned by alloc_object, the layout checks required
+    /// by initialize_closure_function on arbitrary handles are redundant here.
+    /// Both arena growths remain fallible and exactly charged; if the second
+    /// one fails, the incomplete object is unreachable and later collected.
+    pub(crate) fn alloc_closure_with_shape(
+        &mut self,
+        proto: Value,
+        code: u32,
+        env: u32,
+        shape: u32,
+        length: Value,
+        name: Value,
+    ) -> HeapResult<ObjRef> {
+        debug_assert!(self.shapes.get(shape as usize).is_some_and(|node| {
+            node.count == 2
+                && node.key == names::NAME
+                && node.attrs == ATTR_CONFIGURABLE
+                && self.shapes.get(node.parent as usize).is_some_and(|parent| {
+                    parent.count == 1
+                        && parent.key == names::LENGTH
+                        && parent.attrs == ATTR_CONFIGURABLE
+                })
+        }));
+        let closure = self.alloc_object(proto, Kind::Closure { code, env })?;
+        self.initialize_two_slot_function(closure, shape, length, name)?;
+        Ok(closure)
+    }
+
     /// Adds a new own property. The caller has established that `key` is not present.
     /// Returns the previous shape and the slot, for inline-cache updates.
     pub fn add_property(
@@ -3412,14 +3442,34 @@ mod tests {
             heap.get_own(second, names::NAME).expect("second name"),
             Some(Value::number(4.0))
         );
+        let third = heap
+            .alloc_closure_with_shape(
+                Value::NULL,
+                0,
+                NO_OBJECT,
+                shape,
+                Value::number(6.0),
+                Value::number(7.0),
+            )
+            .expect("fused closure factory");
+        assert_eq!(heap.object(third).expect("third shape").shape, shape);
+        assert_eq!(
+            heap.get_own(third, names::LENGTH).expect("third length"),
+            Some(Value::number(6.0))
+        );
         let extra = heap.intern_str("extra").expect("atom");
         heap.add_property_with(second, extra, Value::number(5.0), ATTR_DEFAULT)
             .expect("later property");
         assert_eq!(heap.get_own(first, extra).expect("independent"), None);
-        let mut roots = VecRoots(vec![Value::object(first), Value::object(second)]);
+        let mut roots = VecRoots(vec![
+            Value::object(first),
+            Value::object(second),
+            Value::object(third),
+        ]);
         heap.collect(&mut roots).expect("compact");
         let first = roots.0[0].as_object().expect("first survived");
         let second = roots.0[1].as_object().expect("second survived");
+        let third = roots.0[2].as_object().expect("third survived");
         assert_eq!(
             heap.get_own(first, names::NAME).expect("first name"),
             Some(Value::number(2.0))
@@ -3427,6 +3477,10 @@ mod tests {
         assert_eq!(
             heap.get_own(second, extra).expect("later property"),
             Some(Value::number(5.0))
+        );
+        assert_eq!(
+            heap.get_own(third, names::NAME).expect("third name"),
+            Some(Value::number(7.0))
         );
         assert_eq!(heap.accounted, heap.recount());
     }
