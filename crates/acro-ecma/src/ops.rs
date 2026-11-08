@@ -1948,21 +1948,27 @@ impl Vm {
                 if record.non_extensible && element.is_none() && !named {
                     return Ok(false);
                 }
-                if element.is_some() && self.heap.mapped_argument(&record, index)?.is_some() {
-                    // A redefinition that leaves the element a plain data element keeps the
-                    // parameter it is mapped to. The value goes to the parameter first, since the
-                    // mapping may end here.
-                    let keeps = !desc.is_accessor()
-                        && desc.writable != Some(false)
-                        && desc.enumerable != Some(false)
-                        && desc.configurable != Some(false);
-                    if let Some(value) = desc.value {
-                        self.heap.set_element(target, index, value)?;
+                // Changing an index's enumerability or configurability does not sever its
+                // parameter mapping. Only an accessor descriptor or writable: false does.
+                let mapping = self.heap.mapped_argument(&record, index)?;
+                let mut defined_desc = desc;
+                if let Some((env, slot)) = mapping {
+                    if desc.writable == Some(false) && desc.value.is_none() {
+                        // Capture the live parameter value before breaking the mapping.
+                        defined_desc.value = Some(self.heap.env_get(env, slot)?);
                     }
-                    if keeps {
+                    if element.is_some()
+                        && !named
+                        && !desc.is_accessor()
+                        && desc.writable != Some(false)
+                        && desc.enumerable.is_none()
+                        && desc.configurable.is_none()
+                    {
+                        if let Some(value) = desc.value {
+                            self.heap.set_element(target, index, value)?;
+                        }
                         return Ok(true);
                     }
-                    self.heap.unmap_argument(target, index)?;
                 }
                 let plain = !desc.is_accessor()
                     && desc.writable == Some(true)
@@ -1981,11 +1987,23 @@ impl Vm {
                     // The element moves to a named property with the default attributes an
                     // element has, and the descriptor then applies to it. Moving it first keeps
                     // the object's extensibility out of a change to a property it already has.
-                    self.heap.set_element(target, index, Value::HOLE)?;
+                    // Allocate the named property first; a failed allocation must not
+                    // destroy the dense slot. Raw store avoids writing HOLE to a parameter.
                     self.heap
                         .add_property_with(target, atom, value, ATTR_DEFAULT)?;
+                    self.heap.store_element(target, index, Value::HOLE)?;
                 }
-                let defined = self.define_named(target, atom, desc)?;
+                let defined = self.define_named(target, atom, defined_desc)?;
+                if defined {
+                    if let Some((env, slot)) = mapping {
+                        if let Some(value) = desc.value {
+                            self.heap.env_set(env, slot, value)?;
+                        }
+                        if desc.is_accessor() || desc.writable == Some(false) {
+                            self.heap.unmap_argument(target, index)?;
+                        }
+                    }
+                }
                 if defined && record.kind == Kind::Array {
                     // A named index beyond the element store still extends the array's length.
                     self.note_array_index(target, index)?;
@@ -2087,7 +2105,13 @@ impl Vm {
                     return Ok(true);
                 }
                 match self.index_atom(index, false)? {
-                    Some(atom) => self.delete_named(object, atom),
+                    Some(atom) => {
+                        let deleted = self.delete_named(object, atom)?;
+                        if deleted {
+                            self.heap.unmap_argument(object, index)?;
+                        }
+                        Ok(deleted)
+                    }
                     None => Ok(true),
                 }
             }
@@ -2575,6 +2599,11 @@ impl Vm {
                             let value = self.heap.slot_value(&record, slot)?;
                             if attrs & ATTR_ACCESSOR != 0 {
                                 return self.call_accessor_getter(target, value);
+                            }
+                            if let Some((env, slot)) =
+                                self.heap.mapped_argument(&record, index)?
+                            {
+                                return Ok(self.heap.env_get(env, slot)?);
                             }
                             return Ok(value);
                         }
