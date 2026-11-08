@@ -48,6 +48,16 @@ const WORKLOADS: &[(&str, &str, u32)] = &[
         "function run() { let hits = 0; for (let i = 0; i < {N}; i++) { const re = new RegExp('^r' + i + '$'); if (re.test('r' + i)) hits++; } return hits; } run()",
         1_000,
     ),
+    (
+        "polymorphic_named_reads",
+        "function run() { const a = [{x:1},{x:2,y:3},{x:3,y:4,z:5}]; let s=0; for(let i=0;i<{N};i++) s+=a[i%3].x; return s; } run()",
+        750_000,
+    ),
+    (
+        "retained_nested_closures",
+        "function outer(x) { return y => z => x+y+z; } function run() { const a=[]; for(let i=0;i<{N};i++) a.push(outer(i)(i+1)); let s=0; for(let i=0;i<a.length;i++) s+=a[i](1); return s; } run()",
+        65_000,
+    ),
 ];
 
 fn workload_source(template: &str, iterations: u32) -> String {
