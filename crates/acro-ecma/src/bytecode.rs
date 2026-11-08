@@ -45,13 +45,26 @@ pub enum Instr {
     Ldar(Reg),
     Star(Reg),
     /// Fused load/store: the following Star remains a valid direct jump target.
-    LdarStar { src: Reg, dst: Reg },
+    LdarStar {
+        src: Reg,
+        dst: Reg,
+    },
     /// Executes `acc = left <op> register(src)` and skips the following ordinary opcode.
     /// The following opcode remains executable when it is a direct branch target.
-    LdarArith { src: Reg, left: Reg, op: Arith },
-    LdaSmiStar { value: i16, dst: Reg },
+    LdarArith {
+        src: Reg,
+        left: Reg,
+        op: Arith,
+    },
+    LdaSmiStar {
+        value: i16,
+        dst: Reg,
+    },
     /// A constant load followed by a register store, with the second PC preserved.
-    LdaConstStar { index: u16, dst: Reg },
+    LdaConstStar {
+        index: u16,
+        dst: Reg,
+    },
     LdaUndefinedStar(Reg),
     LdaEnv {
         depth: u16,

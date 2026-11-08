@@ -2000,13 +2000,7 @@ impl Vm {
                 self.gc_inhibit += 1;
                 let frame = Self::new_frame(code, window, env, callee, true);
                 let pushed = if let Some((frame_size, param_count, global_this)) = simple {
-                    self.push_simple_frame(
-                        frame,
-                        args.len(),
-                        frame_size,
-                        param_count,
-                        global_this,
-                    )
+                    self.push_simple_frame(frame, args.len(), frame_size, param_count, global_this)
                 } else {
                     self.push_frame(frame, args.len())
                 };
@@ -2837,10 +2831,8 @@ impl Vm {
                         if let Some(index) = crate::ops::index_of_number(number) {
                             let record = *tri!(self.heap.object(array).map_err(Exn::from));
                             if matches!(record.kind, Kind::Array | Kind::Ordinary)
-                                && tri!(
-                                    self.heap.element(&record, index).map_err(Exn::from)
-                                )
-                                .is_some()
+                                && tri!(self.heap.element(&record, index).map_err(Exn::from))
+                                    .is_some()
                             {
                                 Some((array, index))
                             } else {
@@ -2898,32 +2890,30 @@ impl Vm {
                         // Sloppy non-arrow receivers are fast only when they
                         // are already objects or nullish (global-this case);
                         // primitive boxing remains on the generic path.
-                        let (class_constructor, simple) =
-                            match self.codes.get(callee_code as usize) {
-                                Some(compiled) => {
-                                    let frame_size = usize::from(compiled.frame_size);
-                                    let param_count = usize::from(compiled.param_count);
-                                    let simple = match compiled.frame_entry {
-                                        FrameEntry::General => None,
-                                        FrameEntry::Plain => Some((frame_size, param_count, false)),
-                                        FrameEntry::Sloppy => self
-                                            .stack
-                                            .get(window)
-                                            .copied()
-                                            .and_then(|receiver| {
-                                                if receiver.is_nullish() {
-                                                    Some((frame_size, param_count, true))
-                                                } else if receiver.as_object().is_some() {
-                                                    Some((frame_size, param_count, false))
-                                                } else {
-                                                    None
-                                                }
-                                            }),
-                                    };
-                                    (compiled.is_class_constructor, simple)
-                                }
-                                None => (false, None),
-                            };
+                        let (class_constructor, simple) = match self.codes.get(callee_code as usize)
+                        {
+                            Some(compiled) => {
+                                let frame_size = usize::from(compiled.frame_size);
+                                let param_count = usize::from(compiled.param_count);
+                                let simple = match compiled.frame_entry {
+                                    FrameEntry::General => None,
+                                    FrameEntry::Plain => Some((frame_size, param_count, false)),
+                                    FrameEntry::Sloppy => {
+                                        self.stack.get(window).copied().and_then(|receiver| {
+                                            if receiver.is_nullish() {
+                                                Some((frame_size, param_count, true))
+                                            } else if receiver.as_object().is_some() {
+                                                Some((frame_size, param_count, false))
+                                            } else {
+                                                None
+                                            }
+                                        })
+                                    }
+                                };
+                                (compiled.is_class_constructor, simple)
+                            }
+                            None => (false, None),
+                        };
                         if class_constructor {
                             *acc_slot = acc;
                             return Exit::Error(self.throw_error(
@@ -2934,7 +2924,11 @@ impl Vm {
                         let frame = Self::new_frame(callee_code, window, env, function, false);
                         if let Some((frame_size, param_count, global_this)) = simple {
                             tri!(self.push_simple_frame(
-                                frame, argc, frame_size, param_count, global_this
+                                frame,
+                                argc,
+                                frame_size,
+                                param_count,
+                                global_this
                             ));
                         } else {
                             tri!(self.push_frame(frame, argc));
@@ -2950,14 +2944,12 @@ impl Vm {
                         // failed guard returns to the original invocation path.
                         let packed_method = match ordinary_kind {
                             Some(Kind::Native(id))
-                                if id == crate::builtins::Native::ArrayPush as u16
-                                    && argc == 1 =>
+                                if id == crate::builtins::Native::ArrayPush as u16 && argc == 1 =>
                             {
                                 Some(true)
                             }
                             Some(Kind::Native(id))
-                                if id == crate::builtins::Native::ArrayPop as u16
-                                    && argc == 0 =>
+                                if id == crate::builtins::Native::ArrayPop as u16 && argc == 0 =>
                             {
                                 Some(false)
                             }
@@ -2967,11 +2959,10 @@ impl Vm {
                             Some(push) => {
                                 let receiver = tri!(self.reg(base, args));
                                 if push {
-                                    let value = tri!(self
-                                        .stack
-                                        .get(window + 1)
-                                        .copied()
-                                        .ok_or(Exn::Internal("array push argument out of range")));
+                                    let value =
+                                        tri!(self.stack.get(window + 1).copied().ok_or(
+                                            Exn::Internal("array push argument out of range")
+                                        ));
                                     tri!(self.try_append_packed_array(receiver, &[value]))
                                 } else {
                                     tri!(self.try_pop_packed_array(receiver))

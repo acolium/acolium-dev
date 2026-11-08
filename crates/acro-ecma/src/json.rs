@@ -23,7 +23,11 @@ fn key_units(vm: &Vm, key: Key) -> VmResult<Vec<u16>> {
     match key {
         Key::Index(index) => Ok(index.to_string().encode_utf16().collect()),
         Key::Atom(atom) => {
-            let name = vm.heap.atoms.name(atom).ok_or(Exn::Internal("missing JSON key atom"))?;
+            let name = vm
+                .heap
+                .atoms
+                .name(atom)
+                .ok_or(Exn::Internal("missing JSON key atom"))?;
             let mut units = Vec::new();
             units
                 .try_reserve_exact(name.len())
@@ -498,8 +502,7 @@ fn append_quoted_from(len: usize, unit_at: impl Fn(usize) -> u16, out: &mut Vec<
             0x09 => out.extend([0x5C, u16::from(b't')]),
             0x00..=0x1F => append_unicode_escape(unit, out),
             0xD800..=0xDBFF
-                if index + 1 < len
-                    && (0xDC00..=0xDFFF).contains(&unit_at(index + 1)) =>
+                if index + 1 < len && (0xDC00..=0xDFFF).contains(&unit_at(index + 1)) =>
             {
                 out.push(unit);
                 out.push(unit_at(index + 1));
@@ -538,7 +541,11 @@ fn append_quoted_key(vm: &Vm, key: Key, out: &mut Vec<u16>) -> VmResult<()> {
             append_quoted_from(digits.len(), |i| u16::from(digits.as_bytes()[i]), out);
         }
         Key::Atom(atom) => {
-            let name = vm.heap.atoms.name(atom).ok_or(Exn::Internal("missing JSON key atom"))?;
+            let name = vm
+                .heap
+                .atoms
+                .name(atom)
+                .ok_or(Exn::Internal("missing JSON key atom"))?;
             append_quoted_jsstr(name, out);
         }
         Key::Absent => return Err(Exn::Internal("absent JSON key")),
@@ -674,13 +681,7 @@ impl Serializer {
 
     /// Finish a container and restore indentation using its previous length,
     /// avoiding a growing indent clone at every nesting level.
-    fn finish(
-        &mut self,
-        wrote_any: bool,
-        stepback_len: usize,
-        close: u8,
-        out: &mut Vec<u16>,
-    ) {
+    fn finish(&mut self, wrote_any: bool, stepback_len: usize, close: u8, out: &mut Vec<u16>) {
         if wrote_any && !self.gap.is_empty() {
             out.push(0x0A);
             out.extend_from_slice(&self.indent[..stepback_len]);

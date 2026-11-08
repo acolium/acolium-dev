@@ -412,11 +412,7 @@ pub fn compile(pattern: &[u16], flags: Flags) -> Result<Compiled, String> {
         // On scratch-allocation refusal keep the prior compiler path rather
         // than converting an allocation failure into a JavaScript SyntaxError.
         if literal.try_reserve_exact(pattern.len() - 2).is_ok() {
-            literal.extend(
-                pattern[1..pattern.len() - 1]
-                    .iter()
-                    .map(|&unit| unit as u8),
-            );
+            literal.extend(pattern[1..pattern.len() - 1].iter().map(|&unit| unit as u8));
             return Ok(Compiled {
                 root: Node::AnchoredAscii(literal),
                 group_count: 0,
@@ -2550,21 +2546,27 @@ mod anchored_ascii_fast_path_tests {
             compiled.root,
             Node::AnchoredAscii(ref bytes) if bytes.as_slice() == b"r123"
         ));
-        let casefold = compile(&pattern, Flags {
-            ignore_case: true,
-            ..Flags::default()
-        }).expect("casefold");
-        let multiline = compile(&pattern, Flags {
-            multiline: true,
-            ..Flags::default()
-        }).expect("multiline");
+        let casefold = compile(
+            &pattern,
+            Flags {
+                ignore_case: true,
+                ..Flags::default()
+            },
+        )
+        .expect("casefold");
+        let multiline = compile(
+            &pattern,
+            Flags {
+                multiline: true,
+                ..Flags::default()
+            },
+        )
+        .expect("multiline");
         assert!(matches!(casefold.root, Node::Seq(_)));
         assert!(matches!(multiline.root, Node::Seq(_)));
         let generic_pattern = "^(?:r123)$".encode_utf16().collect::<Vec<_>>();
         let generic = compile(&generic_pattern, Flags::default()).expect("generic");
-        assert!(
-            compiled.native_payload_bytes().unwrap() < generic.native_payload_bytes().unwrap()
-        );
+        assert!(compiled.native_payload_bytes().unwrap() < generic.native_payload_bytes().unwrap());
         for input in ["r123", "r123\n", "R123", "r123x", "xr123", ""] {
             let units = input.encode_utf16().collect::<Vec<_>>();
             for start in [0, 1] {

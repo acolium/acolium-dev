@@ -3484,7 +3484,9 @@ mod tests {
     #[test]
     fn tail_property_growth_reuses_its_slot_run() {
         let mut heap = Heap::new(1 << 20);
-        let object = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("object");
+        let object = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("object");
         let keys: Vec<_> = (0..12)
             .map(|i| heap.intern_str(&format!("tail{i}")).expect("atom"))
             .collect();
@@ -3507,8 +3509,12 @@ mod tests {
     #[test]
     fn interleaved_property_growth_copies_only_the_non_tail_run() {
         let mut heap = Heap::new(1 << 20);
-        let first = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("first");
-        let second = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("second");
+        let first = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("first");
+        let second = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("second");
         let keys: Vec<_> = (0..20)
             .map(|i| heap.intern_str(&format!("item{i}")).expect("atom"))
             .collect();
@@ -4053,7 +4059,8 @@ mod lexical_clone_capacity_tests {
     fn one_slot_clones_preserve_independent_mutable_bindings_and_accounting() {
         let mut heap = Heap::new(16 * 1024 * 1024);
         let original = heap.alloc_env(NO_OBJECT, 1).expect("original");
-        heap.env_set(original, 0, Value::number(10.0)).expect("write");
+        heap.env_set(original, 0, Value::number(10.0))
+            .expect("write");
         let mut clones = Vec::new();
         for i in 0..2_000 {
             let copy = heap.clone_env(original).expect("clone");
