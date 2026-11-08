@@ -1,5 +1,80 @@
 # Acro-ECMA performance architecture: adversarial source audit (2026-11-08)
 
+## A33 validation intake and bounded follow-up — 2026-11-08
+
+**Input:** User-provided `acro-a33.html` and macOS terminal transcript, from the
+PR #19 head `5f06f6a` before the changes below. The report selects 179 cases,
+all with matching results against the QuickJS-NG oracle, but supplies **no
+Test262 corpus, full conformance gate or independent process peak RSS**.
+Its 11-sample warm workload medians, which must not be attributed to any single
+preceding source commit, were:
+
+| A33 warm workload | Acro ms | QuickJS-NG ms | QJS/Acro | Remaining interpretation |
+| --- | ---: | ---: | ---: | --- |
+| Recursive Fibonacci | 10.697 | 7.338 | 0.686× | Repeated script frame/tick/return overhead |
+| Retained closures | 30.841 | 26.995 | 0.875× | Per-iteration environment and closure storage |
+| Array push/sum | 19.689 | 20.566 | 1.045× | Guarded packed native path reaches parity |
+| RegExp churn | 0.995 | 0.758 | 0.762× | Unique anchored regexp construction |
+| Arithmetic loop | 77.564 | 76.461 | 0.986× | Near parity; do not rewrite arithmetic |
+| Property access | 42.350 | 51.556 | 1.217× | Preserve inline cache/shape wins |
+| Constructors | 58.520 | 67.697 | 1.157× | Preserve construction wins |
+| One-shot closures | 12.664 | 13.592 | 1.073× | Protect ephemeral closure cost |
+| String building | 0.798 | 1.545 | 1.937× | Protect rope/string advantage |
+
+The log exposed one distinct Rust compiler defect: the compact RegExp unit
+test referenced the private `Node` enum without importing it, triggering three
+`E0433` reports. Commit `b33d60bf` adds the missing test import. Commit
+`4098b1e4` reproduces the **27 exact rustfmt hunks** in the attached log across
+six files, with mechanically verified no-extra-edit contents. The reported
+RegExp cache (2), weak-GC (6), closure retention (5) and benchmark example (13)
+tests passed on the user's macOS host; `--lib` and all-target test compilation
+were blocked by `E0433`. The source fixes here have not been rerun on that host.
+
+Two further source-level structural optimizations were committed separately:
+
+1. **Single-slot declarative environments (`0bf61df8`):** A `Kind::Env`
+   with one binding stores that `Value` in its otherwise unused
+   `Object::proto` field; an `inline` flag in the existing `Kind` payload
+   distinguishes this representation. This eliminates the separate
+   eight-byte slot per one-binding environment, plus its arena reservation
+   work, without changing the object header or live environment identity.
+   `env_get/set`, `alloc_env`, `clone_env`, GC live-slot counting,
+   strong tracing (which already visits `Object::proto`), compaction forwarding,
+   and parent forwarding are coordinated. Zero- and multi-slot environments
+   retain arena-backed behavior. Added tests assert independent clone writes,
+   no slab growth, post-compaction reachability and parent chains.
+2. **Inline short anchored ASCII RegExp (`b3caaf95`):** Eligible non-`i`,
+   non-`m` `^literal$` patterns of 1–8 ASCII units now store their exact
+   bytes inside the compiled `Node`, avoiding a per-pattern `Vec<u8>`
+   reservation. Longer literals preserve the previous `AnchoredAscii(Vec<u8>)`
+   path, and complex patterns preserve generic compilation. Execution and
+   interpreter fallback retain exact UTF-16 comparison, sticky/start handling,
+   work-budget charging, and no capture allocation on a negative match.
+   Retained-native-payload accounting charges no external literal buffer
+   for this inline case. Existing tests were extended to verify short and
+   long representation selection; precise speed and RSS effects are unknown.
+
+**Proof boundary:** All changes above were statically reviewed and GitHub code
+readback verified; this execution environment has no Rust toolchain, so these
+new code commits do **not** have compilation, local Acro execution, Test262,
+injected-OOM, same-host before/after throughput or RSS verification. An inline
+environment adds a branch for multi-slot accesses, and a new short RegExp
+variant adds dispatcher code; their overall Pareto effect cannot be claimed
+until measured. The source-level hypotheses are plausible, not evidence of a
+measured win. Run the full regression set and balanced A/B before any further
+unverified behavioral redesign.
+
+**Remaining large targets:** (a) Profile exclusive Fibonacci call/return
+transitions before changing register liveness or GC root windows; the generic
+fallback and budget ticks are mandatory. (b) Design a static realm-bootstrap
+descriptor/atom/shape blueprint, but only with per-realm mutable identities,
+fallible charged capacity planning, OOM failure atomicity and full descriptor
+order equivalence. A33's separate realm diagnostic is about 0.08–0.10 ms,
+while representative paired QuickJS setup is about 0.06–0.07 ms; those are
+different measurement contexts and must not be subtracted as one experiment.
+(c) Examine RegExp source/flags buffers, unique-pattern cache churn and
+compiler scratch accounting after measuring the inline short form.
+
 ## Continued source pass: native callback frames and closure metadata — 2026-11-08
 
 The existing `FrameEntry` specialization was limited to `Instr::Call` before this
