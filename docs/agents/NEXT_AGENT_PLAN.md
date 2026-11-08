@@ -1,3 +1,17 @@
+## PR #19 source gate green — user-run evidence on 2026-11-08 (latest)
+
+The user supplied the complete rerun of `bash scripts/acro-ecma-es2026.sh --no-test262` after commit `f130fcca`. The script completed successfully with the final line `ES2026 gate passed. Evidence: target/acro-es2026-gate`. It passed `cargo fmt -p acro-ecma -- --check`, `cargo check -p acro-ecma --all-targets`, the four targeted regression suites (`uint8_coding` 5/5, `float16` 3/3, `set_mutation` 3/3, `reflect_get_receiver` 1/1), `cargo test -p acro-ecma --all-targets` (including 105 library unit tests and the remaining integration/example suites shown in the log), `cargo clippy -p acro-ecma --all-targets -- -D warnings`, and `bash scripts/assert-no-ci.sh` (`no hosted CI configuration present`). The standalone Clippy command also completed without warnings/errors. **No code fix is required for this new log.**
+
+The 13-workload debug test bench still reported **0.46x** geometric mean (all cases slower than QuickJS-NG), with larger Acro managed-heap figures in that bench. This is **not** the optimized release A39 parity benchmark; do not promote this result to a release readiness claim. The pinned Test262 subset/full ledger, module/agent harness and A39 HTML/evidence were not included in this log. Release obligations on conformance, native memory, runtime fault safety and performance remain open.
+
+**Next local execution:**
+```bash
+bash scripts/acro-ecma-es2026.sh --test262 target/test262
+```
+The checkout must be pinned at `d53ebc8b1931d9f1541e43d59650776e4b766248`. The suite intentionally fails on any skipped or nonpassing Acro case. For an independent optimized A39 measurement, use `bash scripts/acro-ecma-es2026.sh --no-test262 --with-benchmark` and inspect `target/acro-es2026-gate/acro-a39-es2026.html`. These gates must not be considered complete until the user returns their execution evidence. Browser integration remains excluded; existing PR branch unchanged.
+
+---
+
 ## PR #19 local Rust gate results and strict Clippy remediation — 2026-11-08 (latest)
 
 **User-executed evidence:** The corrected `uint8_coding` integration tests passed 5/5. The source gate passed `cargo fmt -p acro-ecma -- --check`, `cargo check -p acro-ecma --all-targets`, the four targeted regression suites (`uint8_coding` 5/5, `float16` 3/3, `set_mutation` 3/3, `reflect_get_receiver` 1/1), and `cargo test -p acro-ecma --all-targets` (the full unit/integration/example/bench target run shown in the attached log). The standalone `test262` example emitted six dead-code warnings for its reusable parity-report interface. The 13-workload bench target reported a **0.46x geometric-mean speedup relative to QuickJS-NG** (i.e. slower), with all 13 workloads <1.0x; these figures are from a debug-profile `cargo test --all-targets` execution and **do not establish the A39 optimized performance gate**. No full Test262 or A39 HTML result was supplied.
