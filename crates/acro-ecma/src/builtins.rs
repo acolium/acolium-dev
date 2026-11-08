@@ -1646,6 +1646,12 @@ pub(crate) fn native_length(native: Native) -> u8 {
     }
 }
 
+// Realm bootstrap defines hundreds of methods on independently allocated objects,
+// but repeatedly uses a small vocabulary of immutable ASCII property names.
+// The direct-mapped cache has no allocations and is discarded with the builder;
+// entries are verified against the realm's actual atom strings on every hit.
+const BOOTSTRAP_ATOM_CACHE_SLOTS: usize = 64;
+
 struct Builder<'h> {
     heap: &'h mut Heap,
     function_proto: ObjRef,
@@ -1655,9 +1661,42 @@ struct Builder<'h> {
     /// Immutable primitive strings can be shared across built-in function
     /// `name` properties. A fixed small cache avoids a per-realm hash table.
     frequent_names: [Value; 16],
+    /// Lookup hints only: neither string identity nor atom IDs cross realms.
+    property_atoms: [u32; BOOTSTRAP_ATOM_CACHE_SLOTS],
 }
 
 impl Builder<'_> {
+    fn intern_property_name(&mut self, name: &str) -> Result<Atom, Fault> {
+        if !name.is_ascii() || name.is_empty() {
+            return self.heap.intern_str(name);
+        }
+        let bytes = name.as_bytes();
+        // A cheap index for known bootstrap names; a collision is always
+        // resolved by comparing the complete stored name before reuse.
+        let slot = (bytes.len().wrapping_mul(131)
+            ^ usize::from(bytes[0]).wrapping_mul(17)
+            ^ usize::from(bytes[bytes.len() - 1]))
+            & (BOOTSTRAP_ATOM_CACHE_SLOTS - 1);
+        let candidate = self.property_atoms[slot];
+        if candidate != u32::MAX
+            && self
+                .heap
+                .atoms
+                .name(Atom(candidate))
+                .is_some_and(|text| match text {
+                    JsStr::Latin1(stored) => stored.as_ref() == bytes,
+                    JsStr::Utf16(_) => false,
+                })
+        {
+            return Ok(Atom(candidate));
+        }
+        let atom = self.heap.intern_str(name)?;
+        // A failed intern never enters the cache. Atoms are never collected
+        // or renumbered, and the builder is scoped to one new realm.
+        self.property_atoms[slot] = atom.0;
+        Ok(atom)
+    }
+
     fn object(&mut self, proto: ObjRef) -> Result<ObjRef, Fault> {
         self.heap.alloc_object(Value::object(proto), Kind::Ordinary)
     }
@@ -1684,7 +1723,7 @@ impl Builder<'_> {
         value: Value,
         attrs: u8,
     ) -> Result<(), Fault> {
-        let atom = self.heap.intern_str(name)?;
+        let atom = self.intern_property_name(name)?;
         self.heap.add_property_with(target, atom, value, attrs)?;
         Ok(())
     }
@@ -1702,7 +1741,7 @@ impl Builder<'_> {
         get: Native,
         set: Option<Native>,
     ) -> Result<(), Fault> {
-        let key = self.heap.intern_str(name)?;
+        let key = self.intern_property_name(name)?;
         self.accessor_under(target, key, name, get, set)
     }
 
@@ -1868,6 +1907,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         function_proto,
         native_shape: None,
         frequent_names: [Value::UNDEFINED; 16],
+        property_atoms: [u32::MAX; BOOTSTRAP_ATOM_CACHE_SLOTS],
     };
     // Array.prototype is itself an array exotic object with length zero.
     let array_proto = b
@@ -8956,4 +8996,34 @@ pub fn describe_thrown(vm: &mut Vm, value: Value) -> (String, String) {
             .unwrap_or_default()
     };
     (String::new(), truncate(message))
+}
+
+#[cfg(test)]
+mod bootstrap_atom_cache_tests {
+    use super::*;
+
+    #[test]
+    fn cache_resolves_collisions_and_preserves_non_ascii_names() {
+        let mut heap = Heap::new(1024 * 1024);
+        let function_proto = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("prototype");
+        let mut builder = Builder {
+            heap: &mut heap,
+            function_proto,
+            native_shape: None,
+            frequent_names: [Value::UNDEFINED; 16],
+            property_atoms: [u32::MAX; BOOTSTRAP_ATOM_CACHE_SLOTS],
+        };
+        // Same length, first byte and last byte: both names occupy the
+        // same cache slot, so complete-name validation is essential.
+        let car = builder.intern_property_name("car").expect("car atom");
+        let cur = builder.intern_property_name("cur").expect("cur atom");
+        assert_ne!(car, cur);
+        assert_eq!(builder.intern_property_name("car"), Ok(car));
+        assert_eq!(builder.intern_property_name("cur"), Ok(cur));
+        let accented = builder.intern_property_name("café").expect("unicode atom");
+        assert_eq!(builder.intern_property_name("café"), Ok(accented));
+        assert_ne!(accented, car);
+    }
 }
