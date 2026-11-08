@@ -71,7 +71,7 @@ run() { printf '\n>>> %s\n' "$*"; "$@"; }
 run cargo fmt -p acro-ecma -- --check
 run cargo check -p acro-ecma --all-targets
 
-for test_name in uint8_coding float16 set_mutation reflect_get_receiver iterator_close_throw typed_array_resize_locale typed_array_resize_coercion typed_array_receiver_set typed_array_constructor_resizable typed_array_abstract_with typed_array_iterator_validation data_view_newtarget error_stack_accessor arguments_iterator numeric_bigint_early_error mapped_arguments_descriptors typed_array_custom_constructor; do
+for test_name in uint8_coding float16 set_mutation reflect_get_receiver iterator_close_throw typed_array_resize_locale typed_array_resize_coercion typed_array_receiver_set typed_array_constructor_resizable typed_array_abstract_with typed_array_iterator_validation data_view_newtarget error_stack_accessor arguments_iterator numeric_bigint_early_error mapped_arguments_descriptors typed_array_custom_constructor strict_directive_prologue; do
   if [[ -f "crates/acro-ecma/tests/$test_name.rs" ]]; then
     run cargo test -p acro-ecma --test "$test_name"
   fi
