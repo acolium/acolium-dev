@@ -405,6 +405,10 @@ pub enum Kind {
     Native(u16),
     Env {
         parent: u32,
+        /// A single declarative binding lives in the GC-traced `Object::proto`
+        /// field rather than allocating a separate slot-arena run. Env objects
+        /// are internal records, not JavaScript objects with observable prototypes.
+        inline: bool,
     },
     /// The getter and setter of an accessor property; `NO_OBJECT` stands for undefined.
     Accessor {
@@ -1160,8 +1164,19 @@ impl Heap {
 
     /// Allocates a declarative environment with `size` slots initialised to `undefined`.
     pub fn alloc_env(&mut self, parent: u32, size: u16) -> HeapResult<ObjRef> {
-        let env = self.alloc_object(Value::NULL, Kind::Env { parent })?;
-        if size > 0 {
+        // The common one-binding capture has no observable [[Prototype]]. Its
+        // object already owns an 8-byte Value field that the collector marks
+        // and forwards unconditionally, so no slot-arena cell is necessary.
+        let inline = size == 1;
+        let env = self.alloc_object(
+            if inline {
+                Value::UNDEFINED
+            } else {
+                Value::NULL
+            },
+            Kind::Env { parent, inline },
+        )?;
+        if size > 1 {
             let start = self.alloc_run(usize::from(size), true)?;
             let object = self.object_mut(env)?;
             object.slots = start;
@@ -1173,11 +1188,16 @@ impl Heap {
     /// Copies an environment (per-iteration `let` bindings).
     pub fn clone_env(&mut self, env: ObjRef) -> HeapResult<ObjRef> {
         let source = *self.object(env)?;
-        let Kind::Env { parent } = source.kind else {
+        let Kind::Env { parent, inline } = source.kind else {
             return Err(Fault::Internal("clone of non-environment"));
         };
+        if inline {
+            // Both the source and clone have separately addressable Value
+            // fields. Moving GC traces each one through Object::proto.
+            return self.alloc_object(source.proto, Kind::Env { parent, inline });
+        }
         let size = source.slot_cap as usize;
-        let copy = self.alloc_object(Value::NULL, Kind::Env { parent })?;
+        let copy = self.alloc_object(Value::NULL, Kind::Env { parent, inline })?;
         if size > 0 {
             let start = self.slots.len();
             let end = start
@@ -1264,6 +1284,13 @@ impl Heap {
     #[inline]
     pub fn env_get(&self, env: ObjRef, slot: u16) -> HeapResult<Value> {
         let object = self.object(env)?;
+        if matches!(object.kind, Kind::Env { inline: true, .. }) {
+            return if slot == 0 {
+                Ok(object.proto)
+            } else {
+                Err(Fault::Internal("environment slot out of range"))
+            };
+        }
         if u32::from(slot) >= object.slot_cap {
             return Err(Fault::Internal("environment slot out of range"));
         }
@@ -1276,6 +1303,13 @@ impl Heap {
     #[inline]
     pub fn env_set(&mut self, env: ObjRef, slot: u16, value: Value) -> HeapResult<()> {
         let object = *self.object(env)?;
+        if matches!(object.kind, Kind::Env { inline: true, .. }) {
+            if slot != 0 {
+                return Err(Fault::Internal("environment slot out of range"));
+            }
+            self.object_mut(env)?.proto = value;
+            return Ok(());
+        }
         if u32::from(slot) >= object.slot_cap {
             return Err(Fault::Internal("environment slot out of range"));
         }
@@ -1289,7 +1323,7 @@ impl Heap {
 
     pub fn env_parent(&self, env: ObjRef) -> HeapResult<u32> {
         match self.object(env)?.kind {
-            Kind::Env { parent } => Ok(parent),
+            Kind::Env { parent, .. } => Ok(parent),
             _ => Err(Fault::Internal("environment chain is corrupt")),
         }
     }
@@ -2156,6 +2190,9 @@ impl Heap {
             self.dicts
                 .get((object.shape & !DICT_FLAG) as usize)
                 .map_or(0, |dict| dict.keys.len())
+        } else if matches!(object.kind, Kind::Env { inline: true, .. }) {
+            // Its only binding is traced via Object::proto, not the slot slab.
+            0
         } else if matches!(object.kind, Kind::Env { .. }) {
             object.slot_cap as usize
         } else {
@@ -2353,7 +2390,7 @@ impl Heap {
                         }
                     }
                 }
-                Kind::Closure { env, .. } | Kind::Env { parent: env } if env != NO_OBJECT => {
+                Kind::Closure { env, .. } | Kind::Env { parent: env, .. } if env != NO_OBJECT => {
                     mark(
                         Value::object(ObjRef(env)),
                         &mut stack,
@@ -2554,8 +2591,9 @@ impl Heap {
                     code,
                     env: forward_object(env),
                 },
-                Kind::Env { parent } => Kind::Env {
+                Kind::Env { parent, inline } => Kind::Env {
                     parent: forward_object(parent),
+                    inline,
                 },
                 Kind::Accessor { get, set } => Kind::Accessor {
                     get: forward_object(get),
@@ -4053,12 +4091,18 @@ mod tests {
 
 #[cfg(test)]
 mod lexical_clone_capacity_tests {
-    use super::{Heap, NO_OBJECT, Value};
+    use super::{Heap, Kind, NO_OBJECT, ObjRef, Roots, Value};
 
     #[test]
     fn one_slot_clones_preserve_independent_mutable_bindings_and_accounting() {
         let mut heap = Heap::new(16 * 1024 * 1024);
+        let slots_before = heap.slots.len();
         let original = heap.alloc_env(NO_OBJECT, 1).expect("original");
+        assert!(matches!(
+            heap.object(original).expect("environment").kind,
+            Kind::Env { inline: true, .. }
+        ));
+        assert_eq!(heap.slots.len(), slots_before, "single binding is inline");
         heap.env_set(original, 0, Value::number(10.0))
             .expect("write");
         let mut clones = Vec::new();
@@ -4068,6 +4112,7 @@ mod lexical_clone_capacity_tests {
                 .expect("independent write");
             clones.push(copy);
         }
+        assert_eq!(heap.slots.len(), slots_before, "clones need no slot runs");
         for (i, copy) in clones.into_iter().enumerate() {
             assert_eq!(heap.env_get(copy, 0), Ok(Value::number(i as f64)));
         }
@@ -4075,9 +4120,66 @@ mod lexical_clone_capacity_tests {
         assert_eq!(heap.accounted, heap.recount(), "arena accounting");
     }
 
+    struct TestRoots(Vec<Value>);
+
+    impl Roots for TestRoots {
+        fn visit(&mut self, visitor: &mut dyn FnMut(&mut Value)) {
+            for value in &mut self.0 {
+                visitor(value);
+            }
+        }
+    }
+
+    #[test]
+    fn inline_environment_values_are_forwarded_and_traced_by_gc() {
+        let mut heap = Heap::new(1024 * 1024);
+        heap.alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("dead object before live values");
+        let held = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("held object");
+        let env = heap.alloc_env(NO_OBJECT, 1).expect("environment");
+        heap.env_set(env, 0, Value::object(held))
+            .expect("capture object");
+        let copy = heap.clone_env(env).expect("clone");
+        let mut roots = TestRoots(vec![Value::object(env), Value::object(copy)]);
+        heap.collect(&mut roots).expect("compaction");
+        let original = roots.0[0].as_object().expect("forwarded environment");
+        let clone = roots.0[1].as_object().expect("forwarded clone");
+        let held = heap
+            .env_get(original, 0)
+            .expect("captured object survives")
+            .as_object()
+            .expect("object value");
+        assert!(matches!(heap.object(held).expect("reachable").kind, Kind::Ordinary));
+        assert_eq!(heap.env_get(clone, 0), Ok(Value::object(held)));
+        heap.env_set(original, 0, Value::number(3.0))
+            .expect("independent post-GC write");
+        assert_eq!(heap.env_get(clone, 0), Ok(Value::object(held)));
+        assert_eq!(heap.accounted, heap.recount(), "compacted accounting");
+    }
+
+    #[test]
+    fn inline_environment_parent_chain_survives_compaction() {
+        let mut heap = Heap::new(1024 * 1024);
+        let outer = heap.alloc_env(NO_OBJECT, 1).expect("outer");
+        heap.env_set(outer, 0, Value::number(43.0))
+            .expect("outer value");
+        let inner = heap.alloc_env(outer.0, 1).expect("inner");
+        let mut roots = TestRoots(vec![Value::object(inner)]);
+        heap.collect(&mut roots).expect("collect");
+        let inner = roots.0[0].as_object().expect("live inner");
+        let outer = ObjRef(heap.env_parent(inner).expect("forwarded parent"));
+        assert_eq!(heap.env_get(outer, 0), Ok(Value::number(43.0)));
+        assert_eq!(heap.env_parent(outer), Ok(NO_OBJECT));
+        assert_eq!(heap.accounted, heap.recount(), "arena accounting");
+    }
+
     #[test]
     fn larger_environments_copy_all_slots_without_aliasing() {
         let mut heap = Heap::new(1024 * 1024);
+        let empty = heap.alloc_env(NO_OBJECT, 0).expect("empty");
+        assert!(heap.env_get(empty, 0).is_err());
         let original = heap.alloc_env(NO_OBJECT, 3).expect("original");
         for i in 0..3 {
             heap.env_set(original, i, Value::number(i as f64 + 1.0))
