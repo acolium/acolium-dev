@@ -269,3 +269,23 @@ fn error_new_target_primitive_prototype_uses_intrinsic_fallback() {
         "#,
     );
 }
+
+#[test]
+fn suppressed_error_new_target_reads_prototype_once() {
+    truth(
+        r#"
+        const Target = function () {}.bind(null);
+        const prototype = {};
+        let calls = 0;
+        Object.defineProperty(Target, 'prototype', {
+            get() { ++calls; return prototype; }
+        });
+        const error = Reflect.construct(SuppressedError, [1, 2, 'message'], Target);
+        const get = Object.getOwnPropertyDescriptor(Error.prototype, 'stack').get;
+        calls === 1 && Object.getPrototypeOf(error) === prototype &&
+            error.error === 1 && error.suppressed === 2 &&
+            error.message === 'message' &&
+            typeof get.call(error) === 'string';
+        "#,
+    );
+}
