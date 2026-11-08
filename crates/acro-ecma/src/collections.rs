@@ -784,6 +784,30 @@ fn normalize_zero(key: Value) -> Value {
 }
 
 /// One of the Set methods that combine a set with a set-like argument.
+/// Iterate the actual SetData slots so a user-defined other.has() can delete or append
+/// entries without freezing the receiver to a stale snapshot. Deleted slots are skipped;
+/// entries appended during the visit are observed, as with SetData list iteration.
+fn live_set_has_results(
+    vm: &mut Vm,
+    store: ObjRef,
+    record: &SetRecord,
+    expected: bool,
+) -> VmResult<bool> {
+    let entries = array_at(vm, store, ENTRIES)?;
+    let mut index = 0u32;
+    loop {
+        let count = number(vm, store, COUNT)? as u32;
+        if index >= count {
+            return Ok(true);
+        }
+        let key = slot(vm, entries, 3 * index)?;
+        index += 1;
+        if !key.is_hole() && record_has(vm, record, key)? != expected {
+            return Ok(false);
+        }
+    }
+}
+
 pub(crate) fn set_operation(
     vm: &mut Vm,
     this: Value,
@@ -792,11 +816,10 @@ pub(crate) fn set_operation(
 ) -> VmResult<Value> {
     let store = store_of(vm, this, &[SET], "Set.prototype")?;
     let record = set_record(vm, arg(args, 0))?;
-    let own = elements(vm, store)?;
-    let own_size = own.len() as f64;
+    let own_size = number(vm, store, LIVE)?;
     match operation {
         SetOperation::Union => {
-            let mut all = own.clone();
+            let mut all = elements(vm, store)?;
             let (iterator, next) = record_keys(vm, &record)?;
             while let Some(key) = crate::iterator_helpers::step_value(vm, iterator, next)? {
                 all.push(key);
@@ -804,6 +827,7 @@ pub(crate) fn set_operation(
             new_set(vm, &all)
         }
         SetOperation::Intersection => {
+            let own = elements(vm, store)?;
             let mut kept = Vec::new();
             if own_size <= record.size {
                 for key in own {
@@ -822,6 +846,7 @@ pub(crate) fn set_operation(
             new_set(vm, &kept)
         }
         SetOperation::Difference => {
+            let own = elements(vm, store)?;
             let result = new_set(vm, &own)?;
             let result_store = store_of(vm, result, &[SET], "Set.prototype")?;
             if own_size <= record.size {
@@ -839,6 +864,7 @@ pub(crate) fn set_operation(
             Ok(result)
         }
         SetOperation::SymmetricDifference => {
+            let own = elements(vm, store)?;
             let result = new_set(vm, &own)?;
             let result_store = store_of(vm, result, &[SET], "Set.prototype")?;
             let (iterator, next) = record_keys(vm, &record)?;
@@ -856,12 +882,7 @@ pub(crate) fn set_operation(
             if own_size > record.size {
                 return Ok(Value::FALSE);
             }
-            for key in own {
-                if !record_has(vm, &record, key)? {
-                    return Ok(Value::FALSE);
-                }
-            }
-            Ok(Value::TRUE)
+            Ok(Value::bool(live_set_has_results(vm, store, &record, true)?))
         }
         SetOperation::IsSupersetOf => {
             if own_size < record.size {
@@ -878,11 +899,7 @@ pub(crate) fn set_operation(
         }
         SetOperation::IsDisjointFrom => {
             if own_size <= record.size {
-                for key in own {
-                    if record_has(vm, &record, key)? {
-                        return Ok(Value::FALSE);
-                    }
-                }
+                return Ok(Value::bool(live_set_has_results(vm, store, &record, false)?));
             } else {
                 let (iterator, next) = record_keys(vm, &record)?;
                 while let Some(key) = crate::iterator_helpers::step_value(vm, iterator, next)? {
