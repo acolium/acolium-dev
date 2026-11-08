@@ -2027,6 +2027,15 @@ impl Matcher<'_> {
                 };
                 if Self::is_single_char(body) {
                     self.repeat_single(body, &bounds, pos, next)
+                } else if let Node::Seq(nodes) = body.as_ref() {
+                    if bounds.groups.is_empty()
+                        && (2..=32).contains(&nodes.len())
+                        && nodes.iter().all(|node| matches!(node, Node::Char(_)))
+                    {
+                        self.repeat_literal(nodes, &bounds, pos, next)
+                    } else {
+                        self.repeat(body, bounds, 0, pos, next)
+                    }
                 } else {
                     self.repeat(body, bounds, 0, pos, next)
                 }
@@ -2138,6 +2147,28 @@ impl Matcher<'_> {
         }
     }
 
+    /// A capture-free sequence of character atoms has exactly one matching
+    /// length. Follow the same character decoding and case-folding rules as
+    /// the generic matcher, in either direction, without recursive callbacks.
+    fn match_char_run<'n>(
+        &self,
+        nodes: impl Iterator<Item = &'n Node>,
+        pos: usize,
+    ) -> Option<usize> {
+        let mut at = pos;
+        for node in nodes {
+            let Node::Char(expected) = node else {
+                return None;
+            };
+            let (actual, after) = self.step(at)?;
+            if !self.same_char(actual, *expected) {
+                return None;
+            }
+            at = after;
+        }
+        Some(at)
+    }
+
     /// The position where the character that ends at `pos` starts. The input is read the same way
     /// forwards, so a surrogate pair is one character in full Unicode mode.
     fn char_start_before(&self, pos: usize) -> usize {
@@ -2211,6 +2242,83 @@ impl Matcher<'_> {
                     }
                     _ => return false,
                 }
+            }
+        }
+    }
+
+    /// A repeated, capture-free fixed string can be scanned iteratively just
+    /// like a single atom. Keep every greedy/lazy continuation choice and
+    /// backtrack by code point, so /u, /v and reverse lookbehind still work.
+    /// Charge the full literal length on each attempt; no native stack frames,
+    /// scratch allocations or unbudgeted work are introduced per repetition.
+    fn repeat_literal(
+        &mut self,
+        nodes: &[Node],
+        bounds: &RepeatBounds,
+        pos: usize,
+        next: &mut dyn FnMut(&mut Self, usize) -> bool,
+    ) -> bool {
+        let min = bounds.min as usize;
+        let max = bounds.max.map_or(usize::MAX, |max| max as usize);
+        let mut end = pos;
+        let mut count = 0usize;
+        let charge = nodes.len() as u64;
+        if bounds.greedy {
+            while count < max {
+                if !self.charge_work(charge) {
+                    return false;
+                }
+                let after = if self.backward {
+                    self.match_char_run(nodes.iter().rev(), end)
+                } else {
+                    self.match_char_run(nodes.iter(), end)
+                };
+                match after {
+                    Some(after) => {
+                        end = after;
+                        count += 1;
+                    }
+                    None => break,
+                }
+            }
+            if count < min {
+                return false;
+            }
+            loop {
+                if !self.charge_work(1) {
+                    return false;
+                }
+                if next(self, end) {
+                    return true;
+                }
+                if count == min {
+                    return false;
+                }
+                for _ in nodes {
+                    end = self.unstep(end);
+                }
+                count -= 1;
+            }
+        } else {
+            loop {
+                if !self.charge_work(1) {
+                    return false;
+                }
+                if count >= min && next(self, end) {
+                    return true;
+                }
+                if count >= max || !self.charge_work(charge) {
+                    return false;
+                }
+                end = match if self.backward {
+                    self.match_char_run(nodes.iter().rev(), end)
+                } else {
+                    self.match_char_run(nodes.iter(), end)
+                } {
+                    Some(after) => after,
+                    None => return false,
+                };
+                count += 1;
             }
         }
     }
