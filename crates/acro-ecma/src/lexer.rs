@@ -600,6 +600,12 @@ impl<'a> Lexer<'a> {
                         .fold(0.0, |value, byte| value * 8.0 + f64::from(byte - b'0'));
                     return Ok(Tok::Number(value));
                 }
+                // A non-octal legacy decimal such as 08 or 01239 may be a
+                // Number in sloppy code, but the leading-zero grammar never
+                // permits a BigInt suffix, even when it contains an 8 or 9.
+                if self.peek_byte(0) == Some(b'n') {
+                    return Err(self.error(SourceErrorKind::Syntax, "invalid BigInt literal"));
+                }
                 self.position = start;
             }
             let mut text = String::new();
