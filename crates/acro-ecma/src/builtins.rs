@@ -6133,25 +6133,51 @@ fn create_error(
     message: Value,
     options: Value,
 ) -> VmResult<Value> {
-    let error = vm.heap.alloc_object(Value::object(proto), Kind::Error)?;
-    if !message.is_undefined() {
-        let message = vm.coerce_string_value(message)?;
-        vm.heap.add_property_with(
-            error,
-            names::MESSAGE,
-            message,
-            ATTR_WRITABLE | ATTR_CONFIGURABLE,
-        )?;
-    }
-    if let Some(options) = options.as_object() {
-        let cause = vm.heap.intern_str("cause")?;
-        if vm.has_in_chain(options, Key::Atom(cause))? {
-            let value = vm.get_named_uncached(Value::object(options), cause)?;
-            vm.heap
-                .add_property_with(error, cause, value, ATTR_WRITABLE | ATTR_CONFIGURABLE)?;
+    // OrdinaryCreateFromConstructor observes newTarget.prototype before
+    // converting the message or reading options. Keep both the chosen
+    // prototype and the new ErrorData-bearing instance rooted across user
+    // coercions, which may trigger GC.
+    let prototype = if vm.native_new_target.is_undefined() {
+        Value::object(proto)
+    } else {
+        let new_target = vm.native_new_target;
+        let candidate = vm.get_named_uncached(new_target, names::PROTOTYPE)?;
+        candidate
+            .as_object()
+            .map(Value::object)
+            .unwrap_or(Value::object(proto))
+    };
+    let base = vm.native_roots.len();
+    vm.native_roots
+        .try_reserve(1)
+        .map_err(|_| Exn::OutOfMemory)?;
+    vm.native_roots.push(prototype);
+    let result = (|| -> VmResult<Value> {
+        let error = vm.heap.alloc_object(vm.native_roots[base], Kind::Error)?;
+        vm.native_roots[base] = Value::object(error);
+        if !message.is_undefined() {
+            let text = vm.coerce_string_value(message)?;
+            let error = vm.native_roots[base].as_object().unwrap();
+            vm.heap.add_property_with(
+                error,
+                names::MESSAGE,
+                text,
+                ATTR_WRITABLE | ATTR_CONFIGURABLE,
+            )?;
         }
-    }
-    Ok(Value::object(error))
+        if let Some(options) = options.as_object() {
+            let cause = vm.heap.intern_str("cause")?;
+            if vm.has_in_chain(options, Key::Atom(cause))? {
+                let value = vm.get_named_uncached(Value::object(options), cause)?;
+                let error = vm.native_roots[base].as_object().unwrap();
+                vm.heap
+                    .add_property_with(error, cause, value, ATTR_WRITABLE | ATTR_CONFIGURABLE)?;
+            }
+        }
+        Ok(vm.native_roots[base])
+    })();
+    vm.native_roots.truncate(base);
+    result
 }
 
 /// Whether a native has [[Construct]].
