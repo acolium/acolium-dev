@@ -529,7 +529,9 @@ impl SystemFont {
                     continue;
                 }
                 let database_id = candidate.id;
-                cache.tested_face_status.insert(database_id, FallbackProbe::Done);
+                cache
+                    .tested_face_status
+                    .insert(database_id, FallbackProbe::Done);
                 // Retry a previously rejected face using a borrowed font view: a
                 // negative coverage result need not copy the entire font file.
                 if matches!(previous_status, Some(FallbackProbe::MissingCharacter(_))) {
@@ -539,7 +541,8 @@ impl SystemFont {
                     });
                     match coverage {
                         Some(Ok(Some(character))) => {
-                            cache.tested_face_status
+                            cache
+                                .tested_face_status
                                 .insert(database_id, FallbackProbe::MissingCharacter(character));
                             continue;
                         }
@@ -554,7 +557,8 @@ impl SystemFont {
                     continue;
                 };
                 if let Some(character) = face.first_unsupported_character(text) {
-                    cache.tested_face_status
+                    cache
+                        .tested_face_status
                         .insert(database_id, FallbackProbe::MissingCharacter(character));
                     continue;
                 }
@@ -641,7 +645,9 @@ fn fallback_cluster_groups(
             group_end += 1;
         }
         remaining = &remaining[group_end..];
-        let end = remaining.first().map_or(source_len, |glyph| glyph.cluster.start);
+        let end = remaining
+            .first()
+            .map_or(source_len, |glyph| glyph.cluster.start);
         Some((start, end, missing))
     })
 }
@@ -1004,16 +1010,18 @@ mod tests {
     fn borrowed_coverage_probe_matches_owned_face_glyph_coverage() {
         let font = SystemFont::load_default().expect("system font");
         let face = &font.regular;
-        let matched = font.database.with_face_data(face.database_id, |data, index| {
-            let borrowed = FontRef::try_from_slice_and_index(data, index)
-                .expect("borrowed primary font parses");
-            for sample in ["Acrolium", "Ω", "𐐀", "👩‍💻", "\u{200d}", "\n"] {
-                assert_eq!(
-                    missing_character_for_font(&borrowed, sample),
-                    face.first_unsupported_character(sample)
-                );
-            }
-        });
+        let matched = font
+            .database
+            .with_face_data(face.database_id, |data, index| {
+                let borrowed = FontRef::try_from_slice_and_index(data, index)
+                    .expect("borrowed primary font parses");
+                for sample in ["Acrolium", "Ω", "𐐀", "👩‍💻", "\u{200d}", "\n"] {
+                    assert_eq!(
+                        missing_character_for_font(&borrowed, sample),
+                        face.first_unsupported_character(sample)
+                    );
+                }
+            });
         assert!(matched.is_some());
     }
 
@@ -1067,12 +1075,19 @@ mod tests {
 
             let grouped = fallback_cluster_groups(&mut glyphs, 128).collect::<Vec<_>>();
             assert_eq!(grouped, reference);
-            assert!(glyphs.windows(2).all(|pair| {
-                pair[0].cluster.start <= pair[1].cluster.start
-            }));
+            assert!(
+                glyphs
+                    .windows(2)
+                    .all(|pair| { pair[0].cluster.start <= pair[1].cluster.start })
+            );
         }
 
-        let mut glyphs = [glyph(9, false), glyph(2, false), glyph(2, true), glyph(2, false)];
+        let mut glyphs = [
+            glyph(9, false),
+            glyph(2, false),
+            glyph(2, true),
+            glyph(2, false),
+        ];
         assert_eq!(
             fallback_cluster_groups(&mut glyphs, 16).collect::<Vec<_>>(),
             [(2, 9, true), (9, 16, false)]

@@ -508,7 +508,9 @@ pub(crate) fn to_locale_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
     // receiver and trigger moving GC. Retain the receiver and intermediate
     // results in traced roots, rather than caching a stale View across calls.
     let base = vm.native_roots.len();
-    vm.native_roots.try_reserve(3).map_err(|_| Exn::OutOfMemory)?;
+    vm.native_roots
+        .try_reserve(3)
+        .map_err(|_| Exn::OutOfMemory)?;
     vm.native_roots.push(this);
     let result = (|| {
         let name = vm.heap.intern_str("toLocaleString")?;
@@ -539,7 +541,9 @@ pub(crate) fn to_locale_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
             vm.native_roots.push(rendered);
             let rendered = vm.native_roots[base + 2];
             let text = vm.coerce_js_string(rendered)?;
-            units.try_reserve(text.len()).map_err(|_| Exn::OutOfMemory)?;
+            units
+                .try_reserve(text.len())
+                .map_err(|_| Exn::OutOfMemory)?;
             text.push_units_to(&mut units);
             vm.native_roots.truncate(base + 1);
         }
@@ -795,7 +799,9 @@ pub(crate) fn with(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
     // afterwards against the *current* view, while the copied result retains
     // its original length. Re-read the view from a traced receiver after JS.
     let base = vm.native_roots.len();
-    vm.native_roots.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+    vm.native_roots
+        .try_reserve(1)
+        .map_err(|_| Exn::OutOfMemory)?;
     vm.native_roots.push(this);
     let result = (|| {
         let value = convert(vm, view.element, arg(args, 1))?;
