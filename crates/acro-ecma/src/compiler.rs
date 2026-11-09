@@ -460,6 +460,12 @@ fn needs_arguments_object(
     for stmt in &function.body {
         analyzer.stmt(stmt);
     }
+    // Parameter defaults execute before the body. They can reference their
+    // function's implicit arguments object directly or from nested arrows,
+    // even when the body never references arguments.
+    for default in function.defaults.iter().flatten() {
+        analyzer.expr(default);
+    }
     analyzer.free.iter().any(|name| &**name == ARGUMENTS)
 }
 
