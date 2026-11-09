@@ -24,6 +24,26 @@
 
 The source changes are intended to preserve native-memory limits: no full-array temporary buffer is used for `copyWithin`; other changes are constant-time validations, exotic-property dispatch, and indexed-arguments metadata changes. The mapped-arguments fix may turn a dense element into a named property, incurring one property slot for that index, but does not allocate proportional to the argument array.
 
+## Follow-up corrections (2026-11-09)
+
+These commits continue on the same branch, without a checkout or rebase:
+
+| Root cause | Implementation | Focused tests |
+| --- | --- | --- |
+| Numeric property names in object binding patterns | A canonical array index in an object destructuring pattern now emits indexed property access, so `{0: x}` reads dense array elements, String-wrapper characters and Proxy integer-key traps correctly. Noncanonical names such as `"00"` and `"4294967295"` retain named-property access. | `destructure_numeric_properties` |
+| High peak memory in array rest patterns | `ArrayPatternRest` streams iterator results directly to a GC-rooted result array, removing the intermediate `Vec<Value>` and second full copy. Iterator-step errors still leave the iterator's done state set and clean native roots. | `array_rest_memory` |
+| Missing implicit `arguments` object for parameter defaults | The compiler's free-name analysis checks the defaults as well as the function body. An `arguments` reference only in a default, including a nested arrow, now causes the arguments object to be allocated. The simple-parameter fast path remains unchanged. | `default_parameter_arguments` |
+
+These corrections target overlapping groups in the old ledger; their combined Test262 pass-count gain is **not measured** until the next pinned run. The current environment still has no `cargo` or `rustc`, so neither compilation nor benchmark results are asserted.
+
+Run the new focused suites before the full gate:
+
+```bash
+cargo test -p acro-ecma --test destructure_numeric_properties
+cargo test -p acro-ecma --test array_rest_memory
+cargo test -p acro-ecma --test default_parameter_arguments
+```
+
 ## Local compilation and focused tests
 
 Do not switch branches. Run these commands **on the existing PR branch**, in order:
