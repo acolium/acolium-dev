@@ -3224,16 +3224,33 @@ impl Vm {
                 }
                 Instr::ArrayPatternRest { iterator, done } => {
                     save_pc!();
-                    let mut values = Vec::new();
-                    if tri!(self.reg(base, done)) != Value::TRUE {
-                        // Marked done first, so a step that throws is not closed.
-                        tri!(self.set_reg(base, done, Value::TRUE));
-                        let iterator_value = tri!(self.reg(base, iterator));
-                        while let Some(value) = tri!(self.iterator_step(iterator_value)) {
-                            values.push(value);
+                    // Collect directly into the result array. The previous Vec followed by
+                    // array_of_values held two complete copies of a potentially large rest
+                    // sequence, and Vec::push could abort on allocation failure.
+                    let array = tri!(crate::builtins::new_array(self));
+                    let root_base = self.native_roots.len();
+                    tri!(
+                        self.native_roots
+                            .try_reserve(1)
+                            .map_err(|_| Exn::OutOfMemory)
+                    );
+                    self.native_roots.push(Value::object(array));
+                    let collected = (|| -> VmResult<()> {
+                        if self.reg(base, done)? != Value::TRUE {
+                            // Mark done first: an iterator-step error must not close it.
+                            self.set_reg(base, done, Value::TRUE)?;
+                            let iterator_value = self.reg(base, iterator)?;
+                            let mut index = 0_u32;
+                            while let Some(value) = self.iterator_step(iterator_value)? {
+                                crate::builtins::store_element(self, array, index, value)?;
+                                index = index.checked_add(1).ok_or(Exn::OutOfMemory)?;
+                            }
                         }
-                    }
-                    acc = tri!(crate::builtins::array_of_values(self, &values));
+                        Ok(())
+                    })();
+                    self.native_roots.truncate(root_base);
+                    tri!(collected);
+                    acc = Value::object(array);
                 }
                 Instr::CheckObjectCoercible => {
                     save_pc!();
