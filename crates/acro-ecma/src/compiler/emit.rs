@@ -921,13 +921,25 @@ impl Compiler<'_> {
                                 self.emit(Instr::LdaConst(constant));
                                 self.emit(Instr::ArrayAppend { array: excluded });
                             }
-                            let slot = self.name_slot(name, pos)?;
-                            let ic = self.ic(pos)?;
-                            self.emit(Instr::GetNamed {
-                                obj: object,
-                                name: slot,
-                                ic,
+                            // Numeric names must use integer-indexed [[Get]]. A named
+                            // inline-cache lookup misses dense Array/Arguments elements:
+                            // an object rest binding such as [...{0: value}] must read the
+                            // collected array's index 0, not a named property slot.
+                            let index = name.parse::<u32>().ok().filter(|index| {
+                                *index != u32::MAX && index.to_string() == name.as_ref()
                             });
+                            if let Some(index) = index {
+                                self.number(f64::from(index), pos)?;
+                                self.emit(Instr::GetKeyed(object));
+                            } else {
+                                let slot = self.name_slot(name, pos)?;
+                                let ic = self.ic(pos)?;
+                                self.emit(Instr::GetNamed {
+                                    obj: object,
+                                    name: slot,
+                                    ic,
+                                });
+                            }
                         }
                         PropKey::Spread | PropKey::Private(_) => {
                             return Err(syntax("spread is not a pattern key", pos));
