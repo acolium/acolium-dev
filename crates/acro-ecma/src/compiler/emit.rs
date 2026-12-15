@@ -560,6 +560,11 @@ impl Compiler<'_> {
         let state = Self::new_fn(captured, base_level, params, is_strict);
         self.fns.push(state);
         self.f().derived = derived;
+        if derived {
+            let value = self.temp(function.pos)?;
+            let this = self.temp(function.pos)?;
+            self.f().derived_return = Some((value, this));
+        }
         self.f().async_generator = function.is_async && function.is_generator;
         let mut decls = Vec::new();
         if !function.is_arrow {
@@ -749,6 +754,18 @@ impl Compiler<'_> {
         }
         self.emit(Instr::LdaUndefined);
         self.emit_return()?;
+        if let Some((value, this)) = self.f().derived_return {
+            // [[Construct]] checks a derived constructor's result after its body has completed,
+            // so the errors it throws are not caught by the body's own handlers (ECMA-262
+            // 10.2.2 steps 9-12).
+            let epilogue = self.pc();
+            for at in core::mem::take(&mut self.f().derived_return_jumps) {
+                self.patch(at, epilogue);
+            }
+            self.emit(Instr::Ldar(this));
+            self.emit(Instr::CheckDerivedReturn { value });
+            self.emit(Instr::Return);
+        }
         let mut template = self.finish_fn(
             params,
             function.is_arrow,
@@ -1952,12 +1969,15 @@ impl Compiler<'_> {
     /// the result against its `this`: an object is returned as it is, and undefined returns
     /// `this`, which throws when `super(...)` has not bound it.
     fn emit_return(&mut self) -> CResult<()> {
-        if self.f().derived {
-            let value = self.temp(ORIGIN)?;
+        if let Some((value, this)) = self.f().derived_return {
+            // `this` is read here, where its environment depth is known, and checked in the
+            // epilogue.
             self.emit(Instr::Star(value));
             self.load_binding_raw(THIS, ORIGIN)?;
-            self.emit(Instr::CheckDerivedReturn { value });
-            self.release(value);
+            self.emit(Instr::Star(this));
+            let at = self.emit(Instr::Jump(0));
+            self.f().derived_return_jumps.push(at);
+            return Ok(());
         }
         self.emit(Instr::Return);
         Ok(())

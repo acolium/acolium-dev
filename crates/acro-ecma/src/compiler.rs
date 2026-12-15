@@ -825,6 +825,10 @@ struct FnState {
     new_target_reg: Option<u16>,
     /// Whether this is a derived class constructor, whose `this` `super(...)` binds.
     derived: bool,
+    /// A derived constructor's return value and `this` registers, and the jumps of its returns
+    /// to the shared epilogue that checks them after the body, outside every handler range.
+    derived_return: Option<(Reg, Reg)>,
+    derived_return_jumps: Vec<usize>,
     /// Whether this is an async generator, whose `yield` operand and `return` value are awaited.
     async_generator: bool,
     /// The tagged template sites of this function, indexed by `TemplateObject`.
@@ -1015,6 +1019,8 @@ impl Compiler<'_> {
             home_reg: None,
             new_target_reg: None,
             derived: false,
+            derived_return: None,
+            derived_return_jumps: Vec::new(),
             async_generator: false,
             templates: Vec::new(),
             instrs: Vec::new(),
