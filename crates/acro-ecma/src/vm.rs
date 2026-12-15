@@ -2909,6 +2909,35 @@ impl Vm {
                         Value::bool(tri!(self.delete_named(global, atom)))
                     };
                 }
+                Instr::UsingScope(scope) => {
+                    let record = tri!(crate::disposable::new_using_scope(self));
+                    tri!(self.set_reg(base, scope, record));
+                }
+                Instr::AddDisposable { scope, is_async } => {
+                    save_pc!();
+                    let record = tri!(self.reg(base, scope));
+                    tri!(crate::disposable::add_using_resource(
+                        self, record, acc, is_async
+                    ));
+                }
+                Instr::DisposeStep { scope, done } => {
+                    save_pc!();
+                    let record = tri!(self.reg(base, scope));
+                    match tri!(crate::disposable::using_step(self, record)) {
+                        Some(awaited) => acc = awaited,
+                        None => pc = done as usize,
+                    }
+                }
+                Instr::DisposeError(scope) => {
+                    save_pc!();
+                    let record = tri!(self.reg(base, scope));
+                    tri!(crate::disposable::using_error(self, record, acc));
+                }
+                Instr::DisposeEnd(scope) => {
+                    save_pc!();
+                    let record = tri!(self.reg(base, scope));
+                    tri!(crate::disposable::using_end(self, record));
+                }
                 Instr::LdaScript { slot } => {
                     let scope = *tri!(self.heap.object(self.realm.script_scope).map_err(Exn::from));
                     acc = tri!(self.heap.slot_value(&scope, slot).map_err(Exn::from));

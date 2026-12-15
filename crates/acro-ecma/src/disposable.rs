@@ -467,3 +467,182 @@ pub(crate) fn suppressed_error_ctor(
     define_hidden(vm, object, "suppressed", arg(args, 1))?;
     Ok(value)
 }
+
+// ------------------------------------------------------------------ using declarations
+
+/// The record of a block (or function body, or loop) that declares `using` bindings: its
+/// DisposeCapability (ECMA-262 9.11) and the state of a disposal in progress. It is an array that
+/// script code never sees. The entries follow `U_ENTRY`, three slots each: the value, its dispose
+/// method (undefined for a null or undefined `await using` value) and its hint.
+const U_ERROR: u32 = 0;
+const U_HAS_ERROR: u32 = 1;
+const U_NEEDS_AWAIT: u32 = 2;
+const U_HAS_AWAITED: u32 = 3;
+const U_COUNT: u32 = 4;
+const U_ENTRY: u32 = 5;
+
+/// The hint of a `using` entry: a sync dispose method, an async one, or the sync dispose method
+/// of an `await using` value without an async one, whose result is ignored.
+const HINT_SYNC: f64 = 0.0;
+const HINT_ASYNC: f64 = 1.0;
+const HINT_ASYNC_FROM_SYNC: f64 = 2.0;
+
+fn flag(vm: &Vm, record: ObjRef, index: u32) -> VmResult<bool> {
+    Ok(element(vm, record, index)?.as_bool() == Some(true))
+}
+
+/// A new, empty `using` scope record.
+pub(crate) fn new_using_scope(vm: &mut Vm) -> VmResult<Value> {
+    let record = new_array(vm)?;
+    store_element(vm, record, U_ERROR, Value::UNDEFINED)?;
+    store_element(vm, record, U_HAS_ERROR, Value::FALSE)?;
+    store_element(vm, record, U_NEEDS_AWAIT, Value::FALSE)?;
+    store_element(vm, record, U_HAS_AWAITED, Value::FALSE)?;
+    store_element(vm, record, U_COUNT, Value::number(0.0))?;
+    Ok(Value::object(record))
+}
+
+fn using_record(scope: Value) -> VmResult<ObjRef> {
+    scope.as_object().ok_or(Exn::Internal("using scope"))
+}
+
+/// AddDisposableResource for a `using` (or `await using`) binding initialized to `value`
+/// (ECMA-262 9.11.1.1). Null and undefined add nothing to a sync scope, and an entry without a
+/// method to an async one.
+pub(crate) fn add_using_resource(
+    vm: &mut Vm,
+    scope: Value,
+    value: Value,
+    is_async: bool,
+) -> VmResult<()> {
+    let record = using_record(scope)?;
+    let (method, hint) = if value.is_nullish() {
+        if !is_async {
+            return Ok(());
+        }
+        (Value::UNDEFINED, HINT_ASYNC)
+    } else {
+        if value.as_object().is_none() {
+            return Err(vm.throw_error(ErrorKind::Type, "using value is not an object"));
+        }
+        let mut found = (Value::UNDEFINED, HINT_SYNC);
+        if is_async {
+            let method = vm.get_named_uncached(value, names::ASYNC_DISPOSE)?;
+            if !method.is_nullish() {
+                found = (method, HINT_ASYNC);
+            }
+        }
+        if found.0.is_undefined() {
+            let method = vm.get_named_uncached(value, names::DISPOSE)?;
+            if !method.is_nullish() {
+                found = (
+                    method,
+                    if is_async {
+                        HINT_ASYNC_FROM_SYNC
+                    } else {
+                        HINT_SYNC
+                    },
+                );
+            }
+        }
+        if !vm.is_callable(found.0) {
+            return Err(vm.throw_error(ErrorKind::Type, "using value is not disposable"));
+        }
+        found
+    };
+    let count = number(vm, record, U_COUNT)? as u32;
+    let base = U_ENTRY + count * 3;
+    store_element(vm, record, base, value)?;
+    store_element(vm, record, base + 1, method)?;
+    store_element(vm, record, base + 2, Value::number(hint))?;
+    store_element(vm, record, U_COUNT, Value::number(f64::from(count + 1)))?;
+    Ok(())
+}
+
+/// Keeps `error` as the error of the disposal in progress. A later error replaces an earlier
+/// one, which becomes its `suppressed` (ECMA-262 9.11.1.3 step 3.e.iii).
+pub(crate) fn using_error(vm: &mut Vm, scope: Value, error: Value) -> VmResult<()> {
+    let record = using_record(scope)?;
+    let error = if flag(vm, record, U_HAS_ERROR)? {
+        let earlier = element(vm, record, U_ERROR)?;
+        suppressed_error(vm, error, earlier)?
+    } else {
+        error
+    };
+    store_element(vm, record, U_ERROR, error)?;
+    store_element(vm, record, U_HAS_ERROR, Value::TRUE)?;
+    Ok(())
+}
+
+/// The next step of DisposeResources (ECMA-262 9.11.1.3): runs the remaining entries in reverse
+/// order until one needs an await, whose operand it returns, or until all have run. Errors from
+/// sync methods are kept with `using_error`; one from an await reaches the caller's handler,
+/// which keeps it the same way.
+pub(crate) fn using_step(vm: &mut Vm, scope: Value) -> VmResult<Option<Value>> {
+    let record = using_record(scope)?;
+    loop {
+        let count = number(vm, record, U_COUNT)? as u32;
+        let needs_await = flag(vm, record, U_NEEDS_AWAIT)? && !flag(vm, record, U_HAS_AWAITED)?;
+        let Some(index) = count.checked_sub(1) else {
+            if needs_await {
+                store_element(vm, record, U_NEEDS_AWAIT, Value::FALSE)?;
+                return Ok(Some(Value::UNDEFINED));
+            }
+            return Ok(None);
+        };
+        let base = U_ENTRY + index * 3;
+        let hint = number(vm, record, base + 2)?;
+        if hint == HINT_SYNC && needs_await {
+            store_element(vm, record, U_NEEDS_AWAIT, Value::FALSE)?;
+            return Ok(Some(Value::UNDEFINED));
+        }
+        let value = element(vm, record, base)?;
+        let method = element(vm, record, base + 1)?;
+        store_element(vm, record, U_COUNT, Value::number(f64::from(index)))?;
+        if method.is_undefined() {
+            store_element(vm, record, U_NEEDS_AWAIT, Value::TRUE)?;
+            continue;
+        }
+        let outcome = vm.call_value(method, value, &[]);
+        if hint == HINT_SYNC {
+            if let Err(error) = outcome {
+                let reason = vm.thrown_value(error)?;
+                using_error(vm, scope, reason)?;
+            }
+            continue;
+        }
+        let awaited = match (outcome, hint == HINT_ASYNC) {
+            (Ok(result), true) => result,
+            // The sync method of an async entry runs in a closure that ignores its result
+            // and turns its throw into a rejected promise (ECMA-262 9.11.1.2 step 1.b.ii.3);
+            // the closure's promise is awaited.
+            (Ok(_), false) => Value::UNDEFINED,
+            (Err(error), false) => {
+                let reason = vm.thrown_value(error)?;
+                let promise = vm.new_promise(vm.realm.promise_proto)?;
+                vm.settle_promise(promise, REJECTED, reason)?;
+                Value::object(promise)
+            }
+            // A method that throws is not awaited (ECMA-262 9.11.1.3 step 3.e.ii).
+            (Err(error), true) => {
+                let reason = vm.thrown_value(error)?;
+                using_error(vm, scope, reason)?;
+                continue;
+            }
+        };
+        store_element(vm, record, U_HAS_AWAITED, Value::TRUE)?;
+        return Ok(Some(awaited));
+    }
+}
+
+/// Ends a disposal: throws the error kept, if any.
+pub(crate) fn using_end(vm: &mut Vm, scope: Value) -> VmResult<()> {
+    let record = using_record(scope)?;
+    if !flag(vm, record, U_HAS_ERROR)? {
+        return Ok(());
+    }
+    let error = element(vm, record, U_ERROR)?;
+    store_element(vm, record, U_ERROR, Value::UNDEFINED)?;
+    store_element(vm, record, U_HAS_ERROR, Value::FALSE)?;
+    Err(vm.throw_value(error))
+}

@@ -9,10 +9,10 @@ use super::{
     too_large,
 };
 use crate::ast::{
-    BinOp, Binding, ClassMember, ClassMemberKind, ClassNode, DeclKind, Declarator, Expr, FieldKey,
-    ForInStmt, ForInTarget, ForInit, FunctionNode, LogicOp, Name, Pattern, Pos, PrivateElementKind,
-    PropKey, Stmt, SuperCall, SwitchStmt, TaggedTemplate, TryStmt, UnaryOp, computed_field_name,
-    private_element_name,
+    BinOp, Binding, ClassMember, ClassMemberKind, ClassNode, DeclKind, Declarator, Dispose, Expr,
+    FieldKey, ForInStmt, ForInTarget, ForInit, FunctionNode, LogicOp, Name, Pattern, Pos,
+    PrivateElementKind, PropKey, Stmt, SuperCall, SwitchStmt, TaggedTemplate, TryStmt, UnaryOp,
+    computed_field_name, private_element_name,
 };
 use crate::bytecode::{CodeTemplate, Compare, Handler, Instr, Reg, TemplateSite};
 use crate::error::{SourceError, SourceErrorKind};
@@ -888,13 +888,9 @@ impl Compiler<'_> {
                 Instr::GeneratorStart
             };
             self.emit(start);
-            for stmt in &function.body[bindings..] {
-                self.stmt(stmt)?;
-            }
+            self.statement_list(&function.body[bindings..])?;
         } else {
-            for stmt in &function.body {
-                self.stmt(stmt)?;
-            }
+            self.statement_list(&function.body)?;
         }
         self.emit(Instr::LdaUndefined);
         self.emit_return()?;
@@ -938,12 +934,101 @@ impl Compiler<'_> {
             self.open_scope(decls, pos)?;
             self.hoist_functions(stmts)?;
         }
-        for stmt in stmts {
-            self.stmt(stmt)?;
-        }
+        self.statement_list(stmts)?;
         if scoped {
             self.close_scope();
         }
+        Ok(())
+    }
+
+    /// Compiles a block's or function body's statements, disposing the values of its `using`
+    /// declarations when the list completes (ECMA-262 14.2.2 step 5, 10.2.1.4 step 2).
+    fn statement_list(&mut self, stmts: &[Stmt]) -> CResult<()> {
+        match list_dispose(stmts) {
+            Dispose::None => {
+                for stmt in stmts {
+                    self.stmt(stmt)?;
+                }
+                Ok(())
+            }
+            dispose => self.with_disposal(dispose == Dispose::Async, &mut |this| {
+                for stmt in stmts {
+                    this.stmt(stmt)?;
+                }
+                Ok(())
+            }),
+        }
+    }
+
+    /// Runs `body` with a new `using` record, whose resources are disposed however `body`
+    /// completes: normally, by an exception, or by `break`, `continue` or `return`.
+    fn with_disposal(
+        &mut self,
+        is_async: bool,
+        body: &mut dyn FnMut(&mut Self) -> CResult<()>,
+    ) -> CResult<()> {
+        let scope = self.temp(ORIGIN)?;
+        self.emit(Instr::UsingScope(scope));
+        self.f().using_scopes.push(scope);
+        let result = self.protected(body, &mut |this, kind, value| {
+            this.dispose_resources(scope, is_async, kind, value)
+        });
+        self.f().using_scopes.pop();
+        result?;
+        self.release(scope);
+        Ok(())
+    }
+
+    /// DisposeResources (ECMA-262 9.11.1.3) for the `using` record in `scope`, as the finalizer
+    /// of its protected region: an exception from the region is the first error, an error from a
+    /// dispose method or an await replaces it and suppresses it, and the last error is thrown.
+    fn dispose_resources(
+        &mut self,
+        scope: Reg,
+        is_async: bool,
+        kind: Reg,
+        value: Reg,
+    ) -> CResult<()> {
+        self.emit(Instr::LdaSmi(1));
+        self.emit(Instr::StrictEq(kind));
+        let no_error = self.emit(Instr::JumpIfFalse(0));
+        self.emit(Instr::Ldar(value));
+        self.emit(Instr::DisposeError(scope));
+        let step = self.pc();
+        self.patch(no_error, step);
+        let env_reg = self.temp(ORIGIN)?;
+        self.emit(Instr::GetEnv(env_reg));
+        let start = self.pc();
+        let done = self.emit(Instr::DisposeStep { scope, done: 0 });
+        if is_async {
+            self.emit(Instr::Await);
+        }
+        self.emit(Instr::Loop(start));
+        let end = self.pc();
+        let target = self.pc();
+        self.emit(Instr::DisposeError(scope));
+        self.emit(Instr::Loop(start));
+        self.f().handlers.push(Handler {
+            start,
+            end,
+            target,
+            env_reg,
+        });
+        let finish = self.pc();
+        self.patch(done, finish);
+        self.emit(Instr::DisposeEnd(scope));
+        self.release(env_reg);
+        Ok(())
+    }
+
+    /// Adds the value in the accumulator, just bound by a `using` declaration, to the innermost
+    /// `using` record.
+    fn add_disposable(&mut self, is_async: bool) -> CResult<()> {
+        let scope =
+            *self.f().using_scopes.last().ok_or_else(|| {
+                syntax("internal compiler error: using outside its scope", ORIGIN)
+            })?;
+        self.emit(Instr::AddDisposable { scope, is_async });
         Ok(())
     }
 
@@ -1396,6 +1481,9 @@ impl Compiler<'_> {
                         Binding::Pattern(_) => self.expr(init)?,
                     }
                     self.bind_target(&declarator.target, declarator.pos)?;
+                    if declarator.dispose != Dispose::None {
+                        self.add_disposable(declarator.dispose == Dispose::Async)?;
+                    }
                 }
                 (None, DeclKind::Let) => {
                     self.emit(Instr::LdaUndefined);
@@ -1509,12 +1597,27 @@ impl Compiler<'_> {
                 self.pop_jump_context(continue_pc, end);
                 Ok(())
             }
-            Stmt::For(node) => self.for_loop(
-                node.init.as_ref(),
-                node.test.as_ref(),
-                node.update.as_ref(),
-                &node.body,
-            ),
+            Stmt::For(node) => {
+                let dispose = match &node.init {
+                    Some(ForInit::Decl(_, declarators)) => declarators
+                        .first()
+                        .map_or(Dispose::None, |declarator| declarator.dispose),
+                    _ => Dispose::None,
+                };
+                let mut compile = |this: &mut Self| {
+                    this.for_loop(
+                        node.init.as_ref(),
+                        node.test.as_ref(),
+                        node.update.as_ref(),
+                        &node.body,
+                    )
+                };
+                // A loop that declares `using` bindings disposes them once it completes.
+                match dispose {
+                    Dispose::None => compile(self),
+                    dispose => self.with_disposal(dispose == Dispose::Async, &mut compile),
+                }
+            }
             Stmt::Return(value) => {
                 match value {
                     Some(value) => {
@@ -1855,7 +1958,9 @@ impl Compiler<'_> {
             self.emit(Instr::ForInNext { state, exit: 0 })
         };
         let region_start = self.pc();
-        self.bind_for_in_target(&node.target)?;
+        if node.dispose == Dispose::None {
+            self.bind_for_in_target(&node.target)?;
+        }
         match closing {
             Some(closing) => self.push_iterator_context(LoopIterator {
                 iterator: state,
@@ -1865,7 +1970,18 @@ impl Compiler<'_> {
             }),
             None => self.push_jump_context(true),
         }
-        self.stmt(&node.body)?;
+        if node.dispose == Dispose::None {
+            self.stmt(&node.body)?;
+        } else {
+            // Each value of `for (using x of …)` is disposed after its iteration, before the
+            // loop continues or the iterator is closed (ECMA-262 14.7.5.7 step 6.j-l).
+            let is_async = node.dispose == Dispose::Async;
+            self.with_disposal(is_async, &mut |this| {
+                this.bind_for_in_target(&node.target)?;
+                this.add_disposable(is_async)?;
+                this.stmt(&node.body)
+            })?;
+        }
         let continue_pc = self.pc();
         if clone_iteration_env {
             // Keep the preceding iteration's closure captures intact. The clone
@@ -2181,6 +2297,45 @@ impl Compiler<'_> {
     /// block. An exception and every exit that leaves the region run the finally block, and then
     /// the completion kind decides what follows it.
     fn try_finally(&mut self, node: &TryStmt, finalizer: &[Stmt]) -> CResult<()> {
+        self.protected(
+            &mut |this| match &node.handler {
+                Some(handler) => this.try_catch(&node.block, node.param.as_ref(), handler),
+                None => this.block(&node.block, ORIGIN),
+            },
+            &mut |this, _, _| {
+                // A finally block that completes normally leaves the completion of the try or
+                // catch block. One that leaves by `break` or `continue` completes with its own
+                // value, which starts undefined (ECMA-262 14.15.3 TryStatement : try Block
+                // Finally, steps 3-4).
+                let saved = match this.f().completion {
+                    Some(completion) => {
+                        let saved = this.temp(ORIGIN)?;
+                        this.emit(Instr::Ldar(completion));
+                        this.emit(Instr::Star(saved));
+                        this.emit(Instr::LdaUndefined);
+                        this.emit(Instr::Star(completion));
+                        Some((completion, saved))
+                    }
+                    None => None,
+                };
+                this.block(finalizer, ORIGIN)?;
+                if let Some((completion, saved)) = saved {
+                    this.emit(Instr::Ldar(saved));
+                    this.emit(Instr::Star(completion));
+                }
+                Ok(())
+            },
+        )
+    }
+
+    /// Runs `body` as a protected region with a finalizer. An exception, a normal completion
+    /// and every exit that leaves the region run `finalizer` (given the completion kind and
+    /// value registers), and then the completion kind decides what follows it.
+    fn protected(
+        &mut self,
+        body: &mut dyn FnMut(&mut Self) -> CResult<()>,
+        finalizer: &mut dyn FnMut(&mut Self, Reg, Reg) -> CResult<()>,
+    ) -> CResult<()> {
         let mark = self.f().next_reg;
         let kind = self.temp(ORIGIN)?;
         let value = self.temp(ORIGIN)?;
@@ -2197,10 +2352,7 @@ impl Compiler<'_> {
         });
         self.emit(Instr::GetEnv(env_reg));
         let start = self.pc();
-        match &node.handler {
-            Some(handler) => self.try_catch(&node.block, node.param.as_ref(), handler)?,
-            None => self.block(&node.block, ORIGIN)?,
-        }
+        body(self)?;
         let end = self.pc();
         // Normal completion sets the kind to 0 and skips the exception entry.
         self.emit(Instr::LdaSmi(0));
@@ -2223,25 +2375,7 @@ impl Compiler<'_> {
         for at in context.entry_jumps {
             self.patch(at, entry);
         }
-        // A finally block that completes normally leaves the completion of the try or catch
-        // block. One that leaves by `break` or `continue` completes with its own value, which
-        // starts undefined (ECMA-262 14.15.3 TryStatement : try Block Finally, steps 3-4).
-        let saved = match self.f().completion {
-            Some(completion) => {
-                let saved = self.temp(ORIGIN)?;
-                self.emit(Instr::Ldar(completion));
-                self.emit(Instr::Star(saved));
-                self.emit(Instr::LdaUndefined);
-                self.emit(Instr::Star(completion));
-                Some((completion, saved))
-            }
-            None => None,
-        };
-        self.block(finalizer, ORIGIN)?;
-        if let Some((completion, saved)) = saved {
-            self.emit(Instr::Ldar(saved));
-            self.emit(Instr::Star(completion));
-        }
+        finalizer(self, kind, value)?;
         // Dispatch on the completion kind. The finally block's own exits go to the enclosing
         // contexts, because this one is no longer on the stack.
         self.emit(Instr::LdaSmi(1));
@@ -4121,6 +4255,23 @@ impl Compiler<'_> {
         self.release(callee_temp);
         Ok(())
     }
+}
+
+/// Whether a statement list declares `using` bindings: `Async` when any is `await using`.
+fn list_dispose(stmts: &[Stmt]) -> Dispose {
+    let mut found = Dispose::None;
+    for stmt in stmts {
+        if let Stmt::Decl(_, declarators) = stmt {
+            for declarator in declarators {
+                match declarator.dispose {
+                    Dispose::Async => return Dispose::Async,
+                    Dispose::Sync => found = Dispose::Sync,
+                    Dispose::None => {}
+                }
+            }
+        }
+    }
+    found
 }
 
 /// IsAnonymousFunctionDefinition (ECMA-262 8.4.3) for a value that SetFunctionName names at run

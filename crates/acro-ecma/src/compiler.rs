@@ -884,6 +884,9 @@ struct FnState {
     is_strict: bool,
     /// The `finally` blocks around the code being compiled, innermost last.
     finallies: Vec<FinallyContext>,
+    /// The registers holding the `using` records of the scopes around the code being compiled,
+    /// innermost last.
+    using_scopes: Vec<Reg>,
 }
 
 /// A `try` statement with a `finally` block, which every exit from its protected region passes
@@ -1110,6 +1113,7 @@ impl Compiler<'_> {
             globals: Vec::new(),
             is_strict,
             finallies: Vec::new(),
+            using_scopes: Vec::new(),
         }
     }
 
@@ -1187,6 +1191,10 @@ impl Compiler<'_> {
             Some(Instr::AsyncIteratorReturn { iterator, .. }) => Instr::AsyncIteratorReturn {
                 iterator,
                 skip: target,
+            },
+            Some(Instr::DisposeStep { scope, .. }) => Instr::DisposeStep {
+                scope,
+                done: target,
             },
             Some(Instr::JumpUnlessCompare { op, reg, .. }) => {
                 Instr::JumpUnlessCompare { op, reg, target }

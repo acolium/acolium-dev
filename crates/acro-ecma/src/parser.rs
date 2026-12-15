@@ -7,10 +7,11 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use crate::ast::{
-    BinOp, Binding, CallExpr, ClassMember, ClassMemberKind, ClassNode, DeclKind, Declarator, Expr,
-    FieldKey, ForInStmt, ForInTarget, ForInit, ForStmt, FunctionNode, LogicOp, Name, Pattern, Pos,
-    PrivateElementKind, PropKey, RegExpLiteral, Stmt, SuperCall, SwitchCase, SwitchStmt,
-    TaggedTemplate, TemplateLiteral, TryStmt, UnaryOp, computed_field_name, private_element_name,
+    BinOp, Binding, CallExpr, ClassMember, ClassMemberKind, ClassNode, DeclKind, Declarator,
+    Dispose, Expr, FieldKey, ForInStmt, ForInTarget, ForInit, ForStmt, FunctionNode, LogicOp, Name,
+    Pattern, Pos, PrivateElementKind, PropKey, RegExpLiteral, Stmt, SuperCall, SwitchCase,
+    SwitchStmt, TaggedTemplate, TemplateLiteral, TryStmt, UnaryOp, computed_field_name,
+    private_element_name,
 };
 use crate::error::{SourceError, SourceErrorKind};
 use crate::lexer::{Kw, Lexer, P, TemplateChunk, Tok, Token};
@@ -113,6 +114,9 @@ pub struct Parser<'a> {
     /// The error for the first `import(...)` call: dynamic import is not supported. It is
     /// reported only once the whole script has parsed, so that any early error wins.
     unsupported_import: Option<SourceError>,
+    /// Whether the statement list being parsed may hold `using` declarations: a block or
+    /// function body may, but the top level of a script and a `case` clause may not.
+    using_allowed: bool,
 }
 
 /// The function context that decides which `super` forms and `new.target` are allowed. Arrow
@@ -230,6 +234,7 @@ fn with_parameter_bindings(patterns: Vec<(Pattern, Name, Pos)>, body: Vec<Stmt>)
                     pos,
                     // Defaults inside the pattern can read its names before they are bound.
                     end: u32::MAX,
+                    dispose: Dispose::None,
                 }],
             )
         })
@@ -337,6 +342,7 @@ impl<'a> Parser<'a> {
             labels: Vec::new(),
             home: FnContext::TopLevel,
             unsupported_import: None,
+            using_allowed: false,
         };
         parser.fill(1);
         parser
@@ -766,7 +772,7 @@ impl<'a> Parser<'a> {
         if let Some(statement) = self.let_identifier_statement()? {
             return Ok(statement);
         }
-        if self.at_kw(Kw::Let) || self.at_kw(Kw::Const) {
+        if self.at_kw(Kw::Let) || self.at_kw(Kw::Const) || self.at_any_using_declaration() {
             return Err(self.syntax("lexical declaration requires a block"));
         }
         if self.at_kw(Kw::Function) || self.at_async_function() {
@@ -819,7 +825,7 @@ impl<'a> Parser<'a> {
         if let Some(statement) = self.let_identifier_statement()? {
             return Ok(statement);
         }
-        if self.at_kw(Kw::Let) || self.at_kw(Kw::Const) {
+        if self.at_kw(Kw::Let) || self.at_kw(Kw::Const) || self.at_any_using_declaration() {
             return Err(self.syntax("lexical declaration requires a block"));
         }
         self.reject_declaration_in_statement_position()?;
@@ -864,6 +870,12 @@ impl<'a> Parser<'a> {
                 self.declaration_statement(DeclKind::Let)
             }
             Tok::Keyword(Kw::Const) => self.declaration_statement(DeclKind::Const),
+            Tok::Ident(_) if self.at_using_declaration(0, false) => {
+                self.using_declaration(Dispose::Sync)
+            }
+            Tok::Ident(_) if self.at_await_using_declaration() => {
+                self.using_declaration(Dispose::Async)
+            }
             Tok::Ident(name)
                 if &*name == "async"
                     && !self.current().escaped
@@ -1097,12 +1109,22 @@ impl<'a> Parser<'a> {
             };
             self.expect_punct(P::Colon, "expected ':' after case")?;
             let mut body = Vec::new();
+            // A case clause's statement list may not hold `using` declarations.
+            let saved_using = core::mem::replace(&mut self.using_allowed, false);
             while !(self.at_kw(Kw::Case) || self.at_kw(Kw::Default) || self.at_punct(P::RBrace)) {
                 if self.at(&Tok::Eof) {
+                    self.using_allowed = saved_using;
                     return Err(self.syntax("expected '}'"));
                 }
-                body.push(self.statement()?);
+                match self.statement() {
+                    Ok(statement) => body.push(statement),
+                    Err(error) => {
+                        self.using_allowed = saved_using;
+                        return Err(error);
+                    }
+                }
             }
+            self.using_allowed = saved_using;
             cases.push(SwitchCase { test, body });
         }
         self.switch_depth -= 1;
@@ -1114,6 +1136,15 @@ impl<'a> Parser<'a> {
 
     fn block(&mut self) -> PResult<Vec<Stmt>> {
         self.expect_punct(P::LBrace, "expected '{'")?;
+        let saved_using = core::mem::replace(&mut self.using_allowed, true);
+        let body = self.block_statements();
+        self.using_allowed = saved_using;
+        let body = body?;
+        self.advance();
+        Ok(body)
+    }
+
+    fn block_statements(&mut self) -> PResult<Vec<Stmt>> {
         let mut body = Vec::new();
         while !self.at_punct(P::RBrace) {
             if self.at(&Tok::Eof) {
@@ -1121,15 +1152,28 @@ impl<'a> Parser<'a> {
             }
             body.push(self.statement()?);
         }
-        self.advance();
         Ok(body)
     }
 
     fn declarators(&mut self, kind: DeclKind, allow_in: bool) -> PResult<Vec<Declarator>> {
+        self.declarators_disposing(kind, allow_in, Dispose::None)
+    }
+
+    /// The bindings of a declaration; `dispose` marks a `using` or `await using` one, which
+    /// binds plain names only.
+    fn declarators_disposing(
+        &mut self,
+        kind: DeclKind,
+        allow_in: bool,
+        dispose: Dispose,
+    ) -> PResult<Vec<Declarator>> {
         let mut declarators = Vec::new();
         loop {
             let pos = self.pos();
             let target = if self.at_punct(P::LBracket) || self.at_punct(P::LBrace) {
+                if dispose != Dispose::None {
+                    return Err(self.syntax("a using declaration may not bind a pattern"));
+                }
                 Binding::Pattern(self.binding_pattern()?)
             } else {
                 Binding::Name(self.identifier()?.0)
@@ -1158,6 +1202,7 @@ impl<'a> Parser<'a> {
                 init,
                 pos,
                 end,
+                dispose,
             });
             if !self.eat_punct(P::Comma) {
                 break;
@@ -1167,6 +1212,58 @@ impl<'a> Parser<'a> {
             return Err(self.syntax("missing initializer in const declaration"));
         }
         Ok(declarators)
+    }
+
+    /// Whether the token at `offset` starts a `using` declaration: `using`, then a binding
+    /// identifier on the same line. In a `for` head, `using of` declares `of` only when an
+    /// initializer follows, as in `for (using of = x;;)`.
+    fn at_using_declaration(&mut self, offset: usize, for_head: bool) -> bool {
+        self.fill(offset + 2);
+        let at_using = matches!(self.peek_tok(offset), Tok::Ident(name) if &**name == "using")
+            && !self.ahead.get(offset).is_some_and(|token| token.escaped);
+        if !at_using || self.newline_before_peek(offset + 1) {
+            return false;
+        }
+        match self.peek_tok(offset + 1) {
+            Tok::Ident(name) if for_head && &**name == "of" => {
+                *self.peek_tok(offset + 2) == Tok::Punct(P::Assign)
+            }
+            Tok::Ident(name) => &**name != "await" || !self.await_reserved_here(),
+            Tok::EscapedWord(_) | Tok::Keyword(Kw::Yield | Kw::Let) => true,
+            _ => false,
+        }
+    }
+
+    /// Whether `await using` followed by a binding identifier, all on one line, starts here in
+    /// an async body. Unlike plain `using`, `await using of` declares `of` in a `for` head too.
+    fn at_await_using_declaration(&mut self) -> bool {
+        if !self.in_async || !self.at(&Tok::Ident("await".into())) || self.current().escaped {
+            return false;
+        }
+        self.fill(2);
+        if self.newline_before_peek(1) {
+            return false;
+        }
+        self.at_using_declaration(1, false)
+    }
+
+    fn at_any_using_declaration(&mut self) -> bool {
+        self.at_using_declaration(0, false) || self.at_await_using_declaration()
+    }
+
+    /// A `using` or `await using` declaration statement, which must be in a block or a function
+    /// body and initialize each of its names.
+    fn using_declaration(&mut self, dispose: Dispose) -> PResult<Stmt> {
+        if !self.using_allowed {
+            return Err(self.syntax("a using declaration must be inside a block"));
+        }
+        if dispose == Dispose::Async {
+            self.advance();
+        }
+        self.advance();
+        let declarators = self.declarators_disposing(DeclKind::Const, true, dispose)?;
+        self.consume_semicolon()?;
+        Ok(Stmt::Decl(DeclKind::Const, declarators))
     }
 
     fn declaration_statement(&mut self, kind: DeclKind) -> PResult<Stmt> {
@@ -1196,6 +1293,16 @@ impl<'a> Parser<'a> {
 
     fn for_loop(&mut self, is_await: bool) -> PResult<Stmt> {
         self.expect_punct(P::LParen, "expected '(' after for")?;
+        let dispose = if self.at_using_declaration(0, true) {
+            Dispose::Sync
+        } else if self.at_await_using_declaration() {
+            Dispose::Async
+        } else {
+            Dispose::None
+        };
+        if dispose != Dispose::None {
+            return self.for_using(dispose);
+        }
         let let_declaration = self.let_starts_declaration();
         let init = match self.current().tok {
             Tok::Punct(P::Semicolon) => None,
@@ -1294,6 +1401,11 @@ impl<'a> Parser<'a> {
                 Some(ForInit::Expr(expr))
             }
         };
+        self.for_classic(init)
+    }
+
+    /// The rest of a `for (init; test; update)` loop, after its init.
+    fn for_classic(&mut self, init: Option<ForInit>) -> PResult<Stmt> {
         self.expect_punct(P::Semicolon, "expected ';' in for")?;
         let test = if self.at_punct(P::Semicolon) {
             None
@@ -1323,6 +1435,45 @@ impl<'a> Parser<'a> {
         })))
     }
 
+    /// A `for` loop whose head declares `using` (or `await using`) bindings: a `for`-`of` loop
+    /// that disposes each value after its iteration, or a `for (;;)` loop that disposes its
+    /// bindings when it completes.
+    fn for_using(&mut self, dispose: Dispose) -> PResult<Stmt> {
+        if dispose == Dispose::Async {
+            self.advance();
+        }
+        self.advance();
+        let mut declarators = self.declarators_disposing(DeclKind::Const, false, dispose)?;
+        if self.at_kw(Kw::In) {
+            return Err(self.syntax("a for-in loop may not declare using bindings"));
+        }
+        if self.at_word("of") {
+            let [declarator] = declarators.as_slice() else {
+                return Err(self.syntax("a for-of loop declares exactly one binding"));
+            };
+            if declarator.init.is_some() {
+                return Err(self.syntax("a for-of binding may not have an initializer"));
+            }
+            let declarator = declarators.swap_remove(0);
+            let Binding::Name(name) = declarator.target else {
+                return Err(self.syntax("a using declaration may not bind a pattern"));
+            };
+            self.advance();
+            let target = ForInTarget::Decl(DeclKind::Const, name, declarator.pos);
+            return match self.for_in_rest(target, true)? {
+                Stmt::ForIn(mut node) => {
+                    node.dispose = dispose;
+                    Ok(Stmt::ForIn(node))
+                }
+                _ => Err(self.syntax("internal parser error: for-of")),
+            };
+        }
+        if declarators.iter().any(|d| d.init.is_none()) {
+            return Err(self.syntax("missing initializer in using declaration"));
+        }
+        self.for_classic(Some(ForInit::Decl(DeclKind::Const, declarators)))
+    }
+
     /// The object and body of a `for`-`in` loop, after its target and the `in` keyword.
     fn for_in_rest(&mut self, target: ForInTarget, of: bool) -> PResult<Stmt> {
         // The object of a for-of loop is an AssignmentExpression, not a comma expression.
@@ -1350,6 +1501,7 @@ impl<'a> Parser<'a> {
             body,
             of,
             is_await: false,
+            dispose: Dispose::None,
         })))
     }
 
@@ -2790,6 +2942,7 @@ impl<'a> Parser<'a> {
                 init: Some(Expr::Class(Box::new(class))),
                 pos,
                 end,
+                dispose: Dispose::None,
             }],
         ))
     }

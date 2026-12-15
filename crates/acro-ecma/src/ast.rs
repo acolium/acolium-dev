@@ -513,6 +513,16 @@ pub enum DeclKind {
     Const,
 }
 
+/// Whether a `const`-like declaration is `using` or `await using`, whose values are disposed
+/// when the enclosing block, function body or loop completes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Dispose {
+    #[default]
+    None,
+    Sync,
+    Async,
+}
+
 #[derive(Debug)]
 pub struct Declarator {
     pub target: Binding,
@@ -521,6 +531,8 @@ pub struct Declarator {
     /// The source offset at which the declaration has been initialized: a read of its names at
     /// or past it in the same function cannot be in the temporal dead zone.
     pub end: u32,
+    /// `using` or `await using`, which the parser represents as `const`.
+    pub dispose: Dispose,
 }
 
 /// What a declaration binds: a single name, or the names inside a destructuring pattern.
@@ -673,6 +685,9 @@ pub struct ForInStmt {
     pub of: bool,
     /// `for await (target of object)`, which awaits the result of each step.
     pub is_await: bool,
+    /// `for (using x of …)` or `for (await using x of …)`: each value is disposed after its
+    /// iteration.
+    pub dispose: Dispose,
 }
 
 /// The rare large statements are boxed so they do not widen every `Stmt`.

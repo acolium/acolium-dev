@@ -130,6 +130,25 @@ pub enum Instr {
         name: u16,
         ic: u16,
     },
+    /// Puts a new `using` record (a DisposeCapability) in the register, for a block, function
+    /// body or loop that declares `using` bindings.
+    UsingScope(Reg),
+    /// AddDisposableResource for the accumulator, the value of a `using` binding, or of an
+    /// `await using` one when `is_async`. The accumulator is preserved.
+    AddDisposable {
+        scope: Reg,
+        is_async: bool,
+    },
+    /// Disposes the `using` record in `scope` until an await is needed, whose operand the
+    /// accumulator receives, or jumps to `done` once every resource has been disposed.
+    DisposeStep {
+        scope: Reg,
+        done: u32,
+    },
+    /// Keeps the accumulator as the error of the disposal of the `using` record in the register.
+    DisposeError(Reg),
+    /// Ends the disposal of the `using` record in the register, throwing the error it kept.
+    DisposeEnd(Reg),
     /// Loads a script-scope binding (a top-level `let`, `const` or `class` of some script)
     /// from its slot in the realm's script scope, without a dead zone check.
     LdaScript {
