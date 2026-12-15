@@ -941,7 +941,15 @@ impl Vm {
             let proto = self
                 .heap
                 .alloc_object(Value::object(self.realm.object_proto), Kind::Ordinary)?;
-            // A function's `prototype` is writable only, and its `constructor` is not enumerable.
+            // A function's `prototype` is writable only, a class's is read-only (ECMA-262
+            // 15.7.14 step 16), and its `constructor` is not enumerable.
+            let is_class = match object.kind {
+                Kind::Closure { code, .. } => self
+                    .codes
+                    .get(code as usize)
+                    .is_some_and(|code| code.is_class_constructor),
+                _ => false,
+            };
             self.heap.add_property_with(
                 proto,
                 names::CONSTRUCTOR,
@@ -952,7 +960,7 @@ impl Vm {
                 handle,
                 names::PROTOTYPE,
                 Value::object(proto),
-                ATTR_WRITABLE,
+                if is_class { 0 } else { ATTR_WRITABLE },
             )?;
             return Ok(Some(Value::object(proto)));
         }
