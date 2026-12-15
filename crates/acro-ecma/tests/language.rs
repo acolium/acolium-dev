@@ -7139,3 +7139,28 @@ fn strict_assignment_resolves_an_undeclared_global_before_its_value() {
         .expect("script runs");
     assert_eq!(completion.to_js_string(), "ReferenceError:5:2");
 }
+
+#[test]
+fn accessors_are_never_generators_and_a_line_break_ends_a_get_field() {
+    for source in [
+        "class A { get *a() {} }",
+        "class A { static set async a(v) {} }",
+        "({ get *a() {} })",
+        "({ set async a(v) {} })",
+    ] {
+        match runtime().eval(source) {
+            Err(EvalError::Source(error)) => {
+                assert_eq!(error.kind, SourceErrorKind::Syntax, "{source}")
+            }
+            other => panic!("{source}\n=> expected a syntax error, got {other:?}"),
+        }
+    }
+    assert_eq!(
+        text(
+            "class A { get\n *a() {} static set\n *b() {} }
+             [Object.getOwnPropertyNames(new A()), Object.keys(A),
+              typeof A.prototype.a, typeof A.prototype.b].join('|')"
+        ),
+        "get|set|function|function"
+    );
+}

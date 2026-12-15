@@ -3275,11 +3275,15 @@ impl<'a> Parser<'a> {
                 value,
             });
         }
+        // `get` then a line break then `*` is a field named `get` that ASI ends, since no
+        // accessor is a generator.
         let accessor = if (self.at_word("get") || self.at_word("set"))
             && !matches!(
                 self.peek_tok(1),
                 Tok::Punct(P::LParen | P::Semicolon | P::RBrace | P::Assign)
-            ) {
+            )
+            && !(self.newline_before_peek(1) && matches!(self.peek_tok(1), Tok::Punct(P::Star)))
+        {
             let setter = matches!(&self.current().tok, Tok::Ident(name) if &**name == "set");
             self.advance();
             Some(setter)
@@ -3357,6 +3361,9 @@ impl<'a> Parser<'a> {
             matches!(&key, PropKey::Named(name) if &**name == "constructor") && !is_static;
         if named_constructor && (accessor.is_some() || is_async || generator) {
             return Err(self.syntax("a class constructor is a plain method"));
+        }
+        if accessor.is_some() && (is_async || generator) {
+            return Err(self.syntax("an accessor cannot be a generator or async"));
         }
         let context = if named_constructor && derived {
             FnContext::DerivedConstructor
@@ -3453,6 +3460,9 @@ impl<'a> Parser<'a> {
                 self.advance();
             }
             let generator = self.eat_punct(P::Star);
+            if accessor.is_some() && (is_async || generator) {
+                return Err(self.syntax("an accessor cannot be a generator or async"));
+            }
             let key_error = self.syntax("duplicate __proto__ property in an object literal");
             let mut key = self.property_key()?;
             if (generator || is_async) && !self.at_punct(P::LParen) {
