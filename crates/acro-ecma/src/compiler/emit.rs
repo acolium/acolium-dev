@@ -1299,6 +1299,18 @@ impl Compiler<'_> {
 
     fn declarators(&mut self, kind: DeclKind, declarators: &[Declarator]) -> CResult<()> {
         for declarator in declarators {
+            // Inside `with`, a `var` initializer writes to the object that provides the name
+            // when the reference is resolved, before the value is evaluated.
+            if let (Some(init), DeclKind::Var, Binding::Name(name)) =
+                (&declarator.init, kind, &declarator.target)
+            {
+                if let Some(object) = self.resolve_reference(name, declarator.pos)? {
+                    self.named_expr(init, name)?;
+                    self.store_reference(name, declarator.pos, Some(object))?;
+                    self.release(object);
+                    continue;
+                }
+            }
             match (&declarator.init, kind) {
                 (Some(init), _) => {
                     match &declarator.target {
@@ -2347,9 +2359,34 @@ impl Compiler<'_> {
     /// Inside a `with` statement the object that supplies the name is chosen here and returned, so
     /// the write goes to that object even when the read removes the name, as a Reference does.
     pub(super) fn load_reference(&mut self, name: &str, pos: Pos) -> CResult<Option<Reg>> {
+        let Some(object) = self.resolve_reference(name, pos)? else {
+            self.load_name_static(name, pos)?;
+            return Ok(None);
+        };
+        let slot = self.name_slot(name, pos)?;
+        self.emit(Instr::Ldar(object));
+        let found = self.emit(Instr::JumpIfNotNullish(0));
+        self.load_name_static(name, pos)?;
+        let done = self.emit(Instr::Jump(0));
+        let found_pc = self.pc();
+        self.patch(found, found_pc);
+        let ic = self.ic(pos)?;
+        self.emit(Instr::GetNamed {
+            obj: object,
+            name: slot,
+            ic,
+        });
+        let end = self.pc();
+        self.patch(done, end);
+        Ok(Some(object))
+    }
+
+    /// Resolves `name` against the objects of enclosing `with` statements, before the value of
+    /// a write is evaluated (ECMA-262 13.15.2 step 1.a). The register holds the object that
+    /// provides the name, or undefined; there is none when no `with` statement may provide it.
+    pub(super) fn resolve_reference(&mut self, name: &str, pos: Pos) -> CResult<Option<Reg>> {
         let scopes = self.with_scopes_for(name);
         if scopes.is_empty() {
-            self.load_name_static(name, pos)?;
             return Ok(None);
         }
         let object = self.temp(pos)?;
@@ -2378,20 +2415,6 @@ impl Compiler<'_> {
         for hit in hits {
             self.patch(hit, chain_end);
         }
-        self.emit(Instr::Ldar(object));
-        let found = self.emit(Instr::JumpIfNotNullish(0));
-        self.load_name_static(name, pos)?;
-        let done = self.emit(Instr::Jump(0));
-        let found_pc = self.pc();
-        self.patch(found, found_pc);
-        let ic = self.ic(pos)?;
-        self.emit(Instr::GetNamed {
-            obj: object,
-            name: slot,
-            ic,
-        });
-        let end = self.pc();
-        self.patch(done, end);
         Ok(Some(object))
     }
 
@@ -3592,10 +3615,17 @@ impl Compiler<'_> {
                     if temp {
                         self.release(left);
                     }
-                } else {
-                    self.named_expr(value, name)?;
+                    self.store_name(name, *pos, false)?;
+                    return Ok(());
                 }
-                self.store_name(name, *pos, false)?;
+                // Inside `with`, the object that provides the name is chosen before the value
+                // is evaluated, and takes the write even if the value removes the name.
+                let object = self.resolve_reference(name, *pos)?;
+                self.named_expr(value, name)?;
+                self.store_reference(name, *pos, object)?;
+                if let Some(object) = object {
+                    self.release(object);
+                }
             }
             Expr::Member(object, name) => {
                 let (obj, obj_temp) = self.operand(object, &[value])?;
