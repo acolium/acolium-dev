@@ -857,10 +857,17 @@ fn declare_globals(
     Ok(())
 }
 
-/// Indirect `eval`: parses, compiles and runs `source` as eval code in the global scope.
-pub(crate) fn indirect_eval(vm: &mut Vm, source: &str) -> VmResult<Value> {
+/// `eval`: parses, compiles and runs `source` as eval code in the global scope. Strict code
+/// running a direct eval makes the eval code strict; the caller's own scope is not visible to
+/// it (direct eval is not supported beyond that).
+pub(crate) fn global_eval(vm: &mut Vm, source: &str, strict: bool) -> VmResult<Value> {
     let body = parse_source(vm, source)?;
-    run_global_script(vm, body, compiler::ScriptKind::Eval)
+    let kind = if strict {
+        compiler::ScriptKind::StrictEval
+    } else {
+        compiler::ScriptKind::Eval
+    };
+    run_global_script(vm, body, kind)
 }
 
 /// CreateDynamicFunction for the Function constructor. The source must be exactly one function

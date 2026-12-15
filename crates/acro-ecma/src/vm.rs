@@ -330,6 +330,8 @@ pub struct Vm {
     pub(crate) pending_completion: Value,
     /// The global environment's declared names, which compilation resolves free names against.
     pub(crate) global_names: crate::compiler::GlobalNames,
+    /// Set only while `CallEval` calls %eval%, which takes it: the eval code is then strict.
+    pub(crate) strict_direct_eval: bool,
     /// Agent-level strong roots added by WeakRef construction/successful deref.
     /// They remain live through the associated Promise-microtask checkpoint.
     pub(crate) kept_alive: Vec<Value>,
@@ -616,6 +618,7 @@ impl Vm {
             exception: Value::UNDEFINED,
             pending_completion: Value::UNDEFINED,
             global_names: crate::compiler::GlobalNames::default(),
+            strict_direct_eval: false,
             kept_alive: Vec::new(),
             native_roots: Vec::new(),
             kept_lookup: HashSet::new(),
@@ -2988,6 +2991,31 @@ impl Vm {
                         save_pc!();
                         tri!(self.set_keyed_checked(target, key, acc, code.is_strict));
                     }
+                }
+                Instr::CallEval { callee, args, argc } => {
+                    save_pc!();
+                    tri!(self.tick());
+                    self.safepoint(&mut acc);
+                    let function = tri!(self.reg(base, callee));
+                    let window = usize::from(args);
+                    let mut argv = Vec::new();
+                    tri!(
+                        argv.try_reserve_exact(usize::from(argc))
+                            .map_err(|_| Exn::OutOfMemory)
+                    );
+                    for index in 0..argc {
+                        let reg = u16::try_from(window + 1 + usize::from(index))
+                            .map_err(|_| Exn::Internal("bad register"));
+                        argv.push(tri!(self.reg(base, tri!(reg))));
+                    }
+                    self.strict_direct_eval = crate::builtins::is_native_value(
+                        self,
+                        function,
+                        crate::builtins::Native::GlobalEval,
+                    );
+                    let result = self.call_value(function, Value::UNDEFINED, &argv);
+                    self.strict_direct_eval = false;
+                    acc = tri!(result);
                 }
                 Instr::Call { callee, args, argc }
                 | Instr::CallUndefined { callee, args, argc }

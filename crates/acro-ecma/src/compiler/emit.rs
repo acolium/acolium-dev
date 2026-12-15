@@ -64,7 +64,7 @@ impl Compiler<'_> {
         kind: super::ScriptKind,
     ) -> CResult<CodeTemplate> {
         let captured = captured_names(&mut self.free_cache, body, &[]);
-        let strict = super::has_use_strict(body);
+        let strict = super::has_use_strict(body) || kind == super::ScriptKind::StrictEval;
         let state = Self::new_fn(captured, 0, 0, strict);
         self.fns.push(state);
         // Strict eval code declares its `var`s and functions in an environment of its own.
@@ -4082,8 +4082,21 @@ impl Compiler<'_> {
             self.expr(arg)?;
             self.emit(Instr::Star(window + 1 + index as u16));
         }
+        // `eval(...)` in strict code is a direct eval when it calls %eval%, which makes the
+        // eval code strict (ECMA-262 13.3.6.1 step 6.a).
+        let direct_eval = !construct
+            && !receiver
+            && !optional
+            && self.f().is_strict
+            && matches!(callee, Expr::Ident(name, _) if &**name == "eval");
         self.emit(if construct {
             Instr::New {
+                callee: callee_reg,
+                args: window,
+                argc,
+            }
+        } else if direct_eval {
+            Instr::CallEval {
                 callee: callee_reg,
                 args: window,
                 argc,

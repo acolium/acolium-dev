@@ -1008,6 +1008,8 @@ pub enum ScriptKind {
     Script,
     /// Indirect eval code, whose global bindings are configurable.
     Eval,
+    /// Eval code that is strict because a direct eval in strict code runs it.
+    StrictEval,
 }
 
 pub fn compile_script(

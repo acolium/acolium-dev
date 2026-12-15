@@ -219,6 +219,13 @@ pub enum Instr {
         args: Reg,
         argc: u16,
     },
+    /// A direct `eval(...)` call in strict code: `CallUndefined`, except that a callee that is
+    /// %eval% runs its argument as strict eval code.
+    CallEval {
+        callee: Reg,
+        args: Reg,
+        argc: u16,
+    },
     /// `Call` whose `this` is `undefined`; the interpreter writes it into the window.
     CallUndefined {
         callee: Reg,
