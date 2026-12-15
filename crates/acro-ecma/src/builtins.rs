@@ -6219,6 +6219,9 @@ fn is_constructible(native: Native) -> bool {
     matches!(
         native,
         Native::ObjectCtor
+            // Symbol and BigInt have [[Construct]], so a class may extend them, but `new`
+            // throws (ECMA-262 20.4.1.1, 21.2.1.1).
+            | Native::SymbolCtor
             | Native::BigIntCtor
             | Native::IteratorCtor
             | Native::AggregateErrorCtor
@@ -8799,6 +8802,9 @@ fn dispatch_native(
             Ok(Value::bool(vm.is_extensible_object(target)?))
         }
         Native::SymbolCtor => {
+            if construct {
+                return Err(vm.throw_error(ErrorKind::Type, "Symbol is not a constructor"));
+            }
             let description = arg(args, 0);
             let text = if description.is_undefined() {
                 None
