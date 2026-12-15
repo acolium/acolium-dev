@@ -1,4 +1,63 @@
-## PR #19 first toolchain-verified gates: compile repair, three engine test fixes, workspace test/lint fixes — 2026-12-15 (latest)
+## PR #19 in-scope Test262 parity fixes (parser, scoping, destructuring, classes) — 2026-12-15 (latest)
+
+**Scope:** fixes for cases the QuickJS-NG oracle passes and acro-ecma did not, excluding the subsystems the PR declares out of scope: direct eval, modules and dynamic import, and `using`/`await using`. Each fix is its own fast-forward commit on `acro-ecma/engine-2026-11` with a regression test file under `crates/acro-ecma/tests/`. Commits `1098e51`..`0a95c54`:
+- **Parser early errors and sloppy identifiers:**
+  - escaped contextual keywords and reserved `enum`;
+  - statement-position declarations, and labelled functions now hoist;
+  - class static block `await`, `return` and label rules;
+  - strict-body retroactive parameter and name checks;
+  - loop-head, catch, `delete`, arrow and async-method early errors;
+  - sloppy `let`, `yield` and `let:` as identifiers, shorthand properties and arrow parameters;
+  - `super` in method parameter defaults;
+  - template `\1`-`\9` and `\0<digit>` (SyntaxError untagged, cooked `undefined` tagged);
+  - CoverInitializedName and duplicate `__proto__` as deferred cover errors.
+- **Function scoping:**
+  - parameters with defaults are bound in order, with a TDZ (`BindingKind::Param`);
+  - bodies of functions with defaults get their own var scope (`has_separate_body_scope`);
+  - `var arguments` keeps the arguments object;
+  - async functions reject their promise on parameter errors (`AsyncStart` now precedes parameter initialization);
+  - suspended frames keep TDZ holes across `yield`/`await` (generator.rs `restore_frame`).
+- **Destructuring:**
+  - nested `[{} = v] = ...` defaults;
+  - array-pattern iterators close on a generator `return()` (a pattern `JumpContext` with `skip_when_closing`);
+  - property targets are evaluated before each iterator step.
+- **Classes and objects:**
+  - DefinePropertyOrThrow for methods and accessors (static `['prototype']` throws);
+  - derived-constructor result checks moved to an epilogue outside the body's handlers;
+  - private elements are rejected on non-extensible objects and on reinitialization;
+  - named function expression bindings are immutable;
+  - `SetFunctionName` for computed keys and `get `/`set ` accessor names;
+  - `__proto__: v` uses [[SetPrototypeOf]] via `SetLiteralPrototype`, while shorthand and method `__proto__` are own properties.
+- **Runtime:**
+  - `delete` with a nullish base throws;
+  - legacy `caller`/`arguments` apply only to plain sloppy functions;
+  - `==` uses the ToPrimitive hint `"default"`.
+
+**Verification run here at `0a95c54`:**
+- `bash scripts/acro-ecma-es2026.sh --no-test262` printed `ES2026 gate passed`.
+- `sh scripts/check-local.sh` exited 0.
+- Pinned Test262 (`d53ebc8b`, the gate's 14 subsets, 30,496 cases) was run with `cargo run --release -p acro-ecma --example test262 -- --test262 target/test262 --subset ... --ledger`. The ledger was diffed after every commit, with zero pass→fail regressions. Result: **27,520 pass / 2,159 fail / 817 skip**, up from 27,145 / 2,534 / 817 at `6e6fdd8`. The strict gate remains red, because the remaining failures are dominated by the out-of-scope subsystems above, the RegExp property-of-strings data, and cases the oracle also fails.
+
+**Not performed:** the A39 benchmark, fuzzing, and a run of the strict gate script itself. The ledger measurement above uses the same runner and subsets.
+
+**Known remaining in-scope gaps (next bounded targets):**
+- sync `yield*` must pass the inner result object through without reading `value`: add a raw-yield variant and a sync mode in `delegate_check`;
+- OrdinaryHasInstance must return false for a primitive before reading `prototype`;
+- the generator default prototype when `g.prototype` is not an object;
+- `with`-object method calls must use the object as `this`;
+- `new tag\`x\`` precedence;
+- a global `let undefined` must throw SyntaxError (restricted global);
+- an anonymous function in a static private field is named `#field`;
+- `obj?.#m`;
+- RegExp literals with lone surrogates;
+- `for (let ...)` per-iteration copies (`scope-body-lex-open`);
+- parenthesized assignment targets (`(f) = function(){}` must not name `f`), which needs a parenthesization flag in the AST.
+
+**Constraints for the next agent:** do not add hosted CI, do not open new PRs, and keep fast-forward pushes to `acro-ecma/engine-2026-11`. Measure each change with a ledger diff against the previous ledger, and accept no pass→fail regressions.
+
+---
+
+## PR #19 first toolchain-verified gates: compile repair, three engine test fixes, workspace test/lint fixes — 2026-12-15
 
 **Why this pass:** earlier handovers on this branch were written without a Rust toolchain. With `cargo 1.97.0` available here, the head `77ef742` **did not compile**. Commit `6b37535` inserted the `Error.prototype.stack` accessors between `pub(crate)` and `fn create_error`, which left a syntax error and made `create_error` private. Nothing claimed for that range had been compiled.
 
