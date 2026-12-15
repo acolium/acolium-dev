@@ -11,7 +11,8 @@
 //! ```
 //!
 //! `--write-baseline <path>` replaces the baseline with the current acro-ecma pass set.
-//! Module tests are skipped on both sides; their verdicts are recorded as skipped.
+//! A module test runs its harness as a script, then its source as a module. Both engines load
+//! the modules that tests request from the files beside them.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -21,7 +22,7 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use acro_ecma::{Completion, EvalError, Limits, Runtime, SourceErrorKind};
+use acro_ecma::{Completion, EvalError, Limits, ModuleSource, Runtime, SourceErrorKind};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 const PRINT_PRELUDE: &str =
@@ -39,6 +40,17 @@ enum Mode {
     Sloppy,
     Strict,
     Raw,
+    /// The harness as a script, with the test run separately as a module.
+    Module,
+}
+
+/// One run of a test: the script, or for a module test the harness script and the module source.
+struct Run<'a> {
+    script: &'a str,
+    module: Option<&'a str>,
+    /// The test file, which the modules a test requests are resolved against.
+    path: &'a Path,
+    is_async: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -165,6 +177,11 @@ fn parse_args() -> Result<Options, String> {
 }
 
 fn collect(root: &Path, dir: &Path, out: &mut BTreeSet<String>) -> std::io::Result<()> {
+    if dir.is_file() {
+        let relative = dir.strip_prefix(root).unwrap_or(dir);
+        out.insert(relative.to_string_lossy().replace('\\', "/"));
+        return Ok(());
+    }
     for entry in fs::read_dir(dir)? {
         let path = entry?.path();
         if path.is_dir() {
@@ -220,10 +237,8 @@ fn run_test(root: &Path, relative: &str) -> Record {
         Err(error) => return skip(format!("read: {error}")),
     };
     let meta = parse_meta(&source);
-    if has_flag(&meta, "module") {
-        return skip("module flag".into());
-    }
     let is_async = has_flag(&meta, "async");
+    let path = root.join(relative);
     let mut oracle = Verdict::Pass;
     let mut acro = Verdict::Pass;
     let mut detail = String::new();
@@ -232,8 +247,14 @@ fn run_test(root: &Path, relative: &str) -> Record {
             Ok(script) => script,
             Err(error) => return skip(error),
         };
-        let acro_result = guarded(|| acro_outcome(&script, is_async));
-        let oracle_result = guarded(|| oracle_outcome(&script, is_async));
+        let run = Run {
+            script: &script,
+            module: (mode == Mode::Module).then_some(source.as_str()),
+            path: &path,
+            is_async,
+        };
+        let acro_result = guarded(|| acro_outcome(&run));
+        let oracle_result = guarded(|| oracle_outcome(&run));
         if !verdict(meta.negative.as_deref(), &acro_result) && acro == Verdict::Pass {
             acro = Verdict::Fail;
             detail = format!("acro: {}", describe(&acro_result));
@@ -275,7 +296,9 @@ fn has_flag(meta: &Meta, flag: &str) -> bool {
 }
 
 fn modes(meta: &Meta) -> Vec<Mode> {
-    if has_flag(meta, "raw") {
+    if has_flag(meta, "module") {
+        vec![Mode::Module]
+    } else if has_flag(meta, "raw") {
         vec![Mode::Raw]
     } else if has_flag(meta, "onlyStrict") {
         vec![Mode::Strict]
@@ -330,7 +353,9 @@ fn build_script(root: &Path, meta: &Meta, test: &str, mode: Mode) -> Result<Stri
             script.push('\n');
         }
     }
-    script.push_str(test);
+    if mode != Mode::Module {
+        script.push_str(test);
+    }
     Ok(script)
 }
 
@@ -391,19 +416,57 @@ fn list_value(value: &str, nested: &[&str]) -> Vec<String> {
         .collect()
 }
 
-fn acro_outcome(script: &str, is_async: bool) -> Outcome {
-    acro_outcome_with_limit(script, is_async, Limits::default().heap_bytes)
+fn acro_outcome(run: &Run<'_>) -> Outcome {
+    acro_outcome_with_limit(run, Limits::default().heap_bytes)
 }
 
-fn acro_outcome_with_limit(script: &str, is_async: bool, heap_bytes: usize) -> Outcome {
+/// The file that `specifier` names relative to the module or script file `base`. Only relative
+/// specifiers name files.
+fn resolve_module(base: &Path, specifier: &str) -> Option<PathBuf> {
+    if !(specifier.starts_with("./") || specifier.starts_with("../")) {
+        return None;
+    }
+    let mut path = base.parent()?.to_path_buf();
+    for part in specifier.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                path.pop();
+            }
+            part => path.push(part),
+        }
+    }
+    Some(path)
+}
+
+fn acro_outcome_with_limit(run: &Run<'_>, heap_bytes: usize) -> Outcome {
     let mut runtime = Runtime::new(Limits {
         heap_bytes,
         ..Limits::default()
     })
     .map_err(|error| format!("setup {error:?}"))?;
     runtime.set_deadline(Some(Instant::now() + TIMEOUT));
-    runtime.eval(script).map_err(|error| acro_error(&error))?;
-    if !is_async {
+    let test_path = run.path.to_path_buf();
+    runtime.set_module_loader(Box::new(move |specifier, referrer| {
+        let base = referrer.map_or_else(|| test_path.clone(), PathBuf::from);
+        let path = resolve_module(&base, specifier)
+            .ok_or_else(|| format!("cannot resolve module '{specifier}'"))?;
+        let source = fs::read_to_string(&path)
+            .map_err(|error| format!("cannot load module '{specifier}': {error}"))?;
+        Ok(ModuleSource {
+            key: path.to_string_lossy().into_owned(),
+            source,
+        })
+    }));
+    runtime
+        .eval(run.script)
+        .map_err(|error| acro_error(&error))?;
+    if let Some(module) = run.module {
+        runtime
+            .eval_module(module, &run.path.to_string_lossy())
+            .map_err(|error| acro_error(&error))?;
+    }
+    if !run.is_async {
         return Ok(());
     }
     match runtime.eval("__t262_out") {
@@ -427,23 +490,83 @@ fn acro_error(error: &EvalError) -> String {
     }
 }
 
-fn oracle_outcome(script: &str, is_async: bool) -> Outcome {
-    oracle_outcome_with_limit(script, is_async, None)
+fn oracle_outcome(run: &Run<'_>) -> Outcome {
+    oracle_outcome_with_limit(run, None)
 }
 
-fn oracle_outcome_with_limit(script: &str, is_async: bool, heap_bytes: Option<usize>) -> Outcome {
+/// Resolves the modules that the oracle's tests request against the requesting file, or the test
+/// file for a request from a script.
+struct OracleResolver(PathBuf);
+
+impl rquickjs::loader::Resolver for OracleResolver {
+    fn resolve<'js>(
+        &mut self,
+        _ctx: &rquickjs::Ctx<'js>,
+        base: &str,
+        name: &str,
+        _attributes: Option<rquickjs::loader::ImportAttributes<'js>>,
+    ) -> rquickjs::Result<String> {
+        let base_path = Path::new(base);
+        let base_path = if base_path.is_file() {
+            base_path.to_path_buf()
+        } else {
+            self.0.clone()
+        };
+        resolve_module(&base_path, name)
+            .map(|path| path.to_string_lossy().into_owned())
+            .ok_or_else(|| rquickjs::Error::new_resolving(base, name))
+    }
+}
+
+struct OracleLoader;
+
+impl rquickjs::loader::Loader for OracleLoader {
+    fn load<'js>(
+        &mut self,
+        ctx: &rquickjs::Ctx<'js>,
+        name: &str,
+        attributes: Option<rquickjs::loader::ImportAttributes<'js>>,
+    ) -> rquickjs::Result<rquickjs::Module<'js, rquickjs::module::Declared>> {
+        let source = fs::read_to_string(name).map_err(|_| rquickjs::Error::new_loading(name))?;
+        let json = attributes
+            .and_then(|attributes| attributes.get_type().ok().flatten())
+            .is_some_and(|kind| kind == "json");
+        let source = if json {
+            let literal: String = source
+                .encode_utf16()
+                .map(|unit| format!("\\u{unit:04x}"))
+                .collect();
+            format!("export default JSON.parse(\"{literal}\");")
+        } else {
+            source
+        };
+        rquickjs::Module::declare(ctx.clone(), name, source)
+    }
+}
+
+fn oracle_outcome_with_limit(run: &Run<'_>, heap_bytes: Option<usize>) -> Outcome {
     let runtime = rquickjs::Runtime::new().map_err(|error| format!("setup {error}"))?;
     if let Some(heap_bytes) = heap_bytes {
         runtime.set_memory_limit(heap_bytes);
     }
+    runtime.set_loader(OracleResolver(run.path.to_path_buf()), OracleLoader);
     let deadline = Instant::now() + TIMEOUT;
     runtime.set_interrupt_handler(Some(Box::new(move || Instant::now() >= deadline)));
     let context = rquickjs::Context::full(&runtime).map_err(|error| format!("setup {error}"))?;
     context.with(|ctx| {
         let mut options = rquickjs::context::EvalOptions::default();
         options.strict = false;
-        if let Err(error) = ctx.eval_with_options::<rquickjs::Value, _>(script, options) {
+        options.filename = Some(run.path.to_string_lossy().into_owned());
+        if let Err(error) = ctx.eval_with_options::<rquickjs::Value, _>(run.script, options) {
             return Err(oracle_error(&ctx, error));
+        }
+        let mut evaluation = None;
+        if let Some(module) = run.module {
+            let name = run.path.to_string_lossy().into_owned();
+            let declared = rquickjs::Module::declare(ctx.clone(), name, module)
+                .map_err(|error| oracle_error(&ctx, error))?;
+            let (_, promise) = declared.eval().map_err(|error| oracle_error(&ctx, error))?;
+            evaluation = Some(promise);
         }
         // Both engines must reach the same job checkpoint even when a test
         // does not opt into Test262's explicit async completion protocol.
@@ -452,7 +575,12 @@ fn oracle_outcome_with_limit(script: &str, is_async: bool, heap_bytes: Option<us
                 return Err("Timeout: QuickJS-NG Promise job deadline".into());
             }
         }
-        if !is_async {
+        if let Some(Some(Err(error))) =
+            evaluation.map(|promise| promise.result::<rquickjs::Value>())
+        {
+            return Err(oracle_error(&ctx, error));
+        }
+        if !run.is_async {
             return Ok(());
         }
         match ctx.eval::<String, _>("__t262_out") {
@@ -558,6 +686,8 @@ pub(crate) struct ReportCase {
     pub display_source: String,
     pub is_async: bool,
     pub negative: Option<String>,
+    /// The test file, which the modules a test requests are resolved against.
+    pub path: PathBuf,
 }
 
 #[allow(dead_code)]
@@ -587,6 +717,7 @@ pub(crate) fn report_cases(root: &Path, relative: &str) -> Result<Vec<ReportCase
             Mode::Sloppy => "sloppy",
             Mode::Strict => "strict",
             Mode::Raw => "raw",
+            Mode::Module => "module",
         };
         cases.push(ReportCase {
             name: format!("{relative} [{mode_name}]"),
@@ -600,6 +731,7 @@ pub(crate) fn report_cases(root: &Path, relative: &str) -> Result<Vec<ReportCase
             display_source: source.clone(),
             is_async: has_flag(&meta, "async"),
             negative: meta.negative.clone(),
+            path: root.join(relative),
         });
     }
     Ok(cases)
@@ -607,12 +739,24 @@ pub(crate) fn report_cases(root: &Path, relative: &str) -> Result<Vec<ReportCase
 
 #[allow(dead_code)]
 pub(crate) fn report_acro(case: &ReportCase, heap_bytes: usize) -> Result<(), String> {
-    guarded(|| acro_outcome_with_limit(&case.script, case.is_async, heap_bytes))
+    let run = Run {
+        script: &case.script,
+        module: None,
+        path: &case.path,
+        is_async: case.is_async,
+    };
+    guarded(|| acro_outcome_with_limit(&run, heap_bytes))
 }
 
 #[allow(dead_code)]
 pub(crate) fn report_oracle(case: &ReportCase, heap_bytes: usize) -> Result<(), String> {
-    guarded(|| oracle_outcome_with_limit(&case.script, case.is_async, Some(heap_bytes)))
+    let run = Run {
+        script: &case.script,
+        module: None,
+        path: &case.path,
+        is_async: case.is_async,
+    };
+    guarded(|| oracle_outcome_with_limit(&run, Some(heap_bytes)))
 }
 
 #[allow(dead_code)]
