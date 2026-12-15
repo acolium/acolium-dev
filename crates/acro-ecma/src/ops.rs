@@ -2600,9 +2600,7 @@ impl Vm {
                             if attrs & ATTR_ACCESSOR != 0 {
                                 return self.call_accessor_getter(target, value);
                             }
-                            if let Some((env, slot)) =
-                                self.heap.mapped_argument(&record, index)?
-                            {
+                            if let Some((env, slot)) = self.heap.mapped_argument(&record, index)? {
                                 return Ok(self.heap.env_get(env, slot)?);
                             }
                             return Ok(value);
@@ -2711,28 +2709,26 @@ impl Vm {
                                 );
                             }
                         },
-                        None => {
-                            match self.indexed_exotic_on_chain(object, index)? {
-                                Some(InheritedProperty::Proxy(proxy)) => {
-                                    return crate::proxy::set(
-                                        self,
-                                        proxy,
-                                        Key::Index(index),
-                                        value,
-                                        target,
-                                    );
-                                }
-                                Some(InheritedProperty::TypedArray(ancestor)) => {
-                                    return self.set_with_receiver(
-                                        ancestor,
-                                        Key::Index(index),
-                                        value,
-                                        target,
-                                    );
-                                }
-                                _ => {}
+                        None => match self.indexed_exotic_on_chain(object, index)? {
+                            Some(InheritedProperty::Proxy(proxy)) => {
+                                return crate::proxy::set(
+                                    self,
+                                    proxy,
+                                    Key::Index(index),
+                                    value,
+                                    target,
+                                );
                             }
-                        }
+                            Some(InheritedProperty::TypedArray(ancestor)) => {
+                                return self.set_with_receiver(
+                                    ancestor,
+                                    Key::Index(index),
+                                    value,
+                                    target,
+                                );
+                            }
+                            _ => {}
+                        },
                     }
                 }
                 if record.non_extensible && self.heap.element(&record, index)?.is_none() {

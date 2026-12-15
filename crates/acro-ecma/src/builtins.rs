@@ -2737,7 +2737,12 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         b.method(base, "isError", Native::ErrorIsError)?;
     }
     b.method(error_proto, "toString", Native::ErrorToString)?;
-    b.accessor(error_proto, "stack", Native::ErrorStackGet, Some(Native::ErrorStackSet))?;
+    b.accessor(
+        error_proto,
+        "stack",
+        Native::ErrorStackGet,
+        Some(Native::ErrorStackSet),
+    )?;
 
     // Map, Set, WeakMap and WeakSet, with the iterators of Map and Set.
     let map_proto = b.object(object_proto)?;
@@ -6121,10 +6126,7 @@ fn error_stack_set(vm: &mut Vm, this: Value, value: Value) -> VmResult<Value> {
         return Err(vm.throw_error(ErrorKind::Type, "Error.stack must be a string"));
     }
     if object == vm.realm.error_proto {
-        return Err(vm.throw_error(
-            ErrorKind::Type,
-            "Cannot set stack on Error.prototype",
-        ));
+        return Err(vm.throw_error(ErrorKind::Type, "Cannot set stack on Error.prototype"));
     }
     let key = Key::Atom(vm.heap.intern_str("stack")?);
     let success = if own_descriptor(vm, object, key)?.is_some() {
@@ -6187,8 +6189,12 @@ pub(crate) fn create_error_with_prototype(
             if vm.has_in_chain(options, Key::Atom(cause))? {
                 let value = vm.get_named_uncached(Value::object(options), cause)?;
                 let error = vm.native_roots[base].as_object().unwrap();
-                vm.heap
-                    .add_property_with(error, cause, value, ATTR_WRITABLE | ATTR_CONFIGURABLE)?;
+                vm.heap.add_property_with(
+                    error,
+                    cause,
+                    value,
+                    ATTR_WRITABLE | ATTR_CONFIGURABLE,
+                )?;
             }
         }
         Ok(vm.native_roots[base])

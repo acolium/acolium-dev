@@ -826,7 +826,12 @@ fn settle_combined(vm: &mut Vm, run: &Run) -> VmResult<()> {
 /// An AggregateError whose `errors` property is `errors`, as Promise.any rejects with.
 fn aggregate_error(vm: &mut Vm, errors: ObjRef) -> VmResult<Value> {
     let proto = vm.realm.aggregate_error_proto;
-    let error = crate::builtins::create_error_with_prototype(vm, proto, Value::UNDEFINED, Value::UNDEFINED)?;
+    let error = crate::builtins::create_error_with_prototype(
+        vm,
+        proto,
+        Value::UNDEFINED,
+        Value::UNDEFINED,
+    )?;
     let object = error.as_object().ok_or(Exn::Internal("aggregate error"))?;
     let key = vm.heap.intern_str("errors")?;
     vm.heap.add_property_with(

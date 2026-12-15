@@ -1089,8 +1089,8 @@ impl<'a> Parser<'a> {
             };
             // Only the raw spelling counts; escaped spellings that cook to the
             // same value are not Use Strict Directives.
-            let directive = !token.legacy
-                && self.lexer.is_unescaped_use_strict_literal(token.start);
+            let directive =
+                !token.legacy && self.lexer.is_unescaped_use_strict_literal(token.start);
             let next = self.peek_tok(offset + 1);
             let semicolon = matches!(next, Tok::Punct(P::Semicolon));
             let end = matches!(next, Tok::Punct(P::RBrace) | Tok::Eof);
