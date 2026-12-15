@@ -741,7 +741,7 @@ impl<'a> Lexer<'a> {
                 }
                 '\\' => {
                     self.position += 1;
-                    self.escape(&mut units)?;
+                    self.template_escape(&mut units)?;
                 }
                 '\n' | '\r' => {
                     self.position += 1;
@@ -784,7 +784,7 @@ impl<'a> Lexer<'a> {
                     let start = self.position;
                     self.position += 1;
                     let mut units = Vec::new();
-                    match self.escape(&mut units) {
+                    match self.template_escape(&mut units) {
                         Ok(()) => {
                             if let Some(cooked) = cooked.as_mut() {
                                 cooked.extend_from_slice(&units);
@@ -824,6 +824,22 @@ impl<'a> Lexer<'a> {
                 }
             }
         }
+    }
+
+    /// A template's escape: as a string's, except that a template has no legacy octal escape and
+    /// no `\8` or `\9`; `\0` must not be followed by a digit (ECMA-262 12.9.6).
+    fn template_escape(&mut self, units: &mut Vec<u16>) -> Result<(), SourceError> {
+        match self.peek_byte(0) {
+            Some(b'0') if !self.peek_byte(1).is_some_and(|byte| byte.is_ascii_digit()) => {}
+            Some(b'0'..=b'9') => {
+                return Err(self.error(
+                    SourceErrorKind::Syntax,
+                    "octal escape sequences are not allowed in template strings",
+                ));
+            }
+            _ => {}
+        }
+        self.escape(units)
     }
 
     fn escape(&mut self, units: &mut Vec<u16>) -> Result<(), SourceError> {
