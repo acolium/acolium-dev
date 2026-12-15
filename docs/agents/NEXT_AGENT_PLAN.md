@@ -1,4 +1,44 @@
-## PR #19 using declarations and direct eval — 2026-12-15 (latest)
+## PR #19 oracle parity reached — 2026-12-15 (latest)
+
+**Commits** (each fast-forward on `acro-ecma/engine-2026-11`, each with tests unless noted):
+- `8243921` evaluates `import()` to a rejected promise (no module loader yet).
+- `3a2db7a` gives the Test262 runner a host `$262` (`global`, `gc`, `detachArrayBuffer` via `ArrayBuffer.prototype.transfer`) in `examples/test262.rs` `HOST_PRELUDE`. Ledger +273.
+- `b5988cd` runs ToIndex(length) before the detach check in typed array construction from a buffer.
+- `13a9437` describes a nameless thrown object by its constructor name, in `describe_thrown` and in the runner's oracle side.
+- `89ffa5b` adds `Instr::HasGlobal`: a strict assignment to an undeclared global resolves the reference before evaluating a non-inert value. The handler is a non-inlined `has_global`; release timing was within noise.
+- `6b0587f` ends a `get`/`set` field at a newline before `*`, and rejects generator/async accessors.
+- `310f3d0` converts computed destructuring keys with ToPropertyKey right after evaluation, and resolves `with` names before reading the value.
+- `0e37f2b` rechecks `with`-object writes with HasProperty in both modes (throws only when strict).
+- `8600b3e` adds immutable ArrayBuffers (`transferToImmutable`, `sliceToImmutable`, `immutable`), the typed array/DataView/Atomics write rejections, and the `TypedArray.from` ordering. Test file: `tests/immutable_array_buffer.rs`.
+- `dfe4c20` truncates relative slice positions before counting from the end.
+- `ea16048` keeps lone surrogates of eval and `Function` source in literals (`JsStr::to_source_text`, `Lexer::with_lone_surrogates`).
+- `a587745` supports properties of strings in v-flag RegExps. `scripts/generate-unicode-sequences.mjs` generates `src/unicode_sequence_data.rs` from the MIT `@unicode/unicode-17.0.0` package. Class-string repetition is iterative. Test file: `tests/regexp_properties_of_strings.rs`.
+
+**Verification run here:**
+- Ledger at `a587745`: **28,953 pass / 726 fail / 817 skip**, up from 28,408 / 1,271 / 817 at `c3aa280`. No regressions at any step.
+- **Oracle parity gaps: 0.** No test passes in QuickJS-NG and fails in acro-ecma.
+- Each commit passed fmt, clippy `-D warnings` and `cargo test -p acro-ecma`.
+- `sh scripts/check-local.sh` exited 0 at `a587745`.
+- `bash scripts/acro-ecma-es2026.sh --no-test262` exited 0 at `a587745`.
+
+**Remaining failures (all also fail in the oracle):**
+- dynamic `import()` and module loading: about 435 (needs module records and a runner host loader);
+- Atomics tests needing `$262.agent`: about 112 (needs threads/agents);
+- `$262.createRealm`: about 67, and `$262.evalScript`: about 10 (need a host-function API, which acro-ecma lacks);
+- proper tail calls: about 34;
+- decorators: about 25;
+- `grammar-field-accessor`: 2;
+- `RegExp/prototype/Symbol.replace/coerce-global.js` (uses `print`).
+- 817 module-flag tests are skipped by the runner.
+- Outside the gate's subsets, `test/built-ins/ArrayBuffer` still fails `isView` with DataView (3), `data-allocation-after-object-creation` and `resize/coerced-new-length-detach`.
+
+**Next bounded target:** a native host-function API, so the runner can define `$262.evalScript`/`createRealm`; or module records with a runner host loader for `import()` and module-flag tests. Invariant: keep `Instr` at 8 bytes and keep rare-path code out of `Vm::run`'s hot arms.
+
+**Constraints for the next agent:** no hosted CI and no new PRs. Push fast-forward only to `acro-ecma/engine-2026-11`, and diff the ledger for every change.
+
+---
+
+## PR #19 using declarations and direct eval — 2026-12-15
 
 **Commits** (each fast-forward on `acro-ecma/engine-2026-11`, each with tests):
 - `524a312` attaches a label to a `for`-`in`/`for`-`of` loop itself, so `continue L` naming that loop works. It was a SyntaxError before; Test262 had not exercised it.
