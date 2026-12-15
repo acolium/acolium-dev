@@ -1053,6 +1053,9 @@ impl Parser<'_> {
             'W' => Ok(set_of(SetItem::Word(true))),
             's' => Ok(set_of(SetItem::Space(false))),
             'S' => Ok(set_of(SetItem::Space(true))),
+            'p' | 'P' if self.unicode_sets => {
+                Ok(Node::Class(Box::new(self.property_v(character == 'P')?)))
+            }
             'p' | 'P' if self.unicode => Ok(set_of(self.property(character == 'P')?)),
             '1'..='9' => {
                 self.pos -= 1;
@@ -1083,6 +1086,27 @@ impl Parser<'_> {
 
     /// Reads the `{name}` of a `\p` or `\P` escape, whose letter is already consumed.
     fn property(&mut self, negated: bool) -> Result<SetItem, String> {
+        let text = self.property_name()?;
+        let ranges = property_ranges(&text).ok_or_else(|| "Invalid property name".to_string())?;
+        Ok(SetItem::Property { ranges, negated })
+    }
+
+    /// A `\p` or `\P` escape of a `v`-flag pattern, whose letter is already consumed. Its name may
+    /// also be a property of strings, which `\P` cannot negate.
+    fn property_v(&mut self, negated: bool) -> Result<ClassV, String> {
+        let text = self.property_name()?;
+        if let Some(class) = sequence_class(&text) {
+            if negated {
+                return Err("Invalid property name".to_string());
+            }
+            return Ok(class);
+        }
+        let ranges = property_ranges(&text).ok_or_else(|| "Invalid property name".to_string())?;
+        Ok(ClassV::items(vec![SetItem::Property { ranges, negated }]))
+    }
+
+    /// The `name` of a `\p{name}` escape, braces included.
+    fn property_name(&mut self) -> Result<String, String> {
         if !self.eat('{') {
             return Err("Invalid property name".to_string());
         }
@@ -1103,8 +1127,7 @@ impl Parser<'_> {
                 _ => return Err("Invalid property name".to_string()),
             }
         }
-        let ranges = property_ranges(&text).ok_or_else(|| "Invalid property name".to_string())?;
-        Ok(SetItem::Property { ranges, negated })
+        Ok(text)
     }
 
     /// A class of the `v` flag, whose `[` is consumed. A negated class takes the complement of its
@@ -1249,8 +1272,7 @@ impl Parser<'_> {
             'S' => Some(SetItem::Space(true)),
             'p' | 'P' => {
                 self.pos += 1;
-                let item = self.property(character == 'P')?;
-                return Ok((ClassV::items(vec![item]), None));
+                return Ok((self.property_v(character == 'P')?, None));
             }
             _ => None,
         };
@@ -1794,8 +1816,8 @@ impl Matcher<'_> {
         pos: usize,
         next: &mut dyn FnMut(&mut Self, usize) -> bool,
     ) -> bool {
-        for string in class.strings.iter().filter(|string| !string.is_empty()) {
-            if let Some(end) = self.match_code_points(string, pos) {
+        if !class.strings.is_empty() {
+            for end in self.class_string_ends(class, pos) {
                 if next(self, end) {
                     return true;
                 }
@@ -2027,6 +2049,10 @@ impl Matcher<'_> {
                 };
                 if Self::is_single_char(body) {
                     self.repeat_single(body, &bounds, pos, next)
+                } else if let Node::Class(class) = body.as_ref()
+                    && !class.strings.iter().any(Vec::is_empty)
+                {
+                    self.repeat_class(class, &bounds, pos, next)
                 } else if let Node::Seq(nodes) = body.as_ref() {
                     if bounds.groups.is_empty()
                         && (2..=32).contains(&nodes.len())
@@ -2246,6 +2272,108 @@ impl Matcher<'_> {
         }
     }
 
+    /// Where the non-empty strings of a `v` class that match at `pos` end, longest first. The
+    /// character at `pos` is read once, and a string whose first character (last, matching
+    /// backward) differs from it is skipped without reading on.
+    fn class_string_ends(&self, class: &ClassV, pos: usize) -> Vec<usize> {
+        let mut ends = Vec::new();
+        let Some((actual, _)) = self.step(pos) else {
+            return ends;
+        };
+        let folded = self
+            .flags
+            .ignore_case
+            .then(|| canonicalize(actual, self.flags.full_unicode()));
+        for string in &class.strings {
+            let edge = if self.backward {
+                string.last()
+            } else {
+                string.first()
+            };
+            let Some(&edge) = edge else {
+                continue;
+            };
+            let plausible = edge == actual
+                || folded
+                    .is_some_and(|folded| canonicalize(edge, self.flags.full_unicode()) == folded);
+            if plausible && let Some(end) = self.match_code_points(string, pos) {
+                ends.push(end);
+            }
+        }
+        ends
+    }
+
+    /// The positions one match of a `v` class can end at from `pos`, in the order the class tries
+    /// them: its strings longest first, then one code point.
+    fn class_ends(&mut self, class: &ClassV, pos: usize) -> Vec<usize> {
+        let mut ends = self.class_string_ends(class, pos);
+        if let Some((value, after)) = self.step(pos) {
+            if self.char_set_matches(&class.chars, value) {
+                ends.push(after);
+            }
+        }
+        ends
+    }
+
+    /// A repetition of a `v` class with no empty string. Each iteration may end at several
+    /// positions, so the choices are kept on an explicit stack instead of a native frame per
+    /// iteration, and a long run does not reach the depth limit. The order of attempts is the
+    /// recursive order: a greedy repeat tries another iteration before its continuation, a lazy
+    /// one the continuation first.
+    fn repeat_class(
+        &mut self,
+        class: &ClassV,
+        bounds: &RepeatBounds,
+        pos: usize,
+        next: &mut dyn FnMut(&mut Self, usize) -> bool,
+    ) -> bool {
+        let min = bounds.min as usize;
+        let max = bounds.max.map_or(usize::MAX, |max| max as usize);
+        // Each frame holds the ends one iteration may take and the index of the one taken.
+        let mut frames: Vec<(Vec<usize>, usize)> = Vec::new();
+        let mut current = pos;
+        loop {
+            if !self.charge_work(1) {
+                return false;
+            }
+            let count = frames.len();
+            if !bounds.greedy && count >= min && next(self, current) {
+                return true;
+            }
+            if count < max {
+                let ends = self.class_ends(class, current);
+                if let Some(&first) = ends.first() {
+                    frames.push((ends, 0));
+                    current = first;
+                    continue;
+                }
+            }
+            if bounds.greedy && count >= min && next(self, current) {
+                return true;
+            }
+            // Backtrack to the most recent iteration with an untried end. A greedy repeat tries
+            // the continuation of each state it leaves, once its iterations are exhausted.
+            loop {
+                let Some((ends, taken)) = frames.last_mut() else {
+                    return false;
+                };
+                *taken += 1;
+                if let Some(&end) = ends.get(*taken) {
+                    current = end;
+                    break;
+                }
+                frames.pop();
+                current = frames.last().map_or(pos, |(ends, taken)| ends[*taken]);
+                if !self.charge_work(1) {
+                    return false;
+                }
+                if bounds.greedy && frames.len() >= min && next(self, current) {
+                    return true;
+                }
+            }
+        }
+    }
+
     /// A repeated, capture-free fixed string can be scanned iteratively just
     /// like a single atom. Keep every greedy/lazy continuation choice and
     /// backtrack by code point, so /u, /v and reverse lookbehind still work.
@@ -2424,6 +2552,45 @@ fn is_id_part(code: u32) -> bool {
 /// The code points of a property named in `\p{...}`: `Name=value` for a General_Category, Script
 /// or Script_Extensions value, or a lone name, which is a binary property or a General_Category
 /// value.
+/// The class of the property of strings called `name`, or `None` when no such property has that
+/// name: its strings of one code point as characters, and its longer strings longest first.
+fn sequence_class(name: &str) -> Option<ClassV> {
+    use crate::unicode_sequence_data::SEQUENCE_PROPERTIES;
+    let rgi = name == "RGI_Emoji";
+    let mut tables = SEQUENCE_PROPERTIES
+        .iter()
+        .filter(|property| rgi || property.name == name)
+        .peekable();
+    tables.peek()?;
+    let mut singles = Vec::new();
+    let mut strings = Vec::new();
+    for table in tables {
+        let mut words = table.strings;
+        while let Some((&length, rest)) = words.split_first() {
+            let (string, after) = rest.split_at(length as usize);
+            if let [single] = string {
+                singles.push(*single);
+            } else {
+                strings.push(string.to_vec());
+            }
+            words = after;
+        }
+    }
+    singles.sort_unstable();
+    let mut items: Vec<SetItem> = Vec::new();
+    for value in singles {
+        match items.last_mut() {
+            Some(SetItem::Range(_, high)) if *high + 1 == value => *high = value,
+            _ => items.push(SetItem::Range(value, value)),
+        }
+    }
+    strings.sort_by_key(|string| std::cmp::Reverse(string.len()));
+    Some(ClassV {
+        chars: CharSet::Items(items),
+        strings,
+    })
+}
+
 fn property_ranges(text: &str) -> Option<&'static [u32]> {
     let find = |table: &'static [Property], name: &str| {
         table

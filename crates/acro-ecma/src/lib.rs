@@ -42,6 +42,7 @@ mod typed_array_builtins;
 mod typed_array_methods;
 mod uint8_coding;
 mod unicode_property_data;
+mod unicode_sequence_data;
 mod uri;
 mod value;
 mod vm;
