@@ -7182,3 +7182,19 @@ fn destructuring_converts_keys_and_resolves_with_names_before_reading() {
         "key,target,get,set,has:source,has:key,key,has:bound,get"
     );
 }
+
+#[test]
+fn with_writes_recheck_the_object_without_unscopables() {
+    assert_eq!(
+        text(
+            r#"var log = [];
+            var proxy = new Proxy({ p: 0 }, {
+                has(t, k) { log.push("has:" + String(k)); return Reflect.has(t, k); },
+                get(t, k, r) { log.push("get:" + String(k)); return Reflect.get(t, k, r); },
+            });
+            with (proxy) { p = 1; }
+            log.join()"#
+        ),
+        "has:p,get:Symbol(Symbol.unscopables),has:p"
+    );
+}

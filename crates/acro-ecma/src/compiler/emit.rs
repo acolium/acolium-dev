@@ -2948,10 +2948,18 @@ impl Compiler<'_> {
         let found_pc = self.pc();
         self.patch(found, found_pc);
         let slot = self.name_slot(name, pos)?;
+        // SetMutableBinding asks the object again whether it has the name, without
+        // `@@unscopables` (ECMA-262 9.1.1.2.5). A strict write to a name that has since been
+        // removed is a ReferenceError, since the binding no longer exists.
+        let key = self.temp(pos)?;
+        let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
+        let constant = self.string_constant(&units, pos)?;
+        self.emit(Instr::LdaConst(constant));
+        self.emit(Instr::Star(key));
+        self.emit(Instr::Ldar(object));
+        self.emit(Instr::In(key));
+        self.release(key);
         if self.f().is_strict {
-            // A strict write to a name that the read found, but that a getter has since removed,
-            // is a ReferenceError, since the binding no longer exists.
-            self.emit(Instr::WithHas { object, name: slot });
             let present = self.emit(Instr::JumpIfTrue(0));
             self.emit(Instr::ThrowUnresolved(slot));
             let here = self.pc();
