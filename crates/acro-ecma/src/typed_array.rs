@@ -125,6 +125,17 @@ pub(crate) fn buffer_detached(vm: &Vm, buffer: ObjRef) -> VmResult<bool> {
     ))
 }
 
+/// Whether a buffer is an immutable ArrayBuffer (IsImmutableBuffer).
+pub(crate) fn buffer_immutable(vm: &Vm, buffer: ObjRef) -> VmResult<bool> {
+    Ok(matches!(
+        vm.heap.object(buffer)?.kind,
+        Kind::ArrayBuffer {
+            immutable: true,
+            ..
+        }
+    ))
+}
+
 /// The `maxByteLength` of a resizable buffer, or `None` for a fixed-length one.
 pub(crate) fn buffer_max_length(vm: &Vm, buffer: ObjRef) -> VmResult<Option<usize>> {
     let record = *vm.heap.object(buffer)?;
@@ -162,16 +173,22 @@ pub(crate) fn allocate_buffer(
             resizable: max.is_some(),
             detached: false,
             shared,
+            immutable: false,
         },
     )?;
     if let Some(max) = max {
         vm.heap
             .add_property_with(buffer, names::BUFFER_MAX, Value::number(max as f64), 0)?;
     }
+    // Zero-filling is native work proportional to the length, so a huge allocation is charged
+    // to the VM budget as it proceeds.
+    let mut work = crate::builtins::Work::new();
     for index in 0..length {
+        work.add(vm, 1)?;
         vm.heap
             .set_element(buffer, index as u32, Value::number(0.0))?;
     }
+    work.finish(vm)?;
     Ok(buffer)
 }
 
@@ -546,6 +563,9 @@ pub(crate) fn set_key(
     let Some(number) = numeric_key(vm, key) else {
         return Ok(None);
     };
+    if buffer_immutable(vm, view.buffer)? {
+        return Ok(Some(false));
+    }
     let converted = convert(vm, view.element, value)?;
     if let Some(index) = valid_index(vm, &view, number)? {
         view.store(vm, index, &converted)?;
@@ -564,7 +584,8 @@ pub(crate) fn has_key(vm: &Vm, object: ObjRef, key: Key) -> VmResult<Option<bool
     Ok(Some(valid_index(vm, &view, number)?.is_some()))
 }
 
-/// The own property of an integer-indexed key, which is writable, enumerable and configurable.
+/// The own property of an integer-indexed key, which is writable, enumerable and configurable,
+/// or only enumerable over an immutable buffer.
 pub(crate) fn own_descriptor_key(
     vm: &mut Vm,
     object: ObjRef,
@@ -579,11 +600,12 @@ pub(crate) fn own_descriptor_key(
     match valid_index(vm, &view, number)? {
         Some(index) => {
             let value = view.get(vm, index)?;
+            let mutable = !buffer_immutable(vm, view.buffer)?;
             Ok(Some(Some(PropertyDescriptor {
                 value: Some(value),
-                writable: Some(true),
+                writable: Some(mutable),
                 enumerable: Some(true),
-                configurable: Some(true),
+                configurable: Some(mutable),
                 ..PropertyDescriptor::default()
             })))
         }
@@ -619,6 +641,23 @@ pub(crate) fn define_key(
     let Some(index) = valid_index(vm, &view, number)? else {
         return Ok(Some(false));
     };
+    if buffer_immutable(vm, view.buffer)? {
+        // The element is a non-configurable, non-writable data property, so only a definition
+        // that changes nothing succeeds; any value differing by SameValue fails, even one that
+        // would convert to the current value (ValidateAndApplyPropertyDescriptor).
+        if desc.configurable == Some(true)
+            || desc.enumerable == Some(false)
+            || desc.is_accessor()
+            || desc.writable == Some(true)
+        {
+            return Ok(Some(false));
+        }
+        if let Some(value) = desc.value {
+            let current = view.get(vm, index)?;
+            return Ok(Some(vm.same_value(value, current)?));
+        }
+        return Ok(Some(true));
+    }
     if desc.configurable == Some(false)
         || desc.enumerable == Some(false)
         || desc.is_accessor()

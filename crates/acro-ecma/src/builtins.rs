@@ -567,9 +567,12 @@ pub(crate) enum Native {
     AsyncDisposableStackDisposed,
     AsyncDisposeFulfilled,
     AsyncDisposeRejected,
+    ArrayBufferImmutable,
+    ArrayBufferSliceToImmutable,
+    ArrayBufferTransferToImmutable,
 }
 
-const ALL: [Native; 554] = [
+const ALL: [Native; 557] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1124,6 +1127,9 @@ const ALL: [Native; 554] = [
     Native::AsyncDisposableStackDisposed,
     Native::AsyncDisposeFulfilled,
     Native::AsyncDisposeRejected,
+    Native::ArrayBufferImmutable,
+    Native::ArrayBufferSliceToImmutable,
+    Native::ArrayBufferTransferToImmutable,
 ];
 
 const _: () = {
@@ -1211,6 +1217,7 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::ArrayBufferMaxByteLength
         | Native::ArrayBufferResizable
         | Native::ArrayBufferDetached
+        | Native::ArrayBufferImmutable
         | Native::ArrayBufferSpecies
         | Native::TypedArrayAbstractCtor
         | Native::TypedArraySpecies
@@ -1230,7 +1237,8 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::TypedArrayValues
         | Native::TypedArrayOf
         | Native::ArrayBufferTransfer
-        | Native::ArrayBufferTransferToFixedLength => 0,
+        | Native::ArrayBufferTransferToFixedLength
+        | Native::ArrayBufferTransferToImmutable => 0,
         Native::TypedArrayAt
         | Native::Uint8ArrayFromBase64
         | Native::Uint8ArrayFromHex
@@ -1261,7 +1269,8 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::TypedArraySlice
         | Native::TypedArraySubarray
         | Native::TypedArrayWith
-        | Native::ArrayBufferSlice => 2,
+        | Native::ArrayBufferSlice
+        | Native::ArrayBufferSliceToImmutable => 2,
         Native::ArrayBufferIsView => 1,
         Native::Int8ArrayCtor => 3,
         Native::Uint8ArrayCtor => 3,
@@ -3024,6 +3033,11 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         Native::ArrayBufferResizable,
     )?;
     b.getter(array_buffer_proto, "detached", Native::ArrayBufferDetached)?;
+    b.getter(
+        array_buffer_proto,
+        "immutable",
+        Native::ArrayBufferImmutable,
+    )?;
     let tag = b.string("ArrayBuffer")?;
     b.heap.add_property_with(
         array_buffer_proto,
@@ -3148,6 +3162,16 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         array_buffer_proto,
         "transferToFixedLength",
         Native::ArrayBufferTransferToFixedLength,
+    )?;
+    b.method(
+        array_buffer_proto,
+        "transferToImmutable",
+        Native::ArrayBufferTransferToImmutable,
+    )?;
+    b.method(
+        array_buffer_proto,
+        "sliceToImmutable",
+        Native::ArrayBufferSliceToImmutable,
     )?;
     let bytes_name = b.heap.intern_str("BYTES_PER_ELEMENT")?;
     let mut typed_protos = [object_proto; 12];
@@ -8208,11 +8232,33 @@ fn dispatch_native(
         Native::ArrayBufferResize => {
             crate::typed_array_builtins::array_buffer_resize(vm, this, args)
         }
-        Native::ArrayBufferTransfer => {
-            crate::typed_array_builtins::array_buffer_transfer(vm, this, args, true)
-        }
+        Native::ArrayBufferTransfer => crate::typed_array_builtins::array_buffer_transfer(
+            vm,
+            this,
+            args,
+            crate::typed_array_builtins::TransferMode::PreserveResizability,
+        ),
         Native::ArrayBufferTransferToFixedLength => {
-            crate::typed_array_builtins::array_buffer_transfer(vm, this, args, false)
+            crate::typed_array_builtins::array_buffer_transfer(
+                vm,
+                this,
+                args,
+                crate::typed_array_builtins::TransferMode::FixedLength,
+            )
+        }
+        Native::ArrayBufferTransferToImmutable => {
+            crate::typed_array_builtins::array_buffer_transfer(
+                vm,
+                this,
+                args,
+                crate::typed_array_builtins::TransferMode::Immutable,
+            )
+        }
+        Native::ArrayBufferSliceToImmutable => {
+            crate::typed_array_builtins::array_buffer_slice_to_immutable(vm, this, args)
+        }
+        Native::ArrayBufferImmutable => {
+            crate::typed_array_builtins::array_buffer_immutable(vm, this)
         }
         Native::ArrayBufferCtor => {
             crate::typed_array_builtins::array_buffer_constructor(vm, args, construct)

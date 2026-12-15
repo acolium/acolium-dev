@@ -3,7 +3,9 @@
 use crate::builtins::{Work, arg, to_object_value};
 use crate::ops::Key;
 use crate::string::JsStr;
-use crate::typed_array::{Element, Numeric, View, allocate_buffer, convert, view};
+use crate::typed_array::{
+    Element, Numeric, View, allocate_buffer, buffer_immutable, convert, view,
+};
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Vm, VmResult};
 
@@ -18,6 +20,23 @@ pub(crate) fn validate(vm: &mut Vm, this: Value, method: &str) -> VmResult<(View
             Err(vm.throw_error(ErrorKind::Type, &message))
         }
     }
+}
+
+/// ValidateTypedArray with write access: as `validate`, but an immutable buffer is a TypeError
+/// before the bounds are checked.
+pub(crate) fn validate_write(vm: &mut Vm, this: Value, method: &str) -> VmResult<(View, usize)> {
+    let view = vm.typed_array_view(this, method)?;
+    reject_immutable(vm, &view, method)?;
+    validate(vm, this, method)
+}
+
+/// A TypeError when the view's buffer is immutable, for a method that writes to it.
+pub(crate) fn reject_immutable(vm: &mut Vm, view: &View, method: &str) -> VmResult<()> {
+    if buffer_immutable(vm, view.buffer)? {
+        let message = format!("{method} cannot write to an immutable buffer");
+        return Err(vm.throw_error(ErrorKind::Type, &message));
+    }
+    Ok(())
 }
 
 /// ToIntegerOrInfinity of an argument, with NaN as zero.
@@ -68,7 +87,7 @@ fn allocate_same(vm: &mut Vm, element: Element, length: usize) -> VmResult<ObjRe
 
 /// TypedArraySpeciesCreate: the constructor the exemplar's species names, called with `args`. The
 /// result must be a typed array of the same content type.
-fn species_create(vm: &mut Vm, exemplar: &View, args: &[Value]) -> VmResult<ObjRef> {
+fn species_create(vm: &mut Vm, exemplar: &View, args: &[Value], write: bool) -> VmResult<ObjRef> {
     let default = vm.realm.typed_ctors[usize::from(exemplar.element.index())];
     let exemplar_value = Value::object(exemplar.object);
     let constructor_name = vm.heap.intern_str("constructor")?;
@@ -105,6 +124,9 @@ fn species_create(vm: &mut Vm, exemplar: &View, args: &[Value]) -> VmResult<ObjR
             "species constructor did not return a typed array",
         )
     })?;
+    if write {
+        reject_immutable(vm, &result_view, "TypedArraySpeciesCreate")?;
+    }
     let Some(length) = result_view.length(vm)? else {
         return Err(vm.throw_error(ErrorKind::Type, "species result is detached"));
     };
@@ -151,7 +173,7 @@ pub(crate) fn at(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
 
 /// `copyWithin`.
 pub(crate) fn copy_within(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
-    let (view, length) = validate(vm, this, "%TypedArray%.prototype.copyWithin")?;
+    let (view, length) = validate_write(vm, this, "%TypedArray%.prototype.copyWithin")?;
     let to = relative(vm, arg(args, 0), length, 0)?;
     let from = relative(vm, arg(args, 1), length, 0)?;
     let end = relative(vm, arg(args, 2), length, length)?;
@@ -302,7 +324,7 @@ pub(crate) fn map(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let (view, length) = validate(vm, this, "%TypedArray%.prototype.map")?;
     let callback = callback_arg(vm, args, "%TypedArray%.prototype.map")?;
     let this_arg = arg(args, 1);
-    let result = species_create(vm, &view, &[Value::number(length as f64)])?;
+    let result = species_create(vm, &view, &[Value::number(length as f64)], true)?;
     let result_view = view_of(vm, result)?;
     for index in 0..length {
         let value = view.get(vm, index)?;
@@ -343,7 +365,7 @@ pub(crate) fn filter(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value
             kept.push(value);
         }
     }
-    let result = species_create(vm, &view, &[Value::number(kept.len() as f64)])?;
+    let result = species_create(vm, &view, &[Value::number(kept.len() as f64)], true)?;
     let result_view = view_of(vm, result)?;
     for (index, value) in kept.into_iter().enumerate() {
         let converted = convert(vm, result_view.element, value)?;
@@ -401,7 +423,7 @@ pub(crate) fn reduce_right(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult
 
 /// `fill(value, start, end)`.
 pub(crate) fn fill(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
-    let (view, length) = validate(vm, this, "%TypedArray%.prototype.fill")?;
+    let (view, length) = validate_write(vm, this, "%TypedArray%.prototype.fill")?;
     let value = convert(vm, view.element, arg(args, 0))?;
     let start = relative(vm, arg(args, 1), length, 0)?;
     let end = relative(vm, arg(args, 2), length, length)?;
@@ -584,7 +606,7 @@ pub(crate) fn to_locale_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
 
 /// `reverse`, in place.
 pub(crate) fn reverse(vm: &mut Vm, this: Value) -> VmResult<Value> {
-    let (view, length) = validate(vm, this, "%TypedArray%.prototype.reverse")?;
+    let (view, length) = validate_write(vm, this, "%TypedArray%.prototype.reverse")?;
     let mut values = read_all(vm, &view, length)?;
     values.reverse();
     for (index, value) in values.into_iter().enumerate() {
@@ -597,6 +619,7 @@ pub(crate) fn reverse(vm: &mut Vm, this: Value) -> VmResult<Value> {
 /// `set(source, offset)`.
 pub(crate) fn set(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let target = vm.typed_array_view(this, "%TypedArray%.prototype.set")?;
+    reject_immutable(vm, &target, "%TypedArray%.prototype.set")?;
     let offset = integer(vm, arg(args, 1))?;
     if offset < 0.0 {
         return Err(vm.throw_error(ErrorKind::Range, "offset is out of bounds"));
@@ -658,7 +681,7 @@ pub(crate) fn slice(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
     let start = relative(vm, arg(args, 0), length, 0)?;
     let end = relative(vm, arg(args, 1), length, length)?;
     let count = end.saturating_sub(start);
-    let result = species_create(vm, &view, &[Value::number(count as f64)])?;
+    let result = species_create(vm, &view, &[Value::number(count as f64)], true)?;
     if count > 0 {
         let (_, current) = validate(vm, this, "%TypedArray%.prototype.slice")?;
         let source_end = end.min(current);
@@ -687,7 +710,7 @@ pub(crate) fn subarray(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Val
         let end = relative(vm, arg(args, 1), source_length, source_length)?;
         arguments.push(Value::number(end.saturating_sub(begin) as f64));
     }
-    let object = species_create(vm, &view, &arguments)?;
+    let object = species_create(vm, &view, &arguments, false)?;
     Ok(Value::object(object))
 }
 
@@ -700,7 +723,7 @@ pub(crate) fn sort(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
             "The comparison function must be either a function or undefined",
         ));
     }
-    let (view, length) = validate(vm, this, "%TypedArray%.prototype.sort")?;
+    let (view, length) = validate_write(vm, this, "%TypedArray%.prototype.sort")?;
     let values = read_all(vm, &view, length)?;
     let sorted = sorted_values(vm, values, comparator)?;
     for (index, value) in sorted.into_iter().enumerate() {
@@ -884,8 +907,10 @@ pub(crate) fn from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
     if !iterator_method.is_nullish() && !vm.is_callable(iterator_method) {
         return Err(vm.throw_error(ErrorKind::Type, "Symbol.iterator is not callable"));
     }
+    // An iterable is drained first; an array-like gives its length, and its elements are read
+    // after the target is created (ECMA-262 %TypedArray%.from steps 6-12).
     let mut gather_work = Work::new();
-    let values: Vec<Value> = if vm.is_callable(iterator_method) {
+    let (values, array_like, length) = if vm.is_callable(iterator_method) {
         let iterator = vm.iterator_from_method(source, iterator_method)?;
         let next_method = vm.iterator_next_method(iterator)?;
         let mut collected = Vec::new();
@@ -896,7 +921,8 @@ pub(crate) fn from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
             }
             collected.push(value);
         }
-        collected
+        let length = collected.len();
+        (collected, None, length)
     } else {
         let object = to_object_value(vm, source)?;
         let length_value = vm.get_named_uncached(object, crate::heap::names::LENGTH)?;
@@ -906,52 +932,60 @@ pub(crate) fn from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
         } else {
             length.trunc().max(0.0)
         } as usize;
-        let mut collected = Vec::new();
-        collected
-            .try_reserve_exact(length.min(1 << 20))
-            .map_err(|_| Exn::OutOfMemory)?;
-        for index in 0..length {
-            gather_work.add(vm, 1)?;
-            if collected.len() == collected.capacity() {
-                collected.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
-            }
-            collected.push(vm.get_keyed(object, Value::number(index as f64))?);
-        }
-        collected
+        (Vec::new(), Some(object), length)
     };
     gather_work.finish(vm)?;
-    let target = vm.construct_value(this, &[Value::number(values.len() as f64)])?;
-    let target_object = target.as_object().ok_or_else(|| {
-        vm.throw_error(
-            ErrorKind::Type,
-            "TypedArray.from did not construct a typed array",
-        )
-    })?;
-    let target_view = view_of(vm, target_object)?;
-    // TypedArrayCreate rejects an instance too short for the requested length.
-    // Otherwise View::store would silently discard some elements.
-    if target_view
-        .length(vm)?
-        .is_none_or(|length| length < values.len())
-    {
-        return Err(vm.throw_error(
-            ErrorKind::Type,
-            "TypedArray.from constructor returned a short or invalid view",
-        ));
-    }
-    let mut map_work = Work::new();
-    for (index, value) in values.into_iter().enumerate() {
-        map_work.add(vm, 1)?;
-        let mapped = if mapper.is_undefined() {
-            value
-        } else {
-            vm.call_value(mapper, arg(args, 2), &[value, Value::number(index as f64)])?
-        };
-        let converted = convert(vm, target_view.element, mapped)?;
-        target_view.store(vm, index, &converted)?;
-    }
-    map_work.finish(vm)?;
-    Ok(target)
+    // The array-like source and the collected values stay reachable across the calls below.
+    let base = vm.native_roots.len();
+    vm.native_roots
+        .try_reserve(values.len() + 1)
+        .map_err(|_| Exn::OutOfMemory)?;
+    vm.native_roots.push(array_like.unwrap_or(Value::UNDEFINED));
+    vm.native_roots.extend_from_slice(&values);
+    let result = (|| {
+        let target = vm.construct_value(this, &[Value::number(length as f64)])?;
+        let target_object = target.as_object().ok_or_else(|| {
+            vm.throw_error(
+                ErrorKind::Type,
+                "TypedArray.from did not construct a typed array",
+            )
+        })?;
+        let target_view = view_of(vm, target_object)?;
+        reject_immutable(vm, &target_view, "TypedArray.from")?;
+        // TypedArrayCreate rejects an instance too short for the requested length.
+        // Otherwise View::store would silently discard some elements.
+        if target_view
+            .length(vm)?
+            .is_none_or(|current| current < length)
+        {
+            return Err(vm.throw_error(
+                ErrorKind::Type,
+                "TypedArray.from constructor returned a short or invalid view",
+            ));
+        }
+        vm.native_roots.push(target);
+        let mut map_work = Work::new();
+        for index in 0..length {
+            map_work.add(vm, 1)?;
+            let value = if array_like.is_some() {
+                let object = vm.native_roots[base];
+                vm.get_keyed(object, Value::number(index as f64))?
+            } else {
+                vm.native_roots[base + 1 + index]
+            };
+            let mapped = if mapper.is_undefined() {
+                value
+            } else {
+                vm.call_value(mapper, arg(args, 2), &[value, Value::number(index as f64)])?
+            };
+            let converted = convert(vm, target_view.element, mapped)?;
+            target_view.store(vm, index, &converted)?;
+        }
+        map_work.finish(vm)?;
+        Ok(target)
+    })();
+    vm.native_roots.truncate(base);
+    result
 }
 
 /// `%TypedArray%.of(...items)`.
@@ -967,6 +1001,7 @@ pub(crate) fn of(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
         )
     })?;
     let target_view = view_of(vm, target_object)?;
+    reject_immutable(vm, &target_view, "TypedArray.of")?;
     if target_view
         .length(vm)?
         .is_none_or(|length| length < args.len())

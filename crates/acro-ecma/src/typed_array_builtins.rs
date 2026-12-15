@@ -4,7 +4,8 @@ use crate::builtins::arg;
 use crate::heap::{Kind, names};
 use crate::ops::Key;
 use crate::typed_array::{
-    Element, View, allocate_buffer, buffer_detached, buffer_len, buffer_max_length, convert, view,
+    Element, View, allocate_buffer, buffer_detached, buffer_immutable, buffer_len,
+    buffer_max_length, convert, view,
 };
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Vm, VmResult};
@@ -405,6 +406,9 @@ pub(crate) fn array_buffer_slice(vm: &mut Vm, this: Value, args: &[Value]) -> Vm
     if buffer_detached(vm, target)? {
         return Err(vm.throw_error(ErrorKind::Type, "species result is detached"));
     }
+    if buffer_immutable(vm, target)? {
+        return Err(vm.throw_error(ErrorKind::Type, "species result is immutable"));
+    }
     if target == buffer {
         return Err(vm.throw_error(ErrorKind::Type, "species result is the same buffer"));
     }
@@ -504,30 +508,46 @@ pub(crate) fn array_buffer_resize(vm: &mut Vm, this: Value, args: &[Value]) -> V
     Ok(Value::UNDEFINED)
 }
 
-/// `transfer` and `transferToFixedLength`: a new buffer with the bytes, and the old one detached.
+/// What ArrayBufferCopyAndDetach makes of the new buffer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TransferMode {
+    /// `transfer`: resizable when the source is.
+    PreserveResizability,
+    /// `transferToFixedLength`.
+    FixedLength,
+    /// `transferToImmutable`.
+    Immutable,
+}
+
+/// `transfer`, `transferToFixedLength` and `transferToImmutable` (ArrayBufferCopyAndDetach): a
+/// new buffer with the bytes, and the old one detached.
 pub(crate) fn array_buffer_transfer(
     vm: &mut Vm,
     this: Value,
     args: &[Value],
-    keep_resizable: bool,
+    mode: TransferMode,
 ) -> VmResult<Value> {
-    let method = if keep_resizable {
-        "ArrayBuffer.prototype.transfer"
-    } else {
-        "ArrayBuffer.prototype.transferToFixedLength"
+    let method = match mode {
+        TransferMode::PreserveResizability => "ArrayBuffer.prototype.transfer",
+        TransferMode::FixedLength => "ArrayBuffer.prototype.transferToFixedLength",
+        TransferMode::Immutable => "ArrayBuffer.prototype.transferToImmutable",
     };
     let buffer = this_buffer(vm, this, method)?;
+    let new_length = if arg(args, 0).is_undefined() {
+        buffer_len(vm, buffer)?
+    } else {
+        to_index(vm, arg(args, 0), "Invalid array buffer length")?
+    };
     if buffer_detached(vm, buffer)? {
         let message = format!("{method} called on a detached buffer");
         return Err(vm.throw_error(ErrorKind::Type, &message));
     }
+    if buffer_immutable(vm, buffer)? {
+        let message = format!("{method} called on an immutable buffer");
+        return Err(vm.throw_error(ErrorKind::Type, &message));
+    }
     let current = buffer_len(vm, buffer)?;
-    let new_length = if arg(args, 0).is_undefined() {
-        current
-    } else {
-        to_index(vm, arg(args, 0), "Invalid array buffer length")?
-    };
-    let max = if keep_resizable {
+    let max = if mode == TransferMode::PreserveResizability {
         buffer_max_length(vm, buffer)?
     } else {
         None
@@ -544,6 +564,9 @@ pub(crate) fn array_buffer_transfer(
         vm.heap
             .set_element(result, index as u32, byte.unwrap_or(Value::number(0.0)))?;
     }
+    if mode == TransferMode::Immutable {
+        make_immutable(vm, result)?;
+    }
     let resizable = matches!(
         vm.heap.object(buffer)?.kind,
         Kind::ArrayBuffer {
@@ -556,7 +579,63 @@ pub(crate) fn array_buffer_transfer(
         resizable,
         detached: true,
         shared: false,
+        immutable: false,
     };
+    Ok(Value::object(result))
+}
+
+/// Marks a freshly filled fixed-length buffer immutable (AllocateImmutableArrayBuffer).
+fn make_immutable(vm: &mut Vm, buffer: ObjRef) -> VmResult<()> {
+    vm.heap.object_mut(buffer)?.kind = Kind::ArrayBuffer {
+        resizable: false,
+        detached: false,
+        shared: false,
+        immutable: true,
+    };
+    Ok(())
+}
+
+/// ArrayBuffer.prototype.immutable.
+pub(crate) fn array_buffer_immutable(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let buffer = this_buffer(vm, this, "ArrayBuffer.prototype.immutable")?;
+    Ok(Value::bool(buffer_immutable(vm, buffer)?))
+}
+
+/// `ArrayBuffer.prototype.sliceToImmutable(start, end)`: a new immutable buffer of the bytes in
+/// the window.
+pub(crate) fn array_buffer_slice_to_immutable(
+    vm: &mut Vm,
+    this: Value,
+    args: &[Value],
+) -> VmResult<Value> {
+    let method = "ArrayBuffer.prototype.sliceToImmutable";
+    let buffer = this_buffer(vm, this, method)?;
+    if buffer_detached(vm, buffer)? {
+        let message = format!("{method} called on a detached buffer");
+        return Err(vm.throw_error(ErrorKind::Type, &message));
+    }
+    let length = buffer_len(vm, buffer)?;
+    let first = relative_index(vm, arg(args, 0), length, 0)?;
+    let last = relative_index(vm, arg(args, 1), length, length)?;
+    let count = last.saturating_sub(first);
+    // The coercions may have detached or shrunk the buffer.
+    if buffer_detached(vm, buffer)? {
+        let message = format!("{method} called on a detached buffer");
+        return Err(vm.throw_error(ErrorKind::Type, &message));
+    }
+    if buffer_len(vm, buffer)? < last {
+        return Err(vm.throw_error(ErrorKind::Range, "the buffer shrank below the slice"));
+    }
+    let proto = vm.realm.array_buffer_proto;
+    let result = allocate_buffer(vm, count, None, proto, false)?;
+    for offset in 0..count {
+        let byte = vm
+            .heap
+            .element(vm.heap.object(buffer)?, (first + offset) as u32)?;
+        vm.heap
+            .set_element(result, offset as u32, byte.unwrap_or(Value::number(0.0)))?;
+    }
+    make_immutable(vm, result)?;
     Ok(Value::object(result))
 }
 

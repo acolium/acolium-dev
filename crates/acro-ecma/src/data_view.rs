@@ -226,8 +226,14 @@ pub(crate) fn get(vm: &mut Vm, this: Value, args: &[Value], element: Element) ->
 /// DataView.prototype.setInt8 and its siblings: stores one element at `index`.
 pub(crate) fn set(vm: &mut Vm, this: Value, args: &[Value], element: Element) -> VmResult<Value> {
     let method = format!("DataView.prototype.set{}", element.view_suffix());
-    if view_slot(vm, this, VIEW_BUFFER)?.is_none() {
+    let Some(buffer) = view_slot(vm, this, VIEW_BUFFER)? else {
         let message = format!("{method} called on an incompatible receiver");
+        return Err(vm.throw_error(ErrorKind::Type, &message));
+    };
+    if let Some(buffer) = buffer.as_object()
+        && crate::typed_array::buffer_immutable(vm, buffer)?
+    {
+        let message = format!("{method} cannot write to an immutable buffer");
         return Err(vm.throw_error(ErrorKind::Type, &message));
     }
     let index = to_index(

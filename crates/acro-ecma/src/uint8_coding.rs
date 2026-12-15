@@ -392,6 +392,7 @@ pub(crate) fn from_base64_method(vm: &mut Vm, args: &[Value]) -> VmResult<Value>
 
 pub(crate) fn set_from_hex(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let view = uint8_view(vm, this, "Uint8Array.prototype.setFromHex")?;
+    crate::typed_array_methods::reject_immutable(vm, &view, "Uint8Array.prototype.setFromHex")?;
     let input = string_input(vm, arg(args, 0))?;
     let length = view_length(vm, &view)?;
     let result = from_hex(vm, input, length)?;
@@ -404,6 +405,7 @@ pub(crate) fn set_from_hex(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult
 
 pub(crate) fn set_from_base64(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let view = uint8_view(vm, this, "Uint8Array.prototype.setFromBase64")?;
+    crate::typed_array_methods::reject_immutable(vm, &view, "Uint8Array.prototype.setFromBase64")?;
     let input_value = arg(args, 0);
     if input_value.as_string().is_none() {
         return Err(vm.throw_error(ErrorKind::Type, "Input must be a String"));

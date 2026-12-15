@@ -158,8 +158,12 @@ impl Vm {
         // receiver differs; a valid key follows OrdinarySet in that case.
         // Do this before traversing the prototype chain or inherited setters.
         if crate::typed_array::numeric_key(self, key).is_some()
-            && crate::typed_array::view(self, object)?.is_some()
+            && let Some(view) = crate::typed_array::view(self, object)?
         {
+            // Assignment to a canonical numeric key of an immutable buffer always fails.
+            if crate::typed_array::buffer_immutable(self, view.buffer)? {
+                return Ok(false);
+            }
             if self.same_value(receiver, Value::object(object))? {
                 return Ok(crate::typed_array::set_key(self, object, key, value)?.unwrap_or(true));
             }

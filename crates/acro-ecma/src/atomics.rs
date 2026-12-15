@@ -13,8 +13,11 @@ use crate::vm::{ErrorKind, Vm, VmResult};
 
 /// The view that an Atomics operation takes. `waitable` narrows the element types to the two that
 /// `wait` and `notify` accept.
-fn integer_view(vm: &mut Vm, array: Value, waitable: bool) -> VmResult<View> {
+fn integer_view(vm: &mut Vm, array: Value, waitable: bool, write: bool) -> VmResult<View> {
     let view = vm.typed_array_view(array, "Atomics")?;
+    if write {
+        crate::typed_array_methods::reject_immutable(vm, &view, "Atomics")?;
+    }
     let integer = !matches!(
         view.element,
         Element::Float16 | Element::Float32 | Element::Float64 | Element::Uint8Clamped
@@ -138,7 +141,7 @@ pub(crate) fn read_modify_write(
     args: &[Value],
     operation: Operation,
 ) -> VmResult<Value> {
-    let view = integer_view(vm, arg(args, 0), false)?;
+    let view = integer_view(vm, arg(args, 0), false, true)?;
     let index = access_index(vm, &view, arg(args, 1))?;
     let operand = convert(vm, view.element, arg(args, 2))?;
     revalidate(vm, &view, index)?;
@@ -158,7 +161,7 @@ pub(crate) fn read_modify_write(
 
 /// Atomics.load: the element's value.
 pub(crate) fn load(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
-    let view = integer_view(vm, arg(args, 0), false)?;
+    let view = integer_view(vm, arg(args, 0), false, false)?;
     let index = access_index(vm, &view, arg(args, 1))?;
     let raw = element_raw(vm, &view, index)?;
     decode(vm, view.element, raw)
@@ -167,7 +170,7 @@ pub(crate) fn load(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
 /// Atomics.store: stores the converted value, and returns it as ToIntegerOrInfinity gives it rather
 /// than as the element holds it.
 pub(crate) fn store(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
-    let view = integer_view(vm, arg(args, 0), false)?;
+    let view = integer_view(vm, arg(args, 0), false, true)?;
     let index = access_index(vm, &view, arg(args, 1))?;
     let operand = convert(vm, view.element, arg(args, 2))?;
     revalidate(vm, &view, index)?;
@@ -182,7 +185,7 @@ pub(crate) fn store(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
 /// Atomics.compareExchange: stores the replacement when the element's bytes equal the bytes of the
 /// expected value, and returns the element's old value.
 pub(crate) fn compare_exchange(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
-    let view = integer_view(vm, arg(args, 0), false)?;
+    let view = integer_view(vm, arg(args, 0), false, true)?;
     let index = access_index(vm, &view, arg(args, 1))?;
     let expected = convert(vm, view.element, arg(args, 2))?;
     let replacement = convert(vm, view.element, arg(args, 3))?;
@@ -204,7 +207,7 @@ pub(crate) fn is_lock_free(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
 /// Atomics.wait. It validates and converts its arguments, as DoWait does, and then throws, because
 /// AgentCanSuspend is false on this thread. Only an agent that can suspend can return from a wait.
 pub(crate) fn wait(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
-    let view = integer_view(vm, arg(args, 0), true)?;
+    let view = integer_view(vm, arg(args, 0), true, false)?;
     if !is_shared(vm, &view)? {
         return Err(vm.throw_error(ErrorKind::Type, "Atomics.wait requires a shared buffer"));
     }
@@ -217,7 +220,7 @@ pub(crate) fn wait(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
 /// Atomics.notify: with one thread no agent waits on the element, so no waiter is woken and the
 /// count is zero.
 pub(crate) fn notify(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
-    let view = integer_view(vm, arg(args, 0), true)?;
+    let view = integer_view(vm, arg(args, 0), true, false)?;
     access_index(vm, &view, arg(args, 1))?;
     let count = arg(args, 2);
     if !count.is_undefined() {

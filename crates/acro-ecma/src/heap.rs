@@ -470,6 +470,9 @@ pub enum Kind {
         detached: bool,
         /// Whether this is a SharedArrayBuffer, which the ArrayBuffer methods refuse.
         shared: bool,
+        /// Whether this is an immutable ArrayBuffer, whose bytes never change once it is made
+        /// and which cannot be detached.
+        immutable: bool,
     },
     /// A typed array over the buffer object `buffer`, with element type index `element`.
     TypedArray {
