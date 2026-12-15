@@ -54,13 +54,13 @@ fn too_large(pos: Pos) -> SourceError {
 
 // ---------------------------------------------------------------------- free-name analysis
 
-fn collect_var_names(stmts: &[Stmt], out: &mut Vec<(Name, Pos)>) {
+pub(crate) fn collect_var_names(stmts: &[Stmt], out: &mut Vec<(Name, Pos)>) {
     for stmt in stmts {
         collect_var_names_stmt(stmt, out);
     }
 }
 
-fn collect_var_names_stmt(stmt: &Stmt, out: &mut Vec<(Name, Pos)>) {
+pub(crate) fn collect_var_names_stmt(stmt: &Stmt, out: &mut Vec<(Name, Pos)>) {
     match stmt {
         Stmt::Decl(DeclKind::Var, declarators) => {
             for declarator in declarators {
@@ -113,7 +113,7 @@ fn collect_var_names_stmt(stmt: &Stmt, out: &mut Vec<(Name, Pos)>) {
     }
 }
 
-fn lexical_names(stmts: &[Stmt]) -> Vec<Name> {
+pub(crate) fn lexical_names(stmts: &[Stmt]) -> Vec<Name> {
     let mut out = Vec::new();
     for stmt in stmts {
         match stmt {

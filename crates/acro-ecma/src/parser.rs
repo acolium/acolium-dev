@@ -397,6 +397,15 @@ impl<'a> Parser<'a> {
 
     /// Whether the current token is the contextual word `word` spelled without escapes. An
     /// escaped spelling is an ordinary identifier and never acts as the keyword.
+    /// Whether a line terminator precedes the token `offset` places ahead. `async` must be
+    /// followed on the same line to start an async method.
+    fn newline_before_peek(&mut self, offset: usize) -> bool {
+        self.fill(offset);
+        self.ahead
+            .get(offset)
+            .is_some_and(|token| token.newline_before)
+    }
+
     fn at_word(&self, word: &str) -> bool {
         let token = self.current();
         !token.escaped && matches!(&token.tok, Tok::Ident(name) if &**name == word)
@@ -920,6 +929,28 @@ impl<'a> Parser<'a> {
         body
     }
 
+    /// A name bound by a `let` or `const` loop head may not also be var-declared in the body
+    /// (ECMA-262 14.7.4.1, 14.7.5.1).
+    fn check_loop_var_conflicts(&self, lexical: &[(Name, Pos)], body: &Stmt) -> PResult<()> {
+        if lexical.is_empty() {
+            return Ok(());
+        }
+        let mut vars = Vec::new();
+        crate::compiler::collect_var_names_stmt(body, &mut vars);
+        match vars
+            .iter()
+            .find(|(name, _)| lexical.iter().any(|(bound, _)| bound == name))
+        {
+            Some((_, pos)) => Err(SourceError {
+                kind: SourceErrorKind::Syntax,
+                message: "a var declaration conflicts with a lexical loop binding",
+                line: pos.line,
+                column: pos.column,
+            }),
+            None => Ok(()),
+        }
+    }
+
     fn switch_statement(&mut self) -> PResult<Stmt> {
         self.advance();
         self.expect_punct(P::LParen, "expected '(' after switch")?;
@@ -1011,13 +1042,13 @@ impl<'a> Parser<'a> {
     fn for_statement(&mut self) -> PResult<Stmt> {
         self.advance();
         if !self.at(&Tok::Ident("await".into())) {
-            return self.for_loop();
+            return self.for_loop(false);
         }
         if !self.in_async {
             return Err(self.syntax("'for await' is only valid in an async function"));
         }
         self.advance();
-        match self.for_loop()? {
+        match self.for_loop(true)? {
             Stmt::ForIn(mut node) if node.of => {
                 node.is_await = true;
                 Ok(Stmt::ForIn(node))
@@ -1026,7 +1057,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn for_loop(&mut self) -> PResult<Stmt> {
+    fn for_loop(&mut self, is_await: bool) -> PResult<Stmt> {
         self.expect_punct(P::LParen, "expected '(' after for")?;
         let init = match self.current().tok {
             Tok::Punct(P::Semicolon) => None,
@@ -1083,7 +1114,14 @@ impl<'a> Parser<'a> {
                 Some(ForInit::Decl(kind, declarators))
             }
             _ => {
+                // `for (async of` is excluded by a lookahead restriction, except in for-await.
+                let async_of = !is_await
+                    && self.at_word("async")
+                    && matches!(self.peek_tok(1), Tok::Ident(name) if &**name == "of");
                 let mut expr = self.expression(false)?;
+                if async_of && self.at_word("of") {
+                    return Err(self.syntax("'for (async of' is not a valid for-of head"));
+                }
                 if self.at_kw(Kw::In) {
                     if matches!(expr, Expr::Array(..) | Expr::Object(..)) {
                         let pattern = self.assignment_pattern(&mut expr)?;
@@ -1127,6 +1165,13 @@ impl<'a> Parser<'a> {
         };
         self.expect_punct(P::RParen, "expected ')' in for")?;
         let body = self.loop_body()?;
+        if let Some(ForInit::Decl(DeclKind::Let | DeclKind::Const, declarators)) = &init {
+            let mut lexical = Vec::new();
+            for declarator in declarators {
+                declarator.bound_names(&mut lexical);
+            }
+            self.check_loop_var_conflicts(&lexical, &body)?;
+        }
         Ok(Stmt::For(Box::new(ForStmt {
             init,
             test,
@@ -1137,9 +1182,25 @@ impl<'a> Parser<'a> {
 
     /// The object and body of a `for`-`in` loop, after its target and the `in` keyword.
     fn for_in_rest(&mut self, target: ForInTarget, of: bool) -> PResult<Stmt> {
-        let object = self.expression(true)?;
+        // The object of a for-of loop is an AssignmentExpression, not a comma expression.
+        let object = if of {
+            self.assignment(true)?
+        } else {
+            self.expression(true)?
+        };
         self.expect_punct(P::RParen, "expected ')' after for-in object")?;
         let body = self.loop_body()?;
+        let mut lexical = Vec::new();
+        match &target {
+            ForInTarget::Decl(DeclKind::Let | DeclKind::Const, name, pos) => {
+                lexical.push((Rc::clone(name), *pos));
+            }
+            ForInTarget::Pattern(DeclKind::Let | DeclKind::Const, pattern) => {
+                pattern.bound_names(&mut lexical);
+            }
+            _ => {}
+        }
+        self.check_loop_var_conflicts(&lexical, &body)?;
         Ok(Stmt::ForIn(Box::new(ForInStmt {
             target,
             object,
@@ -1161,7 +1222,23 @@ impl<'a> Parser<'a> {
             } else {
                 None
             };
-            (param, Some(self.block()?))
+            let pos = self.pos();
+            let handler = self.block()?;
+            if let Some(param) = &param {
+                // The catch parameter's names may not be lexically declared in its block.
+                let mut names = Vec::new();
+                param.bound_names(&mut names);
+                let lexical = crate::compiler::lexical_names(&handler);
+                if names.iter().any(|(name, _)| lexical.contains(name)) {
+                    return Err(SourceError {
+                        kind: SourceErrorKind::Syntax,
+                        message: "a catch parameter is redeclared in its block",
+                        line: pos.line,
+                        column: pos.column,
+                    });
+                }
+            }
+            (param, Some(handler))
         } else {
             (None, None)
         };
@@ -1596,6 +1673,9 @@ impl<'a> Parser<'a> {
     }
 
     fn arrow_function(&mut self, params: Params, pos: Pos, is_async: bool) -> PResult<Expr> {
+        if self.at_punct(P::Arrow) && self.current().newline_before {
+            return Err(self.syntax("a line terminator may not precede '=>'"));
+        }
         self.expect_punct(P::Arrow, "expected '=>'")?;
         // ArrowFormalParameters are always unique, and a strict body constrains them too.
         self.check_parameters(
@@ -2007,6 +2087,9 @@ impl<'a> Parser<'a> {
             let operand = self.unary()?;
             if op == UnaryOp::Delete && matches!(operand, Expr::PrivateMember(..)) {
                 return Err(self.syntax("a private field may not be deleted"));
+            }
+            if op == UnaryOp::Delete && self.strict && matches!(operand, Expr::Ident(..)) {
+                return Err(self.syntax("an identifier may not be deleted in strict code"));
             }
             if self.at_punct(P::StarStar) {
                 return Err(self.syntax("unary operand of '**' must be parenthesized"));
@@ -2753,6 +2836,7 @@ impl<'a> Parser<'a> {
             None
         };
         let is_async = self.at_word("async")
+            && !self.newline_before_peek(1)
             && !matches!(
                 self.peek_tok(1),
                 Tok::Punct(P::LParen | P::Semicolon | P::RBrace | P::Assign)
@@ -2908,6 +2992,7 @@ impl<'a> Parser<'a> {
                 None
             };
             let is_async = self.at_word("async")
+                && !self.newline_before_peek(1)
                 && !matches!(
                     self.peek_tok(1),
                     Tok::Punct(P::Colon | P::Comma | P::RBrace | P::LParen)
