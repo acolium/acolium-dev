@@ -21,6 +21,9 @@ use crate::string::{FastHasher, FastMap, JsStr};
 use crate::vm::Cancellation;
 
 mod emit;
+mod module;
+
+pub use module::ModuleBinding;
 
 type NameSet = HashSet<Name, BuildHasherDefault<FastHasher>>;
 
@@ -46,6 +49,9 @@ const HOME: &str = "%home";
 const FUNCTION: &str = "%function";
 const NEW_TARGET: &str = "%new.target";
 const EVAL: &str = "eval";
+/// The hidden binding of a module's index in the module records, which imported bindings are
+/// looked up with. It is not an identifier, so no source name can clash.
+const MODULE_ID: &str = "%module";
 
 fn too_large(pos: Pos) -> SourceError {
     SourceError {
@@ -761,6 +767,8 @@ enum Loc {
     Callee,
     /// A slot of the realm's script scope.
     Script(u32),
+    /// The import entry of the module with this index.
+    Import(u16),
 }
 
 struct Binding {
@@ -784,6 +792,8 @@ enum Source {
     /// A slot of the realm's script scope (script-level `let`, `const` and `class`), which
     /// the global declaration step creates in the dead zone.
     Script(u32),
+    /// An imported binding of a module: the import entry with this index.
+    Import(u16),
 }
 
 struct Decl {
@@ -1066,6 +1076,7 @@ enum Resolved {
     Global,
     Callee,
     Script { slot: u32, check: bool },
+    Import(u16),
 }
 
 pub struct Compiler<'a> {
@@ -1138,6 +1149,25 @@ pub enum ScriptKind {
     Script,
     /// Indirect eval code, whose global bindings are configurable.
     Eval,
+}
+
+/// Compiles a module: template 0 initializes its environment and returns the closure that
+/// evaluates its body. `layout` receives where each binding of the module scope lives.
+pub fn compile_module(
+    module: &crate::ast::Module,
+    atoms: &mut AtomTable,
+    available_bytes: usize,
+    cancellation: Cancellation,
+    global_names: &GlobalNames,
+    layout: &mut Vec<(Name, ModuleBinding)>,
+) -> Result<Vec<CodeTemplate>, CompileError> {
+    compile_unit(
+        atoms,
+        available_bytes,
+        cancellation,
+        global_names,
+        |compiler| compiler.module_code(module, layout),
+    )
 }
 
 pub fn compile_script(
@@ -1551,6 +1581,7 @@ impl Compiler<'_> {
             let loc = match decl.source {
                 Source::Global => Loc::Global,
                 Source::Script(slot) => Loc::Script(slot),
+                Source::Import(cell) => Loc::Import(cell),
                 Source::Reg(reg) if !captured => Loc::Reg(reg),
                 Source::Callee if !captured => Loc::Callee,
                 source if captured => {
@@ -1600,7 +1631,7 @@ impl Compiler<'_> {
                     self.emit(Instr::LdaCallee);
                     self.emit(Instr::StaEnv { depth: 0, slot });
                 }
-                Source::Fresh | Source::Global | Source::Script(_) => {}
+                Source::Fresh | Source::Global | Source::Script(_) | Source::Import(_) => {}
             }
         }
         // Lexical bindings start in the temporal dead zone on every scope entry.
@@ -1622,7 +1653,7 @@ impl Compiler<'_> {
                     self.emit(Instr::StaEnv { depth: 0, slot });
                 }
                 // The global declaration step creates script-scope slots in the dead zone.
-                Loc::Global | Loc::Callee | Loc::Script(_) => {}
+                Loc::Global | Loc::Callee | Loc::Script(_) | Loc::Import(_) => {}
             }
         }
     }
@@ -1662,6 +1693,7 @@ impl Compiler<'_> {
                     }),
                     Loc::Global => Ok(Resolved::Global),
                     Loc::Script(slot) => Ok(Resolved::Script { slot, check }),
+                    Loc::Import(cell) => Ok(Resolved::Import(cell)),
                     _ => Err(SourceError {
                         kind: SourceErrorKind::Syntax,
                         message: "internal compiler error: uncaptured outer binding",
@@ -1864,6 +1896,7 @@ impl Compiler<'_> {
             Resolved::Callee => {
                 self.emit(Instr::LdaCallee);
             }
+            Resolved::Import(cell) => self.load_import(cell, pos)?,
             Resolved::Script { slot, check } => {
                 self.emit(Instr::LdaScript { slot });
                 if check {
@@ -1943,6 +1976,11 @@ impl Compiler<'_> {
                 self.emit(Instr::StaScript { slot });
             }
             Resolved::Callee => {}
+            // An imported binding is immutable; the write above has thrown already.
+            Resolved::Import(_) => {
+                let slot = self.name_slot(name, pos)?;
+                self.emit(Instr::ThrowConstAssign(slot));
+            }
         }
         Ok(())
     }

@@ -570,9 +570,14 @@ pub(crate) enum Native {
     ArrayBufferImmutable,
     ArrayBufferSliceToImmutable,
     ArrayBufferTransferToImmutable,
+    ModuleAsyncFulfilled,
+    ModuleAsyncRejected,
+    DynamicImportFulfilled,
+    DynamicImportRejected,
+    DynamicImportLink,
 }
 
-const ALL: [Native; 557] = [
+const ALL: [Native; 562] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1130,6 +1135,11 @@ const ALL: [Native; 557] = [
     Native::ArrayBufferImmutable,
     Native::ArrayBufferSliceToImmutable,
     Native::ArrayBufferTransferToImmutable,
+    Native::ModuleAsyncFulfilled,
+    Native::ModuleAsyncRejected,
+    Native::DynamicImportFulfilled,
+    Native::DynamicImportRejected,
+    Native::DynamicImportLink,
 ];
 
 const _: () = {
@@ -1238,7 +1248,12 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::TypedArrayOf
         | Native::ArrayBufferTransfer
         | Native::ArrayBufferTransferToFixedLength
-        | Native::ArrayBufferTransferToImmutable => 0,
+        | Native::ArrayBufferTransferToImmutable
+        | Native::ModuleAsyncFulfilled
+        | Native::ModuleAsyncRejected
+        | Native::DynamicImportFulfilled
+        | Native::DynamicImportRejected
+        | Native::DynamicImportLink => 0,
         Native::TypedArrayAt
         | Native::Uint8ArrayFromBase64
         | Native::Uint8ArrayFromHex
@@ -5756,7 +5771,10 @@ pub(crate) fn own_descriptor(
     if let Some(desc) = crate::typed_array::own_descriptor_key(vm, target, key)? {
         return Ok(desc);
     }
-    if matches!(vm.heap.object(target)?.kind, Kind::Proxy { .. }) {
+    if matches!(
+        vm.heap.object(target)?.kind,
+        Kind::Proxy { .. } | Kind::ModuleNamespace(_)
+    ) {
         return crate::proxy::get_own_property(vm, target, key);
     }
     let record = *vm.heap.object(target)?;
@@ -8256,6 +8274,11 @@ fn dispatch_native(
                 crate::typed_array_builtins::TransferMode::FixedLength,
             )
         }
+        Native::ModuleAsyncFulfilled => crate::module::async_fulfilled(vm, this),
+        Native::ModuleAsyncRejected => crate::module::async_rejected(vm, this, args),
+        Native::DynamicImportFulfilled => crate::module::import_fulfilled(vm, this, args),
+        Native::DynamicImportRejected => crate::module::import_rejected(vm, args),
+        Native::DynamicImportLink => crate::module::import_link(vm, this, args),
         Native::ArrayBufferTransferToImmutable => {
             crate::typed_array_builtins::array_buffer_transfer(
                 vm,
@@ -9294,25 +9317,43 @@ pub fn describe_thrown(vm: &mut Vm, value: Value) -> (String, String) {
 }
 
 /// EvaluateImportCall after its arguments are evaluated (ECMA-262 13.3.10.1 steps 5-12): the
-/// specifier is converted to a string and the import attributes are checked, and an error
-/// rejects the promise. This host loads no modules, so HostLoadImportedModule fails and the
-/// promise is rejected with a TypeError.
-pub(crate) fn import_call(vm: &mut Vm, specifier: Value, options: Value) -> VmResult<Value> {
+/// specifier is converted to a string and the import attributes are read, and an error rejects
+/// the promise. Otherwise the module is loaded, linked and evaluated (ContinueDynamicImport).
+pub(crate) fn import_call(
+    vm: &mut Vm,
+    specifier: Value,
+    options: Value,
+    referrer: Option<u32>,
+    phase: u8,
+) -> VmResult<Value> {
     let promise = vm.new_promise(vm.realm.promise_proto)?;
-    let outcome: VmResult<()> = import_call_checks(vm, specifier, options).and_then(|()| {
-        Err(vm.throw_error(ErrorKind::Type, "modules cannot be loaded by this host"))
-    });
-    if let Err(error) = outcome {
-        let reason = vm.thrown_value(error)?;
-        vm.settle_promise(promise, crate::promise::REJECTED, reason)?;
-    }
+    vm.native_roots.push(Value::object(promise));
+    let outcome = import_call_checks(vm, specifier, options);
+    let result = match outcome {
+        Ok((specifier, attributes)) => {
+            let specifier = specifier.to_rust_string();
+            vm.dynamic_import(promise, referrer, &specifier, &attributes, phase)
+        }
+        Err(error) => vm
+            .thrown_value(error)
+            .and_then(|reason| vm.settle_promise(promise, crate::promise::REJECTED, reason)),
+    };
+    vm.native_roots.pop();
+    result?;
     Ok(Value::object(promise))
 }
 
-fn import_call_checks(vm: &mut Vm, specifier: Value, options: Value) -> VmResult<()> {
-    vm.coerce_js_string(specifier)?;
+type Attributes = Vec<(std::rc::Rc<str>, std::rc::Rc<str>)>;
+
+fn import_call_checks(
+    vm: &mut Vm,
+    specifier: Value,
+    options: Value,
+) -> VmResult<(JsStr, Attributes)> {
+    let specifier = vm.coerce_js_string(specifier)?;
+    let mut list = Vec::new();
     if options.is_undefined() {
-        return Ok(());
+        return Ok((specifier, list));
     }
     if options.as_object().is_none() {
         return Err(vm.throw_error(ErrorKind::Type, "import options must be an object"));
@@ -9320,7 +9361,7 @@ fn import_call_checks(vm: &mut Vm, specifier: Value, options: Value) -> VmResult
     let with = vm.heap.intern_str("with").map_err(Exn::from)?;
     let attributes = vm.get_named_uncached(options, with)?;
     if attributes.is_undefined() {
-        return Ok(());
+        return Ok((specifier, list));
     }
     let Some(object) = attributes.as_object() else {
         return Err(vm.throw_error(ErrorKind::Type, "import attributes must be an object"));
@@ -9335,11 +9376,28 @@ fn import_call_checks(vm: &mut Vm, specifier: Value, options: Value) -> VmResult
             continue;
         }
         let value = get_own_key_value(vm, attributes, key)?;
-        if value.as_string().is_none() {
+        let Some(text) = value.as_string() else {
             return Err(vm.throw_error(ErrorKind::Type, "an import attribute must be a string"));
-        }
+        };
+        let text = vm.heap.flat(text).map_err(Exn::from)?.to_rust_string();
+        let name = key_text(vm, key)?;
+        list.push((std::rc::Rc::from(name), std::rc::Rc::from(text)));
     }
-    Ok(())
+    Ok((specifier, list))
+}
+
+/// The text of a string property key.
+fn key_text(vm: &mut Vm, key: Key) -> VmResult<String> {
+    Ok(match key {
+        Key::Index(index) => index.to_string(),
+        Key::Atom(atom) => vm
+            .heap
+            .atoms
+            .name(atom)
+            .map(JsStr::to_rust_string)
+            .unwrap_or_default(),
+        Key::Absent => String::new(),
+    })
 }
 
 #[cfg(test)]

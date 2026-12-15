@@ -28,6 +28,7 @@ mod heap;
 mod iterator_helpers;
 mod json;
 mod lexer;
+mod module;
 mod normalization;
 mod normalization_data;
 mod ops;
@@ -54,6 +55,7 @@ use std::time::{Duration, Instant};
 
 pub use error::{EvalError, InterruptReason, SourceError, SourceErrorKind};
 pub use heap::HeapStats;
+pub use module::{ModuleLoader, ModuleSource};
 
 use bytecode::{Code, Constant};
 use heap::{Heap, Kind};
@@ -410,6 +412,62 @@ impl Runtime {
         }
         jobs.map_err(|error| self.execution_error(error))?;
         Ok(completed)
+    }
+
+    /// Sets the host hook that loads the modules that modules and `import()` calls request.
+    pub fn set_module_loader(&mut self, loader: ModuleLoader) {
+        self.vm.module_loader = Some(loader);
+    }
+
+    /// Parses `source` as a module with the module key `key`, loads, links and evaluates its
+    /// graph, then runs queued jobs. A module whose evaluation is rejected, or still pending
+    /// once the jobs have run, reports its error; a pending one completes with undefined.
+    pub fn eval_module(&mut self, source: &str, key: &str) -> Result<Completion, EvalError> {
+        self.vm.reset_budget();
+        self.preflight()?;
+        if source.len() > self.limits.source_bytes {
+            return Err(EvalError::SourceTooLarge);
+        }
+        let module = parser::Parser::new(source).parse_module()?;
+        let key: std::rc::Rc<str> = std::rc::Rc::from(key);
+        let vm = &mut self.vm;
+        let started = vm
+            .create_module_from(std::rc::Rc::clone(&key), module)
+            .and_then(|index| {
+                vm.register_root_module(key, index);
+                vm.load_requested_modules(index)?;
+                vm.link_module(index)?;
+                vm.evaluate_module(index)
+            });
+        let promise = match started {
+            Ok(promise) => promise,
+            Err(error) => return Err(self.execution_error(error)),
+        };
+        self.vm.pending_completion = promise;
+        let jobs = self.vm.run_jobs();
+        let promise = std::mem::replace(&mut self.vm.pending_completion, Value::UNDEFINED);
+        if !self.vm.job_drain_active {
+            self.vm.clear_kept_objects();
+        }
+        jobs.map_err(|error| self.execution_error(error))?;
+        let Some(object) = promise.as_object() else {
+            return Ok(Completion::Undefined);
+        };
+        let rejected = matches!(
+            self.vm.heap.object(object).map(|record| record.kind),
+            Ok(Kind::Promise {
+                state: promise::REJECTED
+            })
+        );
+        if rejected {
+            let reason = self
+                .vm
+                .get_named_uncached(promise, heap::names::PROMISE_RESULT)
+                .map_err(|error| self.execution_error(error))?;
+            let (name, message) = builtins::describe_thrown(&mut self.vm, reason);
+            return Err(EvalError::Thrown { name, message });
+        }
+        Ok(Completion::Undefined)
     }
 
     /// Parses, compiles and runs a script, returning its completion value.

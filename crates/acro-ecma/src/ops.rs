@@ -247,7 +247,7 @@ impl Vm {
     pub(crate) fn is_proxy(&self, object: ObjRef) -> bool {
         matches!(
             self.heap.object(object).map(|record| record.kind),
-            Ok(Kind::Proxy { .. })
+            Ok(Kind::Proxy { .. } | Kind::ModuleNamespace(_))
         )
     }
 
@@ -831,7 +831,7 @@ impl Vm {
         let mut current = Some(object);
         while let Some(handle) = current {
             let record = self.heap.object(handle)?;
-            if matches!(record.kind, Kind::Proxy { .. }) {
+            if matches!(record.kind, Kind::Proxy { .. } | Kind::ModuleNamespace(_)) {
                 return self.property_key(key, true);
             }
             current = record.proto.as_object();
@@ -894,7 +894,7 @@ impl Vm {
             return Ok(present);
         }
         let object = *self.heap.object(handle)?;
-        if matches!(object.kind, Kind::Proxy { .. }) {
+        if matches!(object.kind, Kind::Proxy { .. } | Kind::ModuleNamespace(_)) {
             return Ok(crate::proxy::get_own_property(self, handle, key)?.is_some());
         }
         match key {
@@ -1028,7 +1028,7 @@ impl Vm {
         let object = target.as_object()?;
         let record = self.heap.object(object).ok()?;
         // A proxy's reads go through its handler, so no cached slot applies to it.
-        if matches!(record.kind, Kind::Proxy { .. }) {
+        if matches!(record.kind, Kind::Proxy { .. } | Kind::ModuleNamespace(_)) {
             return None;
         }
         let entry = *self.feedback.get(code)?.get(usize::from(ic))?;
@@ -1117,7 +1117,7 @@ impl Vm {
         let mut current = start;
         for depth in 0..MAX_PROTO_DEPTH {
             let record = *self.heap.object(current)?;
-            if let Kind::Proxy { .. } = record.kind {
+            if let Kind::Proxy { .. } | Kind::ModuleNamespace(_) = record.kind {
                 return crate::proxy::get(self, current, Key::Atom(atom), target);
             }
             // An array's length is virtual, so a stored `length` entry only carries its flags.
@@ -1249,7 +1249,7 @@ impl Vm {
         };
         // Read the receiver record only once; its kind and shape guard both
         // precede any cached write, just as on the cached read path.
-        if matches!(record.kind, Kind::Proxy { .. }) {
+        if matches!(record.kind, Kind::Proxy { .. } | Kind::ModuleNamespace(_)) {
             return false;
         }
         let Some(entry) = self
@@ -1742,7 +1742,7 @@ impl Vm {
                 break;
             };
             let record = *self.heap.object(handle)?;
-            if matches!(record.kind, Kind::Proxy { .. }) {
+            if matches!(record.kind, Kind::Proxy { .. } | Kind::ModuleNamespace(_)) {
                 return Ok(InheritedProperty::Proxy(handle));
             }
             if matches!(record.kind, Kind::TypedArray { .. })
@@ -1780,7 +1780,7 @@ impl Vm {
                 break;
             };
             let record = *self.heap.object(handle)?;
-            if matches!(record.kind, Kind::Proxy { .. }) {
+            if matches!(record.kind, Kind::Proxy { .. } | Kind::ModuleNamespace(_)) {
                 return Ok(Some(InheritedProperty::Proxy(handle)));
             }
             if matches!(record.kind, Kind::TypedArray { .. }) {
@@ -2105,7 +2105,7 @@ impl Vm {
     /// [[Delete]] for a named key. A non-configurable property is kept and reports false.
     pub fn delete_named(&mut self, target: ObjRef, key: Atom) -> VmResult<bool> {
         let record = *self.heap.object(target)?;
-        if matches!(record.kind, Kind::Proxy { .. }) {
+        if matches!(record.kind, Kind::Proxy { .. } | Kind::ModuleNamespace(_)) {
             return crate::proxy::delete(self, target, Key::Atom(key));
         }
         match self.heap.own_property(&record, key) {
@@ -2702,7 +2702,7 @@ impl Vm {
                         return Ok(Value::UNDEFINED);
                     };
                     let record = *self.heap.object(handle)?;
-                    if matches!(record.kind, Kind::Proxy { .. }) {
+                    if matches!(record.kind, Kind::Proxy { .. } | Kind::ModuleNamespace(_)) {
                         // A proxy on the chain answers the read with the original receiver.
                         return crate::proxy::get(self, handle, key, target);
                     }

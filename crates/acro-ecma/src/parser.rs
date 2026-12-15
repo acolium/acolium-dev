@@ -17,6 +17,8 @@ use crate::error::{SourceError, SourceErrorKind};
 use crate::lexer::{Kw, Lexer, P, TemplateChunk, Tok, Token};
 use crate::string::number_to_string;
 
+mod module;
+
 /// Native-stack budget for one recursive parse or compile, measured from its entry point.
 pub const MAX_RECURSION_STACK_BYTES: usize = 768 * 1024;
 
@@ -114,6 +116,12 @@ pub struct Parser<'a> {
     /// Whether the statement list being parsed may hold `using` declarations: a block or
     /// function body may, but the top level of a script and a `case` clause may not.
     using_allowed: bool,
+    /// Whether the source is a Module, where `await` is reserved everywhere.
+    module: bool,
+    /// Whether a Module's top level awaits.
+    module_await: bool,
+    /// Whether the declaration being parsed is `export default`'s, which may be anonymous.
+    default_export: bool,
 }
 
 /// The function context that decides which `super` forms and `new.target` are allowed. Arrow
@@ -302,13 +310,13 @@ fn is_private_reference(expr: &Expr) -> bool {
 }
 
 fn is_assignment_target(expr: &Expr) -> bool {
+    if let Expr::Ident(name, _) = expr {
+        // `import.meta` is not a valid assignment target.
+        return &**name != crate::ast::IMPORT_META;
+    }
     matches!(
         expr,
-        Expr::Ident(..)
-            | Expr::Member(..)
-            | Expr::Index(..)
-            | Expr::PrivateMember(..)
-            | Expr::SuperMember(..)
+        Expr::Member(..) | Expr::Index(..) | Expr::PrivateMember(..) | Expr::SuperMember(..)
     )
 }
 
@@ -346,6 +354,9 @@ impl<'a> Parser<'a> {
             labels: Vec::new(),
             home: FnContext::TopLevel,
             using_allowed: false,
+            module: false,
+            module_await: false,
+            default_export: false,
         };
         parser.fill(1);
         parser
@@ -541,7 +552,7 @@ impl<'a> Parser<'a> {
     /// Whether `await` may not be an identifier here: in async code, and in a class static
     /// block outside any nested ordinary function.
     fn await_reserved_here(&self) -> bool {
-        self.in_async || self.await_reserved == Some(self.function_depth)
+        self.module || self.in_async || self.await_reserved == Some(self.function_depth)
     }
 
     /// Whether the keyword `keyword` may stand as an IdentifierReference here: `yield`
@@ -1044,7 +1055,9 @@ impl<'a> Parser<'a> {
             Tok::Keyword(Kw::Export) => {
                 Err(self.syntax("import and export declarations are only valid in modules"))
             }
-            Tok::Keyword(Kw::Import) if *self.peek_tok(1) != Tok::Punct(P::LParen) => {
+            Tok::Keyword(Kw::Import)
+                if !matches!(self.peek_tok(1), Tok::Punct(P::LParen | P::Dot)) =>
+            {
                 Err(self.syntax("import and export declarations are only valid in modules"))
             }
             Tok::Ident(name) if *self.peek_tok(1) == Tok::Punct(P::Colon) => {
@@ -1297,6 +1310,9 @@ impl<'a> Parser<'a> {
             return Err(self.syntax("a using declaration must be inside a block"));
         }
         if dispose == Dispose::Async {
+            if !self.in_function {
+                self.module_await = true;
+            }
             self.advance();
         }
         self.advance();
@@ -1320,6 +1336,9 @@ impl<'a> Parser<'a> {
         if !self.in_async {
             return Err(self.syntax("'for await' is only valid in an async function"));
         }
+        if !self.in_function {
+            self.module_await = true;
+        }
         self.advance();
         match self.for_loop(true)? {
             Stmt::ForIn(mut node) if node.of => {
@@ -1335,6 +1354,9 @@ impl<'a> Parser<'a> {
         let dispose = if self.at_using_declaration(0, true) {
             Dispose::Sync
         } else if self.at_await_using_declaration() {
+            if !self.in_function {
+                self.module_await = true;
+            }
             Dispose::Async
         } else {
             Dispose::None
@@ -1959,7 +1981,7 @@ impl<'a> Parser<'a> {
             Tok::Ident(_) | Tok::Keyword(Kw::Yield) | Tok::EscapedWord(_) => {
                 self.identifier().map(|(name, _)| Some(name))
             }
-            _ if expression => Ok(None),
+            _ if expression || self.default_export => Ok(None),
             _ => Err(self.syntax("expected function name")),
         };
         (self.in_async, self.in_generator, self.await_reserved) = saved;
@@ -2417,11 +2439,17 @@ impl<'a> Parser<'a> {
     }
 
     fn unary_inner(&mut self) -> PResult<Expr> {
-        if self.in_async && matches!(&self.current().tok, Tok::Ident(name) if &**name == "await") {
+        if self.in_async
+            && !self.current().escaped
+            && matches!(&self.current().tok, Tok::Ident(name) if &**name == "await")
+        {
             if self.arrow_params {
                 return Err(self.syntax("'await' is not allowed in async function parameters"));
             }
             self.advance();
+            if !self.in_function {
+                self.module_await = true;
+            }
             let operand = self.unary()?;
             return Ok(Expr::Await(Box::new(operand)));
         }
@@ -2635,7 +2663,28 @@ impl<'a> Parser<'a> {
     /// no early error is reported unsupported. In a Script, `import.meta` is a SyntaxError.
     fn import_call(&mut self) -> PResult<Expr> {
         let pos = self.pos();
-        if *self.peek_tok(1) != Tok::Punct(P::LParen) {
+        let mut callee = "%import";
+        if *self.peek_tok(1) == Tok::Punct(P::Dot) {
+            self.advance();
+            self.advance();
+            if self.at_word("meta") {
+                if !self.module {
+                    return Err(self.syntax("'import.meta' is only valid in modules"));
+                }
+                self.advance();
+                return Ok(Expr::Ident(Rc::from(crate::ast::IMPORT_META), pos));
+            }
+            callee = if self.at_word("source") {
+                crate::ast::IMPORT_SOURCE
+            } else if self.at_word("defer") {
+                crate::ast::IMPORT_DEFER
+            } else {
+                return Err(self.syntax("expected 'meta', 'source' or 'defer' after 'import.'"));
+            };
+            if *self.peek_tok(1) != Tok::Punct(P::LParen) {
+                return Err(self.syntax("a phased import must be called"));
+            }
+        } else if *self.peek_tok(1) != Tok::Punct(P::LParen) {
             return Err(self.syntax("'import' is only valid as a call in scripts"));
         }
         self.advance();
@@ -2652,7 +2701,7 @@ impl<'a> Parser<'a> {
         }
         self.expect_punct(P::RParen, "expected ')'")?;
         Ok(Expr::Call(Box::new(CallExpr {
-            callee: Expr::Ident(Rc::from("%import"), pos),
+            callee: Expr::Ident(Rc::from(callee), pos),
             args,
             pos,
             eval: None,
@@ -2788,8 +2837,9 @@ impl<'a> Parser<'a> {
             Tok::Ident(name) => {
                 let escaped = self.current().escaped;
                 self.advance();
-                if &*name == "await" && self.await_reserved == Some(self.function_depth) {
-                    return Err(self.syntax("'await' is not a valid identifier in a static block"));
+                // An escaped `await` reaches here in async code, where it is reserved.
+                if &*name == "await" && self.await_reserved_here() {
+                    return Err(self.syntax("'await' is not a valid identifier here"));
                 }
                 if (self.strict && Self::is_strict_reserved(&name)) || &*name == "enum" {
                     return Err(self.syntax(
@@ -2844,8 +2894,15 @@ impl<'a> Parser<'a> {
             Tok::Keyword(Kw::Function) => Ok(Expr::Function(self.function(true, false)?)),
             Tok::Keyword(Kw::Class) => self.class_expression(),
             Tok::Keyword(Kw::Super) => self.super_reference(),
-            // An ImportCall is not a MemberExpression, so `new import(x)` is a SyntaxError.
+            // An ImportCall is not a MemberExpression, so `new import(x)` is a SyntaxError, but
+            // `import.meta` is one.
             Tok::Keyword(Kw::Import) => {
+                self.fill(2);
+                let meta = *self.peek_tok(1) == Tok::Punct(P::Dot)
+                    && matches!(self.peek_tok(2), Tok::Ident(word) if &**word == "meta");
+                if meta {
+                    return self.import_call();
+                }
                 Err(self.syntax("'import' is only valid as a call in scripts"))
             }
             Tok::Punct(P::LParen) => {
@@ -2940,6 +2997,14 @@ impl<'a> Parser<'a> {
     }
 
     fn check_strict_binding(&self, name: &str, pos: Pos) -> PResult<()> {
+        if name == crate::ast::IMPORT_META {
+            return Err(SourceError {
+                kind: SourceErrorKind::Syntax,
+                message: "'import.meta' is not a valid assignment target",
+                line: pos.line,
+                column: pos.column,
+            });
+        }
         if name == "await" && self.await_reserved_here() {
             return Err(SourceError {
                 kind: SourceErrorKind::Syntax,

@@ -1,0 +1,241 @@
+//! Modules: import and export declarations, linking, evaluation order, namespace objects,
+//! top-level await and `import()` (ECMA-262 16.2).
+use std::collections::HashMap;
+
+use acro_ecma::{Limits, ModuleSource, Runtime};
+
+/// A runtime whose loader serves `files` by specifier, and a script global `log` array.
+fn runtime_with(files: &[(&str, &str)]) -> Runtime {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+    let files: HashMap<String, String> = files
+        .iter()
+        .map(|(name, source)| ((*name).to_owned(), (*source).to_owned()))
+        .collect();
+    runtime.set_module_loader(Box::new(move |specifier, _referrer| {
+        files
+            .get(specifier)
+            .map(|source| ModuleSource {
+                key: specifier.to_owned(),
+                source: source.clone(),
+            })
+            .ok_or_else(|| format!("cannot find module '{specifier}'"))
+    }));
+    runtime.eval("var log = [];").expect("prelude");
+    runtime
+}
+
+/// Evaluates `main` as a module, then returns the script value of `log.join()`.
+fn log_after(files: &[(&str, &str)], main: &str) -> String {
+    let mut runtime = runtime_with(files);
+    runtime
+        .eval_module(main, "main")
+        .unwrap_or_else(|error| panic!("{main}\n=> {error}"));
+    runtime.eval("log.join()").expect("log").to_js_string()
+}
+
+fn module_error(files: &[(&str, &str)], main: &str) -> String {
+    let mut runtime = runtime_with(files);
+    match runtime.eval_module(main, "main") {
+        Ok(_) => "none".to_owned(),
+        Err(error) => error.to_string(),
+    }
+}
+
+#[test]
+fn imports_are_live_bindings_of_the_exporting_module() {
+    let counter = "export let count = 0; export function bump() { count++; }";
+    assert_eq!(
+        log_after(
+            &[("counter", counter)],
+            "import { count, bump } from 'counter'; log.push(count); bump(); bump(); log.push(count);"
+        ),
+        "0,2"
+    );
+}
+
+#[test]
+fn default_and_renamed_exports_and_their_names() {
+    let lib = "export default function () {} export const a = 1; export { a as b, a as 'c d' };";
+    assert_eq!(
+        log_after(
+            &[("lib", lib)],
+            "import f, { b, 'c d' as cd } from 'lib'; log.push(f.name, b, cd);"
+        ),
+        "default,1,1"
+    );
+    assert_eq!(
+        log_after(
+            &[("lib", "export default class {}")],
+            "import C from 'lib'; log.push(C.name);"
+        ),
+        "default"
+    );
+    assert_eq!(
+        log_after(
+            &[("lib", "export default (function () {});")],
+            "import f from 'lib'; log.push(f.name);"
+        ),
+        "default"
+    );
+}
+
+#[test]
+fn dependencies_evaluate_first_and_once() {
+    let a = "log.push('a'); export const a = 1;";
+    let b = "import 'a'; log.push('b');";
+    assert_eq!(
+        log_after(
+            &[("a", a), ("b", b)],
+            "import 'b'; import 'a'; log.push('main');"
+        ),
+        "a,b,main"
+    );
+}
+
+#[test]
+fn cycles_see_hoisted_functions_and_dead_zones() {
+    let a = "import { b } from 'b'; export function a() { return 'a'; } log.push(b());";
+    let b = "import { a } from 'a'; export function b() { return a(); } \
+             try { later; } catch (e) { log.push(e.name); } export let later = 1;";
+    assert_eq!(
+        log_after(&[("a", a), ("b", b)], "import 'a';"),
+        "ReferenceError,a"
+    );
+}
+
+#[test]
+fn namespace_objects_are_exotic() {
+    let lib = "export var z = 1, a = 2; export function m() {}";
+    let main = "import * as ns from 'lib';
+        log.push(Object.keys(ns).join('|'));
+        log.push(Object.getPrototypeOf(ns) === null, Object.isExtensible(ns));
+        log.push(ns[Symbol.toStringTag], Reflect.set(ns, 'z', 5), ns.z);
+        log.push(delete ns.missing, Reflect.deleteProperty(ns, 'z'));
+        var d = Object.getOwnPropertyDescriptor(ns, 'a');
+        log.push(d.writable, d.enumerable, d.configurable);
+        log.push('z' in ns, 'nope' in ns, typeof ns.m);";
+    assert_eq!(
+        log_after(&[("lib", lib)], main),
+        "a|m|z,true,false,Module,false,1,true,false,true,true,false,true,false,function"
+    );
+}
+
+#[test]
+fn star_exports_skip_default_and_ambiguous_names() {
+    let x = "export const shared = 'x', onlyX = 1; export default 0;";
+    let y = "export const shared = 'y';";
+    let both = "export * from 'x'; export * from 'y';";
+    assert_eq!(
+        log_after(
+            &[("x", x), ("y", y), ("both", both)],
+            "import * as ns from 'both'; log.push(Object.keys(ns).join('|'));"
+        ),
+        "onlyX"
+    );
+    assert!(
+        module_error(
+            &[("x", x), ("y", y), ("both", both)],
+            "import { shared } from 'both';"
+        )
+        .contains("SyntaxError")
+    );
+}
+
+#[test]
+fn unresolvable_imports_and_early_errors_are_syntax_errors() {
+    assert!(
+        module_error(
+            &[("lib", "export const a = 1;")],
+            "import { b } from 'lib';"
+        )
+        .contains("SyntaxError")
+    );
+    assert!(module_error(&[], "export { missing };").contains("SyntaxError"));
+    assert!(module_error(&[], "var f; function f() {}").contains("SyntaxError"));
+    assert!(module_error(&[], "export const a = 1; export { a };").contains("SyntaxError"));
+    assert!(module_error(&[], "var await;").contains("SyntaxError"));
+    assert!(module_error(&[], "new.target").contains("SyntaxError"));
+    assert!(
+        module_error(
+            &[("lib", "export const a = 1;")],
+            "import { a } from 'lib'; a = 2;"
+        )
+        .contains("TypeError")
+    );
+}
+
+#[test]
+fn top_level_await_orders_async_dependencies() {
+    let slow = "log.push('slow start'); await 0; log.push('slow end'); export const v = 1;";
+    let fast = "log.push('fast');";
+    let main = "import 'slow'; import 'fast'; log.push('main');";
+    assert_eq!(
+        log_after(&[("slow", slow), ("fast", fast)], main),
+        "slow start,fast,slow end,main"
+    );
+}
+
+#[test]
+fn rejected_evaluation_is_reported() {
+    assert!(
+        module_error(&[], "await Promise.reject(new RangeError('no'));").contains("RangeError")
+    );
+    assert!(
+        module_error(&[("bad", "throw new TypeError('t');")], "import 'bad';")
+            .contains("TypeError")
+    );
+}
+
+#[test]
+fn dynamic_import_from_scripts_and_modules() {
+    let mut runtime = runtime_with(&[("lib", "export const v = 7; log.push('lib');")]);
+    runtime
+        .eval("import('lib').then(ns => log.push(ns.v, ns === ns)); import('nope').catch(e => log.push(e.name));")
+        .expect("script");
+    assert_eq!(
+        runtime.eval("log.join()").expect("log").to_js_string(),
+        "lib,TypeError,7,true"
+    );
+    assert_eq!(
+        log_after(
+            &[("lib", "export const v = 7;")],
+            "const ns = await import('lib'); const again = await import('lib'); log.push(ns.v, ns === again);"
+        ),
+        "7,true"
+    );
+}
+
+#[test]
+fn import_meta_is_an_object_per_module() {
+    assert_eq!(
+        log_after(
+            &[("lib", "export const meta = import.meta;")],
+            "import { meta } from 'lib'; log.push(typeof import.meta, Object.getPrototypeOf(import.meta), import.meta === meta, import.meta === import.meta);"
+        ),
+        "object,,false,true"
+    );
+    let mut runtime = runtime_with(&[]);
+    assert!(runtime.eval("import.meta").is_err());
+}
+
+#[test]
+fn module_code_is_strict_with_undefined_this() {
+    assert_eq!(
+        log_after(
+            &[],
+            "log.push(this === undefined); try { undeclared = 1; } catch (e) { log.push(e.name); }"
+        ),
+        "true,ReferenceError"
+    );
+}
+
+#[test]
+fn json_modules_export_their_value_as_default() {
+    assert_eq!(
+        log_after(
+            &[("data", "{\"a\": [1, 2]}")],
+            "import data from 'data' with { type: 'json' }; log.push(data.a.length);"
+        ),
+        "2"
+    );
+}

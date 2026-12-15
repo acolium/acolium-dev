@@ -397,6 +397,15 @@ pub struct Vm {
     code_slots_claimed: usize,
     /// Slot capacity of the code tables, charged to the heap limit.
     code_table_capacity: usize,
+    /// Every module record, by index; the module map keeps them for the life of the runtime.
+    pub(crate) modules: Vec<crate::module::ModuleRecord>,
+    /// The module map: the record of each module key and module type.
+    pub(crate) module_map:
+        std::collections::HashMap<(std::rc::Rc<str>, Option<std::rc::Rc<str>>), u32>,
+    /// The host's module loader.
+    pub(crate) module_loader: Option<crate::module::ModuleLoader>,
+    /// The next [[AsyncEvaluationOrder]].
+    pub(crate) async_evaluation_count: u64,
 }
 
 struct VmRoots<'a> {
@@ -419,6 +428,7 @@ struct VmRoots<'a> {
     free_codes: &'a mut Vec<u32>,
     empty_code: &'a Rc<Code>,
     acc: &'a mut Value,
+    modules: &'a mut [crate::module::ModuleRecord],
     /// Charges of code freed by `visit_code`, released by the heap after collection.
     released: usize,
 }
@@ -505,6 +515,9 @@ impl Roots for VmRoots<'_> {
         visitor(self.cleanup_registry);
         visitor(self.cleanup_held);
         visitor(self.acc);
+        for module in self.modules.iter_mut() {
+            module.visit_values(visitor);
+        }
     }
 
     /// Frees code that can no longer run, then visits the constants of the code that remains.
@@ -675,6 +688,10 @@ impl Vm {
             live_codes_after_collection: 0,
             code_slots_claimed: 0,
             code_table_capacity: 0,
+            modules: Vec::new(),
+            module_map: std::collections::HashMap::new(),
+            module_loader: None,
+            async_evaluation_count: 1,
         }
     }
 
@@ -1081,6 +1098,7 @@ impl Vm {
             free_codes: &mut self.free_codes,
             empty_code: &self.empty_code,
             acc,
+            modules: &mut self.modules,
             released: 0,
         };
         // A skipped collection leaves the heap intact; later allocations then report
@@ -2188,6 +2206,23 @@ impl Vm {
         Ok(())
     }
 
+    /// Runs top-level code with no environment, `this` and the arguments in `values`.
+    pub(crate) fn run_code_with_args(
+        &mut self,
+        code_index: u32,
+        values: &[Value],
+    ) -> VmResult<Value> {
+        let window = self.stack.len();
+        self.stack.extend_from_slice(values);
+        let frame = Self::new_frame(code_index, window, NO_OBJECT, Value::UNDEFINED, true);
+        if let Err(error) = self.push_frame(frame, values.len().saturating_sub(1)) {
+            self.stack.truncate(window);
+            return Err(error);
+        }
+        let depth = self.frames.len() - 1;
+        self.run(depth)
+    }
+
     /// Runs the code of a direct eval in the caller's environment `env`.
     pub(crate) fn run_eval_code(&mut self, code_index: u32, env: u32) -> VmResult<Value> {
         let window = self.stack.len();
@@ -3008,6 +3043,10 @@ impl Vm {
                     let record = tri!(self.reg(base, scope));
                     tri!(crate::disposable::using_end(self, record));
                 }
+                Instr::LdaImport(cell) => {
+                    save_pc!();
+                    acc = tri!(self.load_import(acc, cell));
+                }
                 Instr::LdaScript { slot } => {
                     let scope = *tri!(self.heap.object(self.realm.script_scope).map_err(Exn::from));
                     acc = tri!(self.heap.slot_value(&scope, slot).map_err(Exn::from));
@@ -3519,12 +3558,19 @@ impl Vm {
                         None => load_top!(),
                     }
                 }
-                Instr::ImportCall { specifier, options } => {
+                Instr::ImportCall {
+                    specifier,
+                    options,
+                    phase,
+                } => {
                     save_pc!();
                     self.safepoint(&mut acc);
                     let specifier = tri!(self.reg(base, specifier));
                     let options = tri!(self.reg(base, options));
-                    acc = tri!(crate::builtins::import_call(self, specifier, options));
+                    let referrer = acc.as_number().map(|index| index as u32);
+                    acc = tri!(crate::builtins::import_call(
+                        self, specifier, options, referrer, phase
+                    ));
                 }
                 Instr::CallEvalArray {
                     callee,

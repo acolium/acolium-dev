@@ -484,6 +484,8 @@ pub enum Kind {
         target: u32,
         handler: u32,
     },
+    /// A module namespace object of the module with this index in `Vm::modules`.
+    ModuleNamespace(u32),
 }
 
 impl Kind {

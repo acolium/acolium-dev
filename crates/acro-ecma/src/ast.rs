@@ -758,3 +758,84 @@ pub struct FunctionNode {
     pub self_binding: bool,
     pub pos: Pos,
 }
+
+/// The binding name of a default export whose declaration or expression has no name of its own
+/// (ECMA-262 16.2.3.7). It is not an identifier, so no source name can clash.
+pub const DEFAULT_EXPORT: &str = "*default*";
+
+/// The hidden binding of a module's `import.meta` object. It is not an identifier, so no source
+/// name can clash.
+pub const IMPORT_META: &str = "%import.meta";
+
+/// The callees of `import.source(...)` and `import.defer(...)` calls in the syntax tree.
+pub const IMPORT_SOURCE: &str = "%import.source";
+pub const IMPORT_DEFER: &str = "%import.defer";
+
+/// A module specifier and its import attributes (ECMA-262 16.2.1.3 ModuleRequest Record).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ModuleRequest {
+    pub specifier: Rc<str>,
+    /// The attributes of a `with { ... }` clause, in source order, with distinct keys.
+    pub attributes: Vec<(Rc<str>, Rc<str>)>,
+}
+
+/// What an import declaration takes from a module (ECMA-262 16.2.1.6 ImportEntry Record).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ImportName {
+    /// The export of this name.
+    Name(Name),
+    /// `* as local`: the module namespace object.
+    Namespace,
+    /// `defer * as local`: a deferred module namespace object, which evaluates the module when a
+    /// property is first read.
+    DeferredNamespace,
+    /// `source local`: the module's source object.
+    Source,
+}
+
+#[derive(Clone, Debug)]
+pub struct ImportEntry {
+    /// The index of the request in `Module::requests`.
+    pub request: u32,
+    pub import_name: ImportName,
+    pub local: Name,
+    pub pos: Pos,
+}
+
+/// What an export entry re-exports from another module.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ExportImportName {
+    Name(Name),
+    /// `export * as name from`: the module namespace object.
+    All,
+    /// `export * from`: every export but `default`.
+    AllButDefault,
+}
+
+/// An export entry (ECMA-262 16.2.3 ExportEntry Record).
+#[derive(Clone, Debug)]
+pub struct ExportEntry {
+    /// `None` only for `export * from`.
+    pub export_name: Option<Name>,
+    /// The index of the request in `Module::requests`, for a re-export.
+    pub request: Option<u32>,
+    pub import_name: Option<ExportImportName>,
+    /// The local binding, for a local export.
+    pub local: Option<Name>,
+    pub pos: Pos,
+}
+
+/// A parsed Module (ECMA-262 16.2.1.6 ParseModule): its statements, with import declarations
+/// removed and export declarations replaced by what they declare, and its entries.
+#[derive(Debug, Default)]
+pub struct Module {
+    pub body: Vec<Stmt>,
+    /// The requested modules, in source order, without duplicates.
+    pub requests: Vec<ModuleRequest>,
+    pub imports: Vec<ImportEntry>,
+    pub local_exports: Vec<ExportEntry>,
+    pub indirect_exports: Vec<ExportEntry>,
+    pub star_exports: Vec<ExportEntry>,
+    /// Whether the module body awaits at its top level, which makes it an async module.
+    pub has_await: bool,
+}

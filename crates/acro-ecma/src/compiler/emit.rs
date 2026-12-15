@@ -331,7 +331,7 @@ impl Compiler<'_> {
 
     /// Adds a block's `let` and `const` bindings and, when `functions` is set, its function
     /// declarations (script-level functions are global properties instead).
-    fn lexical_decls(stmts: &[Stmt], decls: &mut Vec<Decl>, functions: bool) {
+    pub(super) fn lexical_decls(stmts: &[Stmt], decls: &mut Vec<Decl>, functions: bool) {
         for stmt in stmts {
             match stmt {
                 Stmt::Decl(kind @ (DeclKind::Let | DeclKind::Const), declarators) => {
@@ -366,10 +366,16 @@ impl Compiler<'_> {
     }
 
     /// Creates closures for a block's function declarations before its statements run.
-    fn hoist_functions(&mut self, stmts: &[Stmt]) -> CResult<()> {
+    pub(super) fn hoist_functions(&mut self, stmts: &[Stmt]) -> CResult<()> {
         for stmt in stmts {
             if let Stmt::Function(function) = stmt {
-                self.closure(function)?;
+                if function.name.as_deref() == Some(crate::ast::DEFAULT_EXPORT) {
+                    // An anonymous default export is named `default` (ECMA-262 15.2.4).
+                    let units: Rc<[u16]> = "default".encode_utf16().collect::<Vec<u16>>().into();
+                    self.function_closure_named(function, false, false, Some(units))?;
+                } else {
+                    self.closure(function)?;
+                }
                 if let Some(name) = &function.name {
                     self.store_name(name, function.pos, true)?;
                 }
@@ -1196,7 +1202,7 @@ impl Compiler<'_> {
 
     /// Compiles a block's or function body's statements, disposing the values of its `using`
     /// declarations when the list completes (ECMA-262 14.2.2 step 5, 10.2.1.4 step 2).
-    fn statement_list(&mut self, stmts: &[Stmt]) -> CResult<()> {
+    pub(super) fn statement_list(&mut self, stmts: &[Stmt]) -> CResult<()> {
         match list_dispose(stmts) {
             Dispose::None => {
                 for stmt in stmts {
@@ -1727,6 +1733,12 @@ impl Compiler<'_> {
     }
 
     fn named_expr(&mut self, value: &Expr, name: &str) -> CResult<()> {
+        // An anonymous default export is named `default` (ECMA-262 16.2.3.7).
+        let name = if name == crate::ast::DEFAULT_EXPORT {
+            "default"
+        } else {
+            name
+        };
         match value {
             Expr::Function(function) if function.name.is_none() => {
                 let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
@@ -2744,7 +2756,7 @@ impl Compiler<'_> {
     /// Returns the accumulator from the running function. A derived constructor first resolves
     /// the result against its `this`: an object is returned as it is, and undefined returns
     /// `this`, which throws when `super(...)` has not bound it.
-    fn emit_return(&mut self) -> CResult<()> {
+    pub(super) fn emit_return(&mut self) -> CResult<()> {
         if let Some((value, this)) = self.f().derived_return {
             // `this` is read here, where its environment depth is known, and checked in the
             // epilogue.
@@ -2978,6 +2990,13 @@ impl Compiler<'_> {
         Ok(())
     }
 
+    /// Loads an imported binding: the module's index, then the binding it resolves to.
+    pub(super) fn load_import(&mut self, cell: u16, pos: Pos) -> CResult<()> {
+        self.load_binding_raw(super::MODULE_ID, pos)?;
+        self.emit(Instr::LdaImport(cell));
+        Ok(())
+    }
+
     /// Loads a binding without its temporal dead zone check, to test whether it is initialized.
     pub(super) fn load_binding_raw(&mut self, name: &str, pos: Pos) -> CResult<()> {
         match self.resolve(name, pos)? {
@@ -2993,6 +3012,7 @@ impl Compiler<'_> {
             Resolved::Script { slot, .. } => {
                 self.emit(Instr::LdaScript { slot });
             }
+            Resolved::Import(cell) => self.load_import(cell, pos)?,
             Resolved::Global => {
                 return Err(syntax(
                     "internal compiler error: unbound implicit binding",
@@ -3602,7 +3622,9 @@ impl Compiler<'_> {
                     self.release(reg);
                 }
             }
-            Expr::Call(call) if matches!(&call.callee, Expr::Ident(name, _) if &**name == IMPORT) =>
+            Expr::Call(call)
+                if matches!(&call.callee, Expr::Ident(name, _)
+                    if matches!(&**name, IMPORT | crate::ast::IMPORT_SOURCE | crate::ast::IMPORT_DEFER)) =>
             {
                 // `import(specifier, options)`: both are evaluated before either is used.
                 let specifier = self.temp(call.pos)?;
@@ -3616,7 +3638,22 @@ impl Compiler<'_> {
                     }
                 }
                 self.emit(Instr::Star(options));
-                self.emit(Instr::ImportCall { specifier, options });
+                let phase = match &call.callee {
+                    Expr::Ident(name, _) if &**name == crate::ast::IMPORT_SOURCE => 1,
+                    Expr::Ident(name, _) if &**name == crate::ast::IMPORT_DEFER => 2,
+                    _ => 0,
+                };
+                // The referrer: the module the call is in, or undefined in a script.
+                if self.binding_kind(super::MODULE_ID).is_some() {
+                    self.load_binding_raw(super::MODULE_ID, call.pos)?;
+                } else {
+                    self.emit(Instr::LdaUndefined);
+                }
+                self.emit(Instr::ImportCall {
+                    specifier,
+                    options,
+                    phase,
+                });
                 self.release(options);
                 self.release(specifier);
             }

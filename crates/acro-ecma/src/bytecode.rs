@@ -153,6 +153,9 @@ pub enum Instr {
     DisposeError(Reg),
     /// Ends the disposal of the `using` record in the register, throwing the error it kept.
     DisposeEnd(Reg),
+    /// Loads the binding that the import entry with this index of the module whose index is in
+    /// the accumulator resolves to, throwing a ReferenceError while it is uninitialized.
+    LdaImport(u16),
     /// Loads a script-scope binding (a top-level `let`, `const` or `class` of some script)
     /// from its slot in the realm's script scope, without a dead zone check.
     LdaScript {
@@ -345,10 +348,12 @@ pub enum Instr {
         this: Reg,
         array: Reg,
     },
-    /// `import(specifier, options)`: puts the promise of the import in the accumulator.
+    /// `import(specifier, options)` from the module whose index is in the accumulator, or from a
+    /// script when it is undefined. `phase` is 1 for `import.source` and 2 for `import.defer`.
     ImportCall {
         specifier: Reg,
         options: Reg,
+        phase: u8,
     },
     /// `CallArray` for `eval(...)` with spread arguments: a direct eval when the callee is
     /// %eval%.

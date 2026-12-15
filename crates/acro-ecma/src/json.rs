@@ -92,7 +92,7 @@ fn get_named(vm: &mut Vm, target: Value, name: &str) -> VmResult<Value> {
 /// is present. A primitive keeps its value and the span of its source text. A container keeps its
 /// identity and its members, so that a member is matched to its source only while the container
 /// is still the one that was parsed.
-enum Source {
+pub(crate) enum Source {
     None,
     Primitive {
         value: Value,
@@ -361,7 +361,7 @@ impl Parser<'_> {
 
 /// JSON.parse for the text in `units`. The source of the parsed value is recorded only when `track`
 /// is set.
-fn parse(vm: &mut Vm, units: &[u16], track: bool) -> VmResult<(Value, Source)> {
+pub(crate) fn parse(vm: &mut Vm, units: &[u16], track: bool) -> VmResult<(Value, Source)> {
     let mut parser = Parser {
         units,
         pos: 0,

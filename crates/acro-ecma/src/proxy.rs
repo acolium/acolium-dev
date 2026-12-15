@@ -82,6 +82,9 @@ pub(crate) fn revoke(vm: &mut Vm, this: Value) -> VmResult<Value> {
 /// [[Get]] with `receiver`. A getter on the target that is not configurable and not writable must
 /// agree with the trap's answer.
 pub(crate) fn get(vm: &mut Vm, proxy: ObjRef, key: Key, receiver: Value) -> VmResult<Value> {
+    if let Some(module) = crate::module::namespace_module(vm, proxy) {
+        return crate::module::get(vm, proxy, module, key);
+    }
     let mut current = proxy;
     let mut pending_work = 0u64;
     let (target, handler, method) = loop {
@@ -145,6 +148,10 @@ pub(crate) fn set(
     value: Value,
     receiver: Value,
 ) -> VmResult<bool> {
+    // A module namespace's exports are read-only.
+    if crate::module::namespace_module(vm, proxy).is_some() {
+        return Ok(false);
+    }
     let (target, handler) = parts(vm, proxy)?;
     let Some(method) = trap(vm, handler, "set")? else {
         return vm.set_with_receiver(target, key, value, receiver);
@@ -183,6 +190,9 @@ pub(crate) fn set(
 
 /// [[HasProperty]]. A false answer may not hide a property the target keeps fixed.
 pub(crate) fn has(vm: &mut Vm, proxy: ObjRef, key: Key) -> VmResult<bool> {
+    if let Some(module) = crate::module::namespace_module(vm, proxy) {
+        return crate::module::has(vm, proxy, module, key);
+    }
     let (target, handler) = parts(vm, proxy)?;
     let Some(method) = trap(vm, handler, "has")? else {
         return vm.has_in_chain(target, key);
@@ -214,6 +224,9 @@ pub(crate) fn has(vm: &mut Vm, proxy: ObjRef, key: Key) -> VmResult<bool> {
 
 /// [[Delete]]. A true answer may not remove a property the target keeps fixed.
 pub(crate) fn delete(vm: &mut Vm, proxy: ObjRef, key: Key) -> VmResult<bool> {
+    if let Some(module) = crate::module::namespace_module(vm, proxy) {
+        return crate::module::delete(vm, proxy, module, key);
+    }
     let (target, handler) = parts(vm, proxy)?;
     let Some(method) = trap(vm, handler, "deleteProperty")? else {
         return match key {
@@ -252,6 +265,9 @@ pub(crate) fn delete(vm: &mut Vm, proxy: ObjRef, key: Key) -> VmResult<bool> {
 
 /// [[OwnPropertyKeys]]: the keys the trap gives, checked against the target's keys.
 pub(crate) fn own_keys(vm: &mut Vm, proxy: ObjRef) -> VmResult<Vec<Key>> {
+    if let Some(module) = crate::module::namespace_module(vm, proxy) {
+        return crate::module::own_keys(vm, proxy, module);
+    }
     let (target, handler) = parts(vm, proxy)?;
     let Some(method) = trap(vm, handler, "ownKeys")? else {
         return vm.own_keys(target);
@@ -324,6 +340,9 @@ pub(crate) fn get_own_property(
     proxy: ObjRef,
     key: Key,
 ) -> VmResult<Option<PropertyDescriptor>> {
+    if let Some(module) = crate::module::namespace_module(vm, proxy) {
+        return crate::module::get_own_property(vm, proxy, module, key);
+    }
     let (target, handler) = parts(vm, proxy)?;
     let Some(method) = trap(vm, handler, "getOwnPropertyDescriptor")? else {
         return own_descriptor(vm, target, key);
@@ -400,6 +419,9 @@ pub(crate) fn define_property(
     key: Key,
     desc: PropertyDescriptor,
 ) -> VmResult<bool> {
+    if let Some(module) = crate::module::namespace_module(vm, proxy) {
+        return crate::module::define_property(vm, proxy, module, key, &desc);
+    }
     let (target, handler) = parts(vm, proxy)?;
     let Some(method) = trap(vm, handler, "defineProperty")? else {
         return vm.define_property(target, key, desc);
@@ -462,6 +484,10 @@ pub(crate) fn define_property(
 
 /// [[GetPrototypeOf]].
 pub(crate) fn get_prototype(vm: &mut Vm, proxy: ObjRef) -> VmResult<Value> {
+    if let Some(module) = crate::module::namespace_module(vm, proxy) {
+        let _ = module;
+        return Ok(Value::NULL);
+    }
     let (target, handler) = parts(vm, proxy)?;
     let Some(method) = trap(vm, handler, "getPrototypeOf")? else {
         return vm.prototype_of_object(target);
@@ -487,6 +513,10 @@ pub(crate) fn get_prototype(vm: &mut Vm, proxy: ObjRef) -> VmResult<Value> {
 
 /// [[SetPrototypeOf]] of a proxy. A true answer for a non-extensible target must name its prototype.
 pub(crate) fn set_prototype(vm: &mut Vm, proxy: ObjRef, proto: Value) -> VmResult<bool> {
+    if let Some(module) = crate::module::namespace_module(vm, proxy) {
+        let _ = module;
+        return Ok(proto.is_null());
+    }
     let (target, handler) = parts(vm, proxy)?;
     let Some(method) = trap(vm, handler, "setPrototypeOf")? else {
         return set_prototype_of_object(vm, target, proto);
@@ -542,6 +572,10 @@ pub(crate) fn set_prototype_of_object(vm: &mut Vm, object: ObjRef, proto: Value)
 
 /// [[IsExtensible]]. The trap's answer must agree with the target.
 pub(crate) fn is_extensible(vm: &mut Vm, proxy: ObjRef) -> VmResult<bool> {
+    if let Some(module) = crate::module::namespace_module(vm, proxy) {
+        let _ = module;
+        return Ok(false);
+    }
     let (target, handler) = parts(vm, proxy)?;
     let Some(method) = trap(vm, handler, "isExtensible")? else {
         return vm.is_extensible_object(target);
@@ -559,6 +593,10 @@ pub(crate) fn is_extensible(vm: &mut Vm, proxy: ObjRef) -> VmResult<bool> {
 
 /// [[PreventExtensions]]. A true answer requires a target that is no longer extensible.
 pub(crate) fn prevent_extensions(vm: &mut Vm, proxy: ObjRef) -> VmResult<bool> {
+    if let Some(module) = crate::module::namespace_module(vm, proxy) {
+        let _ = module;
+        return Ok(true);
+    }
     let (target, handler) = parts(vm, proxy)?;
     let Some(method) = trap(vm, handler, "preventExtensions")? else {
         return vm.prevent_extensions_object(target);
