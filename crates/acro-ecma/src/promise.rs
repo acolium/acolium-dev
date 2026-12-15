@@ -537,11 +537,16 @@ pub(crate) fn finally_then(vm: &mut Vm, args: &[Value], rejected: bool) -> VmRes
     invoke_then(vm, promise, &[continuation])
 }
 
-/// Promise.resolve: `value` itself when it is a promise, and otherwise a promise resolved with it.
+/// PromiseResolve(%Promise%, value) (ECMA-262 27.2.4.7.1): `value` itself when it is a promise
+/// whose `constructor` is %Promise%, and otherwise a new promise resolved with it. Reading
+/// `constructor` is observable, as Await and async iteration rely on.
 pub(crate) fn resolve_value(vm: &mut Vm, value: Value) -> VmResult<ObjRef> {
     if let Some(object) = value.as_object() {
         if matches!(vm.heap.object(object)?.kind, Kind::Promise { .. }) {
-            return Ok(object);
+            let constructor = vm.get_by_key(value, crate::ops::Key::Atom(names::CONSTRUCTOR))?;
+            if is_native_value(vm, constructor, Native::PromiseCtor) {
+                return Ok(object);
+            }
         }
     }
     let promise = vm.new_promise(vm.realm.promise_proto)?;
