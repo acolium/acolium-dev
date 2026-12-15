@@ -4663,10 +4663,16 @@ fn is_sloppy_function(vm: &Vm, value: Value) -> bool {
         return false;
     };
     match vm.heap.object(object).map(|record| record.kind) {
-        Ok(Kind::Closure { code, .. }) => vm
-            .codes
-            .get(code as usize)
-            .is_some_and(|code| !code.is_strict && !code.is_arrow),
+        Ok(Kind::Closure { code, .. }) => vm.codes.get(code as usize).is_some_and(|code| {
+            // Only plain sloppy functions have the legacy behaviour: arrows, methods,
+            // generators, async functions and classes are restricted (ECMA-262 17.1).
+            !code.is_strict
+                && !code.is_arrow
+                && !code.is_method
+                && !code.is_generator
+                && !code.is_async
+                && !code.is_class_constructor
+        }),
         _ => false,
     }
 }
