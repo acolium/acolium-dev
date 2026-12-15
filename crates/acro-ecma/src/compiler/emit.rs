@@ -44,6 +44,10 @@ pub(super) fn has_separate_body_scope(function: &FunctionNode) -> bool {
     function.defaults.iter().any(Option::is_some) && !function.body.iter().any(is_parameter_binding)
 }
 
+/// The callee of an `import(...)` call in the syntax tree. It is not an identifier, so no source
+/// name can clash.
+pub(crate) const IMPORT: &str = "%import";
+
 fn next_template_id() -> u32 {
     NEXT_TEMPLATE_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
@@ -3562,6 +3566,24 @@ impl Compiler<'_> {
                 if temp {
                     self.release(reg);
                 }
+            }
+            Expr::Call(call) if matches!(&call.callee, Expr::Ident(name, _) if &**name == IMPORT) =>
+            {
+                // `import(specifier, options)`: both are evaluated before either is used.
+                let specifier = self.temp(call.pos)?;
+                let options = self.temp(call.pos)?;
+                self.expr(&call.args[0])?;
+                self.emit(Instr::Star(specifier));
+                match call.args.get(1) {
+                    Some(arg) => self.expr(arg)?,
+                    None => {
+                        self.emit(Instr::LdaUndefined);
+                    }
+                }
+                self.emit(Instr::Star(options));
+                self.emit(Instr::ImportCall { specifier, options });
+                self.release(options);
+                self.release(specifier);
             }
             Expr::Call(call) => {
                 let args: Vec<&Expr> = call.args.iter().collect();

@@ -111,9 +111,6 @@ pub struct Parser<'a> {
     labels: Vec<Name>,
     /// The non-arrow function being parsed, which decides the `super` forms it may use.
     home: FnContext,
-    /// The error for the first `import(...)` call: dynamic import is not supported. It is
-    /// reported only once the whole script has parsed, so that any early error wins.
-    unsupported_import: Option<SourceError>,
     /// Whether the statement list being parsed may hold `using` declarations: a block or
     /// function body may, but the top level of a script and a `case` clause may not.
     using_allowed: bool,
@@ -341,7 +338,6 @@ impl<'a> Parser<'a> {
             switch_depth: 0,
             labels: Vec::new(),
             home: FnContext::TopLevel,
-            unsupported_import: None,
             using_allowed: false,
         };
         parser.fill(1);
@@ -415,10 +411,7 @@ impl<'a> Parser<'a> {
         if private {
             self.close_private_scope()?;
         }
-        match self.unsupported_import.take() {
-            Some(error) => Err(error),
-            None => Ok(body),
-        }
+        Ok(body)
     }
 
     /// Lexes until the token at `offset` past the current one is buffered or the stream ends.
@@ -2638,9 +2631,6 @@ impl<'a> Parser<'a> {
         if *self.peek_tok(1) != Tok::Punct(P::LParen) {
             return Err(self.syntax("'import' is only valid as a call in scripts"));
         }
-        if self.unsupported_import.is_none() {
-            self.unsupported_import = Some(self.unsupported("modules"));
-        }
         self.advance();
         self.advance();
         let mut args = Vec::new();
@@ -2655,7 +2645,7 @@ impl<'a> Parser<'a> {
         }
         self.expect_punct(P::RParen, "expected ')'")?;
         Ok(Expr::Call(Box::new(CallExpr {
-            callee: Expr::Null,
+            callee: Expr::Ident(Rc::from("%import"), pos),
             args,
             pos,
             eval: None,

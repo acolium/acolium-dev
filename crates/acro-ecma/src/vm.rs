@@ -3500,6 +3500,13 @@ impl Vm {
                         None => load_top!(),
                     }
                 }
+                Instr::ImportCall { specifier, options } => {
+                    save_pc!();
+                    self.safepoint(&mut acc);
+                    let specifier = tri!(self.reg(base, specifier));
+                    let options = tri!(self.reg(base, options));
+                    acc = tri!(crate::builtins::import_call(self, specifier, options));
+                }
                 Instr::CallEvalArray {
                     callee,
                     this,

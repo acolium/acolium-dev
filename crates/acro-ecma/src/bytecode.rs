@@ -341,6 +341,11 @@ pub enum Instr {
         this: Reg,
         array: Reg,
     },
+    /// `import(specifier, options)`: puts the promise of the import in the accumulator.
+    ImportCall {
+        specifier: Reg,
+        options: Reg,
+    },
     /// `CallArray` for `eval(...)` with spread arguments: a direct eval when the callee is
     /// %eval%.
     CallEvalArray {

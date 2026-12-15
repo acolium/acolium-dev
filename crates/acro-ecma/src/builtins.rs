@@ -9228,6 +9228,55 @@ pub fn describe_thrown(vm: &mut Vm, value: Value) -> (String, String) {
     (String::new(), truncate(message))
 }
 
+/// EvaluateImportCall after its arguments are evaluated (ECMA-262 13.3.10.1 steps 5-12): the
+/// specifier is converted to a string and the import attributes are checked, and an error
+/// rejects the promise. This host loads no modules, so HostLoadImportedModule fails and the
+/// promise is rejected with a TypeError.
+pub(crate) fn import_call(vm: &mut Vm, specifier: Value, options: Value) -> VmResult<Value> {
+    let promise = vm.new_promise(vm.realm.promise_proto)?;
+    let outcome: VmResult<()> = import_call_checks(vm, specifier, options).and_then(|()| {
+        Err(vm.throw_error(ErrorKind::Type, "modules cannot be loaded by this host"))
+    });
+    if let Err(error) = outcome {
+        let reason = vm.thrown_value(error)?;
+        vm.settle_promise(promise, crate::promise::REJECTED, reason)?;
+    }
+    Ok(Value::object(promise))
+}
+
+fn import_call_checks(vm: &mut Vm, specifier: Value, options: Value) -> VmResult<()> {
+    vm.coerce_js_string(specifier)?;
+    if options.is_undefined() {
+        return Ok(());
+    }
+    if options.as_object().is_none() {
+        return Err(vm.throw_error(ErrorKind::Type, "import options must be an object"));
+    }
+    let with = vm.heap.intern_str("with").map_err(Exn::from)?;
+    let attributes = vm.get_named_uncached(options, with)?;
+    if attributes.is_undefined() {
+        return Ok(());
+    }
+    let Some(object) = attributes.as_object() else {
+        return Err(vm.throw_error(ErrorKind::Type, "import attributes must be an object"));
+    };
+    for key in vm.own_keys(object)? {
+        if is_symbol_key(vm, key) {
+            continue;
+        }
+        let enumerable =
+            own_descriptor(vm, object, key)?.is_some_and(|desc| desc.enumerable == Some(true));
+        if !enumerable {
+            continue;
+        }
+        let value = get_own_key_value(vm, attributes, key)?;
+        if value.as_string().is_none() {
+            return Err(vm.throw_error(ErrorKind::Type, "an import attribute must be a string"));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod bootstrap_atom_cache_tests {
     use super::*;
