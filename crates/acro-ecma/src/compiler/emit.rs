@@ -617,15 +617,27 @@ impl Compiler<'_> {
         }
         // In a sloppy simple parameter list the last duplicate owns the binding. Walking
         // backwards also stops a captured copy from reading a shadowed argument register.
+        // With defaults, the parameters from the first default on, and the rest parameter, are
+        // bound one at a time in order: until then a default that reads them throws. They get
+        // their own slots, which start in the dead zone, and the prologue copies the arguments in.
+        let first_tdz = function
+            .defaults
+            .iter()
+            .position(Option::is_some)
+            .unwrap_or(function.params.len());
+        let has_defaults = first_tdz < function.params.len();
+        let (param_kind, tdz_source) = (BindingKind::Param, Source::Fresh);
         if let Some((name, pos)) = &function.rest {
             let rest = self.temp(*pos)?;
             self.f().rest_reg = Some(rest);
-            decls.push(Decl::new(
-                Rc::clone(name),
-                BindingKind::Var,
-                *pos,
-                Source::Reg(rest),
-            ));
+            let (kind, source) = if has_defaults {
+                (param_kind, tdz_source)
+            } else {
+                (BindingKind::Var, Source::Reg(rest))
+            };
+            let mut decl = Decl::new(Rc::clone(name), kind, *pos, source);
+            decl.unordered = has_defaults;
+            decls.push(decl);
         }
         let mut seen = super::NameSet::default();
         for (position, (name, pos)) in function.params.iter().enumerate().rev() {
@@ -635,12 +647,15 @@ impl Compiler<'_> {
                 }
                 continue;
             }
-            decls.push(Decl::new(
-                Rc::clone(name),
-                BindingKind::Var,
-                *pos,
-                Source::Reg(1 + position as u16),
-            ));
+            let register = Source::Reg(1 + position as u16);
+            let (kind, source) = if position >= first_tdz {
+                (param_kind, tdz_source)
+            } else {
+                (BindingKind::Var, register)
+            };
+            let mut decl = Decl::new(Rc::clone(name), kind, *pos, source);
+            decl.unordered = position >= first_tdz;
+            decls.push(decl);
         }
         let mut body_decls = Vec::new();
         let mut vars = Vec::new();
@@ -668,23 +683,40 @@ impl Compiler<'_> {
         if let (true, Some(arguments)) = (mapped, self.f().arguments_reg) {
             self.map_arguments(function, arguments)?;
         }
-        for (index, default) in function.defaults.iter().enumerate() {
-            let Some(default) = default else {
-                continue;
-            };
-            let (name, pos) = &function.params[index];
+        for (index, (name, pos)) in function.params.iter().enumerate().skip(first_tdz) {
             // A default applies only to an undefined argument.
-            self.expr(&Expr::Ident(Rc::clone(name), *pos))?;
-            let current = self.temp(*pos)?;
-            self.emit(Instr::Star(current));
-            self.emit(Instr::LdaUndefined);
-            self.emit(Instr::StrictEq(current));
-            let skip = self.emit(Instr::JumpIfFalse(0));
-            self.expr(default)?;
-            self.store_name(name, *pos, true)?;
-            let end = self.pc();
-            self.patch(skip, end);
-            self.release(current);
+            let argument = 1 + index as u16;
+            if let Some(default) = &function.defaults[index] {
+                self.emit(Instr::LdaUndefined);
+                self.emit(Instr::StrictEq(argument));
+                let skip = self.emit(Instr::JumpIfFalse(0));
+                self.expr(default)?;
+                self.store_name(name, *pos, true)?;
+                let done = self.emit(Instr::Jump(0));
+                let use_argument = self.pc();
+                self.patch(skip, use_argument);
+                self.emit(Instr::Ldar(argument));
+                self.store_name(name, *pos, true)?;
+                let end = self.pc();
+                self.patch(done, end);
+            } else {
+                self.emit(Instr::Ldar(argument));
+                self.store_name(name, *pos, true)?;
+            }
+        }
+        if has_defaults {
+            if let (Some((name, pos)), Some(rest)) = (&function.rest, self.f().rest_reg) {
+                self.emit(Instr::Ldar(rest));
+                self.store_name(name, *pos, true)?;
+            }
+            // Every parameter is bound: later reads need no dead-zone check.
+            if let Some(scope) = self.f().scopes.last_mut() {
+                for binding in &mut scope.bindings {
+                    if binding.kind == BindingKind::Param {
+                        binding.kind = BindingKind::Var;
+                    }
+                }
+            }
         }
         self.hoist_functions(&function.body)?;
         if function.is_generator {

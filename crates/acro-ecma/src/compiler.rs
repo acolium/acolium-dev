@@ -681,6 +681,10 @@ fn captured_names(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum BindingKind {
     Var,
+    /// A parameter of a list with defaults while the defaults run: var-like, but in its
+    /// temporal dead zone until its own initializer has run (ECMA-262 10.2.11 step 26). The
+    /// function prologue turns it into `Var` once every parameter is bound.
+    Param,
     Let,
     Const,
     Callee,
@@ -1284,7 +1288,12 @@ impl Compiler<'_> {
         for decl in bindings {
             self.poll(decl.pos)?;
             if let Some(existing) = scope.find(&decl.name) {
-                let var_like = |kind| matches!(kind, BindingKind::Var | BindingKind::Callee);
+                let var_like = |kind| {
+                    matches!(
+                        kind,
+                        BindingKind::Var | BindingKind::Param | BindingKind::Callee
+                    )
+                };
                 if var_like(existing.kind) && var_like(decl.kind) {
                     continue;
                 }
@@ -1323,7 +1332,12 @@ impl Compiler<'_> {
         let lexical: Vec<Loc> = scope
             .bindings
             .iter()
-            .filter(|b| matches!(b.kind, BindingKind::Let | BindingKind::Const))
+            .filter(|b| {
+                matches!(
+                    b.kind,
+                    BindingKind::Param | BindingKind::Let | BindingKind::Const
+                )
+            })
             .map(|b| b.loc)
             .collect();
         self.f().scopes.push(scope);
@@ -1383,7 +1397,10 @@ impl Compiler<'_> {
                 let Some(binding) = scope.find(name) else {
                     continue;
                 };
-                let lexical = matches!(binding.kind, BindingKind::Let | BindingKind::Const);
+                let lexical = matches!(
+                    binding.kind,
+                    BindingKind::Param | BindingKind::Let | BindingKind::Const
+                );
                 let check = lexical && !(same_fn && binding.decl_offset < pos.offset);
                 let resolved = match binding.loc {
                     Loc::Reg(reg) if same_fn => Ok(Resolved::Reg(reg, check)),
