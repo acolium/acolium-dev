@@ -1001,7 +1001,7 @@ impl Compiler<'_> {
                 for element in elements {
                     let step = Instr::ArrayPatternStep { iterator, done };
                     match element {
-                        Some(element) => self.pattern_element(element, step, pos, initialize)?,
+                        Some(element) => self.pattern_element(element, &[step], pos, initialize)?,
                         None => {
                             self.emit(step);
                         }
@@ -1009,7 +1009,7 @@ impl Compiler<'_> {
                 }
                 if let Some(rest) = rest {
                     let step = Instr::ArrayPatternRest { iterator, done };
-                    self.pattern_element(rest, step, pos, initialize)?;
+                    self.pattern_element(rest, &[step], pos, initialize)?;
                 }
                 self.f().jumps.pop();
                 let end = self.pc();
@@ -1070,18 +1070,24 @@ impl Compiler<'_> {
                             let index = name.parse::<u32>().ok().filter(|index| {
                                 *index != u32::MAX && index.to_string() == name.as_ref()
                             });
-                            if let Some(index) = index {
+                            let key_reg = self.temp(pos)?;
+                            let mut steps = [Instr::Ldar(key_reg), Instr::GetKeyed(object)];
+                            let read: &[Instr] = if let Some(index) = index {
                                 self.number(f64::from(index), pos)?;
-                                self.emit(Instr::GetKeyed(object));
+                                self.emit(Instr::Star(key_reg));
+                                &steps
                             } else {
                                 let slot = self.name_slot(name, pos)?;
                                 let ic = self.ic(pos)?;
-                                self.emit(Instr::GetNamed {
+                                steps[0] = Instr::GetNamed {
                                     obj: object,
                                     name: slot,
                                     ic,
-                                });
-                            }
+                                };
+                                &steps[..1]
+                            };
+                            self.pattern_element(target, read, pos, initialize)?;
+                            self.release(key_reg);
                         }
                         PropKey::Spread | PropKey::Private(_) => {
                             return Err(syntax("spread is not a pattern key", pos));
@@ -1094,12 +1100,11 @@ impl Compiler<'_> {
                                 self.emit(Instr::Ldar(key_reg));
                                 self.emit(Instr::ArrayAppend { array: excluded });
                             }
-                            self.emit(Instr::Ldar(key_reg));
-                            self.emit(Instr::GetKeyed(object));
+                            let steps = [Instr::Ldar(key_reg), Instr::GetKeyed(object)];
+                            self.pattern_element(target, &steps, pos, initialize)?;
                             self.release(key_reg);
                         }
                     }
-                    self.bind_pattern_mode(target, pos, initialize)?;
                 }
                 if let Some(rest) = rest {
                     self.emit(Instr::ObjectRest {
@@ -1138,13 +1143,13 @@ impl Compiler<'_> {
         Ok(())
     }
 
-    /// One element of an array pattern: `step` reads its value. A property reference target is
-    /// evaluated before the step (ECMA-262 13.15.5.5 AssignmentElement step 1), and stored to
-    /// after the step and the default.
+    /// One element of an array or object pattern: `steps` read its value into the accumulator.
+    /// A property reference target is evaluated before the read (ECMA-262 13.15.5.5
+    /// AssignmentElement step 1, 13.15.5.6 step 1), and stored to after it and the default.
     fn pattern_element(
         &mut self,
         element: &Pattern,
-        step: Instr,
+        steps: &[Instr],
         pos: Pos,
         initialize: bool,
     ) -> CResult<()> {
@@ -1153,12 +1158,12 @@ impl Compiler<'_> {
             Pattern::Default(inner, value) => match &**inner {
                 Pattern::Target(target) => (&**target, Some(value)),
                 _ => {
-                    self.emit(step);
+                    self.emit_steps(steps);
                     return self.bind_pattern_mode(element, pos, initialize);
                 }
             },
             _ => {
-                self.emit(step);
+                self.emit_steps(steps);
                 return self.bind_pattern_mode(element, pos, initialize);
             }
         };
@@ -1184,7 +1189,7 @@ impl Compiler<'_> {
             }
             _ => return Err(syntax("invalid assignment target", pos)),
         }
-        self.emit(step);
+        self.emit_steps(steps);
         if let Some(value) = default {
             self.pattern_default(element, value, pos)?;
         }
@@ -1203,6 +1208,12 @@ impl Compiler<'_> {
         }
         self.release(mark);
         Ok(())
+    }
+
+    fn emit_steps(&mut self, steps: &[Instr]) {
+        for &step in steps {
+            self.emit(step);
+        }
     }
 
     fn assign_to_target(&mut self, target: &Expr, pos: Pos) -> CResult<()> {
