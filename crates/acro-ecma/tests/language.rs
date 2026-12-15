@@ -7164,3 +7164,21 @@ fn accessors_are_never_generators_and_a_line_break_ends_a_get_field() {
         "get|set|function|function"
     );
 }
+
+#[test]
+fn destructuring_converts_keys_and_resolves_with_names_before_reading() {
+    assert_eq!(
+        text(
+            r#"var log = [];
+            var key = { toString() { log.push("key"); return "p"; } };
+            var source = { get p() { log.push("get"); } };
+            var target = { set q(v) { log.push("set"); } };
+            ({ [key]: (log.push("target"), target).q } = source);
+            var env = new Proxy({}, { has(t, name) { log.push("has:" + String(name)); return false; } });
+            var bound;
+            with (env) { var { [key]: bound = 1 } = source; }
+            log.join()"#
+        ),
+        "key,target,get,set,has:source,has:key,key,has:bound,get"
+    );
+}

@@ -1487,8 +1487,11 @@ impl Compiler<'_> {
                             return Err(syntax("spread is not a pattern key", pos));
                         }
                         PropKey::Computed(key) => {
+                            // The key is converted before the target is evaluated (ECMA-262
+                            // PropertyDestructuringAssignmentEvaluation).
                             let key_reg = self.temp(pos)?;
                             self.expr(key)?;
+                            self.emit(Instr::ToKey(object));
                             self.emit(Instr::Star(key_reg));
                             if rest.is_some() {
                                 self.emit(Instr::Ldar(key_reg));
@@ -1547,6 +1550,30 @@ impl Compiler<'_> {
         pos: Pos,
         initialize: bool,
     ) -> CResult<()> {
+        // Inside `with`, a name is resolved before the value is read (ECMA-262
+        // KeyedBindingInitialization and IteratorBindingInitialization step 1).
+        let named = match element {
+            Pattern::Name(name, name_pos) => Some((name, *name_pos, None)),
+            Pattern::Default(inner, value) => match &**inner {
+                Pattern::Name(name, name_pos) => Some((name, *name_pos, Some((&**inner, value)))),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some((name, name_pos, default)) = named
+            && !self.with_scopes_for(name).is_empty()
+        {
+            let object = self.resolve_reference(name, name_pos)?;
+            self.emit_steps(steps);
+            if let Some((inner, value)) = default {
+                self.pattern_default(inner, value, pos)?;
+            }
+            self.store_reference(name, name_pos, object)?;
+            if let Some(object) = object {
+                self.release(object);
+            }
+            return Ok(());
+        }
         let (target, default) = match element {
             Pattern::Target(target) => (&**target, None),
             Pattern::Default(inner, value) => match &**inner {
