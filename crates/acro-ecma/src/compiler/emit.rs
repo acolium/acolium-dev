@@ -950,23 +950,7 @@ impl Compiler<'_> {
             Pattern::Name(name, pos) => self.store_name(name, *pos, initialize),
             Pattern::Target(target) => self.assign_to_target(target, pos),
             Pattern::Default(target, value) => {
-                let kept = self.temp(pos)?;
-                self.emit(Instr::Star(kept));
-                self.emit(Instr::LdaUndefined);
-                self.emit(Instr::StrictEq(kept));
-                let keep = self.emit(Instr::JumpIfFalse(0));
-                // An anonymous function takes the name of the binding it initializes.
-                match &**target {
-                    Pattern::Name(name, _) => self.named_expr(value, name)?,
-                    _ => self.expr(value)?,
-                }
-                let done = self.emit(Instr::Jump(0));
-                let keep_pc = self.pc();
-                self.patch(keep, keep_pc);
-                self.emit(Instr::Ldar(kept));
-                let end = self.pc();
-                self.patch(done, end);
-                self.release(kept);
+                self.pattern_default(target, value, pos)?;
                 self.bind_pattern_mode(target, pos, initialize)
             }
             Pattern::Array(elements, rest) => {
@@ -979,6 +963,23 @@ impl Compiler<'_> {
                 self.emit(Instr::LdaFalse);
                 self.emit(Instr::Star(done));
                 let start = self.pc();
+                // A `return` from a `yield` inside the pattern closes the iterator, as leaving a
+                // `for`-`of` loop does. The context takes no labels: no jump targets it.
+                let open_envs = self.f().open_envs;
+                self.f().jumps.push(JumpContext {
+                    labels: Vec::new(),
+                    is_loop: false,
+                    is_switch: false,
+                    breaks: Vec::new(),
+                    continues: Vec::new(),
+                    iterator: Some(LoopIterator {
+                        iterator,
+                        closing: done,
+                        is_async: false,
+                        skip_when_closing: true,
+                    }),
+                    open_envs,
+                });
                 for element in elements {
                     self.emit(Instr::ArrayPatternStep { iterator, done });
                     if let Some(element) = element {
@@ -989,6 +990,7 @@ impl Compiler<'_> {
                     self.emit(Instr::ArrayPatternRest { iterator, done });
                     self.bind_pattern_mode(rest, pos, initialize)?;
                 }
+                self.f().jumps.pop();
                 let end = self.pc();
                 // Leaving the pattern with the iterator not done closes it.
                 self.emit(Instr::Ldar(done));
@@ -1093,6 +1095,28 @@ impl Compiler<'_> {
 
     /// Assigns the accumulator to a member or index expression, the last step of an assignment
     /// pattern. The object and key are evaluated once the value is known.
+    /// Replaces an undefined accumulator with `value`, evaluated for `target`: an anonymous
+    /// function takes the name of the binding it initializes.
+    fn pattern_default(&mut self, target: &Pattern, value: &Expr, pos: Pos) -> CResult<()> {
+        let kept = self.temp(pos)?;
+        self.emit(Instr::Star(kept));
+        self.emit(Instr::LdaUndefined);
+        self.emit(Instr::StrictEq(kept));
+        let keep = self.emit(Instr::JumpIfFalse(0));
+        match target {
+            Pattern::Name(name, _) => self.named_expr(value, name)?,
+            _ => self.expr(value)?,
+        }
+        let done = self.emit(Instr::Jump(0));
+        let keep_pc = self.pc();
+        self.patch(keep, keep_pc);
+        self.emit(Instr::Ldar(kept));
+        let end = self.pc();
+        self.patch(done, end);
+        self.release(kept);
+        Ok(())
+    }
+
     fn assign_to_target(&mut self, target: &Expr, pos: Pos) -> CResult<()> {
         let value = self.temp(pos)?;
         self.emit(Instr::Star(value));
@@ -1482,7 +1506,12 @@ impl Compiler<'_> {
                 iterator,
                 closing,
                 is_async,
+                skip_when_closing,
             } = *loop_iterator;
+            let done = skip_when_closing.then(|| {
+                self.emit(Instr::Ldar(closing));
+                self.emit(Instr::JumpIfTrue(0))
+            });
             self.emit(Instr::LdaTrue);
             self.emit(Instr::Star(closing));
             if is_async {
@@ -1493,6 +1522,10 @@ impl Compiler<'_> {
                 self.patch(skip, after);
             } else {
                 self.emit(Instr::IteratorClose { iterator });
+            }
+            if let Some(done) = done {
+                let after = self.pc();
+                self.patch(done, after);
             }
         }
     }
@@ -1624,6 +1657,7 @@ impl Compiler<'_> {
                 iterator: state,
                 closing,
                 is_async: node.is_await,
+                skip_when_closing: false,
             }),
             None => self.push_jump_context(true),
         }

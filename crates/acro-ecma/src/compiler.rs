@@ -796,6 +796,9 @@ struct LoopIterator {
     iterator: Reg,
     closing: Reg,
     is_async: bool,
+    /// An array destructuring pattern's iterator, whose flag is its `done` register: a jump
+    /// out of the pattern closes the iterator only when it is not done already.
+    skip_when_closing: bool,
 }
 
 struct JumpContext {
