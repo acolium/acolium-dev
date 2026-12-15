@@ -9207,15 +9207,24 @@ pub fn describe_thrown(vm: &mut Vm, value: Value) -> (String, String) {
         text
     };
     if value.as_object().is_some() {
-        let mut read = |atom| -> String {
-            vm.get_named_uncached(value, atom)
+        let read = |vm: &mut Vm, object: Value, atom| -> Option<String> {
+            vm.get_named_uncached(object, atom)
                 .ok()
                 .and_then(|text| text.as_string())
                 .and_then(|text| vm.heap.flat(text).ok().map(JsStr::to_rust_string))
-                .unwrap_or_default()
         };
-        let name = read(names::NAME);
-        let message = read(names::MESSAGE);
+        // An object without a string `name` (Test262's harness error, for one) is described
+        // by its constructor's name, as Test262 runners identify negative outcomes.
+        let name = match read(vm, value, names::NAME) {
+            Some(name) => name,
+            None => match vm.get_named_uncached(value, names::CONSTRUCTOR) {
+                Ok(constructor) if constructor.as_object().is_some() => {
+                    read(vm, constructor, names::NAME).unwrap_or_default()
+                }
+                _ => String::new(),
+            },
+        };
+        let message = read(vm, value, names::MESSAGE).unwrap_or_default();
         return (truncate(name), truncate(message));
     }
     let message = if let Some(number) = value.as_number() {

@@ -470,6 +470,11 @@ fn oracle_error(ctx: &rquickjs::Ctx<'_>, error: rquickjs::Error) -> String {
             .map(|object| {
                 let name = object
                     .get::<_, String>("name")
+                    .or_else(|_| {
+                        object
+                            .get::<_, rquickjs::Object>("constructor")
+                            .and_then(|constructor| constructor.get::<_, String>("name"))
+                    })
                     .unwrap_or_else(|_| "UnknownThrow".into());
                 let message = object.get::<_, String>("message").unwrap_or_default();
                 format!("{name}: {message}")

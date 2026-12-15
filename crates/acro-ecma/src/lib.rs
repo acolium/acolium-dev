@@ -1054,6 +1054,20 @@ mod allocation_regressions {
     }
 
     #[test]
+    fn thrown_objects_without_a_string_name_are_described_by_their_constructor() {
+        let mut runtime = Runtime::new(Limits::default()).expect("runtime");
+        let error = runtime
+            .eval("function Custom(m) { this.message = m; } throw new Custom('why');")
+            .expect_err("throws");
+        assert!(matches!(&error, EvalError::Thrown { name, message }
+            if name == "Custom" && message == "why"));
+        let error = runtime
+            .eval("throw { name: '', constructor: Custom };")
+            .expect_err("throws");
+        assert!(matches!(&error, EvalError::Thrown { name, .. } if name.is_empty()));
+    }
+
+    #[test]
     fn opt_in_evaluation_profile_preserves_completion_and_error_semantics() {
         let source = "function answer(x) { return x + 2; } answer(40);";
         let mut ordinary = Runtime::new(Limits::default()).expect("ordinary realm");
