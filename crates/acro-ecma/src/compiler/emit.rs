@@ -3705,6 +3705,18 @@ impl Compiler<'_> {
     /// Builds an array from items that may spread: the array stays in the returned register.
     fn spread_array(&mut self, items: &[&Expr]) -> CResult<Reg> {
         let array = self.temp(ORIGIN)?;
+        // A default derived constructor passes its rest array on as is: its `super(...args)`
+        // does not iterate, so a patched `Array.prototype[Symbol.iterator]` is not observed
+        // (ECMA-262 15.7.14 step 10.a).
+        if let [Expr::Spread(value)] = items {
+            if let Expr::Ident(name, pos) = &**value {
+                if &**name == super::FORWARDED_ARGUMENTS {
+                    self.load_name(name, *pos)?;
+                    self.emit(Instr::Star(array));
+                    return Ok(array);
+                }
+            }
+        }
         self.emit(Instr::CreateArray {
             start: array,
             count: 0,

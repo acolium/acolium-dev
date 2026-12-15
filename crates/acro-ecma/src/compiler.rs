@@ -37,6 +37,9 @@ const THIS: &str = "this";
 /// The hidden binding of a class's instance initializer, which the constructor runs on `this`.
 const INITIALIZER: &str = "%init";
 const ARGUMENTS: &str = "arguments";
+/// The rest parameter of a default derived constructor, whose `super(...)` call forwards it
+/// without iterating it. It is not an identifier, so no source name can clash.
+pub(crate) const FORWARDED_ARGUMENTS: &str = "%args";
 /// The implicit bindings of a non-arrow function: its method's home object, the running
 /// function, and `new.target`. Their names are not identifiers, so no source name can clash.
 const HOME: &str = "%home";

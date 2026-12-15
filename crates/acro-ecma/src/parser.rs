@@ -2787,8 +2787,9 @@ impl<'a> Parser<'a> {
         }
         if constructors == 0 {
             // A derived class without a constructor passes all of its arguments to the parent.
+            // The internal name lets the compiler forward them without array iteration.
             let (rest, body) = if derived {
-                let args: Name = Rc::from("args");
+                let args: Name = Rc::from(crate::compiler::FORWARDED_ARGUMENTS);
                 let forward = Expr::SuperCall(Box::new(SuperCall {
                     args: vec![Expr::Spread(Box::new(Expr::Ident(Rc::clone(&args), pos)))],
                     pos,
