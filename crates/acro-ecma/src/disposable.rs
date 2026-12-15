@@ -159,7 +159,7 @@ fn define_hidden(vm: &mut Vm, object: ObjRef, key: &str, value: Value) -> VmResu
 /// `suppressed`. Disposal makes these when a second error follows a first.
 fn suppressed_error(vm: &mut Vm, error: Value, suppressed: Value) -> VmResult<Value> {
     let proto = vm.realm.suppressed_error_proto;
-    let value = create_error(vm, proto, Value::UNDEFINED, Value::UNDEFINED)?;
+    let value = create_error_with_prototype(vm, proto, Value::UNDEFINED, Value::UNDEFINED)?;
     let object = value.as_object().ok_or(Exn::Internal("suppressed error"))?;
     define_hidden(vm, object, "error", error)?;
     define_hidden(vm, object, "suppressed", suppressed)?;

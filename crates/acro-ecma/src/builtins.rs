@@ -6091,7 +6091,7 @@ fn bound_name(vm: &mut Vm, target: Value) -> VmResult<Value> {
     vm.alloc_string_value(joined)
 }
 
-pub(crate) /// Error.prototype.stack uses the Error object's non-inheritable [[ErrorData]]
+/// Error.prototype.stack uses the Error object's non-inheritable [[ErrorData]]
 /// slot. A compact implementation-defined trace string keeps this getter
 /// side-effect free and avoids collecting or retaining live execution frames.
 fn error_stack_get(vm: &mut Vm, this: Value) -> VmResult<Value> {
@@ -6138,7 +6138,7 @@ fn error_stack_set(vm: &mut Vm, this: Value, value: Value) -> VmResult<Value> {
     Ok(Value::UNDEFINED)
 }
 
-fn create_error(
+pub(crate) fn create_error(
     vm: &mut Vm,
     proto: ObjRef,
     message: Value,
