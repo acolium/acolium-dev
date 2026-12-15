@@ -110,6 +110,9 @@ pub struct Parser<'a> {
     labels: Vec<Name>,
     /// The non-arrow function being parsed, which decides the `super` forms it may use.
     home: FnContext,
+    /// The error for the first `import(...)` call: dynamic import is not supported. It is
+    /// reported only once the whole script has parsed, so that any early error wins.
+    unsupported_import: Option<SourceError>,
 }
 
 /// The function context that decides which `super` forms and `new.target` are allowed. Arrow
@@ -333,6 +336,7 @@ impl<'a> Parser<'a> {
             switch_depth: 0,
             labels: Vec::new(),
             home: FnContext::TopLevel,
+            unsupported_import: None,
         };
         parser.fill(1);
         parser
@@ -363,8 +367,11 @@ impl<'a> Parser<'a> {
         if let Some(error) = self.lex_error.take() {
             return Err(error);
         }
-        match self.cover_errors.first() {
-            Some(error) => Err(error.clone()),
+        if let Some(error) = self.cover_errors.first() {
+            return Err(error.clone());
+        }
+        match self.unsupported_import.take() {
+            Some(error) => Err(error),
             None => Ok(body),
         }
     }
@@ -981,12 +988,12 @@ impl<'a> Parser<'a> {
             Tok::Keyword(Kw::Class) => self.class_declaration(),
             Tok::Keyword(Kw::Switch) => self.switch_statement(),
             Tok::Keyword(Kw::With) => self.with_statement(),
-            // A Script has no import or export declarations: only `import(`
-            // (dynamic import, not yet supported) may begin a statement.
-            Tok::Keyword(Kw::Import) if *self.peek_tok(1) == Tok::Punct(P::LParen) => {
-                Err(self.unsupported("modules"))
+            // A Script has no import or export declarations: only an `import(...)` call
+            // expression may begin a statement.
+            Tok::Keyword(Kw::Export) => {
+                Err(self.syntax("import and export declarations are only valid in modules"))
             }
-            Tok::Keyword(Kw::Import | Kw::Export) => {
+            Tok::Keyword(Kw::Import) if *self.peek_tok(1) != Tok::Punct(P::LParen) => {
                 Err(self.syntax("import and export declarations are only valid in modules"))
             }
             Tok::Ident(name) if *self.peek_tok(1) == Tok::Punct(P::Colon) => {
@@ -2332,6 +2339,8 @@ impl<'a> Parser<'a> {
                 };
                 Expr::New(Box::new(CallExpr { callee, args, pos }))
             }
+        } else if self.at_kw(Kw::Import) {
+            self.import_call()?
         } else {
             self.primary()?
         };
@@ -2420,6 +2429,37 @@ impl<'a> Parser<'a> {
         let name: Name = Rc::from(format!("#{}", self.property_name()?));
         self.note_private_reference(&name, hash)?;
         Ok(name)
+    }
+
+    /// `import(specifier)` or `import(specifier, options)`, an ImportCall (ECMA-262 13.3.10).
+    /// Its early errors are checked, but dynamic import is not supported: a script that has
+    /// no early error is reported unsupported. In a Script, `import.meta` is a SyntaxError.
+    fn import_call(&mut self) -> PResult<Expr> {
+        let pos = self.pos();
+        if *self.peek_tok(1) != Tok::Punct(P::LParen) {
+            return Err(self.syntax("'import' is only valid as a call in scripts"));
+        }
+        if self.unsupported_import.is_none() {
+            self.unsupported_import = Some(self.unsupported("modules"));
+        }
+        self.advance();
+        self.advance();
+        let mut args = Vec::new();
+        while !self.at_punct(P::RParen) && args.len() < 2 {
+            args.push(self.assignment(true)?);
+            if !self.eat_punct(P::Comma) {
+                break;
+            }
+        }
+        if args.is_empty() {
+            return Err(self.syntax("'import()' needs a specifier"));
+        }
+        self.expect_punct(P::RParen, "expected ')'")?;
+        Ok(Expr::Call(Box::new(CallExpr {
+            callee: Expr::Null,
+            args,
+            pos,
+        })))
     }
 
     /// Member expression without call suffixes, used for `new` callees.
@@ -2583,7 +2623,10 @@ impl<'a> Parser<'a> {
             Tok::Keyword(Kw::Function) => Ok(Expr::Function(self.function(true, false)?)),
             Tok::Keyword(Kw::Class) => self.class_expression(),
             Tok::Keyword(Kw::Super) => self.super_reference(),
-            Tok::Keyword(Kw::Import) => Err(self.unsupported("modules")),
+            // An ImportCall is not a MemberExpression, so `new import(x)` is a SyntaxError.
+            Tok::Keyword(Kw::Import) => {
+                Err(self.syntax("'import' is only valid as a call in scripts"))
+            }
             Tok::Punct(P::LParen) => {
                 let open = self.current().start;
                 self.advance();
