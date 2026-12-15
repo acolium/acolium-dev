@@ -397,6 +397,40 @@ impl<'a> Parser<'a> {
 
     /// Whether the current token is the contextual word `word` spelled without escapes. An
     /// escaped spelling is an ordinary identifier and never acts as the keyword.
+    /// Whether a sloppy-mode `let` at the current token starts a lexical declaration: a
+    /// binding identifier or pattern follows it. Otherwise `let` is an identifier.
+    fn let_starts_declaration(&mut self) -> bool {
+        if !self.at_kw(Kw::Let) {
+            return false;
+        }
+        if self.strict {
+            return true;
+        }
+        self.fill(1);
+        matches!(
+            self.peek_tok(1),
+            Tok::Ident(_)
+                | Tok::EscapedWord(_)
+                | Tok::Keyword(Kw::Yield | Kw::Let)
+                | Tok::Punct(P::LBracket | P::LBrace)
+        )
+    }
+
+    /// In a Statement position, sloppy `let` followed by a line break (and not by `[`) is an
+    /// identifier expression statement; ASI then ends it (ECMA-262 14.5, 14.7).
+    fn let_identifier_statement(&mut self) -> PResult<Option<Stmt>> {
+        if self.strict || !self.at_kw(Kw::Let) {
+            return Ok(None);
+        }
+        let next_is_bracket = matches!(self.peek_tok(1), Tok::Punct(P::LBracket));
+        if next_is_bracket || (self.let_starts_declaration() && !self.newline_before_peek(1)) {
+            return Ok(None);
+        }
+        let expr = self.expression(true)?;
+        self.consume_semicolon()?;
+        Ok(Some(Stmt::Expr(expr)))
+    }
+
     /// Whether a line terminator precedes the token `offset` places ahead. `async` must be
     /// followed on the same line to start an async method.
     fn newline_before_peek(&mut self, offset: usize) -> bool {
@@ -618,6 +652,10 @@ impl<'a> Parser<'a> {
                 self.advance();
                 Ok((Rc::from("yield"), pos))
             }
+            Tok::Keyword(Kw::Let) if !self.strict => {
+                self.advance();
+                Ok((Rc::from("let"), pos))
+            }
             Tok::EscapedWord(_) => match self.escaped_identifier() {
                 Some(name) => {
                     self.advance();
@@ -656,6 +694,9 @@ impl<'a> Parser<'a> {
     /// A Statement position (an `if` branch, loop body or label body) is not a statement
     /// list: lexical declarations there are early errors.
     fn single_statement(&mut self) -> PResult<Stmt> {
+        if let Some(statement) = self.let_identifier_statement()? {
+            return Ok(statement);
+        }
         if self.at_kw(Kw::Let) || self.at_kw(Kw::Const) {
             return Err(self.syntax("lexical declaration requires a block"));
         }
@@ -706,6 +747,9 @@ impl<'a> Parser<'a> {
         if self.at_kw(Kw::Function) && self.strict {
             return Err(self.syntax("in strict code a function declaration is not allowed here"));
         }
+        if let Some(statement) = self.let_identifier_statement()? {
+            return Ok(statement);
+        }
         if self.at_kw(Kw::Let) || self.at_kw(Kw::Const) {
             return Err(self.syntax("lexical declaration requires a block"));
         }
@@ -745,7 +789,9 @@ impl<'a> Parser<'a> {
                 Ok(Stmt::Empty)
             }
             Tok::Keyword(Kw::Var) => self.declaration_statement(DeclKind::Var),
-            Tok::Keyword(Kw::Let) => self.declaration_statement(DeclKind::Let),
+            Tok::Keyword(Kw::Let) if self.let_starts_declaration() => {
+                self.declaration_statement(DeclKind::Let)
+            }
             Tok::Keyword(Kw::Const) => self.declaration_statement(DeclKind::Const),
             Tok::Ident(name)
                 if &*name == "async"
@@ -1013,6 +1059,16 @@ impl<'a> Parser<'a> {
             } else {
                 Binding::Name(self.identifier()?.0)
             };
+            if kind != DeclKind::Var {
+                let mut names = Vec::new();
+                match &target {
+                    Binding::Name(name) => names.push((Rc::clone(name), pos)),
+                    Binding::Pattern(pattern) => pattern.bound_names(&mut names),
+                }
+                if names.iter().any(|(name, _)| &**name == "let") {
+                    return Err(self.syntax("'let' may not be bound by a lexical declaration"));
+                }
+            }
             let init = if self.eat_punct(P::Assign) {
                 Some(self.assignment(allow_in)?)
             } else {
@@ -1059,9 +1115,12 @@ impl<'a> Parser<'a> {
 
     fn for_loop(&mut self, is_await: bool) -> PResult<Stmt> {
         self.expect_punct(P::LParen, "expected '(' after for")?;
+        let let_declaration = self.let_starts_declaration();
         let init = match self.current().tok {
             Tok::Punct(P::Semicolon) => None,
-            Tok::Keyword(keyword @ (Kw::Var | Kw::Let | Kw::Const)) => {
+            Tok::Keyword(keyword @ (Kw::Var | Kw::Let | Kw::Const))
+                if keyword != Kw::Let || let_declaration =>
+            {
                 self.advance();
                 let kind = match keyword {
                     Kw::Var => DeclKind::Var,
@@ -2378,6 +2437,10 @@ impl<'a> Parser<'a> {
                 self.advance();
                 Ok(Expr::Ident(Rc::from("yield"), pos))
             }
+            Tok::Keyword(Kw::Let) if !self.strict => {
+                self.advance();
+                Ok(Expr::Ident(Rc::from("let"), pos))
+            }
             Tok::EscapedWord(_) if self.escaped_identifier().is_some() => {
                 let name = self
                     .escaped_identifier()
@@ -2476,6 +2539,7 @@ impl<'a> Parser<'a> {
             name,
             "implements"
                 | "interface"
+                | "let"
                 | "package"
                 | "private"
                 | "protected"
