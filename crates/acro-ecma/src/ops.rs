@@ -636,11 +636,11 @@ impl Vm {
             // A symbol equals only itself, and it is never converted to a number or string.
             if a.as_symbol().is_some() || b.as_symbol().is_some() {
                 if a.as_object().is_some() {
-                    a = self.coerce_primitive(a, false)?;
+                    a = self.convert_to_primitive(a, "default")?;
                     continue;
                 }
                 if b.as_object().is_some() {
-                    b = self.coerce_primitive(b, false)?;
+                    b = self.convert_to_primitive(b, "default")?;
                     continue;
                 }
                 return Ok(false);
@@ -667,11 +667,11 @@ impl Vm {
                 continue;
             }
             if a.as_object().is_some() {
-                a = self.coerce_primitive(a, false)?;
+                a = self.convert_to_primitive(a, "default")?;
                 continue;
             }
             if b.as_object().is_some() {
-                b = self.coerce_primitive(b, false)?;
+                b = self.convert_to_primitive(b, "default")?;
                 continue;
             }
             return Ok(false);
