@@ -2983,14 +2983,24 @@ impl Compiler<'_> {
                     }
                 };
                 self.emit(Instr::Star(key_reg));
+                // An anonymous function initializer takes the field's name (ECMA-262 15.7.10
+                // ClassFieldDefinitionEvaluation step 1.b, via NamedEvaluation).
                 match (key, value) {
-                    (FieldKey::Named(name), value) if !matches!(value, Expr::Hole) => {
-                        self.named_expr(value, name)?;
-                    }
                     (_, Expr::Hole) => {
                         self.emit(Instr::LdaUndefined);
                     }
-                    (_, value) => self.expr(value)?,
+                    (FieldKey::Named(name) | FieldKey::Private(name), value) => {
+                        self.named_expr(value, name)?;
+                    }
+                    (FieldKey::Computed(_), value) => {
+                        self.expr(value)?;
+                        if is_anonymous_function_definition(value) {
+                            self.emit(Instr::SetFunctionName {
+                                key: key_reg,
+                                prefix: 0,
+                            });
+                        }
+                    }
                 }
                 if private {
                     self.emit(Instr::DefinePrivate {
