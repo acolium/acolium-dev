@@ -1548,7 +1548,11 @@ impl Compiler<'_> {
                 self.f().pending_labels.push(Rc::clone(name));
                 if matches!(
                     &**body,
-                    Stmt::While(..) | Stmt::DoWhile(..) | Stmt::For(_) | Stmt::Labeled(..)
+                    Stmt::While(..)
+                        | Stmt::DoWhile(..)
+                        | Stmt::For(_)
+                        | Stmt::ForIn(_)
+                        | Stmt::Labeled(..)
                 ) {
                     self.stmt(body)
                 } else {

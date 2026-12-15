@@ -7109,3 +7109,16 @@ fn spread_calls_and_constructor_windows_keep_order_and_holes() {
         Ok(Completion::Number(10.0))
     );
 }
+
+#[test]
+fn labeled_for_in_and_for_of_loops_take_continue() {
+    assert_eq!(
+        text(
+            "var log = [];\
+             L: for (const x of [1, 2]) { log.push(x); continue L; }\
+             M: for (const k in { a: 1, b: 2 }) { log.push(k); continue M; }\
+             log.join()"
+        ),
+        "1,2,a,b"
+    );
+}
