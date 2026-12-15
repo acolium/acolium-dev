@@ -735,6 +735,7 @@ fn register(vm: &mut Vm, templates: Vec<bytecode::CodeTemplate>) -> Result<u32, 
                 needs_parent_env: template.needs_parent_env,
                 length: template.length,
                 name: template.name,
+                eval_scopes: template.eval_scopes.into(),
             },
             constants.into(),
             usize::from(template.ic_count),
@@ -857,36 +858,78 @@ fn declare_globals(
     Ok(())
 }
 
-/// `eval`: parses, compiles and runs `source` as eval code in the global scope. Strict code
-/// running a direct eval makes the eval code strict; the caller's own scope is not visible to
-/// it (direct eval is not supported beyond that).
-pub(crate) fn global_eval(vm: &mut Vm, source: &str, strict: bool) -> VmResult<Value> {
-    let body = parse_source(vm, source, strict)?;
-    let kind = if strict {
-        compiler::ScriptKind::StrictEval
-    } else {
-        compiler::ScriptKind::Eval
-    };
-    run_global_script(vm, body, kind)
+/// An indirect `eval`: parses, compiles and runs `source` as eval code in the global scope.
+/// A direct eval runs through [`direct_eval`] instead.
+pub(crate) fn global_eval(vm: &mut Vm, source: &str) -> VmResult<Value> {
+    let body = parse_source(vm, source)?;
+    run_global_script(vm, body, compiler::ScriptKind::Eval)
 }
 
 /// CreateDynamicFunction for the Function constructor. The source must be exactly one function
 /// expression, so a body cannot close the wrapper early and append statements.
 pub(crate) fn dynamic_function(vm: &mut Vm, source: &str) -> VmResult<Value> {
-    let body = parse_source(vm, source, false)?;
+    let body = parse_source(vm, source)?;
     if !matches!(body.as_slice(), [ast::Stmt::Expr(ast::Expr::Function(_))]) {
         return Err(vm.throw_error(ErrorKind::Syntax, "function body is not a single function"));
     }
     run_global_script(vm, body, compiler::ScriptKind::Script)
 }
 
-fn parse_source(vm: &mut Vm, source: &str, strict: bool) -> VmResult<Vec<ast::Stmt>> {
+/// PerformEval for a direct eval (ECMA-262 19.2.1.1): the code runs in the caller's
+/// environment `env`, with the bindings and context that `scope` recorded at the call.
+pub(crate) fn direct_eval(
+    vm: &mut Vm,
+    source: &str,
+    scope: &compiler::EvalScope,
+    env: u32,
+) -> VmResult<Value> {
+    if source.len() > vm.limits.source_bytes {
+        return Err(Exn::OutOfMemory);
+    }
+    let body = match parser::Parser::new(source).parse_eval(
+        scope.is_strict(),
+        scope.context(),
+        scope.private_names(),
+    ) {
+        Ok(body) => body,
+        Err(error) => return Err(vm.throw_error(ErrorKind::Syntax, error.message)),
+    };
+    let available = vm.heap.available_bytes();
+    let cancellation = vm.cancellation();
+    let mut templates = match compiler::compile_direct_eval(
+        &body,
+        &mut vm.heap.atoms,
+        available,
+        cancellation,
+        scope,
+        &vm.global_names,
+    ) {
+        Ok(templates) => templates,
+        Err(compiler::CompileError::Source(error)) => {
+            return Err(vm.throw_error(ErrorKind::Syntax, error.message));
+        }
+        Err(compiler::CompileError::OutOfMemory) => return Err(Exn::OutOfMemory),
+        Err(compiler::CompileError::Interrupted(reason)) => {
+            return Err(Exn::Interrupted(reason));
+        }
+    };
+    drop(body);
+    let declarations = take_globals(&mut templates);
+    let code = register(vm, templates).map_err(|fault| match fault {
+        heap::Fault::OutOfMemory | heap::Fault::StringTooLong => Exn::OutOfMemory,
+        heap::Fault::Internal(message) => Exn::Internal(message),
+    })?;
+    declare_globals(vm, &declarations, true)?;
+    vm.run_eval_code(code, env)
+}
+
+fn parse_source(vm: &mut Vm, source: &str) -> VmResult<Vec<ast::Stmt>> {
     // Dynamically generated source must obey the same cap as Runtime::eval. Without
     // this check, eval/Function could bypass the bound on transient compiler memory.
     if source.len() > vm.limits.source_bytes {
         return Err(Exn::OutOfMemory);
     }
-    match parser::Parser::new(source).parse_script_in(strict) {
+    match parser::Parser::new(source).parse_script() {
         Ok(body) => Ok(body),
         Err(error) => Err(vm.throw_error(ErrorKind::Syntax, error.message)),
     }

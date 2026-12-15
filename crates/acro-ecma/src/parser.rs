@@ -8,9 +8,9 @@ use std::rc::Rc;
 
 use crate::ast::{
     BinOp, Binding, CallExpr, ClassMember, ClassMemberKind, ClassNode, DeclKind, Declarator,
-    Dispose, Expr, FieldKey, ForInStmt, ForInTarget, ForInit, ForStmt, FunctionNode, LogicOp, Name,
-    Pattern, Pos, PrivateElementKind, PropKey, RegExpLiteral, Stmt, SuperCall, SwitchCase,
-    SwitchStmt, TaggedTemplate, TemplateLiteral, TryStmt, UnaryOp, computed_field_name,
+    Dispose, EvalContext, Expr, FieldKey, ForInStmt, ForInTarget, ForInit, ForStmt, FunctionNode,
+    LogicOp, Name, Pattern, Pos, PrivateElementKind, PropKey, RegExpLiteral, Stmt, SuperCall,
+    SwitchCase, SwitchStmt, TaggedTemplate, TemplateLiteral, TryStmt, UnaryOp, computed_field_name,
     private_element_name,
 };
 use crate::error::{SourceError, SourceErrorKind};
@@ -354,9 +354,39 @@ impl<'a> Parser<'a> {
 
     /// Parses a script, as strict code from the start when `strict`: the code of a direct eval
     /// whose caller is strict (ECMA-262 19.2.1.1 PerformEval step 10).
-    pub fn parse_script_in(mut self, strict: bool) -> PResult<Vec<Stmt>> {
+    pub fn parse_script_in(self, strict: bool) -> PResult<Vec<Stmt>> {
+        self.parse_eval(strict, EvalContext::default(), None)
+    }
+
+    /// Parses the code of a direct eval, which may use what `context` allows and, when
+    /// `private_names` is given, the private names of the class bodies around the call.
+    pub fn parse_eval(
+        mut self,
+        strict: bool,
+        context: EvalContext,
+        private_names: Option<Vec<Name>>,
+    ) -> PResult<Vec<Stmt>> {
         self.stack = StackGuard::here();
         self.strict = strict || self.starts_with_use_strict(0);
+        self.home = if context.super_call {
+            FnContext::DerivedConstructor
+        } else if context.super_property {
+            FnContext::Method
+        } else if context.new_target {
+            FnContext::Ordinary
+        } else {
+            FnContext::TopLevel
+        };
+        if context.no_arguments {
+            self.arguments_forbidden = Some(0);
+        }
+        let private = private_names.is_some();
+        if let Some(declared) = private_names {
+            self.private_scopes.push(PrivateScope {
+                declared,
+                referenced: Vec::new(),
+            });
+        }
         let mut body = Vec::new();
         let mut result = Ok(());
         while !self.at(&Tok::Eof) {
@@ -381,6 +411,9 @@ impl<'a> Parser<'a> {
         }
         if let Some(error) = self.cover_errors.first() {
             return Err(error.clone());
+        }
+        if private {
+            self.close_private_scope()?;
         }
         match self.unsupported_import.take() {
             Some(error) => Err(error),
@@ -2495,7 +2528,12 @@ impl<'a> Parser<'a> {
                 } else {
                     Vec::new()
                 };
-                Expr::New(Box::new(CallExpr { callee, args, pos }))
+                Expr::New(Box::new(CallExpr {
+                    callee,
+                    args,
+                    pos,
+                    eval: None,
+                }))
             }
         } else if self.at_kw(Kw::Import) {
             self.import_call()?
@@ -2524,10 +2562,12 @@ impl<'a> Parser<'a> {
                 Tok::Punct(P::LParen) => {
                     let pos = self.pos();
                     let args = self.arguments()?;
+                    let eval = self.eval_context(&expr);
                     expr = Expr::Call(Box::new(CallExpr {
                         callee: expr,
                         args,
                         pos,
+                        eval,
                     }));
                 }
                 Tok::Punct(P::QuestionDot) => {
@@ -2541,6 +2581,7 @@ impl<'a> Parser<'a> {
                                 callee: expr,
                                 args,
                                 pos,
+                                eval: None,
                             }))
                         }
                         Tok::Punct(P::LBracket) => {
@@ -2617,7 +2658,27 @@ impl<'a> Parser<'a> {
             callee: Expr::Null,
             args,
             pos,
+            eval: None,
         })))
+    }
+
+    /// The context of the eval code of a call of `callee`, when it is the identifier `eval`.
+    fn eval_context(&self, callee: &Expr) -> Option<EvalContext> {
+        if !matches!(callee, Expr::Ident(name, _) if &**name == "eval") {
+            return None;
+        }
+        let (new_target, super_property, super_call) = match self.home {
+            FnContext::TopLevel => (false, false, false),
+            FnContext::Ordinary => (true, false, false),
+            FnContext::ObjectMethod | FnContext::Method => (true, true, false),
+            FnContext::DerivedConstructor => (true, true, true),
+        };
+        Some(EvalContext {
+            new_target,
+            super_property,
+            super_call,
+            no_arguments: self.arguments_forbidden == Some(self.function_depth),
+        })
     }
 
     /// Member expression without call suffixes, used for `new` callees.
@@ -2631,7 +2692,12 @@ impl<'a> Parser<'a> {
             } else {
                 Vec::new()
             };
-            Expr::New(Box::new(CallExpr { callee, args, pos }))
+            Expr::New(Box::new(CallExpr {
+                callee,
+                args,
+                pos,
+                eval: None,
+            }))
         } else {
             self.primary()?
         };

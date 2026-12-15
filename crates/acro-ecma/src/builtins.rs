@@ -7278,13 +7278,12 @@ fn dispatch_native(
         Native::GlobalIsFinite => Ok(Value::bool(number_arg(vm, args, 0)?.is_finite())),
         Native::GlobalIsNaN => Ok(Value::bool(number_arg(vm, args, 0)?.is_nan())),
         Native::GlobalEval => {
-            let strict = std::mem::take(&mut vm.strict_direct_eval);
             let source = arg(args, 0);
             if source.as_string().is_none() {
                 return Ok(source);
             }
             let text = vm.coerce_js_string(source)?;
-            crate::global_eval(vm, &text.to_rust_string(), strict)
+            crate::global_eval(vm, &text.to_rust_string())
         }
         Native::GlobalParseInt => parse_int(vm, args),
         Native::GlobalParseFloat => parse_float(vm, args),

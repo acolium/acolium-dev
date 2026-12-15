@@ -286,6 +286,23 @@ pub struct CallExpr {
     pub callee: Expr,
     pub args: Vec<Expr>,
     pub pos: Pos,
+    /// For a call of the identifier `eval`, which may be a direct eval: what the eval code may
+    /// use where the call is.
+    pub eval: Option<EvalContext>,
+}
+
+/// What the code of a direct eval may use, decided by the code around the call (ECMA-262
+/// 19.2.1.1 PerformEval steps 6-7).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct EvalContext {
+    /// Inside a non-arrow function: `new.target`.
+    pub new_target: bool,
+    /// Inside a method: `super.name`.
+    pub super_property: bool,
+    /// Inside a derived class constructor: `super(...)`.
+    pub super_call: bool,
+    /// Inside a class field initializer, where `arguments` is an early error.
+    pub no_arguments: bool,
 }
 
 /// The arguments of `super(...)`, which the derived constructor passes to its parent.

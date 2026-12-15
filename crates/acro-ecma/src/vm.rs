@@ -330,8 +330,6 @@ pub struct Vm {
     pub(crate) pending_completion: Value,
     /// The global environment's declared names, which compilation resolves free names against.
     pub(crate) global_names: crate::compiler::GlobalNames,
-    /// Set only while `CallEval` calls %eval%, which takes it: the eval code is then strict.
-    pub(crate) strict_direct_eval: bool,
     /// Agent-level strong roots added by WeakRef construction/successful deref.
     /// They remain live through the associated Promise-microtask checkpoint.
     pub(crate) kept_alive: Vec<Value>,
@@ -618,7 +616,6 @@ impl Vm {
             exception: Value::UNDEFINED,
             pending_completion: Value::UNDEFINED,
             global_names: crate::compiler::GlobalNames::default(),
-            strict_direct_eval: false,
             kept_alive: Vec::new(),
             native_roots: Vec::new(),
             kept_lookup: HashSet::new(),
@@ -673,6 +670,7 @@ impl Vm {
                 needs_parent_env: false,
                 length: 0,
                 name: std::rc::Rc::from(Vec::new()),
+                eval_scopes: Box::new([]),
             }),
             live_codes_after_collection: 0,
             code_slots_claimed: 0,
@@ -2135,6 +2133,59 @@ impl Vm {
         self.run(depth)
     }
 
+    /// A direct eval of `source` from the `CallEval` at `at` in `code`, which runs in the
+    /// current environment. A source that is not a string is the result as it is. Kept out of
+    /// the interpreter loop, which it would otherwise enlarge.
+    #[inline(never)]
+    fn call_direct_eval(&mut self, code: &Code, at: u32, source: Value) -> VmResult<Value> {
+        if source.as_string().is_none() {
+            return Ok(source);
+        }
+        let text = self.coerce_js_string(source)?.to_rust_string();
+        let scope = code
+            .eval_scopes
+            .binary_search_by_key(&at, |(pc, _)| *pc)
+            .map(|index| std::rc::Rc::clone(&code.eval_scopes[index].1))
+            .map_err(|_| Exn::Internal("eval scope"))?;
+        let env = self.current_env();
+        self.gc_inhibit += 1;
+        let result = crate::direct_eval(self, &text, &scope, env);
+        self.gc_inhibit -= 1;
+        result
+    }
+
+    /// Declares `name` on the eval `var` object `object` as undefined, unless it has the name.
+    #[inline(never)]
+    fn declare_eval_var(&mut self, object: Value, name: Atom) -> VmResult<()> {
+        let target = object.as_object().ok_or(Exn::Internal("eval vars"))?;
+        let key = crate::ops::Key::Atom(name);
+        if crate::builtins::own_descriptor(self, target, key)?.is_none() {
+            let desc = crate::ops::PropertyDescriptor {
+                value: Some(Value::UNDEFINED),
+                writable: Some(true),
+                get: None,
+                set: None,
+                enumerable: Some(true),
+                configurable: Some(true),
+            };
+            self.define_property(target, key, desc)?;
+        }
+        Ok(())
+    }
+
+    /// Runs the code of a direct eval in the caller's environment `env`.
+    pub(crate) fn run_eval_code(&mut self, code_index: u32, env: u32) -> VmResult<Value> {
+        let window = self.stack.len();
+        self.stack.push(Value::UNDEFINED);
+        let frame = Self::new_frame(code_index, window, env, Value::UNDEFINED, true);
+        if let Err(error) = self.push_frame(frame, 0) {
+            self.stack.truncate(window);
+            return Err(error);
+        }
+        let depth = self.frames.len() - 1;
+        self.run(depth)
+    }
+
     /// Pops frames above `depth` after an uncaught failure.
     fn abandon(&mut self, depth: usize) {
         if let Some(frame) = self.frames.get(depth) {
@@ -3037,14 +3088,19 @@ impl Vm {
                             .map_err(|_| Exn::Internal("bad register"));
                         argv.push(tri!(self.reg(base, tri!(reg))));
                     }
-                    self.strict_direct_eval = crate::builtins::is_native_value(
+                    let direct = crate::builtins::is_native_value(
                         self,
                         function,
                         crate::builtins::Native::GlobalEval,
                     );
-                    let result = self.call_value(function, Value::UNDEFINED, &argv);
-                    self.strict_direct_eval = false;
-                    acc = tri!(result);
+                    let source = argv.first().copied().unwrap_or(Value::UNDEFINED);
+                    if !direct {
+                        // Another function is called as usual, with the receiver in the window.
+                        let this = tri!(self.reg(base, args));
+                        acc = tri!(self.call_value(function, this, &argv));
+                    } else {
+                        acc = tri!(self.call_direct_eval(&code, (pc - 1) as u32, source));
+                    }
                 }
                 Instr::Call { callee, args, argc }
                 | Instr::CallUndefined { callee, args, argc }
@@ -3851,6 +3907,27 @@ impl Vm {
                 Instr::ToObject => {
                     save_pc!();
                     acc = tri!(crate::builtins::to_object_value(self, acc));
+                }
+                Instr::CreateVarObject => {
+                    save_pc!();
+                    self.safepoint(&mut acc);
+                    let object = tri!(
+                        self.heap
+                            .alloc_object(Value::NULL, Kind::Ordinary)
+                            .map_err(Exn::from)
+                    );
+                    acc = Value::object(object);
+                }
+                Instr::DeclareEvalVar { object, name } => {
+                    save_pc!();
+                    let target = tri!(self.reg(base, object));
+                    let atom = tri!(
+                        code.names
+                            .get(usize::from(name))
+                            .copied()
+                            .ok_or(Exn::Internal("bad name"))
+                    );
+                    tri!(self.declare_eval_var(target, atom));
                 }
                 Instr::WithHas { object, name } => {
                     save_pc!();

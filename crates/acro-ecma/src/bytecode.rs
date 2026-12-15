@@ -211,6 +211,15 @@ pub enum Instr {
     /// Backward jump; the interpreter's budget, interrupt and collection safepoint.
     Loop(u32),
     CreateObject,
+    /// Puts a new object without a prototype in the accumulator: the object that holds the
+    /// `var`s which direct evals add to a function's variable environment.
+    CreateVarObject,
+    /// Declares the name at `name` on the eval `var` object in the register, as undefined,
+    /// unless it has the name already (ECMA-262 19.2.1.3 step 18.b).
+    DeclareEvalVar {
+        object: Reg,
+        name: u16,
+    },
     CreateArray {
         start: Reg,
         count: u16,
@@ -620,6 +629,8 @@ pub struct Code {
     pub length: u16,
     /// The function's `name`, which is empty for an anonymous function.
     pub name: std::rc::Rc<[u16]>,
+    /// The scope of each direct eval call, by the pc of its `CallEval`, sorted by pc.
+    pub eval_scopes: Box<[(u32, std::rc::Rc<crate::compiler::EvalScope>)]>,
 }
 
 /// Compiler output before constants are materialised in the heap.
@@ -657,6 +668,8 @@ pub struct CodeTemplate {
     /// The script's top-level lexical names, in the order of the script-scope slots the
     /// compiler gave them, each with whether it is `const`.
     pub script_lexicals: Vec<(Atom, bool)>,
+    /// The scope of each direct eval call, by the pc of its `CallEval`.
+    pub eval_scopes: Vec<(u32, std::rc::Rc<crate::compiler::EvalScope>)>,
 }
 
 #[cfg(test)]

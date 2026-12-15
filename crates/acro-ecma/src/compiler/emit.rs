@@ -64,8 +64,9 @@ impl Compiler<'_> {
         kind: super::ScriptKind,
     ) -> CResult<CodeTemplate> {
         let captured = captured_names(&mut self.free_cache, body, &[]);
-        let strict = super::has_use_strict(body) || kind == super::ScriptKind::StrictEval;
-        let state = Self::new_fn(captured, 0, 0, strict);
+        let strict = super::has_use_strict(body);
+        let mut state = Self::new_fn(captured, 0, 0, strict);
+        state.captures_all = super::body_may_call_eval(&mut self.free_cache, body);
         self.fns.push(state);
         // Strict eval code declares its `var`s and functions in an environment of its own.
         let local = strict && kind != super::ScriptKind::Script;
@@ -147,6 +148,9 @@ impl Compiler<'_> {
             }
         }
         self.open_scope(decls, ORIGIN)?;
+        if local {
+            self.f().var_scope = Some((self.fns.len() - 1, 0));
+        }
         let completion = self.temp(ORIGIN)?;
         self.f().completion = Some(completion);
         self.emit(Instr::LdaUndefined);
@@ -160,6 +164,156 @@ impl Compiler<'_> {
         let mut template = self.finish_fn(0, false, false, false);
         template.global_functions = global_functions;
         template.script_lexicals = script_lexicals;
+        Ok(template)
+    }
+
+    /// Compiles the code of a direct eval. The caller's bindings become the scopes of one
+    /// function around it, and its closure starts in the caller's environment (ECMA-262
+    /// 19.2.1.1 PerformEval, 19.2.1.3 EvalDeclarationInstantiation).
+    pub(super) fn direct_eval_code(
+        &mut self,
+        body: &[Stmt],
+        scope: &super::EvalScope,
+    ) -> CResult<CodeTemplate> {
+        let mut outer = Self::new_fn(super::NameSet::default(), 0, 0, scope.strict);
+        for bindings in &scope.scopes {
+            let mut outer_scope = super::Scope::new(0);
+            for binding in bindings {
+                outer_scope.push(super::Binding {
+                    name: Rc::clone(&binding.name),
+                    loc: binding.loc,
+                    kind: binding.kind,
+                    decl_offset: u32::MAX,
+                });
+            }
+            outer.scopes.push(outer_scope);
+        }
+        self.fns.push(outer);
+        for (name, at) in &scope.with_scopes {
+            self.with_scopes.push(WithScope {
+                name: Rc::clone(name),
+                fn_index: 0,
+                scope_index: *at,
+            });
+        }
+        self.with_count = scope.hidden_names;
+        let strict = scope.strict || super::has_use_strict(body);
+        let captured = captured_names(&mut self.free_cache, body, &[]);
+        let mut state = Self::new_fn(captured, scope.level, 0, strict);
+        state.captures_all = super::body_may_call_eval(&mut self.free_cache, body);
+        state.needs_parent_env = true;
+        self.fns.push(state);
+        // Function names come first, as in a script.
+        let mut vars = Vec::new();
+        for stmt in body {
+            if let Stmt::Function(function) = stmt {
+                if let Some(name) = &function.name {
+                    vars.push((Rc::clone(name), function.pos));
+                }
+            }
+        }
+        let function_names = vars.len();
+        collect_var_names(body, &mut vars);
+        let mut seen = super::NameSet::default();
+        let mut decls = Vec::new();
+        let mut eval_vars = Vec::new();
+        let mut global_functions = 0;
+        for (index, (name, pos)) in vars.into_iter().enumerate() {
+            self.poll(pos)?;
+            if !seen.insert(Rc::clone(&name)) {
+                continue;
+            }
+            // Eval code in a function's parameters may not redeclare a parameter, nor, in a
+            // non-arrow function, `arguments` (ECMA-262 19.2.1.3 step 3).
+            if let (Some(arrow), false) = (scope.in_parameters, strict) {
+                let parameter = scope.var_scope.is_some_and(|at| {
+                    scope.scopes[at].iter().any(|binding| {
+                        binding.name == name
+                            && matches!(binding.kind, BindingKind::Var | BindingKind::Param)
+                    })
+                });
+                if parameter || (!arrow && &*name == "arguments") {
+                    return Err(Self::redeclaration(pos));
+                }
+            }
+            if strict {
+                // Strict eval code has a variable environment of its own.
+                decls.push(Decl::new(name, BindingKind::Var, pos, Source::Fresh));
+                continue;
+            }
+            // A `var` may not hoist past a lexical declaration of its name (step 3).
+            let from = scope.var_scope.unwrap_or(0);
+            let conflict = scope.scopes[from..].iter().flatten().any(|binding| {
+                binding.name == name
+                    && matches!(binding.kind, BindingKind::Let | BindingKind::Const)
+            });
+            if conflict {
+                return Err(Self::redeclaration(pos));
+            }
+            match scope.var_scope {
+                None => {
+                    let atom = self.intern(&name, pos)?;
+                    if self.global_names.lexicals.contains_key(&atom) {
+                        return Err(Self::redeclaration(pos));
+                    }
+                    self.f().globals.push(atom);
+                    if index < function_names {
+                        global_functions += 1;
+                    }
+                    decls.push(Decl::new(name, BindingKind::Var, pos, Source::Global));
+                }
+                Some(var_scope) => {
+                    // A name the variable environment declares already keeps its binding.
+                    let declared = scope.scopes[var_scope].iter().any(|binding| {
+                        binding.name == name
+                            && matches!(binding.kind, BindingKind::Var | BindingKind::Param)
+                    });
+                    if !declared {
+                        eval_vars.push((name, pos));
+                    }
+                }
+            }
+        }
+        Self::lexical_decls(body, &mut decls, false);
+        self.open_scope(decls, ORIGIN)?;
+        let fn_index = self.fns.len() - 1;
+        if strict {
+            self.f().var_scope = Some((fn_index, 0));
+        } else {
+            self.f().var_scope = scope.var_scope.map(|at| (0, at));
+            self.f().eval_vars = scope.eval_vars.clone();
+        }
+        if !eval_vars.is_empty() {
+            let Some(holder) = scope.eval_vars.clone() else {
+                return Err(SourceError {
+                    kind: SourceErrorKind::Unsupported,
+                    message: "eval code cannot declare a var here",
+                    line: 1,
+                    column: 1,
+                });
+            };
+            let object = self.temp(ORIGIN)?;
+            self.load_binding_raw(&holder, ORIGIN)?;
+            self.emit(Instr::Star(object));
+            for (name, pos) in &eval_vars {
+                let slot = self.name_slot(name, *pos)?;
+                self.emit(Instr::DeclareEvalVar { object, name: slot });
+            }
+            self.release(object);
+        }
+        let completion = self.temp(ORIGIN)?;
+        self.f().completion = Some(completion);
+        self.emit(Instr::LdaUndefined);
+        self.emit(Instr::Star(completion));
+        self.hoist_functions(body)?;
+        for stmt in body {
+            self.stmt(stmt)?;
+        }
+        self.emit(Instr::Ldar(completion));
+        self.emit(Instr::Return);
+        let mut template = self.finish_fn(0, false, false, false);
+        template.global_functions = global_functions;
+        self.fns.pop();
         Ok(template)
     }
 
@@ -641,7 +795,8 @@ impl Compiler<'_> {
         if mapped {
             captured.extend(function.params.iter().map(|(name, _)| Rc::clone(name)));
         }
-        let state = Self::new_fn(captured, base_level, params, is_strict);
+        let mut state = Self::new_fn(captured, base_level, params, is_strict);
+        state.captures_all = super::may_call_eval(&mut self.free_cache, function);
         self.fns.push(state);
         self.f().derived = derived;
         if derived {
@@ -796,9 +951,25 @@ impl Compiler<'_> {
             decls.append(&mut body_decls);
         }
         self.open_scope(decls, function.pos)?;
+        // A sloppy direct eval in the function adds its `var`s to this scope, or to the body's
+        // when that is separate.
+        let fn_index = self.fns.len() - 1;
+        let var_scope = (fn_index, self.f().scopes.len() - 1);
+        self.f().var_scope = Some(var_scope);
+        if self.f().captures_all {
+            // The eval code may name a binding of any enclosing function.
+            self.f().needs_parent_env = true;
+        }
         if let (true, Some(arguments)) = (mapped, self.f().arguments_reg) {
             self.map_arguments(function, arguments)?;
         }
+        let eval_vars = self.f().captures_all
+            && !is_strict
+            && super::calls_eval_directly(&mut self.free_cache, function);
+        if eval_vars {
+            self.open_eval_vars(var_scope, function.pos)?;
+        }
+        self.f().in_parameters = Some(function.is_arrow);
         // An async function's parameters are initialized inside its body's evaluation: an
         // error from a default rejects the returned promise (ECMA-262 15.8.4, 27.7.5.1).
         if function.is_async && !function.is_generator {
@@ -831,7 +1002,7 @@ impl Compiler<'_> {
                 self.store_name(name, *pos, true)?;
             }
             // Every parameter is bound: later reads need no dead-zone check.
-            if let Some(scope) = self.f().scopes.last_mut() {
+            if let Some(scope) = self.f().scopes.get_mut(var_scope.1) {
                 for binding in &mut scope.bindings {
                     if binding.kind == BindingKind::Param {
                         binding.kind = BindingKind::Var;
@@ -847,7 +1018,7 @@ impl Compiler<'_> {
                 .map(|(name, _)| {
                     self.f()
                         .scopes
-                        .last()
+                        .get(var_scope.1)
                         .and_then(|scope| scope.find(name))
                         .map(|binding| binding.loc)
                 })
@@ -870,6 +1041,10 @@ impl Compiler<'_> {
                 self.store_name(name, *pos, true)?;
             }
         }
+        if separate_body_scope {
+            self.f().var_scope = Some((fn_index, self.f().scopes.len() - 1));
+        }
+        self.f().in_parameters = None;
         self.hoist_functions(&function.body)?;
         if function.is_generator {
             // The parameter patterns bind during the call, before the generator object exists, so
@@ -894,6 +1069,9 @@ impl Compiler<'_> {
         }
         self.emit(Instr::LdaUndefined);
         self.emit_return()?;
+        if eval_vars {
+            self.with_scopes.pop();
+        }
         if let Some((value, this)) = self.f().derived_return {
             // [[Construct]] checks a derived constructor's result after its body has completed,
             // so the errors it throws are not caught by the body's own handlers (ECMA-262
@@ -923,6 +1101,77 @@ impl Compiler<'_> {
             *slot = Some(template);
         }
         Ok(index)
+    }
+
+    /// Creates the object that holds the `var`s which direct evals add to the variable
+    /// environment at `var_scope`. Its hidden binding has a scope of its own, and names are
+    /// looked up on it as on a `with` object, after the bindings declared in the variable
+    /// environment or inside it (ECMA-262 19.2.1.3 step 16).
+    fn open_eval_vars(&mut self, var_scope: (usize, usize), pos: Pos) -> CResult<()> {
+        let name: Name = Rc::from(format!("%evalvars{}", self.with_count));
+        self.with_count += 1;
+        let reg = self.temp(pos)?;
+        self.emit(Instr::CreateVarObject);
+        self.emit(Instr::Star(reg));
+        self.f().captured.insert(Rc::clone(&name));
+        let decl = Decl::new(Rc::clone(&name), BindingKind::Var, pos, Source::Reg(reg));
+        self.open_scope(vec![decl], pos)?;
+        self.f().eval_vars = Some(Rc::clone(&name));
+        self.with_scopes.push(WithScope {
+            name,
+            fn_index: var_scope.0,
+            scope_index: var_scope.1,
+        });
+        Ok(())
+    }
+
+    /// Records what the code of the direct eval call about to be emitted sees.
+    fn eval_scope(&mut self, context: crate::ast::EvalContext) -> Rc<super::EvalScope> {
+        let mut index = FastMap::default();
+        let mut scopes = Vec::new();
+        for (fn_index, state) in self.fns.iter().enumerate() {
+            for (scope_index, scope) in state.scopes.iter().enumerate() {
+                index.insert((fn_index, scope_index), scopes.len());
+                scopes.push(
+                    scope
+                        .bindings
+                        .iter()
+                        // A binding the eval code cannot reach is left out; with every binding
+                        // of a function that may call eval captured, there are none.
+                        .filter(|binding| !matches!(binding.loc, Loc::Reg(_) | Loc::Callee))
+                        .map(|binding| super::EvalBinding {
+                            name: Rc::clone(&binding.name),
+                            loc: binding.loc,
+                            kind: binding.kind,
+                        })
+                        .collect(),
+                );
+            }
+        }
+        let with_scopes = self
+            .with_scopes
+            .iter()
+            .filter_map(|scope| {
+                index
+                    .get(&(scope.fn_index, scope.scope_index))
+                    .map(|&at| (Rc::clone(&scope.name), at))
+            })
+            .collect();
+        let state = self.fns.last().expect("compiler function state");
+        let var_scope = state
+            .var_scope
+            .and_then(|location| index.get(&location).copied());
+        Rc::new(super::EvalScope {
+            in_parameters: state.in_parameters,
+            strict: state.is_strict,
+            level: self.current_level(),
+            scopes,
+            with_scopes,
+            var_scope,
+            eval_vars: state.eval_vars.clone(),
+            hidden_names: self.with_count,
+            context,
+        })
     }
 
     fn block(&mut self, stmts: &[Stmt], pos: Pos) -> CResult<()> {
@@ -3316,7 +3565,10 @@ impl Compiler<'_> {
             }
             Expr::Call(call) => {
                 let args: Vec<&Expr> = call.args.iter().collect();
-                self.call(&call.callee, &args, call.pos, false)?;
+                self.pending_eval = call.eval;
+                let result = self.call(&call.callee, &args, call.pos, false);
+                self.pending_eval = None;
+                result?;
             }
             Expr::OptCall(call) => {
                 let args: Vec<&Expr> = call.args.iter().collect();
@@ -4028,6 +4280,8 @@ impl Compiler<'_> {
         construct: bool,
         optional: bool,
     ) -> CResult<()> {
+        // Taken before the callee and arguments, which may hold calls of their own.
+        let eval_context = self.pending_eval.take().filter(|_| !construct && !optional);
         let argc = u16::try_from(args.len()).map_err(|_| too_large(pos))?;
         let callee_temp = self.temp(pos)?;
         let mut callee_reg = callee_temp;
@@ -4220,13 +4474,18 @@ impl Compiler<'_> {
             self.expr(arg)?;
             self.emit(Instr::Star(window + 1 + index as u16));
         }
-        // `eval(...)` in strict code is a direct eval when it calls %eval%, which makes the
-        // eval code strict (ECMA-262 13.3.6.1 step 6.a).
-        let direct_eval = !construct
-            && !receiver
-            && !optional
-            && self.f().is_strict
-            && matches!(callee, Expr::Ident(name, _) if &**name == "eval");
+        // `eval(...)` is a direct eval when it calls %eval% (ECMA-262 13.3.6.1 step 6). Its
+        // code runs in the scope of the call.
+        if let Some(context) = eval_context {
+            if !receiver {
+                self.emit(Instr::LdaUndefined);
+                self.emit(Instr::Star(window));
+            }
+            let scope = self.eval_scope(context);
+            let pc = self.pc();
+            self.f().eval_scopes.push((pc, scope));
+        }
+        let direct_eval = eval_context.is_some();
         self.emit(if construct {
             Instr::New {
                 callee: callee_reg,

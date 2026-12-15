@@ -45,6 +45,7 @@ pub(crate) const FORWARDED_ARGUMENTS: &str = "%args";
 const HOME: &str = "%home";
 const FUNCTION: &str = "%function";
 const NEW_TARGET: &str = "%new.target";
+const EVAL: &str = "eval";
 
 fn too_large(pos: Pos) -> SourceError {
     SourceError {
@@ -160,6 +161,8 @@ struct FreeNames<'c> {
     cache: &'c mut FastMap<usize, Rc<NameSet>>,
     scopes: Vec<BoundScope>,
     free: NameSet,
+    /// Leaves out the names that nested functions reference.
+    skip_nested: bool,
 }
 
 impl FreeNames<'_> {
@@ -174,6 +177,9 @@ impl FreeNames<'_> {
     }
 
     fn function(&mut self, function: &FunctionNode) {
+        if self.skip_nested {
+            return;
+        }
         let inner = free_names(self.cache, function);
         for name in inner.iter() {
             self.reference(name);
@@ -461,6 +467,7 @@ fn needs_arguments_object(
         cache: &mut *cache,
         scopes: vec![BoundScope::new(scope)],
         free: NameSet::default(),
+        skip_nested: false,
     };
     for stmt in &function.body {
         analyzer.stmt(stmt);
@@ -471,7 +478,11 @@ fn needs_arguments_object(
     for default in function.defaults.iter().flatten() {
         analyzer.expr(default);
     }
-    analyzer.free.iter().any(|name| &**name == ARGUMENTS)
+    // A direct eval may name the arguments object.
+    analyzer
+        .free
+        .iter()
+        .any(|name| &**name == ARGUMENTS || &**name == EVAL)
 }
 
 /// Which hidden bindings a non-arrow function references, directly or from
@@ -496,6 +507,7 @@ fn needs_implicit_bindings(
         cache: &mut *cache,
         scopes: vec![BoundScope::new(scope)],
         free: NameSet::default(),
+        skip_nested: false,
     };
     for stmt in &function.body {
         analyzer.stmt(stmt);
@@ -503,10 +515,12 @@ fn needs_implicit_bindings(
     for default in function.defaults.iter().flatten() {
         analyzer.expr(default);
     }
+    // A direct eval may use `super`, the running function and `new.target`.
+    let eval = analyzer.free.contains(EVAL);
     (
-        analyzer.free.contains(HOME),
-        analyzer.free.contains(FUNCTION),
-        analyzer.free.contains(NEW_TARGET),
+        eval || analyzer.free.contains(HOME),
+        eval || analyzer.free.contains(FUNCTION),
+        eval || analyzer.free.contains(NEW_TARGET),
     )
 }
 
@@ -520,6 +534,7 @@ fn free_names(cache: &mut FastMap<usize, Rc<NameSet>>, function: &FunctionNode) 
         cache: &mut *cache,
         scopes: vec![BoundScope::new(function_scope_names(function))],
         free: NameSet::default(),
+        skip_nested: false,
     };
     for stmt in &function.body {
         analyzer.stmt(stmt);
@@ -530,6 +545,46 @@ fn free_names(cache: &mut FastMap<usize, Rc<NameSet>>, function: &FunctionNode) 
     let set = Rc::new(analyzer.free);
     cache.insert(key, Rc::clone(&set));
     set
+}
+
+/// Whether `function` may make a direct eval call: it, or a function nested in it, references
+/// `eval` freely. The eval code can then name any binding in scope, so every binding of the
+/// function lives in its environment.
+fn may_call_eval(cache: &mut FastMap<usize, Rc<NameSet>>, function: &FunctionNode) -> bool {
+    free_names(cache, function).contains(EVAL)
+}
+
+/// Whether the body or parameters of `function` itself, outside nested functions, reference
+/// `eval` freely: a direct eval there declares its `var`s in the function's variable
+/// environment.
+fn calls_eval_directly(cache: &mut FastMap<usize, Rc<NameSet>>, function: &FunctionNode) -> bool {
+    let mut analyzer = FreeNames {
+        cache,
+        scopes: vec![BoundScope::new(function_scope_names(function))],
+        free: NameSet::default(),
+        skip_nested: true,
+    };
+    for stmt in &function.body {
+        analyzer.stmt(stmt);
+    }
+    for default in function.defaults.iter().flatten() {
+        analyzer.expr(default);
+    }
+    analyzer.free.contains(EVAL)
+}
+
+/// Whether a script body references `eval` freely, directly or from a nested function.
+fn body_may_call_eval(cache: &mut FastMap<usize, Rc<NameSet>>, body: &[Stmt]) -> bool {
+    let mut analyzer = FreeNames {
+        cache,
+        scopes: vec![BoundScope::new(Vec::new())],
+        free: NameSet::default(),
+        skip_nested: false,
+    };
+    for stmt in body {
+        analyzer.stmt(stmt);
+    }
+    analyzer.free.contains(EVAL)
 }
 
 /// Names that nested functions of `body` reference freely.
@@ -875,6 +930,8 @@ struct FnState {
     max_reg: Reg,
     scopes: Vec<Scope>,
     captured: NameSet,
+    /// Every binding is captured, because a direct eval in the function may name any of them.
+    captures_all: bool,
     base_level: u32,
     open_envs: u32,
     jumps: Vec<JumpContext>,
@@ -887,6 +944,74 @@ struct FnState {
     /// The registers holding the `using` records of the scopes around the code being compiled,
     /// innermost last.
     using_scopes: Vec<Reg>,
+    /// The function and scope index of the variable environment that a sloppy direct eval here
+    /// declares its `var`s in, or `None` for the global environment.
+    var_scope: Option<(usize, usize)>,
+    /// The hidden binding of the object that holds the `var`s which direct evals add to that
+    /// variable environment, when it has one.
+    eval_vars: Option<Name>,
+    /// The scope of each direct eval call, by the pc of its `CallEval`.
+    eval_scopes: Vec<(u32, Rc<EvalScope>)>,
+    /// The parameters are being compiled: `Some(true)` for an arrow function's.
+    in_parameters: Option<bool>,
+}
+
+/// What the code of a direct eval sees: the bindings in scope at the call, recorded when the
+/// caller is compiled and used when the eval code is (ECMA-262 19.2.1.1 PerformEval).
+pub(crate) struct EvalScope {
+    /// The call is in a function's parameters: `Some(true)` in an arrow function's.
+    in_parameters: Option<bool>,
+    strict: bool,
+    /// The environment level at the call: the eval code's closure starts there.
+    level: u32,
+    /// The bindings in scope, outermost scope first.
+    scopes: Vec<Vec<EvalBinding>>,
+    /// The hidden bindings of the `with` objects in scope, each with the index of the scope a
+    /// name must be declared inside to shadow the object.
+    with_scopes: Vec<(Name, usize)>,
+    /// The scope of the variable environment, or `None` for the global one.
+    var_scope: Option<usize>,
+    eval_vars: Option<Name>,
+    /// How many hidden `with` names were given out before the call, so new ones stay distinct.
+    hidden_names: u32,
+    context: crate::ast::EvalContext,
+}
+
+struct EvalBinding {
+    name: Name,
+    loc: Loc,
+    kind: BindingKind,
+}
+
+impl EvalScope {
+    pub(crate) fn is_strict(&self) -> bool {
+        self.strict
+    }
+
+    pub(crate) fn context(&self) -> crate::ast::EvalContext {
+        self.context
+    }
+
+    /// The private names of the class bodies around the call, which the eval code may use.
+    pub(crate) fn private_names(&self) -> Option<Vec<Name>> {
+        let mut names: Vec<Name> = Vec::new();
+        for binding in self.scopes.iter().flatten() {
+            let name = &*binding.name;
+            let private = ["%get", "%set", "%"]
+                .iter()
+                .find_map(|prefix| {
+                    name.strip_prefix(prefix)
+                        .filter(|rest| rest.starts_with('#'))
+                })
+                .or_else(|| name.starts_with('#').then_some(name));
+            if let Some(private) = private {
+                if !names.iter().any(|known| &**known == private) {
+                    names.push(Rc::from(private));
+                }
+            }
+        }
+        (!names.is_empty()).then_some(names)
+    }
 }
 
 /// A `try` statement with a `finally` block, which every exit from its protected region passes
@@ -967,6 +1092,8 @@ pub struct Compiler<'a> {
     chain_exits: Vec<Vec<usize>>,
     /// The number of `with` statements compiled so far, which names their hidden bindings.
     with_count: u32,
+    /// The context of the eval code of the `eval(...)` call being compiled.
+    pending_eval: Option<crate::ast::EvalContext>,
     free_cache: FastMap<usize, Rc<NameSet>>,
     stack: StackGuard,
 }
@@ -1011,8 +1138,6 @@ pub enum ScriptKind {
     Script,
     /// Indirect eval code, whose global bindings are configurable.
     Eval,
-    /// Eval code that is strict because a direct eval in strict code runs it.
-    StrictEval,
 }
 
 pub fn compile_script(
@@ -1022,6 +1147,40 @@ pub fn compile_script(
     cancellation: Cancellation,
     kind: ScriptKind,
     global_names: &GlobalNames,
+) -> Result<Vec<CodeTemplate>, CompileError> {
+    compile_unit(
+        atoms,
+        available_bytes,
+        cancellation,
+        global_names,
+        |compiler| compiler.script(body, kind),
+    )
+}
+
+/// Compiles the code of a direct eval, which runs in the scope that `scope` records.
+pub(crate) fn compile_direct_eval(
+    body: &[Stmt],
+    atoms: &mut AtomTable,
+    available_bytes: usize,
+    cancellation: Cancellation,
+    scope: &EvalScope,
+    global_names: &GlobalNames,
+) -> Result<Vec<CodeTemplate>, CompileError> {
+    compile_unit(
+        atoms,
+        available_bytes,
+        cancellation,
+        global_names,
+        |compiler| compiler.direct_eval_code(body, scope),
+    )
+}
+
+fn compile_unit(
+    atoms: &mut AtomTable,
+    available_bytes: usize,
+    cancellation: Cancellation,
+    global_names: &GlobalNames,
+    unit: impl FnOnce(&mut Compiler<'_>) -> CResult<CodeTemplate>,
 ) -> Result<Vec<CodeTemplate>, CompileError> {
     let atom_cap = atoms.bytes().saturating_add(available_bytes);
     let mut compiler = Compiler {
@@ -1036,11 +1195,12 @@ pub fn compile_script(
         fns: Vec::new(),
         with_scopes: Vec::new(),
         chain_exits: Vec::new(),
+        pending_eval: None,
         with_count: 0,
         free_cache: FastMap::default(),
         stack: StackGuard::here(),
     };
-    let script = match compiler.script(body, kind) {
+    let script = match unit(&mut compiler) {
         Ok(script) => script,
         Err(_) if compiler.interrupted.is_some() => {
             return Err(CompileError::Interrupted(
@@ -1105,6 +1265,7 @@ impl Compiler<'_> {
             max_reg: first_local,
             scopes: Vec::new(),
             captured,
+            captures_all: false,
             base_level,
             open_envs: 0,
             jumps: Vec::new(),
@@ -1114,6 +1275,10 @@ impl Compiler<'_> {
             is_strict,
             finallies: Vec::new(),
             using_scopes: Vec::new(),
+            var_scope: None,
+            eval_vars: None,
+            eval_scopes: Vec::new(),
+            in_parameters: None,
         }
     }
 
@@ -1153,6 +1318,7 @@ impl Compiler<'_> {
             globals: state.globals,
             global_functions: 0,
             script_lexicals: Vec::new(),
+            eval_scopes: state.eval_scopes,
         }
     }
 
@@ -1381,7 +1547,7 @@ impl Compiler<'_> {
                 }
                 return Err(Self::redeclaration(decl.pos));
             }
-            let captured = self.f().captured.contains(&decl.name);
+            let captured = self.f().captures_all || self.f().captured.contains(&decl.name);
             let loc = match decl.source {
                 Source::Global => Loc::Global,
                 Source::Script(slot) => Loc::Script(slot),
