@@ -1510,12 +1510,7 @@ impl Compiler<'_> {
             let slot = self.name_slot(name, pos)?;
             self.emit(Instr::WithHas { object, name: slot });
             let miss = self.emit(Instr::JumpIfFalse(0));
-            let ic = self.ic(pos)?;
-            self.emit(Instr::GetNamed {
-                obj: object,
-                name: slot,
-                ic,
-            });
+            self.emit(Instr::WithGet { object, name: slot });
             hits.push(self.emit(Instr::Jump(0)));
             let next = self.pc();
             self.patch(miss, next);

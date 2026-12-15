@@ -2378,12 +2378,7 @@ impl Compiler<'_> {
             let slot = self.name_slot(name, pos)?;
             self.emit(Instr::WithHas { object, name: slot });
             let miss = self.emit(Instr::JumpIfFalse(0));
-            let ic = self.ic(pos)?;
-            self.emit(Instr::GetNamed {
-                obj: object,
-                name: slot,
-                ic,
-            });
+            self.emit(Instr::WithGet { object, name: slot });
             self.emit(Instr::TypeOf);
             hits.push(self.emit(Instr::Jump(0)));
             let next = self.pc();
@@ -2415,12 +2410,7 @@ impl Compiler<'_> {
         let done = self.emit(Instr::Jump(0));
         let found_pc = self.pc();
         self.patch(found, found_pc);
-        let ic = self.ic(pos)?;
-        self.emit(Instr::GetNamed {
-            obj: object,
-            name: slot,
-            ic,
-        });
+        self.emit(Instr::WithGet { object, name: slot });
         let end = self.pc();
         self.patch(done, end);
         Ok(Some(object))

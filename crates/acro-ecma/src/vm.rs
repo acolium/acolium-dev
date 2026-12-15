@@ -3741,6 +3741,25 @@ impl Vm {
                     let visible = tri!(self.with_binding_visible(target, atom));
                     acc = Value::bool(visible);
                 }
+                Instr::WithGet { object, name } => {
+                    save_pc!();
+                    let target = tri!(self.reg(base, object));
+                    let atom = tri!(
+                        code.names
+                            .get(usize::from(name))
+                            .copied()
+                            .ok_or(Exn::Internal("bad name"))
+                    );
+                    let record = tri!(target.as_object().ok_or(Exn::Internal("with object")));
+                    if tri!(self.has_in_chain(record, Key::Atom(atom))) {
+                        acc = tri!(self.get_by_key(target, Key::Atom(atom)));
+                    } else if code.is_strict {
+                        let message = format!("{} is not defined", self.atom_text(atom));
+                        tri!(Err(self.throw_error(ErrorKind::Reference, &message)));
+                    } else {
+                        acc = Value::UNDEFINED;
+                    }
+                }
                 Instr::DelegateStart { state, is_async } => {
                     save_pc!();
                     let iterable = acc;

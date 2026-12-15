@@ -436,6 +436,14 @@ pub enum Instr {
         object: Reg,
         name: u16,
     },
+    /// Reads the name at `name` from the `with` object in the register that `WithHas` found it
+    /// on. The object is asked again whether it has the name, since an `@@unscopables` getter
+    /// may have removed it: then strict code throws a ReferenceError, and sloppy code reads
+    /// undefined (ECMA-262 9.1.1.2.6 GetBindingValue).
+    WithGet {
+        object: Reg,
+        name: u16,
+    },
     /// Starts a `yield*` over the value in the accumulator. The four registers from `state` hold
     /// the iterator, its `next` method, the kind of the next call (0 next, 1 throw, 2 return) and
     /// the value to pass it. `is_async` takes the async iterator of an async generator.
