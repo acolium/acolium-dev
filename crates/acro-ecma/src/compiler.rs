@@ -356,8 +356,8 @@ impl FreeNames<'_> {
                     self.reference(&Rc::from(INITIALIZER));
                     expr.push_children(&mut pending);
                 }
-                Expr::PrivateMember(..) => {
-                    if let Expr::PrivateMember(_, name) = expr {
+                Expr::PrivateMember(..) | Expr::OptPrivateMember(..) => {
+                    if let Expr::PrivateMember(_, name) | Expr::OptPrivateMember(_, name) = expr {
                         self.reference(name);
                     }
                     expr.push_children(&mut pending);

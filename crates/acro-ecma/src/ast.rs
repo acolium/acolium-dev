@@ -267,6 +267,8 @@ pub enum Expr {
     OptMember(Box<Expr>, Name),
     /// `object?.[key]`.
     OptIndex(Box<Expr>, Box<Expr>),
+    /// `object?.#name`.
+    OptPrivateMember(Box<Expr>, Name),
     /// `callee?.(args)`.
     OptCall(Box<CallExpr>),
     /// An optional chain. A nullish link anywhere in it makes the whole chain undefined.
@@ -322,7 +324,7 @@ impl Expr {
             Self::Yield(argument) => out.extend(argument.as_deref()),
             Self::Sloppy(literal) => out.push(literal),
             Self::YieldStar(operand) => out.push(operand),
-            Self::PrivateMember(object, _) => out.push(object),
+            Self::PrivateMember(object, _) | Self::OptPrivateMember(object, _) => out.push(object),
             Self::PrivateName(_) | Self::InitFields | Self::InitPrivate(_) => {}
             Self::InitField(field) => out.push(&field.1),
             Self::InvokeStatic(callee) => out.push(callee),
@@ -420,7 +422,7 @@ impl Expr {
                 }
             }
             Self::YieldStar(operand) => take(operand),
-            Self::PrivateMember(object, _) => take(object),
+            Self::PrivateMember(object, _) | Self::OptPrivateMember(object, _) => take(object),
             Self::PrivateName(_) | Self::InitFields | Self::InitPrivate(_) => {}
             Self::InitField(field) => take(&mut field.1),
             Self::InvokeStatic(callee) => take(callee),

@@ -272,6 +272,15 @@ struct PrivateScope {
     referenced: Vec<(Name, Pos)>,
 }
 
+/// Whether `expr` is a private member reference, which `delete` may not take (ECMA-262 13.5.1.1).
+fn is_private_reference(expr: &Expr) -> bool {
+    match expr {
+        Expr::PrivateMember(..) | Expr::OptPrivateMember(..) => true,
+        Expr::Chain(inner) => is_private_reference(inner),
+        _ => false,
+    }
+}
+
 fn is_assignment_target(expr: &Expr) -> bool {
     matches!(
         expr,
@@ -2217,7 +2226,7 @@ impl<'a> Parser<'a> {
         if let Some(op) = op {
             self.advance();
             let operand = self.unary()?;
-            if op == UnaryOp::Delete && matches!(operand, Expr::PrivateMember(..)) {
+            if op == UnaryOp::Delete && is_private_reference(&operand) {
                 return Err(self.syntax("a private field may not be deleted"));
             }
             if op == UnaryOp::Delete && self.strict && matches!(operand, Expr::Ident(..)) {
@@ -2304,15 +2313,7 @@ impl<'a> Parser<'a> {
                 Tok::Punct(P::Dot) => {
                     self.advance();
                     if self.at_punct(P::Hash) {
-                        let hash = self.pos();
-                        let hash_start = self.current().start;
-                        self.advance();
-                        if self.current().start != hash_start + 1 {
-                            return Err(self
-                                .syntax("whitespace is not allowed after '#' in a private name"));
-                        }
-                        let name: Name = Rc::from(format!("#{}", self.property_name()?));
-                        self.note_private_reference(&name, hash)?;
+                        let name = self.private_reference()?;
                         expr = Expr::PrivateMember(Box::new(expr), name);
                     } else {
                         let name = self.property_name()?;
@@ -2353,6 +2354,10 @@ impl<'a> Parser<'a> {
                             self.expect_punct(P::RBracket, "expected ']'")?;
                             Expr::OptIndex(Box::new(expr), Box::new(index))
                         }
+                        Tok::Punct(P::Hash) => {
+                            let name = self.private_reference()?;
+                            Expr::OptPrivateMember(Box::new(expr), name)
+                        }
                         _ => {
                             let name = self.property_name()?;
                             Expr::OptMember(Box::new(expr), name)
@@ -2374,6 +2379,19 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+    }
+
+    /// `#name` after `.` or `?.`, which must name a private member of an enclosing class.
+    fn private_reference(&mut self) -> PResult<Name> {
+        let hash = self.pos();
+        let hash_start = self.current().start;
+        self.advance();
+        if self.current().start != hash_start + 1 {
+            return Err(self.syntax("whitespace is not allowed after '#' in a private name"));
+        }
+        let name: Name = Rc::from(format!("#{}", self.property_name()?));
+        self.note_private_reference(&name, hash)?;
+        Ok(name)
     }
 
     /// Member expression without call suffixes, used for `new` callees.

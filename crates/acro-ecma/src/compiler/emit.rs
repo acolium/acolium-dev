@@ -3140,6 +3140,17 @@ impl Compiler<'_> {
                 self.emit(Instr::GetNamed { obj, name, ic });
                 self.release(obj);
             }
+            Expr::OptPrivateMember(object, name) => {
+                self.expr(object)?;
+                let obj = self.temp(ORIGIN)?;
+                self.emit(Instr::Star(obj));
+                self.short_circuit_if_nullish();
+                self.load_name(name, ORIGIN)?;
+                let key = self.temp(ORIGIN)?;
+                self.emit(Instr::Star(key));
+                self.emit(Instr::GetPrivate { obj, key });
+                self.release(obj);
+            }
             Expr::OptIndex(object, key) => {
                 self.expr(object)?;
                 let obj = self.temp(ORIGIN)?;
@@ -3887,13 +3898,39 @@ impl Compiler<'_> {
                 self.emit(Instr::Star(callee_reg));
                 receiver = true;
             }
+            Expr::OptPrivateMember(object, name) if !construct => {
+                self.expr(object)?;
+                self.emit(Instr::Star(window));
+                self.short_circuit_if_nullish();
+                self.load_name(name, pos)?;
+                let key = self.temp(pos)?;
+                self.emit(Instr::Star(key));
+                self.emit(Instr::GetPrivate { obj: window, key });
+                self.emit(Instr::Star(callee_reg));
+                self.release(key);
+                receiver = true;
+            }
             // A parenthesized optional member is still a reference, so its call keeps the object as
             // the receiver. A nullish object leaves an undefined callee, which the call rejects.
             Expr::Chain(inner)
-                if !construct && matches!(&**inner, Expr::OptMember(..) | Expr::OptIndex(..)) =>
+                if !construct
+                    && matches!(
+                        &**inner,
+                        Expr::OptMember(..) | Expr::OptIndex(..) | Expr::OptPrivateMember(..)
+                    ) =>
             {
                 self.chain_exits.push(Vec::new());
                 match &**inner {
+                    Expr::OptPrivateMember(object, name) => {
+                        self.expr(object)?;
+                        self.emit(Instr::Star(window));
+                        self.short_circuit_if_nullish();
+                        self.load_name(name, pos)?;
+                        let key = self.temp(pos)?;
+                        self.emit(Instr::Star(key));
+                        self.emit(Instr::GetPrivate { obj: window, key });
+                        self.release(key);
+                    }
                     Expr::OptMember(object, name) => {
                         self.expr(object)?;
                         self.emit(Instr::Star(window));
