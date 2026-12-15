@@ -635,7 +635,36 @@ impl<'a> Parser<'a> {
         if self.at_kw(Kw::Function) || self.at_async_function() {
             return Err(self.syntax("a function declaration is not allowed in this statement"));
         }
+        self.reject_declaration_in_statement_position()?;
         self.statement()
+    }
+
+    /// Early errors shared by every Statement position: a class declaration is not a
+    /// Statement, and IsLabelledFunction(Statement) must be false.
+    fn reject_declaration_in_statement_position(&mut self) -> PResult<()> {
+        if self.at_kw(Kw::Class) {
+            return Err(self.syntax("a class declaration is not allowed in this statement"));
+        }
+        if self.at_labelled_function() {
+            return Err(self.syntax("a labelled function is not allowed in this statement"));
+        }
+        Ok(())
+    }
+
+    /// Whether a chain of labels followed by `function` starts at the current token.
+    fn at_labelled_function(&mut self) -> bool {
+        let mut offset = 0;
+        loop {
+            self.fill(offset + 1);
+            let label = matches!(
+                self.peek_tok(offset),
+                Tok::Ident(_) | Tok::EscapedWord(_) | Tok::Keyword(Kw::Yield)
+            );
+            if !(label && *self.peek_tok(offset + 1) == Tok::Punct(P::Colon)) {
+                return offset > 0 && matches!(self.peek_tok(offset), Tok::Keyword(Kw::Function));
+            }
+            offset += 2;
+        }
     }
 
     /// The branch of an `if`, which may be a plain function declaration in sloppy code (Annex B),
@@ -653,6 +682,7 @@ impl<'a> Parser<'a> {
         if self.at_kw(Kw::Let) || self.at_kw(Kw::Const) {
             return Err(self.syntax("lexical declaration requires a block"));
         }
+        self.reject_declaration_in_statement_position()?;
         // Annex B treats a plain function branch as if it were in a block, so it is one.
         if self.at_kw(Kw::Function) {
             let function = self.statement()?;
@@ -665,6 +695,10 @@ impl<'a> Parser<'a> {
     fn label_body(&mut self) -> PResult<Stmt> {
         let plain = self.at_kw(Kw::Function) && !matches!(self.peek_tok(1), Tok::Punct(P::Star));
         if plain && !self.strict {
+            return self.statement();
+        }
+        // A nested label is itself a LabelledItem; its own body is checked when it is parsed.
+        if self.at_labelled_function() {
             return self.statement();
         }
         self.single_statement()
@@ -817,7 +851,7 @@ impl<'a> Parser<'a> {
                 self.labels.push(Rc::clone(&name));
                 let body = self.label_body();
                 self.labels.pop();
-                Ok(Stmt::Labeled(name, Box::new(body?)))
+                Ok(labelled(name, body?))
             }
             Tok::EscapedWord(_)
                 if self.escaped_identifier().is_some()
@@ -831,7 +865,7 @@ impl<'a> Parser<'a> {
                 self.labels.push(Rc::clone(&name));
                 let body = self.label_body();
                 self.labels.pop();
-                Ok(Stmt::Labeled(name, Box::new(body?)))
+                Ok(labelled(name, body?))
             }
             _ => {
                 let expr = self.expression(true)?;
@@ -2896,6 +2930,16 @@ impl<'a> Parser<'a> {
         }
         self.expect_punct(P::RBrace, "expected '}'")?;
         Ok(Expr::Object(properties, comma_after_rest))
+    }
+}
+
+/// A labelled statement. A labelled function declaration (allowed only where the parser
+/// already checked it) declares and hoists exactly like the bare declaration, and no
+/// `break` or `continue` can target its labels, so the labels are dropped.
+fn labelled(name: Name, body: Stmt) -> Stmt {
+    match body {
+        Stmt::Function(_) => body,
+        body => Stmt::Labeled(name, Box::new(body)),
     }
 }
 
