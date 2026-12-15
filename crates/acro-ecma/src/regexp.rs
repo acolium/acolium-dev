@@ -378,7 +378,7 @@ pub type Captures = Vec<Option<(usize, usize)>>;
 
 /// Bounds recursive pattern parsing on ordinary native thread stacks. This is independent of
 /// the matcher's depth limit: the pattern itself can be attacker-controlled.
-const MAX_PARSE_NESTING: usize = 128;
+const MAX_PARSE_NESTING: usize = 256;
 const NESTING_ERROR: &str = "Regular expression nesting limit exceeded";
 
 /// A common, unambiguous anchor/literal/anchor sequence can be compiled
@@ -2606,11 +2606,31 @@ mod nesting_tests {
         text.encode_utf16().collect()
     }
 
+    /// Runs `body` on a thread with the smallest stack the engine supports, so that the deepest
+    /// accepted patterns are shown to compile, match and drop within it.
+    fn on_small_stack(body: impl FnOnce() + Send + 'static) {
+        std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn(body)
+            .expect("thread starts")
+            .join()
+            .expect("no stack overflow");
+    }
+
     #[test]
     fn deeply_nested_capture_groups_are_rejected_without_stack_overflow() {
         let shallow = format!("{}x{}", "(".repeat(16), ")".repeat(16));
         assert!(compile(&units(&shallow), Flags::default()).is_ok());
-        let deep = format!("{}x{}", "(".repeat(256), ")".repeat(256));
+        // Test262 S15.10.2.8_A3_T15 and _T16 nest 200 groups.
+        on_small_stack(|| {
+            for open in ["(", "(?:"] {
+                let limit = format!("{}x{}", open.repeat(255), ")".repeat(255));
+                let regex = compile(&units(&limit), Flags::default()).expect("at the limit");
+                let found = regex.exec(&units("x"), 0, false, &mut |_| true);
+                assert!(matches!(found, Ok(Some(_))), "{open}");
+            }
+        });
+        let deep = format!("{}x{}", "(".repeat(257), ")".repeat(257));
         assert_eq!(
             compile(&units(&deep), Flags::default()).unwrap_err(),
             NESTING_ERROR
@@ -2623,7 +2643,13 @@ mod nesting_tests {
             unicode_sets: true,
             ..Flags::default()
         };
-        let deep = format!("{}x{}", "[".repeat(256), "]".repeat(256));
+        on_small_stack(move || {
+            let limit = format!("{}x{}", "[".repeat(255), "]".repeat(255));
+            let regex = compile(&units(&limit), flags).expect("at the limit");
+            let found = regex.exec(&units("x"), 0, false, &mut |_| true);
+            assert!(matches!(found, Ok(Some(_))));
+        });
+        let deep = format!("{}x{}", "[".repeat(257), "]".repeat(257));
         assert_eq!(compile(&units(&deep), flags).unwrap_err(), NESTING_ERROR);
     }
 }
