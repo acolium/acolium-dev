@@ -124,7 +124,9 @@ impl Compiler<'_> {
                         let mut names = Vec::new();
                         declarator.bound_names(&mut names);
                         for (name, pos) in names {
-                            decls.push(Decl::new(name, kind, pos, Source::Fresh));
+                            let mut decl = Decl::new(name, kind, pos, Source::Fresh);
+                            decl.initialized_at = declarator.end;
+                            decls.push(decl);
                         }
                     }
                 }
@@ -1668,7 +1670,9 @@ impl Compiler<'_> {
             let mut names = Vec::new();
             pattern.bound_names(&mut names);
             for (name, pos) in names {
-                decls.push(Decl::new(name, binding, pos, Source::Fresh));
+                decls.push(
+                    Decl::new(name, binding, pos, Source::Fresh).checked_unless_name(pattern),
+                );
             }
         }
         let scoped = !decls.is_empty();
@@ -1947,7 +1951,9 @@ impl Compiler<'_> {
                         names
                             .into_iter()
                             .map(move |(name, pos)| {
-                                Decl::new(name, binding_kind, pos, Source::Fresh)
+                                let mut decl = Decl::new(name, binding_kind, pos, Source::Fresh);
+                                decl.initialized_at = d.end;
+                                decl
                             })
                             .collect::<Vec<_>>()
                     })
@@ -2016,7 +2022,10 @@ impl Compiler<'_> {
                 pattern.bound_names(&mut names);
                 let decls = names
                     .into_iter()
-                    .map(|(name, pos)| Decl::new(name, BindingKind::Let, pos, Source::Fresh))
+                    .map(|(name, pos)| {
+                        Decl::new(name, BindingKind::Let, pos, Source::Fresh)
+                            .checked_unless_name(pattern)
+                    })
                     .collect();
                 self.open_scope(decls, ORIGIN)?;
                 self.emit(Instr::Ldar(exception));

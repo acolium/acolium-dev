@@ -516,6 +516,9 @@ pub struct Declarator {
     pub target: Binding,
     pub init: Option<Expr>,
     pub pos: Pos,
+    /// The source offset at which the declaration has been initialized: a read of its names at
+    /// or past it in the same function cannot be in the temporal dead zone.
+    pub end: u32,
 }
 
 /// What a declaration binds: a single name, or the names inside a destructuring pattern.

@@ -727,6 +727,9 @@ struct Decl {
     source: Source,
     /// The declaration can be jumped over, as in a `switch` case, so reads must always check it.
     unordered: bool,
+    /// The source offset from which reads in the same function need no dead-zone check: the end
+    /// of a lexical declaration's initializer, or the name itself for other bindings.
+    initialized_at: u32,
 }
 
 impl Decl {
@@ -737,7 +740,17 @@ impl Decl {
             pos,
             source,
             unordered: false,
+            initialized_at: pos.offset,
         }
+    }
+
+    /// Makes every read check the dead zone when the binding comes from a destructuring
+    /// pattern, whose defaults and computed keys can read its names before they are bound.
+    fn checked_unless_name(mut self, pattern: &crate::ast::Pattern) -> Self {
+        if !matches!(pattern, crate::ast::Pattern::Name(..)) {
+            self.initialized_at = u32::MAX;
+        }
+        self
     }
 }
 
@@ -1331,7 +1344,7 @@ impl Compiler<'_> {
                 decl_offset: if decl.unordered {
                     u32::MAX
                 } else {
-                    decl.pos.offset
+                    decl.initialized_at
                 },
             });
         }

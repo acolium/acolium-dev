@@ -221,6 +221,8 @@ fn with_parameter_bindings(patterns: Vec<(Pattern, Name, Pos)>, body: Vec<Stmt>)
                     target: Binding::Pattern(pattern),
                     init: Some(Expr::Ident(name, pos)),
                     pos,
+                    // Defaults inside the pattern can read its names before they are bound.
+                    end: u32::MAX,
                 }],
             )
         })
@@ -1108,7 +1110,13 @@ impl<'a> Parser<'a> {
             if allow_in && init.is_none() && matches!(target, Binding::Pattern(_)) {
                 return Err(self.syntax("missing initializer in destructuring declaration"));
             }
-            declarators.push(Declarator { target, init, pos });
+            let end = self.pos().offset;
+            declarators.push(Declarator {
+                target,
+                init,
+                pos,
+                end,
+            });
             if !self.eat_punct(P::Comma) {
                 break;
             }
@@ -2675,12 +2683,14 @@ impl<'a> Parser<'a> {
         let pos = self.pos();
         let name = self.class_name()?;
         let class = self.class_tail(Some(Rc::clone(&name)))?;
+        let end = self.pos().offset;
         Ok(Stmt::Decl(
             DeclKind::Let,
             vec![Declarator {
                 target: Binding::Name(name),
                 init: Some(Expr::Class(Box::new(class))),
                 pos,
+                end,
             }],
         ))
     }
