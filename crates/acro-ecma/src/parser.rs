@@ -348,9 +348,15 @@ impl<'a> Parser<'a> {
         parser
     }
 
-    pub fn parse_script(mut self) -> PResult<Vec<Stmt>> {
+    pub fn parse_script(self) -> PResult<Vec<Stmt>> {
+        self.parse_script_in(false)
+    }
+
+    /// Parses a script, as strict code from the start when `strict`: the code of a direct eval
+    /// whose caller is strict (ECMA-262 19.2.1.1 PerformEval step 10).
+    pub fn parse_script_in(mut self, strict: bool) -> PResult<Vec<Stmt>> {
         self.stack = StackGuard::here();
-        self.strict = self.starts_with_use_strict(0);
+        self.strict = strict || self.starts_with_use_strict(0);
         let mut body = Vec::new();
         let mut result = Ok(());
         while !self.at(&Tok::Eof) {

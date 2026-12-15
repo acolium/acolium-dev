@@ -37,3 +37,19 @@ fn indirect_and_sloppy_calls_are_unchanged() {
         "true:1",
     );
 }
+
+#[test]
+fn strict_eval_code_is_parsed_as_strict() {
+    for code in [
+        "var public = 1;",
+        "function f() { eval = 42; }",
+        "(function (eval) {})",
+        "(function () { arguments = 10; })",
+        "010",
+    ] {
+        let script = format!(
+            "'use strict'; var r = 'none'; try {{ eval({code:?}); }} catch (e) {{ r = e.name; }} r"
+        );
+        evaluates_to(&script, "SyntaxError");
+    }
+}

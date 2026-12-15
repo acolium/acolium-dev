@@ -861,7 +861,7 @@ fn declare_globals(
 /// running a direct eval makes the eval code strict; the caller's own scope is not visible to
 /// it (direct eval is not supported beyond that).
 pub(crate) fn global_eval(vm: &mut Vm, source: &str, strict: bool) -> VmResult<Value> {
-    let body = parse_source(vm, source)?;
+    let body = parse_source(vm, source, strict)?;
     let kind = if strict {
         compiler::ScriptKind::StrictEval
     } else {
@@ -873,20 +873,20 @@ pub(crate) fn global_eval(vm: &mut Vm, source: &str, strict: bool) -> VmResult<V
 /// CreateDynamicFunction for the Function constructor. The source must be exactly one function
 /// expression, so a body cannot close the wrapper early and append statements.
 pub(crate) fn dynamic_function(vm: &mut Vm, source: &str) -> VmResult<Value> {
-    let body = parse_source(vm, source)?;
+    let body = parse_source(vm, source, false)?;
     if !matches!(body.as_slice(), [ast::Stmt::Expr(ast::Expr::Function(_))]) {
         return Err(vm.throw_error(ErrorKind::Syntax, "function body is not a single function"));
     }
     run_global_script(vm, body, compiler::ScriptKind::Script)
 }
 
-fn parse_source(vm: &mut Vm, source: &str) -> VmResult<Vec<ast::Stmt>> {
+fn parse_source(vm: &mut Vm, source: &str, strict: bool) -> VmResult<Vec<ast::Stmt>> {
     // Dynamically generated source must obey the same cap as Runtime::eval. Without
     // this check, eval/Function could bypass the bound on transient compiler memory.
     if source.len() > vm.limits.source_bytes {
         return Err(Exn::OutOfMemory);
     }
-    match parser::Parser::new(source).parse_script() {
+    match parser::Parser::new(source).parse_script_in(strict) {
         Ok(body) => Ok(body),
         Err(error) => Err(vm.throw_error(ErrorKind::Syntax, error.message)),
     }
