@@ -1322,10 +1322,20 @@ impl Vm {
             }
             return Ok(false);
         };
-        let record = *self.heap.object(object)?;
+        let mut record = *self.heap.object(object)?;
         // An array's length is not a plain slot: assigning it truncates or extends the elements.
         if atom == names::LENGTH && record.kind == Kind::Array {
             return self.set_array_length(object, value);
+        }
+        // A function's `prototype` is an own property before it is first read: create it, so
+        // the write neither consults an inherited read-only `prototype` (a generator function
+        // inherits one) nor adds an enumerable property.
+        if atom == names::PROTOTYPE
+            && self.lazy_prototype_applies(&record)
+            && self.heap.own_property(&record, atom).is_none()
+        {
+            self.special_own(object, atom)?;
+            record = *self.heap.object(object)?;
         }
         if let Some((slot, attrs)) = self.heap.own_property(&record, atom) {
             if attrs & ATTR_ACCESSOR != 0 {
