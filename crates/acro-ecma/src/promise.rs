@@ -338,6 +338,10 @@ impl Vm {
                 return Err(Exn::Internal("executed promise job slot"));
             }
             result?;
+            // A job that spins on the clock (a host's timer stand-in) must see waiters time out.
+            if !self.async_waiters.is_empty() {
+                self.expire_async_waiters()?;
+            }
 
             // A chain which adds one job for every completed job would make
             // the array length grow with total jobs ever executed. Rebase its

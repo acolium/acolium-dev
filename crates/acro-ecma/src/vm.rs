@@ -406,6 +406,10 @@ pub struct Vm {
     pub(crate) module_loader: Option<crate::module::ModuleLoader>,
     /// The next [[AsyncEvaluationOrder]].
     pub(crate) async_evaluation_count: u64,
+    /// Pending `Atomics.waitAsync` waiters, in the order they began waiting.
+    pub(crate) async_waiters: Vec<crate::atomics::AsyncWaiter>,
+    /// AgentCanSuspend: whether `Atomics.wait` may block this agent.
+    pub(crate) agent_can_suspend: bool,
 }
 
 struct VmRoots<'a> {
@@ -429,6 +433,7 @@ struct VmRoots<'a> {
     empty_code: &'a Rc<Code>,
     acc: &'a mut Value,
     modules: &'a mut [crate::module::ModuleRecord],
+    async_waiters: &'a mut [crate::atomics::AsyncWaiter],
     /// Charges of code freed by `visit_code`, released by the heap after collection.
     released: usize,
 }
@@ -517,6 +522,9 @@ impl Roots for VmRoots<'_> {
         visitor(self.acc);
         for module in self.modules.iter_mut() {
             module.visit_values(visitor);
+        }
+        for waiter in self.async_waiters.iter_mut() {
+            waiter.visit_values(visitor);
         }
     }
 
@@ -692,6 +700,8 @@ impl Vm {
             module_map: std::collections::HashMap::new(),
             module_loader: None,
             async_evaluation_count: 1,
+            async_waiters: Vec::new(),
+            agent_can_suspend: false,
         }
     }
 
@@ -1099,6 +1109,7 @@ impl Vm {
             empty_code: &self.empty_code,
             acc,
             modules: &mut self.modules,
+            async_waiters: &mut self.async_waiters,
             released: 0,
         };
         // A skipped collection leaves the heap intact; later allocations then report

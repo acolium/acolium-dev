@@ -542,6 +542,7 @@ pub(crate) enum Native {
     AtomicsNotify,
     AtomicsXor,
     AtomicsPause,
+    AtomicsWaitAsync,
     PromiseCapabilityExecutor,
     PromiseAny,
     PromiseAnyRejectElement,
@@ -577,7 +578,7 @@ pub(crate) enum Native {
     DynamicImportLink,
 }
 
-const ALL: [Native; 562] = [
+const ALL: [Native; 563] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1107,6 +1108,7 @@ const ALL: [Native; 562] = [
     Native::AtomicsNotify,
     Native::AtomicsXor,
     Native::AtomicsPause,
+    Native::AtomicsWaitAsync,
     Native::PromiseCapabilityExecutor,
     Native::PromiseAny,
     Native::PromiseAnyRejectElement,
@@ -1673,7 +1675,7 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::AtomicsSub
         | Native::AtomicsNotify
         | Native::AtomicsXor => 3,
-        Native::AtomicsCompareExchange | Native::AtomicsWait => 4,
+        Native::AtomicsCompareExchange | Native::AtomicsWait | Native::AtomicsWaitAsync => 4,
         Native::AtomicsIsLockFree => 1,
         Native::AtomicsLoad => 2,
         Native::AtomicsPause
@@ -3465,6 +3467,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         ("store", Native::AtomicsStore),
         ("sub", Native::AtomicsSub),
         ("wait", Native::AtomicsWait),
+        ("waitAsync", Native::AtomicsWaitAsync),
         ("notify", Native::AtomicsNotify),
         ("xor", Native::AtomicsXor),
         ("pause", Native::AtomicsPause),
@@ -8509,6 +8512,7 @@ fn dispatch_native(
         Native::AtomicsWait => crate::atomics::wait(vm, args),
         Native::AtomicsNotify => crate::atomics::notify(vm, args),
         Native::AtomicsPause => crate::atomics::pause(vm, args),
+        Native::AtomicsWaitAsync => crate::atomics::wait_async(vm, args),
         Native::IteratorTagGet => vm.alloc_string_value(JsStr::from_str_lossless("Iterator")),
         Native::IteratorTagSet => {
             // SetterThatIgnoresPrototypeProperties: the prototype itself cannot be written, and

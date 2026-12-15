@@ -419,6 +419,33 @@ impl Runtime {
         self.vm.module_loader = Some(loader);
     }
 
+    /// Sets AgentCanSuspend: whether `Atomics.wait` may block this agent. A browser main thread
+    /// may not block, which is the default.
+    pub fn set_agent_can_suspend(&mut self, can_suspend: bool) {
+        self.vm.agent_can_suspend = can_suspend;
+    }
+
+    /// When the earliest pending `Atomics.waitAsync` timeout falls due, if any. A host's event
+    /// loop calls [`Runtime::run_async_wait_timeouts`] once it has.
+    pub fn next_async_wait_timeout(&self) -> Option<Instant> {
+        self.vm.next_async_waiter_deadline()
+    }
+
+    /// Settles every `Atomics.waitAsync` waiter whose timeout has passed with "timed-out", then
+    /// runs the jobs that settling queued.
+    pub fn run_async_wait_timeouts(&mut self) -> Result<(), EvalError> {
+        self.vm.reset_budget();
+        self.preflight()?;
+        let result = self
+            .vm
+            .expire_async_waiters()
+            .and_then(|()| self.vm.run_jobs());
+        if !self.vm.job_drain_active {
+            self.vm.clear_kept_objects();
+        }
+        result.map_err(|error| self.execution_error(error))
+    }
+
     /// Parses `source` as a module with the module key `key`, loads, links and evaluates its
     /// graph, then runs queued jobs. A module whose evaluation is rejected, or still pending
     /// once the jobs have run, reports its error; a pending one completes with undefined.
