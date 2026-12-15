@@ -393,7 +393,8 @@ pub(crate) fn construct(
         return Err(vm.throw_error(ErrorKind::Type, &message));
     }
     let iterator = vm.get_iterator(iterable)?;
-    while let Some(entry) = vm.iterator_step(iterator)? {
+    let next_method = vm.iterator_next_method(iterator)?;
+    while let Some(entry) = vm.iterator_step(iterator, next_method)? {
         let outcome = if kind == MAP || kind == WEAK_MAP {
             if entry.as_object().is_none() {
                 Err(vm.throw_error(ErrorKind::Type, "Iterator value is not an entry object"))

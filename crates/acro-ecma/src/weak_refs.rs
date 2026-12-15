@@ -247,8 +247,9 @@ pub(crate) fn take_ready_cleanup(
 /// The `errors` array of an AggregateError, built from the iterable it was given.
 pub(crate) fn aggregate_errors(vm: &mut Vm, iterable: Value) -> VmResult<Value> {
     let iterator = vm.get_iterator(iterable)?;
+    let next_method = vm.iterator_next_method(iterator)?;
     let mut errors = Vec::new();
-    while let Some(error) = vm.iterator_step(iterator)? {
+    while let Some(error) = vm.iterator_step(iterator, next_method)? {
         // The list is temporary native memory, not a heap-managed allocation.
         // A failed growth must become the VM's OOM error instead of panicking.
         if errors.len() == errors.capacity() {

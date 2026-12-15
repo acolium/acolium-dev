@@ -961,12 +961,12 @@ impl Compiler<'_> {
                 self.bind_pattern_mode(target, pos, initialize)
             }
             Pattern::Array(elements, rest) => {
-                let iterator = self.temp(pos)?;
+                // The iterator record: the iterator, then its `next` method.
+                let iterator = self.temps(2, pos)?;
                 let done = self.temp(pos)?;
                 let env_reg = self.temp(pos)?;
                 self.emit(Instr::GetEnv(env_reg));
-                self.emit(Instr::GetIterator);
-                self.emit(Instr::Star(iterator));
+                self.emit(Instr::GetIterator { record: iterator });
                 self.emit(Instr::LdaFalse);
                 self.emit(Instr::Star(done));
                 let start = self.pc();
@@ -1652,15 +1652,19 @@ impl Compiler<'_> {
         if head_scope {
             self.close_scope();
         }
-        self.emit(if node.is_await {
-            Instr::AsyncIterator
-        } else if node.of {
-            Instr::GetIterator
+        let sync_of = node.of && !node.is_await;
+        // A sync `for`-`of` keeps an iterator record: the iterator, then its `next` method.
+        let state = self.temps(if sync_of { 2 } else { 1 }, ORIGIN)?;
+        if sync_of {
+            self.emit(Instr::GetIterator { record: state });
         } else {
-            Instr::ForInStart
-        });
-        let state = self.temp(ORIGIN)?;
-        self.emit(Instr::Star(state));
+            self.emit(if node.is_await {
+                Instr::AsyncIterator
+            } else {
+                Instr::ForInStart
+            });
+            self.emit(Instr::Star(state));
+        }
         // A `for`-`of` loop closes its iterator when it exits early. The flag records that a close
         // has begun, so that its handler does not close the iterator again.
         let closing = if node.of {

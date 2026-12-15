@@ -106,10 +106,14 @@ pub enum Instr {
         state: Reg,
         exit: u32,
     },
-    /// Turns the iterable in the accumulator into its iterator.
-    GetIterator,
-    /// One step of a `for`-`of` loop: the next value goes to the accumulator, or the loop exits
-    /// once the iterator is done.
+    /// Turns the iterable in the accumulator into its iterator record: the iterator goes to
+    /// `record` and the accumulator, and its `next` method, read once, to `record + 1`
+    /// (ECMA-262 7.4.2).
+    GetIterator {
+        record: Reg,
+    },
+    /// One step of a `for`-`of` loop over the record at `iterator`: the next value goes to the
+    /// accumulator, or the loop exits once the iterator is done.
     IteratorNext {
         iterator: Reg,
         exit: u32,
@@ -266,8 +270,8 @@ pub enum Instr {
     },
     /// Requires the accumulator to be an object, as the awaited result of a `return` call must be.
     IteratorResultCheck,
-    /// One step of an array pattern: the next value of the iterator, or undefined once it is done.
-    /// `done` records that the iterator has finished.
+    /// One step of an array pattern: the next value of the iterator record at `iterator`, or
+    /// undefined once it is done. `done` records that the iterator has finished.
     ArrayPatternStep {
         iterator: Reg,
         done: Reg,

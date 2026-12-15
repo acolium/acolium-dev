@@ -723,6 +723,7 @@ fn combinator_steps(
         return Err(vm.throw_error(ErrorKind::Type, "Promise resolve is not a function"));
     }
     let iterator = vm.get_iterator(iterable)?;
+    let next_method = vm.iterator_next_method(iterator)?;
     // The count of elements still pending, plus one until iteration ends.
     let remaining = new_array(vm)?;
     store_element(vm, remaining, 0, Value::number(1.0))?;
@@ -735,7 +736,7 @@ fn combinator_steps(
         remaining,
     };
     let mut index: u32 = 0;
-    while let Some(value) = vm.iterator_step(iterator)? {
+    while let Some(value) = vm.iterator_step(iterator, next_method)? {
         if let Err(error) = combinator_element(vm, &run, value, index) {
             // Closing may throw, and that throw would replace the pending reason, so keep it first.
             let reason = vm.thrown_value(error)?;

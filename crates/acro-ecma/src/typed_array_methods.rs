@@ -887,8 +887,9 @@ pub(crate) fn from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
     let mut gather_work = Work::new();
     let values: Vec<Value> = if vm.is_callable(iterator_method) {
         let iterator = vm.iterator_from_method(source, iterator_method)?;
+        let next_method = vm.iterator_next_method(iterator)?;
         let mut collected = Vec::new();
-        while let Some(value) = vm.iterator_step(iterator)? {
+        while let Some(value) = vm.iterator_step(iterator, next_method)? {
             gather_work.add(vm, 1)?;
             if collected.len() == collected.capacity() {
                 collected.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;

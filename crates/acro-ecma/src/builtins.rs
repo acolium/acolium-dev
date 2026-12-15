@@ -4816,10 +4816,11 @@ fn reflect_list(vm: &mut Vm, value: Value) -> VmResult<Vec<Value>> {
 /// closes the iterator, but an error from the iterator itself does not.
 fn object_from_entries(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let iterator = vm.get_iterator(arg(args, 0))?;
+    let next_method = vm.iterator_next_method(iterator)?;
     let proto = Value::object(vm.realm.object_proto);
     let result = vm.heap.alloc_object(proto, Kind::Ordinary)?;
     let mut work = Work::new();
-    while let Some(entry) = vm.iterator_step(iterator)? {
+    while let Some(entry) = vm.iterator_step(iterator, next_method)? {
         work.add(vm, 1)?;
         if let Err(error) = add_entry(vm, result, entry) {
             return Err(vm.close_iterator_on_error(iterator, error));
@@ -5066,9 +5067,10 @@ fn map_group_by(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     }
     let map = crate::collections::construct(vm, &[], true, crate::collections::MAP)?;
     let iterator = vm.get_iterator(items)?;
+    let next_method = vm.iterator_next_method(iterator)?;
     let mut work = Work::new();
     let mut index = 0.0;
-    while let Some(value) = vm.iterator_step(iterator)? {
+    while let Some(value) = vm.iterator_step(iterator, next_method)? {
         work.add(vm, 1)?;
         let key = vm.call_value(callback, Value::UNDEFINED, &[value, Value::number(index)])?;
         let group =
@@ -5106,9 +5108,10 @@ fn object_group_by(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     }
     let result = vm.heap.alloc_object(Value::NULL, Kind::Ordinary)?;
     let iterator = vm.get_iterator(items)?;
+    let next_method = vm.iterator_next_method(iterator)?;
     let mut work = Work::new();
     let mut index = 0.0;
-    while let Some(value) = vm.iterator_step(iterator)? {
+    while let Some(value) = vm.iterator_step(iterator, next_method)? {
         work.add(vm, 1)?;
         let key = vm.call_value(callback, Value::UNDEFINED, &[value, Value::number(index)])?;
         let key = vm.property_key(key, true)?;
@@ -5255,12 +5258,13 @@ pub(crate) fn create_data_index(
 /// number is a TypeError, and it closes the iterator.
 fn math_sum_precise(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let iterator = vm.get_iterator(arg(args, 0))?;
+    let next_method = vm.iterator_next_method(iterator)?;
     let mut values = Vec::new();
     let mut work = Work::new();
     let mut count = 0usize;
     let (mut has_nan, mut positive_infinity, mut negative_infinity) = (false, false, false);
     let mut all_negative_zero = true;
-    while let Some(entry) = vm.iterator_step(iterator)? {
+    while let Some(entry) = vm.iterator_step(iterator, next_method)? {
         work.add(vm, 1)?;
         let Some(number) = entry.as_number() else {
             let error = vm.throw_error(ErrorKind::Type, "Math.sumPrecise requires numbers");
@@ -5360,9 +5364,10 @@ fn array_from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     if !method.is_nullish() {
         let target = create_result(vm, this, &[])?;
         let iterator = vm.iterator_from_method(items, method)?;
+        let next_method = vm.iterator_next_method(iterator)?;
         let mut count = 0;
         let mut work = Work::new();
-        while let Some(value) = vm.iterator_step(iterator)? {
+        while let Some(value) = vm.iterator_step(iterator, next_method)? {
             work.add(vm, 1)?;
             let mapped = if mapper.is_undefined() {
                 Ok(value)

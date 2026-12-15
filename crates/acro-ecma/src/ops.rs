@@ -2420,7 +2420,13 @@ impl Vm {
         Ok(iterator)
     }
 
-    /// One step of an iterator: its next value, or `None` once it reports done.
+    /// The `next` method of an iterator, read once when the iterator is opened, as
+    /// GetIteratorFromMethod records it (ECMA-262 7.4.2). It is checked when it is called.
+    pub fn iterator_next_method(&mut self, iterator: Value) -> VmResult<Value> {
+        let next_name = self.heap.intern_str("next")?;
+        self.get_named_uncached(iterator, next_name)
+    }
+
     /// IteratorClose for a throw completion. A user-defined `return` getter/call may
     /// throw, allocate, trigger a moving collection, or reenter IteratorClose. In the
     /// first two cases the *original* thrown value still wins. Keep it and the
@@ -2467,9 +2473,10 @@ impl Vm {
         }
     }
 
-    pub fn iterator_step(&mut self, iterator: Value) -> VmResult<Option<Value>> {
-        let next_name = self.heap.intern_str("next")?;
-        let next = self.get_named_uncached(iterator, next_name)?;
+    /// One step of an iterator: its next value, or `None` once it reports done. `next` is the
+    /// iterator's `next` method, read once by [`Self::iterator_next_method`] when
+    /// the iterator was opened (ECMA-262 7.4.2, 7.4.8).
+    pub fn iterator_step(&mut self, iterator: Value, next: Value) -> VmResult<Option<Value>> {
         if !self.is_callable(next) {
             return Err(self.throw_error(ErrorKind::Type, "iterator.next is not a function"));
         }

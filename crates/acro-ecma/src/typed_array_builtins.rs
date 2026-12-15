@@ -288,8 +288,9 @@ fn from_object(vm: &mut Vm, element: Element, source: ObjRef, proto: ObjRef) -> 
         return Ok(target);
     }
     let iterator = vm.iterator_from_method(source_value, iterator_method)?;
+    let next_method = vm.iterator_next_method(iterator)?;
     let mut values = Vec::new();
-    while let Some(value) = vm.iterator_step(iterator)? {
+    while let Some(value) = vm.iterator_step(iterator, next_method)? {
         if values.len() == values.capacity() {
             values
                 .try_reserve(1)

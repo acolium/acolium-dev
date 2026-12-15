@@ -2856,14 +2856,18 @@ impl Vm {
                     save_pc!();
                     acc = tri!(self.for_in_start(acc));
                 }
-                Instr::GetIterator => {
+                Instr::GetIterator { record } => {
                     save_pc!();
                     acc = tri!(self.get_iterator(acc));
+                    tri!(self.set_reg(base, record, acc));
+                    let next = tri!(self.iterator_next_method(acc));
+                    tri!(self.set_reg(base, record + 1, next));
                 }
                 Instr::IteratorNext { iterator, exit } => {
                     save_pc!();
+                    let next = tri!(self.reg(base, iterator + 1));
                     let iterator = tri!(self.reg(base, iterator));
-                    match tri!(self.iterator_step(iterator)) {
+                    match tri!(self.iterator_step(iterator, next)) {
                         Some(value) => acc = value,
                         None => pc = exit as usize,
                     }
@@ -3202,7 +3206,8 @@ impl Vm {
                         // A step that throws leaves the iterator done, so it is not closed.
                         tri!(self.set_reg(base, done, Value::TRUE));
                         let iterator_value = tri!(self.reg(base, iterator));
-                        if let Some(value) = tri!(self.iterator_step(iterator_value)) {
+                        let next = tri!(self.reg(base, iterator + 1));
+                        if let Some(value) = tri!(self.iterator_step(iterator_value, next)) {
                             acc = value;
                             tri!(self.set_reg(base, done, Value::FALSE));
                         }
@@ -3253,8 +3258,9 @@ impl Vm {
                             // Mark done first: an iterator-step error must not close it.
                             self.set_reg(base, done, Value::TRUE)?;
                             let iterator_value = self.reg(base, iterator)?;
+                            let next = self.reg(base, iterator + 1)?;
                             let mut index = 0_u32;
-                            while let Some(value) = self.iterator_step(iterator_value)? {
+                            while let Some(value) = self.iterator_step(iterator_value, next)? {
                                 crate::builtins::store_element(self, array, index, value)?;
                                 index = index.checked_add(1).ok_or(Exn::OutOfMemory)?;
                             }
@@ -3287,7 +3293,8 @@ impl Vm {
                     let target = tri!(self.reg(base, array));
                     let target = tri!(target.as_object().ok_or(Exn::Internal("spread target")));
                     let iterator = tri!(self.get_iterator(acc));
-                    while let Some(value) = tri!(self.iterator_step(iterator)) {
+                    let next = tri!(self.iterator_next_method(iterator));
+                    while let Some(value) = tri!(self.iterator_step(iterator, next)) {
                         let length =
                             Heap::element_len(tri!(self.heap.object(target).map_err(Exn::from)));
                         tri!(crate::builtins::store_element(self, target, length, value));
