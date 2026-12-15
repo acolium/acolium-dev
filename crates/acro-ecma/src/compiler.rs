@@ -698,9 +698,14 @@ enum BindingKind {
 #[derive(Clone, Copy, Debug)]
 enum Loc {
     Reg(Reg),
-    Env { level: u32, slot: u16 },
+    Env {
+        level: u32,
+        slot: u16,
+    },
     Global,
     Callee,
+    /// A slot of the realm's script scope.
+    Script(u32),
 }
 
 struct Binding {
@@ -721,6 +726,9 @@ enum Source {
     Callee,
     /// A property of the global object (script-level `var` and functions).
     Global,
+    /// A slot of the realm's script scope (script-level `let`, `const` and `class`), which
+    /// the global declaration step creates in the dead zone.
+    Script(u32),
 }
 
 struct Decl {
@@ -929,10 +937,13 @@ enum Resolved {
     Env { depth: u16, slot: u16, check: bool },
     Global,
     Callee,
+    Script { slot: u32, check: bool },
 }
 
 pub struct Compiler<'a> {
     atoms: &'a mut AtomTable,
+    /// The global environment's names before this unit, which free names resolve against.
+    global_names: &'a GlobalNames,
     /// Total atom bytes this compilation may reach; nothing else allocates on the heap while
     /// compiling, so this is exactly the heap limit.
     atom_cap: usize,
@@ -970,6 +981,25 @@ const POLL_INTERVAL: u32 = 256;
 /// Compiles a script. Template 0 is the script's top-level code. New names are interned
 /// only while they fit in `available_bytes` of heap headroom, and `cancellation` is polled
 /// every `POLL_INTERVAL` steps.
+/// A script-scope binding: a top-level `let`, `const` or `class` of a script, which every later
+/// script, indirect eval and dynamic function sees (the declarative record of the global
+/// environment, ECMA-262 9.1.1.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScriptLexical {
+    /// The binding's slot in the realm's script scope object.
+    pub slot: u32,
+    pub constant: bool,
+}
+
+/// The names that scripts declared in the global environment: script-scope lexical bindings,
+/// and the `var` and function names that scripts and eval code created as global properties
+/// (its VarNames).
+#[derive(Default)]
+pub struct GlobalNames {
+    pub lexicals: FastMap<Atom, ScriptLexical>,
+    pub vars: FastMap<Atom, ()>,
+}
+
 /// What a top-level compilation unit is: its `var` and function declarations are global
 /// bindings, except in strict eval code, which has a variable environment of its own
 /// (ECMA-262 19.2.1.3 step 13).
@@ -986,10 +1016,12 @@ pub fn compile_script(
     available_bytes: usize,
     cancellation: Cancellation,
     kind: ScriptKind,
+    global_names: &GlobalNames,
 ) -> Result<Vec<CodeTemplate>, CompileError> {
     let atom_cap = atoms.bytes().saturating_add(available_bytes);
     let mut compiler = Compiler {
         atoms,
+        global_names,
         atom_cap,
         out_of_memory: false,
         cancellation,
@@ -1114,6 +1146,7 @@ impl Compiler<'_> {
             name: std::rc::Rc::from(Vec::new()),
             globals: state.globals,
             global_functions: 0,
+            script_lexicals: Vec::new(),
         }
     }
 
@@ -1341,6 +1374,7 @@ impl Compiler<'_> {
             let captured = self.f().captured.contains(&decl.name);
             let loc = match decl.source {
                 Source::Global => Loc::Global,
+                Source::Script(slot) => Loc::Script(slot),
                 Source::Reg(reg) if !captured => Loc::Reg(reg),
                 Source::Callee if !captured => Loc::Callee,
                 source if captured => {
@@ -1390,7 +1424,7 @@ impl Compiler<'_> {
                     self.emit(Instr::LdaCallee);
                     self.emit(Instr::StaEnv { depth: 0, slot });
                 }
-                Source::Fresh | Source::Global => {}
+                Source::Fresh | Source::Global | Source::Script(_) => {}
             }
         }
         // Lexical bindings start in the temporal dead zone on every scope entry.
@@ -1411,7 +1445,8 @@ impl Compiler<'_> {
                     self.emit(Instr::LdaHole);
                     self.emit(Instr::StaEnv { depth: 0, slot });
                 }
-                Loc::Global | Loc::Callee => {}
+                // The global declaration step creates script-scope slots in the dead zone.
+                Loc::Global | Loc::Callee | Loc::Script(_) => {}
             }
         }
     }
@@ -1450,6 +1485,7 @@ impl Compiler<'_> {
                         check,
                     }),
                     Loc::Global => Ok(Resolved::Global),
+                    Loc::Script(slot) => Ok(Resolved::Script { slot, check }),
                     _ => Err(SourceError {
                         kind: SourceErrorKind::Syntax,
                         message: "internal compiler error: uncaptured outer binding",
@@ -1469,7 +1505,24 @@ impl Compiler<'_> {
                 return resolved;
             }
         }
-        Ok(Resolved::Global)
+        // An earlier script's lexical binding may be in its dead zone still: its declaration
+        // can throw, so it is checked on every access.
+        Ok(match self.script_lexical(name) {
+            Some(lexical) => Resolved::Script {
+                slot: lexical.slot,
+                check: true,
+            },
+            None => Resolved::Global,
+        })
+    }
+
+    /// The script-scope binding of an earlier script that a free `name` refers to.
+    fn script_lexical(&self, name: &str) -> Option<ScriptLexical> {
+        if self.global_names.lexicals.is_empty() {
+            return None;
+        }
+        let atom = self.atoms.lookup(&JsStr::from_str_lossless(name))?;
+        self.global_names.lexicals.get(&atom).copied()
     }
 
     fn binding_kind(&self, name: &str) -> Option<BindingKind> {
@@ -1480,7 +1533,13 @@ impl Compiler<'_> {
                 }
             }
         }
-        None
+        self.script_lexical(name).map(|lexical| {
+            if lexical.constant {
+                BindingKind::Const
+            } else {
+                BindingKind::Let
+            }
+        })
     }
 
     /// Loads `name`. Inside a `with` statement, the object of each enclosing `with` that the name
@@ -1629,6 +1688,13 @@ impl Compiler<'_> {
             Resolved::Callee => {
                 self.emit(Instr::LdaCallee);
             }
+            Resolved::Script { slot, check } => {
+                self.emit(Instr::LdaScript { slot });
+                if check {
+                    let slot = self.name_slot(name, pos)?;
+                    self.emit(Instr::ThrowIfHole(slot));
+                }
+            }
             Resolved::Global => match name {
                 "undefined" => {
                     self.emit(Instr::LdaUndefined);
@@ -1651,7 +1717,9 @@ impl Compiler<'_> {
         let resolved = self.resolve(name, pos)?;
         if !initialize {
             let check = match resolved {
-                Resolved::Reg(_, check) | Resolved::Env { check, .. } => check,
+                Resolved::Reg(_, check)
+                | Resolved::Env { check, .. }
+                | Resolved::Script { check, .. } => check,
                 _ => false,
             };
             if check {
@@ -1660,6 +1728,7 @@ impl Compiler<'_> {
                 match resolved {
                     Resolved::Reg(reg, _) => self.emit(Instr::Ldar(reg)),
                     Resolved::Env { depth, slot, .. } => self.emit(Instr::LdaEnv { depth, slot }),
+                    Resolved::Script { slot, .. } => self.emit(Instr::LdaScript { slot }),
                     _ => 0,
                 };
                 let slot = self.name_slot(name, pos)?;
@@ -1693,6 +1762,9 @@ impl Compiler<'_> {
                 let slot = self.name_slot(name, pos)?;
                 let ic = self.ic(pos)?;
                 self.emit(Instr::StaGlobal { name: slot, ic });
+            }
+            Resolved::Script { slot, .. } => {
+                self.emit(Instr::StaScript { slot });
             }
             Resolved::Callee => {}
         }

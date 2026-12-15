@@ -3436,6 +3436,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.heap
         .add_property_with(atomics, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
 
+    let script_scope = b.heap.alloc_object(Value::NULL, Kind::Ordinary)?;
     Ok(Realm {
         global,
         object_proto,
@@ -3493,6 +3494,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         typed_array_proto,
         typed_protos,
         typed_ctors,
+        script_scope,
     })
 }
 

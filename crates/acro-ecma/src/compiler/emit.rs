@@ -68,7 +68,7 @@ impl Compiler<'_> {
         let state = Self::new_fn(captured, 0, 0, strict);
         self.fns.push(state);
         // Strict eval code declares its `var`s and functions in an environment of its own.
-        let local = strict && kind == super::ScriptKind::Eval;
+        let local = strict && kind != super::ScriptKind::Script;
         let mut decls = vec![Decl::new(
             Rc::from(THIS),
             BindingKind::Var,
@@ -118,6 +118,34 @@ impl Compiler<'_> {
                 decl.pos,
             ));
         }
+        // A `var` may not share a name with a script-scope binding, and a script's lexical
+        // declaration may not redeclare a script-scope binding or a script's `var`
+        // (ECMA-262 16.1.7 steps 3-4, 19.2.1.3 step 3.a).
+        let names = self.global_names;
+        if !local && !names.lexicals.is_empty() {
+            for decl in &decls[1..lexical_start] {
+                let atom = self.intern(&decl.name, decl.pos)?;
+                if names.lexicals.contains_key(&atom) {
+                    return Err(Self::redeclaration(decl.pos));
+                }
+            }
+        }
+        // A script's own lexical declarations become script-scope bindings; eval code keeps
+        // its own.
+        let mut script_lexicals = Vec::new();
+        if kind == super::ScriptKind::Script {
+            let base = names.lexicals.len();
+            for decl in &mut decls[lexical_start..] {
+                let atom = self.intern(&decl.name, decl.pos)?;
+                if names.lexicals.contains_key(&atom) || names.vars.contains_key(&atom) {
+                    return Err(Self::redeclaration(decl.pos));
+                }
+                let slot = u32::try_from(base + script_lexicals.len())
+                    .map_err(|_| syntax("too many script bindings", decl.pos))?;
+                decl.source = Source::Script(slot);
+                script_lexicals.push((atom, decl.kind == BindingKind::Const));
+            }
+        }
         self.open_scope(decls, ORIGIN)?;
         let completion = self.temp(ORIGIN)?;
         self.f().completion = Some(completion);
@@ -131,6 +159,7 @@ impl Compiler<'_> {
         self.emit(Instr::Return);
         let mut template = self.finish_fn(0, false, false, false);
         template.global_functions = global_functions;
+        template.script_lexicals = script_lexicals;
         Ok(template)
     }
 
@@ -2534,6 +2563,9 @@ impl Compiler<'_> {
             }
             Resolved::Callee => {
                 self.emit(Instr::LdaCallee);
+            }
+            Resolved::Script { slot, .. } => {
+                self.emit(Instr::LdaScript { slot });
             }
             Resolved::Global => {
                 return Err(syntax(

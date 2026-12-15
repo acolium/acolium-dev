@@ -458,6 +458,7 @@ impl Runtime {
             available,
             cancellation,
             compiler::ScriptKind::Script,
+            &self.vm.global_names,
         )
         .map_err(|error| match error {
             compiler::CompileError::Source(error) => EvalError::Source(error),
@@ -469,7 +470,7 @@ impl Runtime {
         }
         let mut templates = compiled?;
         drop(body);
-        let (globals, functions) = take_globals(&mut templates);
+        let declarations = take_globals(&mut templates);
         self.preflight()?;
         let code_bytes = templates.iter().map(template_bytes).sum();
         if self.vm.code_pressure() || self.vm.heap.would_collect(code_bytes) {
@@ -481,7 +482,7 @@ impl Runtime {
             profile.checkpoint(EvalPhase::Register);
         }
         let script = registered?;
-        let script_result = declare_globals(&mut self.vm, &globals, functions, false)
+        let script_result = declare_globals(&mut self.vm, &declarations, false)
             .and_then(|()| self.vm.run_script(script));
         if let Some(profile) = profile.as_mut() {
             profile.checkpoint(EvalPhase::Dispatch);
@@ -746,26 +747,56 @@ fn register(vm: &mut Vm, templates: Vec<bytecode::CodeTemplate>) -> Result<u32, 
     Ok(script)
 }
 
-/// Takes the script template's global `var` and function names, and how many of them (the
-/// first ones) are functions.
-fn take_globals(templates: &mut [bytecode::CodeTemplate]) -> (Vec<heap::Atom>, usize) {
-    templates.first_mut().map_or((Vec::new(), 0), |script| {
-        (std::mem::take(&mut script.globals), script.global_functions)
-    })
+/// The global environment bindings that a script or eval code declares.
+#[derive(Default)]
+struct GlobalDeclarations {
+    /// Function names first, then the other `var` names.
+    globals: Vec<heap::Atom>,
+    /// How many of `globals` are function names.
+    functions: usize,
+    /// Script-scope bindings, in slot order, each with whether it is `const`.
+    lexicals: Vec<(heap::Atom, bool)>,
 }
 
-/// The global object part of GlobalDeclarationInstantiation and EvalDeclarationInstantiation
-/// (ECMA-262 16.1.7, 19.2.1.3): checks that each function and `var` binding can be declared
-/// (CanDeclareGlobalFunction, CanDeclareGlobalVar) before creating any of them. The first
-/// `functions` of `globals` are functions. Script bindings are not configurable; eval ones are.
-/// A function binding starts out undefined: the script stores its closure before running.
+/// Takes the global declarations from the template of a compiled script.
+fn take_globals(templates: &mut [bytecode::CodeTemplate]) -> GlobalDeclarations {
+    templates
+        .first_mut()
+        .map_or_else(GlobalDeclarations::default, |script| GlobalDeclarations {
+            globals: std::mem::take(&mut script.globals),
+            functions: script.global_functions,
+            lexicals: std::mem::take(&mut script.script_lexicals),
+        })
+}
+
+/// The runtime part of GlobalDeclarationInstantiation and EvalDeclarationInstantiation
+/// (ECMA-262 16.1.7, 19.2.1.3), after the compiler has rejected names that clash with earlier
+/// declarations. Checks that each binding can be declared (HasRestrictedGlobalProperty,
+/// CanDeclareGlobalFunction, CanDeclareGlobalVar) before creating any of them. Script
+/// bindings are not configurable; eval ones are. A function binding starts out undefined: the
+/// script stores its closure before running. Lexical bindings start in their dead zone.
 fn declare_globals(
     vm: &mut Vm,
-    globals: &[heap::Atom],
-    functions: usize,
+    declarations: &GlobalDeclarations,
     configurable: bool,
 ) -> VmResult<()> {
+    let GlobalDeclarations {
+        globals,
+        functions,
+        lexicals,
+    } = declarations;
+    let functions = *functions;
     let global = vm.realm.global;
+    for &(atom, _) in lexicals {
+        if builtins::own_descriptor(vm, global, ops::Key::Atom(atom))?
+            .is_some_and(|current| current.configurable == Some(false))
+        {
+            return Err(vm.throw_error(
+                ErrorKind::Syntax,
+                "cannot redeclare a restricted global property",
+            ));
+        }
+    }
     let extensible = vm.is_extensible_object(global)?;
     for (index, &atom) in globals.iter().enumerate() {
         let allowed = match builtins::own_descriptor(vm, global, ops::Key::Atom(atom))? {
@@ -800,6 +831,28 @@ fn declare_globals(
                 return Err(vm.throw_error(ErrorKind::Type, "cannot declare a global binding"));
             }
         }
+    }
+    let names = &mut vm.global_names;
+    names
+        .vars
+        .try_reserve(globals.len())
+        .and_then(|()| names.lexicals.try_reserve(lexicals.len()))
+        .map_err(|_| Exn::OutOfMemory)?;
+    for &atom in globals {
+        names.vars.insert(atom, ());
+    }
+    let scope = vm.realm.script_scope;
+    for &(atom, constant) in lexicals {
+        let expected = vm.global_names.lexicals.len();
+        let (_, slot) = vm
+            .heap
+            .add_property_with(scope, atom, Value::HOLE, heap::ATTR_WRITABLE)?;
+        if usize::try_from(slot).ok() != Some(expected) {
+            return Err(Exn::Internal("script scope slot out of order"));
+        }
+        vm.global_names
+            .lexicals
+            .insert(atom, compiler::ScriptLexical { slot, constant });
     }
     Ok(())
 }
@@ -839,24 +892,30 @@ fn run_global_script(
 ) -> VmResult<Value> {
     let available = vm.heap.available_bytes();
     let cancellation = vm.cancellation();
-    let mut templates =
-        match compiler::compile_script(&body, &mut vm.heap.atoms, available, cancellation, kind) {
-            Ok(templates) => templates,
-            Err(compiler::CompileError::Source(error)) => {
-                return Err(vm.throw_error(ErrorKind::Syntax, error.message));
-            }
-            Err(compiler::CompileError::OutOfMemory) => return Err(Exn::OutOfMemory),
-            Err(compiler::CompileError::Interrupted(reason)) => {
-                return Err(Exn::Interrupted(reason));
-            }
-        };
+    let mut templates = match compiler::compile_script(
+        &body,
+        &mut vm.heap.atoms,
+        available,
+        cancellation,
+        kind,
+        &vm.global_names,
+    ) {
+        Ok(templates) => templates,
+        Err(compiler::CompileError::Source(error)) => {
+            return Err(vm.throw_error(ErrorKind::Syntax, error.message));
+        }
+        Err(compiler::CompileError::OutOfMemory) => return Err(Exn::OutOfMemory),
+        Err(compiler::CompileError::Interrupted(reason)) => {
+            return Err(Exn::Interrupted(reason));
+        }
+    };
     drop(body);
-    let (globals, functions) = take_globals(&mut templates);
+    let declarations = take_globals(&mut templates);
     let script = register(vm, templates).map_err(|fault| match fault {
         heap::Fault::OutOfMemory | heap::Fault::StringTooLong => Exn::OutOfMemory,
         heap::Fault::Internal(message) => Exn::Internal(message),
     })?;
-    declare_globals(vm, &globals, functions, kind == compiler::ScriptKind::Eval)?;
+    declare_globals(vm, &declarations, kind != compiler::ScriptKind::Script)?;
     vm.run_script(script)
 }
 

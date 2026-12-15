@@ -226,6 +226,10 @@ pub struct Realm {
     pub typed_protos: [ObjRef; 12],
     /// The constructors of the twelve typed arrays, in `Element::ALL` order.
     pub typed_ctors: [ObjRef; 12],
+    /// Holds the script-scope bindings (scripts' top-level `let`, `const` and `class`) in its
+    /// property slots, in declaration order; `Vm::global_names` maps names to slots. Never
+    /// exposed to script code.
+    pub script_scope: ObjRef,
 }
 
 impl Realm {
@@ -279,6 +283,7 @@ impl Realm {
             &mut self.bigint_proto,
             &mut self.array_buffer_proto,
             &mut self.array_buffer_ctor,
+            &mut self.script_scope,
             &mut self.typed_array_proto,
             &mut self.weak_ref_proto,
             &mut self.finalization_registry_proto,
@@ -323,6 +328,8 @@ pub struct Vm {
     pub exception: Value,
     /// Script result held across the microtask drain; the collector may move it.
     pub(crate) pending_completion: Value,
+    /// The global environment's declared names, which compilation resolves free names against.
+    pub(crate) global_names: crate::compiler::GlobalNames,
     /// Agent-level strong roots added by WeakRef construction/successful deref.
     /// They remain live through the associated Promise-microtask checkpoint.
     pub(crate) kept_alive: Vec<Value>,
@@ -608,6 +615,7 @@ impl Vm {
             realm,
             exception: Value::UNDEFINED,
             pending_completion: Value::UNDEFINED,
+            global_names: crate::compiler::GlobalNames::default(),
             kept_alive: Vec::new(),
             native_roots: Vec::new(),
             kept_lookup: HashSet::new(),
@@ -2092,6 +2100,24 @@ impl Vm {
         }
     }
 
+    /// The value of a script-scope binding, which throws in its dead zone.
+    fn script_binding(
+        &mut self,
+        lexical: crate::compiler::ScriptLexical,
+        atom: Atom,
+    ) -> VmResult<Value> {
+        let scope = *self.heap.object(self.realm.script_scope)?;
+        let value = self.heap.slot_value(&scope, lexical.slot)?;
+        if value.is_hole() {
+            let message = format!(
+                "Cannot access '{}' before initialization",
+                self.atom_text(atom)
+            );
+            return Err(self.throw_error(ErrorKind::Reference, &message));
+        }
+        Ok(value)
+    }
+
     /// Runs a fresh top-level script frame.
     pub fn run_script(&mut self, code_index: u32) -> VmResult<Value> {
         let window = self.stack.len();
@@ -2446,7 +2472,12 @@ impl Vm {
                             .ok_or(Exn::Internal("bad name"))
                     );
                     let global = self.realm.global;
-                    let found = tri!(self.get_global(global, atom, code_index, ic));
+                    // Code compiled before a script declared the name lexically still sees
+                    // the script-scope binding, which shadows the global object.
+                    let found = match self.global_names.lexicals.get(&atom).copied() {
+                        Some(lexical) => Some(tri!(self.script_binding(lexical, atom))),
+                        None => tri!(self.get_global(global, atom, code_index, ic)),
+                    };
                     acc = match (found, instr) {
                         (Some(value), Instr::LdaGlobal { .. }) => value,
                         (Some(value), _) => tri!(self.type_of(value)),
@@ -2465,6 +2496,22 @@ impl Vm {
                             .ok_or(Exn::Internal("bad name"))
                     );
                     let global = self.realm.global;
+                    if let Some(lexical) = self.global_names.lexicals.get(&atom).copied() {
+                        tri!(self.script_binding(lexical, atom));
+                        if lexical.constant {
+                            tri!(Err(self.throw_error(
+                                ErrorKind::Type,
+                                "Assignment to constant variable."
+                            )));
+                        }
+                        let scope = self.realm.script_scope;
+                        tri!(
+                            self.heap
+                                .set_slot_value(scope, lexical.slot, acc)
+                                .map_err(Exn::from)
+                        );
+                        continue;
+                    }
                     // Strict code does not create a global by assignment.
                     if code.is_strict && !tri!(self.has_in_chain(global, Key::Atom(atom))) {
                         let message = format!("{} is not defined", self.atom_text(atom));
@@ -2853,7 +2900,23 @@ impl Vm {
                             .ok_or(Exn::Internal("bad name"))
                     );
                     let global = self.realm.global;
-                    acc = Value::bool(tri!(self.delete_named(global, atom)));
+                    acc = if self.global_names.lexicals.contains_key(&atom) {
+                        Value::FALSE
+                    } else {
+                        Value::bool(tri!(self.delete_named(global, atom)))
+                    };
+                }
+                Instr::LdaScript { slot } => {
+                    let scope = *tri!(self.heap.object(self.realm.script_scope).map_err(Exn::from));
+                    acc = tri!(self.heap.slot_value(&scope, slot).map_err(Exn::from));
+                }
+                Instr::StaScript { slot } => {
+                    let scope = self.realm.script_scope;
+                    tri!(
+                        self.heap
+                            .set_slot_value(scope, slot, acc)
+                            .map_err(Exn::from)
+                    );
                 }
                 Instr::ForInStart => {
                     save_pc!();

@@ -130,6 +130,15 @@ pub enum Instr {
         name: u16,
         ic: u16,
     },
+    /// Loads a script-scope binding (a top-level `let`, `const` or `class` of some script)
+    /// from its slot in the realm's script scope, without a dead zone check.
+    LdaScript {
+        slot: u32,
+    },
+    /// Stores the accumulator into a script-scope binding's slot.
+    StaScript {
+        slot: u32,
+    },
     Add(Reg),
     Sub(Reg),
     Mul(Reg),
@@ -619,6 +628,9 @@ pub struct CodeTemplate {
     pub name: std::rc::Rc<[u16]>,
     pub globals: Vec<Atom>,
     pub global_functions: usize,
+    /// The script's top-level lexical names, in the order of the script-scope slots the
+    /// compiler gave them, each with whether it is `const`.
+    pub script_lexicals: Vec<(Atom, bool)>,
 }
 
 #[cfg(test)]
