@@ -80,3 +80,17 @@ fn float16_copy_constructor_rejects_fixed_out_of_bounds_source() {
         "#,
     );
 }
+
+#[test]
+fn buffer_constructor_rechecks_detachment_after_length_coercion() {
+    truth(
+        r#"
+        const buffer = new ArrayBuffer(8);
+        const length = { valueOf() { buffer.transfer(); return 1; } };
+        let threw = false;
+        try { new Uint8Array(buffer, 0, length); }
+        catch (error) { threw = error instanceof TypeError; }
+        threw;
+        "#,
+    );
+}

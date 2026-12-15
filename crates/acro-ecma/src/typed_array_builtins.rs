@@ -171,6 +171,13 @@ fn from_buffer(
         );
         return Err(vm.throw_error(ErrorKind::Range, &message));
     }
+    // ToIndex(length) runs before the detach check, so a coercion that
+    // detaches the buffer is observed (InitializeTypedArrayFromArrayBuffer).
+    let new_length = if length_value.is_undefined() {
+        None
+    } else {
+        Some(to_index(vm, length_value, "Invalid typed array length")?)
+    };
     if buffer_detached(vm, buffer)? {
         return Err(vm.throw_error(
             ErrorKind::Type,
@@ -179,7 +186,16 @@ fn from_buffer(
     }
     let bytes = buffer_len(vm, buffer)?;
     let resizable = buffer_max_length(vm, buffer)?.is_some();
-    let length = if length_value.is_undefined() {
+    let length = if let Some(length) = new_length {
+        let end = length
+            .checked_mul(size)
+            .and_then(|byte_length| offset.checked_add(byte_length))
+            .ok_or_else(|| vm.throw_error(ErrorKind::Range, "Invalid typed array length"))?;
+        if end > bytes {
+            return Err(vm.throw_error(ErrorKind::Range, "Invalid typed array length"));
+        }
+        Some(length)
+    } else {
         if resizable {
             if offset > bytes {
                 return Err(vm.throw_error(
@@ -204,16 +220,6 @@ fn from_buffer(
             }
             Some((bytes - offset) / size)
         }
-    } else {
-        let length = to_index(vm, length_value, "Invalid typed array length")?;
-        let end = length
-            .checked_mul(size)
-            .and_then(|byte_length| offset.checked_add(byte_length))
-            .ok_or_else(|| vm.throw_error(ErrorKind::Range, "Invalid typed array length"))?;
-        if end > bytes {
-            return Err(vm.throw_error(ErrorKind::Range, "Invalid typed array length"));
-        }
-        Some(length)
     };
     Ok(Value::object(
         vm.new_typed_array(element, buffer, offset, length, proto)?,
