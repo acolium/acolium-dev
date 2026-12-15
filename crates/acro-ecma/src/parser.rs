@@ -91,6 +91,10 @@ pub struct Parser<'a> {
     /// CoverInitializedName and a repeated `__proto__` (ECMA-262 13.2.5.1). Converting a literal
     /// to a pattern drops those recorded while it was parsed; any left fail the script.
     cover_errors: Vec<SourceError>,
+    /// The source offsets of the opening parenthesis of the last parenthesized expression and
+    /// of the token after its closing one: an assignment target spanning exactly these is
+    /// parenthesized, so it is not an identifier reference or a pattern (ECMA-262 13.15.1).
+    last_parenthesized: (u32, u32),
     /// Whether the statements being parsed are a class static block's own, where `return` is
     /// an early error.
     in_static_block: bool,
@@ -272,6 +276,17 @@ struct PrivateScope {
     referenced: Vec<(Name, Pos)>,
 }
 
+/// The value of an assignment to a parenthesized target, which is not an identifier reference
+/// and so does not name an anonymous function (ECMA-262 13.15.2 step 1.c). A one-element
+/// sequence evaluates the same and is not a function definition.
+fn unnamed_if(parenthesized: bool, value: Expr) -> Expr {
+    if parenthesized {
+        Expr::Sequence(vec![value])
+    } else {
+        value
+    }
+}
+
 /// Whether `expr` is a private member reference, which `delete` may not take (ECMA-262 13.5.1.1).
 fn is_private_reference(expr: &Expr) -> bool {
     match expr {
@@ -309,6 +324,7 @@ impl<'a> Parser<'a> {
             await_reserved: None,
             static_block_pending: false,
             cover_errors: Vec::new(),
+            last_parenthesized: (u32::MAX, u32::MAX),
             in_static_block: false,
             private_scopes: Vec::new(),
             strict: false,
@@ -1964,7 +1980,9 @@ impl<'a> Parser<'a> {
             return self.arrow_function(params?, pos, true);
         }
         let cover_mark = self.cover_errors.len();
+        let target_start = self.current().start;
         let mut target = self.conditional(allow_in)?;
+        let parenthesized = self.last_parenthesized == (target_start, self.current().start);
         if let Tok::Punct(punct) = self.current().tok {
             let logical = match punct {
                 P::AmpAmpAssign => Some(LogicOp::And),
@@ -1978,7 +1996,7 @@ impl<'a> Parser<'a> {
                     return Err(self.syntax("invalid assignment target"));
                 }
                 self.advance();
-                let value = self.assignment(allow_in)?;
+                let value = unnamed_if(parenthesized, self.assignment(allow_in)?);
                 return Ok(Expr::LogicalAssign {
                     op,
                     target: Box::new(target),
@@ -1986,6 +2004,9 @@ impl<'a> Parser<'a> {
                 });
             }
             if let Some(op) = assignment_operator(punct) {
+                if parenthesized && matches!(target, Expr::Array(..) | Expr::Object(..)) {
+                    return Err(self.syntax("invalid assignment target"));
+                }
                 if op.is_none() && matches!(target, Expr::Array(..) | Expr::Object(..)) {
                     let pattern = self.assignment_pattern(&mut target)?;
                     self.cover_errors.truncate(cover_mark);
@@ -2001,7 +2022,7 @@ impl<'a> Parser<'a> {
                     return Err(self.syntax("invalid assignment target"));
                 }
                 self.advance();
-                let value = self.assignment(allow_in)?;
+                let value = unnamed_if(parenthesized, self.assignment(allow_in)?);
                 return Ok(Expr::Assign {
                     op,
                     target: Box::new(target),
@@ -2557,9 +2578,11 @@ impl<'a> Parser<'a> {
             Tok::Keyword(Kw::Super) => self.super_reference(),
             Tok::Keyword(Kw::Import) => Err(self.unsupported("modules")),
             Tok::Punct(P::LParen) => {
+                let open = self.current().start;
                 self.advance();
                 let expr = self.expression(true)?;
                 self.expect_punct(P::RParen, "expected ')'")?;
+                self.last_parenthesized = (open, self.current().start);
                 Ok(expr)
             }
             Tok::Punct(P::LBracket) => self.array_literal(),
