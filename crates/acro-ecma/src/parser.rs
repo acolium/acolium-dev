@@ -81,6 +81,15 @@ pub struct Parser<'a> {
     /// The function depth at which `arguments` is an early error: inside a class field initializer
     /// or a static block, where no function of its own has been entered.
     arguments_forbidden: Option<usize>,
+    /// The function depth at which `await` is a reserved identifier: a class static block and
+    /// the arrows inside it, but not ordinary functions nested in it (ECMA-262 15.7.1).
+    await_reserved: Option<usize>,
+    /// Set by a static block for the function body it is about to parse, whose own statements
+    /// may not `return`. Arrow and function bodies nested in it reset the flag.
+    static_block_pending: bool,
+    /// Whether the statements being parsed are a class static block's own, where `return` is
+    /// an early error.
+    in_static_block: bool,
     /// The private names that each enclosing class body declares and references.
     private_scopes: Vec<PrivateScope>,
     /// Whether the code being parsed is strict: a `use strict` directive, or a class body.
@@ -282,6 +291,9 @@ impl<'a> Parser<'a> {
             in_async: false,
             function_depth: 0,
             arguments_forbidden: None,
+            await_reserved: None,
+            static_block_pending: false,
+            in_static_block: false,
             private_scopes: Vec::new(),
             strict: false,
             arrow_params: false,
@@ -393,6 +405,12 @@ impl<'a> Parser<'a> {
     /// The name of an escaped reserved word that may stand as an identifier here. Only words
     /// that are not reserved in the current context qualify: `yield` outside strict code and
     /// generators, and `let` outside strict code.
+    /// Whether `await` may not be an identifier here: in async code, and in a class static
+    /// block outside any nested ordinary function.
+    fn await_reserved_here(&self) -> bool {
+        self.in_async || self.await_reserved == Some(self.function_depth)
+    }
+
     fn escaped_identifier(&self) -> Option<Name> {
         let Tok::EscapedWord(name) = &self.current().tok else {
             return None;
@@ -577,7 +595,7 @@ impl<'a> Parser<'a> {
     fn identifier(&mut self) -> PResult<(Name, Pos)> {
         let pos = self.pos();
         match &self.current().tok {
-            Tok::Ident(name) if &**name == "await" && self.in_async => {
+            Tok::Ident(name) if &**name == "await" && self.await_reserved_here() => {
                 Err(self.syntax("'await' is not a valid identifier in async code"))
             }
             Tok::Ident(name) => {
@@ -776,6 +794,9 @@ impl<'a> Parser<'a> {
             }
             Tok::Keyword(Kw::For) => self.for_statement(),
             Tok::Keyword(Kw::Return) => {
+                if self.in_static_block {
+                    return Err(self.syntax("'return' is not allowed in a class static block"));
+                }
                 if !self.in_function {
                     return Err(self.syntax("return outside function"));
                 }
@@ -842,12 +863,15 @@ impl<'a> Parser<'a> {
             Tok::Keyword(Kw::With) => self.with_statement(),
             Tok::Keyword(Kw::Import | Kw::Export) => Err(self.unsupported("modules")),
             Tok::Ident(name) if *self.peek_tok(1) == Tok::Punct(P::Colon) => {
-                if &*name == "await" && self.in_async {
-                    return Err(self.syntax("'await' is not a valid label in async code"));
+                if &*name == "await" && self.await_reserved_here() {
+                    return Err(self.syntax("'await' is not a valid label here"));
                 }
                 let name: Name = Rc::from(&*name);
                 self.advance();
                 self.advance();
+                if self.labels.contains(&name) {
+                    return Err(self.syntax("duplicate label"));
+                }
                 self.labels.push(Rc::clone(&name));
                 let body = self.label_body();
                 self.labels.pop();
@@ -862,6 +886,9 @@ impl<'a> Parser<'a> {
                     .ok_or(self.syntax("expected label"))?;
                 self.advance();
                 self.advance();
+                if self.labels.contains(&name) {
+                    return Err(self.syntax("duplicate label"));
+                }
                 self.labels.push(Rc::clone(&name));
                 let body = self.label_body();
                 self.labels.pop();
@@ -1250,12 +1277,15 @@ impl<'a> Parser<'a> {
             self.strict = true;
         }
         let saved_arrow_params = core::mem::replace(&mut self.arrow_params, false);
+        let static_block = core::mem::take(&mut self.static_block_pending);
+        let saved_static_block = core::mem::replace(&mut self.in_static_block, static_block);
         self.in_function = true;
         let saved_generator = core::mem::replace(&mut self.in_generator, generator);
         let saved_async = core::mem::replace(&mut self.in_async, is_async);
         self.loop_depth = 0;
         self.switch_depth = 0;
         let body = self.block();
+        self.in_static_block = saved_static_block;
         self.arrow_params = saved_arrow_params;
         self.strict = saved_strict;
         self.in_async = saved_async;
@@ -1480,11 +1510,23 @@ impl<'a> Parser<'a> {
         let pos = self.pos();
         self.advance();
         let generator = self.eat_punct(P::Star);
+        // A function expression's name is parsed with the function's own [Yield] and [Await]
+        // parameters; a declaration's name keeps the enclosing context's (ECMA-262 15.2, 15.8).
+        let saved = (self.in_async, self.in_generator, self.await_reserved);
+        if expression {
+            self.in_async = is_async;
+            self.in_generator = generator;
+            self.await_reserved = None;
+        }
         let name = match &self.current().tok {
-            Tok::Ident(_) => Some(self.identifier()?.0),
-            _ if expression => None,
-            _ => return Err(self.syntax("expected function name")),
+            Tok::Ident(_) | Tok::Keyword(Kw::Yield) | Tok::EscapedWord(_) => {
+                self.identifier().map(|(name, _)| Some(name))
+            }
+            _ if expression => Ok(None),
+            _ => Err(self.syntax("expected function name")),
         };
+        (self.in_async, self.in_generator, self.await_reserved) = saved;
+        let name = name?;
         let Params {
             names,
             defaults,
@@ -1517,22 +1559,30 @@ impl<'a> Parser<'a> {
         }))
     }
 
+    /// An arrow's ConciseBody: a function body, or an expression that is its return value.
+    fn arrow_body(&mut self, is_async: bool) -> PResult<Vec<Stmt>> {
+        if self.at_punct(P::LBrace) {
+            return self.function_body(false, is_async);
+        }
+        let saved = self.in_function;
+        let saved_generator = core::mem::replace(&mut self.in_generator, false);
+        let saved_async = core::mem::replace(&mut self.in_async, is_async);
+        self.in_function = true;
+        let value = self.assignment(true);
+        self.in_function = saved;
+        self.in_generator = saved_generator;
+        self.in_async = saved_async;
+        Ok(vec![Stmt::Return(Some(value?))])
+    }
+
     fn arrow_function(&mut self, params: Params, pos: Pos, is_async: bool) -> PResult<Expr> {
         self.expect_punct(P::Arrow, "expected '=>'")?;
-        let body = if self.at_punct(P::LBrace) {
-            self.function_body(false, is_async)?
-        } else {
-            let saved = self.in_function;
-            let saved_generator = core::mem::replace(&mut self.in_generator, false);
-            let saved_async = core::mem::replace(&mut self.in_async, is_async);
-            self.in_function = true;
-            let value = self.assignment(true);
-            self.in_function = saved;
-            self.in_generator = saved_generator;
-            self.in_async = saved_async;
-            vec![Stmt::Return(Some(value?))]
-        };
-        let body = with_parameter_bindings(params.patterns, body);
+        // An arrow's parameters keep the enclosing [Await] parameter, but its ConciseBody is
+        // parsed with [~Await], so a static block's reservation of `await` ends here.
+        let saved_await = self.await_reserved.take();
+        let body = self.arrow_body(is_async);
+        self.await_reserved = saved_await;
+        let body = with_parameter_bindings(params.patterns, body?);
         Ok(Expr::Function(Rc::new(FunctionNode {
             name: None,
             params: params.names,
@@ -2183,6 +2233,9 @@ impl<'a> Parser<'a> {
             Tok::Ident(name) => {
                 let escaped = self.current().escaped;
                 self.advance();
+                if &*name == "await" && self.await_reserved == Some(self.function_depth) {
+                    return Err(self.syntax("'await' is not a valid identifier in a static block"));
+                }
                 if (self.strict && Self::is_strict_reserved(&name)) || &*name == "enum" {
                     return Err(self.syntax(
                         "a reserved word may not be used as an identifier in strict code",
@@ -2322,6 +2375,14 @@ impl<'a> Parser<'a> {
     }
 
     fn check_strict_binding(&self, name: &str, pos: Pos) -> PResult<()> {
+        if name == "await" && self.await_reserved_here() {
+            return Err(SourceError {
+                kind: SourceErrorKind::Syntax,
+                message: "'await' is not a valid identifier here",
+                line: pos.line,
+                column: pos.column,
+            });
+        }
         if name == "enum" {
             return Err(SourceError {
                 kind: SourceErrorKind::Syntax,
@@ -2625,7 +2686,11 @@ impl<'a> Parser<'a> {
         if is_static && self.at_punct(P::LBrace) {
             // The body of a static block is a function body, one level inside the forbidden depth.
             let saved_arguments = self.arguments_forbidden.replace(self.function_depth + 1);
+            let saved_await = self.await_reserved.replace(self.function_depth + 1);
+            self.static_block_pending = true;
             let body = self.function_body_in(FnContext::Method, false, false);
+            self.static_block_pending = false;
+            self.await_reserved = saved_await;
             self.arguments_forbidden = saved_arguments;
             let body = body?;
             let value = Expr::Function(Rc::new(FunctionNode {
@@ -2900,7 +2965,10 @@ impl<'a> Parser<'a> {
                 }
                 match &key {
                     PropKey::Named(name) => {
-                        if (self.strict && Self::is_strict_reserved(name)) || &**name == "enum" {
+                        if (self.strict && Self::is_strict_reserved(name))
+                            || &**name == "enum"
+                            || (&**name == "await" && self.await_reserved_here())
+                        {
                             return Err(self.syntax(
                                 "a reserved word may not be used as a shorthand property in strict code",
                             ));
