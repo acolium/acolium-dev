@@ -725,6 +725,11 @@ impl Compiler<'_> {
         if let (true, Some(arguments)) = (mapped, self.f().arguments_reg) {
             self.map_arguments(function, arguments)?;
         }
+        // An async function's parameters are initialized inside its body's evaluation: an
+        // error from a default rejects the returned promise (ECMA-262 15.8.4, 27.7.5.1).
+        if function.is_async && !function.is_generator {
+            self.emit(Instr::AsyncStart);
+        }
         for (index, (name, pos)) in function.params.iter().enumerate().skip(first_tdz) {
             // A default applies only to an undefined argument.
             let argument = 1 + index as u16;
@@ -813,9 +818,6 @@ impl Compiler<'_> {
                 self.stmt(stmt)?;
             }
         } else {
-            if function.is_async {
-                self.emit(Instr::AsyncStart);
-            }
             for stmt in &function.body {
                 self.stmt(stmt)?;
             }
