@@ -427,8 +427,9 @@ fn function_scope_names(function: &FunctionNode) -> Vec<Name> {
     names
 }
 
-/// Whether a non-arrow function refers to its implicit `arguments` object. A parameter, `var`
-/// or lexical declaration of that name takes precedence over the implicit object.
+/// Whether a non-arrow function refers to its implicit `arguments` object. A parameter, function
+/// or lexical declaration of that name takes precedence over the implicit object; a `var` of
+/// that name does not, and starts with the object as its value (ECMA-262 10.2.11 steps 15-18).
 fn needs_arguments_object(
     cache: &mut FastMap<usize, Rc<NameSet>>,
     function: &FunctionNode,
@@ -441,9 +442,6 @@ fn needs_arguments_object(
         .iter()
         .map(|(name, _)| Rc::clone(name))
         .collect();
-    let mut vars = Vec::new();
-    collect_var_names(&function.body, &mut vars);
-    declared.extend(vars.into_iter().map(|(name, _)| name));
     declared.extend(lexical_names(&function.body));
     if declared.iter().any(|name| &**name == ARGUMENTS) {
         return false;
