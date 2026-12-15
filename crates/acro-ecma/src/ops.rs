@@ -1328,7 +1328,7 @@ impl Vm {
                 );
                 return Err(self.throw_error(ErrorKind::Type, &message));
             }
-            return Ok(false);
+            return self.put_primitive(target, Key::Atom(atom), value);
         };
         let mut record = *self.heap.object(object)?;
         // An array's length is not a plain slot: assigning it truncates or extends the elements.
@@ -2727,6 +2727,25 @@ impl Vm {
         Ok(())
     }
 
+    /// [[Set]] on a primitive base, which PutValue makes through its wrapper with the primitive
+    /// as the receiver (ECMA-262 6.2.5.6 step 3.c). A String's own indices and `length` are
+    /// read-only; past them only an inherited setter or a proxy on the prototype chain can
+    /// accept the write, since a data property cannot be created on a primitive.
+    fn put_primitive(&mut self, target: Value, key: Key, value: Value) -> VmResult<bool> {
+        if let Some(string) = target.as_string() {
+            let own = match key {
+                Key::Atom(atom) => atom == names::LENGTH,
+                Key::Index(index) => (index as usize) < self.heap.string_len(string)?,
+                _ => false,
+            };
+            if own {
+                return Ok(false);
+            }
+        }
+        let proto = self.primitive_proto(target, None)?;
+        self.set_with_receiver(proto, key, value, target)
+    }
+
     /// Stores a keyed property. The result is `false` when the store was refused.
     fn put_keyed(&mut self, target: Value, key: Value, value: Value) -> VmResult<bool> {
         if let Some(object) = target.as_object() {
@@ -2748,7 +2767,7 @@ impl Vm {
         }
         let key = self.property_key(key, true)?;
         let Some(object) = target.as_object() else {
-            return Ok(false);
+            return self.put_primitive(target, key, value);
         };
         if self.is_proxy(object) {
             return crate::proxy::set(self, object, key, value, target);
