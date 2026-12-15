@@ -286,12 +286,34 @@ fn modes(meta: &Meta) -> Vec<Mode> {
     }
 }
 
+/// The host-defined `$262` object that Test262 tests may use (INTERPRETING.md), for both
+/// engines. `detachArrayBuffer` detaches through the original `ArrayBuffer.prototype.transfer`;
+/// a detached buffer stays detached. Members that need host support neither engine is given
+/// here (`createRealm`, `evalScript`, `agent`) are left out rather than approximated.
+const HOST_PRELUDE: &str = "var $262 = (function () {
+  var apply = Reflect.apply;
+  var transfer = ArrayBuffer.prototype.transfer;
+  var detached = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'detached').get;
+  return {
+    global: globalThis,
+    gc: function () {},
+    detachArrayBuffer: function (buffer) {
+      if (!apply(detached, buffer, [])) {
+        apply(transfer, buffer, []);
+      }
+      return null;
+    }
+  };
+})();
+";
+
 fn build_script(root: &Path, meta: &Meta, test: &str, mode: Mode) -> Result<String, String> {
     let mut script = String::new();
     if mode == Mode::Strict {
         script.push_str("\"use strict\";\n");
     }
     if mode != Mode::Raw {
+        script.push_str(HOST_PRELUDE);
         let is_async = has_flag(meta, "async");
         if is_async {
             script.push_str(PRINT_PRELUDE);
