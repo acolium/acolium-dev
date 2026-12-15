@@ -30,3 +30,23 @@ fn var_arguments_starts_with_the_arguments_object() {
     );
     evaluates_to("function f(arguments) { return arguments; } f(4)", "4");
 }
+
+#[test]
+fn body_declarations_do_not_hide_arguments_from_defaults() {
+    evaluates_to(
+        "var args; var f = function (x = args = arguments) { let arguments; }; f(1, 2); args.length",
+        "2",
+    );
+    evaluates_to(
+        "var f = function (x = arguments) { function arguments() {} return typeof x; }; f()",
+        "object",
+    );
+    evaluates_to(
+        "var f = function (x = 1) { let arguments = 3; return arguments; }; f()",
+        "3",
+    );
+    evaluates_to(
+        "function f(a = 1, {b}) { let arguments = 2; return arguments; } f(1, {})",
+        "2",
+    );
+}

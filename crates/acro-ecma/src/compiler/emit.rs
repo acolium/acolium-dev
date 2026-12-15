@@ -38,6 +38,12 @@ fn is_parameter_binding(stmt: &Stmt) -> bool {
     )
 }
 
+/// Whether a function's body declarations get an environment of their own: it has parameter
+/// defaults, and no destructured parameter, whose bindings are statements of the body.
+pub(super) fn has_separate_body_scope(function: &FunctionNode) -> bool {
+    function.defaults.iter().any(Option::is_some) && !function.body.iter().any(is_parameter_binding)
+}
+
 fn next_template_id() -> u32 {
     NEXT_TEMPLATE_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
@@ -697,7 +703,7 @@ impl Compiler<'_> {
         // own, so a closure in a default does not see a body `var` (ECMA-262 10.2.11 step 28).
         // Destructured parameters are bound by statements at the top of the body, whose names
         // a default may reach, so those functions keep one scope.
-        let separate_body_scope = has_defaults && !function.body.iter().any(is_parameter_binding);
+        let separate_body_scope = has_separate_body_scope(function);
         let mut body_vars = Vec::new();
         if separate_body_scope {
             // A lexical declaration of the body may not redeclare a parameter (15.2.1).

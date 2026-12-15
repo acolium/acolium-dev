@@ -442,7 +442,11 @@ fn needs_arguments_object(
         .iter()
         .map(|(name, _)| Rc::clone(name))
         .collect();
-    declared.extend(lexical_names(&function.body));
+    // With parameter expressions the body's declarations are in a scope of their own, so they
+    // do not hide the object from the defaults (step 18 applies only without them).
+    if !emit::has_separate_body_scope(function) {
+        declared.extend(lexical_names(&function.body));
+    }
     if declared.iter().any(|name| &**name == ARGUMENTS) {
         return false;
     }
