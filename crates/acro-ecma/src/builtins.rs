@@ -4639,16 +4639,24 @@ fn test_integrity_level(vm: &mut Vm, object: ObjRef, frozen: bool) -> VmResult<b
 /// The dynamic function constructors. The parameters and the body join into one function
 /// expression that starts with `keyword`, and the source must parse as exactly one function.
 fn dynamic_function_of(vm: &mut Vm, args: &[Value], keyword: &str) -> VmResult<Value> {
+    // The source is assembled as code units, so lone surrogates in the arguments survive.
     let mut params = Vec::new();
-    let mut body = String::new();
+    let mut body = Vec::new();
     if let Some((last, rest)) = args.split_last() {
-        for &param in rest {
-            params.push(vm.coerce_js_string(param)?.to_rust_string());
+        for (index, &param) in rest.iter().enumerate() {
+            if index > 0 {
+                params.push(u16::from(b','));
+            }
+            vm.coerce_js_string(param)?.push_units_to(&mut params);
         }
-        body = vm.coerce_js_string(*last)?.to_rust_string();
+        vm.coerce_js_string(*last)?.push_units_to(&mut body);
     }
-    let source = format!("({keyword} ({}\n) {{\n{}\n}})", params.join(","), body);
-    let function = crate::dynamic_function(vm, &source)?;
+    let mut source: Vec<u16> = format!("({keyword} (").encode_utf16().collect();
+    source.extend_from_slice(&params);
+    source.extend("\n) {\n".encode_utf16());
+    source.extend_from_slice(&body);
+    source.extend("\n})".encode_utf16());
+    let function = crate::dynamic_function(vm, &JsStr::from_units(&source))?;
     if let Some(object) = function.as_object() {
         // A function made by a dynamic constructor is named "anonymous", whatever its keyword.
         let anonymous = vm.alloc_string_value(JsStr::from_str_lossless("anonymous"))?;
@@ -7309,7 +7317,7 @@ fn dispatch_native(
                 return Ok(source);
             }
             let text = vm.coerce_js_string(source)?;
-            crate::global_eval(vm, &text.to_rust_string())
+            crate::global_eval(vm, &text)
         }
         Native::GlobalParseInt => parse_int(vm, args),
         Native::GlobalParseFloat => parse_float(vm, args),

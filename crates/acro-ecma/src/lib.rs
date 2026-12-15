@@ -860,14 +860,14 @@ fn declare_globals(
 
 /// An indirect `eval`: parses, compiles and runs `source` as eval code in the global scope.
 /// A direct eval runs through [`direct_eval`] instead.
-pub(crate) fn global_eval(vm: &mut Vm, source: &str) -> VmResult<Value> {
+pub(crate) fn global_eval(vm: &mut Vm, source: &string::JsStr) -> VmResult<Value> {
     let body = parse_source(vm, source)?;
     run_global_script(vm, body, compiler::ScriptKind::Eval)
 }
 
 /// CreateDynamicFunction for the Function constructor. The source must be exactly one function
 /// expression, so a body cannot close the wrapper early and append statements.
-pub(crate) fn dynamic_function(vm: &mut Vm, source: &str) -> VmResult<Value> {
+pub(crate) fn dynamic_function(vm: &mut Vm, source: &string::JsStr) -> VmResult<Value> {
     let body = parse_source(vm, source)?;
     if !matches!(body.as_slice(), [ast::Stmt::Expr(ast::Expr::Function(_))]) {
         return Err(vm.throw_error(ErrorKind::Syntax, "function body is not a single function"));
@@ -879,14 +879,18 @@ pub(crate) fn dynamic_function(vm: &mut Vm, source: &str) -> VmResult<Value> {
 /// environment `env`, with the bindings and context that `scope` recorded at the call.
 pub(crate) fn direct_eval(
     vm: &mut Vm,
-    source: &str,
+    source: &string::JsStr,
     scope: &compiler::EvalScope,
     env: u32,
 ) -> VmResult<Value> {
     if source.len() > vm.limits.source_bytes {
         return Err(Exn::OutOfMemory);
     }
-    let body = match parser::Parser::new(source).parse_eval(
+    let (source, lone) = source.to_source_text();
+    if source.len() > vm.limits.source_bytes {
+        return Err(Exn::OutOfMemory);
+    }
+    let body = match parser::Parser::with_lone_surrogates(&source, &lone).parse_eval(
         scope.is_strict(),
         scope.context(),
         scope.private_names(),
@@ -923,13 +927,18 @@ pub(crate) fn direct_eval(
     vm.run_eval_code(code, env)
 }
 
-fn parse_source(vm: &mut Vm, source: &str) -> VmResult<Vec<ast::Stmt>> {
+fn parse_source(vm: &mut Vm, source: &string::JsStr) -> VmResult<Vec<ast::Stmt>> {
     // Dynamically generated source must obey the same cap as Runtime::eval. Without
-    // this check, eval/Function could bypass the bound on transient compiler memory.
+    // this check, eval/Function could bypass the bound on transient compiler memory. The unit
+    // count is checked before the text is made, and the text's byte length after.
     if source.len() > vm.limits.source_bytes {
         return Err(Exn::OutOfMemory);
     }
-    match parser::Parser::new(source).parse_script() {
+    let (source, lone) = source.to_source_text();
+    if source.len() > vm.limits.source_bytes {
+        return Err(Exn::OutOfMemory);
+    }
+    match parser::Parser::with_lone_surrogates(&source, &lone).parse_script() {
         Ok(body) => Ok(body),
         Err(error) => Err(vm.throw_error(ErrorKind::Syntax, error.message)),
     }

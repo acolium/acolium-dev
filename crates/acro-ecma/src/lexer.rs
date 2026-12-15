@@ -143,6 +143,9 @@ pub struct Token {
 pub struct Lexer<'a> {
     source: &'a [u8],
     text: &'a str,
+    /// The lone surrogates of source text that came from a JavaScript string, by the byte offset
+    /// of the U+FFFD that stands for each in `text`, sorted. Literals restore the unit.
+    lone: &'a [(u32, u16)],
     position: usize,
     line: u32,
     line_start: usize,
@@ -225,11 +228,20 @@ fn is_identifier_char(character: char, first: bool) -> bool {
 }
 
 impl<'a> Lexer<'a> {
+    #[cfg(test)]
     #[must_use]
     pub fn new(text: &'a str) -> Self {
+        Self::with_lone_surrogates(text, &[])
+    }
+
+    /// A lexer over source text in which each U+FFFD at a byte offset that `lone` lists stands
+    /// for that lone surrogate (see `JsStr::to_source_text`).
+    #[must_use]
+    pub fn with_lone_surrogates(text: &'a str, lone: &'a [(u32, u16)]) -> Self {
         let mut lexer = Self {
             source: text.as_bytes(),
             text,
+            lone,
             position: 0,
             line: 1,
             line_start: 0,
@@ -238,6 +250,30 @@ impl<'a> Lexer<'a> {
         };
         lexer.skip_hashbang();
         lexer
+    }
+
+    /// Appends the code units of `character`, found at byte offset `at`, restoring a lone
+    /// surrogate that the U+FFFD there stands for.
+    fn push_char(&self, units: &mut Vec<u16>, character: char, at: usize) {
+        if character == char::REPLACEMENT_CHARACTER
+            && let Ok(index) = self
+                .lone
+                .binary_search_by_key(&(at as u32), |entry| entry.0)
+        {
+            units.push(self.lone[index].1);
+            return;
+        }
+        let mut buffer = [0_u16; 2];
+        units.extend_from_slice(character.encode_utf16(&mut buffer));
+    }
+
+    /// The code units of the source between two byte offsets, with lone surrogates restored.
+    fn units_between(&self, start: usize, end: usize) -> Vec<u16> {
+        let mut units = Vec::with_capacity(end - start);
+        for (offset, character) in self.text[start..end].char_indices() {
+            self.push_char(&mut units, character, start + offset);
+        }
+        units
     }
 
     /// A hashbang comment, `#!` to the end of the first line, is ignored at the start of a script.
@@ -417,7 +453,7 @@ impl<'a> Lexer<'a> {
                 _ => self.position += character.len_utf8(),
             }
         }
-        let body = &self.text[body_start..self.position];
+        let body_end = self.position;
         self.position += 1;
         let flags_start = self.position;
         while let Some(character) = self.text[self.position..].chars().next() {
@@ -426,10 +462,9 @@ impl<'a> Lexer<'a> {
             }
             self.position += character.len_utf8();
         }
-        let flags = &self.text[flags_start..self.position];
         Ok((
-            body.encode_utf16().collect(),
-            flags.encode_utf16().collect(),
+            self.units_between(body_start, body_end),
+            self.units_between(flags_start, self.position),
         ))
     }
 
@@ -713,9 +748,8 @@ impl<'a> Lexer<'a> {
                     self.escape(&mut units)?;
                 }
                 _ => {
+                    self.push_char(&mut units, character, self.position);
                     self.position += character.len_utf8();
-                    let mut buffer = [0_u16; 2];
-                    units.extend_from_slice(character.encode_utf16(&mut buffer));
                 }
             }
         }
@@ -753,9 +787,8 @@ impl<'a> Lexer<'a> {
                     self.line_start = self.position;
                 }
                 _ => {
+                    self.push_char(&mut units, character, self.position);
                     self.position += character.len_utf8();
-                    let mut buffer = [0_u16; 2];
-                    units.extend_from_slice(character.encode_utf16(&mut buffer));
                 }
             }
         }
@@ -799,7 +832,8 @@ impl<'a> Lexer<'a> {
                             }
                         }
                     }
-                    push_raw_units(&mut raw, &self.text[start..self.position]);
+                    let escaped = self.units_between(start, self.position);
+                    push_raw_units(&mut raw, &escaped);
                 }
                 '\n' | '\r' => {
                     self.position += 1;
@@ -814,12 +848,11 @@ impl<'a> Lexer<'a> {
                     self.line_start = self.position;
                 }
                 _ => {
+                    let first = raw.len();
+                    self.push_char(&mut raw, character, self.position);
                     self.position += character.len_utf8();
-                    let mut buffer = [0_u16; 2];
-                    let encoded = character.encode_utf16(&mut buffer);
-                    raw.extend_from_slice(encoded);
                     if let Some(cooked) = cooked.as_mut() {
-                        cooked.extend_from_slice(encoded);
+                        cooked.extend_from_slice(&raw[first..]);
                     }
                 }
             }
@@ -922,8 +955,7 @@ impl<'a> Lexer<'a> {
                 return Ok(());
             }
             other => {
-                let mut buffer = [0_u16; 2];
-                units.extend_from_slice(other.encode_utf16(&mut buffer));
+                self.push_char(units, other, self.position - other.len_utf8());
                 return Ok(());
             }
         };
@@ -1011,17 +1043,16 @@ impl<'a> Lexer<'a> {
 
 /// Appends the raw text of a template chunk, where a carriage return and a carriage return with a
 /// line feed each read as one line feed.
-fn push_raw_units(raw: &mut Vec<u16>, text: &str) {
-    let mut characters = text.chars().peekable();
-    while let Some(character) = characters.next() {
-        if character == '\r' {
-            if characters.peek() == Some(&'\n') {
-                characters.next();
+fn push_raw_units(raw: &mut Vec<u16>, text: &[u16]) {
+    let mut units = text.iter().copied().peekable();
+    while let Some(unit) = units.next() {
+        if unit == 0x0D {
+            if units.peek() == Some(&0x0A) {
+                units.next();
             }
             raw.push(0x0A);
         } else {
-            let mut buffer = [0_u16; 2];
-            raw.extend_from_slice(character.encode_utf16(&mut buffer));
+            raw.push(unit);
         }
     }
 }

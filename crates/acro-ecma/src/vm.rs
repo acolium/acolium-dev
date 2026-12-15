@@ -2141,7 +2141,7 @@ impl Vm {
         if source.as_string().is_none() {
             return Ok(source);
         }
-        let text = self.coerce_js_string(source)?.to_rust_string();
+        let text = self.coerce_js_string(source)?;
         let scope = code
             .eval_scopes
             .binary_search_by_key(&at, |(pc, _)| *pc)

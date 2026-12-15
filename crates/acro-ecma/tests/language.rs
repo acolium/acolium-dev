@@ -7209,3 +7209,17 @@ fn slice_truncates_relative_positions_before_counting_from_the_end() {
         "0,3,,c"
     );
 }
+
+#[test]
+fn eval_and_function_keep_lone_surrogates_in_literals() {
+    assert_eq!(
+        text(
+            r#"var lone = String.fromCharCode(0xD800);
+            [eval("/" + lone + "/").source === lone, eval("'" + lone + "'") === lone,
+             eval("`" + lone + "`") === lone, eval("String.raw`" + lone + "`") === lone,
+             Function("return '" + lone + "'")() === lone,
+             eval("'" + lone + "�'").charCodeAt(1)].join()"#
+        ),
+        "true,true,true,true,true,65533"
+    );
+}

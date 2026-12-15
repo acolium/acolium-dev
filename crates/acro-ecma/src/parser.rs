@@ -314,8 +314,15 @@ fn is_assignment_target(expr: &Expr) -> bool {
 
 impl<'a> Parser<'a> {
     pub fn new(source: &'a str) -> Self {
+        Self::with_lone_surrogates(source, &[])
+    }
+
+    /// A parser over source text from a JavaScript string, whose lone surrogates `lone` lists
+    /// (see `JsStr::to_source_text`).
+    #[must_use]
+    pub fn with_lone_surrogates(source: &'a str, lone: &'a [(u32, u16)]) -> Self {
         let mut parser = Self {
-            lexer: Lexer::new(source),
+            lexer: Lexer::with_lone_surrogates(source, lone),
             ahead: VecDeque::new(),
             exhausted: false,
             lex_error: None,

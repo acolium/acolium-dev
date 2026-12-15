@@ -87,6 +87,27 @@ impl JsStr {
         }
     }
 
+    /// Source text for the parser. Lone surrogates become U+FFFD, and each one is listed by its
+    /// byte offset in the text with its code unit, so the lexer can restore it in literals.
+    #[must_use]
+    pub fn to_source_text(&self) -> (String, Vec<(u32, u16)>) {
+        let Self::Utf16(units) = self else {
+            return (self.to_rust_string(), Vec::new());
+        };
+        let mut text = String::with_capacity(units.len());
+        let mut lone = Vec::new();
+        for decoded in char::decode_utf16(units.iter().copied()) {
+            match decoded {
+                Ok(character) => text.push(character),
+                Err(error) => {
+                    lone.push((text.len() as u32, error.unpaired_surrogate()));
+                    text.push(char::REPLACEMENT_CHARACTER);
+                }
+            }
+        }
+        (text, lone)
+    }
+
     /// Lossy conversion for host-facing text: lone surrogates become U+FFFD.
     #[must_use]
     pub fn to_rust_string(&self) -> String {
