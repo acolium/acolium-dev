@@ -6260,6 +6260,30 @@ fn is_constructible(native: Native) -> bool {
 }
 
 /// Whether the native with table index `id` has [[Construct]].
+/// Whether the built-in constructor `id` performs GetPrototypeFromConstructor itself, so the
+/// generic native-construct path must not read `newTarget.prototype` a second time.
+pub(crate) fn resolves_own_prototype_id(id: u16) -> bool {
+    ALL.get(usize::from(id)).is_some_and(|&native| {
+        matches!(
+            native,
+            Native::ObjectCtor
+                | Native::ErrorCtor
+                | Native::TypeErrorCtor
+                | Native::RangeErrorCtor
+                | Native::ReferenceErrorCtor
+                | Native::SyntaxErrorCtor
+                | Native::EvalErrorCtor
+                | Native::URIErrorCtor
+                | Native::AggregateErrorCtor
+                | Native::SuppressedErrorCtor
+                | Native::DataViewCtor
+                | Native::PromiseCtor
+                | Native::DisposableStackCtor
+                | Native::AsyncDisposableStackCtor
+        )
+    })
+}
+
 pub(crate) fn is_constructible_id(id: u16) -> bool {
     ALL.get(usize::from(id))
         .is_some_and(|&native| is_constructible(native))

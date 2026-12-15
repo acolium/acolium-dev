@@ -1735,7 +1735,10 @@ impl Vm {
                 let result =
                     crate::builtins::call_native(self, id, Value::UNDEFINED, &args, new_target);
                 let result = match result {
-                    Ok(created) if new_target != callee => {
+                    Ok(created)
+                        if new_target != callee
+                            && !crate::builtins::resolves_own_prototype_id(id) =>
+                    {
                         self.adopt_prototype(created, new_target)
                     }
                     other => other,
