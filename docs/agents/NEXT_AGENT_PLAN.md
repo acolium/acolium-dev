@@ -1,4 +1,52 @@
-## PR #19 global declarations, import syntax and script scope — 2026-12-15 (latest)
+## PR #19 using declarations and direct eval — 2026-12-15 (latest)
+
+**Commits** (each fast-forward on `acro-ecma/engine-2026-11`, each with tests):
+- `524a312` attaches a label to a `for`-`in`/`for`-`of` loop itself, so `continue L` naming that loop works. It was a SyntaxError before; Test262 had not exercised it.
+- `1157a14` implements `using` and `await using` (blocks, function bodies, `for (;;)` and `for`-`of` heads):
+  - the parser takes `Dispose` on declarators and `ForInStmt`;
+  - the compiler shares a protected-region helper (`protected`) with `try`/`finally` and adds `with_disposal`/`dispose_resources`;
+  - the VM adds `UsingScope`, `AddDisposable`, `DisposeStep`, `DisposeError` and `DisposeEnd`, with records in `disposable.rs`.
+  - Test file: `tests/using_declarations.rs`.
+- `9394cdc` parses strict direct eval code as strict code.
+- `2b70e14` runs direct eval in the caller's scope, in sloppy and strict code.
+  - The free-name analysis decides which functions may call eval. In those (`FnState::captures_all`), every binding lives in the environment and the implicit bindings (`this`, `%home`, `%new.target`, `arguments`) always exist.
+  - Each `eval(...)` call site records a `compiler::EvalScope`: the flattened visible bindings, `with` scopes, var scope, strictness and the parser's `ast::EvalContext`. It is stored by pc in `Code::eval_scopes`.
+  - At runtime, `CallEval` calls `lib.rs direct_eval`. That function compiles the source against the snapshot as one enclosing synthetic function (`emit.rs direct_eval_code`), then runs it with `Vm::run_eval_code` on the caller's environment.
+  - Sloppy eval `var`s go to one of three places: the global object; an existing var or parameter binding; or a per-function null-prototype object (`%evalvarsN`, `CreateVarObject`/`DeclareEvalVar`). That object is looked up as a `with` scope positioned at the var scope, so the function's own bindings never check it. Only functions that call eval directly in their own body get it.
+  - EvalDeclarationInstantiation SyntaxErrors are implemented: a `var` over a lexical declaration; a redeclared parameter or `arguments` in parameter-default eval code.
+  - `new.target`, `super` and `arguments` in class fields, and private names, follow the call site.
+  - The old `strict_direct_eval` flag and `ScriptKind::StrictEval` were removed.
+  - Test file: `tests/direct_eval.rs`.
+- `c3aa280` makes `eval(...spread)` a direct eval (`CallEvalArray`).
+
+**Verification run here:**
+- Ledger: **28,408 pass / 1,271 fail / 817 skip** at `c3aa280`, up from 28,002 / 1,677 / 817 at `8e4bd11`. No regressions at any step.
+- `language/eval-code`, the `using`/`await-using` statements and class elements are at full oracle parity.
+- `sh scripts/check-local.sh` exited 0 at `c3aa280`. `bash scripts/acro-ecma-es2026.sh --no-test262` exited 0, but it ran during the `c3aa280` edit: its build may have mixed `2b70e14` with partial edits.
+- Each commit passed fmt, clippy `-D warnings` and `cargo test -p acro-ecma`.
+- Release timing of a global `var` loop that never calls eval (5 runs each): about 1% slower than `9394cdc`, within run-to-run noise. Before the eval paths moved into non-inlined `Vm::call_direct_eval`/`declare_eval_var`, the gap was a consistent 4%, so keep new rare-path logic out of the interpreter loop.
+
+**Known gaps:**
+- Eval source passes through `to_rust_string`, so a lone surrogate in eval source becomes U+FFFD. This breaks four `literals/regexp` tests that eval surrogate code units; a fix needs WTF-16 source.
+- `(eval)(src)` is not treated as a direct eval.
+- Eval `var`s in parameter defaults go to the eval-var object of the function scope, not a separate parameter environment.
+- The Annex B catch-parameter exemption for eval `var` is not modelled.
+
+**Remaining oracle-pass failures (231):**
+- dynamic import and modules: 157;
+- RegExp v-flag property strings: 46;
+- immutable ArrayBuffer: 26;
+- RegExp eval surrogates: 4.
+
+Beyond parity, about 1,040 tests fail in both engines. Most are Atomics, TypedArray/DataView and `language/expressions`; a ledger breakdown by directory is the next survey.
+
+**Next bounded target:** module records and dynamic `import()` (the largest remaining parity block), or the RegExp v-flag property-of-strings tables. Invariant: keep `Instr` at 8 bytes and keep rare-path code out of `Vm::run`'s hot arms.
+
+**Constraints for the next agent:** no hosted CI and no new PRs. Push fast-forward only to `acro-ecma/engine-2026-11`, and diff the ledger for every change.
+
+---
+
+## PR #19 global declarations, import syntax and script scope — 2026-12-15
 
 **Commits** (each fast-forward on `acro-ecma/engine-2026-11`, each with a test file):
 - `8b9e709` rejects `import`/`export` declarations in scripts as SyntaxErrors.
