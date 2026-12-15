@@ -1990,6 +1990,15 @@ impl<'a> Parser<'a> {
                     Box::new(take_expr(value)),
                 ))
             }
+            // A nested `[..] = v` or `{..} = v` was already read as a destructuring assignment:
+            // as an element it is a pattern with a default.
+            Expr::DestructuringAssign { pattern, value } => {
+                let pattern = core::mem::replace(&mut **pattern, Pattern::Array(Vec::new(), None));
+                Ok(Pattern::Default(
+                    Box::new(pattern),
+                    Box::new(take_expr(value)),
+                ))
+            }
             Expr::Array(items, trailing_comma) => {
                 if *trailing_comma {
                     return Err(self.syntax("a rest element cannot be followed by a comma"));
