@@ -1,4 +1,49 @@
-## PR #19 in-scope Test262 parity fixes, second pass — 2026-12-15 (latest)
+## PR #19 global declarations, import syntax and script scope — 2026-12-15 (latest)
+
+**Commits** (each fast-forward on `acro-ecma/engine-2026-11`, each with a test file):
+- `8b9e709` rejects `import`/`export` declarations in scripts as SyntaxErrors.
+- `714cdd0` parses `import(...)` calls and checks their early errors. Examples: no specifier, spread, three arguments, an assignment or update target, `new import(...)`, and `import.meta` in a script. A script that has no early error still fails as `Unsupported: modules`; the parser defers that error (`Parser::unsupported_import`) so that any SyntaxError wins.
+- `a30e82a` implements GlobalDeclarationInstantiation and EvalDeclarationInstantiation for the global object, in `lib.rs` `declare_globals`:
+  - CanDeclareGlobalFunction/Var throw a TypeError before any binding is created;
+  - indirect-eval bindings are configurable;
+  - a configurable global is redefined by a function declaration;
+  - strict indirect eval keeps its `var`s and functions local (`ScriptKind`);
+  - templates list function names first (`CodeTemplate::global_functions`).
+- `497d3b0` adds a script scope. A script's top-level `let`/`const`/`class` now live in the global declarative record: slots of the realm's `script_scope` object, mapped by `Vm::global_names` (`compiler::GlobalNames`).
+  - The compiler resolves free names against it (`Loc/Source/Resolved::Script`, new `LdaScript`/`StaScript`).
+  - `LdaGlobal`/`TypeofGlobal`/`StaGlobal`/`DeleteGlobal` check it first, for code compiled before the declaration.
+  - Clashes are SyntaxErrors: let/let, let/var and var/let across scripts, and eval `var` against a script lexical. So are lexicals over non-configurable globals.
+  - **Behaviour change for embedders:** redeclaring a top-level `let`/`class` in a later `Runtime::eval` on the same runtime is now a SyntaxError, as in browsers. Three `tests/language.rs` tests that reused one runtime now use a fresh runtime per eval.
+  - VarNames are never removed on `delete` (a known gap).
+- `6d2df3d` makes `eval(...)` in strict code that reaches %eval% run strict eval code (new `Instr::CallEval`, `Vm::strict_direct_eval`). The caller's scope is still not visible, so direct eval remains unsupported otherwise.
+- `8e4bd11` raises RegExp nesting from 128 to 256 levels (255 groups). The deepest accepted patterns are tested to compile, match and drop on a 2 MiB stack in debug and release builds.
+
+**Verification run here:**
+- Pinned gate-subset ledger at `8e4bd11`: **28,002 pass / 1,677 fail / 817 skip**, up from 27,583 / 2,096 / 817. Each commit was ledger-diffed.
+- Two pass→fail changes are recorded in the commit messages. Both tests had passed only because the engine lacked spec semantics:
+  - `eval-code/direct/var-env-gloabl-lex-strict-caller.js` lost its pass at `497d3b0` and regained it at `6d2df3d`;
+  - `eval-code/direct/global-env-rec-eval.js` lost its pass at `6d2df3d`. Its strict run needs a nested direct eval to see the outer eval's `var`, which only real caller-scope direct eval can provide.
+- At `6d2df3d`, `bash scripts/acro-ecma-es2026.sh --no-test262` passed and `sh scripts/check-local.sh` exited 0. Every commit passed fmt, clippy `-D warnings` and `cargo test -p acro-ecma`.
+- Rough timing of `497d3b0` against its parent on one machine (release `zz_eval`, two runs each):
+  - a top-level `let` accumulation loop took 0.34 s, previously 0.44 s;
+  - a function loop with a script lexical present took 0.20 s, previously 0.29 s;
+  - a `var` loop that the change does not touch took 0.95 s, previously 1.34 s.
+  - So part of the gain is codegen or layout noise; no slowdown was seen.
+
+**Remaining oracle-pass failures (624).** All of them use subsystems this PR has not implemented:
+- direct eval: 279;
+- modules and dynamic import: 157;
+- `using`/`await using`: 116;
+- RegExp v-flag property-of-strings: 46;
+- immutable ArrayBuffer: 26.
+
+The DisposableStack built-ins already exist, so `using` syntax is the most contained next target. Direct eval needs caller-scope compilation and dynamic `var` injection, which is an architecture decision for the user.
+
+**Constraints for the next agent:** no hosted CI and no new PRs. Push fast-forward only to `acro-ecma/engine-2026-11`, and diff the ledger for every change.
+
+---
+
+## PR #19 in-scope Test262 parity fixes, second pass — 2026-12-15
 
 **Scope:** the same rules as the section below. These are oracle-parity fixes outside direct eval, modules and dynamic import, and `using`. Each is its own fast-forward commit on `acro-ecma/engine-2026-11` with a regression test under `crates/acro-ecma/tests/`. The commits are `db6f49b`..`0196b55`, excluding the docs commit `563819a`.
 - **Iteration and generators:**
@@ -36,7 +81,7 @@
 
 **Verification run here:**
 - At `0196b55`, the pinned Test262 gate subsets (14 subsets, 30,496 cases) were ledger-diffed after every commit with zero pass→fail regressions. Result: **27,583 pass / 2,096 fail / 817 skip**, up from 27,520 / 2,159 / 817.
-- At `0e69ca8`, `bash scripts/acro-ecma-es2026.sh --no-test262` passed and `sh scripts/check-local.sh` exited 0. Every later commit was checked with fmt, `cargo clippy -p acro-ecma --all-targets -D warnings` and `cargo test -p acro-ecma`.
+- At `945206e`, and again at `f5ec092`, `bash scripts/acro-ecma-es2026.sh --no-test262` passed and `sh scripts/check-local.sh` exited 0. Every later commit was checked with fmt, `cargo clippy -p acro-ecma --all-targets -D warnings` and `cargo test -p acro-ecma`.
 - Outside the gate subsets, before/after ledgers showed:
   - `test/built-ins/ArrayBuffer` + `SharedArrayBuffer`: +9 pass, no regressions;
   - `test/built-ins/Promise`, `AsyncFromSyncIteratorPrototype`, `AsyncGeneratorPrototype` and `Array/fromAsync`: +3, no regressions.
