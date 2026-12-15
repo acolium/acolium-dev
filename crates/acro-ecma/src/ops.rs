@@ -728,15 +728,17 @@ impl Vm {
                 return Ok(self.instance_of(value, target)? == Value::TRUE);
             }
         }
+        // A primitive is never an instance, and `prototype` is not read for it (ECMA-262
+        // 7.3.21 step 3).
+        let Some(object) = value.as_object() else {
+            return Ok(false);
+        };
         let proto = self.get_named_uncached(constructor, names::PROTOTYPE)?;
         let Some(proto) = proto.as_object() else {
             return Err(self.throw_error(
                 ErrorKind::Type,
                 "Function has non-object prototype in instanceof check",
             ));
-        };
-        let Some(object) = value.as_object() else {
-            return Ok(false);
         };
         // Each step is [[GetPrototypeOf]], so a proxy on the chain answers with its trap.
         let mut current = self.prototype_of_object(object)?;
