@@ -4,8 +4,9 @@ use std::rc::Rc;
 
 use super::{
     ARGUMENTS, BindingKind, CResult, Compiler, Decl, Escape, FUNCTION, FinallyContext, HOME,
-    INITIALIZER, JumpContext, LoopIterator, NEW_TARGET, ORIGIN, Resolved, Source, THIS, WithScope,
-    captured_names, collect_var_names, needs_arguments_object, needs_implicit_bindings, too_large,
+    INITIALIZER, JumpContext, Loc, LoopIterator, NEW_TARGET, ORIGIN, Resolved, Source, THIS,
+    WithScope, captured_names, collect_var_names, needs_arguments_object, needs_implicit_bindings,
+    too_large,
 };
 use crate::ast::{
     BinOp, Binding, ClassMember, ClassMemberKind, ClassNode, DeclKind, Declarator, Expr, FieldKey,
@@ -692,7 +693,34 @@ impl Compiler<'_> {
                 }
             }
         }
-        decls.append(&mut body_decls);
+        // With parameter expressions the body's declarations live in an environment of their
+        // own, so a closure in a default does not see a body `var` (ECMA-262 10.2.11 step 28).
+        // Destructured parameters are bound by statements at the top of the body, whose names
+        // a default may reach, so those functions keep one scope.
+        let separate_body_scope = has_defaults && !function.body.iter().any(is_parameter_binding);
+        let mut body_vars = Vec::new();
+        if separate_body_scope {
+            // A lexical declaration of the body may not redeclare a parameter (15.2.1).
+            for decl in &body_decls {
+                let lexical = matches!(decl.kind, BindingKind::Let | BindingKind::Const);
+                let parameter = function.params.iter().any(|(name, _)| *name == decl.name)
+                    || function
+                        .rest
+                        .as_ref()
+                        .is_some_and(|(name, _)| *name == decl.name);
+                if lexical && parameter {
+                    return Err(Self::redeclaration(decl.pos));
+                }
+            }
+            body_vars.extend(
+                body_decls
+                    .iter()
+                    .filter(|decl| decl.kind == BindingKind::Var)
+                    .map(|decl| (Rc::clone(&decl.name), decl.pos)),
+            );
+        } else {
+            decls.append(&mut body_decls);
+        }
         self.open_scope(decls, function.pos)?;
         if let (true, Some(arguments)) = (mapped, self.f().arguments_reg) {
             self.map_arguments(function, arguments)?;
@@ -730,6 +758,37 @@ impl Compiler<'_> {
                         binding.kind = BindingKind::Var;
                     }
                 }
+            }
+        }
+        if separate_body_scope {
+            // A body `var` starts with the value of the parameter (or `arguments`) of its name,
+            // and otherwise undefined: its slot may be a register the defaults used.
+            let initial: Vec<Option<Loc>> = body_vars
+                .iter()
+                .map(|(name, _)| {
+                    self.f()
+                        .scopes
+                        .last()
+                        .and_then(|scope| scope.find(name))
+                        .map(|binding| binding.loc)
+                })
+                .collect();
+            self.open_scope(body_decls, function.pos)?;
+            let level = self.current_level();
+            for ((name, pos), loc) in body_vars.iter().zip(initial) {
+                match loc {
+                    Some(Loc::Reg(reg)) => {
+                        self.emit(Instr::Ldar(reg));
+                    }
+                    Some(Loc::Env { level: outer, slot }) => {
+                        let depth = u16::try_from(level - outer).map_err(|_| too_large(*pos))?;
+                        self.emit(Instr::LdaEnv { depth, slot });
+                    }
+                    _ => {
+                        self.emit(Instr::LdaUndefined);
+                    }
+                }
+                self.store_name(name, *pos, true)?;
             }
         }
         self.hoist_functions(&function.body)?;
