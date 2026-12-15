@@ -2710,17 +2710,12 @@ impl Compiler<'_> {
                         continue;
                     }
                     // `__proto__: value` sets the prototype through the inherited accessor, as
-                    // the spec's literal rule does for a non-computed key.
+                    // the spec's literal rule does for a non-computed key. The parser gives a
+                    // shorthand or method of that name a computed key instead.
                     if let PropKey::Named(name) = key {
                         if &**name == "__proto__" {
                             self.expr(value)?;
-                            let name = self.name_slot(name, ORIGIN)?;
-                            let ic = self.ic(ORIGIN)?;
-                            self.emit(Instr::SetNamed {
-                                obj: object,
-                                name,
-                                ic,
-                            });
+                            self.emit(Instr::SetLiteralPrototype { obj: object });
                             continue;
                         }
                     }

@@ -232,6 +232,12 @@ pub enum Instr {
     /// Converts the accumulator to a property key: a symbol stays, and anything else becomes a
     /// string. A computed class field's key is converted once, when the class is defined.
     ToPropertyKey,
+    /// `__proto__: value` in an object literal: sets the prototype of the literal in `obj` to
+    /// the accumulator when it is an object or null, with [[SetPrototypeOf]] rather than the
+    /// inherited accessor (ECMA-262 13.2.5.5).
+    SetLiteralPrototype {
+        obj: Reg,
+    },
     /// SetFunctionName (ECMA-262 10.2.9) for a function defined under a computed key: names the
     /// accumulator's function after the property key in `key`, a symbol as `[description]`,
     /// with `get ` or `set ` before it for an accessor (`prefix` 1 or 2). The accumulator is kept.

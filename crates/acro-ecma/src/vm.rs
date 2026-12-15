@@ -3430,6 +3430,15 @@ impl Vm {
                     let text = tri!(self.coerce_js_string(acc));
                     acc = tri!(self.alloc_string_value(text));
                 }
+                Instr::SetLiteralPrototype { obj } => {
+                    save_pc!();
+                    if acc.as_object().is_some() || acc.is_null() {
+                        let target = tri!(self.reg(base, obj));
+                        let target =
+                            tri!(target.as_object().ok_or(Exn::Internal("literal prototype")));
+                        tri!(crate::proxy::set_prototype_of_object(self, target, acc));
+                    }
+                }
                 Instr::SetFunctionName { key, prefix } => {
                     save_pc!();
                     let key_value = tri!(self.reg(base, key));

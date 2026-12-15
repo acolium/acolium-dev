@@ -87,6 +87,10 @@ pub struct Parser<'a> {
     /// Set by a static block for the function body it is about to parse, whose own statements
     /// may not `return`. Arrow and function bodies nested in it reset the flag.
     static_block_pending: bool,
+    /// Early errors of object literals that are valid only as assignment patterns: a
+    /// CoverInitializedName and a repeated `__proto__` (ECMA-262 13.2.5.1). Converting a literal
+    /// to a pattern drops those recorded while it was parsed; any left fail the script.
+    cover_errors: Vec<SourceError>,
     /// Whether the statements being parsed are a class static block's own, where `return` is
     /// an early error.
     in_static_block: bool,
@@ -293,6 +297,7 @@ impl<'a> Parser<'a> {
             arguments_forbidden: None,
             await_reserved: None,
             static_block_pending: false,
+            cover_errors: Vec::new(),
             in_static_block: false,
             private_scopes: Vec::new(),
             strict: false,
@@ -328,8 +333,11 @@ impl<'a> Parser<'a> {
             }
             return Err(self.lex_error.take().unwrap_or(error));
         }
-        match self.lex_error.take() {
-            Some(error) => Err(error),
+        if let Some(error) = self.lex_error.take() {
+            return Err(error);
+        }
+        match self.cover_errors.first() {
+            Some(error) => Err(error.clone()),
             None => Ok(body),
         }
     }
@@ -1200,6 +1208,7 @@ impl<'a> Parser<'a> {
                 let async_of = !is_await
                     && self.at_word("async")
                     && matches!(self.peek_tok(1), Tok::Ident(name) if &**name == "of");
+                let cover_mark = self.cover_errors.len();
                 let mut expr = self.expression(false)?;
                 if async_of && self.at_word("of") {
                     return Err(self.syntax("'for (async of' is not a valid for-of head"));
@@ -1207,6 +1216,7 @@ impl<'a> Parser<'a> {
                 if self.at_kw(Kw::In) {
                     if matches!(expr, Expr::Array(..) | Expr::Object(..)) {
                         let pattern = self.assignment_pattern(&mut expr)?;
+                        self.cover_errors.truncate(cover_mark);
                         self.advance();
                         return self.for_in_rest(ForInTarget::Destructure(pattern), false);
                     }
@@ -1220,6 +1230,7 @@ impl<'a> Parser<'a> {
                 if self.at_word("of") {
                     if matches!(expr, Expr::Array(..) | Expr::Object(..)) {
                         let pattern = self.assignment_pattern(&mut expr)?;
+                        self.cover_errors.truncate(cover_mark);
                         self.advance();
                         return self.for_in_rest(ForInTarget::Destructure(pattern), true);
                     }
@@ -1932,6 +1943,7 @@ impl<'a> Parser<'a> {
             self.in_async = saved_async;
             return self.arrow_function(params?, pos, true);
         }
+        let cover_mark = self.cover_errors.len();
         let mut target = self.conditional(allow_in)?;
         if let Tok::Punct(punct) = self.current().tok {
             let logical = match punct {
@@ -1956,6 +1968,7 @@ impl<'a> Parser<'a> {
             if let Some(op) = assignment_operator(punct) {
                 if op.is_none() && matches!(target, Expr::Array(..) | Expr::Object(..)) {
                     let pattern = self.assignment_pattern(&mut target)?;
+                    self.cover_errors.truncate(cover_mark);
                     self.advance();
                     let value = self.assignment(allow_in)?;
                     return Ok(Expr::DestructuringAssign {
@@ -3080,6 +3093,7 @@ impl<'a> Parser<'a> {
         let mut properties = Vec::new();
         // Set when the last property is a rest property followed by a comma.
         let mut comma_after_rest = false;
+        let mut proto_seen = false;
         while !self.at_punct(P::RBrace) {
             comma_after_rest = false;
             if self.eat_punct(P::Ellipsis) {
@@ -3114,10 +3128,13 @@ impl<'a> Parser<'a> {
                 self.advance();
             }
             let generator = self.eat_punct(P::Star);
-            let key = self.property_key()?;
+            let key_error = self.syntax("duplicate __proto__ property in an object literal");
+            let mut key = self.property_key()?;
             if (generator || is_async) && !self.at_punct(P::LParen) {
                 return Err(self.syntax("expected '('"));
             }
+            let is_proto = matches!(&key, PropKey::Named(name) if &**name == "__proto__");
+            let mut colon_property = false;
             let value = if let Some(setter) = accessor {
                 if !self.at_punct(P::LParen) {
                     return Err(self.syntax("expected '('"));
@@ -3155,6 +3172,14 @@ impl<'a> Parser<'a> {
                     }),
                 }
             } else if self.eat_punct(P::Colon) {
+                // `__proto__: value` sets the prototype, and only one may (13.2.5.1).
+                colon_property = true;
+                if is_proto {
+                    if proto_seen {
+                        self.cover_errors.push(key_error);
+                    }
+                    proto_seen = true;
+                }
                 self.assignment(true)?
             } else if self.at_punct(P::LParen) {
                 let Params {
@@ -3200,8 +3225,11 @@ impl<'a> Parser<'a> {
                             ));
                         }
                         let shorthand = Expr::Ident(Rc::clone(name), pos);
-                        if self.eat_punct(P::Assign) {
+                        if self.at_punct(P::Assign) {
                             // `{a = 1}` is only valid as a pattern, where the parser converts it.
+                            let error = self.syntax("invalid shorthand property initializer");
+                            self.cover_errors.push(error);
+                            self.advance();
                             let default = self.assignment(true)?;
                             Expr::Assign {
                                 op: None,
@@ -3217,6 +3245,12 @@ impl<'a> Parser<'a> {
                     }
                 }
             };
+            // Only `__proto__: value` sets the prototype: a shorthand or a method of that name is
+            // an own property, which a computed key of the same name defines.
+            if is_proto && !colon_property && !matches!(value, Expr::Accessor { .. }) {
+                let units: Rc<[u16]> = "__proto__".encode_utf16().collect::<Vec<u16>>().into();
+                key = PropKey::Computed(Expr::Str(units, false));
+            }
             properties.push((key, value));
             if !self.eat_punct(P::Comma) {
                 break;
