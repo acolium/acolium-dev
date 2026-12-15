@@ -576,11 +576,16 @@ impl Compiler<'_> {
         // implicit arguments register. Do not rescan the whole body twice.
         let needs_arguments = needs_arguments_object(&mut self.free_cache, function);
         // A sloppy function with simple parameters maps its arguments object to them, so the
-        // parameters live in the function's environment where the object can reach them.
+        // parameters live in the function's environment where the object can reach them. A
+        // destructured parameter, held under a hidden `%pN` name, makes the list not simple.
         let mapped = !is_strict
             && !function.is_arrow
             && function.rest.is_none()
             && function.defaults.iter().all(Option::is_none)
+            && !function
+                .params
+                .iter()
+                .any(|(name, _)| name.starts_with("%p"))
             && needs_arguments;
         if mapped {
             captured.extend(function.params.iter().map(|(name, _)| Rc::clone(name)));
