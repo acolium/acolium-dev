@@ -2158,11 +2158,25 @@ impl Compiler<'_> {
         for at in context.entry_jumps {
             self.patch(at, entry);
         }
-        // A finally block's own values never become the completion of the statement, so its
-        // statements are compiled without the completion register.
-        let completion = self.f().completion.take();
+        // A finally block that completes normally leaves the completion of the try or catch
+        // block. One that leaves by `break` or `continue` completes with its own value, which
+        // starts undefined (ECMA-262 14.15.3 TryStatement : try Block Finally, steps 3-4).
+        let saved = match self.f().completion {
+            Some(completion) => {
+                let saved = self.temp(ORIGIN)?;
+                self.emit(Instr::Ldar(completion));
+                self.emit(Instr::Star(saved));
+                self.emit(Instr::LdaUndefined);
+                self.emit(Instr::Star(completion));
+                Some((completion, saved))
+            }
+            None => None,
+        };
         self.block(finalizer, ORIGIN)?;
-        self.f().completion = completion;
+        if let Some((completion, saved)) = saved {
+            self.emit(Instr::Ldar(saved));
+            self.emit(Instr::Star(completion));
+        }
         // Dispatch on the completion kind. The finally block's own exits go to the enclosing
         // contexts, because this one is no longer on the stack.
         self.emit(Instr::LdaSmi(1));
