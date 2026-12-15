@@ -58,18 +58,26 @@ fn syntax(message: &'static str, pos: Pos) -> SourceError {
 }
 
 impl Compiler<'_> {
-    pub(super) fn script(&mut self, body: &[Stmt]) -> CResult<CodeTemplate> {
+    pub(super) fn script(
+        &mut self,
+        body: &[Stmt],
+        kind: super::ScriptKind,
+    ) -> CResult<CodeTemplate> {
         let captured = captured_names(&mut self.free_cache, body, &[]);
-        let state = Self::new_fn(captured, 0, 0, super::has_use_strict(body));
+        let strict = super::has_use_strict(body);
+        let state = Self::new_fn(captured, 0, 0, strict);
         self.fns.push(state);
+        // Strict eval code declares its `var`s and functions in an environment of its own.
+        let local = strict && kind == super::ScriptKind::Eval;
         let mut decls = vec![Decl::new(
             Rc::from(THIS),
             BindingKind::Var,
             ORIGIN,
             Source::Reg(0),
         )];
+        // Function names come first: they are checked and created before the other `var`
+        // names (ECMA-262 16.1.7 steps 8-17).
         let mut vars = Vec::new();
-        collect_var_names(body, &mut vars);
         for stmt in body {
             if let Stmt::Function(function) = stmt {
                 if let Some(name) = &function.name {
@@ -77,14 +85,26 @@ impl Compiler<'_> {
                 }
             }
         }
+        let function_names = vars.len();
+        collect_var_names(body, &mut vars);
         let mut seen_globals = FastMap::default();
-        for (name, pos) in vars {
+        let mut global_functions = 0;
+        for (index, (name, pos)) in vars.into_iter().enumerate() {
             self.poll(pos)?;
             let atom = self.intern(&name, pos)?;
-            if seen_globals.insert(atom, ()).is_none() {
-                self.f().globals.push(atom);
+            if seen_globals.insert(atom, ()).is_some() {
+                continue;
             }
-            decls.push(Decl::new(name, BindingKind::Var, pos, Source::Global));
+            let source = if local {
+                Source::Fresh
+            } else {
+                self.f().globals.push(atom);
+                if index < function_names {
+                    global_functions += 1;
+                }
+                Source::Global
+            };
+            decls.push(Decl::new(name, BindingKind::Var, pos, source));
         }
         let lexical_start = decls.len();
         Self::lexical_decls(body, &mut decls, false);
@@ -109,7 +129,9 @@ impl Compiler<'_> {
         }
         self.emit(Instr::Ldar(completion));
         self.emit(Instr::Return);
-        Ok(self.finish_fn(0, false, false, false))
+        let mut template = self.finish_fn(0, false, false, false);
+        template.global_functions = global_functions;
+        Ok(template)
     }
 
     /// Sets the script's completion value to undefined, when the script tracks one.

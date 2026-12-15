@@ -588,7 +588,8 @@ pub struct Code {
 }
 
 /// Compiler output before constants are materialised in the heap.
-/// `globals` lists the script's top-level `var` and function names.
+/// `globals` lists the script's top-level function names, then its other `var` names; the
+/// first `global_functions` of them are functions.
 pub struct CodeTemplate {
     pub instrs: Vec<Instr>,
     pub constants: Vec<Constant>,
@@ -617,6 +618,7 @@ pub struct CodeTemplate {
     pub length: u16,
     pub name: std::rc::Rc<[u16]>,
     pub globals: Vec<Atom>,
+    pub global_functions: usize,
 }
 
 #[cfg(test)]

@@ -452,18 +452,24 @@ impl Runtime {
         let body = parsed?;
         let available = self.vm.heap.available_bytes();
         let cancellation = self.vm.cancellation();
-        let compiled =
-            compiler::compile_script(&body, &mut self.vm.heap.atoms, available, cancellation)
-                .map_err(|error| match error {
-                    compiler::CompileError::Source(error) => EvalError::Source(error),
-                    compiler::CompileError::OutOfMemory => EvalError::OutOfMemory,
-                    compiler::CompileError::Interrupted(reason) => EvalError::Interrupted(reason),
-                });
+        let compiled = compiler::compile_script(
+            &body,
+            &mut self.vm.heap.atoms,
+            available,
+            cancellation,
+            compiler::ScriptKind::Script,
+        )
+        .map_err(|error| match error {
+            compiler::CompileError::Source(error) => EvalError::Source(error),
+            compiler::CompileError::OutOfMemory => EvalError::OutOfMemory,
+            compiler::CompileError::Interrupted(reason) => EvalError::Interrupted(reason),
+        });
         if let Some(profile) = profile.as_mut() {
             profile.checkpoint(EvalPhase::Compile);
         }
-        let templates = compiled?;
+        let mut templates = compiled?;
         drop(body);
+        let (globals, functions) = take_globals(&mut templates);
         self.preflight()?;
         let code_bytes = templates.iter().map(template_bytes).sum();
         if self.vm.code_pressure() || self.vm.heap.would_collect(code_bytes) {
@@ -475,7 +481,8 @@ impl Runtime {
             profile.checkpoint(EvalPhase::Register);
         }
         let script = registered?;
-        let script_result = self.vm.run_script(script);
+        let script_result = declare_globals(&mut self.vm, &globals, functions, false)
+            .and_then(|()| self.vm.run_script(script));
         if let Some(profile) = profile.as_mut() {
             profile.checkpoint(EvalPhase::Dispatch);
         }
@@ -640,20 +647,6 @@ impl Completion {
 /// Installs compiled templates, returning the runtime index of the script code. Slots freed
 /// by the collector are reused, so template indices are mapped through `slots`.
 fn register(vm: &mut Vm, templates: Vec<bytecode::CodeTemplate>) -> Result<u32, heap::Fault> {
-    let global = vm.realm.global;
-    for template in &templates {
-        for &atom in &template.globals {
-            if vm.heap.get_own(global, atom)?.is_none() {
-                // A script-level declaration is not configurable, so `delete` cannot remove it.
-                vm.heap.add_property_with(
-                    global,
-                    atom,
-                    Value::UNDEFINED,
-                    heap::ATTR_WRITABLE | heap::ATTR_ENUMERABLE,
-                )?;
-            }
-        }
-    }
     let mut slots = Vec::new();
     slots
         .try_reserve_exact(templates.len())
@@ -753,10 +746,68 @@ fn register(vm: &mut Vm, templates: Vec<bytecode::CodeTemplate>) -> Result<u32, 
     Ok(script)
 }
 
-/// Indirect `eval`: parses, compiles and runs `source` as a script in the global scope.
+/// Takes the script template's global `var` and function names, and how many of them (the
+/// first ones) are functions.
+fn take_globals(templates: &mut [bytecode::CodeTemplate]) -> (Vec<heap::Atom>, usize) {
+    templates.first_mut().map_or((Vec::new(), 0), |script| {
+        (std::mem::take(&mut script.globals), script.global_functions)
+    })
+}
+
+/// The global object part of GlobalDeclarationInstantiation and EvalDeclarationInstantiation
+/// (ECMA-262 16.1.7, 19.2.1.3): checks that each function and `var` binding can be declared
+/// (CanDeclareGlobalFunction, CanDeclareGlobalVar) before creating any of them. The first
+/// `functions` of `globals` are functions. Script bindings are not configurable; eval ones are.
+/// A function binding starts out undefined: the script stores its closure before running.
+fn declare_globals(
+    vm: &mut Vm,
+    globals: &[heap::Atom],
+    functions: usize,
+    configurable: bool,
+) -> VmResult<()> {
+    let global = vm.realm.global;
+    let extensible = vm.is_extensible_object(global)?;
+    for (index, &atom) in globals.iter().enumerate() {
+        let allowed = match builtins::own_descriptor(vm, global, ops::Key::Atom(atom))? {
+            None => extensible,
+            Some(_) if index >= functions => true,
+            Some(current) => {
+                current.configurable == Some(true)
+                    || (!current.is_accessor()
+                        && current.writable == Some(true)
+                        && current.enumerable == Some(true))
+            }
+        };
+        if !allowed {
+            return Err(vm.throw_error(ErrorKind::Type, "cannot declare a global binding"));
+        }
+    }
+    for (index, &atom) in globals.iter().enumerate() {
+        let define = match builtins::own_descriptor(vm, global, ops::Key::Atom(atom))? {
+            None => true,
+            Some(current) => index < functions && current.configurable == Some(true),
+        };
+        if define {
+            let desc = ops::PropertyDescriptor {
+                value: Some(Value::UNDEFINED),
+                writable: Some(true),
+                get: None,
+                set: None,
+                enumerable: Some(true),
+                configurable: Some(configurable),
+            };
+            if !vm.define_property(global, ops::Key::Atom(atom), desc)? {
+                return Err(vm.throw_error(ErrorKind::Type, "cannot declare a global binding"));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Indirect `eval`: parses, compiles and runs `source` as eval code in the global scope.
 pub(crate) fn indirect_eval(vm: &mut Vm, source: &str) -> VmResult<Value> {
     let body = parse_source(vm, source)?;
-    run_global_script(vm, body)
+    run_global_script(vm, body, compiler::ScriptKind::Eval)
 }
 
 /// CreateDynamicFunction for the Function constructor. The source must be exactly one function
@@ -766,7 +817,7 @@ pub(crate) fn dynamic_function(vm: &mut Vm, source: &str) -> VmResult<Value> {
     if !matches!(body.as_slice(), [ast::Stmt::Expr(ast::Expr::Function(_))]) {
         return Err(vm.throw_error(ErrorKind::Syntax, "function body is not a single function"));
     }
-    run_global_script(vm, body)
+    run_global_script(vm, body, compiler::ScriptKind::Script)
 }
 
 fn parse_source(vm: &mut Vm, source: &str) -> VmResult<Vec<ast::Stmt>> {
@@ -781,11 +832,15 @@ fn parse_source(vm: &mut Vm, source: &str) -> VmResult<Vec<ast::Stmt>> {
     }
 }
 
-fn run_global_script(vm: &mut Vm, body: Vec<ast::Stmt>) -> VmResult<Value> {
+fn run_global_script(
+    vm: &mut Vm,
+    body: Vec<ast::Stmt>,
+    kind: compiler::ScriptKind,
+) -> VmResult<Value> {
     let available = vm.heap.available_bytes();
     let cancellation = vm.cancellation();
-    let templates =
-        match compiler::compile_script(&body, &mut vm.heap.atoms, available, cancellation) {
+    let mut templates =
+        match compiler::compile_script(&body, &mut vm.heap.atoms, available, cancellation, kind) {
             Ok(templates) => templates,
             Err(compiler::CompileError::Source(error)) => {
                 return Err(vm.throw_error(ErrorKind::Syntax, error.message));
@@ -796,10 +851,12 @@ fn run_global_script(vm: &mut Vm, body: Vec<ast::Stmt>) -> VmResult<Value> {
             }
         };
     drop(body);
+    let (globals, functions) = take_globals(&mut templates);
     let script = register(vm, templates).map_err(|fault| match fault {
         heap::Fault::OutOfMemory | heap::Fault::StringTooLong => Exn::OutOfMemory,
         heap::Fault::Internal(message) => Exn::Internal(message),
     })?;
+    declare_globals(vm, &globals, functions, kind == compiler::ScriptKind::Eval)?;
     vm.run_script(script)
 }
 

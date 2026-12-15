@@ -970,11 +970,22 @@ const POLL_INTERVAL: u32 = 256;
 /// Compiles a script. Template 0 is the script's top-level code. New names are interned
 /// only while they fit in `available_bytes` of heap headroom, and `cancellation` is polled
 /// every `POLL_INTERVAL` steps.
+/// What a top-level compilation unit is: its `var` and function declarations are global
+/// bindings, except in strict eval code, which has a variable environment of its own
+/// (ECMA-262 19.2.1.3 step 13).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScriptKind {
+    Script,
+    /// Indirect eval code, whose global bindings are configurable.
+    Eval,
+}
+
 pub fn compile_script(
     body: &[Stmt],
     atoms: &mut AtomTable,
     available_bytes: usize,
     cancellation: Cancellation,
+    kind: ScriptKind,
 ) -> Result<Vec<CodeTemplate>, CompileError> {
     let atom_cap = atoms.bytes().saturating_add(available_bytes);
     let mut compiler = Compiler {
@@ -992,7 +1003,7 @@ pub fn compile_script(
         free_cache: FastMap::default(),
         stack: StackGuard::here(),
     };
-    let script = match compiler.script(body) {
+    let script = match compiler.script(body, kind) {
         Ok(script) => script,
         Err(_) if compiler.interrupted.is_some() => {
             return Err(CompileError::Interrupted(
@@ -1102,6 +1113,7 @@ impl Compiler<'_> {
             length: 0,
             name: std::rc::Rc::from(Vec::new()),
             globals: state.globals,
+            global_functions: 0,
         }
     }
 
