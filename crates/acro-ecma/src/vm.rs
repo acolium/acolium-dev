@@ -3455,7 +3455,13 @@ impl Vm {
                     } else {
                         desc.get = Some(acc);
                     }
-                    tri!(self.define_property(target, key, desc));
+                    // DefinePropertyOrThrow: a static `prototype` accessor fails here.
+                    if !tri!(self.define_property(target, key, desc)) {
+                        tri!(Err(self.throw_error(
+                            ErrorKind::Type,
+                            "Cannot redefine a non-configurable property",
+                        )));
+                    }
                 }
                 Instr::DefineMethod { obj, key } => {
                     save_pc!();
@@ -3470,7 +3476,13 @@ impl Vm {
                         configurable: Some(true),
                         ..PropertyDescriptor::default()
                     };
-                    tri!(self.define_property(target, key, desc));
+                    // DefinePropertyOrThrow: a static `prototype` method fails here.
+                    if !tri!(self.define_property(target, key, desc)) {
+                        tri!(Err(self.throw_error(
+                            ErrorKind::Type,
+                            "Cannot redefine a non-configurable property",
+                        )));
+                    }
                 }
                 Instr::DefineField { obj, key } => {
                     save_pc!();
