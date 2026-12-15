@@ -223,7 +223,12 @@ impl Vm {
         }
         self.stack.resize(needed, Value::UNDEFINED);
         for offset in 0..frame_size {
-            let value = element(self, REGISTERS + offset as u32)?;
+            // Every register was saved, so a missing element is a saved hole: a binding still
+            // in its temporal dead zone, which must stay there.
+            let value = self
+                .heap
+                .element(&record_object, REGISTERS + offset as u32)?
+                .unwrap_or(Value::HOLE);
             self.stack[window + offset] = value;
         }
         self.frames.push(Frame {
