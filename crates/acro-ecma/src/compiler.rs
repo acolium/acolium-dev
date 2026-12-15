@@ -1608,6 +1608,15 @@ impl Compiler<'_> {
                 self.emit(Instr::ThrowConstAssign(slot));
                 return Ok(());
             }
+            // A named function expression's own binding is immutable: a write throws in strict
+            // code and is ignored otherwise (ECMA-262 9.1.1.1.5).
+            if kind == Some(BindingKind::Callee) {
+                if self.f().is_strict {
+                    let slot = self.name_slot(name, pos)?;
+                    self.emit(Instr::ThrowConstAssign(slot));
+                }
+                return Ok(());
+            }
         }
         match resolved {
             Resolved::Reg(reg, _) => {
