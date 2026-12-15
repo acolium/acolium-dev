@@ -1,4 +1,61 @@
-## PR #19 in-scope Test262 parity fixes (parser, scoping, destructuring, classes) — 2026-12-15 (latest)
+## PR #19 in-scope Test262 parity fixes, second pass — 2026-12-15 (latest)
+
+**Scope:** the same rules as the section below. These are oracle-parity fixes outside direct eval, modules and dynamic import, and `using`. Each is its own fast-forward commit on `acro-ecma/engine-2026-11` with a regression test under `crates/acro-ecma/tests/`. The commits are `db6f49b`..`0196b55`, excluding the docs commit `563819a`.
+- **Iteration and generators:**
+  - an `instanceof` primitive is checked before `prototype` is read;
+  - a lazy function `prototype` is created on its first write;
+  - a sync `yield*` passes inner results through unread (`YieldRaw`, `DelegateCheck.raw`);
+  - an iterator's `next` method is read once when it is opened. `GetIterator { record }` stores the iterator and `next` in `record`/`record + 1`, `IteratorNext` and `ArrayPatternStep`/`Rest` read `record + 1`, and native loops use `iterator_next_method` + `iterator_step(iterator, next)`.
+- **Scoping and TDZ:**
+  - a lexical binding stays in the TDZ through its own initializer (`Declarator.end`, `Decl.initialized_at`; pattern bindings in catch and for-in/of heads are always checked);
+  - a for-in/of head is evaluated in a TDZ scope of the loop names;
+  - the class name is in the TDZ during the heritage and computed keys;
+  - `for (let …)` copies its environment before the first iteration;
+  - a script lexical declaration of `undefined`/`NaN`/`Infinity` is a SyntaxError (compile-time; other non-configurable globals are not checked across scripts).
+- **`with`:**
+  - a call through a with-provided name gets the object as `this` (`load_name_with_receiver`);
+  - assignments and `var` initializers resolve the reference before the value (`resolve_reference`);
+  - reads recheck HasProperty (new `Instr::WithGet`).
+- **Parser:**
+  - `new tag\`x\``;
+  - `async`<newline>`function`;
+  - a parenthesized assignment target does not name functions (the value is wrapped in a one-element `Sequence`), and `({}) = 1` is rejected (`last_parenthesized` span);
+  - `obj?.#x` (`Expr::OptPrivateMember`).
+- **Classes:**
+  - a class `prototype` is read-only;
+  - private and computed field initializers name anonymous functions;
+  - a default derived constructor forwards `%args` without iterating;
+  - object pattern targets are evaluated before the property read;
+  - `Symbol` has a throwing [[Construct]].
+- **Runtime:**
+  - an abrupt `finally` completes with its own value;
+  - property sets on a primitive base go through the prototype chain (`put_primitive`);
+  - destructured parameters give an unmapped `arguments`;
+  - `ArrayBuffer.prototype.slice` uses SpeciesConstructor. This adds a generic `Vm::species_constructor` and a `realm.array_buffer_ctor`, which is traced.
+  - PromiseResolve reads `constructor` (`resolve_value`).
+
+**Verification run here:**
+- At `0196b55`, the pinned Test262 gate subsets (14 subsets, 30,496 cases) were ledger-diffed after every commit with zero pass→fail regressions. Result: **27,583 pass / 2,096 fail / 817 skip**, up from 27,520 / 2,159 / 817.
+- At `0e69ca8`, `bash scripts/acro-ecma-es2026.sh --no-test262` passed and `sh scripts/check-local.sh` exited 0. Every later commit was checked with fmt, `cargo clippy -p acro-ecma --all-targets -D warnings` and `cargo test -p acro-ecma`.
+- Outside the gate subsets, before/after ledgers showed:
+  - `test/built-ins/ArrayBuffer` + `SharedArrayBuffer`: +9 pass, no regressions;
+  - `test/built-ins/Promise`, `AsyncFromSyncIteratorPrototype`, `AsyncGeneratorPrototype` and `Array/fromAsync`: +3, no regressions.
+
+**Remaining oracle-pass failures, nearly all out of scope:**
+- direct-eval based tests;
+- module/import tests;
+- `using`;
+- RegExp property-of-strings and the RGI emoji sets;
+- immutable ArrayBuffer;
+- `$262.agent` Atomics;
+- deep RegExp nesting (`S15.10.2.8_A3_T15/T16`, which hit the parser nesting limit);
+- lone surrogates in eval'd RegExp sources (the source is UTF-8, so a WTF-16 source path is needed).
+
+**Constraints for the next agent:** no hosted CI and no new PRs. Push fast-forward only to `acro-ecma/engine-2026-11`, and diff the ledger for every change.
+
+---
+
+## PR #19 in-scope Test262 parity fixes (parser, scoping, destructuring, classes) — 2026-12-15
 
 **Scope:** fixes for cases the QuickJS-NG oracle passes and acro-ecma did not, excluding the subsystems the PR declares out of scope: direct eval, modules and dynamic import, and `using`/`await using`. Each fix is its own fast-forward commit on `acro-ecma/engine-2026-11` with a regression test file under `crates/acro-ecma/tests/`. Commits `1098e51`..`0a95c54`:
 - **Parser early errors and sloppy identifiers:**
