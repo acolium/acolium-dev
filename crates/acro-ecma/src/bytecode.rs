@@ -227,6 +227,9 @@ pub enum Instr {
     AsyncGeneratorStart,
     /// Suspends the generator with the accumulator as the yielded value.
     Yield,
+    /// Suspends a sync generator in `yield*` with the accumulator, the inner iterator's result
+    /// object, as the generator's own result (ECMA-262 14.4.14, GeneratorYield(innerResult)).
+    YieldRaw,
     /// Converts the accumulator to a string, as a template substitution does.
     ToStringValue,
     /// Converts the accumulator to a property key: a symbol stays, and anything else becomes a
@@ -445,9 +448,12 @@ pub enum Instr {
     /// Reads the result of a delegated call in the accumulator. Its value goes to `state + 3`,
     /// and when it is done the kind at `state + 2` becomes a return (4) or stays a normal
     /// completion, and the jump goes to `done`.
+    /// With `raw` (a sync generator's `yield*`), a result that is not done is kept whole in
+    /// `state + 3` and its `value` is not read, since the generator yields it as it is.
     DelegateCheck {
         state: Reg,
         done: u32,
+        raw: bool,
     },
     /// Maps the argument at `index` of the arguments object in the register to the parameter in
     /// `slot` of the current environment.

@@ -333,6 +333,8 @@ pub struct Vm {
     pub(crate) cleanup_held: Value,
     /// Set by `Yield` and read by the generator resume that ran it.
     pub(crate) yielded: bool,
+    /// Set by `YieldRaw`: the yielded value is already the generator's result object.
+    pub(crate) yielded_raw: bool,
     /// Set by `Await`, so that the resume that ran it can tell an await from a yield.
     pub(crate) awaiting: bool,
     /// Set when a generator resumes with `return()`, and read by the check after its `yield`.
@@ -609,6 +611,7 @@ impl Vm {
             cleanup_registry: Value::UNDEFINED,
             cleanup_held: Value::UNDEFINED,
             yielded: false,
+            yielded_raw: false,
             awaiting: false,
             resuming_return: false,
             next_object_hash: 0,
@@ -3542,8 +3545,9 @@ impl Vm {
                     *acc_slot = acc;
                     return Exit::Return(acc);
                 }
-                Instr::Yield => {
+                Instr::Yield | Instr::YieldRaw => {
                     save_pc!();
+                    self.yielded_raw = matches!(instr, Instr::YieldRaw);
                     let Some(&frame) = self.frames.last() else {
                         return Exit::Error(Exn::Internal("yield without frame"));
                     };
@@ -3753,11 +3757,11 @@ impl Vm {
                     tri!(self.set_reg(base, state + 2, Value::number(kind)));
                     acc = result;
                 }
-                Instr::DelegateCheck { state, done } => {
+                Instr::DelegateCheck { state, done, raw } => {
                     save_pc!();
                     let kind = tri!(self.reg(base, state + 2)).as_number().unwrap_or(0.0);
                     let (finished, value, kind) =
-                        tri!(crate::async_generator::delegate_check(self, acc, kind));
+                        tri!(crate::async_generator::delegate_check(self, acc, kind, raw));
                     tri!(self.set_reg(base, state + 2, Value::number(kind)));
                     tri!(self.set_reg(base, state + 3, value));
                     if finished {

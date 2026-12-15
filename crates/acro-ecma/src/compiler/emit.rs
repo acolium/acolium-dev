@@ -2211,10 +2211,18 @@ impl Compiler<'_> {
         if is_async {
             self.emit(Instr::Await);
         }
-        let check = self.emit(Instr::DelegateCheck { state, done: 0 });
+        let check = self.emit(Instr::DelegateCheck {
+            state,
+            done: 0,
+            raw: !is_async,
+        });
         self.emit(Instr::Ldar(value));
         let yielded = self.pc();
-        self.emit(Instr::Yield);
+        self.emit(if is_async {
+            Instr::Yield
+        } else {
+            Instr::YieldRaw
+        });
         let yield_end = self.pc();
         self.emit(Instr::Star(value));
         let not_returning = self.emit(Instr::JumpUnlessReturning(0));

@@ -664,6 +664,7 @@ pub(crate) fn delegate_check(
     vm: &mut Vm,
     result: Value,
     kind: f64,
+    raw: bool,
 ) -> VmResult<(bool, Value, f64)> {
     if kind == 3.0 {
         return Ok((true, result, 4.0));
@@ -674,6 +675,9 @@ pub(crate) fn delegate_check(
     let done_name = vm.heap.intern_str("done")?;
     let done = vm.get_by_key(result, Key::Atom(done_name))?;
     let done = vm.to_boolean(done)?;
+    if raw && !done {
+        return Ok((false, result, kind));
+    }
     let value_name = vm.heap.intern_str("value")?;
     let value = vm.get_by_key(result, Key::Atom(value_name))?;
     if !done {

@@ -115,10 +115,14 @@ impl Vm {
         self.gc_inhibit -= 1;
         self.native_depth -= 1;
         let yielded = core::mem::take(&mut self.yielded);
+        let raw = core::mem::take(&mut self.yielded_raw);
         self.awaiting = false;
         match result {
             Ok(result) if yielded => {
                 self.set_generator_state(generator, SUSPENDED)?;
+                if raw {
+                    return Ok(result);
+                }
                 iter_result(self, result, false)
             }
             Ok(result) => {
