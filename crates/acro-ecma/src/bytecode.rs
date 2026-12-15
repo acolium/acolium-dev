@@ -232,6 +232,13 @@ pub enum Instr {
     /// Converts the accumulator to a property key: a symbol stays, and anything else becomes a
     /// string. A computed class field's key is converted once, when the class is defined.
     ToPropertyKey,
+    /// SetFunctionName (ECMA-262 10.2.9) for a function defined under a computed key: names the
+    /// accumulator's function after the property key in `key`, a symbol as `[description]`,
+    /// with `get ` or `set ` before it for an accessor (`prefix` 1 or 2). The accumulator is kept.
+    SetFunctionName {
+        key: Reg,
+        prefix: u8,
+    },
     /// Closes the iterator in the register after a destructuring pattern ends before the iterator
     /// is done: calls its `return` method, if it has one, and requires an object result.
     IteratorClose {

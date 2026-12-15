@@ -3430,6 +3430,11 @@ impl Vm {
                     let text = tri!(self.coerce_js_string(acc));
                     acc = tri!(self.alloc_string_value(text));
                 }
+                Instr::SetFunctionName { key, prefix } => {
+                    save_pc!();
+                    let key_value = tri!(self.reg(base, key));
+                    tri!(self.set_function_name(acc, key_value, prefix));
+                }
                 Instr::ToPropertyKey => {
                     save_pc!();
                     acc = tri!(self.coerce_property_key(acc));

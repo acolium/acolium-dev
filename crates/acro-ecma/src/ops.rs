@@ -2269,6 +2269,47 @@ impl Vm {
         Ok(())
     }
 
+    /// SetFunctionName (ECMA-262 10.2.9): defines the `name` of `function` from the property key
+    /// `key`. A symbol names it `[description]`, or the empty string without a description;
+    /// `prefix` 1 or 2 puts `get ` or `set ` before an accessor's name.
+    pub(crate) fn set_function_name(
+        &mut self,
+        function: Value,
+        key: Value,
+        prefix: u8,
+    ) -> VmResult<()> {
+        let Some(object) = function.as_object() else {
+            return Ok(());
+        };
+        let mut units: Vec<u16> = match prefix {
+            1 => "get ".encode_utf16().collect(),
+            2 => "set ".encode_utf16().collect(),
+            _ => Vec::new(),
+        };
+        if let Some(symbol) = key.as_symbol() {
+            if let Some(text) = self.heap.atoms.description(Atom(symbol)).cloned() {
+                units.push(u16::from(b'['));
+                text.push_units_to(&mut units);
+                units.push(u16::from(b']'));
+            }
+        } else {
+            let text = self.coerce_string_value(key)?;
+            if let Some(text) = text.as_string() {
+                self.heap.string(text)?.push_units_to(&mut units);
+            }
+        }
+        let value = self.alloc_string_value(JsStr::from_units(&units))?;
+        let desc = PropertyDescriptor {
+            value: Some(value),
+            writable: Some(false),
+            enumerable: Some(false),
+            configurable: Some(true),
+            ..PropertyDescriptor::default()
+        };
+        self.define_property(object, Key::Atom(names::NAME), desc)?;
+        Ok(())
+    }
+
     /// A non-extensible object takes no new private member (PrivateFieldAdd and
     /// PrivateMethodOrAccessorAdd, ECMA-262 7.3.31-32). The object's own flag is read, so a
     /// proxy's handler is not consulted.

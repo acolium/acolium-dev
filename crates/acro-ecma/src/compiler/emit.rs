@@ -398,7 +398,10 @@ impl Compiler<'_> {
                     let constant = self.string_constant(&units, ORIGIN)?;
                     self.emit(Instr::LdaConst(constant));
                 }
-                PropKey::Computed(key) => self.expr(key)?,
+                PropKey::Computed(key) => {
+                    self.expr(key)?;
+                    self.emit(Instr::ToPropertyKey);
+                }
                 PropKey::Spread | PropKey::Private(_) => {
                     return Err(syntax("a class member has no key", ORIGIN));
                 }
@@ -407,7 +410,7 @@ impl Compiler<'_> {
             let method = self.temp(ORIGIN)?;
             match (member.kind, &member.value) {
                 (ClassMemberKind::Accessor, Expr::Accessor { setter, function }) => {
-                    self.expr(&Expr::Function(Rc::clone(function)))?;
+                    self.accessor_closure(function, *setter, &member.key, key_reg)?;
                     self.emit(Instr::Star(method));
                     self.emit(Instr::SetHome {
                         func: method,
@@ -423,6 +426,12 @@ impl Compiler<'_> {
                 }
                 (_, value) => {
                     self.expr(value)?;
+                    if matches!(member.key, PropKey::Computed(_)) {
+                        self.emit(Instr::SetFunctionName {
+                            key: key_reg,
+                            prefix: 0,
+                        });
+                    }
                     self.emit(Instr::Star(method));
                     self.emit(Instr::SetHome {
                         func: method,
@@ -1082,6 +1091,36 @@ impl Compiler<'_> {
 
     /// Evaluates `value` for a binding of `name`. An anonymous function takes the name, as the
     /// spec's NamedEvaluation gives it.
+    /// The closure of a getter or setter, named `get key` or `set key`: from the key's text when
+    /// it is a name, and at run time from the property key in `key_reg` when it is computed.
+    fn accessor_closure(
+        &mut self,
+        function: &Rc<FunctionNode>,
+        setter: bool,
+        key: &PropKey,
+        key_reg: Reg,
+    ) -> CResult<()> {
+        let prefix = if setter { "set " } else { "get " };
+        match key {
+            PropKey::Named(name) => {
+                let units: Rc<[u16]> = prefix
+                    .encode_utf16()
+                    .chain(name.encode_utf16())
+                    .collect::<Vec<u16>>()
+                    .into();
+                self.function_closure_named(function, false, false, Some(units))
+            }
+            _ => {
+                self.function_closure(function, false, false)?;
+                self.emit(Instr::SetFunctionName {
+                    key: key_reg,
+                    prefix: if setter { 2 } else { 1 },
+                });
+                Ok(())
+            }
+        }
+    }
+
     fn named_expr(&mut self, value: &Expr, name: &str) -> CResult<()> {
         match value {
             Expr::Function(function) if function.name.is_none() => {
@@ -2482,10 +2521,13 @@ impl Compiler<'_> {
                                 let constant = self.string_constant(&units, ORIGIN)?;
                                 self.emit(Instr::LdaConst(constant));
                             }
-                            PropKey::Computed(key) => self.expr(key)?,
+                            PropKey::Computed(key) => {
+                                self.expr(key)?;
+                                self.emit(Instr::ToPropertyKey);
+                            }
                         }
                         self.emit(Instr::Star(key_reg));
-                        self.expr(&Expr::Function(Rc::clone(function)))?;
+                        self.accessor_closure(function, *setter, key, key_reg)?;
                         self.set_method_home(object)?;
                         self.emit(Instr::DefineAccessor {
                             obj: object,
@@ -2523,14 +2565,24 @@ impl Compiler<'_> {
                             let constant = self.string_constant(&units, ORIGIN)?;
                             self.emit(Instr::LdaConst(constant));
                         }
-                        PropKey::Computed(key) => self.expr(key)?,
+                        PropKey::Computed(key) => {
+                            self.expr(key)?;
+                            self.emit(Instr::ToPropertyKey);
+                        }
                     }
                     self.emit(Instr::Star(key_reg));
                     match key {
                         PropKey::Named(name) => self.named_expr(value, name)?,
-                        PropKey::Computed(_) | PropKey::Spread | PropKey::Private(_) => {
-                            self.expr(value)?
+                        PropKey::Computed(_) => {
+                            self.expr(value)?;
+                            if is_anonymous_function_definition(value) {
+                                self.emit(Instr::SetFunctionName {
+                                    key: key_reg,
+                                    prefix: 0,
+                                });
+                            }
                         }
+                        PropKey::Spread | PropKey::Private(_) => self.expr(value)?,
                     }
                     // A method of the literal has the literal as its home object, so `super` in its
                     // body searches from the literal's prototype.
@@ -3653,5 +3705,21 @@ impl Compiler<'_> {
         });
         self.release(callee_temp);
         Ok(())
+    }
+}
+
+/// IsAnonymousFunctionDefinition (ECMA-262 8.4.3) for a value that SetFunctionName names at run
+/// time. A class with a static `name` member keeps that member instead.
+fn is_anonymous_function_definition(value: &Expr) -> bool {
+    match value {
+        Expr::Function(function) => function.name.is_none(),
+        Expr::Class(class) => {
+            class.name.is_none()
+                && !class.members.iter().any(|member| {
+                    member.is_static
+                        && !matches!(&member.key, PropKey::Named(name) if &**name != "name")
+                })
+        }
+        _ => false,
     }
 }
