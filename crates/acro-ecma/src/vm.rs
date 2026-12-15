@@ -2155,6 +2155,21 @@ impl Vm {
     }
 
     /// Declares `name` on the eval `var` object `object` as undefined, unless it has the name.
+    /// `HasGlobal`: whether a global reference to the name at `name` is resolvable.
+    #[inline(never)]
+    fn has_global(&mut self, code: &Code, name: u16) -> VmResult<Value> {
+        let atom = code
+            .names
+            .get(usize::from(name))
+            .copied()
+            .ok_or(Exn::Internal("bad name"))?;
+        if self.global_names.lexicals.contains_key(&atom) {
+            return Ok(Value::TRUE);
+        }
+        let global = self.realm.global;
+        Ok(Value::bool(self.has_in_chain(global, Key::Atom(atom))?))
+    }
+
     #[inline(never)]
     fn declare_eval_var(&mut self, object: Value, name: Atom) -> VmResult<()> {
         let target = object.as_object().ok_or(Exn::Internal("eval vars"))?;
@@ -2517,6 +2532,10 @@ impl Vm {
                     );
                     let message = format!("{} is not defined", self.atom_text(atom));
                     tri!(Err(self.throw_error(ErrorKind::Reference, &message)));
+                }
+                Instr::HasGlobal(name) => {
+                    save_pc!();
+                    acc = tri!(self.has_global(&code, name));
                 }
                 Instr::LdaGlobal { name, ic } | Instr::TypeofGlobal { name, ic } => {
                     let atom = tri!(

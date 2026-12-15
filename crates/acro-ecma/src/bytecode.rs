@@ -83,6 +83,10 @@ pub enum Instr {
     /// Throws a ReferenceError for the name at this index, when a strict write finds that the name
     /// it read no longer exists.
     ThrowUnresolved(u16),
+    /// Whether the global name at this index is resolvable now, as a binding of the script scope
+    /// or a property of the global object, leaving the answer in the accumulator. A strict
+    /// assignment to an undeclared global resolves the name before it evaluates the value.
+    HasGlobal(u16),
     LdaGlobal {
         name: u16,
         ic: u16,

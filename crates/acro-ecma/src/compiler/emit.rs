@@ -4068,6 +4068,38 @@ impl Compiler<'_> {
         Ok(())
     }
 
+    /// Whether a strict `name = value` writes a global that no declaration this code can see
+    /// provides, with a value that may run code first, so the name must be resolved before the
+    /// value is evaluated. Script `var` bindings stay resolvable, so their writes skip the check.
+    fn strict_free_global_write(&mut self, name: &str, pos: Pos, value: &Expr) -> CResult<bool> {
+        if !self.f().is_strict
+            || name.starts_with('%')
+            || !matches!(self.resolve(name, pos)?, Resolved::Global)
+            || self.binding_location(name).is_some()
+        {
+            return Ok(false);
+        }
+        let mut value = value;
+        while let Expr::Sloppy(inner) = value {
+            value = inner;
+        }
+        Ok(match value {
+            Expr::Number(_)
+            | Expr::BigInt(_)
+            | Expr::Str(..)
+            | Expr::RegExp(_)
+            | Expr::Bool(_)
+            | Expr::Null
+            | Expr::This(_)
+            | Expr::Function(_) => false,
+            Expr::Ident(other, other_pos) => {
+                matches!(self.resolve(other, *other_pos)?, Resolved::Global)
+                    || !self.with_scopes_for(other).is_empty()
+            }
+            _ => true,
+        })
+    }
+
     fn assign(&mut self, op: Option<BinOp>, target: &Expr, value: &Expr) -> CResult<()> {
         match target {
             Expr::PrivateMember(object, name) => {
@@ -4148,6 +4180,26 @@ impl Compiler<'_> {
                 // Inside `with`, the object that provides the name is chosen before the value
                 // is evaluated, and takes the write even if the value removes the name.
                 let object = self.resolve_reference(name, *pos)?;
+                if object.is_none() && self.strict_free_global_write(name, *pos, value)? {
+                    // PutValue throws for a reference that was unresolvable when it was
+                    // evaluated, before the value, even if the value then creates the global.
+                    let slot = self.name_slot(name, *pos)?;
+                    let resolvable = self.temp(*pos)?;
+                    self.emit(Instr::HasGlobal(slot));
+                    self.emit(Instr::Star(resolvable));
+                    self.named_expr(value, name)?;
+                    let result = self.temp(*pos)?;
+                    self.emit(Instr::Star(result));
+                    self.emit(Instr::Ldar(resolvable));
+                    let found = self.emit(Instr::JumpIfTrue(0));
+                    self.emit(Instr::ThrowUnresolved(slot));
+                    let here = self.pc();
+                    self.patch(found, here);
+                    self.emit(Instr::Ldar(result));
+                    self.store_name(name, *pos, false)?;
+                    self.release(resolvable);
+                    return Ok(());
+                }
                 self.named_expr(value, name)?;
                 self.store_reference(name, *pos, object)?;
                 if let Some(object) = object {

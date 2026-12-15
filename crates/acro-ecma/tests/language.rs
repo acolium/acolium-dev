@@ -7122,3 +7122,20 @@ fn labeled_for_in_and_for_of_loops_take_continue() {
         "1,2,a,b"
     );
 }
+
+#[test]
+fn strict_assignment_resolves_an_undeclared_global_before_its_value() {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+    let completion = runtime
+        .eval(
+            r#""use strict";
+            var seen;
+            try { undeclared = (globalThis.undeclared = 5); seen = "no throw"; }
+            catch (error) { seen = error.constructor.name + ":" + globalThis.undeclared; }
+            var declared = 1;
+            declared = (function () { return 2; })();
+            seen + ":" + declared;"#,
+        )
+        .expect("script runs");
+    assert_eq!(completion.to_js_string(), "ReferenceError:5:2");
+}
