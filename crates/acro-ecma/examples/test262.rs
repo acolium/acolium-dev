@@ -51,6 +51,9 @@ struct Run<'a> {
     /// The test file, which the modules a test requests are resolved against.
     path: &'a Path,
     is_async: bool,
+    /// Whether the agent may suspend in `Atomics.wait`: true unless the test is flagged
+    /// `CanBlockIsFalse`.
+    can_block: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -252,6 +255,7 @@ fn run_test(root: &Path, relative: &str) -> Record {
             module: (mode == Mode::Module).then_some(source.as_str()),
             path: &path,
             is_async,
+            can_block: !has_flag(&meta, "CanBlockIsFalse"),
         };
         let acro_result = guarded(|| acro_outcome(&run));
         let oracle_result = guarded(|| oracle_outcome(&run));
@@ -311,8 +315,10 @@ fn modes(meta: &Meta) -> Vec<Mode> {
 
 /// The host-defined `$262` object that Test262 tests may use (INTERPRETING.md), for both
 /// engines. `detachArrayBuffer` detaches through the original `ArrayBuffer.prototype.transfer`;
-/// a detached buffer stays detached. Members that need host support neither engine is given
-/// here (`createRealm`, `evalScript`, `agent`) are left out rather than approximated.
+/// a detached buffer stays detached. The main agent can report the time and sleep, and it has no
+/// other agents, so it never receives a report. Members that need host support neither engine is
+/// given here (`createRealm`, `evalScript`, starting and broadcasting to agents) are left out
+/// rather than approximated.
 const HOST_PRELUDE: &str = "var $262 = (function () {
   var apply = Reflect.apply;
   var transfer = ArrayBuffer.prototype.transfer;
@@ -325,6 +331,14 @@ const HOST_PRELUDE: &str = "var $262 = (function () {
         apply(transfer, buffer, []);
       }
       return null;
+    },
+    agent: {
+      getReport: function () { return null; },
+      monotonicNow: function () { return Date.now(); },
+      sleep: function (ms) {
+        var end = Date.now() + ms;
+        while (Date.now() < end) {}
+      }
     }
   };
 })();
@@ -445,7 +459,9 @@ fn acro_outcome_with_limit(run: &Run<'_>, heap_bytes: usize) -> Outcome {
         ..Limits::default()
     })
     .map_err(|error| format!("setup {error:?}"))?;
-    runtime.set_deadline(Some(Instant::now() + TIMEOUT));
+    let deadline = Instant::now() + TIMEOUT;
+    runtime.set_deadline(Some(deadline));
+    runtime.set_agent_can_suspend(run.can_block);
     let test_path = run.path.to_path_buf();
     runtime.set_module_loader(Box::new(move |specifier, referrer| {
         let base = referrer.map_or_else(|| test_path.clone(), PathBuf::from);
@@ -464,6 +480,16 @@ fn acro_outcome_with_limit(run: &Run<'_>, heap_bytes: usize) -> Outcome {
     if let Some(module) = run.module {
         runtime
             .eval_module(module, &run.path.to_string_lossy())
+            .map_err(|error| acro_error(&error))?;
+    }
+    // The host's event loop: settle `Atomics.waitAsync` timeouts as they fall due.
+    while let Some(due) = runtime.next_async_wait_timeout() {
+        if due > deadline {
+            break;
+        }
+        std::thread::sleep(due.saturating_duration_since(Instant::now()));
+        runtime
+            .run_async_wait_timeouts()
             .map_err(|error| acro_error(&error))?;
     }
     if !run.is_async {
@@ -685,6 +711,7 @@ pub(crate) struct ReportCase {
     /// copies of the large Test262 harness included in each execution script.
     pub display_source: String,
     pub is_async: bool,
+    pub can_block: bool,
     pub negative: Option<String>,
     /// The test file, which the modules a test requests are resolved against.
     pub path: PathBuf,
@@ -730,6 +757,7 @@ pub(crate) fn report_cases(root: &Path, relative: &str) -> Result<Vec<ReportCase
             script: build_script(root, &meta, &source, mode)?,
             display_source: source.clone(),
             is_async: has_flag(&meta, "async"),
+            can_block: !has_flag(&meta, "CanBlockIsFalse"),
             negative: meta.negative.clone(),
             path: root.join(relative),
         });
@@ -744,6 +772,7 @@ pub(crate) fn report_acro(case: &ReportCase, heap_bytes: usize) -> Result<(), St
         module: None,
         path: &case.path,
         is_async: case.is_async,
+        can_block: case.can_block,
     };
     guarded(|| acro_outcome_with_limit(&run, heap_bytes))
 }
@@ -755,6 +784,7 @@ pub(crate) fn report_oracle(case: &ReportCase, heap_bytes: usize) -> Result<(), 
         module: None,
         path: &case.path,
         is_async: case.is_async,
+        can_block: case.can_block,
     };
     guarded(|| oracle_outcome_with_limit(&run, Some(heap_bytes)))
 }

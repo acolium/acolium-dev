@@ -1707,7 +1707,9 @@ mod tests {
             script: "".into(),
             display_source: "".into(),
             is_async: false,
+            can_block: true,
             negative: Some("TypeError".into()),
+            path: PathBuf::new(),
         };
         let a = Measurement {
             outcome: Err("TypeError: acro detail".into()),
