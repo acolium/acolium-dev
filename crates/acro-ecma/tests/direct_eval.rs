@@ -127,3 +127,12 @@ fn other_eval_calls_are_unchanged() {
         "true",
     );
 }
+
+#[test]
+fn spread_arguments_keep_a_direct_eval() {
+    evaluates_to(
+        "var x = 'global'; function f() { var x = 'local'; \
+         return [eval(...['x']), eval(...[], 'x'), eval(...['x'], 1)].join(); } f()",
+        "local,local,local",
+    );
+}

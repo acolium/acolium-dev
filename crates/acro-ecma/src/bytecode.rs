@@ -341,6 +341,13 @@ pub enum Instr {
         this: Reg,
         array: Reg,
     },
+    /// `CallArray` for `eval(...)` with spread arguments: a direct eval when the callee is
+    /// %eval%.
+    CallEvalArray {
+        callee: Reg,
+        this: Reg,
+        array: Reg,
+    },
     /// Constructs the callee with the arguments held by the array.
     NewArray {
         callee: Reg,

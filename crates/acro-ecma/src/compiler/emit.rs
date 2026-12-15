@@ -4460,11 +4460,22 @@ impl Compiler<'_> {
                     self.emit(Instr::LdaUndefined);
                     self.emit(Instr::Star(window));
                 }
-                self.emit(Instr::CallArray {
-                    callee: callee_reg,
-                    this: window,
-                    array,
-                });
+                if let Some(context) = eval_context {
+                    let scope = self.eval_scope(context);
+                    let pc = self.pc();
+                    self.f().eval_scopes.push((pc, scope));
+                    self.emit(Instr::CallEvalArray {
+                        callee: callee_reg,
+                        this: window,
+                        array,
+                    });
+                } else {
+                    self.emit(Instr::CallArray {
+                        callee: callee_reg,
+                        this: window,
+                        array,
+                    });
+                }
             }
             self.release(array);
             self.release(callee_temp);

@@ -3500,6 +3500,45 @@ impl Vm {
                         None => load_top!(),
                     }
                 }
+                Instr::CallEvalArray {
+                    callee,
+                    this,
+                    array,
+                } => {
+                    save_pc!();
+                    tri!(self.tick());
+                    self.safepoint(&mut acc);
+                    let function = tri!(self.reg(base, callee));
+                    let this_value = tri!(self.reg(base, this));
+                    let array_value = tri!(self.reg(base, array));
+                    let (window, argc) =
+                        tri!(self.push_array_window(array_value, Some(this_value)));
+                    let direct = crate::builtins::is_native_value(
+                        self,
+                        function,
+                        crate::builtins::Native::GlobalEval,
+                    );
+                    if direct {
+                        let source = if argc > 0 {
+                            self.stack
+                                .get(window + 1)
+                                .copied()
+                                .unwrap_or(Value::UNDEFINED)
+                        } else {
+                            Value::UNDEFINED
+                        };
+                        self.stack.truncate(window);
+                        acc = tri!(self.call_direct_eval(&code, (pc - 1) as u32, source));
+                    } else {
+                        match tri!(self.invoke(function, window, argc, false)) {
+                            Some(value) => {
+                                self.stack.truncate(window);
+                                acc = value;
+                            }
+                            None => load_top!(),
+                        }
+                    }
+                }
                 Instr::SuperNew { callee, args, argc } => {
                     save_pc!();
                     tri!(self.tick());
