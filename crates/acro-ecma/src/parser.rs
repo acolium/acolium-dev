@@ -2404,6 +2404,11 @@ impl<'a> Parser<'a> {
                     self.expect_punct(P::RBracket, "expected ']'")?;
                     expr = Expr::Index(Box::new(expr), Box::new(index));
                 }
+                // `new tag`x`` constructs the result of the tagged template (ECMA-262 13.3
+                // MemberExpression : MemberExpression TemplateLiteral).
+                Tok::Punct(P::Backtick) => {
+                    expr = self.tagged_template(expr)?;
+                }
                 _ => return Ok(expr),
             }
         }
