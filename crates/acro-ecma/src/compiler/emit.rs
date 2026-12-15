@@ -86,7 +86,18 @@ impl Compiler<'_> {
             }
             decls.push(Decl::new(name, BindingKind::Var, pos, Source::Global));
         }
+        let lexical_start = decls.len();
         Self::lexical_decls(body, &mut decls, false);
+        // A script may not lexically declare a non-configurable property of the global object
+        // (ECMA-262 16.1.7 step 3.d). The standard ones are `undefined`, `NaN` and `Infinity`.
+        if let Some(decl) = decls[lexical_start..].iter().find(|decl| {
+            decl.kind != BindingKind::Var && matches!(&*decl.name, "undefined" | "NaN" | "Infinity")
+        }) {
+            return Err(syntax(
+                "cannot redeclare a restricted global property",
+                decl.pos,
+            ));
+        }
         self.open_scope(decls, ORIGIN)?;
         let completion = self.temp(ORIGIN)?;
         self.f().completion = Some(completion);
