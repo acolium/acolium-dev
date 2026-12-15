@@ -135,6 +135,9 @@ pub struct Token {
     pub start: u32,
     /// Whether a legacy octal literal or escape, which only sloppy code may spell, made the token.
     pub legacy: bool,
+    /// Whether an identifier token was spelled with a `\u` escape. An escaped contextual word
+    /// (`async`, `static`, `get`, `of`, ...) is an identifier and never acts as that keyword.
+    pub escaped: bool,
 }
 
 pub struct Lexer<'a> {
@@ -145,6 +148,7 @@ pub struct Lexer<'a> {
     line_start: usize,
     /// Set when the token being scanned spells a legacy octal literal or escape.
     legacy: bool,
+    escaped: bool,
 }
 
 fn keyword(word: &str) -> Option<Kw> {
@@ -230,6 +234,7 @@ impl<'a> Lexer<'a> {
             line: 1,
             line_start: 0,
             legacy: false,
+            escaped: false,
         };
         lexer.skip_hashbang();
         lexer
@@ -434,6 +439,7 @@ impl<'a> Lexer<'a> {
         let column = (self.position - self.line_start) as u32 + 1;
         let start = self.position as u32;
         self.legacy = false;
+        self.escaped = false;
         let tok = self.scan()?;
         Ok(Token {
             tok,
@@ -442,6 +448,7 @@ impl<'a> Lexer<'a> {
             column,
             start,
             legacy: self.legacy,
+            escaped: self.escaped,
         })
     }
 
@@ -474,6 +481,7 @@ impl<'a> Lexer<'a> {
             Some(text) => text.as_str(),
             None => self.text.get(begin..self.position).unwrap_or_default(),
         };
+        self.escaped = spelled.is_some();
         if spelled.is_some() && keyword(word).is_some() {
             return Ok(Tok::EscapedWord(word.into()));
         }

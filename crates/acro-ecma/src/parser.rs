@@ -54,6 +54,7 @@ const EOF_TOKEN: Token = Token {
     column: 0,
     start: 0,
     legacy: false,
+    escaped: false,
 };
 
 /// Recursive-descent parser over a token stream lexed on demand, so the tokens of the whole
@@ -335,6 +336,7 @@ impl<'a> Parser<'a> {
                         column: error.column,
                         start: 0,
                         legacy: false,
+                        escaped: false,
                     };
                     self.lex_error = Some(error);
                     eof
@@ -379,6 +381,28 @@ impl<'a> Parser<'a> {
 
     fn at_kw(&self, keyword: Kw) -> bool {
         self.current().tok == Tok::Keyword(keyword)
+    }
+
+    /// Whether the current token is the contextual word `word` spelled without escapes. An
+    /// escaped spelling is an ordinary identifier and never acts as the keyword.
+    fn at_word(&self, word: &str) -> bool {
+        let token = self.current();
+        !token.escaped && matches!(&token.tok, Tok::Ident(name) if &**name == word)
+    }
+
+    /// The name of an escaped reserved word that may stand as an identifier here. Only words
+    /// that are not reserved in the current context qualify: `yield` outside strict code and
+    /// generators, and `let` outside strict code.
+    fn escaped_identifier(&self) -> Option<Name> {
+        let Tok::EscapedWord(name) = &self.current().tok else {
+            return None;
+        };
+        let allowed = match &**name {
+            "yield" => !self.strict && !self.in_generator,
+            "let" => !self.strict,
+            _ => false,
+        };
+        allowed.then(|| Rc::from(&**name))
     }
 
     fn advance(&mut self) -> Token {
@@ -567,6 +591,13 @@ impl<'a> Parser<'a> {
                 self.advance();
                 Ok((Rc::from("yield"), pos))
             }
+            Tok::EscapedWord(_) => match self.escaped_identifier() {
+                Some(name) => {
+                    self.advance();
+                    Ok((name, pos))
+                }
+                None => Err(self.syntax("expected identifier")),
+            },
             _ => Err(self.syntax("expected identifier")),
         }
     }
@@ -641,8 +672,7 @@ impl<'a> Parser<'a> {
 
     /// Whether the current token starts `async function` on one line.
     fn at_async_function(&self) -> bool {
-        matches!(&self.current().tok, Tok::Ident(name) if &**name == "async")
-            && matches!(self.peek_tok(1), Tok::Keyword(Kw::Function))
+        self.at_word("async") && matches!(self.peek_tok(1), Tok::Keyword(Kw::Function))
     }
 
     fn statement_inner(&mut self) -> PResult<Stmt> {
@@ -657,7 +687,9 @@ impl<'a> Parser<'a> {
             Tok::Keyword(Kw::Let) => self.declaration_statement(DeclKind::Let),
             Tok::Keyword(Kw::Const) => self.declaration_statement(DeclKind::Const),
             Tok::Ident(name)
-                if &*name == "async" && matches!(self.peek_tok(1), Tok::Keyword(Kw::Function)) =>
+                if &*name == "async"
+                    && !self.current().escaped
+                    && matches!(self.peek_tok(1), Tok::Keyword(Kw::Function)) =>
             {
                 self.advance();
                 let function = self.function(false, true)?;
@@ -780,6 +812,20 @@ impl<'a> Parser<'a> {
                     return Err(self.syntax("'await' is not a valid label in async code"));
                 }
                 let name: Name = Rc::from(&*name);
+                self.advance();
+                self.advance();
+                self.labels.push(Rc::clone(&name));
+                let body = self.label_body();
+                self.labels.pop();
+                Ok(Stmt::Labeled(name, Box::new(body?)))
+            }
+            Tok::EscapedWord(_)
+                if self.escaped_identifier().is_some()
+                    && *self.peek_tok(1) == Tok::Punct(P::Colon) =>
+            {
+                let name = self
+                    .escaped_identifier()
+                    .ok_or(self.syntax("expected label"))?;
                 self.advance();
                 self.advance();
                 self.labels.push(Rc::clone(&name));
@@ -955,7 +1001,7 @@ impl<'a> Parser<'a> {
                     self.advance();
                     return self.for_in_rest(target, false);
                 }
-                if self.at(&Tok::Ident("of".into())) {
+                if self.at_word("of") {
                     let [declarator] = declarators.as_slice() else {
                         return Err(self.syntax("a for-of loop declares exactly one binding"));
                     };
@@ -990,7 +1036,7 @@ impl<'a> Parser<'a> {
                     self.advance();
                     return self.for_in_rest(ForInTarget::Target(expr), false);
                 }
-                if self.at(&Tok::Ident("of".into())) {
+                if self.at_word("of") {
                     if matches!(expr, Expr::Array(..) | Expr::Object(..)) {
                         let pattern = self.assignment_pattern(&mut expr)?;
                         self.advance();
@@ -1375,6 +1421,7 @@ impl<'a> Parser<'a> {
                     if !shorthand {
                         return Err(self.syntax("expected ':' in an object pattern"));
                     }
+                    self.check_strict_binding(name, pos)?;
                     let target = Pattern::Name(Rc::clone(name), pos);
                     if self.eat_punct(P::Assign) {
                         let value = self.assignment(true)?;
@@ -1520,7 +1567,7 @@ impl<'a> Parser<'a> {
 
     /// Whether `async` starts an async arrow: an arrow head follows it on the same line.
     fn async_arrow_ahead(&mut self) -> bool {
-        if !matches!(&self.current().tok, Tok::Ident(name) if &**name == "async") {
+        if !self.at_word("async") {
             return false;
         }
         self.fill(1);
@@ -1900,8 +1947,9 @@ impl<'a> Parser<'a> {
             let pos = self.pos();
             self.advance();
             if self.eat_punct(P::Dot) {
+                let escaped = self.current().escaped;
                 let name = self.property_name()?;
-                if &*name != "target" {
+                if &*name != "target" || escaped {
                     return Err(self.syntax("expected 'new.target'"));
                 }
                 if self.home == FnContext::TopLevel {
@@ -2099,13 +2147,15 @@ impl<'a> Parser<'a> {
                 Ok(Expr::PrivateName(name))
             }
             Tok::Ident(name) => {
+                let escaped = self.current().escaped;
                 self.advance();
-                if self.strict && Self::is_strict_reserved(&name) {
+                if (self.strict && Self::is_strict_reserved(&name)) || &*name == "enum" {
                     return Err(self.syntax(
                         "a reserved word may not be used as an identifier in strict code",
                     ));
                 }
                 if &*name == "async"
+                    && !escaped
                     && matches!(self.current().tok, Tok::Keyword(Kw::Function))
                     && !self.current().newline_before
                 {
@@ -2129,6 +2179,13 @@ impl<'a> Parser<'a> {
             Tok::Keyword(Kw::Yield) if !self.in_generator && !self.strict => {
                 self.advance();
                 Ok(Expr::Ident(Rc::from("yield"), pos))
+            }
+            Tok::EscapedWord(_) if self.escaped_identifier().is_some() => {
+                let name = self
+                    .escaped_identifier()
+                    .ok_or(self.syntax("expected identifier"))?;
+                self.advance();
+                Ok(Expr::Ident(name, pos))
             }
             Tok::Keyword(Kw::Null) => {
                 self.advance();
@@ -2231,6 +2288,14 @@ impl<'a> Parser<'a> {
     }
 
     fn check_strict_binding(&self, name: &str, pos: Pos) -> PResult<()> {
+        if name == "enum" {
+            return Err(SourceError {
+                kind: SourceErrorKind::Syntax,
+                message: "'enum' is a reserved word",
+                line: pos.line,
+                column: pos.column,
+            });
+        }
         if self.strict && Self::is_strict_reserved(name) {
             return Err(SourceError {
                 kind: SourceErrorKind::Syntax,
@@ -2263,7 +2328,13 @@ impl<'a> Parser<'a> {
         if self.at_kw(Kw::Yield) {
             return Err(self.syntax("'yield' is not a valid class name"));
         }
-        Ok(self.identifier()?.0)
+        // A class name is strict code even inside sloppy code.
+        let saved = core::mem::replace(&mut self.strict, true);
+        let parsed = self
+            .identifier()
+            .and_then(|(name, pos)| self.check_strict_binding(&name, pos).map(|()| name));
+        self.strict = saved;
+        parsed
     }
 
     /// A class declaration, which binds its name with `let`.
@@ -2509,7 +2580,7 @@ impl<'a> Parser<'a> {
     /// One class member: a method, an accessor, or the constructor.
     fn class_member(&mut self, derived: bool) -> PResult<ClassMember> {
         let pos = self.pos();
-        let is_static = matches!(&self.current().tok, Tok::Ident(name) if &**name == "static")
+        let is_static = self.at_word("static")
             && !matches!(
                 self.peek_tok(1),
                 Tok::Punct(P::LParen | P::Semicolon | P::RBrace | P::Assign)
@@ -2543,7 +2614,7 @@ impl<'a> Parser<'a> {
                 value,
             });
         }
-        let accessor = if matches!(&self.current().tok, Tok::Ident(name) if &**name == "get" || &**name == "set")
+        let accessor = if (self.at_word("get") || self.at_word("set"))
             && !matches!(
                 self.peek_tok(1),
                 Tok::Punct(P::LParen | P::Semicolon | P::RBrace | P::Assign)
@@ -2554,7 +2625,7 @@ impl<'a> Parser<'a> {
         } else {
             None
         };
-        let is_async = matches!(&self.current().tok, Tok::Ident(name) if &**name == "async")
+        let is_async = self.at_word("async")
             && !matches!(
                 self.peek_tok(1),
                 Tok::Punct(P::LParen | P::Semicolon | P::RBrace | P::Assign)
@@ -2698,7 +2769,7 @@ impl<'a> Parser<'a> {
             }
             let pos = self.pos();
             let shorthand_allowed = matches!(&self.current().tok, Tok::Ident(_));
-            let accessor = if matches!(&self.current().tok, Tok::Ident(name) if &**name == "get" || &**name == "set")
+            let accessor = if (self.at_word("get") || self.at_word("set"))
                 && !matches!(
                     self.peek_tok(1),
                     Tok::Punct(P::Colon | P::Comma | P::RBrace | P::LParen)
@@ -2709,7 +2780,7 @@ impl<'a> Parser<'a> {
             } else {
                 None
             };
-            let is_async = matches!(&self.current().tok, Tok::Ident(name) if &**name == "async")
+            let is_async = self.at_word("async")
                 && !matches!(
                     self.peek_tok(1),
                     Tok::Punct(P::Colon | P::Comma | P::RBrace | P::LParen)
@@ -2795,7 +2866,7 @@ impl<'a> Parser<'a> {
                 }
                 match &key {
                     PropKey::Named(name) => {
-                        if self.strict && Self::is_strict_reserved(name) {
+                        if (self.strict && Self::is_strict_reserved(name)) || &**name == "enum" {
                             return Err(self.syntax(
                                 "a reserved word may not be used as a shorthand property in strict code",
                             ));
