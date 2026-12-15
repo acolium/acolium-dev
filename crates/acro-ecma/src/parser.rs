@@ -1475,7 +1475,19 @@ impl<'a> Parser<'a> {
     /// The parameters of a function, which are inside the function: `arguments` in a default
     /// refers to its own, and `yield` and `await` keep the meaning the function gives them. An
     /// arrow's parameters are not, so `arrow_params` calls `parameters`.
-    fn function_parameters(&mut self, generator: bool, is_async: bool) -> PResult<Params> {
+    fn function_parameters(
+        &mut self,
+        context: FnContext,
+        generator: bool,
+        is_async: bool,
+    ) -> PResult<Params> {
+        let saved_home = core::mem::replace(&mut self.home, context);
+        let params = self.function_parameters_in(generator, is_async);
+        self.home = saved_home;
+        params
+    }
+
+    fn function_parameters_in(&mut self, generator: bool, is_async: bool) -> PResult<Params> {
         self.function_depth += 1;
         let saved_generator = core::mem::replace(&mut self.in_generator, generator);
         let saved_async = core::mem::replace(&mut self.in_async, is_async);
@@ -1705,7 +1717,7 @@ impl<'a> Parser<'a> {
             defaults,
             rest,
             patterns,
-        } = self.function_parameters(generator, is_async)?;
+        } = self.function_parameters(FnContext::Ordinary, generator, is_async)?;
         self.check_parameters(
             &names,
             &rest,
@@ -3008,21 +3020,21 @@ impl<'a> Parser<'a> {
         if named_constructor && (accessor.is_some() || is_async || generator) {
             return Err(self.syntax("a class constructor is a plain method"));
         }
-        let Params {
-            names,
-            defaults,
-            rest,
-            patterns,
-        } = self.function_parameters(generator, is_async)?;
-        self.check_parameters(&names, &rest, &defaults, !patterns.is_empty(), true)?;
-        if let Some(setter) = accessor {
-            self.check_accessor(&names, &rest, setter)?;
-        }
         let context = if named_constructor && derived {
             FnContext::DerivedConstructor
         } else {
             FnContext::Method
         };
+        let Params {
+            names,
+            defaults,
+            rest,
+            patterns,
+        } = self.function_parameters(context, generator, is_async)?;
+        self.check_parameters(&names, &rest, &defaults, !patterns.is_empty(), true)?;
+        if let Some(setter) = accessor {
+            self.check_accessor(&names, &rest, setter)?;
+        }
         let body = with_parameter_bindings(
             patterns,
             self.function_body_in(context, generator, is_async)?,
@@ -3115,7 +3127,7 @@ impl<'a> Parser<'a> {
                     defaults,
                     rest,
                     patterns,
-                } = self.function_parameters(false, false)?;
+                } = self.function_parameters(FnContext::ObjectMethod, false, false)?;
                 self.check_accessor(&names, &rest, setter)?;
                 self.check_parameters(&names, &rest, &defaults, !patterns.is_empty(), true)?;
                 let body = with_parameter_bindings(
@@ -3150,7 +3162,7 @@ impl<'a> Parser<'a> {
                     defaults,
                     rest,
                     patterns,
-                } = self.function_parameters(generator, is_async)?;
+                } = self.function_parameters(FnContext::ObjectMethod, generator, is_async)?;
                 self.check_parameters(&names, &rest, &defaults, !patterns.is_empty(), true)?;
                 let body = with_parameter_bindings(
                     patterns,
