@@ -219,6 +219,26 @@ impl Vm {
         }
     }
 
+    /// SpeciesConstructor(object, default) (ECMA-262 7.3.22): the constructor that
+    /// `object.constructor[@@species]` names, or `default` when either is absent.
+    pub(crate) fn species_constructor(&mut self, object: Value, default: Value) -> VmResult<Value> {
+        let constructor = self.get_by_key(object, Key::Atom(names::CONSTRUCTOR))?;
+        if constructor.is_undefined() {
+            return Ok(default);
+        }
+        if constructor.as_object().is_none() {
+            return Err(self.throw_error(ErrorKind::Type, "constructor is not an object"));
+        }
+        let species = self.get_by_key(constructor, Key::Atom(names::SPECIES))?;
+        if species.is_nullish() {
+            return Ok(default);
+        }
+        if self.is_constructor(species) {
+            return Ok(species);
+        }
+        Err(self.throw_error(ErrorKind::Type, "species is not a constructor"))
+    }
+
     /// Whether `object` is a proxy, whose internal methods call its handler.
     pub(crate) fn is_proxy(&self, object: ObjRef) -> bool {
         matches!(

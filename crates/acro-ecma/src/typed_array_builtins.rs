@@ -373,8 +373,57 @@ pub(crate) fn array_buffer_slice(vm: &mut Vm, this: Value, args: &[Value]) -> Vm
             "ArrayBuffer.prototype.slice called on a detached buffer",
         ));
     }
-    let proto = vm.realm.array_buffer_proto;
-    copy_window(vm, buffer, args, proto, false)
+    let length = buffer_len(vm, buffer)?;
+    let first = relative_index(vm, arg(args, 0), length, 0)?;
+    let last = relative_index(vm, arg(args, 1), length, length)?;
+    let count = last.saturating_sub(first);
+    // The result comes from the species constructor (ECMA-262 25.1.6.7 steps 15-21), and must
+    // be a distinct, attached, non-shared buffer large enough for the bytes.
+    let default = Value::object(vm.realm.array_buffer_ctor);
+    let constructor = vm.species_constructor(Value::object(buffer), default)?;
+    let created = vm.construct_value(constructor, &[Value::number(count as f64)])?;
+    let target = created
+        .as_object()
+        .filter(|&object| {
+            matches!(
+                vm.heap.object(object).map(|record| record.kind),
+                Ok(Kind::ArrayBuffer { shared: false, .. })
+            )
+        })
+        .ok_or_else(|| {
+            vm.throw_error(
+                ErrorKind::Type,
+                "ArrayBuffer species constructor did not return an ArrayBuffer",
+            )
+        })?;
+    if buffer_detached(vm, target)? {
+        return Err(vm.throw_error(ErrorKind::Type, "species result is detached"));
+    }
+    if target == buffer {
+        return Err(vm.throw_error(ErrorKind::Type, "species result is the same buffer"));
+    }
+    if buffer_len(vm, target)? < count {
+        return Err(vm.throw_error(ErrorKind::Type, "species result is too small"));
+    }
+    // The constructor may have detached or shrunk the source (steps 23-26).
+    if buffer_detached(vm, buffer)? {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "ArrayBuffer.prototype.slice called on a detached buffer",
+        ));
+    }
+    let current = buffer_len(vm, buffer)?;
+    if first < current {
+        let count = count.min(current - first);
+        for offset in 0..count {
+            let byte = vm
+                .heap
+                .element(vm.heap.object(buffer)?, (first + offset) as u32)?;
+            vm.heap
+                .set_element(target, offset as u32, byte.unwrap_or(Value::number(0.0)))?;
+        }
+    }
+    Ok(created)
 }
 
 /// A new buffer of the bytes of `buffer` in the window that `args` names.

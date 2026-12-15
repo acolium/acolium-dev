@@ -219,6 +219,8 @@ pub struct Realm {
     pub set_iterator_proto: ObjRef,
     pub bigint_proto: ObjRef,
     pub array_buffer_proto: ObjRef,
+    /// %ArrayBuffer%, the default species of `ArrayBuffer.prototype.slice`.
+    pub array_buffer_ctor: ObjRef,
     pub typed_array_proto: ObjRef,
     /// The prototypes of the twelve typed array constructors, in `Element::ALL` order.
     pub typed_protos: [ObjRef; 12],
@@ -276,6 +278,7 @@ impl Realm {
             &mut self.set_iterator_proto,
             &mut self.bigint_proto,
             &mut self.array_buffer_proto,
+            &mut self.array_buffer_ctor,
             &mut self.typed_array_proto,
             &mut self.weak_ref_proto,
             &mut self.finalization_registry_proto,

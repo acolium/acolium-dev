@@ -3489,6 +3489,7 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         wrap_iterator_proto,
         bigint_proto,
         array_buffer_proto,
+        array_buffer_ctor,
         typed_array_proto,
         typed_protos,
         typed_ctors,
