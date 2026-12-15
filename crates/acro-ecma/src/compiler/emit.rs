@@ -1612,7 +1612,34 @@ impl Compiler<'_> {
     /// whole loop, so closures in the body share it, unlike the per-iteration spec binding.
     fn for_in(&mut self, node: &ForInStmt) -> CResult<()> {
         let mark = self.f().next_reg;
+        // The head expression sees the loop's lexical names in their dead zone (ECMA-262
+        // 14.7.5.6 ForIn/OfHeadEvaluation step 2).
+        let mut head_names = Vec::new();
+        match &node.target {
+            ForInTarget::Decl(DeclKind::Let | DeclKind::Const, name, pos) => {
+                head_names.push((Rc::clone(name), *pos));
+            }
+            ForInTarget::Pattern(DeclKind::Let | DeclKind::Const, pattern) => {
+                pattern.bound_names(&mut head_names);
+            }
+            _ => {}
+        }
+        let head_scope = !head_names.is_empty();
+        if head_scope {
+            let decls = head_names
+                .into_iter()
+                .map(|(name, pos)| {
+                    let mut decl = Decl::new(name, BindingKind::Let, pos, Source::Fresh);
+                    decl.initialized_at = u32::MAX;
+                    decl
+                })
+                .collect();
+            self.open_scope(decls, ORIGIN)?;
+        }
         self.expr(&node.object)?;
+        if head_scope {
+            self.close_scope();
+        }
         self.emit(if node.is_await {
             Instr::AsyncIterator
         } else if node.of {
