@@ -2677,6 +2677,11 @@ impl Vm {
                 // write goes through the named path rather than shadowing it with an element.
                 if let Some(atom) = self.index_atom(index, false)? {
                     if self.heap.own_property(&record, atom).is_some() {
+                        // A mapped arguments index whose attributes moved it out of the
+                        // dense elements still aliases its parameter (ECMA-262 10.4.4.4).
+                        if let Some((env, slot)) = self.heap.mapped_argument(&record, index)? {
+                            self.heap.env_set(env, slot, value)?;
+                        }
                         return self.put_named(target, atom, value, None);
                     }
                 }
