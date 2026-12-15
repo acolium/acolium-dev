@@ -1355,7 +1355,21 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+        if directive && !self.strict {
+            // The directive makes the parameters strict code too, retroactively.
+            for (name, pos) in names.iter().chain(rest.iter()) {
+                self.check_binding_as_strict(name, *pos)?;
+            }
+        }
         Ok(())
+    }
+
+    /// Checks `name` under the strict binding rules, whatever the current strictness.
+    fn check_binding_as_strict(&mut self, name: &str, pos: Pos) -> PResult<()> {
+        let saved = core::mem::replace(&mut self.strict, true);
+        let checked = self.check_strict_binding(name, pos);
+        self.strict = saved;
+        checked
     }
 
     /// A getter takes no parameters, and a setter takes exactly one, which is not a rest parameter.
@@ -1540,6 +1554,12 @@ impl<'a> Parser<'a> {
             !patterns.is_empty(),
             generator || is_async,
         )?;
+        if let Some(name) = &name {
+            // A strict body makes the function's own name strict code (ECMA-262 15.2.1).
+            if !self.strict && self.at_punct(P::LBrace) && self.starts_with_use_strict(1) {
+                self.check_binding_as_strict(name, pos)?;
+            }
+        }
         let body = with_parameter_bindings(
             patterns,
             self.function_body_in(FnContext::Ordinary, generator, is_async)?,
@@ -1577,6 +1597,14 @@ impl<'a> Parser<'a> {
 
     fn arrow_function(&mut self, params: Params, pos: Pos, is_async: bool) -> PResult<Expr> {
         self.expect_punct(P::Arrow, "expected '=>'")?;
+        // ArrowFormalParameters are always unique, and a strict body constrains them too.
+        self.check_parameters(
+            &params.names,
+            &params.rest,
+            &params.defaults,
+            !params.patterns.is_empty(),
+            true,
+        )?;
         // An arrow's parameters keep the enclosing [Await] parameter, but its ConciseBody is
         // parsed with [~Await], so a static block's reservation of `await` ends here.
         let saved_await = self.await_reserved.take();
