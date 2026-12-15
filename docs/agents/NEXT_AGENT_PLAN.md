@@ -16,9 +16,11 @@
 
 **After (run here):** `bash scripts/acro-ecma-es2026.sh --no-test262` printed `ES2026 gate passed`. That covers fmt, check, all 21 targeted suites, `cargo test -p acro-ecma --all-targets` with 0 failures (105 lib unit tests, 268 language tests and the rest), `cargo clippy -p acro-ecma --all-targets -- -D warnings`, and `assert-no-ci.sh`. `cargo test --workspace` passed (88 test binaries, 0 failures), as did `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets -- -D warnings`. The full `sh scripts/check-local.sh` then passed end to end (exit 0, 96 test binaries ok, clippy clean). `cargo test --workspace --all-targets` also runs the browser layout benches in debug mode. That is very slow, so it was stopped after 64 binaries had passed and was not used as evidence.
 
-**Not performed:** the pinned Test262 gate (no Test262 checkout was fetched; the last user ledger was 2,822 fail / 817 skip, so that strict gate is still red by design), the A39 release benchmark, fuzzing, and OOM fault injection.
+**Pinned Test262 gate, run here at `6e6fdd8` (Test262 `d53ebc8b`, 30,496 cases):** **27,145 pass / 2,534 fail / 817 skip**, up from 26,857 / 2,822 / 817 in the last user ledger. The strict gate remains red (exit 1). Of the non-passes, 1,479 failures are cases the QuickJS-NG oracle passes. The other 1,055 failures and all 817 skips (the `module` flag; the runner cannot execute module tests) are cases the oracle does not pass either. Largest parity gaps: dynamic import 531, direct eval 177, class statements 98 and expressions 54, `await-using` 64 and `using` 46 (the inventory dates these to ES2027), object expressions 57, for-of 46, RegExp unicodeSets 39. Reaching the strict zero-fail/zero-skip gate needs whole subsystems: a module loader and dynamic import, direct eval, `$262.agent` for Atomics.wait/waitAsync/notify, and explicit resource management. It also needs a decision on whether cases the oracle fails and post-2026 proposals belong in the bar.
 
-**Next bounded target:** run `bash scripts/acro-ecma-es2026.sh --test262 target/test262` at the pinned revision `d53ebc8b`, then reduce the gap inventory by root cause. Keep the gate strict, do not add hosted CI, and do not open new PRs.
+**Not performed:** the A39 release benchmark, fuzzing and OOM fault injection.
+
+**Next bounded target:** close oracle-pass gaps by root cause, starting with direct eval (177) or the module loader plus dynamic import (531). Measure with `bash scripts/acro-ecma-es2026.sh --test262 target/test262`. Keep the gate strict, do not add hosted CI, and do not open new PRs.
 
 ---
 
