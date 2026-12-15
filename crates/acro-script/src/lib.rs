@@ -2774,11 +2774,24 @@ mod tests {
     #[test]
     fn stack_limit_turns_recursion_overflow_into_an_engine_error() {
         let source = "function recurse(n) { return n === 0 ? 42 : recurse(n - 1); } recurse(16);";
+        // Native frame size depends on the compiler and build profile, so a
+        // shallow recursion may fit in 32 KiB. 10,000 frames cannot, and the
+        // error must come from the stack limit rather than another limit.
+        let deep_source =
+            "function recurse(n) { return n === 0 ? 42 : recurse(n - 1); } recurse(10000);";
         let mut runtime =
             ScriptRuntime::new(limits(8 * 1024 * 1024, 32 * 1024, 128, 128, 1_000_000))
                 .expect("runtime starts");
 
-        assert_eq!(runtime.evaluate(source), Err(ScriptError::EvaluationFailed));
+        assert_eq!(
+            runtime.evaluate(deep_source),
+            Err(ScriptError::EvaluationFailed)
+        );
+        let details = runtime
+            .last_exception_details()
+            .expect("stack overflow details are available");
+        assert_eq!(details.name(), Some("RangeError"));
+        assert_eq!(details.message(), Some("Maximum call stack size exceeded"));
 
         let mut default_stack_runtime =
             ScriptRuntime::new(limits(8 * 1024 * 1024, 256 * 1024, 128, 128, 1_000_000))
