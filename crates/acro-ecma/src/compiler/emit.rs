@@ -981,14 +981,17 @@ impl Compiler<'_> {
                     open_envs,
                 });
                 for element in elements {
-                    self.emit(Instr::ArrayPatternStep { iterator, done });
-                    if let Some(element) = element {
-                        self.bind_pattern_mode(element, pos, initialize)?;
+                    let step = Instr::ArrayPatternStep { iterator, done };
+                    match element {
+                        Some(element) => self.pattern_element(element, step, pos, initialize)?,
+                        None => {
+                            self.emit(step);
+                        }
                     }
                 }
                 if let Some(rest) = rest {
-                    self.emit(Instr::ArrayPatternRest { iterator, done });
-                    self.bind_pattern_mode(rest, pos, initialize)?;
+                    let step = Instr::ArrayPatternRest { iterator, done };
+                    self.pattern_element(rest, step, pos, initialize)?;
                 }
                 self.f().jumps.pop();
                 let end = self.pc();
@@ -1114,6 +1117,73 @@ impl Compiler<'_> {
         let end = self.pc();
         self.patch(done, end);
         self.release(kept);
+        Ok(())
+    }
+
+    /// One element of an array pattern: `step` reads its value. A property reference target is
+    /// evaluated before the step (ECMA-262 13.15.5.5 AssignmentElement step 1), and stored to
+    /// after the step and the default.
+    fn pattern_element(
+        &mut self,
+        element: &Pattern,
+        step: Instr,
+        pos: Pos,
+        initialize: bool,
+    ) -> CResult<()> {
+        let (target, default) = match element {
+            Pattern::Target(target) => (&**target, None),
+            Pattern::Default(inner, value) => match &**inner {
+                Pattern::Target(target) => (&**target, Some(value)),
+                _ => {
+                    self.emit(step);
+                    return self.bind_pattern_mode(element, pos, initialize);
+                }
+            },
+            _ => {
+                self.emit(step);
+                return self.bind_pattern_mode(element, pos, initialize);
+            }
+        };
+        let mark = self.f().next_reg;
+        let obj = self.temp(pos)?;
+        let key = self.temp(pos)?;
+        match target {
+            Expr::PrivateMember(object, name) => {
+                self.expr(object)?;
+                self.emit(Instr::Star(obj));
+                self.load_name(name, pos)?;
+                self.emit(Instr::Star(key));
+            }
+            Expr::Member(object, _) => {
+                self.expr(object)?;
+                self.emit(Instr::Star(obj));
+            }
+            Expr::Index(object, key_expr) => {
+                self.expr(object)?;
+                self.emit(Instr::Star(obj));
+                self.expr(key_expr)?;
+                self.emit(Instr::Star(key));
+            }
+            _ => return Err(syntax("invalid assignment target", pos)),
+        }
+        self.emit(step);
+        if let Some(value) = default {
+            self.pattern_default(element, value, pos)?;
+        }
+        match target {
+            Expr::PrivateMember(..) => {
+                self.emit(Instr::SetPrivate { obj, key });
+            }
+            Expr::Member(_, name) => {
+                let name = self.name_slot(name, pos)?;
+                let ic = self.ic(pos)?;
+                self.emit(Instr::SetNamed { obj, name, ic });
+            }
+            _ => {
+                self.emit(Instr::SetKeyed { obj, key });
+            }
+        }
+        self.release(mark);
         Ok(())
     }
 
