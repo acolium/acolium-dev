@@ -422,6 +422,12 @@ impl<'a> Parser<'a> {
         if self.strict || !self.at_kw(Kw::Let) {
             return Ok(None);
         }
+        self.fill(1);
+        if *self.peek_tok(1) == Tok::Punct(P::Colon) {
+            // `let:` is a label; the labelled statement keeps the Statement-position rules.
+            self.reject_declaration_in_statement_position()?;
+            return self.statement().map(Some);
+        }
         let next_is_bracket = matches!(self.peek_tok(1), Tok::Punct(P::LBracket));
         if next_is_bracket || (self.let_starts_declaration() && !self.newline_before_peek(1)) {
             return Ok(None);
@@ -445,15 +451,36 @@ impl<'a> Parser<'a> {
         !token.escaped && matches!(&token.tok, Tok::Ident(name) if &**name == word)
     }
 
-    /// The name of an escaped reserved word that may stand as an identifier here. Only words
-    /// that are not reserved in the current context qualify: `yield` outside strict code and
-    /// generators, and `let` outside strict code.
     /// Whether `await` may not be an identifier here: in async code, and in a class static
     /// block outside any nested ordinary function.
     fn await_reserved_here(&self) -> bool {
         self.in_async || self.await_reserved == Some(self.function_depth)
     }
 
+    /// Whether the keyword `keyword` may stand as an IdentifierReference here: `yield`
+    /// outside strict code and generators, and `let` outside strict code.
+    fn keyword_is_identifier(&self, keyword: Kw) -> bool {
+        match keyword {
+            Kw::Yield => !self.strict && !self.in_generator,
+            Kw::Let => !self.strict,
+            _ => false,
+        }
+    }
+
+    /// Whether the current token may be an IdentifierReference, as an object shorthand
+    /// property needs: a plain identifier, an allowed keyword, or an allowed escaped word.
+    fn at_identifier_reference(&self) -> bool {
+        match &self.current().tok {
+            Tok::Ident(_) => true,
+            Tok::Keyword(keyword) => self.keyword_is_identifier(*keyword),
+            Tok::EscapedWord(_) => self.escaped_identifier().is_some(),
+            _ => false,
+        }
+    }
+
+    /// The name of an escaped reserved word that may stand as an identifier here. Only words
+    /// that are not reserved in the current context qualify: `yield` outside strict code and
+    /// generators, and `let` outside strict code.
     fn escaped_identifier(&self) -> Option<Name> {
         let Tok::EscapedWord(name) = &self.current().tok else {
             return None;
@@ -726,7 +753,7 @@ impl<'a> Parser<'a> {
             self.fill(offset + 1);
             let label = matches!(
                 self.peek_tok(offset),
-                Tok::Ident(_) | Tok::EscapedWord(_) | Tok::Keyword(Kw::Yield)
+                Tok::Ident(_) | Tok::EscapedWord(_) | Tok::Keyword(Kw::Yield | Kw::Let)
             );
             if !(label && *self.peek_tok(offset + 1) == Tok::Punct(P::Colon)) {
                 return offset > 0 && matches!(self.peek_tok(offset), Tok::Keyword(Kw::Function));
@@ -932,14 +959,10 @@ impl<'a> Parser<'a> {
                 self.labels.pop();
                 Ok(labelled(name, body?))
             }
-            Tok::EscapedWord(_)
-                if self.escaped_identifier().is_some()
-                    && *self.peek_tok(1) == Tok::Punct(P::Colon) =>
+            Tok::EscapedWord(_) | Tok::Keyword(Kw::Yield | Kw::Let)
+                if self.at_identifier_reference() && *self.peek_tok(1) == Tok::Punct(P::Colon) =>
             {
-                let name = self
-                    .escaped_identifier()
-                    .ok_or(self.syntax("expected label"))?;
-                self.advance();
+                let (name, _) = self.identifier()?;
                 self.advance();
                 if self.labels.contains(&name) {
                     return Err(self.syntax("duplicate label"));
@@ -1624,7 +1647,7 @@ impl<'a> Parser<'a> {
                     break;
                 }
                 let pos = self.pos();
-                let shorthand = matches!(self.current().tok, Tok::Ident(_));
+                let shorthand = self.at_identifier_reference();
                 let key = self.property_key()?;
                 let target = if self.eat_punct(P::Colon) {
                     self.binding_element()?
@@ -1787,7 +1810,12 @@ impl<'a> Parser<'a> {
     fn arrow_head_at(&mut self, start: usize) -> bool {
         self.fill(start + 1);
         match self.peek_tok(start) {
-            Tok::Ident(_) => *self.peek_tok(start + 1) == Tok::Punct(P::Arrow),
+            Tok::Ident(_) | Tok::EscapedWord(_) => {
+                *self.peek_tok(start + 1) == Tok::Punct(P::Arrow)
+            }
+            Tok::Keyword(keyword) if self.keyword_is_identifier(*keyword) => {
+                *self.peek_tok(start + 1) == Tok::Punct(P::Arrow)
+            }
             Tok::Punct(P::LParen) => {
                 // The parameter list ends at the parenthesis that closes it, and only an arrow
                 // head can be followed by `=>`. The tokens between may be anything balanced.
@@ -3043,7 +3071,7 @@ impl<'a> Parser<'a> {
                 continue;
             }
             let pos = self.pos();
-            let shorthand_allowed = matches!(&self.current().tok, Tok::Ident(_));
+            let shorthand_allowed = self.at_identifier_reference();
             let accessor = if (self.at_word("get") || self.at_word("set"))
                 && !matches!(
                     self.peek_tok(1),
