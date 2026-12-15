@@ -2822,6 +2822,13 @@ impl Vm {
                 Instr::DeleteKeyed(obj) => {
                     save_pc!();
                     let target = tri!(self.reg(base, obj));
+                    // The base is converted to an object before its key (ECMA-262 13.5.1.2).
+                    if target.is_nullish() {
+                        tri!(Err(self.throw_error(
+                            ErrorKind::Type,
+                            "Cannot delete a property of null or undefined",
+                        )));
+                    }
                     let deleted = tri!(self.delete_property(target, acc));
                     if !deleted && code.is_strict {
                         tri!(Err(self.throw_error(
