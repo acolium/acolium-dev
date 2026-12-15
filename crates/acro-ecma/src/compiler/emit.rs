@@ -2041,6 +2041,11 @@ impl Compiler<'_> {
             Some(ForInit::Expr(expr)) => self.expr(expr)?,
             None => {}
         }
+        if per_iteration {
+            // The first iteration gets its own copy too, so closures created by the initializer
+            // keep the initial bindings (ECMA-262 14.7.4.2 ForLoopEvaluation step 1.k).
+            self.emit(Instr::CloneEnv);
+        }
         let start = self.pc();
         let exit = match test {
             Some(test) => Some(self.branch_unless(test)?),
