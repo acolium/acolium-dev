@@ -1458,11 +1458,35 @@ impl Compiler<'_> {
     /// Loads `name`. Inside a `with` statement, the object of each enclosing `with` that the name
     /// may come from is checked first, innermost first.
     fn load_name(&mut self, name: &str, pos: Pos) -> CResult<()> {
+        self.load_name_with_receiver(name, pos, None)
+    }
+
+    /// Whether a reference to `name` may resolve to the object of an enclosing `with` statement.
+    fn may_resolve_in_with(&self, name: &str) -> bool {
+        !self.with_scopes_for(name).is_empty()
+    }
+
+    /// `load_name`, and with `receiver`, also stores the `this` value of a call through the
+    /// reference there: the `with` object that provides the name, or undefined (ECMA-262
+    /// 9.1.1.2.10 WithBaseObject).
+    fn load_name_with_receiver(
+        &mut self,
+        name: &str,
+        pos: Pos,
+        receiver: Option<Reg>,
+    ) -> CResult<()> {
         let scopes = self.with_scopes_for(name);
         if scopes.is_empty() {
+            if let Some(receiver) = receiver {
+                self.emit(Instr::LdaUndefined);
+                self.emit(Instr::Star(receiver));
+            }
             return self.load_name_static(name, pos);
         }
-        let object = self.temp(pos)?;
+        let object = match receiver {
+            Some(receiver) => receiver,
+            None => self.temp(pos)?,
+        };
         let mut hits = Vec::new();
         for scope in &scopes {
             self.load_binding_raw(scope, pos)?;
@@ -1480,12 +1504,18 @@ impl Compiler<'_> {
             let next = self.pc();
             self.patch(miss, next);
         }
+        if receiver.is_some() {
+            self.emit(Instr::LdaUndefined);
+            self.emit(Instr::Star(object));
+        }
         self.load_name_static(name, pos)?;
         let end = self.pc();
         for hit in hits {
             self.patch(hit, end);
         }
-        self.release(object);
+        if receiver.is_none() {
+            self.release(object);
+        }
         Ok(())
     }
 

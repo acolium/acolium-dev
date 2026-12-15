@@ -3796,6 +3796,12 @@ impl Compiler<'_> {
                 self.emit(Instr::Star(callee_reg));
                 receiver = true;
             }
+            // A name that a `with` object may provide is called with that object as `this`.
+            Expr::Ident(name, name_pos) if !construct && self.may_resolve_in_with(name) => {
+                self.load_name_with_receiver(name, *name_pos, Some(window))?;
+                self.emit(Instr::Star(callee_reg));
+                receiver = true;
+            }
             Expr::SuperMember(key, key_pos) if !construct => {
                 // A super method is called with the current `this` as its receiver.
                 self.load_name(THIS, *key_pos)?;
