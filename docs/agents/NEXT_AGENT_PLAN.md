@@ -1,3 +1,27 @@
+## PR #19 first toolchain-verified gates: compile repair, three engine test fixes, workspace test/lint fixes — 2026-12-15 (latest)
+
+**Why this pass:** earlier handovers on this branch were written without a Rust toolchain. With `cargo 1.97.0` available here, the head `77ef742` **did not compile**. Commit `6b37535` inserted the `Error.prototype.stack` accessors between `pub(crate)` and `fn create_error`, which left a syntax error and made `create_error` private. Nothing claimed for that range had been compiled.
+
+**Commits (fast-forward on `acro-ecma/engine-2026-11`):**
+- `6e5bc4a` restores `pub(crate) fn create_error`. The internal SuppressedError (disposal) and AggregateError (`Promise.any`) builders now call `create_error_with_prototype`, so they never consult a stale native newTarget.
+- `fcf2d0f` is a rustfmt-only sweep (`builtins.rs`, `ops.rs`, `parser.rs`, `promise.rs`).
+- `31575c4`: the generic native construct path (`Vm::construct_on_stack` → `adopt_prototype`) re-read `newTarget.prototype` after constructors that already perform GetPrototypeFromConstructor. The second read was observable (`pmcp` instead of `pmc`, and SuppressedError called the getter twice). The new `builtins::resolves_own_prototype_id` exempts the Error family, AggregateError, SuppressedError, DataView, Promise, (Async)DisposableStack and Object.
+- `9df92ab`: a mapped arguments index made non-enumerable or non-configurable lives as a named property but stays mapped. `arguments[i] = v` updated only the slot, so mapped reads returned the old parameter value. The write now updates the binding first (ECMA-262 10.4.4.4).
+
+- `efac31d` (`acro-script`, pre-existing on `main`): `stack_limit_turns_recursion_overflow_into_an_engine_error` assumed `recurse(16)` overflows a 32 KiB QuickJS stack. With rustc 1.97 those frames fit. The test now recurses 10,000 deep and asserts `RangeError: Maximum call stack size exceeded`.
+- `5bbe350` (`acro-browser`, pre-existing on `main`): `worker_publishes_form_submission_with_task_and_generation_bound_nodes` shut down as soon as the form submission arrived. The worker publishes that before the task checkpoint, so under full-suite load it reported `discarded_active_task: true` (it failed 3 of 3 full-suite runs on `main`). It now also waits for the task's dispatch result (6 of 6 full-suite runs pass).
+- `style: satisfy clippy 1.97 question_mark lint` (`acro-style`, pre-existing on `main`): three `else if let Some(..) .. else { return None }` chains became `?`, with unchanged order. Workspace clippy `-D warnings` was red without it.
+
+**Before:** `cargo fmt --check` failed with a parse error, and `cargo check` failed with E0425/E0603. Once it compiled, `cargo test -p acro-ecma --all-targets --no-fail-fast` had 3 failures: two in `error_stack_accessor` and one in `mapped_arguments_descriptors`.
+
+**After (run here):** `bash scripts/acro-ecma-es2026.sh --no-test262` printed `ES2026 gate passed`. That covers fmt, check, all 21 targeted suites, `cargo test -p acro-ecma --all-targets` with 0 failures (105 lib unit tests, 268 language tests and the rest), `cargo clippy -p acro-ecma --all-targets -- -D warnings`, and `assert-no-ci.sh`. `cargo test --workspace` passed (88 test binaries, 0 failures), as did `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets -- -D warnings`. The full `sh scripts/check-local.sh` then passed end to end (exit 0, 96 test binaries ok, clippy clean). `cargo test --workspace --all-targets` also runs the browser layout benches in debug mode. That is very slow, so it was stopped after 64 binaries had passed and was not used as evidence.
+
+**Not performed:** the pinned Test262 gate (no Test262 checkout was fetched; the last user ledger was 2,822 fail / 817 skip, so that strict gate is still red by design), the A39 release benchmark, fuzzing, and OOM fault injection.
+
+**Next bounded target:** run `bash scripts/acro-ecma-es2026.sh --test262 target/test262` at the pinned revision `d53ebc8b`, then reduce the gap inventory by root cause. Keep the gate strict, do not add hosted CI, and do not open new PRs.
+
+---
+
 ## PR #19 verified +52 Test262 improvements and DataView constructor follow-up — 2026-11-08 (latest)
 
 **Received and verified evidence:** user-run `Archive(1).zip` and transcript at `b027dee`: all Rust source gates, formatting, 6/6 TypedArray resize locale, full all-target tests and Clippy passed. Test262 now **26,857 pass, 2,822 fail, 817 skip** (same 30,496 cases); exactly 52 former failures passed and no new failures. New A39 HTML reports 183/183 correctness pass; approximate per-suite ratios: 170 differential fresh-runtime `0.807×`, 13 workload `1.069×` (QJS/Acro). Performance/peak-RSS/replacement readiness still not certified.
