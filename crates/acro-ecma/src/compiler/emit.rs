@@ -234,12 +234,11 @@ impl Compiler<'_> {
             Source::Fresh,
         )];
         if let Some(name) = &class.name {
-            decls.push(Decl::new(
-                Rc::clone(name),
-                BindingKind::Const,
-                ORIGIN,
-                Source::Fresh,
-            ));
+            // The heritage and computed keys run before the name is bound, so every read of it
+            // in this function checks the dead zone (ECMA-262 15.7.14 steps 6 and 27).
+            let mut decl = Decl::new(Rc::clone(name), BindingKind::Const, ORIGIN, Source::Fresh);
+            decl.initialized_at = u32::MAX;
+            decls.push(decl);
         }
         let mut computed_fields = 0;
         for member in &class.members {
