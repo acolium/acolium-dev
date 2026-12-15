@@ -2196,6 +2196,7 @@ impl Vm {
                 "Cannot initialize a private member twice on the same object",
             ));
         }
+        self.check_private_extensible(&record)?;
         self.heap
             .add_property_with(object, atom, value, ATTR_WRITABLE)?;
         Ok(())
@@ -2216,6 +2217,7 @@ impl Vm {
                 "Cannot initialize a private member twice on the same object",
             ));
         }
+        self.check_private_extensible(&record)?;
         self.heap.add_property_with(object, atom, method, 0)?;
         Ok(())
     }
@@ -2237,8 +2239,19 @@ impl Vm {
                 let accessor = self.heap.slot_value(&record, slot)?;
                 self.accessor_functions(accessor)?
             }
-            None => (None, None),
+            None => {
+                self.check_private_extensible(&record)?;
+                (None, None)
+            }
         };
+        // A class installs each half once per object, so a half already present means the
+        // object was initialized by this class before, as by a returned override.
+        if (setter && set.is_some()) || (!setter && get.is_some()) {
+            return Err(self.throw_error(
+                ErrorKind::Type,
+                "Cannot initialize a private member twice on the same object",
+            ));
+        }
         let pair = if setter {
             self.accessor_pair(get, Some(function))?
         } else {
@@ -2252,6 +2265,19 @@ impl Vm {
                 self.heap
                     .add_property_with(object, atom, Value::object(pair), ATTR_ACCESSOR)?;
             }
+        }
+        Ok(())
+    }
+
+    /// A non-extensible object takes no new private member (PrivateFieldAdd and
+    /// PrivateMethodOrAccessorAdd, ECMA-262 7.3.31-32). The object's own flag is read, so a
+    /// proxy's handler is not consulted.
+    fn check_private_extensible(&mut self, record: &crate::heap::Object) -> VmResult<()> {
+        if record.non_extensible {
+            return Err(self.throw_error(
+                ErrorKind::Type,
+                "Cannot add a private member to a non-extensible object",
+            ));
         }
         Ok(())
     }
