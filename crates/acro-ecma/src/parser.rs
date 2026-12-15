@@ -813,8 +813,10 @@ impl<'a> Parser<'a> {
     }
 
     /// Whether the current token starts `async function` on one line.
-    fn at_async_function(&self) -> bool {
-        self.at_word("async") && matches!(self.peek_tok(1), Tok::Keyword(Kw::Function))
+    fn at_async_function(&mut self) -> bool {
+        self.at_word("async")
+            && matches!(self.peek_tok(1), Tok::Keyword(Kw::Function))
+            && !self.newline_before_peek(1)
     }
 
     fn statement_inner(&mut self) -> PResult<Stmt> {
@@ -833,7 +835,8 @@ impl<'a> Parser<'a> {
             Tok::Ident(name)
                 if &*name == "async"
                     && !self.current().escaped
-                    && matches!(self.peek_tok(1), Tok::Keyword(Kw::Function)) =>
+                    && matches!(self.peek_tok(1), Tok::Keyword(Kw::Function))
+                    && !self.newline_before_peek(1) =>
             {
                 self.advance();
                 let function = self.function(false, true)?;
