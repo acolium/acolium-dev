@@ -1805,20 +1805,30 @@ mod tests {
         )
         .expect("worker runtime starts");
         worker.set_form_submission_defaults_enabled(true);
-        let task = click(generation, submitter.index());
+        let task = click(generation, submitter.index()).with_dispatch_result_id(1);
         assert_eq!(worker.submit(task), PageWorkerSubmitOutcome::Queued);
 
+        // The form submission is published before the task's checkpoint
+        // completes. Wait for the task's dispatch result as well, so shutdown
+        // cannot race the still-active task.
         let deadline = Instant::now() + Duration::from_secs(5);
         let mut received = Vec::new();
-        while received.is_empty() {
+        let mut dispatched = Vec::new();
+        while received.is_empty() || dispatched.is_empty() {
             let remaining = deadline.saturating_duration_since(Instant::now());
-            assert!(!remaining.is_zero(), "the form result is published");
+            assert!(
+                !remaining.is_zero(),
+                "the form result and dispatch result are published"
+            );
             wake_receiver
                 .recv_timeout(remaining)
                 .expect("form submission wakes the page owner");
-            let _ = worker.take_updates(generation, |_| {});
+            let _ = worker.take_updates(generation, |result| dispatched.push(result));
             worker.take_form_submissions(|submission| received.push(submission));
         }
+        assert_eq!(dispatched.len(), 1);
+        assert_eq!(dispatched[0].task.dispatch_result_id(), Some(1));
+        assert!(dispatched[0].focus_request.is_none());
 
         assert_eq!(received.len(), 1);
         assert_eq!(received[0].task.generation(), generation);
