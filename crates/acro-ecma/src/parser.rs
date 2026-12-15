@@ -981,7 +981,14 @@ impl<'a> Parser<'a> {
             Tok::Keyword(Kw::Class) => self.class_declaration(),
             Tok::Keyword(Kw::Switch) => self.switch_statement(),
             Tok::Keyword(Kw::With) => self.with_statement(),
-            Tok::Keyword(Kw::Import | Kw::Export) => Err(self.unsupported("modules")),
+            // A Script has no import or export declarations: only `import(`
+            // (dynamic import, not yet supported) may begin a statement.
+            Tok::Keyword(Kw::Import) if *self.peek_tok(1) == Tok::Punct(P::LParen) => {
+                Err(self.unsupported("modules"))
+            }
+            Tok::Keyword(Kw::Import | Kw::Export) => {
+                Err(self.syntax("import and export declarations are only valid in modules"))
+            }
             Tok::Ident(name) if *self.peek_tok(1) == Tok::Punct(P::Colon) => {
                 if &*name == "await" && self.await_reserved_here() {
                     return Err(self.syntax("'await' is not a valid label here"));
