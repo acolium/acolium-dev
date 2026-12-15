@@ -6044,12 +6044,14 @@ fn length_is_read_only(vm: &mut Vm, target: Value) -> VmResult<bool> {
 
 fn relative_index(relative: f64, length: usize) -> usize {
     let length_f = length as f64;
+    // ToIntegerOrInfinity truncates first, so a fraction above -1 counts as zero.
+    let relative = relative.trunc();
     let index = if relative.is_nan() {
         0.0
     } else if relative < 0.0 {
-        (length_f + relative.trunc()).max(0.0)
+        (length_f + relative).max(0.0)
     } else {
-        relative.trunc().min(length_f)
+        relative.min(length_f)
     };
     index as usize
 }

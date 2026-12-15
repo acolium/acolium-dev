@@ -7198,3 +7198,14 @@ fn with_writes_recheck_the_object_without_unscopables() {
         "has:p,get:Symbol(Symbol.unscopables),has:p"
     );
 }
+
+#[test]
+fn slice_truncates_relative_positions_before_counting_from_the_end() {
+    assert_eq!(
+        text(
+            "[[1, 2, 3].slice(0, -0.9).length, [1, 2, 3].slice(-0.9).length,
+              'abc'.slice(0, -0.5), 'abc'.slice(-1.5)].join()"
+        ),
+        "0,3,,c"
+    );
+}
