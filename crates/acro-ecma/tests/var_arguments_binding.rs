@@ -34,7 +34,7 @@ fn var_arguments_starts_with_the_arguments_object() {
 #[test]
 fn body_declarations_do_not_hide_arguments_from_defaults() {
     evaluates_to(
-        "var args; var f = function (x = args = arguments) { let arguments; }; f(1, 2); args.length",
+        "var args; var f = function (x = args = arguments) { let arguments; }; f(undefined, 2); args.length",
         "2",
     );
     evaluates_to(
