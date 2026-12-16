@@ -1957,8 +1957,8 @@ impl Builder<'_> {
         self.symbol_method_with(target, symbol, name, id, ATTR_WRITABLE | ATTR_CONFIGURABLE)
     }
 
-    /// A symbol-keyed method with the given attributes. Date.prototype[@@toPrimitive] is the one
-    /// read-only method.
+    /// A symbol-keyed method with the given attributes. The `@@toPrimitive` methods of
+    /// Date.prototype and Symbol.prototype are the read-only ones.
     fn symbol_method_with(
         &mut self,
         target: ObjRef,
@@ -2167,11 +2167,12 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     }
     b.method(symbol_proto, "toString", Native::SymbolToString)?;
     b.method(symbol_proto, "valueOf", Native::SymbolValueOf)?;
-    b.symbol_method(
+    b.symbol_method_with(
         symbol_proto,
         names::TO_PRIMITIVE,
         "[Symbol.toPrimitive]",
         Native::SymbolToPrimitive,
+        ATTR_CONFIGURABLE,
     )?;
     let iterator_proto = b.object(object_proto)?;
     b.accessor_under(
@@ -2493,6 +2494,13 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         regexp_string_iterator_proto,
         "next",
         Native::RegExpStringIteratorNext,
+    )?;
+    let tag = b.string("RegExp String Iterator")?;
+    b.heap.add_property_with(
+        regexp_string_iterator_proto,
+        names::TO_STRING_TAG,
+        tag,
+        ATTR_CONFIGURABLE,
     )?;
     b.method(string_proto, "match", Native::StringMatch)?;
     b.method(string_proto, "search", Native::StringSearch)?;

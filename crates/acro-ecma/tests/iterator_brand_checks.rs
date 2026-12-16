@@ -29,3 +29,19 @@ fn iterator_next_rejects_receivers_without_its_internal_slots() {
          TypeError:{\"value\":1,\"done\":false}|TypeError:{\"value\":0,\"done\":false}"
     );
 }
+
+#[test]
+fn regexp_string_iterators_and_symbol_to_primitive_have_their_spec_attributes() {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+    let result = runtime
+        .eval(
+            "const d = Object.getOwnPropertyDescriptor(Symbol.prototype, Symbol.toPrimitive);
+             [Object.prototype.toString.call(/./[Symbol.matchAll]('')),
+              d.writable, d.enumerable, d.configurable].join()",
+        )
+        .expect("script runs");
+    assert_eq!(
+        result.to_js_string(),
+        "[object RegExp String Iterator],false,false,true"
+    );
+}
