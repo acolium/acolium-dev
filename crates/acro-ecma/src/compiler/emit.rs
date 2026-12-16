@@ -92,6 +92,10 @@ impl Compiler<'_> {
         }
         let function_names = vars.len();
         collect_var_names(body, &mut vars);
+        self.annex_b_vars(body, strict, &mut vars, |compiler, name, pos| {
+            let atom = compiler.intern(name, pos)?;
+            Ok(compiler.global_names.lexicals.contains_key(&atom))
+        })?;
         let mut seen_globals = FastMap::default();
         let mut global_functions = 0;
         for (index, (name, pos)) in vars.into_iter().enumerate() {
@@ -161,6 +165,7 @@ impl Compiler<'_> {
         self.f().completion = Some(completion);
         self.emit(Instr::LdaUndefined);
         self.emit(Instr::Star(completion));
+        self.f().annex_b_scopes = self.f().scopes.len();
         self.hoist_functions(body)?;
         for stmt in body {
             self.stmt(stmt)?;
@@ -220,6 +225,28 @@ impl Compiler<'_> {
         }
         let function_names = vars.len();
         collect_var_names(body, &mut vars);
+        // A block function is a `var` only where one could be declared (Annex B.3.2.3).
+        self.annex_b_vars(body, strict, &mut vars, |compiler, name, pos| {
+            let from = scope.var_scope.unwrap_or(0);
+            let lexical = scope.scopes[from..].iter().flatten().any(|binding| {
+                &*binding.name == name
+                    && matches!(binding.kind, BindingKind::Let | BindingKind::Const)
+            });
+            let parameter = scope.in_parameters.is_some_and(|arrow| {
+                (!arrow && name == "arguments")
+                    || scope.var_scope.is_some_and(|at| {
+                        scope.scopes[at].iter().any(|binding| {
+                            &*binding.name == name
+                                && matches!(binding.kind, BindingKind::Var | BindingKind::Param)
+                        })
+                    })
+            });
+            let global = scope.var_scope.is_none() && {
+                let atom = compiler.intern(name, pos)?;
+                compiler.global_names.lexicals.contains_key(&atom)
+            };
+            Ok(lexical || parameter || global)
+        })?;
         let mut seen = super::NameSet::default();
         let mut decls = Vec::new();
         let mut eval_vars = Vec::new();
@@ -311,6 +338,7 @@ impl Compiler<'_> {
         self.f().completion = Some(completion);
         self.emit(Instr::LdaUndefined);
         self.emit(Instr::Star(completion));
+        self.f().annex_b_scopes = self.f().scopes.len();
         self.hoist_functions(body)?;
         for stmt in body {
             self.stmt(stmt)?;
@@ -1392,6 +1420,16 @@ impl Compiler<'_> {
         let mut body_decls = Vec::new();
         let mut vars = Vec::new();
         collect_var_names(&function.body, &mut vars);
+        // A block function is also a `var` unless that would clash with a parameter or
+        // `arguments` (Annex B.3.2.1).
+        self.annex_b_vars(&function.body, is_strict, &mut vars, |_, name, _| {
+            Ok(name == "arguments"
+                || function.params.iter().any(|(param, _)| &**param == name)
+                || function
+                    .rest
+                    .as_ref()
+                    .is_some_and(|(rest, _)| &**rest == name))
+        })?;
         for (name, pos) in vars {
             body_decls.push(Decl::new(name, BindingKind::Var, pos, Source::Fresh));
         }
@@ -1533,6 +1571,7 @@ impl Compiler<'_> {
             self.f().var_scope = Some((fn_index, self.f().scopes.len() - 1));
         }
         self.f().in_parameters = None;
+        self.f().annex_b_scopes = self.f().scopes.len();
         self.hoist_functions(&function.body)?;
         if function.is_generator {
             // The parameter patterns bind during the call, before the generator object exists, so
@@ -2417,6 +2456,13 @@ impl Compiler<'_> {
             },
             Stmt::Switch(node) => self.switch(node),
             Stmt::ForIn(node) => self.for_in(node),
+            Stmt::Function(function) if function.annex_b.get() => {
+                let Some(name) = &function.name else {
+                    return Ok(());
+                };
+                self.load_name(name, function.pos)?;
+                self.store_annex_b(name, function.pos)
+            }
             Stmt::Function(_) | Stmt::Empty => Ok(()),
             Stmt::Labeled(name, body) => {
                 self.f().pending_labels.push(Rc::clone(name));

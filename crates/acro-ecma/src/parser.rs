@@ -3,6 +3,7 @@
 //! Every recursive production charges one unit of `depth`, so hostile nesting produces a
 //! deterministic `SyntaxError` instead of exhausting the native stack.
 
+use std::cell::Cell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
@@ -2019,6 +2020,7 @@ impl<'a> Parser<'a> {
         Ok(Rc::new(FunctionNode {
             is_method: false,
             self_binding: expression && name.is_some(),
+            annex_b: Cell::new(false),
             name,
             params: names,
             defaults,
@@ -2077,6 +2079,7 @@ impl<'a> Parser<'a> {
             is_async,
             is_method: false,
             self_binding: false,
+            annex_b: Cell::new(false),
             pos,
         })))
     }
@@ -3275,6 +3278,7 @@ impl<'a> Parser<'a> {
                     is_async: false,
                     is_method: false,
                     self_binding: false,
+                    annex_b: Cell::new(false),
                     pos,
                 })),
                 decorators: Vec::new(),
@@ -3310,6 +3314,7 @@ impl<'a> Parser<'a> {
                 is_async: false,
                 is_method: false,
                 self_binding: false,
+                annex_b: Cell::new(false),
                 pos,
             })),
             decorators: Vec::new(),
@@ -3485,6 +3490,7 @@ impl<'a> Parser<'a> {
                 is_async: false,
                 is_method: false,
                 self_binding: false,
+                annex_b: Cell::new(false),
                 pos,
             }));
             return Ok(ClassMember {
@@ -3641,6 +3647,7 @@ impl<'a> Parser<'a> {
             is_async,
             is_method: !named_constructor,
             self_binding: false,
+            annex_b: Cell::new(false),
             pos,
         });
         let (kind, value) = if named_constructor {
@@ -3745,6 +3752,7 @@ impl<'a> Parser<'a> {
                         is_async: false,
                         is_method: true,
                         self_binding: false,
+                        annex_b: Cell::new(false),
                         pos,
                     }),
                 }
@@ -3785,6 +3793,7 @@ impl<'a> Parser<'a> {
                     is_async,
                     is_method: true,
                     self_binding: false,
+                    annex_b: Cell::new(false),
                     pos,
                 }))
             } else {
@@ -3915,6 +3924,7 @@ fn expand_auto_accessors(members: Vec<ClassMember>, pos: Pos) -> Vec<ClassMember
                 is_async: false,
                 is_method: true,
                 self_binding: false,
+                annex_b: Cell::new(false),
                 pos,
             }),
         };

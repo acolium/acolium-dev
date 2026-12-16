@@ -1,5 +1,6 @@
 //! Syntax tree for the supported subset. It lives only while one script is compiled.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 pub type Name = Rc<str>;
@@ -834,6 +835,10 @@ pub struct FunctionNode {
     pub is_method: bool,
     /// A named function expression binds its own name inside its body.
     pub self_binding: bool,
+    /// A sloppy block-level function declaration that also gets a `var` binding in its function,
+    /// which takes the block binding's value when the declaration is evaluated (Annex B.3.2).
+    /// The compiler sets it while declaring the enclosing body's names.
+    pub annex_b: Cell<bool>,
     pub pos: Pos,
 }
 

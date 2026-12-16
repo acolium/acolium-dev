@@ -123,6 +123,123 @@ pub(crate) fn collect_var_names_stmt(stmt: &Stmt, out: &mut Vec<(Name, Pos)>) {
     }
 }
 
+/// The block-level function declarations of sloppy `body`, outside nested functions, that Annex
+/// B.3.2 also binds as a `var` of the body: plain functions (not generators or async ones) that
+/// replacing with `var F` would not make an early error, so that no `let`, `const` or block
+/// function of an enclosing scope, nor a destructured `catch` parameter, has the name. The body
+/// kind then excludes the names it must (parameters, or names lexically declared outside it).
+pub(crate) fn annex_b_candidates(body: &[Stmt]) -> Vec<Rc<FunctionNode>> {
+    let mut lexical = let_const_names(body);
+    let mut out = Vec::new();
+    for stmt in body {
+        annex_b_stmt(stmt, &mut lexical, &mut out);
+    }
+    out
+}
+
+fn let_const_names(stmts: &[Stmt]) -> Vec<Name> {
+    let mut out = Vec::new();
+    for stmt in stmts {
+        if let Stmt::Decl(DeclKind::Let | DeclKind::Const, declarators) = stmt {
+            out.extend(declarators.iter().flat_map(|d| d.names()));
+        }
+    }
+    out
+}
+
+/// A block's statements (or a `switch` statement's clauses, which share one scope).
+fn annex_b_scope<'a>(
+    stmts: impl Iterator<Item = &'a Stmt> + Clone,
+    lexical: &mut Vec<Name>,
+    out: &mut Vec<Rc<FunctionNode>>,
+) {
+    let base = lexical.len();
+    for stmt in stmts.clone() {
+        if let Stmt::Decl(DeclKind::Let | DeclKind::Const, declarators) = stmt {
+            lexical.extend(declarators.iter().flat_map(|d| d.names()));
+        }
+    }
+    let mut functions = Vec::new();
+    for stmt in stmts.clone() {
+        if let Stmt::Function(function) = stmt {
+            if let Some(name) = &function.name {
+                if !function.is_generator && !function.is_async && !lexical.contains(name) {
+                    out.push(Rc::clone(function));
+                }
+                functions.push(Rc::clone(name));
+            }
+        }
+    }
+    // The block's own functions are lexical declarations for the blocks inside it.
+    lexical.extend(functions);
+    for stmt in stmts {
+        annex_b_stmt(stmt, lexical, out);
+    }
+    lexical.truncate(base);
+}
+
+fn annex_b_stmt(stmt: &Stmt, lexical: &mut Vec<Name>, out: &mut Vec<Rc<FunctionNode>>) {
+    let base = lexical.len();
+    match stmt {
+        Stmt::Block(body) => annex_b_scope(body.iter(), lexical, out),
+        Stmt::If(_, consequent, alternate) => {
+            annex_b_stmt(consequent, lexical, out);
+            if let Some(alternate) = alternate {
+                annex_b_stmt(alternate, lexical, out);
+            }
+        }
+        Stmt::While(_, body)
+        | Stmt::DoWhile(body, _)
+        | Stmt::Labeled(_, body)
+        | Stmt::With(_, body, _) => annex_b_stmt(body, lexical, out),
+        Stmt::For(node) => {
+            if let Some(ForInit::Decl(DeclKind::Let | DeclKind::Const, declarators)) = &node.init {
+                lexical.extend(declarators.iter().flat_map(|d| d.names()));
+            }
+            annex_b_stmt(&node.body, lexical, out);
+        }
+        Stmt::ForIn(node) => {
+            match &node.target {
+                ForInTarget::Decl(DeclKind::Let | DeclKind::Const, name, _) => {
+                    lexical.push(Rc::clone(name));
+                }
+                ForInTarget::Pattern(DeclKind::Let | DeclKind::Const, pattern) => {
+                    let mut names = Vec::new();
+                    pattern.bound_names(&mut names);
+                    lexical.extend(names.into_iter().map(|(name, _)| name));
+                }
+                _ => {}
+            }
+            annex_b_stmt(&node.body, lexical, out);
+        }
+        Stmt::Try(node) => {
+            annex_b_scope(node.block.iter(), lexical, out);
+            if let Some(handler) = &node.handler {
+                // A simple `catch` parameter may share its name with a `var` (Annex B.3.4).
+                if let Some(param) = node
+                    .param
+                    .as_ref()
+                    .filter(|param| !matches!(param, crate::ast::Pattern::Name(..)))
+                {
+                    let mut names = Vec::new();
+                    param.bound_names(&mut names);
+                    lexical.extend(names.into_iter().map(|(name, _)| name));
+                }
+                annex_b_scope(handler.iter(), lexical, out);
+                lexical.truncate(base);
+            }
+            if let Some(finalizer) = &node.finalizer {
+                annex_b_scope(finalizer.iter(), lexical, out);
+            }
+        }
+        Stmt::Switch(node) => {
+            annex_b_scope(node.cases.iter().flat_map(|case| &case.body), lexical, out);
+        }
+        _ => {}
+    }
+    lexical.truncate(base);
+}
+
 pub(crate) fn lexical_names(stmts: &[Stmt]) -> Vec<Name> {
     let mut out = Vec::new();
     for stmt in stmts {
@@ -957,6 +1074,9 @@ struct FnState {
     /// The function and scope index of the variable environment that a sloppy direct eval here
     /// declares its `var`s in, or `None` for the global environment.
     var_scope: Option<(usize, usize)>,
+    /// The scopes open when the body's statements start: an Annex B block function's `var`
+    /// binding is found below the block scopes opened after them.
+    annex_b_scopes: usize,
     /// The hidden binding of the object that holds the `var`s which direct evals add to that
     /// variable environment, when it has one.
     eval_vars: Option<Name>,
@@ -1309,6 +1429,7 @@ impl Compiler<'_> {
             finallies: Vec::new(),
             using_scopes: Vec::new(),
             var_scope: None,
+            annex_b_scopes: 0,
             eval_vars: None,
             eval_scopes: Vec::new(),
             in_parameters: None,
@@ -1850,6 +1971,48 @@ impl Compiler<'_> {
         }
         self.release(value);
         Ok(())
+    }
+
+    /// Annex B.3.2: when a sloppy block function declaration is evaluated, its `var` binding
+    /// takes the value of the block binding, which is in the accumulator. The store sees the
+    /// body's scopes only, not the blocks (nor their `with` statements) around the declaration.
+    /// Marks the sloppy-mode block functions of `body` that are also bound as `var`s and appends
+    /// their names to `vars`; `blocked` says whether a name cannot be (Annex B.3.2).
+    fn annex_b_vars(
+        &mut self,
+        body: &[Stmt],
+        strict: bool,
+        vars: &mut Vec<(Name, Pos)>,
+        mut blocked: impl FnMut(&mut Self, &str, Pos) -> CResult<bool>,
+    ) -> CResult<()> {
+        if strict {
+            return Ok(());
+        }
+        for function in annex_b_candidates(body) {
+            let Some(name) = &function.name else { continue };
+            let annex_b = !blocked(self, name, function.pos)?;
+            function.annex_b.set(annex_b);
+            if annex_b {
+                vars.push((Rc::clone(name), function.pos));
+            }
+        }
+        Ok(())
+    }
+
+    fn store_annex_b(&mut self, name: &str, pos: Pos) -> CResult<()> {
+        let fn_index = self.fns.len() - 1;
+        let keep = self.f().annex_b_scopes;
+        let hidden = self.f().scopes.split_off(keep);
+        let with_keep = self
+            .with_scopes
+            .iter()
+            .position(|scope| scope.fn_index == fn_index && scope.scope_index >= keep)
+            .unwrap_or(self.with_scopes.len());
+        let hidden_with = self.with_scopes.split_off(with_keep);
+        let result = self.store_name(name, pos, false);
+        self.with_scopes.extend(hidden_with);
+        self.f().scopes.extend(hidden);
+        result
     }
 
     /// The `with` statements whose objects a reference to `name` checks, innermost first. A
