@@ -113,6 +113,8 @@ pub mod names {
     /// `Symbol.dispose` and `Symbol.asyncDispose`, created after the private names.
     pub const DISPOSE: Atom = Atom(45);
     pub const ASYNC_DISPOSE: Atom = Atom(46);
+    /// The `[[ModuleSourceClassName]]` slot of a module source object.
+    pub const MODULE_SOURCE_CLASS: Atom = Atom(47);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -204,6 +206,7 @@ impl AtomTable {
         for description in ["Symbol.dispose", "Symbol.asyncDispose"] {
             let _ = table.new_symbol(Some(JsStr::from_str_lossless(description)), usize::MAX);
         }
+        let _ = table.new_private_symbol(usize::MAX);
         table
     }
 

@@ -545,6 +545,8 @@ pub(crate) enum Native {
     AtomicsWaitAsync,
     HostEvalScript,
     DynamicImportDeferStep,
+    AbstractModuleSourceCtor,
+    AbstractModuleSourceToStringTag,
     PromiseCapabilityExecutor,
     PromiseAny,
     PromiseAnyRejectElement,
@@ -580,7 +582,7 @@ pub(crate) enum Native {
     DynamicImportLink,
 }
 
-const ALL: [Native; 565] = [
+const ALL: [Native; 567] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1113,6 +1115,8 @@ const ALL: [Native; 565] = [
     Native::AtomicsWaitAsync,
     Native::HostEvalScript,
     Native::DynamicImportDeferStep,
+    Native::AbstractModuleSourceCtor,
+    Native::AbstractModuleSourceToStringTag,
     Native::PromiseCapabilityExecutor,
     Native::PromiseAny,
     Native::PromiseAnyRejectElement,
@@ -1236,6 +1240,8 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::ArrayBufferImmutable
         | Native::ArrayBufferSpecies
         | Native::TypedArrayAbstractCtor
+        | Native::AbstractModuleSourceCtor
+        | Native::AbstractModuleSourceToStringTag
         | Native::TypedArraySpecies
         | Native::TypedArrayBuffer
         | Native::TypedArrayByteLength
@@ -3483,6 +3489,30 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
     b.heap
         .add_property_with(atomics, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
 
+    // %AbstractModuleSource%, which hosts reach through Runtime::define_abstract_module_source.
+    let abstract_module_source_proto = b.object(object_proto)?;
+    let abstract_module_source = b.native(Native::AbstractModuleSourceCtor)?;
+    b.function_properties(abstract_module_source, "AbstractModuleSource", 0)?;
+    b.heap.add_property_with(
+        abstract_module_source,
+        names::PROTOTYPE,
+        Value::object(abstract_module_source_proto),
+        0,
+    )?;
+    b.heap.add_property_with(
+        abstract_module_source_proto,
+        names::CONSTRUCTOR,
+        Value::object(abstract_module_source),
+        ATTR_WRITABLE | ATTR_CONFIGURABLE,
+    )?;
+    b.accessor_under(
+        abstract_module_source_proto,
+        names::TO_STRING_TAG,
+        "[Symbol.toStringTag]",
+        Native::AbstractModuleSourceToStringTag,
+        None,
+    )?;
+
     let script_scope = b.heap.alloc_object(Value::NULL, Kind::Ordinary)?;
     Ok(Realm {
         global,
@@ -3538,6 +3568,8 @@ pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
         bigint_proto,
         array_buffer_proto,
         array_buffer_ctor,
+        abstract_module_source_proto,
+        abstract_module_source_ctor: abstract_module_source,
         typed_array_proto,
         typed_protos,
         typed_ctors,
@@ -6320,6 +6352,7 @@ fn is_constructible(native: Native) -> bool {
             | Native::ArrayBufferCtor
             // %TypedArray% has [[Construct]] although invoking it directly throws.
             | Native::TypedArrayAbstractCtor
+            | Native::AbstractModuleSourceCtor
             | Native::Int8ArrayCtor
             | Native::Uint8ArrayCtor
             | Native::Uint8ClampedArrayCtor
@@ -8322,6 +8355,11 @@ fn dispatch_native(
         Native::ArrayBufferDetached => crate::typed_array_builtins::array_buffer_detached(vm, this),
         Native::ArrayBufferSpecies => Ok(this),
         Native::TypedArrayAbstractCtor => crate::typed_array_builtins::abstract_constructor(vm),
+        Native::AbstractModuleSourceCtor => Err(vm.throw_error(
+            ErrorKind::Type,
+            "AbstractModuleSource is not directly constructable",
+        )),
+        Native::AbstractModuleSourceToStringTag => crate::module::module_source_class(vm, this),
         Native::TypedArraySpecies => Ok(this),
         Native::TypedArrayBuffer => crate::typed_array_builtins::typed_array_buffer(vm, this),
         Native::TypedArrayByteLength => {

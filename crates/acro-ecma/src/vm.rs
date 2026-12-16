@@ -221,6 +221,10 @@ pub struct Realm {
     pub array_buffer_proto: ObjRef,
     /// %ArrayBuffer%, the default species of `ArrayBuffer.prototype.slice`.
     pub array_buffer_ctor: ObjRef,
+    /// %AbstractModuleSource%.prototype, which every module source object inherits from.
+    pub abstract_module_source_proto: ObjRef,
+    /// %AbstractModuleSource%, which no global names.
+    pub abstract_module_source_ctor: ObjRef,
     pub typed_array_proto: ObjRef,
     /// The prototypes of the twelve typed array constructors, in `Element::ALL` order.
     pub typed_protos: [ObjRef; 12],
@@ -283,6 +287,8 @@ impl Realm {
             &mut self.bigint_proto,
             &mut self.array_buffer_proto,
             &mut self.array_buffer_ctor,
+            &mut self.abstract_module_source_proto,
+            &mut self.abstract_module_source_ctor,
             &mut self.script_scope,
             &mut self.typed_array_proto,
             &mut self.weak_ref_proto,

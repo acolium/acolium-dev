@@ -392,3 +392,89 @@ fn dynamic_import_defer_resolves_to_an_unevaluated_namespace() {
         acro_ecma::Completion::String("loaded,lib,1".into())
     );
 }
+
+/// A runtime with the host module source `wasm` of the class `Module`, which the loader's
+/// empty file `wasm` resolves to, and the global
+/// `AbstractModuleSource`.
+fn runtime_with_module_source(files: &[(&str, &str)]) -> Runtime {
+    // The loader resolves `wasm` to the key the module source is registered under.
+    let mut files = files.to_vec();
+    files.push(("wasm", ""));
+    let mut runtime = runtime_with(&files);
+    runtime
+        .define_module_source("wasm", "Module")
+        .expect("module source");
+    runtime
+        .define_abstract_module_source("AbstractModuleSource")
+        .expect("intrinsic");
+    runtime
+}
+
+fn log_with_module_source(files: &[(&str, &str)], main: &str) -> String {
+    let mut runtime = runtime_with_module_source(files);
+    runtime
+        .eval_module(main, "main")
+        .unwrap_or_else(|error| panic!("{main}\n=> {error}"));
+    runtime.eval("log.join()").expect("log").to_js_string()
+}
+
+#[test]
+fn import_source_binds_the_host_module_source_object() {
+    assert_eq!(
+        log_with_module_source(
+            &[],
+            "import source s from 'wasm';
+             const proto = Object.getPrototypeOf(s);
+             log.push(s instanceof AbstractModuleSource,
+                      Object.getPrototypeOf(proto) === AbstractModuleSource.prototype,
+                      Object.prototype.toString.call(s));
+             const s2 = await import.source('wasm');
+             log.push(s2 === s);"
+        ),
+        "true,true,[object Module],true"
+    );
+}
+
+#[test]
+fn abstract_module_source_is_abstract_and_tags_only_module_sources() {
+    assert_eq!(
+        log_with_module_source(
+            &[],
+            "try { new AbstractModuleSource(); } catch (e) { log.push(e.name); }
+             const tag = Object.getOwnPropertyDescriptor(
+               AbstractModuleSource.prototype, Symbol.toStringTag).get;
+             log.push(tag.call(1), tag.call(AbstractModuleSource.prototype), tag.call({}));"
+        ),
+        "TypeError,,,"
+    );
+}
+
+#[test]
+fn a_javascript_module_has_no_module_source() {
+    let files = [("lib", "log.push('lib');")];
+    let error = module_error(&files, "import source s from 'lib';");
+    assert!(error.contains("SyntaxError"), "{error}");
+    assert_eq!(
+        log_with_module_source(
+            &files,
+            "await import.source('lib').catch((e) => log.push(e.name));"
+        ),
+        "SyntaxError"
+    );
+}
+
+#[test]
+fn re_exported_source_imports_of_one_module_are_not_ambiguous() {
+    let one = "import source mod from 'wasm'; export { mod };";
+    assert_eq!(
+        log_with_module_source(
+            &[
+                ("one", one),
+                ("two", one),
+                ("both", "export * from 'one'; export * from 'two';"),
+            ],
+            "import { mod } from 'both'; import source s from 'wasm'; log.push(mod === s);"
+        ),
+        "true"
+    );
+}

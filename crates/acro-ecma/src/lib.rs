@@ -439,6 +439,32 @@ impl Runtime {
         defined.map_err(|error| self.execution_error(error))
     }
 
+    /// Registers under `key` a module made from a host module source object, such as a
+    /// WebAssembly module, of the class `class_name`. A loader that resolves a specifier to
+    /// `key` gives that module, which has no exports and binds its source object to
+    /// `import source`. The object inherits from %AbstractModuleSource%.prototype.
+    pub fn define_module_source(&mut self, key: &str, class_name: &str) -> Result<(), EvalError> {
+        let defined = self.vm.register_module_source(key, class_name);
+        defined.map_err(|error| self.execution_error(error))
+    }
+
+    /// Defines the global `name` as %AbstractModuleSource%, which no global names otherwise.
+    pub fn define_abstract_module_source(&mut self, name: &str) -> Result<(), EvalError> {
+        let vm = &mut self.vm;
+        let constructor = Value::object(vm.realm.abstract_module_source_ctor);
+        let defined = vm.heap.intern_str(name).and_then(|atom| {
+            vm.heap.add_property_with(
+                vm.realm.global,
+                atom,
+                constructor,
+                heap::ATTR_WRITABLE | heap::ATTR_CONFIGURABLE,
+            )
+        });
+        defined
+            .map(|_| ())
+            .map_err(|error| self.execution_error(error.into()))
+    }
+
     /// Sets AgentCanSuspend: whether `Atomics.wait` may block this agent. A browser main thread
     /// may not block, which is the default.
     pub fn set_agent_can_suspend(&mut self, can_suspend: bool) {

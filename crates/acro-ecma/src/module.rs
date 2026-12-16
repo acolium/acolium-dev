@@ -66,6 +66,7 @@ enum Resolution {
     Ambiguous,
     Binding { module: u32, name: Name },
     Namespace { module: u32 },
+    Source { module: u32 },
 }
 
 pub(crate) struct ModuleRecord {
@@ -92,6 +93,9 @@ pub(crate) struct ModuleRecord {
     namespace: Value,
     /// The deferred namespace object of `import defer`, once made.
     deferred_namespace: Value,
+    /// [[ModuleSource]]: the module source object of a module the host made from one, which
+    /// `import source` binds; undefined for a module without one.
+    source_object: Value,
     /// The sorted exported names of the namespace, with where each is read from.
     namespace_exports: Vec<(JsStr, Cell)>,
     meta: Value,
@@ -125,6 +129,7 @@ impl ModuleRecord {
             cells: Vec::new(),
             namespace: Value::UNDEFINED,
             deferred_namespace: Value::UNDEFINED,
+            source_object: Value::UNDEFINED,
             namespace_exports: Vec::new(),
             meta: Value::UNDEFINED,
             dfs_index: 0,
@@ -144,6 +149,7 @@ impl ModuleRecord {
         visitor(&mut self.body);
         visitor(&mut self.namespace);
         visitor(&mut self.deferred_namespace);
+        visitor(&mut self.source_object);
         visitor(&mut self.meta);
         visitor(&mut self.capability);
         if let Some(error) = &mut self.error {
@@ -374,6 +380,55 @@ impl Vm {
         Ok(index)
     }
 
+    /// GetModuleSource: the module source object of a module, or a SyntaxError for a module
+    /// without one, as every JavaScript module is.
+    fn module_source(&mut self, index: u32) -> VmResult<Value> {
+        let source = self.module(index)?.source_object;
+        if source.as_object().is_none() {
+            return Err(self.syntax_error("a JavaScript module has no source object"));
+        }
+        Ok(source)
+    }
+
+    /// Registers under `key` a module the host made from a module source object of the class
+    /// `class_name`: a module without exports that `import source` takes the object from. The
+    /// object inherits from a prototype of its class, which inherits from
+    /// %AbstractModuleSource%.prototype.
+    pub(crate) fn register_module_source(&mut self, key: &str, class_name: &str) -> VmResult<()> {
+        let name = self.alloc_string_value(JsStr::from_str_lossless(class_name))?;
+        self.native_roots.push(name);
+        // The object's class, as WebAssembly.Module is, has a prototype of its own.
+        let class_proto = self.heap.alloc_object(
+            Value::object(self.realm.abstract_module_source_proto),
+            Kind::Ordinary,
+        );
+        let class_proto = match class_proto {
+            Ok(proto) => proto,
+            Err(error) => {
+                self.native_roots.pop();
+                return Err(error.into());
+            }
+        };
+        let object = self
+            .heap
+            .alloc_object(Value::object(class_proto), Kind::Ordinary);
+        let name = self.native_roots.pop().unwrap_or(Value::UNDEFINED);
+        let object = object.map_err(Exn::from)?;
+        self.heap
+            .add_property_with(object, crate::heap::names::MODULE_SOURCE_CLASS, name, 0)
+            .map_err(Exn::from)?;
+        let key: Rc<str> = Rc::from(key);
+        let index = u32::try_from(self.modules.len()).map_err(|_| Exn::OutOfMemory)?;
+        let mut record = ModuleRecord::new(Rc::clone(&key));
+        record.synthetic = true;
+        record.status = Status::Evaluated;
+        record.async_order = AsyncOrder::Done;
+        record.source_object = Value::object(object);
+        self.modules.push(record);
+        self.module_map.insert((key, None), index);
+        Ok(())
+    }
+
     /// Registers a root module of the host under `key`.
     pub(crate) fn register_root_module(&mut self, key: Rc<str>, index: u32) {
         self.module_map.insert((key, None), index);
@@ -495,9 +550,7 @@ impl Vm {
             let value = match &entry.import_name {
                 ImportName::Namespace => Cell::Value(self.module_namespace(target)?),
                 ImportName::DeferredNamespace => Cell::Value(self.deferred_namespace(target)?),
-                ImportName::Source => {
-                    return Err(self.syntax_error("a JavaScript module has no source object"));
-                }
+                ImportName::Source => Cell::Value(self.module_source(target)?),
                 ImportName::Name(name) => {
                     match self.resolve_export(target, name, &mut Vec::new())? {
                         Resolution::NotFound | Resolution::Ambiguous => {
@@ -534,6 +587,7 @@ impl Vm {
     fn resolution_cell(&mut self, resolution: &Resolution) -> VmResult<Cell> {
         match resolution {
             Resolution::Namespace { module } => Ok(Cell::Value(self.module_namespace(*module)?)),
+            Resolution::Source { module } => Ok(Cell::Value(self.module_source(*module)?)),
             Resolution::Binding { module, name } => {
                 let record = self.module(*module)?;
                 let place = record
@@ -607,6 +661,7 @@ impl Vm {
             let target = record.loaded[entry.request.unwrap_or(0) as usize];
             return match entry.import_name {
                 Some(ExportImportName::All) => Ok(Resolution::Namespace { module: target }),
+                Some(ExportImportName::Source) => Ok(Resolution::Source { module: target }),
                 Some(ExportImportName::Name(imported)) => {
                     self.resolve_export(target, &imported, resolve_set)
                 }
@@ -938,13 +993,20 @@ impl Vm {
             Status::Linked => {}
             _ => return Err(Exn::Internal("evaluating an unlinked module")),
         }
-        // A deferred request evaluates only the asynchronous dependencies of its module.
+        // A deferred request evaluates only the asynchronous dependencies of its module, and a
+        // source request none of it.
         let mut evaluation_list = Vec::with_capacity(record.loaded.len());
         for (request, &required) in record.requests.iter().zip(&record.loaded) {
-            if request.deferred {
-                self.gather_async_dependencies(required, &mut Vec::new(), &mut evaluation_list)?;
-            } else {
-                evaluation_list.push(required);
+            match request.phase {
+                ast::ImportPhase::Evaluation => evaluation_list.push(required),
+                ast::ImportPhase::Defer => {
+                    self.gather_async_dependencies(
+                        required,
+                        &mut Vec::new(),
+                        &mut evaluation_list,
+                    )?;
+                }
+                ast::ImportPhase::Source => {}
             }
         }
         let loaded = evaluation_list;
@@ -1179,7 +1241,8 @@ impl Vm {
     ) -> VmResult<()> {
         let module = self.load_imported_module(referrer, specifier, attributes)?;
         if phase == IMPORT_PHASE_SOURCE {
-            return Err(self.syntax_error("a JavaScript module has no source object"));
+            let source = self.module_source(module)?;
+            return self.settle_promise(promise, FULFILLED, source);
         }
         // LoadRequestedModules settles its promise now; linking and evaluation continue in a
         // job, as the spec's promise reactions run them.
@@ -1393,6 +1456,20 @@ pub(crate) fn import_defer_step(vm: &mut Vm, this: Value, args: &[Value]) -> VmR
         Err(other) => return Err(other),
     }
     Ok(Value::UNDEFINED)
+}
+
+/// get %AbstractModuleSource%.prototype[@@toStringTag]: the [[ModuleSourceClassName]] of a
+/// module source object, and undefined for any other value.
+pub(crate) fn module_source_class(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let Some(object) = this.as_object() else {
+        return Ok(Value::UNDEFINED);
+    };
+    let record = *vm.heap.object(object).map_err(Exn::from)?;
+    let slot = crate::heap::names::MODULE_SOURCE_CLASS;
+    if vm.heap.own_property(&record, slot).is_none() {
+        return Ok(Value::UNDEFINED);
+    }
+    vm.get_named_uncached(this, slot)
 }
 
 /// Rejects a dynamic import's promise, its first bound value, with the loading or evaluation

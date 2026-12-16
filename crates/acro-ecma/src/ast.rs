@@ -777,9 +777,21 @@ pub struct ModuleRequest {
     pub specifier: Rc<str>,
     /// The attributes of a `with { ... }` clause, in source order, with distinct keys.
     pub attributes: Vec<(Rc<str>, Rc<str>)>,
-    /// An `import defer` request: evaluating the module evaluates only the requested module's
+    /// The phase the module is imported at.
+    pub phase: ImportPhase,
+}
+
+/// The phase of a module request (ECMA-262 ModuleRequest Record [[Phase]]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ImportPhase {
+    /// An ordinary import, which evaluates the requested module.
+    Evaluation,
+    /// `import defer`: evaluating the module evaluates only the requested module's
     /// asynchronous dependencies.
-    pub deferred: bool,
+    Defer,
+    /// `import source`: the requested module is linked but not evaluated, and provides its
+    /// module source object.
+    Source,
 }
 
 /// What an import declaration takes from a module (ECMA-262 16.2.1.6 ImportEntry Record).
@@ -813,6 +825,8 @@ pub enum ExportImportName {
     All,
     /// `export * from`: every export but `default`.
     AllButDefault,
+    /// The re-export of an `import source` binding: the module source object.
+    Source,
 }
 
 /// An export entry (ECMA-262 16.2.3 ExportEntry Record).
