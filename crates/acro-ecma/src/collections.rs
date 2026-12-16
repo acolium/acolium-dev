@@ -622,7 +622,7 @@ pub(crate) fn iterator(
 
 /// The next() of a Map or Set iterator. Its target is cleared once the walk is over.
 pub(crate) fn iterator_next(vm: &mut Vm, this: Value, method: &str) -> VmResult<Value> {
-    if this.as_object().is_none() {
+    if !crate::builtins::has_own_slot(vm, this, names::ITER_KIND)? {
         let message = format!("{method} called on incompatible receiver");
         return Err(vm.throw_error(ErrorKind::Type, &message));
     }

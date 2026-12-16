@@ -1401,6 +1401,9 @@ pub fn symbol_match_all(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Va
 /// %RegExpStringIteratorPrototype%.next: the next match, advancing past an empty match when the
 /// regexp is global.
 pub fn string_iterator_next(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    if !crate::builtins::has_own_slot(vm, this, names::REGEXP_ITERATOR_FLAGS)? {
+        return Err(vm.throw_error(ErrorKind::Type, "not a RegExp string iterator"));
+    }
     let flags = vm.get_named_uncached(this, names::REGEXP_ITERATOR_FLAGS)?;
     let Some(bits) = flags.as_number().map(|number| number as u32) else {
         return Err(vm.throw_error(ErrorKind::Type, "not a RegExp string iterator"));

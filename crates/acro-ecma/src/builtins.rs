@@ -4999,6 +4999,15 @@ fn array_iterator(vm: &mut Vm, this: Value, kind: u8) -> VmResult<Value> {
 }
 
 /// An iterator result object, `{ value, done }`.
+/// Whether `this` is an object that holds the internal slot `slot` itself. An iterator's state
+/// lives in hidden own properties, so an object that only inherits them is not an iterator.
+pub(crate) fn has_own_slot(vm: &Vm, this: Value, slot: crate::heap::Atom) -> VmResult<bool> {
+    match this.as_object() {
+        Some(object) => Ok(vm.heap.get_own(object, slot)?.is_some()),
+        None => Ok(false),
+    }
+}
+
 pub(crate) fn iter_result(vm: &mut Vm, value: Value, done: bool) -> VmResult<Value> {
     let object = vm
         .heap
@@ -5014,7 +5023,7 @@ pub(crate) fn iter_result(vm: &mut Vm, value: Value, done: bool) -> VmResult<Val
 
 /// %ArrayIteratorPrototype%.next: the next value of an array iterator.
 fn array_iterator_next(vm: &mut Vm, this: Value) -> VmResult<Value> {
-    if this.as_object().is_none() {
+    if !has_own_slot(vm, this, names::ITER_KIND)? {
         return Err(vm.throw_error(
             ErrorKind::Type,
             "Array Iterator next called on incompatible receiver",
@@ -5297,10 +5306,13 @@ fn string_iterator(vm: &mut Vm, this: Value) -> VmResult<Value> {
 
 /// The next code point of a string iterator: a surrogate pair is one step.
 fn string_iterator_next(vm: &mut Vm, this: Value) -> VmResult<Value> {
-    let target = vm.get_named_uncached(this, names::ITER_TARGET)?;
-    if target.as_string().is_none() {
+    let target = match this.as_object() {
+        Some(object) => vm.heap.get_own(object, names::ITER_TARGET)?,
+        None => None,
+    };
+    let Some(target) = target.filter(|target| target.as_string().is_some()) else {
         return Err(vm.throw_error(ErrorKind::Type, "not a string iterator"));
-    }
+    };
     let text = vm.coerce_js_string(target)?;
     let index = vm
         .get_named_uncached(this, names::ITER_INDEX)?
