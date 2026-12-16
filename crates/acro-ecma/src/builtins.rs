@@ -592,9 +592,22 @@ pub(crate) enum Native {
     DynamicImportFulfilled,
     DynamicImportRejected,
     DynamicImportLink,
+    StringAnchor,
+    StringBig,
+    StringBlink,
+    StringBold,
+    StringFixed,
+    StringFontcolor,
+    StringFontsize,
+    StringItalics,
+    StringLink,
+    StringSmall,
+    StringStrike,
+    StringSub,
+    StringSup,
 }
 
-const ALL: [Native; 579] = [
+const ALL: [Native; 592] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1174,6 +1187,19 @@ const ALL: [Native; 579] = [
     Native::DynamicImportFulfilled,
     Native::DynamicImportRejected,
     Native::DynamicImportLink,
+    Native::StringAnchor,
+    Native::StringBig,
+    Native::StringBlink,
+    Native::StringBold,
+    Native::StringFixed,
+    Native::StringFontcolor,
+    Native::StringFontsize,
+    Native::StringItalics,
+    Native::StringLink,
+    Native::StringSmall,
+    Native::StringStrike,
+    Native::StringSub,
+    Native::StringSup,
 ];
 
 const _: () = {
@@ -1297,6 +1323,19 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::DynamicImportRejected
         | Native::DynamicImportDeferStep
         | Native::DynamicImportLink => 0,
+        Native::StringBig
+        | Native::StringBlink
+        | Native::StringBold
+        | Native::StringFixed
+        | Native::StringItalics
+        | Native::StringSmall
+        | Native::StringStrike
+        | Native::StringSub
+        | Native::StringSup => 0,
+        Native::StringAnchor
+        | Native::StringFontcolor
+        | Native::StringFontsize
+        | Native::StringLink => 1,
         Native::TypedArrayAt
         | Native::Uint8ArrayFromBase64
         | Native::Uint8ArrayFromHex
@@ -3345,8 +3384,28 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     b.method(string_proto, "toString", Native::StringToString)?;
     b.method(string_proto, "valueOf", Native::StringToString)?;
     b.method(string_proto, "trim", Native::StringTrim)?;
-    b.method(string_proto, "trimStart", Native::StringTrimStart)?;
-    b.method(string_proto, "trimEnd", Native::StringTrimEnd)?;
+    let trim_start = b.method(string_proto, "trimStart", Native::StringTrimStart)?;
+    let trim_end = b.method(string_proto, "trimEnd", Native::StringTrimEnd)?;
+    // Annex B.2.2: the legacy names are the same function objects (B.2.2.15, B.2.2.16).
+    b.define(string_proto, "trimLeft", Value::object(trim_start))?;
+    b.define(string_proto, "trimRight", Value::object(trim_end))?;
+    for (name, id) in [
+        ("anchor", Native::StringAnchor),
+        ("big", Native::StringBig),
+        ("blink", Native::StringBlink),
+        ("bold", Native::StringBold),
+        ("fixed", Native::StringFixed),
+        ("fontcolor", Native::StringFontcolor),
+        ("fontsize", Native::StringFontsize),
+        ("italics", Native::StringItalics),
+        ("link", Native::StringLink),
+        ("small", Native::StringSmall),
+        ("strike", Native::StringStrike),
+        ("sub", Native::StringSub),
+        ("sup", Native::StringSup),
+    ] {
+        b.method(string_proto, name, id)?;
+    }
     b.method(string_proto, "padStart", Native::StringPadStart)?;
     b.method(string_proto, "padEnd", Native::StringPadEnd)?;
     b.method(string_proto, "toLowerCase", Native::StringToLowerCase)?;
@@ -3949,6 +4008,52 @@ fn precision_string(digits: &[u8], exponent: i32) -> String {
     } else {
         format!("0.{}{}", "0".repeat((-(exponent + 1)) as usize), text)
     }
+}
+
+/// The legacy String.prototype HTML methods: `<tag attribute="value">string</tag>`, with `"`
+/// in the value written as `&quot;` (Annex B.2.2.2 CreateHTML).
+fn create_html(vm: &mut Vm, native: Native, this: Value, value: Value) -> VmResult<Value> {
+    let (tag, attribute) = match native {
+        Native::StringAnchor => ("a", "name"),
+        Native::StringBig => ("big", ""),
+        Native::StringBlink => ("blink", ""),
+        Native::StringBold => ("b", ""),
+        Native::StringFixed => ("tt", ""),
+        Native::StringFontcolor => ("font", "color"),
+        Native::StringFontsize => ("font", "size"),
+        Native::StringItalics => ("i", ""),
+        Native::StringLink => ("a", "href"),
+        Native::StringSmall => ("small", ""),
+        Native::StringStrike => ("strike", ""),
+        Native::StringSub => ("sub", ""),
+        _ => ("sup", ""),
+    };
+    let string = this_string(vm, this)?;
+    let mut units: Vec<u16> = Vec::new();
+    units.push(u16::from(b'<'));
+    units.extend(tag.encode_utf16());
+    if !attribute.is_empty() {
+        let value = vm.coerce_js_string(value)?;
+        let mut value_units = Vec::new();
+        push_string_units(&mut value_units, &value)?;
+        units.push(u16::from(b' '));
+        units.extend(attribute.encode_utf16());
+        units.extend("=\"".encode_utf16());
+        for unit in value_units {
+            if unit == u16::from(b'"') {
+                units.extend("&quot;".encode_utf16());
+            } else {
+                units.push(unit);
+            }
+        }
+        units.push(u16::from(b'"'));
+    }
+    units.push(u16::from(b'>'));
+    push_string_units(&mut units, &string)?;
+    units.extend("</".encode_utf16());
+    units.extend(tag.encode_utf16());
+    units.push(u16::from(b'>'));
+    vm.alloc_string_value(JsStr::from_units(&units))
 }
 
 fn this_string(vm: &mut Vm, this: Value) -> VmResult<JsStr> {
@@ -7148,6 +7253,19 @@ fn dispatch_native(
             }
             vm.alloc_string_value(JsStr::from_units(&units[start..end]))
         }
+        Native::StringAnchor
+        | Native::StringBig
+        | Native::StringBlink
+        | Native::StringBold
+        | Native::StringFixed
+        | Native::StringFontcolor
+        | Native::StringFontsize
+        | Native::StringItalics
+        | Native::StringLink
+        | Native::StringSmall
+        | Native::StringStrike
+        | Native::StringSub
+        | Native::StringSup => create_html(vm, native, this, arg(args, 0)),
         Native::StringPadStart | Native::StringPadEnd => {
             let string = this_string(vm, this)?;
             let length = string.len();
