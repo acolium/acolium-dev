@@ -1,4 +1,4 @@
-## PR #19 modules, Atomics.waitAsync, tail calls, import defer, source phase, auto-accessors, decorators — 2026-12-16 (latest)
+## PR #19 modules, Atomics.waitAsync, tail calls, import defer, source phase, auto-accessors, decorators, realms — 2026-12-16 (latest)
 
 **Goal in force:** the user asked that PR #19 pass all tests, the strict Test262 gate included (zero fail, zero skip).
 
@@ -14,20 +14,20 @@
 - `2d003d6`, `97b840b`: module requests carry an `ast::ImportPhase`; `import source` / `import.source()`; `%AbstractModuleSource%`; `Runtime::define_module_source(key, class_name)` and `define_abstract_module_source(name)`. The runner resolves `<module source>` and sets `$262.AbstractModuleSource`.
 - `c2b0634`: auto-accessor fields (`accessor x = v`), expanded in `parser.rs` `expand_auto_accessors`. Test file: `tests/auto_accessors.rs`. They are non-enumerable, as in the proposal README and other engines, although the decorators spec PR (tc39/ecma262#2417, Feb 2024) writes `[[Enumerable]]: true`.
 - `6512d1c`: decorators (no `context.metadata`). The parser keeps undecorated classes unchanged; a decorated class compiles through `compiler/emit.rs` `decorated_class_body`, which builds element records with engine intrinsics (`ast::Intrinsic`, `Instr::LdaIntrinsic` in a cold arm) implemented in `src/decorators.rs`. A field initializer runs its own value first, then the decorator initializers in application order. This follows the proposal README; the spec PR text would put them before the value. Test file: `tests/decorators.rs`.
+- `90c13f2`, `4b1857f`: several realms in one runtime, and `$262.createRealm`. `Code.realm` and `Kind::Native(id, realm)` say which realm a function runs in. The interpreter switches realm (`Vm::enter_realm`, in `src/realms.rs`) on a change of code in `load_top!`, at dispatch entry, around a built-in of another realm (`builtins::call_native_in_realm`), and back when `run_entry` returns. GetFunctionRealm (`Vm::function_realm`) picks the prototype fallback of constructors (`intrinsic_in_realm_of`, `translate_intrinsic`), of generator objects and of lazily made `prototype` objects. ArraySpeciesCreate ignores another realm's `%Array%`, and another realm's `eval` is an indirect eval. `Runtime::define_realm_creator(name, setup_script)` replays the host globals into each new realm. Inactive realms are GC roots and share the job queue. Realms are never freed. On a microbenchmark of cross-function and native calls, instruction count rose 0.75% (cachegrind); fib/sum timings did not change. Test file: `tests/realms.rs`. Across all of Test262, 248 of the 284 `createRealm` tests now pass. Of the 36 left, all outside the gate, some errors should come from the callee's realm: a class constructor called without `new`, a derived constructor's return checks, and the sloppy `this` of a cross-realm call.
 
 **Verification run here:**
-- Gate subsets (`full262.sh` equivalents) at `6512d1c`: **30,320 pass / 176 fail**, no regressions at any step (`c2b0634`: 30,300 / 196). At `a587745` the same subsets had 726 failures and 817 skipped module tests; modules now run.
+- Gate subsets (`full262.sh` equivalents) at `4b1857f`: **30,387 pass / 109 fail**, no regressions at any step (`6512d1c`: 30,320 / 176; `c2b0634`: 30,300 / 196). At `a587745` the same subsets had 726 failures and 817 skipped module tests; modules now run.
 - Each code commit passed `cargo fmt`, `cargo clippy -p acro-ecma --all-targets -D warnings`, `cargo test -p acro-ecma`, and `cargo test -p acro-ecma --example parity_bench`. `feee1b6`, `2053c0b` and `f2d4ae2` had focused checks only; the following full gates covered them.
 - Not run this session: `scripts/check-local.sh`, `scripts/acro-ecma-es2026.sh`, workspace-wide tests.
 
-**Remaining failures (176), by cause:**
-- Atomics with `$262.agent.start`/`broadcast`: about 108. Needs real worker threads that share SharedArrayBuffer memory; SAB bytes are heap `Value`s today, so this needs a shared byte store first.
-- `$262.createRealm`: about 67, including the class `*-multiple-evaluations-of-class-realm*` tests. Needs functions to carry their realm and calls to switch realms.
-- A few others (see the ledger): `types/reference`, `JSON/stringify`, `Error/isError` and `Error/prototype/stack` cross-realm cases are createRealm too.
+**Remaining failures (109): all are Atomics tests that use `$262.agent`** (`Atomics/wait`, `notify` and `waitAsync`, BigInt variants included). They need:
+1. SharedArrayBuffer bytes in a thread-shared block (today a buffer's bytes are heap elements, one `Value` each), reached through `typed_array.rs` `read_bytes`/`write_bytes`/`buffer_len` and the direct element loops in `typed_array_builtins.rs` (slice, copy, resize, grow).
+2. A waiter list per shared block, so that `Atomics.wait`/`notify`/`waitAsync` work across agents; an async waiter notified by another agent must wake its own agent's event loop.
+3. A host-function API that lets a host keep a callback (`receiveBroadcast`) and pass a shared block between runtimes.
+4. In the runner: one thread per agent, `start`/`broadcast`/`getReport`/`report`/`receiveBroadcast`/`leaving`, and a main-agent `setTimeout` (used by `getReportAsync`).
 
-**Next bounded target: `$262.createRealm`.** Give each function object its [[Realm]] (closures take the realm of their creating code; natives the realm that made them), switch `vm.realm` on calls across realms, and implement GetFunctionRealm for `new.target` prototype lookup and `Array` species. Then the runner can expose `Runtime::create_realm` as `$262.createRealm`. Invariants: keep `Instr` at 8 bytes; a same-realm call must cost no more than today (compare fib/sum timings); a realm's intrinsics must stay rooted while any of its objects are reachable.
-
-After that, agents: `$262.agent` needs worker threads with their own `Vm`s and SharedArrayBuffer bytes in a shared, thread-safe store instead of heap `Value`s.
+**Next bounded target:** step 1 then 2, each its own commit with tests, then 3 and 4. Invariants: non-shared buffers keep their current speed; a shared block is freed when no buffer of any agent holds it.
 
 **Constraints for the next agent:** no hosted CI and no new PRs. Push fast-forward only to `acro-ecma/engine-2026-11`, and diff the ledger for every change.
 
