@@ -14,15 +14,22 @@
 //! A module test runs its harness as a script, then its source as a module. Both engines load
 //! the modules that tests request from the files beside them.
 
+use std::cell::RefCell;
 use std::collections::BTreeSet;
+use std::collections::VecDeque;
 use std::fs;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-use acro_ecma::{Completion, EvalError, Limits, ModuleSource, Runtime, SourceErrorKind};
+use acro_ecma::{
+    Completion, EvalError, HostError, HostHandle, HostValue, Limits, ModuleSource, Runtime,
+    SharedMemory, SourceErrorKind, TerminateHandle,
+};
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 const PRINT_PRELUDE: &str =
@@ -333,6 +340,14 @@ const HOST_PRELUDE: &str = "var $262 = (function () {
   delete globalThis.__hostAbstractModuleSource;
   var createRealm = globalThis.__hostCreateRealm;
   delete globalThis.__hostCreateRealm;
+  var agentStart = globalThis.__agentStart;
+  var agentBroadcast = globalThis.__agentBroadcast;
+  var agentGetReport = globalThis.__agentGetReport;
+  var agentSleep = globalThis.__agentSleep;
+  delete globalThis.__agentStart;
+  delete globalThis.__agentBroadcast;
+  delete globalThis.__agentGetReport;
+  delete globalThis.__agentSleep;
   var host = {
     global: globalThis,
     gc: function () {},
@@ -343,14 +358,18 @@ const HOST_PRELUDE: &str = "var $262 = (function () {
       return null;
     },
     agent: {
-      getReport: function () { return null; },
+      getReport: agentGetReport || function () { return null; },
       monotonicNow: function () { return Date.now(); },
-      sleep: function (ms) {
+      sleep: agentSleep || function (ms) {
         var end = Date.now() + ms;
         while (Date.now() < end) {}
       }
     }
   };
+  if (agentStart) {
+    host.agent.start = agentStart;
+    host.agent.broadcast = agentBroadcast;
+  }
   if (evalScript) {
     host.evalScript = evalScript;
   }
@@ -363,6 +382,209 @@ const HOST_PRELUDE: &str = "var $262 = (function () {
   return host;
 })();
 ";
+
+/// The `$262` of an agent that `$262.agent.start` runs (INTERPRETING.md).
+const AGENT_PRELUDE: &str = "var $262 = { agent: {
+  receiveBroadcast: __agentReceiveBroadcast,
+  report: __agentReport,
+  leaving: function () {},
+  sleep: __agentSleep,
+  monotonicNow: function () { return Date.now(); }
+} };
+";
+
+/// What the main agent shares with the agents it starts: their mailboxes and termination
+/// handles, and the reports they send back.
+#[derive(Default)]
+struct AgentHub {
+    reports: Mutex<VecDeque<String>>,
+    agents: Mutex<Vec<AgentLink>>,
+}
+
+/// A broadcast: the shared memory, the number sent with it, and where the agent acknowledges it.
+type Broadcast = (SharedMemory, f64, mpsc::Sender<()>);
+
+struct AgentLink {
+    mailbox: mpsc::Sender<Broadcast>,
+    terminate: Option<TerminateHandle>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl AgentHub {
+    fn has_agents(&self) -> bool {
+        !lock(&self.agents).is_empty()
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Ends a test's agents with it: closes their mailboxes, interrupts them and joins them.
+struct AgentGuard(Arc<AgentHub>);
+
+impl Drop for AgentGuard {
+    fn drop(&mut self) {
+        let agents = std::mem::take(&mut *lock(&self.0.agents));
+        let mut threads = Vec::new();
+        for mut agent in agents {
+            if let Some(terminate) = &agent.terminate {
+                terminate.terminate();
+            }
+            drop(agent.mailbox);
+            threads.extend(agent.thread.take());
+        }
+        for thread in threads {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// Defines the main agent's `$262.agent` hooks, which start agents on their own threads.
+fn define_agent_hooks(
+    runtime: &mut Runtime,
+    hub: &Arc<AgentHub>,
+    heap_bytes: usize,
+    deadline: Instant,
+) -> Result<(), EvalError> {
+    let start_hub = Arc::clone(hub);
+    runtime.define_host_function("__agentStart", move |call| {
+        let source = call.string(0)?;
+        let (mailbox, inbox) = mpsc::channel();
+        let (terminate_tx, terminate_rx) = mpsc::channel();
+        let hub = Arc::clone(&start_hub);
+        let thread = std::thread::Builder::new()
+            .stack_size(64 << 20)
+            .spawn(move || run_agent(&source, &hub, &inbox, &terminate_tx, heap_bytes, deadline))
+            .map_err(|_| HostError::type_error("cannot start an agent"))?;
+        let terminate = terminate_rx.recv().ok();
+        lock(&start_hub.agents).push(AgentLink {
+            mailbox,
+            terminate,
+            thread: Some(thread),
+        });
+        Ok(HostValue::Undefined)
+    })?;
+    let broadcast_hub = Arc::clone(hub);
+    runtime.define_host_function("__agentBroadcast", move |call| {
+        let Some(memory) = call.shared_memory(0)? else {
+            return Err(HostError::type_error("broadcast needs a SharedArrayBuffer"));
+        };
+        let id = if call.is_undefined(1) {
+            0.0
+        } else {
+            call.number(1)?
+        };
+        let (ack, acks) = mpsc::channel();
+        let mut sent = 0;
+        for agent in lock(&broadcast_hub.agents).iter() {
+            if agent
+                .mailbox
+                .send((memory.clone(), id, ack.clone()))
+                .is_ok()
+            {
+                sent += 1;
+            }
+        }
+        drop(ack);
+        // Returns once every agent has received the broadcast.
+        for _ in 0..sent {
+            let wait = deadline.saturating_duration_since(Instant::now());
+            if acks.recv_timeout(wait).is_err() {
+                break;
+            }
+        }
+        Ok(HostValue::Undefined)
+    })?;
+    let report_hub = Arc::clone(hub);
+    runtime.define_host_function("__agentGetReport", move |_| {
+        Ok(match lock(&report_hub.reports).pop_front() {
+            Some(report) => HostValue::String(report),
+            None => HostValue::Null,
+        })
+    })?;
+    runtime.define_host_function("__agentSleep", agent_sleep)?;
+    Ok(())
+}
+
+fn agent_sleep(call: &mut acro_ecma::HostCall<'_>) -> Result<HostValue, HostError> {
+    let ms = call.number(0)?;
+    if ms.is_finite() && ms > 0.0 {
+        std::thread::sleep(Duration::from_secs_f64(ms / 1000.0));
+    }
+    Ok(HostValue::Undefined)
+}
+
+/// An agent: runs `source`, then calls its `receiveBroadcast` callback for each broadcast and
+/// settles its `Atomics.waitAsync` waiters, until the main agent's test ends.
+fn run_agent(
+    source: &str,
+    hub: &Arc<AgentHub>,
+    inbox: &mpsc::Receiver<Broadcast>,
+    terminate_tx: &mpsc::Sender<TerminateHandle>,
+    heap_bytes: usize,
+    deadline: Instant,
+) {
+    let Ok(mut runtime) = Runtime::new(Limits {
+        heap_bytes,
+        ..Limits::default()
+    }) else {
+        return;
+    };
+    runtime.set_deadline(Some(deadline));
+    runtime.set_agent_can_suspend(true);
+    let _ = terminate_tx.send(runtime.terminate_handle());
+    let callback: Rc<RefCell<Option<HostHandle>>> = Rc::default();
+    let slot = Rc::clone(&callback);
+    let report_hub = Arc::clone(hub);
+    let defined = runtime
+        .define_host_function("__agentReceiveBroadcast", move |call| {
+            *slot.borrow_mut() = Some(call.keep_function(0)?);
+            Ok(HostValue::Undefined)
+        })
+        .and_then(|()| {
+            runtime.define_host_function("__agentReport", move |call| {
+                let report = call.string(0)?;
+                lock(&report_hub.reports).push_back(report);
+                Ok(HostValue::Undefined)
+            })
+        })
+        .and_then(|()| runtime.define_host_function("__agentSleep", agent_sleep));
+    if defined.is_err() || runtime.eval(&format!("{AGENT_PRELUDE}{source}")).is_err() {
+        return;
+    }
+    let mut open = true;
+    while Instant::now() < deadline {
+        if open {
+            match inbox.recv_timeout(Duration::from_millis(5)) {
+                Ok((memory, id, ack)) => {
+                    let _ = ack.send(());
+                    let handle = *callback.borrow();
+                    if let Some(handle) = handle {
+                        let args = [HostValue::SharedMemory(memory), HostValue::Number(id)];
+                        if let Err(EvalError::Interrupted(_)) = runtime.call_handle(handle, &args) {
+                            return;
+                        }
+                    }
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => open = false,
+            }
+        } else if runtime.has_async_waiters() {
+            let until = runtime
+                .next_async_wait_timeout()
+                .map_or(deadline, |due| due.min(deadline));
+            runtime.wait_for_notification(until.min(Instant::now() + Duration::from_millis(10)));
+        } else {
+            return;
+        }
+        if runtime.has_async_waiters() && runtime.run_async_wait_timeouts().is_err() {
+            return;
+        }
+    }
+}
 
 fn build_script(root: &Path, meta: &Meta, test: &str, mode: Mode) -> Result<String, String> {
     let mut script = String::new();
@@ -513,6 +735,10 @@ fn acro_outcome_with_limit(run: &Run<'_>, heap_bytes: usize) -> Outcome {
             source,
         })
     }));
+    let hub = Arc::new(AgentHub::default());
+    let _agents = AgentGuard(Arc::clone(&hub));
+    define_agent_hooks(&mut runtime, &hub, heap_bytes, deadline)
+        .map_err(|error| format!("setup {error:?}"))?;
     runtime
         .eval(run.script)
         .map_err(|error| acro_error(&error))?;
@@ -521,12 +747,16 @@ fn acro_outcome_with_limit(run: &Run<'_>, heap_bytes: usize) -> Outcome {
             .eval_module(module, &run.path.to_string_lossy())
             .map_err(|error| acro_error(&error))?;
     }
-    // The host's event loop: settle `Atomics.waitAsync` timeouts as they fall due.
-    while let Some(due) = runtime.next_async_wait_timeout() {
-        if due > deadline {
-            break;
-        }
-        std::thread::sleep(due.saturating_duration_since(Instant::now()));
+    // The host's event loop: settle `Atomics.waitAsync` waiters as their timeouts fall due or,
+    // while agents run, as they notify them.
+    while runtime.has_async_waiters() && Instant::now() < deadline {
+        let due = runtime.next_async_wait_timeout();
+        let until = match due {
+            Some(due) if due <= deadline => due,
+            _ if hub.has_agents() => deadline,
+            _ => break,
+        };
+        runtime.wait_for_notification(until);
         runtime
             .run_async_wait_timeouts()
             .map_err(|error| acro_error(&error))?;
