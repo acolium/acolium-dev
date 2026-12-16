@@ -318,13 +318,19 @@ fn modes(meta: &Meta) -> Vec<Mode> {
 /// a detached buffer stays detached. The main agent can report the time and sleep, and it has no
 /// other agents, so it never receives a report. Members that need host support neither engine is
 /// given here (`createRealm`, starting and broadcasting to agents) are left out rather than
-/// approximated. `evalScript` is the host function an engine defines as `__hostEvalScript`.
+/// approximated. `evalScript` is the host function an engine defines as `__hostEvalScript`, and
+/// `AbstractModuleSource` the intrinsic it defines as `__hostAbstractModuleSource`.
+/// The specifier Test262 resolves to a module with a module source object.
+const MODULE_SOURCE_SPECIFIER: &str = "<module source>";
+
 const HOST_PRELUDE: &str = "var $262 = (function () {
   var apply = Reflect.apply;
   var transfer = ArrayBuffer.prototype.transfer;
   var detached = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'detached').get;
   var evalScript = globalThis.__hostEvalScript;
   delete globalThis.__hostEvalScript;
+  var abstractModuleSource = globalThis.__hostAbstractModuleSource;
+  delete globalThis.__hostAbstractModuleSource;
   var host = {
     global: globalThis,
     gc: function () {},
@@ -345,6 +351,9 @@ const HOST_PRELUDE: &str = "var $262 = (function () {
   };
   if (evalScript) {
     host.evalScript = evalScript;
+  }
+  if (abstractModuleSource) {
+    host.AbstractModuleSource = abstractModuleSource;
   }
   return host;
 })();
@@ -470,8 +479,21 @@ fn acro_outcome_with_limit(run: &Run<'_>, heap_bytes: usize) -> Outcome {
     runtime
         .define_script_evaluator("__hostEvalScript")
         .map_err(|error| format!("setup {error:?}"))?;
+    runtime
+        .define_abstract_module_source("__hostAbstractModuleSource")
+        .map_err(|error| format!("setup {error:?}"))?;
+    // `<module source>` names a module that provides a module source object (INTERPRETING.md).
+    runtime
+        .define_module_source(MODULE_SOURCE_SPECIFIER, "ModuleSource")
+        .map_err(|error| format!("setup {error:?}"))?;
     let test_path = run.path.to_path_buf();
     runtime.set_module_loader(Box::new(move |specifier, referrer| {
+        if specifier == MODULE_SOURCE_SPECIFIER {
+            return Ok(ModuleSource {
+                key: MODULE_SOURCE_SPECIFIER.to_owned(),
+                source: Vec::new(),
+            });
+        }
         let base = referrer.map_or_else(|| test_path.clone(), PathBuf::from);
         let path = resolve_module(&base, specifier)
             .ok_or_else(|| format!("cannot resolve module '{specifier}'"))?;
