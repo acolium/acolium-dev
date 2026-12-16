@@ -1,4 +1,37 @@
-## PR #19 oracle parity reached — 2026-12-15 (latest)
+## PR #19 modules, Atomics.waitAsync, tail calls, import defer, source phase, auto-accessors — 2026-12-16 (latest)
+
+**Goal in force:** the user asked that PR #19 pass all tests, the strict Test262 gate included (zero fail, zero skip).
+
+**Commits** (each fast-forward on `acro-ecma/engine-2026-11`, with tests):
+- `47fba84`, `8aeae7a`: ES modules with a host loader (`Runtime::set_module_loader`, `eval_module`), and Test262 module tests run with a file loader. Test file: `tests/modules.rs`.
+- `e23fb0f`, `3eb150f`: `Atomics.waitAsync`, a suspendable `Atomics.wait` (`Runtime::set_agent_can_suspend`, `next_async_wait_timeout`, `run_async_wait_timeouts`), and a runner main agent (`getReport`, `monotonicNow`, `sleep`) with a waitAsync event loop. Test file: `tests/atomics_wait.rs`.
+- `dd6163d`: proper tail calls in strict code (`TailCall`, `TailCallEval`, `TailCallUndefined` in separate cold arms; the hot `Call` arms are unchanged and fib/sum benchmarks were at parity). Test file: `tests/tail_calls.rs`.
+- `124bc17`: drops the compile-time global VarNames check; the runtime check stays. Test file: `tests/global_declarations.rs`.
+- `6c1b76b`, `5875d4e`: `Runtime::define_script_evaluator` and `$262.evalScript`. Test file: `tests/script_evaluator.rs`.
+- `0945887`: text and bytes module types (`ModuleSource.source` is now `Vec<u8>`).
+- `feee1b6`, `2053c0b`, `f2d4ae2`: namespace re-exports become indirect exports; a rejected async module rejects its own promise before its parents; every Test262 run has `print`.
+- `de6553d`: `import defer` and `import.defer()` (deferred namespaces, GatherAsynchronousTransitiveDependencies, ReadyForSyncExecution with IsModuleSCCEvaluated). Namespace objects are non-extensible on the heap.
+- `2d003d6`, `97b840b`: module requests carry an `ast::ImportPhase`; `import source` / `import.source()`; `%AbstractModuleSource%`; `Runtime::define_module_source(key, class_name)` and `define_abstract_module_source(name)`. The runner resolves `<module source>` and sets `$262.AbstractModuleSource`.
+- `c2b0634`: auto-accessor fields (`accessor x = v`), expanded in `parser.rs` `expand_auto_accessors`. Test file: `tests/auto_accessors.rs`. They are non-enumerable, as in the proposal README and other engines, although the decorators spec PR (tc39/ecma262#2417, Feb 2024) writes `[[Enumerable]]: true`.
+
+**Verification run here:**
+- Gate subsets (`full262.sh` equivalents) at `c2b0634`: **30,300 pass / 196 fail**, no regressions at any step. At `a587745` the same subsets had 726 failures and 817 skipped module tests; modules now run.
+- Each code commit passed `cargo fmt`, `cargo clippy -p acro-ecma --all-targets -D warnings`, `cargo test -p acro-ecma`, and `cargo test -p acro-ecma --example parity_bench`. `feee1b6`, `2053c0b` and `f2d4ae2` had focused checks only; the following full gates covered them.
+- Not run this session: `scripts/check-local.sh`, `scripts/acro-ecma-es2026.sh`, workspace-wide tests.
+
+**Remaining failures (196), by cause:**
+- Atomics with `$262.agent.start`/`broadcast`: about 108. Needs real worker threads that share SharedArrayBuffer memory; SAB bytes are heap `Value`s today, so this needs a shared byte store first.
+- `$262.createRealm`: about 67, including the class `*-multiple-evaluations-of-class-realm*` tests. Needs functions to carry their realm and calls to switch realms.
+- Decorators: 20 syntax-valid tests that run decorators (`test/language/*/class/decorator`). Next target, below.
+- A few others (see the ledger): `types/reference`, `JSON/stringify`, `Error/isError` and `Error/prototype/stack` cross-realm cases are createRealm too.
+
+**Next bounded target: decorators** (tc39/ecma262#2417 text, no metadata). Parse `DecoratorList` before `class`, class elements and `export`; evaluate decorator expressions with their receivers in source order, interleaved with computed keys; apply them in the spec order (static non-fields, instance non-fields, static fields, instance fields, then class decorators), each list last-to-first; context objects with `kind`, `name`, `static`, `private`, `access`, `addInitializer`. Invariants: keep `Instr` at 8 bytes and rare-path code out of `Vm::run`'s hot arms; undecorated classes must compile exactly as before.
+
+**Constraints for the next agent:** no hosted CI and no new PRs. Push fast-forward only to `acro-ecma/engine-2026-11`, and diff the ledger for every change.
+
+---
+
+## PR #19 oracle parity reached — 2026-12-15
 
 **Commits** (each fast-forward on `acro-ecma/engine-2026-11`, each with tests unless noted):
 - `8243921` evaluates `import()` to a rejected promise (no module loader yet).
