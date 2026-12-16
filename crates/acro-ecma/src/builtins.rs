@@ -2250,6 +2250,12 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         Value::object(generator_proto),
         ATTR_CONFIGURABLE,
     )?;
+    b.heap.add_property_with(
+        generator_proto,
+        names::CONSTRUCTOR,
+        Value::object(generator_function_proto),
+        ATTR_CONFIGURABLE,
+    )?;
     let async_function_proto = b.object(function_proto)?;
     let tag = b.string("AsyncFunction")?;
     b.heap.add_property_with(
@@ -2294,6 +2300,12 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         async_generator_function_proto,
         names::PROTOTYPE,
         Value::object(async_generator_proto),
+        ATTR_CONFIGURABLE,
+    )?;
+    b.heap.add_property_with(
+        async_generator_proto,
+        names::CONSTRUCTOR,
+        Value::object(async_generator_function_proto),
         ATTR_CONFIGURABLE,
     )?;
     b.method(async_generator_proto, "next", Native::AsyncGeneratorNext)?;
