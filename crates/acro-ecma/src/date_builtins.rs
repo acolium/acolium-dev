@@ -217,6 +217,31 @@ pub fn set(
     store_time(vm, this, date::time_clip(date::make_date(day, time_of_day)))
 }
 
+/// The Annex B `setYear`: a year from 0 to 99 means 1900 plus it (B.2.3.2).
+pub fn set_year(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let time = this_time(vm, this)?;
+    let year = vm.coerce_number(arg(args, 0))?;
+    if year.is_nan() {
+        return store_time(vm, this, f64::NAN);
+    }
+    // MakeFullYear.
+    let truncated = year.trunc();
+    let full_year = if (0.0..=99.0).contains(&truncated) {
+        1900.0 + truncated
+    } else {
+        year
+    };
+    let fields: Fields = date::fields(if time.is_nan() { 0.0 } else { time });
+    let day = date::make_day(full_year, fields.month, fields.date);
+    let time_of_day = date::make_time(
+        fields.hours,
+        fields.minutes,
+        fields.seconds,
+        fields.milliseconds,
+    );
+    store_time(vm, this, date::time_clip(date::make_date(day, time_of_day)))
+}
+
 /// setTime.
 pub fn set_time(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     this_time(vm, this)?;

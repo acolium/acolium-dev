@@ -46,3 +46,16 @@ fn escape_and_unescape_round_trip_code_units() {
         "AB%zz%u12%|3"
     );
 }
+
+#[test]
+fn set_year_reads_two_digit_years_as_twentieth_century() {
+    assert_eq!(
+        text(
+            "var d = new Date(0); d.setYear(99);
+             var e = new Date(NaN); e.setYear(2000);
+             [d.getUTCFullYear(), d.getYear(), e.getUTCFullYear(), new Date(0).setYear(NaN),
+              Date.prototype.toGMTString === Date.prototype.toUTCString].join()"
+        ),
+        "1999,99,2000,NaN,true"
+    );
+}

@@ -607,9 +607,10 @@ pub(crate) enum Native {
     StringSup,
     GlobalEscape,
     GlobalUnescape,
+    DateSetYear,
 }
 
-const ALL: [Native; 594] = [
+const ALL: [Native; 595] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1204,6 +1205,7 @@ const ALL: [Native; 594] = [
     Native::StringSup,
     Native::GlobalEscape,
     Native::GlobalUnescape,
+    Native::DateSetYear,
 ];
 
 const _: () = {
@@ -1715,6 +1717,7 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::GlobalDecodeUriComponent
         | Native::GlobalEscape
         | Native::GlobalUnescape
+        | Native::DateSetYear
         | Native::StringSearch => 1,
         Native::IteratorFrom
         | Native::IteratorCtorGet
@@ -2381,7 +2384,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     b.method(date_proto, "toDateString", Native::DateToDateString)?;
     b.method(date_proto, "toTimeString", Native::DateToTimeString)?;
     b.method(date_proto, "toISOString", Native::DateToIsoString)?;
-    b.method(date_proto, "toUTCString", Native::DateToUtcString)?;
+    let to_utc_string = b.method(date_proto, "toUTCString", Native::DateToUtcString)?;
     b.method(date_proto, "toJSON", Native::DateToJson)?;
     b.method(date_proto, "toLocaleString", Native::DateToLocaleString)?;
     b.method(
@@ -2402,7 +2405,9 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         ATTR_CONFIGURABLE,
     )?;
     b.method(date_proto, "valueOf", Native::DateGetTime)?;
-    b.method(date_proto, "toGMTString", Native::DateToUtcString)?;
+    // Annex B.2.3: setYear, and toGMTString as the toUTCString function object.
+    b.method(date_proto, "setYear", Native::DateSetYear)?;
+    b.define(date_proto, "toGMTString", Value::object(to_utc_string))?;
     let regexp_proto = b.object(object_proto)?;
     let regexp_ctor = b.constructor(global, "RegExp", Native::RegExpCtor, regexp_proto)?;
     b.method(regexp_ctor, "escape", Native::RegExpEscape)?;
@@ -8242,6 +8247,7 @@ fn dispatch_native(
             crate::date_builtins::get(vm, this, crate::date_builtins::Field::LegacyYear)
         }
         Native::DateSetTime => crate::date_builtins::set_time(vm, this, args),
+        Native::DateSetYear => crate::date_builtins::set_year(vm, this, args),
         Native::DateSetFullYear => {
             crate::date_builtins::set(vm, this, args, crate::date_builtins::SET_FULL_YEAR, true)
         }
