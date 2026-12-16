@@ -4104,6 +4104,23 @@ fn create_html(vm: &mut Vm, native: Native, this: Value, value: Value) -> VmResu
     vm.alloc_string_value(JsStr::from_units(&units))
 }
 
+/// Whether a function name can stand as the PropertyName of a NativeFunction: an optional
+/// `get ` or `set `, then an IdentifierName or a well-known symbol's `[Symbol.name]`. A private
+/// name, or a computed key that is no identifier, is left out.
+fn native_function_name(name: &str) -> bool {
+    let name = name
+        .strip_prefix("get ")
+        .or_else(|| name.strip_prefix("set "))
+        .unwrap_or(name);
+    if let Some(symbol) = name
+        .strip_prefix("[Symbol.")
+        .and_then(|rest| rest.strip_suffix(']'))
+    {
+        return crate::lexer::is_identifier_name(symbol);
+    }
+    crate::lexer::is_identifier_name(name)
+}
+
 fn this_string(vm: &mut Vm, this: Value) -> VmResult<JsStr> {
     if this.is_nullish() {
         return Err(vm.throw_error(
@@ -8523,12 +8540,15 @@ fn dispatch_native(
                     "Function.prototype.toString requires that 'this' be a Function",
                 ));
             }
-            // Function source text is not kept, so every function shows the native form.
+            // Function source text is not kept, so every function shows the native form, whose
+            // name must be a PropertyName (ECMA-262 20.2.3.5 NativeFunction).
             let name = vm.get_named_uncached(this, names::NAME)?;
             let mut units: Vec<u16> = "function ".encode_utf16().collect();
             if name.as_string().is_some() {
-                let text = vm.coerce_js_string(name)?;
-                text.push_units_to(&mut units);
+                let text = vm.coerce_js_string(name)?.to_rust_string();
+                if native_function_name(&text) {
+                    units.extend(text.encode_utf16());
+                }
             }
             units.extend("() { [native code] }".encode_utf16());
             vm.alloc_string_value(JsStr::from_units(&units))

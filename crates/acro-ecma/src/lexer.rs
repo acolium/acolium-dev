@@ -223,6 +223,12 @@ fn is_id_continue(character: char) -> bool {
     crate::unicode_property_data::contains(ranges, u32::from(character))
 }
 
+/// Whether `text` is an IdentifierName.
+pub(crate) fn is_identifier_name(text: &str) -> bool {
+    let mut characters = text.chars();
+    characters.next().is_some_and(is_id_start) && characters.all(is_id_continue)
+}
+
 /// Whether `character` may appear at the start (`first`) or later in an identifier.
 fn is_identifier_char(character: char, first: bool) -> bool {
     if first {
