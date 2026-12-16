@@ -37,3 +37,12 @@ fn trim_left_and_trim_right_are_the_trim_start_and_trim_end_functions() {
         "true,true,a |"
     );
 }
+
+#[test]
+fn escape_and_unescape_round_trip_code_units() {
+    assert_eq!(text("escape('a b+\\u00e9\\u0100/@')"), "a%20b+%E9%u0100/@");
+    assert_eq!(
+        text("unescape('%41%u0042%zz%u12%') + '|' + unescape(escape('\\ud83d\\ude00!')).length"),
+        "AB%zz%u12%|3"
+    );
+}

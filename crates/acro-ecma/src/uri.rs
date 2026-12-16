@@ -1,4 +1,5 @@
-//! The URI functions: encodeURI, encodeURIComponent, decodeURI and decodeURIComponent.
+//! The URI functions: encodeURI, encodeURIComponent, decodeURI and decodeURIComponent, and the
+//! legacy escape and unescape (Annex B.2.1).
 
 use crate::builtins::arg;
 use crate::string::JsStr;
@@ -137,4 +138,64 @@ fn hex_digit(unit: u16) -> Option<u8> {
 
 fn malformed(vm: &mut Vm) -> Exn {
     vm.throw_error(ErrorKind::Uri, "URI malformed")
+}
+
+/// escape: a code unit outside `A-Za-z0-9@*_+-./` becomes `%XX` below 256 and `%uXXXX` above
+/// (Annex B.2.1.1).
+pub(crate) fn escape(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let text = vm.coerce_js_string(arg(args, 0))?;
+    let mut units = Vec::new();
+    text.push_units_to(&mut units);
+    let mut out: Vec<u16> = Vec::with_capacity(units.len());
+    for unit in units {
+        let kept = u8::try_from(unit)
+            .is_ok_and(|byte| byte.is_ascii_alphanumeric() || b"@*_+-./".contains(&byte));
+        if kept {
+            out.push(unit);
+        } else if unit < 0x100 {
+            push_escape(&mut out, unit as u8);
+        } else {
+            out.extend([u16::from(b'%'), u16::from(b'u')]);
+            for shift in [12, 8, 4, 0] {
+                out.push(u16::from(HEX[usize::from((unit >> shift) & 0x0F)]));
+            }
+        }
+    }
+    vm.alloc_string_value(JsStr::from_units(&out))
+}
+
+/// unescape: each `%uXXXX` and `%XX` escape becomes the code unit it names; any other `%` is
+/// kept (Annex B.2.1.2).
+pub(crate) fn unescape(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    let text = vm.coerce_js_string(arg(args, 0))?;
+    let mut units = Vec::new();
+    text.push_units_to(&mut units);
+    let mut out: Vec<u16> = Vec::with_capacity(units.len());
+    let hex = |at: usize, count: usize| -> Option<u16> {
+        let digits = units.get(at..at + count)?;
+        digits.iter().try_fold(0u16, |value, &unit| {
+            Some(value << 4 | u16::from(hex_digit(unit)?))
+        })
+    };
+    let mut index = 0;
+    while index < units.len() {
+        let unit = units[index];
+        if unit == u16::from(b'%') {
+            if units.get(index + 1) == Some(&u16::from(b'u')) {
+                if let Some(value) = hex(index + 2, 4) {
+                    out.push(value);
+                    index += 6;
+                    continue;
+                }
+            } else if let Some(value) = hex(index + 1, 2) {
+                out.push(value);
+                index += 3;
+                continue;
+            }
+        }
+        out.push(unit);
+        index += 1;
+    }
+    vm.alloc_string_value(JsStr::from_units(&out))
 }

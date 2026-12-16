@@ -605,9 +605,11 @@ pub(crate) enum Native {
     StringStrike,
     StringSub,
     StringSup,
+    GlobalEscape,
+    GlobalUnescape,
 }
 
-const ALL: [Native; 592] = [
+const ALL: [Native; 594] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1200,6 +1202,8 @@ const ALL: [Native; 592] = [
     Native::StringStrike,
     Native::StringSub,
     Native::StringSup,
+    Native::GlobalEscape,
+    Native::GlobalUnescape,
 ];
 
 const _: () = {
@@ -1709,6 +1713,8 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::GlobalEncodeUriComponent
         | Native::GlobalDecodeUri
         | Native::GlobalDecodeUriComponent
+        | Native::GlobalEscape
+        | Native::GlobalUnescape
         | Native::StringSearch => 1,
         Native::IteratorFrom
         | Native::IteratorCtorGet
@@ -3491,6 +3497,8 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         Native::GlobalEncodeUriComponent,
     )?;
     b.method(global, "decodeURI", Native::GlobalDecodeUri)?;
+    b.method(global, "escape", Native::GlobalEscape)?;
+    b.method(global, "unescape", Native::GlobalUnescape)?;
     b.method(
         global,
         "decodeURIComponent",
@@ -7964,6 +7972,8 @@ fn dispatch_native(
         Native::ProxyRevoke => crate::proxy::revoke(vm, this),
         Native::GlobalEncodeUri => crate::uri::encode(vm, args, true),
         Native::GlobalEncodeUriComponent => crate::uri::encode(vm, args, false),
+        Native::GlobalEscape => crate::uri::escape(vm, args),
+        Native::GlobalUnescape => crate::uri::unescape(vm, args),
         Native::GlobalDecodeUri => crate::uri::decode(vm, args, true),
         Native::GlobalDecodeUriComponent => crate::uri::decode(vm, args, false),
         Native::ArrayFromAsync => crate::from_async::from_async(vm, this, args),
