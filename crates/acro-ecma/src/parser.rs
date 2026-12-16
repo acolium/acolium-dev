@@ -3156,6 +3156,12 @@ impl<'a> Parser<'a> {
             members.push(self.class_member(derived)?);
         }
         self.close_private_scope()?;
+        if members
+            .iter()
+            .any(|member| member.kind == ClassMemberKind::AutoAccessor)
+        {
+            members = expand_auto_accessors(members, pos);
+        }
         let constructors = members
             .iter()
             .filter(|member| member.kind == ClassMemberKind::Constructor)
@@ -3347,9 +3353,21 @@ impl<'a> Parser<'a> {
                 value,
             });
         }
+        // `accessor name` declares an auto-accessor; `accessor` alone, or before a line break, is a
+        // field or method named `accessor`.
+        let auto_accessor = self.at_word("accessor")
+            && !self.newline_before_peek(1)
+            && !matches!(
+                self.peek_tok(1),
+                Tok::Punct(P::LParen | P::Semicolon | P::RBrace | P::Assign)
+            );
+        if auto_accessor {
+            self.advance();
+        }
         // `get` then a line break then `*` is a field named `get` that ASI ends, since no
         // accessor is a generator.
-        let accessor = if (self.at_word("get") || self.at_word("set"))
+        let accessor = if !auto_accessor
+            && (self.at_word("get") || self.at_word("set"))
             && !matches!(
                 self.peek_tok(1),
                 Tok::Punct(P::LParen | P::Semicolon | P::RBrace | P::Assign)
@@ -3362,7 +3380,8 @@ impl<'a> Parser<'a> {
         } else {
             None
         };
-        let is_async = self.at_word("async")
+        let is_async = !auto_accessor
+            && self.at_word("async")
             && !self.newline_before_peek(1)
             && !matches!(
                 self.peek_tok(1),
@@ -3371,7 +3390,7 @@ impl<'a> Parser<'a> {
         if is_async {
             self.advance();
         }
-        let generator = self.eat_punct(P::Star);
+        let generator = !auto_accessor && self.eat_punct(P::Star);
         let key = if self.at_punct(P::Hash) {
             let hash_start = self.current().start;
             self.advance();
@@ -3424,10 +3443,17 @@ impl<'a> Parser<'a> {
             }
             return Ok(ClassMember {
                 is_static,
-                kind: ClassMemberKind::Field,
+                kind: if auto_accessor {
+                    ClassMemberKind::AutoAccessor
+                } else {
+                    ClassMemberKind::Field
+                },
                 key,
                 value,
             });
+        }
+        if auto_accessor {
+            return Err(self.syntax("an accessor field cannot be a method"));
         }
         let named_constructor =
             matches!(&key, PropKey::Named(name) if &**name == "constructor") && !is_static;
@@ -3676,6 +3702,91 @@ fn labelled(name: Name, body: Stmt) -> Stmt {
         Stmt::Function(_) => body,
         body => Stmt::Labeled(name, Box::new(body)),
     }
+}
+
+/// Expands each `accessor` field of a class body into a field of hidden private storage that
+/// takes its initializer, then a getter and a setter of its name that read and write that
+/// storage (ECMA-262 ClassElement : `accessor` ClassElementName Initializer). A computed name is
+/// evaluated once, into a hidden binding that both read.
+fn expand_auto_accessors(members: Vec<ClassMember>, pos: Pos) -> Vec<ClassMember> {
+    let mut expanded = Vec::with_capacity(members.len() + 2);
+    let mut count = 0;
+    for member in members {
+        if member.kind != ClassMemberKind::AutoAccessor {
+            expanded.push(member);
+            continue;
+        }
+        // No source name contains `%`, so neither name can clash with one.
+        let storage: Name = Rc::from(format!("#%accessor{count}"));
+        let key = match member.key {
+            PropKey::Computed(expr) => {
+                let hidden: Name = Rc::from(format!("%accessor-key{count}"));
+                expanded.push(ClassMember {
+                    is_static: member.is_static,
+                    kind: ClassMemberKind::ComputedKey,
+                    key: PropKey::Computed(expr),
+                    value: Expr::Ident(Rc::clone(&hidden), pos),
+                });
+                PropKey::Computed(Expr::Ident(hidden, pos))
+            }
+            key => key,
+        };
+        count += 1;
+        let name = match &key {
+            PropKey::Named(name) | PropKey::Private(name) => Some(Rc::clone(name)),
+            PropKey::Computed(_) | PropKey::Spread => None,
+        };
+        let read = || Expr::PrivateMember(Box::new(Expr::This(pos)), Rc::clone(&storage));
+        let value: Name = Rc::from("value");
+        let accessor = |setter: bool, params: Vec<(Name, Pos)>, body: Vec<Stmt>| Expr::Accessor {
+            setter,
+            function: Rc::new(FunctionNode {
+                name: name.clone(),
+                defaults: params.iter().map(|_| None).collect(),
+                params,
+                rest: None,
+                body,
+                is_arrow: false,
+                is_generator: false,
+                is_async: false,
+                is_method: true,
+                self_binding: false,
+                pos,
+            }),
+        };
+        let getter = accessor(false, Vec::new(), vec![Stmt::Return(Some(read()))]);
+        let setter = accessor(
+            true,
+            vec![(Rc::clone(&value), pos)],
+            vec![Stmt::Expr(Expr::Assign {
+                op: None,
+                target: Box::new(read()),
+                value: Box::new(Expr::Ident(value, pos)),
+            })],
+        );
+        expanded.push(ClassMember {
+            is_static: member.is_static,
+            kind: ClassMemberKind::Field,
+            key: PropKey::Private(Rc::clone(&storage)),
+            value: member.value,
+        });
+        for value in [getter, setter] {
+            expanded.push(ClassMember {
+                is_static: member.is_static,
+                kind: ClassMemberKind::Accessor,
+                key: match &key {
+                    PropKey::Computed(Expr::Ident(hidden, at)) => {
+                        PropKey::Computed(Expr::Ident(Rc::clone(hidden), *at))
+                    }
+                    PropKey::Named(name) => PropKey::Named(Rc::clone(name)),
+                    PropKey::Private(name) => PropKey::Private(Rc::clone(name)),
+                    _ => PropKey::Spread,
+                },
+                value,
+            });
+        }
+    }
+    expanded
 }
 
 #[cfg(test)]

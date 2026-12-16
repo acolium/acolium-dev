@@ -534,6 +534,16 @@ impl Compiler<'_> {
                     ));
                     computed_fields += 1;
                 }
+                PropKey::Computed(_) if member.kind == ClassMemberKind::ComputedKey => {
+                    if let Expr::Ident(hidden, _) = &member.value {
+                        decls.push(Decl::new(
+                            Rc::clone(hidden),
+                            BindingKind::Var,
+                            ORIGIN,
+                            Source::Fresh,
+                        ));
+                    }
+                }
                 _ => {}
             }
         }
@@ -608,11 +618,18 @@ impl Compiler<'_> {
                     }
                     continue;
                 }
-                ClassMemberKind::StaticBlock => {
-                    return Err(syntax(
-                        "a static block outside the static initializer",
-                        ORIGIN,
-                    ));
+                ClassMemberKind::ComputedKey => {
+                    if let (PropKey::Computed(key), Expr::Ident(hidden, _)) =
+                        (&member.key, &member.value)
+                    {
+                        self.expr(key)?;
+                        self.emit(Instr::ToPropertyKey);
+                        self.store_name(hidden, ORIGIN, true)?;
+                    }
+                    continue;
+                }
+                ClassMemberKind::StaticBlock | ClassMemberKind::AutoAccessor => {
+                    return Err(syntax("a class member that the parser expands", ORIGIN));
                 }
                 ClassMemberKind::Method | ClassMemberKind::Accessor
                     if matches!(member.key, PropKey::Private(_)) =>

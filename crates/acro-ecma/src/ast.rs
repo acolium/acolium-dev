@@ -146,6 +146,12 @@ pub enum ClassMemberKind {
     /// The instance or static initializer that `class_tail` builds from the fields and static
     /// blocks. Its value is an `Expr::Function`.
     Initializer,
+    /// An `accessor` field, as parsed. `class_tail` expands it into a private storage field, a
+    /// getter and a setter, so it never reaches the compiler.
+    AutoAccessor,
+    /// The computed key of an expanded `accessor` field, evaluated once in class-body order into
+    /// the hidden binding its value names (an `Expr::Ident`), which its getter and setter read.
+    ComputedKey,
 }
 
 /// The pattern and flags of a regular expression literal, as written.
