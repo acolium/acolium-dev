@@ -419,6 +419,26 @@ impl Runtime {
         self.vm.module_loader = Some(loader);
     }
 
+    /// Defines a global function `name` that parses its argument as a new Script and evaluates
+    /// it in this realm, returning the script's completion value: a host hook such as Test262's
+    /// `$262.evalScript`. The property is writable and configurable, and not enumerable.
+    pub fn define_script_evaluator(&mut self, name: &str) -> Result<(), EvalError> {
+        let vm = &mut self.vm;
+        let defined = vm
+            .bound_native(builtins::Native::HostEvalScript, Value::UNDEFINED, &[])
+            .and_then(|function| {
+                let atom = vm.heap.intern_str(name)?;
+                vm.heap.add_property_with(
+                    vm.realm.global,
+                    atom,
+                    function,
+                    heap::ATTR_WRITABLE | heap::ATTR_CONFIGURABLE,
+                )?;
+                Ok(())
+            });
+        defined.map_err(|error| self.execution_error(error))
+    }
+
     /// Sets AgentCanSuspend: whether `Atomics.wait` may block this agent. A browser main thread
     /// may not block, which is the default.
     pub fn set_agent_can_suspend(&mut self, can_suspend: bool) {
@@ -944,6 +964,13 @@ fn declare_globals(
 pub(crate) fn global_eval(vm: &mut Vm, source: &string::JsStr) -> VmResult<Value> {
     let body = parse_source(vm, source)?;
     run_global_script(vm, body, compiler::ScriptKind::Eval)
+}
+
+/// ParseScript and ScriptEvaluation of `source` as a new Script in the realm, for a host's
+/// script evaluation hook.
+pub(crate) fn eval_script(vm: &mut Vm, source: &string::JsStr) -> VmResult<Value> {
+    let body = parse_source(vm, source)?;
+    run_global_script(vm, body, compiler::ScriptKind::Script)
 }
 
 /// CreateDynamicFunction for the Function constructor. The source must be exactly one function

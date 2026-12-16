@@ -543,6 +543,7 @@ pub(crate) enum Native {
     AtomicsXor,
     AtomicsPause,
     AtomicsWaitAsync,
+    HostEvalScript,
     PromiseCapabilityExecutor,
     PromiseAny,
     PromiseAnyRejectElement,
@@ -578,7 +579,7 @@ pub(crate) enum Native {
     DynamicImportLink,
 }
 
-const ALL: [Native; 563] = [
+const ALL: [Native; 564] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1109,6 +1110,7 @@ const ALL: [Native; 563] = [
     Native::AtomicsXor,
     Native::AtomicsPause,
     Native::AtomicsWaitAsync,
+    Native::HostEvalScript,
     Native::PromiseCapabilityExecutor,
     Native::PromiseAny,
     Native::PromiseAnyRejectElement,
@@ -1676,7 +1678,7 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::AtomicsNotify
         | Native::AtomicsXor => 3,
         Native::AtomicsCompareExchange | Native::AtomicsWait | Native::AtomicsWaitAsync => 4,
-        Native::AtomicsIsLockFree => 1,
+        Native::AtomicsIsLockFree | Native::HostEvalScript => 1,
         Native::AtomicsLoad => 2,
         Native::AtomicsPause
         | Native::PromiseValueThunk
@@ -7339,6 +7341,10 @@ fn dispatch_native(
             }
             let text = vm.coerce_js_string(source)?;
             crate::global_eval(vm, &text)
+        }
+        Native::HostEvalScript => {
+            let text = vm.coerce_js_string(arg(args, 0))?;
+            crate::eval_script(vm, &text)
         }
         Native::GlobalParseInt => parse_int(vm, args),
         Native::GlobalParseFloat => parse_float(vm, args),
