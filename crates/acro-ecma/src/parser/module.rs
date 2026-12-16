@@ -14,6 +14,12 @@ impl Parser<'_> {
     /// await (ECMA-262 16.2.1.6 ParseModule).
     pub fn parse_module(mut self) -> PResult<Module> {
         self.stack = super::StackGuard::here();
+        // The first token was scanned as script code; scan it again as module code.
+        self.lexer.restart_as_module();
+        self.ahead.clear();
+        self.exhausted = false;
+        self.lex_error = None;
+        self.fill(1);
         self.strict = true;
         self.module = true;
         self.in_async = true;

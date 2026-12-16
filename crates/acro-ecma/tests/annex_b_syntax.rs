@@ -1,6 +1,7 @@
-//! Annex B syntax of scripts: block-level functions that are also `var`s (B.3.2).
+//! Annex B syntax of scripts: block-level functions that are also `var`s (B.3.2) and
+//! HTML-like comments (B.1.1).
 
-use acro_ecma::{Limits, Runtime};
+use acro_ecma::{EvalError, Limits, Runtime};
 
 fn text(source: &str) -> String {
     Runtime::new(Limits::default())
@@ -50,4 +51,20 @@ fn a_block_function_is_not_a_var_where_one_would_be_an_error() {
         "undefined"
     );
     assert_eq!(text("{ function* g() {} } typeof g"), "undefined");
+}
+
+#[test]
+fn html_like_comments_are_comments_in_scripts_only() {
+    assert_eq!(text("var x = 1; <!-- x = 2;\nx"), "1");
+    assert_eq!(text("var x = 1;\n--> x = 2;\nx"), "1");
+    assert_eq!(text("--> first line\n3"), "3");
+    assert_eq!(text("var x = 1; /*\n*/ --> x = 2;\nx"), "1");
+    // Not at the start of a line, `-->` is a decrement and a comparison.
+    assert_eq!(text("var x = 3; x --> 0"), "true");
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+    let error = runtime.eval_module("<!-- not a comment\n", "main");
+    assert!(
+        matches!(error, Err(EvalError::Source(_))),
+        "a module has no HTML-like comments: {error:?}"
+    );
 }

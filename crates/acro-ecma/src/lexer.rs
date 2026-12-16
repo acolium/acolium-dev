@@ -152,6 +152,11 @@ pub struct Lexer<'a> {
     /// Set when the token being scanned spells a legacy octal literal or escape.
     legacy: bool,
     escaped: bool,
+    /// Whether `<!--` and a line's leading `-->` start comments, as in scripts but not modules
+    /// (Annex B.1.1).
+    html_comments: bool,
+    /// Set until the first token is scanned: a `-->` there begins a comment.
+    at_input_start: bool,
 }
 
 fn keyword(word: &str) -> Option<Kw> {
@@ -247,9 +252,22 @@ impl<'a> Lexer<'a> {
             line_start: 0,
             legacy: false,
             escaped: false,
+            html_comments: true,
+            at_input_start: true,
         };
         lexer.skip_hashbang();
         lexer
+    }
+
+    /// Starts over at the beginning of the text, scanning it as module code, where HTML-like
+    /// comments are not comments.
+    pub fn restart_as_module(&mut self) {
+        self.position = 0;
+        self.line = 1;
+        self.line_start = 0;
+        self.html_comments = false;
+        self.at_input_start = true;
+        self.skip_hashbang();
     }
 
     /// Appends the code units of `character`, found at byte offset `at`, restoring a lone
@@ -327,9 +345,20 @@ impl<'a> Lexer<'a> {
         self.line_start = self.position;
     }
 
+    /// Skips the rest of a single-line comment, up to its line terminator.
+    fn skip_line_comment(&mut self) {
+        while let Some(character) = self.peek_char() {
+            if matches!(character, '\n' | '\r' | '\u{2028}' | '\u{2029}') {
+                break;
+            }
+            self.position += character.len_utf8();
+        }
+    }
+
     /// Skips whitespace and comments, reporting whether a line terminator was crossed.
     fn skip_trivia(&mut self) -> Result<bool, SourceError> {
         let mut newline = false;
+        let line_start = std::mem::replace(&mut self.at_input_start, false);
         loop {
             match self.peek_byte(0) {
                 Some(b' ' | b'\t' | 0x0B | 0x0C) => self.position += 1,
@@ -346,13 +375,18 @@ impl<'a> Lexer<'a> {
                     self.newline(width);
                     newline = true;
                 }
-                Some(b'/') if self.peek_byte(1) == Some(b'/') => {
-                    while let Some(character) = self.peek_char() {
-                        if matches!(character, '\n' | '\r' | '\u{2028}' | '\u{2029}') {
-                            break;
-                        }
-                        self.position += character.len_utf8();
-                    }
+                Some(b'/') if self.peek_byte(1) == Some(b'/') => self.skip_line_comment(),
+                Some(b'<')
+                    if self.html_comments && self.source[self.position..].starts_with(b"<!--") =>
+                {
+                    self.skip_line_comment();
+                }
+                Some(b'-')
+                    if self.html_comments
+                        && (newline || line_start)
+                        && self.source[self.position..].starts_with(b"-->") =>
+                {
+                    self.skip_line_comment();
                 }
                 Some(b'/') if self.peek_byte(1) == Some(b'*') => {
                     self.position += 2;
