@@ -537,6 +537,9 @@ impl Roots for VmRoots<'_> {
             visitor(&mut frame.callee);
             visitor(&mut frame.construct);
             visitor(&mut frame.new_target);
+            // A generator body can collect while it runs (an async body resumed from the job
+            // loop), so its generator moves with the rest.
+            visitor(&mut frame.generator);
             if frame.env != NO_OBJECT {
                 let mut env = Value::object(ObjRef(frame.env));
                 visitor(&mut env);
