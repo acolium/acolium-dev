@@ -962,6 +962,9 @@ struct Scope {
     env_level: Option<u32>,
     env_size: u16,
     reg_start: Reg,
+    /// The scope of a `catch` parameter, whose names eval code may redeclare as `var`s and
+    /// functions (Annex B.3.4).
+    catch_clause: bool,
 }
 
 /// Scopes up to this many bindings are searched linearly.
@@ -975,6 +978,7 @@ impl Scope {
             env_level: None,
             env_size: 0,
             reg_start,
+            catch_clause: false,
         }
     }
 
@@ -1083,6 +1087,9 @@ struct FnState {
     /// The scopes open when the body's statements start: an Annex B block function's `var`
     /// binding is found below the block scopes opened after them.
     annex_b_scopes: usize,
+    /// For non-strict direct eval code, how many scopes of the caller (the function state
+    /// below) are its variable environment and the scopes outside it.
+    eval_var_scopes: Option<usize>,
     /// The hidden binding of the object that holds the `var`s which direct evals add to that
     /// variable environment, when it has one.
     eval_vars: Option<Name>,
@@ -1122,6 +1129,18 @@ struct EvalBinding {
     name: Name,
     loc: Loc,
     kind: BindingKind,
+    /// The binding is a `catch` parameter.
+    catch_clause: bool,
+}
+
+impl EvalBinding {
+    /// Whether a `var` or function of non-strict eval code may not share this binding's name:
+    /// a lexical binding other than a `catch` parameter (ECMA-262 19.2.1.3 step 3, Annex B.3.4).
+    fn blocks_var(&self, name: &str) -> bool {
+        &*self.name == name
+            && !self.catch_clause
+            && matches!(self.kind, BindingKind::Let | BindingKind::Const)
+    }
 }
 
 impl EvalScope {
@@ -1436,6 +1455,7 @@ impl Compiler<'_> {
             using_scopes: Vec::new(),
             var_scope: None,
             annex_b_scopes: 0,
+            eval_var_scopes: None,
             eval_vars: None,
             eval_scopes: Vec::new(),
             in_parameters: None,
@@ -2005,18 +2025,31 @@ impl Compiler<'_> {
         Ok(())
     }
 
-    fn store_annex_b(&mut self, name: &str, pos: Pos) -> CResult<()> {
+    /// Stores the accumulator in the `var` binding of `name`, past any block, `catch` or `with`
+    /// scope inside the variable environment that also binds it: the Annex B.3.2 copy of a block
+    /// function, and the functions of non-strict eval code (ECMA-262 19.2.1.3 step 17).
+    fn store_var_scoped(&mut self, name: &str, pos: Pos, initialize: bool) -> CResult<()> {
         let fn_index = self.fns.len() - 1;
         let keep = self.f().annex_b_scopes;
+        // Eval code also skips the scopes of its caller inside the caller's variable environment.
+        let outer = self.f().eval_var_scopes.map(|keep| (fn_index - 1, keep));
         let hidden = self.f().scopes.split_off(keep);
+        let hidden_outer = outer.map(|(at, keep)| self.fns[at].scopes.split_off(keep));
         let with_keep = self
             .with_scopes
             .iter()
-            .position(|scope| scope.fn_index == fn_index && scope.scope_index >= keep)
+            .position(|scope| {
+                (scope.fn_index == fn_index && scope.scope_index >= keep)
+                    || outer
+                        .is_some_and(|(at, keep)| scope.fn_index == at && scope.scope_index >= keep)
+            })
             .unwrap_or(self.with_scopes.len());
         let hidden_with = self.with_scopes.split_off(with_keep);
-        let result = self.store_name(name, pos, false);
+        let result = self.store_name(name, pos, initialize);
         self.with_scopes.extend(hidden_with);
+        if let (Some((at, _)), Some(scopes)) = (outer, hidden_outer) {
+            self.fns[at].scopes.extend(scopes);
+        }
         self.f().scopes.extend(hidden);
         result
     }

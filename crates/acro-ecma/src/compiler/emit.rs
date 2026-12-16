@@ -189,6 +189,7 @@ impl Compiler<'_> {
         let mut outer = Self::new_fn(super::NameSet::default(), 0, 0, scope.strict);
         for bindings in &scope.scopes {
             let mut outer_scope = super::Scope::new(0);
+            outer_scope.catch_clause = bindings.first().is_some_and(|binding| binding.catch_clause);
             for binding in bindings {
                 outer_scope.push(super::Binding {
                     name: Rc::clone(&binding.name),
@@ -228,10 +229,10 @@ impl Compiler<'_> {
         // A block function is a `var` only where one could be declared (Annex B.3.2.3).
         self.annex_b_vars(body, strict, &mut vars, |compiler, name, pos| {
             let from = scope.var_scope.unwrap_or(0);
-            let lexical = scope.scopes[from..].iter().flatten().any(|binding| {
-                &*binding.name == name
-                    && matches!(binding.kind, BindingKind::Let | BindingKind::Const)
-            });
+            let lexical = scope.scopes[from..]
+                .iter()
+                .flatten()
+                .any(|binding| binding.blocks_var(name));
             let parameter = scope.in_parameters.is_some_and(|arrow| {
                 (!arrow && name == "arguments")
                     || scope.var_scope.is_some_and(|at| {
@@ -276,10 +277,10 @@ impl Compiler<'_> {
             }
             // A `var` may not hoist past a lexical declaration of its name (step 3).
             let from = scope.var_scope.unwrap_or(0);
-            let conflict = scope.scopes[from..].iter().flatten().any(|binding| {
-                binding.name == name
-                    && matches!(binding.kind, BindingKind::Let | BindingKind::Const)
-            });
+            let conflict = scope.scopes[from..]
+                .iter()
+                .flatten()
+                .any(|binding| binding.blocks_var(&name));
             if conflict {
                 return Err(Self::redeclaration(pos));
             }
@@ -293,7 +294,16 @@ impl Compiler<'_> {
                     if index < function_names {
                         global_functions += 1;
                     }
-                    decls.push(Decl::new(name, BindingKind::Var, pos, Source::Global));
+                    // A name a caller's `catch` parameter binds stays that binding for the eval
+                    // code, so its global `var` is reached by name only.
+                    let caught = scope
+                        .scopes
+                        .iter()
+                        .flatten()
+                        .any(|binding| binding.catch_clause && binding.name == name);
+                    if !caught {
+                        decls.push(Decl::new(name, BindingKind::Var, pos, Source::Global));
+                    }
                 }
                 Some(var_scope) => {
                     // A name the variable environment declares already keeps its binding.
@@ -315,6 +325,17 @@ impl Compiler<'_> {
         } else {
             self.f().var_scope = scope.var_scope.map(|at| (0, at));
             self.f().eval_vars = scope.eval_vars.clone();
+            // The variable environment, and the scope of its eval `var` holder after it.
+            let holder = scope.eval_vars.as_ref().and_then(|holder| {
+                scope
+                    .scopes
+                    .iter()
+                    .position(|bindings| bindings.iter().any(|binding| binding.name == *holder))
+            });
+            let keep = scope
+                .var_scope
+                .map_or(0, |at| (at + 1).max(holder.map_or(0, |at| at + 1)));
+            self.f().eval_var_scopes = Some(keep);
         }
         if !eval_vars.is_empty() {
             let Some(holder) = scope.eval_vars.clone() else {
@@ -339,7 +360,7 @@ impl Compiler<'_> {
         self.emit(Instr::LdaUndefined);
         self.emit(Instr::Star(completion));
         self.f().annex_b_scopes = self.f().scopes.len();
-        self.hoist_functions(body)?;
+        self.hoist_functions_with(body, true)?;
         for stmt in body {
             self.stmt(stmt)?;
         }
@@ -397,6 +418,12 @@ impl Compiler<'_> {
 
     /// Creates closures for a block's function declarations before its statements run.
     pub(super) fn hoist_functions(&mut self, stmts: &[Stmt]) -> CResult<()> {
+        self.hoist_functions_with(stmts, false)
+    }
+
+    /// Creates the functions that `stmts` declare. With `var_scoped`, for the top level of eval
+    /// code, each is stored past the caller's scopes inside its variable environment.
+    fn hoist_functions_with(&mut self, stmts: &[Stmt], var_scoped: bool) -> CResult<()> {
         for stmt in stmts {
             if let Stmt::Function(function) = stmt {
                 if function.name.as_deref() == Some(crate::ast::DEFAULT_EXPORT) {
@@ -407,7 +434,11 @@ impl Compiler<'_> {
                     self.closure(function)?;
                 }
                 if let Some(name) = &function.name {
-                    self.store_name(name, function.pos, true)?;
+                    if var_scoped {
+                        self.store_var_scoped(name, function.pos, true)?;
+                    } else {
+                        self.store_name(name, function.pos, true)?;
+                    }
                 }
             }
         }
@@ -1670,6 +1701,7 @@ impl Compiler<'_> {
                             name: Rc::clone(&binding.name),
                             loc: binding.loc,
                             kind: binding.kind,
+                            catch_clause: scope.catch_clause,
                         })
                         .collect(),
                 );
@@ -2461,7 +2493,7 @@ impl Compiler<'_> {
                     return Ok(());
                 };
                 self.load_name(name, function.pos)?;
-                self.store_annex_b(name, function.pos)
+                self.store_var_scoped(name, function.pos, false)
             }
             Stmt::Function(_) | Stmt::Empty => Ok(()),
             Stmt::Labeled(name, body) => {
@@ -3096,6 +3128,9 @@ impl Compiler<'_> {
                     })
                     .collect();
                 self.open_scope(decls, ORIGIN)?;
+                if let Some(scope) = self.f().scopes.last_mut() {
+                    scope.catch_clause = true;
+                }
                 self.emit(Instr::Ldar(exception));
                 self.bind_pattern(pattern, ORIGIN)?;
                 self.block(handler, ORIGIN)?;
