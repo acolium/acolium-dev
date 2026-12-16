@@ -2217,6 +2217,78 @@ impl Vm {
         Ok(())
     }
 
+    /// PrepareForTailCall: when the running frame is a plain call from JavaScript, moves the
+    /// receiver and the `argc` arguments at `window` down to the frame's own window and pops the
+    /// frame, so the callee's frame takes its place, and returns the callee's window. The running
+    /// frame stays, and the call is an ordinary one, when it is a construct, a generator, or a
+    /// frame entered from native code, which leaves [`Vm::run`] when it returns.
+    #[cold]
+    fn prepare_tail_call(&mut self, base: usize, window: usize, argc: usize) -> Option<usize> {
+        let frame = self.frames.last()?;
+        if frame.entry
+            || !frame.construct.is_undefined()
+            || !frame.new_target.is_undefined()
+            || !frame.generator.is_undefined()
+            || frame.base as usize != base
+        {
+            return None;
+        }
+        self.stack.copy_within(window..window + 1 + argc, base);
+        self.frames.pop();
+        Some(base)
+    }
+
+    /// A tail call of `function` with the receiver and `argc` arguments at `window`, when it is
+    /// an ordinary closure: pushes its frame, in place of the running one unless that must stay,
+    /// and returns true. Any other callee leaves the call to the caller.
+    #[cold]
+    fn tail_call_closure(
+        &mut self,
+        function: Value,
+        base: usize,
+        window: usize,
+        argc: usize,
+    ) -> VmResult<bool> {
+        let Some(object) = function.as_object() else {
+            return Ok(false);
+        };
+        let Ok(Kind::Closure { code, env }) = self.heap.object(object).map(|record| record.kind)
+        else {
+            return Ok(false);
+        };
+        if self
+            .codes
+            .get(code as usize)
+            .is_none_or(|compiled| compiled.is_class_constructor)
+        {
+            return Ok(false);
+        }
+        let window = self.prepare_tail_call(base, window, argc).unwrap_or(window);
+        self.push_frame(Self::new_frame(code, window, env, function, false), argc)?;
+        Ok(true)
+    }
+
+    /// The direct eval of a `TailCallEval` at `at` in `code`, whose source is the first of the
+    /// `argc` arguments after the receiver at `window`.
+    #[cold]
+    fn tail_direct_eval(
+        &mut self,
+        code: &Rc<Code>,
+        at: u32,
+        window: usize,
+        argc: usize,
+    ) -> VmResult<Value> {
+        let source = match argc {
+            0 => Value::UNDEFINED,
+            _ => self
+                .stack
+                .get(window + 1)
+                .copied()
+                .unwrap_or(Value::UNDEFINED),
+        };
+        self.call_direct_eval(code, at, source)
+    }
+
     /// Runs top-level code with no environment, `this` and the arguments in `values`.
     pub(crate) fn run_code_with_args(
         &mut self,
@@ -4080,6 +4152,49 @@ impl Vm {
                         tri!(Err(self.throw_error(ErrorKind::Reference, &message)));
                     } else {
                         acc = Value::UNDEFINED;
+                    }
+                }
+                Instr::TailCall { callee, args, argc }
+                | Instr::TailCallUndefined { callee, args, argc } => {
+                    save_pc!();
+                    tri!(self.tick());
+                    self.safepoint(&mut acc);
+                    let function = tri!(self.reg(base, callee));
+                    if matches!(instr, Instr::TailCallUndefined { .. }) {
+                        tri!(self.set_reg(base, args, Value::UNDEFINED));
+                    }
+                    let window = base + usize::from(args);
+                    let argc = usize::from(argc);
+                    if tri!(self.tail_call_closure(function, base, window, argc)) {
+                        load_top!();
+                    } else {
+                        match tri!(self.invoke(function, window, argc, false)) {
+                            Some(value) => acc = value,
+                            None => load_top!(),
+                        }
+                    }
+                }
+                Instr::TailCallEval { callee, args, argc } => {
+                    save_pc!();
+                    tri!(self.tick());
+                    self.safepoint(&mut acc);
+                    let function = tri!(self.reg(base, callee));
+                    let window = base + usize::from(args);
+                    let argc = usize::from(argc);
+                    let direct = crate::builtins::is_native_value(
+                        self,
+                        function,
+                        crate::builtins::Native::GlobalEval,
+                    );
+                    if direct {
+                        acc = tri!(self.tail_direct_eval(&code, (pc - 1) as u32, window, argc));
+                    } else if tri!(self.tail_call_closure(function, base, window, argc)) {
+                        load_top!();
+                    } else {
+                        match tri!(self.invoke(function, window, argc, false)) {
+                            Some(value) => acc = value,
+                            None => load_top!(),
+                        }
                     }
                 }
                 Instr::DelegateStart { state, is_async } => {

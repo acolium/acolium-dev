@@ -964,6 +964,11 @@ struct FnState {
     eval_scopes: Vec<(u32, Rc<EvalScope>)>,
     /// The parameters are being compiled: `Some(true)` for an arrow function's.
     in_parameters: Option<bool>,
+    /// Whether a call in tail position may reuse this function's frame: the function is strict
+    /// and is neither async, a generator nor a derived constructor.
+    tail_calls: bool,
+    /// How many `try` blocks with a `catch` enclose the code being compiled.
+    try_depth: u32,
 }
 
 /// What the code of a direct eval sees: the bindings in scope at the call, recorded when the
@@ -1309,6 +1314,8 @@ impl Compiler<'_> {
             eval_vars: None,
             eval_scopes: Vec::new(),
             in_parameters: None,
+            tail_calls: false,
+            try_depth: 0,
         }
     }
 

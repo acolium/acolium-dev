@@ -815,6 +815,7 @@ impl Compiler<'_> {
             self.f().derived_return = Some((value, this));
         }
         self.f().async_generator = function.is_async && function.is_generator;
+        self.f().tail_calls = is_strict && !function.is_async && !function.is_generator && !derived;
         let mut decls = Vec::new();
         if !function.is_arrow {
             let (needs_home, needs_function, needs_new_target) =
@@ -1910,6 +1911,7 @@ impl Compiler<'_> {
                     dispose => self.with_disposal(dispose == Dispose::Async, &mut compile),
                 }
             }
+            Stmt::Return(Some(value)) if self.in_tail_position() => self.tail_return(value),
             Stmt::Return(value) => {
                 match value {
                     Some(value) => {
@@ -2545,7 +2547,10 @@ impl Compiler<'_> {
         let env_reg = self.temp(ORIGIN)?;
         self.emit(Instr::GetEnv(env_reg));
         let start = self.pc();
-        self.block(block, ORIGIN)?;
+        self.f().try_depth += 1;
+        let result = self.block(block, ORIGIN);
+        self.f().try_depth -= 1;
+        result?;
         let end = self.pc();
         let skip = self.emit(Instr::Jump(0));
         let target = self.pc();
@@ -2751,6 +2756,71 @@ impl Compiler<'_> {
             return Ok(());
         }
         self.leave_through_finally(Escape::Return)
+    }
+
+    /// Whether a `return` here is in tail position (ECMA-262 15.10.1 IsInTailPosition): in a
+    /// function that allows tail calls, outside every `try` block, `finally` block, `using`
+    /// scope and `for`-`of` loop, which all have work left once the call returns.
+    fn in_tail_position(&mut self) -> bool {
+        let state = self.f();
+        state.tail_calls
+            && state.try_depth == 0
+            && state.finallies.is_empty()
+            && state.using_scopes.is_empty()
+            && state.jumps.iter().all(|context| context.iterator.is_none())
+    }
+
+    /// `return value` in tail position. The calls in tail position within `value` (ECMA-262
+    /// 15.10.2 HasCallInTailPosition) become tail calls, each followed by its own return.
+    fn tail_return(&mut self, value: &Expr) -> CResult<()> {
+        match value {
+            Expr::Conditional(test, consequent, alternate) => {
+                let to_else = self.branch_unless(test)?;
+                self.tail_return(consequent)?;
+                let else_pc = self.pc();
+                self.patch(to_else, else_pc);
+                self.tail_return(alternate)
+            }
+            Expr::Logical(op, left, right) => {
+                self.expr(left)?;
+                let jump = self.emit(match op {
+                    LogicOp::And => Instr::JumpIfFalse(0),
+                    LogicOp::Or => Instr::JumpIfTrue(0),
+                    LogicOp::Nullish => Instr::JumpIfNotNullish(0),
+                });
+                self.tail_return(right)?;
+                let end = self.pc();
+                self.patch(jump, end);
+                self.emit_return()
+            }
+            Expr::Sequence(items) if !items.is_empty() => {
+                let (last, rest) = items.split_last().expect("a non-empty sequence");
+                for item in rest {
+                    self.expr(item)?;
+                }
+                self.tail_return(last)
+            }
+            _ => {
+                self.expr(value)?;
+                if matches!(value, Expr::Call(_) | Expr::TaggedTemplate(_)) {
+                    if let Some(last) = self.f().instrs.last_mut() {
+                        *last = match *last {
+                            Instr::Call { callee, args, argc } => {
+                                Instr::TailCall { callee, args, argc }
+                            }
+                            Instr::CallUndefined { callee, args, argc } => {
+                                Instr::TailCallUndefined { callee, args, argc }
+                            }
+                            Instr::CallEval { callee, args, argc } => {
+                                Instr::TailCallEval { callee, args, argc }
+                            }
+                            other => other,
+                        };
+                    }
+                }
+                self.emit_return()
+            }
+        }
     }
 
     /// Returns the accumulator from the running function. A derived constructor first resolves

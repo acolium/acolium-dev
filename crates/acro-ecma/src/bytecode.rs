@@ -272,6 +272,26 @@ pub enum Instr {
         args: Reg,
         argc: u16,
     },
+    /// `Call` in tail position, always followed by `Return`: when the callee is an ordinary
+    /// closure and the running frame is a plain call, the callee's frame replaces the running
+    /// one (ECMA-262 15.10.3 PrepareForTailCall). Otherwise it is a `Call`.
+    TailCall {
+        callee: Reg,
+        args: Reg,
+        argc: u16,
+    },
+    /// `CallEval` in tail position: a callee other than %eval% is tail-called as `TailCall` does.
+    TailCallEval {
+        callee: Reg,
+        args: Reg,
+        argc: u16,
+    },
+    /// `CallUndefined` in tail position, as `TailCall` is for `Call`.
+    TailCallUndefined {
+        callee: Reg,
+        args: Reg,
+        argc: u16,
+    },
     Closure(u16),
     Return,
     Throw,
