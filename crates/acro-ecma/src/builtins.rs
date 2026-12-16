@@ -608,9 +608,10 @@ pub(crate) enum Native {
     GlobalEscape,
     GlobalUnescape,
     DateSetYear,
+    RegExpCompile,
 }
 
-const ALL: [Native; 595] = [
+const ALL: [Native; 596] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1206,6 +1207,7 @@ const ALL: [Native; 595] = [
     Native::GlobalEscape,
     Native::GlobalUnescape,
     Native::DateSetYear,
+    Native::RegExpCompile,
 ];
 
 const _: () = {
@@ -1342,6 +1344,7 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::StringFontcolor
         | Native::StringFontsize
         | Native::StringLink => 1,
+        Native::RegExpCompile => 2,
         Native::TypedArrayAt
         | Native::Uint8ArrayFromBase64
         | Native::Uint8ArrayFromHex
@@ -2419,6 +2422,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         None,
     )?;
     b.method(regexp_proto, "exec", Native::RegExpExec)?;
+    b.method(regexp_proto, "compile", Native::RegExpCompile)?;
     b.method(regexp_proto, "test", Native::RegExpTest)?;
     b.method(regexp_proto, "toString", Native::RegExpToString)?;
     b.getter(regexp_proto, "source", Native::RegExpGetSource)?;
@@ -8336,6 +8340,7 @@ fn dispatch_native(
         Native::RegExpExec => crate::regexp_builtins::exec(vm, this, args),
         Native::RegExpTest => crate::regexp_builtins::test(vm, this, args),
         Native::RegExpEscape => crate::regexp_builtins::escape(vm, args),
+        Native::RegExpCompile => crate::regexp_builtins::compile(vm, this, args),
         Native::RegExpToString => crate::regexp_builtins::to_string(vm, this),
         Native::RegExpGetSource => crate::regexp_builtins::source(vm, this),
         Native::RegExpGetFlags => crate::regexp_builtins::flags_getter(vm, this),

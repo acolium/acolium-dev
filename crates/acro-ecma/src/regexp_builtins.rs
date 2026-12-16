@@ -292,6 +292,41 @@ pub fn constructor(vm: &mut Vm, args: &[Value], proto: ObjRef, construct: bool) 
     create(vm, pattern, flags, proto)
 }
 
+/// The Annex B `RegExp.prototype.compile`: reinitializes a RegExp object in place with a new
+/// pattern and flags, or with those of another RegExp (B.2.4.1).
+pub fn compile(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    receiver_entry(vm, this, "compile")?;
+    let object = this.as_object().ok_or(Exn::Internal("regexp receiver"))?;
+    let pattern = arg(args, 0);
+    let flags = arg(args, 1);
+    let proto = vm.realm.regexp_proto;
+    // RegExpInitialize compiles the new pattern before it changes the object, so a SyntaxError
+    // leaves the object as it was.
+    let compiled = if let Some(index) = entry_of(vm, pattern)? {
+        if !flags.is_undefined() {
+            return Err(vm.throw_error(
+                ErrorKind::Type,
+                "RegExp.prototype.compile: flags must be undefined for a RegExp pattern",
+            ));
+        }
+        let entry = vm
+            .regexp_entries
+            .get(index)
+            .ok_or(Exn::Internal("bad regexp entry"))?;
+        let (source, flag_units) = (clone_units(&entry.source)?, clone_units(&entry.flags)?);
+        create_units(vm, source, flag_units, proto)?
+    } else {
+        create(vm, pattern, flags, proto)?
+    };
+    let index = match entry_of(vm, compiled)? {
+        Some(index) => u32::try_from(index).map_err(|_| Exn::Internal("bad regexp entry"))?,
+        None => return Err(Exn::Internal("compiled regexp")),
+    };
+    vm.heap.object_mut(object)?.kind = Kind::RegExp { index };
+    set_last_index(vm, object, 0)?;
+    Ok(this)
+}
+
 /// ToLength(Get(R, "lastIndex")).
 fn last_index(vm: &mut Vm, object: ObjRef) -> VmResult<usize> {
     let atom = vm.regexp_last_index_atom()?;

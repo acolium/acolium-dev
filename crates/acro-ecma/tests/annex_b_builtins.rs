@@ -59,3 +59,20 @@ fn set_year_reads_two_digit_years_as_twentieth_century() {
         "1999,99,2000,NaN,true"
     );
 }
+
+#[test]
+fn regexp_compile_reinitializes_the_object_in_place() {
+    assert_eq!(
+        text(
+            "var r = /a/g; r.lastIndex = 3;
+             var same = r.compile('b+', 'i') === r;
+             var copied = r.compile(/c/y).source;
+             var errors = [];
+             try { r.compile(/c/, 'g'); } catch (e) { errors.push(e.name); }
+             try { r.compile('?'); } catch (e) { errors.push(e.name); }
+             try { RegExp.prototype.compile.call({}); } catch (e) { errors.push(e.name); }
+             [same, r.lastIndex, copied, r.flags, r.test('xc'), errors].join()"
+        ),
+        "true,0,c,y,false,TypeError,SyntaxError,TypeError"
+    );
+}
