@@ -544,6 +544,7 @@ pub(crate) enum Native {
     AtomicsPause,
     AtomicsWaitAsync,
     HostEvalScript,
+    HostCreateRealm,
     DynamicImportDeferStep,
     AbstractModuleSourceCtor,
     AbstractModuleSourceToStringTag,
@@ -592,7 +593,7 @@ pub(crate) enum Native {
     DynamicImportLink,
 }
 
-const ALL: [Native; 577] = [
+const ALL: [Native; 578] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1124,6 +1125,7 @@ const ALL: [Native; 577] = [
     Native::AtomicsPause,
     Native::AtomicsWaitAsync,
     Native::HostEvalScript,
+    Native::HostCreateRealm,
     Native::DynamicImportDeferStep,
     Native::AbstractModuleSourceCtor,
     Native::AbstractModuleSourceToStringTag,
@@ -1722,6 +1724,7 @@ pub(crate) fn native_length(native: Native) -> u8 {
         Native::AtomicsPause
         | Native::PromiseValueThunk
         | Native::PromiseThrower
+        | Native::HostCreateRealm
         | Native::ThrowTypeError => 0,
         Native::PromiseCapabilityExecutor => 2,
         Native::FunctionHasInstance => 1,
@@ -1755,6 +1758,8 @@ const BOOTSTRAP_ATOM_CACHE_SLOTS: usize = 64;
 struct Builder<'h> {
     heap: &'h mut Heap,
     function_proto: ObjRef,
+    /// The realm the built-in functions belong to.
+    realm: u16,
     /// Every standard built-in function starts with the same descriptor
     /// layout; bootstrap the shape once and reuse it for subsequent natives.
     native_shape: Option<u32>,
@@ -1802,8 +1807,10 @@ impl Builder<'_> {
     }
 
     fn native(&mut self, id: Native) -> Result<ObjRef, Fault> {
-        self.heap
-            .alloc_object(Value::object(self.function_proto), Kind::Native(id as u16))
+        self.heap.alloc_object(
+            Value::object(self.function_proto),
+            Kind::Native(id as u16, self.realm),
+        )
     }
 
     /// A built-in data property: writable and configurable, but not enumerable.
@@ -1996,15 +2003,18 @@ impl Builder<'_> {
     }
 }
 
-pub fn create_realm(heap: &mut Heap) -> Result<Realm, Fault> {
+/// Creates the intrinsics and global object of a realm, whose built-in functions record `realm`
+/// as their realm.
+pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     let object_proto = heap.alloc_object(Value::NULL, Kind::Ordinary)?;
     let function_proto = heap.alloc_object(
         Value::object(object_proto),
-        Kind::Native(Native::Noop as u16),
+        Kind::Native(Native::Noop as u16, realm),
     )?;
     let mut b = Builder {
         heap,
         function_proto,
+        realm,
         native_shape: None,
         frequent_names: [Value::UNDEFINED; 16],
         property_atoms: [u32::MAX; BOOTSTRAP_ATOM_CACHE_SLOTS],
@@ -4086,6 +4096,13 @@ fn species_array(vm: &mut Vm, original: Value, length: u64) -> VmResult<Output> 
     let mut constructor = Value::UNDEFINED;
     if is_array_value(vm, original)? {
         constructor = vm.get_by_key(original, Key::Atom(names::CONSTRUCTOR))?;
+        if vm.is_constructor(constructor) {
+            // %Array% of another realm makes an array of this one.
+            let realm = vm.function_realm(constructor)?;
+            if realm != vm.realm_id && is_native_value(vm, constructor, Native::ArrayCtor) {
+                constructor = Value::UNDEFINED;
+            }
+        }
         if constructor.as_object().is_some() {
             constructor = vm.get_by_key(constructor, Key::Atom(names::SPECIES))?;
             if constructor == Value::NULL {
@@ -6128,7 +6145,7 @@ fn length_is_read_only(vm: &mut Vm, target: Value) -> VmResult<bool> {
     // the default attributes.
     if matches!(
         record.kind,
-        Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. }
+        Kind::Closure { .. } | Kind::Native(..) | Kind::Bound { .. }
     ) {
         return Ok(true);
     }
@@ -6289,7 +6306,10 @@ pub(crate) fn create_error(
     } else {
         let new_target = vm.native_new_target;
         let candidate = vm.get_named_uncached(new_target, names::PROTOTYPE)?;
-        candidate.as_object().unwrap_or(proto)
+        match candidate.as_object() {
+            Some(prototype) => prototype,
+            None => vm.intrinsic_in_realm_of(new_target, proto)?,
+        }
     };
     create_error_with_prototype(vm, prototype, message, options)
 }
@@ -6429,6 +6449,19 @@ pub(crate) fn is_constructible_id(id: u16) -> bool {
         .is_some_and(|&native| is_constructible(native))
 }
 
+/// Whether `value` is %eval% of the current realm, which makes a call named `eval` a direct
+/// eval; another realm's `eval` is called as an ordinary function.
+pub(crate) fn is_realm_eval(vm: &Vm, value: Value) -> bool {
+    let Some(object) = value.as_object() else {
+        return false;
+    };
+    matches!(
+        vm.heap.object(object).map(|record| record.kind),
+        Ok(Kind::Native(id, realm))
+            if realm == vm.realm_id && ALL.get(usize::from(id)) == Some(&Native::GlobalEval)
+    )
+}
+
 /// Whether `value` is the built-in function `native`.
 pub(crate) fn is_native_value(vm: &Vm, value: Value, native: Native) -> bool {
     let Some(object) = value.as_object() else {
@@ -6436,22 +6469,49 @@ pub(crate) fn is_native_value(vm: &Vm, value: Value, native: Native) -> bool {
     };
     matches!(
         vm.heap.object(object).map(|record| record.kind),
-        Ok(Kind::Native(id)) if ALL.get(usize::from(id)) == Some(&native)
+        Ok(Kind::Native(id, _)) if ALL.get(usize::from(id)) == Some(&native)
     )
 }
 
 /// Runs the built-in `id`. `new_target` is undefined for a call, and the constructor a `new`
 /// names otherwise; a built-in constructor reads it through `Vm::native_new_target`.
+/// `realm` is the realm the built-in belongs to, which it runs in.
 pub fn call_native(
     vm: &mut Vm,
     id: u16,
+    realm: u16,
     this: Value,
     args: &[Value],
     new_target: Value,
 ) -> VmResult<Value> {
+    if realm != vm.realm_id {
+        return call_native_in_realm(vm, id, realm, this, args, new_target);
+    }
     let saved = core::mem::replace(&mut vm.native_new_target, new_target);
     let result = dispatch_native(vm, id, this, args, !new_target.is_undefined());
     vm.native_new_target = saved;
+    result
+}
+
+/// Runs a built-in of another realm in that realm, then returns to the caller's.
+#[cold]
+#[inline(never)]
+fn call_native_in_realm(
+    vm: &mut Vm,
+    id: u16,
+    realm: u16,
+    this: Value,
+    args: &[Value],
+    new_target: Value,
+) -> VmResult<Value> {
+    // `new` of a function that is not a constructor throws in the caller's realm.
+    if !new_target.is_undefined() && !is_constructible_id(id) {
+        return Err(vm.throw_error(ErrorKind::Type, "value is not a constructor"));
+    }
+    let caller = vm.realm_id;
+    vm.enter_realm(realm);
+    let result = call_native(vm, id, realm, this, args, new_target);
+    vm.enter_realm(caller);
     result
 }
 
@@ -7412,6 +7472,7 @@ fn dispatch_native(
             let text = vm.coerce_js_string(arg(args, 0))?;
             crate::eval_script(vm, &text)
         }
+        Native::HostCreateRealm => vm.host_create_realm(),
         Native::GlobalParseInt => parse_int(vm, args),
         Native::GlobalParseFloat => parse_float(vm, args),
         Native::BooleanCtor => {
@@ -9507,6 +9568,7 @@ mod bootstrap_atom_cache_tests {
         let mut builder = Builder {
             heap: &mut heap,
             function_proto,
+            realm: 0,
             native_shape: None,
             frequent_names: [Value::UNDEFINED; 16],
             property_atoms: [u32::MAX; BOOTSTRAP_ATOM_CACHE_SLOTS],

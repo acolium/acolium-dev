@@ -38,7 +38,10 @@ impl Vm {
             .as_object()
         {
             Some(proto) => proto,
-            None => self.realm.generator_proto,
+            None => {
+                let fallback = self.realm.generator_proto;
+                self.intrinsic_in_realm_of(frame.callee, fallback)?
+            }
         };
         let generator = self
             .heap

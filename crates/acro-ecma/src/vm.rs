@@ -237,7 +237,7 @@ pub struct Realm {
 }
 
 impl Realm {
-    fn handles_mut(&mut self) -> Vec<&mut ObjRef> {
+    pub(crate) fn handles_mut(&mut self) -> Vec<&mut ObjRef> {
         let mut handles: Vec<&mut ObjRef> = vec![
             &mut self.global,
             &mut self.object_proto,
@@ -330,7 +330,17 @@ pub struct Vm {
     pub(crate) name_values: Vec<Value>,
     pub stack: Vec<Value>,
     pub frames: Vec<Frame>,
+    /// The current realm's intrinsics and global object.
     pub realm: Realm,
+    /// The index of the current realm in `realms`.
+    pub(crate) realm_id: u16,
+    /// Every realm of the agent by index; the current one's entry is empty while its records
+    /// are in `realm` and `global_names`.
+    pub(crate) realms: Vec<Option<crate::realms::InactiveRealm>>,
+    /// The globals the host defined, which realms the host creates also get.
+    pub(crate) host_globals: Vec<(Rc<str>, crate::realms::HostGlobal)>,
+    /// The script the host's realm creator runs in each new realm.
+    pub(crate) realm_setup_script: Option<Rc<str>>,
     pub exception: Value,
     /// Script result held across the microtask drain; the collector may move it.
     pub(crate) pending_completion: Value,
@@ -425,6 +435,7 @@ struct VmRoots<'a> {
     template_objects: &'a mut std::collections::HashMap<u32, ObjRef>,
     frames: &'a mut [Frame],
     realm: &'a mut Realm,
+    realms: &'a mut [Option<crate::realms::InactiveRealm>],
     exception: &'a mut Value,
     pending_completion: &'a mut Value,
     kept_alive: &'a mut [Value],
@@ -508,11 +519,16 @@ impl Roots for VmRoots<'_> {
                 frame.env = env.as_object().map_or(NO_OBJECT, |env| env.0);
             }
         }
-        for handle in self.realm.handles_mut() {
-            let mut value = Value::object(*handle);
-            visitor(&mut value);
-            if let Some(object) = value.as_object() {
-                *handle = object;
+        let inactive = self.realms.iter_mut().flatten();
+        for realm in
+            core::iter::once(&mut *self.realm).chain(inactive.map(|entry| &mut entry.realm))
+        {
+            for handle in realm.handles_mut() {
+                let mut value = Value::object(*handle);
+                visitor(&mut value);
+                if let Some(object) = value.as_object() {
+                    *handle = object;
+                }
             }
         }
         visitor(self.exception);
@@ -640,6 +656,10 @@ impl Vm {
             stack: Vec::new(),
             frames: Vec::new(),
             realm,
+            realm_id: 0,
+            realms: vec![None],
+            host_globals: Vec::new(),
+            realm_setup_script: None,
             exception: Value::UNDEFINED,
             pending_completion: Value::UNDEFINED,
             global_names: crate::compiler::GlobalNames::default(),
@@ -698,6 +718,7 @@ impl Vm {
                 length: 0,
                 name: std::rc::Rc::from(Vec::new()),
                 eval_scopes: Box::new([]),
+                realm: 0,
             }),
             live_codes_after_collection: 0,
             code_slots_claimed: 0,
@@ -1101,6 +1122,7 @@ impl Vm {
             template_objects: &mut self.template_objects,
             frames: &mut self.frames,
             realm: &mut self.realm,
+            realms: &mut self.realms,
             exception: &mut self.exception,
             pending_completion: &mut self.pending_completion,
             kept_alive: &mut self.kept_alive,
@@ -1634,7 +1656,7 @@ impl Vm {
                         !code.is_arrow && !code.is_generator && !code.is_async && !code.is_method
                     });
                 }
-                Ok(Kind::Native(id)) => return crate::builtins::is_constructible_id(id),
+                Ok(Kind::Native(id, _)) => return crate::builtins::is_constructible_id(id),
                 Ok(Kind::Proxy { target, .. }) => current = Value::object(ObjRef(target)),
                 Ok(Kind::Bound { data }) => {
                     let Ok(record) = self.heap.object(ObjRef(data)).copied() else {
@@ -1777,19 +1799,25 @@ impl Vm {
                 args.extend_from_slice(&self.stack[window + 1..window + 1 + argc]);
                 crate::proxy::construct(self, object, &args, new_target)
             }
-            Kind::Native(id) => {
+            Kind::Native(id, realm) => {
                 let mut args = Vec::new();
                 args.try_reserve(argc).map_err(|_| Exn::OutOfMemory)?;
                 args.extend_from_slice(&self.stack[window + 1..window + 1 + argc]);
                 self.native_depth += 1;
-                let result =
-                    crate::builtins::call_native(self, id, Value::UNDEFINED, &args, new_target);
+                let result = crate::builtins::call_native(
+                    self,
+                    id,
+                    realm,
+                    Value::UNDEFINED,
+                    &args,
+                    new_target,
+                );
                 let result = match result {
                     Ok(created)
                         if new_target != callee
                             && !crate::builtins::resolves_own_prototype_id(id) =>
                     {
-                        self.adopt_prototype(created, new_target)
+                        self.adopt_prototype(created, new_target, realm)
                     }
                     other => other,
                 };
@@ -1875,14 +1903,11 @@ impl Vm {
         let proto = self.get_named_uncached(new_target, crate::heap::names::PROTOTYPE)?;
         let proto = if proto.as_object().is_some() {
             proto
-        } else if self.reaches_revoked_proxy(new_target) {
-            // GetFunctionRealm of a revoked proxy throws, and that happens before the fallback.
-            return Err(self.throw_error(
-                ErrorKind::Type,
-                "Cannot perform operation on a revoked proxy",
-            ));
         } else {
-            Value::object(self.realm.object_proto)
+            // %Object.prototype% of new.target's realm; GetFunctionRealm throws for a revoked
+            // proxy.
+            let fallback = self.realm.object_proto;
+            Value::object(self.intrinsic_in_realm_of(new_target, fallback)?)
         };
         Ok(Value::object(
             self.heap.alloc_object(proto, Kind::Ordinary)?,
@@ -1970,38 +1995,32 @@ impl Vm {
 
     /// Gives an object that a built-in constructor made the prototype of `new_target`, so that a
     /// `super(...)` call to a built-in creates an instance of the derived class.
-    fn adopt_prototype(&mut self, created: Value, new_target: Value) -> VmResult<Value> {
+    /// The built-in belongs to `realm`, whose intrinsic prototype the object has; when
+    /// `new_target.prototype` is not an object, the object gets the same intrinsic of
+    /// `new_target`'s realm.
+    fn adopt_prototype(
+        &mut self,
+        created: Value,
+        new_target: Value,
+        realm: u16,
+    ) -> VmResult<Value> {
         let Some(object) = created.as_object() else {
             return Ok(created);
         };
         let proto = self.get_named_uncached(new_target, crate::heap::names::PROTOTYPE)?;
         if proto.as_object().is_some() {
             self.heap.object_mut(object)?.proto = proto;
-        } else if self.reaches_revoked_proxy(new_target) {
-            // GetFunctionRealm of a revoked proxy throws, and that happens before the fallback.
-            return Err(self.throw_error(
-                ErrorKind::Type,
-                "Cannot perform operation on a revoked proxy",
-            ));
-        }
-        Ok(created)
-    }
-
-    /// Whether `value` is a revoked proxy, or a proxy whose target chain reaches one.
-    fn reaches_revoked_proxy(&self, value: Value) -> bool {
-        let mut current = value.as_object();
-        while let Some(object) = current {
-            match self.heap.object(object).map(|record| record.kind) {
-                Ok(Kind::Proxy { target, handler }) => {
-                    if handler == NO_OBJECT {
-                        return true;
-                    }
-                    current = Some(ObjRef(target));
+        } else {
+            // GetFunctionRealm throws for a revoked proxy, before the fallback.
+            let target_realm = self.function_realm(new_target)?;
+            if target_realm != realm {
+                if let Some(intrinsic) = self.heap.object(object)?.proto.as_object() {
+                    let translated = self.translate_intrinsic(intrinsic, realm, target_realm);
+                    self.heap.object_mut(object)?.proto = Value::object(translated);
                 }
-                _ => return false,
             }
         }
-        false
+        Ok(created)
     }
 
     /// Unwraps nested bound functions without a recursive native frame or repeated
@@ -2122,10 +2141,11 @@ impl Vm {
                 self.native_depth -= 1;
                 result
             }
-            Kind::Native(id) => {
+            Kind::Native(id, realm) => {
                 self.native_depth += 1;
                 self.gc_inhibit += 1;
-                let result = crate::builtins::call_native(self, id, this, args, Value::UNDEFINED);
+                let result =
+                    crate::builtins::call_native(self, id, realm, this, args, Value::UNDEFINED);
                 self.gc_inhibit -= 1;
                 self.native_depth -= 1;
                 result
@@ -2396,6 +2416,21 @@ impl Vm {
     pub(crate) fn run_entry(
         &mut self,
         depth: usize,
+        acc: Value,
+        thrown: Option<Value>,
+    ) -> VmResult<Value> {
+        // The frames may run in other realms; the caller continues in its own.
+        let caller_realm = self.realm_id;
+        let result = self.run_frames(depth, acc, thrown);
+        if self.realm_id != caller_realm {
+            self.enter_realm(caller_realm);
+        }
+        result
+    }
+
+    fn run_frames(
+        &mut self,
+        depth: usize,
         mut acc: Value,
         thrown: Option<Value>,
     ) -> VmResult<Value> {
@@ -2453,6 +2488,9 @@ impl Vm {
         let Some(mut code) = self.codes.get(frame.code as usize).map(Rc::clone) else {
             return Exit::Error(Exn::Internal("bad code index"));
         };
+        if code.realm != self.realm_id {
+            self.enter_realm(code.realm);
+        }
         let mut code_index = frame.code as usize;
         let mut base = frame.base as usize;
         let mut pc = frame.pc as usize;
@@ -2476,6 +2514,10 @@ impl Vm {
                     };
                     code = Rc::clone(next);
                     code_index = next_index;
+                    // A function runs in the realm its code was compiled in.
+                    if code.realm != self.realm_id {
+                        self.enter_realm(code.realm);
+                    }
                 }
                 // Recursive calls retain the same code; its slot remains rooted by
                 // the active frames, so no Rc increment/decrement is needed.
@@ -3235,11 +3277,7 @@ impl Vm {
                             .map_err(|_| Exn::Internal("bad register"));
                         argv.push(tri!(self.reg(base, tri!(reg))));
                     }
-                    let direct = crate::builtins::is_native_value(
-                        self,
-                        function,
-                        crate::builtins::Native::GlobalEval,
-                    );
+                    let direct = crate::builtins::is_realm_eval(self, function);
                     let source = argv.first().copied().unwrap_or(Value::UNDEFINED);
                     if !direct {
                         // Another function is called as usual, with the receiver in the window.
@@ -3341,12 +3379,12 @@ impl Vm {
                         // prove prototype, length and dense-storage invariants; any
                         // failed guard returns to the original invocation path.
                         let packed_method = match ordinary_kind {
-                            Some(Kind::Native(id))
+                            Some(Kind::Native(id, _))
                                 if id == crate::builtins::Native::ArrayPush as u16 && argc == 1 =>
                             {
                                 Some(true)
                             }
-                            Some(Kind::Native(id))
+                            Some(Kind::Native(id, _))
                                 if id == crate::builtins::Native::ArrayPop as u16 && argc == 0 =>
                             {
                                 Some(false)
@@ -3674,11 +3712,7 @@ impl Vm {
                     let array_value = tri!(self.reg(base, array));
                     let (window, argc) =
                         tri!(self.push_array_window(array_value, Some(this_value)));
-                    let direct = crate::builtins::is_native_value(
-                        self,
-                        function,
-                        crate::builtins::Native::GlobalEval,
-                    );
+                    let direct = crate::builtins::is_realm_eval(self, function);
                     if direct {
                         let source = if argc > 0 {
                             self.stack
@@ -4187,11 +4221,7 @@ impl Vm {
                     let function = tri!(self.reg(base, callee));
                     let window = base + usize::from(args);
                     let argc = usize::from(argc);
-                    let direct = crate::builtins::is_native_value(
-                        self,
-                        function,
-                        crate::builtins::Native::GlobalEval,
-                    );
+                    let direct = crate::builtins::is_realm_eval(self, function);
                     if direct {
                         acc = tri!(self.tail_direct_eval(&code, (pc - 1) as u32, window, argc));
                     } else if tri!(self.tail_call_closure(function, base, window, argc)) {
@@ -4390,7 +4420,7 @@ impl Vm {
                 self.push_frame(frame, argc)?;
                 Ok(None)
             }
-            Kind::Native(id) => {
+            Kind::Native(id, realm) => {
                 let mut args = [Value::UNDEFINED; 8];
                 let mut spill = Vec::new();
                 let slice: &[Value] = if argc <= args.len() {
@@ -4418,7 +4448,7 @@ impl Vm {
                 } else {
                     Value::UNDEFINED
                 };
-                let result = crate::builtins::call_native(self, id, this, slice, new_target);
+                let result = crate::builtins::call_native(self, id, realm, this, slice, new_target);
                 self.gc_inhibit -= 1;
                 result.map(Some)
             }
@@ -4441,7 +4471,7 @@ mod tests {
     #[test]
     fn deep_proxy_and_bound_classification_avoids_native_recursion() {
         let mut heap = Heap::new(16 * 1024 * 1024);
-        let realm = crate::builtins::create_realm(&mut heap).expect("realm");
+        let realm = crate::builtins::create_realm(&mut heap, 0).expect("realm");
         let limits = VmLimits {
             max_stack_values: 128,
             max_frames: 4,
@@ -4487,7 +4517,7 @@ mod tests {
     #[test]
     fn rejected_script_entry_restores_stack() {
         let mut heap = Heap::new(1024 * 1024);
-        let realm = crate::builtins::create_realm(&mut heap).expect("realm");
+        let realm = crate::builtins::create_realm(&mut heap, 0).expect("realm");
         let limits = VmLimits {
             max_stack_values: 128,
             max_frames: 1,
@@ -4506,7 +4536,7 @@ mod tests {
     #[test]
     fn pending_completion_is_forwarded_by_compacting_collection() {
         let mut heap = Heap::new(1024 * 1024);
-        let realm = crate::builtins::create_realm(&mut heap).expect("realm");
+        let realm = crate::builtins::create_realm(&mut heap, 0).expect("realm");
         let limits = VmLimits {
             max_stack_values: 128,
             max_frames: 4,

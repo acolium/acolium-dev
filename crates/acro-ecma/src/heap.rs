@@ -405,7 +405,8 @@ pub enum Kind {
         code: u32,
         env: u32,
     },
-    Native(u16),
+    /// A built-in function: its `builtins::Native` index, then the realm it belongs to.
+    Native(u16, u16),
     Env {
         parent: u32,
         /// A single declarative binding lives in the GC-traced `Object::proto`
@@ -1659,7 +1660,7 @@ impl Heap {
         // properties (`length` and `name`). React-style short-lived callbacks
         // commonly never gain any others, so reserving four slots retains two
         // unused Values per closure. A later property still grows to four.
-        let minimum = if matches!(object.kind, Kind::Native(_) | Kind::Closure { .. }) {
+        let minimum = if matches!(object.kind, Kind::Native(..) | Kind::Closure { .. }) {
             2
         } else {
             4
@@ -1758,7 +1759,7 @@ impl Heap {
                 .get(shape as usize)
                 .is_some_and(|node| node.count == 2)
         );
-        if !matches!(record.kind, Kind::Native(_))
+        if !matches!(record.kind, Kind::Native(..))
             || record.shape != ROOT_SHAPE
             || record.slot_cap != 0
         {
@@ -3367,7 +3368,7 @@ mod tests {
     fn native_function_property_runs_start_with_two_slots_and_grow_safely() {
         let mut heap = Heap::new(1 << 20);
         let native = heap
-            .alloc_object(Value::NULL, Kind::Native(0))
+            .alloc_object(Value::NULL, Kind::Native(0, 0))
             .expect("native");
         heap.add_property_with(native, names::LENGTH, Value::number(1.0), ATTR_CONFIGURABLE)
             .expect("length");
@@ -3529,7 +3530,7 @@ mod tests {
     fn builtin_function_shape_can_be_shared_without_repeated_transitions() {
         let mut heap = Heap::new(1 << 20);
         let first = heap
-            .alloc_object(Value::NULL, Kind::Native(1))
+            .alloc_object(Value::NULL, Kind::Native(1, 0))
             .expect("first");
         heap.add_property_with(first, names::LENGTH, Value::number(1.0), ATTR_CONFIGURABLE)
             .expect("length");
@@ -3538,7 +3539,7 @@ mod tests {
         let shape = heap.object(first).expect("shape").shape;
 
         let next = heap
-            .alloc_object(Value::NULL, Kind::Native(2))
+            .alloc_object(Value::NULL, Kind::Native(2, 0))
             .expect("second");
         let slots_before = heap.slots.len();
         heap.initialize_builtin_function(next, shape, Value::number(3.0), Value::number(4.0))

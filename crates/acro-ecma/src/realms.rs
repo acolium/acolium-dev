@@ -1,0 +1,199 @@
+//! Several realms in one agent (ECMA-262 9.3): each has its own intrinsics, global object and
+//! global declarations, while the heap, the job queue and the code table are shared.
+//!
+//! The current realm's records live in `Vm::realm` and `Vm::global_names`; the others wait in
+//! `Vm::realms`. Code records the realm it was compiled in and a built-in function the realm
+//! that made it. The interpreter enters a function's realm when it runs it: on a change of code
+//! in a frame, at the start of a dispatch, and around a built-in call. Each check sits behind a
+//! comparison that is false while a single realm runs.
+
+use std::rc::Rc;
+
+use crate::builtins::Native;
+use crate::compiler::GlobalNames;
+use crate::heap::{self, Kind, NO_OBJECT};
+use crate::string::JsStr;
+use crate::value::{ObjRef, Value};
+use crate::vm::{ErrorKind, Exn, Realm, Vm, VmResult};
+
+/// A realm other than the current one.
+pub(crate) struct InactiveRealm {
+    pub(crate) realm: Realm,
+    pub(crate) global_names: GlobalNames,
+}
+
+/// A global that the host defined, which every realm the host creates later also gets.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum HostGlobal {
+    /// A function that runs a string as a script of its realm.
+    ScriptEvaluator,
+    /// %AbstractModuleSource%.
+    AbstractModuleSource,
+    /// A function that creates a realm and runs the host's setup script in it.
+    RealmCreator,
+}
+
+impl Vm {
+    /// Makes realm `id` the current realm, keeping the current one in `Vm::realms`.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn enter_realm(&mut self, id: u16) {
+        if id == self.realm_id {
+            return;
+        }
+        let Some(next) = self.realms.get_mut(usize::from(id)).and_then(Option::take) else {
+            debug_assert!(false, "unknown realm {id}");
+            return;
+        };
+        let previous = InactiveRealm {
+            realm: core::mem::replace(&mut self.realm, next.realm),
+            global_names: core::mem::replace(&mut self.global_names, next.global_names),
+        };
+        if let Some(slot) = self.realms.get_mut(usize::from(self.realm_id)) {
+            *slot = Some(previous);
+        }
+        self.realm_id = id;
+    }
+
+    fn realm_record(&self, id: u16) -> Option<&Realm> {
+        if id == self.realm_id {
+            return Some(&self.realm);
+        }
+        self.realms
+            .get(usize::from(id))?
+            .as_ref()
+            .map(|inactive| &inactive.realm)
+    }
+
+    /// GetFunctionRealm: the realm of a function, of a bound function's target or of a proxy's
+    /// target. A revoked proxy throws a TypeError, and any other object is of the current realm.
+    pub(crate) fn function_realm(&mut self, value: Value) -> VmResult<u16> {
+        let mut current = value.as_object();
+        while let Some(object) = current {
+            match self.heap.object(object)?.kind {
+                Kind::Closure { code, .. } => {
+                    return Ok(self
+                        .codes
+                        .get(code as usize)
+                        .map_or(self.realm_id, |code| code.realm));
+                }
+                Kind::Native(_, realm) => return Ok(realm),
+                Kind::Bound { data } => {
+                    current = self.array_entry(ObjRef(data), 0)?.as_object();
+                }
+                Kind::Proxy { target, handler } => {
+                    if handler == NO_OBJECT {
+                        return Err(self.throw_error(
+                            ErrorKind::Type,
+                            "Cannot perform operation on a revoked proxy",
+                        ));
+                    }
+                    current = Some(ObjRef(target));
+                }
+                _ => break,
+            }
+        }
+        Ok(self.realm_id)
+    }
+
+    /// The fallback prototype of GetPrototypeFromConstructor: the intrinsic of `constructor`'s
+    /// realm that corresponds to `intrinsic` of the current realm.
+    pub(crate) fn intrinsic_in_realm_of(
+        &mut self,
+        constructor: Value,
+        intrinsic: ObjRef,
+    ) -> VmResult<ObjRef> {
+        let realm = self.function_realm(constructor)?;
+        Ok(self.translate_intrinsic(intrinsic, self.realm_id, realm))
+    }
+
+    /// The intrinsic of realm `to` that corresponds to `intrinsic` of realm `from`, or
+    /// `intrinsic` itself when it is not one of `from`'s.
+    pub(crate) fn translate_intrinsic(&self, intrinsic: ObjRef, from: u16, to: u16) -> ObjRef {
+        if from == to {
+            return intrinsic;
+        }
+        let (Some(&(mut from)), Some(&(mut to))) = (self.realm_record(from), self.realm_record(to))
+        else {
+            return intrinsic;
+        };
+        let position = from
+            .handles_mut()
+            .iter()
+            .position(|handle| **handle == intrinsic);
+        position
+            .and_then(|index| to.handles_mut().get(index).map(|handle| **handle))
+            .unwrap_or(intrinsic)
+    }
+
+    /// CreateRealm with SetDefaultGlobalBindings: a new realm, which stays inactive. Realms are
+    /// never freed; a host limits how many it creates.
+    pub(crate) fn create_realm(&mut self) -> VmResult<u16> {
+        let id = u16::try_from(self.realms.len()).map_err(|_| Exn::OutOfMemory)?;
+        self.realms.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+        let mut realm = crate::builtins::create_realm(&mut self.heap, id)?;
+        // An agent has one job queue, whichever realm queues a job.
+        realm.job_queue = self.realm.job_queue;
+        self.realms.push(Some(InactiveRealm {
+            realm,
+            global_names: GlobalNames::default(),
+        }));
+        Ok(id)
+    }
+
+    /// Defines the global `name` of the current realm as `kind`, and of every realm the host
+    /// creates later.
+    pub(crate) fn define_host_global(&mut self, name: &str, kind: HostGlobal) -> VmResult<()> {
+        self.host_globals
+            .try_reserve(1)
+            .map_err(|_| Exn::OutOfMemory)?;
+        self.install_host_global(name, kind)?;
+        self.host_globals.push((Rc::from(name), kind));
+        Ok(())
+    }
+
+    fn install_host_global(&mut self, name: &str, kind: HostGlobal) -> VmResult<()> {
+        let value = match kind {
+            HostGlobal::ScriptEvaluator => {
+                self.bound_native(Native::HostEvalScript, Value::UNDEFINED, &[])?
+            }
+            HostGlobal::AbstractModuleSource => {
+                Value::object(self.realm.abstract_module_source_ctor)
+            }
+            HostGlobal::RealmCreator => {
+                self.bound_native(Native::HostCreateRealm, Value::UNDEFINED, &[])?
+            }
+        };
+        let atom = self.heap.intern_str(name)?;
+        self.heap.add_property_with(
+            self.realm.global,
+            atom,
+            value,
+            heap::ATTR_WRITABLE | heap::ATTR_CONFIGURABLE,
+        )?;
+        Ok(())
+    }
+
+    /// The host's realm creator: a new realm with the host's globals, in which the host's setup
+    /// script runs. Returns the script's completion value, or the new global object when the
+    /// host gave no script.
+    pub(crate) fn host_create_realm(&mut self) -> VmResult<Value> {
+        let id = self.create_realm()?;
+        let caller = self.realm_id;
+        self.enter_realm(id);
+        let result = self.set_up_host_realm();
+        self.enter_realm(caller);
+        result
+    }
+
+    fn set_up_host_realm(&mut self) -> VmResult<Value> {
+        for index in 0..self.host_globals.len() {
+            let (name, kind) = self.host_globals[index].clone();
+            self.install_host_global(&name, kind)?;
+        }
+        match self.realm_setup_script.clone() {
+            Some(script) => crate::eval_script(self, &JsStr::from_str_lossless(&script)),
+            None => Ok(Value::object(self.realm.global)),
+        }
+    }
+}

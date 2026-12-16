@@ -128,7 +128,7 @@ impl Vm {
                 return false;
             };
             match self.heap.object(object).map(|record| record.kind) {
-                Ok(Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. }) => return true,
+                Ok(Kind::Closure { .. } | Kind::Native(..) | Kind::Bound { .. }) => return true,
                 Ok(Kind::Proxy { target, .. }) => {
                     // Proxy chains can be arbitrarily deep; classification must not
                     // recurse on the native stack merely to follow their targets.
@@ -937,6 +937,14 @@ impl Vm {
             ))));
         }
         if atom == names::PROTOTYPE && self.lazy_prototype_applies(&object) {
+            // The object belongs to the function's realm, whichever realm reads it first.
+            let realm = match object.kind {
+                Kind::Closure { code, .. } => self
+                    .codes
+                    .get(code as usize)
+                    .map_or(self.realm_id, |code| code.realm),
+                _ => self.realm_id,
+            };
             if let Kind::Closure { code, .. } = object.kind {
                 if let Some(generator) = self
                     .codes
@@ -950,6 +958,7 @@ impl Vm {
                     } else {
                         self.realm.generator_proto
                     };
+                    let parent = self.translate_intrinsic(parent, self.realm_id, realm);
                     let proto = self
                         .heap
                         .alloc_object(Value::object(parent), Kind::Ordinary)?;
@@ -962,9 +971,11 @@ impl Vm {
                     return Ok(Some(Value::object(proto)));
                 }
             }
+            let object_proto =
+                self.translate_intrinsic(self.realm.object_proto, self.realm_id, realm);
             let proto = self
                 .heap
-                .alloc_object(Value::object(self.realm.object_proto), Kind::Ordinary)?;
+                .alloc_object(Value::object(object_proto), Kind::Ordinary)?;
             // A function's `prototype` is writable only, a class's is read-only (ECMA-262
             // 15.7.14 step 16), and its `constructor` is not enumerable.
             let is_class = match object.kind {

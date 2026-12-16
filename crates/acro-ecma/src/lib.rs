@@ -36,6 +36,7 @@ mod ops;
 mod parser;
 mod promise;
 mod proxy;
+mod realms;
 mod regexp;
 mod regexp_builtins;
 mod string;
@@ -216,7 +217,7 @@ impl Runtime {
     /// Creates a runtime with its own heap and realm.
     pub fn new(limits: Limits) -> Result<Self, EvalError> {
         let mut heap = Heap::new(limits.heap_bytes);
-        let realm = builtins::create_realm(&mut heap).map_err(|_| EvalError::OutOfMemory)?;
+        let realm = builtins::create_realm(&mut heap, 0).map_err(|_| EvalError::OutOfMemory)?;
         let vm = Vm::new(
             heap,
             realm,
@@ -240,7 +241,7 @@ impl Runtime {
         let heap_elapsed = start.elapsed();
 
         let start = Instant::now();
-        let realm = builtins::create_realm(&mut heap).map_err(|_| EvalError::OutOfMemory)?;
+        let realm = builtins::create_realm(&mut heap, 0).map_err(|_| EvalError::OutOfMemory)?;
         let realm_elapsed = start.elapsed();
 
         let start = Instant::now();
@@ -424,19 +425,25 @@ impl Runtime {
     /// it in this realm, returning the script's completion value: a host hook such as Test262's
     /// `$262.evalScript`. The property is writable and configurable, and not enumerable.
     pub fn define_script_evaluator(&mut self, name: &str) -> Result<(), EvalError> {
-        let vm = &mut self.vm;
-        let defined = vm
-            .bound_native(builtins::Native::HostEvalScript, Value::UNDEFINED, &[])
-            .and_then(|function| {
-                let atom = vm.heap.intern_str(name)?;
-                vm.heap.add_property_with(
-                    vm.realm.global,
-                    atom,
-                    function,
-                    heap::ATTR_WRITABLE | heap::ATTR_CONFIGURABLE,
-                )?;
-                Ok(())
-            });
+        let defined = self
+            .vm
+            .define_host_global(name, realms::HostGlobal::ScriptEvaluator);
+        defined.map_err(|error| self.execution_error(error))
+    }
+
+    /// Defines a global function `name` that creates a new realm, such as Test262's
+    /// `$262.createRealm`. The new realm gets the globals defined through this runtime's
+    /// `define_*` hooks, this one included; then `setup_script` runs as a script of the new
+    /// realm, and its completion value is what the function returns.
+    pub fn define_realm_creator(
+        &mut self,
+        name: &str,
+        setup_script: &str,
+    ) -> Result<(), EvalError> {
+        self.vm.realm_setup_script = Some(std::rc::Rc::from(setup_script));
+        let defined = self
+            .vm
+            .define_host_global(name, realms::HostGlobal::RealmCreator);
         defined.map_err(|error| self.execution_error(error))
     }
 
@@ -451,19 +458,10 @@ impl Runtime {
 
     /// Defines the global `name` as %AbstractModuleSource%, which no global names otherwise.
     pub fn define_abstract_module_source(&mut self, name: &str) -> Result<(), EvalError> {
-        let vm = &mut self.vm;
-        let constructor = Value::object(vm.realm.abstract_module_source_ctor);
-        let defined = vm.heap.intern_str(name).and_then(|atom| {
-            vm.heap.add_property_with(
-                vm.realm.global,
-                atom,
-                constructor,
-                heap::ATTR_WRITABLE | heap::ATTR_CONFIGURABLE,
-            )
-        });
-        defined
-            .map(|_| ())
-            .map_err(|error| self.execution_error(error.into()))
+        let defined = self
+            .vm
+            .define_host_global(name, realms::HostGlobal::AbstractModuleSource);
+        defined.map_err(|error| self.execution_error(error))
     }
 
     /// Sets AgentCanSuspend: whether `Atomics.wait` may block this agent. A browser main thread
@@ -742,7 +740,9 @@ impl Runtime {
         if let Some(object) = value.as_object() {
             let kind = self.vm.heap.object(object).map_err(Self::map_fault)?.kind;
             return Ok(match kind {
-                Kind::Closure { .. } | Kind::Native(_) | Kind::Bound { .. } => Completion::Function,
+                Kind::Closure { .. } | Kind::Native(..) | Kind::Bound { .. } => {
+                    Completion::Function
+                }
                 _ => Completion::Object,
             });
         }
@@ -869,6 +869,7 @@ fn register(vm: &mut Vm, templates: Vec<bytecode::CodeTemplate>) -> Result<u32, 
                 length: template.length,
                 name: template.name,
                 eval_scopes: template.eval_scopes.into(),
+                realm: vm.realm_id,
             },
             constants.into(),
             usize::from(template.ic_count),

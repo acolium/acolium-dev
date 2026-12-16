@@ -61,7 +61,9 @@ pub(crate) fn intrinsic(vm: &mut Vm, index: u8) -> VmResult<Value> {
         Intrinsic::RunFieldInitializers => Native::DecoratorRunFieldInitializers,
     };
     let proto = Value::object(vm.realm.function_proto);
-    let function = vm.heap.alloc_object(proto, Kind::Native(native as u16))?;
+    let function = vm
+        .heap
+        .alloc_object(proto, Kind::Native(native as u16, vm.realm_id))?;
     Ok(Value::object(function))
 }
 

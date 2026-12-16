@@ -91,9 +91,10 @@ impl Vm {
         bound: &[Value],
     ) -> VmResult<Value> {
         let function_proto = self.realm.function_proto;
-        let target = self
-            .heap
-            .alloc_object(Value::object(function_proto), Kind::Native(native as u16))?;
+        let target = self.heap.alloc_object(
+            Value::object(function_proto),
+            Kind::Native(native as u16, self.realm_id),
+        )?;
         let data = new_array(self)?;
         store_element(self, data, 0, Value::object(target))?;
         store_element(self, data, 1, this)?;
@@ -562,7 +563,13 @@ pub(crate) fn resolve_value(vm: &mut Vm, value: Value) -> VmResult<ObjRef> {
 /// prototype when that is not an object.
 fn constructed_proto(vm: &mut Vm, new_target: Value) -> VmResult<ObjRef> {
     let prototype = vm.get_named_uncached(new_target, names::PROTOTYPE)?;
-    Ok(prototype.as_object().unwrap_or(vm.realm.promise_proto))
+    match prototype.as_object() {
+        Some(prototype) => Ok(prototype),
+        None => {
+            let fallback = vm.realm.promise_proto;
+            vm.intrinsic_in_realm_of(new_target, fallback)
+        }
+    }
 }
 
 /// Promise.resolve called on `this`: `value` itself when it is a promise whose constructor is

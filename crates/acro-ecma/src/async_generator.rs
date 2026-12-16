@@ -393,7 +393,10 @@ pub(crate) fn create(vm: &mut Vm, frame: Frame, frame_size: usize) -> VmResult<V
         .as_object()
     {
         Some(proto) => proto,
-        None => vm.realm.async_generator_proto,
+        None => {
+            let fallback = vm.realm.async_generator_proto;
+            vm.intrinsic_in_realm_of(frame.callee, fallback)?
+        }
     };
     let generator = vm.heap.alloc_object(
         Value::object(proto),
@@ -778,7 +781,7 @@ mod tests {
 
     fn setup() -> (Vm, ObjRef, ObjRef) {
         let mut heap = Heap::new(TEST_LIMIT);
-        let realm = crate::builtins::create_realm(&mut heap).expect("realm");
+        let realm = crate::builtins::create_realm(&mut heap, 0).expect("realm");
         let mut vm = Vm::new(
             heap,
             realm,

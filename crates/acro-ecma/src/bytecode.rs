@@ -675,6 +675,8 @@ pub struct Code {
     pub name: std::rc::Rc<[u16]>,
     /// The scope of each direct eval call, by the pc of its `CallEval`, sorted by pc.
     pub eval_scopes: Box<[(u32, std::rc::Rc<crate::compiler::EvalScope>)]>,
+    /// The realm the code was compiled in, which its functions belong to and run in.
+    pub realm: u16,
 }
 
 /// Compiler output before constants are materialised in the heap.

@@ -112,7 +112,10 @@ fn prototype_of(vm: &mut Vm, new_target: Value, fallback: ObjRef) -> VmResult<Ob
         return Ok(fallback);
     }
     let prototype = vm.get_named_uncached(new_target, names::PROTOTYPE)?;
-    Ok(prototype.as_object().unwrap_or(fallback))
+    match prototype.as_object() {
+        Some(prototype) => Ok(prototype),
+        None => vm.intrinsic_in_realm_of(new_target, fallback),
+    }
 }
 
 fn is_disposed(vm: &Vm, record: ObjRef) -> VmResult<bool> {

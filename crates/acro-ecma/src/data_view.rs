@@ -131,10 +131,13 @@ pub(crate) fn construct(vm: &mut Vm, args: &[Value], construct: bool) -> VmResul
         // initial offset and length checks.
         let new_target = vm.native_new_target;
         let candidate = vm.get_named_uncached(new_target, names::PROTOTYPE)?;
-        let prototype = candidate
-            .as_object()
-            .map(Value::object)
-            .unwrap_or(Value::object(vm.realm.data_view_proto));
+        let prototype = match candidate.as_object() {
+            Some(prototype) => Value::object(prototype),
+            None => {
+                let fallback = vm.realm.data_view_proto;
+                Value::object(vm.intrinsic_in_realm_of(new_target, fallback)?)
+            }
+        };
         vm.native_roots.push(prototype);
 
         let buffer = vm.native_roots[base].as_object().unwrap();
