@@ -547,6 +547,16 @@ pub(crate) enum Native {
     DynamicImportDeferStep,
     AbstractModuleSourceCtor,
     AbstractModuleSourceToStringTag,
+    DecoratorAddElement,
+    DecoratorDecorateElements,
+    DecoratorDecorateClass,
+    DecoratorRunInitializers,
+    DecoratorInitializeField,
+    DecoratorRunFieldInitializers,
+    DecoratorAccessGet,
+    DecoratorAccessSet,
+    DecoratorAccessHas,
+    DecoratorAddInitializer,
     PromiseCapabilityExecutor,
     PromiseAny,
     PromiseAnyRejectElement,
@@ -582,7 +592,7 @@ pub(crate) enum Native {
     DynamicImportLink,
 }
 
-const ALL: [Native; 567] = [
+const ALL: [Native; 577] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1117,6 +1127,16 @@ const ALL: [Native; 567] = [
     Native::DynamicImportDeferStep,
     Native::AbstractModuleSourceCtor,
     Native::AbstractModuleSourceToStringTag,
+    Native::DecoratorAddElement,
+    Native::DecoratorDecorateElements,
+    Native::DecoratorDecorateClass,
+    Native::DecoratorRunInitializers,
+    Native::DecoratorInitializeField,
+    Native::DecoratorRunFieldInitializers,
+    Native::DecoratorAccessGet,
+    Native::DecoratorAccessSet,
+    Native::DecoratorAccessHas,
+    Native::DecoratorAddInitializer,
     Native::PromiseCapabilityExecutor,
     Native::PromiseAny,
     Native::PromiseAnyRejectElement,
@@ -1242,6 +1262,12 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::TypedArrayAbstractCtor
         | Native::AbstractModuleSourceCtor
         | Native::AbstractModuleSourceToStringTag
+        | Native::DecoratorAddElement
+        | Native::DecoratorDecorateElements
+        | Native::DecoratorDecorateClass
+        | Native::DecoratorRunInitializers
+        | Native::DecoratorInitializeField
+        | Native::DecoratorRunFieldInitializers
         | Native::TypedArraySpecies
         | Native::TypedArrayBuffer
         | Native::TypedArrayByteLength
@@ -1688,6 +1714,10 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::AtomicsXor => 3,
         Native::AtomicsCompareExchange | Native::AtomicsWait | Native::AtomicsWaitAsync => 4,
         Native::AtomicsIsLockFree | Native::HostEvalScript => 1,
+        Native::DecoratorAccessGet
+        | Native::DecoratorAccessHas
+        | Native::DecoratorAddInitializer => 1,
+        Native::DecoratorAccessSet => 2,
         Native::AtomicsLoad => 2,
         Native::AtomicsPause
         | Native::PromiseValueThunk
@@ -8360,6 +8390,18 @@ fn dispatch_native(
             "AbstractModuleSource is not directly constructable",
         )),
         Native::AbstractModuleSourceToStringTag => crate::module::module_source_class(vm, this),
+        Native::DecoratorAddElement => crate::decorators::add_element(vm, args),
+        Native::DecoratorDecorateElements => crate::decorators::decorate_elements(vm, args),
+        Native::DecoratorDecorateClass => crate::decorators::decorate_class(vm, args),
+        Native::DecoratorRunInitializers => crate::decorators::run_initializers(vm, args),
+        Native::DecoratorInitializeField => crate::decorators::initialize_field(vm, args),
+        Native::DecoratorRunFieldInitializers => {
+            crate::decorators::run_field_initializers(vm, args)
+        }
+        Native::DecoratorAccessGet => crate::decorators::access_get(vm, args),
+        Native::DecoratorAccessSet => crate::decorators::access_set(vm, args),
+        Native::DecoratorAccessHas => crate::decorators::access_has(vm, args),
+        Native::DecoratorAddInitializer => crate::decorators::add_initializer(vm, args),
         Native::TypedArraySpecies => Ok(this),
         Native::TypedArrayBuffer => crate::typed_array_builtins::typed_array_buffer(vm, this),
         Native::TypedArrayByteLength => {

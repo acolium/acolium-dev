@@ -446,6 +446,24 @@ impl Compiler<'_> {
             .ok_or_else(|| syntax("class without a constructor", ORIGIN))?;
         let mark = self.f().next_reg;
         let outer_strict = std::mem::replace(&mut self.f().is_strict, true);
+        let decorated = class.is_decorated();
+        // Class decorators are evaluated first, outside the class scope, in source order.
+        let class_decorators = if class.decorators.is_empty() {
+            None
+        } else {
+            let count = u16::try_from(class.decorators.len() * 2).map_err(|_| too_large(ORIGIN))?;
+            let start = self.temps(count, ORIGIN)?;
+            for (index, decorator) in class.decorators.iter().enumerate() {
+                let at = start + (index * 2) as u16;
+                self.decorator(decorator, at, at + 1)?;
+            }
+            Some((start, count))
+        };
+        let class_name: Rc<[u16]> = match (&class.name, &name) {
+            (Some(own), _) => own.encode_utf16().collect::<Vec<u16>>().into(),
+            (None, Some(given)) => Rc::clone(given),
+            (None, None) => Rc::from(Vec::new()),
+        };
         // A private name's kind bits. A getter and a setter of one placement may share a name.
         const FIELD: u8 = 1;
         const METHOD: u8 = 2;
@@ -547,6 +565,31 @@ impl Compiler<'_> {
                 _ => {}
             }
         }
+        if decorated {
+            for binding in [
+                crate::ast::DECORATED_INSTANCE_EXTRA,
+                crate::ast::DECORATED_STATIC_EXTRA,
+            ] {
+                decls.push(Decl::new(
+                    Rc::from(binding),
+                    BindingKind::Var,
+                    ORIGIN,
+                    Source::Fresh,
+                ));
+            }
+            for member in &class.members {
+                if let (ClassMemberKind::Field, Expr::Ident(record, _)) =
+                    (member.kind, &member.value)
+                {
+                    decls.push(Decl::new(
+                        Rc::clone(record),
+                        BindingKind::Var,
+                        ORIGIN,
+                        Source::Fresh,
+                    ));
+                }
+            }
+        }
         self.open_scope(decls, ORIGIN)?;
         for (name, _, _) in &private_names {
             self.emit(Instr::NewPrivateName);
@@ -582,6 +625,20 @@ impl Compiler<'_> {
         let static_initializer = self.temp(ORIGIN)?;
         self.emit(Instr::LdaUndefined);
         self.emit(Instr::Star(static_initializer));
+        if decorated {
+            self.decorated_class_body(
+                class,
+                constructor,
+                prototype,
+                static_initializer,
+                class_decorators,
+                class_name,
+            )?;
+            self.close_scope();
+            self.f().is_strict = outer_strict;
+            self.release(mark);
+            return Ok(());
+        }
         let mut computed_index = 0;
         for member in &class.members {
             match member.kind {
@@ -710,6 +767,407 @@ impl Compiler<'_> {
         self.close_scope();
         self.f().is_strict = outer_strict;
         self.release(mark);
+        Ok(())
+    }
+
+    /// The value of a decorator into `function`, and its receiver into `receiver`: the object of
+    /// a member expression, or undefined (DecoratorEvaluation).
+    fn decorator(&mut self, decorator: &Expr, function: Reg, receiver: Reg) -> CResult<()> {
+        match decorator {
+            Expr::Member(object, name) => {
+                self.expr(object)?;
+                self.emit(Instr::Star(receiver));
+                let name = self.name_slot(name, ORIGIN)?;
+                let ic = self.ic(ORIGIN)?;
+                self.emit(Instr::GetNamed {
+                    obj: receiver,
+                    name,
+                    ic,
+                });
+            }
+            Expr::PrivateMember(object, name) => {
+                self.expr(object)?;
+                self.emit(Instr::Star(receiver));
+                self.load_name(name, ORIGIN)?;
+                let key = self.temp(ORIGIN)?;
+                self.emit(Instr::Star(key));
+                self.emit(Instr::GetPrivate { obj: receiver, key });
+                self.release(key);
+            }
+            _ => {
+                self.expr(decorator)?;
+                self.emit(Instr::Star(function));
+                self.emit(Instr::LdaUndefined);
+                self.emit(Instr::Star(receiver));
+                return Ok(());
+            }
+        }
+        self.emit(Instr::Star(function));
+        Ok(())
+    }
+
+    /// Calls the intrinsic with the arguments in `window + 1 ..`, `this` being undefined.
+    fn call_intrinsic(
+        &mut self,
+        intrinsic: crate::ast::Intrinsic,
+        window: Reg,
+        argc: u16,
+    ) -> CResult<()> {
+        let callee = self.temp(ORIGIN)?;
+        self.emit(Instr::LdaIntrinsic(intrinsic as u8));
+        self.emit(Instr::Star(callee));
+        self.emit(Instr::CallUndefined {
+            callee,
+            args: window,
+            argc,
+        });
+        self.release(callee);
+        Ok(())
+    }
+
+    /// The elements of a decorated class, after its constructor and prototype exist. Each
+    /// method, accessor and decorated field becomes a record (`Intrinsic::AddElement`) after its
+    /// decorators and key are evaluated; `Intrinsic::DecorateElements` then applies the
+    /// decorators and defines the public elements, the private ones are installed from their
+    /// records, the class decorators run, and the class binding, the static initializer and
+    /// the class's extra initializers follow (ClassDefinitionEvaluation).
+    fn decorated_class_body(
+        &mut self,
+        class: &ClassNode,
+        constructor: Reg,
+        prototype: Reg,
+        static_initializer: Reg,
+        class_decorators: Option<(Reg, u16)>,
+        class_name: Rc<[u16]>,
+    ) -> CResult<()> {
+        use crate::ast::Intrinsic;
+        const FIELD: f64 = 0.0;
+        const METHOD: f64 = 1.0;
+        const GETTER: f64 = 2.0;
+        const SETTER: f64 = 3.0;
+        const ACCESSOR: f64 = 4.0;
+        let records = self.temp(ORIGIN)?;
+        self.emit(Instr::CreateArray {
+            start: records,
+            count: 0,
+        });
+        self.emit(Instr::Star(records));
+        // The private elements to install once decorated: the record's index, its kind (an
+        // auto-accessor installs a getter and a setter), its name and whether it is static.
+        let mut privates: Vec<(u32, f64, Name, bool)> = Vec::new();
+        let mut record_count: u32 = 0;
+        let mut computed_index = 0;
+        let members = &class.members;
+        let mut index = 0;
+        while index < members.len() {
+            let member = &members[index];
+            index += 1;
+            match member.kind {
+                ClassMemberKind::Constructor => continue,
+                ClassMemberKind::Initializer if member.is_static => {
+                    self.expr(&member.value)?;
+                    self.emit(Instr::Star(static_initializer));
+                    self.emit(Instr::SetHome {
+                        func: static_initializer,
+                        home: constructor,
+                    });
+                    continue;
+                }
+                ClassMemberKind::Initializer => {
+                    let initializer = self.temp(ORIGIN)?;
+                    self.expr(&member.value)?;
+                    self.emit(Instr::Star(initializer));
+                    self.emit(Instr::SetHome {
+                        func: initializer,
+                        home: prototype,
+                    });
+                    self.emit(Instr::Ldar(initializer));
+                    self.store_name(INITIALIZER, ORIGIN, true)?;
+                    self.release(initializer);
+                    continue;
+                }
+                ClassMemberKind::StaticBlock | ClassMemberKind::AutoAccessor => {
+                    return Err(syntax("a class member that the parser expands", ORIGIN));
+                }
+                ClassMemberKind::ComputedKey => {
+                    return Err(syntax("an accessor key outside its accessor", ORIGIN));
+                }
+                _ => {}
+            }
+            let home = if member.is_static {
+                constructor
+            } else {
+                prototype
+            };
+            // An auto-accessor's storage field leads its group: its computed key, then its
+            // getter and setter.
+            let storage = matches!(
+                (&member.kind, &member.key),
+                (ClassMemberKind::Field, PropKey::Private(name)) if name.starts_with("#%accessor")
+            );
+            if member.kind == ClassMemberKind::Field && !storage && member.decorators.is_empty() {
+                if let PropKey::Computed(key) = &member.key {
+                    self.expr(key)?;
+                    self.emit(Instr::ToPropertyKey);
+                    self.store_name(&computed_field_name(computed_index), ORIGIN, true)?;
+                    computed_index += 1;
+                }
+                continue;
+            }
+            // The window of the AddElement call: `this`, the records, the kind, the flags, the
+            // key, the name, the value, the second value, then the decorators.
+            let decorator_slots =
+                u16::try_from(member.decorators.len() * 2).map_err(|_| too_large(ORIGIN))?;
+            let window = self.temps(8 + decorator_slots, ORIGIN)?;
+            for (at, decorator) in member.decorators.iter().enumerate() {
+                let slot = window + 8 + (at * 2) as u16;
+                self.decorator(decorator, slot, slot + 1)?;
+            }
+            self.emit(Instr::LdaUndefined);
+            self.emit(Instr::Star(window));
+            self.emit(Instr::Ldar(records));
+            self.emit(Instr::Star(window + 1));
+            self.emit(Instr::LdaUndefined);
+            self.emit(Instr::Star(window + 6));
+            self.emit(Instr::Star(window + 7));
+            let (key_member, kind) = if storage {
+                // The group's key is the getter's: its hidden computed binding, its name, or
+                // its private name.
+                if members.get(index).map(|next| next.kind) == Some(ClassMemberKind::ComputedKey) {
+                    let next = &members[index];
+                    index += 1;
+                    if let (PropKey::Computed(key), Expr::Ident(hidden, _)) =
+                        (&next.key, &next.value)
+                    {
+                        self.expr(key)?;
+                        self.emit(Instr::ToPropertyKey);
+                        self.store_name(hidden, ORIGIN, true)?;
+                    }
+                }
+                let getter = members
+                    .get(index)
+                    .ok_or_else(|| syntax("an accessor without its getter", ORIGIN))?;
+                (getter, ACCESSOR)
+            } else {
+                let kind = match (member.kind, &member.value) {
+                    (ClassMemberKind::Field, _) => FIELD,
+                    (ClassMemberKind::Accessor, Expr::Accessor { setter: true, .. }) => SETTER,
+                    (ClassMemberKind::Accessor, _) => GETTER,
+                    _ => METHOD,
+                };
+                (member, kind)
+            };
+            let private = match &key_member.key {
+                PropKey::Private(name) => {
+                    self.load_name(name, ORIGIN)?;
+                    self.emit(Instr::Star(window + 4));
+                    let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
+                    let constant = self.string_constant(&units, ORIGIN)?;
+                    self.emit(Instr::LdaConst(constant));
+                    self.emit(Instr::Star(window + 5));
+                    Some(Rc::clone(name))
+                }
+                PropKey::Named(name) => {
+                    let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
+                    let constant = self.string_constant(&units, ORIGIN)?;
+                    self.emit(Instr::LdaConst(constant));
+                    self.emit(Instr::Star(window + 4));
+                    self.emit(Instr::Star(window + 5));
+                    None
+                }
+                PropKey::Computed(key) => {
+                    if kind == FIELD {
+                        self.expr(key)?;
+                        self.emit(Instr::ToPropertyKey);
+                        self.store_name(&computed_field_name(computed_index), ORIGIN, true)?;
+                        computed_index += 1;
+                    } else {
+                        self.expr(key)?;
+                        self.emit(Instr::ToPropertyKey);
+                    }
+                    self.emit(Instr::Star(window + 4));
+                    self.emit(Instr::Star(window + 5));
+                    None
+                }
+                PropKey::Spread => return Err(syntax("a class member has no key", ORIGIN)),
+            };
+            let mut flags = 0.0;
+            if member.is_static {
+                flags += 1.0;
+            }
+            if private.is_some() {
+                flags += 2.0;
+            }
+            self.number(kind, ORIGIN)?;
+            self.emit(Instr::Star(window + 2));
+            self.number(flags, ORIGIN)?;
+            self.emit(Instr::Star(window + 3));
+            // The functions of the element, with their home object.
+            let functions: Vec<&ClassMember> = if storage {
+                let pair = members
+                    .get(index..index + 2)
+                    .ok_or_else(|| syntax("an accessor without its getter and setter", ORIGIN))?;
+                index += 2;
+                pair.iter().collect()
+            } else if kind == FIELD {
+                Vec::new()
+            } else {
+                vec![member]
+            };
+            for (slot, function_member) in functions.iter().enumerate() {
+                let target = window + 6 + slot as u16;
+                match (&function_member.value, &private) {
+                    (Expr::Accessor { function, .. }, Some(_)) => {
+                        self.expr(&Expr::Function(Rc::clone(function)))?;
+                    }
+                    (Expr::Accessor { setter, function }, None) => {
+                        self.accessor_closure(function, *setter, &function_member.key, window + 4)?;
+                    }
+                    (value, _) => {
+                        self.expr(value)?;
+                        if matches!(function_member.key, PropKey::Computed(_)) {
+                            self.emit(Instr::SetFunctionName {
+                                key: window + 4,
+                                prefix: 0,
+                            });
+                        }
+                    }
+                }
+                self.emit(Instr::Star(target));
+                self.emit(Instr::SetHome { func: target, home });
+            }
+            self.call_intrinsic(Intrinsic::AddElement, window, 7 + decorator_slots)?;
+            if let Expr::Ident(binding, _) = &member.value {
+                if member.kind == ClassMemberKind::Field {
+                    self.store_name(binding, ORIGIN, true)?;
+                }
+            }
+            if let Some(name) = private {
+                if kind != FIELD {
+                    privates.push((record_count, kind, name, member.is_static));
+                }
+            }
+            record_count += 1;
+            self.release(window);
+        }
+        // Apply the element decorators, define the public elements, and keep the method extra
+        // initializers.
+        let window = self.temps(4, ORIGIN)?;
+        self.emit(Instr::LdaUndefined);
+        self.emit(Instr::Star(window));
+        self.emit(Instr::Ldar(constructor));
+        self.emit(Instr::Star(window + 1));
+        self.emit(Instr::Ldar(prototype));
+        self.emit(Instr::Star(window + 2));
+        self.emit(Instr::Ldar(records));
+        self.emit(Instr::Star(window + 3));
+        self.call_intrinsic(Intrinsic::DecorateElements, window, 3)?;
+        self.emit(Instr::Star(window));
+        for (at, binding) in [
+            crate::ast::DECORATED_INSTANCE_EXTRA,
+            crate::ast::DECORATED_STATIC_EXTRA,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            self.number(at as f64, ORIGIN)?;
+            self.emit(Instr::GetKeyed(window));
+            self.store_name(binding, ORIGIN, true)?;
+        }
+        // Install the private methods and accessors from their records: a static one on the
+        // constructor now, an instance one in the hidden binding the instance initializer reads.
+        for (record_index, kind, name, is_static) in privates {
+            self.number(f64::from(record_index), ORIGIN)?;
+            self.emit(Instr::GetKeyed(records));
+            self.emit(Instr::Star(window));
+            let halves: &[(f64, PrivateElementKind)] = if kind == ACCESSOR {
+                &[
+                    (4.0, PrivateElementKind::Getter),
+                    (5.0, PrivateElementKind::Setter),
+                ]
+            } else if kind == GETTER {
+                &[(4.0, PrivateElementKind::Getter)]
+            } else if kind == SETTER {
+                &[(4.0, PrivateElementKind::Setter)]
+            } else {
+                &[(4.0, PrivateElementKind::Method)]
+            };
+            for &(slot, element) in halves {
+                if is_static {
+                    self.load_name(&name, ORIGIN)?;
+                    self.emit(Instr::Star(window + 1));
+                    self.number(slot, ORIGIN)?;
+                    self.emit(Instr::GetKeyed(window));
+                    self.emit(match element {
+                        PrivateElementKind::Method => Instr::DefinePrivateMethod {
+                            obj: constructor,
+                            key: window + 1,
+                        },
+                        PrivateElementKind::Getter => Instr::DefinePrivateAccessor {
+                            obj: constructor,
+                            key: window + 1,
+                            setter: false,
+                        },
+                        PrivateElementKind::Setter => Instr::DefinePrivateAccessor {
+                            obj: constructor,
+                            key: window + 1,
+                            setter: true,
+                        },
+                    });
+                } else {
+                    self.number(slot, ORIGIN)?;
+                    self.emit(Instr::GetKeyed(window));
+                    self.store_name(&private_element_name(element, &name), ORIGIN, true)?;
+                }
+            }
+        }
+        self.release(window);
+        // The class decorators, last to first, with the list of the class's extra initializers.
+        let class_extra = self.temp(ORIGIN)?;
+        self.emit(Instr::CreateArray {
+            start: class_extra,
+            count: 0,
+        });
+        self.emit(Instr::Star(class_extra));
+        let class_value = self.temp(ORIGIN)?;
+        self.emit(Instr::Ldar(constructor));
+        self.emit(Instr::Star(class_value));
+        if let Some((start, count)) = class_decorators {
+            let window = self.temps(4 + count, ORIGIN)?;
+            self.emit(Instr::LdaUndefined);
+            self.emit(Instr::Star(window));
+            self.emit(Instr::Ldar(constructor));
+            self.emit(Instr::Star(window + 1));
+            let constant = self.string_constant(&class_name, ORIGIN)?;
+            self.emit(Instr::LdaConst(constant));
+            self.emit(Instr::Star(window + 2));
+            self.emit(Instr::Ldar(class_extra));
+            self.emit(Instr::Star(window + 3));
+            for offset in 0..count {
+                self.emit(Instr::Ldar(start + offset));
+                self.emit(Instr::Star(window + 4 + offset));
+            }
+            self.call_intrinsic(Intrinsic::DecorateClass, window, 3 + count)?;
+            self.emit(Instr::Star(class_value));
+            self.release(window);
+        }
+        if let Some(name) = &class.name {
+            self.emit(Instr::Ldar(class_value));
+            self.store_name(name, ORIGIN, true)?;
+        }
+        // The static initializer runs the static method extra initializers first.
+        self.emit(Instr::Ldar(static_initializer));
+        self.emit(Instr::RunInitializer { this: class_value });
+        let window = self.temps(3, ORIGIN)?;
+        self.emit(Instr::LdaUndefined);
+        self.emit(Instr::Star(window));
+        self.emit(Instr::Ldar(class_value));
+        self.emit(Instr::Star(window + 1));
+        self.emit(Instr::Ldar(class_extra));
+        self.emit(Instr::Star(window + 2));
+        self.call_intrinsic(Intrinsic::RunInitializers, window, 2)?;
+        self.release(window);
+        self.emit(Instr::Ldar(class_value));
         Ok(())
     }
 
@@ -3630,6 +4088,9 @@ impl Compiler<'_> {
                     },
                 });
                 self.release(this);
+            }
+            Expr::Intrinsic(intrinsic) => {
+                self.emit(Instr::LdaIntrinsic(*intrinsic as u8));
             }
             Expr::InitFields => {
                 let this = self.temp(ORIGIN)?;

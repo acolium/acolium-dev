@@ -66,7 +66,7 @@ impl Vm {
             .unwrap_or(Value::UNDEFINED))
     }
 
-    fn array_length(&self, array: ObjRef) -> VmResult<u32> {
+    pub(crate) fn array_length(&self, array: ObjRef) -> VmResult<u32> {
         Ok(Heap::element_len(self.heap.object(array)?))
     }
 

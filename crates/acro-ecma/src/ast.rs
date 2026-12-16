@@ -121,6 +121,21 @@ pub struct ClassNode {
     pub members: Vec<ClassMember>,
     /// The class's own name, which its body binds. Absent for an anonymous class expression.
     pub name: Option<Name>,
+    /// The decorators of the class, in source order.
+    pub decorators: Vec<Expr>,
+}
+
+impl ClassNode {
+    /// Whether the class or any of its members is decorated, which compiles it on the path that
+    /// applies decorators.
+    #[must_use]
+    pub fn is_decorated(&self) -> bool {
+        !self.decorators.is_empty()
+            || self
+                .members
+                .iter()
+                .any(|member| !member.decorators.is_empty())
+    }
 }
 
 #[derive(Debug)]
@@ -130,6 +145,8 @@ pub struct ClassMember {
     pub key: PropKey,
     /// `Expr::Function` for the constructor and for methods, `Expr::Accessor` for accessors.
     pub value: Expr,
+    /// The decorators of the member, in source order.
+    pub decorators: Vec<Expr>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -152,6 +169,49 @@ pub enum ClassMemberKind {
     /// The computed key of an expanded `accessor` field, evaluated once in class-body order into
     /// the hidden binding its value names (an `Expr::Ident`), which its getter and setter read.
     ComputedKey,
+}
+
+/// The class binding prefix of the record of a decorated field or auto-accessor, followed by
+/// its index among them.
+pub const DECORATED_FIELD: &str = "%decorated";
+/// The class binding of the extra initializers of decorated instance methods.
+pub const DECORATED_INSTANCE_EXTRA: &str = "%instance-extra";
+/// The class binding of the extra initializers of decorated static methods.
+pub const DECORATED_STATIC_EXTRA: &str = "%static-extra";
+
+/// The engine-internal functions that the code of a decorated class calls
+/// (`Instr::LdaIntrinsic`). Each takes its operands as arguments.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Intrinsic {
+    /// `(records, kind, flags, key, name, value, second, ...decorators)`: appends the record of a
+    /// class element to `records` and returns it.
+    AddElement,
+    /// `(constructor, prototype, records)`: applies the decorators of every element in the
+    /// order of ClassDefinitionEvaluation, defines the public methods and accessors, and returns
+    /// the array of the instance and the static method extra initializers.
+    DecorateElements,
+    /// `(constructor, name, extraInitializers, ...decorators)`: applies the class decorators and
+    /// returns the class.
+    DecorateClass,
+    /// `(receiver, initializers)`: calls each function of the array with the receiver.
+    RunInitializers,
+    /// `(receiver, record, value)`: the initial value of a decorated field or accessor, passed
+    /// through the initializers its decorators returned.
+    InitializeField,
+    /// `(receiver, record)`: runs the extra initializers of a decorated field or accessor.
+    RunFieldInitializers,
+}
+
+impl Intrinsic {
+    pub const ALL: [Self; 6] = [
+        Self::AddElement,
+        Self::DecorateElements,
+        Self::DecorateClass,
+        Self::RunInitializers,
+        Self::InitializeField,
+        Self::RunFieldInitializers,
+    ];
 }
 
 /// The pattern and flags of a regular expression literal, as written.
@@ -203,6 +263,8 @@ pub enum Expr {
     InitField(Box<(FieldKey, Expr)>),
     /// Runs the instance initializer of the class of the running constructor on `this`.
     InitFields,
+    /// An engine-internal function that the code of a decorated class calls.
+    Intrinsic(Intrinsic),
     /// Installs the private method or accessor `name` (the first name) on `this`, from the hidden
     /// binding that holds it (the second name).
     InitPrivate(Box<(PrivateElementKind, Name, Name)>),
@@ -335,8 +397,10 @@ impl Expr {
                 }
             }
             Self::Class(class) => {
+                out.extend(&class.decorators);
                 out.extend(class.heritage.as_deref());
                 for member in &class.members {
+                    out.extend(&member.decorators);
                     if let PropKey::Computed(key) = &member.key {
                         out.push(key);
                     }
@@ -348,7 +412,8 @@ impl Expr {
             Self::Sloppy(literal) => out.push(literal),
             Self::YieldStar(operand) => out.push(operand),
             Self::PrivateMember(object, _) | Self::OptPrivateMember(object, _) => out.push(object),
-            Self::PrivateName(_) | Self::InitFields | Self::InitPrivate(_) => {}
+            Self::PrivateName(_) | Self::InitFields | Self::InitPrivate(_) | Self::Intrinsic(_) => {
+            }
             Self::InitField(field) => out.push(&field.1),
             Self::InvokeStatic(callee) => out.push(callee),
             Self::DestructuringAssign { pattern, value } => {
@@ -446,7 +511,8 @@ impl Expr {
             }
             Self::YieldStar(operand) => take(operand),
             Self::PrivateMember(object, _) | Self::OptPrivateMember(object, _) => take(object),
-            Self::PrivateName(_) | Self::InitFields | Self::InitPrivate(_) => {}
+            Self::PrivateName(_) | Self::InitFields | Self::InitPrivate(_) | Self::Intrinsic(_) => {
+            }
             Self::InitField(field) => take(&mut field.1),
             Self::InvokeStatic(callee) => take(callee),
             Self::DestructuringAssign { value, .. } => take(value),
@@ -462,10 +528,16 @@ impl Expr {
                 }
             }
             Self::Class(class) => {
+                for decorator in class.decorators.iter_mut() {
+                    take(decorator);
+                }
                 if let Some(heritage) = &mut class.heritage {
                     take(heritage);
                 }
                 for member in class.members.iter_mut() {
+                    for decorator in member.decorators.iter_mut() {
+                        take(decorator);
+                    }
                     if let PropKey::Computed(key) = &mut member.key {
                         take(key);
                     }

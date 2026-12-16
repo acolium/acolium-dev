@@ -9,9 +9,9 @@ use std::rc::Rc;
 use crate::ast::{
     BinOp, Binding, CallExpr, ClassMember, ClassMemberKind, ClassNode, DeclKind, Declarator,
     Dispose, EvalContext, Expr, FieldKey, ForInStmt, ForInTarget, ForInit, ForStmt, FunctionNode,
-    LogicOp, Name, Pattern, Pos, PrivateElementKind, PropKey, RegExpLiteral, Stmt, SuperCall,
-    SwitchCase, SwitchStmt, TaggedTemplate, TemplateLiteral, TryStmt, UnaryOp, computed_field_name,
-    private_element_name,
+    Intrinsic, LogicOp, Name, Pattern, Pos, PrivateElementKind, PropKey, RegExpLiteral, Stmt,
+    SuperCall, SwitchCase, SwitchStmt, TaggedTemplate, TemplateLiteral, TryStmt, UnaryOp,
+    computed_field_name, private_element_name,
 };
 use crate::error::{SourceError, SourceErrorKind};
 use crate::lexer::{Kw, Lexer, P, TemplateChunk, Tok, Token};
@@ -90,6 +90,8 @@ pub struct Parser<'a> {
     /// Set by a static block for the function body it is about to parse, whose own statements
     /// may not `return`. Arrow and function bodies nested in it reset the flag.
     static_block_pending: bool,
+    /// The decorators of the class about to be parsed, which `class_tail` takes.
+    pending_decorators: Vec<Expr>,
     /// Early errors of object literals that are valid only as assignment patterns: a
     /// CoverInitializedName and a repeated `__proto__` (ECMA-262 13.2.5.1). Converting a literal
     /// to a pattern drops those recorded while it was parsed; any left fail the script.
@@ -343,6 +345,7 @@ impl<'a> Parser<'a> {
             arguments_forbidden: None,
             await_reserved: None,
             static_block_pending: false,
+            pending_decorators: Vec::new(),
             cover_errors: Vec::new(),
             last_parenthesized: (u32::MAX, u32::MAX),
             in_static_block: false,
@@ -835,7 +838,7 @@ impl<'a> Parser<'a> {
     /// Early errors shared by every Statement position: a class declaration is not a
     /// Statement, and IsLabelledFunction(Statement) must be false.
     fn reject_declaration_in_statement_position(&mut self) -> PResult<()> {
-        if self.at_kw(Kw::Class) {
+        if self.at_kw(Kw::Class) || self.at_punct(P::At) {
             return Err(self.syntax("a class declaration is not allowed in this statement"));
         }
         if self.at_labelled_function() {
@@ -1048,6 +1051,10 @@ impl<'a> Parser<'a> {
                 Ok(Stmt::Empty)
             }
             Tok::Keyword(Kw::Class) => self.class_declaration(),
+            Tok::Punct(P::At) => {
+                self.class_decorators()?;
+                self.class_declaration()
+            }
             Tok::Keyword(Kw::Switch) => self.switch_statement(),
             Tok::Keyword(Kw::With) => self.with_statement(),
             // A Script has no import or export declarations: only an `import(...)` call
@@ -2893,6 +2900,10 @@ impl<'a> Parser<'a> {
             }
             Tok::Keyword(Kw::Function) => Ok(Expr::Function(self.function(true, false)?)),
             Tok::Keyword(Kw::Class) => self.class_expression(),
+            Tok::Punct(P::At) => {
+                self.class_decorators()?;
+                self.class_expression()
+            }
             Tok::Keyword(Kw::Super) => self.super_reference(),
             // An ImportCall is not a MemberExpression, so `new import(x)` is a SyntaxError, but
             // `import.meta` is one.
@@ -3081,6 +3092,72 @@ impl<'a> Parser<'a> {
         ))
     }
 
+    /// The decorators before `class`, which the class's `class_tail` takes. Only one list may
+    /// precede a class.
+    pub(crate) fn class_decorators(&mut self) -> PResult<()> {
+        if !self.pending_decorators.is_empty() {
+            return Err(self.syntax("a class may have only one decorator list"));
+        }
+        let decorators = self.decorator_list()?;
+        if !self.at_kw(Kw::Class) {
+            return Err(self.syntax("decorators must precede a class"));
+        }
+        self.pending_decorators = decorators;
+        Ok(())
+    }
+
+    /// A DecoratorList: each `@` then a DecoratorMemberExpression (an identifier reference and
+    /// `.name` or `.#name` steps), that followed by arguments, or a parenthesized expression.
+    pub(crate) fn decorator_list(&mut self) -> PResult<Vec<Expr>> {
+        let mut decorators = Vec::new();
+        while self.at_punct(P::At) {
+            let pos = self.pos();
+            self.advance();
+            if self.eat_punct(P::LParen) {
+                let expr = self.expression(true)?;
+                self.expect_punct(P::RParen, "expected ')'")?;
+                decorators.push(expr);
+                continue;
+            }
+            if !matches!(self.current().tok, Tok::Ident(_) | Tok::Keyword(Kw::Yield)) {
+                return Err(self.syntax("expected a decorator"));
+            }
+            let mut expr = self.primary()?;
+            if !matches!(expr, Expr::Ident(..)) {
+                return Err(self.syntax("expected a decorator"));
+            }
+            while self.eat_punct(P::Dot) {
+                if self.at_punct(P::Hash) {
+                    let at = self.pos();
+                    let hash_start = self.current().start;
+                    self.advance();
+                    if self.current().start != hash_start + 1 {
+                        return Err(
+                            self.syntax("whitespace is not allowed after '#' in a private name")
+                        );
+                    }
+                    let name: Name = Rc::from(format!("#{}", self.property_name()?));
+                    self.note_private_reference(&name, at)?;
+                    expr = Expr::PrivateMember(Box::new(expr), name);
+                } else {
+                    let name = self.property_name()?;
+                    expr = Expr::Member(Box::new(expr), name);
+                }
+            }
+            if self.at_punct(P::LParen) {
+                let args = self.arguments()?;
+                expr = Expr::Call(Box::new(CallExpr {
+                    callee: expr,
+                    args,
+                    pos,
+                    eval: None,
+                }));
+            }
+            decorators.push(expr);
+        }
+        Ok(decorators)
+    }
+
     /// A class expression. A name is the constructor's own binding, as for a named function.
     fn class_expression(&mut self) -> PResult<Expr> {
         self.advance();
@@ -3136,6 +3213,7 @@ impl<'a> Parser<'a> {
     }
 
     fn class_tail(&mut self, name: Option<Name>) -> PResult<ClassNode> {
+        let decorators = std::mem::take(&mut self.pending_decorators);
         let pos = self.pos();
         // Every part of a class is strict code.
         let saved_strict = core::mem::replace(&mut self.strict, true);
@@ -3199,6 +3277,7 @@ impl<'a> Parser<'a> {
                     self_binding: false,
                     pos,
                 })),
+                decorators: Vec::new(),
             });
         }
         for member in &mut members {
@@ -3233,7 +3312,13 @@ impl<'a> Parser<'a> {
                 self_binding: false,
                 pos,
             })),
+            decorators: Vec::new(),
         };
+        // A decorated class runs the initializers its decorators add (`DECORATED_*` bindings,
+        // which the compiler fills).
+        let decorated =
+            !decorators.is_empty() || members.iter().any(|member| !member.decorators.is_empty());
+        let mut decorated_fields = 0;
         let mut kept = Vec::with_capacity(members.len());
         let mut instance_body = Vec::new();
         let mut instance_methods = Vec::new();
@@ -3251,13 +3336,38 @@ impl<'a> Parser<'a> {
                         }
                         PropKey::Spread => return Err(self.syntax("expected a class field name")),
                     };
-                    let value = std::mem::replace(&mut member.value, Expr::Hole);
-                    let field = Stmt::Expr(Expr::InitField(Box::new((key, value))));
-                    if member.is_static {
-                        static_body.push(field);
-                    } else {
-                        instance_body.push(field);
+                    let mut value = std::mem::replace(&mut member.value, Expr::Hole);
+                    let mut extra = None;
+                    if !member.decorators.is_empty() {
+                        // The initial value passes through the initializers the decorators
+                        // returned, then the extra initializers they added run. The record of
+                        // the field, which holds both, is the binding the member's value names.
+                        let record: Name =
+                            Rc::from(format!("{}{decorated_fields}", crate::ast::DECORATED_FIELD));
+                        decorated_fields += 1;
+                        if matches!(value, Expr::Hole) {
+                            value = Expr::Unary(UnaryOp::Void, Box::new(Expr::Number(0.0)));
+                        }
+                        value = intrinsic_call(
+                            Intrinsic::InitializeField,
+                            vec![Expr::This(pos), Expr::Ident(Rc::clone(&record), pos), value],
+                            pos,
+                        );
+                        extra = Some(Stmt::Expr(intrinsic_call(
+                            Intrinsic::RunFieldInitializers,
+                            vec![Expr::This(pos), Expr::Ident(Rc::clone(&record), pos)],
+                            pos,
+                        )));
+                        member.value = Expr::Ident(record, pos);
                     }
+                    let field = Stmt::Expr(Expr::InitField(Box::new((key, value))));
+                    let body = if member.is_static {
+                        &mut static_body
+                    } else {
+                        &mut instance_body
+                    };
+                    body.push(field);
+                    body.extend(extra);
                     kept.push(member);
                 }
                 ClassMemberKind::Method | ClassMemberKind::Accessor
@@ -3277,6 +3387,19 @@ impl<'a> Parser<'a> {
                 }
                 _ => kept.push(member),
             }
+        }
+        if decorated {
+            // The extra initializers of decorated methods run after the private methods are
+            // installed and before the fields; those of static methods before static fields.
+            let run = |binding: &str| {
+                Stmt::Expr(intrinsic_call(
+                    Intrinsic::RunInitializers,
+                    vec![Expr::This(pos), Expr::Ident(Rc::from(binding), pos)],
+                    pos,
+                ))
+            };
+            instance_methods.push(run(crate::ast::DECORATED_INSTANCE_EXTRA));
+            static_body.insert(0, run(crate::ast::DECORATED_STATIC_EXTRA));
         }
         // Private methods and accessors are installed before any field is initialized.
         instance_methods.append(&mut instance_body);
@@ -3309,11 +3432,29 @@ impl<'a> Parser<'a> {
             heritage,
             members: kept,
             name,
+            decorators,
         })
     }
 
-    /// One class member: a method, an accessor, or the constructor.
+    /// One class member, after its decorators: a method, an accessor, a field, a static block
+    /// or the constructor. Neither of the last two may be decorated.
     fn class_member(&mut self, derived: bool) -> PResult<ClassMember> {
+        let decorators = self.decorator_list()?;
+        let mut member = self.class_element(derived)?;
+        if !decorators.is_empty()
+            && matches!(
+                member.kind,
+                ClassMemberKind::Constructor | ClassMemberKind::StaticBlock
+            )
+        {
+            return Err(self.syntax("a constructor or static block cannot be decorated"));
+        }
+        member.decorators = decorators;
+        Ok(member)
+    }
+
+    /// One class member without its decorators.
+    fn class_element(&mut self, derived: bool) -> PResult<ClassMember> {
         let pos = self.pos();
         let is_static = self.at_word("static")
             && !matches!(
@@ -3351,6 +3492,7 @@ impl<'a> Parser<'a> {
                 kind: ClassMemberKind::StaticBlock,
                 key: PropKey::Named(Rc::from("static")),
                 value,
+                decorators: Vec::new(),
             });
         }
         // `accessor name` declares an auto-accessor; `accessor` alone, or before a line break, is a
@@ -3450,6 +3592,7 @@ impl<'a> Parser<'a> {
                 },
                 key,
                 value,
+                decorators: Vec::new(),
             });
         }
         if auto_accessor {
@@ -3515,6 +3658,7 @@ impl<'a> Parser<'a> {
             kind,
             key,
             value,
+            decorators: Vec::new(),
         })
     }
 
@@ -3694,6 +3838,16 @@ impl<'a> Parser<'a> {
     }
 }
 
+/// A call of an engine-internal function, which a decorated class makes.
+fn intrinsic_call(intrinsic: Intrinsic, args: Vec<Expr>, pos: Pos) -> Expr {
+    Expr::Call(Box::new(CallExpr {
+        callee: Expr::Intrinsic(intrinsic),
+        args,
+        pos,
+        eval: None,
+    }))
+}
+
 /// A labelled statement. A labelled function declaration (allowed only where the parser
 /// already checked it) declares and hoists exactly like the bare declaration, and no
 /// `break` or `continue` can target its labels, so the labels are dropped.
@@ -3705,8 +3859,8 @@ fn labelled(name: Name, body: Stmt) -> Stmt {
 }
 
 /// Expands each `accessor` field of a class body into a field of hidden private storage that
-/// takes its initializer, then a getter and a setter of its name that read and write that
-/// storage (ECMA-262 ClassElement : `accessor` ClassElementName Initializer). A computed name is
+/// takes its initializer and decorators, then a getter and a setter of its name that read and
+/// write that storage (ECMA-262 ClassElement : `accessor` ClassElementName Initializer). A computed name is
 /// evaluated once, into a hidden binding that both read.
 fn expand_auto_accessors(members: Vec<ClassMember>, pos: Pos) -> Vec<ClassMember> {
     let mut expanded = Vec::with_capacity(members.len() + 2);
@@ -3718,6 +3872,15 @@ fn expand_auto_accessors(members: Vec<ClassMember>, pos: Pos) -> Vec<ClassMember
         }
         // No source name contains `%`, so neither name can clash with one.
         let storage: Name = Rc::from(format!("#%accessor{count}"));
+        // The storage comes first and carries the decorators, so a decorated class evaluates
+        // them before the key, as ClassElementEvaluation does.
+        expanded.push(ClassMember {
+            is_static: member.is_static,
+            kind: ClassMemberKind::Field,
+            key: PropKey::Private(Rc::clone(&storage)),
+            value: member.value,
+            decorators: member.decorators,
+        });
         let key = match member.key {
             PropKey::Computed(expr) => {
                 let hidden: Name = Rc::from(format!("%accessor-key{count}"));
@@ -3726,6 +3889,7 @@ fn expand_auto_accessors(members: Vec<ClassMember>, pos: Pos) -> Vec<ClassMember
                     kind: ClassMemberKind::ComputedKey,
                     key: PropKey::Computed(expr),
                     value: Expr::Ident(Rc::clone(&hidden), pos),
+                    decorators: Vec::new(),
                 });
                 PropKey::Computed(Expr::Ident(hidden, pos))
             }
@@ -3764,12 +3928,6 @@ fn expand_auto_accessors(members: Vec<ClassMember>, pos: Pos) -> Vec<ClassMember
                 value: Box::new(Expr::Ident(value, pos)),
             })],
         );
-        expanded.push(ClassMember {
-            is_static: member.is_static,
-            kind: ClassMemberKind::Field,
-            key: PropKey::Private(Rc::clone(&storage)),
-            value: member.value,
-        });
         for value in [getter, setter] {
             expanded.push(ClassMember {
                 is_static: member.is_static,
@@ -3783,6 +3941,7 @@ fn expand_auto_accessors(members: Vec<ClassMember>, pos: Pos) -> Vec<ClassMember
                     _ => PropKey::Spread,
                 },
                 value,
+                decorators: Vec::new(),
             });
         }
     }

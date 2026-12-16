@@ -4203,6 +4203,10 @@ impl Vm {
                         }
                     }
                 }
+                Instr::LdaIntrinsic(index) => {
+                    save_pc!();
+                    acc = tri!(crate::decorators::intrinsic(self, index));
+                }
                 Instr::DelegateStart { state, is_async } => {
                     save_pc!();
                     let iterable = acc;

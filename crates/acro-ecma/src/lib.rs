@@ -19,6 +19,7 @@ mod compiler;
 mod data_view;
 mod date;
 mod date_builtins;
+mod decorators;
 mod disposable;
 mod error;
 mod exact_sum;

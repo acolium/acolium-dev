@@ -559,6 +559,9 @@ pub enum Instr {
         index: u16,
         slot: u16,
     },
+    /// Loads the engine-internal function `ast::Intrinsic::ALL[index]`, which only the code of a
+    /// decorated class calls.
+    LdaIntrinsic(u8),
 }
 
 const _: () = assert!(core::mem::size_of::<Instr>() == 8);

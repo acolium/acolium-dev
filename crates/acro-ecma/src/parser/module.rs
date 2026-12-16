@@ -28,6 +28,8 @@ impl Parser<'_> {
                 self.import_declaration(&mut module)
             } else if self.at_kw(Kw::Export) {
                 self.export_declaration(&mut module, &mut exports)
+            } else if self.at_punct(P::At) {
+                self.decorated_module_item(&mut module, &mut exports)
             } else {
                 self.statement()
                     .map(|statement| module.body.push(statement))
@@ -305,6 +307,31 @@ impl Parser<'_> {
         u32::try_from(module.requests.len() - 1).map_err(|_| self.syntax("too many imports"))
     }
 
+    /// A decorator list at the start of a module item, before `class` or before an export of
+    /// a class (`@dec export class` and `@dec export default class`).
+    fn decorated_module_item(
+        &mut self,
+        module: &mut Module,
+        exports: &mut Vec<ExportEntry>,
+    ) -> PResult<()> {
+        let decorators = self.decorator_list()?;
+        if self.at_kw(Kw::Class) {
+            self.pending_decorators = decorators;
+            let statement = self.statement()?;
+            module.body.push(statement);
+            return Ok(());
+        }
+        if !self.at_kw(Kw::Export) {
+            return Err(self.syntax("decorators must precede a class"));
+        }
+        self.pending_decorators = decorators;
+        self.export_declaration(module, exports)?;
+        if !self.pending_decorators.is_empty() {
+            return Err(self.syntax("decorators must precede a class"));
+        }
+        Ok(())
+    }
+
     /// `export ...`.
     fn export_declaration(
         &mut self,
@@ -400,7 +427,8 @@ impl Parser<'_> {
                 self.advance();
                 self.export_default(module, exports, pos)
             }
-            Tok::Keyword(Kw::Var | Kw::Const | Kw::Class | Kw::Function | Kw::Let) => {
+            Tok::Keyword(Kw::Var | Kw::Const | Kw::Class | Kw::Function | Kw::Let)
+            | Tok::Punct(P::At) => {
                 let statement = self.statement()?;
                 self.export_statement(module, exports, statement, pos)
             }
@@ -459,6 +487,9 @@ impl Parser<'_> {
         pos: Pos,
     ) -> PResult<()> {
         let default: Name = Rc::from(DEFAULT_EXPORT);
+        if self.at_punct(P::At) {
+            self.class_decorators()?;
+        }
         let is_async_function = self.at_async_function();
         let local = if self.at_kw(Kw::Function) || is_async_function {
             if is_async_function {
