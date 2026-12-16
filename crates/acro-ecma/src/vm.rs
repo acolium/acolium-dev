@@ -242,6 +242,8 @@ pub struct Realm {
     /// property slots, in declaration order; `Vm::global_names` maps names to slots. Never
     /// exposed to script code.
     pub script_scope: ObjRef,
+    /// The legacy static properties of this realm's %RegExp%, such as `RegExp.lastMatch`.
+    pub regexp_statics: crate::regexp_builtins::RegExpStatics,
 }
 
 impl Realm {
@@ -557,6 +559,8 @@ impl Roots for VmRoots<'_> {
                     *handle = object;
                 }
             }
+            visitor(&mut realm.regexp_statics.input);
+            visitor(&mut realm.regexp_statics.subject);
         }
         for value in self.host_handles.iter_mut().flatten() {
             visitor(value);

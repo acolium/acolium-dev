@@ -611,9 +611,24 @@ pub(crate) enum Native {
     RegExpCompile,
     AsyncIteratorDispose,
     AsyncFromSyncClose,
+    RegExpLegacyInput,
+    RegExpLegacyInputSet,
+    RegExpLegacyLastMatch,
+    RegExpLegacyLastParen,
+    RegExpLegacyLeftContext,
+    RegExpLegacyRightContext,
+    RegExpLegacyParen1,
+    RegExpLegacyParen2,
+    RegExpLegacyParen3,
+    RegExpLegacyParen4,
+    RegExpLegacyParen5,
+    RegExpLegacyParen6,
+    RegExpLegacyParen7,
+    RegExpLegacyParen8,
+    RegExpLegacyParen9,
 }
 
-const ALL: [Native; 598] = [
+const ALL: [Native; 613] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1212,6 +1227,21 @@ const ALL: [Native; 598] = [
     Native::RegExpCompile,
     Native::AsyncIteratorDispose,
     Native::AsyncFromSyncClose,
+    Native::RegExpLegacyInput,
+    Native::RegExpLegacyInputSet,
+    Native::RegExpLegacyLastMatch,
+    Native::RegExpLegacyLastParen,
+    Native::RegExpLegacyLeftContext,
+    Native::RegExpLegacyRightContext,
+    Native::RegExpLegacyParen1,
+    Native::RegExpLegacyParen2,
+    Native::RegExpLegacyParen3,
+    Native::RegExpLegacyParen4,
+    Native::RegExpLegacyParen5,
+    Native::RegExpLegacyParen6,
+    Native::RegExpLegacyParen7,
+    Native::RegExpLegacyParen8,
+    Native::RegExpLegacyParen9,
 ];
 
 const _: () = {
@@ -1349,6 +1379,21 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::StringFontsize
         | Native::StringLink => 1,
         Native::RegExpCompile => 2,
+        Native::RegExpLegacyInputSet => 1,
+        Native::RegExpLegacyInput
+        | Native::RegExpLegacyLastMatch
+        | Native::RegExpLegacyLastParen
+        | Native::RegExpLegacyLeftContext
+        | Native::RegExpLegacyRightContext
+        | Native::RegExpLegacyParen1
+        | Native::RegExpLegacyParen2
+        | Native::RegExpLegacyParen3
+        | Native::RegExpLegacyParen4
+        | Native::RegExpLegacyParen5
+        | Native::RegExpLegacyParen6
+        | Native::RegExpLegacyParen7
+        | Native::RegExpLegacyParen8
+        | Native::RegExpLegacyParen9 => 0,
         Native::TypedArrayAt
         | Native::Uint8ArrayFromBase64
         | Native::Uint8ArrayFromHex
@@ -2438,6 +2483,39 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     let regexp_proto = b.object(object_proto)?;
     let regexp_ctor = b.constructor(global, "RegExp", Native::RegExpCtor, regexp_proto)?;
     b.method(regexp_ctor, "escape", Native::RegExpEscape)?;
+    // The legacy static properties of %RegExp% (Annex B, RegExp legacy features).
+    for name in ["input", "$_"] {
+        b.accessor(
+            regexp_ctor,
+            name,
+            Native::RegExpLegacyInput,
+            Some(Native::RegExpLegacyInputSet),
+        )?;
+    }
+    let statics = [
+        ("lastMatch", "$&", Native::RegExpLegacyLastMatch),
+        ("lastParen", "$+", Native::RegExpLegacyLastParen),
+        ("leftContext", "$`", Native::RegExpLegacyLeftContext),
+        ("rightContext", "$'", Native::RegExpLegacyRightContext),
+    ];
+    for (name, alias, id) in statics {
+        b.getter(regexp_ctor, name, id)?;
+        b.getter(regexp_ctor, alias, id)?;
+    }
+    let parens = [
+        ("$1", Native::RegExpLegacyParen1),
+        ("$2", Native::RegExpLegacyParen2),
+        ("$3", Native::RegExpLegacyParen3),
+        ("$4", Native::RegExpLegacyParen4),
+        ("$5", Native::RegExpLegacyParen5),
+        ("$6", Native::RegExpLegacyParen6),
+        ("$7", Native::RegExpLegacyParen7),
+        ("$8", Native::RegExpLegacyParen8),
+        ("$9", Native::RegExpLegacyParen9),
+    ];
+    for (name, id) in parens {
+        b.getter(regexp_ctor, name, id)?;
+    }
     b.accessor_under(
         regexp_ctor,
         names::SPECIES,
@@ -3725,6 +3803,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         typed_protos,
         typed_ctors,
         script_scope,
+        regexp_statics: crate::regexp_builtins::RegExpStatics::INITIAL,
     })
 }
 
@@ -8382,12 +8461,47 @@ fn dispatch_native(
         Native::IteratorSelf => Ok(this),
         Native::RegExpCtor => {
             let proto = vm.realm.regexp_proto;
-            crate::regexp_builtins::constructor(vm, args, proto, construct)
+            let regexp = crate::regexp_builtins::constructor(vm, args, proto, construct)?;
+            // RegExpAlloc enables the legacy features only for %RegExp% of this realm as newTarget.
+            let new_target = vm.native_new_target;
+            if construct && new_target != Value::object(vm.realm.regexp_ctor) {
+                crate::regexp_builtins::disable_legacy_features(vm, regexp)?;
+            }
+            Ok(regexp)
         }
         Native::RegExpExec => crate::regexp_builtins::exec(vm, this, args),
         Native::RegExpTest => crate::regexp_builtins::test(vm, this, args),
         Native::RegExpEscape => crate::regexp_builtins::escape(vm, args),
         Native::RegExpCompile => crate::regexp_builtins::compile(vm, this, args),
+        Native::RegExpLegacyInputSet => crate::regexp_builtins::legacy_input_set(vm, this, args),
+        Native::RegExpLegacyInput
+        | Native::RegExpLegacyLastMatch
+        | Native::RegExpLegacyLastParen
+        | Native::RegExpLegacyLeftContext
+        | Native::RegExpLegacyRightContext
+        | Native::RegExpLegacyParen1
+        | Native::RegExpLegacyParen2
+        | Native::RegExpLegacyParen3
+        | Native::RegExpLegacyParen4
+        | Native::RegExpLegacyParen5
+        | Native::RegExpLegacyParen6
+        | Native::RegExpLegacyParen7
+        | Native::RegExpLegacyParen8
+        | Native::RegExpLegacyParen9 => {
+            let slot = match native {
+                Native::RegExpLegacyInput => crate::regexp_builtins::LegacySlot::Input,
+                Native::RegExpLegacyLastMatch => crate::regexp_builtins::LegacySlot::LastMatch,
+                Native::RegExpLegacyLastParen => crate::regexp_builtins::LegacySlot::LastParen,
+                Native::RegExpLegacyLeftContext => crate::regexp_builtins::LegacySlot::LeftContext,
+                Native::RegExpLegacyRightContext => {
+                    crate::regexp_builtins::LegacySlot::RightContext
+                }
+                paren => crate::regexp_builtins::LegacySlot::Paren(
+                    (paren as u16 - Native::RegExpLegacyParen1 as u16) as u8,
+                ),
+            };
+            crate::regexp_builtins::legacy_get(vm, this, slot)
+        }
         Native::RegExpToString => crate::regexp_builtins::to_string(vm, this),
         Native::RegExpGetSource => crate::regexp_builtins::source(vm, this),
         Native::RegExpGetFlags => crate::regexp_builtins::flags_getter(vm, this),

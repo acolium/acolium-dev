@@ -452,9 +452,13 @@ pub enum Kind {
     Promise {
         state: u32,
     },
-    /// A RegExp object, whose compiled pattern is entry `index` of the VM's RegExp table.
+    /// A RegExp object, whose compiled pattern is entry `index` of the VM's RegExp table. `realm`
+    /// is its [[Realm]], and `legacy` its [[LegacyFeaturesEnabled]]: whether %RegExp% of that
+    /// realm made it, rather than a subclass or another realm's constructor.
     RegExp {
         index: u32,
+        realm: u16,
+        legacy: bool,
     },
     /// A String, Number, Boolean or Symbol wrapper. The primitive is stored as two halves of its
     /// bits, which keeps `Kind` at twelve bytes; use `Kind::wrapper` and `wrapped_value`.
@@ -2358,7 +2362,7 @@ impl Heap {
 
     pub(crate) fn live_regexp_indices(&self) -> impl Iterator<Item = u32> + '_ {
         self.objects.iter().filter_map(|object| match object.kind {
-            Kind::RegExp { index } => Some(index),
+            Kind::RegExp { index, .. } => Some(index),
             _ => None,
         })
     }
@@ -2368,10 +2372,17 @@ impl Heap {
     /// live index, so no allocation or failure is possible in this commit.
     pub(crate) fn remap_regexp_indices(&mut self, mapping: &[u32]) {
         for object in &mut self.objects {
-            if let Kind::RegExp { index } = object.kind {
+            if let Kind::RegExp {
+                index,
+                realm,
+                legacy,
+            } = object.kind
+            {
                 debug_assert_ne!(mapping[index as usize], u32::MAX);
                 object.kind = Kind::RegExp {
                     index: mapping[index as usize],
+                    realm,
+                    legacy,
                 };
             }
         }

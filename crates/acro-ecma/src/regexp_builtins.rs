@@ -93,13 +93,211 @@ pub fn is_regexp(vm: &mut Vm, value: Value) -> VmResult<bool> {
     Ok(entry_of(vm, value)?.is_some())
 }
 
+/// A capture range of [`RegExpStatics`] that holds no match, read as the empty string.
+const NO_RANGE: (u32, u32) = (u32::MAX, u32::MAX);
+
+/// The legacy static properties of a realm's %RegExp% (Annex B, RegExp legacy features): the
+/// last match of a RegExp with legacy features enabled. The match is kept as its subject and code
+/// unit ranges, so a match allocates nothing more; a getter slices its string when it is read.
+#[derive(Clone, Copy, Debug)]
+pub struct RegExpStatics {
+    /// [[RegExpInput]]: a string, or undefined for the initial empty string.
+    pub input: Value,
+    /// The string of the last match, or undefined before any.
+    pub subject: Value,
+    /// Whether [[RegExpInput]] holds a value. InvalidateLegacyRegExpStaticProperties empties
+    /// every slot, and a getter of an empty slot throws.
+    input_valid: bool,
+    /// Whether the slots other than [[RegExpInput]] hold values.
+    match_valid: bool,
+    /// The range of the whole match.
+    matched: (u32, u32),
+    /// The ranges of groups 1 to 9.
+    parens: [(u32, u32); 9],
+    /// The range of the last group.
+    last_paren: (u32, u32),
+}
+
+impl RegExpStatics {
+    /// Every slot holds the empty string.
+    pub const INITIAL: Self = Self {
+        input: Value::UNDEFINED,
+        subject: Value::UNDEFINED,
+        input_valid: true,
+        match_valid: true,
+        matched: (0, 0),
+        parens: [NO_RANGE; 9],
+        last_paren: NO_RANGE,
+    };
+}
+
+/// A legacy static property of %RegExp%.
+#[derive(Clone, Copy, Debug)]
+pub enum LegacySlot {
+    Input,
+    LastMatch,
+    LastParen,
+    LeftContext,
+    RightContext,
+    /// `$1` to `$9`, counted from zero.
+    Paren(u8),
+}
+
+fn range_of(capture: Option<(usize, usize)>) -> (u32, u32) {
+    match capture {
+        Some((start, end)) => match (u32::try_from(start), u32::try_from(end)) {
+            (Ok(start), Ok(end)) => (start, end),
+            _ => NO_RANGE,
+        },
+        None => NO_RANGE,
+    }
+}
+
+/// The realm of a RegExp object, and whether its legacy features are enabled.
+fn legacy_realm(vm: &Vm, object: ObjRef) -> VmResult<Option<(u16, bool)>> {
+    Ok(match vm.heap.object(object)?.kind {
+        Kind::RegExp { realm, legacy, .. } => Some((realm, legacy)),
+        _ => None,
+    })
+}
+
+/// Clears [[LegacyFeaturesEnabled]] of a RegExp that a constructor other than %RegExp% of the
+/// running realm allocated.
+pub(crate) fn disable_legacy_features(vm: &mut Vm, regexp: Value) -> VmResult<()> {
+    let Some(object) = regexp.as_object() else {
+        return Ok(());
+    };
+    let record = vm.heap.object_mut(object)?;
+    if let Kind::RegExp { index, realm, .. } = record.kind {
+        record.kind = Kind::RegExp {
+            index,
+            realm,
+            legacy: false,
+        };
+    }
+    Ok(())
+}
+
+/// The tail of RegExpBuiltinExec after a match: UpdateLegacyRegExpStaticProperties when the RegExp
+/// belongs to the running realm and has legacy features, else InvalidateLegacyRegExpStaticProperties
+/// in that realm. A RegExp of another realm leaves the statics alone. `subject` is the matched
+/// string as a value, or undefined when the caller has only its code units.
+fn record_legacy_match(
+    vm: &mut Vm,
+    object: ObjRef,
+    subject: Value,
+    input: &[u16],
+    captures: &Captures,
+) -> VmResult<()> {
+    let Some((realm, legacy)) = legacy_realm(vm, object)? else {
+        return Ok(());
+    };
+    if realm != vm.realm_id {
+        return Ok(());
+    }
+    if !legacy {
+        let statics = &mut vm.realm.regexp_statics;
+        statics.input_valid = false;
+        statics.match_valid = false;
+        return Ok(());
+    }
+    let subject = if subject.as_string().is_some() {
+        subject
+    } else {
+        string_of(vm, input)?
+    };
+    let mut parens = [NO_RANGE; 9];
+    for (slot, capture) in parens.iter_mut().zip(captures.iter().skip(1)) {
+        *slot = range_of(*capture);
+    }
+    let last_paren = match captures.len() {
+        0 | 1 => NO_RANGE,
+        count => range_of(captures[count - 1]),
+    };
+    vm.realm.regexp_statics = RegExpStatics {
+        input: subject,
+        subject,
+        input_valid: true,
+        match_valid: true,
+        matched: range_of(captures[0]),
+        parens,
+        last_paren,
+    };
+    Ok(())
+}
+
+/// The TypeError of a legacy static property used with a receiver other than %RegExp% of the
+/// accessor's realm, such as a subclass or another realm's %RegExp%.
+fn check_legacy_receiver(vm: &mut Vm, this: Value) -> VmResult<()> {
+    if this == Value::object(vm.realm.regexp_ctor) {
+        Ok(())
+    } else {
+        Err(vm.throw_error(
+            ErrorKind::Type,
+            "RegExp legacy static properties are only available on RegExp itself",
+        ))
+    }
+}
+
+/// GetLegacyRegExpStaticProperty: the getter of `RegExp.input`, `RegExp.lastMatch`, `RegExp.$1`
+/// and the other legacy static properties.
+pub fn legacy_get(vm: &mut Vm, this: Value, slot: LegacySlot) -> VmResult<Value> {
+    check_legacy_receiver(vm, this)?;
+    let statics = vm.realm.regexp_statics;
+    let valid = match slot {
+        LegacySlot::Input => statics.input_valid,
+        _ => statics.match_valid,
+    };
+    if !valid {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "RegExp legacy static properties were invalidated by a RegExp without legacy features",
+        ));
+    }
+    let (start, end) = match slot {
+        LegacySlot::Input => {
+            return if statics.input.is_undefined() {
+                string_of(vm, &[])
+            } else {
+                Ok(statics.input)
+            };
+        }
+        LegacySlot::LastMatch => statics.matched,
+        LegacySlot::LastParen => statics.last_paren,
+        LegacySlot::LeftContext => (0, statics.matched.0),
+        LegacySlot::RightContext => (statics.matched.1, u32::MAX - 1),
+        LegacySlot::Paren(index) => statics
+            .parens
+            .get(usize::from(index))
+            .copied()
+            .unwrap_or(NO_RANGE),
+    };
+    if (start, end) == NO_RANGE || statics.subject.is_undefined() {
+        return string_of(vm, &[]);
+    }
+    let units = units_of(vm, statics.subject)?;
+    let end = (end as usize).min(units.len());
+    let start = (start as usize).min(end);
+    string_of(vm, &units[start..end])
+}
+
+/// SetLegacyRegExpStaticProperty: the setter of `RegExp.input` and `RegExp.$_`.
+pub fn legacy_input_set(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    check_legacy_receiver(vm, this)?;
+    let value = vm.coerce_string_value(arg(args, 0))?;
+    let statics = &mut vm.realm.regexp_statics;
+    statics.input = value;
+    statics.input_valid = true;
+    Ok(Value::UNDEFINED)
+}
+
 /// The entry index of a RegExp object, or `None` for any other value.
 fn entry_of(vm: &Vm, value: Value) -> VmResult<Option<usize>> {
     let Some(object) = value.as_object() else {
         return Ok(None);
     };
     Ok(match vm.heap.object(object)?.kind {
-        Kind::RegExp { index } => Some(index as usize),
+        Kind::RegExp { index, .. } => Some(index as usize),
         _ => None,
     })
 }
@@ -118,9 +316,14 @@ fn receiver_entry(vm: &mut Vm, this: Value, method: &str) -> VmResult<usize> {
 /// Materialize another RegExp referencing an already compiled cache entry.
 /// Its own lastIndex is freshly initialized; the compiled program is immutable.
 fn instantiate(vm: &mut Vm, index: u32, proto: ObjRef) -> VmResult<ObjRef> {
-    let object = vm
-        .heap
-        .alloc_object(Value::object(proto), Kind::RegExp { index })?;
+    let object = vm.heap.alloc_object(
+        Value::object(proto),
+        Kind::RegExp {
+            index,
+            realm: vm.realm_id,
+            legacy: true,
+        },
+    )?;
     let last_index = vm.regexp_last_index_atom()?;
     vm.heap
         .add_property_with(object, last_index, Value::number(0.0), ATTR_WRITABLE)?;
@@ -297,6 +500,19 @@ pub fn constructor(vm: &mut Vm, args: &[Value], proto: ObjRef, construct: bool) 
 pub fn compile(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     receiver_entry(vm, this, "compile")?;
     let object = this.as_object().ok_or(Exn::Internal("regexp receiver"))?;
+    let (realm, legacy) = legacy_realm(vm, object)?.ok_or(Exn::Internal("regexp receiver"))?;
+    if realm != vm.realm_id {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "RegExp.prototype.compile called on a RegExp of another realm",
+        ));
+    }
+    if !legacy {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "RegExp.prototype.compile called on a RegExp without legacy features",
+        ));
+    }
     let pattern = arg(args, 0);
     let flags = arg(args, 1);
     let proto = vm.realm.regexp_proto;
@@ -322,7 +538,11 @@ pub fn compile(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
         Some(index) => u32::try_from(index).map_err(|_| Exn::Internal("bad regexp entry"))?,
         None => return Err(Exn::Internal("compiled regexp")),
     };
-    vm.heap.object_mut(object)?.kind = Kind::RegExp { index };
+    vm.heap.object_mut(object)?.kind = Kind::RegExp {
+        index,
+        realm,
+        legacy,
+    };
     set_last_index(vm, object, 0)?;
     Ok(this)
 }
@@ -369,11 +589,14 @@ fn run_exec(
     result.map_err(|_| vm.throw_error(ErrorKind::Range, "Regular expression is too complex"))
 }
 
+/// RegExpBuiltinExec up to its result. `subject` is the input as a string value when the caller
+/// has one, else undefined.
 fn exec_captures(
     vm: &mut Vm,
     object: ObjRef,
     index: usize,
     input: &[u16],
+    subject: Value,
 ) -> VmResult<Option<Captures>> {
     let compiled = Rc::clone(&vm.regexp_entries[index].compiled);
     let flags = compiled.flags;
@@ -391,6 +614,7 @@ fn exec_captures(
                 let end = captures[0].map_or(start, |(_, end)| end);
                 set_last_index(vm, object, end)?;
             }
+            record_legacy_match(vm, object, subject, input, &captures)?;
             Ok(Some(captures))
         }
         None => {
@@ -497,12 +721,17 @@ fn index_pair(vm: &mut Vm, capture: Option<(usize, usize)>) -> VmResult<Value> {
 pub fn exec(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let index = receiver_entry(vm, this, "exec")?;
     let object = this.as_object().ok_or(Exn::Internal("regexp receiver"))?;
-    let input = units_of(vm, arg(args, 0))?;
-    let Some(captures) = exec_captures(vm, object, index, &input)? else {
+    let argument = arg(args, 0);
+    let input = units_of(vm, argument)?;
+    let Some(captures) = exec_captures(vm, object, index, &input, argument)? else {
         return Ok(Value::NULL);
     };
     // The result's `input` is the converted string, not the argument, which may be an object.
-    let input_string = string_of(vm, &input)?;
+    let input_string = if argument.as_string().is_some() {
+        argument
+    } else {
+        string_of(vm, &input)?
+    };
     let compiled = Rc::clone(&vm.regexp_entries[index].compiled);
     match_result(vm, &compiled, &captures, input_string, &input)
 }
@@ -511,9 +740,10 @@ pub fn exec(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
 pub fn test(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let index = receiver_entry(vm, this, "test")?;
     let object = this.as_object().ok_or(Exn::Internal("regexp receiver"))?;
-    let input = units_of(vm, arg(args, 0))?;
+    let argument = arg(args, 0);
+    let input = units_of(vm, argument)?;
     Ok(Value::bool(
-        exec_captures(vm, object, index, &input)?.is_some(),
+        exec_captures(vm, object, index, &input, argument)?.is_some(),
     ))
 }
 
