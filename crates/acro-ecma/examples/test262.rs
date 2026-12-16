@@ -357,10 +357,9 @@ fn build_script(root: &Path, meta: &Meta, test: &str, mode: Mode) -> Result<Stri
     }
     if mode != Mode::Raw {
         script.push_str(HOST_PRELUDE);
+        // Every host provides `print` (INTERPRETING.md); async tests report through it.
+        script.push_str(PRINT_PRELUDE);
         let is_async = has_flag(meta, "async");
-        if is_async {
-            script.push_str(PRINT_PRELUDE);
-        }
         let mut names = vec!["assert.js".to_owned(), "sta.js".to_owned()];
         if is_async {
             names.push("doneprintHandle.js".to_owned());
