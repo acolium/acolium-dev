@@ -112,8 +112,12 @@ pub(crate) enum Numeric {
 /// The most bytes an ArrayBuffer may hold in this engine, past which allocation is a RangeError.
 const MAX_BUFFER_BYTES: usize = 1 << 30;
 
-/// The byte length of a buffer, which is the number of its elements.
+/// The byte length of a buffer: the number of its elements, or the length of the shared block
+/// of a SharedArrayBuffer.
 pub(crate) fn buffer_len(vm: &Vm, buffer: ObjRef) -> VmResult<usize> {
+    if let Some(block) = vm.shared_block(buffer)? {
+        return Ok(block.lock().bytes.len());
+    }
     Ok(Heap::element_len(vm.heap.object(buffer)?) as usize)
 }
 
@@ -167,6 +171,15 @@ pub(crate) fn allocate_buffer(
     if length > MAX_BUFFER_BYTES || max.is_some_and(|max| max > MAX_BUFFER_BYTES) {
         return Err(vm.throw_error(ErrorKind::Range, "Array buffer allocation failed"));
     }
+    // A SharedArrayBuffer keeps its bytes in a shared data block, which other agents may hold.
+    let block = if shared {
+        let mut work = crate::builtins::Work::new();
+        work.add(vm, length)?;
+        work.finish(vm)?;
+        vm.new_shared_block(length)?
+    } else {
+        0
+    };
     let buffer = vm.heap.alloc_object(
         Value::object(proto),
         Kind::ArrayBuffer {
@@ -174,8 +187,16 @@ pub(crate) fn allocate_buffer(
             detached: false,
             shared,
             immutable: false,
+            block,
         },
     )?;
+    if shared {
+        if let Some(max) = max {
+            vm.heap
+                .add_property_with(buffer, names::BUFFER_MAX, Value::number(max as f64), 0)?;
+        }
+        return Ok(buffer);
+    }
     if let Some(max) = max {
         vm.heap
             .add_property_with(buffer, names::BUFFER_MAX, Value::number(max as f64), 0)?;
@@ -196,9 +217,26 @@ pub(crate) fn allocate_buffer(
 pub(crate) fn read_bytes(vm: &Vm, buffer: ObjRef, start: usize, count: usize) -> VmResult<[u8; 8]> {
     let record = *vm.heap.object(buffer)?;
     let mut raw = [0u8; 8];
+    if let Kind::ArrayBuffer { shared: true, .. } = record.kind {
+        return read_shared(vm, buffer, start, count);
+    }
     for (offset, byte) in raw.iter_mut().enumerate().take(count) {
         let value = vm.heap.element(&record, (start + offset) as u32)?;
         *byte = value.and_then(|value| value.as_number()).unwrap_or(0.0) as u8;
+    }
+    Ok(raw)
+}
+
+/// `read_bytes` of a SharedArrayBuffer, whose bytes are in its shared block.
+#[inline(never)]
+fn read_shared(vm: &Vm, buffer: ObjRef, start: usize, count: usize) -> VmResult<[u8; 8]> {
+    let mut raw = [0u8; 8];
+    if let Some(block) = vm.shared_block(buffer)? {
+        let state = block.lock();
+        let end = (start + count).min(state.bytes.len());
+        if start < end {
+            raw[..end - start].copy_from_slice(&state.bytes[start..end]);
+        }
     }
     Ok(raw)
 }
@@ -211,6 +249,14 @@ pub(crate) fn write_bytes(
     count: usize,
     raw: [u8; 8],
 ) -> VmResult<()> {
+    if let Some(block) = vm.shared_block(buffer)? {
+        let mut state = block.lock();
+        let end = (start + count).min(state.bytes.len());
+        if start < end {
+            state.bytes[start..end].copy_from_slice(&raw[..end - start]);
+        }
+        return Ok(());
+    }
     for (offset, &byte) in raw.iter().enumerate().take(count) {
         vm.heap.set_element(
             buffer,

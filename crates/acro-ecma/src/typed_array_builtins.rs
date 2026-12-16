@@ -449,12 +449,10 @@ fn copy_window(
     let end = relative_index(vm, arg(args, 1), length, length)?;
     let count = end.saturating_sub(start);
     let result = allocate_buffer(vm, count, None, proto, shared)?;
-    for offset in 0..count {
-        let byte = vm
-            .heap
-            .element(vm.heap.object(buffer)?, (start + offset) as u32)?;
-        vm.heap
-            .set_element(result, offset as u32, byte.unwrap_or(Value::number(0.0)))?;
+    for offset in (0..count).step_by(8) {
+        let chunk = (count - offset).min(8);
+        let raw = crate::typed_array::read_bytes(vm, buffer, start + offset, chunk)?;
+        crate::typed_array::write_bytes(vm, result, offset, chunk, raw)?;
     }
     Ok(Value::object(result))
 }
@@ -580,6 +578,7 @@ pub(crate) fn array_buffer_transfer(
         detached: true,
         shared: false,
         immutable: false,
+        block: 0,
     };
     Ok(Value::object(result))
 }
@@ -591,6 +590,7 @@ pub(crate) fn make_immutable(vm: &mut Vm, buffer: ObjRef) -> VmResult<()> {
         detached: false,
         shared: false,
         immutable: true,
+        block: 0,
     };
     Ok(())
 }
@@ -717,16 +717,11 @@ pub(crate) fn shared_grow(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<
         arg(args, 0),
         "Invalid length for SharedArrayBuffer.prototype.grow",
     )?;
-    let current = buffer_len(vm, buffer)?;
-    if length > max || length < current {
+    if length > max || !vm.grow_shared_block(buffer, length)? {
         return Err(vm.throw_error(
             ErrorKind::Range,
             "SharedArrayBuffer.prototype.grow cannot shrink or exceed the maximum length",
         ));
-    }
-    for index in current..length {
-        vm.heap
-            .set_element(buffer, index as u32, Value::number(0.0))?;
     }
     Ok(Value::UNDEFINED)
 }

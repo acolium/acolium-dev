@@ -39,6 +39,7 @@ mod proxy;
 mod realms;
 mod regexp;
 mod regexp_builtins;
+mod shared_memory;
 mod string;
 mod typed_array;
 mod typed_array_builtins;
@@ -58,6 +59,7 @@ use std::time::{Duration, Instant};
 pub use error::{EvalError, InterruptReason, SourceError, SourceErrorKind};
 pub use heap::HeapStats;
 pub use module::{ModuleLoader, ModuleSource};
+pub use shared_memory::SharedMemory;
 
 use bytecode::{Code, Constant};
 use heap::{Heap, Kind};

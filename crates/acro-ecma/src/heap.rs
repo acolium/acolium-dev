@@ -477,6 +477,9 @@ pub enum Kind {
         /// Whether this is an immutable ArrayBuffer, whose bytes never change once it is made
         /// and which cannot be detached.
         immutable: bool,
+        /// For a SharedArrayBuffer, its entry in `Vm::shared_blocks`, which holds its bytes;
+        /// zero otherwise.
+        block: u32,
     },
     /// A typed array over the buffer object `buffer`, with element type index `element`.
     TypedArray {
@@ -2341,6 +2344,18 @@ impl Heap {
     /// Native RegExp entries are indexed by live RegExp heap objects. After
     /// collection, this iterator contains only indices that must remain valid;
     /// the VM can discard every other compiled pattern.
+    /// The `Vm::shared_blocks` entries that SharedArrayBuffers of this heap use.
+    pub(crate) fn live_shared_blocks(&self) -> impl Iterator<Item = u32> + '_ {
+        self.objects.iter().filter_map(|object| match object.kind {
+            Kind::ArrayBuffer {
+                shared: true,
+                block,
+                ..
+            } => Some(block),
+            _ => None,
+        })
+    }
+
     pub(crate) fn live_regexp_indices(&self) -> impl Iterator<Item = u32> + '_ {
         self.objects.iter().filter_map(|object| match object.kind {
             Kind::RegExp { index } => Some(index),

@@ -341,6 +341,10 @@ pub struct Vm {
     pub(crate) host_globals: Vec<(Rc<str>, crate::realms::HostGlobal)>,
     /// The script the host's realm creator runs in each new realm.
     pub(crate) realm_setup_script: Option<Rc<str>>,
+    /// The shared data blocks this runtime's SharedArrayBuffers use, each with the bytes it
+    /// charged to the heap; `Kind::ArrayBuffer::block` indexes it.
+    pub(crate) shared_blocks:
+        Vec<Option<(std::sync::Arc<crate::shared_memory::SharedBlock>, usize)>>,
     pub exception: Value,
     /// Script result held across the microtask drain; the collector may move it.
     pub(crate) pending_completion: Value,
@@ -660,6 +664,7 @@ impl Vm {
             realms: vec![None],
             host_globals: Vec::new(),
             realm_setup_script: None,
+            shared_blocks: Vec::new(),
             exception: Value::UNDEFINED,
             pending_completion: Value::UNDEFINED,
             global_names: crate::compiler::GlobalNames::default(),
@@ -1153,6 +1158,7 @@ impl Vm {
                 self.kept_lookup.insert(target);
             }
             self.reclaim_unused_regexps();
+            self.reclaim_shared_blocks();
             // Deep but short-lived recursive calls can leave native vectors
             // near their peak capacity long after all frames have returned.
             // Trim only after a successful compacting GC and only when there
@@ -1170,8 +1176,14 @@ impl Vm {
                     .regexp_entries
                     .iter()
                     .map(|entry| entry.charged_bytes)
+                    .sum::<usize>()
+                + self
+                    .shared_blocks
+                    .iter()
+                    .flatten()
+                    .map(|entry| entry.1)
                     .sum::<usize>(),
-            "code or regexp native charges drifted"
+            "code, regexp or shared block native charges drifted"
         );
     }
 
