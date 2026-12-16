@@ -3077,14 +3077,13 @@ fn array_index_accessors_grow_length_and_primitives_observe_symbols() {
         "3"
     );
     assert_eq!(text("'atruebtruec'.split(true).join(',')"), "a,b,c");
-    // GetMethod(separator, @@split) boxes primitives and observes inherited
-    // symbol getters, including exceptions. The original expectation skipped
-    // the getter and disagreed with ECMA-262 and the reference engine.
+    // A primitive separator is never asked for @@split (ECMA-262 22.1.3.23 step 2), so an
+    // inherited symbol getter is not observed.
     assert_eq!(
-        thrown(
-            "Object.defineProperty(Boolean.prototype, Symbol.split, { get: function () { throw 'should not be called'; } }); 'atruebtruec'.split(true)"
-        ).1,
-        "should not be called"
+        text(
+            "Object.defineProperty(Boolean.prototype, Symbol.split, { get: function () { throw 'should not be called'; } }); 'atruebtruec'.split(true).join()"
+        ),
+        "a,b,c"
     );
     assert_eq!(
         text(
@@ -6831,36 +6830,41 @@ fn named_groups_take_identifier_characters_and_escapes() {
 }
 
 #[test]
-fn string_regexp_protocol_observes_symbol_methods_on_primitive_patterns() {
+fn string_regexp_protocol_ignores_symbol_methods_of_primitive_patterns() {
+    // The symbol methods are looked up only on an object pattern (ECMA-262 22.1.3), so these
+    // run the built-in string algorithms.
     assert_eq!(
         text(
-            "String.prototype[Symbol.match] = function(input) { 'use strict'; return typeof this + ':' + this + ':' + input; }; 'abc'.match('x')"
+            "String.prototype[Symbol.match] = function() { return 'custom'; }; 'abc'.match('b').index"
         ),
-        "string:x:abc"
+        "1"
+    );
+    assert_eq!(
+        text("Number.prototype[Symbol.search] = function() { return -9; }; 'a2c'.search(2)"),
+        "1"
     );
     assert_eq!(
         text(
-            "Number.prototype[Symbol.search] = function(input) { 'use strict'; return Number(this) + input.length; }; 'abc'.search(2)"
+            "String.prototype[Symbol.replace] = function() { return 'custom'; }; 'abc'.replace('b', 'r')"
         ),
-        "5"
+        "arc"
     );
     assert_eq!(
         text(
-            "String.prototype[Symbol.replace] = function(input, replacement) { 'use strict'; return this + '|' + input + '|' + replacement; }; 'abc'.replace('x', 'r')"
+            "Boolean.prototype[Symbol.split] = function() { return 'custom'; }; 'atrueb'.split(true, 2).join()"
         ),
-        "x|abc|r"
+        "a,b"
     );
     assert_eq!(
         text(
-            "Boolean.prototype[Symbol.split] = function(input, limit) { 'use strict'; return [typeof this, input, limit].join(':'); }; 'abc'.split(true, 2)"
+            "String.prototype[Symbol.matchAll] = function() { return 'custom'; }; [...'abcb'.matchAll('b')].length"
         ),
-        "boolean:abc:2"
+        "2"
     );
+    // An object pattern still dispatches through its symbol method.
     assert_eq!(
-        text(
-            "String.prototype[Symbol.matchAll] = function(input) { 'use strict'; return ['matchAll', this, input].join(':'); }; 'abc'.matchAll('x')"
-        ),
-        "matchAll:x:abc"
+        text("'abc'.search({ [Symbol.search](input) { return input.length; } })"),
+        "3"
     );
 }
 

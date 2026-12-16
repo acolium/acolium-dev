@@ -1107,7 +1107,7 @@ pub fn string_match_like(
         return Err(vm.throw_error(ErrorKind::Type, &message));
     }
     let pattern = arg(args, 0);
-    if !pattern.is_nullish() {
+    if pattern.as_object().is_some() {
         if let Some(function) = get_method(vm, pattern, symbol)? {
             return vm.call_value(function, pattern, &[this]);
         }
@@ -1132,7 +1132,7 @@ pub fn string_split(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
     }
     let separator = arg(args, 0);
     let limit = arg(args, 1);
-    if !separator.is_nullish() {
+    if separator.as_object().is_some() {
         if let Some(function) = get_method(vm, separator, names::SPLIT)? {
             return vm.call_value(function, separator, &[this, limit]);
         }
@@ -1199,7 +1199,7 @@ pub fn string_replace(vm: &mut Vm, this: Value, args: &[Value], all: bool) -> Vm
     }
     let search = arg(args, 0);
     let replace_value = arg(args, 1);
-    if !search.is_nullish() {
+    if search.as_object().is_some() {
         if all && is_regexp(vm, search)? {
             let flags_name = vm.heap.intern_str("flags")?;
             let flags = vm.get_named_uncached(search, flags_name)?;
@@ -1279,7 +1279,7 @@ pub fn string_match_all(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Va
         ));
     }
     let pattern = arg(args, 0);
-    if !pattern.is_nullish() {
+    if pattern.as_object().is_some() {
         if is_regexp(vm, pattern)? {
             let flags_name = vm.heap.intern_str("flags")?;
             let flags = vm.get_named_uncached(pattern, flags_name)?;
