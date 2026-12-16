@@ -3079,19 +3079,25 @@ impl Vm {
                 }
                 Instr::IncReg(reg) | Instr::DecReg(reg) => {
                     let value = tri!(self.reg(base, reg));
-                    let number = match value.as_number() {
-                        Some(number) => number,
+                    let increment = matches!(instr, Instr::IncReg(_));
+                    let result = match value.as_number() {
+                        Some(number) => Value::number(if increment {
+                            number + 1.0
+                        } else {
+                            number - 1.0
+                        }),
+                        // ToNumeric: a BigInt steps by 1n, an object converts first.
                         None => {
                             save_pc!();
-                            tri!(self.coerce_number(value))
+                            let unary = if increment {
+                                NumericUnary::Increment
+                            } else {
+                                NumericUnary::Decrement
+                            };
+                            tri!(self.numeric_unary(unary, value))
                         }
                     };
-                    let step = if matches!(instr, Instr::IncReg(_)) {
-                        1.0
-                    } else {
-                        -1.0
-                    };
-                    tri!(self.set_reg(base, reg, Value::number(number + step)));
+                    tri!(self.set_reg(base, reg, result));
                 }
                 Instr::Loop(target) => {
                     pc = target as usize;
