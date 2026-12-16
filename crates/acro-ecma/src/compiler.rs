@@ -431,6 +431,9 @@ impl FreeNames<'_> {
                 self.scopes.pop();
             }
             Stmt::ForIn(node) => {
+                if let Some(init) = &node.init {
+                    self.expr(init);
+                }
                 self.expr(&node.object);
                 let names = match &node.target {
                     ForInTarget::Decl(DeclKind::Let | DeclKind::Const, name, _) => {
@@ -795,6 +798,9 @@ fn captured_names(
                     }
                 }
                 Stmt::ForIn(node) => {
+                    if let Some(init) = &node.init {
+                        self.expr(init);
+                    }
                     self.expr(&node.object);
                     if let ForInTarget::Target(target) = &node.target {
                         self.expr(target);

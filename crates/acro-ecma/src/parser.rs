@@ -730,10 +730,6 @@ impl<'a> Parser<'a> {
         self.error_at(SourceErrorKind::Syntax, message)
     }
 
-    fn unsupported(&self, message: &'static str) -> SourceError {
-        self.error_at(SourceErrorKind::Unsupported, message)
-    }
-
     fn expect_punct(&mut self, punct: P, message: &'static str) -> PResult<()> {
         if self.eat_punct(punct) {
             Ok(())
@@ -1399,7 +1395,24 @@ impl<'a> Parser<'a> {
                                 self.syntax("a for-in binding cannot have an initializer here")
                             );
                         }
-                        return Err(self.unsupported("initialized for-in bindings"));
+                        let declarator = declarators.swap_remove(0);
+                        let (Binding::Name(name), Some(init)) =
+                            (declarator.target, declarator.init)
+                        else {
+                            return Err(self.syntax("a for-in binding cannot have an initializer"));
+                        };
+                        let assign = Expr::Assign {
+                            op: None,
+                            target: Box::new(Expr::Ident(Rc::clone(&name), declarator.pos)),
+                            value: Box::new(init),
+                        };
+                        self.advance();
+                        let target = ForInTarget::Decl(kind, name, declarator.pos);
+                        let mut stmt = self.for_in_rest(target, false)?;
+                        if let Stmt::ForIn(node) = &mut stmt {
+                            node.init = Some(assign);
+                        }
+                        return Ok(stmt);
                     }
                     let declarator = declarators.swap_remove(0);
                     let target = match declarator.target {
@@ -1571,6 +1584,7 @@ impl<'a> Parser<'a> {
             of,
             is_await: false,
             dispose: Dispose::None,
+            init: None,
         })))
     }
 
@@ -4087,8 +4101,10 @@ mod tests {
             let error = parse(source).expect_err(source);
             assert_eq!(error.kind, SourceErrorKind::Syntax, "{source}");
         }
-        let error = parse("for (var k = 1 in o) {}").expect_err("initialized binding");
-        assert_eq!(error.kind, SourceErrorKind::Unsupported);
+        // Annex B.3.5 keeps a sloppy `var` initializer; strict code rejects it.
+        parse("for (var k = 1 in o) {}").expect("initialized binding");
+        let error = parse("'use strict'; for (var k = 1 in o) {}").expect_err("strict initializer");
+        assert_eq!(error.kind, SourceErrorKind::Syntax);
         parse("for (x of y) {}").expect("for-of");
     }
 

@@ -68,3 +68,28 @@ fn html_like_comments_are_comments_in_scripts_only() {
         "a module has no HTML-like comments: {error:?}"
     );
 }
+
+#[test]
+fn a_sloppy_for_in_var_initializer_runs_once_before_the_object() {
+    assert_eq!(
+        text(
+            "var effects = 0, stored, keys = [];
+             for (var a = (++effects, -1) in stored = a, {x: 0, y: 1}) keys.push(a);
+             for (var f = function () {} in {});
+             [effects, stored, keys, a, f.name].join('|')"
+        ),
+        "1|-1|x,y|y|f"
+    );
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+    for source in [
+        "'use strict'; for (var a = 0 in {});",
+        "for (let a = 0 in {});",
+        "for (var [a] = 0 in {});",
+        "for (var a = 0 of []);",
+    ] {
+        assert!(
+            matches!(runtime.eval(source), Err(acro_ecma::EvalError::Source(_))),
+            "{source}"
+        );
+    }
+}

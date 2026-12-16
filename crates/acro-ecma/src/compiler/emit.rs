@@ -2626,6 +2626,9 @@ impl Compiler<'_> {
     /// whole loop, so closures in the body share it, unlike the per-iteration spec binding.
     fn for_in(&mut self, node: &ForInStmt) -> CResult<()> {
         let mark = self.f().next_reg;
+        if let Some(init) = &node.init {
+            self.expr(init)?;
+        }
         // The head expression sees the loop's lexical names in their dead zone (ECMA-262
         // 14.7.5.6 ForIn/OfHeadEvaluation step 2).
         let mut head_names = Vec::new();

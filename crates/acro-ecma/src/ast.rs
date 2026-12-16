@@ -784,6 +784,9 @@ pub struct ForInStmt {
     /// `for (using x of …)` or `for (await using x of …)`: each value is disposed after its
     /// iteration.
     pub dispose: Dispose,
+    /// The assignment of a sloppy `for (var x = init in …)`, evaluated once before the object
+    /// (Annex B.3.5).
+    pub init: Option<Expr>,
 }
 
 /// The rare large statements are boxed so they do not widen every `Stmt`.
