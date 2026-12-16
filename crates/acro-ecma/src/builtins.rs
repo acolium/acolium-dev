@@ -610,9 +610,10 @@ pub(crate) enum Native {
     DateSetYear,
     RegExpCompile,
     AsyncIteratorDispose,
+    AsyncFromSyncClose,
 }
 
-const ALL: [Native; 597] = [
+const ALL: [Native; 598] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1210,6 +1211,7 @@ const ALL: [Native; 597] = [
     Native::DateSetYear,
     Native::RegExpCompile,
     Native::AsyncIteratorDispose,
+    Native::AsyncFromSyncClose,
 ];
 
 const _: () = {
@@ -1704,6 +1706,7 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::AsyncFromSyncReturn
         | Native::AsyncFromSyncThrow
         | Native::AsyncFromSyncUnwrap
+        | Native::AsyncFromSyncClose
         | Native::PromiseAll
         | Native::PromiseAny
         | Native::PromiseRace
@@ -8069,20 +8072,21 @@ fn dispatch_native(
             vm,
             this,
             crate::generator::Resume::Next,
-            arg(args, 0),
+            args.first().copied(),
         ),
         Native::AsyncFromSyncReturn => crate::async_generator::from_sync_request(
             vm,
             this,
             crate::generator::Resume::Return,
-            arg(args, 0),
+            args.first().copied(),
         ),
         Native::AsyncFromSyncThrow => crate::async_generator::from_sync_request(
             vm,
             this,
             crate::generator::Resume::Throw,
-            arg(args, 0),
+            args.first().copied(),
         ),
+        Native::AsyncFromSyncClose => crate::async_generator::from_sync_close(vm, args),
         Native::AsyncFromSyncUnwrap => crate::async_generator::from_sync_unwrap(vm, args),
         Native::GeneratorNext => {
             vm.resume_generator(this, crate::generator::Resume::Next, arg(args, 0))

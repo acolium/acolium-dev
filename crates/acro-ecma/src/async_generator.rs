@@ -691,11 +691,12 @@ pub(crate) fn delegate_check(
 
 /// %AsyncFromSyncIteratorPrototype%.next, return and throw: calls the sync iterator, and settles
 /// the value of its result before the returned promise reports the result.
+/// `value` is the argument, when one was passed: the sync method is called without one otherwise.
 pub(crate) fn from_sync_request(
     vm: &mut Vm,
     this: Value,
     kind: Resume,
-    value: Value,
+    value: Option<Value>,
 ) -> VmResult<Value> {
     let promise = vm.new_promise(vm.realm.promise_proto)?;
     if let Err(error) = from_sync_step(vm, this, kind, value, promise) {
@@ -709,7 +710,7 @@ fn from_sync_step(
     vm: &mut Vm,
     this: Value,
     kind: Resume,
-    value: Value,
+    value: Option<Value>,
     promise: ObjRef,
 ) -> VmResult<()> {
     let record = match vm.get_named_uncached(this, names::ITER_TARGET)?.as_object() {
@@ -720,10 +721,11 @@ fn from_sync_step(
     };
     let iterator = vm.heap.element(&record, 0)?.unwrap_or(Value::UNDEFINED);
     let next = vm.heap.element(&record, 1)?.unwrap_or(Value::UNDEFINED);
+    let argument = value.as_slice();
     let result = match kind {
-        Resume::Next => vm.call_value(next, iterator, &[value])?,
+        Resume::Next => vm.call_value(next, iterator, argument)?,
         Resume::Throw => match method_named(vm, iterator, "throw")? {
-            Some(method) => vm.call_value(method, iterator, &[value])?,
+            Some(method) => vm.call_value(method, iterator, argument)?,
             None => {
                 if let Some(close) = method_named(vm, iterator, "return")? {
                     vm.call_value(close, iterator, &[])?;
@@ -735,13 +737,16 @@ fn from_sync_step(
             }
         },
         Resume::Return => match method_named(vm, iterator, "return")? {
-            Some(method) => vm.call_value(method, iterator, &[value])?,
+            Some(method) => vm.call_value(method, iterator, argument)?,
             None => {
-                let done = iter_result(vm, value, true)?;
+                let done = iter_result(vm, value.unwrap_or(Value::UNDEFINED), true)?;
                 return vm.resolve_promise(promise, done);
             }
         },
     };
+    // AsyncFromSyncIteratorContinuation: `next` and `throw` close the sync iterator when the
+    // value of a result that is not done rejects; `return` does not.
+    let close_on_rejection = !matches!(kind, Resume::Return);
     if result.as_object().is_none() {
         return Err(vm.throw_error(ErrorKind::Type, "Iterator result is not an object"));
     }
@@ -750,18 +755,46 @@ fn from_sync_step(
     let done = vm.to_boolean(done)?;
     let value_name = vm.heap.intern_str("value")?;
     let value = vm.get_by_key(result, Key::Atom(value_name))?;
-    let wrapper = resolve_value(vm, value)?;
+    let close = close_on_rejection && !done;
+    let wrapper = match resolve_value(vm, value) {
+        Ok(wrapper) => wrapper,
+        Err(error) if close => {
+            let error = vm.thrown_value(error)?;
+            return close_after_throw(vm, iterator, error);
+        }
+        Err(error) => return Err(error),
+    };
     let on_fulfilled = vm.bound_native(
         Native::AsyncFromSyncUnwrap,
         Value::UNDEFINED,
         &[Value::bool(done)],
     )?;
-    vm.perform_then(
-        wrapper,
-        on_fulfilled,
-        Value::UNDEFINED,
-        Value::object(promise),
-    )
+    let on_rejected = if close {
+        vm.bound_native(Native::AsyncFromSyncClose, Value::UNDEFINED, &[iterator])?
+    } else {
+        Value::UNDEFINED
+    };
+    vm.perform_then(wrapper, on_fulfilled, on_rejected, Value::object(promise))
+}
+
+/// The rejection handler that closes the sync iterator of an async-from-sync iterator, then
+/// rethrows the rejection reason. Arguments: the iterator, then the reason.
+pub(crate) fn from_sync_close(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    close_after_throw(vm, arg(args, 0), arg(args, 1)).map(|()| Value::UNDEFINED)
+}
+
+/// IteratorClose(iterator, ThrowCompletion(error)): `return()` is called, an exception it throws
+/// is dropped, and `error` is thrown.
+fn close_after_throw(vm: &mut Vm, iterator: Value, error: Value) -> VmResult<()> {
+    let closed = match method_named(vm, iterator, "return") {
+        Ok(Some(method)) => vm.call_value(method, iterator, &[]).map(|_| ()),
+        Ok(None) => Ok(()),
+        Err(error) => Err(error),
+    };
+    match closed {
+        Ok(()) | Err(Exn::Thrown) => Err(vm.throw_value(error)),
+        Err(other) => Err(other),
+    }
 }
 
 /// The fulfilment of a value that a sync iterator's step produced: the step's result, with the
