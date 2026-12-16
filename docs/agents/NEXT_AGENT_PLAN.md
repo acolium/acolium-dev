@@ -1,4 +1,4 @@
-## PR #19 modules, Atomics.waitAsync, tail calls, import defer, source phase, auto-accessors — 2026-12-16 (latest)
+## PR #19 modules, Atomics.waitAsync, tail calls, import defer, source phase, auto-accessors, decorators — 2026-12-16 (latest)
 
 **Goal in force:** the user asked that PR #19 pass all tests, the strict Test262 gate included (zero fail, zero skip).
 
@@ -13,19 +13,21 @@
 - `de6553d`: `import defer` and `import.defer()` (deferred namespaces, GatherAsynchronousTransitiveDependencies, ReadyForSyncExecution with IsModuleSCCEvaluated). Namespace objects are non-extensible on the heap.
 - `2d003d6`, `97b840b`: module requests carry an `ast::ImportPhase`; `import source` / `import.source()`; `%AbstractModuleSource%`; `Runtime::define_module_source(key, class_name)` and `define_abstract_module_source(name)`. The runner resolves `<module source>` and sets `$262.AbstractModuleSource`.
 - `c2b0634`: auto-accessor fields (`accessor x = v`), expanded in `parser.rs` `expand_auto_accessors`. Test file: `tests/auto_accessors.rs`. They are non-enumerable, as in the proposal README and other engines, although the decorators spec PR (tc39/ecma262#2417, Feb 2024) writes `[[Enumerable]]: true`.
+- `6512d1c`: decorators (no `context.metadata`). The parser keeps undecorated classes unchanged; a decorated class compiles through `compiler/emit.rs` `decorated_class_body`, which builds element records with engine intrinsics (`ast::Intrinsic`, `Instr::LdaIntrinsic` in a cold arm) implemented in `src/decorators.rs`. A field initializer runs its own value first, then the decorator initializers in application order. This follows the proposal README; the spec PR text would put them before the value. Test file: `tests/decorators.rs`.
 
 **Verification run here:**
-- Gate subsets (`full262.sh` equivalents) at `c2b0634`: **30,300 pass / 196 fail**, no regressions at any step. At `a587745` the same subsets had 726 failures and 817 skipped module tests; modules now run.
+- Gate subsets (`full262.sh` equivalents) at `6512d1c`: **30,320 pass / 176 fail**, no regressions at any step (`c2b0634`: 30,300 / 196). At `a587745` the same subsets had 726 failures and 817 skipped module tests; modules now run.
 - Each code commit passed `cargo fmt`, `cargo clippy -p acro-ecma --all-targets -D warnings`, `cargo test -p acro-ecma`, and `cargo test -p acro-ecma --example parity_bench`. `feee1b6`, `2053c0b` and `f2d4ae2` had focused checks only; the following full gates covered them.
 - Not run this session: `scripts/check-local.sh`, `scripts/acro-ecma-es2026.sh`, workspace-wide tests.
 
-**Remaining failures (196), by cause:**
+**Remaining failures (176), by cause:**
 - Atomics with `$262.agent.start`/`broadcast`: about 108. Needs real worker threads that share SharedArrayBuffer memory; SAB bytes are heap `Value`s today, so this needs a shared byte store first.
 - `$262.createRealm`: about 67, including the class `*-multiple-evaluations-of-class-realm*` tests. Needs functions to carry their realm and calls to switch realms.
-- Decorators: 20 syntax-valid tests that run decorators (`test/language/*/class/decorator`). Next target, below.
 - A few others (see the ledger): `types/reference`, `JSON/stringify`, `Error/isError` and `Error/prototype/stack` cross-realm cases are createRealm too.
 
-**Next bounded target: decorators** (tc39/ecma262#2417 text, no metadata). Parse `DecoratorList` before `class`, class elements and `export`; evaluate decorator expressions with their receivers in source order, interleaved with computed keys; apply them in the spec order (static non-fields, instance non-fields, static fields, instance fields, then class decorators), each list last-to-first; context objects with `kind`, `name`, `static`, `private`, `access`, `addInitializer`. Invariants: keep `Instr` at 8 bytes and rare-path code out of `Vm::run`'s hot arms; undecorated classes must compile exactly as before.
+**Next bounded target: `$262.createRealm`.** Give each function object its [[Realm]] (closures take the realm of their creating code; natives the realm that made them), switch `vm.realm` on calls across realms, and implement GetFunctionRealm for `new.target` prototype lookup and `Array` species. Then the runner can expose `Runtime::create_realm` as `$262.createRealm`. Invariants: keep `Instr` at 8 bytes; a same-realm call must cost no more than today (compare fib/sum timings); a realm's intrinsics must stay rooted while any of its objects are reachable.
+
+After that, agents: `$262.agent` needs worker threads with their own `Vm`s and SharedArrayBuffer bytes in a shared, thread-safe store instead of heap `Value`s.
 
 **Constraints for the next agent:** no hosted CI and no new PRs. Push fast-forward only to `acro-ecma/engine-2026-11`, and diff the ledger for every change.
 
