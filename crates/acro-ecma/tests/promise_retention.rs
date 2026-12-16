@@ -84,3 +84,30 @@ fn long_nested_microtask_chain_rebases_without_replaying_callbacks() {
         Completion::Number(3000.0)
     );
 }
+
+/// A long chain of short jobs has no interpreter loop to reach a safepoint, so the
+/// job queue itself must let the collector reclaim each finished job's garbage.
+#[test]
+fn long_job_chain_collects_between_jobs() {
+    let mut runtime = Runtime::new(Limits {
+        heap_bytes: 4 * 1024 * 1024,
+        ..Limits::default()
+    })
+    .expect("runtime");
+    runtime
+        .eval(
+            r#"
+            globalThis.count = 0;
+            const p = Promise.resolve();
+            function step() {
+                if (++globalThis.count < 100000) p.then(step);
+            }
+            p.then(step);
+        "#,
+        )
+        .expect("chain of jobs fits in a small heap");
+    assert_eq!(
+        runtime.eval("count").expect("count"),
+        Completion::Number(100_000.0)
+    );
+}

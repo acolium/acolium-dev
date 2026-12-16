@@ -339,6 +339,12 @@ impl Vm {
                 return Err(Exn::Internal("executed promise job slot"));
             }
             result?;
+            // Jobs run without an interpreter loop around them, so a chain of short
+            // handlers (no loops, no calls back into the interpreter's safepoints)
+            // would otherwise allocate until the limit without ever collecting.
+            // No Rust frame holds a raw value here: the queue is reloaded below.
+            let mut acc = Value::UNDEFINED;
+            self.safepoint(&mut acc);
             // A job that spins on the clock (a host's timer stand-in) must see waiters time out.
             if !self.async_waiters.is_empty() {
                 self.expire_async_waiters()?;

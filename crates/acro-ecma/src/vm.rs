@@ -953,7 +953,7 @@ impl Vm {
 
     /// Runs a collection when the heap asks for one and no native frame holds raw values.
     #[inline]
-    fn safepoint(&mut self, acc: &mut Value) {
+    pub(crate) fn safepoint(&mut self, acc: &mut Value) {
         // A native callback can enter script with GC inhibited. It must not
         // consume the heap's allocation trigger or evaluate RegExp pressure;
         // the next eligible safepoint will make that decision instead.
