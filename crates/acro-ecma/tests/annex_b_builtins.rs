@@ -76,3 +76,15 @@ fn regexp_compile_reinitializes_the_object_in_place() {
         "true,0,c,y,false,TypeError,SyntaxError,TypeError"
     );
 }
+
+#[test]
+fn a_lookbehind_does_not_make_k_a_named_reference() {
+    // Without the u flag, \k is a named reference only when a GroupName exists (B.1.2).
+    assert_eq!(
+        text(
+            "[/\\k<a>(?<=>)a/.test('k<a>a'), /(?<!a>)\\k<a>/.test('k<a>'),
+              /[(?<a>]\\k<a>/.test('(k<a>')].join()"
+        ),
+        "true,true,true"
+    );
+}

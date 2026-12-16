@@ -1338,10 +1338,30 @@ impl Parser<'_> {
         self.peek() == Some(u32::from(first)) && self.peek_at(1) == Some(u32::from(second))
     }
 
+    /// Whether the pattern has a GroupName `(?<name>`, which makes `\\k` a named reference even
+    /// without the `u` flag (Annex B.1.2). Lookbehinds, escaped characters and class contents
+    /// do not count.
     fn has_named_group(&self) -> bool {
-        self.chars
-            .windows(3)
-            .any(|window| window[0] == 0x28 && window[1] == 0x3F && window[2] == 0x3C)
+        let chars = &self.chars;
+        let mut index = 0;
+        let mut in_class = false;
+        while index < chars.len() {
+            match chars[index] {
+                0x5C => index += 1,
+                0x5B => in_class = true,
+                0x5D => in_class = false,
+                0x28 if !in_class
+                    && chars.get(index + 1) == Some(&0x3F)
+                    && chars.get(index + 2) == Some(&0x3C)
+                    && !matches!(chars.get(index + 3), Some(0x3D | 0x21)) =>
+                {
+                    return true;
+                }
+                _ => {}
+            }
+            index += 1;
+        }
+        false
     }
 
     /// A legacy octal escape: up to three octal digits with a value of at most 0o377.
