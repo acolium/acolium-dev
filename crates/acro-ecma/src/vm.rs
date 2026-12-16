@@ -343,6 +343,10 @@ pub struct Vm {
     pub(crate) realm_setup_script: Option<Rc<str>>,
     /// The shared data blocks this runtime's SharedArrayBuffers use, each with the bytes it
     /// charged to the heap; `Kind::ArrayBuffer::block` indexes it.
+    /// How other agents wake this one's waiters.
+    pub(crate) agent_signal: std::sync::Arc<crate::shared_memory::AgentSignal>,
+    /// The token of the next waiter of this agent.
+    pub(crate) next_waiter_token: u64,
     pub(crate) shared_blocks:
         Vec<Option<(std::sync::Arc<crate::shared_memory::SharedBlock>, usize)>>,
     pub exception: Value,
@@ -665,6 +669,8 @@ impl Vm {
             host_globals: Vec::new(),
             realm_setup_script: None,
             shared_blocks: Vec::new(),
+            agent_signal: std::sync::Arc::default(),
+            next_waiter_token: 0,
             exception: Value::UNDEFINED,
             pending_completion: Value::UNDEFINED,
             global_names: crate::compiler::GlobalNames::default(),

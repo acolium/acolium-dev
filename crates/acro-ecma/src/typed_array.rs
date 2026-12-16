@@ -176,7 +176,7 @@ pub(crate) fn allocate_buffer(
         let mut work = crate::builtins::Work::new();
         work.add(vm, length)?;
         work.finish(vm)?;
-        vm.new_shared_block(length)?
+        vm.new_shared_block(length, max)?
     } else {
         0
     };

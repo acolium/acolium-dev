@@ -472,14 +472,60 @@ impl Runtime {
         self.vm.agent_can_suspend = can_suspend;
     }
 
+    /// The bytes of the SharedArrayBuffer that the global `name` holds, which another runtime,
+    /// on any thread, can share with [`Runtime::define_shared_array_buffer`]. `None` when the
+    /// global holds something else.
+    pub fn global_shared_memory(&mut self, name: &str) -> Result<Option<SharedMemory>, EvalError> {
+        let vm = &mut self.vm;
+        let found = vm
+            .heap
+            .intern_str(name)
+            .map_err(Exn::from)
+            .and_then(|atom| {
+                let global = Value::object(vm.realm.global);
+                let value = vm.get_named_uncached(global, atom)?;
+                vm.shared_memory_of(value)
+            });
+        found.map_err(|error| self.execution_error(error))
+    }
+
+    /// Defines the global `name` as a new SharedArrayBuffer over the bytes of `memory`. The
+    /// property is writable, enumerable and configurable.
+    pub fn define_shared_array_buffer(
+        &mut self,
+        name: &str,
+        memory: &SharedMemory,
+    ) -> Result<(), EvalError> {
+        let vm = &mut self.vm;
+        let defined = vm.shared_array_buffer(memory).and_then(|buffer| {
+            let atom = vm.heap.intern_str(name)?;
+            vm.heap
+                .add_property_with(vm.realm.global, atom, buffer, heap::ATTR_DEFAULT)?;
+            Ok(())
+        });
+        defined.map_err(|error| self.execution_error(error))
+    }
+
+    /// Whether an `Atomics.waitAsync` wait of this runtime is pending.
+    #[must_use]
+    pub fn has_async_waiters(&self) -> bool {
+        !self.vm.async_waiters.is_empty()
+    }
+
+    /// Blocks until another agent notifies an `Atomics.waitAsync` waiter of this runtime, or
+    /// until `until`. A host's event loop then calls [`Runtime::run_async_wait_timeouts`].
+    pub fn wait_for_notification(&self, until: Instant) {
+        self.vm.sleep_until_notified(until);
+    }
+
     /// When the earliest pending `Atomics.waitAsync` timeout falls due, if any. A host's event
     /// loop calls [`Runtime::run_async_wait_timeouts`] once it has.
     pub fn next_async_wait_timeout(&self) -> Option<Instant> {
         self.vm.next_async_waiter_deadline()
     }
 
-    /// Settles every `Atomics.waitAsync` waiter whose timeout has passed with "timed-out", then
-    /// runs the jobs that settling queued.
+    /// Settles every `Atomics.waitAsync` waiter that another agent notified with "ok", and every
+    /// one whose timeout has passed with "timed-out", then runs the jobs that settling queued.
     pub fn run_async_wait_timeouts(&mut self) -> Result<(), EvalError> {
         self.vm.reset_budget();
         self.preflight()?;
