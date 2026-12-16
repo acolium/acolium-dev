@@ -609,9 +609,10 @@ pub(crate) enum Native {
     GlobalUnescape,
     DateSetYear,
     RegExpCompile,
+    AsyncIteratorDispose,
 }
 
-const ALL: [Native; 596] = [
+const ALL: [Native; 597] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1208,6 +1209,7 @@ const ALL: [Native; 596] = [
     Native::GlobalUnescape,
     Native::DateSetYear,
     Native::RegExpCompile,
+    Native::AsyncIteratorDispose,
 ];
 
 const _: () = {
@@ -1758,7 +1760,7 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::IteratorIncludes
         | Native::IteratorChunks
         | Native::IteratorWindows => 1,
-        Native::IteratorDispose => 0,
+        Native::IteratorDispose | Native::AsyncIteratorDispose => 0,
         Native::AtomicsAdd
         | Native::AtomicsAnd
         | Native::AtomicsExchange
@@ -2272,6 +2274,12 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         names::ASYNC_ITERATOR,
         "[Symbol.asyncIterator]",
         Native::IteratorSelf,
+    )?;
+    b.symbol_method(
+        async_iterator_proto,
+        names::ASYNC_DISPOSE,
+        "[Symbol.asyncDispose]",
+        Native::AsyncIteratorDispose,
     )?;
     let async_generator_proto = b.object(async_iterator_proto)?;
     let async_generator_function_proto = b.object(function_proto)?;
@@ -8784,6 +8792,7 @@ fn dispatch_native(
         Native::IteratorChunks => crate::iterator_helpers::chunks(vm, this, args),
         Native::IteratorWindows => crate::iterator_helpers::windows(vm, this, args),
         Native::IteratorDispose => crate::iterator_helpers::dispose(vm, this),
+        Native::AsyncIteratorDispose => crate::iterator_helpers::async_dispose(vm, this),
         Native::AtomicsAdd => {
             crate::atomics::read_modify_write(vm, args, crate::atomics::Operation::Add)
         }

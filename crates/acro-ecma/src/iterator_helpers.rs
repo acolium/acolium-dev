@@ -5,7 +5,7 @@
 //! A helper object keeps its state in an internal array, stored in its private `ITER_TARGET` slot.
 //! The array's elements are the record below, so one object holds one record.
 
-use crate::builtins::{arg, iter_result, new_array, own_descriptor, store_element};
+use crate::builtins::{Native, arg, iter_result, new_array, own_descriptor, store_element};
 use crate::heap::{ATTR_DEFAULT, Kind, names};
 use crate::ops::Key;
 use crate::string::JsStr;
@@ -1348,4 +1348,30 @@ pub(crate) fn dispose(vm: &mut Vm, this: Value) -> VmResult<Value> {
         vm.call_value(method, this, &[])?;
     }
     Ok(Value::UNDEFINED)
+}
+
+/// `%AsyncIteratorPrototype%[Symbol.asyncDispose]`: a promise for the result of `return()`, which
+/// fulfills with undefined once that result settles. An abrupt step rejects it.
+pub(crate) fn async_dispose(vm: &mut Vm, this: Value) -> VmResult<Value> {
+    let promise = vm.new_promise(vm.realm.promise_proto)?;
+    let returned = match return_method(vm, this) {
+        Ok(Some(method)) => vm
+            .call_value(method, this, &[])
+            .and_then(|result| crate::promise::resolve_value(vm, result))
+            .map(Some),
+        Ok(None) => Ok(None),
+        Err(error) => Err(error),
+    };
+    match returned {
+        Ok(Some(result)) => {
+            let unwrap = vm.bound_native(Native::Noop, Value::UNDEFINED, &[])?;
+            vm.perform_then(result, unwrap, Value::UNDEFINED, Value::object(promise))?;
+        }
+        Ok(None) => vm.resolve_promise(promise, Value::UNDEFINED)?,
+        Err(error) => {
+            let reason = vm.thrown_value(error)?;
+            vm.settle_promise(promise, crate::promise::REJECTED, reason)?;
+        }
+    }
+    Ok(Value::object(promise))
 }
