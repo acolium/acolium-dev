@@ -20,6 +20,12 @@ use crate::value::{ObjRef, Value};
 
 /// Ticks between deadline/termination checks; each back-edge and call is one tick.
 const TICK_CHUNK: u64 = 4096;
+/// Native stack bytes that nested native-to-script re-entries may use, counted from the first.
+/// `max_native_depth` bounds their number, but not their size: an unoptimised build's
+/// interpreter frame is some sixty times larger than an optimised one's. An optimised build
+/// stays far below this at the default depth (about 180 KiB at 32 levels); an unoptimised one
+/// reaches it first, and throws a RangeError where it would otherwise overflow a 2 MiB thread.
+const NATIVE_STACK_BUDGET: usize = 1024 * 1024;
 /// Native work units (an element visited or a code unit compared or copied) per tick.
 pub const NATIVE_UNITS_PER_TICK: u64 = 64;
 /// Code slots that may be claimed between collections regardless of the live amount.
@@ -390,6 +396,8 @@ pub struct Vm {
     pub deadline: Option<Instant>,
     pub terminate: Arc<AtomicBool>,
     pub native_depth: u32,
+    /// The stack address of the outermost native-to-script re-entry.
+    native_stack_base: usize,
     pub(crate) gc_inhibit: u32,
     /// Receivers of active Array.prototype.join calls (circular-array guard).
     pub joining: Vec<ObjRef>,
@@ -703,6 +711,7 @@ impl Vm {
             deadline: None,
             terminate: Arc::new(AtomicBool::new(false)),
             native_depth: 0,
+            native_stack_base: 0,
             gc_inhibit: 0,
             joining: Vec::new(),
             clean_array_proto_shapes,
@@ -2103,9 +2112,25 @@ impl Vm {
         self.call_value(target, bound_this, &flattened)
     }
 
+    /// Whether a native-to-script re-entry here would use more than [`NATIVE_STACK_BUDGET`]
+    /// of native stack since the outermost one, which records where it began. The stack
+    /// grows downwards on every supported target. A chain whose outermost entry is a
+    /// generator resume or a construct keeps the base of an earlier top-level re-entry, which
+    /// lies in the same top-level stack region, so the measure is off by at most a few frames.
+    #[inline]
+    fn native_stack_exhausted(&mut self) -> bool {
+        let marker = 0u8;
+        let here = std::ptr::addr_of!(marker) as usize;
+        if self.native_depth == 0 {
+            self.native_stack_base = here;
+            return false;
+        }
+        self.native_stack_base.saturating_sub(here) > NATIVE_STACK_BUDGET
+    }
+
     /// Calls `callee` from native code and runs it to completion.
     pub fn call_value(&mut self, callee: Value, this: Value, args: &[Value]) -> VmResult<Value> {
-        if self.native_depth >= self.limits.max_native_depth {
+        if self.native_depth >= self.limits.max_native_depth || self.native_stack_exhausted() {
             return Err(self.throw_error(ErrorKind::Range, "Maximum call stack size exceeded"));
         }
         let Some(object) = callee.as_object() else {
@@ -2207,7 +2232,10 @@ impl Vm {
         this: Value,
         args: &[Value],
     ) -> VmResult<Value> {
-        if self.gc_inhibit == 0 && self.native_depth < self.limits.max_native_depth {
+        if self.gc_inhibit == 0
+            && self.native_depth < self.limits.max_native_depth
+            && !self.native_stack_exhausted()
+        {
             if let Some(object) = callee.as_object() {
                 if let Kind::Closure { code, env } = self.heap.object(object)?.kind {
                     return self.call_closure(code, env, callee, this, args, 0);

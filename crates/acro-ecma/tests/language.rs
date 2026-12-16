@@ -4135,6 +4135,9 @@ fn deep_recursion_is_a_catchable_range_error() {
     let source = "const o = { valueOf() { return o + 1; } }; o + 1";
     let (name, _) = thrown(source);
     assert_eq!(name, "RangeError");
+    // Each level re-enters through a native frame too, which an unoptimised build makes large.
+    let (name, _) = thrown("function f() { [1].forEach(f); } f()");
+    assert_eq!(name, "RangeError");
 }
 
 #[test]
