@@ -1408,6 +1408,17 @@ impl Parser<'_> {
                     self.pos += 1;
                     letter % 32
                 }
+                // Annex B ClassControlLetter: in a class, a digit or `_` also names a control
+                // character.
+                None if in_class
+                    && !self.unicode
+                    && self.peek().is_some_and(|unit| {
+                        unit == u32::from('_') || decimal_value(unit).is_some()
+                    }) =>
+                {
+                    let unit = self.next().unwrap_or(0);
+                    unit % 32
+                }
                 None if self.unicode => return Err("Invalid unicode escape".to_string()),
                 None => {
                     // Annex B reads the backslash as a literal and the `c` as its own character.

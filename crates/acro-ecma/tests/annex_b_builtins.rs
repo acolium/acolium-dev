@@ -88,3 +88,15 @@ fn a_lookbehind_does_not_make_k_a_named_reference() {
         "true,true,true"
     );
 }
+
+#[test]
+fn a_class_control_escape_accepts_digits_and_underscore() {
+    // Annex B.1.2 ClassControlLetter; outside a class, `\c0` stays a backslash, `c` and `0`.
+    assert_eq!(
+        text(
+            "[/[\\c0]/.exec('\\x0f\\x10')[0].charCodeAt(0), /[\\c_]/.exec('\\x1f')[0].charCodeAt(0),
+              /\\c0/.test('\\x10'), /\\c0/.test('\\\\c0')].join()"
+        ),
+        "16,31,false,true"
+    );
+}
