@@ -331,6 +331,8 @@ const HOST_PRELUDE: &str = "var $262 = (function () {
   delete globalThis.__hostEvalScript;
   var abstractModuleSource = globalThis.__hostAbstractModuleSource;
   delete globalThis.__hostAbstractModuleSource;
+  var createRealm = globalThis.__hostCreateRealm;
+  delete globalThis.__hostCreateRealm;
   var host = {
     global: globalThis,
     gc: function () {},
@@ -354,6 +356,9 @@ const HOST_PRELUDE: &str = "var $262 = (function () {
   }
   if (abstractModuleSource) {
     host.AbstractModuleSource = abstractModuleSource;
+  }
+  if (createRealm) {
+    host.createRealm = createRealm;
   }
   return host;
 })();
@@ -481,6 +486,10 @@ fn acro_outcome_with_limit(run: &Run<'_>, heap_bytes: usize) -> Outcome {
         .map_err(|error| format!("setup {error:?}"))?;
     runtime
         .define_abstract_module_source("__hostAbstractModuleSource")
+        .map_err(|error| format!("setup {error:?}"))?;
+    // `$262.createRealm()` runs the same prelude in the new realm and returns its `$262`.
+    runtime
+        .define_realm_creator("__hostCreateRealm", &format!("{HOST_PRELUDE}$262;"))
         .map_err(|error| format!("setup {error:?}"))?;
     // `<module source>` names a module that provides a module source object (INTERPRETING.md).
     runtime
