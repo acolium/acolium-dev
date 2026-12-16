@@ -980,11 +980,13 @@ impl Vm {
         record.async_order = AsyncOrder::Done;
         let parents = record.async_parents.clone();
         let capability = record.capability;
-        for parent in parents {
-            self.async_module_rejected(parent, error)?;
-        }
+        // The module's own promise rejects before its parents', so a rejection reaches the
+        // importers of the module that failed first.
         if let Some(promise) = capability.as_object() {
             self.settle_promise(promise, REJECTED, error)?;
+        }
+        for parent in parents {
+            self.async_module_rejected(parent, error)?;
         }
         Ok(())
     }

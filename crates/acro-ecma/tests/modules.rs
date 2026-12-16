@@ -289,3 +289,33 @@ fn re_exported_namespace_imports_of_one_module_are_not_ambiguous() {
         acro_ecma::Completion::String("true,false".into())
     );
 }
+
+#[test]
+fn a_rejected_async_module_rejects_its_own_promise_before_its_parents() {
+    let mut runtime = runtime_with(&[
+        (
+            "./setup.js",
+            "export const gate = Promise.withResolvers();
+             export const started = Promise.withResolvers();",
+        ),
+        (
+            "./b.js",
+            "import { gate, started } from './setup.js'; started.resolve(); await gate.promise;",
+        ),
+        ("./a.js", "import './b.js';"),
+    ]);
+    runtime
+        .eval_module(
+            "import { gate, started } from './setup.js';
+             const b = import('./b.js').catch(() => log.push('B'));
+             const a = started.promise.then(() => import('./a.js').catch(() => log.push('A')));
+             started.promise.then(() => gate.reject(1));
+             await Promise.all([a, b]);",
+            "main",
+        )
+        .expect("evaluates");
+    assert_eq!(
+        runtime.eval("log.join()").expect("reads"),
+        acro_ecma::Completion::String("B,A".into())
+    );
+}
