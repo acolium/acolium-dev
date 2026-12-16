@@ -364,19 +364,76 @@ impl Vm {
         }
     }
 
+    /// When `handler` is the await reaction of an async function (not of an async generator)
+    /// of the current realm, with no derived promise to settle: its coroutine, and whether it
+    /// is the rejection reaction.
+    fn async_function_reaction(&mut self, handler: Value) -> VmResult<Option<(ObjRef, bool)>> {
+        let Some(object) = handler.as_object() else {
+            return Ok(None);
+        };
+        let Kind::Bound { data } = self.heap.object(object)?.kind else {
+            return Ok(None);
+        };
+        let data = ObjRef(data);
+        let Some(target) = self.array_entry(data, 0)?.as_object() else {
+            return Ok(None);
+        };
+        let Kind::Native(id, realm) = self.heap.object(target)?.kind else {
+            return Ok(None);
+        };
+        let rejected = if id == Native::AsyncFulfilled as u16 {
+            false
+        } else if id == Native::AsyncRejected as u16 {
+            true
+        } else {
+            return Ok(None);
+        };
+        if realm != self.realm_id {
+            return Ok(None);
+        }
+        let Some(coroutine) = self.array_entry(data, 2)?.as_object() else {
+            return Ok(None);
+        };
+        if crate::async_generator::is_async_generator(self, coroutine) {
+            return Ok(None);
+        }
+        Ok(Some((coroutine, rejected)))
+    }
+
     fn run_job(&mut self, job: ObjRef) -> VmResult<()> {
         let kind = self.array_entry(job, 0)?.as_number().unwrap_or(-1.0);
         let handler = self.array_entry(job, 1)?;
         let argument = self.array_entry(job, 2)?;
-        let derived = self.array_entry(job, 3)?;
+        let mut derived = self.array_entry(job, 3)?;
         if kind == THENABLE {
             let promise = derived.as_object().ok_or(Exn::Internal("thenable job"))?;
             let (resolve, reject) = self.resolving_functions(promise)?;
-            if let Err(error) = self.call_value(handler, argument, &[resolve, reject]) {
+            // The job loop is a host entry, so the handler may collect: root what is used after.
+            let base = self.native_roots.len();
+            self.native_roots.push(reject);
+            let called = self.call_value_from_host(handler, argument, &[resolve, reject]);
+            let reject = self.native_roots[base];
+            self.native_roots.truncate(base);
+            if let Err(error) = called {
                 let reason = self.thrown_value(error)?;
                 self.call_value(reject, Value::UNDEFINED, &[reason])?;
             }
             return Ok(());
+        }
+        // An async function's await reaction steps its body here, where it may collect.
+        // Like the native handler's call: a throw has no derived promise to reject.
+        if self.gc_inhibit == 0 && derived.is_undefined() {
+            if let Some((coroutine, rejected)) = self.async_function_reaction(handler)? {
+                let resume = if rejected {
+                    crate::generator::Resume::Throw
+                } else {
+                    crate::generator::Resume::Next
+                };
+                if let Err(error) = self.step_async_with(coroutine, resume, argument, 0) {
+                    self.thrown_value(error)?;
+                }
+                return Ok(());
+            }
         }
         let outcome = if handler.is_undefined() {
             if kind == REJECT_REACTION {
@@ -385,7 +442,12 @@ impl Vm {
                 Outcome::Fulfilled(argument)
             }
         } else {
-            match self.call_value(handler, Value::UNDEFINED, &[argument]) {
+            let base = self.native_roots.len();
+            self.native_roots.push(derived);
+            let called = self.call_value_from_host(handler, Value::UNDEFINED, &[argument]);
+            derived = self.native_roots[base];
+            self.native_roots.truncate(base);
+            match called {
                 Ok(value) => Outcome::Fulfilled(value),
                 Err(error) => Outcome::Rejected(self.thrown_value(error)?),
             }

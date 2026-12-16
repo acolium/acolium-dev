@@ -293,6 +293,19 @@ impl Vm {
         resume: Resume,
         value: Value,
     ) -> VmResult<()> {
+        self.step_async_with(coroutine, resume, value, 1)
+    }
+
+    /// [`Vm::step_async`] with the collection inhibit amount the body runs with: 1 from native
+    /// code, which may hold raw values; 0 from the job loop, a host entry, where the body can
+    /// collect like a script and the coroutine is rooted across it.
+    pub(crate) fn step_async_with(
+        &mut self,
+        coroutine: ObjRef,
+        resume: Resume,
+        value: Value,
+        inhibit: u32,
+    ) -> VmResult<()> {
         self.set_generator_state(coroutine, RUNNING)?;
         let record = self.generator_record(coroutine)?;
         self.restore_frame(coroutine, record)?;
@@ -303,10 +316,14 @@ impl Vm {
         };
         let thrown = matches!(resume, Resume::Throw).then_some(value);
         self.native_depth += 1;
-        self.gc_inhibit += 1;
+        self.gc_inhibit += inhibit;
         self.yielded = false;
+        let base = self.native_roots.len();
+        self.native_roots.push(Value::object(coroutine));
         let result = self.run_entry(depth, sent, thrown);
-        self.gc_inhibit -= 1;
+        let coroutine = self.native_roots[base].as_object().unwrap_or(coroutine);
+        self.native_roots.truncate(base);
+        self.gc_inhibit -= inhibit;
         self.native_depth -= 1;
         let yielded = core::mem::take(&mut self.yielded);
         self.awaiting = false;

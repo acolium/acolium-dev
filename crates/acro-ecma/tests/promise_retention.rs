@@ -111,3 +111,66 @@ fn long_job_chain_collects_between_jobs() {
         Completion::Number(100_000.0)
     );
 }
+
+/// A single reaction handler that allocates in a loop collects as it runs, and its derived
+/// promise still settles afterwards; so does a thenable job's.
+#[test]
+fn a_long_reaction_handler_collects_its_garbage() {
+    let mut runtime = Runtime::new(Limits {
+        heap_bytes: 4 * 1024 * 1024,
+        ..Limits::default()
+    })
+    .expect("runtime");
+    runtime
+        .eval(
+            r#"
+            globalThis.out = [];
+            function churn() {
+                var last;
+                for (var i = 0; i < 200000; i++) last = { index: i, text: 'n' + i };
+                return last.index;
+            }
+            Promise.resolve().then(churn).then(function (value) { out.push(value); });
+            Promise.resolve({ then(resolve) { churn(); resolve('thenable'); } })
+                .then(function (value) { out.push(value); });
+        "#,
+        )
+        .expect("handlers fit in a small heap");
+    assert_eq!(
+        runtime.eval("out.join()").expect("results"),
+        Completion::String("199999,thenable".into())
+    );
+}
+
+/// An async function body resumed by an await reaction runs from the job loop, so a long
+/// allocating loop after an `await` collects as it runs; a throw still rejects its promise.
+#[test]
+fn an_async_body_after_await_collects_its_garbage() {
+    let mut runtime = Runtime::new(Limits {
+        heap_bytes: 4 * 1024 * 1024,
+        ..Limits::default()
+    })
+    .expect("runtime");
+    runtime
+        .eval(
+            r#"
+            globalThis.out = [];
+            (async function () {
+                await 0;
+                var last;
+                for (var i = 0; i < 200000; i++) last = { index: i, text: 'n' + i };
+                return last.index;
+            })().then(function (value) { out.push(value); });
+            (async function () {
+                try { await Promise.reject('no'); } catch (e) { out.push('caught ' + e); }
+                await null;
+                throw 'late';
+            })().catch(function (e) { out.push('rejected ' + e); });
+        "#,
+        )
+        .expect("async bodies fit in a small heap");
+    assert_eq!(
+        runtime.eval("out.join()").expect("results"),
+        Completion::String("caught no,199999,rejected late".into())
+    );
+}
