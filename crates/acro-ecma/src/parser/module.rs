@@ -90,6 +90,15 @@ impl Parser<'_> {
                             entry.local = None;
                             module.indirect_exports.push(entry);
                         }
+                        // Re-exporting a namespace import exports the imported module's
+                        // namespace, as `export * as name from` does, so two such re-exports of
+                        // one module through `export *` are not ambiguous.
+                        Some((request, ImportName::Namespace)) => {
+                            entry.request = Some(request);
+                            entry.import_name = Some(ExportImportName::All);
+                            entry.local = None;
+                            module.indirect_exports.push(entry);
+                        }
                         _ => module.local_exports.push(entry),
                     }
                 }

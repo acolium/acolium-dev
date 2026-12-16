@@ -258,3 +258,34 @@ fn text_and_bytes_modules_export_their_contents_by_default() {
         acro_ecma::Completion::String("hé,true,true,65 66,true".into())
     );
 }
+
+#[test]
+fn re_exported_namespace_imports_of_one_module_are_not_ambiguous() {
+    let mut runtime = runtime_with(&[
+        ("./empty.js", ""),
+        (
+            "./a.js",
+            "import * as foo from './empty.js'; export { foo };",
+        ),
+        ("./b.js", "export * as foo from './empty.js';"),
+        ("./other.js", "export const x = 1;"),
+        (
+            "./c.js",
+            "import * as foo from './other.js'; export { foo };",
+        ),
+        ("./ab.js", "export * from './a.js'; export * from './b.js';"),
+        ("./ac.js", "export * from './a.js'; export * from './c.js';"),
+    ]);
+    runtime
+        .eval_module(
+            "import { foo } from './ab.js'; import * as empty from './empty.js';
+             import * as ac from './ac.js';
+             log.push(foo === empty, 'foo' in ac);",
+            "main",
+        )
+        .expect("evaluates");
+    assert_eq!(
+        runtime.eval("log.join()").expect("reads"),
+        acro_ecma::Completion::String("true,false".into())
+    );
+}
