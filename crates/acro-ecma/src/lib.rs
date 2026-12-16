@@ -919,15 +919,10 @@ fn declare_globals(
             }
         }
     }
-    let names = &mut vm.global_names;
-    names
-        .vars
-        .try_reserve(globals.len())
-        .and_then(|()| names.lexicals.try_reserve(lexicals.len()))
+    vm.global_names
+        .lexicals
+        .try_reserve(lexicals.len())
         .map_err(|_| Exn::OutOfMemory)?;
-    for &atom in globals {
-        names.vars.insert(atom, ());
-    }
     let scope = vm.realm.script_scope;
     for &(atom, constant) in lexicals {
         let expected = vm.global_names.lexicals.len();

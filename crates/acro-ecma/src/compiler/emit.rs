@@ -142,7 +142,9 @@ impl Compiler<'_> {
             let base = names.lexicals.len();
             for decl in &mut decls[lexical_start..] {
                 let atom = self.intern(&decl.name, decl.pos)?;
-                if names.lexicals.contains_key(&atom) || names.vars.contains_key(&atom) {
+                // A global `var` conflicts only when its property is not configurable, which the
+                // runtime checks (ECMA-262 16.1.7 GlobalDeclarationInstantiation step 3.b).
+                if names.lexicals.contains_key(&atom) {
                     return Err(Self::redeclaration(decl.pos));
                 }
                 let slot = u32::try_from(base + script_lexicals.len())

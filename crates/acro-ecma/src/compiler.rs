@@ -1137,13 +1137,11 @@ pub struct ScriptLexical {
     pub constant: bool,
 }
 
-/// The names that scripts declared in the global environment: script-scope lexical bindings,
-/// and the `var` and function names that scripts and eval code created as global properties
-/// (its VarNames).
+/// The script-scope lexical bindings that scripts declared in the global environment. Global
+/// `var` and function names are only the global object's properties.
 #[derive(Default)]
 pub struct GlobalNames {
     pub lexicals: FastMap<Atom, ScriptLexical>,
-    pub vars: FastMap<Atom, ()>,
 }
 
 /// What a top-level compilation unit is: its `var` and function declarations are global
