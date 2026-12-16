@@ -26,6 +26,7 @@ mod exact_sum;
 mod from_async;
 mod generator;
 mod heap;
+mod host;
 mod iterator_helpers;
 mod json;
 mod lexer;
@@ -58,6 +59,7 @@ use std::time::{Duration, Instant};
 
 pub use error::{EvalError, InterruptReason, SourceError, SourceErrorKind};
 pub use heap::HeapStats;
+pub use host::{HostCall, HostError, HostFunction, HostHandle, HostValue};
 pub use module::{ModuleLoader, ModuleSource};
 pub use shared_memory::SharedMemory;
 
@@ -506,6 +508,51 @@ impl Runtime {
         defined.map_err(|error| self.execution_error(error))
     }
 
+    /// Defines the global function `name`, whose calls run `function`. The property is writable
+    /// and configurable, and not enumerable.
+    pub fn define_host_function(
+        &mut self,
+        name: &str,
+        function: impl FnMut(&mut HostCall<'_>) -> Result<HostValue, HostError> + 'static,
+    ) -> Result<(), EvalError> {
+        let defined = self.vm.define_host_function(name, Box::new(function));
+        defined.map_err(|error| self.execution_error(error))
+    }
+
+    /// Calls the function kept under `handle` with `args` and an undefined `this`, then runs the
+    /// promise jobs, as [`Runtime::eval`] does after a script.
+    pub fn call_handle(
+        &mut self,
+        handle: HostHandle,
+        args: &[HostValue],
+    ) -> Result<Completion, EvalError> {
+        self.vm.reset_budget();
+        self.preflight()?;
+        let Some(function) = self.vm.host_value(handle) else {
+            return Err(EvalError::Internal("released host handle"));
+        };
+        let base = self.vm.native_roots.len();
+        let mut values = Vec::new();
+        let converted = args.iter().try_for_each(|arg| {
+            let value = self.vm.host_value_to_script(arg)?;
+            self.vm.native_roots.push(value);
+            Ok(())
+        });
+        let result = converted.and_then(|()| {
+            values.extend_from_slice(&self.vm.native_roots[base..]);
+            let function = self.vm.host_value(handle).unwrap_or(function);
+            self.vm.call_value(function, Value::UNDEFINED, &values)
+        });
+        self.vm.native_roots.truncate(base);
+        let result = self.checkpoint(result);
+        self.outcome(result)
+    }
+
+    /// Stops keeping the value under `handle`.
+    pub fn release_handle(&mut self, handle: HostHandle) {
+        self.vm.release_host_value(handle);
+    }
+
     /// Whether an `Atomics.waitAsync` wait of this runtime is pending.
     #[must_use]
     pub fn has_async_waiters(&self) -> bool {
@@ -666,6 +713,21 @@ impl Runtime {
         if let Some(profile) = profile.as_mut() {
             profile.checkpoint(EvalPhase::Dispatch);
         }
+        let result = self.checkpoint(script_result);
+        if let Some(profile) = profile.as_mut() {
+            profile.checkpoint(EvalPhase::Jobs);
+        }
+        let outcome = self.outcome(result);
+        if let Some(profile) = profile.as_mut() {
+            profile.checkpoint(EvalPhase::Completion);
+            profile.completed = true;
+        }
+        outcome
+    }
+
+    /// Runs the promise jobs after script work ending in `script_result`, and gives that result
+    /// unless a job failed for want of memory or by interruption.
+    fn checkpoint(&mut self, script_result: VmResult<Value>) -> VmResult<Value> {
         // Promise jobs run at the checkpoint even when the script throws. Keep
         // either the completion or the thrown value rooted while jobs may GC.
         self.vm.pending_completion = match script_result {
@@ -700,10 +762,12 @@ impl Runtime {
         if !self.vm.job_drain_active {
             self.vm.clear_kept_objects();
         }
-        if let Some(profile) = profile.as_mut() {
-            profile.checkpoint(EvalPhase::Jobs);
-        }
-        let outcome = match result {
+        result
+    }
+
+    /// The completion, or the error, that script work ending in `result` reports.
+    fn outcome(&mut self, result: VmResult<Value>) -> Result<Completion, EvalError> {
+        match result {
             Ok(value) => self.completion(value),
             Err(Exn::Thrown) => {
                 let thrown = self.vm.exception;
@@ -714,12 +778,7 @@ impl Runtime {
             Err(Exn::OutOfMemory) => Err(EvalError::OutOfMemory),
             Err(Exn::Interrupted(reason)) => Err(EvalError::Interrupted(reason)),
             Err(Exn::Internal(message)) => Err(EvalError::Internal(message)),
-        };
-        if let Some(profile) = profile.as_mut() {
-            profile.checkpoint(EvalPhase::Completion);
-            profile.completed = true;
         }
-        outcome
     }
 
     /// Reports a pending termination, an expired deadline or an exhausted budget before work.

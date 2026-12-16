@@ -545,6 +545,7 @@ pub(crate) enum Native {
     AtomicsWaitAsync,
     HostEvalScript,
     HostCreateRealm,
+    HostFunction,
     DynamicImportDeferStep,
     AbstractModuleSourceCtor,
     AbstractModuleSourceToStringTag,
@@ -593,7 +594,7 @@ pub(crate) enum Native {
     DynamicImportLink,
 }
 
-const ALL: [Native; 578] = [
+const ALL: [Native; 579] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1126,6 +1127,7 @@ const ALL: [Native; 578] = [
     Native::AtomicsWaitAsync,
     Native::HostEvalScript,
     Native::HostCreateRealm,
+    Native::HostFunction,
     Native::DynamicImportDeferStep,
     Native::AbstractModuleSourceCtor,
     Native::AbstractModuleSourceToStringTag,
@@ -1725,6 +1727,7 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::PromiseValueThunk
         | Native::PromiseThrower
         | Native::HostCreateRealm
+        | Native::HostFunction
         | Native::ThrowTypeError => 0,
         Native::PromiseCapabilityExecutor => 2,
         Native::FunctionHasInstance => 1,
@@ -7473,6 +7476,7 @@ fn dispatch_native(
             crate::eval_script(vm, &text)
         }
         Native::HostCreateRealm => vm.host_create_realm(),
+        Native::HostFunction => crate::host::call(vm, args),
         Native::GlobalParseInt => parse_int(vm, args),
         Native::GlobalParseFloat => parse_float(vm, args),
         Native::BooleanCtor => {

@@ -343,6 +343,10 @@ pub struct Vm {
     pub(crate) realm_setup_script: Option<Rc<str>>,
     /// The shared data blocks this runtime's SharedArrayBuffers use, each with the bytes it
     /// charged to the heap; `Kind::ArrayBuffer::block` indexes it.
+    /// The bodies of host functions, by the index their function objects carry.
+    pub(crate) host_functions: Vec<Rc<std::cell::RefCell<crate::host::HostFunction>>>,
+    /// The values the host keeps (`HostHandle`); collector roots.
+    pub(crate) host_handles: Vec<Option<Value>>,
     /// How other agents wake this one's waiters.
     pub(crate) agent_signal: std::sync::Arc<crate::shared_memory::AgentSignal>,
     /// The token of the next waiter of this agent.
@@ -444,6 +448,7 @@ struct VmRoots<'a> {
     frames: &'a mut [Frame],
     realm: &'a mut Realm,
     realms: &'a mut [Option<crate::realms::InactiveRealm>],
+    host_handles: &'a mut [Option<Value>],
     exception: &'a mut Value,
     pending_completion: &'a mut Value,
     kept_alive: &'a mut [Value],
@@ -538,6 +543,9 @@ impl Roots for VmRoots<'_> {
                     *handle = object;
                 }
             }
+        }
+        for value in self.host_handles.iter_mut().flatten() {
+            visitor(value);
         }
         visitor(self.exception);
         visitor(self.pending_completion);
@@ -669,6 +677,8 @@ impl Vm {
             host_globals: Vec::new(),
             realm_setup_script: None,
             shared_blocks: Vec::new(),
+            host_functions: Vec::new(),
+            host_handles: Vec::new(),
             agent_signal: std::sync::Arc::default(),
             next_waiter_token: 0,
             exception: Value::UNDEFINED,
@@ -1134,6 +1144,7 @@ impl Vm {
             frames: &mut self.frames,
             realm: &mut self.realm,
             realms: &mut self.realms,
+            host_handles: &mut self.host_handles,
             exception: &mut self.exception,
             pending_completion: &mut self.pending_completion,
             kept_alive: &mut self.kept_alive,
