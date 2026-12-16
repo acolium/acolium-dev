@@ -1,4 +1,36 @@
-## PR #19 modules, Atomics.waitAsync, tail calls, import defer, source phase, auto-accessors, decorators, realms — 2026-12-16 (latest)
+## PR #19 strict gate green: shared memory, agents, host functions — 2026-12-16 (latest)
+
+**Goal in force:** the user asked that PR #19 pass all tests, the strict Test262 gate included (zero fail, zero skip). **That is now met:** `bash scripts/acro-ecma-es2026.sh` exited 0 at `1d1c30e` with `total=30496 pass=30496 fail=0 skip=0 invalid=0` (evidence in `target/acro-es2026-gate`).
+
+**Commits** (each fast-forward on `acro-ecma/engine-2026-11`, with tests):
+- `c3826f0`: SharedArrayBuffer bytes live in a thread-shared block (`src/shared_memory.rs`: `SharedMemory(Arc<SharedBlock>)`, `Vm.shared_blocks`, charged as external bytes and freed after a collection when no buffer holds them). `typed_array.rs` `buffer_len`/`allocate_buffer`/`read_bytes`/`write_bytes` handle shared blocks. Test file: `tests/shared_memory.rs`.
+- `66c753f`: Atomics across agents. Each block has a FIFO waiter list; `notify` wakes other agents through their `AgentSignal`, and RMW operations run in one critical section (`SharedBlock::update`). Runtime API: `global_shared_memory`, `define_shared_array_buffer`, `has_async_waiters`, `wait_for_notification`. Test file: `tests/agents.rs` (threads).
+- `8c3f2ba`: host-defined functions (`src/host.rs`): `Runtime::define_host_function(name, closure)`, `HostCall` argument accessors, `keep_function` handles, `call_handle` and `release_handle`. Test file: `tests/host_functions.rs`.
+- `7656039`: the promise job loop offers a GC safepoint after each job. Before it, a chain of short reaction handlers never collected and hit OutOfMemory (300,000 jobs did so under default limits). Test: `promise_retention.rs` `long_job_chain_collects_between_jobs`.
+- `3adf256`: `call_handle` runs a script callback with collection allowed (`Vm::call_value_from_host`; the closure path of `call_value` moved to an always-inlined `call_closure` that takes the inhibit amount). Before it, a long callback inhibited GC for its whole run. Test: `host_functions.rs` `a_called_handle_collects_its_garbage`.
+- `7ff2d05`: the Test262 runner implements `$262.agent`. Each `start` runs on its own thread with its own `Runtime` and the test deadline. The runner provides `broadcast`/`receiveBroadcast` (with acknowledgement), `report`/`getReport`, `sleep` and `leaving`. A guard terminates and joins the agents at the end of a test. The main event loop waits for agent notifications as well as waitAsync timeouts.
+- `1d1c30e`: native-to-script re-entry also throws the RangeError after 1 MiB of native stack since the outermost re-entry (`NATIVE_STACK_BUDGET`, `Vm::native_stack_exhausted`). A debug interpreter frame is about 60 KiB. 33 levels of `valueOf` recursion overflowed the 2 MiB test thread and aborted the `language` test binary, and `forEach` recursion aborted too. This had been broken since `90c13f2`; the margin before that was 3 KiB. A release build uses about 180 KiB at the default depth, so its behaviour is unchanged.
+
+**Verification run here:**
+- `bash scripts/acro-ecma-es2026.sh` (fmt check, check, the listed focused tests, `cargo test -p acro-ecma --all-targets`, clippy `-D warnings`, `assert-no-ci.sh`, and the pinned Test262 gate subsets) exited 0 at `1d1c30e`.
+- Before `1d1c30e`, my own gate grep missed the `language` binary's stack-overflow abort: it printed "test failed", which the grep did not match. The official script caught it. Use the script, not a grep, as the final check.
+- The 109 agent tests passed in three repeated runs with no flakes.
+- Cachegrind: native-to-closure calls cost +0.14% instructions for `3adf256` (layout noise) and +0.23% for `1d1c30e`. fib/sum was unchanged for both.
+- Not run: `scripts/check-local.sh`, workspace-wide tests, `--full-test262`.
+
+**Known gaps outside the gate:**
+- 36 `createRealm` tests: Intl, ShadowRealm, staging, annexB legacy RegExp, and errors that should come from the callee's realm.
+- `test/built-ins/SharedArrayBuffer` (9) and `test/built-ins/ArrayBuffer` (5) failures. These are unchanged from before the shared blocks.
+- `run_job` still calls reaction handlers with GC inhibited. A single handler with a long allocating loop can reach the heap limit. Fixing it needs `derived` and the handler rooted across the call.
+- The stack budget's base is recorded at the outermost `call_value`. Generator-resume and construct entries do not record it (see the doc comment).
+
+**Next bounded target:** widen the gate, e.g. `--full-test262`, or the SharedArrayBuffer/ArrayBuffer subsets above, and fix what it finds. Invariants: keep `Instr` at 8 bytes, keep rare paths out of the hot dispatch arms, and diff the ledger for every change.
+
+**Constraints for the next agent:** no hosted CI and no new PRs. Push fast-forward only to `acro-ecma/engine-2026-11`.
+
+---
+
+## PR #19 modules, Atomics.waitAsync, tail calls, import defer, source phase, auto-accessors, decorators, realms — 2026-12-16
 
 **Goal in force:** the user asked that PR #19 pass all tests, the strict Test262 gate included (zero fail, zero skip).
 
