@@ -50,7 +50,7 @@ impl Vm {
         Ok(promise)
     }
 
-    fn promise_state(&self, promise: ObjRef) -> VmResult<u32> {
+    pub(crate) fn promise_state(&self, promise: ObjRef) -> VmResult<u32> {
         match self.heap.object(promise)?.kind {
             Kind::Promise { state } => Ok(state),
             _ => Err(Exn::Internal("not a promise")),
@@ -58,7 +58,7 @@ impl Vm {
     }
 
     /// The entry at `index` of a helper array, or undefined past its end.
-    fn array_entry(&self, array: ObjRef, index: u32) -> VmResult<Value> {
+    pub(crate) fn array_entry(&self, array: ObjRef, index: u32) -> VmResult<Value> {
         let record = *self.heap.object(array)?;
         Ok(self
             .heap

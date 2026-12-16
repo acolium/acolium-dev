@@ -90,6 +90,8 @@ pub(crate) struct ModuleRecord {
     body: Value,
     cells: Vec<Cell>,
     namespace: Value,
+    /// The deferred namespace object of `import defer`, once made.
+    deferred_namespace: Value,
     /// The sorted exported names of the namespace, with where each is read from.
     namespace_exports: Vec<(JsStr, Cell)>,
     meta: Value,
@@ -122,6 +124,7 @@ impl ModuleRecord {
             body: Value::UNDEFINED,
             cells: Vec::new(),
             namespace: Value::UNDEFINED,
+            deferred_namespace: Value::UNDEFINED,
             namespace_exports: Vec::new(),
             meta: Value::UNDEFINED,
             dfs_index: 0,
@@ -140,6 +143,7 @@ impl ModuleRecord {
         visitor(&mut self.env);
         visitor(&mut self.body);
         visitor(&mut self.namespace);
+        visitor(&mut self.deferred_namespace);
         visitor(&mut self.meta);
         visitor(&mut self.capability);
         if let Some(error) = &mut self.error {
@@ -490,7 +494,7 @@ impl Vm {
             let target = loaded[entry.request as usize];
             let value = match &entry.import_name {
                 ImportName::Namespace => Cell::Value(self.module_namespace(target)?),
-                ImportName::DeferredNamespace => Cell::Value(self.module_namespace(target)?),
+                ImportName::DeferredNamespace => Cell::Value(self.deferred_namespace(target)?),
                 ImportName::Source => {
                     return Err(self.syntax_error("a JavaScript module has no source object"));
                 }
@@ -543,11 +547,15 @@ impl Vm {
                         module: *module,
                         slot,
                     }),
-                    // A local export of a namespace import.
+                    // A local export of a namespace import, which only a deferred one is.
                     ModuleBinding::Import(cell) => {
                         let entry = &record.imports[usize::from(cell)];
                         let target = record.loaded[entry.request as usize];
-                        Ok(Cell::Value(self.module_namespace(target)?))
+                        let namespace = match entry.import_name {
+                            ImportName::DeferredNamespace => self.deferred_namespace(target)?,
+                            _ => self.module_namespace(target)?,
+                        };
+                        Ok(Cell::Value(namespace))
                     }
                 }
             }
@@ -669,6 +677,11 @@ impl Vm {
         self.heap
             .add_property_with(namespace, crate::heap::names::TO_STRING_TAG, tag, 0)
             .map_err(Exn::from)?;
+        // Not extensible, so it takes no private member either.
+        self.heap
+            .object_mut(namespace)
+            .map_err(Exn::from)?
+            .non_extensible = true;
         // Published before its exports are resolved, which may need it again.
         self.module_mut(index)?.namespace = Value::object(namespace);
         let names = self.exported_names(index, &mut Vec::new())?;
@@ -684,6 +697,137 @@ impl Vm {
         exports.sort_by(|(left, _), (right, _)| left.cmp_units(right));
         self.module_mut(index)?.namespace_exports = exports;
         Ok(Value::object(namespace))
+    }
+
+    /// GetModuleNamespace for `import defer`: the deferred namespace object of the module, whose
+    /// exports are those of its namespace and whose property accesses evaluate it.
+    pub(crate) fn deferred_namespace(&mut self, index: u32) -> VmResult<Value> {
+        let existing = self.module(index)?.deferred_namespace;
+        if existing.as_object().is_some() {
+            return Ok(existing);
+        }
+        if index & DEFERRED_NAMESPACE != 0 {
+            return Err(Exn::OutOfMemory);
+        }
+        self.module_namespace(index)?;
+        let namespace = self
+            .heap
+            .alloc_object(
+                Value::NULL,
+                Kind::ModuleNamespace(index | DEFERRED_NAMESPACE),
+            )
+            .map_err(Exn::from)?;
+        self.native_roots.push(Value::object(namespace));
+        let tag = self.intern_value("Deferred Module");
+        let namespace = self
+            .native_roots
+            .pop()
+            .and_then(|value| value.as_object())
+            .ok_or(Exn::Internal("deferred namespace"))?;
+        self.heap
+            .add_property_with(namespace, crate::heap::names::TO_STRING_TAG, tag?, 0)
+            .map_err(Exn::from)?;
+        self.heap
+            .object_mut(namespace)
+            .map_err(Exn::from)?
+            .non_extensible = true;
+        self.module_mut(index)?.deferred_namespace = Value::object(namespace);
+        Ok(Value::object(namespace))
+    }
+
+    /// IsModuleSCCEvaluated: a module in a cycle is evaluated only once its whole cycle is,
+    /// which the cycle root's status records.
+    fn scc_evaluated(&self, index: u32) -> VmResult<bool> {
+        let record = self.module(index)?;
+        let status = if record.cycle_root == u32::MAX {
+            record.status
+        } else {
+            self.module(record.cycle_root)?.status
+        };
+        Ok(status == Status::Evaluated)
+    }
+
+    /// ReadyForSyncExecution: whether the module's graph can be evaluated now without waiting,
+    /// because no module of it is being evaluated or has top-level await.
+    fn ready_for_sync_execution(&self, index: u32, seen: &mut Vec<u32>) -> VmResult<bool> {
+        if seen.contains(&index) {
+            return Ok(true);
+        }
+        seen.push(index);
+        let record = self.module(index)?;
+        if record.synthetic || self.scc_evaluated(index)? {
+            return Ok(true);
+        }
+        if matches!(record.status, Status::Evaluating | Status::EvaluatingAsync) || record.has_await
+        {
+            return Ok(false);
+        }
+        for &required in &record.loaded {
+            if !self.ready_for_sync_execution(required, seen)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// EnsureDeferredNamespaceEvaluation: evaluates the module of a deferred namespace on its
+    /// first property access, throwing its evaluation error, or a TypeError when it cannot be
+    /// evaluated synchronously now.
+    fn ensure_deferred_evaluation(&mut self, index: u32) -> VmResult<()> {
+        let record = self.module(index)?;
+        if record.synthetic {
+            return Ok(());
+        }
+        if !self.ready_for_sync_execution(index, &mut Vec::new())? {
+            return Err(self.throw_error(
+                ErrorKind::Type,
+                "a deferred module cannot be evaluated while its graph is evaluating",
+            ));
+        }
+        let promise = self
+            .evaluate_module(index)?
+            .as_object()
+            .ok_or(Exn::Internal("evaluation promise"))?;
+        match self.promise_state(promise)? {
+            FULFILLED => Ok(()),
+            REJECTED => {
+                let reason = self.get_named_uncached(
+                    Value::object(promise),
+                    crate::heap::names::PROMISE_RESULT,
+                )?;
+                Err(self.throw_value(reason))
+            }
+            _ => Err(Exn::Internal("deferred evaluation pending")),
+        }
+    }
+
+    /// GatherAsynchronousTransitiveDependencies: the modules with top-level await that the
+    /// module's graph reaches without passing through one, which `import defer` evaluates
+    /// eagerly.
+    fn gather_async_dependencies(
+        &self,
+        index: u32,
+        seen: &mut Vec<u32>,
+        result: &mut Vec<u32>,
+    ) -> VmResult<()> {
+        if seen.contains(&index) {
+            return Ok(());
+        }
+        seen.push(index);
+        let record = self.module(index)?;
+        if record.synthetic || record.status == Status::Evaluating || self.scc_evaluated(index)? {
+            return Ok(());
+        }
+        if record.has_await {
+            if !result.contains(&index) {
+                result.push(index);
+            }
+            return Ok(());
+        }
+        for &required in &record.loaded {
+            self.gather_async_dependencies(required, seen, result)?;
+        }
+        Ok(())
     }
 
     /// The value in a cell, or `None` while its binding is uninitialized.
@@ -794,7 +938,16 @@ impl Vm {
             Status::Linked => {}
             _ => return Err(Exn::Internal("evaluating an unlinked module")),
         }
-        let loaded = record.loaded.clone();
+        // A deferred request evaluates only the asynchronous dependencies of its module.
+        let mut evaluation_list = Vec::with_capacity(record.loaded.len());
+        for (request, &required) in record.requests.iter().zip(&record.loaded) {
+            if request.deferred {
+                self.gather_async_dependencies(required, &mut Vec::new(), &mut evaluation_list)?;
+            } else {
+                evaluation_list.push(required);
+            }
+        }
+        let loaded = evaluation_list;
         let record = self.module_mut(index)?;
         record.status = Status::Evaluating;
         record.dfs_index = dfs;
@@ -1069,14 +1222,8 @@ impl Vm {
     /// settles the import's promise, which the native roots hold at `root`.
     fn import_link_steps(&mut self, module: u32, root: usize, phase: u8) -> VmResult<()> {
         self.link_module(module)?;
-        let promise = self
-            .native_roots
-            .get(root)
-            .and_then(|value| value.as_object())
-            .ok_or(Exn::Internal("import promise"))?;
         if phase == IMPORT_PHASE_DEFER {
-            let namespace = self.module_namespace(module)?;
-            return self.settle_promise(promise, FULFILLED, namespace);
+            return self.import_defer_steps(module, root);
         }
         let evaluation = self.evaluate_module(module)?;
         let evaluation = evaluation
@@ -1091,6 +1238,46 @@ impl Vm {
             module,
             &[promise],
         )
+    }
+
+    /// `import.defer()` once the graph has linked: evaluates the module's asynchronous
+    /// dependencies, then fulfils the import's promise, which the native roots hold at `root`,
+    /// with the deferred namespace once every one of them has.
+    fn import_defer_steps(&mut self, module: u32, root: usize) -> VmResult<()> {
+        let mut pending = Vec::new();
+        self.gather_async_dependencies(module, &mut Vec::new(), &mut pending)?;
+        if pending.is_empty() {
+            let namespace = self.deferred_namespace(module)?;
+            let promise = self.native_roots[root]
+                .as_object()
+                .ok_or(Exn::Internal("import promise"))?;
+            return self.settle_promise(promise, FULFILLED, namespace);
+        }
+        // The count of evaluations still pending, shared by their reactions.
+        let counter = crate::builtins::new_array(self)?;
+        crate::builtins::store_element(self, counter, 0, Value::number(pending.len() as f64))?;
+        self.native_roots.push(Value::object(counter));
+        let result = (|| {
+            for &dependency in &pending {
+                let evaluation = self
+                    .evaluate_module(dependency)?
+                    .as_object()
+                    .ok_or(Exn::Internal("evaluation promise"))?;
+                // Evaluation ran script, which may have moved the promise and the counter.
+                let promise = self.native_roots[root];
+                let counter = self.native_roots[root + 1];
+                self.then_natives(
+                    evaluation,
+                    Native::DynamicImportDeferStep,
+                    Native::DynamicImportRejected,
+                    module,
+                    &[promise, counter],
+                )?;
+            }
+            Ok(())
+        })();
+        self.native_roots.truncate(root + 1);
+        result
     }
 
     /// Runs the environment initialization of a module, returning its body function.
@@ -1171,6 +1358,43 @@ pub(crate) fn import_link(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<
     Ok(Value::UNDEFINED)
 }
 
+/// Counts down the asynchronous dependencies of an `import.defer()`, whose promise and counter
+/// are the bound values, and fulfils the promise with the deferred namespace after the last.
+pub(crate) fn import_defer_step(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+    let index = bound_module(vm, this)?;
+    let (Some(promise), Some(counter)) = (
+        args.first().and_then(|value| value.as_object()),
+        args.get(1).and_then(|value| value.as_object()),
+    ) else {
+        return Err(Exn::Internal("import.defer step"));
+    };
+    let left = vm
+        .array_entry(counter, 0)?
+        .as_number()
+        .ok_or(Exn::Internal("import.defer counter"))?
+        - 1.0;
+    crate::builtins::store_element(vm, counter, 0, Value::number(left))?;
+    if left > 0.0 {
+        return Ok(Value::UNDEFINED);
+    }
+    vm.native_roots.push(Value::object(promise));
+    let namespace = vm.deferred_namespace(index);
+    let promise = vm
+        .native_roots
+        .pop()
+        .and_then(|value| value.as_object())
+        .ok_or(Exn::Internal("import promise"))?;
+    match namespace {
+        Ok(namespace) => vm.settle_promise(promise, FULFILLED, namespace)?,
+        Err(Exn::Thrown) => {
+            let reason = vm.thrown_value(Exn::Thrown)?;
+            vm.settle_promise(promise, REJECTED, reason)?;
+        }
+        Err(other) => return Err(other),
+    }
+    Ok(Value::UNDEFINED)
+}
+
 /// Rejects a dynamic import's promise, its first bound value, with the loading or evaluation
 /// error.
 pub(crate) fn import_rejected(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
@@ -1190,7 +1414,8 @@ pub(crate) fn import_rejected(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
 
 // ---------------------------------------------------------------------- namespace objects
 
-/// The module of a namespace object.
+/// The payload of a namespace object: its module's index, with `DEFERRED_NAMESPACE` set on a
+/// deferred namespace.
 pub(crate) fn namespace_module(vm: &Vm, object: ObjRef) -> Option<u32> {
     match vm.heap.object(object).map(|record| record.kind) {
         Ok(Kind::ModuleNamespace(index)) => Some(index),
@@ -1198,8 +1423,23 @@ pub(crate) fn namespace_module(vm: &Vm, object: ObjRef) -> Option<u32> {
     }
 }
 
-/// The export of a namespace named `key`, when the key is a string.
-fn namespace_export(vm: &mut Vm, module: u32, key: Key) -> VmResult<Option<Option<Cell>>> {
+/// The bit of a namespace object's payload that marks the deferred namespace of `import defer`;
+/// the other bits are the module's index.
+const DEFERRED_NAMESPACE: u32 = 1 << 31;
+
+/// The module of a namespace payload, and whether the namespace is deferred.
+fn split_namespace(payload: u32) -> (u32, bool) {
+    (
+        payload & !DEFERRED_NAMESPACE,
+        payload & DEFERRED_NAMESPACE != 0,
+    )
+}
+
+/// The export of a namespace named `key`, when the key is a string; `None` for a key that the
+/// namespace treats as an ordinary property: a symbol, or `then` on a deferred namespace
+/// (IsSymbolLikeNamespaceKey). Any other key of a deferred namespace evaluates its module.
+fn namespace_export(vm: &mut Vm, payload: u32, key: Key) -> VmResult<Option<Option<Cell>>> {
+    let (module, deferred) = split_namespace(payload);
     let name = match key {
         Key::Atom(atom) => {
             if vm.heap.atoms.is_symbol(atom) {
@@ -1214,6 +1454,12 @@ fn namespace_export(vm: &mut Vm, module: u32, key: Key) -> VmResult<Option<Optio
         Key::Index(index) => JsStr::from_str_lossless(&index.to_string()),
         Key::Absent => return Ok(Some(None)),
     };
+    if deferred {
+        if name.cmp_units(&JsStr::from_str_lossless("then")) == std::cmp::Ordering::Equal {
+            return Ok(None);
+        }
+        vm.ensure_deferred_evaluation(module)?;
+    }
     let exports = &vm.module(module)?.namespace_exports;
     Ok(Some(
         exports
@@ -1331,13 +1577,20 @@ pub(crate) fn delete(vm: &mut Vm, object: ObjRef, module: u32, key: Key) -> VmRe
     }
 }
 
-/// [[OwnPropertyKeys]]: the export names, then the symbol keys.
-pub(crate) fn own_keys(vm: &mut Vm, object: ObjRef, module: u32) -> VmResult<Vec<Key>> {
+/// [[OwnPropertyKeys]]: the export names, then the symbol keys. A deferred namespace evaluates
+/// its module first, and has no `then`.
+pub(crate) fn own_keys(vm: &mut Vm, object: ObjRef, payload: u32) -> VmResult<Vec<Key>> {
+    let (module, deferred) = split_namespace(payload);
+    if deferred {
+        vm.ensure_deferred_evaluation(module)?;
+    }
+    let then = JsStr::from_str_lossless("then");
     let names: Vec<JsStr> = vm
         .module(module)?
         .namespace_exports
         .iter()
         .map(|(name, _)| name.clone())
+        .filter(|name| !deferred || name.cmp_units(&then) != std::cmp::Ordering::Equal)
         .collect();
     let mut keys = Vec::with_capacity(names.len() + 1);
     for name in names {

@@ -319,3 +319,76 @@ fn a_rejected_async_module_rejects_its_own_promise_before_its_parents() {
         acro_ecma::Completion::String("B,A".into())
     );
 }
+
+#[test]
+fn a_deferred_module_evaluates_on_its_first_property_access() {
+    let lib = "log.push('lib'); export const x = 1;";
+    assert_eq!(
+        log_after(
+            &[("lib", lib)],
+            "import defer * as ns from 'lib';
+             log.push('main', Object.prototype.toString.call(ns));
+             log.push(ns.x, ns.then, 'then' in ns, Object.keys(ns));"
+        ),
+        "main,[object Deferred Module],lib,1,,false,x"
+    );
+}
+
+#[test]
+fn an_eager_import_still_evaluates_a_deferred_module_in_order() {
+    let lib = "log.push('lib'); export const x = 1;";
+    let other = "log.push('other');";
+    assert_eq!(
+        log_after(
+            &[("lib", lib), ("other", other)],
+            "import defer * as ns from 'lib'; import 'other'; import { x } from 'lib';
+             log.push('main');"
+        ),
+        "other,lib,main"
+    );
+}
+
+#[test]
+fn a_deferred_module_evaluates_its_async_dependencies_ahead() {
+    let slow = "log.push('slow'); await 0; log.push('slow done');";
+    let lib = "import 'slow'; log.push('lib'); export const x = 1;";
+    assert_eq!(
+        log_after(
+            &[("slow", slow), ("lib", lib)],
+            "import defer * as ns from 'lib'; log.push('main'); log.push(ns.x);"
+        ),
+        "slow,slow done,main,lib,1"
+    );
+}
+
+#[test]
+fn namespace_objects_take_no_private_members() {
+    assert_eq!(
+        log_after(
+            &[("lib", "export const x = 1;")],
+            "import * as ns from 'lib'; import defer * as deferred from 'lib';
+             class Base { constructor(o) { return o; } }
+             class Marked extends Base { #p = 1; }
+             for (const o of [ns, deferred]) {
+               try { new Marked(o); log.push('added'); } catch (e) { log.push(e.name); }
+             }"
+        ),
+        "TypeError,TypeError"
+    );
+}
+
+#[test]
+fn dynamic_import_defer_resolves_to_an_unevaluated_namespace() {
+    let mut runtime = runtime_with(&[("lib", "log.push('lib'); export const x = 1;")]);
+    runtime
+        .eval_module(
+            "const ns = await import.defer('lib');
+             log.push('loaded'); log.push(ns.x);",
+            "main",
+        )
+        .expect("evaluates");
+    assert_eq!(
+        runtime.eval("log.join()").expect("reads"),
+        acro_ecma::Completion::String("loaded,lib,1".into())
+    );
+}

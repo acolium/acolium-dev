@@ -115,7 +115,7 @@ impl Parser<'_> {
     fn import_declaration(&mut self, module: &mut Module) -> PResult<()> {
         self.advance();
         if let Tok::Str(_) = self.current().tok {
-            self.module_request(module)?;
+            self.module_request(module, false)?;
             return self.consume_semicolon();
         }
         let mut entries: Vec<(ImportName, Name, Pos)> = Vec::new();
@@ -185,7 +185,8 @@ impl Parser<'_> {
             return Err(self.syntax("expected 'from'"));
         }
         self.advance();
-        let request = self.module_request(module)?;
+        let deferred = matches!(entries.as_slice(), [(ImportName::DeferredNamespace, _, _)]);
+        let request = self.module_request(module, deferred)?;
         self.consume_semicolon()?;
         for (import_name, local, pos) in entries {
             module.imports.push(ImportEntry {
@@ -244,8 +245,11 @@ impl Parser<'_> {
         Ok((name, false))
     }
 
-    /// The `'specifier' with { ... }` of a declaration, as the index of its request.
-    fn module_request(&mut self, module: &mut Module) -> PResult<u32> {
+    /// The `'specifier' with { ... }` of a declaration, as the index of its request, merged with
+    /// an equal earlier request of the same phase. `deferred` marks an `import defer`, which
+    /// stays a request of its own, so an eager import of the module later in the source still
+    /// evaluates it in that place.
+    fn module_request(&mut self, module: &mut Module, deferred: bool) -> PResult<u32> {
         let Tok::Str(units) = &self.current().tok else {
             return Err(self.syntax("expected a module specifier"));
         };
@@ -282,6 +286,7 @@ impl Parser<'_> {
         let request = ModuleRequest {
             specifier,
             attributes,
+            deferred,
         };
         if let Some(index) = module.requests.iter().position(|seen| *seen == request) {
             return Ok(index as u32);
@@ -311,7 +316,7 @@ impl Parser<'_> {
                     return Err(self.syntax("expected 'from'"));
                 }
                 self.advance();
-                let request = self.module_request(module)?;
+                let request = self.module_request(module, false)?;
                 self.consume_semicolon()?;
                 let import_name = if export_name.is_some() {
                     ExportImportName::All
@@ -348,7 +353,7 @@ impl Parser<'_> {
                 }
                 if self.at_word("from") {
                     self.advance();
-                    let request = self.module_request(module)?;
+                    let request = self.module_request(module, false)?;
                     self.consume_semicolon()?;
                     for (imported, exported, _, _, at) in specifiers {
                         exports.push(ExportEntry {

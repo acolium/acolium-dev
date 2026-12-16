@@ -777,6 +777,9 @@ pub struct ModuleRequest {
     pub specifier: Rc<str>,
     /// The attributes of a `with { ... }` clause, in source order, with distinct keys.
     pub attributes: Vec<(Rc<str>, Rc<str>)>,
+    /// An `import defer` request: evaluating the module evaluates only the requested module's
+    /// asynchronous dependencies.
+    pub deferred: bool,
 }
 
 /// What an import declaration takes from a module (ECMA-262 16.2.1.6 ImportEntry Record).

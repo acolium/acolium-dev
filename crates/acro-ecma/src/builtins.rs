@@ -544,6 +544,7 @@ pub(crate) enum Native {
     AtomicsPause,
     AtomicsWaitAsync,
     HostEvalScript,
+    DynamicImportDeferStep,
     PromiseCapabilityExecutor,
     PromiseAny,
     PromiseAnyRejectElement,
@@ -579,7 +580,7 @@ pub(crate) enum Native {
     DynamicImportLink,
 }
 
-const ALL: [Native; 564] = [
+const ALL: [Native; 565] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1111,6 +1112,7 @@ const ALL: [Native; 564] = [
     Native::AtomicsPause,
     Native::AtomicsWaitAsync,
     Native::HostEvalScript,
+    Native::DynamicImportDeferStep,
     Native::PromiseCapabilityExecutor,
     Native::PromiseAny,
     Native::PromiseAnyRejectElement,
@@ -1257,6 +1259,7 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::ModuleAsyncRejected
         | Native::DynamicImportFulfilled
         | Native::DynamicImportRejected
+        | Native::DynamicImportDeferStep
         | Native::DynamicImportLink => 0,
         Native::TypedArrayAt
         | Native::Uint8ArrayFromBase64
@@ -8286,6 +8289,7 @@ fn dispatch_native(
         Native::ModuleAsyncFulfilled => crate::module::async_fulfilled(vm, this),
         Native::ModuleAsyncRejected => crate::module::async_rejected(vm, this, args),
         Native::DynamicImportFulfilled => crate::module::import_fulfilled(vm, this, args),
+        Native::DynamicImportDeferStep => crate::module::import_defer_step(vm, this, args),
         Native::DynamicImportRejected => crate::module::import_rejected(vm, args),
         Native::DynamicImportLink => crate::module::import_link(vm, this, args),
         Native::ArrayBufferTransferToImmutable => {
