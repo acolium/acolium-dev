@@ -33,6 +33,11 @@ fn view_slot(vm: &Vm, this: Value, atom: Atom) -> VmResult<Option<Value>> {
     })
 }
 
+/// Whether `value` is a DataView (has a [[ViewedArrayBuffer]] slot).
+pub(crate) fn is_data_view(vm: &Vm, value: Value) -> VmResult<bool> {
+    Ok(view_slot(vm, value, VIEW_BUFFER)?.is_some())
+}
+
 /// The buffer, byte offset and current byte length of the view `this`. A TypeError is thrown
 /// when `this` is not a view, or when its buffer is detached or has shrunk past the view.
 fn view_window(vm: &mut Vm, this: Value, method: &str) -> VmResult<(ObjRef, usize, usize)> {

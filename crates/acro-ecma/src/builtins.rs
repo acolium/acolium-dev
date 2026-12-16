@@ -2962,7 +2962,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         ATTR_CONFIGURABLE,
     )?;
     let shared_array_buffer_proto = b.object(object_proto)?;
-    b.constructor(
+    let shared_array_buffer_ctor = b.constructor(
         global,
         "SharedArrayBuffer",
         Native::SharedArrayBufferCtor,
@@ -3611,6 +3611,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         bigint_proto,
         array_buffer_proto,
         array_buffer_ctor,
+        shared_array_buffer_ctor,
         abstract_module_source_proto,
         abstract_module_source_ctor: abstract_module_source,
         typed_array_proto,
@@ -6440,6 +6441,8 @@ pub(crate) fn resolves_own_prototype_id(id: u16) -> bool {
                 | Native::AggregateErrorCtor
                 | Native::SuppressedErrorCtor
                 | Native::DataViewCtor
+                | Native::ArrayBufferCtor
+                | Native::SharedArrayBufferCtor
                 | Native::PromiseCtor
                 | Native::DisposableStackCtor
                 | Native::AsyncDisposableStackCtor

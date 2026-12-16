@@ -227,6 +227,8 @@ pub struct Realm {
     pub array_buffer_proto: ObjRef,
     /// %ArrayBuffer%, the default species of `ArrayBuffer.prototype.slice`.
     pub array_buffer_ctor: ObjRef,
+    /// %SharedArrayBuffer%, the default species of `SharedArrayBuffer.prototype.slice`.
+    pub shared_array_buffer_ctor: ObjRef,
     /// %AbstractModuleSource%.prototype, which every module source object inherits from.
     pub abstract_module_source_proto: ObjRef,
     /// %AbstractModuleSource%, which no global names.
@@ -293,6 +295,7 @@ impl Realm {
             &mut self.bigint_proto,
             &mut self.array_buffer_proto,
             &mut self.array_buffer_ctor,
+            &mut self.shared_array_buffer_ctor,
             &mut self.abstract_module_source_proto,
             &mut self.abstract_module_source_ctor,
             &mut self.script_scope,

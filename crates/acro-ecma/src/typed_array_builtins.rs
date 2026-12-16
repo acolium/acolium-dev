@@ -45,10 +45,22 @@ pub(crate) fn array_buffer_constructor(
             max = Some(limit);
         }
     }
-    let proto = vm.realm.array_buffer_proto;
+    let fallback = vm.realm.array_buffer_proto;
+    let proto = prototype_from_new_target(vm, fallback)?;
     Ok(Value::object(allocate_buffer(
         vm, length, max, proto, false,
     )?))
+}
+
+/// GetPrototypeFromConstructor(new.target, `fallback`), which runs before the data block is
+/// allocated: a throwing `prototype` getter wins over an allocation failure.
+fn prototype_from_new_target(vm: &mut Vm, fallback: ObjRef) -> VmResult<ObjRef> {
+    let new_target = vm.native_new_target;
+    let candidate = vm.get_named_uncached(new_target, crate::heap::names::PROTOTYPE)?;
+    match candidate.as_object() {
+        Some(prototype) => Ok(prototype),
+        None => vm.intrinsic_in_realm_of(new_target, fallback),
+    }
 }
 
 /// The buffer object `value` names, or a TypeError.
@@ -99,12 +111,14 @@ pub(crate) fn array_buffer_detached(vm: &mut Vm, this: Value) -> VmResult<Value>
     Ok(Value::bool(buffer_detached(vm, buffer)?))
 }
 
-/// ArrayBuffer.isView: whether an argument is a typed array.
+/// ArrayBuffer.isView: whether an argument is a typed array or a DataView.
 pub(crate) fn array_buffer_is_view(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let Some(object) = arg(args, 0).as_object() else {
         return Ok(Value::FALSE);
     };
-    Ok(Value::bool(view(vm, object)?.is_some()))
+    Ok(Value::bool(
+        view(vm, object)?.is_some() || crate::data_view::is_data_view(vm, arg(args, 0))?,
+    ))
 }
 
 /// The constructor of a typed array of `element`.
@@ -436,27 +450,6 @@ pub(crate) fn array_buffer_slice(vm: &mut Vm, this: Value, args: &[Value]) -> Vm
     Ok(created)
 }
 
-/// A new buffer of the bytes of `buffer` in the window that `args` names.
-fn copy_window(
-    vm: &mut Vm,
-    buffer: ObjRef,
-    args: &[Value],
-    proto: ObjRef,
-    shared: bool,
-) -> VmResult<Value> {
-    let length = buffer_len(vm, buffer)?;
-    let start = relative_index(vm, arg(args, 0), length, 0)?;
-    let end = relative_index(vm, arg(args, 1), length, length)?;
-    let count = end.saturating_sub(start);
-    let result = allocate_buffer(vm, count, None, proto, shared)?;
-    for offset in (0..count).step_by(8) {
-        let chunk = (count - offset).min(8);
-        let raw = crate::typed_array::read_bytes(vm, buffer, start + offset, chunk)?;
-        crate::typed_array::write_bytes(vm, result, offset, chunk, raw)?;
-    }
-    Ok(Value::object(result))
-}
-
 /// A relative index clamped to [0, length], for the buffer methods.
 fn relative_index(vm: &mut Vm, value: Value, length: usize, default: usize) -> VmResult<usize> {
     if value.is_undefined() {
@@ -481,13 +474,14 @@ pub(crate) fn array_buffer_resize(vm: &mut Vm, this: Value, args: &[Value]) -> V
             "ArrayBuffer.prototype.resize called on a fixed-length buffer",
         ));
     };
+    // ToIndex runs first: its valueOf may detach the buffer.
+    let new_length = to_index(vm, arg(args, 0), "Invalid array buffer length")?;
     if buffer_detached(vm, buffer)? {
         return Err(vm.throw_error(
             ErrorKind::Type,
             "ArrayBuffer.prototype.resize called on a detached buffer",
         ));
     }
-    let new_length = to_index(vm, arg(args, 0), "Invalid array buffer length")?;
     if new_length > max {
         return Err(vm.throw_error(
             ErrorKind::Range,
@@ -664,7 +658,8 @@ pub(crate) fn shared_array_buffer_constructor(
             max = Some(limit);
         }
     }
-    let proto = vm.realm.shared_array_buffer_proto;
+    let fallback = vm.realm.shared_array_buffer_proto;
+    let proto = prototype_from_new_target(vm, fallback)?;
     Ok(Value::object(allocate_buffer(
         vm, length, max, proto, true,
     )?))
@@ -729,6 +724,50 @@ pub(crate) fn shared_grow(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<
 /// SharedArrayBuffer.prototype.slice(start, end): a new shared buffer of the bytes in the window.
 pub(crate) fn shared_slice(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let buffer = this_shared(vm, this, "SharedArrayBuffer.prototype.slice")?;
-    let proto = vm.realm.shared_array_buffer_proto;
-    copy_window(vm, buffer, args, proto, true)
+    let length = buffer_len(vm, buffer)?;
+    let first = relative_index(vm, arg(args, 0), length, 0)?;
+    let last = relative_index(vm, arg(args, 1), length, length)?;
+    let count = last.saturating_sub(first);
+    // The result comes from the species constructor, and must be another shared buffer, on
+    // another data block, large enough for the bytes.
+    let default = Value::object(vm.realm.shared_array_buffer_ctor);
+    let constructor = vm.species_constructor(Value::object(buffer), default)?;
+    vm.native_roots.push(Value::object(buffer));
+    let created = vm.construct_value(constructor, &[Value::number(count as f64)]);
+    let buffer = vm
+        .native_roots
+        .pop()
+        .and_then(Value::as_object)
+        .unwrap_or(buffer);
+    let created = created?;
+    let block_of = |vm: &Vm, object: ObjRef| match vm.heap.object(object).map(|record| record.kind)
+    {
+        Ok(Kind::ArrayBuffer {
+            shared: true,
+            block,
+            ..
+        }) => Some(block),
+        _ => None,
+    };
+    let Some(target) = created
+        .as_object()
+        .filter(|&object| block_of(vm, object).is_some())
+    else {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "SharedArrayBuffer species constructor did not return a SharedArrayBuffer",
+        ));
+    };
+    if block_of(vm, target) == block_of(vm, buffer) {
+        return Err(vm.throw_error(ErrorKind::Type, "species result is the same buffer"));
+    }
+    if buffer_len(vm, target)? < count {
+        return Err(vm.throw_error(ErrorKind::Type, "species result is too small"));
+    }
+    for offset in (0..count).step_by(8) {
+        let chunk = (count - offset).min(8);
+        let raw = crate::typed_array::read_bytes(vm, buffer, first + offset, chunk)?;
+        crate::typed_array::write_bytes(vm, target, offset, chunk, raw)?;
+    }
+    Ok(created)
 }
