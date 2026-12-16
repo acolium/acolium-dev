@@ -541,7 +541,8 @@ impl Runtime {
         let result = converted.and_then(|()| {
             values.extend_from_slice(&self.vm.native_roots[base..]);
             let function = self.vm.host_value(handle).unwrap_or(function);
-            self.vm.call_value(function, Value::UNDEFINED, &values)
+            self.vm
+                .call_value_from_host(function, Value::UNDEFINED, &values)
         });
         self.vm.native_roots.truncate(base);
         let result = self.checkpoint(result);

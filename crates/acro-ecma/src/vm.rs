@@ -2113,63 +2113,7 @@ impl Vm {
         };
         let kind = self.heap.object(object)?.kind;
         match kind {
-            Kind::Closure { code, env } => {
-                // Native built-ins (Array iteration, Promise reactions, etc.)
-                // also enter ordinary script closures through call_value. Use
-                // the same precomputed frame-entry guard as bytecode Call:
-                // only plain frames and sloppy receivers that need no boxing
-                // can skip materializing the generic implicit bindings.
-                let (class_constructor, simple) = match self.codes.get(code as usize) {
-                    Some(compiled) => {
-                        let frame_size = usize::from(compiled.frame_size);
-                        let param_count = usize::from(compiled.param_count);
-                        let simple = match compiled.frame_entry {
-                            FrameEntry::General => None,
-                            FrameEntry::Plain => Some((frame_size, param_count, false)),
-                            FrameEntry::Sloppy if this.is_nullish() => {
-                                Some((frame_size, param_count, true))
-                            }
-                            FrameEntry::Sloppy if this.as_object().is_some() => {
-                                Some((frame_size, param_count, false))
-                            }
-                            FrameEntry::Sloppy => None,
-                        };
-                        (compiled.is_class_constructor, simple)
-                    }
-                    None => (false, None),
-                };
-                if class_constructor {
-                    return Err(self.throw_error(
-                        ErrorKind::Type,
-                        "Class constructor cannot be invoked without 'new'",
-                    ));
-                }
-                let window = self.stack.len();
-                self.reserve_stack_additional(args.len() + 1)?;
-                self.stack.push(this);
-                self.stack.extend_from_slice(args);
-                self.native_depth += 1;
-                self.gc_inhibit += 1;
-                let frame = Self::new_frame(code, window, env, callee, true);
-                let pushed = if let Some((frame_size, param_count, global_this)) = simple {
-                    self.push_simple_frame(frame, args.len(), frame_size, param_count, global_this)
-                } else {
-                    self.push_frame(frame, args.len())
-                };
-                let result = match pushed {
-                    Ok(()) => {
-                        let depth = self.frames.len() - 1;
-                        self.run(depth)
-                    }
-                    Err(error) => {
-                        self.stack.truncate(window);
-                        Err(error)
-                    }
-                };
-                self.gc_inhibit -= 1;
-                self.native_depth -= 1;
-                result
-            }
+            Kind::Closure { code, env } => self.call_closure(code, env, callee, this, args, 1),
             Kind::Native(id, realm) => {
                 self.native_depth += 1;
                 self.gc_inhibit += 1;
@@ -2183,6 +2127,94 @@ impl Vm {
             Kind::Proxy { .. } => crate::proxy::call(self, object, this, args),
             _ => Err(self.throw_error(ErrorKind::Type, "value is not a function")),
         }
+    }
+
+    /// Calls the script closure `callee` with its `code` and `env`. A call from native code
+    /// passes `inhibit` 1, since its caller may hold raw values; a host's top-level call passes
+    /// 0, so that a long callback can collect like a script.
+    #[inline(always)]
+    fn call_closure(
+        &mut self,
+        code: u32,
+        env: u32,
+        callee: Value,
+        this: Value,
+        args: &[Value],
+        inhibit: u32,
+    ) -> VmResult<Value> {
+        // Native built-ins (Array iteration, Promise reactions, etc.)
+        // also enter ordinary script closures through call_value. Use
+        // the same precomputed frame-entry guard as bytecode Call:
+        // only plain frames and sloppy receivers that need no boxing
+        // can skip materializing the generic implicit bindings.
+        let (class_constructor, simple) = match self.codes.get(code as usize) {
+            Some(compiled) => {
+                let frame_size = usize::from(compiled.frame_size);
+                let param_count = usize::from(compiled.param_count);
+                let simple = match compiled.frame_entry {
+                    FrameEntry::General => None,
+                    FrameEntry::Plain => Some((frame_size, param_count, false)),
+                    FrameEntry::Sloppy if this.is_nullish() => {
+                        Some((frame_size, param_count, true))
+                    }
+                    FrameEntry::Sloppy if this.as_object().is_some() => {
+                        Some((frame_size, param_count, false))
+                    }
+                    FrameEntry::Sloppy => None,
+                };
+                (compiled.is_class_constructor, simple)
+            }
+            None => (false, None),
+        };
+        if class_constructor {
+            return Err(self.throw_error(
+                ErrorKind::Type,
+                "Class constructor cannot be invoked without 'new'",
+            ));
+        }
+        let window = self.stack.len();
+        self.reserve_stack_additional(args.len() + 1)?;
+        self.stack.push(this);
+        self.stack.extend_from_slice(args);
+        self.native_depth += 1;
+        self.gc_inhibit += inhibit;
+        let frame = Self::new_frame(code, window, env, callee, true);
+        let pushed = if let Some((frame_size, param_count, global_this)) = simple {
+            self.push_simple_frame(frame, args.len(), frame_size, param_count, global_this)
+        } else {
+            self.push_frame(frame, args.len())
+        };
+        let result = match pushed {
+            Ok(()) => {
+                let depth = self.frames.len() - 1;
+                self.run(depth)
+            }
+            Err(error) => {
+                self.stack.truncate(window);
+                Err(error)
+            }
+        };
+        self.gc_inhibit -= inhibit;
+        self.native_depth -= 1;
+        result
+    }
+
+    /// `call_value` for a host's call from outside any script or native frame. The arguments
+    /// are copied to the stack, so a script callee runs with collection allowed.
+    pub(crate) fn call_value_from_host(
+        &mut self,
+        callee: Value,
+        this: Value,
+        args: &[Value],
+    ) -> VmResult<Value> {
+        if self.gc_inhibit == 0 && self.native_depth < self.limits.max_native_depth {
+            if let Some(object) = callee.as_object() {
+                if let Kind::Closure { code, env } = self.heap.object(object)?.kind {
+                    return self.call_closure(code, env, callee, this, args, 0);
+                }
+            }
+        }
+        self.call_value(callee, this, args)
     }
 
     /// The value of a script-scope binding, which throws in its dead zone.

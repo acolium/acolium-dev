@@ -112,3 +112,38 @@ fn host_functions_read_shared_memory_of_buffers_and_views() {
         Completion::String("16,16,,".into())
     );
 }
+
+/// A kept callback that the host calls from outside script runs like a script: its garbage
+/// is collected, so a long allocating loop fits in a small heap.
+#[test]
+fn a_called_handle_collects_its_garbage() {
+    let mut runtime = Runtime::new(Limits {
+        heap_bytes: 4 * 1024 * 1024,
+        ..Limits::default()
+    })
+    .expect("runtime starts");
+    let kept: Rc<RefCell<Option<HostHandle>>> = Rc::default();
+    let slot = Rc::clone(&kept);
+    runtime
+        .define_host_function("listen", move |call| {
+            *slot.borrow_mut() = Some(call.keep_function(0)?);
+            Ok(HostValue::Undefined)
+        })
+        .expect("defines");
+    runtime
+        .eval(
+            "listen(function (rounds) {
+               var last;
+               for (var i = 0; i < rounds; i++) last = { index: i, text: 'n' + i };
+               return last.index;
+             });",
+        )
+        .expect("listens");
+    let handle = kept.borrow().expect("kept");
+    assert_eq!(
+        runtime
+            .call_handle(handle, &[HostValue::Number(200_000.0)])
+            .expect("collects while it runs"),
+        Completion::Number(199_999.0)
+    );
+}
