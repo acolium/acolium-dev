@@ -1450,16 +1450,16 @@ impl Vm {
     /// window is dead, so returns leave stale values in place instead of resizing, and a
     /// collection trims them first. Entry frames truncate back to their base when they return.
     /// Builds an unmapped arguments object from the `count` stack values starting at `first`.
-    fn has_unmapped_arguments(&self, callee: Value) -> bool {
-        let Some(object) = callee.as_object() else {
-            return false;
-        };
+    /// The realm of `callee` when its arguments object is unmapped.
+    fn unmapped_arguments_realm(&self, callee: Value) -> Option<u16> {
+        let object = callee.as_object()?;
         match self.heap.object(object).map(|record| record.kind) {
             Ok(Kind::Closure { code, .. }) => self
                 .codes
                 .get(code as usize)
-                .is_some_and(|code| code.unmapped_arguments),
-            _ => false,
+                .filter(|code| code.unmapped_arguments)
+                .map(|code| code.realm),
+            _ => None,
         }
     }
 
@@ -1502,11 +1502,11 @@ impl Vm {
             crate::heap::ATTR_WRITABLE | crate::heap::ATTR_CONFIGURABLE,
         )?;
         let callee_name = self.heap.intern_str("callee")?;
-        if self.has_unmapped_arguments(callee) {
+        if let Some(realm) = self.unmapped_arguments_realm(callee) {
             // An unmapped arguments object, of strict code or a parameter list that is not
             // simple, has a callee that throws when read or written, and it is neither
-            // enumerable nor configurable.
-            let thrower = self.realm.throw_type_error;
+            // enumerable nor configurable. The thrower is %ThrowTypeError% of the callee's realm.
+            let thrower = self.realm_throw_type_error(realm);
             let pair = self.heap.alloc_object(
                 Value::NULL,
                 Kind::Accessor {
@@ -1565,8 +1565,10 @@ impl Vm {
             locals.fill(Value::UNDEFINED);
         }
         if global_this {
+            // OrdinaryCallBindThis: the global object of the callee's realm.
+            let global = self.realm_global(self.code_realm(frame.code));
             if let Some(receiver) = self.stack.get_mut(window) {
-                *receiver = Value::object(self.realm.global);
+                *receiver = Value::object(global);
             }
         }
         self.frames.push(frame);
@@ -1672,11 +1674,18 @@ impl Vm {
         if !is_arrow && !is_strict {
             // Sloppy-mode functions see the global object for a nullish `this`, and a wrapper
             // object for a primitive one.
+            // OrdinaryCallBindThis works in the callee's realm: its global object, and its
+            // wrapper prototypes for a primitive.
             let this = self.stack.get(window).copied().unwrap_or(Value::UNDEFINED);
+            let realm = self.code_realm(frame.code);
             let this = if this.is_nullish() {
-                Value::object(self.realm.global)
+                Value::object(self.realm_global(realm))
             } else if this.as_object().is_none() {
-                crate::builtins::to_object_value(self, this)?
+                let caller = self.realm_id;
+                self.enter_realm(realm);
+                let wrapped = crate::builtins::to_object_value(self, this);
+                self.enter_realm(caller);
+                wrapped?
             } else {
                 this
             };
@@ -2213,7 +2222,9 @@ impl Vm {
             None => (false, None),
         };
         if class_constructor {
-            return Err(self.throw_error(
+            // The error is created in the callee's realm (ECMA-262 10.2.1 step 2).
+            return Err(self.throw_error_in_realm(
+                self.code_realm(code),
                 ErrorKind::Type,
                 "Class constructor cannot be invoked without 'new'",
             ));
@@ -3468,7 +3479,8 @@ impl Vm {
                         };
                         if class_constructor {
                             *acc_slot = acc;
-                            return Exit::Error(self.throw_error(
+                            return Exit::Error(self.throw_error_in_realm(
+                                self.code_realm(callee_code),
                                 ErrorKind::Type,
                                 "Class constructor cannot be invoked without 'new'",
                             ));
@@ -3937,12 +3949,18 @@ impl Vm {
                     if result.as_object().is_some() {
                         acc = result;
                     } else if !result.is_undefined() {
-                        tri!(Err(self.throw_error(
+                        // [[Construct]] checks the result after leaving the callee, so the error
+                        // is the caller's (ECMA-262 10.2.2 steps 10-12).
+                        let realm = self.caller_frame_realm();
+                        tri!(Err(self.throw_error_in_realm(
+                            realm,
                             ErrorKind::Type,
                             "Derived constructors may only return object or undefined",
                         )));
                     } else if acc.is_hole() {
-                        tri!(Err(self.throw_error(
+                        let realm = self.caller_frame_realm();
+                        tri!(Err(self.throw_error_in_realm(
+                            realm,
                             ErrorKind::Reference,
                             "Must call super constructor in derived class before accessing 'this' or returning from derived constructor",
                         )));

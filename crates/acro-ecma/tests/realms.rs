@@ -166,3 +166,45 @@ fn realms_survive_collection() {
            && Object.getPrototypeOf(second.eval('[]')) === second.Array.prototype",
     );
 }
+
+#[test]
+fn calls_bind_this_and_throw_in_the_spec_realms() {
+    let mut runtime = runtime();
+    // A sloppy function called with an undefined `this` sees its own realm's global.
+    check(
+        &mut runtime,
+        "var other = createRealm();
+         var f = other.evalScript('(function () { return this; })');
+         f() === other && f.call(undefined) === other",
+    );
+    // Calling a class constructor without `new` throws a TypeError of the class's realm.
+    check(
+        &mut runtime,
+        "var other = createRealm();
+         var C = other.evalScript('(class {})');
+         var thrown;
+         try { C(); } catch (e) { thrown = e; }
+         thrown instanceof other.TypeError && !(thrown instanceof TypeError)",
+    );
+    // A derived constructor returning a primitive throws in the caller's realm.
+    check(
+        &mut runtime,
+        "var other = createRealm();
+         var C = other.evalScript('(class extends Object { constructor() { return 1; } })');
+         var thrown;
+         try { new C(); } catch (e) { thrown = e; }
+         thrown instanceof TypeError",
+    );
+    // Each realm's %ThrowTypeError% is its own and throws its own TypeError.
+    check(
+        &mut runtime,
+        "var other = createRealm();
+         var args = other.evalScript('(function () { \"use strict\"; return arguments; })()');
+         var thrower = Object.getOwnPropertyDescriptor(args, 'callee').get;
+         var ownThrower = Object.getOwnPropertyDescriptor(
+           (function () { 'use strict'; return arguments; })(), 'callee').get;
+         var thrown;
+         try { thrower(); } catch (e) { thrown = e; }
+         thrower !== ownThrower && thrown instanceof other.TypeError",
+    );
+}

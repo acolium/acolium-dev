@@ -55,6 +55,60 @@ impl Vm {
         self.realm_id = id;
     }
 
+    /// Throws an error of `kind` made by realm `realm`, such as one that ECMA-262 creates in the
+    /// callee's or the caller's execution context rather than the running one.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn throw_error_in_realm(
+        &mut self,
+        realm: u16,
+        kind: ErrorKind,
+        message: &str,
+    ) -> Exn {
+        if realm == self.realm_id {
+            return self.throw_error(kind, message);
+        }
+        let current = self.realm_id;
+        self.enter_realm(realm);
+        let error = self.throw_error(kind, message);
+        self.enter_realm(current);
+        error
+    }
+
+    /// The realm of code `code`.
+    pub(crate) fn code_realm(&self, code: u32) -> u16 {
+        self.codes
+            .get(code as usize)
+            .map_or(self.realm_id, |code| code.realm)
+    }
+
+    /// The global object of realm `realm`.
+    pub(crate) fn realm_global(&self, realm: u16) -> ObjRef {
+        self.realm_record(realm)
+            .map_or(self.realm.global, |record| record.global)
+    }
+
+    /// %ThrowTypeError% of realm `realm`.
+    pub(crate) fn realm_throw_type_error(&self, realm: u16) -> ObjRef {
+        self.realm_record(realm)
+            .map_or(self.realm.throw_type_error, |record| {
+                record.throw_type_error
+            })
+    }
+
+    /// The realm of the frame below the running one: the caller of the running function.
+    pub(crate) fn caller_frame_realm(&self) -> u16 {
+        match self
+            .frames
+            .len()
+            .checked_sub(2)
+            .and_then(|at| self.frames.get(at))
+        {
+            Some(frame) => self.code_realm(frame.code),
+            None => self.realm_id,
+        }
+    }
+
     fn realm_record(&self, id: u16) -> Option<&Realm> {
         if id == self.realm_id {
             return Some(&self.realm);
