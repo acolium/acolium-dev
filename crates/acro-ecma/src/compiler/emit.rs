@@ -1649,6 +1649,13 @@ impl Compiler<'_> {
             function.is_async,
         );
         template.length = expected_length(function);
+        // A simple parameter list has no defaults, rest or patterns (ECMA-262 15.2.1).
+        template.unmapped_arguments |= function.rest.is_some()
+            || function.defaults.iter().any(Option::is_some)
+            || function
+                .params
+                .iter()
+                .any(|(name, _)| name.starts_with("%p"));
         template.is_method = function.is_method;
         template.name = function
             .name

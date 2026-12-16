@@ -661,6 +661,9 @@ pub struct Code {
     pub is_async: bool,
     /// Code under a "use strict" directive, in its own body or an enclosing one.
     pub is_strict: bool,
+    /// The arguments object is unmapped: strict code, or a parameter list that is not simple.
+    /// Its `callee` then throws (ECMA-262 10.4.4.6).
+    pub unmapped_arguments: bool,
     /// The constructor of a class, which only `new` may call.
     pub is_class_constructor: bool,
     /// The constructor of a class with a heritage, whose `this` is bound by `super(...)`.
@@ -704,6 +707,7 @@ pub struct CodeTemplate {
     pub is_generator: bool,
     pub is_async: bool,
     pub is_strict: bool,
+    pub unmapped_arguments: bool,
     pub is_class_constructor: bool,
     pub is_derived: bool,
     pub needs_parent_env: bool,

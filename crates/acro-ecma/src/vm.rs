@@ -748,6 +748,7 @@ impl Vm {
                 is_generator: false,
                 is_async: false,
                 is_strict: false,
+                unmapped_arguments: false,
                 is_class_constructor: false,
                 is_derived: false,
                 needs_parent_env: false,
@@ -1449,6 +1450,19 @@ impl Vm {
     /// window is dead, so returns leave stale values in place instead of resizing, and a
     /// collection trims them first. Entry frames truncate back to their base when they return.
     /// Builds an unmapped arguments object from the `count` stack values starting at `first`.
+    fn has_unmapped_arguments(&self, callee: Value) -> bool {
+        let Some(object) = callee.as_object() else {
+            return false;
+        };
+        match self.heap.object(object).map(|record| record.kind) {
+            Ok(Kind::Closure { code, .. }) => self
+                .codes
+                .get(code as usize)
+                .is_some_and(|code| code.unmapped_arguments),
+            _ => false,
+        }
+    }
+
     fn create_arguments(&mut self, callee: Value, first: usize, count: usize) -> VmResult<ObjRef> {
         let proto = Value::object(self.realm.object_proto);
         let object = self.heap.alloc_object(
@@ -1488,9 +1502,10 @@ impl Vm {
             crate::heap::ATTR_WRITABLE | crate::heap::ATTR_CONFIGURABLE,
         )?;
         let callee_name = self.heap.intern_str("callee")?;
-        if crate::builtins::is_strict_function(self, callee) {
-            // A strict function's arguments object has a callee that throws when read or written,
-            // and it is neither enumerable nor configurable.
+        if self.has_unmapped_arguments(callee) {
+            // An unmapped arguments object, of strict code or a parameter list that is not
+            // simple, has a callee that throws when read or written, and it is neither
+            // enumerable nor configurable.
             let thrower = self.realm.throw_type_error;
             let pair = self.heap.alloc_object(
                 Value::NULL,

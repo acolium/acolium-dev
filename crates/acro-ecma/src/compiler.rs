@@ -1492,6 +1492,7 @@ impl Compiler<'_> {
             is_generator,
             is_async,
             is_strict: state.is_strict,
+            unmapped_arguments: state.is_strict,
             is_class_constructor: false,
             is_derived: state.derived,
             needs_parent_env: state.needs_parent_env,

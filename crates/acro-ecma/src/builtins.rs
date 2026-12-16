@@ -4936,20 +4936,6 @@ fn dynamic_function_of(vm: &mut Vm, args: &[Value], keyword: &str) -> VmResult<V
     Ok(function)
 }
 
-/// Whether `value` is a strict function.
-pub(crate) fn is_strict_function(vm: &Vm, value: Value) -> bool {
-    let Some(object) = value.as_object() else {
-        return false;
-    };
-    match vm.heap.object(object).map(|record| record.kind) {
-        Ok(Kind::Closure { code, .. }) => vm
-            .codes
-            .get(code as usize)
-            .is_some_and(|code| code.is_strict),
-        _ => false,
-    }
-}
-
 /// Whether `value` is a non-strict function, the only kind whose `caller` and `arguments` read as
 /// undefined rather than throwing.
 fn is_sloppy_function(vm: &Vm, value: Value) -> bool {
