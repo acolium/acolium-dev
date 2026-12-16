@@ -317,13 +317,15 @@ fn modes(meta: &Meta) -> Vec<Mode> {
 /// engines. `detachArrayBuffer` detaches through the original `ArrayBuffer.prototype.transfer`;
 /// a detached buffer stays detached. The main agent can report the time and sleep, and it has no
 /// other agents, so it never receives a report. Members that need host support neither engine is
-/// given here (`createRealm`, `evalScript`, starting and broadcasting to agents) are left out
-/// rather than approximated.
+/// given here (`createRealm`, starting and broadcasting to agents) are left out rather than
+/// approximated. `evalScript` is the host function an engine defines as `__hostEvalScript`.
 const HOST_PRELUDE: &str = "var $262 = (function () {
   var apply = Reflect.apply;
   var transfer = ArrayBuffer.prototype.transfer;
   var detached = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'detached').get;
-  return {
+  var evalScript = globalThis.__hostEvalScript;
+  delete globalThis.__hostEvalScript;
+  var host = {
     global: globalThis,
     gc: function () {},
     detachArrayBuffer: function (buffer) {
@@ -341,6 +343,10 @@ const HOST_PRELUDE: &str = "var $262 = (function () {
       }
     }
   };
+  if (evalScript) {
+    host.evalScript = evalScript;
+  }
+  return host;
 })();
 ";
 
@@ -462,6 +468,9 @@ fn acro_outcome_with_limit(run: &Run<'_>, heap_bytes: usize) -> Outcome {
     let deadline = Instant::now() + TIMEOUT;
     runtime.set_deadline(Some(deadline));
     runtime.set_agent_can_suspend(run.can_block);
+    runtime
+        .define_script_evaluator("__hostEvalScript")
+        .map_err(|error| format!("setup {error:?}"))?;
     let test_path = run.path.to_path_buf();
     runtime.set_module_loader(Box::new(move |specifier, referrer| {
         let base = referrer.map_or_else(|| test_path.clone(), PathBuf::from);
