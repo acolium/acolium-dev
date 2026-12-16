@@ -16,7 +16,7 @@ fn runtime_with(files: &[(&str, &str)]) -> Runtime {
             .get(specifier)
             .map(|source| ModuleSource {
                 key: specifier.to_owned(),
-                source: source.clone(),
+                source: source.clone().into_bytes(),
             })
             .ok_or_else(|| format!("cannot find module '{specifier}'"))
     }));
@@ -237,5 +237,24 @@ fn json_modules_export_their_value_as_default() {
             "import data from 'data' with { type: 'json' }; log.push(data.a.length);"
         ),
         "2"
+    );
+}
+
+#[test]
+fn text_and_bytes_modules_export_their_contents_by_default() {
+    let mut runtime = runtime_with(&[("./t.txt", "h\u{e9}"), ("./b.bin", "AB")]);
+    runtime
+        .eval_module(
+            "import text from './t.txt' with { type: 'text' };
+             import bytes from './b.bin' with { type: 'bytes' };
+             import * as ns from './t.txt' with { type: 'text' };
+             log.push(text, ns.default === text, bytes instanceof Uint8Array,
+                      Array.from(bytes).join(' '), bytes.buffer.immutable);",
+            "main",
+        )
+        .expect("evaluates");
+    assert_eq!(
+        runtime.eval("log.join()").expect("reads"),
+        acro_ecma::Completion::String("hé,true,true,65 66,true".into())
     );
 }

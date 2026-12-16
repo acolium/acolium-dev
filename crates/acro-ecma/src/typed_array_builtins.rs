@@ -585,7 +585,7 @@ pub(crate) fn array_buffer_transfer(
 }
 
 /// Marks a freshly filled fixed-length buffer immutable (AllocateImmutableArrayBuffer).
-fn make_immutable(vm: &mut Vm, buffer: ObjRef) -> VmResult<()> {
+pub(crate) fn make_immutable(vm: &mut Vm, buffer: ObjRef) -> VmResult<()> {
     vm.heap.object_mut(buffer)?.kind = Kind::ArrayBuffer {
         resizable: false,
         detached: false,

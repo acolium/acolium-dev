@@ -17,10 +17,12 @@ use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Vm, VmResult};
 
 /// What the host's loader returns for a module request: the module's key, which identifies it
-/// in the module map and is the referrer of its own requests, and its source text.
+/// in the module map and is the referrer of its own requests, and its bytes. JavaScript, JSON
+/// and text modules decode the bytes as UTF-8, replacing invalid sequences; a bytes module
+/// keeps them as they are.
 pub struct ModuleSource {
     pub key: String,
-    pub source: String,
+    pub source: Vec<u8>,
 }
 
 /// The host hook that loads a module (HostLoadImportedModule): the specifier, and the key of the
@@ -68,8 +70,8 @@ enum Resolution {
 
 pub(crate) struct ModuleRecord {
     pub(crate) key: Rc<str>,
-    /// A JSON module: a synthetic module whose only export is `default`.
-    json: bool,
+    /// A synthetic module (JSON, text or bytes) whose only export is `default`.
+    synthetic: bool,
     pub(crate) status: Status,
     requests: Vec<ast::ModuleRequest>,
     /// The module each request resolved to.
@@ -105,7 +107,7 @@ impl ModuleRecord {
     fn new(key: Rc<str>) -> Self {
         Self {
             key,
-            json: false,
+            synthetic: false,
             status: Status::New,
             requests: Vec::new(),
             loaded: Vec::new(),
@@ -161,7 +163,8 @@ fn attributes_supported(attributes: &[(Rc<str>, Rc<str>)]) -> bool {
     attributes.iter().all(|(key, _)| &**key == "type")
 }
 
-/// The module type that a request's attributes ask for: `json`, or none for JavaScript.
+/// The module type that a request's attributes ask for: `json`, `text` or `bytes`, or none for
+/// JavaScript.
 fn module_type(attributes: &[(Rc<str>, Rc<str>)]) -> Option<Rc<str>> {
     attributes
         .iter()
@@ -255,9 +258,22 @@ impl Vm {
     }
 
     /// A JSON module: its source parsed as JSON is the value of its `default` export.
-    fn create_json_module(&mut self, key: Rc<str>, source: &str) -> VmResult<u32> {
-        let units: Vec<u16> = source.encode_utf16().collect();
-        let (value, _) = crate::json::parse(self, &units, false)?;
+    /// CreateDefaultExportSyntheticModule: an evaluated module whose only export, `default`, is
+    /// `value`. A JSON module holds the parsed value, a text module the text, and a bytes module a
+    /// Uint8Array over an immutable ArrayBuffer of the bytes.
+    fn create_synthetic_module(&mut self, key: Rc<str>, kind: &str, bytes: &[u8]) -> VmResult<u32> {
+        let value = match kind {
+            "bytes" => self.module_bytes(bytes)?,
+            _ => {
+                let text = String::from_utf8_lossy(bytes);
+                let units: Vec<u16> = text.encode_utf16().collect();
+                if kind == "json" {
+                    crate::json::parse(self, &units, false)?.0
+                } else {
+                    self.alloc_string_value(crate::string::JsStr::from_units(&units))?
+                }
+            }
+        };
         self.native_roots.push(value);
         let env = self.heap.alloc_env(NO_OBJECT, 1);
         let value = self.native_roots.pop().unwrap_or(Value::UNDEFINED);
@@ -265,7 +281,7 @@ impl Vm {
         self.heap.env_set(env, 0, value).map_err(Exn::from)?;
         let index = u32::try_from(self.modules.len()).map_err(|_| Exn::OutOfMemory)?;
         let mut record = ModuleRecord::new(key);
-        record.json = true;
+        record.synthetic = true;
         record.status = Status::Evaluated;
         record.layout = vec![(Rc::from("default"), ModuleBinding::Env(0))];
         record.local_exports = vec![ast::ExportEntry {
@@ -285,6 +301,29 @@ impl Vm {
         Ok(index)
     }
 
+    /// The default export of a bytes module: a Uint8Array over an immutable ArrayBuffer that
+    /// holds `bytes`.
+    fn module_bytes(&mut self, bytes: &[u8]) -> VmResult<Value> {
+        let proto = self.realm.array_buffer_proto;
+        let buffer = crate::typed_array::allocate_buffer(self, bytes.len(), None, proto, false)?;
+        self.native_roots.push(Value::object(buffer));
+        let filled = bytes.iter().enumerate().try_for_each(|(index, &byte)| {
+            self.heap
+                .set_element(buffer, index as u32, Value::number(f64::from(byte)))
+                .map(|_| ())
+                .map_err(Exn::from)
+        });
+        let array = filled
+            .and_then(|()| crate::typed_array_builtins::make_immutable(self, buffer))
+            .and_then(|()| {
+                let element = crate::typed_array::Element::Uint8;
+                let proto = self.realm.typed_protos[usize::from(element.index())];
+                self.new_typed_array(element, buffer, 0, Some(bytes.len()), proto)
+            });
+        self.native_roots.pop();
+        Ok(Value::object(array?))
+    }
+
     /// HostLoadImportedModule: the module that `specifier` with `attributes` names from the
     /// module `referrer`, or from a script when `None`, loading and parsing it when the module
     /// map does not hold it yet.
@@ -299,7 +338,7 @@ impl Vm {
         }
         let kind = module_type(attributes);
         if let Some(kind) = &kind {
-            if &**kind != "json" {
+            if !matches!(&**kind, "json" | "text" | "bytes") {
                 return Err(self.throw_error(ErrorKind::Type, "unsupported module type"));
             }
         }
@@ -320,10 +359,12 @@ impl Vm {
         if let Some(&index) = self.module_map.get(&map_key) {
             return Ok(index);
         }
-        let index = if kind.is_some() {
-            self.create_json_module(Rc::clone(&key), &source.source)?
-        } else {
-            self.create_module(Rc::clone(&key), &source.source)?
+        let index = match &kind {
+            Some(kind) => self.create_synthetic_module(Rc::clone(&key), kind, &source.source)?,
+            None => {
+                let text = String::from_utf8_lossy(&source.source);
+                self.create_module(Rc::clone(&key), &text)?
+            }
         };
         self.module_map.insert(map_key, index);
         Ok(index)
@@ -340,7 +381,7 @@ impl Vm {
         let mut visited = vec![root];
         while let Some(index) = pending.pop() {
             let record = self.module(index)?;
-            if record.json || record.status != Status::New {
+            if record.synthetic || record.status != Status::New {
                 continue;
             }
             let requests = record.requests.clone();
@@ -385,7 +426,7 @@ impl Vm {
 
     fn inner_link(&mut self, index: u32, stack: &mut Vec<u32>, mut dfs: u32) -> VmResult<u32> {
         let record = self.module(index)?;
-        if record.json {
+        if record.synthetic {
             return Ok(dfs);
         }
         if matches!(
@@ -411,7 +452,7 @@ impl Vm {
         for required in loaded {
             dfs = self.inner_link(required, stack, dfs)?;
             let target = self.module(required)?;
-            if !target.json && target.status == Status::Linking {
+            if !target.synthetic && target.status == Status::Linking {
                 let ancestor = target.dfs_ancestor_index;
                 let record = self.module_mut(index)?;
                 record.dfs_ancestor_index = record.dfs_ancestor_index.min(ancestor);
@@ -522,7 +563,7 @@ impl Vm {
         resolve_set: &mut Vec<(u32, Name)>,
     ) -> VmResult<Resolution> {
         let record = self.module(index)?;
-        if record.json {
+        if record.synthetic {
             return Ok(if name == "default" {
                 Resolution::Binding {
                     module: index,
@@ -688,7 +729,7 @@ impl Vm {
     pub(crate) fn evaluate_module(&mut self, root: u32) -> VmResult<Value> {
         let mut module = root;
         let record = self.module(module)?;
-        if record.json {
+        if record.synthetic {
             let promise = self.new_promise(self.realm.promise_proto)?;
             self.settle_promise(promise, FULFILLED, Value::UNDEFINED)?;
             return Ok(Value::object(promise));
@@ -736,7 +777,7 @@ impl Vm {
 
     fn inner_evaluate(&mut self, index: u32, stack: &mut Vec<u32>, mut dfs: u32) -> VmResult<u32> {
         let record = self.module(index)?;
-        if record.json {
+        if record.synthetic {
             return Ok(dfs);
         }
         match record.status {
@@ -764,7 +805,7 @@ impl Vm {
         for mut required in loaded {
             dfs = self.inner_evaluate(required, stack, dfs)?;
             let target = self.module(required)?;
-            if target.json {
+            if target.synthetic {
                 continue;
             }
             if target.status == Status::Evaluating {

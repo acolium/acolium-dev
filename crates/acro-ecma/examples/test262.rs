@@ -476,7 +476,7 @@ fn acro_outcome_with_limit(run: &Run<'_>, heap_bytes: usize) -> Outcome {
         let base = referrer.map_or_else(|| test_path.clone(), PathBuf::from);
         let path = resolve_module(&base, specifier)
             .ok_or_else(|| format!("cannot resolve module '{specifier}'"))?;
-        let source = fs::read_to_string(&path)
+        let source = fs::read(&path)
             .map_err(|error| format!("cannot load module '{specifier}': {error}"))?;
         Ok(ModuleSource {
             key: path.to_string_lossy().into_owned(),
