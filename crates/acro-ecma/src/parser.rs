@@ -3698,7 +3698,11 @@ impl<'a> Parser<'a> {
             let value = if self.eat_punct(P::Assign) {
                 let saved = std::mem::replace(&mut self.home, FnContext::Method);
                 let saved_arguments = self.arguments_forbidden.replace(self.function_depth);
+                // The initializer is evaluated as a method of its own, outside any enclosing
+                // async function, so `await` there is not an await expression.
+                let saved_async = core::mem::replace(&mut self.in_async, false);
                 let init = self.assignment(true);
+                self.in_async = saved_async;
                 self.arguments_forbidden = saved_arguments;
                 self.home = saved;
                 init?
