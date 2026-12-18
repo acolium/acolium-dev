@@ -1096,6 +1096,10 @@ impl<'a> Parser<'a> {
                 if &*name == "await" && self.await_reserved_here() {
                     return Err(self.syntax("'await' is not a valid label here"));
                 }
+                // A label is a LabelIdentifier, so a reserved word cannot be one.
+                if (self.strict && Self::is_strict_reserved(&name)) || &*name == "enum" {
+                    return Err(self.syntax("a reserved word may not be used as a label"));
+                }
                 let name: Name = Rc::from(&*name);
                 self.advance();
                 self.advance();
