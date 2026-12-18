@@ -172,7 +172,13 @@ impl Vm {
     ) -> VmResult<()> {
         let header = [
             Value::number(f64::from(frame.pc)),
-            Value::number(f64::from(frame.env)),
+            // The environment is kept as an object value, so the collector keeps it alive and
+            // moves the reference with it while the generator is suspended.
+            if frame.env == NO_OBJECT {
+                Value::NULL
+            } else {
+                Value::object(ObjRef(frame.env))
+            },
             frame.callee,
         ];
         for (index, value) in header.into_iter().enumerate() {
@@ -208,8 +214,8 @@ impl Vm {
         };
         let pc = element(self, PC)?.as_number().unwrap_or(0.0) as u32;
         let env = element(self, ENV)?
-            .as_number()
-            .map_or(NO_OBJECT, |env| env as u32);
+            .as_object()
+            .map_or(NO_OBJECT, |env| env.0);
         let callee = element(self, CALLEE)?;
         let callee_object = callee
             .as_object()
