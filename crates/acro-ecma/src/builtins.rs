@@ -5741,6 +5741,20 @@ fn array_to_locale_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
     vm.alloc_string_value(JsStr::from_units(&out))
 }
 
+/// Whether iterating a string with `method` as its @@iterator is the built-in iteration by code
+/// points: `method` and %StringIteratorPrototype%.next are the original functions.
+fn unmodified_string_iteration(vm: &mut Vm, method: Value) -> VmResult<bool> {
+    if !is_native_value(vm, method, Native::StringIterator) {
+        return Ok(false);
+    }
+    let proto = vm.realm.string_iterator_proto;
+    let next = vm.heap.intern_str("next")?;
+    let Some(slot) = vm.heap.get_own(proto, next)? else {
+        return Ok(false);
+    };
+    Ok(is_native_value(vm, slot, Native::StringIteratorNext))
+}
+
 fn array_from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let items = arg(args, 0);
     let mapper = arg(args, 1);
@@ -5748,7 +5762,14 @@ fn array_from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     if !mapper.is_undefined() && !vm.is_callable(mapper) {
         return Err(vm.throw_error(ErrorKind::Type, "mapper is not a function"));
     }
-    if items.as_string().is_some() {
+    // An object with a callable @@iterator is read through it, and only otherwise as array-like.
+    let method = if items.is_nullish() {
+        Value::UNDEFINED
+    } else {
+        vm.get_by_key(items, Key::Atom(names::ITERATOR))?
+    };
+    // A string with the original iterator is split into code points without running it.
+    if items.as_string().is_some() && unmodified_string_iteration(vm, method)? {
         let target = create_result(vm, this, &[])?;
         let text = vm.coerce_js_string(items)?;
         let mut units = Vec::new();
@@ -5774,12 +5795,6 @@ fn array_from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
         set_length(vm, target, count)?;
         return Ok(target);
     }
-    // An object with a callable @@iterator is read through it, and only otherwise as array-like.
-    let method = if items.is_nullish() {
-        Value::UNDEFINED
-    } else {
-        vm.get_by_key(items, Key::Atom(names::ITERATOR))?
-    };
     if !method.is_nullish() {
         let target = create_result(vm, this, &[])?;
         let iterator = vm.iterator_from_method(items, method)?;
