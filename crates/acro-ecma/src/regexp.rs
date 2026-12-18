@@ -2140,13 +2140,52 @@ impl Matcher<'_> {
         if from + length > self.input.len() {
             return false;
         }
-        let matched = (0..length).all(|offset| {
-            self.same_char(
-                u32::from(self.input[start + offset]),
-                u32::from(self.input[from + offset]),
-            )
-        });
+        let matched = if self.flags.full_unicode() {
+            // Unicode mode matches whole code points: the text matched must not start or end
+            // inside a surrogate pair, and case folding compares code points.
+            !self.splits_pair(from)
+                && !self.splits_pair(from + length)
+                && self.same_code_points(start, from, length)
+        } else {
+            (0..length).all(|offset| {
+                self.same_char(
+                    u32::from(self.input[start + offset]),
+                    u32::from(self.input[from + offset]),
+                )
+            })
+        };
         matched && next(self, if self.backward { from } else { pos + length })
+    }
+
+    /// Whether `index` falls between the two halves of a surrogate pair of the input.
+    fn splits_pair(&self, index: usize) -> bool {
+        index > 0
+            && self
+                .input
+                .get(index - 1)
+                .is_some_and(|&unit| (0xD800..0xDC00).contains(&unit))
+            && self
+                .input
+                .get(index)
+                .is_some_and(|&unit| (0xDC00..0xE000).contains(&unit))
+    }
+
+    /// Whether the `length` code units at `left` and at `right` hold the same code points, case
+    /// folded under `i`.
+    fn same_code_points(&self, left: usize, right: usize, length: usize) -> bool {
+        let value = |decoded: Result<char, core::char::DecodeUtf16Error>| match decoded {
+            Ok(character) => u32::from(character),
+            Err(error) => u32::from(error.unpaired_surrogate()),
+        };
+        let mut first = char::decode_utf16(self.input[left..left + length].iter().copied());
+        let mut second = char::decode_utf16(self.input[right..right + length].iter().copied());
+        loop {
+            match (first.next().map(value), second.next().map(value)) {
+                (None, None) => return true,
+                (Some(a), Some(b)) if self.same_char(a, b) => {}
+                _ => return false,
+            }
+        }
     }
 
     fn sequence(
