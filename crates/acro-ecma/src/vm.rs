@@ -23,7 +23,7 @@ const TICK_CHUNK: u64 = 4096;
 /// Native stack bytes that nested native-to-script re-entries may use, counted from the first.
 /// `max_native_depth` bounds their number, but not their size: an unoptimised build's
 /// interpreter frame is some sixty times larger than an optimised one's. An optimised build
-/// stays far below this at the default depth (about 180 KiB at 32 levels); an unoptimised one
+/// stays far below this at the default depth (about 360 KiB at 64 levels); an unoptimised one
 /// reaches it first, and throws a RangeError where it would otherwise overflow a 2 MiB thread.
 const NATIVE_STACK_BUDGET: usize = 1024 * 1024;
 /// Native work units (an element visited or a code unit compared or copied) per tick.
