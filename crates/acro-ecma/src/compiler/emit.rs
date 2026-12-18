@@ -4807,21 +4807,21 @@ impl Compiler<'_> {
                 }
             }
             Expr::Index(object, key) => {
-                let (obj, obj_temp) = self.operand(object, &[key, value])?;
-                let (key_reg, key_temp) = self.operand(key, &[value])?;
-                self.emit(Instr::Ldar(key_reg));
+                // The key is converted once, and the converted key serves both the read and the
+                // store (ECMA-262 GetValue updates the reference's name).
+                let mark = self.f().next_reg;
+                let (obj, _) = self.operand(object, &[key, value])?;
+                let key_reg = self.temp(ORIGIN)?;
+                self.expr(key)?;
+                self.emit(Instr::ToKey(obj));
+                self.emit(Instr::Star(key_reg));
                 self.emit(Instr::GetKeyed(obj));
                 let keep = self.emit(keep_when(op));
                 self.expr(value)?;
                 self.emit(Instr::SetKeyed { obj, key: key_reg });
                 let end = self.pc();
                 self.patch(keep, end);
-                if key_temp {
-                    self.release(key_reg);
-                }
-                if obj_temp {
-                    self.release(obj);
-                }
+                self.release(mark);
             }
             Expr::PrivateMember(object, name) => {
                 let mark = self.f().next_reg;
