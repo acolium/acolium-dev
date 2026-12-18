@@ -49,6 +49,10 @@ const HOME: &str = "%home";
 const FUNCTION: &str = "%function";
 const NEW_TARGET: &str = "%new.target";
 const EVAL: &str = "eval";
+/// A free-name marker for a call of `eval` through a binding of the code itself, such as a
+/// parameter named `eval`: the binding may hold %eval%, so the call may still be a direct eval.
+/// It is never bound, so it reaches every enclosing function.
+const BOUND_EVAL_CALL: &str = "%eval-call";
 /// The hidden binding of a module's index in the module records, which imported bindings are
 /// looked up with. It is not an identifier, so no source name can clash.
 const MODULE_ID: &str = "%module";
@@ -304,6 +308,11 @@ impl FreeNames<'_> {
             return;
         }
         let inner = free_names(self.cache, function);
+        // A nested function's `eval` that a binding here provides may still be %eval%, so a
+        // direct eval there may name the bindings here.
+        if inner.contains(EVAL) && self.bound(EVAL) {
+            self.free.insert(Rc::from(BOUND_EVAL_CALL));
+        }
         for name in inner.iter() {
             self.reference(name);
         }
@@ -479,6 +488,14 @@ impl FreeNames<'_> {
         while let Some(expr) = pending.pop() {
             match expr {
                 Expr::Ident(name, _) => self.reference(name),
+                Expr::Call(call)
+                    if call.eval.is_some()
+                        && matches!(&call.callee, Expr::Ident(name, _) if &**name == EVAL)
+                        && self.bound(EVAL) =>
+                {
+                    self.free.insert(Rc::from(BOUND_EVAL_CALL));
+                    expr.push_children(&mut pending);
+                }
                 Expr::This(_) => self.reference(&Rc::from(THIS)),
                 Expr::NewTarget(_) => self.reference(&Rc::from(NEW_TARGET)),
                 Expr::SuperCall(_) => {
@@ -608,7 +625,7 @@ fn needs_arguments_object(
     analyzer
         .free
         .iter()
-        .any(|name| &**name == ARGUMENTS || &**name == EVAL)
+        .any(|name| &**name == ARGUMENTS || &**name == EVAL || &**name == BOUND_EVAL_CALL)
 }
 
 /// Which hidden bindings a non-arrow function references, directly or from
@@ -642,7 +659,7 @@ fn needs_implicit_bindings(
         analyzer.expr(default);
     }
     // A direct eval may use `super`, the running function and `new.target`.
-    let eval = analyzer.free.contains(EVAL);
+    let eval = analyzer.free.contains(EVAL) || analyzer.free.contains(BOUND_EVAL_CALL);
     (
         eval || analyzer.free.contains(HOME),
         eval || analyzer.free.contains(FUNCTION),
@@ -677,7 +694,8 @@ fn free_names(cache: &mut FastMap<usize, Rc<NameSet>>, function: &FunctionNode) 
 /// `eval` freely. The eval code can then name any binding in scope, so every binding of the
 /// function lives in its environment.
 fn may_call_eval(cache: &mut FastMap<usize, Rc<NameSet>>, function: &FunctionNode) -> bool {
-    free_names(cache, function).contains(EVAL)
+    let free = free_names(cache, function);
+    free.contains(EVAL) || free.contains(BOUND_EVAL_CALL)
 }
 
 /// Whether the body or parameters of `function` itself, outside nested functions, reference
@@ -696,7 +714,7 @@ fn calls_eval_directly(cache: &mut FastMap<usize, Rc<NameSet>>, function: &Funct
     for default in function.defaults.iter().flatten() {
         analyzer.expr(default);
     }
-    analyzer.free.contains(EVAL)
+    analyzer.free.contains(EVAL) || analyzer.free.contains(BOUND_EVAL_CALL)
 }
 
 /// Whether a script body references `eval` freely, directly or from a nested function.
@@ -710,7 +728,7 @@ fn body_may_call_eval(cache: &mut FastMap<usize, Rc<NameSet>>, body: &[Stmt]) ->
     for stmt in body {
         analyzer.stmt(stmt);
     }
-    analyzer.free.contains(EVAL)
+    analyzer.free.contains(EVAL) || analyzer.free.contains(BOUND_EVAL_CALL)
 }
 
 /// Names that nested functions of `body` reference freely.
@@ -1100,6 +1118,9 @@ struct FnState {
     /// Whether a call in tail position may reuse this function's frame: the function is strict
     /// and is neither async, a generator nor a derived constructor.
     tail_calls: bool,
+    /// A base class constructor whose instance fields were initialized before its parameter
+    /// defaults ran, so its body's `InitFields` does nothing.
+    fields_hoisted: bool,
     /// How many `try` blocks with a `catch` enclose the code being compiled.
     try_depth: u32,
 }
