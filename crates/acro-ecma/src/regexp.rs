@@ -1636,11 +1636,24 @@ fn is_word_char(value: u32, folds: bool) -> bool {
     is_word(value) || (folds && matches!(value, 0x017F | 0x212A))
 }
 
-/// The simple case folding of a lower-case character whose folding is another lower-case letter,
-/// such as U+017F (LATIN SMALL LETTER LONG S), which folds to `s`. Its lower case is itself, so
-/// these need a table in unicode mode.
+/// The simple case folding of a character whose folding is not its single lower case, such as
+/// U+017F (LATIN SMALL LETTER LONG S), which folds to `s` although its lower case is itself, or a
+/// Cherokee letter, which folds to its capital. Unicode mode needs this table.
 fn simple_fold_exception(value: u32) -> Option<u32> {
     Some(match value {
+        0x00B5 => 0x03BC,
+        // Cherokee folds to its capital letters, the reverse of its lower case.
+        0x13A0..=0x13F5 => value,
+        0x13F8..=0x13FD => value - 8,
+        0xAB70..=0xABBF => value - 0xAB70 + 0x13A0,
+        0x1C80 => 0x0432,
+        0x1C81 => 0x0434,
+        0x1C82 => 0x043E,
+        0x1C83 => 0x0441,
+        0x1C84 | 0x1C85 => 0x0442,
+        0x1C86 => 0x044A,
+        0x1C87 => 0x0463,
+        0x1C88 => 0xA64B,
         0x0345 | 0x1FBE => 0x03B9,
         0x017F => 0x0073,
         0x03C2 => 0x03C3,
