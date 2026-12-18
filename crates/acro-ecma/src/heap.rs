@@ -742,7 +742,8 @@ fn layout_bytes(buckets: usize, entry: usize) -> usize {
 }
 
 /// Table bytes after inserting one new key into a table of `capacity` holding `len` keys.
-/// Nothing is ever removed from these tables, so a table grows exactly when it is full.
+/// These tables never hold a removed entry's tombstone (a dictionary rebuilds its index when a key
+/// is removed), so a table grows exactly when it is full.
 fn table_bytes_after_insert(len: usize, capacity: usize, entry: usize) -> usize {
     if len < capacity {
         table_bytes(capacity, entry)
@@ -1517,16 +1518,30 @@ impl Heap {
                 .dicts
                 .get_mut((object.shape & !DICT_FLAG) as usize)
                 .ok_or(Fault::Internal("bad dictionary"))?;
-            let removed =
-                dict.index
-                    .remove(&key)
-                    .ok_or(Fault::Internal("missing dictionary key"))? as usize;
+            let removed = *dict
+                .index
+                .get(&key)
+                .ok_or(Fault::Internal("missing dictionary key"))?
+                as usize;
             let old_count = dict.keys.len();
             dict.keys.remove(removed);
             dict.attrs.remove(removed);
-            for (slot, later) in dict.keys.iter().enumerate().skip(removed) {
-                dict.index.insert(*later, slot as u32);
-            }
+            // Every later key moves down a slot, so the index is rebuilt in place. Clearing it
+            // rather than removing one key leaves no tombstone behind: its capacity stays that of
+            // its allocation, which the growth predictions and the byte accounting rely on.
+            let capacity = dict.index.capacity();
+            dict.index.clear();
+            dict.index.extend(
+                dict.keys
+                    .iter()
+                    .enumerate()
+                    .map(|(slot, &later)| (later, slot as u32)),
+            );
+            debug_assert_eq!(
+                dict.index.capacity(),
+                capacity,
+                "dictionary index reallocated"
+            );
             self.slots
                 .copy_within(start + removed + 1..start + old_count, start + removed);
             old_count
@@ -3777,6 +3792,33 @@ mod tests {
             heap.get_own(object, key).expect("get"),
             Some(Value::number(150.0))
         );
+    }
+
+    /// Removing and re-adding dictionary properties keeps the accounting exact: removal leaves
+    /// no tombstone that would make a later insertion grow past what it charged.
+    #[test]
+    fn dictionary_removals_keep_the_accounting_exact() {
+        for size in 40..200 {
+            let mut heap = Heap::new(1 << 22);
+            let object = heap
+                .alloc_object(Value::NULL, Kind::Ordinary)
+                .expect("alloc");
+            let keys: Vec<Atom> = (0..size)
+                .map(|index| heap.intern_str(&format!("k{index}")).expect("intern"))
+                .collect();
+            for (index, &key) in keys.iter().enumerate() {
+                heap.add_property(object, key, Value::number(index as f64))
+                    .expect("add");
+            }
+            for &key in &keys {
+                assert!(heap.remove_property(object, key).expect("remove"));
+                heap.add_property(object, key, Value::TRUE).expect("re-add");
+                assert_eq!(heap.accounted, heap.recount(), "size {size}");
+            }
+            for &key in &keys {
+                assert_eq!(heap.get_own(object, key).expect("get"), Some(Value::TRUE));
+            }
+        }
     }
 
     #[test]
