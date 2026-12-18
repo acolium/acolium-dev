@@ -1531,6 +1531,18 @@ impl Compiler<'_> {
             self.open_eval_vars(var_scope, function.pos)?;
         }
         self.f().in_parameters = Some(function.is_arrow);
+        // A base constructor initializes its fields when it is entered, before its parameters
+        // are evaluated (ECMA-262 10.2.2 [[Construct]] step 6.b).
+        let has_default = function.defaults.iter().any(Option::is_some);
+        if has_default
+            && function
+                .body
+                .iter()
+                .any(|stmt| matches!(stmt, Stmt::Expr(Expr::InitFields)))
+        {
+            self.expr(&Expr::InitFields)?;
+            self.f().fields_hoisted = true;
+        }
         // An async function's parameters are initialized inside its body's evaluation: an
         // error from a default rejects the returned promise (ECMA-262 15.8.4, 27.7.5.1).
         if function.is_async && !function.is_generator {
@@ -4245,6 +4257,7 @@ impl Compiler<'_> {
             Expr::Intrinsic(intrinsic) => {
                 self.emit(Instr::LdaIntrinsic(*intrinsic as u8));
             }
+            Expr::InitFields if self.f().fields_hoisted => {}
             Expr::InitFields => {
                 let this = self.temp(ORIGIN)?;
                 self.load_name(THIS, ORIGIN)?;

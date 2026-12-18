@@ -1482,6 +1482,7 @@ impl Compiler<'_> {
             in_parameters: None,
             tail_calls: false,
             try_depth: 0,
+            fields_hoisted: false,
         }
     }
 
