@@ -1219,6 +1219,15 @@ impl Vm {
             let Some(handle) = current else {
                 return Ok(None);
             };
+            // A proxy on the chain answers HasProperty with its `has` trap, then the read with
+            // its `get` trap and the global object as receiver (ECMA-262 9.1.1.4.1, 9.1.1.4.6).
+            if self.is_proxy(handle) {
+                let key = Key::Atom(atom);
+                if !crate::proxy::has(self, handle, key)? {
+                    return Ok(None);
+                }
+                return crate::proxy::get(self, handle, key, target).map(Some);
+            }
             if self.has_own(handle, Key::Atom(atom))? {
                 return self.get_named(target, atom, code, ic).map(Some);
             }
