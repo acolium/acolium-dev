@@ -2041,7 +2041,8 @@ impl<'a> Parser<'a> {
             self.await_reserved = None;
         }
         let name = match &self.current().tok {
-            Tok::Ident(_) | Tok::Keyword(Kw::Yield) | Tok::EscapedWord(_) => {
+            // `let` is a BindingIdentifier in sloppy code, which `identifier` checks.
+            Tok::Ident(_) | Tok::Keyword(Kw::Yield | Kw::Let) | Tok::EscapedWord(_) => {
                 self.identifier().map(|(name, _)| Some(name))
             }
             _ if expression || self.default_export => Ok(None),
