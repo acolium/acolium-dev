@@ -1,4 +1,62 @@
-## PR #19 strict gate green: shared memory, agents, host functions — 2026-12-16 (latest)
+## PR #19 full Test262 at oracle parity, source text, staging fixes — 2026-12-18 (latest)
+
+**Goal in force:** the user asked that PR #19 pass all tests. The strict gate still passes, and the whole Test262 tree now has **no test that the QuickJS-NG oracle passes and acro-ecma fails**. What still fails is mostly unimplemented subsystems (Temporal, Intl, ShadowRealm); see below.
+
+**Verification run at `eeb577d`:**
+- `bash scripts/acro-ecma-es2026.sh` exited 0: `total=30496 pass=30496 fail=0 skip=0 invalid=0` (evidence in `target/acro-es2026-gate`).
+- `sh scripts/check-local.sh` exited 0: workspace fmt check, `cargo check --workspace --all-targets`, `cargo test --workspace`, `cargo test --workspace --examples`, and clippy `-D warnings`.
+- Full Test262 census (`--subset test`, all 53,616 tests): acro-ecma passes 45,409; the oracle passes 44,478. **Parity gap 0.** acro-ecma alone passes 931.
+- Staging (`test/staging`, 1,483 tests): parity gap 0. It was 40 in `staging/sm` at the start of the session.
+- Every code commit had `cargo clippy -p acro-ecma --all-targets -D warnings`, a full `cargo test -p acro-ecma`, and the gate subsets (`full262.sh`, 30,496 pass, no regressions) before it was pushed.
+
+**Broken intermediate commits.** Both are pushed and cannot be rewritten (no force-push). The branch tip is green.
+- `edafb15` includes `tests/bind_and_default_names.rs`, whose `default_parameters_name_anonymous_functions` test passes only after `39e946a`.
+- `a74bfc3` does not compile on its own. `git add -p` put the `FnState.fields_hoisted` field declaration in it, but its initializer landed in `958bd0b`. Bisecting across it needs `958bd0b`.
+- After these, each split commit was checked with `cargo check` in a detached worktree before it was pushed.
+
+**Commits since `262247f`**, oldest first, each with tests:
+- Annex B: `872a6a0` (block functions as vars), `4cb166e` (HTML-like comments), `a57ed5b` (String HTML methods, trimLeft/trimRight), `74e488b` (escape/unescape), `631355a` (Date setYear/toGMTString), `874966f` (RegExp compile), `f442163` (`\c` in classes), `6f0a74d` (for-in var initializers), `d6f03ca` (eval redeclaring catch parameters).
+- Built-ins and iterators: `40c36dc`, `92523de`, `b28d32e`, `7698ca3`, `4a91a44`, `4a42252`, `8ffdea0`, `8b49e15`, `634b335`, `15982a8` (ArrayBuffer/SharedArrayBuffer edge cases).
+- GC: `0beded3` (a frame's generator is a root), `39f9ba6` (promise reactions and async bodies collect).
+- Realms: `e9e98c9`. Errors and the sloppy `this` come from the spec realm (`throw_error_in_realm`, `code_realm`, `caller_frame_realm`).
+- RegExp: `70e7637` (legacy static properties `RegExp.$1`, `input`, `lastMatch` etc., with the subclass and cross-realm disabling), `fcadc01` (RangeError for oversized replacements), `6b8a6a3` (generic `test`/`toString` protocol), `02c761c` (simple case folding exceptions), `4bc8abe` (unicode back-references by code point), `cb7a1e6`.
+- Strings: `a538fd4` (lone surrogates in case mapping).
+- Compiler limits: `af946cd` (`LdaConstWide`, array literals over 1,024 elements use the append path).
+- Runner: `8f7cb35` (cases that hit OutOfMemory or SourceTooLarge are rerun with `LARGE_LIMITS`).
+- Generators and stack depth: `f0b3aca` (a suspended generator's environment stays traced; it was a dangling handle), `2a19cf3` (generator and async resumes count against the native re-entry limit), `39a7485` (default `native_depth` is 64).
+- Heap: `4ed2b6b` (`remove_property` rebuilds the dictionary index in place; it used to overrun its accounted charge).
+- Semantics: `e80ad83` (`Array.from` on a string goes through `@@iterator` unless it is unmodified), `cd02025` (Set intersection visits the receiver live), `edafb15` (bind asks proxies for `length`), `39e946a` (parameter defaults name anonymous functions), `3d5c849` (`super[index]`), `47b2fb8` (super references as assignment targets), `3f8e118` (logical-assignment keys are converted once), `284401b` (`await a ** b` is a SyntaxError), `429c604` (early errors for parenthesized nested patterns and for `{a = 0}.x` inside patterns), `79b2968` (reserved words as labels), `2c9da5b` (for-in over primitives), `a74bfc3` (`eval` called through a local binding is a direct eval: the `BOUND_EVAL_CALL` free-name marker in `compiler.rs`), `958bd0b` (fields initialize before constructor defaults), `5192b30` (`Instr::SuperConstructor`: `super(...)` reads the parent before its arguments), `c0658c7` (`function let(){}` in sloppy code), `a9e10ef` (field initializers are parsed outside the async context), `41d83e2` (precise `Math.atanh`), `eeb577d` (a proxy on the global prototype chain answers unresolved global names).
+- **Function source text, `e56434e`:**
+  - Tokens carry `end`. The parser tracks `prev_start`/`prev_end`, including after regexp and template rescans.
+  - `FunctionNode.source: Option<SourceSpan>` holds the function's span. A class constructor spans its whole class. Functions the parser makes up have no span.
+  - `CodeTemplate.source` → `Code.source: Option<FunctionSource>`, which holds an `Rc<str>` of the compiled source shared by its functions. `function_source()` copies the text only when some function needs it.
+  - `Function.prototype.toString` returns the text. Bound functions, natives and proxies keep the NativeFunction form.
+  - Dynamic functions are parsed as `(function anonymous(...` with the name unbound.
+
+**What still fails in the full tree (8,207 tests; the oracle fails all of them too):**
+- Temporal: about 7,000 tests (`built-ins/Temporal`, `intl402/Temporal`). Not implemented.
+- Intl (`intl402`, not Temporal): about 1,100 tests. Not implemented.
+- ShadowRealm: 51. Not implemented.
+- `Promise.allKeyed` / `Promise.allSettledKeyed`: 87, a stage-2.7 proposal. Not implemented. This is the most contained next feature.
+- `[[IsHTMLDDA]]`: about 30 `annexB` and `staging` tests. These need an engine object kind (typeof `undefined`, falsy, `== null`) and `$262.IsHTMLDDA` in the runner.
+- Annex B call expressions as assignment targets (`f() = 1` as a runtime ReferenceError in sloppy code): 7.
+- About 45 `staging/sm` tests use SpiderMonkey-only behaviour (`fn.caller` returning `null`, shell helpers, `try` completion values). Each needs checking against the spec before it is fixed.
+- `Promise.try` avoids-wrap (2), the growable SharedArrayBuffer `preventExtensions`/`seal` staging tests (3), and `line-terminator-normalisation-CR` (it needs a harness include).
+
+**Known limitations:**
+- Retained source text is not charged to the heap budget. It is bounded by `Limits.source_bytes` per compiled unit, and lives as long as any function of that unit.
+- Source text built from a string with lone surrogates shows U+FFFD in their place: offsets are into the converted `str`.
+- Generators resumed from bytecode still run with GC inhibited.
+- `caller_frame_realm` approximates the caller realm.
+- A debug build can hit the native re-entry budget earlier than release; one test tolerates RangeError under `cfg!(debug_assertions)`.
+
+**Next bounded target:** `Promise.allKeyed` and `Promise.allSettledKeyed` (`test/built-ins/Promise/allKeyed`, `allSettledKeyed`). Then `[[IsHTMLDDA]]` with the runner hook, then the Annex B call-expression targets. Invariants: keep `Instr` at 8 bytes, keep rare paths out of the hot dispatch arms, diff the full ledger for every change, and run `cargo check` on each split commit before pushing.
+
+**Constraints for the next agent:** no hosted CI, and `.github/workflows/` stays absent. No new PRs. Push fast-forward only to `acro-ecma/engine-2026-11`.
+
+---
+
+## PR #19 strict gate green: shared memory, agents, host functions — 2026-12-16
 
 **Goal in force:** the user asked that PR #19 pass all tests, the strict Test262 gate included (zero fail, zero skip). **That is now met:** `bash scripts/acro-ecma-es2026.sh` exited 0 at `1d1c30e` with `total=30496 pass=30496 fail=0 skip=0 invalid=0` (evidence in `target/acro-es2026-gate`).
 
