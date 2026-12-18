@@ -10,8 +10,8 @@ use std::rc::Rc;
 use crate::ast::{
     BinOp, Binding, CallExpr, ClassMember, ClassMemberKind, ClassNode, DeclKind, Declarator,
     Dispose, EvalContext, Expr, FieldKey, ForInStmt, ForInTarget, ForInit, ForStmt, FunctionNode,
-    Intrinsic, LogicOp, Name, Pattern, Pos, PrivateElementKind, PropKey, RegExpLiteral, Stmt,
-    SuperCall, SwitchCase, SwitchStmt, TaggedTemplate, TemplateLiteral, TryStmt, UnaryOp,
+    Intrinsic, LogicOp, Name, Pattern, Pos, PrivateElementKind, PropKey, RegExpLiteral, SourceSpan,
+    Stmt, SuperCall, SwitchCase, SwitchStmt, TaggedTemplate, TemplateLiteral, TryStmt, UnaryOp,
     computed_field_name, private_element_name,
 };
 use crate::error::{SourceError, SourceErrorKind};
@@ -57,6 +57,7 @@ const EOF_TOKEN: Token = Token {
     line: 0,
     column: 0,
     start: 0,
+    end: 0,
     legacy: false,
     escaped: false,
 };
@@ -104,6 +105,10 @@ pub struct Parser<'a> {
     /// of the token after its closing one: an assignment target spanning exactly these is
     /// parenthesized, so it is not an identifier reference or a pattern (ECMA-262 13.15.1).
     last_parenthesized: (u32, u32),
+    /// The start offset of the last consumed token, and the offset just past its end: the end of
+    /// the source text of the construct that the token closed.
+    prev_start: u32,
+    prev_end: u32,
     /// Whether the statements being parsed are a class static block's own, where `return` is
     /// an early error.
     in_static_block: bool,
@@ -353,6 +358,8 @@ impl<'a> Parser<'a> {
             cover_errors: Vec::new(),
             unpatternable: Vec::new(),
             last_parenthesized: (u32::MAX, u32::MAX),
+            prev_start: 0,
+            prev_end: 0,
             in_static_block: false,
             private_scopes: Vec::new(),
             strict: false,
@@ -453,6 +460,7 @@ impl<'a> Parser<'a> {
                         line: error.line,
                         column: error.column,
                         start: 0,
+                        end: 0,
                         legacy: false,
                         escaped: false,
                     };
@@ -607,7 +615,12 @@ impl<'a> Parser<'a> {
             self.ahead.front().cloned()
         };
         self.fill(1);
-        token.unwrap_or(EOF_TOKEN)
+        let token = token.unwrap_or(EOF_TOKEN);
+        if token.tok != Tok::Eof {
+            self.prev_start = token.start;
+            self.prev_end = token.end;
+        }
+        token
     }
 
     fn eat_punct(&mut self, punct: P) -> bool {
@@ -689,6 +702,7 @@ impl<'a> Parser<'a> {
         self.lexer
             .reset_to(after.start + 1, after.line, after.column + 1);
         let chunk = self.lexer.scan_tagged_template()?;
+        self.prev_end = self.lexer.offset();
         self.exhausted = false;
         self.fill(1);
         Ok(chunk)
@@ -702,6 +716,7 @@ impl<'a> Parser<'a> {
         self.lexer
             .reset_to(after.start + 1, after.line, after.column + 1);
         let chunk = self.lexer.scan_template()?;
+        self.prev_end = self.lexer.offset();
         self.exhausted = false;
         self.fill(1);
         Ok(chunk)
@@ -715,6 +730,7 @@ impl<'a> Parser<'a> {
         self.lex_error = None;
         self.lexer.reset_to(token.start, token.line, token.column);
         let (pattern, flags) = self.lexer.scan_regex()?;
+        self.prev_end = self.lexer.offset();
         self.exhausted = false;
         // The buffer must hold the current token and one lookahead again.
         self.fill(1);
@@ -728,6 +744,14 @@ impl<'a> Parser<'a> {
             pattern: pattern.into(),
             flags: flags.into(),
         })))
+    }
+
+    /// The source text from `start` to the end of the last consumed token.
+    fn span_from(&self, start: u32) -> SourceSpan {
+        SourceSpan {
+            start,
+            end: self.prev_end.max(start),
+        }
     }
 
     fn syntax(&self, message: &'static str) -> SourceError {
@@ -1996,6 +2020,12 @@ impl<'a> Parser<'a> {
 
     fn function(&mut self, expression: bool, is_async: bool) -> PResult<Rc<FunctionNode>> {
         let pos = self.pos();
+        // An async function's text starts at `async`, the token just consumed.
+        let start = if is_async {
+            self.prev_start
+        } else {
+            self.current().start
+        };
         self.advance();
         let generator = self.eat_punct(P::Star);
         // A function expression's name is parsed with the function's own [Yield] and [Await]
@@ -2039,6 +2069,7 @@ impl<'a> Parser<'a> {
             self.function_body_in(FnContext::Ordinary, generator, is_async)?,
         );
         Ok(Rc::new(FunctionNode {
+            source: Some(self.span_from(start)),
             is_method: false,
             self_binding: expression && name.is_some(),
             annex_b: Cell::new(false),
@@ -2090,6 +2121,7 @@ impl<'a> Parser<'a> {
         self.await_reserved = saved_await;
         let body = with_parameter_bindings(params.patterns, body?);
         Ok(Expr::Function(Rc::new(FunctionNode {
+            source: Some(self.span_from(pos.offset)),
             name: None,
             params: params.names,
             defaults: params.defaults,
@@ -3154,9 +3186,10 @@ impl<'a> Parser<'a> {
     /// A class declaration, which binds its name with `let`.
     fn class_declaration(&mut self) -> PResult<Stmt> {
         self.advance();
+        let start = self.prev_start;
         let pos = self.pos();
         let name = self.class_name()?;
-        let class = self.class_tail(Some(Rc::clone(&name)))?;
+        let class = self.class_tail(Some(Rc::clone(&name)), start)?;
         let end = self.pos().offset;
         Ok(Stmt::Decl(
             DeclKind::Let,
@@ -3239,12 +3272,13 @@ impl<'a> Parser<'a> {
     /// A class expression. A name is the constructor's own binding, as for a named function.
     fn class_expression(&mut self) -> PResult<Expr> {
         self.advance();
+        let start = self.prev_start;
         let name = if matches!(self.current().tok, Tok::Ident(_) | Tok::Keyword(Kw::Yield)) {
             Some(self.class_name()?)
         } else {
             None
         };
-        Ok(Expr::Class(Box::new(self.class_tail(name)?)))
+        Ok(Expr::Class(Box::new(self.class_tail(name, start)?)))
     }
 
     /// A class body after its name: the optional heritage, then the members. Fields are not
@@ -3290,7 +3324,8 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
-    fn class_tail(&mut self, name: Option<Name>) -> PResult<ClassNode> {
+    /// `start` is the offset of the `class` keyword, where the class's source text begins.
+    fn class_tail(&mut self, name: Option<Name>, start: u32) -> PResult<ClassNode> {
         let decorators = std::mem::take(&mut self.pending_decorators);
         let pos = self.pos();
         // Every part of a class is strict code.
@@ -3312,6 +3347,8 @@ impl<'a> Parser<'a> {
             members.push(self.class_member(derived)?);
         }
         self.close_private_scope()?;
+        // The class's text is the constructor's text (ECMA-262 15.7.14 step 13).
+        let class_source = self.span_from(start);
         if members
             .iter()
             .any(|member| member.kind == ClassMemberKind::AutoAccessor)
@@ -3343,6 +3380,7 @@ impl<'a> Parser<'a> {
                 kind: ClassMemberKind::Constructor,
                 key: PropKey::Named(Rc::from("constructor")),
                 value: Expr::Function(Rc::new(FunctionNode {
+                    source: None,
                     name: None,
                     params: Vec::new(),
                     defaults: Vec::new(),
@@ -3368,6 +3406,7 @@ impl<'a> Parser<'a> {
                 if let Some(function) = Rc::get_mut(function) {
                     function.name = name.clone();
                     function.self_binding = name.is_some();
+                    function.source = Some(class_source);
                 }
             }
         }
@@ -3379,6 +3418,7 @@ impl<'a> Parser<'a> {
             kind: ClassMemberKind::Initializer,
             key: PropKey::Named(Rc::from(if is_static { "%static" } else { "%init" })),
             value: Expr::Function(Rc::new(FunctionNode {
+                source: None,
                 name: None,
                 params: Vec::new(),
                 defaults: Vec::new(),
@@ -3544,6 +3584,8 @@ impl<'a> Parser<'a> {
         if is_static {
             self.advance();
         }
+        // A method's text starts after `static`, at `get`, `set`, `async`, `*` or its name.
+        let method_start = self.current().start;
         if is_static && self.at_punct(P::LBrace) {
             // The body of a static block is a function body, one level inside the forbidden depth.
             let saved_arguments = self.arguments_forbidden.replace(self.function_depth + 1);
@@ -3555,6 +3597,7 @@ impl<'a> Parser<'a> {
             self.arguments_forbidden = saved_arguments;
             let body = body?;
             let value = Expr::Function(Rc::new(FunctionNode {
+                source: None,
                 name: None,
                 params: Vec::new(),
                 defaults: Vec::new(),
@@ -3712,6 +3755,7 @@ impl<'a> Parser<'a> {
             PropKey::Computed(_) | PropKey::Spread => None,
         };
         let function = Rc::new(FunctionNode {
+            source: Some(self.span_from(method_start)),
             name,
             params: names,
             defaults,
@@ -3821,6 +3865,7 @@ impl<'a> Parser<'a> {
                 Expr::Accessor {
                     setter,
                     function: Rc::new(FunctionNode {
+                        source: Some(self.span_from(pos.offset)),
                         name,
                         params: names,
                         defaults,
@@ -3865,6 +3910,7 @@ impl<'a> Parser<'a> {
                     PropKey::Computed(_) | PropKey::Spread | PropKey::Private(_) => None,
                 };
                 Expr::Function(Rc::new(FunctionNode {
+                    source: Some(self.span_from(pos.offset)),
                     name,
                     params: names,
                     defaults,
@@ -3999,6 +4045,7 @@ fn expand_auto_accessors(members: Vec<ClassMember>, pos: Pos) -> Vec<ClassMember
         let accessor = |setter: bool, params: Vec<(Name, Pos)>, body: Vec<Stmt>| Expr::Accessor {
             setter,
             function: Rc::new(FunctionNode {
+                source: None,
                 name: name.clone(),
                 defaults: params.iter().map(|_| None).collect(),
                 params,

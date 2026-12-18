@@ -1,5 +1,6 @@
 //! Realm creation and the staged built-in library.
 
+use crate::bytecode::FunctionSource;
 use crate::heap::{
     ATTR_ACCESSOR, ATTR_CONFIGURABLE, ATTR_DEFAULT, ATTR_ENUMERABLE, ATTR_WRITABLE, Atom, Fault,
     Heap, Kind, MAX_STRING_UNITS, NO_OBJECT, names,
@@ -9,6 +10,7 @@ use crate::regexp_builtins::FlagName;
 use crate::string::{JsStr, number_to_string};
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Realm, Vm, VmResult};
+use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u16)]
@@ -5037,7 +5039,7 @@ fn dynamic_function_of(vm: &mut Vm, args: &[Value], keyword: &str) -> VmResult<V
         }
         vm.coerce_js_string(*last)?.push_units_to(&mut body);
     }
-    let mut source: Vec<u16> = format!("({keyword} (").encode_utf16().collect();
+    let mut source: Vec<u16> = format!("({keyword} anonymous(").encode_utf16().collect();
     source.extend_from_slice(&params);
     source.extend("\n) {\n".encode_utf16());
     source.extend_from_slice(&body);
@@ -8696,8 +8698,16 @@ fn dispatch_native(
                     "Function.prototype.toString requires that 'this' be a Function",
                 ));
             }
-            // Function source text is not kept, so every function shows the native form, whose
-            // name must be a PropertyName (ECMA-262 20.2.3.5 NativeFunction).
+            // A function compiled from source shows its source text (ECMA-262 20.2.3.5 step 2).
+            if let Some(object) = this.as_object()
+                && let Ok(Kind::Closure { code, .. }) = vm.heap.object(object).map(|r| r.kind)
+                && let Some(code) = vm.codes.get(code as usize).map(Rc::clone)
+                && let Some(text) = code.source.as_ref().and_then(FunctionSource::text)
+            {
+                return vm.alloc_string_value(JsStr::from_str_lossless(text));
+            }
+            // Any other function shows the native form, whose name must be a PropertyName
+            // (ECMA-262 20.2.3.5 NativeFunction).
             let name = vm.get_named_uncached(this, names::NAME)?;
             let mut units: Vec<u16> = "function ".encode_utf16().collect();
             if name.as_string().is_some() {

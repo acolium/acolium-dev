@@ -5,6 +5,13 @@ use std::rc::Rc;
 
 pub type Name = Rc<str>;
 
+/// A range of byte offsets into the source text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SourceSpan {
+    pub start: u32,
+    pub end: u32,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pos {
     pub line: u32,
@@ -823,6 +830,9 @@ pub struct TryStmt {
 
 #[derive(Debug)]
 pub struct FunctionNode {
+    /// The function's source text, for `Function.prototype.toString`: absent for a function the
+    /// parser made up, such as a default constructor or a field initializer.
+    pub source: Option<SourceSpan>,
     pub name: Option<Name>,
     pub params: Vec<(Name, Pos)>,
     /// The default value of each parameter, in the same order as `params`.

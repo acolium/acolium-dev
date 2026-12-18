@@ -1,5 +1,6 @@
-//! Function.prototype.toString shows functions in the NativeFunction form, whose name must be a
-//! PropertyName: a private or otherwise non-identifier name is left out.
+//! Function.prototype.toString shows functions without source text in the NativeFunction form,
+//! whose name must be a PropertyName: a private or otherwise non-identifier name is left out.
+//! A callable proxy has no source text, and reports whatever name its trap returns.
 
 use acro_ecma::{Limits, Runtime};
 
@@ -8,10 +9,11 @@ fn native_form_names_are_property_names_only() {
     let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
     let result = runtime
         .eval(
-            "const c = new (class { #f() {} get g() { return this.#f; } });
-             const o = { get x() {}, [Symbol.iterator]() {}, ['a b']() {}, ok() {} };
-             [c.g, Object.getOwnPropertyDescriptor(o, 'x').get, o[Symbol.iterator], o['a b'], o.ok]
-               .map(String).join('|')",
+            "const named = (name) => new Proxy(function () {}, {
+               get: (target, key) => key === 'name' ? name : target[key],
+             });
+             ['#f', 'get x', '[Symbol.iterator]', 'a b', 'ok']
+               .map((name) => String(named(name))).join('|')",
         )
         .expect("script runs");
     assert_eq!(

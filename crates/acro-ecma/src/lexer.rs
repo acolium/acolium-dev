@@ -133,6 +133,8 @@ pub struct Token {
     pub line: u32,
     pub column: u32,
     pub start: u32,
+    /// The byte offset just past the token's last character.
+    pub end: u32,
     /// Whether a legacy octal literal or escape, which only sloppy code may spell, made the token.
     pub legacy: bool,
     /// Whether an identifier token was spelled with a `\u` escape. An escaped contextual word
@@ -444,6 +446,11 @@ impl<'a> Lexer<'a> {
 
     /// Moves the scanner back to a token that was already read, so the parser can scan it in a
     /// different mode. `column` is the token's one-based column.
+    /// The byte offset the scanner has reached.
+    pub fn offset(&self) -> u32 {
+        self.position as u32
+    }
+
     pub fn reset_to(&mut self, start: u32, line: u32, column: u32) {
         let start = start as usize;
         self.position = start;
@@ -522,6 +529,7 @@ impl<'a> Lexer<'a> {
             line,
             column,
             start,
+            end: self.position as u32,
             legacy: self.legacy,
             escaped: self.escaped,
         })

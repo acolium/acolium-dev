@@ -1502,6 +1502,7 @@ impl Compiler<'_> {
             global_functions: 0,
             script_lexicals: Vec::new(),
             eval_scopes: state.eval_scopes,
+            source: None,
         }
     }
 

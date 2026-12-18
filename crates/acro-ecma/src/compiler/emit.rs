@@ -1662,6 +1662,7 @@ impl Compiler<'_> {
                 .iter()
                 .any(|(name, _)| name.starts_with("%p"));
         template.is_method = function.is_method;
+        template.source = function.source.map(|span| (span.start, span.end));
         template.name = function
             .name
             .as_deref()

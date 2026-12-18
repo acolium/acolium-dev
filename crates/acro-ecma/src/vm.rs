@@ -760,6 +760,7 @@ impl Vm {
                 name: std::rc::Rc::from(Vec::new()),
                 eval_scopes: Box::new([]),
                 realm: 0,
+                source: None,
             }),
             live_codes_after_collection: 0,
             code_slots_claimed: 0,

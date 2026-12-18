@@ -518,13 +518,14 @@ impl Parser<'_> {
             local
         } else if self.at_kw(Kw::Class) {
             self.advance();
+            let start = self.prev_start;
             let at = self.pos();
             let name = if matches!(self.current().tok, Tok::Ident(_) | Tok::Keyword(Kw::Yield)) {
                 Some(self.class_name()?)
             } else {
                 None
             };
-            let class = self.class_tail(name.clone())?;
+            let class = self.class_tail(name.clone(), start)?;
             let end = self.pos().offset;
             let local = name.unwrap_or_else(|| Rc::clone(&default));
             module.body.push(Stmt::Decl(

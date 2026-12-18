@@ -683,6 +683,26 @@ pub struct Code {
     pub eval_scopes: Box<[(u32, std::rc::Rc<crate::compiler::EvalScope>)]>,
     /// The realm the code was compiled in, which its functions belong to and run in.
     pub realm: u16,
+    /// The function's source text, which `Function.prototype.toString` returns.
+    pub source: Option<FunctionSource>,
+}
+
+/// A function's source text: a range of the source it was compiled from, which every function
+/// of that source shares.
+#[derive(Clone, Debug)]
+pub struct FunctionSource {
+    pub text: std::rc::Rc<str>,
+    pub start: u32,
+    pub end: u32,
+}
+
+impl FunctionSource {
+    /// The function's text, or `None` when the range does not fall on character boundaries of
+    /// the source, which a well-formed span always does.
+    #[must_use]
+    pub fn text(&self) -> Option<&str> {
+        self.text.get(self.start as usize..self.end as usize)
+    }
 }
 
 /// Compiler output before constants are materialised in the heap.
@@ -723,6 +743,8 @@ pub struct CodeTemplate {
     pub script_lexicals: Vec<(Atom, bool)>,
     /// The scope of each direct eval call, by the pc of its `CallEval`.
     pub eval_scopes: Vec<(u32, std::rc::Rc<crate::compiler::EvalScope>)>,
+    /// The byte range of the function's source text, when it has one.
+    pub source: Option<(u32, u32)>,
 }
 
 #[cfg(test)]

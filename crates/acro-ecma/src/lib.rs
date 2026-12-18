@@ -600,7 +600,7 @@ impl Runtime {
         let key: std::rc::Rc<str> = std::rc::Rc::from(key);
         let vm = &mut self.vm;
         let started = vm
-            .create_module_from(std::rc::Rc::clone(&key), module)
+            .create_module_from(std::rc::Rc::clone(&key), module, source)
             .and_then(|index| {
                 vm.register_root_module(key, index);
                 vm.load_requested_modules(index)?;
@@ -704,7 +704,8 @@ impl Runtime {
             // No script is running between evaluations, so this is a safe collection point.
             self.collect_garbage();
         }
-        let registered = register(&mut self.vm, templates).map_err(Self::map_fault);
+        let text = function_source(&templates, source);
+        let registered = register(&mut self.vm, templates, text.as_ref()).map_err(Self::map_fault);
         if let Some(profile) = profile.as_mut() {
             profile.checkpoint(EvalPhase::Register);
         }
@@ -888,7 +889,20 @@ impl Completion {
 
 /// Installs compiled templates, returning the runtime index of the script code. Slots freed
 /// by the collector are reused, so template indices are mapped through `slots`.
-fn register(vm: &mut Vm, templates: Vec<bytecode::CodeTemplate>) -> Result<u32, heap::Fault> {
+/// The shared source text for the functions of `templates`, when any of them keeps a range of
+/// it for `Function.prototype.toString`. Code without functions copies nothing.
+fn function_source(templates: &[bytecode::CodeTemplate], text: &str) -> Option<std::rc::Rc<str>> {
+    templates
+        .iter()
+        .any(|template| template.source.is_some())
+        .then(|| std::rc::Rc::from(text))
+}
+
+fn register(
+    vm: &mut Vm,
+    templates: Vec<bytecode::CodeTemplate>,
+    source: Option<&std::rc::Rc<str>>,
+) -> Result<u32, heap::Fault> {
     let mut slots = Vec::new();
     slots
         .try_reserve_exact(templates.len())
@@ -979,6 +993,13 @@ fn register(vm: &mut Vm, templates: Vec<bytecode::CodeTemplate>) -> Result<u32, 
                 name: template.name,
                 eval_scopes: template.eval_scopes.into(),
                 realm: vm.realm_id,
+                source: template.source.and_then(|(start, end)| {
+                    Some(bytecode::FunctionSource {
+                        text: std::rc::Rc::clone(source?),
+                        start,
+                        end,
+                    })
+                }),
             },
             constants.into(),
             usize::from(template.ic_count),
@@ -1099,25 +1120,31 @@ fn declare_globals(
 /// An indirect `eval`: parses, compiles and runs `source` as eval code in the global scope.
 /// A direct eval runs through [`direct_eval`] instead.
 pub(crate) fn global_eval(vm: &mut Vm, source: &string::JsStr) -> VmResult<Value> {
-    let body = parse_source(vm, source)?;
-    run_global_script(vm, body, compiler::ScriptKind::Eval)
+    let (body, text) = parse_source(vm, source)?;
+    run_global_script(vm, body, &text, compiler::ScriptKind::Eval)
 }
 
 /// ParseScript and ScriptEvaluation of `source` as a new Script in the realm, for a host's
 /// script evaluation hook.
 pub(crate) fn eval_script(vm: &mut Vm, source: &string::JsStr) -> VmResult<Value> {
-    let body = parse_source(vm, source)?;
-    run_global_script(vm, body, compiler::ScriptKind::Script)
+    let (body, text) = parse_source(vm, source)?;
+    run_global_script(vm, body, &text, compiler::ScriptKind::Script)
 }
 
 /// CreateDynamicFunction for the Function constructor. The source must be exactly one function
 /// expression, so a body cannot close the wrapper early and append statements.
 pub(crate) fn dynamic_function(vm: &mut Vm, source: &string::JsStr) -> VmResult<Value> {
-    let body = parse_source(vm, source)?;
-    if !matches!(body.as_slice(), [ast::Stmt::Expr(ast::Expr::Function(_))]) {
+    let (mut body, text) = parse_source(vm, source)?;
+    let [ast::Stmt::Expr(ast::Expr::Function(function))] = body.as_mut_slice() else {
         return Err(vm.throw_error(ErrorKind::Syntax, "function body is not a single function"));
-    }
-    run_global_script(vm, body, compiler::ScriptKind::Script)
+    };
+    // The source names the function `anonymous` for its text, but that name is not bound in
+    // its body (ECMA-262 20.2.1.1.1 CreateDynamicFunction).
+    let function =
+        std::rc::Rc::get_mut(function).ok_or(Exn::Internal("dynamic function node is shared"))?;
+    function.name = None;
+    function.self_binding = false;
+    run_global_script(vm, body, &text, compiler::ScriptKind::Script)
 }
 
 /// PerformEval for a direct eval (ECMA-262 19.2.1.1): the code runs in the caller's
@@ -1164,7 +1191,8 @@ pub(crate) fn direct_eval(
     };
     drop(body);
     let declarations = take_globals(&mut templates);
-    let code = register(vm, templates).map_err(|fault| match fault {
+    let text = function_source(&templates, &source);
+    let code = register(vm, templates, text.as_ref()).map_err(|fault| match fault {
         heap::Fault::OutOfMemory | heap::Fault::StringTooLong => Exn::OutOfMemory,
         heap::Fault::Internal(message) => Exn::Internal(message),
     })?;
@@ -1172,7 +1200,7 @@ pub(crate) fn direct_eval(
     vm.run_eval_code(code, env)
 }
 
-fn parse_source(vm: &mut Vm, source: &string::JsStr) -> VmResult<Vec<ast::Stmt>> {
+fn parse_source(vm: &mut Vm, source: &string::JsStr) -> VmResult<(Vec<ast::Stmt>, String)> {
     // Dynamically generated source must obey the same cap as Runtime::eval. Without
     // this check, eval/Function could bypass the bound on transient compiler memory. The unit
     // count is checked before the text is made, and the text's byte length after.
@@ -1184,7 +1212,7 @@ fn parse_source(vm: &mut Vm, source: &string::JsStr) -> VmResult<Vec<ast::Stmt>>
         return Err(Exn::OutOfMemory);
     }
     match parser::Parser::with_lone_surrogates(&source, &lone).parse_script() {
-        Ok(body) => Ok(body),
+        Ok(body) => Ok((body, source)),
         Err(error) => Err(vm.throw_error(ErrorKind::Syntax, error.message)),
     }
 }
@@ -1192,6 +1220,7 @@ fn parse_source(vm: &mut Vm, source: &string::JsStr) -> VmResult<Vec<ast::Stmt>>
 fn run_global_script(
     vm: &mut Vm,
     body: Vec<ast::Stmt>,
+    text: &str,
     kind: compiler::ScriptKind,
 ) -> VmResult<Value> {
     let available = vm.heap.available_bytes();
@@ -1215,7 +1244,8 @@ fn run_global_script(
     };
     drop(body);
     let declarations = take_globals(&mut templates);
-    let script = register(vm, templates).map_err(|fault| match fault {
+    let text = function_source(&templates, text);
+    let script = register(vm, templates, text.as_ref()).map_err(|fault| match fault {
         heap::Fault::OutOfMemory | heap::Fault::StringTooLong => Exn::OutOfMemory,
         heap::Fault::Internal(message) => Exn::Internal(message),
     })?;

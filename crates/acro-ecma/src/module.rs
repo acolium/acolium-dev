@@ -210,7 +210,7 @@ impl Vm {
             Ok(module) => module,
             Err(error) => return Err(self.source_error(&error)),
         };
-        self.create_module_from(key, module)
+        self.create_module_from(key, module, source)
     }
 
     fn source_error(&mut self, error: &crate::error::SourceError) -> Exn {
@@ -223,6 +223,7 @@ impl Vm {
         &mut self,
         key: Rc<str>,
         module: ast::Module,
+        text: &str,
     ) -> VmResult<u32> {
         for request in &module.requests {
             if !attributes_supported(&request.attributes) {
@@ -250,7 +251,8 @@ impl Vm {
                 return Err(Exn::Interrupted(reason));
             }
         };
-        let code = crate::register(self, templates).map_err(Exn::from)?;
+        let source = crate::function_source(&templates, text);
+        let code = crate::register(self, templates, source.as_ref()).map_err(Exn::from)?;
         let index = u32::try_from(self.modules.len()).map_err(|_| Exn::OutOfMemory)?;
         let mut record = ModuleRecord::new(key);
         record.status = Status::New;
