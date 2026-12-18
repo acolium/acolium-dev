@@ -5,7 +5,7 @@ use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 use crate::builtins::{arg, data_descriptor, iter_result, new_array, store_element};
-use crate::heap::{ATTR_DEFAULT, ATTR_WRITABLE, Atom, Kind, names};
+use crate::heap::{ATTR_DEFAULT, ATTR_WRITABLE, Atom, Kind, MAX_STRING_UNITS, names};
 use crate::ops::Key;
 use crate::regexp::{self, Captures, Compiled, Flags};
 use crate::string::{JsStr, to_uint32};
@@ -896,6 +896,50 @@ fn advance(input: &[u16], index: usize, unicode: bool) -> usize {
     }
 }
 
+/// A string being built from code units, bounded by the longest string the heap could hold. A
+/// growth past the bound, or one the allocator refuses, marks it overflowed instead of aborting
+/// the process; the builder then throws a RangeError.
+struct BoundedUnits {
+    units: Vec<u16>,
+    limit: usize,
+    overflowed: bool,
+}
+
+impl BoundedUnits {
+    fn new(vm: &Vm) -> Self {
+        Self {
+            units: Vec::new(),
+            limit: MAX_STRING_UNITS.min(vm.heap.stats().limit_bytes / 2),
+            overflowed: false,
+        }
+    }
+
+    fn extend(&mut self, more: &[u16]) {
+        if self.overflowed {
+            return;
+        }
+        let fits = self
+            .units
+            .len()
+            .checked_add(more.len())
+            .is_some_and(|len| len <= self.limit);
+        if !fits || self.units.try_reserve(more.len()).is_err() {
+            self.overflowed = true;
+            self.units = Vec::new();
+            return;
+        }
+        self.units.extend_from_slice(more);
+    }
+
+    /// The string built, or the RangeError of one too long.
+    fn finish(self, vm: &mut Vm) -> VmResult<Value> {
+        if self.overflowed {
+            return Err(vm.throw_error(ErrorKind::Range, "Invalid string length"));
+        }
+        string_of(vm, &self.units)
+    }
+}
+
 /// GetSubstitution: expands `$` patterns in a replacement template.
 fn substitute(
     template: &[u16],
@@ -904,34 +948,34 @@ fn substitute(
     position: usize,
     captures: &[Option<Vec<u16>>],
     names: &[(String, Option<Vec<u16>>)],
-) -> Vec<u16> {
-    let mut out = Vec::new();
+    out: &mut BoundedUnits,
+) {
     let mut index = 0;
     let dollar = u16::from(b'$');
     while index < template.len() {
         let unit = template[index];
         if unit != dollar || index + 1 >= template.len() {
-            out.push(unit);
+            out.extend(&[unit]);
             index += 1;
             continue;
         }
         let next = template[index + 1];
         match next {
             0x24 => {
-                out.push(dollar);
+                out.extend(&[dollar]);
                 index += 2;
             }
             0x26 => {
-                out.extend_from_slice(matched);
+                out.extend(matched);
                 index += 2;
             }
             0x60 => {
-                out.extend_from_slice(&input[..position.min(input.len())]);
+                out.extend(&input[..position.min(input.len())]);
                 index += 2;
             }
             0x27 => {
                 let tail = (position + matched.len()).min(input.len());
-                out.extend_from_slice(&input[tail..]);
+                out.extend(&input[tail..]);
                 index += 2;
             }
             0x30..=0x39 => {
@@ -942,16 +986,16 @@ fn substitute(
                     .map(|&digit| first * 10 + usize::from(digit - 0x30));
                 if let Some(number) = two_digits.filter(|&n| n >= 1 && n <= captures.len()) {
                     if let Some(capture) = &captures[number - 1] {
-                        out.extend_from_slice(capture);
+                        out.extend(capture);
                     }
                     index += 3;
                 } else if first >= 1 && first <= captures.len() {
                     if let Some(capture) = &captures[first - 1] {
-                        out.extend_from_slice(capture);
+                        out.extend(capture);
                     }
                     index += 2;
                 } else {
-                    out.push(dollar);
+                    out.extend(&[dollar]);
                     index += 1;
                 }
             }
@@ -959,7 +1003,7 @@ fn substitute(
                 let close = template[index + 2..].iter().position(|&unit| unit == 0x3E);
                 match (names.is_empty(), close) {
                     (true, _) | (_, None) => {
-                        out.push(dollar);
+                        out.extend(&[dollar]);
                         index += 1;
                     }
                     (false, Some(offset)) => {
@@ -967,19 +1011,18 @@ fn substitute(
                         if let Some((_, Some(value))) =
                             names.iter().find(|(known, _)| *known == name)
                         {
-                            out.extend_from_slice(value);
+                            out.extend(value);
                         }
                         index += 2 + offset + 1;
                     }
                 }
             }
             _ => {
-                out.push(dollar);
+                out.extend(&[dollar]);
                 index += 1;
             }
         }
     }
-    out
 }
 
 /// RegExp.prototype[Symbol.replace].
@@ -1030,7 +1073,7 @@ pub fn symbol_replace(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Valu
             vm.set_named_throwing(this, last_index_atom, Value::number(next as f64))?;
         }
     }
-    let mut accumulated: Vec<u16> = Vec::new();
+    let mut accumulated = BoundedUnits::new(vm);
     let mut next_position = 0;
     for result in results {
         let length_atom = vm.heap.intern_str("length")?;
@@ -1081,18 +1124,25 @@ pub fn symbol_replace(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Valu
                 }
                 template_names(vm, &template, groups)?
             };
-            substitute(&template, &matched, &input, position, &captures, &names)
+            let mut out = BoundedUnits::new(vm);
+            substitute(
+                &template, &matched, &input, position, &captures, &names, &mut out,
+            );
+            if out.overflowed {
+                return out.finish(vm);
+            }
+            out.units
         };
         if position >= next_position {
-            accumulated.extend_from_slice(&input[next_position..position]);
-            accumulated.extend_from_slice(&replacement);
+            accumulated.extend(&input[next_position..position]);
+            accumulated.extend(&replacement);
             next_position = position + matched.len();
         }
     }
     if next_position < input.len() {
-        accumulated.extend_from_slice(&input[next_position..]);
+        accumulated.extend(&input[next_position..]);
     }
-    string_of(vm, &accumulated)
+    accumulated.finish(vm)
 }
 
 /// The group names that a replacement template refers to with `$<name>`, each with its value in
@@ -1506,10 +1556,10 @@ pub fn string_replace(vm: &mut Vm, this: Value, args: &[Value], all: bool) -> Vm
             break;
         }
     }
-    let mut out = Vec::new();
+    let mut out = BoundedUnits::new(vm);
     let mut next = 0;
     for position in positions {
-        out.extend_from_slice(&input[next..position]);
+        out.extend(&input[next..position]);
         let replacement = if functional {
             let matched = string_of(vm, &needle)?;
             let position_value = Value::number(position as f64);
@@ -1520,13 +1570,18 @@ pub fn string_replace(vm: &mut Vm, this: Value, args: &[Value], all: bool) -> Vm
             )?;
             units_of(vm, result)?
         } else {
-            substitute(&template, &needle, &input, position, &[], &[])
+            let mut piece = BoundedUnits::new(vm);
+            substitute(&template, &needle, &input, position, &[], &[], &mut piece);
+            if piece.overflowed {
+                return piece.finish(vm);
+            }
+            piece.units
         };
-        out.extend_from_slice(&replacement);
+        out.extend(&replacement);
         next = position + needle.len();
     }
-    out.extend_from_slice(&input[next.min(input.len())..]);
-    string_of(vm, &out)
+    out.extend(&input[next.min(input.len())..]);
+    out.finish(vm)
 }
 
 /// Bits of the flags slot of a RegExp string iterator.
