@@ -594,14 +594,16 @@ fn run_exec(
 fn exec_captures(
     vm: &mut Vm,
     object: ObjRef,
-    index: usize,
     input: &[u16],
     subject: Value,
-) -> VmResult<Option<Captures>> {
+) -> VmResult<Option<(Captures, Rc<Compiled>)>> {
+    // lastIndex is read first: its conversion may run `compile`, which replaces the pattern and
+    // flags the match then uses.
+    let raw = last_index(vm, object)?;
+    let index = entry_of(vm, Value::object(object))?.ok_or(Exn::Internal("regexp receiver"))?;
     let compiled = Rc::clone(&vm.regexp_entries[index].compiled);
     let flags = compiled.flags;
     let tracks_index = flags.global || flags.sticky;
-    let raw = last_index(vm, object)?;
     let start = if tracks_index { raw } else { 0 };
     let found = if start > input.len() {
         None
@@ -615,7 +617,7 @@ fn exec_captures(
                 set_last_index(vm, object, end)?;
             }
             record_legacy_match(vm, object, subject, input, &captures)?;
-            Ok(Some(captures))
+            Ok(Some((captures, compiled)))
         }
         None => {
             if tracks_index {
@@ -719,11 +721,11 @@ fn index_pair(vm: &mut Vm, capture: Option<(usize, usize)>) -> VmResult<Value> {
 
 /// RegExp.prototype.exec.
 pub fn exec(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
-    let index = receiver_entry(vm, this, "exec")?;
+    receiver_entry(vm, this, "exec")?;
     let object = this.as_object().ok_or(Exn::Internal("regexp receiver"))?;
     let argument = arg(args, 0);
     let input = units_of(vm, argument)?;
-    let Some(captures) = exec_captures(vm, object, index, &input, argument)? else {
+    let Some((captures, compiled)) = exec_captures(vm, object, &input, argument)? else {
         return Ok(Value::NULL);
     };
     // The result's `input` is the converted string, not the argument, which may be an object.
@@ -732,30 +734,55 @@ pub fn exec(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     } else {
         string_of(vm, &input)?
     };
-    let compiled = Rc::clone(&vm.regexp_entries[index].compiled);
     match_result(vm, &compiled, &captures, input_string, &input)
 }
 
 /// RegExp.prototype.test.
+/// RegExp.prototype.test: RegExpExec, through the receiver's own `exec`. A RegExp whose `exec` is
+/// the original one is matched without building the result array.
 pub fn test(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
-    let index = receiver_entry(vm, this, "test")?;
-    let object = this.as_object().ok_or(Exn::Internal("regexp receiver"))?;
+    let Some(object) = this.as_object() else {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "RegExp.prototype.test called on a non-object",
+        ));
+    };
     let argument = arg(args, 0);
-    let input = units_of(vm, argument)?;
-    Ok(Value::bool(
-        exec_captures(vm, object, index, &input, argument)?.is_some(),
-    ))
+    let input_value = vm.coerce_string_value(argument)?;
+    let exec_atom = vm.heap.intern_str("exec")?;
+    let method = vm.get_named_uncached(this, exec_atom)?;
+    if entry_of(vm, this)?.is_some()
+        && crate::builtins::is_native_value(vm, method, crate::builtins::Native::RegExpExec)
+    {
+        let input = units_of(vm, input_value)?;
+        return Ok(Value::bool(
+            exec_captures(vm, object, &input, input_value)?.is_some(),
+        ));
+    }
+    let result = regexp_exec_with(vm, this, input_value, method)?;
+    Ok(Value::bool(result != Value::NULL))
 }
 
 /// RegExp.prototype.toString.
+/// RegExp.prototype.toString, which works on any object through its `source` and `flags`.
 pub fn to_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
-    let index = receiver_entry(vm, this, "toString")?;
-    let mut text: Vec<u16> = vec![u16::from(b'/')];
-    text.extend_from_slice(&escaped_source(&vm.regexp_entries[index].source));
+    if this.as_object().is_none() {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "RegExp.prototype.toString called on a non-object",
+        ));
+    }
+    let source_atom = vm.heap.intern_str("source")?;
+    let source = vm.get_named_uncached(this, source_atom)?;
+    let source = units_of(vm, source)?;
+    let flags_atom = vm.heap.intern_str("flags")?;
+    let flags = vm.get_named_uncached(this, flags_atom)?;
+    let flags = units_of(vm, flags)?;
+    let mut text: Vec<u16> = Vec::with_capacity(source.len() + flags.len() + 2);
     text.push(u16::from(b'/'));
-    // The flags are read through the `flags` getter, which lists them in the canonical order.
-    let flags = flags_getter(vm, this)?;
-    text.extend(units_of(vm, flags)?);
+    text.extend_from_slice(&source);
+    text.push(u16::from(b'/'));
+    text.extend_from_slice(&flags);
     string_of(vm, &text)
 }
 
@@ -1282,6 +1309,11 @@ fn species_regexp(vm: &mut Vm, object: Value) -> VmResult<Value> {
 fn regexp_exec(vm: &mut Vm, rx: Value, input: Value) -> VmResult<Value> {
     let exec_atom = vm.heap.intern_str("exec")?;
     let method = vm.get_named_uncached(rx, exec_atom)?;
+    regexp_exec_with(vm, rx, input, method)
+}
+
+/// RegExpExec once `exec` has been read as `method`.
+fn regexp_exec_with(vm: &mut Vm, rx: Value, input: Value, method: Value) -> VmResult<Value> {
     if !vm.is_callable(method) {
         return exec(vm, rx, &[input]);
     }
