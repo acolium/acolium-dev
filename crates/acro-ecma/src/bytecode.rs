@@ -36,6 +36,9 @@ pub enum Instr {
     LdaFalse,
     LdaHole,
     LdaConst(u16),
+    /// `LdaConst` of a constant past index `u16::MAX`, which only a function with more than
+    /// 65536 distinct literals has.
+    LdaConstWide(u32),
     /// Makes a RegExp object from the pattern and flags constants.
     NewRegExp {
         pattern: u16,

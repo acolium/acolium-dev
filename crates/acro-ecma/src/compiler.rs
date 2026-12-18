@@ -1056,8 +1056,8 @@ struct FnState {
     templates: Vec<crate::bytecode::TemplateSite>,
     instrs: Vec<Instr>,
     constants: Vec<Constant>,
-    number_constants: FastMap<u64, u16>,
-    string_constants: FastMap<Rc<[u16]>, u16>,
+    number_constants: FastMap<u64, u32>,
+    string_constants: FastMap<Rc<[u16]>, u32>,
     names: Vec<Atom>,
     name_index: FastMap<Atom, u16>,
     children: Vec<usize>,
@@ -1624,10 +1624,14 @@ impl Compiler<'_> {
         Ok(index)
     }
 
-    fn ic(&mut self, pos: Pos) -> CResult<u16> {
+    /// A fresh inline cache index. Past the last one, every further site gets `u16::MAX`, the one
+    /// index no feedback entry has, so those sites run uncached rather than fail to compile.
+    fn ic(&mut self, _pos: Pos) -> CResult<u16> {
         let state = self.f();
         let index = state.ic_count;
-        state.ic_count = index.checked_add(1).ok_or_else(|| too_large(pos))?;
+        if index < u16::MAX {
+            state.ic_count = index + 1;
+        }
         Ok(index)
     }
 
@@ -1643,19 +1647,27 @@ impl Compiler<'_> {
         let index = if let Some(&index) = state.number_constants.get(&value.to_bits()) {
             index
         } else {
-            let index = u16::try_from(state.constants.len()).map_err(|_| too_large(pos))?;
+            let index = u32::try_from(state.constants.len()).map_err(|_| too_large(pos))?;
             state.constants.push(Constant::Number(value));
             state.number_constants.insert(value.to_bits(), index);
             index
         };
-        self.emit(Instr::LdaConst(index));
+        self.load_constant(index);
         Ok(())
     }
 
     fn string(&mut self, units: &Rc<[u16]>, pos: Pos) -> CResult<()> {
-        let index = self.string_constant(units, pos)?;
-        self.emit(Instr::LdaConst(index));
+        let index = self.wide_string_constant(units, pos)?;
+        self.load_constant(index);
         Ok(())
+    }
+
+    /// Loads constant `index` into the accumulator, with the wide form past `u16::MAX`.
+    fn load_constant(&mut self, index: u32) {
+        match u16::try_from(index) {
+            Ok(index) => self.emit(Instr::LdaConst(index)),
+            Err(_) => self.emit(Instr::LdaConstWide(index)),
+        };
     }
 
     /// A regular expression literal: its pattern and flags are constants, and each evaluation
@@ -1677,13 +1689,20 @@ impl Compiler<'_> {
         Ok(())
     }
 
-    /// The constant index of a string, added on first use.
+    /// The constant index of a string, added on first use, for an instruction that holds a
+    /// 16-bit index.
     fn string_constant(&mut self, units: &Rc<[u16]>, pos: Pos) -> CResult<u16> {
+        let index = self.wide_string_constant(units, pos)?;
+        u16::try_from(index).map_err(|_| too_large(pos))
+    }
+
+    /// The constant index of a string, added on first use.
+    fn wide_string_constant(&mut self, units: &Rc<[u16]>, pos: Pos) -> CResult<u32> {
         let state = self.f();
         let index = if let Some(&index) = state.string_constants.get(units) {
             index
         } else {
-            let index = u16::try_from(state.constants.len()).map_err(|_| too_large(pos))?;
+            let index = u32::try_from(state.constants.len()).map_err(|_| too_large(pos))?;
             state
                 .constants
                 .push(Constant::String(JsStr::from_units(units)));

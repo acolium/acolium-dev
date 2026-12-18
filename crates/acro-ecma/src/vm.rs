@@ -2722,6 +2722,15 @@ impl Vm {
                             .ok_or(Exn::Internal("bad constant"))
                     );
                 }
+                Instr::LdaConstWide(index) => {
+                    acc = tri!(
+                        self.constants
+                            .get(code_index)
+                            .and_then(|table| table.get(index as usize))
+                            .copied()
+                            .ok_or(Exn::Internal("bad constant"))
+                    );
+                }
                 Instr::LdaConstStar { index, dst } => {
                     acc = tri!(
                         self.constants

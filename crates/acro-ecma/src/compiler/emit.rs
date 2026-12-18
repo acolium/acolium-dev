@@ -2,6 +2,10 @@
 
 use std::rc::Rc;
 
+/// The most elements an array literal stores in consecutive registers before `CreateArray`;
+/// a longer one appends them one by one.
+const LARGE_ARRAY_LITERAL: usize = 1024;
+
 use super::{
     ARGUMENTS, BindingKind, CResult, Compiler, Decl, Escape, FUNCTION, FinallyContext, HOME,
     INITIALIZER, JumpContext, Loc, LoopIterator, NEW_TARGET, ORIGIN, Resolved, Source, THIS,
@@ -3898,7 +3902,12 @@ impl Compiler<'_> {
             Expr::Hole => {
                 self.emit(Instr::LdaHole);
             }
-            Expr::Array(items, _) if items.iter().any(|item| matches!(item, Expr::Spread(_))) => {
+            // A literal with a spread, or too many elements to hold each in its own register,
+            // appends its elements one by one.
+            Expr::Array(items, _)
+                if items.len() > LARGE_ARRAY_LITERAL
+                    || items.iter().any(|item| matches!(item, Expr::Spread(_))) =>
+            {
                 let refs: Vec<&Expr> = items.iter().collect();
                 let array = self.spread_array(&refs)?;
                 self.emit(Instr::Ldar(array));
