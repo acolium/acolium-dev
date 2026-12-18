@@ -646,17 +646,25 @@ pub(crate) fn static_resolve(vm: &mut Vm, this: Value, value: Value) -> VmResult
     if this.as_object().is_none() {
         return Err(vm.throw_error(ErrorKind::Type, "Promise.resolve called on a non-object"));
     }
-    if let Some(object) = value.as_object() {
-        if matches!(vm.heap.object(object)?.kind, Kind::Promise { .. }) {
-            let constructor_name = vm.heap.intern_str("constructor")?;
-            if vm.get_named_uncached(value, constructor_name)? == this {
-                return Ok(value);
-            }
-        }
+    if is_promise_of(vm, value, this)? {
+        return Ok(value);
     }
     let capability = new_capability(vm, this)?;
     vm.call_value(capability.resolve, Value::UNDEFINED, &[value])?;
     Ok(capability.promise)
+}
+
+/// The test of PromiseResolve (ECMA-262 27.2.4.7.1 step 1): `value` is a promise whose
+/// `constructor` is `constructor`.
+fn is_promise_of(vm: &mut Vm, value: Value, constructor: Value) -> VmResult<bool> {
+    let Some(object) = value.as_object() else {
+        return Ok(false);
+    };
+    if !matches!(vm.heap.object(object)?.kind, Kind::Promise { .. }) {
+        return Ok(false);
+    }
+    let constructor_name = vm.heap.intern_str("constructor")?;
+    Ok(vm.get_named_uncached(value, constructor_name)? == constructor)
 }
 
 /// Promise.reject called on `this`: a promise from `this`'s capability, rejected with `reason`.
@@ -1124,6 +1132,11 @@ pub(crate) fn try_call(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Val
     let rest = args.get(1..).unwrap_or(&[]);
     match vm.call_value(callback, Value::UNDEFINED, rest) {
         Ok(result) => {
+            // A promise of the receiver's own constructor is returned as it is, as
+            // PromiseResolve does (the 2026 change that avoids an extra wrapper).
+            if is_promise_of(vm, result, this)? {
+                return Ok(result);
+            }
             vm.call_value(capability.resolve, Value::UNDEFINED, &[result])?;
         }
         Err(error) => {
