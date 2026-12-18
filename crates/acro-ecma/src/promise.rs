@@ -710,6 +710,117 @@ pub(crate) enum Combinator {
     Any,
 }
 
+/// Promise.allKeyed and Promise.allSettledKeyed (the await-dictionary proposal): like `all` and
+/// `allSettled`, over the enumerable own properties of an object, fulfilling with a
+/// null-prototype object that has the same keys.
+pub(crate) fn keyed_combinator(
+    vm: &mut Vm,
+    this: Value,
+    args: &[Value],
+    settled: bool,
+) -> VmResult<Value> {
+    let capability = new_capability(vm, this)?;
+    if let Err(error) = keyed_steps(vm, this, arg(args, 0), settled, capability) {
+        let reason = vm.thrown_value(error)?;
+        vm.call_value(capability.reject, Value::UNDEFINED, &[reason])?;
+    }
+    Ok(capability.promise)
+}
+
+/// GetPromiseResolve, the argument check, then PerformPromiseAllKeyed. The elements are the
+/// combinator elements of `all` or `allSettled`; only the final fulfilment differs, through a
+/// function that builds the keyed result from the values.
+fn keyed_steps(
+    vm: &mut Vm,
+    constructor: Value,
+    promises: Value,
+    settled: bool,
+    capability: Capability,
+) -> VmResult<()> {
+    let resolve_name = vm.heap.intern_str("resolve")?;
+    let promise_resolve = vm.get_named_uncached(constructor, resolve_name)?;
+    if !vm.is_callable(promise_resolve) {
+        return Err(vm.throw_error(ErrorKind::Type, "Promise resolve is not a function"));
+    }
+    let Some(object) = promises.as_object() else {
+        return Err(vm.throw_error(ErrorKind::Type, "Promise keyed argument is not an object"));
+    };
+    let all_keys = vm.own_keys(object)?;
+    let keys = new_array(vm)?;
+    let finish = vm.bound_native(
+        Native::PromiseKeyedResult,
+        Value::UNDEFINED,
+        &[Value::object(keys), capability.resolve],
+    )?;
+    let remaining = new_array(vm)?;
+    store_element(vm, remaining, 0, Value::number(1.0))?;
+    let run = Run {
+        constructor,
+        promise_resolve,
+        kind: if settled {
+            Combinator::AllSettled
+        } else {
+            Combinator::All
+        },
+        capability: Capability {
+            resolve: finish,
+            ..capability
+        },
+        values: new_array(vm)?,
+        remaining,
+    };
+    let mut index: u32 = 0;
+    for key in all_keys {
+        let enumerable = crate::builtins::own_descriptor(vm, object, key)?
+            .is_some_and(|desc| desc.enumerable == Some(true));
+        if !enumerable {
+            continue;
+        }
+        let value = vm.get_with_receiver(object, key, promises)?;
+        let key_value = crate::builtins::key_value(vm, key)?;
+        store_element(vm, keys, index, key_value)?;
+        combinator_element(vm, &run, value, index)?;
+        index = index
+            .checked_add(1)
+            .ok_or_else(|| vm.throw_error(ErrorKind::Range, "too many keyed promises"))?;
+    }
+    if count_pending(vm, remaining, -1.0)? == 0.0 {
+        settle_combined(vm, &run)?;
+    }
+    Ok(())
+}
+
+/// The fulfilment of a keyed combinator: its bound state is the keys and the result's resolve
+/// function, and its argument is the values. The result has a null prototype and a data property
+/// for each key, in order (CreateKeyedPromiseCombinatorResultObject).
+pub(crate) fn keyed_result(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    let keys = arg(args, 0)
+        .as_object()
+        .ok_or(Exn::Internal("keyed combinator keys"))?;
+    let resolve = arg(args, 1);
+    let values = arg(args, 2)
+        .as_object()
+        .ok_or(Exn::Internal("keyed combinator values"))?;
+    let result = vm.heap.alloc_object(Value::NULL, Kind::Ordinary)?;
+    for index in 0..vm.array_length(keys)? {
+        let key_value = vm.array_entry(keys, index)?;
+        let key = vm.property_key(key_value, true)?;
+        let value = vm.array_entry(values, index)?;
+        let desc = crate::ops::PropertyDescriptor {
+            value: Some(value),
+            writable: Some(true),
+            enumerable: Some(true),
+            configurable: Some(true),
+            ..Default::default()
+        };
+        if !vm.define_property(result, key, desc)? {
+            return Err(vm.throw_error(ErrorKind::Type, "Cannot define keyed result property"));
+        }
+    }
+    vm.call_value(resolve, Value::UNDEFINED, &[Value::object(result)])?;
+    Ok(Value::UNDEFINED)
+}
+
 /// The per-element handlers of `all`, `allSettled` and `any`.
 #[derive(Clone, Copy)]
 pub(crate) enum Element {

@@ -564,6 +564,9 @@ pub(crate) enum Native {
     PromiseCapabilityExecutor,
     PromiseAny,
     PromiseAnyRejectElement,
+    PromiseAllKeyed,
+    PromiseAllSettledKeyed,
+    PromiseKeyedResult,
     ThrowTypeError,
     FunctionHasInstance,
     IteratorConcat,
@@ -630,7 +633,7 @@ pub(crate) enum Native {
     RegExpLegacyParen9,
 }
 
-const ALL: [Native; 613] = [
+const ALL: [Native; 616] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1180,6 +1183,9 @@ const ALL: [Native; 613] = [
     Native::PromiseCapabilityExecutor,
     Native::PromiseAny,
     Native::PromiseAnyRejectElement,
+    Native::PromiseAllKeyed,
+    Native::PromiseAllSettledKeyed,
+    Native::PromiseKeyedResult,
     Native::ThrowTypeError,
     Native::FunctionHasInstance,
     Native::IteratorConcat,
@@ -1883,6 +1889,7 @@ pub(crate) fn native_length(native: Native) -> u8 {
         Native::AsyncDisposeFulfilled => 1,
         Native::AsyncDisposeRejected => 2,
         Native::PromiseAnyRejectElement => 1,
+        Native::PromiseAllKeyed | Native::PromiseAllSettledKeyed | Native::PromiseKeyedResult => 1,
     }
 }
 
@@ -2424,6 +2431,12 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     b.method(promise_ctor, "all", Native::PromiseAll)?;
     b.method(promise_ctor, "race", Native::PromiseRace)?;
     b.method(promise_ctor, "allSettled", Native::PromiseAllSettled)?;
+    b.method(promise_ctor, "allKeyed", Native::PromiseAllKeyed)?;
+    b.method(
+        promise_ctor,
+        "allSettledKeyed",
+        Native::PromiseAllSettledKeyed,
+    )?;
     b.method(promise_ctor, "any", Native::PromiseAny)?;
     b.method(promise_proto, "then", Native::PromiseThen)?;
     b.method(promise_proto, "catch", Native::PromiseCatch)?;
@@ -8182,6 +8195,9 @@ fn dispatch_native(
         Native::PromiseAny => {
             crate::promise::combinator(vm, this, args, crate::promise::Combinator::Any)
         }
+        Native::PromiseAllKeyed => crate::promise::keyed_combinator(vm, this, args, false),
+        Native::PromiseAllSettledKeyed => crate::promise::keyed_combinator(vm, this, args, true),
+        Native::PromiseKeyedResult => crate::promise::keyed_result(vm, args),
         Native::PromiseAnyRejectElement => {
             crate::promise::element(vm, args, crate::promise::Element::AnyRejected)
         }
