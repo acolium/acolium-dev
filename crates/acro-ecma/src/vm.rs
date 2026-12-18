@@ -1769,21 +1769,15 @@ impl Vm {
         result
     }
 
-    /// `super(...args)`: constructs the parent of `active`, the running derived constructor, with
+    /// `super(...args)`: constructs `parent`, the running derived constructor's prototype, with
     /// `new_target`. The `argc` arguments are on the stack from `first`.
     pub(crate) fn construct_parent(
         &mut self,
-        active: Value,
+        parent: Value,
         first: usize,
         argc: usize,
         new_target: Value,
     ) -> VmResult<Value> {
-        // The parent is a plain prototype field of the active constructor, so reading it runs no
-        // script and cannot move the arguments.
-        let parent = match active.as_object() {
-            Some(object) => self.heap.object(object)?.proto,
-            None => Value::NULL,
-        };
         let window = self.stack.len();
         self.reserve_stack_additional(argc + 1)?;
         self.stack.push(Value::UNDEFINED);
@@ -3887,10 +3881,10 @@ impl Vm {
                     save_pc!();
                     tri!(self.tick());
                     self.safepoint(&mut acc);
-                    let active = tri!(self.reg(base, callee));
+                    let parent = tri!(self.reg(base, callee));
                     let new_target = tri!(self.reg(base, args));
                     let first = base + usize::from(args) + 1;
-                    acc = tri!(self.construct_parent(active, first, usize::from(argc), new_target));
+                    acc = tri!(self.construct_parent(parent, first, usize::from(argc), new_target));
                 }
                 Instr::SuperNewArray {
                     callee,
@@ -3900,11 +3894,11 @@ impl Vm {
                     save_pc!();
                     tri!(self.tick());
                     self.safepoint(&mut acc);
-                    let active = tri!(self.reg(base, callee));
+                    let parent = tri!(self.reg(base, callee));
                     let new_target = tri!(self.reg(base, new_target));
                     let array_value = tri!(self.reg(base, array));
                     let (first, argc) = tri!(self.push_array_window(array_value, None));
-                    acc = tri!(self.construct_parent(active, first, argc, new_target));
+                    acc = tri!(self.construct_parent(parent, first, argc, new_target));
                     self.stack.truncate(first);
                 }
                 Instr::GetSuper { home, key, this } => {
@@ -4021,6 +4015,14 @@ impl Vm {
                     save_pc!();
                     let key_value = tri!(self.reg(base, key));
                     tri!(self.set_function_name(acc, key_value, prefix));
+                }
+                Instr::SuperConstructor => {
+                    // The prototype is a plain field of the active constructor: reading it runs
+                    // no script.
+                    acc = match acc.as_object() {
+                        Some(object) => tri!(self.heap.object(object).map_err(Exn::from)).proto,
+                        None => Value::NULL,
+                    };
                 }
                 Instr::ToPropertyKey => {
                     save_pc!();

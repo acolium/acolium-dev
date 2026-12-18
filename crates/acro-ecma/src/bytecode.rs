@@ -390,8 +390,11 @@ pub enum Instr {
         callee: Reg,
         array: Reg,
     },
-    /// `super(...args)`: constructs the parent of the active function `callee`. The window holds
-    /// `new.target` in its first slot and the arguments after it.
+    /// GetSuperConstructor: replaces the active function in the accumulator with its prototype,
+    /// which `super(...)` reads before it evaluates the arguments.
+    SuperConstructor,
+    /// `super(...args)`: constructs `callee`, the parent that `SuperConstructor` read. The window
+    /// holds `new.target` in its first slot and the arguments after it.
     SuperNew {
         callee: Reg,
         args: Reg,

@@ -3754,8 +3754,11 @@ impl Compiler<'_> {
     fn super_call(&mut self, call: &SuperCall) -> CResult<()> {
         let pos = call.pos;
         let mark = self.f().next_reg;
+        // The parent constructor is read before the arguments are evaluated, and checked to be
+        // a constructor after (ECMA-262 13.3.7.1 SuperCall).
         let function = self.temp(pos)?;
         self.load_name(FUNCTION, pos)?;
+        self.emit(Instr::SuperConstructor);
         self.emit(Instr::Star(function));
         let new_target = self.temp(pos)?;
         self.load_name(NEW_TARGET, pos)?;
