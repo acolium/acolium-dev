@@ -1997,10 +1997,8 @@ impl Vm {
         };
         match self.lookup_key(key, proto)? {
             Key::Atom(atom) => self.get_named_from(this, proto, atom, None),
-            Key::Index(index) => match self.index_atom(index, true)? {
-                Some(atom) => self.get_named_from(this, proto, atom, None),
-                None => Ok(Value::UNDEFINED),
-            },
+            // Index properties live in elements, not under named atoms.
+            index @ Key::Index(_) => self.get_with_receiver(proto, index, this),
             Key::Absent => Ok(Value::UNDEFINED),
         }
     }
