@@ -2570,6 +2570,13 @@ impl Vm {
     }
 
     pub fn for_in_start(&mut self, object: Value) -> VmResult<Value> {
+        // A primitive other than null or undefined enumerates its wrapper object's keys, such as
+        // a string's indices (ECMA-262 14.7.5.6 ForIn/OfHeadEvaluation step 6.b).
+        let object = if object.is_nullish() || object.as_object().is_some() {
+            object
+        } else {
+            crate::builtins::to_object_value(self, object)?
+        };
         let proto = Value::object(self.realm.array_proto);
         let state = self.heap.alloc_object(proto, Kind::Array)?;
         if !self.heap.set_element(state, 0, object)? {
