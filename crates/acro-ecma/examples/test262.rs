@@ -671,8 +671,26 @@ fn list_value(value: &str, nested: &[&str]) -> Vec<String> {
         .collect()
 }
 
+/// Limits for a second run of a test that exhausted the embedder defaults: some tests evaluate
+/// megabytes of source or build strings of tens of megabytes, which the default budget of an
+/// embedding refuses by design. Only such a test is run again, so the rest keep the defaults.
+const LARGE_LIMITS: Limits = Limits {
+    heap_bytes: 512 * 1024 * 1024,
+    stack_values: 128 * 1024,
+    frames: 10_000,
+    native_depth: 32,
+    tick_budget: 1 << 32,
+    source_bytes: 64 * 1024 * 1024,
+};
+
 fn acro_outcome(run: &Run<'_>) -> Outcome {
-    acro_outcome_with_limit(run, Limits::default().heap_bytes)
+    let outcome = acro_outcome_with_limits(run, Limits::default());
+    match &outcome {
+        Err(error) if error == "OutOfMemory" || error == "SourceTooLarge" => {
+            acro_outcome_with_limits(run, LARGE_LIMITS)
+        }
+        _ => outcome,
+    }
 }
 
 /// The file that `specifier` names relative to the module or script file `base`. Only relative
@@ -694,12 +712,9 @@ fn resolve_module(base: &Path, specifier: &str) -> Option<PathBuf> {
     Some(path)
 }
 
-fn acro_outcome_with_limit(run: &Run<'_>, heap_bytes: usize) -> Outcome {
-    let mut runtime = Runtime::new(Limits {
-        heap_bytes,
-        ..Limits::default()
-    })
-    .map_err(|error| format!("setup {error:?}"))?;
+fn acro_outcome_with_limits(run: &Run<'_>, limits: Limits) -> Outcome {
+    let heap_bytes = limits.heap_bytes;
+    let mut runtime = Runtime::new(limits).map_err(|error| format!("setup {error:?}"))?;
     let deadline = Instant::now() + TIMEOUT;
     runtime.set_deadline(Some(deadline));
     runtime.set_agent_can_suspend(run.can_block);
@@ -1043,7 +1058,15 @@ pub(crate) fn report_acro(case: &ReportCase, heap_bytes: usize) -> Result<(), St
         is_async: case.is_async,
         can_block: case.can_block,
     };
-    guarded(|| acro_outcome_with_limit(&run, heap_bytes))
+    guarded(|| {
+        acro_outcome_with_limits(
+            &run,
+            Limits {
+                heap_bytes,
+                ..Limits::default()
+            },
+        )
+    })
 }
 
 #[allow(dead_code)]
