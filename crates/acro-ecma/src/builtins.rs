@@ -6349,6 +6349,19 @@ fn own_keys_array(vm: &mut Vm, subject: Value, enumerable_only: bool) -> VmResul
     Ok(Value::object(array))
 }
 
+/// Math.atanh computed on |x| and given x's sign, so `log1p` never takes an argument near -1,
+/// which would lose the precision of an `x` near -1 (the method of fdlibm's `atanh`).
+fn atanh(x: f64) -> f64 {
+    let a = x.abs();
+    let t = if a < 0.5 {
+        let twice = a + a;
+        0.5 * (twice + twice * a / (1.0 - a)).ln_1p()
+    } else {
+        0.5 * ((a + a) / (1.0 - a)).ln_1p()
+    };
+    t.copysign(x)
+}
+
 /// ToObject for a native that takes any value: a primitive gets a wrapper object, and null or
 /// undefined is a TypeError.
 pub(crate) fn to_object_value(vm: &mut Vm, value: Value) -> VmResult<Value> {
@@ -7879,7 +7892,7 @@ fn dispatch_native(
         Native::MathAsin => Ok(Value::number(number_arg(vm, args, 0)?.asin())),
         Native::MathAsinh => Ok(Value::number(number_arg(vm, args, 0)?.asinh())),
         Native::MathAtan => Ok(Value::number(number_arg(vm, args, 0)?.atan())),
-        Native::MathAtanh => Ok(Value::number(number_arg(vm, args, 0)?.atanh())),
+        Native::MathAtanh => Ok(Value::number(atanh(number_arg(vm, args, 0)?))),
         Native::MathAtan2 => {
             let y = number_arg(vm, args, 0)?;
             let x = number_arg(vm, args, 1)?;
