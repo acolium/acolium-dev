@@ -97,6 +97,9 @@ pub struct Parser<'a> {
     /// CoverInitializedName and a repeated `__proto__` (ECMA-262 13.2.5.1). Converting a literal
     /// to a pattern drops those recorded while it was parsed; any left fail the script.
     cover_errors: Vec<SourceError>,
+    /// The start offsets of array and object literals that cannot become assignment patterns:
+    /// an element is a parenthesized literal or assignment, or such a literal (ECMA-262 13.15.1).
+    unpatternable: Vec<u32>,
     /// The source offsets of the opening parenthesis of the last parenthesized expression and
     /// of the token after its closing one: an assignment target spanning exactly these is
     /// parenthesized, so it is not an identifier reference or a pattern (ECMA-262 13.15.1).
@@ -348,6 +351,7 @@ impl<'a> Parser<'a> {
             static_block_pending: false,
             pending_decorators: Vec::new(),
             cover_errors: Vec::new(),
+            unpatternable: Vec::new(),
             last_parenthesized: (u32::MAX, u32::MAX),
             in_static_block: false,
             private_scopes: Vec::new(),
@@ -1448,12 +1452,14 @@ impl<'a> Parser<'a> {
                     && self.at_word("async")
                     && matches!(self.peek_tok(1), Tok::Ident(name) if &**name == "of");
                 let cover_mark = self.cover_errors.len();
+                let head_start = self.current().start;
                 let mut expr = self.expression(false)?;
                 if async_of && self.at_word("of") {
                     return Err(self.syntax("'for (async of' is not a valid for-of head"));
                 }
                 if self.at_kw(Kw::In) {
                     if matches!(expr, Expr::Array(..) | Expr::Object(..)) {
+                        self.check_patternable(head_start)?;
                         let pattern = self.assignment_pattern(&mut expr)?;
                         self.cover_errors.truncate(cover_mark);
                         self.advance();
@@ -1468,6 +1474,7 @@ impl<'a> Parser<'a> {
                 }
                 if self.at_word("of") {
                     if matches!(expr, Expr::Array(..) | Expr::Object(..)) {
+                        self.check_patternable(head_start)?;
                         let pattern = self.assignment_pattern(&mut expr)?;
                         self.cover_errors.truncate(cover_mark);
                         self.advance();
@@ -2259,6 +2266,7 @@ impl<'a> Parser<'a> {
                     return Err(self.syntax("invalid assignment target"));
                 }
                 if op.is_none() && matches!(target, Expr::Array(..) | Expr::Object(..)) {
+                    self.check_patternable(target_start)?;
                     let pattern = self.assignment_pattern(&mut target)?;
                     self.cover_errors.truncate(cover_mark);
                     self.advance();
@@ -2287,6 +2295,30 @@ impl<'a> Parser<'a> {
     /// Reinterprets an array or object literal on the left of `=` as an assignment pattern. Its
     /// leaves are identifiers, members and indices, with defaults and rest elements. The literal's
     /// parts are taken out of `target`, which is left as `Null`.
+    /// Whether an element or property value that started at `start` keeps the enclosing literal
+    /// from becoming a pattern: a parenthesized literal or assignment, or a literal that cannot
+    /// itself become one. A parenthesized simple target such as `(a)` or `(a.b)` is allowed.
+    fn blocks_pattern(&self, start: u32, element: &Expr) -> bool {
+        let parenthesized = self.last_parenthesized == (start, self.current().start);
+        match element {
+            Expr::Array(..) | Expr::Object(..) => {
+                parenthesized || self.unpatternable.contains(&start)
+            }
+            Expr::Assign { .. } | Expr::DestructuringAssign { .. } | Expr::LogicalAssign { .. } => {
+                parenthesized
+            }
+            _ => false,
+        }
+    }
+
+    /// Fails when the literal that started at `start` cannot become an assignment pattern.
+    fn check_patternable(&self, start: u32) -> PResult<()> {
+        if self.unpatternable.contains(&start) {
+            return Err(self.syntax("invalid destructuring assignment target"));
+        }
+        Ok(())
+    }
+
     fn assignment_pattern(&self, target: &mut Expr) -> PResult<Pattern> {
         match target {
             Expr::Ident(name, pos) => {
@@ -2946,8 +2978,24 @@ impl<'a> Parser<'a> {
                 self.last_parenthesized = (open, self.current().start);
                 Ok(expr)
             }
-            Tok::Punct(P::LBracket) => self.array_literal(),
-            Tok::Punct(P::LBrace) => self.object_literal(),
+            Tok::Punct(P::LBracket | P::LBrace) => {
+                let cover_mark = self.cover_errors.len();
+                let literal = if self.at_punct(P::LBracket) {
+                    self.array_literal()?
+                } else {
+                    self.object_literal()?
+                };
+                // A literal that is the base of a member access or call is not a pattern, so a
+                // CoverInitializedName in it is an error even inside an enclosing pattern.
+                let base = matches!(
+                    self.current().tok,
+                    Tok::Punct(P::Dot | P::LBracket | P::LParen | P::QuestionDot | P::Backtick)
+                );
+                if base && self.cover_errors.len() > cover_mark {
+                    return Err(self.cover_errors.swap_remove(cover_mark));
+                }
+                Ok(literal)
+            }
             Tok::Punct(P::Slash | P::SlashAssign) => self.regexp_literal(),
             Tok::Punct(P::Backtick) => self.template_literal(),
             _ => Err(self.syntax("unexpected token")),
@@ -2955,7 +3003,9 @@ impl<'a> Parser<'a> {
     }
 
     fn array_literal(&mut self) -> PResult<Expr> {
+        let literal_start = self.current().start;
         self.advance();
+        let mut unpatternable = false;
         let mut items = Vec::new();
         // Set when the last element is a rest element followed by a comma.
         let mut comma_after_rest = false;
@@ -2967,10 +3017,13 @@ impl<'a> Parser<'a> {
                 continue;
             }
             let rest = self.eat_punct(P::Ellipsis);
+            let start = self.current().start;
+            let item = self.assignment(true)?;
+            unpatternable |= self.blocks_pattern(start, &item);
             if rest {
-                items.push(Expr::Spread(Box::new(self.assignment(true)?)));
+                items.push(Expr::Spread(Box::new(item)));
             } else {
-                items.push(self.assignment(true)?);
+                items.push(item);
             }
             if !self.eat_punct(P::Comma) {
                 break;
@@ -2978,6 +3031,9 @@ impl<'a> Parser<'a> {
             comma_after_rest = rest;
         }
         self.expect_punct(P::RBracket, "expected ']'")?;
+        if unpatternable {
+            self.unpatternable.push(literal_start);
+        }
         Ok(Expr::Array(items, comma_after_rest))
     }
 
@@ -3689,7 +3745,9 @@ impl<'a> Parser<'a> {
     }
 
     fn object_literal(&mut self) -> PResult<Expr> {
+        let literal_start = self.current().start;
         self.advance();
+        let mut unpatternable = false;
         let mut properties = Vec::new();
         // Set when the last property is a rest property followed by a comma.
         let mut comma_after_rest = false;
@@ -3697,7 +3755,9 @@ impl<'a> Parser<'a> {
         while !self.at_punct(P::RBrace) {
             comma_after_rest = false;
             if self.eat_punct(P::Ellipsis) {
+                let start = self.current().start;
                 let value = self.assignment(true)?;
+                unpatternable |= self.blocks_pattern(start, &value);
                 properties.push((PropKey::Spread, value));
                 if !self.eat_punct(P::Comma) {
                     break;
@@ -3784,7 +3844,10 @@ impl<'a> Parser<'a> {
                     }
                     proto_seen = true;
                 }
-                self.assignment(true)?
+                let start = self.current().start;
+                let value = self.assignment(true)?;
+                unpatternable |= self.blocks_pattern(start, &value);
+                value
             } else if self.at_punct(P::LParen) {
                 let Params {
                     names,
@@ -3862,6 +3925,9 @@ impl<'a> Parser<'a> {
             }
         }
         self.expect_punct(P::RBrace, "expected '}'")?;
+        if unpatternable {
+            self.unpatternable.push(literal_start);
+        }
         Ok(Expr::Object(properties, comma_after_rest))
     }
 }
