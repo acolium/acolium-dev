@@ -6516,8 +6516,8 @@ fn bound_length(vm: &mut Vm, target: Value, bound_count: usize) -> VmResult<Valu
     let Some(object) = target.as_object() else {
         return Ok(Value::number(0.0));
     };
-    let record = *vm.heap.object(object)?;
-    if vm.heap.own_property(&record, names::LENGTH).is_none() {
+    // HasOwnProperty, which asks a proxy target's getOwnPropertyDescriptor trap.
+    if !vm.has_own(object, Key::Atom(names::LENGTH))? {
         return Ok(Value::number(0.0));
     }
     let Some(length) = vm.get_named_uncached(target, names::LENGTH)?.as_number() else {
