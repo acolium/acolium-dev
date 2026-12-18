@@ -2162,6 +2162,15 @@ impl Vm {
         self.native_stack_base.saturating_sub(here) > NATIVE_STACK_BUDGET
     }
 
+    /// The RangeError of a native-to-script re-entry past `max_native_depth` or the native stack
+    /// budget, for re-entries such as a generator resume that do not go through `call_value`.
+    pub(crate) fn check_native_reentry(&mut self) -> VmResult<()> {
+        if self.native_depth >= self.limits.max_native_depth || self.native_stack_exhausted() {
+            return Err(self.throw_error(ErrorKind::Range, "Maximum call stack size exceeded"));
+        }
+        Ok(())
+    }
+
     /// Calls `callee` from native code and runs it to completion.
     pub fn call_value(&mut self, callee: Value, this: Value, args: &[Value]) -> VmResult<Value> {
         if self.native_depth >= self.limits.max_native_depth || self.native_stack_exhausted() {

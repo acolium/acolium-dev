@@ -506,6 +506,7 @@ fn run(vm: &mut Vm, generator: ObjRef, mut kind: Resume, mut value: Value) -> Vm
     // of native frames. Only an awaited return crosses the asynchronous
     // resume boundary; ordinary yields can be served iteratively.
     loop {
+        vm.check_native_reentry()?;
         set_state(vm, generator, RUNNING)?;
         let record = vm.generator_record(generator)?;
         vm.restore_frame(generator, record)?;

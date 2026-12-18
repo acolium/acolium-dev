@@ -105,6 +105,7 @@ impl Vm {
             _ => Value::UNDEFINED,
         };
         let thrown = matches!(resume, Resume::Throw).then_some(value);
+        self.check_native_reentry()?;
         let record = self.generator_record(generator)?;
         self.set_generator_state(generator, RUNNING)?;
         self.restore_frame(generator, record)?;
@@ -312,6 +313,7 @@ impl Vm {
         value: Value,
         inhibit: u32,
     ) -> VmResult<()> {
+        self.check_native_reentry()?;
         self.set_generator_state(coroutine, RUNNING)?;
         let record = self.generator_record(coroutine)?;
         self.restore_frame(coroutine, record)?;
