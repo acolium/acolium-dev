@@ -2476,6 +2476,10 @@ impl<'a> Parser<'a> {
                 self.module_await = true;
             }
             let operand = self.unary()?;
+            // An await expression is a unary expression, so it cannot be the base of `**`.
+            if self.at_punct(P::StarStar) {
+                return Err(self.syntax("unary operand of '**' must be parenthesized"));
+            }
             return Ok(Expr::Await(Box::new(operand)));
         }
         let op = match self.current().tok {
