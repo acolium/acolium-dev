@@ -2293,9 +2293,10 @@ impl<'a> Parser<'a> {
                 self.check_strict_binding(name, *pos)?;
                 Ok(Pattern::Name(Rc::clone(name), *pos))
             }
-            Expr::Member(..) | Expr::Index(..) | Expr::PrivateMember(..) => {
-                Ok(Pattern::Target(Box::new(take_expr(target))))
-            }
+            Expr::Member(..)
+            | Expr::Index(..)
+            | Expr::PrivateMember(..)
+            | Expr::SuperMember(..) => Ok(Pattern::Target(Box::new(take_expr(target)))),
             Expr::Assign {
                 op: None,
                 target: inner,

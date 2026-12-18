@@ -2158,7 +2158,19 @@ impl Compiler<'_> {
         let mark = self.f().next_reg;
         let obj = self.temp(pos)?;
         let key = self.temp(pos)?;
+        // A super reference keeps `this` in `obj` and the home object in `home`.
+        let mut home = None;
         match target {
+            Expr::SuperMember(key_expr, _) => {
+                self.load_name(THIS, pos)?;
+                self.emit(Instr::Star(obj));
+                let home_reg = self.temp(pos)?;
+                self.load_name(HOME, pos)?;
+                self.emit(Instr::Star(home_reg));
+                home = Some(home_reg);
+                self.expr(key_expr)?;
+                self.emit(Instr::Star(key));
+            }
             Expr::PrivateMember(object, name) => {
                 self.expr(object)?;
                 self.emit(Instr::Star(obj));
@@ -2182,6 +2194,14 @@ impl Compiler<'_> {
             self.pattern_default(element, value, pos)?;
         }
         match target {
+            Expr::SuperMember(..) => {
+                let home = home.ok_or_else(|| syntax("invalid assignment target", pos))?;
+                self.emit(Instr::SetSuper {
+                    home,
+                    key,
+                    this: obj,
+                });
+            }
             Expr::PrivateMember(..) => {
                 self.emit(Instr::SetPrivate { obj, key });
             }
@@ -2237,9 +2257,33 @@ impl Compiler<'_> {
                 self.emit(Instr::Ldar(value));
                 self.emit(Instr::SetKeyed { obj, key: key_reg });
             }
+            Expr::SuperMember(key, _) => self.store_super_from(value, key, pos)?,
             _ => return Err(syntax("invalid assignment target", pos)),
         }
         self.release(value);
+        Ok(())
+    }
+
+    /// Stores register `value` into `super[key]`: `this`, the home object and the key are read
+    /// in that order, then the value is set with `this` as the receiver.
+    fn store_super_from(&mut self, value: Reg, key: &Expr, pos: Pos) -> CResult<()> {
+        let mark = self.f().next_reg;
+        let this = self.temp(pos)?;
+        self.load_name(THIS, pos)?;
+        self.emit(Instr::Star(this));
+        let home = self.temp(pos)?;
+        self.load_name(HOME, pos)?;
+        self.emit(Instr::Star(home));
+        let key_reg = self.temp(pos)?;
+        self.expr(key)?;
+        self.emit(Instr::Star(key_reg));
+        self.emit(Instr::Ldar(value));
+        self.emit(Instr::SetSuper {
+            home,
+            key: key_reg,
+            this,
+        });
+        self.release(mark);
         Ok(())
     }
 
@@ -2962,6 +3006,13 @@ impl Compiler<'_> {
                     obj,
                     key: index_reg,
                 });
+                self.release(mark);
+            }
+            ForInTarget::Target(Expr::SuperMember(key_expr, pos)) => {
+                let mark = self.f().next_reg;
+                let key = self.temp(*pos)?;
+                self.emit(Instr::Star(key));
+                self.store_super_from(key, key_expr, *pos)?;
                 self.release(mark);
             }
             ForInTarget::Target(_) => return Err(syntax("invalid assignment target", ORIGIN)),
@@ -4782,6 +4833,33 @@ impl Compiler<'_> {
                 let keep = self.emit(keep_when(op));
                 self.expr(value)?;
                 self.emit(Instr::SetPrivate { obj, key });
+                let end = self.pc();
+                self.patch(keep, end);
+                self.release(mark);
+            }
+            Expr::SuperMember(key, pos) => {
+                let mark = self.f().next_reg;
+                let this = self.temp(*pos)?;
+                self.load_name(THIS, *pos)?;
+                self.emit(Instr::Star(this));
+                let home = self.temp(*pos)?;
+                self.load_name(HOME, *pos)?;
+                self.emit(Instr::Star(home));
+                let key_reg = self.temp(*pos)?;
+                self.expr(key)?;
+                self.emit(Instr::Star(key_reg));
+                self.emit(Instr::GetSuper {
+                    home,
+                    key: key_reg,
+                    this,
+                });
+                let keep = self.emit(keep_when(op));
+                self.expr(value)?;
+                self.emit(Instr::SetSuper {
+                    home,
+                    key: key_reg,
+                    this,
+                });
                 let end = self.pc();
                 self.patch(keep, end);
                 self.release(mark);
