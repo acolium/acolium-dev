@@ -1543,7 +1543,8 @@ impl Compiler<'_> {
                 self.emit(Instr::LdaUndefined);
                 self.emit(Instr::StrictEq(argument));
                 let skip = self.emit(Instr::JumpIfFalse(0));
-                self.expr(default)?;
+                // An anonymous function default is named after its parameter.
+                self.named_expr(default, name)?;
                 self.store_name(name, *pos, true)?;
                 let done = self.emit(Instr::Jump(0));
                 let use_argument = self.pc();
