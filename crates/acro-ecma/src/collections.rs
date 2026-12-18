@@ -828,11 +828,17 @@ pub(crate) fn set_operation(
             new_set(vm, &all)
         }
         SetOperation::Intersection => {
-            let own = elements(vm, store)?;
             let mut kept = Vec::new();
             if own_size <= record.size {
-                for key in own {
-                    if record_has(vm, &record, key)? {
+                // The receiver's entries are visited live, as SetData list iteration is: `has`
+                // may delete and re-add one, which visits it again, and new_set keeps it once.
+                let mut index = 0u32;
+                while index < number(vm, store, COUNT)? as u32 {
+                    // `has` may grow the store into a new entries array.
+                    let entries = array_at(vm, store, ENTRIES)?;
+                    let key = slot(vm, entries, 3 * index)?;
+                    index += 1;
+                    if !key.is_hole() && record_has(vm, &record, key)? {
                         kept.push(key);
                     }
                 }
