@@ -2171,19 +2171,31 @@ impl Vm {
 
     /// The `delete` operator on a property reference. Primitives have no own properties here.
     pub fn delete_property(&mut self, target: Value, key: Value) -> VmResult<bool> {
-        if let Some(object) = target.as_object() {
-            if crate::typed_array::view(self, object)?.is_some() {
-                let key = self.property_key(key, true)?;
-                if let Some(deleted) = crate::typed_array::delete_key(self, object, key)? {
-                    return Ok(deleted);
-                }
-            }
-        }
         let Some(object) = target.as_object() else {
-            return Ok(true);
+            // ToObject(primitive).[[Delete]]: only a String wrapper has own properties, its
+            // non-configurable characters and length. The key is still converted once.
+            let key = self.property_key(key, false)?;
+            let Some(string) = target.as_string() else {
+                return Ok(true);
+            };
+            return Ok(match key {
+                Key::Index(index) => self.heap.flat(string)?.unit(index as usize).is_none(),
+                Key::Atom(atom) => atom != names::LENGTH,
+                Key::Absent => true,
+            });
         };
-        let intern = self.is_proxy(object);
-        let key = self.property_key(key, intern)?;
+        let key = if crate::typed_array::view(self, object)?.is_some() {
+            // Convert the key once: the ordinary path below reuses it when the key is not a
+            // canonical numeric string.
+            let key = self.property_key(key, true)?;
+            if let Some(deleted) = crate::typed_array::delete_key(self, object, key)? {
+                return Ok(deleted);
+            }
+            key
+        } else {
+            let intern = self.is_proxy(object);
+            self.property_key(key, intern)?
+        };
         if self.is_proxy(object) {
             return crate::proxy::delete(self, object, key);
         }
