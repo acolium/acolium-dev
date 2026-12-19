@@ -16,6 +16,7 @@ mod calendar;
 mod duration;
 mod instant;
 mod iso;
+mod now;
 mod parse;
 mod plain_date;
 mod plain_date_time;
@@ -275,6 +276,12 @@ ops! {
     InstantToZonedDateTimeIso,
     PlainDateToZonedDateTime,
     PlainDateTimeToZonedDateTime,
+    NowInstant,
+    NowTimeZoneId,
+    NowZonedDateTimeIso,
+    NowPlainDateTimeIso,
+    NowPlainDateIso,
+    NowPlainTimeIso,
 }
 
 const _: () = assert!(OPS.len() < 0x1000);
@@ -688,6 +695,16 @@ pub(crate) const CLASSES: [ClassSpec; CLASS_COUNT] = [
     },
 ];
 
+/// The functions of the Temporal.Now namespace object.
+pub(crate) const NOW_FUNCTIONS: [(&str, Op); 6] = [
+    ("instant", Op::NowInstant),
+    ("timeZoneId", Op::NowTimeZoneId),
+    ("zonedDateTimeISO", Op::NowZonedDateTimeIso),
+    ("plainDateTimeISO", Op::NowPlainDateTimeIso),
+    ("plainDateISO", Op::NowPlainDateIso),
+    ("plainTimeISO", Op::NowPlainTimeIso),
+];
+
 /// Whether the Temporal function with native id `id` has [[Construct]].
 pub(crate) fn is_constructible_id(id: u16) -> bool {
     op_of(id).is_some_and(|op| CLASSES.iter().any(|class| class.constructor == op))
@@ -727,8 +744,10 @@ pub(crate) fn dispatch(
         plain_month_day::dispatch(vm, op, this, args, construct)
     } else if op < Op::ZonedDateTimeCtor {
         instant::dispatch(vm, op, this, args, construct)
-    } else {
+    } else if op < Op::NowInstant {
         zoned_date_time::dispatch(vm, op, this, args, construct)
+    } else {
+        now::dispatch(vm, op, args)
     }
 }
 

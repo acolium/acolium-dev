@@ -46,3 +46,24 @@ fn zoned_date_time() {
          RangeError RangeError TypeError RangeError TypeError",
     );
 }
+
+#[test]
+fn now() {
+    // The clock's value is not deterministic, so check the shapes and how the results relate.
+    assert_string(
+        r#"var before = Temporal.Now.instant();
+        var zoned = Temporal.Now.zonedDateTimeISO('+01:00');
+        var after = Temporal.Now.instant();
+        var errors = [];
+        try { Temporal.Now.plainDateISO('Mars/Olympus_Mons'); } catch (e) { errors.push(e.name); }
+        [Object.prototype.toString.call(Temporal.Now), Temporal.Now.timeZoneId(),
+         zoned.timeZoneId, zoned.offset, zoned.calendarId,
+         Temporal.Instant.compare(before, zoned.toInstant()) <= 0,
+         Temporal.Instant.compare(zoned.toInstant(), after) <= 0,
+         Temporal.Now.plainDateTimeISO() instanceof Temporal.PlainDateTime,
+         Temporal.Now.plainDateISO('UTC') instanceof Temporal.PlainDate,
+         Temporal.Now.plainTimeISO(zoned) instanceof Temporal.PlainTime,
+         errors.join()].join()"#,
+        "[object Temporal.Now],UTC,+01:00,+01:00,iso8601,true,true,true,true,true,RangeError",
+    );
+}

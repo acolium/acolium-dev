@@ -2193,6 +2193,15 @@ fn temporal_namespace(
         b.heap
             .add_property_with(proto, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
     }
+    let now = b.object(object_proto)?;
+    for (name, op) in crate::temporal::NOW_FUNCTIONS {
+        let function = b.temporal_function(op, name)?;
+        b.define(now, name, Value::object(function))?;
+    }
+    let tag = b.string("Temporal.Now")?;
+    b.heap
+        .add_property_with(now, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
+    b.define(namespace, "Now", Value::object(now))?;
     Ok((namespace, protos))
 }
 
