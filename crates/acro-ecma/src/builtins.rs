@@ -9870,6 +9870,22 @@ fn dispatch_native(
 }
 
 /// Bounded host-facing summary of a thrown value.
+/// The `name` of the `constructor` of a thrown object, or empty.
+pub(crate) fn thrown_constructor_name(vm: &mut Vm, value: Value) -> String {
+    if value.as_object().is_none() {
+        return String::new();
+    }
+    let constructor = match vm.get_named_uncached(value, names::CONSTRUCTOR) {
+        Ok(constructor) if constructor.as_object().is_some() => constructor,
+        _ => return String::new(),
+    };
+    vm.get_named_uncached(constructor, names::NAME)
+        .ok()
+        .and_then(|name| name.as_string())
+        .and_then(|name| vm.heap.flat(name).ok().map(JsStr::to_rust_string))
+        .unwrap_or_default()
+}
+
 pub fn describe_thrown(vm: &mut Vm, value: Value) -> (String, String) {
     const MAX: usize = 1024;
     let truncate = |mut text: String| {

@@ -2,7 +2,7 @@
 //! top-level await and `import()` (ECMA-262 16.2).
 use std::collections::HashMap;
 
-use acro_ecma::{Completion, Limits, ModuleSource, Runtime};
+use acro_ecma::{Completion, Limits, ModulePhase, ModuleSource, ModuleState, Runtime};
 
 /// A runtime whose loader serves `files` by specifier, and a script global `log` array.
 fn runtime_with(files: &[(&str, &str)]) -> Runtime {
@@ -510,4 +510,52 @@ fn a_failed_transitive_load_can_be_retried() {
         runtime.eval("out.join() + ';' + runs").expect("evaluates"),
         Completion::String("TypeError,42,42;1".into())
     );
+}
+
+#[test]
+fn phased_module_evaluation_reports_the_failing_step_and_pending_state() {
+    let mut runtime = runtime_with(&[
+        ("missing-export", "export const a = 1;"),
+        ("throws", "throw new RangeError('boom');"),
+    ]);
+    let phase = |result: Result<ModuleState, (ModulePhase, acro_ecma::EvalError)>| {
+        result.map_err(|(phase, _)| phase)
+    };
+    assert_eq!(
+        phase(runtime.eval_module_phased("export const = 1;", "parse")),
+        Err(ModulePhase::Parse)
+    );
+    assert_eq!(
+        phase(runtime.eval_module_phased("import { b } from 'missing-export';", "link")),
+        Err(ModulePhase::Link)
+    );
+    assert_eq!(
+        phase(runtime.eval_module_phased("import 'nowhere';", "load")),
+        Err(ModulePhase::Link)
+    );
+    assert_eq!(
+        phase(runtime.eval_module_phased("import 'throws';", "evaluate")),
+        Err(ModulePhase::Evaluate)
+    );
+    assert_eq!(runtime.last_thrown_constructor(), "RangeError");
+    assert_eq!(
+        phase(runtime.eval_module_phased("await new Promise(() => {});", "pending")),
+        Ok(ModuleState::Pending)
+    );
+    assert_eq!(
+        phase(runtime.eval_module_phased("await 1;", "fulfilled")),
+        Ok(ModuleState::Fulfilled)
+    );
+}
+
+#[test]
+fn the_thrown_constructor_is_reported_apart_from_the_error_name() {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+    let error = runtime
+        .eval("var e = new Error('x'); e.name = 'TypeError'; throw e;")
+        .expect_err("throws");
+    assert!(matches!(error, acro_ecma::EvalError::Thrown { ref name, .. } if name == "TypeError"));
+    assert_eq!(runtime.last_thrown_constructor(), "Error");
+    runtime.eval("throw 1").expect_err("throws");
+    assert_eq!(runtime.last_thrown_constructor(), "");
 }

@@ -140,6 +140,28 @@ impl TerminateHandle {
 pub struct Runtime {
     vm: Vm,
     limits: Limits,
+    /// The `name` of the constructor of the value the last `EvalError::Thrown` reported.
+    last_thrown_constructor: String,
+}
+
+/// The step of [`Runtime::eval_module_phased`] at which an error arose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModulePhase {
+    /// The module's own source did not parse.
+    Parse,
+    /// Loading or linking its graph failed: a request did not resolve or load, a requested
+    /// module did not parse, or an import did not resolve.
+    Link,
+    /// Evaluating the graph threw or rejected.
+    Evaluate,
+}
+
+/// How a module's evaluation stands once the jobs it queued have run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModuleState {
+    Fulfilled,
+    /// A top-level await is still waiting.
+    Pending,
 }
 
 /// Breakdown of a separately instrumented runtime initialization.
@@ -234,7 +256,11 @@ impl Runtime {
                 source_bytes: limits.source_bytes,
             },
         );
-        Ok(Self { vm, limits })
+        Ok(Self {
+            vm,
+            limits,
+            last_thrown_constructor: String::new(),
+        })
     }
 
     /// Constructs the same runtime with opt-in clocks around heap creation,
@@ -263,7 +289,11 @@ impl Runtime {
         );
         let vm_elapsed = start.elapsed();
         Ok((
-            Self { vm, limits },
+            Self {
+                vm,
+                limits,
+                last_thrown_constructor: String::new(),
+            },
             RuntimeInitProfile {
                 heap: heap_elapsed,
                 realm: realm_elapsed,
@@ -602,51 +632,98 @@ impl Runtime {
     /// graph, then runs queued jobs. A module whose evaluation is rejected, or still pending
     /// once the jobs have run, reports its error; a pending one completes with undefined.
     pub fn eval_module(&mut self, source: &str, key: &str) -> Result<Completion, EvalError> {
-        self.vm.reset_budget();
-        self.preflight()?;
-        if source.len() > self.limits.source_bytes {
-            return Err(EvalError::SourceTooLarge);
+        match self.eval_module_phased(source, key) {
+            Ok(_) => Ok(Completion::Undefined),
+            Err((_, error)) => Err(error),
         }
-        let module = parser::Parser::new(source).parse_module()?;
+    }
+
+    /// [`Runtime::eval_module`], reporting whether the evaluation is still pending once its
+    /// jobs have run, and at which step an error arose.
+    pub fn eval_module_phased(
+        &mut self,
+        source: &str,
+        key: &str,
+    ) -> Result<ModuleState, (ModulePhase, EvalError)> {
+        let parse = |error| (ModulePhase::Parse, error);
+        self.vm.reset_budget();
+        self.preflight().map_err(parse)?;
+        if source.len() > self.limits.source_bytes {
+            return Err(parse(EvalError::SourceTooLarge));
+        }
+        let module = parser::Parser::new(source)
+            .parse_module()
+            .map_err(|error| parse(error.into()))?;
         let key: std::rc::Rc<str> = std::rc::Rc::from(key);
         let vm = &mut self.vm;
-        let started = vm
+        let linked = vm
             .create_module_from(std::rc::Rc::clone(&key), module, source)
+            .map_err(|error| (ModulePhase::Parse, error))
             .and_then(|index| {
                 vm.register_root_module(key, index);
-                vm.load_requested_modules(index)?;
-                vm.link_module(index)?;
-                vm.evaluate_module(index)
+                vm.load_requested_modules(index)
+                    .and_then(|()| vm.link_module(index))
+                    .map(|()| index)
+                    .map_err(|error| (ModulePhase::Link, error))
             });
+        let started = linked.and_then(|index| {
+            vm.evaluate_module(index)
+                .map_err(|error| (ModulePhase::Evaluate, error))
+        });
         let promise = match started {
             Ok(promise) => promise,
-            Err(error) => return Err(self.execution_error(error)),
+            Err((phase, error)) => return Err((phase, self.execution_error(error))),
         };
+        let evaluate = |error| (ModulePhase::Evaluate, error);
         self.vm.pending_completion = promise;
         let jobs = self.vm.run_jobs();
         let promise = std::mem::replace(&mut self.vm.pending_completion, Value::UNDEFINED);
         if !self.vm.job_drain_active {
             self.vm.clear_kept_objects();
         }
-        jobs.map_err(|error| self.execution_error(error))?;
+        if let Err(error) = jobs {
+            return Err(evaluate(self.execution_error(error)));
+        }
         let Some(object) = promise.as_object() else {
-            return Ok(Completion::Undefined);
+            return Ok(ModuleState::Fulfilled);
         };
-        let rejected = matches!(
-            self.vm.heap.object(object).map(|record| record.kind),
-            Ok(Kind::Promise {
-                state: promise::REJECTED
-            })
-        );
-        if rejected {
-            let reason = self
+        let state = match self.vm.heap.object(object).map(|record| record.kind) {
+            Ok(Kind::Promise { state }) => state,
+            _ => promise::FULFILLED,
+        };
+        if state == promise::REJECTED {
+            let reason = match self
                 .vm
                 .get_named_uncached(promise, heap::names::PROMISE_RESULT)
-                .map_err(|error| self.execution_error(error))?;
-            let (name, message) = builtins::describe_thrown(&mut self.vm, reason);
-            return Err(EvalError::Thrown { name, message });
+            {
+                Ok(reason) => reason,
+                Err(error) => return Err(evaluate(self.execution_error(error))),
+            };
+            return Err(evaluate(self.thrown_error(reason)));
         }
-        Ok(Completion::Undefined)
+        Ok(if state == promise::PENDING {
+            ModuleState::Pending
+        } else {
+            ModuleState::Fulfilled
+        })
+    }
+
+    /// The `name` of the constructor of the value that the last [`EvalError::Thrown`] reported,
+    /// read from its `constructor` property; empty for a primitive or a nameless constructor.
+    /// Unlike the error's own `name`, this tells an `Error` renamed to "TypeError" from a
+    /// TypeError.
+    #[must_use]
+    pub fn last_thrown_constructor(&self) -> &str {
+        &self.last_thrown_constructor
+    }
+
+    /// The error that reports a thrown `value`, recording its constructor's name.
+    fn thrown_error(&mut self, value: Value) -> EvalError {
+        self.vm.native_roots.push(value);
+        let (name, message) = builtins::describe_thrown(&mut self.vm, value);
+        let value = self.vm.native_roots.pop().unwrap_or(value);
+        self.last_thrown_constructor = builtins::thrown_constructor_name(&mut self.vm, value);
+        EvalError::Thrown { name, message }
     }
 
     /// Parses, compiles and runs a script, returning its completion value.
@@ -785,8 +862,7 @@ impl Runtime {
             Err(Exn::Thrown) => {
                 let thrown = self.vm.exception;
                 self.vm.exception = Value::UNDEFINED;
-                let (name, message) = builtins::describe_thrown(&mut self.vm, thrown);
-                Err(EvalError::Thrown { name, message })
+                Err(self.thrown_error(thrown))
             }
             Err(Exn::OutOfMemory) => Err(EvalError::OutOfMemory),
             Err(Exn::Interrupted(reason)) => Err(EvalError::Interrupted(reason)),
@@ -813,8 +889,7 @@ impl Runtime {
         match error {
             Exn::Thrown => {
                 let thrown = std::mem::replace(&mut self.vm.exception, Value::UNDEFINED);
-                let (name, message) = builtins::describe_thrown(&mut self.vm, thrown);
-                EvalError::Thrown { name, message }
+                self.thrown_error(thrown)
             }
             Exn::OutOfMemory => EvalError::OutOfMemory,
             Exn::Interrupted(reason) => EvalError::Interrupted(reason),
