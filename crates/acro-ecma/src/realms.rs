@@ -90,6 +90,12 @@ impl Vm {
             .map_or(self.realm.global, |record| record.global)
     }
 
+    /// %Function.prototype% of realm `realm`.
+    pub(crate) fn realm_function_proto(&self, realm: u16) -> ObjRef {
+        self.realm_record(realm)
+            .map_or(self.realm.function_proto, |record| record.function_proto)
+    }
+
     /// %ThrowTypeError% of realm `realm`.
     pub(crate) fn realm_throw_type_error(&self, realm: u16) -> ObjRef {
         self.realm_record(realm)
@@ -133,7 +139,7 @@ impl Vm {
                         .get(code as usize)
                         .map_or(self.realm_id, |code| code.realm));
                 }
-                Kind::Native(_, realm) => return Ok(realm),
+                Kind::Native(_, realm) | Kind::Wrapped { realm, .. } => return Ok(realm),
                 Kind::Bound { data } => {
                     current = self.array_entry(ObjRef(data), 0)?.as_object();
                 }

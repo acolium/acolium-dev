@@ -128,7 +128,12 @@ impl Vm {
                 return false;
             };
             match self.heap.object(object).map(|record| record.kind) {
-                Ok(Kind::Closure { .. } | Kind::Native(..) | Kind::Bound { .. }) => return true,
+                Ok(
+                    Kind::Closure { .. }
+                    | Kind::Native(..)
+                    | Kind::Bound { .. }
+                    | Kind::Wrapped { .. },
+                ) => return true,
                 Ok(Kind::Proxy { target, .. }) => {
                     // Proxy chains can be arbitrarily deep; classification must not
                     // recurse on the native stack merely to follow their targets.

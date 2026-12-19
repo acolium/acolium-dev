@@ -424,6 +424,16 @@ pub enum Kind {
     Bound {
         data: u32,
     },
+    /// A wrapped function exotic object (ShadowRealm): calls cross from realm `realm` to the
+    /// callable `target` of another realm, wrapping arguments and the result.
+    Wrapped {
+        target: u32,
+        realm: u16,
+    },
+    /// A ShadowRealm object, whose evaluation realm is `realm`.
+    ShadowRealm {
+        realm: u16,
+    },
     /// An arguments object: elements hold the argument values, and its `length` and `callee` are
     /// ordinary properties. In sloppy code an index that names a parameter is mapped to it: `env`
     /// is the function's environment and `map` is an internal array holding each mapped index's
@@ -2486,6 +2496,14 @@ impl Heap {
                         mark(value, &mut stack, &mut object_live, &mut string_live);
                     }
                 }
+                Kind::Wrapped { target, .. } => {
+                    mark(
+                        Value::object(ObjRef(target)),
+                        &mut stack,
+                        &mut object_live,
+                        &mut string_live,
+                    );
+                }
                 Kind::Bound { data } => {
                     mark(
                         Value::object(ObjRef(data)),
@@ -2717,6 +2735,10 @@ impl Heap {
                 },
                 Kind::Bound { data } => Kind::Bound {
                     data: forward_object(data),
+                },
+                Kind::Wrapped { target, realm } => Kind::Wrapped {
+                    target: forward_object(target),
+                    realm,
                 },
                 Kind::Arguments { env, map } => Kind::Arguments {
                     env: forward_object(env),

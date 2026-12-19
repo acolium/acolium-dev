@@ -40,6 +40,7 @@ mod proxy;
 mod realms;
 mod regexp;
 mod regexp_builtins;
+mod shadow_realm;
 mod shared_memory;
 mod string;
 mod typed_array;
@@ -859,9 +860,10 @@ impl Runtime {
         if let Some(object) = value.as_object() {
             let kind = self.vm.heap.object(object).map_err(Self::map_fault)?.kind;
             return Ok(match kind {
-                Kind::Closure { .. } | Kind::Native(..) | Kind::Bound { .. } => {
-                    Completion::Function
-                }
+                Kind::Closure { .. }
+                | Kind::Native(..)
+                | Kind::Bound { .. }
+                | Kind::Wrapped { .. } => Completion::Function,
                 _ => Completion::Object,
             });
         }

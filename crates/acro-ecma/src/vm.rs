@@ -233,6 +233,8 @@ pub struct Realm {
     pub abstract_module_source_proto: ObjRef,
     /// %AbstractModuleSource%, which no global names.
     pub abstract_module_source_ctor: ObjRef,
+    /// %ShadowRealm.prototype%.
+    pub shadow_realm_proto: ObjRef,
     pub typed_array_proto: ObjRef,
     /// The prototypes of the twelve typed array constructors, in `Element::ALL` order.
     pub typed_protos: [ObjRef; 12],
@@ -300,6 +302,7 @@ impl Realm {
             &mut self.shared_array_buffer_ctor,
             &mut self.abstract_module_source_proto,
             &mut self.abstract_module_source_ctor,
+            &mut self.shadow_realm_proto,
             &mut self.script_scope,
             &mut self.typed_array_proto,
             &mut self.weak_ref_proto,
@@ -2191,6 +2194,14 @@ impl Vm {
             }
             Kind::Bound { data } => self.call_bound_chain(data, args),
             Kind::Proxy { .. } => crate::proxy::call(self, object, this, args),
+            Kind::Wrapped { .. } => {
+                self.native_depth += 1;
+                self.gc_inhibit += 1;
+                let result = self.call_wrapped(object, this, args);
+                self.gc_inhibit -= 1;
+                self.native_depth -= 1;
+                result
+            }
             _ => Err(self.throw_error(ErrorKind::Type, "value is not a function")),
         }
     }
@@ -4492,6 +4503,29 @@ impl Vm {
         Ok((window, argc))
     }
 
+    /// A bytecode call of a wrapped function (ShadowRealm), which never has [[Construct]].
+    #[cold]
+    #[inline(never)]
+    fn invoke_wrapped(
+        &mut self,
+        object: ObjRef,
+        window: usize,
+        argc: usize,
+    ) -> VmResult<Option<Value>> {
+        let this = self.stack.get(window).copied().unwrap_or(Value::UNDEFINED);
+        let mut args = Vec::new();
+        args.try_reserve(argc).map_err(|_| Exn::OutOfMemory)?;
+        args.extend_from_slice(
+            self.stack
+                .get(window + 1..window + 1 + argc)
+                .ok_or(Exn::Internal("argument window out of range"))?,
+        );
+        self.gc_inhibit += 1;
+        let result = self.call_wrapped(object, this, &args);
+        self.gc_inhibit -= 1;
+        result.map(Some)
+    }
+
     fn invoke(
         &mut self,
         function: Value,
@@ -4621,6 +4655,7 @@ impl Vm {
                 self.gc_inhibit -= 1;
                 result.map(Some)
             }
+            Kind::Wrapped { .. } if !construct => self.invoke_wrapped(object, window, argc),
             _ => Err(self.throw_error(
                 ErrorKind::Type,
                 if construct {

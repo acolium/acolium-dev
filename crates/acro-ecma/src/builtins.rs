@@ -444,6 +444,10 @@ pub(crate) enum Native {
     ArrayBufferTransferToFixedLength,
     AggregateErrorCtor,
     WeakRefCtor,
+    ShadowRealmCtor,
+    ShadowRealmEvaluate,
+    ShadowRealmImportValue,
+    ShadowRealmImportFulfilled,
     WeakRefDeref,
     FinalizationRegistryCtor,
     FinalizationRegistryRegister,
@@ -634,7 +638,7 @@ pub(crate) enum Native {
     RegExpLegacyParen9,
 }
 
-const ALL: [Native; 617] = [
+const ALL: [Native; 621] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1064,6 +1068,10 @@ const ALL: [Native; 617] = [
     Native::ArrayBufferTransferToFixedLength,
     Native::AggregateErrorCtor,
     Native::WeakRefCtor,
+    Native::ShadowRealmCtor,
+    Native::ShadowRealmEvaluate,
+    Native::ShadowRealmImportValue,
+    Native::ShadowRealmImportFulfilled,
     Native::WeakRefDeref,
     Native::FinalizationRegistryCtor,
     Native::FinalizationRegistryRegister,
@@ -1533,7 +1541,11 @@ pub(crate) fn native_length(native: Native) -> u8 {
         Native::WeakRefCtor
         | Native::FinalizationRegistryCtor
         | Native::FinalizationRegistryUnregister
+        | Native::ShadowRealmEvaluate
+        | Native::ShadowRealmImportFulfilled
         | Native::SymbolToPrimitive => 1,
+        Native::ShadowRealmCtor => 0,
+        Native::ShadowRealmImportValue => 2,
         Native::MapSet | Native::WeakMapSet => 2,
         Native::DateCtor | Native::DateUtc => 7,
         Native::Noop
@@ -3149,6 +3161,26 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     let tag = b.string("WeakRef")?;
     b.heap
         .add_property_with(weak_ref_proto, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
+    let shadow_realm_proto = b.object(object_proto)?;
+    b.constructor(
+        global,
+        "ShadowRealm",
+        Native::ShadowRealmCtor,
+        shadow_realm_proto,
+    )?;
+    b.method(shadow_realm_proto, "evaluate", Native::ShadowRealmEvaluate)?;
+    b.method(
+        shadow_realm_proto,
+        "importValue",
+        Native::ShadowRealmImportValue,
+    )?;
+    let tag = b.string("ShadowRealm")?;
+    b.heap.add_property_with(
+        shadow_realm_proto,
+        names::TO_STRING_TAG,
+        tag,
+        ATTR_CONFIGURABLE,
+    )?;
     let finalization_registry_proto = b.object(object_proto)?;
     b.constructor(
         global,
@@ -3811,6 +3843,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         disposable_stack_proto,
         async_disposable_stack_proto,
         weak_ref_proto,
+        shadow_realm_proto,
         finalization_registry_proto,
         shared_array_buffer_proto,
         data_view_proto,
@@ -6473,7 +6506,7 @@ fn length_is_read_only(vm: &mut Vm, target: Value) -> VmResult<bool> {
     // the default attributes.
     if matches!(
         record.kind,
-        Kind::Closure { .. } | Kind::Native(..) | Kind::Bound { .. }
+        Kind::Closure { .. } | Kind::Native(..) | Kind::Bound { .. } | Kind::Wrapped { .. }
     ) {
         return Ok(true);
     }
@@ -6543,7 +6576,7 @@ pub(crate) fn array_like_length(vm: &mut Vm, receiver: Value) -> VmResult<usize>
 /// object has one, as the `cause` option of the constructors requires.
 /// The `length` of a bound function: the target's own numeric length, less the bound arguments and
 /// at least zero. A target without an own numeric length gives zero.
-fn bound_length(vm: &mut Vm, target: Value, bound_count: usize) -> VmResult<Value> {
+pub(crate) fn bound_length(vm: &mut Vm, target: Value, bound_count: usize) -> VmResult<Value> {
     let Some(object) = target.as_object() else {
         return Ok(Value::number(0.0));
     };
@@ -6702,6 +6735,7 @@ fn is_constructible(native: Native) -> bool {
             | Native::DisposableStackCtor
             | Native::AsyncDisposableStackCtor
             | Native::WeakRefCtor
+            | Native::ShadowRealmCtor
             | Native::FinalizationRegistryCtor
             | Native::SharedArrayBufferCtor
             | Native::DataViewCtor
@@ -9178,6 +9212,12 @@ fn dispatch_native(
             crate::data_view::set(vm, this, args, crate::typed_array::Element::BigUint64)
         }
         Native::WeakRefCtor => crate::weak_refs::weak_ref_construct(vm, args, construct),
+        Native::ShadowRealmCtor => crate::shadow_realm::construct(vm, construct),
+        Native::ShadowRealmEvaluate => crate::shadow_realm::evaluate(vm, this, arg(args, 0)),
+        Native::ShadowRealmImportValue => {
+            crate::shadow_realm::import_value(vm, this, arg(args, 0), arg(args, 1))
+        }
+        Native::ShadowRealmImportFulfilled => crate::shadow_realm::import_fulfilled(vm, args),
         Native::WeakRefDeref => crate::weak_refs::weak_ref_deref(vm, this),
         Native::FinalizationRegistryCtor => {
             crate::weak_refs::registry_construct(vm, args, construct)
