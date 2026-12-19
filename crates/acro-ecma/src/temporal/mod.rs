@@ -9,7 +9,7 @@
 //!
 //! The `Temporal` global is not defined by default: a host opts in with
 //! `Runtime::define_temporal` while the proposal is incompletely implemented. Implemented so
-//! far: Duration, Instant and the Plain classes (Date, Time, DateTime, YearMonth, MonthDay),
+//! far: Duration, Instant, ZonedDateTime (UTC and offset zones) and the Plain classes (Date, Time, DateTime, YearMonth, MonthDay),
 //! with the iso8601 calendar only.
 
 mod calendar;
@@ -23,6 +23,7 @@ mod plain_month_day;
 mod plain_time;
 mod plain_year_month;
 mod relative;
+mod zoned_date_time;
 
 use crate::builtins::array_of_values;
 use crate::heap::{ATTR_DEFAULT, Kind};
@@ -220,6 +221,60 @@ ops! {
     InstantToLocaleString,
     InstantValueOf,
     DateToTemporalInstant,
+    ZonedDateTimeCtor,
+    ZonedDateTimeFrom,
+    ZonedDateTimeCompare,
+    ZonedDateTimeCalendarId,
+    ZonedDateTimeTimeZoneId,
+    ZonedDateTimeEra,
+    ZonedDateTimeEraYear,
+    ZonedDateTimeYear,
+    ZonedDateTimeMonth,
+    ZonedDateTimeMonthCode,
+    ZonedDateTimeDay,
+    ZonedDateTimeHour,
+    ZonedDateTimeMinute,
+    ZonedDateTimeSecond,
+    ZonedDateTimeMillisecond,
+    ZonedDateTimeMicrosecond,
+    ZonedDateTimeNanosecond,
+    ZonedDateTimeEpochMilliseconds,
+    ZonedDateTimeEpochNanoseconds,
+    ZonedDateTimeDayOfWeek,
+    ZonedDateTimeDayOfYear,
+    ZonedDateTimeWeekOfYear,
+    ZonedDateTimeYearOfWeek,
+    ZonedDateTimeHoursInDay,
+    ZonedDateTimeDaysInWeek,
+    ZonedDateTimeDaysInMonth,
+    ZonedDateTimeDaysInYear,
+    ZonedDateTimeMonthsInYear,
+    ZonedDateTimeInLeapYear,
+    ZonedDateTimeOffsetNanoseconds,
+    ZonedDateTimeOffset,
+    ZonedDateTimeWith,
+    ZonedDateTimeWithPlainTime,
+    ZonedDateTimeWithTimeZone,
+    ZonedDateTimeWithCalendar,
+    ZonedDateTimeAdd,
+    ZonedDateTimeSubtract,
+    ZonedDateTimeUntil,
+    ZonedDateTimeSince,
+    ZonedDateTimeRound,
+    ZonedDateTimeEquals,
+    ZonedDateTimeToString,
+    ZonedDateTimeToLocaleString,
+    ZonedDateTimeToJson,
+    ZonedDateTimeValueOf,
+    ZonedDateTimeStartOfDay,
+    ZonedDateTimeGetTimeZoneTransition,
+    ZonedDateTimeToInstant,
+    ZonedDateTimeToPlainDate,
+    ZonedDateTimeToPlainTime,
+    ZonedDateTimeToPlainDateTime,
+    InstantToZonedDateTimeIso,
+    PlainDateToZonedDateTime,
+    PlainDateTimeToZonedDateTime,
 }
 
 const _: () = assert!(OPS.len() < 0x1000);
@@ -233,13 +288,14 @@ pub(crate) const fn id(op: Op) -> u16 {
 pub(crate) fn length(op: Op) -> u8 {
     match op {
         Op::PlainDateCtor | Op::PlainDateTimeCtor => 3,
-        Op::PlainYearMonthCtor | Op::PlainMonthDayCtor => 2,
+        Op::PlainYearMonthCtor | Op::PlainMonthDayCtor | Op::ZonedDateTimeCtor => 2,
         Op::PlainYearMonthCompare => 2,
         Op::DurationCompare
         | Op::PlainDateCompare
         | Op::PlainTimeCompare
         | Op::PlainDateTimeCompare
-        | Op::InstantCompare => 2,
+        | Op::InstantCompare
+        | Op::ZonedDateTimeCompare => 2,
         Op::DurationFrom
         | Op::DurationWith
         | Op::DurationAdd
@@ -292,7 +348,21 @@ pub(crate) fn length(op: Op) -> u8 {
         | Op::InstantUntil
         | Op::InstantSince
         | Op::InstantRound
-        | Op::InstantEquals => 1,
+        | Op::InstantEquals
+        | Op::ZonedDateTimeFrom
+        | Op::ZonedDateTimeWith
+        | Op::ZonedDateTimeWithTimeZone
+        | Op::ZonedDateTimeWithCalendar
+        | Op::ZonedDateTimeAdd
+        | Op::ZonedDateTimeSubtract
+        | Op::ZonedDateTimeUntil
+        | Op::ZonedDateTimeSince
+        | Op::ZonedDateTimeRound
+        | Op::ZonedDateTimeEquals
+        | Op::ZonedDateTimeGetTimeZoneTransition
+        | Op::InstantToZonedDateTimeIso
+        | Op::PlainDateToZonedDateTime
+        | Op::PlainDateTimeToZonedDateTime => 1,
         _ => 0,
     }
 }
@@ -315,8 +385,9 @@ pub(crate) const PLAIN_DATE_TIME: u8 = 3;
 pub(crate) const PLAIN_YEAR_MONTH: u8 = 4;
 pub(crate) const PLAIN_MONTH_DAY: u8 = 5;
 pub(crate) const INSTANT: u8 = 6;
+pub(crate) const ZONED_DATE_TIME: u8 = 7;
 
-pub(crate) const CLASS_COUNT: usize = 7;
+pub(crate) const CLASS_COUNT: usize = 8;
 
 pub(crate) const CLASSES: [ClassSpec; CLASS_COUNT] = [
     ClassSpec {
@@ -385,6 +456,7 @@ pub(crate) const CLASSES: [ClassSpec; CLASS_COUNT] = [
             ("since", Op::PlainDateSince),
             ("equals", Op::PlainDateEquals),
             ("toPlainDateTime", Op::PlainDateToPlainDateTime),
+            ("toZonedDateTime", Op::PlainDateToZonedDateTime),
             ("toPlainYearMonth", Op::PlainDateToPlainYearMonth),
             ("toPlainMonthDay", Op::PlainDateToPlainMonthDay),
             ("toString", Op::PlainDateToString),
@@ -469,6 +541,7 @@ pub(crate) const CLASSES: [ClassSpec; CLASS_COUNT] = [
             ("valueOf", Op::PlainDateTimeValueOf),
             ("toPlainDate", Op::PlainDateTimeToPlainDate),
             ("toPlainTime", Op::PlainDateTimeToPlainTime),
+            ("toZonedDateTime", Op::PlainDateTimeToZonedDateTime),
         ],
     },
     ClassSpec {
@@ -547,6 +620,70 @@ pub(crate) const CLASSES: [ClassSpec; CLASS_COUNT] = [
             ("toLocaleString", Op::InstantToLocaleString),
             ("toJSON", Op::InstantToJson),
             ("valueOf", Op::InstantValueOf),
+            ("toZonedDateTimeISO", Op::InstantToZonedDateTimeIso),
+        ],
+    },
+    ClassSpec {
+        name: "ZonedDateTime",
+        constructor: Op::ZonedDateTimeCtor,
+        statics: &[
+            ("from", Op::ZonedDateTimeFrom),
+            ("compare", Op::ZonedDateTimeCompare),
+        ],
+        getters: &[
+            ("calendarId", Op::ZonedDateTimeCalendarId),
+            ("timeZoneId", Op::ZonedDateTimeTimeZoneId),
+            ("era", Op::ZonedDateTimeEra),
+            ("eraYear", Op::ZonedDateTimeEraYear),
+            ("year", Op::ZonedDateTimeYear),
+            ("month", Op::ZonedDateTimeMonth),
+            ("monthCode", Op::ZonedDateTimeMonthCode),
+            ("day", Op::ZonedDateTimeDay),
+            ("hour", Op::ZonedDateTimeHour),
+            ("minute", Op::ZonedDateTimeMinute),
+            ("second", Op::ZonedDateTimeSecond),
+            ("millisecond", Op::ZonedDateTimeMillisecond),
+            ("microsecond", Op::ZonedDateTimeMicrosecond),
+            ("nanosecond", Op::ZonedDateTimeNanosecond),
+            ("epochMilliseconds", Op::ZonedDateTimeEpochMilliseconds),
+            ("epochNanoseconds", Op::ZonedDateTimeEpochNanoseconds),
+            ("dayOfWeek", Op::ZonedDateTimeDayOfWeek),
+            ("dayOfYear", Op::ZonedDateTimeDayOfYear),
+            ("weekOfYear", Op::ZonedDateTimeWeekOfYear),
+            ("yearOfWeek", Op::ZonedDateTimeYearOfWeek),
+            ("hoursInDay", Op::ZonedDateTimeHoursInDay),
+            ("daysInWeek", Op::ZonedDateTimeDaysInWeek),
+            ("daysInMonth", Op::ZonedDateTimeDaysInMonth),
+            ("daysInYear", Op::ZonedDateTimeDaysInYear),
+            ("monthsInYear", Op::ZonedDateTimeMonthsInYear),
+            ("inLeapYear", Op::ZonedDateTimeInLeapYear),
+            ("offsetNanoseconds", Op::ZonedDateTimeOffsetNanoseconds),
+            ("offset", Op::ZonedDateTimeOffset),
+        ],
+        methods: &[
+            ("with", Op::ZonedDateTimeWith),
+            ("withPlainTime", Op::ZonedDateTimeWithPlainTime),
+            ("withTimeZone", Op::ZonedDateTimeWithTimeZone),
+            ("withCalendar", Op::ZonedDateTimeWithCalendar),
+            ("add", Op::ZonedDateTimeAdd),
+            ("subtract", Op::ZonedDateTimeSubtract),
+            ("until", Op::ZonedDateTimeUntil),
+            ("since", Op::ZonedDateTimeSince),
+            ("round", Op::ZonedDateTimeRound),
+            ("equals", Op::ZonedDateTimeEquals),
+            ("toString", Op::ZonedDateTimeToString),
+            ("toLocaleString", Op::ZonedDateTimeToLocaleString),
+            ("toJSON", Op::ZonedDateTimeToJson),
+            ("valueOf", Op::ZonedDateTimeValueOf),
+            ("startOfDay", Op::ZonedDateTimeStartOfDay),
+            (
+                "getTimeZoneTransition",
+                Op::ZonedDateTimeGetTimeZoneTransition,
+            ),
+            ("toInstant", Op::ZonedDateTimeToInstant),
+            ("toPlainDate", Op::ZonedDateTimeToPlainDate),
+            ("toPlainTime", Op::ZonedDateTimeToPlainTime),
+            ("toPlainDateTime", Op::ZonedDateTimeToPlainDateTime),
         ],
     },
 ];
@@ -588,8 +725,10 @@ pub(crate) fn dispatch(
         plain_year_month::dispatch(vm, op, this, args, construct)
     } else if op < Op::InstantCtor {
         plain_month_day::dispatch(vm, op, this, args, construct)
-    } else {
+    } else if op < Op::ZonedDateTimeCtor {
         instant::dispatch(vm, op, this, args, construct)
+    } else {
+        zoned_date_time::dispatch(vm, op, this, args, construct)
     }
 }
 
@@ -703,6 +842,11 @@ impl Unit {
             Unit::Microsecond => ("microsecond", "microseconds"),
             Unit::Nanosecond => ("nanosecond", "nanoseconds"),
         }
+    }
+
+    /// Whether the unit is a date unit (years to days) rather than a time unit.
+    pub(crate) fn is_date(self) -> bool {
+        self <= Unit::Day
     }
 
     /// IsCalendarUnit: years, months and weeks, whose length depends on a date.

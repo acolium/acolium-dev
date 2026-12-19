@@ -674,6 +674,7 @@ fn round(vm: &mut Vm, duration: Duration, round_to: Value) -> VmResult<Value> {
             increment as i64,
             smallest,
             mode,
+            None,
         )?;
         return create(vm, from_internal_record(internal, largest));
     }
@@ -727,7 +728,7 @@ fn total(vm: &mut Vm, duration: Duration, total_of: Value) -> VmResult<Value> {
     if let Some(relative_to) = relative_to {
         let (start, end) = relative_span(vm, &duration, relative_to)?;
         let (numerator, denominator) =
-            relative::difference_with_total(vm, start, end, relative_to.calendar, unit)?;
+            relative::difference_with_total(vm, start, end, relative_to.calendar, unit, None)?;
         return Ok(Value::number(rational_to_f64(numerator, denominator)));
     }
     if duration.largest_unit().is_calendar() || unit.is_calendar() {

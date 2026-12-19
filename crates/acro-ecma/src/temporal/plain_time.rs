@@ -119,6 +119,11 @@ pub(crate) fn to_time(vm: &mut Vm, item: Value, options: Value) -> VmResult<Time
             overflow_option(vm, options)?;
             return Ok(date_time.date_time.time);
         }
+        if let Some(zoned) = super::zoned_date_time::read(vm, item)? {
+            let options = options_object(vm, options)?;
+            overflow_option(vm, options)?;
+            return Ok(zoned.wall().time);
+        }
         let fields = time_record(vm, item)?;
         let options = options_object(vm, options)?;
         let reject = overflow_option(vm, options)?;

@@ -105,6 +105,14 @@ pub(crate) fn to_date_time(vm: &mut Vm, item: Value, options: Value) -> VmResult
                 calendar: date.calendar,
             });
         }
+        if let Some(zoned) = super::zoned_date_time::read(vm, item)? {
+            let options = options_object(vm, options)?;
+            overflow_option(vm, options)?;
+            return Ok(PlainDateTime {
+                date_time: zoned.wall(),
+                calendar: zoned.calendar,
+            });
+        }
         let calendar = calendar::calendar_with_iso_default(vm, item)?;
         let fields =
             calendar::prepare_fields(vm, item, FieldSet::DATE.with(FieldSet::TIME), false)?;
@@ -366,6 +374,7 @@ pub(super) fn dispatch(
                 increment,
                 smallest,
                 mode,
+                None,
             )?;
             let mut result = duration::from_internal_record(internal, largest);
             if since {

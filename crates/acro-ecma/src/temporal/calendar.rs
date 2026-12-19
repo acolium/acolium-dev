@@ -50,6 +50,9 @@ pub(crate) fn calendar_of(vm: &Vm, value: Value) -> VmResult<Option<Calendar>> {
     if let Some(date_time) = slots::<10>(vm, value, PLAIN_DATE_TIME)? {
         return Ok(Some(Calendar::from_slot(date_time[9])));
     }
+    if let Some(zoned) = super::zoned_date_time::read(vm, value)? {
+        return Ok(Some(zoned.calendar));
+    }
     for class in [PLAIN_YEAR_MONTH, PLAIN_MONTH_DAY] {
         if let Some(slots) = slots::<4>(vm, value, class)? {
             return Ok(Some(Calendar::from_slot(slots[3])));
@@ -192,6 +195,9 @@ fn to_offset_string(vm: &mut Vm, value: Value) -> VmResult<i64> {
 /// ToTemporalTimeZoneIdentifier for a value that is not a Temporal.ZonedDateTime: the
 /// identifier of a time zone string. Without time zone data only UTC and UTC offsets exist.
 pub(crate) fn to_time_zone_identifier(vm: &mut Vm, value: Value) -> VmResult<String> {
+    if let Some(zoned) = super::zoned_date_time::read(vm, value)? {
+        return Ok(zoned.zone.id());
+    }
     if value.as_string().is_none() {
         return Err(vm.throw_error(ErrorKind::Type, "a time zone must be a string"));
     }

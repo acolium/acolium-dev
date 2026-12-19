@@ -257,6 +257,7 @@ fn difference(
             increment,
             smallest,
             mode,
+            None,
         )?;
     }
     let mut duration = duration::from_internal_record(result, Unit::Day);

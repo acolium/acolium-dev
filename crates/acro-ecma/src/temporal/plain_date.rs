@@ -76,6 +76,14 @@ pub(crate) fn to_date(vm: &mut Vm, item: Value, options: Value) -> VmResult<Plai
                 calendar: date_time.calendar,
             });
         }
+        if let Some(zoned) = super::zoned_date_time::read(vm, item)? {
+            let options = options_object(vm, options)?;
+            overflow_option(vm, options)?;
+            return Ok(PlainDate {
+                date: zoned.wall().date,
+                calendar: zoned.calendar,
+            });
+        }
         let calendar = calendar::calendar_with_iso_default(vm, item)?;
         let fields = calendar::prepare_fields(vm, item, FieldSet::DATE, false)?;
         let options = options_object(vm, options)?;
@@ -228,6 +236,7 @@ fn difference(
             increment,
             smallest,
             mode,
+            None,
         )?;
     }
     let mut duration = from_date_duration(result.date);

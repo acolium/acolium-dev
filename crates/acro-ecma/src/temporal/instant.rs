@@ -82,8 +82,13 @@ fn i128_to_bignum(value: i128) -> BigNum {
     }
 }
 
+/// A BigInt value of epoch nanoseconds.
+pub(crate) fn bigint(vm: &mut Vm, nanoseconds: i128) -> VmResult<Value> {
+    vm.bigint_value(&i128_to_bignum(nanoseconds))
+}
+
 /// The epoch nanoseconds a BigInt gives, or a RangeError when they are out of range.
-fn valid_nanoseconds(vm: &mut Vm, number: &BigNum) -> VmResult<i128> {
+pub(crate) fn valid_nanoseconds(vm: &mut Vm, number: &BigNum) -> VmResult<i128> {
     match bignum_to_i128(number).filter(|&nanoseconds| is_valid(nanoseconds)) {
         Some(nanoseconds) => Ok(nanoseconds),
         None => Err(vm.throw_error(ErrorKind::Range, "epoch nanoseconds are out of range")),
@@ -117,6 +122,9 @@ pub(crate) fn to_instant(vm: &mut Vm, item: Value) -> VmResult<i128> {
     if item.as_object().is_some() {
         if let Some(nanoseconds) = read(vm, item)? {
             return Ok(nanoseconds);
+        }
+        if let Some(zoned) = super::zoned_date_time::read(vm, item)? {
+            return Ok(zoned.nanoseconds);
         }
         item = vm.convert_to_primitive(item, "string")?;
     }
@@ -247,7 +255,7 @@ pub(super) fn dispatch(
         }
         Op::InstantEpochNanoseconds => {
             let nanoseconds = this_instant(vm, this, "epochNanoseconds")?;
-            vm.bigint_value(&i128_to_bignum(nanoseconds))
+            bigint(vm, nanoseconds)
         }
         Op::InstantAdd | Op::InstantSubtract => {
             let subtract = op == Op::InstantSubtract;
