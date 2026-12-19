@@ -68,6 +68,14 @@ pub(crate) fn to_date(vm: &mut Vm, item: Value, options: Value) -> VmResult<Plai
             overflow_option(vm, options)?;
             return Ok(date);
         }
+        if let Some(date_time) = super::plain_date_time::read(vm, item)? {
+            let options = options_object(vm, options)?;
+            overflow_option(vm, options)?;
+            return Ok(PlainDate {
+                date: date_time.date_time.date,
+                calendar: date_time.calendar,
+            });
+        }
         let calendar = calendar::calendar_with_iso_default(vm, item)?;
         let fields = calendar::prepare_fields(vm, item, FieldSet::DATE, false)?;
         let options = options_object(vm, options)?;
@@ -232,6 +240,85 @@ fn add(
     create(vm, result, date.calendar)
 }
 
+/// A calendar getter shared by PlainDate and PlainDateTime.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DateGetter {
+    CalendarId,
+    Era,
+    EraYear,
+    Year,
+    Month,
+    MonthCode,
+    Day,
+    DayOfWeek,
+    DayOfYear,
+    WeekOfYear,
+    YearOfWeek,
+    DaysInWeek,
+    DaysInMonth,
+    DaysInYear,
+    MonthsInYear,
+    InLeapYear,
+}
+
+impl DateGetter {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            DateGetter::CalendarId => "calendarId",
+            DateGetter::Era => "era",
+            DateGetter::EraYear => "eraYear",
+            DateGetter::Year => "year",
+            DateGetter::Month => "month",
+            DateGetter::MonthCode => "monthCode",
+            DateGetter::Day => "day",
+            DateGetter::DayOfWeek => "dayOfWeek",
+            DateGetter::DayOfYear => "dayOfYear",
+            DateGetter::WeekOfYear => "weekOfYear",
+            DateGetter::YearOfWeek => "yearOfWeek",
+            DateGetter::DaysInWeek => "daysInWeek",
+            DateGetter::DaysInMonth => "daysInMonth",
+            DateGetter::DaysInYear => "daysInYear",
+            DateGetter::MonthsInYear => "monthsInYear",
+            DateGetter::InLeapYear => "inLeapYear",
+        }
+    }
+}
+
+/// The value of a calendar getter for an ISO date.
+pub(crate) fn date_getter(
+    vm: &mut Vm,
+    getter: DateGetter,
+    date: IsoDate,
+    calendar: Calendar,
+) -> VmResult<Value> {
+    let number = |value: f64| Ok(Value::number(value));
+    match getter {
+        DateGetter::CalendarId => string_value(vm, calendar.id()),
+        DateGetter::Era | DateGetter::EraYear => Ok(Value::UNDEFINED),
+        DateGetter::Year => number(date.year as f64),
+        DateGetter::Month => number(f64::from(date.month)),
+        DateGetter::MonthCode => string_value(vm, &format!("M{:02}", date.month)),
+        DateGetter::Day => number(f64::from(date.day)),
+        DateGetter::DayOfWeek => number(f64::from(date.day_of_week())),
+        DateGetter::DayOfYear => number(f64::from(date.day_of_year())),
+        DateGetter::WeekOfYear => number(f64::from(date.week_of_year().0)),
+        DateGetter::YearOfWeek => number(date.week_of_year().1 as f64),
+        DateGetter::DaysInWeek => number(7.0),
+        DateGetter::DaysInMonth => number(f64::from(iso::days_in_month(date.year, date.month))),
+        DateGetter::DaysInYear => number(f64::from(iso::days_in_year(date.year))),
+        DateGetter::MonthsInYear => number(12.0),
+        DateGetter::InLeapYear => Ok(Value::bool(iso::is_leap_year(date.year))),
+    }
+}
+
+/// ToTimeRecordOrMidnight.
+pub(crate) fn time_or_midnight(vm: &mut Vm, item: Value) -> VmResult<Time> {
+    if item.is_undefined() {
+        return Ok(Time::default());
+    }
+    super::plain_time::to_time(vm, item, Value::UNDEFINED)
+}
+
 /// Runs the Temporal.PlainDate function `op`.
 pub(super) fn dispatch(
     vm: &mut Vm,
@@ -279,71 +366,51 @@ pub(super) fn dispatch(
             let order = iso::compare_dates(one.date, two.date);
             Ok(Value::number(f64::from(order as i8)))
         }
-        Op::PlainDateCalendarId => {
-            let date = this_date(vm, this, "calendarId")?;
-            string_value(vm, date.calendar.id())
-        }
-        Op::PlainDateEra | Op::PlainDateEraYear => {
-            let method = if op == Op::PlainDateEra {
-                "era"
-            } else {
-                "eraYear"
+        Op::PlainDateCalendarId
+        | Op::PlainDateEra
+        | Op::PlainDateEraYear
+        | Op::PlainDateYear
+        | Op::PlainDateMonth
+        | Op::PlainDateMonthCode
+        | Op::PlainDateDay
+        | Op::PlainDateDayOfWeek
+        | Op::PlainDateDayOfYear
+        | Op::PlainDateWeekOfYear
+        | Op::PlainDateYearOfWeek
+        | Op::PlainDateDaysInWeek
+        | Op::PlainDateDaysInMonth
+        | Op::PlainDateDaysInYear
+        | Op::PlainDateMonthsInYear
+        | Op::PlainDateInLeapYear => {
+            let getter = match op {
+                Op::PlainDateCalendarId => DateGetter::CalendarId,
+                Op::PlainDateEra => DateGetter::Era,
+                Op::PlainDateEraYear => DateGetter::EraYear,
+                Op::PlainDateYear => DateGetter::Year,
+                Op::PlainDateMonth => DateGetter::Month,
+                Op::PlainDateMonthCode => DateGetter::MonthCode,
+                Op::PlainDateDay => DateGetter::Day,
+                Op::PlainDateDayOfWeek => DateGetter::DayOfWeek,
+                Op::PlainDateDayOfYear => DateGetter::DayOfYear,
+                Op::PlainDateWeekOfYear => DateGetter::WeekOfYear,
+                Op::PlainDateYearOfWeek => DateGetter::YearOfWeek,
+                Op::PlainDateDaysInWeek => DateGetter::DaysInWeek,
+                Op::PlainDateDaysInMonth => DateGetter::DaysInMonth,
+                Op::PlainDateDaysInYear => DateGetter::DaysInYear,
+                Op::PlainDateMonthsInYear => DateGetter::MonthsInYear,
+                _ => DateGetter::InLeapYear,
             };
-            this_date(vm, this, method)?;
-            Ok(Value::UNDEFINED)
+            let date = this_date(vm, this, getter.name())?;
+            date_getter(vm, getter, date.date, date.calendar)
         }
-        Op::PlainDateYear => {
-            let date = this_date(vm, this, "year")?;
-            Ok(Value::number(date.date.year as f64))
-        }
-        Op::PlainDateMonth => {
-            let date = this_date(vm, this, "month")?;
-            Ok(Value::number(f64::from(date.date.month)))
-        }
-        Op::PlainDateMonthCode => {
-            let date = this_date(vm, this, "monthCode")?;
-            string_value(vm, &format!("M{:02}", date.date.month))
-        }
-        Op::PlainDateDay => {
-            let date = this_date(vm, this, "day")?;
-            Ok(Value::number(f64::from(date.date.day)))
-        }
-        Op::PlainDateDayOfWeek => {
-            let date = this_date(vm, this, "dayOfWeek")?;
-            Ok(Value::number(f64::from(date.date.day_of_week())))
-        }
-        Op::PlainDateDayOfYear => {
-            let date = this_date(vm, this, "dayOfYear")?;
-            Ok(Value::number(f64::from(date.date.day_of_year())))
-        }
-        Op::PlainDateWeekOfYear => {
-            let date = this_date(vm, this, "weekOfYear")?;
-            Ok(Value::number(f64::from(date.date.week_of_year().0)))
-        }
-        Op::PlainDateYearOfWeek => {
-            let date = this_date(vm, this, "yearOfWeek")?;
-            Ok(Value::number(date.date.week_of_year().1 as f64))
-        }
-        Op::PlainDateDaysInWeek => {
-            this_date(vm, this, "daysInWeek")?;
-            Ok(Value::number(7.0))
-        }
-        Op::PlainDateDaysInMonth => {
-            let date = this_date(vm, this, "daysInMonth")?;
-            let days = iso::days_in_month(date.date.year, date.date.month);
-            Ok(Value::number(f64::from(days)))
-        }
-        Op::PlainDateDaysInYear => {
-            let date = this_date(vm, this, "daysInYear")?;
-            Ok(Value::number(f64::from(iso::days_in_year(date.date.year))))
-        }
-        Op::PlainDateMonthsInYear => {
-            this_date(vm, this, "monthsInYear")?;
-            Ok(Value::number(12.0))
-        }
-        Op::PlainDateInLeapYear => {
-            let date = this_date(vm, this, "inLeapYear")?;
-            Ok(Value::bool(iso::is_leap_year(date.date.year)))
+        Op::PlainDateToPlainDateTime => {
+            let date = this_date(vm, this, "toPlainDateTime")?;
+            let time = time_or_midnight(vm, arg(args, 0))?;
+            let date_time = IsoDateTime {
+                date: date.date,
+                time,
+            };
+            super::plain_date_time::create(vm, date_time, date.calendar)
         }
         Op::PlainDateWith => {
             let date = this_date(vm, this, "with")?;

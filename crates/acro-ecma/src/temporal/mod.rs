@@ -9,13 +9,15 @@
 //!
 //! The `Temporal` global is not defined by default: a host opts in with
 //! `Runtime::define_temporal` while the proposal is incompletely implemented. Implemented so
-//! far: Duration and PlainDate, with the iso8601 calendar only.
+//! far: Duration, PlainDate, PlainTime and PlainDateTime, with the iso8601 calendar only.
 
 mod calendar;
 mod duration;
 mod iso;
 mod parse;
 mod plain_date;
+mod plain_date_time;
+mod plain_time;
 mod relative;
 
 use crate::builtins::array_of_values;
@@ -97,6 +99,67 @@ ops! {
     PlainDateToJson,
     PlainDateToLocaleString,
     PlainDateValueOf,
+    PlainDateToPlainDateTime,
+    PlainTimeCtor,
+    PlainTimeFrom,
+    PlainTimeCompare,
+    PlainTimeHour,
+    PlainTimeMinute,
+    PlainTimeSecond,
+    PlainTimeMillisecond,
+    PlainTimeMicrosecond,
+    PlainTimeNanosecond,
+    PlainTimeWith,
+    PlainTimeAdd,
+    PlainTimeSubtract,
+    PlainTimeUntil,
+    PlainTimeSince,
+    PlainTimeRound,
+    PlainTimeEquals,
+    PlainTimeToString,
+    PlainTimeToJson,
+    PlainTimeToLocaleString,
+    PlainTimeValueOf,
+    PlainDateTimeCtor,
+    PlainDateTimeFrom,
+    PlainDateTimeCompare,
+    PlainDateTimeCalendarId,
+    PlainDateTimeEra,
+    PlainDateTimeEraYear,
+    PlainDateTimeYear,
+    PlainDateTimeMonth,
+    PlainDateTimeMonthCode,
+    PlainDateTimeDay,
+    PlainDateTimeHour,
+    PlainDateTimeMinute,
+    PlainDateTimeSecond,
+    PlainDateTimeMillisecond,
+    PlainDateTimeMicrosecond,
+    PlainDateTimeNanosecond,
+    PlainDateTimeDayOfWeek,
+    PlainDateTimeDayOfYear,
+    PlainDateTimeWeekOfYear,
+    PlainDateTimeYearOfWeek,
+    PlainDateTimeDaysInWeek,
+    PlainDateTimeDaysInMonth,
+    PlainDateTimeDaysInYear,
+    PlainDateTimeMonthsInYear,
+    PlainDateTimeInLeapYear,
+    PlainDateTimeWith,
+    PlainDateTimeWithPlainTime,
+    PlainDateTimeWithCalendar,
+    PlainDateTimeAdd,
+    PlainDateTimeSubtract,
+    PlainDateTimeUntil,
+    PlainDateTimeSince,
+    PlainDateTimeRound,
+    PlainDateTimeEquals,
+    PlainDateTimeToString,
+    PlainDateTimeToJson,
+    PlainDateTimeToLocaleString,
+    PlainDateTimeValueOf,
+    PlainDateTimeToPlainDate,
+    PlainDateTimeToPlainTime,
 }
 
 const _: () = assert!(OPS.len() < 0x1000);
@@ -109,8 +172,11 @@ pub(crate) const fn id(op: Op) -> u16 {
 /// The `length` of `op`.
 pub(crate) fn length(op: Op) -> u8 {
     match op {
-        Op::PlainDateCtor => 3,
-        Op::DurationCompare | Op::PlainDateCompare => 2,
+        Op::PlainDateCtor | Op::PlainDateTimeCtor => 3,
+        Op::DurationCompare
+        | Op::PlainDateCompare
+        | Op::PlainTimeCompare
+        | Op::PlainDateTimeCompare => 2,
         Op::DurationFrom
         | Op::DurationWith
         | Op::DurationAdd
@@ -124,7 +190,24 @@ pub(crate) fn length(op: Op) -> u8 {
         | Op::PlainDateSubtract
         | Op::PlainDateUntil
         | Op::PlainDateSince
-        | Op::PlainDateEquals => 1,
+        | Op::PlainDateEquals
+        | Op::PlainTimeFrom
+        | Op::PlainTimeWith
+        | Op::PlainTimeAdd
+        | Op::PlainTimeSubtract
+        | Op::PlainTimeUntil
+        | Op::PlainTimeSince
+        | Op::PlainTimeRound
+        | Op::PlainTimeEquals
+        | Op::PlainDateTimeFrom
+        | Op::PlainDateTimeWith
+        | Op::PlainDateTimeWithCalendar
+        | Op::PlainDateTimeAdd
+        | Op::PlainDateTimeSubtract
+        | Op::PlainDateTimeUntil
+        | Op::PlainDateTimeSince
+        | Op::PlainDateTimeRound
+        | Op::PlainDateTimeEquals => 1,
         _ => 0,
     }
 }
@@ -142,8 +225,10 @@ pub(crate) struct ClassSpec {
 /// `Realm::temporal_protos`.
 pub(crate) const DURATION: u8 = 0;
 pub(crate) const PLAIN_DATE: u8 = 1;
+pub(crate) const PLAIN_TIME: u8 = 2;
+pub(crate) const PLAIN_DATE_TIME: u8 = 3;
 
-pub(crate) const CLASS_COUNT: usize = 2;
+pub(crate) const CLASS_COUNT: usize = 4;
 
 pub(crate) const CLASSES: [ClassSpec; CLASS_COUNT] = [
     ClassSpec {
@@ -211,10 +296,89 @@ pub(crate) const CLASSES: [ClassSpec; CLASS_COUNT] = [
             ("until", Op::PlainDateUntil),
             ("since", Op::PlainDateSince),
             ("equals", Op::PlainDateEquals),
+            ("toPlainDateTime", Op::PlainDateToPlainDateTime),
             ("toString", Op::PlainDateToString),
             ("toJSON", Op::PlainDateToJson),
             ("toLocaleString", Op::PlainDateToLocaleString),
             ("valueOf", Op::PlainDateValueOf),
+        ],
+    },
+    ClassSpec {
+        name: "PlainTime",
+        constructor: Op::PlainTimeCtor,
+        statics: &[
+            ("from", Op::PlainTimeFrom),
+            ("compare", Op::PlainTimeCompare),
+        ],
+        getters: &[
+            ("hour", Op::PlainTimeHour),
+            ("minute", Op::PlainTimeMinute),
+            ("second", Op::PlainTimeSecond),
+            ("millisecond", Op::PlainTimeMillisecond),
+            ("microsecond", Op::PlainTimeMicrosecond),
+            ("nanosecond", Op::PlainTimeNanosecond),
+        ],
+        methods: &[
+            ("with", Op::PlainTimeWith),
+            ("add", Op::PlainTimeAdd),
+            ("subtract", Op::PlainTimeSubtract),
+            ("until", Op::PlainTimeUntil),
+            ("since", Op::PlainTimeSince),
+            ("round", Op::PlainTimeRound),
+            ("equals", Op::PlainTimeEquals),
+            ("toString", Op::PlainTimeToString),
+            ("toJSON", Op::PlainTimeToJson),
+            ("toLocaleString", Op::PlainTimeToLocaleString),
+            ("valueOf", Op::PlainTimeValueOf),
+        ],
+    },
+    ClassSpec {
+        name: "PlainDateTime",
+        constructor: Op::PlainDateTimeCtor,
+        statics: &[
+            ("from", Op::PlainDateTimeFrom),
+            ("compare", Op::PlainDateTimeCompare),
+        ],
+        getters: &[
+            ("calendarId", Op::PlainDateTimeCalendarId),
+            ("era", Op::PlainDateTimeEra),
+            ("eraYear", Op::PlainDateTimeEraYear),
+            ("year", Op::PlainDateTimeYear),
+            ("month", Op::PlainDateTimeMonth),
+            ("monthCode", Op::PlainDateTimeMonthCode),
+            ("day", Op::PlainDateTimeDay),
+            ("hour", Op::PlainDateTimeHour),
+            ("minute", Op::PlainDateTimeMinute),
+            ("second", Op::PlainDateTimeSecond),
+            ("millisecond", Op::PlainDateTimeMillisecond),
+            ("microsecond", Op::PlainDateTimeMicrosecond),
+            ("nanosecond", Op::PlainDateTimeNanosecond),
+            ("dayOfWeek", Op::PlainDateTimeDayOfWeek),
+            ("dayOfYear", Op::PlainDateTimeDayOfYear),
+            ("weekOfYear", Op::PlainDateTimeWeekOfYear),
+            ("yearOfWeek", Op::PlainDateTimeYearOfWeek),
+            ("daysInWeek", Op::PlainDateTimeDaysInWeek),
+            ("daysInMonth", Op::PlainDateTimeDaysInMonth),
+            ("daysInYear", Op::PlainDateTimeDaysInYear),
+            ("monthsInYear", Op::PlainDateTimeMonthsInYear),
+            ("inLeapYear", Op::PlainDateTimeInLeapYear),
+        ],
+        methods: &[
+            ("with", Op::PlainDateTimeWith),
+            ("withPlainTime", Op::PlainDateTimeWithPlainTime),
+            ("withCalendar", Op::PlainDateTimeWithCalendar),
+            ("add", Op::PlainDateTimeAdd),
+            ("subtract", Op::PlainDateTimeSubtract),
+            ("until", Op::PlainDateTimeUntil),
+            ("since", Op::PlainDateTimeSince),
+            ("round", Op::PlainDateTimeRound),
+            ("equals", Op::PlainDateTimeEquals),
+            ("toString", Op::PlainDateTimeToString),
+            ("toJSON", Op::PlainDateTimeToJson),
+            ("toLocaleString", Op::PlainDateTimeToLocaleString),
+            ("valueOf", Op::PlainDateTimeValueOf),
+            ("toPlainDate", Op::PlainDateTimeToPlainDate),
+            ("toPlainTime", Op::PlainDateTimeToPlainTime),
         ],
     },
 ];
@@ -246,8 +410,12 @@ pub(crate) fn dispatch(
     }
     if op < Op::PlainDateCtor {
         duration::dispatch(vm, op, this, args, construct)
-    } else {
+    } else if op < Op::PlainTimeCtor {
         plain_date::dispatch(vm, op, this, args, construct)
+    } else if op < Op::PlainDateTimeCtor {
+        plain_time::dispatch(vm, op, this, args, construct)
+    } else {
+        plain_date_time::dispatch(vm, op, this, args, construct)
     }
 }
 

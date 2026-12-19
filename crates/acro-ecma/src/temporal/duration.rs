@@ -151,8 +151,20 @@ impl Duration {
     }
 }
 
+/// TemporalDurationFromInternal on an Internal Duration Record.
+pub(crate) fn from_internal_record(internal: InternalDuration, largest: Unit) -> Duration {
+    let date = internal.date;
+    let fields = [
+        date.years as f64,
+        date.months as f64,
+        date.weeks as f64,
+        date.days as f64,
+    ];
+    from_internal(fields, internal.time, largest)
+}
+
 /// TemporalDurationFromInternal: the date fields, plus `time` balanced up to `largest`.
-fn from_internal(date: [f64; 4], time: i128, largest: Unit) -> Duration {
+pub(crate) fn from_internal(date: [f64; 4], time: i128, largest: Unit) -> Duration {
     let sign = time.signum();
     let mut parts = [0i128; 7];
     let mut rest = time.abs();
@@ -229,6 +241,12 @@ fn relative_to_option(vm: &mut Vm, options: Value) -> VmResult<Option<PlainDate>
     if value.as_object().is_some() {
         if let Some(date) = plain_date::read(vm, value)? {
             return Ok(Some(date));
+        }
+        if let Some(date_time) = super::plain_date_time::read(vm, value)? {
+            return Ok(Some(PlainDate {
+                date: date_time.date_time.date,
+                calendar: date_time.calendar,
+            }));
         }
         let calendar = calendar::calendar_with_iso_default(vm, value)?;
         let set = FieldSet::DATE
@@ -657,14 +675,7 @@ fn round(vm: &mut Vm, duration: Duration, round_to: Value) -> VmResult<Value> {
             smallest,
             mode,
         )?;
-        let date = internal.date;
-        let fields = [
-            date.years as f64,
-            date.months as f64,
-            date.weeks as f64,
-            date.days as f64,
-        ];
-        return create(vm, from_internal(fields, internal.time, largest));
+        return create(vm, from_internal_record(internal, largest));
     }
     if existing.is_calendar() || largest.is_calendar() {
         return Err(vm.throw_error(

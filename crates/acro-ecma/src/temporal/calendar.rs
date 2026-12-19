@@ -4,7 +4,7 @@
 use super::iso::{self, IsoDate, Time};
 use super::parse::{self, is_annotation_value};
 use super::{
-    PLAIN_DATE, get, is_temporal_object, slots, to_integer_with_truncation,
+    PLAIN_DATE, PLAIN_DATE_TIME, get, is_temporal_object, slots, to_integer_with_truncation,
     to_positive_integer_with_truncation,
 };
 use crate::value::Value;
@@ -46,6 +46,9 @@ pub(crate) fn canonicalize(vm: &mut Vm, id: &str) -> VmResult<Calendar> {
 pub(crate) fn calendar_of(vm: &Vm, value: Value) -> VmResult<Option<Calendar>> {
     if let Some(date) = slots::<4>(vm, value, PLAIN_DATE)? {
         return Ok(Some(Calendar::from_slot(date[3])));
+    }
+    if let Some(date_time) = slots::<10>(vm, value, PLAIN_DATE_TIME)? {
+        return Ok(Some(Calendar::from_slot(date_time[9])));
     }
     Ok(None)
 }
