@@ -2770,9 +2770,7 @@ impl Compiled {
         };
         let mut pos = start;
         while pos <= input.len() {
-            for slot in &mut matcher.caps {
-                *slot = None;
-            }
+            matcher.caps.fill(None);
             let root = &self.root;
             let found = matcher.matches(root, pos, &mut |inner, end| {
                 inner.caps[0] = Some((pos, end));
