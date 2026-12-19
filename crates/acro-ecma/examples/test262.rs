@@ -29,8 +29,8 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use acro_ecma::{
-    Completion, EvalError, HostError, HostHandle, HostValue, Limits, ModuleSource, Runtime,
-    SharedMemory, SourceErrorKind, TerminateHandle,
+    Completion, EvalError, HostError, HostHandle, HostValue, Limits, ModulePhase, ModuleSource,
+    ModuleState, Runtime, SharedMemory, SourceErrorKind, TerminateHandle,
 };
 
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -41,7 +41,41 @@ const PRINT_PRELUDE: &str =
 struct Meta {
     flags: Vec<String>,
     includes: Vec<String>,
-    negative: Option<String>,
+    negative: Option<Negative>,
+}
+
+/// When a test's error arose: before evaluation, while loading and linking modules, or while
+/// the test ran (INTERPRETING.md, `negative`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Phase {
+    Parse,
+    Resolution,
+    Runtime,
+}
+
+/// The error a negative test expects: its phase and the name of its constructor.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Negative {
+    pub phase: Phase,
+    pub constructor: String,
+}
+
+/// How one engine's run of one mode of a test ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum TestOutcome {
+    Completed,
+    /// The host prelude or harness failed, before the test itself ran.
+    Setup(String),
+    /// The test did not parse or link, or threw: when, the name of the thrown value's
+    /// constructor (not its writable `name`), and a description.
+    Error {
+        phase: Phase,
+        constructor: String,
+        detail: String,
+    },
+    /// Anything else: a timeout, exhausted limits, a panic, a failed asynchronous test, or a
+    /// module evaluation that never settled.
+    Failed(String),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -90,7 +124,7 @@ struct Record {
     detail: String,
 }
 
-type Outcome = Result<(), String>;
+type Outcome = TestOutcome;
 
 struct Options {
     test262: PathBuf,
@@ -280,11 +314,11 @@ fn run_test(root: &Path, relative: &str) -> Record {
         };
         let acro_result = guarded(|| acro_outcome(&run));
         let oracle_result = guarded(|| oracle_outcome(&run));
-        if !verdict(meta.negative.as_deref(), &acro_result) && acro == Verdict::Pass {
+        if !verdict(meta.negative.as_ref(), &acro_result) && acro == Verdict::Pass {
             acro = Verdict::Fail;
             detail = format!("acro: {}", describe(&acro_result));
         }
-        if !verdict(meta.negative.as_deref(), &oracle_result) && oracle == Verdict::Pass {
+        if !verdict(meta.negative.as_ref(), &oracle_result) && oracle == Verdict::Pass {
             oracle = Verdict::Fail;
             detail = format!("{detail} oracle: {}", describe(&oracle_result));
         }
@@ -298,21 +332,42 @@ fn run_test(root: &Path, relative: &str) -> Record {
 }
 
 fn guarded(run: impl FnOnce() -> Outcome) -> Outcome {
-    panic::catch_unwind(AssertUnwindSafe(run)).unwrap_or_else(|_| Err("panic".into()))
+    panic::catch_unwind(AssertUnwindSafe(run))
+        .unwrap_or_else(|_| TestOutcome::Failed("panic".into()))
 }
 
 fn describe(outcome: &Outcome) -> String {
-    match outcome {
-        Ok(()) => "completed".into(),
-        Err(name) => name.chars().take(400).collect(),
+    let text = match outcome {
+        TestOutcome::Completed => "completed".into(),
+        TestOutcome::Setup(detail) => format!("setup: {detail}"),
+        TestOutcome::Error { phase, detail, .. } => {
+            format!("{} {detail}", phase_name(*phase))
+        }
+        TestOutcome::Failed(detail) => detail.clone(),
+    };
+    text.chars().take(400).collect()
+}
+
+fn phase_name(phase: Phase) -> &'static str {
+    match phase {
+        Phase::Parse => "parse",
+        Phase::Resolution => "resolution",
+        Phase::Runtime => "runtime",
     }
 }
 
-fn verdict(expected: Option<&str>, outcome: &Outcome) -> bool {
+/// Whether `outcome` passes: a test without `negative` completes, and a negative test fails in
+/// its phase with an error of its constructor.
+fn verdict(expected: Option<&Negative>, outcome: &Outcome) -> bool {
     match (expected, outcome) {
-        (Some(kind), Err(observed)) => observed.split(": ").next() == Some(kind),
-        (Some(_), Ok(())) => false,
-        (None, outcome) => outcome.is_ok(),
+        (None, outcome) => *outcome == TestOutcome::Completed,
+        (
+            Some(expected),
+            TestOutcome::Error {
+                phase, constructor, ..
+            },
+        ) => *phase == expected.phase && *constructor == expected.constructor,
+        (Some(_), _) => false,
     }
 }
 
@@ -679,10 +734,18 @@ fn parse_meta(source: &str) -> Meta {
             "flags" => meta.flags = list_value(value.trim(), &nested),
             "includes" => meta.includes = list_value(value.trim(), &nested),
             "negative" => {
-                meta.negative = nested
-                    .iter()
-                    .find_map(|entry| entry.strip_prefix("type:"))
-                    .map(|kind| kind.trim().to_owned());
+                let field = |name: &str| {
+                    nested
+                        .iter()
+                        .find_map(|entry| entry.strip_prefix(name))
+                        .map(|value| value.trim().to_owned())
+                };
+                let phase = match field("phase:").as_deref() {
+                    Some("parse") => Phase::Parse,
+                    Some("resolution") => Phase::Resolution,
+                    _ => Phase::Runtime,
+                };
+                meta.negative = field("type:").map(|constructor| Negative { phase, constructor });
             }
             _ => {}
         }
@@ -722,7 +785,7 @@ const LARGE_LIMITS: Limits = Limits {
 fn acro_outcome(run: &Run<'_>) -> Outcome {
     let outcome = acro_outcome_with_limits(run, Limits::default());
     match &outcome {
-        Err(error) if error == "OutOfMemory" || error == "SourceTooLarge" => {
+        TestOutcome::Failed(error) if error == "OutOfMemory" || error == "SourceTooLarge" => {
             acro_outcome_with_limits(run, LARGE_LIMITS)
         }
         _ => outcome,
@@ -749,28 +812,35 @@ fn resolve_module(base: &Path, specifier: &str) -> Option<PathBuf> {
 }
 
 fn acro_outcome_with_limits(run: &Run<'_>, limits: Limits) -> Outcome {
+    match acro_run(run, limits) {
+        Ok(outcome) | Err(outcome) => outcome,
+    }
+}
+
+fn acro_run(run: &Run<'_>, limits: Limits) -> Result<Outcome, Outcome> {
+    let setup = |error: String| TestOutcome::Setup(error);
     let heap_bytes = limits.heap_bytes;
-    let mut runtime = Runtime::new(limits).map_err(|error| format!("setup {error:?}"))?;
+    let mut runtime = Runtime::new(limits).map_err(|error| setup(format!("{error:?}")))?;
     let deadline = Instant::now() + TIMEOUT;
     runtime.set_deadline(Some(deadline));
     runtime.set_agent_can_suspend(run.can_block);
     runtime
         .define_script_evaluator("__hostEvalScript")
-        .map_err(|error| format!("setup {error:?}"))?;
+        .map_err(|error| setup(format!("{error:?}")))?;
     runtime
         .define_abstract_module_source("__hostAbstractModuleSource")
-        .map_err(|error| format!("setup {error:?}"))?;
+        .map_err(|error| setup(format!("{error:?}")))?;
     runtime
         .define_html_dda("__hostIsHTMLDDA")
-        .map_err(|error| format!("setup {error:?}"))?;
+        .map_err(|error| setup(format!("{error:?}")))?;
     // `$262.createRealm()` runs the same prelude in the new realm and returns its `$262`.
     runtime
         .define_realm_creator("__hostCreateRealm", &format!("{HOST_PRELUDE}$262;"))
-        .map_err(|error| format!("setup {error:?}"))?;
+        .map_err(|error| setup(format!("{error:?}")))?;
     // `<module source>` names a module that provides a module source object (INTERPRETING.md).
     runtime
         .define_module_source(MODULE_SOURCE_SPECIFIER, "ModuleSource")
-        .map_err(|error| format!("setup {error:?}"))?;
+        .map_err(|error| setup(format!("{error:?}")))?;
     let test_path = run.path.to_path_buf();
     runtime.set_module_loader(Box::new(move |specifier, referrer| {
         if specifier == MODULE_SOURCE_SPECIFIER {
@@ -792,19 +862,30 @@ fn acro_outcome_with_limits(run: &Run<'_>, limits: Limits) -> Outcome {
     let hub = Arc::new(AgentHub::default());
     let _agents = AgentGuard(Arc::clone(&hub));
     define_agent_hooks(&mut runtime, &hub, heap_bytes, deadline)
-        .map_err(|error| format!("setup {error:?}"))?;
-    if let Some(setup) = run.setup {
+        .map_err(|error| setup(format!("{error:?}")))?;
+    if let Some(source) = run.setup {
         runtime
-            .eval(setup)
-            .map_err(|error| format!("setup: {}", acro_error(&error)))?;
+            .eval(source)
+            .map_err(|error| setup(describe(&acro_error(&runtime, &error, Phase::Runtime))))?;
     }
     if let Some(script) = run.script {
-        runtime.eval(script).map_err(|error| acro_error(&error))?;
-    }
-    if let Some(module) = run.module {
         runtime
-            .eval_module(module, &run.path.to_string_lossy())
-            .map_err(|error| acro_error(&error))?;
+            .eval(script)
+            .map_err(|error| acro_error(&runtime, &error, Phase::Runtime))?;
+    }
+    let mut pending = false;
+    if let Some(module) = run.module {
+        let state = runtime
+            .eval_module_phased(module, &run.path.to_string_lossy())
+            .map_err(|(phase, error)| {
+                let phase = match phase {
+                    ModulePhase::Parse => Phase::Parse,
+                    ModulePhase::Link => Phase::Resolution,
+                    ModulePhase::Evaluate => Phase::Runtime,
+                };
+                acro_error(&runtime, &error, phase)
+            })?;
+        pending = state == ModuleState::Pending;
     }
     // The host's event loop: settle `Atomics.waitAsync` waiters as their timeouts fall due or,
     // while agents run, as they notify them.
@@ -818,29 +899,52 @@ fn acro_outcome_with_limits(run: &Run<'_>, limits: Limits) -> Outcome {
         runtime.wait_for_notification(until);
         runtime
             .run_async_wait_timeouts()
-            .map_err(|error| acro_error(&error))?;
+            .map_err(|error| acro_error(&runtime, &error, Phase::Runtime))?;
     }
     if !run.is_async {
-        return Ok(());
+        // A module whose top-level await never settles has not completed.
+        if pending {
+            return Err(TestOutcome::Failed(
+                "module evaluation never settled".into(),
+            ));
+        }
+        return Ok(TestOutcome::Completed);
     }
     match runtime.eval("__t262_out") {
-        Ok(Completion::String(text)) => async_outcome(&text),
-        Ok(_) => Err("async:no-output".into()),
-        Err(error) => Err(acro_error(&error)),
+        Ok(Completion::String(text)) => Ok(async_outcome(&text)),
+        Ok(_) => Err(TestOutcome::Failed("async:no-output".into())),
+        Err(error) => Err(acro_error(&runtime, &error, Phase::Runtime)),
     }
 }
 
-fn acro_error(error: &EvalError) -> String {
+/// The outcome of an acro-ecma error that arose in `phase`. A source error of a script is a
+/// parse error.
+fn acro_error(runtime: &Runtime, error: &EvalError, phase: Phase) -> Outcome {
     match error {
         EvalError::Source(source) => match source.kind {
-            SourceErrorKind::Syntax => "SyntaxError".into(),
-            SourceErrorKind::Unsupported => format!(
+            SourceErrorKind::Syntax => TestOutcome::Error {
+                phase: if phase == Phase::Runtime {
+                    Phase::Parse
+                } else {
+                    phase
+                },
+                constructor: "SyntaxError".into(),
+                detail: format!(
+                    "SyntaxError: {} at {}:{}",
+                    source.message, source.line, source.column
+                ),
+            },
+            SourceErrorKind::Unsupported => TestOutcome::Failed(format!(
                 "Unsupported: {} at {}:{}",
                 source.message, source.line, source.column
-            ),
+            )),
         },
-        EvalError::Thrown { name, message } => format!("{name}: {message}"),
-        other => format!("{other:?}").chars().take(60).collect(),
+        EvalError::Thrown { name, message } => TestOutcome::Error {
+            phase,
+            constructor: runtime.last_thrown_constructor().to_owned(),
+            detail: format!("{name}: {message}"),
+        },
+        other => TestOutcome::Failed(format!("{other:?}").chars().take(60).collect()),
     }
 }
 
@@ -899,14 +1003,21 @@ impl rquickjs::loader::Loader for OracleLoader {
 }
 
 fn oracle_outcome_with_limit(run: &Run<'_>, heap_bytes: Option<usize>) -> Outcome {
-    let runtime = rquickjs::Runtime::new().map_err(|error| format!("setup {error}"))?;
+    match oracle_run(run, heap_bytes) {
+        Ok(outcome) | Err(outcome) => outcome,
+    }
+}
+
+fn oracle_run(run: &Run<'_>, heap_bytes: Option<usize>) -> Result<Outcome, Outcome> {
+    let setup = |error: String| TestOutcome::Setup(error);
+    let runtime = rquickjs::Runtime::new().map_err(|error| setup(error.to_string()))?;
     if let Some(heap_bytes) = heap_bytes {
         runtime.set_memory_limit(heap_bytes);
     }
     runtime.set_loader(OracleResolver(run.path.to_path_buf()), OracleLoader);
     let deadline = Instant::now() + TIMEOUT;
     runtime.set_interrupt_handler(Some(Box::new(move || Instant::now() >= deadline)));
-    let context = rquickjs::Context::full(&runtime).map_err(|error| format!("setup {error}"))?;
+    let context = rquickjs::Context::full(&runtime).map_err(|error| setup(error.to_string()))?;
     context.with(|ctx| {
         let options = || {
             let mut options = rquickjs::context::EvalOptions::default();
@@ -914,73 +1025,117 @@ fn oracle_outcome_with_limit(run: &Run<'_>, heap_bytes: Option<usize>) -> Outcom
             options.filename = Some(run.path.to_string_lossy().into_owned());
             options
         };
-        if let Some(setup) = run.setup {
-            if let Err(error) = ctx.eval_with_options::<rquickjs::Value, _>(setup, options()) {
-                return Err(format!("setup: {}", oracle_error(&ctx, error)));
+        if let Some(source) = run.setup {
+            if let Err(error) = ctx.eval_with_options::<rquickjs::Value, _>(source, options()) {
+                return Err(setup(describe(&oracle_error(&ctx, error, None))));
             }
         }
         if let Some(script) = run.script {
             if let Err(error) = ctx.eval_with_options::<rquickjs::Value, _>(script, options()) {
-                return Err(oracle_error(&ctx, error));
+                return Err(oracle_error(&ctx, error, None));
             }
         }
         let mut evaluation = None;
         if let Some(module) = run.module {
             let name = run.path.to_string_lossy().into_owned();
             let declared = rquickjs::Module::declare(ctx.clone(), name, module)
-                .map_err(|error| oracle_error(&ctx, error))?;
-            let (_, promise) = declared.eval().map_err(|error| oracle_error(&ctx, error))?;
+                .map_err(|error| oracle_error(&ctx, error, Some(Phase::Parse)))?;
+            let (_, promise) = declared
+                .eval()
+                .map_err(|error| oracle_error(&ctx, error, Some(Phase::Resolution)))?;
             evaluation = Some(promise);
         }
         // Both engines must reach the same job checkpoint even when a test
         // does not opt into Test262's explicit async completion protocol.
         while ctx.execute_pending_job() {
             if Instant::now() >= deadline {
-                return Err("Timeout: QuickJS-NG Promise job deadline".into());
+                return Err(TestOutcome::Failed(
+                    "Timeout: QuickJS-NG Promise job deadline".into(),
+                ));
             }
         }
-        if let Some(Some(Err(error))) =
-            evaluation.map(|promise| promise.result::<rquickjs::Value>())
-        {
-            return Err(oracle_error(&ctx, error));
+        let mut pending = false;
+        if let Some(promise) = evaluation {
+            match promise.result::<rquickjs::Value>() {
+                Some(Err(error)) => {
+                    return Err(oracle_error(&ctx, error, Some(Phase::Runtime)));
+                }
+                Some(Ok(_)) => {}
+                None => pending = true,
+            }
         }
         if !run.is_async {
-            return Ok(());
+            if pending {
+                return Err(TestOutcome::Failed(
+                    "module evaluation never settled".into(),
+                ));
+            }
+            return Ok(TestOutcome::Completed);
         }
         match ctx.eval::<String, _>("__t262_out") {
-            Ok(text) => async_outcome(&text),
-            Err(error) => Err(oracle_error(&ctx, error)),
+            Ok(text) => Ok(async_outcome(&text)),
+            Err(error) => Err(oracle_error(&ctx, error, None)),
         }
     })
 }
 
-fn oracle_error(ctx: &rquickjs::Ctx<'_>, error: rquickjs::Error) -> String {
-    match error {
-        rquickjs::Error::Exception => ctx
-            .catch()
-            .as_object()
-            .map(|object| {
-                let name = object
-                    .get::<_, String>("name")
-                    .or_else(|_| {
-                        object
-                            .get::<_, rquickjs::Object>("constructor")
-                            .and_then(|constructor| constructor.get::<_, String>("name"))
-                    })
-                    .unwrap_or_else(|_| "UnknownThrow".into());
-                let message = object.get::<_, String>("message").unwrap_or_default();
-                format!("{name}: {message}")
-            })
-            .unwrap_or_else(|| "UnknownThrow".into()),
-        other => format!("oracle {other}"),
+/// The outcome of a QuickJS-NG error. With no `phase` known, an error of a script is a parse
+/// error when its stack has no call frame: QuickJS-NG gives an error it raises while compiling
+/// only a location, and every evaluated function, the script's own code included, a frame
+/// `at <name> (<location>)`.
+fn oracle_error(ctx: &rquickjs::Ctx<'_>, error: rquickjs::Error, phase: Option<Phase>) -> Outcome {
+    let rquickjs::Error::Exception = error else {
+        return TestOutcome::Failed(format!("oracle {error}"));
+    };
+    let thrown = ctx.catch();
+    let Some(object) = thrown.as_object() else {
+        let detail = thrown
+            .as_string()
+            .and_then(|text| text.to_string().ok())
+            .unwrap_or_else(|| "a primitive".into());
+        return TestOutcome::Error {
+            phase: phase.unwrap_or(Phase::Runtime),
+            constructor: String::new(),
+            detail: format!("threw {detail}"),
+        };
+    };
+    let constructor = object
+        .get::<_, rquickjs::Object>("constructor")
+        .and_then(|constructor| constructor.get::<_, String>("name"))
+        .unwrap_or_default();
+    let name = object
+        .get::<_, String>("name")
+        .unwrap_or_else(|_| constructor.clone());
+    let message = object.get::<_, String>("message").unwrap_or_default();
+    let phase = phase.unwrap_or_else(|| {
+        let stack = object.get::<_, String>("stack").unwrap_or_default();
+        let framed = stack
+            .lines()
+            .any(|line| line.trim_start().starts_with("at ") && line.contains(" ("));
+        if stack.is_empty() || framed {
+            Phase::Runtime
+        } else {
+            Phase::Parse
+        }
+    });
+    TestOutcome::Error {
+        phase,
+        constructor,
+        detail: format!("{name}: {message}"),
     }
 }
 
+/// The outcome of an asynchronous test from what it printed: it completed when one printed
+/// line is exactly the completion marker and none reports a failure.
 fn async_outcome(text: &str) -> Outcome {
-    if text.contains("Test262:AsyncTestComplete") && !text.contains("Test262:AsyncTestFailure") {
-        Ok(())
+    let completed = text.lines().any(|line| line == "Test262:AsyncTestComplete");
+    let failed = text
+        .lines()
+        .any(|line| line.starts_with("Test262:AsyncTestFailure"));
+    if completed && !failed {
+        TestOutcome::Completed
     } else {
-        Err(format!(
+        TestOutcome::Failed(format!(
             "async:{}",
             text.trim().chars().take(60).collect::<String>()
         ))
@@ -1051,7 +1206,7 @@ pub(crate) struct ReportCase {
     pub display_source: String,
     pub is_async: bool,
     pub can_block: bool,
-    pub negative: Option<String>,
+    pub negative: Option<Negative>,
     /// The test file, which the modules a test requests are resolved against.
     pub path: PathBuf,
 }
@@ -1088,7 +1243,10 @@ pub(crate) fn report_cases(root: &Path, relative: &str) -> Result<Vec<ReportCase
                 "Test262; flags: [{}]; includes: [{}]; expected error: {}",
                 meta.flags.join(", "),
                 meta.includes.join(", "),
-                meta.negative.as_deref().unwrap_or("none"),
+                meta.negative.as_ref().map_or_else(
+                    || "none".into(),
+                    |negative| format!("{} {}", phase_name(negative.phase), negative.constructor)
+                ),
             ),
             prepared: prepare(root, &meta, &source, mode)?,
             display_source: source.clone(),
@@ -1102,7 +1260,7 @@ pub(crate) fn report_cases(root: &Path, relative: &str) -> Result<Vec<ReportCase
 }
 
 #[allow(dead_code)]
-pub(crate) fn report_acro(case: &ReportCase, heap_bytes: usize) -> Result<(), String> {
+pub(crate) fn report_acro(case: &ReportCase, heap_bytes: usize) -> TestOutcome {
     let run = Run {
         setup: case.prepared.setup.as_deref(),
         script: case.prepared.script.as_deref(),
@@ -1123,7 +1281,7 @@ pub(crate) fn report_acro(case: &ReportCase, heap_bytes: usize) -> Result<(), St
 }
 
 #[allow(dead_code)]
-pub(crate) fn report_oracle(case: &ReportCase, heap_bytes: usize) -> Result<(), String> {
+pub(crate) fn report_oracle(case: &ReportCase, heap_bytes: usize) -> TestOutcome {
     let run = Run {
         setup: case.prepared.setup.as_deref(),
         script: case.prepared.script.as_deref(),
@@ -1136,6 +1294,6 @@ pub(crate) fn report_oracle(case: &ReportCase, heap_bytes: usize) -> Result<(), 
 }
 
 #[allow(dead_code)]
-pub(crate) fn report_pass(case: &ReportCase, outcome: &Result<(), String>) -> bool {
-    verdict(case.negative.as_deref(), outcome)
+pub(crate) fn report_pass(case: &ReportCase, outcome: &TestOutcome) -> bool {
+    verdict(case.negative.as_ref(), outcome)
 }

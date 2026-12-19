@@ -492,7 +492,7 @@ fn test262_sample(
     case: &test262_runner::ReportCase,
     quickjs: bool,
     heap_bytes: usize,
-) -> Sample<Result<(), String>> {
+) -> Sample<test262_runner::TestOutcome> {
     let start = Instant::now();
     let outcome = if quickjs {
         test262_runner::report_oracle(case, heap_bytes)
@@ -894,8 +894,8 @@ fn compare(a: &Measurement<Outcome>, q: &Measurement<Outcome>) -> Status {
 
 fn compare_test262(
     case: &test262_runner::ReportCase,
-    a: &Measurement<Result<(), String>>,
-    q: &Measurement<Result<(), String>>,
+    a: &Measurement<test262_runner::TestOutcome>,
+    q: &Measurement<test262_runner::TestOutcome>,
 ) -> Status {
     if !a.stable || !q.stable {
         Status::Unstable
@@ -1712,11 +1712,18 @@ mod tests {
             display_source: "".into(),
             is_async: false,
             can_block: true,
-            negative: Some("TypeError".into()),
+            negative: Some(test262_runner::Negative {
+                phase: test262_runner::Phase::Runtime,
+                constructor: "TypeError".into(),
+            }),
             path: PathBuf::new(),
         };
         let a = Measurement {
-            outcome: Err("TypeError: acro detail".into()),
+            outcome: test262_runner::TestOutcome::Error {
+                phase: test262_runner::Phase::Runtime,
+                constructor: "TypeError".into(),
+                detail: "TypeError: acro detail".into(),
+            },
             median: Duration::ZERO,
             execution_median: Duration::ZERO,
             setup_median: Duration::ZERO,
@@ -1726,7 +1733,11 @@ mod tests {
             stable: true,
         };
         let q = Measurement {
-            outcome: Err("TypeError: oracle detail".into()),
+            outcome: test262_runner::TestOutcome::Error {
+                phase: test262_runner::Phase::Runtime,
+                constructor: "TypeError".into(),
+                detail: "TypeError: oracle detail".into(),
+            },
             median: Duration::ZERO,
             execution_median: Duration::ZERO,
             setup_median: Duration::ZERO,
