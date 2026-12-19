@@ -1,4 +1,47 @@
-## Temporal: Duration and PlainDate — 2026-12-19 (latest)
+## Temporal: PlainTime, PlainDateTime, PlainYearMonth, PlainMonthDay — 2026-12-19 (latest)
+
+**Commits (fast-forward on `acro-ecma/engine-2026-11`):**
+- `6a61eaf`: `Temporal.PlainTime` and `Temporal.PlainDateTime` (`plain_time.rs`, `plain_date_time.rs`). PlainDate gains `toPlainDateTime`; Duration `relativeTo` accepts a PlainDateTime.
+- `f773334`: `Temporal.PlainYearMonth` and `Temporal.PlainMonthDay` (`plain_year_month.rs`, `plain_month_day.rs`). PlainDate gains `toPlainYearMonth` and `toPlainMonthDay`. `plain_date::difference_settings` now takes the disallowed units (YearMonth disallows week and day).
+
+**Results (release runner, per directory):**
+
+| Class | Passing |
+|---|---|
+| PlainTime | 477/493 |
+| PlainDateTime | 722/773 |
+| PlainYearMonth | 503/509 |
+| PlainMonthDay | 196/199 |
+| PlainDate | 589/652 |
+| Duration | 471/540 |
+
+- Nearly all of the failures left in these directories need ZonedDateTime or Instant. Examples: `calendar-temporal-object`, the `*-invalid` tests that read `Temporal.ZonedDateTime.from`, `toZonedDateTime`, zoned `relativeTo`.
+- Full census at `f773334`: acro-ecma passes 48,649 of 53,616 files (47,919 at `6a61eaf`). 0 baseline regressions; file and mode parity gap 0.
+- Pass→fail compared with `6a61eaf`: three intl402 files, `PlainMonthDay/from/fields-missing-properties.js`, `PlainMonthDay/from/fields-underspecified.js` and `PlainYearMonth/from/one-of-era-erayear-undefined.js`.
+  - They use a non-ISO calendar. They passed only because the class was undefined and something else threw a TypeError.
+  - Now the unsupported calendar throws RangeError first, which is the spec order: the calendar is resolved before the fields.
+  - They need CLDR calendars (see the blocker below).
+
+**Verification run at `f773334`:**
+- `cargo test -p acro-ecma`: all passed. New file: `tests/temporal_year_month_day.rs`.
+- `cargo clippy -p acro-ecma --all-targets -- -D warnings` (1.97), `cargo fmt --all -- --check`, `cargo +1.87.0 check -p acro-ecma --all-targets`.
+- Full Test262 census, run as above.
+
+**Not verified:**
+- Clippy 1.100 (not installed).
+- `scripts/check-local.sh` (whole workspace) was last run at `22cacf1`; only acro-ecma changed since.
+
+**Blockers:** unchanged. CLDR data for intl402 and non-ISO calendars, and tzdata for named time zones, need a product decision on bundling (size, licence, update policy).
+
+**Next bounded target:** `Temporal.Instant`, then `Temporal.ZonedDateTime` with UTC and fixed-offset zones only, then `Temporal.Now` and `Date.prototype.toTemporalInstant`.
+- Named IANA zones throw RangeError until tzdata is decided.
+- Invariants:
+  - Add each class to `CLASSES` and to the op-range routing in `temporal::dispatch`.
+  - Keep `alloc`'s 10-slot buffer at least as large as the largest class.
+  - Keep the global opt-in through `define_temporal`.
+  - Compare each full census with the previous ledger, path by path, to find pass→fail files.
+
+## Temporal: Duration and PlainDate — 2026-12-19
 
 **Goal being pursued:** make `acro-ecma/engine-2026-11` (PR #19) pass all of Test262. After the review fixes, about 8,000 files still failed: built-ins/Temporal about 4,600, intl402 about 3,400, plus 16 others (8 `staging/sm/regress`, 8 `Date.prototype.toTemporalInstant`).
 
