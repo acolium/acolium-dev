@@ -4,8 +4,8 @@
 use super::iso::{self, IsoDate, Time};
 use super::parse::{self, is_annotation_value};
 use super::{
-    PLAIN_DATE, PLAIN_DATE_TIME, get, is_temporal_object, slots, to_integer_with_truncation,
-    to_positive_integer_with_truncation,
+    PLAIN_DATE, PLAIN_DATE_TIME, PLAIN_MONTH_DAY, PLAIN_YEAR_MONTH, get, is_temporal_object, slots,
+    to_integer_with_truncation, to_positive_integer_with_truncation,
 };
 use crate::value::Value;
 use crate::vm::{ErrorKind, Vm, VmResult};
@@ -49,6 +49,11 @@ pub(crate) fn calendar_of(vm: &Vm, value: Value) -> VmResult<Option<Calendar>> {
     }
     if let Some(date_time) = slots::<10>(vm, value, PLAIN_DATE_TIME)? {
         return Ok(Some(Calendar::from_slot(date_time[9])));
+    }
+    for class in [PLAIN_YEAR_MONTH, PLAIN_MONTH_DAY] {
+        if let Some(slots) = slots::<4>(vm, value, class)? {
+            return Ok(Some(Calendar::from_slot(slots[3])));
+        }
     }
     Ok(None)
 }

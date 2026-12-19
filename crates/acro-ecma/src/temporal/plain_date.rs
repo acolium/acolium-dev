@@ -138,6 +138,7 @@ pub(crate) fn difference_settings(
     since: bool,
     options: Value,
     group: UnitGroup,
+    disallowed: &[Unit],
     fallback_smallest: Unit,
     default_largest: Unit,
 ) -> VmResult<(Unit, Unit, i64, RoundingMode)> {
@@ -146,7 +147,15 @@ pub(crate) fn difference_settings(
     let mut mode = rounding_mode_option(vm, options, RoundingMode::Trunc)?;
     let smallest = unit_option(vm, options, "smallestUnit")?;
     validate_unit(vm, largest, group, true)?;
+    let refused =
+        |unit: UnitOption| matches!(unit, UnitOption::Unit(unit) if disallowed.contains(&unit));
+    if refused(largest) {
+        return Err(vm.throw_error(ErrorKind::Range, "largestUnit is not allowed here"));
+    }
     validate_unit(vm, smallest, group, false)?;
+    if refused(smallest) {
+        return Err(vm.throw_error(ErrorKind::Range, "smallestUnit is not allowed here"));
+    }
     let smallest = match smallest {
         UnitOption::Unit(unit) => unit,
         _ => fallback_smallest,
@@ -183,8 +192,15 @@ fn difference(
         return Err(vm.throw_error(ErrorKind::Range, "the dates have different calendars"));
     }
     let options = options_object(vm, options)?;
-    let (largest, smallest, increment, mode) =
-        difference_settings(vm, since, options, UnitGroup::Date, Unit::Day, Unit::Day)?;
+    let (largest, smallest, increment, mode) = difference_settings(
+        vm,
+        since,
+        options,
+        UnitGroup::Date,
+        &[],
+        Unit::Day,
+        Unit::Day,
+    )?;
     if date.date == other.date {
         return duration::create(vm, Duration::default());
     }
@@ -402,6 +418,22 @@ pub(super) fn dispatch(
             };
             let date = this_date(vm, this, getter.name())?;
             date_getter(vm, getter, date.date, date.calendar)
+        }
+        Op::PlainDateToPlainYearMonth => {
+            let date = this_date(vm, this, "toPlainYearMonth")?;
+            let first = IsoDate {
+                day: 1,
+                ..date.date
+            };
+            super::plain_year_month::create(vm, first, date.calendar)
+        }
+        Op::PlainDateToPlainMonthDay => {
+            let date = this_date(vm, this, "toPlainMonthDay")?;
+            let reference = IsoDate {
+                year: 1972,
+                ..date.date
+            };
+            super::plain_month_day::create(vm, reference, date.calendar)
         }
         Op::PlainDateToPlainDateTime => {
             let date = this_date(vm, this, "toPlainDateTime")?;

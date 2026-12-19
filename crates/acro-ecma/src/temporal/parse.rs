@@ -413,6 +413,28 @@ fn annotated(text: &str, prefix: fn(&mut Cursor<'_>) -> Option<IsoDate>) -> Opti
     cursor.done().then_some(parsed)
 }
 
+/// TemporalYearMonthString: an AnnotatedYearMonth (the `bool` is true) or an
+/// AnnotatedDateTime without `Z`.
+pub(crate) fn parse_year_month(text: &str) -> Option<(Parsed, bool)> {
+    if let Some(parsed) = annotated(text, year_month) {
+        return Some((parsed, true));
+    }
+    parse_date_time(text)
+        .filter(|parsed| parsed.offset != Some(Offset::Z))
+        .map(|parsed| (parsed, false))
+}
+
+/// TemporalMonthDayString: an AnnotatedMonthDay (the `bool` is true) or an
+/// AnnotatedDateTime without `Z`.
+pub(crate) fn parse_month_day(text: &str) -> Option<(Parsed, bool)> {
+    if let Some(parsed) = annotated(text, month_day) {
+        return Some((parsed, true));
+    }
+    parse_date_time(text)
+        .filter(|parsed| parsed.offset != Some(Offset::Z))
+        .map(|parsed| (parsed, false))
+}
+
 /// Whether `text` is entirely a DateSpecYearMonth or DateSpecMonthDay.
 fn is_date_spec(text: &str) -> bool {
     [

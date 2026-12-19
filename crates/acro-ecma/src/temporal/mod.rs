@@ -9,7 +9,8 @@
 //!
 //! The `Temporal` global is not defined by default: a host opts in with
 //! `Runtime::define_temporal` while the proposal is incompletely implemented. Implemented so
-//! far: Duration, PlainDate, PlainTime and PlainDateTime, with the iso8601 calendar only.
+//! far: Duration and the Plain classes (Date, Time, DateTime, YearMonth, MonthDay), with the
+//! iso8601 calendar only.
 
 mod calendar;
 mod duration;
@@ -17,7 +18,9 @@ mod iso;
 mod parse;
 mod plain_date;
 mod plain_date_time;
+mod plain_month_day;
 mod plain_time;
+mod plain_year_month;
 mod relative;
 
 use crate::builtins::array_of_values;
@@ -100,6 +103,8 @@ ops! {
     PlainDateToLocaleString,
     PlainDateValueOf,
     PlainDateToPlainDateTime,
+    PlainDateToPlainYearMonth,
+    PlainDateToPlainMonthDay,
     PlainTimeCtor,
     PlainTimeFrom,
     PlainTimeCompare,
@@ -160,6 +165,42 @@ ops! {
     PlainDateTimeValueOf,
     PlainDateTimeToPlainDate,
     PlainDateTimeToPlainTime,
+    PlainYearMonthCtor,
+    PlainYearMonthFrom,
+    PlainYearMonthCompare,
+    PlainYearMonthCalendarId,
+    PlainYearMonthEra,
+    PlainYearMonthEraYear,
+    PlainYearMonthYear,
+    PlainYearMonthMonth,
+    PlainYearMonthMonthCode,
+    PlainYearMonthDaysInYear,
+    PlainYearMonthDaysInMonth,
+    PlainYearMonthMonthsInYear,
+    PlainYearMonthInLeapYear,
+    PlainYearMonthWith,
+    PlainYearMonthAdd,
+    PlainYearMonthSubtract,
+    PlainYearMonthUntil,
+    PlainYearMonthSince,
+    PlainYearMonthEquals,
+    PlainYearMonthToString,
+    PlainYearMonthToJson,
+    PlainYearMonthToLocaleString,
+    PlainYearMonthValueOf,
+    PlainYearMonthToPlainDate,
+    PlainMonthDayCtor,
+    PlainMonthDayFrom,
+    PlainMonthDayCalendarId,
+    PlainMonthDayMonthCode,
+    PlainMonthDayDay,
+    PlainMonthDayWith,
+    PlainMonthDayEquals,
+    PlainMonthDayToString,
+    PlainMonthDayToJson,
+    PlainMonthDayToLocaleString,
+    PlainMonthDayValueOf,
+    PlainMonthDayToPlainDate,
 }
 
 const _: () = assert!(OPS.len() < 0x1000);
@@ -173,6 +214,8 @@ pub(crate) const fn id(op: Op) -> u16 {
 pub(crate) fn length(op: Op) -> u8 {
     match op {
         Op::PlainDateCtor | Op::PlainDateTimeCtor => 3,
+        Op::PlainYearMonthCtor | Op::PlainMonthDayCtor => 2,
+        Op::PlainYearMonthCompare => 2,
         Op::DurationCompare
         | Op::PlainDateCompare
         | Op::PlainTimeCompare
@@ -207,7 +250,19 @@ pub(crate) fn length(op: Op) -> u8 {
         | Op::PlainDateTimeUntil
         | Op::PlainDateTimeSince
         | Op::PlainDateTimeRound
-        | Op::PlainDateTimeEquals => 1,
+        | Op::PlainDateTimeEquals
+        | Op::PlainYearMonthFrom
+        | Op::PlainYearMonthWith
+        | Op::PlainYearMonthAdd
+        | Op::PlainYearMonthSubtract
+        | Op::PlainYearMonthUntil
+        | Op::PlainYearMonthSince
+        | Op::PlainYearMonthEquals
+        | Op::PlainYearMonthToPlainDate
+        | Op::PlainMonthDayFrom
+        | Op::PlainMonthDayWith
+        | Op::PlainMonthDayEquals
+        | Op::PlainMonthDayToPlainDate => 1,
         _ => 0,
     }
 }
@@ -227,8 +282,10 @@ pub(crate) const DURATION: u8 = 0;
 pub(crate) const PLAIN_DATE: u8 = 1;
 pub(crate) const PLAIN_TIME: u8 = 2;
 pub(crate) const PLAIN_DATE_TIME: u8 = 3;
+pub(crate) const PLAIN_YEAR_MONTH: u8 = 4;
+pub(crate) const PLAIN_MONTH_DAY: u8 = 5;
 
-pub(crate) const CLASS_COUNT: usize = 4;
+pub(crate) const CLASS_COUNT: usize = 6;
 
 pub(crate) const CLASSES: [ClassSpec; CLASS_COUNT] = [
     ClassSpec {
@@ -297,6 +354,8 @@ pub(crate) const CLASSES: [ClassSpec; CLASS_COUNT] = [
             ("since", Op::PlainDateSince),
             ("equals", Op::PlainDateEquals),
             ("toPlainDateTime", Op::PlainDateToPlainDateTime),
+            ("toPlainYearMonth", Op::PlainDateToPlainYearMonth),
+            ("toPlainMonthDay", Op::PlainDateToPlainMonthDay),
             ("toString", Op::PlainDateToString),
             ("toJSON", Op::PlainDateToJson),
             ("toLocaleString", Op::PlainDateToLocaleString),
@@ -381,6 +440,58 @@ pub(crate) const CLASSES: [ClassSpec; CLASS_COUNT] = [
             ("toPlainTime", Op::PlainDateTimeToPlainTime),
         ],
     },
+    ClassSpec {
+        name: "PlainYearMonth",
+        constructor: Op::PlainYearMonthCtor,
+        statics: &[
+            ("from", Op::PlainYearMonthFrom),
+            ("compare", Op::PlainYearMonthCompare),
+        ],
+        getters: &[
+            ("calendarId", Op::PlainYearMonthCalendarId),
+            ("era", Op::PlainYearMonthEra),
+            ("eraYear", Op::PlainYearMonthEraYear),
+            ("year", Op::PlainYearMonthYear),
+            ("month", Op::PlainYearMonthMonth),
+            ("monthCode", Op::PlainYearMonthMonthCode),
+            ("daysInYear", Op::PlainYearMonthDaysInYear),
+            ("daysInMonth", Op::PlainYearMonthDaysInMonth),
+            ("monthsInYear", Op::PlainYearMonthMonthsInYear),
+            ("inLeapYear", Op::PlainYearMonthInLeapYear),
+        ],
+        methods: &[
+            ("with", Op::PlainYearMonthWith),
+            ("add", Op::PlainYearMonthAdd),
+            ("subtract", Op::PlainYearMonthSubtract),
+            ("until", Op::PlainYearMonthUntil),
+            ("since", Op::PlainYearMonthSince),
+            ("equals", Op::PlainYearMonthEquals),
+            ("toString", Op::PlainYearMonthToString),
+            ("toLocaleString", Op::PlainYearMonthToLocaleString),
+            ("toJSON", Op::PlainYearMonthToJson),
+            ("valueOf", Op::PlainYearMonthValueOf),
+            ("toPlainDate", Op::PlainYearMonthToPlainDate),
+        ],
+    },
+    ClassSpec {
+        name: "PlainMonthDay",
+        constructor: Op::PlainMonthDayCtor,
+        statics: &[("from", Op::PlainMonthDayFrom)],
+        getters: &[
+            ("calendarId", Op::PlainMonthDayCalendarId),
+            ("monthCode", Op::PlainMonthDayMonthCode),
+            ("day", Op::PlainMonthDayDay),
+        ],
+        methods: &[
+            ("with", Op::PlainMonthDayWith),
+            ("equals", Op::PlainMonthDayEquals),
+            ("toString", Op::PlainMonthDayToString),
+            ("toLocaleString", Op::PlainMonthDayToLocaleString),
+            ("toJSON", Op::PlainMonthDayToJson),
+            ("valueOf", Op::PlainMonthDayValueOf),
+            ("toPlainDate", Op::PlainMonthDayToPlainDate),
+        ],
+    },
 ];
 
 /// Whether the Temporal function with native id `id` has [[Construct]].
@@ -414,8 +525,12 @@ pub(crate) fn dispatch(
         plain_date::dispatch(vm, op, this, args, construct)
     } else if op < Op::PlainDateTimeCtor {
         plain_time::dispatch(vm, op, this, args, construct)
-    } else {
+    } else if op < Op::PlainYearMonthCtor {
         plain_date_time::dispatch(vm, op, this, args, construct)
+    } else if op < Op::PlainMonthDayCtor {
+        plain_year_month::dispatch(vm, op, this, args, construct)
+    } else {
+        plain_month_day::dispatch(vm, op, this, args, construct)
     }
 }
 
