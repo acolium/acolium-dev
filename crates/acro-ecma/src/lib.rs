@@ -43,6 +43,7 @@ mod regexp_builtins;
 mod shadow_realm;
 mod shared_memory;
 mod string;
+mod temporal;
 mod typed_array;
 mod typed_array_builtins;
 mod typed_array_methods;
@@ -501,6 +502,15 @@ impl Runtime {
         let defined = self
             .vm
             .define_host_global(name, realms::HostGlobal::HtmlDda);
+        defined.map_err(|error| self.execution_error(error))
+    }
+
+    /// Defines the global `name` as the Temporal namespace object. Temporal is incomplete (only
+    /// `Temporal.Duration`, without `relativeTo`), so no global names it unless the host asks.
+    pub fn define_temporal(&mut self, name: &str) -> Result<(), EvalError> {
+        let defined = self
+            .vm
+            .define_host_global(name, realms::HostGlobal::Temporal);
         defined.map_err(|error| self.execution_error(error))
     }
 

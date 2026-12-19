@@ -434,6 +434,12 @@ pub enum Kind {
     ShadowRealm {
         realm: u16,
     },
+    /// A Temporal object of the class `class` (`temporal::duration::DURATION`, ...), whose
+    /// internal slots are the elements of the internal array `data`.
+    Temporal {
+        class: u8,
+        data: u32,
+    },
     /// An arguments object: elements hold the argument values, and its `length` and `callee` are
     /// ordinary properties. In sloppy code an index that names a parameter is mapped to it: `env`
     /// is the function's environment and `map` is an internal array holding each mapped index's
@@ -2496,6 +2502,14 @@ impl Heap {
                         mark(value, &mut stack, &mut object_live, &mut string_live);
                     }
                 }
+                Kind::Temporal { data, .. } => {
+                    mark(
+                        Value::object(ObjRef(data)),
+                        &mut stack,
+                        &mut object_live,
+                        &mut string_live,
+                    );
+                }
                 Kind::Wrapped { target, .. } => {
                     mark(
                         Value::object(ObjRef(target)),
@@ -2734,6 +2748,10 @@ impl Heap {
                     set: forward_object(set),
                 },
                 Kind::Bound { data } => Kind::Bound {
+                    data: forward_object(data),
+                },
+                Kind::Temporal { class, data } => Kind::Temporal {
+                    class,
                     data: forward_object(data),
                 },
                 Kind::Wrapped { target, realm } => Kind::Wrapped {

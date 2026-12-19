@@ -2043,6 +2043,16 @@ impl Builder<'_> {
         Ok(())
     }
 
+    /// A Temporal built-in function named `name`, which the caller defines.
+    fn temporal_function(&mut self, op: crate::temporal::Op, name: &str) -> Result<ObjRef, Fault> {
+        let function = self.heap.alloc_object(
+            Value::object(self.function_proto),
+            Kind::Native(crate::temporal::id(op), self.realm),
+        )?;
+        self.function_properties(function, name, crate::temporal::length(op))?;
+        Ok(function)
+    }
+
     fn method(&mut self, target: ObjRef, name: &str, id: Native) -> Result<ObjRef, Fault> {
         let function = self.native(id)?;
         self.define(target, name, Value::object(function))?;
@@ -2129,6 +2139,54 @@ impl Builder<'_> {
         )?;
         Ok(constructor)
     }
+}
+
+/// The Temporal namespace and its constructors, which the global object does not name until
+/// the host defines `Temporal`. Returns the namespace and %Temporal.Duration.prototype%.
+fn temporal_namespace(b: &mut Builder, object_proto: ObjRef) -> Result<(ObjRef, ObjRef), Fault> {
+    use crate::temporal::{self, Op};
+    let namespace = b.object(object_proto)?;
+    let tag = b.string("Temporal")?;
+    b.heap
+        .add_property_with(namespace, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
+    let proto = b.object(object_proto)?;
+    let constructor = b.temporal_function(Op::DurationCtor, "Duration")?;
+    b.define(namespace, "Duration", Value::object(constructor))?;
+    b.heap
+        .add_property_with(constructor, names::PROTOTYPE, Value::object(proto), 0)?;
+    b.heap.add_property_with(
+        proto,
+        names::CONSTRUCTOR,
+        Value::object(constructor),
+        ATTR_WRITABLE | ATTR_CONFIGURABLE,
+    )?;
+    for &(name, op) in temporal::DURATION_STATICS {
+        let function = b.temporal_function(op, name)?;
+        b.define(constructor, name, Value::object(function))?;
+    }
+    for &(name, op) in temporal::DURATION_GETTERS {
+        let getter = b.temporal_function(op, &format!("get {name}"))?;
+        let key = b.intern_property_name(name)?;
+        let kind = Kind::Accessor {
+            get: getter.0,
+            set: NO_OBJECT,
+        };
+        let pair = b.heap.alloc_object(Value::NULL, kind)?;
+        b.heap.add_property_with(
+            proto,
+            key,
+            Value::object(pair),
+            ATTR_ACCESSOR | ATTR_CONFIGURABLE,
+        )?;
+    }
+    for &(name, op) in temporal::DURATION_METHODS {
+        let function = b.temporal_function(op, name)?;
+        b.define(proto, name, Value::object(function))?;
+    }
+    let tag = b.string("Temporal.Duration")?;
+    b.heap
+        .add_property_with(proto, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
+    Ok((namespace, proto))
 }
 
 /// Creates the intrinsics and global object of a realm, whose built-in functions record `realm`
@@ -3130,6 +3188,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     let tag = b.string("WeakRef")?;
     b.heap
         .add_property_with(weak_ref_proto, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
+    let (temporal, temporal_duration_proto) = temporal_namespace(&mut b, object_proto)?;
     let shadow_realm_proto = b.object(object_proto)?;
     b.constructor(
         global,
@@ -3813,6 +3872,8 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         async_disposable_stack_proto,
         weak_ref_proto,
         shadow_realm_proto,
+        temporal,
+        temporal_duration_proto,
         finalization_registry_proto,
         shared_array_buffer_proto,
         data_view_proto,
@@ -6778,8 +6839,10 @@ pub(crate) fn resolves_own_prototype_id(id: u16) -> bool {
 }
 
 pub(crate) fn is_constructible_id(id: u16) -> bool {
-    ALL.get(usize::from(id))
-        .is_some_and(|&native| is_constructible(native))
+    match ALL.get(usize::from(id)) {
+        Some(&native) => is_constructible(native),
+        None => crate::temporal::is_constructible_id(id),
+    }
 }
 
 /// Whether `value` is %eval% of the current realm, which makes a call named `eval` a direct
@@ -6856,7 +6919,7 @@ fn dispatch_native(
     construct: bool,
 ) -> VmResult<Value> {
     let Some(&native) = ALL.get(usize::from(id)) else {
-        return Err(Exn::Internal("unknown native function"));
+        return crate::temporal::dispatch(vm, id, this, args, construct);
     };
     if construct && !is_constructible(native) {
         return Err(vm.throw_error(ErrorKind::Type, "value is not a constructor"));

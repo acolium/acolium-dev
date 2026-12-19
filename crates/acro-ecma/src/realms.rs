@@ -33,6 +33,8 @@ pub(crate) enum HostGlobal {
     RealmCreator,
     /// A callable object with an [[IsHTMLDDA]] slot, like `document.all`.
     HtmlDda,
+    /// The Temporal namespace object, which is incomplete and so is not a global by default.
+    Temporal,
 }
 
 impl Vm {
@@ -238,6 +240,7 @@ impl Vm {
                 self.html_dda_exists = true;
                 Value::object(object)
             }
+            HostGlobal::Temporal => Value::object(self.realm.temporal),
         };
         let atom = self.heap.intern_str(name)?;
         self.heap.add_property_with(
