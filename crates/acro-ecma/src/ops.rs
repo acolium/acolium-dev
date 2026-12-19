@@ -1487,10 +1487,17 @@ impl Vm {
     }
 
     fn set_array_length(&mut self, array: ObjRef, value: Value) -> VmResult<bool> {
+        // OrdinarySet refuses to write a read-only own data property before it would call
+        // [[DefineOwnProperty]], so the value is not converted at all.
+        let record = *self.heap.object(array)?;
+        if !self.array_length_writable(&record) {
+            return Ok(false);
+        }
         let length = self.array_length_value(value)?;
         let record = *self.heap.object(array)?;
         if !self.array_length_writable(&record) {
-            // A read-only length accepts only the value it already has.
+            // The conversion made the length read-only. ArraySetLength then still accepts the
+            // length it already has.
             return Ok(length == self.array_length_of(&record));
         }
         self.store_array_length(array, length)
