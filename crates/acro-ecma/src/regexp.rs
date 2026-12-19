@@ -2613,7 +2613,7 @@ fn item_matches(item: SetItem, value: u32, folds: bool) -> bool {
         SetItem::Word(negated) => is_word_char(value, folds) != negated,
         SetItem::Space(negated) => is_space(value) != negated,
         SetItem::Property { ranges, negated } => {
-            crate::unicode_property_data::contains(ranges, value) != negated
+            crate::unicode_property::contains(ranges, value) != negated
         }
     }
 }
@@ -2623,7 +2623,7 @@ fn is_id_start(code: u32) -> bool {
     code == u32::from('$')
         || code == u32::from('_')
         || property_ranges("ID_Start")
-            .is_some_and(|ranges| crate::unicode_property_data::contains(ranges, code))
+            .is_some_and(|ranges| crate::unicode_property::contains(ranges, code))
 }
 
 /// Whether `code` may continue a capture group name: an `ID_Continue` character, `$`, ZWNJ or ZWJ,
@@ -2633,7 +2633,7 @@ fn is_id_part(code: u32) -> bool {
         || code == 0x200C
         || code == 0x200D
         || property_ranges("ID_Continue")
-            .is_some_and(|ranges| crate::unicode_property_data::contains(ranges, code))
+            .is_some_and(|ranges| crate::unicode_property::contains(ranges, code))
 }
 
 /// The code points of a property named in `\p{...}`: `Name=value` for a General_Category, Script

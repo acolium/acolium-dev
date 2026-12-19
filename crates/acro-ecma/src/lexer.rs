@@ -209,8 +209,8 @@ fn is_id_start(character: char) -> bool {
     if character.is_ascii() {
         return character.is_ascii_alphabetic() || character == '$' || character == '_';
     }
-    let ranges = crate::unicode_property_data::binary("ID_Start");
-    crate::unicode_property_data::contains(ranges, u32::from(character))
+    let ranges = crate::unicode_property::binary("ID_Start");
+    crate::unicode_property::contains(ranges, u32::from(character))
 }
 
 /// Whether `character` may continue an identifier: `ID_Continue`, `$`, or a joiner.
@@ -221,8 +221,8 @@ fn is_id_continue(character: char) -> bool {
     if matches!(character, '\u{200C}' | '\u{200D}') {
         return true;
     }
-    let ranges = crate::unicode_property_data::binary("ID_Continue");
-    crate::unicode_property_data::contains(ranges, u32::from(character))
+    let ranges = crate::unicode_property::binary("ID_Continue");
+    crate::unicode_property::contains(ranges, u32::from(character))
 }
 
 /// Whether `text` is an IdentifierName.
