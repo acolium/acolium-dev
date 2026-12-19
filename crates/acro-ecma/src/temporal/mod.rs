@@ -9,11 +9,12 @@
 //!
 //! The `Temporal` global is not defined by default: a host opts in with
 //! `Runtime::define_temporal` while the proposal is incompletely implemented. Implemented so
-//! far: Duration and the Plain classes (Date, Time, DateTime, YearMonth, MonthDay), with the
-//! iso8601 calendar only.
+//! far: Duration, Instant and the Plain classes (Date, Time, DateTime, YearMonth, MonthDay),
+//! with the iso8601 calendar only.
 
 mod calendar;
 mod duration;
+mod instant;
 mod iso;
 mod parse;
 mod plain_date;
@@ -201,6 +202,24 @@ ops! {
     PlainMonthDayToLocaleString,
     PlainMonthDayValueOf,
     PlainMonthDayToPlainDate,
+    InstantCtor,
+    InstantFrom,
+    InstantFromEpochMilliseconds,
+    InstantFromEpochNanoseconds,
+    InstantCompare,
+    InstantEpochMilliseconds,
+    InstantEpochNanoseconds,
+    InstantAdd,
+    InstantSubtract,
+    InstantUntil,
+    InstantSince,
+    InstantRound,
+    InstantEquals,
+    InstantToString,
+    InstantToJson,
+    InstantToLocaleString,
+    InstantValueOf,
+    DateToTemporalInstant,
 }
 
 const _: () = assert!(OPS.len() < 0x1000);
@@ -219,7 +238,8 @@ pub(crate) fn length(op: Op) -> u8 {
         Op::DurationCompare
         | Op::PlainDateCompare
         | Op::PlainTimeCompare
-        | Op::PlainDateTimeCompare => 2,
+        | Op::PlainDateTimeCompare
+        | Op::InstantCompare => 2,
         Op::DurationFrom
         | Op::DurationWith
         | Op::DurationAdd
@@ -262,7 +282,17 @@ pub(crate) fn length(op: Op) -> u8 {
         | Op::PlainMonthDayFrom
         | Op::PlainMonthDayWith
         | Op::PlainMonthDayEquals
-        | Op::PlainMonthDayToPlainDate => 1,
+        | Op::PlainMonthDayToPlainDate
+        | Op::InstantCtor
+        | Op::InstantFrom
+        | Op::InstantFromEpochMilliseconds
+        | Op::InstantFromEpochNanoseconds
+        | Op::InstantAdd
+        | Op::InstantSubtract
+        | Op::InstantUntil
+        | Op::InstantSince
+        | Op::InstantRound
+        | Op::InstantEquals => 1,
         _ => 0,
     }
 }
@@ -284,8 +314,9 @@ pub(crate) const PLAIN_TIME: u8 = 2;
 pub(crate) const PLAIN_DATE_TIME: u8 = 3;
 pub(crate) const PLAIN_YEAR_MONTH: u8 = 4;
 pub(crate) const PLAIN_MONTH_DAY: u8 = 5;
+pub(crate) const INSTANT: u8 = 6;
 
-pub(crate) const CLASS_COUNT: usize = 6;
+pub(crate) const CLASS_COUNT: usize = 7;
 
 pub(crate) const CLASSES: [ClassSpec; CLASS_COUNT] = [
     ClassSpec {
@@ -492,6 +523,32 @@ pub(crate) const CLASSES: [ClassSpec; CLASS_COUNT] = [
             ("toPlainDate", Op::PlainMonthDayToPlainDate),
         ],
     },
+    ClassSpec {
+        name: "Instant",
+        constructor: Op::InstantCtor,
+        statics: &[
+            ("from", Op::InstantFrom),
+            ("fromEpochMilliseconds", Op::InstantFromEpochMilliseconds),
+            ("fromEpochNanoseconds", Op::InstantFromEpochNanoseconds),
+            ("compare", Op::InstantCompare),
+        ],
+        getters: &[
+            ("epochMilliseconds", Op::InstantEpochMilliseconds),
+            ("epochNanoseconds", Op::InstantEpochNanoseconds),
+        ],
+        methods: &[
+            ("add", Op::InstantAdd),
+            ("subtract", Op::InstantSubtract),
+            ("until", Op::InstantUntil),
+            ("since", Op::InstantSince),
+            ("round", Op::InstantRound),
+            ("equals", Op::InstantEquals),
+            ("toString", Op::InstantToString),
+            ("toLocaleString", Op::InstantToLocaleString),
+            ("toJSON", Op::InstantToJson),
+            ("valueOf", Op::InstantValueOf),
+        ],
+    },
 ];
 
 /// Whether the Temporal function with native id `id` has [[Construct]].
@@ -529,8 +586,10 @@ pub(crate) fn dispatch(
         plain_date_time::dispatch(vm, op, this, args, construct)
     } else if op < Op::PlainMonthDayCtor {
         plain_year_month::dispatch(vm, op, this, args, construct)
-    } else {
+    } else if op < Op::InstantCtor {
         plain_month_day::dispatch(vm, op, this, args, construct)
+    } else {
+        instant::dispatch(vm, op, this, args, construct)
     }
 }
 

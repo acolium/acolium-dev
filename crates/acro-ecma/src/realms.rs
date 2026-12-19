@@ -240,7 +240,16 @@ impl Vm {
                 self.html_dda_exists = true;
                 Value::object(object)
             }
-            HostGlobal::Temporal => Value::object(self.realm.temporal),
+            HostGlobal::Temporal => {
+                let key = self.heap.intern_str("toTemporalInstant")?;
+                self.heap.add_property_with(
+                    self.realm.date_proto,
+                    key,
+                    Value::object(self.realm.date_to_temporal_instant),
+                    heap::ATTR_WRITABLE | heap::ATTR_CONFIGURABLE,
+                )?;
+                Value::object(self.realm.temporal)
+            }
         };
         let atom = self.heap.intern_str(name)?;
         self.heap.add_property_with(

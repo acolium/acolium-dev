@@ -165,9 +165,30 @@ pub(crate) fn string_precision(
     vm: &mut Vm,
     options: Value,
 ) -> VmResult<(Precision, i128, RoundingMode)> {
+    let (digits, mode, smallest) = string_precision_options(vm, options)?;
+    resolve_precision(vm, digits, mode, smallest)
+}
+
+/// Reads the precision options of a toString in alphabetical order: fractionalSecondDigits,
+/// roundingMode and smallestUnit.
+pub(crate) fn string_precision_options(
+    vm: &mut Vm,
+    options: Value,
+) -> VmResult<(Option<u8>, RoundingMode, UnitOption)> {
     let digits = fractional_second_digits_option(vm, options)?;
     let mode = rounding_mode_option(vm, options, RoundingMode::Trunc)?;
     let smallest = unit_option(vm, options, "smallestUnit")?;
+    Ok((digits, mode, smallest))
+}
+
+/// Validates the precision options a toString read, and gives the precision with its rounding
+/// as (increment in nanoseconds, mode).
+pub(crate) fn resolve_precision(
+    vm: &mut Vm,
+    digits: Option<u8>,
+    mode: RoundingMode,
+    smallest: UnitOption,
+) -> VmResult<(Precision, i128, RoundingMode)> {
     validate_unit(vm, smallest, UnitGroup::Time, false)?;
     if smallest == UnitOption::Unit(Unit::Hour) {
         return Err(vm.throw_error(ErrorKind::Range, "smallestUnit cannot be hours"));
@@ -213,12 +234,37 @@ pub(crate) fn format_time(time: Time, precision: Precision) -> String {
     text
 }
 
+/// Which units a round accepts, and how its increment is limited.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RoundLimit {
+    /// Time units; the increment divides the next larger unit (PlainTime).
+    Time,
+    /// Time units or a day; a day's increment is 1 (PlainDateTime).
+    TimeOrDay,
+    /// Time units; the increment divides a day, inclusive (Instant).
+    Day,
+}
+
 /// The options of a round: (increment, mode, smallest unit), where the smallest unit is
-/// required and limited to `group`.
+/// required and limited to the time units (and a day for PlainDateTime).
 pub(crate) fn round_options(
     vm: &mut Vm,
     round_to: Value,
     allow_day: bool,
+) -> VmResult<(u64, RoundingMode, Unit)> {
+    let limit = if allow_day {
+        RoundLimit::TimeOrDay
+    } else {
+        RoundLimit::Time
+    };
+    round_options_for(vm, round_to, limit)
+}
+
+/// The options of a round, with the units and increments `limit` allows.
+pub(crate) fn round_options_for(
+    vm: &mut Vm,
+    round_to: Value,
+    limit: RoundLimit,
 ) -> VmResult<(u64, RoundingMode, Unit)> {
     if round_to.is_undefined() {
         return Err(vm.throw_error(ErrorKind::Type, "round requires options"));
@@ -231,12 +277,20 @@ pub(crate) fn round_options(
     let increment = rounding_increment_option(vm, options)?;
     let mode = rounding_mode_option(vm, options, RoundingMode::HalfExpand)?;
     let smallest = unit_option(vm, options, "smallestUnit")?;
-    if !(allow_day && smallest == UnitOption::Unit(Unit::Day)) {
+    if !(limit == RoundLimit::TimeOrDay && smallest == UnitOption::Unit(Unit::Day)) {
         validate_unit(vm, smallest, UnitGroup::Time, false)?;
     }
     let UnitOption::Unit(smallest) = smallest else {
         return Err(vm.throw_error(ErrorKind::Range, "smallestUnit is required"));
     };
+    if limit == RoundLimit::Day {
+        // ValidateTemporalRoundingIncrement with the inclusive maximum of a day in the unit.
+        let maximum = (NS_PER_DAY / smallest.nanoseconds()) as u64;
+        if increment > maximum || !maximum.is_multiple_of(increment) {
+            return Err(vm.throw_error(ErrorKind::Range, "roundingIncrement does not divide a day"));
+        }
+        return Ok((increment, mode, smallest));
+    }
     // A day can only be rounded to an increment of 1 (ValidateTemporalRoundingIncrement with
     // the inclusive maximum of 1).
     match smallest.maximum_increment() {

@@ -3196,6 +3196,10 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     b.heap
         .add_property_with(weak_ref_proto, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
     let (temporal, temporal_protos) = temporal_namespace(&mut b, object_proto)?;
+    let date_to_temporal_instant = b.temporal_function(
+        crate::temporal::Op::DateToTemporalInstant,
+        "toTemporalInstant",
+    )?;
     let shadow_realm_proto = b.object(object_proto)?;
     b.constructor(
         global,
@@ -3881,6 +3885,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         shadow_realm_proto,
         temporal,
         temporal_protos,
+        date_to_temporal_instant,
         finalization_registry_proto,
         shared_array_buffer_proto,
         data_view_proto,

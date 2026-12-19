@@ -41,7 +41,7 @@ pub fn now() -> f64 {
 }
 
 /// The time value of a Date object, or a TypeError for any other receiver.
-fn this_time(vm: &mut Vm, this: Value) -> VmResult<f64> {
+pub(crate) fn this_time(vm: &mut Vm, this: Value) -> VmResult<f64> {
     let is_date = match this.as_object() {
         Some(object) => vm.heap.object(object)?.kind == Kind::Date,
         None => false,

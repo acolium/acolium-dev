@@ -251,6 +251,9 @@ pub struct Realm {
     pub temporal: ObjRef,
     /// The prototypes of the Temporal classes, indexed by their `Kind::Temporal` class.
     pub temporal_protos: [ObjRef; crate::temporal::CLASS_COUNT],
+    /// Date.prototype.toTemporalInstant, which Date.prototype has only once the host defines
+    /// Temporal.
+    pub date_to_temporal_instant: ObjRef,
     pub typed_array_proto: ObjRef,
     /// The prototypes of the twelve typed array constructors, in `Element::ALL` order.
     pub typed_protos: [ObjRef; 12],
@@ -320,6 +323,7 @@ impl Realm {
             &mut self.abstract_module_source_ctor,
             &mut self.shadow_realm_proto,
             &mut self.temporal,
+            &mut self.date_to_temporal_instant,
             &mut self.script_scope,
             &mut self.typed_array_proto,
             &mut self.weak_ref_proto,
