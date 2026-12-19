@@ -2977,6 +2977,7 @@ impl Compiler<'_> {
             ForInTarget::Pattern(_, pattern) => self.bind_pattern(pattern, ORIGIN)?,
             ForInTarget::Destructure(pattern) => self.bind_pattern_mode(pattern, ORIGIN, false)?,
             ForInTarget::Target(Expr::Ident(name, pos)) => self.store_name(name, *pos, false)?,
+            ForInTarget::Target(call @ Expr::Call(_)) => self.assign_to_call(call)?,
             ForInTarget::Target(Expr::Member(object, name)) => {
                 let mark = self.f().next_reg;
                 let key = self.temp(ORIGIN)?;
@@ -4648,6 +4649,9 @@ impl Compiler<'_> {
         value_needed: bool,
         target: &Expr,
     ) -> CResult<()> {
+        if matches!(target, Expr::Call(_)) {
+            return self.assign_to_call(target);
+        }
         let step = if increment { Instr::Inc } else { Instr::Dec };
         match target {
             Expr::PrivateMember(object, name) => {
@@ -4918,7 +4922,18 @@ impl Compiler<'_> {
         })
     }
 
+    /// A sloppy assignment to a call: the call is evaluated, then a ReferenceError is thrown
+    /// before anything else, the value or the old value included (Annex B).
+    fn assign_to_call(&mut self, call: &Expr) -> CResult<()> {
+        self.expr(call)?;
+        self.emit(Instr::ThrowCallAssignment);
+        Ok(())
+    }
+
     fn assign(&mut self, op: Option<BinOp>, target: &Expr, value: &Expr) -> CResult<()> {
+        if matches!(target, Expr::Call(_)) {
+            return self.assign_to_call(target);
+        }
         match target {
             Expr::PrivateMember(object, name) => {
                 let mark = self.f().next_reg;

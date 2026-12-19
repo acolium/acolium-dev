@@ -422,6 +422,8 @@ pub enum Instr {
     /// Throws the ReferenceError that `delete super.name` raises, since a super reference is never
     /// deletable.
     ThrowSuperReference,
+    /// Throws the ReferenceError of assigning to a call, after the call (Annex B).
+    ThrowCallAssignment,
     /// Makes `home` the home object of the method `func`.
     SetHome {
         func: Reg,

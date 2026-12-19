@@ -3916,6 +3916,13 @@ impl Vm {
                     let strict = code.is_strict;
                     tri!(self.super_set(home_value, key_value, acc, this_value, strict));
                 }
+                Instr::ThrowCallAssignment => {
+                    save_pc!();
+                    tri!(Err(self.throw_error(
+                        ErrorKind::Reference,
+                        "Invalid left-hand side in assignment"
+                    )));
+                }
                 Instr::ThrowSuperReference => {
                     save_pc!();
                     tri!(Err(self.throw_error(

@@ -332,6 +332,17 @@ fn is_assignment_target(expr: &Expr) -> bool {
 }
 
 impl<'a> Parser<'a> {
+    /// A target of `=`, a compound assignment, an update or a for-in/of head. Sloppy code also
+    /// accepts a call, which throws a ReferenceError after the call when it is assigned (Annex B
+    /// Runtime Errors for Function Call Assignment Targets). An ImportCall, whose callee is an
+    /// internal `%` name, is not a CallExpression and stays an early error.
+    fn is_simple_target(&self, expr: &Expr) -> bool {
+        is_assignment_target(expr)
+            || (!self.strict
+                && matches!(expr, Expr::Call(call)
+                    if !matches!(&call.callee, Expr::Ident(name, _) if name.starts_with('%'))))
+    }
+
     pub fn new(source: &'a str) -> Self {
         Self::with_lone_surrogates(source, &[])
     }
@@ -1494,7 +1505,7 @@ impl<'a> Parser<'a> {
                         return self.for_in_rest(ForInTarget::Destructure(pattern), false);
                     }
                     self.check_strict_target(&expr)?;
-                    if !is_assignment_target(&expr) {
+                    if !self.is_simple_target(&expr) {
                         return Err(self.invalid_target(&expr, "invalid for-in target"));
                     }
                     self.advance();
@@ -1509,7 +1520,7 @@ impl<'a> Parser<'a> {
                         return self.for_in_rest(ForInTarget::Destructure(pattern), true);
                     }
                     self.check_strict_target(&expr)?;
-                    if !is_assignment_target(&expr) {
+                    if !self.is_simple_target(&expr) {
                         return Err(self.invalid_target(&expr, "invalid for-of target"));
                     }
                     self.advance();
@@ -2314,7 +2325,7 @@ impl<'a> Parser<'a> {
                     });
                 }
                 self.check_strict_target(&target)?;
-                if !is_assignment_target(&target) {
+                if !self.is_simple_target(&target) {
                     return Err(self.syntax("invalid assignment target"));
                 }
                 self.advance();
@@ -2564,7 +2575,7 @@ impl<'a> Parser<'a> {
                 self.advance();
                 let target = self.unary()?;
                 self.check_strict_target(&target)?;
-                if !is_assignment_target(&target) {
+                if !self.is_simple_target(&target) {
                     return Err(self.invalid_target(&target, "invalid update target"));
                 }
                 return Ok(Expr::Update {
@@ -2594,7 +2605,7 @@ impl<'a> Parser<'a> {
             && !self.current().newline_before
         {
             self.check_strict_target(&expr)?;
-            if !is_assignment_target(&expr) {
+            if !self.is_simple_target(&expr) {
                 return Err(self.invalid_target(&expr, "invalid update target"));
             }
             let increment = self.at_punct(P::PlusPlus);
