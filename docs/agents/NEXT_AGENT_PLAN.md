@@ -1,4 +1,96 @@
-## PR #19 full Test262 at oracle parity, source text, staging fixes — 2026-12-18/19 (latest)
+## PR #19 technical review fixes (R01–R23) — 2026-12-19 (latest)
+
+**Task:** the user supplied a technical review of PR #19 at `d3d0183` (recommendation: request changes; findings R01–R23) and asked to check and fix it. Every finding was reproduced or checked against the code before it was changed, and each fix has a test that fails on the old code (except where noted). 29 commits, `d8aff88`..`bf2d176`, all fast-forward on `acro-ecma/engine-2026-11`.
+
+**Findings and commits:**
+- R01 (Rust 1.87 floor): `d8aff88` removes let-chains. `cargo +1.87.0 check -p acro-ecma --all-targets` passes. The *workspace* still fails on 1.87 in `acro-layout` (lib.rs, around line 7147) and `acro-platform-macos` (`interactive_demo.rs`, around line 11284); that code comes from main, not from this PR.
+- R21 (Clippy `manual_slice_fill`): `eb18429`. Clippy 1.100 is not installed here; lint was run with 1.97.
+- R02 (job queue replaced per checkpoint, splitting realms): `4a30a09`, `Heap::discard_element_prefix` in `drain_jobs`.
+- R03/R04 (waiter records not tied to their agent; async waiters leaked on drop): `69ef206`, `SharedBlock::remove_waiter` matches `Arc::ptr_eq`, `impl Drop for Vm` removes async waiters, rollback when `wait_result` fails.
+- R05 (`Duration` overflow panic): `1674780`, `Duration::try_from_secs_f64` plus `checked_add`; an unrepresentable timeout waits without a deadline.
+- R06 (stale or foreign host handles): `37ba23a`, `HostHandle { runtime, slot, generation }`; a released slot bumps its generation, `u32::MAX` retires it.
+- R07 (retrying a failed graph load skipped loaded modules): `60796c1`.
+- R10/R11 (`delete` on primitives; keys converted twice): `481285e`.
+- R12 (read-only array `length` converted before refusing): `1561fab`.
+- R08 (destructured parameters bound out of order; defaults ignored): `e2b74b5`, in `compiler/emit.rs` (`parameter_pattern_names`, separate body scope when a pattern exists). It also fixed a body direct-eval `var` that parameter closures could see.
+- R09/R14 (runner concatenated the harness with the test, so strict tests ran the harness in strict mode): `16b5ed1`, `Prepared { setup, script, module }`; both engines evaluate setup first. All 13 `staging/sm/strict` files now pass in both engines. The old handover's claim that they fail by design was wrong.
+- R13/R16 (negative tests not checked for phase or constructor; a pending module counted as a pass): `b8c6404` adds `Runtime::eval_module_phased`, `ModulePhase`, `ModuleState` and `last_thrown_constructor`. `b3b8e3f` adds `Phase`/`Negative`/`TestOutcome`, checks phase and constructor, and fails pending modules in non-async tests.
+- R23/R15 (file-level verdicts hid mode gaps; loose baseline checks): `ee62917`.
+  - The ledger is now `path oracle acro modes detail`. `modes` holds `mode=oracle/acro[+retry]` entries, and `detail` escapes backslash, tab, CR, LF, U+2028 and U+2029.
+  - The summary prints the mode parity gap; `--require-parity` fails on it.
+  - `--check` fails on baseline paths that did not run, duplicate lines and an empty comparison, unless `--check-scope subset` is given.
+  - `scripts/acro-ecma-test262-progress.sh` counts mode gaps and treats removed baseline rows as failures. `scripts/acro-ecma-test262-gaps.sh` reads the detail from column 5.
+- Engine bugs that the stricter runner exposed:
+  - `9087487`: unsupported import attributes fail while loading (resolution phase), not at parse.
+  - `eced94a`: `let undefined` at script top level throws at GlobalDeclarationInstantiation (runtime), not as an early error.
+- Oracle phase classification, so that QuickJS-NG is held to the same rule:
+  - `8d5456f` and `949e471`: an empty or location-only stack means parse. A missing stack, such as a `Test262Error`, means runtime. An error located in another module during `Module::declare` means resolution.
+  - The remaining oracle-only failures are genuine QuickJS-NG deviations: `decl-lex-restricted-global`, `json-invalid`, `import-defer-of-syntax-error-fails` (no `import defer` syntax), and the two `export-expname-*-unpaired-surrogate` tests.
+- R22 (regenerating the property tables deleted hand-written helpers): `9ac817d` moves `contains`/`binary` to `src/unicode_property.rs`. `48346d6` adds `scripts/acro-ecma-unicode-regen-check.sh`, which regenerates, compares, compiles and restores.
+- R20 (module traversal and normalization bounds):
+  - `f3989c3`: a real bug found while measuring. Module init code was not a code-collection root, so with about 400 modules a collection between creating and linking a module freed it, and linking failed with "pc out of range".
+  - `278568f`: link and evaluate walk explicit frames instead of recursing. Before it, a debug build overflowed a 2 MiB thread at about 760 chained modules and a release build at about 5,600, and the process aborted. A 100,000-module chain now works; `export *` chains of 20,000 pass in debug.
+  - `8b899ec`: canonical reordering is a stable sort per run of non-starters. 80,001 marks took 4.4 s before and take 3 ms now.
+- R18 (retained source text not charged): `b08aae1`.
+  - `register` charges each shared text once and releases it if registration fails.
+  - Freeing the last code that holds a text (`source_release`: both reference counts are 1) releases the charge.
+  - `code_charges` counts each distinct text, so the collector's `debug_assert` covers it.
+- R19 (template cache kept the objects of dead sites): `1ae7be1` removes a freed code's template-site entries; the objects go at the next collection unless script holds them.
+- R17 (Unicode version mix):
+  - `f14fa2e`: the lexer and StringToBigInt used Rust `is_whitespace`, which includes U+0085, so `1\u0085+ 1` evaluated. They now use `string::is_js_whitespace`.
+  - `10ceb28`: case mapping and regexp folding use generated Unicode 17 tables (`scripts/generate-unicode-case.js` → `src/unicode_case_data.rs`, applied by `src/unicode_case.rs` with Final_Sigma from the Cased and Case_Ignorable tables). Every code point now gives identical results on 1.87, on 1.97 and in Node; 1.87 differed before.
+  - `14beccc`: regexp flags use `is_id_continue`.
+  - `bf2d176`: normalization data is generated from Unicode 17 via the `unicodedata2` package. All four forms match Node for every code point; NFD, NFKC and NFKD differed with the 15.1 data.
+
+**Performance observations** (release builds, same machine, best of three):
+- Case conversion of 1 MB strings, 20 upper and lower rounds: ASCII 77 → 40 ms; mixed Greek 415 → 282 ms.
+- Normalization: see R20 above.
+- No other hot path changed.
+
+**Verification actually run:**
+- At the tip: `cargo test -p acro-ecma` (906 passed, 0 failed), `cargo clippy -p acro-ecma --all-targets -- -D warnings` (Rust 1.97), `cargo fmt --all -- --check`, and `cargo +1.87.0 check -p acro-ecma --all-targets`.
+- `scripts/acro-ecma-unicode-regen-check.sh` with `PYTHON` set to a venv holding `unicodedata2==17.0.1`.
+- Every behaviour fix was confirmed to fail on the old code (revert, run the test, restore).
+- Full Test262 censuses (53,616 tests): at `8d5456f`, `b08aae1` and `bf2d176`. Results are summarised below.
+- Gate subsets at `8b899ec`: 30,496/30,496 acro-ecma passes, with file and mode parity gaps both 0.
+
+**Full census at `bf2d176`:**
+- 53,616 tests, 0 skipped. acro-ecma passes 45,613; the oracle passes 44,487.
+- Parity gap 0 at file level and 0 at mode level (102,994 modes). acro-ecma alone passes 1,126 files.
+- 20 modes needed the large limits.
+- The gate paths are 30,496/30,496 acro-ecma passes.
+- Against the `d3d0183`-era ledger (45,600): +13 strict-mode files from R09, no acro-ecma regressions.
+- Against `b08aae1`: no verdict changes.
+
+**Not run:**
+- `scripts/check-local.sh` (workspace). No other crate depends on acro-ecma; the workspace fmt check was run.
+- `scripts/acro-ecma-es2026.sh` itself. Its gate awk was run on the new ledger format, and the gate paths were counted from the full census.
+- Clippy 1.100, which is not installed.
+- A regeneration check of `unicode_sequence_data.rs` (needs the npm package path).
+
+**Intermediate commits:**
+- Between `b3b8e3f` and `eced94a`, the stricter runner reported 9 acro-ecma Test262 failures that `9087487` and `eced94a` then fixed. Crate tests and Clippy were green at every commit.
+- No local commit was pushed before its checks; two lint and format slips were amended into their own unpushed commits.
+
+**Known risks and deferred work:**
+- Realms are still never freed (R19, second half). A ShadowRealm loop holds every realm's intrinsics until the heap limit, which bounds it because realm objects are heap-charged. Reclaiming realms needs realm records traced from their objects, wrappers, jobs and module maps instead of being roots; a creation quota is a product decision and was not added.
+- The `\p{...}` property aliases still come from `vendor/rquickjs/sys/quickjs/unicode_gen_def.h` (R17). Replace them with pinned PropertyValueAliases data before the vendor tree is removed.
+- `resolve_export`, `exported_names`, `ready_for_sync_execution` and `gather_async_dependencies` still recurse, and `exported_names` uses `Vec::contains`. `export *` chains of 20,000 were measured fine in debug; deeper graphs were not tested.
+- The template-object fix keeps a dead site's object for one more collection.
+- With only the standard library's `unicodedata` (Python 3.13 has 15.1), the regeneration check refuses to run instead of producing 15.1 tables.
+
+**Next bounded target:** Temporal remains the largest failing area (about 7,000 tests). A `Temporal.Duration` work-in-progress is stashed locally as `stash@{0}` "temporal duration WIP", with backups at the session scratchpad `temporal-wip.patch` and `temporal-wip-new.tgz`. It is unverified and was not committed, so treat it as a sketch only. The bundling decision for time zone and CLDR data from the previous section still applies.
+
+**Invariants:**
+- Keep `Instr` at 8 bytes and rare paths out of the dispatch loop.
+- Diff the full ledger per change: compare per-mode columns and both oracle and acro verdicts, since a file-level verdict can hide a mode.
+- Every generated Unicode table must stay at one Unicode version (17.0 now), checked with the regeneration script.
+
+**Constraints for the next agent:** no hosted CI; `.github/workflows/` stays absent. No new PRs. Push fast-forward only to `acro-ecma/engine-2026-11`.
+
+---
+
+## PR #19 full Test262 at oracle parity, source text, staging fixes — 2026-12-18/19
 
 **Goal in force:** the user asked that PR #19 pass all tests. The strict gate still passes, and the whole Test262 tree now has **no test that the QuickJS-NG oracle passes and acro-ecma fails**. What still fails is mostly unimplemented subsystems (Temporal, Intl, ShadowRealm); see below.
 
