@@ -361,6 +361,10 @@ pub struct Vm {
     pub(crate) host_functions: Vec<Rc<std::cell::RefCell<crate::host::HostFunction>>>,
     /// The values the host keeps (`HostHandle`); collector roots.
     pub(crate) host_handles: Vec<Option<Value>>,
+    /// The use of each `host_handles` slot, which a release advances; `u32::MAX` retires it.
+    pub(crate) host_handle_generations: Vec<u32>,
+    /// The identity of this runtime in its `HostHandle`s.
+    pub(crate) host_runtime_id: u32,
     /// How other agents wake this one's waiters.
     pub(crate) agent_signal: std::sync::Arc<crate::shared_memory::AgentSignal>,
     /// The token of the next waiter of this agent.
@@ -704,6 +708,8 @@ impl Vm {
             shared_blocks: Vec::new(),
             host_functions: Vec::new(),
             host_handles: Vec::new(),
+            host_handle_generations: Vec::new(),
+            host_runtime_id: crate::host::new_runtime_id(),
             agent_signal: std::sync::Arc::default(),
             next_waiter_token: 0,
             exception: Value::UNDEFINED,

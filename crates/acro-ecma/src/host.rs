@@ -25,9 +25,27 @@ pub enum HostValue {
 }
 
 /// A script value that the host keeps alive until it releases it with
-/// [`crate::Runtime::release_handle`].
+/// [`crate::Runtime::release_handle`]. A handle names its runtime and the use of its slot, so a
+/// released handle, or one of another runtime, never reaches a value kept later.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct HostHandle(u32);
+pub struct HostHandle {
+    runtime: u32,
+    slot: u32,
+    generation: u32,
+}
+
+/// The identity of the next runtime that keeps a host value; 0 is never used.
+static NEXT_RUNTIME_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+
+/// A new runtime identity for host handles. After 2^32 - 1 runtimes the identities repeat.
+pub(crate) fn new_runtime_id() -> u32 {
+    loop {
+        let id = NEXT_RUNTIME_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if id != 0 {
+            return id;
+        }
+    }
+}
 
 /// Why a host function did not return a value: a script exception that one of the
 /// [`HostCall`] methods raised, which goes on unwinding, or a TypeError the host raises.
@@ -150,27 +168,58 @@ impl Vm {
 
     /// Roots `value` for the host in `host_handles`.
     pub(crate) fn keep_host_value(&mut self, value: Value) -> VmResult<HostHandle> {
-        if let Some(index) = self.host_handles.iter().position(|slot| slot.is_none()) {
+        // A slot whose generation is spent is retired rather than reused.
+        let vacant = self
+            .host_handles
+            .iter()
+            .zip(&self.host_handle_generations)
+            .position(|(slot, &generation)| slot.is_none() && generation != u32::MAX);
+        if let Some(index) = vacant {
             self.host_handles[index] = Some(value);
-            return Ok(HostHandle(index as u32));
+            return Ok(HostHandle {
+                runtime: self.host_runtime_id,
+                slot: index as u32,
+                generation: self.host_handle_generations[index],
+            });
         }
         let index = u32::try_from(self.host_handles.len()).map_err(|_| Exn::OutOfMemory)?;
         self.host_handles
             .try_reserve(1)
             .map_err(|_| Exn::OutOfMemory)?;
+        self.host_handle_generations
+            .try_reserve(1)
+            .map_err(|_| Exn::OutOfMemory)?;
         self.host_handles.push(Some(value));
-        Ok(HostHandle(index))
+        self.host_handle_generations.push(0);
+        Ok(HostHandle {
+            runtime: self.host_runtime_id,
+            slot: index,
+            generation: 0,
+        })
+    }
+
+    /// The slot of `handle` while it is a live handle of this runtime.
+    fn host_slot(&self, handle: HostHandle) -> Option<usize> {
+        let index = handle.slot as usize;
+        let live = handle.runtime == self.host_runtime_id
+            && self.host_handle_generations.get(index) == Some(&handle.generation)
+            && self.host_handles.get(index).is_some_and(Option::is_some);
+        live.then_some(index)
     }
 
     /// The value the host keeps under `handle`.
     pub(crate) fn host_value(&self, handle: HostHandle) -> Option<Value> {
-        self.host_handles.get(handle.0 as usize).copied().flatten()
+        self.host_slot(handle)
+            .and_then(|index| self.host_handles[index])
     }
 
-    /// Stops keeping `handle`'s value.
+    /// Stops keeping `handle`'s value. A handle released before, or of another runtime, is
+    /// ignored.
     pub(crate) fn release_host_value(&mut self, handle: HostHandle) {
-        if let Some(slot) = self.host_handles.get_mut(handle.0 as usize) {
-            *slot = None;
+        if let Some(index) = self.host_slot(handle) {
+            self.host_handles[index] = None;
+            let generation = &mut self.host_handle_generations[index];
+            *generation = generation.saturating_add(1);
         }
     }
 

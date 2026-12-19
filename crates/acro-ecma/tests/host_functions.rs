@@ -147,3 +147,42 @@ fn a_called_handle_collects_its_garbage() {
         Completion::Number(199_999.0)
     );
 }
+
+/// A runtime whose `keep(f)` keeps `f` and records its handle.
+fn keeping_runtime() -> (Runtime, Rc<RefCell<Vec<HostHandle>>>) {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+    let kept: Rc<RefCell<Vec<HostHandle>>> = Rc::default();
+    let slot = Rc::clone(&kept);
+    runtime
+        .define_host_function("keep", move |call| {
+            slot.borrow_mut().push(call.keep_function(0)?);
+            Ok(HostValue::Undefined)
+        })
+        .expect("defines");
+    (runtime, kept)
+}
+
+#[test]
+fn released_and_foreign_handles_never_reach_other_values() {
+    let (mut a, kept_a) = keeping_runtime();
+    let (mut b, kept_b) = keeping_runtime();
+    a.eval("keep(() => 11)").expect("keeps");
+    b.eval("keep(() => 33)").expect("keeps");
+    let old = kept_a.borrow()[0];
+    assert_eq!(a.call_handle(old, &[]), Ok(Completion::Number(11.0)));
+    // A handle of runtime A names nothing in runtime B, even where B uses the same slot.
+    assert!(b.call_handle(old, &[]).is_err());
+    b.release_handle(old);
+    let foreign = kept_b.borrow()[0];
+    assert_eq!(b.call_handle(foreign, &[]), Ok(Completion::Number(33.0)));
+    // Once released, the old handle stays dead after its slot is reused and the heap moves.
+    a.release_handle(old);
+    a.eval("keep(() => 22)").expect("keeps");
+    a.collect_garbage();
+    let new = kept_a.borrow()[1];
+    assert!(a.call_handle(old, &[]).is_err());
+    a.release_handle(old);
+    assert_eq!(a.call_handle(new, &[]), Ok(Completion::Number(22.0)));
+    a.release_handle(new);
+    assert!(a.call_handle(new, &[]).is_err());
+}
