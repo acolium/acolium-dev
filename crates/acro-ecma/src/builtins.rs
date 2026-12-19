@@ -8767,11 +8767,16 @@ fn dispatch_native(
                 ));
             }
             // A function compiled from source shows its source text (ECMA-262 20.2.3.5 step 2).
-            if let Some(object) = this.as_object()
-                && let Ok(Kind::Closure { code, .. }) = vm.heap.object(object).map(|r| r.kind)
-                && let Some(code) = vm.codes.get(code as usize).map(Rc::clone)
-                && let Some(text) = code.source.as_ref().and_then(FunctionSource::text)
-            {
+            let code =
+                this.as_object()
+                    .and_then(|object| match vm.heap.object(object).map(|r| r.kind) {
+                        Ok(Kind::Closure { code, .. }) => {
+                            vm.codes.get(code as usize).map(Rc::clone)
+                        }
+                        _ => None,
+                    });
+            let source = code.as_ref().and_then(|code| code.source.as_ref());
+            if let Some(text) = source.and_then(FunctionSource::text) {
                 return vm.alloc_string_value(JsStr::from_str_lossless(text));
             }
             // Any other function shows the native form, whose name must be a PropertyName

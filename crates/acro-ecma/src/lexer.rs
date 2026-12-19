@@ -281,11 +281,14 @@ impl<'a> Lexer<'a> {
     /// Appends the code units of `character`, found at byte offset `at`, restoring a lone
     /// surrogate that the U+FFFD there stands for.
     fn push_char(&self, units: &mut Vec<u16>, character: char, at: usize) {
-        if character == char::REPLACEMENT_CHARACTER
-            && let Ok(index) = self
-                .lone
+        let lone = if character == char::REPLACEMENT_CHARACTER {
+            self.lone
                 .binary_search_by_key(&(at as u32), |entry| entry.0)
-        {
+                .ok()
+        } else {
+            None
+        };
+        if let Some(index) = lone {
             units.push(self.lone[index].1);
             return;
         }

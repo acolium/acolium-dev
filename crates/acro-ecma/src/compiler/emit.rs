@@ -2140,9 +2140,8 @@ impl Compiler<'_> {
             },
             _ => None,
         };
-        if let Some((name, name_pos, default)) = named
-            && !self.with_scopes_for(name).is_empty()
-        {
+        let named = named.filter(|(name, _, _)| !self.with_scopes_for(name).is_empty());
+        if let Some((name, name_pos, default)) = named {
             let object = self.resolve_reference(name, name_pos)?;
             self.emit_steps(steps);
             if let Some((inner, value)) = default {

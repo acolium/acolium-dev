@@ -162,9 +162,11 @@ impl Vm {
         // canonical numeric key succeeds without coercing the value when the
         // receiver differs; a valid key follows OrdinarySet in that case.
         // Do this before traversing the prototype chain or inherited setters.
-        if crate::typed_array::numeric_key(self, key).is_some()
-            && let Some(view) = crate::typed_array::view(self, object)?
-        {
+        let view = match crate::typed_array::numeric_key(self, key) {
+            Some(_) => crate::typed_array::view(self, object)?,
+            None => None,
+        };
+        if let Some(view) = view {
             // Assignment to a canonical numeric key of an immutable buffer always fails.
             if crate::typed_array::buffer_immutable(self, view.buffer)? {
                 return Ok(false);

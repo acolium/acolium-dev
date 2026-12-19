@@ -238,9 +238,11 @@ pub(crate) fn set(vm: &mut Vm, this: Value, args: &[Value], element: Element) ->
         let message = format!("{method} called on an incompatible receiver");
         return Err(vm.throw_error(ErrorKind::Type, &message));
     };
-    if let Some(buffer) = buffer.as_object()
-        && crate::typed_array::buffer_immutable(vm, buffer)?
-    {
+    let immutable = match buffer.as_object() {
+        Some(buffer) => crate::typed_array::buffer_immutable(vm, buffer)?,
+        None => false,
+    };
+    if immutable {
         let message = format!("{method} cannot write to an immutable buffer");
         return Err(vm.throw_error(ErrorKind::Type, &message));
     }

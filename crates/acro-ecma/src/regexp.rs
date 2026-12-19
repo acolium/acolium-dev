@@ -2093,9 +2093,10 @@ impl Matcher<'_> {
                 };
                 if Self::is_single_char(body) {
                     self.repeat_single(body, &bounds, pos, next)
-                } else if let Node::Class(class) = body.as_ref()
-                    && !class.strings.iter().any(Vec::is_empty)
-                {
+                } else if let Some(class) = match body.as_ref() {
+                    Node::Class(class) if !class.strings.iter().any(Vec::is_empty) => Some(class),
+                    _ => None,
+                } {
                     self.repeat_class(class, &bounds, pos, next)
                 } else if let Node::Seq(nodes) = body.as_ref() {
                     if bounds.groups.is_empty()
@@ -2379,9 +2380,12 @@ impl Matcher<'_> {
             let plausible = edge == actual
                 || folded
                     .is_some_and(|folded| canonicalize(edge, self.flags.full_unicode()) == folded);
-            if plausible && let Some(end) = self.match_code_points(string, pos) {
-                ends.push(end);
-            }
+            let end = if plausible {
+                self.match_code_points(string, pos)
+            } else {
+                None
+            };
+            ends.extend(end);
         }
         ends
     }
