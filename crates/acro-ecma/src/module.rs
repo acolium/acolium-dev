@@ -46,6 +46,13 @@ pub(crate) enum Status {
     Evaluated,
 }
 
+/// A module whose requests a graph traversal is visiting, and the next request to visit.
+struct GraphFrame {
+    index: u32,
+    children: Vec<u32>,
+    next: usize,
+}
+
 /// [[AsyncEvaluationOrder]].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AsyncOrder {
@@ -500,8 +507,8 @@ impl Vm {
     /// again.
     pub(crate) fn link_module(&mut self, root: u32) -> VmResult<()> {
         let mut stack = Vec::new();
-        match self.inner_link(root, &mut stack, 0) {
-            Ok(_) => Ok(()),
+        match self.inner_link(root, &mut stack) {
+            Ok(()) => Ok(()),
             Err(error) => {
                 for index in stack {
                     if let Ok(record) = self.module_mut(index) {
@@ -513,10 +520,54 @@ impl Vm {
         }
     }
 
-    fn inner_link(&mut self, index: u32, stack: &mut Vec<u32>, mut dfs: u32) -> VmResult<u32> {
+    /// InnerModuleLinking over the graph from `root`, with explicit frames in place of native
+    /// recursion so that a long chain of imports cannot exhaust the native stack.
+    fn inner_link(&mut self, root: u32, stack: &mut Vec<u32>) -> VmResult<()> {
+        let mut dfs = 0;
+        let mut frames: Vec<GraphFrame> = Vec::new();
+        if let Some(frame) = self.enter_link(root, stack, &mut dfs)? {
+            frames.push(frame);
+        }
+        while let Some(frame) = frames.last_mut() {
+            let index = frame.index;
+            if let Some(required) = frame.children.get(frame.next).copied() {
+                frame.next += 1;
+                if let Some(child) = self.enter_link(required, stack, &mut dfs)? {
+                    frames.push(child);
+                } else {
+                    self.after_linking(index, required)?;
+                }
+                continue;
+            }
+            frames.pop();
+            self.initialize_environment(index)?;
+            let record = self.module(index)?;
+            if record.dfs_ancestor_index == record.dfs_index {
+                while let Some(done) = stack.pop() {
+                    self.module_mut(done)?.status = Status::Linked;
+                    if done == index {
+                        break;
+                    }
+                }
+            }
+            if let Some(parent) = frames.last() {
+                self.after_linking(parent.index, index)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The first steps of InnerModuleLinking for `index`: a frame over its requests when it
+    /// still needs linking, or `None` when it is synthetic or already linking or linked.
+    fn enter_link(
+        &mut self,
+        index: u32,
+        stack: &mut Vec<u32>,
+        dfs: &mut u32,
+    ) -> VmResult<Option<GraphFrame>> {
         let record = self.module(index)?;
         if record.synthetic {
-            return Ok(dfs);
+            return Ok(None);
         }
         if matches!(
             record.status,
@@ -526,38 +577,34 @@ impl Vm {
                 | Status::Evaluated
                 | Status::Evaluating
         ) {
-            return Ok(dfs);
+            return Ok(None);
         }
         if record.status != Status::Unlinked {
             return Err(Exn::Internal("linking an unloaded module"));
         }
-        let loaded = record.loaded.clone();
+        let children = record.loaded.clone();
         let record = self.module_mut(index)?;
         record.status = Status::Linking;
-        record.dfs_index = dfs;
-        record.dfs_ancestor_index = dfs;
-        dfs += 1;
+        record.dfs_index = *dfs;
+        record.dfs_ancestor_index = *dfs;
+        *dfs += 1;
         stack.push(index);
-        for required in loaded {
-            dfs = self.inner_link(required, stack, dfs)?;
-            let target = self.module(required)?;
-            if !target.synthetic && target.status == Status::Linking {
-                let ancestor = target.dfs_ancestor_index;
-                let record = self.module_mut(index)?;
-                record.dfs_ancestor_index = record.dfs_ancestor_index.min(ancestor);
-            }
+        Ok(Some(GraphFrame {
+            index,
+            children,
+            next: 0,
+        }))
+    }
+
+    /// The steps of InnerModuleLinking for `index` after linking its request `required`.
+    fn after_linking(&mut self, index: u32, required: u32) -> VmResult<()> {
+        let target = self.module(required)?;
+        if !target.synthetic && target.status == Status::Linking {
+            let ancestor = target.dfs_ancestor_index;
+            let record = self.module_mut(index)?;
+            record.dfs_ancestor_index = record.dfs_ancestor_index.min(ancestor);
         }
-        self.initialize_environment(index)?;
-        let record = self.module(index)?;
-        if record.dfs_ancestor_index == record.dfs_index {
-            while let Some(done) = stack.pop() {
-                self.module_mut(done)?.status = Status::Linked;
-                if done == index {
-                    break;
-                }
-            }
-        }
-        Ok(dfs)
+        Ok(())
     }
 
     /// InitializeEnvironment: checks the indirect exports, resolves the imports, then creates the
@@ -976,7 +1023,7 @@ impl Vm {
         let promise = self.new_promise(self.realm.promise_proto)?;
         self.module_mut(module)?.capability = Value::object(promise);
         let mut stack = Vec::new();
-        let result = self.inner_evaluate(module, &mut stack, 0);
+        let result = self.inner_evaluate(module, &mut stack);
         // Evaluation ran script, which may have moved the promise.
         let promise = self
             .module(module)?
@@ -1004,10 +1051,46 @@ impl Vm {
         Ok(Value::object(promise))
     }
 
-    fn inner_evaluate(&mut self, index: u32, stack: &mut Vec<u32>, mut dfs: u32) -> VmResult<u32> {
+    /// InnerModuleEvaluation over the graph from `root`, with explicit frames in place of
+    /// native recursion so that a long chain of imports cannot exhaust the native stack.
+    fn inner_evaluate(&mut self, root: u32, stack: &mut Vec<u32>) -> VmResult<()> {
+        let mut dfs = 0;
+        let mut frames: Vec<GraphFrame> = Vec::new();
+        if let Some(frame) = self.enter_evaluation(root, stack, &mut dfs)? {
+            frames.push(frame);
+        }
+        while let Some(frame) = frames.last_mut() {
+            let index = frame.index;
+            if let Some(required) = frame.children.get(frame.next).copied() {
+                frame.next += 1;
+                if let Some(child) = self.enter_evaluation(required, stack, &mut dfs)? {
+                    frames.push(child);
+                } else {
+                    self.after_evaluating(index, required)?;
+                }
+                continue;
+            }
+            frames.pop();
+            self.finish_evaluation(index, stack)?;
+            if let Some(parent) = frames.last() {
+                self.after_evaluating(parent.index, index)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The first steps of InnerModuleEvaluation for `index`: a frame over the requests it
+    /// evaluates when it still needs evaluating, `None` when it is synthetic, evaluating or
+    /// evaluated, or its earlier evaluation error.
+    fn enter_evaluation(
+        &mut self,
+        index: u32,
+        stack: &mut Vec<u32>,
+        dfs: &mut u32,
+    ) -> VmResult<Option<GraphFrame>> {
         let record = self.module(index)?;
         if record.synthetic {
-            return Ok(dfs);
+            return Ok(None);
         }
         match record.status {
             Status::EvaluatingAsync | Status::Evaluated => {
@@ -1016,10 +1099,10 @@ impl Vm {
                         self.exception = error;
                         Err(Exn::Thrown)
                     }
-                    None => Ok(dfs),
+                    None => Ok(None),
                 };
             }
-            Status::Evaluating => return Ok(dfs),
+            Status::Evaluating => return Ok(None),
             Status::Linked => {}
             _ => return Err(Exn::Internal("evaluating an unlinked module")),
         }
@@ -1039,40 +1122,52 @@ impl Vm {
                 ast::ImportPhase::Source => {}
             }
         }
-        let loaded = evaluation_list;
         let record = self.module_mut(index)?;
         record.status = Status::Evaluating;
-        record.dfs_index = dfs;
-        record.dfs_ancestor_index = dfs;
+        record.dfs_index = *dfs;
+        record.dfs_ancestor_index = *dfs;
         record.pending_async = 0;
-        dfs += 1;
+        *dfs += 1;
         stack.push(index);
-        for mut required in loaded {
-            dfs = self.inner_evaluate(required, stack, dfs)?;
-            let target = self.module(required)?;
-            if target.synthetic {
-                continue;
+        Ok(Some(GraphFrame {
+            index,
+            children: evaluation_list,
+            next: 0,
+        }))
+    }
+
+    /// The steps of InnerModuleEvaluation for `index` after evaluating its request `required`.
+    fn after_evaluating(&mut self, index: u32, mut required: u32) -> VmResult<()> {
+        let target = self.module(required)?;
+        if target.synthetic {
+            return Ok(());
+        }
+        if target.status == Status::Evaluating {
+            let ancestor = target.dfs_ancestor_index;
+            let record = self.module_mut(index)?;
+            record.dfs_ancestor_index = record.dfs_ancestor_index.min(ancestor);
+        } else {
+            if target.cycle_root != u32::MAX {
+                required = target.cycle_root;
             }
-            if target.status == Status::Evaluating {
-                let ancestor = target.dfs_ancestor_index;
-                let record = self.module_mut(index)?;
-                record.dfs_ancestor_index = record.dfs_ancestor_index.min(ancestor);
-            } else {
-                if target.cycle_root != u32::MAX {
-                    required = target.cycle_root;
-                }
-                let root = self.module(required)?;
-                if let Some(error) = root.error {
-                    self.exception = error;
-                    return Err(Exn::Thrown);
-                }
-            }
-            if let AsyncOrder::Order(_) = self.module(required)?.async_order {
-                self.module_mut(index)?.pending_async += 1;
-                let parents = &mut self.module_mut(required)?.async_parents;
-                parents.push(index);
+            let root = self.module(required)?;
+            if let Some(error) = root.error {
+                self.exception = error;
+                return Err(Exn::Thrown);
             }
         }
+        if let AsyncOrder::Order(_) = self.module(required)?.async_order {
+            self.module_mut(index)?.pending_async += 1;
+            let parents = &mut self.module_mut(required)?.async_parents;
+            parents.push(index);
+        }
+        Ok(())
+    }
+
+    /// The last steps of InnerModuleEvaluation for `index`, once its requests are evaluated:
+    /// runs it, or schedules it when it is asynchronous, then completes its strongly connected
+    /// component when it is the component's root.
+    fn finish_evaluation(&mut self, index: u32, stack: &mut Vec<u32>) -> VmResult<()> {
         let record = self.module(index)?;
         if record.pending_async > 0 || record.has_await {
             let order = self.async_evaluation_count;
@@ -1099,7 +1194,7 @@ impl Vm {
                 }
             }
         }
-        Ok(dfs)
+        Ok(())
     }
 
     /// ExecuteModule for a module without top-level await: runs its body.

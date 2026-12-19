@@ -602,3 +602,35 @@ fn many_modules_keep_their_initialization_code_until_linked() {
         Completion::String("m599".into())
     );
 }
+
+#[test]
+fn a_long_import_chain_links_and_evaluates_without_native_recursion() {
+    // Linking and evaluation once recursed per module; an unoptimised build overflowed a
+    // 2 MiB thread at well under a thousand modules.
+    const COUNT: usize = 3000;
+    let thread = std::thread::Builder::new().stack_size(2 << 20).spawn(|| {
+        let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+        runtime.set_module_loader(Box::new(|specifier, _referrer| {
+            let index: usize = specifier[1..].parse().expect("module index");
+            let source = if index + 1 < COUNT {
+                format!("import 'm{}'; globalThis.order.push({index});", index + 1)
+            } else {
+                format!("globalThis.order = [{index}];")
+            };
+            Ok(ModuleSource {
+                key: specifier.to_owned(),
+                source: source.into_bytes(),
+            })
+        }));
+        runtime
+            .eval_module("import 'm0';", "root")
+            .expect("evaluates");
+        runtime
+            .eval("order.length + ':' + order[0] + ':' + order[order.length - 1]")
+            .expect("evaluates")
+    });
+    assert_eq!(
+        thread.expect("spawns").join().expect("does not overflow"),
+        Completion::String(format!("{COUNT}:{}:0", COUNT - 1))
+    );
+}
