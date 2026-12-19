@@ -1,4 +1,47 @@
-## PR #19 technical review fixes (R01–R23) — 2026-12-19 (latest)
+## Temporal: Duration and PlainDate — 2026-12-19 (latest)
+
+**Goal being pursued:** make `acro-ecma/engine-2026-11` (PR #19) pass all of Test262. After the review fixes, about 8,000 files still failed: built-ins/Temporal about 4,600, intl402 about 3,400, plus 16 others (8 `staging/sm/regress`, 8 `Date.prototype.toTemporalInstant`).
+
+**Commits (fast-forward on `acro-ecma/engine-2026-11`):**
+- `22cacf1`: opt-in `Temporal.Duration` without `relativeTo`.
+  - `Runtime::define_temporal(name)` names the namespace. No global names it by default, because Temporal is incomplete; the Test262 runner defines it.
+  - Temporal natives are ids from `0x4000`, dispatched by `temporal::dispatch`, so `builtins::ALL` stays ECMA-262.
+  - Objects are `Kind::Temporal { class, data }`, where `data` is an internal array of Numbers (GC-marked and forwarded).
+- `10ef53d`: `Temporal.PlainDate` (iso8601 calendar only) and Duration `relativeTo` with a PlainDate. New files under `crates/acro-ecma/src/temporal/`:
+  - `mod.rs`: op table (`ops!` macro) and `CLASSES`; `Realm::temporal_protos` is indexed by class.
+  - `iso.rs`: epoch-day date math, limits, calendar add/until.
+  - `parse.rs`: the RFC 9557 grammar. It covers dates, times, offsets, annotations with critical flags, and the year-month, month-day and time forms, with the ambiguity rule.
+  - `calendar.rs`: calendar ids, PrepareCalendarFields in alphabetical order, ISO resolution and regulation, ToTemporalTimeZoneIdentifier for UTC and offsets only.
+  - `relative.rs`: DifferenceISODateTime, ComputeNudgeWindow with the shifted retry, NudgeToDayOrTime, Bubble, Total.
+  - `plain_date.rs`.
+  - It also fixed `alloc`'s slot buffer (8 slots, while a Duration has 10). That panicked and aborted the release runner; debug only failed the test.
+
+**Results:**
+- Test262 PlainDate: 539/652 (was 7, all of them accidental). Duration: 470/540 (was 0 at the start of the session).
+- Every failure left in those two directories needs PlainDateTime, PlainTime, PlainYearMonth, PlainMonthDay or ZonedDateTime (`toPlainDateTime`, `toZonedDateTime`, zoned `relativeTo`, and so on).
+- Full census at `10ef53d`: acro-ecma passes 46,678 of 53,616 files; 0 baseline regressions; file and mode parity gap 0.
+- One intl402 file (`PlainDate/from/one-of-era-erayear-undefined.js`) went from pass to fail. It passed only because `PlainDate` was undefined, and it needs a non-ISO calendar.
+
+**Verification run at `10ef53d`:**
+- `cargo test -p acro-ecma`: 922 passed, 0 failed.
+- `cargo clippy -p acro-ecma --all-targets -- -D warnings` (1.97), `cargo fmt --all -- --check`, `cargo +1.87.0 check -p acro-ecma --all-targets`.
+- At `22cacf1`, `sh scripts/check-local.sh` (whole workspace) passed. An earlier failure in the `parity_bench` example came from unresolved merge-conflict markers in a working tree, not from committed code.
+
+**Not verified:**
+- Clippy 1.100 (not installed).
+- `check-local.sh` was not re-run at `10ef53d`; only acro-ecma changed.
+
+**Blockers and decisions for the user:**
+- intl402 (about 3,400 files) needs CLDR locale data and non-ISO calendars. How to bundle that data (size, licence, update policy) is a product decision, not an implementation detail.
+- Named time zones (ZonedDateTime with IANA zones) need tzdata, with the same bundling decision. UTC and fixed offsets need no data.
+
+**Next bounded target:** `Temporal.PlainTime`, then `Temporal.PlainDateTime`, then `PlainYearMonth` and `PlainMonthDay`. Each is a class in `CLASSES` plus a `plain_*.rs` module, reusing `parse::parse_time`, `calendar::regulate_time` and `relative::difference_with_rounding`. After those come `Instant`, `ZonedDateTime` with UTC and offset zones only, and `Now`.
+- Invariants: dispatch routes by op range in `temporal::dispatch`, so update it when adding a class. Keep `alloc`'s buffer at least as large as the largest class. Keep the Temporal global opt-in until the whole namespace exists.
+- Run `--subset test/built-ins/Temporal/<Class>` with the release runner after each class, then the full census with `--check docs/evidence/test262-acro-pass.txt --check-scope subset --require-parity`.
+
+**Constraints that still hold:** do not open new PRs; keep `.github/workflows/` absent; push fast-forward only.
+
+## PR #19 technical review fixes (R01–R23) — 2026-12-19
 
 **Task:** the user supplied a technical review of PR #19 at `d3d0183` (recommendation: request changes; findings R01–R23) and asked to check and fix it. Every finding was reproduced or checked against the code before it was changed, and each fix has a test that fails on the old code (except where noted). 29 commits, `d8aff88`..`bf2d176`, all fast-forward on `acro-ecma/engine-2026-11`.
 
