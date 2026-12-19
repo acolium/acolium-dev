@@ -110,3 +110,19 @@ fn statics_and_compile_stay_in_their_realm() {
          thrown instanceof TypeError && compileThrown instanceof TypeError",
     );
 }
+
+#[test]
+fn statics_survive_a_collection_in_another_realm() {
+    // A moving collection must update every realm's %RegExp%, active or not.
+    let mut runtime = runtime();
+    check(&mut runtime, "var other = createRealm(); true");
+    runtime.collect_garbage();
+    check(
+        &mut runtime,
+        "new other.RegExp('(b)').exec('xb');
+         other.RegExp.lastMatch === 'b' && other.RegExp.$1 === 'b'
+           && new other.RegExp('c') instanceof other.RegExp",
+    );
+    runtime.collect_garbage();
+    check(&mut runtime, "/a/.exec('a'); RegExp.lastMatch === 'a'");
+}

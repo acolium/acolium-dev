@@ -289,6 +289,7 @@ impl Realm {
             &mut self.boolean_proto,
             &mut self.symbol_proto,
             &mut self.regexp_proto,
+            &mut self.regexp_ctor,
             &mut self.array_iterator_proto,
             &mut self.date_proto,
             &mut self.iterator_proto,
