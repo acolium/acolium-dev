@@ -451,6 +451,9 @@ pub struct Vm {
     pub(crate) async_waiters: Vec<crate::atomics::AsyncWaiter>,
     /// AgentCanSuspend: whether `Atomics.wait` may block this agent.
     pub(crate) agent_can_suspend: bool,
+    /// Whether an object with an [[IsHTMLDDA]] slot was ever made: until then no conversion
+    /// reads the slot.
+    pub(crate) html_dda_exists: bool,
 }
 
 struct VmRoots<'a> {
@@ -771,6 +774,7 @@ impl Vm {
             async_evaluation_count: 1,
             async_waiters: Vec::new(),
             agent_can_suspend: false,
+            html_dda_exists: false,
         }
     }
 

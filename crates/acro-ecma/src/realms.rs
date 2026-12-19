@@ -31,6 +31,8 @@ pub(crate) enum HostGlobal {
     AbstractModuleSource,
     /// A function that creates a realm and runs the host's setup script in it.
     RealmCreator,
+    /// A callable object with an [[IsHTMLDDA]] slot, like `document.all`.
+    HtmlDda,
 }
 
 impl Vm {
@@ -216,6 +218,15 @@ impl Vm {
             }
             HostGlobal::RealmCreator => {
                 self.bound_native(Native::HostCreateRealm, Value::UNDEFINED, &[])?
+            }
+            HostGlobal::HtmlDda => {
+                let object = self.heap.alloc_object(
+                    Value::object(self.realm.object_proto),
+                    Kind::Native(Native::HostHtmlDda as u16, self.realm_id),
+                )?;
+                self.heap.object_mut(object)?.html_dda = true;
+                self.html_dda_exists = true;
+                Value::object(object)
             }
         };
         let atom = self.heap.intern_str(name)?;

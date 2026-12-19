@@ -326,7 +326,8 @@ fn modes(meta: &Meta) -> Vec<Mode> {
 /// other agents, so it never receives a report. Members that need host support neither engine is
 /// given here (`createRealm`, starting and broadcasting to agents) are left out rather than
 /// approximated. `evalScript` is the host function an engine defines as `__hostEvalScript`, and
-/// `AbstractModuleSource` the intrinsic it defines as `__hostAbstractModuleSource`.
+/// `AbstractModuleSource` the intrinsic it defines as `__hostAbstractModuleSource`, and
+/// `IsHTMLDDA` the object with an [[IsHTMLDDA]] slot it defines as `__hostIsHTMLDDA`.
 /// The specifier Test262 resolves to a module with a module source object.
 const MODULE_SOURCE_SPECIFIER: &str = "<module source>";
 
@@ -340,6 +341,8 @@ const HOST_PRELUDE: &str = "var $262 = (function () {
   delete globalThis.__hostAbstractModuleSource;
   var createRealm = globalThis.__hostCreateRealm;
   delete globalThis.__hostCreateRealm;
+  var htmlDda = globalThis.__hostIsHTMLDDA;
+  delete globalThis.__hostIsHTMLDDA;
   var agentStart = globalThis.__agentStart;
   var agentBroadcast = globalThis.__agentBroadcast;
   var agentGetReport = globalThis.__agentGetReport;
@@ -378,6 +381,10 @@ const HOST_PRELUDE: &str = "var $262 = (function () {
   }
   if (createRealm) {
     host.createRealm = createRealm;
+  }
+  // An IsHTMLDDA object converts to false, so it is tested against undefined.
+  if (htmlDda !== undefined) {
+    host.IsHTMLDDA = htmlDda;
   }
   return host;
 })();
@@ -723,6 +730,9 @@ fn acro_outcome_with_limits(run: &Run<'_>, limits: Limits) -> Outcome {
         .map_err(|error| format!("setup {error:?}"))?;
     runtime
         .define_abstract_module_source("__hostAbstractModuleSource")
+        .map_err(|error| format!("setup {error:?}"))?;
+    runtime
+        .define_html_dda("__hostIsHTMLDDA")
         .map_err(|error| format!("setup {error:?}"))?;
     // `$262.createRealm()` runs the same prelude in the new realm and returns its `$262`.
     runtime

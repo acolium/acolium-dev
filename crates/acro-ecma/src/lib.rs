@@ -460,6 +460,16 @@ impl Runtime {
         defined.map_err(|error| self.execution_error(error))
     }
 
+    /// Defines the global `name` as a callable object with an [[IsHTMLDDA]] slot (Annex B), such
+    /// as Test262's `$262.IsHTMLDDA`: it converts to false, its typeof is "undefined", it loosely
+    /// equals null and undefined, and a call returns null.
+    pub fn define_html_dda(&mut self, name: &str) -> Result<(), EvalError> {
+        let defined = self
+            .vm
+            .define_host_global(name, realms::HostGlobal::HtmlDda);
+        defined.map_err(|error| self.execution_error(error))
+    }
+
     /// Defines the global `name` as %AbstractModuleSource%, which no global names otherwise.
     pub fn define_abstract_module_source(&mut self, name: &str) -> Result<(), EvalError> {
         let defined = self

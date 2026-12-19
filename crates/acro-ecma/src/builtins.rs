@@ -547,6 +547,7 @@ pub(crate) enum Native {
     AtomicsWaitAsync,
     HostEvalScript,
     HostCreateRealm,
+    HostHtmlDda,
     HostFunction,
     DynamicImportDeferStep,
     AbstractModuleSourceCtor,
@@ -633,7 +634,7 @@ pub(crate) enum Native {
     RegExpLegacyParen9,
 }
 
-const ALL: [Native; 616] = [
+const ALL: [Native; 617] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -1166,6 +1167,7 @@ const ALL: [Native; 616] = [
     Native::AtomicsWaitAsync,
     Native::HostEvalScript,
     Native::HostCreateRealm,
+    Native::HostHtmlDda,
     Native::HostFunction,
     Native::DynamicImportDeferStep,
     Native::AbstractModuleSourceCtor,
@@ -1867,6 +1869,7 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::PromiseValueThunk
         | Native::PromiseThrower
         | Native::HostCreateRealm
+        | Native::HostHtmlDda
         | Native::HostFunction
         | Native::ThrowTypeError => 0,
         Native::PromiseCapabilityExecutor => 2,
@@ -7809,6 +7812,8 @@ fn dispatch_native(
             crate::eval_script(vm, &text)
         }
         Native::HostCreateRealm => vm.host_create_realm(),
+        // Test262's IsHTMLDDA returns null when called with no argument or "".
+        Native::HostHtmlDda => Ok(Value::NULL),
         Native::HostFunction => crate::host::call(vm, args),
         Native::GlobalParseInt => parse_int(vm, args),
         Native::GlobalParseFloat => parse_float(vm, args),

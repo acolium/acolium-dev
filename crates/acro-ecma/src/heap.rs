@@ -572,6 +572,9 @@ pub struct Object {
     elem_cap: u32,
     /// Set by preventExtensions: the object refuses new properties and elements.
     pub non_extensible: bool,
+    /// The object has an [[IsHTMLDDA]] internal slot (Annex B): it converts to false, its
+    /// typeof is "undefined" and it loosely equals null and undefined.
+    pub html_dda: bool,
 }
 
 const _: () = assert!(core::mem::size_of::<Object>() <= 48);
@@ -1175,6 +1178,7 @@ impl Heap {
             elem_len: 0,
             elem_cap: 0,
             non_extensible: false,
+            html_dda: false,
         });
         Ok(handle)
     }

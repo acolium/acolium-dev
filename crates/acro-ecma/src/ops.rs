@@ -344,7 +344,24 @@ impl Vm {
             // A BigInt has limbs unless it is zero.
             return Ok(Heap::element_len(self.heap.object(bigint)?) > 0);
         }
-        Ok(value.as_object().is_some() || value.as_symbol().is_some())
+        if value.as_object().is_some() {
+            return Ok(!self.is_html_dda(value));
+        }
+        Ok(value.as_symbol().is_some())
+    }
+
+    /// Whether `value` is an object with an [[IsHTMLDDA]] slot. Free until the host makes one.
+    #[inline]
+    pub(crate) fn is_html_dda(&self, value: Value) -> bool {
+        self.html_dda_exists && self.html_dda_slot(value)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn html_dda_slot(&self, value: Value) -> bool {
+        value
+            .as_object()
+            .is_some_and(|object| self.heap.object(object).is_ok_and(|record| record.html_dda))
     }
 
     pub fn coerce_primitive(&mut self, value: Value, prefer_string: bool) -> VmResult<Value> {
@@ -480,7 +497,7 @@ impl Vm {
             "string"
         } else if value.as_bool().is_some() {
             "boolean"
-        } else if value.is_undefined() || value.is_hole() {
+        } else if value.is_undefined() || value.is_hole() || self.is_html_dda(value) {
             "undefined"
         } else if value.as_symbol().is_some() {
             "symbol"
@@ -655,7 +672,9 @@ impl Vm {
                 return self.strict_equals(a, b);
             }
             if a.is_nullish() || b.is_nullish() {
-                return Ok(a.is_nullish() && b.is_nullish());
+                // An [[IsHTMLDDA]] object equals null and undefined (Annex B).
+                return Ok((a.is_nullish() || self.is_html_dda(a))
+                    && (b.is_nullish() || self.is_html_dda(b)));
             }
             // A symbol equals only itself, and it is never converted to a number or string.
             if a.as_symbol().is_some() || b.as_symbol().is_some() {
