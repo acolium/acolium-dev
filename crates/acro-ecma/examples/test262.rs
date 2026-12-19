@@ -630,7 +630,11 @@ fn parse_meta(source: &str) -> Meta {
     let Some(length) = source[body..].find("---*/") else {
         return meta;
     };
-    let block: Vec<&str> = source[body..body + length].lines().collect();
+    // YAML breaks lines at CR as well as LF and CRLF; some tests use bare CRs throughout.
+    let text = source[body..body + length]
+        .replace("\r\n", "\n")
+        .replace('\r', "\n");
+    let block: Vec<&str> = text.lines().collect();
     let mut index = 0;
     while index < block.len() {
         let line = block[index];
