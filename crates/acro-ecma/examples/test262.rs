@@ -11,6 +11,14 @@
 //! ```
 //!
 //! `--write-baseline <path>` replaces the baseline with the current acro-ecma pass set.
+//! `--check` fails when a baseline path was not run, unless `--check-scope subset` says the run
+//! covers only part of the baseline on purpose. `--require-parity` fails the run when any mode
+//! of any test passes in the oracle but not in acro-ecma.
+//!
+//! The ledger has one row per test: its path, the oracle's and acro-ecma's verdicts over all
+//! its modes, the verdicts of each mode (`mode=oracle/acro`, with `+retry` when acro-ecma passed
+//! only with the large limits), and a detail in which backslashes, tabs and line breaks are
+//! escaped, so every row is one line of four tabs.
 //! Each test runs its host prelude and harness first, as a separate sloppy script in the same
 //! realm, then its own source: a script (with a "use strict" directive first in strict mode,
 //! so the harness stays sloppy and the test keeps its own directive prologue), or a module.
@@ -121,7 +129,18 @@ struct Record {
     path: String,
     oracle: Verdict,
     acro: Verdict,
+    /// The verdicts of each mode the test ran in.
+    modes: Vec<ModeRecord>,
     detail: String,
+}
+
+/// The verdicts of one mode of a test.
+struct ModeRecord {
+    mode: Mode,
+    oracle: Verdict,
+    acro: Verdict,
+    /// Whether acro-ecma ran the mode again with `LARGE_LIMITS` after exhausting the defaults.
+    retried: bool,
 }
 
 type Outcome = TestOutcome;
@@ -131,6 +150,9 @@ struct Options {
     subsets: Vec<String>,
     ledger: Option<PathBuf>,
     check: Option<PathBuf>,
+    /// Whether baseline paths that this run did not include are allowed.
+    check_subset: bool,
+    require_parity: bool,
     write_baseline: Option<PathBuf>,
 }
 
@@ -180,6 +202,13 @@ fn run() -> Result<bool, String> {
         fs::write(path, text).map_err(|error| format!("baseline: {error}"))?;
     }
     let mut clean = true;
+    if options.require_parity {
+        let gaps = mode_parity_gaps(&records);
+        if gaps > 0 {
+            println!("parity: {gaps} modes pass in the oracle but not in acro-ecma");
+            clean = false;
+        }
+    }
     if let Some(path) = &options.check {
         let text = fs::read_to_string(path).map_err(|error| format!("check: {error}"))?;
         let by_path: std::collections::BTreeMap<&str, Verdict> = records
@@ -187,22 +216,42 @@ fn run() -> Result<bool, String> {
             .map(|record| (record.path.as_str(), record.acro))
             .collect();
         let mut regressions = Vec::new();
-        let mut not_run = 0usize;
+        let mut not_run = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut duplicates = 0usize;
+        let mut compared = 0usize;
         for line in text.lines().filter(|line| !line.is_empty()) {
+            if !seen.insert(line) {
+                duplicates += 1;
+                continue;
+            }
             match by_path.get(line) {
-                Some(Verdict::Pass) => {}
-                Some(_) => regressions.push(line),
-                None => not_run += 1,
+                Some(Verdict::Pass) => compared += 1,
+                Some(_) => {
+                    compared += 1;
+                    regressions.push(line);
+                }
+                None => not_run.push(line),
             }
         }
         println!(
-            "baseline: {} regressions, {not_run} baseline paths not in this run",
-            regressions.len()
+            "baseline: {} regressions, {compared} compared, {} baseline paths not in this run, \
+             {duplicates} duplicate lines",
+            regressions.len(),
+            not_run.len()
         );
         for path in regressions.iter().take(20) {
             println!("  regressed: {path}");
         }
-        clean = regressions.is_empty();
+        // Outside an intentional subset, a baseline path that did not run is a test that the
+        // corpus or the runner lost, which must not pass silently.
+        if !options.check_subset {
+            for path in not_run.iter().take(20) {
+                println!("  not run: {path}");
+            }
+        }
+        let scope_ok = options.check_subset || not_run.is_empty();
+        clean &= regressions.is_empty() && scope_ok && duplicates == 0 && compared > 0;
     }
     Ok(clean)
 }
@@ -214,21 +263,39 @@ fn parse_args() -> Result<Options, String> {
         subsets: Vec::new(),
         ledger: None,
         check: None,
+        check_subset: false,
+        require_parity: false,
         write_baseline: None,
     };
     while let Some(flag) = args.next() {
+        if flag == "--require-parity" {
+            options.require_parity = true;
+            continue;
+        }
         let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
         match flag.as_str() {
             "--test262" => options.test262 = PathBuf::from(value),
             "--subset" => options.subsets.push(value),
             "--ledger" => options.ledger = Some(PathBuf::from(value)),
             "--check" => options.check = Some(PathBuf::from(value)),
+            "--check-scope" => {
+                options.check_subset = match value.as_str() {
+                    "all" => false,
+                    "subset" => true,
+                    other => return Err(format!("--check-scope {other}: expected all or subset")),
+                }
+            }
             "--write-baseline" => options.write_baseline = Some(PathBuf::from(value)),
             other => return Err(format!("unknown flag {other}")),
         }
     }
     if options.test262.as_os_str().is_empty() || options.subsets.is_empty() {
-        return Err("usage: --test262 <dir> --subset <relative dir> [--ledger f] [--check f] [--write-baseline f]".into());
+        return Err(
+            "usage: --test262 <dir> --subset <relative dir> [--ledger f] \
+                    [--check f [--check-scope all|subset]] [--require-parity] \
+                    [--write-baseline f]"
+                .into(),
+        );
     }
     Ok(options)
 }
@@ -287,6 +354,7 @@ fn run_test(root: &Path, relative: &str) -> Record {
         path: relative.to_owned(),
         oracle: Verdict::Skip,
         acro: Verdict::Skip,
+        modes: Vec::new(),
         detail,
     };
     let source = match fs::read_to_string(root.join(relative)) {
@@ -299,6 +367,7 @@ fn run_test(root: &Path, relative: &str) -> Record {
     let mut oracle = Verdict::Pass;
     let mut acro = Verdict::Pass;
     let mut detail = String::new();
+    let mut mode_records = Vec::new();
     for mode in modes(&meta) {
         let prepared = match prepare(root, &meta, &source, mode) {
             Ok(prepared) => prepared,
@@ -312,21 +381,36 @@ fn run_test(root: &Path, relative: &str) -> Record {
             is_async,
             can_block: !has_flag(&meta, "CanBlockIsFalse"),
         };
-        let acro_result = guarded(|| acro_outcome(&run));
+        let (acro_result, retried) = panic::catch_unwind(AssertUnwindSafe(|| acro_outcome(&run)))
+            .unwrap_or_else(|_| (TestOutcome::Failed("panic".into()), false));
         let oracle_result = guarded(|| oracle_outcome(&run));
-        if !verdict(meta.negative.as_ref(), &acro_result) && acro == Verdict::Pass {
+        let acro_pass = verdict(meta.negative.as_ref(), &acro_result);
+        let oracle_pass = verdict(meta.negative.as_ref(), &oracle_result);
+        let as_verdict = |pass: bool| if pass { Verdict::Pass } else { Verdict::Fail };
+        mode_records.push(ModeRecord {
+            mode,
+            oracle: as_verdict(oracle_pass),
+            acro: as_verdict(acro_pass),
+            retried,
+        });
+        if !acro_pass && acro == Verdict::Pass {
             acro = Verdict::Fail;
-            detail = format!("acro: {}", describe(&acro_result));
+            detail = format!("acro {}: {}", mode_name(mode), describe(&acro_result));
         }
-        if !verdict(meta.negative.as_ref(), &oracle_result) && oracle == Verdict::Pass {
+        if !oracle_pass && oracle == Verdict::Pass {
             oracle = Verdict::Fail;
-            detail = format!("{detail} oracle: {}", describe(&oracle_result));
+            detail = format!(
+                "{detail} oracle {}: {}",
+                mode_name(mode),
+                describe(&oracle_result)
+            );
         }
     }
     Record {
         path: relative.to_owned(),
         oracle,
         acro,
+        modes: mode_records,
         detail: detail.trim().to_owned(),
     }
 }
@@ -368,6 +452,15 @@ fn verdict(expected: Option<&Negative>, outcome: &Outcome) -> bool {
             },
         ) => *phase == expected.phase && *constructor == expected.constructor,
         (Some(_), _) => false,
+    }
+}
+
+fn mode_name(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Sloppy => "sloppy",
+        Mode::Strict => "strict",
+        Mode::Raw => "raw",
+        Mode::Module => "module",
     }
 }
 
@@ -782,13 +875,15 @@ const LARGE_LIMITS: Limits = Limits {
     source_bytes: 64 * 1024 * 1024,
 };
 
-fn acro_outcome(run: &Run<'_>) -> Outcome {
+/// The outcome of `run` in acro-ecma, and whether it ran again with `LARGE_LIMITS` after
+/// exhausting the defaults.
+fn acro_outcome(run: &Run<'_>) -> (Outcome, bool) {
     let outcome = acro_outcome_with_limits(run, Limits::default());
     match &outcome {
         TestOutcome::Failed(error) if error == "OutOfMemory" || error == "SourceTooLarge" => {
-            acro_outcome_with_limits(run, LARGE_LIMITS)
+            (acro_outcome_with_limits(run, LARGE_LIMITS), true)
         }
-        _ => outcome,
+        _ => (outcome, false),
     }
 }
 
@@ -1164,24 +1259,75 @@ fn summarize(records: &[Record]) -> String {
         .iter()
         .filter(|record| record.acro == Verdict::Pass && record.oracle != Verdict::Pass)
         .count();
+    let modes: Vec<&ModeRecord> = records.iter().flat_map(|record| &record.modes).collect();
+    let mode_acro_only = modes
+        .iter()
+        .filter(|mode| mode.acro == Verdict::Pass && mode.oracle != Verdict::Pass)
+        .count();
+    let retried = modes.iter().filter(|mode| mode.retried).count();
     format!(
         "tests {total} (skipped {skipped}); oracle pass {oracle_pass}; acro-ecma pass {acro_pass}; \
-         parity gap (oracle pass, acro-ecma not) {gap}; acro-ecma only {acro_only}"
+         parity gap (oracle pass, acro-ecma not) {gap}; acro-ecma only {acro_only}\n\
+         modes {}; mode parity gap {}; acro-ecma only modes {mode_acro_only}; \
+         acro-ecma modes retried with large limits {retried}",
+        modes.len(),
+        mode_parity_gaps(records)
     )
 }
 
+/// How many modes of all tests pass in the oracle but not in acro-ecma. A file can hide one:
+/// an oracle failure in strict mode does not excuse an acro-ecma failure in sloppy mode.
+fn mode_parity_gaps(records: &[Record]) -> usize {
+    records
+        .iter()
+        .flat_map(|record| &record.modes)
+        .filter(|mode| mode.oracle == Verdict::Pass && mode.acro != Verdict::Pass)
+        .count()
+}
+
 fn ledger_text(records: &[Record]) -> String {
-    let mut text = String::from("path\toracle\tacro\tdetail\n");
+    let mut text = String::from("path\toracle\tacro\tmodes\tdetail\n");
     for record in records {
+        let modes = record
+            .modes
+            .iter()
+            .map(|mode| {
+                format!(
+                    "{}={}/{}{}",
+                    mode_name(mode.mode),
+                    verdict_name(mode.oracle),
+                    verdict_name(mode.acro),
+                    if mode.retried { "+retry" } else { "" }
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(";");
         text.push_str(&format!(
-            "{}\t{}\t{}\t{}\n",
-            record.path,
+            "{}\t{}\t{}\t{modes}\t{}\n",
+            escape_field(&record.path),
             verdict_name(record.oracle),
             verdict_name(record.acro),
-            record.detail
+            escape_field(&record.detail)
         ));
     }
     text
+}
+
+/// `text` with backslashes, tabs and line breaks escaped, so that it is one ledger field.
+fn escape_field(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for character in text.chars() {
+        match character {
+            '\\' => escaped.push_str("\\\\"),
+            '\t' => escaped.push_str("\\t"),
+            '\n' => escaped.push_str("\\n"),
+            '\r' => escaped.push_str("\\r"),
+            '\u{2028}' => escaped.push_str("\\u2028"),
+            '\u{2029}' => escaped.push_str("\\u2029"),
+            other => escaped.push(other),
+        }
+    }
+    escaped
 }
 
 fn verdict_name(verdict: Verdict) -> &'static str {
@@ -1231,14 +1377,8 @@ pub(crate) fn report_cases(root: &Path, relative: &str) -> Result<Vec<ReportCase
     let meta = parse_meta(&source);
     let mut cases = Vec::new();
     for mode in modes(&meta) {
-        let mode_name = match mode {
-            Mode::Sloppy => "sloppy",
-            Mode::Strict => "strict",
-            Mode::Raw => "raw",
-            Mode::Module => "module",
-        };
         cases.push(ReportCase {
-            name: format!("{relative} [{mode_name}]"),
+            name: format!("{relative} [{}]", mode_name(mode)),
             description: format!(
                 "Test262; flags: [{}]; includes: [{}]; expected error: {}",
                 meta.flags.join(", "),
@@ -1296,4 +1436,53 @@ pub(crate) fn report_oracle(case: &ReportCase, heap_bytes: usize) -> TestOutcome
 #[allow(dead_code)]
 pub(crate) fn report_pass(case: &ReportCase, outcome: &TestOutcome) -> bool {
     verdict(case.negative.as_ref(), outcome)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn record(modes: &[(Mode, Verdict, Verdict, bool)]) -> Record {
+        Record {
+            path: "test/a.js".into(),
+            oracle: Verdict::Pass,
+            acro: Verdict::Pass,
+            modes: modes
+                .iter()
+                .map(|&(mode, oracle, acro, retried)| ModeRecord {
+                    mode,
+                    oracle,
+                    acro,
+                    retried,
+                })
+                .collect(),
+            detail: String::new(),
+        }
+    }
+
+    #[test]
+    fn ledger_fields_stay_on_one_line() {
+        assert_eq!(
+            escape_field("a\\b\tc\nd\re\u{2028}"),
+            "a\\\\b\\tc\\nd\\re\\u2028"
+        );
+        let mut detail = record(&[]);
+        detail.detail = "line 1\nline 2\tdetail".into();
+        let text = ledger_text(&[detail]);
+        assert_eq!(text.lines().count(), 2);
+        assert!(text.lines().all(|line| line.split('\t').count() == 5));
+    }
+
+    #[test]
+    fn a_strict_oracle_failure_does_not_hide_a_sloppy_acro_failure() {
+        use Verdict::{Fail, Pass};
+        let records = [record(&[
+            (Mode::Sloppy, Pass, Fail, false),
+            (Mode::Strict, Fail, Pass, true),
+        ])];
+        assert_eq!(mode_parity_gaps(&records), 1);
+        let ledger = ledger_text(&records);
+        assert!(ledger.contains("sloppy=pass/fail;strict=fail/pass+retry"));
+        assert!(summarize(&records).contains("mode parity gap 1"));
+    }
 }

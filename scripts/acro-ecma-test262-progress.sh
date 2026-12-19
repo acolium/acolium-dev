@@ -136,7 +136,7 @@ printf 'Running pinned Test262; ledger: %s\n' "$ledger"
 cargo run --release -p acro-ecma --example test262 -- "${args[@]}"
 
 awk -F '\t' '
-  NR == 1 { if ($1 != "path" || $2 != "oracle" || $3 != "acro") exit 2; next }
+  NR == 1 { if ($1 != "path" || $2 != "oracle" || $3 != "acro" || $4 != "modes") exit 2; next }
   {
     total++
     if ($3 == "pass") pass++
@@ -144,10 +144,22 @@ awk -F '\t' '
     else if ($3 == "skip") skip++
     else invalid++
     if ($2 == "pass" && $3 == "fail") oracle_parity_gaps++
+    # Each mode is "name=oracle/acro" with an optional "+retry"; a file-level verdict can hide
+    # a mode where the oracle passes and acro-ecma fails.
+    count = split($4, modes, ";")
+    for (i = 1; i <= count; i++) {
+      split(modes[i], sides, "=")
+      split(sides[2], verdicts, "/")
+      sub(/\+retry$/, "", verdicts[2])
+      if (verdicts[1] == "pass" && verdicts[2] != "pass") mode_parity_gaps++
+      if (index(modes[i], "+retry")) retried++
+    }
   }
   END {
     printf "total=%d pass=%d fail=%d skip=%d invalid=%d oracle_pass_acro_fail=%d\n", \
       total, pass, fail, skip, invalid, oracle_parity_gaps
+    printf "mode_oracle_pass_acro_fail=%d modes_retried_with_large_limits=%d\n", \
+      mode_parity_gaps, retried
     if (total == 0 || invalid) exit 2
   }
 ' "$ledger" | tee "$REPORT_DIR/test262-summary.txt"
@@ -169,6 +181,7 @@ if [[ -n "$BASELINE" ]]; then
       next
     }
     {
+      seen[$1] = 1
       if (!($1 in previous)) { added++; next }
       compared++
       if (previous[$1] == "pass" && $3 != "pass") regressions++
@@ -176,9 +189,16 @@ if [[ -n "$BASELINE" ]]; then
       if (previous[$1] != $3) print $1 "\t" previous[$1] "\t" $3
     }
     END {
-      printf "compared=%d improvements=%d regressions=%d new_paths=%d\n", \
-        compared, improvements, regressions, added > "/dev/stderr"
-      if (regressions > 0) exit 1
+      # A baseline row missing from this run is a lost test, not a neutral omission.
+      for (path in previous) {
+        if (path in seen) continue
+        removed++
+        if (previous[path] == "pass") regressions++
+        print path "\t" previous[path] "\tmissing"
+      }
+      printf "compared=%d improvements=%d regressions=%d new_paths=%d removed_paths=%d\n", \
+        compared, improvements, regressions, added, removed > "/dev/stderr"
+      if (regressions > 0 || removed > 0) exit 1
     }
   ' "$BASELINE" "$ledger" > "$delta"
   printf 'Delta ledger: %s\n' "$delta"

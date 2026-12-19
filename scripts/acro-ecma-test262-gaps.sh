@@ -9,7 +9,10 @@ if [[ ! -f "$LEDGER" ]]; then
 fi
 
 awk -F '\t' '
-  NR == 1 { if ($1 != "path" || $2 != "oracle" || $3 != "acro") exit 2; next }
+  NR == 1 {
+    if ($1 != "path" || $2 != "oracle" || $3 != "acro" || $4 != "modes" || $5 != "detail") exit 2
+    next
+  }
   {
     total++
     if ($3 == "pass") pass++
@@ -19,7 +22,7 @@ awk -F '\t' '
     if ($2 == "pass" && $3 == "fail") parity++
     if ($2 == "fail" && $3 == "fail") both++
     if ($2 == "fail" && $3 == "pass") acro_only++
-    if ($3 == "fail" && index($4, "$262") > 0) host_refs++
+    if ($3 == "fail" && index($5, "$262") > 0) host_refs++
   }
   END {
     printf "total=%d pass=%d fail=%d skip=%d invalid=%d\n", total, pass, fail, skip, invalid
