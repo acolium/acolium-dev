@@ -297,7 +297,10 @@ pub fn number_to_string(value: f64) -> String {
     out
 }
 
-fn is_js_whitespace(unit: u16) -> bool {
+/// WhiteSpace or LineTerminator (ECMA-262 12.2, 12.3): the Zs characters, the ASCII controls
+/// TAB, LF, VT, FF and CR, ZWNBSP and the two Unicode line terminators. Unlike Unicode's
+/// White_Space property it excludes U+0085 NEXT LINE.
+pub(crate) fn is_js_whitespace(unit: u16) -> bool {
     matches!(
         unit,
         0x09 | 0x0A | 0x0B | 0x0C | 0x0D | 0x20 | 0xA0 | 0x1680 | 0x2000

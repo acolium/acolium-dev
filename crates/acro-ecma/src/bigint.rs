@@ -653,7 +653,9 @@ impl crate::vm::Vm {
 /// carry a sign. `None` when the text is not a BigInt.
 pub(crate) fn parse_bigint_text(text: &crate::string::JsStr) -> Option<BigNum> {
     let source = text.to_rust_string();
-    let trimmed = source.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    let trimmed = source.trim_matches(|c: char| {
+        u16::try_from(u32::from(c)).is_ok_and(crate::string::is_js_whitespace)
+    });
     if trimmed.is_empty() {
         return Some(BigNum::zero());
     }

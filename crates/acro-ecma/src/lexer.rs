@@ -436,7 +436,9 @@ impl<'a> Lexer<'a> {
                     if matches!(character, '\u{2028}' | '\u{2029}') {
                         self.newline(character.len_utf8());
                         newline = true;
-                    } else if character == '\u{FEFF}' || character.is_whitespace() {
+                    } else if u16::try_from(u32::from(character))
+                        .is_ok_and(crate::string::is_js_whitespace)
+                    {
                         self.position += character.len_utf8();
                     } else {
                         return Ok(newline);
