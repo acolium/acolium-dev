@@ -185,7 +185,11 @@ impl Vm {
     /// CreateRealm with SetDefaultGlobalBindings: a new realm, which stays inactive. Realms are
     /// never freed; a host limits how many it creates.
     pub(crate) fn create_realm(&mut self) -> VmResult<u16> {
-        let id = u16::try_from(self.realms.len()).map_err(|_| Exn::OutOfMemory)?;
+        // `u16::MAX` is reserved for module map entries every realm shares.
+        let id = u16::try_from(self.realms.len())
+            .ok()
+            .filter(|&id| id != crate::module::ANY_REALM)
+            .ok_or(Exn::OutOfMemory)?;
         self.realms.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
         let mut realm = crate::builtins::create_realm(&mut self.heap, id)?;
         // An agent has one job queue, whichever realm queues a job.

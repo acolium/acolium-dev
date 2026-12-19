@@ -440,9 +440,10 @@ pub struct Vm {
     code_table_capacity: usize,
     /// Every module record, by index; the module map keeps them for the life of the runtime.
     pub(crate) modules: Vec<crate::module::ModuleRecord>,
-    /// The module map: the record of each module key and module type.
-    pub(crate) module_map:
-        std::collections::HashMap<(std::rc::Rc<str>, Option<std::rc::Rc<str>>), u32>,
+    /// The module map: the record of each module key and module type in each realm, since a
+    /// realm evaluates its own instance of a module. Host-registered module sources are under
+    /// `module::ANY_REALM`.
+    pub(crate) module_map: crate::module::ModuleMap,
     /// The host's module loader.
     pub(crate) module_loader: Option<crate::module::ModuleLoader>,
     /// The next [[AsyncEvaluationOrder]].

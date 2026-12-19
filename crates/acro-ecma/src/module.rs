@@ -16,6 +16,12 @@ use crate::string::JsStr;
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Vm, VmResult};
 
+/// The realm of module map entries every realm shares: module sources the host registered.
+pub(crate) const ANY_REALM: u16 = u16::MAX;
+
+/// The module map: the index of the record of each module key, module type and realm.
+pub(crate) type ModuleMap = std::collections::HashMap<(Rc<str>, Option<Rc<str>>, u16), u32>;
+
 /// What the host's loader returns for a module request: the module's key, which identifies it
 /// in the module map and is the referrer of its own requests, and its bytes. JavaScript, JSON
 /// and text modules decode the bytes as UTF-8, replacing invalid sequences; a bytes module
@@ -367,8 +373,14 @@ impl Vm {
             Err(message) => return Err(self.throw_error(ErrorKind::Type, &message)),
         };
         let key: Rc<str> = Rc::from(source.key);
-        let map_key = (Rc::clone(&key), kind.clone());
+        let map_key = (Rc::clone(&key), kind.clone(), self.realm_id);
         if let Some(&index) = self.module_map.get(&map_key) {
+            return Ok(index);
+        }
+        if let Some(&index) = self
+            .module_map
+            .get(&(Rc::clone(&key), kind.clone(), ANY_REALM))
+        {
             return Ok(index);
         }
         let index = match &kind {
@@ -427,13 +439,13 @@ impl Vm {
         record.async_order = AsyncOrder::Done;
         record.source_object = Value::object(object);
         self.modules.push(record);
-        self.module_map.insert((key, None), index);
+        self.module_map.insert((key, None, ANY_REALM), index);
         Ok(())
     }
 
     /// Registers a root module of the host under `key`.
     pub(crate) fn register_root_module(&mut self, key: Rc<str>, index: u32) {
-        self.module_map.insert((key, None), index);
+        self.module_map.insert((key, None, self.realm_id), index);
     }
 
     /// LoadRequestedModules: loads every module the graph of `root` requests.
