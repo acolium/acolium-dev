@@ -131,18 +131,23 @@ fn combining_class(character: u32) -> u8 {
         .map_or(0, |index| COMBINING_CLASSES[index].1)
 }
 
-/// Canonical ordering: each run of non-starters is sorted by combining class, stably.
+/// Canonical ordering: each run of non-starters is sorted by combining class, stably. A stable
+/// sort per run keeps long runs of combining marks at O(n log n) rather than quadratic.
 fn reorder(characters: &mut [u32]) {
-    for index in 1..characters.len() {
-        let class = combining_class(characters[index]);
-        if class == 0 {
+    let mut start = 0;
+    while start < characters.len() {
+        if combining_class(characters[start]) == 0 {
+            start += 1;
             continue;
         }
-        let mut position = index;
-        while position > 0 && combining_class(characters[position - 1]) > class {
-            characters.swap(position - 1, position);
-            position -= 1;
+        let mut end = start + 1;
+        while end < characters.len() && combining_class(characters[end]) != 0 {
+            end += 1;
         }
+        if end - start > 1 {
+            characters[start..end].sort_by_key(|&character| combining_class(character));
+        }
+        start = end;
     }
 }
 
@@ -191,4 +196,63 @@ fn compose(characters: &[u32]) -> Vec<u32> {
         last_class = class;
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The canonical ordering algorithm as UAX #15 states it: swap adjacent non-starters out
+    /// of class order until none are.
+    fn reorder_by_swaps(characters: &mut [u32]) {
+        for index in 1..characters.len() {
+            let class = combining_class(characters[index]);
+            if class == 0 {
+                continue;
+            }
+            let mut position = index;
+            while position > 0 && combining_class(characters[position - 1]) > class {
+                characters.swap(position - 1, position);
+                position -= 1;
+            }
+        }
+    }
+
+    #[test]
+    fn reordering_matches_the_swap_algorithm() {
+        // Starters, and marks of classes 1, 202, 220 (two), 230 (two) and 240.
+        const ALPHABET: [u32; 9] = [
+            0x61, 0x1100, 0x0334, 0x0327, 0x0316, 0x0317, 0x0301, 0x0300, 0x0345,
+        ];
+        let mut state: u32 = 0x1234_5678;
+        for length in 0..40 {
+            for _ in 0..50 {
+                let sequence: Vec<u32> = (0..length)
+                    .map(|_| {
+                        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                        ALPHABET[(state >> 24) as usize % ALPHABET.len()]
+                    })
+                    .collect();
+                let mut expected = sequence.clone();
+                reorder_by_swaps(&mut expected);
+                let mut actual = sequence;
+                reorder(&mut actual);
+                assert_eq!(actual, expected);
+            }
+        }
+    }
+
+    #[test]
+    fn a_long_run_of_marks_is_sorted_stably() {
+        let mut characters = vec![0x61];
+        for _ in 0..10_000 {
+            characters.extend([0x0301, 0x0316, 0x0300, 0x0317]);
+        }
+        reorder(&mut characters);
+        assert_eq!(characters[0], 0x61);
+        let below: Vec<u32> = characters[1..20_001].to_vec();
+        let above: Vec<u32> = characters[20_001..].to_vec();
+        assert!(below.chunks(2).all(|pair| pair == [0x0316, 0x0317]));
+        assert!(above.chunks(2).all(|pair| pair == [0x0301, 0x0300]));
+    }
 }
