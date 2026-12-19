@@ -47,6 +47,8 @@ mod typed_array;
 mod typed_array_builtins;
 mod typed_array_methods;
 mod uint8_coding;
+mod unicode_case;
+mod unicode_case_data;
 mod unicode_property;
 mod unicode_property_data;
 mod unicode_sequence_data;

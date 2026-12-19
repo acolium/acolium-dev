@@ -1675,24 +1675,18 @@ fn simple_fold_exception(value: u32) -> Option<u32> {
 /// The canonical form of a character for case-insensitive comparison: its upper case when that
 /// is a single character.
 fn canonicalize(value: u32, unicode: bool) -> u32 {
-    let Some(character) = char::from_u32(value) else {
-        return value;
-    };
     if unicode {
         if let Some(folded) = simple_fold_exception(value) {
             return folded;
         }
-        let mut lower = character.to_lowercase();
-        if let (Some(mapped), None) = (lower.next(), lower.next()) {
-            return u32::from(mapped);
-        }
-        return value;
+        return crate::unicode_case::single_lower(value);
     }
-    let mut upper = character.to_uppercase();
-    match (upper.next(), upper.next()) {
-        // A non-ASCII character never folds to ASCII outside unicode mode.
-        (Some(mapped), None) if !(value >= 0x80 && u32::from(mapped) < 0x80) => u32::from(mapped),
-        _ => value,
+    let mapped = crate::unicode_case::single_upper(value);
+    // A non-ASCII character never folds to ASCII outside unicode mode.
+    if value >= 0x80 && mapped < 0x80 {
+        value
+    } else {
+        mapped
     }
 }
 
@@ -1826,16 +1820,16 @@ impl Matcher<'_> {
         if same_canonical {
             return true;
         }
-        let folded = char::from_u32(value).is_some_and(|character| {
-            character
-                .to_lowercase()
-                .chain(character.to_uppercase())
-                .any(|variant| {
-                    items
-                        .iter()
-                        .any(|item| item_matches(*item, u32::from(variant), folds))
-                })
-        });
+        let variants =
+            |mapped: Option<&'static [u32]>| mapped.unwrap_or(core::slice::from_ref(&value));
+        let folded = char::from_u32(value).is_some() && {
+            let lower = crate::unicode_case::lower(value);
+            let upper = crate::unicode_case::upper(value);
+            variants(lower)
+                .iter()
+                .chain(variants(upper))
+                .any(|&variant| items.iter().any(|item| item_matches(*item, variant, folds)))
+        };
         direct || folded
     }
 

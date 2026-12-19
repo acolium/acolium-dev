@@ -1270,37 +1270,6 @@ const _: () = {
     }
 };
 
-/// String.prototype.toLowerCase or toUpperCase of UTF-16 code units. Each run of well-formed
-/// text goes through Rust's Unicode case mapping, which keeps the context of Final_Sigma; a lone
-/// surrogate, which has no case and is neither cased nor case-ignorable, is kept as it is.
-fn change_case(units: &[u16], lower: bool) -> Vec<u16> {
-    let mut out = Vec::with_capacity(units.len());
-    let mut run = String::new();
-    let flush = |run: &mut String, out: &mut Vec<u16>| {
-        if run.is_empty() {
-            return;
-        }
-        let mapped = if lower {
-            run.to_lowercase()
-        } else {
-            run.to_uppercase()
-        };
-        out.extend(mapped.encode_utf16());
-        run.clear();
-    };
-    for decoded in char::decode_utf16(units.iter().copied()) {
-        match decoded {
-            Ok(character) => run.push(character),
-            Err(error) => {
-                flush(&mut run, &mut out);
-                out.push(error.unpaired_surrogate());
-            }
-        }
-    }
-    flush(&mut run, &mut out);
-    out
-}
-
 /// The `length` of a built-in function, as ECMA-262 specifies it.
 pub(crate) fn native_length(native: Native) -> u8 {
     match native {
@@ -7557,7 +7526,8 @@ fn dispatch_native(
         Native::StringToLowerCase | Native::StringToUpperCase => {
             let string = this_string(vm, this)?;
             let units = units_of(&string)?;
-            let converted = change_case(&units, native == Native::StringToLowerCase);
+            let converted =
+                crate::unicode_case::change_case(&units, native == Native::StringToLowerCase);
             vm.alloc_string_value(JsStr::from_units(&converted))
         }
         Native::StringLocaleCompare => {

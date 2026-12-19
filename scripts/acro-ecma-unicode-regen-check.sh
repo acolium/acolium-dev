@@ -4,7 +4,7 @@
 #
 #   scripts/acro-ecma-unicode-regen-check.sh [UNICODE_PACKAGE_DIR]
 #
-# The property tables need a Node.js whose Unicode version matches the tables' header; the
+# The property and case tables need a Node.js whose Unicode version matches their headers; the
 # normalization tables need a Python whose unicodedata version matches theirs. The string
 # property tables are checked only when the extracted @unicode/unicode-17.0.0 package directory
 # is given (see scripts/generate-unicode-sequences.mjs). Checked-in files are restored afterwards;
@@ -17,7 +17,7 @@ SRC=crates/acro-ecma/src
 OUT=target/unicode-regen
 PACKAGE="${1:-}"
 
-files=("$SRC/unicode_property_data.rs" "$SRC/normalization_data.rs")
+files=("$SRC/unicode_property_data.rs" "$SRC/unicode_case_data.rs" "$SRC/normalization_data.rs")
 if [[ -n "$PACKAGE" ]]; then
   files+=("$SRC/unicode_sequence_data.rs")
 fi
@@ -32,10 +32,12 @@ header_version() {
 node_unicode="$(node -p 'process.versions.unicode')"
 python_unicode="$(python3 -c 'import unicodedata; print(unicodedata.unidata_version)')"
 property_version="$(header_version "$SRC/unicode_property_data.rs")"
+case_version="$(header_version "$SRC/unicode_case_data.rs")"
 normalization_version="$(header_version "$SRC/normalization_data.rs")"
 printf 'Node.js Unicode %s (tables %s); Python Unicode %s (tables %s)\n' \
   "$node_unicode" "$property_version" "$python_unicode" "$normalization_version"
-if [[ "$node_unicode" != "$property_version" || "$python_unicode" != "$normalization_version" ]]; then
+if [[ "$node_unicode" != "$property_version" || "$node_unicode" != "$case_version" \
+  || "$python_unicode" != "$normalization_version" ]]; then
   printf 'Generator Unicode versions do not match the checked-in tables.\n' >&2
   exit 2
 fi
@@ -44,6 +46,7 @@ restore() { git checkout -- "${files[@]}"; }
 trap restore EXIT
 
 node scripts/generate-unicode-properties.js
+node scripts/generate-unicode-case.js
 python3 scripts/generate-normalization-data.py
 if [[ -n "$PACKAGE" ]]; then
   node scripts/generate-unicode-sequences.mjs "$PACKAGE"
