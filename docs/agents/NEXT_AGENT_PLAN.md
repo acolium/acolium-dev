@@ -1,4 +1,56 @@
-## Temporal: Instant — 2026-12-19 (latest)
+## Temporal: ZonedDateTime, Now, zoned relativeTo — 2026-12-19 (latest)
+
+**State:** every file in `test/built-ins/Temporal` passes (4,605/4,605). `Date.prototype.toTemporalInstant` passes 8/8.
+
+**Full census at `ce4a1d1`:**
+- acro-ecma passes 50,300 of 53,616 files; 0 baseline regressions; file and mode parity gap 0.
+- No file went from pass to fail across this session's slices (each census was compared path by path with the previous one).
+- What still fails:
+  - About 3,280 intl402 files. They need CLDR locale data and non-ISO calendars (the blocker below). `intl402/Temporal` alone is about 1,960.
+  - About 30 `staging/sm` files. They test SpiderMonkey-only behaviour (`Function.prototype.caller`/`arguments` returning null, legacy extensions, non-ISO Date parsing). QuickJS-NG fails them too.
+
+**Commits (fast-forward on `acro-ecma/engine-2026-11`):**
+- `c47c746` acro-ecma: trace each realm's %RegExp% as a realm handle.
+  - A real GC bug, older than this session: `Realm::handles_mut` omitted `regexp_ctor`, so after a moving collection another realm's legacy RegExp statics and the `new.target` check saw a stale reference.
+  - It surfaced once ZonedDateTime's extra realm allocations triggered a collection in `regexp_legacy_statics`.
+  - The new regression test forces collections and fails without the fix.
+- `8ae699b` ZonedDateTime, for UTC and fixed-offset zones (`temporal/zoned_date_time.rs`):
+  - `Zone::{Utc, Offset(minutes)}`; slots are seconds, sub-second nanoseconds, zone and calendar.
+  - Fixed offsets mean one instant per wall-clock time and 24-hour days, so disambiguation never chooses.
+  - Includes `Instant.prototype.toZonedDateTimeISO` and `PlainDate`/`PlainDateTime` `toZonedDateTime`.
+  - ZonedDateTime arguments are now accepted by the ToTemporal* conversions, `to_time_zone_identifier` and `calendar_of`.
+- `3409dbd` `Temporal.Now` (`temporal/now.rs`): system clock in nanoseconds; the system time zone is UTC, because there is no tzdata to name the host's zone.
+- `ce4a1d1` Duration `relativeTo` with a ZonedDateTime (`RelativeTo::{Plain, Zoned}` in `duration.rs`).
+  - The relative rounding helpers in `relative.rs` take `zoned: Option<i128>`, the zone's offset.
+  - With an offset: a day rounds as a calendar unit, the rounding window's instants are range-checked, time units use `nudge_to_zoned_time` (time rounds within its day), and there is no equal-times shortcut.
+
+**Verification run at `ce4a1d1`:**
+- `sh scripts/check-local.sh` (whole workspace: no-CI check, fmt, `cargo check --workspace --all-targets`, workspace tests and example tests, workspace Clippy `-D warnings` on 1.97): passed.
+- `cargo +1.87.0 check -p acro-ecma --all-targets`: passed.
+- Full Test262 census as above.
+- New tests: `tests/temporal_zoned_date_time.rs` (ZonedDateTime, Now, zoned relativeTo), the realm-handle regression in `tests/regexp_legacy_statics.rs`, and unit tests in `zoned_date_time.rs`.
+
+**Not verified:** Clippy 1.100 (not installed). Workspace MSRV still fails in `acro-layout` and `acro-platform-macos` code from main, as recorded in the review section.
+
+**Blocker (user decision needed):** bundling CLDR data and tzdata (size, licence, update policy).
+- intl402, non-ISO calendars and IANA time zones cannot be implemented to spec without that data.
+- Every non-intl402 Temporal behaviour that needs no such data is implemented.
+
+**Next bounded target, once the data decision is made:**
+- A time zone provider behind `zoned_date_time::Zone` (offset lookups, possible instants and transitions). `interpret`, `epoch_for`, `start_of_day`, `nudge_to_zoned_time` and the `zoned` offset parameter become per-instant lookups.
+- Then non-ISO calendars behind `calendar::Calendar`.
+- Without the decision: nothing Test262-visible remains outside intl402 and the SpiderMonkey-only staging files.
+
+**Invariants:**
+- `temporal::dispatch` routes by op range (the order of ops in `ops!` matters).
+- Keep `alloc`'s buffer at least as large as the largest class (10).
+- Every `ObjRef` field of `Realm` must be in `handles_mut` (the `regexp_ctor` lesson).
+- No let-chains (the 1.87 MSRV).
+- Temporal stays opt-in through `define_temporal`, which also installs `Date.prototype.toTemporalInstant`.
+
+**Constraints that still hold:** do not open new PRs; keep `.github/workflows/` absent; push fast-forward only.
+
+## Temporal: Instant — 2026-12-19
 
 **Commit:** `Temporal.Instant` and `Date.prototype.toTemporalInstant` (`temporal/instant.rs`), fast-forward on `acro-ecma/engine-2026-11`.
 - Epoch nanoseconds are stored in two exact Number slots: whole seconds, and nanoseconds within the second.
