@@ -1176,8 +1176,9 @@ fn oracle_run(run: &Run<'_>, heap_bytes: Option<usize>) -> Result<Outcome, Outco
 
 /// The outcome of a QuickJS-NG error. With no `phase` known, an error of a script is a parse
 /// error when its stack has no call frame: QuickJS-NG gives an error it raises while compiling
-/// only a location, and every evaluated function, the script's own code included, a frame
-/// `at <name> (<location>)`.
+/// only a location, or no stack at all for some early errors such as invalid regular
+/// expression literals and undeclared private names, and every evaluated function, the
+/// script's own code included, a frame `at <name> (<location>)`.
 fn oracle_error(ctx: &rquickjs::Ctx<'_>, error: rquickjs::Error, phase: Option<Phase>) -> Outcome {
     let rquickjs::Error::Exception = error else {
         return TestOutcome::Failed(format!("oracle {error}"));
@@ -1207,11 +1208,7 @@ fn oracle_error(ctx: &rquickjs::Ctx<'_>, error: rquickjs::Error, phase: Option<P
         let framed = stack
             .lines()
             .any(|line| line.trim_start().starts_with("at ") && line.contains(" ("));
-        if stack.is_empty() || framed {
-            Phase::Runtime
-        } else {
-            Phase::Parse
-        }
+        if framed { Phase::Runtime } else { Phase::Parse }
     });
     TestOutcome::Error {
         phase,
