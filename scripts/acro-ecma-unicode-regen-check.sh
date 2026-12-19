@@ -5,7 +5,8 @@
 #   scripts/acro-ecma-unicode-regen-check.sh [UNICODE_PACKAGE_DIR]
 #
 # The property and case tables need a Node.js whose Unicode version matches their headers; the
-# normalization tables need a Python whose unicodedata version matches theirs. The string
+# normalization tables need a Python ($PYTHON, default python3) whose unicodedata2 or unicodedata
+# version matches theirs; see scripts/generate-normalization-data.py. The string
 # property tables are checked only when the extracted @unicode/unicode-17.0.0 package directory
 # is given (see scripts/generate-unicode-sequences.mjs). Checked-in files are restored afterwards;
 # regenerated copies that differ are kept under target/unicode-regen/.
@@ -16,6 +17,7 @@ cd "$ROOT"
 SRC=crates/acro-ecma/src
 OUT=target/unicode-regen
 PACKAGE="${1:-}"
+PYTHON="${PYTHON:-python3}"
 
 files=("$SRC/unicode_property_data.rs" "$SRC/unicode_case_data.rs" "$SRC/normalization_data.rs")
 if [[ -n "$PACKAGE" ]]; then
@@ -30,7 +32,11 @@ header_version() {
   sed -n '1,3p' "$1" | grep -Eo '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n 1
 }
 node_unicode="$(node -p 'process.versions.unicode')"
-python_unicode="$(python3 -c 'import unicodedata; print(unicodedata.unidata_version)')"
+python_unicode="$("$PYTHON" -c 'try:
+    import unicodedata2 as unicodedata
+except ImportError:
+    import unicodedata
+print(unicodedata.unidata_version)')"
 property_version="$(header_version "$SRC/unicode_property_data.rs")"
 case_version="$(header_version "$SRC/unicode_case_data.rs")"
 normalization_version="$(header_version "$SRC/normalization_data.rs")"
@@ -47,7 +53,7 @@ trap restore EXIT
 
 node scripts/generate-unicode-properties.js
 node scripts/generate-unicode-case.js
-python3 scripts/generate-normalization-data.py
+"$PYTHON" scripts/generate-normalization-data.py
 if [[ -n "$PACKAGE" ]]; then
   node scripts/generate-unicode-sequences.mjs "$PACKAGE"
 fi
