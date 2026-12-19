@@ -493,8 +493,9 @@ struct VmRoots<'a> {
 }
 
 impl VmRoots<'_> {
-    /// Code that can still run: code of active frames and live closures, plus everything
-    /// nested in such code, whose `Closure` instructions may create closures later.
+    /// Code that can still run: code of active frames and live closures, the initialization
+    /// code of modules not yet linked, plus everything nested in such code, whose `Closure`
+    /// instructions may create closures later.
     ///
     /// Returns `None` if its scratch cannot be reserved; callers then keep all code.
     fn live_codes(&self, closure_codes: &[u32]) -> Option<Vec<bool>> {
@@ -504,10 +505,17 @@ impl VmRoots<'_> {
         // Each code is some template's child at most once, so pushes are bounded up front.
         let mut pending: Vec<u32> = Vec::new();
         pending
-            .try_reserve_exact(self.frames.len() + closure_codes.len() + self.codes.len())
+            .try_reserve_exact(
+                self.frames.len() + closure_codes.len() + self.modules.len() + self.codes.len(),
+            )
             .ok()?;
         pending.extend(self.frames.iter().map(|frame| frame.code));
         pending.extend(closure_codes.iter().copied());
+        pending.extend(
+            self.modules
+                .iter()
+                .filter_map(|module| module.pending_init_code()),
+        );
         while let Some(index) = pending.pop() {
             let Some(flag) = live.get_mut(index as usize) else {
                 continue;

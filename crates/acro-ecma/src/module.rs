@@ -149,6 +149,12 @@ impl ModuleRecord {
         }
     }
 
+    /// The code that initializes the environment while it has not run yet. Once it has, the
+    /// body closure keeps the code it needs alive; before then nothing else refers to it.
+    pub(crate) fn pending_init_code(&self) -> Option<u32> {
+        (self.init_code != u32::MAX && self.body.is_undefined()).then_some(self.init_code)
+    }
+
     /// Visits every value the record keeps, for the collector.
     pub(crate) fn visit_values(&mut self, visitor: &mut dyn FnMut(&mut Value)) {
         visitor(&mut self.env);

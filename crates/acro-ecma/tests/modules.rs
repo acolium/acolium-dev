@@ -580,3 +580,25 @@ fn the_thrown_constructor_is_reported_apart_from_the_error_name() {
     runtime.eval("throw 1").expect_err("throws");
     assert_eq!(runtime.last_thrown_constructor(), "");
 }
+
+#[test]
+fn many_modules_keep_their_initialization_code_until_linked() {
+    // Enough modules for code collection to run between creating a module and linking it.
+    const COUNT: usize = 600;
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+    runtime.set_module_loader(Box::new(|specifier, _referrer| {
+        Ok(ModuleSource {
+            key: specifier.to_owned(),
+            source: format!("export const value = '{specifier}';").into_bytes(),
+        })
+    }));
+    let root: String = (0..COUNT)
+        .map(|index| format!("import {{ value as v{index} }} from 'm{index}';"))
+        .chain(["globalThis.last = v599;".to_owned()])
+        .collect();
+    runtime.eval_module(&root, "root").expect("evaluates");
+    assert_eq!(
+        runtime.eval("last").expect("evaluates"),
+        Completion::String("m599".into())
+    );
+}
