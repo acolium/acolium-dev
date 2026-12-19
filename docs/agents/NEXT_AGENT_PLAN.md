@@ -1,4 +1,31 @@
-## Temporal: PlainTime, PlainDateTime, PlainYearMonth, PlainMonthDay — 2026-12-19 (latest)
+## Temporal: Instant — 2026-12-19 (latest)
+
+**Commit:** `Temporal.Instant` and `Date.prototype.toTemporalInstant` (`temporal/instant.rs`), fast-forward on `acro-ecma/engine-2026-11`.
+- Epoch nanoseconds are stored in two exact Number slots: whole seconds, and nanoseconds within the second.
+- BigInt values are converted to and from i128 inside `instant.rs`.
+- Instants round as if positive (`round_as_if_positive`). `round` uses `plain_time::RoundLimit::Day`, so the increment must divide a day, inclusive.
+- Strings: `to_instant` checks ISODateTimeWithinLimits before applying the offset, as the current spec and Test262 `argument-string-limits` require. It does not use CheckISODaysRange.
+- `toString`: `plain_time::string_precision_options` and `resolve_precision` split the option reading so that `timeZone` is read in spec order.
+- `define_temporal` also installs `Date.prototype.toTemporalInstant` from the realm handle `date_to_temporal_instant`.
+- Not done: `toZonedDateTimeISO`, which needs ZonedDateTime.
+
+**Results:**
+- Instant: 443/467. Every remaining failure needs ZonedDateTime: `toZonedDateTimeISO`, `argument-zoneddatetime`, and `instanceof Temporal.ZonedDateTime` in a harness helper.
+- `Date.prototype.toTemporalInstant`: 8/8.
+- Full census: 49,099 acro-ecma passes (from 48,649). No pass→fail files; 0 baseline regressions; file and mode parity gap 0.
+
+**Verification run:**
+- `cargo test -p acro-ecma`: all passed. New tests: `tests/temporal_instant.rs` and unit tests in `instant.rs`.
+- Clippy `-D warnings` (1.97), `cargo fmt --check`, `cargo +1.87.0 check -p acro-ecma --all-targets`.
+- Full census.
+
+**Not verified:** Clippy 1.100 (not installed); `scripts/check-local.sh` (last run at `22cacf1`).
+
+**Next bounded target:** `Temporal.ZonedDateTime` with UTC and fixed-offset zones only (named IANA zones throw RangeError until tzdata is decided). Then `Instant.prototype.toZonedDateTimeISO`, `PlainDate`/`PlainDateTime` `toZonedDateTime`, zoned `relativeTo` in Duration, and `Temporal.Now`.
+- Helpers to reuse: `instant::date_time_at` / `offset_of` for wall-clock conversion and `to_time_zone_identifier`.
+- Invariants are as in the section below.
+
+## Temporal: PlainTime, PlainDateTime, PlainYearMonth, PlainMonthDay — 2026-12-19
 
 **Commits (fast-forward on `acro-ecma/engine-2026-11`):**
 - `6a61eaf`: `Temporal.PlainTime` and `Temporal.PlainDateTime` (`plain_time.rs`, `plain_date_time.rs`). PlainDate gains `toPlainDateTime`; Duration `relativeTo` accepts a PlainDateTime.
