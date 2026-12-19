@@ -194,13 +194,14 @@ impl SharedBlock {
         (removed, mine)
     }
 
-    /// Removes the waiter `token`; false when `notify` already removed it.
-    pub(crate) fn remove_waiter(&self, token: u64) -> bool {
+    /// Removes the waiter `token` of `agent`; false when `notify` already removed it. Every
+    /// agent numbers its waiters from zero, so the token alone does not identify a waiter.
+    pub(crate) fn remove_waiter(&self, agent: &Arc<AgentSignal>, token: u64) -> bool {
         let mut state = self.lock();
         match state
             .waiters
             .iter()
-            .position(|waiter| waiter.token == token)
+            .position(|waiter| waiter.token == token && Arc::ptr_eq(&waiter.agent, agent))
         {
             Some(position) => {
                 state.waiters.remove(position);

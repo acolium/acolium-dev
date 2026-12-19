@@ -231,6 +231,16 @@ pub(crate) struct AsyncWaiter {
     pub(crate) deadline: Option<Instant>,
 }
 
+/// A runtime that ends withdraws its pending `Atomics.waitAsync` waiters, so a block that
+/// other agents keep alive does not hand their notifications to a waiter no one settles.
+impl Drop for Vm {
+    fn drop(&mut self) {
+        for waiter in &self.async_waiters {
+            waiter.block.remove_waiter(&self.agent_signal, waiter.token);
+        }
+    }
+}
+
 impl AsyncWaiter {
     /// Visits the values the waiter keeps alive.
     pub(crate) fn visit_values(&mut self, visitor: &mut dyn FnMut(&mut Value)) {
@@ -303,7 +313,7 @@ fn do_wait(vm: &mut Vm, args: &[Value], asynchronous: bool) -> VmResult<Value> {
             let promise = match vm.new_promise(vm.realm.promise_proto) {
                 Ok(promise) => Value::object(promise),
                 Err(error) => {
-                    block.remove_waiter(token);
+                    block.remove_waiter(&signal, token);
                     return Err(error);
                 }
             };
@@ -319,6 +329,14 @@ fn do_wait(vm: &mut Vm, args: &[Value], asynchronous: bool) -> VmResult<Value> {
     vm.native_roots.push(value);
     let result = wait_result(vm, is_async, value);
     vm.native_roots.pop();
+    if result.is_err() && is_async {
+        // Nothing can observe the promise, so withdraw the waiter it stands for.
+        if let Some(waiter) = vm.async_waiters.pop() {
+            if !waiter.block.remove_waiter(&signal, waiter.token) {
+                signal.take(waiter.token);
+            }
+        }
+    }
     result
 }
 
@@ -347,7 +365,7 @@ fn sleep_until(
     let signal = Arc::clone(&vm.agent_signal);
     loop {
         if let Some(reason) = cancellation.check() {
-            if !block.remove_waiter(token) {
+            if !block.remove_waiter(&signal, token) {
                 signal.take(token);
             }
             return Err(Exn::Interrupted(reason));
@@ -360,7 +378,7 @@ fn sleep_until(
         }
         if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
             // A notify that removed the waiter first has already queued its token.
-            if block.remove_waiter(token) {
+            if block.remove_waiter(&signal, token) {
                 return vm.intern_value("timed-out");
             }
             signal.take(token);
@@ -432,7 +450,7 @@ impl Vm {
             {
                 let waiter = self.async_waiters.remove(position);
                 // A waiter that a notify removed first was woken, not timed out.
-                let outcome = if waiter.block.remove_waiter(waiter.token) {
+                let outcome = if waiter.block.remove_waiter(&self.agent_signal, waiter.token) {
                     "timed-out"
                 } else {
                     self.agent_signal.take(waiter.token);
