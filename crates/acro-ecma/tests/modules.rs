@@ -2,7 +2,7 @@
 //! top-level await and `import()` (ECMA-262 16.2).
 use std::collections::HashMap;
 
-use acro_ecma::{Limits, ModuleSource, Runtime};
+use acro_ecma::{Completion, Limits, ModuleSource, Runtime};
 
 /// A runtime whose loader serves `files` by specifier, and a script global `log` array.
 fn runtime_with(files: &[(&str, &str)]) -> Runtime {
@@ -476,5 +476,38 @@ fn re_exported_source_imports_of_one_module_are_not_ambiguous() {
             "import { mod } from 'both'; import source s from 'wasm'; log.push(mod === s);"
         ),
         "true"
+    );
+}
+
+#[test]
+fn a_failed_transitive_load_can_be_retried() {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+    let mut attempts = 0;
+    runtime.set_module_loader(Box::new(move |specifier, _referrer| {
+        let source = match specifier {
+            "a" => "import { x } from 'b'; export const y = x + 1;",
+            "b" => "export { x } from 'c';",
+            _ => {
+                attempts += 1;
+                if attempts == 1 {
+                    return Err("not ready".to_owned());
+                }
+                "globalThis.runs = (globalThis.runs || 0) + 1; export const x = 41;"
+            }
+        };
+        Ok(ModuleSource {
+            key: specifier.to_owned(),
+            source: source.as_bytes().to_vec(),
+        })
+    }));
+    runtime.eval("var out = []").expect("evaluates");
+    for _ in 0..3 {
+        runtime
+            .eval("import('a').then((ns) => out.push(ns.y), (e) => out.push(e.name)); 0")
+            .expect("starts the import");
+    }
+    assert_eq!(
+        runtime.eval("out.join() + ';' + runs").expect("evaluates"),
+        Completion::String("TypeError,42,42;1".into())
     );
 }

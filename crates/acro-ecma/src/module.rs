@@ -451,11 +451,25 @@ impl Vm {
     /// LoadRequestedModules: loads every module the graph of `root` requests.
     pub(crate) fn load_requested_modules(&mut self, root: u32) -> VmResult<()> {
         let mut pending = vec![root];
-        let mut visited = vec![root];
+        let mut visited = std::collections::HashSet::from([root]);
         while let Some(index) = pending.pop() {
             let record = self.module(index)?;
-            if record.synthetic || record.status != Status::New {
+            if record.synthetic {
                 continue;
+            }
+            match record.status {
+                Status::New => {}
+                // A module that an earlier, failed load finished loading may still request
+                // modules that did not load, so its loaded requests are visited again.
+                Status::Unlinked => {
+                    for &target in &record.loaded {
+                        if visited.insert(target) {
+                            pending.push(target);
+                        }
+                    }
+                    continue;
+                }
+                _ => continue,
             }
             let requests = record.requests.clone();
             let mut loaded = Vec::with_capacity(requests.len());
@@ -466,8 +480,7 @@ impl Vm {
                     &request.attributes,
                 )?;
                 loaded.push(target);
-                if !visited.contains(&target) {
-                    visited.push(target);
+                if visited.insert(target) {
                     pending.push(target);
                 }
             }
