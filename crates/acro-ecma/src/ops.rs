@@ -324,6 +324,12 @@ impl Vm {
         if self.is_proxy(object) {
             return crate::proxy::prevent_extensions(self, object);
         }
+        // A typed array whose length can change refuses (TypedArray [[PreventExtensions]]).
+        if let Some(view) = crate::typed_array::view(self, object)? {
+            if !crate::typed_array::is_fixed_length(self, &view)? {
+                return Ok(false);
+            }
+        }
         self.heap.object_mut(object)?.non_extensible = true;
         Ok(true)
     }

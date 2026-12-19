@@ -140,6 +140,22 @@ pub(crate) fn buffer_immutable(vm: &Vm, buffer: ObjRef) -> VmResult<bool> {
     ))
 }
 
+/// IsTypedArrayFixedLength: a length-tracking view, or a view of a resizable ArrayBuffer, can
+/// change length; a growable SharedArrayBuffer only grows, so its fixed-length views keep theirs.
+pub(crate) fn is_fixed_length(vm: &Vm, view: &View) -> VmResult<bool> {
+    if view.fixed.is_none() {
+        return Ok(false);
+    }
+    Ok(!matches!(
+        vm.heap.object(view.buffer)?.kind,
+        Kind::ArrayBuffer {
+            resizable: true,
+            shared: false,
+            ..
+        }
+    ))
+}
+
 /// The `maxByteLength` of a resizable buffer, or `None` for a fixed-length one.
 pub(crate) fn buffer_max_length(vm: &Vm, buffer: ObjRef) -> VmResult<Option<usize>> {
     let record = *vm.heap.object(buffer)?;
