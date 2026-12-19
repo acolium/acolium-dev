@@ -509,7 +509,8 @@ impl<'a> Lexer<'a> {
         self.position += 1;
         let flags_start = self.position;
         while let Some(character) = self.text[self.position..].chars().next() {
-            if !(character == '_' || character == '$' || character.is_alphanumeric()) {
+            // RegularExpressionFlags are IdentifierPartChars, from the pinned identifier tables.
+            if !is_id_continue(character) {
                 break;
             }
             self.position += character.len_utf8();
