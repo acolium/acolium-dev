@@ -1122,22 +1122,26 @@ fn oracle_run(run: &Run<'_>, heap_bytes: Option<usize>) -> Result<Outcome, Outco
         };
         if let Some(source) = run.setup {
             if let Err(error) = ctx.eval_with_options::<rquickjs::Value, _>(source, options()) {
-                return Err(setup(describe(&oracle_error(&ctx, error, None))));
+                return Err(setup(describe(&oracle_error(
+                    &ctx,
+                    error,
+                    OraclePhase::Script,
+                ))));
             }
         }
         if let Some(script) = run.script {
             if let Err(error) = ctx.eval_with_options::<rquickjs::Value, _>(script, options()) {
-                return Err(oracle_error(&ctx, error, None));
+                return Err(oracle_error(&ctx, error, OraclePhase::Script));
             }
         }
         let mut evaluation = None;
         if let Some(module) = run.module {
             let name = run.path.to_string_lossy().into_owned();
-            let declared = rquickjs::Module::declare(ctx.clone(), name, module)
-                .map_err(|error| oracle_error(&ctx, error, Some(Phase::Parse)))?;
-            let (_, promise) = declared
-                .eval()
-                .map_err(|error| oracle_error(&ctx, error, Some(Phase::Resolution)))?;
+            let declared = rquickjs::Module::declare(ctx.clone(), name.clone(), module)
+                .map_err(|error| oracle_error(&ctx, error, OraclePhase::Declare(&name)))?;
+            let (_, promise) = declared.eval().map_err(|error| {
+                oracle_error(&ctx, error, OraclePhase::Known(Phase::Resolution))
+            })?;
             evaluation = Some(promise);
         }
         // Both engines must reach the same job checkpoint even when a test
@@ -1153,7 +1157,11 @@ fn oracle_run(run: &Run<'_>, heap_bytes: Option<usize>) -> Result<Outcome, Outco
         if let Some(promise) = evaluation {
             match promise.result::<rquickjs::Value>() {
                 Some(Err(error)) => {
-                    return Err(oracle_error(&ctx, error, Some(Phase::Runtime)));
+                    return Err(oracle_error(
+                        &ctx,
+                        error,
+                        OraclePhase::Known(Phase::Runtime),
+                    ));
                 }
                 Some(Ok(_)) => {}
                 None => pending = true,
@@ -1169,17 +1177,49 @@ fn oracle_run(run: &Run<'_>, heap_bytes: Option<usize>) -> Result<Outcome, Outco
         }
         match ctx.eval::<String, _>("__t262_out") {
             Ok(text) => Ok(async_outcome(&text)),
-            Err(error) => Err(oracle_error(&ctx, error, None)),
+            Err(error) => Err(oracle_error(&ctx, error, OraclePhase::Script)),
         }
     })
 }
 
-/// The outcome of a QuickJS-NG error. With no `phase` known, an error of a script is a parse
-/// error when its stack has no call frame: QuickJS-NG gives an error it raises while compiling
-/// only a location, or no stack at all for some early errors such as invalid regular
-/// expression literals and undeclared private names, and every evaluated function, the
-/// script's own code included, a frame `at <name> (<location>)`.
-fn oracle_error(ctx: &rquickjs::Ctx<'_>, error: rquickjs::Error, phase: Option<Phase>) -> Outcome {
+/// Where a QuickJS-NG error arose, as far as the runner knows.
+enum OraclePhase<'a> {
+    Known(Phase),
+    /// Evaluating a script. QuickJS-NG gives an error it raises while compiling a stack with only
+    /// a location (`at t.js:2:14`), or an empty one for some early errors such as invalid
+    /// regular expression literals and undeclared private names, while every evaluated function,
+    /// the script's own code included, adds a frame `at <name> (<location>)`. A thrown value
+    /// with no stack at all, such as a `Test262Error`, was thrown by running code.
+    Script,
+    /// Declaring the module with this name, which also loads and parses what it imports: an
+    /// error located in another module is a resolution error of this one.
+    Declare(&'a str),
+}
+
+fn oracle_phase(stack: Option<&str>, hint: OraclePhase<'_>) -> Phase {
+    match (hint, stack) {
+        (OraclePhase::Known(phase), _) => phase,
+        (OraclePhase::Script, None) => Phase::Runtime,
+        (OraclePhase::Script, Some(stack)) => {
+            let framed = stack
+                .lines()
+                .any(|line| line.trim_start().starts_with("at ") && line.contains(" ("));
+            if framed { Phase::Runtime } else { Phase::Parse }
+        }
+        (OraclePhase::Declare(name), stack) => {
+            let location = stack
+                .and_then(|stack| stack.lines().next())
+                .and_then(|line| line.trim_start().strip_prefix("at "));
+            match location {
+                Some(location) if !location.starts_with(&format!("{name}:")) => Phase::Resolution,
+                _ => Phase::Parse,
+            }
+        }
+    }
+}
+
+/// The outcome of a QuickJS-NG error that arose where `hint` says.
+fn oracle_error(ctx: &rquickjs::Ctx<'_>, error: rquickjs::Error, hint: OraclePhase<'_>) -> Outcome {
     let rquickjs::Error::Exception = error else {
         return TestOutcome::Failed(format!("oracle {error}"));
     };
@@ -1190,7 +1230,7 @@ fn oracle_error(ctx: &rquickjs::Ctx<'_>, error: rquickjs::Error, phase: Option<P
             .and_then(|text| text.to_string().ok())
             .unwrap_or_else(|| "a primitive".into());
         return TestOutcome::Error {
-            phase: phase.unwrap_or(Phase::Runtime),
+            phase: oracle_phase(None, hint),
             constructor: String::new(),
             detail: format!("threw {detail}"),
         };
@@ -1203,13 +1243,8 @@ fn oracle_error(ctx: &rquickjs::Ctx<'_>, error: rquickjs::Error, phase: Option<P
         .get::<_, String>("name")
         .unwrap_or_else(|_| constructor.clone());
     let message = object.get::<_, String>("message").unwrap_or_default();
-    let phase = phase.unwrap_or_else(|| {
-        let stack = object.get::<_, String>("stack").unwrap_or_default();
-        let framed = stack
-            .lines()
-            .any(|line| line.trim_start().starts_with("at ") && line.contains(" ("));
-        if framed { Phase::Runtime } else { Phase::Parse }
-    });
+    let stack = object.get::<_, Option<String>>("stack").ok().flatten();
+    let phase = oracle_phase(stack.as_deref(), hint);
     TestOutcome::Error {
         phase,
         constructor,
@@ -1468,6 +1503,26 @@ mod tests {
         let text = ledger_text(&[detail]);
         assert_eq!(text.lines().count(), 2);
         assert!(text.lines().all(|line| line.split('\t').count() == 5));
+    }
+
+    #[test]
+    fn oracle_phases_follow_quickjs_stacks() {
+        let script = |stack| oracle_phase(stack, OraclePhase::Script);
+        assert_eq!(script(Some("    at t.js:2:14\n")), Phase::Parse);
+        assert_eq!(script(Some("")), Phase::Parse);
+        assert_eq!(script(Some("    at <eval> (t.js:2:11)\n")), Phase::Runtime);
+        assert_eq!(script(None), Phase::Runtime);
+        let declare = |stack| oracle_phase(stack, OraclePhase::Declare("dir/root.js"));
+        assert_eq!(declare(Some("    at dir/root.js:2:5\n")), Phase::Parse);
+        assert_eq!(
+            declare(Some("    at dir/dep_FIXTURE.js:1:5\n")),
+            Phase::Resolution
+        );
+        assert_eq!(declare(None), Phase::Parse);
+        assert_eq!(
+            oracle_phase(None, OraclePhase::Known(Phase::Resolution)),
+            Phase::Resolution
+        );
     }
 
     #[test]
