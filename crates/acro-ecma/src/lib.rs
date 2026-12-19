@@ -788,12 +788,13 @@ impl Runtime {
         drop(body);
         let declarations = take_globals(&mut templates);
         self.preflight()?;
-        let code_bytes = templates.iter().map(template_bytes).sum();
+        let text = function_source(&templates, source);
+        let code_bytes = templates.iter().map(template_bytes).sum::<usize>()
+            + text.as_ref().map_or(0, |text| text.len());
         if self.vm.code_pressure() || self.vm.heap.would_collect(code_bytes) {
             // No script is running between evaluations, so this is a safe collection point.
             self.collect_garbage();
         }
-        let text = function_source(&templates, source);
         let registered = register(&mut self.vm, templates, text.as_ref()).map_err(Self::map_fault);
         if let Some(profile) = profile.as_mut() {
             profile.checkpoint(EvalPhase::Register);
@@ -975,8 +976,6 @@ impl Completion {
     }
 }
 
-/// Installs compiled templates, returning the runtime index of the script code. Slots freed
-/// by the collector are reused, so template indices are mapped through `slots`.
 /// The shared source text for the functions of `templates`, when any of them keeps a range of
 /// it for `Function.prototype.toString`. Code without functions copies nothing.
 fn function_source(templates: &[bytecode::CodeTemplate], text: &str) -> Option<std::rc::Rc<str>> {
@@ -986,7 +985,26 @@ fn function_source(templates: &[bytecode::CodeTemplate], text: &str) -> Option<s
         .then(|| std::rc::Rc::from(text))
 }
 
+/// Installs compiled templates, charging their shared source text once against the heap limit.
+/// The last of its functions to be freed releases that charge.
 fn register(
+    vm: &mut Vm,
+    templates: Vec<bytecode::CodeTemplate>,
+    source: Option<&std::rc::Rc<str>>,
+) -> Result<u32, heap::Fault> {
+    let text_bytes = source.map_or(0, |text| text.len());
+    vm.heap.charge_external(text_bytes)?;
+    let registered = register_codes(vm, templates, source);
+    if registered.is_err() {
+        // The released codes did not free the text: `source` still refers to it.
+        vm.heap.release_external(text_bytes);
+    }
+    registered
+}
+
+/// Installs compiled templates, returning the runtime index of the script code. Slots freed
+/// by the collector are reused, so template indices are mapped through `slots`.
+fn register_codes(
     vm: &mut Vm,
     templates: Vec<bytecode::CodeTemplate>,
     source: Option<&std::rc::Rc<str>>,
@@ -1345,6 +1363,31 @@ fn run_global_script(
 mod allocation_regressions {
     use super::*;
     use std::rc::Rc;
+
+    #[test]
+    fn a_failed_registration_releases_its_source_text_charge() {
+        let mut runtime = Runtime::new(Limits::default()).expect("realm");
+        let body = parser::Parser::new("function f() { return 1; }")
+            .parse_script()
+            .expect("parses");
+        let vm = &mut runtime.vm;
+        let available = vm.heap.available_bytes();
+        let cancellation = vm.cancellation();
+        let templates = compiler::compile_script(
+            &body,
+            &mut vm.heap.atoms,
+            available,
+            cancellation,
+            compiler::ScriptKind::Script,
+            &vm.global_names,
+        )
+        .unwrap_or_else(|_| panic!("compiles"));
+        let before = vm.heap.stats().external_bytes;
+        // A text that leaves no room for the code: its charge succeeds, installing fails.
+        let text: Rc<str> = Rc::from("x".repeat(vm.heap.available_bytes() - 8));
+        assert!(register(vm, templates, Some(&text)).is_err());
+        assert_eq!(vm.heap.stats().external_bytes, before);
+    }
 
     #[test]
     fn json_stringify_reuses_internal_to_json_key_without_skipping_calls() {

@@ -79,6 +79,17 @@ fn slot_bytes(code: &Rc<Code>, empty: &Rc<Code>, constants: &[Value], feedback: 
     )
 }
 
+/// The charge for shared source text that freeing `code` releases: the whole text when `code`
+/// holds the last reference to it. [`crate::register`] charges each shared text once.
+fn source_release(code: &Rc<Code>) -> usize {
+    match &code.source {
+        Some(source) if Rc::strong_count(code) == 1 && Rc::strong_count(&source.text) == 1 => {
+            source.text.len()
+        }
+        _ => 0,
+    }
+}
+
 /// Wall-clock and host cancellation, shared by the interpreter and the compiler.
 #[derive(Clone)]
 pub struct Cancellation {
@@ -636,7 +647,7 @@ impl Roots for VmRoots<'_> {
                     self.empty_code,
                     table.as_deref().unwrap_or_default(),
                     entries.as_deref().unwrap_or_default(),
-                );
+                ) + source_release(code);
                 *code = Rc::clone(self.empty_code);
                 self.free_codes.push(index as u32);
             }
@@ -1116,12 +1127,14 @@ impl Vm {
             if let Some(slot) = self.codes.get_mut(index) {
                 let table = self.constants.get_mut(index).map(core::mem::take);
                 let entries = self.feedback.get_mut(index).map(core::mem::take);
-                self.heap.release_external(slot_bytes(
-                    slot,
-                    &self.empty_code,
-                    table.as_deref().unwrap_or_default(),
-                    entries.as_deref().unwrap_or_default(),
-                ));
+                self.heap.release_external(
+                    slot_bytes(
+                        slot,
+                        &self.empty_code,
+                        table.as_deref().unwrap_or_default(),
+                        entries.as_deref().unwrap_or_default(),
+                    ) + source_release(slot),
+                );
                 *slot = Rc::clone(&self.empty_code);
                 if let Some(value) = self.name_values.get_mut(index) {
                     *value = Value::UNDEFINED;
@@ -1347,7 +1360,16 @@ impl Vm {
             .zip(&self.feedback)
             .map(|((code, table), entries)| slot_bytes(code, &self.empty_code, table, entries))
             .sum();
-        installed + self.code_table_capacity * CODE_SLOT_BYTES
+        // Each shared source text is charged once, however many functions keep a range of it.
+        let mut texts = HashSet::new();
+        let sources: usize = self
+            .codes
+            .iter()
+            .filter_map(|code| code.source.as_ref())
+            .filter(|source| texts.insert(Rc::as_ptr(&source.text).cast::<u8>()))
+            .map(|source| source.text.len())
+            .sum();
+        installed + sources + self.code_table_capacity * CODE_SLOT_BYTES
     }
 
     // ------------------------------------------------------------------ errors
