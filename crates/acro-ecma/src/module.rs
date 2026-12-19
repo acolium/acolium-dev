@@ -231,11 +231,8 @@ impl Vm {
         module: ast::Module,
         text: &str,
     ) -> VmResult<u32> {
-        for request in &module.requests {
-            if !attributes_supported(&request.attributes) {
-                return Err(self.syntax_error("unsupported import attribute"));
-            }
-        }
+        // Unsupported import attributes are not an error of the module's own source: loading
+        // its requests reports them (ECMA-262 16.2.1.5.1.1 InnerModuleLoading, step 2.c.ii).
         let available = self.heap.available_bytes();
         let cancellation = self.cancellation();
         let mut layout = Vec::new();

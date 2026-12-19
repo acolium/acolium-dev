@@ -513,6 +513,27 @@ fn a_failed_transitive_load_can_be_retried() {
 }
 
 #[test]
+fn unsupported_import_attributes_fail_while_loading() {
+    let mut runtime = runtime_with(&[("dep", "export const a = 1;")]);
+    let result = runtime.eval_module_phased(
+        "import { a } from 'dep' with { test262: '' }; globalThis.ran = true;",
+        "root",
+    );
+    match result {
+        Err((ModulePhase::Link, error)) => assert!(
+            matches!(&error, acro_ecma::EvalError::Thrown { name, .. } if name == "SyntaxError"),
+            "{error}"
+        ),
+        Err((phase, error)) => panic!("{phase:?}: {error}"),
+        Ok(state) => panic!("{state:?}"),
+    }
+    assert_eq!(
+        runtime.eval("typeof ran").expect("evaluates"),
+        Completion::String("undefined".into())
+    );
+}
+
+#[test]
 fn phased_module_evaluation_reports_the_failing_step_and_pending_state() {
     let mut runtime = runtime_with(&[
         ("missing-export", "export const a = 1;"),
