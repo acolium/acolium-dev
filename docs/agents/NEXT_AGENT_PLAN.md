@@ -1,4 +1,4 @@
-## PR #19 full Test262 at oracle parity, source text, staging fixes — 2026-12-18 (latest)
+## PR #19 full Test262 at oracle parity, source text, staging fixes — 2026-12-18/19 (latest)
 
 **Goal in force:** the user asked that PR #19 pass all tests. The strict gate still passes, and the whole Test262 tree now has **no test that the QuickJS-NG oracle passes and acro-ecma fails**. What still fails is mostly unimplemented subsystems (Temporal, Intl, ShadowRealm); see below.
 
@@ -33,15 +33,19 @@
   - `Function.prototype.toString` returns the text. Bound functions, natives and proxies keep the NativeFunction form.
   - Dynamic functions are parsed as `(function anonymous(...` with the name unbound.
 
-**What still fails in the full tree (8,207 tests; the oracle fails all of them too):**
+**Commits after the `eeb577d` verification** (2026-12-19), each with a crate test, clippy `-D warnings`, a full `cargo test -p acro-ecma` and the gate subsets (`full262.sh`: 30,496 pass, no regressions) before the push:
+- `8f95d19`: `Promise.allKeyed` / `Promise.allSettledKeyed` (`promise.rs` `keyed_combinator`/`keyed_steps`/`keyed_result`; bound native `PromiseKeyedResult`). `built-ins/Promise` passes 732/732.
+- `0f959d2`: `Promise.try` returns a promise of the same constructor without re-wrapping it (`is_promise_of`, shared with `Promise.resolve`). **Open question:** the capability is still created before the callback runs. The two avoids-wrap tests pass, but whether the proposal creates it after the callback was not settled. Check the spec text before relying on the order.
+- `58e5e45`: Annex B call assignment targets. In sloppy code `f() = x`, `f() += x`, `f()++`, `--f()` and `for (f() in/of ...)` parse (`Parser::is_simple_target`), call `f`, then throw ReferenceError (`Instr::ThrowCallAssignment`) before the right side. Strict code, `&&=`/`||=`/`??=`, destructuring and `import(...)` (callee named with the internal `%` prefix) stay early SyntaxErrors.
+- `dd2b0e0`: `[[IsHTMLDDA]]`. `Runtime::define_html_dda(name)` (`HostGlobal::HtmlDda`) makes a callable object (`Native::HostHtmlDda`, returns null) with the heap flag `Object.html_dda`. `Vm::is_html_dda` reads the flag only once `Vm.html_dda_exists` is set; `to_boolean`, `type_of` and `loose_equals` use it. The runner exposes it as `$262.IsHTMLDDA`, guarded with `!== undefined` because it is falsy. All 42 IsHTMLDDA tests pass (the oracle passes 15). Matched release builds of a truthiness/typeof/`== null` microbenchmark were within noise (best of three: 3,357 vs 3,347 ms for `if (o)`). An earlier comparison against the incremental main-tree build showed a spurious 7% gap in unrelated paths too: compare builds made the same way.
+- `0cb7815`: the runner breaks frontmatter lines at a bare CR (YAML line breaks), so `line-terminator-normalisation-CR.js` loads its includes. Both engines now pass it; the other 46 CR-containing tests still pass.
+- `9ae46b8`: TypedArray `[[PreventExtensions]]` returns false unless IsTypedArrayFixedLength (`typed_array::is_fixed_length`): length-tracking views and views of resizable ArrayBuffers refuse; fixed-length views of a growable SharedArrayBuffer do not. The 3 staging tests pass.
+
+**What still fails in the full tree.** At `eeb577d` 8,207 tests failed, and the oracle failed all of them too. The commits above fixed about 165 of them; the full census was **not** rerun after them. Still failing:
 - Temporal: about 7,000 tests (`built-ins/Temporal`, `intl402/Temporal`). Not implemented.
 - Intl (`intl402`, not Temporal): about 1,100 tests. Not implemented.
-- ShadowRealm: 51. Not implemented.
-- `Promise.allKeyed` / `Promise.allSettledKeyed`: 87, a stage-2.7 proposal. Not implemented. This is the most contained next feature.
-- `[[IsHTMLDDA]]`: about 30 `annexB` and `staging` tests. These need an engine object kind (typeof `undefined`, falsy, `== null`) and `$262.IsHTMLDDA` in the runner.
-- Annex B call expressions as assignment targets (`f() = 1` as a runtime ReferenceError in sloppy code): 7.
-- About 45 `staging/sm` tests use SpiderMonkey-only behaviour (`fn.caller` returning `null`, shell helpers, `try` completion values). Each needs checking against the spec before it is fixed.
-- `Promise.try` avoids-wrap (2), the growable SharedArrayBuffer `preventExtensions`/`seal` staging tests (3), and `line-terminator-normalisation-CR` (it needs a harness include).
+- ShadowRealm: 51. Not implemented. Multiple realms already exist (`realms.rs`), so this is the most contained remaining feature.
+- 49 `staging/sm` tests. They fail identically on the oracle. Checked this session: the `staging/sm/strict/*` group (13) carries no `noStrict` flag, and its harness (`sm/non262-strict-shell.js`) evaluates sloppy-only code. Every assertion passes in the sloppy run and fails in the strict run, so no conforming engine passes them. The rest expect SpiderMonkey behaviour (`fn.caller` returning `null`, older Set-method results, `try` completion values). Check each against the spec before changing the engine.
 
 **Known limitations:**
 - Retained source text is not charged to the heap budget. It is bounded by `Limits.source_bytes` per compiled unit, and lives as long as any function of that unit.
@@ -50,7 +54,9 @@
 - `caller_frame_realm` approximates the caller realm.
 - A debug build can hit the native re-entry budget earlier than release; one test tolerates RangeError under `cfg!(debug_assertions)`.
 
-**Next bounded target:** `Promise.allKeyed` and `Promise.allSettledKeyed` (`test/built-ins/Promise/allKeyed`, `allSettledKeyed`). Then `[[IsHTMLDDA]]` with the runner hook, then the Annex B call-expression targets. Invariants: keep `Instr` at 8 bytes, keep rare paths out of the hot dispatch arms, diff the full ledger for every change, and run `cargo check` on each split commit before pushing.
+**Not run after `eeb577d`:** `scripts/acro-ecma-es2026.sh` (the official gate script), `scripts/check-local.sh`, and the full census. The scratch `full262.sh` runs the same Test262 subsets as the gate, and it passed after each commit.
+
+**Next bounded target:** rerun the full census (`--subset test`) to confirm parity gap 0 after the commits above. Then ShadowRealm (`test/built-ins/ShadowRealm`, 51 tests) on top of the existing realm machinery: wrapped functions, `evaluate`, `importValue`, and errors that cross the boundary. Invariants: keep `Instr` at 8 bytes, keep rare paths out of the hot dispatch arms, diff the full ledger for every change, and run `cargo check` on each split commit before pushing.
 
 **Constraints for the next agent:** no hosted CI, and `.github/workflows/` stays absent. No new PRs. Push fast-forward only to `acro-ecma/engine-2026-11`.
 
