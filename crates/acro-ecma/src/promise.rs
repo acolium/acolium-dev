@@ -316,7 +316,9 @@ impl Vm {
             let length = self.array_length(queue)?;
             if self.job_head >= length {
                 if length > 0 {
-                    self.realm.job_queue = new_array(self)?;
+                    // Empty the queue in place: every realm of the agent holds this same
+                    // array, so replacing it would strand jobs that other realms queue later.
+                    self.heap.discard_element_prefix(queue, length)?;
                     self.job_head = 0;
                 }
                 return Ok(());

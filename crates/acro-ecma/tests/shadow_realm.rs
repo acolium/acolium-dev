@@ -107,3 +107,30 @@ fn import_value_loads_a_module_instance_of_the_evaluation_realm() {
         )
     );
 }
+
+#[test]
+fn jobs_of_every_realm_share_one_queue_across_checkpoints() {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+    runtime.set_module_loader(Box::new(|specifier, _referrer| {
+        Ok(ModuleSource {
+            key: specifier.to_owned(),
+            source: b"export const answer = 42;".to_vec(),
+        })
+    }));
+    let steps = [
+        "var r = new ShadowRealm(); var out = [];
+         r.evaluate('globalThis.n = 0; Promise.resolve().then(() => n++); 0')",
+        "out.push(r.evaluate('n')); r.evaluate('Promise.resolve().then(() => n++); 0')",
+        "out.push(r.evaluate('n')); Promise.resolve().then(() => out.push('main'))",
+        "r.evaluate('Promise.resolve().then(() => Promise.resolve().then(() => n++)); 0')",
+        "out.push(r.evaluate('n')); Promise.resolve().then(() => 0)",
+        "r.importValue('m', 'answer').then((v) => out.push(v))",
+    ];
+    for step in steps {
+        runtime.eval(step).expect("evaluates");
+    }
+    assert_eq!(
+        runtime.eval("out.join()").expect("evaluates"),
+        Completion::String("1,2,main,3,42".into())
+    );
+}
