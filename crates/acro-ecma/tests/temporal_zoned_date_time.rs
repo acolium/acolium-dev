@@ -67,3 +67,27 @@ fn now() {
         "[object Temporal.Now],UTC,+01:00,+01:00,iso8601,true,true,true,true,true,RangeError",
     );
 }
+
+#[test]
+fn duration_relative_to_zoned() {
+    assert_string(
+        r#"var zoned = Temporal.ZonedDateTime.from('2020-01-31T12:00+01:00[+01:00]');
+        var d = Temporal.Duration.from({ days: 3, hours: 12 });
+        var errors = [];
+        for (const f of [() => d.total({ unit: 'days', relativeTo: '2020-01-01T00:00+02:00[+01:00]' }),
+                         () => new Temporal.Duration().round({ largestUnit: 'days', smallestUnit: 'minutes',
+                               relativeTo: new Temporal.ZonedDateTime(8640000000000000000000n, 'UTC') })]) {
+          try { f(); errors.push('none'); } catch (e) { errors.push(e.name); }
+        }
+        var halfEven = { smallestUnit: 'hours', roundingIncrement: 8, roundingMode: 'halfEven' };
+        [d.round({ ...halfEven, relativeTo: '2020-01-01' }).toString(),
+         d.round({ ...halfEven, relativeTo: zoned }).toString(),
+         Temporal.Duration.from('P1M').total({ unit: 'days', relativeTo: zoned }),
+         Temporal.Duration.from('PT800H').round({ largestUnit: 'months', relativeTo: zoned }).toString(),
+         Temporal.Duration.compare('P1M', 'P30D', { relativeTo: zoned }),
+         Temporal.Duration.compare('P1M', 'P29D', { relativeTo: { year: 2020, month: 2, day: 1, timeZone: 'UTC' } }),
+         d.total({ unit: 'hours', relativeTo: '2020-01-01T00:00Z[UTC]' }),
+         errors.join(' ')].join()"#,
+        "P3DT8H,P3DT16H,29,P1M4DT8H,-1,0,84,RangeError RangeError",
+    );
+}

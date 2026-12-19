@@ -7,6 +7,7 @@ use super::iso::{DateDuration, IsoDateTime, Time};
 use super::parse::{self, Offset};
 use super::plain_date::{self, PlainDate};
 use super::relative::{self, InternalDuration, TIME_LIMIT};
+use super::zoned_date_time::{self, OffsetBehaviour, OffsetOption, Zone, ZonedDateTime};
 use super::{
     DURATION, NS_PER_DAY, Op, RoundingMode, Unit, UnitGroup, UnitOption, alloc,
     fractional_second_digits_option, get, incompatible, options_object, options_with,
@@ -224,70 +225,116 @@ fn this_duration(vm: &mut Vm, this: Value, method: &str) -> VmResult<Duration> {
     }
 }
 
-/// GetTemporalRelativeToOption, for the relative dates acro-ecma supports: a PlainDate, or
-/// what converts to one. A relative date with a time zone needs Temporal.ZonedDateTime,
-/// which is not implemented, and is a TypeError once its time zone is validated.
-fn relative_to_option(vm: &mut Vm, options: Value) -> VmResult<Option<PlainDate>> {
+/// The value of a relativeTo option.
+#[derive(Clone, Copy, Debug)]
+enum RelativeTo {
+    Plain(PlainDate),
+    Zoned(ZonedDateTime),
+}
+
+impl RelativeTo {
+    fn plain(self) -> Option<PlainDate> {
+        match self {
+            RelativeTo::Plain(date) => Some(date),
+            RelativeTo::Zoned(_) => None,
+        }
+    }
+}
+
+/// GetTemporalRelativeToOption. A time zone is UTC or a fixed offset, the only zones without
+/// time zone data.
+fn relative_to_option(vm: &mut Vm, options: Value) -> VmResult<Option<RelativeTo>> {
     let value = get(vm, options, "relativeTo")?;
     if value.is_undefined() {
         return Ok(None);
     }
-    let zoned_unsupported = |vm: &mut Vm| {
-        vm.throw_error(
-            ErrorKind::Type,
-            "relativeTo with a time zone needs Temporal.ZonedDateTime, which is not implemented",
-        )
-    };
+    let (date, time, zone, behaviour, offset, calendar);
     if value.as_object().is_some() {
+        if let Some(zoned) = zoned_date_time::read(vm, value)? {
+            return Ok(Some(RelativeTo::Zoned(zoned)));
+        }
         if let Some(date) = plain_date::read(vm, value)? {
-            return Ok(Some(date));
+            return Ok(Some(RelativeTo::Plain(date)));
         }
         if let Some(date_time) = super::plain_date_time::read(vm, value)? {
-            return Ok(Some(PlainDate {
+            return Ok(Some(RelativeTo::Plain(PlainDate {
                 date: date_time.date_time.date,
                 calendar: date_time.calendar,
-            }));
+            })));
         }
-        let calendar = calendar::calendar_with_iso_default(vm, value)?;
+        calendar = calendar::calendar_with_iso_default(vm, value)?;
         let set = FieldSet::DATE
             .with(FieldSet::TIME)
             .with(FieldSet::OFFSET)
             .with(FieldSet::TIME_ZONE);
         let fields = calendar::prepare_fields(vm, value, set, false)?;
-        let date = calendar::date_from_fields(vm, &fields, false)?;
-        calendar::regulate_time(vm, &fields, false)?;
-        if fields.time_zone.is_some() {
-            return Err(zoned_unsupported(vm));
+        date = calendar::date_from_fields(vm, &fields, false)?;
+        time = Some(calendar::regulate_time(vm, &fields, false)?);
+        zone = fields.time_zone.as_deref().map(Zone::from_identifier);
+        (behaviour, offset) = match fields.offset {
+            Some(offset) => (OffsetBehaviour::Option, i128::from(offset)),
+            None => (OffsetBehaviour::Wall, 0),
+        };
+    } else {
+        if value.as_string().is_none() {
+            return Err(vm.throw_error(
+                ErrorKind::Type,
+                "relativeTo must be a Temporal object, property bag or string",
+            ));
         }
-        return Ok(Some(PlainDate { date, calendar }));
+        let text = vm.coerce_js_string(value)?.to_rust_string();
+        let parsed = match parse::parse_date_time(&text) {
+            Some(parsed) if parsed.time_zone.is_some() || parsed.offset != Some(Offset::Z) => {
+                parsed
+            }
+            _ => {
+                let message = format!("{text:?} is not a valid relativeTo string");
+                return Err(vm.throw_error(ErrorKind::Range, &message));
+            }
+        };
+        zone = match &parsed.time_zone {
+            Some(annotation) => {
+                let annotation = string_value(vm, annotation)?;
+                Some(zoned_date_time::to_zone(vm, annotation)?)
+            }
+            None => None,
+        };
+        (behaviour, offset) = match parsed.offset {
+            Some(Offset::Z) => (OffsetBehaviour::Exact, 0),
+            Some(Offset::Numeric { nanoseconds, .. }) => {
+                (OffsetBehaviour::Option, i128::from(nanoseconds))
+            }
+            None => (OffsetBehaviour::Wall, 0),
+        };
+        calendar = calendar::parsed_calendar(vm, &parsed)?;
+        date = parsed.date.ok_or(crate::vm::Exn::Internal("parsed date"))?;
+        time = parsed.time;
     }
-    if value.as_string().is_none() {
-        return Err(vm.throw_error(
-            ErrorKind::Type,
-            "relativeTo must be a Temporal object, property bag or string",
-        ));
-    }
-    let text = vm.coerce_js_string(value)?.to_rust_string();
-    let parsed = match parse::parse_date_time(&text) {
-        Some(parsed) if parsed.time_zone.is_some() || parsed.offset != Some(Offset::Z) => parsed,
-        _ => {
-            let message = format!("{text:?} is not a valid relativeTo string");
-            return Err(vm.throw_error(ErrorKind::Range, &message));
+    let Some(zone) = zone else {
+        if !date.within_limits() {
+            return Err(vm.throw_error(ErrorKind::Range, "relativeTo is out of range"));
         }
+        return Ok(Some(RelativeTo::Plain(PlainDate { date, calendar })));
     };
-    if let Some(zone) = &parsed.time_zone {
-        let zone = string_value(vm, zone)?;
-        calendar::to_time_zone_identifier(vm, zone)?;
-    }
-    let calendar = calendar::parsed_calendar(vm, &parsed)?;
-    let date = parsed.date.ok_or(crate::vm::Exn::Internal("parsed date"))?;
-    if parsed.time_zone.is_some() {
-        return Err(zoned_unsupported(vm));
-    }
-    if !date.within_limits() {
-        return Err(vm.throw_error(ErrorKind::Range, "relativeTo is out of range"));
-    }
-    Ok(Some(PlainDate { date, calendar }))
+    let nanoseconds = zoned_date_time::interpret(
+        vm,
+        date,
+        time,
+        behaviour,
+        offset,
+        zone,
+        OffsetOption::Reject,
+    )?;
+    Ok(Some(RelativeTo::Zoned(ZonedDateTime {
+        nanoseconds,
+        zone,
+        calendar,
+    })))
+}
+
+/// AddZonedDateTime of a duration to a zoned relativeTo, with "constrain".
+fn zoned_target(vm: &mut Vm, duration: &Duration, zoned: ZonedDateTime) -> VmResult<i128> {
+    zoned_date_time::add(vm, zoned, duration, false)
 }
 
 /// The start and end of a duration relative to a PlainDate, at midnight and at the time the
@@ -574,10 +621,17 @@ fn compare(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     if one == two {
         return Ok(Value::number(0.0));
     }
+    if let Some(RelativeTo::Zoned(zoned)) = relative_to {
+        if one.largest_unit().is_date() || two.largest_unit().is_date() {
+            let after_one = zoned_target(vm, &one, zoned)?;
+            let after_two = zoned_target(vm, &two, zoned)?;
+            return Ok(Value::number(f64::from(after_one.cmp(&after_two) as i8)));
+        }
+    }
     let (internal_one, internal_two) = (one.internal(), two.internal());
     let (days_one, days_two) =
         if one.largest_unit().is_calendar() || two.largest_unit().is_calendar() {
-            let Some(relative_to) = relative_to else {
+            let Some(relative_to) = relative_to.and_then(RelativeTo::plain) else {
                 return Err(vm.throw_error(
                     ErrorKind::Range,
                     "comparing durations with years, months or weeks needs relativeTo",
@@ -663,7 +717,45 @@ fn round(vm: &mut Vm, duration: Duration, round_to: Value) -> VmResult<Value> {
             "a date unit can be rounded to an increment only as the largest unit",
         ));
     }
-    if let Some(relative_to) = relative_to {
+    if let Some(RelativeTo::Zoned(zoned)) = relative_to {
+        let target = zoned_target(vm, &duration, zoned)?;
+        // DifferenceZonedDateTimeWithRounding.
+        let internal = if largest.is_date() {
+            let end = ZonedDateTime {
+                nanoseconds: target,
+                ..zoned
+            };
+            relative::difference_with_rounding(
+                vm,
+                zoned.wall(),
+                end.wall(),
+                zoned.calendar,
+                largest,
+                increment as i64,
+                smallest,
+                mode,
+                Some(zoned.zone.offset()),
+            )?
+        } else {
+            let time = round_time(
+                vm,
+                target - zoned.nanoseconds,
+                i128::from(increment) * smallest.nanoseconds(),
+                mode,
+            )?;
+            InternalDuration {
+                date: DateDuration::default(),
+                time,
+            }
+        };
+        let largest = if largest.is_date() {
+            Unit::Hour
+        } else {
+            largest
+        };
+        return create(vm, from_internal_record(internal, largest));
+    }
+    if let Some(RelativeTo::Plain(relative_to)) = relative_to {
         let (start, end) = relative_span(vm, &duration, relative_to)?;
         let internal = relative::difference_with_rounding(
             vm,
@@ -725,7 +817,28 @@ fn total(vm: &mut Vm, duration: Duration, total_of: Value) -> VmResult<Value> {
             return Err(vm.throw_error(ErrorKind::Range, "\"auto\" is not a unit to total"));
         }
     };
-    if let Some(relative_to) = relative_to {
+    if let Some(RelativeTo::Zoned(zoned)) = relative_to {
+        let target = zoned_target(vm, &duration, zoned)?;
+        // DifferenceZonedDateTimeWithTotal.
+        let (numerator, denominator) = if unit.is_date() {
+            let end = ZonedDateTime {
+                nanoseconds: target,
+                ..zoned
+            };
+            relative::difference_with_total(
+                vm,
+                zoned.wall(),
+                end.wall(),
+                zoned.calendar,
+                unit,
+                Some(zoned.zone.offset()),
+            )?
+        } else {
+            (target - zoned.nanoseconds, unit.nanoseconds())
+        };
+        return Ok(Value::number(rational_to_f64(numerator, denominator)));
+    }
+    if let Some(RelativeTo::Plain(relative_to)) = relative_to {
         let (start, end) = relative_span(vm, &duration, relative_to)?;
         let (numerator, denominator) =
             relative::difference_with_total(vm, start, end, relative_to.calendar, unit, None)?;

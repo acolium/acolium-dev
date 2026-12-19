@@ -274,6 +274,56 @@ fn nudge_to_calendar_unit(
     })
 }
 
+/// NudgeToZonedTime for a time zone with the one offset `offset`, on wall-clock times: the
+/// time part rounds within its day, and carries a day when it rounds past the day's end.
+#[allow(clippy::too_many_arguments)]
+fn nudge_to_zoned_time(
+    vm: &mut Vm,
+    sign: i64,
+    duration: InternalDuration,
+    start: IsoDateTime,
+    calendar: Calendar,
+    increment: i64,
+    unit: Unit,
+    mode: RoundingMode,
+    offset: i128,
+) -> VmResult<Nudge> {
+    let start_date = add_date(vm, calendar, start.date, duration.date, false)?;
+    let end_date = start_date.add_days(sign);
+    let start_ns = epoch_ns(start_date, start.time);
+    let end_ns = epoch_ns(end_date, start.time);
+    // GetEpochNanosecondsFor fails for an instant out of range.
+    if !super::instant::is_valid(start_ns - offset) || !super::instant::is_valid(end_ns - offset) {
+        return Err(vm.throw_error(ErrorKind::Range, "the day's bounds are out of range"));
+    }
+    let day_span = end_ns - start_ns;
+    let increment = i128::from(increment) * unit.nanoseconds();
+    let mut rounded = round_to_increment(duration.time, increment, mode);
+    let beyond = rounded - day_span;
+    let expanded = beyond.signum() != -i128::from(sign);
+    let (days, nudged_ns) = if expanded {
+        rounded = round_to_increment(beyond, increment, mode);
+        (duration.date.days + sign, end_ns + rounded)
+    } else {
+        (duration.date.days, start_ns + rounded)
+    };
+    if rounded.abs() >= TIME_LIMIT {
+        return Err(vm.throw_error(ErrorKind::Range, "the rounded duration is out of range"));
+    }
+    Ok(Nudge {
+        duration: InternalDuration {
+            date: DateDuration {
+                days,
+                ..duration.date
+            },
+            time: rounded,
+        },
+        total: (0, 1),
+        nudged_ns,
+        expanded,
+    })
+}
+
 /// NudgeToDayOrTime.
 fn nudge_to_day_or_time(
     vm: &mut Vm,
@@ -394,6 +444,10 @@ pub(crate) fn round_relative(
         nudge_to_calendar_unit(
             vm, sign, duration, dest_ns, start, calendar, increment, smallest, mode, zoned,
         )?
+    } else if let Some(offset) = zoned {
+        nudge_to_zoned_time(
+            vm, sign, duration, start, calendar, increment, smallest, mode, offset,
+        )?
     } else {
         nudge_to_day_or_time(vm, duration, dest_ns, largest, increment, smallest, mode)?
     };
@@ -459,7 +513,8 @@ pub(crate) fn difference_with_rounding(
     mode: RoundingMode,
     zoned: Option<i128>,
 ) -> VmResult<InternalDuration> {
-    if one == two {
+    // A zoned difference rounds even when it is zero, which can find its bounds out of range.
+    if one == two && zoned.is_none() {
         return Ok(InternalDuration::default());
     }
     if !iso::date_time_within_limits(one) || !iso::date_time_within_limits(two) {
@@ -485,7 +540,7 @@ pub(crate) fn difference_with_total(
     unit: Unit,
     zoned: Option<i128>,
 ) -> VmResult<(i128, i128)> {
-    if one == two {
+    if one == two && zoned.is_none() {
         return Ok((0, 1));
     }
     if !iso::date_time_within_limits(one) || !iso::date_time_within_limits(two) {

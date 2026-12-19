@@ -153,7 +153,7 @@ pub(crate) fn start_of_day(vm: &mut Vm, zone: Zone, date: IsoDate) -> VmResult<i
 
 /// How an offset in a string or property bag relates to the instant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum OffsetBehaviour {
+pub(crate) enum OffsetBehaviour {
     /// No offset: the wall-clock time decides.
     Wall,
     /// `Z`: the time is UTC.
@@ -164,7 +164,7 @@ enum OffsetBehaviour {
 
 /// The values of the offset option.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum OffsetOption {
+pub(crate) enum OffsetOption {
     Prefer,
     Use,
     Ignore,
@@ -193,7 +193,7 @@ fn offset_option(vm: &mut Vm, options: Value, default: OffsetOption) -> VmResult
 
 /// InterpretISODateTimeOffset for a time zone with one offset. `time` is `None` for the start
 /// of the day.
-fn interpret(
+pub(crate) fn interpret(
     vm: &mut Vm,
     date: IsoDate,
     time: Option<Time>,
@@ -307,7 +307,12 @@ pub(crate) fn to_zoned(vm: &mut Vm, item: Value, options: Value) -> VmResult<Zon
 }
 
 /// AddZonedDateTime with "constrain" or "reject" overflow.
-fn add(vm: &mut Vm, zoned: ZonedDateTime, duration: &Duration, reject: bool) -> VmResult<i128> {
+pub(crate) fn add(
+    vm: &mut Vm,
+    zoned: ZonedDateTime,
+    duration: &Duration,
+    reject: bool,
+) -> VmResult<i128> {
     let internal = duration.internal();
     let mut nanoseconds = zoned.nanoseconds;
     if internal.date.sign() != 0 {
