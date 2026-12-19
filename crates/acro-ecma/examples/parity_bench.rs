@@ -1704,7 +1704,11 @@ mod tests {
         let case = test262_runner::ReportCase {
             name: "negative".into(),
             description: "".into(),
-            script: "".into(),
+            prepared: test262_runner::Prepared {
+                setup: None,
+                script: Some(String::new()),
+                module: None,
+            },
             display_source: "".into(),
             is_async: false,
             can_block: true,

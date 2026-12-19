@@ -11,8 +11,10 @@
 //! ```
 //!
 //! `--write-baseline <path>` replaces the baseline with the current acro-ecma pass set.
-//! A module test runs its harness as a script, then its source as a module. Both engines load
-//! the modules that tests request from the files beside them.
+//! Each test runs its host prelude and harness first, as a separate sloppy script in the same
+//! realm, then its own source: a script (with a "use strict" directive first in strict mode,
+//! so the harness stays sloppy and the test keeps its own directive prologue), or a module.
+//! Both engines load the modules that tests request from the files beside them.
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -51,9 +53,20 @@ enum Mode {
     Module,
 }
 
-/// One run of a test: the script, or for a module test the harness script and the module source.
+/// The scripts of one mode of a test.
+pub(crate) struct Prepared {
+    /// The host prelude and harness includes, run first as a sloppy script; none in raw mode.
+    pub setup: Option<String>,
+    /// The test's own source as a script; none for a module test.
+    pub script: Option<String>,
+    /// The test's own source as a module.
+    pub module: Option<String>,
+}
+
+/// One run of a test: its setup script, then its script or its module.
 struct Run<'a> {
-    script: &'a str,
+    setup: Option<&'a str>,
+    script: Option<&'a str>,
     module: Option<&'a str>,
     /// The test file, which the modules a test requests are resolved against.
     path: &'a Path,
@@ -253,13 +266,14 @@ fn run_test(root: &Path, relative: &str) -> Record {
     let mut acro = Verdict::Pass;
     let mut detail = String::new();
     for mode in modes(&meta) {
-        let script = match build_script(root, &meta, &source, mode) {
-            Ok(script) => script,
+        let prepared = match prepare(root, &meta, &source, mode) {
+            Ok(prepared) => prepared,
             Err(error) => return skip(error),
         };
         let run = Run {
-            script: &script,
-            module: (mode == Mode::Module).then_some(source.as_str()),
+            setup: prepared.setup.as_deref(),
+            script: prepared.script.as_deref(),
+            module: prepared.module.as_deref(),
             path: &path,
             is_async,
             can_block: !has_flag(&meta, "CanBlockIsFalse"),
@@ -595,15 +609,17 @@ fn run_agent(
     }
 }
 
-fn build_script(root: &Path, meta: &Meta, test: &str, mode: Mode) -> Result<String, String> {
-    let mut script = String::new();
-    if mode == Mode::Strict {
-        script.push_str("\"use strict\";\n");
-    }
-    if mode != Mode::Raw {
-        script.push_str(HOST_PRELUDE);
+/// The scripts of `test` in `mode`. The harness is a script of its own, evaluated before the
+/// test in the same realm (INTERPRETING.md): prefixing it to the test would make the harness
+/// strict in strict mode, and would push a noStrict test's own "use strict" out of its
+/// directive prologue.
+fn prepare(root: &Path, meta: &Meta, test: &str, mode: Mode) -> Result<Prepared, String> {
+    let setup = if mode == Mode::Raw {
+        None
+    } else {
+        let mut setup = String::from(HOST_PRELUDE);
         // Every host provides `print` (INTERPRETING.md); async tests report through it.
-        script.push_str(PRINT_PRELUDE);
+        setup.push_str(PRINT_PRELUDE);
         let is_async = has_flag(meta, "async");
         let mut names = vec!["assert.js".to_owned(), "sta.js".to_owned()];
         if is_async {
@@ -613,14 +629,21 @@ fn build_script(root: &Path, meta: &Meta, test: &str, mode: Mode) -> Result<Stri
         for name in names {
             let text = fs::read_to_string(root.join("harness").join(&name))
                 .map_err(|_| format!("missing harness {name}"))?;
-            script.push_str(&text);
-            script.push('\n');
+            setup.push_str(&text);
+            setup.push('\n');
         }
-    }
-    if mode != Mode::Module {
-        script.push_str(test);
-    }
-    Ok(script)
+        Some(setup)
+    };
+    let (script, module) = match mode {
+        Mode::Module => (None, Some(test.to_owned())),
+        Mode::Strict => (Some(format!("\"use strict\";\n{test}")), None),
+        Mode::Sloppy | Mode::Raw => (Some(test.to_owned()), None),
+    };
+    Ok(Prepared {
+        setup,
+        script,
+        module,
+    })
 }
 
 fn parse_meta(source: &str) -> Meta {
@@ -770,9 +793,14 @@ fn acro_outcome_with_limits(run: &Run<'_>, limits: Limits) -> Outcome {
     let _agents = AgentGuard(Arc::clone(&hub));
     define_agent_hooks(&mut runtime, &hub, heap_bytes, deadline)
         .map_err(|error| format!("setup {error:?}"))?;
-    runtime
-        .eval(run.script)
-        .map_err(|error| acro_error(&error))?;
+    if let Some(setup) = run.setup {
+        runtime
+            .eval(setup)
+            .map_err(|error| format!("setup: {}", acro_error(&error)))?;
+    }
+    if let Some(script) = run.script {
+        runtime.eval(script).map_err(|error| acro_error(&error))?;
+    }
     if let Some(module) = run.module {
         runtime
             .eval_module(module, &run.path.to_string_lossy())
@@ -880,11 +908,21 @@ fn oracle_outcome_with_limit(run: &Run<'_>, heap_bytes: Option<usize>) -> Outcom
     runtime.set_interrupt_handler(Some(Box::new(move || Instant::now() >= deadline)));
     let context = rquickjs::Context::full(&runtime).map_err(|error| format!("setup {error}"))?;
     context.with(|ctx| {
-        let mut options = rquickjs::context::EvalOptions::default();
-        options.strict = false;
-        options.filename = Some(run.path.to_string_lossy().into_owned());
-        if let Err(error) = ctx.eval_with_options::<rquickjs::Value, _>(run.script, options) {
-            return Err(oracle_error(&ctx, error));
+        let options = || {
+            let mut options = rquickjs::context::EvalOptions::default();
+            options.strict = false;
+            options.filename = Some(run.path.to_string_lossy().into_owned());
+            options
+        };
+        if let Some(setup) = run.setup {
+            if let Err(error) = ctx.eval_with_options::<rquickjs::Value, _>(setup, options()) {
+                return Err(format!("setup: {}", oracle_error(&ctx, error)));
+            }
+        }
+        if let Some(script) = run.script {
+            if let Err(error) = ctx.eval_with_options::<rquickjs::Value, _>(script, options()) {
+                return Err(oracle_error(&ctx, error));
+            }
         }
         let mut evaluation = None;
         if let Some(module) = run.module {
@@ -1006,7 +1044,8 @@ fn verdict_name(verdict: Verdict) -> &'static str {
 pub(crate) struct ReportCase {
     pub name: String,
     pub description: String,
-    pub script: String,
+    /// The scripts that the standalone runner runs for this mode.
+    pub prepared: Prepared,
     /// Only the actual test source is displayed in the HTML, not duplicated
     /// copies of the large Test262 harness included in each execution script.
     pub display_source: String,
@@ -1035,9 +1074,6 @@ pub(crate) fn report_cases(root: &Path, relative: &str) -> Result<Vec<ReportCase
     let source =
         fs::read_to_string(root.join(relative)).map_err(|error| format!("read: {error}"))?;
     let meta = parse_meta(&source);
-    if has_flag(&meta, "module") {
-        return Err("module tests require an unimplemented module harness".into());
-    }
     let mut cases = Vec::new();
     for mode in modes(&meta) {
         let mode_name = match mode {
@@ -1054,7 +1090,7 @@ pub(crate) fn report_cases(root: &Path, relative: &str) -> Result<Vec<ReportCase
                 meta.includes.join(", "),
                 meta.negative.as_deref().unwrap_or("none"),
             ),
-            script: build_script(root, &meta, &source, mode)?,
+            prepared: prepare(root, &meta, &source, mode)?,
             display_source: source.clone(),
             is_async: has_flag(&meta, "async"),
             can_block: !has_flag(&meta, "CanBlockIsFalse"),
@@ -1068,8 +1104,9 @@ pub(crate) fn report_cases(root: &Path, relative: &str) -> Result<Vec<ReportCase
 #[allow(dead_code)]
 pub(crate) fn report_acro(case: &ReportCase, heap_bytes: usize) -> Result<(), String> {
     let run = Run {
-        script: &case.script,
-        module: None,
+        setup: case.prepared.setup.as_deref(),
+        script: case.prepared.script.as_deref(),
+        module: case.prepared.module.as_deref(),
         path: &case.path,
         is_async: case.is_async,
         can_block: case.can_block,
@@ -1088,8 +1125,9 @@ pub(crate) fn report_acro(case: &ReportCase, heap_bytes: usize) -> Result<(), St
 #[allow(dead_code)]
 pub(crate) fn report_oracle(case: &ReportCase, heap_bytes: usize) -> Result<(), String> {
     let run = Run {
-        script: &case.script,
-        module: None,
+        setup: case.prepared.setup.as_deref(),
+        script: case.prepared.script.as_deref(),
+        module: case.prepared.module.as_deref(),
         path: &case.path,
         is_async: case.is_async,
         can_block: case.can_block,
