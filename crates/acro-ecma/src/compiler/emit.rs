@@ -42,10 +42,50 @@ fn is_parameter_binding(stmt: &Stmt) -> bool {
     )
 }
 
-/// Whether a function's body declarations get an environment of their own: it has parameter
-/// defaults, and no destructured parameter, whose bindings are statements of the body.
+/// How many statements at the start of a function's body bind its destructured parameters.
+pub(super) fn parameter_binding_count(function: &FunctionNode) -> usize {
+    function
+        .body
+        .iter()
+        .take_while(|stmt| is_parameter_binding(stmt))
+        .count()
+}
+
+/// The parameter whose hidden `%pN` name a destructuring parameter binding reads: N, which is
+/// the number of parameters for the rest parameter.
+fn parameter_binding_index(stmt: &Stmt) -> Option<usize> {
+    let Stmt::Decl(_, declarators) = stmt else {
+        return None;
+    };
+    match declarators.as_slice() {
+        [
+            Declarator {
+                init: Some(Expr::Ident(name, _)),
+                ..
+            },
+        ] => name.strip_prefix("%p")?.parse().ok(),
+        _ => None,
+    }
+}
+
+/// The names that a function's destructured parameters bind, in source order.
+pub(super) fn parameter_pattern_names(function: &FunctionNode) -> Vec<(Name, Pos)> {
+    let mut names = Vec::new();
+    for stmt in &function.body[..parameter_binding_count(function)] {
+        if let Stmt::Decl(_, declarators) = stmt {
+            for declarator in declarators {
+                declarator.bound_names(&mut names);
+            }
+        }
+    }
+    names
+}
+
+/// Whether a function has parameter expressions, defaults or destructured parameters, and so
+/// its body declarations get an environment of their own (ECMA-262 10.2.11 step 28).
 pub(super) fn has_separate_body_scope(function: &FunctionNode) -> bool {
-    function.defaults.iter().any(Option::is_some) && !function.body.iter().any(is_parameter_binding)
+    function.defaults.iter().any(Option::is_some)
+        || function.body.first().is_some_and(is_parameter_binding)
 }
 
 /// The callee of an `import(...)` call in the syntax tree. It is not an identifier, so no source
@@ -1415,12 +1455,22 @@ impl Compiler<'_> {
         // With defaults, the parameters from the first default on, and the rest parameter, are
         // bound one at a time in order: until then a default that reads them throws. They get
         // their own slots, which start in the dead zone, and the prologue copies the arguments in.
+        // A destructured parameter binds its names in order with the defaults, so it starts the
+        // dead zone as a default does.
+        let binding_count = parameter_binding_count(function);
+        let mut pattern_of: Vec<Option<&Stmt>> = vec![None; function.params.len() + 1];
+        for stmt in &function.body[..binding_count] {
+            if let Some(slot) = parameter_binding_index(stmt).and_then(|i| pattern_of.get_mut(i)) {
+                *slot = Some(stmt);
+            }
+        }
         let first_tdz = function
             .defaults
             .iter()
-            .position(Option::is_some)
+            .zip(&pattern_of)
+            .position(|(default, pattern)| default.is_some() || pattern.is_some())
             .unwrap_or(function.params.len());
-        let has_defaults = first_tdz < function.params.len();
+        let has_defaults = first_tdz < function.params.len() || binding_count > 0;
         let (param_kind, tdz_source) = (BindingKind::Param, Source::Fresh);
         if let Some((name, pos)) = &function.rest {
             let rest = self.temp(*pos)?;
@@ -1452,23 +1502,44 @@ impl Compiler<'_> {
             decl.unordered = position >= first_tdz;
             decls.push(decl);
         }
+        // The names of destructured parameters are parameters too: each starts in the dead zone
+        // until its pattern binds it, and a duplicate is an error in a list that is not simple.
+        let pattern_names = parameter_pattern_names(function);
+        for (name, pos) in &pattern_names {
+            if !seen.insert(Rc::clone(name)) {
+                return Err(syntax("duplicate parameter name", *pos));
+            }
+            let mut decl = Decl::new(Rc::clone(name), BindingKind::Param, *pos, Source::Fresh);
+            decl.unordered = true;
+            decls.push(decl);
+        }
+        if binding_count > 0 {
+            if let Some((name, pos)) = &function.rest {
+                if pattern_names.iter().any(|(pattern, _)| pattern == name) {
+                    return Err(syntax("duplicate parameter name", *pos));
+                }
+            }
+        }
+        let is_parameter_name = |name: &str| {
+            function.params.iter().any(|(param, _)| &**param == name)
+                || function
+                    .rest
+                    .as_ref()
+                    .is_some_and(|(rest, _)| &**rest == name)
+                || pattern_names.iter().any(|(pattern, _)| &**pattern == name)
+        };
         let mut body_decls = Vec::new();
         let mut vars = Vec::new();
         collect_var_names(&function.body, &mut vars);
         // A block function is also a `var` unless that would clash with a parameter or
         // `arguments` (Annex B.3.2.1).
         self.annex_b_vars(&function.body, is_strict, &mut vars, |_, name, _| {
-            Ok(name == "arguments"
-                || function.params.iter().any(|(param, _)| &**param == name)
-                || function
-                    .rest
-                    .as_ref()
-                    .is_some_and(|(rest, _)| &**rest == name))
+            Ok(name == "arguments" || is_parameter_name(name))
         })?;
         for (name, pos) in vars {
             body_decls.push(Decl::new(name, BindingKind::Var, pos, Source::Fresh));
         }
-        Self::lexical_decls(&function.body, &mut body_decls, true);
+        Self::lexical_decls(&function.body[binding_count..], &mut body_decls, true);
         if function.self_binding {
             if let Some(name) = &function.name {
                 // Parameters and body declarations shadow the function's own name.
@@ -1485,20 +1556,13 @@ impl Compiler<'_> {
         }
         // With parameter expressions the body's declarations live in an environment of their
         // own, so a closure in a default does not see a body `var` (ECMA-262 10.2.11 step 28).
-        // Destructured parameters are bound by statements at the top of the body, whose names
-        // a default may reach, so those functions keep one scope.
         let separate_body_scope = has_separate_body_scope(function);
         let mut body_vars = Vec::new();
         if separate_body_scope {
             // A lexical declaration of the body may not redeclare a parameter (15.2.1).
             for decl in &body_decls {
                 let lexical = matches!(decl.kind, BindingKind::Let | BindingKind::Const);
-                let parameter = function.params.iter().any(|(name, _)| *name == decl.name)
-                    || function
-                        .rest
-                        .as_ref()
-                        .is_some_and(|(name, _)| *name == decl.name);
-                if lexical && parameter {
+                if lexical && is_parameter_name(&decl.name) {
                     return Err(Self::redeclaration(decl.pos));
                 }
             }
@@ -1533,8 +1597,7 @@ impl Compiler<'_> {
         self.f().in_parameters = Some(function.is_arrow);
         // A base constructor initializes its fields when it is entered, before its parameters
         // are evaluated (ECMA-262 10.2.2 [[Construct]] step 6.b).
-        let has_default = function.defaults.iter().any(Option::is_some);
-        if has_default
+        if has_defaults
             && function
                 .body
                 .iter()
@@ -1569,11 +1632,18 @@ impl Compiler<'_> {
                 self.emit(Instr::Ldar(argument));
                 self.store_name(name, *pos, true)?;
             }
+            // A destructured parameter binds its names before the next parameter's default.
+            if let Some(binding) = pattern_of[index] {
+                self.stmt(binding)?;
+            }
         }
         if has_defaults {
             if let (Some((name, pos)), Some(rest)) = (&function.rest, self.f().rest_reg) {
                 self.emit(Instr::Ldar(rest));
                 self.store_name(name, *pos, true)?;
+            }
+            if let Some(binding) = pattern_of[function.params.len()] {
+                self.stmt(binding)?;
             }
             // Every parameter is bound: later reads need no dead-zone check.
             if let Some(scope) = self.f().scopes.get_mut(var_scope.1) {
@@ -1614,38 +1684,36 @@ impl Compiler<'_> {
                 }
                 self.store_name(name, *pos, true)?;
             }
-        }
-        if separate_body_scope {
-            self.f().var_scope = Some((fn_index, self.f().scopes.len() - 1));
+            let body_scope = (fn_index, self.f().scopes.len() - 1);
+            self.f().var_scope = Some(body_scope);
+            if eval_vars {
+                // A direct eval of the body adds its `var`s to the body's environment, where
+                // the closures of the parameter expressions do not see them.
+                self.open_eval_vars(body_scope, function.pos)?;
+            }
         }
         self.f().in_parameters = None;
         self.f().annex_b_scopes = self.f().scopes.len();
         self.hoist_functions(&function.body)?;
+        // The parameter patterns were bound with the parameters above, so before a generator
+        // object exists: an error from them throws to the caller.
+        let body = &function.body[binding_count..];
         if function.is_generator {
-            // The parameter patterns bind during the call, before the generator object exists, so
-            // an error from them throws to the caller.
-            let bindings = function
-                .body
-                .iter()
-                .take_while(|stmt| is_parameter_binding(stmt))
-                .count();
-            for stmt in &function.body[..bindings] {
-                self.stmt(stmt)?;
-            }
             let start = if function.is_async {
                 Instr::AsyncGeneratorStart
             } else {
                 Instr::GeneratorStart
             };
             self.emit(start);
-            self.statement_list(&function.body[bindings..])?;
-        } else {
-            self.statement_list(&function.body)?;
         }
+        self.statement_list(body)?;
         self.emit(Instr::LdaUndefined);
         self.emit_return()?;
         if eval_vars {
             self.with_scopes.pop();
+            if separate_body_scope {
+                self.with_scopes.pop();
+            }
         }
         if let Some((value, this)) = self.f().derived_return {
             // [[Construct]] checks a derived constructor's result after its body has completed,

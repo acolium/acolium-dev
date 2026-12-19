@@ -596,6 +596,11 @@ fn needs_arguments_object(
         .collect();
     // With parameter expressions the body's declarations are in a scope of their own, so they
     // do not hide the object from the defaults (step 18 applies only without them).
+    declared.extend(
+        emit::parameter_pattern_names(function)
+            .into_iter()
+            .map(|(name, _)| name),
+    );
     if !emit::has_separate_body_scope(function) {
         declared.extend(lexical_names(&function.body));
     }
