@@ -1,0 +1,70 @@
+//! Temporal.Now: the current time, in UTC or a fixed-offset time zone.
+
+use super::calendar::Calendar;
+use super::instant;
+use super::plain_date;
+use super::plain_date_time;
+use super::plain_time;
+use super::zoned_date_time::{self, Zone, ZonedDateTime};
+use super::{Op, string_value};
+use crate::builtins::arg;
+use crate::value::Value;
+use crate::vm::{Vm, VmResult};
+
+/// SystemTimeZoneIdentifier. Without time zone data the host's zone cannot be named, so the
+/// system time zone is UTC.
+const SYSTEM_ZONE: Zone = Zone::Utc;
+
+/// SystemUTCEpochNanoseconds, clamped to the valid range.
+fn system_nanoseconds() -> i128 {
+    let now = std::time::SystemTime::now();
+    let nanoseconds = match now.duration_since(std::time::UNIX_EPOCH) {
+        Ok(after) => after.as_nanos() as i128,
+        Err(before) => -(before.duration().as_nanos() as i128),
+    };
+    nanoseconds.clamp(-instant::LIMIT, instant::LIMIT)
+}
+
+/// SystemDateTime's time zone: the system zone for `undefined`, else the zone it names.
+fn zone_of(vm: &mut Vm, zone_like: Value) -> VmResult<Zone> {
+    if zone_like.is_undefined() {
+        Ok(SYSTEM_ZONE)
+    } else {
+        zoned_date_time::to_zone(vm, zone_like)
+    }
+}
+
+/// The current time in the time zone `zone_like` names.
+fn system_zoned(vm: &mut Vm, zone_like: Value) -> VmResult<ZonedDateTime> {
+    let zone = zone_of(vm, zone_like)?;
+    Ok(ZonedDateTime {
+        nanoseconds: system_nanoseconds(),
+        zone,
+        calendar: Calendar::Iso8601,
+    })
+}
+
+/// Runs the Temporal.Now function `op`.
+pub(super) fn dispatch(vm: &mut Vm, op: Op, args: &[Value]) -> VmResult<Value> {
+    match op {
+        Op::NowInstant => instant::create(vm, system_nanoseconds()),
+        Op::NowTimeZoneId => string_value(vm, &SYSTEM_ZONE.id()),
+        Op::NowZonedDateTimeIso => {
+            let zoned = system_zoned(vm, arg(args, 0))?;
+            zoned_date_time::create(vm, zoned)
+        }
+        Op::NowPlainDateTimeIso => {
+            let zoned = system_zoned(vm, arg(args, 0))?;
+            plain_date_time::create(vm, zoned.wall(), Calendar::Iso8601)
+        }
+        Op::NowPlainDateIso => {
+            let zoned = system_zoned(vm, arg(args, 0))?;
+            plain_date::create(vm, zoned.wall().date, Calendar::Iso8601)
+        }
+        Op::NowPlainTimeIso => {
+            let zoned = system_zoned(vm, arg(args, 0))?;
+            plain_time::create(vm, zoned.wall().time)
+        }
+        _ => Err(crate::vm::Exn::Internal("not a Temporal.Now function")),
+    }
+}

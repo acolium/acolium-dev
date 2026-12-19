@@ -1,0 +1,20 @@
+[package]
+name = "acro-ecma"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+# Frozen QuickJS-NG, used only as a differential and benchmark oracle; never a dependency of
+# shipped code. Remove together with vendor/rquickjs when acro-script switches engines.
+rquickjs = { path = "../../vendor/rquickjs", default-features = false, features = ["std", "loader"] }
+
+[[bench]]
+name = "engine_vs_quickjs"
+harness = false
+
+[lints]
+workspace = true

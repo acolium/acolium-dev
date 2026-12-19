@@ -1,0 +1,51 @@
+# acro-ecma Test262 ledger
+
+## Pins
+
+- Test262: `d53ebc8b1931d9f1541e43d59650776e4b766248`. The browser lineage's JavaScript evidence uses the same revision; that document is not part of this branch.
+- Oracle: QuickJS-NG `6d46d07d04041b40f4f49eaa7fdebe44c314c699` (0.17.0), bundled in `vendor/rquickjs/sys/quickjs`. The example runs it in-process as a test-only dependency.
+
+## Reproduce
+
+```sh
+mkdir -p target/test262 && git -C target/test262 init -q
+git -C target/test262 fetch --depth 1 https://github.com/tc39/test262.git d53ebc8b1931d9f1541e43d59650776e4b766248
+git -C target/test262 checkout -q FETCH_HEAD
+cargo run -p acro-ecma --release --example test262 -- \
+  --test262 target/test262 --subset test/built-ins/Boolean \
+  --ledger target/test262-ledger.tsv --check docs/evidence/test262-acro-pass.txt
+```
+
+Repeat `--subset` for more directories. `--write-baseline <file>` replaces the pass baseline with the current acro-ecma passes. `--check` exits non-zero if any path in the baseline no longer passes.
+
+## Rules
+
+- Each test runs in the modes its flags allow: sloppy and strict, `onlyStrict` (strict), `noStrict` (sloppy), or `raw` (no harness, no strict prefix).
+- Harness files are `assert.js` and `sta.js`, then `doneprintHandle.js` for `async`, then the test's `includes`.
+- `async` tests pass when the script prints `Test262:AsyncTestComplete` after pending jobs have run.
+- `negative` tests pass only when the observed error name equals `negative.type`. acro-ecma reports `SyntaxError` for a rejected source and `Unsupported: …` for syntax it does not implement, and the latter never matches.
+- `module` tests are skipped on both sides and recorded as skipped.
+- Neither engine has the `$262` host object, so tests that need it fail on both sides and do not count as parity gaps. The gap count is therefore a lower bound.
+- Each run has a 10 second deadline per engine per mode.
+- A test can pass for the wrong reason: a negative test that expects a TypeError passes when the method it calls is missing. When a new method makes such a test fail, the baseline check reports it as a regression. The fix belongs in the method, not in the baseline. Cases found this way: `defineProperties`, the `map`/`filter` constructor check, `shift` on a function, `Array.from` constructors, `Reflect.construct` in `isConstructor`, and `__proto__` in an object literal.
+
+## Current status
+
+| Subset | Files | Oracle pass | acro-ecma pass | Notes |
+|---|---:|---:|---:|---|
+| `test/built-ins/Boolean` | 51 | 50 | 50 | None. |
+| `test/language/statements/switch` | 111 | 108 | 108 | None. |
+| `test/built-ins/Math` | 327 | 327 | 327 | None. |
+| `test/built-ins/Array` | 3083 | 3067 | 3067 | None. |
+| `test/built-ins/Object` | 3411 | 3410 | 3410 | None. |
+| `test/built-ins/String` | 1223 | 1220 | 1220 | None. |
+
+Union of the six subsets: 8206 tests, oracle passes 8182, acro-ecma passes 8182, parity gap 0.
+
+Outside the gate, `test/built-ins/Date` (594 files) passed 575 of the oracle's 583 when it was last measured. It is not part of the union, and the other Test262 directories have not been measured against the oracle since the gate reached parity.
+
+`docs/evidence/test262-acro-pass.txt` is the regression baseline, the 8182 paths acro-ecma passes across the six subsets above. Regenerate it with the same `--subset` flags as the union, and check it with `--check`.
+
+Blocker counts across the six subsets: none. Every oracle pass in the union is an acro-ecma pass.
+
+The next step is to measure the Test262 directories outside the six subsets against the oracle, and to take the gaps they show, one batch at a time.
