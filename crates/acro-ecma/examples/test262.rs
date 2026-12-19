@@ -518,7 +518,9 @@ fn define_agent_hooks(
 
 fn agent_sleep(call: &mut acro_ecma::HostCall<'_>) -> Result<HostValue, HostError> {
     let ms = call.number(0)?;
-    if ms.is_finite() && ms > 0.0 {
+    // Never sleep past the test's own deadline; a timeout too large for `Duration` is clamped.
+    if ms > 0.0 {
+        let ms = ms.min(TIMEOUT.as_secs_f64() * 1000.0);
         std::thread::sleep(Duration::from_secs_f64(ms / 1000.0));
     }
     Ok(HostValue::Undefined)

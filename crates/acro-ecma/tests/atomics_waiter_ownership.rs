@@ -1,5 +1,6 @@
 //! Waiter records of a shared block belong to one agent: removing one agent's waiter (on
-//! timeout) leaves other agents' waiters alone, and a dropped runtime withdraws its waiters.
+//! timeout) leaves other agents' waiters alone, a dropped runtime withdraws its waiters, and a
+//! finite timeout too large for `Duration` waits without a deadline instead of panicking.
 use acro_ecma::{Completion, Limits, Runtime, SharedMemory};
 
 fn runtime() -> Runtime {
@@ -76,4 +77,17 @@ fn a_dropped_runtime_withdraws_its_waiters() {
         Completion::Number(1.0)
     );
     assert_eq!(result(&mut survivor), Completion::String("ok".into()));
+}
+
+#[test]
+fn an_unrepresentable_timeout_does_not_panic() {
+    let mut runtime = runtime();
+    let source = "var a = new Int32Array(new SharedArrayBuffer(4));
+        var w = Atomics.waitAsync(a, 0, 1, Number.MAX_VALUE);
+        var p = Atomics.waitAsync(a, 0, 0, Number.MAX_VALUE);
+        [w.async, w.value, p.async, Atomics.notify(a, 0)].join()";
+    assert_eq!(
+        runtime.eval(source).expect("evaluates"),
+        Completion::String("false,not-equal,true,1".into())
+    );
 }

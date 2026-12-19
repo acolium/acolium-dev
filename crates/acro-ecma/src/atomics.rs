@@ -280,9 +280,10 @@ fn do_wait(vm: &mut Vm, args: &[Value], asynchronous: bool) -> VmResult<Value> {
     let size = view.element.size();
     let byte_index = element_start(&view, index);
     let expected = encode(view.element, &expected);
-    let deadline = (timeout.is_finite())
-        .then(|| Instant::now().checked_add(Duration::from_secs_f64(timeout / 1000.0)))
-        .flatten();
+    // A timeout too distant for `Instant` to represent waits without a deadline.
+    let deadline = Duration::try_from_secs_f64(timeout / 1000.0)
+        .ok()
+        .and_then(|timeout| Instant::now().checked_add(timeout));
     // waitAsync with a zero timeout only compares; it never waits.
     let enlists = !asynchronous || timeout != 0.0;
     let token = vm.next_waiter_token;
