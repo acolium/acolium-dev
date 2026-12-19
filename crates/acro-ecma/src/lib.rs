@@ -506,7 +506,8 @@ impl Runtime {
     }
 
     /// Defines the global `name` as the Temporal namespace object. Temporal is incomplete (only
-    /// `Temporal.Duration`, without `relativeTo`), so no global names it unless the host asks.
+    /// `Temporal.Duration` and `Temporal.PlainDate`, with the iso8601 calendar), so no global
+    /// names it unless the host asks.
     pub fn define_temporal(&mut self, name: &str) -> Result<(), EvalError> {
         let defined = self
             .vm

@@ -8,23 +8,39 @@
 //! [`rational_to_f64`], which rounds to nearest once.
 //!
 //! The `Temporal` global is not defined by default: a host opts in with
-//! `Runtime::define_temporal` while the proposal is incompletely implemented.
+//! `Runtime::define_temporal` while the proposal is incompletely implemented. Implemented so
+//! far: Duration and PlainDate, with the iso8601 calendar only.
 
+mod calendar;
 mod duration;
+mod iso;
+mod parse;
+mod plain_date;
+mod relative;
 
+use crate::builtins::array_of_values;
 use crate::heap::{ATTR_DEFAULT, Kind};
 use crate::string::JsStr;
-use crate::value::Value;
+use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Vm, VmResult};
 
 /// The native id of the first Temporal function.
 pub(crate) const BASE: u16 = 0x4000;
 
-/// A Temporal built-in function, numbered from [`BASE`].
-// Every variant names its class first; the shared prefix stays while Duration is the only one.
-#[allow(clippy::enum_variant_names)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Op {
+macro_rules! ops {
+    ($($name:ident),* $(,)?) => {
+        /// A Temporal built-in function, numbered from [`BASE`] in declaration order, which
+        /// groups the functions of each class.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+        pub(crate) enum Op {
+            $($name),*
+        }
+
+        const OPS: &[Op] = &[$(Op::$name),*];
+    };
+}
+
+ops! {
     DurationCtor,
     DurationFrom,
     DurationCompare,
@@ -51,44 +67,39 @@ pub(crate) enum Op {
     DurationToJson,
     DurationToLocaleString,
     DurationValueOf,
+    PlainDateCtor,
+    PlainDateFrom,
+    PlainDateCompare,
+    PlainDateCalendarId,
+    PlainDateEra,
+    PlainDateEraYear,
+    PlainDateYear,
+    PlainDateMonth,
+    PlainDateMonthCode,
+    PlainDateDay,
+    PlainDateDayOfWeek,
+    PlainDateDayOfYear,
+    PlainDateWeekOfYear,
+    PlainDateYearOfWeek,
+    PlainDateDaysInWeek,
+    PlainDateDaysInMonth,
+    PlainDateDaysInYear,
+    PlainDateMonthsInYear,
+    PlainDateInLeapYear,
+    PlainDateWith,
+    PlainDateWithCalendar,
+    PlainDateAdd,
+    PlainDateSubtract,
+    PlainDateUntil,
+    PlainDateSince,
+    PlainDateEquals,
+    PlainDateToString,
+    PlainDateToJson,
+    PlainDateToLocaleString,
+    PlainDateValueOf,
 }
 
-const OPS: [Op; 26] = [
-    Op::DurationCtor,
-    Op::DurationFrom,
-    Op::DurationCompare,
-    Op::DurationYears,
-    Op::DurationMonths,
-    Op::DurationWeeks,
-    Op::DurationDays,
-    Op::DurationHours,
-    Op::DurationMinutes,
-    Op::DurationSeconds,
-    Op::DurationMilliseconds,
-    Op::DurationMicroseconds,
-    Op::DurationNanoseconds,
-    Op::DurationSign,
-    Op::DurationBlank,
-    Op::DurationWith,
-    Op::DurationNegated,
-    Op::DurationAbs,
-    Op::DurationAdd,
-    Op::DurationSubtract,
-    Op::DurationRound,
-    Op::DurationTotal,
-    Op::DurationToString,
-    Op::DurationToJson,
-    Op::DurationToLocaleString,
-    Op::DurationValueOf,
-];
-
-const _: () = {
-    let mut index = 0;
-    while index < OPS.len() {
-        assert!(OPS[index] as usize == index);
-        index += 1;
-    }
-};
+const _: () = assert!(OPS.len() < 0x1000);
 
 /// The native id of `op`.
 pub(crate) const fn id(op: Op) -> u16 {
@@ -98,51 +109,119 @@ pub(crate) const fn id(op: Op) -> u16 {
 /// The `length` of `op`.
 pub(crate) fn length(op: Op) -> u8 {
     match op {
-        Op::DurationCompare => 2,
+        Op::PlainDateCtor => 3,
+        Op::DurationCompare | Op::PlainDateCompare => 2,
         Op::DurationFrom
         | Op::DurationWith
         | Op::DurationAdd
         | Op::DurationSubtract
         | Op::DurationRound
-        | Op::DurationTotal => 1,
+        | Op::DurationTotal
+        | Op::PlainDateFrom
+        | Op::PlainDateWith
+        | Op::PlainDateWithCalendar
+        | Op::PlainDateAdd
+        | Op::PlainDateSubtract
+        | Op::PlainDateUntil
+        | Op::PlainDateSince
+        | Op::PlainDateEquals => 1,
         _ => 0,
     }
 }
 
-/// The static functions, prototype methods and prototype getters of Temporal.Duration.
-pub(crate) const DURATION_STATICS: &[(&str, Op)] =
-    &[("from", Op::DurationFrom), ("compare", Op::DurationCompare)];
-pub(crate) const DURATION_METHODS: &[(&str, Op)] = &[
-    ("with", Op::DurationWith),
-    ("negated", Op::DurationNegated),
-    ("abs", Op::DurationAbs),
-    ("add", Op::DurationAdd),
-    ("subtract", Op::DurationSubtract),
-    ("round", Op::DurationRound),
-    ("total", Op::DurationTotal),
-    ("toString", Op::DurationToString),
-    ("toJSON", Op::DurationToJson),
-    ("toLocaleString", Op::DurationToLocaleString),
-    ("valueOf", Op::DurationValueOf),
-];
-pub(crate) const DURATION_GETTERS: &[(&str, Op)] = &[
-    ("years", Op::DurationYears),
-    ("months", Op::DurationMonths),
-    ("weeks", Op::DurationWeeks),
-    ("days", Op::DurationDays),
-    ("hours", Op::DurationHours),
-    ("minutes", Op::DurationMinutes),
-    ("seconds", Op::DurationSeconds),
-    ("milliseconds", Op::DurationMilliseconds),
-    ("microseconds", Op::DurationMicroseconds),
-    ("nanoseconds", Op::DurationNanoseconds),
-    ("sign", Op::DurationSign),
-    ("blank", Op::DurationBlank),
+/// A Temporal class: its constructor, static functions, prototype getters and methods.
+pub(crate) struct ClassSpec {
+    pub(crate) name: &'static str,
+    pub(crate) constructor: Op,
+    pub(crate) statics: &'static [(&'static str, Op)],
+    pub(crate) getters: &'static [(&'static str, Op)],
+    pub(crate) methods: &'static [(&'static str, Op)],
+}
+
+/// The `class` of each Temporal class in `Kind::Temporal`, which indexes [`CLASSES`] and
+/// `Realm::temporal_protos`.
+pub(crate) const DURATION: u8 = 0;
+pub(crate) const PLAIN_DATE: u8 = 1;
+
+pub(crate) const CLASS_COUNT: usize = 2;
+
+pub(crate) const CLASSES: [ClassSpec; CLASS_COUNT] = [
+    ClassSpec {
+        name: "Duration",
+        constructor: Op::DurationCtor,
+        statics: &[("from", Op::DurationFrom), ("compare", Op::DurationCompare)],
+        getters: &[
+            ("years", Op::DurationYears),
+            ("months", Op::DurationMonths),
+            ("weeks", Op::DurationWeeks),
+            ("days", Op::DurationDays),
+            ("hours", Op::DurationHours),
+            ("minutes", Op::DurationMinutes),
+            ("seconds", Op::DurationSeconds),
+            ("milliseconds", Op::DurationMilliseconds),
+            ("microseconds", Op::DurationMicroseconds),
+            ("nanoseconds", Op::DurationNanoseconds),
+            ("sign", Op::DurationSign),
+            ("blank", Op::DurationBlank),
+        ],
+        methods: &[
+            ("with", Op::DurationWith),
+            ("negated", Op::DurationNegated),
+            ("abs", Op::DurationAbs),
+            ("add", Op::DurationAdd),
+            ("subtract", Op::DurationSubtract),
+            ("round", Op::DurationRound),
+            ("total", Op::DurationTotal),
+            ("toString", Op::DurationToString),
+            ("toJSON", Op::DurationToJson),
+            ("toLocaleString", Op::DurationToLocaleString),
+            ("valueOf", Op::DurationValueOf),
+        ],
+    },
+    ClassSpec {
+        name: "PlainDate",
+        constructor: Op::PlainDateCtor,
+        statics: &[
+            ("from", Op::PlainDateFrom),
+            ("compare", Op::PlainDateCompare),
+        ],
+        getters: &[
+            ("calendarId", Op::PlainDateCalendarId),
+            ("era", Op::PlainDateEra),
+            ("eraYear", Op::PlainDateEraYear),
+            ("year", Op::PlainDateYear),
+            ("month", Op::PlainDateMonth),
+            ("monthCode", Op::PlainDateMonthCode),
+            ("day", Op::PlainDateDay),
+            ("dayOfWeek", Op::PlainDateDayOfWeek),
+            ("dayOfYear", Op::PlainDateDayOfYear),
+            ("weekOfYear", Op::PlainDateWeekOfYear),
+            ("yearOfWeek", Op::PlainDateYearOfWeek),
+            ("daysInWeek", Op::PlainDateDaysInWeek),
+            ("daysInMonth", Op::PlainDateDaysInMonth),
+            ("daysInYear", Op::PlainDateDaysInYear),
+            ("monthsInYear", Op::PlainDateMonthsInYear),
+            ("inLeapYear", Op::PlainDateInLeapYear),
+        ],
+        methods: &[
+            ("with", Op::PlainDateWith),
+            ("withCalendar", Op::PlainDateWithCalendar),
+            ("add", Op::PlainDateAdd),
+            ("subtract", Op::PlainDateSubtract),
+            ("until", Op::PlainDateUntil),
+            ("since", Op::PlainDateSince),
+            ("equals", Op::PlainDateEquals),
+            ("toString", Op::PlainDateToString),
+            ("toJSON", Op::PlainDateToJson),
+            ("toLocaleString", Op::PlainDateToLocaleString),
+            ("valueOf", Op::PlainDateValueOf),
+        ],
+    },
 ];
 
 /// Whether the Temporal function with native id `id` has [[Construct]].
 pub(crate) fn is_constructible_id(id: u16) -> bool {
-    op_of(id) == Some(Op::DurationCtor)
+    op_of(id).is_some_and(|op| CLASSES.iter().any(|class| class.constructor == op))
 }
 
 fn op_of(id: u16) -> Option<Op> {
@@ -162,10 +241,80 @@ pub(crate) fn dispatch(
     let Some(op) = op_of(id) else {
         return Err(Exn::Internal("unknown native function"));
     };
-    if construct && op != Op::DurationCtor {
+    if construct && !is_constructible_id(id) {
         return Err(vm.throw_error(ErrorKind::Type, "value is not a constructor"));
     }
-    duration::dispatch(vm, op, this, args, construct)
+    if op < Op::PlainDateCtor {
+        duration::dispatch(vm, op, this, args, construct)
+    } else {
+        plain_date::dispatch(vm, op, this, args, construct)
+    }
+}
+
+// -------------------------------------------------------------------------------- objects
+
+/// CreateTemporal...: a Temporal object of `class` whose internal slots are `slots`, with the
+/// realm's prototype of that class.
+pub(crate) fn alloc(vm: &mut Vm, class: u8, slots: &[f64]) -> VmResult<Value> {
+    // The largest class, Temporal.Duration, has ten slots.
+    let mut values = [Value::UNDEFINED; 10];
+    debug_assert!(slots.len() <= values.len());
+    for (value, &slot) in values.iter_mut().zip(slots) {
+        *value = Value::number(slot + 0.0);
+    }
+    let data = array_of_values(vm, &values[..slots.len()])?;
+    let data = data.as_object().ok_or(Exn::Internal("temporal data"))?;
+    let proto = Value::object(vm.realm.temporal_protos[usize::from(class)]);
+    let object = vm.heap.alloc_object(
+        proto,
+        Kind::Temporal {
+            class,
+            data: data.0,
+        },
+    )?;
+    Ok(Value::object(object))
+}
+
+/// The internal slots of a Temporal object of `class`, or `None` for any other value.
+pub(crate) fn slots<const N: usize>(
+    vm: &Vm,
+    value: Value,
+    class: u8,
+) -> VmResult<Option<[f64; N]>> {
+    let Some(object) = value.as_object() else {
+        return Ok(None);
+    };
+    let Kind::Temporal { class: found, data } = vm.heap.object(object)?.kind else {
+        return Ok(None);
+    };
+    if found != class {
+        return Ok(None);
+    }
+    let mut slots = [0.0; N];
+    for (index, slot) in slots.iter_mut().enumerate() {
+        *slot = vm
+            .array_entry(ObjRef(data), index as u32)?
+            .as_number()
+            .unwrap_or(0.0);
+    }
+    Ok(Some(slots))
+}
+
+/// Whether `value` is any Temporal object.
+pub(crate) fn is_temporal_object(vm: &Vm, value: Value) -> VmResult<bool> {
+    let Some(object) = value.as_object() else {
+        return Ok(false);
+    };
+    Ok(matches!(
+        vm.heap.object(object)?.kind,
+        Kind::Temporal { .. }
+    ))
+}
+
+/// The TypeError of a Temporal method called on a receiver of the wrong class.
+pub(crate) fn incompatible(vm: &mut Vm, class: &str, method: &str) -> Exn {
+    let message = format!("Temporal.{class}.prototype.{method} called on incompatible receiver");
+    vm.throw_error(ErrorKind::Type, &message)
 }
 
 // ---------------------------------------------------------------------------------- units
@@ -186,7 +335,7 @@ pub(crate) enum Unit {
 }
 
 impl Unit {
-    const ALL: [Unit; 10] = [
+    pub(crate) const ALL: [Unit; 10] = [
         Unit::Year,
         Unit::Month,
         Unit::Week,
@@ -199,7 +348,7 @@ impl Unit {
         Unit::Nanosecond,
     ];
 
-    fn names(self) -> (&'static str, &'static str) {
+    pub(crate) fn names(self) -> (&'static str, &'static str) {
         match self {
             Unit::Year => ("year", "years"),
             Unit::Month => ("month", "months"),
@@ -256,6 +405,7 @@ pub(crate) enum UnitOption {
 /// Which units ValidateTemporalUnitValue accepts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum UnitGroup {
+    Date,
     Time,
     DateTime,
 }
@@ -325,6 +475,19 @@ pub(crate) enum RoundingMode {
     HalfExpand,
     HalfTrunc,
     HalfEven,
+}
+
+impl RoundingMode {
+    /// NegateRoundingMode.
+    pub(crate) fn negate(self) -> RoundingMode {
+        match self {
+            RoundingMode::Ceil => RoundingMode::Floor,
+            RoundingMode::Floor => RoundingMode::Ceil,
+            RoundingMode::HalfCeil => RoundingMode::HalfFloor,
+            RoundingMode::HalfFloor => RoundingMode::HalfCeil,
+            mode => mode,
+        }
+    }
 }
 
 const ROUNDING_MODES: [(&str, RoundingMode); 9] = [
@@ -431,6 +594,7 @@ pub(crate) fn validate_unit(
         UnitOption::Unset => true,
         UnitOption::Auto => allow_auto,
         UnitOption::Unit(unit) => match group {
+            UnitGroup::Date => unit <= Unit::Day,
             UnitGroup::Time => unit >= Unit::Hour,
             UnitGroup::DateTime => true,
         },
@@ -441,18 +605,49 @@ pub(crate) fn validate_unit(
     Err(vm.throw_error(ErrorKind::Range, "invalid unit for this operation"))
 }
 
-/// The `relativeTo` option. Relative durations need Temporal.PlainDate and
-/// Temporal.ZonedDateTime, which are not implemented yet, so any value but undefined is
-/// refused.
-pub(crate) fn relative_to_option(vm: &mut Vm, options: Value) -> VmResult<()> {
-    let value = get(vm, options, "relativeTo")?;
-    if value.is_undefined() {
-        return Ok(());
+/// GetTemporalOverflowOption: whether "overflow" is "reject" (rather than "constrain").
+pub(crate) fn overflow_option(vm: &mut Vm, options: Value) -> VmResult<bool> {
+    let index = string_option(vm, options, "overflow", &["constrain", "reject"], Some(0))?;
+    Ok(index == Some(1))
+}
+
+/// How a calendar annotation is shown (GetTemporalShowCalendarNameOption).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ShowCalendar {
+    Auto,
+    Always,
+    Never,
+    Critical,
+}
+
+/// GetTemporalShowCalendarNameOption.
+pub(crate) fn show_calendar_option(vm: &mut Vm, options: Value) -> VmResult<ShowCalendar> {
+    let names = ["auto", "always", "never", "critical"];
+    let index = string_option(vm, options, "calendarName", &names, Some(0))?;
+    Ok(match index {
+        Some(1) => ShowCalendar::Always,
+        Some(2) => ShowCalendar::Never,
+        Some(3) => ShowCalendar::Critical,
+        _ => ShowCalendar::Auto,
+    })
+}
+
+/// ToIntegerWithTruncation: a RangeError for NaN and infinities.
+pub(crate) fn to_integer_with_truncation(vm: &mut Vm, value: Value) -> VmResult<f64> {
+    let number = vm.coerce_number(value)?;
+    if !number.is_finite() {
+        return Err(vm.throw_error(ErrorKind::Range, "value must be a finite number"));
     }
-    Err(vm.throw_error(
-        ErrorKind::Type,
-        "relativeTo is not supported until Temporal.PlainDate is implemented",
-    ))
+    Ok(number.trunc() + 0.0)
+}
+
+/// ToPositiveIntegerWithTruncation.
+pub(crate) fn to_positive_integer_with_truncation(vm: &mut Vm, value: Value) -> VmResult<f64> {
+    let integer = to_integer_with_truncation(vm, value)?;
+    if integer <= 0.0 {
+        return Err(vm.throw_error(ErrorKind::Range, "value must be a positive integer"));
+    }
+    Ok(integer)
 }
 
 /// ToIntegerIfIntegral: a RangeError unless the value converts to an integral Number.
@@ -465,6 +660,13 @@ pub(crate) fn to_integer_if_integral(vm: &mut Vm, value: Value) -> VmResult<f64>
     Ok(number + 0.0)
 }
 
+/// FormatOffsetTimeZoneIdentifier: `+HH:MM` for an offset of whole minutes.
+pub(crate) fn format_offset_minutes(nanoseconds: i64) -> String {
+    let sign = if nanoseconds < 0 { '-' } else { '+' };
+    let minutes = nanoseconds.unsigned_abs() / 60_000_000_000;
+    format!("{sign}{:02}:{:02}", minutes / 60, minutes % 60)
+}
+
 pub(crate) fn string_value(vm: &mut Vm, text: &str) -> VmResult<Value> {
     vm.alloc_string_value(JsStr::from_str_lossless(text))
 }
@@ -473,7 +675,7 @@ pub(crate) fn string_value(vm: &mut Vm, text: &str) -> VmResult<Value> {
 
 /// The rounding of a magnitude between two integers, after the sign is taken out.
 #[derive(Clone, Copy)]
-enum UnsignedRounding {
+pub(crate) enum UnsignedRounding {
     Zero,
     Infinity,
     HalfZero,
@@ -481,7 +683,7 @@ enum UnsignedRounding {
     HalfEven,
 }
 
-fn unsigned_rounding(mode: RoundingMode, negative: bool) -> UnsignedRounding {
+pub(crate) fn unsigned_rounding(mode: RoundingMode, negative: bool) -> UnsignedRounding {
     use RoundingMode as M;
     use UnsignedRounding as U;
     match (mode, negative) {

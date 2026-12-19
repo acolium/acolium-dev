@@ -2142,51 +2142,58 @@ impl Builder<'_> {
 }
 
 /// The Temporal namespace and its constructors, which the global object does not name until
-/// the host defines `Temporal`. Returns the namespace and %Temporal.Duration.prototype%.
-fn temporal_namespace(b: &mut Builder, object_proto: ObjRef) -> Result<(ObjRef, ObjRef), Fault> {
-    use crate::temporal::{self, Op};
+/// the host defines `Temporal`. Returns the namespace and the prototype of each class.
+fn temporal_namespace(
+    b: &mut Builder,
+    object_proto: ObjRef,
+) -> Result<(ObjRef, [ObjRef; crate::temporal::CLASS_COUNT]), Fault> {
+    use crate::temporal::CLASSES;
     let namespace = b.object(object_proto)?;
     let tag = b.string("Temporal")?;
     b.heap
         .add_property_with(namespace, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
-    let proto = b.object(object_proto)?;
-    let constructor = b.temporal_function(Op::DurationCtor, "Duration")?;
-    b.define(namespace, "Duration", Value::object(constructor))?;
-    b.heap
-        .add_property_with(constructor, names::PROTOTYPE, Value::object(proto), 0)?;
-    b.heap.add_property_with(
-        proto,
-        names::CONSTRUCTOR,
-        Value::object(constructor),
-        ATTR_WRITABLE | ATTR_CONFIGURABLE,
-    )?;
-    for &(name, op) in temporal::DURATION_STATICS {
-        let function = b.temporal_function(op, name)?;
-        b.define(constructor, name, Value::object(function))?;
-    }
-    for &(name, op) in temporal::DURATION_GETTERS {
-        let getter = b.temporal_function(op, &format!("get {name}"))?;
-        let key = b.intern_property_name(name)?;
-        let kind = Kind::Accessor {
-            get: getter.0,
-            set: NO_OBJECT,
-        };
-        let pair = b.heap.alloc_object(Value::NULL, kind)?;
+    let mut protos = [object_proto; crate::temporal::CLASS_COUNT];
+    for (class, slot) in CLASSES.iter().zip(protos.iter_mut()) {
+        let proto = b.object(object_proto)?;
+        *slot = proto;
+        let constructor = b.temporal_function(class.constructor, class.name)?;
+        b.define(namespace, class.name, Value::object(constructor))?;
+        b.heap
+            .add_property_with(constructor, names::PROTOTYPE, Value::object(proto), 0)?;
         b.heap.add_property_with(
             proto,
-            key,
-            Value::object(pair),
-            ATTR_ACCESSOR | ATTR_CONFIGURABLE,
+            names::CONSTRUCTOR,
+            Value::object(constructor),
+            ATTR_WRITABLE | ATTR_CONFIGURABLE,
         )?;
+        for &(name, op) in class.statics {
+            let function = b.temporal_function(op, name)?;
+            b.define(constructor, name, Value::object(function))?;
+        }
+        for &(name, op) in class.getters {
+            let getter = b.temporal_function(op, &format!("get {name}"))?;
+            let key = b.intern_property_name(name)?;
+            let kind = Kind::Accessor {
+                get: getter.0,
+                set: NO_OBJECT,
+            };
+            let pair = b.heap.alloc_object(Value::NULL, kind)?;
+            b.heap.add_property_with(
+                proto,
+                key,
+                Value::object(pair),
+                ATTR_ACCESSOR | ATTR_CONFIGURABLE,
+            )?;
+        }
+        for &(name, op) in class.methods {
+            let function = b.temporal_function(op, name)?;
+            b.define(proto, name, Value::object(function))?;
+        }
+        let tag = b.string(&format!("Temporal.{}", class.name))?;
+        b.heap
+            .add_property_with(proto, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
     }
-    for &(name, op) in temporal::DURATION_METHODS {
-        let function = b.temporal_function(op, name)?;
-        b.define(proto, name, Value::object(function))?;
-    }
-    let tag = b.string("Temporal.Duration")?;
-    b.heap
-        .add_property_with(proto, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
-    Ok((namespace, proto))
+    Ok((namespace, protos))
 }
 
 /// Creates the intrinsics and global object of a realm, whose built-in functions record `realm`
@@ -3188,7 +3195,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     let tag = b.string("WeakRef")?;
     b.heap
         .add_property_with(weak_ref_proto, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
-    let (temporal, temporal_duration_proto) = temporal_namespace(&mut b, object_proto)?;
+    let (temporal, temporal_protos) = temporal_namespace(&mut b, object_proto)?;
     let shadow_realm_proto = b.object(object_proto)?;
     b.constructor(
         global,
@@ -3873,7 +3880,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         weak_ref_proto,
         shadow_realm_proto,
         temporal,
-        temporal_duration_proto,
+        temporal_protos,
         finalization_registry_proto,
         shared_array_buffer_proto,
         data_view_proto,

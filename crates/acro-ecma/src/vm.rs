@@ -249,8 +249,8 @@ pub struct Realm {
     /// The Temporal namespace object, which the global object names only when the host
     /// defines it (`Runtime::define_temporal`).
     pub temporal: ObjRef,
-    /// %Temporal.Duration.prototype%.
-    pub temporal_duration_proto: ObjRef,
+    /// The prototypes of the Temporal classes, indexed by their `Kind::Temporal` class.
+    pub temporal_protos: [ObjRef; crate::temporal::CLASS_COUNT],
     pub typed_array_proto: ObjRef,
     /// The prototypes of the twelve typed array constructors, in `Element::ALL` order.
     pub typed_protos: [ObjRef; 12],
@@ -320,7 +320,6 @@ impl Realm {
             &mut self.abstract_module_source_ctor,
             &mut self.shadow_realm_proto,
             &mut self.temporal,
-            &mut self.temporal_duration_proto,
             &mut self.script_scope,
             &mut self.typed_array_proto,
             &mut self.weak_ref_proto,
@@ -329,6 +328,7 @@ impl Realm {
             &mut self.data_view_proto,
         ];
         handles.extend(self.typed_protos.iter_mut());
+        handles.extend(self.temporal_protos.iter_mut());
         handles.extend(self.typed_ctors.iter_mut());
         handles
     }

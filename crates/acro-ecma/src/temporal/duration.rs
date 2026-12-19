@@ -2,19 +2,20 @@
 //! largest unit is a calendar unit (years, months, weeks) need a relative date for any
 //! arithmetic; the rest is exact time arithmetic in nanoseconds with 24-hour days.
 
+use super::calendar::{self, FieldSet};
+use super::iso::{DateDuration, IsoDateTime, Time};
+use super::parse::{self, Offset};
+use super::plain_date::{self, PlainDate};
+use super::relative::{self, InternalDuration, TIME_LIMIT};
 use super::{
-    NS_PER_DAY, Op, RoundingMode, Unit, UnitGroup, UnitOption, fractional_second_digits_option,
-    get, options_object, options_with, rational_to_f64, relative_to_option, round_to_increment,
-    rounding_increment_option, rounding_mode_option, string_value, to_integer_if_integral,
-    unit_option, validate_increment, validate_unit,
+    DURATION, NS_PER_DAY, Op, RoundingMode, Unit, UnitGroup, UnitOption, alloc,
+    fractional_second_digits_option, get, incompatible, options_object, options_with,
+    rational_to_f64, round_to_increment, rounding_increment_option, rounding_mode_option, slots,
+    string_value, to_integer_if_integral, unit_option, validate_increment, validate_unit,
 };
-use crate::builtins::{arg, array_of_values};
-use crate::heap::Kind;
-use crate::value::{ObjRef, Value};
+use crate::builtins::arg;
+use crate::value::Value;
 use crate::vm::{ErrorKind, Vm, VmResult};
-
-/// The `class` of a Temporal.Duration in `Kind::Temporal`.
-pub(crate) const DURATION: u8 = 0;
 
 /// The field names, in field order from years to nanoseconds.
 const FIELD_NAMES: [&str; 10] = [
@@ -33,9 +34,6 @@ const FIELD_NAMES: [&str; 10] = [
 /// The field indexes in alphabetical order of their names, the order in which a property bag
 /// is read.
 const ALPHABETICAL: [usize; 10] = [3, 4, 8, 7, 5, 1, 9, 6, 2, 0];
-
-/// maxTimeDuration + 1: a time duration must stay below 2^53 seconds.
-const TIME_LIMIT: i128 = (1i128 << 53) * 1_000_000_000;
 
 /// The nanoseconds in one of each time field from hours to nanoseconds.
 const TIME_UNIT_NS: [i128; 6] = [
@@ -123,7 +121,30 @@ impl Duration {
         index.map_or(Unit::Nanosecond, |index| Unit::ALL[index])
     }
 
-    fn negated(&self) -> Duration {
+    /// ToInternalDurationRecord.
+    pub(crate) fn internal(&self) -> InternalDuration {
+        InternalDuration {
+            date: DateDuration {
+                years: self.fields[0] as i64,
+                months: self.fields[1] as i64,
+                weeks: self.fields[2] as i64,
+                days: self.fields[3] as i64,
+            },
+            time: self.time_ns(),
+        }
+    }
+
+    /// ToDateDurationRecordWithoutTime: the date fields, with the time part as whole days.
+    pub(crate) fn date_duration_without_time(&self) -> DateDuration {
+        DateDuration {
+            years: self.fields[0] as i64,
+            months: self.fields[1] as i64,
+            weeks: self.fields[2] as i64,
+            days: (self.time_with_days() / NS_PER_DAY) as i64,
+        }
+    }
+
+    pub(crate) fn negated(&self) -> Duration {
         Duration {
             fields: self.fields.map(|field| -field + 0.0),
         }
@@ -176,50 +197,123 @@ pub(crate) fn create(vm: &mut Vm, duration: Duration) -> VmResult<Value> {
     if !duration.is_valid() {
         return Err(vm.throw_error(ErrorKind::Range, "invalid duration"));
     }
-    let values = duration.fields.map(|field| Value::number(field + 0.0));
-    let data = array_of_values(vm, &values)?;
-    let data = data
-        .as_object()
-        .ok_or(crate::vm::Exn::Internal("duration data"))?;
-    let proto = Value::object(vm.realm.temporal_duration_proto);
-    let object = vm.heap.alloc_object(
-        proto,
-        Kind::Temporal {
-            class: DURATION,
-            data: data.0,
-        },
-    )?;
-    Ok(Value::object(object))
+    alloc(vm, DURATION, &duration.fields)
 }
 
 /// The fields of a Temporal.Duration object, or `None` for any other value.
 fn read(vm: &Vm, value: Value) -> VmResult<Option<Duration>> {
-    let Some(object) = value.as_object() else {
-        return Ok(None);
-    };
-    let Kind::Temporal {
-        class: DURATION,
-        data,
-    } = vm.heap.object(object)?.kind
-    else {
-        return Ok(None);
-    };
-    let mut duration = Duration::default();
-    for (index, field) in duration.fields.iter_mut().enumerate() {
-        *field = vm
-            .array_entry(ObjRef(data), index as u32)?
-            .as_number()
-            .unwrap_or(0.0);
-    }
-    Ok(Some(duration))
+    Ok(slots::<10>(vm, value, DURATION)?.map(|fields| Duration { fields }))
 }
 
 fn this_duration(vm: &mut Vm, this: Value, method: &str) -> VmResult<Duration> {
-    if let Some(duration) = read(vm, this)? {
-        return Ok(duration);
+    match read(vm, this)? {
+        Some(duration) => Ok(duration),
+        None => Err(incompatible(vm, "Duration", method)),
     }
-    let message = format!("Temporal.Duration.prototype.{method} called on incompatible receiver");
-    Err(vm.throw_error(ErrorKind::Type, &message))
+}
+
+/// GetTemporalRelativeToOption, for the relative dates acro-ecma supports: a PlainDate, or
+/// what converts to one. A relative date with a time zone needs Temporal.ZonedDateTime,
+/// which is not implemented, and is a TypeError once its time zone is validated.
+fn relative_to_option(vm: &mut Vm, options: Value) -> VmResult<Option<PlainDate>> {
+    let value = get(vm, options, "relativeTo")?;
+    if value.is_undefined() {
+        return Ok(None);
+    }
+    let zoned_unsupported = |vm: &mut Vm| {
+        vm.throw_error(
+            ErrorKind::Type,
+            "relativeTo with a time zone needs Temporal.ZonedDateTime, which is not implemented",
+        )
+    };
+    if value.as_object().is_some() {
+        if let Some(date) = plain_date::read(vm, value)? {
+            return Ok(Some(date));
+        }
+        let calendar = calendar::calendar_with_iso_default(vm, value)?;
+        let set = FieldSet::DATE
+            .with(FieldSet::TIME)
+            .with(FieldSet::OFFSET)
+            .with(FieldSet::TIME_ZONE);
+        let fields = calendar::prepare_fields(vm, value, set, false)?;
+        let date = calendar::date_from_fields(vm, &fields, false)?;
+        calendar::regulate_time(vm, &fields, false)?;
+        if fields.time_zone.is_some() {
+            return Err(zoned_unsupported(vm));
+        }
+        return Ok(Some(PlainDate { date, calendar }));
+    }
+    if value.as_string().is_none() {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "relativeTo must be a Temporal object, property bag or string",
+        ));
+    }
+    let text = vm.coerce_js_string(value)?.to_rust_string();
+    let parsed = match parse::parse_date_time(&text) {
+        Some(parsed) if parsed.time_zone.is_some() || parsed.offset != Some(Offset::Z) => parsed,
+        _ => {
+            let message = format!("{text:?} is not a valid relativeTo string");
+            return Err(vm.throw_error(ErrorKind::Range, &message));
+        }
+    };
+    if let Some(zone) = &parsed.time_zone {
+        let zone = string_value(vm, zone)?;
+        calendar::to_time_zone_identifier(vm, zone)?;
+    }
+    let calendar = calendar::parsed_calendar(vm, &parsed)?;
+    let date = parsed.date.ok_or(crate::vm::Exn::Internal("parsed date"))?;
+    if parsed.time_zone.is_some() {
+        return Err(zoned_unsupported(vm));
+    }
+    if !date.within_limits() {
+        return Err(vm.throw_error(ErrorKind::Range, "relativeTo is out of range"));
+    }
+    Ok(Some(PlainDate { date, calendar }))
+}
+
+/// The start and end of a duration relative to a PlainDate, at midnight and at the time the
+/// duration reaches.
+fn relative_span(
+    vm: &mut Vm,
+    duration: &Duration,
+    relative_to: PlainDate,
+) -> VmResult<(IsoDateTime, IsoDateTime)> {
+    let internal = duration.internal();
+    let days = internal.time.div_euclid(NS_PER_DAY);
+    let time = Time::from_nanoseconds(internal.time.rem_euclid(NS_PER_DAY));
+    let date_duration = DateDuration {
+        days: internal.date.days + days as i64,
+        ..internal.date
+    };
+    let target = relative::add_date(
+        vm,
+        relative_to.calendar,
+        relative_to.date,
+        date_duration,
+        false,
+    )?;
+    let start = IsoDateTime {
+        date: relative_to.date,
+        time: Time::default(),
+    };
+    Ok((start, IsoDateTime { date: target, time }))
+}
+
+/// DateDurationDays.
+fn date_duration_days(vm: &mut Vm, date: DateDuration, relative_to: PlainDate) -> VmResult<i64> {
+    let years_months_weeks = DateDuration { days: 0, ..date };
+    if years_months_weeks.sign() == 0 {
+        return Ok(date.days);
+    }
+    let later = relative::add_date(
+        vm,
+        relative_to.calendar,
+        relative_to.date,
+        years_months_weeks,
+        false,
+    )?;
+    Ok(date.days + later.epoch_days() - relative_to.date.epoch_days())
 }
 
 /// ToTemporalPartialDurationRecord: the fields a property bag gives, read in alphabetical
@@ -246,7 +340,7 @@ fn partial(vm: &mut Vm, item: Value) -> VmResult<[Option<f64>; 10]> {
 
 /// ToTemporalDuration: a validated Duration Record of a Temporal.Duration, a duration string
 /// or a property bag.
-fn to_duration(vm: &mut Vm, item: Value) -> VmResult<Duration> {
+pub(crate) fn to_duration(vm: &mut Vm, item: Value) -> VmResult<Duration> {
     if let Some(duration) = read(vm, item)? {
         return Ok(duration);
     }
@@ -453,22 +547,37 @@ pub(super) fn dispatch(
     }
 }
 
-/// Temporal.Duration.compare without a relative date.
+/// Temporal.Duration.compare.
 fn compare(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let one = to_duration(vm, arg(args, 0))?;
     let two = to_duration(vm, arg(args, 1))?;
     let options = options_object(vm, arg(args, 2))?;
-    relative_to_option(vm, options)?;
+    let relative_to = relative_to_option(vm, options)?;
     if one == two {
         return Ok(Value::number(0.0));
     }
-    if one.largest_unit().is_calendar() || two.largest_unit().is_calendar() {
-        return Err(vm.throw_error(
-            ErrorKind::Range,
-            "comparing durations with years, months or weeks needs relativeTo",
-        ));
+    let (internal_one, internal_two) = (one.internal(), two.internal());
+    let (days_one, days_two) =
+        if one.largest_unit().is_calendar() || two.largest_unit().is_calendar() {
+            let Some(relative_to) = relative_to else {
+                return Err(vm.throw_error(
+                    ErrorKind::Range,
+                    "comparing durations with years, months or weeks needs relativeTo",
+                ));
+            };
+            (
+                date_duration_days(vm, internal_one.date, relative_to)?,
+                date_duration_days(vm, internal_two.date, relative_to)?,
+            )
+        } else {
+            (internal_one.date.days, internal_two.date.days)
+        };
+    let time_one = internal_one.time + i128::from(days_one) * NS_PER_DAY;
+    let time_two = internal_two.time + i128::from(days_two) * NS_PER_DAY;
+    if time_one.abs() >= TIME_LIMIT || time_two.abs() >= TIME_LIMIT {
+        return Err(vm.throw_error(ErrorKind::Range, "duration is out of range"));
     }
-    let order = one.time_with_days().cmp(&two.time_with_days());
+    let order = time_one.cmp(&time_two);
     Ok(Value::number(f64::from(order as i8)))
 }
 
@@ -492,7 +601,7 @@ fn add(vm: &mut Vm, duration: Duration, other: Value, subtract: bool) -> VmResul
     create(vm, from_internal([0.0; 4], time, largest))
 }
 
-/// Temporal.Duration.prototype.round without a relative date.
+/// Temporal.Duration.prototype.round.
 fn round(vm: &mut Vm, duration: Duration, round_to: Value) -> VmResult<Value> {
     if round_to.is_undefined() {
         return Err(vm.throw_error(ErrorKind::Type, "round requires options"));
@@ -503,7 +612,7 @@ fn round(vm: &mut Vm, duration: Duration, round_to: Value) -> VmResult<Value> {
         options_object(vm, round_to)?
     };
     let largest_option = unit_option(vm, options, "largestUnit")?;
-    relative_to_option(vm, options)?;
+    let relative_to = relative_to_option(vm, options)?;
     let increment = rounding_increment_option(vm, options)?;
     let mode = rounding_mode_option(vm, options, RoundingMode::HalfExpand)?;
     let smallest_option = unit_option(vm, options, "smallestUnit")?;
@@ -536,6 +645,27 @@ fn round(vm: &mut Vm, duration: Duration, round_to: Value) -> VmResult<Value> {
             "a date unit can be rounded to an increment only as the largest unit",
         ));
     }
+    if let Some(relative_to) = relative_to {
+        let (start, end) = relative_span(vm, &duration, relative_to)?;
+        let internal = relative::difference_with_rounding(
+            vm,
+            start,
+            end,
+            relative_to.calendar,
+            largest,
+            increment as i64,
+            smallest,
+            mode,
+        )?;
+        let date = internal.date;
+        let fields = [
+            date.years as f64,
+            date.months as f64,
+            date.weeks as f64,
+            date.days as f64,
+        ];
+        return create(vm, from_internal(fields, internal.time, largest));
+    }
     if existing.is_calendar() || largest.is_calendar() {
         return Err(vm.throw_error(
             ErrorKind::Range,
@@ -563,7 +693,7 @@ fn round(vm: &mut Vm, duration: Duration, round_to: Value) -> VmResult<Value> {
     create(vm, from_internal([0.0, 0.0, 0.0, days], time, largest))
 }
 
-/// Temporal.Duration.prototype.total without a relative date.
+/// Temporal.Duration.prototype.total.
 fn total(vm: &mut Vm, duration: Duration, total_of: Value) -> VmResult<Value> {
     if total_of.is_undefined() {
         return Err(vm.throw_error(ErrorKind::Type, "total requires options"));
@@ -573,7 +703,7 @@ fn total(vm: &mut Vm, duration: Duration, total_of: Value) -> VmResult<Value> {
     } else {
         options_object(vm, total_of)?
     };
-    relative_to_option(vm, options)?;
+    let relative_to = relative_to_option(vm, options)?;
     let unit = match unit_option(vm, options, "unit")? {
         UnitOption::Unit(unit) => unit,
         UnitOption::Unset => {
@@ -583,6 +713,12 @@ fn total(vm: &mut Vm, duration: Duration, total_of: Value) -> VmResult<Value> {
             return Err(vm.throw_error(ErrorKind::Range, "\"auto\" is not a unit to total"));
         }
     };
+    if let Some(relative_to) = relative_to {
+        let (start, end) = relative_span(vm, &duration, relative_to)?;
+        let (numerator, denominator) =
+            relative::difference_with_total(vm, start, end, relative_to.calendar, unit)?;
+        return Ok(Value::number(rational_to_f64(numerator, denominator)));
+    }
     if duration.largest_unit().is_calendar() || unit.is_calendar() {
         return Err(vm.throw_error(
             ErrorKind::Range,
