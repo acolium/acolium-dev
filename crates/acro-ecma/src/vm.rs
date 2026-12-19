@@ -614,7 +614,8 @@ impl Roots for VmRoots<'_> {
         }
     }
 
-    /// Frees code that can no longer run, then visits the constants of the code that remains.
+    /// Frees code that can no longer run, with the template object cache entries of its tagged
+    /// template sites, then visits the constants of the code that remains.
     /// Idempotent for the same `closure_codes`: the forwarding pass frees nothing more.
     fn visit_code(&mut self, closure_codes: &[u32], visitor: &mut dyn FnMut(&mut Value)) {
         let Some(live) = self.live_codes(closure_codes) else {
@@ -639,6 +640,12 @@ impl Roots for VmRoots<'_> {
             } else if !Rc::ptr_eq(code, self.empty_code) {
                 if let Some(value) = self.name_values.get_mut(index) {
                     *value = Value::UNDEFINED;
+                }
+                // Freed code can never evaluate its tagged template sites again, so their
+                // template objects need no cache entry: this collection has already marked
+                // them, and the next one frees them unless script still refers to them.
+                for site in code.templates.iter() {
+                    self.template_objects.remove(&site.id);
                 }
                 let table = self.constants.get_mut(index).map(core::mem::take);
                 let entries = self.feedback.get_mut(index).map(core::mem::take);
