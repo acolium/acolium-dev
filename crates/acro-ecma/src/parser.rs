@@ -2102,7 +2102,7 @@ impl<'a> Parser<'a> {
     }
 
     /// An arrow's ConciseBody: a function body, or an expression that is its return value.
-    fn arrow_body(&mut self, is_async: bool) -> PResult<Vec<Stmt>> {
+    fn arrow_body(&mut self, is_async: bool, allow_in: bool) -> PResult<Vec<Stmt>> {
         if self.at_punct(P::LBrace) {
             return self.function_body(false, is_async);
         }
@@ -2110,14 +2110,20 @@ impl<'a> Parser<'a> {
         let saved_generator = core::mem::replace(&mut self.in_generator, false);
         let saved_async = core::mem::replace(&mut self.in_async, is_async);
         self.in_function = true;
-        let value = self.assignment(true);
+        let value = self.assignment(allow_in);
         self.in_function = saved;
         self.in_generator = saved_generator;
         self.in_async = saved_async;
         Ok(vec![Stmt::Return(Some(value?))])
     }
 
-    fn arrow_function(&mut self, params: Params, pos: Pos, is_async: bool) -> PResult<Expr> {
+    fn arrow_function(
+        &mut self,
+        params: Params,
+        pos: Pos,
+        is_async: bool,
+        allow_in: bool,
+    ) -> PResult<Expr> {
         if self.at_punct(P::Arrow) && self.current().newline_before {
             return Err(self.syntax("a line terminator may not precede '=>'"));
         }
@@ -2133,7 +2139,7 @@ impl<'a> Parser<'a> {
         // An arrow's parameters keep the enclosing [Await] parameter, but its ConciseBody is
         // parsed with [~Await], so a static block's reservation of `await` ends here.
         let saved_await = self.await_reserved.take();
-        let body = self.arrow_body(is_async);
+        let body = self.arrow_body(is_async, allow_in);
         self.await_reserved = saved_await;
         let body = with_parameter_bindings(params.patterns, body?);
         Ok(Expr::Function(Rc::new(FunctionNode {
@@ -2275,7 +2281,7 @@ impl<'a> Parser<'a> {
         if self.arrow_ahead() {
             let pos = self.pos();
             let params = self.arrow_params()?;
-            return self.arrow_function(params, pos, false);
+            return self.arrow_function(params, pos, false, allow_in);
         }
         if self.async_arrow_ahead() {
             let pos = self.pos();
@@ -2283,7 +2289,7 @@ impl<'a> Parser<'a> {
             let saved_async = core::mem::replace(&mut self.in_async, true);
             let params = self.arrow_params();
             self.in_async = saved_async;
-            return self.arrow_function(params?, pos, true);
+            return self.arrow_function(params?, pos, true, allow_in);
         }
         let cover_mark = self.cover_errors.len();
         let target_start = self.current().start;
@@ -2643,35 +2649,10 @@ impl<'a> Parser<'a> {
     /// A call or member chain. An optional link (`?.`) makes the chain a short circuit boundary.
     fn call_member_chain(&mut self) -> PResult<Expr> {
         let mut expr = if self.at_kw(Kw::New) {
-            let pos = self.pos();
-            self.advance();
-            if self.eat_punct(P::Dot) {
-                let escaped = self.current().escaped;
-                let name = self.property_name()?;
-                if &*name != "target" || escaped {
-                    return Err(self.syntax("expected 'new.target'"));
-                }
-                if self.home == FnContext::TopLevel {
-                    return Err(self.syntax("'new.target' is only valid in a function"));
-                }
-                Expr::NewTarget(pos)
-            } else {
-                self.enter()?;
-                let callee = self.member_only();
-                self.leave();
-                let callee = callee?;
-                let args = if self.at_punct(P::LParen) {
-                    self.arguments()?
-                } else {
-                    Vec::new()
-                };
-                Expr::New(Box::new(CallExpr {
-                    callee,
-                    args,
-                    pos,
-                    eval: None,
-                }))
-            }
+            self.enter()?;
+            let expr = self.new_expression();
+            self.leave();
+            expr?
         } else if self.at_kw(Kw::Import) {
             self.import_call()?
         } else {
@@ -2836,23 +2817,46 @@ impl<'a> Parser<'a> {
         })
     }
 
+    /// `new.target`, or `new callee` with its optional arguments.
+    fn new_expression(&mut self) -> PResult<Expr> {
+        let pos = self.pos();
+        self.advance();
+        if self.eat_punct(P::Dot) {
+            let escaped = self.current().escaped;
+            let name = self.property_name()?;
+            if &*name != "target" || escaped {
+                return Err(self.syntax("expected 'new.target'"));
+            }
+            if self.home == FnContext::TopLevel {
+                return Err(self.syntax("'new.target' is only valid in a function"));
+            }
+            return Ok(Expr::NewTarget(pos));
+        }
+        let callee = self.member_only()?;
+        let args = if self.at_punct(P::LParen) {
+            self.arguments()?
+        } else if self.at_punct(P::QuestionDot) {
+            // Only a MemberExpression may start an optional chain, and `new` without arguments
+            // is not one (ECMA-262 13.3).
+            return Err(self.syntax("'new' cannot be used with an optional chain"));
+        } else {
+            Vec::new()
+        };
+        Ok(Expr::New(Box::new(CallExpr {
+            callee,
+            args,
+            pos,
+            eval: None,
+        })))
+    }
+
     /// Member expression without call suffixes, used for `new` callees.
     fn member_only(&mut self) -> PResult<Expr> {
         let mut expr = if self.at_kw(Kw::New) {
-            let pos = self.pos();
-            self.advance();
-            let callee = self.member_only()?;
-            let args = if self.at_punct(P::LParen) {
-                self.arguments()?
-            } else {
-                Vec::new()
-            };
-            Expr::New(Box::new(CallExpr {
-                callee,
-                args,
-                pos,
-                eval: None,
-            }))
+            self.enter()?;
+            let expr = self.new_expression();
+            self.leave();
+            expr?
         } else {
             self.primary()?
         };
@@ -2860,8 +2864,13 @@ impl<'a> Parser<'a> {
             match self.current().tok {
                 Tok::Punct(P::Dot) => {
                     self.advance();
-                    let name = self.property_name()?;
-                    expr = Expr::Member(Box::new(expr), name);
+                    if self.at_punct(P::Hash) {
+                        let name = self.private_reference()?;
+                        expr = Expr::PrivateMember(Box::new(expr), name);
+                    } else {
+                        let name = self.property_name()?;
+                        expr = Expr::Member(Box::new(expr), name);
+                    }
                 }
                 Tok::Punct(P::LBracket) => {
                     self.advance();
