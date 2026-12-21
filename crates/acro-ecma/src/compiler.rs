@@ -1121,6 +1121,8 @@ struct FnState {
     eval_vars: Option<Name>,
     /// The scope of each direct eval call, by the pc of its `CallEval`.
     eval_scopes: Vec<(u32, Rc<EvalScope>)>,
+    /// The strict parts, by pc range, of a function that is not strict itself: its classes.
+    strict_ranges: Vec<(u32, u32)>,
     /// The parameters are being compiled: `Some(true)` for an arrow function's.
     in_parameters: Option<bool>,
     /// Whether a call in tail position may reuse this function's frame: the function is strict
@@ -1487,6 +1489,7 @@ impl Compiler<'_> {
             eval_var_scopes: None,
             eval_vars: None,
             eval_scopes: Vec::new(),
+            strict_ranges: Vec::new(),
             in_parameters: None,
             tail_calls: false,
             try_depth: 0,
@@ -1532,6 +1535,7 @@ impl Compiler<'_> {
             global_functions: 0,
             script_lexicals: Vec::new(),
             eval_scopes: state.eval_scopes,
+            strict_ranges: state.strict_ranges,
             source: None,
         }
     }

@@ -810,6 +810,7 @@ impl Vm {
                 length: 0,
                 name: std::rc::Rc::from(Vec::new()),
                 eval_scopes: Box::new([]),
+                strict_ranges: Box::new([]),
                 realm: 0,
                 source: None,
             }),
@@ -2959,7 +2960,7 @@ impl Vm {
                         continue;
                     }
                     // Strict code does not create a global by assignment.
-                    if code.is_strict && !tri!(self.has_in_chain(global, Key::Atom(atom))) {
+                    if code.is_strict_at(pc) && !tri!(self.has_in_chain(global, Key::Atom(atom))) {
                         let message = format!("{} is not defined", self.atom_text(atom));
                         tri!(Err(self.throw_error(ErrorKind::Reference, &message)))
                     }
@@ -2969,7 +2970,7 @@ impl Vm {
                         acc,
                         code_index,
                         ic,
-                        code.is_strict,
+                        code.is_strict_at(pc),
                     ));
                 }
                 Instr::Add(reg) => {
@@ -3277,7 +3278,14 @@ impl Vm {
                                 .copied()
                                 .ok_or(Exn::Internal("bad name"))
                         );
-                        tri!(self.set_named(target, atom, acc, code_index, ic, code.is_strict));
+                        tri!(self.set_named(
+                            target,
+                            atom,
+                            acc,
+                            code_index,
+                            ic,
+                            code.is_strict_at(pc)
+                        ));
                     }
                 }
                 Instr::GetKeyed(obj) => {
@@ -3335,7 +3343,7 @@ impl Vm {
                         )));
                     }
                     let deleted = tri!(self.delete_property(target, acc));
-                    if !deleted && code.is_strict {
+                    if !deleted && code.is_strict_at(pc) {
                         tri!(Err(self.throw_error(
                             ErrorKind::Type,
                             "Cannot delete property in strict mode",
@@ -3471,7 +3479,7 @@ impl Vm {
                         tri!(self.heap.set_element(array, index, acc).map_err(Exn::from));
                     } else {
                         save_pc!();
-                        tri!(self.set_keyed_checked(target, key, acc, code.is_strict));
+                        tri!(self.set_keyed_checked(target, key, acc, code.is_strict_at(pc)));
                     }
                 }
                 Instr::CallEval { callee, args, argc } => {
@@ -3984,7 +3992,7 @@ impl Vm {
                     let home_value = tri!(self.reg(base, home));
                     let key_value = tri!(self.reg(base, key));
                     let this_value = tri!(self.reg(base, this));
-                    let strict = code.is_strict;
+                    let strict = code.is_strict_at(pc);
                     tri!(self.super_set(home_value, key_value, acc, this_value, strict));
                 }
                 Instr::ThrowCallAssignment => {
@@ -4422,7 +4430,7 @@ impl Vm {
                     let record = tri!(target.as_object().ok_or(Exn::Internal("with object")));
                     if tri!(self.has_in_chain(record, Key::Atom(atom))) {
                         acc = tri!(self.get_by_key(target, Key::Atom(atom)));
-                    } else if code.is_strict {
+                    } else if code.is_strict_at(pc) {
                         let message = format!("{} is not defined", self.atom_text(atom));
                         tri!(Err(self.throw_error(ErrorKind::Reference, &message)));
                     } else {

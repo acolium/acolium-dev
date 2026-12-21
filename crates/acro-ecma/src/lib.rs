@@ -1111,6 +1111,7 @@ fn register_codes(
                 length: template.length,
                 name: template.name,
                 eval_scopes: template.eval_scopes.into(),
+                strict_ranges: template.strict_ranges.into(),
                 realm: vm.realm_id,
                 source: template.source.and_then(|(start, end)| {
                     Some(bytecode::FunctionSource {

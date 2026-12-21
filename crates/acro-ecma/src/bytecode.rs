@@ -686,10 +686,27 @@ pub struct Code {
     pub name: std::rc::Rc<[u16]>,
     /// The scope of each direct eval call, by the pc of its `CallEval`, sorted by pc.
     pub eval_scopes: Box<[(u32, std::rc::Rc<crate::compiler::EvalScope>)]>,
+    /// The pc ranges of strict code in a function that is not strict itself: its class
+    /// definitions, whose heritage and computed keys run in the function's own frame.
+    pub strict_ranges: Box<[(u32, u32)]>,
     /// The realm the code was compiled in, which its functions belong to and run in.
     pub realm: u16,
     /// The function's source text, which `Function.prototype.toString` returns.
     pub source: Option<FunctionSource>,
+}
+
+impl Code {
+    /// Whether the instruction before `pc`, the one being executed, is strict code.
+    #[must_use]
+    #[inline]
+    pub fn is_strict_at(&self, pc: usize) -> bool {
+        self.is_strict
+            || (!self.strict_ranges.is_empty()
+                && self
+                    .strict_ranges
+                    .iter()
+                    .any(|&(start, end)| (start as usize) < pc && pc <= end as usize))
+    }
 }
 
 /// A function's source text: a range of the source it was compiled from, which every function
@@ -748,6 +765,7 @@ pub struct CodeTemplate {
     pub script_lexicals: Vec<(Atom, bool)>,
     /// The scope of each direct eval call, by the pc of its `CallEval`.
     pub eval_scopes: Vec<(u32, std::rc::Rc<crate::compiler::EvalScope>)>,
+    pub strict_ranges: Vec<(u32, u32)>,
     /// The byte range of the function's source text, when it has one.
     pub source: Option<(u32, u32)>,
 }

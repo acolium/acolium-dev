@@ -527,6 +527,17 @@ impl Compiler<'_> {
         self.class_named(class, None)
     }
 
+    /// Ends the strict code that started at `start` and restores the strictness around it. In
+    /// sloppy code the range is recorded, since the instructions there must fail as strict code.
+    fn leave_strict_code(&mut self, start: u32, outer: bool) {
+        let end = self.pc();
+        let state = self.f();
+        state.is_strict = outer;
+        if !outer {
+            state.strict_ranges.push((start, end));
+        }
+    }
+
     /// A class whose name, when it has none of its own, is `name`: an anonymous class takes the
     /// name of the binding it initializes.
     fn class_named(&mut self, class: &ClassNode, name: Option<Rc<[u16]>>) -> CResult<()> {
@@ -542,6 +553,7 @@ impl Compiler<'_> {
             .ok_or_else(|| syntax("class without a constructor", ORIGIN))?;
         let mark = self.f().next_reg;
         let outer_strict = std::mem::replace(&mut self.f().is_strict, true);
+        let strict_start = self.pc();
         let decorated = class.is_decorated();
         // Class decorators are evaluated first, outside the class scope, in source order.
         let class_decorators = if class.decorators.is_empty() {
@@ -731,7 +743,7 @@ impl Compiler<'_> {
                 class_name,
             )?;
             self.close_scope();
-            self.f().is_strict = outer_strict;
+            self.leave_strict_code(strict_start, outer_strict);
             self.release(mark);
             return Ok(());
         }
@@ -861,7 +873,7 @@ impl Compiler<'_> {
         self.emit(Instr::RunInitializer { this: constructor });
         self.emit(Instr::Ldar(constructor));
         self.close_scope();
-        self.f().is_strict = outer_strict;
+        self.leave_strict_code(strict_start, outer_strict);
         self.release(mark);
         Ok(())
     }
