@@ -4567,34 +4567,48 @@ impl Compiler<'_> {
         if op == UnaryOp::Delete {
             match operand {
                 Expr::Chain(inner)
-                    if matches!(&**inner, Expr::OptMember(..) | Expr::OptIndex(..)) =>
+                    if matches!(
+                        &**inner,
+                        Expr::OptMember(..)
+                            | Expr::OptIndex(..)
+                            | Expr::Member(..)
+                            | Expr::Index(..)
+                    ) =>
                 {
-                    // A nullish object makes `delete a?.b` true, without deleting anything.
+                    // A nullish object at any link makes `delete a?.b.c` true, without deleting
+                    // anything.
                     let mark = self.f().next_reg;
                     let target = self.temp(ORIGIN)?;
                     self.chain_exits.push(Vec::new());
-                    match &**inner {
-                        Expr::OptMember(object, name) => {
-                            self.expr(object)?;
-                            self.emit(Instr::Star(target));
-                            self.short_circuit_with(Instr::LdaTrue);
+                    let (object, key) = match &**inner {
+                        Expr::OptMember(object, name) | Expr::Member(object, name) => {
+                            (object, Err(name))
+                        }
+                        Expr::OptIndex(object, key) | Expr::Index(object, key) => (object, Ok(key)),
+                        _ => return Err(syntax("invalid delete of an optional chain", ORIGIN)),
+                    };
+                    self.expr(object)?;
+                    self.emit(Instr::Star(target));
+                    if is_optional_link(inner) {
+                        self.short_circuit_if_nullish();
+                    }
+                    match key {
+                        Ok(key) => self.expr(key)?,
+                        Err(name) => {
                             let units: Rc<[u16]> = name.encode_utf16().collect::<Vec<u16>>().into();
                             self.string(&units, ORIGIN)?;
                         }
-                        Expr::OptIndex(object, key) => {
-                            self.expr(object)?;
-                            self.emit(Instr::Star(target));
-                            self.short_circuit_with(Instr::LdaTrue);
-                            self.expr(key)?;
-                        }
-                        _ => {}
                     }
                     self.emit(Instr::DeleteKeyed(target));
+                    let done = self.emit(Instr::Jump(0));
                     let exits = self.chain_exits.pop().unwrap_or_default();
-                    let end = self.pc();
+                    let absent = self.pc();
                     for exit in exits {
-                        self.patch(exit, end);
+                        self.patch(exit, absent);
                     }
+                    self.emit(Instr::LdaTrue);
+                    let end = self.pc();
+                    self.patch(done, end);
                     self.release(mark);
                     return Ok(());
                 }
@@ -5228,14 +5242,8 @@ impl Compiler<'_> {
     /// Leaves the optional chain being compiled when the accumulator is nullish, with undefined.
     /// Otherwise the accumulator is unchanged.
     fn short_circuit_if_nullish(&mut self) {
-        self.short_circuit_with(Instr::LdaUndefined);
-    }
-
-    /// Leaves the optional chain being compiled when the accumulator is nullish, with the value
-    /// that `result` loads. Otherwise the accumulator is unchanged.
-    fn short_circuit_with(&mut self, result: Instr) {
         let present = self.emit(Instr::JumpIfNotNullish(0));
-        self.emit(result);
+        self.emit(Instr::LdaUndefined);
         let exit = self.emit(Instr::Jump(0));
         if let Some(exits) = self.chain_exits.last_mut() {
             exits.push(exit);
@@ -5329,31 +5337,42 @@ impl Compiler<'_> {
                 self.release(key);
                 receiver = true;
             }
-            // A parenthesized optional member is still a reference, so its call keeps the object as
-            // the receiver. A nullish object leaves an undefined callee, which the call rejects.
+            // A parenthesized optional chain that ends in a member is still a reference, so its call
+            // keeps the object as the receiver. A nullish object leaves an undefined callee, which
+            // the call rejects.
             Expr::Chain(inner)
                 if !construct
                     && matches!(
                         &**inner,
-                        Expr::OptMember(..) | Expr::OptIndex(..) | Expr::OptPrivateMember(..)
+                        Expr::OptMember(..)
+                            | Expr::OptIndex(..)
+                            | Expr::OptPrivateMember(..)
+                            | Expr::Member(..)
+                            | Expr::Index(..)
+                            | Expr::PrivateMember(..)
                     ) =>
             {
                 self.chain_exits.push(Vec::new());
+                let optional_link = is_optional_link(inner);
                 match &**inner {
-                    Expr::OptPrivateMember(object, name) => {
+                    Expr::OptPrivateMember(object, name) | Expr::PrivateMember(object, name) => {
                         self.expr(object)?;
                         self.emit(Instr::Star(window));
-                        self.short_circuit_if_nullish();
+                        if optional_link {
+                            self.short_circuit_if_nullish();
+                        }
                         self.load_name(name, pos)?;
                         let key = self.temp(pos)?;
                         self.emit(Instr::Star(key));
                         self.emit(Instr::GetPrivate { obj: window, key });
                         self.release(key);
                     }
-                    Expr::OptMember(object, name) => {
+                    Expr::OptMember(object, name) | Expr::Member(object, name) => {
                         self.expr(object)?;
                         self.emit(Instr::Star(window));
-                        self.short_circuit_if_nullish();
+                        if optional_link {
+                            self.short_circuit_if_nullish();
+                        }
                         let name = self.name_slot(name, pos)?;
                         let ic = self.ic(pos)?;
                         self.emit(Instr::GetNamed {
@@ -5362,10 +5381,12 @@ impl Compiler<'_> {
                             ic,
                         });
                     }
-                    Expr::OptIndex(object, key) => {
+                    Expr::OptIndex(object, key) | Expr::Index(object, key) => {
                         self.expr(object)?;
                         self.emit(Instr::Star(window));
-                        self.short_circuit_if_nullish();
+                        if optional_link {
+                            self.short_circuit_if_nullish();
+                        }
                         self.expr(key)?;
                         self.emit(Instr::GetKeyed(window));
                     }
@@ -5531,4 +5552,13 @@ fn is_anonymous_function_definition(value: &Expr) -> bool {
         }
         _ => false,
     }
+}
+
+/// Whether the last link of an optional chain is itself `?.`, which short-circuits on a nullish
+/// object.
+fn is_optional_link(link: &Expr) -> bool {
+    matches!(
+        link,
+        Expr::OptMember(..) | Expr::OptIndex(..) | Expr::OptPrivateMember(..)
+    )
 }
