@@ -9,7 +9,7 @@
 //!
 //! The `Temporal` global is not defined by default: a host opts in with
 //! `Runtime::define_temporal` while the proposal is incompletely implemented. Implemented so
-//! far: Duration, Instant, ZonedDateTime (UTC and offset zones) and the Plain classes (Date, Time, DateTime, YearMonth, MonthDay),
+//! far: Duration, Instant, ZonedDateTime and the Plain classes (Date, Time, DateTime, YearMonth, MonthDay),
 //! with the iso8601 calendar only.
 
 mod calendar;
@@ -26,6 +26,8 @@ mod plain_month_day;
 mod plain_time;
 mod plain_year_month;
 mod relative;
+mod time_zone;
+mod time_zone_data;
 mod zoned_date_time;
 
 use crate::builtins::array_of_values;
@@ -1172,6 +1174,22 @@ pub(crate) fn format_offset_minutes(nanoseconds: i64) -> String {
     let sign = if nanoseconds < 0 { '-' } else { '+' };
     let minutes = nanoseconds.unsigned_abs() / 60_000_000_000;
     format!("{sign}{:02}:{:02}", minutes / 60, minutes % 60)
+}
+
+/// FormatUTCOffsetNanoseconds for an offset of whole seconds: seconds only when there are any.
+pub(crate) fn format_offset(nanoseconds: i128) -> String {
+    let mut text = format_offset_minutes(nanoseconds as i64);
+    let seconds = nanoseconds.unsigned_abs() / 1_000_000_000 % 60;
+    if seconds != 0 {
+        text.push_str(&format!(":{seconds:02}"));
+    }
+    text
+}
+
+/// FormatDateTimeUTCOffsetRounded: an offset rounded to the nearest minute.
+pub(crate) fn format_offset_rounded(nanoseconds: i128) -> String {
+    let rounded = round_to_increment(nanoseconds, 60_000_000_000, RoundingMode::HalfExpand);
+    format_offset_minutes(rounded as i64)
 }
 
 pub(crate) fn string_value(vm: &mut Vm, text: &str) -> VmResult<Value> {

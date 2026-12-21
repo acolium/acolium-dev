@@ -6,6 +6,7 @@ use super::iso::{self, IsoDateTime, Time};
 use super::parse;
 use super::plain_date::difference_settings;
 use super::plain_time::{self, Precision};
+use super::time_zone::Zone;
 use super::{
     INSTANT, NS_PER_DAY, Op, RoundingMode, Unit, UnitGroup, alloc, get, incompatible,
     options_object, round_to_increment, slots, string_value,
@@ -164,12 +165,6 @@ pub(crate) fn round_as_if_positive(x: i128, increment: i128, mode: RoundingMode)
     round_to_increment(x + shift, increment, mode) - shift
 }
 
-/// The offset in nanoseconds of a time zone identifier that `to_time_zone_identifier` gave:
-/// "UTC" or a UTC offset in minutes.
-pub(crate) fn offset_of(identifier: &str) -> i128 {
-    parse::parse_minute_offset(identifier).map_or(0, i128::from)
-}
-
 /// The wall-clock date and time `offset` nanoseconds from UTC at an instant.
 pub(crate) fn date_time_at(nanoseconds: i128, offset: i128) -> IsoDateTime {
     let local = nanoseconds + offset;
@@ -181,15 +176,15 @@ pub(crate) fn date_time_at(nanoseconds: i128, offset: i128) -> IsoDateTime {
 
 /// TemporalInstantToString: the instant as a date-time in `time_zone` (UTC when `None`),
 /// followed by `Z` without a time zone or the zone's offset with one.
-fn to_string(nanoseconds: i128, time_zone: Option<&str>, precision: Precision) -> String {
-    let offset = time_zone.map_or(0, offset_of);
+fn to_string(nanoseconds: i128, time_zone: Option<Zone>, precision: Precision) -> String {
+    let offset = time_zone.map_or(0, |zone| zone.offset_at(nanoseconds));
     let date_time = date_time_at(nanoseconds, offset);
     let mut text = iso::format_date(date_time.date);
     text.push('T');
     text.push_str(&plain_time::format_time(date_time.time, precision));
     match time_zone {
         None => text.push('Z'),
-        Some(_) => text.push_str(&super::format_offset_minutes(offset as i64)),
+        Some(_) => text.push_str(&super::format_offset_rounded(offset)),
     }
     text
 }
@@ -315,10 +310,10 @@ pub(super) fn dispatch(
             let time_zone = if time_zone.is_undefined() {
                 None
             } else {
-                Some(super::calendar::to_time_zone_identifier(vm, time_zone)?)
+                Some(super::calendar::to_zone(vm, time_zone)?)
             };
             let rounded = round_as_if_positive(nanoseconds, increment, mode);
-            string_value(vm, &to_string(rounded, time_zone.as_deref(), precision))
+            string_value(vm, &to_string(rounded, time_zone, precision))
         }
         Op::InstantToJson | Op::InstantToLocaleString => {
             let method = if op == Op::InstantToJson {
@@ -392,7 +387,7 @@ mod tests {
             "1969-12-31T23:59:59.999999999Z"
         );
         assert_eq!(
-            to_string(0, Some("+05:30"), Precision::Minute),
+            to_string(0, Some(Zone::Offset(330)), Precision::Minute),
             "1970-01-01T05:30+05:30"
         );
         assert_eq!(

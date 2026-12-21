@@ -5,6 +5,7 @@
 use super::calendar_math;
 use super::iso::{self, IsoDate, Time};
 use super::parse::{self, is_annotation_value};
+use super::time_zone::Zone;
 use super::{
     PLAIN_DATE, PLAIN_DATE_TIME, PLAIN_MONTH_DAY, PLAIN_YEAR_MONTH, get, is_temporal_object, slots,
     to_integer_with_truncation, to_positive_integer_with_truncation,
@@ -179,7 +180,7 @@ pub(crate) struct Fields {
     /// An offset string's offset in nanoseconds.
     pub(crate) offset: Option<i64>,
     pub(crate) second: Option<f64>,
-    pub(crate) time_zone: Option<String>,
+    pub(crate) time_zone: Option<Zone>,
     pub(crate) year: Option<f64>,
 }
 
@@ -253,11 +254,10 @@ fn to_offset_string(vm: &mut Vm, value: Value) -> VmResult<i64> {
     }
 }
 
-/// ToTemporalTimeZoneIdentifier for a value that is not a Temporal.ZonedDateTime: the
-/// identifier of a time zone string. Without time zone data only UTC and UTC offsets exist.
-pub(crate) fn to_time_zone_identifier(vm: &mut Vm, value: Value) -> VmResult<String> {
+/// ToTemporalTimeZoneIdentifier: the time zone of a Temporal.ZonedDateTime or a string.
+pub(crate) fn to_zone(vm: &mut Vm, value: Value) -> VmResult<Zone> {
     if let Some(zoned) = super::zoned_date_time::read(vm, value)? {
-        return Ok(zoned.zone.id());
+        return Ok(zoned.zone);
     }
     if value.as_string().is_none() {
         return Err(vm.throw_error(ErrorKind::Type, "a time zone must be a string"));
@@ -283,14 +283,18 @@ pub(crate) fn to_time_zone_identifier(vm: &mut Vm, value: Value) -> VmResult<Str
         let message = format!("{text:?} is not a valid time zone");
         return Err(vm.throw_error(ErrorKind::Range, &message));
     };
-    if let Some(offset) = parse::parse_minute_offset(&identifier) {
-        return Ok(super::format_offset_minutes(offset));
+    named_zone(vm, &identifier)
+}
+
+/// The time zone of an identifier, a RangeError when there is none.
+pub(crate) fn named_zone(vm: &mut Vm, identifier: &str) -> VmResult<Zone> {
+    match Zone::from_identifier(identifier) {
+        Some(zone) => Ok(zone),
+        None => {
+            let message = format!("{identifier:?} is not a supported time zone");
+            Err(vm.throw_error(ErrorKind::Range, &message))
+        }
     }
-    if identifier.eq_ignore_ascii_case("UTC") || identifier.eq_ignore_ascii_case("Etc/UTC") {
-        return Ok("UTC".to_owned());
-    }
-    let message = format!("{identifier:?} is not a supported time zone");
-    Err(vm.throw_error(ErrorKind::Range, &message))
 }
 
 /// PrepareCalendarFields: the fields in `set` that `item` gives, read and converted in
@@ -350,12 +354,7 @@ pub(crate) fn prepare_fields(
         to_offset_string
     );
     read!("second", time, second, to_integer_with_truncation);
-    read!(
-        "timeZone",
-        set.has(FieldSet::TIME_ZONE),
-        time_zone,
-        to_time_zone_identifier
-    );
+    read!("timeZone", set.has(FieldSet::TIME_ZONE), time_zone, to_zone);
     read!(
         "year",
         set.has(FieldSet::YEAR),

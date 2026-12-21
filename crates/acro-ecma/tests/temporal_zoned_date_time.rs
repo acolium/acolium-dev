@@ -18,7 +18,7 @@ fn zoned_date_time() {
         r#"var z = Temporal.ZonedDateTime.from('2020-02-29T23:30+05:30[+05:30]');
         var errors = [];
         for (const f of [() => Temporal.ZonedDateTime.from('2020-01-01T00:00+01:00[+02:00]'),
-                         () => new Temporal.ZonedDateTime(0n, 'Europe/Paris'),
+                         () => new Temporal.ZonedDateTime(0n, 'Europe/Nowhere'),
                          () => Temporal.ZonedDateTime.from({ year: 2020, month: 1, day: 1 }),
                          () => z.until(z.withTimeZone('UTC'), { largestUnit: 'days' }),
                          () => z.getTimeZoneTransition()]) {

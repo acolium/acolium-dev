@@ -7,7 +7,7 @@ use super::iso::{DateDuration, IsoDateTime, Time};
 use super::parse::{self, Offset};
 use super::plain_date::{self, PlainDate};
 use super::relative::{self, InternalDuration, TIME_LIMIT};
-use super::zoned_date_time::{self, OffsetBehaviour, OffsetOption, Zone, ZonedDateTime};
+use super::zoned_date_time::{self, Disambiguation, OffsetBehaviour, OffsetOption, ZonedDateTime};
 use super::{
     DURATION, NS_PER_DAY, Op, RoundingMode, Unit, UnitGroup, UnitOption, alloc,
     fractional_second_digits_option, get, incompatible, options_object, options_with,
@@ -241,14 +241,13 @@ impl RelativeTo {
     }
 }
 
-/// GetTemporalRelativeToOption. A time zone is UTC or a fixed offset, the only zones without
-/// time zone data.
+/// GetTemporalRelativeToOption.
 fn relative_to_option(vm: &mut Vm, options: Value) -> VmResult<Option<RelativeTo>> {
     let value = get(vm, options, "relativeTo")?;
     if value.is_undefined() {
         return Ok(None);
     }
-    let (date, time, zone, behaviour, offset, calendar);
+    let (date, time, zone, behaviour, calendar);
     if value.as_object().is_some() {
         if let Some(zoned) = zoned_date_time::read(vm, value)? {
             return Ok(Some(RelativeTo::Zoned(zoned)));
@@ -270,11 +269,8 @@ fn relative_to_option(vm: &mut Vm, options: Value) -> VmResult<Option<RelativeTo
         let fields = calendar::prepare_fields(vm, calendar, value, set, false)?;
         date = calendar::date_from_fields(vm, calendar, &fields, false)?;
         time = Some(calendar::regulate_time(vm, &fields, false)?);
-        zone = fields.time_zone.as_deref().map(Zone::from_identifier);
-        (behaviour, offset) = match fields.offset {
-            Some(offset) => (OffsetBehaviour::Option, i128::from(offset)),
-            None => (OffsetBehaviour::Wall, 0),
-        };
+        zone = fields.time_zone;
+        behaviour = OffsetBehaviour::of_field(fields.offset);
     } else {
         if value.as_string().is_none() {
             return Err(vm.throw_error(
@@ -295,17 +291,11 @@ fn relative_to_option(vm: &mut Vm, options: Value) -> VmResult<Option<RelativeTo
         zone = match &parsed.time_zone {
             Some(annotation) => {
                 let annotation = string_value(vm, annotation)?;
-                Some(zoned_date_time::to_zone(vm, annotation)?)
+                Some(calendar::to_zone(vm, annotation)?)
             }
             None => None,
         };
-        (behaviour, offset) = match parsed.offset {
-            Some(Offset::Z) => (OffsetBehaviour::Exact, 0),
-            Some(Offset::Numeric { nanoseconds, .. }) => {
-                (OffsetBehaviour::Option, i128::from(nanoseconds))
-            }
-            None => (OffsetBehaviour::Wall, 0),
-        };
+        behaviour = OffsetBehaviour::of_string(parsed.offset);
         calendar = calendar::parsed_calendar(vm, &parsed)?;
         date = parsed.date.ok_or(crate::vm::Exn::Internal("parsed date"))?;
         time = parsed.time;
@@ -321,8 +311,8 @@ fn relative_to_option(vm: &mut Vm, options: Value) -> VmResult<Option<RelativeTo
         date,
         time,
         behaviour,
-        offset,
         zone,
+        Disambiguation::Compatible,
         OffsetOption::Reject,
     )?;
     Ok(Some(RelativeTo::Zoned(ZonedDateTime {
@@ -721,20 +711,14 @@ fn round(vm: &mut Vm, duration: Duration, round_to: Value) -> VmResult<Value> {
         let target = zoned_target(vm, &duration, zoned)?;
         // DifferenceZonedDateTimeWithRounding.
         let internal = if largest.is_date() {
-            let end = ZonedDateTime {
-                nanoseconds: target,
-                ..zoned
-            };
-            relative::difference_with_rounding(
+            relative::difference_zoned_with_rounding(
                 vm,
-                zoned.wall(),
-                end.wall(),
-                zoned.calendar,
+                zoned,
+                target,
                 largest,
                 increment as i64,
                 smallest,
                 mode,
-                Some(zoned.zone.offset()),
             )?
         } else {
             let time = round_time(
@@ -766,7 +750,6 @@ fn round(vm: &mut Vm, duration: Duration, round_to: Value) -> VmResult<Value> {
             increment as i64,
             smallest,
             mode,
-            None,
         )?;
         return create(vm, from_internal_record(internal, largest));
     }
@@ -821,18 +804,7 @@ fn total(vm: &mut Vm, duration: Duration, total_of: Value) -> VmResult<Value> {
         let target = zoned_target(vm, &duration, zoned)?;
         // DifferenceZonedDateTimeWithTotal.
         let (numerator, denominator) = if unit.is_date() {
-            let end = ZonedDateTime {
-                nanoseconds: target,
-                ..zoned
-            };
-            relative::difference_with_total(
-                vm,
-                zoned.wall(),
-                end.wall(),
-                zoned.calendar,
-                unit,
-                Some(zoned.zone.offset()),
-            )?
+            relative::difference_zoned_with_total(vm, zoned, target, unit)?
         } else {
             (target - zoned.nanoseconds, unit.nanoseconds())
         };
@@ -841,7 +813,7 @@ fn total(vm: &mut Vm, duration: Duration, total_of: Value) -> VmResult<Value> {
     if let Some(RelativeTo::Plain(relative_to)) = relative_to {
         let (start, end) = relative_span(vm, &duration, relative_to)?;
         let (numerator, denominator) =
-            relative::difference_with_total(vm, start, end, relative_to.calendar, unit, None)?;
+            relative::difference_with_total(vm, start, end, relative_to.calendar, unit)?;
         return Ok(Value::number(rational_to_f64(numerator, denominator)));
     }
     if duration.largest_unit().is_calendar() || unit.is_calendar() {

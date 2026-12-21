@@ -389,7 +389,6 @@ pub(super) fn dispatch(
                 increment,
                 smallest,
                 mode,
-                None,
             )?;
             let mut result = duration::from_internal_record(internal, largest);
             if since {

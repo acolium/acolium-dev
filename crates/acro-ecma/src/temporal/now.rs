@@ -1,19 +1,22 @@
-//! Temporal.Now: the current time, in UTC or a fixed-offset time zone.
+//! Temporal.Now: the current time, in UTC or the time zone asked for.
 
-use super::calendar::Calendar;
+use super::calendar::{self, Calendar};
 use super::instant;
 use super::plain_date;
 use super::plain_date_time;
 use super::plain_time;
-use super::zoned_date_time::{self, Zone, ZonedDateTime};
+use super::time_zone::Zone;
+use super::zoned_date_time::{self, ZonedDateTime};
 use super::{Op, string_value};
 use crate::builtins::arg;
 use crate::value::Value;
 use crate::vm::{Vm, VmResult};
 
-/// SystemTimeZoneIdentifier. Without time zone data the host's zone cannot be named, so the
-/// system time zone is UTC.
-const SYSTEM_ZONE: Zone = Zone::Utc;
+/// SystemTimeZoneIdentifier. The engine does not ask the host for its time zone, and Date uses
+/// UTC as well.
+fn system_zone() -> Zone {
+    Zone::utc()
+}
 
 /// SystemUTCEpochNanoseconds, clamped to the valid range.
 fn system_nanoseconds() -> i128 {
@@ -28,9 +31,9 @@ fn system_nanoseconds() -> i128 {
 /// SystemDateTime's time zone: the system zone for `undefined`, else the zone it names.
 fn zone_of(vm: &mut Vm, zone_like: Value) -> VmResult<Zone> {
     if zone_like.is_undefined() {
-        Ok(SYSTEM_ZONE)
+        Ok(system_zone())
     } else {
-        zoned_date_time::to_zone(vm, zone_like)
+        calendar::to_zone(vm, zone_like)
     }
 }
 
@@ -48,7 +51,7 @@ fn system_zoned(vm: &mut Vm, zone_like: Value) -> VmResult<ZonedDateTime> {
 pub(super) fn dispatch(vm: &mut Vm, op: Op, args: &[Value]) -> VmResult<Value> {
     match op {
         Op::NowInstant => instant::create(vm, system_nanoseconds()),
-        Op::NowTimeZoneId => string_value(vm, &SYSTEM_ZONE.id()),
+        Op::NowTimeZoneId => string_value(vm, &system_zone().id()),
         Op::NowZonedDateTimeIso => {
             let zoned = system_zoned(vm, arg(args, 0))?;
             zoned_date_time::create(vm, zoned)
