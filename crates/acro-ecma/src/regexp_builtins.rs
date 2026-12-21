@@ -787,30 +787,39 @@ pub fn to_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
 }
 
 /// EscapeRegExpPattern: the source as `source` shows it, with `/` and line terminators escaped.
+/// A `/` in a character class does not end a literal, so it stays as it is.
 fn escaped_source(source: &[u16]) -> Vec<u16> {
     if source.is_empty() {
         return "(?:)".encode_utf16().collect();
     }
     let mut out = Vec::new();
+    let backslash = u16::from(b'\\');
+    // Whether the previous unit is an unpaired backslash, which is already in the output.
     let mut escaped = false;
+    let mut in_class = false;
     for &unit in source {
-        if escaped {
-            out.push(unit);
-            escaped = false;
-            continue;
-        }
-        match unit {
-            0x5C => {
-                escaped = true;
-                out.push(unit);
+        let line_terminator = match unit {
+            0x0A => Some("n"),
+            0x0D => Some("r"),
+            0x2028 => Some("u2028"),
+            0x2029 => Some("u2029"),
+            _ => None,
+        };
+        if !escaped {
+            match unit {
+                0x5B => in_class = true,
+                0x5D => in_class = false,
+                _ => {}
             }
-            0x2F => out.extend("\\/".encode_utf16()),
-            0x0A => out.extend("\\n".encode_utf16()),
-            0x0D => out.extend("\\r".encode_utf16()),
-            0x2028 => out.extend("\\u2028".encode_utf16()),
-            0x2029 => out.extend("\\u2029".encode_utf16()),
-            _ => out.push(unit),
+            if line_terminator.is_some() || (unit == 0x2F && !in_class) {
+                out.push(backslash);
+            }
         }
+        match line_terminator {
+            Some(escape) => out.extend(escape.encode_utf16()),
+            None => out.push(unit),
+        }
+        escaped = !escaped && unit == backslash;
     }
     out
 }
