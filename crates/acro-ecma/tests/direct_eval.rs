@@ -136,3 +136,21 @@ fn spread_arguments_keep_a_direct_eval() {
         "local,local,local",
     );
 }
+
+/// A function that a direct eval declares is called with an undefined `this`: the variables of
+/// eval code are declarative bindings, which provide no base object (ECMA-262 9.1.1.1.10).
+#[test]
+fn calling_an_eval_declared_function_passes_no_receiver() {
+    for script in [
+        "(function () { return eval(\"function g() { 'use strict'; return this; } g()\"); })()",
+        "(function () { eval(\"function g() { 'use strict'; return this; }\"); return g(); })()",
+        "(function () { eval(\"var g = function () { 'use strict'; return this; }\"); with ({}) { return g(); } })()",
+        "(function (a = eval(\"function g() { 'use strict'; return this; } with ({}) { g() }\")) { return a; })()",
+    ] {
+        let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+        let result = runtime
+            .eval(script)
+            .unwrap_or_else(|error| panic!("{script}\n=> {error}"));
+        assert_eq!(result.to_js_string(), "undefined", "{script}");
+    }
+}

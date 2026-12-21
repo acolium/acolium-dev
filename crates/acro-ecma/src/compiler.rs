@@ -36,6 +36,9 @@ struct WithScope {
 }
 type CResult<T> = Result<T, SourceError>;
 
+/// The start of the hidden name of the object that holds a function's direct eval `var`s.
+const EVAL_VARS_PREFIX: &str = "%evalvars";
+
 const THIS: &str = "this";
 /// The hidden binding of a class's instance initializer, which the constructor runs on `this`.
 const INITIALIZER: &str = "%init";
@@ -1990,6 +1993,16 @@ impl Compiler<'_> {
             self.emit(Instr::WithHas { object, name: slot });
             let miss = self.emit(Instr::JumpIfFalse(0));
             self.emit(Instr::WithGet { object, name: slot });
+            if receiver.is_some() && scope.starts_with(EVAL_VARS_PREFIX) {
+                // The object that holds a direct eval's `var`s stands for a declarative
+                // environment, whose WithBaseObject is undefined.
+                let value = self.temp(pos)?;
+                self.emit(Instr::Star(value));
+                self.emit(Instr::LdaUndefined);
+                self.emit(Instr::Star(object));
+                self.emit(Instr::Ldar(value));
+                self.release(value);
+            }
             hits.push(self.emit(Instr::Jump(0)));
             let next = self.pc();
             self.patch(miss, next);

@@ -1752,7 +1752,7 @@ impl Compiler<'_> {
     /// looked up on it as on a `with` object, after the bindings declared in the variable
     /// environment or inside it (ECMA-262 19.2.1.3 step 16).
     fn open_eval_vars(&mut self, var_scope: (usize, usize), pos: Pos) -> CResult<()> {
-        let name: Name = Rc::from(format!("%evalvars{}", self.with_count));
+        let name: Name = Rc::from(format!("{}{}", super::EVAL_VARS_PREFIX, self.with_count));
         self.with_count += 1;
         let reg = self.temp(pos)?;
         self.emit(Instr::CreateVarObject);
