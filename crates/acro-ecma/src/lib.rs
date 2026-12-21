@@ -1251,6 +1251,16 @@ pub(crate) fn eval_script(vm: &mut Vm, source: &string::JsStr) -> VmResult<Value
     run_global_script(vm, body, &text, compiler::ScriptKind::Script)
 }
 
+/// Checks that a part of a dynamic function, assembled with the other part empty, is exactly one
+/// function expression.
+pub(crate) fn check_dynamic_function(vm: &mut Vm, source: &string::JsStr) -> VmResult<()> {
+    let (body, _) = parse_source(vm, source)?;
+    match body.as_slice() {
+        [ast::Stmt::Expr(ast::Expr::Function(_))] => Ok(()),
+        _ => Err(vm.throw_error(ErrorKind::Syntax, "function body is not a single function")),
+    }
+}
+
 /// CreateDynamicFunction for the Function constructor. The source must be exactly one function
 /// expression, so a body cannot close the wrapper early and append statements.
 pub(crate) fn dynamic_function(vm: &mut Vm, source: &string::JsStr) -> VmResult<Value> {

@@ -5139,11 +5139,28 @@ fn dynamic_function_of(vm: &mut Vm, args: &[Value], keyword: &str) -> VmResult<V
         }
         vm.coerce_js_string(*last)?.push_units_to(&mut body);
     }
-    let mut source: Vec<u16> = format!("({keyword} anonymous(").encode_utf16().collect();
-    source.extend_from_slice(&params);
-    source.extend("\n) {\n".encode_utf16());
-    source.extend_from_slice(&body);
-    source.extend("\n})".encode_utf16());
+    let assemble = |params: &[u16], body: &[u16]| {
+        let mut source: Vec<u16> = format!("({keyword} anonymous(").encode_utf16().collect();
+        source.extend_from_slice(params);
+        source.extend("\n) {\n".encode_utf16());
+        source.extend_from_slice(body);
+        source.extend("\n})".encode_utf16());
+        source
+    };
+    // The parameters and the body must each parse alone (ECMA-262 20.2.1.1.1 steps 14 to 17), so
+    // neither can close or comment out the text between them. A list of plain names, the common
+    // case, cannot do so.
+    let plain = |&unit: &u16| {
+        matches!(
+            u8::try_from(unit),
+            Ok(b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_' | b'$' | b',' | b' ')
+        )
+    };
+    if !params.iter().all(plain) {
+        crate::check_dynamic_function(vm, &JsStr::from_units(&assemble(&params, &[])))?;
+        crate::check_dynamic_function(vm, &JsStr::from_units(&assemble(&[], &body)))?;
+    }
+    let source = assemble(&params, &body);
     let function = crate::dynamic_function(vm, &JsStr::from_units(&source))?;
     if let Some(object) = function.as_object() {
         // A function made by a dynamic constructor is named "anonymous", whatever its keyword.
