@@ -2243,8 +2243,8 @@ impl Compiler<'_> {
         let mark = self.f().next_reg;
         let obj = self.temp(pos)?;
         let key = self.temp(pos)?;
-        // A super reference keeps `this` in `obj` and the home object in `home`.
-        let mut home = None;
+        // A super reference keeps `this` in `obj` and the super base in `super_base`.
+        let mut super_base = None;
         match target {
             Expr::SuperMember(key_expr, _) => {
                 self.load_name(THIS, pos)?;
@@ -2252,9 +2252,13 @@ impl Compiler<'_> {
                 let home_reg = self.temp(pos)?;
                 self.load_name(HOME, pos)?;
                 self.emit(Instr::Star(home_reg));
-                home = Some(home_reg);
                 self.expr(key_expr)?;
                 self.emit(Instr::Star(key));
+                self.emit(Instr::SuperBase {
+                    home: home_reg,
+                    proto: home_reg,
+                });
+                super_base = Some(home_reg);
             }
             Expr::PrivateMember(object, name) => {
                 self.expr(object)?;
@@ -2280,9 +2284,9 @@ impl Compiler<'_> {
         }
         match target {
             Expr::SuperMember(..) => {
-                let home = home.ok_or_else(|| syntax("invalid assignment target", pos))?;
+                let proto = super_base.ok_or_else(|| syntax("invalid assignment target", pos))?;
                 self.emit(Instr::SetSuper {
-                    home,
+                    proto,
                     key,
                     this: obj,
                 });
@@ -2362,9 +2366,11 @@ impl Compiler<'_> {
         let key_reg = self.temp(pos)?;
         self.expr(key)?;
         self.emit(Instr::Star(key_reg));
+        let proto = self.temp(pos)?;
+        self.emit(Instr::SuperBase { home, proto });
         self.emit(Instr::Ldar(value));
         self.emit(Instr::SetSuper {
-            home,
+            proto,
             key: key_reg,
             this,
         });
@@ -4774,6 +4780,8 @@ impl Compiler<'_> {
                 let key_reg = self.temp(*pos)?;
                 self.expr(key)?;
                 self.emit(Instr::Star(key_reg));
+                let proto = self.temp(*pos)?;
+                self.emit(Instr::SuperBase { home, proto });
                 self.emit(Instr::GetSuper {
                     home,
                     key: key_reg,
@@ -4784,7 +4792,7 @@ impl Compiler<'_> {
                 self.emit(Instr::Star(old));
                 self.emit(step);
                 self.emit(Instr::SetSuper {
-                    home,
+                    proto,
                     key: key_reg,
                     this,
                 });
@@ -4961,6 +4969,8 @@ impl Compiler<'_> {
                 let key_reg = self.temp(*pos)?;
                 self.expr(key)?;
                 self.emit(Instr::Star(key_reg));
+                let proto = self.temp(*pos)?;
+                self.emit(Instr::SuperBase { home, proto });
                 self.emit(Instr::GetSuper {
                     home,
                     key: key_reg,
@@ -4969,7 +4979,7 @@ impl Compiler<'_> {
                 let keep = self.emit(keep_when(op));
                 self.expr(value)?;
                 self.emit(Instr::SetSuper {
-                    home,
+                    proto,
                     key: key_reg,
                     this,
                 });
@@ -5057,6 +5067,8 @@ impl Compiler<'_> {
                 let key_reg = self.temp(*pos)?;
                 self.expr(key)?;
                 self.emit(Instr::Star(key_reg));
+                let proto = self.temp(*pos)?;
+                self.emit(Instr::SuperBase { home, proto });
                 if let Some(op) = op {
                     let left = self.temp(*pos)?;
                     self.emit(Instr::GetSuper {
@@ -5071,7 +5083,7 @@ impl Compiler<'_> {
                     self.expr(value)?;
                 }
                 self.emit(Instr::SetSuper {
-                    home,
+                    proto,
                     key: key_reg,
                     this,
                 });

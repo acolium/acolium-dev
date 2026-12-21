@@ -2047,11 +2047,7 @@ impl Vm {
 
     /// `super[key]`: reads `key` from the prototype of the home object, with `this` as receiver.
     fn super_get(&mut self, home: Value, key: Value, this: Value) -> VmResult<Value> {
-        let home = home
-            .as_object()
-            .ok_or(Exn::Internal("super property without a home object"))?;
-        let proto = self.prototype_of_object(home)?;
-        let Some(proto) = proto.as_object() else {
+        let Some(proto) = self.super_base(home)?.as_object() else {
             return Err(self.throw_error(ErrorKind::Type, "Cannot read properties of null"));
         };
         match self.lookup_key(key, proto)? {
@@ -2062,20 +2058,24 @@ impl Vm {
         }
     }
 
-    /// `super[key] = value`: stores `value` on the prototype of `home` with `this` as the receiver.
+    /// GetSuperBase: the prototype of the home object, or null.
+    fn super_base(&mut self, home: Value) -> VmResult<Value> {
+        let home = home
+            .as_object()
+            .ok_or(Exn::Internal("super property without a home object"))?;
+        self.prototype_of_object(home)
+    }
+
+    /// `super[key] = value`: stores `value` on `proto`, the super base, with `this` as the receiver.
     /// A refused store is a TypeError in strict code.
     fn super_set(
         &mut self,
-        home: Value,
+        proto: Value,
         key: Value,
         value: Value,
         this: Value,
         strict: bool,
     ) -> VmResult<()> {
-        let home = home
-            .as_object()
-            .ok_or(Exn::Internal("super property without a home object"))?;
-        let proto = self.prototype_of_object(home)?;
         let Some(proto) = proto.as_object() else {
             return Err(self.throw_error(ErrorKind::Type, "Cannot set properties of null"));
         };
@@ -3987,13 +3987,19 @@ impl Vm {
                     let this_value = tri!(self.reg(base, this));
                     acc = tri!(self.super_get(home_value, key_value, this_value));
                 }
-                Instr::SetSuper { home, key, this } => {
+                Instr::SuperBase { home, proto } => {
                     save_pc!();
                     let home_value = tri!(self.reg(base, home));
+                    let value = tri!(self.super_base(home_value));
+                    tri!(self.set_reg(base, proto, value));
+                }
+                Instr::SetSuper { proto, key, this } => {
+                    save_pc!();
+                    let proto_value = tri!(self.reg(base, proto));
                     let key_value = tri!(self.reg(base, key));
                     let this_value = tri!(self.reg(base, this));
                     let strict = code.is_strict_at(pc);
-                    tri!(self.super_set(home_value, key_value, acc, this_value, strict));
+                    tri!(self.super_set(proto_value, key_value, acc, this_value, strict));
                 }
                 Instr::ThrowCallAssignment => {
                     save_pc!();

@@ -412,10 +412,17 @@ pub enum Instr {
         key: Reg,
         this: Reg,
     },
-    /// Stores the accumulator as the property `key` of the prototype of `home`, with `this` as the
-    /// receiver. A refused store is a TypeError in strict code. The accumulator is unchanged.
-    SetSuper {
+    /// GetSuperBase: reads the prototype of the home object, which a store to a super property
+    /// does before its value is evaluated. The accumulator is unchanged.
+    SuperBase {
         home: Reg,
+        proto: Reg,
+    },
+    /// Stores the accumulator as the property `key` of `proto`, which `SuperBase` read, with
+    /// `this` as the receiver. A refused store is a TypeError in strict code. The accumulator is
+    /// unchanged.
+    SetSuper {
+        proto: Reg,
         key: Reg,
         this: Reg,
     },
