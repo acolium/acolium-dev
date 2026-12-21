@@ -197,7 +197,7 @@ pub(crate) fn copy_within(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<
         // element. CopyWithin deletes the target in that case, which is a
         // no-op for integer-indexed typed-array properties.
         if source < current_length && target < current_length {
-            view.copy_element(vm, source, target)?;
+            view.copy_element(vm, source, &view, target)?;
         }
     }
     Ok(Value::object(view.object))
@@ -645,6 +645,10 @@ pub(crate) fn set(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
             if from_length as f64 + offset > target_length as f64 {
                 return Err(vm.throw_error(ErrorKind::Range, "offset is out of bounds"));
             }
+            if from.element == target.element {
+                from.copy_elements(vm, 0, from_length, &target, offset as usize)?;
+                return Ok(Value::UNDEFINED);
+            }
             // Views may overlap the same buffer: capture the source before any write.
             let values = read_all(vm, &from, from_length)?;
             for (index, value) in values.into_iter().enumerate() {
@@ -686,6 +690,16 @@ pub(crate) fn slice(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
         let (_, current) = validate(vm, this, "%TypedArray%.prototype.slice")?;
         let source_end = end.min(current);
         let result_view = view_of(vm, result)?;
+        if result_view.element == view.element {
+            let present = source_end.saturating_sub(start);
+            // The bytes are copied in ascending order: a result that overlaps the source ahead of
+            // `start` repeats the elements already copied.
+            let room = result_view.length(vm)?.unwrap_or(0);
+            for offset in 0..present.min(room) {
+                view.copy_element(vm, start + offset, &result_view, offset)?;
+            }
+            return Ok(Value::object(result));
+        }
         for (offset, index) in (start..source_end).enumerate() {
             let value = view.get(vm, index)?;
             let converted = convert(vm, result_view.element, value)?;

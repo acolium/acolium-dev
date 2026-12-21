@@ -7,7 +7,7 @@ use crate::heap::{Heap, Kind, names};
 use crate::ops::{Key, PropertyDescriptor};
 use crate::string::{number_to_string, string_to_number, to_uint32};
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Vm, VmResult};
 
 /// The element types of the typed arrays, in the order of their constructors.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -511,16 +511,53 @@ impl View {
         }
     }
 
-    /// Copies one in-bounds element as raw bytes. The caller must establish
-    /// that both indices are present and choose a safe overlap direction.
+    /// Copies one in-bounds element as raw bytes to `target`, a view of the same element type.
+    /// The caller must establish that both indices are present and choose the overlap direction.
     /// Avoiding a Number/BigInt round trip preserves NaN payload bits and
     /// does not allocate a BigInt for each element copied.
-    pub(crate) fn copy_element(&self, vm: &mut Vm, from: usize, to: usize) -> VmResult<()> {
+    pub(crate) fn copy_element(
+        &self,
+        vm: &mut Vm,
+        from: usize,
+        target: &View,
+        to: usize,
+    ) -> VmResult<()> {
         let size = self.element.size();
         let source_offset = self.offset + from * size;
-        let target_offset = self.offset + to * size;
+        let target_offset = target.offset + to * size;
         let raw = read_bytes(vm, self.buffer, source_offset, size)?;
-        write_bytes(vm, self.buffer, target_offset, size, raw)
+        write_bytes(vm, target.buffer, target_offset, size, raw)
+    }
+
+    /// Copies `count` elements to `target`, a view of the same element type, as raw bytes, so NaN
+    /// payloads are kept. The source is read before any write, since the views may overlap. The
+    /// caller must establish that the source elements are present; a target element that is not
+    /// is skipped, as `store` skips it.
+    pub(crate) fn copy_elements(
+        &self,
+        vm: &mut Vm,
+        from: usize,
+        count: usize,
+        target: &View,
+        to: usize,
+    ) -> VmResult<()> {
+        let size = self.element.size();
+        let present = target.length(vm)?.unwrap_or(0).saturating_sub(to);
+        let count = count.min(present);
+        let mut raw = Vec::new();
+        raw.try_reserve_exact(count).map_err(|_| Exn::OutOfMemory)?;
+        for index in from..from + count {
+            raw.push(read_bytes(
+                vm,
+                self.buffer,
+                self.offset + index * size,
+                size,
+            )?);
+        }
+        for (index, bytes) in (to..).zip(raw) {
+            write_bytes(vm, target.buffer, target.offset + index * size, size, bytes)?;
+        }
+        Ok(())
     }
 
     /// The element at `index` as a value, or undefined when the index is not in the window.

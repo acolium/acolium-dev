@@ -265,6 +265,10 @@ fn from_typed(vm: &mut Vm, element: Element, source: View, proto: ObjRef) -> VmR
         .as_object()
         .ok_or(crate::vm::Exn::Internal("typed array"))?;
     let target_view = view(vm, target)?.ok_or(crate::vm::Exn::Internal("typed array"))?;
+    if source.element == element {
+        source.copy_elements(vm, 0, length, &target_view, 0)?;
+        return Ok(Value::object(target));
+    }
     for index in 0..length {
         let value = source.get(vm, index)?;
         let converted = convert(vm, element, value)?;
