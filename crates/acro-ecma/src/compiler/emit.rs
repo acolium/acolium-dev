@@ -3255,6 +3255,9 @@ impl Compiler<'_> {
                 // below overwrites the accumulator, so keep the exception in a register.
                 let exception = self.temp(ORIGIN)?;
                 self.emit(Instr::Star(exception));
+                // The try statement completes with the catch block's value, undefined when it
+                // has none (UpdateEmpty(C, undefined)), not with the try block's.
+                self.reset_completion();
                 let mut names = Vec::new();
                 pattern.bound_names(&mut names);
                 let decls = names
@@ -3274,7 +3277,10 @@ impl Compiler<'_> {
                 self.close_scope();
                 self.release(exception);
             }
-            None => self.block(handler, ORIGIN)?,
+            None => {
+                self.reset_completion();
+                self.block(handler, ORIGIN)?;
+            }
         }
         let after = self.pc();
         self.patch(skip, after);
