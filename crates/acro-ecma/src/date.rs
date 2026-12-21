@@ -208,12 +208,17 @@ pub fn iso_string(time: f64) -> String {
 /// Anything else is NaN. A date-time without an offset is local time, which is UTC here.
 #[must_use]
 pub fn parse(text: &str) -> f64 {
-    parse_iso(text)
+    parse_numeric(text, false)
+        .or_else(|| parse_numeric(text, true))
         .or_else(|| parse_legacy(text))
         .map_or(f64::NAN, time_clip)
 }
 
-fn parse_iso(text: &str) -> Option<f64> {
+/// The date-time string format of ECMA-262 21.4.1.32 or, when `loose`, the form that browsers
+/// also accept: a space before the time, one-digit fields after the year, and an offset with no
+/// colon or minutes, as in `1997-3-8 1:05-07`. A `T` keeps the strict format.
+fn parse_numeric(text: &str, loose: bool) -> Option<f64> {
+    let field = if loose { 1 } else { 2 };
     let bytes = text.as_bytes();
     let mut pos = 0;
     let year = if matches!(bytes.first(), Some(b'+' | b'-')) {
@@ -231,24 +236,24 @@ fn parse_iso(text: &str) -> Option<f64> {
     let mut month = 1.0;
     let mut day = 1.0;
     if eat(bytes, &mut pos, b'-') {
-        month = take_digits(bytes, &mut pos, 2, 2)? as f64;
+        month = take_digits(bytes, &mut pos, field, 2)? as f64;
         if eat(bytes, &mut pos, b'-') {
-            day = take_digits(bytes, &mut pos, 2, 2)? as f64;
+            day = take_digits(bytes, &mut pos, field, 2)? as f64;
         }
     }
     let (mut hours, mut minutes, mut seconds, mut millis) = (0.0, 0.0, 0.0, 0.0);
     let mut offset = 0.0;
     if pos < bytes.len() {
-        if !(eat(bytes, &mut pos, b'T') || eat(bytes, &mut pos, b' ')) {
+        if !((!loose && eat(bytes, &mut pos, b'T')) || eat(bytes, &mut pos, b' ')) {
             return None;
         }
-        hours = take_digits(bytes, &mut pos, 2, 2)? as f64;
+        hours = take_digits(bytes, &mut pos, field, 2)? as f64;
         if !eat(bytes, &mut pos, b':') {
             return None;
         }
-        minutes = take_digits(bytes, &mut pos, 2, 2)? as f64;
+        minutes = take_digits(bytes, &mut pos, field, 2)? as f64;
         if eat(bytes, &mut pos, b':') {
-            seconds = take_digits(bytes, &mut pos, 2, 2)? as f64;
+            seconds = take_digits(bytes, &mut pos, field, 2)? as f64;
             if eat(bytes, &mut pos, b'.') {
                 // Only the first three digits count; a shorter fraction is padded on the right.
                 let start = pos;
@@ -265,10 +270,13 @@ fn parse_iso(text: &str) -> Option<f64> {
             let sign = if bytes[pos] == b'-' { -1.0 } else { 1.0 };
             pos += 1;
             let oh = take_digits(bytes, &mut pos, 2, 2)? as f64;
-            if !eat(bytes, &mut pos, b':') {
+            let om = if eat(bytes, &mut pos, b':') || (loose && pos < bytes.len()) {
+                take_digits(bytes, &mut pos, 2, 2)? as f64
+            } else if loose {
+                0.0
+            } else {
                 return None;
-            }
-            let om = take_digits(bytes, &mut pos, 2, 2)? as f64;
+            };
             offset = sign * (oh * 60.0 + om);
         }
         if pos != bytes.len() {
