@@ -373,6 +373,9 @@ pub(crate) fn construct(
         WEAK_MAP => vm.realm.weak_map_proto,
         _ => vm.realm.weak_set_proto,
     };
+    // The prototype is in place before the iterable is added, so that a subclass's own `set` or
+    // `add` fills the collection.
+    let proto = crate::typed_array_builtins::prototype_from_new_target(vm, proto)?;
     let object = vm.heap.alloc_object(Value::object(proto), Kind::Ordinary)?;
     let store = new_store(vm, kind)?;
     vm.heap

@@ -9,6 +9,7 @@ use crate::heap::{ATTR_DEFAULT, ATTR_WRITABLE, Atom, Kind, MAX_STRING_UNITS, nam
 use crate::ops::Key;
 use crate::regexp::{self, Captures, Compiled, Flags};
 use crate::string::{JsStr, to_uint32};
+use crate::typed_array_builtins::prototype_from_new_target;
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Vm, VmResult};
 
@@ -474,9 +475,11 @@ pub fn constructor(vm: &mut Vm, args: &[Value], proto: ObjRef, construct: bool) 
                 return Err(Exn::Internal("bad regexp entry"));
             }
             let index = u32::try_from(index).map_err(|_| Exn::Internal("bad regexp entry"))?;
+            let proto = prototype_from_new_target(vm, proto)?;
             return Ok(Value::object(instantiate(vm, index, proto)?));
         }
         let source = clone_units(&vm.regexp_entries[index].source)?;
+        let proto = prototype_from_new_target(vm, proto)?;
         let flag_units = units_of(vm, flags)?;
         return create_units(vm, source, flag_units, proto);
     }
@@ -490,8 +493,11 @@ pub fn constructor(vm: &mut Vm, args: &[Value], proto: ObjRef, construct: bool) 
         } else {
             flags
         };
+        let proto = prototype_from_new_target(vm, proto)?;
         return create(vm, source, flags, proto);
     }
+    // RegExpAlloc reads the prototype before the pattern and flags become strings.
+    let proto = prototype_from_new_target(vm, proto)?;
     create(vm, pattern, flags, proto)
 }
 

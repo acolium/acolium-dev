@@ -52,10 +52,13 @@ pub(crate) fn array_buffer_constructor(
     )?))
 }
 
-/// GetPrototypeFromConstructor(new.target, `fallback`), which runs before the data block is
-/// allocated: a throwing `prototype` getter wins over an allocation failure.
-fn prototype_from_new_target(vm: &mut Vm, fallback: ObjRef) -> VmResult<ObjRef> {
+/// GetPrototypeFromConstructor(new.target, `fallback`), or `fallback` when a native allocates
+/// the object without `new`. A throwing `prototype` getter wins over an allocation failure.
+pub(crate) fn prototype_from_new_target(vm: &mut Vm, fallback: ObjRef) -> VmResult<ObjRef> {
     let new_target = vm.native_new_target;
+    if new_target.is_undefined() {
+        return Ok(fallback);
+    }
     let candidate = vm.get_named_uncached(new_target, crate::heap::names::PROTOTYPE)?;
     match candidate.as_object() {
         Some(prototype) => Ok(prototype),
@@ -132,12 +135,15 @@ pub(crate) fn typed_array_constructor(
         let message = format!("Constructor {} requires 'new'", element.name());
         return Err(vm.throw_error(ErrorKind::Type, &message));
     }
-    let proto = vm.realm.typed_protos[usize::from(element.index())];
+    let fallback = vm.realm.typed_protos[usize::from(element.index())];
     let first = arg(args, 0);
     let Some(source) = first.as_object() else {
         let length = to_index(vm, first, "Invalid typed array length")?;
+        let proto = prototype_from_new_target(vm, fallback)?;
         return allocate_typed(vm, element, length, proto);
     };
+    // AllocateTypedArray reads the prototype before the arguments are converted.
+    let proto = prototype_from_new_target(vm, fallback)?;
     if let Kind::ArrayBuffer { .. } = vm.heap.object(source)?.kind {
         return from_buffer(vm, element, source, arg(args, 1), arg(args, 2), proto);
     }

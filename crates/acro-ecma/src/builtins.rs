@@ -6872,6 +6872,23 @@ pub(crate) fn resolves_own_prototype_id(id: u16) -> bool {
                 | Native::PromiseCtor
                 | Native::DisposableStackCtor
                 | Native::AsyncDisposableStackCtor
+                | Native::RegExpCtor
+                | Native::MapCtor
+                | Native::SetCtor
+                | Native::WeakMapCtor
+                | Native::WeakSetCtor
+                | Native::Int8ArrayCtor
+                | Native::Uint8ArrayCtor
+                | Native::Uint8ClampedArrayCtor
+                | Native::Int16ArrayCtor
+                | Native::Uint16ArrayCtor
+                | Native::Int32ArrayCtor
+                | Native::Uint32ArrayCtor
+                | Native::Float16ArrayCtor
+                | Native::Float32ArrayCtor
+                | Native::Float64ArrayCtor
+                | Native::BigInt64ArrayCtor
+                | Native::BigUint64ArrayCtor
         )
     })
 }
