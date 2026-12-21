@@ -6536,8 +6536,8 @@ fn lazy_function_prototype_and_proxy_chains_follow_the_spec() {
 #[test]
 fn restricted_caller_and_arguments_callee_follow_strictness() {
     assert_eq!(
-        text("function g() { return g.caller; } g() === undefined ? 'undef' : 'other'"),
-        "undef"
+        text("function g() { return g.caller; } g() === null ? 'null' : 'other'"),
+        "null"
     );
     assert_eq!(
         thrown("function h() { 'use strict'; return h.caller; } h()").0,

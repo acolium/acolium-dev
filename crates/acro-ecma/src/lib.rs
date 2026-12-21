@@ -29,6 +29,7 @@ mod heap;
 mod host;
 mod iterator_helpers;
 mod json;
+mod legacy_function;
 mod lexer;
 mod module;
 mod normalization;

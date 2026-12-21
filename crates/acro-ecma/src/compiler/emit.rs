@@ -505,7 +505,7 @@ impl Compiler<'_> {
         derived: bool,
         name: Option<Rc<[u16]>>,
     ) -> CResult<()> {
-        let template = self.function_template(function, derived)?;
+        let template = self.function_template(function, derived, name.as_ref())?;
         if let Some(Some(code)) = self.templates.get_mut(template) {
             code.is_class_constructor = is_class_constructor;
             if let Some(name) = name {
@@ -525,6 +525,22 @@ impl Compiler<'_> {
     /// constructor.
     fn class(&mut self, class: &ClassNode) -> CResult<()> {
         self.class_named(class, None)
+    }
+
+    /// Notes a read of `object.arguments` where `object` is named like the function being
+    /// compiled.
+    fn note_own_arguments(&mut self, object: &Expr) {
+        let (Expr::Ident(name, _) | Expr::Member(_, name)) = object else {
+            return;
+        };
+        let state = self.f();
+        if state
+            .own_name
+            .as_ref()
+            .is_some_and(|own| own.iter().copied().eq(name.encode_utf16()))
+        {
+            state.reads_own_arguments = true;
+        }
     }
 
     /// Ends the strict code that started at `start` and restores the strictness around it. In
@@ -1360,7 +1376,12 @@ impl Compiler<'_> {
     }
 
     /// Compiles `function` into a template. `derived` marks a derived class constructor.
-    fn function_template(&mut self, function: &FunctionNode, derived: bool) -> CResult<usize> {
+    fn function_template(
+        &mut self,
+        function: &FunctionNode,
+        derived: bool,
+        name: Option<&Rc<[u16]>>,
+    ) -> CResult<usize> {
         let index = self.templates.len();
         self.templates.push(None);
         // Register zero is reserved for `this`, so a full u16 parameter count is invalid.
@@ -1394,6 +1415,12 @@ impl Compiler<'_> {
         state.captures_all = super::may_call_eval(&mut self.free_cache, function);
         self.fns.push(state);
         self.f().derived = derived;
+        if !is_strict && !function.is_arrow {
+            self.f().own_name = match (&function.name, name) {
+                (Some(own), _) => Some(own.encode_utf16().collect::<Vec<u16>>().into()),
+                (None, given) => given.map(Rc::clone),
+            };
+        }
         if derived {
             let value = self.temp(function.pos)?;
             let this = self.temp(function.pos)?;
@@ -4410,6 +4437,9 @@ impl Compiler<'_> {
                 }
             }
             Expr::Member(object, name) => {
+                if &**name == ARGUMENTS {
+                    self.note_own_arguments(object);
+                }
                 let (reg, temp) = self.operand(object, &[])?;
                 let name = self.name_slot(name, ORIGIN)?;
                 let ic = self.ic(ORIGIN)?;

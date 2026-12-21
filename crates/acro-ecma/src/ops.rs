@@ -1172,7 +1172,17 @@ impl Vm {
             {
                 let value = self.heap.slot_value(&record, slot)?;
                 if attrs & ATTR_ACCESSOR != 0 {
-                    return self.call_accessor_getter(target, value);
+                    let Some(getter) = self.accessor_functions(value)?.0 else {
+                        return Ok(Value::UNDEFINED);
+                    };
+                    if current == self.realm.function_proto {
+                        if let Some(value) =
+                            crate::legacy_function::read(self, target, getter, atom)?
+                        {
+                            return Ok(value);
+                        }
+                    }
+                    return self.call_value(getter, target, &[]);
                 }
                 if let Some((code, ic)) = site {
                     if Heap::cacheable_shape(receiver.shape) && Heap::cacheable_shape(record.shape)

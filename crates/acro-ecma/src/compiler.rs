@@ -1066,6 +1066,10 @@ struct FnState {
     needs_parent_env: bool,
     /// The register that the prologue fills with the implicit `arguments` object.
     arguments_reg: Option<u16>,
+    /// The function's name, and whether its body reads `arguments` through it, as in
+    /// `f.arguments` inside `f`. The frame then makes an arguments object for that read.
+    own_name: Option<Rc<[u16]>>,
+    reads_own_arguments: bool,
     rest_reg: Option<u16>,
     /// The registers that the frame fills with the implicit `%home` and `%new.target`.
     home_reg: Option<u16>,
@@ -1453,6 +1457,8 @@ impl Compiler<'_> {
         FnState {
             needs_parent_env: false,
             arguments_reg: None,
+            own_name: None,
+            reads_own_arguments: false,
             rest_reg: None,
             home_reg: None,
             new_target_reg: None,
@@ -1506,6 +1512,14 @@ impl Compiler<'_> {
     ) -> CodeTemplate {
         let mut state = self.fns.pop().expect("compiler function state");
         crate::bytecode::fuse_load_store(&mut state.instrs);
+        if state.reads_own_arguments && state.arguments_reg.is_none() {
+            // The object takes a register of its own above all others, since the prologue is
+            // compiled before the read is seen.
+            if let Some(size) = state.max_reg.checked_add(1) {
+                state.arguments_reg = Some(state.max_reg);
+                state.max_reg = size;
+            }
+        }
         CodeTemplate {
             instrs: state.instrs,
             constants: state.constants,

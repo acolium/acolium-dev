@@ -25,5 +25,5 @@ fn restricted_functions_throw_on_caller_and_arguments() {
             evaluates_to(&script, "TypeError");
         }
     }
-    evaluates_to("function f() {} String(f.caller)", "undefined");
+    evaluates_to("function f() {} String(f.caller)", "null");
 }

@@ -5182,9 +5182,9 @@ fn dynamic_function_of(vm: &mut Vm, args: &[Value], keyword: &str) -> VmResult<V
     Ok(function)
 }
 
-/// Whether `value` is a non-strict function, the only kind whose `caller` and `arguments` read as
-/// undefined rather than throwing.
-fn is_sloppy_function(vm: &Vm, value: Value) -> bool {
+/// Whether `value` is a non-strict function, the only kind whose `caller` and `arguments` can be
+/// read rather than throwing.
+pub(crate) fn is_sloppy_function(vm: &Vm, value: Value) -> bool {
     let Some(object) = value.as_object() else {
         return false;
     };
@@ -8333,8 +8333,9 @@ fn dispatch_native(
             .ordinary_has_instance(this, arg(args, 0))
             .map(Value::bool),
         Native::ThrowTypeError => {
-            // A read of `caller` or `arguments` on a non-strict function is undefined, as QuickJS-NG
-            // answers it. Any other call, including a direct one, throws.
+            // `legacy_function` answers a property read of `caller` or `arguments` on a non-strict
+            // function. A call that names such a function in another way does not say which of the
+            // two it reads, so it answers undefined. Every other call throws.
             if args.is_empty() && is_sloppy_function(vm, this) {
                 return Ok(Value::UNDEFINED);
             }
