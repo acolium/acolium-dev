@@ -17,6 +17,7 @@ mod calendar_math;
 mod duration;
 mod instant;
 mod iso;
+mod lunar_calendar_data;
 mod now;
 mod parse;
 mod plain_date;

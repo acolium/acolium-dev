@@ -101,3 +101,45 @@ fn a_new_japanese_era_year_replaces_the_year() {
         "showa,heisei,1913,,7",
     );
 }
+
+#[test]
+fn chinese_and_korean_years_with_leap_months() {
+    evaluates_to(
+        "var leap = Temporal.PlainDate.from({ calendar: 'chinese', year: 2023, monthCode: 'M02L', day: 1 });
+         var next = leap.add({ years: 1 });
+         [leap.toString(), leap.month, leap.monthsInYear, leap.daysInYear, leap.era, next.monthCode,
+          leap.add({ months: 1 }).monthCode, leap.until(next, { largestUnit: 'months' }),
+          Temporal.PlainDate.from('2025-01-29[u-ca=chinese]').dayOfYear,
+          Temporal.PlainDate.from('2017-06-24[u-ca=dangi]').monthCode,
+          Temporal.PlainDate.from('2017-06-24[u-ca=chinese]').monthCode].join()",
+        "2023-03-22[u-ca=chinese],3,13,384,,M02,M03,P12M,1,M05L,M06",
+    );
+}
+
+#[test]
+fn a_rare_chinese_leap_month_gives_way_to_the_month_it_repeats() {
+    evaluates_to(
+        "var from = (monthCode, day, overflow) => {
+           try {
+             return Temporal.PlainMonthDay.from({ calendar: 'chinese', monthCode, day }, { overflow }).toString();
+           } catch (e) { return e.name; }
+         };
+         [from('M03L', 30), from('M02L', 30), from('M02L', 30, 'reject'), from('M12L', 1), from('M09L', 1)].join()",
+        "1955-05-21[u-ca=chinese],1972-04-13[u-ca=chinese],RangeError,\
+         1972-01-16[u-ca=chinese],2014-10-24[u-ca=chinese]",
+    );
+}
+
+#[test]
+fn umm_al_qura_follows_its_table_and_the_civil_calendar_outside_it() {
+    evaluates_to(
+        "['2023-04-01', '2025-03-30', '2077-11-17', '1700-01-01'].map(text => {
+           var date = Temporal.PlainDate.from(text);
+           return ['islamic-umalqura', 'islamic-civil'].map(calendar => {
+             var d = date.withCalendar(calendar);
+             return [d.year, d.month, d.day].join('-');
+           }).join(' ');
+         }).join()",
+        "1444-9-10 1444-9-10,1446-10-1 1446-9-30,1501-1-1 1501-1-1,1111-7-10 1111-7-10",
+    );
+}

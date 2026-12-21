@@ -1,8 +1,12 @@
 //! The arithmetic of the calendars other than iso8601: where each calendar year starts, how
 //! long its months are, and the date addition and difference that follow from that.
 //!
-//! Every calendar here is defined by a rule, so none needs bundled data. A calendar describes
-//! itself with one [`Year`] record per year; everything else is derived from those. Years are
+//! Most calendars here are defined by a rule. The Chinese, Korean and Umm al-Qura ones follow
+//! the observed moon and are tabulated for the years in which that is well known; outside them
+//! they fall back to a rule for the mean moon, or to the tabular Islamic calendar.
+//!
+//! A calendar describes itself with one [`Year`] record per year; everything else is derived
+//! from those. Years are
 //! arithmetic years (ECMA-402 Temporal annex, "calendar date records"): they count on through
 //! zero, and eras are a naming of them.
 //!
@@ -11,6 +15,7 @@
 use super::Unit;
 use super::calendar::Calendar;
 use super::iso::{self, AddError, DateDuration, IsoDate};
+use super::lunar_calendar_data::{CHINESE, DANGI, LUNISOLAR_FIRST, UMALQURA, UMALQURA_FIRST};
 use core::cmp::Ordering;
 
 /// A month code: its number, and whether it names a leap month.
@@ -127,6 +132,118 @@ fn coptic_new_year(year: i64, epoch: i64) -> i64 {
     epoch - FIXED_TO_EPOCH + 365 * (year - 1) + year.div_euclid(4)
 }
 
+/// The packed Umm al-Qura year `year`, when it is tabulated.
+fn umalqura_entry(year: i64) -> Option<u16> {
+    let index = usize::try_from(year - UMALQURA_FIRST).ok()?;
+    UMALQURA.get(index).copied()
+}
+
+/// The epoch day of 1 Muharram: from the table, or as in the civil calendar outside it.
+fn umalqura_new_year(year: i64) -> i64 {
+    let shift = umalqura_entry(year).map_or(0, |entry| i64::from(entry >> 12) - 8);
+    tabular_islamic_new_year(year, ISLAMIC_CIVIL_EPOCH) + shift
+}
+
+/// The packed year of a lunisolar calendar, when it is tabulated.
+fn lunisolar_entry(calendar: Calendar, year: i64) -> Option<u32> {
+    let table = if calendar == Calendar::Dangi {
+        &DANGI
+    } else {
+        &CHINESE
+    };
+    let index = usize::try_from(year - LUNISOLAR_FIRST).ok()?;
+    table.get(index).copied()
+}
+
+/// The mean lunisolar year, in millionths of a day since the epoch in Beijing: a new moon, the
+/// sun reaching longitude 330 degrees in 2000 (which marks month 1), and the mean lengths of a
+/// month and a year.
+const NEW_MOON: i64 = 10_962_920_000;
+const FIRST_TERM_OF_2000: i64 = 11_006_690_000;
+const MONTH: i64 = 29_530_589;
+const TROPICAL_YEAR: i64 = 365_242_190;
+const DAY: i64 = 1_000_000;
+
+/// When the sun marks month 1 of the mean year `year`.
+fn first_term(year: i64) -> i64 {
+    FIRST_TERM_OF_2000 + (year - 2000) * TROPICAL_YEAR
+}
+
+/// The number of the mean month that month 1 of `year` is.
+fn mean_lunation(year: i64) -> i64 {
+    (first_term(year) - NEW_MOON).div_euclid(MONTH)
+}
+
+/// The epoch day of the first day of a lunisolar year.
+fn lunisolar_new_year(calendar: Calendar, year: i64) -> i64 {
+    if let Some(entry) = lunisolar_entry(calendar, year) {
+        return iso::epoch_days(year, 1, 1) + i64::from(entry >> 17);
+    }
+    if let Some(entry) = lunisolar_entry(calendar, year - 1) {
+        // The year after the table starts where the last tabulated one ends.
+        let months = if (entry >> 13) & 15 == 0 { 12 } else { 13 };
+        let long = i64::from((entry & 0x1FFF).count_ones());
+        return lunisolar_new_year(calendar, year - 1) + 29 * months + long;
+    }
+    (NEW_MOON + mean_lunation(year) * MONTH).div_euclid(DAY)
+}
+
+/// The number of the mean month nearest to the first month of a lunisolar year.
+fn lunisolar_lunation(calendar: Calendar, year: i64) -> i64 {
+    let noon = lunisolar_new_year(calendar, year) * DAY + DAY / 2;
+    (noon - NEW_MOON + MONTH / 2).div_euclid(MONTH)
+}
+
+/// The record of a lunisolar year that is not tabulated: its months are as even as they can be,
+/// and the leap month is the first one without a major solar term.
+fn mean_lunisolar_year(calendar: Calendar, year: i64) -> Year {
+    let start = lunisolar_new_year(calendar, year);
+    let days = lunisolar_new_year(calendar, year + 1) - start;
+    let first = lunisolar_lunation(calendar, year);
+    let months = lunisolar_lunation(calendar, year + 1) - first;
+    let long = days - 29 * months;
+    let mut lengths = [0; 13];
+    for month in 1..=months {
+        let extra = month * long / months - (month - 1) * long / months;
+        lengths[month as usize - 1] = 29 + extra as u8;
+    }
+    let mut leap_month = 0;
+    if months == 13 {
+        let without_term = |&month: &i64| {
+            let end = NEW_MOON + (first + month) * MONTH;
+            end <= first_term(year) + (month - 1) * TROPICAL_YEAR / 12
+        };
+        leap_month = (2..13).find(without_term).unwrap_or(13) as u8;
+    }
+    Year {
+        start,
+        lengths,
+        months: months as u8,
+        leap_month,
+        is_leap: leap_month != 0,
+    }
+}
+
+/// The record of a year of the Chinese or Korean calendar.
+fn lunisolar_year(calendar: Calendar, year: i64) -> Year {
+    let Some(entry) = lunisolar_entry(calendar, year) else {
+        return mean_lunisolar_year(calendar, year);
+    };
+    let leap_month = (entry >> 13 & 15) as u8;
+    let months = if leap_month == 0 { 12 } else { 13 };
+    let mut lengths = [0; 13];
+    for (index, length) in lengths[..usize::from(months)].iter_mut().enumerate() {
+        *length = 29 + (entry >> index & 1) as u8;
+    }
+    Year {
+        start: lunisolar_new_year(calendar, year),
+        lengths,
+        months,
+        leap_month,
+        is_leap: leap_month != 0,
+    }
+}
+
 /// How far the years of a calendar with Gregorian months are ahead of ISO years, or `None` for
 /// other calendars.
 fn gregorian_offset(calendar: Calendar) -> Option<i64> {
@@ -160,12 +277,21 @@ fn new_year(calendar: Calendar, year: i64) -> i64 {
         }
         Calendar::IslamicCivil => tabular_islamic_new_year(year, ISLAMIC_CIVIL_EPOCH),
         Calendar::IslamicTbla => tabular_islamic_new_year(year, ISLAMIC_TBLA_EPOCH),
+        Calendar::IslamicUmalqura => umalqura_new_year(year),
+        Calendar::Chinese | Calendar::Dangi => lunisolar_new_year(calendar, year),
         _ => persian_new_year(year),
     }
 }
 
+fn is_lunisolar(calendar: Calendar) -> bool {
+    matches!(calendar, Calendar::Chinese | Calendar::Dangi)
+}
+
 /// The record of `year`.
 pub(crate) fn year(calendar: Calendar, year: i64) -> Year {
+    if is_lunisolar(calendar) {
+        return lunisolar_year(calendar, year);
+    }
     let start = new_year(calendar, year);
     let mut lengths = TWELVE_OF_30;
     let mut months = 12;
@@ -205,12 +331,26 @@ pub(crate) fn year(calendar: Calendar, year: i64) -> Year {
             lengths[0] = (days - 335) as u8;
             lengths[1..6].fill(31);
         }
-        Calendar::IslamicCivil | Calendar::IslamicTbla => {
+        Calendar::IslamicCivil | Calendar::IslamicTbla | Calendar::IslamicUmalqura => {
+            is_leap = days == 355;
+            if calendar == Calendar::IslamicUmalqura {
+                if let Some(entry) = umalqura_entry(year) {
+                    for (index, length) in lengths[..12].iter_mut().enumerate() {
+                        *length = 29 + (entry >> index & 1) as u8;
+                    }
+                    return Year {
+                        start,
+                        lengths,
+                        months,
+                        leap_month,
+                        is_leap,
+                    };
+                }
+            }
             for month in [2, 4, 6, 8, 10] {
                 lengths[month - 1] = 29;
             }
             lengths[11] = (days - 325) as u8;
-            is_leap = days == 355;
         }
         _ => {
             lengths[..6].fill(31);
@@ -226,11 +366,12 @@ pub(crate) fn year(calendar: Calendar, year: i64) -> Year {
     }
 }
 
-/// The months of all years from year 0 up to `year`, exclusive (negative before year 0).
+/// The months of all years before `year`, counted from a fixed point of the calendar.
 fn months_before(calendar: Calendar, year: i64) -> i64 {
     match calendar {
         Calendar::Coptic | Calendar::Ethioaa | Calendar::Ethiopic => 13 * year,
         Calendar::Hebrew => (235 * year - 234).div_euclid(19),
+        Calendar::Chinese | Calendar::Dangi => lunisolar_lunation(calendar, year),
         _ => 12 * year,
     }
 }
@@ -242,6 +383,7 @@ fn balance_month(calendar: Calendar, year: i64, month: i64) -> (i64, u8) {
     let mut year = match calendar {
         Calendar::Coptic | Calendar::Ethioaa | Calendar::Ethiopic => index.div_euclid(13),
         Calendar::Hebrew => (19 * index).div_euclid(235),
+        Calendar::Chinese | Calendar::Dangi => 2000 + index * MONTH / TROPICAL_YEAR,
         _ => index.div_euclid(12),
     };
     while months_before(calendar, year) > index {
@@ -258,7 +400,10 @@ pub(crate) fn from_iso(calendar: Calendar, date: IsoDate) -> (CalendarDate, Year
     let days = date.epoch_days();
     // The mean year is within a day or two of the true one, so the estimate is off by at most
     // a year or so.
-    let lunar = matches!(calendar, Calendar::IslamicCivil | Calendar::IslamicTbla);
+    let lunar = matches!(
+        calendar,
+        Calendar::IslamicCivil | Calendar::IslamicTbla | Calendar::IslamicUmalqura
+    );
     let per_year = if lunar { 354_366_667 } else { 365_242_500 };
     let start = new_year(calendar, 1);
     let elapsed = i128::from(days - start) * 1_000_000;
@@ -291,15 +436,22 @@ pub(crate) fn to_iso(record: &Year, month: u8, day: u8) -> IsoDate {
 
 /// ConstrainMonthCode: the ordinal month of `code` in `record`'s year, or of the month that
 /// stands for it when the year lacks it. `None` with `reject` when it is missing.
-pub(crate) fn constrain_month_code(record: &Year, code: MonthCode, reject: bool) -> Option<u8> {
+pub(crate) fn constrain_month_code(
+    calendar: Calendar,
+    record: &Year,
+    code: MonthCode,
+    reject: bool,
+) -> Option<u8> {
     if let Some(month) = record.month_of_code(code) {
         return Some(month);
     }
     if reject || !code.1 {
         return None;
     }
-    // The only leap month is Adar I, for which Adar stands in a common year.
-    record.month_of_code((code.0 + 1, false))
+    // A leap month is an extra copy of the month before it, except that Adar, the month after
+    // Adar I, is the one celebrated in a common year.
+    let number = code.0 + u8::from(calendar == Calendar::Hebrew);
+    record.month_of_code((number, false))
 }
 
 /// Whether some year of the calendar has the month `code`.
@@ -309,6 +461,7 @@ pub(crate) fn has_month_code(calendar: Calendar, (number, leap): MonthCode) -> b
             !leap && (1..=13).contains(&number)
         }
         Calendar::Hebrew if leap => number == 5,
+        Calendar::Chinese | Calendar::Dangi => (1..=12).contains(&number),
         _ => !leap && (1..=12).contains(&number),
     }
 }
@@ -324,7 +477,7 @@ pub(crate) fn add_date(
     let mut month = from.month;
     if duration.years != 0 {
         let target = year(calendar, from.year + duration.years);
-        month = constrain_month_code(&target, record.month_code(from.month), reject)
+        month = constrain_month_code(calendar, &target, record.month_code(from.month), reject)
             .ok_or(AddError::Invalid)?;
     }
     let (to_year, month) = balance_month(
@@ -380,7 +533,7 @@ pub(crate) fn date_until(
         let code = from_year.month_code(from.month);
         let month_after = |years: i64| {
             let reached = year(calendar, from.year + years);
-            constrain_month_code(&reached, code, false).unwrap_or(reached.months)
+            constrain_month_code(calendar, &reached, code, false).unwrap_or(reached.months)
         };
         if years != 0 {
             month = month_after(years);
@@ -414,33 +567,50 @@ pub(crate) fn date_until(
 }
 
 /// CalendarMonthDayToISOReferenceDate: the latest ISO date up to the end of 1972 on the given
-/// month and day. Without `reject`, the day is lowered to the latest one the month ever has.
+/// month and day, or the first one after it. Without `reject`, the day is lowered to the latest
+/// one the month ever has; a leap month too rare to have had the day gives way to the month it
+/// repeats.
 pub(crate) fn reference_date(
     calendar: Calendar,
     code: MonthCode,
     day: u8,
     reject: bool,
 ) -> Option<IsoDate> {
-    /// Enough years to meet every month and length: the longest cycle is 33 years.
-    const YEARS: i64 = 40;
+    if reject {
+        return reference_date_of(calendar, code, day);
+    }
+    if is_lunisolar(calendar) {
+        let day = day.min(30);
+        return reference_date_of(calendar, code, day)
+            .or_else(|| reference_date_of(calendar, (code.0, false), day));
+    }
+    (1..=day)
+        .rev()
+        .find_map(|day| reference_date_of(calendar, code, day))
+}
+
+fn reference_date_of(calendar: Calendar, code: MonthCode, day: u8) -> Option<IsoDate> {
     let limit = IsoDate {
         year: 1972,
         month: 12,
         day: 31,
     };
     let latest = from_iso(calendar, limit).0.year;
-    let lowest = if reject { day } else { 1 };
-    (lowest..=day).rev().find_map(|day| {
-        (latest - YEARS..=latest).rev().find_map(|number| {
-            let record = year(calendar, number);
-            let month = record.month_of_code(code)?;
-            if day > record.days_in_month(month) {
-                return None;
-            }
-            let date = to_iso(&record, month, day);
-            (date <= limit).then_some(date)
-        })
-    })
+    let date_in = |number: i64| {
+        let record = year(calendar, number);
+        let month = record.month_of_code(code)?;
+        (day <= record.days_in_month(month)).then(|| to_iso(&record, month, day))
+    };
+    // Enough years to meet every month and length: the longest cycle is 33 years. The lunisolar
+    // calendars have none, and are searched where their months are known.
+    let years = if is_lunisolar(calendar) { 72 } else { 40 };
+    let before = (latest - years..=latest)
+        .rev()
+        .find_map(|number| date_in(number).filter(|&date| date <= limit));
+    if before.is_some() || !is_lunisolar(calendar) {
+        return before;
+    }
+    (latest..=2050).find_map(date_in)
 }
 
 // ----------------------------------------------------------------------------------- eras
@@ -460,7 +630,9 @@ const JAPANESE_ERAS: [(&str, (i64, u8, u8), i64); 5] = [
 fn paired_eras(calendar: Calendar) -> Option<(&'static str, &'static str)> {
     match calendar {
         Calendar::Gregory | Calendar::Japanese => Some(("ce", "bce")),
-        Calendar::IslamicCivil | Calendar::IslamicTbla => Some(("ah", "bh")),
+        Calendar::IslamicCivil | Calendar::IslamicTbla | Calendar::IslamicUmalqura => {
+            Some(("ah", "bh"))
+        }
         Calendar::Roc => Some(("roc", "broc")),
         _ => None,
     }
@@ -477,7 +649,7 @@ fn single_era(calendar: Calendar) -> &'static str {
     }
 }
 
-/// The era and era year of a date, whose arithmetic year is `year`.
+/// The era and era year of a date in a calendar that has eras, whose arithmetic year is `year`.
 pub(crate) fn era_of(calendar: Calendar, date: IsoDate, year: i64) -> (&'static str, i64) {
     if calendar == Calendar::Japanese {
         let key = (date.year, date.month, date.day);
@@ -529,7 +701,7 @@ pub(crate) fn year_of_era(calendar: Calendar, era: &str, era_year: f64) -> Optio
 mod tests {
     use super::*;
 
-    const CALENDARS: [Calendar; 12] = [
+    const CALENDARS: [Calendar; 15] = [
         Calendar::Buddhist,
         Calendar::Coptic,
         Calendar::Ethioaa,
@@ -542,6 +714,9 @@ mod tests {
         Calendar::Japanese,
         Calendar::Persian,
         Calendar::Roc,
+        Calendar::Chinese,
+        Calendar::Dangi,
+        Calendar::IslamicUmalqura,
     ];
 
     fn iso(year: i64, month: u8, day: u8) -> IsoDate {
@@ -582,6 +757,13 @@ mod tests {
                 );
                 let months = months_before(calendar, number + 1) - months_before(calendar, number);
                 assert_eq!(i64::from(record.months), months, "{calendar:?} {number}");
+                let lengths = &record.lengths[..usize::from(record.months)];
+                assert!(
+                    lengths[..11]
+                        .iter()
+                        .all(|length| (28..=31).contains(length)),
+                    "{calendar:?} {number}"
+                );
             }
         }
     }
@@ -596,6 +778,14 @@ mod tests {
         assert_eq!(parts(Calendar::Indian, iso(2024, 3, 21)), (1946, 1, 1));
         assert_eq!(parts(Calendar::IslamicCivil, iso(622, 7, 19)), (1, 1, 1));
         assert_eq!(parts(Calendar::IslamicTbla, iso(622, 7, 18)), (1, 1, 1));
+        // The first of leap month 2, the first of leap month 5, and the last day of a year.
+        assert_eq!(parts(Calendar::Chinese, iso(2023, 3, 22)), (2023, 3, 1));
+        assert_eq!(parts(Calendar::Dangi, iso(2017, 6, 24)), (2017, 6, 1));
+        assert_eq!(parts(Calendar::Chinese, iso(2101, 1, 28)), (2100, 12, 29));
+        assert_eq!(
+            parts(Calendar::IslamicUmalqura, iso(2023, 4, 1)),
+            (1444, 9, 10)
+        );
     }
 
     #[test]

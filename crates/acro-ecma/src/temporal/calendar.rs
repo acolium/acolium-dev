@@ -1,5 +1,6 @@
 //! Calendars and calendar fields. The iso8601 calendar is handled here on ISO dates; the others
-//! go through [`calendar_math`], which computes them by rule.
+//! go through [`calendar_math`], which computes them by rule or from a
+//! small table of lunar years.
 
 use super::calendar_math;
 use super::iso::{self, IsoDate, Time};
@@ -16,7 +17,9 @@ use crate::vm::{ErrorKind, Vm, VmResult};
 pub(crate) enum Calendar {
     Iso8601,
     Buddhist,
+    Chinese,
     Coptic,
+    Dangi,
     Ethioaa,
     Ethiopic,
     Gregory,
@@ -24,16 +27,19 @@ pub(crate) enum Calendar {
     Indian,
     IslamicCivil,
     IslamicTbla,
+    IslamicUmalqura,
     Japanese,
     Persian,
     Roc,
 }
 
 /// Every supported calendar with its identifier, in the order of the enum.
-const CALENDARS: [(Calendar, &str); 13] = [
+const CALENDARS: [(Calendar, &str); 16] = [
     (Calendar::Iso8601, "iso8601"),
     (Calendar::Buddhist, "buddhist"),
+    (Calendar::Chinese, "chinese"),
     (Calendar::Coptic, "coptic"),
+    (Calendar::Dangi, "dangi"),
     (Calendar::Ethioaa, "ethioaa"),
     (Calendar::Ethiopic, "ethiopic"),
     (Calendar::Gregory, "gregory"),
@@ -41,6 +47,7 @@ const CALENDARS: [(Calendar, &str); 13] = [
     (Calendar::Indian, "indian"),
     (Calendar::IslamicCivil, "islamic-civil"),
     (Calendar::IslamicTbla, "islamic-tbla"),
+    (Calendar::IslamicUmalqura, "islamic-umalqura"),
     (Calendar::Japanese, "japanese"),
     (Calendar::Persian, "persian"),
     (Calendar::Roc, "roc"),
@@ -63,8 +70,11 @@ impl Calendar {
     }
 
     /// CalendarSupportsEra.
-    fn has_eras(self) -> bool {
-        self != Calendar::Iso8601
+    pub(crate) fn has_eras(self) -> bool {
+        !matches!(
+            self,
+            Calendar::Iso8601 | Calendar::Chinese | Calendar::Dangi
+        )
     }
 }
 
@@ -494,7 +504,7 @@ pub(crate) fn month_day_from_fields(
         (Some(year), _) => {
             let date = calendar_date(vm, calendar, year, fields, day, reject)?;
             let (date, record) = calendar_math::from_iso(calendar, date);
-            (record.month_code(date.month), date.day, true)
+            (record.month_code(date.month), date.day, reject)
         }
     };
     match calendar_math::reference_date(calendar, code, day, reject) {
@@ -578,7 +588,9 @@ fn calendar_date_unlimited(
     let record = calendar_math::year(calendar, year as i64);
     let month = match (fields.month_code, fields.month) {
         (Some(code), month) => {
-            let Some(ordinal) = calendar_math::constrain_month_code(&record, code, reject) else {
+            let Some(ordinal) =
+                calendar_math::constrain_month_code(calendar, &record, code, reject)
+            else {
                 return Err(vm.throw_error(ErrorKind::Range, "the year has no such month"));
             };
             if month.is_some_and(|month| month != f64::from(ordinal)) {

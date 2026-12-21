@@ -357,6 +357,9 @@ fn calendar_getter(
 ) -> VmResult<Value> {
     let (date, year) = calendar_math::from_iso(calendar, iso);
     let number = match getter {
+        DateGetter::Era | DateGetter::EraYear if !calendar.has_eras() => {
+            return Ok(Value::UNDEFINED);
+        }
         DateGetter::Era => {
             let (era, _) = calendar_math::era_of(calendar, iso, date.year);
             return string_value(vm, era);
