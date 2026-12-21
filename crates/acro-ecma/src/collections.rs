@@ -820,8 +820,9 @@ pub(crate) fn set_operation(
     let own_size = number(vm, store, LIVE)?;
     match operation {
         SetOperation::Union => {
-            let mut all = elements(vm, store)?;
+            // The receiver is copied after the iterator is made, which runs user code.
             let (iterator, next) = record_keys(vm, &record)?;
+            let mut all = elements(vm, store)?;
             while let Some(key) = crate::iterator_helpers::step_value(vm, iterator, next)? {
                 all.push(key);
             }
@@ -871,10 +872,11 @@ pub(crate) fn set_operation(
             Ok(result)
         }
         SetOperation::SymmetricDifference => {
+            // The receiver is copied after the iterator is made, which runs user code.
+            let (iterator, next) = record_keys(vm, &record)?;
             let own = elements(vm, store)?;
             let result = new_set(vm, &own)?;
             let result_store = store_of(vm, result, &[SET], "Set.prototype")?;
-            let (iterator, next) = record_keys(vm, &record)?;
             while let Some(key) = crate::iterator_helpers::step_value(vm, iterator, next)? {
                 let key = normalize_zero(key);
                 if find(vm, store, key)?.is_some() {
