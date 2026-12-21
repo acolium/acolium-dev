@@ -9755,13 +9755,16 @@ fn dispatch_native(
                 Some(target) => vm.lookup_key(name, target)?,
                 None => vm.property_key(name, false)?,
             };
-            let found = match this.as_object() {
-                Some(target) => own_descriptor(vm, target, key)?,
-                None => None,
-            };
-            Ok(Value::bool(
-                found.is_some_and(|desc| desc.enumerable == Some(true)),
-            ))
+            Ok(Value::bool(match (this.as_object(), key) {
+                (Some(target), _) => own_descriptor(vm, target, key)?
+                    .is_some_and(|desc| desc.enumerable == Some(true)),
+                // A primitive string's wrapper has its characters as enumerable properties.
+                (None, Key::Index(index)) => match this.as_string() {
+                    Some(string) => (index as usize) < vm.heap.string_len(string)?,
+                    None => false,
+                },
+                (None, _) => false,
+            }))
         }
         Native::ObjectCreate => {
             let proto = arg(args, 0);
