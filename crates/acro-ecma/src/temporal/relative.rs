@@ -3,6 +3,7 @@
 //! (RoundRelativeDuration and TotalRelativeDuration without a time zone).
 
 use super::calendar::Calendar;
+use super::calendar_math;
 use super::iso::{self, AddError, DateDuration, IsoDate, IsoDateTime, Time};
 use super::{
     NS_PER_DAY, RoundingMode, Unit, UnsignedRounding, round_to_increment, unsigned_rounding,
@@ -33,12 +34,17 @@ impl InternalDuration {
 /// CalendarDateAdd with "constrain", as a RangeError when the result is out of range.
 pub(crate) fn add_date(
     vm: &mut Vm,
-    _calendar: Calendar,
+    calendar: Calendar,
     date: IsoDate,
     duration: DateDuration,
     reject: bool,
 ) -> VmResult<IsoDate> {
-    match iso::add_date(date, duration, reject) {
+    let added = if calendar == Calendar::Iso8601 {
+        iso::add_date(date, duration, reject)
+    } else {
+        calendar_math::add_date(calendar, date, duration, reject)
+    };
+    match added {
         Ok(date) => Ok(date),
         Err(AddError::Invalid) => Err(vm.throw_error(
             ErrorKind::Range,
@@ -47,6 +53,20 @@ pub(crate) fn add_date(
         Err(AddError::OutOfRange) => {
             Err(vm.throw_error(ErrorKind::Range, "the resulting date is out of range"))
         }
+    }
+}
+
+/// CalendarDateUntil, with `largest` a date unit.
+pub(crate) fn date_until(
+    calendar: Calendar,
+    one: IsoDate,
+    two: IsoDate,
+    largest: Unit,
+) -> DateDuration {
+    if calendar == Calendar::Iso8601 {
+        iso::date_until(one, two, largest)
+    } else {
+        calendar_math::date_until(calendar, one, two, largest)
     }
 }
 
@@ -70,8 +90,7 @@ pub(crate) fn difference_date_time(
         time -= i128::from(time_sign) * NS_PER_DAY;
     }
     let date_largest = largest.min(Unit::Day);
-    let _ = calendar;
-    let mut date = iso::date_until(one.date, adjusted, date_largest);
+    let mut date = date_until(calendar, one.date, adjusted, date_largest);
     if largest != date_largest {
         time += i128::from(date.days) * NS_PER_DAY;
         date.days = 0;

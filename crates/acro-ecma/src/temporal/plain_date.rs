@@ -2,6 +2,7 @@
 //! year, month and day, and the calendar.
 
 use super::calendar::{self, Calendar, FieldSet};
+use super::calendar_math;
 use super::duration::{self, Duration};
 use super::iso::{self, DateDuration, IsoDate, IsoDateTime, Time};
 use super::parse::{self, Offset};
@@ -85,10 +86,10 @@ pub(crate) fn to_date(vm: &mut Vm, item: Value, options: Value) -> VmResult<Plai
             });
         }
         let calendar = calendar::calendar_with_iso_default(vm, item)?;
-        let fields = calendar::prepare_fields(vm, item, FieldSet::DATE, false)?;
+        let fields = calendar::prepare_fields(vm, calendar, item, FieldSet::DATE, false)?;
         let options = options_object(vm, options)?;
         let reject = overflow_option(vm, options)?;
-        let date = calendar::date_from_fields(vm, &fields, reject)?;
+        let date = calendar::date_from_fields(vm, calendar, &fields, reject)?;
         return Ok(PlainDate { date, calendar });
     }
     if item.as_string().is_none() {
@@ -213,7 +214,7 @@ fn difference(
         return duration::create(vm, Duration::default());
     }
     let mut result = InternalDuration {
-        date: iso::date_until(date.date, other.date, largest),
+        date: relative::date_until(date.calendar, date.date, other.date, largest),
         time: 0,
     };
     if !(smallest == Unit::Day && increment == 1) {
@@ -309,6 +310,11 @@ impl DateGetter {
     }
 }
 
+/// A month code as a string.
+pub(crate) fn month_code_text((number, leap): calendar_math::MonthCode) -> String {
+    format!("M{number:02}{}", if leap { "L" } else { "" })
+}
+
 /// The value of a calendar getter for an ISO date.
 pub(crate) fn date_getter(
     vm: &mut Vm,
@@ -318,22 +324,63 @@ pub(crate) fn date_getter(
 ) -> VmResult<Value> {
     let number = |value: f64| Ok(Value::number(value));
     match getter {
-        DateGetter::CalendarId => string_value(vm, calendar.id()),
-        DateGetter::Era | DateGetter::EraYear => Ok(Value::UNDEFINED),
+        DateGetter::CalendarId => return string_value(vm, calendar.id()),
+        DateGetter::DayOfWeek => return number(f64::from(date.day_of_week())),
+        DateGetter::DaysInWeek => return number(7.0),
+        _ => {}
+    }
+    if calendar != Calendar::Iso8601 {
+        return calendar_getter(vm, getter, date, calendar);
+    }
+    match getter {
         DateGetter::Year => number(date.year as f64),
         DateGetter::Month => number(f64::from(date.month)),
-        DateGetter::MonthCode => string_value(vm, &format!("M{:02}", date.month)),
+        DateGetter::MonthCode => string_value(vm, &month_code_text((date.month, false))),
         DateGetter::Day => number(f64::from(date.day)),
-        DateGetter::DayOfWeek => number(f64::from(date.day_of_week())),
         DateGetter::DayOfYear => number(f64::from(date.day_of_year())),
         DateGetter::WeekOfYear => number(f64::from(date.week_of_year().0)),
         DateGetter::YearOfWeek => number(date.week_of_year().1 as f64),
-        DateGetter::DaysInWeek => number(7.0),
         DateGetter::DaysInMonth => number(f64::from(iso::days_in_month(date.year, date.month))),
         DateGetter::DaysInYear => number(f64::from(iso::days_in_year(date.year))),
         DateGetter::MonthsInYear => number(12.0),
         DateGetter::InLeapYear => Ok(Value::bool(iso::is_leap_year(date.year))),
+        _ => Ok(Value::UNDEFINED),
     }
+}
+
+/// [`date_getter`] for the calendars other than iso8601, which have no week numbers.
+fn calendar_getter(
+    vm: &mut Vm,
+    getter: DateGetter,
+    iso: IsoDate,
+    calendar: Calendar,
+) -> VmResult<Value> {
+    let (date, year) = calendar_math::from_iso(calendar, iso);
+    let number = match getter {
+        DateGetter::Era => {
+            let (era, _) = calendar_math::era_of(calendar, iso, date.year);
+            return string_value(vm, era);
+        }
+        DateGetter::MonthCode => {
+            return string_value(vm, &month_code_text(year.month_code(date.month)));
+        }
+        DateGetter::InLeapYear => return Ok(Value::bool(year.is_leap)),
+        DateGetter::EraYear => calendar_math::era_of(calendar, iso, date.year).1 as f64,
+        DateGetter::Year => date.year as f64,
+        DateGetter::Month => f64::from(date.month),
+        DateGetter::Day => f64::from(date.day),
+        DateGetter::DayOfYear => {
+            let before: u16 = (1..date.month)
+                .map(|month| u16::from(year.days_in_month(month)))
+                .sum();
+            f64::from(before + u16::from(date.day))
+        }
+        DateGetter::DaysInMonth => f64::from(year.days_in_month(date.month)),
+        DateGetter::DaysInYear => f64::from(year.days()),
+        DateGetter::MonthsInYear => f64::from(year.months),
+        _ => return Ok(Value::UNDEFINED),
+    };
+    Ok(Value::number(number))
 }
 
 /// ToTimeRecordOrMidnight.
@@ -430,19 +477,11 @@ pub(super) fn dispatch(
         }
         Op::PlainDateToPlainYearMonth => {
             let date = this_date(vm, this, "toPlainYearMonth")?;
-            let first = IsoDate {
-                day: 1,
-                ..date.date
-            };
-            super::plain_year_month::create(vm, first, date.calendar)
+            super::plain_year_month::from_date(vm, date.date, date.calendar)
         }
         Op::PlainDateToPlainMonthDay => {
             let date = this_date(vm, this, "toPlainMonthDay")?;
-            let reference = IsoDate {
-                year: 1972,
-                ..date.date
-            };
-            super::plain_month_day::create(vm, reference, date.calendar)
+            super::plain_month_day::from_date(vm, date.date, date.calendar)
         }
         Op::PlainDateToPlainDateTime => {
             let date = this_date(vm, this, "toPlainDateTime")?;
@@ -460,12 +499,12 @@ pub(super) fn dispatch(
                 return Err(vm.throw_error(ErrorKind::Type, "with requires a property bag"));
             }
             calendar::reject_temporal_like(vm, item)?;
-            let fields = calendar::date_fields(date.date);
-            let partial = calendar::prepare_fields(vm, item, FieldSet::DATE, true)?;
-            let fields = calendar::merge_fields(fields, partial);
+            let fields = calendar::date_fields(date.calendar, date.date);
+            let partial = calendar::prepare_fields(vm, date.calendar, item, FieldSet::DATE, true)?;
+            let fields = calendar::merge_fields(date.calendar, fields, partial);
             let options = options_object(vm, arg(args, 1))?;
             let reject = overflow_option(vm, options)?;
-            let result = calendar::date_from_fields(vm, &fields, reject)?;
+            let result = calendar::date_from_fields(vm, date.calendar, &fields, reject)?;
             create(vm, result, date.calendar)
         }
         Op::PlainDateWithCalendar => {

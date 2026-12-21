@@ -43,7 +43,7 @@ fn plain_date_rejects_invalid_input() {
           () => Temporal.PlainDate.from({ year: 2021, month: 2, day: 29 }, { overflow: 'reject' }),
           () => Temporal.PlainDate.from({ year: 2021, month: 1, monthCode: 'M02', day: 1 }),
           () => Temporal.PlainDate.from({ year: 2021, day: 1 }),
-          () => new Temporal.PlainDate(2021, 1, 1, 'gregory'),
+          () => new Temporal.PlainDate(2021, 1, 1, 'gregorian'),
           () => Temporal.PlainDate.prototype.toString.call({}),
         ]) {
           try { f(); results.push('none'); } catch (e) { results.push(e.name); }

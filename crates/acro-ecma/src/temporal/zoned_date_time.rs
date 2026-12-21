@@ -248,7 +248,7 @@ pub(crate) fn to_zoned(vm: &mut Vm, item: Value, options: Value) -> VmResult<Zon
             .with(FieldSet::TIME)
             .with(FieldSet::OFFSET)
             .with(FieldSet::TIME_ZONE);
-        let fields = calendar::prepare_fields(vm, item, set, false)?;
+        let fields = calendar::prepare_fields(vm, calendar, item, set, false)?;
         let Some(identifier) = fields.time_zone.as_deref() else {
             return Err(vm.throw_error(ErrorKind::Type, "timeZone is required"));
         };
@@ -261,7 +261,7 @@ pub(crate) fn to_zoned(vm: &mut Vm, item: Value, options: Value) -> VmResult<Zon
         disambiguation_option(vm, options)?;
         let option = offset_option(vm, options, OffsetOption::Reject)?;
         let reject = overflow_option(vm, options)?;
-        let date = calendar::date_from_fields(vm, &fields, reject)?;
+        let date = calendar::date_from_fields(vm, calendar, &fields, reject)?;
         let time = calendar::regulate_time(vm, &fields, reject)?;
         let nanoseconds = interpret(vm, date, Some(time), behaviour, offset, zone, option)?;
         return Ok(ZonedDateTime {
@@ -378,7 +378,7 @@ fn fields_of(zoned: ZonedDateTime) -> calendar::Fields {
         microsecond: Some(time[4]),
         nanosecond: Some(time[5]),
         offset: Some(zoned.zone.offset() as i64),
-        ..calendar::date_fields(wall.date)
+        ..calendar::date_fields(zoned.calendar, wall.date)
     }
 }
 
@@ -531,13 +531,13 @@ pub(super) fn dispatch(
             }
             calendar::reject_temporal_like(vm, item)?;
             let set = FieldSet::DATE.with(FieldSet::TIME).with(FieldSet::OFFSET);
-            let partial = calendar::prepare_fields(vm, item, set, true)?;
-            let fields = calendar::merge_fields(fields_of(zoned), partial);
+            let partial = calendar::prepare_fields(vm, zoned.calendar, item, set, true)?;
+            let fields = calendar::merge_fields(zoned.calendar, fields_of(zoned), partial);
             let options = options_object(vm, arg(args, 1))?;
             disambiguation_option(vm, options)?;
             let option = offset_option(vm, options, OffsetOption::Prefer)?;
             let reject = overflow_option(vm, options)?;
-            let date = calendar::date_from_fields(vm, &fields, reject)?;
+            let date = calendar::date_from_fields(vm, zoned.calendar, &fields, reject)?;
             let time = calendar::regulate_time(vm, &fields, reject)?;
             let offset = i128::from(fields.offset.unwrap_or_default());
             let nanoseconds = interpret(

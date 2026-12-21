@@ -1,6 +1,7 @@
-//! Calendars and calendar fields. Only the iso8601 calendar is supported: the other CLDR
-//! calendars belong to ECMA-402, whose data acro-ecma does not bundle.
+//! Calendars and calendar fields. The iso8601 calendar is handled here on ISO dates; the others
+//! go through [`calendar_math`], which computes them by rule.
 
+use super::calendar_math;
 use super::iso::{self, IsoDate, Time};
 use super::parse::{self, is_annotation_value};
 use super::{
@@ -14,29 +15,72 @@ use crate::vm::{ErrorKind, Vm, VmResult};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Calendar {
     Iso8601,
+    Buddhist,
+    Coptic,
+    Ethioaa,
+    Ethiopic,
+    Gregory,
+    Hebrew,
+    Indian,
+    IslamicCivil,
+    IslamicTbla,
+    Japanese,
+    Persian,
+    Roc,
 }
+
+/// Every supported calendar with its identifier, in the order of the enum.
+const CALENDARS: [(Calendar, &str); 13] = [
+    (Calendar::Iso8601, "iso8601"),
+    (Calendar::Buddhist, "buddhist"),
+    (Calendar::Coptic, "coptic"),
+    (Calendar::Ethioaa, "ethioaa"),
+    (Calendar::Ethiopic, "ethiopic"),
+    (Calendar::Gregory, "gregory"),
+    (Calendar::Hebrew, "hebrew"),
+    (Calendar::Indian, "indian"),
+    (Calendar::IslamicCivil, "islamic-civil"),
+    (Calendar::IslamicTbla, "islamic-tbla"),
+    (Calendar::Japanese, "japanese"),
+    (Calendar::Persian, "persian"),
+    (Calendar::Roc, "roc"),
+];
 
 impl Calendar {
     pub(crate) fn id(self) -> &'static str {
-        match self {
-            Calendar::Iso8601 => "iso8601",
-        }
+        CALENDARS[self as usize].1
     }
 
     /// The Number a Temporal object's calendar slot holds.
     pub(crate) fn slot(self) -> f64 {
-        0.0
+        f64::from(self as u8)
     }
 
-    pub(crate) fn from_slot(_slot: f64) -> Calendar {
-        Calendar::Iso8601
+    pub(crate) fn from_slot(slot: f64) -> Calendar {
+        CALENDARS
+            .get(slot as usize)
+            .map_or(Calendar::Iso8601, |&(calendar, _)| calendar)
+    }
+
+    /// CalendarSupportsEra.
+    fn has_eras(self) -> bool {
+        self != Calendar::Iso8601
     }
 }
 
 /// CanonicalizeCalendar: the supported calendar named by `id`, ignoring ASCII case.
 pub(crate) fn canonicalize(vm: &mut Vm, id: &str) -> VmResult<Calendar> {
-    if id.eq_ignore_ascii_case("iso8601") {
-        return Ok(Calendar::Iso8601);
+    let known = CALENDARS
+        .iter()
+        .find(|(_, name)| id.eq_ignore_ascii_case(name));
+    if let Some(&(calendar, _)) = known {
+        return Ok(calendar);
+    }
+    if id.eq_ignore_ascii_case("islamicc") {
+        return Ok(Calendar::IslamicCivil);
+    }
+    if id.eq_ignore_ascii_case("ethiopic-amete-alem") {
+        return Ok(Calendar::Ethioaa);
     }
     let message = format!("{id:?} is not a supported calendar");
     Err(vm.throw_error(ErrorKind::Range, &message))
@@ -112,6 +156,8 @@ pub(crate) fn parsed_calendar(vm: &mut Vm, parsed: &parse::Parsed) -> VmResult<C
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Fields {
     pub(crate) day: Option<f64>,
+    pub(crate) era: Option<String>,
+    pub(crate) era_year: Option<f64>,
     pub(crate) hour: Option<f64>,
     pub(crate) microsecond: Option<f64>,
     pub(crate) millisecond: Option<f64>,
@@ -176,6 +222,11 @@ fn to_month_code(vm: &mut Vm, value: Value) -> VmResult<(u8, bool)> {
     Ok((number, leap))
 }
 
+/// ToString, for the `era` field.
+fn to_era(vm: &mut Vm, value: Value) -> VmResult<String> {
+    Ok(vm.coerce_js_string(value)?.to_rust_string())
+}
+
 /// ToOffsetString: an offset string's offset in nanoseconds.
 fn to_offset_string(vm: &mut Vm, value: Value) -> VmResult<i64> {
     let primitive = vm.coerce_primitive(value, true)?;
@@ -232,10 +283,12 @@ pub(crate) fn to_time_zone_identifier(vm: &mut Vm, value: Value) -> VmResult<Str
     Err(vm.throw_error(ErrorKind::Range, &message))
 }
 
-/// PrepareCalendarFields for the iso8601 calendar: the fields in `set` that `item` gives,
-/// read and converted in alphabetical order. With `partial`, a TypeError when none is given.
+/// PrepareCalendarFields: the fields in `set` that `item` gives, read and converted in
+/// alphabetical order. A year brings the era fields with it in calendars that have eras. With
+/// `partial`, a TypeError when none is given.
 pub(crate) fn prepare_fields(
     vm: &mut Vm,
+    calendar: Calendar,
     item: Value,
     set: FieldSet,
     partial: bool,
@@ -243,6 +296,7 @@ pub(crate) fn prepare_fields(
     let mut fields = Fields::default();
     let mut any = false;
     let time = set.has(FieldSet::TIME);
+    let eras = calendar.has_eras() && set.has(FieldSet::YEAR);
     macro_rules! read {
         ($name:literal, $wanted:expr, $field:ident, $convert:expr) => {
             if $wanted {
@@ -260,6 +314,8 @@ pub(crate) fn prepare_fields(
         day,
         to_positive_integer_with_truncation
     );
+    read!("era", eras, era, to_era);
+    read!("eraYear", eras, era_year, to_integer_with_truncation);
     read!("hour", time, hour, to_integer_with_truncation);
     read!("microsecond", time, microsecond, to_integer_with_truncation);
     read!("millisecond", time, millisecond, to_integer_with_truncation);
@@ -321,22 +377,43 @@ pub(crate) fn reject_temporal_like(vm: &mut Vm, item: Value) -> VmResult<()> {
 }
 
 /// The fields of an ISO date (ISODateToFields with type date).
-pub(crate) fn date_fields(date: IsoDate) -> Fields {
+pub(crate) fn date_fields(calendar: Calendar, date: IsoDate) -> Fields {
+    let (year, month_code, day) = if calendar == Calendar::Iso8601 {
+        (date.year, (date.month, false), date.day)
+    } else {
+        let (date, record) = calendar_math::from_iso(calendar, date);
+        (date.year, record.month_code(date.month), date.day)
+    };
     Fields {
-        year: Some(date.year as f64),
-        month: Some(f64::from(date.month)),
-        month_code: Some((date.month, false)),
-        day: Some(f64::from(date.day)),
+        year: Some(year as f64),
+        month_code: Some(month_code),
+        day: Some(f64::from(day)),
         ..Fields::default()
     }
 }
 
-/// CalendarMergeFields for the iso8601 calendar: `additional` over `fields`, where a month or
-/// month code in `additional` replaces both of them.
-pub(crate) fn merge_fields(fields: Fields, additional: Fields) -> Fields {
+/// CalendarMergeFields: `additional` over `fields`. A month or month code in `additional`
+/// replaces both of them, and so does any of the year, era and era year. An era that starts
+/// within a year cannot outlive a change of the month or day either.
+pub(crate) fn merge_fields(calendar: Calendar, fields: Fields, additional: Fields) -> Fields {
     let replaces_month = additional.month.is_some() || additional.month_code.is_some();
+    let replaces_year =
+        additional.year.is_some() || additional.era.is_some() || additional.era_year.is_some();
+    let mid_year_eras = calendar == Calendar::Japanese;
+    let drops_era =
+        replaces_year || (mid_year_eras && (replaces_month || additional.day.is_some()));
     Fields {
         day: additional.day.or(fields.day),
+        era: if drops_era {
+            additional.era
+        } else {
+            fields.era
+        },
+        era_year: if drops_era {
+            additional.era_year
+        } else {
+            fields.era_year
+        },
         hour: additional.hour.or(fields.hour),
         microsecond: additional.microsecond.or(fields.microsecond),
         millisecond: additional.millisecond.or(fields.millisecond),
@@ -355,13 +432,28 @@ pub(crate) fn merge_fields(fields: Fields, additional: Fields) -> Fields {
         offset: additional.offset.or(fields.offset),
         second: additional.second.or(fields.second),
         time_zone: additional.time_zone.or(fields.time_zone),
-        year: additional.year.or(fields.year),
+        year: if replaces_year {
+            additional.year
+        } else {
+            fields.year
+        },
     }
 }
 
-/// CalendarDateFromFields for the iso8601 calendar: the date the fields name, regulated with
-/// "reject" when `reject`, and within the Temporal limits.
-pub(crate) fn date_from_fields(vm: &mut Vm, fields: &Fields, reject: bool) -> VmResult<IsoDate> {
+/// CalendarDateFromFields: the date the fields name, regulated with "reject" when `reject`,
+/// and within the Temporal limits.
+pub(crate) fn date_from_fields(
+    vm: &mut Vm,
+    calendar: Calendar,
+    fields: &Fields,
+    reject: bool,
+) -> VmResult<IsoDate> {
+    if calendar != Calendar::Iso8601 {
+        let year = resolve_fields(vm, calendar, fields, true, true)?;
+        let year = year.ok_or(crate::vm::Exn::Internal("a date has a year"))?;
+        let day = fields.day.unwrap_or(1.0);
+        return calendar_date(vm, calendar, year, fields, day, reject);
+    }
     let Some(year) = fields.year else {
         return Err(vm.throw_error(ErrorKind::Type, "year is required"));
     };
@@ -370,6 +462,144 @@ pub(crate) fn date_from_fields(vm: &mut Vm, fields: &Fields, reject: bool) -> Vm
     };
     let month = resolve_month(vm, fields)?;
     regulate_date(vm, year, month, day, reject)
+}
+
+/// CalendarYearMonthFromFields for a calendar other than iso8601: the first day of the month
+/// the fields name.
+pub(crate) fn first_of_month_from_fields(
+    vm: &mut Vm,
+    calendar: Calendar,
+    fields: &Fields,
+    reject: bool,
+) -> VmResult<IsoDate> {
+    let year = resolve_fields(vm, calendar, fields, true, false)?;
+    let year = year.ok_or(crate::vm::Exn::Internal("a year-month has a year"))?;
+    calendar_date_unlimited(vm, calendar, year, fields, 1.0, reject)
+}
+
+/// CalendarMonthDayFromFields for a calendar other than iso8601: the reference date of the
+/// month and day the fields name. A year only decides which month and day they are.
+pub(crate) fn month_day_from_fields(
+    vm: &mut Vm,
+    calendar: Calendar,
+    fields: &Fields,
+    reject: bool,
+) -> VmResult<IsoDate> {
+    let needs_year = fields.month.is_some();
+    let year = resolve_fields(vm, calendar, fields, needs_year, true)?;
+    let day = fields.day.unwrap_or(1.0);
+    let (code, day, reject) = match (year, fields.month_code) {
+        (None, Some(code)) => (code, day.min(32.0) as u8, reject),
+        (None, None) => return Err(crate::vm::Exn::Internal("a month was resolved")),
+        (Some(year), _) => {
+            let date = calendar_date(vm, calendar, year, fields, day, reject)?;
+            let (date, record) = calendar_math::from_iso(calendar, date);
+            (record.month_code(date.month), date.day, true)
+        }
+    };
+    match calendar_math::reference_date(calendar, code, day, reject) {
+        Some(date) => Ok(date),
+        None => Err(vm.throw_error(ErrorKind::Range, "the month and day do not exist")),
+    }
+}
+
+/// CalendarResolveFields for a calendar other than iso8601: the arithmetic year, when the
+/// fields give one. Missing fields are TypeErrors, which come before the RangeErrors of fields
+/// that name nothing or contradict each other.
+fn resolve_fields(
+    vm: &mut Vm,
+    calendar: Calendar,
+    fields: &Fields,
+    needs_year: bool,
+    needs_day: bool,
+) -> VmResult<Option<f64>> {
+    if fields.era.is_some() != fields.era_year.is_some() {
+        return Err(vm.throw_error(ErrorKind::Type, "era and eraYear must be given together"));
+    }
+    if needs_year && fields.year.is_none() && fields.era.is_none() {
+        return Err(vm.throw_error(ErrorKind::Type, "year, or era and eraYear, is required"));
+    }
+    if needs_day && fields.day.is_none() {
+        return Err(vm.throw_error(ErrorKind::Type, "day is required"));
+    }
+    if fields.month.is_none() && fields.month_code.is_none() {
+        return Err(vm.throw_error(ErrorKind::Type, "month or monthCode is required"));
+    }
+    let mut year = fields.year;
+    if let (Some(era), Some(era_year)) = (&fields.era, fields.era_year) {
+        let Some(named) = calendar_math::year_of_era(calendar, era, era_year) else {
+            let message = format!("{era:?} is not an era of the {} calendar", calendar.id());
+            return Err(vm.throw_error(ErrorKind::Range, &message));
+        };
+        if year.is_some_and(|year| year != named) {
+            return Err(vm.throw_error(ErrorKind::Range, "year and eraYear disagree"));
+        }
+        year = Some(named);
+    }
+    if fields
+        .month_code
+        .is_some_and(|code| !calendar_math::has_month_code(calendar, code))
+    {
+        let message = format!("monthCode is not a month of the {} calendar", calendar.id());
+        return Err(vm.throw_error(ErrorKind::Range, &message));
+    }
+    Ok(year)
+}
+
+/// NonISOCalendarDateToISO followed by the ISODateWithinLimits check.
+fn calendar_date(
+    vm: &mut Vm,
+    calendar: Calendar,
+    year: f64,
+    fields: &Fields,
+    day: f64,
+    reject: bool,
+) -> VmResult<IsoDate> {
+    let date = calendar_date_unlimited(vm, calendar, year, fields, day, reject)?;
+    if !date.within_limits() {
+        return Err(vm.throw_error(ErrorKind::Range, "the date is out of range"));
+    }
+    Ok(date)
+}
+
+/// NonISOCalendarDateToISO: the date of a day in the month that the resolved fields name.
+fn calendar_date_unlimited(
+    vm: &mut Vm,
+    calendar: Calendar,
+    year: f64,
+    fields: &Fields,
+    day: f64,
+    reject: bool,
+) -> VmResult<IsoDate> {
+    // Every year this far out is outside the limits; the bound keeps the arithmetic exact.
+    if year.abs() > 1e9 {
+        return Err(vm.throw_error(ErrorKind::Range, "the date is out of range"));
+    }
+    let record = calendar_math::year(calendar, year as i64);
+    let month = match (fields.month_code, fields.month) {
+        (Some(code), month) => {
+            let Some(ordinal) = calendar_math::constrain_month_code(&record, code, reject) else {
+                return Err(vm.throw_error(ErrorKind::Range, "the year has no such month"));
+            };
+            if month.is_some_and(|month| month != f64::from(ordinal)) {
+                return Err(vm.throw_error(ErrorKind::Range, "month and monthCode disagree"));
+            }
+            ordinal
+        }
+        (None, month) => {
+            let month = month.unwrap_or(1.0);
+            let last = f64::from(record.months);
+            if reject && month > last {
+                return Err(vm.throw_error(ErrorKind::Range, "the month does not exist"));
+            }
+            month.min(last) as u8
+        }
+    };
+    let last = f64::from(record.days_in_month(month));
+    if reject && day > last {
+        return Err(vm.throw_error(ErrorKind::Range, "the date does not exist"));
+    }
+    Ok(calendar_math::to_iso(&record, month, day.min(last) as u8))
 }
 
 /// The month of resolved fields: `month`, or the month of `monthCode`, which must agree.

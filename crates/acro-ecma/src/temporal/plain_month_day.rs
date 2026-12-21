@@ -5,7 +5,7 @@
 use super::calendar::{self, Calendar, FieldSet, Fields};
 use super::iso::{self, IsoDate};
 use super::parse;
-use super::plain_date;
+use super::plain_date::{self, DateGetter, date_getter};
 use super::{
     Op, PLAIN_MONTH_DAY, alloc, incompatible, options_object, overflow_option,
     show_calendar_option, slots, string_value, to_integer_with_truncation,
@@ -62,9 +62,17 @@ fn this_month_day(vm: &mut Vm, this: Value, method: &str) -> VmResult<PlainMonth
     }
 }
 
-/// CalendarMonthDayFromFields for the iso8601 calendar: the month and day the fields name,
-/// regulated in the given year (or the reference year), in the reference year.
-fn from_fields(vm: &mut Vm, fields: &Fields, reject: bool) -> VmResult<IsoDate> {
+/// CalendarMonthDayFromFields: the month and day the fields name, regulated in the given year
+/// (or, for iso8601, the reference year), in their reference year.
+fn from_fields(
+    vm: &mut Vm,
+    calendar: Calendar,
+    fields: &Fields,
+    reject: bool,
+) -> VmResult<IsoDate> {
+    if calendar != Calendar::Iso8601 {
+        return calendar::month_day_from_fields(vm, calendar, fields, reject);
+    }
     let Some(day) = fields.day else {
         return Err(vm.throw_error(ErrorKind::Type, "day is required"));
     };
@@ -86,12 +94,17 @@ fn from_fields(vm: &mut Vm, fields: &Fields, reject: bool) -> VmResult<IsoDate> 
 }
 
 /// The month-day fields of an ISO date.
-fn fields_of(date: IsoDate) -> Fields {
+fn fields_of(calendar: Calendar, date: IsoDate) -> Fields {
     Fields {
-        month_code: Some((date.month, false)),
-        day: Some(f64::from(date.day)),
-        ..Fields::default()
+        year: None,
+        ..calendar::date_fields(calendar, date)
     }
+}
+
+/// The Temporal.PlainMonthDay of the month and day of a date.
+pub(crate) fn from_date(vm: &mut Vm, date: IsoDate, calendar: Calendar) -> VmResult<Value> {
+    let reference = from_fields(vm, calendar, &fields_of(calendar, date), false)?;
+    create(vm, reference, calendar)
 }
 
 /// ToTemporalMonthDay.
@@ -103,10 +116,10 @@ fn to_month_day(vm: &mut Vm, item: Value, options: Value) -> VmResult<PlainMonth
             return Ok(month_day);
         }
         let calendar = calendar::calendar_with_iso_default(vm, item)?;
-        let fields = calendar::prepare_fields(vm, item, FieldSet::DATE, false)?;
+        let fields = calendar::prepare_fields(vm, calendar, item, FieldSet::DATE, false)?;
         let options = options_object(vm, options)?;
         let reject = overflow_option(vm, options)?;
-        let date = from_fields(vm, &fields, reject)?;
+        let date = from_fields(vm, calendar, &fields, reject)?;
         return Ok(PlainMonthDay { date, calendar });
     }
     if item.as_string().is_none() {
@@ -130,13 +143,11 @@ fn to_month_day(vm: &mut Vm, item: Value, options: Value) -> VmResult<PlainMonth
     let options = options_object(vm, options)?;
     overflow_option(vm, options)?;
     let parsed_date = parsed.date.ok_or(crate::vm::Exn::Internal("parsed date"))?;
-    Ok(PlainMonthDay {
-        date: IsoDate {
-            year: REFERENCE_YEAR,
-            ..parsed_date
-        },
-        calendar,
-    })
+    if calendar != Calendar::Iso8601 && !parsed_date.within_limits() {
+        return Err(vm.throw_error(ErrorKind::Range, "the date is out of range"));
+    }
+    let date = from_fields(vm, calendar, &fields_of(calendar, parsed_date), false)?;
+    Ok(PlainMonthDay { date, calendar })
 }
 
 /// TemporalMonthDayToString.
@@ -204,11 +215,16 @@ pub(super) fn dispatch(
         }
         Op::PlainMonthDayMonthCode => {
             let month_day = this_month_day(vm, this, "monthCode")?;
-            string_value(vm, &format!("M{:02}", month_day.date.month))
+            date_getter(
+                vm,
+                DateGetter::MonthCode,
+                month_day.date,
+                month_day.calendar,
+            )
         }
         Op::PlainMonthDayDay => {
             let month_day = this_month_day(vm, this, "day")?;
-            Ok(Value::number(f64::from(month_day.date.day)))
+            date_getter(vm, DateGetter::Day, month_day.date, month_day.calendar)
         }
         Op::PlainMonthDayWith => {
             let month_day = this_month_day(vm, this, "with")?;
@@ -217,11 +233,16 @@ pub(super) fn dispatch(
                 return Err(vm.throw_error(ErrorKind::Type, "with requires a property bag"));
             }
             calendar::reject_temporal_like(vm, item)?;
-            let partial = calendar::prepare_fields(vm, item, FieldSet::DATE, true)?;
-            let fields = calendar::merge_fields(fields_of(month_day.date), partial);
+            let partial =
+                calendar::prepare_fields(vm, month_day.calendar, item, FieldSet::DATE, true)?;
+            let fields = calendar::merge_fields(
+                month_day.calendar,
+                fields_of(month_day.calendar, month_day.date),
+                partial,
+            );
             let options = options_object(vm, arg(args, 1))?;
             let reject = overflow_option(vm, options)?;
-            let date = from_fields(vm, &fields, reject)?;
+            let date = from_fields(vm, month_day.calendar, &fields, reject)?;
             create(vm, date, month_day.calendar)
         }
         Op::PlainMonthDayEquals => {
@@ -254,9 +275,14 @@ pub(super) fn dispatch(
             if item.as_object().is_none() {
                 return Err(vm.throw_error(ErrorKind::Type, "toPlainDate requires an object"));
             }
-            let input = calendar::prepare_fields(vm, item, FieldSet::YEAR, false)?;
-            let fields = calendar::merge_fields(fields_of(month_day.date), input);
-            let date = calendar::date_from_fields(vm, &fields, false)?;
+            let input =
+                calendar::prepare_fields(vm, month_day.calendar, item, FieldSet::YEAR, false)?;
+            let fields = calendar::merge_fields(
+                month_day.calendar,
+                fields_of(month_day.calendar, month_day.date),
+                input,
+            );
+            let date = calendar::date_from_fields(vm, month_day.calendar, &fields, false)?;
             plain_date::create(vm, date, month_day.calendar)
         }
         _ => Err(crate::vm::Exn::Internal(

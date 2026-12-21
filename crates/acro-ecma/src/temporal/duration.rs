@@ -267,8 +267,8 @@ fn relative_to_option(vm: &mut Vm, options: Value) -> VmResult<Option<RelativeTo
             .with(FieldSet::TIME)
             .with(FieldSet::OFFSET)
             .with(FieldSet::TIME_ZONE);
-        let fields = calendar::prepare_fields(vm, value, set, false)?;
-        date = calendar::date_from_fields(vm, &fields, false)?;
+        let fields = calendar::prepare_fields(vm, calendar, value, set, false)?;
+        date = calendar::date_from_fields(vm, calendar, &fields, false)?;
         time = Some(calendar::regulate_time(vm, &fields, false)?);
         zone = fields.time_zone.as_deref().map(Zone::from_identifier);
         (behaviour, offset) = match fields.offset {

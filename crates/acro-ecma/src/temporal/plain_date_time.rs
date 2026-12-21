@@ -80,8 +80,13 @@ fn this_date_time(vm: &mut Vm, this: Value, method: &str) -> VmResult<PlainDateT
 }
 
 /// InterpretTemporalDateTimeFields.
-fn from_fields(vm: &mut Vm, fields: &calendar::Fields, reject: bool) -> VmResult<IsoDateTime> {
-    let date = calendar::date_from_fields(vm, fields, reject)?;
+fn from_fields(
+    vm: &mut Vm,
+    calendar: Calendar,
+    fields: &calendar::Fields,
+    reject: bool,
+) -> VmResult<IsoDateTime> {
+    let date = calendar::date_from_fields(vm, calendar, fields, reject)?;
     let time = calendar::regulate_time(vm, fields, reject)?;
     Ok(IsoDateTime { date, time })
 }
@@ -114,11 +119,16 @@ pub(crate) fn to_date_time(vm: &mut Vm, item: Value, options: Value) -> VmResult
             });
         }
         let calendar = calendar::calendar_with_iso_default(vm, item)?;
-        let fields =
-            calendar::prepare_fields(vm, item, FieldSet::DATE.with(FieldSet::TIME), false)?;
+        let fields = calendar::prepare_fields(
+            vm,
+            calendar,
+            item,
+            FieldSet::DATE.with(FieldSet::TIME),
+            false,
+        )?;
         let options = options_object(vm, options)?;
         let reject = overflow_option(vm, options)?;
-        let date_time = from_fields(vm, &fields, reject)?;
+        let date_time = from_fields(vm, calendar, &fields, reject)?;
         return Ok(PlainDateTime {
             date_time,
             calendar,
@@ -178,7 +188,7 @@ fn to_string(date_time: PlainDateTime, precision: Precision, show: super::ShowCa
 }
 
 /// The date fields and time fields of a date-time, for `with`.
-fn fields_of(date_time: IsoDateTime) -> calendar::Fields {
+fn fields_of(calendar: Calendar, date_time: IsoDateTime) -> calendar::Fields {
     let time = plain_time::time_fields(date_time.time);
     calendar::Fields {
         hour: Some(time[0]),
@@ -187,7 +197,7 @@ fn fields_of(date_time: IsoDateTime) -> calendar::Fields {
         millisecond: Some(time[3]),
         microsecond: Some(time[4]),
         nanosecond: Some(time[5]),
-        ..calendar::date_fields(date_time.date)
+        ..calendar::date_fields(calendar, date_time.date)
     }
 }
 
@@ -291,13 +301,18 @@ pub(super) fn dispatch(
                 return Err(vm.throw_error(ErrorKind::Type, "with requires a property bag"));
             }
             calendar::reject_temporal_like(vm, item)?;
-            let fields = fields_of(date_time.date_time);
-            let partial =
-                calendar::prepare_fields(vm, item, FieldSet::DATE.with(FieldSet::TIME), true)?;
-            let fields = calendar::merge_fields(fields, partial);
+            let fields = fields_of(date_time.calendar, date_time.date_time);
+            let partial = calendar::prepare_fields(
+                vm,
+                date_time.calendar,
+                item,
+                FieldSet::DATE.with(FieldSet::TIME),
+                true,
+            )?;
+            let fields = calendar::merge_fields(date_time.calendar, fields, partial);
             let options = options_object(vm, arg(args, 1))?;
             let reject = overflow_option(vm, options)?;
-            let result = from_fields(vm, &fields, reject)?;
+            let result = from_fields(vm, date_time.calendar, &fields, reject)?;
             create(vm, result, date_time.calendar)
         }
         Op::PlainDateTimeWithPlainTime => {

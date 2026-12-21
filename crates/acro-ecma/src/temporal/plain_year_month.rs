@@ -70,9 +70,20 @@ const YEAR_MONTH_FIELDS: FieldSet = FieldSet::YEAR
     .with(FieldSet::MONTH)
     .with(FieldSet::MONTH_CODE);
 
-/// CalendarYearMonthFromFields for the iso8601 calendar: the first of the month the fields
-/// name.
-fn from_fields(vm: &mut Vm, fields: &Fields, reject: bool) -> VmResult<IsoDate> {
+/// CalendarYearMonthFromFields: the first of the month the fields name.
+fn from_fields(
+    vm: &mut Vm,
+    calendar: Calendar,
+    fields: &Fields,
+    reject: bool,
+) -> VmResult<IsoDate> {
+    if calendar != Calendar::Iso8601 {
+        let date = calendar::first_of_month_from_fields(vm, calendar, fields, reject)?;
+        if !within_limits(date) {
+            return Err(vm.throw_error(ErrorKind::Range, "the year and month are out of range"));
+        }
+        return Ok(date);
+    }
     let Some(year) = fields.year else {
         return Err(vm.throw_error(ErrorKind::Type, "year is required"));
     };
@@ -94,27 +105,28 @@ fn from_fields(vm: &mut Vm, fields: &Fields, reject: bool) -> VmResult<IsoDate> 
     Ok(date)
 }
 
-/// The first day of the month of `date`, which must be a representable date (as
+/// The first day of the month of `year_month`, which must be a representable date (as
 /// CalendarDateFromFields requires).
-fn first_day(vm: &mut Vm, date: IsoDate) -> VmResult<IsoDate> {
-    let first = IsoDate { day: 1, ..date };
-    if !first.within_limits() {
-        return Err(vm.throw_error(
-            ErrorKind::Range,
-            "the first day of the month is out of range",
-        ));
-    }
-    Ok(first)
+fn first_day(vm: &mut Vm, year_month: PlainYearMonth) -> VmResult<IsoDate> {
+    let fields = Fields {
+        day: Some(1.0),
+        ..fields_of(year_month.calendar, year_month.date)
+    };
+    calendar::date_from_fields(vm, year_month.calendar, &fields, false)
 }
 
 /// The year-month fields of an ISO date.
-fn fields_of(date: IsoDate) -> Fields {
+fn fields_of(calendar: Calendar, date: IsoDate) -> Fields {
     Fields {
-        year: Some(date.year as f64),
-        month: Some(f64::from(date.month)),
-        month_code: Some((date.month, false)),
-        ..Fields::default()
+        day: None,
+        ..calendar::date_fields(calendar, date)
     }
+}
+
+/// The Temporal.PlainYearMonth of the month of a date.
+pub(crate) fn from_date(vm: &mut Vm, date: IsoDate, calendar: Calendar) -> VmResult<Value> {
+    let first = from_fields(vm, calendar, &fields_of(calendar, date), false)?;
+    create(vm, first, calendar)
 }
 
 /// ToTemporalYearMonth.
@@ -126,10 +138,10 @@ fn to_year_month(vm: &mut Vm, item: Value, options: Value) -> VmResult<PlainYear
             return Ok(year_month);
         }
         let calendar = calendar::calendar_with_iso_default(vm, item)?;
-        let fields = calendar::prepare_fields(vm, item, YEAR_MONTH_FIELDS, false)?;
+        let fields = calendar::prepare_fields(vm, calendar, item, YEAR_MONTH_FIELDS, false)?;
         let options = options_object(vm, options)?;
         let reject = overflow_option(vm, options)?;
-        let date = from_fields(vm, &fields, reject)?;
+        let date = from_fields(vm, calendar, &fields, reject)?;
         return Ok(PlainYearMonth { date, calendar });
     }
     if item.as_string().is_none() {
@@ -156,7 +168,7 @@ fn to_year_month(vm: &mut Vm, item: Value, options: Value) -> VmResult<PlainYear
     if !within_limits(parsed_date) {
         return Err(vm.throw_error(ErrorKind::Range, "the year and month are out of range"));
     }
-    let date = from_fields(vm, &fields_of(parsed_date), false)?;
+    let date = from_fields(vm, calendar, &fields_of(calendar, parsed_date), false)?;
     Ok(PlainYearMonth { date, calendar })
 }
 
@@ -189,7 +201,7 @@ fn add(
     }
     let options = options_object(vm, options)?;
     let reject = overflow_option(vm, options)?;
-    let first = first_day(vm, year_month.date)?;
+    let first = first_day(vm, year_month)?;
     if duration.fields[2..].iter().any(|&field| field != 0.0) {
         return Err(vm.throw_error(
             ErrorKind::Range,
@@ -198,7 +210,12 @@ fn add(
     }
     let date_duration = duration.date_duration_without_time();
     let added = relative::add_date(vm, year_month.calendar, first, date_duration, reject)?;
-    let date = from_fields(vm, &fields_of(added), reject)?;
+    let date = from_fields(
+        vm,
+        year_month.calendar,
+        &fields_of(year_month.calendar, added),
+        reject,
+    )?;
     create(vm, date, year_month.calendar)
 }
 
@@ -227,9 +244,9 @@ fn difference(
     if year_month.date == other.date {
         return duration::create(vm, Duration::default());
     }
-    let this_date = first_day(vm, year_month.date)?;
-    let other_date = first_day(vm, other.date)?;
-    let until = iso::date_until(this_date, other_date, largest);
+    let this_date = first_day(vm, year_month)?;
+    let other_date = first_day(vm, other)?;
+    let until = relative::date_until(year_month.calendar, this_date, other_date, largest);
     let mut result = InternalDuration {
         date: DateDuration {
             years: until.years,
@@ -340,11 +357,16 @@ pub(super) fn dispatch(
                 return Err(vm.throw_error(ErrorKind::Type, "with requires a property bag"));
             }
             calendar::reject_temporal_like(vm, item)?;
-            let partial = calendar::prepare_fields(vm, item, YEAR_MONTH_FIELDS, true)?;
-            let fields = calendar::merge_fields(fields_of(year_month.date), partial);
+            let partial =
+                calendar::prepare_fields(vm, year_month.calendar, item, YEAR_MONTH_FIELDS, true)?;
+            let fields = calendar::merge_fields(
+                year_month.calendar,
+                fields_of(year_month.calendar, year_month.date),
+                partial,
+            );
             let options = options_object(vm, arg(args, 1))?;
             let reject = overflow_option(vm, options)?;
-            let date = from_fields(vm, &fields, reject)?;
+            let date = from_fields(vm, year_month.calendar, &fields, reject)?;
             create(vm, date, year_month.calendar)
         }
         Op::PlainYearMonthAdd | Op::PlainYearMonthSubtract => {
@@ -387,9 +409,14 @@ pub(super) fn dispatch(
             if item.as_object().is_none() {
                 return Err(vm.throw_error(ErrorKind::Type, "toPlainDate requires an object"));
             }
-            let input = calendar::prepare_fields(vm, item, FieldSet::DAY, false)?;
-            let fields = calendar::merge_fields(fields_of(year_month.date), input);
-            let date = calendar::date_from_fields(vm, &fields, false)?;
+            let input =
+                calendar::prepare_fields(vm, year_month.calendar, item, FieldSet::DAY, false)?;
+            let fields = calendar::merge_fields(
+                year_month.calendar,
+                fields_of(year_month.calendar, year_month.date),
+                input,
+            );
+            let date = calendar::date_from_fields(vm, year_month.calendar, &fields, false)?;
             plain_date::create(vm, date, year_month.calendar)
         }
         _ => Err(crate::vm::Exn::Internal(

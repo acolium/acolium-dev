@@ -13,6 +13,7 @@
 //! with the iso8601 calendar only.
 
 mod calendar;
+mod calendar_math;
 mod duration;
 mod instant;
 mod iso;
