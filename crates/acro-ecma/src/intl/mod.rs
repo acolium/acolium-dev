@@ -18,6 +18,8 @@ mod numbers;
 mod plural;
 mod plural_rules;
 mod relative;
+mod segment_data;
+mod segmenter;
 mod service;
 
 pub(crate) use service::fallback_holder;
@@ -97,6 +99,12 @@ ops! {
     DisplayNamesCtor,
     DisplayNamesOf,
     DisplayNamesResolvedOptions,
+    SegmenterCtor,
+    SegmenterSegment,
+    SegmenterResolvedOptions,
+    SegmentsContaining,
+    SegmentsIterator,
+    SegmentIteratorNext,
 }
 
 /// The native id of `op`.
@@ -118,6 +126,8 @@ pub(crate) fn length(op: Op) -> u8 {
         | Op::DurationFormatFormat
         | Op::DurationFormatToParts
         | Op::DisplayNamesOf
+        | Op::SegmenterSegment
+        | Op::SegmentsContaining
         | Op::PluralRulesSelect => 1,
         Op::RelativeTimeFormatFormat
         | Op::RelativeTimeFormatToParts
@@ -148,7 +158,16 @@ pub(crate) const RELATIVE_TIME_FORMAT: u8 = 4;
 pub(crate) const DURATION_FORMAT: u8 = 5;
 pub(crate) const DISPLAY_NAMES: u8 = 6;
 
-pub(crate) const CLASS_COUNT: usize = 7;
+pub(crate) const SEGMENTER: u8 = 7;
+
+pub(crate) const CLASS_COUNT: usize = 8;
+
+/// The `class` of the objects that no constructor names. Their prototypes come after those of
+/// the classes in `Realm::intl_protos`.
+pub(crate) const SEGMENTS: u8 = CLASS_COUNT as u8;
+pub(crate) const SEGMENT_ITERATOR: u8 = SEGMENTS + 1;
+
+pub(crate) const PROTO_COUNT: usize = CLASS_COUNT + 2;
 
 /// The static function of every service.
 const SERVICE: &[(&str, Op)] = &[("supportedLocalesOf", Op::SupportedLocalesOf)];
@@ -251,6 +270,16 @@ pub(crate) const CLASSES: [ClassSpec; CLASS_COUNT] = [
             ("resolvedOptions", Op::DisplayNamesResolvedOptions),
         ],
     },
+    ClassSpec {
+        name: "Segmenter",
+        constructor: Op::SegmenterCtor,
+        statics: SERVICE,
+        getters: &[],
+        methods: &[
+            ("resolvedOptions", Op::SegmenterResolvedOptions),
+            ("segment", Op::SegmenterSegment),
+        ],
+    },
 ];
 
 /// The functions of the Intl object.
@@ -304,7 +333,8 @@ pub(crate) fn dispatch(
         _ if op < Op::RelativeTimeFormatCtor => lists::dispatch(vm, op, this, args),
         _ if op < Op::DurationFormatCtor => relative::dispatch(vm, op, this, args),
         _ if op < Op::DisplayNamesCtor => durations::dispatch(vm, op, this, args),
-        _ => display_names::dispatch(vm, op, this, args),
+        _ if op < Op::SegmenterCtor => display_names::dispatch(vm, op, this, args),
+        _ => segmenter::dispatch(vm, op, this, args),
     }
 }
 

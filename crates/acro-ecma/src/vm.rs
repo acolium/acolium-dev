@@ -256,7 +256,7 @@ pub struct Realm {
     pub date_to_temporal_instant: ObjRef,
     /// The prototypes of the Intl classes, indexed by their `Kind::Intl` class. Until the host
     /// defines `Intl` (`Runtime::define_intl`) each is %Object.prototype%.
-    pub intl_protos: [ObjRef; crate::intl::CLASS_COUNT],
+    pub intl_protos: [ObjRef; crate::intl::PROTO_COUNT],
     /// The object whose `symbol` property is %Intl%.[[FallbackSymbol]].
     pub intl_fallback: ObjRef,
     /// Whether the host defined `Intl`, which makes the `toLocaleString` methods use it.

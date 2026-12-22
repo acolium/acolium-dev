@@ -2223,7 +2223,7 @@ fn temporal_namespace(
 /// Creates the Intl object of the current realm. Returns it and the prototype of each class.
 pub(crate) fn intl_namespace(
     vm: &mut Vm,
-) -> Result<(ObjRef, [ObjRef; crate::intl::CLASS_COUNT]), Fault> {
+) -> Result<(ObjRef, [ObjRef; crate::intl::PROTO_COUNT]), Fault> {
     let object_proto = vm.realm.object_proto;
     let mut b = Builder {
         heap: &mut vm.heap,
@@ -2241,7 +2241,7 @@ pub(crate) fn intl_namespace(
         let function = b.intl_function(op, name)?;
         b.define(namespace, name, Value::object(function))?;
     }
-    let mut protos = [object_proto; crate::intl::CLASS_COUNT];
+    let mut protos = [object_proto; crate::intl::PROTO_COUNT];
     for (class, slot) in crate::intl::CLASSES.iter().zip(protos.iter_mut()) {
         let proto = b.object(object_proto)?;
         *slot = proto;
@@ -2271,6 +2271,26 @@ pub(crate) fn intl_namespace(
         b.heap
             .add_property_with(proto, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
     }
+    // %SegmentsPrototype% and %SegmentIteratorPrototype%.
+    let segments = b.object(object_proto)?;
+    let containing = b.intl_function(crate::intl::Op::SegmentsContaining, "containing")?;
+    b.define(segments, "containing", Value::object(containing))?;
+    let iterator = b.intl_function(crate::intl::Op::SegmentsIterator, "[Symbol.iterator]")?;
+    let attributes = ATTR_WRITABLE | ATTR_CONFIGURABLE;
+    b.heap.add_property_with(
+        segments,
+        names::ITERATOR,
+        Value::object(iterator),
+        attributes,
+    )?;
+    protos[usize::from(crate::intl::SEGMENTS)] = segments;
+    let iterator = b.object(vm.realm.iterator_proto)?;
+    let next = b.intl_function(crate::intl::Op::SegmentIteratorNext, "next")?;
+    b.define(iterator, "next", Value::object(next))?;
+    let tag = b.string("Segmenter String Iterator")?;
+    b.heap
+        .add_property_with(iterator, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
+    protos[usize::from(crate::intl::SEGMENT_ITERATOR)] = iterator;
     Ok((namespace, protos))
 }
 
@@ -3964,7 +3984,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         temporal,
         temporal_protos,
         date_to_temporal_instant,
-        intl_protos: [object_proto; crate::intl::CLASS_COUNT],
+        intl_protos: [object_proto; crate::intl::PROTO_COUNT],
         intl_fallback: object_proto,
         intl_defined: false,
         finalization_registry_proto,

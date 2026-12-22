@@ -1,0 +1,436 @@
+//! Intl.Segmenter (ECMA-402 section 19) with the default boundaries of Unicode Standard Annex #29.
+//!
+//! No dictionary is used: each ideograph and each hiragana letter is a word of its own, and a
+//! run of letters in a script without spaces, such as Thai, is one word.
+
+use super::segment_data::*;
+use super::service::{named_option, read_locale_matcher, resolve_locale};
+use super::{
+    Op, SEGMENT_ITERATOR, SEGMENTER, SEGMENTS, arg, canonicalize_locale_list, incompatible,
+    index_at, set_slot,
+};
+use crate::builtins::iter_result;
+use crate::string::JsStr;
+use crate::temporal::{options_object, string_value};
+use crate::typed_array_builtins::prototype_from_new_target;
+use crate::value::Value;
+use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+
+const GRANULARITY: [&str; 3] = ["grapheme", "word", "sentence"];
+
+/// The segmentation properties of one code point.
+#[derive(Clone, Copy)]
+struct Properties(u16);
+
+impl Properties {
+    fn of(point: u32) -> Properties {
+        let range = STARTS.partition_point(|&start| start <= point) - 1;
+        let value = VALUES.get(range).copied().unwrap_or(0);
+        // The table has the class of the first syllable, LV, for every Hangul syllable.
+        let syllable = (0xAC00..=0xD7A3).contains(&point);
+        if syllable && !(point - 0xAC00).is_multiple_of(28) {
+            return Properties(value & !15 | G_LVT);
+        }
+        Properties(value)
+    }
+
+    fn grapheme(self) -> u16 {
+        self.0 & 15
+    }
+
+    fn word(self) -> u16 {
+        match self.0 >> 4 & 31 {
+            W_COMPLEX => W_ALETTER,
+            class => class,
+        }
+    }
+
+    fn sentence(self) -> u16 {
+        self.0 >> 9 & 15
+    }
+
+    fn conjunct(self) -> u16 {
+        self.0 >> 13 & 3
+    }
+
+    fn is_pictographic(self) -> bool {
+        self.0 >> 15 != 0
+    }
+}
+
+/// The code point at `index` of `text`, and the index after it.
+fn point_at(text: &JsStr, index: usize) -> Option<(u32, usize)> {
+    let first = text.unit(index)?;
+    if first & 0xFC00 == 0xD800 {
+        if let Some(second) = text.unit(index + 1).filter(|unit| unit & 0xFC00 == 0xDC00) {
+            let high = u32::from(first & 0x3FF) << 10;
+            return Some((0x10000 + high + u32::from(second & 0x3FF), index + 2));
+        }
+    }
+    Some((u32::from(first), index + 1))
+}
+
+/// The properties of the code point at `index`, and the index after it.
+fn properties_at(text: &JsStr, index: usize) -> Option<(Properties, usize)> {
+    point_at(text, index).map(|(point, next)| (Properties::of(point), next))
+}
+
+/// The end of the grapheme cluster that starts at `start`.
+fn grapheme_end(text: &JsStr, start: usize) -> usize {
+    let Some((first, mut index)) = properties_at(text, start) else {
+        return start;
+    };
+    let mut before = first.grapheme();
+    let mut indicators = usize::from(before == G_REGIONAL_INDICATOR);
+    // GB11: after `\p{Extended_Pictographic} Extend*`.
+    let mut pictographic = first.is_pictographic();
+    let mut joined = false;
+    // GB9c: after a consonant, and a linker among the extending characters after it.
+    let mut consonant = first.conjunct() == C_CONSONANT;
+    let mut linked = false;
+    while let Some((current, next)) = properties_at(text, index) {
+        let class = current.grapheme();
+        let joins = match (before, class) {
+            (G_CR, G_LF) => true,
+            (G_CR | G_LF | G_CONTROL, _) | (_, G_CR | G_LF | G_CONTROL) => false,
+            (G_L, G_L | G_V | G_LV | G_LVT)
+            | (G_LV | G_V, G_V | G_T)
+            | (G_LVT | G_T, G_T)
+            | (_, G_EXTEND | G_ZWJ | G_SPACINGMARK)
+            | (G_PREPEND, _) => true,
+            (G_REGIONAL_INDICATOR, G_REGIONAL_INDICATOR) => indicators % 2 == 1,
+            _ => joined && current.is_pictographic() || linked && current.conjunct() == C_CONSONANT,
+        };
+        if !joins {
+            break;
+        }
+        indicators += usize::from(class == G_REGIONAL_INDICATOR);
+        joined = pictographic && class == G_ZWJ;
+        pictographic = current.is_pictographic() || pictographic && class == G_EXTEND;
+        match current.conjunct() {
+            C_CONSONANT => (consonant, linked) = (true, false),
+            C_LINKER => linked = consonant,
+            C_EXTEND => {}
+            _ => (consonant, linked) = (false, false),
+        }
+        before = class;
+        index = next;
+    }
+    index
+}
+
+/// Whether WB4 passes over a character of this class.
+fn is_word_filler(class: u16) -> bool {
+    matches!(class, W_EXTEND | W_FORMAT | W_ZWJ)
+}
+
+/// The class of the first character from `index` that WB4 does not pass over.
+fn word_class_after(text: &JsStr, mut index: usize) -> u16 {
+    while let Some((properties, next)) = properties_at(text, index) {
+        if !is_word_filler(properties.word()) {
+            return properties.word();
+        }
+        index = next;
+    }
+    0
+}
+
+/// The end of the word segment that starts at `start`, and whether it is like a word.
+fn word_end(text: &JsStr, start: usize) -> (usize, bool) {
+    let is_letter = |class: u16| matches!(class, W_ALETTER | W_HEBREW_LETTER);
+    let is_line = |class: u16| matches!(class, W_CR | W_LF | W_NEWLINE);
+    let is_word = |class: u16| {
+        matches!(
+            class,
+            W_ALETTER | W_HEBREW_LETTER | W_NUMERIC | W_KATAKANA | W_IDEOGRAPH
+        )
+    };
+    let Some((first, mut index)) = properties_at(text, start) else {
+        return (start, false);
+    };
+    // The class just before, and those of the last two characters that WB4 does not pass over.
+    let mut adjacent = first.word();
+    let mut before = adjacent;
+    let mut earlier = 0;
+    let mut indicators = usize::from(before == W_REGIONAL_INDICATOR);
+    let mut word = is_word(before);
+    while let Some((current, next)) = properties_at(text, index) {
+        let class = current.word();
+        if is_line(adjacent) || is_line(class) {
+            if (adjacent, class) != (W_CR, W_LF) {
+                break;
+            }
+        } else if is_word_filler(class) {
+            adjacent = class;
+            index = next;
+            continue;
+        }
+        let ends_word = |class: u16| is_letter(class) || matches!(class, W_NUMERIC | W_KATAKANA);
+        let joins = match (before, class) {
+            (W_CR, W_LF) => true,
+            _ if adjacent == W_ZWJ && current.is_pictographic() => true,
+            (W_WSEGSPACE, W_WSEGSPACE) => adjacent == W_WSEGSPACE,
+            (W_HEBREW_LETTER, W_SINGLE_QUOTE) => true,
+            (W_HEBREW_LETTER, W_DOUBLE_QUOTE) => word_class_after(text, next) == W_HEBREW_LETTER,
+            (W_DOUBLE_QUOTE, W_HEBREW_LETTER) => earlier == W_HEBREW_LETTER,
+            (left, W_MIDLETTER | W_MIDNUMLET | W_SINGLE_QUOTE) if is_letter(left) => {
+                is_letter(word_class_after(text, next))
+            }
+            (W_MIDLETTER | W_MIDNUMLET | W_SINGLE_QUOTE, right) if is_letter(right) => {
+                is_letter(earlier)
+            }
+            (W_NUMERIC, W_MIDNUM | W_MIDNUMLET | W_SINGLE_QUOTE) => {
+                word_class_after(text, next) == W_NUMERIC
+            }
+            (W_MIDNUM | W_MIDNUMLET | W_SINGLE_QUOTE, W_NUMERIC) => earlier == W_NUMERIC,
+            (W_KATAKANA, W_KATAKANA) => true,
+            (W_EXTENDNUMLET, W_EXTENDNUMLET) => true,
+            (left, W_EXTENDNUMLET) => ends_word(left),
+            (W_EXTENDNUMLET, right) => ends_word(right),
+            (left, right) if is_letter(left) || left == W_NUMERIC => {
+                is_letter(right) || right == W_NUMERIC
+            }
+            (W_REGIONAL_INDICATOR, W_REGIONAL_INDICATOR) => indicators % 2 == 1,
+            _ => false,
+        };
+        if !joins {
+            break;
+        }
+        word |= is_word(class) || class == W_EXTENDNUMLET;
+        indicators += usize::from(class == W_REGIONAL_INDICATOR);
+        adjacent = class;
+        (earlier, before) = (before, class);
+        index = next;
+    }
+    (index, word)
+}
+
+/// The end of the sentence that starts at `start`. In Greek a semicolon is a question mark.
+fn sentence_end(text: &JsStr, start: usize, greek: bool) -> usize {
+    let class_at = |index: usize| {
+        point_at(text, index).map(|(point, next)| match point {
+            0x3B | 0x37E if greek => (S_STERM, next),
+            _ => (Properties::of(point).sentence(), next),
+        })
+    };
+    /// How far after a terminator the text is: `SATerm Close* Sp*`.
+    #[derive(Clone, Copy, PartialEq)]
+    enum After {
+        Nothing,
+        Term,
+        Close,
+        Space,
+    }
+    let Some((mut adjacent, mut index)) = class_at(start) else {
+        return start;
+    };
+    let mut before = adjacent;
+    let mut earlier = 0;
+    let mut term = if matches!(before, S_ATERM | S_STERM) {
+        before
+    } else {
+        0
+    };
+    let mut after = if term == 0 {
+        After::Nothing
+    } else {
+        After::Term
+    };
+    while let Some((class, next)) = class_at(index) {
+        match (adjacent, class) {
+            (S_CR, S_LF) => {}
+            (S_CR | S_LF | S_SEP, _) => break,
+            (_, S_EXTEND | S_FORMAT) => {
+                adjacent = class;
+                index = next;
+                continue;
+            }
+            _ => {}
+        }
+        let is_separator = matches!(class, S_SEP | S_CR | S_LF);
+        let joins = after == After::Nothing
+            || is_separator
+            || matches!(class, S_SCONTINUE | S_ATERM | S_STERM | S_SP)
+            || class == S_CLOSE && after != After::Space
+            || term == S_ATERM
+                && (after == After::Term && class == S_NUMERIC
+                    || after == After::Term
+                        && matches!(earlier, S_UPPER | S_LOWER)
+                        && class == S_UPPER
+                    || lower_case_follows(&class_at, index));
+        if !joins {
+            break;
+        }
+        after = match class {
+            S_ATERM | S_STERM => {
+                term = class;
+                After::Term
+            }
+            S_CLOSE if after != After::Nothing => After::Close,
+            S_SP if after != After::Nothing => After::Space,
+            _ => After::Nothing,
+        };
+        adjacent = class;
+        (earlier, before) = (before, class);
+        index = next;
+    }
+    index
+}
+
+/// SB8: whether a lower case letter is the first letter, terminator or separator from `index`.
+fn lower_case_follows(class_at: &impl Fn(usize) -> Option<(u16, usize)>, mut index: usize) -> bool {
+    while let Some((class, next)) = class_at(index) {
+        match class {
+            S_LOWER => return true,
+            S_OLETTER | S_UPPER | S_SEP | S_CR | S_LF | S_STERM | S_ATERM => return false,
+            _ => index = next,
+        }
+    }
+    false
+}
+
+/// The end of the segment that starts at `start`, and whether it is like a word.
+fn segment_end(text: &JsStr, start: usize, granularity: usize, greek: bool) -> (usize, bool) {
+    match granularity {
+        0 => (grapheme_end(text, start), false),
+        1 => word_end(text, start),
+        _ => (sentence_end(text, start, greek), false),
+    }
+}
+
+/// The segment that contains the code unit `index`: its start, its end and whether it is like a
+/// word.
+fn segment_with(
+    text: &JsStr,
+    index: usize,
+    granularity: usize,
+    greek: bool,
+) -> (usize, usize, bool) {
+    // Every granularity has a boundary after a line feed, so the search can start there.
+    let mut start = (0..index)
+        .rev()
+        .find(|&at| text.unit(at) == Some(10))
+        .map_or(0, |at| at + 1);
+    loop {
+        let (end, word) = segment_end(text, start, granularity, greek);
+        if end > index || end <= start {
+            return (start, end, word);
+        }
+        start = end;
+    }
+}
+
+fn construct(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    let fallback = vm.realm.intl_protos[usize::from(SEGMENTER)];
+    let proto = prototype_from_new_target(vm, fallback)?;
+    let requested = canonicalize_locale_list(vm, arg(args, 0))?;
+    let options = options_object(vm, arg(args, 1))?;
+    read_locale_matcher(vm, options)?;
+    let resolved = resolve_locale(&requested, &[], |_, _, _| false)?;
+    let granularity = named_option(vm, options, "granularity", &GRANULARITY, 0)?;
+    let greek = resolved.locale.language() == "el";
+    let slots = [
+        string_value(vm, &resolved.tag)?,
+        Value::number(granularity as f64),
+        Value::bool(greek),
+    ];
+    super::alloc(vm, SEGMENTER, proto, &slots)
+}
+
+/// The string in a slot, not copied: a segment is found many times for one text.
+fn flat(vm: &mut Vm, string: Value) -> VmResult<&JsStr> {
+    let string = string.as_string().ok_or(Exn::Internal("segmented text"))?;
+    Ok(vm.heap.flat(string)?)
+}
+
+/// CreateSegmentDataObject.
+fn segment_data(
+    vm: &mut Vm,
+    string: Value,
+    granularity: usize,
+    (start, end, word): (usize, usize, bool),
+) -> VmResult<Value> {
+    let text = flat(vm, string)?;
+    let units: Vec<u16> = (start..end).filter_map(|index| text.unit(index)).collect();
+    let segment = vm.alloc_string_value(JsStr::from_units(&units))?;
+    let mut entries = vec![
+        ("segment", segment),
+        ("index", Value::number(start as f64)),
+        ("input", string),
+    ];
+    if granularity == 1 {
+        entries.push(("isWordLike", Value::bool(word)));
+    }
+    super::data_object(vm, &entries)
+}
+
+fn wrong_receiver(vm: &mut Vm, method: &str) -> Exn {
+    let message = format!("{method} called on incompatible receiver");
+    vm.throw_error(ErrorKind::Type, &message)
+}
+
+/// Runs the Segmenter function `op`. A Segments object has the slots string, granularity and
+/// whether the locale is Greek; an iterator has the position after these.
+pub(super) fn dispatch(vm: &mut Vm, op: Op, this: Value, args: &[Value]) -> VmResult<Value> {
+    match op {
+        Op::SegmenterCtor => construct(vm, args),
+        Op::SegmenterSegment => {
+            let Some(slots) = super::slots(vm, this, SEGMENTER)? else {
+                return Err(incompatible(vm, SEGMENTER, "segment"));
+            };
+            let string = vm.coerce_string_value(arg(args, 0))?;
+            let proto = vm.realm.intl_protos[usize::from(SEGMENTS)];
+            super::alloc(vm, SEGMENTS, proto, &[string, slots[1], slots[2]])
+        }
+        Op::SegmenterResolvedOptions => {
+            let Some(slots) = super::slots(vm, this, SEGMENTER)? else {
+                return Err(incompatible(vm, SEGMENTER, "resolvedOptions"));
+            };
+            let granularity = GRANULARITY[index_at(&slots, 1).min(2)];
+            let entries = [
+                ("locale", slots[0]),
+                ("granularity", string_value(vm, granularity)?),
+            ];
+            super::data_object(vm, &entries)
+        }
+        Op::SegmentsContaining => {
+            let Some(slots) = super::slots(vm, this, SEGMENTS)? else {
+                return Err(wrong_receiver(vm, "containing"));
+            };
+            let index = vm.coerce_number(arg(args, 0))?;
+            let index = if index.is_nan() { 0.0 } else { index.trunc() };
+            let text = flat(vm, slots[0])?;
+            if index < 0.0 || index >= text.len() as f64 {
+                return Ok(Value::UNDEFINED);
+            }
+            let granularity = index_at(&slots, 1);
+            let greek = slots[2] == Value::bool(true);
+            let found = segment_with(text, index as usize, granularity, greek);
+            segment_data(vm, slots[0], granularity, found)
+        }
+        Op::SegmentsIterator => {
+            let Some(mut slots) = super::slots(vm, this, SEGMENTS)? else {
+                return Err(wrong_receiver(vm, "[Symbol.iterator]"));
+            };
+            slots.push(Value::number(0.0));
+            let proto = vm.realm.intl_protos[usize::from(SEGMENT_ITERATOR)];
+            super::alloc(vm, SEGMENT_ITERATOR, proto, &slots)
+        }
+        _ => {
+            let Some(slots) = super::slots(vm, this, SEGMENT_ITERATOR)? else {
+                return Err(wrong_receiver(vm, "next"));
+            };
+            let text = flat(vm, slots[0])?;
+            let start = index_at(&slots, 3);
+            let granularity = index_at(&slots, 1);
+            let greek = slots[2] == Value::bool(true);
+            if start >= text.len() {
+                return iter_result(vm, Value::UNDEFINED, true);
+            }
+            let (end, word) = segment_end(text, start, granularity, greek);
+            set_slot(vm, this, 3, Value::number(end as f64))?;
+            let data = segment_data(vm, slots[0], granularity, (start, end, word))?;
+            iter_result(vm, data, false)
+        }
+    }
+}
