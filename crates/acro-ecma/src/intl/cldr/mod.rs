@@ -32,6 +32,11 @@ impl Locale {
         Locale(index as u16)
     }
 
+    /// The number of available locales.
+    pub(super) fn count() -> usize {
+        LOCALES.len()
+    }
+
     pub(super) fn index(self) -> usize {
         usize::from(self.0)
     }

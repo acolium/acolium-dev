@@ -7747,6 +7747,10 @@ fn dispatch_native(
             // Canonically equivalent strings compare equal, so both are compared in NFC.
             let string = this_string(vm, this)?;
             let other = vm.coerce_js_string(arg(args, 0))?;
+            if vm.realm.intl_defined {
+                let (locales, options) = (arg(args, 1), arg(args, 2));
+                return crate::intl::locale_compare(vm, &string, &other, locales, options);
+            }
             let mut left = Vec::new();
             string.push_units_to(&mut left);
             let mut right = Vec::new();

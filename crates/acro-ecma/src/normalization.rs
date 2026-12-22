@@ -46,28 +46,41 @@ impl Form {
     }
 }
 
-/// The normalized form of `units`, a UTF-16 string.
-pub(crate) fn normalize(units: &[u16], form: Form) -> Vec<u16> {
-    let mut characters = Vec::with_capacity(units.len());
+/// The code points of the canonical decomposition of `units`, a UTF-16 string.
+pub(crate) fn decomposed_points(units: &[u16]) -> Vec<u32> {
+    // No character before U+00C0 decomposes or combines.
+    if units.iter().all(|&unit| unit < 0xC0) {
+        return units.iter().map(|&unit| u32::from(unit)).collect();
+    }
+    decomposition(units, false)
+}
+
+/// The code points of `units`, decomposed, compatibility mappings included when `compat`, and in
+/// canonical order.
+fn decomposition(units: &[u16], compat: bool) -> Vec<u32> {
+    let mut decomposed = Vec::with_capacity(units.len());
     let mut index = 0;
     while index < units.len() {
         let unit = u32::from(units[index]);
-        match units.get(index + 1) {
+        let character = match units.get(index + 1) {
             Some(&low) if (0xD800..0xDC00).contains(&unit) && (0xDC00..0xE000).contains(&low) => {
-                characters.push(0x10000 + ((unit - 0xD800) << 10) + (u32::from(low) - 0xDC00));
                 index += 2;
+                0x10000 + ((unit - 0xD800) << 10) + (u32::from(low) - 0xDC00)
             }
             _ => {
-                characters.push(unit);
                 index += 1;
+                unit
             }
-        }
-    }
-    let mut decomposed = Vec::with_capacity(characters.len());
-    for character in characters {
-        decompose(character, form.compatibility(), &mut decomposed);
+        };
+        decompose(character, compat, &mut decomposed);
     }
     reorder(&mut decomposed);
+    decomposed
+}
+
+/// The normalized form of `units`, a UTF-16 string.
+pub(crate) fn normalize(units: &[u16], form: Form) -> Vec<u16> {
+    let decomposed = decomposition(units, form.compatibility());
     let normalized = if form.composes() {
         compose(&decomposed)
     } else {
@@ -125,7 +138,7 @@ fn decompose(character: u32, compat: bool, out: &mut Vec<u32>) {
 }
 
 /// The canonical combining class of `character`, which is zero for a starter.
-fn combining_class(character: u32) -> u8 {
+pub(crate) fn combining_class(character: u32) -> u8 {
     COMBINING_CLASSES
         .binary_search_by_key(&character, |&(code_point, _)| code_point)
         .map_or(0, |index| COMBINING_CLASSES[index].1)

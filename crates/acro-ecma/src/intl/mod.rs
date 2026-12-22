@@ -6,6 +6,8 @@
 //! which builds the namespace then, so other hosts pay nothing for it at start-up.
 
 mod cldr;
+mod collation;
+mod collator;
 mod decimal;
 mod display_names;
 mod durations;
@@ -29,6 +31,7 @@ use crate::heap::{ATTR_DEFAULT, Heap, Kind};
 use crate::temporal::string_value;
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+pub(crate) use collator::locale_compare;
 use locale_tag::LocaleTag;
 
 /// The native id of the first Intl function.
@@ -105,6 +108,10 @@ ops! {
     SegmentsContaining,
     SegmentsIterator,
     SegmentIteratorNext,
+    CollatorCtor,
+    CollatorCompare,
+    CollatorBound,
+    CollatorResolvedOptions,
 }
 
 /// The native id of `op`.
@@ -132,6 +139,7 @@ pub(crate) fn length(op: Op) -> u8 {
         Op::RelativeTimeFormatFormat
         | Op::RelativeTimeFormatToParts
         | Op::DisplayNamesCtor
+        | Op::CollatorBound
         | Op::NumberFormatRange
         | Op::NumberFormatRangeToParts
         | Op::PluralRulesSelectRange => 2,
@@ -159,8 +167,9 @@ pub(crate) const DURATION_FORMAT: u8 = 5;
 pub(crate) const DISPLAY_NAMES: u8 = 6;
 
 pub(crate) const SEGMENTER: u8 = 7;
+pub(crate) const COLLATOR: u8 = 8;
 
-pub(crate) const CLASS_COUNT: usize = 8;
+pub(crate) const CLASS_COUNT: usize = 9;
 
 /// The `class` of the objects that no constructor names. Their prototypes come after those of
 /// the classes in `Realm::intl_protos`.
@@ -280,6 +289,13 @@ pub(crate) const CLASSES: [ClassSpec; CLASS_COUNT] = [
             ("segment", Op::SegmenterSegment),
         ],
     },
+    ClassSpec {
+        name: "Collator",
+        constructor: Op::CollatorCtor,
+        statics: SERVICE,
+        getters: &[("compare", Op::CollatorCompare)],
+        methods: &[("resolvedOptions", Op::CollatorResolvedOptions)],
+    },
 ];
 
 /// The functions of the Intl object.
@@ -313,9 +329,10 @@ pub(crate) fn dispatch(
     if construct && !is_constructible_id(id) {
         return Err(vm.throw_error(ErrorKind::Type, "value is not a constructor"));
     }
-    // Only the constructors with legacy instances can be called as functions.
+    // The constructors that are older than classes can be called as functions.
+    let can_call = matches!(op, Op::NumberFormatCtor | Op::CollatorCtor);
     let class = CLASSES.iter().find(|class| class.constructor == op);
-    if let Some(class) = class.filter(|_| !construct && op != Op::NumberFormatCtor) {
+    if let Some(class) = class.filter(|_| !construct && !can_call) {
         let message = format!("Intl.{} must be called with new", class.name);
         return Err(vm.throw_error(ErrorKind::Type, &message));
     }
@@ -334,7 +351,8 @@ pub(crate) fn dispatch(
         _ if op < Op::DurationFormatCtor => relative::dispatch(vm, op, this, args),
         _ if op < Op::DisplayNamesCtor => durations::dispatch(vm, op, this, args),
         _ if op < Op::SegmenterCtor => display_names::dispatch(vm, op, this, args),
-        _ => segmenter::dispatch(vm, op, this, args),
+        _ if op < Op::CollatorCtor => segmenter::dispatch(vm, op, this, args),
+        _ => collator::dispatch(vm, op, this, args),
     }
 }
 
@@ -553,7 +571,7 @@ fn supported_values_of(vm: &mut Vm, key: Value) -> VmResult<Value> {
     let key = vm.coerce_js_string(key)?.to_rust_string();
     match key.as_str() {
         "calendar" => string_array(vm, &crate::temporal::calendar::Calendar::ids()),
-        "collation" => string_array(vm, &["emoji", "eor"]),
+        "collation" => string_array(vm, &collation::all_kinds()),
         "currency" => {
             let codes: Vec<&str> = locale_data::CURRENCIES.split(' ').collect();
             string_array(vm, &codes)

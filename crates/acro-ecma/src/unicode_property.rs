@@ -16,6 +16,14 @@ pub(crate) fn contains(ranges: &[u32], value: u32) -> bool {
     low < pairs && ranges[2 * low] <= value
 }
 
+/// The code points with the general category Decimal_Number.
+pub(crate) fn decimal_digits() -> &'static [u32] {
+    crate::unicode_property_data::GENERAL_CATEGORY
+        .iter()
+        .find(|property| property.names.contains(&"Nd"))
+        .map_or(&[], |property| property.ranges)
+}
+
 /// The code points of the binary property called `name`, by any of its names.
 pub(crate) fn binary(name: &str) -> &'static [u32] {
     crate::unicode_property_data::BINARY_PROPERTY

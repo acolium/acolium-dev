@@ -1,10 +1,13 @@
 //! Intl.Locale (ECMA-402 section 14). A locale object holds its canonical tag as a string, and
 //! its getters read the parts from it.
 
+use super::cldr::Locale;
+use super::collation::kinds;
 use super::locale_data::{
     CALENDARS_OF_REGION, HOUR_CYCLES_OF_REGION, LTR_SCRIPTS, RTL_SCRIPTS, WEEK_OF_REGION,
 };
 use super::locale_tag::{self, LocaleTag, is_language, is_region, is_script, is_value, is_variant};
+use super::numbers::{default_numbering, numbering_name};
 use super::{LOCALE, Op, arg, coerce_options, data_object, incompatible, string_array};
 use crate::temporal::{self, get, string_value};
 use crate::typed_array_builtins::prototype_from_new_target;
@@ -263,9 +266,17 @@ pub(super) fn dispatch(vm: &mut Vm, op: Op, this: Value, args: &[Value]) -> VmRe
         Op::LocaleNumberingSystem => keyword(vm, "nu"),
         Op::LocaleNumeric => Ok(Value::bool(tag.keyword("kn") == Some(""))),
         Op::LocaleGetCalendars => preferences(vm, "ca", &calendars(&tag)),
-        Op::LocaleGetCollations => preferences(vm, "co", &["emoji", "eor"]),
+        Op::LocaleGetCollations => {
+            // Those of the root order are for every locale.
+            let kinds = Locale::matching(&tag).map_or_else(|| vec!["emoji", "eor"], kinds);
+            preferences(vm, "co", &kinds)
+        }
         Op::LocaleGetHourCycles => preferences(vm, "hc", &hour_cycles(&tag)),
-        Op::LocaleGetNumberingSystems => preferences(vm, "nu", &["latn"]),
+        Op::LocaleGetNumberingSystems => {
+            let name = Locale::matching(&tag)
+                .map_or("latn", |locale| numbering_name(default_numbering(locale)));
+            preferences(vm, "nu", &[name])
+        }
         Op::LocaleGetTimeZones => {
             if tag.id.region.is_empty() {
                 return Ok(Value::UNDEFINED);
