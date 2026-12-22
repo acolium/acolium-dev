@@ -1,0 +1,387 @@
+=hi
+compact.currency.deva.03	¤0 हज़ार
+compact.currency.deva.04	¤00 हज़ार
+compact.currency.deva.05	¤0 लाख
+compact.currency.deva.06	¤00 लाख
+compact.currency.deva.07	¤0 क॰
+compact.currency.deva.08	¤00 क॰
+compact.currency.deva.09	¤0 अ॰
+compact.currency.deva.10	¤00 अ॰
+compact.currency.deva.11	¤0 ख॰
+compact.currency.deva.12	¤00 ख॰
+compact.currency.deva.13	¤0 नील
+compact.currency.deva.14	¤00 नील
+compact.currency.latn.03	¤0 हज़ार
+compact.currency.latn.04	¤00 हज़ार
+compact.currency.latn.05	¤0 लाख
+compact.currency.latn.06	¤00 लाख
+compact.currency.latn.07	¤0 क॰
+compact.currency.latn.08	¤00 क॰
+compact.currency.latn.09	¤0 अ॰
+compact.currency.latn.10	¤00 अ॰
+compact.currency.latn.11	¤0 ख॰
+compact.currency.latn.12	¤00 ख॰
+compact.currency.latn.13	¤0 नील
+compact.currency.latn.14	¤00 नील
+compact.long.deva.03	0 हज़ार
+compact.long.deva.04	00 हज़ार
+compact.long.deva.05	0 लाख
+compact.long.deva.06	00 लाख
+compact.long.deva.07	0 करोड़
+compact.long.deva.08	00 करोड़
+compact.long.deva.09	0 अरब
+compact.long.deva.10	00 अरब
+compact.long.deva.11	0 खरब
+compact.long.deva.12	00 खरब
+compact.long.deva.13	000 खरब
+compact.long.deva.14	0000 खरब
+compact.long.latn.03	0 हज़ार
+compact.long.latn.04	00 हज़ार
+compact.long.latn.05	0 लाख
+compact.long.latn.06	00 लाख
+compact.long.latn.07	0 करोड़
+compact.long.latn.08	00 करोड़
+compact.long.latn.09	0 अरब
+compact.long.latn.10	00 अरब
+compact.long.latn.11	0 खरब
+compact.long.latn.12	00 खरब
+compact.long.latn.13	000 खरब
+compact.long.latn.14	0000 खरब
+compact.short.deva.03	0 हज़ार
+compact.short.deva.04	00 हज़ार
+compact.short.deva.05	0 लाख
+compact.short.deva.06	00 लाख
+compact.short.deva.07	0 क॰
+compact.short.deva.08	00 क॰
+compact.short.deva.09	0 अ॰
+compact.short.deva.10	00 अ॰
+compact.short.deva.11	0 ख॰
+compact.short.deva.12	00 ख॰
+compact.short.deva.13	0 नील
+compact.short.deva.14	00 नील
+compact.short.latn.03	0 हज़ार
+compact.short.latn.04	00 हज़ार
+compact.short.latn.05	0 लाख
+compact.short.latn.06	00 लाख
+compact.short.latn.07	0 क॰
+compact.short.latn.08	00 क॰
+compact.short.latn.09	0 अ॰
+compact.short.latn.10	00 अ॰
+compact.short.latn.11	0 ख॰
+compact.short.latn.12	00 ख॰
+compact.short.latn.13	0 नील
+compact.short.latn.14	00 नील
+currency-name.deva	{0} {1}
+currency-name.latn	{0} {1}
+currency.AED	संयुक्त अरब अमीरात दिरहाम||
+currency.AFN	अफ़गान अफ़गानी||؋
+currency.ALL	अल्बानियाई लेक||
+currency.AMD	आर्मेनियाई द्राम||֏
+currency.AOA	अंगोला क्वांज़ा||Kz
+currency.ARS	अर्जेंटीनी पेसो||$
+currency.AUD	ऑस्ट्रेलियाई डॉलर|A$|$
+currency.AWG	अरूबाई फ़्लोरिन||
+currency.AZN	अज़रबैजानी मैनेट||₼
+currency.BAM	बोस्निया हर्ज़ेगोविना परिवर्तनीय मार्क||KM
+currency.BBD	बार्बेडियन डॉलर||$
+currency.BDT	बांग्लादेशी टका||৳
+currency.BHD	बहरीनी दिनार||
+currency.BIF	बुरूंडी फ़्रैंक||
+currency.BMD	बरमूडा डॉलर||$
+currency.BND	ब्रूनेई डॉलर||$
+currency.BOB	बोलिवियाई बोलिवियानो||Bs
+currency.BRL	ब्राज़ीली रियाल|R$|
+currency.BSD	बहामाई डॉलर||$
+currency.BTN	भूटानी नंगलट्रम||
+currency.BWP	बोत्सवानियाई पुला||P
+currency.BYN	बेलारूसी रूबल||р.
+currency.BZD	बेलीज़ डॉलर||$
+currency.CAD	कनाडाई डॉलर|CA$|$
+currency.CDF	कोंगोली फ़्रैंक||
+currency.CHF	स्विस फ़्रैंक||
+currency.CLP	चिली पेसो||$
+currency.CNY	चीनी युआन|CN¥|¥
+currency.COP	कोलंबियाई पेसो||$
+currency.CRC	कोस्टा रिका कोलोन||₡
+currency.CUP	क्यूबाई पेसो||$
+currency.CVE	केप वर्ड एस्कूडो||
+currency.CZK	चेक गणराज्य कोरुना||Kč
+currency.DJF	जिबूती फ़्रैंक||
+currency.DKK	डैनिश क्रोन||kr
+currency.DOP	डोमिनिकन पेसो||$
+currency.DZD	अल्जीरियाई दिनार||
+currency.EGP	मिस्र पाउंड||E£
+currency.ERN	इरीट्रियन नाक्फ़ा||
+currency.ETB	इथियोपियन बिर||
+currency.EUR	यूरो|€|
+currency.FJD	फ़िजी डॉलर||$
+currency.FKP	फ़ॉकलैंड द्वीपसमूह पाउंड||£
+currency.GBP	ब्रिटिश पाउंड स्टर्लिंग|£|
+currency.GEL	जॉर्जियन लारी||₾
+currency.GHS	घानियन सेडी||GH₵
+currency.GIP	जिब्राल्टर पाउंड||£
+currency.GMD	गैंबियन डलासी||
+currency.GNF	गिनीयन फ़्रैंक||FG
+currency.GTQ	ग्वाटेमाला क्वेटज़ल||Q
+currency.GYD	गयानीज़ डॉलर||$
+currency.HKD	हाँगकाँग डॉलर|HK$|$
+currency.HNL	होंडुरन लेम्पिरा||L
+currency.HTG	हैतियाई गर्ड||
+currency.HUF	हंगेरियन फ़ोरिंट||Ft
+currency.IDR	इंडोनेशियाई रुपिया||Rp|इंडोनेशियाई रुपिये|one=इंडोनेशियाई रुपिया
+currency.ILS	इज़राइली न्यू शेकेल|₪|
+currency.INR	भारतीय रुपया|₹||भारतीय रुपए|one=भारतीय रुपया
+currency.IQD	इराकी दिनार||
+currency.IRR	ईरानी रियाल||
+currency.ISK	आइसलैंडिक क्रोना||kr
+currency.JMD	जमैकन डॉलर||$
+currency.JOD	जॉर्डनियन दिनार||
+currency.JPY	जापानी येन|JP¥|¥
+currency.KES	केन्याई शिलिंग||
+currency.KGS	किर्गिस्तानी सोम||⃀
+currency.KHR	कंबोडियाई रियाल||៛
+currency.KMF	कोमोरियन फ़्रैंक||CF
+currency.KPW	उत्तर कोरियाई वॉन||₩
+currency.KRW	दक्षिण कोरियाई वॉन|₩|
+currency.KWD	कुवैती दिनार||
+currency.KYD	कैमेन द्वीपसमूह डॉलर||$
+currency.KZT	कज़ाखिस्तानी टेंज़||₸
+currency.LAK	लाओशियन किप||₭
+currency.LBP	लेबनानी पाउंड||L£
+currency.LKR	श्रीलंकाई रुपया||Rs|श्रीलंकाई रुपए|one=श्रीलंकाई रुपया
+currency.LRD	लाइबेरियाई डॉलर||$
+currency.LSL	लेसोथो लोटी||
+currency.LYD	लीबियाई दिनार||
+currency.MAD	मोरक्को दिरहम||
+currency.MDL	मोल्डोवन लियू||
+currency.MGA	मालागासी आरियरी||Ar
+currency.MKD	मैसीडोनियन दिनार||
+currency.MMK	म्यांमार क्याट||K
+currency.MNT	मंगोलियाई टगरिक||₮
+currency.MOP	मेकानीज़ पाटाका||
+currency.MRU	मॉरीटेनियन ओगुइया||
+currency.MUR	मॉरिशियन रुपया||Rs
+currency.MVR	मालदीवी रुफ़िया||
+currency.MWK	मालावियन क्वाचा||
+currency.MXN	मैक्सिकन पेसो|MX$|$
+currency.MYR	मलेशियाई रिंगित||RM
+currency.MZN	मोज़ाम्बिकन मेटिकल||
+currency.NAD	नामीबियाई डॉलर||$
+currency.NGN	नाइजीरियाई नाइरा||₦
+currency.NIO	निकारागुअन कोरडोबा||C$
+currency.NOK	नॉर्वेजियन क्रोन||kr
+currency.NPR	नेपाली रुपया||Rs|नेपाली रुपए|one=नेपाली रुपया
+currency.NZD	न्यूज़ीलैंड डॉलर|NZ$|$
+currency.OMR	ओमानी रियाल||
+currency.PAB	पनामेनियन बैल्बोआ||
+currency.PEN	पेरूवियन सोल||
+currency.PGK	पापुआ न्यू गिनीयन किना||
+currency.PHP	फ़िलिपीनी पेसो||₱
+currency.PKR	पाकिस्तानी रुपया||Rs|पाकिस्तानी रुपए|one=पाकिस्तानी रुपया
+currency.PLN	पोलिश ज़्लॉटी||zł
+currency.PYG	पैराग्वियन गुआरानी||₲
+currency.QAR	क़तरी रियाल||
+currency.RON	रोमानियाई ल्यू||लेई
+currency.RSD	सर्बियन दिनार||
+currency.RUB	रूसी रूबल||₽
+currency.RWF	रवांडाई फ़्रैंक||RF
+currency.SAR	सउदी रियाल||
+currency.SBD	सोलोमन द्वीपसमूह डॉलर||$
+currency.SCR	सेशेल्सियाई रुपया||
+currency.SDG	सूडानी पाउंड||
+currency.SEK	स्वीडीश क्रोना||kr
+currency.SGD	सिंगापुर डॉलर||$
+currency.SHP	सेंट हेलेना पाउंड||£
+currency.SLE	सिएरा लियोनियन लियोन||
+currency.SOS	सोमाली शिलिंग||
+currency.SRD	सूरीनामी डॉलर||$
+currency.SSP	दक्षिण सूडानी पाउंड||£
+currency.STN	साओ टोम और प्रिंसिपे डोबरा||Db
+currency.SYP	सीरियाई पाउंड||£
+currency.SZL	स्वाज़ी लिलांजेनी||
+currency.THB	थाई बहत|฿|
+currency.TJS	ताजिकिस्तानी सोमोनी||
+currency.TMT	तुर्कमेनिस्तानी मैनत||
+currency.TND	ट्यूनीशियाई दिनार||
+currency.TOP	टोंगन पांगा||T$
+currency.TRY	तुर्की लीरा||₺
+currency.TTD	त्रिनिदाद और टोबैगो डॉलर||$
+currency.TWD	नया ताईवानी डॉलर|NT$|
+currency.TZS	तंज़ानियाई शिलिंग||
+currency.UAH	यूक्रेनियन रिव्निया||₴
+currency.UGX	युगांडाई शिलिंग||
+currency.USD	यूएस डॉलर|$|
+currency.UYU	उरुग्वियन पेसो||$
+currency.UZS	उज़्बेकिस्तानी सोम||
+currency.VES	वेनेज़ुएला बोलिवर||
+currency.VND	वियतनामी डोंग|₫|
+currency.VUV	वनुआतू वातू||
+currency.WST	समोआई ताला||
+currency.XAF	केंद्रीय अफ़्रीकी CFA फ़्रैंक|FCFA|
+currency.XCD	पूर्वी कैरिबियाई डॉलर|EC$|$
+currency.XCG	कैरीबियन गिल्डर|Cg.|
+currency.XOF	पश्चिमी अफ़्रीकी CFA फ़्रैंक|F CFA|
+currency.XPF	[CFP] फ़्रैंक|CFPF|
+currency.YER	यमनी रियाल||
+currency.ZAR	दक्षिण अफ़्रीकी रैंड||R
+currency.ZMW	ज़ाम्बियन क्वाचा||ZK
+currency.ZWG	ज़िंबाब्वियन गोल्ड||
+grouping	1
+nu	latn|deva
+patterns.deva	#,##,##0.###|#,##,##0%|¤#,##,##0.00|¤ #,##,##0.00|¤#,##,##0.00|¤ #,##,##0.00|{0}–{1}
+patterns.latn	#,##,##0.###|#,##,##0%|¤#,##,##0.00|¤ #,##,##0.00|¤#,##,##0.00|¤ #,##,##0.00|{0}–{1}
+symbols.deva	.|,|%|+|-|~|E|∞|NaN|:||
+symbols.latn	.|,|%|+|-|~|E|∞|NaN|:||
+unit.long.acre	एकड़||{0} एकड़
+unit.long.bit	बिट||{0} बिट
+unit.long.byte	बाइट||{0} बाइट
+unit.long.celsius	डिग्री सेल्सियस||{0} डिग्री सेल्सियस
+unit.long.centimeter	सेंटीमीटर|{0}/सेंटीमीटर|{0} सेंटीमीटर
+unit.long.day	दिन|{0} प्रति दिन|{0} दिन
+unit.long.degree	अंश||{0} अंश
+unit.long.fahrenheit	डिग्री फ़ेरनहाइट||{0} डिग्री फ़ेरनहाइट
+unit.long.fluid-ounce	फ़्लूइड आउंस||{0} फ़्लूइड आउंस
+unit.long.foot	फ़ीट|{0}/फ़ुट|{0} फ़ीट|one={0} फ़ुट
+unit.long.gallon	गैलन|{0}/गैलन|{0} गैलन
+unit.long.gigabit	गीगाबिट||{0} गीगाबिट
+unit.long.gigabyte	गीगाबाइट||{0} गीगाबाइट
+unit.long.gram	ग्राम|{0}/ग्राम|{0} ग्राम
+unit.long.hectare	हेक्टेयर||{0} हेक्टेयर
+unit.long.hour	घंटे|{0} प्रति घंटा|{0} घंटे|one={0} घंटा
+unit.long.inch	इंच|{0}/इंच|{0} इंच
+unit.long.kilobit	किलोबिट||{0} किलोबिट
+unit.long.kilobyte	किलोबाइट||{0} किलोबाइट
+unit.long.kilogram	किलोग्राम|{0} प्रति किलोग्राम|{0} किलोग्राम
+unit.long.kilometer	किलोमीटर|{0}/किलोमीटर|{0} किलोमीटर
+unit.long.kilometer-per-hour	किलोमीटर प्रति घंटा||{0} किलोमीटर प्रति घंटा
+unit.long.liter	लीटर|{0}/लीटर|{0} लीटर
+unit.long.liter-per-kilometer	लीटर प्रति किलोमीटर||{0} लीटर प्रति किलोमीटर
+unit.long.megabit	मेगाबिट||{0} मेगाबिट
+unit.long.megabyte	मेगाबाइट||{0} मेगाबाइट
+unit.long.meter	मीटर|{0}/मीटर|{0} मीटर
+unit.long.meter-per-second	मीटर प्रति सेकंड||{0} मीटर प्रति सेकंड
+unit.long.microsecond	माइक्रोसेकंड||{0} माइक्रोसेकंड
+unit.long.mile	मील||{0} मील
+unit.long.mile-per-gallon	मील प्रति गैलन||{0} मील प्रति गैलन
+unit.long.mile-per-hour	मील प्रति घंटा||{0} मील प्रति घंटा
+unit.long.mile-scandinavian	मील-स्कैण्डिनेवियन||{0} मील-स्कैण्डिनेवियन
+unit.long.milliliter	मिलीलीटर||{0} मिलीलीटर
+unit.long.millimeter	मिलीमीटर||{0} मिलीमीटर
+unit.long.millisecond	मिलीसेकंड||{0} मिलीसेकंड
+unit.long.minute	मिनट|{0} प्रति मिनट|{0} मिनट
+unit.long.month	महीना|{0} प्रति महीना|{0} महीने|one={0} महीना
+unit.long.nanosecond	नैनो सेकंड||{0} नैनो सेकंड
+unit.long.ounce	औंस|{0}/औंस|{0} औंस
+unit.long.per	{0} प्रति {1}
+unit.long.percent	प्रतिशत||{0} प्रतिशत
+unit.long.petabyte	पेटाबाइट||{0} पेटाबाइट
+unit.long.pound	पौंड|{0}/पौंड|{0} पौंड
+unit.long.second	सेकंड|{0} प्रति सेकंड|{0} सेकंड
+unit.long.stone	14 पौंड का बट्टा||{0} 14 पौंड का बट्टा
+unit.long.terabit	टेराबिट||{0} टेराबिट
+unit.long.terabyte	टेराबाइट||{0} टेराबाइट
+unit.long.week	सप्ताह|{0} प्रति सप्ताह|{0} सप्ताह
+unit.long.yard	यार्ड||{0} गज़|one={0} यार्ड
+unit.long.year	वर्ष|{0} प्रति वर्ष|{0} वर्ष
+unit.narrow.acre	एकड़||{0} एकड़
+unit.narrow.bit	बिट||{0} बिट
+unit.narrow.byte	बाइट||{0} बाइट
+unit.narrow.celsius	°से॰||{0}°से॰
+unit.narrow.centimeter	सें॰मी॰|{0}/सेंमी|{0} सें॰मी॰
+unit.narrow.day	दिन|{0}/दि|{0} दि
+unit.narrow.degree	अंश||{0}°
+unit.narrow.fahrenheit	डिग्री फ़ेरनहाइट||{0}°F
+unit.narrow.fluid-ounce	fl oz||{0} fl oz
+unit.narrow.foot	फ़ीट|{0}/फ़ीट|{0}′
+unit.narrow.gallon	गै|{0}/गै|{0} गै
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	ग्राम|{0}/ग्रा|{0} ग्रा
+unit.narrow.hectare	हे॰||{0} हे॰
+unit.narrow.hour	घंटा|{0}/घं|{0} घं
+unit.narrow.inch	इंच|{0}/इंच|{0}″
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	कि॰ग्रा॰|{0}/किग्रा|{0} किग्रा
+unit.narrow.kilometer	किमी|{0}/किमी|{0} किमी
+unit.narrow.kilometer-per-hour	कि॰मी॰/घं॰||{0} किमी/घं
+unit.narrow.liter	लीटर|{0}/ली|{0} ली
+unit.narrow.liter-per-kilometer	लीटर/किमी||{0} ली/किमी
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	मीटर|{0}/मी|{0} मी
+unit.narrow.meter-per-second	मीटर/से॰||{0} मी॰/से॰
+unit.narrow.microsecond	μs||{0} μs
+unit.narrow.mile	मील||{0} मील
+unit.narrow.mile-per-gallon	मील/गैलन||{0} mpg
+unit.narrow.mile-per-hour	मील/घंटा||{0} मीप्रघं
+unit.narrow.mile-scandinavian	smi||{0} smi
+unit.narrow.milliliter	मिली||{0} मिली
+unit.narrow.millimeter	मि॰मी॰||{0} मिमी
+unit.narrow.millisecond	मि॰से॰||{0} मि॰से॰
+unit.narrow.minute	मिनट|{0}/मि|{0} मि
+unit.narrow.month	माह|{0}/माह|{0} माह
+unit.narrow.nanosecond	ns||{0} नैनो से
+unit.narrow.ounce	औंस|{0}/औंस|{0} औं॰
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PB||{0} PB
+unit.narrow.pound	पौंड|{0}/पौंड|{0}#
+unit.narrow.second	सेकंड|{0}/से|{0} से
+unit.narrow.stone	14 पौ. का बट्टा||{0}st|one={0} ला
+unit.narrow.terabit	Tb||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	सप्ताह|{0}/स|{0} सप्ताह
+unit.narrow.yard	गज़||{0} यार्ड
+unit.narrow.year	वर्ष|{0}/व|{0} व
+unit.short.acre	एकड़||{0} एकड़
+unit.short.bit	बिट||{0} बिट
+unit.short.byte	बाइट||{0} बाइट
+unit.short.celsius	डिग्री सेल्सियस||{0}°से॰
+unit.short.centimeter	सें॰मी॰|{0}/सें॰मी॰|{0} सें॰मी॰
+unit.short.day	दिन|{0}/दिन|{0} दिन
+unit.short.degree	अंश||{0} अंश
+unit.short.fahrenheit	डिग्री फ़ेरनहाइट||{0}°फ़ेरन
+unit.short.fluid-ounce	फ़्लूइड आउंस||{0} फ़्लूइड आउंस
+unit.short.foot	फ़ीट|{0}/फ़ीट|{0} फ़ीट
+unit.short.gallon	गैलन|{0}/गैलन|{0} गैलन
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	ग्राम|{0}/ग्रा॰|{0} ग्रा॰
+unit.short.hectare	हेक्टेयर||{0} हे॰
+unit.short.hour	घंटे|{0}/घं॰|{0} घं॰
+unit.short.inch	इंच|{0}/इंच|{0} इंच
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	कि॰ग्रा॰|{0}/कि॰ग्रा॰|{0} कि॰ग्रा॰
+unit.short.kilometer	कि॰मी॰|{0}/कि॰मी॰|{0} कि॰मी॰
+unit.short.kilometer-per-hour	कि॰मी॰/घं॰||{0} कि॰मी॰/घं॰
+unit.short.liter	लीटर|{0}/ली॰|{0} ली॰
+unit.short.liter-per-kilometer	लीटर/किमी||{0} ली/किमी
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	मीटर|{0}/मी|{0} मी
+unit.short.meter-per-second	मीटर/से॰||{0} मी॰/से॰
+unit.short.microsecond	माइक्रोसेकंड||{0} μs
+unit.short.mile	मील||{0} मील
+unit.short.mile-per-gallon	मील/गैलन||{0} mpg
+unit.short.mile-per-hour	मील/घंटा||{0} मी॰प्र॰घं॰
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	मि॰ ली॰||{0} मि॰ ली॰
+unit.short.millimeter	मि॰मी॰||{0} मि॰मी॰
+unit.short.millisecond	मिलीसेकंड||{0} मि॰से॰
+unit.short.minute	मिनट|{0}/मिनट|{0} मि॰
+unit.short.month	माह|{0}/माह|{0} माह
+unit.short.nanosecond	नैनो से॰||{0} नैनो से॰
+unit.short.ounce	औंस|{0}/औंस|{0} औंस
+unit.short.per	{0}/{1}
+unit.short.percent	प्रतिशत||{0}%
+unit.short.petabyte	पेटाबाइट||{0} PB
+unit.short.pound	पौंड|{0}/पौंड|{0} पौंड
+unit.short.second	सेकंड|{0}/से॰|{0} से॰
+unit.short.stone	14 पौ. का बट्टा||{0} st
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	सप्ताह|{0}/सप्ताह|{0} सप्ताह
+unit.short.yard	गज़||{0} यार्ड
+unit.short.year	वर्ष|{0}/वर्ष|{0} वर्ष

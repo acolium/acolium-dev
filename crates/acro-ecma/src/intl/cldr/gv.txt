@@ -1,0 +1,295 @@
+=gv
+compact.currency.latn.03	¤ 0K
+compact.currency.latn.04	¤ 00K
+compact.currency.latn.05	¤ 000K
+compact.currency.latn.06	¤ 0M
+compact.currency.latn.07	¤ 00M
+compact.currency.latn.08	¤ 000M
+compact.currency.latn.09	¤ 0G
+compact.currency.latn.10	¤ 00G
+compact.currency.latn.11	¤ 000G
+compact.currency.latn.12	¤ 0T
+compact.currency.latn.13	¤ 00T
+compact.currency.latn.14	¤ 000T
+compact.long.latn.03	0K
+compact.long.latn.04	00K
+compact.long.latn.05	000K
+compact.long.latn.06	0M
+compact.long.latn.07	00M
+compact.long.latn.08	000M
+compact.long.latn.09	0G
+compact.long.latn.10	00G
+compact.long.latn.11	000G
+compact.long.latn.12	0T
+compact.long.latn.13	00T
+compact.long.latn.14	000T
+compact.short.latn.03	0K
+compact.short.latn.04	00K
+compact.short.latn.05	000K
+compact.short.latn.06	0M
+compact.short.latn.07	00M
+compact.short.latn.08	000M
+compact.short.latn.09	0G
+compact.short.latn.10	00G
+compact.short.latn.11	000G
+compact.short.latn.12	0T
+compact.short.latn.13	00T
+compact.short.latn.14	000T
+currency-name.latn	{0} {1}
+currency.AFN	AFN||؋
+currency.AMD	AMD||֏
+currency.AOA	AOA||Kz
+currency.ARS	ARS||$
+currency.AUD	AUD|A$|$
+currency.AZN	AZN||₼
+currency.BAM	BAM||KM
+currency.BBD	BBD||$
+currency.BDT	BDT||৳
+currency.BMD	BMD||$
+currency.BND	BND||$
+currency.BOB	BOB||Bs
+currency.BRL	BRL|R$|
+currency.BSD	BSD||$
+currency.BWP	BWP||P
+currency.BZD	BZD||$
+currency.CAD	CAD|CA$|$
+currency.CLP	CLP||$
+currency.CNY	CNY|CN¥|¥
+currency.COP	COP||$
+currency.CRC	CRC||₡
+currency.CUP	CUP||$
+currency.CZK	CZK||Kč
+currency.DKK	DKK||kr
+currency.DOP	DOP||$
+currency.EGP	EGP||E£
+currency.EUR	EUR|€|
+currency.FJD	FJD||$
+currency.FKP	FKP||£
+currency.GBP	GBP|£|
+currency.GEL	GEL||₾
+currency.GHS	GHS||GH₵
+currency.GIP	GIP||£
+currency.GNF	GNF||FG
+currency.GTQ	GTQ||Q
+currency.GYD	GYD||$
+currency.HKD	HKD|HK$|$
+currency.HNL	HNL||L
+currency.HUF	HUF||Ft
+currency.IDR	IDR||Rp
+currency.ILS	ILS|₪|
+currency.INR	INR|₹|
+currency.ISK	ISK||kr
+currency.JMD	JMD||$
+currency.JPY	JPY|JP¥|¥
+currency.KGS	KGS||⃀
+currency.KHR	KHR||៛
+currency.KMF	KMF||CF
+currency.KPW	KPW||₩
+currency.KRW	KRW|₩|
+currency.KYD	KYD||$
+currency.KZT	KZT||₸
+currency.LAK	LAK||₭
+currency.LBP	LBP||L£
+currency.LKR	LKR||Rs
+currency.LRD	LRD||$
+currency.MGA	MGA||Ar
+currency.MMK	MMK||K
+currency.MNT	MNT||₮
+currency.MUR	MUR||Rs
+currency.MXN	MXN|MX$|$
+currency.MYR	MYR||RM
+currency.NAD	NAD||$
+currency.NGN	NGN||₦
+currency.NIO	NIO||C$
+currency.NOK	NOK||kr
+currency.NPR	NPR||Rs
+currency.NZD	NZD|NZ$|$
+currency.PHP	PHP|₱|
+currency.PKR	PKR||Rs
+currency.PLN	PLN||zł
+currency.PYG	PYG||₲
+currency.RON	RON||lei
+currency.RUB	RUB||₽
+currency.RWF	RWF||RF
+currency.SAR	SAR||
+currency.SBD	SBD||$
+currency.SEK	SEK||kr
+currency.SGD	SGD||$
+currency.SHP	SHP||£
+currency.SRD	SRD||$
+currency.SSP	SSP||£
+currency.STN	STN||Db
+currency.SYP	SYP||£
+currency.THB	THB||฿
+currency.TOP	TOP||T$
+currency.TRY	TRY||₺
+currency.TTD	TTD||$
+currency.TWD	TWD|NT$|$
+currency.UAH	UAH||₴
+currency.USD	USD|US$|$
+currency.UYU	UYU||$
+currency.VND	VND|₫|
+currency.XAF	XAF|FCFA|
+currency.XCD	XCD|EC$|$
+currency.XCG	XCG|Cg.|
+currency.XOF	XOF|F CFA|
+currency.XPF	XPF|CFPF|
+currency.ZAR	ZAR||R
+currency.ZMW	ZMW||ZK
+grouping	1
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00|¤ #,##0.00|{0}–{1}
+symbols.latn	.|,|%|+|-|~|E|∞|NaN|:||
+unit.long.acre	acre||{0} ac
+unit.long.bit	bit||{0} bit
+unit.long.byte	byte||{0} byte
+unit.long.celsius	°C||{0}°C
+unit.long.centimeter	cm|{0}/cm|{0} cm
+unit.long.day	day|{0}/d|{0} d
+unit.long.degree	deg||{0}°
+unit.long.fahrenheit	°F||{0}°F
+unit.long.fluid-ounce	US fl oz||{0} fl oz US
+unit.long.foot	ft|{0}/ft|{0} ft
+unit.long.gallon	US gal|{0}/gal US|{0} gal US
+unit.long.gigabit	Gb||{0} Gb
+unit.long.gigabyte	GB||{0} GB
+unit.long.gram	gram|{0}/g|{0} g
+unit.long.hectare	hectare||{0} ha
+unit.long.hour	hr|{0}/h|{0} h
+unit.long.inch	in|{0}/in|{0} in
+unit.long.kilobit	kb||{0} kb
+unit.long.kilobyte	kB||{0} kB
+unit.long.kilogram	kg|{0}/kg|{0} kg
+unit.long.kilometer	km|{0}/km|{0} km
+unit.long.kilometer-per-hour	km/h||{0} km/h
+unit.long.liter	liter|{0}/l|{0} l
+unit.long.liter-per-kilometer	L/km||{0} L/km
+unit.long.megabit	Mb||{0} Mb
+unit.long.megabyte	MB||{0} MB
+unit.long.meter	meter|{0}/m|{0} m
+unit.long.meter-per-second	m/s||{0} m/s
+unit.long.microsecond	μs||{0} μs
+unit.long.mile	mi||{0} mi
+unit.long.mile-per-gallon	mpg US||{0} mpg US
+unit.long.mile-per-hour	mi/h||{0} mi/h
+unit.long.mile-scandinavian	smi||{0} smi
+unit.long.milliliter	mL||{0} mL
+unit.long.millimeter	mm||{0} mm
+unit.long.millisecond	ms||{0} ms
+unit.long.minute	min|{0}/min|{0} min
+unit.long.month	mon|{0}/m|{0} m
+unit.long.nanosecond	ns||{0} ns
+unit.long.ounce	oz|{0}/oz|{0} oz
+unit.long.per	{0}/{1}
+unit.long.percent	%||{0}%
+unit.long.petabyte	PB||{0} PB
+unit.long.pound	lb|{0}/lb|{0} lb
+unit.long.second	sec|{0}/s|{0} s
+unit.long.stone	st||{0} st
+unit.long.terabit	Tb||{0} Tb
+unit.long.terabyte	TB||{0} TB
+unit.long.week	wk|{0}/w|{0} w
+unit.long.yard	yd||{0} yd
+unit.long.year	yr|{0}/y|{0} y
+unit.narrow.acre	acre||{0} ac
+unit.narrow.bit	bit||{0} bit
+unit.narrow.byte	byte||{0} byte
+unit.narrow.celsius	°C||{0}°C
+unit.narrow.centimeter	cm|{0}/cm|{0} cm
+unit.narrow.day	day|{0}/d|{0} d
+unit.narrow.degree	deg||{0}°
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	US fl oz||{0} fl oz US
+unit.narrow.foot	ft|{0}/ft|{0} ft
+unit.narrow.gallon	US gal|{0}/gal US|{0} gal US
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	gram|{0}/g|{0} g
+unit.narrow.hectare	hectare||{0} ha
+unit.narrow.hour	hr|{0}/h|{0} h
+unit.narrow.inch	in|{0}/in|{0} in
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	kg|{0}/kg|{0} kg
+unit.narrow.kilometer	km|{0}/km|{0} km
+unit.narrow.kilometer-per-hour	km/h||{0} km/h
+unit.narrow.liter	liter|{0}/l|{0} l
+unit.narrow.liter-per-kilometer	L/km||{0} L/km
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	meter|{0}/m|{0} m
+unit.narrow.meter-per-second	m/s||{0} m/s
+unit.narrow.microsecond	μs||{0} μs
+unit.narrow.mile	mi||{0} mi
+unit.narrow.mile-per-gallon	mpg US||{0} mpg US
+unit.narrow.mile-per-hour	mi/h||{0} mi/h
+unit.narrow.mile-scandinavian	smi||{0} smi
+unit.narrow.milliliter	mL||{0} mL
+unit.narrow.millimeter	mm||{0} mm
+unit.narrow.millisecond	ms||{0} ms
+unit.narrow.minute	min|{0}/min|{0} min
+unit.narrow.month	mon|{0}/m|{0} m
+unit.narrow.nanosecond	ns||{0} ns
+unit.narrow.ounce	oz|{0}/oz|{0} oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PB||{0} PB
+unit.narrow.pound	lb|{0}/lb|{0} lb
+unit.narrow.second	sec|{0}/s|{0} s
+unit.narrow.stone	st||{0} st
+unit.narrow.terabit	Tb||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	wk|{0}/w|{0} w
+unit.narrow.yard	yd||{0} yd
+unit.narrow.year	yr|{0}/y|{0} y
+unit.short.acre	acre||{0} ac
+unit.short.bit	bit||{0} bit
+unit.short.byte	byte||{0} byte
+unit.short.celsius	°C||{0}°C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	day|{0}/d|{0} d
+unit.short.degree	deg||{0}°
+unit.short.fahrenheit	°F||{0}°F
+unit.short.fluid-ounce	US fl oz||{0} fl oz US
+unit.short.foot	ft|{0}/ft|{0} ft
+unit.short.gallon	US gal|{0}/gal US|{0} gal US
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	gram|{0}/g|{0} g
+unit.short.hectare	hectare||{0} ha
+unit.short.hour	hr|{0}/h|{0} h
+unit.short.inch	in|{0}/in|{0} in
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	kg|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/h||{0} km/h
+unit.short.liter	liter|{0}/l|{0} l
+unit.short.liter-per-kilometer	L/km||{0} L/km
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	meter|{0}/m|{0} m
+unit.short.meter-per-second	m/s||{0} m/s
+unit.short.microsecond	μs||{0} μs
+unit.short.mile	mi||{0} mi
+unit.short.mile-per-gallon	mpg US||{0} mpg US
+unit.short.mile-per-hour	mi/h||{0} mi/h
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	mL||{0} mL
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	ms||{0} ms
+unit.short.minute	min|{0}/min|{0} min
+unit.short.month	mon|{0}/m|{0} m
+unit.short.nanosecond	ns||{0} ns
+unit.short.ounce	oz|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	%||{0}%
+unit.short.petabyte	PB||{0} PB
+unit.short.pound	lb|{0}/lb|{0} lb
+unit.short.second	sec|{0}/s|{0} s
+unit.short.stone	st||{0} st
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	wk|{0}/w|{0} w
+unit.short.yard	yd||{0} yd
+unit.short.year	yr|{0}/y|{0} y

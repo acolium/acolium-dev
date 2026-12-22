@@ -1,0 +1,357 @@
+=nl
+compact.currency.latn.03	¤ 0K
+compact.currency.latn.04	¤ 00K
+compact.currency.latn.05	¤ 000K
+compact.currency.latn.06	¤ 0 mln.
+compact.currency.latn.07	¤ 00 mln.
+compact.currency.latn.08	¤ 000 mln.
+compact.currency.latn.09	¤ 0 mld.
+compact.currency.latn.10	¤ 00 mld.
+compact.currency.latn.11	¤ 000 mld.
+compact.currency.latn.12	¤ 0 bln.
+compact.currency.latn.13	¤ 00 bln.
+compact.currency.latn.14	¤ 000 bln.
+compact.long.latn.03	0 duizend
+compact.long.latn.04	00 duizend
+compact.long.latn.05	000 duizend
+compact.long.latn.06	0 miljoen
+compact.long.latn.07	00 miljoen
+compact.long.latn.08	000 miljoen
+compact.long.latn.09	0 miljard
+compact.long.latn.10	00 miljard
+compact.long.latn.11	000 miljard
+compact.long.latn.12	0 biljoen
+compact.long.latn.13	00 biljoen
+compact.long.latn.14	000 biljoen
+compact.short.latn.03	0K
+compact.short.latn.04	00K
+compact.short.latn.05	000K
+compact.short.latn.06	0 mln.
+compact.short.latn.07	00 mln.
+compact.short.latn.08	000 mln.
+compact.short.latn.09	0 mld.
+compact.short.latn.10	00 mld.
+compact.short.latn.11	000 mld.
+compact.short.latn.12	0 bln.
+compact.short.latn.13	00 bln.
+compact.short.latn.14	000 bln.
+currency-name.latn	{0} {1}
+currency.AED	Verenigde Arabische Emiraten-dirham|||VAE-dirham
+currency.AFN	Afghaanse afghani||؋
+currency.ALL	Albanese lek||
+currency.AMD	Armeense dram||֏
+currency.AOA	Angolese kwanza||Kz
+currency.ARS	Argentijnse peso||$
+currency.AUD	Australische dollar|AU$|$
+currency.AWG	Arubaanse gulden||
+currency.AZN	Azerbeidzjaanse manat||₼
+currency.BAM	Bosnische convertibele mark||KM
+currency.BBD	Barbadaanse dollar||$
+currency.BDT	Bengalese taka||৳
+currency.BHD	Bahreinse dinar||
+currency.BIF	Burundese frank||
+currency.BMD	Bermuda-dollar||$
+currency.BND	Bruneise dollar||$
+currency.BOB	Boliviaanse boliviano||Bs
+currency.BRL	Braziliaanse real|R$|
+currency.BSD	Bahamaanse dollar||$
+currency.BTN	Bhutaanse ngultrum||
+currency.BWP	Botswaanse pula||P
+currency.BYN	Belarussische roebel||р.
+currency.BZD	Belizaanse dollar||$
+currency.CAD	Canadese dollar|C$|$
+currency.CDF	Congolese frank||
+currency.CHF	Zwitserse frank||
+currency.CLP	Chileense peso||$
+currency.CNY	Chinese yuan|CN¥|¥
+currency.COP	Colombiaanse peso||$
+currency.CRC	Costa Ricaanse colon||₡
+currency.CUP	Cubaanse peso||$
+currency.CVE	Kaapverdische escudo||
+currency.CZK	Tsjechische kroon||Kč|Tsjechische kronen|one=Tsjechische kroon
+currency.DJF	Djiboutiaanse frank||
+currency.DKK	Deense kroon||kr|Deense kronen|one=Deense kroon
+currency.DOP	Dominicaanse peso||$
+currency.DZD	Algerijnse dinar||
+currency.EGP	Egyptisch pond||E£
+currency.ERN	Eritrese nakfa||
+currency.ETB	Ethiopische birr||
+currency.EUR	Euro|€||euro
+currency.FJD	Fiji-dollar|FJ$|$
+currency.FKP	Falklandeilands pond||£
+currency.GBP	Britse pond|£|
+currency.GEL	Georgische lari||₾
+currency.GHS	Ghanese cedi||GH₵
+currency.GIP	Gibraltarees pond||£
+currency.GMD	Gambiaanse dalasi||
+currency.GNF	Guinese frank||FG
+currency.GTQ	Guatemalteekse quetzal||Q
+currency.GYD	Guyaanse dollar||$
+currency.HKD	Hongkongse dollar|HK$|$
+currency.HNL	Hondurese lempira||L
+currency.HTG	Haïtiaanse gourde||
+currency.HUF	Hongaarse forint||Ft
+currency.IDR	Indonesische roepia||Rp
+currency.ILS	Israëlische nieuwe shekel|₪|
+currency.INR	Indiase roepie|₹|
+currency.IQD	Iraakse dinar||
+currency.IRR	Iraanse rial||
+currency.ISK	IJslandse kroon||kr|IJslandse kronen|one=IJslandse kroon
+currency.JMD	Jamaicaanse dollar||$
+currency.JOD	Jordaanse dinar||
+currency.JPY	Japanse yen|JP¥|¥
+currency.KES	Keniaanse shilling||
+currency.KGS	Kirgizische som||⃀
+currency.KHR	Cambodjaanse riel||៛
+currency.KMF	Comorese frank||CF
+currency.KPW	Noord-Koreaanse won||₩
+currency.KRW	Zuid-Koreaanse won|₩|
+currency.KWD	Koeweitse dinar||
+currency.KYD	Kaaimaneilandse dollar||$
+currency.KZT	Kazachse tenge||₸
+currency.LAK	Laotiaanse kip||₭
+currency.LBP	Libanees pond||L£
+currency.LKR	Sri Lankaanse roepie||Rs
+currency.LRD	Liberiaanse dollar||$
+currency.LSL	Lesothaanse loti||
+currency.LYD	Libische dinar||
+currency.MAD	Marokkaanse dirham||
+currency.MDL	Moldavische leu||
+currency.MGA	Malagassische ariary||Ar
+currency.MKD	Macedonische denar||
+currency.MMK	Myanmarese kyat||K
+currency.MNT	Mongoolse tugrik||₮
+currency.MOP	Macause pataca||
+currency.MRU	Mauritaanse ouguiya||
+currency.MUR	Mauritiaanse roepie||Rs
+currency.MVR	Maldivische rufiyaa||
+currency.MWK	Malawische kwacha||
+currency.MXN	Mexicaanse peso|MX$|$
+currency.MYR	Maleisische ringgit||RM
+currency.MZN	Mozambikaanse metical||
+currency.NAD	Namibische dollar||$
+currency.NGN	Nigeriaanse naira||₦
+currency.NIO	Nicaraguaanse córdoba||C$
+currency.NOK	Noorse kroon||kr|Noorse kronen|one=Noorse kroon
+currency.NPR	Nepalese roepie||Rs
+currency.NZD	Nieuw-Zeelandse dollar|NZ$|$
+currency.OMR	Omaanse rial||
+currency.PAB	Panamese balboa||
+currency.PEN	Peruaanse sol||
+currency.PGK	Papoea-Nieuw-Guinese kina||
+currency.PHP	Filipijnse peso||₱
+currency.PKR	Pakistaanse roepie||Rs
+currency.PLN	Poolse zloty||zł
+currency.PYG	Paraguayaanse guarani||₲
+currency.QAR	Qatarese rial||
+currency.RON	Roemeense leu||lei
+currency.RSD	Servische dinar||
+currency.RUB	Russische roebel||₽
+currency.RWF	Rwandese frank||RF
+currency.SAR	Saoedi-Arabische riyal||
+currency.SBD	Salomon-dollar|SI$|$
+currency.SCR	Seychelse roepie||
+currency.SDG	Soedanees pond||
+currency.SEK	Zweedse kroon||kr|Zweedse kronen|one=Zweedse kroon
+currency.SGD	Singaporese dollar||$
+currency.SHP	Sint-Heleens pond||£
+currency.SLE	Sierra Leoonse leone||
+currency.SOS	Somalische shilling||
+currency.SRD	Surinaamse dollar||$
+currency.SSP	Zuid-Soedanees pond||£
+currency.STN	Santomese dobra||Db
+currency.SYP	Syrisch pond||£
+currency.SZL	Swazische lilangeni||
+currency.THB	Thaise baht|฿|
+currency.TJS	Tadzjiekse somoni||
+currency.TMT	Turkmeense manat||
+currency.TND	Tunesische dinar||
+currency.TOP	Tongaanse paʻanga||T$
+currency.TRY	Turkse lira||₺
+currency.TTD	Trinidad en Tobago-dollar||$
+currency.TWD	Nieuwe Taiwanese dollar|NT$|
+currency.TZS	Tanzaniaanse shilling||
+currency.UAH	Oekraïense hryvnia||₴
+currency.UGX	Oegandese shilling||
+currency.USD	Amerikaanse dollar|US$|$
+currency.UYU	Uruguayaanse peso||$
+currency.UZS	Oezbeekse sum||
+currency.VES	Venezolaanse bolivar||
+currency.VND	Vietnamese dong|₫|
+currency.VUV	Vanuatuaanse vatu||
+currency.WST	Samoaanse tala||
+currency.XAF	CFA-frank|FCFA|
+currency.XCD	Oost-Caribische dollar|EC$|$
+currency.XCG	Caribische gulden|Cg.|Cg
+currency.XOF	CFA-franc BCEAO|F CFA|
+currency.XPF	CFP-frank||
+currency.YER	Jemenitische rial||
+currency.ZAR	Zuid-Afrikaanse rand||R
+currency.ZMW	Zambiaanse kwacha||ZK
+currency.ZWG	Zimbabwe Gold|ZiG|
+grouping	1
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0%|¤ #,##0.00;¤ -#,##0.00|¤ #,##0.00;¤ -#,##0.00|¤ #,##0.00;(¤ #,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}-{1}
+symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
+unit.long.acre	acre||{0} acres|one={0} acre
+unit.long.bit	bit||{0} bits|one={0} bit
+unit.long.byte	byte||{0} byte
+unit.long.celsius	graden Celsius||{0} graden Celsius|one={0} graad Celsius
+unit.long.centimeter	centimeter|{0} per centimeter|{0} centimeter
+unit.long.day	dagen|{0} per dag|{0} dagen|one={0} dag
+unit.long.degree	booggraden||{0} booggraden|one={0} booggraad
+unit.long.fahrenheit	graden Fahrenheit||{0} graden Fahrenheit|one={0} graad Fahrenheit
+unit.long.fluid-ounce	fluid ounce||{0} fluid ounce
+unit.long.foot	voet|{0} per voet|{0} voet
+unit.long.gallon	gallon|{0} per gallon|{0} gallon
+unit.long.gigabit	gigabit||{0} gigabits|one={0} gigabit
+unit.long.gigabyte	gigabyte||{0} gigabyte
+unit.long.gram	gram|{0} per gram|{0} gram
+unit.long.hectare	hectare||{0} hectare
+unit.long.hour	uur|{0} per uur|{0} uur
+unit.long.inch	inches|{0} per inch|{0} inches|one={0} inch
+unit.long.kilobit	kilobit||{0} kilobits|one={0} kilobit
+unit.long.kilobyte	kilobyte||{0} kilobyte
+unit.long.kilogram	kilogram|{0} per kilogram|{0} kilogram
+unit.long.kilometer	kilometer|{0} per kilometer|{0} kilometer
+unit.long.kilometer-per-hour	kilometer per uur||{0} kilometer per uur
+unit.long.liter	liter|{0} per liter|{0} liter
+unit.long.liter-per-kilometer	liter per kilometer||{0} liter per kilometer
+unit.long.megabit	megabit||{0} megabits|one={0} megabit
+unit.long.megabyte	megabyte||{0} megabyte
+unit.long.meter	meter|{0} per meter|{0} meter
+unit.long.meter-per-second	meter per seconde||{0} meter per seconde
+unit.long.microsecond	microseconden||{0} microseconden|one={0} microseconde
+unit.long.mile	mijl||{0} mijl
+unit.long.mile-per-gallon	mijl per gallon||{0} mijl per gallon
+unit.long.mile-per-hour	mijl per uur||{0} mijl per uur
+unit.long.mile-scandinavian	Scandinavische mijl||{0} Scandinavische mijl
+unit.long.milliliter	milliliter||{0} milliliter
+unit.long.millimeter	millimeter||{0} millimeter
+unit.long.millisecond	milliseconden||{0} milliseconden|one={0} milliseconde
+unit.long.minute	minuten|{0} per minuut|{0} minuten|one={0} minuut
+unit.long.month	maanden|{0} per maand|{0} maanden|one={0} maand
+unit.long.nanosecond	nanoseconden||{0} nanoseconden|one={0} nanoseconde
+unit.long.ounce	ounce|{0} per ounce|{0} ounce
+unit.long.per	{0} per {1}
+unit.long.percent	procent||{0} procent
+unit.long.petabyte	petabyte||{0} petabyte
+unit.long.pound	pound|{0} per pound|{0} pound
+unit.long.second	seconden|{0} per seconde|{0} seconden|one={0} seconde
+unit.long.stone	stone||{0} stone
+unit.long.terabit	terabit||{0} terabits|one={0} terabit
+unit.long.terabyte	terabyte||{0} terabyte
+unit.long.week	weken|{0} per week|{0} weken|one={0} week
+unit.long.yard	yards||{0} yards|one={0} yard
+unit.long.year	jaar|{0} per jaar|{0} jaar
+unit.narrow.acre	acre||{0} acres|one={0} acre
+unit.narrow.bit	bit||{0} bits|one={0} bit
+unit.narrow.byte	byte||{0} byte
+unit.narrow.celsius	°C||{0}°
+unit.narrow.centimeter	cm|{0}/cm|{0} cm
+unit.narrow.day	d|{0}/d|{0} d
+unit.narrow.degree	°||{0}°
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	fl oz||{0} fl oz
+unit.narrow.foot	ft|{0}/ft|{0} ft
+unit.narrow.gallon	gal|{0}/gal|{0} gal
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	g|{0}/g|{0} g
+unit.narrow.hectare	ha||{0} ha
+unit.narrow.hour	u|{0}/u|{0} u
+unit.narrow.inch	in|{0}/in|{0}″
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	kg|{0}/kg|{0} kg
+unit.narrow.kilometer	km|{0}/km|{0} km
+unit.narrow.kilometer-per-hour	km/u||{0} km/u
+unit.narrow.liter	l|{0}/l|{0} l
+unit.narrow.liter-per-kilometer	l/km||{0} l/km
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	m|{0}/m|{0} m
+unit.narrow.meter-per-second	m/s||{0} m/s
+unit.narrow.microsecond	μs||{0} μs
+unit.narrow.mile	mi||{0} mi
+unit.narrow.mile-per-gallon	mpg||{0} mpg
+unit.narrow.mile-per-hour	mi/h||{0} mi/h
+unit.narrow.mile-scandinavian	smi||{0} smi
+unit.narrow.milliliter	ml||{0} ml
+unit.narrow.millimeter	mm||{0} mm
+unit.narrow.millisecond	ms||{0} ms
+unit.narrow.minute	m|{0}/m|{0} m
+unit.narrow.month	m|{0}/m|{0} m
+unit.narrow.nanosecond	ns||{0} ns
+unit.narrow.ounce	oz|{0}/oz|{0} oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PB||{0} PB
+unit.narrow.pound	lb|{0}/lb|{0} lb
+unit.narrow.second	s|{0}/s|{0} s
+unit.narrow.stone	st||{0} st
+unit.narrow.terabit	Tb||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	w|{0}/w|{0} w
+unit.narrow.yard	yd||{0} yd
+unit.narrow.year	jr|{0}/jr|{0} jr
+unit.short.acre	acre||{0} acres|one={0} acre
+unit.short.bit	bit||{0} bits|one={0} bit
+unit.short.byte	byte||{0} byte
+unit.short.celsius	°C||{0}°C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	dagen|{0}/dag|{0} dagen|one={0} dag
+unit.short.degree	°||{0}°
+unit.short.fahrenheit	°F||{0}°F
+unit.short.fluid-ounce	fl oz||{0} fl oz
+unit.short.foot	ft|{0}/ft|{0} ft
+unit.short.gallon	gal|{0}/gal|{0} gal
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	g|{0}/g|{0} g
+unit.short.hectare	ha||{0} ha
+unit.short.hour	uur|{0}/uur|{0} uur
+unit.short.inch	inches|{0}/in|{0} in
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	kg|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/u||{0} km/u
+unit.short.liter	l|{0}/l|{0} l
+unit.short.liter-per-kilometer	l/km||{0} l/km
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	m|{0}/m|{0} m
+unit.short.meter-per-second	m/s||{0} m/s
+unit.short.microsecond	μs||{0} μs
+unit.short.mile	mi||{0} mi
+unit.short.mile-per-gallon	mpg||{0} mpg
+unit.short.mile-per-hour	mi/h||{0} mi/h
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	ml||{0} ml
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	ms||{0} ms
+unit.short.minute	min|{0}/min|{0} min
+unit.short.month	mnd|{0}/mnd|{0} mnd
+unit.short.nanosecond	ns||{0} ns
+unit.short.ounce	oz|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	procent||{0}%
+unit.short.petabyte	PB||{0} PB
+unit.short.pound	lb|{0}/lb|{0} lb
+unit.short.second	sec|{0}/sec|{0} sec
+unit.short.stone	st||{0} st
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	wk|{0}/wk|{0} wkn|one={0} wk
+unit.short.yard	yards||{0} yd
+unit.short.year	jr|{0}/jr|{0} jr
+=nl-AW
+currency.AWG	Arubaanse gulden|Afl.|
+=nl-BE
+=nl-BQ
+currency.USD	Amerikaanse dollar|$|
+=nl-CW
+=nl-SR
+currency.SRD	Surinaamse dollar|$|
+=nl-SX

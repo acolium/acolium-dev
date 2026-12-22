@@ -5,12 +5,21 @@
 //! The `Intl` global is not defined by default: a host opts in with `Runtime::define_intl`,
 //! which builds the namespace then, so other hosts pay nothing for it at start-up.
 
+mod cldr;
+mod decimal;
 mod locale;
 mod locale_data;
 mod locale_tag;
+mod number_format;
+mod numbers;
+mod plural;
+mod plural_rules;
+mod service;
+
+pub(crate) use service::fallback_holder;
 
 use crate::builtins::{array_like_length, array_of_values, present_element};
-use crate::heap::{ATTR_DEFAULT, Kind};
+use crate::heap::{ATTR_DEFAULT, Heap, Kind};
 use crate::temporal::string_value;
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Vm, VmResult};
@@ -57,6 +66,18 @@ ops! {
     LocaleRegion,
     LocaleScript,
     LocaleVariants,
+    SupportedLocalesOf,
+    NumberFormatCtor,
+    NumberFormatFormat,
+    NumberFormatBound,
+    NumberFormatToParts,
+    NumberFormatRange,
+    NumberFormatRangeToParts,
+    NumberFormatResolvedOptions,
+    PluralRulesCtor,
+    PluralRulesSelect,
+    PluralRulesSelectRange,
+    PluralRulesResolvedOptions,
 }
 
 /// The native id of `op`.
@@ -67,7 +88,14 @@ pub(crate) fn id(op: Op) -> u16 {
 /// The `length` of the function `op`.
 pub(crate) fn length(op: Op) -> u8 {
     match op {
-        Op::GetCanonicalLocales | Op::SupportedValuesOf | Op::LocaleCtor => 1,
+        Op::GetCanonicalLocales
+        | Op::SupportedValuesOf
+        | Op::LocaleCtor
+        | Op::SupportedLocalesOf
+        | Op::NumberFormatBound
+        | Op::NumberFormatToParts
+        | Op::PluralRulesSelect => 1,
+        Op::NumberFormatRange | Op::NumberFormatRangeToParts | Op::PluralRulesSelectRange => 2,
         _ => 0,
     }
 }
@@ -84,40 +112,70 @@ pub(crate) struct ClassSpec {
 /// The `class` of each Intl class in `Kind::Intl`, which indexes [`CLASSES`] and
 /// `Realm::intl_protos`.
 pub(crate) const LOCALE: u8 = 0;
+pub(crate) const NUMBER_FORMAT: u8 = 1;
+pub(crate) const PLURAL_RULES: u8 = 2;
 
-pub(crate) const CLASS_COUNT: usize = 1;
+pub(crate) const CLASS_COUNT: usize = 3;
 
-pub(crate) const CLASSES: [ClassSpec; CLASS_COUNT] = [ClassSpec {
-    name: "Locale",
-    constructor: Op::LocaleCtor,
-    statics: &[],
-    getters: &[
-        ("baseName", Op::LocaleBaseName),
-        ("calendar", Op::LocaleCalendar),
-        ("caseFirst", Op::LocaleCaseFirst),
-        ("collation", Op::LocaleCollation),
-        ("firstDayOfWeek", Op::LocaleFirstDayOfWeek),
-        ("hourCycle", Op::LocaleHourCycle),
-        ("language", Op::LocaleLanguage),
-        ("numberingSystem", Op::LocaleNumberingSystem),
-        ("numeric", Op::LocaleNumeric),
-        ("region", Op::LocaleRegion),
-        ("script", Op::LocaleScript),
-        ("variants", Op::LocaleVariants),
-    ],
-    methods: &[
-        ("maximize", Op::LocaleMaximize),
-        ("minimize", Op::LocaleMinimize),
-        ("toString", Op::LocaleToString),
-        ("getCalendars", Op::LocaleGetCalendars),
-        ("getCollations", Op::LocaleGetCollations),
-        ("getHourCycles", Op::LocaleGetHourCycles),
-        ("getNumberingSystems", Op::LocaleGetNumberingSystems),
-        ("getTimeZones", Op::LocaleGetTimeZones),
-        ("getTextInfo", Op::LocaleGetTextInfo),
-        ("getWeekInfo", Op::LocaleGetWeekInfo),
-    ],
-}];
+/// The static function of every service.
+const SERVICE: &[(&str, Op)] = &[("supportedLocalesOf", Op::SupportedLocalesOf)];
+
+pub(crate) const CLASSES: [ClassSpec; CLASS_COUNT] = [
+    ClassSpec {
+        name: "Locale",
+        constructor: Op::LocaleCtor,
+        statics: &[],
+        getters: &[
+            ("baseName", Op::LocaleBaseName),
+            ("calendar", Op::LocaleCalendar),
+            ("caseFirst", Op::LocaleCaseFirst),
+            ("collation", Op::LocaleCollation),
+            ("firstDayOfWeek", Op::LocaleFirstDayOfWeek),
+            ("hourCycle", Op::LocaleHourCycle),
+            ("language", Op::LocaleLanguage),
+            ("numberingSystem", Op::LocaleNumberingSystem),
+            ("numeric", Op::LocaleNumeric),
+            ("region", Op::LocaleRegion),
+            ("script", Op::LocaleScript),
+            ("variants", Op::LocaleVariants),
+        ],
+        methods: &[
+            ("maximize", Op::LocaleMaximize),
+            ("minimize", Op::LocaleMinimize),
+            ("toString", Op::LocaleToString),
+            ("getCalendars", Op::LocaleGetCalendars),
+            ("getCollations", Op::LocaleGetCollations),
+            ("getHourCycles", Op::LocaleGetHourCycles),
+            ("getNumberingSystems", Op::LocaleGetNumberingSystems),
+            ("getTimeZones", Op::LocaleGetTimeZones),
+            ("getTextInfo", Op::LocaleGetTextInfo),
+            ("getWeekInfo", Op::LocaleGetWeekInfo),
+        ],
+    },
+    ClassSpec {
+        name: "NumberFormat",
+        constructor: Op::NumberFormatCtor,
+        statics: SERVICE,
+        getters: &[("format", Op::NumberFormatFormat)],
+        methods: &[
+            ("resolvedOptions", Op::NumberFormatResolvedOptions),
+            ("formatToParts", Op::NumberFormatToParts),
+            ("formatRange", Op::NumberFormatRange),
+            ("formatRangeToParts", Op::NumberFormatRangeToParts),
+        ],
+    },
+    ClassSpec {
+        name: "PluralRules",
+        constructor: Op::PluralRulesCtor,
+        statics: SERVICE,
+        getters: &[],
+        methods: &[
+            ("resolvedOptions", Op::PluralRulesResolvedOptions),
+            ("select", Op::PluralRulesSelect),
+            ("selectRange", Op::PluralRulesSelectRange),
+        ],
+    },
+];
 
 /// The functions of the Intl object.
 pub(crate) const FUNCTIONS: &[(&str, Op)] = &[
@@ -157,7 +215,10 @@ pub(crate) fn dispatch(
             string_array(vm, &tags)
         }
         Op::SupportedValuesOf => supported_values_of(vm, arg(args, 0)),
-        _ => locale::dispatch(vm, op, this, args, construct),
+        Op::SupportedLocalesOf => service::supported_locales_of(vm, args),
+        _ if op < Op::SupportedLocalesOf => locale::dispatch(vm, op, this, args, construct),
+        _ if op < Op::PluralRulesCtor => number_format::dispatch(vm, op, this, args, construct),
+        _ => plural_rules::dispatch(vm, op, this, args, construct),
     }
 }
 
@@ -190,6 +251,38 @@ fn slot(vm: &Vm, value: Value, class: u8, index: u32) -> VmResult<Option<Value>>
         }
         _ => Ok(None),
     }
+}
+
+/// All internal slots of an Intl object of `class`, or `None` for any other value.
+fn slots(vm: &mut Vm, value: Value, class: u8) -> VmResult<Option<Vec<Value>>> {
+    let Some(object) = value.as_object() else {
+        return Ok(None);
+    };
+    match vm.heap.object(object)?.kind {
+        Kind::Intl { class: found, data } if found == class => {
+            let length = Heap::element_len(vm.heap.object(ObjRef(data))?);
+            let slots = (0..length).map(|index| vm.array_entry(ObjRef(data), index));
+            slots.collect::<VmResult<Vec<Value>>>().map(Some)
+        }
+        _ => Ok(None),
+    }
+}
+
+/// Changes the internal slot `index` of an Intl object.
+fn set_slot(vm: &mut Vm, value: Value, index: u32, slot: Value) -> VmResult<()> {
+    if let Some(object) = value.as_object() {
+        if let Kind::Intl { data, .. } = vm.heap.object(object)?.kind {
+            vm.heap.set_element(ObjRef(data), index, slot)?;
+        }
+    }
+    Ok(())
+}
+
+/// The string in slot `index`.
+fn text_at(vm: &mut Vm, slots: &[Value], index: u32) -> VmResult<String> {
+    let slot = slots.get(index as usize).copied();
+    let text = vm.coerce_js_string(slot.unwrap_or(Value::UNDEFINED))?;
+    Ok(text.to_rust_string())
 }
 
 /// The TypeError of an Intl method called on a receiver of the wrong class.

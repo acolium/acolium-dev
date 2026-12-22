@@ -1,0 +1,349 @@
+=da
+compact.currency.latn.03	0 t ¤
+compact.currency.latn.04	00 t ¤
+compact.currency.latn.05	000 t ¤
+compact.currency.latn.06	0 mio. ¤
+compact.currency.latn.07	00 mio. ¤
+compact.currency.latn.08	000 mio. ¤
+compact.currency.latn.09	0 mia. ¤
+compact.currency.latn.10	00 mia. ¤
+compact.currency.latn.11	000 mia. ¤
+compact.currency.latn.12	0 bio. ¤
+compact.currency.latn.13	00 bio. ¤
+compact.currency.latn.14	000 bio. ¤
+compact.long.latn.03	0 tusind
+compact.long.latn.04	00 tusind
+compact.long.latn.05	000 tusind
+compact.long.latn.06	0 millioner|one=0 million
+compact.long.latn.07	00 millioner
+compact.long.latn.08	000 millioner
+compact.long.latn.09	0 milliarder|one=0 milliard
+compact.long.latn.10	00 milliarder
+compact.long.latn.11	000 milliarder
+compact.long.latn.12	0 billioner|one=0 billion
+compact.long.latn.13	00 billioner
+compact.long.latn.14	000 billioner
+compact.short.latn.03	0 t
+compact.short.latn.04	00 t
+compact.short.latn.05	000 t
+compact.short.latn.06	0 mio.
+compact.short.latn.07	00 mio.
+compact.short.latn.08	000 mio.
+compact.short.latn.09	0 mia.
+compact.short.latn.10	00 mia.
+compact.short.latn.11	000 mia.
+compact.short.latn.12	0 bio.
+compact.short.latn.13	00 bio.
+compact.short.latn.14	000 bio.
+currency-name.latn	{0} {1}
+currency.AED	dirham fra de Forenede Arabiske Emirater|||FAE-dirham
+currency.AFN	afghansk afghani||؋|afghanske afghani|one=afghansk afghani
+currency.ALL	albansk lek|||albanske lek|one=albansk lek
+currency.AMD	armensk dram||֏|armenske dram|one=armensk dram
+currency.AOA	angolansk kwanza||Kz|angolanske kwanza|one=angolansk kwanza
+currency.ARS	argentinsk peso||$|argentinske pesos|one=argentinsk peso
+currency.AUD	australsk dollar|AU$|$|australske dollar|one=australsk dollar
+currency.AWG	arubansk florin|||arubanske floriner|one=arubansk florin
+currency.AZN	aserbajdsjansk manat||₼|aserbajdsjanske manat|one=aserbajdsjansk manat
+currency.BAM	bosnien-hercegovinsk konvertibel mark||KM|bosnien-hercegovinske konvertible mark|one=bosnien-hercegovinsk konvertibel mark
+currency.BBD	barbadisk dollar||$|barbadiske dollar|one=barbadisk dollar
+currency.BDT	bangladeshisk taka||৳|bangladeshiske taka|one=bangladeshisk taka
+currency.BHD	bahrainsk dinar|||bahrainske dinarer|one=bahrainsk dinar
+currency.BIF	burundisk franc|||burundiske franc|one=burundisk franc
+currency.BMD	bermudansk dollar||$|bermudanske dollar|one=bermudansk dollar
+currency.BND	bruneisk dollar||$|bruneiske dollar|one=bruneisk dollar
+currency.BOB	boliviansk boliviano||Bs|bolivianske boliviano|one=boliviansk boliviano
+currency.BRL	brasiliansk real|R$||brasilianske realer|one=brasiliansk real
+currency.BSD	bahamansk dollar||$|bahamanske dollar|one=bahamansk dollar
+currency.BTN	bhutansk ngultrum|||bhutanske ngultrum|one=bhutansk ngultrum
+currency.BWP	botswansk pula||P|botswanske pula|one=botswansk pula
+currency.BYN	hviderussisk rubel||Br.|hviderussiske rubler|one=hviderussisk rubel
+currency.BZD	belizisk dollar||$|beliziske dollar|one=belizisk dollar
+currency.CAD	canadisk dollar|CA$|$|canadiske dollar|one=canadisk dollar
+currency.CDF	congolesisk franc|||congolesiske franc|one=congolesisk franc
+currency.CHF	schweizerfranc||
+currency.CLP	chilensk peso||$|chilenske pesos|one=chilensk peso
+currency.CNY	kinesisk yuan|CN¥|¥|kinesiske yuan|one=kinesisk yuan
+currency.COP	colombiansk peso||$|colombianske pesos|one=colombiansk peso
+currency.CRC	costaricansk colón||₡|costaricanske colón|one=costaricansk colón
+currency.CUP	cubansk peso||$|cubanske pesos|one=cubansk peso
+currency.CVE	kapverdisk escudo|||kapverdiske escudos|one=kapverdisk escudo
+currency.CZK	tjekkisk koruna||Kč|tjekkiske korunaer|one=tjekkisk koruna
+currency.DJF	djiboutisk franc|||djiboutiske franc|one=djiboutisk franc
+currency.DKK	dansk krone|kr.||danske kroner|one=dansk krone
+currency.DOP	dominikansk peso||$|dominikanske pesos|one=dominikansk peso
+currency.DZD	algerisk dinar|||algeriske dinarer|one=algerisk dinar
+currency.EGP	egyptisk pund||E£|egyptiske pund|one=egyptisk pund
+currency.ERN	eritreisk nakfa|||eritreiske nakfa|one=eritreisk nakfa
+currency.ETB	etiopisk birr|||etiopiske birr|one=etiopisk birr
+currency.EUR	euro|€|
+currency.FJD	fijiansk dollar||$|fijianske dollar|one=fijiansk dollar
+currency.FKP	pund fra Falklandsøerne||£
+currency.GBP	britisk pund|£||britiske pund|one=britisk pund
+currency.GEL	georgisk lari||₾|georgiske lari|one=georgisk lari
+currency.GHS	ghanesisk cedi||GH₵|ghanesiske cedi|one=ghanesisk cedi
+currency.GIP	gibraltarisk pund||£|gibraltariske pund|one=gibraltarisk pund
+currency.GMD	gambisk dalasi|||gambiske dalasi|one=gambisk dalasi
+currency.GNF	guineansk franc||FG|guineanske franc|one=guineansk franc
+currency.GTQ	guatemalansk quetzal||Q|guatemalanske quetzal|one=guatemalansk quetzal
+currency.GYD	guyansk dollar||$|guyanske dollar|one=guyansk dollar
+currency.HKD	hongkongsk dollar|HK$|$|hongkongske dollar|one=hongkongsk dollar
+currency.HNL	honduransk lempira||L|honduranske lempira|one=honduransk lempira
+currency.HTG	haitisk gourde|||haitiske gourde|one=haitisk gourde
+currency.HUF	ungarsk forint||Ft|ungarske forinter|one=ungarsk forint
+currency.IDR	indonesisk rupiah||Rp|indonesiske rupiah|one=indonesisk rupiah
+currency.ILS	ny israelsk shekel|₪||nye israelske shekel|one=ny israelsk shekel
+currency.INR	indisk rupee|₹||indiske rupees|one=indisk rupee
+currency.IQD	irakisk dinar|||irakiske dinarer|one=irakisk dinar
+currency.IRR	iransk rial|||iranske rialer|one=iransk rial
+currency.ISK	islandsk krone||kr.|islandske kroner|one=islandsk krone
+currency.JMD	jamaicansk dollar||$|jamaicanske dollar|one=jamaicansk dollar
+currency.JOD	jordansk dinar|||jordanske dinarer|one=jordansk dinar
+currency.JPY	japansk yen|JP¥|¥|japanske yen|one=japansk yen
+currency.KES	kenyansk shilling|||kenyanske shilling|one=kenyansk shilling
+currency.KGS	kirgisisk som||⃀|kirgisiske som|one=kirgisisk som
+currency.KHR	cambodjansk riel||៛|cambodjanske riel|one=cambodjansk riel
+currency.KMF	comorisk franc||CF|comoriske franc|one=comorisk franc
+currency.KPW	nordkoreansk won||₩|nordkoreanske won|one=nordkoreansk won
+currency.KRW	sydkoreansk won|₩||sydkoreanske won|one=sydkoreansk won
+currency.KWD	kuwaitisk dinar|||kuwaitiske dinarer|one=kuwaitisk dinar
+currency.KYD	caymansk dollar||$|caymanske dollar|one=caymansk dollar
+currency.KZT	kasakhisk tenge||₸|kasakhiske tenge|one=kasakhisk tenge
+currency.LAK	laotisk kip||₭|laotiske kip|one=laotisk kip
+currency.LBP	libanesisk pund||L£|libanesiske pund|one=libanesisk pund
+currency.LKR	srilankansk rupee||Rs|srilankanske rupee|one=srilankansk rupee
+currency.LRD	liberisk dollar||$|liberiske dollar|one=liberisk dollar
+currency.LSL	lesothisk loti|||lesothiske loti|one=lesothisk loti
+currency.LYD	libysk dinar|||libyske dinarer|one=libysk dinar
+currency.MAD	marokkansk dirham|||marokkanske dirham|one=marokkansk dirham
+currency.MDL	moldovisk leu|||moldoviske lei|one=moldovisk leu
+currency.MGA	madagaskisk ariary||Ar|madagaskiske ariary|one=madagaskisk ariary
+currency.MKD	makedonsk denar|||makedonske denarer|one=makedonsk denar
+currency.MMK	myanmarsk kyat||K|myanmarske kyat|one=myanmarsk kyat
+currency.MNT	mongolsk tugrik||₮|mongolske tugrik|one=mongolsk tugrik
+currency.MOP	macaosk pataca|||macaoske pataca|one=macaosk pataca
+currency.MRU	mauritansk ouguiya|||mauritanske ouguiya|one=mauritansk ouguiya
+currency.MUR	mauritisk rupee||Rs|mauritiske rupees|one=mauritisk rupee
+currency.MVR	maldivisk rufiyaa|||maldiviske rufiyaa|one=maldivisk rufiyaa
+currency.MWK	malawisk kwacha|||malawiske kwacha|one=malawisk kwacha
+currency.MXN	mexicansk peso|MX$|$|mexicanske pesos|one=mexicansk peso
+currency.MYR	malaysisk ringgit||RM|malaysiske ringgit|one=malaysisk ringgit
+currency.MZN	mozambiquisk metical|||mozambiquiske metical|one=mozambiquisk metical
+currency.NAD	namibisk dollar||$|namibiske dollar|one=namibisk dollar
+currency.NGN	nigeriansk naira||₦|nigerianske naira|one=nigeriansk naira
+currency.NIO	nicaraguansk cordoba||C$|nicaraguanske cordoba|one=nicaraguansk cordoba
+currency.NOK	norsk krone||kr.|norske kroner|one=norsk krone
+currency.NPR	nepalesisk rupee||Rs|nepalesiske rupees|one=nepalesisk rupee
+currency.NZD	newzealandsk dollar|NZ$|$|newzealandske dollar|one=newzealandsk dollar
+currency.OMR	omansk rial|||omanske rialer|one=omansk rial
+currency.PAB	panamansk balboa|||panamanske balboa|one=panamansk balboa
+currency.PEN	peruansk sol|||peruanske soles|one=peruansk sol
+currency.PGK	papuansk kina|||papuanske kina|one=papuansk kina
+currency.PHP	filippinsk peso||₱|filippinske pesos|one=filippinsk peso
+currency.PKR	pakistansk rupee||Rs|pakistanske rupee|one=pakistansk rupee
+currency.PLN	polsk zloty||zł|polske zloty|one=polsk zloty
+currency.PYG	paraguaysk guarani||₲|paraguayske guarani|one=paraguaysk guarani
+currency.QAR	qatarsk rial|||qatarske rial|one=qatarsk rial
+currency.RON	rumænsk leu||L|rumænske lei|one=rumænsk leu
+currency.RSD	serbisk dinar|||serbiske dinarer|one=serbisk dinar
+currency.RUB	russisk rubel||₽|russiske rubler|one=russisk rubel
+currency.RWF	rwandisk franc||RF|rwandiske franc|one=rwandisk franc
+currency.SAR	saudiarabisk riyal|||saudiarabiske riyal|one=saudiarabisk riyal
+currency.SBD	salomonsk dollar||$|salomonske dollar|one=salomonsk dollar
+currency.SCR	seychellisk rupee|||seychelliske rupees|one=seychellisk rupee
+currency.SDG	sudansk pund|||sudanske pund|one=sudansk pund
+currency.SEK	svensk krone||kr.|svenske kroner|one=svensk krone
+currency.SGD	singaporeansk dollar||$|singaporeanske dollar|one=singaporeansk dollar
+currency.SHP	pund fra Saint Helena||£
+currency.SLE	sierraleonsk leone|||sierraleonske leone|one=sierraleonsk leone
+currency.SOS	somalisk shilling|||somaliske shilling|one=somalisk shilling
+currency.SRD	surinamsk dollar||$|surinamske dollar|one=surinamsk dollar
+currency.SSP	sydsudansk pund||£|sydsudanske pund|one=sydsudansk pund
+currency.STN	dobra fra Sao Tome og Principe||Db
+currency.SYP	syrisk pund||£|syriske pund|one=syrisk pund
+currency.SZL	swazilandsk lilangeni|||swazilandske lilangeni|one=swazilandsk lilangeni
+currency.THB	thailandsk baht|฿||thailandske baht|one=thailandsk baht
+currency.TJS	tadsjikisk somoni|||tadsjikiske somoni|one=tadsjikisk somoni
+currency.TMT	turkmensk manat|||turkmenske manat|one=turkmensk manat
+currency.TND	tunesisk dinar|||tunesiske dinarer|one=tunesisk dinar
+currency.TOP	tongansk paʻanga||T$|tonganske paʻanga|one=tongansk paʻanga
+currency.TRY	tyrkisk lira||₺|tyrkiske lira|one=tyrkisk lira
+currency.TTD	trinidadisk dollar||$|trinidadiske dollar|one=trinidadisk dollar
+currency.TWD	ny taiwansk dollar|NT$||nye taiwanske dollar|one=ny taiwansk dollar
+currency.TZS	tanzanisk shilling|||tanzaniske shilling|one=tanzanisk shilling
+currency.UAH	ukrainsk grynia||₴|ukrainske grynia|one=ukrainsk grynia
+currency.UGX	ugandisk shilling|||ugandiske shilling|one=ugandisk shilling
+currency.USD	amerikansk dollar|US$|$|amerikanske dollar|one=amerikansk dollar
+currency.UYU	uruguayansk peso||$|uruguayanske pesos|one=uruguayansk peso
+currency.UZS	usbekisk sum|||usbekiske sum|one=usbekisk sum
+currency.VES	venezuelansk bolivar|||venezuelanske bolivarer|one=venezuelansk bolivar
+currency.VND	vietnamesisk dong|₫||vietnamesiske dong|one=vietnamesisk dong
+currency.VUV	vanuaisk vatu|||vanuaiske vatu|one=vanuaisk vatu
+currency.WST	samoansk tala|||samoanske tala|one=samoansk tala
+currency.XAF	CFA-franc (BEAC)|FCFA||CFA-franc (BEAC)|one=centralafrikansk CFA-franc
+currency.XCD	østkaribisk dollar|EC$|$|østkaribiske dollar|one=østkaribisk dollar
+currency.XCG	caribiske gylden|Cg.|
+currency.XOF	CFA-franc BCEAO|F CFA|
+currency.XPF	CFP-franc|CFPF|
+currency.YER	yemenitisk rial|||yemenitiske rial|one=yemenitisk rial
+currency.ZAR	sydafrikansk rand||R|sydafrikanske rand|one=sydafrikansk rand
+currency.ZMW	zambisk kwacha||ZK|zambiske kwacha|one=zambisk kwacha
+currency.ZWG	Zimbabwe Gold||
+grouping	1
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}-{1}
+symbols.latn	,|.|%|+|-|~|E|∞|NaN|.||
+unit.long.acre	acre||{0} acres|one={0} acre
+unit.long.bit	bit||{0} bit
+unit.long.byte	bytes||{0} bytes|one={0} byte
+unit.long.celsius	grader celsius||{0} grader celsius|one={0} grad celsius
+unit.long.centimeter	centimeter|{0} pr. centimeter|{0} centimeter
+unit.long.day	dage|{0} pr. dag|{0} dage|one={0} dag
+unit.long.degree	grader||{0} grader|one={0} grad
+unit.long.fahrenheit	grader fahrenheit||{0} grader fahrenheit|one={0} grad fahrenheit
+unit.long.fluid-ounce	engelske fluid ounces||{0} engelske fluid ounces|one={0} engelsk fluid ounce
+unit.long.foot	fod|{0} pr. fod|{0} fod
+unit.long.gallon	gallons|{0}/gal|{0} gallons|one={0} gallon
+unit.long.gigabit	gigabit||{0} gigabit
+unit.long.gigabyte	gigabytes||{0} gigabytes|one={0} gigabyte
+unit.long.gram	gram|{0} pr. gram|{0} gram
+unit.long.hectare	hektar||{0} hektar
+unit.long.hour	timer|{0} pr. time|{0} timer|one={0} time
+unit.long.inch	tommer|{0} pr. tomme|{0} tommer|one={0} tomme
+unit.long.kilobit	kilobit||{0} kilobit
+unit.long.kilobyte	kilobytes||{0} kilobytes|one={0} kilobyte
+unit.long.kilogram	kilogram|{0} pr. kg|{0} kilogram
+unit.long.kilometer	kilometer|{0} pr. kilometer|{0} kilometer
+unit.long.kilometer-per-hour	kilometer i timen||{0} kilometer i timen
+unit.long.liter	liter|{0}/l|{0} liter
+unit.long.liter-per-kilometer	liter pr. kilometer||{0} liter pr. kilometer
+unit.long.megabit	megabit||{0} megabit
+unit.long.megabyte	megabytes||{0} megabytes|one={0} megabyte
+unit.long.meter	meter|{0} pr. meter|{0} meter
+unit.long.meter-per-second	meter pr. sekund||{0} meter i sekundet
+unit.long.microsecond	mikrosekunder||{0} mikrosekunder|one={0} mikrosekund
+unit.long.mile	miles||{0} miles|one={0} mile
+unit.long.mile-per-gallon	mil pr. gallon||{0} mil pr. gallon|one=mil pr. gallon
+unit.long.mile-per-hour	engelske mil i timen||{0} engelske mil i timen|one={0} engelsk mil i timen
+unit.long.mile-scandinavian	svenske mil||{0} svenske mil|one={0} svensk mil
+unit.long.milliliter	milliliter||{0} milliliter
+unit.long.millimeter	millimeter||{0} millimeter
+unit.long.millisecond	millisekunder||{0} millisekunder|one={0} millisekund
+unit.long.minute	minutter|{0} pr. min.|{0} minutter|one={0} minut
+unit.long.month	måneder|{0} pr. måned|{0} måneder|one={0} måned
+unit.long.nanosecond	nanosekunder||{0} nanosekunder|one={0} nanosekund
+unit.long.ounce	ounces|{0} pr. ounce|{0} ounces|one={0} ounce
+unit.long.per	{0} pr. {1}
+unit.long.percent	procent||{0} procent
+unit.long.petabyte	petabytes||{0} petabytes|one={0} petabyte
+unit.long.pound	pund|{0} pr. pund|{0} pund
+unit.long.second	sekunder|{0} pr. sekund|{0} sekunder|one={0} sekund
+unit.long.stone	stone||{0} stone
+unit.long.terabit	terabit||{0} terabit
+unit.long.terabyte	terabytes||{0} terabytes|one={0} terabyte
+unit.long.week	uger|{0} pr. uge|{0} uger|one={0} uge
+unit.long.yard	engelske yard||{0} engelske yard|one={0} engelsk yard
+unit.long.year	år|{0} om året|{0} år
+unit.narrow.acre	acre||{0}ac
+unit.narrow.bit	bit||{0} bit
+unit.narrow.byte	B||{0} B
+unit.narrow.celsius	°C||{0}°C
+unit.narrow.centimeter	cm|{0}/cm|{0} cm
+unit.narrow.day	dag|{0}/d|{0} d
+unit.narrow.degree	gr.||{0}°
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	fl oz||{0} fl oz
+unit.narrow.foot	fod|{0}/ft|{0} fod
+unit.narrow.gallon	gal|{0}/gal|{0} gal
+unit.narrow.gigabit	Gbit||{0} Gbit
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	g|{0}/g|{0} g
+unit.narrow.hectare	hektar||{0}ha
+unit.narrow.hour	time|{0}/t|{0} t
+unit.narrow.inch	tommer|{0}/tomme|{0}"
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	kg|{0}/kg|{0} kg
+unit.narrow.kilometer	km|{0}/km|{0} km
+unit.narrow.kilometer-per-hour	km/t||{0} km/t
+unit.narrow.liter	liter|{0}/l|{0} l
+unit.narrow.liter-per-kilometer	l/km||{0} l/km
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	meter|{0}/m|{0} m
+unit.narrow.meter-per-second	m/s||{0}m/s
+unit.narrow.microsecond	μs||{0}μs
+unit.narrow.mile	mile||{0} mi
+unit.narrow.mile-per-gallon	mpg||{0} mpg
+unit.narrow.mile-per-hour	engelske mil/timen||{0} mph
+unit.narrow.mile-scandinavian	sv. mil||{0}sv. mil
+unit.narrow.milliliter	ml||{0} ml
+unit.narrow.millimeter	mm||{0} mm
+unit.narrow.millisecond	ms||{0} ms
+unit.narrow.minute	min|{0}/m|{0} m
+unit.narrow.month	måned|{0}/m|{0} m
+unit.narrow.nanosecond	ns||{0}ns
+unit.narrow.ounce	oz|{0}/oz|{0} oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0} %
+unit.narrow.petabyte	PB||{0} PB
+unit.narrow.pound	pund|{0}/lb|{0} pund
+unit.narrow.second	sek|{0}/s|{0} s
+unit.narrow.stone	st||{0} st
+unit.narrow.terabit	Tb||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	uge|{0}/u|{0} u
+unit.narrow.yard	engelske yard||{0} yard
+unit.narrow.year	år|{0}/år|{0} år
+unit.short.acre	acre||{0} ac
+unit.short.bit	bit||{0} bit
+unit.short.byte	B||{0} B
+unit.short.celsius	°C||{0}°C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	dage|{0}/dag|{0} dage|one={0} dag
+unit.short.degree	grader||{0}°
+unit.short.fahrenheit	°F||{0}°F
+unit.short.fluid-ounce	fl oz||{0} fl oz
+unit.short.foot	fod|{0}/ft|{0} fod
+unit.short.gallon	gal|{0}/gal|{0} gal
+unit.short.gigabit	Gbit||{0} Gbit
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	gram|{0}/g|{0} g
+unit.short.hectare	hektar||{0} ha
+unit.short.hour	timer|{0}/t.|{0} t.
+unit.short.inch	tommer|{0}/tomme|{0} tommer|one={0} tomme
+unit.short.kilobit	kbit||{0} kbit
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	kg|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/t||{0} km/t.
+unit.short.liter	liter|{0}/l|{0} l
+unit.short.liter-per-kilometer	l/km||{0} l/km
+unit.short.megabit	Mbit||{0} Mbit
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	meter|{0}/m|{0} m
+unit.short.meter-per-second	m/s||{0} m/s
+unit.short.microsecond	μs||{0} μs
+unit.short.mile	miles||{0} mi
+unit.short.mile-per-gallon	mpg||{0} mpg
+unit.short.mile-per-hour	engelske mil/timen||{0} mph
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	ml||{0} ml
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	milisek.||{0} ms
+unit.short.minute	minutter|{0}/min.|{0} min.
+unit.short.month	måneder|{0}/md.|{0} mdr.|one={0} md.
+unit.short.nanosecond	ns||{0} ns
+unit.short.ounce	oz|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	pct.||{0} pct.
+unit.short.petabyte	PB||{0} PB
+unit.short.pound	pund|{0}/lb|{0} lb
+unit.short.second	sekunder|{0}/sek.|{0} sek.
+unit.short.stone	st||{0} st
+unit.short.terabit	Tbit||{0} Tbit
+unit.short.terabyte	TB||{0} TB
+unit.short.week	uger|{0}/uge|{0} uger|one={0} uge
+unit.short.yard	engelske yard||{0} yard
+unit.short.year	år|{0}/år|{0} år
+=da-GL

@@ -1,0 +1,579 @@
+=pt
+compact.currency.latn.03	¤ 0 mil
+compact.currency.latn.04	¤ 00 mil
+compact.currency.latn.05	¤ 000 mil
+compact.currency.latn.06	¤ 0 mi
+compact.currency.latn.07	¤ 00 mi
+compact.currency.latn.08	¤ 000 mi
+compact.currency.latn.09	¤ 0 bi
+compact.currency.latn.10	¤ 00 bi
+compact.currency.latn.11	¤ 000 bi
+compact.currency.latn.12	¤ 0 tri
+compact.currency.latn.13	¤ 00 tri
+compact.currency.latn.14	¤ 000 tri
+compact.long.latn.03	0 mil
+compact.long.latn.04	00 mil
+compact.long.latn.05	000 mil
+compact.long.latn.06	0 milhões|one=0 milhão
+compact.long.latn.07	00 milhões|one=00 milhão
+compact.long.latn.08	000 milhões|one=000 milhão
+compact.long.latn.09	0 bilhões|one=0 bilhão
+compact.long.latn.10	00 bilhões|one=00 bilhão
+compact.long.latn.11	000 bilhões|one=000 bilhão
+compact.long.latn.12	0 trilhões|one=0 trilhão
+compact.long.latn.13	00 trilhões|one=00 trilhão
+compact.long.latn.14	000 trilhões|one=000 trilhão
+compact.short.latn.03	0 mil
+compact.short.latn.04	00 mil
+compact.short.latn.05	000 mil
+compact.short.latn.06	0 mi
+compact.short.latn.07	00 mi
+compact.short.latn.08	000 mi
+compact.short.latn.09	0 bi
+compact.short.latn.10	00 bi
+compact.short.latn.11	000 bi
+compact.short.latn.12	0 tri
+compact.short.latn.13	00 tri
+compact.short.latn.14	000 tri
+currency-name.latn	{0} {1}
+currency.AED	Dirham dos Emirados Árabes Unidos|||Dirhams dos EAU|one=Dirham dos EAU
+currency.AFN	Afegane afegão||؋|Afeganes afegãos|one=Afegane afegão
+currency.ALL	Lek albanês|||Leks albaneses|one=Lek albanês
+currency.AMD	Dram armênio||֏|Drams armênios|one=Dram armênio
+currency.AOA	Kwanza angolano||Kz|Kwanzas angolanos|one=Kwanza angolano
+currency.ARS	Peso argentino||$|Pesos argentinos|one=Peso argentino
+currency.AUD	Dólar australiano|AU$|$|Dólares australianos|one=Dólar australiano
+currency.AWG	Florim arubano|||Florins arubanos|one=Florim arubano
+currency.AZN	Manat azeri||₼|Manats azeris|one=Manat azeri
+currency.BAM	Marco conversível da Bósnia e Herzegovina||KM|Marcos conversíveis da Bósnia e Herzegovina|one=Marco conversível da Bósnia e Herzegovina
+currency.BBD	Dólar barbadense||$|Dólares barbadenses|one=Dólar barbadense
+currency.BDT	Taka bengali||৳|Takas bengalis|one=Taka bengali
+currency.BHD	Dinar bareinita|||Dinares bareinitas|one=Dinar bareinita
+currency.BIF	Franco burundiano|||Francos burundianos|one=Franco burundiano
+currency.BMD	Dólar bermudense||$|Dólares bermudenses|one=Dólar bermudense
+currency.BND	Dólar bruneano||$|Dólares bruneanos|one=Dólar bruneano
+currency.BOB	Boliviano da Bolívia||Bs|Bolivianos da Bolívia|one=Boliviano da Bolívia
+currency.BRL	Real brasileiro|R$||Reais brasileiros|one=Real brasileiro
+currency.BSD	Dólar bahamense||$|Dólares bahamenses|one=Dólar bahamense
+currency.BTN	Ngultrum butanês|||Ngultruns butaneses|one=Ngultrum butanês
+currency.BWP	Pula botsuanesa||P|Pulas botsuanesas|one=Pula botsuanesa
+currency.BYN	Rublo bielorrusso||р.|Rublos bielorrussos|one=Rublo bielorrusso
+currency.BZD	Dólar belizenho||$|Dólares belizenhos|one=Dólar belizenho
+currency.CAD	Dólar canadense|CA$|$|Dólares canadenses|one=Dólar canadense
+currency.CDF	Franco congolês|||Francos congoleses|one=Franco congolês
+currency.CHF	Franco suíço|||Francos suíços|one=Franco suíço
+currency.CLP	Peso chileno||$|Pesos chilenos|one=Peso chileno
+currency.CNY	Yuan chinês|CN¥|¥|Yuans chineses|one=Yuan chinês
+currency.COP	Peso colombiano||$|Pesos colombianos|one=Peso colombiano
+currency.CRC	Colón costarriquenho||₡|Colóns costarriquenhos|one=Colón costarriquenho
+currency.CUP	Peso cubano||$|Pesos cubanos|one=Peso cubano
+currency.CVE	Escudo cabo-verdiano|||Escudos cabo-verdianos|one=Escudo cabo-verdiano
+currency.CZK	Coroa tcheca||Kč|Coroas tchecas|one=Coroa tcheca
+currency.DJF	Franco djiboutiano|||Francos djiboutianos|one=Franco djiboutiano
+currency.DKK	Coroa dinamarquesa||kr|Coroas dinamarquesas|one=Coroa dinamarquesa
+currency.DOP	Peso dominicano||$|Pesos dominicanos|one=Peso dominicano
+currency.DZD	Dinar argelino|||Dinares argelinos|one=Dinar argelino
+currency.EGP	Libra egípcia||E£|Libras egípcias|one=Libra egípcia
+currency.ERN	Nakfa da Eritreia|||Nakfas da Eritreia|one=Nakfa da Eritreia
+currency.ETB	Birr etíope|||Birrs etíopes|one=Birr etíope
+currency.EUR	Euro|€||Euros|one=Euro
+currency.FJD	Dólar fijiano||$|Dólares fijianos|one=Dólar fijiano
+currency.FKP	Libra malvinense||£|Libras malvinenses|one=Libra malvinense
+currency.GBP	Libra esterlina|£||Libras esterlinas|one=Libra esterlina
+currency.GEL	Lari georgiano||₾|Laris georgianos|one=Lari georgiano
+currency.GHS	Cedi ganês||GH₵|Cedis ganeses|one=Cedi ganês
+currency.GIP	Libra de Gibraltar||£|Libras de Gibraltar|one=Libra de Gibraltar
+currency.GMD	Dalasi gambiano|||Dalasis gambianos|one=Dalasi gambiano
+currency.GNF	Franco guineano||FG|Francos guineanos|one=Franco guineano
+currency.GTQ	Quetzal guatemalteco||Q|Quetzais guatemaltecos|one=Quetzal guatemalteco
+currency.GYD	Dólar guianense||$|Dólares guianenses|one=Dólar guianense
+currency.HKD	Dólar de Hong Kong|HK$|$|Dólares de Hong Kong|one=Dólar de Hong Kong
+currency.HNL	Lempira hondurenha||L|Lempiras hondurenhas|one=Lempira hondurenha
+currency.HTG	Gourde haitiano|||Gourdes haitianos|one=Gourde haitiano
+currency.HUF	Florim húngaro||Ft|Florins húngaros|one=Florim húngaro
+currency.IDR	Rupia indonésia||Rp|Rupias indonésias|one=Rupia indonésia
+currency.ILS	Novo shekel israelense|₪||Novos shekels israelenses|one=Novo shekel israelense
+currency.INR	Rupia indiana|₹||Rupias indianas|one=Rupia indiana
+currency.IQD	Dinar iraquiano|||Dinares iraquianos|one=Dinar iraquiano
+currency.IRR	Rial iraniano|||Riales iranianos|one=Rial iraniano
+currency.ISK	Coroa islandesa||kr|Coroas islandesas|one=Coroa islandesa
+currency.JMD	Dólar jamaicano||$|Dólares jamaicanos|one=Dólar jamaicano
+currency.JOD	Dinar jordaniano|||Dinares jordanianos|one=Dinar jordaniano
+currency.JPY	Iene japonês|JP¥|¥|Ienes japoneses|one=Iene japonês
+currency.KES	Xelim queniano|||Xelins quenianos|one=Xelim queniano
+currency.KGS	Som quirguiz||⃀|Sons quirguizes|one=Som quirguiz
+currency.KHR	Riel cambojano||៛|Rieles cambojanos|one=Riel cambojano
+currency.KMF	Franco comoriano||CF|Francos comorianos|one=Franco comoriano
+currency.KPW	Won norte-coreano||₩|Wons norte-coreanos|one=Won norte-coreano
+currency.KRW	Won sul-coreano|₩||Wons sul-coreanos|one=Won sul-coreano
+currency.KWD	Dinar kuwaitiano|||Dinares kuwaitianos|one=Dinar kuwaitiano
+currency.KYD	Dólar das Ilhas Cayman||$|Dólares das Ilhas Cayman|one=Dólar das Ilhas Cayman
+currency.KZT	Tenge cazaque||₸|Tenges cazaques|one=Tenge cazaque
+currency.LAK	Kip laosiano||₭|Kips laosianos|one=Kip laosiano
+currency.LBP	Libra libanesa||L£|Libras libanesas|one=Libra libanesa
+currency.LKR	Rupia cingalesa||Rs|Rupias cingalesas|one=Rupia cingalesa
+currency.LRD	Dólar liberiano||$|Dólares liberianos|one=Dólar liberiano
+currency.LSL	Loti lesotiano|||Lotis lesotianos|one=Loti lesotiano
+currency.LYD	Dinar líbio|||Dinares líbios|one=Dinar líbio
+currency.MAD	Dirham marroquino|||Dirhams marroquinos|one=Dirham marroquino
+currency.MDL	Leu moldávio|||Leus moldávios|one=Leu moldávio
+currency.MGA	Ariary malgaxe||Ar|Ariarys malgaxes|one=Ariary malgaxe
+currency.MKD	Dinar macedônio|||Dinares macedônios|one=Dinar macedônio
+currency.MMK	Quiate mianmarense||K|Quiates mianmarenses|one=Quiate mianmarense
+currency.MNT	Tugrik mongol||₮|Tugriks mongóis|one=Tugrik mongol
+currency.MOP	Pataca macaense|||Patacas macaenses|one=Pataca macaense
+currency.MRU	Ouguiya mauritana|||Ouguiyas mauritanas|one=Ouguiya mauritana
+currency.MUR	Rupia mauriciana||Rs|Rupias mauricianas|one=Rupia mauriciana
+currency.MVR	Rupia maldivana|||Rupias maldivanas|one=Rupia maldivana
+currency.MWK	Kwacha malauiana|||Kwachas malauianas|one=Kwacha malauiana
+currency.MXN	Peso mexicano|MX$|$|Pesos mexicanos|one=Peso mexicano
+currency.MYR	Ringgit malaio||RM|Ringgits malaios|one=Ringgit malaio
+currency.MZN	Metical moçambicano|||Meticais moçambicanos|one=Metical moçambicano
+currency.NAD	Dólar namibiano||$|Dólares namibianos|one=Dólar namibiano
+currency.NGN	Naira nigeriana||₦|Nairas nigerianas|one=Naira nigeriana
+currency.NIO	Córdoba nicaraguense||C$|Córdobas nicaraguenses|one=Córdoba nicaraguense
+currency.NOK	Coroa norueguesa||kr|Coroas norueguesas|one=Coroa norueguesa
+currency.NPR	Rupia nepalesa||Rs|Rupias nepalesas|one=Rupia nepalesa
+currency.NZD	Dólar neozelandês|NZ$|$|Dólares neozelandeses|one=Dólar neozelandês
+currency.OMR	Rial omanense|||Riales omanenses|one=Rial omanense
+currency.PAB	Balboa panamenho|||Balboas panamenhos|one=Balboa panamenho
+currency.PEN	Novo sol peruano|||Novos sóis peruanos|one=Novo sol peruano
+currency.PGK	Kina papuásia|||Kinas papuásias|one=Kina papuásia
+currency.PHP	Peso filipino||₱|Pesos filipinos|one=Peso filipino
+currency.PKR	Rupia paquistanesa||Rs|Rupias paquistanesas|one=Rupia paquistanesa
+currency.PLN	Zloty polonês||zł|Zlotys poloneses|one=Zloty polonês
+currency.PYG	Guarani paraguaio||₲|Guaranis paraguaios|one=Guarani paraguaio
+currency.QAR	Rial catariano|||Riales catarianos|one=Rial catariano
+currency.RON	Leu romeno||L|Leus romenos|one=Leu romeno
+currency.RSD	Dinar sérvio|||Dinares sérvios|one=Dinar sérvio
+currency.RUB	Rublo russo||₽|Rublos russos|one=Rublo russo
+currency.RWF	Franco ruandês||RF|Francos ruandeses|one=Franco ruandês
+currency.SAR	Riyal saudita|||Riyales sauditas|one=Riyal saudita
+currency.SBD	Dólar das Ilhas Salomão||$|Dólares das Ilhas Salomão|one=Dólar das Ilhas Salomão
+currency.SCR	Rupia seichelense|||Rupias seichelenses|one=Rupia seichelense
+currency.SDG	Libra sudanesa|||Libras sudanesas|one=Libra sudanesa
+currency.SEK	Coroa sueca||kr|Coroas suecas|one=Coroa sueca
+currency.SGD	Dólar singapuriano||$|Dólares singapurianos|one=Dólar singapuriano
+currency.SHP	Libra de Santa Helena||£|Libras de Santa Helena|one=Libra de Santa Helena
+currency.SLE	Leone de Serra Leoa|||Leones de Serra Leoa|one=Leone de Serra Leoa
+currency.SOS	Xelim somali|||Xelins somalis|one=Xelim somali
+currency.SRD	Dólar surinamês||$|Dólares surinameses|one=Dólar surinamês
+currency.SSP	Libra sul-sudanesa||£|Libras sul-sudanesas|one=Libra sul-sudanesa
+currency.STN	Dobra de São Tomé e Príncipe||Db|Dobras de São Tomé e Príncipe|one=Dobra de São Tomé e Príncipe
+currency.SYP	Libra síria||S£|Libras sírias|one=Libra síria
+currency.SZL	Lilangeni suazi|||Lilangenis suazis|one=Lilangeni suazi
+currency.THB	Baht tailandês|฿||Bahts tailandeses|one=Baht tailandês
+currency.TJS	Somoni tadjique|||Somonis tadjiques|one=Somoni tadjique
+currency.TMT	Manat turcomeno|||Manats turcomenos|one=Manat turcomeno
+currency.TND	Dinar tunisiano|||Dinares tunisianos|one=Dinar tunisiano
+currency.TOP	Paʻanga tonganesa||T$|Paʻangas tonganesas|one=Paʻanga tonganesa
+currency.TRY	Lira turca||₺|Liras turcas|one=Lira turca
+currency.TTD	Dólar de Trinidad e Tobago||$|Dólares de Trinidad e Tobago|one=Dólar de Trinidad e Tobago
+currency.TWD	Novo dólar taiwanês|NT$||Novos dólares taiwaneses|one=Novo dólar taiwanês
+currency.TZS	Xelim tanzaniano|||Xelins tanzanianos|one=Xelim tanzaniano
+currency.UAH	Hryvnia ucraniano||₴|Hryvnias ucranianos|one=Hryvnia ucraniano
+currency.UGX	Xelim ugandense|||Xelins ugandenses|one=Xelim ugandense
+currency.USD	Dólar americano|US$|$|Dólares americanos|one=Dólar americano
+currency.UYU	Peso uruguaio||$|Pesos uruguaios|one=Peso uruguaio
+currency.UZS	Som uzbeque|||Sons uzbeques|one=Som uzbeque
+currency.VES	Bolívar venezuelano|||Bolívares venezuelanos|one=Bolívar venezuelano
+currency.VND	Dong vietnamita|₫||Dongs vietnamitas|one=Dong vietnamita
+currency.VUV	Vatu de Vanuatu|||Vatus de Vanuatu|one=Vatu de Vanuatu
+currency.WST	Tala samoano|||Talas samoanos|one=Tala samoano
+currency.XAF	Franco CFA de BEAC|FCFA||Francos CFA de BEAC|one=Franco CFA de BEAC
+currency.XCD	Dólar do Caribe Oriental|EC$|$|Dólares do Caribe Oriental|one=Dólar do Caribe Oriental
+currency.XCG	Florim do Caribe|Cg.||Florins do Caribe|one=Florim do Caribe
+currency.XOF	Franco CFA de BCEAO|F CFA||Francos CFA de BCEAO|one=Franco CFA de BCEAO
+currency.XPF	Franco CFP|CFPF||Francos CFP|one=Franco CFP
+currency.YER	Rial iemenita|||Riales iemenitas|one=Rial iemenita
+currency.ZAR	Rand sul-africano||R|Rands sul-africanos|one=Rand sul-africano
+currency.ZMW	Kwacha zambiano||ZK|Kwachas zambianos|one=Kwacha zambiano
+currency.ZWG	Ouro zimbabueano|||Ouros zimbabueanos|one=Ouro zimbabueano
+grouping	1
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0%|¤ #,##0.00|¤ #,##0.00|¤ #,##0.00|¤ #,##0.00|{0}–{1}
+symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
+unit.long.acre	acres||{0} acres|one={0} acre
+unit.long.bit	bits||{0} bits|one={0} bit
+unit.long.byte	bytes||{0} bytes|one={0} byte
+unit.long.celsius	graus Celsius||{0} graus Celsius|one={0} grau Celsius
+unit.long.centimeter	centímetros|{0} por centímetro|{0} centímetros|one={0} centímetro
+unit.long.day	dias|{0} por dia|{0} dias|one={0} dia
+unit.long.degree	graus||{0} graus|one={0} grau
+unit.long.fahrenheit	graus Fahrenheit||{0} graus Fahrenheit|one={0} grau Fahrenheit
+unit.long.fluid-ounce	onças fluidas||{0} onças fluidas|one={0} onça fluida
+unit.long.foot	pés|{0} por pé|{0} pés|one={0} pé
+unit.long.gallon	galões|{0} por galão|{0} galões|one={0} galão
+unit.long.gigabit	gigabits||{0} gigabits|one={0} gigabit
+unit.long.gigabyte	gigabytes||{0} gigabytes|one={0} gigabyte
+unit.long.gram	gramas|{0} por grama|{0} gramas|one={0} grama
+unit.long.hectare	hectares||{0} hectares|one={0} hectare
+unit.long.hour	horas|{0} por hora|{0} horas|one={0} hora
+unit.long.inch	polegadas|{0} por polegada|{0} polegadas|one={0} polegada
+unit.long.kilobit	kilobits||{0} kilobits|one={0} kilobit
+unit.long.kilobyte	kilobytes||{0} kilobytes|one={0} kilobyte
+unit.long.kilogram	quilogramas|{0} por quilograma|{0} quilogramas|one={0} quilograma
+unit.long.kilometer	quilômetros|{0} por quilômetro|{0} quilômetros|one={0} quilômetro
+unit.long.kilometer-per-hour	quilômetros por hora||{0} quilômetros por hora|one={0} quilômetro por hora
+unit.long.liter	litros|{0} por litro|{0} litros|one={0} litro
+unit.long.liter-per-kilometer	litros por quilômetro||{0} litros por quilômetro|one={0} litro por quilômetro
+unit.long.megabit	megabits||{0} megabits|one={0} megabit
+unit.long.megabyte	megabytes||{0} megabytes|one={0} megabyte
+unit.long.meter	metros|{0} por metro|{0} metros|one={0} metro
+unit.long.meter-per-second	metros por segundo||{0} metros por segundo|one={0} metro por segundo
+unit.long.microsecond	microssegundos||{0} microssegundos|one={0} microssegundo
+unit.long.mile	milhas||{0} milhas|one={0} milha
+unit.long.mile-per-gallon	milhas por galão||{0} milhas por galão|one={0} milha por galão
+unit.long.mile-per-hour	milhas por hora||{0} milhas por hora|one={0} milha por hora
+unit.long.mile-scandinavian	milhas escandinavas||{0} milhas escandinavas|one={0} milha escandinava
+unit.long.milliliter	mililitros||{0} mililitros|one={0} mililitro
+unit.long.millimeter	milímetros||{0} milímetros|one={0} milímetro
+unit.long.millisecond	milissegundos||{0} milissegundos|one={0} milissegundo
+unit.long.minute	minutos|{0} por minuto|{0} minutos|one={0} minuto
+unit.long.month	meses|{0} por mês|{0} meses|one={0} mês
+unit.long.nanosecond	nanossegundos||{0} nanossegundos|one={0} nanossegundo
+unit.long.ounce	onças|{0} por onça|{0} onças|one={0} onça
+unit.long.per	{0} por {1}
+unit.long.percent	por cento||{0} por cento
+unit.long.petabyte	petabytes||{0} petabytes|one={0} petabyte
+unit.long.pound	libras|{0} por libra|{0} libras|one={0} libra
+unit.long.second	segundos|{0} por segundo|{0} segundos|one={0} segundo
+unit.long.stone	stones||{0} stones|one={0} stone
+unit.long.terabit	terabits||{0} terabits|one={0} terabit
+unit.long.terabyte	terabytes||{0} terabytes|one={0} terabyte
+unit.long.week	semanas|{0} por semana|{0} semanas|one={0} semana
+unit.long.yard	jardas||{0} jardas|one={0} jarda
+unit.long.year	anos|{0} por ano|{0} anos|one={0} ano
+unit.narrow.acre	acre||{0} acres|one={0} acre
+unit.narrow.bit	bit||{0} bits|one={0} bit
+unit.narrow.byte	B||{0} B
+unit.narrow.celsius	°C||{0} °C
+unit.narrow.centimeter	cm|{0}/cm|{0} cm
+unit.narrow.day	dia|{0}/dia|{0} dias|one={0} dia
+unit.narrow.degree	graus||{0} °
+unit.narrow.fahrenheit	°F||{0} °F
+unit.narrow.fluid-ounce	fl. oz.||{0} fl. oz.
+unit.narrow.foot	ft|{0}/ft|{0}′
+unit.narrow.gallon	gal|{0}/gal|{0} gal
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	grama|{0}/g|{0}g
+unit.narrow.hectare	hectare||{0} ha
+unit.narrow.hour	hora|{0}/h|{0} h
+unit.narrow.inch	pol.|{0}/pol.|{0}″
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	kg|{0}/kg|{0}kg
+unit.narrow.kilometer	km|{0}/km|{0} km
+unit.narrow.kilometer-per-hour	km/h||{0}km/h
+unit.narrow.liter	litro|{0}/l|{0}l
+unit.narrow.liter-per-kilometer	l/km||{0} l/km
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	m|{0}/m|{0} m
+unit.narrow.meter-per-second	m/s||{0} m/s
+unit.narrow.microsecond	μs||{0} μs
+unit.narrow.mile	mi||{0} mi
+unit.narrow.mile-per-gallon	mpg||{0} mpg
+unit.narrow.mile-per-hour	mph||{0} mph
+unit.narrow.mile-scandinavian	smi||{0} smi
+unit.narrow.milliliter	ml||{0} ml
+unit.narrow.millimeter	mm||{0} mm
+unit.narrow.millisecond	ms||{0} ms
+unit.narrow.minute	min|{0}/min|{0} min
+unit.narrow.month	mês|{0}/mês|{0} meses|one={0} mês
+unit.narrow.nanosecond	ns||{0} ns
+unit.narrow.ounce	oz|{0}/oz|{0} oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PB||{0} PB
+unit.narrow.pound	lb|{0}/lb|{0} lb
+unit.narrow.second	s|{0}/s|{0} s
+unit.narrow.stone	stone||{0} st
+unit.narrow.terabit	Tb||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	sem.|{0}/sem.|{0} sem.
+unit.narrow.yard	yd||{0} yd
+unit.narrow.year	ano|{0}/ano|{0} anos|one={0} ano
+unit.short.acre	acres||{0} ac
+unit.short.bit	bit||{0} bits
+unit.short.byte	byte||{0} bytes
+unit.short.celsius	graus C||{0} °C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	dias|{0}/dia|{0} dias|one={0} dia
+unit.short.degree	graus||{0} °
+unit.short.fahrenheit	graus F||{0} °F
+unit.short.fluid-ounce	fl oz||{0} fl oz
+unit.short.foot	pés|{0}/ft|{0} ft
+unit.short.gallon	gal|{0}/gal|{0} gal
+unit.short.gigabit	Gbit||{0} Gb
+unit.short.gigabyte	GByte||{0} GB
+unit.short.gram	gramas|{0}/g|{0} g
+unit.short.hectare	hectares||{0} ha
+unit.short.hour	horas|{0}/h|{0} h
+unit.short.inch	pol.|{0}/pol.|{0} pol.
+unit.short.kilobit	kbit||{0} kb
+unit.short.kilobyte	kByte||{0} kB
+unit.short.kilogram	kg|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/h||{0} km/h
+unit.short.liter	litros|{0}/l|{0} l
+unit.short.liter-per-kilometer	litros/km||{0} l/km
+unit.short.megabit	Mbit||{0} Mb
+unit.short.megabyte	MByte||{0} MB
+unit.short.meter	m|{0}/m|{0} m
+unit.short.meter-per-second	metros/seg||{0} m/s
+unit.short.microsecond	μs||{0} μs
+unit.short.mile	milhas||{0} mi
+unit.short.mile-per-gallon	milhas/gal||{0} mpg
+unit.short.mile-per-hour	milhas/hora||{0} mph
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	ml||{0} ml
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	milissegundos||{0} ms
+unit.short.minute	min|{0}/min|{0} min
+unit.short.month	meses|{0}/mês|{0} meses|one={0} mês
+unit.short.nanosecond	ns||{0} ns
+unit.short.ounce	oz|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	por cento||{0}%
+unit.short.petabyte	PByte||{0} PB
+unit.short.pound	libras|{0}/lb|{0} lb
+unit.short.second	s|{0}/s|{0} s
+unit.short.stone	stones||{0} st
+unit.short.terabit	Tbit||{0} Tb
+unit.short.terabyte	TByte||{0} TB
+unit.short.week	semanas|{0}/sem.|{0} sem.
+unit.short.yard	jardas||{0} yd
+unit.short.year	anos|{0}/ano|{0} anos|one={0} ano
+=pt-AO
+currency.AOA	kwanza angolano|Kz||kwanzas angolanos|one=kwanza angolano
+grouping	1
+=pt-CH
+=pt-CV
+currency.CVE	escudo cabo-verdiano|​||escudos cabo-verdianos|one=escudo cabo-verdiano
+=pt-GQ
+=pt-GW
+=pt-LU
+=pt-MO
+currency.MOP	pataca macaense|MOP$||patacas macaenses|one=pataca macaense
+=pt-MZ
+currency.MZN	metical moçambicano|MTn||meticais moçambicanos|one=metical moçambicano
+=pt-PT
+compact.currency.latn.03	0 mil ¤
+compact.currency.latn.04	00 mil ¤
+compact.currency.latn.05	000 mil ¤
+compact.currency.latn.06	0 M ¤
+compact.currency.latn.07	00 M ¤
+compact.currency.latn.08	000 M ¤
+compact.currency.latn.09	0 mM ¤
+compact.currency.latn.10	00 mM ¤
+compact.currency.latn.11	000 mM ¤
+compact.currency.latn.12	0 Bi ¤
+compact.currency.latn.13	00 Bi ¤
+compact.currency.latn.14	000 Bi ¤
+compact.long.latn.07	00 milhões
+compact.long.latn.08	000 milhões
+compact.long.latn.09	0 mil milhões
+compact.long.latn.10	00 mil milhões
+compact.long.latn.11	000 mil milhões
+compact.long.latn.12	0 biliões|one=0 bilião
+compact.long.latn.13	00 biliões
+compact.long.latn.14	000 biliões
+compact.short.latn.06	0 M
+compact.short.latn.07	00 M
+compact.short.latn.08	000 M
+compact.short.latn.09	0 mM
+compact.short.latn.10	00 mM
+compact.short.latn.11	000 mM
+compact.short.latn.12	0 Bi
+compact.short.latn.13	00 Bi
+compact.short.latn.14	000 Bi
+currency.AED	dirham dos Emirados Árabes Unidos|||sdirham dos Emirados Árabes Unidos|one=dirham dos Emirados Árabes Unidos
+currency.AFN	afegâni afegão||؋|afegânis afegãos|one=afegâni afegão
+currency.ALL	lek albanês|||leks albaneses|one=lek albanês
+currency.AMD	dram arménio||֏|drams arménios|one=dram arménio
+currency.AOA	kwanza angolano||Kz|kwanzas angolanos|one=kwanza angolano
+currency.ARS	peso argentino||$|pesos argentinos|one=peso argentino
+currency.AUD	dólar australiano|AU$|$|dólares australianos|one=dólar australiano
+currency.AWG	florim de Aruba|||florins de Aruba|one=florim de Aruba
+currency.AZN	manat azeri||₼|manats azeris|one=manat azeri
+currency.BAM	marco bósnio-herzegóvino conversível||KM|marcos bósnio-herzegóvinos conversíveis|one=marco bósnio-herzegóvino conversível
+currency.BBD	dólar barbadense||$|dólares barbadenses|one=dólar barbadense
+currency.BDT	taka bengali||৳|takas bengalis|one=taka bengali
+currency.BHD	dinar baremita|||dinares baremitas|one=dinar baremita
+currency.BIF	franco burundiano|||francos burundianos|one=franco burundiano
+currency.BMD	dólar bermudense||$|dólares bermudense|one=dólar bermudense
+currency.BND	dólar bruneano||$|dólares bruneanos|one=dólar bruneano
+currency.BOB	boliviano||Bs|bolivianos|one=boliviano
+currency.BRL	real brasileiro|R$||reais brasileiros|one=real brasileiro
+currency.BSD	dólar das Bahamas||$|dólares das Bahamas|one=dólar das Bahamas
+currency.BTN	ngultrum butanês|||ngultrumes butaneses|one=ngultrum butanês
+currency.BWP	pula de Botswana||P|pulas de Botswana|one=pula de Botswana
+currency.BYN	rublo bielorrusso||р.|rublos bielorrussos|one=rublo bielorrusso
+currency.BZD	dólar belizense||$|dólares belizense|one=dólar belizense
+currency.CAD	dólar canadiano|CA$|$|dólares canadianos|one=dólar canadiano
+currency.CDF	franco congolês|||francos congoleses|one=franco congolês
+currency.CHF	franco suíço|||francos suíços|one=franco suíço
+currency.CLP	peso chileno||$|pesos chilenos|one=peso chileno
+currency.CNY	yuan|CN¥|¥|yuans|one=yuan
+currency.COP	peso colombiano||$|pesos colombianos|one=peso colombiano
+currency.CRC	colon costa-riquenho||₡|colons costa-riquenho|one=colon costa-riquenho
+currency.CUP	peso cubano||$|pesos cubanos|one=peso cubano
+currency.CVE	escudo cabo-verdiano|||escudos cabo-verdianos|one=escudo cabo-verdiano
+currency.CZK	coroa checa||Kč|coroas checas|one=coroa checa
+currency.DJF	franco jibutiano|||francos jibutianos|one=franco jibutiano
+currency.DKK	coroa dinamarquesa||kr|coroas dinamarquesas|one=coroa dinamarquesa
+currency.DOP	peso dominicano||$|pesos dominicanos|one=peso dominicano
+currency.DZD	dinar argelino|||dinares argelinos|one=dinar argelino
+currency.EGP	libra egípcia||E£|libras egípcias|one=libra egípcia
+currency.ERN	nakfa eritreia|||nakfas eritreias|one=nakfa eritreia
+currency.ETB	birr etíope|||birres etíopes|one=birr etíope
+currency.EUR	euro|€||euros|one=euro
+currency.FJD	dólar fijiano||$|dólares fijianos|one=dólar fijiano
+currency.FKP	libra das Ilhas Falkland||£|libras das Ilhas Falkland|one=libra das Ilhas Falkland
+currency.GBP	libra esterlina britânica|£||libras esterlinas britânicas|one=libra esterlina britânica
+currency.GEL	lari georgiano||₾|laris georgianos|one=lari georgiano
+currency.GHS	cedi ganês||GH₵|cedis ganeses|one=cedi ganês
+currency.GIP	libra de Gibraltar||£|libras de Gibraltar|one=libra de Gibraltar
+currency.GMD	dalasi gambiano|||dalasis gambianos|one=dalasi gambiano
+currency.GNF	franco guineense||FG|francos guineenses|one=franco guineense
+currency.GTQ	quetzal da Guatemala||Q|quetzales da Guatemala|one=quetzal da Guatemala
+currency.GYD	dólar da Guiana||$|dólares da Guiana|one=dólar da Guiana
+currency.HKD	dólar de Hong Kong|HK$|$|dólares de Hong Kong|one=dólar de Hong Kong
+currency.HNL	lempira das Honduras||L|lempiras das Honduras|one=lempira das Honduras
+currency.HTG	gourde haitiano|||gourdes haitianos|one=gourde haitiano
+currency.HUF	forint húngaro||Ft|forints húngaros|one=forint húngaro
+currency.IDR	rupia indonésia||Rp|rupias indonésias|one=rupia indonésia
+currency.ILS	sheqel novo israelita|₪||sheqels novos israelitas|one=sheqel novo israelita
+currency.INR	rupia indiana|₹||rupias indianas|one=rupia indiana
+currency.IQD	dinar iraquiano|||dinares iraquianos|one=dinar iraquiano
+currency.IRR	rial iraniano|||riais iranianos|one=rial iraniano
+currency.ISK	coroa islandesa||kr|coroas islandesas|one=coroa islandesa
+currency.JMD	dólar jamaicano||$|dólares jamaicanos|one=dólar jamaicano
+currency.JOD	dinar jordaniano|||dinares jordanianos|one=dinar jordaniano
+currency.JPY	iene japonês|JP¥|¥|ienes japoneses|one=iene japonês
+currency.KES	xelim queniano|||xelins quenianos|one=xelim queniano
+currency.KGS	som quirguiz||⃀|somes quirguizes|one=som quirguiz
+currency.KHR	riel cambojano||៛|rieles cambojanos|one=riel cambojano
+currency.KMF	franco comoriano||CF|francos comorianos|one=franco comoriano
+currency.KPW	won norte-coreano||₩|wons norte-coreanos|one=won norte-coreano
+currency.KRW	won sul-coreano|₩||wons sul-coreano|one=won sul-coreano
+currency.KWD	dinar kuwaitiano|||dinares kuwaitianos|one=dinar kuwaitiano
+currency.KYD	dólar das Ilhas Caimão||$|dólares das Ilhas Caimão|one=dólar das Ilhas Caimão
+currency.KZT	tenge cazaque||₸|tenges cazaques|one=tenge cazaque
+currency.LAK	kip laosiano||₭|kips laosianos|one=kip laosiano
+currency.LBP	libra libanesa||L£|libras libanesas|one=libra libanesa
+currency.LKR	rupia do Sri Lanka||Rs|rupias do Sri Lanka|one=rupia do Sri Lanka
+currency.LRD	dólar liberiano||$|dólares liberianos|one=dólar liberiano
+currency.LSL	loti lesotiano|||lotis lesotianos|one=loti lesotiano
+currency.LYD	dinar líbio|||dinares líbios|one=dinar líbio
+currency.MAD	dirham marroquino|||dirhams marroquinos|one=dirham marroquino
+currency.MDL	leu moldavo|||leus moldavos|one=leu moldavo
+currency.MGA	ariari malgaxe||Ar|ariaris malgaxes|one=ariari malgaxe
+currency.MKD	dinar macedónio|||dinares macedónios|one=dinar macedónio
+currency.MMK	kyat de Mianmar||K|kyats de Mianmar|one=kyat de Mianmar
+currency.MNT	tugrik mongol||₮|tugriks mongóis|one=tugrik mongol
+currency.MOP	pataca macaense|||patacas macaenses|one=pataca macaense
+currency.MRU	ouguiya mauritana|||ouguiyas mauritanas|one=ouguiya mauritana
+currency.MUR	rupia mauriciana||Rs|rupias mauricianas|one=rupia mauriciana
+currency.MVR	rupia maldivana|||rupias maldivanas|one=rupia maldivana
+currency.MWK	kwacha malauiano|||kwachas malauianos|one=kwacha malauiano
+currency.MXN	peso mexicano|MX$|$|pesos mexicanos|one=peso mexicano
+currency.MYR	ringgit malaio||RM|ringgits malaios|one=ringgit malaio
+currency.MZN	metical moçambicano|||meticais moçambicanos|one=metical moçambicano
+currency.NAD	dólar namibiano||$|dólares namibianos|one=dólar namibiano
+currency.NGN	naira nigeriana||₦|nairas nigerianas|one=naira nigeriana
+currency.NIO	córdoba nicaraguano||C$|córdobas nicaraguanos|one=córdoba nicaraguano
+currency.NOK	coroa norueguesa||kr|coroas norueguesas|one=coroa norueguesa
+currency.NPR	rupia nepalesa||Rs|rupias nepalesas|one=rupia nepalesa
+currency.NZD	dólar neozelandês|NZ$|$|dólares neozelandeses|one=dólar neozelandês
+currency.OMR	rial omanense|||riais omanenses|one=rial omanense
+currency.PAB	balboa do Panamá|||balboas do Panamá|one=balboa do Panamá
+currency.PEN	sol peruano|||sóis peruanos|one=sol peruano
+currency.PGK	kina papuásia|||kinas papuásias|one=kina papuásia
+currency.PHP	peso filipino||₱|pesos filipinos|one=peso filipino
+currency.PKR	rupia paquistanesa||Rs|rupias paquistanesas|one=rupia paquistanesa
+currency.PLN	zloti polaco||zł|zlotis polacos|one=zloti polaco
+currency.PYG	guarani paraguaio||₲|guaranis paraguaios|one=guarani paraguaio
+currency.QAR	rial catarense|||riais catarenses|one=rial catarense
+currency.RON	leu romeno||L|leus romenos|one=leu romeno
+currency.RSD	dinar sérvio|||dinares sérvios|one=dinar sérvio
+currency.RUB	rublo russo||₽|rublos russos|one=rublo russo
+currency.RWF	franco ruandês||RF|francos ruandeses|one=franco ruandês
+currency.SAR	rial saudita|||riais sauditas|one=rial saudita
+currency.SBD	dólar das Ilhas Salomão||$|dólares das Ilhas Salomão|one=dólar das Ilhas Salomão
+currency.SCR	rupia seichelense|||rupias seichelenses|one=rupia seichelense
+currency.SDG	libra sudanesa|||libras sudanesas|one=libra sudanesa
+currency.SEK	coroa sueca||kr|coroas suecas|one=coroa sueca
+currency.SGD	dólar singapuriano||$|dólares singapurianos|one=dólar singapuriano
+currency.SHP	libra santa-helenense||£|libras santa-helenenses|one=libra santa-helenense
+currency.SLE	leone de Serra Leoa|||leones de Serra Leoa|one=leone de Serra Leoa
+currency.SOS	xelim somali|||xelins somalis|one=xelim somali
+currency.SRD	dólar do Suriname||$|dólares do Suriname|one=dólar do Suriname
+currency.SSP	libra sul-sudanesa||£|libras sul-sudanesas|one=libra sul-sudanesa
+currency.STN	dobra de São Tomé e Príncipe||Db|dobras de São Tomé e Príncipe|one=dobra de São Tomé e Príncipe
+currency.SYP	libra síria||£|libras sírias|one=libra síria
+currency.SZL	lilangeni suázi|||lilangenis suázis|one=lilangeni suázi
+currency.THB	baht tailandês|฿||bahts tailandeses|one=baht tailandês
+currency.TJS	somoni tajique|||somonis tajiques|one=somoni tajique
+currency.TMT	manat turcomeno|||manats turcomenos|one=manat turcomeno
+currency.TND	dinar tunisino|||dinares tunisinos|one=dinar tunisino
+currency.TOP	paʻanga tonganesa||T$|paʻangas tonganesas|one=paʻanga tonganesa
+currency.TRY	lira turca||₺|liras turcas|one=lira turca
+currency.TTD	dólar de Trindade e Tobago||$|dólares de Trindade e Tobago|one=dólar de Trindade e Tobago
+currency.TWD	novo dólar taiwanês|NT$||novos dólares taiwaneses|one=novo dólar taiwanês
+currency.TZS	xelim tanzaniano|||xelins tanzanianos|one=xelim tanzaniano
+currency.UAH	hryvnia ucraniano||₴|hryvnias ucranianos|one=hryvnia ucraniano
+currency.UGX	xelim ugandense|||xelins ugandenses|one=xelim ugandense
+currency.USD	dólar dos Estados Unidos|US$|$|dólares dos Estados Unidos|one=dólar dos Estados Unidos
+currency.UYU	peso uruguaio||$|pesos uruguaios|one=peso uruguaio
+currency.UZS	som uzbeque|||somes uzbeques|one=som uzbeque
+currency.VES	bolívar|||bolívares|one=bolívar
+currency.VND	dong vietnamita|₫||dongs vietnamitas|one=dong vietnamita
+currency.VUV	vatu de Vanuatu|||vatus de Vanuatu|one=vatu de Vanuatu
+currency.WST	tala samoano|||talas samoanos|one=tala samoano
+currency.XAF	franco CFA (BEAC)|FCFA||francos CFA (BEAC)|one=franco CFA (BEAC)
+currency.XCD	dólar das Caraíbas Orientais|EC$|$|dólares das Caraíbas Orientais|one=dólar das Caraíbas Orientais
+currency.XCG	florim caribenho|Cg.||florins caribenhos|one=florim caribenho
+currency.XOF	franco CFA (BCEAO)|F CFA||francos CFA (BCEAO)|one=franco CFA (BCEAO)
+currency.XPF	franco CFP|CFPF||francos CFP|one=franco CFP
+currency.YER	rial iemenita|||riais iemenitas|one=rial iemenita
+currency.ZAR	rand sul-africano||R|rands sul-africanos|one=rand sul-africano
+currency.ZMW	kwacha zambiano||ZK|kwachas zambianos|one=kwacha zambiano
+currency.ZWG	ouro zimbabuense|||ouros zimbabuenses|one=ouro zimbabuense
+grouping	2
+patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤;(#,##0.00 ¤)|#,##0.00 ¤;(#,##0.00 ¤)|{0} - {1}
+symbols.latn	,| |%|+|-|~|E|∞|NaN|:||
+unit.long.hour	horas|{0}/h|{0} horas|one={0} hora
+unit.long.kilometer	quilómetros|{0} por quilómetro|{0} quilómetros|one={0} quilómetro
+unit.long.kilometer-per-hour	quilómetros por hora||{0} quilómetros por hora|one={0} quilómetro por hora
+unit.long.liter-per-kilometer	litros por quilómetro||{0} litros por quilómetro|one={0} litro por quilómetro
+unit.long.mile-scandinavian	milha escandinava||{0} milhas escandinavas|one={0} milha escandinava
+unit.long.second	segundos|{0}/s|{0} segundos|one={0} segundo
+unit.narrow.celsius	°C||{0}°C
+unit.narrow.day	dia|{0}/d|{0} dias|one={0} dia
+unit.narrow.degree	graus||{0}°
+unit.narrow.fluid-ounce	fl oz||{0} fl oz
+unit.narrow.foot	pés|{0}/pé|{0}′
+unit.narrow.gram	grama|{0}/g|{0} g
+unit.narrow.kilogram	kg|{0}/kg|{0} kg
+unit.narrow.kilometer-per-hour	km/h||{0} km/h
+unit.narrow.liter	litro|{0}/l|{0} l
+unit.narrow.meter	metro|{0}/m|{0} m
+unit.narrow.mile-per-hour	mi/h||{0} mi/h
+unit.short.acre	acres||{0} acres|one={0} acre
+unit.short.bit	bit||{0} bit
+unit.short.byte	byte||{0} byte
+unit.short.celsius	graus Celsius||{0} °C
+unit.short.degree	graus||{0} °|one={0}°
+unit.short.fahrenheit	graus Fahrenheit||{0} °F
+unit.short.inch	polegadas|{0}/pol.|{0} pol.
+unit.short.meter	metros|{0}/m|{0} m
+unit.short.meter-per-second	m/s||{0} m/s
+unit.short.mile-per-gallon	milhas/galão||{0} mpg
+unit.short.mile-per-hour	mi/h||{0} mi/h
+unit.short.minute	minutos|{0}/min|{0} min
+=pt-ST
+currency.STN	dobra de São Tomé e Príncipe|Db||dobras de São Tomé e Príncipe|one=dobra de São Tomé e Príncipe
+=pt-TL

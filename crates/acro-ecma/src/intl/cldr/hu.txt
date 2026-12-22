@@ -1,0 +1,348 @@
+=hu
+compact.currency.latn.03	0 E ¤
+compact.currency.latn.04	00 E ¤
+compact.currency.latn.05	000 E ¤
+compact.currency.latn.06	0 M ¤
+compact.currency.latn.07	00 M ¤
+compact.currency.latn.08	000 M ¤
+compact.currency.latn.09	0 Mrd ¤
+compact.currency.latn.10	00 Mrd ¤
+compact.currency.latn.11	000 Mrd ¤
+compact.currency.latn.12	0 B ¤
+compact.currency.latn.13	00 B ¤
+compact.currency.latn.14	000 B ¤
+compact.long.latn.03	0 ezer
+compact.long.latn.04	00 ezer
+compact.long.latn.05	000 ezer
+compact.long.latn.06	0 millió
+compact.long.latn.07	00 millió
+compact.long.latn.08	000 millió
+compact.long.latn.09	0 milliárd
+compact.long.latn.10	00 milliárd
+compact.long.latn.11	000 milliárd
+compact.long.latn.12	0 billió
+compact.long.latn.13	00 billió
+compact.long.latn.14	000 billió
+compact.short.latn.03	0 E
+compact.short.latn.04	00 E
+compact.short.latn.05	000 E
+compact.short.latn.06	0 M
+compact.short.latn.07	00 M
+compact.short.latn.08	000 M
+compact.short.latn.09	0 Mrd
+compact.short.latn.10	00 Mrd
+compact.short.latn.11	000 Mrd
+compact.short.latn.12	0 B
+compact.short.latn.13	00 B
+compact.short.latn.14	000 B
+currency-name.latn	{0} {1}
+currency.AED	EAE-dirham||
+currency.AFN	afgán afghani||؋
+currency.ALL	albán lek||
+currency.AMD	örmény dram||֏
+currency.AOA	angolai kwanza||Kz
+currency.ARS	argentin peso||$
+currency.AUD	ausztrál dollár||$
+currency.AWG	arubai florin||
+currency.AZN	azerbajdzsáni manat||₼
+currency.BAM	bosznia-hercegovinai konvertibilis márka||KM
+currency.BBD	barbadosi dollár||$
+currency.BDT	bangladesi taka||৳
+currency.BHD	bahreini dinár||
+currency.BIF	burundi frank||
+currency.BMD	bermudai dollár||$
+currency.BND	brunei dollár||$
+currency.BOB	bolíviai boliviano||Bs
+currency.BRL	brazil real||R$
+currency.BSD	bahamai dollár||$
+currency.BTN	bhutáni ngultrum||
+currency.BWP	botswanai pula||P
+currency.BYN	belarusz rubel||р.
+currency.BZD	belize-i dollár||$
+currency.CAD	kanadai dollár||$
+currency.CDF	kongói frank||
+currency.CHF	svájci frank||
+currency.CLP	chilei peso||$
+currency.CNY	kínai jüan||¥
+currency.COP	kolumbiai peso||$
+currency.CRC	Costa Rica-i colon||₡
+currency.CUP	kubai peso||$
+currency.CVE	Zöld-foki escudo||
+currency.CZK	cseh korona||Kč
+currency.DJF	dzsibuti frank||
+currency.DKK	dán korona||kr
+currency.DOP	dominikai peso||$
+currency.DZD	algériai dínár||
+currency.EGP	egyiptomi font||E£
+currency.ERN	eritreai nakfa||
+currency.ETB	etiópiai birr||
+currency.EUR	euró||€
+currency.FJD	fidzsi dollár||$
+currency.FKP	falkland-szigeteki font||£
+currency.GBP	angol font||£
+currency.GEL	grúz lari||₾
+currency.GHS	ghánai cedi||GH₵
+currency.GIP	gibraltári font||£
+currency.GMD	gambiai dalasi||
+currency.GNF	guineai frank||FG
+currency.GTQ	guatemalai quetzal||Q
+currency.GYD	guyanai dollár||$
+currency.HKD	hongkongi dollár||$
+currency.HNL	hondurasi lempira||L
+currency.HTG	haiti gourde||
+currency.HUF	magyar forint|Ft|
+currency.IDR	indonéz rúpia||Rp
+currency.ILS	izraeli új sékel||₪
+currency.INR	indiai rúpia||₹
+currency.IQD	iraki dínár||
+currency.IRR	iráni riál||
+currency.ISK	izlandi korona||kr
+currency.JMD	jamaicai dollár||$
+currency.JOD	jordániai dínár||
+currency.JPY	japán jen|¥|
+currency.KES	kenyai shilling||
+currency.KGS	kirgizisztáni szom||⃀
+currency.KHR	kambodzsai riel||៛
+currency.KMF	comorei frank||CF
+currency.KPW	észak-koreai won||₩
+currency.KRW	dél-koreai won||₩
+currency.KWD	kuvaiti dínár||
+currency.KYD	kajmán-szigeteki dollár||$
+currency.KZT	kazahsztáni tenge||₸
+currency.LAK	laoszi kip||₭
+currency.LBP	libanoni font||L£
+currency.LKR	Srí Lanka-i rúpia||Rs
+currency.LRD	libériai dollár||$
+currency.LSL	lesothoi loti||
+currency.LYD	líbiai dínár||
+currency.MAD	marokkói dirham||
+currency.MDL	moldován lei||
+currency.MGA	madagaszkári ariary||Ar
+currency.MKD	macedón dénár||
+currency.MMK	mianmari kyat||K
+currency.MNT	mongóliai tugrik||₮
+currency.MOP	makaói pataca||
+currency.MRU	mauritániai ouguiya||
+currency.MUR	mauritiusi rúpia||Rs
+currency.MVR	maldív-szigeteki rufiyaa||
+currency.MWK	malawi kwacha||
+currency.MXN	mexikói peso||$
+currency.MYR	malajziai ringgit||RM
+currency.MZN	mozambiki metikális||
+currency.NAD	namíbiai dollár||$
+currency.NGN	nigériai naira||₦
+currency.NIO	nicaraguai córdoba||C$
+currency.NOK	norvég korona||kr
+currency.NPR	nepáli rúpia||Rs
+currency.NZD	új-zélandi dollár||$
+currency.OMR	ománi riál||
+currency.PAB	panamai balboa||
+currency.PEN	perui sol||
+currency.PGK	pápua új-guineai kina||
+currency.PHP	fülöp-szigeteki peso||₱
+currency.PKR	pakisztáni rúpia||Rs
+currency.PLN	lengyel zloty||zł
+currency.PYG	paraguayi guarani||₲
+currency.QAR	katari riál||
+currency.RON	román lej||lei
+currency.RSD	szerb dinár||
+currency.RUB	orosz rubel||₽
+currency.RWF	ruandai frank||RF
+currency.SAR	szaúdi riál||
+currency.SBD	salamon-szigeteki dollár||$
+currency.SCR	seychelle-szigeteki rúpia||
+currency.SDG	szudáni font||
+currency.SEK	svéd korona||kr
+currency.SGD	szingapúri dollár||$
+currency.SHP	Szent Ilona-i font||£
+currency.SLE	Sierra Leone-i leone||
+currency.SOS	szomáli shilling||
+currency.SRD	suriname-i dollár||$
+currency.SSP	dél-szudáni font||£
+currency.STN	São Tomé és Príncipe-i dobra||Db
+currency.SYP	szíriai font||£
+currency.SZL	szvázi lilangeni||
+currency.THB	thai baht||฿
+currency.TJS	tádzsikisztáni somoni||
+currency.TMT	türkmenisztáni manat||
+currency.TND	tunéziai dínár||
+currency.TOP	tongai paanga||T$
+currency.TRY	török líra||₺
+currency.TTD	Trinidad és Tobago-i dollár||$
+currency.TWD	tajvani új dollár||NT$
+currency.TZS	tanzániai shilling||
+currency.UAH	ukrán hrivnya||₴
+currency.UGX	ugandai shilling||
+currency.USD	USA-dollár||$
+currency.UYU	uruguayi peso||$
+currency.UZS	üzbegisztáni szom||
+currency.VES	venezuelai bolivar||
+currency.VND	vietnámi dong||₫
+currency.VUV	vanuatui vatu||
+currency.WST	nyugat-szamoai tala||
+currency.XAF	CFA frank BEAC|FCFA|
+currency.XCD	kelet-karibi dollár||$
+currency.XCG	karibi forint|Cg.|
+currency.XOF	CFA frank BCEAO|F CFA|
+currency.XPF	csendes-óceáni valutaközösségi frank|CFPF|
+currency.YER	jemeni riál||
+currency.ZAR	dél-afrikai rand||R
+currency.ZMW	zambiai kwacha||ZK
+currency.ZWG	zimbabwei arany||
+grouping	2
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
+symbols.latn	,| |%|+|-|~|E|∞|NaN|:||
+unit.long.acre	hold||{0} hold
+unit.long.bit	bit||{0} bit
+unit.long.byte	bájt||{0} bájt
+unit.long.celsius	Celsius-fok||{0} Celsius-fok
+unit.long.centimeter	centiméter|{0}/centimeter|{0} centiméter
+unit.long.day	nap|{0}/nap|{0} nap
+unit.long.degree	fok||{0} fok
+unit.long.fahrenheit	Fahrenheit-fok||{0} Fahrenheit-fok
+unit.long.fluid-ounce	folyadékuncia||{0} folyadékuncia
+unit.long.foot	láb|{0}/láb|{0} láb
+unit.long.gallon	gallon|{0}/gallon|{0} gallon
+unit.long.gigabit	gigabit||{0} gigabit
+unit.long.gigabyte	gigabájt||{0} gigabájt
+unit.long.gram	gramm|{0}/gramm|{0} gramm
+unit.long.hectare	hektár||{0} hektár
+unit.long.hour	óra|{0}/óra|{0} óra
+unit.long.inch	hüvelyk|{0}/hüvelyk|{0} hüvelyk
+unit.long.kilobit	kilobit||{0} kilobit
+unit.long.kilobyte	kilobájt||{0} kilobájt
+unit.long.kilogram	kilogramm|{0}/kilogramm|{0} kilogramm
+unit.long.kilometer	kilométer|{0}/kilométer|{0} kilométer
+unit.long.kilometer-per-hour	kilométer per óra||{0} kilométer per óra
+unit.long.liter	liter|{0}/liter|{0} liter
+unit.long.liter-per-kilometer	liter per kilométer||{0} liter per kilométer
+unit.long.megabit	megabit||{0} megabit
+unit.long.megabyte	megabájt||{0} megabájt
+unit.long.meter	méter|{0}/méter|{0} méter
+unit.long.meter-per-second	méter per másodperc||{0} méter per másodperc
+unit.long.microsecond	mikroszekundum||{0} mikroszekundum
+unit.long.mile	mérföld||{0} mérföld
+unit.long.mile-per-gallon	mérföld per gallon||{0} mérföld per gallon
+unit.long.mile-per-hour	mérföld per óra||{0} mérföld per óra
+unit.long.mile-scandinavian	svéd mérföld||{0} svéd mérföld
+unit.long.milliliter	milliliter||{0} milliliter
+unit.long.millimeter	milliméter||{0} milliméter
+unit.long.millisecond	ezredmásodperc||{0} ezredmásodperc
+unit.long.minute	perc|{0}/perc|{0} perc
+unit.long.month	hónap|{0}/hónap|{0} hónap
+unit.long.nanosecond	nanoszekundum||{0} nanoszekundum
+unit.long.ounce	uncia|{0}/uncia|{0} uncia
+unit.long.per	{0} per {1}
+unit.long.percent	százalék||{0} százalék
+unit.long.petabyte	petabájt||{0} petabájt
+unit.long.pound	font|{0}/font|{0} font
+unit.long.second	másodperc|{0}/másodperc|{0} másodperc
+unit.long.stone	stone||{0} stone
+unit.long.terabit	terabit||{0} terabit
+unit.long.terabyte	terabájt||{0} terabájt
+unit.long.week	hét|{0}/hét|{0} hét
+unit.long.yard	yard||{0} yard
+unit.long.year	év|{0}/év|{0} év
+unit.narrow.acre	kh||{0} ac
+unit.narrow.bit	bit||{0} bit
+unit.narrow.byte	B||{0} B
+unit.narrow.celsius	°C||{0} °C
+unit.narrow.centimeter	cm|{0}/cm|{0} cm
+unit.narrow.day	nap|{0}/nap|{0} nap
+unit.narrow.degree	fok||{0}°
+unit.narrow.fahrenheit	°F||{0} °F
+unit.narrow.fluid-ounce	fl oz||{0} fl oz
+unit.narrow.foot	láb|{0}/láb|{0} láb
+unit.narrow.gallon	gal|{0}/gal|{0} gal
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	g|{0}/g|{0} g
+unit.narrow.hectare	ha||{0} ha
+unit.narrow.hour	ó|{0}/ó|{0} ó
+unit.narrow.inch	hüvelyk|{0}/in|{0} hüvelyk
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	kg|{0}/kg|{0} kg
+unit.narrow.kilometer	km|{0}/km|{0} km
+unit.narrow.kilometer-per-hour	km/h||{0} km/h
+unit.narrow.liter	l|{0}/l|{0} l
+unit.narrow.liter-per-kilometer	l/km||{0} l/km
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	m|{0}/m|{0} m
+unit.narrow.meter-per-second	m/s||{0} m/s
+unit.narrow.microsecond	μs||{0} μs
+unit.narrow.mile	mf||{0} mf
+unit.narrow.mile-per-gallon	mpg||{0} mpg
+unit.narrow.mile-per-hour	mph||{0} mph
+unit.narrow.mile-scandinavian	mil||{0} mil
+unit.narrow.milliliter	ml||{0} ml
+unit.narrow.millimeter	mm||{0} mm
+unit.narrow.millisecond	ms||{0} ms
+unit.narrow.minute	p|{0}/p|{0} p
+unit.narrow.month	hónap|{0}/hó|{0} h.
+unit.narrow.nanosecond	ns||{0} ns
+unit.narrow.ounce	oz|{0}/oz|{0} uncia|one={0} oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PB||{0} PB
+unit.narrow.pound	lb|{0}/lb|{0} font|one={0} lb
+unit.narrow.second	mp|{0}/mp|{0} mp
+unit.narrow.stone	st||{0} st
+unit.narrow.terabit	Tb||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	hét|{0}/hét|{0} hét
+unit.narrow.yard	yd||{0} yd
+unit.narrow.year	év|{0}/év|{0} év
+unit.short.acre	kh||{0} kh
+unit.short.bit	bit||{0} bit
+unit.short.byte	bájt||{0} bájt
+unit.short.celsius	°C||{0} °C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	nap|{0}/nap|{0} nap
+unit.short.degree	fok||{0} fok
+unit.short.fahrenheit	°F||{0} °F
+unit.short.fluid-ounce	fl oz||{0} fl oz
+unit.short.foot	láb|{0}/láb|{0} láb
+unit.short.gallon	gal|{0}/gal|{0} gal
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	gram|{0}/g|{0} g
+unit.short.hectare	ha||{0} ha
+unit.short.hour	ó|{0}/ó|{0} ó
+unit.short.inch	hüvelyk|{0}/in|{0} hüvelyk
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	kg|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/h||{0} km/h
+unit.short.liter	l|{0}/l|{0} l
+unit.short.liter-per-kilometer	l/km||{0} l/km
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	m|{0}/m|{0} m
+unit.short.meter-per-second	m/s||{0} m/s
+unit.short.microsecond	μs||{0} μs
+unit.short.mile	mf||{0} mf
+unit.short.mile-per-gallon	mpg||{0} mpg
+unit.short.mile-per-hour	mph||{0} mph
+unit.short.mile-scandinavian	mil||{0} mil
+unit.short.milliliter	ml||{0} ml
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	ms||{0} ms
+unit.short.minute	p|{0}/p|{0} p
+unit.short.month	hónap|{0}/hó|{0} hónap
+unit.short.nanosecond	ns||{0} ns
+unit.short.ounce	oz|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	százalék||{0}%
+unit.short.petabyte	PB||{0} PB
+unit.short.pound	lb|{0}/lb|{0} lb
+unit.short.second	mp|{0}/mp|{0} mp
+unit.short.stone	st||{0} st
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	hét|{0}/hét|{0} hét
+unit.short.yard	yd||{0} yd
+unit.short.year	év|{0}/év|{0} év

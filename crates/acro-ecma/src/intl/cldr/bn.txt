@@ -1,0 +1,398 @@
+=bn
+compact.currency.beng.03	0 হা¤
+compact.currency.beng.04	00 হা¤
+compact.currency.beng.05	0 লা¤
+compact.currency.beng.06	00 লা¤
+compact.currency.beng.07	0 কো¤
+compact.currency.beng.08	00 কো¤
+compact.currency.beng.09	000 কো¤
+compact.currency.beng.10	0শত কো¤|one=0 শত কো¤
+compact.currency.beng.11	0কো¤
+compact.currency.beng.12	0 লা.কো.¤
+compact.currency.beng.13	00 লা.কো.¤
+compact.currency.beng.14	000 লা.কো.¤
+compact.currency.latn.03	0 হা¤
+compact.currency.latn.04	00 হা¤
+compact.currency.latn.05	0 লা¤
+compact.currency.latn.06	00 লা¤
+compact.currency.latn.07	0 কো¤
+compact.currency.latn.08	00 কো¤
+compact.currency.latn.09	000 কো¤
+compact.currency.latn.10	0শত কো¤|one=0 শত কো¤
+compact.currency.latn.11	0কো¤
+compact.currency.latn.12	0 লা.কো.¤
+compact.currency.latn.13	00 লা.কো.¤
+compact.currency.latn.14	000 লা.কো.¤
+compact.long.beng.03	0 হাজার
+compact.long.beng.04	00 হাজার
+compact.long.beng.05	0 লাখ
+compact.long.beng.06	00 লাখ
+compact.long.beng.07	0 কোটি
+compact.long.beng.08	00 কোটি
+compact.long.beng.09	000 কোটি
+compact.long.beng.10	0000 কোটি
+compact.long.beng.11	00000 কোটি
+compact.long.beng.12	0 লাখ কোটি
+compact.long.beng.13	00 লাখ কোটি
+compact.long.beng.14	000 লাখ কোটি
+compact.long.latn.03	0 হাজার
+compact.long.latn.04	00 হাজার
+compact.long.latn.05	0 লাখ
+compact.long.latn.06	00 লাখ
+compact.long.latn.07	0 কোটি
+compact.long.latn.08	00 কোটি
+compact.long.latn.09	000 কোটি
+compact.long.latn.10	0000 কোটি
+compact.long.latn.11	00000 কোটি
+compact.long.latn.12	0 লাখ কোটি
+compact.long.latn.13	00 লাখ কোটি
+compact.long.latn.14	000 লাখ কোটি
+compact.short.beng.03	0 হা
+compact.short.beng.04	00 হা
+compact.short.beng.05	0 লা
+compact.short.beng.06	00 লা
+compact.short.beng.07	0 কো
+compact.short.beng.08	00 কো
+compact.short.beng.09	000 কো
+compact.short.beng.10	0শত কো|one=0 শত কো
+compact.short.beng.11	0কো
+compact.short.beng.12	0 লা.কো.
+compact.short.beng.13	00 লা.কো.
+compact.short.beng.14	000 লা.কো.
+compact.short.latn.03	0 হা
+compact.short.latn.04	00 হা
+compact.short.latn.05	0 লা
+compact.short.latn.06	00 লা
+compact.short.latn.07	0 কো
+compact.short.latn.08	00 কো
+compact.short.latn.09	000 কো
+compact.short.latn.10	0শত কো|one=0 শত কো
+compact.short.latn.11	0কো
+compact.short.latn.12	0 লা.কো.
+compact.short.latn.13	00 লা.কো.
+compact.short.latn.14	000 লা.কো.
+currency-name.beng	{0} {1}
+currency-name.latn	{0} {1}
+currency.AED	সংযুক্ত আরব আমিরাত দিরহাম||
+currency.AFN	আফগান আফগানি||؋
+currency.ALL	আলবেনিয়ান লেক||
+currency.AMD	আরমেনিয়ান দ্রাম||֏
+currency.AOA	এ্যাঙ্গোলান কওয়ানজা||Kz
+currency.ARS	আর্জেন্টিনা পেসো||$
+currency.AUD	অস্ট্রেলিয়ান ডলার|A$|$
+currency.AWG	আরুবা ফ্লোরিন||
+currency.AZN	আজারবাইজান মানাত||₼
+currency.BAM	বসনিয়া এবং হার্জেগোভিনা বিনিমেয় মার্ক||KM
+currency.BBD	বার্বেডোজ ডলার||$
+currency.BDT	বাংলাদেশী টাকা|৳|
+currency.BHD	বাহরাইনি দিনার||
+currency.BIF	বুরুন্ডি ফ্রাঙ্ক||
+currency.BMD	বারমিউডান ডলার||$
+currency.BND	ব্রুনেই ডলার||$
+currency.BOB	বলিভিয়ান বলিভিয়ানো||Bs
+currency.BRL	ব্রাজিলিয়ান রিয়েল|R$|
+currency.BSD	বাহামিয়ান ডলার||$
+currency.BTN	ভুটানি এনগুল্ট্রুম||
+currency.BWP	বতসোয়ানা পুলা||P
+currency.BYN	বেলারুশিয়ান রুবেল||р.
+currency.BZD	বেলিজ ডলার||$
+currency.CAD	কানাডিয়ান ডলার|CA$|$
+currency.CDF	কঙ্গোলিস ফ্র্যাঙ্ক||
+currency.CHF	সুইস ফ্রাঁ||
+currency.CLP	চিলি পেসো||$
+currency.CNY	চীনা য়ুয়ান|CN¥|¥
+currency.COP	কলোম্বিয়ান পেসো||$
+currency.CRC	কোস্টা রিকা কোলোন||₡
+currency.CUP	কিউবান পেসো||$
+currency.CVE	কেপ ভার্দে এসকুডো||
+currency.CZK	চেক প্রজাতন্ত্র কোরুনা||Kč
+currency.DJF	জিবুতি ফ্রাঙ্ক||
+currency.DKK	ড্যানিশ ক্রোন||kr|ড্যানিশ ক্রৌন|one=ড্যানিশ ক্রোন
+currency.DOP	ডোমিনিকান পেসো||$
+currency.DZD	আলজেরীয় দিনার||
+currency.EGP	মিশরীয় পাউন্ড||E£
+currency.ERN	এরিট্রিয়েন নাকফা||
+currency.ETB	ইথিওপিয়ান বির||
+currency.EUR	ইউরো|€|
+currency.FJD	ফিজি ডলার||$
+currency.FKP	ফকল্যান্ড দ্বীপপুঞ্জ পাউন্ড||£
+currency.GBP	ব্রিটিশ পাউন্ড|£|
+currency.GEL	জর্জিয়ান লারি||₾
+currency.GHS	ঘানা সেডি||GH₵
+currency.GIP	জিব্রাল্টার পাউন্ড||£
+currency.GMD	গাম্বিয়া ডালাসি||
+currency.GNF	গিনি ফ্রাঙ্ক||FG
+currency.GTQ	গুয়াতেমালা কুয়েৎজাল||Q
+currency.GYD	গায়ানিজ ডলার||$
+currency.HKD	হংকং ডলার|HK$|$
+currency.HNL	হন্ডুরাস লেম্পিরা||L
+currency.HTG	হাইতি গৌর্দে||
+currency.HUF	হাঙ্গেরিয়ান ফোরিন্ট||Ft
+currency.IDR	ইন্দোনেশিয়ান রুপিয়াহ||Rp
+currency.ILS	ইসরায়েলি নতুন শেকেল|₪|
+currency.INR	ভারতীয় রুপি|₹||ভারতীয় টাকা
+currency.IQD	ইরাকি দিনার||
+currency.IRR	ইরানিয়ান রিয়াল||
+currency.ISK	আইসল্যান্ডীয় ক্রোনা||kr|আইসল্যান্ড ক্রৌন|one=আইসল্যান্ডীয় ক্রোনা
+currency.JMD	জামাইকান ডলার||$
+currency.JOD	জর্ডানিয়ান দিনার||
+currency.JPY	জাপানি ইয়েন|JP¥|¥
+currency.KES	কেনিয়ান শিলিং||
+currency.KGS	কিরগিজস্তান সোম||⃀
+currency.KHR	কম্বোডিয়ান রিয়েল||៛
+currency.KMF	কমোরিয়ান ফ্রাঙ্ক||CF
+currency.KPW	উত্তর কোরিয়ার ওন||₩
+currency.KRW	দক্ষিণ কোরিয়ান ওন|₩|
+currency.KWD	কুয়েতি দিনার||
+currency.KYD	কেম্যান দ্বীপপুঞ্জের ডলার||$
+currency.KZT	কাজাখাস্তানি টেঙ্গে||₸
+currency.LAK	লেউশান কিপ||₭
+currency.LBP	লেবানিজ পাউন্ড||L£
+currency.LKR	শ্রীলঙ্কান রুপি||Rs
+currency.LRD	লিবেরিয়ান ডলার||$
+currency.LSL	লেসুটু লোটি||
+currency.LYD	লিবিয়ান দিনার||
+currency.MAD	মোরোক্কান দিরহাম||
+currency.MDL	মোল্ডোভান লেয়ু||
+currency.MGA	মাদাগাস্কার আরিয়ারি||Ar
+currency.MKD	ম্যাসেডোনিয়ান দিনার||
+currency.MMK	মায়ানমার কিয়াত||K
+currency.MNT	মঙ্গোলিয়ান তুগরিক||₮
+currency.MOP	ম্যাক্যাও পাটাকা||
+currency.MRU	মৌরিতানিয়ান ওউগুইয়া||
+currency.MUR	মৌরিতানিয়ান রুপি||Rs
+currency.MVR	মালদিভিয়ান রুফিয়া||
+currency.MWK	মালাউইয়ান কোয়াচা||
+currency.MXN	ম্যাক্সিকান পেসো|MX$|$
+currency.MYR	মালয়েশিয়ান রিঙ্গিৎ||RM
+currency.MZN	মোজাম্বিক মেটিকেল||
+currency.NAD	নামিবিয়া ডলার||$
+currency.NGN	নাইজেরিয়ান নায়রা||₦
+currency.NIO	নিকারাগুয়ান কর্ডোবা||C$
+currency.NOK	নরওয়েজিয়ান ক্রোন||kr|নরওয়েজিয়ান ক্রোনার|one=নরওয়েজিয়ান ক্রোন
+currency.NPR	নেপালি রুপি||Rs
+currency.NZD	নিউজিল্যান্ড ডলার|NZ$|$
+currency.OMR	ওমানি রিয়াল||
+currency.PAB	পানামানিয়ান বালবোয়া||
+currency.PEN	পেরুভিয়ান সোল||
+currency.PGK	পাপুয়া নিউ গিনিয়ান কিনা||
+currency.PHP	ফিলিপাইন পেসো||₱
+currency.PKR	পাকিস্তানি রুপি||Rs
+currency.PLN	পোলিশ জ্লোটি||zł
+currency.PYG	প্যারাগুয়ান গুয়ারানি||₲
+currency.QAR	কাতার রিয়াল||
+currency.RON	রুমানিয়া লেয়ু||lei
+currency.RSD	সারবিয়ান দিনার||
+currency.RUB	রাশিয়ান রুবেল||₽
+currency.RWF	রুয়ান্ডান ফ্রাঙ্ক||RF
+currency.SAR	সৌদি রিয়াল||
+currency.SBD	সলোমন দ্বীপপুঞ্জ ডলার||$
+currency.SCR	সেয়চেল্লোইস রুপি||
+currency.SDG	সুদানি পাউন্ড||
+currency.SEK	সুইডিশ ক্রোনা||kr
+currency.SGD	সিঙ্গাপুর ডলার||$
+currency.SHP	সেন্ট হেলেনা পাউন্ড||£
+currency.SLE	সিয়েরা লিয়নের লিয়ন||
+currency.SOS	সোমালি শিলিং||
+currency.SRD	সুরিনামিজ ডলার||$
+currency.SSP	দক্ষিণ সুদানি পাউন্ড||£
+currency.STN	সাও টোমে এবং প্রিন্সিপে ডোবরা||Db
+currency.SYP	সিরিয়ান পাউন্ড||£
+currency.SZL	সোয়াজিল্যান্ড লিলাঙ্গেনি||
+currency.THB	থাই বাত|฿|
+currency.TJS	তাজিকিস্তান সোমোনি||
+currency.TMT	তুর্কমেনিস্তান মানত||
+currency.TND	তিউনেশিয়ান দিনার||
+currency.TOP	টোঙ্গা পা’আঙ্গা||T$
+currency.TRY	তুর্কি লিরা||₺
+currency.TTD	ত্রিনিদাদ এবং টোবাগো ডলার||$
+currency.TWD	নতুন তাইওয়ান ডলার|NT$|
+currency.TZS	তাঞ্জনিয়া শিলিং||
+currency.UAH	ইউক্রেইন হৃভনিয়া||₴
+currency.UGX	উগান্ডান শিলিং||
+currency.USD	মার্কিন ডলার|US$|$
+currency.UYU	উরুগুয়ে পেসো||$
+currency.UZS	উজবেকিস্তানি সোম||
+currency.VES	ভেনিজুয়েলীয় বলিভার||
+currency.VND	ভিয়েতনামি ডঙ্গ|₫|
+currency.VUV	ভানুয়াতু ভাতু||
+currency.WST	সামোয়ান টালা||
+currency.XAF	মধ্য আফ্রিকান [CFA] ফ্র্যাঙ্ক|FCFA|
+currency.XCD	পূর্ব ক্যারাবিয়ান ডলার|EC$|$
+currency.XCG	ক্যারিবিয়ান গিল্ডার|Cg.|
+currency.XOF	পশ্চিম আফ্রিকান [CFA] ফ্র্যাঙ্ক|F CFA|
+currency.XPF	সিএফপি ফ্র্যাঙ্ক|CFPF|
+currency.YER	ইয়েমেনি রিয়াল||
+currency.ZAR	দক্ষিণ আফ্রিকান রেন্ড||R
+currency.ZMW	জাম্বিয়ান কওয়াচা||ZK
+currency.ZWG	জিম্বাবায়েন গোল্ড|||জিম্বাবোয়েন গোল্ড
+grouping	1
+nu	beng|beng
+patterns.beng	#,##,##0.###|#,##0%|#,##,##0.00¤|#,##,##0.00 ¤|#,##,##0.00¤;(#,##,##0.00¤)|#,##,##0.00 ¤;(#,##,##0.00 ¤)|{0}–{1}
+patterns.latn	#,##,##0.###|#,##,##0%|#,##,##0.00¤|#,##,##0.00 ¤|#,##,##0.00¤;(#,##,##0.00¤)|#,##,##0.00 ¤;(#,##,##0.00 ¤)|{0}–{1}
+symbols.beng	.|,|%|+|-|~|E|∞|NaN|:||
+symbols.latn	.|,|%|+|-|~|E|∞|NaN|:||
+unit.long.acre	একর||{0} একর
+unit.long.bit	বিট||{0} বিট
+unit.long.byte	বাইট||{0} বাইট
+unit.long.celsius	ডিগ্রী সেলসিয়াস||{0} ডিগ্রী সেলসিয়াস
+unit.long.centimeter	সেন্টিমিটার|{0} প্রতি সেন্টিমিটার|{0} সেন্টিমিটার
+unit.long.day	দিন|{0}/দিন|{0} দিন
+unit.long.degree	ডিগ্রী||{0} ডিগ্রী
+unit.long.fahrenheit	ডিগ্রী ফারেনহাইট||{0} ডিগ্রী ফারেনহাইট
+unit.long.fluid-ounce	ফ্লুইড আউন্স||{0} ফ্লুইড আউন্স
+unit.long.foot	ফুট|{0} প্রতি ফুট|{0} ফুট
+unit.long.gallon	গ্যালন|{0} প্রতি গ্যালন|{0} গ্যালন
+unit.long.gigabit	গিগাবিট||{0} গিগাবিট
+unit.long.gigabyte	গিগাবাইট||{0} গিগাবাইট
+unit.long.gram	গ্রাম|{0} প্রতি গ্রাম|{0} গ্রাম
+unit.long.hectare	হেক্টর||{0} হেক্টর
+unit.long.hour	ঘণ্টা|{0} প্রতি ঘণ্টা|{0} ঘণ্টা
+unit.long.inch	ইঞ্চি|{0} প্রতি ইঞ্চি|{0} ইঞ্চি
+unit.long.kilobit	কিলোবিট||{0} কিলোবিট
+unit.long.kilobyte	কিলোবাইট||{0} কিলোবাইট
+unit.long.kilogram	কিলোগ্রাম|{0} প্রতি কিলোগ্রাম|{0} কিলোগ্রাম
+unit.long.kilometer	কিলোমিটার|{0} প্রতি কিলোমিটার|{0} কিলোমিটার
+unit.long.kilometer-per-hour	ঘণ্টা প্রতি কিলোমিটার||{0} কিলোমিটার প্রতি ঘণ্টা
+unit.long.liter	লিটার|{0} প্রতি লিটার|{0} লিটার
+unit.long.liter-per-kilometer	লিটার, প্রতি কিলোমিটারে||{0} লিটার, প্রতি কিলোমিটারে
+unit.long.megabit	মেগাবিট||{0} মেগাবিট
+unit.long.megabyte	মেগাবাইট||{0} মেগাবাইট
+unit.long.meter	মিটার|{0} প্রতি মিটার|{0} মিটার
+unit.long.meter-per-second	মিটার প্রতি সেকেন্ড||{0} মিটার প্রতি সেকেন্ড
+unit.long.microsecond	মাইক্রোসেকেন্ড||{0} মাইক্রোসেকেন্ড
+unit.long.mile	মাইল||{0} মাইল
+unit.long.mile-per-gallon	মাইল, প্রতি গ্যালনে||{0} মাইল, প্রতি গ্যালনে
+unit.long.mile-per-hour	ঘণ্টা প্রতি মাইল||{0} মাইল প্রতি ঘণ্টা
+unit.long.mile-scandinavian	মাইল-স্ক্যান্ডিনেভিয়ান||{0} মাইল-স্ক্যান্ডিনেভিয়ান
+unit.long.milliliter	মিলিলিটার||{0} মিলিলিটার
+unit.long.millimeter	মিলিমিটার||{0} মিলিমিটার
+unit.long.millisecond	মিলিসেকেন্ড||{0} মিলিসেকেন্ড
+unit.long.minute	মিনিট|{0} প্রতি মিনিট|{0} মিনিট
+unit.long.month	মাস|{0} প্রতি মাস|{0} মাস
+unit.long.nanosecond	ন্যানোসেকেন্ড||{0} ন্যানোসেকেন্ড
+unit.long.ounce	আউন্স|{0} প্রতি আউন্স|{0} আউন্স
+unit.long.per	{1} প্রতি {0}
+unit.long.percent	শতাংশ||{0}শতাংশ
+unit.long.petabyte	পেটাবাইটস||{0} পেটাবাইটস
+unit.long.pound	পাউন্ড|{0} প্রতি পাউন্ড|{0} পাউন্ড
+unit.long.second	সেকেন্ড|{0} প্রতি সেকেন্ড|{0} সেকেন্ড
+unit.long.stone	st||{0} st
+unit.long.terabit	টেরাবিট||{0} টেরাবিট
+unit.long.terabyte	টেরাবাইট||{0} টেরাবাইট
+unit.long.week	সপ্তাহ|{0} প্রতি সপ্তাহ|{0} সপ্তাহ
+unit.long.yard	গজ||{0} গজ
+unit.long.year	বছর|{0} প্রতি বছর|{0} বছর
+unit.narrow.acre	একর||{0} একর
+unit.narrow.bit	বিট||{0} বিট
+unit.narrow.byte	বাইট||{0} বাইট
+unit.narrow.celsius	°C||{0}°C
+unit.narrow.centimeter	সেমি|{0}/সেমি|{0} সেমি
+unit.narrow.day	দিন|{0}/দিন|{0} দিন
+unit.narrow.degree	ডিগ্রী||{0}ডিগ্রী
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	fl oz||{0} fl oz
+unit.narrow.foot	ফুট|{0} প্রতি ফুট|{0} ফুট
+unit.narrow.gallon	gal|{0}/gal|{0} gal
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	গ্রাম|{0}/গ্রা:|{0} গ্রাম
+unit.narrow.hectare	হেক্টর||{0} হেক্টর
+unit.narrow.hour	ঘণ্টা|{0}/ঘ:|{0} ঘঃ
+unit.narrow.inch	ইঞ্চি|{0}/ইঞ্চি|{0} ইঞ্চি
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	কেজি|{0}/কেজি|{0} কেজি
+unit.narrow.kilometer	কিলোমিটার|{0}/কিমি|{0} কিমি
+unit.narrow.kilometer-per-hour	km/hr||{0}kph
+unit.narrow.liter	লিটার|{0}/l|{0} লিটার
+unit.narrow.liter-per-kilometer	লিটার/কিমি||{0} L/km
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	মিটার|{0}/মি|{0} মি
+unit.narrow.meter-per-second	মি/সেক||{0}m/s
+unit.narrow.microsecond	μsecs||{0}μs
+unit.narrow.mile	মাইল||{0} মাইল
+unit.narrow.mile-per-gallon	মাইল/গ্যালন||{0} mpg
+unit.narrow.mile-per-hour	মাইল/ঘণ্টা||{0}mph
+unit.narrow.mile-scandinavian	smi||{0} smi
+unit.narrow.milliliter	mL||{0} mL
+unit.narrow.millimeter	মিমি||{0} মিমি
+unit.narrow.millisecond	মিলিসেকেন্ড||{0} ms
+unit.narrow.minute	মিনিট|{0}/মি:|{0} মিঃ
+unit.narrow.month	মাস|{0}/মাস|{0} মাস
+unit.narrow.nanosecond	ন্যানোসেকেন্ড||{0}ns
+unit.narrow.ounce	আউন্স|{0}/আউন্স|{0} আউন্স
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	শতাংশ||{0}%
+unit.narrow.petabyte	PByte||{0} PB
+unit.narrow.pound	পাউন্ড|{0}/পাউন্ড|{0} পাউন্ড
+unit.narrow.second	সেকেন্ড|{0}/সেঃ|{0} সেঃ
+unit.narrow.stone	st||{0} st
+unit.narrow.terabit	Tbit||{0} Tb
+unit.narrow.terabyte	TByte||{0} TB
+unit.narrow.week	সপ্তাহ|{0}/সপ্তাহ|{0} সপ্তাহ
+unit.narrow.yard	গজ||{0} গজ
+unit.narrow.year	বছর|{0}/বছর|{0} বছর
+unit.short.acre	একর||{0} একর
+unit.short.bit	বিট||{0} বিট
+unit.short.byte	বাইট||{0} বাইট
+unit.short.celsius	deg. C||{0}°C
+unit.short.centimeter	সেমি|{0} প্রতি সেমি|{0} সেমি
+unit.short.day	দিন|{0}/দিন|{0} দিন
+unit.short.degree	ডিগ্রী||{0}ডিগ্রী
+unit.short.fahrenheit	°F||{0}°F
+unit.short.fluid-ounce	fl oz||{0} fl oz
+unit.short.foot	ফুট|{0} প্রতি ফুট|{0} ফুট
+unit.short.gallon	gal|{0}/gal US|{0} gal
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	গ্রাম|{0} প্রতি গ্রাম|{0} গ্রাম|one={0}গ্রাম
+unit.short.hectare	হেক্টর||{0} হেক্টর
+unit.short.hour	ঘণ্টা|{0} প্রতি ঘন্টা|{0} ঘণ্টা
+unit.short.inch	ইঞ্চি|{0} প্রতি ইঞ্চি|{0} ইঞ্চি
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	কেজি|{0} প্রতি কেজি|{0} কেজি
+unit.short.kilometer	কিলোমিটার|{0} প্রতি কিমি|{0} কিমি
+unit.short.kilometer-per-hour	km/h||{0} km/h|one={0} kph
+unit.short.liter	লিটার|{0}/l|{0} লিটার
+unit.short.liter-per-kilometer	লিটার/কিমি||{0} L/km
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	মিটার|{0} প্রতি মি|{0} মি
+unit.short.meter-per-second	মিটার প্রতি সেকেন্ড||{0} m/s
+unit.short.microsecond	μsecs||{0} μs
+unit.short.mile	মাইল||{0} মাইল
+unit.short.mile-per-gallon	মাইল/গ্যালন||{0} mpg
+unit.short.mile-per-hour	মাইল/ঘণ্টা||{0} mph
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	mL||{0} mL
+unit.short.millimeter	মিমি||{0} মিমি
+unit.short.millisecond	মিলিসেকেন্ড||{0} ms
+unit.short.minute	মিনিট|{0} প্রতি মিনিট|{0} মিনিট
+unit.short.month	মাস|{0} প্রতি মাস|{0} মাস
+unit.short.nanosecond	ন্যানোসেকেন্ড||{0} ns
+unit.short.ounce	আউন্স|{0} প্রতি আউন্স|{0} আউন্স
+unit.short.per	{0}/{1}
+unit.short.percent	শতাংশ||{0}%
+unit.short.petabyte	PByte||{0} PB
+unit.short.pound	পাউন্ড|{0}/lb|{0} lb|one={0} পাউন্ড
+unit.short.second	সেকেন্ড|{0} প্রতি সেকেন্ড|{0} সেকেন্ড
+unit.short.stone	st||{0} st
+unit.short.terabit	Tbit||{0} Tb
+unit.short.terabyte	TByte||{0} TB
+unit.short.week	সপ্তাহ|{0} প্রতি সপ্তাহ|{0} সপ্তাহ
+unit.short.yard	গজ||{0} গজ
+unit.short.year	বছর|{0} প্রতি বছর|{0} বছর
+=bn-IN
+currency.AWG	আরুবান গিল্ডার||
+currency.BMD	বারমুডান ডলার||$
+currency.GTQ	গুয়াতেমালান কেৎসাল||Q
+currency.HNL	হন্ডুরান লেম্পিরা||L
+currency.HTG	হাইতিয়ান গুর্দ||
+currency.MXN	মেক্সিকান পেসো|MX$|$
+currency.USD	মার্কিন ডলার|$|
+currency.XCD	পূর্ব ক্যারিবিয়ান ডলার|EC$|$
+patterns.beng	#,##,##0.###|#,##0%|¤#,##,##0.00|¤ #,##,##0.00|¤#,##,##0.00;(¤#,##,##0.00)|¤ #,##,##0.00;(¤ #,##,##0.00)|{0}–{1}
+patterns.latn	#,##,##0.###|#,##,##0%|¤#,##,##0.00|¤ #,##,##0.00|¤#,##,##0.00;(¤#,##,##0.00)|¤ #,##,##0.00;(¤ #,##,##0.00)|{0}–{1}

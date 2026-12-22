@@ -1,0 +1,356 @@
+=ro
+compact.currency.latn.03	0 K ¤
+compact.currency.latn.04	00 K ¤
+compact.currency.latn.05	000 K ¤
+compact.currency.latn.06	0 mil. ¤
+compact.currency.latn.07	00 mil. ¤
+compact.currency.latn.08	000 mil. ¤
+compact.currency.latn.09	0 mld. ¤
+compact.currency.latn.10	00 mld. ¤
+compact.currency.latn.11	000 mld. ¤
+compact.currency.latn.12	0 tril. ¤
+compact.currency.latn.13	00 tril. ¤
+compact.currency.latn.14	000 tril. ¤
+compact.long.latn.03	0 de mii|one=0 mie|few=0 mii
+compact.long.latn.04	00 de mii|one=00 mie|few=00 mii
+compact.long.latn.05	000 de mii|one=000 mie|few=000 mii
+compact.long.latn.06	0 de milioane|one=0 milion|few=0 milioane
+compact.long.latn.07	00 de milioane|one=00 milion|few=00 milioane
+compact.long.latn.08	000 de milioane|one=000 milion|few=000 milioane
+compact.long.latn.09	0 de miliarde|one=0 miliard|few=0 miliarde
+compact.long.latn.10	00 de miliarde|one=00 miliard|few=00 miliarde
+compact.long.latn.11	000 de miliarde|one=000 miliard|few=000 miliarde
+compact.long.latn.12	0 de trilioane|one=0 trilion|few=0 trilioane
+compact.long.latn.13	00 de trilioane|one=00 trilion|few=00 trilioane
+compact.long.latn.14	000 de trilioane|one=000 trilion|few=000 trilioane
+compact.short.latn.03	0 K
+compact.short.latn.04	00 K
+compact.short.latn.05	000 K
+compact.short.latn.06	0 mil.
+compact.short.latn.07	00 mil.
+compact.short.latn.08	000 mil.
+compact.short.latn.09	0 mld.
+compact.short.latn.10	00 mld.
+compact.short.latn.11	000 mld.
+compact.short.latn.12	0 tril.
+compact.short.latn.13	00 tril.
+compact.short.latn.14	000 tril.
+currency-name.latn	{0} de {1}|one={0} {1}|few={0} {1}
+currency.AED	dirham din Emiratele Arabe Unite|||dirhami din Emiratele Arabe Unite|one=dirham din Emiratele Arabe Unite
+currency.AFN	afgani afgan||؋|afgani afgani|one=afgani afgan
+currency.ALL	lek||
+currency.AMD	dram armenesc||֏|drami armenești|one=dram armenesc
+currency.AOA	kwanza angoleză||Kz|kwanze angoleze|one=kwanza angoleză
+currency.ARS	peso argentinian||$|pesos argentinieni|one=peso argentinian
+currency.AUD	dolar australian||$|dolari australieni|one=dolar australian
+currency.AWG	florin aruban|||florini arubani|one=florin aruban
+currency.AZN	manat azer||₼|manați azeri|one=manat azer
+currency.BAM	marcă convertibilă||KM|mărci convertibile|one=marcă convertibilă
+currency.BBD	dolar din Barbados||$|dolari din Barbados|one=dolar din Barbados
+currency.BDT	taka din Bangladesh||৳
+currency.BHD	dinar din Bahrain|||dinari din Bahrain|one=dinar din Bahrain
+currency.BIF	franc burundez|||franci burundezi|one=franc burundez
+currency.BMD	dolar din Bermuda||$|dolari din Bermuda|one=dolar din Bermuda
+currency.BND	dolar din Brunei||$|dolari Brunei|one=dolar din Brunei|few=dolari din Brunei
+currency.BOB	boliviano||Bs
+currency.BRL	real||R$|reali|one=real
+currency.BSD	dolar din Bahamas||$|dolari din Bahamas|one=dolar din Bahamas
+currency.BTN	ngultrum din Bhutan||
+currency.BWP	pula Botswana||P
+currency.BYN	rublă belarusă||р.|ruble belaruse|one=rublă belarusă
+currency.BZD	dolar din Belize||$|dolari din Belize|one=dolar din Belize
+currency.CAD	dolar canadian||$|dolari canadieni|one=dolar canadian
+currency.CDF	franc congolez|||franci congolezi|one=franc congolez
+currency.CHF	franc elvețian|||franci elvețieni|one=franc elvețian
+currency.CLP	peso chilian||$|pesos chilieni|one=peso chilian
+currency.CNY	yuan chinezesc||¥|yuani chinezești|one=yuan chinezesc
+currency.COP	peso columbian||$|pesos columbieni|one=peso columbian
+currency.CRC	colón costarican||₡|colóni costaricani|one=colón costarican
+currency.CUP	peso cubanez||$|pesos cubanezi|one=peso cubanez
+currency.CVE	escudo caboverdian|||escudo caboverdieni|one=escudo caboverdian
+currency.CZK	coroană cehă||Kč|coroane cehe|one=coroană cehă
+currency.DJF	franc djiboutian|||franci djiboutieni|one=franc djiboutian
+currency.DKK	coroană daneză||kr|coroane daneze|one=coroană daneză
+currency.DOP	peso dominican||$|pesos dominicani|one=peso dominican
+currency.DZD	dinar algerian|||dinari algerieni|one=dinar algerian
+currency.EGP	liră egipteană||E£|lire egiptene|one=liră egipteană
+currency.ERN	nakfa eritreeană|||nakfa eritreene|one=nakfa eritreeană
+currency.ETB	birr etiopian|||birri etiopieni|one=birr etiopian
+currency.EUR	euro||€
+currency.FJD	dolar fijian||$|dolari fijieni|one=dolar fijian
+currency.FKP	liră din Insulele Falkland||£|lire din Insulele Falkland|one=liră din Insulele Falkland
+currency.GBP	liră sterlină||£|lire sterline|one=liră sterlină
+currency.GEL	lari georgian||₾|lari georgieni|one=lari georgian
+currency.GHS	cedi ghanez||GH₵|cedi ghanezi|one=cedi ghanez
+currency.GIP	liră din Gibraltar||£|lire Gibraltar|one=liră din Gibraltar|few=lire din Gibraltar
+currency.GMD	dalasi din Gambia||
+currency.GNF	franc guineean||FG|franci guineeni|one=franc guineean
+currency.GTQ	quetzal guatemalez||Q|quetzali guatemalezi|one=quetzal guatemalez
+currency.GYD	dolar guyanez||$|dolari guyanezi|one=dolar guyanez
+currency.HKD	dolar din Hong Kong||$|dolari din Hong Kong|one=dolar din Hong Kong
+currency.HNL	lempira honduriană||L|lempire honduriene|one=lempiră honduriană
+currency.HTG	gourde din Haiti||
+currency.HUF	forint||Ft|forinți|one=forint
+currency.IDR	rupie indoneziană||Rp|rupii indoneziene|one=rupie indoneziană
+currency.ILS	shekel israelian nou||₪|shekeli israelieni noi|one=shekel israelian nou
+currency.INR	rupie indiană||₹|rupii indiene|one=rupie indiană
+currency.IQD	dinar irakian|||dinari irakieni|one=dinar irakian
+currency.IRR	rial iranian|||riali iranieni|one=rial iranian
+currency.ISK	coroană islandeză||kr|coroane islandeze|one=coroană islandeză
+currency.JMD	dolar jamaican||$|dolari jamaicani|one=dolar jamaican
+currency.JOD	dinar iordanian|||dinari iordanieni|one=dinar iordanian
+currency.JPY	yen japonez||¥|yeni japonezi|one=yen japonez
+currency.KES	șiling kenyan|||șilingi kenyeni|one=șiling kenyan
+currency.KGS	som kârgâz||⃀|somi kârgâzi|one=som kârgâz
+currency.KHR	riel cambodgian||៛|rieli cambodgieni|one=riel cambodgian
+currency.KMF	franc comorian||CF|franci comorieni|one=franc comorian
+currency.KPW	won nord-coreean||₩|woni nord-coreeni|one=won nord-coreean
+currency.KRW	won sud-coreean||₩|woni sud-coreeni|one=won sud-coreean
+currency.KWD	dinar kuweitian|||dinari kuweitieni|one=dinar kuweitian
+currency.KYD	dolar din Insulele Cayman||$|dolari din Insulele Cayman|one=dolar din Insulele Cayman
+currency.KZT	tenge kazahă||₸|tenge kazahe|one=tenge kazahă
+currency.LAK	kip laoțian||₭|kipi laoțieni|one=kip laoțian
+currency.LBP	liră libaneză||L£|lire libaneze|one=liră libaneză
+currency.LKR	rupie srilankeză||Rs|rupii srilankeze|one=rupie srilankeză
+currency.LRD	dolar liberian||$|dolari liberieni|one=dolar liberian
+currency.LSL	loti lesothian|||maloti lesothieni|one=loti lesothian
+currency.LYD	dinar libian|||dinari libieni|one=dinar libian
+currency.MAD	dirham marocan|||dirhami marocani|one=dirham marocan
+currency.MDL	leu moldovenesc|||lei moldovenești|one=leu moldovenesc
+currency.MGA	ariary malgaș||Ar|ariary malgași|one=ariary malgaș
+currency.MKD	denar|||denari|one=denar
+currency.MMK	kyat din Myanmar||K|kyați din Myanmar|one=kyat din Myanmar
+currency.MNT	tugrik mongol||₮|tugrici mongoli|one=tugrik mongol
+currency.MOP	pataca din Macao||
+currency.MRU	ouguiya mauritană|||ouguiya mauritane|one=ouguiya mauritană
+currency.MUR	rupie mauritiană||Rs|rupii mauritiene|one=rupie mauritiană
+currency.MVR	rufiyaa maldiviană|||rufiyaa maldiviene|one=rufiyaa maldiviană
+currency.MWK	kwacha malawiană|||kwache malawiene|one=kwacha malawiană
+currency.MXN	peso mexican||$|pesos mexicani|one=peso mexican
+currency.MYR	ringgit malaiezian||RM|ringgit malaiezieni|one=ringgit malaiezian
+currency.MZN	metical mozambican|||meticali mozambicani|one=metical mozambican
+currency.NAD	dolar namibian||$|dolari namibieni|one=dolar namibian
+currency.NGN	naira nigeriană||₦|naire nigeriene|one=naira nigeriană
+currency.NIO	córdoba oro||C$|córdobe oro|one=córdoba oro
+currency.NOK	coroană norvegiană||kr|coroane norvegiene|one=coroană norvegiană
+currency.NPR	rupie nepaleză||Rs|rupii nepaleze|one=rupie nepaleză
+currency.NZD	dolar neozeelandez||$|dolari neozeelandezi|one=dolar neozeelandez
+currency.OMR	rial omanez|||riali omanezi|one=rial omanez
+currency.PAB	balboa panameză|||balboa panameze|one=balboa panameză
+currency.PEN	sol|||soli|one=sol
+currency.PGK	kina din Papua-Noua Guinee||
+currency.PHP	peso filipinez||₱|pesos filipinezi|one=peso filipinez
+currency.PKR	rupie pakistaneză||Rs|rupii pakistaneze|one=rupie pakistaneză
+currency.PLN	zlot||zł|zloți|one=zlot
+currency.PYG	guarani||₲
+currency.QAR	rial qatarian|||riali qatarieni|one=rial qatarian
+currency.RON	leu românesc||lei|lei românești|one=leu românesc
+currency.RSD	dinar sârbesc|||dinari sârbești|one=dinar sârbesc
+currency.RUB	rublă rusească||₽|ruble rusești|one=rublă rusească
+currency.RWF	franc rwandez||RF|franci rwandezi|one=franc rwandez
+currency.SAR	rial saudit|||riali saudiți|one=rial saudit
+currency.SBD	dolar din Insulele Solomon||$|dolari din Insulele Solomon|one=dolar din Insulele Solomon
+currency.SCR	rupie seychelleză|||rupii seychelleze|one=rupie seychelleză
+currency.SDG	liră sudaneză|||lire sudaneze|one=liră sudaneză
+currency.SEK	coroană suedeză||kr|coroane suedeze|one=coroană suedeză
+currency.SGD	dolar singaporez||$|dolari singaporezi|one=dolar singaporez
+currency.SHP	liră din Sfânta Elena (Sfânta Elena și Ascension)||£|lire din Sfânta Elena (Sfânta Elena și Ascension)|one=liră din Sfânta Elena (Sfânta Elena și Ascension)
+currency.SLE	leone din Sierra Leone|||leoni din Sierra Leone|one=leone din Sierra Leone
+currency.SOS	șiling somalez|||șilingi somalezi|one=șiling somalez
+currency.SRD	dolar surinamez||$|dolari surinamezi|one=dolar surinamez
+currency.SSP	liră din Sudanul de Sud||£|lire din Sudanul de Sud|one=liră din Sudanul de Sud
+currency.STN	dobra din São Tomé și Príncipe||Db|dobre din São Tomé și Príncipe|one=dobra din São Tomé și Príncipe
+currency.SYP	liră siriană||£|lire siriene|one=liră siriană
+currency.SZL	lilangeni din Swaziland|||emalangeni din Swaziland|one=lilangeni din Swaziland
+currency.THB	baht thailandez||฿|bahți thailandezi|one=baht thailandez
+currency.TJS	somoni tadjic|||somoni tadjici|one=somoni tajdic
+currency.TMT	manat turkmen|||manat turkmeni|one=manat turkmen
+currency.TND	dinar tunisian|||dinari tunisieni|one=dinar tunisian
+currency.TOP	pa’anga tongană||T$|pa’anga tongane|one=pa’anga tongană
+currency.TRY	liră turcească||₺|lire turcești|one=liră turcească
+currency.TTD	dolar din Trinidad și Tobago||$|dolari din Trinidad și Tobago|one=dolar din Trinidad și Tobago
+currency.TWD	dolar nou din Taiwan||NT$|dolari noi Taiwan|one=dolar nou din Taiwan|few=dolari noi din Taiwan
+currency.TZS	șiling tanzanian|||șilingi tanzanieni|one=șiling tanzanian
+currency.UAH	grivnă||₴|grivne|one=grivnă
+currency.UGX	șiling ugandez|||șilingi ugandezi|one=șiling ugandez
+currency.USD	dolar american||$|dolari americani|one=dolar american
+currency.UYU	peso uruguayan||$|pesos uruguayeni|one=peso uruguayan
+currency.UZS	sum Uzbekistan||
+currency.VES	bolívar soberano|||bolívari soberano|one=bolívar soberano
+currency.VND	dong vietnamez||₫|dongi vietnamezi|one=dong vietnamez
+currency.VUV	vatu din Vanuatu||
+currency.WST	tala samoană|||tala samoană|few=tala samoane
+currency.XAF	franc CFA BEAC|FCFA||franci CFA central-africani|one=franc CFA BEAC|few=franci CFA BEAC
+currency.XCD	dolar est-caraib||$|dolari est-caraibi|one=dolar est-caraib
+currency.XCG	gulden caraib|Cg.||guldeni caraibi|one=gulden caraib
+currency.XOF	franc CFA BCEAO|F CFA||franci CFA BCEAO|one=franc CFA BCEAO
+currency.XPF	franc CFP|CFPF||franci CFP|one=franc CFP
+currency.YER	rial yemenit|||riali yemeniți|one=rial yemenit
+currency.ZAR	rand sud-african||R|ranzi sud-africani|one=rand sud-african
+currency.ZMW	kwacha zambian||ZK|kwache zambiene|one=kwacha zambian
+currency.ZWG	Zimbabwe Gold||
+grouping	1
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤;(#,##0.00 ¤)|#,##0.00 ¤;(#,##0.00 ¤)|{0} - {1}
+symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
+unit.long.acre	acri||{0} de acri|one={0} acru|few={0} acri
+unit.long.bit	biți||{0} de biți|one={0} bit|few={0} biți
+unit.long.byte	byți||{0} de byți|one={0} byte|few={0} byți
+unit.long.celsius	grade Celsius||{0} de grade Celsius|one={0} grad Celsius|few={0} grade Celsius
+unit.long.centimeter	centimetri|{0} pe centimetru|{0} de centimetri|one={0} centimetru|few={0} centimetri
+unit.long.day	zile|{0} pe zi|{0} de zile|one={0} zi|few={0} zile
+unit.long.degree	grade||{0} de grade|one={0} grad|few={0} grade
+unit.long.fahrenheit	grade Fahrenheit||{0} de grade Fahrenheit|one={0} grad Fahrenheit|few={0} grade Fahrenheit
+unit.long.fluid-ounce	uncii lichide||{0} de uncii lichide|one={0} uncie lichidă|few={0} uncii lichide
+unit.long.foot	picioare|{0} pe picior|{0} de picioare|one={0} picior|few={0} picioare
+unit.long.gallon	galoane|{0} per galon|{0} de galoane|one={0} galon|few={0} galoane
+unit.long.gigabit	gigabiți||{0} de gigabiți|one={0} gigabit|few={0} gigabiți
+unit.long.gigabyte	gigabyți||{0} de gigabyți|one={0} gigabyte|few={0} gigabyți
+unit.long.gram	grame|{0} per gram|{0} de grame|one={0} gram|few={0} grame
+unit.long.hectare	hectare||{0} de hectare|one={0} hectar|few={0} hectare
+unit.long.hour	ore|{0} pe oră|{0} de ore|one={0} oră|few={0} ore
+unit.long.inch	inchi|{0} pe inch|{0} de inchi|one={0} inch|few={0} inchi
+unit.long.kilobit	kilobiți||{0} de kilobiți|one={0} kilobit|few={0} kilobiți
+unit.long.kilobyte	kilobyți||{0} de kilobyți|one={0} kilobyte|few={0} kilobyți
+unit.long.kilogram	kilograme|{0} per kilogram|{0} de kilograme|one={0} kilogram|few={0} kilograme
+unit.long.kilometer	kilometri|{0} pe kilometru|{0} de kilometri|one={0} kilometru|few={0} kilometri
+unit.long.kilometer-per-hour	kilometri pe oră||{0} de kilometri pe oră|one={0} kilometru pe oră|few={0} kilometri pe oră
+unit.long.liter	litri|{0} pe litru|{0} de litri|one={0} litru|few={0} litri
+unit.long.liter-per-kilometer	litri pe kilometru||{0} de litri pe kilometru|one={0} litru pe kilometru|few={0} litri pe kilometru
+unit.long.megabit	megabiți||{0} de megabiți|one={0} megabit|few={0} megabiți
+unit.long.megabyte	megabyți||{0} de megabyți|one={0} megabyte|few={0} megabyți
+unit.long.meter	metri|{0} pe metru|{0} de metri|one={0} metru|few={0} metri
+unit.long.meter-per-second	metri pe secundă||{0} de metri pe secundă|one={0} metru pe secundă|few={0} metri pe secundă
+unit.long.microsecond	microsecunde||{0} de microsecunde|one={0} microsecundă|few={0} microsecunde
+unit.long.mile	mile||{0} de mile|one={0} milă|few={0} mile
+unit.long.mile-per-gallon	mile pe galon||{0} de mile pe galon|one={0} milă pe galon|few={0} mile pe galon
+unit.long.mile-per-hour	mile pe oră||{0} de mile pe oră|one={0} milă pe oră|few={0} mile pe oră
+unit.long.mile-scandinavian	milă scandinavă||{0} de mile scandinave|one={0} milă scandinavă|few={0} mile scandinave
+unit.long.milliliter	mililitri||{0} de mililitri|one={0} mililitru|few={0} mililitri
+unit.long.millimeter	milimetri||{0} de milimetri|one={0} milimetru|few={0} milimetri
+unit.long.millisecond	milisecunde||{0} de milisecunde|one={0} milisecundă|few={0} milisecunde
+unit.long.minute	minute|{0} pe minut|{0} de minute|one={0} minut|few={0} minute
+unit.long.month	luni|{0} pe lună|{0} de luni|one={0} lună|few={0} luni
+unit.long.nanosecond	nanosecunde||{0} de nanosecunde|one={0} nanosecundă|few={0} nanosecunde
+unit.long.ounce	uncii|{0} per uncie|{0} de uncii|one={0} uncie|few={0} uncii
+unit.long.per	{0} pe {1}
+unit.long.percent	procent||{0} de procente|one={0} procent|few={0} procente
+unit.long.petabyte	petabyți||{0} de petabyți|one={0} petabyte|few={0} petabyți
+unit.long.pound	livre|{0} per livră|{0} de livre|one={0} livră|few={0} livre
+unit.long.second	secunde|{0} pe secundă|{0} de secunde|one={0} secundă|few={0} secunde
+unit.long.stone	stone||{0} de stone|one={0} stone|few={0} stone
+unit.long.terabit	terabiți||{0} de terabiți|one={0} terabit|few={0} terabiți
+unit.long.terabyte	terabyți||{0} de terabyți|one={0} terabyte|few={0} terabyți
+unit.long.week	săptămâni|{0} pe săptămână|{0} de săptămâni|one={0} săptămână|few={0} săptămâni
+unit.long.yard	iarzi||{0} de iarzi|one={0} iard|few={0} iarzi
+unit.long.year	ani|{0} pe an|{0} de ani|one={0} an|few={0} ani
+unit.narrow.acre	acru||{0} ac.
+unit.narrow.bit	b||{0} b
+unit.narrow.byte	B||{0} B
+unit.narrow.celsius	°C||{0} °C
+unit.narrow.centimeter	cm|{0}/cm|{0} cm
+unit.narrow.day	zi|{0}/zi|{0} z
+unit.narrow.degree	grad||{0}°
+unit.narrow.fahrenheit	°F||{0} °F
+unit.narrow.fluid-ounce	fl oz||{0} fl oz
+unit.narrow.foot	ft|{0}/ft|{0} ft
+unit.narrow.gallon	gal|{0}/gal|{0} gal
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	g|{0}/g|{0} g
+unit.narrow.hectare	hectar||{0} ha
+unit.narrow.hour	oră|{0}/h|{0} h
+unit.narrow.inch	in|{0}/in|{0} in
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	kg|{0}/kg|{0} kg
+unit.narrow.kilometer	km|{0}/km|{0} km
+unit.narrow.kilometer-per-hour	km/h||{0} km/h
+unit.narrow.liter	l|{0}/l|{0} l
+unit.narrow.liter-per-kilometer	l/km||{0} l/km
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	m|{0}/m|{0} m
+unit.narrow.meter-per-second	m/s||{0} m/s
+unit.narrow.microsecond	μs||{0} μs
+unit.narrow.mile	mi||{0} mi
+unit.narrow.mile-per-gallon	mi/gal||{0} mi/gal
+unit.narrow.mile-per-hour	mi/h||{0} mi/h
+unit.narrow.mile-scandinavian	smi||{0} smi
+unit.narrow.milliliter	ml||{0} ml
+unit.narrow.millimeter	mm||{0} mm
+unit.narrow.millisecond	ms||{0} ms
+unit.narrow.minute	m|{0}/min.|{0} m
+unit.narrow.month	l|{0}/lună|{0} l
+unit.narrow.nanosecond	ns||{0} ns
+unit.narrow.ounce	oz|{0}/oz|{0} oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PB||{0} PB
+unit.narrow.pound	lb|{0}/lb|{0} lb
+unit.narrow.second	s|{0}/s|{0} s
+unit.narrow.stone	st||{0} st
+unit.narrow.terabit	Tb||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	săpt.|{0}/săpt.|{0} săpt.
+unit.narrow.yard	yd||{0} yd
+unit.narrow.year	a|{0}/an|{0} a
+unit.short.acre	acri||{0} ac.
+unit.short.bit	b||{0} b
+unit.short.byte	B||{0} B
+unit.short.celsius	°C||{0} °C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	zile|{0}/zi|{0} zile|one={0} zi
+unit.short.degree	grade||{0}°
+unit.short.fahrenheit	°F||{0} °F
+unit.short.fluid-ounce	fl oz||{0} fl oz
+unit.short.foot	ft|{0}/ft|{0} ft
+unit.short.gallon	gal|{0}/gal|{0} gal
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	grame|{0}/g|{0} g
+unit.short.hectare	ha||{0} ha
+unit.short.hour	ore|{0}/h|{0} ore|one={0} oră
+unit.short.inch	in|{0}/in|{0} in
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	kg|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/h||{0} km/h
+unit.short.liter	litri|{0}/l|{0} l
+unit.short.liter-per-kilometer	l/km||{0} l/km
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	metri|{0}/m|{0} m
+unit.short.meter-per-second	m/s||{0} m/s
+unit.short.microsecond	μs||{0} μs
+unit.short.mile	mi||{0} mi
+unit.short.mile-per-gallon	mile/gal.||{0} mile/gal.|one={0} milă/gal.
+unit.short.mile-per-hour	mi/h||{0} mi/h
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	ml||{0} ml
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	ms||{0} ms
+unit.short.minute	min.|{0}/min.|{0} min.
+unit.short.month	luni|{0}/lună|{0} luni|one={0} lună
+unit.short.nanosecond	ns||{0} ns
+unit.short.ounce	oz|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	%||{0}%
+unit.short.petabyte	PB||{0} PB
+unit.short.pound	lb|{0}/lb|{0} lb
+unit.short.second	s|{0}/s|{0} s
+unit.short.stone	st||{0} st
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	săptămâni|{0}/săpt.|{0} săpt.
+unit.short.yard	yd||{0} yd
+unit.short.year	ani|{0}/an|{0} ani|one={0} an
+=ro-MD
+currency.MDL	leu moldovenesc|L||lei moldovenești|one=leu moldovenesc
+unit.narrow.day	zi|{0}/zi|{0} zile|one={0} zi
+unit.narrow.millisecond	msec||{0} ms
+unit.narrow.minute	min|{0}/min.|{0} min.
+unit.narrow.month	lună|{0}/lună|{0} luni|one={0} lună
+unit.narrow.year	a|{0}/an|{0} ani|one={0} an
+unit.short.millisecond	milisec.||{0} ms

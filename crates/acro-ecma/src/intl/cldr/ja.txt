@@ -1,0 +1,363 @@
+=ja
+compact.currency.latn.03	0
+compact.currency.latn.04	¤0万
+compact.currency.latn.05	¤00万
+compact.currency.latn.06	¤000万
+compact.currency.latn.07	¤0000万
+compact.currency.latn.08	¤0億
+compact.currency.latn.09	¤00億
+compact.currency.latn.10	¤000億
+compact.currency.latn.11	¤0000億
+compact.currency.latn.12	¤0兆
+compact.currency.latn.13	¤00兆
+compact.currency.latn.14	¤000兆
+compact.currency.latn.15	¤0000兆
+compact.currency.latn.16	¤0京
+compact.currency.latn.17	¤00京
+compact.currency.latn.18	¤000京
+compact.currency.latn.19	¤0000京
+compact.long.latn.03	0
+compact.long.latn.04	0万
+compact.long.latn.05	00万
+compact.long.latn.06	000万
+compact.long.latn.07	0000万
+compact.long.latn.08	0億
+compact.long.latn.09	00億
+compact.long.latn.10	000億
+compact.long.latn.11	0000億
+compact.long.latn.12	0兆
+compact.long.latn.13	00兆
+compact.long.latn.14	000兆
+compact.long.latn.15	0000兆
+compact.long.latn.16	0京
+compact.long.latn.17	00京
+compact.long.latn.18	000京
+compact.long.latn.19	0000京
+compact.short.latn.03	0
+compact.short.latn.04	0万
+compact.short.latn.05	00万
+compact.short.latn.06	000万
+compact.short.latn.07	0000万
+compact.short.latn.08	0億
+compact.short.latn.09	00億
+compact.short.latn.10	000億
+compact.short.latn.11	0000億
+compact.short.latn.12	0兆
+compact.short.latn.13	00兆
+compact.short.latn.14	000兆
+compact.short.latn.15	0000兆
+compact.short.latn.16	0京
+compact.short.latn.17	00京
+compact.short.latn.18	000京
+compact.short.latn.19	0000京
+currency-name.latn	{0}{1}
+currency.AED	アラブ首長国連邦ディルハム|||UAE ディルハム
+currency.AFN	アフガニスタン アフガニー||؋
+currency.ALL	アルバニア レク||
+currency.AMD	アルメニア ドラム||֏
+currency.AOA	アンゴラ クワンザ||Kz
+currency.ARS	アルゼンチン ペソ||$
+currency.AUD	オーストラリア ドル|A$|$
+currency.AWG	アルバ フロリン||
+currency.AZN	アゼルバイジャン マナト||₼
+currency.BAM	ボスニア・ヘルツェゴビナ 兌換マルク (BAM)||KM
+currency.BBD	バルバドス ドル||$
+currency.BDT	バングラデシュ タカ||৳
+currency.BHD	バーレーン ディナール||
+currency.BIF	ブルンジ フラン||
+currency.BMD	バミューダ ドル||$
+currency.BND	ブルネイ ドル||$
+currency.BOB	ボリビア ボリビアーノ||Bs
+currency.BRL	ブラジル レアル|R$|
+currency.BSD	バハマ ドル||$
+currency.BTN	ブータン ニュルタム||
+currency.BWP	ボツワナ プラ||P
+currency.BYN	ベラルーシ ルーブル||р.
+currency.BZD	ベリーズ ドル||$
+currency.CAD	カナダ ドル|CA$|$
+currency.CDF	コンゴ フラン||
+currency.CHF	スイス フラン||
+currency.CLP	チリ ペソ||$
+currency.CNY	中国人民元|元|￥
+currency.COP	コロンビア ペソ||$
+currency.CRC	コスタリカ コロン||₡
+currency.CUP	キューバ ペソ||$
+currency.CVE	カーボベルデ エスクード||
+currency.CZK	チェコ コルナ||Kč
+currency.DJF	ジブチ フラン||
+currency.DKK	デンマーク クローネ||kr
+currency.DOP	ドミニカ ペソ||$
+currency.DZD	アルジェリア ディナール||
+currency.EGP	エジプト ポンド||E£
+currency.ERN	エリトリア ナクファ||
+currency.ETB	エチオピア ブル||
+currency.EUR	ユーロ|€|
+currency.FJD	フィジー ドル||$
+currency.FKP	フォークランド（マルビナス）諸島 ポンド||£
+currency.GBP	英国ポンド|£|
+currency.GEL	ジョージア ラリ||₾
+currency.GHS	ガーナ セディ||GH₵
+currency.GIP	ジブラルタル ポンド||£
+currency.GMD	ガンビア ダラシ||
+currency.GNF	ギニア フラン||FG
+currency.GTQ	グアテマラ ケツァル||Q
+currency.GYD	ガイアナ ドル||$
+currency.HKD	香港ドル|HK$|$
+currency.HNL	ホンジュラス レンピラ||L
+currency.HTG	ハイチ グールド||
+currency.HUF	ハンガリー フォリント||Ft
+currency.IDR	インドネシア ルピア||Rp
+currency.ILS	イスラエル新シェケル|₪|
+currency.INR	インド ルピー|₹|
+currency.IQD	イラク ディナール||
+currency.IRR	イラン リアル||
+currency.ISK	アイスランド クローナ||kr
+currency.JMD	ジャマイカ ドル||$
+currency.JOD	ヨルダン ディナール||
+currency.JPY	日本円|￥||円
+currency.KES	ケニア シリング||
+currency.KGS	キルギス ソム||⃀
+currency.KHR	カンボジア リエル||៛
+currency.KMF	コモロ フラン||CF
+currency.KPW	北朝鮮ウォン||₩
+currency.KRW	韓国ウォン|₩|
+currency.KWD	クウェート ディナール||
+currency.KYD	ケイマン諸島 ドル||$
+currency.KZT	カザフスタン テンゲ||₸
+currency.LAK	ラオス キープ||₭
+currency.LBP	レバノン ポンド||L£
+currency.LKR	スリランカ ルピー||Rs
+currency.LRD	リベリア ドル||$
+currency.LSL	レソト ロティ||
+currency.LYD	リビア ディナール||
+currency.MAD	モロッコ ディルハム||
+currency.MDL	モルドバ レイ||
+currency.MGA	マダガスカル アリアリ||Ar
+currency.MKD	マケドニア デナル||
+currency.MMK	ミャンマー チャット||K
+currency.MNT	モンゴル トグログ||₮
+currency.MOP	マカオ パタカ||
+currency.MRU	モーリタニア ウギア||
+currency.MUR	モーリシャス ルピー||Rs
+currency.MVR	モルディブ ルフィア||
+currency.MWK	マラウィ クワチャ||
+currency.MXN	メキシコ ペソ|MX$|$
+currency.MYR	マレーシア リンギット||RM
+currency.MZN	モザンビーク メティカル||
+currency.NAD	ナミビア ドル||$
+currency.NGN	ナイジェリア ナイラ||₦
+currency.NIO	ニカラグア コルドバ オロ||C$
+currency.NOK	ノルウェー クローネ||kr
+currency.NPR	ネパール ルピー||Rs
+currency.NZD	ニュージーランド ドル|NZ$|$
+currency.OMR	オマーン リアル||
+currency.PAB	パナマ バルボア||
+currency.PEN	ペルー ソル||
+currency.PGK	パプアニューギニア キナ||
+currency.PHP	フィリピン ペソ||₱
+currency.PKR	パキスタン ルピー||Rs
+currency.PLN	ポーランド ズウォティ||zł
+currency.PYG	パラグアイ グアラニ||₲
+currency.QAR	カタール リアル||
+currency.RON	ルーマニア レイ||レイ
+currency.RSD	セルビア ディナール||
+currency.RUB	ロシア ルーブル||₽
+currency.RWF	ルワンダ フラン||RF
+currency.SAR	サウジ リヤル||
+currency.SBD	ソロモン諸島 ドル||$
+currency.SCR	セーシェル ルピー||
+currency.SDG	スーダン ポンド||
+currency.SEK	スウェーデン クローナ||kr
+currency.SGD	シンガポール ドル||$
+currency.SHP	セントヘレナ ポンド||£
+currency.SLE	シエラレオネ レオン||
+currency.SOS	ソマリア シリング||
+currency.SRD	スリナム ドル||$
+currency.SSP	南スーダン ポンド||£
+currency.STN	サントメ・プリンシペ ドブラ||Db
+currency.SYP	シリア ポンド||£
+currency.SZL	スワジランド リランゲニ||
+currency.THB	タイ バーツ||฿
+currency.TJS	タジキスタン ソモニ||
+currency.TMT	トルクメニスタン マナト||
+currency.TND	チュニジア ディナール||
+currency.TOP	トンガ パ・アンガ||T$
+currency.TRY	トルコ リラ||₺
+currency.TTD	トリニダード・トバゴ ドル||$
+currency.TWD	新台湾ドル|NT$|$
+currency.TZS	タンザニア シリング||
+currency.UAH	ウクライナ フリヴニャ||₴
+currency.UGX	ウガンダ シリング||
+currency.USD	米ドル|$|
+currency.UYU	ウルグアイ ペソ||$
+currency.UZS	ウズベキスタン スム||
+currency.VES	ベネズエラ ボリバル||
+currency.VND	ベトナム ドン|₫|
+currency.VUV	バヌアツ バツ||
+currency.WST	サモア タラ||
+currency.XAF	中央アフリカ CFA フラン|FCFA|
+currency.XCD	東カリブ ドル|EC$|$
+currency.XCG	カリブ ギルダー|Cg|
+currency.XOF	西アフリカ CFA フラン|F CFA|
+currency.XPF	CFP フラン|CFPF|
+currency.YER	イエメン リアル||
+currency.ZAR	南アフリカ ランド||R
+currency.ZMW	ザンビア クワチャ||ZK
+currency.ZWG	ジンバブエ ゴールド||
+grouping	1
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}～{1}
+symbols.latn	.|,|%|+|-|約|E|∞|NaN|:||
+unit.long.acre	エーカー||{0} エーカー
+unit.long.bit	ビット||{0} ビット
+unit.long.byte	バイト||{0} バイト
+unit.long.celsius	摂氏||摂氏 {0} 度
+unit.long.centimeter	センチメートル|{0}/センチメートル|{0} センチメートル
+unit.long.day	日|{0}/日|{0} 日
+unit.long.degree	度||{0} 度
+unit.long.fahrenheit	華氏||華氏 {0} 度
+unit.long.fluid-ounce	液量オンス||{0} 液量オンス
+unit.long.foot	フィート|{0}/フィート|{0} フィート
+unit.long.gallon	ガロン|{0}/ガロン|{0} ガロン
+unit.long.gigabit	ギガビット||{0} ギガビット
+unit.long.gigabyte	ギガバイト||{0} ギガバイト
+unit.long.gram	グラム|{0}/グラム|{0} グラム
+unit.long.hectare	ヘクタール||{0} ヘクタール
+unit.long.hour	時間|{0}/時間|{0} 時間
+unit.long.inch	インチ|{0}/インチ|{0} インチ
+unit.long.kilobit	キロビット||{0} キロビット
+unit.long.kilobyte	キロバイト||{0} キロバイト
+unit.long.kilogram	キログラム|{0}/キログラム|{0} キログラム
+unit.long.kilometer	キロメートル|{0}/キロメートル|{0} キロメートル
+unit.long.kilometer-per-hour	キロメートル毎時||時速 {0} キロメートル
+unit.long.liter	リットル|{0}/リットル|{0} リットル
+unit.long.liter-per-kilometer	リットル毎キロメートル||{0} リットル毎キロメートル
+unit.long.megabit	メガビット||{0} メガビット
+unit.long.megabyte	メガバイト||{0} メガバイト
+unit.long.meter	メートル|{0}/メートル|{0} メートル
+unit.long.meter-per-second	メートル毎秒||秒速 {0} メートル
+unit.long.microsecond	マイクロ秒||{0} マイクロ秒
+unit.long.mile	マイル||{0} マイル
+unit.long.mile-per-gallon	マイル毎ガロン||{0} マイル毎ガロン
+unit.long.mile-per-hour	マイル毎時||時速 {0} マイル
+unit.long.mile-scandinavian	スカンジナビアマイル||{0} スカンジナビアマイル
+unit.long.milliliter	ミリリットル||{0} ミリリットル
+unit.long.millimeter	ミリメートル||{0} ミリメートル
+unit.long.millisecond	ミリ秒||{0} ミリ秒
+unit.long.minute	分|{0}/分|{0} 分
+unit.long.month	か月|{0}/月|{0} か月
+unit.long.nanosecond	ナノ秒||{0} ナノ秒
+unit.long.ounce	オンス|{0}/オンス|{0} オンス
+unit.long.per	{0}毎{1}
+unit.long.percent	パーセント||{0} パーセント
+unit.long.petabyte	ペタバイト||{0} ペタバイト
+unit.long.pound	ポンド|{0}/ポンド|{0} ポンド
+unit.long.second	秒|{0}/秒|{0} 秒
+unit.long.stone	ストーン||{0} ストーン
+unit.long.terabit	テラビット||{0} テラビット
+unit.long.terabyte	テラバイト||{0} テラバイト
+unit.long.week	週間|{0}/週|{0} 週間
+unit.long.yard	ヤード||{0} ヤード
+unit.long.year	年|{0}/年|{0} 年
+unit.narrow.acre	エーカー||{0}ac
+unit.narrow.bit	ビット||{0}b
+unit.narrow.byte	B||{0}B
+unit.narrow.celsius	°C||{0}°C
+unit.narrow.centimeter	cm|{0}/cm|{0}cm
+unit.narrow.day	日|{0}/日|{0}d
+unit.narrow.degree	度||{0}°
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	fl oz||{0}fl oz
+unit.narrow.foot	フィート|{0}/ft|{0}′
+unit.narrow.gallon	gal|{0}/gal|{0}gal
+unit.narrow.gigabit	Gb||{0}Gb
+unit.narrow.gigabyte	GB||{0}GB
+unit.narrow.gram	g|{0}/g|{0}g
+unit.narrow.hectare	ヘクタール||{0}ha
+unit.narrow.hour	時間|{0}/時間|{0}h
+unit.narrow.inch	インチ|{0}/in|{0}″
+unit.narrow.kilobit	kb||{0}kb
+unit.narrow.kilobyte	KB||{0}KB
+unit.narrow.kilogram	kg|{0}/kg|{0}kg
+unit.narrow.kilometer	km|{0}/km|{0}km
+unit.narrow.kilometer-per-hour	km/h||{0}km/h
+unit.narrow.liter	L|{0}/L|{0}L
+unit.narrow.liter-per-kilometer	L/km||{0}L/km
+unit.narrow.megabit	Mb||{0}Mb
+unit.narrow.megabyte	MB||{0}MB
+unit.narrow.meter	m|{0}/m|{0}m
+unit.narrow.meter-per-second	m/s||{0}m/s
+unit.narrow.microsecond	μs||{0}μs
+unit.narrow.mile	マイル||{0}mi
+unit.narrow.mile-per-gallon	mpg||{0}mpg
+unit.narrow.mile-per-hour	マイル毎時||{0}mi/h
+unit.narrow.mile-scandinavian	スカンジナビアマイル||{0}smi
+unit.narrow.milliliter	mL||{0}ml
+unit.narrow.millimeter	mm||{0}mm
+unit.narrow.millisecond	ms||{0}ms
+unit.narrow.minute	分|{0}/分|{0}m
+unit.narrow.month	か月|{0}/月|{0}m
+unit.narrow.nanosecond	ns||{0}ns
+unit.narrow.ounce	オンス|{0}/oz|{0}oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PB||{0}PB
+unit.narrow.pound	ポンド|{0}/lb|{0}lb
+unit.narrow.second	秒|{0}/秒|{0}s
+unit.narrow.stone	ストーン||{0}st
+unit.narrow.terabit	Tb||{0}Tb
+unit.narrow.terabyte	TB||{0}TB
+unit.narrow.week	週間|{0}/週|{0}w
+unit.narrow.yard	ヤード||{0}yd
+unit.narrow.year	年|{0}/年|{0}y
+unit.short.acre	エーカー||{0} ac
+unit.short.bit	ビット||{0} bit
+unit.short.byte	バイト||{0} byte
+unit.short.celsius	°C||{0}°C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	日|{0}/日|{0} 日
+unit.short.degree	度||{0} 度
+unit.short.fahrenheit	°F||{0}°F
+unit.short.fluid-ounce	液量オンス||{0} fl oz
+unit.short.foot	フィート|{0}/ft|{0} ft
+unit.short.gallon	ガロン|{0}/gal|{0} gal
+unit.short.gigabit	ギガビット||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	グラム|{0}/g|{0} g
+unit.short.hectare	ヘクタール||{0} ha
+unit.short.hour	時間|{0}/時間|{0} 時間
+unit.short.inch	インチ|{0}/in|{0} in
+unit.short.kilobit	キロビット||{0} kb
+unit.short.kilobyte	KB||{0} KB
+unit.short.kilogram	kg|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/h||{0} km/h
+unit.short.liter	リットル|{0}/L|{0} L
+unit.short.liter-per-kilometer	L/km||{0} L/km
+unit.short.megabit	メガビット||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	m|{0}/m|{0} m
+unit.short.meter-per-second	m/s||{0} m/s
+unit.short.microsecond	マイクロ秒||{0} μs
+unit.short.mile	マイル||{0} mi
+unit.short.mile-per-gallon	マイル/ガロン||{0} mpg
+unit.short.mile-per-hour	マイル毎時||{0} mph
+unit.short.mile-scandinavian	スカンジナビアマイル||{0} smi
+unit.short.milliliter	ミリリットル||{0} ml
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	ミリ秒||{0} ms
+unit.short.minute	分|{0}/分|{0} 分
+unit.short.month	か月|{0}/月|{0} か月
+unit.short.nanosecond	ナノ秒||{0} ns
+unit.short.ounce	オンス|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	パーセント||{0}%
+unit.short.petabyte	ペタバイト||{0} PB
+unit.short.pound	ポンド|{0}/lb|{0} lb
+unit.short.second	秒|{0}/秒|{0} 秒
+unit.short.stone	ストーン||{0} st
+unit.short.terabit	テラビット||{0} Tb
+unit.short.terabyte	テラバイト||{0} TB
+unit.short.week	週間|{0}/週|{0} 週間
+unit.short.yard	ヤード||{0} yd
+unit.short.year	年|{0}/年|{0} 年

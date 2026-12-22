@@ -1,0 +1,349 @@
+=tr
+compact.currency.latn.03	¤0 B
+compact.currency.latn.04	¤00 B
+compact.currency.latn.05	¤000 B
+compact.currency.latn.06	¤0 Mn
+compact.currency.latn.07	¤00 Mn
+compact.currency.latn.08	¤000 Mn
+compact.currency.latn.09	¤0 Mr
+compact.currency.latn.10	¤00 Mr
+compact.currency.latn.11	¤000 Mr
+compact.currency.latn.12	¤0 Tn
+compact.currency.latn.13	¤00 Tn
+compact.currency.latn.14	¤000 Tn
+compact.long.latn.03	0 bin
+compact.long.latn.04	00 bin
+compact.long.latn.05	000 bin
+compact.long.latn.06	0 milyon
+compact.long.latn.07	00 milyon
+compact.long.latn.08	000 milyon
+compact.long.latn.09	0 milyar
+compact.long.latn.10	00 milyar
+compact.long.latn.11	000 milyar
+compact.long.latn.12	0 trilyon
+compact.long.latn.13	00 trilyon
+compact.long.latn.14	000 trilyon
+compact.short.latn.03	0 B
+compact.short.latn.04	00 B
+compact.short.latn.05	000 B
+compact.short.latn.06	0 Mn
+compact.short.latn.07	00 Mn
+compact.short.latn.08	000 Mn
+compact.short.latn.09	0 Mr
+compact.short.latn.10	00 Mr
+compact.short.latn.11	000 Mr
+compact.short.latn.12	0 Tn
+compact.short.latn.13	00 Tn
+compact.short.latn.14	000 Tn
+currency-name.latn	{0} {1}
+currency.AED	Birleşik Arap Emirlikleri dirhemi|||BAE dirhemi
+currency.AFN	Afganistan afganisi||؋
+currency.ALL	Arnavutluk leki||
+currency.AMD	Ermenistan dramı||֏
+currency.AOA	Angola kvanzası||Kz
+currency.ARS	Arjantin pesosu||$
+currency.AUD	Avustralya doları|AU$|$
+currency.AWG	Aruba florini||
+currency.AZN	Azerbaycan manatı||₼
+currency.BAM	Konvertibl Bosna Hersek markı||KM
+currency.BBD	Barbados doları||$
+currency.BDT	Bangladeş takası||৳
+currency.BHD	Bahreyn dinarı||
+currency.BIF	Burundi frangı||
+currency.BMD	Bermuda doları||$
+currency.BND	Brunei doları||$
+currency.BOB	Bolivya bolivyanosu||Bs
+currency.BRL	Brezilya reali|R$|
+currency.BSD	Bahama doları||$
+currency.BTN	Butan ngultrumu||
+currency.BWP	Botsvana pulası||P
+currency.BYN	Belarus rublesi||р.
+currency.BZD	Belize doları||$
+currency.CAD	Kanada doları|CA$|$
+currency.CDF	Kongo frangı||
+currency.CHF	İsviçre frangı||
+currency.CLP	Şili pesosu||$
+currency.CNY	Çin yuanı|CN¥|¥
+currency.COP	Kolombiya pesosu||$
+currency.CRC	Kosta Rika kolonu||₡
+currency.CUP	Küba pesosu||$
+currency.CVE	Cape Verde esküdosu||
+currency.CZK	Çek korunası||Kč
+currency.DJF	Cibuti frangı||
+currency.DKK	Danimarka kronu||kr
+currency.DOP	Dominik pesosu||$
+currency.DZD	Cezayir dinarı||
+currency.EGP	Mısır lirası||E£
+currency.ERN	Eritre nakfası||
+currency.ETB	Etiyopya birri||
+currency.EUR	Euro|€|
+currency.FJD	Fiji doları||$
+currency.FKP	Falkland Adaları lirası||£
+currency.GBP	İngiliz sterlini|£|
+currency.GEL	Gürcistan larisi||₾
+currency.GHS	Gana sedisi||GH₵
+currency.GIP	Cebelitarık lirası||£
+currency.GMD	Gambiya dalasisi||
+currency.GNF	Gine frangı||FG
+currency.GTQ	Guatemala quetzalı||Q
+currency.GYD	Guyana doları||$
+currency.HKD	Hong Kong doları|HK$|$
+currency.HNL	Honduras lempirası||L
+currency.HTG	Haiti gurdu||
+currency.HUF	Macar forinti||Ft
+currency.IDR	Endonezya rupisi||Rp
+currency.ILS	Yeni İsrail şekeli|₪|
+currency.INR	Hindistan rupisi|₹|
+currency.IQD	Irak dinarı||
+currency.IRR	İran riyali||
+currency.ISK	İzlanda kronu||kr
+currency.JMD	Jamaika doları||$
+currency.JOD	Ürdün dinarı||
+currency.JPY	Japon yeni|¥|
+currency.KES	Kenya şilini||
+currency.KGS	Kırgızistan somu||⃀
+currency.KHR	Kamboçya rieli||៛
+currency.KMF	Komorlar frangı||CF
+currency.KPW	Kuzey Kore wonu||₩
+currency.KRW	Güney Kore wonu|₩|
+currency.KWD	Kuveyt dinarı||
+currency.KYD	Cayman Adaları doları||$
+currency.KZT	Kazakistan tengesi||₸
+currency.LAK	Laos kipi||₭
+currency.LBP	Lübnan lirası||L£
+currency.LKR	Sri Lanka rupisi||Rs
+currency.LRD	Liberya doları||$
+currency.LSL	Lesotho lotisi||
+currency.LYD	Libya dinarı||
+currency.MAD	Fas dirhemi||
+currency.MDL	Moldova leyi||
+currency.MGA	Madagaskar ariarisi||Ar
+currency.MKD	Makedonya dinarı||
+currency.MMK	Myanmar kyatı||K
+currency.MNT	Moğolistan tugriki||₮
+currency.MOP	Makao patakası||
+currency.MRU	Moritanya ugiyası||
+currency.MUR	Mauritius rupisi||Rs
+currency.MVR	Maldiv rufiyaası||
+currency.MWK	Malavi kvaçası||
+currency.MXN	Meksika pesosu|MX$|$
+currency.MYR	Malezya ringgiti||RM
+currency.MZN	Mozambik metikali||
+currency.NAD	Namibya doları||$
+currency.NGN	Nijerya nairası||₦
+currency.NIO	Nikaragua kordobası||C$
+currency.NOK	Norveç kronu||kr
+currency.NPR	Nepal rupisi||Rs
+currency.NZD	Yeni Zelanda doları|NZ$|$
+currency.OMR	Umman riyali||
+currency.PAB	Panama balboası||
+currency.PEN	Peru solü||
+currency.PGK	Papua Yeni Gine kinası||
+currency.PHP	Filipinler pesosu||₱
+currency.PKR	Pakistan rupisi||Rs
+currency.PLN	Polonya zlotisi||zł
+currency.PYG	Paraguay guaranisi||₲
+currency.QAR	Katar riyali||
+currency.RON	Romen leyi||L
+currency.RSD	Sırp dinarı||
+currency.RUB	Rus rublesi||₽
+currency.RWF	Ruanda frangı||RF
+currency.SAR	Suudi Arabistan riyali||
+currency.SBD	Solomon Adaları doları||$
+currency.SCR	Seyşeller rupisi||
+currency.SDG	Sudan lirası||
+currency.SEK	İsveç kronu||kr
+currency.SGD	Singapur doları||$
+currency.SHP	Saint Helena lirası||£
+currency.SLE	Sierra Leone leonesi||
+currency.SOS	Somali şilini||
+currency.SRD	Surinam doları||$
+currency.SSP	Güney Sudan lirası||£
+currency.STN	Sao Tome ve Principe dobrası||Db
+currency.SYP	Suriye lirası||£
+currency.SZL	Svaziland lilangenisi||
+currency.THB	Tayland bahtı|฿|
+currency.TJS	Tacikistan somonisi||
+currency.TMT	Türkmenistan manatı||
+currency.TND	Tunus dinarı||
+currency.TOP	Tonga paʻangası||T$
+currency.TRY	Türk lirası|₺|
+currency.TTD	Trinidad ve Tobago doları||$
+currency.TWD	Yeni Tayvan doları|NT$|
+currency.TZS	Tanzanya şilini||
+currency.UAH	Ukrayna grivnası||₴
+currency.UGX	Uganda şilini||
+currency.USD	ABD doları|$|
+currency.UYU	Uruguay pesosu||$
+currency.UZS	Özbekistan somu||
+currency.VES	Venezuela bolivarı||
+currency.VND	Vietnam dongu|₫|
+currency.VUV	Vanuatu vatusu||
+currency.WST	Samoa talası||
+currency.XAF	Orta Afrika CFA frangı|FCFA|
+currency.XCD	Doğu Karayip doları|EC$|$
+currency.XCG	Karayip guldeni|Cg.|
+currency.XOF	Batı Afrika CFA frangı|F CFA|
+currency.XPF	CFP frangı|CFPF|
+currency.YER	Yemen riyali||
+currency.ZAR	Güney Afrika randı||R
+currency.ZMW	Zambiya kvaçası||ZK
+currency.ZWG	Zimbabve altını||
+grouping	1
+nu	latn|latn
+patterns.latn	#,##0.###|%#,##0|¤#,##0.00|¤ #,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}–{1}
+symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
+unit.long.acre	akre||{0} akre
+unit.long.bit	bit||{0} bit
+unit.long.byte	bayt||{0} bayt
+unit.long.celsius	santigrat derece||{0} santigrat derece
+unit.long.centimeter	santimetre|{0}/santimetre|{0} santimetre
+unit.long.day	gün|{0}/gün|{0} gün
+unit.long.degree	derece||{0} derece
+unit.long.fahrenheit	fahrenhayt derece||{0} fahrenhayt derece
+unit.long.fluid-ounce	sıvı ons||{0} sıvı ons
+unit.long.foot	fit|{0}/fit|{0} fit
+unit.long.gallon	galon|{0}/galon|{0} galon
+unit.long.gigabit	gigabit||{0} gigabit
+unit.long.gigabyte	gigabayt||{0} gigabayt
+unit.long.gram	gram|{0}/gram|{0} gram
+unit.long.hectare	hektar||{0} hektar
+unit.long.hour	saat|{0}/saat|{0} saat
+unit.long.inch	inç|{0}/inç|{0} inç
+unit.long.kilobit	kilobit||{0} kilobit
+unit.long.kilobyte	kilobayt||{0} kilobayt
+unit.long.kilogram	kilogram|{0}/kg|{0} kilogram
+unit.long.kilometer	kilometre|{0}/kilometre|{0} kilometre
+unit.long.kilometer-per-hour	kilometre/saat||{0} kilometre/saat
+unit.long.liter	litre|{0}/litre|{0} litre
+unit.long.liter-per-kilometer	litre/kilometre||{0} litre/kilometre
+unit.long.megabit	megabit||{0} megabit
+unit.long.megabyte	megabayt||{0} megabayt
+unit.long.meter	metre|{0}/metre|{0} metre
+unit.long.meter-per-second	metre/saniye||{0} metre/saniye
+unit.long.microsecond	mikrosaniye||{0} mikrosaniye
+unit.long.mile	mil||{0} mil
+unit.long.mile-per-gallon	mil/galon||{0} mil/galon
+unit.long.mile-per-hour	mil/saat||{0} mil/saat
+unit.long.mile-scandinavian	smi||{0} smi
+unit.long.milliliter	mililitre||{0} mililitre
+unit.long.millimeter	milimetre||{0} milimetre
+unit.long.millisecond	milisaniye||{0} milisaniye
+unit.long.minute	dakika|{0}/dakika|{0} dakika
+unit.long.month	ay|{0}/ay|{0} ay
+unit.long.nanosecond	nanosaniye||{0} nanosaniye
+unit.long.ounce	ons|{0}/oz|{0} ons
+unit.long.per	{0}/{1}
+unit.long.percent	yüzde||yüzde {0}
+unit.long.petabyte	petabayt||{0} petabayt
+unit.long.pound	libre|{0}/libre|{0} libre
+unit.long.second	saniye|{0}/saniye|{0} saniye
+unit.long.stone	stone||{0} stone
+unit.long.terabit	terabit||{0} terabit
+unit.long.terabyte	terabayt||{0} terabayt
+unit.long.week	hafta|{0}/hafta|{0} hafta
+unit.long.yard	yarda||{0} yarda
+unit.long.year	yıl|{0}/yıl|{0} yıl
+unit.narrow.acre	akre||{0} ac
+unit.narrow.bit	bit||{0} bit
+unit.narrow.byte	bayt||{0} bayt
+unit.narrow.celsius	°C||{0} °C|one={0}°C
+unit.narrow.centimeter	cm|{0}/cm|{0} cm
+unit.narrow.day	gün|{0}/g|{0}g
+unit.narrow.degree	derece||{0}°
+unit.narrow.fahrenheit	°F||{0} °F
+unit.narrow.fluid-ounce	sıvı ons||{0} sıvı ons
+unit.narrow.foot	fit|{0}/ft|{0}′
+unit.narrow.gallon	gal|{0}/gal|{0} galon
+unit.narrow.gigabit	Gbit||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	gram|{0}/g|{0} g
+unit.narrow.hectare	hektar||{0} ha
+unit.narrow.hour	sa|{0}/sa|{0}s|one={0} sa
+unit.narrow.inch	inç|{0}/in|{0}″
+unit.narrow.kilobit	kbit||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	kg|{0}/kg|{0} kg
+unit.narrow.kilometer	km|{0}/km|{0} km
+unit.narrow.kilometer-per-hour	km/sa||{0} km/sa
+unit.narrow.liter	litre|{0}/l|{0} l
+unit.narrow.liter-per-kilometer	l/km||{0} l/km
+unit.narrow.megabit	Mbit||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	m|{0}/m|{0} m
+unit.narrow.meter-per-second	m/sn||{0} m/sn
+unit.narrow.microsecond	μsn||{0} μsn
+unit.narrow.mile	mil||{0} mil
+unit.narrow.mile-per-gallon	mil/gal||{0} mpg
+unit.narrow.mile-per-hour	mil/sa||{0} mil/sa
+unit.narrow.mile-scandinavian	smi||{0} smi
+unit.narrow.milliliter	ml||{0} ml
+unit.narrow.millimeter	mm||{0} mm
+unit.narrow.millisecond	msn||{0}msn
+unit.narrow.minute	dk|{0}/dk.|{0}d
+unit.narrow.month	ay|{0}/ay|{0}a
+unit.narrow.nanosecond	nsn||{0} nsn
+unit.narrow.ounce	oz|{0}/oz|{0} oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||%{0}
+unit.narrow.petabyte	PB||{0} PB
+unit.narrow.pound	lb|{0}/lb|{0} lb
+unit.narrow.second	sn|{0}/sn|{0}sn
+unit.narrow.stone	stone||{0} st
+unit.narrow.terabit	Tbit||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	hafta|{0}/hf.|{0}h
+unit.narrow.yard	yd||{0} yd
+unit.narrow.year	yıl|{0}/y|{0}y
+unit.short.acre	akre||{0} ac
+unit.short.bit	bit||{0} bit
+unit.short.byte	bayt||{0} bayt
+unit.short.celsius	°C||{0}°C|one={0} °C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	gün|{0}/gün|{0} gün
+unit.short.degree	derece||{0}°
+unit.short.fahrenheit	°F||{0}°F|one={0} °F
+unit.short.fluid-ounce	sıvı ons||{0} sıvı ons
+unit.short.foot	fit|{0}/ft|{0} fit
+unit.short.gallon	gal|{0}/gal|{0} gal
+unit.short.gigabit	Gbit||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	gram|{0}/g|{0} g
+unit.short.hectare	hektar||{0} ha
+unit.short.hour	saat|{0}/sa|{0} sa.
+unit.short.inch	inç|{0}/in|{0} inç
+unit.short.kilobit	kbit||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	kg|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/sa||{0} km/sa
+unit.short.liter	litre|{0}/l|{0} l
+unit.short.liter-per-kilometer	l/km||{0} l/km
+unit.short.megabit	Mbit||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	metre|{0}/m|{0} m
+unit.short.meter-per-second	m/sn||{0} m/sn
+unit.short.microsecond	μsn||{0} μsn
+unit.short.mile	mil||{0} mil
+unit.short.mile-per-gallon	mil/gal||{0} mpg
+unit.short.mile-per-hour	mil/saat||{0} mil/sa
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	ml||{0} ml
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	milisaniye||{0} msn
+unit.short.minute	dakika|{0}/dk.|{0} dk.
+unit.short.month	ay|{0}/ay|{0} ay
+unit.short.nanosecond	nanosaniye||{0} nsn
+unit.short.ounce	oz|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	%||%{0}
+unit.short.petabyte	PB||{0} PB
+unit.short.pound	libre|{0}/lb|{0} lb
+unit.short.second	saniye|{0}/sn|{0} sn.
+unit.short.stone	stone||{0} st
+unit.short.terabit	Tbit||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	hafta|{0}/hf.|{0} hf.
+unit.short.yard	yarda||{0} yd
+unit.short.year	yıl|{0}/y|{0} yıl
+=tr-CY

@@ -1,0 +1,403 @@
+=fa
+compact.currency.arabext.03	‎¤ 0 هزار
+compact.currency.arabext.04	‎¤ 00 هزار
+compact.currency.arabext.05	‎¤ 000 هزار
+compact.currency.arabext.06	‎¤ 0 میلیون
+compact.currency.arabext.07	‎¤ 00 میلیون
+compact.currency.arabext.08	‎¤ 000 میلیون
+compact.currency.arabext.09	‎¤ 0 میلیارد
+compact.currency.arabext.10	‎¤ 00 میلیارد
+compact.currency.arabext.11	‎¤ 000 میلیارد
+compact.currency.arabext.12	‎¤ 0 تریلیون
+compact.currency.arabext.13	‎¤ 00 تریلیون
+compact.currency.arabext.14	‎¤ 000 تریلیون
+compact.currency.latn.03	‎¤ 0 هزار
+compact.currency.latn.04	‎¤ 00 هزار
+compact.currency.latn.05	‎¤ 000 هزار
+compact.currency.latn.06	‎¤ 0 میلیون
+compact.currency.latn.07	‎¤ 00 میلیون
+compact.currency.latn.08	‎¤ 000 میلیون
+compact.currency.latn.09	‎¤ 0 میلیارد
+compact.currency.latn.10	‎¤ 00 میلیارد
+compact.currency.latn.11	‎¤ 000 میلیارد
+compact.currency.latn.12	‎¤ 0 تریلیون
+compact.currency.latn.13	‎¤ 00 تریلیون
+compact.currency.latn.14	‎¤ 000 تریلیون
+compact.long.arabext.03	0 هزار
+compact.long.arabext.04	00 هزار
+compact.long.arabext.05	000 هزار
+compact.long.arabext.06	0 میلیون
+compact.long.arabext.07	00 میلیون
+compact.long.arabext.08	000 میلیون
+compact.long.arabext.09	0 میلیارد
+compact.long.arabext.10	00 میلیارد
+compact.long.arabext.11	000 میلیارد
+compact.long.arabext.12	0 هزارمیلیارد
+compact.long.arabext.13	00 هزارمیلیارد
+compact.long.arabext.14	000 هزارمیلیارد
+compact.long.latn.03	0 هزار
+compact.long.latn.04	00 هزار
+compact.long.latn.05	000 هزار
+compact.long.latn.06	0 میلیون
+compact.long.latn.07	00 میلیون
+compact.long.latn.08	000 میلیون
+compact.long.latn.09	0 میلیارد
+compact.long.latn.10	00 میلیارد
+compact.long.latn.11	000 میلیارد
+compact.long.latn.12	0 هزارمیلیارد
+compact.long.latn.13	00 هزارمیلیارد
+compact.long.latn.14	000 هزارمیلیارد
+compact.short.arabext.03	0 هزار
+compact.short.arabext.04	00 هزار
+compact.short.arabext.05	000 هزار
+compact.short.arabext.06	0 میلیون
+compact.short.arabext.07	00 میلیون
+compact.short.arabext.08	000 میلیون
+compact.short.arabext.09	0 میلیارد
+compact.short.arabext.10	00 میلیارد
+compact.short.arabext.11	000 میلیارد
+compact.short.arabext.12	0 تریلیون
+compact.short.arabext.13	00 تریلیون
+compact.short.arabext.14	000 تریلیون
+compact.short.latn.03	0 هزار
+compact.short.latn.04	00 هزار
+compact.short.latn.05	000 هزار
+compact.short.latn.06	0 میلیون
+compact.short.latn.07	00 میلیون
+compact.short.latn.08	000 میلیون
+compact.short.latn.09	0 میلیارد
+compact.short.latn.10	00 میلیارد
+compact.short.latn.11	000 میلیارد
+compact.short.latn.12	0 تریلیون
+compact.short.latn.13	00 تریلیون
+compact.short.latn.14	000 تریلیون
+currency-name.arabext	{0} {1}
+currency-name.latn	{0} {1}
+currency.AED	درهم امارات متحدهٔ عربی||
+currency.AFN	افغانی افغانستان|؋|
+currency.ALL	لک آلبانی||
+currency.AMD	درام ارمنستان||֏
+currency.AOA	کوانزای آنگولا||Kz
+currency.ARS	پزوی آرژانتین||$
+currency.AUD	دلار استرالیا|A$|$
+currency.AWG	فلورین آروبا||
+currency.AZN	منات جمهوری آذربایجان||₼
+currency.BAM	مارک تبدیل‌پذیر بوسنی و هرزگوین||KM
+currency.BBD	دلار باربادوس||$
+currency.BDT	تاکای بنگلادش||৳
+currency.BHD	دینار بحرین||
+currency.BIF	فرانک بوروندی||
+currency.BMD	دلار برمودا||$
+currency.BND	دلار برونئی||$
+currency.BOB	بولیویانوی بولیوی||Bs
+currency.BRL	رئال برزیل|R$|
+currency.BSD	دلار باهاما||$
+currency.BTN	انگولتروم بوتان||
+currency.BWP	پولای بوتسوانا||P
+currency.BYN	روبل بلاروس||Br
+currency.BZD	دلار بلیز||$
+currency.CAD	دلار کانادا|$CA|$
+currency.CDF	فرانک کنگو||
+currency.CHF	فرانک سوئیس||
+currency.CLP	پزوی شیلی||$
+currency.CNY	یوآن چین|¥CN|¥
+currency.COP	پزوی کلمبیا||$
+currency.CRC	کولون کاستاریکا||₡
+currency.CUP	پزوی کوبا||$
+currency.CVE	اسکودوی کیپ‌ورد||
+currency.CZK	کورونای جمهوری چک||Kč
+currency.DJF	فرانک جیبوتی||
+currency.DKK	کرون دانمارک||kr
+currency.DOP	پزوی جمهوری دومینیکن||$
+currency.DZD	دینار الجزایر||
+currency.EGP	پوند مصر||E£
+currency.ERN	ناکفای اریتره||
+currency.ETB	بیر اتیوپی||
+currency.EUR	یورو|€|
+currency.FJD	دلار فیجی||$
+currency.FKP	پوند جزایر فالکلند||£
+currency.GBP	پوند بریتانیا|£|
+currency.GEL	لاری گرجستان||₾
+currency.GHS	سدی غنا||GH₵
+currency.GIP	پوند جبل‌الطارق||£
+currency.GMD	دالاسی گامبیا||
+currency.GNF	فرانک گینه||FG
+currency.GTQ	کتزال گواتمالا||Q
+currency.GYD	دلار گویانا||$
+currency.HKD	دلار هنگ‌کنگ|$HK|$
+currency.HNL	لمپیرای هندوراس||L
+currency.HTG	گورد هائیتی||
+currency.HUF	فورینت مجارستان||Ft
+currency.IDR	روپیهٔ اندونزی||Rp
+currency.ILS	شِکِل جدید اسرائیل|₪|
+currency.INR	روپیهٔ هند|₹|
+currency.IQD	دینار عراق||
+currency.IRR	ریال ایران|ریال|
+currency.ISK	کرونای ایسلند||kr
+currency.JMD	دلار جامائیکا||$
+currency.JOD	دینار اردن||
+currency.JPY	ین ژاپن|¥|
+currency.KES	شیلینگ کنیا||
+currency.KGS	سوم قرقیزستان||⃀
+currency.KHR	ری‌یل کامبوج||៛
+currency.KMF	فرانک کومورو||CF
+currency.KPW	وون کرهٔ شمالی||₩
+currency.KRW	وون کرهٔ جنوبی|₩|
+currency.KWD	دینار کویت||
+currency.KYD	دلار جزایر کِیمن||$
+currency.KZT	تنگهٔ قزاقستان||₸
+currency.LAK	کیپ لائوس||₭
+currency.LBP	لیرهٔ لبنان||L£
+currency.LKR	روپیهٔ سری‌لانکا||Rs
+currency.LRD	دلار لیبریا||$
+currency.LSL	لوتی لسوتو||
+currency.LYD	دینار لیبی||
+currency.MAD	درهم مراکش||
+currency.MDL	لئوی مولداوی||
+currency.MGA	آریاری مالاگاسی||Ar
+currency.MKD	دینار مقدونیه||
+currency.MMK	کیات میانمار||K
+currency.MNT	توگریک مغولستان||₮
+currency.MOP	پاتاکای ماکائو||
+currency.MRU	اوگوئیای موریتانی||
+currency.MUR	روپیهٔ موریس||Rs
+currency.MVR	روپیهٔ مالدیو||
+currency.MWK	کواچای مالاوی||
+currency.MXN	پزوی مکزیک|$MX|$
+currency.MYR	رینگیت مالزی||RM
+currency.MZN	متیکال موزامبیک||
+currency.NAD	دلار نامیبیا||$
+currency.NGN	نایرای نیجریه||₦
+currency.NIO	کوردوبای نیکاراگوئه||C$
+currency.NOK	کرون نروژ||kr
+currency.NPR	روپیهٔ نپال||Rs
+currency.NZD	دلار زلاند نو|$NZ|$
+currency.OMR	ریال عمان||
+currency.PAB	بالبوای پاناما||
+currency.PEN	سول پرو||
+currency.PGK	کینای پاپوا گینهٔ نو||
+currency.PHP	پزوی فیلیپین||₱
+currency.PKR	روپیهٔ پاکستان||Rs
+currency.PLN	زلوتی لهستان||zł
+currency.PYG	گوارانی پاراگوئه||₲
+currency.QAR	ریال قطر||
+currency.RON	لئوی رومانی||lei
+currency.RSD	دینار صربستان||
+currency.RUB	روبل روسیه||₽
+currency.RWF	فرانک رواندا||RF
+currency.SAR	ریال سعودی||
+currency.SBD	دلار جزایر سلیمان||$
+currency.SCR	روپیهٔ سیشل||
+currency.SDG	پوند سودان||
+currency.SEK	کرون سوئد||kr
+currency.SGD	دلار سنگاپور||$
+currency.SHP	پوند سنت هلن||£
+currency.SLE	لئون سیرالئون||
+currency.SOS	شیلینگ سومالی||
+currency.SRD	دلار سورینام||$
+currency.SSP	پوند سودان جنوبی||£
+currency.STN	دوبرای سائوتومه و پرنسیپ||Db
+currency.SYP	لیرهٔ سوریه||£
+currency.SZL	لیلانگنی سوازیلند||
+currency.THB	بات تایلند|฿|
+currency.TJS	سامانی تاجیکستان||
+currency.TMT	منات ترکمنستان||
+currency.TND	دینار تونس||
+currency.TOP	پاآنگای تونگا||T$
+currency.TRY	لیرهٔ ترکیه||₺
+currency.TTD	دلار ترینیداد و توباگو||$
+currency.TWD	دلار جدید تایوان|NT$|$
+currency.TZS	شیلینگ تانزانیا||
+currency.UAH	هریونیای اوکراین||₴
+currency.UGX	شیلینگ اوگاندا||
+currency.USD	دلار آمریکا|$|
+currency.UYU	پزوی اوروگوئه||$
+currency.UZS	سوم ازبکستان||
+currency.VES	بولیوار ونزوئلا||
+currency.VND	دانگ ویتنام|₫|
+currency.VUV	واتوی وانوواتو||
+currency.WST	تالای ساموا||
+currency.XAF	فرانک CFA مرکز افریقا|FCFA|
+currency.XCD	دلار شرق کارائیب|$EC|$
+currency.XCG	گیلدر کارائیب|Cg.|
+currency.XOF	فرانک CFA غرب افریقا|فرانک CFA|
+currency.XPF	فرانک اقیانوسیه|CFPF|
+currency.YER	ریال یمن||
+currency.ZAR	راند افریقای جنوبی||R
+currency.ZMW	کواچای زامبیا||ZK
+currency.ZWG	طلای زیمبابوه||
+grouping	1
+nu	arabext|arabext
+patterns.arabext	#,##0.###|#,##0%|‎¤#,##0.00|‎¤ #,##0.00|‎¤ #,##0.00;‎(¤ #,##0.00)|‎¤ #,##0.00;‎(¤ #,##0.00)|{0}–{1}
+patterns.latn	#,##0.###|#,##0%|‎¤ #,##0.00|‎¤ #,##0.00|‎¤ #,##0.00;‎(¤ #,##0.00)|‎¤ #,##0.00;‎(¤ #,##0.00)|{0}–{1}
+symbols.arabext	٫|٬|٪|‎+|‎−|~|×۱۰^|∞|ناعدد|:||
+symbols.latn	.|,|%|‎+|‎−|~|E|∞|ناعدد|:||
+unit.long.acre	جریب||{0} جریب
+unit.long.bit	بیت||{0} بیت
+unit.long.byte	بایت||{0} بایت
+unit.long.celsius	درجهٔ سلسیوس||{0} درجهٔ سلسیوس
+unit.long.centimeter	سانتی‌متر|{0} در سانتی‌متر|{0} سانتی‌متر
+unit.long.day	روز|{0} در روز|{0} روز
+unit.long.degree	درجه||{0} درجه
+unit.long.fahrenheit	درجهٔ فارنهایت||{0} درجهٔ فارنهایت
+unit.long.fluid-ounce	اونس سیال||{0} اونس سیال
+unit.long.foot	فوت|{0} در فوت|{0} فوت
+unit.long.gallon	گالن|{0} در گالن|{0} گالن
+unit.long.gigabit	گیگابیت||{0} گیگابیت
+unit.long.gigabyte	گیگابایت||{0} گیگابایت
+unit.long.gram	گرم|{0}/g|{0} گرم
+unit.long.hectare	هکتار||{0} هکتار
+unit.long.hour	ساعت|{0} در ساعت|{0} ساعت
+unit.long.inch	اینچ|{0} در اینچ|{0} اینچ
+unit.long.kilobit	کیلوبیت||{0} کیلوبیت
+unit.long.kilobyte	کیلوبایت||{0} کیلوبایت
+unit.long.kilogram	کیلوگرم|{0} در کیلوگرم|{0} کیلوگرم
+unit.long.kilometer	کیلومتر|{0} در کیلومتر|{0} کیلومتر
+unit.long.kilometer-per-hour	کیلومتر در ساعت||{0} کیلومتر در ساعت
+unit.long.liter	لیتر|{0} در لیتر|{0} لیتر
+unit.long.liter-per-kilometer	لیتر در کیلومتر||{0} لیتر در کیلومتر
+unit.long.megabit	مگابیت||{0} مگابیت
+unit.long.megabyte	مگابایت||{0} مگابایت
+unit.long.meter	متر|{0} در متر|{0} متر
+unit.long.meter-per-second	متر در ثانیه||{0} متر در ثانیه
+unit.long.microsecond	میکروثانیه||{0} میکروثانیه
+unit.long.mile	مایل||{0} مایل
+unit.long.mile-per-gallon	مایل در گالن||{0} مایل در گالن
+unit.long.mile-per-hour	مایل در ساعت||{0} مایل در ساعت
+unit.long.mile-scandinavian	مایل اسکاندیناوی||{0} مایل اسکاندیناوی
+unit.long.milliliter	میلی‌لیتر||{0} میلی‌لیتر
+unit.long.millimeter	میلی‌متر||{0} میلی‌متر
+unit.long.millisecond	میلی‌ثانیه||{0} میلی‌ثانیه
+unit.long.minute	دقیقه|{0} در دقیقه|{0} دقیقه
+unit.long.month	ماه|{0} در ماه|{0} ماه
+unit.long.nanosecond	نانوثانیه||{0} نانوثانیه
+unit.long.ounce	اونس|{0} در اونس|{0} اونس
+unit.long.per	{0} در {1}
+unit.long.percent	درصد||{0} درصد
+unit.long.petabyte	پتابایت||{0} پتابایت
+unit.long.pound	lb|{0} در پوند|{0} پوند
+unit.long.second	ثانیه|{0} در ثانیه|{0} ثانیه
+unit.long.stone	سنگ||{0} سنگ
+unit.long.terabit	ترابیت||{0} ترابیت
+unit.long.terabyte	ترابایت||{0} ترابایت
+unit.long.week	هفته|{0} در هفته|{0} هفته
+unit.long.yard	یارد||{0} یارد
+unit.long.year	سال|{0} در سال|{0} سال
+unit.narrow.acre	جریب||{0}ac
+unit.narrow.bit	بیت||{0} بیت
+unit.narrow.byte	بایت||{0} بایت
+unit.narrow.celsius	‎°C||{0}°C
+unit.narrow.centimeter	cm|{0}/cm|{0}cm
+unit.narrow.day	روز|{0}/روز|{0} روز
+unit.narrow.degree	درجه||{0}°
+unit.narrow.fahrenheit	‎°F||{0}°F
+unit.narrow.fluid-ounce	اونس سیال||{0}fl oz
+unit.narrow.foot	ft|{0}/ft|{0}ft
+unit.narrow.gallon	گالن|{0} در گالن|{0} گالن
+unit.narrow.gigabit	گیگابیت||{0}Gb
+unit.narrow.gigabyte	GB||{0}GB
+unit.narrow.gram	گرم|{0}/g|{0}g
+unit.narrow.hectare	هکتار||{0}ha
+unit.narrow.hour	ساعت|{0}/ساعت|{0}h
+unit.narrow.inch	in|{0}/اینچ|{0}in
+unit.narrow.kilobit	کیلوبیت||{0}kb
+unit.narrow.kilobyte	کیلوبایت||{0}kB
+unit.narrow.kilogram	kg|{0}‎/kg|{0}kg
+unit.narrow.kilometer	km|{0}‎/km|{0}km
+unit.narrow.kilometer-per-hour	km/hr||{0}‎ km/h
+unit.narrow.liter	لیتر|{0}‎/L|{0}L
+unit.narrow.liter-per-kilometer	لیتر/کیلومتر||{0} ل./ک.م.
+unit.narrow.megabit	مگابیت||{0}Mb
+unit.narrow.megabyte	MB||{0}MB
+unit.narrow.meter	m|{0}‎/m|{0}m
+unit.narrow.meter-per-second	m/s||{0}m/s
+unit.narrow.microsecond	میکروثانیه||{0}μs
+unit.narrow.mile	mi||{0}mi
+unit.narrow.mile-per-gallon	مایل/گالن||{0}mpg
+unit.narrow.mile-per-hour	mi/h||{0}mph
+unit.narrow.mile-scandinavian	smi||{0}‎ smi
+unit.narrow.milliliter	mL||{0}mL
+unit.narrow.millimeter	mm||{0}mm
+unit.narrow.millisecond	میلی‌ثانیه||{0}ms
+unit.narrow.minute	دقیقه|{0}/دقیقه|{0}m
+unit.narrow.month	ماه|{0}/ماه|{0} ماه
+unit.narrow.nanosecond	نانوثانیه||{0}ns
+unit.narrow.ounce	oz|{0}/oz|{0}oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	٪||{0}٪
+unit.narrow.petabyte	پتابایت||{0}PB
+unit.narrow.pound	lb|{0} در پوند|{0}lb
+unit.narrow.second	ثانیه|{0}/ثانیه|{0}s
+unit.narrow.stone	سنگ||{0}st
+unit.narrow.terabit	ترابیت||{0}Tb
+unit.narrow.terabyte	ترابایت||{0}TB
+unit.narrow.week	هفته|{0}/هفته|{0} هفته
+unit.narrow.yard	yd||{0}yd
+unit.narrow.year	سال|{0}/سال|{0} سال
+unit.short.acre	جریب||{0} جریب
+unit.short.bit	بیت||{0} بیت
+unit.short.byte	بایت||{0} بایت
+unit.short.celsius	درجهٔ سلسیوس||{0}°C
+unit.short.centimeter	سانتی‌متر|{0}/سانتی‌متر|{0} سانتی‌متر
+unit.short.day	روز|{0}/روز|{0} روز
+unit.short.degree	درجه||{0} درجه
+unit.short.fahrenheit	درجهٔ فارنهایت||{0}°F
+unit.short.fluid-ounce	اونس سیال||{0}‎ fl oz
+unit.short.foot	فوت|{0}/فوت|{0} فوت
+unit.short.gallon	گالن|{0} در گالن|{0} گالن
+unit.short.gigabit	گیگابیت||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	گرم|{0}/g|{0} گرم
+unit.short.hectare	هکتار||{0} هکتار
+unit.short.hour	ساعت|{0} در ساعت|{0} ساعت
+unit.short.inch	اینچ|{0}/اینچ|{0} اینچ
+unit.short.kilobit	کیلوبیت||{0} kb
+unit.short.kilobyte	کیلوبایت||{0} kB
+unit.short.kilogram	کیلوگرم|{0}‎/kg|{0} کیلوگرم
+unit.short.kilometer	کیلومتر|{0}/کیلومتر|{0} کیلومتر
+unit.short.kilometer-per-hour	کیلومتر در ساعت||{0}‎ km/h
+unit.short.liter	لیتر|{0}‎/L|{0}L
+unit.short.liter-per-kilometer	لیتر/کیلومتر||{0} ل./ک.م.
+unit.short.megabit	مگابیت||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	متر|{0}/متر|{0}متر
+unit.short.meter-per-second	متر در ثانیه||{0} m/s
+unit.short.microsecond	میکروثانیه||{0}μs
+unit.short.mile	مایل||{0} مایل
+unit.short.mile-per-gallon	مایل/گالن||{0} مایل در گالن
+unit.short.mile-per-hour	مایل در ساعت||{0}‎ mph
+unit.short.mile-scandinavian	مایل اسکاندیناوی||{0}‎ smi
+unit.short.milliliter	میلی‌لیتر||{0} میلی‌لیتر
+unit.short.millimeter	میلی‌متر||{0} میلی‌متر
+unit.short.millisecond	میلی‌ثانیه||{0} میلی‌ثانیه
+unit.short.minute	دقیقه|{0} در دقیقه|{0} دقیقه
+unit.short.month	ماه|{0}/ماه|{0} ماه
+unit.short.nanosecond	نانوثانیه||{0} نانوثانیه
+unit.short.ounce	اونس|{0} در اونس|{0} اونس
+unit.short.per	{0}/{1}
+unit.short.percent	درصد||{0}٪
+unit.short.petabyte	پتابایت||{0} PB
+unit.short.pound	lb|{0} در پوند|{0} پوند
+unit.short.second	ثانیه|{0} در ثانیه|{0} ثانیه
+unit.short.stone	سنگ||{0} سنگ
+unit.short.terabit	ترابیت||{0} Tb
+unit.short.terabyte	ترابایت||{0} TB
+unit.short.week	هفته|{0}/هفته|{0} هفته
+unit.short.yard	یارد||{0} یارد
+unit.short.year	سال|{0}/سال|{0} سال
+=fa-AF
+currency.AUD	دالر آسترالیا|A$|$
+currency.BND	دالر برونی||$
+currency.BYN	روبل روسیهٔ سفید||Br
+currency.CAD	دالر کانادا|$CA|$
+currency.CHF	فرانک سویس||
+currency.DKK	کرون دنمارک||kr
+currency.JPY	ین جاپان|¥|
+currency.MXN	پزوی مکسیکو|$MX|$
+currency.NOK	کرون ناروی||kr
+currency.SEK	کرون سویدن||kr
+currency.SGD	دالر سینگاپور||$
+currency.TJS	سامانی تاجکستان||
+currency.USD	دالر امریکا|$|
+patterns.arabext	#,##0.###|#,##0%|¤ #,##0.00|¤ #,##0.00|¤ #,##0.00;‎(¤ #,##0.00)|¤ #,##0.00;‎(¤ #,##0.00)|{0}–{1}
+patterns.latn	#,##0.###|#,##0%|¤ #,##0.00|¤ #,##0.00|¤ #,##0.00;‎(¤ #,##0.00)|¤ #,##0.00;‎(¤ #,##0.00)|{0}–{1}

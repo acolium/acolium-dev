@@ -1,0 +1,725 @@
+=sr
+compact.currency.latn.03	0 хиљ. ¤
+compact.currency.latn.04	00 хиљ. ¤
+compact.currency.latn.05	000 хиљ. ¤
+compact.currency.latn.06	0 мил. ¤
+compact.currency.latn.07	00 мил. ¤
+compact.currency.latn.08	000 мил. ¤
+compact.currency.latn.09	0 млрд. ¤
+compact.currency.latn.10	00 млрд. ¤
+compact.currency.latn.11	000 млрд. ¤
+compact.currency.latn.12	0 бил. ¤
+compact.currency.latn.13	00 бил. ¤
+compact.currency.latn.14	000 бил. ¤
+compact.long.latn.03	0 хиљада|few=0 хиљаде
+compact.long.latn.04	00 хиљада|few=00 хиљаде
+compact.long.latn.05	000 хиљада|few=000 хиљаде
+compact.long.latn.06	0 милиона|one=0 милион
+compact.long.latn.07	00 милиона|one=00 милион
+compact.long.latn.08	000 милиона|one=000 милион
+compact.long.latn.09	0 милијарди|one=0 милијарда|few=0 милијарде
+compact.long.latn.10	00 милијарди|one=00 милијарда|few=00 милијарде
+compact.long.latn.11	000 милијарди|one=000 милијарда|few=000 милијарде
+compact.long.latn.12	0 билиона|one=0 билион
+compact.long.latn.13	00 билиона|one=00 билион
+compact.long.latn.14	000 билиона|one=000 билион
+compact.short.latn.03	0 хиљ.
+compact.short.latn.04	00 хиљ.
+compact.short.latn.05	000 хиљ.
+compact.short.latn.06	0 мил.
+compact.short.latn.07	00 мил.
+compact.short.latn.08	000 мил.
+compact.short.latn.09	0 млрд.
+compact.short.latn.10	00 млрд.
+compact.short.latn.11	000 млрд.
+compact.short.latn.12	0 бил.
+compact.short.latn.13	00 бил.
+compact.short.latn.14	000 бил.
+currency-name.latn	{0} {1}
+currency.AED	дирхам УАЕ|||дирхама УАЕ|one=дирхам УАЕ
+currency.AFN	авганистански авгани||؋|авганистанских авгана|one=aвганистански авгани|few=авганистанска авгана
+currency.ALL	албански лек|||албанских лека|one=албански лек|few=албанска лека
+currency.AMD	јерменски драм||֏|јерменска драма|one=јерменски драм
+currency.AOA	анголска кванза||Kz|анголских кванзи|one=анголска кванза|few=анголске кванзе
+currency.ARS	аргентински пезос||$|аргентинских пезоса|one=аргентински пезос|few=аргентинска пезоса
+currency.AUD	аустралијски долар||$|аустралијских долара|one=аустралијски долар|few=аустралијска долара
+currency.AWG	арубански флорин|||арубанских флорина|one=арубански флорин|few=арубанска флорина
+currency.AZN	азербејџански манат||₼|азербејџанских маната|one=азербејџански манат|few=азербејџанска маната
+currency.BAM	босанскохерцеговачка конвертибилна марка|КМ|KM|босанскохерцеговачких конвертибилних марака|one=босанскохерцеговачка конвертибилна марка|few=босанскохерцеговачке конвертибилне маркe
+currency.BBD	барбадошки долар||$|барбадошких долара|one=барбадошки долар|few=барбадошка долара
+currency.BDT	бангладешка така||৳|бангладешких така|one=бангладешка така|few=бангладешке таке
+currency.BHD	бахреински динар|||бахреинских динара|one=бахреински динар|few=бахреинскa динара
+currency.BIF	бурундски франак|||бурундских франакa|one=бурундски франак|few=бурундска франка
+currency.BMD	бермудски долар||$|бермудских долара|one=бермудски долар|few=бермудска долара
+currency.BND	брунејски долар||$|брунејских долара|one=брунејски долар|few=брунејска долара
+currency.BOB	боливијски боливијано||Bs|боливијских боливијана|one=боливијски боливијано|few=боливијска боливијана
+currency.BRL	бразилски реал|R$||бразилских реала|one=бразилски реал|few=бразилска реала
+currency.BSD	бахамски долар||$|бахамских долара|one=бахамски долар|few=бахамска долара
+currency.BTN	бутански нгултрум|||бутанских нгултрума|one=бутански нгултрум|few=бутанска нгултрума
+currency.BWP	боцванска пула||P|боцванских пула|one=боцванска пула|few=боцванске пуле
+currency.BYN	белоруска рубља||р.|белоруских рубљи|one=белоруска рубља|few=белоруске рубље
+currency.BZD	белиски долар||$|белиских долара|one=белиски долар|few=белиска долара
+currency.CAD	канадски долар|CA$|$|канадских долара|one=канадски долар|few=канадска долара
+currency.CDF	конгоански франак|||конгоанских франака|one=конгоански франак|few=конгоанска франка
+currency.CHF	швајцарски франак|||швајцарских франака|one=швајцарски франак|few=швајцарска франка
+currency.CLP	чилеански пезос||$|чилеанских пезоса|one=чилеански пезос|few=чилеанска пезоса
+currency.CNY	кинески јуан|CN¥|¥|кинеских јуана|one=кинески јуан|few=кинеска јуана
+currency.COP	колумбијски пезос||$|колумбијских пезоса|one=колумбијски пезос|few=колумбијска пезоса
+currency.CRC	костарикански колон||₡|костариканских колона|one=костарикански колон|few=костариканска колона
+currency.CUP	кубански пезос||$|кубанских пезоса|one=кубански пезос|few=кубанска пезоса
+currency.CVE	зеленортски ескудо|||зеленортских ескуда|one=зеленортски ескудо|few=зеленортска ескуда
+currency.CZK	чешка круна||Kč|чешких крунa|one=чешка круна|few=чешке круне
+currency.DJF	џибутски франак|||џибутских франака|one=џибутски франак|few=џибутска франка
+currency.DKK	данска круна||kr|данских круна|one=данска круна|few=данске круне
+currency.DOP	доминикански пезос||$|доминиканских пезоса|one=доминикански пезос|few=доминиканска пезоса
+currency.DZD	алжирски динар|||алжирских динара|one=алжирски динар|few=алжирска динара
+currency.EGP	египатска фунта||E£|египатских фунти|one=египатска фунта|few=египатске фунте
+currency.ERN	еритрејска накфа|||еритрејских накфи|one=еритрејска накфа|few=еритрејске накфе
+currency.ETB	етиопијски бир|||етиопских бира|one=етиопски бир|few=етиопска бира
+currency.EUR	евро|€||евра|one=евро
+currency.FJD	фиџијски долар||$|фиџијских долара|one=фиџијски долар|few=фиџијска долара
+currency.FKP	фолкландска фунта||£|фокландских фунти|one=фокландска фунта|few=фокландске фунте
+currency.GBP	британска фунта|£||британских фунти|one=британска фунта|few=британске фунте
+currency.GEL	грузијски лари||ლ|грузијских ларија|one=грузијски лари|few=грузијска ларија
+currency.GHS	гански седи||GH₵|ганских седија|one=гански седи|few=ганска седија
+currency.GIP	гибралтарска фунта||£|гибралтарских фунти|one=гибралтарска фунта|few=гибралтарске фунте
+currency.GMD	гамбијски даласи|||гамбијских даласија|one=гамбијски даласи
+currency.GNF	гвинејски франак||FG|гвинејских франака|one=гвинејски франак|few=гвинејска франка
+currency.GTQ	гватемалски кецал||Q|гватемалских кецала|one=гватемалски кецал|few=гватемалска кецала
+currency.GYD	гвајански долар||$|гвајанских долара|one=гвајански долар|few=гвајанска долара
+currency.HKD	хонгконшки долар|HK$|$|хонгконшких долара|one=хонгконшки долар|few=хонгконшка долара
+currency.HNL	хондурашка лемпира||L|хондурашких лемпира|one=хондурашка лемпира|few=хондурашке лемпире
+currency.HTG	хаићански гурд|||хаићанских гурда|one=хаићански гурд|few=хаићанска гурда
+currency.HUF	мађарска форинта||Ft|мађарских форинти|one=мађарска форинта|few=мађарске форинте
+currency.IDR	индонежанска рупија||Rp|индонежанских рупијa|one=индонежанска рупија|few=индонежанске рупије
+currency.ILS	израелски нови шекел|₪||израелских нових шекела|one=израелски нови шекел|few=израелска нова шекела
+currency.INR	индијска рупија|₹||индијских рупија|one=индијска рупија|few=индијске рупије
+currency.IQD	ирачки динар|||ирачких динара|one=ирачки динар|few=ирачка динара
+currency.IRR	ирански ријал|||иранских ријала|one=ирански ријал|few=иранска ријала
+currency.ISK	исландска круна||kr|исландских круна|one=исландска круна|few=исландске круне
+currency.JMD	јамајчански долар||$|jамајчанскиx долара|one=jамајчански долар|few=jамајчанска долара
+currency.JOD	јордански динар|||јорданских динара|one=јордански динар|few=јорданскa динара
+currency.JPY	јапански јен|¥||јапанских јена|one=јапански јен|few=јапанска јена
+currency.KES	кенијски шилинг|||кенијских шилинга|one=кенијски шилинг|few=кенијска шилинга
+currency.KGS	киргистански сом||⃀|киргистанских сома|one=киргистански сом|few=киргистанска сома
+currency.KHR	камбоџански ријел||៛|камбоџанских ријела|one=камбоџански ријел|few=камбоџанска ријела
+currency.KMF	коморски франак||CF|коморских франакa|one=коморски франак|few=коморскa франкa
+currency.KPW	севернокорејски вон||₩|севернокорејских вона|one=севернокорејски вон|few=севернокорејска вона
+currency.KRW	јужнокорејски вон||₩|јужнокорејских вона|one=јужнокорејски вон|few=јужнокорејска вона
+currency.KWD	кувајтски динар|||кувајтских динара|one=кувајтски динар|few=кувајтскa динара
+currency.KYD	кајмански долар||$|кајманских долара|one=кајмански долар|few=кајманска долара
+currency.KZT	казахстански тенге||₸|казахстанских тенгеа|one=казахстански тенге|few=казахстанска тенгеа
+currency.LAK	лаоски кип||₭|лаоских кипа|one=лаоски кип|few=лаоска кипа
+currency.LBP	либанска фунта||L£|либанских фунти|one=либанскa фунтa|few=либанскe фунтe
+currency.LKR	шриланчанска рупија||Rs|шриланчанских рупија|one=шриланчанска рупија|few=шриланчанске рупије
+currency.LRD	либеријски долар||$|либеријских долара|one=либеријски долар|few=либеријска долара
+currency.LSL	лесотски лоти|||лесотских лотија|one=лесотски лоти|few=лесотска лотија
+currency.LYD	либијски динар|||либијских динарa|one=либијски динар|few=либијскa динарa
+currency.MAD	марокански дирхам|||мароканских дирхама|one=марокански дирхам|few=мароканска дирхама
+currency.MDL	молдавски леј|||молдaвских леја|one=молдaвски леј|few=молдaвскa леја
+currency.MGA	малгашки аријари||Ar|малгашких аријарија|one=малгашки аријари|few=малгашка аријарија
+currency.MKD	македонски денар|||македонских денара|one=македонски денар|few=македонска денара
+currency.MMK	мјанмарски кјат||K|мјанмарских кјатa|one=мјанмарски кјат|few=мјанмарскa кјатa
+currency.MNT	монголски тугрик||₮|монголских тугрика|one=монголски тугрик|few=монголскa тугрика
+currency.MOP	макаоска патака|||макаоских патака|one=макаоска патака|few=макаоске патаке
+currency.MRU	мауританска огија|||мауританских огија|one=мауританска огија|few=мауританске огије
+currency.MUR	маурицијска рупија||Rs|маурицијских рупија|one=маурицијска рупија|few=маурицијскe рупијe
+currency.MVR	малдивска руфија|||малдивских руфија|one=малдивскa руфија|few=малдивскe руфијe
+currency.MWK	малавијска квача|||малавијских квача|one=малавијска квача|few=малавијске кваче
+currency.MXN	мексички пезос|MX$|$|мексичких пезоса|one=мексички пезос|few=мексичка пезоса
+currency.MYR	малезијски рингит||RM|малезијских рингита|one=малезијски рингит|few=малезијска рингита
+currency.MZN	мозамбички метикал|||мозамбичких метикала|one=мозамбички метикал|few=мозамбичка метикала
+currency.NAD	намибијски долар||$|намибијских долара|one=намибијски долар|few=намибијска долара
+currency.NGN	нигеријска наира||₦|нигеријских наира|one=нигеријска наира|few=нигеријске наире
+currency.NIO	никарагванска кордоба||C$|никарагванских кордоба|one=никарагванска кордоба|few=никарагванске кордобе
+currency.NOK	норвешка круна||kr|норвешких круна|one=норвешка круна|few=норвешке круне
+currency.NPR	непалска рупија||Rs|непалских рупија|one=непалска рупија|few=непалске рупије
+currency.NZD	новозеландски долар||$|новозеландских долара|one=новозеландски долар|few=новозеландска долара
+currency.OMR	омански ријал|||оманских ријала|one=омански ријал|few=оманскa ријала
+currency.PAB	панамска балбоа|||панамских балбоа|one=панамска балбоа|few=панамске балбое
+currency.PEN	перуански сол|||перуанских сола|one=перуански сол|few=перуанска сола
+currency.PGK	папуанска кина|||папуанских кинa|one=папуанска кина|few=папуанскe кинe
+currency.PHP	филипински пезос||₱|филипинских пезоса|one=филипински пезос|few=филипинска пезоса
+currency.PKR	пакистанска рупија||Rs|пакистанских рупија|one=пакистанска рупија|few=пакистанске рупије
+currency.PLN	пољски злот||zł|пољских злота|one=пољски злот|few=пољска злота
+currency.PYG	парагвајски гварани||₲|парагвајских гваранија|one=парагвајски гварани|few=парагвајска гваранија
+currency.QAR	катарски ријал|||катарских ријала|one=катарски ријал|few=катарска ријала
+currency.RON	румунски леј||lei|румунских леја|one=румунски леј|few=румунскa леја
+currency.RSD	српски динар|||српских динара|one=српски динар|few=српска динара
+currency.RUB	руска рубља||₽|руских рубљи|one=руска рубља|few=руске рубље
+currency.RWF	руандски франак||RF|руандских франака|one=руандски франак|few=руандскa франка
+currency.SAR	саудијски ријал|||саудијских ријала|one=саудијски ријал|few=саудијска ријала
+currency.SBD	соломонски долар||$|соломонских долара|one=соломонски долар|few=соломонска долара
+currency.SCR	сејшелска рупија|||сејшелских рупија|one=сејшелска рупија|few=сејшелске рупије
+currency.SDG	суданска фунта|||суданских фунти|one=суданска фунта|few=суданске фунте
+currency.SEK	шведска круна||kr|шведских круна|one=шведска круна|few=шведске круне
+currency.SGD	сингапурски долар||$|сингапурских долара|one=сингапурски долар|few=сингапурска долара
+currency.SHP	фунта Свете Јелене||£|фунти Свете Јелене|one=фунта Свете Јелене|few=фунте Свете Јелене
+currency.SLE	сијералеонски леоне|||сијералеонских леона|one=сијералеонски леоне|few=сијералеонска леона
+currency.SOS	сомалијски шилинг|||сомалијских шилинга|one=сомалијски шилинг|few=сомалијска шилинга
+currency.SRD	суринамски долар||$|суринамских долара|one=суринамски долар|few=суринамска долара
+currency.SSP	јужносуданска фунта||£|јужносуданских фунти|one=јужносуданска фунта|few=јужносуданскe фунтe
+currency.STN	саотомска добра||Db|саотомских добри|one=саотомска добра|few=саотомске добре
+currency.SYP	сиријска фунта||£|сиријских фунти|one=сиријска фунта|few=сиријске фунте
+currency.SZL	свазилендски лилангени|||свазилендских лилангенија|one=свазилендски лилангени|few=свазилендска лилангенија
+currency.THB	тајландски бат||฿|тајландских бата|one=тајландски бат|few=тајландска бата
+currency.TJS	таџикистански сомон|||таџикистанских сомона|one=таџикистански сомон|few=таџикистанска сомона
+currency.TMT	туркменистански манат|||туркменистанских маната|one=туркменистански манат|few=туркменистанскa манатa
+currency.TND	туниски динар|||туниских динара|one=туниски динар|few=туниска динара
+currency.TOP	тонганска панга||T$|тонганских панги|one=тонганска панга|few=тонганске панге
+currency.TRY	турска лира||₺|турских лира|one=турска лира|few=турске лире
+currency.TTD	тринидадскотобашки долар||$|тринидадскотобашких долара|one=тринидадскотобашки долар|few=тринидадскотобашка долара
+currency.TWD	нови тајвански долар|NT$||нових тајванских долара|one=нови тајвански долар|few=нова тајванска долара
+currency.TZS	танзанијски шилинг|||танзанијских шилинга|one=танзанијски шилинг|few=танзанијска шилинга
+currency.UAH	украјинска гривна||₴|украјинских хривњи|one=украјинска гривна|few=украјинскe гривнe
+currency.UGX	угандски шилинг|||угандских шилинга|one=угандски шилинг|few=угандскa шилинга
+currency.USD	амерички долар|US$|$|америчких долара|one=амерички долар|few=америчка долара
+currency.UYU	уругвајски пезос||$|уругвајских пезоса|one=уругвајски пезос|few=уругвајска пезоса
+currency.UZS	узбекистански сом|||узбекистанских сома|one=узбекистански сом|few=узбекистанска сома
+currency.VES	венецуелански боливар|||венецуеланских боливара|one=венецуелански боливар|few=венецуеланска боливара
+currency.VND	вијетнамски донг||₫|вијетнамских донга|one=вијетнамски донг|few=вијетнамска донга
+currency.VUV	вануатски вату|||вануатских ватуa|one=вануатски вату|few=вануатскa ватуa
+currency.WST	самоанска тала|||самоанских тала|one=самоанска тала|few=самоанске тале
+currency.XAF	централноафрички франак|FCFA||централноафричких франака|one=централноафрички франак|few=централноафричка франка
+currency.XCD	источнокарипски долар|EC$|$|источнокарипскиx доларa|one=источнокарипски долар|few=источнокарипскa доларa
+currency.XCG	карипски гулден|Cg.|
+currency.XOF	западноафрички франак|F CFA||западноафричких франака|one=западноафрички франак|few=западноафричка франка
+currency.XPF	CFP франак|CFPF||CFP франака|one=CFP франак|few=CFP франка
+currency.YER	јеменски ријал|||jеменских ријала|one=јеменски ријал|few=јеменска ријала
+currency.ZAR	јужноафрички ранд||R|јужноафричких ранда|one=јужноафрички ранд|few=јужноафричка ранда
+currency.ZMW	замбијска квача||ZK|замбијских квача|one=замбијска квача|few=замбијске кваче
+currency.ZWG	зимбабвеанско злато||
+grouping	1
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤;(#,##0.00 ¤)|#,##0.00 ¤;(#,##0.00 ¤)|{0}–{1}
+symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
+unit.long.acre	акери||{0} акера|one={0} акер
+unit.long.bit	битови||{0} битова|one={0} бит|few={0} бита
+unit.long.byte	бајтови||{0} бајтова|one={0} бајт|few={0} бајта
+unit.long.celsius	степени Целзијуса||{0} степени Целзијуса|one={0} степен Целзијуса|few={0} степена Целзијуса
+unit.long.centimeter	центиметри|{0}/cm|{0} центиметара|one={0} центиметар|few={0} центиметра
+unit.long.day	дани|{0}/дневно|{0} дана|one={0} дан
+unit.long.degree	степени||{0} степени|one={0} степен|few={0} степена
+unit.long.fahrenheit	степени Фаренхајта||{0} степени Фаренхајта|one={0} степен Фаренхајта|few={0} степена Фаренхајта
+unit.long.fluid-ounce	унце течности||{0} унци течности|one={0} унца течности|few={0} унце течности
+unit.long.foot	стопе|{0}/ft|{0} стопа|few={0} стопе
+unit.long.gallon	галони|{0} по галону|{0} галона|one={0} галон
+unit.long.gigabit	гигабитови||{0} гигабитова|one={0} гигабит|few={0} гигабита
+unit.long.gigabyte	гигабајти||{0} гигабајтова|one={0} гигабајт|few={0} гигабајта
+unit.long.gram	грами|{0} по граму|{0} грама|one={0} грам
+unit.long.hectare	хектари||{0} хектара|one={0} хектар
+unit.long.hour	сати|{0}/сат|{0} сати|one={0} сат|few={0} сата
+unit.long.inch	инчи|{0}/in|{0} инча|one={0} инч
+unit.long.kilobit	килобитови||{0} килобитова|one={0} килобит|few={0} килобита
+unit.long.kilobyte	килобајти||{0} килобајтова|one={0} килобајт|few={0} килобајта
+unit.long.kilogram	килограми|{0} по килограму|{0} килограма|one={0} килограм
+unit.long.kilometer	километри|{0}/km|{0} километара|one={0} километар|few={0} километра
+unit.long.kilometer-per-hour	километри на сат||{0} километара на сат|one={0} километар на сат|few={0} километра на сат
+unit.long.liter	литри|{0} по литри|{0} литара|one={0} литар|few={0} литра
+unit.long.liter-per-kilometer	литри по километру||{0} литара по километру|one={0} литар по километру|few={0} литра по километру
+unit.long.megabit	мегабитови||{0} мегабитова|one={0} мегабит|few={0} мегабита
+unit.long.megabyte	мегабајти||{0} мегабајтова|one={0} мегабајт|few={0} мегабајта
+unit.long.meter	метри|{0}/m|{0} метара|one={0} метар|few={0} метра
+unit.long.meter-per-second	метри у секунди||{0} метара у секунди|one={0} метар у секунди|few={0} метра у секунди
+unit.long.microsecond	микросекунде||{0} микросекунди|one={0} микросекунда|few={0} микросекунде
+unit.long.mile	миље||{0} миља|few={0} миље
+unit.long.mile-per-gallon	миља по галону||{0} миља по галону|few={0} миље по галону
+unit.long.mile-per-hour	миље на сат||{0} миља на сат|few={0} миље на сат
+unit.long.mile-scandinavian	скандинавска миља||{0} скандинавских миља|one={0} скандинавска миља|few={0} скандинавске миље
+unit.long.milliliter	милилитри||{0} милилитара|one={0} милилитар|few={0} милилитра
+unit.long.millimeter	милиметри||{0} милиметара|one={0} милиметар|few={0} милиметра
+unit.long.millisecond	милисекунде||{0} милисекунди|one={0} милисекунда|few={0} милисекунде
+unit.long.minute	минути|{0} у минуту|{0} минута|one={0} минут
+unit.long.month	месеци|{0} месечно|{0} месеци|one={0} месец|few={0} месеца
+unit.long.nanosecond	наносекунде||{0} наносекунди|one={0} наносекунда|few={0} наносекунде
+unit.long.ounce	унце|{0} по унци|{0} унци|one={0} унца|few={0} унце
+unit.long.per	{0}/{1}
+unit.long.percent	проценат||{0} процената|one={0} проценат
+unit.long.petabyte	петабајти||{0} петабајтова|one={0} петабајт|few={0} петабајта
+unit.long.pound	фунте|{0} по фунти|{0} фунти|one={0} фунта|few={0} фунте
+unit.long.second	секунде|{0}/у секунди|{0} секунди|one={0} секунда|few={0} секунде
+unit.long.stone	америчке тоне||{0} америчких тона|one={0} америчка тона|few={0} америчке тоне
+unit.long.terabit	терабитови||{0} терабитова|one={0} терабит|few={0} терабита
+unit.long.terabyte	терабајти||{0} терабајта|one={0} терабајт
+unit.long.week	недеље|{0} недељно|{0} недеља|few={0} недеље
+unit.long.yard	јарди||{0} јарди|one={0} јард|few={0} јарда
+unit.long.year	године|{0} годишње|{0} година|few={0} године
+unit.narrow.acre	акери||{0} ac
+unit.narrow.bit	бит||{0} b
+unit.narrow.byte	бајт||{0} B
+unit.narrow.celsius	°C||{0}°C
+unit.narrow.centimeter	cm|{0}/cm|{0} cm
+unit.narrow.day	д|{0}/д|{0} д
+unit.narrow.degree	степени||{0}°
+unit.narrow.fahrenheit	степени Фаренхајта||{0}°F
+unit.narrow.fluid-ounce	fl oz||{0} fl oz
+unit.narrow.foot	ft|{0}/ft|{0} ft
+unit.narrow.gallon	gal|{0}/gal|{0} gal
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	g|{0}/g|{0} g
+unit.narrow.hectare	хектари||{0} ha
+unit.narrow.hour	ч|{0}/ч|{0} ч
+unit.narrow.inch	in|{0}/in|{0} in
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	kg|{0}/kg|{0} kg
+unit.narrow.kilometer	km|{0}/km|{0} km
+unit.narrow.kilometer-per-hour	km/h||{0} km/h
+unit.narrow.liter	l|{0}/l|{0} l
+unit.narrow.liter-per-kilometer	L/km||{0} L/km
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	m|{0}/m|{0} m
+unit.narrow.meter-per-second	метри у секунди||{0} m/s
+unit.narrow.microsecond	μs||{0} μs
+unit.narrow.mile	миље||{0} миља|few={0} миље
+unit.narrow.mile-per-gallon	mpg||{0} mpg
+unit.narrow.mile-per-hour	миље на сат||{0} mi/h
+unit.narrow.mile-scandinavian	smi||{0} smi
+unit.narrow.milliliter	mL||{0} mL
+unit.narrow.millimeter	mm||{0} mm
+unit.narrow.millisecond	ms||{0} ms
+unit.narrow.minute	мин|{0}/мин|{0} м
+unit.narrow.month	м.|{0}/м|{0} м
+unit.narrow.nanosecond	ns||{0} ns
+unit.narrow.ounce	oz|{0}/oz|{0} унци|one={0} унца|few={0} унце
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PB||{0} PB
+unit.narrow.pound	lb|{0}/lb|{0} lb
+unit.narrow.second	с|{0}/с|{0} с
+unit.narrow.stone	st||{0} st
+unit.narrow.terabit	Tb||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	н.|{0}/н|{0} н
+unit.narrow.yard	yd||{0} yd
+unit.narrow.year	г.|{0}/год|{0} г
+unit.short.acre	акери||{0} ac
+unit.short.bit	бит||{0} b
+unit.short.byte	бајт||{0} B
+unit.short.celsius	°C||{0}°C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	д.|{0}/д|{0} дана|one={0} дан
+unit.short.degree	степени||{0}°
+unit.short.fahrenheit	степени Фаренхајта||{0}°F
+unit.short.fluid-ounce	fl oz||{0} fl oz
+unit.short.foot	ft|{0}/ft|{0} ft
+unit.short.gallon	gal|{0}/gal|{0} gal
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	грами|{0}/g|{0} g
+unit.short.hectare	хектари||{0} ha
+unit.short.hour	сати|{0}/ч|{0} сати|one={0} сат|few={0} сата
+unit.short.inch	инчи|{0}/in|{0} инча|one={0} инч
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	kg|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/h||{0} km/h
+unit.short.liter	литри|{0}/l|{0} l
+unit.short.liter-per-kilometer	L/km||{0} L/km
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	m|{0}/m|{0} m
+unit.short.meter-per-second	метри у секунди||{0} m/s
+unit.short.microsecond	μs||{0} μs
+unit.short.mile	миље||{0} mi
+unit.short.mile-per-gallon	mpg||{0} mpg
+unit.short.mile-per-hour	миље на сат||{0} mi/h
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	mL||{0} mL
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	ms||{0} ms
+unit.short.minute	мин|{0}/мин|{0} мин
+unit.short.month	месеци|{0}/м|{0} мес.
+unit.short.nanosecond	ns||{0} ns
+unit.short.ounce	oz|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	проценат||{0}%
+unit.short.petabyte	PB||{0} PB
+unit.short.pound	lb|{0}/lb|{0} lb
+unit.short.second	сек|{0}/с|{0} сек
+unit.short.stone	st||{0} st
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	нед.|{0}/н|{0} нед.
+unit.short.yard	јарди||{0} јрд
+unit.short.year	год.|{0}/год|{0} год.|one={0} год
+=sr-Cyrl
+=sr-Cyrl-BA
+currency.BAM	Босанскохерцеговачка конвертибилна марка|КМ|KM|босанскохерцеговачких конвертибилних марака|one=босанскохерцеговачка конвертибилна марка|few=босанскохерцеговачке конвертибилне маркe
+currency.BYN	Бјелоруска рубља||р.|бјелоруских рубљи|one=бјелоруска рубља|few=бјелоруске рубље
+currency.KPW	Сјевернокорејски вон||₩|сјевернокорејских вона|one=сјевернокорејски вон|few=сјевернокорејска вона
+currency.NIO	Никарагванска златна кордоба||C$|никарагванских златних кордоба|one=никарагванска златна кордоба|few=никарагванске златне кордобе
+unit.long.month	мјесеци|{0} мјесечно|{0} мјесеци|one={0} мјесец|few={0} мјесеца
+unit.long.week	недјеље|{0} недјељно|{0} недјеља|few={0} недјеље
+unit.narrow.month	м.|{0}/м|{0} м|few={0} мјес.
+unit.narrow.second	с|{0}/с|{0} с|one={0} сек
+unit.narrow.week	н.|{0}/н|{0} н|one={0} нед.
+unit.narrow.year	г.|{0}/год|{0} г|few={0} год.
+unit.short.month	мјесеци|{0}/м|{0} мјес.
+=sr-Cyrl-ME
+=sr-Cyrl-XK
+=sr-Latn
+compact.currency.latn.03	0 hilj. ¤
+compact.currency.latn.04	00 hilj. ¤
+compact.currency.latn.05	000 hilj. ¤
+compact.currency.latn.06	0 mil. ¤
+compact.currency.latn.07	00 mil. ¤
+compact.currency.latn.08	000 mil. ¤
+compact.currency.latn.09	0 mlrd. ¤
+compact.currency.latn.10	00 mlrd. ¤
+compact.currency.latn.11	000 mlrd. ¤
+compact.currency.latn.12	0 bil. ¤
+compact.currency.latn.13	00 bil. ¤
+compact.currency.latn.14	000 bil. ¤
+compact.long.latn.03	0 hiljada|few=0 hiljade
+compact.long.latn.04	00 hiljada|few=00 hiljade
+compact.long.latn.05	000 hiljada|few=000 hiljade
+compact.long.latn.06	0 miliona|one=0 milion
+compact.long.latn.07	00 miliona|one=00 milion
+compact.long.latn.08	000 miliona|one=000 milion
+compact.long.latn.09	0 milijardi|one=0 milijarda|few=0 milijarde
+compact.long.latn.10	00 milijardi|one=00 milijarda|few=00 milijarde
+compact.long.latn.11	000 milijardi|one=000 milijarda|few=000 milijarde
+compact.long.latn.12	0 biliona|one=0 bilion
+compact.long.latn.13	00 biliona|one=00 bilion
+compact.long.latn.14	000 biliona|one=000 bilion
+compact.short.latn.03	0 hilj.
+compact.short.latn.04	00 hilj.
+compact.short.latn.05	000 hilj.
+compact.short.latn.06	0 mil.
+compact.short.latn.07	00 mil.
+compact.short.latn.08	000 mil.
+compact.short.latn.09	0 mlrd.
+compact.short.latn.10	00 mlrd.
+compact.short.latn.11	000 mlrd.
+compact.short.latn.12	0 bil.
+compact.short.latn.13	00 bil.
+compact.short.latn.14	000 bil.
+currency-name.latn	{0} {1}
+currency.AED	dirham UAE|||dirhama UAE|one=dirham UAE
+currency.AFN	avganistanski avgani||؋|avganistanskih avgana|one=avganistanski avgani|few=avganistanska avgana
+currency.ALL	albanski lek|||albanskih leka|one=albanski lek|few=albanska leka
+currency.AMD	jermenski dram||֏|jermenska drama|one=jermenski dram
+currency.AOA	angolska kvanza||Kz|angolskih kvanzi|one=angolska kvanza|few=angolske kvanze
+currency.ARS	argentinski pezos||$|argentinskih pezosa|one=argentinski pezos|few=argentinska pezosa
+currency.AUD	australijski dolar||$|australijskih dolara|one=australijski dolar|few=australijska dolara
+currency.AWG	arubanski florin|||arubanskih florina|one=arubanski florin|few=arubanska florina
+currency.AZN	azerbejdžanski manat||₼|azerbejdžanskih manata|one=azerbejdžanski manat|few=azerbejdžanska manata
+currency.BAM	bosanskohercegovačka konvertibilna marka|KM||bosanskohercegovačkih konvertibilnih maraka|one=bosanskohercegovačka konvertibilna marka|few=bosanskohercegovačke konvertibilne marke
+currency.BBD	barbadoški dolar||$|barbadoških dolara|one=barbadoški dolar|few=barbadoška dolara
+currency.BDT	bangladeška taka||৳|bangladeških taka|one=bangladeška taka|few=bangladeške take
+currency.BHD	bahreinski dinar|||bahreinskih dinara|one=bahreinski dinar|few=bahreinska dinara
+currency.BIF	burundski franak|||burundskih franaka|one=burundski franak|few=burundska franka
+currency.BMD	bermudski dolar||$|bermudskih dolara|one=bermudski dolar|few=bermudska dolara
+currency.BND	brunejski dolar||$|brunejskih dolara|one=brunejski dolar|few=brunejska dolara
+currency.BOB	bolivijski bolivijano||Bs|bolivijskih bolivijana|one=bolivijski bolivijano|few=bolivijska bolivijana
+currency.BRL	brazilski real|R$||brazilskih reala|one=brazilski real|few=brazilska reala
+currency.BSD	bahamski dolar||$|bahamskih dolara|one=bahamski dolar|few=bahamska dolara
+currency.BTN	butanski ngultrum|||butanskih ngultruma|one=butanski ngultrum|few=butanska ngultruma
+currency.BWP	bocvanska pula||P|bocvanskih pula|one=bocvanska pula|few=bocvanske pule
+currency.BYN	beloruska rublja||r.|beloruskih rublji|one=beloruska rublja|few=beloruske rublje
+currency.BZD	beliski dolar||$|beliskih dolara|one=beliski dolar|few=beliska dolara
+currency.CAD	kanadski dolar|CA$|$|kanadskih dolara|one=kanadski dolar|few=kanadska dolara
+currency.CDF	kongoanski franak|||kongoanskih franaka|one=kongoanski franak|few=kongoanska franka
+currency.CHF	švajcarski franak|||švajcarskih franaka|one=švajcarski franak|few=švajcarska franka
+currency.CLP	čileanski pezos||$|čileanskih pezosa|one=čileanski pezos|few=čileanska pezosa
+currency.CNY	kineski juan|CN¥|¥|kineskih juana|one=kineski juan|few=kineska juana
+currency.COP	kolumbijski pezos||$|kolumbijskih pezosa|one=kolumbijski pezos|few=kolumbijska pezosa
+currency.CRC	kostarikanski kolon||₡|kostarikanskih kolona|one=kostarikanski kolon|few=kostarikanska kolona
+currency.CUP	kubanski pezos||$|kubanskih pezosa|one=kubanski pezos|few=kubanska pezosa
+currency.CVE	zelenortski eskudo|||zelenortskih eskuda|one=zelenortski eskudo|few=zelenortska eskuda
+currency.CZK	češka kruna||Kč|čeških kruna|one=češka kruna|few=češke krune
+currency.DJF	džibutski franak|||džibutskih franaka|one=džibutski franak|few=džibutska franka
+currency.DKK	danska kruna||kr|danskih kruna|one=danska kruna|few=danske krune
+currency.DOP	dominikanski pezos||$|dominikanskih pezosa|one=dominikanski pezos|few=dominikanska pezosa
+currency.DZD	alžirski dinar|||alžirskih dinara|one=alžirski dinar|few=alžirska dinara
+currency.EGP	egipatska funta||E£|egipatskih funti|one=egipatska funta|few=egipatske funte
+currency.ERN	eritrejska nakfa|||eritrejskih nakfi|one=eritrejska nakfa|few=eritrejske nakfe
+currency.ETB	etiopijski bir|||etiopskih bira|one=etiopski bir|few=etiopska bira
+currency.EUR	evro|€||evra|one=evro
+currency.FJD	fidžijski dolar||$|fidžijskih dolara|one=fidžijski dolar|few=fidžijska dolara
+currency.FKP	folklandska funta||£|foklandskih funti|one=foklandska funta|few=foklandske funte
+currency.GBP	britanska funta|£||britanskih funti|one=britanska funta|few=britanske funte
+currency.GEL	gruzijski lari||ლ|gruzijskih larija|one=gruzijski lari|few=gruzijska larija
+currency.GHS	ganski sedi||GH₵|ganskih sedija|one=ganski sedi|few=ganska sedija
+currency.GIP	gibraltarska funta||£|gibraltarskih funti|one=gibraltarska funta|few=gibraltarske funte
+currency.GMD	gambijski dalasi|||gambijskih dalasija|one=gambijski dalasi
+currency.GNF	gvinejski franak||FG|gvinejskih franaka|one=gvinejski franak|few=gvinejska franka
+currency.GTQ	gvatemalski kecal||Q|gvatemalskih kecala|one=gvatemalski kecal|few=gvatemalska kecala
+currency.GYD	gvajanski dolar||$|gvajanskih dolara|one=gvajanski dolar|few=gvajanska dolara
+currency.HKD	hongkonški dolar|HK$|$|hongkonških dolara|one=hongkonški dolar|few=hongkonška dolara
+currency.HNL	honduraška lempira||L|honduraških lempira|one=honduraška lempira|few=honduraške lempire
+currency.HTG	haićanski gurd|||haićanskih gurda|one=haićanski gurd|few=haićanska gurda
+currency.HUF	mađarska forinta||Ft|mađarskih forinti|one=mađarska forinta|few=mađarske forinte
+currency.IDR	indonežanska rupija||Rp|indonežanskih rupija|one=indonežanska rupija|few=indonežanske rupije
+currency.ILS	izraelski novi šekel|₪||izraelskih novih šekela|one=izraelski novi šekel|few=izraelska nova šekela
+currency.INR	indijska rupija|₹||indijskih rupija|one=indijska rupija|few=indijske rupije
+currency.IQD	irački dinar|||iračkih dinara|one=irački dinar|few=iračka dinara
+currency.IRR	iranski rijal|||iranskih rijala|one=iranski rijal|few=iranska rijala
+currency.ISK	islandska kruna||kr|islandskih kruna|one=islandska kruna|few=islandske krune
+currency.JMD	jamajčanski dolar||$|jamajčanskix dolara|one=jamajčanski dolar|few=jamajčanska dolara
+currency.JOD	jordanski dinar|||jordanskih dinara|one=jordanski dinar|few=jordanska dinara
+currency.JPY	japanski jen|¥||japanskih jena|one=japanski jen|few=japanska jena
+currency.KES	kenijski šiling|||kenijskih šilinga|one=kenijski šiling|few=kenijska šilinga
+currency.KGS	kirgistanski som||⃀|kirgistanskih soma|one=kirgistanski som|few=kirgistanska soma
+currency.KHR	kambodžanski rijel||៛|kambodžanskih rijela|one=kambodžanski rijel|few=kambodžanska rijela
+currency.KMF	komorski franak||CF|komorskih franaka|one=komorski franak|few=komorska franka
+currency.KPW	severnokorejski von||₩|severnokorejskih vona|one=severnokorejski von|few=severnokorejska vona
+currency.KRW	južnokorejski von||₩|južnokorejskih vona|one=južnokorejski von|few=južnokorejska vona
+currency.KWD	kuvajtski dinar|||kuvajtskih dinara|one=kuvajtski dinar|few=kuvajtska dinara
+currency.KYD	kajmanski dolar||$|kajmanskih dolara|one=kajmanski dolar|few=kajmanska dolara
+currency.KZT	kazahstanski tenge||₸|kazahstanskih tengea|one=kazahstanski tenge|few=kazahstanska tengea
+currency.LAK	laoski kip||₭|laoskih kipa|one=laoski kip|few=laoska kipa
+currency.LBP	libanska funta||L£|libanskih funti|one=libanska funta|few=libanske funte
+currency.LKR	šrilančanska rupija||Rs|šrilančanskih rupija|one=šrilančanska rupija|few=šrilančanske rupije
+currency.LRD	liberijski dolar||$|liberijskih dolara|one=liberijski dolar|few=liberijska dolara
+currency.LSL	lesotski loti|||lesotskih lotija|one=lesotski loti|few=lesotska lotija
+currency.LYD	libijski dinar|||libijskih dinara|one=libijski dinar|few=libijska dinara
+currency.MAD	marokanski dirham|||marokanskih dirhama|one=marokanski dirham|few=marokanska dirhama
+currency.MDL	moldavski lej|||moldavskih leja|one=moldavski lej|few=moldavska leja
+currency.MGA	malgaški arijari||Ar|malgaških arijarija|one=malgaški arijari|few=malgaška arijarija
+currency.MKD	makedonski denar|||makedonskih denara|one=makedonski denar|few=makedonska denara
+currency.MMK	mjanmarski kjat||K|mjanmarskih kjata|one=mjanmarski kjat|few=mjanmarska kjata
+currency.MNT	mongolski tugrik||₮|mongolskih tugrika|one=mongolski tugrik|few=mongolska tugrika
+currency.MOP	makaoska pataka|||makaoskih pataka|one=makaoska pataka|few=makaoske patake
+currency.MRU	mauritanska ogija|||mauritanskih ogija|one=mauritanska ogija|few=mauritanske ogije
+currency.MUR	mauricijska rupija||Rs|mauricijskih rupija|one=mauricijska rupija|few=mauricijske rupije
+currency.MVR	maldivska rufija|||maldivskih rufija|one=maldivska rufija|few=maldivske rufije
+currency.MWK	malavijska kvača|||malavijskih kvača|one=malavijska kvača|few=malavijske kvače
+currency.MXN	meksički pezos|MX$|$|meksičkih pezosa|one=meksički pezos|few=meksička pezosa
+currency.MYR	malezijski ringit||RM|malezijskih ringita|one=malezijski ringit|few=malezijska ringita
+currency.MZN	mozambički metikal|||mozambičkih metikala|one=mozambički metikal|few=mozambička metikala
+currency.NAD	namibijski dolar||$|namibijskih dolara|one=namibijski dolar|few=namibijska dolara
+currency.NGN	nigerijska naira||₦|nigerijskih naira|one=nigerijska naira|few=nigerijske naire
+currency.NIO	nikaragvanska kordoba||C$|nikaragvanskih kordoba|one=nikaragvanska kordoba|few=nikaragvanske kordobe
+currency.NOK	norveška kruna||kr|norveških kruna|one=norveška kruna|few=norveške krune
+currency.NPR	nepalska rupija||Rs|nepalskih rupija|one=nepalska rupija|few=nepalske rupije
+currency.NZD	novozelandski dolar||$|novozelandskih dolara|one=novozelandski dolar|few=novozelandska dolara
+currency.OMR	omanski rijal|||omanskih rijala|one=omanski rijal|few=omanska rijala
+currency.PAB	panamska balboa|||panamskih balboa|one=panamska balboa|few=panamske balboe
+currency.PEN	peruanski sol|||peruanskih sola|one=peruanski sol|few=peruanska sola
+currency.PGK	papuanska kina|||papuanskih kina|one=papuanska kina|few=papuanske kine
+currency.PHP	filipinski pezos||₱|filipinskih pezosa|one=filipinski pezos|few=filipinska pezosa
+currency.PKR	pakistanska rupija||Rs|pakistanskih rupija|one=pakistanska rupija|few=pakistanske rupije
+currency.PLN	poljski zlot||zł|poljskih zlota|one=poljski zlot|few=poljska zlota
+currency.PYG	paragvajski gvarani||₲|paragvajskih gvaranija|one=paragvajski gvarani|few=paragvajska gvaranija
+currency.QAR	katarski rijal|||katarskih rijala|one=katarski rijal|few=katarska rijala
+currency.RON	rumunski lej||lei|rumunskih leja|one=rumunski lej|few=rumunska leja
+currency.RSD	srpski dinar|||srpskih dinara|one=srpski dinar|few=srpska dinara
+currency.RUB	ruska rublja||₽|ruskih rublji|one=ruska rublja|few=ruske rublje
+currency.RWF	ruandski franak||RF|ruandskih franaka|one=ruandski franak|few=ruandska franka
+currency.SAR	saudijski rijal|||saudijskih rijala|one=saudijski rijal|few=saudijska rijala
+currency.SBD	solomonski dolar||$|solomonskih dolara|one=solomonski dolar|few=solomonska dolara
+currency.SCR	sejšelska rupija|||sejšelskih rupija|one=sejšelska rupija|few=sejšelske rupije
+currency.SDG	sudanska funta|||sudanskih funti|one=sudanska funta|few=sudanske funte
+currency.SEK	švedska kruna||kr|švedskih kruna|one=švedska kruna|few=švedske krune
+currency.SGD	singapurski dolar||$|singapurskih dolara|one=singapurski dolar|few=singapurska dolara
+currency.SHP	funta Svete Jelene||£|funti Svete Jelene|one=funta Svete Jelene|few=funte Svete Jelene
+currency.SLE	sijeraleonski leone|||sijeraleonskih leona|one=sijeraleonski leone|few=sijeraleonska leona
+currency.SOS	somalijski šiling|||somalijskih šilinga|one=somalijski šiling|few=somalijska šilinga
+currency.SRD	surinamski dolar||$|surinamskih dolara|one=surinamski dolar|few=surinamska dolara
+currency.SSP	južnosudanska funta||£|južnosudanskih funti|one=južnosudanska funta|few=južnosudanske funte
+currency.STN	saotomska dobra||Db|saotomskih dobri|one=saotomska dobra|few=saotomske dobre
+currency.SYP	sirijska funta||£|sirijskih funti|one=sirijska funta|few=sirijske funte
+currency.SZL	svazilendski lilangeni|||svazilendskih lilangenija|one=svazilendski lilangeni|few=svazilendska lilangenija
+currency.THB	tajlandski bat||฿|tajlandskih bata|one=tajlandski bat|few=tajlandska bata
+currency.TJS	tadžikistanski somon|||tadžikistanskih somona|one=tadžikistanski somon|few=tadžikistanska somona
+currency.TMT	turkmenistanski manat|||turkmenistanskih manata|one=turkmenistanski manat|few=turkmenistanska manata
+currency.TND	tuniski dinar|||tuniskih dinara|one=tuniski dinar|few=tuniska dinara
+currency.TOP	tonganska panga||T$|tonganskih pangi|one=tonganska panga|few=tonganske pange
+currency.TRY	turska lira||₺|turskih lira|one=turska lira|few=turske lire
+currency.TTD	trinidadskotobaški dolar||$|trinidadskotobaških dolara|one=trinidadskotobaški dolar|few=trinidadskotobaška dolara
+currency.TWD	novi tajvanski dolar|NT$||novih tajvanskih dolara|one=novi tajvanski dolar|few=nova tajvanska dolara
+currency.TZS	tanzanijski šiling|||tanzanijskih šilinga|one=tanzanijski šiling|few=tanzanijska šilinga
+currency.UAH	ukrajinska grivna||₴|ukrajinskih hrivnji|one=ukrajinska grivna|few=ukrajinske grivne
+currency.UGX	ugandski šiling|||ugandskih šilinga|one=ugandski šiling|few=ugandska šilinga
+currency.USD	američki dolar|US$|$|američkih dolara|one=američki dolar|few=američka dolara
+currency.UYU	urugvajski pezos||$|urugvajskih pezosa|one=urugvajski pezos|few=urugvajska pezosa
+currency.UZS	uzbekistanski som|||uzbekistanskih soma|one=uzbekistanski som|few=uzbekistanska soma
+currency.VES	venecuelanski bolivar|||venecuelanskih bolivara|one=venecuelanski bolivar|few=venecuelanska bolivara
+currency.VND	vijetnamski dong||₫|vijetnamskih donga|one=vijetnamski dong|few=vijetnamska donga
+currency.VUV	vanuatski vatu|||vanuatskih vatua|one=vanuatski vatu|few=vanuatska vatua
+currency.WST	samoanska tala|||samoanskih tala|one=samoanska tala|few=samoanske tale
+currency.XAF	centralnoafrički franak|FCFA||centralnoafričkih franaka|one=centralnoafrički franak|few=centralnoafrička franka
+currency.XCD	istočnokaripski dolar|EC$|$|istočnokaripskix dolara|one=istočnokaripski dolar|few=istočnokaripska dolara
+currency.XCG	karipski gulden|Cg.|
+currency.XOF	zapadnoafrički franak|F CFA||zapadnoafričkih franaka|one=zapadnoafrički franak|few=zapadnoafrička franka
+currency.XPF	CFP franak|CFPF||CFP franaka|one=CFP franak|few=CFP franka
+currency.YER	jemenski rijal|||jemenskih rijala|one=jemenski rijal|few=jemenska rijala
+currency.ZAR	južnoafrički rand||R|južnoafričkih randa|one=južnoafrički rand|few=južnoafrička randa
+currency.ZMW	zambijska kvača||ZK|zambijskih kvača|one=zambijska kvača|few=zambijske kvače
+currency.ZWG	zimbabveansko zlato||
+grouping	1
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤;(#,##0.00 ¤)|#,##0.00 ¤;(#,##0.00 ¤)|{0}–{1}
+symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
+unit.long.acre	akeri||{0} akera|one={0} aker
+unit.long.bit	bitovi||{0} bitova|one={0} bit|few={0} bita
+unit.long.byte	bajtovi||{0} bajtova|one={0} bajt|few={0} bajta
+unit.long.celsius	stepeni Celzijusa||{0} stepeni Celzijusa|one={0} stepen Celzijusa|few={0} stepena Celzijusa
+unit.long.centimeter	centimetri|{0}/cm|{0} centimetara|one={0} centimetar|few={0} centimetra
+unit.long.day	dani|{0}/dnevno|{0} dana|one={0} dan
+unit.long.degree	stepeni||{0} stepeni|one={0} stepen|few={0} stepena
+unit.long.fahrenheit	stepeni Farenhajta||{0} stepeni Farenhajta|one={0} stepen Farenhajta|few={0} stepena Farenhajta
+unit.long.fluid-ounce	unce tečnosti||{0} unci tečnosti|one={0} unca tečnosti|few={0} unce tečnosti
+unit.long.foot	stope|{0}/ft|{0} stopa|few={0} stope
+unit.long.gallon	galoni|{0} po galonu|{0} galona|one={0} galon
+unit.long.gigabit	gigabitovi||{0} gigabitova|one={0} gigabit|few={0} gigabita
+unit.long.gigabyte	gigabajti||{0} gigabajtova|one={0} gigabajt|few={0} gigabajta
+unit.long.gram	grami|{0} po gramu|{0} grama|one={0} gram
+unit.long.hectare	hektari||{0} hektara|one={0} hektar
+unit.long.hour	sati|{0}/sat|{0} sati|one={0} sat|few={0} sata
+unit.long.inch	inči|{0}/in|{0} inča|one={0} inč
+unit.long.kilobit	kilobitovi||{0} kilobitova|one={0} kilobit|few={0} kilobita
+unit.long.kilobyte	kilobajti||{0} kilobajtova|one={0} kilobajt|few={0} kilobajta
+unit.long.kilogram	kilogrami|{0} po kilogramu|{0} kilograma|one={0} kilogram
+unit.long.kilometer	kilometri|{0}/km|{0} kilometara|one={0} kilometar|few={0} kilometra
+unit.long.kilometer-per-hour	kilometri na sat||{0} kilometara na sat|one={0} kilometar na sat|few={0} kilometra na sat
+unit.long.liter	litri|{0} po litri|{0} litara|one={0} litar|few={0} litra
+unit.long.liter-per-kilometer	litri po kilometru||{0} litara po kilometru|one={0} litar po kilometru|few={0} litra po kilometru
+unit.long.megabit	megabitovi||{0} megabitova|one={0} megabit|few={0} megabita
+unit.long.megabyte	megabajti||{0} megabajtova|one={0} megabajt|few={0} megabajta
+unit.long.meter	metri|{0}/m|{0} metara|one={0} metar|few={0} metra
+unit.long.meter-per-second	metri u sekundi||{0} metara u sekundi|one={0} metar u sekundi|few={0} metra u sekundi
+unit.long.microsecond	mikrosekunde||{0} mikrosekundi|one={0} mikrosekunda|few={0} mikrosekunde
+unit.long.mile	milje||{0} milja|few={0} milje
+unit.long.mile-per-gallon	milja po galonu||{0} milja po galonu|few={0} milje po galonu
+unit.long.mile-per-hour	milje na sat||{0} milja na sat|few={0} milje na sat
+unit.long.mile-scandinavian	skandinavska milja||{0} skandinavskih milja|one={0} skandinavska milja|few={0} skandinavske milje
+unit.long.milliliter	mililitri||{0} mililitara|one={0} mililitar|few={0} mililitra
+unit.long.millimeter	milimetri||{0} milimetara|one={0} milimetar|few={0} milimetra
+unit.long.millisecond	milisekunde||{0} milisekundi|one={0} milisekunda|few={0} milisekunde
+unit.long.minute	minuti|{0} u minutu|{0} minuta|one={0} minut
+unit.long.month	meseci|{0} mesečno|{0} meseci|one={0} mesec|few={0} meseca
+unit.long.nanosecond	nanosekunde||{0} nanosekundi|one={0} nanosekunda|few={0} nanosekunde
+unit.long.ounce	unce|{0} po unci|{0} unci|one={0} unca|few={0} unce
+unit.long.per	{0}/{1}
+unit.long.percent	procenat||{0} procenata|one={0} procenat
+unit.long.petabyte	petabajti||{0} petabajtova|one={0} petabajt|few={0} petabajta
+unit.long.pound	funte|{0} po funti|{0} funti|one={0} funta|few={0} funte
+unit.long.second	sekunde|{0}/u sekundi|{0} sekundi|one={0} sekunda|few={0} sekunde
+unit.long.stone	američke tone||{0} američkih tona|one={0} američka tona|few={0} američke tone
+unit.long.terabit	terabitovi||{0} terabitova|one={0} terabit|few={0} terabita
+unit.long.terabyte	terabajti||{0} terabajta|one={0} terabajt
+unit.long.week	nedelje|{0} nedeljno|{0} nedelja|few={0} nedelje
+unit.long.yard	jardi||{0} jardi|one={0} jard|few={0} jarda
+unit.long.year	godine|{0} godišnje|{0} godina|few={0} godine
+unit.narrow.acre	akeri||{0} ac
+unit.narrow.bit	bit||{0} b
+unit.narrow.byte	bajt||{0} B
+unit.narrow.celsius	°C||{0}°C
+unit.narrow.centimeter	cm|{0}/cm|{0} cm
+unit.narrow.day	d|{0}/d|{0} d
+unit.narrow.degree	stepeni||{0}°
+unit.narrow.fahrenheit	stepeni Farenhajta||{0}°F
+unit.narrow.fluid-ounce	fl oz||{0} fl oz
+unit.narrow.foot	ft|{0}/ft|{0} ft
+unit.narrow.gallon	gal|{0}/gal|{0} gal
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	g|{0}/g|{0} g
+unit.narrow.hectare	hektari||{0} ha
+unit.narrow.hour	č|{0}/č|{0} č
+unit.narrow.inch	in|{0}/in|{0} in
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	kg|{0}/kg|{0} kg
+unit.narrow.kilometer	km|{0}/km|{0} km
+unit.narrow.kilometer-per-hour	km/h||{0} km/h
+unit.narrow.liter	l|{0}/l|{0} l
+unit.narrow.liter-per-kilometer	L/km||{0} L/km
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	m|{0}/m|{0} m
+unit.narrow.meter-per-second	metri u sekundi||{0} m/s
+unit.narrow.microsecond	μs||{0} μs
+unit.narrow.mile	milje||{0} milja|few={0} milje
+unit.narrow.mile-per-gallon	mpg||{0} mpg
+unit.narrow.mile-per-hour	milje na sat||{0} mi/h
+unit.narrow.mile-scandinavian	smi||{0} smi
+unit.narrow.milliliter	mL||{0} mL
+unit.narrow.millimeter	mm||{0} mm
+unit.narrow.millisecond	ms||{0} ms
+unit.narrow.minute	min|{0}/min|{0} m
+unit.narrow.month	m.|{0}/m|{0} m
+unit.narrow.nanosecond	ns||{0} ns
+unit.narrow.ounce	oz|{0}/oz|{0} unci|one={0} unca|few={0} unce
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PB||{0} PB
+unit.narrow.pound	lb|{0}/lb|{0} lb
+unit.narrow.second	s|{0}/s|{0} s
+unit.narrow.stone	st||{0} st
+unit.narrow.terabit	Tb||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	n.|{0}/n|{0} n
+unit.narrow.yard	yd||{0} yd
+unit.narrow.year	g.|{0}/god|{0} g
+unit.short.acre	akeri||{0} ac
+unit.short.bit	bit||{0} b
+unit.short.byte	bajt||{0} B
+unit.short.celsius	°C||{0}°C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	d.|{0}/d|{0} dana|one={0} dan
+unit.short.degree	stepeni||{0}°
+unit.short.fahrenheit	stepeni Farenhajta||{0}°F
+unit.short.fluid-ounce	fl oz||{0} fl oz
+unit.short.foot	ft|{0}/ft|{0} ft
+unit.short.gallon	gal|{0}/gal|{0} gal
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	grami|{0}/g|{0} g
+unit.short.hectare	hektari||{0} ha
+unit.short.hour	sati|{0}/č|{0} sati|one={0} sat|few={0} sata
+unit.short.inch	inči|{0}/in|{0} inča|one={0} inč
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	kg|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/h||{0} km/h
+unit.short.liter	litri|{0}/l|{0} l
+unit.short.liter-per-kilometer	L/km||{0} L/km
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	m|{0}/m|{0} m
+unit.short.meter-per-second	metri u sekundi||{0} m/s
+unit.short.microsecond	μs||{0} μs
+unit.short.mile	milje||{0} mi
+unit.short.mile-per-gallon	mpg||{0} mpg
+unit.short.mile-per-hour	milje na sat||{0} mi/h
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	mL||{0} mL
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	ms||{0} ms
+unit.short.minute	min|{0}/min|{0} min
+unit.short.month	meseci|{0}/m|{0} mes.
+unit.short.nanosecond	ns||{0} ns
+unit.short.ounce	oz|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	procenat||{0}%
+unit.short.petabyte	PB||{0} PB
+unit.short.pound	lb|{0}/lb|{0} lb
+unit.short.second	sek|{0}/s|{0} sek
+unit.short.stone	st||{0} st
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	ned.|{0}/n|{0} ned.
+unit.short.yard	jardi||{0} jrd
+unit.short.year	god.|{0}/god|{0} god.|one={0} god
+=sr-Latn-BA
+currency.BAM	Bosanskohercegovačka konvertibilna marka|KM||bosanskohercegovačkih konvertibilnih maraka|one=bosanskohercegovačka konvertibilna marka|few=bosanskohercegovačke konvertibilne marke
+currency.BYN	Bjeloruska rublja||r.|bjeloruskih rublji|one=bjeloruska rublja|few=bjeloruske rublje
+currency.KPW	Sjevernokorejski von||₩|sjevernokorejskih vona|one=sjevernokorejski von|few=sjevernokorejska vona
+currency.NIO	Nikaragvanska zlatna kordoba||C$|nikaragvanskih zlatnih kordoba|one=nikaragvanska zlatna kordoba|few=nikaragvanske zlatne kordobe
+unit.long.month	mjeseci|{0} mjesečno|{0} mjeseci|one={0} mjesec|few={0} mjeseca
+unit.long.week	nedjelje|{0} nedjeljno|{0} nedjelja|few={0} nedjelje
+unit.narrow.month	m.|{0}/m|{0} m|few={0} mjes.
+unit.narrow.second	s|{0}/s|{0} s|one={0} sek
+unit.narrow.week	n.|{0}/n|{0} n|one={0} ned.
+unit.narrow.year	g.|{0}/god|{0} g|few={0} god.
+unit.short.month	mjeseci|{0}/m|{0} mjes.
+=sr-Latn-ME
+=sr-Latn-XK

@@ -1,0 +1,644 @@
+=az
+compact.currency.latn.03	0K ¤
+compact.currency.latn.04	00K ¤
+compact.currency.latn.05	000K ¤
+compact.currency.latn.06	0 mln ¤
+compact.currency.latn.07	00 mln ¤
+compact.currency.latn.08	000 mln ¤
+compact.currency.latn.09	0 mlrd ¤
+compact.currency.latn.10	00 mlrd ¤
+compact.currency.latn.11	000 mlrd ¤
+compact.currency.latn.12	0 trln ¤
+compact.currency.latn.13	00 trln ¤
+compact.currency.latn.14	000 trln ¤
+compact.long.latn.03	0 min
+compact.long.latn.04	00 min
+compact.long.latn.05	000 min
+compact.long.latn.06	0 milyon
+compact.long.latn.07	00 milyon
+compact.long.latn.08	000 milyon
+compact.long.latn.09	0 milyard
+compact.long.latn.10	00 milyard
+compact.long.latn.11	000 milyard
+compact.long.latn.12	0 trilyon
+compact.long.latn.13	00 trilyon
+compact.long.latn.14	000 trilyon
+compact.short.latn.03	0K
+compact.short.latn.04	00K
+compact.short.latn.05	000K
+compact.short.latn.06	0 mln
+compact.short.latn.07	00 mln
+compact.short.latn.08	000 mln
+compact.short.latn.09	0 mlrd
+compact.short.latn.10	00 mlrd
+compact.short.latn.11	000 mlrd
+compact.short.latn.12	0 trln
+compact.short.latn.13	00 trln
+compact.short.latn.14	000 trln
+currency-name.latn	{0} {1}
+currency.AED	Birləşmiş Ərəb Əmirlikləri Dirhəmi|||BƏƏ dirhəmi
+currency.AFN	Əfqanıstan Əfqanisi||؋|Əfqanıstan əfqanisi
+currency.ALL	Albaniya Leki|||Albaniya leki
+currency.AMD	Ermənistan Dramı||֏|Ermənistan dramı
+currency.AOA	Anqola Kvanzası||Kz|Anqola kvanzası
+currency.ARS	Argentina Pesosu||$|Argentina pesosu
+currency.AUD	Avstraliya Dolları|A$|$|Avstraliya dolları
+currency.AWG	Aruba Florini|||Aruba florini
+currency.AZN	Azərbaycan Manatı|₼||Azərbaycan manatı
+currency.BAM	Bosniya-Herseqovina Markası||KM|Bosniya-Herseqovina markası
+currency.BBD	Barbados Dolları||$|Barbados dolları
+currency.BDT	Banqladeş Takası||৳|Banqladeş takası
+currency.BHD	Bəhreyn Dinarı|||Bəhreyn dinarı
+currency.BIF	Burundi Frankı|||Burundi frankı
+currency.BMD	Bermuda Dolları||$|Bermuda dolları
+currency.BND	Bruney Dolları||$|Bruney dolları
+currency.BOB	Boliviya Bolivianosu||Bs|Boliviya bolivianosu
+currency.BRL	Braziliya Realı|R$||Braziliya realı
+currency.BSD	Baham Dolları||$|Baham dolları
+currency.BTN	Butan Nqultrumu|||Butan nqultrumu
+currency.BWP	Botsvana Pulası||P|Botsvana pulası
+currency.BYN	Belarus Rublu||р.|Belarus rublu
+currency.BZD	Beliz Dolları||$|Beliz dolları
+currency.CAD	Kanada Dolları|CA$|$|Kanada dolları
+currency.CDF	Konqo Frankı|||Konqo frankı
+currency.CHF	İsveçrə Frankı|||İsveçrə frankı
+currency.CLP	Çili Pesosu||$|Çili pesosu
+currency.CNY	Çin Yuanı|CN¥|¥|Çin yuanı
+currency.COP	Kolumbiya Pesosu||$|Kolombiya pesosu
+currency.CRC	Kosta Rika Kolonu||₡|Kosta Rika kolonu
+currency.CUP	Kuba Pesosu||$|Kuba pesosu
+currency.CVE	Kape Verde Eskudosu|||Kape Verde eskudosu
+currency.CZK	Çexiya Korunası||Kč|Çexiya korunası
+currency.DJF	Cibuti Frankı|||Cibuti frankı
+currency.DKK	Danimarka Kronu||kr|Danimarka kronu
+currency.DOP	Dominika Pesosu||$|Dominika pesosu
+currency.DZD	Əlcəzair Dinarı|||Əlcəzair dinarı
+currency.EGP	Misir Funtu||E£|Misir funtu
+currency.ERN	Eritreya Nakfası|||Eritreya nakfası
+currency.ETB	Efiopiya Bırrı|||Efiopiya bırrı
+currency.EUR	Avro|€|
+currency.FJD	Fici Dolları||$|Fici dolları
+currency.FKP	Folklend Adaları Funtu||£|Folklend Adaları funtu
+currency.GBP	Britaniya Funtu|£||Britaniya funtu
+currency.GEL	Gürcüstan Larisi||₾|Gürcüstan larisi
+currency.GHS	Qana Sedisi||GH₵|Qana sedisi
+currency.GIP	Cəbəli-Tariq Funtu||£|Cəbəli-Tariq funtu
+currency.GMD	Qambiya Dalasisi|||Qambiya dalasisi
+currency.GNF	Qvineya Frankı||FG|Qvineya frankı
+currency.GTQ	Qvatemala Küetzalı||Q|Qvatemala küetzalı
+currency.GYD	Qayana Dolları||$|Qayana dolları
+currency.HKD	Honq Konq Dolları|HK$|$|Honq Konq dolları
+currency.HNL	Honduras Lempirası||L|Honduras lempirası
+currency.HTG	Haiti Qourdu|||Haiti qourdu
+currency.HUF	Macarıstan Forinti||Ft|Macarıstan forinti
+currency.IDR	İndoneziya Rupisi||Rp|İndoneziya rupisi
+currency.ILS	İsrail Yeni Şekeli|₪||İsrail yeni şekeli
+currency.INR	Hindistan Rupisi|₹||Hindistan rupisi
+currency.IQD	İraq Dinarı|||İraq dinarı
+currency.IRR	İran Rialı|||İran rialı
+currency.ISK	İslandiya Kronu||kr|İslandiya kronu
+currency.JMD	Yamayka Dolları||$|Yamayka dolları
+currency.JOD	İordaniya Dinarı|||İordaniya dinarı
+currency.JPY	Yaponiya Yeni|JP¥|¥|Yaponiya yeni
+currency.KES	Keniya Şillinqi|||Keniya şillinqi
+currency.KGS	Qırğızıstan Somu||⃀|Qırğızıstan somu
+currency.KHR	Kamboca Rieli||៛|Kamboca rieli
+currency.KMF	Komor Frankı||CF|Komor frankı
+currency.KPW	Şimali Koreya Vonu||₩|Şimali Koreya vonu
+currency.KRW	Cənubi Koreya Vonu|₩||Cənubi Koreya vonu
+currency.KWD	Küveyt Dinarı|||Küveyt dinarı
+currency.KYD	Kayman Adaları Dolları||$|Kayman Adaları dolları
+currency.KZT	Qazaxıstan Tengesi||₸|Qazaxıstan tengesi
+currency.LAK	Laos Kipi||₭|Laos kipi
+currency.LBP	Livan Funtu||L£|Livan funtu
+currency.LKR	Şri Lanka Rupisi||Rs|Şri Lanka rupisi
+currency.LRD	Liberiya Dolları||$|Liberiya dolları
+currency.LSL	Lesoto Lotisi|||Lesoto lotisi
+currency.LYD	Liviya Dinarı|||Liviya dinarı
+currency.MAD	Mərakeş Dirhəmi|||Mərakeş dirhəmi
+currency.MDL	Moldova Leyi|||Moldova leyi
+currency.MGA	Madaqaskar Ariarisi||Ar|Madaqaskar ariarisi
+currency.MKD	Makedoniya Dinarı|||Makedoniya dinarı
+currency.MMK	Myanma Kiyatı||K|Myanmar kiyatı
+currency.MNT	Monqoliya Tuqriki||₮|Monqoliya tuqriki
+currency.MOP	Makao Patakası|||Makao patakası
+currency.MRU	Mavritaniya Ugiyası|||Mavritaniya ugiyası
+currency.MUR	Mavriki Rupisi||Rs|Mavriki rupisi
+currency.MVR	Maldiv Rufiyası|||Maldiv rufiyası
+currency.MWK	Malavi Kvaçası|||Malavi kvaçası
+currency.MXN	Meksika Pesosu|MX$|$|Meksika pesosu
+currency.MYR	Malayziya Ringiti||RM|Malayziya ringiti
+currency.MZN	Mozambik Metikalı|||Mozambik metikalı
+currency.NAD	Namibiya Dolları||$|Namibiya dolları
+currency.NGN	Nigeriya Nairası||₦|Nigeriya nairası
+currency.NIO	Nikaraqua Kordobası||C$|Nikaraqua kordobası
+currency.NOK	Norveç Kronu||kr|Norveç kronu
+currency.NPR	Nepal Rupisi||Rs|Nepal rupisi
+currency.NZD	Yeni Zelandiya Dolları|NZ$|$|Yeni Zelandiya dolları
+currency.OMR	Oman Rialı|||Oman rialı
+currency.PAB	Panama Balboası|||Panama balboası
+currency.PEN	Peru Solu|||Peru solu
+currency.PGK	Papua Yeni Qvineya Kinası|||Papua Yeni Qvineya kinası
+currency.PHP	Filippin Pesosu||₱|Filippin pesosu
+currency.PKR	Pakistan Rupisi||Rs|Pakistan rupisi
+currency.PLN	Polşa Zlotısı||zł|Polşa zlotısı
+currency.PYG	Paraqvay Quaranisi||₲|Paraqvay quaranisi
+currency.QAR	Qatar Rialı|||Qatar rialı
+currency.RON	Rumıniya Leyi||ley|Rumıniya leyi
+currency.RSD	Serbiya Dinarı|||Serbiya dinarı
+currency.RUB	Rusiya Rublu||₽|Rusiya rublu
+currency.RWF	Ruanda Frankı||RF|Ruanda frankı
+currency.SAR	Səudiyyə Riyalı|||Səudiyyə riyalı
+currency.SBD	Solomon Adaları Dolları||$|Solomon Adaları dolları
+currency.SCR	Seyşel Rupisi|||Seyşel rupisi
+currency.SDG	Sudan Funtu|||Sudan funtu
+currency.SEK	İsveç Kronu||kr|İsveç kronu
+currency.SGD	Sinqapur Dolları||$|Sinqapur dolları
+currency.SHP	Müqəddəs Yelena Funtu||£|Müqəddəs Yelena funtu
+currency.SLE	Sierra Leon Leonu|||Sierra Leon leonu
+currency.SOS	Somali Şillinqi|||Somali şillinqi
+currency.SRD	Surinam Dolları||$|Surinam dolları
+currency.SSP	Cənubi Sudan Funtu||£|Cənubi Sudan funtu
+currency.STN	San Tom və Prinsip Dobrası||Db|San Tom və Prinsip dobrası
+currency.SYP	Suriya Funtu||S£|Suriya funtu
+currency.SZL	Svazilend Lilangenini|||Svazilend emalangenini|one=Svazilend lilangenini
+currency.THB	Tayland Batı|฿||Tayland batı
+currency.TJS	Tacikistan Somonisi|||Tacikistan somonisi
+currency.TMT	Türkmənistan Manatı|||Türkmənistan manatı
+currency.TND	Tunis Dinarı|||Tunis dinarı
+currency.TOP	Tonqa Panqası||T$|Tonqa panqası
+currency.TRY	Türkiyə Lirəsi||₺|Türkiyə lirəsi
+currency.TTD	Trinidad və Tobaqo Dolları||$|Trinidad və Tobaqo dolları
+currency.TWD	Tayvan Yeni Dolları|NT$||Tayvan yeni dolları
+currency.TZS	Tanzaniya Şillinqi|||Tanzaniya şillinqi
+currency.UAH	Ukrayna Qrivnası||₴|Ukrayna qrivnası
+currency.UGX	Uqanda Şillinqi|||Uqanda şillinqi
+currency.USD	ABŞ Dolları|US$|$|ABŞ dolları
+currency.UYU	Uruqvay Pesosu||$|Uruqvay pesosu
+currency.UZS	Özbəkistan Somu|||Özbəkistan somu
+currency.VES	Venesuela Bolivarı|||Venesuela bolivarı
+currency.VND	Vyetnam Donqu|₫||Vyetnam donqu
+currency.VUV	Vanuatu Vatusu|||Vanuatu vatusu
+currency.WST	Samoa Talası|||Samoa talası
+currency.XAF	Kamerun Frankı|FCFA||Kamerun frankı
+currency.XCD	Şərqi Karib Dolları|EC$|$|Şərqi Karib dolları
+currency.XCG	Karib gilderi|Cg.|
+currency.XOF	Fil Dişi Sahili Frankı|F CFA||Fil Dişi Sahili frankı
+currency.XPF	Fransız Polineziyası Frankı|CFPF||Fransız Polineziyası frankı
+currency.YER	Yəmən Rialı|||Yəmən rialı
+currency.ZAR	Cənubi Afrika Randı||R|Cənubi Afrika randı
+currency.ZMW	Zambiya Kvaçası||ZK|Zambiya kvaçası
+currency.ZWG	Zimbabve Qızılı|||Zimbabve qızılı
+grouping	1
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
+symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
+unit.long.acre	akr||{0} akr
+unit.long.bit	bit||{0} bit
+unit.long.byte	bayt||{0} bayt
+unit.long.celsius	dərəcə Selsi||{0} dərəcə Selsi
+unit.long.centimeter	santimetr|{0}/sm|{0} santimetr
+unit.long.day	gün|{0}/gün|{0} gün
+unit.long.degree	dərəcə||{0} dərəcə
+unit.long.fahrenheit	dərəcə Farengeyt||{0} dərəcə Farengeyt
+unit.long.fluid-ounce	maye unsiyası||{0} maye unsiyası
+unit.long.foot	fut|{0}/ft|{0} fut
+unit.long.gallon	qallon|{0}/qal|{0} qallon
+unit.long.gigabit	giqabit||{0} giqabit
+unit.long.gigabyte	giqabayt||{0} giqabayt
+unit.long.gram	qram|{0}/q|{0} qram
+unit.long.hectare	hektar||{0} hektar
+unit.long.hour	saat|{0}/saat|{0} saat
+unit.long.inch	düym|{0}/in|{0} düym
+unit.long.kilobit	kilobit||{0} kilobit
+unit.long.kilobyte	kilobayt||{0} kilobayt
+unit.long.kilogram	kiloqram|{0}/kq|{0} kiloqram
+unit.long.kilometer	kilometr|{0}/km|{0} kilometr
+unit.long.kilometer-per-hour	kilometr/saat||{0} kilometr/saat
+unit.long.liter	litr|{0}/l|{0} litr
+unit.long.liter-per-kilometer	litr/kilometr||{0} litr/kilometr
+unit.long.megabit	meqabit||{0} meqabit
+unit.long.megabyte	meqabayt||{0} meqabayt
+unit.long.meter	metr|{0}/m|{0} metr
+unit.long.meter-per-second	metr/saniyə||{0} metr/saniyə
+unit.long.microsecond	mikrosaniyə||{0} mikrosaniyə
+unit.long.mile	mil||{0} mil
+unit.long.mile-per-gallon	qallona mil||qallona {0} mil
+unit.long.mile-per-hour	mil/saat||{0} mil/saat
+unit.long.mile-scandinavian	smi||{0} smi
+unit.long.milliliter	millilitr||{0} millilitr
+unit.long.millimeter	millimetr||{0} millimetr
+unit.long.millisecond	millisaniyə||{0} millisaniyə
+unit.long.minute	dəqiqə|{0}/dəqiqə|{0} dəqiqə
+unit.long.month	ay|{0}/ay|{0} ay
+unit.long.nanosecond	nanosaniyə||{0} nanosaniyə
+unit.long.ounce	unsiya|{0}/oz|{0} unsiya
+unit.long.per	{0}/{1}
+unit.long.percent	faiz||{0} faiz
+unit.long.petabyte	petabayt||{0} petabayt
+unit.long.pound	funt|{0}/lb|{0} funt
+unit.long.second	saniyə|{0}/saniyə|{0} saniyə
+unit.long.stone	stone||{0} stone
+unit.long.terabit	terabit||{0} terabit
+unit.long.terabyte	terabayt||{0} terabayt
+unit.long.week	həftə|{0}/həftə|{0} həftə
+unit.long.yard	yard||{0} yard
+unit.long.year	il|{0}/il|{0} il
+unit.narrow.acre	akr||{0} ak
+unit.narrow.bit	bit||{0} bit
+unit.narrow.byte	bayt||{0} bayt
+unit.narrow.celsius	°C||{0}°
+unit.narrow.centimeter	sm|{0}/sm|{0} sm
+unit.narrow.day	gün|{0}/gün|{0} gün
+unit.narrow.degree	dərəcə||{0} dər
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	fl oz||{0} fl oz
+unit.narrow.foot	ft|{0}/ft|{0} ft
+unit.narrow.gallon	qal|{0}/qal|{0} qal
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	qram|{0}/q|{0} q
+unit.narrow.hectare	hektar||{0} ha
+unit.narrow.hour	saat|{0}/saat|{0} saat
+unit.narrow.inch	düym|{0}/in|{0} in
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	kiloqram|{0}/kq|{0} kq
+unit.narrow.kilometer	kilometr|{0}/km|{0} km
+unit.narrow.kilometer-per-hour	kilometr/saat||{0} km/saat
+unit.narrow.liter	litr|{0}/l|{0} l
+unit.narrow.liter-per-kilometer	l/km||{0} l/km
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	metr|{0}/m|{0} m
+unit.narrow.meter-per-second	m/s||{0} m/s
+unit.narrow.microsecond	μsan||{0} μsan
+unit.narrow.mile	mil||{0} mil
+unit.narrow.mile-per-gallon	mil/qal||{0} mil/qal
+unit.narrow.mile-per-hour	mil/saat||{0} mil/saat
+unit.narrow.mile-scandinavian	smi||{0} smi
+unit.narrow.milliliter	ml||{0} ml
+unit.narrow.millimeter	millimetr||{0} mm
+unit.narrow.millisecond	msan||{0} msan
+unit.narrow.minute	dəq|{0}/dəq|{0} dəq
+unit.narrow.month	ay|{0}/ay|{0} ay
+unit.narrow.nanosecond	nsan||{0} nsan
+unit.narrow.ounce	unsiya|{0}/oz|{0} oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PBayt||{0} PB
+unit.narrow.pound	funt|{0}/lb|{0} lb
+unit.narrow.second	san|{0}/san|{0} san
+unit.narrow.stone	stoun||{0} stoun
+unit.narrow.terabit	Tb||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	hft|{0}/hft|{0} hft
+unit.narrow.yard	yd||{0} yd
+unit.narrow.year	il|{0}/il|{0} il
+unit.short.acre	akr||{0} ak
+unit.short.bit	bit||{0} bit
+unit.short.byte	bayt||{0} bayt
+unit.short.celsius	dərəcə Selsi||{0}°C
+unit.short.centimeter	sm|{0}/sm|{0} sm
+unit.short.day	gün|{0}/gün|{0} gün
+unit.short.degree	dərəcə||{0} dər
+unit.short.fahrenheit	dərəcə Farengeyt||{0}°F
+unit.short.fluid-ounce	fl oz||{0} fl oz
+unit.short.foot	fut|{0}/ft|{0} ft
+unit.short.gallon	qal|{0}/qal|{0} qal
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	qram|{0}/q|{0} q
+unit.short.hectare	hektar||{0} ha
+unit.short.hour	saat|{0}/saat|{0} saat
+unit.short.inch	düym|{0}/in|{0} in
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	kiloqram|{0}/kq|{0} kq
+unit.short.kilometer	kilometr|{0}/km|{0} km
+unit.short.kilometer-per-hour	kilometr/saat||{0} km/saat
+unit.short.liter	litr|{0}/l|{0} l
+unit.short.liter-per-kilometer	l/km||{0} l/km
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	metr|{0}/m|{0} m
+unit.short.meter-per-second	metr/saniyə||{0} m/s
+unit.short.microsecond	μsan||{0} μsan
+unit.short.mile	mil||{0} mil
+unit.short.mile-per-gallon	mil/qal||{0} mil/qal
+unit.short.mile-per-hour	mil/saat||{0} mil/saat
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	mL||{0} mL
+unit.short.millimeter	millimetr||{0} mm
+unit.short.millisecond	millisaniyə||{0} msan
+unit.short.minute	dəqiqə|{0}/dəq|{0} dəq
+unit.short.month	ay|{0}/ay|{0} ay
+unit.short.nanosecond	nsan||{0} nsan
+unit.short.ounce	unsiya|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	faiz||{0}%
+unit.short.petabyte	PBayt||{0} PB
+unit.short.pound	funt|{0}/lb|{0} lb
+unit.short.second	saniyə|{0}/san|{0} san
+unit.short.stone	stone||{0} stone
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	həftə|{0}/hft|{0} hft
+unit.short.yard	yard||{0} yd
+unit.short.year	il|{0}/il|{0} il
+=az-Cyrl
+compact.currency.latn.03	¤ 0K
+compact.currency.latn.04	¤ 00K
+compact.currency.latn.05	¤ 000K
+compact.currency.latn.06	¤ 0M
+compact.currency.latn.07	¤ 00M
+compact.currency.latn.08	¤ 000M
+compact.currency.latn.09	¤ 0G
+compact.currency.latn.10	¤ 00G
+compact.currency.latn.11	¤ 000G
+compact.currency.latn.12	¤ 0T
+compact.currency.latn.13	¤ 00T
+compact.currency.latn.14	¤ 000T
+compact.long.latn.03	0K
+compact.long.latn.04	00K
+compact.long.latn.05	000K
+compact.long.latn.06	0M
+compact.long.latn.07	00M
+compact.long.latn.08	000M
+compact.long.latn.09	0G
+compact.long.latn.10	00G
+compact.long.latn.11	000G
+compact.long.latn.12	0T
+compact.long.latn.13	00T
+compact.long.latn.14	000T
+compact.short.latn.03	0K
+compact.short.latn.04	00K
+compact.short.latn.05	000K
+compact.short.latn.06	0M
+compact.short.latn.07	00M
+compact.short.latn.08	000M
+compact.short.latn.09	0G
+compact.short.latn.10	00G
+compact.short.latn.11	000G
+compact.short.latn.12	0T
+compact.short.latn.13	00T
+compact.short.latn.14	000T
+currency-name.latn	{0} {1}
+currency.AFN	AFN||؋
+currency.AMD	AMD||֏
+currency.AOA	AOA||Kz
+currency.ARS	ARS||$
+currency.AUD	AUD|A$|$
+currency.AZN	AZN|₼|
+currency.BAM	BAM||KM
+currency.BBD	BBD||$
+currency.BDT	BDT||৳
+currency.BMD	BMD||$
+currency.BND	BND||$
+currency.BOB	BOB||Bs
+currency.BRL	BRL|R$|
+currency.BSD	BSD||$
+currency.BWP	BWP||P
+currency.BZD	BZD||$
+currency.CAD	CAD|CA$|$
+currency.CLP	CLP||$
+currency.CNY	CNY|CN¥|¥
+currency.COP	COP||$
+currency.CRC	CRC||₡
+currency.CUP	CUP||$
+currency.CZK	CZK||Kč
+currency.DKK	DKK||kr
+currency.DOP	DOP||$
+currency.EGP	EGP||E£
+currency.EUR	EUR|€|
+currency.FJD	FJD||$
+currency.FKP	FKP||£
+currency.GBP	GBP|£|
+currency.GEL	GEL||₾
+currency.GHS	GHS||GH₵
+currency.GIP	GIP||£
+currency.GNF	GNF||FG
+currency.GTQ	GTQ||Q
+currency.GYD	GYD||$
+currency.HKD	HKD|HK$|$
+currency.HNL	HNL||L
+currency.HUF	HUF||Ft
+currency.IDR	IDR||Rp
+currency.ILS	ILS|₪|
+currency.INR	INR|₹|
+currency.ISK	ISK||kr
+currency.JMD	JMD||$
+currency.JPY	JPY|JP¥|¥
+currency.KGS	KGS||⃀
+currency.KHR	KHR||៛
+currency.KMF	KMF||CF
+currency.KPW	KPW||₩
+currency.KRW	KRW|₩|
+currency.KYD	KYD||$
+currency.KZT	KZT||₸
+currency.LAK	LAK||₭
+currency.LBP	LBP||L£
+currency.LKR	LKR||Rs
+currency.LRD	LRD||$
+currency.MGA	MGA||Ar
+currency.MMK	MMK||K
+currency.MNT	MNT||₮
+currency.MUR	MUR||Rs
+currency.MXN	MXN|MX$|$
+currency.MYR	MYR||RM
+currency.NAD	NAD||$
+currency.NGN	NGN||₦
+currency.NIO	NIO||C$
+currency.NOK	NOK||kr
+currency.NPR	NPR||Rs
+currency.NZD	NZD|NZ$|$
+currency.PHP	PHP|₱|
+currency.PKR	PKR||Rs
+currency.PLN	PLN||zł
+currency.PYG	PYG||₲
+currency.RON	RON||lei
+currency.RUB	RUB||₽
+currency.RWF	RWF||RF
+currency.SAR	SAR||
+currency.SBD	SBD||$
+currency.SEK	SEK||kr
+currency.SGD	SGD||$
+currency.SHP	SHP||£
+currency.SRD	SRD||$
+currency.SSP	SSP||£
+currency.STN	STN||Db
+currency.SYP	SYP||£
+currency.THB	THB||฿
+currency.TOP	TOP||T$
+currency.TRY	TRY||₺
+currency.TTD	TTD||$
+currency.TWD	TWD|NT$|$
+currency.UAH	UAH||₴
+currency.USD	USD|US$|$
+currency.UYU	UYU||$
+currency.VND	VND|₫|
+currency.XAF	XAF|FCFA|
+currency.XCD	XCD|EC$|$
+currency.XCG	XCG|Cg.|
+currency.XOF	XOF|F CFA|
+currency.XPF	XPF|CFPF|
+currency.ZAR	ZAR||R
+currency.ZMW	ZMW||ZK
+grouping	1
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
+symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
+unit.long.acre	acre||{0} ac
+unit.long.bit	bit||{0} bit
+unit.long.byte	byte||{0} byte
+unit.long.celsius	°C||{0}°C
+unit.long.centimeter	cm|{0}/cm|{0} cm
+unit.long.day	day|{0}/d|{0} d
+unit.long.degree	deg||{0}°
+unit.long.fahrenheit	°F||{0}°F
+unit.long.fluid-ounce	US fl oz||{0} fl oz US
+unit.long.foot	ft|{0}/ft|{0} ft
+unit.long.gallon	US gal|{0}/gal US|{0} gal US
+unit.long.gigabit	Gb||{0} Gb
+unit.long.gigabyte	GB||{0} GB
+unit.long.gram	gram|{0}/g|{0} g
+unit.long.hectare	hectare||{0} ha
+unit.long.hour	hr|{0}/h|{0} h
+unit.long.inch	in|{0}/in|{0} in
+unit.long.kilobit	kb||{0} kb
+unit.long.kilobyte	kB||{0} kB
+unit.long.kilogram	kg|{0}/kg|{0} kg
+unit.long.kilometer	km|{0}/km|{0} km
+unit.long.kilometer-per-hour	km/h||{0} km/h
+unit.long.liter	liter|{0}/l|{0} l
+unit.long.liter-per-kilometer	L/km||{0} L/km
+unit.long.megabit	Mb||{0} Mb
+unit.long.megabyte	MB||{0} MB
+unit.long.meter	meter|{0}/m|{0} m
+unit.long.meter-per-second	m/s||{0} m/s
+unit.long.microsecond	μs||{0} μs
+unit.long.mile	mi||{0} mi
+unit.long.mile-per-gallon	mpg US||{0} mpg US
+unit.long.mile-per-hour	mi/h||{0} mi/h
+unit.long.mile-scandinavian	smi||{0} smi
+unit.long.milliliter	mL||{0} mL
+unit.long.millimeter	mm||{0} mm
+unit.long.millisecond	ms||{0} ms
+unit.long.minute	min|{0}/min|{0} min
+unit.long.month	mon|{0}/m|{0} m
+unit.long.nanosecond	ns||{0} ns
+unit.long.ounce	oz|{0}/oz|{0} oz
+unit.long.per	{0}/{1}
+unit.long.percent	%||{0}%
+unit.long.petabyte	PB||{0} PB
+unit.long.pound	lb|{0}/lb|{0} lb
+unit.long.second	sec|{0}/s|{0} s
+unit.long.stone	st||{0} st
+unit.long.terabit	Tb||{0} Tb
+unit.long.terabyte	TB||{0} TB
+unit.long.week	wk|{0}/w|{0} w
+unit.long.yard	yd||{0} yd
+unit.long.year	yr|{0}/y|{0} y
+unit.narrow.acre	acre||{0} ac
+unit.narrow.bit	bit||{0} bit
+unit.narrow.byte	byte||{0} byte
+unit.narrow.celsius	°C||{0}°C
+unit.narrow.centimeter	cm|{0}/cm|{0} cm
+unit.narrow.day	day|{0}/d|{0} d
+unit.narrow.degree	deg||{0}°
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	US fl oz||{0} fl oz US
+unit.narrow.foot	ft|{0}/ft|{0} ft
+unit.narrow.gallon	US gal|{0}/gal US|{0} gal US
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	gram|{0}/g|{0} g
+unit.narrow.hectare	hectare||{0} ha
+unit.narrow.hour	hr|{0}/h|{0} h
+unit.narrow.inch	in|{0}/in|{0} in
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	kg|{0}/kg|{0} kg
+unit.narrow.kilometer	km|{0}/km|{0} km
+unit.narrow.kilometer-per-hour	km/h||{0} km/h
+unit.narrow.liter	liter|{0}/l|{0} l
+unit.narrow.liter-per-kilometer	L/km||{0} L/km
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	meter|{0}/m|{0} m
+unit.narrow.meter-per-second	m/s||{0} m/s
+unit.narrow.microsecond	μs||{0} μs
+unit.narrow.mile	mi||{0} mi
+unit.narrow.mile-per-gallon	mpg US||{0} mpg US
+unit.narrow.mile-per-hour	mi/h||{0} mi/h
+unit.narrow.mile-scandinavian	smi||{0} smi
+unit.narrow.milliliter	mL||{0} mL
+unit.narrow.millimeter	mm||{0} mm
+unit.narrow.millisecond	ms||{0} ms
+unit.narrow.minute	min|{0}/min|{0} min
+unit.narrow.month	mon|{0}/m|{0} m
+unit.narrow.nanosecond	ns||{0} ns
+unit.narrow.ounce	oz|{0}/oz|{0} oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PB||{0} PB
+unit.narrow.pound	lb|{0}/lb|{0} lb
+unit.narrow.second	sec|{0}/s|{0} s
+unit.narrow.stone	st||{0} st
+unit.narrow.terabit	Tb||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	wk|{0}/w|{0} w
+unit.narrow.yard	yd||{0} yd
+unit.narrow.year	yr|{0}/y|{0} y
+unit.short.acre	acre||{0} ac
+unit.short.bit	bit||{0} bit
+unit.short.byte	byte||{0} byte
+unit.short.celsius	°C||{0}°C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	day|{0}/d|{0} d
+unit.short.degree	deg||{0}°
+unit.short.fahrenheit	°F||{0}°F
+unit.short.fluid-ounce	US fl oz||{0} fl oz US
+unit.short.foot	ft|{0}/ft|{0} ft
+unit.short.gallon	US gal|{0}/gal US|{0} gal US
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	gram|{0}/g|{0} g
+unit.short.hectare	hectare||{0} ha
+unit.short.hour	hr|{0}/h|{0} h
+unit.short.inch	in|{0}/in|{0} in
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	kg|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/h||{0} km/h
+unit.short.liter	liter|{0}/l|{0} l
+unit.short.liter-per-kilometer	L/km||{0} L/km
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	meter|{0}/m|{0} m
+unit.short.meter-per-second	m/s||{0} m/s
+unit.short.microsecond	μs||{0} μs
+unit.short.mile	mi||{0} mi
+unit.short.mile-per-gallon	mpg US||{0} mpg US
+unit.short.mile-per-hour	mi/h||{0} mi/h
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	mL||{0} mL
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	ms||{0} ms
+unit.short.minute	min|{0}/min|{0} min
+unit.short.month	mon|{0}/m|{0} m
+unit.short.nanosecond	ns||{0} ns
+unit.short.ounce	oz|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	%||{0}%
+unit.short.petabyte	PB||{0} PB
+unit.short.pound	lb|{0}/lb|{0} lb
+unit.short.second	sec|{0}/s|{0} s
+unit.short.stone	st||{0} st
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	wk|{0}/w|{0} w
+unit.short.yard	yd||{0} yd
+unit.short.year	yr|{0}/y|{0} y
+=az-Latn

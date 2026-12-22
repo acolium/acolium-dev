@@ -90,10 +90,26 @@ impl Vm {
         this: Value,
         bound: &[Value],
     ) -> VmResult<Value> {
+        let length = crate::builtins::native_length(native);
+        self.bound_with_id(native as u16, length, this, bound)
+    }
+
+    /// A bound native function without bound arguments, for a native function by id.
+    pub(crate) fn bound_function(&mut self, id: u16, length: u8, this: Value) -> VmResult<Value> {
+        self.bound_with_id(id, length, this, &[])
+    }
+
+    fn bound_with_id(
+        &mut self,
+        id: u16,
+        length: u8,
+        this: Value,
+        bound: &[Value],
+    ) -> VmResult<Value> {
         let function_proto = self.realm.function_proto;
         let target = self.heap.alloc_object(
             Value::object(function_proto),
-            Kind::Native(native as u16, self.realm_id),
+            Kind::Native(id, self.realm_id),
         )?;
         let data = new_array(self)?;
         store_element(self, data, 0, Value::object(target))?;
@@ -104,7 +120,7 @@ impl Vm {
         let bound = self
             .heap
             .alloc_object(Value::object(function_proto), Kind::Bound { data: data.0 })?;
-        let length = Value::number(f64::from(crate::builtins::native_length(native)));
+        let length = Value::number(f64::from(length));
         self.heap
             .add_property_with(bound, names::LENGTH, length, ATTR_CONFIGURABLE)?;
         let empty_name = self.alloc_string_value(JsStr::from_str_lossless(""))?;

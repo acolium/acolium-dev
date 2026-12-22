@@ -1,0 +1,348 @@
+=cs
+compact.currency.latn.03	0 tis. ¤
+compact.currency.latn.04	00 tis. ¤
+compact.currency.latn.05	000 tis. ¤
+compact.currency.latn.06	0 mil. ¤
+compact.currency.latn.07	00 mil. ¤
+compact.currency.latn.08	000 mil. ¤
+compact.currency.latn.09	0 mld. ¤
+compact.currency.latn.10	00 mld. ¤
+compact.currency.latn.11	000 mld. ¤
+compact.currency.latn.12	0 bil. ¤
+compact.currency.latn.13	00 bil. ¤
+compact.currency.latn.14	000 bil. ¤
+compact.long.latn.03	0 tisíc|few=0 tisíce|many=0 tisíce
+compact.long.latn.04	00 tisíc|many=00 tisíce
+compact.long.latn.05	000 tisíc|many=000 tisíce
+compact.long.latn.06	0 milionů|one=0 milion|few=0 miliony|many=0 milionu
+compact.long.latn.07	00 milionů|many=00 milionu
+compact.long.latn.08	000 milionů|many=000 milionu
+compact.long.latn.09	0 miliard|one=0 miliarda|few=0 miliardy|many=0 miliardy
+compact.long.latn.10	00 miliard|many=00 miliardy
+compact.long.latn.11	000 miliard|many=000 miliardy
+compact.long.latn.12	0 bilionů|one=0 bilion|few=0 biliony|many=0 bilionu
+compact.long.latn.13	00 bilionů|many=00 bilionu
+compact.long.latn.14	000 bilionů|many=000 bilionu
+compact.short.latn.03	0 tis.
+compact.short.latn.04	00 tis.
+compact.short.latn.05	000 tis.
+compact.short.latn.06	0 mil.
+compact.short.latn.07	00 mil.
+compact.short.latn.08	000 mil.
+compact.short.latn.09	0 mld.
+compact.short.latn.10	00 mld.
+compact.short.latn.11	000 mld.
+compact.short.latn.12	0 bil.
+compact.short.latn.13	00 bil.
+compact.short.latn.14	000 bil.
+currency-name.latn	{0} {1}
+currency.AED	SAE dirham|||SAE dirhamů|one=SAE dirham|few=SAE dirhamy|many=SAE dirhamu
+currency.AFN	afghánský afghán||؋|afghánských afghánů|one=afghánský afghán|few=afghánské afghány|many=afghánského afghánu
+currency.ALL	albánský lek|||albánských leků|one=albánský lek|few=albánské leky|many=albánského leku
+currency.AMD	arménský dram||֏|arménských dramů|one=arménský dram|few=arménské dramy|many=arménského dramu
+currency.AOA	angolská kwanza||Kz|angolských kwanz|one=angolská kwanza|few=angolské kwanzy|many=angolské kwanzy
+currency.ARS	argentinské peso||$|argentinských pes|one=argentinské peso|few=argentinská pesa|many=argentinského pesa
+currency.AUD	australský dolar|AU$|$|australských dolarů|one=australský dolar|few=australské dolary|many=australského dolaru
+currency.AWG	arubský zlatý|||arubských zlatých|one=arubský zlatý|few=arubské zlaté|many=arubského zlatého
+currency.AZN	ázerbájdžánský manat||₼|ázerbájdžánských manatů|one=ázerbájdžánský manat|few=ázerbájdžánské manaty|many=ázerbájdžánského manatu
+currency.BAM	bosenská konvertibilní marka||KM|bosenských konvertibilních marek|one=bosenská konvertibilní marka|few=bosenské konvertibilní marky|many=bosenské konvertibilní marky
+currency.BBD	barbadoský dolar||$|barbadoských dolarů|one=barbadoský dolar|few=barbadoské dolary|many=barbadoského dolaru
+currency.BDT	bangladéšská taka||৳|bangladéšských tak|one=bangladéšská taka|few=bangladéšské taky|many=bangladéšské taky
+currency.BHD	bahrajnský dinár|||bahrajnských dinárů|one=bahrajnský dinár|few=bahrajnské dináry|many=bahrajnského dináru
+currency.BIF	burundský frank|||burundských franků|one=burundský frank|few=burundské franky|many=burundského franku
+currency.BMD	bermudský dolar||$|bermudských dolarů|one=bermudský dolar|few=bermudské dolary|many=bermudského dolaru
+currency.BND	brunejský dolar||$|brunejských dolarů|one=brunejský dolar|few=brunejské dolary|many=brunejského dolaru
+currency.BOB	bolivijský boliviano||Bs|bolivijských bolivianos|one=bolivijský boliviano|few=bolivijské bolivianos|many=bolivijského boliviana
+currency.BRL	brazilský real|R$||brazilských realů|one=brazilský real|few=brazilské realy|many=brazilského realu
+currency.BSD	bahamský dolar||$|bahamských dolarů|one=bahamský dolar|few=bahamské dolary|many=bahamského dolaru
+currency.BTN	bhútánský ngultrum|||bhútánských ngultrumů|one=bhútánský ngultrum|few=bhútánské ngultrumy|many=bhútánského ngultrumu
+currency.BWP	botswanská pula||P|botswanských pul|one=botswanská pula|few=botswanské puly|many=botswanské puly
+currency.BYN	běloruský rubl||р.|běloruských rublů|one=běloruský rubl|few=běloruské rubly|many=běloruského rublu
+currency.BZD	belizský dolar||$|belizských dolarů|one=belizský dolar|few=belizské dolary|many=belizského dolaru
+currency.CAD	kanadský dolar|CA$|$|kanadských dolarů|one=kanadský dolar|few=kanadské dolary|many=kanadského dolaru
+currency.CDF	konžský frank|||konžských franků|one=konžský frank|few=konžské franky|many=konžského franku
+currency.CHF	švýcarský frank|||švýcarských franků|one=švýcarský frank|few=švýcarské franky|many=švýcarského franku
+currency.CLP	chilské peso||$|chilských pes|one=chilské peso|few=chilská pesa|many=chilského pesa
+currency.CNY	čínský jüan|CN¥|¥|čínských jüanů|one=čínský jüan|few=čínské jüany|many=čínského jüanu
+currency.COP	kolumbijské peso||$|kolumbijských pes|one=kolumbijské peso|few=kolumbijská pesa|many=kolumbijského pesa
+currency.CRC	kostarický colón||₡|kostarických colónů|one=kostarický colón|few=kostarické colóny|many=kostarického colónu
+currency.CUP	kubánské peso||$|kubánských pes|one=kubánské peso|few=kubánská pesa|many=kubánského pesa
+currency.CVE	kapverdské escudo|||kapverdských escud|one=kapverdské escudo|few=kapverdská escuda|many=kapverdského escuda
+currency.CZK	česká koruna|Kč||českých korun|one=česká koruna|few=české koruny|many=české koruny
+currency.DJF	džibutský frank|||džibutských franků|one=džibutský frank|few=džibutské franky|many=džibutského franku
+currency.DKK	dánská koruna||kr|dánských korun|one=dánská koruna|few=dánské koruny|many=dánské koruny
+currency.DOP	dominikánské peso||$|dominikánských pes|one=dominikánské peso|few=dominikánská pesa|many=dominikánského pesa
+currency.DZD	alžírský dinár|||alžírských dinárů|one=alžírský dinár|few=alžírské dináry|many=alžírského dináru
+currency.EGP	egyptská libra||E£|egyptských liber|one=egyptská libra|few=egyptské libry|many=egyptské libry
+currency.ERN	eritrejská nakfa|||eritrejských nakf|one=eritrejská nakfa|few=eritrejské nakfy|many=eritrejské nakfy
+currency.ETB	etiopský birr|||etiopských birrů|one=etiopský birr|few=etiopské birry|many=etiopského birru
+currency.EUR	euro|€||eur|one=euro|few=eura|many=eura
+currency.FJD	fidžijský dolar||$|fidžijských dolarů|one=fidžijský dolar|few=fidžijské dolary|many=fidžijského dolaru
+currency.FKP	falklandská libra||£|falklandských liber|one=falklandská libra|few=falklandské libry|many=falklandské libry
+currency.GBP	britská libra|£||britských liber|one=britská libra|few=britské libry|many=britské libry
+currency.GEL	gruzínské lari||₾|gruzínských lari|one=gruzínské lari|few=gruzínské lari|many=gruzínského lari
+currency.GHS	ghanský cedi||GH₵|ghanských cedi|one=ghanský cedi|few=ghanské cedi|many=ghanského cedi
+currency.GIP	gibraltarská libra||£|gibraltarských liber|one=gibraltarská libra|few=gibraltarské libry|many=gibraltarské libry
+currency.GMD	gambijský dalasi|||gambijských dalasi|one=gambijský dalasi|few=gambijské dalasi|many=gambijského dalasi
+currency.GNF	guinejský frank||FG|guinejských franků|one=guinejský frank|few=guinejské franky|many=guinejského franku
+currency.GTQ	guatemalský quetzal||Q|guatemalských quetzalů|one=guatemalský quetzal|few=guatemalské quetzaly|many=guatemalského quetzalu
+currency.GYD	guyanský dolar||$|guyanských dolarů|one=guyanský dolar|few=guyanské dolary|many=guyanského dolaru
+currency.HKD	hongkongský dolar|HK$|$|hongkongských dolarů|one=hongkongský dolar|few=hongkongské dolary|many=hongkongského dolaru
+currency.HNL	honduraská lempira||L|honduraských lempir|one=honduraská lempira|few=honduraské lempiry|many=honduraské lempiry
+currency.HTG	haitský gourde|||haitských gourde|one=haitský gourde|few=haitské gourde|many=haitského gourde
+currency.HUF	maďarský forint||Ft|maďarských forintů|one=maďarský forint|few=maďarské forinty|many=maďarského forintu
+currency.IDR	indonéská rupie||Rp|indonéských rupií|one=indonéská rupie|few=indonéské rupie|many=indonéské rupie
+currency.ILS	izraelský nový šekel||₪|izraelských nových šekelů|one=izraelský nový šekel|few=izraelské nové šekely|many=izraelského nového šekelu
+currency.INR	indická rupie||₹|indických rupií|one=indická rupie|few=indické rupie|many=indické rupie
+currency.IQD	irácký dinár|||iráckých dinárů|one=irácký dinár|few=irácké dináry|many=iráckého dináru
+currency.IRR	íránský rijál|||íránských rijálů|one=íránský rijál|few=íránské rijály|many=íránského rijálu
+currency.ISK	islandská koruna||kr|islandských korun|one=islandská koruna|few=islandské koruny|many=islandské koruny
+currency.JMD	jamajský dolar||$|jamajských dolarů|one=jamajský dolar|few=jamajské dolary|many=jamajského dolaru
+currency.JOD	jordánský dinár|||jordánských dinárů|one=jordánský dinár|few=jordánské dináry|many=jordánského dináru
+currency.JPY	japonský jen|JP¥|¥|japonských jenů|one=japonský jen|few=japonské jeny|many=japonského jenu
+currency.KES	keňský šilink|||keňských šilinků|one=keňský šilink|few=keňské šilinky|many=keňského šilinku
+currency.KGS	kyrgyzský som||⃀|kyrgyzských somů|one=kyrgyzský som|few=kyrgyzské somy|many=kyrgyzského somu
+currency.KHR	kambodžský riel||៛|kambodžských rielů|one=kambodžský riel|few=kambodžské riely|many=kambodžského rielu
+currency.KMF	komorský frank||CF|komorských franků|one=komorský frank|few=komorské franky|many=komorského franku
+currency.KPW	severokorejský won||₩|severokorejských wonů|one=severokorejský won|few=severokorejské wony|many=severokorejského wonu
+currency.KRW	jihokorejský won|₩||jihokorejských wonů|one=jihokorejský won|few=jihokorejské wony|many=jihokorejského wonu
+currency.KWD	kuvajtský dinár|||kuvajtských dinárů|one=kuvajtský dinár|few=kuvajtské dináry|many=kuvajtského dináru
+currency.KYD	kajmanský dolar||$|kajmanských dolarů|one=kajmanský dolar|few=kajmanské dolary|many=kajmanského dolaru
+currency.KZT	kazašské tenge||₸|kazašských tenge|one=kazašské tenge|few=kazašské tenge|many=kazašského tenge
+currency.LAK	laoský kip||₭|laoských kipů|one=laoský kip|few=laoské kipy|many=laoského kipu
+currency.LBP	libanonská libra||L£|libanonských liber|one=libanonská libra|few=libanonské libry|many=libanonské libry
+currency.LKR	srílanská rupie||Rs|srílanských rupií|one=srílanská rupie|few=srílanské rupie|many=srílanské rupie
+currency.LRD	liberijský dolar||$|liberijských dolarů|one=liberijský dolar|few=liberijské dolary|many=liberijského dolaru
+currency.LSL	lesothský loti|||lesothských maloti|one=lesothský loti|few=lesothské maloti|many=lesothského loti
+currency.LYD	libyjský dinár|||libyjských dinárů|one=libyjský dinár|few=libyjské dináry|many=libyjského dináru
+currency.MAD	marocký dinár|||marockých dinárů|one=marocký dinár|few=marocké dináry|many=marockého dináru
+currency.MDL	moldavský leu|||moldavských lei|one=moldavský leu|few=moldavské lei|many=moldavského leu
+currency.MGA	madagaskarský ariary||Ar|madagaskarských ariary|one=madagaskarský ariary|few=madagaskarské ariary|many=madagaskarského ariary
+currency.MKD	makedonský denár|||makedonských denárů|one=makedonský denár|few=makedonské denáry|many=makedonského denáru
+currency.MMK	myanmarský kyat||K|myanmarských kyatů|one=myanmarský kyat|few=myanmarské kyaty|many=myanmarského kyatu
+currency.MNT	mongolský tugrik||₮|mongolských tugriků|one=mongolský tugrik|few=mongolské tugriky|many=mongolského tugriku
+currency.MOP	macajská pataca|||macajských patac|one=macajská pataca|few=macajské patacy|many=macajské patacy
+currency.MRU	mauritánská ouguiya|||mauritánských ouguiyí|one=mauritánská ouguiya|few=mauritánské ouguiye|many=mauritánské ouguiye
+currency.MUR	mauricijská rupie||Rs|mauricijských rupií|one=mauricijská rupie|few=mauricijské rupie|many=mauricijské rupie
+currency.MVR	maledivská rupie|||maledivských rupií|one=maledivská rupie|few=maledivské rupie|many=maledivské rupie
+currency.MWK	malawijská kwacha|||malawijských kwach|one=malawijská kwacha|few=malawijské kwachy|many=malawijské kwachy
+currency.MXN	mexické peso|MX$|$|mexických pes|one=mexické peso|few=mexická pesa|many=mexického pesa
+currency.MYR	malajsijský ringgit||RM|malajsijských ringgitů|one=malajsijský ringgit|few=malajsijské ringgity|many=malajsijského ringgitu
+currency.MZN	mozambický metical|||mozambických meticalů|one=mozambický metical|few=mozambické meticaly|many=mozambického meticalu
+currency.NAD	namibijský dolar||$|namibijských dolarů|one=namibijský dolar|few=namibijské dolary|many=namibijského dolaru
+currency.NGN	nigerijská naira||₦|nigerijských nair|one=nigerijská naira|few=nigerijské nairy|many=nigerijské nairy
+currency.NIO	nikaragujská córdoba||C$|nikaragujských córdob|one=nikaragujská córdoba|few=nikaragujské córdoby|many=nikaragujské córdoby
+currency.NOK	norská koruna||kr|norských korun|one=norská koruna|few=norské koruny|many=norské koruny
+currency.NPR	nepálská rupie||Rs|nepálských rupií|one=nepálská rupie|few=nepálské rupie|many=nepálské rupie
+currency.NZD	novozélandský dolar|NZ$|$|novozélandských dolarů|one=novozélandský dolar|few=novozélandské dolary|many=novozélandského dolaru
+currency.OMR	ománský rijál|||ománských rijálů|one=ománský rijál|few=ománské rijály|many=ománského rijálu
+currency.PAB	panamská balboa|||panamských balboí|one=panamská balboa|few=panamské balboy|many=panamské balboy
+currency.PEN	peruánský sol|||peruánských solů|one=peruánský sol|few=peruánské soly|many=peruánského solu
+currency.PGK	papuánská nová kina|||papuánských nových kin|one=papuánská nová kina|few=papuánské nové kiny|many=papuánské nové kiny
+currency.PHP	filipínské peso||₱|filipínských pes|one=filipínské peso|few=filipínská pesa|many=filipínského pesa
+currency.PKR	pákistánská rupie||Rs|pákistánských rupií|one=pákistánská rupie|few=pákistánské rupie|many=pákistánské rupie
+currency.PLN	polský zlotý||zł|polských zlotých|one=polský zlotý|few=polské zloté|many=polského zlotého
+currency.PYG	paraguajské guarani||₲|paraguajských guarani|one=paraguajské guarani|few=paraguajská guarani|many=paraguajského guarani
+currency.QAR	katarský rijál|||katarských rijálů|one=katarský rijál|few=katarské rijály|many=katarského rijálu
+currency.RON	rumunský leu||L|rumunských lei|one=rumunský leu|few=rumunské lei|many=rumunského leu
+currency.RSD	srbský dinár|||srbských dinárů|one=srbský dinár|few=srbské dináry|many=srbského dináru
+currency.RUB	ruský rubl||₽|ruských rublů|one=ruský rubl|few=ruské rubly|many=ruského rublu
+currency.RWF	rwandský frank||RF|rwandských franků|one=rwandský frank|few=rwandské franky|many=rwandského franku
+currency.SAR	saúdský rijál|||saúdských rijálů|one=saúdský rijál|few=saúdské rijály|many=saúdského rijálu
+currency.SBD	šalamounský dolar||$|šalamounských dolarů|one=šalamounský dolar|few=šalamounské dolary|many=šalamounského dolaru
+currency.SCR	seychelská rupie|||seychelských rupií|one=seychelská rupie|few=seychelské rupie|many=seychelské rupie
+currency.SDG	súdánská libra|||súdánských liber|one=súdánská libra|few=súdánské libry|many=súdánské libry
+currency.SEK	švédská koruna||kr|švédských korun|one=švédská koruna|few=švédské koruny|many=švédské koruny
+currency.SGD	singapurský dolar||$|singapurských dolarů|one=singapurský dolar|few=singapurské dolary|many=singapurského dolaru
+currency.SHP	svatohelenská libra||£|svatohelenských liber|one=svatohelenská libra|few=svatohelenské libry|many=svatohelenské libry
+currency.SLE	sierraleonský leone|||sierraleonských leone|one=sierraleonský leone|few=sierraleonské leone|many=sierraleonského leone
+currency.SOS	somálský šilink|||somálských šilinků|one=somálský šilink|few=somálské šilinky|many=somálského šilinku
+currency.SRD	surinamský dolar||$|surinamských dolarů|one=surinamský dolar|few=surinamské dolary|many=surinamského dolaru
+currency.SSP	jihosúdánská libra||£|jihosúdánských liber|one=jihosúdánská libra|few=jihosúdánské libry|many=jihosúdánské libry
+currency.STN	svatotomášská dobra||Db|svatotomášských dober|one=svatotomášská dobra|few=svatotomášské dobry|many=svatotomášské dobry
+currency.SYP	syrská libra||£|syrských liber|one=syrská libra|few=syrské libry|many=syrské libry
+currency.SZL	svazijský lilangeni|||svazijských emalangeni|one=svazijský lilangeni|few=svazijské emalangeni|many=svazijského lilangeni
+currency.THB	thajský baht||฿|thajských bahtů|one=thajský baht|few=thajské bahty|many=thajského bahtu
+currency.TJS	tádžické somoni|||tádžických somoni|one=tádžické somoni|few=tádžická somoni|many=tádžického somoni
+currency.TMT	turkmenský manat|||turkmenských manatů|one=turkmenský manat|few=turkmenské manaty|many=turkmenského manatu
+currency.TND	tuniský dinár|||tuniských dinárů|one=tuniský dinár|few=tuniské dináry|many=tuniského dináru
+currency.TOP	tonžská paanga||T$|tonžských paang|one=tonžská paanga|few=tonžské paangy|many=tonžské paangy
+currency.TRY	turecká lira||₺|tureckých lir|one=turecká lira|few=turecké liry|many=turecké liry
+currency.TTD	trinidadský dolar||$|trinidadských dolarů|one=trinidadský dolar|few=trinidadské dolary|many=trinidadského dolaru
+currency.TWD	tchajwanský dolar|NT$||tchajwanských dolarů|one=tchajwanský dolar|few=tchajwanské dolary|many=tchajwanského dolaru
+currency.TZS	tanzanský šilink|||tanzanských šilinků|one=tanzanský šilink|few=tanzanské šilinky|many=tanzanského šilinku
+currency.UAH	ukrajinská hřivna||₴|ukrajinských hřiven|one=ukrajinská hřivna|few=ukrajinské hřivny|many=ukrajinské hřivny
+currency.UGX	ugandský šilink|||ugandských šilinků|one=ugandský šilink|few=ugandské šilinky|many=ugandského šilinku
+currency.USD	americký dolar|US$|$|amerických dolarů|one=americký dolar|few=americké dolary|many=amerického dolaru
+currency.UYU	uruguayské peso||$|uruguayských pes|one=uruguayské peso|few=uruguayská pesa|many=uruguayského pesa
+currency.UZS	uzbecký sum|||uzbeckých sumů|one=uzbecký sum|few=uzbecké sumy|many=uzbeckého sumu
+currency.VES	venezuelský bolívar|||venezuelských bolívarů|one=venezuelský bolívar|few=venezuelské bolívary|many=venezuelského bolívaru
+currency.VND	vietnamský dong||₫|vietnamských dongů|one=vietnamský dong|few=vietnamské dongy|many=vietnamského dongu
+currency.VUV	vanuatský vatu|||vanuatských vatu|one=vanuatský vatu|few=vanuatské vatu|many=vanuatského vatu
+currency.WST	samojská tala|||samojských tal|one=samojská tala|few=samojské taly|many=samojské taly
+currency.XAF	CFA/BEAC frank|FCFA||CFA/BEAC franků|one=CFA/BEAC frank|few=CFA/BEAC franky|many=CFA/BEAC franku
+currency.XCD	východokaribský dolar|EC$|$|východokaribských dolarů|one=východokaribský dolar|few=východokaribské dolary|many=východokaribského dolaru
+currency.XCG	karibský gulden|Cg.||karibských guldenů|one=karibský gulden|few=karibské guldeny|many=karibského guldenu
+currency.XOF	CFA/BCEAO frank|F CFA||CFA/BCEAO franků|one=CFA/BCEAO frank|few=CFA/BCEAO franky|many=CFA/BCEAO franku
+currency.XPF	CFP frank|CFPF||CFP franků|one=CFP frank|few=CFP franky|many=CFP franku
+currency.YER	jemenský rijál|||jemenských rijálů|one=jemenský rijál|few=jemenské rijály|many=jemenského rijálu
+currency.ZAR	jihoafrický rand||R|jihoafrických randů|one=jihoafrický rand|few=jihoafrické randy|many=jihoafrického randu
+currency.ZMW	zambijská kwacha||ZK|zambijských kwach|one=zambijská kwacha|few=zambijské kwachy|many=zambijské kwachy
+currency.ZWG	zimbabwský zlatý|||zimbabwských zlatých|one=zimbabwský zlatý|few=zimbabwské zlaté|many=zimbabwského zlatého
+grouping	1
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
+symbols.latn	,| |%|+|-|~|E|∞|NaN|:||
+unit.long.acre	akry||{0} akrů|one={0} akr|few={0} akry|many={0} akru
+unit.long.bit	bity||{0} bitů|one={0} bit|few={0} bity|many={0} bitu
+unit.long.byte	bajty||{0} bajtů|one={0} bajt|few={0} bajty|many={0} bajtu
+unit.long.celsius	stupně Celsia||{0} stupňů Celsia|one={0} stupeň Celsia|few={0} stupně Celsia|many={0} stupně Celsia
+unit.long.centimeter	centimetry|{0} na centimetr|{0} centimetrů|one={0} centimetr|few={0} centimetry|many={0} centimetru
+unit.long.day	dny|{0} za den|{0} dnů|one={0} den|few={0} dny|many={0} dne
+unit.long.degree	stupně||{0} stupňů|one={0} stupeň|few={0} stupně|many={0} stupně
+unit.long.fahrenheit	stupně Fahrenheita||{0} stupňů Fahrenheita|one={0} stupeň Fahrenheita|few={0} stupně Fahrenheita|many={0} stupně Fahrenheita
+unit.long.fluid-ounce	duté unce||{0} dutých uncí|one={0} dutá unce|few={0} duté unce|many={0} duté unce
+unit.long.foot	stopy|{0} na stopu|{0} stop|one={0} stopa|few={0} stopy|many={0} stopy
+unit.long.gallon	galony|{0} na galon|{0} galonů|one={0} galon|few={0} galony|many={0} galonu
+unit.long.gigabit	gigabity||{0} gigabitů|one={0} gigabit|few={0} gigabity|many={0} gigabitu
+unit.long.gigabyte	gigabajty||{0} gigabajtů|one={0} gigabajt|few={0} gigabajty|many={0} gigabajtu
+unit.long.gram	gramy|{0} na gram|{0} gramů|one={0} gram|few={0} gramy|many={0} gramu
+unit.long.hectare	hektary||{0} hektarů|one={0} hektar|few={0} hektary|many={0} hektaru
+unit.long.hour	hodiny|{0} za hodinu|{0} hodin|one={0} hodina|few={0} hodiny|many={0} hodiny
+unit.long.inch	palce|{0} na palec|{0} palců|one={0} palec|few={0} palce|many={0} palce
+unit.long.kilobit	kilobity||{0} kilobitů|one={0} kilobit|few={0} kilobity|many={0} kilobitu
+unit.long.kilobyte	kilobajty||{0} kilobajtů|one={0} kilobajt|few={0} kilobajty|many={0} kilobajtu
+unit.long.kilogram	kilogramy|{0} na kilogram|{0} kilogramů|one={0} kilogram|few={0} kilogramy|many={0} kilogramu
+unit.long.kilometer	kilometry|{0} na kilometr|{0} kilometrů|one={0} kilometr|few={0} kilometry|many={0} kilometru
+unit.long.kilometer-per-hour	kilometry za hodinu||{0} kilometrů za hodinu|one={0} kilometr za hodinu|few={0} kilometry za hodinu|many={0} kilometru za hodinu
+unit.long.liter	litry|{0} na litr|{0} litrů|one={0} litr|few={0} litry|many={0} litru
+unit.long.liter-per-kilometer	litry na kilometr||{0} litrů na kilometr|one={0} litr na kilometr|few={0} litry na kilometr|many={0} litru na kilometr
+unit.long.megabit	megabity||{0} megabitů|one={0} megabit|few={0} megabity|many={0} megabitu
+unit.long.megabyte	megabajty||{0} megabajtů|one={0} megabajt|few={0} megabajty|many={0} megabajtu
+unit.long.meter	metry|{0} na metr|{0} metrů|one={0} metr|few={0} metry|many={0} metru
+unit.long.meter-per-second	metry za sekundu||{0} metrů za sekundu|one={0} metr za sekundu|few={0} metry za sekundu|many={0} metru za sekundu
+unit.long.microsecond	mikrosekundy||{0} mikrosekund|one={0} mikrosekunda|few={0} mikrosekundy|many={0} mikrosekundy
+unit.long.mile	míle||{0} mil|one={0} míle|few={0} míle|many={0} míle
+unit.long.mile-per-gallon	míle na galon||{0} mil na galon|one={0} míle na galon|few={0} míle na galon|many={0} míle na galon
+unit.long.mile-per-hour	míle za hodinu||{0} mil za hodinu|one={0} míle za hodinu|few={0} míle za hodinu|many={0} míle za hodinu
+unit.long.mile-scandinavian	skandinávské míle||{0} skandinávských mil|one={0} skandinávská míle|few={0} skandinávské míle|many={0} skandinávské míle
+unit.long.milliliter	mililitry||{0} mililitrů|one={0} mililitr|few={0} mililitry|many={0} mililitru
+unit.long.millimeter	milimetry||{0} milimetrů|one={0} milimetr|few={0} milimetry|many={0} milimetru
+unit.long.millisecond	milisekundy||{0} milisekund|one={0} milisekunda|few={0} milisekundy|many={0} milisekundy
+unit.long.minute	minuty|{0} za minutu|{0} minut|one={0} minuta|few={0} minuty|many={0} minuty
+unit.long.month	měsíce|{0} za měsíc|{0} měsíců|one={0} měsíc|few={0} měsíce|many={0} měsíce
+unit.long.nanosecond	nanosekundy||{0} nanosekund|one={0} nanosekunda|few={0} nanosekundy|many={0} nanosekundy
+unit.long.ounce	unce|{0} na unci|{0} uncí|one={0} unce|few={0} unce|many={0} unce
+unit.long.per	{0}/{1}
+unit.long.percent	procenta||{0} procent|one={0} procento|few={0} procenta|many={0} procenta
+unit.long.petabyte	petabajty||{0} petabajtů|one={0} petabajt|few={0} petabajty|many={0} petabajtu
+unit.long.pound	libry|{0} na libru|{0} liber|one={0} libra|few={0} libry|many={0} libry
+unit.long.second	sekundy|{0} za sekundu|{0} sekund|one={0} sekunda|few={0} sekundy|many={0} sekundy
+unit.long.stone	kameny||{0} kamenů|one={0} kámen|few={0} kameny|many={0} kamene
+unit.long.terabit	terabity||{0} terabitů|one={0} terabit|few={0} terabity|many={0} terabitu
+unit.long.terabyte	terabajty||{0} terabajtů|one={0} terabajt|few={0} terabajty|many={0} terabajtu
+unit.long.week	týdny|{0} za týden|{0} týdnů|one={0} týden|few={0} týdny|many={0} týdne
+unit.long.yard	yardy||{0} yardů|one={0} yard|few={0} yardy|many={0} yardu
+unit.long.year	roky|{0} za rok|{0} let|one={0} rok|few={0} roky|many={0} roku
+unit.narrow.acre	ac||{0} ac
+unit.narrow.bit	b||{0} b
+unit.narrow.byte	B||{0} B
+unit.narrow.celsius	°C||{0} °C
+unit.narrow.centimeter	cm|{0}/cm|{0} cm
+unit.narrow.day	d.|{0}/d.|{0} d.
+unit.narrow.degree	°||{0}°
+unit.narrow.fahrenheit	°F||{0} °F
+unit.narrow.fluid-ounce	fl oz||{0} fl oz
+unit.narrow.foot	ft|{0}/ft|{0}′
+unit.narrow.gallon	gal|{0}/gal|{0} gal
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	g|{0}/g|{0} g
+unit.narrow.hectare	ha||{0} ha
+unit.narrow.hour	h|{0}/h|{0} h
+unit.narrow.inch	in|{0}/in|{0}″
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	kg|{0}/kg|{0} kg
+unit.narrow.kilometer	km|{0}/km|{0} km
+unit.narrow.kilometer-per-hour	km/h||{0} km/h
+unit.narrow.liter	l|{0}/l|{0} l
+unit.narrow.liter-per-kilometer	l/km||{0} l/km
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	m|{0}/m|{0} m
+unit.narrow.meter-per-second	m/s||{0} m/s
+unit.narrow.microsecond	μs||{0} μs
+unit.narrow.mile	mi||{0} mi
+unit.narrow.mile-per-gallon	mpg||{0} mpg
+unit.narrow.mile-per-hour	mi/h||{0} mi/h
+unit.narrow.mile-scandinavian	smi||{0} smi
+unit.narrow.milliliter	ml||{0} ml
+unit.narrow.millimeter	mm||{0} mm
+unit.narrow.millisecond	ms||{0} ms
+unit.narrow.minute	m|{0}/m|{0} m
+unit.narrow.month	m.|{0}/m.|{0} m.
+unit.narrow.nanosecond	ns||{0} ns
+unit.narrow.ounce	oz|{0}/oz|{0} oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0} %
+unit.narrow.petabyte	PB||{0} PB
+unit.narrow.pound	lb|{0}/lb|{0} lb
+unit.narrow.second	s|{0}/s|{0} s
+unit.narrow.stone	st||{0} st
+unit.narrow.terabit	Tb||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	t.|{0}/t.|{0} t.
+unit.narrow.yard	yd||{0} yd
+unit.narrow.year	r.|{0}/r.|{0} l.|one={0} r.|few={0} r.|many={0} r.
+unit.short.acre	ac||{0} ac
+unit.short.bit	b||{0} b
+unit.short.byte	B||{0} B
+unit.short.celsius	°C||{0} °C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	dny|{0}/den|{0} dnů|one={0} den|few={0} dny|many={0} dne
+unit.short.degree	°||{0}°
+unit.short.fahrenheit	°F||{0} °F
+unit.short.fluid-ounce	fl oz||{0} fl oz
+unit.short.foot	ft|{0}/ft|{0} ft
+unit.short.gallon	gal|{0}/gal|{0} gal
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	g|{0}/g|{0} g
+unit.short.hectare	ha||{0} ha
+unit.short.hour	h|{0}/h|{0} h
+unit.short.inch	in|{0}/in|{0} in
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	kg|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/h||{0} km/h
+unit.short.liter	l|{0}/l|{0} l
+unit.short.liter-per-kilometer	l/km||{0} l/km
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	m|{0}/m|{0} m
+unit.short.meter-per-second	m/s||{0} m/s
+unit.short.microsecond	μs||{0} μs
+unit.short.mile	mi||{0} mi
+unit.short.mile-per-gallon	mpg||{0} mpg
+unit.short.mile-per-hour	mi/h||{0} mi/h
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	ml||{0} ml
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	ms||{0} ms
+unit.short.minute	min|{0}/min|{0} min
+unit.short.month	měs.|{0}/měs.|{0} měs.
+unit.short.nanosecond	ns||{0} ns
+unit.short.ounce	oz|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	%||{0} %
+unit.short.petabyte	PB||{0} PB
+unit.short.pound	lb|{0}/lb|{0} lb
+unit.short.second	s|{0}/s|{0} s
+unit.short.stone	st||{0} st
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	týd.|{0}/týd.|{0} týd.
+unit.short.yard	yd||{0} yd
+unit.short.year	roky|{0}/rok|{0} let|one={0} rok|few={0} roky|many={0} roku

@@ -3965,6 +3965,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         temporal_protos,
         date_to_temporal_instant,
         intl_protos: [object_proto; crate::intl::CLASS_COUNT],
+        intl_fallback: object_proto,
         intl_defined: false,
         finalization_registry_proto,
         shared_array_buffer_proto,

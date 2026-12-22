@@ -1,0 +1,348 @@
+=vi
+compact.currency.latn.03	0 N ¤
+compact.currency.latn.04	00 N ¤
+compact.currency.latn.05	000 N ¤
+compact.currency.latn.06	0 Tr ¤
+compact.currency.latn.07	00 Tr ¤
+compact.currency.latn.08	000 Tr ¤
+compact.currency.latn.09	0 T ¤
+compact.currency.latn.10	00 T ¤
+compact.currency.latn.11	000 T ¤
+compact.currency.latn.12	0 NT ¤
+compact.currency.latn.13	00 NT ¤
+compact.currency.latn.14	000 NT ¤
+compact.long.latn.03	0 nghìn
+compact.long.latn.04	00 nghìn
+compact.long.latn.05	000 nghìn
+compact.long.latn.06	0 triệu
+compact.long.latn.07	00 triệu
+compact.long.latn.08	000 triệu
+compact.long.latn.09	0 tỷ
+compact.long.latn.10	00 tỷ
+compact.long.latn.11	000 tỷ
+compact.long.latn.12	0 nghìn tỷ
+compact.long.latn.13	00 nghìn tỷ
+compact.long.latn.14	000 nghìn tỷ
+compact.short.latn.03	0 N
+compact.short.latn.04	00 N
+compact.short.latn.05	000 N
+compact.short.latn.06	0 Tr
+compact.short.latn.07	00 Tr
+compact.short.latn.08	000 Tr
+compact.short.latn.09	0 T
+compact.short.latn.10	00 T
+compact.short.latn.11	000 T
+compact.short.latn.12	0 NT
+compact.short.latn.13	00 NT
+compact.short.latn.14	000 NT
+currency-name.latn	{0} {1}
+currency.AED	Dirham UAE|||dirham UAE
+currency.AFN	Afghani Afghanistan||؋
+currency.ALL	Lek Albania|||lek Albania
+currency.AMD	Dram Armenia||֏|dram Armenia
+currency.AOA	Kwanza Angola||Kz|kwanza Angola
+currency.ARS	Peso Argentina||$|peso Argentina
+currency.AUD	Đô la Australia|AU$|$
+currency.AWG	Florin Aruba||
+currency.AZN	Manat Azerbaijan||₼|manat Azerbaijan
+currency.BAM	Mark Bosnia-Herzegovina có thể chuyển đổi||KM|mark Bosnia-Herzegovina có thể chuyển đổi
+currency.BBD	Đô la Barbados||$|đô la Barbados
+currency.BDT	Taka Bangladesh||৳
+currency.BHD	Dinar Bahrain|||dinar Bahrain
+currency.BIF	Franc Burundi|||franc Burundi
+currency.BMD	Đô la Bermuda||$|đô la Bermuda
+currency.BND	Đô la Brunei||$|đô la Brunei
+currency.BOB	Boliviano Bolivia||Bs|boliviano Bolivia
+currency.BRL	Real Braxin|R$||real Braxin
+currency.BSD	Đô la Bahamas||$|đô la Bahamas
+currency.BTN	Ngultrum Bhutan||
+currency.BWP	Pula Botswana||P|pula Botswana
+currency.BYN	Rúp Belarus||р.|rúp Belarus
+currency.BZD	Đô la Belize||$|đô la Belize
+currency.CAD	Đô la Canada|CA$|$|đô la Canada
+currency.CDF	Franc Congo|||franc Congo
+currency.CHF	Franc Thụy sĩ|||franc Thụy sĩ
+currency.CLP	Peso Chile||$|peso Chile
+currency.CNY	Nhân dân tệ|CN¥|¥|nhân dân tệ
+currency.COP	Peso Colombia||$|peso Colombia
+currency.CRC	Colón Costa Rica||₡|colón Costa Rica
+currency.CUP	Peso Cuba||$|peso Cuba
+currency.CVE	Escudo Cape Verde|||escudo Cape Verde
+currency.CZK	Koruna Cộng hòa Séc||Kč|koruna Cộng hòa Séc
+currency.DJF	Franc Djibouti|||franc Djibouti
+currency.DKK	Krone Đan Mạch||kr|krone Đan Mạch
+currency.DOP	Peso Dominica||$|peso Dominica
+currency.DZD	Dinar Algeria|||dinar Algeria
+currency.EGP	Bảng Ai Cập||E£|bảng Ai Cập
+currency.ERN	Nakfa Eritrea|||nakfa Eritrea
+currency.ETB	Birr Ethiopia|||birr Ethiopia
+currency.EUR	Euro|€||euro
+currency.FJD	Đô la Fiji||$|đô la Fiji
+currency.FKP	Bảng Quần đảo Falkland||£|bảng Quần đảo Falkland
+currency.GBP	Bảng Anh|£||bảng Anh
+currency.GEL	Lari Georgia||₾|lari Georgia
+currency.GHS	Cedi Ghana||GH₵|cedi Ghana
+currency.GIP	Bảng Gibraltar||£|bảng Gibraltar
+currency.GMD	Dalasi Gambia|||dalasi Gambia
+currency.GNF	Franc Guinea||FG|franc Guinea
+currency.GTQ	Quetzal Guatemala||Q|quetzal Guatemala
+currency.GYD	Đô la Guyana||$|đô la Guyana
+currency.HKD	Đô la Hồng Kông|HK$|$|đô la Hồng Kông
+currency.HNL	Lempira Honduras||L|lempira Honduras
+currency.HTG	Gourde Haiti|||gourde Haiti
+currency.HUF	Forint Hungary||Ft|forint Hungary
+currency.IDR	Rupiah Indonesia||Rp|rupiah Indonesia
+currency.ILS	Sheqel Israel mới|₪||sheqel Israel mới
+currency.INR	Rupee Ấn Độ|₹|
+currency.IQD	Dinar Iraq|||dinar Iraq
+currency.IRR	Rial Iran||
+currency.ISK	Króna Iceland||kr|króna Iceland
+currency.JMD	Đô la Jamaica||$|đô la Jamaica
+currency.JOD	Dinar Jordan|||dinar Jordan
+currency.JPY	Yên Nhật|¥||yên Nhật
+currency.KES	Shilling Kenya|||shilling Kenya
+currency.KGS	Som Kyrgyzstan||⃀|som Kyrgyzstan
+currency.KHR	Riel Campuchia||៛|riel Campuchia
+currency.KMF	Franc Comoros||CF|franc Comoros
+currency.KPW	Won Triều Tiên||₩|won Triều Tiên
+currency.KRW	Won Hàn Quốc|₩||won Hàn Quốc
+currency.KWD	Dinar Kuwait|||dinar Kuwait
+currency.KYD	Đô la Quần đảo Cayman||$|đô la Quần đảo Cayman
+currency.KZT	Tenge Kazakhstan||₸|tenge Kazakhstan
+currency.LAK	Kip Lào||₭|kip Lào
+currency.LBP	Bảng Li-băng||L£|bảng Li-băng
+currency.LKR	Rupee Sri Lanka||Rs
+currency.LRD	Đô la Liberia||$|đô la Liberia
+currency.LSL	Loti Lesotho||
+currency.LYD	Dinar Libi|||dinar Libi
+currency.MAD	Dirham Ma-rốc|||dirham Ma-rốc
+currency.MDL	Leu Moldova|||leu Moldova
+currency.MGA	Ariary Madagascar||Ar|ariary Madagascar
+currency.MKD	Denar Macedonia|||denar Macedonia
+currency.MMK	Kyat Myanma||K|kyat Myanma
+currency.MNT	Tugrik Mông Cổ||₮|tugrik Mông Cổ
+currency.MOP	Pataca Ma Cao|||pataca Ma Cao
+currency.MRU	Ouguiya Mauritania|||ouguiya Mauritania
+currency.MUR	Rupee Mauritius||Rs|rupee Mauritius
+currency.MVR	Rufiyaa Maldives||
+currency.MWK	Kwacha Malawi|||kwacha Malawi
+currency.MXN	Peso Mexico|MX$|$|peso Mexico
+currency.MYR	Ringgit Malaysia||RM|ringgit Malaysia
+currency.MZN	Metical Mozambique|||metical Mozambique
+currency.NAD	Đô la Namibia||$|đô la Namibia
+currency.NGN	Naira Nigeria||₦|naira Nigeria
+currency.NIO	Córdoba Nicaragua||C$|córdoba Nicaragua
+currency.NOK	Krone Na Uy||kr|krone Na Uy
+currency.NPR	Rupee Nepal||Rs
+currency.NZD	Đô la New Zealand|NZ$|$|đô la New Zealand
+currency.OMR	Rial Oman|||rial Oman
+currency.PAB	Balboa Panama|||balboa Panama
+currency.PEN	Sol Peru|||sol Peru
+currency.PGK	Kina Papua New Guinea|||kina Papua New Guinea
+currency.PHP	Peso Philipin||₱|peso Philipin
+currency.PKR	Rupee Pakistan||Rs
+currency.PLN	Zloty Ba Lan||zł|zloty Ba Lan
+currency.PYG	Guarani Paraguay||₲|guarani Paraguay
+currency.QAR	Rial Qatar|||rial Qatar
+currency.RON	Leu Romania||lei|leu Romania
+currency.RSD	Dinar Serbia|||dinar Serbia
+currency.RUB	Rúp Nga||₽|rúp Nga
+currency.RWF	Franc Rwanda||RF|franc Rwanda
+currency.SAR	Riyal Ả Rập Xê-út|||riyal Ả Rập Xê-út
+currency.SBD	Đô la quần đảo Solomon||$|đô la Quần đảo Solomon
+currency.SCR	Rupee Seychelles|||rupee Seychelles
+currency.SDG	Bảng Sudan|||bảng Sudan
+currency.SEK	Krona Thụy Điển||kr|krona Thụy Điển
+currency.SGD	Đô la Singapore||$|đô la Singapore
+currency.SHP	Bảng St. Helena||£|bảng St. Helena
+currency.SLE	Leone Sierra Leone||
+currency.SOS	Shilling Somali|||shilling Somali
+currency.SRD	Đô la Suriname||$|đô la Suriname
+currency.SSP	Bảng Nam Sudan||£|bảng Nam Sudan
+currency.STN	Dobra São Tomé và Príncipe||Db|dobra São Tomé và Príncipe
+currency.SYP	Bảng Syria||£|bảng Syria
+currency.SZL	Lilangeni Swaziland|||lilangeni Swaziland
+currency.THB	Bạt Thái Lan|฿||bạt Thái Lan
+currency.TJS	Somoni Tajikistan|||somoni Tajikistan
+currency.TMT	Manat Turkmenistan|||manat Turkmenistan
+currency.TND	Dinar Tunisia|||dinar Tunisia
+currency.TOP	Paʻanga Tonga||T$|paʻanga Tonga
+currency.TRY	Lia Thổ Nhĩ Kỳ||₺
+currency.TTD	Đô la Trinidad và Tobago||$|đô la Trinidad và Tobago
+currency.TWD	Đô la Đài Loan mới|NT$||đô la Đài Loan mới
+currency.TZS	Shilling Tanzania|||shilling Tanzania
+currency.UAH	Hryvnia Ukraina||₴|hryvnia Ukraina
+currency.UGX	Shilling Uganda|||shilling Uganda
+currency.USD	Đô la Mỹ|US$|$|đô la Mỹ
+currency.UYU	Peso Uruguay||$|peso Uruguay
+currency.UZS	Som Uzbekistan|||som Uzbekistan
+currency.VES	Bolívar Venezuela|||bolívar Venezuela
+currency.VND	Đồng Việt Nam|₫||đồng Việt Nam
+currency.VUV	Vatu Vanuatu|||vatu Vanuatu
+currency.WST	Tala Samoa|||tala Samoa
+currency.XAF	Franc CFA Trung Phi|FCFA||franc CFA Trung Phi
+currency.XCD	Đô la Đông Caribê|EC$|$|đô la Đông Caribê
+currency.XCG	Guilder Caribe|Cg.|
+currency.XOF	Franc CFA Tây Phi|F CFA||franc CFA Tây Phi
+currency.XPF	Franc CFP|CFPF||franc CFP
+currency.YER	Rial Yemen|||rial Yemen
+currency.ZAR	Rand Nam Phi||R|rand Nam Phi
+currency.ZMW	Kwacha Zambia||ZK|kwacha Zambia
+currency.ZWG	Zimbabwean Gold||
+grouping	1
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}-{1}
+symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
+unit.long.acre	mẫu||{0} mẫu
+unit.long.bit	bit||{0} bit
+unit.long.byte	byte||{0} byte
+unit.long.celsius	độ C||{0} độ C
+unit.long.centimeter	xentimét|{0}/cm|{0} xentimét
+unit.long.day	ngày|{0}/ngày|{0} ngày
+unit.long.degree	độ||{0} độ
+unit.long.fahrenheit	độ F||{0} độ F
+unit.long.fluid-ounce	aoxơ chất lỏng||{0} aoxơ chất lỏng
+unit.long.foot	feet|{0}/ft|{0} feet
+unit.long.gallon	gallon|{0}/gal|{0} gallon
+unit.long.gigabit	gigabit||{0} gigabit
+unit.long.gigabyte	gigabyte||{0} gigabyte
+unit.long.gram	gam|{0}/gam|{0} gam
+unit.long.hectare	héc-ta||{0} héc-ta
+unit.long.hour	giờ|{0}/giờ|{0} giờ
+unit.long.inch	inch|{0}/inch|{0} inch
+unit.long.kilobit	kilobit||{0} kilobit
+unit.long.kilobyte	kilobyte||{0} kilobyte
+unit.long.kilogram	kilôgam|{0}/kg|{0} kilôgam
+unit.long.kilometer	kilômét|{0}/km|{0} kilômét
+unit.long.kilometer-per-hour	kilômét/giờ||{0} kilômét/giờ
+unit.long.liter	lít|{0}/l|{0} lít
+unit.long.liter-per-kilometer	lít/km||{0} lít/km
+unit.long.megabit	megabit||{0} megabit
+unit.long.megabyte	megabyte||{0} megabyte
+unit.long.meter	mét|{0}/m|{0} mét
+unit.long.meter-per-second	mét/giây||{0} mét/giây
+unit.long.microsecond	micrô giây||{0} micrô giây
+unit.long.mile	dặm||{0} dặm
+unit.long.mile-per-gallon	dặm/gallon||{0} dặm/gallon
+unit.long.mile-per-hour	dặm/giờ||{0} dặm/giờ
+unit.long.mile-scandinavian	dặm scandinavia||{0} dặm scandinavia
+unit.long.milliliter	mililít||{0} mililít
+unit.long.millimeter	milimét||{0} milimét
+unit.long.millisecond	mili giây||{0} mili giây
+unit.long.minute	phút|{0}/phút|{0} phút
+unit.long.month	tháng|{0}/tháng|{0} tháng
+unit.long.nanosecond	nano giây||{0} nano giây
+unit.long.ounce	aoxơ|{0}/aoxơ|{0} aoxơ
+unit.long.per	{0}/{1}
+unit.long.percent	%||{0}%
+unit.long.petabyte	petabyte||{0} petabyte
+unit.long.pound	pao|{0}/lb|{0} pao
+unit.long.second	giây|{0}/giây|{0} giây
+unit.long.stone	st||{0} st
+unit.long.terabit	terabit||{0} terabit
+unit.long.terabyte	terabyte||{0} terabyte
+unit.long.week	tuần|{0}/tuần|{0} tuần
+unit.long.yard	yard||{0} yard
+unit.long.year	năm|{0}/năm|{0} năm
+unit.narrow.acre	mẫu||{0} mẫu
+unit.narrow.bit	bit||{0} bit
+unit.narrow.byte	B||{0} B
+unit.narrow.celsius	°C||{0}°C
+unit.narrow.centimeter	cm|{0}/cm|{0}cm
+unit.narrow.day	ngày|{0}/ngày|{0} ngày
+unit.narrow.degree	độ||{0}°
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	fl oz||{0} fl oz
+unit.narrow.foot	ft|{0}/ft|{0}'
+unit.narrow.gallon	gal|{0}/gal|{0} gal
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	g|{0}/g|{0} g
+unit.narrow.hectare	ha||{0}ha
+unit.narrow.hour	giờ|{0}/giờ|{0} giờ
+unit.narrow.inch	inch|{0}/in|{0}"
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	kg|{0}/kg|{0} kg
+unit.narrow.kilometer	km|{0}/km|{0}km
+unit.narrow.kilometer-per-hour	km/h||{0} km/h
+unit.narrow.liter	l|{0}/l|{0}L
+unit.narrow.liter-per-kilometer	l/km||{0} l/km
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	m|{0}/m|{0}m
+unit.narrow.meter-per-second	m/s||{0} m/s
+unit.narrow.microsecond	micrô giây||{0} micrô giây
+unit.narrow.mile	dặm||{0} dặm
+unit.narrow.mile-per-gallon	mpg||{0} mpg
+unit.narrow.mile-per-hour	mi/h||{0} mph
+unit.narrow.mile-scandinavian	smi||{0} smi
+unit.narrow.milliliter	mL||{0} mL
+unit.narrow.millimeter	mm||{0}mm
+unit.narrow.millisecond	mili giây||{0} mili giây
+unit.narrow.minute	phút|{0}/phút|{0} phút
+unit.narrow.month	tháng|{0}/tháng|{0} tháng
+unit.narrow.nanosecond	nano giây||{0} nano giây
+unit.narrow.ounce	oz|{0}/oz|{0} oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PB||{0} PB
+unit.narrow.pound	lb|{0}/lb|{0}lb
+unit.narrow.second	giây|{0}/giây|{0} giây
+unit.narrow.stone	st||{0} st
+unit.narrow.terabit	Tb||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	tuần|{0}/tuần|{0} tuần
+unit.narrow.yard	yd||{0}yd
+unit.narrow.year	năm|{0}/năm|{0} năm
+unit.short.acre	mẫu||{0} mẫu
+unit.short.bit	bit||{0} bit
+unit.short.byte	byte||{0} byte
+unit.short.celsius	°C||{0}°C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	ngày|{0}/ngày|{0} ngày
+unit.short.degree	độ||{0}°
+unit.short.fahrenheit	°F||{0}°F
+unit.short.fluid-ounce	fl oz||{0} fl oz
+unit.short.foot	ft|{0}/ft|{0} ft
+unit.short.gallon	gal|{0}/gal Mỹ|{0} gal
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	g|{0}/g|{0} g
+unit.short.hectare	ha||{0} ha
+unit.short.hour	giờ|{0}/giờ|{0} giờ
+unit.short.inch	inch|{0}/in|{0} inch
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	kg|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/h||{0} km/h
+unit.short.liter	l|{0}/L|{0} L
+unit.short.liter-per-kilometer	l/km||{0} l/km
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	m|{0}/m|{0} m
+unit.short.meter-per-second	m/s||{0} m/s
+unit.short.microsecond	micrô giây||{0} micrô giây
+unit.short.mile	dặm||{0} dặm
+unit.short.mile-per-gallon	mpg||{0} mpg
+unit.short.mile-per-hour	mi/h||{0} mph
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	mL||{0} mL
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	mili giây||{0} mili giây
+unit.short.minute	phút|{0}/phút|{0} phút
+unit.short.month	tháng|{0}/tháng|{0} tháng
+unit.short.nanosecond	nano giây||{0} nano giây
+unit.short.ounce	oz|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	%||{0}%
+unit.short.petabyte	PByte||{0} PB
+unit.short.pound	pao|{0}/lb|{0} lb
+unit.short.second	giây|{0}/giây|{0} giây
+unit.short.stone	st||{0} st
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	tuần|{0}/tuần|{0} tuần
+unit.short.yard	yd||{0} yd
+unit.short.year	năm|{0}/năm|{0} năm

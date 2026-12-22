@@ -1,0 +1,402 @@
+=el
+compact.currency.latn.03	0 χιλ. ¤
+compact.currency.latn.04	00 χιλ. ¤
+compact.currency.latn.05	000 χιλ. ¤
+compact.currency.latn.06	0 εκ. ¤
+compact.currency.latn.07	00 εκ. ¤
+compact.currency.latn.08	000 εκ. ¤
+compact.currency.latn.09	0 δισ. ¤
+compact.currency.latn.10	00 δισ. ¤
+compact.currency.latn.11	000 δισ. ¤
+compact.currency.latn.12	0 τρισ. ¤
+compact.currency.latn.13	00 τρισ. ¤
+compact.currency.latn.14	000 τρισ. ¤
+compact.long.latn.03	0 χιλιάδες|one=0 χιλιάδα
+compact.long.latn.04	00 χιλιάδες
+compact.long.latn.05	000 χιλιάδες
+compact.long.latn.06	0 εκατομμύρια|one=0 εκατομμύριο
+compact.long.latn.07	00 εκατομμύρια
+compact.long.latn.08	000 εκατομμύρια
+compact.long.latn.09	0 δισεκατομμύρια|one=0 δισεκατομμύριο
+compact.long.latn.10	00 δισεκατομμύρια
+compact.long.latn.11	000 δισεκατομμύρια
+compact.long.latn.12	0 τρισεκατομμύρια|one=0 τρισεκατομμύριο
+compact.long.latn.13	00 τρισεκατομμύρια
+compact.long.latn.14	000 τρισεκατομμύρια
+compact.short.latn.03	0 χιλ.
+compact.short.latn.04	00 χιλ.
+compact.short.latn.05	000 χιλ.
+compact.short.latn.06	0 εκ.
+compact.short.latn.07	00 εκ.
+compact.short.latn.08	000 εκ.
+compact.short.latn.09	0 δισ.
+compact.short.latn.10	00 δισ.
+compact.short.latn.11	000 δισ.
+compact.short.latn.12	0 τρισ.
+compact.short.latn.13	00 τρισ.
+compact.short.latn.14	000 τρισ.
+currency-name.latn	{0} {1}
+currency.AED	Ντιράμ Ηνωμένων Αραβικών Εμιράτων|||ντιράμ Ηνωμένων Αραβικών Εμιράτων
+currency.AFN	Αφγάνι Αφγανιστάν||؋|αφγάνια Αφγανιστάν|one=αφγάνι Αφγανιστάν
+currency.ALL	Λεκ Αλβανίας|||λεκ Αλβανίας
+currency.AMD	Ντραμ Αρμενίας||֏|ντραμ Αρμενίας
+currency.AOA	Κουάνζα Ανγκόλας||Kz|κουάνζα Ανγκόλας
+currency.ARS	Πέσο Αργεντινής||$|πέσο Αργεντινής
+currency.AUD	Δολάριο Αυστραλίας|A$|$|δολάρια Αυστραλίας|one=δολάριο Αυστραλίας
+currency.AWG	Φλορίνι Αρούμπας|||φλορίνια Αρούμπας|one=φλορίνι Αρούμπας
+currency.AZN	Μανάτ Αζερμπαϊτζάν||₼|μανάτ Αζερμπαϊτζάν
+currency.BAM	Μετατρέψιμο Μάρκο Βοσνίας-Ερζεγοβίνης||KM|μετατρέψιμα μάρκα Βοσνίας-Ερζεγοβίνης|one=μετατρέψιμο μάρκο Βοσνίας-Ερζεγοβίνης
+currency.BBD	Δολάριο Μπαρμπέιντος||$|δολάρια Μπαρμπέιντος|one=δολάριο Μπαρμπέιντος
+currency.BDT	Τάκα Μπαγκλαντές||৳|τάκα Μπαγκλαντές
+currency.BHD	Δηνάριο Μπαχρέιν|||δηνάρια Μπαχρέιν|one=δηνάριο Μπαχρέιν
+currency.BIF	Φράγκο Μπουρούντι|||φράγκα Μπουρούντι|one=φράγκο Μπουρούντι
+currency.BMD	Δολάριο Βερμούδων||$|δολάρια Βερμούδων|one=δολάριο Βερμούδων
+currency.BND	Δολάριο Μπρουνέι||$|δολάρια Μπρουνέι|one=δολάριο Μπρουνέι
+currency.BOB	Μπολιβιάνο Βολιβίας||Bs|μπολιβιάνο Βολιβίας
+currency.BRL	Ρεάλ Βραζιλίας|R$||ρεάλ Βραζιλίας
+currency.BSD	Δολάριο Μπαχαμών||$|δολάρια Μπαχαμών|one=δολάριο Μπαχαμών
+currency.BTN	Νγκούλτρουμ Μπουτάν|||νγκούλτρουμ Μπουτάν
+currency.BWP	Πούλα Μποτσουάνας||P|πούλα Μποτσουάνας
+currency.BYN	Ρούβλι Λευκορωσίας||р.|ρούβλια Λευκορωσίας|one=ρούβλι Λευκορωσίας
+currency.BZD	Δολάριο Μπελίζ||$|δολάρια Μπελίζ|one=δολάριο Μπελίζ
+currency.CAD	Δολάριο Καναδά|CA$|$|δολάρια Καναδά|one=δολάριο Καναδά
+currency.CDF	Φράγκο Κονγκό|||φράγκα Κονγκό|one=φράγκο Κονγκό
+currency.CHF	Φράγκο Ελβετίας|||φράγκα Ελβετίας|one=φράγκο Ελβετίας
+currency.CLP	Πέσο Χιλής||$|πέσο Χιλής
+currency.CNY	Γουάν Κίνας|CN¥|¥|γουάν Κίνας
+currency.COP	Πέσο Κολομβίας||$|πέσο Κολομβίας
+currency.CRC	Κολόν Κόστα Ρίκα||₡|κολόν Κόστα Ρίκα
+currency.CUP	Πέσο Κούβας||$|πέσο Κούβας
+currency.CVE	Εσκούδο Πράσινου Ακρωτηρίου|||εσκούδο Πράσινου Ακρωτηρίου
+currency.CZK	Κορόνα Τσεχίας||Kč|κορόνες Τσεχίας|one=κορόνα Τσεχίας
+currency.DJF	Φράγκο Τζιμπουτί|||φράγκα Τζιμπουτί|one=φράγκο Τζιμπουτί
+currency.DKK	Κορόνα Δανίας||kr|κορόνες Δανίας|one=κορόνα Δανίας
+currency.DOP	Πέσο Δομινικανής Δημοκρατίας||$|πέσο Δομινικανής Δημοκρατίας
+currency.DZD	Δηνάριο Αλγερίας|||δηνάρια Αλγερίας|one=δηνάριο Αλγερίας
+currency.EGP	Λίρα Αιγύπτου||E£|λίρες Αιγύπτου|one=λίρα Αιγύπτου
+currency.ERN	Νάκφα Ερυθραίας|||νάκφα Ερυθραίας
+currency.ETB	Μπιρ Αιθιοπίας|||μπιρ Αιθιοπίας
+currency.EUR	Ευρώ|€||ευρώ
+currency.FJD	Δολάριο Φίτζι||$|δολάρια Φίτζι|one=δολάριο Φίτζι
+currency.FKP	Λίρα Νήσων Φόκλαντ||£|λίρες Νήσων Φόκλαντ|one=λίρα Νήσων Φόκλαντ
+currency.GBP	Λίρα Στερλίνα Βρετανίας|£||λίρες στερλίνες Βρετανίας|one=λίρα στερλίνα Βρετανίας
+currency.GEL	Λάρι Γεωργίας||₾|λάρι Γεωργίας
+currency.GHS	Σέντι Γκάνας||GH₵|σέντι Γκάνας
+currency.GIP	Λίρα Γιβραλτάρ||£|λίρες Γιβραλτάρ|one=λίρα Γιβραλτάρ
+currency.GMD	Νταλάσι Γκάμπιας|||νταλάσι Γκάμπιας
+currency.GNF	Φράγκο Γουινέας||FG|φράγκα Γουινέας|one=φράγκο Γουινέας
+currency.GTQ	Κουετσάλ Γουατεμάλας||Q|κουετσάλ Γουατεμάλας
+currency.GYD	Δολάριο Γουιάνας||$|δολάρια Γουιάνας|one=δολάριο Γουιάνας
+currency.HKD	Δολάριο Χονγκ Κονγκ|HK$|$|δολάρια Χονγκ Κονγκ|one=δολάριο Χονγκ Κονγκ
+currency.HNL	Λεμπίρα Ονδούρας||L|λεμπίρα Ονδούρας
+currency.HTG	Γκουρντ Αϊτής|||γκουρντ Αϊτής
+currency.HUF	Φιορίνι Ουγγαρίας||Ft|φιορίνια Ουγγαρίας|one=φιορίνι Ουγγαρίας
+currency.IDR	Ρουπία Ινδονησίας||Rp|ρουπία Ινδονησίας
+currency.ILS	Νέο Σέκελ Ισραήλ|₪||νέα σέκελ Ισραήλ|one=νέο σέκελ Ισραήλ
+currency.INR	Ρουπία Ινδίας|₹||ρουπίες Ινδίας|one=ρουπία Ινδίας
+currency.IQD	Δηνάριο Ιράκ|||δηνάρια Ιράκ|one=δηνάριο Ιράκ
+currency.IRR	Ριάλ Ιράν|||ριάλ Ιράν
+currency.ISK	Κορόνα Ισλανδίας||kr|κορόνες Ισλανδίας|one=κορόνα Ισλανδίας
+currency.JMD	Δολάριο Τζαμάικας||$|δολάρια Τζαμάικας|one=δολάριο Τζαμάικας
+currency.JOD	Δηνάριο Ιορδανίας|||δηνάρια Ιορδανίας|one=δηνάριο Ιορδανίας
+currency.JPY	Γιεν Ιαπωνίας|JP¥|¥|γιεν Ιαπωνίας
+currency.KES	Σελίνι Κένυας|||σελίνια Κένυας|one=σελίνι Κένυας
+currency.KGS	Σομ Κιργιζίας||⃀|σομ Κιργιζίας
+currency.KHR	Ρίελ Καμπότζης||៛|ρίελ Καμπότζης
+currency.KMF	Φράγκο Κομορών||CF|φράγκα Κομορών|one=φράγκο Κομορών
+currency.KPW	Γουόν Βόρειας Κορέας||₩|γουόν Βόρειας Κορέας
+currency.KRW	Γουόν Νότιας Κορέας|₩||γουόν Νότιας Κορέας
+currency.KWD	Δηνάριο Κουβέιτ|||δηνάρια Κουβέιτ|one=δηνάριο Κουβέιτ
+currency.KYD	Δολάριο Νήσων Κέιμαν||$|δολάρια Νήσων Κέιμαν|one=δολάριο Νήσων Κέιμαν
+currency.KZT	Τένγκε Καζακστάν||₸|τένγκε Καζακστάν
+currency.LAK	Κιπ Λάος||₭|κιπ Λάος
+currency.LBP	Λίρα Λιβάνου||L£|λίρες Λιβάνου|one=λίρα Λιβάνου
+currency.LKR	Ρουπία Σρι Λάνκα||Rs|ρουπίες Σρι Λάνκα|one=ρουπία Σρι Λάνκα
+currency.LRD	Δολάριο Λιβερίας||$|δολάρια Λιβερίας|one=δολάριο Λιβερίας
+currency.LSL	Λότι Λεσότο|||λότι Λεσότο
+currency.LYD	Δηνάριο Λιβύης|||δηνάρια Λιβύης|one=δηνάριο Λιβύης
+currency.MAD	Ντιράμ Μαρόκου|||ντιράμ Μαρόκου
+currency.MDL	Λέου Μολδαβίας|||λέου Μολδαβίας
+currency.MGA	Αριάρι Μαδαγασκάρης||Ar|αριάρι Μαδαγασκάρης
+currency.MKD	Δηνάριο ΠΓΔΜ|||δηνάρια ΠΓΔΜ|one=δηνάριο ΠΓΔΜ
+currency.MMK	Κιάτ Μιανμάρ||K|κιάτ Μιανμάρ
+currency.MNT	Τουγκρίκ Μογγολίας||₮|τουγκρίκ Μογγολίας
+currency.MOP	Πατάκα Μακάο|||πατάκα Μακάο
+currency.MRU	Ουγκίγια Μαυριτανίας|||ουγκίγια Μαυριτανίας
+currency.MUR	Ρουπία Μαυρικίου||Rs|ρουπίες Μαυρικίου|one=ρουπία Μαυρικίου
+currency.MVR	Ρουφίγια Μαλδίβων|||ρουφίγιες Μαλδίβων|one=ρουφίγια Μαλδίβων
+currency.MWK	Κουάτσα Μαλάουι|||κουάτσα Μαλάουι
+currency.MXN	Πέσο Μεξικού|MX$|$|πέσο Μεξικού
+currency.MYR	Ρινγκίτ Μαλαισίας||RM|ρινγκίτ Μαλαισίας
+currency.MZN	Μετικάλ Μοζαμβίκης|||μετικάλ Μοζαμβίκης
+currency.NAD	Δολάριο Ναμίμπιας||$|δολάρια Ναμίμπιας|one=δολάριο Ναμίμπιας
+currency.NGN	Νάιρα Νιγηρίας||₦|νάιρα Νιγηρίας
+currency.NIO	Χρυσή Κόρδοβα Νικαράγουας||C$|χρυσές κόρδοβα Νικαράγουας|one=χρυσή κόρδοβα Νικαράγουας
+currency.NOK	Κορόνα Νορβηγίας||kr|κορόνες Νορβηγίας|one=κορόνα Νορβηγίας
+currency.NPR	Ρουπία Νεπάλ||Rs|ρουπίες Νεπάλ|one=ρουπία Νεπάλ
+currency.NZD	Δολάριο Νέας Ζηλανδίας|NZ$|$|δολάρια Νέας Ζηλανδίας|one=δολάριο Νέας Ζηλανδίας
+currency.OMR	Ριάλ Ομάν|||ριάλ Ομάν
+currency.PAB	Μπαλμπόα Παναμά|||μπαλμπόα Παναμά
+currency.PEN	Σολ Περού|||σολ Περού
+currency.PGK	Κίνα Παπούας Νέας Γουινέας|||κίνα Παπούας Νέας Γουινέας
+currency.PHP	Πέσο Φιλιππίνων||₱|πέσο Φιλιππίνων
+currency.PKR	Ρουπία Πακιστάν||Rs|ρουπίες Πακιστάν|one=ρουπία Πακιστάν
+currency.PLN	Ζλότι Πολωνίας||zł|ζλότι Πολωνίας
+currency.PYG	Γκουαρανί Παραγουάης||₲|γκουαρανί Παραγουάης
+currency.QAR	Ριάλ Κατάρ|||ριάλ Κατάρ
+currency.RON	Λέου Ρουμανίας||lei|λέου Ρουμανίας
+currency.RSD	Δηνάριο Σερβίας|||δηνάρια Σερβίας|one=δηνάριο Σερβίας
+currency.RUB	Ρούβλι Ρωσίας||₽|ρούβλια Ρωσίας|one=ρούβλι Ρωσίας
+currency.RWF	Φράγκο Ρουάντας||RF|φράγκα Ρουάντας|one=φράγκο Ρουάντας
+currency.SAR	Ριάλ Σαουδικής Αραβίας|||ριάλ Σαουδικής Αραβίας
+currency.SBD	Δολάριο Νήσων Σολομώντος||$|δολάρια Νήσων Σολομώντος|one=δολάριο Νήσων Σολομώντος
+currency.SCR	Ρουπία Σεϋχελλών|||ρουπίες Σεϋχελλών|one=ρουπία Σεϋχελλών
+currency.SDG	Λίρα Σουδάν|||λίρες Σουδάν|one=λίρα Σουδάν
+currency.SEK	Κορόνα Σουηδίας||kr|κορόνες Σουηδίας|one=κορόνα Σουηδίας
+currency.SGD	Δολάριο Σιγκαπούρης||$|δολάρια Σιγκαπούρης|one=δολάριο Σιγκαπούρης
+currency.SHP	Λίρα Αγίας Ελένης||£|λίρες Αγίας Ελένης|one=λίρα Αγίας Ελένης
+currency.SLE	Λεόνε Σιέρα Λεόνε|||λεόνε Σιέρα Λεόνε
+currency.SOS	Σελίνι Σομαλίας|||σελίνια Σομαλίας|one=σελίνι Σομαλίας
+currency.SRD	Δολάριο Σουρινάμ||$|δολάρια Σουρινάμ|one=δολάριο Σουρινάμ
+currency.SSP	Λίρα Νότιου Σουδάν||£|λίρες Νότιου Σουδάν|one=λίρα Νότιου Σουδάν
+currency.STN	Ντόμπρα Σάο Τομέ και Πρίνσιπε||Db|ντόμπρα Σάο Τομέ και Πρίνσιπε
+currency.SYP	Λίρα Συρίας||£|λίρες Συρίας|one=λίρα Συρίας
+currency.SZL	Λιλανγκένι Σουαζιλάνδης|||λιλανγκένι Σουαζιλάνδης
+currency.THB	Μπατ Ταϊλάνδης|฿||μπατ Ταϊλάνδης
+currency.TJS	Σομόνι Τατζικιστάν|||σομόνι Τατζικιστάν
+currency.TMT	Μάνατ Τουρκμενιστάν|||μάνατ Τουρκμενιστάν
+currency.TND	Δηνάριο Τυνησίας|||δηνάρια Τυνησίας|one=δηνάριο Τυνησίας
+currency.TOP	Παάγκα Τόνγκα||T$|παάγκα Τόνγκα
+currency.TRY	Λίρα Τουρκίας||₺|λίρες Τουρκίας|one=λίρα Τουρκίας
+currency.TTD	Δολάριο Τρινιντάντ και Τομπάγκο||$|δολάρια Τρινιντάντ και Τομπάγκο|one=δολάριο Τρινιντάντ και Τομπάγκο
+currency.TWD	Νέο δολάριο Ταϊβάν|NT$|$|νέα δολάρια Ταϊβάν|one=νέο δολάριο Ταϊβάν
+currency.TZS	Σελίνι Τανζανίας|||σελίνια Τανζανίας|one=σελίνι Τανζανίας
+currency.UAH	Γρίβνα Ουκρανίας||₴|γρίβνα Ουκρανίας
+currency.UGX	Σελίνι Ουγκάντας|||σελίνια Ουγκάντας|one=σελίνι Ουγκάντας
+currency.USD	Δολάριο ΗΠΑ|$||δολάρια ΗΠΑ|one=δολάριο ΗΠΑ
+currency.UYU	Πέσο Ουρουγουάης||$|πέσο Ουρουγουάης
+currency.UZS	Σομ Ουζμπεκιστάν|||σομ Ουζμπεκιστάν
+currency.VES	Μπολιβάρ Βενεζουέλας|||μπολιβάρ Βενεζουέλας
+currency.VND	Ντονγκ Βιετνάμ|₫||ντονγκ Βιετνάμ
+currency.VUV	Βατού Βανουάτου|||βατού Βανουάτου
+currency.WST	Τάλα Σαμόα|||τάλα Σαμόα
+currency.XAF	Φράγκο CFA Κεντρικής Αφρικής|FCFA||φράγκα CFA Κεντρικής Αφρικής|one=φράγκο CFA Κεντρικής Αφρικής
+currency.XCD	Δολάριο Ανατολικής Καραϊβικής|EC$|$|δολάρια Ανατολικής Καραϊβικής|one=δολάριο Ανατολικής Καραϊβικής
+currency.XCG	γκίλντα Καραϊβικής|Cg.||γκίλντες Καραϊβικής|one=γκίλντα Καραϊβικής
+currency.XOF	Φράγκο CFA Δυτικής Αφρικής|F CFA||φράγκα CFA Δυτικής Αφρικής|one=φράγκο CFA Δυτικής Αφρικής
+currency.XPF	Φράγκο CFP|CFPF||φράγκα CFP|one=φράγκο CFP
+currency.YER	Ριάλ Υεμένης|||ριάλ Υεμένης
+currency.ZAR	Ραντ Νότιας Αφρικής||R|ραντ Νότιας Αφρικής
+currency.ZMW	Κουάτσα Ζάμπιας||ZK|κουάτσα Ζάμπιας
+currency.ZWG	Χρυσός της Ζιμπάμπουε||
+grouping	1
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
+symbols.latn	,|.|%|+|-|~|e|∞|NaN|:||
+unit.long.acre	ακρ||{0} ακρ
+unit.long.bit	bit||{0} bit
+unit.long.byte	byte||{0} byte
+unit.long.celsius	βαθμοί Κελσίου||{0} βαθμοί Κελσίου|one={0} βαθμός Κελσίου
+unit.long.centimeter	εκατοστά|{0} ανά εκατοστό|{0} εκατοστά|one={0} εκατοστό
+unit.long.day	ημέρες|{0} ανά ημέρα|{0} ημέρες|one={0} ημέρα
+unit.long.degree	μοίρες||{0} μοίρες|one={0} μοίρα
+unit.long.fahrenheit	βαθμοί Φαρενάιτ||{0} βαθμοί Φαρενάιτ|one={0} βαθμός Φαρενάιτ
+unit.long.fluid-ounce	ουγγιές όγκου||{0} ουγγιές όγκου|one={0} ουγγιά όγκου
+unit.long.foot	πόδια|{0} ανά πόδι|{0} πόδια|one={0} πόδι
+unit.long.gallon	γαλόνια|{0} ανά γαλόνι|{0} γαλόνια|one={0} γαλόνι
+unit.long.gigabit	gigabit||{0} gigabit
+unit.long.gigabyte	gigabyte||{0} gigabyte
+unit.long.gram	γραμμάρια|{0} ανά γραμμάριο|{0} γραμμάρια|one={0} γραμμάριο
+unit.long.hectare	εκτάρια||{0} εκτάρια|one={0} εκτάριο
+unit.long.hour	ώρες|{0} ανά ώρα|{0} ώρες|one={0} ώρα
+unit.long.inch	ίντσες|{0} ανά ίντσα|{0} ίντσες|one={0} ίντσα
+unit.long.kilobit	kilobit||{0} kilobit
+unit.long.kilobyte	kilobyte||{0} kilobyte
+unit.long.kilogram	χιλιόγραμμα|{0} ανά χιλιόγραμμο|{0} χιλιόγραμμα|one={0} χιλιόγραμμο
+unit.long.kilometer	χιλιόμετρα|{0} ανά χιλιόμετρο|{0} χιλιόμετρα|one={0} χιλιόμετρο
+unit.long.kilometer-per-hour	χιλιόμετρα ανά ώρα||{0} χιλιόμετρα ανά ώρα|one={0} χιλιόμετρο ανά ώρα
+unit.long.liter	λίτρα|{0} ανά λίτρο|{0} λίτρα|one={0} λίτρο
+unit.long.liter-per-kilometer	λίτρα ανά χιλιόμετρο||{0} λίτρα ανά χιλιόμετρο|one={0} λίτρο ανά χιλιόμετρο
+unit.long.megabit	megabit||{0} megabit
+unit.long.megabyte	megabyte||{0} megabyte
+unit.long.meter	μέτρα|{0} ανά μέτρο|{0} μέτρα|one={0} μέτρο
+unit.long.meter-per-second	μέτρα ανά δευτερόλεπτο||{0} μέτρα ανά δευτερόλεπτο|one={0} μέτρο ανά δευτερόλεπτο
+unit.long.microsecond	μικροδευτερόλεπτα||{0} μικροδευτερόλεπτα|one={0} μικροδευτερόλεπτο
+unit.long.mile	μίλια||{0} μίλια|one={0} μίλι
+unit.long.mile-per-gallon	μίλια ανά γαλόνι||{0} μίλια ανά γαλόνι|one={0} μίλι ανά γαλόνι
+unit.long.mile-per-hour	μίλια ανά ώρα||{0} μίλια ανά ώρα|one={0} μίλι ανά ώρα
+unit.long.mile-scandinavian	σκανδιναβικά μίλια||{0} σκανδιναβικά μίλια|one={0} σκανδιναβικό μίλι
+unit.long.milliliter	χιλιοστόλιτρα||{0} χιλιοστόλιτρα|one={0} χιλιοστόλιτρο
+unit.long.millimeter	χιλιοστόμετρα||{0} χιλιοστόμετρα|one={0} χιλιοστόμετρο
+unit.long.millisecond	χιλιοστά του δευτερολέπτου||{0} χιλιοστά του δευτερολέπτου|one={0} χιλιοστό του δευτερολέπτου
+unit.long.minute	λεπτά|{0} ανά λεπτό|{0} λεπτά|one={0} λεπτό
+unit.long.month	μήνες|{0} ανά μήνα|{0} μήνες|one={0} μήνας
+unit.long.nanosecond	νανοδευτερόλεπτα||{0} νανοδευτερόλεπτα|one={0} νανοδευτερόλεπτο
+unit.long.ounce	ουγγιές|{0} ανά ουγγιά|{0} ουγγιές|one={0} ουγγιά
+unit.long.per	{0} ανά {1}
+unit.long.percent	τοις εκατό||{0} τοις εκατό
+unit.long.petabyte	petabyte||{0} petabyte
+unit.long.pound	λίβρες|{0} ανά λίβρα|{0} λίβρες|one={0} λίβρα
+unit.long.second	δευτερόλεπτα|{0} ανά δευτερόλεπτο|{0} δευτερόλεπτα|one={0} δευτερόλεπτο
+unit.long.stone	stone||{0} stone
+unit.long.terabit	terabit||{0} terabit
+unit.long.terabyte	terabyte||{0} terabyte
+unit.long.week	εβδομάδες|{0} ανά εβδομάδα|{0} εβδομάδες|one={0} εβδομάδα
+unit.long.yard	γιάρδες||{0} γιάρδες|one={0} γιάρδα
+unit.long.year	έτη|{0} ανά έτος|{0} έτη|one={0} έτος
+unit.narrow.acre	ακρ||{0} ακρ
+unit.narrow.bit	bit||{0} bit
+unit.narrow.byte	byte||{0} byte
+unit.narrow.celsius	°C||{0}°C
+unit.narrow.centimeter	εκ.|{0}/εκ.|{0} εκ.
+unit.narrow.day	ημέρα|{0}/η|{0} η
+unit.narrow.degree	°||{0}°
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	fl oz||{0} fl oz
+unit.narrow.foot	πδ|{0}/πδ|{0} ft
+unit.narrow.gallon	γαλ.|{0}/γαλ.|{0} γαλ.
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	γρ.|{0}/γρ.|{0} γρ.
+unit.narrow.hectare	ha||{0} ha
+unit.narrow.hour	ώρα|{0}/ώ|{0} ώ
+unit.narrow.inch	ίν.|{0}/ίν.|{0} in
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	kg|{0}/kg|{0} kg
+unit.narrow.kilometer	χλμ.|{0}/χλμ.|{0} χλμ.
+unit.narrow.kilometer-per-hour	χλμ/ώ.||{0} χλμ/ώ.
+unit.narrow.liter	λίτρο|{0}/λ.|{0} λ.
+unit.narrow.liter-per-kilometer	λ/χλμ||{0} λ/χλμ
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	μέτρο|{0}/μ.|{0} μ.
+unit.narrow.meter-per-second	μ./δ.||{0} μ./δ.
+unit.narrow.microsecond	μs||{0} μs
+unit.narrow.mile	μίλ.||{0} mi
+unit.narrow.mile-per-gallon	mpg||{0} mpg
+unit.narrow.mile-per-hour	μίλια/ώ.||{0} μίλια/ώ.|one={0} μίλι/ώ.
+unit.narrow.mile-scandinavian	σκανδ. μίλια||{0}smi
+unit.narrow.milliliter	mL||{0} mL
+unit.narrow.millimeter	χλστ.||{0} χλστ.
+unit.narrow.millisecond	χιλ. δευτ.||{0} ms
+unit.narrow.minute	λ.|{0}/λ|{0} λ
+unit.narrow.month	μήνας|{0}/μ|{0} μ
+unit.narrow.nanosecond	ns||{0} ns
+unit.narrow.ounce	oz|{0}/oz|{0} oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PB||{0} PB
+unit.narrow.pound	λβ|{0}/λβ|{0} λβ
+unit.narrow.second	δευτ.|{0}/δ|{0} δ
+unit.narrow.stone	st||{0} st
+unit.narrow.terabit	Tb||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	εβδ.|{0}/ε|{0} ε
+unit.narrow.yard	γρδ||{0} yd
+unit.narrow.year	έτ.|{0}/έ|{0} έ
+unit.short.acre	ακρ||{0} ακρ
+unit.short.bit	bit||{0} bit
+unit.short.byte	byte||{0} byte
+unit.short.celsius	βθμ C||{0}°C
+unit.short.centimeter	εκ.|{0}/εκ.|{0} εκ.
+unit.short.day	ημέρες|{0}/ημ.|{0} ημέρες|one={0} ημέρα
+unit.short.degree	μοίρες||{0}°
+unit.short.fahrenheit	βθμ F||{0}°F
+unit.short.fluid-ounce	fl oz||{0} fl oz
+unit.short.foot	πόδια|{0}/πδ|{0} πδ
+unit.short.gallon	γαλ.|{0}/γαλ.|{0} γαλ.
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	γραμμ.|{0}/γρ.|{0} γρ.
+unit.short.hectare	εκτ.||{0} εκτ.
+unit.short.hour	ώρες|{0}/ώ.|{0} ώ.
+unit.short.inch	ίντσες|{0}/ίν.|{0} ίν.
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	κιλά|{0}/κιλό|{0} κιλά|one={0} κιλό
+unit.short.kilometer	χλμ.|{0}/χλμ.|{0} χλμ.
+unit.short.kilometer-per-hour	χλμ./ώρα||{0} χλμ./ώρα
+unit.short.liter	λίτρα|{0}/λ.|{0} λίτ.
+unit.short.liter-per-kilometer	λίτρα/χλμ.||{0} λίτρα/χλμ.|one={0} λίτρο/χλμ.
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	μέτρα|{0}/μ.|{0} μ.
+unit.short.meter-per-second	μέτρα/δευτ.||{0} μέτρα/δευτ.|one={0} μέτρο/δευτ.
+unit.short.microsecond	μικροδεύτερα||{0} μs
+unit.short.mile	μίλια||{0} μίλ.
+unit.short.mile-per-gallon	μίλια/γαλόνι||{0} mpg
+unit.short.mile-per-hour	μίλια/ώρα||{0} μίλια/ώρα|one={0} μίλι/ώρα
+unit.short.mile-scandinavian	σκανδ. μίλια||{0} σκανδ. μίλια|one={0} σκανδ. μίλι
+unit.short.milliliter	mL||{0} mL
+unit.short.millimeter	χλστ.||{0} χλστ.
+unit.short.millisecond	χιλιοστά δευτ.||{0} ms
+unit.short.minute	λεπ.|{0}/λ.|{0} λ.
+unit.short.month	μήνες|{0}/μ.|{0} μήν.
+unit.short.nanosecond	νανοδεύτερα||{0} ns
+unit.short.ounce	oz|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	τοις εκατό||{0}%
+unit.short.petabyte	PByte||{0} PB
+unit.short.pound	λίβρες|{0}/λβ|{0} λβ
+unit.short.second	δευτ.|{0}/δευτ.|{0} δευτ.
+unit.short.stone	st||{0} st
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	εβδομάδες|{0}/εβδ.|{0} εβδ.
+unit.short.yard	γιάρδες||{0} γρδ
+unit.short.year	έτη|{0}/έτ.|{0} έτ.
+=el-CY
+=el-polyton
+currency.AED	Ντιρὰμ Ἡνωμένων Ἀραβικῶν Ἐμιράτων|||ντιράμ Ηνωμένων Αραβικών Εμιράτων
+currency.ALL	Λὲκ Ἀλβανίας|||λεκ Αλβανίας
+currency.AMD	Dram Ἀρμενίας||֏|ντραμ Αρμενίας
+currency.AOA	Kwanza Ἀνγκόλας||Kz|κουάνζα Ανγκόλας
+currency.ARS	Πέσο Ἀργεντινῆς||$|πέσο Αργεντινής
+currency.AUD	Δολάριο Αὐστραλίας|A$|$|δολάρια Αυστραλίας|one=δολάριο Αυστραλίας
+currency.AWG	Γκίλντα Ἀρούμπα|||φλορίνια Αρούμπας|one=φλορίνι Αρούμπας
+currency.BAM	Μάρκο Βοσνίας-Ἑρζεγοβίνης||KM|μετατρέψιμα μάρκα Βοσνίας-Ερζεγοβίνης|one=μετατρέψιμο μάρκο Βοσνίας-Ερζεγοβίνης
+currency.CAD	Δολάριο Καναδᾶ|CA$|$|δολάρια Καναδά|one=δολάριο Καναδά
+currency.CHF	Φράγκο Ἑλβετίας|||φράγκα Ελβετίας|one=φράγκο Ελβετίας
+currency.CLP	Πέσο Χιλῆς||$|πέσο Χιλής
+currency.CVE	Ἐσκούδο Πράσινου Ἀκρωτηρίου|||εσκούδο Πράσινου Ακρωτηρίου
+currency.DZD	Δηνάριο Ἀλγερίας|||δηνάρια Αλγερίας|one=δηνάριο Αλγερίας
+currency.EGP	Λίρα Αἰγύπτου||E£|λίρες Αιγύπτου|one=λίρα Αιγύπτου
+currency.ERN	Nakfa Ἐρυθραίας|||νάκφα Ερυθραίας
+currency.ETB	Birr Αἰθιοπίας|||μπιρ Αιθιοπίας
+currency.EUR	Εὐρώ|€||ευρώ
+currency.FKP	Λίρα Νήσων Φώλκλαντ||£|λίρες Νήσων Φόκλαντ|one=λίρα Νήσων Φόκλαντ
+currency.GMD	Dalasi Γκάμπιας|||νταλάσι Γκάμπιας
+currency.GTQ	Quetzal Γουατεμάλας||Q|κουετσάλ Γουατεμάλας
+currency.HKD	Δολάριο Χὸνγκ Κόνγκ|HK$|$|δολάρια Χονγκ Κονγκ|one=δολάριο Χονγκ Κονγκ
+currency.HTG	Gourde Ἁϊτῆς|||γκουρντ Αϊτής
+currency.HUF	Φιορίνι Οὑγγαρίας||Ft|φιορίνια Ουγγαρίας|one=φιορίνι Ουγγαρίας
+currency.IDR	Ρούπια Ἰνδονησίας||Rp|ρουπία Ινδονησίας
+currency.ILS	Νέο Sheqel Ἰσραήλ|₪||νέα σέκελ Ισραήλ|one=νέο σέκελ Ισραήλ
+currency.INR	Ρούπια Ἰνδίας|₹||ρουπίες Ινδίας|one=ρουπία Ινδίας
+currency.IQD	Δηνάριο Ἰράκ|||δηνάρια Ιράκ|one=δηνάριο Ιράκ
+currency.IRR	Rial Ἰράκ|||ριάλ Ιράν
+currency.ISK	Κορόνα Ἰσλανδίας||kr|κορόνες Ισλανδίας|one=κορόνα Ισλανδίας
+currency.JOD	Δηνάριο Ἰορδανίας|||δηνάρια Ιορδανίας|one=δηνάριο Ιορδανίας
+currency.JPY	Γιὲν Ἰαπωνίας|JP¥|¥|γιεν Ιαπωνίας
+currency.LKR	Ρούπια Σρὶ Λάνκας||Rs|ρουπίες Σρι Λάνκα|one=ρουπία Σρι Λάνκα
+currency.MOP	Pataca Μακάου|||πατάκα Μακάο
+currency.MXN	Πέσο Μεξικοῦ|MX$|$|πέσο Μεξικού
+currency.NIO	Χρυσὴ Κόρδοβα Νικαράγουας||C$|χρυσές κόρδοβα Νικαράγουας|one=χρυσή κόρδοβα Νικαράγουας
+currency.PAB	Μπαλμπόα Παναμᾶ|||μπαλμπόα Παναμά
+currency.PGK	Kina Παπούα Νέα Γουινέας|||κίνα Παπούας Νέας Γουινέας
+currency.PYG	Γκουαρανὶ Παραγουάης||₲|γκουαρανί Παραγουάης
+currency.SBD	Δολάριο Νήσων Σολομῶντος||$|δολάρια Νήσων Σολομώντος|one=δολάριο Νήσων Σολομώντος
+currency.SCR	Ρούπια Σεϋχελῶν|||ρουπίες Σεϋχελλών|one=ρουπία Σεϋχελλών
+currency.SHP	Λίρα Ἀγίας Ἑλένης||£|λίρες Αγίας Ελένης|one=λίρα Αγίας Ελένης
+currency.SZL	Lilangeni Ζουαζιλάνδης|||λιλανγκένι Σουαζιλάνδης
+currency.THB	Μπὰτ Ταϊλάνδης|฿||μπατ Ταϊλάνδης
+currency.TTD	Δολάριο Τρινιδὰδ καὶ Τομπάγκο||$|δολάρια Τρινιντάντ και Τομπάγκο|one=δολάριο Τρινιντάντ και Τομπάγκο
+currency.UAH	Hryvnia Οὐκρανίας||₴|γρίβνα Ουκρανίας
+currency.UGX	Σελίνι Οὐγκάντας|||σελίνια Ουγκάντας|one=σελίνι Ουγκάντας
+currency.UYU	Πέσο Uruguayo Οὐρουγουάης||$|πέσο Ουρουγουάης
+currency.UZS	Sum Οὐζμπεκιστάν|||σομ Ουζμπεκιστάν
+currency.WST	Tala Δυτικῆς Σαμόας|||τάλα Σαμόα
+currency.XCD	Δολάριο Ἀνατολικῆς Καραϊβικῆς|EC$|$|δολάρια Ανατολικής Καραϊβικής|one=δολάριο Ανατολικής Καραϊβικής
+currency.YER	Rial Ὑεμένης|||ριάλ Υεμένης
+currency.ZAR	Ρὰντ Νότιας Ἀφρικῆς||R|ραντ Νότιας Αφρικής

@@ -1,0 +1,358 @@
+=ms
+compact.currency.latn.03	¤0K
+compact.currency.latn.04	¤00K
+compact.currency.latn.05	¤000K
+compact.currency.latn.06	¤0J
+compact.currency.latn.07	¤00J
+compact.currency.latn.08	¤000J
+compact.currency.latn.09	¤0B
+compact.currency.latn.10	¤00B
+compact.currency.latn.11	¤000B
+compact.currency.latn.12	¤0T
+compact.currency.latn.13	¤00T
+compact.currency.latn.14	¤000T
+compact.long.latn.03	0 ribu
+compact.long.latn.04	00 ribu
+compact.long.latn.05	000 ribu
+compact.long.latn.06	0 juta
+compact.long.latn.07	00 juta
+compact.long.latn.08	000 juta
+compact.long.latn.09	0 bilion
+compact.long.latn.10	00 bilion
+compact.long.latn.11	000 bilion
+compact.long.latn.12	0 trilion
+compact.long.latn.13	00 trilion
+compact.long.latn.14	000 trilion
+compact.short.latn.03	0K
+compact.short.latn.04	00K
+compact.short.latn.05	000K
+compact.short.latn.06	0J
+compact.short.latn.07	00J
+compact.short.latn.08	000J
+compact.short.latn.09	0B
+compact.short.latn.10	00B
+compact.short.latn.11	000B
+compact.short.latn.12	0T
+compact.short.latn.13	00T
+compact.short.latn.14	000T
+currency-name.latn	{0} {1}
+currency.AED	Dirham Emiriah Arab Bersatu|||Dirham UAE
+currency.AFN	Afghani Afghanistan||؋
+currency.ALL	Lek Albania||
+currency.AMD	Dram Armenia||֏
+currency.AOA	Kwanza Angola||Kz
+currency.ARS	Peso Argentina||$
+currency.AUD	Dolar Australia|A$|$
+currency.AWG	Florin Aruba||
+currency.AZN	Manat Azerbaijan||₼
+currency.BAM	Mark Boleh Tukar Bosnia-Herzegovina||KM
+currency.BBD	Dolar Barbados||$
+currency.BDT	Taka Bangladesh||৳
+currency.BHD	Dinar Bahrain||
+currency.BIF	Franc Burundi||
+currency.BMD	Dolar Bermuda||$
+currency.BND	Dolar Brunei||$
+currency.BOB	Boliviano Bolivia||Bs
+currency.BRL	Real Brazil|R$|
+currency.BSD	Dolar Bahamas||$
+currency.BTN	Ngultrum Bhutan||
+currency.BWP	Pula Botswana||P
+currency.BYN	Rubel Belarus baharu||р.|Rubel Belarus
+currency.BZD	Dolar Belize||$
+currency.CAD	Dolar Kanada||$
+currency.CDF	Franc Congo||
+currency.CHF	Franc Switzerland||
+currency.CLP	Peso Chile||$
+currency.CNY	Yuan Cina|CN¥|¥
+currency.COP	Peso Colombia||$
+currency.CRC	Colon Costa Rica||₡
+currency.CUP	Peso Cuba||$
+currency.CVE	Escudo Tanjung Verde||
+currency.CZK	Koruna Republik Czech||Kč
+currency.DJF	Franc Djibouti||
+currency.DKK	Krone Denmark||kr
+currency.DOP	Peso Dominican||$
+currency.DZD	Dinar Algeria||
+currency.EGP	Paun Mesir||E£
+currency.ERN	Nakfa Eritrea||
+currency.ETB	Birr Ethiopia||
+currency.EUR	Euro|€|
+currency.FJD	Dolar Fiji||$
+currency.FKP	Paun Kepulauan Falkland||£
+currency.GBP	Paun British|£|
+currency.GEL	Lari Georgia||₾
+currency.GHS	Cedi Ghana||GH₵
+currency.GIP	Paun Gibraltar||£
+currency.GMD	Dalasi Gambia||
+currency.GNF	Franc Guinea||FG
+currency.GTQ	Quetzal Guatemala||Q
+currency.GYD	Dolar Guyana||$
+currency.HKD	Dolar Hong Kong|HK$|$
+currency.HNL	Lempira Honduras||L
+currency.HTG	Gourde Haiti||
+currency.HUF	Forint Hungary||Ft
+currency.IDR	Rupiah Indonesia||Rp
+currency.ILS	Syekel Baharu Israel|₪||Syekel baharu Israel
+currency.INR	Rupee India|₹|
+currency.IQD	Dinar Iraq||
+currency.IRR	Rial Iran||
+currency.ISK	Krona Iceland||kr
+currency.JMD	Dolar Jamaica||$
+currency.JOD	Dinar Jordan||
+currency.JPY	Yen Jepun|JP¥|¥
+currency.KES	Syiling Kenya||
+currency.KGS	Som Kyrgystani||⃀
+currency.KHR	Riel Kemboja||៛
+currency.KMF	Franc Comoria||CF
+currency.KPW	Won Korea Utara||₩
+currency.KRW	Won Korea Selatan|₩|
+currency.KWD	Dinar Kuwait||
+currency.KYD	Dolar Kepulauan Cayman||$
+currency.KZT	Tenge Kazakhstan||₸
+currency.LAK	Kip Laos||₭
+currency.LBP	Paun Lubnan||L£
+currency.LKR	Rupee Sri Lanka||Rs
+currency.LRD	Dolar Liberia||$
+currency.LSL	Loti Lesotho||
+currency.LYD	Dinar Libya||
+currency.MAD	Dirham Maghribi||
+currency.MDL	Leu Moldova||
+currency.MGA	Ariary Malagasy||Ar
+currency.MKD	Denar Macedonia||
+currency.MMK	Kyat Myanmar||K
+currency.MNT	Tugrik Mongolia||₮
+currency.MOP	Pataca Macau||
+currency.MRU	Ouguiya Mauritania||
+currency.MUR	Rupee Mauritius||Rs
+currency.MVR	Rufiyaa Maldives||
+currency.MWK	Kwacha Malawi||
+currency.MXN	Peso Mexico||$
+currency.MYR	Ringgit Malaysia|RM|
+currency.MZN	Metikal Mozambique||
+currency.NAD	Dolar Namibia||$
+currency.NGN	Naira Nigeria||₦
+currency.NIO	Cordoba Nicaragua||C$
+currency.NOK	Krone Norway||kr
+currency.NPR	Rupee Nepal||Rs
+currency.NZD	Dolar New Zealand|NZ$|$
+currency.OMR	Rial Oman||
+currency.PAB	Balboa Panama||
+currency.PEN	Sol Peru||
+currency.PGK	Kina Papua New Guinea||
+currency.PHP	Peso Filipina||₱
+currency.PKR	Rupee Pakistan||Rs
+currency.PLN	Zloty Poland||zł
+currency.PYG	Guarani Paraguay||₲
+currency.QAR	Rial Qatar||
+currency.RON	Leu Romania||lei
+currency.RSD	Dinar Serbia||
+currency.RUB	Rubel Rusia||₽
+currency.RWF	Franc Rwanda||RF
+currency.SAR	Riyal Saudi||
+currency.SBD	Dolar Kepulauan Solomon||$
+currency.SCR	Rupee Seychelles||
+currency.SDG	Paun Sudan||
+currency.SEK	Krona Sweden||kr
+currency.SGD	Dolar Singapura||$
+currency.SHP	Paun Saint Helena||£
+currency.SLE	Leone Sierra Leone||
+currency.SOS	Syiling Somali||
+currency.SRD	Dolar Surinam||$
+currency.SSP	Paun Sudan selatan||£
+currency.STN	Dobra Sao Tome dan Principe||Db
+currency.SYP	Paun Syria||£
+currency.SZL	Lilangeni Swazi||
+currency.THB	Baht Thai||฿
+currency.TJS	Somoni Tajikistan||
+currency.TMT	Manat Turkmenistan||
+currency.TND	Dinar Tunisia||
+currency.TOP	Pa’anga Tonga||T$
+currency.TRY	Lira Turki||₺
+currency.TTD	Dolar Trinidad dan Tobago||$
+currency.TWD	Dolar Taiwan Baru|NT$|
+currency.TZS	Syiling Tanzania||
+currency.UAH	Hryvnia Ukraine||₴
+currency.UGX	Syiling Uganda||
+currency.USD	Dolar AS||$
+currency.UYU	Peso Uruguay||$
+currency.UZS	Som Uzbekistan||
+currency.VES	Bolivar Venezuela||
+currency.VND	Dong Vietnam|₫|
+currency.VUV	Vatu Vanuatu||
+currency.WST	Tala Samoa||
+currency.XAF	Franc CFA BEAC|FCFA|
+currency.XCD	Dolar Caribbean Timur|EC$|$
+currency.XCG	Guilder Caribbean|Cg.|
+currency.XOF	Franc CFA BCEAO|F CFA|
+currency.XPF	Franc CFP|CFPF|
+currency.YER	Rial Yaman||
+currency.ZAR	Rand Afrika Selatan||R
+currency.ZMW	Kwacha Zambia||ZK
+currency.ZWG	Emas Zimbabwe||
+grouping	1
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}–{1}
+symbols.latn	.|,|%|+|-|~|E|∞|NaN|:||
+unit.long.acre	ekar||{0} ekar
+unit.long.bit	bit||{0} bit
+unit.long.byte	bait||{0} bait
+unit.long.celsius	darjah Celsius||{0} darjah Celsius
+unit.long.centimeter	sentimeter|{0} setiap sentimeter|{0} sentimeter
+unit.long.day	hari|{0} setiap hari|{0} hari
+unit.long.degree	darjah||{0} darjah
+unit.long.fahrenheit	darjah Fahrenheit||{0} darjah Fahrenheit
+unit.long.fluid-ounce	auns cecair||{0} auns cecair
+unit.long.foot	kaki|{0} sekaki|{0} kaki
+unit.long.gallon	gelen|{0} segelen|{0} gelen
+unit.long.gigabit	gigabit||{0} gigabit
+unit.long.gigabyte	gigabait||{0} gigabait
+unit.long.gram	gram|{0} setiap gram|{0} gram
+unit.long.hectare	hektar||{0} hektar
+unit.long.hour	jam|{0} sejam|{0} jam
+unit.long.inch	inci|{0} seinci|{0} inci
+unit.long.kilobit	kilobit||{0} kilobit
+unit.long.kilobyte	kilobait||{0} kilobait
+unit.long.kilogram	kilogram|{0} setiap kilogram|{0} kilogram
+unit.long.kilometer	kilometer|{0} setiap kilometer|{0} kilometer
+unit.long.kilometer-per-hour	kilometer sejam||{0} kilometer sejam
+unit.long.liter	liter|{0} setiap liter|{0} liter
+unit.long.liter-per-kilometer	liter sekilometer||{0} liter sekilometer
+unit.long.megabit	megabit||{0} megabit
+unit.long.megabyte	megabait||{0} megabait
+unit.long.meter	meter|{0} setiap meter|{0} meter
+unit.long.meter-per-second	meter sesaat||{0} meter sesaat
+unit.long.microsecond	mikrosaat||{0} mikrosaat
+unit.long.mile	batu||{0} batu
+unit.long.mile-per-gallon	batu segelen||{0} batu segelen
+unit.long.mile-per-hour	batu sejam||{0} batu sejam
+unit.long.mile-scandinavian	batu-skandinavia||{0} batu-skandinavia
+unit.long.milliliter	mililiter||{0} mililiter
+unit.long.millimeter	milimeter||{0} milimeter
+unit.long.millisecond	milisaat||{0} milisaat
+unit.long.minute	minit|{0} setiap minit|{0} minit
+unit.long.month	bulan|{0} setiap bulan|{0} bulan
+unit.long.nanosecond	nanosaat||{0} nanosaat
+unit.long.ounce	auns|{0} setiap auns|{0} auns
+unit.long.per	{0} per {1}
+unit.long.percent	peratus||{0} peratus
+unit.long.petabyte	petabait||{0} petabait
+unit.long.pound	paun|{0} setiap paun|{0} paun
+unit.long.second	saat|{0} sesaat|{0} saat
+unit.long.stone	stone||{0} stone
+unit.long.terabit	terabit||{0} terabit
+unit.long.terabyte	terabait||{0} terabait
+unit.long.week	minggu|{0} setiap minggu|{0} minggu
+unit.long.yard	ela||{0} ela
+unit.long.year	tahun|{0} setiap tahun|{0} tahun
+unit.narrow.acre	ekar||{0} ekar
+unit.narrow.bit	bit||{0}bit
+unit.narrow.byte	B||{0}B
+unit.narrow.celsius	°C||{0}°C
+unit.narrow.centimeter	cm|{0}/cm|{0} cm
+unit.narrow.day	hari|{0}/h|{0} h
+unit.narrow.degree	darjah||{0}°
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	fl oz||{0}fl oz
+unit.narrow.foot	ka|{0}/ka|{0}'
+unit.narrow.gallon	gal|{0}/gal|{0} gal
+unit.narrow.gigabit	Gb||{0}Gb
+unit.narrow.gigabyte	GB||{0}GB
+unit.narrow.gram	gram|{0}/g|{0} g
+unit.narrow.hectare	hektar||{0} ha
+unit.narrow.hour	jam|{0}/j|{0} j
+unit.narrow.inch	in|{0}/in|{0}"
+unit.narrow.kilobit	kb||{0}kb
+unit.narrow.kilobyte	kB||{0}kB
+unit.narrow.kilogram	kg|{0}/kg|{0} kg
+unit.narrow.kilometer	km|{0}/km|{0} km
+unit.narrow.kilometer-per-hour	km/j||{0} kmj
+unit.narrow.liter	liter|{0}/l|{0} l
+unit.narrow.liter-per-kilometer	liter/km||{0} L/km
+unit.narrow.megabit	Mb||{0}Mb
+unit.narrow.megabyte	MB||{0}MB
+unit.narrow.meter	meter|{0}/m|{0} m
+unit.narrow.meter-per-second	m/s||{0} m/s
+unit.narrow.microsecond	μsaat||{0} μs
+unit.narrow.mile	bt||{0} bt
+unit.narrow.mile-per-gallon	batu/gal||{0} bpg
+unit.narrow.mile-per-hour	batu/jam||{0} bsj
+unit.narrow.mile-scandinavian	smi||{0} smi
+unit.narrow.milliliter	mL||{0} mL
+unit.narrow.millimeter	mm||{0} mm
+unit.narrow.millisecond	milisaat||{0} ms
+unit.narrow.minute	minit|{0}/min|{0} min
+unit.narrow.month	bulan|{0}/bln|{0} bln
+unit.narrow.nanosecond	nanosaat||{0} ns
+unit.narrow.ounce	auns|{0}/oz|{0} auns
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PB||{0}PB
+unit.narrow.pound	lb|{0}/lb|{0} paun
+unit.narrow.second	saat|{0}/s|{0} s
+unit.narrow.stone	stone||{0} st
+unit.narrow.terabit	Tb||{0}Tb
+unit.narrow.terabyte	TB||{0}TB
+unit.narrow.week	minggu|{0}/mgu|{0} mgu
+unit.narrow.yard	ela||{0} ela
+unit.narrow.year	thn|{0}/thn|{0} thn
+unit.short.acre	ekar||{0} ekar
+unit.short.bit	bit||{0} bit
+unit.short.byte	bait||{0} bait
+unit.short.celsius	darjah C||{0}°C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	hari|{0}/h|{0} hari
+unit.short.degree	darjah||{0} darjah
+unit.short.fahrenheit	darjah F||{0}°F
+unit.short.fluid-ounce	fl oz||{0} fl oz
+unit.short.foot	kaki|{0}/ka|{0} ka
+unit.short.gallon	gal|{0}/gal|{0} gal
+unit.short.gigabit	Gbit||{0} Gb
+unit.short.gigabyte	GBait||{0} GB
+unit.short.gram	gram|{0}/g|{0} g
+unit.short.hectare	hektar||{0} ha
+unit.short.hour	jam|{0}/j|{0} j
+unit.short.inch	inci|{0}/in|{0} in
+unit.short.kilobit	kbit||{0} kb
+unit.short.kilobyte	kBait||{0} kB
+unit.short.kilogram	kilogram|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/jam||{0} kmj
+unit.short.liter	liter|{0}/l|{0} l
+unit.short.liter-per-kilometer	liter/km||{0} L/km
+unit.short.megabit	Mbit||{0} Mb
+unit.short.megabyte	MBait||{0} MB
+unit.short.meter	meter|{0}/m|{0} m
+unit.short.meter-per-second	meter/saat||{0} m/s
+unit.short.microsecond	μsaat||{0} μs
+unit.short.mile	batu||{0} bt
+unit.short.mile-per-gallon	batu/gal||{0} bpg
+unit.short.mile-per-hour	batu/jam||{0} bsj
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	mL||{0} mL
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	milisaat||{0} ms
+unit.short.minute	minit|{0}/min|{0} min
+unit.short.month	bulan|{0}/bln|{0} bln
+unit.short.nanosecond	nanosaat||{0} ns
+unit.short.ounce	auns|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	peratus||{0}%
+unit.short.petabyte	PB||{0} PB
+unit.short.pound	paun|{0}/lb|{0} lb
+unit.short.second	saat|{0}/s|{0} saat
+unit.short.stone	stone||{0} st
+unit.short.terabit	Tbit||{0} Tb
+unit.short.terabyte	TBait||{0} TB
+unit.short.week	minggu|{0}/mgu|{0} mgu
+unit.short.yard	ela||{0} ela
+unit.short.year	tahun|{0}/thn|{0} thn
+=ms-BN
+currency.BND	Dolar Brunei|$|
+patterns.latn	#,##0.###|#,##0%|¤ #,##0.00|¤ #,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}–{1}
+symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
+=ms-ID
+currency.IDR	Rupiah Indonesia|Rp|
+patterns.latn	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00|¤ #,##0.00;(¤ #,##0.00)|{0}–{1}
+symbols.latn	,|.|%|+|-|~|E|∞|NaN|.||
+=ms-SG
+currency.SGD	Dolar Singapura|$|

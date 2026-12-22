@@ -255,6 +255,7 @@ impl Vm {
             HostGlobal::Intl => {
                 let (namespace, protos) = crate::builtins::intl_namespace(self)?;
                 self.realm.intl_protos = protos;
+                self.realm.intl_fallback = crate::intl::fallback_holder(&mut self.heap)?;
                 self.realm.intl_defined = true;
                 Value::object(namespace)
             }

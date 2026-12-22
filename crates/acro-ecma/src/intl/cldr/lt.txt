@@ -1,0 +1,348 @@
+=lt
+compact.currency.latn.03	0 tūkst. ¤
+compact.currency.latn.04	00 tūkst. ¤
+compact.currency.latn.05	000 tūkst. ¤
+compact.currency.latn.06	0 mln. ¤
+compact.currency.latn.07	00 mln. ¤
+compact.currency.latn.08	000 mln. ¤
+compact.currency.latn.09	0 mlrd. ¤
+compact.currency.latn.10	00 mlrd. ¤
+compact.currency.latn.11	000 mlrd. ¤
+compact.currency.latn.12	0 trln. ¤
+compact.currency.latn.13	00 trln. ¤
+compact.currency.latn.14	000 trln. ¤
+compact.long.latn.03	0 tūkstančių|one=0 tūkstantis|few=0 tūkstančiai|many=0 tūkstančio
+compact.long.latn.04	00 tūkstančių|one=00 tūkstantis|few=00 tūkstančiai|many=00 tūkstančio
+compact.long.latn.05	000 tūkstančių|one=000 tūkstantis|few=000 tūkstančiai|many=000 tūkstančio
+compact.long.latn.06	0 milijonų|one=0 milijonas|few=0 milijonai|many=0 milijono
+compact.long.latn.07	00 milijonų|one=00 milijonas|few=00 milijonai|many=00 milijono
+compact.long.latn.08	000 milijonų|one=000 milijonas|few=000 milijonai|many=000 milijono
+compact.long.latn.09	0 milijardų|one=0 milijardas|few=0 milijardai|many=0 milijardo
+compact.long.latn.10	00 milijardų|one=00 milijardas|few=00 milijardai|many=00 milijardo
+compact.long.latn.11	000 milijardų|one=000 milijardas|few=000 milijardai|many=000 milijardo
+compact.long.latn.12	0 trilijonų|one=0 trilijonas|few=0 trilijonai|many=0 trilijono
+compact.long.latn.13	00 trilijonų|one=00 trilijonas|few=00 trilijonai|many=00 trilijono
+compact.long.latn.14	000 trilijonų|one=000 trilijonas|few=000 trilijonai|many=000 trilijono
+compact.short.latn.03	0 tūkst.
+compact.short.latn.04	00 tūkst.
+compact.short.latn.05	000 tūkst.
+compact.short.latn.06	0 mln.
+compact.short.latn.07	00 mln.
+compact.short.latn.08	000 mln.
+compact.short.latn.09	0 mlrd.
+compact.short.latn.10	00 mlrd.
+compact.short.latn.11	000 mlrd.
+compact.short.latn.12	0 trln.
+compact.short.latn.13	00 trln.
+compact.short.latn.14	000 trln.
+currency-name.latn	{0} {1}
+currency.AED	Jungtinių Arabų Emyratų dirhamas|||JAE dirhamų|one=JAE dirhamas|few=JAE dirhamai|many=JAE dirhamo
+currency.AFN	Afganistano afganis||؋|Afganistano afganių|one=Afganistano afganis|few=Afganistano afganiai|many=Afganistano afganio
+currency.ALL	Albanijos lekas|||Albanijos lekų|one=Albanijos lekas|few=Albanijos lekai|many=Albanijos leko
+currency.AMD	Armėnijos dramas||֏|Armėnijos dramų|one=Armėnijos dramas|few=Armėnijos dramai|many=Armėnijos dramo
+currency.AOA	Angolos kvanza||Kz|Angolos kvanzų|one=Angolos kvanza|few=Angolos kvanzos|many=Angolos kvanzos
+currency.ARS	Argentinos pesas||$|Argentinos pesų|one=Argentinos pesas|few=Argentinos pesai|many=Argentinos peso
+currency.AUD	Australijos doleris||$|Australijos dolerių|one=Australijos doleris|few=Australijos doleriai|many=Australijos dolerio
+currency.AWG	Arubos guldenas|||Arubos guldenų|one=Arubos guldenas|few=Arubos guldenai|many=Arubos guldeno
+currency.AZN	Azerbaidžano manatas||₼|Azerbaidžano manatų|one=Azerbaidžano manatas|few=Azerbaidžano manatai|many=Azerbaidžano manato
+currency.BAM	Bosnijos ir Hercegovinos konvertuojamoji markė||KM|Bosnijos ir Hercegovinos konvertuojamųjų markių|one=Bosnijos ir Hercegovinos konvertuojamoji markė|few=Bosnijos ir Hercegovinos konvertuojamosios markės|many=Bosnijos ir Hercegovinos konvertuojamosios markės
+currency.BBD	Barbadoso doleris||$|Barbadoso dolerių|one=Barbadoso doleris|few=Barbadoso doleriai|many=Barbadoso dolerio
+currency.BDT	Bangladešo taka|||Bangladešo takų|one=Bangladešo taka|few=Bangladešo takos|many=Bangladešo takos
+currency.BHD	Bahreino dinaras|||Bahreino dinarų|one=Bahreino dinaras|few=Bahreino dinarai|many=Bahreino dinaro
+currency.BIF	Burundžio frankas|||Burundžio frankų|one=Burundžio frankas|few=Burundžio frankai|many=Burundžio franko
+currency.BMD	Bermudos doleris||$|Bermudos dolerių|one=Bermudos doleris|few=Bermudos doleriai|many=Bermudos dolerio
+currency.BND	Brunėjaus doleris||$|Brunėjaus dolerių|one=Brunėjaus doleris|few=Brunėjaus doleriai|many=Brunėjaus dolerio
+currency.BOB	Bolivijos bolivijanas||Bs|Bolivijos bolivijanų|one=Bolivijos bolivijanas|few=Bolivijos bolivijanai|many=Bolivijos bolivijano
+currency.BRL	Brazilijos realas||R$|Brazilijos realų|one=Brazilijos realas|few=Brazilijos realai|many=Brazilijos realo
+currency.BSD	Bahamų doleris||$|Bahamų dolerių|one=Bahamų doleris|few=Bahamų doleriai|many=Bahamų dolerio
+currency.BTN	Butano ngultrumas|||Butano ngultrumų|one=Butano ngultrumas|few=Butano ngultrumai|many=Butano ngultrumo
+currency.BWP	Botsvanos pula||P|Botsvanos pulų|one=Botsvanos pula|few=Botsvanos pulos|many=Botsvanos pulos
+currency.BYN	Baltarusijos rublis||Br|Baltarusijos rublių|one=Baltarusijos rublis|few=Baltarusijos rubliai|many=Baltarusijos rublio
+currency.BZD	Belizo doleris||$|Belizo dolerių|one=Belizo doleris|few=Belizo doleriai|many=Belizo dolerio
+currency.CAD	Kanados doleris||$|Kanados dolerių|one=Kanados doleris|few=Kanados doleriai|many=Kanados dolerio
+currency.CDF	Kongo frankas|||Kongo frankų|one=Kongo frankas|few=Kongo frankai|many=Kongo franko
+currency.CHF	Šveicarijos frankas|||Šveicarijos frankų|one=Šveicarijos frankas|few=Šveicarijos frankai|many=Šveicarijos franko
+currency.CLP	Čilės pesas||$|Čilės pesų|one=Čilės pesas|few=Čilės pesai|many=Čilės peso
+currency.CNY	Kinijos ženminbi juanis||¥|Kinijos ženminbi juanių|one=Kinijos ženminbi juanis|few=Kinijos ženminbi juaniai|many=Kinijos ženminbi juanio
+currency.COP	Kolumbijos pesas||$|Kolumbijos pesų|one=Kolumbijos pesas|few=Kolumbijos pesai|many=Kolumbijos peso
+currency.CRC	Kosta Rikos kolonas||₡|Kosta Rikos kolonų|one=Kosta Rikos kolonas|few=Kosta Rikos kolonai|many=Kosta Rikos kolono
+currency.CUP	Kubos pesas||$|Kubos pesų|one=Kubos pesas|few=Kubos pesai|many=Kubos peso
+currency.CVE	Žaliojo Kyšulio eskudas|||Žaliojo Kyšulio eskudų|one=Žaliojo Kyšulio eskudas|few=Žaliojo Kyšulio eskudai|many=Žaliojo Kyšulio eskudo
+currency.CZK	Čekijos krona||Kč|Čekijos kronų|one=Čekijos krona|few=Čekijos kronos|many=Čekijos kronos
+currency.DJF	Džibučio frankas|||Džibučio frankų|one=Džibučio frankas|few=Džibučio frankai|many=Džibučio franko
+currency.DKK	Danijos krona||kr|Danijos kronų|one=Danijos krona|few=Danijos kronos|many=Danijos kronos
+currency.DOP	Dominikos pesas||$|Dominikos pesų|one=Dominikos pesas|few=Dominikos pesai|many=Dominikos peso
+currency.DZD	Alžyro dinaras|||Alžyro dinarų|one=Alžyro dinaras|few=Alžyro dinarai|many=Alžyro dinaro
+currency.EGP	Egipto svaras||E£|Egipto svarų|one=Egipto svaras|few=Egipto svarai|many=Egipto svaro
+currency.ERN	Eritrėjos nakfa|||Eritrėjos nakfų|one=Eritrėjos nakfa|few=Eritrėjos nakfos|many=Eritrėjos nakfos
+currency.ETB	Etiopijos biras|||Etiopijos birų|one=Etiopijos biras|few=Etiopijos birai|many=Etiopijos biro
+currency.EUR	Euras|€||eurų|one=euras|few=eurai|many=euro
+currency.FJD	Fidžio doleris||$|Fidžio dolerių|one=Fidžio doleris|few=Fidžio doleriai|many=Fidžio dolerio
+currency.FKP	Falklando salų svaras||£|Falklando salų svarų|one=Falklando salų svaras|few=Falklando salų svarai|many=Falklando salų svaro
+currency.GBP	Didžiosios Britanijos svaras||£|Didžiosios Britanijos svarų|one=Didžiosios Britanijos svaras|few=Didžiosios Britanijos svarai|many=Didžiosios Britanijos svaro
+currency.GEL	Gruzijos laris||₾|Gruzijos larių|one=Gruzijos laris|few=Gruzijos lariai|many=Gruzijos lario
+currency.GHS	Ganos sedis||GH₵|Ganos sedžių|one=Ganos sedis|few=Ganos sedžiai|many=Ganos sedžio
+currency.GIP	Gibraltaro svaras||£|Gibraltaro svarų|one=Gibraltaro svaras|few=Gibraltaro svarai|many=Gibraltaro svaro
+currency.GMD	Gambijos dalasis|||Gambijos dalasių|one=Gambijos dalasis|few=Gambijos dalasiai|many=Gambijos dalasio
+currency.GNF	Gvinėjos frankas||FG|Gvinėjos frankų|one=Gvinėjos frankas|few=Gvinėjos frankai|many=Gvinėjos franko
+currency.GTQ	Gvatemalos ketcalis||Q|Gvatemalos ketcalių|one=Gvatemalos ketcalis|few=Gvatemalos ketcaliai|many=Gvatemalos ketcalio
+currency.GYD	Gajanos doleris||$|Gajanos dolerių|one=Gajanos doleris|few=Gajanos doleriai|many=Gajanos dolerio
+currency.HKD	Honkongo doleris||$|Honkongo dolerių|one=Honkongo doleris|few=Honkongo doleriai|many=Honkongo dolerio
+currency.HNL	Hondūro lempira||L|Hondūro lempirų|one=Hondūro lempira|few=Hondūro lempiros|many=Hondūro lempiros
+currency.HTG	Haičio gurdas|||Haičio gurdų|one=Haičio gurdas|few=Haičio gurdai|many=Haičio gurdo
+currency.HUF	Vengrijos forintas||Ft|Vengrijos forintų|one=Vengrijos forintas|few=Vengrijos forintai|many=Vengrijos forinto
+currency.IDR	Indonezijos rupija||Rp|Indonezijos rupijų|one=Indonezijos rupija|few=Indonezijos rupijos|many=Indonezijos rupijos
+currency.ILS	Izraelio naujasis šekelis|||Izraelio naujųjų šekelių|one=Izraelio naujasis šekelis|few=Izraelio naujieji šekeliai|many=Izraelio naujojo šekelio
+currency.INR	Indijos rupija|||Indijos rupijų|one=Indijos rupija|few=Indijos rupijos|many=Indijos rupijos
+currency.IQD	Irako dinaras|||Irako dinarų|one=Irako dinaras|few=Irako dinarai|many=Irako dinaro
+currency.IRR	Irano rialas|||Irano rialų|one=Irano rialas|few=Irano rialai|many=Irano rialo
+currency.ISK	Islandijos krona||kr|Islandijos kronų|one=Islandijos krona|few=Islandijos kronos|many=Islandijos kronos
+currency.JMD	Jamaikos doleris||$|Jamaikos dolerių|one=Jamaikos doleris|few=Jamaikos doleriai|many=Jamaikos dolerio
+currency.JOD	Jordanijos dinaras|||Jordanijos dinarų|one=Jordanijos dinaras|few=Jordanijos dinarai|many=Jordanijos dinaro
+currency.JPY	Japonijos jena||¥|Japonijos jenų|one=Japonijos jena|few=Japonijos jenos|many=Japonijos jenos
+currency.KES	Kenijos šilingas|||Kenijos šilingų|one=Kenijos šilingas|few=Kenijos šilingai|many=Kenijos šilingo
+currency.KGS	Kirgizijos somas||⃀|Kirgizijos somų|one=Kirgizijos somas|few=Kirgizijos somai|many=Kirgizijos somo
+currency.KHR	Kambodžos rielis|||Kambodžos rielių|one=Kambodžos rielis|few=Kambodžos rieliai|many=Kambodžos rielio
+currency.KMF	Komoro frankas||CF|Komoro frankų|one=Komoro frankas|few=Komoro frankai|many=Komoro franko
+currency.KPW	Šiaurės Korėjos vonas||₩|Šiaurės Korėjos vonų|one=Šiaurės Korėjos vonas|few=Šiaurės Korėjos vonai|many=Šiaurės Korėjos vono
+currency.KRW	Pietų Korėjos vonas||₩|Pietų Korėjos vonų|one=Pietų Korėjos vonas|few=Pietų Korėjos vonai|many=Pietų Korėjos vono
+currency.KWD	Kuveito dinaras|||Kuveito dinarų|one=Kuveito dinaras|few=Kuveito dinarai|many=Kuveito dinaro
+currency.KYD	Kaimanų salų doleris||$|Kaimanų salų dolerių|one=Kaimanų salų doleris|few=Kaimanų salų doleriai|many=Kaimanų salų dolerio
+currency.KZT	Kazachstano tengė||₸|Kazachstano tengių|one=Kazachstano tengė|few=Kazachstano tengės|many=Kazachstano tengės
+currency.LAK	Laoso kipas|||Laoso kipų|one=Laoso kipas|few=Laoso kipai|many=Laoso kipo
+currency.LBP	Libano svaras||L£|Libano svarų|one=Libano svaras|few=Libano svarai|many=Libano svaro
+currency.LKR	Šri Lankos rupija||Rs|Šri Lankos rupijų|one=Šri Lankos rupija|few=Šri Lankos rupijos|many=Šri Lankos rupijos
+currency.LRD	Liberijos doleris||$|Liberijos dolerių|one=Liberijos doleris|few=Liberijos doleriai|many=Liberijos dolerio
+currency.LSL	Lesoto lotis||
+currency.LYD	Libijos dinaras|||Libijos dinarų|one=Libijos dinaras|few=Libijos dinarai|many=Libijos dinaro
+currency.MAD	Maroko dirhamas|||Maroko dirhamų|one=Maroko dirhamas|few=Maroko dirhamai|many=Maroko dirhamo
+currency.MDL	Moldovos lėja|||Moldovos lėjų|one=Moldovos lėja|few=Moldovos lėjos|many=Moldovos lėjos
+currency.MGA	Madagaskaro ariaris||Ar|Madagaskaro ariarių|one=Madagaskaro ariaris|few=Madagaskaro ariariai|many=Madagaskaro ariario
+currency.MKD	Makedonijos denaras|||Makedonijos denarų|one=Makedonijos denaras|few=Makedonijos denarai|many=Makedonijos denaro
+currency.MMK	Mianmaro kijatas||K|Mianmaro kijatų|one=Mianmaro kijatas|few=Mianmaro kijatai|many=Mianmaro kijato
+currency.MNT	Mongolijos tugrikas|||Mongolijos tugrikų|one=Mongolijos tugrikas|few=Mongolijos tugrikai|many=Mongolijos tugriko
+currency.MOP	Makao pataka|||Makao patakų|one=Makao pataka|few=Makao patakos|many=Makao patakos
+currency.MRU	Mauritanijos ugija|||Mauritanijos ugijų|one=Mauritanijos ugija|few=Mauritanijos ugijos|many=Mauritanijos ugijos
+currency.MUR	Mauricijaus rupija||Rs|Mauricijaus rupijų|one=Mauricijaus rupija|few=Mauricijaus rupijos|many=Mauricijaus rupijos
+currency.MVR	Maldyvų rufija|||Maldyvų rufijų|one=Maldyvų rufija|few=Maldyvų rufijos|many=Maldyvų rufijos
+currency.MWK	Malavio kvača|||Malavio kvačų|one=Malavio kvača|few=Malavio kvačos|many=Malavio kvačos
+currency.MXN	Meksikos pesas||$|Meksikos pesų|one=Meksikos pesas|few=Meksikos pesai|many=Meksikos peso
+currency.MYR	Malaizijos ringitas||RM|Malaizijos ringitų|one=Malaizijos ringitas|few=Malaizijos ringitai|many=Malaizijos ringito
+currency.MZN	Mozambiko metikalis|||Mozambiko metikalių|one=Mozambiko metikalis|few=Mozambiko metikaliai|many=Mozambiko metikalio
+currency.NAD	Namibijos doleris||$|Namibijos dolerių|one=Namibijos doleris|few=Namibijos doleriai|many=Namibijos dolerio
+currency.NGN	Nigerijos naira||₦|Nigerijos nairų|one=Nigerijos naira|few=Nigerijos nairos|many=Nigerijos nairos
+currency.NIO	Nikaragvos kordoba||C$|Nikaragvos kordobų|one=Nikaragvos kordoba|few=Nikaragvos kordobos|many=Nikaragvos kordobos
+currency.NOK	Norvegijos krona||kr|Norvegijos kronų|one=Norvegijos krona|few=Norvegijos kronos|many=Norvegijos kronos
+currency.NPR	Nepalo rupija||Rs|Nepalo rupijų|one=Nepalo rupija|few=Nepalo rupijos|many=Nepalo rupijos
+currency.NZD	Naujosios Zelandijos doleris||$|Naujosios Zelandijos dolerių|one=Naujosios Zelandijos doleris|few=Naujosios Zelandijos doleriai|many=Naujosios Zelandijos dolerio
+currency.OMR	Omano rialas|||Omano rialų|one=Omano rialas|few=Omano rialai|many=Omano rialo
+currency.PAB	Panamos balboja|||Panamos balbojų|one=Panamos balboja|few=Panamos balbojos|many=Panamos balbojos
+currency.PEN	Peru solis|||Peru solių|one=Peru solis|few=Peru soliai|many=Peru solio
+currency.PGK	Papua Naujosios Gvinėjos kina|||Papua Naujosios Gvinėjos kinų|one=Papua Naujosios Gvinėjos kina|few=Papua Naujosios Gvinėjos kinos|many=Papua Naujosios Gvinėjos kinos
+currency.PHP	Filipinų pesas||₱|Filipinų pesų|one=Filipinų pesas|few=Filipinų pesai|many=Filipinų peso
+currency.PKR	Pakistano rupija||Rs|Pakistano rupijų|one=Pakistano rupija|few=Pakistano rupijos|many=Pakistano rupijos
+currency.PLN	Lenkijos zlotas||zl|Lenkijos zlotų|one=Lenkijos zlotas|few=Lenkijos zlotai|many=Lenkijos zloto
+currency.PYG	Paragvajaus guaranis||Gs|Paragvajaus guaranių|one=Paragvajaus guaranis|few=Paragvajaus guaraniai|many=Paragvajaus guaranio
+currency.QAR	Kataro rialas|||Kataro rialų|one=Kataro rialas|few=Kataro rialai|many=Kataro rialo
+currency.RON	Rumunijos lėja||lei|Rumunijos lėjų|one=Rumunijos lėja|few=Rumunijos lėjos|many=Rumunijos lėjos
+currency.RSD	Serbijos dinaras|||Serbijos dinarų|one=Serbijos dinaras|few=Serbijos dinarai|many=Serbijos dinaro
+currency.RUB	Rusijos rublis||rb|Rusijos rublių|one=Rusijos rublis|few=Rusijos rubliai|many=Rusijos rublio
+currency.RWF	Ruandos frankas||RF|Ruandos frankų|one=Ruandos frankas|few=Ruandos frankai|many=Ruandos franko
+currency.SAR	Saudo Arabijos rijalas|||Saudo Arabijos rijalų|one=Saudo Arabijos rijalas|few=Saudo Arabijos rijalai|many=Saudo Arabijos rijalo
+currency.SBD	Saliamono salų doleris||$|Saliamono salų dolerių|one=Saliamono salų doleris|few=Saliamono salų doleriai|many=Saliamono salų dolerio
+currency.SCR	Seišelių rupija|||Seišelių rupijų|one=Seišelių rupija|few=Seišelių rupijos|many=Seišelių rupijos
+currency.SDG	Sudano svaras|||Sudano svarų|one=Sudano svaras|few=Sudano svarai|many=Sudano svaro
+currency.SEK	Švedijos krona||kr|Švedijos kronų|one=Švedijos krona|few=Švedijos kronos|many=Švedijos kronos
+currency.SGD	Singapūro doleris||$|Singapūro dolerių|one=Singapūro doleris|few=Singapūro doleriai|many=Singapūro dolerio
+currency.SHP	Šv. Elenos salų svaras||£|Šv. Elenos salų svarų|one=Šv. Elenos salų svaras|few=Šv. Elenos salų svarai|many=Šv. Elenos salų svaro
+currency.SLE	Siera Leonės leonė|||Siera Leonės leonių|one=Siera Leonės leonė|few=Siera Leonės leonės|many=Siera Leonės leonės
+currency.SOS	Somalio šilingas|||Somalio šilingų|one=Somalio šilingas|few=Somalio šilingai|many=Somalio šilingo
+currency.SRD	Surimano doleris||$|Surimano dolerių|one=Surimano doleris|few=Surimano doleriai|many=Surimano dolerio
+currency.SSP	Pietų Sudano svaras||£|Pietų Sudano svarų|one=Pietų Sudano svaras|few=Pietų Sudano svarai|many=Pietų Sudano svaro
+currency.STN	San Tomės ir Principės dobra||Db|Sao Tomės ir Principės dobrų|one=San Tomės ir Principės dobra|few=San Tomės ir Principės dobros|many=San Tomės ir Principės dobros
+currency.SYP	Sirijos svaras||£|Sirijos svarų|one=Sirijos svaras|few=Sirijos svarai|many=Sirijos svaro
+currency.SZL	Svazilando lilangenis|||Svazilendo lilangenių|one=Svazilando lilangenis|few=Svazilando lilangeniai|many=Svazilendo lilangenio
+currency.THB	Tailando batas||฿|Tailando batų|one=Tailando batas|few=Tailando batai|many=Tailando bato
+currency.TJS	Tadžikistano somonis|||Tadžikistano somonių|one=Tadžikistano somonis|few=Tadžikistano somoniai|many=Tadžikistano somonio
+currency.TMT	Turkmėnistano manatas|||Turkmėnistano manatų|one=Turkmėnistano manatas|few=Turkmėnistano manatai|many=Turkmėnistano manato
+currency.TND	Tuniso dinaras|||Tuniso dinarų|one=Tuniso dinaras|few=Tuniso dinarai|many=Tuniso dinaro
+currency.TOP	Tongo paanga||T$|Tongo paangų|one=Tongo paanga|few=Tongo paangos|many=Tongo paangos
+currency.TRY	Turkijos lira||₺|Turkijos lirų|one=Turkijos lira|few=Turkijos liros|many=Turkijos liros
+currency.TTD	Trinidado ir Tobago doleris||$|Trinidado ir Tobago dolerių|one=Trinidado ir Tobago doleris|few=Trinidado ir Tobago doleriai|many=Trinidado ir Tobago dolerio
+currency.TWD	Taivano naujasis doleris||$|Taivano naujųjų dolerių|one=Taivano naujasis doleris|few=Taivano naujieji doleriai|many=Taivano naujojo dolerio
+currency.TZS	Tanzanijos šilingas|||Tanzanijos šilingų|one=Tanzanijos šilingas|few=Tanzanijos šilingai|many=Tanzanijos šilingo
+currency.UAH	Ukrainos grivina||₴|Ukrainos grivinų|one=Ukrainos grivina|few=Ukrainos grivinos|many=Ukrainos grivinos
+currency.UGX	Ugandos šilingas|||Ugandos šilingų|one=Ugandos šilingas|few=Ugandos šilingai|many=Ugandos šilingo
+currency.USD	JAV doleris||$|JAV dolerių|one=JAV doleris|few=JAV doleriai|many=JAV dolerio
+currency.UYU	Urugvajaus pesas||$|Urugvajaus pesų|one=Urugvajaus pesas|few=Urugvajaus pesai|many=Urugvajaus peso
+currency.UZS	Uzbekistano sumas|||Uzbekistano sumų|one=Uzbekistano sumas|few=Uzbekistano sumai|many=Uzbekistano sumo
+currency.VES	Venesuelos bolivaras|||Venesuelos bolivarų|one=Venesuelos bolivaras|few=Venesuelos bolivarai|many=Venesuelos bolivaro
+currency.VND	Vietnamo dongas|||Vietnamo dongų|one=Vietnamo dongas|few=Vietnamo dongai|many=Vietnamo dongo
+currency.VUV	Vanuatu vatas|||Vanuatu vatų|one=Vanuatu vatas|few=Vanuatu vatai|many=Vanuatu vato
+currency.WST	Samoa tala|||Samoa talų|one=Samoa tala|few=Samoa talos|many=Samoa talos
+currency.XAF	CFA BEAC frankas|||CFA BEAC frankų|one=CFA BEAC frankas|few=CFA BEAC frankai|many=CFA BEAC franko
+currency.XCD	Rytų Karibų doleris||$|Rytų Karibų dolerių|one=Rytų Karibų doleris|few=Rytų Karibų doleriai|many=Rytų Karibų dolerio
+currency.XCG	Karibų guldenas|Cg.||Karibų guldenų|one=Karibų guldenas|few=Karibų guldenai|many=Karibų guldeno
+currency.XOF	CFA BCEAO frankas|||CFA BCEAO frankų|one=CFA BCEAO frankas|few=CFA BCEAO frankai|many=CFA BCEAO franko
+currency.XPF	CFP frankas|||CFP frankų|one=CFP frankas|few=CFP frankai|many=CFP franko
+currency.YER	Jemeno rialas|||Jemeno rialų|one=Jemeno rialas|few=Jemeno rialai|many=Jemeno rialo
+currency.ZAR	Pietų Afrikos Respublikos randas||R|Pietų Afrikos Respublikos randų|one=Pietų Afrikos Respublikos randas|few=Pietų Afrikos Respublikos randai|many=Pietų Afrikos Respublikos rando
+currency.ZMW	Zambijos kvača||ZK|Zambijos kvačų|one=Zambijos kvača|few=Zambijos kvačos|many=Zambijos kvačos
+currency.ZWG	Zimbabvės auksas||
+grouping	1
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
+symbols.latn	,| |%|+|−|∼|×10^|∞|NaN|:||
+unit.long.acre	akrai||{0} akrų|one={0} akras|few={0} akrai|many={0} akro
+unit.long.bit	bitai||{0} bitų|one={0} bitas|few={0} bitai|many={0} bito
+unit.long.byte	baitai||{0} baitų|one={0} baitas|few={0} baitai|many={0} baito
+unit.long.celsius	Celsijaus laipsniai||{0} Celsijaus laipsnių|one={0} Celsijaus laipsnis|few={0} Celsijaus laipsniai|many={0} Celsijaus laipsnio
+unit.long.centimeter	centimetrai|{0}/cm|{0} centimetrų|one={0} centimetras|few={0} centimetrai|many={0} centimetro
+unit.long.day	dienos|{0} per dieną|{0} dienų|one={0} diena|few={0} dienos|many={0} dienos
+unit.long.degree	laipsniai||{0} laipsnių|one={0} laipsnis|few={0} laipsniai|many={0} laipsnio
+unit.long.fahrenheit	Farenheito laipsniai||{0} Farenheito laipsnių|one={0} Farenheito laipsnis|few={0} Farenheito laipsniai|many={0} Farenheito laipsnio
+unit.long.fluid-ounce	skysčio uncijos||{0} skysčio uncijų|one={0} skysčio uncija|few={0} skysčio uncijos|many={0} skysčio uncijos
+unit.long.foot	pėdos|{0}/ft|{0} pėdų|one={0} pėda|few={0} pėdos|many={0} pėdos
+unit.long.gallon	galonai|{0}/gal|{0} galonų|one={0} galonas|few={0} galonai|many={0} galono
+unit.long.gigabit	gigabitai||{0} gigabitų|one={0} gigabitas|few={0} gigabitai|many={0} gigabito
+unit.long.gigabyte	gigabaitai||{0} gigabaitų|one={0} gigabaitas|few={0} gigabaitai|many={0} gigabaito
+unit.long.gram	gramai|{0}/g|{0} gramų|one={0} gramas|few={0} gramai|many={0} gramo
+unit.long.hectare	hektarai||{0} hektarų|one={0} hektaras|few={0} hektarai|many={0} hektaro
+unit.long.hour	valandos|{0}/h|{0} valandų|one={0} valanda|few={0} valandos|many={0} valandos
+unit.long.inch	coliai|{0}/in|{0} colių|one={0} colis|few={0} coliai|many={0} colio
+unit.long.kilobit	kilobitai||{0} kilobitų|one={0} kilobitas|few={0} kilobitai|many={0} kilobito
+unit.long.kilobyte	kilobaitai||{0} kilobaitų|one={0} kilobaitas|few={0} kilobaitai|many={0} kilobaito
+unit.long.kilogram	kilogramai|{0}/kg|{0} kilogramų|one={0} kilogramas|few={0} kilogramai|many={0} kilogramo
+unit.long.kilometer	kilometrai|{0}/km|{0} kilometrų|one={0} kilometras|few={0} kilometrai|many={0} kilometro
+unit.long.kilometer-per-hour	kilometrai per valandą||{0} kilometrų per valandą|one={0} kilometras per valandą|few={0} kilometrai per valandą|many={0} kilometro per valandą
+unit.long.liter	litrai|{0}/l|{0} litrų|one={0} litras|few={0} litrai|many={0} litro
+unit.long.liter-per-kilometer	litrai kilometrui||{0} litrų kilometrui|one={0} litras kilometrui|few={0} litrai kilometrui|many={0} litro kilometrui
+unit.long.megabit	megabitai||{0} megabitų|one={0} megabitas|few={0} megabitai|many={0} megabito
+unit.long.megabyte	megabaitai||{0} megabaitų|one={0} megabaitas|few={0} megabaitai|many={0} megabaito
+unit.long.meter	metrai|{0}/m|{0} metrų|one={0} metras|few={0} metrai|many={0} metro
+unit.long.meter-per-second	metrai per sekundę||{0} metrų per sekundę|one={0} metras per sekundę|few={0} metrai per sekundę|many={0} metro per sekundę
+unit.long.microsecond	mikrosekundės||{0} mikrosekundžių|one={0} mikrosekundė|few={0} mikrosekundės|many={0} mikrosekundės
+unit.long.mile	mylios||{0} mylių|one={0} mylia|few={0} mylios|many={0} mylios
+unit.long.mile-per-gallon	mylios už galoną||{0} mylių už galoną|one={0} mylia už galoną|few={0} mylios už galoną|many={0} mylios už galoną
+unit.long.mile-per-hour	mylios per valandą||{0} mylių per valandą|one={0} mylia per valandą|few={0} mylios per valandą|many={0} mylios per valandą
+unit.long.mile-scandinavian	ilgoji mylia||{0} ilgųjų mylių|one={0} ilgoji mylia|few={0} ilgosios mylios|many={0} ilgosios mylios
+unit.long.milliliter	mililitrai||{0} mililitrų|one={0} mililitras|few={0} mililitrai|many={0} mililitro
+unit.long.millimeter	milimetrai||{0} milimetrų|one={0} milimetras|few={0} milimetrai|many={0} milimetro
+unit.long.millisecond	milisekundės||{0} milisekundžių|one={0} milisekundė|few={0} milisekundės|many={0} milisekundės
+unit.long.minute	minutės|{0} per minutę|{0} minučių|one={0} minutė|few={0} minutės|many={0} minutės
+unit.long.month	mėnesiai|{0} per mėnesį|{0} mėnesių|one={0} mėnuo|few={0} mėnesiai|many={0} mėnesio
+unit.long.nanosecond	nanosekundės||{0} nanosekundžių|one={0} nanosekundė|few={0} nanosekundės|many={0} nanosekundės
+unit.long.ounce	uncijos|{0}/oz|{0} uncijų|one={0} uncija|few={0} uncijos|many={0} uncijos
+unit.long.per	{0}/{1}
+unit.long.percent	procentas||{0} procentas|few={0} procentai|many={0} procento
+unit.long.petabyte	pentabaitai||{0} pentabaitų|one={0} pentabaitas|few={0} PB|many={0} PB
+unit.long.pound	svarai|{0}/lb|{0} svarų|one={0} svaras|few={0} svarai|many={0} svaro
+unit.long.second	sekundės|{0}/s|{0} sekundžių|one={0} sekundė|few={0} sekundės|many={0} sekundės
+unit.long.stone	stonai||{0} stonų|one={0} stonas|few={0} stonai|many={0} stono
+unit.long.terabit	terabitai||{0} terabitų|one={0} terabitas|few={0} terabitai|many={0} terabito
+unit.long.terabyte	terabaitai||{0} terabaitų|one={0} terabaitas|few={0} terabaitai|many={0} terabaito
+unit.long.week	savaitės|{0} per savaitę|{0} savaičių|one={0} savaitė|few={0} savaitės|many={0} savaitės
+unit.long.yard	jardai||{0} jardų|one={0} jardas|few={0} jardai|many={0} jardo
+unit.long.year	metai|{0} per metus|{0} metų|one={0} metai|few={0} metai
+unit.narrow.acre	akras||{0} ak
+unit.narrow.bit	bitai||{0} b
+unit.narrow.byte	B||{0} B
+unit.narrow.celsius	°C||{0}°
+unit.narrow.centimeter	cm|{0}/cm|{0} cm
+unit.narrow.day	diena|{0}/d.|{0} d.
+unit.narrow.degree	laipsniai||{0}°
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	skysčio oz||{0} fl oz
+unit.narrow.foot	pėda|{0}/ft|{0} ft
+unit.narrow.gallon	gal|{0}/gal|{0} gal
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	g|{0}/g|{0} g
+unit.narrow.hectare	hektarai||{0} ha
+unit.narrow.hour	valanda|{0}/h|{0} h
+unit.narrow.inch	coliai|{0}/in|{0} in
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	kg|{0}/kg|{0} kg
+unit.narrow.kilometer	km|{0}/km|{0} km
+unit.narrow.kilometer-per-hour	km/h||{0} km/h
+unit.narrow.liter	litrai|{0}/l|{0} l
+unit.narrow.liter-per-kilometer	l/km||{0} l/km
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	m|{0}/m|{0} m
+unit.narrow.meter-per-second	m/s||{0} m/s
+unit.narrow.microsecond	μs||{0} μs
+unit.narrow.mile	mi||{0} mi
+unit.narrow.mile-per-gallon	my/gal||{0} mi/gal
+unit.narrow.mile-per-hour	mi/h||{0} mi/h
+unit.narrow.mile-scandinavian	IM||{0} IM
+unit.narrow.milliliter	ml||{0} ml
+unit.narrow.millimeter	mm||{0} mm
+unit.narrow.millisecond	milisek.||{0} ms
+unit.narrow.minute	min.|{0}/min.|{0} min.
+unit.narrow.month	mėnuo|{0}/mėn.|{0} mėn.
+unit.narrow.nanosecond	nanosek.||{0} ns
+unit.narrow.ounce	oz|{0}/oz|{0} oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0} %
+unit.narrow.petabyte	Petabaitas||{0} PB
+unit.narrow.pound	lb|{0}/lb|{0} lb
+unit.narrow.second	sek.|{0}/s|{0} s
+unit.narrow.stone	st||{0} st
+unit.narrow.terabit	Tb||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	sav.|{0}/sav.|{0} sav.
+unit.narrow.yard	yd||{0} yd
+unit.narrow.year	metai|{0}/m.|{0} m.
+unit.short.acre	akrai||{0} akr.
+unit.short.bit	bitai||{0} b
+unit.short.byte	B||{0} B
+unit.short.celsius	°C||{0}°C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	dienos|{0}/d.|{0} d.
+unit.short.degree	laipsniai||{0}°
+unit.short.fahrenheit	°F||{0}°F
+unit.short.fluid-ounce	skysčio oz||{0} skysčio oz
+unit.short.foot	pėda|{0}/ft|{0} ft
+unit.short.gallon	gal|{0}/gal|{0} gal
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	g|{0}/g|{0} g
+unit.short.hectare	hektarai||{0} ha
+unit.short.hour	valandos|{0}/h|{0} val.
+unit.short.inch	coliai|{0}/in|{0} in
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	kg|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/val.||{0} km/val.
+unit.short.liter	litrai|{0}/l|{0} l
+unit.short.liter-per-kilometer	l/km||{0} l/km
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	m|{0}/m|{0} m
+unit.short.meter-per-second	m/sek.||{0} m/sek.
+unit.short.microsecond	μs||{0} μs
+unit.short.mile	mi||{0} mi
+unit.short.mile-per-gallon	my/gal||{0} my/gal
+unit.short.mile-per-hour	mi/h||{0} mi/h
+unit.short.mile-scandinavian	IM||{0} IM
+unit.short.milliliter	ml||{0} ml
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	milisek.||{0} ms
+unit.short.minute	min.|{0}/min.|{0} min.
+unit.short.month	mėnesiai|{0}/mėn.|{0} mėn.
+unit.short.nanosecond	nanosek.||{0} ns
+unit.short.ounce	oz|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	procentas||{0} %
+unit.short.petabyte	Petabaitas||{0} PB
+unit.short.pound	lb|{0}/lb|{0} lb
+unit.short.second	sek.|{0}/s|{0} sek.
+unit.short.stone	st||{0} st
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	savaitės|{0}/sav.|{0} sav.
+unit.short.yard	yd||{0} yd
+unit.short.year	metai|{0}/m.|{0} m.

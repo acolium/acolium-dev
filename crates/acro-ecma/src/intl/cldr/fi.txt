@@ -1,0 +1,348 @@
+=fi
+compact.currency.latn.03	0 t. ¤
+compact.currency.latn.04	00 t. ¤
+compact.currency.latn.05	000 t. ¤
+compact.currency.latn.06	0 milj. ¤
+compact.currency.latn.07	00 milj. ¤
+compact.currency.latn.08	000 milj. ¤
+compact.currency.latn.09	0 mrd. ¤
+compact.currency.latn.10	00 mrd. ¤
+compact.currency.latn.11	000 mrd. ¤
+compact.currency.latn.12	0 bilj. ¤
+compact.currency.latn.13	00 bilj. ¤
+compact.currency.latn.14	000 bilj. ¤
+compact.long.latn.03	0 tuhatta|one=0 tuhat
+compact.long.latn.04	00 tuhatta
+compact.long.latn.05	000 tuhatta
+compact.long.latn.06	0 miljoonaa|one=0 miljoona
+compact.long.latn.07	00 miljoonaa
+compact.long.latn.08	000 miljoonaa
+compact.long.latn.09	0 miljardia|one=0 miljardi
+compact.long.latn.10	00 miljardia
+compact.long.latn.11	000 miljardia
+compact.long.latn.12	0 biljoonaa|one=0 biljoona
+compact.long.latn.13	00 biljoonaa
+compact.long.latn.14	000 biljoonaa
+compact.short.latn.03	0 t.
+compact.short.latn.04	00 t.
+compact.short.latn.05	000 t.
+compact.short.latn.06	0 milj.
+compact.short.latn.07	00 milj.
+compact.short.latn.08	000 milj.
+compact.short.latn.09	0 mrd.
+compact.short.latn.10	00 mrd.
+compact.short.latn.11	000 mrd.
+compact.short.latn.12	0 bilj.
+compact.short.latn.13	00 bilj.
+compact.short.latn.14	000 bilj.
+currency-name.latn	{0} {1}
+currency.AED	Arabiemiirikuntien dirhami|||Arabiemiirikuntien dirhamia|one=Arabiemiirikuntien dirhami
+currency.AFN	Afganistanin afgaani||؋|Afganistanin afgaania|one=Afganistanin afgaani
+currency.ALL	Albanian lek|||Albanian lekiä|one=Albanian lek
+currency.AMD	Armenian dram||֏|Armenian dramia|one=Armenian dram
+currency.AOA	Angolan kwanza|||Angolan kwanzaa|one=Angolan kwanza
+currency.ARS	Argentiinan peso|||Argentiinan pesoa|one=Argentiinan peso
+currency.AUD	Australian dollari|||Australian dollaria|one=Australian dollari
+currency.AWG	Aruban floriini|||Aruban floriinia|one=Aruban floriini
+currency.AZN	Azerbaidžanin manat||₼|Azerbaidžanin manatia|one=Azerbaidžanin manat
+currency.BAM	Bosnia-Hertsegovinan vaihdettava markka|||Bosnia-Hertsegovinan vaihdettavaa markkaa|one=Bosnia-Hertsegovinan vaihdettava markka
+currency.BBD	Barbadosin dollari|||Barbadosin dollaria|one=Barbadosin dollari
+currency.BDT	Bangladeshin taka|||Bangladeshin takaa|one=Bangladeshin taka
+currency.BHD	Bahrainin dinaari|||Bahrainin dinaaria|one=Bahrainin dinaari
+currency.BIF	Burundin frangi|||Burundin frangia|one=Burundin frangi
+currency.BMD	Bermudan dollari|||Bermudan dollaria|one=Bermudan dollari
+currency.BND	Brunein dollari|||Brunein dollaria|one=Brunein dollari
+currency.BOB	Bolivian boliviano|||Bolivian bolivianoa|one=Bolivian boliviano
+currency.BRL	Brasilian real|||Brasilian realia|one=Brasilian real
+currency.BSD	Bahaman dollari|||Bahaman dollaria|one=Bahaman dollari
+currency.BTN	Bhutanin ngultrum|||Bhutanin ngultrumia|one=Bhutanin ngultrum
+currency.BWP	Botswanan pula|||Botswanan pulaa|one=Botswanan pula
+currency.BYN	Valko-Venäjän rupla|||Valko-Venäjän ruplaa|one=Valko-Venäjän rupla
+currency.BZD	Belizen dollari|||Belizen dollaria|one=Belizen dollari
+currency.CAD	Kanadan dollari|||Kanadan dollaria|one=Kanadan dollari
+currency.CDF	Kongon frangi|||Kongon frangia|one=Kongon frangi
+currency.CHF	Sveitsin frangi|||Sveitsin frangia|one=Sveitsin frangi
+currency.CLP	Chilen peso|||Chilen pesoa|one=Chilen peso
+currency.CNY	Kiinan juan|||Kiinan juania|one=Kiinan juan
+currency.COP	Kolumbian peso|||Kolumbian pesoa|one=Kolumbian peso
+currency.CRC	Costa Rican colón|||Costa Rican colónia|one=Costa Rican colón
+currency.CUP	Kuuban peso|||Kuuban pesoa|one=Kuuban peso
+currency.CVE	Kap Verden escudo|||Kap Verden escudoa|one=Kap Verden escudo
+currency.CZK	Tšekin koruna|||Tšekin korunaa|one=Tšekin koruna
+currency.DJF	Djiboutin frangi|||Djiboutin frangia|one=Djiboutin frangi
+currency.DKK	Tanskan kruunu|||Tanskan kruunua|one=Tanskan kruunu
+currency.DOP	Dominikaanisen tasavallan peso|||Dominikaanisen tasavallan pesoa|one=Dominikaanisen tasavallan peso
+currency.DZD	Algerian dinaari|||Algerian dinaaria|one=Algerian dinaari
+currency.EGP	Egyptin punta|||Egyptin puntaa|one=Egyptin punta
+currency.ERN	Eritrean nakfa|||Eritrean nakfaa|one=Eritrean nakfa
+currency.ETB	Etiopian birr|||Etiopian birriä|one=Etiopian birr
+currency.EUR	euro|€||euroa|one=euro
+currency.FJD	Fidžin dollari|||Fidžin dollaria|one=Fidžin dollari
+currency.FKP	Falklandinsaarten punta|||Falklandinsaarten puntaa|one=Falklandinsaarten punta
+currency.GBP	Englannin punta|£||Englannin puntaa|one=Englannin punta
+currency.GEL	Georgian lari|||Georgian laria|one=Georgian lari
+currency.GHS	Ghanan cedi||GH₵|Ghanan cediä|one=Ghanan cedi
+currency.GIP	Gibraltarin punta|||Gibraltarin puntaa|one=Gibraltarin punta
+currency.GMD	Gambian dalasi|||Gambian dalasia|one=Gambian dalasi
+currency.GNF	Guinean frangi|||Guinean frangia|one=Guinean frangi
+currency.GTQ	Guatemalan quetzal|||Guatemalan quetzalia|one=Guatemalan quetzal
+currency.GYD	Guyanan dollari|||Guyanan dollaria|one=Guyanan dollari
+currency.HKD	Hongkongin dollari|||Hongkongin dollaria|one=Hongkongin dollari
+currency.HNL	Hondurasin lempira|||Hondurasin lempiraa|one=Hondurasin lempira
+currency.HTG	Haitin gourde|||Haitin gourdea|one=Haitin gourde
+currency.HUF	Unkarin forintti|||Unkarin forinttia|one=Unkarin forintti
+currency.IDR	Indonesian rupia|||Indonesian rupiaa|one=Indonesian rupia
+currency.ILS	Israelin uusi sekeli|||Israelin uutta sekeliä|one=Israelin uusi sekeli
+currency.INR	Intian rupia|||Intian rupiaa|one=Intian rupia
+currency.IQD	Irakin dinaari|||Irakin dinaaria|one=Irakin dinaari
+currency.IRR	Iranin rial|||Iranin rialia|one=Iranin rial
+currency.ISK	Islannin kruunu|||Islannin kruunua|one=Islannin kruunu
+currency.JMD	Jamaikan dollari|||Jamaikan dollaria|one=Jamaikan dollari
+currency.JOD	Jordanian dinaari|||Jordanian dinaaria|one=Jordanian dinaari
+currency.JPY	Japanin jeni|¥||Japanin jeniä|one=Japanin jeni
+currency.KES	Kenian šillinki|||Kenian šillinkiä|one=Kenian šillinki
+currency.KGS	Kirgisian som||⃀|Kirgisian somia|one=Kirgisian som
+currency.KHR	Kambodžan riel|||Kambodžan rieliä|one=Kambodžan riel
+currency.KMF	Komorien frangi|||Komorien frangia|one=Komorien frangi
+currency.KPW	Pohjois-Korean won|||Pohjois-Korean wonia|one=Pohjois-Korean won
+currency.KRW	Etelä-Korean won|||Etelä-Korean wonia|one=Etelä-Korean won
+currency.KWD	Kuwaitin dinaari|||Kuwaitin dinaaria|one=Kuwaitin dinaari
+currency.KYD	Caymansaarten dollari|||Caymansaarten dollaria|one=Caymansaarten dollari
+currency.KZT	Kazakstanin tenge|||Kazakstanin tengeä|one=Kazakstanin tenge
+currency.LAK	Laosin kip|||Laosin kipiä|one=Laosin kip
+currency.LBP	Libanonin punta|||Libanonin puntaa|one=Libanonin punta
+currency.LKR	Sri Lankan rupia|||Sri Lankan rupiaa|one=Sri Lankan rupia
+currency.LRD	Liberian dollari|||Liberian dollaria|one=Liberian dollari
+currency.LSL	Lesothon loti|||Lesothon lotia|one=Lesothon loti
+currency.LYD	Libyan dinaari|||Libyan dinaaria|one=Libyan dinaari
+currency.MAD	Marokon dirhami|||Marokon dirhamia|one=Marokon dirhami
+currency.MDL	Moldovan leu|||Moldovan leuta|one=Moldovan leu
+currency.MGA	Madagaskarin ariary|||Madagaskarin ariarya|one=Madagaskarin ariary
+currency.MKD	Makedonian denaari|||Makedonian denaaria|one=Makedonian denaari
+currency.MMK	Myanmarin kyat|||Myanmarin kyatia|one=Myanmarin kyat
+currency.MNT	Mongolian tugrik|||Mongolian tugrikia|one=Mongolian tugrik
+currency.MOP	Macaon pataca|||Macaon patacaa|one=Macaon pataca
+currency.MRU	Mauritanian ouguiya|||Mauritanian ouguiyaa|one=Mauritanian ouguiya
+currency.MUR	Mauritiuksen rupia|||Mauritiuksen rupiaa|one=Mauritiuksen rupia
+currency.MVR	Malediivien rufiyaa|||Malediivien rufiyaata|one=Malediivien rufiyaa
+currency.MWK	Malawin kwacha|||Malawin kwachaa|one=Malawin kwacha
+currency.MXN	Meksikon peso|||Meksikon pesoa|one=Meksikon peso
+currency.MYR	Malesian ringgit|||Malesian ringgitiä|one=Malesian ringgit
+currency.MZN	Mosambikin metical|||Mosambikin meticalia|one=Mosambikin metical
+currency.NAD	Namibian dollari|||Namibian dollaria|one=Namibian dollari
+currency.NGN	Nigerian naira|||Nigerian nairaa|one=Nigerian naira
+currency.NIO	Nicaraguan córdoba|||Nicaraguan córdobaa|one=Nicaraguan córdoba
+currency.NOK	Norjan kruunu|||Norjan kruunua|one=Norjan kruunu
+currency.NPR	Nepalin rupia|||Nepalin rupiaa|one=Nepalin rupia
+currency.NZD	Uuden-Seelannin dollari|||Uuden-Seelannin dollaria|one=Uuden-Seelannin dollari
+currency.OMR	Omanin rial|||Omanin rialia|one=Omanin rial
+currency.PAB	Panaman balboa|||Panaman balboaa|one=Panaman balboa
+currency.PEN	Perun sol|||Perun solia|one=Perun sol
+currency.PGK	Papua-Uuden-Guinean kina|||Papua-Uuden-Guinean kinaa|one=Papua-Uuden-Guinean kina
+currency.PHP	Filippiinien peso|||Filippiinien pesoa|one=Filippiinien peso
+currency.PKR	Pakistanin rupia|||Pakistanin rupiaa|one=Pakistanin rupia
+currency.PLN	Puolan złoty|||Puolan złotya|one=Puolan złoty
+currency.PYG	Paraguayn guarani|||Paraguayn guarania|one=Paraguayn guarani
+currency.QAR	Qatarin rial|||Qatarin rialia|one=Qatarin rial
+currency.RON	Romanian leu|||Romanian leuta|one=Romanian leu
+currency.RSD	Serbian dinaari|||Serbian dinaaria|one=Serbian dinaari
+currency.RUB	Venäjän rupla||₽|Venäjän ruplaa|one=Venäjän rupla
+currency.RWF	Ruandan frangi|||Ruandan frangia|one=Ruandan frangi
+currency.SAR	Saudi-Arabian rial|||Saudi-Arabian rialia|one=Saudi-Arabian rial
+currency.SBD	Salomonsaarten dollari|||Salomonsaarten dollaria|one=Salomonsaarten dollari
+currency.SCR	Seychellien rupia|||Seychellien rupiaa|one=Seychellien rupia
+currency.SDG	Sudanin punta|||Sudanin puntaa|one=Sudanin punta
+currency.SEK	Ruotsin kruunu|||Ruotsin kruunua|one=Ruotsin kruunu
+currency.SGD	Singaporen dollari|||Singaporen dollaria|one=Singaporen dollari
+currency.SHP	Saint Helenan punta|||Saint Helenan puntaa|one=Saint Helenan punta
+currency.SLE	Sierra Leonen leone|||Sierra Leonen leonea|one=Sierra Leonen leone
+currency.SOS	Somalian šillinki|||Somalian šillinkiä|one=Somalian šillinki
+currency.SRD	Surinamen dollari|||Surinamen dollaria|one=Surinamen dollari
+currency.SSP	Etelä-Sudanin punta|||Etelä-Sudanin puntaa|one=Etelä-Sudanin punta
+currency.STN	São Tomén ja Príncipen dobra||STD|São Tomén ja Príncipen dobraa|one=São Tomén ja Príncipen dobra
+currency.SYP	Syyrian punta|||Syyrian puntaa|one=Syyrian punta
+currency.SZL	Swazimaan lilangeni|||Swazimaan lilangenia|one=Swazimaan lilangeni
+currency.THB	Thaimaan baht|||Thaimaan bahtia|one=Thaimaan baht
+currency.TJS	Tadžikistanin somoni|||Tadžikistanin somonia|one=Tadžikistanin somoni
+currency.TMT	Turkmenistanin manat|||Turkmenistanin manatia|one=Turkmenistanin manat
+currency.TND	Tunisian dinaari|||Tunisian dinaaria|one=Tunisian dinaari
+currency.TOP	Tongan pa’anga|||Tongan pa’angaa|one=Tongan pa’anga
+currency.TRY	Turkin liira|||Turkin liiraa|one=Turkin liira
+currency.TTD	Trinidadin ja Tobagon dollari|||Trinidadin ja Tobagon dollaria|one=Trinidadin ja Tobagon dollari
+currency.TWD	Taiwanin uusi dollari|||Taiwanin uutta dollaria|one=Taiwanin uusi dollari
+currency.TZS	Tansanian šillinki|||Tansanian šillinkiä|one=Tansanian šillinki
+currency.UAH	Ukrainan hryvnia|||Ukrainan hryvniaa|one=Ukrainan hryvnia
+currency.UGX	Ugandan šillinki|||Ugandan šillinkiä|one=Ugandan šillinki
+currency.USD	Yhdysvaltain dollari|$||Yhdysvaltain dollaria|one=Yhdysvaltain dollari
+currency.UYU	Uruguayn peso|||Uruguayn pesoa|one=Uruguayn peso
+currency.UZS	Uzbekistanin som|||Uzbekistanin somia|one=Uzbekistanin som
+currency.VES	Venezuelan suvereeni bolívar|||Venezuelan suvereenia bolívaria|one=Venezuelan suvereeni bolívar
+currency.VND	Vietnamin dong|||Vietnamin dongia|one=Vietnamin dong
+currency.VUV	Vanuatun vatu|||Vanuatun vatua|one=Vanuatun vatu
+currency.WST	Samoan tala|||Samoan talaa|one=Samoan tala
+currency.XAF	CFA-frangi BEAC|FCFA||CFA-frangia BEAC|one=CFA-frangi BEAC
+currency.XCD	Itä-Karibian dollari|||Itä-Karibian dollaria|one=Itä-Karibian dollari
+currency.XCG	Karibian guldeni|Cg.||Karibian guldenia|one=Karibian guldeni
+currency.XOF	CFA-frangi BCEAO|F CFA||CFA-frangia BCEAO|one=CFA-frangi BCEAO
+currency.XPF	CFP-frangi|||CFP-frangia|one=CFP-frangi
+currency.YER	Jemenin rial|||Jemenin rialia|one=Jemenin rial
+currency.ZAR	Etelä-Afrikan randi|||Etelä-Afrikan randia|one=Etelä-Afrikan randi
+currency.ZMW	Sambian kwacha|||Sambian kwachaa|one=Sambian kwacha
+currency.ZWG	Zimbabwen kulta|||Zimbabwen kultaa|one=Zimbabwen kulta
+grouping	1
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
+symbols.latn	,| |%|+|−|~|E|∞|epäluku|.||
+unit.long.acre	eekkerit||{0} eekkeriä|one={0} eekkeri
+unit.long.bit	bitit||{0} bittiä|one={0} bitti
+unit.long.byte	tavut||{0} tavua|one={0} tavu
+unit.long.celsius	celsiusasteet||{0} celsiusastetta|one={0} celsiusaste
+unit.long.centimeter	senttimetrit|{0} / senttimetri|{0} senttimetriä|one={0} senttimetri
+unit.long.day	päivät|{0} / päivä|{0} päivää|one={0} päivä
+unit.long.degree	asteet||{0} astetta|one={0} aste
+unit.long.fahrenheit	fahrenheitasteet||{0} fahrenheitastetta|one={0} fahrenheitaste
+unit.long.fluid-ounce	nesteunssit||{0} nesteunssia|one={0} nesteunssi
+unit.long.foot	jalat|{0} / jalka|{0} jalkaa|one={0} jalka
+unit.long.gallon	am. gallonat|{0} / am. gallona|{0} am. gallonaa|one={0} am. gallona
+unit.long.gigabit	gigabitit||{0} gigabittiä|one={0} gigabitti
+unit.long.gigabyte	gigatavut||{0} gigatavua|one={0} gigatavu
+unit.long.gram	grammat|{0} / gramma|{0} grammaa|one={0} gramma
+unit.long.hectare	hehtaarit||{0} hehtaaria|one={0} hehtaari
+unit.long.hour	tunnit|{0} / tunti|{0} tuntia|one={0} tunti
+unit.long.inch	tuumat|{0} / tuuma|{0} tuumaa|one={0} tuuma
+unit.long.kilobit	kilobitit||{0} kilobittiä|one={0} kilobitti
+unit.long.kilobyte	kilotavut||{0} kilotavua|one={0} kilotavu
+unit.long.kilogram	kilogrammat|{0} / kilogramma|{0} kilogrammaa|one={0} kilogramma
+unit.long.kilometer	kilometrit|{0} / kilometri|{0} kilometriä|one={0} kilometri
+unit.long.kilometer-per-hour	kilometrit tunnissa||{0} kilometriä tunnissa|one={0} kilometri tunnissa
+unit.long.liter	litrat|{0} / litra|{0} litraa|one={0} litra
+unit.long.liter-per-kilometer	litrat / kilometri||{0} litraa / kilometri|one={0} litra / kilometri
+unit.long.megabit	megabitit||{0} megabittiä|one={0} megabitti
+unit.long.megabyte	megatavut||{0} megatavua|one={0} megatavu
+unit.long.meter	metrit|{0} / metri|{0} metriä|one={0} metri
+unit.long.meter-per-second	metrit sekunnissa||{0} metriä sekunnissa|one={0} metri sekunnissa
+unit.long.microsecond	mikrosekunnit||{0} mikrosekuntia|one={0} mikrosekunti
+unit.long.mile	mailit||{0} mailia|one={0} maili
+unit.long.mile-per-gallon	mailit / am. gallona||{0} mailia / am. gallona|one={0} maili / am. gallona
+unit.long.mile-per-hour	mailit tunnissa||{0} mailia tunnissa|one={0} maili tunnissa
+unit.long.mile-scandinavian	peninkulmat||{0} peninkulmaa|one={0} peninkulma
+unit.long.milliliter	millilitrat||{0} millilitraa|one={0} millilitra
+unit.long.millimeter	millimetrit||{0} millimetriä|one={0} millimetri
+unit.long.millisecond	millisekunnit||{0} millisekuntia|one={0} millisekunti
+unit.long.minute	minuutit|{0} / minuutti|{0} minuuttia|one={0} minuutti
+unit.long.month	kuukaudet|{0} / kuukausi|{0} kuukautta|one={0} kuukausi
+unit.long.nanosecond	nanosekunnit||{0} nanosekuntia|one={0} nanosekunti
+unit.long.ounce	unssit|{0} / unssi|{0} unssia|one={0} unssi
+unit.long.per	{0}/{1}
+unit.long.percent	prosentit||{0} prosenttia|one={0} prosentti
+unit.long.petabyte	petatavut||{0} petatavua|one={0} petatavu
+unit.long.pound	paunat|{0} / pauna|{0} paunaa|one={0} pauna
+unit.long.second	sekunnit|{0} / sekunti|{0} sekuntia|one={0} sekunti
+unit.long.stone	stonet||{0} stonea|one={0} stone
+unit.long.terabit	terabitit||{0} terabittiä|one={0} terabitti
+unit.long.terabyte	teratavut||{0} teratavua|one={0} teratavu
+unit.long.week	viikot|{0} / viikko|{0} viikkoa|one={0} viikko
+unit.long.yard	jaardit||{0} jaardia|one={0} jaardi
+unit.long.year	vuodet|{0} / vuosi|{0} vuotta|one={0} vuosi
+unit.narrow.acre	ac||{0}ac
+unit.narrow.bit	b||{0}b
+unit.narrow.byte	t||{0}t
+unit.narrow.celsius	°C||{0}°
+unit.narrow.centimeter	cm|{0}/cm|{0}cm
+unit.narrow.day	pv|{0}/pv|{0}pv
+unit.narrow.degree	°||{0}°
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	fl oz||{0}fl oz
+unit.narrow.foot	ft|{0}/′|{0}′
+unit.narrow.gallon	am.gal|{0}/am.gal|{0}am.gal
+unit.narrow.gigabit	Gb||{0}Gb
+unit.narrow.gigabyte	Gt||{0}Gt
+unit.narrow.gram	g|{0}/g|{0}g
+unit.narrow.hectare	ha||{0}ha
+unit.narrow.hour	t|{0}/t|{0}t
+unit.narrow.inch	in|{0}/″|{0}″
+unit.narrow.kilobit	kb||{0}kb
+unit.narrow.kilobyte	kt||{0}kt
+unit.narrow.kilogram	kg|{0}/kg|{0}kg
+unit.narrow.kilometer	km|{0}/km|{0}km
+unit.narrow.kilometer-per-hour	km/h||{0}km/h
+unit.narrow.liter	l|{0}/l|{0}l
+unit.narrow.liter-per-kilometer	l/km||{0}l/km
+unit.narrow.megabit	Mb||{0}Mb
+unit.narrow.megabyte	Mt||{0}Mt
+unit.narrow.meter	m|{0}/m|{0}m
+unit.narrow.meter-per-second	m/s||{0}m/s
+unit.narrow.microsecond	μs||{0}μs
+unit.narrow.mile	mi||{0}mi
+unit.narrow.mile-per-gallon	mpg-am||{0}mpg-am
+unit.narrow.mile-per-hour	mi/h||{0}mi/h
+unit.narrow.mile-scandinavian	pnk||{0}pnk
+unit.narrow.milliliter	ml||{0}ml
+unit.narrow.millimeter	mm||{0}mm
+unit.narrow.millisecond	ms||{0}ms
+unit.narrow.minute	min|{0}/min|{0}min
+unit.narrow.month	kk|{0}/kk|{0}kk
+unit.narrow.nanosecond	ns||{0}ns
+unit.narrow.ounce	oz|{0}/oz|{0}oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0} %
+unit.narrow.petabyte	Pt||{0}Pt
+unit.narrow.pound	lb|{0}/lb|{0}lb
+unit.narrow.second	s|{0}/s|{0}s
+unit.narrow.stone	st||{0}st
+unit.narrow.terabit	Tb||{0}Tb
+unit.narrow.terabyte	Tt||{0}Tt
+unit.narrow.week	vk|{0}/vk|{0}vk
+unit.narrow.yard	yd||{0}yd
+unit.narrow.year	v|{0}/v|{0}v
+unit.short.acre	ac||{0} ac
+unit.short.bit	b||{0} b
+unit.short.byte	t||{0} t
+unit.short.celsius	°C||{0} °C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	pv|{0}/pv|{0} pv
+unit.short.degree	°||{0}°
+unit.short.fahrenheit	°F||{0} °F
+unit.short.fluid-ounce	fl oz||{0} fl oz
+unit.short.foot	ft|{0}/ft|{0} ft
+unit.short.gallon	am. gal|{0}/am. gal|{0} am. gal
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	Gt||{0} Gt
+unit.short.gram	g|{0}/g|{0} g
+unit.short.hectare	ha||{0} ha
+unit.short.hour	t|{0}/t|{0} t
+unit.short.inch	in|{0}/in|{0} in
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kt||{0} kt
+unit.short.kilogram	kg|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/h||{0} km/h
+unit.short.liter	l|{0}/l|{0} l
+unit.short.liter-per-kilometer	l/km||{0} l/km
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	Mt||{0} Mt
+unit.short.meter	m|{0}/m|{0} m
+unit.short.meter-per-second	m/s||{0} m/s
+unit.short.microsecond	μs||{0} μs
+unit.short.mile	mi||{0} mi
+unit.short.mile-per-gallon	mpg-am||{0} mpg-am
+unit.short.mile-per-hour	mi/h||{0} mi/h
+unit.short.mile-scandinavian	pnk||{0} pnk
+unit.short.milliliter	ml||{0} ml
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	ms||{0} ms
+unit.short.minute	min|{0}/min|{0} min
+unit.short.month	kk|{0}/kk|{0} kk
+unit.short.nanosecond	ns||{0} ns
+unit.short.ounce	oz|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	%||{0} %
+unit.short.petabyte	Pt||{0} Pt
+unit.short.pound	lb|{0}/lb|{0} lb
+unit.short.second	sek|{0}/s|{0} s
+unit.short.stone	st||{0} st
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	Tt||{0} Tt
+unit.short.week	vk|{0}/vk|{0} vk
+unit.short.yard	yd||{0} yd
+unit.short.year	v|{0}/v|{0} v

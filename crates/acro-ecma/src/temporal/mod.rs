@@ -1022,6 +1022,25 @@ pub(crate) fn rounding_mode_option(
     Ok(index.map_or(fallback, |index| ROUNDING_MODES[index].1))
 }
 
+/// The position of a rounding mode in [`ROUNDING_MODES`].
+pub(crate) fn rounding_mode_index(mode: RoundingMode) -> usize {
+    ROUNDING_MODES
+        .iter()
+        .position(|&(_, known)| known == mode)
+        .unwrap_or_default()
+}
+
+/// The rounding mode at a position that [`rounding_mode_index`] gave.
+pub(crate) fn rounding_mode_at(index: usize) -> RoundingMode {
+    ROUNDING_MODES
+        .get(index)
+        .map_or(RoundingMode::HalfExpand, |entry| entry.1)
+}
+
+pub(crate) fn rounding_mode_name(mode: RoundingMode) -> &'static str {
+    ROUNDING_MODES[rounding_mode_index(mode)].0
+}
+
 /// GetRoundingIncrementOption: an integer from 1 to 10^9.
 pub(crate) fn rounding_increment_option(vm: &mut Vm, options: Value) -> VmResult<u64> {
     let value = get(vm, options, "roundingIncrement")?;

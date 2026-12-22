@@ -30,7 +30,7 @@ fn create(vm: &mut Vm, tag: &LocaleTag) -> VmResult<Value> {
 }
 
 /// GetOption for a string that `is_valid` must accept.
-fn checked_option(
+pub(super) fn checked_option(
     vm: &mut Vm,
     options: Value,
     key: &str,

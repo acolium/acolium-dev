@@ -1,0 +1,387 @@
+=th
+compact.currency.latn.03	¤0K
+compact.currency.latn.04	¤00K
+compact.currency.latn.05	¤000K
+compact.currency.latn.06	¤0M
+compact.currency.latn.07	¤00M
+compact.currency.latn.08	¤000M
+compact.currency.latn.09	¤0B
+compact.currency.latn.10	¤00B
+compact.currency.latn.11	¤000B
+compact.currency.latn.12	¤0T
+compact.currency.latn.13	¤00T
+compact.currency.latn.14	¤000T
+compact.currency.thai.03	¤0K
+compact.currency.thai.04	¤00K
+compact.currency.thai.05	¤000K
+compact.currency.thai.06	¤0M
+compact.currency.thai.07	¤00M
+compact.currency.thai.08	¤000M
+compact.currency.thai.09	¤0B
+compact.currency.thai.10	¤00B
+compact.currency.thai.11	¤000B
+compact.currency.thai.12	¤0T
+compact.currency.thai.13	¤00T
+compact.currency.thai.14	¤000T
+compact.long.latn.03	0 พัน
+compact.long.latn.04	0 หมื่น
+compact.long.latn.05	0 แสน
+compact.long.latn.06	0 ล้าน
+compact.long.latn.07	00 ล้าน
+compact.long.latn.08	000 ล้าน
+compact.long.latn.09	0 พันล้าน
+compact.long.latn.10	0 หมื่นล้าน
+compact.long.latn.11	0 แสนล้าน
+compact.long.latn.12	0 ล้านล้าน
+compact.long.latn.13	00 ล้านล้าน
+compact.long.latn.14	000 ล้านล้าน
+compact.long.thai.03	0 พัน
+compact.long.thai.04	0 หมื่น
+compact.long.thai.05	0 แสน
+compact.long.thai.06	0 ล้าน
+compact.long.thai.07	00 ล้าน
+compact.long.thai.08	000 ล้าน
+compact.long.thai.09	0 พันล้าน
+compact.long.thai.10	0 หมื่นล้าน
+compact.long.thai.11	0 แสนล้าน
+compact.long.thai.12	0 ล้านล้าน
+compact.long.thai.13	00 ล้านล้าน
+compact.long.thai.14	000 ล้านล้าน
+compact.short.latn.03	0K
+compact.short.latn.04	00K
+compact.short.latn.05	000K
+compact.short.latn.06	0M
+compact.short.latn.07	00M
+compact.short.latn.08	000M
+compact.short.latn.09	0B
+compact.short.latn.10	00B
+compact.short.latn.11	000B
+compact.short.latn.12	0T
+compact.short.latn.13	00T
+compact.short.latn.14	000T
+compact.short.thai.03	0K
+compact.short.thai.04	00K
+compact.short.thai.05	000K
+compact.short.thai.06	0M
+compact.short.thai.07	00M
+compact.short.thai.08	000M
+compact.short.thai.09	0B
+compact.short.thai.10	00B
+compact.short.thai.11	000B
+compact.short.thai.12	0T
+compact.short.thai.13	00T
+compact.short.thai.14	000T
+currency-name.latn	{0} {1}
+currency-name.thai	{0} {1}
+currency.AED	เดอร์แฮมสหรัฐอาหรับเอมิเรตส์||
+currency.AFN	อัฟกานิอัฟกานิสถาน||؋
+currency.ALL	เลกแอลเบเนีย||
+currency.AMD	แดรมอาร์เมเนีย||֏
+currency.AOA	กวานซาแองโกลา||Kz
+currency.ARS	เปโซอาร์เจนตินา||$
+currency.AUD	ดอลลาร์ออสเตรเลีย|AU$|$
+currency.AWG	ฟลอรินอารูบา||
+currency.AZN	มานัตอาเซอร์ไบจาน||₼
+currency.BAM	มาร์กบอสเนีย-เฮอร์เซโกวีนา||KM
+currency.BBD	ดอลลาร์บาร์เบโดส||$
+currency.BDT	ตากาบังกลาเทศ||৳
+currency.BHD	ดีนาร์บาห์เรน||
+currency.BIF	ฟรังก์บุรุนดี||
+currency.BMD	ดอลลาร์เบอร์มิวดา||$
+currency.BND	ดอลลาร์บรูไน||$
+currency.BOB	โบลิเวียโนโบลิเวีย||Bs
+currency.BRL	เรียลบราซิล|R$|
+currency.BSD	ดอลลาร์บาฮามาส||$
+currency.BTN	เอ็งกุลตรัมภูฏาน||
+currency.BWP	ปูลาบอตสวานา||P
+currency.BYN	รูเบิลเบลารุส||р.
+currency.BZD	ดอลลาร์เบลีซ||$
+currency.CAD	ดอลลาร์แคนาดา|CA$|$
+currency.CDF	ฟรังก์คองโก||
+currency.CHF	ฟรังก์สวิส||
+currency.CLP	เปโซชิลี||$
+currency.CNY	หยวนจีน|CN¥|¥
+currency.COP	เปโซโคลอมเบีย||$
+currency.CRC	โกลองคอสตาริกา||₡
+currency.CUP	เปโซคิวบา||$
+currency.CVE	เอสคูโดเคปเวิร์ด||
+currency.CZK	โครูนาสาธารณรัฐเช็ก||Kč
+currency.DJF	ฟรังก์จิบูตี||
+currency.DKK	โครนเดนมาร์ก||kr
+currency.DOP	เปโซโดมินิกัน||$
+currency.DZD	ดีนาร์แอลจีเรีย||
+currency.EGP	ปอนด์อียิปต์||E£
+currency.ERN	แนกฟาเอริเทรีย||
+currency.ETB	เบอรร์เอธิโอเปีย||
+currency.EUR	ยูโร|€|
+currency.FJD	ดอลลาร์ฟิจิ||$
+currency.FKP	ปอนด์หมู่เกาะฟอล์กแลนด์||£
+currency.GBP	ปอนด์สเตอร์ลิง (สหราชอาณาจักร)|£|
+currency.GEL	ลารีจอร์เจีย||₾
+currency.GHS	เซดีกานา||GH₵
+currency.GIP	ปอนด์ยิบรอลตาร์||£
+currency.GMD	ดาลาซีแกมเบีย||
+currency.GNF	ฟรังก์กินี||FG
+currency.GTQ	เควตซัลกัวเตมาลา||Q
+currency.GYD	ดอลลาร์กายอานา||$
+currency.HKD	ดอลลาร์ฮ่องกง|HK$|$
+currency.HNL	เลมปิราฮอนดูรัส||L
+currency.HTG	กูร์ดเฮติ||
+currency.HUF	ฟอรินต์ฮังการี||Ft
+currency.IDR	รูเปียห์อินโดนีเซีย||Rp
+currency.ILS	นิวเชเกลอิสราเอล|₪|
+currency.INR	รูปีอินเดีย|₹|
+currency.IQD	ดีนาร์อิรัก||
+currency.IRR	เรียลอิหร่าน||
+currency.ISK	โครนาไอซ์แลนด์||kr
+currency.JMD	ดอลลาร์จาเมกา||$
+currency.JOD	ดีนาร์จอร์แดน||
+currency.JPY	เยนญี่ปุ่น|¥|
+currency.KES	ชิลลิงเคนยา||
+currency.KGS	ซอมคีร์กีซสถาน||⃀
+currency.KHR	เรียลกัมพูชา||៛
+currency.KMF	ฟรังก์คอโมโรส||CF
+currency.KPW	วอนเกาหลีเหนือ||₩
+currency.KRW	วอนเกาหลีใต้|₩|
+currency.KWD	ดีนาร์คูเวต||
+currency.KYD	ดอลลาร์หมู่เกาะเคย์แมน||$
+currency.KZT	เทงเจคาซัคสถาน||₸
+currency.LAK	กีบลาว||₭
+currency.LBP	ปอนด์เลบานอน||L£
+currency.LKR	รูปีศรีลังกา||Rs
+currency.LRD	ดอลลาร์ไลบีเรีย||$
+currency.LSL	โลตีเลโซโท||
+currency.LYD	ดีนาร์ลิเบีย||
+currency.MAD	ดีแรห์มโมร็อกโก||
+currency.MDL	ลิวมอลโดวา||
+currency.MGA	อาเรียรีมาลากาซี||Ar
+currency.MKD	ดีนาร์มาซิโดเนีย||
+currency.MMK	จ๊าตพม่า||K
+currency.MNT	ทูกริกมองโกเลีย||₮
+currency.MOP	ปาตากามาเก๊า||
+currency.MRU	อูกียามอริเตเนีย||
+currency.MUR	รูปีมอริเชียส||Rs
+currency.MVR	รูฟิยามัลดีฟส์||
+currency.MWK	ควาชามาลาวี||
+currency.MXN	เปโซเม็กซิโก|MX$|$
+currency.MYR	ริงกิตมาเลเซีย||RM
+currency.MZN	เมติคัลโมซัมบิก||
+currency.NAD	ดอลลาร์นามิเบีย||$
+currency.NGN	ไนราไนจีเรีย||₦
+currency.NIO	กอร์โดบานิการากัว||C$
+currency.NOK	โครนนอร์เวย์||kr
+currency.NPR	รูปีเนปาล||Rs
+currency.NZD	ดอลลาร์นิวซีแลนด์|NZ$|$
+currency.OMR	เรียลโอมาน||
+currency.PAB	บัลบัวปานามา||
+currency.PEN	ซอลเปรู||
+currency.PGK	กีนาปาปัวนิวกินี||
+currency.PHP	เปโซฟิลิปปินส์||₱
+currency.PKR	รูปีปากีสถาน||Rs
+currency.PLN	ซลอตีโปแลนด์||zł
+currency.PYG	กวารานีปารากวัย||₲
+currency.QAR	เรียลกาตาร์||
+currency.RON	ลิวโรมาเนีย||lei
+currency.RSD	ดีนาร์เซอร์เบีย||
+currency.RUB	รูเบิลรัสเซีย||₽
+currency.RWF	ฟรังก์รวันดา||RF
+currency.SAR	ริยัลซาอุดีอาระเบีย||
+currency.SBD	ดอลลาร์หมู่เกาะโซโลมอน||$
+currency.SCR	รูปีเซเชลส์||
+currency.SDG	ปอนด์ซูดาน||
+currency.SEK	โครนาสวีเดน||kr
+currency.SGD	ดอลลาร์สิงคโปร์||$
+currency.SHP	ปอนด์เซนต์เฮเลนา||£
+currency.SLE	ลีโอนเซียร์ราลีโอน||
+currency.SOS	ชิลลิงโซมาเลีย||
+currency.SRD	ดอลลาร์ซูรินาเม||$
+currency.SSP	ปอนด์ซูดานใต้||£
+currency.STN	ดอบราเซาตูเมและปรินซิปี||Db
+currency.SYP	ปอนด์ซีเรีย||£
+currency.SZL	ลิลันเจนีสวาซิ||
+currency.THB	บาท|฿||บาทไทย
+currency.TJS	โซโมนิทาจิกิสถาน||
+currency.TMT	มานัตเติร์กเมนิสถาน||
+currency.TND	ดีนาร์ตูนิเซีย||
+currency.TOP	พาแองกาตองกา||T$
+currency.TRY	ลีราตุรกี||₺
+currency.TTD	ดอลลาร์ตรินิแดดและโตเบโก||$
+currency.TWD	ดอลลาร์ไต้หวันใหม่|NT$|
+currency.TZS	ชิลลิงแทนซาเนีย||
+currency.UAH	ฮรีฟเนียยูเครน||₴
+currency.UGX	ชิลลิงยูกันดา||
+currency.USD	ดอลลาร์สหรัฐ|US$|$
+currency.UYU	เปโซอุรุกวัย||$
+currency.UZS	ซอมอุซเบกิสถาน||
+currency.VES	โบลีวาร์เวเนซุเอลา|||โบลีวาร์แห่งเวเนซุเอลา
+currency.VND	ดองเวียดนาม|₫|
+currency.VUV	วาตูวานูอาตู||
+currency.WST	ทาลาซามัว||
+currency.XAF	ฟรังก์เซฟาธนาคารรัฐแอฟริกากลาง|FCFA|
+currency.XCD	ดอลลาร์แคริบเบียนตะวันออก|EC$|$
+currency.XCG	กิลเดอร์แคริบเบียน|Cg.|
+currency.XOF	ฟรังก์เซฟาธนาคารกลางรัฐแอฟริกาตะวันตก|F CFA|
+currency.XPF	ฟรังก์ซีเอฟพี|CFPF|
+currency.YER	เรียลเยเมน||
+currency.ZAR	แรนด์แอฟริกาใต้||R
+currency.ZMW	ควาชาแซมเบีย||ZK
+currency.ZWG	ทองซิมบับเว||
+grouping	1
+nu	latn|thai
+patterns.latn	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}-{1}
+patterns.thai	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}-{1}
+symbols.latn	.|,|%|+|-|~|E|∞|NaN|:||
+symbols.thai	.|,|%|+|-|~|E|∞|NaN|:||
+unit.long.acre	เอเคอร์||{0} เอเคอร์
+unit.long.bit	บิต||{0} บิต
+unit.long.byte	ไบต์||{0} ไบต์
+unit.long.celsius	องศาเซลเซียส||{0} องศาเซลเซียส
+unit.long.centimeter	เซนติเมตร|{0} ต่อเซนติเมตร|{0} เซนติเมตร
+unit.long.day	วัน|{0} ต่อวัน|{0} วัน
+unit.long.degree	องศา||{0} องศา
+unit.long.fahrenheit	องศาฟาเรนไฮต์||{0} องศาฟาเรนไฮต์
+unit.long.fluid-ounce	ฟลูอิดออนซ์||{0} ฟลูอิดออนซ์
+unit.long.foot	ฟุต|{0} ต่อฟุต|{0} ฟุต
+unit.long.gallon	แกลลอน|{0} ต่อแกลลอน|{0} แกลลอน
+unit.long.gigabit	กิกะบิต||{0} กิกะบิต
+unit.long.gigabyte	กิกะไบต์||{0} กิกะไบต์
+unit.long.gram	กรัม|{0} ต่อกรัม|{0} กรัม
+unit.long.hectare	เฮกตาร์||{0} เฮกตาร์
+unit.long.hour	ชั่วโมง|{0} ต่อชั่วโมง|{0} ชั่วโมง
+unit.long.inch	นิ้ว|{0} ต่อนิ้ว|{0} นิ้ว
+unit.long.kilobit	กิโลบิต||{0} กิโลบิต
+unit.long.kilobyte	กิโลไบต์||{0} กิโลไบต์
+unit.long.kilogram	กิโลกรัม|{0} ต่อกิโลกรัม|{0} กิโลกรัม
+unit.long.kilometer	กิโลเมตร|{0} ต่อกิโลเมตร|{0} กิโลเมตร
+unit.long.kilometer-per-hour	กิโลเมตรต่อชั่วโมง||{0} กิโลเมตรต่อชั่วโมง
+unit.long.liter	ลิตร|{0} ต่อลิตร|{0} ลิตร
+unit.long.liter-per-kilometer	ลิตรต่อกิโลเมตร||{0} ลิตรต่อกิโลเมตร
+unit.long.megabit	เมกะบิต||{0} เมกะบิต
+unit.long.megabyte	เมกะไบต์||{0} เมกะไบต์
+unit.long.meter	เมตร|{0} ต่อเมตร|{0} เมตร
+unit.long.meter-per-second	เมตรต่อวินาที||{0} เมตรต่อวินาที
+unit.long.microsecond	ไมโครวินาที||{0} ไมโครวินาที
+unit.long.mile	ไมล์||{0} ไมล์
+unit.long.mile-per-gallon	ไมล์ต่อแกลลอน||{0} ไมล์ต่อแกลลอน
+unit.long.mile-per-hour	ไมล์ต่อชั่วโมง||{0} ไมล์ต่อชั่วโมง
+unit.long.mile-scandinavian	ไมล์สแกนดิเนเวีย||{0} ไมล์สแกนดิเนเวีย
+unit.long.milliliter	มิลลิลิตร||{0} มิลลิลิตร
+unit.long.millimeter	มิลลิเมตร||{0} มิลลิเมตร
+unit.long.millisecond	มิลลิวินาที||{0} มิลลิวินาที
+unit.long.minute	นาที|{0} ต่อนาที|{0} นาที
+unit.long.month	เดือน|{0} ต่อเดือน|{0} เดือน
+unit.long.nanosecond	นาโนวินาที||{0} นาโนวินาที
+unit.long.ounce	ออนซ์|{0} ต่อออนซ์|{0} ออนซ์
+unit.long.per	{0}ต่อ{1}
+unit.long.percent	เปอร์เซ็นต์||{0} เปอร์เซ็นต์
+unit.long.petabyte	เพตะไบต์||{0} เพตะไบต์
+unit.long.pound	ปอนด์|{0} ต่อปอนด์|{0} ปอนด์
+unit.long.second	วินาที|{0} ต่อวินาที|{0} วินาที
+unit.long.stone	สโตน||{0} สโตน
+unit.long.terabit	เทราบิต||{0} เทราบิต
+unit.long.terabyte	เทราไบต์||{0} เทราไบต์
+unit.long.week	สัปดาห์|{0} ต่อสัปดาห์|{0} สัปดาห์
+unit.long.yard	หลา||{0} หลา
+unit.long.year	ปี|{0} ต่อปี|{0} ปี
+unit.narrow.acre	เอเคอร์||{0}เอเคอร์
+unit.narrow.bit	บิต||{0}บิต
+unit.narrow.byte	ไบต์||{0}ไบต์
+unit.narrow.celsius	°C||{0}°C
+unit.narrow.centimeter	ซม.|{0}/ซม.|{0}ซม.
+unit.narrow.day	วัน|{0}/วัน|{0}วัน
+unit.narrow.degree	องศา||{0}°
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	fl oz||{0}fl oz
+unit.narrow.foot	ฟุต|{0}/ฟุต|{0}′
+unit.narrow.gallon	แกลลอน|{0}/แกลลอน|{0}แกลลอน
+unit.narrow.gigabit	Gb||{0}Gb
+unit.narrow.gigabyte	GB||{0}GB
+unit.narrow.gram	กรัม|{0}/ก.|{0}ก.
+unit.narrow.hectare	เฮกตาร์||{0}เฮกตาร์
+unit.narrow.hour	ชั่วโมง|{0}/ชม.|{0}ชม.
+unit.narrow.inch	นิ้ว|{0}/นิ้ว|{0}″
+unit.narrow.kilobit	kb||{0}kb
+unit.narrow.kilobyte	kB||{0}kB
+unit.narrow.kilogram	กก.|{0}/กก.|{0}กก.
+unit.narrow.kilometer	กม.|{0}/กม.|{0}กม.
+unit.narrow.kilometer-per-hour	กม./ชม.||{0}กม./ชม.
+unit.narrow.liter	ลิตร|{0}/ล.|{0}ล.
+unit.narrow.liter-per-kilometer	ล./กม.||{0}ล./กม.
+unit.narrow.megabit	Mb||{0}Mb
+unit.narrow.megabyte	MB||{0}MB
+unit.narrow.meter	เมตร|{0}/ม.|{0}ม.
+unit.narrow.meter-per-second	ม./วิ||{0}ม./วิ
+unit.narrow.microsecond	ไมโครวินาที||{0}ไมโครวิ
+unit.narrow.mile	ไมล์||{0}ไมล์
+unit.narrow.mile-per-gallon	mpg||{0}mpg
+unit.narrow.mile-per-hour	ไมล์/ชม.||{0}ไมล์/ชม.
+unit.narrow.mile-scandinavian	smi||{0}smi
+unit.narrow.milliliter	มล.||{0}มล.
+unit.narrow.millimeter	มม.||{0}มม.
+unit.narrow.millisecond	มิลลิวินาที||{0} มิลลิวิ
+unit.narrow.minute	นาที|{0}/นาที|{0}นาที
+unit.narrow.month	เดือน|{0}/เดือน|{0}เดือน
+unit.narrow.nanosecond	นาโนวิ||{0}นาโนวิ
+unit.narrow.ounce	ออนซ์|{0}/ออนซ์|{0}ออนซ์
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	เปอร์เซ็นต์||{0}%
+unit.narrow.petabyte	PB||{0}PB
+unit.narrow.pound	ปอนด์|{0}/ปอนด์|{0}#
+unit.narrow.second	วิ|{0}/วิ|{0}วิ
+unit.narrow.stone	สโตน||{0}st
+unit.narrow.terabit	Tb||{0}Tb
+unit.narrow.terabyte	TB||{0}TB
+unit.narrow.week	สัปดาห์|{0}/สัปดาห์|{0}สัปดาห์
+unit.narrow.yard	หลา||{0}หลา
+unit.narrow.year	ปี|{0}/ปี|{0}ปี
+unit.short.acre	เอเคอร์||{0} เอเคอร์
+unit.short.bit	บิต||{0} บิต
+unit.short.byte	ไบต์||{0} ไบต์
+unit.short.celsius	องศาเซลเซียส||{0}°C
+unit.short.centimeter	ซม.|{0}/ซม.|{0} ซม.
+unit.short.day	วัน|{0}/วัน|{0} วัน
+unit.short.degree	องศา||{0}°
+unit.short.fahrenheit	องศาฟาเรนไฮต์||{0}°F
+unit.short.fluid-ounce	ฟลูอิดออนซ์||{0} ฟลูอิดออนซ์
+unit.short.foot	ฟุต|{0}/ฟุต|{0} ฟุต
+unit.short.gallon	แกลลอน|{0}/แกลลอน|{0} แกลลอน
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	กรัม|{0}/ก.|{0} ก.
+unit.short.hectare	เฮกตาร์||{0} เฮกตาร์
+unit.short.hour	ชั่วโมง|{0}/ชม.|{0} ชม.
+unit.short.inch	นิ้ว|{0}/นิ้ว|{0} นิ้ว
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	กก.|{0}/กก.|{0} กก.
+unit.short.kilometer	กม.|{0}/กม.|{0} กม.
+unit.short.kilometer-per-hour	กม./ชั่วโมง||{0} กม./ชม.
+unit.short.liter	ลิตร|{0}/ล.|{0} ล.
+unit.short.liter-per-kilometer	ลิตร/กม.||{0} ล./กม.
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	เมตร|{0}/ม.|{0} ม.
+unit.short.meter-per-second	เมตรต่อวินาที||{0} ม./วิ
+unit.short.microsecond	ไมโครวินาที||{0} ไมโครวิ
+unit.short.mile	ไมล์||{0} ไมล์
+unit.short.mile-per-gallon	ไมล์/แกลลอน||{0} ไมล์/แกลลอน
+unit.short.mile-per-hour	ไมล์/ชั่วโมง||{0} ไมล์/ชม.
+unit.short.mile-scandinavian	ไมล์สแกนดิเนเวีย||{0} smi
+unit.short.milliliter	มล.||{0} มล.
+unit.short.millimeter	มม.||{0} มม.
+unit.short.millisecond	มิลลิวินาที||{0} มิลลิวินาที
+unit.short.minute	นาที|{0}/นาที|{0} นาที
+unit.short.month	เดือน|{0}/เดือน|{0} เดือน
+unit.short.nanosecond	นาโนวินาที||{0} นาโนวิ
+unit.short.ounce	ออนซ์|{0}/ออนซ์|{0} ออนซ์
+unit.short.per	{0}/{1}
+unit.short.percent	เปอร์เซ็นต์||{0}%
+unit.short.petabyte	PB||{0} PB
+unit.short.pound	ปอนด์|{0}/ปอนด์|{0} ปอนด์
+unit.short.second	วินาที|{0}/วิ|{0} วิ
+unit.short.stone	สโตน||{0} st
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	สัปดาห์|{0}/สัปดาห์|{0} สัปดาห์
+unit.short.yard	หลา||{0} หลา
+unit.short.year	ปี|{0}/ปี|{0} ปี

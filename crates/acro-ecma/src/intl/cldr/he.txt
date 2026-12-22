@@ -1,0 +1,348 @@
+=he
+compact.currency.latn.03	‏0K‏ ‏¤
+compact.currency.latn.04	‏00K‏ ‏¤
+compact.currency.latn.05	‏000K‏ ‏¤
+compact.currency.latn.06	‏0M‏ ‏¤
+compact.currency.latn.07	‏00M‏ ‏¤
+compact.currency.latn.08	‏000M‏ ‏¤
+compact.currency.latn.09	‏0B‏ ‏¤
+compact.currency.latn.10	‏00B‏ ‏¤
+compact.currency.latn.11	‏000B‏ ‏¤
+compact.currency.latn.12	‏0T‏ ‏¤
+compact.currency.latn.13	‏00T‏ ‏¤
+compact.currency.latn.14	‏000T‏ ‏¤
+compact.long.latn.03	‏0 אלף
+compact.long.latn.04	‏00 אלף
+compact.long.latn.05	‏000 אלף
+compact.long.latn.06	‏0 מיליון
+compact.long.latn.07	‏00 מיליון
+compact.long.latn.08	‏000 מיליון
+compact.long.latn.09	‏0 מיליארד
+compact.long.latn.10	‏00 מיליארד
+compact.long.latn.11	‏000 מיליארד
+compact.long.latn.12	‏0 טריליון
+compact.long.latn.13	‏00 טריליון
+compact.long.latn.14	‏000 טריליון
+compact.short.latn.03	0K‏
+compact.short.latn.04	00K‏
+compact.short.latn.05	000K‏
+compact.short.latn.06	0M‏
+compact.short.latn.07	00M‏
+compact.short.latn.08	000M‏
+compact.short.latn.09	0B‏
+compact.short.latn.10	00B‏
+compact.short.latn.11	000B‏
+compact.short.latn.12	0T‏
+compact.short.latn.13	00T‏
+compact.short.latn.14	000T‏
+currency-name.latn	{0} {1}
+currency.AED	דירהם של איחוד הנסיכויות הערביות||
+currency.AFN	אפגני אפגני||؋
+currency.ALL	לק אלבני||
+currency.AMD	דראם ארמני||֏
+currency.AOA	קואנזה אנגולי||Kz
+currency.ARS	פסו ארגנטינאי||$
+currency.AUD	דולר אוסטרלי|A$|$
+currency.AWG	פלורין של ארובה||
+currency.AZN	מאנאט אזרבייג׳ני||₼
+currency.BAM	מארק סחיר של בוסניה והרצגובינה||KM
+currency.BBD	דולר ברבדיאני||$
+currency.BDT	טאקה בנגלדשי||৳
+currency.BHD	דינר בחרייני||
+currency.BIF	פרנק בורונדי||
+currency.BMD	דולר ברמודה||$
+currency.BND	דולר ברוניי||$
+currency.BOB	בוליביאנו||Bs
+currency.BRL	ריאל ברזילאי|R$|
+currency.BSD	דולר בהאמי||$
+currency.BTN	נגולטרום בהוטני||
+currency.BWP	פולה בוטסואני||P
+currency.BYN	רובל בלרוסי||р
+currency.BZD	דולר בליזי||$
+currency.CAD	דולר קנדי|CA$|$
+currency.CDF	פרנק קונגולזי||
+currency.CHF	פרנק שוויצרי||
+currency.CLP	פסו צ׳ילאני||$
+currency.CNY	יואן סיני|‎CN¥‎|¥
+currency.COP	פסו קולומביאני||$
+currency.CRC	קולון קוסטה־ריקני||₡
+currency.CUP	פסו קובני||$
+currency.CVE	אסקודו כף ורדה||
+currency.CZK	קורונה צ׳כית||Kč
+currency.DJF	פרנק ג׳יבוטי||
+currency.DKK	כתר דני||kr
+currency.DOP	פסו דומיניקני||$
+currency.DZD	דינר אלג׳ירי||
+currency.EGP	לירה מצרית||E£
+currency.ERN	נאקפה אריתראי||
+currency.ETB	ביר אתיופי||
+currency.EUR	אירו|€|
+currency.FJD	דולר פיג׳י||$
+currency.FKP	לירה של איי פוקלנד||£
+currency.GBP	לירה שטרלינג|£|
+currency.GEL	לארי גאורגי||₾
+currency.GHS	סדי גאני||GH₵
+currency.GIP	פאונד גיברלטר||£
+currency.GMD	דלסי גמבי||
+currency.GNF	פרנק גינאי||FG
+currency.GTQ	קצאל גואטמלי||Q
+currency.GYD	דולר גיאני||$
+currency.HKD	דולר הונג קונגי|HK$|$
+currency.HNL	למפירה הונדורי||L
+currency.HTG	גורד האיטי||
+currency.HUF	פורינט הונגרי||Ft
+currency.IDR	רופיה אינדונזית||Rp|רופיות אינדונזיות|one=רופיה אינדונזית
+currency.ILS	שקל חדש|₪||שקלים חדשים|one=שקל חדש
+currency.INR	רופי הודי|₹|
+currency.IQD	דינר עיראקי||
+currency.IRR	ריאל איראני||
+currency.ISK	כתר איסלנדי||kr
+currency.JMD	דולר ג׳מייקני||$
+currency.JOD	דינר ירדני||
+currency.JPY	ין יפני|¥|
+currency.KES	שילינג קנייתי||
+currency.KGS	סום קירגיזי||⃀
+currency.KHR	ריל קמבודי||៛
+currency.KMF	פרנק קומורואי||CF
+currency.KPW	וון צפון קוריאני||₩
+currency.KRW	וון דרום קוריאני|₩|
+currency.KWD	דינר כוויתי||
+currency.KYD	דולר קיימני||$
+currency.KZT	טנגה קזחסטני||₸
+currency.LAK	קיפ לאי||₭
+currency.LBP	לירה לבנונית||L£|לירות לבנוניות|one=לירה לבנונית
+currency.LKR	רופי סרי לנקי||Rs
+currency.LRD	דולר ליברי||$
+currency.LSL	לוטי לסותי||
+currency.LYD	דינר לובי||
+currency.MAD	דירהם מרוקאי||
+currency.MDL	לאו מולדובני||
+currency.MGA	אריארי מלגשי||Ar
+currency.MKD	דינר מקדוני||
+currency.MMK	קיאט מיאנמרי||K
+currency.MNT	טוגרוג מונגולי||₮
+currency.MOP	פטקה של מקאו||
+currency.MRU	אואוגויה מאוריטני||
+currency.MUR	רופי מאוריציני||Rs
+currency.MVR	רופיה מלדיבית|||רופיות מלדיביות|one=רופיה מלדיבית
+currency.MWK	קואצ׳ה מלאווי||
+currency.MXN	פסו מקסיקני|MX$|$
+currency.MYR	רינגיט מלזי||RM
+currency.MZN	מטיקל מוזמביני||
+currency.NAD	דולר נמיבי||$
+currency.NGN	נאירה ניגרי||₦
+currency.NIO	קורדובה ניקרגואה||C$
+currency.NOK	כתר נורווגי||kr
+currency.NPR	רופי נפאלי||Rs
+currency.NZD	דולר ניו זילנדי|NZ$|$
+currency.OMR	ריאל עומאני||
+currency.PAB	בלבואה פנמי||
+currency.PEN	סול פרואני||
+currency.PGK	קינה של פפואה גינאה החדשה||
+currency.PHP	פסו פיליפיני||₱
+currency.PKR	רופי פקיסטני||Rs
+currency.PLN	זלוטי פולני||zł
+currency.PYG	גוארני פרגוואי||₲
+currency.QAR	ריאל קטארי||
+currency.RON	לאו רומני||lei
+currency.RSD	דינר סרבי||
+currency.RUB	רובל רוסי||₽
+currency.RWF	פרנק רואנדי||RF
+currency.SAR	ריאל סעודי||
+currency.SBD	דולר איי שלמה||$
+currency.SCR	רופי סיישלי||
+currency.SDG	לירה סודנית||
+currency.SEK	כתר שוודי||kr
+currency.SGD	דולר סינגפורי||$
+currency.SHP	פאונד סנט הלני||£
+currency.SLE	ליאון סיירה לאוני||
+currency.SOS	שילינג סומלי||
+currency.SRD	דולר סורינאמי||$
+currency.SSP	לירה דרום-סודנית||£
+currency.STN	דוברה של סאו טומה ופרינסיפה||Db
+currency.SYP	לירה סורית||£|לירות סוריות|one=לירה סורית
+currency.SZL	לילנגני סווזילנדי||
+currency.THB	בהט תאילנדי|฿|
+currency.TJS	סומוני טג׳קיסטני||
+currency.TMT	מאנאט טורקמני||
+currency.TND	דינר טוניסאי||
+currency.TOP	פאנגה טונגי||T$
+currency.TRY	לירה טורקית חדשה||₺|לירות טורקיות|one=לירה טורקית חדשה
+currency.TTD	דולר טרינידדי||$
+currency.TWD	דולר טייוואני חדש|NT$|
+currency.TZS	שילינג טנזני||
+currency.UAH	הריבנה אוקראיני||₴
+currency.UGX	שילינג אוגנדי||
+currency.USD	דולר אמריקאי|$|
+currency.UYU	פסו אורוגוואי||$
+currency.UZS	סום אוזבקי||
+currency.VES	בוליבר ונצואלי||
+currency.VND	דונג וייטנאמי|₫|
+currency.VUV	ואטו של ונואטו||
+currency.WST	טאלה סמואי||
+currency.XAF	פרנק CFA מרכז אפריקני|FCFA|
+currency.XCD	דולר מזרח קריבי|EC$|$
+currency.XCG	גילדר של הקריביים|Cg.|
+currency.XOF	פרנק CFA מערב אפריקני|F CFA|
+currency.XPF	פרנק פולינזיה הצרפתית|CFPF|
+currency.YER	ריאל תימני||
+currency.ZAR	ראנד דרום אפריקאי||R
+currency.ZMW	קוואצ׳ה זמבי||ZK
+currency.ZWG	זהב של זימבבואה||
+grouping	1
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0%|‏#,##0.00 ‏¤;‏-#,##0.00 ‏¤|‏#,##0.00 ‏¤;‏-#,##0.00 ‏¤|‏#,##0.00 ‏¤;‏-#,##0.00 ‏¤|‏#,##0.00 ‏¤;‏-#,##0.00 ‏¤|{0}–{1}
+symbols.latn	.|,|%|‎+|‎-|~|E|∞|NaN|:||
+unit.long.acre	אקר||{0} אקר
+unit.long.bit	ביט||{0} ביט
+unit.long.byte	בייט||{0} בייט
+unit.long.celsius	מעלות צלזיוס||{0} מעלות צלזיוס|one={0} מעלת צלזיוס
+unit.long.centimeter	סנטימטרים|{0} לסנטימטר|{0} סנטימטרים|one={0} סנטימטר
+unit.long.day	ימים|{0}/יום|{0} ימים|one={0} יום|two=יומיים|many={0} יום
+unit.long.degree	מעלות||{0} מעלות|one=מעלה אחת|two=שתי מעלות
+unit.long.fahrenheit	מעלות פרנהייט||{0} מעלות פרנהייט|one={0} מעלת פרנהייט
+unit.long.fluid-ounce	אונקיות נוזלים||{0} אונקיות נוזלים|one={0} אונקיית נוזלים
+unit.long.foot	רגל|{0} לרגל|{0} רגל
+unit.long.gallon	גלון|{0}/גלון|{0} גלונים|one={0} גלון
+unit.long.gigabit	ג׳יגה-ביט||{0} ג׳יגה-ביט
+unit.long.gigabyte	ג׳יגה-בייט||{0} ג׳יגה-בייט
+unit.long.gram	גרם|{0}/גרם|{0} גרם
+unit.long.hectare	הקטאר||{0} הקטאר
+unit.long.hour	שעות|{0} לשעה|{0} שעות|one={0} שעה|two=שעתיים
+unit.long.inch	אינץ׳|{0} לאינץ׳|{0} אינץ׳
+unit.long.kilobit	קילוביט||{0} קילוביט
+unit.long.kilobyte	קילו-בייט||{0} קילו-בייט
+unit.long.kilogram	קילוגרם|{0}/קילוגרם|{0} קילוגרם
+unit.long.kilometer	קילומטרים|{0} לקילומטר|{0} קילומטרים|one={0} קילומטר
+unit.long.kilometer-per-hour	קילומטר לשעה||{0} קילומטר לשעה
+unit.long.liter	ליטר|{0}/ליטר|{0} ליטר
+unit.long.liter-per-kilometer	ליטרים/קילומטר||{0} ליטרים/קילומטר|one={0} ליטר/קילומטר
+unit.long.megabit	מגה-ביט||{0} מגה-ביט
+unit.long.megabyte	מגה-בייט||{0} מגה-בייט
+unit.long.meter	מטרים|{0} למטר|{0} מטרים|one={0} מטר
+unit.long.meter-per-second	מטר לשנייה||{0} מטר לשנייה
+unit.long.microsecond	מיליוניות שנייה||{0} מיליוניות שנייה|one={0} מיליונית שנייה
+unit.long.mile	מייל||{0} מייל
+unit.long.mile-per-gallon	מייל/גלון||{0} מייל/גלון
+unit.long.mile-per-hour	מייל לשעה||{0} מייל לשעה
+unit.long.mile-scandinavian	מייל-סקנדינביה||{0} מייל-סקנדינביה
+unit.long.milliliter	מיליליטר||{0} מיליליטר
+unit.long.millimeter	מילימטרים||{0} מילימטרים|one={0} מילימטר
+unit.long.millisecond	אלפיות השניה||{0} אלפיות שנייה|one={0} אלפית שנייה
+unit.long.minute	דקות|{0}/דקה|{0} דקות|one={0} דקה|two=שתי דקות
+unit.long.month	חודשים|{0} לחודש|{0} חודשים|one={0} חודש|two=חודשיים
+unit.long.nanosecond	ננו שניות||{0} ננו שניות|one={0} ננו שנייה
+unit.long.ounce	אונקיות|{0}/אונקיה|{0} אונקיות|one={0} אונקיה
+unit.long.per	{0} ל{1}
+unit.long.percent	אחוז||{0} אחוז
+unit.long.petabyte	פטה-בייט||{0} פטה-בייט
+unit.long.pound	פאונד|{0}/פאונד|{0} פאונד
+unit.long.second	שניות|{0} לשניה|{0} שניות|one={0} שניה|two=שתי שניות
+unit.long.stone	סטון||{0} סטון
+unit.long.terabit	טרה-ביט||{0} טרה-ביט
+unit.long.terabyte	טרה-בייט||{0} טרה-בייט
+unit.long.week	שבועות|{0}/שבוע|{0} שבועות|one={0} שבוע|two=שבועיים
+unit.long.yard	יארד||{0} יארד
+unit.long.year	שנים|{0} לשנה|{0} שנים|one={0} שנה
+unit.narrow.acre	אקר||{0} אקר
+unit.narrow.bit	ביט||{0} ביט|one=bit‏{0}
+unit.narrow.byte	בייט||B‏{0}
+unit.narrow.celsius	°C||{0}°C
+unit.narrow.centimeter	ס״מ|{0}/ס״מ|{0} ס״מ
+unit.narrow.day	יום|{0}/יום|{0} י׳
+unit.narrow.degree	מעלות||{0}°
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	fl oz||{0} fl oz
+unit.narrow.foot	רגל|{0} ‎/ft|{0} ft
+unit.narrow.gallon	גלון|{0}/גל׳|{0} גל׳
+unit.narrow.gigabit	Gbit||{0} Gb|one=Gb‏{0}
+unit.narrow.gigabyte	GB||{0} GB|one=GB‏{0}
+unit.narrow.gram	גרם|{0}/גר׳|{0}g
+unit.narrow.hectare	הקטאר||{0} ha
+unit.narrow.hour	שע׳|{0}/שע׳|{0} שע׳
+unit.narrow.inch	in|{0} ‎/in|{0} in
+unit.narrow.kilobit	kb||{0} kb|one=kb‏{0}
+unit.narrow.kilobyte	kB||{0} kB|one=kB‏{0}
+unit.narrow.kilogram	ק״ג|{0}/ק״ג|{0}kg
+unit.narrow.kilometer	ק״מ|{0}/ק״מ|{0} ק״מ
+unit.narrow.kilometer-per-hour	קמ״ש||{0} קמ״ש
+unit.narrow.liter	ליטר|{0}/ל׳|{0} ל׳
+unit.narrow.liter-per-kilometer	ליטרים/ק״מ||{0} ל׳/ק״מ
+unit.narrow.megabit	Mbit||{0} Mb|one=Mb‏{0}
+unit.narrow.megabyte	MB||{0} MB|one=MB‏{0}
+unit.narrow.meter	מטר|{0}/מ׳|{0} מ׳
+unit.narrow.meter-per-second	מ׳/שנ׳||{0} מ׳/שנ׳
+unit.narrow.microsecond	μsecs||{0} μs
+unit.narrow.mile	מייל||{0} מייל
+unit.narrow.mile-per-gallon	מייל/גלון||{0} mpg
+unit.narrow.mile-per-hour	mph||{0} mph
+unit.narrow.mile-scandinavian	smi||{0} smi
+unit.narrow.milliliter	מ״ל||{0} מ״ל
+unit.narrow.millimeter	מ״מ||{0} מ״מ|one={0} מ″מ
+unit.narrow.millisecond	ms||{0} ms
+unit.narrow.minute	דק׳|{0}/ד׳|{0} דק׳
+unit.narrow.month	ח׳|{0}/חודש|{0} ח׳
+unit.narrow.nanosecond	ns||{0} ns
+unit.narrow.ounce	oz|{0}/oz|{0} oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PB||PB‏{0}
+unit.narrow.pound	lb|{0}/lb|{0} lbs|one={0} lb
+unit.narrow.second	שנ׳|{0}/שנ׳|{0} שנ׳
+unit.narrow.stone	סטון||{0} סטון
+unit.narrow.terabit	Tb||Tb‏{0}
+unit.narrow.terabyte	TB||TB‏{0}
+unit.narrow.week	שבוע|{0}/שב׳|{0} ש′
+unit.narrow.yard	יארד||{0} יארד
+unit.narrow.year	ש׳|{0}/שנה|{0} ש′
+unit.short.acre	אקר||{0} אקר
+unit.short.bit	ביט||{0} ביט
+unit.short.byte	בייט||{0} בייט
+unit.short.celsius	°C||{0}°C
+unit.short.centimeter	ס״מ|{0}/ס״מ|{0} ס״מ
+unit.short.day	ימים|{0}/יום|{0} ימ׳|one={0} יום|two=יומיים
+unit.short.degree	מעלות||{0}°
+unit.short.fahrenheit	°F||{0}°F
+unit.short.fluid-ounce	fl oz||{0} fl oz
+unit.short.foot	רגל|{0} ‎/ft|{0} ft
+unit.short.gallon	גלון|{0}/גל׳|{0} גל׳
+unit.short.gigabit	Gbit||{0} Gb|one=Gb‏{0}
+unit.short.gigabyte	GB||{0} GB|one=GB‏{0}
+unit.short.gram	גרם|{0}/גר׳|{0} גר׳
+unit.short.hectare	הקטאר||{0} ha
+unit.short.hour	שע׳|{0}/שעה|{0} שע׳|one={0} שעה|two=שעתיים
+unit.short.inch	אינץ׳|{0} ‎/in|{0} in
+unit.short.kilobit	kb||{0} kb|one=kb‏{0}
+unit.short.kilobyte	kB||{0} kB|one=kB‏{0}
+unit.short.kilogram	ק״ג|{0}/ק״ג|{0} ק״ג
+unit.short.kilometer	ק״מ|{0}/ק״מ|{0} ק״מ
+unit.short.kilometer-per-hour	קמ״ש||{0} קמ״ש
+unit.short.liter	ליטר|{0}/ל׳|{0} ל׳
+unit.short.liter-per-kilometer	ליטרים/ק״מ||{0} ל׳/ק״מ
+unit.short.megabit	Mbit||{0} Mb|one=Mb‏{0}
+unit.short.megabyte	MB||{0} MB|one=MB‏{0}
+unit.short.meter	מטרים|{0}/מ׳|{0} מ׳
+unit.short.meter-per-second	מ׳/שנ׳||{0} מ׳/שנ׳
+unit.short.microsecond	μsecs||{0} μs
+unit.short.mile	מייל||{0} מייל
+unit.short.mile-per-gallon	מייל/גלון||{0} mpg
+unit.short.mile-per-hour	mph||{0} mph
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	מ״ל||{0} מ״ל
+unit.short.millimeter	מ״מ||{0} מ״מ|one={0} מ″מ
+unit.short.millisecond	ms||{0} ms
+unit.short.minute	דק׳|{0}/ד׳|{0} דק׳
+unit.short.month	חודשים|{0}/חודש|{0} ח׳
+unit.short.nanosecond	ננו שניות||{0} ns
+unit.short.ounce	oz|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	%||{0}%
+unit.short.petabyte	PB||PB‏{0}
+unit.short.pound	פאונד|{0}/lb|{0} lbs|one={0} lb
+unit.short.second	שנ׳|{0}/שנ׳|{0} שנ׳
+unit.short.stone	סטון||{0} סטון
+unit.short.terabit	Tb||Tb‏{0}
+unit.short.terabyte	TB||{0} TB|one=TB‏{0}
+unit.short.week	שבועות|{0}/שבוע|{0} שבועות|one={0} שבוע|two=שבועיים
+unit.short.yard	יארד||{0} יארד
+unit.short.year	שנים|{0}/שנה|{0} שנים|one={0} שנה

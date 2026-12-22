@@ -1,0 +1,350 @@
+=ko
+compact.currency.latn.03	¤0천
+compact.currency.latn.04	¤0만
+compact.currency.latn.05	¤00만
+compact.currency.latn.06	¤000만
+compact.currency.latn.07	¤0000만
+compact.currency.latn.08	¤0억
+compact.currency.latn.09	¤00억
+compact.currency.latn.10	¤000억
+compact.currency.latn.11	¤0000억
+compact.currency.latn.12	¤0조
+compact.currency.latn.13	¤00조
+compact.currency.latn.14	¤000조
+compact.long.latn.03	0천
+compact.long.latn.04	0만
+compact.long.latn.05	00만
+compact.long.latn.06	000만
+compact.long.latn.07	0000만
+compact.long.latn.08	0억
+compact.long.latn.09	00억
+compact.long.latn.10	000억
+compact.long.latn.11	0000억
+compact.long.latn.12	0조
+compact.long.latn.13	00조
+compact.long.latn.14	000조
+compact.short.latn.03	0천
+compact.short.latn.04	0만
+compact.short.latn.05	00만
+compact.short.latn.06	000만
+compact.short.latn.07	0000만
+compact.short.latn.08	0억
+compact.short.latn.09	00억
+compact.short.latn.10	000억
+compact.short.latn.11	0000억
+compact.short.latn.12	0조
+compact.short.latn.13	00조
+compact.short.latn.14	000조
+currency-name.latn	{0} {1}
+currency.AED	아랍에미리트 디르함||
+currency.AFN	아프가니스탄 아프가니||؋
+currency.ALL	알바니아 레크||
+currency.AMD	아르메니아 드람||֏
+currency.AOA	앙골라 콴자||Kz
+currency.ARS	아르헨티나 페소||$
+currency.AUD	호주 달러|AU$|$
+currency.AWG	아루바 플로린||
+currency.AZN	아제르바이잔 마나트||₼
+currency.BAM	보스니아-헤르체고비나 태환 마르크||KM
+currency.BBD	바베이도스 달러||$
+currency.BDT	방글라데시 타카||৳
+currency.BHD	바레인 디나르||
+currency.BIF	부룬디 프랑||
+currency.BMD	버뮤다 달러||$
+currency.BND	부루나이 달러||$
+currency.BOB	볼리비아 볼리비아노||Bs
+currency.BRL	브라질 레알|R$|
+currency.BSD	바하마 달러||$
+currency.BTN	부탄 눌투눔||
+currency.BWP	보츠와나 풀라||P
+currency.BYN	벨라루스 루블||р.
+currency.BZD	벨리즈 달러||$
+currency.CAD	캐나다 달러|CA$|$
+currency.CDF	콩고 프랑||
+currency.CHF	스위스 프랑||
+currency.CLP	칠레 페소||$
+currency.CNY	중국 위안화|CN¥|¥
+currency.COP	콜롬비아 페소||$
+currency.CRC	코스타리카 콜론||₡
+currency.CUP	쿠바 페소||$
+currency.CVE	카보베르데 에스쿠도||
+currency.CZK	체코 코루나||Kč
+currency.DJF	지부티 프랑||
+currency.DKK	덴마크 크로네||kr
+currency.DOP	도미니카 페소||$
+currency.DZD	알제리 디나르||
+currency.EGP	이집트 파운드||E£
+currency.ERN	에리트레아 낙파||
+currency.ETB	에티오피아 비르||
+currency.EUR	유로|€|
+currency.FJD	피지 달러||$
+currency.FKP	포클랜드제도 파운드||£
+currency.GBP	영국 파운드|£|
+currency.GEL	조지아 라리||₾
+currency.GHS	가나 세디||GH₵
+currency.GIP	지브롤터 파운드||£
+currency.GMD	감비아 달라시||
+currency.GNF	기니 프랑||FG
+currency.GTQ	과테말라 케트살||Q
+currency.GYD	가이아나 달러||$
+currency.HKD	홍콩 달러|HK$|$
+currency.HNL	온두라스 렘피라||L
+currency.HTG	아이티 구르드||
+currency.HUF	헝가리 포린트||Ft
+currency.IDR	인도네시아 루피아||Rp
+currency.ILS	이스라엘 신권 세켈|₪|
+currency.INR	인도 루피|₹|
+currency.IQD	이라크 디나르||
+currency.IRR	이란 리얄||
+currency.ISK	아이슬란드 크로나||kr
+currency.JMD	자메이카 달러||$
+currency.JOD	요르단 디나르||
+currency.JPY	일본 엔화|JP¥|¥
+currency.KES	케냐 실링||
+currency.KGS	키르기스스탄 솜||⃀
+currency.KHR	캄보디아 리엘||៛
+currency.KMF	코모르 프랑||CF
+currency.KPW	조선 민주주의 인민 공화국 원||₩
+currency.KRW	대한민국 원|₩|
+currency.KWD	쿠웨이트 디나르||
+currency.KYD	케이맨 제도 달러||$
+currency.KZT	카자흐스탄 텡게||₸
+currency.LAK	라오스 키프||₭
+currency.LBP	레바논 파운드||L£
+currency.LKR	스리랑카 루피||Rs
+currency.LRD	라이베리아 달러||$
+currency.LSL	레소토 로티||
+currency.LYD	리비아 디나르||
+currency.MAD	모로코 디르함||
+currency.MDL	몰도바 레이||
+currency.MGA	마다가스카르 아리아리||Ar
+currency.MKD	마케도니아 디나르||
+currency.MMK	미얀마 키얏||K
+currency.MNT	몽골 투그릭||₮
+currency.MOP	마카오 파타카||
+currency.MRU	모리타니 우기야||
+currency.MUR	모리셔스 루피||Rs
+currency.MVR	몰디브 제도 루피아||
+currency.MWK	말라위 콰차||
+currency.MXN	멕시코 페소|MX$|$
+currency.MYR	말레이시아 링깃||RM
+currency.MZN	모잠비크 메티칼||
+currency.NAD	나미비아 달러||$
+currency.NGN	나이지리아 나이라||₦
+currency.NIO	니카라과 코르도바||C$
+currency.NOK	노르웨이 크로네||kr
+currency.NPR	네팔 루피||Rs
+currency.NZD	뉴질랜드 달러|NZ$|$
+currency.OMR	오만 리알||
+currency.PAB	파나마 발보아||
+currency.PEN	페루 솔||
+currency.PGK	파푸아뉴기니 키나||
+currency.PHP	필리핀 페소||₱
+currency.PKR	파키스탄 루피||Rs
+currency.PLN	폴란드 즈워티||zł
+currency.PYG	파라과이 과라니||₲
+currency.QAR	카타르 리얄||
+currency.RON	루마니아 레우||L
+currency.RSD	세르비아 디나르||
+currency.RUB	러시아 루블||₽
+currency.RWF	르완다 프랑||RF
+currency.SAR	사우디아라비아 리얄||
+currency.SBD	솔로몬 제도 달러||$
+currency.SCR	세이셸 루피||
+currency.SDG	수단 파운드||
+currency.SEK	스웨덴 크로나||kr
+currency.SGD	싱가포르 달러||$
+currency.SHP	세인트헬레나 파운드||£
+currency.SLE	시에라리온 리온||
+currency.SOS	소말리아 실링||
+currency.SRD	수리남 달러||$
+currency.SSP	남수단 파운드||£
+currency.STN	상투메 프린시페 도브라||Db
+currency.SYP	시리아 파운드||£
+currency.SZL	스와질란드 릴랑게니||
+currency.THB	태국 바트||฿
+currency.TJS	타지키스탄 소모니||
+currency.TMT	투르크메니스탄 마나트||
+currency.TND	튀니지 디나르||
+currency.TOP	통가 파앙가||T$
+currency.TRY	튀르키예 리라||₺
+currency.TTD	트리니다드 토바고 달러||$
+currency.TWD	신 타이완 달러|NT$|
+currency.TZS	탄자니아 실링||
+currency.UAH	우크라이나 그리브나||₴
+currency.UGX	우간다 실링||
+currency.USD	미국 달러|US$|$
+currency.UYU	우루과이 페소||$
+currency.UZS	우즈베키스탄 숨||
+currency.VES	베네수엘라 볼리바르||
+currency.VND	베트남 동|₫|
+currency.VUV	바누아투 바투||
+currency.WST	서 사모아 탈라||
+currency.XAF	중앙아프리카 CFA 프랑|FCFA|
+currency.XCD	동카리브 달러|EC$|$
+currency.XCG	카리브 길더|Cg.|
+currency.XOF	서아프리카 CFA 프랑|F CFA|
+currency.XPF	CFP 프랑|CFPF|
+currency.YER	예멘 리알||
+currency.ZAR	남아프리카 랜드||R
+currency.ZMW	잠비아 콰차||ZK
+currency.ZWG	짐바브웨 골드||
+grouping	1
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}~{1}
+symbols.latn	.|,|%|+|-|~|E|∞|NaN|:||
+unit.long.acre	에이커||{0}에이커
+unit.long.bit	비트||{0}비트
+unit.long.byte	바이트||{0}바이트
+unit.long.celsius	섭씨||섭씨 {0}도
+unit.long.centimeter	센티미터|센티미터당 {0}|{0}센티미터
+unit.long.day	일|일당 {0}|{0}일
+unit.long.degree	도||{0}도
+unit.long.fahrenheit	화씨||화씨 {0}도
+unit.long.fluid-ounce	액량 온스||{0}액량 온스
+unit.long.foot	피트|피트당 {0}|{0}피트
+unit.long.gallon	갤런|갤런당 {0}|{0}갤런
+unit.long.gigabit	기가비트||{0}기가비트
+unit.long.gigabyte	기가바이트||{0}기가바이트
+unit.long.gram	그램|그램당 {0}|{0}그램
+unit.long.hectare	헥타르||{0}헥타르
+unit.long.hour	시간|시간당 {0}|{0}시간
+unit.long.inch	인치|인치당 {0}|{0}인치
+unit.long.kilobit	킬로비트||{0}킬로비트
+unit.long.kilobyte	킬로바이트||{0}킬로바이트
+unit.long.kilogram	킬로그램|킬로그램당 {0}|{0}킬로그램
+unit.long.kilometer	킬로미터|킬로미터당 {0}|{0}킬로미터
+unit.long.kilometer-per-hour	시간당 킬로미터||시속 {0}킬로미터
+unit.long.liter	리터|리터당 {0}|{0}리터
+unit.long.liter-per-kilometer	킬로미터당 리터||킬로미터당 {0}리터
+unit.long.megabit	메가비트||{0}메가비트
+unit.long.megabyte	메가바이트||{0}메가바이트
+unit.long.meter	미터|미터당 {0}|{0}미터
+unit.long.meter-per-second	미터 매 초||초속 {0}미터
+unit.long.microsecond	마이크로초||{0}마이크로초
+unit.long.mile	마일||{0}마일
+unit.long.mile-per-gallon	갤런당 마일||갤런당 {0}마일
+unit.long.mile-per-hour	시간당 마일||시속 {0}마일
+unit.long.mile-scandinavian	스칸디나비아 마일||{0}스칸디나비아 마일
+unit.long.milliliter	밀리리터||{0}밀리리터
+unit.long.millimeter	밀리미터||{0}밀리미터
+unit.long.millisecond	밀리초||{0}밀리초
+unit.long.minute	분|분당 {0}|{0}분
+unit.long.month	개월|월당 {0}|{0}개월
+unit.long.nanosecond	나노초||{0}나노초
+unit.long.ounce	온스|온스당 {0}|{0}온스
+unit.long.per	{1}당 {0}
+unit.long.percent	%||{0}%
+unit.long.petabyte	페타바이트||{0}페타바이트
+unit.long.pound	파운드|파운드당 {0}|{0}파운드
+unit.long.second	초|초당 {0}|{0}초
+unit.long.stone	스톤||{0}스톤
+unit.long.terabit	테라비트||{0}테라비트
+unit.long.terabyte	테라바이트||{0}테라바이트
+unit.long.week	주|주당 {0}|{0}주
+unit.long.yard	야드||{0}야드
+unit.long.year	년|연당 {0}|{0}년
+unit.narrow.acre	ac||{0}ac
+unit.narrow.bit	bit||{0}bit
+unit.narrow.byte	B||{0}byte
+unit.narrow.celsius	°C||{0}°C
+unit.narrow.centimeter	cm|{0}/cm|{0}cm
+unit.narrow.day	일|{0}/일|{0}일
+unit.narrow.degree	°||{0}°
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	fl oz||{0}fl oz
+unit.narrow.foot	ft|{0}/ft|{0}′
+unit.narrow.gallon	gal|{0}/gal|{0}gal
+unit.narrow.gigabit	Gb||{0}Gb
+unit.narrow.gigabyte	GB||{0}GB
+unit.narrow.gram	g|{0}/g|{0}g
+unit.narrow.hectare	ha||{0}ha
+unit.narrow.hour	시간|{0}/시간|{0}시간
+unit.narrow.inch	in|{0}/in|{0}″
+unit.narrow.kilobit	kb||{0}kb
+unit.narrow.kilobyte	kB||{0}kB
+unit.narrow.kilogram	kg|{0}/kg|{0}kg
+unit.narrow.kilometer	km|{0}/km|{0}km
+unit.narrow.kilometer-per-hour	km/h||{0}km/h
+unit.narrow.liter	리터|{0}/L|{0}L
+unit.narrow.liter-per-kilometer	L/km||{0}L/km
+unit.narrow.megabit	Mb||{0}Mb
+unit.narrow.megabyte	MB||{0}MB
+unit.narrow.meter	m|{0}/m|{0}m
+unit.narrow.meter-per-second	m/s||{0}m/s
+unit.narrow.microsecond	μs||{0}μs
+unit.narrow.mile	mi||{0}mi
+unit.narrow.mile-per-gallon	mpg||{0}mpg
+unit.narrow.mile-per-hour	mi/h||{0}mph
+unit.narrow.mile-scandinavian	smi||{0}smi
+unit.narrow.milliliter	mL||{0}mL
+unit.narrow.millimeter	mm||{0}mm
+unit.narrow.millisecond	ms||{0}ms
+unit.narrow.minute	분|{0}/분|{0}분
+unit.narrow.month	개월|{0}/월|{0}개월
+unit.narrow.nanosecond	ns||{0}ns
+unit.narrow.ounce	oz|{0}/oz|{0}oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PB||{0}PB
+unit.narrow.pound	lb|{0}/lb|{0}lb
+unit.narrow.second	초|{0}/초|{0}초
+unit.narrow.stone	st||{0}st
+unit.narrow.terabit	Tb||{0}Tb
+unit.narrow.terabyte	TB||{0}TB
+unit.narrow.week	주|{0}/주|{0}주
+unit.narrow.yard	yd||{0}yd
+unit.narrow.year	년|{0}/년|{0}년
+unit.short.acre	ac||{0}ac
+unit.short.bit	bit||{0}bit
+unit.short.byte	byte||{0}byte
+unit.short.celsius	°C||{0}°C
+unit.short.centimeter	cm|{0}/cm|{0}cm
+unit.short.day	일|{0}/일|{0}일
+unit.short.degree	°||{0}°
+unit.short.fahrenheit	°F||{0}°F
+unit.short.fluid-ounce	fl oz||{0}fl oz
+unit.short.foot	ft|{0}/ft|{0}ft
+unit.short.gallon	gal|{0}/gal|{0}gal
+unit.short.gigabit	Gb||{0}Gb
+unit.short.gigabyte	GB||{0}GB
+unit.short.gram	그램|{0}/g|{0}g
+unit.short.hectare	ha||{0}ha
+unit.short.hour	시간|{0}/h|{0}시간
+unit.short.inch	in|{0}/in|{0}in
+unit.short.kilobit	kb||{0}kb
+unit.short.kilobyte	kB||{0}kB
+unit.short.kilogram	kg|{0}/kg|{0}kg
+unit.short.kilometer	km|{0}/km|{0}km
+unit.short.kilometer-per-hour	km/h||{0}km/h
+unit.short.liter	리터|{0}/L|{0}L
+unit.short.liter-per-kilometer	L/km||{0}L/km
+unit.short.megabit	Mb||{0}Mb
+unit.short.megabyte	MB||{0}MB
+unit.short.meter	m|{0}/m|{0}m
+unit.short.meter-per-second	m/s||{0}m/s
+unit.short.microsecond	μs||{0}μs
+unit.short.mile	mi||{0}mi
+unit.short.mile-per-gallon	mpg||{0}mpg
+unit.short.mile-per-hour	mi/h||{0}mi/h
+unit.short.mile-scandinavian	smi||{0}smi
+unit.short.milliliter	mL||{0}mL
+unit.short.millimeter	mm||{0}mm
+unit.short.millisecond	밀리초||{0}ms
+unit.short.minute	분|{0}/min|{0}분
+unit.short.month	개월|{0}/월|{0}개월
+unit.short.nanosecond	ns||{0}ns
+unit.short.ounce	oz|{0}/oz|{0}oz
+unit.short.per	{0}/{1}
+unit.short.percent	%||{0}%
+unit.short.petabyte	PB||{0}PB
+unit.short.pound	lb|{0}/lb|{0}lb
+unit.short.second	초|{0}/s|{0}초
+unit.short.stone	st||{0}st
+unit.short.terabit	Tb||{0}Tb
+unit.short.terabyte	TB||{0}TB
+unit.short.week	주|{0}/주|{0}주
+unit.short.yard	yd||{0}yd
+unit.short.year	년|{0}/년|{0}년
+=ko-CN
+=ko-KP

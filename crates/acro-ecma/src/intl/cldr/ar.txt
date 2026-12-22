@@ -1,0 +1,482 @@
+=ar
+compact.currency.latn.03	‏0 ألف ¤|few=‏0 آلاف ¤
+compact.currency.latn.04	‏00 ألف ¤
+compact.currency.latn.05	‏000 ألف ¤
+compact.currency.latn.06	‏0 مليون ¤
+compact.currency.latn.07	‏00 مليون ¤
+compact.currency.latn.08	‏000 مليون ¤
+compact.currency.latn.09	‏0 مليار ¤
+compact.currency.latn.10	‏00 مليار ¤
+compact.currency.latn.11	‏000 مليار ¤
+compact.currency.latn.12	‏0 ترليون ¤
+compact.currency.latn.13	‏00 ترليون ¤
+compact.currency.latn.14	‏000 ترليون ¤
+compact.long.arab.03	0 ألف|few=0 آلاف
+compact.long.arab.04	00 ألف
+compact.long.arab.05	000 ألف
+compact.long.arab.06	0 مليون|few=0 ملايين
+compact.long.arab.07	00 مليون|few=00 ملايين
+compact.long.arab.08	000 مليون
+compact.long.arab.09	0 مليار
+compact.long.arab.10	00 مليار
+compact.long.arab.11	000 مليار
+compact.long.arab.12	0 ترليون
+compact.long.arab.13	00 ترليون
+compact.long.arab.14	000 ترليون
+compact.long.latn.03	0 ألف|few=0 آلاف
+compact.long.latn.04	00 ألف
+compact.long.latn.05	000 ألف
+compact.long.latn.06	0 مليون|few=0 ملايين
+compact.long.latn.07	00 مليون|few=00 ملايين
+compact.long.latn.08	000 مليون
+compact.long.latn.09	0 مليار
+compact.long.latn.10	00 مليار
+compact.long.latn.11	000 مليار
+compact.long.latn.12	0 ترليون
+compact.long.latn.13	00 ترليون
+compact.long.latn.14	000 ترليون
+compact.short.arab.03	0 ألف|few=0 آلاف
+compact.short.arab.04	00 ألف
+compact.short.arab.05	000 ألف
+compact.short.arab.06	0 مليون
+compact.short.arab.07	00 مليون
+compact.short.arab.08	000 مليون
+compact.short.arab.09	0 مليار
+compact.short.arab.10	00 مليار
+compact.short.arab.11	000 مليار
+compact.short.arab.12	0 ترليون
+compact.short.arab.13	00 ترليون
+compact.short.arab.14	000 ترليون
+compact.short.latn.03	0 ألف|few=0 آلاف
+compact.short.latn.04	00 ألف
+compact.short.latn.05	000 ألف
+compact.short.latn.06	0 مليون
+compact.short.latn.07	00 مليون
+compact.short.latn.08	000 مليون
+compact.short.latn.09	0 مليار
+compact.short.latn.10	00 مليار
+compact.short.latn.11	000 مليار
+compact.short.latn.12	0 ترليون
+compact.short.latn.13	00 ترليون
+compact.short.latn.14	000 ترليون
+currency-name.arab	{0} {1}
+currency-name.latn	{0} {1}
+currency.AED	درهم إماراتي|د.إ.‏|
+currency.AFN	أفغاني||؋|أفغاني أفغانستاني
+currency.ALL	ليك ألباني||
+currency.AMD	درام أرميني||֏
+currency.AOA	كوانزا أنغولي||Kz
+currency.ARS	بيزو أرجنتيني||AR$
+currency.AUD	دولار أسترالي|AU$|
+currency.AWG	فلورن أروبي||
+currency.AZN	مانات أذربيجان||₼|مانت أذربيجاني
+currency.BAM	مارك البوسنة والهرسك قابل للتحويل||KM
+currency.BBD	دولار بربادوسي||BB$
+currency.BDT	تاكا بنغلاديشي||৳
+currency.BHD	دينار بحريني|د.ب.‏|
+currency.BIF	فرنك بروندي||
+currency.BMD	دولار برمودي||BM$
+currency.BND	دولار بروناي||BN$
+currency.BOB	بوليفيانو بوليفي||Bs
+currency.BRL	ريال برازيلي|R$|
+currency.BSD	دولار باهامي||BS$
+currency.BTN	نولتوم بوتاني||
+currency.BWP	بولا بتسواني||P
+currency.BYN	روبل بيلاروسي||р.
+currency.BZD	دولار بليزي||BZ$|دولار بليزي|two=دولاران بليزيان
+currency.CAD	دولار كندي|CA$|
+currency.CDF	فرنك كونغولي||
+currency.CHF	فرنك سويسري||
+currency.CLP	بيزو تشيلي||CL$
+currency.CNY	يوان صيني|CN¥|
+currency.COP	بيزو كولومبي||CO$
+currency.CRC	كولن كوستاريكي||₡
+currency.CUP	بيزو كوبي||CU$
+currency.CVE	اسكودو الرأس الأخضر||
+currency.CZK	كرونة تشيكية||Kč
+currency.DJF	فرنك جيبوتي||
+currency.DKK	كرونة دنماركية||kr
+currency.DOP	بيزو الدومنيكان||DO$
+currency.DZD	دينار جزائري|د.ج.‏||دينار جزائري|two=ديناران جزائريان|few=دينارات جزائرية|many=دينارًا جزائريًا
+currency.EGP	جنيه مصري|ج.م.‏|E£|جنيه مصري|two=جنيهان مصريان|few=جنيهات مصرية|many=جنيهًا مصريًا
+currency.ERN	ناكفا أريتري||
+currency.ETB	بير أثيوبي||
+currency.EUR	يورو|€|
+currency.FJD	دولار فيجي||FJ$
+currency.FKP	جنيه جزر فوكلاند||£
+currency.GBP	جنيه إسترليني|UK£|
+currency.GEL	لارى جورجي||₾|لاري جورجي
+currency.GHS	سيدي غانا||GH₵
+currency.GIP	جنيه جبل طارق||£
+currency.GMD	دلاسي غامبي||
+currency.GNF	فرنك غينيا||FG
+currency.GTQ	كوتزال غواتيمالا||Q
+currency.GYD	دولار غيانا||GY$
+currency.HKD	دولار هونغ كونغ|HK$|
+currency.HNL	ليمبيرا هنداروس||L|ليمبيرا هندوراس
+currency.HTG	جوردى هايتي||
+currency.HUF	فورينت هنغاري||Ft
+currency.IDR	روبية إندونيسية||Rp
+currency.ILS	شيكل إسرائيلي جديد|₪|
+currency.INR	روبية هندي|₹|
+currency.IQD	دينار عراقي|د.ع.‏|
+currency.IRR	ريال إيراني|ر.إ.|
+currency.ISK	كرونة أيسلندية||kr
+currency.JMD	دولار جامايكي||JM$
+currency.JOD	دينار أردني|د.أ.‏|
+currency.JPY	ين ياباني|JP¥|
+currency.KES	شلن كينيي||
+currency.KGS	سوم قيرغستاني||⃀
+currency.KHR	رييال كمبودي||៛
+currency.KMF	فرنك جزر القمر||CF
+currency.KPW	وون كوريا الشمالية||₩
+currency.KRW	وون كوريا الجنوبية|₩|
+currency.KWD	دينار كويتي|د.ك.‏|
+currency.KYD	دولار جزر كيمن||KY$
+currency.KZT	تينغ كازاخستاني||₸
+currency.LAK	كيب لاوسي||₭
+currency.LBP	جنيه لبناني|ل.ل.‏|L£
+currency.LKR	روبية سريلانكية||Rs
+currency.LRD	دولار ليبيري||$LR|دولار ليبيري|two=دولاران ليبيريان|few=دولارات ليبيرية|many=دولارًا ليبيريًا
+currency.LSL	لوتي ليسوتو||
+currency.LYD	دينار ليبي|د.ل.‏||دينار ليبي|two=ديناران ليبيان|few=دينارات ليبية|many=دينارًا ليبيًا
+currency.MAD	درهم مغربي|د.م.‏||درهم مغربي|two=درهمان مغربيان|few=دراهم مغربية|many=درهمًا مغربيًا
+currency.MDL	ليو مولدوفي||
+currency.MGA	أرياري مدغشقر||Ar
+currency.MKD	دينار مقدوني|||دينار مقدوني|two=ديناران مقدونيان|few=دينارات مقدونية|many=دينارًا مقدونيًا
+currency.MMK	كيات ميانمار||K
+currency.MNT	توغروغ منغولي||₮
+currency.MOP	باتاكا ماكاوي||
+currency.MRU	أوقية موريتانية|أ.م.|
+currency.MUR	روبية موريشيوسية||Rs
+currency.MVR	روفيه جزر المالديف||
+currency.MWK	كواشا مالاوي||
+currency.MXN	بيزو مكسيكي|MX$|
+currency.MYR	رينغيت ماليزي||RM
+currency.MZN	متكال موزمبيقي||
+currency.NAD	دولار ناميبي||$
+currency.NGN	نايرا نيجيري||₦
+currency.NIO	قرطبة نيكاراغوا||C$
+currency.NOK	كرونة نرويجية||kr
+currency.NPR	روبية نيبالي||Rs
+currency.NZD	دولار نيوزيلندي|NZ$|
+currency.OMR	ريال عماني|ر.ع.‏|
+currency.PAB	بالبوا بنمي||
+currency.PEN	سول بيروفي||
+currency.PGK	كينا بابوا غينيا الجديدة||
+currency.PHP	بيزو فلبيني||₱
+currency.PKR	روبية باكستاني||Rs
+currency.PLN	زلوتي بولندي||zł
+currency.PYG	غواراني باراغواي||₲
+currency.QAR	ريال قطري|ر.ق.‏|
+currency.RON	ليو روماني||lei
+currency.RSD	دينار صربي|||دينار صربي|two=ديناران صربيان|few=دينارات صربية|many=دينارًا صربيًا
+currency.RUB	روبل روسي||₽
+currency.RWF	فرنك رواندي||RF
+currency.SAR	ريال سعودي|ر.س.‏|
+currency.SBD	دولار جزر سليمان||SB$
+currency.SCR	روبية سيشيلية||
+currency.SDG	جنيه سوداني|ج.س.||جنيه سوداني|few=جنيهات سودانية|many=جنيهًا سودانيًا
+currency.SEK	كرونة سويدية||kr
+currency.SGD	دولار سنغافوري||$
+currency.SHP	جنيه سانت هيلين||£
+currency.SLE	ليون سيراليوني||
+currency.SOS	شلن صومالي||
+currency.SRD	دولار سورينامي||SR$
+currency.SSP	جنيه جنوب السودان||£|جنيه جنوب السودان|two=جنيهان جنوب السودان|few=جنيهات جنوب السودان|many=جنيهًا جنوب السودان
+currency.STN	دوبرا ساو تومي وبرينسيبي||Db
+currency.SYP	ليرة سورية|ل.س.‏|£
+currency.SZL	ليلانجيني سوازيلندي||
+currency.THB	باخت تايلاندي|฿|
+currency.TJS	سوموني طاجيكستاني||
+currency.TMT	مانات تركمانستان||
+currency.TND	دينار تونسي|د.ت.‏||دينار تونسي|two=ديناران تونسيان|few=دينارات تونسية|many=دينارًا تونسيًا
+currency.TOP	بانغا تونغا||T$
+currency.TRY	ليرة تركية||₺
+currency.TTD	دولار ترينداد وتوباغو||TT$
+currency.TWD	دولار تايواني|NT$|
+currency.TZS	شلن تنزاني||
+currency.UAH	هريفنيا أوكراني||₴
+currency.UGX	شلن أوغندي||
+currency.USD	دولار أمريكي|US$|
+currency.UYU	بيزو اوروغواي||UY$
+currency.UZS	سوم أوزبكستاني||
+currency.VES	بوليفار فنزويلي||
+currency.VND	دونج فيتنامي|₫|
+currency.VUV	فاتو فانواتو||
+currency.WST	تالا ساموا||
+currency.XAF	فرنك وسط أفريقي|FCFA|
+currency.XCD	دولار شرق الكاريبي|EC$|$
+currency.XCG	غيلدر كاريبي|Cg.|
+currency.XOF	فرنك غرب أفريقي|F CFA|
+currency.XPF	فرنك سي إف بي|CFPF|
+currency.YER	ريال يمني|ر.ي.‏|
+currency.ZAR	راند جنوب أفريقيا||R
+currency.ZMW	كواشا زامبي||ZK
+currency.ZWG	ذهب زيمبابوي||
+grouping	1
+nu	latn|arab
+patterns.arab	#,##0.###|#,##0%|‏#,##0.00 ¤|‏#,##0.00 ¤|‏#,##0.00 ¤|‏#,##0.00 ¤|{0}–{1}
+patterns.latn	#,##0.###|#,##0%|‏#,##0.00 ¤;‏-#,##0.00 ¤|‏#,##0.00 ¤;‏-#,##0.00 ¤|؜#,##0.00¤;(؜#,##0.00¤)|؜#,##0.00 ¤;(؜#,##0.00 ¤)|{0}–{1}
+symbols.arab	٫|٬|٪؜|؜+|؜-|~|أس|∞|ليس رقمًا|:||
+symbols.latn	.|,|‎%‎|‎+|‎-|~|E|∞|ليس رقمًا|:||
+unit.long.acre	فدان||{0} فدان|one=فدان
+unit.long.bit	بت||{0} بت
+unit.long.byte	بايت||{0} بايت
+unit.long.celsius	درجة مئوية||{0} درجة مئوية
+unit.long.centimeter	سنتيمتر|{0}/سنتيمتر|{0} سنتيمتر
+unit.long.day	أيام|{0} في اليوم|{0} يوم|one=يوم|two=يومان|few={0} أيام|many={0} يومًا
+unit.long.degree	درجة||{0} درجة|one=درجة|two=درجتان|few={0} درجات
+unit.long.fahrenheit	درجة فهرنهايت||{0} درجة فهرنهايت
+unit.long.fluid-ounce	أونصة سائلة||{0} أونصة سائلة|one=أونصة سائلة|two=أونصتان سائلتان
+unit.long.foot	قدم|{0} لكل قدم|{0} قدم|one=قدم
+unit.long.gallon	غالون|{0} لكل غالون|{0} غالون|one=غالون
+unit.long.gigabit	غيغابت||{0} غيغابت
+unit.long.gigabyte	غيغابايت||{0} غيغابايت
+unit.long.gram	غرام|{0}/غرام|{0} غرام|one=غرام|two=غرامان|few={0} غرامات|many={0} غرامًا
+unit.long.hectare	هكتار||{0} هكتار
+unit.long.hour	ساعات|{0} في الساعة|{0} ساعة|one=ساعة|two=ساعتان|few={0} ساعات
+unit.long.inch	بوصة|{0}/بوصة|{0} بوصة
+unit.long.kilobit	كيلوبت||{0} كيلوبت
+unit.long.kilobyte	كيلوبايت||{0} كيلوبايت
+unit.long.kilogram	كيلوغرام|{0}/كيلوغرام|{0} كيلوغرام
+unit.long.kilometer	كيلومتر|{0}/كيلومتر|{0} كيلومتر|few={0} كيلومترات|many={0} كيلومترًا
+unit.long.kilometer-per-hour	كيلومتر في الساعة||{0} كيلومتر في الساعة
+unit.long.liter	لتر|{0} لكل لتر|{0} لتر|one=لتر
+unit.long.liter-per-kilometer	لتر لكل كيلومتر||{0} لتر لكل كيلومتر|two=لتران لكل كيلومتر|few={0} لترات لكل كيلومتر|many={0} لترًا لكل كيلومتر
+unit.long.megabit	ميغابت||{0} ميغابت
+unit.long.megabyte	ميغابايت||{0} ميغابايت
+unit.long.meter	متر|{0} لكل متر|{0} متر|one=متر|few={0} أمتار|many={0} مترًا
+unit.long.meter-per-second	متر في الثانية||{0} متر في الثانية
+unit.long.microsecond	ميكروثانية||{0} ميكروثانية
+unit.long.mile	ميل||{0} ميل|one=ميل|two=ميلان|few={0} أميال|many={0} ميلاً
+unit.long.mile-per-gallon	ميل لكل غالون||{0} ميل لكل غالون|two=ميلان لكل غالون|few={0} أميال لكل غالون|many={0} ميلًا لكل غالون
+unit.long.mile-per-hour	ميل في الساعة||{0} ميل في الساعة
+unit.long.mile-scandinavian	ميل اسكندنافي||{0} ميل اسكندنافي
+unit.long.milliliter	مليلتر||{0} مليلتر
+unit.long.millimeter	مليمتر||{0} مليمتر
+unit.long.millisecond	ملي ثانية||{0} ملي ثانية
+unit.long.minute	دقيقة|{0} كل دقيقة|{0} دقيقة|one=دقيقة|two=دقيقتان|few={0} دقائق
+unit.long.month	شهور|{0} في الشهر|{0} شهر|one=شهر|two=شهران|few={0} أشهر|many={0} شهرًا
+unit.long.nanosecond	نانو ثانية||{0} نانو ثانية
+unit.long.ounce	أونصة|{0}/أونصة|{0} أونصة
+unit.long.per	{0} لكل {1}
+unit.long.percent	بالمائة||{0} بالمائة|zero={0}٪|two={0}٪|few={0}٪|many={0}٪
+unit.long.petabyte	بيتابايت||{0} بيتابايت
+unit.long.pound	رطل|{0}/رطل|{0} رطل|two=رطلان|many={0} رطلًا
+unit.long.second	ثانية|{0} في الثانية|{0} ثانية|one=ثانية|two=ثانيتان|few={0} ثوان
+unit.long.stone	ستون||{0} ستون
+unit.long.terabit	تيرابت||{0} تيرابت
+unit.long.terabyte	تيرابايت||{0} تيرابايت
+unit.long.week	أسابيع|{0} في الأسبوع|{0} أسبوع|one=أسبوع|two=أسبوعان|few={0} أسابيع|many={0} أسبوعًا
+unit.long.yard	ياردة||{0} ياردة|one=ياردة
+unit.long.year	سنوات|{0} في السنة|{0} سنة|one=سنة|two=سنتان|few={0} سنوات
+unit.narrow.acre	فدان||{0} فدان|one=فدان
+unit.narrow.bit	بت||{0} بت
+unit.narrow.byte	ب||{0} ب
+unit.narrow.celsius	°م||{0}°م
+unit.narrow.centimeter	سم|{0}/سم|{0} سم
+unit.narrow.day	يوم|{0}/ي|{0} ي
+unit.narrow.degree	درجة||{0} درجة|two=درجتان|few={0} درجات
+unit.narrow.fahrenheit	°ف||{0}°ف
+unit.narrow.fluid-ounce	أونصة س||{0} أونصة س|one=أونصة س
+unit.narrow.foot	قدم|{0}/قدم|{0} قدم|one=قدم|many={0} قدمًا
+unit.narrow.gallon	غالون|{0}/غالون|{0} غالون|one=غالون
+unit.narrow.gigabit	غ.بت||{0} غ.بت
+unit.narrow.gigabyte	غ.ب||{0} غ.ب
+unit.narrow.gram	غ|{0} غ|{0} غ
+unit.narrow.hectare	هكتار||{0} هكتار
+unit.narrow.hour	ساعة|{0}/س|{0} س
+unit.narrow.inch	بوصة|{0}/بوصة|{0} بوصة
+unit.narrow.kilobit	ك.بت||{0} ك.بت
+unit.narrow.kilobyte	ك.ب||{0} ك.ب
+unit.narrow.kilogram	كغ|{0}/كغ|{0} كغ
+unit.narrow.kilometer	كم|{0}/كم|{0} كم
+unit.narrow.kilometer-per-hour	كم/س||{0} كم/س
+unit.narrow.liter	لتر|{0}/ل|{0} ل
+unit.narrow.liter-per-kilometer	ل/كم||{0} ل/كم
+unit.narrow.megabit	م.بت||{0} م.بت
+unit.narrow.megabyte	م.ب||{0} م.ب
+unit.narrow.meter	م|{0}/م|{0} م
+unit.narrow.meter-per-second	م/ث||{0} م/ث
+unit.narrow.microsecond	م.ث.||{0} م.ث.
+unit.narrow.mile	ميل||{0} ميل|few={0} أميال|many={0} ميلاً
+unit.narrow.mile-per-gallon	ميل/غالون||{0} ميل/غالون
+unit.narrow.mile-per-hour	ميل/س||{0} ميل/س
+unit.narrow.mile-scandinavian	ميل اسكندنافي||{0} ميل اسكندنافي
+unit.narrow.milliliter	ملتر||{0} ملتر
+unit.narrow.millimeter	مم||{0} مم
+unit.narrow.millisecond	ملي ث.||{0} ملي ث
+unit.narrow.minute	د|{0}/د|{0} د
+unit.narrow.month	شهر|{0}/ش|{0} شهر|one=شهر|two=شهران|few={0} أشهر|many={0} شهرًا
+unit.narrow.nanosecond	ن.ث.||{0} ن.ث.
+unit.narrow.ounce	أونصة|{0}/أونصة|{0} أونصة|one=أونصة
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	٪||{0}٪
+unit.narrow.petabyte	بيتابايت||{0} بيتابايت
+unit.narrow.pound	رطل|{0}/رطل|{0} رطل
+unit.narrow.second	ث|{0}/ث|{0} ث
+unit.narrow.stone	ستون||{0} ستون
+unit.narrow.terabit	ت.بت||{0} ت.بت
+unit.narrow.terabyte	ت.ب||{0} ت.ب
+unit.narrow.week	أسبوع|{0}/أ|{0} أ
+unit.narrow.yard	ياردة||{0} ياردة
+unit.narrow.year	سنة|{0}/سنة|{0} سنة
+unit.short.acre	فدان||{0} فدان|one=فدان
+unit.short.bit	بت||{0} بت
+unit.short.byte	بايت||{0} بايت
+unit.short.celsius	درجة مئوية||{0}°م
+unit.short.centimeter	سم|{0}/سم|{0} سم
+unit.short.day	أيام|{0}/ي|{0} يوم|one=يوم|two=يومان|few={0} أيام|many={0} يومًا
+unit.short.degree	درجة||{0} درجة|one=درجة|two=درجتان|few={0} درجات
+unit.short.fahrenheit	درجة فهرنهايت||{0}°ف
+unit.short.fluid-ounce	أونصة سائلة||{0} أونصة سائلة|one=أونصة س|two={0} أونصة س|few={0} أونصات سائلة|many={0} أونصة س
+unit.short.foot	قدم|{0}/قدم|{0} قدم|one=قدم
+unit.short.gallon	غالون|{0}/غالون|{0} غالون|one=غالون
+unit.short.gigabit	غيغابت||{0} غيغابت
+unit.short.gigabyte	غ.ب||{0} غ.ب
+unit.short.gram	غرام|{0}/غرام|{0} غرام|one=غرام
+unit.short.hectare	هكتار||{0} هكتار
+unit.short.hour	ساعة|{0}/س|{0} س
+unit.short.inch	بوصة|{0}/بوصة|{0} بوصة
+unit.short.kilobit	كيلوبت||{0} كيلوبت
+unit.short.kilobyte	كيلوبايت||{0} كيلوبايت
+unit.short.kilogram	كغم|{0}/كغم|{0} كغم
+unit.short.kilometer	كم|{0}/كم|{0} كم
+unit.short.kilometer-per-hour	كم/س||{0} كم/س
+unit.short.liter	لتر|{0}/ل|{0} لتر|one=لتر
+unit.short.liter-per-kilometer	لتر/كم||{0} لتر/كم
+unit.short.megabit	ميغابت||{0} ميغابت
+unit.short.megabyte	ميغابايت||{0} م.ب
+unit.short.meter	م|{0}/م|{0} متر|one=متر|two=متران|few={0} أمتار|many={0} مترًا
+unit.short.meter-per-second	م/ث||{0} م/ث
+unit.short.microsecond	م.ث.||{0} م.ث.
+unit.short.mile	ميل||{0} ميل|one=ميل
+unit.short.mile-per-gallon	ميل/غالون||{0} ميل/غالون
+unit.short.mile-per-hour	ميل/س||{0} ميل/س
+unit.short.mile-scandinavian	ميل اسكندنافي||{0} ميل اسكندنافي
+unit.short.milliliter	ملتر||{0} ملتر
+unit.short.millimeter	مليمتر||{0} مم
+unit.short.millisecond	ملي ثانية||{0} ملي ث
+unit.short.minute	د|{0}/د|{0} د
+unit.short.month	شهور|{0}/ش|{0} شهر|one=شهر|two=شهران|few={0} أشهر|many={0} شهرًا
+unit.short.nanosecond	ن.ث.||{0} ن.ث.
+unit.short.ounce	أونصة|{0}/أونصة|{0} أونصة|one=أونصة
+unit.short.per	{0}/{1}
+unit.short.percent	بالمائة||{0}٪
+unit.short.petabyte	بيتابايت||{0} بيتابايت
+unit.short.pound	رطل|{0}/رطل|{0} رطل
+unit.short.second	ثانية|{0}/ث|{0} ث
+unit.short.stone	ستون||{0} ستون
+unit.short.terabit	تيرابت||{0} تيرابت
+unit.short.terabyte	تيرابايت||{0} تيرابايت
+unit.short.week	أسبوع|{0}/أ|{0} أسبوع|one=أسبوع|two=أسبوعان|few={0} أسابيع|many={0} أسبوعًا
+unit.short.yard	ياردة||{0} ياردة|one=ياردة
+unit.short.year	سنة|{0}/سنة|{0} سنة|one=سنة واحدة|two=سنتان|few={0} سنوات
+=ar-AE
+currency.BND	دولار بروناي||$
+=ar-BH
+nu	arab|arab
+=ar-DJ
+currency.DJF	فرنك جيبوتي|Fdj|
+nu	arab|arab
+=ar-DZ
+symbols.latn	,|.|‎%‎|‎+|‎-|~|E|∞|ليس رقمًا|:||
+=ar-EG
+nu	arab|arab
+=ar-EH
+=ar-ER
+currency.ERN	ناكفا أريتري|Nfk|
+nu	arab|arab
+=ar-IL
+nu	arab|arab
+=ar-IQ
+nu	arab|arab
+=ar-JO
+nu	arab|arab
+=ar-KM
+currency.KMF	فرنك جزر القمر|CF|
+nu	arab|arab
+=ar-KW
+nu	arab|arab
+=ar-LB
+currency.SDG	جنيه سوداني|||جنيه سوداني|few=جنيهات سودانية|many=جنيهًا سودانيًا
+nu	arab|arab
+symbols.latn	,|.|‎%‎|‎+|‎-|~|E|∞|ليس رقمًا|:||
+=ar-LY
+symbols.latn	,|.|‎%‎|‎+|‎-|~|E|∞|ليس رقمًا|:||
+=ar-MA
+symbols.latn	,|.|‎%‎|‎+|‎-|~|E|∞|ليس رقمًا|:||
+=ar-MR
+nu	arab|arab
+symbols.latn	,|.|‎%‎|‎+|‎-|~|E|∞|ليس رقمًا|:||
+=ar-OM
+nu	arab|arab
+=ar-PS
+nu	arab|arab
+=ar-QA
+nu	arab|arab
+=ar-SA
+nu	arab|arab
+symbols.latn	.|,|٪|‎+|‎-|~|E|∞|ليس رقمًا|:||
+unit.long.acre	فدان||{0} فدان|one=فدان|two=فدانان|few={0} أفدنة|many={0} فدانًا
+unit.long.centimeter	سنتيمتر|{0}/سنتيمتر|{0} سنتيمتر|two=سنتيمتران|few={0} سنتيمترات|many={0} سنتيمترًا
+unit.long.foot	قدم|{0} لكل قدم|{0} قدم|one=قدم|two=قدمان|few={0} أقدام|many={0} قدمًا
+unit.long.hectare	هكتار||{0} هكتار|two=هكتاران|few={0} هكتارات|many={0} هكتارًا
+unit.long.inch	بوصة|{0}/بوصة|{0} بوصة|two=بوصتان|few={0} بوصات
+unit.long.kilogram	كيلوغرام|{0}/كيلوغرام|{0} كيلوغرام|two=كيلوغرامان|few={0} كيلوغرامات|many={0} كيلوغرامًا
+unit.long.kilometer	كيلومتر|{0}/كيلومتر|{0} كيلومتر|two=كيلومتران|few={0} كيلومترات|many={0} كيلومترًا
+unit.long.kilometer-per-hour	كيلومتر في الساعة||{0} كيلومتر في الساعة|two=كيلومتران في الساعة|few={0} كيلومترات في الساعة|many={0} كيلومترًا في الساعة
+unit.long.liter	لتر|{0} لكل لتر|{0} لتر|one=لتر|two=لتران|few={0} لترات|many={0} لترًا
+unit.long.meter	متر|{0} لكل متر|{0} متر|one=متر|two=متران|few={0} أمتار|many={0} مترًا
+unit.long.meter-per-second	متر في الثانية||{0} متر في الثانية|two=متران في الثانية|few={0} أمتار في الثانية|many={0} مترًا في الثانية
+unit.long.mile-per-gallon	ميل لكل غالون||{0} ميل لكل غالون|two={0} ميلان لكل غالون|few={0} أميال لكل غالون|many={0} ميلًا لكل غالون
+unit.long.mile-per-hour	ميل في الساعة||{0} ميل في الساعة|two=ميلان في الساعة|few={0} أميال في الساعة|many={0} ميلًا في الساعة
+unit.long.mile-scandinavian	ميل اسكندنافي||{0} ميل اسكندنافي|two=ميلان اسكندنافيان|few={0} أميال اسكندنافية|many={0} ميلًا اسكندنافيًا
+unit.long.millimeter	مليمتر||{0} مليمتر|two=مليمتران|many={0} مليمترًا
+unit.long.second	ثانية|{0} في الثانية|{0} ثانية|one=ثانية|two=ثانيتان|few={0} ثوانٍ
+unit.long.yard	ياردة||{0} ياردة|one=ياردة|two=ياردتان|few={0} ياردات
+unit.narrow.acre	فدان||{0} فدان|one=فدان|two=فدانان|few={0} أفدنة|many={0} فدانًا
+unit.narrow.gram	غم|{0} غ|{0} غم
+unit.narrow.hectare	هكتار||{0} هكتار|two=هكتاران|few={0} هكتارات|many={0} هكتارًا
+unit.narrow.inch	بوصة|{0}/بوصة|{0} بوصة|two=بوصتان|few={0} بوصات
+unit.narrow.kilogram	كغم|{0}/كغ|{0} كغم
+unit.narrow.meter	متر|{0}/م|{0} م
+unit.narrow.mile-per-gallon	ميل/غالون||{0} ميل/غالون|two=ميلان/غالون|few={0} أميال/غالون|many={0} ميلًا/غالون
+unit.narrow.mile-per-hour	ميل/س||{0} ميل/س|two=ميلان/س|few={0} أميال/س|many={0} ميلًا/س
+unit.narrow.mile-scandinavian	ميل اسكندنافي||{0} ميل اسكندنافي|two=ميلان اسكندنافيان|few={0} أميال اسكندنافية|many={0} ميلًا اسكندنافيًا
+unit.narrow.pound	رطل|{0}/رطل|{0} رطل|two=رطلان|few={0} أرطال|many={0} رطلُا
+unit.narrow.year	سنوات|{0}/سنة|{0} سنة|one=سنة|two=سنتان|few={0} سنوات
+unit.short.acre	فدان||{0} فدان|one=فدان|two=فدانان|few={0} أفدنة|many={0} فدانًا
+unit.short.fluid-ounce	أونصة سائلة||{0} أونصة سائلة|one=أونصة س|two=أونصتان سائلتان|few={0} أونصات سائلة|many={0} أونصة س
+unit.short.foot	قدم|{0}/قدم|{0} قدم|one=قدم|two=قدمان|few={0} أقدام|many={0} قدمًا
+unit.short.gram	غرام|{0}/غرام|{0} غرام|one=غرام|two=غرامان|few={0} غرامات|many={0} غرامًا
+unit.short.hectare	هكتار||{0} هكتار|two=هكتاران|few={0} هكتارات|many={0} هكتارًا
+unit.short.inch	بوصة|{0}/بوصة|{0} بوصة|two=بوصتان|few={0} بوصات
+unit.short.liter	لتر|{0}/ل|{0} لتر|one=لتر|two=لتران|few={0} لترات|many={0} لترًا
+unit.short.liter-per-kilometer	لتر/كم||{0} لتر/كم|two=لتران/كم|few={0} لترات/كم|many={0} لترًا/كم
+unit.short.mile	ميل||{0} ميل|one=ميل|two=ميلان|few={0} أميال
+unit.short.mile-per-gallon	ميل/غالون||{0} ميل/غالون|two=ميلان/غالون|few={0} أميال/غالون|many={0} ميلًا/غالون
+unit.short.mile-per-hour	ميل/س||{0} ميل/س|two=ميلان/س|few={0} أميال/س|many={0} ميلًا/س
+unit.short.mile-scandinavian	ميل اسكندنافي||{0} ميل اسكندنافي|two=ميلان اسكندنافيان|few={0} أميال اسكندنافية|many={0} ميلًا اسكندنافيًا
+unit.short.pound	رطل|{0}/رطل|{0} رطل|two=رطلان|few={0} أرطال|many={0} رطلُا
+unit.short.yard	ياردة||{0} ياردة|one=ياردة|two=ياردتان|few={0} ياردات
+unit.short.year	سنوات|{0}/سنة|{0} سنة|one=سنة|two=سنتان|few={0} سنوات
+=ar-SD
+nu	arab|arab
+=ar-SO
+currency.SOS	شلن صومالي|S|
+nu	arab|arab
+symbols.latn	.|,|٪|‎+|‎-|~|E|∞|ليس رقمًا|:||
+=ar-SS
+currency.GBP	جنيه إسترليني|GB£|UK£
+currency.SSP	جنيه جنوب السودان|£||جنيه جنوب السودان|two=جنيهان جنوب السودان|few=جنيهات جنوب السودان|many=جنيهًا جنوب السودان
+nu	arab|arab
+=ar-SY
+nu	arab|arab
+=ar-TD
+nu	arab|arab
+=ar-TN
+symbols.latn	,|.|‎%‎|‎+|‎-|~|E|∞|ليس رقمًا|:||
+=ar-YE
+nu	arab|arab
