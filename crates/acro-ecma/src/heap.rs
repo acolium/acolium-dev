@@ -440,6 +440,12 @@ pub enum Kind {
         class: u8,
         data: u32,
     },
+    /// An Intl object of the class `class` (`intl::LOCALE`, ...), whose internal slots are the
+    /// elements of the internal array `data`.
+    Intl {
+        class: u8,
+        data: u32,
+    },
     /// An arguments object: elements hold the argument values, and its `length` and `callee` are
     /// ordinary properties. In sloppy code an index that names a parameter is mapped to it: `env`
     /// is the function's environment and `map` is an internal array holding each mapped index's
@@ -2502,7 +2508,7 @@ impl Heap {
                         mark(value, &mut stack, &mut object_live, &mut string_live);
                     }
                 }
-                Kind::Temporal { data, .. } => {
+                Kind::Temporal { data, .. } | Kind::Intl { data, .. } => {
                     mark(
                         Value::object(ObjRef(data)),
                         &mut stack,
@@ -2751,6 +2757,10 @@ impl Heap {
                     data: forward_object(data),
                 },
                 Kind::Temporal { class, data } => Kind::Temporal {
+                    class,
+                    data: forward_object(data),
+                },
+                Kind::Intl { class, data } => Kind::Intl {
                     class,
                     data: forward_object(data),
                 },

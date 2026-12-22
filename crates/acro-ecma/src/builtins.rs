@@ -2045,12 +2045,38 @@ impl Builder<'_> {
 
     /// A Temporal built-in function named `name`, which the caller defines.
     fn temporal_function(&mut self, op: crate::temporal::Op, name: &str) -> Result<ObjRef, Fault> {
+        self.function_with_id(crate::temporal::id(op), name, crate::temporal::length(op))
+    }
+
+    /// An Intl built-in function named `name`, which the caller defines.
+    fn intl_function(&mut self, op: crate::intl::Op, name: &str) -> Result<ObjRef, Fault> {
+        self.function_with_id(crate::intl::id(op), name, crate::intl::length(op))
+    }
+
+    fn function_with_id(&mut self, id: u16, name: &str, length: u8) -> Result<ObjRef, Fault> {
         let function = self.heap.alloc_object(
             Value::object(self.function_proto),
-            Kind::Native(crate::temporal::id(op), self.realm),
+            Kind::Native(id, self.realm),
         )?;
-        self.function_properties(function, name, crate::temporal::length(op))?;
+        self.function_properties(function, name, length)?;
         Ok(function)
+    }
+
+    /// Defines an accessor whose getter is the function `getter`.
+    fn define_getter(&mut self, target: ObjRef, name: &str, getter: ObjRef) -> Result<(), Fault> {
+        let key = self.intern_property_name(name)?;
+        let kind = Kind::Accessor {
+            get: getter.0,
+            set: NO_OBJECT,
+        };
+        let pair = self.heap.alloc_object(Value::NULL, kind)?;
+        self.heap.add_property_with(
+            target,
+            key,
+            Value::object(pair),
+            ATTR_ACCESSOR | ATTR_CONFIGURABLE,
+        )?;
+        Ok(())
     }
 
     fn method(&mut self, target: ObjRef, name: &str, id: Native) -> Result<ObjRef, Fault> {
@@ -2172,18 +2198,7 @@ fn temporal_namespace(
         }
         for &(name, op) in class.getters {
             let getter = b.temporal_function(op, &format!("get {name}"))?;
-            let key = b.intern_property_name(name)?;
-            let kind = Kind::Accessor {
-                get: getter.0,
-                set: NO_OBJECT,
-            };
-            let pair = b.heap.alloc_object(Value::NULL, kind)?;
-            b.heap.add_property_with(
-                proto,
-                key,
-                Value::object(pair),
-                ATTR_ACCESSOR | ATTR_CONFIGURABLE,
-            )?;
+            b.define_getter(proto, name, getter)?;
         }
         for &(name, op) in class.methods {
             let function = b.temporal_function(op, name)?;
@@ -2202,6 +2217,60 @@ fn temporal_namespace(
     b.heap
         .add_property_with(now, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
     b.define(namespace, "Now", Value::object(now))?;
+    Ok((namespace, protos))
+}
+
+/// Creates the Intl object of the current realm. Returns it and the prototype of each class.
+pub(crate) fn intl_namespace(
+    vm: &mut Vm,
+) -> Result<(ObjRef, [ObjRef; crate::intl::CLASS_COUNT]), Fault> {
+    let object_proto = vm.realm.object_proto;
+    let mut b = Builder {
+        heap: &mut vm.heap,
+        function_proto: vm.realm.function_proto,
+        realm: vm.realm_id,
+        native_shape: None,
+        frequent_names: [Value::UNDEFINED; 16],
+        property_atoms: [u32::MAX; BOOTSTRAP_ATOM_CACHE_SLOTS],
+    };
+    let namespace = b.object(object_proto)?;
+    let tag = b.string("Intl")?;
+    b.heap
+        .add_property_with(namespace, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
+    for &(name, op) in crate::intl::FUNCTIONS {
+        let function = b.intl_function(op, name)?;
+        b.define(namespace, name, Value::object(function))?;
+    }
+    let mut protos = [object_proto; crate::intl::CLASS_COUNT];
+    for (class, slot) in crate::intl::CLASSES.iter().zip(protos.iter_mut()) {
+        let proto = b.object(object_proto)?;
+        *slot = proto;
+        let constructor = b.intl_function(class.constructor, class.name)?;
+        b.define(namespace, class.name, Value::object(constructor))?;
+        b.heap
+            .add_property_with(constructor, names::PROTOTYPE, Value::object(proto), 0)?;
+        b.heap.add_property_with(
+            proto,
+            names::CONSTRUCTOR,
+            Value::object(constructor),
+            ATTR_WRITABLE | ATTR_CONFIGURABLE,
+        )?;
+        for &(name, op) in class.statics {
+            let function = b.intl_function(op, name)?;
+            b.define(constructor, name, Value::object(function))?;
+        }
+        for &(name, op) in class.getters {
+            let getter = b.intl_function(op, &format!("get {name}"))?;
+            b.define_getter(proto, name, getter)?;
+        }
+        for &(name, op) in class.methods {
+            let function = b.intl_function(op, name)?;
+            b.define(proto, name, Value::object(function))?;
+        }
+        let tag = b.string(&format!("Intl.{}", class.name))?;
+        b.heap
+            .add_property_with(proto, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
+    }
     Ok((namespace, protos))
 }
 
@@ -3895,6 +3964,8 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         temporal,
         temporal_protos,
         date_to_temporal_instant,
+        intl_protos: [object_proto; crate::intl::CLASS_COUNT],
+        intl_defined: false,
         finalization_registry_proto,
         shared_array_buffer_proto,
         data_view_proto,
@@ -4354,7 +4425,7 @@ fn get_index(vm: &mut Vm, target: Value, index: u64) -> VmResult<Value> {
 }
 
 /// Reads `receiver[index]` if the index is present, as an own element or through the prototype.
-fn present_element(vm: &mut Vm, receiver: Value, index: u64) -> VmResult<Option<Value>> {
+pub(crate) fn present_element(vm: &mut Vm, receiver: Value, index: u64) -> VmResult<Option<Value>> {
     if let (Some(object), Ok(element)) = (receiver.as_object(), u32::try_from(index)) {
         let record = *vm.heap.object(object)?;
         if let Some(value) = vm.heap.element(&record, element)? {
@@ -6896,7 +6967,7 @@ pub(crate) fn resolves_own_prototype_id(id: u16) -> bool {
 pub(crate) fn is_constructible_id(id: u16) -> bool {
     match ALL.get(usize::from(id)) {
         Some(&native) => is_constructible(native),
-        None => crate::temporal::is_constructible_id(id),
+        None => crate::temporal::is_constructible_id(id) || crate::intl::is_constructible_id(id),
     }
 }
 
@@ -6974,6 +7045,9 @@ fn dispatch_native(
     construct: bool,
 ) -> VmResult<Value> {
     let Some(&native) = ALL.get(usize::from(id)) else {
+        if id >= crate::intl::BASE {
+            return crate::intl::dispatch(vm, id, this, args, construct);
+        }
         return crate::temporal::dispatch(vm, id, this, args, construct);
     };
     if construct && !is_constructible(native) {

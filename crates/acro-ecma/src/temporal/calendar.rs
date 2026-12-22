@@ -55,6 +55,13 @@ const CALENDARS: [(Calendar, &str); 16] = [
 ];
 
 impl Calendar {
+    /// The identifiers of all calendars, sorted.
+    pub(crate) fn ids() -> Vec<&'static str> {
+        let mut ids: Vec<&str> = CALENDARS.iter().map(|(_, id)| *id).collect();
+        ids.sort_unstable();
+        ids
+    }
+
     pub(crate) fn id(self) -> &'static str {
         CALENDARS[self as usize].1
     }

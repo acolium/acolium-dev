@@ -27,6 +27,7 @@ mod from_async;
 mod generator;
 mod heap;
 mod host;
+mod intl;
 mod iterator_helpers;
 mod json;
 mod legacy_function;
@@ -506,13 +507,19 @@ impl Runtime {
         defined.map_err(|error| self.execution_error(error))
     }
 
-    /// Defines the global `name` as the Temporal namespace object. Temporal is incomplete (only
-    /// `Temporal.Duration` and `Temporal.PlainDate`, with the iso8601 calendar), so no global
-    /// names it unless the host asks.
+    /// Defines the global `name` as the Temporal namespace object. No global names it unless the
+    /// host asks, and its system time zone is always UTC.
     pub fn define_temporal(&mut self, name: &str) -> Result<(), EvalError> {
         let defined = self
             .vm
             .define_host_global(name, realms::HostGlobal::Temporal);
+        defined.map_err(|error| self.execution_error(error))
+    }
+
+    /// Defines the global `name` as the Intl object of ECMA-402 and makes the `toLocaleString`
+    /// methods use it. The default locale is `en-US`.
+    pub fn define_intl(&mut self, name: &str) -> Result<(), EvalError> {
+        let defined = self.vm.define_host_global(name, realms::HostGlobal::Intl);
         defined.map_err(|error| self.execution_error(error))
     }
 

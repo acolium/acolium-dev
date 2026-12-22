@@ -931,6 +931,9 @@ fn acro_run(run: &Run<'_>, limits: Limits) -> Result<Outcome, Outcome> {
     runtime
         .define_temporal("Temporal")
         .map_err(|error| setup(format!("{error:?}")))?;
+    runtime
+        .define_intl("Intl")
+        .map_err(|error| setup(format!("{error:?}")))?;
     // `$262.createRealm()` runs the same prelude in the new realm and returns its `$262`.
     runtime
         .define_realm_creator("__hostCreateRealm", &format!("{HOST_PRELUDE}$262;"))

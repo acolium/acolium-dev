@@ -12,7 +12,7 @@
 //! far: Duration, Instant, ZonedDateTime and the Plain classes (Date, Time, DateTime, YearMonth, MonthDay),
 //! with the iso8601 calendar only.
 
-mod calendar;
+pub(crate) mod calendar;
 mod calendar_math;
 mod duration;
 mod instant;
@@ -26,7 +26,7 @@ mod plain_month_day;
 mod plain_time;
 mod plain_year_month;
 mod relative;
-mod time_zone;
+pub(crate) mod time_zone;
 mod time_zone_data;
 mod zoned_date_time;
 
@@ -951,7 +951,7 @@ pub(crate) fn get(vm: &mut Vm, object: Value, key: &str) -> VmResult<Value> {
 
 /// GetOption with the string type: the index of the value in `allowed`, `default` when the
 /// property is undefined, or a RangeError for any other string.
-fn string_option(
+pub(crate) fn string_option(
     vm: &mut Vm,
     options: Value,
     key: &str,

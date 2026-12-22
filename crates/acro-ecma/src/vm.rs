@@ -254,6 +254,11 @@ pub struct Realm {
     /// Date.prototype.toTemporalInstant, which Date.prototype has only once the host defines
     /// Temporal.
     pub date_to_temporal_instant: ObjRef,
+    /// The prototypes of the Intl classes, indexed by their `Kind::Intl` class. Until the host
+    /// defines `Intl` (`Runtime::define_intl`) each is %Object.prototype%.
+    pub intl_protos: [ObjRef; crate::intl::CLASS_COUNT],
+    /// Whether the host defined `Intl`, which makes the `toLocaleString` methods use it.
+    pub intl_defined: bool,
     pub typed_array_proto: ObjRef,
     /// The prototypes of the twelve typed array constructors, in `Element::ALL` order.
     pub typed_protos: [ObjRef; 12],
@@ -334,6 +339,7 @@ impl Realm {
         ];
         handles.extend(self.typed_protos.iter_mut());
         handles.extend(self.temporal_protos.iter_mut());
+        handles.extend(self.intl_protos.iter_mut());
         handles.extend(self.typed_ctors.iter_mut());
         handles
     }

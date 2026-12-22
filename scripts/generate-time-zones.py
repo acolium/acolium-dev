@@ -174,6 +174,11 @@ def main():
         begin = len(transitions_out)
         transitions_out += transitions
         zones_out.append((index_of[zone], first, begin, len(transitions_out), rule_index))
+    regions = []
+    for line in (SOURCE / "zone.tab").read_text().splitlines():
+        if not line.startswith("#"):
+            region, _, name = line.split("\t")[:3]
+            regions.append((region, index_of[name]))
     out = [
         "//! The time zones of the IANA time zone database, which is in the public domain. Generated\n"
         f"//! by scripts/generate-time-zones.py from version {version}; do not edit by hand.\n",
@@ -189,6 +194,10 @@ def main():
         "/// transition, the range in [`TRANSITIONS`], and the index in [`RULES`] or 255.",
         f"pub(super) static ZONES: [ZoneData; {len(zones_out)}] = [",
         *(f"    ZoneData({name}, {first}, {begin}, {end}, {rule})," for name, first, begin, end, rule in zones_out),
+        "];\n",
+        "/// The zones of each region: an ISO 3166 code and an index in [`NAMES`], sorted.",
+        f"pub(super) static ZONES_OF_REGION: [(&str, u16); {len(regions)}] = [",
+        *(f'    ("{region}", {index}),' for region, index in sorted(regions)),
         "];\n",
         "/// The recurring rules that zones follow after their last transition.",
         f"pub(super) static RULES: [Rule; {len(rules)}] = [",

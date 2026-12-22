@@ -35,6 +35,8 @@ pub(crate) enum HostGlobal {
     HtmlDda,
     /// The Temporal namespace object, which is incomplete and so is not a global by default.
     Temporal,
+    /// The Intl object (ECMA-402), which a host opts in to because of its data and start-up cost.
+    Intl,
 }
 
 impl Vm {
@@ -249,6 +251,12 @@ impl Vm {
                     heap::ATTR_WRITABLE | heap::ATTR_CONFIGURABLE,
                 )?;
                 Value::object(self.realm.temporal)
+            }
+            HostGlobal::Intl => {
+                let (namespace, protos) = crate::builtins::intl_namespace(self)?;
+                self.realm.intl_protos = protos;
+                self.realm.intl_defined = true;
+                Value::object(namespace)
             }
         };
         let atom = self.heap.intern_str(name)?;

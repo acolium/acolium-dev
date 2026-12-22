@@ -9,7 +9,7 @@
 use super::NS_PER_DAY;
 use super::iso;
 use super::parse;
-use super::time_zone_data::{NAMES, RULES, TRANSITIONS, ZONES};
+use super::time_zone_data::{NAMES, RULES, TRANSITIONS, ZONES, ZONES_OF_REGION};
 
 const NS_PER_SECOND: i128 = 1_000_000_000;
 const SECONDS_PER_DAY: i64 = 86_400;
@@ -249,6 +249,27 @@ impl Zone {
         };
         found.map(|(second, _)| i128::from(second) * NS_PER_SECOND)
     }
+}
+
+/// The primary identifier of every zone, sorted.
+pub(crate) fn primary_names() -> Vec<&'static str> {
+    let names = ZONES
+        .iter()
+        .filter_map(|zone| NAMES.get(usize::from(zone.0)).map(|(name, _)| *name));
+    let mut names: Vec<&str> = names.collect();
+    names.sort_unstable();
+    names
+}
+
+/// The zones in common use in a region, sorted.
+pub(crate) fn names_in_region(region: &str) -> Vec<&'static str> {
+    let found = ZONES_OF_REGION
+        .iter()
+        .filter(|(code, _)| *code == region)
+        .filter_map(|(_, name)| NAMES.get(usize::from(*name)).map(|(name, _)| *name));
+    let mut names: Vec<&str> = found.collect();
+    names.sort_unstable();
+    names
 }
 
 #[cfg(test)]
