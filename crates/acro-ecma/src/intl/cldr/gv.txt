@@ -134,6 +134,7 @@ currency.XCD	XCD|EC$|$
 currency.XCG	XCG|Cg.|
 currency.XOF	XOF|F CFA|
 currency.XPF	XPF|CFPF|
+currency.XXX	XXX|¤|
 currency.ZAR	ZAR||R
 currency.ZMW	ZMW||ZK
 grouping	1
@@ -146,6 +147,46 @@ list.disjunction.short	{0} or {1}|{0}, {1}|{0}, {1}|{0}, or {1}
 list.unit.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 list.unit.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+name.language.gv	Gaelg
+name.long.field.day	Day
+name.long.field.dayPeriod	Dayperiod
+name.long.field.era	Era
+name.long.field.hour	Hour
+name.long.field.minute	Minute
+name.long.field.month	Month
+name.long.field.quarter	Quarter
+name.long.field.second	Second
+name.long.field.timeZoneName	Zone
+name.long.field.weekOfYear	Week
+name.long.field.weekday	Day of the Week
+name.long.field.year	Year
+name.narrow.field.day	Day
+name.narrow.field.dayPeriod	Dayperiod
+name.narrow.field.era	Era
+name.narrow.field.hour	Hour
+name.narrow.field.minute	Minute
+name.narrow.field.month	Month
+name.narrow.field.quarter	Quarter
+name.narrow.field.second	Second
+name.narrow.field.timeZoneName	Zone
+name.narrow.field.weekOfYear	Week
+name.narrow.field.weekday	Day of the Week
+name.narrow.field.year	Year
+name.pattern	{0} ({1})|{0}, {1}
+name.region.GB	Rywvaneth Unys
+name.region.IM	Ellan Vannin
+name.short.field.day	Day
+name.short.field.dayPeriod	Dayperiod
+name.short.field.era	Era
+name.short.field.hour	Hour
+name.short.field.minute	Minute
+name.short.field.month	Month
+name.short.field.quarter	Quarter
+name.short.field.second	Second
+name.short.field.timeZoneName	Zone
+name.short.field.weekOfYear	Week
+name.short.field.weekday	Day of the Week
+name.short.field.year	Year
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00|¤ #,##0.00|{0}–{1}
 relative.long.day.auto	-1=yesterday|0=today|1=tomorrow

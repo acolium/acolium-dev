@@ -222,6 +222,7 @@ currency.XCD	دلار شرق کارائیب|$EC|$
 currency.XCG	گیلدر کارائیب|Cg.|
 currency.XOF	فرانک CFA غرب افریقا|فرانک CFA|
 currency.XPF	فرانک اقیانوسیه|CFPF|
+currency.XXX	ارز نامشخص|¤||(ارز نامشخص)
 currency.YER	ریال یمن||
 currency.ZAR	راند افریقای جنوبی||R
 currency.ZMW	کواچای زامبیا||ZK
@@ -236,6 +237,1077 @@ list.disjunction.short	{0} یا {1}|{0}،‏ {1}|{0}،‏ {1}|{0}، یا {1}
 list.unit.long	{0} و {1}|{0}،‏ {1}|{0}،‏ {1}|{0}، و {1}
 list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
 list.unit.short	{0}،‏ {1}|{0}،‏ {1}|{0}،‏ {1}|{0}، و {1}
+name.calendar.buddhist	تقویم بودایی
+name.calendar.chinese	تقویم چینی
+name.calendar.coptic	تقویم قبطی
+name.calendar.dangi	تقویم دانگی
+name.calendar.ethioaa	تقویم اتیوپیایی عامت عالم
+name.calendar.ethiopic	تقویم اتیوپیایی
+name.calendar.gregory	تقویم میلادی
+name.calendar.hebrew	تقویم عبری
+name.calendar.indian	تقویم ملی هند
+name.calendar.islamic	تقویم هجری قمری
+name.calendar.islamic-civil	تقویم هجری قمری جدولی مدنی
+name.calendar.islamic-rgsa	قویم هجری قمری هلالی عربستان سعودی
+name.calendar.islamic-tbla	تقویم هجری قمری جدولی نجومی
+name.calendar.islamic-umalqura	تقویم هجری قمری ام‌القری
+name.calendar.iso8601	تقویم ایزو ۸۶۰۱
+name.calendar.japanese	تقویم ژاپنی
+name.calendar.persian	تقویم هجری شمسی
+name.calendar.roc	تقویم جمهوری چین (تایوان)
+name.language.aa	آفاری
+name.language.ab	آبخازی
+name.language.ace	آچئی
+name.language.ach	آچولیایی
+name.language.ada	آدانگمه‌ای
+name.language.ady	آدیجیایی
+name.language.ae	اوستایی
+name.language.aeb	عربی تونسی
+name.language.af	آفریکانس
+name.language.afh	آفریهیلی
+name.language.agq	آگیم
+name.language.ain	آینویی
+name.language.ak	آکان
+name.language.akk	اکدی
+name.language.akz	آلابامایی
+name.language.ale	آلئوتی
+name.language.am	امهری
+name.language.an	آراگونی
+name.language.ang	انگلیسی باستان
+name.language.ann	اوبولو
+name.language.anp	آنگیکا
+name.language.ar	عربی
+name.language.ar-001	عربی رسمی
+name.language.arc	آرامی
+name.language.arn	ماپوچه‌ای
+name.language.arp	آراپاهویی
+name.language.arq	عربی الجزایری
+name.language.ars	عربی نجدی
+name.language.arw	آراواکی
+name.language.ary	عربی مراکشی
+name.language.arz	عربی مصری
+name.language.as	آسامی
+name.language.asa	آسو
+name.language.ast	آستوری
+name.language.atj	آتیکامکو
+name.language.av	آواری
+name.language.awa	اودهی
+name.language.ay	آیمارایی
+name.language.az	ترکی آذربایجانی
+name.language.az-Arab	ترکی آذری جنوبی
+name.language.ba	باشقیری
+name.language.bal	بلوچی
+name.language.ban	بالیایی
+name.language.bar	باواریایی
+name.language.bas	باسایی
+name.language.bax	بمونی
+name.language.be	بلاروسی
+name.language.bej	بجایی
+name.language.bem	بمبایی
+name.language.bez	بنایی
+name.language.bg	بلغاری
+name.language.bgc	هارایاناوی
+name.language.bgn	بلوچی غربی
+name.language.bho	بوجپوری
+name.language.bi	بیسلاما
+name.language.bik	بیکولی
+name.language.bin	بینی
+name.language.bla	سیکسیکا
+name.language.blo	باسیلا
+name.language.bm	بامبارایی
+name.language.bn	بنگالی
+name.language.bo	تبتی
+name.language.bqi	لری بختیاری
+name.language.br	برتون
+name.language.bra	براج
+name.language.brh	براهویی
+name.language.brx	بودویی
+name.language.bs	بوسنیایی
+name.language.bua	بوریاتی
+name.language.bug	بوگینس
+name.language.byn	بلین
+name.language.ca	کاتالان
+name.language.cad	کادویی
+name.language.car	کاریبی
+name.language.cay	کایوگا
+name.language.ccp	چاکما
+name.language.ce	چچنی
+name.language.ceb	سبویی
+name.language.cgg	چیگا
+name.language.ch	چامورویی
+name.language.chb	چیبچا
+name.language.chg	جغتایی
+name.language.chk	چوکی
+name.language.chm	ماریایی
+name.language.cho	چوکتویی
+name.language.chp	چیپه‌ویه‌ای
+name.language.chr	چروکی
+name.language.chy	شایانی
+name.language.ckb	کردی مرکزی
+name.language.clc	چیلکوتن
+name.language.co	کورسی
+name.language.cop	قبطی
+name.language.cr	کریایی
+name.language.crg	میچیف
+name.language.crh	ترکی کریمه
+name.language.crj	کری جنوب شرقی
+name.language.crk	کری صحرایی
+name.language.crl	کری شمال شرقی
+name.language.crm	موس کری
+name.language.crr	آلگانکوین کارولینا
+name.language.crs	سیشل آمیختهٔ فرانسوی
+name.language.cs	چکی
+name.language.csb	کاشوبی
+name.language.csw	کری سوامپی
+name.language.cu	اسلاوی کلیسایی
+name.language.cv	چوواشی
+name.language.cy	ولزی
+name.language.da	دانمارکی
+name.language.dak	داکوتایی
+name.language.dar	دارگوا
+name.language.dav	تایتا
+name.language.de	آلمانی
+name.language.de-AT	آلمانی اتریش
+name.language.de-CH	آلمانی معیار سوئیس
+name.language.del	دلاواری
+name.language.dgr	دوگریب
+name.language.din	دینکایی
+name.language.dje	زرما
+name.language.doi	دوگری
+name.language.dsb	صُربی سفلی
+name.language.dua	دوآلایی
+name.language.dum	هلندی میانه
+name.language.dv	دیوهی
+name.language.dyo	دیولا فونی
+name.language.dyu	دایولایی
+name.language.dz	دزونگخا
+name.language.dzg	دازاگا
+name.language.ebu	امبو
+name.language.ee	اوه‌ای
+name.language.efi	افیکی
+name.language.egy	مصری کهن
+name.language.eka	اکاجوک
+name.language.el	یونانی
+name.language.elx	عیلامی
+name.language.en	انگلیسی
+name.language.en-AU	انگلیسی استرالیا
+name.language.en-CA	انگلیسی کانادا
+name.language.en-GB	انگلیسی بریتانیا
+name.language.en-US	انگلیسی آمریکا
+name.language.enm	انگلیسی میانه
+name.language.eo	اسپرانتو
+name.language.es	اسپانیایی
+name.language.es-419	اسپانیایی امریکای لاتین
+name.language.es-ES	اسپانیایی اروپا
+name.language.es-MX	اسپانیایی مکزیک
+name.language.et	استونیایی
+name.language.eu	باسکی
+name.language.ewo	اواندو
+name.language.fa	فارسی
+name.language.fa-AF	دری
+name.language.fan	فانگی
+name.language.fat	فانتیایی
+name.language.ff	فولانی
+name.language.fi	فنلاندی
+name.language.fil	فیلیپینی
+name.language.fj	فیجیایی
+name.language.fo	فارویی
+name.language.fon	فونی
+name.language.fr	فرانسوی
+name.language.fr-CA	فرانسوی کانادا
+name.language.fr-CH	فرانسوی سوئیس
+name.language.frc	فرانسوی کاجون
+name.language.frm	فرانسوی میانه
+name.language.fro	فرانسوی باستان
+name.language.frr	فریزی شمالی
+name.language.frs	فریزی شرقی
+name.language.fur	فریولیایی
+name.language.fy	فریسی غربی
+name.language.ga	ایرلندی
+name.language.gaa	گایی
+name.language.gag	گاگائوزیایی
+name.language.gay	گایویی
+name.language.gba	گبایایی
+name.language.gbz	دری زرتشتی
+name.language.gd	گیلی اسکاتلندی
+name.language.gez	گی‌ئزی
+name.language.gil	گیلبرتی
+name.language.gl	گالیسیایی
+name.language.glk	گیلکی
+name.language.gmh	آلمانی معیار میانه
+name.language.gn	گوارانی
+name.language.goh	آلمانی علیای باستان
+name.language.gon	گوندی
+name.language.gor	گورونتالو
+name.language.got	گوتی
+name.language.grb	گریبویی
+name.language.grc	یونانی کهن
+name.language.gsw	آلمانی سوئیسی
+name.language.gu	گجراتی
+name.language.guz	گوسی
+name.language.gv	مانی
+name.language.gwi	گویچ این
+name.language.ha	هوسایی
+name.language.hai	هایدایی
+name.language.haw	هاوایی
+name.language.hax	هایدا جنوبی
+name.language.he	عبری
+name.language.hi	هندی
+name.language.hif	هندی فیجیایی
+name.language.hil	هیلی‌گاینونی
+name.language.hit	هیتی
+name.language.hmn	همونگ
+name.language.ho	موتویی هیری
+name.language.hr	کروات
+name.language.hsb	صُربی علیا
+name.language.ht	هائیتیایی
+name.language.hu	مجاری
+name.language.hup	هوپا
+name.language.hur	هالکوملم
+name.language.hy	ارمنی
+name.language.hz	هریرویی
+name.language.ia	اینترلینگوا
+name.language.iba	ایبانی
+name.language.ibb	ایبیبیو
+name.language.id	اندونزیایی
+name.language.ie	اکسیدنتال
+name.language.ig	ایگبویی
+name.language.ii	یی سیچوان
+name.language.ik	اینوپیک
+name.language.ikt	اینوکتیتوت غرب کانادا
+name.language.ilo	ایلوکویی
+name.language.inh	اینگوشی
+name.language.io	ایدو
+name.language.is	ایسلندی
+name.language.it	ایتالیایی
+name.language.iu	اینوکتیتوت
+name.language.ja	ژاپنی
+name.language.jbo	لوجبان
+name.language.jgo	نگومبا
+name.language.jmc	ماچامه‌ای
+name.language.jpr	فارسی یهودی
+name.language.jrb	عربی یهودی
+name.language.jv	جاوه‌ای
+name.language.ka	گرجی
+name.language.kaa	قره‌قالپاقی
+name.language.kab	قبایلی
+name.language.kac	کاچینی
+name.language.kaj	جو
+name.language.kam	کامبایی
+name.language.kaw	کاویایی
+name.language.kbd	کاباردینی
+name.language.kcg	تیاپی
+name.language.kde	ماکونده
+name.language.kea	کابووردیانو
+name.language.kfo	کورو
+name.language.kg	کنگویی
+name.language.kgp	کاین گنگ
+name.language.kha	خاسیایی
+name.language.kho	ختنی
+name.language.khq	کوجراچینی
+name.language.khw	کهوار
+name.language.ki	کیکویویی
+name.language.kiu	کرمانجی
+name.language.kj	کوانیاما
+name.language.kk	قزاقی
+name.language.kkj	کاکایی
+name.language.kl	گرینلندی
+name.language.kln	کالنجین
+name.language.km	خمری
+name.language.kmb	کیمبوندویی
+name.language.kn	کانارا
+name.language.ko	کره‌ای
+name.language.koi	کومی پرمیاک
+name.language.kok	کنکانی
+name.language.kpe	کپله‌ای
+name.language.kr	کانوریایی
+name.language.krc	قره‌چایی‐بالکاری
+name.language.krl	کاریلیانی
+name.language.kru	کوروخی
+name.language.ks	کشمیری
+name.language.ksb	شامبالا
+name.language.ksf	بافیایی
+name.language.ksh	کولش
+name.language.ku	کردی
+name.language.kum	کومیکی
+name.language.kut	کوتنی
+name.language.kv	کومیایی
+name.language.kw	کورنی
+name.language.kwk	کواک والا
+name.language.kxv	کووی
+name.language.ky	قرقیزی
+name.language.la	لاتین
+name.language.lad	لادینو
+name.language.lag	لانگی
+name.language.lah	لاهندا
+name.language.lam	لامبا
+name.language.lb	لوگزامبورگی
+name.language.lez	لزگی
+name.language.lg	گاندایی
+name.language.li	لیمبورگی
+name.language.lij	لیگوری
+name.language.lil	لیلوئت
+name.language.lkt	لاکوتا
+name.language.lmo	لومبارد
+name.language.ln	لینگالا
+name.language.lo	لائوسی
+name.language.lol	مونگویی
+name.language.lou	کرئول لوئیزیانا
+name.language.loz	لوزیایی
+name.language.lrc	لری شمالی
+name.language.lsm	سامیا
+name.language.lt	لیتوانیایی
+name.language.lu	لوبایی‐کاتانگا
+name.language.lua	لوبایی‐لولوا
+name.language.lui	لویسنو
+name.language.lun	لوندایی
+name.language.luo	لوئویی
+name.language.lus	میزو
+name.language.luy	لویا
+name.language.lv	لتونیایی
+name.language.lzh	چینی ادبی
+name.language.mad	مادورایی
+name.language.mag	ماگاهیایی
+name.language.mai	مایدیلی
+name.language.mak	ماکاسار
+name.language.man	ماندینگویی
+name.language.mas	ماسایی
+name.language.mdf	مکشایی
+name.language.mdr	ماندار
+name.language.men	منده‌ای
+name.language.mer	مرویی
+name.language.mfe	موریسین
+name.language.mg	مالاگاسی
+name.language.mga	ایرلندی میانه
+name.language.mgh	ماکوا متو
+name.language.mgo	متایی
+name.language.mh	مارشالی
+name.language.mi	مائوری
+name.language.mic	میکماکی
+name.language.min	مینانگ‌کابویی
+name.language.mk	مقدونی
+name.language.ml	مالایالامی
+name.language.mn	مغولی
+name.language.mnc	مانچویی
+name.language.mni	مانیپوری
+name.language.moe	اینوآیموم
+name.language.moh	موهاکی
+name.language.mos	ماسیایی
+name.language.mr	مراتی
+name.language.ms	مالایی
+name.language.mt	مالتی
+name.language.mua	ماندانگی
+name.language.mul	چندین زبان
+name.language.mus	کریکی
+name.language.mwl	میراندی
+name.language.mwr	مارواری
+name.language.my	برمه‌ای
+name.language.myv	ارزیایی
+name.language.mzn	مازندرانی
+name.language.na	نائورویی
+name.language.nap	ناپلی
+name.language.naq	نامایی
+name.language.nb	نروژی بوک‌مُل
+name.language.nd	انده‌بله‌ای شمالی
+name.language.nds	آلمانی سفلی
+name.language.nds-NL	ساکسونی سفلی
+name.language.ne	نپالی
+name.language.new	نواریایی
+name.language.ng	اندونگایی
+name.language.nia	نیاسی
+name.language.niu	نیویی
+name.language.nl	هلندی
+name.language.nl-BE	فلمنگی
+name.language.nmg	کوازیو
+name.language.nn	نروژی نی‌نُشک
+name.language.nnh	نیامبون
+name.language.no	نروژی
+name.language.nog	نغایی
+name.language.non	نرس باستان
+name.language.nqo	نکو
+name.language.nr	انده‌بله‌ای جنوبی
+name.language.nso	سوتویی شمالی
+name.language.nus	نویر
+name.language.nv	ناواهویی
+name.language.nwc	نواریایی کلاسیک
+name.language.ny	نیانجایی
+name.language.nym	نیام‌وزیایی
+name.language.nyn	نیانکوله‌ای
+name.language.nyo	نیورویی
+name.language.nzi	نزیمایی
+name.language.oc	اکسیتان
+name.language.oj	اوجیبوایی
+name.language.ojb	اوجیبوای شمالی
+name.language.ojc	اوجیبوای مرکزی
+name.language.ojs	اوجی-کری
+name.language.ojw	اوجیبوای غربی
+name.language.oka	اوکاناگان
+name.language.om	اورومویی
+name.language.or	اوریه‌ای
+name.language.os	آسی
+name.language.osa	اوسیجی
+name.language.ota	ترکی عثمانی
+name.language.pa	پنجابی
+name.language.pag	پانگاسینانی
+name.language.pal	پهلوی
+name.language.pam	پامپانگایی
+name.language.pap	پاپیامنتو
+name.language.pau	پالائویی
+name.language.pcm	نیم‌زبان نیجریه‌ای
+name.language.pdc	آلمانی پنسیلوانیایی
+name.language.peo	فارسی باستان
+name.language.phn	فنیقی
+name.language.pi	پالی
+name.language.pis	پی‌جین
+name.language.pl	لهستانی
+name.language.pon	پانپیی
+name.language.pqm	ملیسیت - پاسماکودی
+name.language.prg	پروسی
+name.language.pro	پرووانسی باستان
+name.language.ps	پشتو
+name.language.pt	پرتغالی
+name.language.pt-BR	پرتغالی برزیل
+name.language.pt-PT	پرتغالی اروپا
+name.language.qu	کچوایی
+name.language.quc	کیچه‌
+name.language.raj	راجستانی
+name.language.rap	راپانویی
+name.language.rar	راروتونگایی
+name.language.rhg	روهینگیا
+name.language.rm	رومانش
+name.language.rn	روندیایی
+name.language.ro	رومانیایی
+name.language.ro-MD	مولداویایی
+name.language.rof	رومبویی
+name.language.rom	رومانویی
+name.language.ru	روسی
+name.language.rup	آرومانی
+name.language.rw	کینیارواندایی
+name.language.rwk	روایی
+name.language.sa	سانسکریت
+name.language.sad	سانداوه‌ای
+name.language.sah	یاقوتی
+name.language.sam	آرامی سامری
+name.language.saq	سامبورو
+name.language.sas	ساساکی
+name.language.sat	سانتالی
+name.language.sba	انگامبایی
+name.language.sbp	سانگویی
+name.language.sc	ساردینیایی
+name.language.scn	سیسیلی
+name.language.sco	اسکاتلندی
+name.language.sd	سندی
+name.language.sdh	کردی جنوبی
+name.language.se	سامی شمالی
+name.language.seh	سنا
+name.language.sel	سلکوپی
+name.language.ses	کویرابورا سنی
+name.language.sg	سانگو
+name.language.sga	ایرلندی باستان
+name.language.sh	صرب و کرواتی
+name.language.shi	تاچل‌هیت
+name.language.shn	شانی
+name.language.shu	عربی چادی
+name.language.si	سینهالی
+name.language.sid	سیدامویی
+name.language.sk	اسلواکی
+name.language.sl	اسلوونیایی
+name.language.slh	لاشوتسید جنوبی
+name.language.sli	سیلزیایی سفلی
+name.language.sm	ساموآیی
+name.language.sma	سامی جنوبی
+name.language.smj	لوله سامی
+name.language.smn	ایناری سامی
+name.language.sms	اسکولت سامی
+name.language.sn	شونایی
+name.language.snk	سونینکه‌ای
+name.language.so	سومالیایی
+name.language.sog	سغدی
+name.language.sq	آلبانیایی
+name.language.sr	صربی
+name.language.srn	زبان اسرانان
+name.language.srr	سریری
+name.language.ss	سوازیایی
+name.language.ssy	ساهو
+name.language.st	سوتوی جنوبی
+name.language.str	سالیش استریتز
+name.language.su	سوندایی
+name.language.suk	سوکومایی
+name.language.sus	سوسویی
+name.language.sux	سومری
+name.language.sv	سوئدی
+name.language.sw	سواحیلی
+name.language.sw-CD	سواحیلی کنگو
+name.language.swb	کوموری
+name.language.syc	سریانی کلاسیک
+name.language.syr	سریانی
+name.language.szl	سیلزیایی
+name.language.ta	تامیلی
+name.language.tce	توچون جنوبی
+name.language.te	تلوگویی
+name.language.tem	تمنه‌ای
+name.language.teo	تسویی
+name.language.ter	ترنو
+name.language.tet	تتومی
+name.language.tg	تاجیکی
+name.language.tgx	تاگیش
+name.language.th	تایلندی
+name.language.tht	تالتان
+name.language.ti	تیگرینیایی
+name.language.tig	تیگره‌ای
+name.language.tiv	تیوی
+name.language.tk	ترکمنی
+name.language.tl	تاگالوگی
+name.language.tlh	کلینگون
+name.language.tli	تلین‌گیتی
+name.language.tmh	تاماشقی
+name.language.tn	تسوانایی
+name.language.to	تونگایی
+name.language.tog	تونگایی نیاسا
+name.language.tok	توکی پونا
+name.language.tpi	توک‌پیسینی
+name.language.tr	ترکی استانبولی
+name.language.trv	تاروکویی
+name.language.ts	تسونگایی
+name.language.tsi	تسیم‌شیانی
+name.language.tt	تاتاری
+name.language.ttm	تاچونی شمالی
+name.language.tum	تومبوکایی
+name.language.tvl	تووالویی
+name.language.tw	توی‌یایی
+name.language.twq	تسواکی
+name.language.ty	تاهیتیایی
+name.language.tyv	تووایی
+name.language.tzm	آمازیغی اطلس مرکزی
+name.language.udm	اودمورتی
+name.language.ug	اویغوری
+name.language.uga	اوگاریتی
+name.language.uk	اوکراینی
+name.language.umb	امبوندویی
+name.language.und	زبان نامشخص
+name.language.ur	اردو
+name.language.uz	ازبکی
+name.language.vai	ویایی
+name.language.ve	وندایی
+name.language.vec	ونیزی
+name.language.vi	ویتنامی
+name.language.vmw	ماکوا
+name.language.vo	ولاپوک
+name.language.vot	وتی
+name.language.vun	ونجو
+name.language.wa	والونی
+name.language.wae	والسر
+name.language.wal	والامو
+name.language.war	وارایی
+name.language.was	واشویی
+name.language.wbp	وارلپیری
+name.language.wo	ولوفی
+name.language.wuu	وو چینی
+name.language.xal	قلموقی
+name.language.xh	خوسایی
+name.language.xnr	کانگری
+name.language.xog	سوگایی
+name.language.yao	یائویی
+name.language.yap	یاپی
+name.language.yav	یانگبنی
+name.language.ybb	یمبایی
+name.language.yi	یدی
+name.language.yo	یوروبایی
+name.language.yrl	نهین گاتو
+name.language.yue	کانتونی
+name.language.za	ژوانگی
+name.language.zap	زاپوتکی
+name.language.zen	زناگا
+name.language.zgh	آمازیغی معیار مراکش
+name.language.zh	چینی
+name.language.zh-Hans	چینی ساده‌شده
+name.language.zh-Hant	چینی سنتی
+name.language.zu	زولویی
+name.language.zun	زونیایی
+name.language.zxx	بدون محتوای زبانی
+name.language.zza	زازایی
+name.long.field.day	روز
+name.long.field.dayPeriod	ق.ظ/ب.ظ
+name.long.field.era	دوره
+name.long.field.hour	ساعت
+name.long.field.minute	دقیقه
+name.long.field.month	ماه
+name.long.field.quarter	سه‌ماهه
+name.long.field.second	ثانیه
+name.long.field.timeZoneName	منطقهٔ زمانی
+name.long.field.weekOfYear	هفته
+name.long.field.weekday	روز هفته
+name.long.field.year	سال
+name.narrow.field.day	روز
+name.narrow.field.dayPeriod	ق.ظ/ب.ظ
+name.narrow.field.era	دوره
+name.narrow.field.hour	ساعت
+name.narrow.field.minute	دقیقه
+name.narrow.field.month	ماه
+name.narrow.field.quarter	سه‌ماهه
+name.narrow.field.second	ثانیه
+name.narrow.field.timeZoneName	منطقهٔ زمانی
+name.narrow.field.weekOfYear	هفته
+name.narrow.field.weekday	روز هفته
+name.narrow.field.year	سال
+name.pattern	{0} ({1})|{0}، {1}
+name.region.001	جهان
+name.region.002	افریقا
+name.region.003	امریکای شمالی
+name.region.005	امریکای جنوبی
+name.region.009	اقیانوسیه
+name.region.011	غرب افریقا
+name.region.013	امریکای مرکزی
+name.region.014	شرق افریقا
+name.region.015	شمال افریقا
+name.region.017	مرکز افریقا
+name.region.018	جنوب افریقا
+name.region.019	امریکا
+name.region.021	شمال امریکا
+name.region.029	کارائیب
+name.region.030	شرق آسیا
+name.region.034	جنوب آسیا
+name.region.035	جنوب شرق آسیا
+name.region.039	جنوب اروپا
+name.region.053	استرالزی
+name.region.054	ملانزی
+name.region.057	ناحیهٔ میکرونزی
+name.region.061	پلی‌نزی
+name.region.142	آسیا
+name.region.143	آسیای مرکزی
+name.region.145	غرب آسیا
+name.region.150	اروپا
+name.region.151	شرق اروپا
+name.region.154	شمال اروپا
+name.region.155	غرب اروپا
+name.region.202	افریقای جنوب صحرا
+name.region.419	امریکای لاتین
+name.region.AC	جزایر آسنسیون
+name.region.AD	آندورا
+name.region.AE	امارات متحدهٔ عربی
+name.region.AF	افغانستان
+name.region.AG	آنتیگوا و باربودا
+name.region.AI	آنگویلا
+name.region.AL	آلبانی
+name.region.AM	ارمنستان
+name.region.AO	آنگولا
+name.region.AQ	جنوبگان
+name.region.AR	آرژانتین
+name.region.AS	ساموآی امریکا
+name.region.AT	اتریش
+name.region.AU	استرالیا
+name.region.AW	آروبا
+name.region.AX	جزایر آلاند
+name.region.AZ	جمهوری آذربایجان
+name.region.BA	بوسنی و هرزگوین
+name.region.BB	باربادوس
+name.region.BD	بنگلادش
+name.region.BE	بلژیک
+name.region.BF	بورکینافاسو
+name.region.BG	بلغارستان
+name.region.BH	بحرین
+name.region.BI	بوروندی
+name.region.BJ	بنین
+name.region.BL	سن بارتلمی
+name.region.BM	برمودا
+name.region.BN	برونئی
+name.region.BO	بولیوی
+name.region.BQ	جزایر کارائیب هلند
+name.region.BR	برزیل
+name.region.BS	باهاما
+name.region.BT	بوتان
+name.region.BV	جزیرهٔ بووه
+name.region.BW	بوتسوانا
+name.region.BY	بلاروس
+name.region.BZ	بلیز
+name.region.CA	کانادا
+name.region.CC	جزایر کوکوس
+name.region.CD	کنگو - کینشاسا
+name.region.CF	جمهوری افریقای مرکزی
+name.region.CG	کنگو - برازویل
+name.region.CH	سوئیس
+name.region.CI	ساحل عاج
+name.region.CK	جزایر کوک
+name.region.CL	شیلی
+name.region.CM	کامرون
+name.region.CN	چین
+name.region.CO	کلمبیا
+name.region.CP	جزایر کلیپرتون
+name.region.CQ	سارک
+name.region.CR	کاستاریکا
+name.region.CU	کوبا
+name.region.CV	کیپ‌ورد
+name.region.CW	کوراسائو
+name.region.CX	جزیرهٔ کریسمس
+name.region.CY	قبرس
+name.region.CZ	چک
+name.region.DE	آلمان
+name.region.DG	دیه‌گو گارسیا
+name.region.DJ	جیبوتی
+name.region.DK	دانمارک
+name.region.DM	دومینیکا
+name.region.DO	جمهوری دومینیکن
+name.region.DZ	الجزایر
+name.region.EA	سبته و ملیله
+name.region.EC	اکوادور
+name.region.EE	استونی
+name.region.EG	مصر
+name.region.EH	صحرای غربی
+name.region.ER	اریتره
+name.region.ES	اسپانیا
+name.region.ET	اتیوپی
+name.region.EU	اتحادیهٔ اروپا
+name.region.EZ	منطقهٔ یورو
+name.region.FI	فنلاند
+name.region.FJ	فیجی
+name.region.FK	جزایر فالکلند
+name.region.FM	میکرونزی
+name.region.FO	جزایر فارو
+name.region.FR	فرانسه
+name.region.GA	گابن
+name.region.GB	بریتانیا
+name.region.GD	گرنادا
+name.region.GE	گرجستان
+name.region.GF	گویان فرانسه
+name.region.GG	گرنزی
+name.region.GH	غنا
+name.region.GI	جبل‌الطارق
+name.region.GL	گرینلند
+name.region.GM	گامبیا
+name.region.GN	گینه
+name.region.GP	گوادلوپ
+name.region.GQ	گینهٔ استوایی
+name.region.GR	یونان
+name.region.GS	جورجیای جنوبی و جزایر ساندویچ جنوبی
+name.region.GT	گواتمالا
+name.region.GU	گوام
+name.region.GW	گینهٔ بیسائو
+name.region.GY	گویان
+name.region.HK	هنگ‌کنگ، منطقهٔ ویژهٔ اداری چین
+name.region.HM	هرد و جزایر مک‌دونالد
+name.region.HN	هندوراس
+name.region.HR	کرواسی
+name.region.HT	هائیتی
+name.region.HU	مجارستان
+name.region.IC	جزایر قناری
+name.region.ID	اندونزی
+name.region.IE	ایرلند
+name.region.IL	اسرائیل
+name.region.IM	جزیرهٔ من
+name.region.IN	هند
+name.region.IO	قلمرو بریتانیا در اقیانوس هند
+name.region.IQ	عراق
+name.region.IR	ایران
+name.region.IS	ایسلند
+name.region.IT	ایتالیا
+name.region.JE	جرزی
+name.region.JM	جامائیکا
+name.region.JO	اردن
+name.region.JP	ژاپن
+name.region.KE	کنیا
+name.region.KG	قرقیزستان
+name.region.KH	کامبوج
+name.region.KI	کیریباتی
+name.region.KM	کومور
+name.region.KN	سنت کیتس و نویس
+name.region.KP	کرهٔ شمالی
+name.region.KR	کرهٔ جنوبی
+name.region.KW	کویت
+name.region.KY	جزایر کِیمن
+name.region.KZ	قزاقستان
+name.region.LA	لائوس
+name.region.LB	لبنان
+name.region.LC	سنت لوسیا
+name.region.LI	لیختن‌اشتاین
+name.region.LK	سری‌لانکا
+name.region.LR	لیبریا
+name.region.LS	لسوتو
+name.region.LT	لیتوانی
+name.region.LU	لوکزامبورگ
+name.region.LV	لتونی
+name.region.LY	لیبی
+name.region.MA	مراکش
+name.region.MC	موناکو
+name.region.MD	مولداوی
+name.region.ME	مونته‌نگرو
+name.region.MF	سنت مارتین
+name.region.MG	ماداگاسکار
+name.region.MH	جزایر مارشال
+name.region.MK	مقدونیهٔ شمالی
+name.region.ML	مالی
+name.region.MM	میانمار (برمه)
+name.region.MN	مغولستان
+name.region.MO	ماکائو، منطقهٔ ویژهٔ اداری چین
+name.region.MP	جزایر ماریانای شمالی
+name.region.MQ	مارتینیک
+name.region.MR	موریتانی
+name.region.MS	مونت‌سرات
+name.region.MT	مالت
+name.region.MU	موریس
+name.region.MV	مالدیو
+name.region.MW	مالاوی
+name.region.MX	مکزیک
+name.region.MY	مالزی
+name.region.MZ	موزامبیک
+name.region.NA	نامیبیا
+name.region.NC	کالدونیای جدید
+name.region.NE	نیجر
+name.region.NF	جزیرهٔ نورفولک
+name.region.NG	نیجریه
+name.region.NI	نیکاراگوئه
+name.region.NL	هلند
+name.region.NO	نروژ
+name.region.NP	نپال
+name.region.NR	نائورو
+name.region.NU	نیوئه
+name.region.NZ	نیوزیلند
+name.region.OM	عمان
+name.region.PA	پاناما
+name.region.PE	پرو
+name.region.PF	پلی‌نزی فرانسه
+name.region.PG	پاپوا گینهٔ نو
+name.region.PH	فیلیپین
+name.region.PK	پاکستان
+name.region.PL	لهستان
+name.region.PM	سن پیر و میکلن
+name.region.PN	جزایر پیت‌کرن
+name.region.PR	پورتوریکو
+name.region.PS	سرزمین‌های فلسطینی
+name.region.PT	پرتغال
+name.region.PW	پالائو
+name.region.PY	پاراگوئه
+name.region.QA	قطر
+name.region.QO	بخش‌های دورافتادهٔ اقیانوسیه
+name.region.RE	رئونیون
+name.region.RO	رومانی
+name.region.RS	صربستان
+name.region.RU	روسیه
+name.region.RW	رواندا
+name.region.SA	عربستان سعودی
+name.region.SB	جزایر سلیمان
+name.region.SC	سیشل
+name.region.SD	سودان
+name.region.SE	سوئد
+name.region.SG	سنگاپور
+name.region.SH	سنت هلن
+name.region.SI	اسلوونی
+name.region.SJ	سوالبارد و یان ماین
+name.region.SK	اسلواکی
+name.region.SL	سیرالئون
+name.region.SM	سان‌مارینو
+name.region.SN	سنگال
+name.region.SO	سومالی
+name.region.SR	سورینام
+name.region.SS	سودان جنوبی
+name.region.ST	سائوتومه و پرینسیپ
+name.region.SV	السالوادور
+name.region.SX	سنت مارتن
+name.region.SY	سوریه
+name.region.SZ	اسواتینی
+name.region.TA	تریستان دا کونا
+name.region.TC	جزایر تورکس و کایکوس
+name.region.TD	چاد
+name.region.TF	سرزمین‌های جنوبی فرانسه
+name.region.TG	توگو
+name.region.TH	تایلند
+name.region.TJ	تاجیکستان
+name.region.TK	توکلائو
+name.region.TL	تیمور-لسته
+name.region.TM	ترکمنستان
+name.region.TN	تونس
+name.region.TO	تونگا
+name.region.TR	ترکیه
+name.region.TT	ترینیداد و توباگو
+name.region.TV	تووالو
+name.region.TW	تایوان
+name.region.TZ	تانزانیا
+name.region.UA	اوکراین
+name.region.UG	اوگاندا
+name.region.UM	جزایر دورافتادهٔ ایالات متحده
+name.region.UN	سازمان ملل متحد
+name.region.US	ایالات متحده
+name.region.UY	اروگوئه
+name.region.UZ	ازبکستان
+name.region.VA	واتیکان
+name.region.VC	سنت وینسنت و گرنادین
+name.region.VE	ونزوئلا
+name.region.VG	جزایر ویرجین بریتانیا
+name.region.VI	جزایر ویرجین ایالات متحده
+name.region.VN	ویتنام
+name.region.VU	وانواتو
+name.region.WF	والیس و فوتونا
+name.region.WS	ساموآ
+name.region.XA	انگلیسی با لهجه خارجی
+name.region.XB	مجازی - دوجهته
+name.region.XK	کوزوو
+name.region.YE	یمن
+name.region.YT	مایوت
+name.region.ZA	افریقای جنوبی
+name.region.ZM	زامبیا
+name.region.ZW	زیمبابوه
+name.region.ZZ	ناحیهٔ نامشخص
+name.script.Adlm	آدلام
+name.script.Aghb	آلبانیایی قفقازی
+name.script.Arab	عربی
+name.script.Aran	آران
+name.script.Armi	آرامی هخامنشی
+name.script.Armn	ارمنی
+name.script.Avst	اوستایی
+name.script.Bali	بالیایی
+name.script.Batk	باتاکی
+name.script.Beng	بنگالی
+name.script.Blis	نمادهای بلیس
+name.script.Bopo	بوپوموفو
+name.script.Brah	براهمی
+name.script.Brai	بریل
+name.script.Bugi	بوگیایی
+name.script.Buhd	بوهید
+name.script.Cakm	چاکمایی
+name.script.Cans	زبان‌های سیلابی بومی‌های متحد کانادایی
+name.script.Cari	کاری
+name.script.Cham	چمی
+name.script.Cher	چروکی
+name.script.Cirt	کرت
+name.script.Copt	قبطی
+name.script.Cprt	قبرسی
+name.script.Cyrl	سیریلی
+name.script.Deva	دوناگری
+name.script.Dsrt	دیسرتی
+name.script.Egyh	کاهنی مصری
+name.script.Egyp	هیروگلیف مصری
+name.script.Ethi	اتیوپیایی
+name.script.Geok	گرجی خوتسوری
+name.script.Geor	گرجی
+name.script.Glag	گلاگولیتی
+name.script.Goth	گوتی
+name.script.Grek	یونانی
+name.script.Gujr	گجراتی
+name.script.Guru	گورومخی
+name.script.Hanb	هان با بوموپوفو
+name.script.Hang	هانگول
+name.script.Hani	هان
+name.script.Hano	هانونویی
+name.script.Hans	ساده‌شده
+name.script.Hant	سنتی
+name.script.Hebr	عبری
+name.script.Hira	هیراگانا
+name.script.Hluw	هیروگلیف آناتولی
+name.script.Hrkt	هجانگاری ژاپنی
+name.script.Hung	مجاری باستان
+name.script.Inds	ایندوس
+name.script.Ital	ایتالی باستان
+name.script.Jamo	جامو
+name.script.Java	جاوه‌ای
+name.script.Jpan	ژاپنی
+name.script.Kali	کایالی
+name.script.Kana	کاتاکانا
+name.script.Khmr	خمری
+name.script.Khoj	خواجکی
+name.script.Knda	کانارا
+name.script.Kore	کره‌ای
+name.script.Kthi	کثی
+name.script.Lana	لانایی
+name.script.Laoo	لائوسی
+name.script.Latf	لاتینی فراکتور
+name.script.Latg	لاتینی گیلی
+name.script.Latn	لاتین
+name.script.Limb	لیمبایی
+name.script.Lina	خطی الف
+name.script.Linb	خطی ب
+name.script.Lyci	لسیایی
+name.script.Lydi	لدیایی
+name.script.Mand	منده‌ای
+name.script.Mani	مانوی
+name.script.Maya	هیروگلیف مایایی
+name.script.Mero	مروییتی
+name.script.Mlym	مالایالامی
+name.script.Mong	مغولی
+name.script.Moon	مونی
+name.script.Mtei	مایک میتی
+name.script.Mymr	میانمار
+name.script.Narb	عربی شمالی باستان
+name.script.Nbat	نبطی
+name.script.Nkoo	اِن کو
+name.script.Ogam	اوگامی
+name.script.Olck	اول چیکی
+name.script.Orkh	اورخونی
+name.script.Orya	اودیه
+name.script.Palm	پالمیرایی
+name.script.Perm	پرمی باستان
+name.script.Phli	پهلوی کتیبه‌ای
+name.script.Phlp	پهلوی زبوری
+name.script.Phlv	پهلوی کتابی
+name.script.Phnx	فنیقی
+name.script.Prti	پارتی کتیبه‌ای
+name.script.Rjng	رجنگی
+name.script.Rohg	حنیفی
+name.script.Runr	رونی
+name.script.Samr	سامری
+name.script.Sara	ساراتی
+name.script.Sarb	عربی جنوبی باستان
+name.script.Saur	سوراشترایی
+name.script.Shaw	شاوی
+name.script.Sinh	سینهالی
+name.script.Sund	سوندانی
+name.script.Sylo	سیلوتی نگاری
+name.script.Syrc	سریانی
+name.script.Syre	سریانی سطرنجیلی
+name.script.Syrj	سریانی غربی
+name.script.Syrn	سریانی شرقی
+name.script.Tagb	تگبنوایی
+name.script.Taml	تامیلی
+name.script.Telu	تلوگویی
+name.script.Teng	تنگوار
+name.script.Tfng	تیفیناغی
+name.script.Tglg	تاگالوگی
+name.script.Thaa	تانا
+name.script.Thai	تایلندی
+name.script.Tibt	تبتی
+name.script.Ugar	اوگاریتی
+name.script.Vaii	ویایی
+name.script.Visp	گفتار قابل مشاهده
+name.script.Xpeo	فارسی باستان
+name.script.Xsux	میخی سومری‐اکدی
+name.script.Yiii	یی
+name.script.Zinh	موروثی
+name.script.Zmth	علائم ریاضی
+name.script.Zsye	اموجی
+name.script.Zsym	علائم
+name.script.Zxxx	نانوشته
+name.script.Zyyy	مشترک
+name.script.Zzzz	خط نامشخص
+name.short.field.day	روز
+name.short.field.dayPeriod	ق.ظ/ب.ظ
+name.short.field.era	دوره
+name.short.field.hour	ساعت
+name.short.field.minute	دقیقه
+name.short.field.month	ماه
+name.short.field.quarter	سه‌ماهه
+name.short.field.second	ثانیه
+name.short.field.timeZoneName	منطقهٔ زمانی
+name.short.field.weekOfYear	هفته
+name.short.field.weekday	روز هفته
+name.short.field.year	سال
+name.short.language.az	آذری
+name.short.region.HK	هنگ‌کنگ
+name.short.region.MO	ماکائو
+name.short.region.PS	فلسطین
+name.short.region.SA	عربستان
+name.short.region.UN	سازمان ملل
+name.variant.1901	رسم‌الخط سنتی آلمانی
+name.variant.1996	رسم‌الخط آلمانی ۱۹۹۶ میلادی
+name.variant.AREVELA	ارمنی شرقی
+name.variant.AREVMDA	ارمنی غربی
+name.variant.COLB1945	کنوانسیون رسم‌الخط پرتغال و برزیل در ۱۹۴۵
+name.variant.FONIPA	فونتیک IPA
+name.variant.FONUPA	فونتیک UPA
+name.variant.KSCOR	رسم‌الخط استاندارد
+name.variant.OXENDICT	املای فرهنگ انگلیسی آکسفورد
+name.variant.POSIX	کامپیوتری
+name.variant.REVISED	رسم‌الخط تجدیدنظرشده
+name.variant.ROZAJ	روژان
+name.variant.SAAHO	ساهویی
+name.variant.SCOTLAND	انگلیسی معیار اسکاتلند
 nu	arabext|arabext
 patterns.arabext	#,##0.###|#,##0%|‎¤#,##0.00|‎¤ #,##0.00|‎¤ #,##0.00;‎(¤ #,##0.00)|‎¤ #,##0.00;‎(¤ #,##0.00)|{0}–{1}
 patterns.latn	#,##0.###|#,##0%|‎¤ #,##0.00|‎¤ #,##0.00|‎¤ #,##0.00;‎(¤ #,##0.00)|‎¤ #,##0.00;‎(¤ #,##0.00)|{0}–{1}
@@ -480,5 +1552,132 @@ currency.SEK	کرون سویدن||kr
 currency.SGD	دالر سینگاپور||$
 currency.TJS	سامانی تاجکستان||
 currency.USD	دالر امریکا|$|
+name.language.ab	افریکانس
+name.language.ar-001	عربی فصیح
+name.language.as	اسامی
+name.language.ast	اتریشی
+name.language.az	آذربایجانی
+name.language.ckb	کردی سورانی
+name.language.dv	مالدیوی
+name.language.es	هسپانوی
+name.language.fi	فنلندی
+name.language.ga	آیرلندی
+name.language.hr	کروشیایی
+name.language.id	اندونیزیایی
+name.language.is	آیسلندی
+name.language.it	ایتالوی
+name.language.ja	جاپانی
+name.language.ko	کوریایی
+name.language.ksh	کلنی
+name.language.ky	قرغزی
+name.language.lus	میزویی
+name.language.mai	مایتیلی
+name.language.mn	مغلی
+name.language.nb	نروژی کتابی
+name.language.ne	نیپالی
+name.language.nl	هالندی
+name.language.nl-BE	فلمیش
+name.language.nn	نروژی نو
+name.language.no	نارویژی
+name.language.pl	پولندی
+name.language.pt	پرتگالی
+name.language.sq	البانیایی
+name.language.srn	زبان سرانان
+name.language.sv	سویدنی
+name.language.sw	سواحلی
+name.language.tg	تاجکی
+name.language.zh-Hans	چینی ساده شده
+name.language.zza	زازاکی
+name.region.AD	اندورا
+name.region.AG	انتیگوا و باربودا
+name.region.AL	البانیا
+name.region.AO	انگولا
+name.region.AQ	انترکتیکا
+name.region.AR	ارجنتاین
+name.region.BA	بوسنیا و هرزه‌گوینا
+name.region.BD	بنگله‌دیش
+name.region.BE	بلجیم
+name.region.BG	بلغاریا
+name.region.BN	برونی
+name.region.BO	بولیویا
+name.region.BR	برازیل
+name.region.BS	بهاماس
+name.region.CD	کانگو - کینشاسا
+name.region.CG	کانگو - برازویل
+name.region.CH	سویس
+name.region.CL	چلی
+name.region.CO	کولمبیا
+name.region.CR	کاستریکا
+name.region.CU	کیوبا
+name.region.DK	دنمارک
+name.region.EA	سئوتا و ملیلا
+name.region.EE	استونیا
+name.region.ER	اریتریا
+name.region.ES	هسپانیه
+name.region.ET	ایتوپیا
+name.region.FI	فنلند
+name.region.FM	میکرونزیا
+name.region.GD	گرینادا
+name.region.GH	گانا
+name.region.GN	گینیا
+name.region.GQ	گینیا استوایی
+name.region.GT	گواتیمالا
+name.region.GW	گینیا بیسائو
+name.region.GY	گیانا
+name.region.HK	هانگ کانگ، ناحیهٔ ویژهٔ حکومتی چین
+name.region.HN	هاندوراس
+name.region.HR	کروشیا
+name.region.HT	هایتی
+name.region.ID	اندونیزیا
+name.region.IE	آیرلند
+name.region.IS	آیسلند
+name.region.JP	جاپان
+name.region.KE	کینیا
+name.region.KH	کمپوچیا
+name.region.KP	کوریای شمالی
+name.region.KR	کوریای جنوبی
+name.region.LK	سریلانکا
+name.region.LS	لیسوتو
+name.region.LT	لتوانیا
+name.region.LV	لاتویا
+name.region.LY	لیبیا
+name.region.MG	مادغاسکر
+name.region.MN	منگولیا
+name.region.MR	موریتانیا
+name.region.MT	مالتا
+name.region.MX	مکسیکو
+name.region.MY	مالیزیا
+name.region.MZ	موزمبیق
+name.region.NG	نیجریا
+name.region.NI	نیکاراگوا
+name.region.NL	هالند
+name.region.NO	ناروی
+name.region.NP	نیپال
+name.region.NZ	زیلاند جدید
+name.region.PA	پانامه
+name.region.PE	پیرو
+name.region.PG	پاپوا نیو گینیا
+name.region.PL	پولند
+name.region.PT	پرتگال
+name.region.PY	پاراگوای
+name.region.RO	رومانیا
+name.region.SE	سویدن
+name.region.SG	سینگاپور
+name.region.SI	سلونیا
+name.region.SJ	اسوالبارد و جان ماین
+name.region.SK	سلواکیا
+name.region.SL	سیرالیون
+name.region.SN	سینیگال
+name.region.SO	سومالیه
+name.region.SV	السلوادور
+name.region.TJ	تاجکستان
+name.region.UG	یوگاندا
+name.region.UY	یوروگوای
+name.region.VC	سنت وینسنت و گرنادین‌ها
+name.region.VE	ونزویلا
+name.region.XK	کوسوا
+name.region.ZW	زیمبابوی
+name.script.Mong	مغلی
+name.short.region.HK	هانگ کانگ
 patterns.arabext	#,##0.###|#,##0%|¤ #,##0.00|¤ #,##0.00|¤ #,##0.00;‎(¤ #,##0.00)|¤ #,##0.00;‎(¤ #,##0.00)|{0}–{1}
 patterns.latn	#,##0.###|#,##0%|¤ #,##0.00|¤ #,##0.00|¤ #,##0.00;‎(¤ #,##0.00)|¤ #,##0.00;‎(¤ #,##0.00)|{0}–{1}

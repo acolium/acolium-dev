@@ -12,7 +12,7 @@ A value that depends on a plural category is `<other>|one=<text>|few=<text>...`,
 categories whose text differs from `other`; `1=<text>` is for exactly one.
 
 The input is a directory with the npm packages of one CLDR version:
-  for p in core numbers-full units-full misc-full dates-full; do
+  for p in core numbers-full units-full misc-full dates-full localenames-full; do
     npm pack cldr-$p@48.2.0; mkdir -p cldr/${p%-full}
     tar xzf cldr-$p-48.2.0.tgz -C cldr/${p%-full} --strip-components=1
   done
@@ -48,6 +48,22 @@ mass-pound duration-second mass-stone digital-terabit digital-terabyte duration-
 duration-year speed-kilometer-per-hour speed-meter-per-second speed-mile-per-hour
 consumption-mile-per-gallon consumption-liter-per-kilometer
 """.split()
+
+# The fields of Intl.DisplayNames with their CLDR names.
+DATE_FIELDS = {
+    "era": "era",
+    "year": "year",
+    "quarter": "quarter",
+    "month": "month",
+    "weekOfYear": "week",
+    "weekday": "weekday",
+    "day": "day",
+    "dayPeriod": "dayperiod",
+    "hour": "hour",
+    "minute": "minute",
+    "second": "second",
+    "timeZoneName": "zone",
+}
 
 
 @functools.lru_cache(maxsize=None)
@@ -159,7 +175,7 @@ def currency_data(locale):
     current = current_currencies()
     out = {}
     for code, entry in main_data("numbers", locale, "currencies")["numbers"]["currencies"].items():
-        if locale.split("-")[0] != "en" and code not in current:
+        if locale.split("-")[0] != "en" and code not in current and code != "XXX":
             continue
         symbol = entry.get("symbol", code)
         narrow = entry.get("symbol-alt-narrow", symbol)
@@ -220,7 +236,36 @@ def relative_data(locale):
     return out
 
 
-CATEGORIES = [number_data, currency_data, unit_data, list_data, relative_data]
+def name_data(locale):
+    """`name.<type>.<code>`, `name.short.<type>.<code>` where the short name differs,
+    `name.pattern` and `name.<style>.field.<field>`."""
+    out = {}
+    sources = (("language", "languages"), ("script", "scripts"), ("region", "territories"), ("variant", "variants"))
+    for kind, file in sources:
+        if not (SOURCE / f"localenames/main/{locale}/{file}.json").exists():
+            continue  # The locale names none of its variants.
+        names = main_data("localenames", locale, file)["localeDisplayNames"][file]
+        for code, name in names.items():
+            code, _, form = code.partition("-alt-")
+            if form in ("", "short") and "-menu-" not in code and code != "alt" and (form or name != code):
+                out[f"name.{'short.' if form else ''}{kind}.{code}"] = name
+    names = main_data("localenames", locale, "localeDisplayNames")["localeDisplayNames"]
+    pattern = names["localeDisplayPattern"]
+    out["name.pattern"] = fields(pattern["localePattern"], pattern["localeSeparator"])
+    for code, name in names.get("types", {}).get("calendar", {}).items():
+        code = {"gregorian": "gregory", "ethiopic-amete-alem": "ethioaa"}.get(code, code)
+        if code != "core" and "-alt-" not in code:
+            out[f"name.calendar.{code}"] = name
+    entries = main_data("dates", locale, "dateFields")["dates"]["fields"]
+    for field, source in DATE_FIELDS.items():
+        for style, suffix in (("long", ""), ("short", "-short"), ("narrow", "-narrow")):
+            out[f"name.{style}.field.{field}"] = entries[source + suffix]["displayName"]
+    # These are read whole, so unlike `fields` they can contain `|`.
+    assert not any(mark in name for name in out.values() for mark in "\t\n")
+    return out
+
+
+CATEGORIES = [number_data, currency_data, unit_data, list_data, relative_data, name_data]
 
 # ------------------------------------------------------------------------------- locales
 

@@ -222,6 +222,7 @@ currency.XCD	পূর্ব ক্যারাবিয়ান ডলার|E
 currency.XCG	ক্যারিবিয়ান গিল্ডার|Cg.|
 currency.XOF	পশ্চিম আফ্রিকান [CFA] ফ্র্যাঙ্ক|F CFA|
 currency.XPF	সিএফপি ফ্র্যাঙ্ক|CFPF|
+currency.XXX	অজানা মুদ্রা|¤||(অজানা মুদ্রা)|one=(মুদ্রার অজানা একক)
 currency.YER	ইয়েমেনি রিয়াল||
 currency.ZAR	দক্ষিণ আফ্রিকান রেন্ড||R
 currency.ZMW	জাম্বিয়ান কওয়াচা||ZK
@@ -236,6 +237,1047 @@ list.disjunction.short	{0} বা {1}|{0}, {1}|{0}, {1}|{0}, বা {1}
 list.unit.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 list.unit.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+name.calendar.buddhist	বৌদ্ধ ক্যালেন্ডার
+name.calendar.chinese	চীনা ক্যালেন্ডার
+name.calendar.coptic	কপটিক ক্যালেন্ডার
+name.calendar.dangi	দাঙ্গি ক্যালেন্ডার
+name.calendar.ethioaa	ইথিওপিও আমেতে আলেম ক্যালেন্ডার
+name.calendar.ethiopic	ইথিওপিক ক্যালেন্ডার
+name.calendar.gregory	গ্রিগোরিয়ান ক্যালেন্ডার
+name.calendar.hebrew	হিব্রু ক্যালেন্ডার
+name.calendar.indian	ভারতীয় জাতীয় বর্ষপঞ্জী
+name.calendar.islamic	ইসলামিক ক্যালেন্ডার
+name.calendar.islamic-civil	ইসলামিক ক্যালেন্ডার (ছকবদ্ধ, নাগরিক বর্ষপঞ্জি)
+name.calendar.islamic-rgsa	ইসলামিক বর্ষপঞ্জী (সৌদি আরব, দৃশ্যমান)
+name.calendar.islamic-tbla	ইসলামিক বর্ষপঞ্জী (ছকবদ্ধ, জ্যোতির্বিদ্যীয় যুগ)
+name.calendar.islamic-umalqura	ইসলামিক বর্ষপঞ্জী (উম্মা আল-কুরআ)
+name.calendar.iso8601	গ্রেগরীয় ক্যালেন্ডার (প্রথম বর্ষ)
+name.calendar.japanese	জাপানি ক্যালেন্ডার
+name.calendar.persian	ফারসি ক্যালেন্ডার
+name.calendar.roc	মিঙ্গুও ক্যালেন্ডার
+name.language.aa	আফার
+name.language.ab	আবখাজিয়ান
+name.language.ace	অ্যাচাইনিজ
+name.language.ach	আকোলি
+name.language.ada	অদাগ্মে
+name.language.ady	আদেগে
+name.language.ae	আবেস্তীয়
+name.language.af	আফ্রিকান
+name.language.afh	আফ্রিহিলি
+name.language.agq	এঘেম
+name.language.ain	আইনু
+name.language.ak	আকান
+name.language.akk	আক্কাদিয়ান
+name.language.ale	আলেউত
+name.language.am	আমহারিক
+name.language.an	আর্গোনিজ
+name.language.ang	প্রাচীন ইংরেজী
+name.language.ann	ওবোলো
+name.language.anp	আঙ্গিকা
+name.language.ar	আরবি
+name.language.ar-001	আধুনিক আদর্শ আরবি
+name.language.arc	আরামাইক
+name.language.arn	মাপুচে
+name.language.arp	আরাপাহো
+name.language.ars	নজদি আরবি
+name.language.arw	আরাওয়াক
+name.language.as	অসমীয়া
+name.language.asa	আসু
+name.language.ast	আস্তুরিয়
+name.language.atj	আটিকামেকিউ
+name.language.av	আভেরিক
+name.language.awa	আওয়াধি
+name.language.ay	আয়মারা
+name.language.az	আজারবাইজানী
+name.language.ba	বাশকির
+name.language.bal	বেলুচী
+name.language.ban	বালিনীয়
+name.language.bas	বাসা
+name.language.be	বেলারুশীয়
+name.language.bej	বেজা
+name.language.bem	বেম্বা
+name.language.bez	বেনা
+name.language.bg	বুলগেরিয়
+name.language.bgc	হরিয়ানভি
+name.language.bgn	পশ্চিম বালোচি
+name.language.bho	ভোজপুরি
+name.language.bi	বিসলামা
+name.language.bik	বিকোল
+name.language.bin	বিনি
+name.language.bla	সিকসিকা
+name.language.blo	অ্যানি
+name.language.bm	বামবারা
+name.language.bn	বাংলা
+name.language.bo	তিব্বতি
+name.language.br	ব্রেটন
+name.language.bra	ব্রাজ
+name.language.brx	বোড়ো
+name.language.bs	বসনীয়
+name.language.bua	বুরিয়াত
+name.language.bug	বুগিনিজ
+name.language.byn	ব্লিন
+name.language.ca	কাতালান
+name.language.cad	ক্যাডো
+name.language.car	ক্যারিব
+name.language.cay	কায়ুগা
+name.language.cch	আত্সাম
+name.language.ccp	চাকমা
+name.language.ce	চেচেন
+name.language.ceb	চেবুয়ানো
+name.language.cgg	চিগা
+name.language.ch	চামোরো
+name.language.chb	চিবচা
+name.language.chg	চাগাতাই
+name.language.chk	চুকিজ
+name.language.chm	মারি
+name.language.chn	চিনুক জার্গন
+name.language.cho	চকটাও
+name.language.chp	চিপেওয়ান
+name.language.chr	চেরোকি
+name.language.chy	চেইয়েন
+name.language.ckb	মধ্য কুর্দিশ
+name.language.clc	চিলকোটিন
+name.language.co	কর্সিকান
+name.language.cop	কপটিক
+name.language.cr	ক্রি
+name.language.crg	মিচিফ
+name.language.crh	ক্রিমিয়ান তুর্কি
+name.language.crj	দক্ষিণ পূর্ব ক্রী
+name.language.crk	প্লেনস ক্রী
+name.language.crl	উত্তর পূর্ব ক্রী
+name.language.crm	মুস ক্রী
+name.language.crr	ক্যারোলিনা অ্যাল্গঙ্কুইয়ান
+name.language.crs	সেসেলওয়া ক্রেওল ফ্রেঞ্চ
+name.language.cs	চেক
+name.language.csb	কাশুবিয়ান
+name.language.csw	সোয়াম্পি ক্রী
+name.language.cu	চার্চ স্লাভিক
+name.language.cv	চুবাস
+name.language.cy	ওয়েলশ
+name.language.da	ডেনিশ
+name.language.dak	ডাকোটা
+name.language.dar	দার্গওয়া
+name.language.dav	তাইতা
+name.language.de	জার্মান
+name.language.del	ডেলাওয়ের
+name.language.den	স্ল্যাভ
+name.language.dgr	দোগ্রীব
+name.language.din	ডিংকা
+name.language.dje	জার্মা
+name.language.doi	ডোগরি
+name.language.dsb	সোর্বিয়ান (নিম্নতর)
+name.language.dua	দুয়ালা
+name.language.dum	মধ্য ডাচ
+name.language.dv	দিবেহি
+name.language.dyo	জোলা-ফনী
+name.language.dyu	ডিউলা
+name.language.dz	জোংখা
+name.language.dzg	দাজাগা
+name.language.ebu	এম্বু
+name.language.ee	ইউয়ি
+name.language.efi	এফিক
+name.language.egy	প্রাচীন মিশরীয়
+name.language.eka	ইকাজুক
+name.language.el	গ্রিক
+name.language.elx	এলামাইট
+name.language.en	ইংরেজি
+name.language.enm	মধ্য ইংরেজি
+name.language.eo	এস্পেরান্তো
+name.language.es	স্প্যানিশ
+name.language.es-ES	স্প্যানিশ (ইউরোপ)
+name.language.et	এস্তোনীয়
+name.language.eu	বাস্ক
+name.language.ewo	ইওন্ডো
+name.language.fa	ফার্সি
+name.language.fa-AF	দারি
+name.language.fan	ফ্যাঙ্গ
+name.language.fat	ফান্তি
+name.language.ff	ফুলা
+name.language.fi	ফিনিশ
+name.language.fil	ফিলিপিনো
+name.language.fj	ফিজিয়ান
+name.language.fo	ফেরোইস
+name.language.fon	ফন
+name.language.fr	ফরাসি
+name.language.frc	কাজুন ফরাসি
+name.language.frm	মধ্য ফরাসি
+name.language.fro	প্রাচীন ফরাসি
+name.language.frr	উত্তরাঞ্চলীয় ফ্রিসিয়ান
+name.language.frs	পূর্ব ফ্রিসিয়
+name.language.fur	ফ্রিউলিও
+name.language.fy	পশ্চিম ফ্রিসিয়ান
+name.language.ga	আইরিশ
+name.language.gaa	গা
+name.language.gag	গাগাউজ
+name.language.gay	গায়ো
+name.language.gba	বায়া
+name.language.gd	স্কটিশ-গ্যেলিক
+name.language.gez	গীজ
+name.language.gil	গিলবার্টিজ
+name.language.gl	গ্যালিশীয়
+name.language.gmh	মধ্য-উচ্চ জার্মানি
+name.language.gn	গুয়ারানি
+name.language.goh	প্রাচীন উচ্চ জার্মানি
+name.language.gon	গোন্ডি
+name.language.gor	গোরোন্তালো
+name.language.got	গথিক
+name.language.grb	গ্রেবো
+name.language.grc	প্রাচীন গ্রীক
+name.language.gsw	সুইস জার্মান
+name.language.gu	গুজরাটি
+name.language.guz	গুসী
+name.language.gv	ম্যাঙ্কস
+name.language.gwi	গওইচ্’ইন
+name.language.ha	হাউসা
+name.language.hai	হাইডা
+name.language.haw	হাওয়াইয়ান
+name.language.hax	দক্ষিণী হায়দা
+name.language.he	হিব্রু
+name.language.hi	হিন্দি
+name.language.hil	হিলিগ্যায়নোন
+name.language.hit	হিট্টিট
+name.language.hmn	হ্‌মোঙ
+name.language.ho	হিরি মোতু
+name.language.hr	ক্রোয়েশীয়
+name.language.hsb	সোর্বিয়ান (উচ্চ)
+name.language.hsn	Xiang চীনা
+name.language.ht	হাইতিয়ান ক্রেওল
+name.language.hu	হাঙ্গেরীয়
+name.language.hup	হুপা
+name.language.hur	হাল্কোমেলেম
+name.language.hy	আর্মেনিয়
+name.language.hz	হেরেরো
+name.language.ia	ইন্টারলিঙ্গুয়া
+name.language.iba	ইবান
+name.language.ibb	ইবিবিও
+name.language.id	ইন্দোনেশীয়
+name.language.ie	ইন্টারলিঙ্গ
+name.language.ig	ইগবো
+name.language.ii	সিচুয়ান য়ি
+name.language.ik	ইনুপিয়াক
+name.language.ikt	পশ্চিম কানাডিয় ইনুক্টিটুট
+name.language.ilo	ইলোকো
+name.language.inh	ইঙ্গুশ
+name.language.io	ইডো
+name.language.is	আইসল্যান্ডীয়
+name.language.it	ইতালীয়
+name.language.iu	ইনুক্টিটুট
+name.language.ja	জাপানি
+name.language.jbo	লোজবান
+name.language.jgo	গোম্বা
+name.language.jmc	মাকামে
+name.language.jpr	জুদেও ফার্সি
+name.language.jrb	জুদেও আরবি
+name.language.jv	জাভানিজ
+name.language.ka	জর্জিয়ান
+name.language.kaa	কারা-কাল্পাক
+name.language.kab	কাবাইলে
+name.language.kac	কাচিন
+name.language.kaj	জজু
+name.language.kam	কাম্বা
+name.language.kaw	কাউই
+name.language.kbd	কাবার্ডিয়ান
+name.language.kcg	টিয়াপ
+name.language.kde	মাকোন্দে
+name.language.kea	কাবুভারদিয়ানু
+name.language.kfo	কোরো
+name.language.kg	কঙ্গো
+name.language.kgp	কেইনগ্যাং
+name.language.kha	খাশি
+name.language.kho	খোটানিজ
+name.language.khq	কোয়রা চীনি
+name.language.ki	কিকুয়ু
+name.language.kj	কোয়ানিয়ামা
+name.language.kk	কাজাখ
+name.language.kkj	কাকো
+name.language.kl	কালাল্লিসুট
+name.language.kln	কালেনজিন
+name.language.km	খমের
+name.language.kmb	কিম্বুন্দু
+name.language.kn	কন্নড়
+name.language.ko	কোরিয়ান
+name.language.koi	কমি-পারমিআক
+name.language.kok	কোঙ্কণী
+name.language.kos	কোস্রাইন
+name.language.kpe	ক্‌পেল্লে
+name.language.kr	কানুরি
+name.language.krc	কারচে-বাল্কার
+name.language.krl	কারেলিয়ান
+name.language.kru	কুরুখ
+name.language.ks	কাশ্মীরি
+name.language.ksb	শাম্বালা
+name.language.ksf	বাফিয়া
+name.language.ksh	কলোগনিয়ান
+name.language.ku	কুর্দিশ
+name.language.kum	কুমিয়াক
+name.language.kut	কুটেনাই
+name.language.kv	কোমি
+name.language.kw	কর্ণিশ
+name.language.kwk	কোয়াক’ওয়ালা
+name.language.kxv	কুভি
+name.language.ky	কিরগিজ
+name.language.la	লাতিন
+name.language.lad	লাদিনো
+name.language.lag	লাঙ্গি
+name.language.lah	লান্ডা
+name.language.lam	লাম্বা
+name.language.lb	লুক্সেমবার্গীয়
+name.language.lez	লেজঘিয়ান
+name.language.lg	গান্ডা
+name.language.li	লিম্বুর্গিশ
+name.language.lij	লিগুরিয়ান
+name.language.lil	লিল্লুয়েট
+name.language.lkt	লাকোটা
+name.language.lmo	লম্বার্ড
+name.language.ln	লিঙ্গালা
+name.language.lo	লাও
+name.language.lol	মোঙ্গো
+name.language.lou	লুইসিয়ানা ক্রেওল
+name.language.loz	লোজি
+name.language.lrc	উত্তরাঞ্চলীয় লুরি
+name.language.lsm	সামিয়া
+name.language.lt	লিথুয়ানীয়
+name.language.lu	লুবা-কাটাঙ্গা
+name.language.lua	লুবা-লুলুয়া
+name.language.lui	লুইসেনো
+name.language.lun	লুন্ডা
+name.language.luo	লুয়ো
+name.language.lus	মিজো
+name.language.luy	লুইয়া
+name.language.lv	লাটভিয়
+name.language.mad	মাদুরেজ
+name.language.mag	মাগাহি
+name.language.mai	মৈথিলি
+name.language.mak	ম্যাকাসার
+name.language.man	ম্যান্ডিঙ্গো
+name.language.mas	মাসাই
+name.language.mdf	মোকশা
+name.language.mdr	ম্যাণ্ডার
+name.language.men	মেন্ডে
+name.language.mer	মেরু
+name.language.mfe	মরিসিয়েন
+name.language.mg	মালাগাসি
+name.language.mga	মধ্য আইরিশ
+name.language.mgh	মাখুয়া-মেত্তো
+name.language.mgo	মেটা
+name.language.mh	মার্শালিজ
+name.language.mi	মাওরি
+name.language.mic	মিকম্যাক
+name.language.min	মিনাংকাবাউ
+name.language.mk	ম্যাসেডোনিয়া
+name.language.ml	মালয়ালম
+name.language.mn	মোঙ্গোলীয়
+name.language.mnc	মাঞ্চু
+name.language.mni	মণিপুরী
+name.language.moe	ইন্নু-এমুন
+name.language.moh	মোহাওক
+name.language.mos	মসি
+name.language.mr	মারাঠি
+name.language.ms	মালয়
+name.language.mt	মল্টীয়
+name.language.mua	মুদাঙ্গ
+name.language.mul	একাধিক ভাষা
+name.language.mus	মুস্কোগী
+name.language.mwl	মিরান্ডিজ
+name.language.mwr	মারোয়ারি
+name.language.my	বর্মি
+name.language.myv	এরজিয়া
+name.language.mzn	মাজানদেরানি
+name.language.na	নাউরু
+name.language.nap	নেয়াপোলিটান
+name.language.naq	নামা
+name.language.nb	নরওয়েজিয়ান বোকমাল
+name.language.nd	উত্তর এন্দেবেলে
+name.language.nds	জার্মান (নিম্ন)
+name.language.nds-NL	লো স্যাক্সন
+name.language.ne	নেপালি
+name.language.new	নেওয়ারি
+name.language.ng	এন্দোঙ্গা
+name.language.nia	নিয়াস
+name.language.niu	নিউয়ান
+name.language.nl	ওলন্দাজ
+name.language.nl-BE	ফ্লেমিশ
+name.language.nmg	কোয়াসিও
+name.language.nn	নরওয়েজিয়ান নিনর্স্ক
+name.language.nnh	নগিয়েম্বুন
+name.language.no	নরওয়েজীয়
+name.language.nog	নোগাই
+name.language.non	প্রাচীন নর্স
+name.language.nqo	এন’কো
+name.language.nr	দক্ষিণ এনডেবেলে
+name.language.nso	উত্তরাঞ্চলীয় সোথো
+name.language.nus	নুয়ার
+name.language.nv	নাভাজো
+name.language.nwc	প্রাচীন নেওয়ারী
+name.language.ny	নায়াঞ্জা
+name.language.nym	ন্যায়ামওয়েজি
+name.language.nyn	ন্যায়াঙ্কোলে
+name.language.nyo	ন্যোরো
+name.language.nzi	এনজিমা
+name.language.oc	অক্সিটান
+name.language.oj	ওজিবওয়া
+name.language.ojb	উত্তর পশ্চিম ওজিবোয়া
+name.language.ojc	মধ্য ওজিবুয়া
+name.language.ojs	ওজি-ক্রী
+name.language.ojw	পশ্চিম ওজিবোয়া
+name.language.oka	ওকানাগান
+name.language.om	ওরোমো
+name.language.or	ওড়িয়া
+name.language.os	ওসেটিক
+name.language.osa	ওসেজ
+name.language.ota	অটোমান তুর্কি
+name.language.pa	পাঞ্জাবি
+name.language.pag	পাঙ্গাসিনান
+name.language.pal	পাহ্লাভি
+name.language.pam	পাম্পাঙ্গা
+name.language.pap	পাপিয়ামেন্টো
+name.language.pau	পালায়ুয়ান
+name.language.pcm	নাইজেরীয় পিজিন
+name.language.peo	প্রাচীন ফার্সি
+name.language.phn	ফোনিশীয়ান
+name.language.pi	পালি
+name.language.pis	পিজিন
+name.language.pl	পোলিশ
+name.language.pon	পোহ্নপেইয়ান
+name.language.pqm	মালিসেট-পাসামাকুয়োড্ডি
+name.language.prg	প্রুশিয়ান
+name.language.pro	প্রাচীন প্রোভেনসাল
+name.language.ps	পাশতু
+name.language.pt	পর্তুগিজ
+name.language.pt-BR	পর্তুগিজ (ব্রাজিল)
+name.language.pt-PT	পর্তুগিজ (ইউরোপ)
+name.language.qu	কেচুয়া
+name.language.quc	কি‘চে
+name.language.raj	রাজস্থানী
+name.language.rap	রাপানুই
+name.language.rar	রারোটোংগান
+name.language.rhg	রোহিঙ্গা
+name.language.rm	রোমান্স
+name.language.rn	রুন্দি
+name.language.ro	রোমানীয়
+name.language.ro-MD	মলদাভিয়
+name.language.rof	রম্বো
+name.language.rom	রোমানি
+name.language.ru	রুশ
+name.language.rup	আরোমেনিয়
+name.language.rw	কিনয়ারোয়ান্ডা
+name.language.rwk	রাওয়া
+name.language.sa	সংস্কৃত
+name.language.sad	সান্দাওয়ে
+name.language.sah	ইয়াকুট
+name.language.sam	সামারিটান আরামিক
+name.language.saq	সামবুরু
+name.language.sas	সাসাক
+name.language.sat	সাঁওতালি
+name.language.sba	গাম্বে
+name.language.sbp	সাঙ্গু
+name.language.sc	সার্ডিনিয়ান
+name.language.scn	সিসিলিয়ান
+name.language.sco	স্কটস
+name.language.sd	সিন্ধি
+name.language.sdh	দক্ষিণ কুর্দিশ
+name.language.se	উত্তরাঞ্চলীয় সামি
+name.language.seh	সেনা
+name.language.sel	সেল্কুপ
+name.language.ses	কোয়রাবোরো সেন্নি
+name.language.sg	সাঙ্গো
+name.language.sga	প্রাচীন আইরিশ
+name.language.sh	সার্বো-ক্রোয়েশিয়
+name.language.shi	তাচেলহিত
+name.language.shn	শান
+name.language.si	সিংহলি
+name.language.sid	সিডামো
+name.language.sk	স্লোভাক
+name.language.sl	স্লোভেনীয়
+name.language.slh	দক্ষিণী লুশুটসীড
+name.language.sm	সামোয়ান
+name.language.sma	দক্ষিণাঞ্চলীয় সামি
+name.language.smj	লুলে সামি
+name.language.smn	ইনারি সামি
+name.language.sms	স্কোল্ট সামি
+name.language.sn	শোনা
+name.language.snk	সোনিঙ্কে
+name.language.so	সোমালি
+name.language.sog	সোগডিয়ান
+name.language.sq	আলবেনীয়
+name.language.sr	সার্বীয়
+name.language.srn	স্রানান টোঙ্গো
+name.language.srr	সেরের
+name.language.ss	সোয়াতি
+name.language.ssy	সাহো
+name.language.st	দক্ষিন সোথো
+name.language.str	স্ট্রেটস সালিস
+name.language.su	সুদানী
+name.language.suk	সুকুমা
+name.language.sus	সুসু
+name.language.sux	সুমেরীয়
+name.language.sv	সুইডিশ
+name.language.sw	সোয়াহিলি
+name.language.sw-CD	কঙ্গো সোয়াহিলি
+name.language.swb	কমোরিয়ান
+name.language.syc	প্রাচীন সিরিও
+name.language.syr	সিরিয়াক
+name.language.szl	সিলেশিয়ান
+name.language.ta	তামিল
+name.language.tce	দক্ষিণী টুচোন
+name.language.te	তেলুগু
+name.language.tem	টাইম্নে
+name.language.teo	তেসো
+name.language.ter	তেরেনো
+name.language.tet	তেতুম
+name.language.tg	তাজিক
+name.language.tgx	তাগিশ
+name.language.th	থাই
+name.language.tht	তাহ্লতান
+name.language.ti	তিগরিনিয়া
+name.language.tig	টাইগ্রে
+name.language.tiv	টিভ
+name.language.tk	তুর্কমেনী
+name.language.tkl	টোকেলাউ
+name.language.tl	তাগালগ
+name.language.tlh	ক্লিঙ্গন
+name.language.tli	ত্লিঙ্গিট
+name.language.tmh	তামাশেক
+name.language.tn	সোয়ানা
+name.language.to	টোঙ্গান
+name.language.tog	নায়াসা টোঙ্গা
+name.language.tok	টোকি পোনা
+name.language.tpi	টোক পিসিন
+name.language.tr	তুর্কি
+name.language.trv	তারোকো
+name.language.ts	সঙ্গা
+name.language.tsi	সিমশিয়ান
+name.language.tt	তাতার
+name.language.ttm	উত্তরাঞ্চলীয় টুচোন
+name.language.tum	তুম্বুকা
+name.language.tvl	টুভালু
+name.language.tw	টোয়াই
+name.language.twq	তাসাওয়াক
+name.language.ty	তাহিতিয়ান
+name.language.tyv	টুভিনিয়ান
+name.language.tzm	সেন্ট্রাল আটলাস তামাজিগাত
+name.language.udm	উডমুর্ট
+name.language.ug	উইঘুর
+name.language.uga	উগারিটিক
+name.language.uk	ইউক্রেনীয়
+name.language.umb	উম্বুন্দু
+name.language.und	অজানা ভাষা
+name.language.ur	উর্দু
+name.language.uz	উজবেক
+name.language.vai	ভাই
+name.language.ve	ভেন্ডা
+name.language.vec	ভেনেশিয়ান
+name.language.vi	ভিয়েতনামী
+name.language.vmw	মাখুওয়া
+name.language.vo	ভোলাপুক
+name.language.vot	ভোটিক
+name.language.vun	ভুঞ্জো
+name.language.wa	ওয়ালুন
+name.language.wae	ওয়ালসার
+name.language.wal	ওলায়ট্টা
+name.language.war	ওয়ারে
+name.language.was	ওয়াশো
+name.language.wbp	ওয়ার্লপিরি
+name.language.wo	ওলোফ
+name.language.wuu	উ চীনা
+name.language.xal	কাল্মাইক
+name.language.xh	খোসা
+name.language.xnr	কাংরি
+name.language.xog	সোগা
+name.language.yao	ইয়াও
+name.language.yap	ইয়াপেসে
+name.language.yav	ইয়াঙ্গবেন
+name.language.ybb	ইয়েম্বা
+name.language.yi	ইদ্দিশ
+name.language.yo	ইওরুবা
+name.language.yrl	নহিংগাটু
+name.language.yue	ক্যান্টোনিজ
+name.language.za	ঝুয়াং
+name.language.zap	জাপোটেক
+name.language.zbl	চিত্র ভাষা
+name.language.zen	জেনাগা
+name.language.zgh	আদর্শ মরক্কোন তামাজিগাত
+name.language.zh	চীনা
+name.language.zu	জুলু
+name.language.zun	জুনি
+name.language.zxx	ভাষাভিত্তিক বিষয়বস্তু নেই
+name.language.zza	জাজা
+name.long.field.day	দিন
+name.long.field.dayPeriod	AM/PM
+name.long.field.era	যুগ
+name.long.field.hour	ঘণ্টা
+name.long.field.minute	মিনিট
+name.long.field.month	মাস
+name.long.field.quarter	ত্রৈমাসিক
+name.long.field.second	সেকেন্ড
+name.long.field.timeZoneName	সময় অঞ্চল
+name.long.field.weekOfYear	সপ্তাহ
+name.long.field.weekday	সপ্তাহের দিন
+name.long.field.year	বছর
+name.narrow.field.day	দিন
+name.narrow.field.dayPeriod	AM/PM
+name.narrow.field.era	যুগ
+name.narrow.field.hour	ঘণ্টা
+name.narrow.field.minute	মিনিট
+name.narrow.field.month	মাস
+name.narrow.field.quarter	ত্রৈমাসিক
+name.narrow.field.second	সেকেন্ড
+name.narrow.field.timeZoneName	অঞ্চল
+name.narrow.field.weekOfYear	সপ্তাহ
+name.narrow.field.weekday	সপ্তাহের দিন
+name.narrow.field.year	বছর
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	পৃথিবী
+name.region.002	আফ্রিকা
+name.region.003	উত্তর আমেরিকা
+name.region.005	দক্ষিণ আমেরিকা
+name.region.009	ওশিয়ানিয়া
+name.region.011	পশ্চিম আফ্রিকা
+name.region.013	মধ্য আমেরিকা
+name.region.014	পূর্ব আফ্রিকা
+name.region.015	উত্তর আফ্রিকা
+name.region.017	মধ্য আফ্রিকা
+name.region.018	দক্ষিন আফ্রিকা
+name.region.019	আমেরিকা
+name.region.021	উত্তরাঞ্চলীয় আমেরিকা
+name.region.029	ক্যারিবিয়ান
+name.region.030	পূর্ব এশিয়া
+name.region.034	দক্ষিণ এশিয়া
+name.region.035	দক্ষিণ পূর্ব এশিয়া
+name.region.039	দক্ষিণ ইউরোপ
+name.region.053	অস্ট্রেলেশিয়া
+name.region.054	মেলানেশিয়া
+name.region.057	মাইক্রোনেশিয়া অঞ্চল
+name.region.061	পলিনেশিয়া
+name.region.142	এশিয়া
+name.region.143	মধ্য এশিয়া
+name.region.145	পশ্চিম এশিয়া
+name.region.150	ইউরোপ
+name.region.151	পূর্ব ইউরোপ
+name.region.154	উত্তর ইউরোপ
+name.region.155	পশ্চিম ইউরোপ
+name.region.202	উপ সাহারান আফ্রিকা
+name.region.419	লাতিন আমেরিকা
+name.region.AC	অ্যাসেনশন দ্বীপপুঞ্জ
+name.region.AD	আন্ডোরা
+name.region.AE	সংযুক্ত আরব আমিরাত
+name.region.AF	আফগানিস্তান
+name.region.AG	অ্যান্টিগুয়া ও বারবুডা
+name.region.AI	অ্যাঙ্গুইলা
+name.region.AL	আলবেনিয়া
+name.region.AM	আর্মেনিয়া
+name.region.AO	অ্যাঙ্গোলা
+name.region.AQ	অ্যান্টার্কটিকা
+name.region.AR	আর্জেন্টিনা
+name.region.AS	আমেরিকান সামোয়া
+name.region.AT	অস্ট্রিয়া
+name.region.AU	অস্ট্রেলিয়া
+name.region.AW	আরুবা
+name.region.AX	অলান্ড দ্বীপপুঞ্জ
+name.region.AZ	আজারবাইজান
+name.region.BA	বসনিয়া ও হার্জেগোভিনা
+name.region.BB	বার্বাডোজ
+name.region.BD	বাংলাদেশ
+name.region.BE	বেলজিয়াম
+name.region.BF	বুরকিনা ফাসো
+name.region.BG	বুলগেরিয়া
+name.region.BH	বাহারিন
+name.region.BI	বুরুন্ডি
+name.region.BJ	বেনিন
+name.region.BL	সেন্ট বার্থেলেমি
+name.region.BM	বারমুডা
+name.region.BN	ব্রুনেই
+name.region.BO	বলিভিয়া
+name.region.BQ	ক্যারিবিয়ান নেদারল্যান্ডস
+name.region.BR	ব্রাজিল
+name.region.BS	বাহামা দ্বীপপুঞ্জ
+name.region.BT	ভুটান
+name.region.BV	বোভেট দ্বীপ
+name.region.BW	বতসোয়ানা
+name.region.BY	বেলারুশ
+name.region.BZ	বেলিজ
+name.region.CA	কানাডা
+name.region.CC	কোকোস (কিলিং) দ্বীপপুঞ্জ
+name.region.CD	কঙ্গো-কিনশাসা
+name.region.CF	মধ্য আফ্রিকান প্রজাতন্ত্র
+name.region.CG	কঙ্গো - ব্রাজাভিল
+name.region.CH	সুইজারল্যান্ড
+name.region.CI	কোট ডি‘আইভোর
+name.region.CK	কুক দ্বীপপুঞ্জ
+name.region.CL	চিলি
+name.region.CM	ক্যামেরুন
+name.region.CN	চীন
+name.region.CO	কলম্বিয়া
+name.region.CP	ক্লিপারটন দ্বীপপুঞ্জ
+name.region.CQ	সার্ক দ্বীপ
+name.region.CR	কোস্টারিকা
+name.region.CU	কিউবা
+name.region.CV	কেপ ভার্দে
+name.region.CW	কুরাসাও
+name.region.CX	ক্রিসমাস দ্বীপ
+name.region.CY	সাইপ্রাস
+name.region.CZ	চেকিয়া
+name.region.DE	জার্মানি
+name.region.DG	দিয়েগো গার্সিয়া
+name.region.DJ	জিবুতি
+name.region.DK	ডেনমার্ক
+name.region.DM	ডোমিনিকা
+name.region.DO	ডোমেনিকান প্রজাতন্ত্র
+name.region.DZ	আলজেরিয়া
+name.region.EA	কুউটা এবং মেলিলা
+name.region.EC	ইকুয়েডর
+name.region.EE	এস্তোনিয়া
+name.region.EG	মিশর
+name.region.EH	পশ্চিম সাহারা
+name.region.ER	ইরিত্রিয়া
+name.region.ES	স্পেন
+name.region.ET	ইথিওপিয়া
+name.region.EU	ইউরোপীয় ইউনিয়ন
+name.region.EZ	ইউরোজোন
+name.region.FI	ফিনল্যান্ড
+name.region.FJ	ফিজি
+name.region.FK	ফকল্যান্ড দ্বীপপুঞ্জ
+name.region.FM	মাইক্রোনেশিয়া
+name.region.FO	ফ্যারো দ্বীপপুঞ্জ
+name.region.FR	ফ্রান্স
+name.region.GA	গ্যাবন
+name.region.GB	যুক্তরাজ্য
+name.region.GD	গ্রেনাডা
+name.region.GE	জর্জিয়া
+name.region.GF	ফরাসী গায়ানা
+name.region.GG	গার্নসি
+name.region.GH	ঘানা
+name.region.GI	জিব্রাল্টার
+name.region.GL	গ্রীনল্যান্ড
+name.region.GM	গাম্বিয়া
+name.region.GN	গিনি
+name.region.GP	গুয়াদেলৌপ
+name.region.GQ	নিরক্ষীয় গিনি
+name.region.GR	গ্রীস
+name.region.GS	দক্ষিণ জর্জিয়া ও দক্ষিণ স্যান্ডউইচ দ্বীপপুঞ্জ
+name.region.GT	গুয়াতেমালা
+name.region.GU	গুয়াম
+name.region.GW	গিনি-বিসাউ
+name.region.GY	গিয়ানা
+name.region.HK	হংকং এসএআর চীনা
+name.region.HM	হার্ড এবং ম্যাকডোনাল্ড দ্বীপপুঞ্জ
+name.region.HN	হন্ডুরাস
+name.region.HR	ক্রোয়েশিয়া
+name.region.HT	হাইতি
+name.region.HU	হাঙ্গেরি
+name.region.IC	ক্যানারি দ্বীপপুঞ্জ
+name.region.ID	ইন্দোনেশিয়া
+name.region.IE	আয়ারল্যান্ড
+name.region.IL	ইজরায়েল
+name.region.IM	আইল অফ ম্যান
+name.region.IN	ভারত
+name.region.IO	ব্রিটিশ ভারত মহাসাগরীয় অঞ্চল
+name.region.IQ	ইরাক
+name.region.IR	ইরান
+name.region.IS	আইসল্যান্ড
+name.region.IT	ইতালি
+name.region.JE	জার্সি
+name.region.JM	জামাইকা
+name.region.JO	জর্ডন
+name.region.JP	জাপান
+name.region.KE	কেনিয়া
+name.region.KG	কিরগিজিস্তান
+name.region.KH	কম্বোডিয়া
+name.region.KI	কিরিবাতি
+name.region.KM	কমোরোস
+name.region.KN	সেন্ট কিটস ও নেভিস
+name.region.KP	উত্তর কোরিয়া
+name.region.KR	দক্ষিণ কোরিয়া
+name.region.KW	কুয়েত
+name.region.KY	কেম্যান দ্বীপপুঞ্জ
+name.region.KZ	কাজাখস্তান
+name.region.LA	লাওস
+name.region.LB	লেবানন
+name.region.LC	সেন্ট লুসিয়া
+name.region.LI	লিচেনস্টেইন
+name.region.LK	শ্রীলঙ্কা
+name.region.LR	লাইবেরিয়া
+name.region.LS	লেসোথো
+name.region.LT	লিথুয়ানিয়া
+name.region.LU	লাক্সেমবার্গ
+name.region.LV	লাটভিয়া
+name.region.LY	লিবিয়া
+name.region.MA	মরক্কো
+name.region.MC	মোনাকো
+name.region.MD	মলডোভা
+name.region.ME	মন্টিনিগ্রো
+name.region.MF	সেন্ট মার্টিন
+name.region.MG	মাদাগাস্কার
+name.region.MH	মার্শাল দ্বীপপুঞ্জ
+name.region.MK	উত্তর ম্যাসেডোনিয়া
+name.region.ML	মালি
+name.region.MM	মায়ানমার (বার্মা)
+name.region.MN	মঙ্গোলিয়া
+name.region.MO	ম্যাকাও এসএআর চীন
+name.region.MP	উত্তরাঞ্চলীয় মারিয়ানা দ্বীপপুঞ্জ
+name.region.MQ	মার্টিনিক
+name.region.MR	মরিতানিয়া
+name.region.MS	মন্টসেরাট
+name.region.MT	মাল্টা
+name.region.MU	মরিশাস
+name.region.MV	মালদ্বীপ
+name.region.MW	মালাউই
+name.region.MX	মেক্সিকো
+name.region.MY	মালয়েশিয়া
+name.region.MZ	মোজাম্বিক
+name.region.NA	নামিবিয়া
+name.region.NC	নিউ ক্যালেডোনিয়া
+name.region.NE	নাইজার
+name.region.NF	নরফোক দ্বীপ
+name.region.NG	নাইজেরিয়া
+name.region.NI	নিকারাগুয়া
+name.region.NL	নেদারল্যান্ডস
+name.region.NO	নরওয়ে
+name.region.NP	নেপাল
+name.region.NR	নাউরু
+name.region.NU	নিউয়ে
+name.region.NZ	নিউজিল্যান্ড
+name.region.OM	ওমান
+name.region.PA	পানামা
+name.region.PE	পেরু
+name.region.PF	ফরাসী পলিনেশিয়া
+name.region.PG	পাপুয়া নিউ গিনি
+name.region.PH	ফিলিপাইন
+name.region.PK	পাকিস্তান
+name.region.PL	পোল্যান্ড
+name.region.PM	সেন্ট পিয়ের ও মিকুয়েলন
+name.region.PN	পিটকেয়ার্ন দ্বীপপুঞ্জ
+name.region.PR	পুয়ের্তো রিকো
+name.region.PS	প্যালেস্টাইন ভূখণ্ড
+name.region.PT	পর্তুগাল
+name.region.PW	পালাউ
+name.region.PY	প্যারাগুয়ে
+name.region.QA	কাতার
+name.region.QO	আউটলাইনিং ওসানিয়া
+name.region.RE	রিইউনিয়ন
+name.region.RO	রোমানিয়া
+name.region.RS	সার্বিয়া
+name.region.RU	রাশিয়া
+name.region.RW	রুয়ান্ডা
+name.region.SA	সৌদি আরব
+name.region.SB	সলোমন দ্বীপপুঞ্জ
+name.region.SC	সিসিলি
+name.region.SD	সুদান
+name.region.SE	সুইডেন
+name.region.SG	সিঙ্গাপুর
+name.region.SH	সেন্ট হেলেনা
+name.region.SI	স্লোভানিয়া
+name.region.SJ	স্বালবার্ড ও জান মেয়েন
+name.region.SK	স্লোভাকিয়া
+name.region.SL	সিয়েরা লিওন
+name.region.SM	সান মারিনো
+name.region.SN	সেনেগাল
+name.region.SO	সোমালিয়া
+name.region.SR	সুরিনাম
+name.region.SS	দক্ষিণ সুদান
+name.region.ST	সাওটোমা ও প্রিন্সিপি
+name.region.SV	এল সালভেদর
+name.region.SX	সিন্ট মার্টেন
+name.region.SY	সিরিয়া
+name.region.SZ	ইসওয়াতিনি
+name.region.TA	ট্রিস্টান ডা কুনহা
+name.region.TC	তুর্কস ও কাইকোস দ্বীপপুঞ্জ
+name.region.TD	চাদ
+name.region.TF	ফরাসী দক্ষিণাঞ্চল
+name.region.TG	টোগো
+name.region.TH	থাইল্যান্ড
+name.region.TJ	তাজিকিস্তান
+name.region.TK	টোকেলাউ
+name.region.TL	তিমুর-লেস্তে
+name.region.TM	তুর্কমেনিস্তান
+name.region.TN	তিউনিসিয়া
+name.region.TO	টোঙ্গা
+name.region.TR	তুরস্ক
+name.region.TT	ত্রিনিদাদ ও টোবাগো
+name.region.TV	টুভালু
+name.region.TW	তাইওয়ান
+name.region.TZ	তাঞ্জানিয়া
+name.region.UA	ইউক্রেন
+name.region.UG	উগান্ডা
+name.region.UM	যুক্তরাষ্ট্রের পার্শ্ববর্তী দ্বীপপুঞ্জ
+name.region.UN	জাতিসংঘ
+name.region.US	মার্কিন যুক্তরাষ্ট্র
+name.region.UY	উরুগুয়ে
+name.region.UZ	উজবেকিস্তান
+name.region.VA	ভ্যাটিকান সিটি
+name.region.VC	সেন্ট ভিনসেন্ট ও গ্রেনাডিনস
+name.region.VE	ভেনেজুয়েলা
+name.region.VG	ব্রিটিশ ভার্জিন দ্বীপপুঞ্জ
+name.region.VI	মার্কিন যুক্তরাষ্ট্রীয় ভার্জিন দ্বীপপুঞ্জ
+name.region.VN	ভিয়েতনাম
+name.region.VU	ভানুয়াটু
+name.region.WF	ওয়ালিস ও ফুটুনা
+name.region.WS	সামোয়া
+name.region.XA	সিউডো-অ্যাকসেন্ট
+name.region.XB	সিউডো-বিডি
+name.region.XK	কসোভো
+name.region.YE	ইয়েমেন
+name.region.YT	মায়োত্তে
+name.region.ZA	দক্ষিণ আফ্রিকা
+name.region.ZM	জাম্বিয়া
+name.region.ZW	জিম্বাবোয়ে
+name.region.ZZ	অজানা অঞ্চল
+name.script.Adlm	আদলাম
+name.script.Arab	আরবি
+name.script.Aran	নাস্তালিক
+name.script.Armi	আরমি
+name.script.Armn	আর্মেনীয়
+name.script.Avst	আভেসতান
+name.script.Bali	বালীয়
+name.script.Batk	বাটাক
+name.script.Beng	বাংলা
+name.script.Blis	ব্লিসপ্রতীক
+name.script.Bopo	বোপোমোফো
+name.script.Brah	ব্রাহ্মী
+name.script.Brai	ব্রেইল
+name.script.Bugi	বুগি
+name.script.Buhd	বুহিড
+name.script.Cakm	চাকমা
+name.script.Cans	সংযুক্ত কানাডিয়ান অ্যাবোরিজিনাল সিলেবিক্স
+name.script.Cari	ক্যারিয়ান
+name.script.Cham	চ্যাম
+name.script.Cher	চেরোকি
+name.script.Cirt	কির্ট
+name.script.Copt	কোপ্টিক
+name.script.Cprt	সাইপ্রোয়েট
+name.script.Cyrl	সিরিলিক
+name.script.Cyrs	প্রাচীন চার্চ স্লাভোনিক সিরিলিক
+name.script.Deva	দেবনাগরী
+name.script.Dsrt	দেসেরাত
+name.script.Egyd	মিশরীয় ডেমোটিক
+name.script.Egyh	মিশরীয় হায়রেটিক
+name.script.Egyp	মিশরীয় হায়ারোগ্লিপ
+name.script.Ethi	ইথিওপিয়
+name.script.Geok	জর্জিয় খুৎসুরি
+name.script.Geor	জর্জীয়
+name.script.Glag	গ্লাগোলিটিক
+name.script.Goth	গোথিক
+name.script.Grek	গ্রিক
+name.script.Gujr	গুজরাটি
+name.script.Guru	গুরুমুখি
+name.script.Hanb	হ্যান-বোপোমোফো
+name.script.Hang	হাঙ্গুল
+name.script.Hani	হ্যান
+name.script.Hano	হ্যানুনু
+name.script.Hans	সরলীকৃত
+name.script.Hant	ঐতিহ্যবাহী
+name.script.Hebr	হিব্রু
+name.script.Hira	হিরাগানা
+name.script.Hmng	ফাহাও মঙ
+name.script.Hrkt	জাপানি অক্ষরমালা
+name.script.Hung	পুরোনো হাঙ্গেরীয়
+name.script.Inds	সিন্ধু
+name.script.Ital	প্রাচীন ইতালি
+name.script.Jamo	জ্যামো
+name.script.Java	জাভানিজ
+name.script.Jpan	জাপানী
+name.script.Kali	কায়াহ লি
+name.script.Kana	কাটাকানা
+name.script.Khar	খরোষ্ঠী
+name.script.Khmr	খমের
+name.script.Knda	কানাড়া
+name.script.Kore	কোরিয়ান
+name.script.Kthi	কাইথি
+name.script.Lana	লান্না
+name.script.Laoo	লাও
+name.script.Latf	ফ্রাক্টুর ল্যাটিন
+name.script.Latg	গ্যালিক ল্যাটিন
+name.script.Latn	ল্যাটিন
+name.script.Lepc	লেপ্চা
+name.script.Limb	লিম্বু
+name.script.Lina	লিনিয়ার এ
+name.script.Linb	লিনিয়ার বি
+name.script.Lyci	লাইসিয়ান
+name.script.Lydi	লাইডিয়ান
+name.script.Mand	ম্যান্ডায়ীন
+name.script.Mani	ম্যানিচাইন
+name.script.Maya	মায়ান হায়ারোগ্লিপ
+name.script.Mero	মেরোইটিক
+name.script.Mlym	মালায়ালাম
+name.script.Mong	মোঙ্গোলীয়
+name.script.Moon	মুন
+name.script.Mtei	মেইতেই মায়েক
+name.script.Mymr	মায়ানমার
+name.script.Nkoo	এন’কো
+name.script.Ogam	ওঘাম
+name.script.Olck	অলচিকি
+name.script.Orkh	অর্খোন
+name.script.Orya	ওড়িয়া
+name.script.Osma	ওসমানিয়
+name.script.Perm	প্রাচীন পার্মিক
+name.script.Phag	ফাগ্স-পা
+name.script.Phli	খদিত পাহলভি
+name.script.Phlp	সল্টার পাহলভি
+name.script.Phlv	পুস্তক পাহলভি
+name.script.Phnx	ফিনিশিয়
+name.script.Plrd	পোলার্ড ধ্বনিক
+name.script.Prti	পার্থিয়ন
+name.script.Rjng	রেজ্যাঙ্গ
+name.script.Rohg	হানিফি
+name.script.Roro	রোঙ্গোরোঙ্গো
+name.script.Runr	রুনিক
+name.script.Samr	সমেরিটন
+name.script.Sara	সারাতি
+name.script.Saur	সৌরাষ্ট্র
+name.script.Sgnw	চিহ্ন লিখন
+name.script.Shaw	সাভিয়ান
+name.script.Sinh	সিংহলি
+name.script.Sund	সুন্দানিজ
+name.script.Sylo	সিলেটি নাগরি
+name.script.Syrc	সিরীয়
+name.script.Syre	এস্ট্রেঙ্গেলো সিরিয়াক
+name.script.Syrj	পশ্চিমাঞ্চলীয় সিরিয়াক
+name.script.Syrn	পূর্বাঞ্চলীয় সিরিয়াক
+name.script.Tagb	টাগোওয়ানা
+name.script.Tale	তাইলে
+name.script.Talu	নতুন তাই লু
+name.script.Taml	তামিল
+name.script.Tavt	তাই ভিয়েৎ
+name.script.Telu	তেলেগু
+name.script.Teng	তেঙ্গোয়ার
+name.script.Tfng	তিফিনাগ
+name.script.Tglg	টাগালগ
+name.script.Thaa	থানা
+name.script.Thai	থাই
+name.script.Tibt	তিব্বতি
+name.script.Ugar	উগারিটিক
+name.script.Vaii	ভাই
+name.script.Visp	দৃশ্যমান ভাষা
+name.script.Xpeo	প্রাচীন ফার্সি
+name.script.Xsux	সুমের-আক্কাদীয় কীলকরূপ
+name.script.Yiii	ই
+name.script.Zinh	কাই
+name.script.Zmth	গাণিতিক চিহ্ন
+name.script.Zsye	ইমোজি
+name.script.Zsym	প্রতীক
+name.script.Zxxx	অলিখিত
+name.script.Zyyy	সাধারন
+name.script.Zzzz	অজানা লিপি
+name.short.field.day	দিন
+name.short.field.dayPeriod	AM/PM
+name.short.field.era	যুগ
+name.short.field.hour	ঘণ্টা
+name.short.field.minute	মিনিট
+name.short.field.month	মাস
+name.short.field.quarter	ত্রৈমাসিক
+name.short.field.second	সেকেন্ড
+name.short.field.timeZoneName	অঞ্চল
+name.short.field.weekOfYear	সপ্তাহ
+name.short.field.weekday	সপ্তাহের দিন
+name.short.field.year	বছর
+name.short.language.az	আজেরি
+name.short.language.en-GB	ইংরেজি (যুক্তরাজ্য)
+name.short.language.en-US	ইংরেজি (মার্কিন যুক্তরাষ্ট্র)
+name.short.region.GB	ইউ কে
+name.short.region.HK	হংকং
+name.short.region.MO	ম্যাকাও
+name.short.region.PS	ফিলিস্তিন
+name.short.region.US	ইউ এস
 nu	beng|beng
 patterns.beng	#,##,##0.###|#,##0%|#,##,##0.00¤|#,##,##0.00 ¤|#,##,##0.00¤;(#,##,##0.00¤)|#,##,##0.00 ¤;(#,##,##0.00 ¤)|{0}–{1}
 patterns.latn	#,##,##0.###|#,##,##0%|#,##,##0.00¤|#,##,##0.00 ¤|#,##,##0.00¤;(#,##,##0.00¤)|#,##,##0.00 ¤;(#,##,##0.00 ¤)|{0}–{1}
@@ -475,5 +1517,12 @@ currency.HTG	হাইতিয়ান গুর্দ||
 currency.MXN	মেক্সিকান পেসো|MX$|$
 currency.USD	মার্কিন ডলার|$|
 currency.XCD	পূর্ব ক্যারিবিয়ান ডলার|EC$|$
+name.calendar.gregory	গ্রেগোরিয়ান ক্যালেন্ডার
+name.calendar.iso8601	ISO-8601 ক্যালেন্ডার
+name.language.ksh	কোলোনিয়ান
+name.region.018	দক্ষিণাঞ্চলীয় আফ্রিকা
+name.region.202	সাহারা-নিম্ন আফ্রিকা
+name.region.QO	ওশিয়ানিয়ার দূরবর্তী অঞ্চল
+name.region.UM	মার্কিন যুক্তরাষ্ট্রের দূরবর্তী দ্বীপপুঞ্জ
 patterns.beng	#,##,##0.###|#,##0%|¤#,##,##0.00|¤ #,##,##0.00|¤#,##,##0.00;(¤#,##,##0.00)|¤ #,##,##0.00;(¤ #,##,##0.00)|{0}–{1}
 patterns.latn	#,##,##0.###|#,##,##0%|¤#,##,##0.00|¤ #,##,##0.00|¤#,##,##0.00;(¤#,##,##0.00)|¤ #,##,##0.00;(¤ #,##,##0.00)|{0}–{1}

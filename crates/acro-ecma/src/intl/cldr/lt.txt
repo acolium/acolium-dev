@@ -185,6 +185,7 @@ currency.XCD	Rytų Karibų doleris||$|Rytų Karibų dolerių|one=Rytų Karibų d
 currency.XCG	Karibų guldenas|Cg.||Karibų guldenų|one=Karibų guldenas|few=Karibų guldenai|many=Karibų guldeno
 currency.XOF	CFA BCEAO frankas|||CFA BCEAO frankų|one=CFA BCEAO frankas|few=CFA BCEAO frankai|many=CFA BCEAO franko
 currency.XPF	CFP frankas|||CFP frankų|one=CFP frankas|few=CFP frankai|many=CFP franko
+currency.XXX	nežinoma valiuta|¤||(nežinoma valiuta)
 currency.YER	Jemeno rialas|||Jemeno rialų|one=Jemeno rialas|few=Jemeno rialai|many=Jemeno rialo
 currency.ZAR	Pietų Afrikos Respublikos randas||R|Pietų Afrikos Respublikos randų|one=Pietų Afrikos Respublikos randas|few=Pietų Afrikos Respublikos randai|many=Pietų Afrikos Respublikos rando
 currency.ZMW	Zambijos kvača||ZK|Zambijos kvačų|one=Zambijos kvača|few=Zambijos kvačos|many=Zambijos kvačos
@@ -199,6 +200,1208 @@ list.disjunction.short	{0} ar {1}|{0}, {1}|{0}, {1}|{0} ar {1}
 list.unit.long	{0} ir {1}|{0} {1}|{0} {1}|{0} ir {1}
 list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
 list.unit.short	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+name.calendar.buddhist	budistų kalendorius
+name.calendar.chinese	kinų kalendorius
+name.calendar.coptic	koptų kalendorius
+name.calendar.dangi	dangi kalendorius
+name.calendar.ethioaa	Etiopijos „Amete Alem“ kalendorius
+name.calendar.ethiopic	Etiopijos kalendorius
+name.calendar.gregory	Grigaliaus kalendorius
+name.calendar.hebrew	hebrajų kalendorius
+name.calendar.indian	nacionalinis indų kalendorius
+name.calendar.islamic	musulmonų kalendorius
+name.calendar.islamic-civil	musulmonų kalendorius (lentelinis, pilietinė era)
+name.calendar.islamic-rgsa	Islamo kalendorius (Saudo Arabija)
+name.calendar.islamic-tbla	Islamo kalendorius (lentelinis, astronominė era)
+name.calendar.islamic-umalqura	musulmonų kalendorius (Umm al-Qura)
+name.calendar.iso8601	ISO 8601 kalendorius
+name.calendar.japanese	japonų kalendorius
+name.calendar.persian	persų kalendorius
+name.calendar.roc	Kinijos Respublikos kalendorius
+name.language.aa	afarų
+name.language.ab	abchazų
+name.language.ace	ačinezų
+name.language.ach	akolių
+name.language.ada	adangmų
+name.language.ady	adygėjų
+name.language.ae	avestų
+name.language.aeb	Tuniso arabų
+name.language.af	afrikanų
+name.language.afh	afrihili
+name.language.agq	aghemų
+name.language.ain	ainų
+name.language.ak	akanų
+name.language.akk	akadianų
+name.language.akz	alabamiečių
+name.language.ale	aleutų
+name.language.aln	albanų kalbos gegų tarmė
+name.language.am	amharų
+name.language.an	aragonesų
+name.language.ang	senoji anglų
+name.language.ann	obolų
+name.language.anp	angikų
+name.language.ar	arabų
+name.language.ar-001	šiuolaikinė standartinė arabų
+name.language.arc	aramaikų
+name.language.arn	mapudungunų
+name.language.aro	araonų
+name.language.arp	arapahų
+name.language.arq	Alžyro arabų
+name.language.ars	arabų najdi
+name.language.arw	aravakų
+name.language.ary	Maroko arabų
+name.language.arz	Egipto arabų
+name.language.as	asamų
+name.language.asa	asu
+name.language.ase	Amerikos ženklų kalba
+name.language.ast	asturianų
+name.language.atj	atikamekų
+name.language.av	avarikų
+name.language.avk	kotava
+name.language.awa	avadhi
+name.language.ay	aimarų
+name.language.az	azerbaidžaniečių
+name.language.ba	baškirų
+name.language.bal	baluči
+name.language.ban	baliečių
+name.language.bar	bavarų
+name.language.bas	basų
+name.language.bax	bamunų
+name.language.bbc	batak toba
+name.language.bbj	ghomalų
+name.language.be	baltarusių
+name.language.bej	bėjų
+name.language.bem	bembų
+name.language.bew	betavi
+name.language.bez	benų
+name.language.bfd	bafutų
+name.language.bfq	badaga
+name.language.bg	bulgarų
+name.language.bgc	harijanvi
+name.language.bgn	vakarų beludžių
+name.language.bho	baučpuri
+name.language.bi	bislama
+name.language.bik	bikolų
+name.language.bin	bini
+name.language.bjn	bandžarų
+name.language.bkm	komų
+name.language.bla	siksikų
+name.language.blo	guanų
+name.language.bm	bambarų
+name.language.bn	bengalų
+name.language.bo	tibetiečių
+name.language.bpy	bišnuprijos
+name.language.bqi	bakhtiari
+name.language.br	bretonų
+name.language.bra	brajų
+name.language.brh	brahujų
+name.language.brx	bodo
+name.language.bs	bosnių
+name.language.bss	akūsų
+name.language.bua	buriatų
+name.language.bug	buginezų
+name.language.bum	bulu
+name.language.byn	blin
+name.language.byv	medumbų
+name.language.ca	katalonų
+name.language.cad	kado
+name.language.car	karibų
+name.language.cay	kaijūgų
+name.language.cch	atsamų
+name.language.ccp	Čakma
+name.language.ce	čečėnų
+name.language.ceb	sebuanų
+name.language.cgg	čigų
+name.language.ch	čamorų
+name.language.chb	čibčų
+name.language.chg	čagatų
+name.language.chk	čukesų
+name.language.chm	marių
+name.language.chn	činuk žargonas
+name.language.cho	čoktau
+name.language.chp	čipvėjų
+name.language.chr	čerokių
+name.language.chy	čajenų
+name.language.ckb	soranių kurdų
+name.language.clc	čilkotinų
+name.language.co	korsikiečių
+name.language.cop	koptų
+name.language.cps	capiznon
+name.language.cr	kry
+name.language.crg	metisų
+name.language.crh	Krymo turkų
+name.language.crj	pietryčių kri
+name.language.crk	supraprastinta kri
+name.language.crl	šiaurės rytų kri
+name.language.crm	muskri
+name.language.crr	pamlikų
+name.language.crs	Seišelių kreolų ir prancūzų
+name.language.cs	čekų
+name.language.csb	kašubų
+name.language.csw	pelkynų kri
+name.language.cu	bažnytinė slavų
+name.language.cv	čiuvašų
+name.language.cy	valų
+name.language.da	danų
+name.language.dak	dakotų
+name.language.dar	dargva
+name.language.dav	taitų
+name.language.de	vokiečių
+name.language.de-AT	Austrijos vokiečių
+name.language.de-CH	Šveicarijos aukštutinė vokiečių
+name.language.del	delavero
+name.language.den	slave
+name.language.dgr	dogribų
+name.language.din	dinkų
+name.language.dje	zarmų
+name.language.doi	dogri
+name.language.dsb	žemutinių sorbų
+name.language.dtp	centrinio Dusuno
+name.language.dua	dualų
+name.language.dum	Vidurio Vokietijos
+name.language.dv	divehų
+name.language.dyo	džiola-foni
+name.language.dyu	dyulų
+name.language.dz	botijų
+name.language.dzg	dazagų
+name.language.ebu	embu
+name.language.ee	evių
+name.language.efi	efik
+name.language.egl	italų kalbos Emilijos tarmė
+name.language.egy	senovės egiptiečių
+name.language.eka	ekajuk
+name.language.el	graikų
+name.language.elx	elamitų
+name.language.en	anglų
+name.language.en-AU	Australijos anglų
+name.language.en-CA	Kanados anglų
+name.language.en-GB	Didžiosios Britanijos anglų
+name.language.en-US	Jungtinių Valstijų anglų
+name.language.enm	Vidurio Anglijos
+name.language.eo	esperanto
+name.language.es	ispanų
+name.language.esu	centrinės Aliaskos jupikų
+name.language.et	estų
+name.language.eu	baskų
+name.language.ewo	evondo
+name.language.ext	ispanų kalbos Ekstremadūros tarmė
+name.language.fa	persų
+name.language.fan	fangų
+name.language.fat	fanti
+name.language.ff	fulahų
+name.language.fi	suomių
+name.language.fil	filipiniečių
+name.language.fit	suomių kalbos Tornedalio tarmė
+name.language.fj	fidžių
+name.language.fo	farerų
+name.language.fr	prancūzų
+name.language.fr-CA	Kanados prancūzų
+name.language.fr-CH	Šveicarijos prancūzų
+name.language.frc	kadžunų prancūzų
+name.language.frm	Vidurio Prancūzijos
+name.language.fro	senoji prancūzų
+name.language.frp	arpitano
+name.language.frr	šiaurinių fryzų
+name.language.frs	rytų fryzų
+name.language.fur	friulių
+name.language.fy	vakarų fryzų
+name.language.ga	airių
+name.language.gaa	ga
+name.language.gag	gagaūzų
+name.language.gan	kinų kalbos dziangsi tarmė
+name.language.gay	gajo
+name.language.gba	gbaja
+name.language.gbz	zoroastrų dari
+name.language.gd	škotų (gėlų)
+name.language.gez	gyz
+name.language.gil	kiribati
+name.language.gl	galisų
+name.language.glk	gilaki
+name.language.gmh	Vidurio Aukštosios Vokietijos
+name.language.gn	gvaranių
+name.language.goh	senoji Aukštosios Vokietijos
+name.language.gon	gondi
+name.language.gor	gorontalo
+name.language.got	gotų
+name.language.grb	grebo
+name.language.grc	senovės graikų
+name.language.gsw	Šveicarijos vokiečių
+name.language.gu	gudžaratų
+name.language.guc	vajų
+name.language.gur	frafra
+name.language.guz	gusi
+name.language.gv	meniečių
+name.language.gwi	gvičino
+name.language.ha	hausų
+name.language.hai	haido
+name.language.hak	kinų kalbos hakų tarmė
+name.language.haw	havajiečių
+name.language.hax	Pietų Haidos
+name.language.he	hebrajų
+name.language.hi	hindi
+name.language.hif	Fidžio hindi
+name.language.hil	hiligainonų
+name.language.hit	hititų
+name.language.hmn	hmong
+name.language.ho	hiri motu
+name.language.hr	kroatų
+name.language.hsb	aukštutinių sorbų
+name.language.hsn	kinų kalbos hunano tarmė
+name.language.ht	Haičio
+name.language.hu	vengrų
+name.language.hup	hupa
+name.language.hur	halkomelemų
+name.language.hy	armėnų
+name.language.hz	hererų
+name.language.ia	tarpinė
+name.language.iba	iban
+name.language.ibb	ibibijų
+name.language.id	indoneziečių
+name.language.ie	interkalba
+name.language.ig	igbų
+name.language.ii	sičuan ji
+name.language.ik	inupiakų
+name.language.ikt	vakarų kanadiečių inuktitutas
+name.language.ilo	ilokų
+name.language.inh	ingušų
+name.language.io	ido
+name.language.is	islandų
+name.language.it	italų
+name.language.iu	inukitut
+name.language.izh	ingrų
+name.language.ja	japonų
+name.language.jam	Jamaikos kreolų anglų
+name.language.jbo	loiban
+name.language.jgo	ngombų
+name.language.jmc	mačamų
+name.language.jpr	judėjų persų
+name.language.jrb	judėjų arabų
+name.language.jut	danų kalbos jutų tarmė
+name.language.jv	javiečių
+name.language.ka	gruzinų
+name.language.kaa	karakalpakų
+name.language.kab	kebailų
+name.language.kac	kačinų
+name.language.kaj	ju
+name.language.kam	kembų
+name.language.kaw	kavių
+name.language.kbd	kabardinų
+name.language.kbl	kanembų
+name.language.kcg	tyap
+name.language.kde	makondų
+name.language.kea	Žaliojo Kyšulio kreolų
+name.language.ken	kenyang
+name.language.kfo	koro
+name.language.kg	Kongo
+name.language.kgp	kaingang
+name.language.kha	kasi
+name.language.kho	kotanezų
+name.language.khq	kojra čini
+name.language.khw	khovarų
+name.language.ki	kikujų
+name.language.kiu	kirmanjki
+name.language.kj	kuaniama
+name.language.kk	kazachų
+name.language.kkj	kako
+name.language.kl	kalalisut
+name.language.kln	kalenjinų
+name.language.km	khmerų
+name.language.kmb	kimbundu
+name.language.kn	kanadų
+name.language.ko	korėjiečių
+name.language.koi	komių-permių
+name.language.kok	konkanių
+name.language.kos	kosreanų
+name.language.kpe	kpelių
+name.language.kr	kanurių
+name.language.krc	karačiajų balkarijos
+name.language.kri	krio
+name.language.krj	kinaray-a
+name.language.krl	karelų
+name.language.kru	kuruk
+name.language.ks	kašmyrų
+name.language.ksb	šambalų
+name.language.ksf	bafų
+name.language.ksh	kolognų
+name.language.ku	kurdų
+name.language.kum	kumikų
+name.language.kut	kutenai
+name.language.kv	komi
+name.language.kw	kornų
+name.language.kwk	kvakvalų
+name.language.kxv	kuvi
+name.language.ky	kirgizų
+name.language.la	lotynų
+name.language.lad	ladino
+name.language.lag	langi
+name.language.lah	landa
+name.language.lam	lamba
+name.language.lb	liuksemburgiečių
+name.language.lez	lezginų
+name.language.lfn	naujoji frankų kalba
+name.language.lg	ganda
+name.language.li	limburgiečių
+name.language.lij	ligūrų
+name.language.lil	liluetų
+name.language.liv	lyvių
+name.language.lkt	lakotų
+name.language.lmo	lombardų
+name.language.ln	ngalų
+name.language.lo	laosiečių
+name.language.lol	mongų
+name.language.lou	Luizianos kreolų
+name.language.loz	lozių
+name.language.lrc	šiaurės luri
+name.language.lsm	samių
+name.language.lt	lietuvių
+name.language.ltg	latgalių
+name.language.lu	luba katanga
+name.language.lua	luba lulua
+name.language.lui	luiseno
+name.language.lun	Lundos
+name.language.lus	mizo
+name.language.luy	luja
+name.language.lv	latvių
+name.language.lzh	klasikinė kinų
+name.language.lzz	laz
+name.language.mad	madurezų
+name.language.maf	mafų
+name.language.mag	magahi
+name.language.mai	maithili
+name.language.mak	Makasaro
+name.language.man	mandingų
+name.language.mas	masajų
+name.language.mde	mabų
+name.language.mdf	mokša
+name.language.mdr	mandarų
+name.language.men	mende
+name.language.mer	merų
+name.language.mfe	morisijų
+name.language.mg	malagasų
+name.language.mga	Vidurio Airijos
+name.language.mgh	makua-maeto
+name.language.mgo	meta
+name.language.mh	Maršalo Salų
+name.language.mi	maorių
+name.language.mic	mikmakų
+name.language.min	minangkabau
+name.language.mk	makedonų
+name.language.ml	malajalių
+name.language.mn	mongolų
+name.language.mnc	manču
+name.language.mni	manipurių
+name.language.moe	montanjų
+name.language.moh	mohok
+name.language.mos	mosi
+name.language.mr	maratų
+name.language.mrj	vakarų mari
+name.language.ms	malajiečių
+name.language.mt	maltiečių
+name.language.mua	mundangų
+name.language.mul	kelios kalbos
+name.language.mus	krykų
+name.language.mwl	mirandezų
+name.language.mwr	marvari
+name.language.mwv	mentavai
+name.language.my	birmiečių
+name.language.mye	mjenų
+name.language.myv	erzyjų
+name.language.mzn	mazenderanių
+name.language.na	naurų
+name.language.nan	kinų kalbos pietų minų tarmė
+name.language.nap	neapoliečių
+name.language.naq	nama
+name.language.nb	norvegų bukmolas
+name.language.nd	šiaurės ndebelų
+name.language.nds	Žemutinės Vokietijos
+name.language.nds-NL	Žemutinės Saksonijos (Nyderlandai)
+name.language.ne	nepaliečių
+name.language.new	nevari
+name.language.ng	ndongų
+name.language.nia	nias
+name.language.niu	niujiečių
+name.language.njo	ao naga
+name.language.nl	olandų
+name.language.nl-BE	flamandų
+name.language.nmg	kvasių
+name.language.nn	naujoji norvegų
+name.language.nnh	ngiembūnų
+name.language.no	norvegų
+name.language.nog	nogų
+name.language.non	senoji norsų
+name.language.nov	novial
+name.language.nqo	enko
+name.language.nr	pietų ndebele
+name.language.nso	šiaurės Soto
+name.language.nus	nuerų
+name.language.nv	navajų
+name.language.nwc	klasikinė nevari
+name.language.ny	nianjų
+name.language.nym	niamvezi
+name.language.nyn	niankolų
+name.language.nyo	niorų
+name.language.nzi	nzima
+name.language.oc	očitarų
+name.language.oj	ojibva
+name.language.ojb	šiaurės vakarų odžibvių
+name.language.ojc	ojibvų
+name.language.ojs	odži kri
+name.language.ojw	vakarų odžibvių
+name.language.oka	okanaganų
+name.language.om	oromų
+name.language.or	odijų
+name.language.os	osetinų
+name.language.osa	osage
+name.language.ota	osmanų turkų
+name.language.pa	pendžabų
+name.language.pag	pangasinanų
+name.language.pal	vidurinė persų kalba
+name.language.pam	pampangų
+name.language.pap	papiamento
+name.language.pau	palauliečių
+name.language.pcd	pikardų
+name.language.pcm	Nigerijos pidžinų
+name.language.pdc	Pensilvanijos vokiečių
+name.language.pdt	vokiečių kalbos žemaičių tarmė
+name.language.peo	senoji persų
+name.language.pfl	vokiečių kalbos Pfalco tarmė
+name.language.phn	finikiečių
+name.language.pi	pali
+name.language.pis	pidžinų
+name.language.pl	lenkų
+name.language.pms	italų kalbos Pjemonto tarmė
+name.language.pnt	Ponto
+name.language.pon	Ponapės
+name.language.pqm	Maliset-Pasamakvodžio
+name.language.prg	prūsų
+name.language.pro	senovės provansalų
+name.language.ps	puštūnų
+name.language.pt	portugalų
+name.language.qu	kečujų
+name.language.quc	kičių
+name.language.qug	Čimboraso aukštumų kečujų
+name.language.raj	Radžastano
+name.language.rap	rapanui
+name.language.rar	rarotonganų
+name.language.rgn	italų kalbos Romanijos tarmė
+name.language.rhg	rochindža
+name.language.rif	rifų
+name.language.rm	retoromanų
+name.language.rn	rundi
+name.language.ro	rumunų
+name.language.ro-MD	moldavų
+name.language.rof	rombo
+name.language.rom	romų
+name.language.rtm	rotumanų
+name.language.ru	rusų
+name.language.rue	rusinų
+name.language.rug	Rovianos
+name.language.rup	aromanių
+name.language.rw	kinjaruandų
+name.language.rwk	rua
+name.language.sa	sanskritas
+name.language.sad	sandavių
+name.language.sah	jakutų
+name.language.sam	samarėjų aramių
+name.language.saq	sambūrų
+name.language.sas	sasak
+name.language.sat	santalių
+name.language.saz	sauraštrų
+name.language.sba	ngambajų
+name.language.sbp	sangų
+name.language.sc	sardiniečių
+name.language.scn	siciliečių
+name.language.sco	škotų
+name.language.sd	sindų
+name.language.sdc	sasaresų sardinų
+name.language.sdh	pietų kurdų
+name.language.se	šiaurės samių
+name.language.see	senecų
+name.language.seh	senų
+name.language.sei	seri
+name.language.sel	selkup
+name.language.ses	kojraboro seni
+name.language.sg	sango
+name.language.sga	senoji airių
+name.language.sgs	žemaičių
+name.language.sh	serbų-kroatų
+name.language.shi	tachelhitų
+name.language.shn	šan
+name.language.shu	chadian arabų
+name.language.si	sinhalų
+name.language.sid	sidamų
+name.language.sk	slovakų
+name.language.sl	slovėnų
+name.language.slh	pietų lushusidų
+name.language.sli	sileziečių žemaičių
+name.language.sly	selajarų
+name.language.sm	Samoa
+name.language.sma	pietų samių
+name.language.smj	Liuleo samių
+name.language.smn	Inario samių
+name.language.sms	Skolto samių
+name.language.sn	šonų
+name.language.snk	soninke
+name.language.so	somaliečių
+name.language.sog	sogdien
+name.language.sq	albanų
+name.language.sr	serbų
+name.language.srn	sranan tongo
+name.language.srr	sererų
+name.language.ss	svatų
+name.language.ssy	saho
+name.language.st	pietų Soto
+name.language.stq	Saterlendo fryzų
+name.language.str	Sališo sąsiaurio
+name.language.su	sundų
+name.language.suk	sukuma
+name.language.sus	susu
+name.language.sux	šumerų
+name.language.sv	švedų
+name.language.sw	suahilių
+name.language.sw-CD	Kongo suahilių
+name.language.swb	komorų
+name.language.syc	klasikinė sirų
+name.language.syr	sirų
+name.language.szl	sileziečių
+name.language.ta	tamilų
+name.language.tce	pietų tučonų
+name.language.tcy	tulų
+name.language.te	telugų
+name.language.tem	timne
+name.language.teo	teso
+name.language.ter	Tereno
+name.language.tet	tetum
+name.language.tg	tadžikų
+name.language.tgx	tagišų
+name.language.th	tajų
+name.language.tht	taltanų
+name.language.ti	tigrajų
+name.language.tig	tigre
+name.language.tk	turkmėnų
+name.language.tkl	Tokelau
+name.language.tkr	tsakurų
+name.language.tl	tagalogų
+name.language.tlh	klingonų
+name.language.tli	tlingitų
+name.language.tly	talyšų
+name.language.tmh	tamašek
+name.language.tn	tsvanų
+name.language.to	tonganų
+name.language.tog	niasa tongų
+name.language.tok	Toki Pona
+name.language.tpi	Papua pidžinų
+name.language.tr	turkų
+name.language.tru	turoyo
+name.language.trv	Taroko
+name.language.ts	tsongų
+name.language.tsd	tsakonų
+name.language.tsi	tsimšian
+name.language.tt	totorių
+name.language.ttm	šiaurės tutsonų
+name.language.ttt	musulmonų tatų
+name.language.tum	tumbukų
+name.language.tvl	Tuvalu
+name.language.tw	tvi
+name.language.twq	tasavakų
+name.language.ty	taitiečių
+name.language.tyv	tuvių
+name.language.tzm	Centrinio Maroko tamazitų
+name.language.udm	udmurtų
+name.language.ug	uigūrų
+name.language.uga	ugaritų
+name.language.uk	ukrainiečių
+name.language.umb	umbundu
+name.language.und	nežinoma kalba
+name.language.ur	urdų
+name.language.uz	uzbekų
+name.language.ve	vendų
+name.language.vec	venetų
+name.language.vep	vepsų
+name.language.vi	vietnamiečių
+name.language.vls	vakarų flamandų
+name.language.vmf	pagrindinė frankonų
+name.language.vmw	makua
+name.language.vo	volapiuko
+name.language.vot	Votik
+name.language.vro	veru
+name.language.vun	vunjo
+name.language.wa	valonų
+name.language.wae	valserų
+name.language.wal	valamo
+name.language.war	varai
+name.language.was	Vašo
+name.language.wbp	valrpiri
+name.language.wo	volofų
+name.language.wuu	kinų kalbos vu tarmė
+name.language.xal	kalmukų
+name.language.xh	kosų
+name.language.xmf	megrelų
+name.language.xnr	kangri
+name.language.xog	sogų
+name.language.yao	jao
+name.language.yap	japezų
+name.language.yav	jangbenų
+name.language.ybb	jembų
+name.language.yi	jidiš
+name.language.yo	jorubų
+name.language.yrl	njengatu
+name.language.yue	kinų kalbos Kantono tarmė
+name.language.za	chuang
+name.language.zap	zapotekų
+name.language.zbl	BLISS simbolių
+name.language.zea	zelandų
+name.language.zen	zenaga
+name.language.zgh	standartinė Maroko tamazigtų
+name.language.zh	kinų
+name.language.zh-Hans	supaprastintoji kinų
+name.language.zh-Hant	tradicinė kinų
+name.language.zu	zulų
+name.language.zun	Zuni
+name.language.zxx	nėra kalbinio turinio
+name.language.zza	zaza
+name.long.field.day	diena
+name.long.field.dayPeriod	iki pietų / po pietų
+name.long.field.era	era
+name.long.field.hour	valanda
+name.long.field.minute	minutė
+name.long.field.month	mėnuo
+name.long.field.quarter	ketvirtis
+name.long.field.second	sekundė
+name.long.field.timeZoneName	laiko juosta
+name.long.field.weekOfYear	savaitė
+name.long.field.weekday	savaitės diena
+name.long.field.year	metai
+name.narrow.field.day	d.
+name.narrow.field.dayPeriod	iki pietų / po pietų
+name.narrow.field.era	era
+name.narrow.field.hour	h
+name.narrow.field.minute	min.
+name.narrow.field.month	mėn.
+name.narrow.field.quarter	ketv.
+name.narrow.field.second	s
+name.narrow.field.timeZoneName	laiko juosta
+name.narrow.field.weekOfYear	sav.
+name.narrow.field.weekday	savaitės diena
+name.narrow.field.year	m.
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	pasaulis
+name.region.002	Afrika
+name.region.003	Šiaurės Amerika
+name.region.005	Pietų Amerika
+name.region.009	Okeanija
+name.region.011	Vakarų Afrika
+name.region.013	Centrinė Amerika
+name.region.014	Rytų Afrika
+name.region.015	Šiaurės Afrika
+name.region.017	Vidurio Afrika
+name.region.018	Pietinė Afrika
+name.region.019	Amerika
+name.region.021	Šiaurinė Amerika
+name.region.029	Karibai
+name.region.030	Rytų Azija
+name.region.034	Pietų Azija
+name.region.035	Pietryčių Azija
+name.region.039	Pietų Europa
+name.region.053	Australazija
+name.region.054	Melanezija
+name.region.057	Mikronezijos regionas
+name.region.061	Polinezija
+name.region.142	Azija
+name.region.143	Centrinė Azija
+name.region.145	Vakarų Azija
+name.region.150	Europa
+name.region.151	Rytų Europa
+name.region.154	Šiaurės Europa
+name.region.155	Vakarų Europa
+name.region.202	Užsachario Afrika
+name.region.419	Lotynų Amerika
+name.region.AC	Dangun Žengimo sala
+name.region.AD	Andora
+name.region.AE	Jungtiniai Arabų Emyratai
+name.region.AF	Afganistanas
+name.region.AG	Antigva ir Barbuda
+name.region.AI	Angilija
+name.region.AL	Albanija
+name.region.AM	Armėnija
+name.region.AO	Angola
+name.region.AQ	Antarktida
+name.region.AR	Argentina
+name.region.AS	Amerikos Samoa
+name.region.AT	Austrija
+name.region.AU	Australija
+name.region.AW	Aruba
+name.region.AX	Alandų Salos
+name.region.AZ	Azerbaidžanas
+name.region.BA	Bosnija ir Hercegovina
+name.region.BB	Barbadosas
+name.region.BD	Bangladešas
+name.region.BE	Belgija
+name.region.BF	Burkina Fasas
+name.region.BG	Bulgarija
+name.region.BH	Bahreinas
+name.region.BI	Burundis
+name.region.BJ	Beninas
+name.region.BL	Sen Bartelemi
+name.region.BM	Bermuda
+name.region.BN	Brunėjus
+name.region.BO	Bolivija
+name.region.BQ	Karibų Nyderlandai
+name.region.BR	Brazilija
+name.region.BS	Bahamos
+name.region.BT	Butanas
+name.region.BV	Buvė Sala
+name.region.BW	Botsvana
+name.region.BY	Baltarusija
+name.region.BZ	Belizas
+name.region.CA	Kanada
+name.region.CC	Kokosų (Kilingo) Salos
+name.region.CD	Kongas-Kinšasa
+name.region.CF	Centrinės Afrikos Respublika
+name.region.CG	Kongas-Brazavilis
+name.region.CH	Šveicarija
+name.region.CI	Dramblio Kaulo Krantas
+name.region.CK	Kuko Salos
+name.region.CL	Čilė
+name.region.CM	Kamerūnas
+name.region.CN	Kinija
+name.region.CO	Kolumbija
+name.region.CP	Klipertono sala
+name.region.CQ	Sarkas
+name.region.CR	Kosta Rika
+name.region.CU	Kuba
+name.region.CV	Žaliasis Kyšulys
+name.region.CW	Kiurasao
+name.region.CX	Kalėdų Sala
+name.region.CY	Kipras
+name.region.CZ	Čekija
+name.region.DE	Vokietija
+name.region.DG	Diego Garsija
+name.region.DJ	Džibutis
+name.region.DK	Danija
+name.region.DM	Dominika
+name.region.DO	Dominikos Respublika
+name.region.DZ	Alžyras
+name.region.EA	Seuta ir Melila
+name.region.EC	Ekvadoras
+name.region.EE	Estija
+name.region.EG	Egiptas
+name.region.EH	Vakarų Sachara
+name.region.ER	Eritrėja
+name.region.ES	Ispanija
+name.region.ET	Etiopija
+name.region.EU	Europos Sąjunga
+name.region.EZ	euro zona
+name.region.FI	Suomija
+name.region.FJ	Fidžis
+name.region.FK	Folklando salos
+name.region.FM	Mikronezija
+name.region.FO	Farerų Salos
+name.region.FR	Prancūzija
+name.region.GA	Gabonas
+name.region.GB	Jungtinė Karalystė
+name.region.GD	Grenada
+name.region.GE	Gruzija
+name.region.GF	Prancūzijos Gviana
+name.region.GG	Gernsis
+name.region.GH	Gana
+name.region.GI	Gibraltaras
+name.region.GL	Grenlandija
+name.region.GM	Gambija
+name.region.GN	Gvinėja
+name.region.GP	Gvadelupa
+name.region.GQ	Pusiaujo Gvinėja
+name.region.GR	Graikija
+name.region.GS	Pietų Džordžija ir Pietų Sandvičo salos
+name.region.GT	Gvatemala
+name.region.GU	Guamas
+name.region.GW	Bisau Gvinėja
+name.region.GY	Gajana
+name.region.HK	Ypatingasis Administracinis Kinijos Regionas Honkongas
+name.region.HM	Herdo ir Makdonaldo Salos
+name.region.HN	Hondūras
+name.region.HR	Kroatija
+name.region.HT	Haitis
+name.region.HU	Vengrija
+name.region.IC	Kanarų salos
+name.region.ID	Indonezija
+name.region.IE	Airija
+name.region.IL	Izraelis
+name.region.IM	Meno Sala
+name.region.IN	Indija
+name.region.IO	Indijos Vandenyno Britų Sritis
+name.region.IQ	Irakas
+name.region.IR	Iranas
+name.region.IS	Islandija
+name.region.IT	Italija
+name.region.JE	Džersis
+name.region.JM	Jamaika
+name.region.JO	Jordanija
+name.region.JP	Japonija
+name.region.KE	Kenija
+name.region.KG	Kirgizija
+name.region.KH	Kambodža
+name.region.KI	Kiribatis
+name.region.KM	Komorai
+name.region.KN	Sent Kitsas ir Nevis
+name.region.KP	Šiaurės Korėja
+name.region.KR	Pietų Korėja
+name.region.KW	Kuveitas
+name.region.KY	Kaimanų Salos
+name.region.KZ	Kazachstanas
+name.region.LA	Laosas
+name.region.LB	Libanas
+name.region.LC	Sent Lusija
+name.region.LI	Lichtenšteinas
+name.region.LK	Šri Lanka
+name.region.LR	Liberija
+name.region.LS	Lesotas
+name.region.LT	Lietuva
+name.region.LU	Liuksemburgas
+name.region.LV	Latvija
+name.region.LY	Libija
+name.region.MA	Marokas
+name.region.MC	Monakas
+name.region.MD	Moldova
+name.region.ME	Juodkalnija
+name.region.MF	Sen Martenas
+name.region.MG	Madagaskaras
+name.region.MH	Maršalo Salos
+name.region.MK	Šiaurės Makedonija
+name.region.ML	Malis
+name.region.MM	Mianmaras (Birma)
+name.region.MN	Mongolija
+name.region.MO	Ypatingasis Administracinis Kinijos Regionas Makao
+name.region.MP	Marianos Šiaurinės Salos
+name.region.MQ	Martinika
+name.region.MR	Mauritanija
+name.region.MS	Montseratas
+name.region.MT	Malta
+name.region.MU	Mauricijus
+name.region.MV	Maldyvai
+name.region.MW	Malavis
+name.region.MX	Meksika
+name.region.MY	Malaizija
+name.region.MZ	Mozambikas
+name.region.NA	Namibija
+name.region.NC	Naujoji Kaledonija
+name.region.NE	Nigeris
+name.region.NF	Norfolko sala
+name.region.NG	Nigerija
+name.region.NI	Nikaragva
+name.region.NL	Nyderlandai
+name.region.NO	Norvegija
+name.region.NP	Nepalas
+name.region.NR	Nauru
+name.region.NU	Niujė
+name.region.NZ	Naujoji Zelandija
+name.region.OM	Omanas
+name.region.PA	Panama
+name.region.PE	Peru
+name.region.PF	Prancūzijos Polinezija
+name.region.PG	Papua Naujoji Gvinėja
+name.region.PH	Filipinai
+name.region.PK	Pakistanas
+name.region.PL	Lenkija
+name.region.PM	Sen Pjeras ir Mikelonas
+name.region.PN	Pitkerno salos
+name.region.PR	Puerto Rikas
+name.region.PS	Palestinos teritorija
+name.region.PT	Portugalija
+name.region.PW	Palau
+name.region.PY	Paragvajus
+name.region.QA	Kataras
+name.region.QO	Nuošali Okeanija
+name.region.RE	Reunjonas
+name.region.RO	Rumunija
+name.region.RS	Serbija
+name.region.RU	Rusija
+name.region.RW	Ruanda
+name.region.SA	Saudo Arabija
+name.region.SB	Saliamono Salos
+name.region.SC	Seišeliai
+name.region.SD	Sudanas
+name.region.SE	Švedija
+name.region.SG	Singapūras
+name.region.SH	Šv. Elenos Sala
+name.region.SI	Slovėnija
+name.region.SJ	Svalbardas ir Janas Majenas
+name.region.SK	Slovakija
+name.region.SL	Siera Leonė
+name.region.SM	San Marinas
+name.region.SN	Senegalas
+name.region.SO	Somalis
+name.region.SR	Surinamas
+name.region.SS	Pietų Sudanas
+name.region.ST	San Tomė ir Prinsipė
+name.region.SV	Salvadoras
+name.region.SX	Sint Martenas
+name.region.SY	Sirija
+name.region.SZ	Svazilandas
+name.region.TA	Tristano da Kunjos
+name.region.TC	Terkso ir Kaikoso Salos
+name.region.TD	Čadas
+name.region.TF	Prancūzijos Pietų sritys
+name.region.TG	Togas
+name.region.TH	Tailandas
+name.region.TJ	Tadžikija
+name.region.TK	Tokelau
+name.region.TL	Rytų Timoras
+name.region.TM	Turkmėnistanas
+name.region.TN	Tunisas
+name.region.TO	Tonga
+name.region.TR	Turkija
+name.region.TT	Trinidadas ir Tobagas
+name.region.TV	Tuvalu
+name.region.TW	Taivanas
+name.region.TZ	Tanzanija
+name.region.UA	Ukraina
+name.region.UG	Uganda
+name.region.UM	Jungtinių Valstijų Mažosios Tolimosios Salos
+name.region.UN	Jungtinės Tautos
+name.region.US	Jungtinės Valstijos
+name.region.UY	Urugvajus
+name.region.UZ	Uzbekistanas
+name.region.VA	Vatikano Miesto Valstybė
+name.region.VC	Šventasis Vincentas ir Grenadinai
+name.region.VE	Venesuela
+name.region.VG	Didžiosios Britanijos Mergelių Salos
+name.region.VI	Jungtinių Valstijų Mergelių Salos
+name.region.VN	Vietnamas
+name.region.VU	Vanuatu
+name.region.WF	Volisas ir Futūna
+name.region.WS	Samoa
+name.region.XA	pseudo A
+name.region.XB	pseudo B
+name.region.XK	Kosovas
+name.region.YE	Jemenas
+name.region.YT	Majotas
+name.region.ZA	Pietų Afrika
+name.region.ZM	Zambija
+name.region.ZW	Zimbabvė
+name.region.ZZ	nežinoma sritis
+name.script.Adlm	ADLAM
+name.script.Afak	Afaka
+name.script.Aghb	Kaukazo Albanijos
+name.script.Arab	arabų
+name.script.Aran	Nastalik
+name.script.Armi	imperinė aramaikų
+name.script.Armn	armėnų
+name.script.Avst	avestano
+name.script.Bali	Baliečių
+name.script.Bamu	Bamum
+name.script.Bass	Bassa Vah
+name.script.Batk	batak
+name.script.Beng	bengalų
+name.script.Blis	„Bliss“ simboliai
+name.script.Bopo	bopomofo
+name.script.Brah	brahmi
+name.script.Brai	brailio
+name.script.Bugi	buginezų
+name.script.Buhd	buhid
+name.script.Cakm	čakma
+name.script.Cans	suvienodinti Kanados aborigenų silabiniai
+name.script.Cari	karių
+name.script.Cham	čam
+name.script.Cher	čerokių
+name.script.Cirt	kirt
+name.script.Copt	koptų
+name.script.Cprt	kipro
+name.script.Cyrl	kirilica
+name.script.Cyrs	senoji bažnytinė slavų kirilica
+name.script.Deva	devanagari
+name.script.Dsrt	deseretas
+name.script.Dupl	Duplojė stenografija
+name.script.Egyd	Egipto liaudies
+name.script.Egyh	Egipto žynių
+name.script.Egyp	egipto hieroglifai
+name.script.Elba	Elbasano
+name.script.Ethi	etiopų
+name.script.Geok	gruzinų kutsuri
+name.script.Geor	gruzinų
+name.script.Glag	glagolitik
+name.script.Goth	gotų
+name.script.Gran	Granta
+name.script.Grek	graikų
+name.script.Gujr	gudžaratų
+name.script.Guru	gurmuki
+name.script.Hanb	hanbų
+name.script.Hang	hangul
+name.script.Hani	han
+name.script.Hano	hanuno
+name.script.Hans	supaprastinti
+name.script.Hant	tradiciniai
+name.script.Hebr	hebrajų
+name.script.Hira	hiragana
+name.script.Hluw	Anatolijaus hieroglifai
+name.script.Hmng	pahav hmong
+name.script.Hrkt	katakana / hiragana
+name.script.Hung	senasis vengrų
+name.script.Inds	indus
+name.script.Ital	senasis italų
+name.script.Jamo	Jamo simboliai
+name.script.Java	javiečių
+name.script.Jpan	japonų
+name.script.Jurc	Jurchen
+name.script.Kali	kajah li
+name.script.Kana	katakana
+name.script.Khar	karošti
+name.script.Khmr	khmerų
+name.script.Khoj	Khojki
+name.script.Knda	kanadų
+name.script.Kore	korėjiečių
+name.script.Kpel	Kpelų
+name.script.Kthi	kaithi
+name.script.Lana	lana
+name.script.Laoo	laosiečių
+name.script.Latf	fraktur lotynų
+name.script.Latg	gėlų lotynų
+name.script.Latn	lotynų
+name.script.Lepc	lepča
+name.script.Limb	limbu
+name.script.Lina	linijiniai A
+name.script.Linb	linijiniai B
+name.script.Lisu	Fraser
+name.script.Lyci	lician
+name.script.Lydi	lidian
+name.script.Mahj	Mahadžani
+name.script.Mand	mandėjų
+name.script.Mani	maničų
+name.script.Maya	malų hieroglifai
+name.script.Mend	Mende
+name.script.Merc	Merojitų rankraštinis
+name.script.Mero	meroitik
+name.script.Mlym	malajalių
+name.script.Mong	mongolų
+name.script.Moon	mūn
+name.script.Mroo	Mro
+name.script.Mtei	meitei majek
+name.script.Mymr	birmiečių
+name.script.Narb	Senasis šiaurės arabų
+name.script.Nbat	Nabatėjų
+name.script.Nkgb	Naxi Geba
+name.script.Nkoo	enko
+name.script.Nshu	Nüshu
+name.script.Ogam	ogham
+name.script.Olck	ol čiki
+name.script.Orkh	orkon
+name.script.Orya	orijų
+name.script.Osma	osmanų
+name.script.Palm	Palmiros
+name.script.Pauc	Pau Cin Hau
+name.script.Perm	senieji permės
+name.script.Phag	pagsa pa
+name.script.Phli	rašytiniai pahlavi
+name.script.Phlp	pselter pahlavi
+name.script.Phlv	buk pahvali
+name.script.Phnx	foenikų
+name.script.Plrd	polard fonetinė
+name.script.Prti	rašytiniai partų
+name.script.Rjng	rejang
+name.script.Rohg	Hanifi
+name.script.Roro	rongorongo
+name.script.Runr	runų
+name.script.Samr	samariečių
+name.script.Sara	sarati
+name.script.Sarb	senoji pietų Arabijos
+name.script.Saur	sauraštra
+name.script.Sgnw	ženklų raštas
+name.script.Shaw	šavių
+name.script.Shrd	Šarados
+name.script.Sidd	Siddham
+name.script.Sind	Khudawadi
+name.script.Sinh	sinhalų
+name.script.Sora	Sora Sompeng
+name.script.Sund	sundų
+name.script.Sylo	syloti nagri
+name.script.Syrc	sirų
+name.script.Syre	estrangelo siriečių
+name.script.Syrj	vakarų sirų
+name.script.Syrn	rytų sirų
+name.script.Tagb	tagbanva
+name.script.Takr	Takri
+name.script.Tale	tai le
+name.script.Talu	naujasis Tailando lue
+name.script.Taml	tamilų
+name.script.Tang	Tangut
+name.script.Tavt	tai vet
+name.script.Telu	telugų
+name.script.Teng	tengvar
+name.script.Tfng	tifinag
+name.script.Tglg	tagalogų
+name.script.Thaa	hana
+name.script.Thai	tajų
+name.script.Tibt	tibetiečių
+name.script.Tirh	Tirhuta
+name.script.Ugar	ugaritik
+name.script.Vaii	vai
+name.script.Visp	matoma kalba
+name.script.Wara	Varang Kshiti
+name.script.Wole	Woleai
+name.script.Xpeo	senieji persų
+name.script.Xsux	Šumero Akado dantiraštis
+name.script.Yiii	ji
+name.script.Zinh	paveldėtas
+name.script.Zmth	matematiniai simboliai
+name.script.Zsye	jaustukai
+name.script.Zsym	simbolių
+name.script.Zxxx	neparašyta
+name.script.Zyyy	bendri
+name.script.Zzzz	nežinomi rašmenys
+name.short.field.day	d.
+name.short.field.dayPeriod	iki pietų / po pietų
+name.short.field.era	era
+name.short.field.hour	val.
+name.short.field.minute	min.
+name.short.field.month	mėn.
+name.short.field.quarter	ketv.
+name.short.field.second	sek.
+name.short.field.timeZoneName	laiko juosta
+name.short.field.weekOfYear	sav.
+name.short.field.weekday	savaitės diena
+name.short.field.year	m.
+name.short.language.az	azeri
+name.short.language.en-GB	anglų (JK)
+name.short.language.en-US	anglų (JAV)
+name.short.region.GB	JK
+name.short.region.HK	Honkongas
+name.short.region.MO	Makao
+name.short.region.PS	Palestina
+name.short.region.UN	JT
+name.short.region.US	JAV
+name.variant.1606NICT	1606 -ųjų metų prancūzų kalba
+name.variant.1694ACAD	Ankstyvasis Prancūzijos modernizmas
+name.variant.1901	Įprasta vokiečių rašyba
+name.variant.1959ACAD	Akademinis
+name.variant.1994	Sunorminta Resian rašyba
+name.variant.1996	1996 -ųjų metų vokiečių rašyba
+name.variant.AREVELA	Rytų armėnai
+name.variant.AREVMDA	Vakarų armėnai
+name.variant.BAKU1926	Suvienodinta turkų kalbos lotyniška abėcėlė
+name.variant.BISKE	San Giorgio / Bila tarmė
+name.variant.BOONT	Boontling
+name.variant.FONIPA	Tarptautinės abėcėlės fonetika
+name.variant.FONUPA	UPA fonetika
+name.variant.KKCOR	Įprasta rašyba
+name.variant.LIPAW	Resian tarmei priklausanti Lipovaz tarmė
+name.variant.MONOTON	Vienodas
+name.variant.NEDIS	Natisone tarmė
+name.variant.NJIVA	Gniva / Njiva tarmė
+name.variant.OSOJS	Oseacco / Osojane tarmė
+name.variant.PINYIN	Kinų hieroglifų vertimo sistema Romanization
+name.variant.POLYTON	Polytonic
+name.variant.POSIX	Kompiuteris
+name.variant.REVISED	Ištaisyta rašyba
+name.variant.ROZAJ	Resian
+name.variant.SAAHO	Saho
+name.variant.SCOTLAND	Norminė škotiška anglų kalba
+name.variant.SCOUSE	Scouse
+name.variant.SOLBA	Stolvizza / Solbica tarmė
+name.variant.TARASK	Taraskievica tarmė
+name.variant.UCCOR	Suvienodinta rašyba
+name.variant.UCRCOR	Suvienodinta ištaisyta rašyba
+name.variant.VALENCIA	Valenciečiai
+name.variant.WADEGILE	Wade-Giles Romanization
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
 relative.long.day.auto	-2=užvakar|-1=vakar|0=šiandien|1=rytoj|2=poryt

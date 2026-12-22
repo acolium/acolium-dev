@@ -185,6 +185,7 @@ currency.XCD	Đô la Đông Caribê|EC$|$|đô la Đông Caribê
 currency.XCG	Guilder Caribe|Cg.|
 currency.XOF	Franc CFA Tây Phi|F CFA||franc CFA Tây Phi
 currency.XPF	Franc CFP|CFPF||franc CFP
+currency.XXX	Tiền tệ chưa biết|||(tiền tệ chưa biết)
 currency.YER	Rial Yemen|||rial Yemen
 currency.ZAR	Rand Nam Phi||R|rand Nam Phi
 currency.ZMW	Kwacha Zambia||ZK|kwacha Zambia
@@ -199,6 +200,1165 @@ list.disjunction.short	{0} hoặc {1}|{0}, {1}|{0}, {1}|{0} hoặc {1}
 list.unit.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
 list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+name.calendar.buddhist	Lịch Phật Giáo
+name.calendar.chinese	Lịch Trung Quốc
+name.calendar.coptic	Lịch Copts
+name.calendar.dangi	Lịch Dangi
+name.calendar.ethioaa	Lịch Ethiopic Amete Alem
+name.calendar.ethiopic	Lịch Ethiopia
+name.calendar.gregory	Lịch Gregory
+name.calendar.hebrew	Lịch Do Thái
+name.calendar.indian	Lịch Quốc gia Ấn Độ
+name.calendar.islamic	Lịch Hồi Giáo
+name.calendar.islamic-civil	Lịch Hồi Giáo (dạng bảng, kỷ nguyên dân sự)
+name.calendar.islamic-umalqura	Lịch Hồi Giáo (Umm al-Qura)
+name.calendar.iso8601	Lịch ISO-8601
+name.calendar.japanese	Lịch Nhật Bản
+name.calendar.persian	Lịch Ba Tư
+name.calendar.roc	Lịch Trung Hoa Dân Quốc
+name.language.aa	Tiếng Afar
+name.language.ab	Tiếng Abkhazia
+name.language.ace	Tiếng Achinese
+name.language.ach	Tiếng Acoli
+name.language.ada	Tiếng Adangme
+name.language.ady	Tiếng Adyghe
+name.language.ae	Tiếng Avestan
+name.language.af	Tiếng Hà Lan (Nam Phi)
+name.language.afh	Tiếng Afrihili
+name.language.agq	Tiếng Aghem
+name.language.ain	Tiếng Ainu
+name.language.ak	Tiếng Akan
+name.language.akk	Tiếng Akkadia
+name.language.akz	Tiếng Alabama
+name.language.ale	Tiếng Aleut
+name.language.aln	Tiếng Gheg Albani
+name.language.am	Tiếng Amharic
+name.language.an	Tiếng Aragon
+name.language.ang	Tiếng Anh cổ
+name.language.ann	Tiếng Obolo
+name.language.anp	Tiếng Angika
+name.language.ar	Tiếng Ả Rập
+name.language.ar-001	Tiếng Ả Rập Hiện đại
+name.language.arc	Tiếng Aramaic
+name.language.arn	Tiếng Mapuche
+name.language.aro	Tiếng Araona
+name.language.arp	Tiếng Arapaho
+name.language.arq	Tiếng Ả Rập Algeria
+name.language.ars	Tiếng Ả Rập Najdi
+name.language.arw	Tiếng Arawak
+name.language.arz	Tiếng Ả Rập Ai Cập
+name.language.as	Tiếng Assam
+name.language.asa	Tiếng Asu
+name.language.ase	Ngôn ngữ Ký hiệu Mỹ
+name.language.ast	Tiếng Asturias
+name.language.atj	Tiếng Atikamekw
+name.language.av	Tiếng Avaric
+name.language.awa	Tiếng Awadhi
+name.language.ay	Tiếng Aymara
+name.language.az	Tiếng Azerbaijan
+name.language.ba	Tiếng Bashkir
+name.language.bal	Tiếng Baloch
+name.language.ban	Tiếng Bali
+name.language.bar	Tiếng Bavaria
+name.language.bas	Tiếng Basaa
+name.language.bax	Tiếng Bamun
+name.language.bbc	Tiếng Batak Toba
+name.language.bbj	Tiếng Ghomala
+name.language.be	Tiếng Belarus
+name.language.bej	Tiếng Beja
+name.language.bem	Tiếng Bemba
+name.language.bew	Tiếng Betawi
+name.language.bez	Tiếng Bena
+name.language.bfd	Tiếng Bafut
+name.language.bfq	Tiếng Badaga
+name.language.bg	Tiếng Bulgaria
+name.language.bgc	Tiếng Haryana
+name.language.bgn	Tiếng Tây Balochi
+name.language.bho	Tiếng Bhojpuri
+name.language.bi	Tiếng Bislama
+name.language.bik	Tiếng Bikol
+name.language.bin	Tiếng Bini
+name.language.bjn	Tiếng Banjar
+name.language.bkm	Tiếng Kom
+name.language.bla	Tiếng Siksika
+name.language.blo	Anii
+name.language.bm	Tiếng Bambara
+name.language.bn	Tiếng Bangla
+name.language.bo	Tiếng Tây Tạng
+name.language.bpy	Tiếng Bishnupriya
+name.language.bqi	Tiếng Bakhtiari
+name.language.br	Tiếng Breton
+name.language.bra	Tiếng Braj
+name.language.brh	Tiếng Brahui
+name.language.brx	Tiếng Bodo
+name.language.bs	Tiếng Bosnia
+name.language.bss	Tiếng Akoose
+name.language.bua	Tiếng Buriat
+name.language.bug	Tiếng Bugin
+name.language.bum	Tiếng Bulu
+name.language.byn	Tiếng Blin
+name.language.byv	Tiếng Medumba
+name.language.ca	Tiếng Catalan
+name.language.cad	Tiếng Caddo
+name.language.car	Tiếng Carib
+name.language.cay	Tiếng Cayuga
+name.language.cch	Tiếng Atsam
+name.language.ccp	Tiếng Chakma
+name.language.ce	Tiếng Chechen
+name.language.ceb	Tiếng Cebuano
+name.language.cgg	Tiếng Chiga
+name.language.ch	Tiếng Chamorro
+name.language.chb	Tiếng Chibcha
+name.language.chg	Tiếng Chagatai
+name.language.chk	Tiếng Chuuk
+name.language.chm	Tiếng Mari
+name.language.chn	Biệt ngữ Chinook
+name.language.cho	Tiếng Choctaw
+name.language.chp	Tiếng Chipewyan
+name.language.chr	Tiếng Cherokee
+name.language.chy	Tiếng Cheyenne
+name.language.ckb	Tiếng Kurd Miền Trung
+name.language.clc	Tiếng Chilcotin
+name.language.co	Tiếng Corsica
+name.language.cop	Tiếng Coptic
+name.language.cps	Tiếng Capiznon
+name.language.cr	Tiếng Cree
+name.language.crg	Tiếng Michif
+name.language.crh	Tiếng Thổ Nhĩ Kỳ Crimean
+name.language.crj	Tiếng Cree Đông Nam
+name.language.crk	Tiếng Plains Cree
+name.language.crl	Tiếng Cree Đông Bắc
+name.language.crm	Tiếng Moose Cree
+name.language.crr	Tiếng Carolina Algonquian
+name.language.crs	Tiếng Pháp Seselwa Creole
+name.language.cs	Tiếng Séc
+name.language.csb	Tiếng Kashubia
+name.language.csw	Tiếng Swampy Cree
+name.language.cu	Tiếng Slavơ Nhà thờ
+name.language.cv	Tiếng Chuvash
+name.language.cy	Tiếng Wales
+name.language.da	Tiếng Đan Mạch
+name.language.dak	Tiếng Dakota
+name.language.dar	Tiếng Dargwa
+name.language.dav	Tiếng Taita
+name.language.de	Tiếng Đức
+name.language.de-CH	Tiếng Thượng Giéc-man (Thụy Sĩ)
+name.language.del	Tiếng Delaware
+name.language.den	Tiếng Slave
+name.language.dgr	Tiếng Dogrib
+name.language.din	Tiếng Dinka
+name.language.dje	Tiếng Zarma
+name.language.doi	Tiếng Dogri
+name.language.dsb	Tiếng Hạ Sorbia
+name.language.dtp	Tiếng Dusun Miền Trung
+name.language.dua	Tiếng Duala
+name.language.dum	Tiếng Hà Lan Trung cổ
+name.language.dv	Tiếng Divehi
+name.language.dyo	Tiếng Jola-Fonyi
+name.language.dyu	Tiếng Dyula
+name.language.dz	Tiếng Dzongkha
+name.language.dzg	Tiếng Dazaga
+name.language.ebu	Tiếng Embu
+name.language.ee	Tiếng Ewe
+name.language.efi	Tiếng Efik
+name.language.egl	Tiếng Emilia
+name.language.egy	Tiếng Ai Cập cổ
+name.language.eka	Tiếng Ekajuk
+name.language.el	Tiếng Hy Lạp
+name.language.elx	Tiếng Elamite
+name.language.en	Tiếng Anh
+name.language.en-GB	Tiếng Anh (Anh)
+name.language.en-US	Tiếng Anh (Mỹ)
+name.language.enm	Tiếng Anh Trung cổ
+name.language.eo	Tiếng Quốc Tế Ngữ
+name.language.es	Tiếng Tây Ban Nha
+name.language.es-419	Tiếng Tây Ban Nha (Mỹ La tinh)
+name.language.es-ES	Tiếng Tây Ban Nha (Châu Âu)
+name.language.esu	Tiếng Yupik Miền Trung
+name.language.et	Tiếng Estonia
+name.language.eu	Tiếng Basque
+name.language.ewo	Tiếng Ewondo
+name.language.ext	Tiếng Extremadura
+name.language.fa	Tiếng Ba Tư
+name.language.fa-AF	Tiếng Dari
+name.language.fan	Tiếng Fang
+name.language.fat	Tiếng Fanti
+name.language.ff	Tiếng Fulah
+name.language.fi	Tiếng Phần Lan
+name.language.fil	Tiếng Philippines
+name.language.fj	Tiếng Fiji
+name.language.fo	Tiếng Faroe
+name.language.fon	Tiếng Fon
+name.language.fr	Tiếng Pháp
+name.language.frc	Tiếng Pháp Cajun
+name.language.frm	Tiếng Pháp Trung cổ
+name.language.fro	Tiếng Pháp cổ
+name.language.frp	Tiếng Arpitan
+name.language.frr	Tiếng Frisia Miền Bắc
+name.language.frs	Tiếng Frisian Miền Đông
+name.language.fur	Tiếng Friulian
+name.language.fy	Tiếng Frisia
+name.language.ga	Tiếng Ireland
+name.language.gaa	Tiếng Ga
+name.language.gag	Tiếng Gagauz
+name.language.gan	Tiếng Cám
+name.language.gay	Tiếng Gayo
+name.language.gba	Tiếng Gbaya
+name.language.gd	Tiếng Gael Scotland
+name.language.gez	Tiếng Geez
+name.language.gil	Tiếng Gilbert
+name.language.gl	Tiếng Galician
+name.language.glk	Tiếng Gilaki
+name.language.gmh	Tiếng Thượng Giéc-man Trung cổ
+name.language.gn	Tiếng Guarani
+name.language.goh	Tiếng Thượng Giéc-man cổ
+name.language.gon	Tiếng Gondi
+name.language.gor	Tiếng Gorontalo
+name.language.got	Tiếng Gô-tích
+name.language.grb	Tiếng Grebo
+name.language.grc	Tiếng Hy Lạp cổ
+name.language.gsw	Tiếng Đức (Thụy Sĩ)
+name.language.gu	Tiếng Gujarati
+name.language.gur	Tiếng Frafra
+name.language.guz	Tiếng Gusii
+name.language.gv	Tiếng Manx
+name.language.gwi	Tiếng Gwichʼin
+name.language.ha	Tiếng Hausa
+name.language.hai	Tiếng Haida
+name.language.hak	Tiếng Khách Gia
+name.language.haw	Tiếng Hawaii
+name.language.hax	Tiếng Haida miền Nam
+name.language.he	Tiếng Do Thái
+name.language.hi	Tiếng Hindi
+name.language.hif	Tiếng Fiji Hindi
+name.language.hil	Tiếng Hiligaynon
+name.language.hit	Tiếng Hittite
+name.language.hmn	Tiếng H’Mông
+name.language.ho	Tiếng Hiri Motu
+name.language.hr	Tiếng Croatia
+name.language.hsb	Tiếng Thượng Sorbia
+name.language.hsn	Tiếng Tương
+name.language.ht	Tiếng Haiti
+name.language.hu	Tiếng Hungary
+name.language.hup	Tiếng Hupa
+name.language.hur	Tiếng Halkomelem
+name.language.hy	Tiếng Armenia
+name.language.hz	Tiếng Herero
+name.language.ia	Tiếng Khoa Học Quốc Tế
+name.language.iba	Tiếng Iban
+name.language.ibb	Tiếng Ibibio
+name.language.id	Tiếng Indonesia
+name.language.ie	Tiếng Interlingue
+name.language.ig	Tiếng Igbo
+name.language.ii	Tiếng Di Tứ Xuyên
+name.language.ik	Tiếng Inupiaq
+name.language.ikt	Tiếng Inuktitut miền Tây Canada
+name.language.ilo	Tiếng Iloko
+name.language.inh	Tiếng Ingush
+name.language.io	Tiếng Ido
+name.language.is	Tiếng Iceland
+name.language.it	Tiếng Italy
+name.language.iu	Tiếng Inuktitut
+name.language.izh	Tiếng Ingria
+name.language.ja	Tiếng Nhật
+name.language.jam	Tiếng Anh Jamaica Creole
+name.language.jbo	Tiếng Lojban
+name.language.jgo	Tiếng Ngomba
+name.language.jmc	Tiếng Machame
+name.language.jpr	Tiếng Judeo-Ba Tư
+name.language.jrb	Tiếng Judeo-Ả Rập
+name.language.jut	Tiếng Jutish
+name.language.jv	Tiếng Java
+name.language.ka	Tiếng Georgia
+name.language.kaa	Tiếng Kara-Kalpak
+name.language.kab	Tiếng Kabyle
+name.language.kac	Tiếng Kachin
+name.language.kaj	Tiếng Jju
+name.language.kam	Tiếng Kamba
+name.language.kaw	Tiếng Kawi
+name.language.kbd	Tiếng Kabardian
+name.language.kbl	Tiếng Kanembu
+name.language.kcg	Tiếng Tyap
+name.language.kde	Tiếng Makonde
+name.language.kea	Tiếng Kabuverdianu
+name.language.kfo	Tiếng Koro
+name.language.kg	Tiếng Kongo
+name.language.kgp	Tiếng Kaingang
+name.language.kha	Tiếng Khasi
+name.language.kho	Tiếng Khotan
+name.language.khq	Tiếng Koyra Chiini
+name.language.ki	Tiếng Kikuyu
+name.language.kj	Tiếng Kuanyama
+name.language.kk	Tiếng Kazakh
+name.language.kkj	Tiếng Kako
+name.language.kl	Tiếng Kalaallisut
+name.language.kln	Tiếng Kalenjin
+name.language.km	Tiếng Khmer
+name.language.kmb	Tiếng Kimbundu
+name.language.kn	Tiếng Kannada
+name.language.ko	Tiếng Hàn
+name.language.koi	Tiếng Komi-Permyak
+name.language.kok	Tiếng Konkani
+name.language.kos	Tiếng Kosrae
+name.language.kpe	Tiếng Kpelle
+name.language.kr	Tiếng Kanuri
+name.language.krc	Tiếng Karachay-Balkar
+name.language.krl	Tiếng Karelian
+name.language.kru	Tiếng Kurukh
+name.language.ks	Tiếng Kashmir
+name.language.ksb	Tiếng Shambala
+name.language.ksf	Tiếng Bafia
+name.language.ksh	Tiếng Cologne
+name.language.ku	Tiếng Kurd
+name.language.kum	Tiếng Kumyk
+name.language.kut	Tiếng Kutenai
+name.language.kv	Tiếng Komi
+name.language.kw	Tiếng Cornwall
+name.language.kwk	Tiếng Kwakʼwala
+name.language.kxv	Tiếng Kuvi
+name.language.ky	Tiếng Kyrgyz
+name.language.la	Tiếng La-tinh
+name.language.lad	Tiếng Ladino
+name.language.lag	Tiếng Langi
+name.language.lah	Tiếng Lahnda
+name.language.lam	Tiếng Lamba
+name.language.lb	Tiếng Luxembourg
+name.language.lez	Tiếng Lezghian
+name.language.lg	Tiếng Ganda
+name.language.li	Tiếng Limburg
+name.language.lij	Tiếng Liguria
+name.language.lil	Tiếng Lillooet
+name.language.lkt	Tiếng Lakota
+name.language.lmo	Tiếng Lombard
+name.language.ln	Tiếng Lingala
+name.language.lo	Tiếng Lào
+name.language.lol	Tiếng Mongo
+name.language.lou	Tiếng Creole Louisiana
+name.language.loz	Tiếng Lozi
+name.language.lrc	Tiếng Bắc Luri
+name.language.lsm	Tiếng Saamia
+name.language.lt	Tiếng Litva
+name.language.lu	Tiếng Luba-Katanga
+name.language.lua	Tiếng Luba-Lulua
+name.language.lui	Tiếng Luiseno
+name.language.lun	Tiếng Lunda
+name.language.luo	Tiếng Luo
+name.language.lus	Tiếng Lushai
+name.language.luy	Tiếng Luyia
+name.language.lv	Tiếng Latvia
+name.language.mad	Tiếng Madura
+name.language.maf	Tiếng Mafa
+name.language.mag	Tiếng Magahi
+name.language.mai	Tiếng Maithili
+name.language.mak	Tiếng Makasar
+name.language.man	Tiếng Mandingo
+name.language.mas	Tiếng Masai
+name.language.mde	Tiếng Maba
+name.language.mdf	Tiếng Moksha
+name.language.mdr	Tiếng Mandar
+name.language.men	Tiếng Mende
+name.language.mer	Tiếng Meru
+name.language.mfe	Tiếng Morisyen
+name.language.mg	Tiếng Malagasy
+name.language.mga	Tiếng Ai-len Trung cổ
+name.language.mgh	Tiếng Makhuwa-Meetto
+name.language.mgo	Tiếng Meta’
+name.language.mh	Tiếng Marshall
+name.language.mi	Tiếng Māori
+name.language.mic	Tiếng Micmac
+name.language.min	Tiếng Minangkabau
+name.language.mk	Tiếng Macedonia
+name.language.ml	Tiếng Malayalam
+name.language.mn	Tiếng Mông Cổ
+name.language.mnc	Tiếng Mãn Châu
+name.language.mni	Tiếng Manipuri
+name.language.moe	Tiếng Innu-aimun
+name.language.moh	Tiếng Mohawk
+name.language.mos	Tiếng Mossi
+name.language.mr	Tiếng Marathi
+name.language.ms	Tiếng Mã Lai
+name.language.mt	Tiếng Malta
+name.language.mua	Tiếng Mundang
+name.language.mul	Nhiều ngôn ngữ
+name.language.mus	Tiếng Creek
+name.language.mwl	Tiếng Miranda
+name.language.mwr	Tiếng Marwari
+name.language.my	Tiếng Miến Điện
+name.language.mye	Tiếng Myene
+name.language.myv	Tiếng Erzya
+name.language.mzn	Tiếng Mazanderani
+name.language.na	Tiếng Nauru
+name.language.nan	Tiếng Mân Nam
+name.language.nap	Tiếng Napoli
+name.language.naq	Tiếng Nama
+name.language.nb	Tiếng Na Uy (Bokmål)
+name.language.nd	Tiếng Ndebele Miền Bắc
+name.language.nds	Tiếng Hạ Đức
+name.language.nds-NL	Tiếng Hạ Saxon
+name.language.ne	Tiếng Nepal
+name.language.new	Tiếng Newari
+name.language.ng	Tiếng Ndonga
+name.language.nia	Tiếng Nias
+name.language.niu	Tiếng Niuean
+name.language.njo	Tiếng Ao Naga
+name.language.nl	Tiếng Hà Lan
+name.language.nmg	Tiếng Kwasio
+name.language.nn	Tiếng Na Uy (Nynorsk)
+name.language.nnh	Tiếng Ngiemboon
+name.language.no	Tiếng Na Uy
+name.language.nog	Tiếng Nogai
+name.language.non	Tiếng Na Uy cổ
+name.language.nqo	Tiếng N’Ko
+name.language.nr	Tiếng Ndebele Miền Nam
+name.language.nso	Tiếng Bắc Sotho
+name.language.nus	Tiếng Nuer
+name.language.nv	Tiếng Navajo
+name.language.nwc	Tiếng Newari cổ
+name.language.ny	Tiếng Nyanja
+name.language.nym	Tiếng Nyamwezi
+name.language.nyn	Tiếng Nyankole
+name.language.nyo	Tiếng Nyoro
+name.language.nzi	Tiếng Nzima
+name.language.oc	Tiếng Occitan
+name.language.oj	Tiếng Ojibwa
+name.language.ojb	Tiếng Ojibwe Tây Bắc
+name.language.ojc	Tiếng Ojibwe miền Trung
+name.language.ojs	Tiếng Oji-Cree
+name.language.ojw	Tiếng Ojibwe miền Tây
+name.language.oka	Tiếng Okanagan
+name.language.om	Tiếng Oromo
+name.language.or	Tiếng Odia
+name.language.os	Tiếng Ossetic
+name.language.osa	Tiếng Osage
+name.language.ota	Tiếng Thổ Nhĩ Kỳ Ottoman
+name.language.pa	Tiếng Punjab
+name.language.pag	Tiếng Pangasinan
+name.language.pal	Tiếng Pahlavi
+name.language.pam	Tiếng Pampanga
+name.language.pap	Tiếng Papiamento
+name.language.pau	Tiếng Palauan
+name.language.pcm	Pidgin Nigeria
+name.language.peo	Tiếng Ba Tư cổ
+name.language.phn	Tiếng Phoenicia
+name.language.pi	Tiếng Pali
+name.language.pis	Tiếng Pijin
+name.language.pl	Tiếng Ba Lan
+name.language.pon	Tiếng Pohnpeian
+name.language.pqm	Tiếng Maliseet-Passamaquoddy
+name.language.prg	Tiếng Prussia
+name.language.pro	Tiếng Provençal cổ
+name.language.ps	Tiếng Pashto
+name.language.pt	Tiếng Bồ Đào Nha
+name.language.pt-PT	Tiếng Bồ Đào Nha (Châu Âu)
+name.language.qu	Tiếng Quechua
+name.language.quc	Tiếng Kʼicheʼ
+name.language.qug	Tiếng Quechua ở Cao nguyên Chimborazo
+name.language.raj	Tiếng Rajasthani
+name.language.rap	Tiếng Rapanui
+name.language.rar	Tiếng Rarotongan
+name.language.rhg	Tiếng Rohingya
+name.language.rm	Tiếng Romansh
+name.language.rn	Tiếng Rundi
+name.language.ro	Tiếng Romania
+name.language.ro-MD	Tiếng Moldova
+name.language.rof	Tiếng Rombo
+name.language.rom	Tiếng Romany
+name.language.ru	Tiếng Nga
+name.language.rup	Tiếng Aromania
+name.language.rw	Tiếng Kinyarwanda
+name.language.rwk	Tiếng Rwa
+name.language.sa	Tiếng Phạn
+name.language.sad	Tiếng Sandawe
+name.language.sah	Tiếng Sakha
+name.language.sam	Tiếng Samaritan Aramaic
+name.language.saq	Tiếng Samburu
+name.language.sas	Tiếng Sasak
+name.language.sat	Tiếng Santali
+name.language.sba	Tiếng Ngambay
+name.language.sbp	Tiếng Sangu
+name.language.sc	Tiếng Sardinia
+name.language.scn	Tiếng Sicilia
+name.language.sco	Tiếng Scots
+name.language.sd	Tiếng Sindhi
+name.language.sdh	Tiếng Kurd Miền Nam
+name.language.se	Tiếng Sami Miền Bắc
+name.language.see	Tiếng Seneca
+name.language.seh	Tiếng Sena
+name.language.sel	Tiếng Selkup
+name.language.ses	Tiếng Koyraboro Senni
+name.language.sg	Tiếng Sango
+name.language.sga	Tiếng Ai-len cổ
+name.language.sh	Tiếng Serbo-Croatia
+name.language.shi	Tiếng Tachelhit
+name.language.shn	Tiếng Shan
+name.language.shu	Tiếng Ả-Rập Chad
+name.language.si	Tiếng Sinhala
+name.language.sid	Tiếng Sidamo
+name.language.sk	Tiếng Slovak
+name.language.sl	Tiếng Slovenia
+name.language.slh	Tiếng Lushootseed miền Nam
+name.language.sm	Tiếng Samoa
+name.language.sma	Tiếng Sami Miền Nam
+name.language.smj	Tiếng Lule Sami
+name.language.smn	Tiếng Inari Sami
+name.language.sms	Tiếng Skolt Sami
+name.language.sn	Tiếng Shona
+name.language.snk	Tiếng Soninke
+name.language.so	Tiếng Somali
+name.language.sog	Tiếng Sogdien
+name.language.sq	Tiếng Albania
+name.language.sr	Tiếng Serbia
+name.language.srn	Tiếng Sranan Tongo
+name.language.srr	Tiếng Serer
+name.language.ss	Tiếng Swati
+name.language.ssy	Tiếng Saho
+name.language.st	Tiếng Nam Sotho
+name.language.str	Tiếng Straits Salish
+name.language.su	Tiếng Sunda
+name.language.suk	Tiếng Sukuma
+name.language.sus	Tiếng Susu
+name.language.sux	Tiếng Sumeria
+name.language.sv	Tiếng Thụy Điển
+name.language.sw	Tiếng Swahili
+name.language.sw-CD	Tiếng Swahili Congo
+name.language.swb	Tiếng Cômo
+name.language.syc	Tiếng Syriac cổ
+name.language.syr	Tiếng Syriac
+name.language.szl	Tiếng Silesia
+name.language.ta	Tiếng Tamil
+name.language.tce	Tiếng Tutchone miền Nam
+name.language.te	Tiếng Telugu
+name.language.tem	Tiếng Timne
+name.language.teo	Tiếng Teso
+name.language.ter	Tiếng Tereno
+name.language.tet	Tiếng Tetum
+name.language.tg	Tiếng Tajik
+name.language.tgx	Tiếng Tagish
+name.language.th	Tiếng Thái
+name.language.tht	Tiếng Tahltan
+name.language.ti	Tiếng Tigrinya
+name.language.tig	Tiếng Tigre
+name.language.tiv	Tiếng Tiv
+name.language.tk	Tiếng Turkmen
+name.language.tkl	Tiếng Tokelau
+name.language.tl	Tiếng Tagalog
+name.language.tlh	Tiếng Klingon
+name.language.tli	Tiếng Tlingit
+name.language.tmh	Tiếng Tamashek
+name.language.tn	Tiếng Tswana
+name.language.to	Tiếng Tonga
+name.language.tog	Tiếng Nyasa Tonga
+name.language.tok	Tiếng Toki Pona
+name.language.tpi	Tiếng Tok Pisin
+name.language.tr	Tiếng Thổ Nhĩ Kỳ
+name.language.trv	Tiếng Taroko
+name.language.ts	Tiếng Tsonga
+name.language.tsi	Tiếng Tsimshian
+name.language.tt	Tiếng Tatar
+name.language.ttm	Tiếng Tutchone miền Bắc
+name.language.tum	Tiếng Tumbuka
+name.language.tvl	Tiếng Tuvalu
+name.language.tw	Tiếng Twi
+name.language.twq	Tiếng Tasawaq
+name.language.ty	Tiếng Tahiti
+name.language.tyv	Tiếng Tuvinian
+name.language.tzm	Tiếng Tamazight Miền Trung Ma-rốc
+name.language.udm	Tiếng Udmurt
+name.language.ug	Tiếng Uyghur
+name.language.uga	Tiếng Ugaritic
+name.language.uk	Tiếng Ukraina
+name.language.umb	Tiếng Umbundu
+name.language.und	Ngôn ngữ không xác định
+name.language.ur	Tiếng Urdu
+name.language.uz	Tiếng Uzbek
+name.language.vai	Tiếng Vai
+name.language.ve	Tiếng Venda
+name.language.vec	Tiếng Veneto
+name.language.vi	Tiếng Việt
+name.language.vmw	Tiếng Makhuwa
+name.language.vo	Tiếng Volapük
+name.language.vot	Tiếng Votic
+name.language.vun	Tiếng Vunjo
+name.language.wa	Tiếng Walloon
+name.language.wae	Tiếng Walser
+name.language.wal	Tiếng Walamo
+name.language.war	Tiếng Waray
+name.language.was	Tiếng Washo
+name.language.wbp	Tiếng Warlpiri
+name.language.wo	Tiếng Wolof
+name.language.wuu	Tiếng Ngô
+name.language.xal	Tiếng Kalmyk
+name.language.xh	Tiếng Xhosa
+name.language.xnr	Tiếng Kangri
+name.language.xog	Tiếng Soga
+name.language.yao	Tiếng Yao
+name.language.yap	Tiếng Yap
+name.language.yav	Tiếng Yangben
+name.language.ybb	Tiếng Yemba
+name.language.yi	Tiếng Yiddish
+name.language.yo	Tiếng Yoruba
+name.language.yrl	Tiếng Nheengatu
+name.language.yue	Tiếng Quảng Đông
+name.language.za	Tiếng Choang
+name.language.zap	Tiếng Zapotec
+name.language.zbl	Ký hiệu Blissymbols
+name.language.zen	Tiếng Zenaga
+name.language.zgh	Tiếng Tamazight Chuẩn của Ma-rốc
+name.language.zh	Tiếng Trung
+name.language.zu	Tiếng Zulu
+name.language.zun	Tiếng Zuni
+name.language.zxx	Không có nội dung ngôn ngữ
+name.language.zza	Tiếng Zaza
+name.long.field.day	Ngày
+name.long.field.dayPeriod	SA/CH
+name.long.field.era	thời đại
+name.long.field.hour	Giờ
+name.long.field.minute	Phút
+name.long.field.month	Tháng
+name.long.field.quarter	Quý
+name.long.field.second	Giây
+name.long.field.timeZoneName	Múi giờ
+name.long.field.weekOfYear	Tuần
+name.long.field.weekday	ngày trong tuần
+name.long.field.year	Năm
+name.narrow.field.day	Ngày
+name.narrow.field.dayPeriod	SA/CH
+name.narrow.field.era	thời đại
+name.narrow.field.hour	Giờ
+name.narrow.field.minute	Phút
+name.narrow.field.month	Tháng
+name.narrow.field.quarter	Quý
+name.narrow.field.second	Giây
+name.narrow.field.timeZoneName	Múi giờ
+name.narrow.field.weekOfYear	Tuần
+name.narrow.field.weekday	ngày trong tuần
+name.narrow.field.year	Năm
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	Thế giới
+name.region.002	Châu Phi
+name.region.003	Bắc Mỹ
+name.region.005	Nam Mỹ
+name.region.009	Châu Đại Dương
+name.region.011	Tây Phi
+name.region.013	Trung Mỹ
+name.region.014	Đông Phi
+name.region.015	Bắc Phi
+name.region.017	Trung Phi
+name.region.018	Miền Nam Châu Phi
+name.region.019	Châu Mỹ
+name.region.021	Miền Bắc Châu Mỹ
+name.region.029	Ca-ri-bê
+name.region.030	Đông Á
+name.region.034	Nam Á
+name.region.035	Đông Nam Á
+name.region.039	Nam Âu
+name.region.053	Australasia
+name.region.054	Melanesia
+name.region.057	Vùng Micronesia
+name.region.061	Polynesia
+name.region.142	Châu Á
+name.region.143	Trung Á
+name.region.145	Tây Á
+name.region.150	Châu Âu
+name.region.151	Đông Âu
+name.region.154	Bắc Âu
+name.region.155	Tây Âu
+name.region.202	Châu Phi hạ Sahara
+name.region.419	Châu Mỹ La-tinh
+name.region.AC	Đảo Ascension
+name.region.AD	Andorra
+name.region.AE	Các Tiểu Vương quốc Ả Rập Thống nhất
+name.region.AF	Afghanistan
+name.region.AG	Antigua và Barbuda
+name.region.AI	Anguilla
+name.region.AL	Albania
+name.region.AM	Armenia
+name.region.AO	Angola
+name.region.AQ	Nam Cực
+name.region.AR	Argentina
+name.region.AS	Samoa thuộc Mỹ
+name.region.AT	Áo
+name.region.AU	Úc
+name.region.AW	Aruba
+name.region.AX	Quần đảo Åland
+name.region.AZ	Azerbaijan
+name.region.BA	Bosnia và Herzegovina
+name.region.BB	Barbados
+name.region.BD	Bangladesh
+name.region.BE	Bỉ
+name.region.BF	Burkina Faso
+name.region.BG	Bulgaria
+name.region.BH	Bahrain
+name.region.BI	Burundi
+name.region.BJ	Benin
+name.region.BL	St. Barthélemy
+name.region.BM	Bermuda
+name.region.BN	Brunei
+name.region.BO	Bolivia
+name.region.BQ	Ca-ri-bê Hà Lan
+name.region.BR	Brazil
+name.region.BS	Bahamas
+name.region.BT	Bhutan
+name.region.BV	Đảo Bouvet
+name.region.BW	Botswana
+name.region.BY	Belarus
+name.region.BZ	Belize
+name.region.CA	Canada
+name.region.CC	Quần đảo Cocos (Keeling)
+name.region.CD	Congo - Kinshasa
+name.region.CF	Cộng hòa Trung Phi
+name.region.CG	Congo - Brazzaville
+name.region.CH	Thụy Sĩ
+name.region.CI	Côte d’Ivoire
+name.region.CK	Quần đảo Cook
+name.region.CL	Chile
+name.region.CM	Cameroon
+name.region.CN	Trung Quốc
+name.region.CO	Colombia
+name.region.CP	Đảo Clipperton
+name.region.CQ	Sark
+name.region.CR	Costa Rica
+name.region.CU	Cuba
+name.region.CV	Cape Verde
+name.region.CW	Curaçao
+name.region.CX	Đảo Giáng Sinh
+name.region.CY	Síp
+name.region.CZ	Séc
+name.region.DE	Đức
+name.region.DG	Diego Garcia
+name.region.DJ	Djibouti
+name.region.DK	Đan Mạch
+name.region.DM	Dominica
+name.region.DO	Cộng hòa Dominica
+name.region.DZ	Algeria
+name.region.EA	Ceuta và Melilla
+name.region.EC	Ecuador
+name.region.EE	Estonia
+name.region.EG	Ai Cập
+name.region.EH	Tây Sahara
+name.region.ER	Eritrea
+name.region.ES	Tây Ban Nha
+name.region.ET	Ethiopia
+name.region.EU	Liên Minh Châu Âu
+name.region.EZ	Khu vực đồng Euro
+name.region.FI	Phần Lan
+name.region.FJ	Fiji
+name.region.FK	Quần đảo Falkland
+name.region.FM	Micronesia
+name.region.FO	Quần đảo Faroe
+name.region.FR	Pháp
+name.region.GA	Gabon
+name.region.GB	Vương quốc Anh
+name.region.GD	Grenada
+name.region.GE	Georgia
+name.region.GF	Guiana thuộc Pháp
+name.region.GG	Guernsey
+name.region.GH	Ghana
+name.region.GI	Gibraltar
+name.region.GL	Greenland
+name.region.GM	Gambia
+name.region.GN	Guinea
+name.region.GP	Guadeloupe
+name.region.GQ	Guinea Xích Đạo
+name.region.GR	Hy Lạp
+name.region.GS	Nam Georgia & Quần đảo Nam Sandwich
+name.region.GT	Guatemala
+name.region.GU	Guam
+name.region.GW	Guinea-Bissau
+name.region.GY	Guyana
+name.region.HK	Đặc khu Hành chính Hồng Kông, Trung Quốc
+name.region.HM	Quần đảo Heard và McDonald
+name.region.HN	Honduras
+name.region.HR	Croatia
+name.region.HT	Haiti
+name.region.HU	Hungary
+name.region.IC	Quần đảo Canary
+name.region.ID	Indonesia
+name.region.IE	Ireland
+name.region.IL	Israel
+name.region.IM	Đảo Man
+name.region.IN	Ấn Độ
+name.region.IO	Lãnh thổ Ấn Độ Dương thuộc Anh
+name.region.IQ	Iraq
+name.region.IR	Iran
+name.region.IS	Iceland
+name.region.IT	Italy
+name.region.JE	Jersey
+name.region.JM	Jamaica
+name.region.JO	Jordan
+name.region.JP	Nhật Bản
+name.region.KE	Kenya
+name.region.KG	Kyrgyzstan
+name.region.KH	Campuchia
+name.region.KI	Kiribati
+name.region.KM	Comoros
+name.region.KN	St. Kitts và Nevis
+name.region.KP	Triều Tiên
+name.region.KR	Hàn Quốc
+name.region.KW	Kuwait
+name.region.KY	Quần đảo Cayman
+name.region.KZ	Kazakhstan
+name.region.LA	Lào
+name.region.LB	Li-băng
+name.region.LC	St. Lucia
+name.region.LI	Liechtenstein
+name.region.LK	Sri Lanka
+name.region.LR	Liberia
+name.region.LS	Lesotho
+name.region.LT	Litva
+name.region.LU	Luxembourg
+name.region.LV	Latvia
+name.region.LY	Libya
+name.region.MA	Ma-rốc
+name.region.MC	Monaco
+name.region.MD	Moldova
+name.region.ME	Montenegro
+name.region.MF	St. Martin
+name.region.MG	Madagascar
+name.region.MH	Quần đảo Marshall
+name.region.MK	Bắc Macedonia
+name.region.ML	Mali
+name.region.MM	Myanmar (Miến Điện)
+name.region.MN	Mông Cổ
+name.region.MO	Đặc khu Hành chính Macao, Trung Quốc
+name.region.MP	Quần đảo Bắc Mariana
+name.region.MQ	Martinique
+name.region.MR	Mauritania
+name.region.MS	Montserrat
+name.region.MT	Malta
+name.region.MU	Mauritius
+name.region.MV	Maldives
+name.region.MW	Malawi
+name.region.MX	Mexico
+name.region.MY	Malaysia
+name.region.MZ	Mozambique
+name.region.NA	Namibia
+name.region.NC	New Caledonia
+name.region.NE	Niger
+name.region.NF	Đảo Norfolk
+name.region.NG	Nigeria
+name.region.NI	Nicaragua
+name.region.NL	Hà Lan
+name.region.NO	Na Uy
+name.region.NP	Nepal
+name.region.NR	Nauru
+name.region.NU	Niue
+name.region.NZ	New Zealand
+name.region.OM	Oman
+name.region.PA	Panama
+name.region.PE	Peru
+name.region.PF	Polynesia thuộc Pháp
+name.region.PG	Papua New Guinea
+name.region.PH	Philippines
+name.region.PK	Pakistan
+name.region.PL	Ba Lan
+name.region.PM	Saint Pierre và Miquelon
+name.region.PN	Quần đảo Pitcairn
+name.region.PR	Puerto Rico
+name.region.PS	Lãnh thổ Palestine
+name.region.PT	Bồ Đào Nha
+name.region.PW	Palau
+name.region.PY	Paraguay
+name.region.QA	Qatar
+name.region.QO	Vùng xa xôi thuộc Châu Đại Dương
+name.region.RE	Réunion
+name.region.RO	Romania
+name.region.RS	Serbia
+name.region.RU	Nga
+name.region.RW	Rwanda
+name.region.SA	Ả Rập Xê-út
+name.region.SB	Quần đảo Solomon
+name.region.SC	Seychelles
+name.region.SD	Sudan
+name.region.SE	Thụy Điển
+name.region.SG	Singapore
+name.region.SH	St. Helena
+name.region.SI	Slovenia
+name.region.SJ	Svalbard và Jan Mayen
+name.region.SK	Slovakia
+name.region.SL	Sierra Leone
+name.region.SM	San Marino
+name.region.SN	Senegal
+name.region.SO	Somalia
+name.region.SR	Suriname
+name.region.SS	Nam Sudan
+name.region.ST	São Tomé và Príncipe
+name.region.SV	El Salvador
+name.region.SX	Sint Maarten
+name.region.SY	Syria
+name.region.SZ	Eswatini
+name.region.TA	Tristan da Cunha
+name.region.TC	Quần đảo Turks và Caicos
+name.region.TD	Chad
+name.region.TF	Lãnh thổ phía Nam Thuộc Pháp
+name.region.TG	Togo
+name.region.TH	Thái Lan
+name.region.TJ	Tajikistan
+name.region.TK	Tokelau
+name.region.TL	Timor-Leste
+name.region.TM	Turkmenistan
+name.region.TN	Tunisia
+name.region.TO	Tonga
+name.region.TR	Thổ Nhĩ Kỳ
+name.region.TT	Trinidad và Tobago
+name.region.TV	Tuvalu
+name.region.TW	Đài Loan
+name.region.TZ	Tanzania
+name.region.UA	Ukraina
+name.region.UG	Uganda
+name.region.UM	Các tiểu đảo xa của Hoa Kỳ
+name.region.UN	Liên hợp quốc
+name.region.US	Hoa Kỳ
+name.region.UY	Uruguay
+name.region.UZ	Uzbekistan
+name.region.VA	Thành Vatican
+name.region.VC	St. Vincent và Grenadines
+name.region.VE	Venezuela
+name.region.VG	Quần đảo Virgin thuộc Anh
+name.region.VI	Quần đảo Virgin thuộc Hoa Kỳ
+name.region.VN	Việt Nam
+name.region.VU	Vanuatu
+name.region.WF	Wallis và Futuna
+name.region.WS	Samoa
+name.region.XA	Pseudo-Accents
+name.region.XB	Pseudo-Bidi
+name.region.XK	Kosovo
+name.region.YE	Yemen
+name.region.YT	Mayotte
+name.region.ZA	Nam Phi
+name.region.ZM	Zambia
+name.region.ZW	Zimbabwe
+name.region.ZZ	Vùng không xác định
+name.script.Adlm	Chữ Adlam
+name.script.Afak	Chữ Afaka
+name.script.Arab	Chữ Ả Rập
+name.script.Aran	Chữ Nastaliq
+name.script.Armi	Chữ Imperial Aramaic
+name.script.Armn	Chữ Armenia
+name.script.Avst	Chữ Avestan
+name.script.Bali	Chữ Bali
+name.script.Bamu	Chữ Bamum
+name.script.Bass	Chữ Bassa Vah
+name.script.Batk	Chữ Batak
+name.script.Beng	Chữ Bangla
+name.script.Blis	Chữ Blissymbols
+name.script.Bopo	Chữ Bopomofo
+name.script.Brah	Chữ Brahmi
+name.script.Brai	Chữ nổi Braille
+name.script.Bugi	Chữ Bugin
+name.script.Buhd	Chữ Buhid
+name.script.Cakm	Chữ Chakma
+name.script.Cans	Âm tiết Thổ dân Canada Hợp nhất
+name.script.Cari	Chữ Caria
+name.script.Cham	Chữ Chăm
+name.script.Cher	Chữ Cherokee
+name.script.Cirt	Chữ Cirth
+name.script.Copt	Chữ Coptic
+name.script.Cprt	Chứ Síp
+name.script.Cyrl	Chữ Kirin
+name.script.Cyrs	Chữ Kirin Slavơ Nhà thờ cổ
+name.script.Deva	Chữ Devanagari
+name.script.Dsrt	Chữ Deseret
+name.script.Dupl	Chữ tốc ký Duployan
+name.script.Egyd	Chữ Ai Cập bình dân
+name.script.Egyh	Chữ Ai Cập thày tu
+name.script.Egyp	Chữ tượng hình Ai Cập
+name.script.Ethi	Chữ Ethiopia
+name.script.Geok	Chữ Khutsuri Georgia
+name.script.Geor	Chữ Georgia
+name.script.Glag	Chữ Glagolitic
+name.script.Goth	Chữ Gô-tích
+name.script.Gran	Chữ Grantha
+name.script.Grek	Chữ Hy Lạp
+name.script.Gujr	Chữ Gujarati
+name.script.Guru	Chữ Gurmukhi
+name.script.Hanb	Chữ Hán có chú âm
+name.script.Hang	Chữ Hàn
+name.script.Hani	Chữ Hán
+name.script.Hano	Chữ Hanunoo
+name.script.Hans	Giản thể
+name.script.Hant	Phồn thể
+name.script.Hebr	Chữ Do Thái
+name.script.Hira	Chữ Hiragana
+name.script.Hluw	Chữ tượng hình Anatolia
+name.script.Hmng	Chữ Pahawh Hmong
+name.script.Hrkt	Bảng ký hiệu âm tiết Tiếng Nhật
+name.script.Hung	Chữ Hungary cổ
+name.script.Inds	Chữ Indus
+name.script.Ital	Chữ Italic cổ
+name.script.Jamo	Chữ Jamo
+name.script.Java	Chữ Java
+name.script.Jpan	Chữ Nhật Bản
+name.script.Jurc	Chữ Jurchen
+name.script.Kali	Chữ Kayah Li
+name.script.Kana	Chữ Katakana
+name.script.Khar	Chữ Kharoshthi
+name.script.Khmr	Chữ Khơ-me
+name.script.Khoj	Chữ Khojki
+name.script.Knda	Chữ Kannada
+name.script.Kore	Chữ Hàn Quốc
+name.script.Kpel	Chữ Kpelle
+name.script.Kthi	Chữ Kaithi
+name.script.Lana	Chữ Lanna
+name.script.Laoo	Chữ Lào
+name.script.Latf	Chữ La-tinh Fraktur
+name.script.Latg	Chữ La-tinh Xcốt-len
+name.script.Latn	Chữ La tinh
+name.script.Lepc	Chữ Lepcha
+name.script.Limb	Chữ Limbu
+name.script.Lina	Chữ Linear A
+name.script.Linb	Chữ Linear B
+name.script.Lisu	Chữ Fraser
+name.script.Loma	Chữ Loma
+name.script.Lyci	Chữ Lycia
+name.script.Lydi	Chữ Lydia
+name.script.Mand	Chữ Mandaean
+name.script.Mani	Chữ Manichaean
+name.script.Maya	Chữ tượng hình Maya
+name.script.Mend	Chữ Mende
+name.script.Merc	Chữ Meroitic Nét thảo
+name.script.Mero	Chữ Meroitic
+name.script.Mlym	Chữ Malayalam
+name.script.Mong	Chữ Mông Cổ
+name.script.Moon	Chữ nổi Moon
+name.script.Mroo	Chữ Mro
+name.script.Mtei	Chữ Meitei Mayek
+name.script.Mymr	Chữ Myanmar
+name.script.Narb	Chữ Bắc Ả Rập cổ
+name.script.Nbat	Chữ Nabataean
+name.script.Nkgb	Chữ Naxi Geba
+name.script.Nkoo	Chữ N’Ko
+name.script.Nshu	Chữ Nüshu
+name.script.Ogam	Chữ Ogham
+name.script.Olck	Chữ Ol Chiki
+name.script.Orkh	Chữ Orkhon
+name.script.Orya	Chữ Odia
+name.script.Osma	Chữ Osmanya
+name.script.Palm	Chữ Palmyrene
+name.script.Perm	Chữ Permic cổ
+name.script.Phag	Chữ Phags-pa
+name.script.Phli	Chữ Pahlavi Văn bia
+name.script.Phlp	Chữ Pahlavi Thánh ca
+name.script.Phlv	Chữ Pahlavi Sách
+name.script.Phnx	Chữ Phoenicia
+name.script.Plrd	Ngữ âm Pollard
+name.script.Prti	Chữ Parthia Văn bia
+name.script.Qaag	Chữ Zawgyi
+name.script.Rjng	Chữ Rejang
+name.script.Rohg	Chữ Hanifi
+name.script.Roro	Chữ Rongorongo
+name.script.Runr	Chữ Runic
+name.script.Samr	Chữ Samaritan
+name.script.Sara	Chữ Sarati
+name.script.Sarb	Chữ Nam Ả Rập cổ
+name.script.Saur	Chữ Saurashtra
+name.script.Sgnw	Chữ viết Ký hiệu
+name.script.Shaw	Chữ Shavian
+name.script.Shrd	Chữ Sharada
+name.script.Sind	Chữ Khudawadi
+name.script.Sinh	Chữ Sinhala
+name.script.Sora	Chữ Sora Sompeng
+name.script.Sund	Chữ Xu-đăng
+name.script.Sylo	Chữ Syloti Nagri
+name.script.Syrc	Chữ Syria
+name.script.Syre	Chữ Estrangelo Syriac
+name.script.Syrj	Chữ Tây Syria
+name.script.Syrn	Chữ Đông Syria
+name.script.Tagb	Chữ Tagbanwa
+name.script.Takr	Chữ Takri
+name.script.Tale	Chữ Thái Na
+name.script.Talu	Chữ Thái Lặc mới
+name.script.Taml	Chữ Tamil
+name.script.Tang	Chữ Tangut
+name.script.Tavt	Chữ Thái Việt
+name.script.Telu	Chữ Telugu
+name.script.Teng	Chữ Tengwar
+name.script.Tfng	Chữ Tifinagh
+name.script.Tglg	Chữ Tagalog
+name.script.Thaa	Chữ Thaana
+name.script.Thai	Chữ Thái
+name.script.Tibt	Chữ Tây Tạng
+name.script.Tirh	Chữ Tirhuta
+name.script.Ugar	Chữ Ugarit
+name.script.Vaii	Chữ Vai
+name.script.Visp	Tiếng nói Nhìn thấy được
+name.script.Wara	Chữ Varang Kshiti
+name.script.Wole	Chữ Woleai
+name.script.Xpeo	Chữ Ba Tư cổ
+name.script.Xsux	Chữ hình nêm Sumero-Akkadian
+name.script.Yiii	Chữ Di
+name.script.Zinh	Chữ Kế thừa
+name.script.Zmth	Ký hiệu Toán học
+name.script.Zsye	Biểu tượng cảm xúc
+name.script.Zsym	Biểu tượng | Ký hiệu
+name.script.Zxxx	Chưa có chữ viết
+name.script.Zyyy	Chung
+name.script.Zzzz	Chữ viết không xác định
+name.short.field.day	Ngày
+name.short.field.dayPeriod	SA/CH
+name.short.field.era	thời đại
+name.short.field.hour	Giờ
+name.short.field.minute	Phút
+name.short.field.month	Tháng
+name.short.field.quarter	Quý
+name.short.field.second	Giây
+name.short.field.timeZoneName	Múi giờ
+name.short.field.weekOfYear	Tuần
+name.short.field.weekday	ngày trong tuần
+name.short.field.year	Năm
+name.short.language.az	Tiếng Azeri
+name.short.region.HK	Hồng Kông
+name.short.region.MO	Macao
+name.short.region.PS	Palestine
+name.short.region.UN	LHQ
+name.short.region.US	Mỹ
+name.variant.1606NICT	Tiếng Pháp từ Cuối thời Trung cổ đến 1606
+name.variant.1694ACAD	Tiếng Pháp Hiện đại Thời kỳ đầu
+name.variant.1901	Phép chính tả Tiếng Đức Truyền thống
+name.variant.1959ACAD	Hàn lâm
+name.variant.1994	Phép chính tả Resian Chuẩn hóa
+name.variant.1996	Phép chính tả Tiếng Đức năm 1996
+name.variant.ABL1943	Orthographic formulation of 1943
+name.variant.AKUAPEM	TIẾNG AKUAPEM
+name.variant.ALALC97	La Mã hóa ALA-LC, ấn bản năm 1997
+name.variant.ALUKU	Phương ngữ Aluku
+name.variant.AREVELA	Tiếng Armenia Miền Đông
+name.variant.AREVMDA	Tiếng Armenia Miền Tây
+name.variant.BAKU1926	Bảng chữ cái La-tinh Tiếng Turk Hợp nhất
+name.variant.BISKE	Phương ngữ San Giorgio/Bila
+name.variant.BOHORIC	Bảng chữ cái Bohorič
+name.variant.BOONT	Tiếng Boontling
+name.variant.DAJNKO	Bảng chữ cái Dajnko
+name.variant.EMODENG	Tiếng Anh Hiện đại Thời kỳ đầu
+name.variant.FONIPA	Ngữ âm học IPA
+name.variant.FONUPA	Ngữ âm học UPA
+name.variant.HEPBURN	La mã hóa Hepburn
+name.variant.KKCOR	Phép chính tả Chung
+name.variant.KSCOR	Phép chính tả Chuẩn
+name.variant.LIPAW	Phương ngữ Lipovaz của người Resian
+name.variant.METELKO	Bảng chữ cái Metelko
+name.variant.MONOTON	Đơn âm
+name.variant.NDYUKA	Phương ngữ Ndyuka
+name.variant.NEDIS	Phương ngữ Natisone
+name.variant.NJIVA	Phương ngữ Gniva/Njiva
+name.variant.NULIK	Tiếng Volapük Hiện đại
+name.variant.OSOJS	Phương ngữ Oseacco/Osojane
+name.variant.PAMAKA	Phương ngữ Pamaka
+name.variant.PINYIN	La Mã hóa Bính âm
+name.variant.POLYTON	Đa âm
+name.variant.POSIX	Máy tính
+name.variant.REVISED	Phép chính tả Sửa đổi
+name.variant.RIGIK	Tiếng Volapük Cổ điển
+name.variant.ROZAJ	Tiếng Resian
+name.variant.SAAHO	Tiếng Saho
+name.variant.SCOTLAND	Tiếng Anh chuẩn tại Scotland
+name.variant.SCOUSE	Phương ngữ Liverpool
+name.variant.SOLBA	Phương ngữ Stolvizza/Solbica
+name.variant.TARASK	Phép chính tả Taraskievica
+name.variant.UCCOR	Phép chính tả Hợp nhất
+name.variant.UCRCOR	Phép chính tả Sửa đổi Hợp nhất
+name.variant.VALENCIA	Tiếng Valencia
+name.variant.WADEGILE	La Mã hóa Wade-Giles
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}-{1}
 relative.long.day.auto	-2=Hôm kia|-1=Hôm qua|0=Hôm nay|1=Ngày mai|2=Ngày kia

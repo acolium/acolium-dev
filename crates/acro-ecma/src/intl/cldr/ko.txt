@@ -185,6 +185,7 @@ currency.XCD	동카리브 달러|EC$|$
 currency.XCG	카리브 길더|Cg.|
 currency.XOF	서아프리카 CFA 프랑|F CFA|
 currency.XPF	CFP 프랑|CFPF|
+currency.XXX	알 수 없는 통화 단위|¤||(알 수 없는 통화 단위)
 currency.YER	예멘 리알||
 currency.ZAR	남아프리카 랜드||R
 currency.ZMW	잠비아 콰차||ZK
@@ -199,6 +200,1130 @@ list.disjunction.short	{0} 또는 {1}|{0}, {1}|{0}, {1}|{0} 또는 {1}
 list.unit.long	{0} {1}|{0} {1}|{0} {1}|{0} {1}
 list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
 list.unit.short	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+name.calendar.buddhist	불교력
+name.calendar.chinese	음력
+name.calendar.coptic	콥트력
+name.calendar.dangi	단기력
+name.calendar.ethioaa	에티오피아 아메테 알렘력
+name.calendar.ethiopic	에티오피아력
+name.calendar.gregory	양력
+name.calendar.hebrew	히브리력
+name.calendar.indian	인도력
+name.calendar.islamic	히즈라력
+name.calendar.islamic-civil	히즈라 상용력
+name.calendar.islamic-umalqura	히즈라력(움 알 쿠라)
+name.calendar.iso8601	ISO-8601 달력
+name.calendar.japanese	일본력
+name.calendar.persian	페르시안력
+name.calendar.roc	대만력
+name.language.aa	아파르어
+name.language.ab	압카즈어
+name.language.ace	아체어
+name.language.ach	아콜리어
+name.language.ada	아당메어
+name.language.ady	아디게어
+name.language.ae	아베스타어
+name.language.aeb	튀니지 아랍어
+name.language.af	아프리칸스어
+name.language.afh	아프리힐리어
+name.language.agq	아그햄어
+name.language.ain	아이누어
+name.language.ak	아칸어
+name.language.akk	아카드어
+name.language.ale	알류트어
+name.language.am	암하라어
+name.language.an	아라곤어
+name.language.ang	고대 영어
+name.language.ann	오볼로어
+name.language.anp	앙가어
+name.language.ar	아랍어
+name.language.ar-001	현대 표준 아랍어
+name.language.arc	아람어
+name.language.arn	마푸둥군어
+name.language.arp	아라파호어
+name.language.arq	알제리 아랍어
+name.language.ars	아랍어(나즈디)
+name.language.arw	아라와크어
+name.language.ary	모로코 아랍어
+name.language.arz	이집트 아랍어
+name.language.as	아삼어
+name.language.asa	아수어
+name.language.ast	아스투리아어
+name.language.atj	아티카메쿠어
+name.language.av	아바릭어
+name.language.awa	아와히어
+name.language.ay	아이마라어
+name.language.az	아제르바이잔어
+name.language.ba	바슈키르어
+name.language.bal	발루치어
+name.language.ban	발리어
+name.language.bas	바사어
+name.language.bax	바문어
+name.language.bbj	고말라어
+name.language.be	벨라루스어
+name.language.bej	베자어
+name.language.bem	벰바어
+name.language.bez	베나어
+name.language.bfd	바푸트어
+name.language.bg	불가리아어
+name.language.bgc	하리안비어
+name.language.bgn	서부 발로치어
+name.language.bho	호즈푸리어
+name.language.bi	비슬라마어
+name.language.bik	비콜어
+name.language.bin	비니어
+name.language.bkm	콤어
+name.language.bla	식시카어
+name.language.blo	아니이어
+name.language.bm	밤바라어
+name.language.bn	벵골어
+name.language.bo	티베트어
+name.language.br	브르타뉴어
+name.language.bra	브라지어
+name.language.brh	브라후이어
+name.language.brx	보도어
+name.language.bs	보스니아어
+name.language.bss	아쿠즈어
+name.language.bua	부리아타
+name.language.bug	부기어
+name.language.bum	불루어
+name.language.byn	브린어
+name.language.byv	메둠바어
+name.language.ca	카탈로니아어
+name.language.cad	카도어
+name.language.car	카리브어
+name.language.cay	카유가어
+name.language.cch	앗삼어
+name.language.ccp	차크마어
+name.language.ce	체첸어
+name.language.ceb	세부아노어
+name.language.cgg	치가어
+name.language.ch	차모로어
+name.language.chb	치브차어
+name.language.chg	차가타이어
+name.language.chk	추크어
+name.language.chm	마리어
+name.language.chn	치누크 자곤
+name.language.cho	촉토어
+name.language.chp	치페우얀
+name.language.chr	체로키어
+name.language.chy	샤이엔어
+name.language.ckb	소라니 쿠르드어
+name.language.clc	칠코틴어
+name.language.co	코르시카어
+name.language.cop	콥트어
+name.language.cr	크리어
+name.language.crg	미치프어
+name.language.crh	크리민 터키어; 크리민 타타르어
+name.language.crj	남동부 크리어
+name.language.crk	평원 크리어
+name.language.crl	북동부 크리어
+name.language.crm	무스크리어
+name.language.crr	캐롤라이나 알곤킨어
+name.language.crs	세이셸 크리올 프랑스어
+name.language.cs	체코어
+name.language.csb	카슈비아어
+name.language.csw	습지 크리어
+name.language.cu	교회 슬라브어
+name.language.cv	추바시어
+name.language.cy	웨일스어
+name.language.da	덴마크어
+name.language.dak	다코타어
+name.language.dar	다르그와어
+name.language.dav	타이타어
+name.language.de	독일어
+name.language.de-CH	고지 독일어(스위스)
+name.language.del	델라웨어어
+name.language.den	슬라브어
+name.language.dgr	도그리브어
+name.language.din	딩카어
+name.language.dje	자르마어
+name.language.doi	도그리어
+name.language.dsb	저지 소르비아어
+name.language.dua	두알라어
+name.language.dum	중세 네덜란드어
+name.language.dv	디베히어
+name.language.dyo	졸라 포니어
+name.language.dyu	드율라어
+name.language.dz	종카어
+name.language.dzg	다장가어
+name.language.ebu	엠부어
+name.language.ee	에웨어
+name.language.efi	이픽어
+name.language.egy	고대 이집트어
+name.language.eka	이카죽어
+name.language.el	그리스어
+name.language.elx	엘람어
+name.language.en	영어
+name.language.enm	중세 영어
+name.language.eo	에스페란토어
+name.language.es	스페인어
+name.language.es-ES	스페인어(유럽)
+name.language.et	에스토니아어
+name.language.eu	바스크어
+name.language.ewo	이원도어
+name.language.fa	페르시아어
+name.language.fa-AF	다리어
+name.language.fan	팡그어
+name.language.fat	판티어
+name.language.ff	풀라어
+name.language.fi	핀란드어
+name.language.fil	필리핀어
+name.language.fj	피지어
+name.language.fo	페로어
+name.language.fon	폰어
+name.language.fr	프랑스어
+name.language.frc	케이준 프랑스어
+name.language.frm	중세 프랑스어
+name.language.fro	고대 프랑스어
+name.language.frr	북부 프리지아어
+name.language.frs	동부 프리슬란드어
+name.language.fur	프리울리어
+name.language.fy	서부 프리지아어
+name.language.ga	아일랜드어
+name.language.gaa	가어
+name.language.gag	가가우스어
+name.language.gan	간어
+name.language.gay	가요어
+name.language.gba	그바야어
+name.language.gbz	조로아스터 다리어
+name.language.gd	스코틀랜드 게일어
+name.language.gez	게이즈어
+name.language.gil	키리바시어
+name.language.gl	갈리시아어
+name.language.glk	길라키어
+name.language.gmh	중세 고지 독일어
+name.language.gn	과라니어
+name.language.goh	고대 고지 독일어
+name.language.gon	곤디어
+name.language.gor	고론탈로어
+name.language.got	고트어
+name.language.grb	게르보어
+name.language.grc	고대 그리스어
+name.language.gsw	독일어(스위스)
+name.language.gu	구자라트어
+name.language.guz	구시어
+name.language.gv	맹크스어
+name.language.gwi	그위친어
+name.language.ha	하우사어
+name.language.hai	하이다어
+name.language.hak	하카어
+name.language.haw	하와이어
+name.language.hax	남부 하이다어
+name.language.he	히브리어
+name.language.hi	힌디어
+name.language.hif	피지 힌디어
+name.language.hil	헤리가뇬어
+name.language.hit	하타이트어
+name.language.hmn	히몸어
+name.language.ho	히리 모투어
+name.language.hr	크로아티아어
+name.language.hsb	고지 소르비아어
+name.language.hsn	샹어
+name.language.ht	아이티어
+name.language.hu	헝가리어
+name.language.hup	후파어
+name.language.hur	할코멜렘어
+name.language.hy	아르메니아어
+name.language.hz	헤레로어
+name.language.ia	인터링구아
+name.language.iba	이반어
+name.language.ibb	이비비오어
+name.language.id	인도네시아어
+name.language.ie	인테르링구에
+name.language.ig	이그보어
+name.language.ii	쓰촨 이어
+name.language.ik	이누피아크어
+name.language.ikt	캐나다 서부 이누크티투트어
+name.language.ilo	이로코어
+name.language.inh	인귀시어
+name.language.io	이도어
+name.language.is	아이슬란드어
+name.language.it	이탈리아어
+name.language.iu	이눅티투트어
+name.language.ja	일본어
+name.language.jbo	로반어
+name.language.jgo	응곰바어
+name.language.jmc	마차메어
+name.language.jpr	유대-페르시아어
+name.language.jrb	유대-아라비아어
+name.language.jv	자바어
+name.language.ka	조지아어
+name.language.kaa	카라칼파크어
+name.language.kab	커바일어
+name.language.kac	카친어
+name.language.kaj	까꼬토끄어
+name.language.kam	캄바어
+name.language.kaw	카위어
+name.language.kbd	카바르디어
+name.language.kbl	카넴부어
+name.language.kcg	티얍어
+name.language.kde	마콘데어
+name.language.kea	크리올어
+name.language.kfo	코로어
+name.language.kg	콩고어
+name.language.kgp	카잉강어
+name.language.kha	카시어
+name.language.kho	호탄어
+name.language.khq	코이라 친니어
+name.language.khw	코와르어
+name.language.ki	키쿠유어
+name.language.kj	쿠안야마어
+name.language.kk	카자흐어
+name.language.kkj	카코어
+name.language.kl	그린란드어
+name.language.kln	칼렌진어
+name.language.km	크메르어
+name.language.kmb	킴분두어
+name.language.kn	칸나다어
+name.language.ko	한국어
+name.language.koi	코미페르먀크어
+name.language.kok	코카니어
+name.language.kos	코스라이엔어
+name.language.kpe	크펠레어
+name.language.kr	칸누리어
+name.language.krc	카라챠이-발카르어
+name.language.krl	카렐리야어
+name.language.kru	쿠르크어
+name.language.ks	카슈미르어
+name.language.ksb	샴발라어
+name.language.ksf	바피아어
+name.language.ksh	콜로그니안어
+name.language.ku	쿠르드어
+name.language.kum	쿠믹어
+name.language.kut	쿠테네어
+name.language.kv	코미어
+name.language.kw	콘월어
+name.language.kwk	곽왈라어
+name.language.kxv	쿠비어
+name.language.ky	키르기스어
+name.language.la	라틴어
+name.language.lad	라디노어
+name.language.lag	랑기어
+name.language.lah	라한다어
+name.language.lam	람바어
+name.language.lb	룩셈부르크어
+name.language.lez	레즈기안어
+name.language.lfn	링구아 프랑카 노바
+name.language.lg	간다어
+name.language.li	림버거어
+name.language.lij	리구리아어
+name.language.lil	릴루엣어
+name.language.lkt	라코타어
+name.language.lmo	롬바르드어
+name.language.ln	링갈라어
+name.language.lo	라오어
+name.language.lol	몽고어
+name.language.lou	루이지애나 크리올어
+name.language.loz	로지어
+name.language.lrc	북부 루리어
+name.language.lsm	사미아어
+name.language.lt	리투아니아어
+name.language.lu	루바-카탄가어
+name.language.lua	루바-룰루아어
+name.language.lui	루이세노어
+name.language.lun	룬다어
+name.language.luo	루오어
+name.language.lus	루샤이어
+name.language.luy	루야어
+name.language.lv	라트비아어
+name.language.mad	마두라어
+name.language.maf	마파어
+name.language.mag	마가히어
+name.language.mai	마이틸리어
+name.language.mak	마카사어
+name.language.man	만딩고어
+name.language.mas	마사이어
+name.language.mde	마바어
+name.language.mdf	모크샤어
+name.language.mdr	만다르어
+name.language.men	멘데어
+name.language.mer	메루어
+name.language.mfe	모리스얀어
+name.language.mg	말라가시어
+name.language.mga	중세 아일랜드어
+name.language.mgh	마크후와-메토어
+name.language.mgo	메타어
+name.language.mh	마셜어
+name.language.mi	마오리어
+name.language.mic	미크맥어
+name.language.min	미낭카바우어
+name.language.mk	마케도니아어
+name.language.ml	말라얄람어
+name.language.mn	몽골어
+name.language.mnc	만주어
+name.language.mni	마니푸리어
+name.language.moe	이누아문
+name.language.moh	모호크어
+name.language.mos	모시어
+name.language.mr	마라티어
+name.language.mrj	서부 마리어
+name.language.ms	말레이어
+name.language.mt	몰타어
+name.language.mua	문당어
+name.language.mul	다중 언어
+name.language.mus	크리크어
+name.language.mwl	미란데어
+name.language.mwr	마르와리어
+name.language.my	버마어
+name.language.mye	미예네어
+name.language.myv	엘즈야어
+name.language.mzn	마잔데라니어
+name.language.na	나우루어
+name.language.nan	민난어
+name.language.nap	나폴리어
+name.language.naq	나마어
+name.language.nb	노르웨이어(보크말)
+name.language.nd	북부 은데벨레어
+name.language.nds	저지 독일어
+name.language.nds-NL	저지 색슨어
+name.language.ne	네팔어
+name.language.new	네와르어
+name.language.ng	느동가어
+name.language.nia	니아스어
+name.language.niu	니웨언어
+name.language.nl	네덜란드어
+name.language.nl-BE	플라망어
+name.language.nmg	크와시오어
+name.language.nn	노르웨이어(니노르스크)
+name.language.nnh	느기엠본어
+name.language.no	노르웨이어
+name.language.nog	노가이어
+name.language.non	고대 노르웨이어
+name.language.nqo	응코어
+name.language.nr	남부 은데벨레어
+name.language.nso	북부 소토어
+name.language.nus	누에르어
+name.language.nv	나바호어
+name.language.nwc	고전 네와르어
+name.language.ny	냔자어
+name.language.nym	니암웨지어
+name.language.nyn	니안콜어
+name.language.nyo	뉴로어
+name.language.nzi	느지마어
+name.language.oc	오크어
+name.language.oj	오지브와어
+name.language.ojb	북서부 오지브와어
+name.language.ojc	중앙 오지브와어
+name.language.ojs	오지 크리어
+name.language.ojw	서부 오지브와어
+name.language.oka	오카나간어
+name.language.om	오로모어
+name.language.or	오리야어
+name.language.os	오세트어
+name.language.osa	오세이지어
+name.language.ota	오스만 터키어
+name.language.pa	펀자브어
+name.language.pag	판가시난어
+name.language.pal	팔레비어
+name.language.pam	팜팡가어
+name.language.pap	파피아먼토어
+name.language.pau	팔라우어
+name.language.pcm	나이지리아 피진어
+name.language.peo	고대 페르시아어
+name.language.phn	페니키아어
+name.language.pi	팔리어
+name.language.pis	피진어
+name.language.pl	폴란드어
+name.language.pnt	폰틱어
+name.language.pon	폼페이어
+name.language.pqm	말리시트 파사마쿼디어
+name.language.prg	프러시아어
+name.language.pro	고대 프로방스어
+name.language.ps	파슈토어
+name.language.pt	포르투갈어
+name.language.pt-PT	포르투갈어(유럽)
+name.language.qu	케추아어
+name.language.quc	키체어
+name.language.raj	라자스탄어
+name.language.rap	라파뉴이
+name.language.rar	라로통가어
+name.language.rhg	로힝야어
+name.language.rm	로만시어
+name.language.rn	룬디어
+name.language.ro	루마니아어
+name.language.ro-MD	몰도바어
+name.language.rof	롬보어
+name.language.rom	집시어
+name.language.ru	러시아어
+name.language.rue	루신어
+name.language.rup	아로마니아어
+name.language.rw	르완다어
+name.language.rwk	르와어
+name.language.sa	산스크리트어
+name.language.sad	산다웨어
+name.language.sah	야쿠트어
+name.language.sam	사마리아 아랍어
+name.language.saq	삼부루어
+name.language.sas	사사크어
+name.language.sat	산탈리어
+name.language.sba	느감바이어
+name.language.sbp	상구어
+name.language.sc	사르디니아어
+name.language.scn	시칠리아어
+name.language.sco	스코틀랜드어
+name.language.sd	신디어
+name.language.sdh	남부 쿠르드어
+name.language.se	북부 사미어
+name.language.see	세네카어
+name.language.seh	세나어
+name.language.sel	셀쿠프어
+name.language.ses	코이야보로 세니어
+name.language.sg	산고어
+name.language.sga	고대 아일랜드어
+name.language.sh	세르비아-크로아티아어
+name.language.shi	타셸히트어
+name.language.shn	샨어
+name.language.shu	차디언 아라비아어
+name.language.si	싱할라어
+name.language.sid	시다모어
+name.language.sk	슬로바키아어
+name.language.sl	슬로베니아어
+name.language.slh	남부 루슈트시드어
+name.language.sm	사모아어
+name.language.sma	남부 사미어
+name.language.smj	룰레 사미어
+name.language.smn	이나리 사미어
+name.language.sms	스콜트 사미어
+name.language.sn	쇼나어
+name.language.snk	소닌케어
+name.language.so	소말리아어
+name.language.sog	소그디엔어
+name.language.sq	알바니아어
+name.language.sr	세르비아어
+name.language.srn	스라난 통가어
+name.language.srr	세레르어
+name.language.ss	시스와티어
+name.language.ssy	사호어
+name.language.st	남부 소토어
+name.language.str	해안 살리시어
+name.language.su	순다어
+name.language.suk	수쿠마어
+name.language.sus	수수어
+name.language.sux	수메르어
+name.language.sv	스웨덴어
+name.language.sw	스와힐리어
+name.language.sw-CD	콩고 스와힐리어
+name.language.swb	코모로어
+name.language.syc	고전 시리아어
+name.language.syr	시리아어
+name.language.szl	실레시아어
+name.language.ta	타밀어
+name.language.tce	남부 투톤어
+name.language.te	텔루구어
+name.language.tem	팀니어
+name.language.teo	테조어
+name.language.ter	테레노어
+name.language.tet	테툼어
+name.language.tg	타지크어
+name.language.tgx	타기시어
+name.language.th	태국어
+name.language.tht	탈탄어
+name.language.ti	티그리냐어
+name.language.tig	티그레어
+name.language.tiv	티브어
+name.language.tk	투르크멘어
+name.language.tkl	토켈라우제도어
+name.language.tkr	차후르어
+name.language.tl	타갈로그어
+name.language.tlh	클링온어
+name.language.tli	틀링깃족어
+name.language.tly	탈리쉬어
+name.language.tmh	타마섹어
+name.language.tn	츠와나어
+name.language.to	통가어
+name.language.tog	니아사 통가어
+name.language.tok	도기 보나
+name.language.tpi	토크 피신어
+name.language.tr	튀르키예어
+name.language.trv	타로코어
+name.language.ts	총가어
+name.language.tsi	트심시안어
+name.language.tt	타타르어
+name.language.ttm	북부 투톤어
+name.language.tum	툼부카어
+name.language.tvl	투발루어
+name.language.tw	트위어
+name.language.twq	타사와크어
+name.language.ty	타히티어
+name.language.tyv	투비니안어
+name.language.tzm	중앙 모로코 타마지트어
+name.language.udm	우드말트어
+name.language.ug	위구르어
+name.language.uga	유가리틱어
+name.language.uk	우크라이나어
+name.language.umb	움분두어
+name.language.und	알 수 없는 언어
+name.language.ur	우르두어
+name.language.uz	우즈베크어
+name.language.vai	바이어
+name.language.ve	벤다어
+name.language.vec	베네치아어
+name.language.vi	베트남어
+name.language.vmw	마쿠와어
+name.language.vo	볼라퓌크어
+name.language.vot	보틱어
+name.language.vun	분조어
+name.language.wa	왈론어
+name.language.wae	월저어
+name.language.wal	월라이타어
+name.language.war	와라이어
+name.language.was	와쇼어
+name.language.wbp	왈피리어
+name.language.wo	월로프어
+name.language.wuu	우어
+name.language.xal	칼미크어
+name.language.xh	코사어
+name.language.xnr	캉리어
+name.language.xog	소가어
+name.language.yao	야오족어
+name.language.yap	얍페세어
+name.language.yav	양본어
+name.language.ybb	옘바어
+name.language.yi	이디시어
+name.language.yo	요루바어
+name.language.yrl	넨가투어
+name.language.yue	광둥어
+name.language.za	주앙어
+name.language.zap	사포테크어
+name.language.zbl	블리스 심볼
+name.language.zen	제나가어
+name.language.zgh	표준 모로코 타마지트어
+name.language.zh	중국어
+name.language.zu	줄루어
+name.language.zun	주니어
+name.language.zxx	언어 관련 내용 없음
+name.language.zza	자자어
+name.long.field.day	일
+name.long.field.dayPeriod	오전/오후
+name.long.field.era	연호
+name.long.field.hour	시
+name.long.field.minute	분
+name.long.field.month	월
+name.long.field.quarter	분기
+name.long.field.second	초
+name.long.field.timeZoneName	시간대
+name.long.field.weekOfYear	주
+name.long.field.weekday	요일
+name.long.field.year	년
+name.narrow.field.day	일
+name.narrow.field.dayPeriod	오전/오후
+name.narrow.field.era	연호
+name.narrow.field.hour	시
+name.narrow.field.minute	분
+name.narrow.field.month	월
+name.narrow.field.quarter	분기
+name.narrow.field.second	초
+name.narrow.field.timeZoneName	시간대
+name.narrow.field.weekOfYear	주
+name.narrow.field.weekday	요일
+name.narrow.field.year	년
+name.pattern	{0}({1})|{0}, {1}
+name.region.001	세계
+name.region.002	아프리카
+name.region.003	북아메리카
+name.region.005	남아메리카
+name.region.009	오세아니아
+name.region.011	서부 아프리카
+name.region.013	중앙 아메리카
+name.region.014	동부 아프리카
+name.region.015	북부 아프리카
+name.region.017	중부 아프리카
+name.region.018	남부 아프리카
+name.region.019	아메리카 대륙
+name.region.021	북부 아메리카
+name.region.029	카리브 제도
+name.region.030	동아시아
+name.region.034	남아시아
+name.region.035	동남아시아
+name.region.039	남유럽
+name.region.053	오스트랄라시아
+name.region.054	멜라네시아
+name.region.057	미크로네시아 지역
+name.region.061	폴리네시아
+name.region.142	아시아
+name.region.143	중앙 아시아
+name.region.145	서아시아
+name.region.150	유럽
+name.region.151	동유럽
+name.region.154	북유럽
+name.region.155	서유럽
+name.region.202	사하라 사막 이남 아프리카
+name.region.419	라틴 아메리카
+name.region.AC	어센션섬
+name.region.AD	안도라
+name.region.AE	아랍에미리트
+name.region.AF	아프가니스탄
+name.region.AG	앤티가 바부다
+name.region.AI	앵귈라
+name.region.AL	알바니아
+name.region.AM	아르메니아
+name.region.AO	앙골라
+name.region.AQ	남극 대륙
+name.region.AR	아르헨티나
+name.region.AS	아메리칸 사모아
+name.region.AT	오스트리아
+name.region.AU	오스트레일리아
+name.region.AW	아루바
+name.region.AX	올란드 제도
+name.region.AZ	아제르바이잔
+name.region.BA	보스니아 헤르체고비나
+name.region.BB	바베이도스
+name.region.BD	방글라데시
+name.region.BE	벨기에
+name.region.BF	부르키나파소
+name.region.BG	불가리아
+name.region.BH	바레인
+name.region.BI	부룬디
+name.region.BJ	베냉
+name.region.BL	생바르텔레미
+name.region.BM	버뮤다
+name.region.BN	브루나이
+name.region.BO	볼리비아
+name.region.BQ	네덜란드령 카리브
+name.region.BR	브라질
+name.region.BS	바하마
+name.region.BT	부탄
+name.region.BV	부베섬
+name.region.BW	보츠와나
+name.region.BY	벨라루스
+name.region.BZ	벨리즈
+name.region.CA	캐나다
+name.region.CC	코코스 제도
+name.region.CD	콩고-킨샤사
+name.region.CF	중앙 아프리카 공화국
+name.region.CG	콩고-브라자빌
+name.region.CH	스위스
+name.region.CI	코트디부아르
+name.region.CK	쿡 제도
+name.region.CL	칠레
+name.region.CM	카메룬
+name.region.CN	중국
+name.region.CO	콜롬비아
+name.region.CP	클리퍼턴섬
+name.region.CQ	사크
+name.region.CR	코스타리카
+name.region.CU	쿠바
+name.region.CV	카보베르데
+name.region.CW	퀴라소
+name.region.CX	크리스마스섬
+name.region.CY	키프로스
+name.region.CZ	체코
+name.region.DE	독일
+name.region.DG	디에고 가르시아
+name.region.DJ	지부티
+name.region.DK	덴마크
+name.region.DM	도미니카
+name.region.DO	도미니카 공화국
+name.region.DZ	알제리
+name.region.EA	세우타 및 멜리야
+name.region.EC	에콰도르
+name.region.EE	에스토니아
+name.region.EG	이집트
+name.region.EH	서사하라
+name.region.ER	에리트리아
+name.region.ES	스페인
+name.region.ET	에티오피아
+name.region.EU	유럽 연합
+name.region.EZ	유로존
+name.region.FI	핀란드
+name.region.FJ	피지
+name.region.FK	포클랜드 제도
+name.region.FM	미크로네시아
+name.region.FO	페로 제도
+name.region.FR	프랑스
+name.region.GA	가봉
+name.region.GB	영국
+name.region.GD	그레나다
+name.region.GE	조지아
+name.region.GF	프랑스령 기아나
+name.region.GG	건지
+name.region.GH	가나
+name.region.GI	지브롤터
+name.region.GL	그린란드
+name.region.GM	감비아
+name.region.GN	기니
+name.region.GP	과들루프
+name.region.GQ	적도 기니
+name.region.GR	그리스
+name.region.GS	사우스조지아 사우스샌드위치 제도
+name.region.GT	과테말라
+name.region.GU	괌
+name.region.GW	기니비사우
+name.region.GY	가이아나
+name.region.HK	홍콩(중국 특별행정구)
+name.region.HM	허드 맥도널드 제도
+name.region.HN	온두라스
+name.region.HR	크로아티아
+name.region.HT	아이티
+name.region.HU	헝가리
+name.region.IC	카나리아 제도
+name.region.ID	인도네시아
+name.region.IE	아일랜드
+name.region.IL	이스라엘
+name.region.IM	맨섬
+name.region.IN	인도
+name.region.IO	영국령 인도양 지역
+name.region.IQ	이라크
+name.region.IR	이란
+name.region.IS	아이슬란드
+name.region.IT	이탈리아
+name.region.JE	저지
+name.region.JM	자메이카
+name.region.JO	요르단
+name.region.JP	일본
+name.region.KE	케냐
+name.region.KG	키르기스스탄
+name.region.KH	캄보디아
+name.region.KI	키리바시
+name.region.KM	코모로
+name.region.KN	세인트키츠 네비스
+name.region.KP	북한
+name.region.KR	대한민국
+name.region.KW	쿠웨이트
+name.region.KY	케이맨 제도
+name.region.KZ	카자흐스탄
+name.region.LA	라오스
+name.region.LB	레바논
+name.region.LC	세인트루시아
+name.region.LI	리히텐슈타인
+name.region.LK	스리랑카
+name.region.LR	라이베리아
+name.region.LS	레소토
+name.region.LT	리투아니아
+name.region.LU	룩셈부르크
+name.region.LV	라트비아
+name.region.LY	리비아
+name.region.MA	모로코
+name.region.MC	모나코
+name.region.MD	몰도바
+name.region.ME	몬테네그로
+name.region.MF	생마르탱
+name.region.MG	마다가스카르
+name.region.MH	마셜 제도
+name.region.MK	북마케도니아
+name.region.ML	말리
+name.region.MM	미얀마
+name.region.MN	몽골
+name.region.MO	마카오(중국 특별행정구)
+name.region.MP	북마리아나제도
+name.region.MQ	마르티니크
+name.region.MR	모리타니
+name.region.MS	몬트세라트
+name.region.MT	몰타
+name.region.MU	모리셔스
+name.region.MV	몰디브
+name.region.MW	말라위
+name.region.MX	멕시코
+name.region.MY	말레이시아
+name.region.MZ	모잠비크
+name.region.NA	나미비아
+name.region.NC	뉴칼레도니아
+name.region.NE	니제르
+name.region.NF	노퍽섬
+name.region.NG	나이지리아
+name.region.NI	니카라과
+name.region.NL	네덜란드
+name.region.NO	노르웨이
+name.region.NP	네팔
+name.region.NR	나우루
+name.region.NU	니우에
+name.region.NZ	뉴질랜드
+name.region.OM	오만
+name.region.PA	파나마
+name.region.PE	페루
+name.region.PF	프랑스령 폴리네시아
+name.region.PG	파푸아뉴기니
+name.region.PH	필리핀
+name.region.PK	파키스탄
+name.region.PL	폴란드
+name.region.PM	생피에르 미클롱
+name.region.PN	핏케언 제도
+name.region.PR	푸에르토리코
+name.region.PS	팔레스타인 지구
+name.region.PT	포르투갈
+name.region.PW	팔라우
+name.region.PY	파라과이
+name.region.QA	카타르
+name.region.QO	오세아니아 외곽
+name.region.RE	레위니옹
+name.region.RO	루마니아
+name.region.RS	세르비아
+name.region.RU	러시아
+name.region.RW	르완다
+name.region.SA	사우디아라비아
+name.region.SB	솔로몬 제도
+name.region.SC	세이셸
+name.region.SD	수단
+name.region.SE	스웨덴
+name.region.SG	싱가포르
+name.region.SH	세인트헬레나
+name.region.SI	슬로베니아
+name.region.SJ	스발바르제도-얀마웬섬
+name.region.SK	슬로바키아
+name.region.SL	시에라리온
+name.region.SM	산마리노
+name.region.SN	세네갈
+name.region.SO	소말리아
+name.region.SR	수리남
+name.region.SS	남수단
+name.region.ST	상투메 프린시페
+name.region.SV	엘살바도르
+name.region.SX	신트마르턴
+name.region.SY	시리아
+name.region.SZ	에스와티니
+name.region.TA	트리스탄다쿠나
+name.region.TC	터크스 케이커스 제도
+name.region.TD	차드
+name.region.TF	프랑스령 남방 지역
+name.region.TG	토고
+name.region.TH	태국
+name.region.TJ	타지키스탄
+name.region.TK	토켈라우
+name.region.TL	동티모르
+name.region.TM	투르크메니스탄
+name.region.TN	튀니지
+name.region.TO	통가
+name.region.TR	튀르키예
+name.region.TT	트리니다드 토바고
+name.region.TV	투발루
+name.region.TW	대만
+name.region.TZ	탄자니아
+name.region.UA	우크라이나
+name.region.UG	우간다
+name.region.UM	미국령 해외 제도
+name.region.UN	국제연합
+name.region.US	미국
+name.region.UY	우루과이
+name.region.UZ	우즈베키스탄
+name.region.VA	바티칸 시국
+name.region.VC	세인트빈센트그레나딘
+name.region.VE	베네수엘라
+name.region.VG	영국령 버진아일랜드
+name.region.VI	미국령 버진아일랜드
+name.region.VN	베트남
+name.region.VU	바누아투
+name.region.WF	왈리스-푸투나 제도
+name.region.WS	사모아
+name.region.XA	유사 억양
+name.region.XB	유사 양방향
+name.region.XK	코소보
+name.region.YE	예멘
+name.region.YT	마요트
+name.region.ZA	남아프리카
+name.region.ZM	잠비아
+name.region.ZW	짐바브웨
+name.region.ZZ	알려지지 않은 지역
+name.script.Adlm	아들람 문자
+name.script.Afak	아파카 문자
+name.script.Aghb	코카시안 알바니아 문자
+name.script.Arab	아랍 문자
+name.script.Aran	나스탈리크체
+name.script.Armi	아랍제국 문자
+name.script.Armn	아르메니아 문자
+name.script.Avst	아베스타 문자
+name.script.Bali	발리 문자
+name.script.Bamu	바뭄 문자
+name.script.Bass	바사바흐 문자
+name.script.Batk	바타크 문자
+name.script.Beng	벵골 문자
+name.script.Blis	블리스기호 문자
+name.script.Bopo	주음부호
+name.script.Brah	브라미
+name.script.Brai	브라유 점자
+name.script.Bugi	부기 문자
+name.script.Buhd	부히드 문자
+name.script.Cakm	차크마 문자
+name.script.Cans	통합 캐나다 원주민 음절문자
+name.script.Cari	카리 문자
+name.script.Cham	칸 고어
+name.script.Cher	체로키 문자
+name.script.Cirt	키르쓰
+name.script.Copt	콥트 문자
+name.script.Cprt	키프로스 문자
+name.script.Cyrl	키릴 문자
+name.script.Cyrs	고대교회슬라브어 키릴문자
+name.script.Deva	데바나가리 문자
+name.script.Dsrt	디저렛 문자
+name.script.Dupl	듀플로이안 문자
+name.script.Egyd	고대 이집트 민중문자
+name.script.Egyh	고대 이집트 신관문자
+name.script.Egyp	고대 이집트 신성문자
+name.script.Elba	엘바산 문자
+name.script.Ethi	에티오피아 문자
+name.script.Geok	그루지야 쿠츠리 문자
+name.script.Geor	조지아 문자
+name.script.Glag	글라골 문자
+name.script.Goth	고트 문자
+name.script.Gran	그란타 문자
+name.script.Grek	그리스 문자
+name.script.Gujr	구자라트 문자
+name.script.Guru	구르무키 문자
+name.script.Hanb	주음 자모
+name.script.Hang	한글
+name.script.Hani	한자
+name.script.Hano	하누누 문자
+name.script.Hans	간체
+name.script.Hant	번체
+name.script.Hebr	히브리 문자
+name.script.Hira	히라가나
+name.script.Hluw	아나톨리아 상형문자
+name.script.Hmng	파하우 몽 문자
+name.script.Hrkt	가나
+name.script.Hung	고대 헝가리 문자
+name.script.Inds	인더스 문자
+name.script.Ital	고대 이탈리아 문자
+name.script.Jamo	자모
+name.script.Java	자바 문자
+name.script.Jpan	일본 문자
+name.script.Jurc	줄첸 문자
+name.script.Kali	카야 리 문자
+name.script.Kana	가타카나
+name.script.Khar	카로슈티 문자
+name.script.Khmr	크메르 문자
+name.script.Khoj	코즈키 문자
+name.script.Knda	칸나다 문자
+name.script.Kore	한국 문자
+name.script.Kpel	크펠레 문자
+name.script.Kthi	카이시 문자
+name.script.Lana	란나 문자
+name.script.Laoo	라오 문자
+name.script.Latf	독일식 로마자
+name.script.Latg	아일랜드식 로마자
+name.script.Latn	로마자
+name.script.Lepc	렙차 문자
+name.script.Limb	림부 문자
+name.script.Lina	선형 문자(A)
+name.script.Linb	선형 문자(B)
+name.script.Lisu	프레이저 문자
+name.script.Loma	로마 문자
+name.script.Lyci	리키아 문자
+name.script.Lydi	리디아 문자
+name.script.Mahj	마하자니 문자
+name.script.Mand	만다이아 문자
+name.script.Mani	마니교 문자
+name.script.Maya	마야 상형 문자
+name.script.Mend	멘데 문자
+name.script.Merc	메로에 필기체
+name.script.Mero	메로에 문자
+name.script.Mlym	말라얄람 문자
+name.script.Mong	몽골 문자
+name.script.Moon	문 문자
+name.script.Mroo	므로 문자
+name.script.Mtei	메이테이 마옉 문자
+name.script.Mymr	미얀마 문자
+name.script.Narb	옛 북부 아라비아 문자
+name.script.Nbat	나바테아 문자
+name.script.Nkgb	나시 게바 문자
+name.script.Nkoo	응코 문자
+name.script.Nshu	누슈 문자
+name.script.Ogam	오검 문자
+name.script.Olck	올 치키 문자
+name.script.Orkh	오르혼어
+name.script.Orya	오리야 문자
+name.script.Osma	오스마니아 문자
+name.script.Palm	팔미라 문자
+name.script.Perm	고대 페름 문자
+name.script.Phag	파스파 문자
+name.script.Phli	명문 팔라비 문자
+name.script.Phlp	솔터 팔라비 문자
+name.script.Phlv	북 팔라비 문자
+name.script.Phnx	페니키아 문자
+name.script.Plrd	폴라드 표음 문자
+name.script.Prti	명문 파라티아 문자
+name.script.Qaag	저지 문자
+name.script.Rjng	레장 문자
+name.script.Rohg	하니피 문자
+name.script.Roro	롱고롱고
+name.script.Runr	룬 문자
+name.script.Samr	사마리아 문자
+name.script.Sara	사라티
+name.script.Sarb	옛 남부 아라비아 문자
+name.script.Saur	사우라슈트라 문자
+name.script.Sgnw	수화 문자
+name.script.Shaw	샤비안 문자
+name.script.Shrd	사라다 문자
+name.script.Sidd	실담자
+name.script.Sind	쿠다와디 문자
+name.script.Sinh	신할라 문자
+name.script.Sora	소라 솜펭 문자
+name.script.Sund	순다 문자
+name.script.Sylo	실헤티 나가리
+name.script.Syrc	시리아 문자
+name.script.Syre	에스트랑겔로식 시리아 문자
+name.script.Syrj	서부 시리아 문자
+name.script.Syrn	동부 시리아 문자
+name.script.Tagb	타그반와 문자
+name.script.Takr	타크리 문자
+name.script.Tale	타이 레 문자
+name.script.Talu	신 타이 루에
+name.script.Taml	타밀 문자
+name.script.Tang	탕구트 문자
+name.script.Tavt	태국 베트남 문자
+name.script.Telu	텔루구 문자
+name.script.Teng	텡과르 문자
+name.script.Tfng	티피나그 문자
+name.script.Tglg	타갈로그 문자
+name.script.Thaa	타나 문자
+name.script.Thai	타이 문자
+name.script.Tibt	티베트 문자
+name.script.Tirh	티르후타 문자
+name.script.Ugar	우가리트 문자
+name.script.Vaii	바이 문자
+name.script.Visp	시화법
+name.script.Wara	바랑 크시티 문자
+name.script.Wole	울레아이
+name.script.Xpeo	고대 페르시아 문자
+name.script.Xsux	수메르-아카드어 설형문자
+name.script.Yiii	이 문자
+name.script.Zinh	구전 문자
+name.script.Zmth	수학 기호
+name.script.Zsye	이모티콘
+name.script.Zsym	기호
+name.script.Zxxx	구전
+name.script.Zyyy	일반 문자
+name.script.Zzzz	알 수 없는 문자
+name.short.field.day	일
+name.short.field.dayPeriod	오전/오후
+name.short.field.era	연호
+name.short.field.hour	시
+name.short.field.minute	분
+name.short.field.month	월
+name.short.field.quarter	분기
+name.short.field.second	초
+name.short.field.timeZoneName	시간대
+name.short.field.weekOfYear	주
+name.short.field.weekday	요일
+name.short.field.year	년
+name.short.language.az	아제리어
+name.short.region.HK	홍콩
+name.short.region.KR	한국
+name.short.region.MO	마카오
+name.short.region.PS	팔레스타인
+name.short.region.UN	유엔
+name.variant.1606NICT	중세 후기 프랑스어(1606년까지)
+name.variant.1901	전통 독일어 표기법
+name.variant.ALALC97	ALA-LC 로마자 표기법(1997년 개정)
+name.variant.ALUKU	알루꾸 방언
+name.variant.BAUDDHA	바우다
+name.variant.BISCAYAN	비스카얀
+name.variant.HEPBURN	헵번식 로마자 표기법
+name.variant.HOGNORSK	호그노르스크
+name.variant.ITIHASA	이띠아사
+name.variant.JAUER	야우어
+name.variant.LAUKIKA	라우키카
+name.variant.LUNA1918	루나1918
+name.variant.NDYUKA	느듀카 방언
+name.variant.PAMAKA	파마카 방언
+name.variant.POSIX	Computer
+name.variant.PUTER	퓨터
+name.variant.REVISED	개정
+name.variant.SCOTLAND	스코틀랜드 표준 영어
+name.variant.SURMIRAN	서미안
+name.variant.UCRCOR	통합 개정 표기법
+name.variant.ULSTER	얼스터
+name.variant.VAIDIKA	바이디카
+name.variant.VALLADER	발라더
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}~{1}
 relative.long.day.auto	-2=그저께|-1=어제|0=오늘|1=내일|2=모레
@@ -429,3 +1554,4 @@ unit.short.yard	yd||{0}yd
 unit.short.year	년|{0}/년|{0}년
 =ko-CN
 =ko-KP
+name.region.KP	조선민주주의인민공화국

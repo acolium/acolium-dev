@@ -185,6 +185,7 @@ currency.XCD	východokaribský dolar|EC$|$|východokaribských dolarů|one=vých
 currency.XCG	karibský gulden|Cg.||karibských guldenů|one=karibský gulden|few=karibské guldeny|many=karibského guldenu
 currency.XOF	CFA/BCEAO frank|F CFA||CFA/BCEAO franků|one=CFA/BCEAO frank|few=CFA/BCEAO franky|many=CFA/BCEAO franku
 currency.XPF	CFP frank|CFPF||CFP franků|one=CFP frank|few=CFP franky|many=CFP franku
+currency.XXX	neznámá měna||
 currency.YER	jemenský rijál|||jemenských rijálů|one=jemenský rijál|few=jemenské rijály|many=jemenského rijálu
 currency.ZAR	jihoafrický rand||R|jihoafrických randů|one=jihoafrický rand|few=jihoafrické randy|many=jihoafrického randu
 currency.ZMW	zambijská kwacha||ZK|zambijských kwach|one=zambijská kwacha|few=zambijské kwachy|many=zambijské kwachy
@@ -199,6 +200,1181 @@ list.disjunction.short	{0} nebo {1}|{0}, {1}|{0}, {1}|{0} nebo {1}
 list.unit.long	{0} a {1}|{0}, {1}|{0}, {1}|{0} a {1}
 list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
 list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0} a {1}
+name.calendar.buddhist	Buddhistický kalendář
+name.calendar.chinese	Čínský kalendář
+name.calendar.coptic	Koptský kalendář
+name.calendar.dangi	Korejský kalendář Dangi
+name.calendar.ethioaa	Etiopský kalendář (amete alem)
+name.calendar.ethiopic	Etiopský kalendář
+name.calendar.gregory	Gregoriánský kalendář
+name.calendar.hebrew	Hebrejský kalendář
+name.calendar.indian	Indický národní kalendář
+name.calendar.islamic	Kalendář podle hidžry
+name.calendar.islamic-civil	Kalendář podle hidžry (občanský)
+name.calendar.islamic-umalqura	Kalendář podle hidžry (Umm al-Qura)
+name.calendar.iso8601	Kalendář ISO-8601
+name.calendar.japanese	Japonský kalendář
+name.calendar.persian	Perský kalendář
+name.calendar.roc	Kalendář Čínské republiky
+name.language.aa	afarština
+name.language.ab	abcházština
+name.language.ace	acehština
+name.language.ach	akolština
+name.language.ada	adangme
+name.language.ady	adygejština
+name.language.ae	avestánština
+name.language.aeb	arabština (tuniská)
+name.language.af	afrikánština
+name.language.afh	afrihili
+name.language.agq	aghem
+name.language.ain	ainština
+name.language.ak	akanština
+name.language.akk	akkadština
+name.language.akz	alabamština
+name.language.ale	aleutština
+name.language.aln	albánština (Gheg)
+name.language.am	amharština
+name.language.an	aragonština
+name.language.ang	staroangličtina
+name.language.ann	obolo
+name.language.anp	angika
+name.language.ar	arabština
+name.language.ar-001	arabština (moderní standardní)
+name.language.arc	aramejština
+name.language.arn	mapudungun
+name.language.aro	araonština
+name.language.arp	arapažština
+name.language.arq	arabština (alžírská)
+name.language.ars	arabština (Nadžd)
+name.language.arw	arawacké jazyky
+name.language.ary	arabština (marocká)
+name.language.arz	arabština (egyptská)
+name.language.as	ásámština
+name.language.asa	asu
+name.language.ase	znaková řeč (americká)
+name.language.ast	asturština
+name.language.atj	atikamekština
+name.language.av	avarština
+name.language.avk	kotava
+name.language.awa	awadhština
+name.language.ay	ajmarština
+name.language.az	ázerbájdžánština
+name.language.ba	baškirština
+name.language.bal	balúčština
+name.language.ban	balijština
+name.language.bar	bavorština
+name.language.bas	basa
+name.language.bax	bamun
+name.language.bbc	batak toba
+name.language.bbj	ghomala
+name.language.be	běloruština
+name.language.bej	bedža
+name.language.bem	bembština
+name.language.bew	batavština
+name.language.bez	bena
+name.language.bfd	bafut
+name.language.bfq	badagština
+name.language.bg	bulharština
+name.language.bgc	harijánština
+name.language.bgn	balúčština (západní)
+name.language.bho	bhódžpurština
+name.language.bi	bislamština
+name.language.bik	bikolština
+name.language.bin	bini
+name.language.bjn	bandžarština
+name.language.bkm	kom
+name.language.bla	siksika
+name.language.blo	aniiština
+name.language.bm	bambarština
+name.language.bn	bengálština
+name.language.bo	tibetština
+name.language.bpy	bišnuprijskomanipurština
+name.language.bqi	bachtijárština
+name.language.br	bretonština
+name.language.bra	bradžština
+name.language.brh	brahujština
+name.language.brx	bodoština
+name.language.bs	bosenština
+name.language.bss	akoose
+name.language.bua	burjatština
+name.language.bug	bugiština
+name.language.bum	bulu
+name.language.byn	blinština
+name.language.byv	medumba
+name.language.ca	katalánština
+name.language.cad	caddo
+name.language.car	karibština
+name.language.cay	kajugština
+name.language.cch	atsam
+name.language.ccp	čakma
+name.language.ce	čečenština
+name.language.ceb	cebuánština
+name.language.cgg	kiga
+name.language.ch	čamoro
+name.language.chb	čibča
+name.language.chg	čagatajština
+name.language.chk	čukština
+name.language.chm	marijština
+name.language.chn	činuk pidžin
+name.language.cho	čoktština
+name.language.chp	čipevajština
+name.language.chr	čerokézština
+name.language.chy	čejenština
+name.language.cic	čikasavština
+name.language.ckb	kurdština (sorání)
+name.language.clc	čilkotinština
+name.language.co	korsičtina
+name.language.cop	koptština
+name.language.cps	kapiznonština
+name.language.cr	kríjština
+name.language.crg	mičif
+name.language.crh	tatarština (krymská)
+name.language.crj	kríjština (jihovýchodní)
+name.language.crk	kríjština (z plání)
+name.language.crl	kríjština (severovýchodní)
+name.language.crm	kríjština (Moose)
+name.language.crr	algonkinština (Karolína)
+name.language.crs	kreolština (seychelská)
+name.language.cs	čeština
+name.language.csb	kašubština
+name.language.csw	kríjština (z bažin)
+name.language.cu	staroslověnština
+name.language.cv	čuvaština
+name.language.cy	velština
+name.language.da	dánština
+name.language.dak	dakotština
+name.language.dar	dargština
+name.language.dav	taita
+name.language.de	němčina
+name.language.de-CH	němčina standardní (Švýcarsko)
+name.language.del	delawarština
+name.language.den	slejvština (athabaský jazyk)
+name.language.dgr	dogrib
+name.language.din	dinkština
+name.language.dje	zarmština
+name.language.doi	dogarština
+name.language.dsb	dolnolužická srbština
+name.language.dtp	kadazandusunština
+name.language.dua	dualština
+name.language.dum	holandština (středověká)
+name.language.dv	maledivština
+name.language.dyo	jola-fonyi
+name.language.dyu	djula
+name.language.dz	dzongkä
+name.language.dzg	dazaga
+name.language.ebu	embu
+name.language.ee	eweština
+name.language.efi	efikština
+name.language.egl	emilijština
+name.language.egy	egyptština stará
+name.language.eka	ekajuk
+name.language.el	řečtina
+name.language.elx	elamitština
+name.language.en	angličtina
+name.language.en-GB	angličtina (Velká Británie)
+name.language.en-US	angličtina (USA)
+name.language.enm	angličtina (středověká)
+name.language.eo	esperanto
+name.language.es	španělština
+name.language.es-ES	španělština (Evropa)
+name.language.esu	jupikština (středoaljašská)
+name.language.et	estonština
+name.language.eu	baskičtina
+name.language.ewo	ewondo
+name.language.ext	extremadurština
+name.language.fa	perština
+name.language.fa-AF	darí
+name.language.fan	fang
+name.language.fat	fantština
+name.language.ff	fulbština
+name.language.fi	finština
+name.language.fil	filipínština
+name.language.fit	finština (tornedalská)
+name.language.fj	fidžijština
+name.language.fo	faerština
+name.language.fon	fonština
+name.language.fr	francouzština
+name.language.frc	francouzština (cajunská)
+name.language.frm	francouzština (středověká)
+name.language.fro	francouzština (stará)
+name.language.frp	franko-provensálština
+name.language.frr	fríština (severní)
+name.language.frs	fríština (východní)
+name.language.fur	furlanština
+name.language.fy	fríština (západní)
+name.language.ga	irština
+name.language.gaa	gaština
+name.language.gag	gagauzština
+name.language.gan	čínština (dialekty Gan)
+name.language.gay	gayo
+name.language.gba	gbaja
+name.language.gbz	daríjština (zoroastrijská)
+name.language.gd	skotská gaelština
+name.language.gez	geez
+name.language.gil	kiribatština
+name.language.gl	galicijština
+name.language.glk	gilačtina
+name.language.gmh	hornoněmčina (středověká)
+name.language.gn	guaranština
+name.language.goh	hornoněmčina (stará)
+name.language.gon	góndština
+name.language.gor	gorontalo
+name.language.got	gótština
+name.language.grb	grebo
+name.language.grc	starořečtina
+name.language.gsw	němčina (Švýcarsko)
+name.language.gu	gudžarátština
+name.language.guc	wayúuština
+name.language.gur	frafra
+name.language.guz	gusii
+name.language.gv	manština
+name.language.gwi	gwichʼin
+name.language.ha	hauština
+name.language.hai	haidština
+name.language.hak	čínština (dialekty Hakka)
+name.language.haw	havajština
+name.language.hax	haidština (jižní)
+name.language.he	hebrejština
+name.language.hi	hindština
+name.language.hif	hindština (Fidži)
+name.language.hil	hiligajnonština
+name.language.hit	chetitština
+name.language.hmn	hmongština
+name.language.ho	hiri motu
+name.language.hr	chorvatština
+name.language.hsb	hornolužická srbština
+name.language.hsn	čínština (dialekty Xiang)
+name.language.ht	haitština
+name.language.hu	maďarština
+name.language.hup	hupa
+name.language.hur	halkomelem
+name.language.hy	arménština
+name.language.hz	hererština
+name.language.ia	interlingua
+name.language.iba	ibanština
+name.language.ibb	ibibio
+name.language.id	indonéština
+name.language.ie	interlingue
+name.language.ig	igboština
+name.language.ii	iština (sečuánská)
+name.language.ik	inupiakština
+name.language.ikt	inuktitutština (západokanadská)
+name.language.ilo	ilokánština
+name.language.inh	inguština
+name.language.io	ido
+name.language.is	islandština
+name.language.it	italština
+name.language.iu	inuktitutština
+name.language.izh	ingrijština
+name.language.ja	japonština
+name.language.jam	jamajská kreolština
+name.language.jbo	lojban
+name.language.jgo	ngomba
+name.language.jmc	mašame
+name.language.jpr	judeoperština
+name.language.jrb	judeoarabština
+name.language.jut	jutština
+name.language.jv	javánština
+name.language.ka	gruzínština
+name.language.kaa	karakalpačtina
+name.language.kab	kabylština
+name.language.kac	kačijština
+name.language.kaj	jju
+name.language.kam	kambština
+name.language.kaw	kawi
+name.language.kbd	kabardinština
+name.language.kbl	kanembu
+name.language.kcg	tyap
+name.language.kde	makonde
+name.language.kea	kapverdština
+name.language.ken	kenyang
+name.language.kfo	koro
+name.language.kg	konžština
+name.language.kgp	kaingang
+name.language.kha	khásí
+name.language.kho	chotánština
+name.language.khq	koyra chiini
+name.language.khw	chovarština
+name.language.ki	kikujština
+name.language.kiu	zazakština
+name.language.kj	kuaňamština
+name.language.kk	kazaština
+name.language.kkj	kako
+name.language.kl	grónština
+name.language.kln	kalendžin
+name.language.km	khmérština
+name.language.kmb	kimbundština
+name.language.kn	kannadština
+name.language.ko	korejština
+name.language.koi	komi-permjačtina
+name.language.kok	konkánština
+name.language.kos	kosrajština
+name.language.kpe	kpelle
+name.language.kr	kanuri
+name.language.krc	karačajevo-balkarština
+name.language.kri	krio
+name.language.krj	kinaraj-a
+name.language.krl	karelština
+name.language.kru	kuruchština
+name.language.ks	kašmírština
+name.language.ksb	šambala
+name.language.ksf	bafia
+name.language.ksh	kolínština
+name.language.ku	kurdština
+name.language.kum	kumyčtina
+name.language.kut	kutenajština
+name.language.kv	komijština
+name.language.kw	kornština
+name.language.kwk	kvakiutština
+name.language.kxv	kúvi
+name.language.ky	kyrgyzština
+name.language.la	latina
+name.language.lad	ladinština
+name.language.lag	langi
+name.language.lah	lahndština
+name.language.lam	lambština
+name.language.lb	lucemburština
+name.language.lez	lezginština
+name.language.lfn	lingua franca nova
+name.language.lg	gandština
+name.language.li	limburština
+name.language.lij	ligurština
+name.language.lil	lillooetština
+name.language.liv	livonština
+name.language.lkt	lakotština
+name.language.lld	ladinština
+name.language.lmo	lombardština
+name.language.ln	lingalština
+name.language.lo	laoština
+name.language.lol	mongština
+name.language.lou	kreolština (Louisiana)
+name.language.loz	lozština
+name.language.lrc	lúrština (severní)
+name.language.lsm	samia
+name.language.lt	litevština
+name.language.ltg	latgalština
+name.language.lu	lubu-katanžština
+name.language.lua	luba-luluaština
+name.language.lui	luiseňo
+name.language.lun	lundština
+name.language.luo	luoština
+name.language.lus	mizoština
+name.language.luy	luhja
+name.language.lv	lotyština
+name.language.lzh	čínština (klasická)
+name.language.lzz	lazština
+name.language.mad	madurština
+name.language.maf	mafa
+name.language.mag	magahijština
+name.language.mai	maithiliština
+name.language.mak	makasarština
+name.language.man	mandingština
+name.language.mas	masajština
+name.language.mde	maba
+name.language.mdf	mokšanština
+name.language.mdr	mandar
+name.language.men	mende
+name.language.mer	meru
+name.language.mfe	mauricijská kreolština
+name.language.mg	malgaština
+name.language.mga	irština (středověká)
+name.language.mgh	makhuwa-meetto
+name.language.mgo	meta’
+name.language.mh	maršálština
+name.language.mi	maorština
+name.language.mic	micmac
+name.language.min	minangkabau
+name.language.mk	makedonština
+name.language.ml	malajálamština
+name.language.mn	mongolština
+name.language.mnc	mandžuština
+name.language.mni	manipurština
+name.language.moe	innu-aimun
+name.language.moh	mohawkština
+name.language.mos	mosi
+name.language.mr	maráthština
+name.language.mrj	marijština (západní)
+name.language.ms	malajština
+name.language.mt	maltština
+name.language.mua	mundang
+name.language.mul	více jazyků
+name.language.mus	kríkština
+name.language.mwl	mirandština
+name.language.mwr	márvárština
+name.language.mwv	mentavajština
+name.language.my	barmština
+name.language.mye	myene
+name.language.myv	erzjanština
+name.language.mzn	mázandaránština
+name.language.na	naurština
+name.language.nan	čínština (dialekty Minnan)
+name.language.nap	neapolština
+name.language.naq	namaština
+name.language.nb	norština (bokmål)
+name.language.nd	ndebele (Zimbabwe)
+name.language.nds	dolnoněmčina
+name.language.nds-NL	dolnosaština
+name.language.ne	nepálština
+name.language.new	névárština
+name.language.ng	ndondština
+name.language.nia	nias
+name.language.niu	niueština
+name.language.njo	ao (jazyky Nágálandu)
+name.language.nl	nizozemština
+name.language.nl-BE	vlámština
+name.language.nmg	kwasio
+name.language.nn	norština (nynorsk)
+name.language.nnh	ngiemboon
+name.language.no	norština
+name.language.nog	nogajština
+name.language.non	norština historická
+name.language.nov	novial
+name.language.nqo	n’ko
+name.language.nr	ndebele (Jižní Afrika)
+name.language.nso	sotština (severní)
+name.language.nus	nuerština
+name.language.nv	navažština
+name.language.nwc	newarština (klasická)
+name.language.ny	ňandžština
+name.language.nym	ňamwežština
+name.language.nyn	ňankolština
+name.language.nyo	ňorština
+name.language.nzi	nzima
+name.language.oc	okcitánština
+name.language.oj	odžibvejština
+name.language.ojb	odžibvejština (severozápadní)
+name.language.ojc	odžibvejština (střední)
+name.language.ojs	odžibvejština (severní)
+name.language.ojw	odžibvejština (západní)
+name.language.oka	okanaganština
+name.language.om	oromština
+name.language.or	urijština
+name.language.os	osetština
+name.language.osa	osage
+name.language.ota	turečtina (osmanská)
+name.language.pa	paňdžábština
+name.language.pag	pangasinanština
+name.language.pal	pahlavština
+name.language.pam	papangau
+name.language.pap	papiamento
+name.language.pau	palauština
+name.language.pcd	picardština
+name.language.pcm	nigerijský pidžin
+name.language.pdc	němčina (pensylvánská)
+name.language.pdt	němčina (plautdietsch)
+name.language.peo	staroperština
+name.language.pfl	falčtina
+name.language.phn	féničtina
+name.language.pi	pálí
+name.language.pis	pidžin (Šalomounovy ostrovy)
+name.language.pl	polština
+name.language.pms	piemonština
+name.language.pnt	pontština
+name.language.pon	pohnpeiština
+name.language.pqm	malesitština-passamaquoddština
+name.language.prg	pruština
+name.language.pro	provensálština
+name.language.ps	paštština
+name.language.pt	portugalština
+name.language.pt-PT	portugalština (Evropa)
+name.language.qu	kečuánština
+name.language.quc	kičé
+name.language.qug	kečuánština (chimborazo)
+name.language.raj	rádžastánština
+name.language.rap	rapanujština
+name.language.rar	rarotongánština
+name.language.rgn	romaňolština
+name.language.rhg	rohingština
+name.language.rif	rífština
+name.language.rm	rétorománština
+name.language.rn	kirundština
+name.language.ro	rumunština
+name.language.ro-MD	moldavština
+name.language.rof	rombo
+name.language.rom	romština
+name.language.rtm	rotumanština
+name.language.ru	ruština
+name.language.rue	rusínština
+name.language.rug	rovianština
+name.language.rup	arumunština
+name.language.rw	kiňarwandština
+name.language.rwk	rwa
+name.language.sa	sanskrt
+name.language.sad	sandawština
+name.language.sah	jakutština
+name.language.sam	samarština
+name.language.saq	samburu
+name.language.sas	sasakština
+name.language.sat	santálština
+name.language.saz	saurášterština
+name.language.sba	ngambay
+name.language.sbp	sangoština
+name.language.sc	sardština
+name.language.scn	sicilština
+name.language.sco	skotština
+name.language.sd	sindhština
+name.language.sdc	sassarština
+name.language.sdh	kurdština (jižní)
+name.language.se	sámština (severní)
+name.language.see	seneca
+name.language.seh	sena
+name.language.sei	seriština
+name.language.sel	selkupština
+name.language.ses	koyraboro senni
+name.language.sg	sangština
+name.language.sga	irština (stará)
+name.language.sgs	žemaitština
+name.language.sh	srbochorvatština
+name.language.shi	tašelhit
+name.language.shn	šanština
+name.language.shu	arabština (čadská)
+name.language.si	sinhálština
+name.language.sid	sidamo
+name.language.sk	slovenština
+name.language.sl	slovinština
+name.language.slh	lushootseed (jižní)
+name.language.sli	němčina (slezská)
+name.language.sly	selajarština
+name.language.sm	samojština
+name.language.sma	sámština (jižní)
+name.language.smj	sámština (lulejská)
+name.language.smn	sámština (inarijská)
+name.language.sms	sámština (skoltská)
+name.language.sn	šonština
+name.language.snk	sonikština
+name.language.so	somálština
+name.language.sog	sogdština
+name.language.sq	albánština
+name.language.sr	srbština
+name.language.srn	sranan tongo
+name.language.srr	sererština
+name.language.ss	siswatština
+name.language.ssy	saho
+name.language.st	sotština (jižní)
+name.language.stq	fríština (saterlandská)
+name.language.str	saliština (z úžin)
+name.language.su	sundština
+name.language.suk	sukuma
+name.language.sus	susu
+name.language.sux	sumerština
+name.language.sv	švédština
+name.language.sw	svahilština
+name.language.sw-CD	svahilština (Kongo)
+name.language.swb	komorština
+name.language.syc	syrština (klasická)
+name.language.syr	syrština
+name.language.szl	slezština
+name.language.ta	tamilština
+name.language.tce	tutčonština (jižní)
+name.language.tcy	tuluština
+name.language.te	telugština
+name.language.tem	temne
+name.language.teo	teso
+name.language.ter	tereno
+name.language.tet	tetumština
+name.language.tg	tádžičtina
+name.language.tgx	tagiš
+name.language.th	thajština
+name.language.tht	tahltan
+name.language.ti	tigrinijština
+name.language.tig	tigrejština
+name.language.tiv	tivština
+name.language.tk	turkmenština
+name.language.tkl	tokelauština
+name.language.tkr	cachurština
+name.language.tl	tagalog
+name.language.tlh	klingonština
+name.language.tli	tlingit
+name.language.tly	talyština
+name.language.tmh	tamašek
+name.language.tn	setswanština
+name.language.to	tongánština
+name.language.tog	tonžština (nyasa)
+name.language.tok	toki pona
+name.language.tpi	tok pisin
+name.language.tr	turečtina
+name.language.tru	turojština
+name.language.trv	taroko
+name.language.ts	tsonga
+name.language.tsd	tsakonština
+name.language.tsi	tsimšijské jazyky
+name.language.tt	tatarština
+name.language.ttm	tutčonština (severní)
+name.language.ttt	tatština
+name.language.tum	tumbukština
+name.language.tvl	tuvalština
+name.language.tw	twi
+name.language.twq	tasawaq
+name.language.ty	tahitština
+name.language.tyv	tuvinština
+name.language.tzm	tamazight (střední Maroko)
+name.language.udm	udmurtština
+name.language.ug	ujgurština
+name.language.uga	ugaritština
+name.language.uk	ukrajinština
+name.language.umb	umbundu
+name.language.und	neznámý jazyk
+name.language.ur	urdština
+name.language.uz	uzbečtina
+name.language.ve	venda
+name.language.vec	benátština
+name.language.vep	vepština
+name.language.vi	vietnamština
+name.language.vls	vlámština (západní)
+name.language.vmf	němčina (mohansko-franské dialekty)
+name.language.vmw	makhuwština
+name.language.vo	volapük
+name.language.vot	votština
+name.language.vro	võruština
+name.language.vun	vunjo
+name.language.wa	valonština
+name.language.wae	němčina (walser)
+name.language.wal	wolajtština
+name.language.war	warajština
+name.language.was	waština
+name.language.wbp	warlpiri
+name.language.wo	wolofština
+name.language.wuu	čínština (dialekty Wu)
+name.language.xal	kalmyčtina
+name.language.xh	xhoština
+name.language.xmf	mingrelština
+name.language.xnr	kángrí
+name.language.xog	sogština
+name.language.yao	jaoština
+name.language.yap	japština
+name.language.yav	jangbenština
+name.language.ybb	yemba
+name.language.yi	jidiš
+name.language.yo	jorubština
+name.language.yrl	nheengatu
+name.language.yue	kantonština
+name.language.za	čuangština
+name.language.zap	zapotéčtina
+name.language.zbl	bliss systém
+name.language.zea	zélandština
+name.language.zen	zenaga
+name.language.zgh	tamazight (standardní marocký)
+name.language.zh	čínština
+name.language.zh-Hans	čínština (zjednodušená)
+name.language.zu	zuluština
+name.language.zun	zunijština
+name.language.zxx	žádný jazykový obsah
+name.language.zza	zaza
+name.long.field.day	den
+name.long.field.dayPeriod	část dne
+name.long.field.era	letopočet
+name.long.field.hour	hodina
+name.long.field.minute	minuta
+name.long.field.month	měsíc
+name.long.field.quarter	čtvrtletí
+name.long.field.second	sekunda
+name.long.field.timeZoneName	časové pásmo
+name.long.field.weekOfYear	týden
+name.long.field.weekday	den v týdnu
+name.long.field.year	rok
+name.narrow.field.day	den
+name.narrow.field.dayPeriod	část d.
+name.narrow.field.era	let.
+name.narrow.field.hour	h
+name.narrow.field.minute	min
+name.narrow.field.month	měs.
+name.narrow.field.quarter	Q
+name.narrow.field.second	s
+name.narrow.field.timeZoneName	pásmo
+name.narrow.field.weekOfYear	týd.
+name.narrow.field.weekday	d. v týd.
+name.narrow.field.year	r.
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	svět
+name.region.002	Afrika
+name.region.003	Severní Amerika
+name.region.005	Jižní Amerika
+name.region.009	Oceánie
+name.region.011	západní Afrika
+name.region.013	Střední Amerika
+name.region.014	východní Afrika
+name.region.015	severní Afrika
+name.region.017	střední Afrika
+name.region.018	jižní Afrika
+name.region.019	Amerika
+name.region.021	Severní Amerika (oblast)
+name.region.029	Karibik
+name.region.030	východní Asie
+name.region.034	jižní Asie
+name.region.035	jihovýchodní Asie
+name.region.039	jižní Evropa
+name.region.053	Australasie
+name.region.054	Melanésie
+name.region.057	Mikronésie (region)
+name.region.061	Polynésie
+name.region.142	Asie
+name.region.143	Střední Asie
+name.region.145	západní Asie
+name.region.150	Evropa
+name.region.151	východní Evropa
+name.region.154	severní Evropa
+name.region.155	západní Evropa
+name.region.202	subsaharská Afrika
+name.region.419	Latinská Amerika
+name.region.AC	Ascension
+name.region.AD	Andorra
+name.region.AE	Spojené arabské emiráty
+name.region.AF	Afghánistán
+name.region.AG	Antigua a Barbuda
+name.region.AI	Anguilla
+name.region.AL	Albánie
+name.region.AM	Arménie
+name.region.AO	Angola
+name.region.AQ	Antarktida
+name.region.AR	Argentina
+name.region.AS	Americká Samoa
+name.region.AT	Rakousko
+name.region.AU	Austrálie
+name.region.AW	Aruba
+name.region.AX	Ålandy
+name.region.AZ	Ázerbájdžán
+name.region.BA	Bosna a Hercegovina
+name.region.BB	Barbados
+name.region.BD	Bangladéš
+name.region.BE	Belgie
+name.region.BF	Burkina Faso
+name.region.BG	Bulharsko
+name.region.BH	Bahrajn
+name.region.BI	Burundi
+name.region.BJ	Benin
+name.region.BL	Svatý Bartoloměj
+name.region.BM	Bermudy
+name.region.BN	Brunej
+name.region.BO	Bolívie
+name.region.BQ	Karibské Nizozemsko
+name.region.BR	Brazílie
+name.region.BS	Bahamy
+name.region.BT	Bhútán
+name.region.BV	Bouvetův ostrov
+name.region.BW	Botswana
+name.region.BY	Bělorusko
+name.region.BZ	Belize
+name.region.CA	Kanada
+name.region.CC	Kokosové ostrovy
+name.region.CD	Kongo – Kinshasa
+name.region.CF	Středoafrická republika
+name.region.CG	Kongo – Brazzaville
+name.region.CH	Švýcarsko
+name.region.CI	Pobřeží slonoviny
+name.region.CK	Cookovy ostrovy
+name.region.CL	Chile
+name.region.CM	Kamerun
+name.region.CN	Čína
+name.region.CO	Kolumbie
+name.region.CP	Clippertonův ostrov
+name.region.CQ	Sark
+name.region.CR	Kostarika
+name.region.CU	Kuba
+name.region.CV	Kapverdy
+name.region.CW	Curaçao
+name.region.CX	Vánoční ostrov
+name.region.CY	Kypr
+name.region.CZ	Česko
+name.region.DE	Německo
+name.region.DG	Diego García
+name.region.DJ	Džibutsko
+name.region.DK	Dánsko
+name.region.DM	Dominika
+name.region.DO	Dominikánská republika
+name.region.DZ	Alžírsko
+name.region.EA	Ceuta a Melilla
+name.region.EC	Ekvádor
+name.region.EE	Estonsko
+name.region.EG	Egypt
+name.region.EH	Západní Sahara
+name.region.ER	Eritrea
+name.region.ES	Španělsko
+name.region.ET	Etiopie
+name.region.EU	Evropská unie
+name.region.EZ	eurozóna
+name.region.FI	Finsko
+name.region.FJ	Fidži
+name.region.FK	Falklandské ostrovy
+name.region.FM	Mikronésie
+name.region.FO	Faerské ostrovy
+name.region.FR	Francie
+name.region.GA	Gabon
+name.region.GB	Spojené království
+name.region.GD	Grenada
+name.region.GE	Gruzie
+name.region.GF	Francouzská Guyana
+name.region.GG	Guernsey
+name.region.GH	Ghana
+name.region.GI	Gibraltar
+name.region.GL	Grónsko
+name.region.GM	Gambie
+name.region.GN	Guinea
+name.region.GP	Guadeloupe
+name.region.GQ	Rovníková Guinea
+name.region.GR	Řecko
+name.region.GS	Jižní Georgie a Jižní Sandwichovy ostrovy
+name.region.GT	Guatemala
+name.region.GU	Guam
+name.region.GW	Guinea-Bissau
+name.region.GY	Guyana
+name.region.HK	Hongkong – ZAO Číny
+name.region.HM	Heardův ostrov a McDonaldovy ostrovy
+name.region.HN	Honduras
+name.region.HR	Chorvatsko
+name.region.HT	Haiti
+name.region.HU	Maďarsko
+name.region.IC	Kanárské ostrovy
+name.region.ID	Indonésie
+name.region.IE	Irsko
+name.region.IL	Izrael
+name.region.IM	Ostrov Man
+name.region.IN	Indie
+name.region.IO	Britské indickooceánské území
+name.region.IQ	Irák
+name.region.IR	Írán
+name.region.IS	Island
+name.region.IT	Itálie
+name.region.JE	Jersey
+name.region.JM	Jamajka
+name.region.JO	Jordánsko
+name.region.JP	Japonsko
+name.region.KE	Keňa
+name.region.KG	Kyrgyzstán
+name.region.KH	Kambodža
+name.region.KI	Kiribati
+name.region.KM	Komory
+name.region.KN	Svatý Kryštof a Nevis
+name.region.KP	Severní Korea
+name.region.KR	Jižní Korea
+name.region.KW	Kuvajt
+name.region.KY	Kajmanské ostrovy
+name.region.KZ	Kazachstán
+name.region.LA	Laos
+name.region.LB	Libanon
+name.region.LC	Svatá Lucie
+name.region.LI	Lichtenštejnsko
+name.region.LK	Srí Lanka
+name.region.LR	Libérie
+name.region.LS	Lesotho
+name.region.LT	Litva
+name.region.LU	Lucembursko
+name.region.LV	Lotyšsko
+name.region.LY	Libye
+name.region.MA	Maroko
+name.region.MC	Monako
+name.region.MD	Moldavsko
+name.region.ME	Černá Hora
+name.region.MF	Svatý Martin (Francie)
+name.region.MG	Madagaskar
+name.region.MH	Marshallovy ostrovy
+name.region.MK	Severní Makedonie
+name.region.ML	Mali
+name.region.MM	Myanmar (Barma)
+name.region.MN	Mongolsko
+name.region.MO	Macao – ZAO Číny
+name.region.MP	Severní Mariany
+name.region.MQ	Martinik
+name.region.MR	Mauritánie
+name.region.MS	Montserrat
+name.region.MT	Malta
+name.region.MU	Mauricius
+name.region.MV	Maledivy
+name.region.MW	Malawi
+name.region.MX	Mexiko
+name.region.MY	Malajsie
+name.region.MZ	Mosambik
+name.region.NA	Namibie
+name.region.NC	Nová Kaledonie
+name.region.NE	Niger
+name.region.NF	Norfolk
+name.region.NG	Nigérie
+name.region.NI	Nikaragua
+name.region.NL	Nizozemsko
+name.region.NO	Norsko
+name.region.NP	Nepál
+name.region.NR	Nauru
+name.region.NU	Niue
+name.region.NZ	Nový Zéland
+name.region.OM	Omán
+name.region.PA	Panama
+name.region.PE	Peru
+name.region.PF	Francouzská Polynésie
+name.region.PG	Papua-Nová Guinea
+name.region.PH	Filipíny
+name.region.PK	Pákistán
+name.region.PL	Polsko
+name.region.PM	Saint-Pierre a Miquelon
+name.region.PN	Pitcairnovy ostrovy
+name.region.PR	Portoriko
+name.region.PS	Palestinská území
+name.region.PT	Portugalsko
+name.region.PW	Palau
+name.region.PY	Paraguay
+name.region.QA	Katar
+name.region.QO	vnější Oceánie
+name.region.RE	Réunion
+name.region.RO	Rumunsko
+name.region.RS	Srbsko
+name.region.RU	Rusko
+name.region.RW	Rwanda
+name.region.SA	Saúdská Arábie
+name.region.SB	Šalamounovy ostrovy
+name.region.SC	Seychely
+name.region.SD	Súdán
+name.region.SE	Švédsko
+name.region.SG	Singapur
+name.region.SH	Svatá Helena
+name.region.SI	Slovinsko
+name.region.SJ	Špicberky a Jan Mayen
+name.region.SK	Slovensko
+name.region.SL	Sierra Leone
+name.region.SM	San Marino
+name.region.SN	Senegal
+name.region.SO	Somálsko
+name.region.SR	Surinam
+name.region.SS	Jižní Súdán
+name.region.ST	Svatý Tomáš a Princův ostrov
+name.region.SV	Salvador
+name.region.SX	Svatý Martin (Nizozemsko)
+name.region.SY	Sýrie
+name.region.SZ	Eswatini
+name.region.TA	Tristan da Cunha
+name.region.TC	Turks a Caicos
+name.region.TD	Čad
+name.region.TF	Francouzská jižní území
+name.region.TG	Togo
+name.region.TH	Thajsko
+name.region.TJ	Tádžikistán
+name.region.TK	Tokelau
+name.region.TL	Východní Timor
+name.region.TM	Turkmenistán
+name.region.TN	Tunisko
+name.region.TO	Tonga
+name.region.TR	Turecko
+name.region.TT	Trinidad a Tobago
+name.region.TV	Tuvalu
+name.region.TW	Tchaj-wan
+name.region.TZ	Tanzanie
+name.region.UA	Ukrajina
+name.region.UG	Uganda
+name.region.UM	Menší odlehlé ostrovy USA
+name.region.UN	Organizace spojených národů
+name.region.US	Spojené státy
+name.region.UY	Uruguay
+name.region.UZ	Uzbekistán
+name.region.VA	Vatikán
+name.region.VC	Svatý Vincenc a Grenadiny
+name.region.VE	Venezuela
+name.region.VG	Britské Panenské ostrovy
+name.region.VI	Americké Panenské ostrovy
+name.region.VN	Vietnam
+name.region.VU	Vanuatu
+name.region.WF	Wallis a Futuna
+name.region.WS	Samoa
+name.region.XA	simulovaná diakritika
+name.region.XB	simulovaný obousměrný zápis
+name.region.XK	Kosovo
+name.region.YE	Jemen
+name.region.YT	Mayotte
+name.region.ZA	Jihoafrická republika
+name.region.ZM	Zambie
+name.region.ZW	Zimbabwe
+name.region.ZZ	neznámá oblast
+name.script.Adlm	adlam
+name.script.Afak	afaka
+name.script.Aghb	kavkazskoalbánské
+name.script.Arab	arabské
+name.script.Aran	nastalik
+name.script.Armi	aramejské (imperiální)
+name.script.Armn	arménské
+name.script.Avst	avestánské
+name.script.Bali	balijské
+name.script.Bamu	bamumské
+name.script.Bass	bassa vah
+name.script.Batk	batacké
+name.script.Beng	bengálské
+name.script.Blis	Blissovo písmo
+name.script.Bopo	bopomofo
+name.script.Brah	bráhmí
+name.script.Brai	Braillovo písmo
+name.script.Bugi	buginské
+name.script.Buhd	buhidské
+name.script.Cakm	čakma
+name.script.Cans	slabičné písmo kanadských domorodců
+name.script.Cari	karijské
+name.script.Cham	čam
+name.script.Cher	čerokí
+name.script.Cirt	kirt
+name.script.Copt	koptské
+name.script.Cprt	kyperské
+name.script.Cyrl	cyrilice
+name.script.Cyrs	cyrilce - staroslověnská
+name.script.Deva	dévanágarí
+name.script.Dsrt	deseret
+name.script.Dupl	Duployého těsnopis
+name.script.Egyd	egyptské démotické
+name.script.Egyh	egyptské hieratické
+name.script.Egyp	egyptské hieroglyfy
+name.script.Elba	elbasanské
+name.script.Ethi	etiopské
+name.script.Geok	gruzínské chutsuri
+name.script.Geor	gruzínské
+name.script.Glag	hlaholice
+name.script.Gong	gundžala gondí
+name.script.Goth	gotické
+name.script.Gran	grantha
+name.script.Grek	řecké
+name.script.Gujr	gudžarátí
+name.script.Guru	gurmukhi
+name.script.Hanb	hanb
+name.script.Hang	hangul
+name.script.Hani	han
+name.script.Hano	hanunóo
+name.script.Hans	zjednodušené
+name.script.Hant	tradiční
+name.script.Hebr	hebrejské
+name.script.Hira	hiragana
+name.script.Hluw	anatolské hieroglyfy
+name.script.Hmng	hmongské
+name.script.Hmnp	nyiakeng puachue hmong
+name.script.Hrkt	japonské slabičné
+name.script.Hung	staromaďarské
+name.script.Inds	harappské
+name.script.Ital	etruské
+name.script.Jamo	jamo
+name.script.Java	javánské
+name.script.Jpan	japonské
+name.script.Jurc	džürčenské
+name.script.Kali	kayah li
+name.script.Kana	katakana
+name.script.Khar	kháróšthí
+name.script.Khmr	khmerské
+name.script.Khoj	chodžiki
+name.script.Knda	kannadské
+name.script.Kore	korejské
+name.script.Kpel	kpelle
+name.script.Kthi	kaithi
+name.script.Lana	lanna
+name.script.Laoo	laoské
+name.script.Latf	latinka - lomená
+name.script.Latg	latinka - galská
+name.script.Latn	latinka
+name.script.Lepc	lepčské
+name.script.Limb	limbu
+name.script.Lina	lineární A
+name.script.Linb	lineární B
+name.script.Lisu	Fraserovo
+name.script.Loma	loma
+name.script.Lyci	lýkijské
+name.script.Lydi	lýdské
+name.script.Mahj	mahádžaní
+name.script.Mand	mandejské
+name.script.Mani	manichejské
+name.script.Maya	mayské hieroglyfy
+name.script.Mend	mendské
+name.script.Merc	meroitické psací
+name.script.Mero	meroitické
+name.script.Mlym	malajlámské
+name.script.Modi	modí
+name.script.Mong	mongolské
+name.script.Moon	Moonovo písmo
+name.script.Mroo	mro
+name.script.Mtei	mejtej majek (manipurské)
+name.script.Mymr	myanmarské
+name.script.Narb	staroseveroarabské
+name.script.Nbat	nabatejské
+name.script.Nkgb	naxi geba
+name.script.Nkoo	n’ko
+name.script.Nshu	nü-šu
+name.script.Ogam	ogamské
+name.script.Olck	santálské (ol chiki)
+name.script.Orkh	orchonské
+name.script.Orya	urijské
+name.script.Osma	osmanské
+name.script.Palm	palmýrské
+name.script.Pauc	pau cin hau
+name.script.Perm	staropermské
+name.script.Phag	phags-pa
+name.script.Phli	pahlavské klínové
+name.script.Phlp	pahlavské žalmové
+name.script.Phlv	pahlavské knižní
+name.script.Phnx	fénické
+name.script.Plrd	Pollardova fonetická abeceda
+name.script.Prti	parthské klínové
+name.script.Qaag	zawgyi
+name.script.Rjng	redžanské
+name.script.Rohg	hanifi
+name.script.Roro	rongorongo
+name.script.Runr	runové
+name.script.Samr	samařské
+name.script.Sara	sarati
+name.script.Sarb	starojihoarabské
+name.script.Saur	saurášterské
+name.script.Sgnw	SignWriting
+name.script.Shaw	Shawova abeceda
+name.script.Shrd	šáradá
+name.script.Sidd	siddham
+name.script.Sind	chudábádí
+name.script.Sinh	sinhálské
+name.script.Sora	sora sompeng
+name.script.Sund	sundské
+name.script.Sylo	sylhetské
+name.script.Syrc	syrské
+name.script.Syre	syrské - estrangelo
+name.script.Syrj	syrské - západní
+name.script.Syrn	syrské - východní
+name.script.Tagb	tagbanwa
+name.script.Takr	takrí
+name.script.Tale	tai le
+name.script.Talu	tai lü nové
+name.script.Taml	tamilské
+name.script.Tang	tangut
+name.script.Tavt	tai viet
+name.script.Telu	telugské
+name.script.Teng	tengwar
+name.script.Tfng	berberské
+name.script.Tglg	tagalské
+name.script.Thaa	thaana
+name.script.Thai	thajské
+name.script.Tibt	tibetské
+name.script.Tirh	tirhuta
+name.script.Ugar	ugaritské klínové
+name.script.Vaii	vai
+name.script.Visp	viditelná řeč
+name.script.Wara	varang kšiti
+name.script.Wole	karolínské (woleai)
+name.script.Xpeo	staroperské klínové písmo
+name.script.Xsux	sumero-akkadské klínové písmo
+name.script.Yiii	yi
+name.script.Zinh	zděděné
+name.script.Zmth	matematický zápis
+name.script.Zsye	emodži
+name.script.Zsym	symboly
+name.script.Zxxx	bez zápisu
+name.script.Zyyy	obecné
+name.script.Zzzz	neznámé písmo
+name.short.field.day	den
+name.short.field.dayPeriod	část dne
+name.short.field.era	letop.
+name.short.field.hour	h
+name.short.field.minute	min
+name.short.field.month	měs.
+name.short.field.quarter	Q
+name.short.field.second	s
+name.short.field.timeZoneName	čas. pásmo
+name.short.field.weekOfYear	týd.
+name.short.field.weekday	den v týd.
+name.short.field.year	r.
+name.short.language.az	azerština
+name.short.language.en-GB	angličtina (VB)
+name.short.region.GB	GB
+name.short.region.HK	Hongkong
+name.short.region.MO	Macao
+name.short.region.PS	Palestina
+name.short.region.UN	OSN
+name.short.region.US	USA
+name.variant.SCOTLAND	angličtina (Skotsko)
+name.variant.WADEGILE	Wade-Giles
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
 relative.long.day.auto	-2=předevčírem|-1=včera|0=dnes|1=zítra|2=pozítří

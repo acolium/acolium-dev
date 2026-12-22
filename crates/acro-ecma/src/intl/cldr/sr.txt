@@ -185,6 +185,7 @@ currency.XCD	источнокарипски долар|EC$|$|источнока�
 currency.XCG	карипски гулден|Cg.|
 currency.XOF	западноафрички франак|F CFA||западноафричких франака|one=западноафрички франак|few=западноафричка франка
 currency.XPF	CFP франак|CFPF||CFP франака|one=CFP франак|few=CFP франка
+currency.XXX	непозната валута|¤||непознатих валута|one=непозната јединица валуте|few=непознате валуте
 currency.YER	јеменски ријал|||jеменских ријала|one=јеменски ријал|few=јеменска ријала
 currency.ZAR	јужноафрички ранд||R|јужноафричких ранда|one=јужноафрички ранд|few=јужноафричка ранда
 currency.ZMW	замбијска квача||ZK|замбијских квача|one=замбијска квача|few=замбијске кваче
@@ -199,6 +200,1088 @@ list.disjunction.short	{0} или {1}|{0}, {1}|{0}, {1}|{0} или {1}
 list.unit.long	{0} и {1}|{0}, {1}|{0}, {1}|{0} и {1}
 list.unit.narrow	{0} и {1}|{0}, {1}|{0}, {1}|{0} и {1}
 list.unit.short	{0} и {1}|{0}, {1}|{0}, {1}|{0} и {1}
+name.calendar.buddhist	будистички календар
+name.calendar.chinese	кинески календар
+name.calendar.coptic	коптски календар
+name.calendar.dangi	данги календар
+name.calendar.ethioaa	етиопски амет алем календар
+name.calendar.ethiopic	етиопски календар
+name.calendar.gregory	грегоријански календар
+name.calendar.hebrew	хебрејски календар
+name.calendar.indian	Индијски национални календар
+name.calendar.islamic	исламски календар
+name.calendar.islamic-civil	исламски цивилни календар
+name.calendar.islamic-tbla	исламски астрономски календар
+name.calendar.islamic-umalqura	исламски календар (Umm al-Qura)
+name.calendar.iso8601	ISO-8601 календар
+name.calendar.japanese	јапански календар
+name.calendar.persian	персијски календар
+name.calendar.roc	календар Републике Кине
+name.language.aa	афарски
+name.language.ab	абхаски
+name.language.ace	ацешки
+name.language.ach	аколи
+name.language.ada	адангме
+name.language.ady	адигејски
+name.language.ae	авестански
+name.language.af	африканс
+name.language.afh	африхили
+name.language.agq	агем
+name.language.ain	аину
+name.language.ak	акански
+name.language.akk	акадијски
+name.language.ale	алеутски
+name.language.am	амхарски
+name.language.an	арагонски
+name.language.ang	староенглески
+name.language.ann	оболо
+name.language.anp	ангика
+name.language.ar	арапски
+name.language.ar-001	савремени стандардни арапски
+name.language.arc	арамејски
+name.language.arn	мапуче
+name.language.arp	арапахо
+name.language.ars	најдиарапски
+name.language.arw	аравачки
+name.language.as	асамски
+name.language.asa	асу
+name.language.ast	астуријски
+name.language.atj	атикамеку
+name.language.av	аварски
+name.language.awa	авади
+name.language.ay	ајмара
+name.language.az	азербејџански
+name.language.ba	башкирски
+name.language.bal	белучки
+name.language.ban	балијски
+name.language.bas	баса
+name.language.be	белоруски
+name.language.bej	беџа
+name.language.bem	бемба
+name.language.bew	бетави
+name.language.bez	бена
+name.language.bg	бугарски
+name.language.bgc	харијански
+name.language.bgn	западни белучки
+name.language.bho	боџпури
+name.language.bi	бислама
+name.language.bik	бикол
+name.language.bin	бини
+name.language.bla	сисика
+name.language.blo	ании
+name.language.bm	бамбара
+name.language.bn	бенгалски
+name.language.bo	тибетански
+name.language.br	бретонски
+name.language.bra	брај
+name.language.brx	бодо
+name.language.bs	босански
+name.language.bss	акосе
+name.language.bua	бурјатски
+name.language.bug	бугијски
+name.language.byn	блински
+name.language.ca	каталонски
+name.language.cad	кадо
+name.language.car	карипски
+name.language.cay	кајуга
+name.language.cch	атсам
+name.language.ccp	чакма
+name.language.ce	чеченски
+name.language.ceb	себуански
+name.language.cgg	чига
+name.language.ch	чаморо
+name.language.chb	чипча
+name.language.chg	чагатај
+name.language.chk	чучки
+name.language.chm	мари
+name.language.chn	чинучки
+name.language.cho	чоктавски
+name.language.chp	чипевјански
+name.language.chr	чероки
+name.language.chy	чејенски
+name.language.cic	чикасо
+name.language.ckb	централни курдски
+name.language.clc	чилкотин
+name.language.co	корзикански
+name.language.cop	коптски
+name.language.cr	кри
+name.language.crg	мичиф
+name.language.crh	кримскотатарски
+name.language.crj	југоисточни кри
+name.language.crk	плаинскри
+name.language.crl	североисточни кри
+name.language.crm	музкри
+name.language.crr	каролиншки алгонквијан
+name.language.crs	сејшелски креолски француски
+name.language.cs	чешки
+name.language.csb	кашупски
+name.language.csw	мочварни кри
+name.language.cu	црквенословенски
+name.language.cv	чувашки
+name.language.cy	велшки
+name.language.da	дански
+name.language.dak	дакота
+name.language.dar	даргински
+name.language.dav	таита
+name.language.de	немачки
+name.language.de-AT	аустријски немачки
+name.language.de-CH	швајцарски високи немачки
+name.language.del	делаверски
+name.language.den	слејви
+name.language.dgr	догрипски
+name.language.din	динка
+name.language.dje	зарма
+name.language.doi	догри
+name.language.dsb	доњолужичкосрпски
+name.language.dua	дуала
+name.language.dum	средњехоландски
+name.language.dv	малдивски
+name.language.dyo	џола фоњи
+name.language.dyu	ђула
+name.language.dz	џонга
+name.language.dzg	дазага
+name.language.ebu	ембу
+name.language.ee	еве
+name.language.efi	ефички
+name.language.egy	староегипатски
+name.language.eka	екаџук
+name.language.el	грчки
+name.language.elx	еламитски
+name.language.en	енглески
+name.language.en-GB	енглески (Велика Британија)
+name.language.en-US	енглески (Сједињене Америчке Државе)
+name.language.enm	средњеенглески
+name.language.eo	есперанто
+name.language.es	шпански
+name.language.es-419	латиноамерички шпански
+name.language.es-ES	европски шпански
+name.language.es-MX	мексички шпански
+name.language.et	естонски
+name.language.eu	баскијски
+name.language.ewo	евондо
+name.language.fa	персијски
+name.language.fa-AF	дари
+name.language.fan	фанг
+name.language.fat	фанти
+name.language.ff	фула
+name.language.fi	фински
+name.language.fil	филипински
+name.language.fj	фиџијски
+name.language.fo	фарски
+name.language.fon	фон
+name.language.fr	француски
+name.language.fr-CA	канадски француски
+name.language.fr-CH	швајцарски француски
+name.language.frc	кајунски француски
+name.language.frm	средњефранцуски
+name.language.fro	старофранцуски
+name.language.frr	севернофризијски
+name.language.frs	источнофризијски
+name.language.fur	фриулски
+name.language.fy	западни фризијски
+name.language.ga	ирски
+name.language.gaa	га
+name.language.gag	гагауз
+name.language.gay	гајо
+name.language.gba	гбаја
+name.language.gd	шкотски гелски
+name.language.gez	геез
+name.language.gil	гилбертски
+name.language.gl	галицијски
+name.language.gmh	средњи високонемачки
+name.language.gn	гварани
+name.language.goh	старонемачки
+name.language.gon	гонди
+name.language.gor	горонтало
+name.language.got	готски
+name.language.grb	гребо
+name.language.grc	старогрчки
+name.language.gsw	немачки (Швајцарска)
+name.language.gu	гуџарати
+name.language.guz	гуси
+name.language.gv	манкс
+name.language.gwi	гвичински
+name.language.ha	хауса
+name.language.hai	хаида
+name.language.haw	хавајски
+name.language.hax	јужни хаида
+name.language.he	хебрејски
+name.language.hi	хинди
+name.language.hil	хилигајнонски
+name.language.hit	хетитски
+name.language.hmn	хмоншки
+name.language.hnj	хмонг нџуа
+name.language.ho	хири моту
+name.language.hr	хрватски
+name.language.hsb	горњолужичкосрпски
+name.language.ht	хаићански
+name.language.hu	мађарски
+name.language.hup	хупа
+name.language.hur	халкомелем
+name.language.hy	јерменски
+name.language.hz	хереро
+name.language.ia	интерлингва
+name.language.iba	ибански
+name.language.ibb	ибибио
+name.language.id	индонежански
+name.language.ie	интерлингве
+name.language.ig	игбо
+name.language.ii	сечуански ји
+name.language.ik	инупик
+name.language.ikt	западноканадски инуктитут
+name.language.ilo	илоко
+name.language.inh	ингушки
+name.language.io	идо
+name.language.is	исландски
+name.language.it	италијански
+name.language.iu	инуктитутски
+name.language.ja	јапански
+name.language.jbo	ложбан
+name.language.jgo	нгомба
+name.language.jmc	мачаме
+name.language.jpr	јудео-персијски
+name.language.jrb	јудео-арапски
+name.language.jv	јавански
+name.language.ka	грузијски
+name.language.kaa	кара-калпашки
+name.language.kab	кабиле
+name.language.kac	качински
+name.language.kaj	џу
+name.language.kam	камба
+name.language.kaw	кави
+name.language.kbd	кабардијски
+name.language.kcg	тјап
+name.language.kde	маконде
+name.language.kea	зеленортски
+name.language.kfo	коро
+name.language.kg	конго
+name.language.kgp	каинганг
+name.language.kha	каси
+name.language.kho	котанешки
+name.language.khq	којра чиини
+name.language.ki	кикују
+name.language.kj	квањама
+name.language.kk	казашки
+name.language.kkj	како
+name.language.kl	гренландски
+name.language.kln	каленџински
+name.language.km	кмерски
+name.language.kmb	кимбунду
+name.language.kn	канада
+name.language.ko	корејски
+name.language.koi	коми-пермски
+name.language.kok	конкани
+name.language.kos	косренски
+name.language.kpe	кпеле
+name.language.kr	канури
+name.language.krc	карачајско-балкарски
+name.language.kri	крио
+name.language.krl	карелски
+name.language.kru	курук
+name.language.ks	кашмирски
+name.language.ksb	шамбала
+name.language.ksf	бафија
+name.language.ksh	келнски
+name.language.ku	курдски
+name.language.kum	кумички
+name.language.kut	кутенај
+name.language.kv	коми
+name.language.kw	корнволски
+name.language.kwk	кваквала
+name.language.kxv	куви
+name.language.ky	киргиски
+name.language.la	латински
+name.language.lad	ладино
+name.language.lag	ланги
+name.language.lah	ланда
+name.language.lam	ламба
+name.language.lb	луксембуршки
+name.language.lez	лезгински
+name.language.lg	ганда
+name.language.li	лимбуршки
+name.language.lij	лигурски
+name.language.lil	лилут
+name.language.lkt	лакота
+name.language.lmo	ломбард
+name.language.ln	лингала
+name.language.lo	лаоски
+name.language.lol	монго
+name.language.lou	луизијански креолски
+name.language.loz	лози
+name.language.lrc	северни лури
+name.language.lsm	самиа
+name.language.lt	литвански
+name.language.lu	луба-катанга
+name.language.lua	луба-лулуа
+name.language.lui	луисењо
+name.language.lun	лунда
+name.language.luo	луо
+name.language.lus	мизо
+name.language.luy	лујиа
+name.language.lv	летонски
+name.language.mad	мадурски
+name.language.mag	магахи
+name.language.mai	маитили
+name.language.mak	макасарски
+name.language.man	мандинго
+name.language.mas	масајски
+name.language.mdf	мокша
+name.language.mdr	мандар
+name.language.men	менде
+name.language.mer	меру
+name.language.mfe	морисјен
+name.language.mg	малгашки
+name.language.mga	средњеирски
+name.language.mgh	макува-мито
+name.language.mgo	мета
+name.language.mh	маршалски
+name.language.mi	маорски
+name.language.mic	микмак
+name.language.min	минангкабау
+name.language.mk	македонски
+name.language.ml	малајалам
+name.language.mn	монголски
+name.language.mnc	манџурски
+name.language.mni	манипурски
+name.language.moe	инуајмун
+name.language.moh	мохочки
+name.language.mos	моси
+name.language.mr	марати
+name.language.ms	малајски
+name.language.mt	малтешки
+name.language.mua	мунданг
+name.language.mul	Више језика
+name.language.mus	кришки
+name.language.mwl	мирандски
+name.language.mwr	марвари
+name.language.my	бурмански
+name.language.myv	ерзја
+name.language.mzn	мазандерански
+name.language.na	науруски
+name.language.nap	напуљски
+name.language.naq	нама
+name.language.nb	норвешки букмол
+name.language.nd	северни ндебеле
+name.language.nds	нисконемачки
+name.language.nds-NL	нискосаксонски
+name.language.ne	непалски
+name.language.new	невари
+name.language.ng	ндонга
+name.language.nia	ниас
+name.language.niu	ниуејски
+name.language.nl	холандски
+name.language.nl-BE	фламански
+name.language.nmg	квасио
+name.language.nn	норвешки нинорск
+name.language.nnh	нгиембун
+name.language.no	норвешки
+name.language.nog	ногајски
+name.language.non	старонордијски
+name.language.nqo	нко
+name.language.nr	јужни ндебеле
+name.language.nso	северни сото
+name.language.nus	нуер
+name.language.nv	навахо
+name.language.nwc	класични неварски
+name.language.ny	њанџа
+name.language.nym	њамвези
+name.language.nyn	њанколе
+name.language.nyo	њоро
+name.language.nzi	нзима
+name.language.oc	окситански
+name.language.oj	оџибве
+name.language.ojb	северозападни оџибва
+name.language.ojc	централни оџибва
+name.language.ojs	оџикри
+name.language.ojw	западни оџибва
+name.language.oka	оканган
+name.language.om	оромо
+name.language.or	одија
+name.language.os	осетински
+name.language.osa	осаге
+name.language.ota	османски турски
+name.language.pa	пенџапски
+name.language.pag	пангасинански
+name.language.pal	пахлави
+name.language.pam	пампанга
+name.language.pap	папијаменто
+name.language.pau	палауски
+name.language.pcm	нигеријски пиџин
+name.language.peo	староперсијски
+name.language.phn	феничански
+name.language.pi	пали
+name.language.pis	пиџин
+name.language.pl	пољски
+name.language.pon	понпејски
+name.language.pqm	малисепасамакводи
+name.language.prg	пруски
+name.language.pro	староокситански
+name.language.ps	паштунски
+name.language.pt	португалски
+name.language.pt-BR	бразилски португалски
+name.language.pt-PT	европски португалски
+name.language.qu	кечуа
+name.language.quc	киче
+name.language.raj	раџастански
+name.language.rap	рапануи
+name.language.rar	раротонгански
+name.language.rhg	рохингја
+name.language.rm	романш
+name.language.rn	кирунди
+name.language.ro	румунски
+name.language.ro-MD	молдавски
+name.language.rof	ромбо
+name.language.rom	ромски
+name.language.ru	руски
+name.language.rup	цинцарски
+name.language.rw	кињаруанда
+name.language.rwk	руа
+name.language.sa	санскрит
+name.language.sad	сандаве
+name.language.sah	саха
+name.language.sam	самаријански арамејски
+name.language.saq	самбуру
+name.language.sas	сасак
+name.language.sat	сантали
+name.language.sba	нгамбај
+name.language.sbp	сангу
+name.language.sc	сардински
+name.language.scn	сицилијански
+name.language.sco	шкотски
+name.language.sd	синди
+name.language.sdh	јужнокурдски
+name.language.se	северни сами
+name.language.seh	сена
+name.language.sel	селкупски
+name.language.ses	којраборо сени
+name.language.sg	санго
+name.language.sga	староирски
+name.language.sh	српскохрватски
+name.language.shi	ташелхит
+name.language.shn	шански
+name.language.si	синхалешки
+name.language.sid	сидамо
+name.language.sk	словачки
+name.language.sl	словеначки
+name.language.slh	јужни лашутсид
+name.language.sm	самоански
+name.language.sma	јужни сами
+name.language.smj	луле сами
+name.language.smn	инари сами
+name.language.sms	сколт сами
+name.language.sn	шона
+name.language.snk	сонинке
+name.language.so	сомалски
+name.language.sog	согдијски
+name.language.sq	албански
+name.language.sr	српски
+name.language.srn	сранан тонго
+name.language.srr	серерски
+name.language.ss	свази
+name.language.ssy	сахо
+name.language.st	сесото
+name.language.str	стреицсалиш
+name.language.su	сундски
+name.language.suk	сукума
+name.language.sus	сусу
+name.language.sux	сумерски
+name.language.sv	шведски
+name.language.sw	свахили
+name.language.sw-CD	кисвахили
+name.language.swb	коморски
+name.language.syc	сиријачки
+name.language.syr	сиријски
+name.language.szl	силежански
+name.language.ta	тамилски
+name.language.tce	јужни тачон
+name.language.te	телугу
+name.language.tem	тимне
+name.language.teo	тесо
+name.language.ter	терено
+name.language.tet	тетум
+name.language.tg	таџички
+name.language.tgx	тагиш
+name.language.th	тајски
+name.language.tht	тахлтан
+name.language.ti	тигриња
+name.language.tig	тигре
+name.language.tiv	тив
+name.language.tk	туркменски
+name.language.tkl	токелау
+name.language.tl	тагалог
+name.language.tlh	клингонски
+name.language.tli	тлингит
+name.language.tmh	тамашек
+name.language.tn	цвана
+name.language.to	тонгански
+name.language.tog	њаса тонга
+name.language.tok	токипона
+name.language.tpi	ток писин
+name.language.tr	турски
+name.language.trv	тароко
+name.language.ts	цонга
+name.language.tsi	цимшиан
+name.language.tt	татарски
+name.language.ttm	северни тучон
+name.language.tum	тумбука
+name.language.tvl	тувалу
+name.language.tw	тви
+name.language.twq	тасавак
+name.language.ty	тахићански
+name.language.tyv	тувински
+name.language.tzm	централноатласки тамашек
+name.language.udm	удмуртски
+name.language.ug	ујгурски
+name.language.uga	угаритски
+name.language.uk	украјински
+name.language.umb	умбунду
+name.language.und	непознат језик
+name.language.ur	урду
+name.language.uz	узбечки
+name.language.vai	ваи
+name.language.ve	венда
+name.language.vec	венецијански
+name.language.vi	вијетнамски
+name.language.vmw	макува
+name.language.vo	волапик
+name.language.vot	водски
+name.language.vun	вунџо
+name.language.wa	валонски
+name.language.wae	валсерски
+name.language.wal	волајта
+name.language.war	варајски
+name.language.was	вашо
+name.language.wbp	варлпири
+name.language.wo	волоф
+name.language.wuu	ву кинески
+name.language.xal	калмички
+name.language.xh	коса
+name.language.xnr	кангри
+name.language.xog	сога
+name.language.yao	јао
+name.language.yap	јапски
+name.language.yav	јангбен
+name.language.ybb	јемба
+name.language.yi	јидиш
+name.language.yo	јоруба
+name.language.yrl	нингату
+name.language.yue	кантонски
+name.language.za	џуаншки
+name.language.zap	запотечки
+name.language.zbl	блисимболи
+name.language.zen	зенага
+name.language.zgh	стандардни марокански тамазигт
+name.language.zh	кинески
+name.language.zh-Hans	поједностављени кинески
+name.language.zh-Hant	традиционални кинески
+name.language.zu	зулу
+name.language.zun	зуни
+name.language.zxx	без лингвистичког садржаја
+name.language.zza	заза
+name.long.field.day	дан
+name.long.field.dayPeriod	AM/PM
+name.long.field.era	ера
+name.long.field.hour	сат
+name.long.field.minute	минут
+name.long.field.month	месец
+name.long.field.quarter	квартал
+name.long.field.second	секунд
+name.long.field.timeZoneName	временска зона
+name.long.field.weekOfYear	недеља
+name.long.field.weekday	дан у недељи
+name.long.field.year	година
+name.narrow.field.day	д.
+name.narrow.field.dayPeriod	пре подне/по подне
+name.narrow.field.era	ера
+name.narrow.field.hour	ч.
+name.narrow.field.minute	мин.
+name.narrow.field.month	мес.
+name.narrow.field.quarter	кв.
+name.narrow.field.second	с
+name.narrow.field.timeZoneName	временска зона
+name.narrow.field.weekOfYear	нед.
+name.narrow.field.weekday	дан у недељи
+name.narrow.field.year	г.
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	свет
+name.region.002	Африка
+name.region.003	Северноамерички континент
+name.region.005	Јужна Америка
+name.region.009	Океанија
+name.region.011	Западна Африка
+name.region.013	Централна Америка
+name.region.014	Источна Африка
+name.region.015	Северна Африка
+name.region.017	Централна Африка
+name.region.018	Јужна Африка
+name.region.019	Северна и Јужна Америка
+name.region.021	Северна Америка
+name.region.029	Кариби
+name.region.030	Источна Азија
+name.region.034	Јужна Азија
+name.region.035	Југоисточна Азија
+name.region.039	Јужна Европа
+name.region.053	Аустралија и Нови Зеланд
+name.region.054	Меланезија
+name.region.057	Микронезијски регион
+name.region.061	Полинезија
+name.region.142	Азија
+name.region.143	Централна Азија
+name.region.145	Западна Азија
+name.region.150	Европа
+name.region.151	Источна Европа
+name.region.154	Северна Европа
+name.region.155	Западна Европа
+name.region.202	Подсахарска Африка
+name.region.419	Латинска Америка
+name.region.AC	Острво Асенсион
+name.region.AD	Андора
+name.region.AE	Уједињени Арапски Емирати
+name.region.AF	Авганистан
+name.region.AG	Антигва и Барбуда
+name.region.AI	Ангвила
+name.region.AL	Албанија
+name.region.AM	Јерменија
+name.region.AO	Ангола
+name.region.AQ	Антарктик
+name.region.AR	Аргентина
+name.region.AS	Америчка Самоа
+name.region.AT	Аустрија
+name.region.AU	Аустралија
+name.region.AW	Аруба
+name.region.AX	Оландска Острва
+name.region.AZ	Азербејџан
+name.region.BA	Босна и Херцеговина
+name.region.BB	Барбадос
+name.region.BD	Бангладеш
+name.region.BE	Белгија
+name.region.BF	Буркина Фасо
+name.region.BG	Бугарска
+name.region.BH	Бахреин
+name.region.BI	Бурунди
+name.region.BJ	Бенин
+name.region.BL	Свети Бартоломеј
+name.region.BM	Бермуди
+name.region.BN	Брунеј
+name.region.BO	Боливија
+name.region.BQ	Карипска Холандија
+name.region.BR	Бразил
+name.region.BS	Бахами
+name.region.BT	Бутан
+name.region.BV	Острво Буве
+name.region.BW	Боцвана
+name.region.BY	Белорусија
+name.region.BZ	Белизе
+name.region.CA	Канада
+name.region.CC	Кокосова (Килингова) Острва
+name.region.CD	Конго - Киншаса
+name.region.CF	Централноафричка Република
+name.region.CG	Конго - Бразавил
+name.region.CH	Швајцарска
+name.region.CI	Обала Слоноваче (Кот д’Ивоар)
+name.region.CK	Кукова Острва
+name.region.CL	Чиле
+name.region.CM	Камерун
+name.region.CN	Кина
+name.region.CO	Колумбија
+name.region.CP	Острво Клипертон
+name.region.CQ	Сарк
+name.region.CR	Костарика
+name.region.CU	Куба
+name.region.CV	Зеленортска Острва
+name.region.CW	Курасао
+name.region.CX	Божићно Острво
+name.region.CY	Кипар
+name.region.CZ	Чешка
+name.region.DE	Немачка
+name.region.DG	Дијего Гарсија
+name.region.DJ	Џибути
+name.region.DK	Данска
+name.region.DM	Доминика
+name.region.DO	Доминиканска Република
+name.region.DZ	Алжир
+name.region.EA	Сеута и Мелиља
+name.region.EC	Еквадор
+name.region.EE	Естонија
+name.region.EG	Египат
+name.region.EH	Западна Сахара
+name.region.ER	Еритреја
+name.region.ES	Шпанија
+name.region.ET	Етиопија
+name.region.EU	Европска унија
+name.region.EZ	Еврозона
+name.region.FI	Финска
+name.region.FJ	Фиџи
+name.region.FK	Фокландска Острва
+name.region.FM	Микронезија
+name.region.FO	Фарска Острва
+name.region.FR	Француска
+name.region.GA	Габон
+name.region.GB	Уједињено Краљевство
+name.region.GD	Гренада
+name.region.GE	Грузија
+name.region.GF	Француска Гвајана
+name.region.GG	Гернзи
+name.region.GH	Гана
+name.region.GI	Гибралтар
+name.region.GL	Гренланд
+name.region.GM	Гамбија
+name.region.GN	Гвинеја
+name.region.GP	Гваделуп
+name.region.GQ	Екваторијална Гвинеја
+name.region.GR	Грчка
+name.region.GS	Јужна Џорџија и Јужна Сендвичка Острва
+name.region.GT	Гватемала
+name.region.GU	Гуам
+name.region.GW	Гвинеја-Бисао
+name.region.GY	Гвајана
+name.region.HK	САР Хонгконг (Кина)
+name.region.HM	Острво Херд и Мекдоналдова острва
+name.region.HN	Хондурас
+name.region.HR	Хрватска
+name.region.HT	Хаити
+name.region.HU	Мађарска
+name.region.IC	Канарска Острва
+name.region.ID	Индонезија
+name.region.IE	Ирска
+name.region.IL	Израел
+name.region.IM	Острво Ман
+name.region.IN	Индија
+name.region.IO	Британска територија Индијског океана
+name.region.IQ	Ирак
+name.region.IR	Иран
+name.region.IS	Исланд
+name.region.IT	Италија
+name.region.JE	Џерзи
+name.region.JM	Јамајка
+name.region.JO	Јордан
+name.region.JP	Јапан
+name.region.KE	Кенија
+name.region.KG	Киргистан
+name.region.KH	Камбоџа
+name.region.KI	Кирибати
+name.region.KM	Коморска Острва
+name.region.KN	Сент Китс и Невис
+name.region.KP	Северна Кореја
+name.region.KR	Јужна Кореја
+name.region.KW	Кувајт
+name.region.KY	Кајманска Острва
+name.region.KZ	Казахстан
+name.region.LA	Лаос
+name.region.LB	Либан
+name.region.LC	Света Луција
+name.region.LI	Лихтенштајн
+name.region.LK	Шри Ланка
+name.region.LR	Либерија
+name.region.LS	Лесото
+name.region.LT	Литванија
+name.region.LU	Луксембург
+name.region.LV	Летонија
+name.region.LY	Либија
+name.region.MA	Мароко
+name.region.MC	Монако
+name.region.MD	Молдавија
+name.region.ME	Црна Гора
+name.region.MF	Свети Мартин (Француска)
+name.region.MG	Мадагаскар
+name.region.MH	Маршалска Острва
+name.region.MK	Северна Македонија
+name.region.ML	Мали
+name.region.MM	Мијанмар (Бурма)
+name.region.MN	Монголија
+name.region.MO	САР Макао (Кина)
+name.region.MP	Северна Маријанска Острва
+name.region.MQ	Мартиник
+name.region.MR	Мауританија
+name.region.MS	Монсерат
+name.region.MT	Малта
+name.region.MU	Маурицијус
+name.region.MV	Малдиви
+name.region.MW	Малави
+name.region.MX	Мексико
+name.region.MY	Малезија
+name.region.MZ	Мозамбик
+name.region.NA	Намибија
+name.region.NC	Нова Каледонија
+name.region.NE	Нигер
+name.region.NF	Острво Норфок
+name.region.NG	Нигерија
+name.region.NI	Никарагва
+name.region.NL	Холандија
+name.region.NO	Норвешка
+name.region.NP	Непал
+name.region.NR	Науру
+name.region.NU	Ниуе
+name.region.NZ	Нови Зеланд
+name.region.OM	Оман
+name.region.PA	Панама
+name.region.PE	Перу
+name.region.PF	Француска Полинезија
+name.region.PG	Папуа Нова Гвинеја
+name.region.PH	Филипини
+name.region.PK	Пакистан
+name.region.PL	Пољска
+name.region.PM	Сен Пјер и Микелон
+name.region.PN	Питкерн
+name.region.PR	Порторико
+name.region.PS	Палестинске територије
+name.region.PT	Португалија
+name.region.PW	Палау
+name.region.PY	Парагвај
+name.region.QA	Катар
+name.region.QO	удаљена острва Океаније
+name.region.RE	Реинион
+name.region.RO	Румунија
+name.region.RS	Србија
+name.region.RU	Русија
+name.region.RW	Руанда
+name.region.SA	Саудијска Арабија
+name.region.SB	Соломонска Острва
+name.region.SC	Сејшели
+name.region.SD	Судан
+name.region.SE	Шведска
+name.region.SG	Сингапур
+name.region.SH	Света Јелена
+name.region.SI	Словенија
+name.region.SJ	Свалбард и Јан Мајен
+name.region.SK	Словачка
+name.region.SL	Сијера Леоне
+name.region.SM	Сан Марино
+name.region.SN	Сенегал
+name.region.SO	Сомалија
+name.region.SR	Суринам
+name.region.SS	Јужни Судан
+name.region.ST	Сао Томе и Принципе
+name.region.SV	Салвадор
+name.region.SX	Свети Мартин (Холандија)
+name.region.SY	Сирија
+name.region.SZ	Свазиленд
+name.region.TA	Тристан да Куња
+name.region.TC	Острва Туркс и Каикос
+name.region.TD	Чад
+name.region.TF	Француске Јужне Територије
+name.region.TG	Того
+name.region.TH	Тајланд
+name.region.TJ	Таџикистан
+name.region.TK	Токелау
+name.region.TL	Тимор-Лесте (Источни Тимор)
+name.region.TM	Туркменистан
+name.region.TN	Тунис
+name.region.TO	Тонга
+name.region.TR	Турска
+name.region.TT	Тринидад и Тобаго
+name.region.TV	Тувалу
+name.region.TW	Тајван
+name.region.TZ	Танзанија
+name.region.UA	Украјина
+name.region.UG	Уганда
+name.region.UM	Удаљена острва САД
+name.region.UN	Уједињене нације
+name.region.US	Сједињене Државе
+name.region.UY	Уругвај
+name.region.UZ	Узбекистан
+name.region.VA	Ватикан
+name.region.VC	Сент Винсент и Гренадини
+name.region.VE	Венецуела
+name.region.VG	Британска Девичанска Острва
+name.region.VI	Америчка Девичанска Острва
+name.region.VN	Вијетнам
+name.region.VU	Вануату
+name.region.WF	Валис и Футуна
+name.region.WS	Самоа
+name.region.XA	симулиране дијакритике
+name.region.XB	Псеудобиди
+name.region.XK	Косово
+name.region.YE	Јемен
+name.region.YT	Мајот
+name.region.ZA	Јужноафричка Република
+name.region.ZM	Замбија
+name.region.ZW	Зимбабве
+name.region.ZZ	непознат регион
+name.script.Adlm	адлам
+name.script.Arab	арапско писмо
+name.script.Aran	насталик
+name.script.Armi	империјско арамејско писмо
+name.script.Armn	јерменско писмо
+name.script.Avst	авестанско писмо
+name.script.Bali	балијско писмо
+name.script.Batk	батак писмо
+name.script.Beng	бенгалско писмо
+name.script.Blis	блисимболично писмо
+name.script.Bopo	бопомофо писмо
+name.script.Brah	браманско писмо
+name.script.Brai	брајево писмо
+name.script.Bugi	бугинско писмо
+name.script.Buhd	бухидско писмо
+name.script.Cakm	чакма
+name.script.Cans	уједињени канадски абориџински силабици
+name.script.Cari	каријско писмо
+name.script.Cham	чамско писмо
+name.script.Cher	чероки
+name.script.Cirt	цирт писмо
+name.script.Copt	коптичко писмо
+name.script.Cprt	кипарско писмо
+name.script.Cyrl	ћирилица
+name.script.Cyrs	Старословенска црквена ћирилица
+name.script.Deva	деванагари
+name.script.Dsrt	Дезерет
+name.script.Egyd	египатско народно писмо
+name.script.Egyh	египатско хијератско писмо
+name.script.Egyp	египатски хијероглифи
+name.script.Ethi	етиопско писмо
+name.script.Geok	грузијско кхутсури писмо
+name.script.Geor	грузијско писмо
+name.script.Glag	глагољица
+name.script.Goth	Готика
+name.script.Grek	грчко писмо
+name.script.Gujr	гуџаратско писмо
+name.script.Guru	гурмуки писмо
+name.script.Hanb	ханб
+name.script.Hang	хангул
+name.script.Hani	хан
+name.script.Hano	хануно
+name.script.Hans	поједностављено кинеско писмо
+name.script.Hant	традиционално кинеско писмо
+name.script.Hebr	хебрејско писмо
+name.script.Hira	хирагана
+name.script.Hmng	пахав хмонг писмо
+name.script.Hrkt	јапанска слоговна писма
+name.script.Hung	старомађарско писмо
+name.script.Inds	индушко писмо
+name.script.Ital	стари италик
+name.script.Jamo	џамо
+name.script.Java	јаванско писмо
+name.script.Jpan	јапанско писмо
+name.script.Kali	кајах-ли писмо
+name.script.Kana	катакана
+name.script.Khar	карошти писмо
+name.script.Khmr	кмерско писмо
+name.script.Knda	канада писмо
+name.script.Kore	корејско писмо
+name.script.Kthi	каити
+name.script.Lana	ланна писмо
+name.script.Laoo	лаошко писмо
+name.script.Latf	латиница (фрактур варијанта)
+name.script.Latg	галска латиница
+name.script.Latn	латиница
+name.script.Lepc	лепча писмо
+name.script.Limb	лимбу писмо
+name.script.Lina	линеарно А писмо
+name.script.Linb	линеарно Б писмо
+name.script.Lyci	лисијско писмо
+name.script.Lydi	лидијско писмо
+name.script.Mand	мандеанско писмо
+name.script.Mani	манихејско писмо
+name.script.Maya	мајански хијероглифи
+name.script.Mero	мероитик писмо
+name.script.Mlym	малајаламско писмо
+name.script.Mong	монголско писмо
+name.script.Moon	месечево писмо
+name.script.Mtei	меитеи мајек
+name.script.Mymr	мијанмарско писмо
+name.script.Nkoo	нко
+name.script.Ogam	огамско писмо
+name.script.Olck	ол чики
+name.script.Orkh	орконско писмо
+name.script.Orya	оријанско писмо
+name.script.Osma	осмањанско писмо
+name.script.Perm	старо пермикско писмо
+name.script.Phag	пагс-па писмо
+name.script.Phli	писани пахлави
+name.script.Phlp	псалтер пахлави
+name.script.Phlv	пахлави писмо
+name.script.Phnx	Феничанско писмо
+name.script.Plrd	поралд фонетско писмо
+name.script.Prti	писани партиан
+name.script.Rjng	рејанг писмо
+name.script.Rohg	ханифи
+name.script.Roro	ронгоронго писмо
+name.script.Runr	рунско писмо
+name.script.Samr	самаританско писмо
+name.script.Sara	сарати писмо
+name.script.Saur	саураштра писмо
+name.script.Sgnw	знаковно писмо
+name.script.Shaw	шавијанско писмо
+name.script.Sinh	синхалско писмо
+name.script.Sund	сунданско писмо
+name.script.Sylo	силоти нагри писмо
+name.script.Syrc	сиријско писмо
+name.script.Syre	сиријско естрангело писмо
+name.script.Syrj	западносиријско писмо
+name.script.Syrn	писмо источне Сирије
+name.script.Tagb	тагбанва писмо
+name.script.Tale	таи ле писмо
+name.script.Talu	нови таи луе
+name.script.Taml	тамилско писмо
+name.script.Tavt	таи виет писмо
+name.script.Telu	телугу писмо
+name.script.Teng	тенгвар писмо
+name.script.Tfng	тифинаг
+name.script.Tglg	Тагалог
+name.script.Thaa	тана писмо
+name.script.Thai	тајландско писмо
+name.script.Tibt	тибетанско писмо
+name.script.Ugar	угаритско писмо
+name.script.Vaii	ваи
+name.script.Visp	видљиви говор
+name.script.Xpeo	староперсијско писмо
+name.script.Xsux	сумерско-акадско кунеиформ писмо
+name.script.Yiii	ји
+name.script.Zinh	наследно писмо
+name.script.Zmth	математичка нотација
+name.script.Zsye	емоџи
+name.script.Zsym	симболи
+name.script.Zxxx	неписани језик
+name.script.Zyyy	заједничко писмо
+name.script.Zzzz	непознато писмо
+name.short.field.day	д.
+name.short.field.dayPeriod	пре подне/по подне
+name.short.field.era	ера
+name.short.field.hour	ч.
+name.short.field.minute	мин.
+name.short.field.month	мес.
+name.short.field.quarter	кв.
+name.short.field.second	сек.
+name.short.field.timeZoneName	временска зона
+name.short.field.weekOfYear	нед.
+name.short.field.weekday	дан у недељи
+name.short.field.year	год.
+name.short.language.az	азерски
+name.short.language.en-GB	енглески (УК)
+name.short.language.en-US	енглески (САД)
+name.short.region.GB	УК
+name.short.region.HK	Хонгконг
+name.short.region.MO	Макао
+name.short.region.PS	Палестина
+name.short.region.UN	УН
+name.short.region.US	САД
+name.variant.1606NICT	Француски из касног средњег века до 1606.
+name.variant.1694ACAD	Рани модерни француски
+name.variant.1901	Традиционална немачка ортографија
+name.variant.1994	Стандарднизована ресијанска ортографија
+name.variant.1996	Немачка ортографија из 1996
+name.variant.AREVELA	Источни арменијски
+name.variant.AREVMDA	Западно јерменска
+name.variant.BAKU1926	Уједињен турски латинични алфабет
+name.variant.BISKE	Сан Ђорђио/Била дијалект
+name.variant.BOONT	Бунтлинг
+name.variant.FONIPA	ИПА фонетика
+name.variant.FONUPA	УПА фонетика
+name.variant.LIPAW	Липовички дијалект ресијански
+name.variant.MONOTON	Монотоник
+name.variant.NEDIS	Натисоне дијалект
+name.variant.NJIVA	Гњива/Њива дијалкект
+name.variant.OSOJS	Осеако/Осојане дијалект
+name.variant.POLYTON	Политоник
+name.variant.POSIX	Компјутер
+name.variant.REVISED	Ревидирана ортографија
+name.variant.ROZAJ	Ресијан
+name.variant.SAAHO	Сахо
+name.variant.SCOTLAND	Шкотски стандардни Енглески
+name.variant.SCOUSE	Скауз
+name.variant.SOLBA	Столвица/Солбица дијалект
+name.variant.TARASK	Тараскијевичка ортографија
+name.variant.VALENCIA	Валенцијска
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤;(#,##0.00 ¤)|#,##0.00 ¤;(#,##0.00 ¤)|{0}–{1}
 relative.long.day.auto	-2=прекјуче|-1=јуче|0=данас|1=сутра|2=прекосутра
@@ -433,6 +1516,71 @@ currency.BAM	Босанскохерцеговачка конвертибилна
 currency.BYN	Бјелоруска рубља||р.|бјелоруских рубљи|one=бјелоруска рубља|few=бјелоруске рубље
 currency.KPW	Сјевернокорејски вон||₩|сјевернокорејских вона|one=сјевернокорејски вон|few=сјевернокорејска вона
 currency.NIO	Никарагванска златна кордоба||C$|никарагванских златних кордоба|one=никарагванска златна кордоба|few=никарагванске златне кордобе
+name.language.be	бјелоруски
+name.language.bm	бамананкан
+name.language.bn	бангла
+name.language.crl	сјевероисточни кри
+name.language.de	њемачки
+name.language.de-CH	швајцарски високи њемачки
+name.language.frr	сјевернофризијски
+name.language.gsw	њемачки (Швајцарска)
+name.language.ht	хаићански креолски
+name.language.lrc	сјеверни лури
+name.language.nd	сјеверни ндебеле
+name.language.nds	нискоњемачки
+name.language.nso	сјеверни сото
+name.language.ojb	сјеверозападни оџибва
+name.language.se	сјеверни сами
+name.language.ttm	сјеверни тучон
+name.long.field.dayPeriod	прије подне/по подне
+name.long.field.month	мјесец
+name.long.field.weekOfYear	седмица
+name.long.field.weekday	дан у седмици
+name.narrow.field.dayPeriod	прије подне/по подне
+name.narrow.field.month	мјес.
+name.narrow.field.weekOfYear	седм.
+name.narrow.field.weekday	дан у седм.
+name.region.001	свијет
+name.region.003	Сјеверноамерички континент
+name.region.015	Сјеверна Африка
+name.region.019	Сјеверна и Јужна Америка
+name.region.021	Сјеверна Америка
+name.region.154	Сјеверна Европа
+name.region.AC	острво Асенсион
+name.region.AX	Оландска острва
+name.region.BL	Сен Бартелеми
+name.region.BN	Брунеји
+name.region.BV	острво Буве
+name.region.BY	Бјелорусија
+name.region.CC	Кокосова (Килинг) острва
+name.region.CP	острво Клипертон
+name.region.CZ	Чешка Република
+name.region.DE	Њемачка
+name.region.FK	Фокландска острва
+name.region.FO	Фарска острва
+name.region.GS	Јужна Џорџија и Јужна Сендвичка острва
+name.region.GU	Гвам
+name.region.GW	Гвинеја Бисао
+name.region.HK	Хонгконг (САО Кине)
+name.region.HM	острво Херд и острва Макдоналд
+name.region.KM	Комори
+name.region.KP	Сјеверна Кореја
+name.region.MK	Сјеверна Македонија
+name.region.MM	Мјанмар (Бурма)
+name.region.MP	Сјеверна Маријанска острва
+name.region.NF	острво Норфок
+name.region.NU	Нијуе
+name.region.PS	палестинске територије
+name.region.RE	Реунион
+name.region.TF	Француске јужне територије
+name.region.UM	Спољна острва САД
+name.region.VC	Свети Винсент и Гренадини
+name.region.VG	Британска Дјевичанска острва
+name.region.VI	Америчка Дјевичанска острва
+name.short.field.dayPeriod	прије подне/по подне
+name.short.field.month	мјес.
+name.short.field.weekOfYear	седм.
+name.short.field.weekday	дан у седм.
 relative.long.day.past	прије {0} дана
 relative.long.hour.past	прије {0} сати|one=прије {0} сата|few=прије {0} сата
 relative.long.minute.past	прије {0} минута
@@ -482,7 +1630,54 @@ unit.narrow.week	н.|{0}/н|{0} н|one={0} нед.
 unit.narrow.year	г.|{0}/год|{0} г|few={0} год.
 unit.short.month	мјесеци|{0}/м|{0} мјес.
 =sr-Cyrl-ME
+name.language.arn	мапудунгун
+name.language.be	бјелоруски
+name.language.bm	бамананкан
+name.language.bn	бангла
+name.language.ff	фулах
+name.language.ht	хаићански креолски
+name.language.lo	лаошки
+name.language.moh	мохок
+name.language.nqo	н’ко
+name.language.shi	јужни шилха
+name.language.xh	исикоса
+name.language.zgh	стандардни марокански тамашек
+name.language.zu	исизулу
+name.region.BY	Бјелорусија
+name.region.CG	Конго
+name.region.CZ	Чешка Република
+name.region.DE	Њемачка
+name.region.KN	Свети Китс и Невис
+name.region.PM	Свети Пјер и Микелон
+name.region.RE	Реунион
+name.region.UM	Мања удаљена острва САД
+name.region.VC	Свети Винсент и Гренадини
+name.region.VG	Британска Дјевичанска Острва
+name.region.VI	Америчка Дјевичанска Острва
 =sr-Cyrl-XK
+name.language.bm	бамананкан
+name.language.bn	бангла
+name.language.ff	фулах
+name.language.gsw	швајцарски немачки
+name.language.ht	хаићански креолски
+name.language.lo	лаошки
+name.language.moh	мохок
+name.language.nqo	н’ко
+name.language.shi	јужни шилха
+name.language.si	синхалски
+name.language.xh	исикоса
+name.language.zgh	стандардни марокански тамашек
+name.language.zu	исизулу
+name.region.CG	Конго
+name.region.CV	Кабо Верде
+name.region.CZ	Чешка Република
+name.region.HK	САР Хонгконг
+name.region.KN	Свети Китс и Невис
+name.region.MO	САР Макао
+name.region.PM	Свети Пјер и Микелон
+name.region.RE	Реунион
+name.region.UM	Мања удаљена острва САД
+name.region.VC	Свети Винсент и Гренадини
 =sr-Latn
 compact.currency.latn.03	0 hilj. ¤
 compact.currency.latn.04	00 hilj. ¤
@@ -670,6 +1865,7 @@ currency.XCD	istočnokaripski dolar|EC$|$|istočnokaripskix dolara|one=istočnok
 currency.XCG	karipski gulden|Cg.|
 currency.XOF	zapadnoafrički franak|F CFA||zapadnoafričkih franaka|one=zapadnoafrički franak|few=zapadnoafrička franka
 currency.XPF	CFP franak|CFPF||CFP franaka|one=CFP franak|few=CFP franka
+currency.XXX	nepoznata valuta|¤||nepoznatih valuta|one=nepoznata jedinica valute|few=nepoznate valute
 currency.YER	jemenski rijal|||jemenskih rijala|one=jemenski rijal|few=jemenska rijala
 currency.ZAR	južnoafrički rand||R|južnoafričkih randa|one=južnoafrički rand|few=južnoafrička randa
 currency.ZMW	zambijska kvača||ZK|zambijskih kvača|one=zambijska kvača|few=zambijske kvače
@@ -684,6 +1880,1084 @@ list.disjunction.short	{0} ili {1}|{0}, {1}|{0}, {1}|{0} ili {1}
 list.unit.long	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
 list.unit.narrow	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
 list.unit.short	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+name.calendar.buddhist	budistički kalendar
+name.calendar.chinese	kineski kalendar
+name.calendar.coptic	koptski kalendar
+name.calendar.dangi	dangi kalendar
+name.calendar.ethioaa	etiopski amet alem kalendar
+name.calendar.ethiopic	etiopski kalendar
+name.calendar.gregory	gregorijanski kalendar
+name.calendar.hebrew	hebrejski kalendar
+name.calendar.indian	Indijski nacionalni kalendar
+name.calendar.islamic	islamski kalendar
+name.calendar.islamic-civil	islamski civilni kalendar
+name.calendar.islamic-tbla	islamski astronomski kalendar
+name.calendar.islamic-umalqura	islamski kalendar (Umm al-Qura)
+name.calendar.iso8601	ISO-8601 kalendar
+name.calendar.japanese	japanski kalendar
+name.calendar.persian	persijski kalendar
+name.calendar.roc	kalendar Republike Kine
+name.language.aa	afarski
+name.language.ab	abhaski
+name.language.ace	aceški
+name.language.ach	akoli
+name.language.ada	adangme
+name.language.ady	adigejski
+name.language.ae	avestanski
+name.language.af	afrikans
+name.language.afh	afrihili
+name.language.agq	agem
+name.language.ain	ainu
+name.language.ak	akanski
+name.language.akk	akadijski
+name.language.ale	aleutski
+name.language.am	amharski
+name.language.an	aragonski
+name.language.ang	staroengleski
+name.language.ann	obolo
+name.language.anp	angika
+name.language.ar	arapski
+name.language.ar-001	savremeni standardni arapski
+name.language.arc	aramejski
+name.language.arn	mapuče
+name.language.arp	arapaho
+name.language.ars	najdiarapski
+name.language.arw	aravački
+name.language.as	asamski
+name.language.asa	asu
+name.language.ast	asturijski
+name.language.atj	atikameku
+name.language.av	avarski
+name.language.awa	avadi
+name.language.ay	ajmara
+name.language.az	azerbejdžanski
+name.language.ba	baškirski
+name.language.bal	belučki
+name.language.ban	balijski
+name.language.bas	basa
+name.language.be	beloruski
+name.language.bej	bedža
+name.language.bem	bemba
+name.language.bew	betavi
+name.language.bez	bena
+name.language.bg	bugarski
+name.language.bgc	harijanski
+name.language.bgn	zapadni belučki
+name.language.bho	bodžpuri
+name.language.bi	bislama
+name.language.bik	bikol
+name.language.bin	bini
+name.language.bla	sisika
+name.language.blo	anii
+name.language.bm	bambara
+name.language.bn	bengalski
+name.language.bo	tibetanski
+name.language.br	bretonski
+name.language.bra	braj
+name.language.brx	bodo
+name.language.bs	bosanski
+name.language.bss	akose
+name.language.bua	burjatski
+name.language.bug	bugijski
+name.language.byn	blinski
+name.language.ca	katalonski
+name.language.cad	kado
+name.language.car	karipski
+name.language.cay	kajuga
+name.language.cch	atsam
+name.language.ccp	čakma
+name.language.ce	čečenski
+name.language.ceb	sebuanski
+name.language.cgg	čiga
+name.language.ch	čamoro
+name.language.chb	čipča
+name.language.chg	čagataj
+name.language.chk	čučki
+name.language.chm	mari
+name.language.chn	činučki
+name.language.cho	čoktavski
+name.language.chp	čipevjanski
+name.language.chr	čeroki
+name.language.chy	čejenski
+name.language.cic	čikaso
+name.language.ckb	centralni kurdski
+name.language.clc	čilkotin
+name.language.co	korzikanski
+name.language.cop	koptski
+name.language.cr	kri
+name.language.crg	mičif
+name.language.crh	krimskotatarski
+name.language.crj	jugoistočni kri
+name.language.crk	plainskri
+name.language.crl	severoistočni kri
+name.language.crm	muzkri
+name.language.crr	karolinški algonkvijan
+name.language.crs	sejšelski kreolski francuski
+name.language.cs	češki
+name.language.csb	kašupski
+name.language.csw	močvarni kri
+name.language.cu	crkvenoslovenski
+name.language.cv	čuvaški
+name.language.cy	velški
+name.language.da	danski
+name.language.dak	dakota
+name.language.dar	darginski
+name.language.dav	taita
+name.language.de	nemački
+name.language.de-AT	austrijski nemački
+name.language.de-CH	švajcarski visoki nemački
+name.language.del	delaverski
+name.language.den	slejvi
+name.language.dgr	dogripski
+name.language.din	dinka
+name.language.dje	zarma
+name.language.doi	dogri
+name.language.dsb	donjolužičkosrpski
+name.language.dua	duala
+name.language.dum	srednjeholandski
+name.language.dv	maldivski
+name.language.dyo	džola fonji
+name.language.dyu	đula
+name.language.dz	džonga
+name.language.dzg	dazaga
+name.language.ebu	embu
+name.language.ee	eve
+name.language.efi	efički
+name.language.egy	staroegipatski
+name.language.eka	ekadžuk
+name.language.el	grčki
+name.language.elx	elamitski
+name.language.en	engleski
+name.language.en-GB	engleski (Velika Britanija)
+name.language.en-US	engleski (Sjedinjene Američke Države)
+name.language.enm	srednjeengleski
+name.language.eo	esperanto
+name.language.es	španski
+name.language.es-419	latinoamerički španski
+name.language.es-ES	evropski španski
+name.language.es-MX	meksički španski
+name.language.et	estonski
+name.language.eu	baskijski
+name.language.ewo	evondo
+name.language.fa	persijski
+name.language.fa-AF	dari
+name.language.fan	fang
+name.language.fat	fanti
+name.language.ff	fula
+name.language.fi	finski
+name.language.fil	filipinski
+name.language.fj	fidžijski
+name.language.fo	farski
+name.language.fr	francuski
+name.language.fr-CA	kanadski francuski
+name.language.fr-CH	švajcarski francuski
+name.language.frc	kajunski francuski
+name.language.frm	srednjefrancuski
+name.language.fro	starofrancuski
+name.language.frr	severnofrizijski
+name.language.frs	istočnofrizijski
+name.language.fur	friulski
+name.language.fy	zapadni frizijski
+name.language.ga	irski
+name.language.gaa	ga
+name.language.gag	gagauz
+name.language.gay	gajo
+name.language.gba	gbaja
+name.language.gd	škotski gelski
+name.language.gez	geez
+name.language.gil	gilbertski
+name.language.gl	galicijski
+name.language.gmh	srednji visokonemački
+name.language.gn	gvarani
+name.language.goh	staronemački
+name.language.gon	gondi
+name.language.gor	gorontalo
+name.language.got	gotski
+name.language.grb	grebo
+name.language.grc	starogrčki
+name.language.gsw	nemački (Švajcarska)
+name.language.gu	gudžarati
+name.language.guz	gusi
+name.language.gv	manks
+name.language.gwi	gvičinski
+name.language.ha	hausa
+name.language.hai	haida
+name.language.haw	havajski
+name.language.hax	južni haida
+name.language.he	hebrejski
+name.language.hi	hindi
+name.language.hil	hiligajnonski
+name.language.hit	hetitski
+name.language.hmn	hmonški
+name.language.hnj	hmong ndžua
+name.language.ho	hiri motu
+name.language.hr	hrvatski
+name.language.hsb	gornjolužičkosrpski
+name.language.ht	haićanski
+name.language.hu	mađarski
+name.language.hup	hupa
+name.language.hur	halkomelem
+name.language.hy	jermenski
+name.language.hz	herero
+name.language.ia	interlingva
+name.language.iba	ibanski
+name.language.ibb	ibibio
+name.language.id	indonežanski
+name.language.ie	interlingve
+name.language.ig	igbo
+name.language.ii	sečuanski ji
+name.language.ik	inupik
+name.language.ikt	zapadnokanadski inuktitut
+name.language.ilo	iloko
+name.language.inh	inguški
+name.language.io	ido
+name.language.is	islandski
+name.language.it	italijanski
+name.language.iu	inuktitutski
+name.language.ja	japanski
+name.language.jbo	ložban
+name.language.jgo	ngomba
+name.language.jmc	mačame
+name.language.jpr	judeo-persijski
+name.language.jrb	judeo-arapski
+name.language.jv	javanski
+name.language.ka	gruzijski
+name.language.kaa	kara-kalpaški
+name.language.kab	kabile
+name.language.kac	kačinski
+name.language.kaj	džu
+name.language.kam	kamba
+name.language.kaw	kavi
+name.language.kbd	kabardijski
+name.language.kcg	tjap
+name.language.kde	makonde
+name.language.kea	zelenortski
+name.language.kfo	koro
+name.language.kg	kongo
+name.language.kgp	kaingang
+name.language.kha	kasi
+name.language.kho	kotaneški
+name.language.khq	kojra čiini
+name.language.ki	kikuju
+name.language.kj	kvanjama
+name.language.kk	kazaški
+name.language.kkj	kako
+name.language.kl	grenlandski
+name.language.kln	kalendžinski
+name.language.km	kmerski
+name.language.kmb	kimbundu
+name.language.kn	kanada
+name.language.ko	korejski
+name.language.koi	komi-permski
+name.language.kok	konkani
+name.language.kos	kosrenski
+name.language.kpe	kpele
+name.language.kr	kanuri
+name.language.krc	karačajsko-balkarski
+name.language.kri	krio
+name.language.krl	karelski
+name.language.kru	kuruk
+name.language.ks	kašmirski
+name.language.ksb	šambala
+name.language.ksf	bafija
+name.language.ksh	kelnski
+name.language.ku	kurdski
+name.language.kum	kumički
+name.language.kut	kutenaj
+name.language.kv	komi
+name.language.kw	kornvolski
+name.language.kwk	kvakvala
+name.language.kxv	kuvi
+name.language.ky	kirgiski
+name.language.la	latinski
+name.language.lad	ladino
+name.language.lag	langi
+name.language.lah	landa
+name.language.lam	lamba
+name.language.lb	luksemburški
+name.language.lez	lezginski
+name.language.lg	ganda
+name.language.li	limburški
+name.language.lij	ligurski
+name.language.lil	lilut
+name.language.lkt	lakota
+name.language.lmo	lombard
+name.language.ln	lingala
+name.language.lo	laoski
+name.language.lol	mongo
+name.language.lou	luizijanski kreolski
+name.language.loz	lozi
+name.language.lrc	severni luri
+name.language.lsm	samia
+name.language.lt	litvanski
+name.language.lu	luba-katanga
+name.language.lua	luba-lulua
+name.language.lui	luisenjo
+name.language.lun	lunda
+name.language.lus	mizo
+name.language.luy	lujia
+name.language.lv	letonski
+name.language.mad	madurski
+name.language.mag	magahi
+name.language.mai	maitili
+name.language.mak	makasarski
+name.language.man	mandingo
+name.language.mas	masajski
+name.language.mdf	mokša
+name.language.mdr	mandar
+name.language.men	mende
+name.language.mer	meru
+name.language.mfe	morisjen
+name.language.mg	malgaški
+name.language.mga	srednjeirski
+name.language.mgh	makuva-mito
+name.language.mgo	meta
+name.language.mh	maršalski
+name.language.mi	maorski
+name.language.mic	mikmak
+name.language.min	minangkabau
+name.language.mk	makedonski
+name.language.ml	malajalam
+name.language.mn	mongolski
+name.language.mnc	mandžurski
+name.language.mni	manipurski
+name.language.moe	inuajmun
+name.language.moh	mohočki
+name.language.mos	mosi
+name.language.mr	marati
+name.language.ms	malajski
+name.language.mt	malteški
+name.language.mua	mundang
+name.language.mul	Više jezika
+name.language.mus	kriški
+name.language.mwl	mirandski
+name.language.mwr	marvari
+name.language.my	burmanski
+name.language.myv	erzja
+name.language.mzn	mazanderanski
+name.language.na	nauruski
+name.language.nap	napuljski
+name.language.naq	nama
+name.language.nb	norveški bukmol
+name.language.nd	severni ndebele
+name.language.nds	niskonemački
+name.language.nds-NL	niskosaksonski
+name.language.ne	nepalski
+name.language.new	nevari
+name.language.ng	ndonga
+name.language.nia	nias
+name.language.niu	niuejski
+name.language.nl	holandski
+name.language.nl-BE	flamanski
+name.language.nmg	kvasio
+name.language.nn	norveški ninorsk
+name.language.nnh	ngiembun
+name.language.no	norveški
+name.language.nog	nogajski
+name.language.non	staronordijski
+name.language.nqo	nko
+name.language.nr	južni ndebele
+name.language.nso	severni soto
+name.language.nus	nuer
+name.language.nv	navaho
+name.language.nwc	klasični nevarski
+name.language.ny	njandža
+name.language.nym	njamvezi
+name.language.nyn	njankole
+name.language.nyo	njoro
+name.language.nzi	nzima
+name.language.oc	oksitanski
+name.language.oj	odžibve
+name.language.ojb	severozapadni odžibva
+name.language.ojc	centralni odžibva
+name.language.ojs	odžikri
+name.language.ojw	zapadni odžibva
+name.language.oka	okangan
+name.language.om	oromo
+name.language.or	odija
+name.language.os	osetinski
+name.language.osa	osage
+name.language.ota	osmanski turski
+name.language.pa	pendžapski
+name.language.pag	pangasinanski
+name.language.pal	pahlavi
+name.language.pam	pampanga
+name.language.pap	papijamento
+name.language.pau	palauski
+name.language.pcm	nigerijski pidžin
+name.language.peo	staropersijski
+name.language.phn	feničanski
+name.language.pi	pali
+name.language.pis	pidžin
+name.language.pl	poljski
+name.language.pon	ponpejski
+name.language.pqm	malisepasamakvodi
+name.language.prg	pruski
+name.language.pro	starooksitanski
+name.language.ps	paštunski
+name.language.pt	portugalski
+name.language.pt-BR	brazilski portugalski
+name.language.pt-PT	evropski portugalski
+name.language.qu	kečua
+name.language.quc	kiče
+name.language.raj	radžastanski
+name.language.rap	rapanui
+name.language.rar	rarotonganski
+name.language.rhg	rohingja
+name.language.rm	romanš
+name.language.rn	kirundi
+name.language.ro	rumunski
+name.language.ro-MD	moldavski
+name.language.rof	rombo
+name.language.rom	romski
+name.language.ru	ruski
+name.language.rup	cincarski
+name.language.rw	kinjaruanda
+name.language.rwk	rua
+name.language.sa	sanskrit
+name.language.sad	sandave
+name.language.sah	saha
+name.language.sam	samarijanski aramejski
+name.language.saq	samburu
+name.language.sas	sasak
+name.language.sat	santali
+name.language.sba	ngambaj
+name.language.sbp	sangu
+name.language.sc	sardinski
+name.language.scn	sicilijanski
+name.language.sco	škotski
+name.language.sd	sindi
+name.language.sdh	južnokurdski
+name.language.se	severni sami
+name.language.seh	sena
+name.language.sel	selkupski
+name.language.ses	kojraboro seni
+name.language.sg	sango
+name.language.sga	staroirski
+name.language.sh	srpskohrvatski
+name.language.shi	tašelhit
+name.language.shn	šanski
+name.language.si	sinhaleški
+name.language.sid	sidamo
+name.language.sk	slovački
+name.language.sl	slovenački
+name.language.slh	južni lašutsid
+name.language.sm	samoanski
+name.language.sma	južni sami
+name.language.smj	lule sami
+name.language.smn	inari sami
+name.language.sms	skolt sami
+name.language.sn	šona
+name.language.snk	soninke
+name.language.so	somalski
+name.language.sog	sogdijski
+name.language.sq	albanski
+name.language.sr	srpski
+name.language.srn	sranan tongo
+name.language.srr	sererski
+name.language.ss	svazi
+name.language.ssy	saho
+name.language.st	sesoto
+name.language.str	streicsališ
+name.language.su	sundski
+name.language.suk	sukuma
+name.language.sus	susu
+name.language.sux	sumerski
+name.language.sv	švedski
+name.language.sw	svahili
+name.language.sw-CD	kisvahili
+name.language.swb	komorski
+name.language.syc	sirijački
+name.language.syr	sirijski
+name.language.szl	siležanski
+name.language.ta	tamilski
+name.language.tce	južni tačon
+name.language.te	telugu
+name.language.tem	timne
+name.language.teo	teso
+name.language.ter	tereno
+name.language.tet	tetum
+name.language.tg	tadžički
+name.language.tgx	tagiš
+name.language.th	tajski
+name.language.tht	tahltan
+name.language.ti	tigrinja
+name.language.tig	tigre
+name.language.tk	turkmenski
+name.language.tkl	tokelau
+name.language.tl	tagalog
+name.language.tlh	klingonski
+name.language.tli	tlingit
+name.language.tmh	tamašek
+name.language.tn	cvana
+name.language.to	tonganski
+name.language.tog	njasa tonga
+name.language.tok	tokipona
+name.language.tpi	tok pisin
+name.language.tr	turski
+name.language.trv	taroko
+name.language.ts	conga
+name.language.tsi	cimšian
+name.language.tt	tatarski
+name.language.ttm	severni tučon
+name.language.tum	tumbuka
+name.language.tvl	tuvalu
+name.language.tw	tvi
+name.language.twq	tasavak
+name.language.ty	tahićanski
+name.language.tyv	tuvinski
+name.language.tzm	centralnoatlaski tamašek
+name.language.udm	udmurtski
+name.language.ug	ujgurski
+name.language.uga	ugaritski
+name.language.uk	ukrajinski
+name.language.umb	umbundu
+name.language.und	nepoznat jezik
+name.language.ur	urdu
+name.language.uz	uzbečki
+name.language.ve	venda
+name.language.vec	venecijanski
+name.language.vi	vijetnamski
+name.language.vmw	makuva
+name.language.vo	volapik
+name.language.vot	vodski
+name.language.vun	vundžo
+name.language.wa	valonski
+name.language.wae	valserski
+name.language.wal	volajta
+name.language.war	varajski
+name.language.was	vašo
+name.language.wbp	varlpiri
+name.language.wo	volof
+name.language.wuu	vu kineski
+name.language.xal	kalmički
+name.language.xh	kosa
+name.language.xnr	kangri
+name.language.xog	soga
+name.language.yao	jao
+name.language.yap	japski
+name.language.yav	jangben
+name.language.ybb	jemba
+name.language.yi	jidiš
+name.language.yo	joruba
+name.language.yrl	ningatu
+name.language.yue	kantonski
+name.language.za	džuanški
+name.language.zap	zapotečki
+name.language.zbl	blisimboli
+name.language.zen	zenaga
+name.language.zgh	standardni marokanski tamazigt
+name.language.zh	kineski
+name.language.zh-Hans	pojednostavljeni kineski
+name.language.zh-Hant	tradicionalni kineski
+name.language.zu	zulu
+name.language.zun	zuni
+name.language.zxx	bez lingvističkog sadržaja
+name.language.zza	zaza
+name.long.field.day	dan
+name.long.field.dayPeriod	AM/PM
+name.long.field.era	era
+name.long.field.hour	sat
+name.long.field.minute	minut
+name.long.field.month	mesec
+name.long.field.quarter	kvartal
+name.long.field.second	sekund
+name.long.field.timeZoneName	vremenska zona
+name.long.field.weekOfYear	nedelja
+name.long.field.weekday	dan u nedelji
+name.long.field.year	godina
+name.narrow.field.day	d.
+name.narrow.field.dayPeriod	pre podne/po podne
+name.narrow.field.era	era
+name.narrow.field.hour	č.
+name.narrow.field.minute	min.
+name.narrow.field.month	mes.
+name.narrow.field.quarter	kv.
+name.narrow.field.second	s
+name.narrow.field.timeZoneName	vremenska zona
+name.narrow.field.weekOfYear	ned.
+name.narrow.field.weekday	dan u nedelji
+name.narrow.field.year	g.
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	svet
+name.region.002	Afrika
+name.region.003	Severnoamerički kontinent
+name.region.005	Južna Amerika
+name.region.009	Okeanija
+name.region.011	Zapadna Afrika
+name.region.013	Centralna Amerika
+name.region.014	Istočna Afrika
+name.region.015	Severna Afrika
+name.region.017	Centralna Afrika
+name.region.018	Južna Afrika
+name.region.019	Severna i Južna Amerika
+name.region.021	Severna Amerika
+name.region.029	Karibi
+name.region.030	Istočna Azija
+name.region.034	Južna Azija
+name.region.035	Jugoistočna Azija
+name.region.039	Južna Evropa
+name.region.053	Australija i Novi Zeland
+name.region.054	Melanezija
+name.region.057	Mikronezijski region
+name.region.061	Polinezija
+name.region.142	Azija
+name.region.143	Centralna Azija
+name.region.145	Zapadna Azija
+name.region.150	Evropa
+name.region.151	Istočna Evropa
+name.region.154	Severna Evropa
+name.region.155	Zapadna Evropa
+name.region.202	Podsaharska Afrika
+name.region.419	Latinska Amerika
+name.region.AC	Ostrvo Asension
+name.region.AD	Andora
+name.region.AE	Ujedinjeni Arapski Emirati
+name.region.AF	Avganistan
+name.region.AG	Antigva i Barbuda
+name.region.AI	Angvila
+name.region.AL	Albanija
+name.region.AM	Jermenija
+name.region.AO	Angola
+name.region.AQ	Antarktik
+name.region.AR	Argentina
+name.region.AS	Američka Samoa
+name.region.AT	Austrija
+name.region.AU	Australija
+name.region.AW	Aruba
+name.region.AX	Olandska Ostrva
+name.region.AZ	Azerbejdžan
+name.region.BA	Bosna i Hercegovina
+name.region.BB	Barbados
+name.region.BD	Bangladeš
+name.region.BE	Belgija
+name.region.BF	Burkina Faso
+name.region.BG	Bugarska
+name.region.BH	Bahrein
+name.region.BI	Burundi
+name.region.BJ	Benin
+name.region.BL	Sveti Bartolomej
+name.region.BM	Bermudi
+name.region.BN	Brunej
+name.region.BO	Bolivija
+name.region.BQ	Karipska Holandija
+name.region.BR	Brazil
+name.region.BS	Bahami
+name.region.BT	Butan
+name.region.BV	Ostrvo Buve
+name.region.BW	Bocvana
+name.region.BY	Belorusija
+name.region.BZ	Belize
+name.region.CA	Kanada
+name.region.CC	Kokosova (Kilingova) Ostrva
+name.region.CD	Kongo - Kinšasa
+name.region.CF	Centralnoafrička Republika
+name.region.CG	Kongo - Brazavil
+name.region.CH	Švajcarska
+name.region.CI	Obala Slonovače (Kot d’Ivoar)
+name.region.CK	Kukova Ostrva
+name.region.CL	Čile
+name.region.CM	Kamerun
+name.region.CN	Kina
+name.region.CO	Kolumbija
+name.region.CP	Ostrvo Kliperton
+name.region.CQ	Sark
+name.region.CR	Kostarika
+name.region.CU	Kuba
+name.region.CV	Zelenortska Ostrva
+name.region.CW	Kurasao
+name.region.CX	Božićno Ostrvo
+name.region.CY	Kipar
+name.region.CZ	Češka
+name.region.DE	Nemačka
+name.region.DG	Dijego Garsija
+name.region.DJ	Džibuti
+name.region.DK	Danska
+name.region.DM	Dominika
+name.region.DO	Dominikanska Republika
+name.region.DZ	Alžir
+name.region.EA	Seuta i Melilja
+name.region.EC	Ekvador
+name.region.EE	Estonija
+name.region.EG	Egipat
+name.region.EH	Zapadna Sahara
+name.region.ER	Eritreja
+name.region.ES	Španija
+name.region.ET	Etiopija
+name.region.EU	Evropska unija
+name.region.EZ	Evrozona
+name.region.FI	Finska
+name.region.FJ	Fidži
+name.region.FK	Foklandska Ostrva
+name.region.FM	Mikronezija
+name.region.FO	Farska Ostrva
+name.region.FR	Francuska
+name.region.GA	Gabon
+name.region.GB	Ujedinjeno Kraljevstvo
+name.region.GD	Grenada
+name.region.GE	Gruzija
+name.region.GF	Francuska Gvajana
+name.region.GG	Gernzi
+name.region.GH	Gana
+name.region.GI	Gibraltar
+name.region.GL	Grenland
+name.region.GM	Gambija
+name.region.GN	Gvineja
+name.region.GP	Gvadelup
+name.region.GQ	Ekvatorijalna Gvineja
+name.region.GR	Grčka
+name.region.GS	Južna Džordžija i Južna Sendvička Ostrva
+name.region.GT	Gvatemala
+name.region.GU	Guam
+name.region.GW	Gvineja-Bisao
+name.region.GY	Gvajana
+name.region.HK	SAR Hongkong (Kina)
+name.region.HM	Ostrvo Herd i Mekdonaldova ostrva
+name.region.HN	Honduras
+name.region.HR	Hrvatska
+name.region.HT	Haiti
+name.region.HU	Mađarska
+name.region.IC	Kanarska Ostrva
+name.region.ID	Indonezija
+name.region.IE	Irska
+name.region.IL	Izrael
+name.region.IM	Ostrvo Man
+name.region.IN	Indija
+name.region.IO	Britanska teritorija Indijskog okeana
+name.region.IQ	Irak
+name.region.IR	Iran
+name.region.IS	Island
+name.region.IT	Italija
+name.region.JE	Džerzi
+name.region.JM	Jamajka
+name.region.JO	Jordan
+name.region.JP	Japan
+name.region.KE	Kenija
+name.region.KG	Kirgistan
+name.region.KH	Kambodža
+name.region.KI	Kiribati
+name.region.KM	Komorska Ostrva
+name.region.KN	Sent Kits i Nevis
+name.region.KP	Severna Koreja
+name.region.KR	Južna Koreja
+name.region.KW	Kuvajt
+name.region.KY	Kajmanska Ostrva
+name.region.KZ	Kazahstan
+name.region.LA	Laos
+name.region.LB	Liban
+name.region.LC	Sveta Lucija
+name.region.LI	Lihtenštajn
+name.region.LK	Šri Lanka
+name.region.LR	Liberija
+name.region.LS	Lesoto
+name.region.LT	Litvanija
+name.region.LU	Luksemburg
+name.region.LV	Letonija
+name.region.LY	Libija
+name.region.MA	Maroko
+name.region.MC	Monako
+name.region.MD	Moldavija
+name.region.ME	Crna Gora
+name.region.MF	Sveti Martin (Francuska)
+name.region.MG	Madagaskar
+name.region.MH	Maršalska Ostrva
+name.region.MK	Severna Makedonija
+name.region.ML	Mali
+name.region.MM	Mijanmar (Burma)
+name.region.MN	Mongolija
+name.region.MO	SAR Makao (Kina)
+name.region.MP	Severna Marijanska Ostrva
+name.region.MQ	Martinik
+name.region.MR	Mauritanija
+name.region.MS	Monserat
+name.region.MT	Malta
+name.region.MU	Mauricijus
+name.region.MV	Maldivi
+name.region.MW	Malavi
+name.region.MX	Meksiko
+name.region.MY	Malezija
+name.region.MZ	Mozambik
+name.region.NA	Namibija
+name.region.NC	Nova Kaledonija
+name.region.NE	Niger
+name.region.NF	Ostrvo Norfok
+name.region.NG	Nigerija
+name.region.NI	Nikaragva
+name.region.NL	Holandija
+name.region.NO	Norveška
+name.region.NP	Nepal
+name.region.NR	Nauru
+name.region.NU	Niue
+name.region.NZ	Novi Zeland
+name.region.OM	Oman
+name.region.PA	Panama
+name.region.PE	Peru
+name.region.PF	Francuska Polinezija
+name.region.PG	Papua Nova Gvineja
+name.region.PH	Filipini
+name.region.PK	Pakistan
+name.region.PL	Poljska
+name.region.PM	Sen Pjer i Mikelon
+name.region.PN	Pitkern
+name.region.PR	Portoriko
+name.region.PS	Palestinske teritorije
+name.region.PT	Portugalija
+name.region.PW	Palau
+name.region.PY	Paragvaj
+name.region.QA	Katar
+name.region.QO	udaljena ostrva Okeanije
+name.region.RE	Reinion
+name.region.RO	Rumunija
+name.region.RS	Srbija
+name.region.RU	Rusija
+name.region.RW	Ruanda
+name.region.SA	Saudijska Arabija
+name.region.SB	Solomonska Ostrva
+name.region.SC	Sejšeli
+name.region.SD	Sudan
+name.region.SE	Švedska
+name.region.SG	Singapur
+name.region.SH	Sveta Jelena
+name.region.SI	Slovenija
+name.region.SJ	Svalbard i Jan Majen
+name.region.SK	Slovačka
+name.region.SL	Sijera Leone
+name.region.SM	San Marino
+name.region.SN	Senegal
+name.region.SO	Somalija
+name.region.SR	Surinam
+name.region.SS	Južni Sudan
+name.region.ST	Sao Tome i Principe
+name.region.SV	Salvador
+name.region.SX	Sveti Martin (Holandija)
+name.region.SY	Sirija
+name.region.SZ	Svazilend
+name.region.TA	Tristan da Kunja
+name.region.TC	Ostrva Turks i Kaikos
+name.region.TD	Čad
+name.region.TF	Francuske Južne Teritorije
+name.region.TG	Togo
+name.region.TH	Tajland
+name.region.TJ	Tadžikistan
+name.region.TK	Tokelau
+name.region.TL	Timor-Leste (Istočni Timor)
+name.region.TM	Turkmenistan
+name.region.TN	Tunis
+name.region.TO	Tonga
+name.region.TR	Turska
+name.region.TT	Trinidad i Tobago
+name.region.TV	Tuvalu
+name.region.TW	Tajvan
+name.region.TZ	Tanzanija
+name.region.UA	Ukrajina
+name.region.UG	Uganda
+name.region.UM	Udaljena ostrva SAD
+name.region.UN	Ujedinjene nacije
+name.region.US	Sjedinjene Države
+name.region.UY	Urugvaj
+name.region.UZ	Uzbekistan
+name.region.VA	Vatikan
+name.region.VC	Sent Vinsent i Grenadini
+name.region.VE	Venecuela
+name.region.VG	Britanska Devičanska Ostrva
+name.region.VI	Američka Devičanska Ostrva
+name.region.VN	Vijetnam
+name.region.VU	Vanuatu
+name.region.WF	Valis i Futuna
+name.region.WS	Samoa
+name.region.XA	simulirane dijakritike
+name.region.XB	Pseudobidi
+name.region.XK	Kosovo
+name.region.YE	Jemen
+name.region.YT	Majot
+name.region.ZA	Južnoafrička Republika
+name.region.ZM	Zambija
+name.region.ZW	Zimbabve
+name.region.ZZ	nepoznat region
+name.script.Adlm	adlam
+name.script.Arab	arapsko pismo
+name.script.Aran	nastalik
+name.script.Armi	imperijsko aramejsko pismo
+name.script.Armn	jermensko pismo
+name.script.Avst	avestansko pismo
+name.script.Bali	balijsko pismo
+name.script.Batk	batak pismo
+name.script.Beng	bengalsko pismo
+name.script.Blis	blisimbolično pismo
+name.script.Bopo	bopomofo pismo
+name.script.Brah	bramansko pismo
+name.script.Brai	brajevo pismo
+name.script.Bugi	buginsko pismo
+name.script.Buhd	buhidsko pismo
+name.script.Cakm	čakma
+name.script.Cans	ujedinjeni kanadski aboridžinski silabici
+name.script.Cari	karijsko pismo
+name.script.Cham	čamsko pismo
+name.script.Cher	čeroki
+name.script.Cirt	cirt pismo
+name.script.Copt	koptičko pismo
+name.script.Cprt	kiparsko pismo
+name.script.Cyrl	ćirilica
+name.script.Cyrs	Staroslovenska crkvena ćirilica
+name.script.Deva	devanagari
+name.script.Dsrt	Dezeret
+name.script.Egyd	egipatsko narodno pismo
+name.script.Egyh	egipatsko hijeratsko pismo
+name.script.Egyp	egipatski hijeroglifi
+name.script.Ethi	etiopsko pismo
+name.script.Geok	gruzijsko khutsuri pismo
+name.script.Geor	gruzijsko pismo
+name.script.Glag	glagoljica
+name.script.Goth	Gotika
+name.script.Grek	grčko pismo
+name.script.Gujr	gudžaratsko pismo
+name.script.Guru	gurmuki pismo
+name.script.Hanb	hanb
+name.script.Hang	hangul
+name.script.Hani	han
+name.script.Hano	hanuno
+name.script.Hans	pojednostavljeno kinesko pismo
+name.script.Hant	tradicionalno kinesko pismo
+name.script.Hebr	hebrejsko pismo
+name.script.Hira	hiragana
+name.script.Hmng	pahav hmong pismo
+name.script.Hrkt	japanska slogovna pisma
+name.script.Hung	staromađarsko pismo
+name.script.Inds	induško pismo
+name.script.Ital	stari italik
+name.script.Jamo	džamo
+name.script.Java	javansko pismo
+name.script.Jpan	japansko pismo
+name.script.Kali	kajah-li pismo
+name.script.Kana	katakana
+name.script.Khar	karošti pismo
+name.script.Khmr	kmersko pismo
+name.script.Knda	kanada pismo
+name.script.Kore	korejsko pismo
+name.script.Kthi	kaiti
+name.script.Lana	lanna pismo
+name.script.Laoo	laoško pismo
+name.script.Latf	latinica (fraktur varijanta)
+name.script.Latg	galska latinica
+name.script.Latn	latinica
+name.script.Lepc	lepča pismo
+name.script.Limb	limbu pismo
+name.script.Lina	linearno A pismo
+name.script.Linb	linearno B pismo
+name.script.Lyci	lisijsko pismo
+name.script.Lydi	lidijsko pismo
+name.script.Mand	mandeansko pismo
+name.script.Mani	manihejsko pismo
+name.script.Maya	majanski hijeroglifi
+name.script.Mero	meroitik pismo
+name.script.Mlym	malajalamsko pismo
+name.script.Mong	mongolsko pismo
+name.script.Moon	mesečevo pismo
+name.script.Mtei	meitei majek
+name.script.Mymr	mijanmarsko pismo
+name.script.Nkoo	nko
+name.script.Ogam	ogamsko pismo
+name.script.Olck	ol čiki
+name.script.Orkh	orkonsko pismo
+name.script.Orya	orijansko pismo
+name.script.Osma	osmanjansko pismo
+name.script.Perm	staro permiksko pismo
+name.script.Phag	pags-pa pismo
+name.script.Phli	pisani pahlavi
+name.script.Phlp	psalter pahlavi
+name.script.Phlv	pahlavi pismo
+name.script.Phnx	Feničansko pismo
+name.script.Plrd	porald fonetsko pismo
+name.script.Prti	pisani partian
+name.script.Rjng	rejang pismo
+name.script.Rohg	hanifi
+name.script.Roro	rongorongo pismo
+name.script.Runr	runsko pismo
+name.script.Samr	samaritansko pismo
+name.script.Sara	sarati pismo
+name.script.Saur	sauraštra pismo
+name.script.Sgnw	znakovno pismo
+name.script.Shaw	šavijansko pismo
+name.script.Sinh	sinhalsko pismo
+name.script.Sund	sundansko pismo
+name.script.Sylo	siloti nagri pismo
+name.script.Syrc	sirijsko pismo
+name.script.Syre	sirijsko estrangelo pismo
+name.script.Syrj	zapadnosirijsko pismo
+name.script.Syrn	pismo istočne Sirije
+name.script.Tagb	tagbanva pismo
+name.script.Tale	tai le pismo
+name.script.Talu	novi tai lue
+name.script.Taml	tamilsko pismo
+name.script.Tavt	tai viet pismo
+name.script.Telu	telugu pismo
+name.script.Teng	tengvar pismo
+name.script.Tfng	tifinag
+name.script.Tglg	Tagalog
+name.script.Thaa	tana pismo
+name.script.Thai	tajlandsko pismo
+name.script.Tibt	tibetansko pismo
+name.script.Ugar	ugaritsko pismo
+name.script.Vaii	vai
+name.script.Visp	vidljivi govor
+name.script.Xpeo	staropersijsko pismo
+name.script.Xsux	sumersko-akadsko kuneiform pismo
+name.script.Yiii	ji
+name.script.Zinh	nasledno pismo
+name.script.Zmth	matematička notacija
+name.script.Zsye	emodži
+name.script.Zsym	simboli
+name.script.Zxxx	nepisani jezik
+name.script.Zyyy	zajedničko pismo
+name.script.Zzzz	nepoznato pismo
+name.short.field.day	d.
+name.short.field.dayPeriod	pre podne/po podne
+name.short.field.era	era
+name.short.field.hour	č.
+name.short.field.minute	min.
+name.short.field.month	mes.
+name.short.field.quarter	kv.
+name.short.field.second	sek.
+name.short.field.timeZoneName	vremenska zona
+name.short.field.weekOfYear	ned.
+name.short.field.weekday	dan u nedelji
+name.short.field.year	god.
+name.short.language.az	azerski
+name.short.language.en-GB	engleski (UK)
+name.short.language.en-US	engleski (SAD)
+name.short.region.GB	UK
+name.short.region.HK	Hongkong
+name.short.region.MO	Makao
+name.short.region.PS	Palestina
+name.short.region.UN	UN
+name.short.region.US	SAD
+name.variant.1606NICT	Francuski iz kasnog srednjeg veka do 1606.
+name.variant.1694ACAD	Rani moderni francuski
+name.variant.1901	Tradicionalna nemačka ortografija
+name.variant.1994	Standardnizovana resijanska ortografija
+name.variant.1996	Nemačka ortografija iz 1996
+name.variant.AREVELA	Istočni armenijski
+name.variant.AREVMDA	Zapadno jermenska
+name.variant.BAKU1926	Ujedinjen turski latinični alfabet
+name.variant.BISKE	San Đorđio/Bila dijalekt
+name.variant.BOONT	Buntling
+name.variant.FONIPA	IPA fonetika
+name.variant.FONUPA	UPA fonetika
+name.variant.LIPAW	Lipovički dijalekt resijanski
+name.variant.MONOTON	Monotonik
+name.variant.NEDIS	Natisone dijalekt
+name.variant.NJIVA	Gnjiva/Njiva dijalkekt
+name.variant.OSOJS	Oseako/Osojane dijalekt
+name.variant.POLYTON	Politonik
+name.variant.POSIX	Kompjuter
+name.variant.REVISED	Revidirana ortografija
+name.variant.ROZAJ	Resijan
+name.variant.SAAHO	Saho
+name.variant.SCOTLAND	Škotski standardni Engleski
+name.variant.SCOUSE	Skauz
+name.variant.SOLBA	Stolvica/Solbica dijalekt
+name.variant.TARASK	Taraskijevička ortografija
+name.variant.VALENCIA	Valencijska
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤;(#,##0.00 ¤)|#,##0.00 ¤;(#,##0.00 ¤)|{0}–{1}
 relative.long.day.auto	-2=prekjuče|-1=juče|0=danas|1=sutra|2=prekosutra
@@ -917,6 +3191,71 @@ currency.BAM	Bosanskohercegovačka konvertibilna marka|KM||bosanskohercegovački
 currency.BYN	Bjeloruska rublja||r.|bjeloruskih rublji|one=bjeloruska rublja|few=bjeloruske rublje
 currency.KPW	Sjevernokorejski von||₩|sjevernokorejskih vona|one=sjevernokorejski von|few=sjevernokorejska vona
 currency.NIO	Nikaragvanska zlatna kordoba||C$|nikaragvanskih zlatnih kordoba|one=nikaragvanska zlatna kordoba|few=nikaragvanske zlatne kordobe
+name.language.be	bjeloruski
+name.language.bm	bamanankan
+name.language.bn	bangla
+name.language.crl	sjeveroistočni kri
+name.language.de	njemački
+name.language.de-CH	švajcarski visoki njemački
+name.language.frr	sjevernofrizijski
+name.language.gsw	njemački (Švajcarska)
+name.language.ht	haićanski kreolski
+name.language.lrc	sjeverni luri
+name.language.nd	sjeverni ndebele
+name.language.nds	niskonjemački
+name.language.nso	sjeverni soto
+name.language.ojb	sjeverozapadni odžibva
+name.language.se	sjeverni sami
+name.language.ttm	sjeverni tučon
+name.long.field.dayPeriod	prije podne/po podne
+name.long.field.month	mjesec
+name.long.field.weekOfYear	sedmica
+name.long.field.weekday	dan u sedmici
+name.narrow.field.dayPeriod	prije podne/po podne
+name.narrow.field.month	mjes.
+name.narrow.field.weekOfYear	sedm.
+name.narrow.field.weekday	dan u sedm.
+name.region.001	svijet
+name.region.003	Sjevernoamerički kontinent
+name.region.015	Sjeverna Afrika
+name.region.019	Sjeverna i Južna Amerika
+name.region.021	Sjeverna Amerika
+name.region.154	Sjeverna Evropa
+name.region.AC	ostrvo Asension
+name.region.AX	Olandska ostrva
+name.region.BL	Sen Bartelemi
+name.region.BN	Bruneji
+name.region.BV	ostrvo Buve
+name.region.BY	Bjelorusija
+name.region.CC	Kokosova (Kiling) ostrva
+name.region.CP	ostrvo Kliperton
+name.region.CZ	Češka Republika
+name.region.DE	Njemačka
+name.region.FK	Foklandska ostrva
+name.region.FO	Farska ostrva
+name.region.GS	Južna Džordžija i Južna Sendvička ostrva
+name.region.GU	Gvam
+name.region.GW	Gvineja Bisao
+name.region.HK	Hongkong (SAO Kine)
+name.region.HM	ostrvo Herd i ostrva Makdonald
+name.region.KM	Komori
+name.region.KP	Sjeverna Koreja
+name.region.MK	Sjeverna Makedonija
+name.region.MM	Mjanmar (Burma)
+name.region.MP	Sjeverna Marijanska ostrva
+name.region.NF	ostrvo Norfok
+name.region.NU	Nijue
+name.region.PS	palestinske teritorije
+name.region.RE	Reunion
+name.region.TF	Francuske južne teritorije
+name.region.UM	Spoljna ostrva SAD
+name.region.VC	Sveti Vinsent i Grenadini
+name.region.VG	Britanska Djevičanska ostrva
+name.region.VI	Američka Djevičanska ostrva
+name.short.field.dayPeriod	prije podne/po podne
+name.short.field.month	mjes.
+name.short.field.weekOfYear	sedm.
+name.short.field.weekday	dan u sedm.
 relative.long.day.past	prije {0} dana
 relative.long.hour.past	prije {0} sati|one=prije {0} sata|few=prije {0} sata
 relative.long.minute.past	prije {0} minuta
@@ -966,4 +3305,51 @@ unit.narrow.week	n.|{0}/n|{0} n|one={0} ned.
 unit.narrow.year	g.|{0}/god|{0} g|few={0} god.
 unit.short.month	mjeseci|{0}/m|{0} mjes.
 =sr-Latn-ME
+name.language.arn	mapudungun
+name.language.be	bjeloruski
+name.language.bm	bamanankan
+name.language.bn	bangla
+name.language.ff	fulah
+name.language.ht	haićanski kreolski
+name.language.lo	laoški
+name.language.moh	mohok
+name.language.nqo	n’ko
+name.language.shi	južni šilha
+name.language.xh	isikosa
+name.language.zgh	standardni marokanski tamašek
+name.language.zu	isizulu
+name.region.BY	Bjelorusija
+name.region.CG	Kongo
+name.region.CZ	Češka Republika
+name.region.DE	Njemačka
+name.region.KN	Sveti Kits i Nevis
+name.region.PM	Sveti Pjer i Mikelon
+name.region.RE	Reunion
+name.region.UM	Manja udaljena ostrva SAD
+name.region.VC	Sveti Vinsent i Grenadini
+name.region.VG	Britanska Djevičanska Ostrva
+name.region.VI	Američka Djevičanska Ostrva
 =sr-Latn-XK
+name.language.bm	bamanankan
+name.language.bn	bangla
+name.language.ff	fulah
+name.language.gsw	švajcarski nemački
+name.language.ht	haićanski kreolski
+name.language.lo	laoški
+name.language.moh	mohok
+name.language.nqo	n’ko
+name.language.shi	južni šilha
+name.language.si	sinhalski
+name.language.xh	isikosa
+name.language.zgh	standardni marokanski tamašek
+name.language.zu	isizulu
+name.region.CG	Kongo
+name.region.CV	Kabo Verde
+name.region.CZ	Češka Republika
+name.region.HK	SAR Hongkong
+name.region.KN	Sveti Kits i Nevis
+name.region.MO	SAR Makao
+name.region.PM	Sveti Pjer i Mikelon
+name.region.RE	Reunion
+name.region.UM	Manja udaljena ostrva SAD
+name.region.VC	Sveti Vinsent i Grenadini

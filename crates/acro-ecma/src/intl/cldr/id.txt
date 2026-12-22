@@ -185,6 +185,7 @@ currency.XCD	Dolar Karibia Timur|EC$|$
 currency.XCG	Guilder Karibia|Cg.|
 currency.XOF	Franc CFA Afrika Barat|F CFA|
 currency.XPF	Franc CFP|CFPF|
+currency.XXX	Mata Uang Tidak Dikenal|||(mata uang tidak dikenal)
 currency.YER	Rial Yaman||
 currency.ZAR	Rand Afrika Selatan||R
 currency.ZMW	Kwacha Zambia||ZK
@@ -199,6 +200,1195 @@ list.disjunction.short	{0} atau {1}|{0}, {1}|{0}, {1}|{0}, atau {1}
 list.unit.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 list.unit.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+name.calendar.buddhist	Kalender Buddha
+name.calendar.chinese	Kalender Tionghoa
+name.calendar.coptic	Kalender Koptik
+name.calendar.dangi	Kalender Dangi
+name.calendar.ethioaa	Kalender Amete Alem Etiopia
+name.calendar.ethiopic	Kalender Etiopia
+name.calendar.gregory	Kalender Gregorian
+name.calendar.hebrew	Kalender Ibrani
+name.calendar.indian	Kalender Nasional India
+name.calendar.islamic	Kalender Islam
+name.calendar.islamic-civil	Kalender Sipil Islam
+name.calendar.islamic-rgsa	Kalender Islam (Arab Saudi, penglihatan)
+name.calendar.islamic-tbla	Kalender Astronomi Islam
+name.calendar.islamic-umalqura	Kalender Islam (Umm al-Qura)
+name.calendar.iso8601	Kalender ISO-8601
+name.calendar.japanese	Kalender Jepang
+name.calendar.persian	Kalender Persia
+name.calendar.roc	Kalender Min-guo
+name.language.aa	Afar
+name.language.ab	Abkhaz
+name.language.ace	Aceh
+name.language.ach	Acoli
+name.language.ada	Adangme
+name.language.ady	Adygei
+name.language.ae	Avesta
+name.language.aeb	Arab Tunisia
+name.language.af	Afrikaans
+name.language.afh	Afrihili
+name.language.agq	Aghem
+name.language.ain	Ainu
+name.language.ak	Akan
+name.language.akk	Akkadia
+name.language.akz	Alabama
+name.language.ale	Aleut
+name.language.am	Amharik
+name.language.an	Aragon
+name.language.ang	Inggris Kuno
+name.language.ann	Obolo
+name.language.anp	Angika
+name.language.ar	Arab
+name.language.ar-001	Arab Standar Modern
+name.language.arc	Aram
+name.language.arn	Mapuche
+name.language.arp	Arapaho
+name.language.arq	Arab Aljazair
+name.language.ars	Arab Najdi
+name.language.arw	Arawak
+name.language.ary	Arab Maroko
+name.language.arz	Arab Mesir
+name.language.as	Assam
+name.language.asa	Asu
+name.language.ase	Bahasa Isyarat Amerika
+name.language.ast	Asturia
+name.language.atj	Atikamekw
+name.language.av	Avar
+name.language.awa	Awadhi
+name.language.ay	Aymara
+name.language.az	Azerbaijani
+name.language.ba	Bashkir
+name.language.bal	Baluchi
+name.language.ban	Bali
+name.language.bar	Bavaria
+name.language.bas	Basa
+name.language.bax	Bamun
+name.language.bbc	Batak Toba
+name.language.bbj	Ghomala
+name.language.be	Belarusia
+name.language.bej	Beja
+name.language.bem	Bemba
+name.language.bew	Betawi
+name.language.bez	Bena
+name.language.bfd	Bafut
+name.language.bg	Bulgaria
+name.language.bgc	Haryanvi
+name.language.bgn	Balochi Barat
+name.language.bho	Bhojpuri
+name.language.bi	Bislama
+name.language.bik	Bikol
+name.language.bin	Bini
+name.language.bjn	Banjar
+name.language.bkm	Kom
+name.language.bla	Siksika
+name.language.blo	Anii
+name.language.bm	Bambara
+name.language.bn	Bengali
+name.language.bo	Tibet
+name.language.br	Breton
+name.language.bra	Braj
+name.language.brx	Bodo
+name.language.bs	Bosnia
+name.language.bss	Akoose
+name.language.bua	Buriat
+name.language.bug	Bugis
+name.language.bum	Bulu
+name.language.byn	Blin
+name.language.byv	Medumba
+name.language.ca	Katalan
+name.language.cad	Kado
+name.language.car	Karibia
+name.language.cay	Cayuga
+name.language.cch	Atsam
+name.language.ccp	Chakma
+name.language.ce	Chechen
+name.language.ceb	Cebuano
+name.language.cgg	Kiga
+name.language.ch	Chamorro
+name.language.chb	Chibcha
+name.language.chg	Chagatai
+name.language.chk	Chuuke
+name.language.chm	Mari
+name.language.chn	Jargon Chinook
+name.language.cho	Koktaw
+name.language.chp	Chipewyan
+name.language.chr	Cherokee
+name.language.chy	Cheyenne
+name.language.ckb	Kurdi Sorani
+name.language.clc	Chilcotin
+name.language.co	Korsika
+name.language.cop	Koptik
+name.language.cr	Kree
+name.language.crg	Michif
+name.language.crh	Tatar Krimea
+name.language.crj	East Cree Selatan
+name.language.crk	Cree Dataran
+name.language.crl	East Cree Utara
+name.language.crm	Moose Cree
+name.language.crr	Carolina Algonquian
+name.language.crs	Seselwa Kreol Prancis
+name.language.cs	Ceko
+name.language.csb	Kashubia
+name.language.csw	Cree Rawa
+name.language.cu	Bahasa Gereja Slavonia
+name.language.cv	Chuvash
+name.language.cy	Welsh
+name.language.da	Dansk
+name.language.dak	Dakota
+name.language.dar	Dargwa
+name.language.dav	Taita
+name.language.de	Jerman
+name.language.de-CH	Jerman Tinggi (Swiss)
+name.language.del	Delaware
+name.language.den	Slave
+name.language.dgr	Dogrib
+name.language.din	Dinka
+name.language.dje	Zarma
+name.language.doi	Dogri
+name.language.dsb	Sorbia Hilir
+name.language.dua	Duala
+name.language.dum	Belanda Abad Pertengahan
+name.language.dv	Divehi
+name.language.dyo	Jola-Fonyi
+name.language.dyu	Dyula
+name.language.dz	Dzongkha
+name.language.dzg	Dazaga
+name.language.ebu	Embu
+name.language.ee	Ewe
+name.language.efi	Efik
+name.language.egy	Mesir Kuno
+name.language.eka	Ekajuk
+name.language.el	Yunani
+name.language.elx	Elam
+name.language.en	Inggris
+name.language.en-GB	Inggris (Britania)
+name.language.enm	Inggris Abad Pertengahan
+name.language.eo	Esperanto
+name.language.es	Spanyol
+name.language.es-ES	Spanyol (Eropa)
+name.language.et	Estonia
+name.language.eu	Basque
+name.language.ewo	Ewondo
+name.language.fa	Persia
+name.language.fa-AF	Persia Dari
+name.language.fan	Fang
+name.language.fat	Fanti
+name.language.ff	Fula
+name.language.fi	Suomi
+name.language.fil	Filipino
+name.language.fj	Fiji
+name.language.fo	Faroe
+name.language.fon	Fon
+name.language.fr	Prancis
+name.language.frc	Prancis Cajun
+name.language.frm	Prancis Abad Pertengahan
+name.language.fro	Prancis Kuno
+name.language.frp	Arpitan
+name.language.frr	Frisia Utara
+name.language.frs	Frisia Timur
+name.language.fur	Friuli
+name.language.fy	Frisia Barat
+name.language.ga	Irlandia
+name.language.gaa	Ga
+name.language.gag	Gagauz
+name.language.gay	Gayo
+name.language.gba	Gbaya
+name.language.gd	Gaelik Skotlandia
+name.language.gez	Geez
+name.language.gil	Gilbert
+name.language.gl	Galisia
+name.language.glk	Gilaki
+name.language.gmh	Jerman Abad Pertengahan
+name.language.gn	Guarani
+name.language.goh	Jerman Kuno
+name.language.gon	Gondi
+name.language.gor	Gorontalo
+name.language.got	Gotik
+name.language.grb	Grebo
+name.language.grc	Yunani Kuno
+name.language.gsw	Jerman (Swiss)
+name.language.gu	Gujarat
+name.language.guz	Gusii
+name.language.gv	Manx
+name.language.gwi	Gwich’in
+name.language.ha	Hausa
+name.language.hai	Haida
+name.language.haw	Hawaii
+name.language.hax	Haida Selatan
+name.language.he	Ibrani
+name.language.hi	Hindi
+name.language.hif	Hindi Fiji
+name.language.hil	Hiligaynon
+name.language.hit	Hitit
+name.language.hmn	Hmong
+name.language.ho	Hiri Motu
+name.language.hr	Kroasia
+name.language.hsb	Sorbia Hulu
+name.language.ht	Kreol Haiti
+name.language.hu	Hungaria
+name.language.hup	Hupa
+name.language.hur	Halkomelem
+name.language.hy	Armenia
+name.language.hz	Herero
+name.language.ia	Interlingua
+name.language.iba	Iban
+name.language.ibb	Ibibio
+name.language.id	Indonesia
+name.language.ie	Interlingue
+name.language.ig	Igbo
+name.language.ii	Sichuan Yi
+name.language.ik	Inupiak
+name.language.ikt	Inuktitut Kanada Barat
+name.language.ilo	Iloko
+name.language.inh	Ingushetia
+name.language.io	Ido
+name.language.is	Islandia
+name.language.it	Italia
+name.language.iu	Inuktitut
+name.language.ja	Jepang
+name.language.jbo	Lojban
+name.language.jgo	Ngomba
+name.language.jmc	Machame
+name.language.jpr	Ibrani-Persia
+name.language.jrb	Ibrani-Arab
+name.language.jv	Jawa
+name.language.ka	Georgia
+name.language.kaa	Kara-Kalpak
+name.language.kab	Kabyle
+name.language.kac	Kachin
+name.language.kaj	Jju
+name.language.kam	Kamba
+name.language.kaw	Kawi
+name.language.kbd	Kabardi
+name.language.kbl	Kanembu
+name.language.kcg	Tyap
+name.language.kde	Makonde
+name.language.kea	Kabuverdianu
+name.language.ken	Kenyang
+name.language.kfo	Koro
+name.language.kg	Kongo
+name.language.kgp	Kaingang
+name.language.kha	Khasi
+name.language.kho	Khotan
+name.language.khq	Koyra Chiini
+name.language.ki	Kikuyu
+name.language.kj	Kuanyama
+name.language.kk	Kazakh
+name.language.kkj	Kako
+name.language.kl	Kalaallisut
+name.language.kln	Kalenjin
+name.language.km	Khmer
+name.language.kmb	Kimbundu
+name.language.kn	Kannada
+name.language.ko	Korea
+name.language.koi	Komi-Permyak
+name.language.kok	Konkani
+name.language.kos	Kosre
+name.language.kpe	Kpelle
+name.language.kr	Kanuri
+name.language.krc	Karachai Balkar
+name.language.kri	Krio
+name.language.krl	Karelia
+name.language.kru	Kuruk
+name.language.ks	Kashmir
+name.language.ksb	Shambala
+name.language.ksf	Bafia
+name.language.ksh	Dialek Kolsch
+name.language.ku	Kurdi
+name.language.kum	Kumyk
+name.language.kut	Kutenai
+name.language.kv	Komi
+name.language.kw	Kornish
+name.language.kwk	Kwakʼwala
+name.language.kxv	Kuvi
+name.language.ky	Kirgiz
+name.language.la	Latin
+name.language.lad	Ladino
+name.language.lag	Langi
+name.language.lah	Lahnda
+name.language.lam	Lamba
+name.language.lb	Luksemburg
+name.language.lez	Lezghia
+name.language.lg	Ganda
+name.language.li	Limburgia
+name.language.lij	Liguria
+name.language.lil	Lillooet
+name.language.lkt	Lakota
+name.language.lmo	Lombard
+name.language.ln	Lingala
+name.language.lo	Lao
+name.language.lol	Mongo
+name.language.lou	Kreol Louisiana
+name.language.loz	Lozi
+name.language.lrc	Luri Utara
+name.language.lsm	Saamia
+name.language.lt	Lituania
+name.language.lu	Luba-Katanga
+name.language.lua	Luba-Lulua
+name.language.lui	Luiseno
+name.language.lun	Lunda
+name.language.luo	Luo
+name.language.lus	Mizo
+name.language.luy	Luyia
+name.language.lv	Latvia
+name.language.lzz	Laz
+name.language.mad	Madura
+name.language.maf	Mafa
+name.language.mag	Magahi
+name.language.mai	Maithili
+name.language.mak	Makasar
+name.language.man	Mandingo
+name.language.mas	Masai
+name.language.mde	Maba
+name.language.mdf	Moksha
+name.language.mdr	Mandar
+name.language.men	Mende
+name.language.mer	Meru
+name.language.mfe	Morisien
+name.language.mg	Malagasi
+name.language.mga	Irlandia Abad Pertengahan
+name.language.mgh	Makhuwa-Meetto
+name.language.mgo	Meta’
+name.language.mh	Marshall
+name.language.mi	Maori
+name.language.mic	Mikmak
+name.language.min	Minangkabau
+name.language.mk	Makedonia
+name.language.ml	Malayalam
+name.language.mn	Mongolia
+name.language.mnc	Manchuria
+name.language.mni	Manipuri
+name.language.moe	Innu-aimun
+name.language.moh	Mohawk
+name.language.mos	Mossi
+name.language.mr	Marathi
+name.language.ms	Melayu
+name.language.mt	Malta
+name.language.mua	Mundang
+name.language.mul	Beberapa Bahasa
+name.language.mus	Bahasa Muskogee
+name.language.mwl	Miranda
+name.language.mwr	Marwari
+name.language.mwv	Mentawai
+name.language.my	Burma
+name.language.mye	Myene
+name.language.myv	Eryza
+name.language.mzn	Mazanderani
+name.language.na	Nauru
+name.language.nap	Neapolitan
+name.language.naq	Nama
+name.language.nb	Bokmål Norwegia
+name.language.nd	Ndebele Utara
+name.language.nds	Jerman Rendah
+name.language.ne	Nepali
+name.language.new	Newari
+name.language.ng	Ndonga
+name.language.nia	Nias
+name.language.niu	Niuea
+name.language.nl	Belanda
+name.language.nmg	Kwasio
+name.language.nn	Nynorsk Norwegia
+name.language.nnh	Ngiemboon
+name.language.no	Norwegia
+name.language.nog	Nogai
+name.language.non	Norse Kuno
+name.language.nqo	N’Ko
+name.language.nr	Ndebele Selatan
+name.language.nso	Sotho Utara
+name.language.nus	Nuer
+name.language.nv	Navajo
+name.language.nwc	Newari Klasik
+name.language.ny	Nyanja
+name.language.nym	Nyamwezi
+name.language.nyn	Nyankole
+name.language.nyo	Nyoro
+name.language.nzi	Nzima
+name.language.oc	Ositania
+name.language.oj	Ojibwa
+name.language.ojb	Ojibwe Barat Laut
+name.language.ojc	Ojibwe Tengah
+name.language.ojs	Oji-Cree
+name.language.ojw	Ojibwe Barat
+name.language.oka	Okanagan
+name.language.om	Oromo
+name.language.or	Oriya
+name.language.os	Ossetia
+name.language.osa	Osage
+name.language.ota	Turki Osmani
+name.language.pa	Punjabi
+name.language.pag	Pangasina
+name.language.pal	Pahlevi
+name.language.pam	Pampanga
+name.language.pap	Papiamento
+name.language.pau	Palau
+name.language.pcm	Pidgin Nigeria
+name.language.pdc	Jerman Pennsylvania
+name.language.peo	Persia Kuno
+name.language.phn	Funisia
+name.language.pi	Pali
+name.language.pis	Pijin
+name.language.pl	Polski
+name.language.pon	Pohnpeia
+name.language.pqm	Maliseet-Passamaquoddy
+name.language.prg	Prusia
+name.language.pro	Provencal Lama
+name.language.ps	Pashto
+name.language.pt	Portugis
+name.language.pt-PT	Portugis (Eropa)
+name.language.qu	Quechua
+name.language.quc	Kʼicheʼ
+name.language.raj	Rajasthani
+name.language.rap	Rapanui
+name.language.rar	Rarotonga
+name.language.rhg	Rohingya
+name.language.rm	Reto-Roman
+name.language.rn	Rundi
+name.language.ro	Rumania
+name.language.ro-MD	Moldavia
+name.language.rof	Rombo
+name.language.rom	Romani
+name.language.rtm	Rotuma
+name.language.ru	Rusia
+name.language.rup	Aromania
+name.language.rw	Kinyarwanda
+name.language.rwk	Rwa
+name.language.sa	Sanskerta
+name.language.sad	Sandawe
+name.language.sah	Sakha
+name.language.sam	Aram Samaria
+name.language.saq	Samburu
+name.language.sas	Sasak
+name.language.sat	Santali
+name.language.sba	Ngambai
+name.language.sbp	Sangu
+name.language.sc	Sardinia
+name.language.scn	Sisilia
+name.language.sco	Skotlandia
+name.language.sd	Sindhi
+name.language.sdh	Kurdi Selatan
+name.language.se	Sami Utara
+name.language.see	Seneca
+name.language.seh	Sena
+name.language.sei	Seri
+name.language.sel	Selkup
+name.language.ses	Koyraboro Senni
+name.language.sg	Sango
+name.language.sga	Irlandia Kuno
+name.language.sh	Serbo-Kroasia
+name.language.shi	Tachelhit
+name.language.shn	Shan
+name.language.shu	Arab Suwa
+name.language.si	Sinhala
+name.language.sid	Sidamo
+name.language.sk	Slovak
+name.language.sl	Slovenia
+name.language.slh	Lushootseed Selatan
+name.language.sli	Silesia Rendah
+name.language.sly	Selayar
+name.language.sm	Samoa
+name.language.sma	Sami Selatan
+name.language.smj	Lule Sami
+name.language.smn	Inari Sami
+name.language.sms	Skolt Sami
+name.language.sn	Shona
+name.language.snk	Soninke
+name.language.so	Somalia
+name.language.sog	Sogdien
+name.language.sq	Albania
+name.language.sr	Serbia
+name.language.srn	Sranan Tongo
+name.language.srr	Serer
+name.language.ss	Swati
+name.language.ssy	Saho
+name.language.st	Sotho Selatan
+name.language.str	Salish Selat
+name.language.su	Sunda
+name.language.suk	Sukuma
+name.language.sus	Susu
+name.language.sux	Sumeria
+name.language.sv	Swedia
+name.language.sw	Swahili
+name.language.sw-CD	Swahili (Kongo)
+name.language.swb	Komoria
+name.language.syc	Suriah Klasik
+name.language.syr	Suriah
+name.language.szl	Silesia
+name.language.ta	Tamil
+name.language.tce	Tutchone Selatan
+name.language.tcy	Tulu
+name.language.te	Telugu
+name.language.tem	Timne
+name.language.teo	Teso
+name.language.ter	Tereno
+name.language.tet	Tetun
+name.language.tg	Tajik
+name.language.tgx	Tagish
+name.language.th	Thai
+name.language.tht	Tahltan
+name.language.ti	Tigrinya
+name.language.tig	Tigre
+name.language.tiv	Tiv
+name.language.tk	Turkmen
+name.language.tkl	Tokelau
+name.language.tl	Tagalog
+name.language.tlh	Klingon
+name.language.tli	Tlingit
+name.language.tmh	Tamashek
+name.language.tn	Tswana
+name.language.to	Tonga
+name.language.tog	Nyasa Tonga
+name.language.tok	Toki Pona
+name.language.tpi	Tok Pisin
+name.language.tr	Turki
+name.language.tru	Turoyo
+name.language.trv	Taroko
+name.language.ts	Tsonga
+name.language.tsi	Tsimshia
+name.language.tt	Tatar
+name.language.ttm	Tutchone Utara
+name.language.ttt	Tat Muslim
+name.language.tum	Tumbuka
+name.language.tvl	Tuvalu
+name.language.tw	Twi
+name.language.twq	Tasawaq
+name.language.ty	Tahiti
+name.language.tyv	Tuvinia
+name.language.tzm	Tamazight Maroko Tengah
+name.language.udm	Udmurt
+name.language.ug	Uyghur
+name.language.uga	Ugarit
+name.language.uk	Ukraina
+name.language.umb	Umbundu
+name.language.und	Bahasa Tidak Dikenal
+name.language.ur	Urdu
+name.language.uz	Uzbek
+name.language.vai	Vai
+name.language.ve	Venda
+name.language.vec	Venesia
+name.language.vi	Vietnam
+name.language.vmw	Makhuwa
+name.language.vo	Volapuk
+name.language.vot	Votia
+name.language.vun	Vunjo
+name.language.wa	Walloon
+name.language.wae	Walser
+name.language.wal	Walamo
+name.language.war	Warai
+name.language.was	Washo
+name.language.wbp	Warlpiri
+name.language.wo	Wolof
+name.language.wuu	Wu Tionghoa
+name.language.xal	Kalmuk
+name.language.xh	Xhosa
+name.language.xnr	Kangri
+name.language.xog	Soga
+name.language.yao	Yao
+name.language.yap	Yapois
+name.language.yav	Yangben
+name.language.ybb	Yemba
+name.language.yi	Yiddish
+name.language.yo	Yoruba
+name.language.yrl	Nheengatu
+name.language.yue	Kanton
+name.language.za	Zhuang
+name.language.zap	Zapotek
+name.language.zbl	Blissymbol
+name.language.zen	Zenaga
+name.language.zgh	Tamazight Maroko Standar
+name.language.zh	Tionghoa
+name.language.zu	Zulu
+name.language.zun	Zuni
+name.language.zxx	Tidak ada konten linguistik
+name.language.zza	Zaza
+name.long.field.day	hari
+name.long.field.dayPeriod	AM/PM
+name.long.field.era	era
+name.long.field.hour	jam
+name.long.field.minute	menit
+name.long.field.month	bulan
+name.long.field.quarter	kuartal
+name.long.field.second	detik
+name.long.field.timeZoneName	zona waktu
+name.long.field.weekOfYear	minggu
+name.long.field.weekday	hari dalam seminggu
+name.long.field.year	tahun
+name.narrow.field.day	h
+name.narrow.field.dayPeriod	AM/PM
+name.narrow.field.era	era
+name.narrow.field.hour	j
+name.narrow.field.minute	m
+name.narrow.field.month	bln.
+name.narrow.field.quarter	krtl.
+name.narrow.field.second	d
+name.narrow.field.timeZoneName	zona wkt
+name.narrow.field.weekOfYear	mgg.
+name.narrow.field.weekday	hari dlm seminggu
+name.narrow.field.year	thn.
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	Dunia
+name.region.002	Afrika
+name.region.003	Amerika Utara
+name.region.005	Amerika Selatan
+name.region.009	Oseania
+name.region.011	Afrika Bagian Barat
+name.region.013	Amerika Tengah
+name.region.014	Afrika Bagian Timur
+name.region.015	Afrika Bagian Utara
+name.region.017	Afrika Bagian Tengah
+name.region.018	Afrika Bagian Selatan
+name.region.019	Amerika
+name.region.021	Amerika Bagian Utara
+name.region.029	Kepulauan Karibia
+name.region.030	Asia Bagian Timur
+name.region.034	Asia Bagian Selatan
+name.region.035	Asia Tenggara
+name.region.039	Eropa Bagian Selatan
+name.region.053	Australasia
+name.region.054	Melanesia
+name.region.057	Wilayah Mikronesia
+name.region.061	Polinesia
+name.region.142	Asia
+name.region.143	Asia Tengah
+name.region.145	Asia Bagian Barat
+name.region.150	Eropa
+name.region.151	Eropa Bagian Timur
+name.region.154	Eropa Bagian Utara
+name.region.155	Eropa Bagian Barat
+name.region.202	Afrika Sub-Sahara
+name.region.419	Amerika Latin
+name.region.AC	Pulau Ascension
+name.region.AD	Andorra
+name.region.AE	Uni Emirat Arab
+name.region.AF	Afganistan
+name.region.AG	Antigua dan Barbuda
+name.region.AI	Anguilla
+name.region.AL	Albania
+name.region.AM	Armenia
+name.region.AO	Angola
+name.region.AQ	Antarktika
+name.region.AR	Argentina
+name.region.AS	Samoa Amerika
+name.region.AT	Austria
+name.region.AU	Australia
+name.region.AW	Aruba
+name.region.AX	Kepulauan Aland
+name.region.AZ	Azerbaijan
+name.region.BA	Bosnia dan Herzegovina
+name.region.BB	Barbados
+name.region.BD	Bangladesh
+name.region.BE	Belgia
+name.region.BF	Burkina Faso
+name.region.BG	Bulgaria
+name.region.BH	Bahrain
+name.region.BI	Burundi
+name.region.BJ	Benin
+name.region.BL	Saint Barthélemy
+name.region.BM	Bermuda
+name.region.BN	Brunei
+name.region.BO	Bolivia
+name.region.BQ	Belanda Karibia
+name.region.BR	Brasil
+name.region.BS	Bahama
+name.region.BT	Bhutan
+name.region.BV	Pulau Bouvet
+name.region.BW	Botswana
+name.region.BY	Belarus
+name.region.BZ	Belize
+name.region.CA	Kanada
+name.region.CC	Kepulauan Cocos (Keeling)
+name.region.CD	Kongo - Kinshasa
+name.region.CF	Republik Afrika Tengah
+name.region.CG	Kongo - Brazzaville
+name.region.CH	Swiss
+name.region.CI	Côte d’Ivoire
+name.region.CK	Kepulauan Cook
+name.region.CL	Cile
+name.region.CM	Kamerun
+name.region.CN	Tiongkok
+name.region.CO	Kolombia
+name.region.CP	Pulau Clipperton
+name.region.CQ	Sark
+name.region.CR	Kosta Rika
+name.region.CU	Kuba
+name.region.CV	Tanjung Verde
+name.region.CW	Curaçao
+name.region.CX	Pulau Natal
+name.region.CY	Siprus
+name.region.CZ	Ceko
+name.region.DE	Jerman
+name.region.DG	Diego Garcia
+name.region.DJ	Jibuti
+name.region.DK	Denmark
+name.region.DM	Dominika
+name.region.DO	Republik Dominika
+name.region.DZ	Aljazair
+name.region.EA	Ceuta dan Melilla
+name.region.EC	Ekuador
+name.region.EE	Estonia
+name.region.EG	Mesir
+name.region.EH	Sahara Barat
+name.region.ER	Eritrea
+name.region.ES	Spanyol
+name.region.ET	Etiopia
+name.region.EU	Uni Eropa
+name.region.EZ	Zona Euro
+name.region.FI	Finlandia
+name.region.FJ	Fiji
+name.region.FK	Kepulauan Falkland
+name.region.FM	Mikronesia
+name.region.FO	Kepulauan Faroe
+name.region.FR	Prancis
+name.region.GA	Gabon
+name.region.GB	Inggris Raya
+name.region.GD	Grenada
+name.region.GE	Georgia
+name.region.GF	Guyana Prancis
+name.region.GG	Guernsey
+name.region.GH	Ghana
+name.region.GI	Gibraltar
+name.region.GL	Greenland
+name.region.GM	Gambia
+name.region.GN	Guinea
+name.region.GP	Guadeloupe
+name.region.GQ	Guinea Ekuatorial
+name.region.GR	Yunani
+name.region.GS	Georgia Selatan & Kep. Sandwich Selatan
+name.region.GT	Guatemala
+name.region.GU	Guam
+name.region.GW	Guinea-Bissau
+name.region.GY	Guyana
+name.region.HK	Hong Kong DAK Tiongkok
+name.region.HM	Pulau Heard dan Kepulauan McDonald
+name.region.HN	Honduras
+name.region.HR	Kroasia
+name.region.HT	Haiti
+name.region.HU	Hungaria
+name.region.IC	Kepulauan Canaria
+name.region.ID	Indonesia
+name.region.IE	Irlandia
+name.region.IL	Israel
+name.region.IM	Pulau Man
+name.region.IN	India
+name.region.IO	Wilayah Inggris di Samudra Hindia
+name.region.IQ	Irak
+name.region.IR	Iran
+name.region.IS	Islandia
+name.region.IT	Italia
+name.region.JE	Jersey
+name.region.JM	Jamaika
+name.region.JO	Yordania
+name.region.JP	Jepang
+name.region.KE	Kenya
+name.region.KG	Kirgizstan
+name.region.KH	Kamboja
+name.region.KI	Kiribati
+name.region.KM	Komoro
+name.region.KN	Saint Kitts dan Nevis
+name.region.KP	Korea Utara
+name.region.KR	Korea Selatan
+name.region.KW	Kuwait
+name.region.KY	Kepulauan Cayman
+name.region.KZ	Kazakhstan
+name.region.LA	Laos
+name.region.LB	Lebanon
+name.region.LC	Saint Lucia
+name.region.LI	Liechtenstein
+name.region.LK	Sri Lanka
+name.region.LR	Liberia
+name.region.LS	Lesotho
+name.region.LT	Lituania
+name.region.LU	Luksemburg
+name.region.LV	Latvia
+name.region.LY	Libya
+name.region.MA	Maroko
+name.region.MC	Monako
+name.region.MD	Moldova
+name.region.ME	Montenegro
+name.region.MF	Saint Martin
+name.region.MG	Madagaskar
+name.region.MH	Kepulauan Marshall
+name.region.MK	Makedonia Utara
+name.region.ML	Mali
+name.region.MM	Myanmar (Burma)
+name.region.MN	Mongolia
+name.region.MO	Makau DAK Tiongkok
+name.region.MP	Kepulauan Mariana Utara
+name.region.MQ	Martinik
+name.region.MR	Mauritania
+name.region.MS	Montserrat
+name.region.MT	Malta
+name.region.MU	Mauritius
+name.region.MV	Maladewa
+name.region.MW	Malawi
+name.region.MX	Meksiko
+name.region.MY	Malaysia
+name.region.MZ	Mozambik
+name.region.NA	Namibia
+name.region.NC	Kaledonia Baru
+name.region.NE	Niger
+name.region.NF	Kepulauan Norfolk
+name.region.NG	Nigeria
+name.region.NI	Nikaragua
+name.region.NL	Belanda
+name.region.NO	Norwegia
+name.region.NP	Nepal
+name.region.NR	Nauru
+name.region.NU	Niue
+name.region.NZ	Selandia Baru
+name.region.OM	Oman
+name.region.PA	Panama
+name.region.PE	Peru
+name.region.PF	Polinesia Prancis
+name.region.PG	Papua Nugini
+name.region.PH	Filipina
+name.region.PK	Pakistan
+name.region.PL	Polandia
+name.region.PM	Saint Pierre dan Miquelon
+name.region.PN	Kepulauan Pitcairn
+name.region.PR	Puerto Riko
+name.region.PS	Wilayah Palestina
+name.region.PT	Portugal
+name.region.PW	Palau
+name.region.PY	Paraguay
+name.region.QA	Qatar
+name.region.QO	Oseania Luar
+name.region.RE	Réunion
+name.region.RO	Rumania
+name.region.RS	Serbia
+name.region.RU	Rusia
+name.region.RW	Rwanda
+name.region.SA	Arab Saudi
+name.region.SB	Kepulauan Solomon
+name.region.SC	Seychelles
+name.region.SD	Sudan
+name.region.SE	Swedia
+name.region.SG	Singapura
+name.region.SH	Saint Helena
+name.region.SI	Slovenia
+name.region.SJ	Kepulauan Svalbard dan Jan Mayen
+name.region.SK	Slovakia
+name.region.SL	Sierra Leone
+name.region.SM	San Marino
+name.region.SN	Senegal
+name.region.SO	Somalia
+name.region.SR	Suriname
+name.region.SS	Sudan Selatan
+name.region.ST	Sao Tome dan Principe
+name.region.SV	El Salvador
+name.region.SX	Sint Maarten
+name.region.SY	Suriah
+name.region.SZ	eSwatini
+name.region.TA	Tristan da Cunha
+name.region.TC	Kepulauan Turks dan Caicos
+name.region.TD	Chad
+name.region.TF	Wilayah Selatan Prancis
+name.region.TG	Togo
+name.region.TH	Thailand
+name.region.TJ	Tajikistan
+name.region.TK	Tokelau
+name.region.TL	Timor Leste
+name.region.TM	Turkmenistan
+name.region.TN	Tunisia
+name.region.TO	Tonga
+name.region.TR	Turki
+name.region.TT	Trinidad dan Tobago
+name.region.TV	Tuvalu
+name.region.TW	Taiwan
+name.region.TZ	Tanzania
+name.region.UA	Ukraina
+name.region.UG	Uganda
+name.region.UM	Kepulauan Terluar AS
+name.region.UN	Perserikatan Bangsa-Bangsa
+name.region.US	Amerika Serikat
+name.region.UY	Uruguay
+name.region.UZ	Uzbekistan
+name.region.VA	Vatikan
+name.region.VC	Saint Vincent dan Grenadine
+name.region.VE	Venezuela
+name.region.VG	Kepulauan Virgin Britania Raya
+name.region.VI	Kepulauan Virgin Amerika Serikat
+name.region.VN	Vietnam
+name.region.VU	Vanuatu
+name.region.WF	Kepulauan Wallis dan Futuna
+name.region.WS	Samoa
+name.region.XA	Aksen Asing
+name.region.XB	Pseudo-Bidi
+name.region.XK	Kosovo
+name.region.YE	Yaman
+name.region.YT	Mayotte
+name.region.ZA	Afrika Selatan
+name.region.ZM	Zambia
+name.region.ZW	Zimbabwe
+name.region.ZZ	Wilayah Tidak Dikenal
+name.script.Adlm	Adlam
+name.script.Afak	Afaka
+name.script.Aghb	Albania Kaukasia
+name.script.Aran	Nastaliq
+name.script.Armi	Aram Imperial
+name.script.Armn	Armenia
+name.script.Avst	Avesta
+name.script.Bamu	Bamum
+name.script.Bass	Bassa Vah
+name.script.Batk	Batak
+name.script.Beng	Bengali
+name.script.Bhks	Bhaiksuki
+name.script.Blis	Blissymbol
+name.script.Bopo	Bopomofo
+name.script.Brah	Brahmi
+name.script.Brai	Braille
+name.script.Bugi	Bugis
+name.script.Buhd	Buhid
+name.script.Cakm	Chakma
+name.script.Cans	Simbol Aborigin Kanada Kesatuan
+name.script.Cari	Karia
+name.script.Cher	Cherokee
+name.script.Chrs	Chorasmian
+name.script.Cirt	Cirth
+name.script.Copt	Koptik
+name.script.Cpmn	Cypro-Minoan
+name.script.Cprt	Siprus
+name.script.Cyrl	Sirilik
+name.script.Cyrs	Gereja Slavonia Sirilik Lama
+name.script.Deva	Dewanagari
+name.script.Diak	Dives Akuru
+name.script.Dogr	Dogra
+name.script.Dsrt	Deseret
+name.script.Dupl	Stenografi Duployan
+name.script.Egyd	Demotik Mesir
+name.script.Egyh	Hieratik Mesir
+name.script.Egyp	Hieroglip Mesir
+name.script.Elba	Elbasan
+name.script.Elym	Elymaic
+name.script.Ethi	Etiopia
+name.script.Geok	Georgian Khutsuri
+name.script.Geor	Georgia
+name.script.Glag	Glagolitic
+name.script.Gong	Gunjala Gondi
+name.script.Gonm	Masaram Gondi
+name.script.Goth	Gothic
+name.script.Gran	Grantha
+name.script.Grek	Yunani
+name.script.Gujr	Gujarat
+name.script.Guru	Gurmukhi
+name.script.Hanb	Han dengan Bopomofo
+name.script.Hang	Hangul
+name.script.Hani	Han
+name.script.Hano	Hanunoo
+name.script.Hans	Sederhana
+name.script.Hant	Tradisional
+name.script.Hatr	Hatran
+name.script.Hebr	Ibrani
+name.script.Hira	Hiragana
+name.script.Hluw	Hieroglif Anatolia
+name.script.Hmng	Pahawh Hmong
+name.script.Hmnp	Nyiakeng Puachue Hmong
+name.script.Hrkt	Katakana atau Hiragana
+name.script.Hung	Hungaria Kuno
+name.script.Inds	Indus
+name.script.Ital	Italia Lama
+name.script.Java	Jawa
+name.script.Jpan	Jepang
+name.script.Jurc	Jurchen
+name.script.Kali	Kayah Li
+name.script.Kana	Katakana
+name.script.Khar	Kharoshthi
+name.script.Khmr	Khmer
+name.script.Khoj	Khojki
+name.script.Kits	Skrip kecil Khitan
+name.script.Knda	Kannada
+name.script.Kore	Korea
+name.script.Kpel	Kpelle
+name.script.Kthi	Kaithi
+name.script.Lana	Lanna
+name.script.Laoo	Laos
+name.script.Latf	Latin Fraktur
+name.script.Latg	Latin Gaelik
+name.script.Latn	Latin
+name.script.Lepc	Lepcha
+name.script.Limb	Limbu
+name.script.Lina	Linear A
+name.script.Linb	Linear B
+name.script.Lisu	Fraser
+name.script.Lyci	Lycia
+name.script.Lydi	Lydia
+name.script.Mahj	Mahajani
+name.script.Maka	Makassar
+name.script.Mand	Mandae
+name.script.Mani	Manikhei
+name.script.Marc	Marchen
+name.script.Maya	Hieroglip Maya
+name.script.Medf	Medefaidrin
+name.script.Mend	Mende
+name.script.Merc	Kursif Meroitik
+name.script.Mero	Meroitik
+name.script.Mlym	Malayalam
+name.script.Mong	Mongolia
+name.script.Mroo	Mro
+name.script.Mtei	Meitei Mayek
+name.script.Mult	Multani
+name.script.Mymr	Myanmar
+name.script.Nand	Nandinagari
+name.script.Narb	Arab Utara Kuno
+name.script.Nbat	Nabataea
+name.script.Nkgb	Naxi Geba
+name.script.Nkoo	N’Ko
+name.script.Nshu	Nushu
+name.script.Ogam	Ogham
+name.script.Olck	Chiki Lama
+name.script.Orkh	Orkhon
+name.script.Orya	Oriya
+name.script.Osge	Osage
+name.script.Osma	Osmanya
+name.script.Ougr	Uyghur Lama
+name.script.Palm	Palmira
+name.script.Pauc	Pau Cin Hau
+name.script.Perm	Permik Kuno
+name.script.Phag	Phags-pa
+name.script.Phli	Pahlevi
+name.script.Phlp	Mazmur Pahlevi
+name.script.Phlv	Kitab Pahlevi
+name.script.Phnx	Phoenix
+name.script.Plrd	Fonetik Pollard
+name.script.Prti	Prasasti Parthia
+name.script.Qaag	Zawgyi
+name.script.Rjng	Rejang
+name.script.Rohg	Hanifi
+name.script.Roro	Rongorongo
+name.script.Runr	Runik
+name.script.Samr	Samaria
+name.script.Sara	Sarati
+name.script.Sarb	Arab Selatan Kuno
+name.script.Saur	Saurashtra
+name.script.Sgnw	Tulisan Isyarat
+name.script.Shaw	Shavia
+name.script.Shrd	Sharada
+name.script.Sidd	Siddham
+name.script.Sind	Khudawadi
+name.script.Sinh	Sinhala
+name.script.Sogd	Sogdian
+name.script.Sogo	Sogdian Lama
+name.script.Sora	Sora Sompeng
+name.script.Soyo	Soyombo
+name.script.Sund	Sunda
+name.script.Sylo	Syloti Nagri
+name.script.Syrc	Suriah
+name.script.Syre	Suriah Estrangelo
+name.script.Syrj	Suriah Barat
+name.script.Syrn	Suriah Timur
+name.script.Tagb	Tagbanwa
+name.script.Takr	Takri
+name.script.Tale	Tai Le
+name.script.Talu	Tai Lue Baru
+name.script.Taml	Tamil
+name.script.Tang	Tangut
+name.script.Tavt	Tai Viet
+name.script.Telu	Telugu
+name.script.Teng	Tenghwar
+name.script.Tfng	Tifinagh
+name.script.Tglg	Tagalog
+name.script.Thaa	Thaana
+name.script.Tibt	Tibet
+name.script.Tirh	Tirhuta
+name.script.Tnsa	Tangsa
+name.script.Toto	Toto (txo)
+name.script.Ugar	Ugaritik
+name.script.Vaii	Vai
+name.script.Visp	Ucapan Terlihat
+name.script.Vith	Vithkuqi
+name.script.Wara	Varang Kshiti
+name.script.Wcho	Wancho
+name.script.Wole	Woleai
+name.script.Xpeo	Persia Kuno
+name.script.Xsux	Cuneiform Sumero-Akkadia
+name.script.Yezi	Yezidi
+name.script.Yiii	Yi
+name.script.Zanb	Zanabazar Square
+name.script.Zinh	Warisan
+name.script.Zmth	Notasi Matematika
+name.script.Zsye	Emoji
+name.script.Zsym	Simbol
+name.script.Zxxx	Tidak Tertulis
+name.script.Zyyy	Umum
+name.script.Zzzz	Skrip Tidak Dikenal
+name.short.field.day	hr
+name.short.field.dayPeriod	AM/PM
+name.short.field.era	era
+name.short.field.hour	jam
+name.short.field.minute	mnt.
+name.short.field.month	bln.
+name.short.field.quarter	krtl.
+name.short.field.second	dtk.
+name.short.field.timeZoneName	zona wkt
+name.short.field.weekOfYear	mgg.
+name.short.field.weekday	hari dlm seminggu
+name.short.field.year	thn.
+name.short.language.az	Azeri
+name.short.language.en-GB	Inggris (UK)
+name.short.region.GB	UK
+name.short.region.HK	Hong Kong
+name.short.region.MO	Makau
+name.short.region.PS	Palestina
+name.short.region.UN	PBB
+name.short.region.US	AS
+name.variant.1606NICT	Prancis Pertengahan Akhir sampai 1606
+name.variant.1694ACAD	Prancis Modern Awal
+name.variant.1901	Ortografi Jerman Tradisional
+name.variant.1959ACAD	Akademik
+name.variant.1994	Ortografi Resia Standar
+name.variant.1996	Ortografi Jerman 1996
+name.variant.ABL1943	Formulasi ortografi 1943
+name.variant.AKUAPEM	AKUAPIM
+name.variant.ALALC97	ALA-LC Latin, edisi 1997
+name.variant.ALUKU	Dialek Aluku
+name.variant.AO1990	Perjanjian Ortografi Bahasa Portugis 1990
+name.variant.ARANES	ARAN
+name.variant.AREVELA	Armenia Timur
+name.variant.AREVMDA	Armenia Barat
+name.variant.ARKAIKA	Arkaika
+name.variant.ASANTE	Asante
+name.variant.AUVERN	Auvern
+name.variant.BAKU1926	Alfabet Latin Turki Terpadu
+name.variant.BALANKA	Dialek Balanka Anii
+name.variant.BARLA	Kelompok dialek Barlavento Kabuverdianu
+name.variant.BASICENG	Basiceng
+name.variant.BAUDDHA	Bauddha
+name.variant.BISCAYAN	BISKAY
+name.variant.BISKE	Dialek San Giorgio/Bila
+name.variant.BOHORIC	Alfabet Bohorič
+name.variant.BOONT	Boontling
+name.variant.BORNHOLM	Bornholm
+name.variant.CISAUP	Cisaup
+name.variant.COLB1945	Konvensi Ortografi Portugis-Brasil 1945
+name.variant.CORNU	Cornu
+name.variant.CREISS	Creiss
+name.variant.DAJNKO	Alfabet Dajnko
+name.variant.FONIPA	Fonetik IPA
+name.variant.FONUPA	Fonetik UPA
+name.variant.HEPBURN	Hepburn Latin
+name.variant.HOGNORSK	NORWEDIA TINGGI
+name.variant.KKCOR	Ortografi Umum
+name.variant.LIPAW	Dialek Lipovaz Resia
+name.variant.MONOTON	Monoton
+name.variant.NDYUKA	Dialek Ndyuka
+name.variant.NEDIS	Dialek Natiso
+name.variant.NJIVA	Dialek Gniva/Njiva
+name.variant.OSOJS	Dialek Oseacco/Osojane
+name.variant.PAMAKA	Dialek Pamaka
+name.variant.PINYIN	Pinyin Latin
+name.variant.POLYTON	Politon
+name.variant.POSIX	Komputer
+name.variant.REVISED	Ortografi Revisi
+name.variant.ROZAJ	Resia
+name.variant.SAAHO	Saho
+name.variant.SCOTLAND	Inggris Standar Skotlandia
+name.variant.SCOUSE	Skaus
+name.variant.SOLBA	Dialek Stolvizza/Solbica
+name.variant.TARASK	Ortografi Taraskievica
+name.variant.UCCOR	Ortografi Terpadu
+name.variant.UCRCOR	Ortografi Revisi Terpadu
+name.variant.VALENCIA	Valencia
+name.variant.WADEGILE	Wade-Giles Latin
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00|¤ #,##0.00|{0}–{1}
 relative.long.day.auto	-2=kemarin dulu|-1=kemarin|0=hari ini|1=besok|2=lusa

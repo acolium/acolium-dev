@@ -185,6 +185,7 @@ currency.XCD	kelet-karibi dollár||$
 currency.XCG	karibi forint|Cg.|
 currency.XOF	CFA frank BCEAO|F CFA|
 currency.XPF	csendes-óceáni valutaközösségi frank|CFPF|
+currency.XXX	ismeretlen pénznem|¤||(ismeretlen pénznem)
 currency.YER	jemeni riál||
 currency.ZAR	dél-afrikai rand||R
 currency.ZMW	zambiai kwacha||ZK
@@ -199,6 +200,1131 @@ list.disjunction.short	{0} vagy {1}|{0}, {1}|{0}, {1}|{0} vagy {1}
 list.unit.long	{0} és {1}|{0}, {1}|{0}, {1}|{0} és {1}
 list.unit.narrow	{0} és {1}|{0}, {1}|{0}, {1}|{0} és {1}
 list.unit.short	{0} és {1}|{0}, {1}|{0}, {1}|{0} és {1}
+name.calendar.buddhist	Buddhista naptár
+name.calendar.chinese	Kínai naptár
+name.calendar.coptic	Kopt naptár
+name.calendar.dangi	Dangi naptár
+name.calendar.ethioaa	Etióp amete alem naptár
+name.calendar.ethiopic	Etióp naptár
+name.calendar.gregory	Gergely-naptár
+name.calendar.hebrew	Héber naptár
+name.calendar.indian	Indiai nemzeti naptár
+name.calendar.islamic	Hidzsra naptár
+name.calendar.islamic-civil	Hidzsra naptár (táblázatos, polgári)
+name.calendar.islamic-umalqura	Hidzsra naptár (Umm al-Qura)
+name.calendar.iso8601	ISO-8601 naptár
+name.calendar.japanese	Japán naptár
+name.calendar.persian	Perzsa naptár
+name.calendar.roc	Kínai köztársasági naptár
+name.language.aa	afar
+name.language.ab	abház
+name.language.ace	achinéz
+name.language.ach	akoli
+name.language.ada	adangme
+name.language.ady	adyghe
+name.language.ae	avesztán
+name.language.af	afrikaans
+name.language.afh	afrihili
+name.language.agq	agem
+name.language.ain	ainu
+name.language.ak	akan
+name.language.akk	akkád
+name.language.ale	aleut
+name.language.am	amhara
+name.language.an	aragonéz
+name.language.ang	óangol
+name.language.ann	obolo
+name.language.anp	angika
+name.language.apc	levantei arab
+name.language.ar	arab
+name.language.ar-001	modern szabványos arab
+name.language.arc	arámi
+name.language.arn	mapucse
+name.language.arp	arapaho
+name.language.ars	nedzsdi arab
+name.language.arw	aravak
+name.language.as	asszámi
+name.language.asa	asu
+name.language.ast	asztúr
+name.language.atj	attikamek
+name.language.av	avar
+name.language.awa	awádi
+name.language.ay	ajmara
+name.language.az	azerbajdzsáni
+name.language.ba	baskír
+name.language.bal	balucsi
+name.language.ban	balinéz
+name.language.bas	basza
+name.language.bax	bamun
+name.language.bbj	gomala
+name.language.be	belarusz
+name.language.bej	bedzsa
+name.language.bem	bemba
+name.language.bez	bena
+name.language.bfd	bafut
+name.language.bg	bolgár
+name.language.bgc	haryanvi
+name.language.bgn	nyugati beludzs
+name.language.bho	bodzspuri
+name.language.bi	bislama
+name.language.bik	bikol
+name.language.bin	bini
+name.language.bkm	kom
+name.language.bla	siksika
+name.language.blo	anii
+name.language.bm	bambara
+name.language.bn	bangla
+name.language.bo	tibeti
+name.language.br	breton
+name.language.bra	braj
+name.language.brx	bodo
+name.language.bs	bosnyák
+name.language.bss	koszi
+name.language.bua	burját
+name.language.bug	buginéz
+name.language.bum	bulu
+name.language.byn	blin
+name.language.byv	medumba
+name.language.ca	katalán
+name.language.cad	caddo
+name.language.car	karib
+name.language.cay	kajuga
+name.language.cch	atszam
+name.language.ccp	csakma
+name.language.ce	csecsen
+name.language.ceb	szebuano
+name.language.cgg	kiga
+name.language.ch	csamoró
+name.language.chb	csibcsa
+name.language.chg	csagatáj
+name.language.chk	csukéz
+name.language.chm	mari
+name.language.chn	csinuk zsargon
+name.language.cho	csoktó
+name.language.chp	csipevé
+name.language.chr	cseroki
+name.language.chy	csejen
+name.language.ckb	közép-ázsiai kurd
+name.language.clc	csilkotin
+name.language.co	korzikai
+name.language.cop	kopt
+name.language.cr	krí
+name.language.crg	micsif
+name.language.crh	krími tatár
+name.language.crj	délkeleti krí
+name.language.crk	síksági krí
+name.language.crl	északkeleti krí
+name.language.crm	moose krí
+name.language.crr	karolinai algonkin
+name.language.crs	szeszelva kreol francia
+name.language.cs	cseh
+name.language.csb	kasub
+name.language.csw	mocsári krí
+name.language.cu	egyházi szláv
+name.language.cv	csuvas
+name.language.cy	walesi
+name.language.da	dán
+name.language.dak	dakota
+name.language.dar	dargva
+name.language.dav	taita
+name.language.de	német
+name.language.de-AT	osztrák német
+name.language.de-CH	svájci felnémet
+name.language.del	delavár
+name.language.den	szlevi
+name.language.dgr	dogrib
+name.language.din	dinka
+name.language.dje	zarma
+name.language.doi	dogri
+name.language.dsb	alsó-szorb
+name.language.dua	duala
+name.language.dum	közép holland
+name.language.dv	divehi
+name.language.dyo	jola-fonyi
+name.language.dyu	diula
+name.language.dz	dzsonga
+name.language.dzg	dazaga
+name.language.ebu	embu
+name.language.ee	eve
+name.language.efi	efik
+name.language.egy	óegyiptomi
+name.language.eka	ekadzsuk
+name.language.el	görög
+name.language.elx	elamit
+name.language.en	angol
+name.language.en-AU	ausztrál angol
+name.language.en-CA	kanadai angol
+name.language.en-GB	brit angol
+name.language.en-US	amerikai angol
+name.language.enm	közép angol
+name.language.eo	eszperantó
+name.language.es	spanyol
+name.language.es-419	latin-amerikai spanyol
+name.language.es-ES	európai spanyol
+name.language.es-MX	spanyol (mexikói)
+name.language.et	észt
+name.language.eu	baszk
+name.language.ewo	evondo
+name.language.fa	perzsa
+name.language.fa-AF	dari
+name.language.fan	fang
+name.language.fat	fanti
+name.language.ff	fulani
+name.language.fi	finn
+name.language.fil	filippínó
+name.language.fj	fidzsi
+name.language.fo	feröeri
+name.language.fr	francia
+name.language.fr-CA	kanadai francia
+name.language.fr-CH	svájci francia
+name.language.frc	cajun francia
+name.language.frm	közép francia
+name.language.fro	ófrancia
+name.language.frr	északi fríz
+name.language.frs	keleti fríz
+name.language.fur	friuli
+name.language.fy	nyugati fríz
+name.language.ga	ír
+name.language.gaa	ga
+name.language.gag	gagauz
+name.language.gan	gan kínai
+name.language.gay	gajo
+name.language.gba	gbaja
+name.language.gd	skóciai kelta
+name.language.gez	geez
+name.language.gil	ikiribati
+name.language.gl	gallego
+name.language.gmh	közép felső német
+name.language.gn	guarani
+name.language.goh	ófelső német
+name.language.gon	gondi
+name.language.gor	gorontalo
+name.language.got	gót
+name.language.grb	grebó
+name.language.grc	ógörög
+name.language.gsw	svájci német
+name.language.gu	gudzsaráti
+name.language.guz	guszii
+name.language.gv	man-szigeti
+name.language.gwi	gvicsin
+name.language.ha	hausza
+name.language.hai	haida
+name.language.hak	hakka kínai
+name.language.haw	hawaii
+name.language.hax	déli haida
+name.language.he	héber
+name.language.hi	hindi
+name.language.hi-Latn	hindi (latin)
+name.language.hil	ilokano
+name.language.hit	hettita
+name.language.hmn	hmong
+name.language.ho	hiri motu
+name.language.hr	horvát
+name.language.hsb	felső-szorb
+name.language.hsn	xiang kínai
+name.language.ht	haiti kreol
+name.language.hu	magyar
+name.language.hup	hupa
+name.language.hur	halkomelem
+name.language.hy	örmény
+name.language.hz	herero
+name.language.ia	interlingva
+name.language.iba	iban
+name.language.ibb	ibibio
+name.language.id	indonéz
+name.language.ie	interlingue
+name.language.ig	igbó
+name.language.ii	szecsuán ji
+name.language.ik	inupiak
+name.language.ikt	nyugat-kanadai inuit
+name.language.ilo	ilokó
+name.language.inh	ingus
+name.language.io	idó
+name.language.is	izlandi
+name.language.it	olasz
+name.language.iu	inuktitut
+name.language.ja	japán
+name.language.jbo	lojban
+name.language.jgo	ngomba
+name.language.jmc	machame
+name.language.jpr	zsidó-perzsa
+name.language.jrb	zsidó-arab
+name.language.jv	jávai
+name.language.ka	grúz
+name.language.kaa	kara-kalpak
+name.language.kab	kabije
+name.language.kac	kacsin
+name.language.kaj	jju
+name.language.kam	kamba
+name.language.kaw	kawi
+name.language.kbd	kabardi
+name.language.kbl	kanembu
+name.language.kcg	tyap
+name.language.kde	makonde
+name.language.kea	kabuverdianu
+name.language.kfo	koro
+name.language.kg	kongo
+name.language.kgp	kaingang
+name.language.kha	kaszi
+name.language.kho	kotanéz
+name.language.khq	kojra-csíni
+name.language.ki	kikuju
+name.language.kj	kuanyama
+name.language.kk	kazah
+name.language.kkj	kakó
+name.language.kl	grönlandi
+name.language.kln	kalendzsin
+name.language.km	khmer
+name.language.kmb	kimbundu
+name.language.kn	kannada
+name.language.ko	koreai
+name.language.koi	komi-permják
+name.language.kok	konkani
+name.language.kos	kosrei
+name.language.kpe	kpelle
+name.language.kr	kanuri
+name.language.krc	karacsáj-balkár
+name.language.krl	karelai
+name.language.kru	kuruh
+name.language.ks	kasmíri
+name.language.ksb	sambala
+name.language.ksf	bafia
+name.language.ksh	kölsch
+name.language.ku	kurd
+name.language.kum	kumük
+name.language.kut	kutenai
+name.language.kv	komi
+name.language.kw	korni
+name.language.kwk	kwakʼwala
+name.language.kxv	kuvi
+name.language.ky	kirgiz
+name.language.la	latin
+name.language.lad	ladino
+name.language.lag	langi
+name.language.lah	lahnda
+name.language.lam	lamba
+name.language.lb	luxemburgi
+name.language.lez	lezg
+name.language.lg	ganda
+name.language.li	limburgi
+name.language.lij	ligur
+name.language.lil	lillooet
+name.language.lkt	lakota
+name.language.lmo	lombard
+name.language.ln	lingala
+name.language.lo	lao
+name.language.lol	mongó
+name.language.lou	louisianai kreol
+name.language.loz	lozi
+name.language.lrc	északi luri
+name.language.lsm	samia
+name.language.lt	litván
+name.language.lu	luba-katanga
+name.language.lua	luba-lulua
+name.language.lui	luiseno
+name.language.lun	lunda
+name.language.lus	lushai
+name.language.luy	lujia
+name.language.lv	lett
+name.language.mad	madurai
+name.language.maf	mafa
+name.language.mag	magahi
+name.language.mai	maithili
+name.language.mak	makaszar
+name.language.man	mandingó
+name.language.mas	masai
+name.language.mde	maba
+name.language.mdf	moksán
+name.language.mdr	mandar
+name.language.men	mende
+name.language.mer	meru
+name.language.mfe	mauritiusi kreol
+name.language.mg	malgas
+name.language.mga	közép ír
+name.language.mgh	makua-metó
+name.language.mgo	meta’
+name.language.mh	marshalli
+name.language.mi	maori
+name.language.mic	mikmak
+name.language.min	minangkabau
+name.language.mk	macedón
+name.language.ml	malajálam
+name.language.mn	mongol
+name.language.mnc	mandzsu
+name.language.mni	manipuri
+name.language.moe	innu-aimun
+name.language.moh	mohawk
+name.language.mos	moszi
+name.language.mr	maráthi
+name.language.ms	maláj
+name.language.mt	máltai
+name.language.mua	mundang
+name.language.mul	több nyelv
+name.language.mus	krík
+name.language.mwl	mirandéz
+name.language.mwr	márvári
+name.language.my	burmai
+name.language.mye	myene
+name.language.myv	erzjány
+name.language.mzn	mázanderáni
+name.language.na	naurui
+name.language.nan	min nan kínai
+name.language.nap	nápolyi
+name.language.naq	nama
+name.language.nb	norvég (bokmål)
+name.language.nd	északi ndebele
+name.language.nds	alsónémet
+name.language.nds-NL	alsószász
+name.language.ne	nepáli
+name.language.new	nevari
+name.language.ng	ndonga
+name.language.nia	nias
+name.language.niu	niuei
+name.language.nl	holland
+name.language.nl-BE	flamand
+name.language.nmg	ngumba
+name.language.nn	norvég (nynorsk)
+name.language.nnh	ngiemboon
+name.language.no	norvég
+name.language.nog	nogaj
+name.language.non	óskandináv
+name.language.nqo	n’kó
+name.language.nr	déli ndebele
+name.language.nso	északi szeszotó
+name.language.nus	nuer
+name.language.nv	navahó
+name.language.nwc	klasszikus newari
+name.language.ny	nyandzsa
+name.language.nym	nyamvézi
+name.language.nyn	nyankole
+name.language.nyo	nyoró
+name.language.nzi	nzima
+name.language.oc	okszitán
+name.language.oj	ojibva
+name.language.ojb	északnyugati odzsibva
+name.language.ojc	középvidéki odzsibva
+name.language.ojs	odzsi-krí
+name.language.ojw	nyugati odzsibva
+name.language.oka	okanagan
+name.language.om	oromo
+name.language.or	odia
+name.language.os	oszét
+name.language.osa	osage
+name.language.ota	oszmán-török
+name.language.pa	pandzsábi
+name.language.pag	pangaszinan
+name.language.pal	pahlavi
+name.language.pam	pampangan
+name.language.pap	papiamento
+name.language.pau	palaui
+name.language.pcm	nigériai pidgin
+name.language.peo	óperzsa
+name.language.phn	főniciai
+name.language.pi	pali
+name.language.pis	pidzsin
+name.language.pl	lengyel
+name.language.pon	pohnpei
+name.language.pqm	maliseet-passamaquoddy
+name.language.prg	porosz
+name.language.pro	óprovánszi
+name.language.ps	pastu
+name.language.pt	portugál
+name.language.pt-BR	brazíliai portugál
+name.language.pt-PT	európai portugál
+name.language.qu	kecsua
+name.language.quc	kicse
+name.language.raj	radzsasztáni
+name.language.rap	rapanui
+name.language.rar	rarotongai
+name.language.rhg	rohingja
+name.language.rm	rétoromán
+name.language.rn	kirundi
+name.language.ro	román
+name.language.ro-MD	moldvai
+name.language.rof	rombo
+name.language.rom	roma
+name.language.ru	orosz
+name.language.rup	aromán
+name.language.rw	kinyarvanda
+name.language.rwk	rwo
+name.language.sa	szanszkrit
+name.language.sad	szandave
+name.language.sah	szaha
+name.language.sam	szamaritánus arámi
+name.language.saq	szamburu
+name.language.sas	sasak
+name.language.sat	szantáli
+name.language.sba	ngambay
+name.language.sbp	szangu
+name.language.sc	szardíniai
+name.language.scn	szicíliai
+name.language.sco	skót
+name.language.sd	szindhi
+name.language.sdh	dél-kurd
+name.language.se	északi számi
+name.language.see	szeneka
+name.language.seh	szena
+name.language.sel	szölkup
+name.language.ses	kojra-szenni
+name.language.sg	szangó
+name.language.sga	óír
+name.language.sh	szerbhorvát
+name.language.shi	tachelhit
+name.language.shn	san
+name.language.shu	csádi arab
+name.language.si	szingaléz
+name.language.sid	szidamó
+name.language.sk	szlovák
+name.language.sl	szlovén
+name.language.slh	déli lushootseed
+name.language.sm	szamoai
+name.language.sma	déli számi
+name.language.smj	lulei számi
+name.language.smn	inari számi
+name.language.sms	kolta számi
+name.language.sn	sona
+name.language.snk	szoninke
+name.language.so	szomáli
+name.language.sog	sogdien
+name.language.sq	albán
+name.language.sr	szerb
+name.language.srn	szranai tongó
+name.language.srr	szerer
+name.language.ss	sziszuati
+name.language.ssy	szahó
+name.language.st	déli szeszotó
+name.language.str	szorosmenti salish
+name.language.su	szundanéz
+name.language.suk	szukuma
+name.language.sus	szuszu
+name.language.sux	sumér
+name.language.sv	svéd
+name.language.sw	szuahéli
+name.language.sw-CD	kongói szuahéli
+name.language.swb	comorei
+name.language.syc	klasszikus szír
+name.language.syr	szír
+name.language.szl	sziléziai
+name.language.ta	tamil
+name.language.tce	déli tutchone
+name.language.te	telugu
+name.language.tem	temne
+name.language.teo	teszó
+name.language.ter	terenó
+name.language.tet	tetum
+name.language.tg	tadzsik
+name.language.tgx	tagish
+name.language.th	thai
+name.language.tht	tahltan
+name.language.ti	tigrinya
+name.language.tig	tigré
+name.language.tk	türkmén
+name.language.tkl	tokelaui
+name.language.tl	tagalog
+name.language.tlh	klingon
+name.language.tli	tlingit
+name.language.tmh	tamasek
+name.language.tn	szecsuáni
+name.language.to	tongai
+name.language.tog	nyugati nyasza
+name.language.tok	toki pona
+name.language.tpi	tok pisin
+name.language.tr	török
+name.language.trv	tarokó
+name.language.ts	conga
+name.language.tsi	csimsiáni
+name.language.tt	tatár
+name.language.ttm	északi tutchone
+name.language.tum	tumbuka
+name.language.tvl	tuvalu
+name.language.tw	twi
+name.language.twq	szavák
+name.language.ty	tahiti
+name.language.tyv	tuvai
+name.language.tzm	közép-atlaszi tamazigt
+name.language.udm	udmurt
+name.language.ug	ujgur
+name.language.uga	ugariti
+name.language.uk	ukrán
+name.language.umb	umbundu
+name.language.und	ismeretlen nyelv
+name.language.ur	urdu
+name.language.uz	üzbég
+name.language.ve	venda
+name.language.vec	velencei
+name.language.vi	vietnámi
+name.language.vmw	makua
+name.language.vo	volapük
+name.language.vot	votják
+name.language.vun	vunjo
+name.language.wa	vallon
+name.language.wae	walser
+name.language.wal	valamo
+name.language.war	varaó
+name.language.was	vasó
+name.language.wbp	warlpiri
+name.language.wo	volof
+name.language.wuu	wu kínai
+name.language.xal	kalmük
+name.language.xh	xhosza
+name.language.xnr	kangri
+name.language.xog	szoga
+name.language.yao	jaó
+name.language.yap	japi
+name.language.yav	jangben
+name.language.ybb	jemba
+name.language.yi	jiddis
+name.language.yo	joruba
+name.language.yrl	nheengatu
+name.language.yue	kantoni
+name.language.za	zsuang
+name.language.zap	zapoték
+name.language.zbl	Bliss jelképrendszer
+name.language.zen	zenaga
+name.language.zgh	marokkói tamazight
+name.language.zh	kínai
+name.language.zh-Hans	egyszerűsített kínai
+name.language.zh-Hant	hagyományos kínai
+name.language.zu	zulu
+name.language.zun	zuni
+name.language.zxx	nincs nyelvészeti tartalom
+name.language.zza	zaza
+name.long.field.day	nap
+name.long.field.dayPeriod	napszak
+name.long.field.era	éra
+name.long.field.hour	óra
+name.long.field.minute	perc
+name.long.field.month	hónap
+name.long.field.quarter	negyedév
+name.long.field.second	másodperc
+name.long.field.timeZoneName	időzóna
+name.long.field.weekOfYear	hét
+name.long.field.weekday	hét napja
+name.long.field.year	év
+name.narrow.field.day	nap
+name.narrow.field.dayPeriod	napszak
+name.narrow.field.era	éra
+name.narrow.field.hour	ó
+name.narrow.field.minute	p
+name.narrow.field.month	hónap
+name.narrow.field.quarter	n.év
+name.narrow.field.second	mp
+name.narrow.field.timeZoneName	időzóna
+name.narrow.field.weekOfYear	hét
+name.narrow.field.weekday	hét napja
+name.narrow.field.year	év
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	Világ
+name.region.002	Afrika
+name.region.003	Észak-Amerika
+name.region.005	Dél-Amerika
+name.region.009	Óceánia
+name.region.011	Nyugat-Afrika
+name.region.013	Közép-Amerika
+name.region.014	Kelet-Afrika
+name.region.015	Észak-Afrika
+name.region.017	Közép-Afrika
+name.region.018	Afrika déli része
+name.region.019	Amerika
+name.region.021	Amerika északi része
+name.region.029	Karib-térség
+name.region.030	Kelet-Ázsia
+name.region.034	Dél-Ázsia
+name.region.035	Délkelet-Ázsia
+name.region.039	Dél-Európa
+name.region.053	Ausztrálázsia
+name.region.054	Melanézia
+name.region.057	Mikronéziai régió
+name.region.061	Polinézia
+name.region.142	Ázsia
+name.region.143	Közép-Ázsia
+name.region.145	Nyugat-Ázsia
+name.region.150	Európa
+name.region.151	Kelet-Európa
+name.region.154	Észak-Európa
+name.region.155	Nyugat-Európa
+name.region.202	Szubszaharai Afrika
+name.region.419	Latin-Amerika
+name.region.AC	Ascension-sziget
+name.region.AD	Andorra
+name.region.AE	Egyesült Arab Emírségek
+name.region.AF	Afganisztán
+name.region.AG	Antigua és Barbuda
+name.region.AI	Anguilla
+name.region.AL	Albánia
+name.region.AM	Örményország
+name.region.AO	Angola
+name.region.AQ	Antarktisz
+name.region.AR	Argentína
+name.region.AS	Amerikai Szamoa
+name.region.AT	Ausztria
+name.region.AU	Ausztrália
+name.region.AW	Aruba
+name.region.AX	Åland-szigetek
+name.region.AZ	Azerbajdzsán
+name.region.BA	Bosznia-Hercegovina
+name.region.BB	Barbados
+name.region.BD	Banglades
+name.region.BE	Belgium
+name.region.BF	Burkina Faso
+name.region.BG	Bulgária
+name.region.BH	Bahrein
+name.region.BI	Burundi
+name.region.BJ	Benin
+name.region.BL	Saint-Barthélemy
+name.region.BM	Bermuda
+name.region.BN	Brunei
+name.region.BO	Bolívia
+name.region.BQ	Holland Karib-térség
+name.region.BR	Brazília
+name.region.BS	Bahama-szigetek
+name.region.BT	Bhután
+name.region.BV	Bouvet-sziget
+name.region.BW	Botswana
+name.region.BY	Belarusz
+name.region.BZ	Belize
+name.region.CA	Kanada
+name.region.CC	Kókusz (Keeling)-szigetek
+name.region.CD	Kongó – Kinshasa
+name.region.CF	Közép-afrikai Köztársaság
+name.region.CG	Kongó – Brazzaville
+name.region.CH	Svájc
+name.region.CI	Elefántcsontpart
+name.region.CK	Cook-szigetek
+name.region.CL	Chile
+name.region.CM	Kamerun
+name.region.CN	Kína
+name.region.CO	Kolumbia
+name.region.CP	Clipperton-sziget
+name.region.CQ	Sark
+name.region.CR	Costa Rica
+name.region.CU	Kuba
+name.region.CV	Zöld-foki Köztársaság
+name.region.CW	Curaçao
+name.region.CX	Karácsony-sziget
+name.region.CY	Ciprus
+name.region.CZ	Csehország
+name.region.DE	Németország
+name.region.DG	Diego Garcia
+name.region.DJ	Dzsibuti
+name.region.DK	Dánia
+name.region.DM	Dominika
+name.region.DO	Dominikai Köztársaság
+name.region.DZ	Algéria
+name.region.EA	Ceuta és Melilla
+name.region.EC	Ecuador
+name.region.EE	Észtország
+name.region.EG	Egyiptom
+name.region.EH	Nyugat-Szahara
+name.region.ER	Eritrea
+name.region.ES	Spanyolország
+name.region.ET	Etiópia
+name.region.EU	Európai Unió
+name.region.EZ	Eurózóna
+name.region.FI	Finnország
+name.region.FJ	Fidzsi
+name.region.FK	Falkland-szigetek
+name.region.FM	Mikronézia
+name.region.FO	Feröer szigetek
+name.region.FR	Franciaország
+name.region.GA	Gabon
+name.region.GB	Egyesült Királyság
+name.region.GD	Grenada
+name.region.GE	Grúzia
+name.region.GF	Francia Guyana
+name.region.GG	Guernsey
+name.region.GH	Ghána
+name.region.GI	Gibraltár
+name.region.GL	Grönland
+name.region.GM	Gambia
+name.region.GN	Guinea
+name.region.GP	Guadeloupe
+name.region.GQ	Egyenlítői-Guinea
+name.region.GR	Görögország
+name.region.GS	Déli-Georgia és Déli-Sandwich-szigetek
+name.region.GT	Guatemala
+name.region.GU	Guam
+name.region.GW	Bissau-Guinea
+name.region.GY	Guyana
+name.region.HK	Hongkong KKT
+name.region.HM	Heard-sziget és McDonald-szigetek
+name.region.HN	Honduras
+name.region.HR	Horvátország
+name.region.HT	Haiti
+name.region.HU	Magyarország
+name.region.IC	Kanári-szigetek
+name.region.ID	Indonézia
+name.region.IE	Írország
+name.region.IL	Izrael
+name.region.IM	Man-sziget
+name.region.IN	India
+name.region.IO	Brit Indiai-óceáni Terület
+name.region.IQ	Irak
+name.region.IR	Irán
+name.region.IS	Izland
+name.region.IT	Olaszország
+name.region.JE	Jersey
+name.region.JM	Jamaica
+name.region.JO	Jordánia
+name.region.JP	Japán
+name.region.KE	Kenya
+name.region.KG	Kirgizisztán
+name.region.KH	Kambodzsa
+name.region.KI	Kiribati
+name.region.KM	Comore-szigetek
+name.region.KN	Saint Kitts és Nevis
+name.region.KP	Észak-Korea
+name.region.KR	Dél-Korea
+name.region.KW	Kuvait
+name.region.KY	Kajmán-szigetek
+name.region.KZ	Kazahsztán
+name.region.LA	Laosz
+name.region.LB	Libanon
+name.region.LC	Saint Lucia
+name.region.LI	Liechtenstein
+name.region.LK	Srí Lanka
+name.region.LR	Libéria
+name.region.LS	Lesotho
+name.region.LT	Litvánia
+name.region.LU	Luxemburg
+name.region.LV	Lettország
+name.region.LY	Líbia
+name.region.MA	Marokkó
+name.region.MC	Monaco
+name.region.MD	Moldova
+name.region.ME	Montenegró
+name.region.MF	Saint Martin
+name.region.MG	Madagaszkár
+name.region.MH	Marshall-szigetek
+name.region.MK	Észak-Macedónia
+name.region.ML	Mali
+name.region.MM	Mianmar
+name.region.MN	Mongólia
+name.region.MO	Makaó KKT
+name.region.MP	Északi Mariana-szigetek
+name.region.MQ	Martinique
+name.region.MR	Mauritánia
+name.region.MS	Montserrat
+name.region.MT	Málta
+name.region.MU	Mauritius
+name.region.MV	Maldív-szigetek
+name.region.MW	Malawi
+name.region.MX	Mexikó
+name.region.MY	Malajzia
+name.region.MZ	Mozambik
+name.region.NA	Namíbia
+name.region.NC	Új-Kaledónia
+name.region.NE	Niger
+name.region.NF	Norfolk-sziget
+name.region.NG	Nigéria
+name.region.NI	Nicaragua
+name.region.NL	Hollandia
+name.region.NO	Norvégia
+name.region.NP	Nepál
+name.region.NR	Nauru
+name.region.NU	Niue
+name.region.NZ	Új-Zéland
+name.region.OM	Omán
+name.region.PA	Panama
+name.region.PE	Peru
+name.region.PF	Francia Polinézia
+name.region.PG	Pápua Új-Guinea
+name.region.PH	Fülöp-szigetek
+name.region.PK	Pakisztán
+name.region.PL	Lengyelország
+name.region.PM	Saint-Pierre és Miquelon
+name.region.PN	Pitcairn-szigetek
+name.region.PR	Puerto Rico
+name.region.PS	Palesztin Autonómia
+name.region.PT	Portugália
+name.region.PW	Palau
+name.region.PY	Paraguay
+name.region.QA	Katar
+name.region.QO	Külső-Óceánia
+name.region.RE	Réunion
+name.region.RO	Románia
+name.region.RS	Szerbia
+name.region.RU	Oroszország
+name.region.RW	Ruanda
+name.region.SA	Szaúd-Arábia
+name.region.SB	Salamon-szigetek
+name.region.SC	Seychelle-szigetek
+name.region.SD	Szudán
+name.region.SE	Svédország
+name.region.SG	Szingapúr
+name.region.SH	Szent Ilona
+name.region.SI	Szlovénia
+name.region.SJ	Svalbard és Jan Mayen
+name.region.SK	Szlovákia
+name.region.SL	Sierra Leone
+name.region.SM	San Marino
+name.region.SN	Szenegál
+name.region.SO	Szomália
+name.region.SR	Suriname
+name.region.SS	Dél-Szudán
+name.region.ST	São Tomé és Príncipe
+name.region.SV	Salvador
+name.region.SX	Sint Maarten
+name.region.SY	Szíria
+name.region.SZ	Szváziföld
+name.region.TA	Tristan da Cunha
+name.region.TC	Turks- és Caicos-szigetek
+name.region.TD	Csád
+name.region.TF	Francia Déli Területek
+name.region.TG	Togo
+name.region.TH	Thaiföld
+name.region.TJ	Tádzsikisztán
+name.region.TK	Tokelau
+name.region.TL	Kelet-Timor
+name.region.TM	Türkmenisztán
+name.region.TN	Tunézia
+name.region.TO	Tonga
+name.region.TR	Törökország
+name.region.TT	Trinidad és Tobago
+name.region.TV	Tuvalu
+name.region.TW	Tajvan
+name.region.TZ	Tanzánia
+name.region.UA	Ukrajna
+name.region.UG	Uganda
+name.region.UM	Az USA lakatlan külbirtokai
+name.region.UN	Egyesült Nemzetek Szervezete
+name.region.US	Egyesült Államok
+name.region.UY	Uruguay
+name.region.UZ	Üzbegisztán
+name.region.VA	Vatikán
+name.region.VC	Saint Vincent és a Grenadine-szigetek
+name.region.VE	Venezuela
+name.region.VG	Brit Virgin-szigetek
+name.region.VI	Amerikai Virgin-szigetek
+name.region.VN	Vietnám
+name.region.VU	Vanuatu
+name.region.WF	Wallis és Futuna
+name.region.WS	Szamoa
+name.region.XA	Pszeudo-nyelvjárások
+name.region.XB	Pszeudo-kétirányú
+name.region.XK	Koszovó
+name.region.YE	Jemen
+name.region.YT	Mayotte
+name.region.ZA	Dél-afrikai Köztársaság
+name.region.ZM	Zambia
+name.region.ZW	Zimbabwe
+name.region.ZZ	Ismeretlen körzet
+name.script.Adlm	Adlam
+name.script.Aghb	Kaukázusi albaniai
+name.script.Aran	Nasztalik
+name.script.Armi	Birodalmi arámi
+name.script.Armn	Örmény
+name.script.Avst	Avesztán
+name.script.Bali	Balinéz
+name.script.Batk	Batak
+name.script.Beng	Bengáli
+name.script.Blis	Bliss jelképrendszer
+name.script.Bopo	Bopomofo
+name.script.Brah	Brámi
+name.script.Brai	Vakírás
+name.script.Bugi	Buginéz
+name.script.Buhd	Buhid
+name.script.Cakm	Csakma
+name.script.Cans	Egyesített kanadai őslakos jelek
+name.script.Cari	Kari
+name.script.Cham	Csám
+name.script.Cher	Cseroki
+name.script.Copt	Kopt
+name.script.Cpmn	Ciprusi-minószi
+name.script.Cprt	Ciprusi
+name.script.Cyrl	Cirill
+name.script.Cyrs	Óegyházi szláv cirill
+name.script.Deva	Devanagári
+name.script.Dsrt	Deseret
+name.script.Egyd	Egyiptomi demotikus
+name.script.Egyh	Egyiptomi hieratikus
+name.script.Egyp	Egyiptomi hieroglifák
+name.script.Ethi	Etióp
+name.script.Geok	Grúz kucsuri
+name.script.Geor	Grúz
+name.script.Glag	Glagolitikus
+name.script.Goth	Gót
+name.script.Grek	Görög
+name.script.Gujr	Gudzsaráti
+name.script.Guru	Gurmuki
+name.script.Hanb	Han bopomofóval
+name.script.Hang	Hangul
+name.script.Hani	Han
+name.script.Hano	Hanunoo
+name.script.Hans	Egyszerűsített
+name.script.Hant	Hagyományos
+name.script.Hebr	Héber
+name.script.Hira	Hiragana
+name.script.Hluw	Anatóliai hieroglifák
+name.script.Hmng	Pahawh hmong
+name.script.Hrkt	Katakana vagy hiragana
+name.script.Hung	Ómagyar
+name.script.Inds	Indus
+name.script.Ital	Régi olasz
+name.script.Java	Jávai
+name.script.Jpan	Japán
+name.script.Kali	Kajah li
+name.script.Kana	Katakana
+name.script.Khar	Kharoshthi
+name.script.Khmr	Khmer
+name.script.Knda	Kannada
+name.script.Kore	Koreai
+name.script.Kthi	Kaithi
+name.script.Lana	Lanna
+name.script.Laoo	Lao
+name.script.Latf	Fraktur latin
+name.script.Latg	Gael latin
+name.script.Latn	Latin
+name.script.Lepc	Lepcha
+name.script.Limb	Limbu
+name.script.Lina	Lineáris A
+name.script.Linb	Lineáris B
+name.script.Lyci	Líciai
+name.script.Lydi	Lídiai
+name.script.Mand	Mandai
+name.script.Mani	Manicheus
+name.script.Maya	Maja hieroglifák
+name.script.Mero	Meroitikus
+name.script.Mlym	Malajálam
+name.script.Mong	Mongol
+name.script.Mtei	Meitei mayek
+name.script.Mymr	Burmai
+name.script.Nbat	Nabateus
+name.script.Nkoo	N’ko
+name.script.Ogam	Ogham
+name.script.Olck	Ol chiki
+name.script.Orkh	Orhon
+name.script.Orya	Oriya
+name.script.Osma	Oszmán
+name.script.Perm	Ópermikus
+name.script.Phag	Phags-pa
+name.script.Phli	Felriatos pahlavi
+name.script.Phlp	Psalter pahlavi
+name.script.Phlv	Könyv pahlavi
+name.script.Phnx	Főniciai
+name.script.Plrd	Pollard fonetikus
+name.script.Prti	Feliratos parthian
+name.script.Qaag	Zawgyi
+name.script.Rjng	Redzsang
+name.script.Rohg	Hanifi
+name.script.Roro	Rongorongo
+name.script.Runr	Runikus
+name.script.Samr	Szamaritán
+name.script.Sara	Szarati
+name.script.Saur	Szaurastra
+name.script.Sgnw	Jelírás
+name.script.Shaw	Shaw ábécé
+name.script.Sidd	Sziddham
+name.script.Sinh	Szingaléz
+name.script.Sogd	Szogd
+name.script.Sogo	Ószogd
+name.script.Sund	Szundanéz
+name.script.Sylo	Sylheti nagári
+name.script.Syrc	Szíriai
+name.script.Syre	Estrangelo szíriai
+name.script.Syrj	Nyugat-szíriai
+name.script.Syrn	Kelet-szíriai
+name.script.Tagb	Tagbanwa
+name.script.Tale	Tai Le
+name.script.Talu	Új tai lue
+name.script.Taml	Tamil
+name.script.Tavt	Tai viet
+name.script.Telu	Telugu
+name.script.Teng	Tengwar
+name.script.Tfng	Berber
+name.script.Tglg	Tagalog
+name.script.Thaa	Thaana
+name.script.Tibt	Tibeti
+name.script.Ugar	Ugari
+name.script.Vaii	Vai
+name.script.Visp	Látható beszéd
+name.script.Xpeo	Óperzsa
+name.script.Xsux	Ékírásos suméro-akkád
+name.script.Yiii	Ji
+name.script.Zinh	Származtatott
+name.script.Zmth	Matematikai jelrendszer
+name.script.Zsye	Emoji
+name.script.Zsym	Szimbólum
+name.script.Zxxx	Íratlan nyelvek kódja
+name.script.Zyyy	Meghatározatlan
+name.script.Zzzz	Ismeretlen írásrendszer
+name.short.field.day	nap
+name.short.field.dayPeriod	napszak
+name.short.field.era	éra
+name.short.field.hour	óra
+name.short.field.minute	perc
+name.short.field.month	hónap
+name.short.field.quarter	n.év
+name.short.field.second	másodperc
+name.short.field.timeZoneName	időzóna
+name.short.field.weekOfYear	hét
+name.short.field.weekday	hét napja
+name.short.field.year	év
+name.short.language.az	azeri
+name.short.language.en-GB	angol (UK)
+name.short.language.en-US	angol (USA)
+name.short.region.GB	UK
+name.short.region.HK	Hongkong
+name.short.region.MO	Makaó
+name.short.region.PS	Palesztina
+name.short.region.UN	ENSZ
+name.short.region.US	USA
+name.variant.1606NICT	Késői közép francia 1606-ig
+name.variant.1694ACAD	Korai modern francia
+name.variant.1901	Hagyományos német helyesírás
+name.variant.1959ACAD	Akadémiai
+name.variant.1994	Szabványosított reziján helyesírás
+name.variant.1996	1996-os német helyesírás
+name.variant.ALALC97	ALA-LC romanizáció, 1997-es kiadás
+name.variant.ALUKU	Aluku dialektus
+name.variant.AREVELA	Keleti örmény
+name.variant.AREVMDA	Nyugati örmény
+name.variant.BAKU1926	Egyesített türkic latin ábécé
+name.variant.BAUDDHA	Bauddha
+name.variant.BISCAYAN	Biszkajan
+name.variant.BISKE	San Giorgo/Bila tájszólás
+name.variant.BOONT	Boontling
+name.variant.FONIPA	IPA fonetika
+name.variant.FONUPA	UPA fonetika
+name.variant.FONXSAMP	Fonxsamp
+name.variant.HEPBURN	Hepburn romanizáció
+name.variant.HOGNORSK	Hongorszk
+name.variant.ITIHASA	Itihasa
+name.variant.JAUER	Jauer
+name.variant.JYUTPING	Jyutping
+name.variant.KKCOR	Meghatározatlan helyesírás
+name.variant.LAUKIKA	Laukika
+name.variant.LIPAW	Reziján lipovaz tájszólás
+name.variant.LUNA1918	Luna1918
+name.variant.MONOTON	Monoton
+name.variant.NDYUKA	Ndyuka dialektus
+name.variant.NEDIS	Natisone dialektus
+name.variant.NJIVA	Gniva/Njiva tájszólás
+name.variant.OSOJS	Oseacco/Osojane tájszólás
+name.variant.PAMAKA	Pamaka dialektus
+name.variant.PETR1708	Petr1708
+name.variant.PINYIN	pinjin átírás
+name.variant.POLYTON	Politonikus
+name.variant.POSIX	Számítógép
+name.variant.PUTER	Puter
+name.variant.REVISED	Átdolgozott helyesírás
+name.variant.ROZAJ	Reziján
+name.variant.RUMGR	Rumgr
+name.variant.SAAHO	Saho
+name.variant.SCOTLAND	Skót szabványos angol
+name.variant.SCOUSE	Scouse
+name.variant.SOLBA	Stolvizza/Solbica tájszólás
+name.variant.SURMIRAN	Surmiran
+name.variant.SURSILV	Sursilv
+name.variant.SUTSILV	Sutsilv
+name.variant.TARASK	Taraskijevica helyesírás
+name.variant.UCCOR	Egyesített helyesírás
+name.variant.UCRCOR	Egyesített átdolgozott helyesírás
+name.variant.ULSTER	Ulster
+name.variant.VAIDIKA	Vaidika
+name.variant.VALENCIA	Valencia
+name.variant.VALLADER	Vallader
+name.variant.WADEGILE	Wade-Giles átírás
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
 relative.long.day.auto	-2=tegnapelőtt|-1=tegnap|0=ma|1=holnap|2=holnapután

@@ -1,4 +1,4 @@
-//! Intl.ListFormat, Intl.RelativeTimeFormat and Intl.DurationFormat. The expected texts are
+//! Intl.ListFormat, RelativeTimeFormat, DurationFormat and DisplayNames. The expected texts are
 //! those of CLDR 48.
 
 use acro_ecma::{Limits, Runtime};
@@ -86,4 +86,39 @@ fn durations() {
         "0:00:9007199254740991.99"
     );
     assert!(duration("{ hours: 'numeric', minutes: 'long' }", "{}").contains("RangeError"));
+}
+
+#[test]
+fn display_names() {
+    let name = |locale: &str, options: &str, code: &str| {
+        eval(&format!(
+            "String(new Intl.DisplayNames('{locale}', {options}).of('{code}'))"
+        ))
+    };
+    let language = "{ type: 'language' }";
+    assert_eq!(name("en", language, "en-us"), "American English");
+    assert_eq!(name("en", language, "fr-Latn-CA"), "French (Latin, Canada)");
+    assert_eq!(name("en", language, "en-MM"), "English (Myanmar [Burma])");
+    assert_eq!(
+        name(
+            "en",
+            "{ type: 'language', languageDisplay: 'standard' }",
+            "en-US"
+        ),
+        "English (United States)"
+    );
+    assert_eq!(name("de", "{ type: 'region' }", "us"), "Vereinigte Staaten");
+    assert_eq!(
+        name("de", "{ type: 'region', style: 'short' }", "US"),
+        "USA"
+    );
+    assert_eq!(name("fr", "{ type: 'script' }", "cyrl"), "cyrillique");
+    assert_eq!(name("ja", "{ type: 'currency' }", "usd"), "米ドル");
+    assert_eq!(name("en", "{ type: 'region' }", "qq"), "QQ");
+    assert_eq!(
+        name("en", "{ type: 'region', fallback: 'none' }", "QQ"),
+        "undefined"
+    );
+    assert!(name("en", language, "en-u-nu-latn").contains("RangeError"));
+    assert!(name("en", "{}", "en").contains("TypeError"));
 }

@@ -185,6 +185,7 @@ currency.XCD	østkaribisk dollar|EC$|$|østkaribiske dollar|one=østkaribisk dol
 currency.XCG	caribiske gylden|Cg.|
 currency.XOF	CFA-franc BCEAO|F CFA|
 currency.XPF	CFP-franc|CFPF|
+currency.XXX	ukendt valuta|¤||(ukendt valuta)
 currency.YER	yemenitisk rial|||yemenitiske rial|one=yemenitisk rial
 currency.ZAR	sydafrikansk rand||R|sydafrikanske rand|one=sydafrikansk rand
 currency.ZMW	zambisk kwacha||ZK|zambiske kwacha|one=zambisk kwacha
@@ -199,6 +200,1152 @@ list.disjunction.short	{0} el. {1}|{0}, {1}|{0}, {1}|{0} el. {1}
 list.unit.long	{0} og {1}|{0}, {1}|{0}, {1}|{0} og {1}
 list.unit.narrow	{0} og {1}|{0}, {1}|{0}, {1}|{0} og {1}
 list.unit.short	{0} og {1}|{0}, {1}|{0}, {1}|{0} og {1}
+name.calendar.buddhist	buddhistisk kalender
+name.calendar.chinese	kinesisk kalender
+name.calendar.coptic	koptisk kalender
+name.calendar.dangi	dangi-kalender
+name.calendar.ethioaa	etiopisk amete-alem-kalender
+name.calendar.ethiopic	etiopisk kalender
+name.calendar.gregory	gregoriansk kalender
+name.calendar.hebrew	jødisk kalender
+name.calendar.indian	indisk nationalkalender
+name.calendar.islamic	hijri-kalender
+name.calendar.islamic-civil	verdslig hijri-kalender
+name.calendar.islamic-umalqura	hijri-kalender (Umm al-Qura)
+name.calendar.iso8601	ISO-8601-kalender
+name.calendar.japanese	japansk kalender
+name.calendar.persian	persisk kalender
+name.calendar.roc	kalender for Republikken Kina
+name.language.aa	afar
+name.language.ab	abkhasisk
+name.language.ace	achinesisk
+name.language.ach	acoli
+name.language.ada	adangme
+name.language.ady	adyghe
+name.language.ae	avestan
+name.language.af	afrikaans
+name.language.afh	afrihili
+name.language.agq	aghem
+name.language.ain	ainu
+name.language.ak	akan
+name.language.akk	akkadisk
+name.language.ale	aleutisk
+name.language.am	amharisk
+name.language.an	aragonsk
+name.language.ang	oldengelsk
+name.language.ann	obolo
+name.language.anp	angika
+name.language.ar	arabisk
+name.language.ar-001	moderne standardarabisk
+name.language.arc	aramæisk
+name.language.arn	mapudungun
+name.language.arp	arapaho
+name.language.ars	Najd-arabisk
+name.language.arw	arawak
+name.language.as	assamesisk
+name.language.asa	asu
+name.language.ast	asturisk
+name.language.atj	atikamekw
+name.language.av	avarisk
+name.language.awa	awadhi
+name.language.ay	aymara
+name.language.az	aserbajdsjansk
+name.language.ba	bashkir
+name.language.bal	baluchi
+name.language.ban	balinesisk
+name.language.bas	basaa
+name.language.bax	bamun
+name.language.bbj	ghomala
+name.language.be	belarusisk
+name.language.bej	beja
+name.language.bem	bemba
+name.language.bez	bena
+name.language.bfd	bafut
+name.language.bg	bulgarsk
+name.language.bgc	harianvi
+name.language.bgn	vestbaluchi
+name.language.bho	bhojpuri
+name.language.bi	bislama
+name.language.bik	bikol
+name.language.bin	bini
+name.language.bkm	kom
+name.language.bla	siksika
+name.language.blo	anii
+name.language.bm	bambara
+name.language.bn	bengali
+name.language.bo	tibetansk
+name.language.br	bretonsk
+name.language.bra	braj
+name.language.brx	bodo
+name.language.bs	bosnisk
+name.language.bss	bakossi
+name.language.bua	buriatisk
+name.language.bug	buginesisk
+name.language.bum	bulu
+name.language.byn	blin
+name.language.byv	medumba
+name.language.ca	catalansk
+name.language.cad	caddo
+name.language.car	caribisk
+name.language.cay	cayuga
+name.language.cch	atsam
+name.language.ccp	chakma
+name.language.ce	tjetjensk
+name.language.ceb	cebuano
+name.language.cgg	chiga
+name.language.ch	chamorro
+name.language.chb	chibcha
+name.language.chg	chagatai
+name.language.chk	chuukese
+name.language.chm	mari
+name.language.chn	chinook
+name.language.cho	choctaw
+name.language.chp	chipewyan
+name.language.chr	cherokee
+name.language.chy	cheyenne
+name.language.ckb	sorani
+name.language.clc	chilcotin
+name.language.co	korsikansk
+name.language.cop	koptisk
+name.language.cr	cree
+name.language.crg	michif
+name.language.crh	krimtatarisk
+name.language.crj	sydøstcree
+name.language.crk	plains cree
+name.language.crl	nordøstcree
+name.language.crm	Moose-cree
+name.language.crr	carolina algonquisk
+name.language.crs	seselwa (kreol-fransk)
+name.language.cs	tjekkisk
+name.language.csb	kasjubisk
+name.language.csw	swampy cree
+name.language.cu	kirkeslavisk
+name.language.cv	tjuvasjisk
+name.language.cy	walisisk
+name.language.da	dansk
+name.language.dak	dakota
+name.language.dar	dargwa
+name.language.dav	taita
+name.language.de	tysk
+name.language.de-AT	østrigsk tysk
+name.language.de-CH	schweizerhøjtysk
+name.language.del	delaware
+name.language.den	athapaskisk
+name.language.dgr	dogrib
+name.language.din	dinka
+name.language.dje	zarma
+name.language.doi	dogri
+name.language.dsb	nedersorbisk
+name.language.dua	duala
+name.language.dum	middelhollandsk
+name.language.dv	divehi
+name.language.dyo	jola-fonyi
+name.language.dyu	dyula
+name.language.dz	dzongkha
+name.language.dzg	dazaga
+name.language.ebu	kiembu
+name.language.ee	ewe
+name.language.efi	efik
+name.language.egy	oldegyptisk
+name.language.eka	ekajuk
+name.language.el	græsk
+name.language.elx	elamitisk
+name.language.en	engelsk
+name.language.en-AU	australsk engelsk
+name.language.en-CA	canadisk engelsk
+name.language.en-GB	britisk engelsk
+name.language.en-US	amerikansk engelsk
+name.language.enm	middelengelsk
+name.language.eo	esperanto
+name.language.es	spansk
+name.language.es-419	latinamerikansk spansk
+name.language.es-ES	europæisk spansk
+name.language.es-MX	mexicansk spansk
+name.language.et	estisk
+name.language.eu	baskisk
+name.language.ewo	ewondo
+name.language.fa	persisk
+name.language.fa-AF	dari
+name.language.fan	fang
+name.language.fat	fanti
+name.language.ff	fulah
+name.language.fi	finsk
+name.language.fil	filippinsk
+name.language.fj	fijiansk
+name.language.fo	færøsk
+name.language.fr	fransk
+name.language.fr-CA	canadisk fransk
+name.language.fr-CH	schweizisk fransk
+name.language.frc	cajunfransk
+name.language.frm	middelfransk
+name.language.fro	oldfransk
+name.language.frr	nordfrisisk
+name.language.frs	østfrisisk
+name.language.fur	friulisk
+name.language.fy	vestfrisisk
+name.language.ga	irsk
+name.language.gaa	ga
+name.language.gag	gagauzisk
+name.language.gan	gan-kinesisk
+name.language.gay	gayo
+name.language.gba	gbaya
+name.language.gd	skotsk gælisk
+name.language.gez	geez
+name.language.gil	gilbertesisk
+name.language.gl	galicisk
+name.language.gmh	middelhøjtysk
+name.language.gn	guarani
+name.language.goh	oldhøjtysk
+name.language.gon	gondi
+name.language.gor	gorontalo
+name.language.got	gotisk
+name.language.grb	grebo
+name.language.grc	oldgræsk
+name.language.gsw	schweizertysk
+name.language.gu	gujarati
+name.language.guz	gusii
+name.language.gv	manx
+name.language.gwi	gwichin
+name.language.ha	hausa
+name.language.hai	haida
+name.language.hak	hakka-kinesisk
+name.language.haw	hawaiiansk
+name.language.hax	sydhaida
+name.language.he	hebraisk
+name.language.hi	hindi
+name.language.hil	hiligaynon
+name.language.hit	hittitisk
+name.language.hmn	hmong
+name.language.ho	hirimotu
+name.language.hr	kroatisk
+name.language.hsb	øvresorbisk
+name.language.hsn	xiang-kinesisk
+name.language.ht	haitisk
+name.language.hu	ungarsk
+name.language.hup	hupa
+name.language.hur	halkomelem
+name.language.hy	armensk
+name.language.hz	herero
+name.language.ia	interlingua
+name.language.iba	iban
+name.language.ibb	ibibio
+name.language.id	indonesisk
+name.language.ie	interlingue
+name.language.ig	igbo
+name.language.ii	sichuan yi
+name.language.ik	inupiaq
+name.language.ikt	vestcanadisk inuktitut
+name.language.ilo	iloko
+name.language.inh	ingush
+name.language.io	ido
+name.language.is	islandsk
+name.language.it	italiensk
+name.language.iu	inuktitut
+name.language.ja	japansk
+name.language.jbo	lojban
+name.language.jgo	ngomba
+name.language.jmc	machame
+name.language.jpr	jødisk-persisk
+name.language.jrb	jødisk-arabisk
+name.language.jv	javanesisk
+name.language.ka	georgisk
+name.language.kaa	karakalpakisk
+name.language.kab	kabylsk
+name.language.kac	kachin
+name.language.kaj	jju
+name.language.kam	kamba
+name.language.kaw	kawi
+name.language.kbd	kabardian
+name.language.kbl	kanembu
+name.language.kcg	tyap
+name.language.kde	makonde
+name.language.kea	kapverdisk
+name.language.kfo	koro
+name.language.kg	kongo
+name.language.kgp	kaingang
+name.language.kha	khasi
+name.language.kho	khotanesisk
+name.language.khq	koyra-chiini
+name.language.ki	kikuyu
+name.language.kj	kuanyama
+name.language.kk	kasakhisk
+name.language.kkj	kako
+name.language.kl	grønlandsk
+name.language.kln	kalenjin
+name.language.km	khmer
+name.language.kmb	kimbundu
+name.language.kn	kannada
+name.language.ko	koreansk
+name.language.koi	komi-permjakisk
+name.language.kok	konkani
+name.language.kos	kosraean
+name.language.kpe	kpelle
+name.language.kr	kanuri
+name.language.krc	karatjai-balkar
+name.language.krl	karelsk
+name.language.kru	kurukh
+name.language.ks	kashmiri
+name.language.ksb	shambala
+name.language.ksf	bafia
+name.language.ksh	kölsch
+name.language.ku	kurdisk
+name.language.kum	kymyk
+name.language.kut	kutenaj
+name.language.kv	komi
+name.language.kw	cornisk
+name.language.kwk	kwakʼwala
+name.language.kxv	kuvi
+name.language.ky	kirgisisk
+name.language.la	latin
+name.language.lad	ladino
+name.language.lag	langi
+name.language.lah	lahnda
+name.language.lam	lamba
+name.language.lb	luxembourgsk
+name.language.lez	lezghian
+name.language.lg	ganda
+name.language.li	limburgsk
+name.language.lij	ligurisk
+name.language.lil	lillooet
+name.language.lkt	lakota
+name.language.lmo	lombardisk
+name.language.ln	lingala
+name.language.lo	lao
+name.language.lol	mongo
+name.language.lou	Louisiana-kreolsk
+name.language.loz	lozi
+name.language.lrc	nordluri
+name.language.lsm	saamia
+name.language.lt	litauisk
+name.language.lu	luba-Katanga
+name.language.lua	luba-Lulua
+name.language.lui	luiseno
+name.language.lun	lunda
+name.language.lus	lushai
+name.language.luy	luyana
+name.language.lv	lettisk
+name.language.mad	madurese
+name.language.maf	mafa
+name.language.mag	magahi
+name.language.mai	maithili
+name.language.mak	makasar
+name.language.man	mandingo
+name.language.mas	masai
+name.language.mde	maba
+name.language.mdf	moksha
+name.language.mdr	mandar
+name.language.men	mende
+name.language.mer	meru
+name.language.mfe	morisyen
+name.language.mg	malagassisk
+name.language.mga	middelirsk
+name.language.mgh	makhuwa-meetto
+name.language.mgo	meta
+name.language.mh	marshallese
+name.language.mi	maori
+name.language.mic	micmac
+name.language.min	minangkabau
+name.language.mk	makedonsk
+name.language.ml	malayalam
+name.language.mn	mongolsk
+name.language.mnc	manchu
+name.language.mni	manipuri
+name.language.moe	innu-aimun
+name.language.moh	mohawk
+name.language.mos	mossi
+name.language.mr	marathi
+name.language.ms	malajisk
+name.language.mt	maltesisk
+name.language.mua	mundang
+name.language.mul	flere sprog
+name.language.mus	creek
+name.language.mwl	mirandesisk
+name.language.mwr	marwari
+name.language.my	burmesisk
+name.language.mye	myene
+name.language.myv	erzya
+name.language.mzn	mazenisk
+name.language.na	nauru
+name.language.nan	min-kinesisk
+name.language.nap	napolitansk
+name.language.naq	nama
+name.language.nb	bokmål
+name.language.nd	nordndebele
+name.language.nds	nedertysk
+name.language.ne	nepalesisk
+name.language.new	newari
+name.language.ng	ndonga
+name.language.nia	nias
+name.language.niu	niueansk
+name.language.nl	nederlandsk
+name.language.nl-BE	flamsk
+name.language.nmg	kwasio
+name.language.nn	nynorsk
+name.language.nnh	ngiemboon
+name.language.no	norsk
+name.language.nog	nogai
+name.language.non	oldislandsk
+name.language.nqo	n’ko
+name.language.nr	sydndebele
+name.language.nso	nordsotho
+name.language.nus	nuer
+name.language.nv	navajo
+name.language.nwc	klassisk newarisk
+name.language.ny	nyanja
+name.language.nym	nyamwezi
+name.language.nyn	nyankole
+name.language.nyo	nyoro-sprog
+name.language.nzi	nzima
+name.language.oc	occitansk
+name.language.oj	ojibwa
+name.language.ojb	nordvestojibwa
+name.language.ojc	centralojibwa
+name.language.ojs	oji-cree
+name.language.ojw	vestojibwa
+name.language.oka	okanagan
+name.language.om	oromo
+name.language.or	oriya
+name.language.os	ossetisk
+name.language.osa	osage
+name.language.ota	osmannisk tyrkisk
+name.language.pa	punjabi
+name.language.pag	pangasinan
+name.language.pal	pahlavi
+name.language.pam	pampanga
+name.language.pap	papiamento
+name.language.pau	palauansk
+name.language.pcm	nigeriansk pidgin
+name.language.peo	oldpersisk
+name.language.phn	fønikisk
+name.language.pi	pali
+name.language.pis	pijin
+name.language.pl	polsk
+name.language.pon	ponape
+name.language.pqm	maliseet-passamaquoddy
+name.language.prg	preussisk
+name.language.pro	oldprovencalsk
+name.language.ps	pashto
+name.language.pt	portugisisk
+name.language.pt-BR	brasiliansk portugisisk
+name.language.pt-PT	europæisk portugisisk
+name.language.qu	quechua
+name.language.quc	quiché
+name.language.raj	rajasthani
+name.language.rap	rapanui
+name.language.rar	rarotonga
+name.language.rhg	rohingya
+name.language.rm	rætoromansk
+name.language.rn	rundi
+name.language.ro	rumænsk
+name.language.ro-MD	moldovisk
+name.language.rof	rombo
+name.language.rom	romani
+name.language.ru	russisk
+name.language.rup	arumænsk
+name.language.rw	kinyarwanda
+name.language.rwk	rwa
+name.language.sa	sanskrit
+name.language.sad	sandawe
+name.language.sah	jakutisk
+name.language.sam	samaritansk aramæisk
+name.language.saq	samburu
+name.language.sas	sasak
+name.language.sat	santali
+name.language.sba	ngambay
+name.language.sbp	sangu
+name.language.sc	sardinsk
+name.language.scn	siciliansk
+name.language.sco	skotsk
+name.language.sd	sindhi
+name.language.sdh	sydkurdisk
+name.language.se	nordsamisk
+name.language.see	seneca
+name.language.seh	sena
+name.language.sel	selkupisk
+name.language.ses	koyraboro senni
+name.language.sg	sango
+name.language.sga	oldirsk
+name.language.sh	serbokroatisk
+name.language.shi	tachelhit
+name.language.shn	shan
+name.language.shu	tchadisk arabisk
+name.language.si	singalesisk
+name.language.sid	sidamo
+name.language.sk	slovakisk
+name.language.sl	slovensk
+name.language.slh	sydlushootseed
+name.language.sm	samoansk
+name.language.sma	sydsamisk
+name.language.smj	lulesamisk
+name.language.smn	enaresamisk
+name.language.sms	skoltesamisk
+name.language.sn	shona
+name.language.snk	soninke
+name.language.so	somali
+name.language.sog	sogdiansk
+name.language.sq	albansk
+name.language.sr	serbisk
+name.language.srn	sranan tongo
+name.language.srr	serer
+name.language.ss	swati
+name.language.ssy	saho
+name.language.st	sydsotho
+name.language.str	straits salish
+name.language.su	sundanesisk
+name.language.suk	sukuma
+name.language.sus	susu
+name.language.sux	sumerisk
+name.language.sv	svensk
+name.language.sw	swahili
+name.language.sw-CD	congolesisk swahili
+name.language.swb	comorisk
+name.language.syc	klassisk syrisk
+name.language.syr	syrisk
+name.language.szl	schlesisk
+name.language.ta	tamil
+name.language.tce	sydtutchone
+name.language.te	telugu
+name.language.tem	temne
+name.language.teo	teso
+name.language.ter	tereno
+name.language.tet	tetum
+name.language.tg	tadsjikisk
+name.language.tgx	tagish
+name.language.th	thai
+name.language.tht	tahltan
+name.language.ti	tigrinya
+name.language.tig	tigre
+name.language.tiv	tivi
+name.language.tk	turkmensk
+name.language.tkl	tokelau
+name.language.tl	tagalog
+name.language.tlh	klingon
+name.language.tli	tlingit
+name.language.tmh	tamashek
+name.language.tn	tswana
+name.language.to	tongansk
+name.language.tog	nyasa tongansk
+name.language.tok	toki pona
+name.language.tpi	tok pisin
+name.language.tr	tyrkisk
+name.language.trv	taroko
+name.language.ts	tsonga
+name.language.tsi	tsimshisk
+name.language.tt	tatarisk
+name.language.ttm	nordtutchone
+name.language.tum	tumbuka
+name.language.tvl	tuvaluansk
+name.language.tw	twi
+name.language.twq	tasawaq
+name.language.ty	tahitiansk
+name.language.tyv	tuvinian
+name.language.tzm	centralmarokkansk tamazight
+name.language.udm	udmurt
+name.language.ug	uygurisk
+name.language.uga	ugaristisk
+name.language.uk	ukrainsk
+name.language.umb	umbundu
+name.language.und	ukendt sprog
+name.language.ur	urdu
+name.language.uz	usbekisk
+name.language.ve	venda
+name.language.vec	venetiansk
+name.language.vi	vietnamesisk
+name.language.vmw	makhuwa
+name.language.vo	volapyk
+name.language.vot	votisk
+name.language.vun	vunjo
+name.language.wa	vallonsk
+name.language.wae	walsertysk
+name.language.wal	walamo
+name.language.war	waray
+name.language.was	washo
+name.language.wbp	walbiri
+name.language.wo	wolof
+name.language.wuu	wu-kinesisk
+name.language.xal	kalmyk
+name.language.xh	xhosa
+name.language.xnr	kangri
+name.language.xog	soga
+name.language.yap	yapese
+name.language.yav	yangben
+name.language.ybb	yemba
+name.language.yi	jiddisch
+name.language.yo	yoruba
+name.language.yrl	nheengatu
+name.language.yue	kantonesisk
+name.language.za	zhuang
+name.language.zap	zapotec
+name.language.zbl	blissymboler
+name.language.zen	zenaga
+name.language.zgh	tamazight
+name.language.zh	kinesisk
+name.language.zh-Hans	forenklet kinesisk
+name.language.zh-Hant	traditionelt kinesisk
+name.language.zu	zulu
+name.language.zun	zuni
+name.language.zxx	intet sprogligt indhold
+name.language.zza	zaza
+name.long.field.day	dag
+name.long.field.dayPeriod	AM/PM
+name.long.field.era	æra
+name.long.field.hour	time
+name.long.field.minute	minut
+name.long.field.month	måned
+name.long.field.quarter	kvartal
+name.long.field.second	sekund
+name.long.field.timeZoneName	tidszone
+name.long.field.weekOfYear	uge
+name.long.field.weekday	ugedag
+name.long.field.year	år
+name.narrow.field.day	dag
+name.narrow.field.dayPeriod	AM/PM
+name.narrow.field.era	æra
+name.narrow.field.hour	t.
+name.narrow.field.minute	min.
+name.narrow.field.month	md.
+name.narrow.field.quarter	kvt.
+name.narrow.field.second	s
+name.narrow.field.timeZoneName	zone
+name.narrow.field.weekOfYear	uge
+name.narrow.field.weekday	ugedag
+name.narrow.field.year	år
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	Verden
+name.region.002	Afrika
+name.region.003	Nordamerika
+name.region.005	Sydamerika
+name.region.009	Oceanien
+name.region.011	Vestafrika
+name.region.013	Mellemamerika
+name.region.014	Østafrika
+name.region.015	Nordafrika
+name.region.017	Centralafrika
+name.region.018	Det sydlige Afrika
+name.region.019	Nord-, Mellem- og Sydamerika
+name.region.021	Det nordlige Amerika
+name.region.029	Caribien
+name.region.030	Østasien
+name.region.034	Sydasien
+name.region.035	Sydøstasien
+name.region.039	Sydeuropa
+name.region.053	Australasien
+name.region.054	Melanesien
+name.region.057	Mikronesiske område
+name.region.061	Polynesien
+name.region.142	Asien
+name.region.143	Centralasien
+name.region.145	Vestasien
+name.region.150	Europa
+name.region.151	Østeuropa
+name.region.154	Nordeuropa
+name.region.155	Vesteuropa
+name.region.202	Subsaharisk Afrika
+name.region.419	Latinamerika
+name.region.AC	Ascensionøen
+name.region.AD	Andorra
+name.region.AE	De Forenede Arabiske Emirater
+name.region.AF	Afghanistan
+name.region.AG	Antigua og Barbuda
+name.region.AI	Anguilla
+name.region.AL	Albanien
+name.region.AM	Armenien
+name.region.AO	Angola
+name.region.AQ	Antarktis
+name.region.AR	Argentina
+name.region.AS	Amerikansk Samoa
+name.region.AT	Østrig
+name.region.AU	Australien
+name.region.AW	Aruba
+name.region.AX	Åland
+name.region.AZ	Aserbajdsjan
+name.region.BA	Bosnien-Hercegovina
+name.region.BB	Barbados
+name.region.BD	Bangladesh
+name.region.BE	Belgien
+name.region.BF	Burkina Faso
+name.region.BG	Bulgarien
+name.region.BH	Bahrain
+name.region.BI	Burundi
+name.region.BJ	Benin
+name.region.BL	Saint Barthélemy
+name.region.BM	Bermuda
+name.region.BN	Brunei
+name.region.BO	Bolivia
+name.region.BQ	De tidligere Nederlandske Antiller
+name.region.BR	Brasilien
+name.region.BS	Bahamas
+name.region.BT	Bhutan
+name.region.BV	Bouvetøen
+name.region.BW	Botswana
+name.region.BY	Belarus
+name.region.BZ	Belize
+name.region.CA	Canada
+name.region.CC	Cocosøerne
+name.region.CD	Congo-Kinshasa
+name.region.CF	Den Centralafrikanske Republik
+name.region.CG	Congo-Brazzaville
+name.region.CH	Schweiz
+name.region.CI	Elfenbenskysten
+name.region.CK	Cookøerne
+name.region.CL	Chile
+name.region.CM	Cameroun
+name.region.CN	Kina
+name.region.CO	Colombia
+name.region.CP	Clippertonøen
+name.region.CQ	Sark
+name.region.CR	Costa Rica
+name.region.CU	Cuba
+name.region.CV	Kap Verde
+name.region.CW	Curaçao
+name.region.CX	Juleøen
+name.region.CY	Cypern
+name.region.CZ	Tjekkiet
+name.region.DE	Tyskland
+name.region.DG	Diego Garcia
+name.region.DJ	Djibouti
+name.region.DK	Danmark
+name.region.DM	Dominica
+name.region.DO	Den Dominikanske Republik
+name.region.DZ	Algeriet
+name.region.EA	Ceuta og Melilla
+name.region.EC	Ecuador
+name.region.EE	Estland
+name.region.EG	Egypten
+name.region.EH	Vestsahara
+name.region.ER	Eritrea
+name.region.ES	Spanien
+name.region.ET	Etiopien
+name.region.EU	Den Europæiske Union
+name.region.EZ	eurozonen
+name.region.FI	Finland
+name.region.FJ	Fiji
+name.region.FK	Falklandsøerne
+name.region.FM	Mikronesien
+name.region.FO	Færøerne
+name.region.FR	Frankrig
+name.region.GA	Gabon
+name.region.GB	Storbritannien
+name.region.GD	Grenada
+name.region.GE	Georgien
+name.region.GF	Fransk Guyana
+name.region.GG	Guernsey
+name.region.GH	Ghana
+name.region.GI	Gibraltar
+name.region.GL	Grønland
+name.region.GM	Gambia
+name.region.GN	Guinea
+name.region.GP	Guadeloupe
+name.region.GQ	Ækvatorialguinea
+name.region.GR	Grækenland
+name.region.GS	South Georgia og De Sydlige Sandwichøer
+name.region.GT	Guatemala
+name.region.GU	Guam
+name.region.GW	Guinea-Bissau
+name.region.GY	Guyana
+name.region.HK	SAR Hongkong
+name.region.HM	Heard Island og McDonald Islands
+name.region.HN	Honduras
+name.region.HR	Kroatien
+name.region.HT	Haiti
+name.region.HU	Ungarn
+name.region.IC	Kanariske øer
+name.region.ID	Indonesien
+name.region.IE	Irland
+name.region.IL	Israel
+name.region.IM	Isle of Man
+name.region.IN	Indien
+name.region.IO	Det Britiske Territorium i Det Indiske Ocean
+name.region.IQ	Irak
+name.region.IR	Iran
+name.region.IS	Island
+name.region.IT	Italien
+name.region.JE	Jersey
+name.region.JM	Jamaica
+name.region.JO	Jordan
+name.region.JP	Japan
+name.region.KE	Kenya
+name.region.KG	Kirgisistan
+name.region.KH	Cambodja
+name.region.KI	Kiribati
+name.region.KM	Comorerne
+name.region.KN	Saint Kitts og Nevis
+name.region.KP	Nordkorea
+name.region.KR	Sydkorea
+name.region.KW	Kuwait
+name.region.KY	Caymanøerne
+name.region.KZ	Kasakhstan
+name.region.LA	Laos
+name.region.LB	Libanon
+name.region.LC	Saint Lucia
+name.region.LI	Liechtenstein
+name.region.LK	Sri Lanka
+name.region.LR	Liberia
+name.region.LS	Lesotho
+name.region.LT	Litauen
+name.region.LU	Luxembourg
+name.region.LV	Letland
+name.region.LY	Libyen
+name.region.MA	Marokko
+name.region.MC	Monaco
+name.region.MD	Moldova
+name.region.ME	Montenegro
+name.region.MF	Saint Martin
+name.region.MG	Madagaskar
+name.region.MH	Marshalløerne
+name.region.MK	Nordmakedonien
+name.region.ML	Mali
+name.region.MM	Myanmar (Burma)
+name.region.MN	Mongoliet
+name.region.MO	SAR Macao
+name.region.MP	Nordmarianerne
+name.region.MQ	Martinique
+name.region.MR	Mauretanien
+name.region.MS	Montserrat
+name.region.MT	Malta
+name.region.MU	Mauritius
+name.region.MV	Maldiverne
+name.region.MW	Malawi
+name.region.MX	Mexico
+name.region.MY	Malaysia
+name.region.MZ	Mozambique
+name.region.NA	Namibia
+name.region.NC	Ny Kaledonien
+name.region.NE	Niger
+name.region.NF	Norfolk Island
+name.region.NG	Nigeria
+name.region.NI	Nicaragua
+name.region.NL	Nederlandene
+name.region.NO	Norge
+name.region.NP	Nepal
+name.region.NR	Nauru
+name.region.NU	Niue
+name.region.NZ	New Zealand
+name.region.OM	Oman
+name.region.PA	Panama
+name.region.PE	Peru
+name.region.PF	Fransk Polynesien
+name.region.PG	Papua Ny Guinea
+name.region.PH	Filippinerne
+name.region.PK	Pakistan
+name.region.PL	Polen
+name.region.PM	Saint Pierre og Miquelon
+name.region.PN	Pitcairn
+name.region.PR	Puerto Rico
+name.region.PS	De palæstinensiske områder
+name.region.PT	Portugal
+name.region.PW	Palau
+name.region.PY	Paraguay
+name.region.QA	Qatar
+name.region.QO	Ydre Oceanien
+name.region.RE	Réunion
+name.region.RO	Rumænien
+name.region.RS	Serbien
+name.region.RU	Rusland
+name.region.RW	Rwanda
+name.region.SA	Saudi-Arabien
+name.region.SB	Salomonøerne
+name.region.SC	Seychellerne
+name.region.SD	Sudan
+name.region.SE	Sverige
+name.region.SG	Singapore
+name.region.SH	St. Helena
+name.region.SI	Slovenien
+name.region.SJ	Svalbard og Jan Mayen
+name.region.SK	Slovakiet
+name.region.SL	Sierra Leone
+name.region.SM	San Marino
+name.region.SN	Senegal
+name.region.SO	Somalia
+name.region.SR	Surinam
+name.region.SS	Sydsudan
+name.region.ST	São Tomé og Príncipe
+name.region.SV	El Salvador
+name.region.SX	Sint Maarten
+name.region.SY	Syrien
+name.region.SZ	Eswatini
+name.region.TA	Tristan da Cunha
+name.region.TC	Turks- og Caicosøerne
+name.region.TD	Tchad
+name.region.TF	De Franske Besiddelser i Det Sydlige Indiske Ocean og Antarktis
+name.region.TG	Togo
+name.region.TH	Thailand
+name.region.TJ	Tadsjikistan
+name.region.TK	Tokelau
+name.region.TL	Timor-Leste
+name.region.TM	Turkmenistan
+name.region.TN	Tunesien
+name.region.TO	Tonga
+name.region.TR	Tyrkiet
+name.region.TT	Trinidad og Tobago
+name.region.TV	Tuvalu
+name.region.TW	Taiwan
+name.region.TZ	Tanzania
+name.region.UA	Ukraine
+name.region.UG	Uganda
+name.region.UM	Amerikanske oversøiske øer
+name.region.UN	De Forenede Nationer
+name.region.US	USA
+name.region.UY	Uruguay
+name.region.UZ	Usbekistan
+name.region.VA	Vatikanstaten
+name.region.VC	Saint Vincent og Grenadinerne
+name.region.VE	Venezuela
+name.region.VG	De Britiske Jomfruøer
+name.region.VI	De Amerikanske Jomfruøer
+name.region.VN	Vietnam
+name.region.VU	Vanuatu
+name.region.WF	Wallis og Futuna
+name.region.WS	Samoa
+name.region.XA	pseudo-accenter
+name.region.XB	pseudo-bidi
+name.region.XK	Kosovo
+name.region.YE	Yemen
+name.region.YT	Mayotte
+name.region.ZA	Sydafrika
+name.region.ZM	Zambia
+name.region.ZW	Zimbabwe
+name.region.ZZ	Ukendt område
+name.script.Adlm	adlam
+name.script.Afak	afaka
+name.script.Arab	arabisk
+name.script.Aran	nastaliq
+name.script.Armi	armi
+name.script.Armn	armensk
+name.script.Avst	avestansk
+name.script.Bali	balinesisk
+name.script.Bamu	bamum
+name.script.Bass	bassa
+name.script.Batk	batak
+name.script.Beng	bengali
+name.script.Blis	blissymboler
+name.script.Bopo	bopomofo
+name.script.Brah	bramisk
+name.script.Brai	punktskrift
+name.script.Bugi	buginesisk
+name.script.Buhd	buhid
+name.script.Cakm	chakma
+name.script.Cans	oprindelige canadiske symboler
+name.script.Cari	kariansk
+name.script.Cham	cham
+name.script.Cher	cherokee
+name.script.Cirt	cirt
+name.script.Copt	koptisk
+name.script.Cprt	cypriotisk
+name.script.Cyrl	kyrillisk
+name.script.Cyrs	kyrillisk - oldkirkeslavisk variant
+name.script.Deva	devanagari
+name.script.Dsrt	deseret
+name.script.Dupl	Duploya-stenografi
+name.script.Egyd	egyptisk demotisk
+name.script.Egyh	egyptisk hieratisk
+name.script.Egyp	egyptiske hieroglyffer
+name.script.Ethi	etiopisk
+name.script.Geok	georgisk kutsuri
+name.script.Geor	georgisk
+name.script.Glag	glagolitisk
+name.script.Goth	gotisk
+name.script.Gran	grantha
+name.script.Grek	græsk
+name.script.Gujr	gujarati
+name.script.Guru	gurmukhi
+name.script.Hanb	han med bopomofo
+name.script.Hang	hangul
+name.script.Hani	han
+name.script.Hano	hanunoo
+name.script.Hans	forenklet
+name.script.Hant	traditionelt
+name.script.Hebr	hebraisk
+name.script.Hira	hiragana
+name.script.Hluw	anatolske hieroglyffer
+name.script.Hmng	pahawh hmong
+name.script.Hrkt	japanske skrifttegn
+name.script.Hung	oldungarsk
+name.script.Inds	indus
+name.script.Ital	Olditalisk
+name.script.Jamo	jamo
+name.script.Java	javanesisk
+name.script.Jpan	japansk
+name.script.Jurc	jurchen
+name.script.Kali	kaya li
+name.script.Kana	katakana
+name.script.Khar	kharoshti
+name.script.Khmr	khmer
+name.script.Khoj	khojki
+name.script.Knda	kannada
+name.script.Kore	koreansk
+name.script.Kpel	kpelle
+name.script.Kthi	kthi
+name.script.Lana	lanna
+name.script.Laoo	lao
+name.script.Latf	latinsk - frakturvariant
+name.script.Latg	latinsk - gælisk variant
+name.script.Latn	latinsk
+name.script.Lepc	lepcha
+name.script.Limb	limbu
+name.script.Lina	lineær A
+name.script.Linb	lineær B
+name.script.Lisu	lisu
+name.script.Loma	loma
+name.script.Lyci	lykisk
+name.script.Lydi	lydisk
+name.script.Mand	mandaisk
+name.script.Mani	manikæisk
+name.script.Maya	mayahieroglyffer
+name.script.Mend	mende
+name.script.Merc	metroitisk sammenhængende
+name.script.Mero	meroitisk
+name.script.Mlym	malayalam
+name.script.Mong	mongolsk
+name.script.Moon	moon
+name.script.Mroo	mroo
+name.script.Mtei	meitei-mayek
+name.script.Mymr	burmesisk
+name.script.Narb	gammelt nordarabisk
+name.script.Nbat	nabateisk
+name.script.Nkgb	nakhi geba
+name.script.Nkoo	n’ko
+name.script.Nshu	nüshu
+name.script.Ogam	ogham
+name.script.Olck	ol-chiki
+name.script.Orkh	orkhon
+name.script.Orya	oriya
+name.script.Osma	osmannisk
+name.script.Palm	palmyrensk
+name.script.Perm	oldpermisk
+name.script.Phag	phags-pa
+name.script.Phli	phli
+name.script.Phlp	phlp
+name.script.Phlv	pahlavi
+name.script.Phnx	fønikisk
+name.script.Plrd	pollardtegn
+name.script.Prti	prti
+name.script.Qaag	zawgyi
+name.script.Rjng	rejang
+name.script.Rohg	hanifi
+name.script.Roro	rongo-rongo
+name.script.Runr	runer
+name.script.Samr	samaritansk
+name.script.Sara	sarati
+name.script.Sarb	oldsørarabisk
+name.script.Saur	saurashtra
+name.script.Sgnw	tegnskrift
+name.script.Shaw	shavisk
+name.script.Shrd	sharada
+name.script.Sind	khudawadi
+name.script.Sinh	singalesisk
+name.script.Sora	sora
+name.script.Sund	sundanesisk
+name.script.Sylo	syloti nagri
+name.script.Syrc	syrisk
+name.script.Syre	syrisk - estrangelovariant
+name.script.Syrj	vestsyrisk
+name.script.Syrn	østsyriakisk
+name.script.Tagb	tagbanwa
+name.script.Takr	takri
+name.script.Tale	tai le
+name.script.Talu	tai lue
+name.script.Taml	tamilsk
+name.script.Tang	tangut
+name.script.Tavt	tavt
+name.script.Telu	telugu
+name.script.Teng	tengwar
+name.script.Tfng	tifinagh
+name.script.Tglg	tagalog
+name.script.Thaa	thaana
+name.script.Thai	thailandsk
+name.script.Tibt	tibetansk
+name.script.Tirh	tirhuta
+name.script.Ugar	ugaritisk
+name.script.Vaii	vai
+name.script.Visp	synlig tale
+name.script.Wara	varang kshiti
+name.script.Wole	woleai
+name.script.Xpeo	oldpersisk
+name.script.Xsux	sumero-akkadisk cuneiform
+name.script.Yiii	yi
+name.script.Zinh	arvet
+name.script.Zmth	matematisk notation
+name.script.Zsye	emoji
+name.script.Zsym	symboler
+name.script.Zxxx	uden skriftsprog
+name.script.Zyyy	fælles
+name.script.Zzzz	ukendt skriftsprog
+name.short.field.day	dag
+name.short.field.dayPeriod	AM/PM
+name.short.field.era	æra
+name.short.field.hour	t.
+name.short.field.minute	min.
+name.short.field.month	md.
+name.short.field.quarter	kvt.
+name.short.field.second	sek.
+name.short.field.timeZoneName	zone
+name.short.field.weekOfYear	uge
+name.short.field.weekday	ugedag
+name.short.field.year	år
+name.short.language.az	azeri
+name.short.region.HK	Hongkong
+name.short.region.MO	Macao
+name.short.region.PS	Palæstina
+name.short.region.UN	FN
+name.variant.1606NICT	sen middelfransk frem til 1606
+name.variant.1694ACAD	tidlig moderne fransk
+name.variant.1901	traditionel tysk retskrivning
+name.variant.1959ACAD	akademisk
+name.variant.1994	standardiseret Resi-ortografi
+name.variant.1996	tysk retskrivning fra 1996
+name.variant.ALALC97	ALA-LC-romanisering fra 1997
+name.variant.ALUKU	aluku-dialekt
+name.variant.AREVELA	østarmensk
+name.variant.AREVMDA	vestarmensk
+name.variant.BAKU1926	forenet tyrkisk-latinsk alfabet
+name.variant.BAUDDHA	bauddha
+name.variant.BISCAYAN	biscayisk
+name.variant.BISKE	San Giorgio-/Bila-dialekt
+name.variant.BOHORIC	Bohorič-alfabet
+name.variant.BOONT	boontling
+name.variant.DAJNKO	Dajnko-alfabet
+name.variant.EMODENG	tidlig moderne engelsk
+name.variant.FONIPA	det internationale fonetiske alfabet
+name.variant.FONUPA	det uraliske fonetiske alfabet
+name.variant.FONXSAMP	fonxsamp
+name.variant.HEPBURN	Hepburn-romanisering
+name.variant.HOGNORSK	høgnorsk
+name.variant.ITIHASA	itihasa
+name.variant.JAUER	jauer
+name.variant.JYUTPING	jyutping
+name.variant.KKCOR	almindelig ortografi
+name.variant.KSCOR	standardortografi
+name.variant.LAUKIKA	laukika
+name.variant.LIPAW	lipovaz
+name.variant.METELKO	Metelko-alfabet
+name.variant.MONOTON	monotonisk
+name.variant.NDYUKA	Ndyuka-dialekt
+name.variant.NEDIS	Natisone-dialekt
+name.variant.NJIVA	Gniva-/Nijva-dialekt
+name.variant.NULIK	moderne volapük
+name.variant.OSOJS	Oseacco-/Osojane-dialekt
+name.variant.PAMAKA	Pamaka-dialekt
+name.variant.PINYIN	pinyin
+name.variant.POLYTON	polytonisk
+name.variant.POSIX	computer
+name.variant.REVISED	revideret retskrivning
+name.variant.RIGIK	klassisk volapük
+name.variant.ROZAJ	Resi
+name.variant.SAAHO	saho
+name.variant.SCOTLAND	skotsk standardengelsk
+name.variant.SCOUSE	scouse
+name.variant.SURMIRAN	surmiran
+name.variant.SURSILV	sursilv
+name.variant.SUTSILV	sutsilv
+name.variant.TARASK	Taraskievica-ortografi
+name.variant.UCCOR	forenet ortografi
+name.variant.UCRCOR	forenet revideret ortografi
+name.variant.ULSTER	ulster
+name.variant.VAIDIKA	vaidika
+name.variant.VALENCIA	valenciansk
+name.variant.VALLADER	vallader
+name.variant.WADEGILE	Wade-Giles
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}-{1}
 relative.long.day.auto	-2=i forgårs|-1=i går|0=i dag|1=i morgen|2=i overmorgen

@@ -210,6 +210,7 @@ currency.XCD	دولار شرق الكاريبي|EC$|$
 currency.XCG	غيلدر كاريبي|Cg.|
 currency.XOF	فرنك غرب أفريقي|F CFA|
 currency.XPF	فرنك سي إف بي|CFPF|
+currency.XXX	عملة غير معروفة|¤||(عملة غير معروفة)
 currency.YER	ريال يمني|ر.ي.‏|
 currency.ZAR	راند جنوب أفريقيا||R
 currency.ZMW	كواشا زامبي||ZK
@@ -224,6 +225,1071 @@ list.disjunction.short	{0} أو {1}|{0} أو {1}|{0} أو {1}|{0} أو {1}
 list.unit.long	{0} و{1}|{0}، و{1}|{0}، و{1}|{0}، و{1}
 list.unit.narrow	{0} و{1}|{0} و{1}|{0} و{1}|{0} و{1}
 list.unit.short	{0} و{1}|{0}، و{1}|{0}، و{1}|{0}، و{1}
+name.calendar.buddhist	التقويم البوذي
+name.calendar.chinese	التقويم الصيني
+name.calendar.coptic	التقويم القبطي
+name.calendar.dangi	تقويم دانجي
+name.calendar.ethioaa	تقويم أميتي أليم الإثيوبي
+name.calendar.ethiopic	التقويم الإثيوبي
+name.calendar.gregory	التقويم الميلادي
+name.calendar.hebrew	التقويم العبري
+name.calendar.indian	التقويم القومي الهندي
+name.calendar.islamic	التقويم الهجري
+name.calendar.islamic-civil	التقويم الهجري المدني
+name.calendar.islamic-rgsa	التقويم الهجري (السعودية - الرؤية)
+name.calendar.islamic-tbla	التقويم الهجري (الحسابات الفلكية)
+name.calendar.islamic-umalqura	التقويم الهجري (أم القرى)
+name.calendar.iso8601	تقويم ISO-8601
+name.calendar.japanese	التقويم الياباني
+name.calendar.persian	التقويم الفارسي
+name.calendar.roc	تقويم مينجو
+name.language.aa	الأفارية
+name.language.ab	الأبخازية
+name.language.ace	الأتشينيزية
+name.language.ach	الأكولية
+name.language.ada	الأدانجمية
+name.language.ady	الأديغة
+name.language.ae	الأفستية
+name.language.af	الأفريقانية
+name.language.afh	الأفريهيلية
+name.language.agq	الأغم
+name.language.ain	الآينوية
+name.language.ak	الأكانية
+name.language.akk	الأكادية
+name.language.ale	الأليوتية
+name.language.am	الأمهرية
+name.language.an	الأراغونية
+name.language.ang	الإنجليزية القديمة
+name.language.ann	أوبلو
+name.language.anp	الأنجيكا
+name.language.ar	العربية
+name.language.ar-001	العربية الفصحى الحديثة
+name.language.arc	الآرامية
+name.language.arn	المابودونغونية
+name.language.arp	الأراباهو
+name.language.ars	اللهجة النجدية
+name.language.arw	الأراواكية
+name.language.as	الأسامية
+name.language.asa	الآسو
+name.language.ast	الأسترية
+name.language.atj	الأتيكاميكو
+name.language.av	الأوارية
+name.language.awa	الأوادية
+name.language.ay	الأيمارا
+name.language.az	الأذربيجانية
+name.language.ba	الباشكيرية
+name.language.bal	البلوشية
+name.language.ban	البالينية
+name.language.bas	الباسا
+name.language.bax	بامن
+name.language.bbj	لغة الغومالا
+name.language.be	البيلاروسية
+name.language.bej	البيجا
+name.language.bem	البيمبا
+name.language.bez	بينا
+name.language.bfd	لغة البافوت
+name.language.bg	البلغارية
+name.language.bgc	الهارينفية
+name.language.bgn	البلوشية الغربية
+name.language.bho	البهوجبورية
+name.language.bi	البيسلامية
+name.language.bik	البيكولية
+name.language.bin	البينية
+name.language.bkm	لغة الكوم
+name.language.bla	السيكسيكية
+name.language.blo	الآنية
+name.language.bm	البامبارا
+name.language.bn	البنغالية
+name.language.bo	التبتية
+name.language.br	البريتونية
+name.language.bra	البراجية
+name.language.brx	البودو
+name.language.bs	البوسنية
+name.language.bss	أكوس
+name.language.bua	البرياتية
+name.language.bug	البجينيزية
+name.language.bum	لغة البولو
+name.language.byn	البلينية
+name.language.byv	لغة الميدومبا
+name.language.ca	الكتالانية
+name.language.cad	الكادو
+name.language.car	الكاريبية
+name.language.cay	الكايوجية
+name.language.cch	الأتسام
+name.language.ccp	تشاكما
+name.language.ce	الشيشانية
+name.language.ceb	السيبيوانية
+name.language.cgg	تشيغا
+name.language.ch	التشامورو
+name.language.chb	التشيبشا
+name.language.chg	التشاجاتاي
+name.language.chk	التشكيزية
+name.language.chm	الماري
+name.language.chn	الشينوك جارجون
+name.language.cho	الشوكتو
+name.language.chp	الشيباوايان
+name.language.chr	الشيروكي
+name.language.chy	الشايان
+name.language.ckb	السورانية الكردية
+name.language.clc	تسيلكوتين
+name.language.co	الكورسيكية
+name.language.cop	القبطية
+name.language.cr	الكرى
+name.language.crg	الميتشيف
+name.language.crh	لغة تتار القرم
+name.language.crj	الكري الجنوب شرقية
+name.language.crk	البلينز-كري
+name.language.crl	الكري شمال الشرقية
+name.language.crm	الموس-كري
+name.language.crr	الألغونكوية كارولينا
+name.language.crs	الفرنسية الكريولية السيشيلية
+name.language.cs	التشيكية
+name.language.csb	الكاشبايان
+name.language.csw	السوامبي-كري
+name.language.cu	سلافية كنسية
+name.language.cv	التشوفاشي
+name.language.cy	الويلزية
+name.language.da	الدانمركية
+name.language.dak	الداكوتا
+name.language.dar	الدارجوا
+name.language.dav	تيتا
+name.language.de	الألمانية
+name.language.de-AT	الألمانية النمساوية
+name.language.del	الديلوير
+name.language.den	السلافية
+name.language.dgr	الدوجريب
+name.language.din	الدنكا
+name.language.dje	الزارمية
+name.language.doi	الدوجرية
+name.language.dsb	صوربيا السفلى
+name.language.dua	الديولا
+name.language.dum	الهولندية الوسطى
+name.language.dv	المالديفية
+name.language.dyo	جولا فونيا
+name.language.dyu	الدايلا
+name.language.dz	دزونكا
+name.language.dzg	القرعانية
+name.language.ebu	إمبو
+name.language.ee	الإيوي
+name.language.efi	الإفيك
+name.language.egy	المصرية القديمة
+name.language.eka	الإكاجك
+name.language.el	اليونانية
+name.language.elx	الإمايت
+name.language.en	الإنجليزية
+name.language.enm	الإنجليزية الوسطى
+name.language.eo	الإسبرانتو
+name.language.es	الإسبانية
+name.language.es-419	الإسبانية أمريكا اللاتينية
+name.language.es-ES	الإسبانية الأوروبية
+name.language.es-MX	الإسبانية المكسيكية
+name.language.et	الإستونية
+name.language.eu	الباسكية
+name.language.ewo	الإيوندو
+name.language.fa	الفارسية
+name.language.fa-AF	الدارية
+name.language.fan	الفانج
+name.language.fat	الفانتي
+name.language.ff	الفولانية
+name.language.fi	الفنلندية
+name.language.fil	الفلبينية
+name.language.fj	الفيجية
+name.language.fo	الفاروية
+name.language.fon	الفون
+name.language.fr	الفرنسية
+name.language.frc	الفرنسية الكاجونية
+name.language.frm	الفرنسية الوسطى
+name.language.fro	الفرنسية القديمة
+name.language.frr	الفريزينية الشمالية
+name.language.frs	الفريزينية الشرقية
+name.language.fur	الفريلايان
+name.language.fy	الفريزيان
+name.language.ga	الأيرلندية
+name.language.gaa	الجا
+name.language.gag	الغاغوز
+name.language.gan	الغان الصينية
+name.language.gay	الجايو
+name.language.gba	الجبيا
+name.language.gd	الغيلية الأسكتلندية
+name.language.gez	الجعزية
+name.language.gil	لغة أهل جبل طارق
+name.language.gl	الجاليكية
+name.language.gmh	الألمانية العليا الوسطى
+name.language.gn	الغوارانية
+name.language.goh	الألمانية العليا القديمة
+name.language.gon	الجندي
+name.language.gor	الجورونتالو
+name.language.got	القوطية
+name.language.grb	الجريبو
+name.language.grc	اليونانية القديمة
+name.language.gsw	الألمانية السويسرية
+name.language.gu	الغوجاراتية
+name.language.guz	الغيزية
+name.language.gv	المنكية
+name.language.gwi	غوتشن
+name.language.ha	الهوسا
+name.language.hai	الهيدا
+name.language.hak	الهاكا الصينية
+name.language.haw	لغة هاواي
+name.language.hax	هايدا الجنوبية
+name.language.he	العبرية
+name.language.hi	الهندية
+name.language.hil	الهيليجينون
+name.language.hit	الحثية
+name.language.hmn	الهمونجية
+name.language.ho	الهيري موتو
+name.language.hr	الكرواتية
+name.language.hsb	الصوربية العليا
+name.language.hsn	شيانغ الصينية
+name.language.ht	الكريولية الهايتية
+name.language.hu	الهنغارية
+name.language.hup	الهبا
+name.language.hur	الهالكوميليم
+name.language.hy	الأرمنية
+name.language.hz	الهيريرو
+name.language.ia	اللّغة الوسيطة
+name.language.iba	الإيبان
+name.language.ibb	الإيبيبيو
+name.language.id	الإندونيسية
+name.language.ie	الإنترلينج
+name.language.ig	الإيجبو
+name.language.ii	السيتشيون يي
+name.language.ik	الإينبياك
+name.language.ikt	الإنكتيتوتية الكندية الغربية
+name.language.ilo	الإيلوكو
+name.language.inh	الإنجوشية
+name.language.io	الإيدو
+name.language.is	الأيسلندية
+name.language.it	الإيطالية
+name.language.iu	الإينكتيتت
+name.language.ja	اليابانية
+name.language.jbo	اللوجبان
+name.language.jgo	نغومبا
+name.language.jmc	الماتشامية
+name.language.jpr	الفارسية اليهودية
+name.language.jrb	العربية اليهودية
+name.language.jv	الجاوية
+name.language.ka	الجورجية
+name.language.kaa	الكارا-كالباك
+name.language.kab	القبيلية
+name.language.kac	الكاتشين
+name.language.kaj	الجو
+name.language.kam	الكامبا
+name.language.kaw	الكوي
+name.language.kbd	الكاباردايان
+name.language.kbl	كانمبو
+name.language.kcg	التايابية
+name.language.kde	ماكونده
+name.language.kea	كابوفيرديانو
+name.language.kfo	الكورو
+name.language.kg	الكونغو
+name.language.kgp	الكاينغانغ
+name.language.kha	الكازية
+name.language.kho	الخوتانيز
+name.language.khq	كويرا تشيني
+name.language.ki	الكيكيو
+name.language.kj	كوانياما
+name.language.kk	الكازاخستانية
+name.language.kkj	لغة الكاكو
+name.language.kl	الكالاليست
+name.language.kln	كالينجين
+name.language.km	الخميرية
+name.language.kmb	الكيمبندو
+name.language.kn	الكانادا
+name.language.ko	الكورية
+name.language.koi	كومي-بيرماياك
+name.language.kok	الكونكانية
+name.language.kos	الكوسراين
+name.language.kpe	الكبيل
+name.language.kr	الكانوري
+name.language.krc	الكاراتشاي-بالكار
+name.language.krl	الكاريلية
+name.language.kru	الكوروخ
+name.language.ks	الكشميرية
+name.language.ksb	شامبالا
+name.language.ksf	لغة البافيا
+name.language.ksh	لغة الكولونيان
+name.language.ku	الكردية
+name.language.kum	القموقية
+name.language.kut	الكتيناي
+name.language.kv	الكومي
+name.language.kw	الكورنية
+name.language.kwk	الكواكوالا
+name.language.kxv	الكوفية
+name.language.ky	القيرغيزية
+name.language.la	اللاتينية
+name.language.lad	اللادينو
+name.language.lag	لانجي
+name.language.lah	اللاهندا
+name.language.lam	اللامبا
+name.language.lb	اللكسمبورغية
+name.language.lez	الليزجية
+name.language.lg	الغاندا
+name.language.li	الليمبورغية
+name.language.lij	الليغورية
+name.language.lil	الليلويتية
+name.language.lkt	لاكوتا
+name.language.lmo	اللومبردية
+name.language.ln	اللينجالا
+name.language.lo	اللاوية
+name.language.lol	منغولى
+name.language.lou	الكريولية اللويزيانية
+name.language.loz	اللوزي
+name.language.lrc	اللرية الشمالية
+name.language.lsm	الساميا
+name.language.lt	الليتوانية
+name.language.lu	اللوبا كاتانغا
+name.language.lua	اللبا-لؤلؤ
+name.language.lui	اللوسينو
+name.language.lun	اللوندا
+name.language.luo	اللو
+name.language.lus	الميزو
+name.language.luy	لغة اللويا
+name.language.lv	اللاتفية
+name.language.mad	المادريز
+name.language.mag	الماجا
+name.language.mai	المايثيلي
+name.language.mak	الماكاسار
+name.language.man	الماندينغ
+name.language.mas	الماساي
+name.language.mde	مابا
+name.language.mdf	الموكشا
+name.language.mdr	الماندار
+name.language.men	الميند
+name.language.mer	الميرو
+name.language.mfe	المورسيانية
+name.language.mg	الملغاشي
+name.language.mga	الأيرلندية الوسطى
+name.language.mgh	ماخاوا-ميتو
+name.language.mgo	ميتا
+name.language.mh	المارشالية
+name.language.mi	الماورية
+name.language.mic	الميكماكيونية
+name.language.min	المينانجكاباو
+name.language.mk	المقدونية
+name.language.ml	المالايالامية
+name.language.mn	المنغولية
+name.language.mnc	المانشو
+name.language.mni	المانيبورية
+name.language.moe	إينو-ايمون
+name.language.moh	الموهوك
+name.language.mos	الموسي
+name.language.mr	الماراثية
+name.language.ms	الماليزية
+name.language.mt	المالطية
+name.language.mua	مندنج
+name.language.mul	لغات متعددة
+name.language.mus	الكريك
+name.language.mwl	الميرانديز
+name.language.mwr	الماروارية
+name.language.my	البورمية
+name.language.myv	الأرزية
+name.language.mzn	المازندرانية
+name.language.na	النورو
+name.language.nan	مين-نان الصينية
+name.language.nap	النابولية
+name.language.naq	لغة الناما
+name.language.nb	النرويجية بوكمال
+name.language.nd	النديبيل الشمالية
+name.language.nds	الألمانية السفلى
+name.language.nds-NL	السكسونية السفلى
+name.language.ne	النيبالية
+name.language.new	النوارية
+name.language.ng	الندونجا
+name.language.nia	النياس
+name.language.niu	النيوي
+name.language.nl	الهولندية
+name.language.nmg	كواسيو
+name.language.nn	النرويجية نينورسك
+name.language.nnh	لغة النجيمبون
+name.language.no	النرويجية
+name.language.nog	النوجاي
+name.language.non	النورس القديم
+name.language.nqo	أنكو
+name.language.nr	النديبيل الجنوبي
+name.language.nso	السوتو الشمالية
+name.language.nus	النوير
+name.language.nv	النافاجو
+name.language.nwc	النوارية التقليدية
+name.language.ny	النيانجا
+name.language.nym	النيامويزي
+name.language.nyn	النيانكول
+name.language.nyo	النيورو
+name.language.nzi	النزيما
+name.language.oc	الأوكسيتانية
+name.language.oj	الأوجيبوا
+name.language.ojb	أوجيبوا الشمالية الغربية
+name.language.ojc	أوجيبوا الوسطى
+name.language.ojs	الأوجي-كري
+name.language.ojw	الأوجيبوا الغربية
+name.language.oka	الأوكاناغانية
+name.language.om	الأورومية
+name.language.or	الأورية
+name.language.os	الأوسيتيك
+name.language.osa	الأوساج
+name.language.ota	التركية العثمانية
+name.language.pa	البنجابية
+name.language.pag	البانجاسينان
+name.language.pal	البهلوية
+name.language.pam	البامبانجا
+name.language.pap	البابيامينتو
+name.language.pau	البالوان
+name.language.pcm	البدجنية النيجيرية
+name.language.peo	الفارسية القديمة
+name.language.phn	الفينيقية
+name.language.pi	البالية
+name.language.pis	بيجين
+name.language.pl	البولندية
+name.language.pon	البوهنبيايان
+name.language.pqm	الماليزيت-باساماكودي
+name.language.prg	البروسياوية
+name.language.pro	البروفانسية القديمة
+name.language.ps	البشتو
+name.language.pt	البرتغالية
+name.language.pt-BR	البرتغالية البرازيلية
+name.language.pt-PT	البرتغالية الأوروبية
+name.language.qu	كيشوا
+name.language.quc	الكيشية
+name.language.raj	الراجاسثانية
+name.language.rap	الراباني
+name.language.rar	الراروتونجاني
+name.language.rhg	الروهينغية
+name.language.rm	الرومانشية
+name.language.rn	الرندي
+name.language.ro	الرومانية
+name.language.ro-MD	المولدوفية
+name.language.rof	الرومبو
+name.language.rom	الغجرية
+name.language.ru	الروسية
+name.language.rup	الأرومانيان
+name.language.rw	الكينيارواندا
+name.language.rwk	الروا
+name.language.sa	السنسكريتية
+name.language.sad	السانداوي
+name.language.sah	الساخيّة
+name.language.sam	الآرامية السامرية
+name.language.saq	سامبورو
+name.language.sas	الساساك
+name.language.sat	السانتالية
+name.language.sba	نامبي
+name.language.sbp	سانغو
+name.language.sc	السردينية
+name.language.scn	الصقلية
+name.language.sco	الأسكتلندية
+name.language.sd	السندية
+name.language.sdh	الكردية الجنوبية
+name.language.se	سامي الشمالية
+name.language.see	السنيكا
+name.language.seh	سينا
+name.language.sel	السيلكب
+name.language.ses	كويرابورو سيني
+name.language.sg	السانجو
+name.language.sga	الأيرلندية القديمة
+name.language.sh	صربية-كرواتية
+name.language.shi	تشلحيت
+name.language.shn	الشان
+name.language.shu	العربية التشادية
+name.language.si	السنهالية
+name.language.sid	السيدامو
+name.language.sk	السلوفاكية
+name.language.sl	السلوفانية
+name.language.slh	لوشوتسيد الجنوبية
+name.language.sm	الساموائية
+name.language.sma	السامي الجنوبي
+name.language.smj	السامي لولي
+name.language.smn	الإيناري سامي
+name.language.sms	السكولت سامي
+name.language.sn	الشونا
+name.language.snk	السونينك
+name.language.so	الصومالية
+name.language.sog	السوجدين
+name.language.sq	الألبانية
+name.language.sr	الصربية
+name.language.srn	السرانان تونجو
+name.language.srr	السرر
+name.language.ss	السواتي
+name.language.ssy	لغة الساهو
+name.language.st	السوتو الجنوبية
+name.language.str	سترايتس ساليش
+name.language.su	السوندانية
+name.language.suk	السوكوما
+name.language.sus	السوسو
+name.language.sux	السومارية
+name.language.sv	السويدية
+name.language.sw	السواحلية
+name.language.sw-CD	الكونغو السواحلية
+name.language.swb	القمرية
+name.language.syc	سريانية تقليدية
+name.language.syr	السريانية
+name.language.szl	السيليزية
+name.language.ta	التاميلية
+name.language.tce	التوتشون الجنوبية
+name.language.te	التيلوغوية
+name.language.tem	التيمن
+name.language.teo	تيسو
+name.language.ter	التيرينو
+name.language.tet	التيتم
+name.language.tg	الطاجيكية
+name.language.tgx	التاغيش
+name.language.th	التايلاندية
+name.language.tht	التالتان
+name.language.ti	التغرينية
+name.language.tig	التيغرية
+name.language.tiv	التيف
+name.language.tk	التركمانية
+name.language.tkl	التوكيلاو
+name.language.tl	التاغالوغية
+name.language.tlh	الكلينجون
+name.language.tli	التلينغيتية
+name.language.tmh	التاماشيك
+name.language.tn	التسوانية
+name.language.to	التونغية
+name.language.tog	تونجا - نياسا
+name.language.tok	التوكي-بونا
+name.language.tpi	التوك بيسين
+name.language.tr	التركية
+name.language.trv	لغة التاروكو
+name.language.ts	السونجا
+name.language.tsi	التسيمشيان
+name.language.tt	التترية
+name.language.ttm	التوتشون الشمالية
+name.language.tum	التامبوكا
+name.language.tvl	التوفالو
+name.language.tw	التوي
+name.language.twq	تاساواق
+name.language.ty	التاهيتية
+name.language.tyv	التوفية
+name.language.tzm	الأمازيغية وسط الأطلس
+name.language.udm	الأدمرت
+name.language.ug	الأويغورية
+name.language.uga	اليجاريتيك
+name.language.uk	الأوكرانية
+name.language.umb	الأمبندو
+name.language.und	لغة غير معروفة
+name.language.ur	الأوردية
+name.language.uz	الأوزبكية
+name.language.vai	الفاي
+name.language.ve	الفيندا
+name.language.vec	البندقية
+name.language.vi	الفيتنامية
+name.language.vmw	الماكوا
+name.language.vo	لغة الفولابوك
+name.language.vot	الفوتيك
+name.language.vun	الفونجو
+name.language.wa	الولونية
+name.language.wae	الوالسر
+name.language.wal	الولاياتا
+name.language.war	الواراي
+name.language.was	الواشو
+name.language.wbp	وارلبيري
+name.language.wo	الولوفية
+name.language.wuu	الوو الصينية
+name.language.xal	الكالميك
+name.language.xh	الخوسا
+name.language.xnr	كانغري
+name.language.xog	السوغا
+name.language.yao	الياو
+name.language.yap	اليابيز
+name.language.yav	يانجبن
+name.language.ybb	يمبا
+name.language.yi	اليديشية
+name.language.yo	اليوروبا
+name.language.yrl	النيينجاتو
+name.language.yue	الكَنْتُونية
+name.language.za	الزهيونج
+name.language.zap	الزابوتيك
+name.language.zbl	رموز المعايير الأساسية
+name.language.zen	الزيناجا
+name.language.zgh	التمازيغية المغربية القياسية
+name.language.zh	الصينية
+name.language.zh-Hans	الصينية المبسطة
+name.language.zh-Hant	الصينية التقليدية
+name.language.zu	الزولو
+name.language.zun	الزونية
+name.language.zxx	بدون محتوى لغوي
+name.language.zza	زازا
+name.long.field.day	يوم
+name.long.field.dayPeriod	ص/م
+name.long.field.era	العصر
+name.long.field.hour	الساعات
+name.long.field.minute	الدقائق
+name.long.field.month	الشهر
+name.long.field.quarter	ربع السنة
+name.long.field.second	الثواني
+name.long.field.timeZoneName	التوقيت
+name.long.field.weekOfYear	الأسبوع
+name.long.field.weekday	اليوم
+name.long.field.year	السنة
+name.narrow.field.day	يوم
+name.narrow.field.dayPeriod	ص/م
+name.narrow.field.era	العصر
+name.narrow.field.hour	الساعات
+name.narrow.field.minute	الدقائق
+name.narrow.field.month	الشهر
+name.narrow.field.quarter	ربع السنة
+name.narrow.field.second	الثواني
+name.narrow.field.timeZoneName	توقيت
+name.narrow.field.weekOfYear	الأسبوع
+name.narrow.field.weekday	اليوم
+name.narrow.field.year	السنة
+name.pattern	{0} ({1})|{0}، {1}
+name.region.001	العالم
+name.region.002	أفريقيا
+name.region.003	أمريكا الشمالية
+name.region.005	أمريكا الجنوبية
+name.region.009	أوقيانوسيا
+name.region.011	غرب أفريقيا
+name.region.013	أمريكا الوسطى
+name.region.014	شرق أفريقيا
+name.region.015	شمال أفريقيا
+name.region.017	وسط أفريقيا
+name.region.018	أفريقيا الجنوبية
+name.region.019	الأمريكتان
+name.region.021	شمال أمريكا
+name.region.029	الكاريبي
+name.region.030	شرق آسيا
+name.region.034	جنوب آسيا
+name.region.035	جنوب شرق آسيا
+name.region.039	جنوب أوروبا
+name.region.053	أسترالاسيا
+name.region.054	ميلانيزيا
+name.region.057	الجزر الميكرونيزية
+name.region.061	بولينيزيا
+name.region.142	آسيا
+name.region.143	وسط آسيا
+name.region.145	غرب آسيا
+name.region.150	أوروبا
+name.region.151	شرق أوروبا
+name.region.154	شمال أوروبا
+name.region.155	غرب أوروبا
+name.region.202	أفريقيا جنوب الصحراء الكبرى
+name.region.419	أمريكا اللاتينية
+name.region.AC	جزيرة أسينشيون
+name.region.AD	أندورا
+name.region.AE	الإمارات العربية المتحدة
+name.region.AF	أفغانستان
+name.region.AG	أنتيغوا وبربودا
+name.region.AI	أنغويلا
+name.region.AL	ألبانيا
+name.region.AM	أرمينيا
+name.region.AO	أنغولا
+name.region.AQ	أنتاركتيكا
+name.region.AR	الأرجنتين
+name.region.AS	ساموا الأمريكية
+name.region.AT	النمسا
+name.region.AU	أستراليا
+name.region.AW	أروبا
+name.region.AX	جزر آلاند
+name.region.AZ	أذربيجان
+name.region.BA	البوسنة والهرسك
+name.region.BB	بربادوس
+name.region.BD	بنغلاديش
+name.region.BE	بلجيكا
+name.region.BF	بوركينا فاسو
+name.region.BG	بلغاريا
+name.region.BH	البحرين
+name.region.BI	بوروندي
+name.region.BJ	بنين
+name.region.BL	سان بارتليمي
+name.region.BM	برمودا
+name.region.BN	بروناي
+name.region.BO	بوليفيا
+name.region.BQ	هولندا الكاريبية
+name.region.BR	البرازيل
+name.region.BS	جزر البهاما
+name.region.BT	بوتان
+name.region.BV	جزيرة بوفيه
+name.region.BW	بوتسوانا
+name.region.BY	بيلاروس
+name.region.BZ	بليز
+name.region.CA	كندا
+name.region.CC	جزر كوكوس (كيلينغ)
+name.region.CD	الكونغو - كينشاسا
+name.region.CF	جمهورية أفريقيا الوسطى
+name.region.CG	الكونغو - برازافيل
+name.region.CH	سويسرا
+name.region.CI	ساحل العاج
+name.region.CK	جزر كوك
+name.region.CL	تشيلي
+name.region.CM	الكاميرون
+name.region.CN	الصين
+name.region.CO	كولومبيا
+name.region.CP	جزيرة كليبيرتون
+name.region.CQ	سارك
+name.region.CR	كوستاريكا
+name.region.CU	كوبا
+name.region.CV	الرأس الأخضر
+name.region.CW	كوراساو
+name.region.CX	جزيرة كريسماس
+name.region.CY	قبرص
+name.region.CZ	التشيك
+name.region.DE	ألمانيا
+name.region.DG	دييغو غارسيا
+name.region.DJ	جيبوتي
+name.region.DK	الدانمرك
+name.region.DM	دومينيكا
+name.region.DO	جمهورية الدومينيكان
+name.region.DZ	الجزائر
+name.region.EA	سيوتا وميليلا
+name.region.EC	الإكوادور
+name.region.EE	إستونيا
+name.region.EG	مصر
+name.region.EH	الصحراء الغربية
+name.region.ER	إريتريا
+name.region.ES	إسبانيا
+name.region.ET	إثيوبيا
+name.region.EU	الاتحاد الأوروبي
+name.region.EZ	منطقة اليورو
+name.region.FI	فنلندا
+name.region.FJ	فيجي
+name.region.FK	جزر فوكلاند
+name.region.FM	ميكرونيزيا
+name.region.FO	جزر فارو
+name.region.FR	فرنسا
+name.region.GA	الغابون
+name.region.GB	المملكة المتحدة
+name.region.GD	غرينادا
+name.region.GE	جورجيا
+name.region.GF	غويانا الفرنسية
+name.region.GG	غيرنزي
+name.region.GH	غانا
+name.region.GI	جبل طارق
+name.region.GL	غرينلاند
+name.region.GM	غامبيا
+name.region.GN	غينيا
+name.region.GP	غوادلوب
+name.region.GQ	غينيا الاستوائية
+name.region.GR	اليونان
+name.region.GS	جورجيا الجنوبية وجزر ساندويتش الجنوبية
+name.region.GT	غواتيمالا
+name.region.GU	غوام
+name.region.GW	غينيا بيساو
+name.region.GY	غيانا
+name.region.HK	هونغ كونغ الصينية (منطقة إدارية خاصة)
+name.region.HM	جزيرة هيرد وجزر ماكدونالد
+name.region.HN	هندوراس
+name.region.HR	كرواتيا
+name.region.HT	هايتي
+name.region.HU	هنغاريا
+name.region.IC	جزر الكناري
+name.region.ID	إندونيسيا
+name.region.IE	أيرلندا
+name.region.IL	إسرائيل
+name.region.IM	جزيرة مان
+name.region.IN	الهند
+name.region.IO	الإقليم البريطاني في المحيط الهندي
+name.region.IQ	العراق
+name.region.IR	إيران
+name.region.IS	آيسلندا
+name.region.IT	إيطاليا
+name.region.JE	جيرسي
+name.region.JM	جامايكا
+name.region.JO	الأردن
+name.region.JP	اليابان
+name.region.KE	كينيا
+name.region.KG	قيرغيزستان
+name.region.KH	كمبوديا
+name.region.KI	كيريباتي
+name.region.KM	جزر القمر
+name.region.KN	سانت كيتس ونيفيس
+name.region.KP	كوريا الشمالية
+name.region.KR	كوريا الجنوبية
+name.region.KW	الكويت
+name.region.KY	جزر كايمان
+name.region.KZ	كازاخستان
+name.region.LA	لاوس
+name.region.LB	لبنان
+name.region.LC	سانت لوسيا
+name.region.LI	ليختنشتاين
+name.region.LK	سريلانكا
+name.region.LR	ليبيريا
+name.region.LS	ليسوتو
+name.region.LT	ليتوانيا
+name.region.LU	لوكسمبورغ
+name.region.LV	لاتفيا
+name.region.LY	ليبيا
+name.region.MA	المغرب
+name.region.MC	موناكو
+name.region.MD	مولدوفا
+name.region.ME	الجبل الأسود
+name.region.MF	سان مارتن
+name.region.MG	مدغشقر
+name.region.MH	جزر مارشال
+name.region.MK	مقدونيا الشمالية
+name.region.ML	مالي
+name.region.MM	ميانمار (بورما)
+name.region.MN	منغوليا
+name.region.MO	منطقة ماكاو الإدارية الخاصة
+name.region.MP	جزر ماريانا الشمالية
+name.region.MQ	جزر المارتينيك
+name.region.MR	موريتانيا
+name.region.MS	مونتسرات
+name.region.MT	مالطا
+name.region.MU	موريشيوس
+name.region.MV	جزر المالديف
+name.region.MW	ملاوي
+name.region.MX	المكسيك
+name.region.MY	ماليزيا
+name.region.MZ	موزمبيق
+name.region.NA	ناميبيا
+name.region.NC	كاليدونيا الجديدة
+name.region.NE	النيجر
+name.region.NF	جزيرة نورفولك
+name.region.NG	نيجيريا
+name.region.NI	نيكاراغوا
+name.region.NL	هولندا
+name.region.NO	النرويج
+name.region.NP	نيبال
+name.region.NR	ناورو
+name.region.NU	نيوي
+name.region.NZ	نيوزيلندا
+name.region.OM	عُمان
+name.region.PA	بنما
+name.region.PE	بيرو
+name.region.PF	بولينيزيا الفرنسية
+name.region.PG	بابوا غينيا الجديدة
+name.region.PH	الفلبين
+name.region.PK	باكستان
+name.region.PL	بولندا
+name.region.PM	سان بيير ومكويلون
+name.region.PN	جزر بيتكيرن
+name.region.PR	بورتوريكو
+name.region.PS	الأراضي الفلسطينية
+name.region.PT	البرتغال
+name.region.PW	بالاو
+name.region.PY	باراغواي
+name.region.QA	قطر
+name.region.QO	أوقيانوسيا النائية
+name.region.RE	روينيون
+name.region.RO	رومانيا
+name.region.RS	صربيا
+name.region.RU	روسيا
+name.region.RW	رواندا
+name.region.SA	المملكة العربية السعودية
+name.region.SB	جزر سليمان
+name.region.SC	سيشل
+name.region.SD	السودان
+name.region.SE	السويد
+name.region.SG	سنغافورة
+name.region.SH	سانت هيلينا
+name.region.SI	سلوفينيا
+name.region.SJ	سفالبارد وجان ماين
+name.region.SK	سلوفاكيا
+name.region.SL	سيراليون
+name.region.SM	سان مارينو
+name.region.SN	السنغال
+name.region.SO	الصومال
+name.region.SR	سورينام
+name.region.SS	جنوب السودان
+name.region.ST	ساو تومي وبرينسيبي
+name.region.SV	السلفادور
+name.region.SX	سانت مارتن
+name.region.SY	سوريا
+name.region.SZ	إسواتيني
+name.region.TA	تريستان دا كونا
+name.region.TC	جزر توركس وكايكوس
+name.region.TD	تشاد
+name.region.TF	الأقاليم الجنوبية الفرنسية
+name.region.TG	توغو
+name.region.TH	تايلاند
+name.region.TJ	طاجيكستان
+name.region.TK	توكيلاو
+name.region.TL	تيمور - ليشتي
+name.region.TM	تركمانستان
+name.region.TN	تونس
+name.region.TO	تونغا
+name.region.TR	تركيا
+name.region.TT	ترينيداد وتوباغو
+name.region.TV	توفالو
+name.region.TW	تايوان
+name.region.TZ	تنزانيا
+name.region.UA	أوكرانيا
+name.region.UG	أوغندا
+name.region.UM	جزر الولايات المتحدة النائية
+name.region.UN	الأمم المتحدة
+name.region.US	الولايات المتحدة
+name.region.UY	أورغواي
+name.region.UZ	أوزبكستان
+name.region.VA	الفاتيكان
+name.region.VC	سانت فنسنت وجزر غرينادين
+name.region.VE	فنزويلا
+name.region.VG	جزر فيرجن البريطانية
+name.region.VI	جزر فيرجن الأمريكية
+name.region.VN	فيتنام
+name.region.VU	فانواتو
+name.region.WF	جزر والس وفوتونا
+name.region.WS	ساموا
+name.region.XA	لكنات تجريبية غير أصلية
+name.region.XB	لكنات تجريبية ثنائية الاتجاه
+name.region.XK	كوسوفو
+name.region.YE	اليمن
+name.region.YT	مايوت
+name.region.ZA	جنوب أفريقيا
+name.region.ZM	زامبيا
+name.region.ZW	زيمبابوي
+name.region.ZZ	منطقة غير معروفة
+name.script.Adlm	أدلم
+name.script.Arab	العربية
+name.script.Aran	نستعليق
+name.script.Armn	الأرمينية
+name.script.Bali	البالية
+name.script.Batk	الباتاك
+name.script.Beng	البنغالية
+name.script.Blis	رموز بليس
+name.script.Bopo	البوبوموفو
+name.script.Brah	الهندوسية
+name.script.Brai	البرايل
+name.script.Bugi	البجينيز
+name.script.Buhd	البهيدية
+name.script.Cakm	شاكما
+name.script.Cans	مقاطع كندية أصلية موحدة
+name.script.Cari	الكارية
+name.script.Cham	التشامية
+name.script.Cher	الشيروكي
+name.script.Cirt	السيرث
+name.script.Copt	القبطية
+name.script.Cprt	القبرصية
+name.script.Cyrl	السيريلية
+name.script.Cyrs	السيريلية السلافية الكنسية القديمة
+name.script.Deva	الديفاناجاري
+name.script.Dsrt	الديسيريت
+name.script.Egyd	الديموطيقية
+name.script.Egyh	الهيراطيقية
+name.script.Egyp	الهيروغليفية
+name.script.Ethi	الأثيوبية
+name.script.Geok	الأبجدية الجورجية - أسومتافرلي و نسخري
+name.script.Geor	الجورجية
+name.script.Glag	الجلاجوليتيك
+name.script.Goth	القوطية
+name.script.Grek	اليونانية
+name.script.Gujr	التاغجراتية
+name.script.Guru	الجرمخي
+name.script.Hanb	هانب
+name.script.Hang	الهانغول
+name.script.Hani	الهان
+name.script.Hano	الهانونو
+name.script.Hans	المبسطة
+name.script.Hant	التقليدية
+name.script.Hebr	العبرية
+name.script.Hira	الهيراجانا
+name.script.Hmng	الباهوه همونج
+name.script.Hrkt	أبجدية مقطعية يابانية
+name.script.Hung	المجرية القديمة
+name.script.Inds	اندس - هارابان
+name.script.Ital	الإيطالية القديمة
+name.script.Jamo	جامو
+name.script.Java	الجاوية
+name.script.Jpan	اليابانية
+name.script.Kali	الكياه لى
+name.script.Kana	الكتكانا
+name.script.Khar	الخاروشتى
+name.script.Khmr	الخميرية
+name.script.Knda	الكانادا
+name.script.Kore	الكورية
+name.script.Lana	الانا
+name.script.Laoo	اللاو
+name.script.Latf	اللاتينية - متغير فراكتر
+name.script.Latg	اللاتينية - متغير غيلى
+name.script.Latn	اللاتينية
+name.script.Lepc	الليبتشا - رونج
+name.script.Limb	الليمبو
+name.script.Lina	الخطية أ
+name.script.Linb	الخطية ب
+name.script.Lyci	الليسية
+name.script.Lydi	الليدية
+name.script.Mand	المانداينية
+name.script.Maya	المايا الهيروغليفية
+name.script.Mero	الميرويتيك
+name.script.Mlym	الماليالام
+name.script.Mong	المغولية
+name.script.Moon	مون
+name.script.Mtei	ميتي ماييك
+name.script.Mymr	الميانمار
+name.script.Narb	العربية الشمالية القديمة
+name.script.Nkoo	أنكو
+name.script.Ogam	الأوجهام
+name.script.Olck	أول تشيكي
+name.script.Orkh	الأورخون
+name.script.Orya	الأوريا
+name.script.Osma	الأوسمانيا
+name.script.Perm	البيرميكية القديمة
+name.script.Phag	الفاجسبا
+name.script.Phnx	الفينيقية
+name.script.Plrd	الصوتيات الجماء
+name.script.Qaag	زوجيي
+name.script.Rohg	الحنيفي
+name.script.Roro	رنجورنجو
+name.script.Runr	الروني
+name.script.Sara	الساراتي
+name.script.Sarb	العربية الجنوبية القديمة
+name.script.Shaw	الشواني
+name.script.Sinh	السينهالا
+name.script.Sund	السوندانية
+name.script.Sylo	السيلوتي ناغري
+name.script.Syrc	السريانية
+name.script.Syre	السريانية الأسترنجيلية
+name.script.Syrj	السريانية الغربية
+name.script.Syrn	السريانية الشرقية
+name.script.Tagb	التاجبانوا
+name.script.Tale	التاي لي
+name.script.Talu	التاى لى الجديد
+name.script.Taml	التاميلية
+name.script.Telu	التيلجو
+name.script.Teng	التينجوار
+name.script.Tfng	التيفيناغ
+name.script.Tglg	التغالوغية
+name.script.Thaa	الثعنة
+name.script.Thai	التايلاندية
+name.script.Tibt	التبتية
+name.script.Ugar	الأجاريتيكية
+name.script.Vaii	الفاي
+name.script.Visp	الكلام المرئي
+name.script.Xpeo	الفارسية القديمة
+name.script.Xsux	الكتابة المسمارية الأكدية السومرية
+name.script.Yiii	اليي
+name.script.Zinh	الموروث
+name.script.Zmth	تدوين رياضي
+name.script.Zsye	إيموجي
+name.script.Zsym	رموز
+name.script.Zxxx	غير مكتوب
+name.script.Zyyy	عام
+name.script.Zzzz	نظام كتابة غير معروف
+name.short.field.day	يوم
+name.short.field.dayPeriod	ص/م
+name.short.field.era	العصر
+name.short.field.hour	الساعات
+name.short.field.minute	الدقائق
+name.short.field.month	الشهر
+name.short.field.quarter	ربع السنة
+name.short.field.second	الثواني
+name.short.field.timeZoneName	توقيت
+name.short.field.weekOfYear	الأسبوع
+name.short.field.weekday	اليوم
+name.short.field.year	السنة
+name.short.language.az	الأذرية
+name.short.language.en-GB	الإنجليزية المملكة المتحدة
+name.short.language.en-US	الإنجليزية الولايات المتحدة
+name.short.region.HK	هونغ كونغ
+name.short.region.MO	مكاو
+name.short.region.PS	فلسطين
+name.variant.1901	التهجئة الألمانية التقليدية
+name.variant.1959ACAD	أكاديمي
+name.variant.1996	التهجئة الألمانية لعام 1996
+name.variant.AREVELA	أرمنية شرقية
+name.variant.AREVMDA	أرمنية غربية
+name.variant.BAKU1926	الأبجدية التركية اللاتينية الموحدة
+name.variant.KKCOR	التهجئة العامة
+name.variant.MONOTON	أحادي النغمة
+name.variant.NEDIS	لهجة ناتيسون
+name.variant.PINYIN	بينيين باللاتينية
+name.variant.POLYTON	متعدد النغمات
+name.variant.POSIX	حاسوب
+name.variant.REVISED	تهجئة تمت مراجعتها
+name.variant.SCOTLAND	الإنجليزية الأسكتلندنية الرسمية
+name.variant.UCCOR	التهجئة الموحدة
+name.variant.UCRCOR	التهجئة المراجعة الموحدة
+name.variant.VALENCIA	بلنسية
+name.variant.WADEGILE	المندرين باللاتينية - ويد–جيلز
 nu	latn|arab
 patterns.arab	#,##0.###|#,##0%|‏#,##0.00 ¤|‏#,##0.00 ¤|‏#,##0.00 ¤|‏#,##0.00 ¤|{0}–{1}
 patterns.latn	#,##0.###|#,##0%|‏#,##0.00 ¤;‏-#,##0.00 ¤|‏#,##0.00 ¤;‏-#,##0.00 ¤|؜#,##0.00¤;(؜#,##0.00¤)|؜#,##0.00 ¤;(؜#,##0.00 ¤)|{0}–{1}
@@ -467,6 +1533,7 @@ nu	arab|arab
 =ar-DZ
 symbols.latn	,|.|‎%‎|‎+|‎-|~|E|∞|ليس رقمًا|:||
 =ar-EG
+name.language.da	الدنماركية
 nu	arab|arab
 =ar-EH
 =ar-ER
@@ -488,6 +1555,18 @@ currency.SDG	جنيه سوداني|||جنيه سوداني|few=جنيهات سو
 nu	arab|arab
 symbols.latn	,|.|‎%‎|‎+|‎-|~|E|∞|ليس رقمًا|:||
 =ar-LY
+name.language.arn	المابودونجونية
+name.language.gn	الغورانية
+name.language.hsb	صوربيا العليا
+name.language.lo	اللاوو
+name.language.sh	الكرواتية الصربية
+name.language.sma	سامي الجنوبية
+name.language.sw	السواحيلية
+name.language.sw-CD	السواحيلية الكونغولية
+name.language.ti	التيغرينية
+name.region.EA	سبتة ومليلية
+name.region.MS	مونتيسيرات
+name.region.UY	أوروغواي
 symbols.latn	,|.|‎%‎|‎+|‎-|~|E|∞|ليس رقمًا|:||
 =ar-MA
 symbols.latn	,|.|‎%‎|‎+|‎-|~|E|∞|ليس رقمًا|:||
@@ -501,6 +1580,23 @@ nu	arab|arab
 =ar-QA
 nu	arab|arab
 =ar-SA
+name.language.ar-001	العربية الرسمية الحديثة
+name.language.arn	المابودونجونية
+name.language.gn	الغورانية
+name.language.hsb	صوربيا العليا
+name.language.lo	اللاوو
+name.language.sh	الكرواتية الصربية
+name.language.sma	سامي الجنوبية
+name.language.sw	السواحيلية
+name.language.sw-CD	السواحيلية الكونغولية
+name.language.te	التيلوجو
+name.language.ti	التيغرينية
+name.region.AC	جزيرة أسينشين
+name.region.EA	سبتة ومليلية
+name.region.MO	ماكاو الصينية (منطقة إدارية خاصة)
+name.region.MS	مونتيسيرات
+name.region.UY	أوروغواي
+name.short.region.MO	ماكاو
 nu	arab|arab
 symbols.latn	.|,|٪|‎+|‎-|~|E|∞|ليس رقمًا|:||
 unit.long.acre	فدان||{0} فدان|one=فدان|two=فدانان|few={0} أفدنة|many={0} فدانًا

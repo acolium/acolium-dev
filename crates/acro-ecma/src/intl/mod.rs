@@ -7,6 +7,7 @@
 
 mod cldr;
 mod decimal;
+mod display_names;
 mod durations;
 mod lists;
 mod locale;
@@ -93,6 +94,9 @@ ops! {
     DurationFormatFormat,
     DurationFormatToParts,
     DurationFormatResolvedOptions,
+    DisplayNamesCtor,
+    DisplayNamesOf,
+    DisplayNamesResolvedOptions,
 }
 
 /// The native id of `op`.
@@ -113,9 +117,14 @@ pub(crate) fn length(op: Op) -> u8 {
         | Op::ListFormatToParts
         | Op::DurationFormatFormat
         | Op::DurationFormatToParts
+        | Op::DisplayNamesOf
         | Op::PluralRulesSelect => 1,
-        Op::RelativeTimeFormatFormat | Op::RelativeTimeFormatToParts => 2,
-        Op::NumberFormatRange | Op::NumberFormatRangeToParts | Op::PluralRulesSelectRange => 2,
+        Op::RelativeTimeFormatFormat
+        | Op::RelativeTimeFormatToParts
+        | Op::DisplayNamesCtor
+        | Op::NumberFormatRange
+        | Op::NumberFormatRangeToParts
+        | Op::PluralRulesSelectRange => 2,
         _ => 0,
     }
 }
@@ -134,12 +143,12 @@ pub(crate) struct ClassSpec {
 pub(crate) const LOCALE: u8 = 0;
 pub(crate) const NUMBER_FORMAT: u8 = 1;
 pub(crate) const PLURAL_RULES: u8 = 2;
-
 pub(crate) const LIST_FORMAT: u8 = 3;
 pub(crate) const RELATIVE_TIME_FORMAT: u8 = 4;
 pub(crate) const DURATION_FORMAT: u8 = 5;
+pub(crate) const DISPLAY_NAMES: u8 = 6;
 
-pub(crate) const CLASS_COUNT: usize = 6;
+pub(crate) const CLASS_COUNT: usize = 7;
 
 /// The static function of every service.
 const SERVICE: &[(&str, Op)] = &[("supportedLocalesOf", Op::SupportedLocalesOf)];
@@ -232,6 +241,16 @@ pub(crate) const CLASSES: [ClassSpec; CLASS_COUNT] = [
             ("formatToParts", Op::DurationFormatToParts),
         ],
     },
+    ClassSpec {
+        name: "DisplayNames",
+        constructor: Op::DisplayNamesCtor,
+        statics: SERVICE,
+        getters: &[],
+        methods: &[
+            ("of", Op::DisplayNamesOf),
+            ("resolvedOptions", Op::DisplayNamesResolvedOptions),
+        ],
+    },
 ];
 
 /// The functions of the Intl object.
@@ -284,7 +303,8 @@ pub(crate) fn dispatch(
         _ if op < Op::ListFormatCtor => plural_rules::dispatch(vm, op, this, args),
         _ if op < Op::RelativeTimeFormatCtor => lists::dispatch(vm, op, this, args),
         _ if op < Op::DurationFormatCtor => relative::dispatch(vm, op, this, args),
-        _ => durations::dispatch(vm, op, this, args),
+        _ if op < Op::DisplayNamesCtor => durations::dispatch(vm, op, this, args),
+        _ => display_names::dispatch(vm, op, this, args),
     }
 }
 
@@ -430,18 +450,9 @@ fn canonicalize_locale_list(vm: &mut Vm, locales: Value) -> VmResult<Vec<LocaleT
     if locales.as_string().is_some() || locale::tag_of(vm, locales)?.is_some() {
         return Ok(vec![to_locale(vm, locales)?]);
     }
+    let locales = crate::builtins::to_object_value(vm, locales)?;
     let length = array_like_length(vm, locales)?;
     let mut seen: Vec<LocaleTag> = Vec::new();
-    if locales.as_object().is_none() {
-        // The wrapper of a primitive has no elements of its own, but its prototype can.
-        for index in 0..length {
-            let value = vm.get_keyed(locales, Value::number(index as f64))?;
-            if !value.is_undefined() {
-                push_locale(vm, &mut seen, value)?;
-            }
-        }
-        return Ok(seen);
-    }
     for index in 0..length {
         if let Some(value) = present_element(vm, locales, index as u64)? {
             push_locale(vm, &mut seen, value)?;

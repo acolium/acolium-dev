@@ -185,6 +185,7 @@ currency.XCD	דולר מזרח קריבי|EC$|$
 currency.XCG	גילדר של הקריביים|Cg.|
 currency.XOF	פרנק CFA מערב אפריקני|F CFA|
 currency.XPF	פרנק פולינזיה הצרפתית|CFPF|
+currency.XXX	מטבע שאינו ידוע|¤||(מטבע שאינו ידוע)
 currency.YER	ריאל תימני||
 currency.ZAR	ראנד דרום אפריקאי||R
 currency.ZMW	קוואצ׳ה זמבי||ZK
@@ -199,6 +200,1212 @@ list.disjunction.short	{0} או {1}|{0}, {1}|{0}, {1}|{0} או {1}
 list.unit.long	{0}, {1}|{0}, {1}|{0}, {1}|{0} ו-{1}
 list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
 list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+name.calendar.buddhist	לוח השנה הבודהיסטי
+name.calendar.chinese	לוח השנה הסיני
+name.calendar.coptic	לוח השנה הקופטי
+name.calendar.dangi	לוח השנה הקוריאני
+name.calendar.ethioaa	לוח השנה אמטה אלם האתיופי
+name.calendar.ethiopic	לוח השנה האתיופי
+name.calendar.gregory	לוח השנה הגרגוריאני
+name.calendar.hebrew	לוח השנה העברי
+name.calendar.indian	לוח השנה ההודי הלאומי
+name.calendar.islamic	לוח שנה ההיג׳רי
+name.calendar.islamic-civil	לוח השנה המוסלמי האזרחי
+name.calendar.islamic-rgsa	לוח השנה המוסלמי (ערב הסעודית)
+name.calendar.islamic-tbla	לוח השנה המוסלמי האסטרונומי
+name.calendar.islamic-umalqura	לוח השנה המוסלמי אום אל-קורא
+name.calendar.iso8601	לוח שנה ISO-8601
+name.calendar.japanese	לוח השנה היפני
+name.calendar.persian	לוח השנה הפרסי
+name.calendar.roc	לוח השנה הטייוואני
+name.language.aa	אפארית
+name.language.ab	אבחזית
+name.language.ace	אכינזית
+name.language.ach	אקצ׳ולי
+name.language.ada	אדנמה
+name.language.ady	אדיגית
+name.language.ae	אבסטן
+name.language.af	אפריקאנס
+name.language.afh	אפריהילי
+name.language.agq	אע׳ם
+name.language.ain	אינו
+name.language.ak	אקאן
+name.language.akk	אכדית
+name.language.ale	אלאוט
+name.language.am	אמהרית
+name.language.an	אראגונית
+name.language.ang	אנגלית עתיקה
+name.language.ann	אובולו
+name.language.anp	אנג׳יקה
+name.language.ar	ערבית
+name.language.ar-001	ערבית ספרותית
+name.language.arc	ארמית
+name.language.arn	אראוקנית
+name.language.arp	אראפהו
+name.language.ars	ערבית - נג׳ד
+name.language.arw	ארוואק
+name.language.as	אסאמית
+name.language.asa	אסו
+name.language.ast	אסטורית
+name.language.atj	אטיקמק
+name.language.av	אווארית
+name.language.awa	אוואדית
+name.language.ay	איימארית
+name.language.az	אזרית
+name.language.ba	בשקירית
+name.language.bal	באלוצ׳י
+name.language.ban	באלינזית
+name.language.bar	בווארית
+name.language.bas	בסאא
+name.language.bax	במום
+name.language.bbj	גומאלה
+name.language.be	בלארוסית
+name.language.bej	בז׳ה
+name.language.bem	במבה
+name.language.bez	בנה
+name.language.bfd	באפוט
+name.language.bg	בולגרית
+name.language.bgc	הריאנבי
+name.language.bgn	באלוצ׳י מערבית
+name.language.bho	בוג׳פורי
+name.language.bi	ביסלמה
+name.language.bik	ביקול
+name.language.bin	ביני
+name.language.bkm	קום
+name.language.bla	סיקסיקה
+name.language.blo	אני
+name.language.bm	במבארה
+name.language.bn	בנגלית
+name.language.bo	טיבטית
+name.language.br	ברטונית
+name.language.bra	בראג׳
+name.language.brx	בודו
+name.language.bs	בוסנית
+name.language.bss	אקוסה
+name.language.bua	בוריאט
+name.language.bug	בוגינזית
+name.language.bum	בולו
+name.language.byn	בלין
+name.language.byv	מדומבה
+name.language.ca	קטלאנית
+name.language.cad	קאדו
+name.language.car	קאריב
+name.language.cay	קאיוגה
+name.language.cch	אטסם
+name.language.ccp	צ׳אקמה
+name.language.ce	צ׳צ׳נית
+name.language.ceb	סבואנו
+name.language.cgg	צ׳יגה
+name.language.ch	צ׳מורו
+name.language.chb	צ׳יבצ׳ה
+name.language.chg	צ׳אגאטאי
+name.language.chk	צ׳וקסה
+name.language.chm	מארי
+name.language.chn	ניב צ׳ינוק
+name.language.cho	צ׳וקטאו
+name.language.chp	צ׳יפוויאן
+name.language.chr	צ׳רוקי
+name.language.chy	שאיין
+name.language.ckb	כורדית סוראנית
+name.language.clc	צ׳ילקוטין
+name.language.co	קורסיקנית
+name.language.cop	קופטית
+name.language.cr	קרי
+name.language.crg	מצ׳יף
+name.language.crh	טטרית של קרים
+name.language.crj	קרי דרום מזרחי
+name.language.crk	קרי מישורים
+name.language.crl	קרי צפון מזרחי
+name.language.crm	מוס קרי
+name.language.crr	אלגונקוויאן בקרוליינה
+name.language.crs	קריאולית (סיישל)
+name.language.cs	צ׳כית
+name.language.csb	קשובית
+name.language.csw	קרי של אזור הביצות
+name.language.cu	סלאבית כנסייתית עתיקה
+name.language.cv	צ׳ובאש
+name.language.cy	וולשית
+name.language.da	דנית
+name.language.dak	דקוטה
+name.language.dar	דרגווה
+name.language.dav	טאיטה
+name.language.de	גרמנית
+name.language.del	דלאוור
+name.language.den	סלאבית
+name.language.dgr	דוגריב
+name.language.din	דינקה
+name.language.dje	זארמה
+name.language.doi	דוגרי
+name.language.dsb	סורבית תחתית
+name.language.dua	דואלה
+name.language.dum	הולנדית תיכונה
+name.language.dv	דיבהי
+name.language.dyo	ג׳ולה פונית
+name.language.dyu	דיולה
+name.language.dz	דזונקה
+name.language.dzg	דזאנגה
+name.language.ebu	אמבו
+name.language.ee	אווה
+name.language.efi	אפיק
+name.language.egy	מצרית עתיקה
+name.language.eka	אקיוק
+name.language.el	יוונית
+name.language.elx	עילמית
+name.language.en	אנגלית
+name.language.enm	אנגלית תיכונה
+name.language.eo	אספרנטו
+name.language.es	ספרדית
+name.language.et	אסטונית
+name.language.eu	בסקית
+name.language.ewo	אוונדו
+name.language.fa	פרסית
+name.language.fa-AF	דארי
+name.language.fan	פנג
+name.language.fat	פאנטי
+name.language.ff	פולה
+name.language.fi	פינית
+name.language.fil	פיליפינית
+name.language.fj	פיג׳ית
+name.language.fo	פארואזית
+name.language.fon	פון
+name.language.fr	צרפתית
+name.language.frc	צרפתית קייג׳ונית
+name.language.frm	צרפתית תיכונה
+name.language.fro	צרפתית עתיקה
+name.language.frr	פריזית צפונית
+name.language.frs	פריזית מזרחית
+name.language.fur	פריולית
+name.language.fy	פריזית מערבית
+name.language.ga	אירית
+name.language.gaa	גא
+name.language.gag	גגאוזית
+name.language.gan	סינית גאן
+name.language.gay	גאיו
+name.language.gba	גבאיה
+name.language.gd	גאלית סקוטית
+name.language.gez	געז
+name.language.gil	קיריבטית
+name.language.gl	גליציאנית
+name.language.gmh	גרמנית בינונית-גבוהה
+name.language.gn	גוארני
+name.language.goh	גרמנית עתיקה גבוהה
+name.language.gon	גונדי
+name.language.gor	גורונטאלו
+name.language.got	גותית
+name.language.grb	גרבו
+name.language.grc	יוונית עתיקה
+name.language.gsw	גרמנית שוויצרית
+name.language.gu	גוג׳ארטי
+name.language.guz	גוסי
+name.language.gv	מאנית
+name.language.gwi	גוויצ׳ן
+name.language.ha	האוסה
+name.language.hai	האידה
+name.language.hak	סינית האקה
+name.language.haw	הוואית
+name.language.hax	האידה דרומית
+name.language.he	עברית
+name.language.hi	הינדי
+name.language.hil	היליגאינון
+name.language.hit	חתית
+name.language.hmn	המונג
+name.language.ho	הירי מוטו
+name.language.hr	קרואטית
+name.language.hsb	סורבית עילית
+name.language.hsn	סינית שיאנג
+name.language.ht	קריאולית (האיטי)
+name.language.hu	הונגרית
+name.language.hup	הופה
+name.language.hur	הלקומלם
+name.language.hy	ארמנית
+name.language.hz	הררו
+name.language.ia	‏אינטרלינגואה
+name.language.iba	איבאן
+name.language.ibb	איביביו
+name.language.id	אינדונזית
+name.language.ie	אינטרלינגה
+name.language.ig	איגבו
+name.language.ii	סצ׳ואן יי
+name.language.ik	אינופיאק
+name.language.ikt	אינוקטיטוט במערב קנדה
+name.language.ilo	אילוקו
+name.language.inh	אינגושית
+name.language.io	אידו
+name.language.is	איסלנדית
+name.language.it	איטלקית
+name.language.iu	אינוקטיטוט
+name.language.ja	יפנית
+name.language.jbo	לוז׳באן
+name.language.jgo	נגומבה
+name.language.jmc	מאקאמה
+name.language.jpr	פרסית יהודית
+name.language.jrb	ערבית יהודית
+name.language.jv	יאוואית
+name.language.ka	גאורגית
+name.language.kaa	קארא-קלפאק
+name.language.kab	קבילה
+name.language.kac	קצ׳ין
+name.language.kaj	ג׳ו
+name.language.kam	קמבה
+name.language.kaw	קאווי
+name.language.kbd	קברדית
+name.language.kbl	קנמבו
+name.language.kcg	טיאפ
+name.language.kde	מקונדה
+name.language.kea	קאבוורדיאנו
+name.language.kfo	קורו
+name.language.kg	קונגו
+name.language.kgp	קיינגאנג
+name.language.kha	קהאסי
+name.language.kho	קוטאנזית
+name.language.khq	קוירה צ׳יני
+name.language.ki	קיקויו
+name.language.kj	קואניאמה
+name.language.kk	קזחית
+name.language.kkj	קאקו
+name.language.kl	גרינלנדית
+name.language.kln	קלנג׳ין
+name.language.km	חמרית
+name.language.kmb	קימבונדו
+name.language.kn	קנאדה
+name.language.ko	קוריאנית
+name.language.koi	קומי-פרמיאקית
+name.language.kok	קונקאני
+name.language.kos	קוסראיאן
+name.language.kpe	קפלה
+name.language.kr	קאנורי
+name.language.krc	קראצ׳י-בלקר
+name.language.krl	קארלית
+name.language.kru	קורוק
+name.language.ks	קשמירית
+name.language.ksb	שמבאלה
+name.language.ksf	באפיה
+name.language.ksh	קולוניאן
+name.language.ku	כורדית
+name.language.kum	קומיקית
+name.language.kut	קוטנאי
+name.language.kv	קומי
+name.language.kw	קורנית
+name.language.kwk	קוואקוואלה
+name.language.kxv	קווי
+name.language.ky	קירגיזית
+name.language.la	לטינית
+name.language.lad	לדינו
+name.language.lag	לאנגי
+name.language.lah	לנדה
+name.language.lam	למבה
+name.language.lb	לוקסמבורגית
+name.language.lez	לזגית
+name.language.lg	גאנדה
+name.language.li	לימבורגית
+name.language.lij	ליגורית
+name.language.lil	לילואט
+name.language.lkt	לקוטה
+name.language.lmo	לומברדית
+name.language.ln	לינגלה
+name.language.lo	לאו
+name.language.lol	מונגו
+name.language.lou	קריאולית לואיזיאנית
+name.language.loz	לוזית
+name.language.lrc	לורית צפונית
+name.language.lsm	סמיה
+name.language.lt	ליטאית
+name.language.lu	לובה-קטנגה
+name.language.lua	לובה-לולואה
+name.language.lui	לויסנו
+name.language.lun	לונדה
+name.language.luo	לואו
+name.language.lus	מיזו
+name.language.luy	לויה
+name.language.lv	לטבית
+name.language.mad	מדורזית
+name.language.maf	מאפאה
+name.language.mag	מאגאהית
+name.language.mai	מאיטילית
+name.language.mak	מקסאר
+name.language.man	מנדינגו
+name.language.mas	מסאית
+name.language.mde	מאבא
+name.language.mdf	מוקשה
+name.language.mdr	מנדאר
+name.language.men	מנדה
+name.language.mer	מרו
+name.language.mfe	קריאולית מאוריציאנית
+name.language.mg	מלגשית
+name.language.mga	אירית תיכונה
+name.language.mgh	מאקוואה מטו
+name.language.mgo	מטא
+name.language.mh	מרשלית
+name.language.mi	מאורית
+name.language.mic	מיקמק
+name.language.min	מיננגקבאו
+name.language.mk	מקדונית
+name.language.ml	מליאלאם
+name.language.mn	מונגולית
+name.language.mnc	מנצ׳ו
+name.language.mni	מניפורית
+name.language.moe	אינו-אמון
+name.language.moh	מוהוק
+name.language.mos	מוסי
+name.language.mr	מראטהית
+name.language.ms	מלאית
+name.language.mt	מלטית
+name.language.mua	מונדאנג
+name.language.mul	מספר שפות
+name.language.mus	קריק
+name.language.mwl	מירנדזית
+name.language.mwr	מרווארי
+name.language.my	בורמזית
+name.language.mye	מאיין
+name.language.myv	ארזיה
+name.language.mzn	מאזאנדראני
+name.language.na	נאורית
+name.language.nan	סינית מין נאן
+name.language.nap	נפוליטנית
+name.language.naq	נאמה
+name.language.nb	נורווגית ספרותית
+name.language.nd	נדבלה צפונית
+name.language.nds	גרמנית תחתית
+name.language.nds-NL	סקסונית תחתית
+name.language.ne	נפאלית
+name.language.new	נווארי
+name.language.ng	נדונגה
+name.language.nia	ניאס
+name.language.niu	ניואן
+name.language.nl	הולנדית
+name.language.nl-BE	הולנדית (פלמית)
+name.language.nmg	קוואסיו
+name.language.nn	נורווגית חדשה
+name.language.nnh	נגיאמבון
+name.language.no	נורווגית
+name.language.nog	נוגאי
+name.language.non	‏נורדית עתיקה
+name.language.nqo	נ׳קו
+name.language.nr	נדבלה דרומית
+name.language.nso	סותו צפונית
+name.language.nus	נואר
+name.language.nv	נאוואחו
+name.language.nwc	נווארית קלאסית
+name.language.ny	ניאנג׳ה
+name.language.nym	ניאמווזי
+name.language.nyn	ניאנקולה
+name.language.nyo	ניורו
+name.language.nzi	נזימה
+name.language.oc	אוקסיטנית
+name.language.oj	אוג׳יבווה
+name.language.ojb	אוג׳יבווה צפון מערבית
+name.language.ojc	אוג׳יבווה (מרכז)
+name.language.ojs	אוג׳י-קרי
+name.language.ojw	אוביג׳ווה מערבית
+name.language.oka	אוקאנגן
+name.language.om	אורומו
+name.language.or	אורייה
+name.language.os	אוסטית
+name.language.osa	אוסג׳
+name.language.ota	טורקית עות׳מנית
+name.language.pa	פנג׳אבי
+name.language.pag	פנגסינאן
+name.language.pal	פלאבי
+name.language.pam	פמפאניה
+name.language.pap	פפיאמנטו
+name.language.pau	פלוואן
+name.language.pcm	פידגין ניגרי
+name.language.peo	פרסית עתיקה
+name.language.phn	פיניקית
+name.language.pi	פאלי
+name.language.pis	פייג׳ין
+name.language.pl	פולנית
+name.language.pon	פונפיאן
+name.language.pqm	מליסיט-פאסמקוודי
+name.language.prg	פרוסית
+name.language.pro	פרובנסאל עתיקה
+name.language.ps	פאשטו
+name.language.pt	פורטוגזית
+name.language.qu	קצ׳ואה
+name.language.quc	קיצ׳ה
+name.language.raj	ראג׳סטאני
+name.language.rap	רפאנוי
+name.language.rar	ררוטונגאן
+name.language.rhg	רוהינגיה
+name.language.rm	רומאנש
+name.language.rn	קירונדי
+name.language.ro	רומנית
+name.language.ro-MD	מולדבית
+name.language.rof	רומבו
+name.language.rom	רומאני
+name.language.ru	רוסית
+name.language.rup	ארומנית
+name.language.rw	קנירואנדית
+name.language.rwk	ראווה
+name.language.sa	סנסקריט
+name.language.sad	סנדאווה
+name.language.sah	סאחה
+name.language.sam	ארמית שומרונית
+name.language.saq	סמבורו
+name.language.sas	סאסק
+name.language.sat	סאנטאלי
+name.language.sba	נגמבאי
+name.language.sbp	סאנגו
+name.language.sc	סרדינית
+name.language.scn	סיציליאנית
+name.language.sco	סקוטית
+name.language.sd	סינדהית
+name.language.sdh	כורדית דרומית
+name.language.se	סמי צפונית
+name.language.see	סנקה
+name.language.seh	סנה
+name.language.sel	סלקופ
+name.language.ses	קויראבורו סני
+name.language.sg	סנגו
+name.language.sga	אירית עתיקה
+name.language.sh	סרבו-קרואטית
+name.language.shi	שילה
+name.language.shn	שאן
+name.language.shu	ערבית צ׳אדית
+name.language.si	סינהלה
+name.language.sid	סידאמו
+name.language.sk	סלובקית
+name.language.sl	סלובנית
+name.language.slh	לשוטסיד
+name.language.sm	סמואית
+name.language.sma	סאמי דרומית
+name.language.smj	לולה סאמי
+name.language.smn	אינארי סאמי
+name.language.sms	סקולט סאמי
+name.language.sn	שונה
+name.language.snk	סונינקה
+name.language.so	סומלית
+name.language.sog	סוגדיאן
+name.language.sq	אלבנית
+name.language.sr	סרבית
+name.language.srn	סרנאן טונגו
+name.language.srr	סרר
+name.language.ss	סאווזי
+name.language.ssy	סאהו
+name.language.st	סותו דרומית
+name.language.str	סאליש מיצרי חואן דה פוקה
+name.language.su	סונדנזית
+name.language.suk	סוקומה
+name.language.sus	סוסו
+name.language.sux	שומרית
+name.language.sv	שוודית
+name.language.sw	סווהילי
+name.language.sw-CD	סווהילי קונגו
+name.language.swb	קומורית
+name.language.syc	סירית קלאסית
+name.language.syr	סורית
+name.language.szl	שלזית
+name.language.ta	טמילית
+name.language.tce	טצ׳ון דרומית
+name.language.te	טלוגו
+name.language.tem	טימנה
+name.language.teo	טסו
+name.language.ter	טרנו
+name.language.tet	טטום
+name.language.tg	טג׳יקית
+name.language.tgx	טגישית
+name.language.th	תאית
+name.language.tht	טלתנית
+name.language.ti	תיגרינית
+name.language.tig	טיגרית
+name.language.tiv	טיב
+name.language.tk	טורקמנית
+name.language.tkl	טוקלאו
+name.language.tl	טאגאלוג
+name.language.tlh	קלינגונית
+name.language.tli	טלינגיט
+name.language.tmh	טמאשק
+name.language.tn	סוואנה
+name.language.to	טונגאית
+name.language.tog	ניאסה טונגה
+name.language.tok	טוקי פונה
+name.language.tpi	טוק פיסין
+name.language.tr	טורקית
+name.language.trv	טרוקו
+name.language.ts	טסונגה
+name.language.tsi	טסימשיאן
+name.language.tt	טטרית
+name.language.ttm	טצ׳ון צפונית
+name.language.tum	טומבוקה
+name.language.tvl	טובאלו
+name.language.tw	טווי
+name.language.twq	טסוואק
+name.language.ty	טהיטית
+name.language.tyv	טובינית
+name.language.tzm	תמאזיגת של מרכז מרוקו
+name.language.udm	אודמורט
+name.language.ug	אויגורית
+name.language.uga	אוגריתית
+name.language.uk	אוקראינית
+name.language.umb	אומבונדו
+name.language.und	שפה לא ידועה
+name.language.ur	אורדו
+name.language.uz	אוזבקית
+name.language.vai	וואי
+name.language.ve	וונדה
+name.language.vec	ונציאנית
+name.language.vi	וייטנאמית
+name.language.vmw	מאקואה
+name.language.vo	‏וולאפיק
+name.language.vot	ווטיק
+name.language.vun	וונג׳ו
+name.language.wa	ולונית
+name.language.wae	וואלסר
+name.language.wal	ווליאטה
+name.language.war	ווראי
+name.language.was	וואשו
+name.language.wbp	וורלפירי
+name.language.wo	וולוף
+name.language.wuu	סינית וו
+name.language.xal	קלמיקית
+name.language.xh	קוסה
+name.language.xnr	קאנגרי
+name.language.xog	סוגה
+name.language.yao	יאו
+name.language.yap	יאפזית
+name.language.yav	יאנגבן
+name.language.ybb	ימבה
+name.language.yi	יידיש
+name.language.yo	יורובה
+name.language.yrl	נינגטו
+name.language.yue	קנטונזית
+name.language.za	זואנג
+name.language.zap	זאפוטק
+name.language.zbl	בליסימבולס
+name.language.zen	זנאגה
+name.language.zgh	תמזיע׳ת מרוקאית תקנית
+name.language.zh	סינית
+name.language.zh-Hans	סינית פשוטה
+name.language.zh-Hant	סינית מסורתית
+name.language.zu	זולו
+name.language.zun	זוני
+name.language.zxx	ללא תוכן לשוני
+name.language.zza	זאזא
+name.long.field.day	יום
+name.long.field.dayPeriod	לפנה״צ/אחה״צ
+name.long.field.era	תקופה
+name.long.field.hour	שעה
+name.long.field.minute	דקה
+name.long.field.month	חודש
+name.long.field.quarter	רבעון
+name.long.field.second	שנייה
+name.long.field.timeZoneName	אזור זמן
+name.long.field.weekOfYear	שבוע
+name.long.field.weekday	יום בשבוע
+name.long.field.year	שנה
+name.narrow.field.day	יום
+name.narrow.field.dayPeriod	AM/PM
+name.narrow.field.era	תקופה
+name.narrow.field.hour	שע׳
+name.narrow.field.minute	דק׳
+name.narrow.field.month	חו׳
+name.narrow.field.quarter	רבע׳
+name.narrow.field.second	שנ׳
+name.narrow.field.timeZoneName	אזור
+name.narrow.field.weekOfYear	שב׳
+name.narrow.field.weekday	יום בשבוע
+name.narrow.field.year	שנ׳
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	העולם
+name.region.002	אפריקה
+name.region.003	צפון אמריקה
+name.region.005	דרום אמריקה
+name.region.009	אוקיאניה
+name.region.011	מערב אפריקה
+name.region.013	מרכז אמריקה
+name.region.014	מזרח אפריקה
+name.region.015	צפון אפריקה
+name.region.017	מרכז אפריקה
+name.region.018	דרום יבשת אפריקה
+name.region.019	אמריקה
+name.region.021	אמריקה הצפונית
+name.region.029	האיים הקריביים
+name.region.030	מזרח אסיה
+name.region.034	דרום אסיה
+name.region.035	דרום־מזרח אסיה
+name.region.039	דרום אירופה
+name.region.053	אוסטרלאסיה
+name.region.054	מלנזיה
+name.region.057	אזור מיקרונזיה
+name.region.061	פולינזיה
+name.region.142	אסיה
+name.region.143	מרכז אסיה
+name.region.145	מערב אסיה
+name.region.150	אירופה
+name.region.151	מזרח אירופה
+name.region.154	צפון אירופה
+name.region.155	מערב אירופה
+name.region.202	אפריקה שמדרום לסהרה
+name.region.419	אמריקה הלטינית
+name.region.AC	האי אסנשן
+name.region.AD	אנדורה
+name.region.AE	איחוד האמירויות הערביות
+name.region.AF	אפגניסטן
+name.region.AG	אנטיגואה וברבודה
+name.region.AI	אנגווילה
+name.region.AL	אלבניה
+name.region.AM	ארמניה
+name.region.AO	אנגולה
+name.region.AQ	אנטארקטיקה
+name.region.AR	ארגנטינה
+name.region.AS	סמואה האמריקנית
+name.region.AT	אוסטריה
+name.region.AU	אוסטרליה
+name.region.AW	ארובה
+name.region.AX	איי אולנד
+name.region.AZ	אזרבייג׳ן
+name.region.BA	בוסניה והרצגובינה
+name.region.BB	ברבדוס
+name.region.BD	בנגלדש
+name.region.BE	בלגיה
+name.region.BF	בורקינה פאסו
+name.region.BG	בולגריה
+name.region.BH	בחריין
+name.region.BI	בורונדי
+name.region.BJ	בנין
+name.region.BL	סנט ברתולומיאו
+name.region.BM	ברמודה
+name.region.BN	ברוניי
+name.region.BO	בוליביה
+name.region.BQ	האיים הקריביים ההולנדיים
+name.region.BR	ברזיל
+name.region.BS	איי בהאמה
+name.region.BT	בהוטן
+name.region.BV	האי בובה
+name.region.BW	בוטסואנה
+name.region.BY	בלארוס
+name.region.BZ	בליז
+name.region.CA	קנדה
+name.region.CC	איי קוקוס (קילינג)
+name.region.CD	קונגו - קינשאסה
+name.region.CF	הרפובליקה המרכז-אפריקאית
+name.region.CG	קונגו - ברזאויל
+name.region.CH	שווייץ
+name.region.CI	חוף השנהב
+name.region.CK	איי קוק
+name.region.CL	צ׳ילה
+name.region.CM	קמרון
+name.region.CN	סין
+name.region.CO	קולומביה
+name.region.CP	האי קליפרטון
+name.region.CQ	סרק
+name.region.CR	קוסטה ריקה
+name.region.CU	קובה
+name.region.CV	כף ורדה
+name.region.CW	קוראסאו
+name.region.CX	אי חג המולד
+name.region.CY	קפריסין
+name.region.CZ	צ׳כיה
+name.region.DE	גרמניה
+name.region.DG	דייגו גרסיה
+name.region.DJ	ג׳יבוטי
+name.region.DK	דנמרק
+name.region.DM	דומיניקה
+name.region.DO	הרפובליקה הדומיניקנית
+name.region.DZ	אלג׳יריה
+name.region.EA	סאוטה ומלייה
+name.region.EC	אקוודור
+name.region.EE	אסטוניה
+name.region.EG	מצרים
+name.region.EH	סהרה המערבית
+name.region.ER	אריתריאה
+name.region.ES	ספרד
+name.region.ET	אתיופיה
+name.region.EU	האיחוד האירופי
+name.region.EZ	גוש האירו
+name.region.FI	פינלנד
+name.region.FJ	פיג׳י
+name.region.FK	איי פוקלנד
+name.region.FM	מיקרונזיה
+name.region.FO	איי פארו
+name.region.FR	צרפת
+name.region.GA	גבון
+name.region.GB	בריטניה
+name.region.GD	גרנדה
+name.region.GE	גאורגיה
+name.region.GF	גיאנה הצרפתית
+name.region.GG	גרנזי
+name.region.GH	גאנה
+name.region.GI	גיברלטר
+name.region.GL	גרינלנד
+name.region.GM	גמביה
+name.region.GN	גינאה
+name.region.GP	גוואדלופ
+name.region.GQ	גינאה המשוונית
+name.region.GR	יוון
+name.region.GS	ג׳ורג׳יה הדרומית ואיי סנדוויץ׳ הדרומיים
+name.region.GT	גואטמלה
+name.region.GU	גואם
+name.region.GW	גינאה-ביסאו
+name.region.GY	גיאנה
+name.region.HK	הונג קונג (אזור מנהלי מיוחד של סין)
+name.region.HM	איי הרד ומקדונלד
+name.region.HN	הונדורס
+name.region.HR	קרואטיה
+name.region.HT	האיטי
+name.region.HU	הונגריה
+name.region.IC	האיים הקנריים
+name.region.ID	אינדונזיה
+name.region.IE	אירלנד
+name.region.IL	ישראל
+name.region.IM	האי מאן
+name.region.IN	הודו
+name.region.IO	הטריטוריה הבריטית באוקיינוס ההודי
+name.region.IQ	עיראק
+name.region.IR	איראן
+name.region.IS	איסלנד
+name.region.IT	איטליה
+name.region.JE	ג׳רזי
+name.region.JM	ג׳מייקה
+name.region.JO	ירדן
+name.region.JP	יפן
+name.region.KE	קניה
+name.region.KG	קירגיזסטן
+name.region.KH	קמבודיה
+name.region.KI	קיריבאטי
+name.region.KM	קומורו
+name.region.KN	סנט קיטס ונוויס
+name.region.KP	קוריאה הצפונית
+name.region.KR	קוריאה הדרומית
+name.region.KW	כווית
+name.region.KY	איי קיימן
+name.region.KZ	קזחסטן
+name.region.LA	לאוס
+name.region.LB	לבנון
+name.region.LC	סנט לוסיה
+name.region.LI	ליכטנשטיין
+name.region.LK	סרי לנקה
+name.region.LR	ליבריה
+name.region.LS	לסוטו
+name.region.LT	ליטא
+name.region.LU	לוקסמבורג
+name.region.LV	לטביה
+name.region.LY	לוב
+name.region.MA	מרוקו
+name.region.MC	מונקו
+name.region.MD	מולדובה
+name.region.ME	מונטנגרו
+name.region.MF	סן מרטן
+name.region.MG	מדגסקר
+name.region.MH	איי מרשל
+name.region.MK	מקדוניה הצפונית
+name.region.ML	מאלי
+name.region.MM	מיאנמר (בורמה)
+name.region.MN	מונגוליה
+name.region.MO	מקאו (אזור מנהלי מיוחד של סין)
+name.region.MP	איי מריאנה הצפוניים
+name.region.MQ	מרטיניק
+name.region.MR	מאוריטניה
+name.region.MS	מונסראט
+name.region.MT	מלטה
+name.region.MU	מאוריציוס
+name.region.MV	האיים המלדיביים
+name.region.MW	מלאווי
+name.region.MX	מקסיקו
+name.region.MY	מלזיה
+name.region.MZ	מוזמביק
+name.region.NA	נמיביה
+name.region.NC	קלדוניה החדשה
+name.region.NE	ניז׳ר
+name.region.NF	האי נורפוק
+name.region.NG	ניגריה
+name.region.NI	ניקרגואה
+name.region.NL	הולנד
+name.region.NO	נורווגיה
+name.region.NP	נפאל
+name.region.NR	נאורו
+name.region.NU	ניווה
+name.region.NZ	ניו זילנד
+name.region.OM	עומאן
+name.region.PA	פנמה
+name.region.PE	פרו
+name.region.PF	פולינזיה הצרפתית
+name.region.PG	פפואה גינאה החדשה
+name.region.PH	הפיליפינים
+name.region.PK	פקיסטן
+name.region.PL	פולין
+name.region.PM	סנט פייר ומיקלון
+name.region.PN	איי פיטקרן
+name.region.PR	פוארטו ריקו
+name.region.PS	השטחים הפלסטיניים
+name.region.PT	פורטוגל
+name.region.PW	פלאו
+name.region.PY	פרגוואי
+name.region.QA	קטאר
+name.region.QO	טריטוריות באוקיאניה
+name.region.RE	ראוניון
+name.region.RO	רומניה
+name.region.RS	סרביה
+name.region.RU	רוסיה
+name.region.RW	רואנדה
+name.region.SA	ערב הסעודית
+name.region.SB	איי שלמה
+name.region.SC	איי סיישל
+name.region.SD	סודן
+name.region.SE	שוודיה
+name.region.SG	סינגפור
+name.region.SH	סנט הלנה
+name.region.SI	סלובניה
+name.region.SJ	סבאלברד ויאן מאיין
+name.region.SK	סלובקיה
+name.region.SL	סיירה לאון
+name.region.SM	סן מרינו
+name.region.SN	סנגל
+name.region.SO	סומליה
+name.region.SR	סורינאם
+name.region.SS	דרום סודן
+name.region.ST	סאו טומה ופרינסיפה
+name.region.SV	אל סלבדור
+name.region.SX	סנט מארטן
+name.region.SY	סוריה
+name.region.SZ	אסוואטיני
+name.region.TA	טריסטן דה קונה
+name.region.TC	איי טרקס וקייקוס
+name.region.TD	צ׳אד
+name.region.TF	הטריטוריות הדרומיות של צרפת
+name.region.TG	טוגו
+name.region.TH	תאילנד
+name.region.TJ	טג׳יקיסטן
+name.region.TK	טוקלאו
+name.region.TL	טימור-לסטה
+name.region.TM	טורקמניסטן
+name.region.TN	תוניסיה
+name.region.TO	טונגה
+name.region.TR	טורקיה
+name.region.TT	טרינידד וטובגו
+name.region.TV	טובאלו
+name.region.TW	טייוואן
+name.region.TZ	טנזניה
+name.region.UA	אוקראינה
+name.region.UG	אוגנדה
+name.region.UM	האיים המרוחקים הקטנים של ארה״ב
+name.region.UN	האומות המאוחדות
+name.region.US	ארצות הברית
+name.region.UY	אורוגוואי
+name.region.UZ	אוזבקיסטן
+name.region.VA	הוותיקן
+name.region.VC	סנט וינסנט והגרנדינים
+name.region.VE	ונצואלה
+name.region.VG	איי הבתולה הבריטיים
+name.region.VI	איי הבתולה של ארצות הברית
+name.region.VN	וייטנאם
+name.region.VU	ונואטו
+name.region.WF	איי ווליס ופוטונה
+name.region.WS	סמואה
+name.region.XA	מבטאים חלקיים
+name.region.XB	דו-כיווני חלקי
+name.region.XK	קוסובו
+name.region.YE	תימן
+name.region.YT	מאיוט
+name.region.ZA	דרום אפריקה
+name.region.ZM	זמביה
+name.region.ZW	זימבבואה
+name.region.ZZ	אזור לא ידוע
+name.script.Adlm	אדלם
+name.script.Aghb	אלבני קווקזי
+name.script.Ahom	אהום
+name.script.Arab	ערבי
+name.script.Aran	נסתעליק
+name.script.Armi	ארמית רשמית
+name.script.Armn	ארמני
+name.script.Avst	אווסטן
+name.script.Bali	באלינזי
+name.script.Bamu	במום
+name.script.Bass	באסה ואה
+name.script.Batk	בטק
+name.script.Beng	בנגלי
+name.script.Bhks	בהיקסוקי
+name.script.Bopo	בופומופו
+name.script.Brah	ברהמי
+name.script.Brai	ברייל
+name.script.Bugi	בוגינזי
+name.script.Buhd	בוהיד
+name.script.Cakm	צ׳אקמה
+name.script.Cans	כתב הברתי קנדי ילידי מאוחד
+name.script.Cari	קריאן
+name.script.Cham	צ׳אם
+name.script.Cher	צ׳רוקי
+name.script.Chrs	כורזמיאן
+name.script.Copt	קופטי
+name.script.Cpmn	ציפרו-מינואן
+name.script.Cprt	קפריסאי
+name.script.Cyrl	קירילי
+name.script.Cyrs	קירילי סלאבוני כנסייתי עתיק
+name.script.Deva	דוואנגרי
+name.script.Diak	אותיות אי
+name.script.Dogr	דוגרה
+name.script.Dsrt	דסרט
+name.script.Dupl	קיצור של דובילרן
+name.script.Egyp	כתב חרטומים
+name.script.Elba	אלבסאן
+name.script.Elym	אלימי
+name.script.Ethi	אתיופי
+name.script.Geor	גאורגי
+name.script.Glag	גלגוליטי
+name.script.Gong	ג’ונג’לה מבולבל
+name.script.Gonm	מסארם גונדי
+name.script.Goth	גותי
+name.script.Gran	גרנתה
+name.script.Grek	יווני
+name.script.Gujr	גוג׳רטי
+name.script.Guru	גורמוקי
+name.script.Hanb	האן עם בופומופו
+name.script.Hang	האנגול
+name.script.Hani	האן
+name.script.Hano	האנונו
+name.script.Hans	פשוט
+name.script.Hant	מסורתי
+name.script.Hatr	חטרן
+name.script.Hebr	עברי
+name.script.Hira	הירגאנה
+name.script.Hluw	הירוגליפים האנטוליים
+name.script.Hmng	פאהח המונג
+name.script.Hmnp	ניאקנג פואצ׳ה המונג
+name.script.Hrkt	הברתי יפני
+name.script.Hung	הונגרי עתיק
+name.script.Inds	אינדוס
+name.script.Ital	איטלקי עתיק
+name.script.Jamo	ג׳אמו
+name.script.Java	ג׳אוונזי
+name.script.Jpan	יפני
+name.script.Kali	קאי לי
+name.script.Kana	קטקאנה
+name.script.Khar	חרושתי
+name.script.Khmr	חמרי
+name.script.Khoj	חוג׳קי
+name.script.Kits	כתב קטן של חיטן
+name.script.Knda	קאנאדה
+name.script.Kore	קוריאני
+name.script.Kthi	קאיתי
+name.script.Lana	לאנה
+name.script.Laoo	לאי
+name.script.Latg	לטיני גאלי
+name.script.Latn	לטיני
+name.script.Lepc	לפחה
+name.script.Limb	לימבו
+name.script.Lina	ליניארי א
+name.script.Linb	ליניארי ב
+name.script.Lisu	פרייזר
+name.script.Lyci	ליקי
+name.script.Lydi	לידי
+name.script.Mahj	מהג׳אני
+name.script.Maka	מקאסאר
+name.script.Mand	מנדאית
+name.script.Mani	מניצ׳י
+name.script.Marc	מרצ׳ן
+name.script.Maya	מאיה
+name.script.Medf	מדפיידרין
+name.script.Mend	מנדה
+name.script.Merc	קורסית מרואיטית
+name.script.Mero	מרואיטית
+name.script.Mlym	מליאלאם
+name.script.Modi	מודי
+name.script.Mong	מונגולי
+name.script.Mroo	מרו
+name.script.Mtei	מאיטי מאייק
+name.script.Mult	מולטיני
+name.script.Mymr	מיאנמר
+name.script.Nand	ננדינאגרי
+name.script.Narb	ערב צפון עתיק
+name.script.Nbat	נבטי
+name.script.Newa	נווארית
+name.script.Nkoo	נ׳קו
+name.script.Nshu	נושו
+name.script.Ogam	אוהם
+name.script.Olck	אול צ׳יקי
+name.script.Orkh	אורחון
+name.script.Orya	אודייה
+name.script.Osge	אוסייג׳
+name.script.Osma	אוסמניה
+name.script.Ougr	אוגורית ישנה
+name.script.Palm	פלמירן
+name.script.Pauc	פאו צ׳ין האו
+name.script.Perm	פרמית ישנה
+name.script.Phag	פאגס
+name.script.Phli	פהלווי כתובתי
+name.script.Phlp	מזמור פהלווי
+name.script.Phnx	פיניקי
+name.script.Plrd	פולארד פונטי
+name.script.Prti	פרטית כתובה
+name.script.Qaag	זאוגיי
+name.script.Rjng	רג׳אנג
+name.script.Rohg	חניפי
+name.script.Runr	רוני
+name.script.Samr	שומרונית
+name.script.Sarb	דרום ערבית
+name.script.Saur	סאוראשטרה
+name.script.Sgnw	חתימה
+name.script.Shaw	שבית
+name.script.Shrd	שרדה
+name.script.Sidd	סידהם
+name.script.Sind	חודוואדי
+name.script.Sinh	סינהלה
+name.script.Sogd	סוגדית
+name.script.Sogo	סוגדית עתיקה
+name.script.Sora	סורה סומפנג
+name.script.Soyo	סויומבו
+name.script.Sund	סונדאני
+name.script.Sylo	סילוטי נגרי
+name.script.Syrc	סורי
+name.script.Syrj	סורי מערבי
+name.script.Syrn	סורי מזרחי
+name.script.Tagb	טגבנווה
+name.script.Takr	טאקרי
+name.script.Tale	טאי לה
+name.script.Talu	טאי ליו חדש
+name.script.Taml	טמיל
+name.script.Tang	טאנגוט
+name.script.Tavt	טאי וייט
+name.script.Telu	טלוגו
+name.script.Tfng	טיפינה
+name.script.Tglg	טגלוג
+name.script.Thaa	תאנה
+name.script.Thai	תאי
+name.script.Tibt	טיבטי
+name.script.Tirh	תרותא
+name.script.Tnsa	טנגסה
+name.script.Toto	טוטו
+name.script.Ugar	אוגריתי
+name.script.Vaii	ואי
+name.script.Vith	ויטוקוקי
+name.script.Wara	ווראנג סיטי
+name.script.Wcho	וונצ׳ו
+name.script.Xpeo	פרסי עתיק
+name.script.Xsux	כתב היתדות השומרי-אכדי
+name.script.Yezi	יעזי
+name.script.Yiii	יי
+name.script.Zanb	כיכר זנבזר
+name.script.Zinh	מורש
+name.script.Zmth	סימון מתמטי
+name.script.Zsye	אמוג׳י
+name.script.Zsym	סמלים
+name.script.Zxxx	לא כתוב
+name.script.Zyyy	רגיל
+name.script.Zzzz	כתב שאינו ידוע
+name.short.field.day	יום
+name.short.field.dayPeriod	AM/PM
+name.short.field.era	תקופה
+name.short.field.hour	שעה
+name.short.field.minute	דק׳
+name.short.field.month	חו׳
+name.short.field.quarter	רבע׳
+name.short.field.second	שנ׳
+name.short.field.timeZoneName	אזור
+name.short.field.weekOfYear	שב׳
+name.short.field.weekday	יום בשבוע
+name.short.field.year	שנ׳
+name.short.region.HK	הונג קונג
+name.short.region.MO	מקאו
+name.short.region.PS	פלסטין
+name.short.region.US	ארה״ב
+name.variant.1606NICT	צרפתית אמצעית מאוחרת עד 1606
+name.variant.1694ACAD	צרפתית מודרנית קדומה
+name.variant.1901	כתיב גרמני מסורתי
+name.variant.1959ACAD	אקדמי
+name.variant.1994	כתיב רזיאני סטנדרטי
+name.variant.1996	כתיב גרמני משנת 1996
+name.variant.ABL1943	ניסוח אורטוגרפי משנת 1943
+name.variant.AKUAPEM	אקואפם
+name.variant.ALALC97	ALA-LC הרומניזציה, מהדורת 1997
+name.variant.ALUKU	ניב אלוקו
+name.variant.AO1990	הסכם אורטוגרפי בשפה הפורטוגזית משנת 1990
+name.variant.ARANES	ארנס
+name.variant.AREVELA	מזרח ארמנית
+name.variant.AREVMDA	מערב ארמנית
+name.variant.ARKAIKA	ארקייקה
+name.variant.ASANTE	אסאנטי
+name.variant.AUVERN	אוברן
+name.variant.BAKU1926	אלפבית לטיני טורקי מאוחד
+name.variant.BALANKA	ניב בלנקה של אניי
+name.variant.BARLA	קבוצת ניב ברלבנטו של קבוברדיאנו
+name.variant.BASICENG	באסיקנג
+name.variant.BAUDDHA	באודה
+name.variant.BISCAYAN	ביסקאי
+name.variant.BISKE	ניב סן ג׳ורג׳יו / בילה
+name.variant.BOHORIC	אלפבית בוהוריץ׳
+name.variant.BOONT	פונטי
+name.variant.BORNHOLM	בורנהולם
+name.variant.CISAUP	קיסאופ
+name.variant.COLB1945	הסכם אורטוגרפי בשפה הפורטוגזית משנת 1945
+name.variant.CORNU	קורנו
+name.variant.CREISS	קריס
+name.variant.DAJNKO	דז׳נקו
+name.variant.EKAVSK	סרבית עם הגייה של האקיבי
+name.variant.EMODENG	אנגלית מודרנית מוקדמת
+name.variant.FONIPA	אלפבית פונטי בינלאומי
+name.variant.FONKIRSH	פונקירש
+name.variant.FONNAPA	פונאפה
+name.variant.FONUPA	אלפבית פונטי אוראלי
+name.variant.FONXSAMP	פונקסאמפ
+name.variant.GASCON	גסקון
+name.variant.GRCLASS	גרקלס
+name.variant.GRITAL	גריטל
+name.variant.GRMISTR	גרמיסטר
+name.variant.HEPBURN	הרמוניזציה של הפבורן
+name.variant.HOGNORSK	הונגנורסק
+name.variant.HSISTEMO	הסיסטמו
+name.variant.IJEKAVSK	סרבית עם הגייה של איג׳קביאן
+name.variant.ITIHASA	איטהאסה
+name.variant.IVANCHOV	איבנשוב
+name.variant.JAUER	יאואר
+name.variant.JYUTPING	ג׳יוטפינג
+name.variant.KKCOR	כתיב משותף
+name.variant.KOCIEWIE	קוסייווי
+name.variant.KSCOR	כתיב סטנדרטי
+name.variant.LAUKIKA	לאוקיקה
+name.variant.LEMOSIN	למוסין
+name.variant.LENGADOC	לנגדוק
+name.variant.LIPAW	ניב ליפובז של רזיאן
+name.variant.LUNA1918	לונה1918
+name.variant.METELKO	אלפבית מטלקו
+name.variant.MONOTON	מונוטונית
+name.variant.NDYUKA	ניב נידוקה
+name.variant.NEDIS	ניב נטיסון
+name.variant.NEWFOUND	ניופונד
+name.variant.NICARD	ניקארד
+name.variant.NJIVA	ניב גניבה/נג׳יבה
+name.variant.NULIK	וולפוק מודרני
+name.variant.OSOJS	ניב אוסאקו/אוסוג׳אן
+name.variant.OXENDICT	איות מילון אנגלית של אוקספורד
+name.variant.PAHAWH2	פאהווה2
+name.variant.PAHAWH3	פאהווה3
+name.variant.PAHAWH4	פאהווה4
+name.variant.PAMAKA	ניב פמקה
+name.variant.PEANO	פיאנו
+name.variant.PETR1708	פוטיר1708
+name.variant.PINYIN	פיניין, שיטת כתב סיני בתעתיק לטיני
+name.variant.POLYTON	פוליטונית
+name.variant.POSIX	מחשב
+name.variant.PROVENC	פרובאנס
+name.variant.PUTER	פוטיר
+name.variant.REVISED	כתיב מתוקן
+name.variant.RIGIK	וולפוק קלאסי
+name.variant.ROZAJ	רזיאן
+name.variant.RUMGR	רמגר
+name.variant.SAAHO	סהו
+name.variant.SCOTLAND	אנגלית סקוטית סטנדרטית
+name.variant.SCOUSE	סקוס
+name.variant.SIMPLE	פשוט
+name.variant.SOLBA	ניב סטולביצה/סולביקה
+name.variant.SOTAV	קבוצת ניב סוטוונטו של קבוברדיאנו
+name.variant.SPANGLIS	ספנגליס
+name.variant.SURMIRAN	סורמיר
+name.variant.SURSILV	סורסילב
+name.variant.SUTSILV	סוצילב
+name.variant.TARASK	כתיב טרסקייביקה
+name.variant.TONGYONG	טונגיונג
+name.variant.TUNUMIIT	טונומייט
+name.variant.UCCOR	כתיב מאוחד
+name.variant.UCRCOR	כתיב מתוקן מאוחד
+name.variant.ULSTER	אלסטר
+name.variant.UNIFON	אלפבית פונטי יוניפון
+name.variant.VAIDIKA	ויידיקה
+name.variant.VALENCIA	ולנסיה
+name.variant.VALLADER	ואלאדר
+name.variant.VECDRUKA	וקדרוקה
+name.variant.VIVARAUP	ויואראופ
+name.variant.WADEGILE	ווייד-גיילס, שיטה לתעתוק סינית לאותיות לטיניות
+name.variant.XSISTEMO	קסיסטמו
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|‏#,##0.00 ‏¤;‏-#,##0.00 ‏¤|‏#,##0.00 ‏¤;‏-#,##0.00 ‏¤|‏#,##0.00 ‏¤;‏-#,##0.00 ‏¤|‏#,##0.00 ‏¤;‏-#,##0.00 ‏¤|{0}–{1}
 relative.long.day.auto	-2=שלשום|-1=אתמול|0=היום|1=מחר|2=מחרתיים

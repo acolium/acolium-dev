@@ -185,6 +185,7 @@ currency.XCD	dolar est-caraib||$|dolari est-caraibi|one=dolar est-caraib
 currency.XCG	gulden caraib|Cg.||guldeni caraibi|one=gulden caraib
 currency.XOF	franc CFA BCEAO|F CFA||franci CFA BCEAO|one=franc CFA BCEAO
 currency.XPF	franc CFP|CFPF||franci CFP|one=franc CFP
+currency.XXX	monedă necunoscută|¤||(monedă necunoscută)|one=(unitate monetară necunoscută)
 currency.YER	rial yemenit|||riali yemeniți|one=rial yemenit
 currency.ZAR	rand sud-african||R|ranzi sud-africani|one=rand sud-african
 currency.ZMW	kwacha zambian||ZK|kwache zambiene|one=kwacha zambian
@@ -199,6 +200,1216 @@ list.disjunction.short	{0} sau {1}|{0}, {1}|{0}, {1}|{0} sau {1}
 list.unit.long	{0} și {1}|{0}, {1}|{0}, {1}|{0}, {1}
 list.unit.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+name.calendar.buddhist	calendar budist
+name.calendar.chinese	calendar chinezesc
+name.calendar.coptic	calendar copt
+name.calendar.dangi	calendar dangi
+name.calendar.ethioaa	calendar etiopian amete alem
+name.calendar.ethiopic	calendar etiopian
+name.calendar.gregory	calendar gregorian
+name.calendar.hebrew	calendar ebraic
+name.calendar.indian	calendar național indian
+name.calendar.islamic	calendarul hegirei
+name.calendar.islamic-civil	calendarul hegirei (tabular, civil)
+name.calendar.islamic-umalqura	calendarul hegirei (Umm al-Qura)
+name.calendar.iso8601	calendar ISO-8601
+name.calendar.japanese	calendar japonez
+name.calendar.persian	calendar persan
+name.calendar.roc	calendarul Republicii Chineze
+name.language.aa	afar
+name.language.ab	abhază
+name.language.ace	aceh
+name.language.ach	acoli
+name.language.ada	adangme
+name.language.ady	adyghe
+name.language.ae	avestană
+name.language.af	afrikaans
+name.language.afh	afrihili
+name.language.agq	aghem
+name.language.ain	ainu
+name.language.ak	akan
+name.language.akk	akkadiană
+name.language.ale	aleută
+name.language.am	amharică
+name.language.an	aragoneză
+name.language.ang	engleză veche
+name.language.ann	obolo
+name.language.anp	angika
+name.language.ar	arabă
+name.language.ar-001	arabă standard modernă
+name.language.arc	aramaică
+name.language.arn	mapuche
+name.language.arp	arapaho
+name.language.ars	arabă najdi
+name.language.arw	arawak
+name.language.as	asameză
+name.language.asa	asu
+name.language.ast	asturiană
+name.language.atj	atikamekw
+name.language.av	avară
+name.language.awa	awadhi
+name.language.ay	aymara
+name.language.az	azeră
+name.language.ba	bașkiră
+name.language.bal	baluchi
+name.language.ban	balineză
+name.language.bas	basaa
+name.language.bax	bamun
+name.language.bbj	ghomala
+name.language.be	belarusă
+name.language.bej	beja
+name.language.bem	bemba
+name.language.bez	bena
+name.language.bfd	bafut
+name.language.bg	bulgară
+name.language.bgc	haryanvi
+name.language.bgn	baluchi occidentală
+name.language.bho	bhojpuri
+name.language.bi	bislama
+name.language.bik	bikol
+name.language.bin	bini
+name.language.bkm	kom
+name.language.bla	siksika
+name.language.blo	anii
+name.language.bm	bambara
+name.language.bn	bengaleză
+name.language.bo	tibetană
+name.language.br	bretonă
+name.language.bra	braj
+name.language.brx	bodo
+name.language.bs	bosniacă
+name.language.bss	akoose
+name.language.bua	buriat
+name.language.bug	bugineză
+name.language.bum	bulu
+name.language.byn	blin
+name.language.byv	medumba
+name.language.ca	catalană
+name.language.cad	caddo
+name.language.car	carib
+name.language.cay	cayuga
+name.language.cch	atsam
+name.language.ccp	chakma
+name.language.ce	cecenă
+name.language.ceb	cebuană
+name.language.cgg	chiga
+name.language.ch	chamorro
+name.language.chb	chibcha
+name.language.chg	chagatai
+name.language.chk	chuukese
+name.language.chm	mari
+name.language.chn	jargon chinook
+name.language.cho	choctaw
+name.language.chp	chipewyan
+name.language.chr	cherokee
+name.language.chy	cheyenne
+name.language.ckb	kurdă centrală
+name.language.clc	chilcotin
+name.language.co	corsicană
+name.language.cop	coptă
+name.language.cr	cree
+name.language.crg	michif
+name.language.crh	turcă crimeeană
+name.language.crj	cree de sud-est
+name.language.crk	cree (Prerii)
+name.language.crl	cree de nord-est
+name.language.crm	cree (Moose)
+name.language.crr	algonquiană Carolina
+name.language.crs	creolă franceză seselwa
+name.language.cs	cehă
+name.language.csb	cașubiană
+name.language.csw	cree (Mlaștini)
+name.language.cu	slavonă
+name.language.cv	ciuvașă
+name.language.cy	galeză
+name.language.da	daneză
+name.language.dak	dakota
+name.language.dar	dargwa
+name.language.dav	taita
+name.language.de	germană
+name.language.de-CH	germană standard (Elveția)
+name.language.del	delaware
+name.language.den	slave
+name.language.dgr	dogrib
+name.language.din	dinka
+name.language.dje	zarma
+name.language.doi	dogri
+name.language.dsb	sorabă de jos
+name.language.dua	duala
+name.language.dum	neerlandeză medie
+name.language.dv	divehi
+name.language.dyo	jola-fonyi
+name.language.dyu	dyula
+name.language.dz	dzongkha
+name.language.dzg	dazaga
+name.language.ebu	embu
+name.language.ee	ewe
+name.language.efi	efik
+name.language.egy	egipteană veche
+name.language.eka	ekajuk
+name.language.el	greacă
+name.language.elx	elamită
+name.language.en	engleză
+name.language.enm	engleză medie
+name.language.eo	esperanto
+name.language.es	spaniolă
+name.language.es-ES	spaniolă (Europa)
+name.language.et	estonă
+name.language.eu	bască
+name.language.ewo	ewondo
+name.language.fa	persană
+name.language.fa-AF	dari
+name.language.fan	fang
+name.language.fat	fanti
+name.language.ff	fulah
+name.language.fi	finlandeză
+name.language.fil	filipineză
+name.language.fj	fijiană
+name.language.fo	feroeză
+name.language.fr	franceză
+name.language.frc	franceză cajun
+name.language.frm	franceză medie
+name.language.fro	franceză veche
+name.language.frr	frizonă nordică
+name.language.frs	frizonă orientală
+name.language.fur	friulană
+name.language.fy	frizonă occidentală
+name.language.ga	irlandeză
+name.language.gaa	ga
+name.language.gag	găgăuză
+name.language.gan	chineză gan
+name.language.gay	gayo
+name.language.gba	gbaya
+name.language.gd	gaelică scoțiană
+name.language.gez	geez
+name.language.gil	gilbertină
+name.language.gl	galiciană
+name.language.gmh	germană înaltă medie
+name.language.gn	guarani
+name.language.goh	germană înaltă veche
+name.language.gon	gondi
+name.language.gor	gorontalo
+name.language.got	gotică
+name.language.grb	grebo
+name.language.grc	greacă veche
+name.language.gsw	germană (Elveția)
+name.language.gu	gujarati
+name.language.guz	gusii
+name.language.gv	manx
+name.language.gwi	gwichʼin
+name.language.ha	hausa
+name.language.hai	haida
+name.language.hak	chineză hakka
+name.language.haw	hawaiiană
+name.language.hax	haida de sud
+name.language.he	ebraică
+name.language.hi	hindi
+name.language.hil	hiligaynon
+name.language.hit	hitită
+name.language.hmn	hmong
+name.language.ho	hiri motu
+name.language.hr	croată
+name.language.hsb	sorabă de sus
+name.language.hsn	chineză xiang
+name.language.ht	haitiană
+name.language.hu	maghiară
+name.language.hup	hupa
+name.language.hur	halkomelem
+name.language.hy	armeană
+name.language.hz	herero
+name.language.ia	interlingua
+name.language.iba	iban
+name.language.ibb	ibibio
+name.language.id	indoneziană
+name.language.ie	interlingue
+name.language.ig	igbo
+name.language.ii	yi din Sichuan
+name.language.ik	inupiak
+name.language.ikt	inuktitut canadiană occidentală
+name.language.ilo	iloko
+name.language.inh	ingușă
+name.language.io	ido
+name.language.is	islandeză
+name.language.it	italiană
+name.language.iu	inuktitut
+name.language.ja	japoneză
+name.language.jbo	lojban
+name.language.jgo	ngomba
+name.language.jmc	machame
+name.language.jpr	iudeo-persană
+name.language.jrb	iudeo-arabă
+name.language.jv	javaneză
+name.language.ka	georgiană
+name.language.kaa	karakalpak
+name.language.kab	kabyle
+name.language.kac	kachin
+name.language.kaj	jju
+name.language.kam	kamba
+name.language.kaw	kawi
+name.language.kbd	kabardian
+name.language.kbl	kanembu
+name.language.kcg	tyap
+name.language.kde	makonde
+name.language.kea	kabuverdianu
+name.language.kfo	koro
+name.language.kg	congoleză
+name.language.kgp	kaingang
+name.language.kha	khasi
+name.language.kho	khotaneză
+name.language.khq	koyra chiini
+name.language.ki	kikuyu
+name.language.kj	kuanyama
+name.language.kk	kazahă
+name.language.kkj	kako
+name.language.kl	kalaallisut
+name.language.kln	kalenjin
+name.language.km	khmeră
+name.language.kmb	kimbundu
+name.language.kn	kannada
+name.language.ko	coreeană
+name.language.koi	komi-permiak
+name.language.kok	konkani
+name.language.kos	kosrae
+name.language.kpe	kpelle
+name.language.kr	kanuri
+name.language.krc	karaceai-balkar
+name.language.krl	kareliană
+name.language.kru	kurukh
+name.language.ks	cașmiră
+name.language.ksb	shambala
+name.language.ksf	bafia
+name.language.ksh	kölsch
+name.language.ku	kurdă
+name.language.kum	kumyk
+name.language.kut	kutenai
+name.language.kv	komi
+name.language.kw	cornică
+name.language.kwk	kwakʼwala
+name.language.kxv	kuvi
+name.language.ky	kârgâză
+name.language.la	latină
+name.language.lad	ladino
+name.language.lag	langi
+name.language.lah	lahnda
+name.language.lam	lamba
+name.language.lb	luxemburgheză
+name.language.lez	lezghian
+name.language.lg	ganda
+name.language.li	limburgheză
+name.language.lij	liguriană
+name.language.lil	lillooet
+name.language.lkt	lakota
+name.language.lmo	lombardă
+name.language.ln	lingala
+name.language.lo	laoțiană
+name.language.lol	mongo
+name.language.lou	creolă (Louisiana)
+name.language.loz	lozi
+name.language.lrc	luri de nord
+name.language.lsm	saamia
+name.language.lt	lituaniană
+name.language.lu	luba-katanga
+name.language.lua	luba-lulua
+name.language.lui	luiseno
+name.language.lun	lunda
+name.language.lus	mizo
+name.language.luy	luyia
+name.language.lv	letonă
+name.language.mad	madureză
+name.language.maf	mafa
+name.language.mag	magahi
+name.language.mai	maithili
+name.language.mak	makasar
+name.language.man	mandingo
+name.language.mas	masai
+name.language.mde	maba
+name.language.mdf	moksha
+name.language.mdr	mandar
+name.language.men	mende
+name.language.mer	meru
+name.language.mfe	morisyen
+name.language.mg	malgașă
+name.language.mga	irlandeză medie
+name.language.mgh	makhuwa-meetto
+name.language.mgo	meta’
+name.language.mh	marshalleză
+name.language.mi	maori
+name.language.mic	micmac
+name.language.min	minangkabau
+name.language.mk	macedoneană
+name.language.ml	malayalam
+name.language.mn	mongolă
+name.language.mnc	manciuriană
+name.language.mni	manipuri
+name.language.moe	innu-aimun
+name.language.moh	mohawk
+name.language.mos	mossi
+name.language.mr	marathi
+name.language.ms	malaeză
+name.language.mt	malteză
+name.language.mua	mundang
+name.language.mul	mai multe limbi
+name.language.mus	creek
+name.language.mwl	mirandeză
+name.language.mwr	marwari
+name.language.my	birmană
+name.language.mye	myene
+name.language.myv	erzya
+name.language.mzn	mazanderani
+name.language.na	nauru
+name.language.nan	chineză min nan
+name.language.nap	napolitană
+name.language.naq	nama
+name.language.nb	norvegiană bokmål
+name.language.nd	ndebele de nord
+name.language.nds	germana de jos
+name.language.nds-NL	saxona de jos
+name.language.ne	nepaleză
+name.language.new	newari
+name.language.ng	ndonga
+name.language.nia	nias
+name.language.niu	niueană
+name.language.nl	neerlandeză
+name.language.nl-BE	flamandă
+name.language.nmg	kwasio
+name.language.nn	norvegiană nynorsk
+name.language.nnh	ngiemboon
+name.language.no	norvegiană
+name.language.nog	nogai
+name.language.non	nordică veche
+name.language.nqo	n’ko
+name.language.nr	ndebele de sud
+name.language.nso	sotho de nord
+name.language.nus	nuer
+name.language.nv	navajo
+name.language.nwc	newari clasică
+name.language.ny	nyanja
+name.language.nym	nyamwezi
+name.language.nyn	nyankole
+name.language.nyo	nyoro
+name.language.nzi	nzima
+name.language.oc	occitană
+name.language.oj	ojibwa
+name.language.ojb	ojibwa de nord-vest
+name.language.ojc	ojibwa centrală
+name.language.ojs	oji-cree
+name.language.ojw	ojibwa de vest
+name.language.oka	okanagan
+name.language.om	oromo
+name.language.or	odia
+name.language.os	osetă
+name.language.osa	osage
+name.language.ota	turcă otomană
+name.language.pa	punjabi
+name.language.pag	pangasinan
+name.language.pal	pahlavi
+name.language.pam	pampanga
+name.language.pap	papiamento
+name.language.pau	palauană
+name.language.pcm	pidgin nigerian
+name.language.peo	persană veche
+name.language.phn	feniciană
+name.language.pi	pali
+name.language.pis	pijin
+name.language.pl	poloneză
+name.language.pon	pohnpeiană
+name.language.pqm	maliseet-passamaquoddy
+name.language.prg	prusacă
+name.language.pro	provensală veche
+name.language.ps	paștună
+name.language.pt	portugheză
+name.language.pt-PT	portugheză (Europa)
+name.language.qu	quechua
+name.language.quc	quiché
+name.language.raj	rajasthani
+name.language.rap	rapanui
+name.language.rar	rarotongan
+name.language.rhg	rohingya
+name.language.rm	romanșă
+name.language.rn	kirundi
+name.language.ro	română
+name.language.rof	rombo
+name.language.rom	romani
+name.language.ru	rusă
+name.language.rup	aromână
+name.language.rw	kinyarwanda
+name.language.rwk	rwa
+name.language.sa	sanscrită
+name.language.sad	sandawe
+name.language.sah	sakha
+name.language.sam	aramaică samariteană
+name.language.saq	samburu
+name.language.sas	sasak
+name.language.sat	santali
+name.language.sba	ngambay
+name.language.sbp	sangu
+name.language.sc	sardiniană
+name.language.scn	siciliană
+name.language.sco	scots
+name.language.sd	sindhi
+name.language.sdh	kurdă de sud
+name.language.se	sami de nord
+name.language.see	seneca
+name.language.seh	sena
+name.language.sel	selkup
+name.language.ses	koyraboro Senni
+name.language.sg	sango
+name.language.sga	irlandeză veche
+name.language.sh	sârbo-croată
+name.language.shi	tachelhit
+name.language.shn	shan
+name.language.shu	arabă ciadiană
+name.language.si	singhaleză
+name.language.sid	sidamo
+name.language.sk	slovacă
+name.language.sl	slovenă
+name.language.slh	lushootseed de usd
+name.language.sm	samoană
+name.language.sma	sami de sud
+name.language.smj	sami lule
+name.language.smn	sami inari
+name.language.sms	sami skolt
+name.language.sn	shona
+name.language.snk	soninke
+name.language.so	somaleză
+name.language.sog	sogdien
+name.language.sq	albaneză
+name.language.sr	sârbă
+name.language.srn	sranan tongo
+name.language.srr	serer
+name.language.ss	swati
+name.language.ssy	saho
+name.language.st	sesotho
+name.language.str	salish (Strâmtori)
+name.language.su	sundaneză
+name.language.suk	sukuma
+name.language.sus	susu
+name.language.sux	sumeriană
+name.language.sv	suedeză
+name.language.sw	swahili
+name.language.sw-CD	swahili (R.D. Congo)
+name.language.swb	comoreză
+name.language.syc	siriacă clasică
+name.language.syr	siriacă
+name.language.szl	sileziană
+name.language.ta	tamilă
+name.language.tce	tutchone de sud
+name.language.te	telugu
+name.language.tem	timne
+name.language.teo	teso
+name.language.ter	tereno
+name.language.tet	tetum
+name.language.tg	tadjică
+name.language.tgx	tagish
+name.language.th	thailandeză
+name.language.tht	tahltan
+name.language.ti	tigrină
+name.language.tig	tigre
+name.language.tk	turkmenă
+name.language.tkl	tokelau
+name.language.tl	tagalog
+name.language.tlh	klingoniană
+name.language.tli	tlingit
+name.language.tmh	tamashek
+name.language.tn	setswana
+name.language.to	tongană
+name.language.tog	nyasa tonga
+name.language.tok	toki pona
+name.language.tpi	tok pisin
+name.language.tr	turcă
+name.language.trv	taroko
+name.language.ts	tsonga
+name.language.tsi	tsimshian
+name.language.tt	tătară
+name.language.ttm	tutchone de nord
+name.language.tum	tumbuka
+name.language.tvl	tuvalu
+name.language.tw	twi
+name.language.twq	tasawaq
+name.language.ty	tahitiană
+name.language.tyv	tuvană
+name.language.tzm	tamazight din Atlasul Central
+name.language.udm	udmurt
+name.language.ug	uigură
+name.language.uga	ugaritică
+name.language.uk	ucraineană
+name.language.umb	umbundu
+name.language.und	limbă necunoscută
+name.language.ur	urdu
+name.language.uz	uzbecă
+name.language.ve	venda
+name.language.vec	venetă
+name.language.vi	vietnameză
+name.language.vmw	makhuwa
+name.language.vo	volapuk
+name.language.vot	votică
+name.language.vun	vunjo
+name.language.wa	valonă
+name.language.wae	walser
+name.language.wal	wolaita
+name.language.war	waray
+name.language.was	washo
+name.language.wbp	warlpiri
+name.language.wo	wolof
+name.language.wuu	chineză wu
+name.language.xal	calmucă
+name.language.xh	xhosa
+name.language.xnr	kangri
+name.language.xog	soga
+name.language.yap	yapeză
+name.language.yav	yangben
+name.language.ybb	yemba
+name.language.yi	idiș
+name.language.yo	yoruba
+name.language.yrl	nheengatu
+name.language.yue	cantoneză
+name.language.za	zhuang
+name.language.zap	zapotecă
+name.language.zbl	simboluri Bilss
+name.language.zen	zenaga
+name.language.zgh	tamazight standard marocană
+name.language.zh	chineză
+name.language.zh-Hans	chineză simplificată
+name.language.zh-Hant	chineză tradițională
+name.language.zu	zulu
+name.language.zun	zuni
+name.language.zxx	fară conținut lingvistic
+name.language.zza	zaza
+name.long.field.day	zi
+name.long.field.dayPeriod	a.m./p.m.
+name.long.field.era	eră
+name.long.field.hour	oră
+name.long.field.minute	minut
+name.long.field.month	lună
+name.long.field.quarter	trimestru
+name.long.field.second	secundă
+name.long.field.timeZoneName	fus orar
+name.long.field.weekOfYear	săptămână
+name.long.field.weekday	ziua din săptămână
+name.long.field.year	an
+name.narrow.field.day	zi
+name.narrow.field.dayPeriod	a.m./p.m.
+name.narrow.field.era	eră
+name.narrow.field.hour	h
+name.narrow.field.minute	m
+name.narrow.field.month	lună
+name.narrow.field.quarter	trim.
+name.narrow.field.second	s
+name.narrow.field.timeZoneName	fus
+name.narrow.field.weekOfYear	săpt.
+name.narrow.field.weekday	ziua din săpt.
+name.narrow.field.year	an
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	Lume
+name.region.002	Africa
+name.region.003	America de Nord
+name.region.005	America de Sud
+name.region.009	Oceania
+name.region.011	Africa Occidentală
+name.region.013	America Centrală
+name.region.014	Africa Orientală
+name.region.015	Africa Septentrională
+name.region.017	Africa Centrală
+name.region.018	Africa Meridională
+name.region.019	Americi
+name.region.021	America Septentrională
+name.region.029	Caraibe
+name.region.030	Asia Orientală
+name.region.034	Asia Meridională
+name.region.035	Asia de Sud-Est
+name.region.039	Europa Meridională
+name.region.053	Australasia
+name.region.054	Melanezia
+name.region.057	Regiunea Micronezia
+name.region.061	Polinezia
+name.region.142	Asia
+name.region.143	Asia Centrală
+name.region.145	Asia Occidentală
+name.region.150	Europa
+name.region.151	Europa Orientală
+name.region.154	Europa Septentrională
+name.region.155	Europa Occidentală
+name.region.202	Africa Subsahariană
+name.region.419	America Latină
+name.region.AC	Insula Ascension
+name.region.AD	Andorra
+name.region.AE	Emiratele Arabe Unite
+name.region.AF	Afganistan
+name.region.AG	Antigua și Barbuda
+name.region.AI	Anguilla
+name.region.AL	Albania
+name.region.AM	Armenia
+name.region.AO	Angola
+name.region.AQ	Antarctica
+name.region.AR	Argentina
+name.region.AS	Samoa Americană
+name.region.AT	Austria
+name.region.AU	Australia
+name.region.AW	Aruba
+name.region.AX	Insulele Åland
+name.region.AZ	Azerbaidjan
+name.region.BA	Bosnia și Herțegovina
+name.region.BB	Barbados
+name.region.BD	Bangladesh
+name.region.BE	Belgia
+name.region.BF	Burkina Faso
+name.region.BG	Bulgaria
+name.region.BH	Bahrain
+name.region.BI	Burundi
+name.region.BJ	Benin
+name.region.BL	Saint-Barthélemy
+name.region.BM	Bermuda
+name.region.BN	Brunei
+name.region.BO	Bolivia
+name.region.BQ	Insulele Caraibe Olandeze
+name.region.BR	Brazilia
+name.region.BS	Bahamas
+name.region.BT	Bhutan
+name.region.BV	Insula Bouvet
+name.region.BW	Botswana
+name.region.BY	Belarus
+name.region.BZ	Belize
+name.region.CA	Canada
+name.region.CC	Insulele Cocos (Keeling)
+name.region.CD	Congo - Kinshasa
+name.region.CF	Republica Centrafricană
+name.region.CG	Congo - Brazzaville
+name.region.CH	Elveția
+name.region.CI	Côte d’Ivoire
+name.region.CK	Insulele Cook
+name.region.CL	Chile
+name.region.CM	Camerun
+name.region.CN	China
+name.region.CO	Columbia
+name.region.CP	Insula Clipperton
+name.region.CQ	Sark
+name.region.CR	Costa Rica
+name.region.CU	Cuba
+name.region.CV	Capul Verde
+name.region.CW	Curaçao
+name.region.CX	Insula Christmas
+name.region.CY	Cipru
+name.region.CZ	Cehia
+name.region.DE	Germania
+name.region.DG	Diego Garcia
+name.region.DJ	Djibouti
+name.region.DK	Danemarca
+name.region.DM	Dominica
+name.region.DO	Republica Dominicană
+name.region.DZ	Algeria
+name.region.EA	Ceuta și Melilla
+name.region.EC	Ecuador
+name.region.EE	Estonia
+name.region.EG	Egipt
+name.region.EH	Sahara Occidentală
+name.region.ER	Eritreea
+name.region.ES	Spania
+name.region.ET	Etiopia
+name.region.EU	Uniunea Europeană
+name.region.EZ	Zona euro
+name.region.FI	Finlanda
+name.region.FJ	Fiji
+name.region.FK	Insulele Falkland
+name.region.FM	Micronezia
+name.region.FO	Insulele Feroe
+name.region.FR	Franța
+name.region.GA	Gabon
+name.region.GB	Regatul Unit
+name.region.GD	Grenada
+name.region.GE	Georgia
+name.region.GF	Guyana Franceză
+name.region.GG	Guernsey
+name.region.GH	Ghana
+name.region.GI	Gibraltar
+name.region.GL	Groenlanda
+name.region.GM	Gambia
+name.region.GN	Guineea
+name.region.GP	Guadelupa
+name.region.GQ	Guineea Ecuatorială
+name.region.GR	Grecia
+name.region.GS	Georgia de Sud și Insulele Sandwich de Sud
+name.region.GT	Guatemala
+name.region.GU	Guam
+name.region.GW	Guineea-Bissau
+name.region.GY	Guyana
+name.region.HK	R.A.S. Hong Kong, China
+name.region.HM	Insula Heard și Insulele McDonald
+name.region.HN	Honduras
+name.region.HR	Croația
+name.region.HT	Haiti
+name.region.HU	Ungaria
+name.region.IC	Insulele Canare
+name.region.ID	Indonezia
+name.region.IE	Irlanda
+name.region.IL	Israel
+name.region.IM	Insula Man
+name.region.IN	India
+name.region.IO	Teritoriul Britanic din Oceanul Indian
+name.region.IQ	Irak
+name.region.IR	Iran
+name.region.IS	Islanda
+name.region.IT	Italia
+name.region.JE	Jersey
+name.region.JM	Jamaica
+name.region.JO	Iordania
+name.region.JP	Japonia
+name.region.KE	Kenya
+name.region.KG	Kârgâzstan
+name.region.KH	Cambodgia
+name.region.KI	Kiribati
+name.region.KM	Comore
+name.region.KN	Saint Kitts și Nevis
+name.region.KP	Coreea de Nord
+name.region.KR	Coreea de Sud
+name.region.KW	Kuweit
+name.region.KY	Insulele Cayman
+name.region.KZ	Kazahstan
+name.region.LA	Laos
+name.region.LB	Liban
+name.region.LC	Sfânta Lucia
+name.region.LI	Liechtenstein
+name.region.LK	Sri Lanka
+name.region.LR	Liberia
+name.region.LS	Lesotho
+name.region.LT	Lituania
+name.region.LU	Luxemburg
+name.region.LV	Letonia
+name.region.LY	Libia
+name.region.MA	Maroc
+name.region.MC	Monaco
+name.region.MD	Republica Moldova
+name.region.ME	Muntenegru
+name.region.MF	Sfântul Martin
+name.region.MG	Madagascar
+name.region.MH	Insulele Marshall
+name.region.MK	Macedonia de Nord
+name.region.ML	Mali
+name.region.MM	Myanmar (Birmania)
+name.region.MN	Mongolia
+name.region.MO	R.A.S. Macao, China
+name.region.MP	Insulele Mariane de Nord
+name.region.MQ	Martinica
+name.region.MR	Mauritania
+name.region.MS	Montserrat
+name.region.MT	Malta
+name.region.MU	Mauritius
+name.region.MV	Maldive
+name.region.MW	Malawi
+name.region.MX	Mexic
+name.region.MY	Malaysia
+name.region.MZ	Mozambic
+name.region.NA	Namibia
+name.region.NC	Noua Caledonie
+name.region.NE	Niger
+name.region.NF	Insula Norfolk
+name.region.NG	Nigeria
+name.region.NI	Nicaragua
+name.region.NL	Țările de Jos
+name.region.NO	Norvegia
+name.region.NP	Nepal
+name.region.NR	Nauru
+name.region.NU	Niue
+name.region.NZ	Noua Zeelandă
+name.region.OM	Oman
+name.region.PA	Panama
+name.region.PE	Peru
+name.region.PF	Polinezia Franceză
+name.region.PG	Papua-Noua Guinee
+name.region.PH	Filipine
+name.region.PK	Pakistan
+name.region.PL	Polonia
+name.region.PM	Saint-Pierre și Miquelon
+name.region.PN	Insulele Pitcairn
+name.region.PR	Puerto Rico
+name.region.PS	Teritoriile Palestiniene
+name.region.PT	Portugalia
+name.region.PW	Palau
+name.region.PY	Paraguay
+name.region.QA	Qatar
+name.region.QO	Oceania Periferică
+name.region.RE	Réunion
+name.region.RO	România
+name.region.RS	Serbia
+name.region.RU	Rusia
+name.region.RW	Rwanda
+name.region.SA	Arabia Saudită
+name.region.SB	Insulele Solomon
+name.region.SC	Seychelles
+name.region.SD	Sudan
+name.region.SE	Suedia
+name.region.SG	Singapore
+name.region.SH	Sfânta Elena
+name.region.SI	Slovenia
+name.region.SJ	Svalbard și Jan Mayen
+name.region.SK	Slovacia
+name.region.SL	Sierra Leone
+name.region.SM	San Marino
+name.region.SN	Senegal
+name.region.SO	Somalia
+name.region.SR	Suriname
+name.region.SS	Sudanul de Sud
+name.region.ST	São Tomé și Príncipe
+name.region.SV	El Salvador
+name.region.SX	Sint-Maarten
+name.region.SY	Siria
+name.region.SZ	Eswatini
+name.region.TA	Tristan da Cunha
+name.region.TC	Insulele Turks și Caicos
+name.region.TD	Ciad
+name.region.TF	Teritoriile Australe și Antarctice Franceze
+name.region.TG	Togo
+name.region.TH	Thailanda
+name.region.TJ	Tadjikistan
+name.region.TK	Tokelau
+name.region.TL	Timor-Leste
+name.region.TM	Turkmenistan
+name.region.TN	Tunisia
+name.region.TO	Tonga
+name.region.TR	Turcia
+name.region.TT	Trinidad și Tobago
+name.region.TV	Tuvalu
+name.region.TW	Taiwan
+name.region.TZ	Tanzania
+name.region.UA	Ucraina
+name.region.UG	Uganda
+name.region.UM	Insulele Îndepărtate ale S.U.A.
+name.region.UN	Națiunile Unite
+name.region.US	Statele Unite ale Americii
+name.region.UY	Uruguay
+name.region.UZ	Uzbekistan
+name.region.VA	Statul Cetății Vaticanului
+name.region.VC	Saint Vincent și Grenadinele
+name.region.VE	Venezuela
+name.region.VG	Insulele Virgine Britanice
+name.region.VI	Insulele Virgine Americane
+name.region.VN	Vietnam
+name.region.VU	Vanuatu
+name.region.WF	Wallis și Futuna
+name.region.WS	Samoa
+name.region.XA	Pseudo-accente
+name.region.XB	Pseudo-Bidi
+name.region.XK	Kosovo
+name.region.YE	Yemen
+name.region.YT	Mayotte
+name.region.ZA	Africa de Sud
+name.region.ZM	Zambia
+name.region.ZW	Zimbabwe
+name.region.ZZ	Regiune necunoscută
+name.script.Adlm	adlam
+name.script.Aghb	albaneză caucaziană
+name.script.Ahom	ahom
+name.script.Arab	arabă
+name.script.Aran	nastaaliq
+name.script.Armi	aramaică imperială
+name.script.Armn	armeană
+name.script.Avst	avestică
+name.script.Bali	balineză
+name.script.Bamu	bamum
+name.script.Bass	bassa vah
+name.script.Batk	batak
+name.script.Beng	bengaleză
+name.script.Bhks	bhaiksuki
+name.script.Bopo	bopomofo
+name.script.Brah	brahmanică
+name.script.Brai	braille
+name.script.Bugi	bugineză
+name.script.Buhd	buhidă
+name.script.Cakm	chakma
+name.script.Cans	silabică aborigenă canadiană unificată
+name.script.Cari	cariană
+name.script.Cham	cham
+name.script.Cher	cherokee
+name.script.Chrs	khorezmiană
+name.script.Copt	coptă
+name.script.Cpmn	cipro-minoană
+name.script.Cprt	cipriotă
+name.script.Cyrl	chirilică
+name.script.Cyrs	chirilică slavonă bisericească veche
+name.script.Deva	devanagari
+name.script.Diak	dives akuru
+name.script.Dogr	dogra
+name.script.Dsrt	mormonă
+name.script.Dupl	stenografie duployană
+name.script.Egyd	demotică egipteană
+name.script.Egyh	hieratică egipteană
+name.script.Egyp	hieroglife egiptene
+name.script.Elba	elbasan
+name.script.Elym	elimaică
+name.script.Ethi	etiopiană
+name.script.Geok	georgiană bisericească
+name.script.Geor	georgiană
+name.script.Glag	glagolitică
+name.script.Gong	gunjala gondi
+name.script.Gonm	masaram gondi
+name.script.Goth	gotică
+name.script.Gran	grantha
+name.script.Grek	greacă
+name.script.Gujr	gujarati
+name.script.Guru	gurmukhi
+name.script.Hanb	hanb
+name.script.Hang	hangul
+name.script.Hani	han
+name.script.Hano	hanunoo
+name.script.Hans	simplificată
+name.script.Hant	tradițională
+name.script.Hatr	hatrană
+name.script.Hebr	ebraică
+name.script.Hira	hiragana
+name.script.Hluw	hieroglife anatoliene
+name.script.Hmng	pahawh hmong
+name.script.Hmnp	nyiakeng puachue hmong
+name.script.Hrkt	silabică japoneză
+name.script.Hung	maghiară veche
+name.script.Inds	indus
+name.script.Ital	italică veche
+name.script.Jamo	jamo
+name.script.Java	javaneză
+name.script.Jpan	japoneză
+name.script.Kali	kayah li
+name.script.Kana	katakana
+name.script.Kawi	kawi
+name.script.Khar	kharosthi
+name.script.Khmr	khmeră
+name.script.Khoj	khojki
+name.script.Kits	litere mici khitane
+name.script.Knda	kannada
+name.script.Kore	coreeană
+name.script.Kthi	kaithi
+name.script.Lana	lanna
+name.script.Laoo	laoțiană
+name.script.Latf	latină Fraktur
+name.script.Latg	latină gaelică
+name.script.Latn	latină
+name.script.Lepc	lepcha
+name.script.Limb	limbu
+name.script.Lina	lineară A
+name.script.Linb	lineară B
+name.script.Lisu	fraser
+name.script.Lyci	liciană
+name.script.Lydi	lidiană
+name.script.Mahj	mahajani
+name.script.Maka	makasar
+name.script.Mand	mandeană
+name.script.Mani	maniheeană
+name.script.Marc	marchen
+name.script.Maya	hieroglife maya
+name.script.Medf	medefaidrin
+name.script.Mend	mende
+name.script.Merc	meroitică cursivă
+name.script.Mero	meroitică
+name.script.Mlym	malayalam
+name.script.Modi	modi
+name.script.Mong	mongolă
+name.script.Mroo	mro
+name.script.Mtei	meitei mayek
+name.script.Mult	multani
+name.script.Mymr	birmană
+name.script.Nagm	nag mundari
+name.script.Nand	nandinagari
+name.script.Narb	arabă veche din nord
+name.script.Nbat	nabateeană
+name.script.Newa	newa
+name.script.Nkoo	n’ko
+name.script.Nshu	nüshu
+name.script.Ogam	ogham
+name.script.Olck	ol chiki
+name.script.Orkh	orhon
+name.script.Orya	oriya
+name.script.Osge	osage
+name.script.Osma	osmanya
+name.script.Ougr	uigură veche
+name.script.Palm	palmirenă
+name.script.Pauc	pau cin hau
+name.script.Perm	permică veche
+name.script.Phag	phags-pa
+name.script.Phli	pahlavi pentru inscripții
+name.script.Phlp	pahlavi pentru psaltire
+name.script.Phnx	feniciană
+name.script.Plrd	pollardă fonetică
+name.script.Prti	partă pentru inscripții
+name.script.Qaag	zawgyi
+name.script.Rjng	rejang
+name.script.Rohg	hanifi
+name.script.Runr	runică
+name.script.Samr	samariteană
+name.script.Sarb	arabă veche din sud
+name.script.Saur	saurashtra
+name.script.Sgnw	scrierea simbolică
+name.script.Shaw	savă
+name.script.Shrd	sharadă
+name.script.Sidd	siddham
+name.script.Sind	khudawadi
+name.script.Sinh	singaleză
+name.script.Sogd	sogdiană
+name.script.Sogo	sogdiană veche
+name.script.Sora	sora sompeng
+name.script.Soyo	soyombo
+name.script.Sund	sundaneză
+name.script.Sylo	syloti nagri
+name.script.Syrc	siriacă
+name.script.Syrj	siriacă occidentală
+name.script.Syrn	siriacă orientală
+name.script.Tagb	tagbanwa
+name.script.Takr	takri
+name.script.Tale	tai le
+name.script.Talu	tai le nouă
+name.script.Taml	tamilă
+name.script.Tang	tangut
+name.script.Tavt	tai viet
+name.script.Telu	telugu
+name.script.Tfng	tifinagh
+name.script.Tglg	tagalog
+name.script.Thaa	thaana
+name.script.Thai	thailandeză
+name.script.Tibt	tibetană
+name.script.Tirh	tirhuta
+name.script.Tnsa	tangsa
+name.script.Toto	toto
+name.script.Ugar	ugaritică
+name.script.Vaii	vai
+name.script.Vith	vithkuqi
+name.script.Wara	varang kshiti
+name.script.Wcho	wancho
+name.script.Xpeo	persană veche
+name.script.Xsux	cuneiformă sumero-akkadiană
+name.script.Yezi	yazidită
+name.script.Yiii	yi
+name.script.Zanb	Piața Zanabazar
+name.script.Zinh	moștenită
+name.script.Zmth	notație matematică
+name.script.Zsye	emoji
+name.script.Zsym	simboluri
+name.script.Zxxx	nescrisă
+name.script.Zyyy	comună
+name.script.Zzzz	scriere necunoscută
+name.short.field.day	zi
+name.short.field.dayPeriod	a.m./p.m.
+name.short.field.era	eră
+name.short.field.hour	h
+name.short.field.minute	min.
+name.short.field.month	lună
+name.short.field.quarter	trim.
+name.short.field.second	sec.
+name.short.field.timeZoneName	fus
+name.short.field.weekOfYear	săpt.
+name.short.field.weekday	ziua din săpt.
+name.short.field.year	an
+name.short.language.en-GB	engleză (UK)
+name.short.region.HK	Hong Kong
+name.short.region.MO	Macao
+name.short.region.PS	Palestina
+name.short.region.UN	ONU
+name.short.region.US	S.U.A.
+name.variant.1606NICT	franceză medievală târzie până la 1606
+name.variant.1694ACAD	franceză modernă veche
+name.variant.1901	ortografie germană tradițională
+name.variant.1959ACAD	belarusă academică
+name.variant.1994	ortografie resiană standardizată
+name.variant.1996	ortografie germană de la 1996
+name.variant.ABL1943	formularea ortografică de la 1943
+name.variant.AKUAPEM	Akuapem
+name.variant.ALALC97	ALA-LC, ediția din 1997
+name.variant.ALUKU	dialect aluku
+name.variant.AO1990	Acordul de ortografie a limbii portugheze de la 1990
+name.variant.ARANES	Aranes
+name.variant.AREVELA	armeană orientală
+name.variant.AREVMDA	armeană occidentală
+name.variant.ARKAIKA	Arkaika
+name.variant.ASANTE	Asante
+name.variant.AUVERN	Auvern
+name.variant.BAKU1926	alfabet latin altaic unificat
+name.variant.BALANKA	dialectul balanka al limbii anii
+name.variant.BARLA	grupul de dialecte barlavento al limbii kabuverdianu
+name.variant.BASICENG	Basiceng
+name.variant.BAUDDHA	Bauddha
+name.variant.BISCAYAN	Biscayan
+name.variant.BISKE	dialect San Giorgio/Bila
+name.variant.BOHORIC	alfabet Bohorič
+name.variant.BOONT	boontling
+name.variant.BORNHOLM	Bornholm
+name.variant.CISAUP	Cisaup
+name.variant.COLB1945	Convenția ortografică a limbii portugheze braziliene de la 1945
+name.variant.CORNU	Cornu
+name.variant.CREISS	Creiss
+name.variant.DAJNKO	alfabet dajnko
+name.variant.EKAVSK	sârbă cu pronunție ekaviană
+name.variant.EMODENG	limba engleză modernă timpurie
+name.variant.FONIPA	alfabet fonetic internațional
+name.variant.FONKIRSH	Fonkirsh
+name.variant.FONNAPA	Fonnapa
+name.variant.FONUPA	alfabet fonetic uralic
+name.variant.FONXSAMP	Fonxsamp
+name.variant.GALLO	Gallo
+name.variant.GASCON	Gascon
+name.variant.GRCLASS	Grclass
+name.variant.GRITAL	Grital
+name.variant.GRMISTR	Grmistr
+name.variant.HEPBURN	hepburn
+name.variant.HOGNORSK	Hognorsk
+name.variant.HSISTEMO	Hsistemo
+name.variant.IJEKAVSK	sârbă cu pronunție ijekaviană
+name.variant.ITIHASA	Itihasa
+name.variant.IVANCHOV	Ivanchov
+name.variant.JAUER	Jauer
+name.variant.JYUTPING	Jyutping
+name.variant.KKCOR	ortografie comuna cornish
+name.variant.KOCIEWIE	Kociewie
+name.variant.KSCOR	ortografie standard
+name.variant.LAUKIKA	Laukika
+name.variant.LEMOSIN	Lemosin
+name.variant.LENGADOC	Lengadoc
+name.variant.LIPAW	dialect lipovaz din resiană
+name.variant.LUNA1918	Luna1918
+name.variant.METELKO	alfabet metelko
+name.variant.MONOTON	monotonică
+name.variant.NDYUKA	dialect ndyuka
+name.variant.NEDIS	dialect Natisone
+name.variant.NEWFOUND	Newfound
+name.variant.NICARD	Nicard
+name.variant.NJIVA	dialect Gniva/Njiva
+name.variant.NULIK	volapük modernă
+name.variant.OSOJS	dialect Oseacco/Osojane
+name.variant.OXENDICT	ortografia dicționarului Oxford de limbă engleză
+name.variant.PAHAWH2	Pahawh2
+name.variant.PAHAWH3	Pahawh3
+name.variant.PAHAWH4	Pahawh4
+name.variant.PAMAKA	dialect pamaka
+name.variant.PEANO	Peano
+name.variant.PETR1708	Petr1708
+name.variant.PINYIN	pinyin
+name.variant.POLYTON	politonică
+name.variant.POSIX	informatică
+name.variant.PROVENC	Provenc
+name.variant.PUTER	Puter
+name.variant.REVISED	ortografie revizuită
+name.variant.RIGIK	volapük clasică
+name.variant.ROZAJ	dialect resian
+name.variant.RUMGR	Rumgr
+name.variant.SAAHO	dialect saho
+name.variant.SCOTLAND	engleză standard scoțiană
+name.variant.SCOUSE	dialect scouse
+name.variant.SIMPLE	Simple
+name.variant.SOLBA	dialect Stolvizza/Solbica
+name.variant.SOTAV	grupul de dialecte sotavento al limbii kabuverdianu
+name.variant.SPANGLIS	Spanglis
+name.variant.SURMIRAN	Surmiran
+name.variant.SURSILV	Sursilv
+name.variant.SUTSILV	Sutsilv
+name.variant.SYNNEJYL	Synnejyl
+name.variant.TARASK	ortografie taraskievica
+name.variant.TONGYONG	Tongyong
+name.variant.TUNUMIIT	Tunumiit
+name.variant.UCCOR	ortografie unificată cornish
+name.variant.UCRCOR	ortografie revizuită unificată cornish
+name.variant.ULSTER	Ulster
+name.variant.UNIFON	alfabet fonetic unifon
+name.variant.VAIDIKA	Vaidika
+name.variant.VALENCIA	valenciană
+name.variant.VALLADER	Vallader
+name.variant.VECDRUKA	Vecdruka
+name.variant.VIVARAUP	Vivaraup
+name.variant.WADEGILE	Wade-Giles
+name.variant.XSISTEMO	Xsistemo
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤;(#,##0.00 ¤)|#,##0.00 ¤;(#,##0.00 ¤)|{0} - {1}
 relative.long.day.auto	-2=alaltăieri|-1=ieri|0=azi|1=mâine|2=poimâine
@@ -429,6 +1640,9 @@ unit.short.yard	yd||{0} yd
 unit.short.year	ani|{0}/an|{0} ani|one={0} an
 =ro-MD
 currency.MDL	leu moldovenesc|L||lei moldovenești|one=leu moldovenesc
+name.language.sw-CD	swahili (R. D. Congo)
+name.language.wal	wolaytta
+name.region.MM	Myanmar
 unit.narrow.day	zi|{0}/zi|{0} zile|one={0} zi
 unit.narrow.millisecond	msec||{0} ms
 unit.narrow.minute	min|{0}/min.|{0} min.

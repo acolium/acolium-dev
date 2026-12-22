@@ -185,6 +185,7 @@ currency.XCD	східнокарибський долар||$|східнокари
 currency.XCG	карибський гульден|Cg.||карибського гульдена|one=карибський гульден|few=карибські гульдени|many=карибських гульденів
 currency.XOF	західноафриканський франк|F CFA||західноафриканського франка|one=західноафриканський франк|few=західноафриканські франки|many=західноафриканських франків
 currency.XPF	французький тихоокеанський франк|CFPF||французького тихоокеанського франка|one=французький тихоокеанський франк|few=французькі тихоокеанські франки|many=французьких тихоокеанських франків
+currency.XXX	невідома грошова одиниця|¤||невідомої грошової одиниці|one=невідома грошова одиниця|few=невідомі грошові одиниці|many=невідомих грошових одиниць
 currency.YER	єменський ріал|||єменського ріала|one=єменський ріал|few=єменські ріали|many=єменських ріалів
 currency.ZAR	південноафриканський ранд||R|південноафриканського ранда|one=південноафриканський ранд|few=південноафриканські ранди|many=південноафриканських рандів
 currency.ZMW	замбійська квача||ZK|замбійської квачі|one=замбійська квача|few=замбійські квачі|many=замбійських квач
@@ -199,6 +200,1116 @@ list.disjunction.short	{0} або {1}|{0}, {1}|{0}, {1}|{0} або {1}
 list.unit.long	{0} і {1}|{0}, {1}|{0}, {1}|{0} і {1}
 list.unit.narrow	{0} і {1}|{0}, {1}|{0}, {1}|{0} і {1}
 list.unit.short	{0} і {1}|{0}, {1}|{0}, {1}|{0} і {1}
+name.calendar.buddhist	буддійський календар
+name.calendar.chinese	китайський календар
+name.calendar.coptic	коптський календар
+name.calendar.dangi	корейський календар
+name.calendar.ethioaa	ефіопський амете алем календар
+name.calendar.ethiopic	ефіопський календар
+name.calendar.gregory	григоріанський календар
+name.calendar.hebrew	єврейський календар
+name.calendar.indian	індійський світський календар
+name.calendar.islamic	календар Хіджра
+name.calendar.islamic-civil	календар Хіджра, світський
+name.calendar.islamic-rgsa	ісламський календар Саудівської Аравії
+name.calendar.islamic-tbla	ісламський астрономічний календар
+name.calendar.islamic-umalqura	календар Хіджра (Умм аль-Кура)
+name.calendar.iso8601	календар ISO-8601
+name.calendar.japanese	японський календар
+name.calendar.persian	перський календар
+name.calendar.roc	календар Китайської Республіки
+name.language.aa	афарська
+name.language.ab	абхазька
+name.language.ace	ачехська
+name.language.ach	ачолі
+name.language.ada	адангме
+name.language.ady	адигейська
+name.language.ae	авестійська
+name.language.af	африкаанс
+name.language.afh	африхілі
+name.language.agq	агем
+name.language.ain	айнська
+name.language.ak	акан
+name.language.akk	аккадська
+name.language.akz	алабама
+name.language.ale	алеутська
+name.language.am	амхарська
+name.language.an	арагонська
+name.language.ang	давньоанглійська
+name.language.ann	оболо
+name.language.anp	ангіка
+name.language.ar	арабська
+name.language.ar-001	сучасна стандартна арабська
+name.language.arc	арамейська
+name.language.arn	арауканська
+name.language.aro	араона
+name.language.arp	арапахо
+name.language.arq	алжирська арабська
+name.language.ars	надждійська арабська
+name.language.arw	аравакська
+name.language.as	ассамська
+name.language.asa	асу
+name.language.ase	американська мова рухів
+name.language.ast	астурійська
+name.language.atj	атикамек
+name.language.av	аварська
+name.language.awa	авадхі
+name.language.ay	аймара
+name.language.az	азербайджанська
+name.language.az-Arab	південноазербайджанська
+name.language.ba	башкирська
+name.language.bal	балучі
+name.language.ban	балійська
+name.language.bar	баеріш
+name.language.bas	баса
+name.language.bax	бамум
+name.language.bbc	батак тоба
+name.language.bbj	гомала
+name.language.be	білоруська
+name.language.bej	беджа
+name.language.bem	бемба
+name.language.bew	бетаві
+name.language.bez	бена
+name.language.bfd	бафут
+name.language.bfq	бадага
+name.language.bg	болгарська
+name.language.bgc	харʼянві
+name.language.bgn	східнобелуджійська
+name.language.bho	бходжпурі
+name.language.bi	біслама
+name.language.bik	бікольська
+name.language.bin	біні
+name.language.bjn	банджарська
+name.language.bkm	ком
+name.language.bla	сіксіка
+name.language.blo	анії
+name.language.bm	бамбара
+name.language.bn	бенгальська
+name.language.bo	тибетська
+name.language.bqi	бахтіарі
+name.language.br	бретонська
+name.language.bra	брадж
+name.language.brx	бодо
+name.language.bs	боснійська
+name.language.bss	акус
+name.language.bua	бурятська
+name.language.bug	бугійська
+name.language.bum	булу
+name.language.byn	блін
+name.language.byv	медумба
+name.language.ca	каталонська
+name.language.cad	каддо
+name.language.car	карібська
+name.language.cay	кайюга
+name.language.cch	атсам
+name.language.ccp	чакма
+name.language.ce	чеченська
+name.language.ceb	себуанська
+name.language.cgg	кіга
+name.language.ch	чаморро
+name.language.chb	чібча
+name.language.chg	чагатайська
+name.language.chk	чуукська
+name.language.chm	марійська
+name.language.chn	чинук жаргон
+name.language.cho	чокто
+name.language.chp	чипевʼян
+name.language.chr	черокі
+name.language.chy	чейєнн
+name.language.ckb	центральнокурдська
+name.language.clc	чилкотін
+name.language.co	корсиканська
+name.language.cop	коптська
+name.language.cr	крі
+name.language.crg	мічиф
+name.language.crh	кримськотатарська
+name.language.crj	південно-східна крі
+name.language.crk	рівнинна крі
+name.language.crl	північна іст-крі
+name.language.crm	муз-крі
+name.language.crr	каролінська алгонкінська
+name.language.crs	сейшельська креольська
+name.language.cs	чеська
+name.language.csb	кашубська
+name.language.csw	свампі-крі
+name.language.cu	церковнословʼянська
+name.language.cv	чуваська
+name.language.cy	валлійська
+name.language.da	данська
+name.language.dak	дакота
+name.language.dar	даргінська
+name.language.dav	таїта
+name.language.de	німецька
+name.language.de-CH	верхньонімецька (Швейцарія)
+name.language.del	делаварська
+name.language.den	слейв
+name.language.dgr	догрибська
+name.language.din	дінка
+name.language.dje	джерма
+name.language.doi	догрі
+name.language.dsb	нижньолужицька
+name.language.dua	дуала
+name.language.dum	середньонідерландська
+name.language.dv	дивехі
+name.language.dyo	дьола-фоні
+name.language.dyu	діула
+name.language.dz	дзонг-ке
+name.language.dzg	дазага
+name.language.ebu	ембу
+name.language.ee	еве
+name.language.efi	ефік
+name.language.egy	давньоєгипетська
+name.language.eka	екаджук
+name.language.el	грецька
+name.language.elx	еламська
+name.language.en	англійська
+name.language.enm	середньоанглійська
+name.language.eo	есперанто
+name.language.es	іспанська
+name.language.et	естонська
+name.language.eu	баскська
+name.language.ewo	евондо
+name.language.fa	перська
+name.language.fa-AF	дарі
+name.language.fan	фанг
+name.language.fat	фанті
+name.language.ff	фула
+name.language.fi	фінська
+name.language.fil	філіппінська
+name.language.fj	фіджі
+name.language.fo	фарерська
+name.language.fon	фон
+name.language.fr	французька
+name.language.frc	кажунська французька
+name.language.frm	середньофранцузька
+name.language.fro	давньофранцузька
+name.language.frp	арпітанська
+name.language.frr	фризька північна
+name.language.frs	фризька східна
+name.language.fur	фріульська
+name.language.fy	західнофризька
+name.language.ga	ірландська
+name.language.gaa	га
+name.language.gag	гагаузька
+name.language.gan	ґань
+name.language.gay	гайо
+name.language.gba	гбайя
+name.language.gd	шотландська гельська
+name.language.gez	гєез
+name.language.gil	гільбертська
+name.language.gl	галісійська
+name.language.gmh	середньоверхньонімецька
+name.language.gn	гуарані
+name.language.goh	давньоверхньонімецька
+name.language.gon	гонді
+name.language.gor	горонтало
+name.language.got	готська
+name.language.grb	гребо
+name.language.grc	давньогрецька
+name.language.gsw	німецька (Швейцарія)
+name.language.gu	гуджараті
+name.language.guz	гусії
+name.language.gv	менкська
+name.language.gwi	кучін
+name.language.ha	хауса
+name.language.hai	хайда
+name.language.hak	хаккаська
+name.language.haw	гавайська
+name.language.hax	південна гайда
+name.language.he	іврит
+name.language.hi	гінді
+name.language.hil	хілігайнон
+name.language.hit	хітіті
+name.language.hmn	хмонг
+name.language.ho	хірі-моту
+name.language.hr	хорватська
+name.language.hsb	верхньолужицька
+name.language.hsn	сянська китайська
+name.language.ht	гаїтянська креольська
+name.language.hu	угорська
+name.language.hup	хупа
+name.language.hur	галкомелем
+name.language.hy	вірменська
+name.language.hz	гереро
+name.language.ia	інтерлінгва
+name.language.iba	ібанська
+name.language.ibb	ібібіо
+name.language.id	індонезійська
+name.language.ie	інтерлінгве
+name.language.ig	ігбо
+name.language.ii	сичуаньська ї
+name.language.ik	інупіак
+name.language.ikt	західноканадська інуктитут
+name.language.ilo	ілоканська
+name.language.inh	інгуська
+name.language.io	ідо
+name.language.is	ісландська
+name.language.it	італійська
+name.language.iu	інуктитут
+name.language.ja	японська
+name.language.jbo	ложбан
+name.language.jgo	нгомба
+name.language.jmc	мачаме
+name.language.jpr	юдео-перська
+name.language.jrb	юдео-арабська
+name.language.jv	яванська
+name.language.ka	грузинська
+name.language.kaa	каракалпацька
+name.language.kab	кабільська
+name.language.kac	качін
+name.language.kaj	йю
+name.language.kam	камба
+name.language.kaw	каві
+name.language.kbd	кабардинська
+name.language.kbl	канембу
+name.language.kcg	тіап
+name.language.kde	маконде
+name.language.kea	кабувердіану
+name.language.kfo	коро
+name.language.kg	конґолезька
+name.language.kgp	кайнґанґ
+name.language.kha	кхасі
+name.language.kho	хотаносакська
+name.language.khq	койра чиїні
+name.language.ki	кікуйю
+name.language.kj	кунама
+name.language.kk	казахська
+name.language.kkj	како
+name.language.kl	калааллісут
+name.language.kln	календжин
+name.language.km	кхмерська
+name.language.kmb	кімбунду
+name.language.kn	каннада
+name.language.ko	корейська
+name.language.koi	комі-перм’яцька
+name.language.kok	конкані
+name.language.kos	косрае
+name.language.kpe	кпеллє
+name.language.kr	канурі
+name.language.krc	карачаєво-балкарська
+name.language.krl	карельська
+name.language.kru	курукх
+name.language.ks	кашмірська
+name.language.ksb	шамбала
+name.language.ksf	бафіа
+name.language.ksh	кельнська
+name.language.ku	курдська
+name.language.kum	кумицька
+name.language.kut	кутенаї
+name.language.kv	комі
+name.language.kw	корнська
+name.language.kwk	кваквала
+name.language.kxv	куві
+name.language.ky	киргизька
+name.language.la	латинська
+name.language.lad	ладино
+name.language.lag	лангі
+name.language.lah	ланда
+name.language.lam	ламба
+name.language.lb	люксембурзька
+name.language.lez	лезгінська
+name.language.lg	ганда
+name.language.li	лімбургійська
+name.language.lij	лігурійська
+name.language.lil	лілуетська
+name.language.lkt	лакота
+name.language.lld	ладинська
+name.language.lmo	ломбардська
+name.language.ln	лінгала
+name.language.lo	лаоська
+name.language.lol	монго
+name.language.lou	луїзіанська креольська
+name.language.loz	лозі
+name.language.lrc	північнолурська
+name.language.lsm	самія
+name.language.lt	литовська
+name.language.ltg	латгальська
+name.language.lu	луба-катанга
+name.language.lua	луба-лулуа
+name.language.lui	луїсеньо
+name.language.lun	лунда
+name.language.luo	луо
+name.language.lus	мізо
+name.language.luy	луйя
+name.language.lv	латиська
+name.language.mad	мадурська
+name.language.maf	мафа
+name.language.mag	магадхі
+name.language.mai	майтхілі
+name.language.mak	макасарська
+name.language.man	мандінго
+name.language.mas	масаї
+name.language.mde	маба
+name.language.mdf	мокша
+name.language.mdr	мандарська
+name.language.men	менде
+name.language.mer	меру
+name.language.mfe	маврикійська креольська
+name.language.mg	малагасійська
+name.language.mga	середньоірландська
+name.language.mgh	макува-меето
+name.language.mgo	мета
+name.language.mh	маршалльська
+name.language.mi	маорі
+name.language.mic	мікмак
+name.language.min	мінангкабау
+name.language.mk	македонська
+name.language.ml	малаялам
+name.language.mn	монгольська
+name.language.mnc	манчжурська
+name.language.mni	маніпурі
+name.language.moe	інну-аймун
+name.language.moh	магавк
+name.language.mos	моссі
+name.language.mr	маратхі
+name.language.ms	малайська
+name.language.mt	мальтійська
+name.language.mua	мунданг
+name.language.mul	кілька мов
+name.language.mus	крік
+name.language.mwl	мірандська
+name.language.mwr	марварі
+name.language.my	бірманська
+name.language.mye	миін
+name.language.myv	ерзя
+name.language.mzn	мазандеранська
+name.language.na	науру
+name.language.nan	південноміньська
+name.language.nap	неаполітанська
+name.language.naq	нама
+name.language.nb	норвезька (букмол)
+name.language.nd	північна ндебеле
+name.language.nds	нижньонімецька
+name.language.nds-NL	нижньосаксонська
+name.language.ne	непальська
+name.language.new	неварі
+name.language.ng	ндонга
+name.language.nia	ніаська
+name.language.niu	ніуе
+name.language.njo	ао нага
+name.language.nl	нідерландська
+name.language.nl-BE	фламандська
+name.language.nmg	квазіо
+name.language.nn	норвезька (нюношк)
+name.language.nnh	нгємбун
+name.language.no	норвезька
+name.language.nog	ногайська
+name.language.non	давньонорвезька
+name.language.nqo	нко
+name.language.nr	ндебелє південна
+name.language.nso	північна сото
+name.language.nus	нуер
+name.language.nv	навахо
+name.language.nwc	неварі класична
+name.language.ny	ньянджа
+name.language.nym	ньямвезі
+name.language.nyn	ньянколе
+name.language.nyo	ньоро
+name.language.nzi	нзіма
+name.language.oc	окситанська
+name.language.oj	оджібва
+name.language.ojb	північно-західна оджибве
+name.language.ojc	центральна оджибве
+name.language.ojs	оджи-крі
+name.language.ojw	західна оджибве
+name.language.oka	оканаганська
+name.language.om	оромо
+name.language.or	одія
+name.language.os	осетинська
+name.language.osa	осейдж
+name.language.ota	османська
+name.language.pa	панджабі
+name.language.pag	пангасінанська
+name.language.pal	пехлеві
+name.language.pam	пампанга
+name.language.pap	папʼяменто
+name.language.pau	палауанська
+name.language.pcm	нігерійсько-креольська
+name.language.peo	давньоперська
+name.language.phn	фінікійсько-пунічна
+name.language.pi	палі
+name.language.pis	піджин
+name.language.pl	польська
+name.language.pon	понапе
+name.language.pqm	малесіт-пасамакводі
+name.language.prg	прусська
+name.language.pro	давньопровансальська
+name.language.ps	пушту
+name.language.pt	португальська
+name.language.qu	кечуа
+name.language.quc	кіче
+name.language.raj	раджастхані
+name.language.rap	рапануї
+name.language.rar	раротонга
+name.language.rhg	рогінджа
+name.language.rm	ретороманська
+name.language.rn	рунді
+name.language.ro	румунська
+name.language.ro-MD	молдавська
+name.language.rof	ромбо
+name.language.rom	циганська
+name.language.ru	російська
+name.language.rup	арумунська
+name.language.rw	кіньяруанда
+name.language.rwk	рва
+name.language.sa	санскрит
+name.language.sad	сандаве
+name.language.sah	якутська
+name.language.sam	самаритянська арамейська
+name.language.saq	самбуру
+name.language.sas	сасакська
+name.language.sat	сантальська
+name.language.sba	нгамбай
+name.language.sbp	сангу
+name.language.sc	сардинська
+name.language.scn	сицилійська
+name.language.sco	шотландська
+name.language.sd	синдхі
+name.language.sdh	південнокурдська
+name.language.se	північносаамська
+name.language.see	сенека
+name.language.seh	сена
+name.language.sel	селькупська
+name.language.ses	койраборо сені
+name.language.sg	санго
+name.language.sga	давньоірландська
+name.language.sh	сербсько-хорватська
+name.language.shi	тачеліт
+name.language.shn	шанська
+name.language.shu	чадійська арабська
+name.language.si	сингальська
+name.language.sid	сідамо
+name.language.sk	словацька
+name.language.sl	словенська
+name.language.slh	південна лушуцид
+name.language.sm	самоанська
+name.language.sma	південносаамська
+name.language.smj	саамська луле
+name.language.smn	саамська інарі
+name.language.sms	скольт-саамська
+name.language.sn	шона
+name.language.snk	сонінке
+name.language.so	сомалі
+name.language.sog	согдійська
+name.language.sq	албанська
+name.language.sr	сербська
+name.language.srn	сранан тонго
+name.language.srr	серер
+name.language.ss	сисваті
+name.language.ssy	сахо
+name.language.st	південна сото
+name.language.str	саліська стрейт
+name.language.su	сунданська
+name.language.suk	сукума
+name.language.sus	сусу
+name.language.sux	шумерська
+name.language.sv	шведська
+name.language.sw	суахілі
+name.language.sw-CD	суахілі (Конго)
+name.language.swb	коморська
+name.language.syc	сирійська класична
+name.language.syr	сирійська
+name.language.szl	сілезька
+name.language.ta	тамільська
+name.language.tce	південна тутчон
+name.language.te	телугу
+name.language.tem	темне
+name.language.teo	тесо
+name.language.ter	терено
+name.language.tet	тетум
+name.language.tg	таджицька
+name.language.tgx	тагіш
+name.language.th	тайська
+name.language.tht	талтан
+name.language.ti	тигринья
+name.language.tig	тигре
+name.language.tiv	тів
+name.language.tk	туркменська
+name.language.tkl	токелау
+name.language.tl	тагальська
+name.language.tlh	клінгонська
+name.language.tli	тлінгіт
+name.language.tmh	тамашек
+name.language.tn	тсвана
+name.language.to	тонганська
+name.language.tog	ньяса тонга
+name.language.tok	токі-пона
+name.language.tpi	ток-пісін
+name.language.tr	турецька
+name.language.trv	тароко
+name.language.ts	тсонга
+name.language.tsi	цимшиан
+name.language.tt	татарська
+name.language.ttm	північна тутчон
+name.language.tum	тумбука
+name.language.tvl	тувалу
+name.language.tw	тві
+name.language.twq	тасавак
+name.language.ty	таїтянська
+name.language.tyv	тувинська
+name.language.tzm	центральноатласька тамазігт
+name.language.udm	удмуртська
+name.language.ug	уйгурська
+name.language.uga	угаритська
+name.language.uk	українська
+name.language.umb	умбунду
+name.language.und	невідома мова
+name.language.ur	урду
+name.language.uz	узбецька
+name.language.vai	ваї
+name.language.ve	венда
+name.language.vec	венеційська
+name.language.vi	вʼєтнамська
+name.language.vmw	макува
+name.language.vo	волапюк
+name.language.vot	водська
+name.language.vun	вуньо
+name.language.wa	валлонська
+name.language.wae	вальзерська
+name.language.wal	волайтта
+name.language.war	варай
+name.language.was	вашо
+name.language.wbp	валпірі
+name.language.wo	волоф
+name.language.wuu	китайська уська
+name.language.xal	калмицька
+name.language.xh	кхоса
+name.language.xnr	кангрі
+name.language.xog	сога
+name.language.yao	яо
+name.language.yap	яп
+name.language.yav	янгбен
+name.language.ybb	ємба
+name.language.yi	їдиш
+name.language.yo	йоруба
+name.language.yrl	ньєнґату
+name.language.yue	кантонська
+name.language.za	чжуан
+name.language.zap	сапотекська
+name.language.zbl	блісса мова
+name.language.zen	зенага
+name.language.zgh	стандартна марокканська берберська
+name.language.zh	китайська
+name.language.zh-Hans	китайська (спрощене письмо)
+name.language.zh-Hant	китайська (традиційне письмо)
+name.language.zu	зулуська
+name.language.zun	зуньї
+name.language.zxx	без мовного вмісту
+name.language.zza	зазакі
+name.long.field.day	день
+name.long.field.dayPeriod	дп/пп
+name.long.field.era	ера
+name.long.field.hour	година
+name.long.field.minute	хвилина
+name.long.field.month	місяць
+name.long.field.quarter	квартал
+name.long.field.second	секунда
+name.long.field.timeZoneName	часовий пояс
+name.long.field.weekOfYear	тиждень
+name.long.field.weekday	день тижня
+name.long.field.year	рік
+name.narrow.field.day	д
+name.narrow.field.dayPeriod	дп/пп
+name.narrow.field.era	е
+name.narrow.field.hour	год
+name.narrow.field.minute	хв
+name.narrow.field.month	м
+name.narrow.field.quarter	кв
+name.narrow.field.second	с
+name.narrow.field.timeZoneName	час. п.
+name.narrow.field.weekOfYear	т
+name.narrow.field.weekday	д. тиж.
+name.narrow.field.year	р
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	Світ
+name.region.002	Африка
+name.region.003	Північна Америка
+name.region.005	Південна Америка
+name.region.009	Океанія
+name.region.011	Західна Африка
+name.region.013	Центральна Америка
+name.region.014	Східна Африка
+name.region.015	Північна Африка
+name.region.017	Центральна Африка
+name.region.018	Південноафриканський регіон
+name.region.019	Американський регіон
+name.region.021	Північноамериканський регіон
+name.region.029	Карибський басейн
+name.region.030	Східна Азія
+name.region.034	Південна Азія
+name.region.035	Південно-Східна Азія
+name.region.039	Південна Європа
+name.region.053	Австралазія
+name.region.054	Меланезія
+name.region.057	Мікронезійський регіон
+name.region.061	Полінезія
+name.region.142	Азія
+name.region.143	Центральна Азія
+name.region.145	Західна Азія
+name.region.150	Європа
+name.region.151	Східна Європа
+name.region.154	Північна Європа
+name.region.155	Західна Європа
+name.region.202	Африка на південь від Сахари
+name.region.419	Латинська Америка
+name.region.AC	Острів Вознесіння
+name.region.AD	Андорра
+name.region.AE	Обʼєднані Арабські Емірати
+name.region.AF	Афганістан
+name.region.AG	Антигуа і Барбуда
+name.region.AI	Ангілья
+name.region.AL	Албанія
+name.region.AM	Вірменія
+name.region.AO	Ангола
+name.region.AQ	Антарктика
+name.region.AR	Аргентина
+name.region.AS	Американське Самоа
+name.region.AT	Австрія
+name.region.AU	Австралія
+name.region.AW	Аруба
+name.region.AX	Аландські Острови
+name.region.AZ	Азербайджан
+name.region.BA	Боснія і Герцеговина
+name.region.BB	Барбадос
+name.region.BD	Бангладеш
+name.region.BE	Бельгія
+name.region.BF	Буркіна-Фасо
+name.region.BG	Болгарія
+name.region.BH	Бахрейн
+name.region.BI	Бурунді
+name.region.BJ	Бенін
+name.region.BL	Сен-Бартелемі
+name.region.BM	Бермудські Острови
+name.region.BN	Бруней
+name.region.BO	Болівія
+name.region.BQ	Карибські Нідерланди
+name.region.BR	Бразилія
+name.region.BS	Багамські Острови
+name.region.BT	Бутан
+name.region.BV	Острів Буве
+name.region.BW	Ботсвана
+name.region.BY	Білорусь
+name.region.BZ	Беліз
+name.region.CA	Канада
+name.region.CC	Кокосові (Кілінг) Острови
+name.region.CD	Конго – Кіншаса
+name.region.CF	Центральноафриканська Республіка
+name.region.CG	Конго – Браззавіль
+name.region.CH	Швейцарія
+name.region.CI	Кот-дʼІвуар
+name.region.CK	Острови Кука
+name.region.CL	Чилі
+name.region.CM	Камерун
+name.region.CN	Китай
+name.region.CO	Колумбія
+name.region.CP	Острів Кліппертон
+name.region.CQ	Сарк
+name.region.CR	Коста-Рика
+name.region.CU	Куба
+name.region.CV	Кабо-Верде
+name.region.CW	Кюрасао
+name.region.CX	Острів Різдва
+name.region.CY	Кіпр
+name.region.CZ	Чехія
+name.region.DE	Німеччина
+name.region.DG	Дієго-Гарсія
+name.region.DJ	Джибуті
+name.region.DK	Данія
+name.region.DM	Домініка
+name.region.DO	Домініканська Республіка
+name.region.DZ	Алжир
+name.region.EA	Сеута і Мелілья
+name.region.EC	Еквадор
+name.region.EE	Естонія
+name.region.EG	Єгипет
+name.region.EH	Західна Сахара
+name.region.ER	Еритрея
+name.region.ES	Іспанія
+name.region.ET	Ефіопія
+name.region.EU	Європейський Союз
+name.region.EZ	Єврозона
+name.region.FI	Фінляндія
+name.region.FJ	Фіджі
+name.region.FK	Фолклендські Острови
+name.region.FM	Мікронезія
+name.region.FO	Фарерські Острови
+name.region.FR	Франція
+name.region.GA	Габон
+name.region.GB	Велика Британія
+name.region.GD	Гренада
+name.region.GE	Грузія
+name.region.GF	Французька Гвіана
+name.region.GG	Гернсі
+name.region.GH	Гана
+name.region.GI	Гібралтар
+name.region.GL	Гренландія
+name.region.GM	Гамбія
+name.region.GN	Гвінея
+name.region.GP	Гваделупа
+name.region.GQ	Екваторіальна Гвінея
+name.region.GR	Греція
+name.region.GS	Південна Джорджія та Південні Сандвічеві Острови
+name.region.GT	Гватемала
+name.region.GU	Гуам
+name.region.GW	Гвінея-Бісау
+name.region.GY	Гаяна
+name.region.HK	Гонконг, ОАР Китаю
+name.region.HM	Острови Герд і Макдоналд
+name.region.HN	Гондурас
+name.region.HR	Хорватія
+name.region.HT	Гаїті
+name.region.HU	Угорщина
+name.region.IC	Канарські Острови
+name.region.ID	Індонезія
+name.region.IE	Ірландія
+name.region.IL	Ізраїль
+name.region.IM	Острів Мен
+name.region.IN	Індія
+name.region.IO	Британська територія в Індійському океані
+name.region.IQ	Ірак
+name.region.IR	Іран
+name.region.IS	Ісландія
+name.region.IT	Італія
+name.region.JE	Джерсі
+name.region.JM	Ямайка
+name.region.JO	Йорданія
+name.region.JP	Японія
+name.region.KE	Кенія
+name.region.KG	Киргизстан
+name.region.KH	Камбоджа
+name.region.KI	Кірибаті
+name.region.KM	Комори
+name.region.KN	Сент-Кітс і Невіс
+name.region.KP	Північна Корея
+name.region.KR	Південна Корея
+name.region.KW	Кувейт
+name.region.KY	Кайманові Острови
+name.region.KZ	Казахстан
+name.region.LA	Лаос
+name.region.LB	Ліван
+name.region.LC	Сент-Люсія
+name.region.LI	Ліхтенштейн
+name.region.LK	Шрі-Ланка
+name.region.LR	Ліберія
+name.region.LS	Лесото
+name.region.LT	Литва
+name.region.LU	Люксембург
+name.region.LV	Латвія
+name.region.LY	Лівія
+name.region.MA	Марокко
+name.region.MC	Монако
+name.region.MD	Молдова
+name.region.ME	Чорногорія
+name.region.MF	Сен-Мартен
+name.region.MG	Мадагаскар
+name.region.MH	Маршаллові Острови
+name.region.MK	Північна Македонія
+name.region.ML	Малі
+name.region.MM	Мʼянма (Бірма)
+name.region.MN	Монголія
+name.region.MO	Макао, ОАР Китаю
+name.region.MP	Північні Маріанські Острови
+name.region.MQ	Мартиніка
+name.region.MR	Мавританія
+name.region.MS	Монтсеррат
+name.region.MT	Мальта
+name.region.MU	Маврикій
+name.region.MV	Мальдіви
+name.region.MW	Малаві
+name.region.MX	Мексика
+name.region.MY	Малайзія
+name.region.MZ	Мозамбік
+name.region.NA	Намібія
+name.region.NC	Нова Каледонія
+name.region.NE	Нігер
+name.region.NF	Острів Норфолк
+name.region.NG	Нігерія
+name.region.NI	Нікарагуа
+name.region.NL	Нідерланди
+name.region.NO	Норвегія
+name.region.NP	Непал
+name.region.NR	Науру
+name.region.NU	Ніуе
+name.region.NZ	Нова Зеландія
+name.region.OM	Оман
+name.region.PA	Панама
+name.region.PE	Перу
+name.region.PF	Французька Полінезія
+name.region.PG	Папуа-Нова Гвінея
+name.region.PH	Філіппіни
+name.region.PK	Пакистан
+name.region.PL	Польща
+name.region.PM	Сен-Пʼєр і Мікелон
+name.region.PN	Острови Піткерн
+name.region.PR	Пуерто-Рико
+name.region.PS	Палестинські території
+name.region.PT	Португалія
+name.region.PW	Палау
+name.region.PY	Парагвай
+name.region.QA	Катар
+name.region.QO	Віддалена Океанія
+name.region.RE	Реюньйон
+name.region.RO	Румунія
+name.region.RS	Сербія
+name.region.RU	Росія
+name.region.RW	Руанда
+name.region.SA	Саудівська Аравія
+name.region.SB	Соломонові Острови
+name.region.SC	Сейшельські Острови
+name.region.SD	Судан
+name.region.SE	Швеція
+name.region.SG	Сінгапур
+name.region.SH	Острів Святої Єлени
+name.region.SI	Словенія
+name.region.SJ	Шпіцберген та Ян-Маєн
+name.region.SK	Словаччина
+name.region.SL	Сьєрра-Леоне
+name.region.SM	Сан-Марино
+name.region.SN	Сенегал
+name.region.SO	Сомалі
+name.region.SR	Суринам
+name.region.SS	Південний Судан
+name.region.ST	Сан-Томе і Принсіпі
+name.region.SV	Сальвадор
+name.region.SX	Сінт-Мартен
+name.region.SY	Сирія
+name.region.SZ	Есватіні
+name.region.TA	Трістан-да-Кунья
+name.region.TC	Острови Теркс і Кайкос
+name.region.TD	Чад
+name.region.TF	Французькі Південні Території
+name.region.TG	Того
+name.region.TH	Таїланд
+name.region.TJ	Таджикистан
+name.region.TK	Токелау
+name.region.TL	Тимор-Лешті
+name.region.TM	Туркменістан
+name.region.TN	Туніс
+name.region.TO	Тонга
+name.region.TR	Туреччина
+name.region.TT	Тринідад і Тобаго
+name.region.TV	Тувалу
+name.region.TW	Тайвань
+name.region.TZ	Танзанія
+name.region.UA	Україна
+name.region.UG	Уганда
+name.region.UM	Віддалені острови США
+name.region.UN	Організація Об’єднаних Націй
+name.region.US	Сполучені Штати
+name.region.UY	Уругвай
+name.region.UZ	Узбекистан
+name.region.VA	Ватикан
+name.region.VC	Сент-Вінсент і Гренадіни
+name.region.VE	Венесуела
+name.region.VG	Британські Віргінські острови
+name.region.VI	Віргінські Острови (США)
+name.region.VN	Вʼєтнам
+name.region.VU	Вануату
+name.region.WF	Уолліс і Футуна
+name.region.WS	Самоа
+name.region.XA	Псевдоакценти
+name.region.XB	Псевдобіді
+name.region.XK	Косово
+name.region.YE	Ємен
+name.region.YT	Майотта
+name.region.ZA	Південно-Африканська Республіка
+name.region.ZM	Замбія
+name.region.ZW	Зімбабве
+name.region.ZZ	Невідомий регіон
+name.script.Adlm	адлам
+name.script.Afak	афака
+name.script.Aghb	кавказька албанська
+name.script.Ahom	ахом
+name.script.Arab	арабиця
+name.script.Aran	насталік
+name.script.Armi	армі
+name.script.Armn	вірменська
+name.script.Avst	авестійський
+name.script.Bali	балійський
+name.script.Bamu	бамум
+name.script.Bass	басса
+name.script.Batk	батак
+name.script.Beng	бенгальська
+name.script.Blis	символи Блісса
+name.script.Bopo	бопомофо
+name.script.Brah	брахмі
+name.script.Brai	шрифт Брайля
+name.script.Bugi	бугійський
+name.script.Buhd	бухід
+name.script.Cakm	чакма
+name.script.Cans	уніфіковані символи канадських тубільців
+name.script.Cari	каріанський
+name.script.Cham	хамітський
+name.script.Cher	черокі
+name.script.Cirt	кирт
+name.script.Copt	коптський
+name.script.Cprt	кіпрський
+name.script.Cyrl	кирилиця
+name.script.Cyrs	давньоцерковнословʼянський
+name.script.Deva	деванагарі
+name.script.Dsrt	дезерет
+name.script.Egyd	єгипетський демотичний
+name.script.Egyh	єгипетський ієратичний
+name.script.Egyp	єгипетський ієрогліфічний
+name.script.Ethi	ефіопська
+name.script.Geok	кхутсурі
+name.script.Geor	грузинська
+name.script.Glag	глаголичний
+name.script.Goth	готичний
+name.script.Grek	грецька
+name.script.Gujr	гуджараті
+name.script.Guru	гурмухі
+name.script.Hanb	хань
+name.script.Hang	хангиль
+name.script.Hani	китайська
+name.script.Hano	хануну
+name.script.Hans	спрощена
+name.script.Hant	традиційна
+name.script.Hebr	іврит
+name.script.Hira	хірагана
+name.script.Hmng	пахау хмонг
+name.script.Hrkt	японські силабарії
+name.script.Hung	давньоугорський
+name.script.Inds	харапський
+name.script.Ital	давньоіталійський
+name.script.Jamo	чамо
+name.script.Java	яванський
+name.script.Jpan	японська
+name.script.Kali	кая лі
+name.script.Kana	катакана
+name.script.Khar	кхароштхі
+name.script.Khmr	кхмерська
+name.script.Knda	каннада
+name.script.Kore	корейська
+name.script.Kthi	каїті
+name.script.Lana	ланна
+name.script.Laoo	лаоська
+name.script.Latf	латинський фрактурний
+name.script.Latg	латинський гельський
+name.script.Latn	латиниця
+name.script.Lepc	лепча
+name.script.Limb	лімбу
+name.script.Lina	лінійний А
+name.script.Linb	лінійний В
+name.script.Lisu	абетка Фрейзера
+name.script.Loma	лома
+name.script.Lyci	лікійський
+name.script.Lydi	лідійський
+name.script.Mand	мандейський
+name.script.Mani	маніхейський
+name.script.Maya	майя ієрогліфічний
+name.script.Mero	мероїтський
+name.script.Mlym	малаяламська
+name.script.Mong	монгольська
+name.script.Moon	мун
+name.script.Mtei	мейтей майєк
+name.script.Mymr	мʼянмська
+name.script.Newa	нева
+name.script.Nkoo	нко
+name.script.Ogam	огамічний
+name.script.Olck	ол-чикі
+name.script.Orkh	орхонський
+name.script.Orya	орія
+name.script.Osge	осейджиська
+name.script.Osma	османський
+name.script.Perm	давньопермський
+name.script.Phag	пхагс-па
+name.script.Phli	пехлеві написів
+name.script.Phlp	пехлеві релігійний
+name.script.Phlv	пехлеві літературний
+name.script.Phnx	фінікійський
+name.script.Plrd	писемність Полларда
+name.script.Prti	парфянський
+name.script.Qaag	зоджі
+name.script.Rjng	реджанг
+name.script.Rohg	ханіфі
+name.script.Roro	ронго-ронго
+name.script.Runr	рунічний
+name.script.Samr	самаритянський
+name.script.Sara	сараті
+name.script.Saur	саураштра
+name.script.Sgnw	знаковий
+name.script.Shaw	шоу
+name.script.Sinh	сингальська
+name.script.Sund	сунданська
+name.script.Sylo	сілоті нагрі
+name.script.Syrc	сирійська
+name.script.Syre	давньосирійський естрангело
+name.script.Syrj	давньосирійський західний
+name.script.Syrn	давньосирійський східний
+name.script.Tagb	тагбанва
+name.script.Tale	тай-лі
+name.script.Talu	новий тайський луе
+name.script.Taml	тамільська
+name.script.Tang	тангут
+name.script.Tavt	тай-вʼєт
+name.script.Telu	телугу
+name.script.Teng	тенгвар
+name.script.Tfng	тифінаг
+name.script.Tglg	тагальський
+name.script.Thaa	таана
+name.script.Thai	тайська
+name.script.Tibt	тибетська
+name.script.Ugar	угаритський
+name.script.Vaii	ваї
+name.script.Visp	видиме мовлення
+name.script.Xpeo	давньоперський
+name.script.Xsux	шумеро-аккадський клінопис
+name.script.Yiii	йї
+name.script.Zinh	успадкована
+name.script.Zmth	математична
+name.script.Zsye	емодзі
+name.script.Zsym	символьна
+name.script.Zxxx	безписемна
+name.script.Zyyy	звичайна
+name.script.Zzzz	невідома система письма
+name.short.field.day	д.
+name.short.field.dayPeriod	дп/пп
+name.short.field.era	е.
+name.short.field.hour	год.
+name.short.field.minute	хв.
+name.short.field.month	міс.
+name.short.field.quarter	кв.
+name.short.field.second	с
+name.short.field.timeZoneName	час. пояс
+name.short.field.weekOfYear	тиж.
+name.short.field.weekday	д. тижня
+name.short.field.year	р.
+name.short.language.az	азері
+name.short.language.en-GB	англійська (Брит.)
+name.short.region.HK	Гонконг
+name.short.region.MO	Макао
+name.short.region.PS	Палестина
+name.short.region.UN	ООН
+name.short.region.US	США
+name.variant.1606NICT	Пізньосередньофранцузська до 1606
+name.variant.1901	Традиційна німецька орфографія
+name.variant.1994	Стандартизована резьянська орфографія
+name.variant.1996	Нова німецька орфографія з 1996 р.
+name.variant.AREVELA	Східновірменський
+name.variant.AREVMDA	Західновірменський
+name.variant.BAKU1926	Уніфікований турецький латинський алфавіт
+name.variant.BISKE	Діалект Сан-Джорджіо/Біла
+name.variant.BOONT	Бунтлінг
+name.variant.FONIPA	Міжнародний фонетичний алфавіт
+name.variant.FONUPA	Уральський фонетичний алфавіт
+name.variant.LIPAW	Ліповазський діалект резьянської мови
+name.variant.MONOTON	Монотонічний
+name.variant.NEDIS	Натісонський діалект
+name.variant.NJIVA	Діалект Нджіва
+name.variant.OSOJS	Осоянський діалект
+name.variant.PINYIN	Романізація піньїн
+name.variant.POLYTON	Політонічний
+name.variant.POSIX	Компʼютерний
+name.variant.REVISED	Нова орфографія
+name.variant.ROZAJ	Резьянський
+name.variant.SAAHO	Сахо
+name.variant.SCOTLAND	Шотландська англійська
+name.variant.SCOUSE	Ліверпульський діалект
+name.variant.SOLBA	Діалект Столвіца/Солбіка
+name.variant.TARASK	Орфографія Тараскевича
+name.variant.VALENCIA	Валенсійська
+name.variant.WADEGILE	Романізація Вейда-Джайлза
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
 relative.long.day.auto	-2=позавчора|-1=учора|0=сьогодні|1=завтра|2=післязавтра

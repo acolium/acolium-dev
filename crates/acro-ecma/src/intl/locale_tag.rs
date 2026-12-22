@@ -250,6 +250,15 @@ impl LocaleTag {
         self.others.sort_unstable();
     }
 
+    /// Whether this is a language identifier: a tag without extensions.
+    pub(crate) fn is_language_id(&self) -> bool {
+        self.attributes.is_empty()
+            && self.keywords.is_empty()
+            && self.transform.is_none()
+            && self.others.is_empty()
+            && self.private.is_empty()
+    }
+
     /// The value of a `-u-` keyword.
     pub(crate) fn keyword(&self, key: &str) -> Option<&str> {
         let found = self.keywords.iter().find(|(known, _)| known == key);

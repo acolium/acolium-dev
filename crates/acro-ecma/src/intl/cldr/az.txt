@@ -185,6 +185,7 @@ currency.XCD	Şərqi Karib Dolları|EC$|$|Şərqi Karib dolları
 currency.XCG	Karib gilderi|Cg.|
 currency.XOF	Fil Dişi Sahili Frankı|F CFA||Fil Dişi Sahili frankı
 currency.XPF	Fransız Polineziyası Frankı|CFPF||Fransız Polineziyası frankı
+currency.XXX	Naməlum Valyuta|¤||(naməlum valyuta)|one=(naməlum valyuta vahidi)
 currency.YER	Yəmən Rialı|||Yəmən rialı
 currency.ZAR	Cənubi Afrika Randı||R|Cənubi Afrika randı
 currency.ZMW	Zambiya Kvaçası||ZK|Zambiya kvaçası
@@ -199,6 +200,1050 @@ list.disjunction.short	{0}, yaxud {1}|{0}, {1}|{0}, {1}|{0}, yaxud {1}
 list.unit.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 list.unit.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+name.calendar.buddhist	Buddist təqvimi
+name.calendar.chinese	Çin təqvimi
+name.calendar.coptic	Kopt təqvimi
+name.calendar.dangi	Dangi təqvimi
+name.calendar.ethioaa	Efiop amet-alem təqvimi
+name.calendar.ethiopic	Efiop təqvimi
+name.calendar.gregory	Qriqori təqvimi
+name.calendar.hebrew	Yəhudi Təqvimi
+name.calendar.indian	Hindi təqvimi
+name.calendar.islamic	Hicri təqvimi
+name.calendar.islamic-civil	Hicri təqvimi (tabulyar, vətəndaşlıq dövrü)
+name.calendar.islamic-tbla	Hicri təqvim (tabulyar, astromonik dövr)
+name.calendar.islamic-umalqura	Hicri təqvim (Umm əl-Qura)
+name.calendar.iso8601	ISO-8601 Təqvimi
+name.calendar.japanese	Yapon Təqvimi
+name.calendar.persian	İran Təqvimi
+name.calendar.roc	Minquo Təqvimi
+name.language.aa	afar
+name.language.ab	abxaz
+name.language.ace	akin
+name.language.ach	akoli
+name.language.ada	adanqme
+name.language.ady	adıgey
+name.language.ae	avestan
+name.language.af	afrikaans
+name.language.afh	afrihili
+name.language.agq	aqhem
+name.language.ain	aynu
+name.language.ak	akan
+name.language.akk	akkad
+name.language.ale	aleut
+name.language.am	amhar
+name.language.an	araqon
+name.language.ang	qədim ingilis
+name.language.ann	obolo
+name.language.anp	angika
+name.language.ar	ərəb
+name.language.ar-001	müasir standart ərəb
+name.language.arc	aramik
+name.language.arn	mapuçe
+name.language.arp	arapaho
+name.language.ars	Nəcd ərəbcəsi
+name.language.arw	aravak
+name.language.as	assam
+name.language.asa	asu
+name.language.ast	asturiya
+name.language.atj	Atikamek
+name.language.av	avar
+name.language.awa	avadhi
+name.language.ay	aymara
+name.language.az	azərbaycan
+name.language.az-Arab	cənubi azərbaycan
+name.language.ba	başqırd
+name.language.bal	baluc
+name.language.ban	bali
+name.language.bas	basa
+name.language.be	belarus
+name.language.bej	beja
+name.language.bem	bemba
+name.language.bez	bena
+name.language.bg	bolqar
+name.language.bgc	Haryanvi
+name.language.bgn	qərbi bəluc
+name.language.bho	bxoçpuri
+name.language.bi	bislama
+name.language.bik	bikol
+name.language.bin	bini
+name.language.bla	siksikə
+name.language.blo	anii
+name.language.bm	bambara
+name.language.bn	benqal
+name.language.bo	tibet
+name.language.br	breton
+name.language.bra	braj
+name.language.brx	bodo
+name.language.bs	bosniya
+name.language.bua	buryat
+name.language.bug	bugin
+name.language.byn	blin
+name.language.ca	katalan
+name.language.cad	keddo
+name.language.car	karib
+name.language.cay	Kayuqa
+name.language.cch	atsam
+name.language.ccp	Çakma
+name.language.ce	çeçen
+name.language.ceb	sebuan
+name.language.cgg	çiqa
+name.language.ch	çamoro
+name.language.chb	çibça
+name.language.chg	çağatay
+name.language.chk	çukiz
+name.language.chm	mari
+name.language.chn	çinuk ləhçəsi
+name.language.cho	çoktau
+name.language.chp	çipevyan
+name.language.chr	çeroki
+name.language.chy	çeyen
+name.language.ckb	Mərkəzi kürdcə
+name.language.clc	Çilotin
+name.language.co	korsika
+name.language.cop	kopt
+name.language.cr	kri
+name.language.crg	miçif
+name.language.crh	krım türkcəsi
+name.language.crj	cənub-şərqi kri
+name.language.crk	ova kricəsi
+name.language.crl	şimal-şəqri kri
+name.language.crm	muz kri
+name.language.crr	Karolina alonkincəsi
+name.language.crs	Seyşel kreol fransızcası
+name.language.cs	çex
+name.language.csb	kaşubyan
+name.language.csw	bataqlıq kricəsi
+name.language.cu	slavyan
+name.language.cv	çuvaş
+name.language.cy	uels
+name.language.da	danimarka
+name.language.dak	dakota
+name.language.dar	darqva
+name.language.dav	taita
+name.language.de	alman
+name.language.de-AT	Avstriya almancası
+name.language.del	delaver
+name.language.den	slavey
+name.language.dgr	doqrib
+name.language.din	dinka
+name.language.dje	zarma
+name.language.doi	doqri
+name.language.dsb	aşağı sorb
+name.language.dua	duala
+name.language.dum	orta holland
+name.language.dv	maldiv
+name.language.dyo	diola
+name.language.dyu	dyula
+name.language.dz	dzonqxa
+name.language.dzg	dazaqa
+name.language.ebu	embu
+name.language.ee	eve
+name.language.efi	efik
+name.language.egy	qədim misir
+name.language.eka	ekacuk
+name.language.el	yunan
+name.language.elx	elamit
+name.language.en	ingilis
+name.language.en-AU	Avstraliya ingiliscəsi
+name.language.en-CA	Kanada ingiliscəsi
+name.language.en-GB	Britaniya ingiliscəsi
+name.language.en-US	Amerika ingiliscəsi
+name.language.enm	orta ingilis
+name.language.eo	esperanto
+name.language.es	ispan
+name.language.es-419	Latın Amerikası ispancası
+name.language.es-ES	Kastiliya ispancası
+name.language.es-MX	Meksika ispancası
+name.language.et	eston
+name.language.eu	bask
+name.language.ewo	evondo
+name.language.fa	fars
+name.language.fa-AF	dari
+name.language.fan	fang
+name.language.fat	fanti
+name.language.ff	fula
+name.language.fi	fin
+name.language.fil	filippin
+name.language.fj	fici
+name.language.fo	farer
+name.language.fr	fransız
+name.language.fr-CA	Kanada fransızcası
+name.language.fr-CH	İsveçrə fransızcası
+name.language.frc	Kacun fransızcası
+name.language.frm	orta fransız
+name.language.fro	qədim fransız
+name.language.frr	şimali fris
+name.language.fur	friul
+name.language.fy	qərbi friz
+name.language.ga	irland
+name.language.gaa	qa
+name.language.gag	qaqauz
+name.language.gan	qan
+name.language.gay	qayo
+name.language.gba	qabaya
+name.language.gd	Şotlandiya keltcəsi
+name.language.gez	qez
+name.language.gil	qilbert
+name.language.gl	qalisiya
+name.language.gmh	orta yüksək alman
+name.language.gn	quarani
+name.language.goh	qədim alman
+name.language.gon	qondi
+name.language.gor	qorontalo
+name.language.got	qotika
+name.language.grb	qrebo
+name.language.grc	qədim yunan
+name.language.gsw	İsveçrə almancası
+name.language.gu	qucarat
+name.language.guz	qusi
+name.language.gv	manks
+name.language.gwi	qviçin
+name.language.ha	hausa
+name.language.hai	hayda
+name.language.hak	hakka
+name.language.haw	havay
+name.language.hax	cənubi haida
+name.language.he	ivrit
+name.language.hi	hind
+name.language.hi-Latn	Hindi (latın)
+name.language.hil	hiliqaynon
+name.language.hit	hittit
+name.language.hmn	monq
+name.language.ho	hiri motu
+name.language.hr	xorvat
+name.language.hsb	yuxarı sorb
+name.language.hsn	syan
+name.language.ht	haiti kreol
+name.language.hu	macar
+name.language.hup	hupa
+name.language.hur	Halkomelem
+name.language.hy	erməni
+name.language.hz	herero
+name.language.ia	interlinqua
+name.language.iba	iban
+name.language.ibb	ibibio
+name.language.id	indoneziya
+name.language.ie	interlinqve
+name.language.ig	iqbo
+name.language.ii	siçuan yi
+name.language.ik	inupiaq
+name.language.ikt	qərbi Kanada inuktitutu
+name.language.ilo	iloko
+name.language.inh	inquş
+name.language.io	ido
+name.language.is	island
+name.language.it	italyan
+name.language.iu	inuktitut
+name.language.ja	yapon
+name.language.jbo	loğban
+name.language.jgo	nqomba
+name.language.jmc	maçam
+name.language.jpr	ivrit-fars
+name.language.jrb	ivrit-ərəb
+name.language.jv	yava
+name.language.ka	gürcü
+name.language.kaa	qaraqalpaq
+name.language.kab	kabile
+name.language.kac	kaçin
+name.language.kaj	ju
+name.language.kam	kamba
+name.language.kaw	kavi
+name.language.kbd	kabarda-çərkəz
+name.language.kcg	tiyap
+name.language.kde	makond
+name.language.kea	kabuverdianu
+name.language.kfo	koro
+name.language.kg	konqo
+name.language.kgp	kaynqanq
+name.language.kha	xazi
+name.language.kho	xotan
+name.language.khq	koyra çiini
+name.language.ki	kikuyu
+name.language.kj	kuanyama
+name.language.kk	qazax
+name.language.kkj	kako
+name.language.kl	kalaallisut
+name.language.kln	kalencin
+name.language.km	kxmer
+name.language.kmb	kimbundu
+name.language.kn	kannada
+name.language.ko	koreya
+name.language.koi	komi-permyak
+name.language.kok	konkani
+name.language.kos	kosreyan
+name.language.kpe	kpelle
+name.language.kr	kanuri
+name.language.krc	qaraçay-balkar
+name.language.krl	karel
+name.language.kru	kurux
+name.language.ks	kəşmir
+name.language.ksb	şambala
+name.language.ksf	bafia
+name.language.ksh	köln
+name.language.ku	kürd
+name.language.kum	kumık
+name.language.kut	kutenay
+name.language.kv	komi
+name.language.kw	korn
+name.language.kwk	Kvakvala
+name.language.kxv	kuvi
+name.language.ky	qırğız
+name.language.la	latın
+name.language.lad	sefard
+name.language.lag	langi
+name.language.lah	qərbi pəncab
+name.language.lam	lamba
+name.language.lb	lüksemburq
+name.language.lez	ləzgi
+name.language.lg	qanda
+name.language.li	limburq
+name.language.lij	liquriya dili
+name.language.lil	Liluet
+name.language.lkt	lakota
+name.language.lmo	lombard dili
+name.language.ln	linqala
+name.language.lo	laos
+name.language.lol	monqo
+name.language.lou	Luiziana kreolu
+name.language.loz	lozi
+name.language.lrc	şimali luri
+name.language.lsm	saamia
+name.language.lt	litva
+name.language.lu	luba-katanqa
+name.language.lua	luba-lulua
+name.language.lui	luyseno
+name.language.lun	lunda
+name.language.lus	mizo
+name.language.luy	luyia
+name.language.lv	latış
+name.language.mad	maduriz
+name.language.mag	maqahi
+name.language.mai	maitili
+name.language.mak	makasar
+name.language.man	məndinqo
+name.language.mas	masay
+name.language.mdf	mokşa
+name.language.mdr	mandar
+name.language.men	mende
+name.language.mer	meru
+name.language.mfe	morisien
+name.language.mg	malaqas
+name.language.mga	orta irland
+name.language.mgh	maxuva-meetto
+name.language.mgo	meta’
+name.language.mh	marşal
+name.language.mi	māori
+name.language.mic	mikmak
+name.language.min	minanqkaban
+name.language.mk	makedon
+name.language.ml	malayalam
+name.language.mn	monqol
+name.language.mnc	mançu
+name.language.mni	manipüri
+name.language.moe	İnnu-aimun
+name.language.moh	mohavk
+name.language.mos	mosi
+name.language.mr	marathi
+name.language.ms	malay
+name.language.mt	malta
+name.language.mua	mundanq
+name.language.mul	çoxsaylı dillər
+name.language.mus	krik
+name.language.mwl	mirand
+name.language.mwr	maruari
+name.language.my	birman
+name.language.myv	erzya
+name.language.mzn	mazandaran
+name.language.na	nauru
+name.language.nan	Min Nan
+name.language.nap	neapolitan
+name.language.naq	nama
+name.language.nb	bokmal norveç
+name.language.nd	şimali ndebele
+name.language.nds	aşağı alman
+name.language.nds-NL	aşağı sakson
+name.language.ne	nepal
+name.language.new	nevari
+name.language.ng	ndonqa
+name.language.nia	nias
+name.language.niu	niyuan
+name.language.nl	holland
+name.language.nl-BE	flamand
+name.language.nmg	kvasio
+name.language.nn	nünorsk norveç
+name.language.nnh	ngiemboon
+name.language.no	norveç
+name.language.nog	noqay
+name.language.non	qədim nors
+name.language.nqo	nko
+name.language.nr	cənubi ndebele
+name.language.nso	şimal soto
+name.language.nus	nuer
+name.language.nv	navayo
+name.language.ny	nyanca
+name.language.nym	nyamvezi
+name.language.nyn	nyankol
+name.language.nyo	nyoro
+name.language.nzi	nzima
+name.language.oc	oksitan
+name.language.oj	ocibva
+name.language.ojb	şimal-qərbi ocibva
+name.language.ojc	Mərkəzi ocibva
+name.language.ojs	ocikri
+name.language.ojw	qərbi ocibva
+name.language.oka	okanaqan
+name.language.om	oromo
+name.language.or	odiya
+name.language.os	osetin
+name.language.osa	osage
+name.language.ota	osman
+name.language.pa	pəncab
+name.language.pag	panqasinan
+name.language.pal	pəhləvi
+name.language.pam	pampanqa
+name.language.pap	papyamento
+name.language.pau	palayan
+name.language.pcm	niger kreol
+name.language.peo	qədim fars
+name.language.phn	foyenik
+name.language.pi	pali
+name.language.pis	picin
+name.language.pl	polyak
+name.language.pon	ponpey
+name.language.pqm	malesit-passamakvodi
+name.language.prg	pruss
+name.language.pro	qədim provansal
+name.language.ps	puştu
+name.language.pt	portuqal
+name.language.pt-BR	Braziliya portuqalcası
+name.language.pt-PT	Portuqaliya portuqalcası
+name.language.qu	keçua
+name.language.quc	kiçe
+name.language.raj	racastani
+name.language.rap	rapanui
+name.language.rar	rarotonqan
+name.language.rhg	Rohinca
+name.language.rm	romanş
+name.language.rn	rundi
+name.language.ro	rumın
+name.language.ro-MD	moldav
+name.language.rof	rombo
+name.language.rom	roman
+name.language.ru	rus
+name.language.rup	aroman
+name.language.rw	kinyarvanda
+name.language.rwk	rua
+name.language.sa	sanskrit
+name.language.sad	sandave
+name.language.sah	saxa
+name.language.sam	samaritan
+name.language.saq	samburu
+name.language.sas	sasak
+name.language.sat	santal
+name.language.sba	nqambay
+name.language.sbp	sanqu
+name.language.sc	sardin
+name.language.scn	siciliya
+name.language.sco	skots
+name.language.sd	sindhi
+name.language.sdh	cənubi kürd
+name.language.se	şimali sami
+name.language.seh	sena
+name.language.sel	selkup
+name.language.ses	koyraboro senni
+name.language.sg	sanqo
+name.language.sga	qədim irland
+name.language.sh	serb-xorvat
+name.language.shi	taçelit
+name.language.shn	şan
+name.language.si	sinhala
+name.language.sid	sidamo
+name.language.sk	slovak
+name.language.sl	sloven
+name.language.slh	cənubi luşusid
+name.language.sm	samoa
+name.language.sma	cənubi sami
+name.language.smj	lule sami
+name.language.smn	inari sami
+name.language.sms	skolt sami
+name.language.sn	şona
+name.language.snk	soninke
+name.language.so	somali
+name.language.sog	soqdiyen
+name.language.sq	alban
+name.language.sr	serb
+name.language.srn	sranan tonqo
+name.language.srr	serer
+name.language.ss	svati
+name.language.ssy	saho
+name.language.st	sesoto
+name.language.str	streyts saliş
+name.language.su	sundan
+name.language.suk	sukuma
+name.language.sus	susu
+name.language.sux	sumeryan
+name.language.sv	isveç
+name.language.sw	suahili
+name.language.sw-CD	Konqo suahilicəsi
+name.language.swb	komor
+name.language.syr	suriya
+name.language.szl	silez dili
+name.language.ta	tamil
+name.language.tce	cənubi tuçon
+name.language.te	teluqu
+name.language.tem	timne
+name.language.teo	teso
+name.language.ter	tereno
+name.language.tet	tetum
+name.language.tg	tacik
+name.language.tgx	taq
+name.language.th	tay
+name.language.tht	taltan
+name.language.ti	tiqrin
+name.language.tig	tiqre
+name.language.tk	türkmən
+name.language.tkl	tokelay
+name.language.tl	taqaloq
+name.language.tlh	klinqon
+name.language.tli	tlinqit
+name.language.tmh	tamaşek
+name.language.tn	svana
+name.language.to	tonqa
+name.language.tog	nyasa tonqa
+name.language.tok	tokipona
+name.language.tpi	tok pisin
+name.language.tr	türk
+name.language.trv	taroko
+name.language.ts	sonqa
+name.language.tsi	simşyan
+name.language.tt	tatar
+name.language.ttm	şimali tuçon
+name.language.tum	tumbuka
+name.language.tvl	tuvalu
+name.language.tw	tvi
+name.language.twq	tasavaq
+name.language.ty	taxiti
+name.language.tyv	tuvinyan
+name.language.tzm	Mərkəzi Atlas tamazicəsi
+name.language.udm	udmurt
+name.language.ug	uyğur
+name.language.uga	uqarit
+name.language.uk	ukrayna
+name.language.umb	umbundu
+name.language.und	naməlum dil
+name.language.ur	urdu
+name.language.uz	özbək
+name.language.ve	venda
+name.language.vec	venet dili
+name.language.vi	vyetnam
+name.language.vmw	makua dili
+name.language.vo	volapük
+name.language.vot	votik
+name.language.vun	vunyo
+name.language.wa	valun
+name.language.wae	valles
+name.language.wal	valamo
+name.language.war	varay
+name.language.was	vaşo
+name.language.wbp	valpiri
+name.language.wo	volof
+name.language.wuu	vu
+name.language.xal	kalmık
+name.language.xh	xosa
+name.language.xnr	kanqri
+name.language.xog	soqa
+name.language.yap	yapiz
+name.language.yav	yanqben
+name.language.ybb	yemba
+name.language.yi	idiş
+name.language.yo	yoruba
+name.language.yrl	nyenqatu
+name.language.yue	kanton
+name.language.za	çjuan
+name.language.zap	zapotek
+name.language.zbl	blisimbols
+name.language.zen	zenaqa
+name.language.zgh	tamazi
+name.language.zh	çin
+name.language.zh-Hans	sadələşmiş çin
+name.language.zh-Hant	ənənəvi çin
+name.language.zu	zulu
+name.language.zun	zuni
+name.language.zxx	dil məzmunu yoxdur
+name.language.zza	zaza
+name.long.field.day	Gün
+name.long.field.dayPeriod	AM/PM
+name.long.field.era	Era
+name.long.field.hour	Saat
+name.long.field.minute	Dəqiqə
+name.long.field.month	Ay
+name.long.field.quarter	Rüb
+name.long.field.second	Saniyə
+name.long.field.timeZoneName	Saat Qurşağı
+name.long.field.weekOfYear	Həftə
+name.long.field.weekday	Həftənin Günü
+name.long.field.year	İl
+name.narrow.field.day	Gün
+name.narrow.field.dayPeriod	AM/PM
+name.narrow.field.era	Era
+name.narrow.field.hour	saat
+name.narrow.field.minute	dəq.
+name.narrow.field.month	ay
+name.narrow.field.quarter	rüb
+name.narrow.field.second	san.
+name.narrow.field.timeZoneName	qurşaq
+name.narrow.field.weekOfYear	həftə
+name.narrow.field.weekday	hft. günü
+name.narrow.field.year	il
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	Dünya
+name.region.002	Afrika
+name.region.003	Şimali Amerika
+name.region.005	Cənubi Amerika
+name.region.009	Okeaniya
+name.region.011	Qərbi Afrika
+name.region.013	Mərkəzi Amerika
+name.region.014	Şərqi Afrika
+name.region.015	Şimali Afrika
+name.region.017	Mərkəzi Afrika
+name.region.018	Cənubi Afrika
+name.region.019	Amerika
+name.region.021	Şimal Amerikası
+name.region.029	Karib
+name.region.030	Şərqi Asiya
+name.region.034	Cənubi Asiya
+name.region.035	Cənub-Şərqi Asiya
+name.region.039	Cənubi Avropa
+name.region.053	Avstralaziya
+name.region.054	Melaneziya
+name.region.057	Mikroneziya Regionu
+name.region.061	Polineziya
+name.region.142	Asiya
+name.region.143	Mərkəzi Asiya
+name.region.145	Qərbi Asiya
+name.region.150	Avropa
+name.region.151	Şərqi Avropa
+name.region.154	Şimali Avropa
+name.region.155	Qərbi Avropa
+name.region.202	Saharadan cənub
+name.region.419	Latın Amerikası
+name.region.AC	Askenson adası
+name.region.AD	Andorra
+name.region.AE	Birləşmiş Ərəb Əmirlikləri
+name.region.AF	Əfqanıstan
+name.region.AG	Antiqua və Barbuda
+name.region.AI	Angilya
+name.region.AL	Albaniya
+name.region.AM	Ermənistan
+name.region.AO	Anqola
+name.region.AQ	Antarktika
+name.region.AR	Argentina
+name.region.AS	Amerika Samoası
+name.region.AT	Avstriya
+name.region.AU	Avstraliya
+name.region.AW	Aruba
+name.region.AX	Aland adaları
+name.region.AZ	Azərbaycan
+name.region.BA	Bosniya və Herseqovina
+name.region.BB	Barbados
+name.region.BD	Banqladeş
+name.region.BE	Belçika
+name.region.BF	Burkina Faso
+name.region.BG	Bolqarıstan
+name.region.BH	Bəhreyn
+name.region.BI	Burundi
+name.region.BJ	Benin
+name.region.BL	Sent-Bartelemi
+name.region.BM	Bermud adaları
+name.region.BN	Bruney
+name.region.BO	Boliviya
+name.region.BQ	Karib Niderlandı
+name.region.BR	Braziliya
+name.region.BS	Baham adaları
+name.region.BT	Butan
+name.region.BV	Buve adası
+name.region.BW	Botsvana
+name.region.BY	Belarus
+name.region.BZ	Beliz
+name.region.CA	Kanada
+name.region.CC	Kokos (Kilinq) adaları
+name.region.CD	Konqo - Kinşasa
+name.region.CF	Mərkəzi Afrika Respublikası
+name.region.CG	Konqo - Brazzavil
+name.region.CH	İsveçrə
+name.region.CI	Kotd’ivuar
+name.region.CK	Kuk adaları
+name.region.CL	Çili
+name.region.CM	Kamerun
+name.region.CN	Çin
+name.region.CO	Kolumbiya
+name.region.CP	Klipperton adası
+name.region.CQ	sark (ingilis dili) dialekti
+name.region.CR	Kosta Rika
+name.region.CU	Kuba
+name.region.CV	Kabo-Verde
+name.region.CW	Kurasao
+name.region.CX	Milad adası
+name.region.CY	Kipr
+name.region.CZ	Çexiya
+name.region.DE	Almaniya
+name.region.DG	Dieqo Qarsiya
+name.region.DJ	Cibuti
+name.region.DK	Danimarka
+name.region.DM	Dominika
+name.region.DO	Dominikan Respublikası
+name.region.DZ	Əlcəzair
+name.region.EA	Seuta və Melilya
+name.region.EC	Ekvador
+name.region.EE	Estoniya
+name.region.EG	Misir
+name.region.EH	Qərbi Saxara
+name.region.ER	Eritreya
+name.region.ES	İspaniya
+name.region.ET	Efiopiya
+name.region.EU	Avropa Birliyi
+name.region.EZ	Avrozona
+name.region.FI	Finlandiya
+name.region.FJ	Fici
+name.region.FK	Folklend adaları
+name.region.FM	Mikroneziya
+name.region.FO	Farer adaları
+name.region.FR	Fransa
+name.region.GA	Qabon
+name.region.GB	Birləşmiş Krallıq
+name.region.GD	Qrenada
+name.region.GE	Gürcüstan
+name.region.GF	Fransa Qvianası
+name.region.GG	Gernsi
+name.region.GH	Qana
+name.region.GI	Cəbəllütariq
+name.region.GL	Qrenlandiya
+name.region.GM	Qambiya
+name.region.GN	Qvineya
+name.region.GP	Qvadelupa
+name.region.GQ	Ekvatorial Qvineya
+name.region.GR	Yunanıstan
+name.region.GS	Cənubi Corciya və Cənubi Sendviç adaları
+name.region.GT	Qvatemala
+name.region.GU	Quam
+name.region.GW	Qvineya-Bisau
+name.region.GY	Qayana
+name.region.HK	Honq Konq Xüsusi İnzibati Rayonu Çin
+name.region.HM	Herd və Makdonald adaları
+name.region.HN	Honduras
+name.region.HR	Xorvatiya
+name.region.HT	Haiti
+name.region.HU	Macarıstan
+name.region.IC	Kanar adaları
+name.region.ID	İndoneziya
+name.region.IE	İrlandiya
+name.region.IL	İsrail
+name.region.IM	Men adası
+name.region.IN	Hindistan
+name.region.IO	Britaniyanın Hind Okeanı Ərazisi
+name.region.IQ	İraq
+name.region.IR	İran
+name.region.IS	İslandiya
+name.region.IT	İtaliya
+name.region.JE	Cersi
+name.region.JM	Yamayka
+name.region.JO	İordaniya
+name.region.JP	Yaponiya
+name.region.KE	Keniya
+name.region.KG	Qırğızıstan
+name.region.KH	Kamboca
+name.region.KI	Kiribati
+name.region.KM	Komor adaları
+name.region.KN	Sent-Kits və Nevis
+name.region.KP	Şimali Koreya
+name.region.KR	Cənubi Koreya
+name.region.KW	Küveyt
+name.region.KY	Kayman adaları
+name.region.KZ	Qazaxıstan
+name.region.LA	Laos
+name.region.LB	Livan
+name.region.LC	Sent-Lusiya
+name.region.LI	Lixtenşteyn
+name.region.LK	Şri-Lanka
+name.region.LR	Liberiya
+name.region.LS	Lesoto
+name.region.LT	Litva
+name.region.LU	Lüksemburq
+name.region.LV	Latviya
+name.region.LY	Liviya
+name.region.MA	Mərakeş
+name.region.MC	Monako
+name.region.MD	Moldova
+name.region.ME	Monteneqro
+name.region.MF	Sent Martin
+name.region.MG	Madaqaskar
+name.region.MH	Marşal adaları
+name.region.MK	Şimali Makedoniya
+name.region.ML	Mali
+name.region.MM	Myanma
+name.region.MN	Monqolustan
+name.region.MO	Makao XİR Çin
+name.region.MP	Şimali Marian adaları
+name.region.MQ	Martinik
+name.region.MR	Mavritaniya
+name.region.MS	Monserat
+name.region.MT	Malta
+name.region.MU	Mavriki
+name.region.MV	Maldiv adaları
+name.region.MW	Malavi
+name.region.MX	Meksika
+name.region.MY	Malayziya
+name.region.MZ	Mozambik
+name.region.NA	Namibiya
+name.region.NC	Yeni Kaledoniya
+name.region.NE	Niger
+name.region.NF	Norfolk adası
+name.region.NG	Nigeriya
+name.region.NI	Nikaraqua
+name.region.NL	Niderland
+name.region.NO	Norveç
+name.region.NP	Nepal
+name.region.NR	Nauru
+name.region.NU	Niue
+name.region.NZ	Yeni Zelandiya
+name.region.OM	Oman
+name.region.PA	Panama
+name.region.PE	Peru
+name.region.PF	Fransa Polineziyası
+name.region.PG	Papua-Yeni Qvineya
+name.region.PH	Filippin
+name.region.PK	Pakistan
+name.region.PL	Polşa
+name.region.PM	Müqəddəs Pyer və Mikelon
+name.region.PN	Pitkern adaları
+name.region.PR	Puerto Riko
+name.region.PS	Fələstin Əraziləri
+name.region.PT	Portuqaliya
+name.region.PW	Palau
+name.region.PY	Paraqvay
+name.region.QA	Qətər
+name.region.QO	Uzaq Okeaniya
+name.region.RE	Reyunyon
+name.region.RO	Rumıniya
+name.region.RS	Serbiya
+name.region.RU	Rusiya
+name.region.RW	Ruanda
+name.region.SA	Səudiyyə Ərəbistanı
+name.region.SB	Solomon adaları
+name.region.SC	Seyşel adaları
+name.region.SD	Sudan
+name.region.SE	İsveç
+name.region.SG	Sinqapur
+name.region.SH	Müqəddəs Yelena
+name.region.SI	Sloveniya
+name.region.SJ	Svalbard və Yan-Mayen
+name.region.SK	Slovakiya
+name.region.SL	Syerra-Leone
+name.region.SM	San-Marino
+name.region.SN	Seneqal
+name.region.SO	Somali
+name.region.SR	Surinam
+name.region.SS	Cənubi Sudan
+name.region.ST	San-Tome və Prinsipi
+name.region.SV	Salvador
+name.region.SX	Sint-Marten
+name.region.SY	Suriya
+name.region.SZ	Esvatini
+name.region.TA	Tristan da Kunya
+name.region.TC	Törks və Kaykos adaları
+name.region.TD	Çad
+name.region.TF	Fransanın Cənub Əraziləri
+name.region.TG	Toqo
+name.region.TH	Tailand
+name.region.TJ	Tacikistan
+name.region.TK	Tokelau
+name.region.TL	Şərqi Timor
+name.region.TM	Türkmənistan
+name.region.TN	Tunis
+name.region.TO	Tonqa
+name.region.TR	Türkiyə
+name.region.TT	Trinidad və Tobaqo
+name.region.TV	Tuvalu
+name.region.TW	Tayvan
+name.region.TZ	Tanzaniya
+name.region.UA	Ukrayna
+name.region.UG	Uqanda
+name.region.UM	ABŞ-a bağlı kiçik adacıqlar
+name.region.UN	Birləşmiş Millətlər Təşkilatı
+name.region.US	Amerika Birləşmiş Ştatları
+name.region.UY	Uruqvay
+name.region.UZ	Özbəkistan
+name.region.VA	Vatikan
+name.region.VC	Sent-Vinsent və Qrenadinlər
+name.region.VE	Venesuela
+name.region.VG	Britaniyanın Virgin adaları
+name.region.VI	ABŞ Virgin adaları
+name.region.VN	Vyetnam
+name.region.VU	Vanuatu
+name.region.WF	Uollis və Futuna
+name.region.WS	Samoa
+name.region.XA	Psevdo-Aksent
+name.region.XB	Psevdo-Bidi
+name.region.XK	Kosovo
+name.region.YE	Yəmən
+name.region.YT	Mayot
+name.region.ZA	Cənub Afrika
+name.region.ZM	Zambiya
+name.region.ZW	Zimbabve
+name.region.ZZ	Naməlum Region
+name.script.Adlm	adlam
+name.script.Arab	ərəb
+name.script.Aran	aran
+name.script.Armi	armi
+name.script.Armn	erməni
+name.script.Avst	avestan
+name.script.Bali	bali
+name.script.Batk	batak
+name.script.Beng	benqal
+name.script.Blis	blissymbols
+name.script.Bopo	bopomofo
+name.script.Brah	brahmi
+name.script.Brai	brayl
+name.script.Bugi	buqin
+name.script.Buhd	buhid
+name.script.Cakm	çakma
+name.script.Cans	birləşmiş kanada yerli yazısı
+name.script.Cari	kariyan
+name.script.Cham	çam
+name.script.Cher	çiroki
+name.script.Cirt	sirt
+name.script.Copt	koptik
+name.script.Cprt	kipr
+name.script.Cyrl	kiril
+name.script.Cyrs	qədimi kilsa kirili
+name.script.Deva	devanaqari
+name.script.Dsrt	deseret
+name.script.Egyd	misir demotik
+name.script.Egyh	misir hiyeratik
+name.script.Egyp	misir hiyeroqlif
+name.script.Ethi	efiop
+name.script.Geok	gürcü xutsuri
+name.script.Geor	gürcü
+name.script.Glag	qlaqolitik
+name.script.Goth	qotik
+name.script.Grek	yunan
+name.script.Gujr	qucarat
+name.script.Guru	qurmuxi
+name.script.Hanb	hanb
+name.script.Hang	hanqıl
+name.script.Hani	han
+name.script.Hano	hanunu
+name.script.Hans	sadələşmiş
+name.script.Hant	ənənəvi
+name.script.Hebr	ibrani
+name.script.Hira	iraqana
+name.script.Hmng	pahav monq
+name.script.Hrkt	hecalı yapon əlifbası
+name.script.Hung	qədimi macar
+name.script.Inds	hindistan
+name.script.Ital	qədimi italyalı
+name.script.Jamo	jamo
+name.script.Java	cava
+name.script.Jpan	yapon
+name.script.Kali	kayax li
+name.script.Kana	katakana
+name.script.Khar	xaroşti
+name.script.Khmr	kxmer
+name.script.Knda	kannada
+name.script.Kore	koreya
+name.script.Kthi	kti
+name.script.Lana	lanna
+name.script.Laoo	lao
+name.script.Latf	fraktur latını
+name.script.Latg	gael latını
+name.script.Latn	latın
+name.script.Lepc	lepçə
+name.script.Limb	limbu
+name.script.Lyci	lusian
+name.script.Lydi	ludian
+name.script.Mand	mandayen
+name.script.Mani	maniçayen
+name.script.Maya	maya hiyeroqlifi
+name.script.Mero	meroytik
+name.script.Mlym	malayalam
+name.script.Mong	monqol
+name.script.Moon	mun
+name.script.Mtei	meytey mayek
+name.script.Mymr	myanmar
+name.script.Nkoo	nko
+name.script.Ogam	oğam
+name.script.Olck	ol çiki
+name.script.Orkh	orxon
+name.script.Orya	oriya
+name.script.Osma	osmanya
+name.script.Perm	qədimi permik
+name.script.Phag	faqs-pa
+name.script.Phli	fli
+name.script.Phlp	flp
+name.script.Phlv	kitab paxlavi
+name.script.Phnx	foenik
+name.script.Plrd	polard fonetik
+name.script.Prti	prti
+name.script.Rjng	recəng
+name.script.Rohg	hanifi
+name.script.Roro	ronqoronqo
+name.script.Runr	runik
+name.script.Samr	samaritan
+name.script.Sara	sarati
+name.script.Saur	saurastra
+name.script.Sgnw	işarət yazısı
+name.script.Shaw	şavyan
+name.script.Sinh	sinhal
+name.script.Sund	sundan
+name.script.Sylo	siloti nəqri
+name.script.Syrc	siryak
+name.script.Syre	estrangela süryanice
+name.script.Tagb	taqbanva
+name.script.Tale	tay le
+name.script.Talu	təzə tay lu
+name.script.Taml	tamil
+name.script.Tavt	tavt
+name.script.Telu	teluqu
+name.script.Teng	tengvar
+name.script.Tfng	tifinaq
+name.script.Tglg	taqaloq
+name.script.Thaa	thana
+name.script.Thai	tay
+name.script.Tibt	tibet
+name.script.Ugar	uqarit
+name.script.Vaii	vay
+name.script.Visp	danışma səsləri
+name.script.Xpeo	qədimi fars
+name.script.Xsux	sumer-akadyan kuneyform
+name.script.Yiii	yi
+name.script.Zmth	riyazi notasiya
+name.script.Zsye	emoji
+name.script.Zsym	simvollar
+name.script.Zxxx	yazısız
+name.script.Zyyy	ümumi yazı
+name.script.Zzzz	tanınmayan yazı
+name.short.field.day	Gün
+name.short.field.dayPeriod	AM/PM
+name.short.field.era	Era
+name.short.field.hour	saat
+name.short.field.minute	dəq.
+name.short.field.month	ay
+name.short.field.quarter	rüb
+name.short.field.second	san.
+name.short.field.timeZoneName	qurşaq
+name.short.field.weekOfYear	həftə
+name.short.field.weekday	hft. günü
+name.short.field.year	il
+name.short.language.az	azəri
+name.short.language.en-GB	ingilis (BK)
+name.short.language.en-US	ingilis (ABŞ)
+name.short.region.GB	BK
+name.short.region.HK	Honq Konq
+name.short.region.MO	Makao
+name.short.region.PS	Fələstin
+name.short.region.UN	BMT
+name.short.region.US	ABŞ
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
 relative.long.day.auto	-1=dünən|0=bu gün|1=sabah
@@ -563,6 +1608,7 @@ currency.XCD	XCD|EC$|$
 currency.XCG	XCG|Cg.|
 currency.XOF	XOF|F CFA|
 currency.XPF	XPF|CFPF|
+currency.XXX	XXX|¤|
 currency.ZAR	ZAR||R
 currency.ZMW	ZMW||ZK
 grouping	1
@@ -575,6 +1621,720 @@ list.disjunction.short	{0} or {1}|{0}, {1}|{0}, {1}|{0}, or {1}
 list.unit.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 list.unit.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+name.language.aa	афар
+name.language.ab	абхаз
+name.language.ace	акин
+name.language.ada	адангме
+name.language.ady	адуҝе
+name.language.af	африкаанс
+name.language.agq	агһем
+name.language.ain	ајну
+name.language.ak	акан
+name.language.ale	алеут
+name.language.am	амһар
+name.language.an	арагон
+name.language.anp	анҝика
+name.language.ar	әрәб
+name.language.ar-001	мүасир стандарт әрәб
+name.language.arn	арауканҹа
+name.language.arp	арапаһо
+name.language.as	ассам
+name.language.asa	асу
+name.language.ast	астурија
+name.language.av	авар
+name.language.awa	авадһи
+name.language.ay	ајмара
+name.language.az	азәрбајҹан
+name.language.ba	башгырд
+name.language.ban	балли
+name.language.bas	баса
+name.language.be	беларус
+name.language.bem	бемба
+name.language.bez	бена
+name.language.bg	булгар
+name.language.bho	бхочпури
+name.language.bi	бислама
+name.language.bin	бини
+name.language.bla	сиксикә
+name.language.bm	бамбара
+name.language.bn	бенгал
+name.language.bo	тибет
+name.language.br	бретон
+name.language.brx	бодо
+name.language.bs	босниак
+name.language.bug	буҝин
+name.language.byn	блин
+name.language.ca	каталан
+name.language.ce	чечен
+name.language.ceb	себуан
+name.language.cgg	чига
+name.language.ch	чаморо
+name.language.chk	чукиз
+name.language.chm	мари
+name.language.cho	чоктау
+name.language.chr	чероки
+name.language.chy	чејен
+name.language.ckb	соран
+name.language.co	корсика
+name.language.crs	сејшел креолу
+name.language.cs	чех
+name.language.cu	славјан
+name.language.cv	чуваш
+name.language.cy	уелс
+name.language.da	данимарка
+name.language.dak	дакота
+name.language.dar	даргва
+name.language.dav	таита
+name.language.de	алман
+name.language.de-AT	Австрија алманҹасы
+name.language.de-CH	Исвечрә јүксәк алманҹасы
+name.language.dgr	догриб
+name.language.dje	зарма
+name.language.dsb	ашағы сорб
+name.language.dua	дуала
+name.language.dv	малдив
+name.language.dyo	диола
+name.language.dz	дзонга
+name.language.dzg	дазага
+name.language.ebu	ембу
+name.language.ee	еве
+name.language.efi	ефик
+name.language.eka	екаҹук
+name.language.el	јунан
+name.language.en	инҝилис
+name.language.en-AU	Австралија инҝилисҹәси
+name.language.en-CA	Канада инҝилисҹәси
+name.language.en-GB	Британија инҝилисҹәси
+name.language.en-US	Америка инҝилисҹәси
+name.language.eo	есперанто
+name.language.es	испан
+name.language.es-419	Латын Америкасы испанҹасы
+name.language.es-ES	Кастилија испанҹасы
+name.language.es-MX	Мексика испанҹасы
+name.language.et	естон
+name.language.eu	баск
+name.language.ewo	евондо
+name.language.fa	фарс
+name.language.ff	фула
+name.language.fi	фин
+name.language.fil	филиппин
+name.language.fj	фиҹи
+name.language.fo	фарер
+name.language.fon	фон
+name.language.fr	франсыз
+name.language.fr-CA	Канада франсызҹасы
+name.language.fr-CH	Исвечрә франсызҹасы
+name.language.fur	фриул
+name.language.fy	гәрби фриз
+name.language.ga	ирланд
+name.language.gaa	га
+name.language.gd	шотланд келт
+name.language.gez	гез
+name.language.gil	гилберт
+name.language.gl	галисија
+name.language.gn	гуарани
+name.language.gor	горонтало
+name.language.gsw	Исвечрә алманҹасы
+name.language.gu	гуҹарат
+name.language.guz	гуси
+name.language.gv	манкс
+name.language.gwi	гвичин
+name.language.ha	һауса
+name.language.haw	һавај
+name.language.he	иврит
+name.language.hi	һинд
+name.language.hil	һилигајнон
+name.language.hmn	монг
+name.language.hr	хорват
+name.language.hsb	јухары сорб
+name.language.ht	һаити креол
+name.language.hu	маҹар
+name.language.hup	һупа
+name.language.hy	ермәни
+name.language.hz	һереро
+name.language.ia	интерлингве
+name.language.iba	ибан
+name.language.ibb	ибибио
+name.language.id	индонезија
+name.language.ig	игбо
+name.language.ilo	илоко
+name.language.inh	ингуш
+name.language.io	идо
+name.language.is	исланд
+name.language.it	италјан
+name.language.iu	инуктитут
+name.language.ja	јапон
+name.language.jbo	лоғбан
+name.language.jgo	нгомба
+name.language.jmc	мачам
+name.language.jv	јава
+name.language.ka	ҝүрҹү
+name.language.kab	кабиле
+name.language.kac	качин
+name.language.kaj	жу
+name.language.kam	камба
+name.language.kbd	кабарда-чәркәз
+name.language.kcg	тви
+name.language.kde	маконде
+name.language.kea	кабувердиан
+name.language.kfo	коро
+name.language.kha	хази
+name.language.khq	којра чиини
+name.language.ki	кикују
+name.language.kj	куанјама
+name.language.kk	газах
+name.language.kkj	како
+name.language.kl	калааллисут
+name.language.kln	каленҹин
+name.language.km	кхмер
+name.language.kmb	кимбунду
+name.language.kn	каннада
+name.language.ko	кореја
+name.language.kok	конкани
+name.language.kpe	кпелле
+name.language.kr	канури
+name.language.krc	гарачај-балкар
+name.language.krl	карел
+name.language.kru	курух
+name.language.ks	кәшмир
+name.language.ksb	шамбала
+name.language.ksf	бафиа
+name.language.ksh	көлн
+name.language.ku	күрд
+name.language.kum	кумык
+name.language.kv	коми
+name.language.kw	корн
+name.language.ky	гырғыз
+name.language.la	латын
+name.language.lad	сефард
+name.language.lag	ланҝи
+name.language.lb	лүксембург
+name.language.lez	ләзҝи
+name.language.lg	ганда
+name.language.li	лимбург
+name.language.lkt	лакота
+name.language.ln	лингала
+name.language.lo	лаос
+name.language.loz	лози
+name.language.lrc	шимали лури
+name.language.lt	литва
+name.language.lu	луба-катанга
+name.language.lua	луба-лулуа
+name.language.lun	лунда
+name.language.luo	луо
+name.language.lus	мизо
+name.language.luy	лујиа
+name.language.lv	латыш
+name.language.mad	мадуриз
+name.language.mag	магаһи
+name.language.mai	маитили
+name.language.mak	макасар
+name.language.mas	масај
+name.language.mdf	мокша
+name.language.men	менде
+name.language.mer	меру
+name.language.mfe	морисиен
+name.language.mg	малагас
+name.language.mgh	махува-меетто
+name.language.mgo	метаʼ
+name.language.mh	маршал
+name.language.mi	маори
+name.language.mic	микмак
+name.language.min	минангкабан
+name.language.mk	македон
+name.language.ml	малајалам
+name.language.mn	монгол
+name.language.mni	манипүри
+name.language.moh	моһавк
+name.language.mos	моси
+name.language.mr	маратһи
+name.language.ms	малај
+name.language.mt	малта
+name.language.mua	мунданг
+name.language.mul	чохсајлы дилләр
+name.language.mus	крик
+name.language.mwl	миранд
+name.language.my	бирман
+name.language.myv	ерзја
+name.language.mzn	мазандаран
+name.language.na	науру
+name.language.nap	неаполитан
+name.language.naq	нама
+name.language.nb	бокмал норвеч
+name.language.nd	шимали ндебеле
+name.language.nds-NL	ашағы саксон
+name.language.ne	непал
+name.language.new	невари
+name.language.ng	ндонга
+name.language.nia	ниас
+name.language.niu	нијуан
+name.language.nl	һолланд
+name.language.nl-BE	фламанд
+name.language.nmg	квасио
+name.language.nn	нүнорск норвеч
+name.language.nnh	нҝиембоон
+name.language.nog	ногај
+name.language.nqo	нго
+name.language.nr	ҹәнуби ндебеле
+name.language.nso	шимали сото
+name.language.nus	нуер
+name.language.nv	навајо
+name.language.ny	нјанҹа
+name.language.nyn	нјанкол
+name.language.oc	окситан
+name.language.om	оромо
+name.language.or	одија
+name.language.os	осетин
+name.language.pa	пәнҹаб
+name.language.pag	пангасинан
+name.language.pam	пампанга
+name.language.pap	папјаменто
+name.language.pau	палајан
+name.language.pcm	ниҝер креол
+name.language.pl	полјак
+name.language.prg	прусс
+name.language.ps	пушту
+name.language.pt	португал
+name.language.pt-BR	Бразилија португалҹасы
+name.language.pt-PT	Португалија португалҹасы
+name.language.qu	кечуа
+name.language.quc	киче
+name.language.rap	рапануи
+name.language.rar	раротонган
+name.language.rm	романш
+name.language.rn	рунди
+name.language.ro	румын
+name.language.rof	ромбо
+name.language.ru	рус
+name.language.rup	ароман
+name.language.rw	кинјарванда
+name.language.rwk	руа
+name.language.sa	санскрит
+name.language.sad	сандаве
+name.language.sah	саха
+name.language.saq	самбуру
+name.language.sat	сантал
+name.language.sba	нгамбај
+name.language.sbp	сангу
+name.language.sc	сардин
+name.language.scn	сиҹилија
+name.language.sco	скотс
+name.language.sd	синдһи
+name.language.se	шимали сами
+name.language.seh	сена
+name.language.ses	којраборо сенни
+name.language.sg	санго
+name.language.shi	тачелит
+name.language.shn	шан
+name.language.si	синһала
+name.language.sk	словак
+name.language.sl	словен
+name.language.sm	самоа
+name.language.sma	ҹәнуби сами
+name.language.smj	луле сами
+name.language.smn	инари сами
+name.language.sms	сколт сами
+name.language.sn	шона
+name.language.snk	сонинке
+name.language.so	сомали
+name.language.sq	албан
+name.language.sr	серб
+name.language.srn	сранан тонго
+name.language.ss	свати
+name.language.ssy	саһо
+name.language.st	сесото
+name.language.su	сундан
+name.language.suk	сукума
+name.language.sv	исвеч
+name.language.sw	суаһили
+name.language.sw-CD	Конго суаһилиҹәси
+name.language.swb	комор
+name.language.syr	сурија
+name.language.ta	тамил
+name.language.te	телугу
+name.language.tem	тимне
+name.language.teo	тесо
+name.language.tet	тетум
+name.language.tg	таҹик
+name.language.th	тај
+name.language.ti	тигрин
+name.language.tig	тигре
+name.language.tk	түркмән
+name.language.tlh	клингон
+name.language.tn	свана
+name.language.to	тонган
+name.language.tpi	ток писин
+name.language.tr	түрк
+name.language.trv	тароко
+name.language.ts	сонга
+name.language.tt	татар
+name.language.tum	тумбука
+name.language.tvl	тувалу
+name.language.twq	тасаваг
+name.language.ty	тахити
+name.language.tyv	тувинјан
+name.language.tzm	Мәркәзи Атлас тамазиҹәси
+name.language.udm	удмурт
+name.language.ug	ујғур
+name.language.uk	украјна
+name.language.umb	умбунду
+name.language.und	намәлум дил
+name.language.ur	урду
+name.language.uz	өзбәк
+name.language.vai	ваи
+name.language.ve	венда
+name.language.vi	вјетнам
+name.language.vo	волапүк
+name.language.vun	вунјо
+name.language.wa	валун
+name.language.wae	валлес
+name.language.wal	валамо
+name.language.war	варај
+name.language.wo	волоф
+name.language.xal	калмык
+name.language.xh	хоса
+name.language.xog	сога
+name.language.yav	јангбен
+name.language.ybb	јемба
+name.language.yi	идиш
+name.language.yo	јоруба
+name.language.yue	кантон
+name.language.zgh	тамази
+name.language.zh	чин
+name.language.zh-Hans	садәләшмиш чин
+name.language.zh-Hant	әнәнәви чин
+name.language.zu	зулу
+name.language.zun	зуни
+name.language.zxx	дил мәзмуну јохдур
+name.language.zza	заза
+name.long.field.day	Day
+name.long.field.dayPeriod	Dayperiod
+name.long.field.era	Era
+name.long.field.hour	Hour
+name.long.field.minute	Minute
+name.long.field.month	Month
+name.long.field.quarter	Quarter
+name.long.field.second	Second
+name.long.field.timeZoneName	Zone
+name.long.field.weekOfYear	Week
+name.long.field.weekday	Day of the Week
+name.long.field.year	Year
+name.narrow.field.day	Day
+name.narrow.field.dayPeriod	Dayperiod
+name.narrow.field.era	Era
+name.narrow.field.hour	Hour
+name.narrow.field.minute	Minute
+name.narrow.field.month	Month
+name.narrow.field.quarter	Quarter
+name.narrow.field.second	Second
+name.narrow.field.timeZoneName	Zone
+name.narrow.field.weekOfYear	Week
+name.narrow.field.weekday	Day of the Week
+name.narrow.field.year	Year
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	Дүнја
+name.region.002	Африка
+name.region.003	Шимали Америка
+name.region.005	Ҹәнуби Америка
+name.region.009	Океанија
+name.region.011	Гәрби Африка
+name.region.013	Мәркәзи Америка
+name.region.014	Шәрги Африка
+name.region.015	Шимали Африка
+name.region.017	Мәркәзи Африка
+name.region.018	Ҹәнуби Африка
+name.region.019	Америка
+name.region.021	Шимал Америкасы
+name.region.029	Кариб
+name.region.030	Шәрги Асија
+name.region.034	Ҹәнуби Асија
+name.region.035	Ҹәнуб-Шәрги Асија
+name.region.039	Ҹәнуби Авропа
+name.region.053	Австралазија
+name.region.054	Меланезија
+name.region.057	Микронезија Реҝиону
+name.region.061	Полинезија
+name.region.142	Асија
+name.region.143	Мәркәзи Асија
+name.region.145	Гәрби Асија
+name.region.150	Авропа
+name.region.151	Шәрги Авропа
+name.region.154	Шимали Авропа
+name.region.155	Гәрби Авропа
+name.region.419	Латын Америкасы
+name.region.AC	Аскенсон адасы
+name.region.AD	Андорра
+name.region.AE	Бирләшмиш Әрәб Әмирликләри
+name.region.AF	Әфганыстан
+name.region.AG	Антигуа вә Барбуда
+name.region.AI	Анҝилја
+name.region.AL	Албанија
+name.region.AM	Ермәнистан
+name.region.AO	Ангола
+name.region.AQ	Антарктика
+name.region.AR	Арҝентина
+name.region.AS	Америка Самоасы
+name.region.AT	Австрија
+name.region.AU	Австралија
+name.region.AW	Аруба
+name.region.AX	Аланд адалары
+name.region.AZ	Азәрбајҹан
+name.region.BA	Боснија вә Һерсеговина
+name.region.BB	Барбадос
+name.region.BD	Бангладеш
+name.region.BE	Белчика
+name.region.BF	Буркина Фасо
+name.region.BG	Болгарыстан
+name.region.BH	Бәһрејн
+name.region.BI	Бурунди
+name.region.BJ	Бенин
+name.region.BL	Сент-Бартелеми
+name.region.BM	Бермуд адалары
+name.region.BN	Брунеј
+name.region.BO	Боливија
+name.region.BR	Бразилија
+name.region.BS	Баһам адалары
+name.region.BT	Бутан
+name.region.BV	Буве адасы
+name.region.BW	Ботсвана
+name.region.BY	Беларус
+name.region.BZ	Белиз
+name.region.CA	Канада
+name.region.CC	Кокос (Килинг) адалары
+name.region.CD	Конго-Киншаса
+name.region.CF	Мәркәзи Африка Республикасы
+name.region.CG	Конго-Браззавил
+name.region.CH	Исвечрә
+name.region.CI	Котд’ивуар
+name.region.CK	Кук адалары
+name.region.CL	Чили
+name.region.CM	Камерун
+name.region.CN	Чин
+name.region.CO	Колумбија
+name.region.CP	Клиппертон адасы
+name.region.CR	Коста Рика
+name.region.CU	Куба
+name.region.CV	Кабо-Верде
+name.region.CW	Курасао
+name.region.CX	Милад адасы
+name.region.CY	Кипр
+name.region.CZ	Чехија
+name.region.DE	Алманија
+name.region.DG	Диего Гарсија
+name.region.DJ	Ҹибути
+name.region.DK	Данимарка
+name.region.DM	Доминика
+name.region.DO	Доминикан Республикасы
+name.region.DZ	Әлҹәзаир
+name.region.EA	Сеута вә Мелилја
+name.region.EC	Еквадор
+name.region.EE	Естонија
+name.region.EG	Мисир
+name.region.ER	Еритреја
+name.region.ES	Испанија
+name.region.ET	Ефиопија
+name.region.EU	Авропа Бирлији
+name.region.FI	Финландија
+name.region.FJ	Фиҹи
+name.region.FK	Фолкленд адалары
+name.region.FM	Микронезија
+name.region.FO	Фарер адалары
+name.region.FR	Франса
+name.region.GA	Габон
+name.region.GB	Бирләшмиш Краллыг
+name.region.GD	Гренада
+name.region.GE	Ҝүрҹүстан
+name.region.GF	Франса Гвианасы
+name.region.GG	Ҝернси
+name.region.GH	Гана
+name.region.GI	Ҹәбәллүтариг
+name.region.GL	Гренландија
+name.region.GM	Гамбија
+name.region.GN	Гвинеја
+name.region.GP	Гваделупа
+name.region.GQ	Екваториал Гвинеја
+name.region.GR	Јунаныстан
+name.region.GS	Ҹәнуби Ҹорҹија вә Ҹәнуби Сендвич адалары
+name.region.GT	Гватемала
+name.region.GU	Гуам
+name.region.GW	Гвинеја-Бисау
+name.region.GY	Гајана
+name.region.HK	Һонк Конг Хүсуси Инзибати Әрази Чин
+name.region.HM	Һерд вә Макдоналд адалары
+name.region.HN	Һондурас
+name.region.HR	Хорватија
+name.region.HT	Һаити
+name.region.HU	Маҹарыстан
+name.region.IC	Канар адалары
+name.region.ID	Индонезија
+name.region.IE	Ирландија
+name.region.IL	Исраил
+name.region.IM	Мен адасы
+name.region.IN	Һиндистан
+name.region.IQ	Ираг
+name.region.IR	Иран
+name.region.IS	Исландија
+name.region.IT	Италија
+name.region.JE	Ҹерси
+name.region.JM	Јамајка
+name.region.JO	Иорданија
+name.region.JP	Јапонија
+name.region.KE	Кенија
+name.region.KG	Гырғызыстан
+name.region.KH	Камбоҹа
+name.region.KI	Кирибати
+name.region.KM	Комор адалары
+name.region.KN	Сент-Китс вә Невис
+name.region.KP	Шимали Кореја
+name.region.KR	Ҹәнуби Кореја
+name.region.KW	Күвејт
+name.region.KY	Кајман адалары
+name.region.KZ	Газахыстан
+name.region.LA	Лаос
+name.region.LB	Ливан
+name.region.LC	Сент-Лусија
+name.region.LI	Лихтенштејн
+name.region.LK	Шри-Ланка
+name.region.LR	Либерија
+name.region.LS	Лесото
+name.region.LT	Литва
+name.region.LU	Лүксембург
+name.region.LV	Латвија
+name.region.LY	Ливија
+name.region.MA	Мәракеш
+name.region.MC	Монако
+name.region.MD	Молдова
+name.region.ME	Монтенегро
+name.region.MF	Сент Мартин
+name.region.MG	Мадагаскар
+name.region.MH	Маршал адалары
+name.region.ML	Мали
+name.region.MM	Мјанма
+name.region.MN	Монголустан
+name.region.MO	Макао Хүсуси Инзибати Әрази Чин
+name.region.MP	Шимали Мариан адалары
+name.region.MQ	Мартиник
+name.region.MR	Мавританија
+name.region.MS	Монсерат
+name.region.MT	Малта
+name.region.MU	Маврики
+name.region.MV	Малдив адалары
+name.region.MW	Малави
+name.region.MX	Мексика
+name.region.MY	Малајзија
+name.region.MZ	Мозамбик
+name.region.NA	Намибија
+name.region.NC	Јени Каледонија
+name.region.NE	Ниҝер
+name.region.NF	Норфолк адасы
+name.region.NG	Ниҝерија
+name.region.NI	Никарагуа
+name.region.NL	Нидерланд
+name.region.NO	Норвеч
+name.region.NP	Непал
+name.region.NR	Науру
+name.region.NU	Ниуе
+name.region.NZ	Јени Зеландија
+name.region.OM	Оман
+name.region.PA	Панама
+name.region.PE	Перу
+name.region.PF	Франса Полинезијасы
+name.region.PG	Папуа-Јени Гвинеја
+name.region.PH	Филиппин
+name.region.PK	Пакистан
+name.region.PL	Полша
+name.region.PM	Мүгәддәс Пјер вә Микелон
+name.region.PN	Питкерн адалары
+name.region.PR	Пуерто Рико
+name.region.PT	Португалија
+name.region.PW	Палау
+name.region.PY	Парагвај
+name.region.QA	Гәтәр
+name.region.QO	Узаг Океанија
+name.region.RE	Рејунјон
+name.region.RO	Румынија
+name.region.RS	Сербија
+name.region.RU	Русија
+name.region.RW	Руанда
+name.region.SA	Сәудијјә Әрәбистаны
+name.region.SB	Соломон адалары
+name.region.SC	Сејшел адалары
+name.region.SD	Судан
+name.region.SE	Исвеч
+name.region.SG	Сингапур
+name.region.SH	Мүгәддәс Јелена
+name.region.SI	Словенија
+name.region.SJ	Свалбард вә Јан-Мајен
+name.region.SK	Словакија
+name.region.SL	Сјерра-Леоне
+name.region.SM	Сан-Марино
+name.region.SN	Сенегал
+name.region.SO	Сомали
+name.region.SR	Суринам
+name.region.SS	Ҹәнуби Судан
+name.region.ST	Сан-Томе вә Принсипи
+name.region.SV	Салвадор
+name.region.SX	Синт-Мартен
+name.region.SY	Сурија
+name.region.SZ	Свазиленд
+name.region.TA	Тристан да Кунја
+name.region.TC	Төркс вә Кајкос адалары
+name.region.TD	Чад
+name.region.TF	Франсанын Ҹәнуб Әразиләри
+name.region.TG	Того
+name.region.TH	Таиланд
+name.region.TJ	Таҹикистан
+name.region.TK	Токелау
+name.region.TL	Шәрги Тимор
+name.region.TM	Түркмәнистан
+name.region.TN	Тунис
+name.region.TO	Тонга
+name.region.TR	Түркијә
+name.region.TT	Тринидад вә Тобаго
+name.region.TV	Тувалу
+name.region.TW	Тајван
+name.region.TZ	Танзанија
+name.region.UA	Украјна
+name.region.UG	Уганда
+name.region.UM	АБШ-а бағлы кичик адаҹыглар
+name.region.US	Америка Бирләшмиш Штатлары
+name.region.UY	Уругвај
+name.region.UZ	Өзбәкистан
+name.region.VA	Ватикан
+name.region.VC	Сент-Винсент вә Гренадинләр
+name.region.VE	Венесуела
+name.region.VG	Британијанын Вирҝин адалары
+name.region.VI	АБШ Вирҝин адалары
+name.region.VN	Вјетнам
+name.region.VU	Вануату
+name.region.WF	Уоллис вә Футуна
+name.region.WS	Самоа
+name.region.XK	Косово
+name.region.YE	Јәмән
+name.region.YT	Мајот
+name.region.ZA	Ҹәнуб Африка
+name.region.ZM	Замбија
+name.region.ZW	Зимбабве
+name.region.ZZ	Намәлум Реҝион
+name.script.Cyrl	Кирил
+name.short.field.day	Day
+name.short.field.dayPeriod	Dayperiod
+name.short.field.era	Era
+name.short.field.hour	Hour
+name.short.field.minute	Minute
+name.short.field.month	Month
+name.short.field.quarter	Quarter
+name.short.field.second	Second
+name.short.field.timeZoneName	Zone
+name.short.field.weekOfYear	Week
+name.short.field.weekday	Day of the Week
+name.short.field.year	Year
+name.short.language.en-GB	инҝилис (Б.К.)
+name.short.language.en-US	инҝилис (АБШ)
+name.short.region.GB	БК
+name.short.region.HK	Һонг Конг
+name.short.region.MO	Макао
+name.short.region.US	АБШ
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
 relative.long.day.auto	-1=yesterday|0=today|1=tomorrow

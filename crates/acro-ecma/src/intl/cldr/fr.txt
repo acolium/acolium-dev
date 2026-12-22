@@ -185,6 +185,7 @@ currency.XCD	dollar des Caraïbes orientales||$|dollars des Caraïbes orientales
 currency.XCG	florin caribéen|Cg.||florins caribéens|one=florin caribéen
 currency.XOF	franc CFA (BCEAO)|F CFA||francs CFA (BCEAO)|one=franc CFA (BCEAO)
 currency.XPF	franc CFP|FCFP||francs CFP|one=franc CFP
+currency.XXX	devise inconnue ou non valide|¤||devises inconnues|one=devise inconnue
 currency.YER	riyal yéménite|||riyals yéménites|one=riyal yéménite
 currency.ZAR	rand sud-africain||R|rands sud-africains|one=rand sud-africain
 currency.ZMW	kwacha zambien||Kw|kwachas zambiens|one=kwacha zambien
@@ -199,6 +200,1179 @@ list.disjunction.short	{0} ou {1}|{0}, {1}|{0}, {1}|{0} ou {1}
 list.unit.long	{0} et {1}|{0}, {1}|{0}, {1}|{0} et {1}
 list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
 list.unit.short	{0} et {1}|{0}, {1}|{0}, {1}|{0} et {1}
+name.calendar.buddhist	calendrier bouddhiste
+name.calendar.chinese	calendrier chinois
+name.calendar.coptic	calendrier copte
+name.calendar.dangi	calendrier dangi
+name.calendar.ethioaa	calendrier éthiopien Amete Alem
+name.calendar.ethiopic	calendrier éthiopien
+name.calendar.gregory	calendrier grégorien
+name.calendar.hebrew	calendrier hébraïque
+name.calendar.indian	calendrier indien
+name.calendar.islamic	calendrier hégirien
+name.calendar.islamic-civil	calendrier hégirien (tabulaire, époque civile)
+name.calendar.islamic-tbla	calendrier hégirien (tabulaire, époque astronomique)
+name.calendar.islamic-umalqura	calendrier hégirien (Umm al-Qura)
+name.calendar.iso8601	calendrier ISO 8601
+name.calendar.japanese	calendrier japonais
+name.calendar.persian	calendrier persan
+name.calendar.roc	calendrier républicain chinois
+name.language.aa	afar
+name.language.ab	abkhaze
+name.language.ace	aceh
+name.language.ach	acoli
+name.language.ada	adangme
+name.language.ady	adyguéen
+name.language.ae	avestique
+name.language.aeb	arabe tunisien
+name.language.af	afrikaans
+name.language.afh	afrihili
+name.language.agq	aghem
+name.language.ain	aïnou
+name.language.ak	akan
+name.language.akk	akkadien
+name.language.akz	alabama
+name.language.ale	aléoute
+name.language.aln	guègue
+name.language.am	amharique
+name.language.an	aragonais
+name.language.ang	ancien anglais
+name.language.ann	obolo
+name.language.anp	angika
+name.language.ar	arabe
+name.language.ar-001	arabe standard moderne
+name.language.arc	araméen
+name.language.arn	mapuche
+name.language.aro	araona
+name.language.arp	arapaho
+name.language.arq	arabe algérien
+name.language.ars	arabe najdi
+name.language.arw	arawak
+name.language.ary	arabe marocain
+name.language.arz	arabe égyptien
+name.language.as	assamais
+name.language.asa	asu
+name.language.ase	langue des signes américaine
+name.language.ast	asturien
+name.language.atj	atikamekw
+name.language.av	avar
+name.language.avk	kotava
+name.language.awa	awadhi
+name.language.ay	aymara
+name.language.az	azerbaïdjanais
+name.language.ba	bachkir
+name.language.bal	baloutchi
+name.language.ban	balinais
+name.language.bar	bavarois
+name.language.bas	bassa
+name.language.bax	bamoun
+name.language.bbc	batak toba
+name.language.bbj	ghomalaʼ
+name.language.be	biélorusse
+name.language.bej	bedja
+name.language.bem	bemba
+name.language.bew	betawi
+name.language.bez	bena
+name.language.bfd	bafut
+name.language.bfq	badaga
+name.language.bg	bulgare
+name.language.bgc	haryanvi
+name.language.bgn	baloutchi occidental
+name.language.bho	bhodjpouri
+name.language.bi	bichelamar
+name.language.bik	bikol
+name.language.bin	bini
+name.language.bjn	banjar
+name.language.bkm	kom
+name.language.bla	siksika
+name.language.blo	anii
+name.language.bm	bambara
+name.language.bn	bengali
+name.language.bo	tibétain
+name.language.bpy	bishnupriya
+name.language.bqi	bakhtiari
+name.language.br	breton
+name.language.bra	braj
+name.language.brh	brahoui
+name.language.brx	bodo
+name.language.bs	bosniaque
+name.language.bss	akoose
+name.language.bua	bouriate
+name.language.bug	bugi
+name.language.bum	boulou
+name.language.byn	blin
+name.language.byv	médumba
+name.language.ca	catalan
+name.language.cad	caddo
+name.language.car	caribe
+name.language.cay	cayuga
+name.language.cch	atsam
+name.language.ccp	changma kodha
+name.language.ce	tchétchène
+name.language.ceb	cebuano
+name.language.cgg	kiga
+name.language.ch	chamorro
+name.language.chb	chibcha
+name.language.chg	tchaghataï
+name.language.chk	chuuk
+name.language.chm	mari
+name.language.chn	jargon chinook
+name.language.cho	choctaw
+name.language.chp	chipewyan
+name.language.chr	cherokee
+name.language.chy	cheyenne
+name.language.ckb	sorani
+name.language.clc	chilcotin
+name.language.co	corse
+name.language.cop	copte
+name.language.cps	capiznon
+name.language.cr	cree
+name.language.crg	mitchif
+name.language.crh	tatar de Crimée
+name.language.crj	cri de l’Est (dialecte du Sud)
+name.language.crk	cri des plaines
+name.language.crl	cri de l’Est (dialecte du Nord)
+name.language.crm	cri de Moose
+name.language.crr	algonquin de Caroline
+name.language.crs	créole seychellois
+name.language.cs	tchèque
+name.language.csb	kachoube
+name.language.csw	cri des marais
+name.language.cu	slavon d’église
+name.language.cv	tchouvache
+name.language.cy	gallois
+name.language.da	danois
+name.language.dak	dakota
+name.language.dar	dargwa
+name.language.dav	taita
+name.language.de	allemand
+name.language.de-AT	allemand autrichien
+name.language.de-CH	allemand suisse
+name.language.del	delaware
+name.language.den	esclave
+name.language.dgr	dogrib
+name.language.din	dinka
+name.language.dje	zarma
+name.language.doi	dogri
+name.language.dsb	bas-sorabe
+name.language.dtp	dusun central
+name.language.dua	douala
+name.language.dum	moyen néerlandais
+name.language.dv	maldivien
+name.language.dyo	diola-fogny
+name.language.dyu	dioula
+name.language.dz	dzongkha
+name.language.dzg	dazaga
+name.language.ebu	embu
+name.language.ee	éwé
+name.language.efi	éfik
+name.language.egl	émilien
+name.language.egy	égyptien ancien
+name.language.eka	ékadjouk
+name.language.el	grec
+name.language.elx	élamite
+name.language.en	anglais
+name.language.en-AU	anglais australien
+name.language.en-CA	anglais canadien
+name.language.en-GB	anglais britannique
+name.language.en-US	anglais américain
+name.language.enm	moyen anglais
+name.language.eo	espéranto
+name.language.es	espagnol
+name.language.es-419	espagnol d’Amérique latine
+name.language.es-ES	espagnol d’Espagne
+name.language.es-MX	espagnol du Mexique
+name.language.esu	youpik central
+name.language.et	estonien
+name.language.eu	basque
+name.language.ewo	éwondo
+name.language.ext	estrémègne
+name.language.fa	persan
+name.language.fa-AF	dari
+name.language.fan	fang
+name.language.fat	fanti
+name.language.ff	peul
+name.language.fi	finnois
+name.language.fil	filipino
+name.language.fit	finnois tornédalien
+name.language.fj	fidjien
+name.language.fo	féroïen
+name.language.fr	français
+name.language.fr-CA	français canadien
+name.language.fr-CH	français suisse
+name.language.frc	français cadien
+name.language.frm	moyen français
+name.language.fro	ancien français
+name.language.frp	francoprovençal
+name.language.frr	frison septentrional
+name.language.frs	frison oriental
+name.language.fur	frioulan
+name.language.fy	frison occidental
+name.language.ga	irlandais
+name.language.gaa	ga
+name.language.gag	gagaouze
+name.language.gay	gayo
+name.language.gba	gbaya
+name.language.gbz	dari zoroastrien
+name.language.gd	gaélique écossais
+name.language.gez	guèze
+name.language.gil	gilbertin
+name.language.gl	galicien
+name.language.glk	gilaki
+name.language.gmh	moyen haut-allemand
+name.language.gn	guarani
+name.language.goh	ancien haut allemand
+name.language.gon	gondi
+name.language.gor	gorontalo
+name.language.got	gotique
+name.language.grb	grebo
+name.language.grc	grec ancien
+name.language.gsw	suisse allemand
+name.language.gu	goudjarati
+name.language.guc	wayuu
+name.language.gur	gurenne
+name.language.guz	gusii
+name.language.gv	mannois
+name.language.gwi	gwichʼin
+name.language.ha	haoussa
+name.language.hai	haïda
+name.language.hak	hakka
+name.language.haw	hawaïen
+name.language.hax	haïda du Sud
+name.language.he	hébreu
+name.language.hi	hindi
+name.language.hif	hindi fidjien
+name.language.hil	hiligaynon
+name.language.hit	hittite
+name.language.hmn	hmong
+name.language.ho	hiri motu
+name.language.hr	croate
+name.language.hsb	haut-sorabe
+name.language.hsn	xiang
+name.language.ht	créole haïtien
+name.language.hu	hongrois
+name.language.hup	hupa
+name.language.hur	halkomelem
+name.language.hy	arménien
+name.language.hz	héréro
+name.language.ia	interlingua
+name.language.iba	iban
+name.language.ibb	ibibio
+name.language.id	indonésien
+name.language.ie	interlingue
+name.language.ig	igbo
+name.language.ii	yi du Sichuan
+name.language.ik	inupiaq
+name.language.ikt	inuktitut de l’Ouest canadien
+name.language.ilo	ilocano
+name.language.inh	ingouche
+name.language.io	ido
+name.language.is	islandais
+name.language.it	italien
+name.language.iu	inuktitut
+name.language.izh	ingrien
+name.language.ja	japonais
+name.language.jam	créole jamaïcain
+name.language.jbo	lojban
+name.language.jgo	ngomba
+name.language.jmc	matchamé
+name.language.jpr	judéo-persan
+name.language.jrb	judéo-arabe
+name.language.jut	jute
+name.language.jv	javanais
+name.language.ka	géorgien
+name.language.kaa	karakalpak
+name.language.kab	kabyle
+name.language.kac	kachin
+name.language.kaj	jju
+name.language.kam	kamba
+name.language.kaw	kawi
+name.language.kbd	kabarde
+name.language.kbl	kanembou
+name.language.kcg	tyap
+name.language.kde	makondé
+name.language.kea	capverdien
+name.language.ken	kényang
+name.language.kfo	koro
+name.language.kg	kikongo
+name.language.kgp	caingangue
+name.language.kha	khasi
+name.language.kho	khotanais
+name.language.khq	koyra chiini
+name.language.khw	khowar
+name.language.ki	kikuyu
+name.language.kiu	kirmanjki
+name.language.kj	kuanyama
+name.language.kk	kazakh
+name.language.kkj	kako
+name.language.kl	groenlandais
+name.language.kln	kalendjin
+name.language.km	khmer
+name.language.kmb	kimboundou
+name.language.kn	kannada
+name.language.ko	coréen
+name.language.koi	komi-permiak
+name.language.kok	konkani
+name.language.kos	kosraéen
+name.language.kpe	kpellé
+name.language.kr	kanouri
+name.language.krc	karatchaï balkar
+name.language.kri	krio
+name.language.krj	kinaray-a
+name.language.krl	carélien
+name.language.kru	kouroukh
+name.language.ks	cachemiri
+name.language.ksb	shambala
+name.language.ksf	bafia
+name.language.ksh	kölsch
+name.language.ku	kurde
+name.language.kum	koumyk
+name.language.kut	kutenai
+name.language.kv	komi
+name.language.kw	cornique
+name.language.kwk	kwak’wala
+name.language.kxv	kuvi
+name.language.ky	kirghize
+name.language.la	latin
+name.language.lad	ladino
+name.language.lag	langi
+name.language.lah	lahnda
+name.language.lam	lamba
+name.language.lb	luxembourgeois
+name.language.lez	lezghien
+name.language.lfn	lingua franca nova
+name.language.lg	ganda
+name.language.li	limbourgeois
+name.language.lij	ligure
+name.language.lil	lillooet
+name.language.liv	livonien
+name.language.lkt	lakota
+name.language.lmo	lombard
+name.language.ln	lingala
+name.language.lo	lao
+name.language.lol	mongo
+name.language.lou	créole louisianais
+name.language.loz	lozi
+name.language.lrc	lori du Nord
+name.language.lsm	samia
+name.language.lt	lituanien
+name.language.ltg	latgalien
+name.language.lu	luba-katanga (kiluba)
+name.language.lua	luba-kasaï (ciluba)
+name.language.lui	luiseño
+name.language.lun	lunda
+name.language.lus	lushaï
+name.language.luy	luyia
+name.language.lv	letton
+name.language.lzh	chinois littéraire
+name.language.lzz	laze
+name.language.mad	madurais
+name.language.maf	mafa
+name.language.mag	magahi
+name.language.mai	maïthili
+name.language.mak	makassar
+name.language.man	mandingue
+name.language.mas	maasaï
+name.language.mde	maba
+name.language.mdf	mokcha
+name.language.mdr	mandar
+name.language.men	mendé
+name.language.mer	meru
+name.language.mfe	créole mauricien
+name.language.mg	malgache
+name.language.mga	moyen irlandais
+name.language.mgh	makua
+name.language.mgo	metaʼ
+name.language.mh	marshallais
+name.language.mi	maori
+name.language.mic	micmac
+name.language.min	minangkabau
+name.language.mk	macédonien
+name.language.ml	malayalam
+name.language.mn	mongol
+name.language.mnc	mandchou
+name.language.mni	manipuri
+name.language.moe	innu-aimun
+name.language.moh	mohawk
+name.language.mos	moré
+name.language.mr	marathi
+name.language.mrj	mari occidental
+name.language.ms	malais
+name.language.mt	maltais
+name.language.mua	moundang
+name.language.mul	multilingue
+name.language.mus	creek
+name.language.mwl	mirandais
+name.language.mwr	marwarî
+name.language.mwv	mentawaï
+name.language.my	birman
+name.language.mye	myènè
+name.language.myv	erzya
+name.language.mzn	mazandérani
+name.language.na	nauruan
+name.language.nan	minnan
+name.language.nap	napolitain
+name.language.naq	nama
+name.language.nb	norvégien bokmål
+name.language.nd	ndébélé du Nord
+name.language.nds	bas-allemand
+name.language.nds-NL	bas-saxon néerlandais
+name.language.ne	népalais
+name.language.new	newari
+name.language.ng	ndonga
+name.language.nia	niha
+name.language.niu	niuéen
+name.language.njo	ao
+name.language.nl	néerlandais
+name.language.nl-BE	flamand
+name.language.nmg	ngoumba
+name.language.nn	norvégien nynorsk
+name.language.nnh	ngiemboon
+name.language.no	norvégien
+name.language.nog	nogaï
+name.language.non	vieux norrois
+name.language.nov	novial
+name.language.nqo	n’ko
+name.language.nr	ndébélé du Sud
+name.language.nso	sotho du Nord
+name.language.nus	nuer
+name.language.nv	navajo
+name.language.nwc	newarî classique
+name.language.ny	chewa
+name.language.nym	nyamwezi
+name.language.nyn	nyankolé
+name.language.nyo	nyoro
+name.language.nzi	nzema
+name.language.oc	occitan
+name.language.oj	ojibwa
+name.language.ojb	ojibwé du Nord-Ouest
+name.language.ojc	ojibwé central
+name.language.ojs	oji-cri
+name.language.ojw	ojibwé occidental
+name.language.oka	colville-okanagan
+name.language.om	oromo
+name.language.or	odia
+name.language.os	ossète
+name.language.osa	osage
+name.language.ota	turc ottoman
+name.language.pa	pendjabi
+name.language.pag	pangasinan
+name.language.pal	pahlavi
+name.language.pam	pampangan
+name.language.pap	papiamento
+name.language.pau	palau
+name.language.pcd	picard
+name.language.pcm	pidgin nigérian
+name.language.pdc	pennsilfaanisch
+name.language.pdt	bas-prussien
+name.language.peo	persan ancien
+name.language.pfl	allemand palatin
+name.language.phn	phénicien
+name.language.pi	pali
+name.language.pis	pijin
+name.language.pl	polonais
+name.language.pms	piémontais
+name.language.pnt	pontique
+name.language.pon	pohnpei
+name.language.pqm	malécite-passamaquoddy
+name.language.prg	prussien
+name.language.pro	provençal ancien
+name.language.ps	pachto
+name.language.pt	portugais
+name.language.pt-BR	portugais brésilien
+name.language.pt-PT	portugais européen
+name.language.qu	quechua
+name.language.quc	quiché
+name.language.qug	quichua du Haut-Chimborazo
+name.language.raj	rajasthani
+name.language.rap	rapanui
+name.language.rar	rarotongien
+name.language.rgn	romagnol
+name.language.rhg	rohingya
+name.language.rif	rifain
+name.language.rm	romanche
+name.language.rn	roundi
+name.language.ro	roumain
+name.language.ro-MD	moldave
+name.language.rof	rombo
+name.language.rom	romani
+name.language.rtm	rotuman
+name.language.ru	russe
+name.language.rue	ruthène
+name.language.rug	roviana
+name.language.rup	aroumain
+name.language.rw	kinyarwanda
+name.language.rwk	rwa
+name.language.sa	sanskrit
+name.language.sad	sandawe
+name.language.sah	iakoute
+name.language.sam	araméen samaritain
+name.language.saq	samburu
+name.language.sas	sasak
+name.language.sat	santali
+name.language.saz	saurashtra
+name.language.sba	ngambay
+name.language.sbp	isangu
+name.language.sc	sarde
+name.language.scn	sicilien
+name.language.sco	écossais
+name.language.sd	sindhi
+name.language.sdc	sarde sassarais
+name.language.sdh	kurde du Sud
+name.language.se	same du Nord
+name.language.see	seneca
+name.language.seh	cisena
+name.language.sei	séri
+name.language.sel	selkoupe
+name.language.ses	koyraboro senni
+name.language.sg	sango
+name.language.sga	ancien irlandais
+name.language.sgs	samogitien
+name.language.sh	serbo-croate
+name.language.shi	chleuh
+name.language.shn	shan
+name.language.shu	arabe tchadien
+name.language.si	cingalais
+name.language.sid	sidamo
+name.language.sk	slovaque
+name.language.sl	slovène
+name.language.slh	lushootseed du Sud
+name.language.sli	bas-silésien
+name.language.sly	sélayar
+name.language.sm	samoan
+name.language.sma	same du Sud
+name.language.smj	same de Lule
+name.language.smn	same d’Inari
+name.language.sms	same skolt
+name.language.sn	shona
+name.language.snk	soninké
+name.language.so	somali
+name.language.sog	sogdien
+name.language.sq	albanais
+name.language.sr	serbe
+name.language.srn	sranan tongo
+name.language.srr	sérère
+name.language.ss	swati
+name.language.ssy	saho
+name.language.st	sotho du Sud
+name.language.stq	saterlandais
+name.language.str	salish des détroits
+name.language.su	soundanais
+name.language.suk	soukouma
+name.language.sus	soussou
+name.language.sux	sumérien
+name.language.sv	suédois
+name.language.sw	swahili
+name.language.sw-CD	swahili du Congo
+name.language.swb	comorien
+name.language.syc	syriaque classique
+name.language.syr	syriaque
+name.language.szl	silésien
+name.language.ta	tamoul
+name.language.tce	tutchone du Sud
+name.language.tcy	toulou
+name.language.te	télougou
+name.language.tem	timné
+name.language.teo	teso
+name.language.ter	tereno
+name.language.tet	tétoum
+name.language.tg	tadjik
+name.language.tgx	tagish
+name.language.th	thaï
+name.language.tht	tahltan
+name.language.ti	tigrigna
+name.language.tig	tigré
+name.language.tk	turkmène
+name.language.tkl	tokelau
+name.language.tkr	tsakhour
+name.language.tl	tagalog
+name.language.tlh	klingon
+name.language.tli	tlingit
+name.language.tly	talysh
+name.language.tmh	tamacheq
+name.language.tn	tswana
+name.language.to	tongien
+name.language.tog	tonga nyasa
+name.language.tok	toki pona
+name.language.tpi	tok pisin
+name.language.tr	turc
+name.language.tru	touroyo
+name.language.trv	taroko
+name.language.ts	tsonga
+name.language.tsd	tsakonien
+name.language.tsi	tsimshian
+name.language.tt	tatar
+name.language.ttm	tutchone du Nord
+name.language.ttt	tati caucasien
+name.language.tum	tumbuka
+name.language.tvl	tuvalu
+name.language.tw	twi
+name.language.twq	tasawaq
+name.language.ty	tahitien
+name.language.tyv	touvain
+name.language.tzm	amazighe de l’Atlas central
+name.language.udm	oudmourte
+name.language.ug	ouïghour
+name.language.uga	ougaritique
+name.language.uk	ukrainien
+name.language.umb	umbundu
+name.language.und	langue indéterminée
+name.language.ur	ourdou
+name.language.uz	ouzbek
+name.language.vai	vaï
+name.language.ve	venda
+name.language.vec	vénitien
+name.language.vep	vepse
+name.language.vi	vietnamien
+name.language.vls	flamand occidental
+name.language.vmf	franconien du Main
+name.language.vmw	macua
+name.language.vo	volapük
+name.language.vot	vote
+name.language.vro	võro
+name.language.vun	vunjo
+name.language.wa	wallon
+name.language.wae	walser
+name.language.wal	walamo
+name.language.war	waray
+name.language.was	washo
+name.language.wbp	warlpiri
+name.language.wo	wolof
+name.language.wuu	wu
+name.language.xal	kalmouk
+name.language.xh	xhosa
+name.language.xmf	mingrélien
+name.language.xnr	kangri
+name.language.xog	soga
+name.language.yap	yapois
+name.language.yav	yangben
+name.language.ybb	yemba
+name.language.yi	yiddish
+name.language.yo	yoruba
+name.language.yrl	nheengatou
+name.language.yue	cantonais
+name.language.za	zhuang
+name.language.zap	zapotèque
+name.language.zbl	symboles Bliss
+name.language.zea	zélandais
+name.language.zen	zenaga
+name.language.zgh	amazighe standard marocain
+name.language.zh	chinois
+name.language.zh-Hans	chinois simplifié
+name.language.zh-Hant	chinois traditionnel
+name.language.zu	zoulou
+name.language.zun	zuñi
+name.language.zxx	sans contenu linguistique
+name.language.zza	zazaki
+name.long.field.day	jour
+name.long.field.dayPeriod	cadran
+name.long.field.era	ère
+name.long.field.hour	heure
+name.long.field.minute	minute
+name.long.field.month	mois
+name.long.field.quarter	trimestre
+name.long.field.second	seconde
+name.long.field.timeZoneName	fuseau horaire
+name.long.field.weekOfYear	semaine
+name.long.field.weekday	jour de la semaine
+name.long.field.year	année
+name.narrow.field.day	j
+name.narrow.field.dayPeriod	cadran
+name.narrow.field.era	ère
+name.narrow.field.hour	h
+name.narrow.field.minute	min
+name.narrow.field.month	m.
+name.narrow.field.quarter	trim.
+name.narrow.field.second	s
+name.narrow.field.timeZoneName	fuseau horaire
+name.narrow.field.weekOfYear	sem.
+name.narrow.field.weekday	j (sem.)
+name.narrow.field.year	a
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	Monde
+name.region.002	Afrique
+name.region.003	Amérique du Nord
+name.region.005	Amérique du Sud
+name.region.009	Océanie
+name.region.011	Afrique occidentale
+name.region.013	Amérique centrale
+name.region.014	Afrique orientale
+name.region.015	Afrique septentrionale
+name.region.017	Afrique centrale
+name.region.018	Afrique australe
+name.region.019	Amériques
+name.region.021	Amérique septentrionale
+name.region.029	Caraïbes
+name.region.030	Asie de l’Est
+name.region.034	Asie du Sud
+name.region.035	Asie du Sud-Est
+name.region.039	Europe du Sud
+name.region.053	Australasie
+name.region.054	Mélanésie
+name.region.057	région micronésienne
+name.region.061	Polynésie
+name.region.142	Asie
+name.region.143	Asie centrale
+name.region.145	Asie de l’Ouest
+name.region.150	Europe
+name.region.151	Europe de l’Est
+name.region.154	Europe du Nord
+name.region.155	Europe de l’Ouest
+name.region.202	Afrique subsaharienne
+name.region.419	Amérique latine
+name.region.AC	Île de l’Ascension
+name.region.AD	Andorre
+name.region.AE	Émirats arabes unis
+name.region.AF	Afghanistan
+name.region.AG	Antigua-et-Barbuda
+name.region.AI	Anguilla
+name.region.AL	Albanie
+name.region.AM	Arménie
+name.region.AO	Angola
+name.region.AQ	Antarctique
+name.region.AR	Argentine
+name.region.AS	Samoa américaines
+name.region.AT	Autriche
+name.region.AU	Australie
+name.region.AW	Aruba
+name.region.AX	Îles Åland
+name.region.AZ	Azerbaïdjan
+name.region.BA	Bosnie-Herzégovine
+name.region.BB	Barbade
+name.region.BD	Bangladesh
+name.region.BE	Belgique
+name.region.BF	Burkina Faso
+name.region.BG	Bulgarie
+name.region.BH	Bahreïn
+name.region.BI	Burundi
+name.region.BJ	Bénin
+name.region.BL	Saint-Barthélemy
+name.region.BM	Bermudes
+name.region.BN	Brunei
+name.region.BO	Bolivie
+name.region.BQ	Pays-Bas caribéens
+name.region.BR	Brésil
+name.region.BS	Bahamas
+name.region.BT	Bhoutan
+name.region.BV	Île Bouvet
+name.region.BW	Botswana
+name.region.BY	Biélorussie
+name.region.BZ	Belize
+name.region.CA	Canada
+name.region.CC	Îles Cocos
+name.region.CD	Congo-Kinshasa
+name.region.CF	République centrafricaine
+name.region.CG	Congo-Brazzaville
+name.region.CH	Suisse
+name.region.CI	Côte d’Ivoire
+name.region.CK	Îles Cook
+name.region.CL	Chili
+name.region.CM	Cameroun
+name.region.CN	Chine
+name.region.CO	Colombie
+name.region.CP	Île Clipperton
+name.region.CQ	Sercq
+name.region.CR	Costa Rica
+name.region.CU	Cuba
+name.region.CV	Cap-Vert
+name.region.CW	Curaçao
+name.region.CX	Île Christmas
+name.region.CY	Chypre
+name.region.CZ	Tchéquie
+name.region.DE	Allemagne
+name.region.DG	Diego Garcia
+name.region.DJ	Djibouti
+name.region.DK	Danemark
+name.region.DM	Dominique
+name.region.DO	République dominicaine
+name.region.DZ	Algérie
+name.region.EA	Ceuta et Melilla
+name.region.EC	Équateur
+name.region.EE	Estonie
+name.region.EG	Égypte
+name.region.EH	Sahara occidental
+name.region.ER	Érythrée
+name.region.ES	Espagne
+name.region.ET	Éthiopie
+name.region.EU	Union européenne
+name.region.EZ	zone euro
+name.region.FI	Finlande
+name.region.FJ	Fidji
+name.region.FK	Îles Malouines
+name.region.FM	Micronésie
+name.region.FO	Îles Féroé
+name.region.FR	France
+name.region.GA	Gabon
+name.region.GB	Royaume-Uni
+name.region.GD	Grenade
+name.region.GE	Géorgie
+name.region.GF	Guyane française
+name.region.GG	Guernesey
+name.region.GH	Ghana
+name.region.GI	Gibraltar
+name.region.GL	Groenland
+name.region.GM	Gambie
+name.region.GN	Guinée
+name.region.GP	Guadeloupe
+name.region.GQ	Guinée équatoriale
+name.region.GR	Grèce
+name.region.GS	Géorgie du Sud-et-les Îles Sandwich du Sud
+name.region.GT	Guatemala
+name.region.GU	Guam
+name.region.GW	Guinée-Bissau
+name.region.GY	Guyana
+name.region.HK	R.A.S. chinoise de Hong Kong
+name.region.HM	Îles Heard-et-MacDonald
+name.region.HN	Honduras
+name.region.HR	Croatie
+name.region.HT	Haïti
+name.region.HU	Hongrie
+name.region.IC	Îles Canaries
+name.region.ID	Indonésie
+name.region.IE	Irlande
+name.region.IL	Israël
+name.region.IM	Île de Man
+name.region.IN	Inde
+name.region.IO	Territoire britannique de l’océan Indien
+name.region.IQ	Irak
+name.region.IR	Iran
+name.region.IS	Islande
+name.region.IT	Italie
+name.region.JE	Jersey
+name.region.JM	Jamaïque
+name.region.JO	Jordanie
+name.region.JP	Japon
+name.region.KE	Kenya
+name.region.KG	Kirghizstan
+name.region.KH	Cambodge
+name.region.KI	Kiribati
+name.region.KM	Comores
+name.region.KN	Saint-Christophe-et-Niévès
+name.region.KP	Corée du Nord
+name.region.KR	Corée du Sud
+name.region.KW	Koweït
+name.region.KY	Îles Caïmans
+name.region.KZ	Kazakhstan
+name.region.LA	Laos
+name.region.LB	Liban
+name.region.LC	Sainte-Lucie
+name.region.LI	Liechtenstein
+name.region.LK	Sri Lanka
+name.region.LR	Liberia
+name.region.LS	Lesotho
+name.region.LT	Lituanie
+name.region.LU	Luxembourg
+name.region.LV	Lettonie
+name.region.LY	Libye
+name.region.MA	Maroc
+name.region.MC	Monaco
+name.region.MD	Moldavie
+name.region.ME	Monténégro
+name.region.MF	Saint-Martin
+name.region.MG	Madagascar
+name.region.MH	Îles Marshall
+name.region.MK	Macédoine du Nord
+name.region.ML	Mali
+name.region.MM	Myanmar (Birmanie)
+name.region.MN	Mongolie
+name.region.MO	R.A.S. chinoise de Macao
+name.region.MP	Îles Mariannes du Nord
+name.region.MQ	Martinique
+name.region.MR	Mauritanie
+name.region.MS	Montserrat
+name.region.MT	Malte
+name.region.MU	Maurice
+name.region.MV	Maldives
+name.region.MW	Malawi
+name.region.MX	Mexique
+name.region.MY	Malaisie
+name.region.MZ	Mozambique
+name.region.NA	Namibie
+name.region.NC	Nouvelle-Calédonie
+name.region.NE	Niger
+name.region.NF	Île Norfolk
+name.region.NG	Nigeria
+name.region.NI	Nicaragua
+name.region.NL	Pays-Bas
+name.region.NO	Norvège
+name.region.NP	Népal
+name.region.NR	Nauru
+name.region.NU	Niue
+name.region.NZ	Nouvelle-Zélande
+name.region.OM	Oman
+name.region.PA	Panama
+name.region.PE	Pérou
+name.region.PF	Polynésie française
+name.region.PG	Papouasie-Nouvelle-Guinée
+name.region.PH	Philippines
+name.region.PK	Pakistan
+name.region.PL	Pologne
+name.region.PM	Saint-Pierre-et-Miquelon
+name.region.PN	Îles Pitcairn
+name.region.PR	Porto Rico
+name.region.PS	Territoires palestiniens
+name.region.PT	Portugal
+name.region.PW	Palaos
+name.region.PY	Paraguay
+name.region.QA	Qatar
+name.region.QO	régions éloignées de l’Océanie
+name.region.RE	La Réunion
+name.region.RO	Roumanie
+name.region.RS	Serbie
+name.region.RU	Russie
+name.region.RW	Rwanda
+name.region.SA	Arabie saoudite
+name.region.SB	Îles Salomon
+name.region.SC	Seychelles
+name.region.SD	Soudan
+name.region.SE	Suède
+name.region.SG	Singapour
+name.region.SH	Sainte-Hélène
+name.region.SI	Slovénie
+name.region.SJ	Svalbard et Jan Mayen
+name.region.SK	Slovaquie
+name.region.SL	Sierra Leone
+name.region.SM	Saint-Marin
+name.region.SN	Sénégal
+name.region.SO	Somalie
+name.region.SR	Suriname
+name.region.SS	Soudan du Sud
+name.region.ST	Sao Tomé-et-Principe
+name.region.SV	Salvador
+name.region.SX	Saint-Martin (partie néerlandaise)
+name.region.SY	Syrie
+name.region.SZ	Eswatini
+name.region.TA	Tristan da Cunha
+name.region.TC	Îles Turques-et-Caïques
+name.region.TD	Tchad
+name.region.TF	Terres australes françaises
+name.region.TG	Togo
+name.region.TH	Thaïlande
+name.region.TJ	Tadjikistan
+name.region.TK	Tokelau
+name.region.TL	Timor oriental
+name.region.TM	Turkménistan
+name.region.TN	Tunisie
+name.region.TO	Tonga
+name.region.TR	Turquie
+name.region.TT	Trinité-et-Tobago
+name.region.TV	Tuvalu
+name.region.TW	Taïwan
+name.region.TZ	Tanzanie
+name.region.UA	Ukraine
+name.region.UG	Ouganda
+name.region.UM	Îles mineures éloignées des États-Unis
+name.region.UN	Nations Unies
+name.region.US	États-Unis
+name.region.UY	Uruguay
+name.region.UZ	Ouzbékistan
+name.region.VA	État de la Cité du Vatican
+name.region.VC	Saint-Vincent-et-les Grenadines
+name.region.VE	Venezuela
+name.region.VG	Îles Vierges britanniques
+name.region.VI	Îles Vierges des États-Unis
+name.region.VN	Viêt Nam
+name.region.VU	Vanuatu
+name.region.WF	Wallis-et-Futuna
+name.region.WS	Samoa
+name.region.XA	pseudo-accents
+name.region.XB	pseudo-bidi
+name.region.XK	Kosovo
+name.region.YE	Yémen
+name.region.YT	Mayotte
+name.region.ZA	Afrique du Sud
+name.region.ZM	Zambie
+name.region.ZW	Zimbabwe
+name.region.ZZ	région inconnue
+name.script.Adlm	adlam
+name.script.Arab	arabe
+name.script.Aran	nastaliq
+name.script.Armi	araméen impérial
+name.script.Armn	arménien
+name.script.Avst	avestique
+name.script.Bali	balinais
+name.script.Batk	batak
+name.script.Beng	bengali
+name.script.Blis	symboles Bliss
+name.script.Bopo	bopomofo
+name.script.Brah	brâhmî
+name.script.Brai	braille
+name.script.Bugi	bouguis
+name.script.Buhd	bouhide
+name.script.Cakm	chakma
+name.script.Cans	syllabaire autochtone canadien unifié
+name.script.Cari	carien
+name.script.Cham	cham
+name.script.Cher	cherokee
+name.script.Cirt	cirth
+name.script.Copt	copte
+name.script.Cprt	syllabaire chypriote
+name.script.Cyrl	cyrillique
+name.script.Cyrs	cyrillique (variante slavonne)
+name.script.Deva	dévanagari
+name.script.Dsrt	déséret
+name.script.Egyd	démotique égyptien
+name.script.Egyh	hiératique égyptien
+name.script.Egyp	hiéroglyphes égyptiens
+name.script.Elym	élymaïque
+name.script.Ethi	éthiopique
+name.script.Geok	géorgien khoutsouri
+name.script.Geor	géorgien
+name.script.Glag	glagolitique
+name.script.Goth	gotique
+name.script.Grek	grec
+name.script.Gujr	goudjarâtî
+name.script.Guru	gourmoukhî
+name.script.Hanb	han avec bopomofo
+name.script.Hang	hangûl
+name.script.Hani	sinogrammes
+name.script.Hano	hanounóo
+name.script.Hans	simplifié
+name.script.Hant	traditionnel
+name.script.Hebr	hébreu
+name.script.Hira	hiragana
+name.script.Hmng	pahawh hmong
+name.script.Hmnp	nyiakeng puachue hmong
+name.script.Hrkt	katakana ou hiragana
+name.script.Hung	ancien hongrois
+name.script.Inds	indus
+name.script.Ital	ancien italique
+name.script.Jamo	jamo
+name.script.Java	javanais
+name.script.Jpan	japonais
+name.script.Kali	kayah li
+name.script.Kana	katakana
+name.script.Khar	kharochthî
+name.script.Khmr	khmer
+name.script.Knda	kannara
+name.script.Kore	coréen
+name.script.Kthi	kaithî
+name.script.Lana	lanna
+name.script.Laoo	lao
+name.script.Latf	latin (variante brisée)
+name.script.Latg	latin (variante gaélique)
+name.script.Latn	latin
+name.script.Lepc	lepcha
+name.script.Limb	limbou
+name.script.Lina	linéaire A
+name.script.Linb	linéaire B
+name.script.Lyci	lycien
+name.script.Lydi	lydien
+name.script.Mand	mandéen
+name.script.Mani	manichéen
+name.script.Maya	hiéroglyphes mayas
+name.script.Mero	méroïtique
+name.script.Mlym	malayalam
+name.script.Mong	mongol
+name.script.Moon	moon
+name.script.Mtei	meitei mayek
+name.script.Mymr	birman
+name.script.Nand	nandinagari
+name.script.Nkoo	n’ko
+name.script.Ogam	ogam
+name.script.Olck	ol-chiki
+name.script.Orkh	orkhon
+name.script.Orya	odia
+name.script.Osma	osmanais
+name.script.Perm	ancien permien
+name.script.Phag	phags pa
+name.script.Phli	pehlevi des inscriptions
+name.script.Phlp	pehlevi des psautiers
+name.script.Phlv	pehlevi des livres
+name.script.Phnx	phénicien
+name.script.Plrd	phonétique de Pollard
+name.script.Prti	parthe des inscriptions
+name.script.Qaag	zawgyi
+name.script.Rjng	rejang
+name.script.Rohg	hanifi
+name.script.Roro	rongorongo
+name.script.Runr	runique
+name.script.Samr	samaritain
+name.script.Sara	sarati
+name.script.Saur	saurashtra
+name.script.Sgnw	écriture des signes
+name.script.Shaw	shavien
+name.script.Sinh	cingalais
+name.script.Sund	sundanais
+name.script.Sylo	sylotî nâgrî
+name.script.Syrc	syriaque
+name.script.Syre	syriaque estranghélo
+name.script.Syrj	syriaque occidental
+name.script.Syrn	syriaque oriental
+name.script.Tagb	tagbanoua
+name.script.Tale	taï-le
+name.script.Talu	nouveau taï-lue
+name.script.Taml	tamoul
+name.script.Tavt	taï viêt
+name.script.Telu	télougou
+name.script.Teng	tengwar
+name.script.Tfng	tifinagh
+name.script.Tglg	tagal
+name.script.Thaa	thâna
+name.script.Thai	thaï
+name.script.Tibt	tibétain
+name.script.Ugar	ougaritique
+name.script.Vaii	vaï
+name.script.Visp	parole visible
+name.script.Wcho	wantcho
+name.script.Xpeo	cunéiforme persépolitain
+name.script.Xsux	cunéiforme suméro-akkadien
+name.script.Yiii	yi
+name.script.Zinh	hérité
+name.script.Zmth	notation mathématique
+name.script.Zsye	emoji
+name.script.Zsym	symboles
+name.script.Zxxx	non écrit
+name.script.Zyyy	commun
+name.script.Zzzz	écriture inconnue
+name.short.field.day	j
+name.short.field.dayPeriod	cadran
+name.short.field.era	ère
+name.short.field.hour	h
+name.short.field.minute	min
+name.short.field.month	m.
+name.short.field.quarter	trim.
+name.short.field.second	s
+name.short.field.timeZoneName	fuseau horaire
+name.short.field.weekOfYear	sem.
+name.short.field.weekday	j (sem.)
+name.short.field.year	an
+name.short.language.az	azéri
+name.short.region.GB	R.-U.
+name.short.region.HK	Hong Kong
+name.short.region.MO	Macao
+name.short.region.PS	Palestine
+name.short.region.UN	ONU
+name.short.region.US	É.-U.
+name.variant.1606NICT	françoys de 1606
+name.variant.1694ACAD	françois académique de 1694
+name.variant.1901	orthographe allemande traditionnelle
+name.variant.1994	orthographe normalisée de Resia
+name.variant.1996	orthographe allemande de 1996
+name.variant.AREVELA	arménien oriental
+name.variant.AREVMDA	arménien occidental
+name.variant.BAKU1926	alphabet latin altaïque unifié
+name.variant.BISKE	dialecte de San Giorgio / Bila
+name.variant.BOONT	dialecte boontling
+name.variant.FONIPA	alphabet phonétique international
+name.variant.FONUPA	alphabet phonétique ouralique
+name.variant.LIPAW	dialecte lipovaz de Resia
+name.variant.MONOTON	monotonique
+name.variant.NEDIS	dialecte de Natisone
+name.variant.NJIVA	dialecte de Gniva / Njiva
+name.variant.OSOJS	dialecte d’Oseacco / Osojane
+name.variant.PINYIN	pinyin
+name.variant.POLYTON	polytonique
+name.variant.POSIX	informatique
+name.variant.REVISED	orthographe révisée
+name.variant.ROZAJ	dialecte de Resia
+name.variant.SAAHO	dialecte saho
+name.variant.SCOTLAND	anglais standard écossais
+name.variant.SCOUSE	dialecte scouse
+name.variant.SOLBA	dialecte de Stolvizza / Solbica
+name.variant.TARASK	orthographe taraskievica
+name.variant.VALENCIA	valencien
+name.variant.WADEGILE	Wade-Giles
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤;(#,##0.00 ¤)|#,##0.00 ¤;(#,##0.00 ¤)|{0}–{1}
 relative.long.day.auto	-2=avant-hier|-1=hier|0=aujourd’hui|1=demain|2=après-demain
@@ -428,6 +1602,10 @@ unit.short.week	sem.|{0}/sem.|{0} sem.
 unit.short.yard	yd||{0} yd
 unit.short.year	ans|{0}/an|{0} ans|one={0} an
 =fr-BE
+name.language.frp	franco-provençal
+name.language.goh	ancien haut-allemand
+name.language.gu	gujarati
+name.region.GS	Îles Géorgie du Sud et Sandwich du Sud
 =fr-BF
 =fr-BI
 currency.BIF	franc burundais|FBu||francs burundais|one=franc burundais
@@ -497,8 +1675,123 @@ currency.WST	tala|||talas|one=tala
 currency.XAF	franc CFA (BEAC)|||francs CFA (BEAC)|one=franc CFA (BEAC)
 currency.XOF	franc CFA (BCEAO)|||francs CFA (BCEAO)|one=franc CFA (BCEAO)
 currency.XPF	franc CFP|||francs CFP|one=franc CFP
+currency.XXX	Devise inconnue|¤||(devise inconnue)
 currency.YER	rial yéménite|||rials yéménites|one=rial yéménite
 currency.ZMW	kwacha zambien||ZK|kwachas zambiens|one=kwacha zambien
+name.language.ady	adygué
+name.language.ang	vieil anglais
+name.language.asa	asou
+name.language.bbj	ghomala
+name.language.bik	bicol
+name.language.byn	bilen
+name.language.byv	medumba
+name.language.chg	tchagatay
+name.language.chn	chinook
+name.language.ckb	kurde central
+name.language.cr	cri
+name.language.crg	michif
+name.language.crl	cri du Nord-Est
+name.language.crr	algonquin de la Caroline
+name.language.den	slave
+name.language.dgr	tlicho
+name.language.ebu	embou
+name.language.esu	yupik central
+name.language.ewo	ewondo
+name.language.frc	cajun
+name.language.frp	franco-provençal
+name.language.goh	vieux haut-allemand
+name.language.gu	gujarati
+name.language.ii	yi de Sichuan
+name.language.ken	kenyang
+name.language.kl	kalaallisut
+name.language.ks	kashmiri
+name.language.ksb	chambala
+name.language.liv	live
+name.language.lu	luba-katanga
+name.language.lzh	chinois classique
+name.language.mgh	makhuwa-meetto
+name.language.mgo	meta’
+name.language.mwr	marwari
+name.language.mwv	mentawai
+name.language.nds-NL	bas saxon
+name.language.njo	ao naga
+name.language.nmg	kwasio
+name.language.nwc	newari classique
+name.language.nyn	nkole
+name.language.oka	okanagan
+name.language.pau	palauan
+name.language.pdc	allemand de Pennsylvanie
+name.language.pdt	bas allemand mennonite
+name.language.peo	vieux perse
+name.language.pfl	palatin
+name.language.pis	pidgin
+name.language.pro	ancien occitan
+name.language.quc	k’iche’
+name.language.rar	rarotonga
+name.language.sbp	sangu
+name.language.sdh	kurde méridional
+name.language.sei	seri
+name.language.sga	vieil irlandais
+name.language.sly	selayar
+name.language.smn	sami d’Inari
+name.language.stq	frison de Saterland
+name.language.sus	sosso
+name.language.sw-CD	swahili congolais
+name.language.tru	turoyo
+name.language.tzm	tamazight
+name.narrow.field.weekday	j de la semaine
+name.region.030	Asie orientale
+name.region.039	Europe méridionale
+name.region.145	Asie occidentale
+name.region.151	Europe orientale
+name.region.154	Europe septentrionale
+name.region.155	Europe occidentale
+name.region.AC	île de l’Ascension
+name.region.AX	îles d’Åland
+name.region.BN	Brunéi
+name.region.BV	île Bouvet
+name.region.BY	Bélarus
+name.region.BZ	Bélize
+name.region.CC	îles Cocos (Keeling)
+name.region.CK	îles Cook
+name.region.CP	île Clipperton
+name.region.CX	île Christmas
+name.region.FK	îles Malouines
+name.region.FO	îles Féroé
+name.region.HM	îles Heard et McDonald
+name.region.IC	îles Canaries
+name.region.IM	île de Man
+name.region.KG	Kirghizistan
+name.region.KN	Saint‑Kitts‑et‑Nevis
+name.region.LR	Libéria
+name.region.MF	Saint-Martin (France)
+name.region.MM	Myanmar
+name.region.MP	Mariannes du Nord
+name.region.NF	île Norfolk
+name.region.NG	Nigéria
+name.region.PN	îles Pitcairn
+name.region.QO	Océanie lointaine
+name.region.RE	la Réunion
+name.region.SX	Saint-Martin (Pays-Bas)
+name.region.TL	Timor-Leste
+name.region.UM	îles mineures éloignées des États-Unis
+name.region.VA	Cité du Vatican
+name.region.VE	Vénézuéla
+name.region.VG	îles Vierges britanniques
+name.region.VI	îles Vierges américaines
+name.region.VN	Vietnam
+name.script.Deva	devanagari
+name.script.Gujr	gujarati
+name.script.Hanb	hanb
+name.script.Hans	idéogrammes han simplifiés
+name.script.Hant	idéogrammes han traditionnels
+name.script.Hrkt	syllabaires japonais
+name.script.Olck	ol chiki
+name.script.Zsye	émoji
+name.short.field.weekday	j de la semaine
+name.short.field.year	a
+name.short.language.en-GB	anglais (R.-U.)
+name.short.language.en-US	anglais (É.-U.)
 relative.long.quarter.auto	-1=le trimestre dernier|0=ce trimestre-ci|1=le trimestre prochain
 relative.narrow.quarter.auto	-1=trim. dernier|0=ce trim.|1=trim.prochain
 relative.narrow.second.future	+{0} s|one=+ {0} s
@@ -588,6 +1881,9 @@ currency.CDF	franc congolais|FC||francs congolais|one=franc congolais
 =fr-CF
 =fr-CG
 =fr-CH
+name.language.gu	goudjrati
+name.language.pdc	allemand de Pennsylvanie
+name.language.sdh	kurde méridional
 patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤;(#,##0.00 ¤)|#,##0.00 ¤;(#,##0.00 ¤)|{0}–{1}
 symbols.latn	,|'|%|+|-|≃|E|∞|NaN|:|.|
 =fr-CI
@@ -604,6 +1900,13 @@ currency.GNF	franc guinéen|FG||francs guinéens|one=franc guinéen
 =fr-GQ
 =fr-HT
 currency.HTG	gourde haïtienne|G||gourdes haïtiennes|one=gourde haïtienne
+name.narrow.field.day	jr.
+name.narrow.field.hour	hr
+name.narrow.field.minute	min.
+name.narrow.field.second	sec.
+name.short.field.day	jr.
+name.short.field.hour	hr
+name.short.field.minute	min.
 unit.long.hectare	carreau||{0}carreaux|one={0}carreau
 unit.narrow.gram	gr.|{0}/g|{0}g
 unit.short.gram	g|{0}/g|{0}gr
