@@ -62,6 +62,12 @@ impl Calendar {
         ids
     }
 
+    /// The calendar with an identifier in canonical form.
+    pub(crate) fn named(id: &str) -> Option<Calendar> {
+        let found = CALENDARS.iter().find(|(_, name)| *name == id);
+        found.map(|(calendar, _)| *calendar)
+    }
+
     pub(crate) fn id(self) -> &'static str {
         CALENDARS[self as usize].1
     }

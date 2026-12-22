@@ -190,6 +190,294 @@ currency.YER	jemenski rial|||jemenskih rialov|one=jemenski rial|two=jemenska ria
 currency.ZAR	južnoafriški rand||R|južnoafriških randov|one=južnoafriški rand|two=južnoafriška randa|few=južnoafriški randi
 currency.ZMW	zambijska kvača||ZK|zambijskih kvač|one=zambijska kvača|two=zambijski kvači|few=zambijske kvače
 currency.ZWG	zimbabvejsko zlato|||zimbabvejsko zlato|two=zimbabvejska zlata|few=zimbabvejska zlata
+date.buddhist.era.a	bud. kol.
+date.buddhist.era.n	BK
+date.buddhist.era.w	budistični koledar
+date.buddhist.month.fa	jan.|feb.|mar.|apr.|maj|jun.|jul.|avg.|sep.|okt.|nov.|dec.
+date.buddhist.month.fn	j|f|m|a|m|j|j|a|s|o|n|d
+date.buddhist.month.fw	januar|februar|marec|april|maj|junij|julij|avgust|september|oktober|november|december
+date.buddhist.period.sa	midnight=poln.|am=dop.|noon=pold.|pm=pop.|morning1=jut.|morning2=dop.|afternoon1=pop.|evening1=več.|night1=noč
+date.buddhist.period.sn	midnight=24.00|am=d|noon=12.00|pm=p|morning1=j|morning2=d|afternoon1=p|evening1=v|night1=n
+date.buddhist.period.sw	midnight=polnoč|am=dopoldne|noon=poldne|pm=popoldne|morning1=jutro|morning2=dopoldne|afternoon1=popoldne|evening1=večer|night1=noč
+date.chinese.between	{0} – {1}
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.format.EBh	E h B
+date.chinese.format.EBhm	E h:mm B
+date.chinese.format.EBhms	E h:mm:ss B
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Ed	d, E
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	r MMM
+date.chinese.format.GyMMMEd	r MMM d, E
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	r MMM d
+date.chinese.format.GyMd	-
+date.chinese.format.MEd	MM-dd, E
+date.chinese.format.MMMEd	MMM d, E
+date.chinese.format.MMMMd	MMMM d
+date.chinese.format.MMMd	MMM d
+date.chinese.format.Md	MM-dd
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.h	h a
+date.chinese.format.hm	h:mm a
+date.chinese.format.hms	h:mm:ss a
+date.chinese.format.y	r(U)
+date.chinese.format.yyyy	r(U)
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	r-MM-dd, E
+date.chinese.format.yyyyMMM	r MMM
+date.chinese.format.yyyyMMMEd	r MMM d, E
+date.chinese.format.yyyyMMMM	r(U) MMMM
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	r MMM d
+date.chinese.format.yyyyMd	r-MM-dd
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.period.sa	midnight=poln.|am=dop.|noon=pold.|pm=pop.|morning1=jut.|morning2=dop.|afternoon1=pop.|evening1=več.|night1=noč
+date.chinese.period.sn	midnight=24.00|am=d|noon=12.00|pm=p|morning1=j|morning2=d|afternoon1=p|evening1=v|night1=n
+date.chinese.period.sw	midnight=polnoč|am=dopoldne|noon=poldne|pm=popoldne|morning1=jutro|morning2=dopoldne|afternoon1=popoldne|evening1=večer|night1=noč
+date.chinese.range.Bh	B=h B – h B|h=h–h B
+date.chinese.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.M	M=MM–MM
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMM	M=LLL–LLL
+date.chinese.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.d	d=d–d
+date.chinese.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.chinese.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	r(U) MMMM d, EEEE|r(U) MMMM d|r MMM d|r-MM-dd
+date.coptic.era.a	AM
+date.coptic.month.fa	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.period.sa	midnight=poln.|am=dop.|noon=pold.|pm=pop.|morning1=jut.|morning2=dop.|afternoon1=pop.|evening1=več.|night1=noč
+date.coptic.period.sn	midnight=24.00|am=d|noon=12.00|pm=p|morning1=j|morning2=d|afternoon1=p|evening1=v|night1=n
+date.coptic.period.sw	midnight=polnoč|am=dopoldne|noon=poldne|pm=popoldne|morning1=jutro|morning2=dopoldne|afternoon1=popoldne|evening1=večer|night1=noč
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.period.sa	midnight=poln.|am=dop.|noon=pold.|pm=pop.|morning1=jut.|morning2=dop.|afternoon1=pop.|evening1=več.|night1=noč
+date.dangi.period.sn	midnight=24.00|am=d|noon=12.00|pm=p|morning1=j|morning2=d|afternoon1=p|evening1=v|night1=n
+date.dangi.period.sw	midnight=polnoč|am=dopoldne|noon=poldne|pm=popoldne|morning1=jutro|morning2=dopoldne|afternoon1=popoldne|evening1=večer|night1=noč
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.period.sa	midnight=poln.|am=dop.|noon=pold.|pm=pop.|morning1=jut.|morning2=dop.|afternoon1=pop.|evening1=več.|night1=noč
+date.ethiopic.period.sn	midnight=24.00|am=d|noon=12.00|pm=p|morning1=j|morning2=d|afternoon1=p|evening1=v|night1=n
+date.ethiopic.period.sw	midnight=polnoč|am=dopoldne|noon=poldne|pm=popoldne|morning1=jutro|morning2=dopoldne|afternoon1=popoldne|evening1=večer|night1=noč
+date.generic.era.a	ERA0|ERA1
+date.generic.format.EBhm	E, h:mm B
+date.generic.format.EBhms	E, h:mm:ss B
+date.generic.format.GyM	M/y G
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.d	d
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	y G
+date.generic.format.yyyyM	M/y G
+date.generic.format.yyyyMEd	E, d. M. y G
+date.generic.format.yyyyMMM	MMM y G
+date.generic.format.yyyyMMMEd	E, d. MMM y G
+date.generic.format.yyyyMMMM	MMMM y G
+date.generic.format.yyyyMMMd	d. MMM y G
+date.generic.format.yyyyMd	d. M. y G
+date.generic.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sa	midnight=poln.|am=dop.|noon=pold.|pm=pop.|morning1=jut.|morning2=dop.|afternoon1=pop.|evening1=več.|night1=noč
+date.generic.period.sn	midnight=24.00|am=d|noon=12.00|pm=p|morning1=j|morning2=d|afternoon1=p|evening1=v|night1=n
+date.generic.period.sw	midnight=polnoč|am=dopoldne|noon=poldne|pm=popoldne|morning1=jutro|morning2=dopoldne|afternoon1=popoldne|evening1=večer|night1=noč
+date.generic.range.GyM	G=M y GGGGG–M y GGGGG|M=M y–M y GGGGG|y=M y–M y GGGGG
+date.generic.range.GyMEd	d=E, d. M y–E, d. M y GGGGG|G=E, d. M y GGGGG–E, d. M y GGGGG|M=E, d. M y–E, d. M y GGGGG|y=E, d. M y–E, d. M y GGGGG
+date.generic.range.GyMd	d=d. M y–d. M y GGGGG|G=d. M y GGGGG–d. M y GGGGG|M=d. M y–d. M y GGGGG|y=d. M y–d. M y GGGGG
+date.generic.range.H	H=HH–HH
+date.generic.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.generic.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.generic.range.Hv	H=HH–HH v
+date.generic.range.h	a=h a – h a|h=h–h a
+date.generic.range.yMMMEd	d=E, d. MMM–E, d. MMM y|M=E, d. MMM–E, d. MMM y|y=E, d. MMM y–E, d. MMM y
+date.generic.range.yMd	d=d. M. y–d. M. y|M=d. M.–d. M. y|y=d. M. y–d. M. y
+date.generic.styles	EEEE, dd. MMMM y G|dd. MMMM y G|d. MMM y G|d. MM. yy GGGGG
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0}–{1}
+date.gregorian.day.fa	ned.|pon.|tor.|sre.|čet.|pet.|sob.
+date.gregorian.day.fn	n|p|t|s|č|p|s
+date.gregorian.day.fw	nedelja|ponedeljek|torek|sreda|četrtek|petek|sobota
+date.gregorian.era.a	pr. Kr.|po Kr.
+date.gregorian.era.w	pred Kristusom|po Kristusu
+date.gregorian.format.Bh	h B
+date.gregorian.format.Bhm	h:mm B
+date.gregorian.format.Bhms	h:mm:ss B
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E, h B
+date.gregorian.format.EBhm	E h:mm B
+date.gregorian.format.EBhms	E h:mm:ss B
+date.gregorian.format.EHm	E, HH:mm
+date.gregorian.format.EHms	E, HH:mm:ss
+date.gregorian.format.Ed	E, d.
+date.gregorian.format.Eh	E, h a
+date.gregorian.format.Ehm	E, h:mm a
+date.gregorian.format.Ehms	E, h:mm:ss a
+date.gregorian.format.Gy	y G
+date.gregorian.format.GyM	MMM y G
+date.gregorian.format.GyMEd	E, d. M. y G
+date.gregorian.format.GyMMM	MMM y G
+date.gregorian.format.GyMMMEd	E, d. MMM y G
+date.gregorian.format.GyMMMd	d. MMM y G
+date.gregorian.format.GyMd	d. M. y GGGGG
+date.gregorian.format.H	HH
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	HH v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	E, d. M.
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	E, d. MMM
+date.gregorian.format.MMMMd	d. MMMM
+date.gregorian.format.MMMd	d. MMM
+date.gregorian.format.Md	d. M.
+date.gregorian.format.d	d.
+date.gregorian.format.h	h a
+date.gregorian.format.hm	h:mm a
+date.gregorian.format.hms	h:mm:ss a
+date.gregorian.format.hmsv	h:mm:ss a v
+date.gregorian.format.hmv	h:mm a v
+date.gregorian.format.hv	h a v
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	M/y
+date.gregorian.format.yMEd	E, d. M. y
+date.gregorian.format.yMMM	MMM y
+date.gregorian.format.yMMMEd	E, d. MMM y
+date.gregorian.format.yMMMM	MMMM y
+date.gregorian.format.yMMMd	d. MMM y
+date.gregorian.format.yMd	d. M. y
+date.gregorian.join	{1} {0}|{1} {0}|{1}, {0}|{1}, {0}
+date.gregorian.join-at	{1} 'ob' {0}|{1} 'ob' {0}|{1}, {0}|{1}, {0}
+date.gregorian.month.fa	jan.|feb.|mar.|apr.|maj|jun.|jul.|avg.|sep.|okt.|nov.|dec.
+date.gregorian.month.fn	j|f|m|a|m|j|j|a|s|o|n|d
+date.gregorian.month.fw	januar|februar|marec|april|maj|junij|julij|avgust|september|oktober|november|december
+date.gregorian.period.fa	midnight=opoln.|am=dop.|noon=opold.|pm=pop.|morning1=zjut.|morning2=dop.|afternoon1=pop.|evening1=zveč.|night1=ponoči
+date.gregorian.period.fn	midnight=24.00|am=d|noon=12.00|pm=p|morning1=zj|morning2=d|afternoon1=p|evening1=zv|night1=po
+date.gregorian.period.fw	midnight=opolnoči|am=dop.|noon=opoldne|pm=pop.|morning1=zjutraj|morning2=dopoldan|afternoon1=popoldan|evening1=zvečer|night1=ponoči
+date.gregorian.period.sa	midnight=poln.|am=dop.|noon=pold.|pm=pop.|morning1=jut.|morning2=dop.|afternoon1=pop.|evening1=več.|night1=noč
+date.gregorian.period.sn	midnight=24.00|am=d|noon=12.00|pm=p|morning1=j|morning2=d|afternoon1=p|evening1=v|night1=n
+date.gregorian.period.sw	midnight=polnoč|am=dopoldne|noon=poldne|pm=popoldne|morning1=jutro|morning2=dopoldne|afternoon1=popoldne|evening1=večer|night1=noč
+date.gregorian.range.Bh	B=h B–h B|h=h–h B
+date.gregorian.range.Bhm	B=h:mm B–h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.gregorian.range.Gy	G=y G–y G|y=y–y G
+date.gregorian.range.GyM	G=MM. y GGGGG–MM. y GGGGG|M=MM. y–MM. y GGGGG|y=MM. y–MM. y GGGGG
+date.gregorian.range.GyMEd	d=E, d. M. y–E, d. M. y GGGGG|G=E, d. M. y GGGGG–E, d. M. y GGGGG|M=E, d. M. y–E, d. M. y GGGGG|y=E, d. M. y–E, d. M. y GGGGG
+date.gregorian.range.GyMMM	G=MMM y G–MMM y G|M=MMM–MMM y G|y=MMM y–MMM y G
+date.gregorian.range.GyMMMEd	d=E, d. MMM–E, d. MMM y G|G=E, d. MMM y G–E, d. MMM y G|M=E, d. MMM–E, d. MMM y G|y=E, d. MMM y–E, d. MMM y G
+date.gregorian.range.GyMMMd	d=d.–d. MMM y G|G=d. MMM y G–d. MMM y G|M=d. MMM–d. MMM y G|y=d. MMM y–d. MMM y G
+date.gregorian.range.GyMd	d=d.–d. M. y GGGGG|G=d. M. y GGGGG–d. M. y GGGGG|M=d. M. y–d. M. y GGGGG|y=d. M. y–d. M. y GGGGG
+date.gregorian.range.H	H=H–H
+date.gregorian.range.Hm	H=H:mm–H:mm|m=H:mm–H:mm
+date.gregorian.range.Hmv	H=H:mm–H:mm v|m=H:mm–H:mm v
+date.gregorian.range.Hv	H=H–H v
+date.gregorian.range.M	M=M.–M.
+date.gregorian.range.MEd	d=E, d.–E, d. M.|M=E, d. M.–E, d. M.
+date.gregorian.range.MMM	M=MMM–MMM
+date.gregorian.range.MMMEd	d=E, d.–E, d. MMM|M=E, d. MMM–E, d. MMM
+date.gregorian.range.MMMd	d=d.–d. MMM|M=d. MMM–d. MMM
+date.gregorian.range.Md	d=d.–d. M.|M=d. M.–d. M.
+date.gregorian.range.d	d=d.–d.
+date.gregorian.range.h	a=h a–h a|h=h–h a
+date.gregorian.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.gregorian.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=M.–M. y|y=M. y–M. y
+date.gregorian.range.yMEd	d=E, d.–E, d. M. y|M=E, d. M.–E, d. M. y|y=E, d. M. y–E, d. M. y
+date.gregorian.range.yMMM	M=MMM–MMM y|y=MMM y–MMM y
+date.gregorian.range.yMMMEd	d=E, d.–E, d. MMM y|M=E, d. MMM–E, d. MMM y|y=E, d. MMM y–E, d. MMM y
+date.gregorian.range.yMMMM	M=MMMM–MMMM y|y=MMMM y–MMMM y
+date.gregorian.range.yMMMd	d=d.–d. MMM y|M=d. MMM–d. MMM y|y=d. MMM y–d. MMM y
+date.gregorian.range.yMd	d=d.–d. M. y|M=d. M.–d. M. y|y=d. M. y–d. M. y
+date.gregorian.styles	EEEE, d. MMMM y|d. MMMM y|d. MMM y|d. M. y
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+date.hebrew.era.a	AM
+date.hebrew.month.fa	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.period.sa	midnight=poln.|am=dop.|noon=pold.|pm=pop.|morning1=jut.|morning2=dop.|afternoon1=pop.|evening1=več.|night1=noč
+date.hebrew.period.sn	midnight=24.00|am=d|noon=12.00|pm=p|morning1=j|morning2=d|afternoon1=p|evening1=v|night1=n
+date.hebrew.period.sw	midnight=polnoč|am=dopoldne|noon=poldne|pm=popoldne|morning1=jutro|morning2=dopoldne|afternoon1=popoldne|evening1=večer|night1=noč
+date.indian.era.a	Śaka
+date.indian.month.fa	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.month.fw	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.period.sa	midnight=poln.|am=dop.|noon=pold.|pm=pop.|morning1=jut.|morning2=dop.|afternoon1=pop.|evening1=več.|night1=noč
+date.indian.period.sn	midnight=24.00|am=d|noon=12.00|pm=p|morning1=j|morning2=d|afternoon1=p|evening1=v|night1=n
+date.indian.period.sw	midnight=polnoč|am=dopoldne|noon=poldne|pm=popoldne|morning1=jutro|morning2=dopoldne|afternoon1=popoldne|evening1=večer|night1=noč
+date.islamic.era.a	AH|BH
+date.islamic.month.fa	Muh.|Saf.|Rab. I|Rab. II|Jum. I|Jum. II|Raj.|Sha.|Ram.|Shaw.|Dhuʻl-Q.|Dhuʻl-H.
+date.islamic.month.fw	Muharram|Safar|Rabiʻ I|Rabiʻ II|Jumada I|Jumada II|Rajab|Shaʻban|Ramadan|Shawwal|Dhuʻl-Qiʻdah|Dhuʻl-Hijjah
+date.islamic.period.sa	midnight=poln.|am=dop.|noon=pold.|pm=pop.|morning1=jut.|morning2=dop.|afternoon1=pop.|evening1=več.|night1=noč
+date.islamic.period.sn	midnight=24.00|am=d|noon=12.00|pm=p|morning1=j|morning2=d|afternoon1=p|evening1=v|night1=n
+date.islamic.period.sw	midnight=polnoč|am=dopoldne|noon=poldne|pm=popoldne|morning1=jutro|morning2=dopoldne|afternoon1=popoldne|evening1=večer|night1=noč
+date.japanese.era.a	Meiji|Taishō|Shōwa|Heisei|Reiwa
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	jan.|feb.|mar.|apr.|maj|jun.|jul.|avg.|sep.|okt.|nov.|dec.
+date.japanese.month.fn	j|f|m|a|m|j|j|a|s|o|n|d
+date.japanese.month.fw	januar|februar|marec|april|maj|junij|julij|avgust|september|oktober|november|december
+date.japanese.period.sa	midnight=poln.|am=dop.|noon=pold.|pm=pop.|morning1=jut.|morning2=dop.|afternoon1=pop.|evening1=več.|night1=noč
+date.japanese.period.sn	midnight=24.00|am=d|noon=12.00|pm=p|morning1=j|morning2=d|afternoon1=p|evening1=v|night1=n
+date.japanese.period.sw	midnight=polnoč|am=dopoldne|noon=poldne|pm=popoldne|morning1=jutro|morning2=dopoldne|afternoon1=popoldne|evening1=večer|night1=noč
+date.persian.era.a	AP
+date.persian.month.fa	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.month.fw	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.period.sa	midnight=poln.|am=dop.|noon=pold.|pm=pop.|morning1=jut.|morning2=dop.|afternoon1=pop.|evening1=več.|night1=noč
+date.persian.period.sn	midnight=24.00|am=d|noon=12.00|pm=p|morning1=j|morning2=d|afternoon1=p|evening1=v|night1=n
+date.persian.period.sw	midnight=polnoč|am=dopoldne|noon=poldne|pm=popoldne|morning1=jutro|morning2=dopoldne|afternoon1=popoldne|evening1=večer|night1=noč
+date.roc.era.a	pred RK|Minguo koledar
+date.roc.month.fa	jan.|feb.|mar.|apr.|maj|jun.|jul.|avg.|sep.|okt.|nov.|dec.
+date.roc.month.fn	j|f|m|a|m|j|j|a|s|o|n|d
+date.roc.month.fw	januar|februar|marec|april|maj|junij|julij|avgust|september|oktober|november|december
+date.roc.period.sa	midnight=poln.|am=dop.|noon=pold.|pm=pop.|morning1=jut.|morning2=dop.|afternoon1=pop.|evening1=več.|night1=noč
+date.roc.period.sn	midnight=24.00|am=d|noon=12.00|pm=p|morning1=j|morning2=d|afternoon1=p|evening1=v|night1=n
+date.roc.period.sw	midnight=polnoč|am=dopoldne|noon=poldne|pm=popoldne|morning1=jutro|morning2=dopoldne|afternoon1=popoldne|evening1=večer|night1=noč
 grouping	2
 list.conjunction.long	{0} in {1}|{0}, {1}|{0}, {1}|{0} in {1}
 list.conjunction.narrow	{0} in {1}|{0}, {1}|{0}, {1}|{0} in {1}
@@ -1497,3 +1785,321 @@ unit.short.terabyte	TB||{0} TB
 unit.short.week	tedni|{0}/t|{0} t
 unit.short.yard	yd||{0} yd
 unit.short.year	leta|{0}/l|{0} l
+zone	GMT {0}|+HH.mm;-HH.mm|{0} (lokalni čas)|{1} ({0})
+zone.meta.Afghanistan	|Afganistanski čas||||
+zone.meta.Africa_Central	|Centralnoafriški čas||||
+zone.meta.Africa_Eastern	|Vzhodnoafriški čas||||
+zone.meta.Africa_Southern	|Južnoafriški čas||||
+zone.meta.Africa_Western	|Zahodnoafriški čas||||
+zone.meta.Alaska	Aljaški čas|Aljaški standardni čas|Aljaški poletni čas|||
+zone.meta.Amazon	Amazonski čas|Amazonski standardni čas|Amazonski poletni čas|||
+zone.meta.America_Central	Centralni čas|Centralni standardni čas|Centralni poletni čas|||
+zone.meta.America_Eastern	Vzhodni čas|Vzhodni standardni čas|Vzhodni poletni čas|||
+zone.meta.America_Mountain	Gorski čas|Gorski standardni čas|Gorski poletni čas|||
+zone.meta.America_Pacific	Pacifiški čas|Pacifiški standardni čas|Pacifiški poletni čas|||
+zone.meta.Anadyr	Anadirski čas|Anadirski standardni čas|Anadirski poletni čas|||
+zone.meta.Apia	Čas: Apia|Standardni čas: Apia|Poletni čas: Apia|||
+zone.meta.Arabian	Arabski čas|Arabski standardni čas|Arabski poletni čas|||
+zone.meta.Argentina	Argentinski čas|Argentinski standardni čas|Argentinski poletni čas|||
+zone.meta.Argentina_Western	Argentinski zahodni čas|Argentinski zahodni standardni čas|Argentinski zahodni poletni čas|||
+zone.meta.Armenia	Armenski čas|Armenski standardni čas|Armenski poletni čas|||
+zone.meta.Atlantic	Atlantski čas|Atlantski standardni čas|Atlantski poletni čas|||
+zone.meta.Australia_Central	Avstralski centralni čas|Avstralski centralni standardni čas|Avstralski centralni poletni čas|||
+zone.meta.Australia_CentralWestern	Avstralski centralni zahodni čas|Avstralski centralni zahodni standardni čas|Avstralski centralni zahodni poletni čas|||
+zone.meta.Australia_Eastern	Avstralski vzhodni čas|Avstralski vzhodni standardni čas|Avstralski vzhodni poletni čas|||
+zone.meta.Australia_Western	Avstralski zahodni čas|Avstralski zahodni standardni čas|Avstralski zahodni poletni čas|||
+zone.meta.Azerbaijan	Azerbajdžanski čas|Azerbajdžanski standardni čas|Azerbajdžanski poletni čas|||
+zone.meta.Azores	Azorski čas|Azorski standardni čas|Azorski poletni čas|||
+zone.meta.Bangladesh	Bangladeški čas|Bangladeški standardni čas|Bangladeški poletni čas|||
+zone.meta.Bhutan	|Butanski čas||||
+zone.meta.Bolivia	|Bolivijski čas||||
+zone.meta.Brasilia	Brasilski čas|Brasilski standardni čas|Brasilski poletni čas|||
+zone.meta.Brunei	|Brunejski čas||||
+zone.meta.Cape_Verde	Kapverdski čas|Kapverdski standardni čas|Kapverdski poletni čas|||
+zone.meta.Chamorro	|Čamorski standardni čas||||
+zone.meta.Chatham	Čatamski čas|Čatamski standardni čas|Čatamski poletni čas|||
+zone.meta.Chile	Čilski čas|Čilski standardni čas|Čilski poletni čas|||
+zone.meta.China	Kitajski čas|Kitajski standardni čas|Kitajski poletni čas|||
+zone.meta.Christmas	|Božičnootoški čas||||
+zone.meta.Cocos	|Čas: Kokosovi otoki||||
+zone.meta.Colombia	Kolumbijski čas|Kolumbijski standardni čas|Kolumbijski poletni čas|||
+zone.meta.Cook	Cookovootoški čas|Cookovootoški standardni čas|Cookovootoški srednjepoletni čas|||
+zone.meta.Cuba	Kubanski čas|Kubanski standardni čas|Kubanski poletni čas|||
+zone.meta.Davis	|Čas: Davis||||
+zone.meta.DumontDUrville	|Čas: Dumont-d’Urville||||
+zone.meta.East_Timor	|Vzhodnotimorski čas||||
+zone.meta.Easter	Čas: Velikonočni otok|Standardni čas: Velikonočni otok|Poletni čas: Velikonočni otok|||
+zone.meta.Ecuador	|Ekvadorski čas||||
+zone.meta.Europe_Central	Srednjeevropski čas|Srednjeevropski standardni čas|Srednjeevropski poletni čas|||
+zone.meta.Europe_Eastern	Vzhodnoevropski čas|Vzhodnoevropski standardni čas|Vzhodnoevropski poletni čas|||
+zone.meta.Europe_Further_Eastern	|Dodatni vzhodnoevropski čas||||
+zone.meta.Europe_Western	Zahodnoevropski čas|Zahodnoevropski standardni čas|Zahodnoevropski poletni čas|||
+zone.meta.Falkland	Čas: Falklandsko otočje|Standardni čas: Falklandsko otočje|Poletni čas: Falklandsko otočje|||
+zone.meta.Fiji	Fidžijski čas|Fidžijski standardni čas|Fidžijski poletni čas|||
+zone.meta.French_Guiana	|Čas: Francoska Gvajana||||
+zone.meta.French_Southern	|Francoski južni in antarktični čas||||
+zone.meta.GMT	|Greenwiški srednji čas||||
+zone.meta.Galapagos	|Galapaški čas||||
+zone.meta.Gambier	|Gambierski čas||||
+zone.meta.Georgia	Gruzijski čas|Gruzijski standardni čas|Gruzijski poletni čas|||
+zone.meta.Gilbert_Islands	|Čas: Gilbertovi otoki||||
+zone.meta.Greenland_Eastern	Vzhodnogrenlandski čas|Vzhodnogrenlandski standardni čas|Vzhodnogrenlandski poletni čas|||
+zone.meta.Greenland_Western	Zahodnogrenlandski čas|Zahodnogrenlandski standardni čas|Zahodnogrenlandski poletni čas|||
+zone.meta.Gulf	|Zalivski standardni čas||||
+zone.meta.Guyana	|Gvajanski čas||||
+zone.meta.Hawaii	|Havajski aleutski standardni čas||||
+zone.meta.Hawaii_Aleutian	Havajski aleutski čas|Havajski aleutski standardni čas|Havajski aleutski poletni čas|||
+zone.meta.Hong_Kong	Hongkonški čas|Hongkonški standardni čas|Hongkonški poletni čas|||
+zone.meta.Hovd	Hovdski čas|Hovdski standardni čas|Hovdski poletni čas|||
+zone.meta.India	|Indijski standardni čas||||
+zone.meta.Indian_Ocean	|Indijskooceanski čas||||
+zone.meta.Indochina	|Indokitajski čas||||
+zone.meta.Indonesia_Central	|Indonezijski osrednji čas||||
+zone.meta.Indonesia_Eastern	|Indonezijski vzhodni čas||||
+zone.meta.Indonesia_Western	|Indonezijski zahodni čas||||
+zone.meta.Iran	Iranski čas|Iranski standardni čas|Iranski poletni čas|||
+zone.meta.Irkutsk	Irkutski čas|Irkutski standardni čas|Irkutski poletni čas|||
+zone.meta.Israel	Izraelski čas|Izraelski standardni čas|Izraelski poletni čas|||
+zone.meta.Japan	Japonski čas|Japonski standardni čas|Japonski poletni čas|||
+zone.meta.Kamchatka	Petropavlovsk-Kamčatski čas|Petropavlovsk-Kamčatski standardni čas|Petropavlovsk-Kamčatski poletni čas|||
+zone.meta.Kazakhstan	|Kazahstanski čas||||
+zone.meta.Kazakhstan_Eastern	|Vzhodni kazahstanski čas||||
+zone.meta.Kazakhstan_Western	|Zahodni kazahstanski čas||||
+zone.meta.Korea	Korejski čas|Korejski standardni čas|Korejski poletni čas|||
+zone.meta.Kosrae	|Kosrajški čas||||
+zone.meta.Krasnoyarsk	Krasnojarski čas|Krasnojarski standardni čas|Krasnojarski poletni čas|||
+zone.meta.Kyrgystan	|Kirgizistanski čas||||
+zone.meta.Line_Islands	|Čas: Ekvatorski otoki||||
+zone.meta.Lord_Howe	Čas otoka Lord Howe|Standardni čas otoka Lord Howe|Poletni čas otoka Lord Howe|||
+zone.meta.Magadan	Magadanski čas|Magadanski standardni čas|Magadanski poletni čas|||
+zone.meta.Malaysia	|Malezijski čas||||
+zone.meta.Maldives	|Maldivski čas||||
+zone.meta.Marquesas	|Čas: Markizni otoki||||
+zone.meta.Marshall_Islands	|Čas: Marshallovi otoki||||
+zone.meta.Mauritius	Mauricijski čas|Mauricijski standardni čas|Mauricijski poletni čas|||
+zone.meta.Mawson	|Mawsonski čas||||
+zone.meta.Mexico_Pacific	Mehiški pacifiški čas|Mehiški pacifiški standardni čas|Mehiški pacifiški poletni čas|||
+zone.meta.Mongolia	Ulanbatorski čas|Ulanbatorski standardni čas|Ulanbatorski poletni čas|||
+zone.meta.Moscow	Moskovski čas|Moskovski standardni čas|Moskovski poletni čas|||
+zone.meta.Myanmar	|Mjanmarski čas||||
+zone.meta.Nauru	|Naurujski čas||||
+zone.meta.Nepal	|Nepalski čas||||
+zone.meta.New_Caledonia	Novokaledonijski čas|Novokaledonijski standardni čas|Novokaledonijski poletni čas|||
+zone.meta.New_Zealand	Novozelandski čas|Novozelandski standardni čas|Novozelandski poletni čas|||
+zone.meta.Newfoundland	Novofundlandski čas|Novofundlandski standardni čas|Novofundlandski poletni čas|||
+zone.meta.Niue	|Niuejski čas||||
+zone.meta.Norfolk	Čas: Norfolški otoki|Standardni čas: Norfolški otoki|Poletni čas: Norfolški otoki|||
+zone.meta.Noronha	Fernando de Noronški čas|Fernando de Noronški standardni čas|Fernando de Noronški poletni čas|||
+zone.meta.Novosibirsk	Novosibirski čas|Novosibirski standardni čas|Novosibirski poletni čas|||
+zone.meta.Omsk	Omski čas|Omski standardni čas|Omski poletni čas|||
+zone.meta.Pakistan	Pakistanski čas|Pakistanski standardni čas|Pakistanski poletni čas|||
+zone.meta.Palau	|Palavski čas||||
+zone.meta.Papua_New_Guinea	|Papuanski čas||||
+zone.meta.Paraguay	Paragvajski čas|Paragvajski standardni čas|Paragvajski poletni čas|||
+zone.meta.Peru	Perujski čas|Perujski standardni čas|Perujski poletni čas|||
+zone.meta.Philippines	Filipinski čas|Filipinski standardni čas|Filipinski poletni čas|||
+zone.meta.Phoenix_Islands	|Čas: Otočje Feniks||||
+zone.meta.Pierre_Miquelon	Čas: Saint Pierre in Miquelon|Standardni čas: Saint Pierre in Miquelon|Poletni čas: Saint Pierre in Miquelon|||
+zone.meta.Pitcairn	|Pitcairnski čas||||
+zone.meta.Ponape	|Ponapski čas||||
+zone.meta.Pyongyang	|Pjongjanški čas||||
+zone.meta.Reunion	|Reunionski čas||||
+zone.meta.Rothera	|Rotherski čas||||
+zone.meta.Sakhalin	Sahalinski čas|Sahalinski standardni čas|Sahalinski poletni čas|||
+zone.meta.Samara	Samarski čas|Samarski standardni čas|Samarski poletni čas|||
+zone.meta.Samoa	Samoanski čas|Samoanski standardni čas|Samoanski poletni čas|||
+zone.meta.Seychelles	|Sejšelski čas||||
+zone.meta.Singapore	|Singapurski standardni čas||||
+zone.meta.Solomon	|Salomonovootoški čas||||
+zone.meta.South_Georgia	|Južnogeorgijski čas||||
+zone.meta.Suriname	|Surinamski čas||||
+zone.meta.Syowa	|Čas: Syowa||||
+zone.meta.Tahiti	|Tahitijski čas||||
+zone.meta.Taipei	Tajpejski čas|Tajpejski standardni čas|Tajpejski poletni čas|||
+zone.meta.Tajikistan	|Tadžikistanski čas||||
+zone.meta.Tokelau	|Tokelavski čas||||
+zone.meta.Tonga	Tongovski čas|Tongovski standardni čas|Tongovski poletni čas|||
+zone.meta.Truk	|Čas: Otok Chuuk||||
+zone.meta.Turkey	Turški čas|Turški standardni čas|Turški poletni čas|||
+zone.meta.Turkmenistan	Turkmenistanski čas|Turkmenistanski standardni čas|Turkmenistanski poletni čas|||
+zone.meta.Tuvalu	|Tuvalujski čas||||
+zone.meta.Uruguay	Urugvajski čas|Urugvajski standardni čas|Urugvajski poletni čas|||
+zone.meta.Uzbekistan	Uzbekistanski čas|Uzbekistanski standardni čas|Uzbekistanski poletni čas|||
+zone.meta.Vanuatu	Vanuatujski čas|Vanuatujski standardni čas|Vanuatujski poletni čas|||
+zone.meta.Venezuela	|Venezuelski čas||||
+zone.meta.Vladivostok	Vladivostoški čas|Vladivostoški standardni čas|Vladivostoški poletni čas|||
+zone.meta.Volgograd	Volgograjski čas|Volgograjski standardni čas|Volgograjski poletni čas|||
+zone.meta.Vostok	|Vostoški čas||||
+zone.meta.Wake	|Čas: Otok Wake||||
+zone.meta.Wallis	|Čas: Wallis in Futuna||||
+zone.meta.Yakutsk	Jakutski čas|Jakutski standardni čas|Jakutski poletni čas|||
+zone.meta.Yekaterinburg	Jekaterinburški čas|Jekaterinburški standardni čas|Jekaterinburški poletni čas|||
+zone.meta.Yukon	|Jukonski čas||||
+zone.name.Africa/Abidjan	Abidžan||||||
+zone.name.Africa/Accra	Akra||||||
+zone.name.Africa/Addis_Ababa	Adis Abeba||||||
+zone.name.Africa/Algiers	Alžir||||||
+zone.name.Africa/Cairo	Kairo||||||
+zone.name.Africa/Djibouti	Džibuti||||||
+zone.name.Africa/El_Aaiun	El Aaiún||||||
+zone.name.Africa/Khartoum	Kartum||||||
+zone.name.Africa/Kinshasa	Kinšasa||||||
+zone.name.Africa/Lome	Lomé||||||
+zone.name.Africa/Lubumbashi	Lubumbaši||||||
+zone.name.Africa/Mogadishu	Mogadišu||||||
+zone.name.Africa/Ndjamena	N’Djamena||||||
+zone.name.Africa/Sao_Tome	São Tomé||||||
+zone.name.America/Anguilla	Angvila||||||
+zone.name.America/Araguaina	Araguaína||||||
+zone.name.America/Argentina/Cordoba	Córdoba||||||
+zone.name.America/Argentina/Rio_Gallegos	Río Gallegos||||||
+zone.name.America/Argentina/Tucuman	Tucumán||||||
+zone.name.America/Asuncion	Asunción||||||
+zone.name.America/Bahia_Banderas	Bahia de Banderas||||||
+zone.name.America/Belem	Belém||||||
+zone.name.America/Bogota	Bogotá||||||
+zone.name.America/Cayman	Kajman||||||
+zone.name.America/Ciudad_Juarez	Ciudad Juárez||||||
+zone.name.America/Costa_Rica	Kostarika||||||
+zone.name.America/Cuiaba	Cuiabá||||||
+zone.name.America/Curacao	Curaçao||||||
+zone.name.America/Dominica	Dominika||||||
+zone.name.America/Eirunepe	Eirunepé||||||
+zone.name.America/El_Salvador	Salvador||||||
+zone.name.America/Guatemala	Gvatemala||||||
+zone.name.America/Guyana	Gvajana||||||
+zone.name.America/Indiana/Knox	Knox, Indiana||||||
+zone.name.America/Indiana/Marengo	Marengo, Indiana||||||
+zone.name.America/Indiana/Petersburg	Petersburg, Indiana||||||
+zone.name.America/Indiana/Tell_City	Tell City, Indiana||||||
+zone.name.America/Indiana/Vevay	Vevay, Indiana||||||
+zone.name.America/Indiana/Vincennes	Vincennes, Indiana||||||
+zone.name.America/Indiana/Winamac	Winamac, Indiana||||||
+zone.name.America/Jamaica	Jamajka||||||
+zone.name.America/Kentucky/Monticello	Monticello, Kentucky||||||
+zone.name.America/Lower_Princes	Lower Prince’s Quarter||||||
+zone.name.America/Maceio	Maceió||||||
+zone.name.America/Martinique	Martinik||||||
+zone.name.America/Mazatlan	Mazatlán||||||
+zone.name.America/Mexico_City	Ciudad de Mexico||||||
+zone.name.America/Miquelon	Saint-Pierre||||||
+zone.name.America/Noronha	Fernando de Noronha||||||
+zone.name.America/North_Dakota/Beulah	Beulah, Severna Dakota||||||
+zone.name.America/North_Dakota/Center	Center, Severna Dakota||||||
+zone.name.America/North_Dakota/New_Salem	New Salem, Severna Dakota||||||
+zone.name.America/Puerto_Rico	Portoriko||||||
+zone.name.America/Santarem	Santarém||||||
+zone.name.America/Sao_Paulo	São Paulo||||||
+zone.name.America/Scoresbysund	Ittoqqortoormiit||||||
+zone.name.America/St_Barthelemy	Sv. Bartolomej||||||
+zone.name.America/St_Johns	St. John’s||||||
+zone.name.America/St_Kitts	Sv. Krištof||||||
+zone.name.America/St_Lucia	Sv. Lucija||||||
+zone.name.America/St_Thomas	Sv. Tomaž||||||
+zone.name.America/St_Vincent	Sv. Vincencij||||||
+zone.name.Antarctica/DumontDUrville	Dumont-d’Urville||||||
+zone.name.Antarctica/Syowa	Showa||||||
+zone.name.Asia/Almaty	Almati||||||
+zone.name.Asia/Amman	Aman||||||
+zone.name.Asia/Anadyr	Anadir||||||
+zone.name.Asia/Aqtau	Aktau||||||
+zone.name.Asia/Aqtobe	Aktobe||||||
+zone.name.Asia/Ashgabat	Ašhabad||||||
+zone.name.Asia/Baghdad	Bagdad||||||
+zone.name.Asia/Bahrain	Bahrajn||||||
+zone.name.Asia/Beirut	Bejrut||||||
+zone.name.Asia/Bishkek	Biškek||||||
+zone.name.Asia/Brunei	Brunej||||||
+zone.name.Asia/Chita	Čita||||||
+zone.name.Asia/Colombo	Kolombo||||||
+zone.name.Asia/Damascus	Damask||||||
+zone.name.Asia/Dhaka	Daka||||||
+zone.name.Asia/Dubai	Dubaj||||||
+zone.name.Asia/Dushanbe	Dušanbe||||||
+zone.name.Asia/Ho_Chi_Minh	Hošiminh||||||
+zone.name.Asia/Hong_Kong	Hongkong||||||
+zone.name.Asia/Hovd	Khovd||||||
+zone.name.Asia/Jakarta	Džakarta||||||
+zone.name.Asia/Jerusalem	Jeruzalem||||||
+zone.name.Asia/Kamchatka	Kamčatka||||||
+zone.name.Asia/Karachi	Karači||||||
+zone.name.Asia/Kathmandu	Katmandu||||||
+zone.name.Asia/Khandyga	Handiga||||||
+zone.name.Asia/Kolkata	Kalkuta||||||
+zone.name.Asia/Krasnoyarsk	Krasnojarsk||||||
+zone.name.Asia/Kuwait	Kuvajt||||||
+zone.name.Asia/Macau	Macao||||||
+zone.name.Asia/Makassar	Makasar||||||
+zone.name.Asia/Muscat	Muškat||||||
+zone.name.Asia/Nicosia	Nikozija||||||
+zone.name.Asia/Oral	Uralsk||||||
+zone.name.Asia/Pyongyang	Pjongjang||||||
+zone.name.Asia/Qatar	Katar||||||
+zone.name.Asia/Qostanay	Kostanaj||||||
+zone.name.Asia/Qyzylorda	Kizlorda||||||
+zone.name.Asia/Riyadh	Rijad||||||
+zone.name.Asia/Sakhalin	Sahalin||||||
+zone.name.Asia/Seoul	Seul||||||
+zone.name.Asia/Shanghai	Šanghaj||||||
+zone.name.Asia/Singapore	Singapur||||||
+zone.name.Asia/Srednekolymsk	Srednekolimsk||||||
+zone.name.Asia/Taipei	Tajpej||||||
+zone.name.Asia/Tashkent	Taškent||||||
+zone.name.Asia/Tehran	Teheran||||||
+zone.name.Asia/Thimphu	Timpu||||||
+zone.name.Asia/Tokyo	Tokio||||||
+zone.name.Asia/Ulaanbaatar	Ulan Bator||||||
+zone.name.Asia/Urumqi	Urumči||||||
+zone.name.Asia/Yakutsk	Jakutsk||||||
+zone.name.Asia/Yangon	Rangun||||||
+zone.name.Asia/Yekaterinburg	Jekaterinburg||||||
+zone.name.Asia/Yerevan	Erevan||||||
+zone.name.Atlantic/Azores	Azori||||||
+zone.name.Atlantic/Bermuda	Bermudi||||||
+zone.name.Atlantic/Canary	Kanarski otoki||||||
+zone.name.Atlantic/Cape_Verde	Zelenortski otoki||||||
+zone.name.Atlantic/Faroe	Ferski otoki||||||
+zone.name.Atlantic/South_Georgia	Južna Georgia||||||
+zone.name.Atlantic/St_Helena	Sv. Helena||||||
+zone.name.Europe/Andorra	Andora||||||
+zone.name.Europe/Astrakhan	Astrahan||||||
+zone.name.Europe/Athens	Atene||||||
+zone.name.Europe/Belgrade	Beograd||||||
+zone.name.Europe/Brussels	Bruselj||||||
+zone.name.Europe/Bucharest	Bukarešta||||||
+zone.name.Europe/Budapest	Budimpešta||||||
+zone.name.Europe/Busingen	Büsingen||||||
+zone.name.Europe/Chisinau	Kišinjev||||||
+zone.name.Europe/Copenhagen	Köbenhavn||||||
+zone.name.Europe/Dublin	|||Irski standardni čas|||
+zone.name.Europe/Isle_of_Man	Otok Man||||||
+zone.name.Europe/Kyiv	Kijev||||||
+zone.name.Europe/Lisbon	Lizbona||||||
+zone.name.Europe/London	|||Britanski poletni čas|||
+zone.name.Europe/Luxembourg	Luksemburg||||||
+zone.name.Europe/Monaco	Monako||||||
+zone.name.Europe/Moscow	Moskva||||||
+zone.name.Europe/Paris	Pariz||||||
+zone.name.Europe/Prague	Praga||||||
+zone.name.Europe/Rome	Rim||||||
+zone.name.Europe/Sofia	Sofija||||||
+zone.name.Europe/Tallinn	Talin||||||
+zone.name.Europe/Tirane	Tirana||||||
+zone.name.Europe/Ulyanovsk	Uljanovsk||||||
+zone.name.Europe/Vatican	Vatikan||||||
+zone.name.Europe/Vienna	Dunaj||||||
+zone.name.Europe/Vilnius	Vilna||||||
+zone.name.Europe/Warsaw	Varšava||||||
+zone.name.Europe/Zurich	Zürich||||||
+zone.name.Indian/Christmas	Božični otok||||||
+zone.name.Indian/Cocos	Kokosovi otoki||||||
+zone.name.Indian/Comoro	Komori||||||
+zone.name.Indian/Mahe	Mahé||||||
+zone.name.Indian/Maldives	Maldivi||||||
+zone.name.Indian/Reunion	Réunion||||||
+zone.name.Pacific/Easter	Velikonočni otok||||||
+zone.name.Pacific/Fiji	Fidži||||||
+zone.name.Pacific/Galapagos	Galápagos||||||
+zone.name.Pacific/Noumea	Nouméa||||||
+zone.name.Pacific/Wallis	Wallis & Futuna||||||
+zone.name.UTC	||univerzalni koordinirani čas|||UTC|

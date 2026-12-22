@@ -190,6 +190,364 @@ currency.YER	Jemenin rial|||Jemenin rialia|one=Jemenin rial
 currency.ZAR	Etelä-Afrikan randi|||Etelä-Afrikan randia|one=Etelä-Afrikan randi
 currency.ZMW	Sambian kwacha|||Sambian kwachaa|one=Sambian kwacha
 currency.ZWG	Zimbabwen kulta|||Zimbabwen kultaa|one=Zimbabwen kulta
+date.buddhist.day.sw	sunnuntai|maanantai|tiistai|keskiviikko|torstai|perjantai|lauantai
+date.buddhist.era.a	BE
+date.buddhist.era.w	buddhalainen aika
+date.buddhist.month.fa	tammi|helmi|maalis|huhti|touko|kesä|heinä|elo|syys|loka|marras|joulu
+date.buddhist.month.fn	T|H|M|H|T|K|H|E|S|L|M|J
+date.buddhist.month.fw	tammikuuta|helmikuuta|maaliskuuta|huhtikuuta|toukokuuta|kesäkuuta|heinäkuuta|elokuuta|syyskuuta|lokakuuta|marraskuuta|joulukuuta
+date.buddhist.month.sw	tammikuu|helmikuu|maaliskuu|huhtikuu|toukokuu|kesäkuu|heinäkuu|elokuu|syyskuu|lokakuu|marraskuu|joulukuu
+date.buddhist.period.sa	midnight=keskiyö|am=ap.|noon=keskip.|pm=ip.|morning1=aamu|morning2=aamup.|afternoon1=iltap.|evening1=ilta|night1=yö
+date.buddhist.period.sn	midnight=ky.|am=ap.|noon=kp.|pm=ip.|morning1=aamu|morning2=ap.|afternoon1=ip.|evening1=ilta|night1=yö
+date.buddhist.period.sw	midnight=keskiyö|am=ap.|noon=keskipäivä|pm=ip.|morning1=aamu|morning2=aamupäivä|afternoon1=iltapäivä|evening1=ilta|night1=yö
+date.chinese.between	{0} – {1}
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.day.sw	sunnuntai|maanantai|tiistai|keskiviikko|torstai|perjantai|lauantai
+date.chinese.format.Bhm	h:mm B
+date.chinese.format.Bhms	h:mm:ss B
+date.chinese.format.EBhm	E h:mm B
+date.chinese.format.EBhms	E h:mm:ss B
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Ed	d, E
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	r MMM
+date.chinese.format.GyMMMEd	r MMM d, E
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	r MMM d
+date.chinese.format.GyMd	-
+date.chinese.format.Hv	HH v
+date.chinese.format.MMMEd	E d.M.
+date.chinese.format.MMMMd	MMMM d
+date.chinese.format.MMMd	d.M.
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.h	h a
+date.chinese.format.y	y
+date.chinese.format.yyyy	y
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	E d.M.y
+date.chinese.format.yyyyMM	-
+date.chinese.format.yyyyMMM	r MMM
+date.chinese.format.yyyyMMMEd	E d.M.y
+date.chinese.format.yyyyMMMM	r(U) MMMM
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMccccd	-
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	d.M.y
+date.chinese.format.yyyyMd	d.M.y
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.period.sa	midnight=keskiyö|am=ap.|noon=keskip.|pm=ip.|morning1=aamu|morning2=aamup.|afternoon1=iltap.|evening1=ilta|night1=yö
+date.chinese.period.sn	midnight=ky.|am=ap.|noon=kp.|pm=ip.|morning1=aamu|morning2=ap.|afternoon1=ip.|evening1=ilta|night1=yö
+date.chinese.period.sw	midnight=keskiyö|am=ap.|noon=keskipäivä|pm=ip.|morning1=aamu|morning2=aamupäivä|afternoon1=iltapäivä|evening1=ilta|night1=yö
+date.chinese.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMM	-
+date.chinese.range.GyMMMMEd	-
+date.chinese.range.GyMMMMd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.H	H=HH–HH
+date.chinese.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.chinese.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.chinese.range.Hv	H=HH–HH v
+date.chinese.range.M	M=MM–MM
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMM	M=LLL–LLL
+date.chinese.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.chinese.range.MMMM	-
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.d	d=d–d
+date.chinese.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.chinese.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	cccc d.M.y|d.M.y|d.M.y|d.M.y
+date.coptic.day.sw	sunnuntai|maanantai|tiistai|keskiviikko|torstai|perjantai|lauantai
+date.coptic.era.a	AM
+date.coptic.month.fa	thoutkuuta|paopikuuta|hathorkuuta|koiakkuuta|tobikuuta|meshirkuuta|paremhatkuuta|paremoudekuuta|pashonskuuta|paonikuuta|epipkuuta|mesorikuuta|pi-kogi-enavotkuuta
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	thoutkuuta|paopikuuta|hathorkuuta|koiakkuuta|tobikuuta|meshirkuuta|paremhatkuuta|paremoudekuuta|pashonskuuta|paonikuuta|epipkuuta|mesorikuuta|pi-kogi-enavotkuuta
+date.coptic.month.sa	thout|paopi|hathor|koiak|toba|meshir|paremhat|paremoude|pashons|paoni|epip|mesori|pi kogi enavot
+date.coptic.month.sw	thoutkuu|paopikuu|hathorkuu|koiakkuu|tobikuu|meshirkuu|paremhatkuu|paremoudekuu|pashonskuu|paonikuu|epipkuu|mesorikuu|pi-kogi-enavotkuu
+date.coptic.period.sa	midnight=keskiyö|am=ap.|noon=keskip.|pm=ip.|morning1=aamu|morning2=aamup.|afternoon1=iltap.|evening1=ilta|night1=yö
+date.coptic.period.sn	midnight=ky.|am=ap.|noon=kp.|pm=ip.|morning1=aamu|morning2=ap.|afternoon1=ip.|evening1=ilta|night1=yö
+date.coptic.period.sw	midnight=keskiyö|am=ap.|noon=keskipäivä|pm=ip.|morning1=aamu|morning2=aamupäivä|afternoon1=iltapäivä|evening1=ilta|night1=yö
+date.dangi.day.sw	sunnuntai|maanantai|tiistai|keskiviikko|torstai|perjantai|lauantai
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.period.sa	midnight=keskiyö|am=ap.|noon=keskip.|pm=ip.|morning1=aamu|morning2=aamup.|afternoon1=iltap.|evening1=ilta|night1=yö
+date.dangi.period.sn	midnight=ky.|am=ap.|noon=kp.|pm=ip.|morning1=aamu|morning2=ap.|afternoon1=ip.|evening1=ilta|night1=yö
+date.dangi.period.sw	midnight=keskiyö|am=ap.|noon=keskipäivä|pm=ip.|morning1=aamu|morning2=aamupäivä|afternoon1=iltapäivä|evening1=ilta|night1=yö
+date.ethiopic.day.sw	sunnuntai|maanantai|tiistai|keskiviikko|torstai|perjantai|lauantai
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	mäskärämkuuta|ṭəqəmtkuuta|ḫədarkuuta|taḫśaśkuuta|ṭərrkuuta|yäkatitkuuta|mägabitkuuta|miyazyakuuta|gənbotkuuta|sänekuuta|ḥamlekuuta|nähasekuuta|ṗagumenkuuta
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	mäskärämkuuta|ṭəqəmtkuuta|ḫədarkuuta|taḫśaśkuuta|ṭərrkuuta|yäkatitkuuta|mägabitkuuta|miyazyakuuta|gənbotkuuta|sänekuuta|ḥamlekuuta|nähasekuuta|ṗagumenkuuta
+date.ethiopic.month.sa	mäskärämkuu|ṭəqəmtkuu|ḫədarkuu|taḫśaśkuu|ṭərrkuu|yäkatitkuu|mägabitkuu|miyazyakuu|gənbotkuu|sänekuu|ḥamlekuu|nähasekuu|ṗagumenkuu
+date.ethiopic.month.sw	mäskärämkuu|ṭəqəmtkuu|ḫədarkuu|taḫśaśkuu|ṭərrkuu|yäkatitkuu|mägabitkuu|miyazyakuu|gənbotkuu|sänekuu|ḥamlekuu|nähasekuu|ṗagumenkuu
+date.ethiopic.period.sa	midnight=keskiyö|am=ap.|noon=keskip.|pm=ip.|morning1=aamu|morning2=aamup.|afternoon1=iltap.|evening1=ilta|night1=yö
+date.ethiopic.period.sn	midnight=ky.|am=ap.|noon=kp.|pm=ip.|morning1=aamu|morning2=ap.|afternoon1=ip.|evening1=ilta|night1=yö
+date.ethiopic.period.sw	midnight=keskiyö|am=ap.|noon=keskipäivä|pm=ip.|morning1=aamu|morning2=aamupäivä|afternoon1=iltapäivä|evening1=ilta|night1=yö
+date.generic.day.sw	sunnuntai|maanantai|tiistai|keskiviikko|torstai|perjantai|lauantai
+date.generic.era.a	ERA0|ERA1
+date.generic.format.EHm	E HH.mm
+date.generic.format.EHms	E HH.mm.ss
+date.generic.format.GyMMMEd	E d. MMM y G
+date.generic.format.GyMMMMEd	-
+date.generic.format.GyMMMMd	-
+date.generic.format.GyMMMd	d. MMM y G
+date.generic.format.GyMd	d.M.y G
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.MMMEd	ccc d. MMM
+date.generic.format.MMMMEd	-
+date.generic.format.MMMd	d. MMM
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.ms	mm.ss
+date.generic.format.y	y G
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMM	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMMEd	-
+date.generic.format.yMMMMccccd	-
+date.generic.format.yMMMMd	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	y G
+date.generic.format.yyyyM	L.y G
+date.generic.format.yyyyMEd	E d.M.y G
+date.generic.format.yyyyMM	M.y G
+date.generic.format.yyyyMMM	LLL y G
+date.generic.format.yyyyMMMEd	E d. MMM y G
+date.generic.format.yyyyMMMM	LLLL y G
+date.generic.format.yyyyMMMMccccd	cccc d. MMMM y G
+date.generic.format.yyyyMMMd	d. MMM y G
+date.generic.format.yyyyMd	d.M.y G
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sa	midnight=keskiyö|am=ap.|noon=keskip.|pm=ip.|morning1=aamu|morning2=aamup.|afternoon1=iltap.|evening1=ilta|night1=yö
+date.generic.period.sn	midnight=ky.|am=ap.|noon=kp.|pm=ip.|morning1=aamu|morning2=ap.|afternoon1=ip.|evening1=ilta|night1=yö
+date.generic.period.sw	midnight=keskiyö|am=ap.|noon=keskipäivä|pm=ip.|morning1=aamu|morning2=aamupäivä|afternoon1=iltapäivä|evening1=ilta|night1=yö
+date.generic.range.GyMMMEd	d=E d.M. – E d.M.y G|G=E d.M.y – E d.M.y G|M=E d.M. – E d.M.y G|y=E d.M.y – E d.M.y G
+date.generic.range.GyMMMd	d=d.–d.M.y G|G=d.M.y G – d.M.y G|M=d.M.–d.M.y G|y=d.M.y – d.M.y G
+date.generic.range.MMMMEd	-
+date.generic.range.MMMMd	-
+date.generic.range.y	y=y–y G
+date.generic.range.yM	M=LLL–LLLL y G|y=LLLL y – LLLL y G
+date.generic.range.yMEd	d=E d.M.y – E d.M.y G|M=E d.M.y – E d.M.y G|y=E d.M.y – E d.M.y G
+date.generic.range.yMMM	M=LLL–LLLL y G|y=LLLL y – LLLL y G
+date.generic.range.yMMMEd	d=E d. – E d. MMMM y G|M=E d. MMMM – E d. MMMM y G|y=E d. MMMM y – E d. MMMM y G
+date.generic.range.yMMMM	M=LLL–LLLL y G|y=LLLL y – LLLL y G
+date.generic.range.yMMMMEd	-
+date.generic.range.yMMMMd	-
+date.generic.range.yMMMd	d=d.–d. MMMM y G|M=d. MMMM – d. MMMM y G|y=d. MMMM y – d. MMMM y G
+date.generic.range.yMd	d=d.–d.M.y G|M=d.M.–d.M.y G|y=d.M.y–d.M.y G
+date.generic.styles	cccc d. MMMM y G|d. MMMM y G|d.M.y G|d.M.y GGGGG
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0}–{1}
+date.gregorian.day.fa	su|ma|ti|ke|to|pe|la
+date.gregorian.day.fn	S|M|T|K|T|P|L
+date.gregorian.day.fw	sunnuntaina|maanantaina|tiistaina|keskiviikkona|torstaina|perjantaina|lauantaina
+date.gregorian.day.sw	sunnuntai|maanantai|tiistai|keskiviikko|torstai|perjantai|lauantai
+date.gregorian.era.a	eKr.|jKr.
+date.gregorian.era.n	eKr|jKr
+date.gregorian.era.w	ennen Kristuksen syntymää|jälkeen Kristuksen syntymän
+date.gregorian.format.Bh	h B
+date.gregorian.format.Bhm	h.mm B
+date.gregorian.format.Bhms	h.mm.ss B
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E h B
+date.gregorian.format.EBhm	E h.mm B
+date.gregorian.format.EBhms	E h.mm.ss B
+date.gregorian.format.EHm	E H.mm
+date.gregorian.format.EHms	E H.mm.ss
+date.gregorian.format.Ed	E d.
+date.gregorian.format.Eh	E h a
+date.gregorian.format.Ehm	E h.mm a
+date.gregorian.format.Ehms	E h.mm.ss a
+date.gregorian.format.Gy	y G
+date.gregorian.format.GyM	M.y G
+date.gregorian.format.GyMEd	E d.M.y G
+date.gregorian.format.GyMMM	LLL y G
+date.gregorian.format.GyMMMEd	E d.M.y G
+date.gregorian.format.GyMMMMEd	E d. MMMM y G
+date.gregorian.format.GyMMMMd	d. MMMM y G
+date.gregorian.format.GyMMMd	d.M.y G
+date.gregorian.format.GyMd	M.d.y G
+date.gregorian.format.H	H
+date.gregorian.format.Hm	H.mm
+date.gregorian.format.Hms	H.mm.ss
+date.gregorian.format.Hmsv	H.mm.ss v
+date.gregorian.format.Hmv	H.mm v
+date.gregorian.format.Hv	H v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	E d.M.
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	ccc d.M.
+date.gregorian.format.MMMMEd	ccc d. MMMM
+date.gregorian.format.MMMMd	d. MMMM
+date.gregorian.format.MMMd	d.M.
+date.gregorian.format.Md	d.M.
+date.gregorian.format.d	d
+date.gregorian.format.h	h a
+date.gregorian.format.hm	h.mm a
+date.gregorian.format.hms	h.mm.ss a
+date.gregorian.format.hmsv	h.mm.ss a v
+date.gregorian.format.hmv	h.mm a v
+date.gregorian.format.hv	h a v
+date.gregorian.format.ms	m.ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	L.y
+date.gregorian.format.yMEd	E d.M.y
+date.gregorian.format.yMM	M.y
+date.gregorian.format.yMMM	LLL y
+date.gregorian.format.yMMMEd	E d.M.y
+date.gregorian.format.yMMMM	LLLL y
+date.gregorian.format.yMMMMEd	E d. MMMM y
+date.gregorian.format.yMMMMccccd	cccc d. MMMM y
+date.gregorian.format.yMMMMd	d. MMMM y
+date.gregorian.format.yMMMd	d.M.y
+date.gregorian.format.yMd	d.M.y
+date.gregorian.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.join-at	{1} 'klo' {0}|{1} 'klo' {0}|{1} 'klo' {0}|{1} 'klo' {0}
+date.gregorian.month.fa	tammi|helmi|maalis|huhti|touko|kesä|heinä|elo|syys|loka|marras|joulu
+date.gregorian.month.fn	T|H|M|H|T|K|H|E|S|L|M|J
+date.gregorian.month.fw	tammikuuta|helmikuuta|maaliskuuta|huhtikuuta|toukokuuta|kesäkuuta|heinäkuuta|elokuuta|syyskuuta|lokakuuta|marraskuuta|joulukuuta
+date.gregorian.month.sw	tammikuu|helmikuu|maaliskuu|huhtikuu|toukokuu|kesäkuu|heinäkuu|elokuu|syyskuu|lokakuu|marraskuu|joulukuu
+date.gregorian.period.fa	midnight=keskiyöllä|am=ap.|noon=keskip.|pm=ip.|morning1=aamulla|morning2=aamup.|afternoon1=iltap.|evening1=illalla|night1=yöllä
+date.gregorian.period.fn	midnight=ky.|am=ap.|noon=kp.|pm=ip.|morning1=aamulla|morning2=ap.|afternoon1=ip.|evening1=illalla|night1=yöllä
+date.gregorian.period.fw	midnight=keskiyöllä|am=ap.|noon=keskipäivällä|pm=ip.|morning1=aamulla|morning2=aamupäivällä|afternoon1=iltapäivällä|evening1=illalla|night1=yöllä
+date.gregorian.period.sa	midnight=keskiyö|am=ap.|noon=keskip.|pm=ip.|morning1=aamu|morning2=aamup.|afternoon1=iltap.|evening1=ilta|night1=yö
+date.gregorian.period.sn	midnight=ky.|am=ap.|noon=kp.|pm=ip.|morning1=aamu|morning2=ap.|afternoon1=ip.|evening1=ilta|night1=yö
+date.gregorian.period.sw	midnight=keskiyö|am=ap.|noon=keskipäivä|pm=ip.|morning1=aamu|morning2=aamupäivä|afternoon1=iltapäivä|evening1=ilta|night1=yö
+date.gregorian.range.Bh	B=h B – h B|h=h–h B
+date.gregorian.range.Bhm	B=h.mm B – h.mm B|h=h.mm–h.mm B|m=h.mm–h.mm B
+date.gregorian.range.Gy	G=y G – y G|y=y–y G
+date.gregorian.range.GyM	G=M/y GGGGG – M/y GGGGG|M=M/y–M/y GGGGG|y=M/y–M/y GGGGG
+date.gregorian.range.GyMEd	d=E d.M.y – E d.M.y GGGGG|G=E d.M.y GGGGG – E d.M.y GGGGG|M=E d.M.y – E d.M.y GGGGG|y=E d.M.y – E d.M.y GGGGG
+date.gregorian.range.GyMMM	G=M.y G – M.y G|M=M.–M.y G|y=M.y–M.y G
+date.gregorian.range.GyMMMEd	d=E d.M – E d.M.y G|G=E d.M.y – E d.M.y G|M=E d.M. – E d.M.y G|y=E d.M.y – E d.M.y G
+date.gregorian.range.GyMMMM	G=LLLL y G – LLLL y G|M=LLLL–LLLL y G|y=LLLL y – LLLL y G
+date.gregorian.range.GyMMMMEd	d=E d. – E d. MMMM y G|G=E d. MMMM y G – E d. MMMM y G|M=E d. MMMM – E d. MMMM y G|y=E d. MMMM y – E d. MMMM y G
+date.gregorian.range.GyMMMMd	d=d.–d. MMMM y G|G=d. MMMM y G – d. MMMM y G|M=d. MMMM – d. MMMM y G|y=d. MMMM y – d. MMMM y G
+date.gregorian.range.GyMMMd	d=d.–d.M.y G|G=d.M.y. G – d.M.y G|M=d.M.–d.M.y G|y=d.M.y–d.M.y G
+date.gregorian.range.GyMd	d=d.M.y–d.M.y GGGGG|G=d.M.y GGGGG – d.M.y GGGGG|M=d.M.y–d.M.y GGGGG|y=d.M.y–d.M.y GGGGG
+date.gregorian.range.H	H=H–H
+date.gregorian.range.Hm	H=H.mm–H.mm|m=H.mm–H.mm
+date.gregorian.range.Hmv	H=H.mm–H.mm v|m=H.mm–H.mm v
+date.gregorian.range.Hv	H=H–H v
+date.gregorian.range.M	M=L.–L.
+date.gregorian.range.MEd	d=E d. – E d.M.|M=E d.M. – E d.M.
+date.gregorian.range.MMM	M=LLL–LLLL
+date.gregorian.range.MMMEd	d=E d. – E d. MMMM|M=E d. MMMM – E d. MMMM
+date.gregorian.range.MMMM	M=LLL–LLLL
+date.gregorian.range.MMMMEd	d=E d. – E d. MMMM|M=E d. MMMM – E d. MMMM
+date.gregorian.range.MMMMd	d=d.–d. MMMM|M=d. MMMM – d. MMMM
+date.gregorian.range.MMMd	d=d.–d. MMMM|M=d. MMMM – d. MMMM
+date.gregorian.range.Md	d=d.–d.M.|M=d.M.–d.M.
+date.gregorian.range.d	d=d.–d.
+date.gregorian.range.h	a=h a – h a|h=h–h a
+date.gregorian.range.hm	a=h.mm a – h.mm a|h=h.mm–h.mm a|m=h.mm–h.mm a
+date.gregorian.range.hmv	a=h.mm a – h.mm a v|h=h.mm–h.mm a v|m=h.mm–h.mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=LLL–LLLL y|y=LLLL y – LLLL y
+date.gregorian.range.yMEd	d=E d.M.y – E d.M.y|M=E d.M.y – E d.M.y|y=E d.M.y – E d.M.y
+date.gregorian.range.yMMM	M=LLL–LLLL y|y=LLLL y – LLLL y
+date.gregorian.range.yMMMEd	d=E d. – E d. MMMM y|M=E d. MMMM – E d. MMMM y|y=E d. MMMM y – E d. MMMM y
+date.gregorian.range.yMMMM	M=LLL–LLLL y|y=LLLL y – LLLL y
+date.gregorian.range.yMMMMEd	d=E d. – E d. MMMM y|M=E d. MMMM – E d. MMMM y|y=E d. MMMM y – E d. MMMM y
+date.gregorian.range.yMMMMd	d=d.–d. MMMM y|M=d. MMMM – d. MMMM y|y=d. MMMM y – d. MMMM y
+date.gregorian.range.yMMMd	d=d.–d. MMMM y|M=d. MMMM – d. MMMM y|y=d. MMMM y – d. MMMM y
+date.gregorian.range.yMd	d=d.–d.M.y|M=d.M.–d.M.y|y=d.M.y–d.M.y
+date.gregorian.styles	cccc d. MMMM y|d. MMMM y|d.M.y|d.M.y
+date.gregorian.times	H.mm.ss zzzz|H.mm.ss z|H.mm.ss|H.mm
+date.hebrew.day.sw	sunnuntai|maanantai|tiistai|keskiviikko|torstai|perjantai|lauantai
+date.hebrew.era.a	AM
+date.hebrew.era.w	Anno Mundi
+date.hebrew.month.fa	tišrí|hešván|kislév|tevét|ševát|adár I|adár|adár II|nisán|ijjár|siván|tammúz|ab|elúl
+date.hebrew.month.fn	T|H|K|T|S|A|A|A|N|I|S|T|A|E
+date.hebrew.month.fw	tišríkuuta|hešvánkuuta|kislévkuuta|tevétkuuta|ševátkuuta|adárkuuta I|adárkuuta|adárkuuta II|nisánkuuta|ijjárkuuta|sivánkuuta|tammúzkuuta|abkuuta|elúlkuuta
+date.hebrew.month.sw	tišríkuu|hešvánkuu|kislévkuu|tevétkuu|ševátkuu|adárkuu I|adárkuu|adárkuu II|nisánkuu|ijjárkuu|sivánkuu|tammúzkuu|abkuu|elúlkuu
+date.hebrew.period.sa	midnight=keskiyö|am=ap.|noon=keskip.|pm=ip.|morning1=aamu|morning2=aamup.|afternoon1=iltap.|evening1=ilta|night1=yö
+date.hebrew.period.sn	midnight=ky.|am=ap.|noon=kp.|pm=ip.|morning1=aamu|morning2=ap.|afternoon1=ip.|evening1=ilta|night1=yö
+date.hebrew.period.sw	midnight=keskiyö|am=ap.|noon=keskipäivä|pm=ip.|morning1=aamu|morning2=aamupäivä|afternoon1=iltapäivä|evening1=ilta|night1=yö
+date.indian.day.sw	sunnuntai|maanantai|tiistai|keskiviikko|torstai|perjantai|lauantai
+date.indian.era.a	Śaka
+date.indian.era.w	Saka-ajanlaskua
+date.indian.month.fa	chaitrakuuta|vaisakhakuuta|jyaisthakuuta|asadhakuuta|sravanakuuta|bhadrakuuta|asvinakuuta|kartikakuuta|agrahayanakuuta|pausakuuta|maghakuuta|phalgunakuuta
+date.indian.month.fw	chaitrakuuta|vaisakhakuuta|jyaisthakuuta|asadhakuuta|sravanakuuta|bhadrakuuta|asvinakuuta|kartikakuuta|agrahayanakuuta|pausakuuta|maghakuuta|phalgunakuuta
+date.indian.month.sa	chaitra|vaisakha|jyaistha|asadha|sravana|bhadra|asvina|kartika|agrahayana|pausa|magha|phalguna
+date.indian.month.sw	chaitrakuu|vaisakhakuu|jyaisthakuu|asadhakuu|sravanakuu|bhadrakuu|asvinakuu|kartikakuu|agrahayanakuu|pausakuu|maghakuu|phalgunakuu
+date.indian.period.sa	midnight=keskiyö|am=ap.|noon=keskip.|pm=ip.|morning1=aamu|morning2=aamup.|afternoon1=iltap.|evening1=ilta|night1=yö
+date.indian.period.sn	midnight=ky.|am=ap.|noon=kp.|pm=ip.|morning1=aamu|morning2=ap.|afternoon1=ip.|evening1=ilta|night1=yö
+date.indian.period.sw	midnight=keskiyö|am=ap.|noon=keskipäivä|pm=ip.|morning1=aamu|morning2=aamupäivä|afternoon1=iltapäivä|evening1=ilta|night1=yö
+date.islamic.day.sw	sunnuntai|maanantai|tiistai|keskiviikko|torstai|perjantai|lauantai
+date.islamic.era.a	AH|BH
+date.islamic.era.w	hidžran jälkeen|BH
+date.islamic.month.fa	Muh.|Saf.|Rab. I|Rab. II|Jum. I|Jum. II|Raj.|Sha.|Ram.|Shaw.|Dhuʻl-Q.|Dhuʻl-H.
+date.islamic.month.fw	muharram|safar|rabi’ al-awwal|rabi’ al-akhir|džumada-l-ula|džumada-l-akhira|radžab|ša’ban|ramadan|šawwal|dhu-l-qa’da|dhu-l-hiddža
+date.islamic.period.sa	midnight=keskiyö|am=ap.|noon=keskip.|pm=ip.|morning1=aamu|morning2=aamup.|afternoon1=iltap.|evening1=ilta|night1=yö
+date.islamic.period.sn	midnight=ky.|am=ap.|noon=kp.|pm=ip.|morning1=aamu|morning2=ap.|afternoon1=ip.|evening1=ilta|night1=yö
+date.islamic.period.sw	midnight=keskiyö|am=ap.|noon=keskipäivä|pm=ip.|morning1=aamu|morning2=aamupäivä|afternoon1=iltapäivä|evening1=ilta|night1=yö
+date.japanese.day.sw	sunnuntai|maanantai|tiistai|keskiviikko|torstai|perjantai|lauantai
+date.japanese.era.a	Meiji|Taishō|Shōwa|Heisei|Reiwa
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	tammi|helmi|maalis|huhti|touko|kesä|heinä|elo|syys|loka|marras|joulu
+date.japanese.month.fn	T|H|M|H|T|K|H|E|S|L|M|J
+date.japanese.month.fw	tammikuuta|helmikuuta|maaliskuuta|huhtikuuta|toukokuuta|kesäkuuta|heinäkuuta|elokuuta|syyskuuta|lokakuuta|marraskuuta|joulukuuta
+date.japanese.month.sw	tammikuu|helmikuu|maaliskuu|huhtikuu|toukokuu|kesäkuu|heinäkuu|elokuu|syyskuu|lokakuu|marraskuu|joulukuu
+date.japanese.period.sa	midnight=keskiyö|am=ap.|noon=keskip.|pm=ip.|morning1=aamu|morning2=aamup.|afternoon1=iltap.|evening1=ilta|night1=yö
+date.japanese.period.sn	midnight=ky.|am=ap.|noon=kp.|pm=ip.|morning1=aamu|morning2=ap.|afternoon1=ip.|evening1=ilta|night1=yö
+date.japanese.period.sw	midnight=keskiyö|am=ap.|noon=keskipäivä|pm=ip.|morning1=aamu|morning2=aamupäivä|afternoon1=iltapäivä|evening1=ilta|night1=yö
+date.persian.day.sw	sunnuntai|maanantai|tiistai|keskiviikko|torstai|perjantai|lauantai
+date.persian.era.a	AP
+date.persian.era.w	Anno Persico
+date.persian.month.fa	farvardinkuuta|ordibeheštkuuta|khordadkuuta|tirkuuta|mordadkuuta|šahrivarkuuta|mehrkuuta|abankuuta|azarkuuta|deykuuta|bahmankuuta|esfandkuuta
+date.persian.month.fw	farvardinkuuta|ordibeheštkuuta|khordadkuuta|tirkuuta|mordadkuuta|šahrivarkuuta|mehrkuuta|abankuuta|azarkuuta|deykuuta|bahmankuuta|esfandkuuta
+date.persian.month.sa	farvardin|ordibehešt|khordad|tir|mordad|šahrivar|mehr|aban|azar|dey|bahman|esfand
+date.persian.month.sw	farvardinkuu|ordibeheštkuu|khordadkuu|tirkuu|mordadkuu|šahrivarkuu|mehrkuu|abankuu|azarkuu|deykuu|bahmankuu|esfandkuu
+date.persian.period.sa	midnight=keskiyö|am=ap.|noon=keskip.|pm=ip.|morning1=aamu|morning2=aamup.|afternoon1=iltap.|evening1=ilta|night1=yö
+date.persian.period.sn	midnight=ky.|am=ap.|noon=kp.|pm=ip.|morning1=aamu|morning2=ap.|afternoon1=ip.|evening1=ilta|night1=yö
+date.persian.period.sw	midnight=keskiyö|am=ap.|noon=keskipäivä|pm=ip.|morning1=aamu|morning2=aamupäivä|afternoon1=iltapäivä|evening1=ilta|night1=yö
+date.roc.day.sw	sunnuntai|maanantai|tiistai|keskiviikko|torstai|perjantai|lauantai
+date.roc.era.a	e. Kiinan tasav.|Minguo
+date.roc.era.w	ennen Kiinan tasavaltaa|Minguo
+date.roc.month.fa	tammi|helmi|maalis|huhti|touko|kesä|heinä|elo|syys|loka|marras|joulu
+date.roc.month.fn	T|H|M|H|T|K|H|E|S|L|M|J
+date.roc.month.fw	tammikuuta|helmikuuta|maaliskuuta|huhtikuuta|toukokuuta|kesäkuuta|heinäkuuta|elokuuta|syyskuuta|lokakuuta|marraskuuta|joulukuuta
+date.roc.month.sw	tammikuu|helmikuu|maaliskuu|huhtikuu|toukokuu|kesäkuu|heinäkuu|elokuu|syyskuu|lokakuu|marraskuu|joulukuu
+date.roc.period.sa	midnight=keskiyö|am=ap.|noon=keskip.|pm=ip.|morning1=aamu|morning2=aamup.|afternoon1=iltap.|evening1=ilta|night1=yö
+date.roc.period.sn	midnight=ky.|am=ap.|noon=kp.|pm=ip.|morning1=aamu|morning2=ap.|afternoon1=ip.|evening1=ilta|night1=yö
+date.roc.period.sw	midnight=keskiyö|am=ap.|noon=keskipäivä|pm=ip.|morning1=aamu|morning2=aamupäivä|afternoon1=iltapäivä|evening1=ilta|night1=yö
 grouping	1
 list.conjunction.long	{0} ja {1}|{0}, {1}|{0}, {1}|{0} ja {1}
 list.conjunction.narrow	{0} ja {1}|{0}, {1}|{0}, {1}|{0} ja {1}
@@ -1759,3 +2117,306 @@ unit.short.terabyte	Tt||{0} Tt
 unit.short.week	vk|{0}/vk|{0} vk
 unit.short.yard	yd||{0} yd
 unit.short.year	v|{0}/v|{0} v
+zone	UTC{0}|+H.mm;-H.mm|aikavyöhyke: {0}|{1} ({0})
+zone.meta.Acre	Acren aika|Acren normaaliaika|Acren kesäaika|||
+zone.meta.Afghanistan	|Afganistanin aika||||
+zone.meta.Africa_Central	|Keski-Afrikan aika||||
+zone.meta.Africa_Eastern	|Itä-Afrikan aika||||
+zone.meta.Africa_Southern	|Etelä-Afrikan aika||||
+zone.meta.Africa_Western	|Länsi-Afrikan aika||||
+zone.meta.Alaska	Alaskan aika|Alaskan normaaliaika|Alaskan kesäaika|||
+zone.meta.Almaty	Almatyn aika|Almatyn normaaliaika|Almatyn kesäaika|||
+zone.meta.Amazon	Amazonin aika|Amazonin normaaliaika|Amazonin kesäaika|||
+zone.meta.America_Central	Yhdysvaltain keskinen aika|Yhdysvaltain keskinen normaaliaika|Yhdysvaltain keskinen kesäaika|||
+zone.meta.America_Eastern	Yhdysvaltain itäinen aika|Yhdysvaltain itäinen normaaliaika|Yhdysvaltain itäinen kesäaika|||
+zone.meta.America_Mountain	Kalliovuorten aika|Kalliovuorten normaaliaika|Kalliovuorten kesäaika|||
+zone.meta.America_Pacific	Yhdysvaltain Tyynenmeren aika|Yhdysvaltain Tyynenmeren normaaliaika|Yhdysvaltain Tyynenmeren kesäaika|||
+zone.meta.Anadyr	Anadyrin aika|Anadyrin normaaliaika|Anadyrin kesäaika|||
+zone.meta.Apia	Apian aika|Apian normaaliaika|Apian kesäaika|||
+zone.meta.Aqtau	Aqtaw’n aika|Aqtaw’n normaaliaika|Aqtaw’n kesäaika|||
+zone.meta.Aqtobe	Aqtöben aika|Aqtöben normaaliaika|Aqtöben kesäaika|||
+zone.meta.Arabian	Saudi-Arabian aika|Saudi-Arabian normaaliaika|Saudi-Arabian kesäaika|||
+zone.meta.Argentina	Argentiinan aika|Argentiinan normaaliaika|Argentiinan kesäaika|||
+zone.meta.Argentina_Western	Länsi-Argentiinan aika|Länsi-Argentiinan normaaliaika|Länsi-Argentiinan kesäaika|||
+zone.meta.Armenia	Armenian aika|Armenian normaaliaika|Armenian kesäaika|||
+zone.meta.Atlantic	Kanadan Atlantin aika|Kanadan Atlantin normaaliaika|Kanadan Atlantin kesäaika|||
+zone.meta.Australia_Central	Keski-Australian aika|Keski-Australian normaaliaika|Keski-Australian kesäaika|||
+zone.meta.Australia_CentralWestern	Läntisen Keski-Australian aika|Läntisen Keski-Australian normaaliaika|Läntisen Keski-Australian kesäaika|||
+zone.meta.Australia_Eastern	Itä-Australian aika|Itä-Australian normaaliaika|Itä-Australian kesäaika|||
+zone.meta.Australia_Western	Länsi-Australian aika|Länsi-Australian normaaliaika|Länsi-Australian kesäaika|||
+zone.meta.Azerbaijan	Azerbaidžanin aika|Azerbaidžanin normaaliaika|Azerbaidžanin kesäaika|||
+zone.meta.Azores	Azorien aika|Azorien normaaliaika|Azorien kesäaika|||
+zone.meta.Bangladesh	Bangladeshin aika|Bangladeshin normaaliaika|Bangladeshin kesäaika|||
+zone.meta.Bhutan	|Bhutanin aika||||
+zone.meta.Bolivia	|Bolivian aika||||
+zone.meta.Brasilia	Brasilian aika|Brasilian normaaliaika|Brasilian kesäaika|||
+zone.meta.Brunei	|Brunein aika||||
+zone.meta.Cape_Verde	Kap Verden aika|Kap Verden normaaliaika|Kap Verden kesäaika|||
+zone.meta.Casey	|Caseyn aika||||
+zone.meta.Chamorro	|Tšamorron aika||||
+zone.meta.Chatham	Chathamin aika|Chathamin normaaliaika|Chathamin kesäaika|||
+zone.meta.Chile	Chilen aika|Chilen normaaliaika|Chilen kesäaika|||
+zone.meta.China	Kiinan aika|Kiinan normaaliaika|Kiinan kesäaika|||
+zone.meta.Christmas	|Joulusaaren aika||||
+zone.meta.Cocos	|Kookossaarten aika||||
+zone.meta.Colombia	Kolumbian aika|Kolumbian normaaliaika|Kolumbian kesäaika|||
+zone.meta.Cook	Cookinsaarten aika|Cookinsaarten normaaliaika|Cookinsaarten kesäaika|||
+zone.meta.Cuba	Kuuban aika|Kuuban normaaliaika|Kuuban kesäaika|||
+zone.meta.Davis	|Davisin aika||||
+zone.meta.DumontDUrville	|Dumont d’Urvillen aika||||
+zone.meta.East_Timor	|Itä-Timorin aika||||
+zone.meta.Easter	Pääsiäissaaren aika|Pääsiäissaaren normaaliaika|Pääsiäissaaren kesäaika|||
+zone.meta.Ecuador	|Ecuadorin aika||||
+zone.meta.Europe_Central	Keski-Euroopan aika|Keski-Euroopan normaaliaika|Keski-Euroopan kesäaika|||
+zone.meta.Europe_Eastern	Itä-Euroopan aika|Itä-Euroopan normaaliaika|Itä-Euroopan kesäaika|||
+zone.meta.Europe_Further_Eastern	|Itäisemmän Euroopan aika||||
+zone.meta.Europe_Western	Länsi-Euroopan aika|Länsi-Euroopan normaaliaika|Länsi-Euroopan kesäaika|||
+zone.meta.Falkland	Falklandinsaarten aika|Falklandinsaarten normaaliaika|Falklandinsaarten kesäaika|||
+zone.meta.Fiji	Fidžin aika|Fidžin normaaliaika|Fidžin kesäaika|||
+zone.meta.French_Guiana	|Ranskan Guayanan aika||||
+zone.meta.French_Southern	|Ranskan eteläisten ja antarktisten alueiden aika||||
+zone.meta.GMT	|Greenwichin normaaliaika||||
+zone.meta.Galapagos	|Galápagossaarten aika||||
+zone.meta.Gambier	|Gambiersaarten aika||||
+zone.meta.Georgia	Georgian aika|Georgian normaaliaika|Georgian kesäaika|||
+zone.meta.Gilbert_Islands	|Gilbertsaarten aika||||
+zone.meta.Greenland_Eastern	Itä-Grönlannin aika|Itä-Grönlannin normaaliaika|Itä-Grönlannin kesäaika|||
+zone.meta.Greenland_Western	Länsi-Grönlannin aika|Länsi-Grönlannin normaaliaika|Länsi-Grönlannin kesäaika|||
+zone.meta.Guam	|Guamin aika||||
+zone.meta.Gulf	|Arabiemiirikuntien normaaliaika||||
+zone.meta.Guyana	|Guyanan aika||||
+zone.meta.Hawaii	|Havaijin-Aleuttien normaaliaika||||
+zone.meta.Hawaii_Aleutian	Havaijin-Aleuttien aika|Havaijin-Aleuttien normaaliaika|Havaijin-Aleuttien kesäaika|||
+zone.meta.Hong_Kong	Hongkongin aika|Hongkongin normaaliaika|Hongkongin kesäaika|||
+zone.meta.Hovd	Hovdin aika|Hovdin normaaliaika|Hovdin kesäaika|||
+zone.meta.India	|Intian aika||||
+zone.meta.Indian_Ocean	|Intian valtameren aika||||
+zone.meta.Indochina	|Indokiinan aika||||
+zone.meta.Indonesia_Central	|Keski-Indonesian aika||||
+zone.meta.Indonesia_Eastern	|Itä-Indonesian aika||||
+zone.meta.Indonesia_Western	|Länsi-Indonesian aika||||
+zone.meta.Iran	Iranin aika|Iranin normaaliaika|Iranin kesäaika|||
+zone.meta.Irkutsk	Irkutskin aika|Irkutskin normaaliaika|Irkutskin kesäaika|||
+zone.meta.Israel	Israelin aika|Israelin normaaliaika|Israelin kesäaika|||
+zone.meta.Japan	Japanin aika|Japanin normaaliaika|Japanin kesäaika|||
+zone.meta.Kamchatka	Kamtšatkan aika|Kamtšatkan normaaliaika|Kamtšatkan kesäaika|||
+zone.meta.Kazakhstan	|Kazakstanin aika||||
+zone.meta.Kazakhstan_Eastern	|Itä-Kazakstanin aika||||
+zone.meta.Kazakhstan_Western	|Länsi-Kazakstanin aika||||
+zone.meta.Korea	Korean aika|Korean normaaliaika|Korean kesäaika|||
+zone.meta.Kosrae	|Kosraen aika||||
+zone.meta.Krasnoyarsk	Krasnojarskin aika|Krasnojarskin normaaliaika|Krasnojarskin kesäaika|||
+zone.meta.Kyrgystan	|Kirgisian aika||||
+zone.meta.Lanka	|Sri Lankan aika||||
+zone.meta.Line_Islands	|Linesaarten aika||||
+zone.meta.Lord_Howe	Lord Howen aika|Lord Howen normaaliaika|Lord Howen kesäaika|||
+zone.meta.Macau	Macaon aika|Macaon normaaliaika|Macaon kesäaika|||
+zone.meta.Magadan	Magadanin aika|Magadanin normaaliaika|Magadanin kesäaika|||
+zone.meta.Malaysia	|Malesian aika||||
+zone.meta.Maldives	|Malediivien aika||||
+zone.meta.Marquesas	|Marquesassaarten aika||||
+zone.meta.Marshall_Islands	|Marshallinsaarten aika||||
+zone.meta.Mauritius	Mauritiuksen aika|Mauritiuksen normaaliaika|Mauritiuksen kesäaika|||
+zone.meta.Mawson	|Mawsonin aika||||
+zone.meta.Mexico_Pacific	Meksikon Tyynenmeren aika|Meksikon Tyynenmeren normaaliaika|Meksikon Tyynenmeren kesäaika|||
+zone.meta.Mongolia	Ulan Batorin aika|Ulan Batorin normaaliaika|Ulan Batorin kesäaika|||
+zone.meta.Moscow	Moskovan aika|Moskovan normaaliaika|Moskovan kesäaika|||
+zone.meta.Myanmar	|Myanmarin aika||||
+zone.meta.Nauru	|Naurun aika||||
+zone.meta.Nepal	|Nepalin aika||||
+zone.meta.New_Caledonia	Uuden-Kaledonian aika|Uuden-Kaledonian normaaliaika|Uuden-Kaledonian kesäaika|||
+zone.meta.New_Zealand	Uuden-Seelannin aika|Uuden-Seelannin normaaliaika|Uuden-Seelannin kesäaika|||
+zone.meta.Newfoundland	Newfoundlandin aika|Newfoundlandin normaaliaika|Newfoundlandin kesäaika|||
+zone.meta.Niue	|Niuen aika||||
+zone.meta.Norfolk	Norfolkinsaaren aika|Norfolkinsaaren normaaliaika|Norfolkinsaaren kesäaika|||
+zone.meta.Noronha	Fernando de Noronhan aika|Fernando de Noronhan normaaliaika|Fernando de Noronhan kesäaika|||
+zone.meta.North_Mariana	|Pohjois-Mariaanien aika||||
+zone.meta.Novosibirsk	Novosibirskin aika|Novosibirskin normaaliaika|Novosibirskin kesäaika|||
+zone.meta.Omsk	Omskin aika|Omskin normaaliaika|Omskin kesäaika|||
+zone.meta.Pakistan	Pakistanin aika|Pakistanin normaaliaika|Pakistanin kesäaika|||
+zone.meta.Palau	|Palaun aika||||
+zone.meta.Papua_New_Guinea	|Papua-Uuden-Guinean aika||||
+zone.meta.Paraguay	Paraguayn aika|Paraguayn normaaliaika|Paraguayn kesäaika|||
+zone.meta.Peru	Perun aika|Perun normaaliaika|Perun kesäaika|||
+zone.meta.Philippines	Filippiinien aika|Filippiinien normaaliaika|Filippiinien kesäaika|||
+zone.meta.Phoenix_Islands	|Phoenixsaarten aika||||
+zone.meta.Pierre_Miquelon	Saint-Pierren ja Miquelonin aika|Saint-Pierren ja Miquelonin normaaliaika|Saint-Pierren ja Miquelonin kesäaika|||
+zone.meta.Pitcairn	|Pitcairnin aika||||
+zone.meta.Ponape	|Pohnpein aika||||
+zone.meta.Pyongyang	|Pjongjangin aika||||
+zone.meta.Qyzylorda	Qızılordan aika|Qızılordan normaaliaika|Qızılordan kesäaika|||
+zone.meta.Reunion	|Réunionin aika||||
+zone.meta.Rothera	|Rotheran aika||||
+zone.meta.Sakhalin	Sahalinin aika|Sahalinin normaaliaika|Sahalinin kesäaika|||
+zone.meta.Samara	Samaran aika|Samaran normaaliaika|Samaran kesäaika|||
+zone.meta.Samoa	Samoan aika|Samoan normaaliaika|Samoan kesäaika|||
+zone.meta.Seychelles	|Seychellien aika||||
+zone.meta.Singapore	|Singaporen aika||||
+zone.meta.Solomon	|Salomonsaarten aika||||
+zone.meta.South_Georgia	|Etelä-Georgian aika||||
+zone.meta.Suriname	|Surinamen aika||||
+zone.meta.Syowa	|Syowan aika||||
+zone.meta.Tahiti	|Tahitin aika||||
+zone.meta.Taipei	Taipein aika|Taipein normaaliaika|Taipein kesäaika|||
+zone.meta.Tajikistan	|Tadžikistanin aika||||
+zone.meta.Tokelau	|Tokelaun aika||||
+zone.meta.Tonga	Tongan aika|Tongan normaaliaika|Tongan kesäaika|||
+zone.meta.Truk	|Chuukin aika||||
+zone.meta.Turkey	Turkin aika|Turkin normaaliaika|Turkin kesäaika|||
+zone.meta.Turkmenistan	Turkmenistanin aika|Turkmenistanin normaaliaika|Turkmenistanin kesäaika|||
+zone.meta.Tuvalu	|Tuvalun aika||||
+zone.meta.Uruguay	Uruguayn aika|Uruguayn normaaliaika|Uruguayn kesäaika|||
+zone.meta.Uzbekistan	Uzbekistanin aika|Uzbekistanin normaaliaika|Uzbekistanin kesäaika|||
+zone.meta.Vanuatu	Vanuatun aika|Vanuatun normaaliaika|Vanuatun kesäaika|||
+zone.meta.Venezuela	|Venezuelan aika||||
+zone.meta.Vladivostok	Vladivostokin aika|Vladivostokin normaaliaika|Vladivostokin kesäaika|||
+zone.meta.Volgograd	Volgogradin aika|Volgogradin normaaliaika|Volgogradin kesäaika|||
+zone.meta.Vostok	|Vostokin aika||||
+zone.meta.Wake	|Waken aika||||
+zone.meta.Wallis	|Wallisin ja Futunan aika||||
+zone.meta.Yakutsk	Jakutskin aika|Jakutskin normaaliaika|Jakutskin kesäaika|||
+zone.meta.Yekaterinburg	Jekaterinburgin aika|Jekaterinburgin normaaliaika|Jekaterinburgin kesäaika|||
+zone.meta.Yukon	|Yukonin aika||||
+zone.name.Africa/Addis_Ababa	Addis Abeba||||||
+zone.name.Africa/Algiers	Alger||||||
+zone.name.Africa/Cairo	Kairo||||||
+zone.name.Africa/El_Aaiun	El Aaiún||||||
+zone.name.Africa/Khartoum	Khartum||||||
+zone.name.Africa/Lome	Lomé||||||
+zone.name.Africa/Ndjamena	N’Djamena||||||
+zone.name.Africa/Sao_Tome	São Tomé||||||
+zone.name.America/Araguaina	Araguaína||||||
+zone.name.America/Argentina/Cordoba	Córdoba||||||
+zone.name.America/Argentina/Rio_Gallegos	Río Gallegos||||||
+zone.name.America/Argentina/Tucuman	Tucumán||||||
+zone.name.America/Asuncion	Asunción||||||
+zone.name.America/Bahia_Banderas	Bahía de Banderas||||||
+zone.name.America/Belem	Belém||||||
+zone.name.America/Bogota	Bogotá||||||
+zone.name.America/Cancun	Cancún||||||
+zone.name.America/Ciudad_Juarez	Ciudad Juárez||||||
+zone.name.America/Cuiaba	Cuiabá||||||
+zone.name.America/Curacao	Curaçao||||||
+zone.name.America/Eirunepe	Eirunepé||||||
+zone.name.America/Havana	Havanna||||||
+zone.name.America/Indiana/Knox	Knox, Indiana||||||
+zone.name.America/Indiana/Marengo	Marengo, Indiana||||||
+zone.name.America/Indiana/Petersburg	Petersburg, Indiana||||||
+zone.name.America/Indiana/Tell_City	Tell City, Indiana||||||
+zone.name.America/Indiana/Vevay	Vevay, Indiana||||||
+zone.name.America/Indiana/Vincennes	Vincennes, Indiana||||||
+zone.name.America/Indiana/Winamac	Winamac, Indiana||||||
+zone.name.America/Jamaica	Jamaika||||||
+zone.name.America/Kentucky/Monticello	Monticello, Kentucky||||||
+zone.name.America/Lower_Princes	Lower Prince’s Quarter||||||
+zone.name.America/Maceio	Maceió||||||
+zone.name.America/Mazatlan	Mazatlán||||||
+zone.name.America/Merida	Mérida||||||
+zone.name.America/Mexico_City	Ciudad de México||||||
+zone.name.America/Miquelon	Saint-Pierre||||||
+zone.name.America/Noronha	Fernando de Noronha||||||
+zone.name.America/North_Dakota/Beulah	Beulah, Pohjois-Dakota||||||
+zone.name.America/North_Dakota/Center	Center, Pohjois-Dakota||||||
+zone.name.America/North_Dakota/New_Salem	New Salem, Pohjois-Dakota||||||
+zone.name.America/Santarem	Santarém||||||
+zone.name.America/Santiago	Santiago de Chile||||||
+zone.name.America/Sao_Paulo	São Paulo||||||
+zone.name.America/Scoresbysund	Ittoqqortoormiit||||||
+zone.name.America/St_Barthelemy	Saint-Barthélemy||||||
+zone.name.America/St_Johns	St. John’s||||||
+zone.name.America/St_Kitts	Saint Kitts||||||
+zone.name.America/St_Lucia	Saint Lucia||||||
+zone.name.America/St_Thomas	Saint Thomas||||||
+zone.name.America/St_Vincent	Saint Vincent||||||
+zone.name.Antarctica/DumontDUrville	Dumont-d’Urville||||||
+zone.name.Antarctica/Macquarie	Macquariensaari||||||
+zone.name.Antarctica/Syowa	Showa||||||
+zone.name.Asia/Aqtau	Aqtaw||||||
+zone.name.Asia/Aqtobe	Aqtöbe||||||
+zone.name.Asia/Ashgabat	Ašgabat||||||
+zone.name.Asia/Atyrau	Atıraw||||||
+zone.name.Asia/Baghdad	Bagdad||||||
+zone.name.Asia/Bishkek	Biškek||||||
+zone.name.Asia/Chita	Tšita||||||
+zone.name.Asia/Damascus	Damaskos||||||
+zone.name.Asia/Dushanbe	Dušanbe||||||
+zone.name.Asia/Ho_Chi_Minh	Hồ Chí Minhin kaupunki||||||
+zone.name.Asia/Hong_Kong	Hongkong||||||
+zone.name.Asia/Hovd	Khovd||||||
+zone.name.Asia/Kamchatka	Kamtšatka||||||
+zone.name.Asia/Khandyga	Handyga||||||
+zone.name.Asia/Kolkata	Kalkutta||||||
+zone.name.Asia/Krasnoyarsk	Krasnojarsk||||||
+zone.name.Asia/Macau	Macao||||||
+zone.name.Asia/Muscat	Masqat||||||
+zone.name.Asia/Nicosia	Nikosia||||||
+zone.name.Asia/Oral	Uralsk||||||
+zone.name.Asia/Pyongyang	Pjongjang||||||
+zone.name.Asia/Qostanay	Kostanai||||||
+zone.name.Asia/Qyzylorda	Qızılorda||||||
+zone.name.Asia/Riyadh	Riad||||||
+zone.name.Asia/Sakhalin	Sahalin||||||
+zone.name.Asia/Seoul	Soul||||||
+zone.name.Asia/Tashkent	Taškent||||||
+zone.name.Asia/Tehran	Teheran||||||
+zone.name.Asia/Tokyo	Tokio||||||
+zone.name.Asia/Ulaanbaatar	Ulan Bator||||||
+zone.name.Asia/Urumqi	Ürümqi||||||
+zone.name.Asia/Yakutsk	Jakutsk||||||
+zone.name.Asia/Yekaterinburg	Jekaterinburg||||||
+zone.name.Asia/Yerevan	Jerevan||||||
+zone.name.Atlantic/Azores	Azorit||||||
+zone.name.Atlantic/Canary	Kanariansaaret||||||
+zone.name.Atlantic/Cape_Verde	Kap Verde||||||
+zone.name.Atlantic/Faroe	Färsaaret||||||
+zone.name.Atlantic/Reykjavik	Reykjavík||||||
+zone.name.Atlantic/South_Georgia	Etelä-Georgia||||||
+zone.name.Atlantic/St_Helena	Saint Helena||||||
+zone.name.Europe/Astrakhan	Astrahan||||||
+zone.name.Europe/Athens	Ateena||||||
+zone.name.Europe/Belgrade	Belgrad||||||
+zone.name.Europe/Berlin	Berliini||||||
+zone.name.Europe/Brussels	Bryssel||||||
+zone.name.Europe/Bucharest	Bukarest||||||
+zone.name.Europe/Busingen	Büsingen||||||
+zone.name.Europe/Chisinau	Chişinău||||||
+zone.name.Europe/Copenhagen	Kööpenhamina||||||
+zone.name.Europe/Dublin	|||Irlannin kesäaika|||
+zone.name.Europe/Isle_of_Man	Mansaari||||||
+zone.name.Europe/Kyiv	Kiova||||||
+zone.name.Europe/Lisbon	Lissabon||||||
+zone.name.Europe/London	Lontoo|||Britannian kesäaika|||
+zone.name.Europe/Luxembourg	Luxemburg||||||
+zone.name.Europe/Mariehamn	Maarianhamina||||||
+zone.name.Europe/Moscow	Moskova||||||
+zone.name.Europe/Paris	Pariisi||||||
+zone.name.Europe/Prague	Praha||||||
+zone.name.Europe/Riga	Riika||||||
+zone.name.Europe/Rome	Rooma||||||
+zone.name.Europe/Stockholm	Tukholma||||||
+zone.name.Europe/Tallinn	Tallinna||||||
+zone.name.Europe/Tirane	Tirana||||||
+zone.name.Europe/Ulyanovsk	Uljanovsk||||||
+zone.name.Europe/Vatican	Vatikaani||||||
+zone.name.Europe/Vienna	Wien||||||
+zone.name.Europe/Vilnius	Vilna||||||
+zone.name.Europe/Warsaw	Varsova||||||
+zone.name.Europe/Zurich	Zürich||||||
+zone.name.Indian/Christmas	Joulusaari||||||
+zone.name.Indian/Cocos	Kookossaaret||||||
+zone.name.Indian/Comoro	Komorit||||||
+zone.name.Indian/Kerguelen	Kerguelensaaret||||||
+zone.name.Indian/Mahe	Mahé||||||
+zone.name.Indian/Maldives	Malediivit||||||
+zone.name.Indian/Reunion	Réunion||||||
+zone.name.Pacific/Chatham	Chathamsaaret||||||
+zone.name.Pacific/Easter	Pääsiäissaari||||||
+zone.name.Pacific/Fiji	Fidži||||||
+zone.name.Pacific/Galapagos	Galápagos||||||
+zone.name.Pacific/Gambier	Gambiersaaret||||||
+zone.name.Pacific/Kanton	Abariringa||||||
+zone.name.Pacific/Marquesas	Marquesassaaret||||||
+zone.name.Pacific/Midway	Midwaysaaret||||||
+zone.name.Pacific/Noumea	Nouméa||||||
+zone.name.Pacific/Wallis	Wallis & Futuna||||||
+zone.name.UTC	||UTC-yleisaika|||UTC|

@@ -13,10 +13,10 @@
 //! with the iso8601 calendar only.
 
 pub(crate) mod calendar;
-mod calendar_math;
+pub(crate) mod calendar_math;
 pub(crate) mod duration;
-mod instant;
-mod iso;
+pub(crate) mod instant;
+pub(crate) mod iso;
 mod lunar_calendar_data;
 mod now;
 mod parse;
@@ -28,7 +28,7 @@ mod plain_year_month;
 mod relative;
 pub(crate) mod time_zone;
 mod time_zone_data;
-mod zoned_date_time;
+pub(crate) mod zoned_date_time;
 
 use crate::builtins::array_of_values;
 use crate::heap::{ATTR_DEFAULT, Kind};
@@ -733,6 +733,23 @@ pub(crate) fn dispatch(
     };
     if construct && !is_constructible_id(id) {
         return Err(vm.throw_error(ErrorKind::Type, "value is not a constructor"));
+    }
+    // Hosts with Intl have its formats for the types that it knows. Other receivers get the
+    // error of the class below.
+    let class = match op {
+        Op::PlainDateToLocaleString => Some(PLAIN_DATE),
+        Op::PlainTimeToLocaleString => Some(PLAIN_TIME),
+        Op::PlainDateTimeToLocaleString => Some(PLAIN_DATE_TIME),
+        Op::PlainYearMonthToLocaleString => Some(PLAIN_YEAR_MONTH),
+        Op::PlainMonthDayToLocaleString => Some(PLAIN_MONTH_DAY),
+        Op::InstantToLocaleString => Some(INSTANT),
+        Op::ZonedDateTimeToLocaleString => Some(ZONED_DATE_TIME),
+        _ => None,
+    };
+    if let Some(class) = class.filter(|_| vm.realm.intl_defined) {
+        if slots::<1>(vm, this, class)?.is_some() {
+            return crate::intl::format_temporal(vm, this, args);
+        }
     }
     if op < Op::PlainDateCtor {
         duration::dispatch(vm, op, this, args, construct)

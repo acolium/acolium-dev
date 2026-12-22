@@ -190,6 +190,254 @@ currency.YER	rial yemenit|||riali yemeniți|one=rial yemenit
 currency.ZAR	rand sud-african||R|ranzi sud-africani|one=rand sud-african
 currency.ZMW	kwacha zambian||ZK|kwache zambiene|one=kwacha zambian
 currency.ZWG	Zimbabwe Gold||
+date.buddhist.era.a	e.b.
+date.buddhist.era.w	era budistă
+date.buddhist.month.fa	ian.|feb.|mar.|apr.|mai|iun.|iul.|aug.|sept.|oct.|nov.|dec.
+date.buddhist.month.fn	I|F|M|A|M|I|I|A|S|O|N|D
+date.buddhist.month.fw	ianuarie|februarie|martie|aprilie|mai|iunie|iulie|august|septembrie|octombrie|noiembrie|decembrie
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Ed	d, E
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	r MMM
+date.chinese.format.GyMMMEd	r MMM d, E
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	r MMM d
+date.chinese.format.GyMd	-
+date.chinese.format.MEd	MM-dd, E
+date.chinese.format.MMMEd	MMM d, E
+date.chinese.format.MMMMEd	-
+date.chinese.format.MMMMd	MMMM d
+date.chinese.format.MMMd	MMM d
+date.chinese.format.Md	MM-dd
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.h	h a
+date.chinese.format.hm	h:mm a
+date.chinese.format.hms	h:mm:ss a
+date.chinese.format.y	r(U)
+date.chinese.format.yyyy	r(U)
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	r-MM-dd, E
+date.chinese.format.yyyyMMM	r MMM
+date.chinese.format.yyyyMMMEd	r MMM d, E
+date.chinese.format.yyyyMMMM	r(U) MMMM
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	r MMM d
+date.chinese.format.yyyyMd	r-MM-dd
+date.chinese.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.month.fa	1|2|3|4|5|6|7|8|9|10|11|12
+date.chinese.month.sw	1|2|3|4|5|6|7|8|9|10|11|12
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.M	M=MM–MM
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMM	M=LLL–LLL
+date.chinese.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.chinese.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	r(U) MMMM d, EEEE|r(U) MMMM d|r MMM d|r-MM-dd
+date.coptic.era.a	A.M.
+date.coptic.era.w	după Anno Martyrum
+date.coptic.month.fa	Thout|Paopi|Hathor|Koiak|Tobi|Meshir|Paremhat|Paremoude|Pashons|Paoni|Epip|Mesori|Pi Kogi Enavot
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	Thout|Paopi|Hathor|Koiak|Tobi|Meshir|Paremhat|Paremoude|Pashons|Paoni|Epip|Mesori|Pi Kogi Enavot
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.month.sw	1|2|3|4|5|6|7|8|9|10|11|12
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	meskerem|taqemt|hedar|tahsas|ter|yekatit|megabit|miazia|genbot|sene|hamle|nehase|pagumen
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	meskerem|taqemt|hedar|tahsas|ter|yekatit|megabit|miazia|genbot|sene|hamle|nehase|pagumen
+date.generic.era.a	ERA0|ERA1
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.MMdd	-
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMM	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	y G
+date.generic.format.yyyyM	MM.y G
+date.generic.format.yyyyMEd	E, dd.MM.y G
+date.generic.format.yyyyMMM	MMM y G
+date.generic.format.yyyyMMMEd	E, d MMM y G
+date.generic.format.yyyyMMMM	MMMM y G
+date.generic.format.yyyyMMMd	d MMM y G
+date.generic.format.yyyyMd	dd.MM.y G
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.range.y	y=y–y G
+date.generic.range.yM	M=MM.y – MM.y G|y=MM.y – MM.y G
+date.generic.range.yMEd	d=E, dd.MM.y – E, dd.MM.y G|M=E, dd.MM.y – E, dd.MM.y G|y=E, dd.MM.y – E, dd.MM.y G
+date.generic.range.yMMM	M=MMM–MMM y G|y=MMM y – MMM y G
+date.generic.range.yMMMEd	d=E, d MMM – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.generic.range.yMMMM	M=MMMM–MMMM y G|y=MMMM y – MMMM y G
+date.generic.range.yMMMd	d=d–d MMM y G|M=d MMM – d MMM y G|y=d MMM y – d MMM y G
+date.generic.range.yMd	d=dd.MM.y – dd.MM.y G|M=dd.MM.y – dd.MM.y G|y=dd.MM.y – dd.MM.y G
+date.generic.styles	EEEE, d MMMM y G|d MMMM y G|dd.MM.y G|dd.MM.y GGGGG
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	dum.|lun.|mar.|mie.|joi|vin.|sâm.
+date.gregorian.day.fn	D|L|M|M|J|V|S
+date.gregorian.day.fw	duminică|luni|marți|miercuri|joi|vineri|sâmbătă
+date.gregorian.era.a	î.Hr.|d.Hr.
+date.gregorian.era.w	înainte de Hristos|după Hristos
+date.gregorian.format.Bh	h B
+date.gregorian.format.Bhm	h:mm B
+date.gregorian.format.Bhms	h:mm:ss B
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E h B
+date.gregorian.format.EBhm	E h:mm B
+date.gregorian.format.EBhms	E h:mm:ss B
+date.gregorian.format.EHm	E HH:mm
+date.gregorian.format.EHms	E HH:mm:ss
+date.gregorian.format.Ed	E d
+date.gregorian.format.Eh	E h a
+date.gregorian.format.Ehm	E h:mm a
+date.gregorian.format.Ehms	E h:mm:ss a
+date.gregorian.format.Gy	y G
+date.gregorian.format.GyM	MM.y G
+date.gregorian.format.GyMEd	E, dd.MM.y G
+date.gregorian.format.GyMMM	MMM y G
+date.gregorian.format.GyMMMEd	E, d MMM y G
+date.gregorian.format.GyMMMd	d MMM y G
+date.gregorian.format.GyMd	dd.MM.y G
+date.gregorian.format.H	HH
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	HH v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	E, dd.MM
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	E, d MMM
+date.gregorian.format.MMMMEd	E, d MMMM
+date.gregorian.format.MMMMd	d MMMM
+date.gregorian.format.MMMd	d MMM
+date.gregorian.format.MMdd	dd.MM
+date.gregorian.format.Md	dd.MM
+date.gregorian.format.d	d
+date.gregorian.format.h	h a
+date.gregorian.format.hm	h:mm a
+date.gregorian.format.hms	h:mm:ss a
+date.gregorian.format.hmsv	h:mm:ss a v
+date.gregorian.format.hmv	h:mm a v
+date.gregorian.format.hv	h a v
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	MM.y
+date.gregorian.format.yMEd	E, dd.MM.y
+date.gregorian.format.yMM	MM.y
+date.gregorian.format.yMMM	MMM y
+date.gregorian.format.yMMMEd	E, d MMM y
+date.gregorian.format.yMMMM	MMMM y
+date.gregorian.format.yMMMd	d MMM y
+date.gregorian.format.yMd	dd.MM.y
+date.gregorian.join	{1}, {0}|{1}, {0}|{1}, {0}|{1}, {0}
+date.gregorian.join-at	{1} 'la' {0}|{1} 'la' {0}|{1}, {0}|{1}, {0}
+date.gregorian.month.fa	ian.|feb.|mar.|apr.|mai|iun.|iul.|aug.|sept.|oct.|nov.|dec.
+date.gregorian.month.fn	I|F|M|A|M|I|I|A|S|O|N|D
+date.gregorian.month.fw	ianuarie|februarie|martie|aprilie|mai|iunie|iulie|august|septembrie|octombrie|noiembrie|decembrie
+date.gregorian.period.fa	midnight=miezul nopții|am=a.m.|noon=amiază|pm=p.m.|morning1=dimineața|afternoon1=după-amiaza|evening1=seara|night1=noaptea
+date.gregorian.period.fn	midnight=miezul nopții|am=a.m.|noon=amiază|pm=p.m.|morning1=dimineața|afternoon1=după-amiaza|evening1=seara|night1=noaptea
+date.gregorian.period.fw	midnight=la miezul nopții|am=a.m.|noon=la amiază|pm=p.m.|morning1=dimineața|afternoon1=după-amiaza|evening1=seara|night1=noaptea
+date.gregorian.range.Bh	B=h B – h B|h=h–h B
+date.gregorian.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.gregorian.range.Gy	G=y G – y G|y=y – y G
+date.gregorian.range.GyM	G=MM.y GGGGG – MM.y GGGGG|M=MM.y – MM.y GGGGG|y=MM.y – MM.y GGGGG
+date.gregorian.range.GyMEd	d=E, dd.MM.y – E, dd.MM.y GGGGG|G=E, dd.MM.y GGGGG – E, dd.MM.y GGGGG|M=E, dd.MM.y – E, dd.MM.y GGGGG|y=E, dd.MM.y – E, dd.MM.y GGGGG
+date.gregorian.range.GyMMM	G=MMM y G – MMM y G|M=MMM – MMM y G|y=MMM y – MMM y G
+date.gregorian.range.GyMMMEd	d=E, d MMM – E, d MMM y G|G=E, d MMM y G – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.gregorian.range.GyMMMd	d=d – d MMM y G|G=d MMM y G – d MMM y G|M=d MMM – d MMM y G|y=d MMM y – d MMM y G
+date.gregorian.range.GyMd	d=dd.MM.y – dd.MM.y GGGGG|G=dd.MM.y GGGGG – dd.MM.y GGGGG|M=dd.MM.y – dd.MM.y GGGGG|y=dd.MM.y – dd.MM.y GGGGG
+date.gregorian.range.H	H=HH–HH
+date.gregorian.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.gregorian.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.gregorian.range.Hv	H=HH–HH v
+date.gregorian.range.M	M=M–M
+date.gregorian.range.MEd	d=E, dd.MM – E, dd.MM|M=E, dd.MM – E, dd.MM
+date.gregorian.range.MMM	M=MMM–MMM
+date.gregorian.range.MMMEd	d=E, d MMM – E, d MMM|M=E, d MMM – E, d MMM
+date.gregorian.range.MMMd	d=d–d MMM|M=d MMM – d MMM
+date.gregorian.range.Md	d=dd.MM – dd.MM|M=dd.MM – dd.MM
+date.gregorian.range.d	d=d–d
+date.gregorian.range.h	a=h a – h a|h=h–h a
+date.gregorian.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.gregorian.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=MM.y – MM.y|y=MM.y – MM.y
+date.gregorian.range.yMEd	d=E, dd.MM.y – E, dd.MM.y|M=E, dd.MM.y – E, dd.MM.y|y=E, dd.MM.y – E, dd.MM.y
+date.gregorian.range.yMMM	M=MMM–MMM y|y=MMM y – MMM y
+date.gregorian.range.yMMMEd	d=E, d MMM – E, d MMM y|M=E, d MMM – E, d MMM y|y=E, d MMM y – E, d MMM y
+date.gregorian.range.yMMMM	M=MMMM – MMMM y|y=MMMM y – MMMM y
+date.gregorian.range.yMMMd	d=d–d MMM y|M=d MMM – d MMM y|y=d MMM y – d MMM y
+date.gregorian.range.yMd	d=dd.MM.y – dd.MM.y|M=dd.MM.y – dd.MM.y|y=dd.MM.y – dd.MM.y
+date.gregorian.styles	EEEE, d MMMM y|d MMMM y|d MMM y|dd.MM.y
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+date.hebrew.era.a	A.M.
+date.hebrew.month.fa	Tișrei|Heșvan|Kislev|Tevet|Șevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tammuz|Av|Elul
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	Tișrei|Heșvan|Kislev|Tevet|Șevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tammuz|Av|Elul
+date.indian.era.a	Śaka
+date.indian.month.fa	Chaitra|Vaisakha|Jyeshta|Aashaadha|Shraavana|Bhadrapada|Ashwin|Kartik|Margashirsha|Pausha|Magh|Phalguna
+date.indian.month.fw	Chaitra|Vaisakha|Jyeshta|Aashaadha|Shraavana|Bhadrapada|Ashwin|Kartik|Margashirsha|Pausha|Magh|Phalguna
+date.islamic.era.a	AH|BH
+date.islamic.era.w	A.H.|BH
+date.islamic.month.fa	Muh.|Saf.|Rab. I|Rab. II|Jum. I|Jum. II|Raj.|Sha.|Ram.|Shaw.|Dhuʻl-Q.|Dhuʻl-H.
+date.islamic.month.fw	Muharram|Safar|Rabiʻ I|Rabiʻ II|Jumada I|Jumada II|Rajab|Shaʻban|Ramadan|Shawwal|Dhuʻl-Qiʻdah|Dhuʻl-Hijjah
+date.japanese.era.a	Meiji|Taishō|Shōwa|Heisei|Reiwa
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	ian.|feb.|mar.|apr.|mai|iun.|iul.|aug.|sept.|oct.|nov.|dec.
+date.japanese.month.fn	I|F|M|A|M|I|I|A|S|O|N|D
+date.japanese.month.fw	ianuarie|februarie|martie|aprilie|mai|iunie|iulie|august|septembrie|octombrie|noiembrie|decembrie
+date.persian.era.a	A.P.
+date.persian.era.w	Anno Persico
+date.persian.month.fa	Farvardin|Ordibehesht|Khordad|Tir|A-Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.month.fw	Farvardin|Ordibehesht|Khordad|Tir|A-Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.roc.era.a	î.R.C.|R.C.
+date.roc.era.w	înainte de Republica China|Republica China
+date.roc.month.fa	ian.|feb.|mar.|apr.|mai|iun.|iul.|aug.|sept.|oct.|nov.|dec.
+date.roc.month.fn	I|F|M|A|M|I|I|A|S|O|N|D
+date.roc.month.fw	ianuarie|februarie|martie|aprilie|mai|iunie|iulie|august|septembrie|octombrie|noiembrie|decembrie
 grouping	1
 list.conjunction.long	{0} și {1}|{0}, {1}|{0}, {1}|{0} și {1}
 list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
@@ -1638,8 +1886,294 @@ unit.short.terabyte	TB||{0} TB
 unit.short.week	săptămâni|{0}/săpt.|{0} săpt.
 unit.short.yard	yd||{0} yd
 unit.short.year	ani|{0}/an|{0} ani|one={0} an
+zone	GMT{0}|+HH:mm;-HH:mm|Ora din {0}|{1} ({0})
+zone.meta.Acre	Ora Acre|Ora standard Acre|Ora de vară Acre|||
+zone.meta.Afghanistan	|Ora Afganistanului||||
+zone.meta.Africa_Central	|Ora Africii Centrale||||
+zone.meta.Africa_Eastern	|Ora Africii Orientale||||
+zone.meta.Africa_Southern	|Ora Africii Meridionale||||
+zone.meta.Africa_Western	|Ora Africii Occidentale||||
+zone.meta.Alaska	Ora din Alaska|Ora standard din Alaska|Ora de vară din Alaska|||
+zone.meta.Almaty	Ora Almaty|Ora standard Almaty|Ora de vară Almaty|||
+zone.meta.Amazon	Ora Amazonului|Ora standard a Amazonului|Ora de vară a Amazonului|||
+zone.meta.America_Central	Ora centrală nord-americană|Ora standard centrală nord-americană|Ora de vară centrală nord-americană|||
+zone.meta.America_Eastern	Ora orientală nord-americană|Ora standard orientală nord-americană|Ora de vară orientală nord-americană|||
+zone.meta.America_Mountain	Ora zonei montane nord-americane|Ora standard în zona montană nord-americană|Ora de vară în zona montană nord-americană|||
+zone.meta.America_Pacific	Ora zonei Pacific nord-americane|Ora standard în zona Pacific nord-americană|Ora de vară în zona Pacific nord-americană|||
+zone.meta.Anadyr	Ora din Anadyr|Ora standard din Anadyr|Ora de vară din Anadyr|||
+zone.meta.Apia	Ora din Samoa|Ora standard din Samoa|Ora de vară din Samoa|||
+zone.meta.Aqtau	Ora Aqtau|Ora standard Aqtau|Ora de vară a zonei Aqtau|||
+zone.meta.Aqtobe	Ora Aqtobe|Ora standard Aqtobe|Ora de vară a zonei Aqtobe|||
+zone.meta.Arabian	Ora arabă|Ora standard arabă|Ora de vară arabă|||
+zone.meta.Argentina	Ora Argentinei|Ora standard a Argentinei|Ora de vară a Argentinei|||
+zone.meta.Argentina_Western	Ora Argentinei Occidentale|Ora standard a Argentinei Occidentale|Ora de vară a Argentinei Occidentale|||
+zone.meta.Armenia	Ora Armeniei|Ora standard a Armeniei|Ora de vară a Armeniei|||
+zone.meta.Atlantic	Ora zonei Atlantic nord-americane|Ora standard în zona Atlantic nord-americană|Ora de vară în zona Atlantic nord-americană|||
+zone.meta.Australia_Central	Ora Australiei Centrale|Ora standard a Australiei Centrale|Ora de vară a Australiei Centrale|||
+zone.meta.Australia_CentralWestern	Ora Australiei Central Occidentale|Ora standard a Australiei Central Occidentale|Ora de vară a Australiei Central Occidentale|||
+zone.meta.Australia_Eastern	Ora Australiei Orientale|Ora standard a Australiei Orientale|Ora de vară a Australiei Orientale|||
+zone.meta.Australia_Western	Ora Australiei Occidentale|Ora standard a Australiei Occidentale|Ora de vară a Australiei Occidentale|||
+zone.meta.Azerbaijan	Ora Azerbaidjanului|Ora standard a Azerbaidjanului|Ora de vară a Azerbaidjanului|||
+zone.meta.Azores	Ora din Azore|Ora standard din Azore|Ora de vară din Azore|||
+zone.meta.Bangladesh	Ora din Bangladesh|Ora standard din Bangladesh|Ora de vară din Bangladesh|||
+zone.meta.Bhutan	|Ora Bhutanului||||
+zone.meta.Bolivia	|Ora Boliviei||||
+zone.meta.Brasilia	Ora Brasiliei|Ora standard a Brasiliei|Ora de vară a Brasiliei|||
+zone.meta.Brunei	|Ora din Brunei Darussalam||||
+zone.meta.Cape_Verde	Ora din Capul Verde|Ora standard din Capul Verde|Ora de vară din Capul Verde|||
+zone.meta.Chamorro	|Ora din Chamorro||||
+zone.meta.Chatham	Ora din Chatham|Ora standard din Chatham|Ora de vară din Chatham|||
+zone.meta.Chile	Ora din Chile|Ora standard din Chile|Ora de vară din Chile|||
+zone.meta.China	Ora Chinei|Ora standard a Chinei|Ora de vară a Chinei|||
+zone.meta.Christmas	|Ora din Insula Christmas||||
+zone.meta.Cocos	|Ora Insulelor Cocos||||
+zone.meta.Colombia	Ora Columbiei|Ora standard a Columbiei|Ora de vară a Columbiei|||
+zone.meta.Cook	Ora Insulelor Cook|Ora standard a Insulelor Cook|Ora de vară a Insulelor Cook|||
+zone.meta.Cuba	Ora Cubei|Ora standard a Cubei|Ora de vară a Cubei|||
+zone.meta.Davis	|Ora din Davis||||
+zone.meta.DumontDUrville	|Ora din Dumont-d’Urville||||
+zone.meta.East_Timor	|Ora Timorului de Est||||
+zone.meta.Easter	Ora din Insula Paștelui|Ora standard din Insula Paștelui|Ora de vară din Insula Paștelui|||
+zone.meta.Ecuador	|Ora Ecuadorului||||
+zone.meta.Europe_Central	Ora Europei Centrale|Ora standard a Europei Centrale|Ora de vară a Europei Centrale|CET|CET|CEST
+zone.meta.Europe_Eastern	Ora Europei de Est|Ora standard a Europei de Est|Ora de vară a Europei de Est|EET|EET|EEST
+zone.meta.Europe_Further_Eastern	|Ora Europei de Est îndepărtate||||
+zone.meta.Europe_Western	Ora Europei de Vest|Ora standard a Europei de Vest|Ora de vară a Europei de Vest|WET|WET|WEST
+zone.meta.Falkland	Ora din Insulele Falkland|Ora standard din Insulele Falkland|Ora de vară din Insulele Falkland|||
+zone.meta.Fiji	Ora din Fiji|Ora standard din Fiji|Ora de vară din Fiji|||
+zone.meta.French_Guiana	|Ora din Guyana Franceză||||
+zone.meta.French_Southern	|Ora din Teritoriile Australe și Antarctice Franceze||||
+zone.meta.GMT	|Ora de Greenwich|||GMT|
+zone.meta.Galapagos	|Ora din Galapagos||||
+zone.meta.Gambier	|Ora din Gambier||||
+zone.meta.Georgia	Ora Georgiei|Ora standard a Georgiei|Ora de vară a Georgiei|||
+zone.meta.Gilbert_Islands	|Ora Insulelor Gilbert||||
+zone.meta.Greenland_Eastern	Ora Groenlandei orientale|Ora standard a Groenlandei orientale|Ora de vară a Groenlandei orientale|||
+zone.meta.Greenland_Western	Ora Groenlandei occidentale|Ora standard a Groenlandei occidentale|Ora de vară a Groenlandei occidentale|||
+zone.meta.Gulf	|Ora standard a Golfului||||
+zone.meta.Guyana	|Ora din Guyana||||
+zone.meta.Hawaii	|Ora standard din Hawaii-Aleutine||||
+zone.meta.Hawaii_Aleutian	Ora din Hawaii-Aleutine|Ora standard din Hawaii-Aleutine|Ora de vară din Hawaii-Aleutine|||
+zone.meta.Hong_Kong	Ora din Hong Kong|Ora standard din Hong Kong|Ora de vară din Hong Kong|||
+zone.meta.Hovd	Ora din Hovd|Ora standard din Hovd|Ora de vară din Hovd|||
+zone.meta.India	|Ora Indiei||||
+zone.meta.Indian_Ocean	|Ora Oceanului Indian||||
+zone.meta.Indochina	|Ora Indochinei||||
+zone.meta.Indonesia_Central	|Ora Indoneziei Centrale||||
+zone.meta.Indonesia_Eastern	|Ora Indoneziei de Est||||
+zone.meta.Indonesia_Western	|Ora Indoneziei de Vest||||
+zone.meta.Iran	Ora Iranului|Ora standard a Iranului|Ora de vară a Iranului|||
+zone.meta.Irkutsk	Ora din Irkuțk|Ora standard din Irkuțk|Ora de vară din Irkuțk|||
+zone.meta.Israel	Ora Israelului|Ora standard a Israelului|Ora de vară a Israelului|||
+zone.meta.Japan	Ora Japoniei|Ora standard a Japoniei|Ora de vară a Japoniei|||
+zone.meta.Kamchatka	Ora din Petropavlovsk-Kamciațki|Ora standard din Petropavlovsk-Kamciațki|Ora de vară din Petropavlovsk-Kamciațki|||
+zone.meta.Kazakhstan	|Ora din Kazahstan||||
+zone.meta.Kazakhstan_Eastern	|Ora din Kazahstanul de Est||||
+zone.meta.Kazakhstan_Western	|Ora din Kazahstanul de Vest||||
+zone.meta.Korea	Ora Coreei|Ora standard a Coreei|Ora de vară a Coreei|||
+zone.meta.Kosrae	|Ora din Kosrae||||
+zone.meta.Krasnoyarsk	Ora din Krasnoiarsk|Ora standard din Krasnoiarsk|Ora de vară din Krasnoiarsk|||
+zone.meta.Kyrgystan	|Ora din Kârgâzstan||||
+zone.meta.Line_Islands	|Ora din Insulele Line||||
+zone.meta.Lord_Howe	Ora din Lord Howe|Ora standard din Lord Howe|Ora de vară din Lord Howe|||
+zone.meta.Magadan	Ora din Magadan|Ora standard din Magadan|Ora de vară din Magadan|||
+zone.meta.Malaysia	|Ora din Malaysia||||
+zone.meta.Maldives	|Ora din Maldive||||
+zone.meta.Marquesas	|Ora Insulelor Marchize||||
+zone.meta.Marshall_Islands	|Ora Insulelor Marshall||||
+zone.meta.Mauritius	Ora din Mauritius|Ora standard din Mauritius|Ora de vară din Mauritius|||
+zone.meta.Mawson	|Ora din Mawson||||
+zone.meta.Mexico_Pacific	Ora zonei Pacific mexicane|Ora standard a zonei Pacific mexicane|Ora de vară a zonei Pacific mexicane|||
+zone.meta.Mongolia	Ora din Ulan Bator|Ora standard din Ulan Bator|Ora de vară din Ulan Bator|||
+zone.meta.Moscow	Ora Moscovei|Ora standard a Moscovei|Ora de vară a Moscovei|||
+zone.meta.Myanmar	|Ora Myanmarului||||
+zone.meta.Nauru	|Ora din Nauru||||
+zone.meta.Nepal	|Ora Nepalului||||
+zone.meta.New_Caledonia	Ora Noii Caledonii|Ora standard a Noii Caledonii|Ora de vară a Noii Caledonii|||
+zone.meta.New_Zealand	Ora Noii Zeelande|Ora standard a Noii Zeelande|Ora de vară a Noii Zeelande|||
+zone.meta.Newfoundland	Ora din Newfoundland|Ora standard din Newfoundland|Ora de vară din Newfoundland|||
+zone.meta.Niue	|Ora din Niue||||
+zone.meta.Norfolk	Ora Insulei Norfolk|Ora standard a Insulei Norfolk|Ora de vară a Insulei Norfolk|||
+zone.meta.Noronha	Ora din Fernando de Noronha|Ora standard din Fernando de Noronha|Ora de vară din Fernando de Noronha|||
+zone.meta.Novosibirsk	Ora din Novosibirsk|Ora standard din Novosibirsk|Ora de vară din Novosibirsk|||
+zone.meta.Omsk	Ora din Omsk|Ora standard din Omsk|Ora de vară din Omsk|||
+zone.meta.Pakistan	Ora Pakistanului|Ora standard a Pakistanului|Ora de vară a Pakistanului|||
+zone.meta.Palau	|Ora din Palau||||
+zone.meta.Papua_New_Guinea	|Ora din Papua Noua Guinee||||
+zone.meta.Paraguay	Ora din Paraguay|Ora standard din Paraguay|Ora de vară din Paraguay|||
+zone.meta.Peru	Ora din Peru|Ora standard din Peru|Ora de vară din Peru|||
+zone.meta.Philippines	Ora din Filipine|Ora standard din Filipine|Ora de vară din Filipine|||
+zone.meta.Phoenix_Islands	|Ora Insulelor Phoenix||||
+zone.meta.Pierre_Miquelon	Ora din Saint-Pierre și Miquelon|Ora standard din Saint-Pierre și Miquelon|Ora de vară din Saint-Pierre și Miquelon|||
+zone.meta.Pitcairn	|Ora din Pitcairn||||
+zone.meta.Ponape	|Ora din Ponape||||
+zone.meta.Pyongyang	|Ora din Pyongyang||||
+zone.meta.Reunion	|Ora din Reunion||||
+zone.meta.Rothera	|Ora din Rothera||||
+zone.meta.Sakhalin	Ora din Sahalin|Ora standard din Sahalin|Ora de vară din Sahalin|||
+zone.meta.Samara	Ora din Samara|Ora standard din Samara|Ora de vară din Samara|||
+zone.meta.Samoa	Ora din Samoa|Ora standard din Samoa|Ora de vară din Samoa|||
+zone.meta.Seychelles	|Ora din Seychelles||||
+zone.meta.Singapore	|Ora din Singapore||||
+zone.meta.Solomon	|Ora Insulelor Solomon||||
+zone.meta.South_Georgia	|Ora Georgiei de Sud||||
+zone.meta.Suriname	|Ora Surinamului||||
+zone.meta.Syowa	|Ora din Syowa||||
+zone.meta.Tahiti	|Ora din Tahiti||||
+zone.meta.Taipei	Ora din Taipei|Ora standard din Taipei|Ora de vară din Taipei|||
+zone.meta.Tajikistan	|Ora din Tadjikistan||||
+zone.meta.Tokelau	|Ora din Tokelau||||
+zone.meta.Tonga	Ora din Tonga|Ora standard din Tonga|Ora de vară din Tonga|||
+zone.meta.Truk	|Ora din Chuuk||||
+zone.meta.Turkmenistan	Ora din Turkmenistan|Ora standard din Turkmenistan|Ora de vară din Turkmenistan|||
+zone.meta.Tuvalu	|Ora din Tuvalu||||
+zone.meta.Uruguay	Ora Uruguayului|Ora standard a Uruguayului|Ora de vară a Uruguayului|||
+zone.meta.Uzbekistan	Ora din Uzbekistan|Ora standard din Uzbekistan|Ora de vară din Uzbekistan|||
+zone.meta.Vanuatu	Ora din Vanuatu|Ora standard din Vanuatu|Ora de vară din Vanuatu|||
+zone.meta.Venezuela	|Ora Venezuelei||||
+zone.meta.Vladivostok	Ora din Vladivostok|Ora standard din Vladivostok|Ora de vară din Vladivostok|||
+zone.meta.Volgograd	Ora din Volgograd|Ora standard din Volgograd|Ora de vară din Volgograd|||
+zone.meta.Vostok	|Ora din Vostok||||
+zone.meta.Wake	|Ora Insulei Wake||||
+zone.meta.Wallis	|Ora din Wallis și Futuna||||
+zone.meta.Yakutsk	Ora din Iakuțk|Ora standard din Iakuțk|Ora de vară din Iakuțk|||
+zone.meta.Yekaterinburg	Ora din Ekaterinburg|Ora standard din Ekaterinburg|Ora de vară din Ekaterinburg|||
+zone.meta.Yukon	|Ora din Yukon||||
+zone.name.Africa/Addis_Ababa	Addis Abeba||||||
+zone.name.Africa/Algiers	Alger||||||
+zone.name.Africa/El_Aaiun	El Aaiún||||||
+zone.name.Africa/Lome	Lomé||||||
+zone.name.Africa/Mogadishu	Mogadiscio||||||
+zone.name.Africa/Ndjamena	N’Djamena||||||
+zone.name.Africa/Sao_Tome	Sao Tomé||||||
+zone.name.America/Araguaina	Araguaína||||||
+zone.name.America/Argentina/Cordoba	Córdoba||||||
+zone.name.America/Argentina/Rio_Gallegos	Río Gallegos||||||
+zone.name.America/Argentina/Tucuman	Tucumán||||||
+zone.name.America/Asuncion	Asunción||||||
+zone.name.America/Belem	Belém||||||
+zone.name.America/Bogota	Bogotá||||||
+zone.name.America/Ciudad_Juarez	Ciudad Juárez||||||
+zone.name.America/Cuiaba	Cuiabá||||||
+zone.name.America/Curacao	Curaçao||||||
+zone.name.America/Eirunepe	Eirunepé||||||
+zone.name.America/Guadeloupe	Guadelupa||||||
+zone.name.America/Indiana/Knox	Knox, Indiana||||||
+zone.name.America/Indiana/Marengo	Marengo, Indiana||||||
+zone.name.America/Indiana/Petersburg	Petersburg, Indiana||||||
+zone.name.America/Indiana/Tell_City	Tell City, Indiana||||||
+zone.name.America/Indiana/Vevay	Vevay, Indiana||||||
+zone.name.America/Indiana/Vincennes	Vincennes, Indiana||||||
+zone.name.America/Indiana/Winamac	Winamac, Indiana||||||
+zone.name.America/Kentucky/Monticello	Monticello, Kentucky||||||
+zone.name.America/Lower_Princes	Lower Prince’s Quarter||||||
+zone.name.America/Maceio	Maceió||||||
+zone.name.America/Martinique	Martinica||||||
+zone.name.America/Mazatlan	Mazatlán||||||
+zone.name.America/Mexico_City	Ciudad de Mexico||||||
+zone.name.America/Miquelon	Saint-Pierre||||||
+zone.name.America/Noronha	Fernando de Noronha||||||
+zone.name.America/North_Dakota/Beulah	Beulah, Dakota de Nord||||||
+zone.name.America/North_Dakota/Center	Center, Dakota de Nord||||||
+zone.name.America/North_Dakota/New_Salem	New Salem, Dakota de Nord||||||
+zone.name.America/Santarem	Santarém||||||
+zone.name.America/Sao_Paulo	São Paulo||||||
+zone.name.America/Scoresbysund	Ittoqqortoormiit||||||
+zone.name.America/St_Barthelemy	Saint Barthélemy||||||
+zone.name.America/St_Johns	St. John’s||||||
+zone.name.America/St_Kitts	St. Kitts||||||
+zone.name.America/St_Lucia	St. Lucia||||||
+zone.name.America/St_Thomas	St. Thomas||||||
+zone.name.America/St_Vincent	St. Vincent||||||
+zone.name.Antarctica/DumontDUrville	Dumont-d’Urville||||||
+zone.name.Antarctica/Syowa	Showa||||||
+zone.name.Asia/Almaty	Almatî||||||
+zone.name.Asia/Anadyr	Anadir||||||
+zone.name.Asia/Aqtau	Aktau||||||
+zone.name.Asia/Aqtobe	Aktobe||||||
+zone.name.Asia/Ashgabat	Așgabat||||||
+zone.name.Asia/Atyrau	Atîrau||||||
+zone.name.Asia/Baghdad	Bagdad||||||
+zone.name.Asia/Bishkek	Bișkek||||||
+zone.name.Asia/Chita	Cita||||||
+zone.name.Asia/Damascus	Damasc||||||
+zone.name.Asia/Dhaka	Dacca||||||
+zone.name.Asia/Dushanbe	Dușanbe||||||
+zone.name.Asia/Ho_Chi_Minh	Ho Și Min||||||
+zone.name.Asia/Hovd	Khovd||||||
+zone.name.Asia/Irkutsk	Irkuțk||||||
+zone.name.Asia/Jerusalem	Ierusalim||||||
+zone.name.Asia/Kamchatka	Kamciatka||||||
+zone.name.Asia/Kolkata	Calcutta||||||
+zone.name.Asia/Krasnoyarsk	Krasnoiarsk||||||
+zone.name.Asia/Kuwait	Kuweit||||||
+zone.name.Asia/Macau	Macao||||||
+zone.name.Asia/Novokuznetsk	Novokuznețk||||||
+zone.name.Asia/Oral	Uralsk||||||
+zone.name.Asia/Pyongyang	Phenian||||||
+zone.name.Asia/Qostanay	Kostanay||||||
+zone.name.Asia/Qyzylorda	Kyzylorda||||||
+zone.name.Asia/Riyadh	Riad||||||
+zone.name.Asia/Sakhalin	Sahalin||||||
+zone.name.Asia/Seoul	Seul||||||
+zone.name.Asia/Srednekolymsk	Srednekolimsk||||||
+zone.name.Asia/Tashkent	Tașkent||||||
+zone.name.Asia/Tehran	Teheran||||||
+zone.name.Asia/Ulaanbaatar	Ulan Bator||||||
+zone.name.Asia/Urumqi	Ürümqi||||||
+zone.name.Asia/Yakutsk	Iakuțk||||||
+zone.name.Asia/Yekaterinburg	Ekaterinburg||||||
+zone.name.Asia/Yerevan	Erevan||||||
+zone.name.Atlantic/Azores	Azore||||||
+zone.name.Atlantic/Canary	Canare||||||
+zone.name.Atlantic/Cape_Verde	Capul Verde||||||
+zone.name.Atlantic/Faroe	Feroe||||||
+zone.name.Atlantic/South_Georgia	Georgia de Sud||||||
+zone.name.Atlantic/St_Helena	Sf. Elena||||||
+zone.name.Europe/Astrakhan	Astrahan||||||
+zone.name.Europe/Athens	Atena||||||
+zone.name.Europe/Belgrade	Belgrad||||||
+zone.name.Europe/Brussels	Bruxelles||||||
+zone.name.Europe/Bucharest	București||||||
+zone.name.Europe/Budapest	Budapesta||||||
+zone.name.Europe/Busingen	Büsingen||||||
+zone.name.Europe/Chisinau	Chișinău||||||
+zone.name.Europe/Copenhagen	Copenhaga||||||
+zone.name.Europe/Dublin	|||Ora de vară a Irlandei|||
+zone.name.Europe/Isle_of_Man	Insula Man||||||
+zone.name.Europe/Kyiv	Kiev||||||
+zone.name.Europe/Lisbon	Lisabona||||||
+zone.name.Europe/London	Londra|||Ora de vară britanică|||
+zone.name.Europe/Luxembourg	Luxemburg||||||
+zone.name.Europe/Moscow	Moscova||||||
+zone.name.Europe/Podgorica	Podgorița||||||
+zone.name.Europe/Prague	Praga||||||
+zone.name.Europe/Rome	Roma||||||
+zone.name.Europe/Tirane	Tirana||||||
+zone.name.Europe/Ulyanovsk	Ulianovsk||||||
+zone.name.Europe/Vienna	Viena||||||
+zone.name.Europe/Warsaw	Varșovia||||||
+zone.name.Europe/Zurich	Zürich||||||
+zone.name.Indian/Christmas	Insula Christmas||||||
+zone.name.Indian/Comoro	Comore||||||
+zone.name.Indian/Mahe	Mahé||||||
+zone.name.Indian/Maldives	Maldive||||||
+zone.name.Indian/Reunion	Réunion||||||
+zone.name.Pacific/Easter	Insula Paștelui||||||
+zone.name.Pacific/Galapagos	Galápagos||||||
+zone.name.Pacific/Kanton	Insula Canton||||||
+zone.name.Pacific/Marquesas	Marchize||||||
+zone.name.Pacific/Noumea	Nouméa||||||
+zone.name.Pacific/Pitcairn	Insula Pitcairn||||||
+zone.name.Pacific/Wake	Insula Wake||||||
+zone.name.Pacific/Wallis	Wallis & Futuna||||||
+zone.name.UTC	||Timpul universal coordonat|||UTC|
 =ro-MD
 currency.MDL	leu moldovenesc|L||lei moldovenești|one=leu moldovenesc
+date.gregorian.day.fa	Dum|Lun|Mar|Mie|Joi|Vin|Sâm
+date.gregorian.day.fn	D|L|Ma|Mi|J|V|S
+date.gregorian.period.fn	midnight=miezul nopții|am=a.m.|noon=amiază|pm=p.m.|morning1=dimineață|afternoon1=după-amiază|evening1=seară|night1=noapte
+date.gregorian.period.fw	midnight=miezul nopții|am=a.m.|noon=amiază|pm=p.m.|morning1=dimineața|afternoon1=după-amiaza|evening1=seara|night1=noaptea
 name.language.sw-CD	swahili (R. D. Congo)
 name.language.wal	wolaytta
 name.region.MM	Myanmar

@@ -190,6 +190,291 @@ currency.YER	Yemen riyali||
 currency.ZAR	Güney Afrika randı||R
 currency.ZMW	Zambiya kvaçası||ZK
 currency.ZWG	Zimbabve altını||
+date.buddhist.era.a	BE
+date.buddhist.month.fa	Oca|Şub|Mar|Nis|May|Haz|Tem|Ağu|Eyl|Eki|Kas|Ara
+date.buddhist.month.fn	O|Ş|M|N|M|H|T|A|E|E|K|A
+date.buddhist.month.fw	Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık
+date.buddhist.period.sn	midnight=gece yarısı|am=ÖÖ|noon=öğle|pm=ÖS|morning1=sabah|morning2=öğleden önce|afternoon1=öğleden sonra|afternoon2=akşamüstü|evening1=akşam|night1=gece
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.format.Bh	h B
+date.chinese.format.Bhm	h:mm B
+date.chinese.format.Bhms	h:mm:ss B
+date.chinese.format.EBhm	E h:mm B
+date.chinese.format.EBhms	E h:mm:ss B
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Ed	d, E
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	r MMM
+date.chinese.format.GyMMMEd	r MMM d, E
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	r MMM d
+date.chinese.format.GyMd	-
+date.chinese.format.MEd	MM-dd, E
+date.chinese.format.MMMEd	MMM d, E
+date.chinese.format.MMMMEd	-
+date.chinese.format.MMMMd	MMMM d
+date.chinese.format.MMMd	MMM d
+date.chinese.format.Md	MM-dd
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.h	h a
+date.chinese.format.hm	h:mm a
+date.chinese.format.hms	h:mm:ss a
+date.chinese.format.mmss	-
+date.chinese.format.y	r(U)
+date.chinese.format.yyyy	r(U)
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	r-MM-dd, E
+date.chinese.format.yyyyMM	-
+date.chinese.format.yyyyMMM	r MMM
+date.chinese.format.yyyyMMMEd	r MMM d, E
+date.chinese.format.yyyyMMMM	r(U) MMMM
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	r MMM d
+date.chinese.format.yyyyMd	r-MM-dd
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.period.sn	midnight=gece yarısı|am=ÖÖ|noon=öğle|pm=ÖS|morning1=sabah|morning2=öğleden önce|afternoon1=öğleden sonra|afternoon2=akşamüstü|evening1=akşam|night1=gece
+date.chinese.range.Bh	B=h B – h B|h=h–h B
+date.chinese.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMM	M=LLL–LLL
+date.chinese.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.chinese.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	r(U) MMMM d, EEEE|r(U) MMMM d|r MMM d|r-MM-dd
+date.coptic.era.a	AM
+date.coptic.month.fa	Tût|Bâbe|Hatur|Keyhek|Tûbe|Imşir|Bermuhat|Bermude|Peyştes|Bune|Ebip|Mısrî|Nesî
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	Tût|Bâbe|Hatur|Keyhek|Tûbe|Imşir|Bermuhat|Bermude|Peyştes|Bune|Ebip|Mısrî|Nesî
+date.coptic.period.sn	midnight=gece yarısı|am=ÖÖ|noon=öğle|pm=ÖS|morning1=sabah|morning2=öğleden önce|afternoon1=öğleden sonra|afternoon2=akşamüstü|evening1=akşam|night1=gece
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.period.sn	midnight=gece yarısı|am=ÖÖ|noon=öğle|pm=ÖS|morning1=sabah|morning2=öğleden önce|afternoon1=öğleden sonra|afternoon2=akşamüstü|evening1=akşam|night1=gece
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	Meskerem|Tikimt|Hidar|Tahsas|Tir|Yakatit|Magabit|Miyazya|Ginbot|Sene|Hamle|Nehasa|Pagumiene
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	Meskerem|Tikimt|Hidar|Tahsas|Tir|Yakatit|Magabit|Miyazya|Ginbot|Sene|Hamle|Nehasa|Pagumiene
+date.ethiopic.period.sn	midnight=gece yarısı|am=ÖÖ|noon=öğle|pm=ÖS|morning1=sabah|morning2=öğleden önce|afternoon1=öğleden sonra|afternoon2=akşamüstü|evening1=akşam|night1=gece
+date.generic.era.a	ERA0|ERA1
+date.generic.format.GyM	G M.y
+date.generic.format.GyMd	d/M/y GGGGG
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.MEd	dd/MM E
+date.generic.format.MMMMEd	dd MMMM E
+date.generic.format.MMMMd	dd MMMM
+date.generic.format.Md	dd/MM
+date.generic.format.h	h a
+date.generic.format.hm	h:mm a
+date.generic.format.hms	h:mm:ss a
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.y	G y
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMM	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	G y
+date.generic.format.yyyyM	GGGGG M/y
+date.generic.format.yyyyMEd	GGGGG dd.MM.y E
+date.generic.format.yyyyMM	MM.y G
+date.generic.format.yyyyMMM	G MMM y
+date.generic.format.yyyyMMMEd	G d MMM y E
+date.generic.format.yyyyMMMM	G MMMM y
+date.generic.format.yyyyMMMd	G dd MMM y
+date.generic.format.yyyyMd	GGGGG dd.MM.y
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sn	midnight=gece yarısı|am=ÖÖ|noon=öğle|pm=ÖS|morning1=sabah|morning2=öğleden önce|afternoon1=öğleden sonra|afternoon2=akşamüstü|evening1=akşam|night1=gece
+date.generic.range.GyM	G=GGGGG MM.y – GGGGG MM.y|M=GGGGG MM.y – MM.y|y=GGGGG MM.y – MM.y
+date.generic.range.GyMEd	d=GGGGG dd.MM.y E – dd.MM.y E|G=GGGGG dd.MM.y E – GGGGG dd.MM.y E|M=GGGGG dd.MM.y E – dd.MM.y E|y=GGGGG dd.MM.y E – dd.MM.y E
+date.generic.range.GyMMM	G=G MMM y G – G MMM y|M=G MMM – MMM y|y=G MMM y – MMM y
+date.generic.range.GyMd	d=GGGGG dd.MM.y – dd.MM.y|G=GGGGG dd.MM.y GGGGG – dd.MM.y|M=GGGGG dd.MM.y – dd.MM.y|y=GGGGG dd.MM.y – dd.MM.y
+date.generic.range.M	M=MM–MM
+date.generic.range.MEd	d=dd/MM E – dd/MM E|M=dd/MM E – dd/MM E
+date.generic.range.Md	d=dd/MM – dd/MM|M=dd/MM – dd/MM
+date.generic.range.h	a=h a – h a|h=h–h a
+date.generic.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.generic.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.generic.range.hv	a=h a – h a v|h=h–h a v
+date.generic.range.y	y=G y–y
+date.generic.range.yM	M=GGGGG M/y – M/y|y=GGGGG M/y – M/y
+date.generic.range.yMEd	d=GGGGG dd.MM.y E – dd.MM.y E|M=GGGGG dd.MM.y E – dd.MM.y E|y=GGGGG dd.MM.y E – dd.MM.y E
+date.generic.range.yMMM	M=G MMM–MMM y|y=G MMM y – MMM y
+date.generic.range.yMMMEd	d=G d MMM y E – d MMM y E|M=G d MMM y E – d MMM y E|y=G d MMM y E – d MMM y E
+date.generic.range.yMMMM	M=G MMMM – MMMM y|y=G MMMM y – MMMM y
+date.generic.range.yMMMd	d=G d–d MMM y|M=G d MMM – d MMM y|y=G d MMM y – d MMM y
+date.generic.range.yMd	d=GGGGG dd.MM.y – dd.MM.y|M=GGGGG dd.MM.y – dd.MM.y|y=GGGGG dd.MM.y – dd.MM.y
+date.generic.styles	G d MMMM y EEEE|G d MMMM y|G d MMM y|GGGGG d.MM.y
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	Paz|Pzt|Sal|Çar|Per|Cum|Cmt
+date.gregorian.day.fn	P|P|S|Ç|P|C|C
+date.gregorian.day.fw	Pazar|Pazartesi|Salı|Çarşamba|Perşembe|Cuma|Cumartesi
+date.gregorian.era.a	MÖ|MS
+date.gregorian.era.w	Milattan Önce|Milattan Sonra
+date.gregorian.format.Bh	B h
+date.gregorian.format.Bhm	B h:mm
+date.gregorian.format.Bhms	B h:mm:ss
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E h B
+date.gregorian.format.EBhm	E B h:mm
+date.gregorian.format.EBhms	E B h:mm:ss
+date.gregorian.format.EHm	E HH:mm
+date.gregorian.format.EHms	E HH:mm:ss
+date.gregorian.format.Ed	d E
+date.gregorian.format.Eh	E h a
+date.gregorian.format.Ehm	E a h:mm
+date.gregorian.format.Ehms	E a h:mm:ss
+date.gregorian.format.Gy	G y
+date.gregorian.format.GyM	MM/y G
+date.gregorian.format.GyMEd	G dd.MM.y E
+date.gregorian.format.GyMMM	G MMM y
+date.gregorian.format.GyMMMEd	G d MMM y E
+date.gregorian.format.GyMMMd	G d MMM y
+date.gregorian.format.GyMd	G dd.MM.y
+date.gregorian.format.H	HH
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	HH v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	d/M E
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	d MMM E
+date.gregorian.format.MMMMEd	d MMMM E
+date.gregorian.format.MMMMd	d MMMM
+date.gregorian.format.MMMd	d MMM
+date.gregorian.format.Md	d/M
+date.gregorian.format.d	d
+date.gregorian.format.h	a h
+date.gregorian.format.hm	a h:mm
+date.gregorian.format.hms	a h:mm:ss
+date.gregorian.format.hmsv	a h:mm:ss v
+date.gregorian.format.hmv	a h:mm v
+date.gregorian.format.hv	h a v
+date.gregorian.format.mmss	mm:ss
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	MM/y
+date.gregorian.format.yMEd	d.M.y E
+date.gregorian.format.yMM	MM.y
+date.gregorian.format.yMMM	MMM y
+date.gregorian.format.yMMMEd	d MMM y E
+date.gregorian.format.yMMMM	MMMM y
+date.gregorian.format.yMMMd	d MMM y
+date.gregorian.format.yMd	dd.MM.y
+date.gregorian.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.join-at	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.month.fa	Oca|Şub|Mar|Nis|May|Haz|Tem|Ağu|Eyl|Eki|Kas|Ara
+date.gregorian.month.fn	O|Ş|M|N|M|H|T|A|E|E|K|A
+date.gregorian.month.fw	Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık
+date.gregorian.period.fa	midnight=gece yarısı|am=ÖÖ|noon=öğle|pm=ÖS|morning1=sabah|morning2=öğleden önce|afternoon1=öğleden sonra|afternoon2=akşamüstü|evening1=akşam|night1=gece
+date.gregorian.period.fn	midnight=gece|am=öö|noon=ö|pm=ös|morning1=sabah|morning2=öğleden önce|afternoon1=öğleden sonra|afternoon2=akşamüstü|evening1=akşam|night1=gece
+date.gregorian.period.fw	midnight=gece yarısı|am=ÖÖ|noon=öğle|pm=ÖS|morning1=sabah|morning2=öğleden önce|afternoon1=öğleden sonra|afternoon2=akşamüstü|evening1=akşam|night1=gece
+date.gregorian.period.sn	midnight=gece yarısı|am=ÖÖ|noon=öğle|pm=ÖS|morning1=sabah|morning2=öğleden önce|afternoon1=öğleden sonra|afternoon2=akşamüstü|evening1=akşam|night1=gece
+date.gregorian.range.Bh	B=B h – B h|h=B h–h
+date.gregorian.range.Bhm	B=B h:mm – B h:mm|h=B h:mm–h:mm|m=B h:mm–h:mm
+date.gregorian.range.Gy	G=G y – G y|y=G y–y
+date.gregorian.range.GyM	G=GGGGG MM.y – GGGGG MM.y|M=GGGGG MM.y – MM.y|y=G MM.y – MM.y
+date.gregorian.range.GyMEd	d=G dd.MM.y E – dd.MM.y E|G=GGGGG dd.MM.y E – GGGGG dd.MM.y E|M=G dd.MM.y E – dd.MM.y E|y=G dd.MM.y E – dd.MM.y E
+date.gregorian.range.GyMMM	G=G MMM y – G MMM y|M=G MMM–MMM y|y=G MMM y – MMM y
+date.gregorian.range.GyMMMEd	d=G d MMM E – d MMM E y|G=G d MMM y E – G d MMM y E|M=G d MMM E – d MMM E y|y=G d MMM y E – d MMM y E
+date.gregorian.range.GyMMMd	d=G d–d MMM y|G=G d MMM y – G d MMM y|M=G d MMM – d MMM y|y=G d MMM y – d MMM y
+date.gregorian.range.GyMd	d=G dd.MM.y – dd.MM.y|G=GGGGG dd.MM.y – GGGGG dd.MM.y|M=GGGGG dd.MM.y – dd.MM.y|y=GGGGG dd.MM.y – dd.MM.y
+date.gregorian.range.H	H=HH–HH
+date.gregorian.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.gregorian.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.gregorian.range.Hv	H=HH–HH v
+date.gregorian.range.M	M=M – M
+date.gregorian.range.MEd	d=d.M E – d.M E|M=d.M E – d.M E
+date.gregorian.range.MMM	M=MMM–MMM
+date.gregorian.range.MMMEd	d=d MMM E – d MMM E|M=d MMM E – d MMM E
+date.gregorian.range.MMMd	d=d – d MMM|M=d MMM – d MMM
+date.gregorian.range.Md	d=d.M – d.M|M=d.M – d.M
+date.gregorian.range.d	d=d–d
+date.gregorian.range.h	a=a h – a h|h=a h–h
+date.gregorian.range.hm	a=a h:mm – a h:mm|h=a h:mm–h:mm|m=a h:mm–h:mm
+date.gregorian.range.hmv	a=a h:mm – a h:mm v|h=a h:mm–h:mm v|m=a h:mm–h:mm v
+date.gregorian.range.hv	a=a h – a h v|h=a h–h v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=MM.y – MM.y|y=MM.y – MM.y
+date.gregorian.range.yMEd	d=dd.MM.y E – dd.MM.y E|M=dd.MM.y E – dd.MM.y E|y=dd.MM.y E – dd.MM.y E
+date.gregorian.range.yMMM	M=MMM–MMM y|y=MMM y – MMM y
+date.gregorian.range.yMMMEd	d=d MMM y E – d MMM y E|M=d MMM y E – d MMM y E|y=d MMM y E – d MMM y E
+date.gregorian.range.yMMMM	M=MMMM – MMMM y|y=MMMM y – MMMM y
+date.gregorian.range.yMMMd	d=d–d MMM y|M=d MMM – d MMM y|y=d MMM y – d MMM y
+date.gregorian.range.yMd	d=dd.MM.y – dd.MM.y|M=dd.MM.y – dd.MM.y|y=dd.MM.y – dd.MM.y
+date.gregorian.styles	d MMMM y EEEE|d MMMM y|d MMM y|d.MM.y
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+date.hebrew.era.a	AM
+date.hebrew.month.fa	Tişri|Heşvan|Kislev|Tevet|Şevat|Adar Rişon|Adar|Veadar|Nisan|İyar|Sivan|Tamuz|Av|Elul
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	Tişri|Heşvan|Kislev|Tevet|Şevat|Adar Rişon|Adar|Veadar|Nisan|İyar|Sivan|Tamuz|Av|Elul
+date.hebrew.period.sn	midnight=gece yarısı|am=ÖÖ|noon=öğle|pm=ÖS|morning1=sabah|morning2=öğleden önce|afternoon1=öğleden sonra|afternoon2=akşamüstü|evening1=akşam|night1=gece
+date.indian.era.a	Śaka
+date.indian.month.fa	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.month.fw	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.period.sn	midnight=gece yarısı|am=ÖÖ|noon=öğle|pm=ÖS|morning1=sabah|morning2=öğleden önce|afternoon1=öğleden sonra|afternoon2=akşamüstü|evening1=akşam|night1=gece
+date.islamic.era.a	Hicri|BH
+date.islamic.format.GyMEd	G d/M/y E
+date.islamic.format.GyMd	G d/M/y
+date.islamic.month.fa	Muhar.|Safer|R.evvel|R.ahir|C.evvel|C.ahir|Recep|Şaban|Ram.|Şevval|Zilkade|Zilhicce
+date.islamic.month.fw	Muharrem|Safer|Rebiülevvel|Rebiülahir|Cemaziyelevvel|Cemaziyelahir|Recep|Şaban|Ramazan|Şevval|Zilkade|Zilhicce
+date.islamic.period.sn	midnight=gece yarısı|am=ÖÖ|noon=öğle|pm=ÖS|morning1=sabah|morning2=öğleden önce|afternoon1=öğleden sonra|afternoon2=akşamüstü|evening1=akşam|night1=gece
+date.japanese.era.a	Meiji|Taishō|Shōwa|Heisei|Reiwa
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	Oca|Şub|Mar|Nis|May|Haz|Tem|Ağu|Eyl|Eki|Kas|Ara
+date.japanese.month.fn	O|Ş|M|N|M|H|T|A|E|E|K|A
+date.japanese.month.fw	Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık
+date.japanese.period.sn	midnight=gece yarısı|am=ÖÖ|noon=öğle|pm=ÖS|morning1=sabah|morning2=öğleden önce|afternoon1=öğleden sonra|afternoon2=akşamüstü|evening1=akşam|night1=gece
+date.japanese.styles	d MMMM y G EEEE|d MMMM y G|d MMM y G|d.MM.y G
+date.persian.era.a	AP
+date.persian.month.fa	Ferverdin|Ordibeheşt|Hordad|Tir|Mordad|Şehriver|Mehr|Aban|Azer|Dey|Behmen|Esfend
+date.persian.month.fw	Ferverdin|Ordibeheşt|Hordad|Tir|Mordad|Şehriver|Mehr|Aban|Azer|Dey|Behmen|Esfend
+date.persian.period.sn	midnight=gece yarısı|am=ÖÖ|noon=öğle|pm=ÖS|morning1=sabah|morning2=öğleden önce|afternoon1=öğleden sonra|afternoon2=akşamüstü|evening1=akşam|night1=gece
+date.roc.era.a	BROC|Minguo
+date.roc.era.w	R.O.C. Öncesi|Minguo
+date.roc.month.fa	Oca|Şub|Mar|Nis|May|Haz|Tem|Ağu|Eyl|Eki|Kas|Ara
+date.roc.month.fn	O|Ş|M|N|M|H|T|A|E|E|K|A
+date.roc.month.fw	Ocak|Şubat|Mart|Nisan|Mayıs|Haziran|Temmuz|Ağustos|Eylül|Ekim|Kasım|Aralık
+date.roc.period.sn	midnight=gece yarısı|am=ÖÖ|noon=öğle|pm=ÖS|morning1=sabah|morning2=öğleden önce|afternoon1=öğleden sonra|afternoon2=akşamüstü|evening1=akşam|night1=gece
 grouping	1
 list.conjunction.long	{0} ve {1}|{0}, {1}|{0}, {1}|{0} ve {1}
 list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
@@ -1638,4 +1923,325 @@ unit.short.terabyte	TB||{0} TB
 unit.short.week	hafta|{0}/hf.|{0} hf.
 unit.short.yard	yarda||{0} yd
 unit.short.year	yıl|{0}/y|{0} yıl
+zone	GMT{0}|+HH:mm;-HH:mm|{0} Saati|{1} ({0})
+zone.meta.Acre	Acre Saati|Acre Standart Saati|Acre Yaz Saati|||
+zone.meta.Afghanistan	|Afganistan Saati||||
+zone.meta.Africa_Central	|Orta Afrika Saati||||
+zone.meta.Africa_Eastern	|Doğu Afrika Saati||||
+zone.meta.Africa_Southern	|Güney Afrika Standart Saati||||
+zone.meta.Africa_Western	|Batı Afrika Saati||||
+zone.meta.Alaska	Alaska Saati|Alaska Standart Saati|Alaska Yaz Saati|||
+zone.meta.Almaty	Almatı Saati|Almatı Standart Saati|Almatı Yaz Saati|||
+zone.meta.Amazon	Amazon Saati|Amazon Standart Saati|Amazon Yaz Saati|||
+zone.meta.America_Central	Kuzey Amerika Merkezi Saati|Kuzey Amerika Merkezi Standart Saati|Kuzey Amerika Merkezi Yaz Saati|||
+zone.meta.America_Eastern	Kuzey Amerika Doğu Saati|Kuzey Amerika Doğu Standart Saati|Kuzey Amerika Doğu Yaz Saati|||
+zone.meta.America_Mountain	Kuzey Amerika Dağ Saati|Kuzey Amerika Dağ Standart Saati|Kuzey Amerika Dağ Yaz Saati|||
+zone.meta.America_Pacific	Kuzey Amerika Pasifik Saati|Kuzey Amerika Pasifik Standart Saati|Kuzey Amerika Pasifik Yaz Saati|||
+zone.meta.Anadyr	Anadyr Saati|Anadır Standart Saati|Anadır Yaz Saati|||
+zone.meta.Apia	Apia Saati|Apia Standart Saati|Apia Yaz Saati|||
+zone.meta.Aqtau	Aktav Saati|Aktav Standart Saati|Aktav Yaz Saati|||
+zone.meta.Aqtobe	Aktöbe Saati|Aktöbe Standart Saati|Aktöbe Yaz Saati|||
+zone.meta.Arabian	Arabistan Saati|Arabistan Standart Saati|Arabistan Yaz Saati|||
+zone.meta.Argentina	Arjantin Saati|Arjantin Standart Saati|Arjantin Yaz Saati|||
+zone.meta.Argentina_Western	Batı Arjantin Saati|Batı Arjantin Standart Saati|Batı Arjantin Yaz Saati|||
+zone.meta.Armenia	Ermenistan Saati|Ermenistan Standart Saati|Ermenistan Yaz Saati|||
+zone.meta.Atlantic	Atlantik Saati|Atlantik Standart Saati|Atlantik Yaz Saati|||
+zone.meta.Australia_Central	Orta Avustralya Saati|Orta Avustralya Standart Saati|Orta Avustralya Yaz Saati|||
+zone.meta.Australia_CentralWestern	İç Batı Avustralya Saati|İç Batı Avustralya Standart Saati|İç Batı Avustralya Yaz Saati|||
+zone.meta.Australia_Eastern	Doğu Avustralya Saati|Doğu Avustralya Standart Saati|Doğu Avustralya Yaz Saati|||
+zone.meta.Australia_Western	Batı Avustralya Saati|Batı Avustralya Standart Saati|Batı Avustralya Yaz Saati|||
+zone.meta.Azerbaijan	Azerbaycan Saati|Azerbaycan Standart Saati|Azerbaycan Yaz Saati|||
+zone.meta.Azores	Azorlar Saati|Azorlar Standart Saati|Azorlar Yaz Saati|||
+zone.meta.Bangladesh	Bangladeş Saati|Bangladeş Standart Saati|Bangladeş Yaz Saati|||
+zone.meta.Bhutan	|Butan Saati||||
+zone.meta.Bolivia	|Bolivya Saati||||
+zone.meta.Brasilia	Brasilia Saati|Brasilia Standart Saati|Brasilia Yaz Saati|||
+zone.meta.Brunei	|Brunei Darü’s-Selam Saati||||
+zone.meta.Cape_Verde	Cape Verde Saati|Cape Verde Standart Saati|Cape Verde Yaz Saati|||
+zone.meta.Casey	|Casey Saati||||
+zone.meta.Chamorro	|Chamorro Saati||||
+zone.meta.Chatham	Chatham Saati|Chatham Standart Saati|Chatham Yaz Saati|||
+zone.meta.Chile	Şili Saati|Şili Standart Saati|Şili Yaz Saati|||
+zone.meta.China	Çin Saati|Çin Standart Saati|Çin Yaz Saati|||
+zone.meta.Christmas	|Christmas Adası Saati||||
+zone.meta.Cocos	|Cocos Adaları Saati||||
+zone.meta.Colombia	Kolombiya Saati|Kolombiya Standart Saati|Kolombiya Yaz Saati|||
+zone.meta.Cook	Cook Adaları Saati|Cook Adaları Standart Saati|Cook Adaları Yarı Yaz Saati|||
+zone.meta.Cuba	Küba Saati|Küba Standart Saati|Küba Yaz Saati|||
+zone.meta.Davis	|Davis Saati||||
+zone.meta.DumontDUrville	|Dumont-d’Urville Saati||||
+zone.meta.East_Timor	|Doğu Timor Saati||||
+zone.meta.Easter	Paskalya Adası Saati|Paskalya Adası Standart Saati|Paskalya Adası Yaz Saati|||
+zone.meta.Ecuador	|Ekvador Saati||||
+zone.meta.Europe_Central	Orta Avrupa Saati|Orta Avrupa Standart Saati|Orta Avrupa Yaz Saati|||
+zone.meta.Europe_Eastern	Doğu Avrupa Saati|Doğu Avrupa Standart Saati|Doğu Avrupa Yaz Saati|||
+zone.meta.Europe_Further_Eastern	|İleri Doğu Avrupa Saati||||
+zone.meta.Europe_Western	Batı Avrupa Saati|Batı Avrupa Standart Saati|Batı Avrupa Yaz Saati|||
+zone.meta.Falkland	Falkland Adaları Saati|Falkland Adaları Standart Saati|Falkland Adaları Yaz Saati|||
+zone.meta.Fiji	Fiji Saati|Fiji Standart Saati|Fiji Yaz Saati|||
+zone.meta.French_Guiana	|Fransız Guyanası Saati||||
+zone.meta.French_Southern	|Fransız Güney ve Antarktika Saati||||
+zone.meta.GMT	|Greenwich Ortalama Saati||||
+zone.meta.Galapagos	|Galapagos Saati||||
+zone.meta.Gambier	|Gambier Saati||||
+zone.meta.Georgia	Gürcistan Saati|Gürcistan Standart Saati|Gürcistan Yaz Saati|||
+zone.meta.Gilbert_Islands	|Gilbert Adaları Saati||||
+zone.meta.Greenland_Eastern	Doğu Grönland Saati|Doğu Grönland Standart Saati|Doğu Grönland Yaz Saati|||
+zone.meta.Greenland_Western	Batı Grönland Saati|Batı Grönland Standart Saati|Batı Grönland Yaz Saati|||
+zone.meta.Guam	|Guam Standart Saati||||
+zone.meta.Gulf	|Körfez Saati||||
+zone.meta.Guyana	|Guyana Saati||||
+zone.meta.Hawaii	|Hawaii-Aleut Standart Saati||||
+zone.meta.Hawaii_Aleutian	Hawaii-Aleut Saati|Hawaii-Aleut Standart Saati|Hawaii-Aleut Yaz Saati|||
+zone.meta.Hong_Kong	Hong Kong Saati|Hong Kong Standart Saati|Hong Kong Yaz Saati|||
+zone.meta.Hovd	Hovd Saati|Hovd Standart Saati|Hovd Yaz Saati|||
+zone.meta.India	|Hindistan Standart Saati||||
+zone.meta.Indian_Ocean	|Hint Okyanusu Saati||||
+zone.meta.Indochina	|Hindiçin Saati||||
+zone.meta.Indonesia_Central	|Orta Endonezya Saati||||
+zone.meta.Indonesia_Eastern	|Doğu Endonezya Saati||||
+zone.meta.Indonesia_Western	|Batı Endonezya Saati||||
+zone.meta.Iran	İran Saati|İran Standart Saati|İran Yaz Saati|||
+zone.meta.Irkutsk	İrkutsk Saati|İrkutsk Standart Saati|İrkutsk Yaz Saati|||
+zone.meta.Israel	İsrail Saati|İsrail Standart Saati|İsrail Yaz Saati|||
+zone.meta.Japan	Japonya Saati|Japonya Standart Saati|Japonya Yaz Saati|||
+zone.meta.Kamchatka	Petropavlovsk-Kamçatski Saati|Petropavlovsk-Kamçatski Standart Saati|Petropavlovsk-Kamçatski Yaz Saati|||
+zone.meta.Kazakhstan	|Kazakistan Saati||||
+zone.meta.Kazakhstan_Eastern	|Doğu Kazakistan Saati||||
+zone.meta.Kazakhstan_Western	|Batı Kazakistan Saati||||
+zone.meta.Korea	Kore Saati|Kore Standart Saati|Kore Yaz Saati|||
+zone.meta.Kosrae	|Kosrae Saati||||
+zone.meta.Krasnoyarsk	Krasnoyarsk Saati|Krasnoyarsk Standart Saati|Krasnoyarsk Yaz Saati|||
+zone.meta.Kyrgystan	|Kırgızistan Saati||||
+zone.meta.Lanka	|Lanka Saati||||
+zone.meta.Line_Islands	|Line Adaları Saati||||
+zone.meta.Lord_Howe	Lord Howe Saati|Lord Howe Standart Saati|Lord Howe Yaz Saati|||
+zone.meta.Macau	Makao Saati|Makao Standart Saati|Makao Yaz Saati|||
+zone.meta.Magadan	Magadan Saati|Magadan Standart Saati|Magadan Yaz Saati|||
+zone.meta.Malaysia	|Malezya Saati||||
+zone.meta.Maldives	|Maldivler Saati||||
+zone.meta.Marquesas	|Markiz Adaları Saati||||
+zone.meta.Marshall_Islands	|Marshall Adaları Saati||||
+zone.meta.Mauritius	Mauritius Saati|Mauritius Standart Saati|Mauritius Yaz Saati|||
+zone.meta.Mawson	|Mawson Saati||||
+zone.meta.Mexico_Pacific	Meksika Pasifik Kıyısı Saati|Meksika Pasifik Kıyısı Standart Saati|Meksika Pasifik Kıyısı Yaz Saati|||
+zone.meta.Mongolia	Ulan Batur Saati|Ulan Batur Standart Saati|Ulan Batur Yaz Saati|||
+zone.meta.Moscow	Moskova Saati|Moskova Standart Saati|Moskova Yaz Saati|||
+zone.meta.Myanmar	|Myanmar Saati||||
+zone.meta.Nauru	|Nauru Saati||||
+zone.meta.Nepal	|Nepal Saati||||
+zone.meta.New_Caledonia	Yeni Kaledonya Saati|Yeni Kaledonya Standart Saati|Yeni Kaledonya Yaz Saati|||
+zone.meta.New_Zealand	Yeni Zelanda Saati|Yeni Zelanda Standart Saati|Yeni Zelanda Yaz Saati|||
+zone.meta.Newfoundland	Newfoundland Saati|Newfoundland Standart Saati|Newfoundland Yaz Saati|||
+zone.meta.Niue	|Niue Saati||||
+zone.meta.Norfolk	Norfolk Adası Saati|Norfolk Adası Standart Saati|Norfolk Adası Yaz Saati|||
+zone.meta.Noronha	Fernando de Noronha Saati|Fernando de Noronha Standart Saati|Fernando de Noronha Yaz Saati|||
+zone.meta.North_Mariana	|Kuzey Mariana Adaları Saati||||
+zone.meta.Novosibirsk	Novosibirsk Saati|Novosibirsk Standart Saati|Novosibirsk Yaz Saati|||
+zone.meta.Omsk	Omsk Saati|Omsk Standart Saati|Omsk Yaz Saati|||
+zone.meta.Pakistan	Pakistan Saati|Pakistan Standart Saati|Pakistan Yaz Saati|||
+zone.meta.Palau	|Palau Saati||||
+zone.meta.Papua_New_Guinea	|Papua Yeni Gine Saati||||
+zone.meta.Paraguay	Paraguay Saati|Paraguay Standart Saati|Paraguay Yaz Saati|||
+zone.meta.Peru	Peru Saati|Peru Standart Saati|Peru Yaz Saati|||
+zone.meta.Philippines	Filipinler Saati|Filipinler Standart Saati|Filipinler Yaz Saati|||
+zone.meta.Phoenix_Islands	|Phoenix Adaları Saati||||
+zone.meta.Pierre_Miquelon	Saint Pierre ve Miquelon Saati|Saint Pierre ve Miquelon Standart Saati|Saint Pierre ve Miquelon Yaz Saati|||
+zone.meta.Pitcairn	|Pitcairn Saati||||
+zone.meta.Ponape	|Ponape Saati||||
+zone.meta.Pyongyang	|Pyongyang Saati||||
+zone.meta.Qyzylorda	Kızılorda Saati|Kızılorda Standart Saati|Kızılorda Yaz Saati|||
+zone.meta.Reunion	|Reunion Saati||||
+zone.meta.Rothera	|Rothera Saati||||
+zone.meta.Sakhalin	Sahalin Saati|Sahalin Standart Saati|Sahalin Yaz Saati|||
+zone.meta.Samara	Samara Saati|Samara Standart Saati|Samara Yaz Saati|||
+zone.meta.Samoa	Samoa Saati|Samoa Standart Saati|Samoa Yaz Saati|||
+zone.meta.Seychelles	|Seyşeller Saati||||
+zone.meta.Singapore	|Singapur Standart Saati||||
+zone.meta.Solomon	|Solomon Adaları Saati||||
+zone.meta.South_Georgia	|Güney Georgia Saati||||
+zone.meta.Suriname	|Surinam Saati||||
+zone.meta.Syowa	|Showa Saati||||
+zone.meta.Tahiti	|Tahiti Saati||||
+zone.meta.Taipei	Taipei Saati|Taipei Standart Saati|Taipei Yaz Saati|||
+zone.meta.Tajikistan	|Tacikistan Saati||||
+zone.meta.Tokelau	|Tokelau Saati||||
+zone.meta.Tonga	Tonga Saati|Tonga Standart Saati|Tonga Yaz Saati|||
+zone.meta.Truk	|Chuuk Saati||||
+zone.meta.Turkey	Türkiye Saati|Türkiye Standart Saati|Türkiye Yaz Saati|TSİ||
+zone.meta.Turkmenistan	Türkmenistan Saati|Türkmenistan Standart Saati|Türkmenistan Yaz Saati|||
+zone.meta.Tuvalu	|Tuvalu Saati||||
+zone.meta.Uruguay	Uruguay Saati|Uruguay Standart Saati|Uruguay Yaz Saati|||
+zone.meta.Uzbekistan	Özbekistan Saati|Özbekistan Standart Saati|Özbekistan Yaz Saati|||
+zone.meta.Vanuatu	Vanuatu Saati|Vanuatu Standart Saati|Vanuatu Yaz Saati|||
+zone.meta.Venezuela	|Venezuela Saati||||
+zone.meta.Vladivostok	Vladivostok Saati|Vladivostok Standart Saati|Vladivostok Yaz Saati|||
+zone.meta.Volgograd	Volgograd Saati|Volgograd Standart Saati|Volgograd Yaz Saati|||
+zone.meta.Vostok	|Vostok Saati||||
+zone.meta.Wake	|Wake Adası Saati||||
+zone.meta.Wallis	|Wallis ve Futuna Saati||||
+zone.meta.Yakutsk	Yakutsk Saati|Yakutsk Standart Saati|Yakutsk Yaz Saati|||
+zone.meta.Yekaterinburg	Yekaterinburg Saati|Yekaterinburg Standart Saati|Yekaterinburg Yaz Saati|||
+zone.meta.Yukon	|Yukon Saati||||
+zone.name.Africa/Accra	Akra||||||
+zone.name.Africa/Algiers	Cezayir||||||
+zone.name.Africa/Brazzaville	Brazzavil||||||
+zone.name.Africa/Cairo	Kahire||||||
+zone.name.Africa/Casablanca	Kazablanka||||||
+zone.name.Africa/Ceuta	Septe||||||
+zone.name.Africa/Conakry	Konakri||||||
+zone.name.Africa/Dar_es_Salaam	Darüsselam||||||
+zone.name.Africa/Djibouti	Cibuti||||||
+zone.name.Africa/El_Aaiun	Layun||||||
+zone.name.Africa/Juba	Cuba||||||
+zone.name.Africa/Khartoum	Hartum||||||
+zone.name.Africa/Kinshasa	Kinşasa||||||
+zone.name.Africa/Libreville	Librevil||||||
+zone.name.Africa/Lome	Lomé||||||
+zone.name.Africa/Mogadishu	Mogadişu||||||
+zone.name.Africa/Ndjamena	N’Djamena||||||
+zone.name.Africa/Sao_Tome	São Tomé||||||
+zone.name.Africa/Tripoli	Trablus||||||
+zone.name.Africa/Tunis	Tunus||||||
+zone.name.America/Araguaina	Araguaína||||||
+zone.name.America/Argentina/Cordoba	Córdoba||||||
+zone.name.America/Argentina/Rio_Gallegos	Río Gallegos||||||
+zone.name.America/Argentina/Tucuman	Tucumán||||||
+zone.name.America/Asuncion	Asunción||||||
+zone.name.America/Belem	Belém||||||
+zone.name.America/Bogota	Bogotá||||||
+zone.name.America/Ciudad_Juarez	Ciudad Juárez||||||
+zone.name.America/Costa_Rica	Kosta Rika||||||
+zone.name.America/Cuiaba	Cuiabá||||||
+zone.name.America/Curacao	Curaçao||||||
+zone.name.America/Dominica	Dominika||||||
+zone.name.America/Eirunepe	Eirunepé||||||
+zone.name.America/Indiana/Knox	Knox, Indiana||||||
+zone.name.America/Indiana/Marengo	Marengo, Indiana||||||
+zone.name.America/Indiana/Petersburg	Petersburg, Indiana||||||
+zone.name.America/Indiana/Tell_City	Tell City, Indiana||||||
+zone.name.America/Indiana/Vevay	Vevay, Indiana||||||
+zone.name.America/Indiana/Vincennes	Vincennes, Indiana||||||
+zone.name.America/Indiana/Winamac	Winamac, Indiana||||||
+zone.name.America/Jamaica	Jamaika||||||
+zone.name.America/Kentucky/Monticello	Monticello, Kentucky||||||
+zone.name.America/Lower_Princes	Lower Prince’s Quarter||||||
+zone.name.America/Maceio	Maceió||||||
+zone.name.America/Mazatlan	Mazatlán||||||
+zone.name.America/Mexico_City	Ciudad de México||||||
+zone.name.America/Miquelon	Saint-Pierre||||||
+zone.name.America/Noronha	Fernando de Noronha||||||
+zone.name.America/North_Dakota/Beulah	Beulah, Kuzey Dakota||||||
+zone.name.America/North_Dakota/Center	Merkez, Kuzey Dakota||||||
+zone.name.America/North_Dakota/New_Salem	New Salem, Kuzey Dakota||||||
+zone.name.America/Puerto_Rico	Porto Riko||||||
+zone.name.America/Santarem	Santarém||||||
+zone.name.America/Sao_Paulo	São Paulo||||||
+zone.name.America/Scoresbysund	Ittoqqortoormiit||||||
+zone.name.America/St_Barthelemy	Saint Barthelemy||||||
+zone.name.America/St_Johns	St. John’s||||||
+zone.name.America/St_Kitts	St. Kitts||||||
+zone.name.America/St_Lucia	St. Lucia||||||
+zone.name.America/St_Thomas	St. Thomas||||||
+zone.name.America/St_Vincent	St. Vincent||||||
+zone.name.Antarctica/DumontDUrville	Dumont-d’Urville||||||
+zone.name.Antarctica/Syowa	Showa||||||
+zone.name.Asia/Almaty	Almatı||||||
+zone.name.Asia/Anadyr	Anadır||||||
+zone.name.Asia/Aqtau	Aktav||||||
+zone.name.Asia/Aqtobe	Aktöbe||||||
+zone.name.Asia/Ashgabat	Aşkabat||||||
+zone.name.Asia/Atyrau	Atırav||||||
+zone.name.Asia/Baghdad	Bağdat||||||
+zone.name.Asia/Bahrain	Bahreyn||||||
+zone.name.Asia/Baku	Bakü||||||
+zone.name.Asia/Beirut	Beyrut||||||
+zone.name.Asia/Bishkek	Bişkek||||||
+zone.name.Asia/Chita	Çita||||||
+zone.name.Asia/Colombo	Kolombo||||||
+zone.name.Asia/Damascus	Şam||||||
+zone.name.Asia/Dhaka	Dakka||||||
+zone.name.Asia/Dushanbe	Duşanbe||||||
+zone.name.Asia/Famagusta	Gazimağusa||||||
+zone.name.Asia/Gaza	Gazze||||||
+zone.name.Asia/Hebron	El Halil||||||
+zone.name.Asia/Ho_Chi_Minh	Ho Chi Minh Kenti||||||
+zone.name.Asia/Hovd	Khovd||||||
+zone.name.Asia/Irkutsk	İrkutsk||||||
+zone.name.Asia/Jakarta	Cakarta||||||
+zone.name.Asia/Jerusalem	Kudüs||||||
+zone.name.Asia/Kabul	Kabil||||||
+zone.name.Asia/Kamchatka	Kamçatka||||||
+zone.name.Asia/Karachi	Karaçi||||||
+zone.name.Asia/Kathmandu	Katmandu||||||
+zone.name.Asia/Khandyga	Handiga||||||
+zone.name.Asia/Kolkata	Kalküta||||||
+zone.name.Asia/Kuching	Kuçing||||||
+zone.name.Asia/Kuwait	Kuveyt||||||
+zone.name.Asia/Macau	Makao||||||
+zone.name.Asia/Muscat	Maskat||||||
+zone.name.Asia/Nicosia	Lefkoşa||||||
+zone.name.Asia/Qatar	Katar||||||
+zone.name.Asia/Qostanay	Kostanay||||||
+zone.name.Asia/Qyzylorda	Kızılorda||||||
+zone.name.Asia/Riyadh	Riyad||||||
+zone.name.Asia/Sakhalin	Sahalin||||||
+zone.name.Asia/Samarkand	Semerkand||||||
+zone.name.Asia/Seoul	Seul||||||
+zone.name.Asia/Shanghai	Şanghay||||||
+zone.name.Asia/Singapore	Singapur||||||
+zone.name.Asia/Tashkent	Taşkent||||||
+zone.name.Asia/Tbilisi	Tiflis||||||
+zone.name.Asia/Tehran	Tahran||||||
+zone.name.Asia/Ulaanbaatar	Ulan Batur||||||
+zone.name.Asia/Urumqi	Urumçi||||||
+zone.name.Asia/Yerevan	Erivan||||||
+zone.name.Atlantic/Azores	Azor Adaları||||||
+zone.name.Atlantic/Canary	Kanarya Adaları||||||
+zone.name.Atlantic/Madeira	Madeira Adaları||||||
+zone.name.Atlantic/South_Georgia	Güney Georgia||||||
+zone.name.Atlantic/St_Helena	St. Helena||||||
+zone.name.Australia/Sydney	Sidney||||||
+zone.name.Europe/Astrakhan	Astrahan||||||
+zone.name.Europe/Athens	Atina||||||
+zone.name.Europe/Belgrade	Belgrad||||||
+zone.name.Europe/Brussels	Brüksel||||||
+zone.name.Europe/Bucharest	Bükreş||||||
+zone.name.Europe/Budapest	Budapeşte||||||
+zone.name.Europe/Busingen	Büsingen||||||
+zone.name.Europe/Chisinau	Kişinev||||||
+zone.name.Europe/Copenhagen	Kopenhag||||||
+zone.name.Europe/Dublin	|||İrlanda Standart Saati|||
+zone.name.Europe/Gibraltar	Cebelitarık||||||
+zone.name.Europe/Isle_of_Man	Man Adası||||||
+zone.name.Europe/Istanbul	İstanbul||||||
+zone.name.Europe/Kyiv	Kiev||||||
+zone.name.Europe/Lisbon	Lizbon||||||
+zone.name.Europe/London	Londra|||İngiltere Yaz Saati|||
+zone.name.Europe/Luxembourg	Lüksemburg||||||
+zone.name.Europe/Monaco	Monako||||||
+zone.name.Europe/Moscow	Moskova||||||
+zone.name.Europe/Prague	Prag||||||
+zone.name.Europe/Rome	Roma||||||
+zone.name.Europe/Sarajevo	Saraybosna||||||
+zone.name.Europe/Skopje	Üsküp||||||
+zone.name.Europe/Sofia	Sofya||||||
+zone.name.Europe/Stockholm	Stokholm||||||
+zone.name.Europe/Tirane	Tiran||||||
+zone.name.Europe/Vatican	Vatikan||||||
+zone.name.Europe/Vienna	Viyana||||||
+zone.name.Europe/Warsaw	Varşova||||||
+zone.name.Europe/Zurich	Zürih||||||
+zone.name.Indian/Comoro	Komor||||||
+zone.name.Indian/Mahe	Mahé||||||
+zone.name.Indian/Maldives	Maldivler||||||
+zone.name.Indian/Reunion	Réunion||||||
+zone.name.Pacific/Easter	Paskalya Adası||||||
+zone.name.Pacific/Galapagos	Galápagos||||||
+zone.name.Pacific/Kanton	Canton Adası||||||
+zone.name.Pacific/Marquesas	Markiz Adaları||||||
+zone.name.Pacific/Noumea	Nouméa||||||
+zone.name.Pacific/Wallis	Wallis & Futuna||||||
+zone.name.UTC	||Eş Güdümlü Evrensel Zaman|||UTC|
 =tr-CY
+date.gregorian.times	h:mm:ss a zzzz|h:mm:ss a z|h:mm:ss a|h:mm a

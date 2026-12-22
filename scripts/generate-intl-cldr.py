@@ -16,10 +16,18 @@ The input is a directory with the npm packages of one CLDR version:
     npm pack cldr-$p@48.2.0; mkdir -p cldr/${p%-full}
     tar xzf cldr-$p-48.2.0.tgz -C cldr/${p%-full} --strip-components=1
   done
+  npm pack cldr-bcp47@48.2.0; mkdir -p cldr/bcp47
+  tar xzf cldr-bcp47-48.2.0.tgz -C cldr/bcp47 --strip-components=1
+  mkdir -p cldr/calendars
+  for c in buddhist chinese coptic dangi ethiopic hebrew indian islamic japanese persian roc; do
+    npm pack cldr-cal-$c-full@48.2.0
+    tar xzf cldr-cal-$c-full-48.2.0.tgz -C cldr/calendars --strip-components=1 package/main
+  done
 Run from the repository root:
   python3 -I scripts/generate-intl-cldr.py cldr && cargo fmt -p acro-ecma
 """
 
+import datetime
 import functools
 import json
 import re
@@ -265,7 +273,195 @@ def name_data(locale):
     return out
 
 
-CATEGORIES = [number_data, currency_data, unit_data, list_data, relative_data, name_data]
+# --------------------------------------------------------------------------------- dates
+
+# The calendars of Intl.DateTimeFormat with the one whose data a lookup tries next. Those not here
+# (islamic-*, ethioaa, iso8601) use the data of others.
+CALENDARS = {
+    "gregorian": None,
+    "generic": "gregorian",
+    "buddhist": "generic",
+    "chinese": "generic",
+    "coptic": "generic",
+    "dangi": "chinese",
+    "ethiopic": "generic",
+    "hebrew": "generic",
+    "indian": "generic",
+    "islamic": "generic",
+    "japanese": "generic",
+    "persian": "generic",
+    "roc": "generic",
+}
+LENGTHS = ["full", "long", "medium", "short"]
+WIDTHS = {"w": "wide", "a": "abbreviated", "n": "narrow"}
+APPENDED = "Era Year Quarter Month Week Day-Of-Week Day Hour Minute Second Timezone".split()
+# The first era of Japan with a date in this engine is Meiji; earlier dates have Gregorian eras.
+FIRST_JAPANESE_ERA = 232
+
+
+def styled(patterns):
+    """The patterns of the four lengths; one with other digits is `<which digits>~<pattern>`."""
+    texts = []
+    for length in LENGTHS:
+        value = patterns[length]
+        assert "~" not in str(value), value
+        texts.append(value if isinstance(value, str) else f"{value['_numbers']}~{value['_value']}")
+    return fields(*texts)
+
+
+def is_used(skeleton):
+    """Whether the options of Intl.DateTimeFormat can lead to a skeleton."""
+    return "-" not in skeleton and not set(skeleton) & set("QWwY") and skeleton != "intervalFormatFallback"
+
+
+def calendar_data(locale, calendar):
+    folder = "dates" if calendar in ("gregorian", "generic") else "calendars"
+    data = main_data(folder, locale, f"ca-{calendar}")["dates"]["calendars"][calendar]
+    formats = data["dateTimeFormats"]
+    out = {
+        "styles": styled(data["dateFormats"]),
+        "times": styled(data["timeFormats"]),
+        "join": fields(*(formats[length] for length in LENGTHS)),
+        "join-at": fields(*(data["dateTimeFormats-atTime"]["standard"][length] for length in LENGTHS)),
+        "append": fields(*(formats["appendItems"][item] for item in APPENDED)),
+        "between": formats["intervalFormats"]["intervalFormatFallback"],
+    }
+    for skeleton, pattern in formats["availableFormats"].items():
+        if is_used(skeleton):
+            out[f"format.{skeleton}"] = fields(pattern)
+    for skeleton, patterns in formats["intervalFormats"].items():
+        if is_used(skeleton):
+            texts = (f"{field}={pattern}" for field, pattern in patterns.items() if "-" not in field)
+            out[f"range.{skeleton}"] = fields(*texts)
+    for name, contexts in (("month", data["months"]), ("day", data["days"])):
+        for context in ("format", "stand-alone"):
+            for width, source in WIDTHS.items():
+                out[f"{name}.{context[0]}{width}"] = fields(*contexts[context][source].values())
+    for context in ("format", "stand-alone"):
+        for width, source in WIDTHS.items():
+            periods = data["dayPeriods"][context][source]
+            texts = (f"{name}={text}" for name, text in periods.items() if "-alt-" not in name)
+            out[f"period.{context[0]}{width}"] = fields(*texts)
+    for width, source in (("w", "eraNames"), ("a", "eraAbbr"), ("n", "eraNarrow")):
+        eras = {key: text for key, text in data.get("eras", {}).get(source, {}).items() if "-alt-" not in key}
+        if calendar == "japanese":
+            eras = {key: text for key, text in eras.items() if int(key) >= FIRST_JAPANESE_ERA}
+        if eras:
+            out[f"era.{width}"] = fields(*eras.values())
+    if "cyclicNameSets" in data:
+        years = data["cyclicNameSets"]["years"]["format"]
+        for width, source in WIDTHS.items():
+            out[f"cycle.{width}"] = fields(*years[source].values())
+    if "monthPatterns" in data:
+        out["leap.number"] = data["monthPatterns"]["numeric"]["all"]["leap"]
+        for context in ("format", "stand-alone"):
+            for width, source in WIDTHS.items():
+                out[f"leap.{context[0]}{width}"] = data["monthPatterns"][context][source]["leap"]
+    return out
+
+
+def fallback_of(calendar, key):
+    """Where a lookup goes on when a calendar has no value for `key`; date_text in dates.rs does
+    the same."""
+    kind, _, detail = key.partition(".")
+    if kind in ("month", "day", "period") and detail[0] == "s":
+        return calendar, f"{kind}.f{detail[1]}"
+    if kind == "leap" and detail != "number":
+        return calendar, "leap.number"
+    if kind in ("era", "cycle") and detail != "a":
+        return calendar, f"{kind}.a"
+    return CALENDARS[calendar], key
+
+
+def date_data(locale):
+    """`date.<calendar>.<key>` with the keys of `calendar_data`, without what a lookup finds in the
+    next calendar. `-` is for what only the next one has."""
+    data = {}
+    for calendar in CALENDARS:
+        data[calendar] = calendar_data(locale, calendar)
+        following = CALENDARS[calendar]
+        while following:
+            for key in data[following]:
+                if key.startswith(("format.", "range.")):
+                    data[calendar].setdefault(key, "-")
+            following = CALENDARS[following]
+    # A format for a date at a time is one of the Gregorian calendar and goes for all others, as do
+    # those for times. The JSON data has other values for them where the locale says nothing.
+    gregorian = data["gregorian"]
+    for values in data.values():
+        values["times"] = gregorian["times"]
+        own = values if gregorian["join-at"] == gregorian["join"] else None
+        values["join-at"] = own["join"] if own else gregorian["join-at"]
+    out = {}
+    for calendar, values in data.items():
+        for key, value in values.items():
+            following, other = fallback_of(calendar, key)
+            while following and other not in data[following]:
+                following, other = fallback_of(following, other)
+            if not following or data[following][other] != value:
+                out[f"date.{calendar}.{key}"] = value
+    return out
+
+
+# -------------------------------------------------------------------------------- time zones
+
+
+@functools.lru_cache(maxsize=None)
+def zone_names():
+    """The IANA name of each zone that CLDR has by its own."""
+    out = {}
+    for zone in load("bcp47/bcp47/timezone.json")["keyword"]["u"]["tz"].values():
+        if isinstance(zone, dict) and "_alias" in zone:
+            name = zone["_alias"].split(" ")[0]
+            out[name] = zone.get("_iana", name)
+    out["Etc/UTC"] = "UTC"
+    return out
+
+
+def zones_in(table, path=()):
+    """The leaves of nested tables by zone name."""
+    for key, value in table.items():
+        if isinstance(value, dict) and "_type" not in value and "exemplarCity" not in value and "long" not in value:
+            yield from zones_in(value, (*path, key))
+        elif isinstance(value, (dict, list)):
+            yield "/".join((*path, key)), value
+
+
+def zone_texts(entry):
+    """The generic, standard and daylight names, long and then short."""
+    texts = [
+        entry.get(length, {}).get(kind) for length in ("long", "short") for kind in ("generic", "standard", "daylight")
+    ]
+    return ["" if text in (None, "\u2205\u2205\u2205") else text for text in texts]
+
+
+def zone_data(locale):
+    """`zone`, `zone.meta.<metazone>` and `zone.name.<zone>`; the last has the name of the city first
+    if it is not in the name of the zone."""
+    names = main_data("dates", locale, "timeZoneNames")["dates"]["timeZoneNames"]
+    out = {
+        "zone": fields(
+            *(names[key] for key in ("gmtFormat", "hourFormat", "regionFormat", "fallbackFormat"))
+        )
+    }
+    for metazone, entry in names.get("metazone", {}).items():
+        texts = zone_texts(entry)
+        if any(texts):
+            out[f"zone.meta.{metazone}"] = fields(*texts)
+    for zone, entry in zones_in(names["zone"]):
+        name = zone_names().get(zone)
+        if not name or zone == "Etc/Unknown":
+            continue
+        city = entry.get("exemplarCity", "")
+        if city == name.rsplit("/", 1)[-1].replace("_", " "):
+            city = ""
+        texts = [city, *zone_texts(entry)]
+        if any(texts):
+            out[f"zone.name.{name}"] = fields(*texts)
+    return out
+
+
+CATEGORIES = [number_data, currency_data, unit_data, list_data, relative_data, name_data, date_data, zone_data]
 
 # ------------------------------------------------------------------------------- locales
 
@@ -372,6 +568,94 @@ def shared():
     out.append(
         "/// The currencies whose minor unit is not a hundredth, and its number of digits.\n"
         f"pub(crate) static CURRENCY_DIGITS: [(&str, u8); {len(digits)}] = [\n{lines}];\n"
+    )
+    return out + shared_dates()
+
+
+def day_periods():
+    """`<period>=<first hour>` in order for the languages with the same rules."""
+    names = {*LANGUAGES, *available()}
+    groups = {}
+    for language, rules in supplemental("dayPeriods")["dayPeriodRuleSet"].items():
+        if language not in names:
+            continue
+        starts = []
+        for period, rule in rules.items():
+            if "_at" not in rule:
+                starts.append((int(rule["_from"][:2]), int(rule["_before"][:2]), period))
+        # The hours before the first period belong to the one that spans midnight.
+        hours = {}
+        for start, end, period in starts:
+            for hour in range(start, end if end > start else end + 24):
+                hours[hour % 24] = period
+        text = [f"{hours[hour]}={hour}" for hour in range(24) if hour == 0 or hours[hour] != hours[hour - 1]]
+        exact = [period for period, rule in rules.items() if "_at" in rule]
+        groups.setdefault("|".join(sorted(exact) + text), []).append(language)
+    return sorted((" ".join(sorted(languages)), rules) for rules, languages in groups.items())
+
+
+def shared_dates():
+    used = {"format": set(), "range": set()}
+    for locale in available():
+        for key in date_data(locale):
+            _, _, kind, *skeleton = key.split(".")
+            if kind in used:
+                used[kind].add(skeleton[0])
+    out = []
+    for doc, name, kind in (
+        ("The skeletons that locales have patterns for.", "SKELETONS", "format"),
+        ("The skeletons that locales have patterns of ranges for.", "RANGE_SKELETONS", "range"),
+    ):
+        rows = "".join(f"    {literal(skeleton)},\n" for skeleton in sorted(used[kind]))
+        out.append(f"/// {doc}\npub(crate) static {name}: [&str; {len(used[kind])}] = [\n{rows}];\n")
+    periods = day_periods()
+    rows = "".join(f"    ({literal(one)}, {literal(two)}),\n" for one, two in periods)
+    out.append(
+        "/// The periods of the day of languages: those of an exact time, and `<period>=<first hour>`.\n"
+        f"pub(crate) static DAY_PERIODS: [(&str, &str); {len(periods)}] = [\n{rows}];\n"
+    )
+    zones = supplemental("metaZones")["metaZones"]
+    # `<metazone>` alone is for all times; `<minutes>=<metazone>` is for those before.
+    epoch = datetime.datetime(1970, 1, 1)
+    rows = []
+    for zone, spans in zones_in(zones["metazoneInfo"]["timezone"]):
+        texts = []
+        reached = None
+        for span in (span["usesMetazone"] for span in spans):
+            begin, end = (
+                int((datetime.datetime.strptime(span[key], "%Y-%m-%d %H:%M") - epoch).total_seconds()) // 60
+                if key in span
+                else None
+                for key in ("_from", "_to")
+            )
+            if begin != reached and begin is not None:
+                texts.append(f"{begin}=")
+            texts.append(f"{end}={span['_mzone']}" if end is not None else span["_mzone"])
+            reached = end
+        if zone in zone_names():
+            rows.append((zone_names()[zone], "|".join(texts)))
+    rows.sort()
+    lines = "".join(f"    ({literal(one)}, {literal(two)}),\n" for one, two in rows)
+    out.append(
+        "/// The metazones of zones: `<end>=<metazone>` in order with the end in minutes since 1970,\n"
+        "/// and the last one without an end.\n"
+        f"pub(crate) static METAZONES: [(&str, &str); {len(rows)}] = [\n{lines}];\n"
+    )
+    rows = {}
+    for zone in (entry["mapZone"] for entry in zones["metazones"]):
+        if zone["_type"] in zone_names():
+            name = zone_names()[zone["_type"]]
+            rows.setdefault(zone["_other"], []).append(f"{zone['_territory']}={name}")
+    lines = "".join(f"    ({literal(one)}, {literal('|'.join(sorted(rows[one])))}),\n" for one in sorted(rows))
+    out.append(
+        "/// The zone that a metazone stands for in each region.\n"
+        f"pub(crate) static METAZONE_ZONES: [(&str, &str); {len(rows)}] = [\n{lines}];\n"
+    )
+    primary = supplemental("primaryZones")["primaryZones"]
+    lines = "".join(f"    {literal(zone_names()[primary[region]])},\n" for region in sorted(primary))
+    out.append(
+        "/// The zones that stand for a region with several ones.\n"
+        f"pub(crate) static PRIMARY_ZONES: [&str; {len(primary)}] = [\n{lines}];\n"
     )
     return out
 

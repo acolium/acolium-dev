@@ -137,6 +137,219 @@ currency.XPF	XPF|CFPF|
 currency.XXX	XXX|¤|
 currency.ZAR	ZAR||R
 currency.ZMW	ZMW||ZK
+date.buddhist.era.a	BE
+date.buddhist.month.fa	J-guer|T-arree|Mayrnt|Avrril|Boaldyn|M-souree|J-souree|Luanistyn|M-fouyir|J-fouyir|M-Houney|M-Nollick
+date.buddhist.month.fw	Jerrey-geuree|Toshiaght-arree|Mayrnt|Averil|Boaldyn|Mean-souree|Jerrey-souree|Luanistyn|Mean-fouyir|Jerrey-fouyir|Mee Houney|Mee ny Nollick
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	r MMM
+date.chinese.format.GyMMMEd	r MMM d, E
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	r MMM d
+date.chinese.format.GyMd	-
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.h	h a
+date.chinese.format.y	r(U)
+date.chinese.format.yyyy	r(U)
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	r-MM-dd, E
+date.chinese.format.yyyyMMM	r MMM
+date.chinese.format.yyyyMMMEd	r MMM d, E
+date.chinese.format.yyyyMMMM	r(U) MMMM
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	r MMM d
+date.chinese.format.yyyyMd	r-MM-dd
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	r(U) MMMM d, EEEE|r(U) MMMM d|r MMM d|r-MM-dd
+date.coptic.era.a	AM
+date.coptic.month.fa	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.generic.era.a	ERA0|ERA1
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.y	G y
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	G y
+date.generic.format.yyyyM	G y-MM
+date.generic.format.yyyyMEd	G y-MM-dd, E
+date.generic.format.yyyyMMM	G y MMM
+date.generic.format.yyyyMMMEd	G y MMM d, E
+date.generic.format.yyyyMMMM	G y MMMM
+date.generic.format.yyyyMMMd	G y MMM d
+date.generic.format.yyyyMd	G y-MM-dd
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.range.y	y=G y–y
+date.generic.range.yM	M=G y-MM – y-MM|y=G y-MM – y-MM
+date.generic.range.yMEd	d=G y-MM-dd, E – y-MM-dd, E|M=G y-MM-dd, E – y-MM-dd, E|y=G y-MM-dd, E – y-MM-dd, E
+date.generic.range.yMMM	M=G y MMM–MMM|y=G y MMM – y MMM
+date.generic.range.yMMMEd	d=G y MMM d, E – MMM d, E|M=G y MMM d, E – MMM d, E|y=G y MMM d, E – y MMM d, E
+date.generic.range.yMMMM	M=G y MMMM–MMMM|y=G y MMMM – y MMMM
+date.generic.range.yMMMd	d=G y MMM d–d|M=G y MMM d – MMM d|y=G y MMM d – y MMM d
+date.generic.range.yMd	d=G y-MM-dd – y-MM-dd|M=G y-MM-dd – y-MM-dd|y=G y-MM-dd – y-MM-dd
+date.generic.styles	G y MMMM d, EEEE|G y MMMM d|G y MMM d|G y-MM-dd
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	Jed|Jel|Jem|Jerc|Jerd|Jeh|Jes
+date.gregorian.day.fn	S|M|T|W|T|F|S
+date.gregorian.day.fw	Jedoonee|Jelhein|Jemayrt|Jercean|Jerdein|Jeheiney|Jesarn
+date.gregorian.era.a	RC|AD
+date.gregorian.format.Bh	h B
+date.gregorian.format.Bhm	h:mm B
+date.gregorian.format.Bhms	h:mm:ss B
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E h B
+date.gregorian.format.EBhm	E h:mm B
+date.gregorian.format.EBhms	E h:mm:ss B
+date.gregorian.format.EHm	E HH:mm
+date.gregorian.format.EHms	E HH:mm:ss
+date.gregorian.format.Ed	d, E
+date.gregorian.format.Eh	E h a
+date.gregorian.format.Ehm	E h:mm a
+date.gregorian.format.Ehms	E h:mm:ss a
+date.gregorian.format.Gy	G y
+date.gregorian.format.GyM	G y-MM
+date.gregorian.format.GyMEd	G y-MM-dd, E
+date.gregorian.format.GyMMM	G y MMM
+date.gregorian.format.GyMMMEd	G y MMM d, E
+date.gregorian.format.GyMMMd	G y MMM d
+date.gregorian.format.GyMd	G y-MM-dd
+date.gregorian.format.H	HH
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	HH v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	MM-dd, E
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	MMM d, E
+date.gregorian.format.MMMMd	MMMM d
+date.gregorian.format.MMMd	MMM d
+date.gregorian.format.Md	MM-dd
+date.gregorian.format.d	d
+date.gregorian.format.h	h a
+date.gregorian.format.hm	h:mm a
+date.gregorian.format.hms	h:mm:ss a
+date.gregorian.format.hmsv	h:mm:ss a v
+date.gregorian.format.hmv	h:mm a v
+date.gregorian.format.hv	h a v
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	y-MM
+date.gregorian.format.yMEd	y-MM-dd, E
+date.gregorian.format.yMMM	y MMM
+date.gregorian.format.yMMMEd	y MMM d, E
+date.gregorian.format.yMMMM	y MMMM
+date.gregorian.format.yMMMd	y MMM d
+date.gregorian.format.yMd	y-MM-dd
+date.gregorian.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.join-at	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.month.fa	J-guer|T-arree|Mayrnt|Avrril|Boaldyn|M-souree|J-souree|Luanistyn|M-fouyir|J-fouyir|M-Houney|M-Nollick
+date.gregorian.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.gregorian.month.fw	Jerrey-geuree|Toshiaght-arree|Mayrnt|Averil|Boaldyn|Mean-souree|Jerrey-souree|Luanistyn|Mean-fouyir|Jerrey-fouyir|Mee Houney|Mee ny Nollick
+date.gregorian.period.fa	am=a.m.|pm=p.m.
+date.gregorian.period.fn	am=a.m.|pm=p.m.
+date.gregorian.period.fw	am=a.m.|pm=p.m.
+date.gregorian.range.Bh	B=h B – h B|h=h–h B
+date.gregorian.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.gregorian.range.Gy	G=G y – G y|y=G y–y
+date.gregorian.range.GyM	G=G y-MM – G y-MM|M=G y-MM – y-MM|y=G y-MM – y-MM
+date.gregorian.range.GyMEd	d=G y-MM-dd, E – y-MM-dd, E|G=G y-MM-dd, E – G y-MM-dd, E|M=G y-MM-dd, E – y-MM-dd, E|y=G y-MM-dd, E – y-MM-dd, E
+date.gregorian.range.GyMMM	G=G y MMM – G y MMM|M=G y MMM–MMM|y=G y MMM – y MMM
+date.gregorian.range.GyMMMEd	d=G y MMM d, E – MMM d, E|G=G y MMM d, E – G y MMM d, E|M=G y MMM d, E – MMM d, E|y=G y MMM d, E – y MMM d, E
+date.gregorian.range.GyMMMd	d=G y MMM d–d|G=G y MMM d – G y MMM d|M=G y MMM d – MMM d|y=G y MMM d – y MMM d
+date.gregorian.range.GyMd	d=G y-MM-dd – y-MM-dd|G=G y-MM-dd – G y-MM-dd|M=G y-MM-dd – y-MM-dd|y=G y-MM-dd – y-MM-dd
+date.gregorian.range.H	H=HH–HH
+date.gregorian.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.gregorian.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.gregorian.range.Hv	H=HH–HH v
+date.gregorian.range.M	M=MM–MM
+date.gregorian.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.gregorian.range.MMM	M=LLL–LLL
+date.gregorian.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.gregorian.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.gregorian.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.gregorian.range.d	d=d–d
+date.gregorian.range.h	a=h a – h a|h=h–h a
+date.gregorian.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.gregorian.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.gregorian.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.gregorian.range.yMMM	M=y MMM–MMM|y=y MMM – y MMM
+date.gregorian.range.yMMMEd	d=y MMM d, E – MMM d, E|M=y MMM d, E – MMM d, E|y=y MMM d, E – y MMM d, E
+date.gregorian.range.yMMMM	M=y MMMM–MMMM|y=y MMMM – y MMMM
+date.gregorian.range.yMMMd	d=y MMM d–d|M=y MMM d – MMM d|y=y MMM d – y MMM d
+date.gregorian.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.gregorian.styles	y MMMM d, EEEE|y MMMM d|y MMM d|y-MM-dd
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+date.hebrew.era.a	AM
+date.hebrew.month.fa	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.indian.era.a	Śaka
+date.indian.month.fa	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.month.fw	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.islamic.era.a	AH|BH
+date.islamic.month.fa	Muh.|Saf.|Rab. I|Rab. II|Jum. I|Jum. II|Raj.|Sha.|Ram.|Shaw.|Dhuʻl-Q.|Dhuʻl-H.
+date.islamic.month.fw	Muharram|Safar|Rabiʻ I|Rabiʻ II|Jumada I|Jumada II|Rajab|Shaʻban|Ramadan|Shawwal|Dhuʻl-Qiʻdah|Dhuʻl-Hijjah
+date.japanese.era.a	Meiji|Taishō|Shōwa|Heisei|Reiwa
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	J-guer|T-arree|Mayrnt|Avrril|Boaldyn|M-souree|J-souree|Luanistyn|M-fouyir|J-fouyir|M-Houney|M-Nollick
+date.japanese.month.fw	Jerrey-geuree|Toshiaght-arree|Mayrnt|Averil|Boaldyn|Mean-souree|Jerrey-souree|Luanistyn|Mean-fouyir|Jerrey-fouyir|Mee Houney|Mee ny Nollick
+date.persian.era.a	AP
+date.persian.month.fa	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.month.fw	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.roc.era.a	BROC|ROC
+date.roc.month.fa	J-guer|T-arree|Mayrnt|Avrril|Boaldyn|M-souree|J-souree|Luanistyn|M-fouyir|J-fouyir|M-Houney|M-Nollick
+date.roc.month.fw	Jerrey-geuree|Toshiaght-arree|Mayrnt|Averil|Boaldyn|Mean-souree|Jerrey-souree|Luanistyn|Mean-fouyir|Jerrey-fouyir|Mee Houney|Mee ny Nollick
 grouping	1
 list.conjunction.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
@@ -415,3 +628,66 @@ unit.short.terabyte	TB||{0} TB
 unit.short.week	wk|{0}/w|{0} w
 unit.short.yard	yd||{0} yd
 unit.short.year	yr|{0}/y|{0} y
+zone	GMT{0}|+HH:mm;-HH:mm|{0}|{1} ({0})
+zone.name.Africa/El_Aaiun	El Aaiún||||||
+zone.name.Africa/Lome	Lomé||||||
+zone.name.Africa/Ndjamena	N’Djamena||||||
+zone.name.Africa/Sao_Tome	São Tomé||||||
+zone.name.America/Araguaina	Araguaína||||||
+zone.name.America/Argentina/Cordoba	Córdoba||||||
+zone.name.America/Argentina/Rio_Gallegos	Río Gallegos||||||
+zone.name.America/Argentina/Tucuman	Tucumán||||||
+zone.name.America/Asuncion	Asunción||||||
+zone.name.America/Bahia_Banderas	Bahía de Banderas||||||
+zone.name.America/Belem	Belém||||||
+zone.name.America/Bogota	Bogotá||||||
+zone.name.America/Cancun	Cancún||||||
+zone.name.America/Ciudad_Juarez	Ciudad Juárez||||||
+zone.name.America/Cuiaba	Cuiabá||||||
+zone.name.America/Curacao	Curaçao||||||
+zone.name.America/Eirunepe	Eirunepé||||||
+zone.name.America/Indiana/Knox	Knox, Indiana||||||
+zone.name.America/Indiana/Marengo	Marengo, Indiana||||||
+zone.name.America/Indiana/Petersburg	Petersburg, Indiana||||||
+zone.name.America/Indiana/Tell_City	Tell City, Indiana||||||
+zone.name.America/Indiana/Vevay	Vevay, Indiana||||||
+zone.name.America/Indiana/Vincennes	Vincennes, Indiana||||||
+zone.name.America/Indiana/Winamac	Winamac, Indiana||||||
+zone.name.America/Kentucky/Monticello	Monticello, Kentucky||||||
+zone.name.America/Lower_Princes	Lower Prince’s Quarter||||||
+zone.name.America/Maceio	Maceió||||||
+zone.name.America/Mazatlan	Mazatlán||||||
+zone.name.America/Merida	Mérida||||||
+zone.name.America/Mexico_City	Ciudad de México||||||
+zone.name.America/Miquelon	Saint-Pierre||||||
+zone.name.America/Noronha	Fernando de Noronha||||||
+zone.name.America/North_Dakota/Beulah	Beulah, North Dakota||||||
+zone.name.America/North_Dakota/Center	Center, North Dakota||||||
+zone.name.America/North_Dakota/New_Salem	New Salem, North Dakota||||||
+zone.name.America/Santarem	Santarém||||||
+zone.name.America/Sao_Paulo	São Paulo||||||
+zone.name.America/Scoresbysund	Ittoqqortoormiit||||||
+zone.name.America/St_Barthelemy	St. Barthélemy||||||
+zone.name.America/St_Johns	St. John’s||||||
+zone.name.America/St_Kitts	St. Kitts||||||
+zone.name.America/St_Lucia	St. Lucia||||||
+zone.name.America/St_Thomas	St. Thomas||||||
+zone.name.America/St_Vincent	St. Vincent||||||
+zone.name.Antarctica/DumontDUrville	Dumont-d’Urville||||||
+zone.name.Antarctica/Syowa	Showa||||||
+zone.name.Asia/Hovd	Khovd||||||
+zone.name.Asia/Macau	Macao||||||
+zone.name.Asia/Urumqi	Ürümqi||||||
+zone.name.Atlantic/Canary	Canarias||||||
+zone.name.Atlantic/St_Helena	St. Helena||||||
+zone.name.Europe/Busingen	Büsingen||||||
+zone.name.Europe/Chisinau	Chișinău||||||
+zone.name.Europe/Tirane	Tirana||||||
+zone.name.Indian/Comoro	Comores||||||
+zone.name.Indian/Mahe	Mahé||||||
+zone.name.Indian/Reunion	Réunion||||||
+zone.name.Pacific/Galapagos	Galápagos||||||
+zone.name.Pacific/Kanton	Canton||||||
+zone.name.Pacific/Noumea	Nouméa||||||
+zone.name.Pacific/Wallis	Wallis & Futuna||||||
+zone.name.UTC	|||||UTC|

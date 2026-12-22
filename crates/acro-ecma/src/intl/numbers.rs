@@ -185,13 +185,39 @@ const PATTERN_RANGE: usize = 6;
 
 /// The parts of `<key>.<numbering system>`, or of `<key>.latn` for systems without their own.
 fn by_system(options: &NumberOptions, key: &str) -> Vec<&'static str> {
-    let name = numbering_name(options.numbering);
-    let own = options.locale.parts(&format!("{key}.{name}"));
-    if own.is_empty() {
-        options.locale.parts(&format!("{key}.latn"))
-    } else {
-        own
+    parts_by_system(options.locale, options.numbering, key)
+}
+
+fn parts_by_system(locale: Locale, numbering: usize, key: &str) -> Vec<&'static str> {
+    let system = numbering_name(numbering);
+    let own = locale.parts(&format!("{key}.{system}"));
+    if !own.is_empty() {
+        return own;
     }
+    let common = COMMON_SYMBOLS.iter().find(|(name, _)| *name == system);
+    match common.filter(|_| key == "symbols") {
+        Some((_, symbols)) => symbols.split('|').collect(),
+        None => locale.parts(&format!("{key}.latn")),
+    }
+}
+
+/// The symbols that go with the digits of a numbering system in every locale that has no others,
+/// as in the root locale of CLDR.
+const COMMON_SYMBOLS: [(&str, &str); 2] = [
+    (
+        "arab",
+        "\u{66b}|\u{66c}|\u{66a}\u{61c}|\u{61c}+|\u{61c}-|~|\u{623}\u{633}|\u{221e}|NaN|:||",
+    ),
+    (
+        "arabext",
+        "\u{66b}|\u{66c}|\u{66a}|\u{200e}+\u{200e}|\u{200e}-\u{200e}|~|\u{d7}\u{6f1}\u{6f0}^|\u{221e}|NaN|:||",
+    ),
+];
+
+/// The sign before a fraction.
+pub(super) fn decimal_sign(locale: Locale, numbering: usize) -> &'static str {
+    let symbols = parts_by_system(locale, numbering, "symbols");
+    symbols.get(DECIMAL).copied().unwrap_or(".")
 }
 
 /// The separator of the hours and minutes of digital times.

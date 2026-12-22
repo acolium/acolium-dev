@@ -190,6 +190,294 @@ currency.YER	єменський ріал|||єменського ріала|one=�
 currency.ZAR	південноафриканський ранд||R|південноафриканського ранда|one=південноафриканський ранд|few=південноафриканські ранди|many=південноафриканських рандів
 currency.ZMW	замбійська квача||ZK|замбійської квачі|one=замбійська квача|few=замбійські квачі|many=замбійських квач
 currency.ZWG	зімбабвійський золотий|||зімбабвійського золотого|one=зімбабвійський золотий|few=зімбабвійські золоті|many=зімбабвійських золотих
+date.buddhist.era.a	б. е.
+date.buddhist.era.n	б.е.
+date.buddhist.month.fa	січ.|лют.|бер.|квіт.|трав.|черв.|лип.|серп.|вер.|жовт.|лист.|груд.
+date.buddhist.month.fn	с|л|б|к|т|ч|л|с|в|ж|л|г
+date.buddhist.month.fw	січня|лютого|березня|квітня|травня|червня|липня|серпня|вересня|жовтня|листопада|грудня
+date.buddhist.month.sn	С|Л|Б|К|Т|Ч|Л|С|В|Ж|Л|Г
+date.buddhist.month.sw	січень|лютий|березень|квітень|травень|червень|липень|серпень|вересень|жовтень|листопад|грудень
+date.buddhist.period.sa	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.buddhist.period.sn	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.buddhist.period.sw	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.chinese.between	{0} – {1}
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Ed	d, E
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	r MMM
+date.chinese.format.GyMMMEd	r MMM d, E
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	r MMM d
+date.chinese.format.GyMd	-
+date.chinese.format.MEd	MM-dd, E
+date.chinese.format.MMMEd	MMM d, E
+date.chinese.format.MMMMEd	-
+date.chinese.format.MMMMd	MMMM d
+date.chinese.format.MMMd	MMM d
+date.chinese.format.Md	MM-dd
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.h	h a
+date.chinese.format.hm	h:mm a
+date.chinese.format.hms	h:mm:ss a
+date.chinese.format.y	r(U)
+date.chinese.format.yyyy	r(U)
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	r-MM-dd, E
+date.chinese.format.yyyyMMM	r MMM
+date.chinese.format.yyyyMMMEd	r MMM d, E
+date.chinese.format.yyyyMMMM	r(U) MMMM
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	r MMM d
+date.chinese.format.yyyyMd	r-MM-dd
+date.chinese.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.period.sa	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.chinese.period.sn	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.chinese.period.sw	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.M	M=MM–MM
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.h	a=h a – h a|h=h–h a
+date.chinese.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.chinese.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.chinese.range.hv	a=h a – h a v|h=h–h a v
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	r(U) MMMM d, EEEE|r(U) MMMM d|r MMM d|r-MM-dd
+date.coptic.era.a	AM
+date.coptic.month.fa	тот|баб.|хат.|кіх.|тоб.|амш.|барам.|барм.|баш.|баун.|аб.|мис.|нас.
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	тот|бабе|хатур|кіхак|тобе|амшир|барамхат|бармуда|башнас|бауна|абіб|мисра|насі
+date.coptic.month.sa	тот|баб|хат|кіх|тоб|амш|барам|барм|баш|баун|аб|мис|нас
+date.coptic.period.sa	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.coptic.period.sn	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.coptic.period.sw	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.period.sa	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.dangi.period.sn	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.dangi.period.sw	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	мес.|тек.|хед.|тах.|тер.|єкат.|мег.|міяз.|ген.|сен.|хам.|нех.|паг.
+date.ethiopic.month.fn	01|02|03|04|05|06|07|08|09|10|11|12|13
+date.ethiopic.month.fw	мескерема|текемта|хедара|тахсаса|тера|єкатіта|мегабіта|міязія|генбота|сене|хамле|нехасе|пагумена
+date.ethiopic.month.sw	мескерема|текемт|хедара|тахсаса|тера|єкатіта|мегабіта|міязія|генбота|сене|хамле|нехасе|пагумена
+date.ethiopic.period.sa	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.ethiopic.period.sn	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.ethiopic.period.sw	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.generic.era.a	ERA0|ERA1
+date.generic.format.GyM	MM-y G
+date.generic.format.GyMEd	E, dd-MM-y, G
+date.generic.format.H	HH
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.M	L
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.y	y G
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	y G
+date.generic.format.yyyyM	MM.y G
+date.generic.format.yyyyMEd	E, dd.MM.y G
+date.generic.format.yyyyMMM	LLL y 'р'. G
+date.generic.format.yyyyMMMEd	E, d MMM y 'р'. G
+date.generic.format.yyyyMMMM	LLLL y 'р'. G
+date.generic.format.yyyyMMMd	d MMM y 'р'. G
+date.generic.format.yyyyMd	dd.MM.y G
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sa	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.generic.period.sn	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.generic.period.sw	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.generic.range.H	H=HH–HH
+date.generic.styles	EEEE, d MMMM y 'р'. G|d MMMM y 'р'. G|d MMM y 'р'. G|dd.MM.yy GGGGG
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	нд|пн|вт|ср|чт|пт|сб
+date.gregorian.day.fn	Н|П|В|С|Ч|П|С
+date.gregorian.day.fw	неділя|понеділок|вівторок|середа|четвер|пʼятниця|субота
+date.gregorian.era.a	до н. е.|н. е.
+date.gregorian.era.n	до н.е.|н.е.
+date.gregorian.era.w	до нашої ери|нашої ери
+date.gregorian.format.Bh	h B
+date.gregorian.format.Bhm	h:mm B
+date.gregorian.format.Bhms	h:mm:ss B
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E h B
+date.gregorian.format.EBhm	E h:mm B
+date.gregorian.format.EBhms	E h:mm:ss B
+date.gregorian.format.EHm	E HH:mm
+date.gregorian.format.EHms	E HH:mm:ss
+date.gregorian.format.Ed	E, d
+date.gregorian.format.Eh	E h a
+date.gregorian.format.Ehm	E h:mm a
+date.gregorian.format.Ehms	E h:mm:ss a
+date.gregorian.format.Gy	y G
+date.gregorian.format.GyM	MM y G
+date.gregorian.format.GyMEd	dd-MM-y, E, G
+date.gregorian.format.GyMMM	LLL y 'р'. G
+date.gregorian.format.GyMMMEd	E, d MMM y 'р'. G
+date.gregorian.format.GyMMMd	d MMM y 'р'. G
+date.gregorian.format.GyMd	dd-MM-y GGGGG
+date.gregorian.format.H	H
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	HH v
+date.gregorian.format.M	LL
+date.gregorian.format.MEd	E, dd.MM
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	E, d MMM
+date.gregorian.format.MMMMEd	E, d MMMM
+date.gregorian.format.MMMMd	d MMMM
+date.gregorian.format.MMMd	d MMM
+date.gregorian.format.Md	dd.MM
+date.gregorian.format.d	d
+date.gregorian.format.h	h a
+date.gregorian.format.hm	h:mm a
+date.gregorian.format.hms	h:mm:ss a
+date.gregorian.format.hmsv	h:mm:ss a v
+date.gregorian.format.hmv	h:mm a v
+date.gregorian.format.hv	h a v
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	MM.y
+date.gregorian.format.yMEd	E, dd.MM.y
+date.gregorian.format.yMMM	LLL y 'р'.
+date.gregorian.format.yMMMEd	E, d MMM y 'р'.
+date.gregorian.format.yMMMM	LLLL y 'р'.
+date.gregorian.format.yMMMd	d MMM y 'р'.
+date.gregorian.format.yMd	dd.MM.y
+date.gregorian.join	{1}, {0}|{1}, {0}|{1}, {0}|{1}, {0}
+date.gregorian.join-at	{1} 'о' {0}|{1} 'о' {0}|{1}, {0}|{1}, {0}
+date.gregorian.month.fa	січ.|лют.|бер.|квіт.|трав.|черв.|лип.|серп.|вер.|жовт.|лист.|груд.
+date.gregorian.month.fn	с|л|б|к|т|ч|л|с|в|ж|л|г
+date.gregorian.month.fw	січня|лютого|березня|квітня|травня|червня|липня|серпня|вересня|жовтня|листопада|грудня
+date.gregorian.month.sn	С|Л|Б|К|Т|Ч|Л|С|В|Ж|Л|Г
+date.gregorian.month.sw	січень|лютий|березень|квітень|травень|червень|липень|серпень|вересень|жовтень|листопад|грудень
+date.gregorian.period.fa	midnight=ночі|am=дп|noon=дня|pm=пп|morning1=ранку|afternoon1=дня|evening1=вечора|night1=ночі
+date.gregorian.period.fn	midnight=ночі|am=дп|noon=дня|pm=пп|morning1=ранку|afternoon1=дня|evening1=вечора|night1=ночі
+date.gregorian.period.fw	midnight=ночі|am=дп|noon=дня|pm=пп|morning1=ранку|afternoon1=дня|evening1=вечора|night1=ночі
+date.gregorian.period.sa	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.gregorian.period.sn	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.gregorian.period.sw	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.gregorian.range.Bh	B=h B – h B|h=h–h B
+date.gregorian.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.gregorian.range.Gy	G=y 'р'. G – y 'р'. G|y=y–y 'рр'. G
+date.gregorian.range.GyM	G=MM.y G – MM.y G|M=MM.y – MM.y G|y=MM.y – MM.y G
+date.gregorian.range.GyMEd	d=ccc, dd.MM.y – ccc, dd.MM.y G|G=ccc, dd.MM.y G – ccc, dd.MM.y G|M=ccc, dd.MM.y – ccc, dd.MM.y G|y=ccc, dd.MM.y – ccc, dd.MM.y G
+date.gregorian.range.GyMMM	G=LLL y 'р'. G – LLL y 'р'. G|M=LLL – LLL y 'р'. G|y=LLL y – LLL y 'рр'. G
+date.gregorian.range.GyMMMEd	d=ccc, d MMM – ccc, d MMM y 'р'. G|G=ccc, d MMM y 'р'. G – ccc, d MMM y 'р'. G|M=ccc, d MMM – ccc, d MMM y 'р'. G|y=ccc, d MMM y – ccc, d MMM y 'рр'. G
+date.gregorian.range.GyMMMd	d=d–d MMM y 'р'. G|G=d MMM y 'р'. G – d MMM y 'р'. G|M=d MMM – d MMM y 'р'. G|y=d MMM y – d MMM y 'рр'. G
+date.gregorian.range.GyMd	d=dd.MM.y – dd.MM.y G|G=dd.MM.y G – dd.MM.y G|M=dd.MM.y – dd.MM.y G|y=dd.MM.y – dd.MM.y G
+date.gregorian.range.H	H=HH–HH 'год'
+date.gregorian.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.gregorian.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.gregorian.range.Hv	H=HH–HH v
+date.gregorian.range.M	M=M–M
+date.gregorian.range.MEd	d=E, dd.MM – E, dd.MM|M=E, dd.MM – E, dd.MM
+date.gregorian.range.MMM	M=LLL–LLL
+date.gregorian.range.MMMEd	d=E, d – E, d MMM|M=E, d MMM – E, d MMM
+date.gregorian.range.MMMd	d=d–d MMM|M=d MMM – d MMM
+date.gregorian.range.Md	d=dd.MM – dd.MM|M=dd.MM – dd.MM
+date.gregorian.range.d	d=d–d
+date.gregorian.range.h	a=h a – h a|h=h–h a
+date.gregorian.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.gregorian.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=MM.y – MM.y|y=MM.y – MM.y
+date.gregorian.range.yMEd	d=E, dd.MM.y – E, dd.MM.y|M=E, dd.MM.y – E, dd.MM.y|y=E, dd.MM.y – E, dd.MM.y
+date.gregorian.range.yMMM	M=LLL–LLL y 'р'.|y=LLL y – LLL y 'рр'.
+date.gregorian.range.yMMMEd	d=E, d – E, d MMM y 'р'.|M=E, d MMM – E, d MMM y 'р'.|y=E, d MMM y – E, d MMM y 'рр'.
+date.gregorian.range.yMMMM	M=LLLL – LLLL y 'р'.|y=LLLL y – LLLL y 'рр'.
+date.gregorian.range.yMMMd	d=d–d MMM y 'р'.|M=d MMM – d MMM y 'р'.|y=d MMM y – d MMM y 'рр'.
+date.gregorian.range.yMd	d=dd.MM.y – dd.MM.y|M=dd.MM.y – dd.MM.y|y=dd.MM.y – dd.MM.y
+date.gregorian.styles	EEEE, d MMMM y 'р'.|d MMMM y 'р'.|d MMM y 'р'.|dd.MM.yy
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+date.hebrew.era.a	AM
+date.hebrew.month.fa	тішри|марчешван|числьов|тебет|шеват|адар I|адар|адар II|нісан|іар|сиван|таммуз|аб|елул
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	тішри|марчешван|числьов|тебет|шеват|адар I|адар|адар II|нісан|іар|сиван|таммуз|аб|елул
+date.hebrew.period.sa	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.hebrew.period.sn	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.hebrew.period.sw	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.indian.era.a	Śaka
+date.indian.month.fa	чайт.|вайс.|джай.|асад.|шрав.|бхад.|асв.|кар.|агр.|паус.|маг.|фаль.
+date.indian.month.fw	чайтра|вайсакха|джайстха|асадха|шравана|бхадра|асвіна|картіка|аграхаяна|пауса|магха|фальгуна
+date.indian.period.sa	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.indian.period.sn	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.indian.period.sw	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.islamic.era.a	AH|BH
+date.islamic.month.fa	мух.|саф.|рабі I|рабі II|джум. I|джум. II|радж.|шааб.|рам.|дав.|зу-ль-к.|зу-ль-х.
+date.islamic.month.fw	мухаррам|сафар|рабі I|рабі II|джумада I|джумада II|раджаб|шаабан|рамадан|даввал|зу-ль-каада|зу-ль-хіджа
+date.islamic.month.sa	мух|саф|рабі I|рабі II|джум I|джум II|радж|шааб|рам|дав|зу-ль-к|зу-ль-х
+date.islamic.period.sa	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.islamic.period.sn	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.islamic.period.sw	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.japanese.era.a	Meiji|Taishō|Shōwa|Хейсей|Рейва
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	січ.|лют.|бер.|квіт.|трав.|черв.|лип.|серп.|вер.|жовт.|лист.|груд.
+date.japanese.month.fn	с|л|б|к|т|ч|л|с|в|ж|л|г
+date.japanese.month.fw	січня|лютого|березня|квітня|травня|червня|липня|серпня|вересня|жовтня|листопада|грудня
+date.japanese.month.sn	С|Л|Б|К|Т|Ч|Л|С|В|Ж|Л|Г
+date.japanese.month.sw	січень|лютий|березень|квітень|травень|червень|липень|серпень|вересень|жовтень|листопад|грудень
+date.japanese.period.sa	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.japanese.period.sn	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.japanese.period.sw	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.persian.era.a	AP
+date.persian.month.fa	фарвардін|ордібехешт|хордад|тір|мордад|шахрівер|мехр|абан|азер|дей|бахман|есфанд
+date.persian.month.fw	фарвардін|ордібехешт|хордад|тір|мордад|шахрівер|мехр|абан|азер|дей|бахман|есфанд
+date.persian.period.sa	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.persian.period.sn	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.persian.period.sw	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.roc.era.a	BROC|ROC
+date.roc.month.fa	січ.|лют.|бер.|квіт.|трав.|черв.|лип.|серп.|вер.|жовт.|лист.|груд.
+date.roc.month.fn	с|л|б|к|т|ч|л|с|в|ж|л|г
+date.roc.month.fw	січня|лютого|березня|квітня|травня|червня|липня|серпня|вересня|жовтня|листопада|грудня
+date.roc.month.sn	С|Л|Б|К|Т|Ч|Л|С|В|Ж|Л|Г
+date.roc.month.sw	січень|лютий|березень|квітень|травень|червень|липень|серпень|вересень|жовтень|листопад|грудень
+date.roc.period.sa	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.roc.period.sn	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
+date.roc.period.sw	midnight=північ|am=дп|noon=полудень|pm=пп|morning1=ранок|afternoon1=день|evening1=вечір|night1=ніч
 grouping	1
 list.conjunction.long	{0} і {1}|{0}, {1}|{0}, {1}|{0} і {1}
 list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
@@ -1538,3 +1826,575 @@ unit.short.terabyte	Тбайт||{0} ТБ
 unit.short.week	тиж.|{0}/тиж|{0} тиж.
 unit.short.yard	ярди||{0} ярда|one={0} ярд|few={0} ярди|many={0} ярдів
 unit.short.year	р.|{0}/р.|{0} р.
+zone	GMT{0}|+HH:mm;-HH:mm|час: {0}|{1} ({0})
+zone.meta.Acre	час: Акрі|час: Акрі, стандартний|час: Акрі, літній|||
+zone.meta.Afghanistan	|за часом в Афганістані||||
+zone.meta.Africa_Central	|за центральноафриканським часом||||
+zone.meta.Africa_Eastern	|за східноафриканським часом||||
+zone.meta.Africa_Southern	|за південноафриканським часом||||
+zone.meta.Africa_Western	|за західноафриканським часом||||
+zone.meta.Alaska	за часом на Алясці|за стандартним часом на Алясці|за літнім часом на Алясці|||
+zone.meta.Amazon	за часом на Амазонці|за стандартним часом на Амазонці|за літнім часом на Амазонці|||
+zone.meta.America_Central	за північноамериканським центральним часом|за північноамериканським центральним стандартним часом|за північноамериканським центральним літнім часом|||
+zone.meta.America_Eastern	за північноамериканським східним часом|за північноамериканським східним стандартним часом|за північноамериканським східним літнім часом|||
+zone.meta.America_Mountain	за північноамериканським гірським часом|за північноамериканським гірським стандартним часом|за північноамериканським гірським літнім часом|||
+zone.meta.America_Pacific	за північноамериканським тихоокеанським часом|за північноамериканським тихоокеанським стандартним часом|за північноамериканським тихоокеанським літнім часом|||
+zone.meta.Anadyr	час: Анадир|час: Анадир, стандартний|час: Анадир, літній|||
+zone.meta.Apia	за часом в Апіа|за стандартним часом в Апіа|за літнім часом в Апіа|||
+zone.meta.Arabian	за арабським часом|за арабським стандартним часом|за арабським літнім часом|||
+zone.meta.Argentina	за аргентинським часом|за стандартним аргентинським часом|за літнім аргентинським часом|||
+zone.meta.Argentina_Western	за західноаргентинським часом|за стандартним західноаргентинським часом|за літнім за західноаргентинським часом|||
+zone.meta.Armenia	за вірменським часом|за вірменським стандартним часом|за вірменським літнім часом|||
+zone.meta.Atlantic	за атлантичним часом|за атлантичним стандартним часом|за атлантичним літнім часом|||
+zone.meta.Australia_Central	за центральноавстралійським часом|за стандартним центральноавстралійським часом|за літнім центральноавстралійським часом|||
+zone.meta.Australia_CentralWestern	за центральнозахідним австралійським часом|за стандартним центральнозахідним австралійським часом|за літнім центральнозахідним австралійським часом|||
+zone.meta.Australia_Eastern	за східноавстралійським часом|за стандартним східноавстралійським часом|за літнім східноавстралійським часом|||
+zone.meta.Australia_Western	за західноавстралійським часом|за стандартним західноавстралійським часом|за літнім західноавстралійським часом|||
+zone.meta.Azerbaijan	за азербайджанським часом|за стандартним азербайджанським часом|за літнім азербайджанським часом|||
+zone.meta.Azores	за часом на Азорських островах|за стандартним часом на Азорських островах|за літнім часом на Азорських островах|||
+zone.meta.Bangladesh	за часом у Бангладеш|за стандартним часом у Бангладеш|за літнім часом у Бангладеш|||
+zone.meta.Bhutan	|за часом у Бутані||||
+zone.meta.Bolivia	|за болівійським часом||||
+zone.meta.Brasilia	за бразильським часом|за стандартним бразильським часом|за літнім бразильським часом|||
+zone.meta.Brunei	|за часом у Брунеї||||
+zone.meta.Cape_Verde	за часом на островах Кабо-Верде|за стандартним часом на островах Кабо-Верде|за літнім часом на островах Кабо-Верде|||
+zone.meta.Chamorro	|за часом на Північних Маріанських островах||||
+zone.meta.Chatham	за часом на архіпелазі Чатем|за стандартним часом на архіпелазі Чатем|за літнім часом на архіпелазі Чатем|||
+zone.meta.Chile	за чилійським часом|за стандартним чилійським часом|за літнім чилійським часом|||
+zone.meta.China	за китайським часом|за китайським стандартним часом|за китайським літнім часом|||
+zone.meta.Christmas	|за часом на острові Різдва||||
+zone.meta.Cocos	|за часом на Кокосових островах||||
+zone.meta.Colombia	за колумбійським часом|за стандартним колумбійським часом|за літнім колумбійським часом|||
+zone.meta.Cook	за часом на Островах Кука|за стандартним часом на Островах Кука|за літнім часом на Островах Кука|||
+zone.meta.Cuba	за часом на Кубі|за стандартним часом на Кубі|за літнім часом на Кубі|||
+zone.meta.Davis	|за часом на станції Девіс||||
+zone.meta.DumontDUrville	|за часом на станції Дюмон дʼЮрвіль||||
+zone.meta.East_Timor	|за часом у Східному Тиморі||||
+zone.meta.Easter	за часом на острові Пасхи|за стандартним часом на острові Пасхи|за літнім часом на острові Пасхи|||
+zone.meta.Ecuador	|за часом в Еквадорі||||
+zone.meta.Europe_Central	за центральноєвропейським часом|за центральноєвропейським стандартним часом|за центральноєвропейським літнім часом|||
+zone.meta.Europe_Eastern	за східноєвропейським часом|за східноєвропейським стандартним часом|за східноєвропейським літнім часом|||
+zone.meta.Europe_Further_Eastern	|за далекосхідним європейським часом||||
+zone.meta.Europe_Western	за західноєвропейським часом|за західноєвропейським стандартним часом|за західноєвропейським літнім часом|||
+zone.meta.Falkland	за часом на Фолклендських Островах|за стандартним часом на Фолклендських Островах|за літнім часом на Фолклендських Островах|||
+zone.meta.Fiji	за часом у Фіджі|за стандартним часом у Фіджі|за літнім часом у Фіджі|||
+zone.meta.French_Guiana	|за часом Французької Ґвіани||||
+zone.meta.French_Southern	|за часом на Французьких Південних і Антарктичних територіях||||
+zone.meta.GMT	|за Гринвічем||||
+zone.meta.Galapagos	|за часом Ґалапаґосу||||
+zone.meta.Gambier	|за часом на острові Ґамбʼє||||
+zone.meta.Georgia	за грузинським часом|за стандартним грузинським часом|за літнім грузинським часом|||
+zone.meta.Gilbert_Islands	|за часом на островах Гілберта||||
+zone.meta.Greenland_Eastern	за східним часом у Ґренландії|за стандартним східним часом у Ґренландії|за літнім східним часом у Ґренландії|||
+zone.meta.Greenland_Western	за західним часом у Ґренландії|за стандартним західним часом у Ґренландії|за літнім західним часом у Ґренландії|||
+zone.meta.Gulf	|за часом Перської затоки||||
+zone.meta.Guyana	|за часом у Ґаяні||||
+zone.meta.Hawaii	|за стандартним гавайсько-алеутським часом||||
+zone.meta.Hawaii_Aleutian	за гавайсько-алеутським часом|за стандартним гавайсько-алеутським часом|за літнім гавайсько-алеутським часом|||
+zone.meta.Hong_Kong	за часом у Гонконзі|за стандартним часом у Гонконзі|за літнім часом у Гонконзі|||
+zone.meta.Hovd	за часом у Ховді|за стандартним часом у Ховді|за літнім часом у Ховді|||
+zone.meta.India	|за індійським стандартним часом||||
+zone.meta.Indian_Ocean	|за часом в Індійському Океані||||
+zone.meta.Indochina	|за часом в Індокитаї||||
+zone.meta.Indonesia_Central	|за центральноіндонезійським часом||||
+zone.meta.Indonesia_Eastern	|за східноіндонезійським часом||||
+zone.meta.Indonesia_Western	|за західноіндонезійським часом||||
+zone.meta.Iran	за іранським часом|за іранським стандартним часом|за іранським літнім часом|||
+zone.meta.Irkutsk	за іркутським часом|за іркутським стандартним часом|за іркутським літнім часом|||
+zone.meta.Israel	за ізраїльським часом|за ізраїльським стандартним часом|за ізраїльським літнім часом|||
+zone.meta.Japan	за японським часом|за японським стандартним часом|за японським літнім часом|||
+zone.meta.Kamchatka	за камчатським часом|за камчатським стандартним часом|за камчатським літнім часом|||
+zone.meta.Kazakhstan	|за часом у Казахстані||||
+zone.meta.Kazakhstan_Eastern	|за східним часом у Казахстані||||
+zone.meta.Kazakhstan_Western	|за західним часом у Казахстані||||
+zone.meta.Korea	за корейським часом|за корейським стандартним часом|за корейським літнім часом|||
+zone.meta.Kosrae	|за часом на острові Косрае||||
+zone.meta.Krasnoyarsk	за красноярським часом|за красноярським стандартним часом|за красноярським літнім часом|||
+zone.meta.Kyrgystan	|за часом у Киргизстані||||
+zone.meta.Lanka	|час: Ланка||||
+zone.meta.Line_Islands	|за часом на острові Лайн||||
+zone.meta.Lord_Howe	за часом на острові Лорд-Хау|за стандартним часом на острові Лорд-Хау|за літнім часом на острові Лорд-Хау|||
+zone.meta.Magadan	за магаданським часом|за магаданським стандартним часом|за магаданським літнім часом|||
+zone.meta.Malaysia	|за часом у Малайзії||||
+zone.meta.Maldives	|за часом на Мальдівах||||
+zone.meta.Marquesas	|за часом на Маркізьких островах||||
+zone.meta.Marshall_Islands	|за часом на Маршаллових Островах||||
+zone.meta.Mauritius	за часом на острові Маврикій|за стандартним часом на острові Маврикій|за літнім часом на острові Маврикій|||
+zone.meta.Mawson	|за часом на станції Моусон||||
+zone.meta.Mexico_Pacific	за тихоокеанським часом у Мексиці|за стандартним тихоокеанським часом у Мексиці|за літнім тихоокеанським часом у Мексиці|||
+zone.meta.Mongolia	за часом в Улан-Баторі|за стандартним часом в Улан-Баторі|за літнім часом в Улан-Баторі|||
+zone.meta.Moscow	за московським часом|за московським стандартним часом|за московським літнім часом|||
+zone.meta.Myanmar	|за часом у Мʼянмі||||
+zone.meta.Nauru	|за часом на острові Науру||||
+zone.meta.Nepal	|за часом у Непалі||||
+zone.meta.New_Caledonia	за часом на островах Нової Каледонії|за стандартним часом на островах Нової Каледонії|за літнім часом на островах Нової Каледонії|||
+zone.meta.New_Zealand	за часом у Новій Зеландії|за стандартним часом у Новій Зеландії|за літнім часом у Новій Зеландії|||
+zone.meta.Newfoundland	за часом на острові Ньюфаундленд|за стандартним часом на острові Ньюфаундленд|за літнім часом у Ньюфаундленд|||
+zone.meta.Niue	|за часом на острові Ніуе||||
+zone.meta.Norfolk	за часом на острові Норфолк|за стандартним часом на острові Норфолк|за літнім часом на острові Норфолк|||
+zone.meta.Noronha	за часом на архіпелазі Фернанду-ді-Норонья|за стандартним часом на архіпелазі Фернанду-ді-Норонья|за літнім часом на архіпелазі Фернанду-ді-Норонья|||
+zone.meta.Novosibirsk	за новосибірським часом|за новосибірським стандартним часом|за новосибірським літнім часом|||
+zone.meta.Omsk	за омським часом|за омським стандартним часом|за омським літнім часом|||
+zone.meta.Pakistan	за часом у Пакистані|за стандартним часом у Пакистані|за літнім часом у Пакистані|||
+zone.meta.Palau	|за часом на острові Палау||||
+zone.meta.Papua_New_Guinea	|за часом на островах Папуа-Нова Ґвінея||||
+zone.meta.Paraguay	за параґвайським часом|за стандартним параґвайським часом|за літнім параґвайським часом|||
+zone.meta.Peru	за часом у Перу|за стандартним часом у Перу|за літнім часом у Перу|||
+zone.meta.Philippines	за часом на Філіппінах|за стандартним часом на Філіппінах|за літнім часом на Філіппінах|||
+zone.meta.Phoenix_Islands	|за часом на островах Фенікс||||
+zone.meta.Pierre_Miquelon	за часом на островах Сен-П’єр і Мікелон|за стандартним часом на островах Сен-П’єр і Мікелон|за літнім часом на островах Сен-П’єр і Мікелон|||
+zone.meta.Pitcairn	|за часом на островах Піткерн||||
+zone.meta.Ponape	|за часом на острові Понапе||||
+zone.meta.Pyongyang	|за часом у Пхеньяні||||
+zone.meta.Qyzylorda	час: Кизилорда|час: Кизилорда, стандартний|час: Кизилорда, літній|||
+zone.meta.Reunion	|за часом на острові Реюньйон||||
+zone.meta.Rothera	|за часом на станції Ротера||||
+zone.meta.Sakhalin	за сахалінським часом|за сахалінським стандартним часом|за сахалінським літнім часом|||
+zone.meta.Samara	за самарським часом|за самарським стандартним часом|за самарським літнім часом|||
+zone.meta.Samoa	за часом на острові Самоа|за стандартним часом на острові Самоа|за літнім часом на острові Самоа|||
+zone.meta.Seychelles	|за часом на Сейшельських Островах||||
+zone.meta.Singapore	|за часом у Сінгапурі||||
+zone.meta.Solomon	|за часом на Соломонових Островах||||
+zone.meta.South_Georgia	|за часом на острові Південна Джорджія||||
+zone.meta.Suriname	|за часом у Суринамі||||
+zone.meta.Syowa	|за часом на станції Сева||||
+zone.meta.Tahiti	|за часом на острові Таїті||||
+zone.meta.Taipei	за часом у Тайбеї|за стандартним часом у Тайбеї|за літнім часом у Тайбеї|||
+zone.meta.Tajikistan	|за часом у Таджикистані||||
+zone.meta.Tokelau	|за часом на островах Токелау||||
+zone.meta.Tonga	за часом на островах Тонга|за стандартним часом на островах Тонга|за літнім часом на островах Тонга|||
+zone.meta.Truk	|за часом на островах Чуук||||
+zone.meta.Turkey	за турецьким часом|за турецьким стандартним часом|за турецьким літнім часом|||
+zone.meta.Turkmenistan	за часом у Туркменістані|за стандартним часом у Туркменістані|за літнім часом у Туркменістані|||
+zone.meta.Tuvalu	|за часом на островах Тувалу||||
+zone.meta.Uruguay	за часом в Уруґваї|за стандартним часом в Уруґваї|за літнім часом в Уруґваї|||
+zone.meta.Uzbekistan	за часом в Узбекистані|за стандартним часом в Узбекистані|за літнім часом в Узбекистані|||
+zone.meta.Vanuatu	за часом на островах Вануату|за стандартним часом на островах Вануату|за літнім часом на островах Вануату|||
+zone.meta.Venezuela	|за часом у Венесуелі||||
+zone.meta.Vladivostok	за владивостоцьким часом|за владивостоцьким стандартним часом|за владивостоцьким літнім часом|||
+zone.meta.Volgograd	за волгоградським часом|за волгоградським стандартним часом|за волгоградським літнім часом|||
+zone.meta.Vostok	|за часом на станції Восток||||
+zone.meta.Wake	|за часом на острові Вейк||||
+zone.meta.Wallis	|за часом на островах Уолліс і Футуна||||
+zone.meta.Yakutsk	за якутським часом|за якутським стандартним часом|за якутським літнім часом|||
+zone.meta.Yekaterinburg	за єкатеринбурзьким часом|за єкатеринбурзьким стандартним часом|за єкатеринбурзьким літнім часом|||
+zone.meta.Yukon	|за стандартним часом на Юконі||||
+zone.name.Africa/Abidjan	Абіджан||||||
+zone.name.Africa/Accra	Аккра||||||
+zone.name.Africa/Addis_Ababa	Аддис-Абеба||||||
+zone.name.Africa/Algiers	Алжир||||||
+zone.name.Africa/Asmara	Асмера||||||
+zone.name.Africa/Bamako	Бамако||||||
+zone.name.Africa/Bangui	Банґі||||||
+zone.name.Africa/Banjul	Банжул||||||
+zone.name.Africa/Bissau	Бісау||||||
+zone.name.Africa/Blantyre	Блантайр||||||
+zone.name.Africa/Brazzaville	Браззавіль||||||
+zone.name.Africa/Bujumbura	Бужумбура||||||
+zone.name.Africa/Cairo	Каїр||||||
+zone.name.Africa/Casablanca	Касабланка||||||
+zone.name.Africa/Ceuta	Сеута||||||
+zone.name.Africa/Conakry	Конакрі||||||
+zone.name.Africa/Dakar	Дакар||||||
+zone.name.Africa/Dar_es_Salaam	Дар-ес-Салам||||||
+zone.name.Africa/Djibouti	Джібуті||||||
+zone.name.Africa/Douala	Дуала||||||
+zone.name.Africa/El_Aaiun	Ель-Аюн||||||
+zone.name.Africa/Freetown	Фрітаун||||||
+zone.name.Africa/Gaborone	Ґабороне||||||
+zone.name.Africa/Harare	Хараре||||||
+zone.name.Africa/Johannesburg	Йоганнесбурґ||||||
+zone.name.Africa/Juba	Джуба||||||
+zone.name.Africa/Kampala	Кампала||||||
+zone.name.Africa/Khartoum	Хартум||||||
+zone.name.Africa/Kigali	Кігалі||||||
+zone.name.Africa/Kinshasa	Кіншаса||||||
+zone.name.Africa/Lagos	Лаґос||||||
+zone.name.Africa/Libreville	Лібревіль||||||
+zone.name.Africa/Lome	Ломе||||||
+zone.name.Africa/Luanda	Луанда||||||
+zone.name.Africa/Lubumbashi	Лубумбаші||||||
+zone.name.Africa/Lusaka	Лусака||||||
+zone.name.Africa/Malabo	Малабо||||||
+zone.name.Africa/Maputo	Мапуту||||||
+zone.name.Africa/Maseru	Масеру||||||
+zone.name.Africa/Mbabane	Мбабане||||||
+zone.name.Africa/Mogadishu	Моґадішо||||||
+zone.name.Africa/Monrovia	Монровія||||||
+zone.name.Africa/Nairobi	Найробі||||||
+zone.name.Africa/Ndjamena	Нджамена||||||
+zone.name.Africa/Niamey	Ніамей||||||
+zone.name.Africa/Nouakchott	Нуакшотт||||||
+zone.name.Africa/Ouagadougou	Уаґадуґу||||||
+zone.name.Africa/Porto-Novo	Порто-Ново||||||
+zone.name.Africa/Sao_Tome	Сан-Томе||||||
+zone.name.Africa/Tripoli	Триполі||||||
+zone.name.Africa/Tunis	Туніс||||||
+zone.name.Africa/Windhoek	Віндгук||||||
+zone.name.America/Adak	Адак||||||
+zone.name.America/Anchorage	Анкоридж||||||
+zone.name.America/Anguilla	Анґілья||||||
+zone.name.America/Antigua	Антиґуа||||||
+zone.name.America/Araguaina	Араґуаіна||||||
+zone.name.America/Argentina/Buenos_Aires	Буенос-Айрес||||||
+zone.name.America/Argentina/Catamarca	Катамарка||||||
+zone.name.America/Argentina/Cordoba	Кордова||||||
+zone.name.America/Argentina/Jujuy	Жужуй||||||
+zone.name.America/Argentina/La_Rioja	Ла-Ріоха||||||
+zone.name.America/Argentina/Mendoza	Мендоса||||||
+zone.name.America/Argentina/Rio_Gallegos	Ріо-Ґальєґос||||||
+zone.name.America/Argentina/Salta	Сальта||||||
+zone.name.America/Argentina/San_Juan	Сан-Хуан||||||
+zone.name.America/Argentina/San_Luis	Сан-Луїс||||||
+zone.name.America/Argentina/Tucuman	Тукуман||||||
+zone.name.America/Argentina/Ushuaia	Ушуая||||||
+zone.name.America/Aruba	Аруба||||||
+zone.name.America/Asuncion	Асунсьйон||||||
+zone.name.America/Atikokan	Атікокан||||||
+zone.name.America/Bahia	Байя||||||
+zone.name.America/Bahia_Banderas	Баїя Бандерас||||||
+zone.name.America/Barbados	Барбадос||||||
+zone.name.America/Belem	Белен||||||
+zone.name.America/Belize	Беліз||||||
+zone.name.America/Blanc-Sablon	Блан-Саблон||||||
+zone.name.America/Boa_Vista	Боа-Віста||||||
+zone.name.America/Bogota	Боґота||||||
+zone.name.America/Boise	Бойсе||||||
+zone.name.America/Cambridge_Bay	Кеймбрідж-Бей||||||
+zone.name.America/Campo_Grande	Кампу-Ґранді||||||
+zone.name.America/Cancun	Канкун||||||
+zone.name.America/Caracas	Каракас||||||
+zone.name.America/Cayenne	Каєнна||||||
+zone.name.America/Cayman	Кайманові Острови||||||
+zone.name.America/Chicago	Чікаґо||||||
+zone.name.America/Chihuahua	Чіуауа||||||
+zone.name.America/Ciudad_Juarez	С’юдад-Хуарес||||||
+zone.name.America/Costa_Rica	Коста-Ріка||||||
+zone.name.America/Coyhaique	Кояїке||||||
+zone.name.America/Creston	Крестон||||||
+zone.name.America/Cuiaba	Куяба||||||
+zone.name.America/Curacao	Кюрасао||||||
+zone.name.America/Danmarkshavn	Денмарксхавн||||||
+zone.name.America/Dawson	Доусон||||||
+zone.name.America/Dawson_Creek	Доусон-Крік||||||
+zone.name.America/Denver	Денвер||||||
+zone.name.America/Detroit	Детройт||||||
+zone.name.America/Dominica	Домініка||||||
+zone.name.America/Edmonton	Едмонтон||||||
+zone.name.America/Eirunepe	Ейрунепе||||||
+zone.name.America/El_Salvador	Сальвадор||||||
+zone.name.America/Fort_Nelson	Форт Нельсон||||||
+zone.name.America/Fortaleza	Форталеза||||||
+zone.name.America/Glace_Bay	Ґлейс-Бей||||||
+zone.name.America/Goose_Bay	Ґус-Бей||||||
+zone.name.America/Grand_Turk	Ґранд-Терк||||||
+zone.name.America/Grenada	Ґренада||||||
+zone.name.America/Guadeloupe	Ґваделупа||||||
+zone.name.America/Guatemala	Ґватемала||||||
+zone.name.America/Guayaquil	Ґуаякіль||||||
+zone.name.America/Guyana	Ґайана||||||
+zone.name.America/Halifax	Галіфакс||||||
+zone.name.America/Havana	Гавана||||||
+zone.name.America/Hermosillo	Ермосільйо||||||
+zone.name.America/Indiana/Indianapolis	Індіанаполіс||||||
+zone.name.America/Indiana/Knox	Нокс, Індіана||||||
+zone.name.America/Indiana/Marengo	Маренго, Індіана||||||
+zone.name.America/Indiana/Petersburg	Пітерсберг, Індіана||||||
+zone.name.America/Indiana/Tell_City	Телл-Сіті, Індіана||||||
+zone.name.America/Indiana/Vevay	Вівей, Індіана||||||
+zone.name.America/Indiana/Vincennes	Вінсенс, Індіана||||||
+zone.name.America/Indiana/Winamac	Вінамак, Індіана||||||
+zone.name.America/Inuvik	Інувік||||||
+zone.name.America/Iqaluit	Ікалуїт||||||
+zone.name.America/Jamaica	Ямайка||||||
+zone.name.America/Juneau	Джуно||||||
+zone.name.America/Kentucky/Louisville	Луїсвілл||||||
+zone.name.America/Kentucky/Monticello	Монтіселло, Кентуккі||||||
+zone.name.America/Kralendijk	Кралендейк||||||
+zone.name.America/La_Paz	Ла-Пас||||||
+zone.name.America/Lima	Ліма||||||
+zone.name.America/Los_Angeles	Лос-Анджелес||||||
+zone.name.America/Lower_Princes	Лоуер-Принсес-Квотер||||||
+zone.name.America/Maceio	Масейо||||||
+zone.name.America/Managua	Манаґуа||||||
+zone.name.America/Manaus	Манаус||||||
+zone.name.America/Marigot	Маріґо||||||
+zone.name.America/Martinique	Мартініка||||||
+zone.name.America/Matamoros	Матаморос||||||
+zone.name.America/Mazatlan	Масатлан||||||
+zone.name.America/Menominee	Меноміні||||||
+zone.name.America/Merida	Меріда||||||
+zone.name.America/Metlakatla	Метлакатла||||||
+zone.name.America/Mexico_City	Мехіко||||||
+zone.name.America/Miquelon	Мікелон||||||
+zone.name.America/Moncton	Монктон||||||
+zone.name.America/Monterrey	Монтерей||||||
+zone.name.America/Montevideo	Монтевідео||||||
+zone.name.America/Montserrat	Монтсеррат||||||
+zone.name.America/Nassau	Насау||||||
+zone.name.America/New_York	Нью-Йорк||||||
+zone.name.America/Nome	Ном||||||
+zone.name.America/Noronha	Норонья||||||
+zone.name.America/North_Dakota/Beulah	Бʼюла, Північна Дакота||||||
+zone.name.America/North_Dakota/Center	Сентр, Північна Дакота||||||
+zone.name.America/North_Dakota/New_Salem	Нью-Салем, Північна Дакота||||||
+zone.name.America/Nuuk	Нуук||||||
+zone.name.America/Ojinaga	Охінаґа||||||
+zone.name.America/Panama	Панама||||||
+zone.name.America/Paramaribo	Парамарибо||||||
+zone.name.America/Phoenix	Фінікс||||||
+zone.name.America/Port-au-Prince	Порт-о-Пренс||||||
+zone.name.America/Port_of_Spain	Порт-оф-Спейн||||||
+zone.name.America/Porto_Velho	Порту-Велью||||||
+zone.name.America/Puerto_Rico	Пуерто-Ріко||||||
+zone.name.America/Punta_Arenas	Пунта-Аренас||||||
+zone.name.America/Rankin_Inlet	Ренкін-Інлет||||||
+zone.name.America/Recife	Ресіфі||||||
+zone.name.America/Regina	Реджайна||||||
+zone.name.America/Resolute	Резольют||||||
+zone.name.America/Rio_Branco	Ріо-Бранко||||||
+zone.name.America/Santarem	Сантарен||||||
+zone.name.America/Santiago	Сантьяґо||||||
+zone.name.America/Santo_Domingo	Санто-Домінґо||||||
+zone.name.America/Sao_Paulo	Сан-Паулу||||||
+zone.name.America/Scoresbysund	Іттоккортоорміут||||||
+zone.name.America/Sitka	Сітка||||||
+zone.name.America/St_Barthelemy	Сен-Бартелемі||||||
+zone.name.America/St_Johns	Сент-Джонс||||||
+zone.name.America/St_Kitts	Сент-Кіттс||||||
+zone.name.America/St_Lucia	Сент-Люсія||||||
+zone.name.America/St_Thomas	Сент-Томас||||||
+zone.name.America/St_Vincent	Сент-Вінсент||||||
+zone.name.America/Swift_Current	Свіфт-Каррент||||||
+zone.name.America/Tegucigalpa	Теґусіґальпа||||||
+zone.name.America/Thule	Туле||||||
+zone.name.America/Tijuana	Тіхуана||||||
+zone.name.America/Toronto	Торонто||||||
+zone.name.America/Tortola	Тортола||||||
+zone.name.America/Vancouver	Ванкувер||||||
+zone.name.America/Whitehorse	Вайтгорс||||||
+zone.name.America/Winnipeg	Вінніпеґ||||||
+zone.name.America/Yakutat	Якутат||||||
+zone.name.Antarctica/Casey	Кейсі||||||
+zone.name.Antarctica/Davis	Девіс||||||
+zone.name.Antarctica/DumontDUrville	Дюмон-дʼЮрвіль||||||
+zone.name.Antarctica/Macquarie	Маккуорі||||||
+zone.name.Antarctica/Mawson	Моусон||||||
+zone.name.Antarctica/McMurdo	Мак-Мердо||||||
+zone.name.Antarctica/Palmer	Палмер||||||
+zone.name.Antarctica/Rothera	Ротера||||||
+zone.name.Antarctica/Syowa	Сьова||||||
+zone.name.Antarctica/Troll	Тролл||||||
+zone.name.Antarctica/Vostok	Восток||||||
+zone.name.Arctic/Longyearbyen	Лонгʼїр||||||
+zone.name.Asia/Aden	Аден||||||
+zone.name.Asia/Almaty	Алмати||||||
+zone.name.Asia/Amman	Амман||||||
+zone.name.Asia/Anadyr	Анадир||||||
+zone.name.Asia/Aqtau	Актау||||||
+zone.name.Asia/Aqtobe	Актобе||||||
+zone.name.Asia/Ashgabat	Ашгабат||||||
+zone.name.Asia/Atyrau	Атирау||||||
+zone.name.Asia/Baghdad	Багдад||||||
+zone.name.Asia/Bahrain	Бахрейн||||||
+zone.name.Asia/Baku	Баку||||||
+zone.name.Asia/Bangkok	Бангкок||||||
+zone.name.Asia/Barnaul	Барнаул||||||
+zone.name.Asia/Beirut	Бейрут||||||
+zone.name.Asia/Bishkek	Бішкек||||||
+zone.name.Asia/Brunei	Бруней||||||
+zone.name.Asia/Chita	Чита||||||
+zone.name.Asia/Colombo	Коломбо||||||
+zone.name.Asia/Damascus	Дамаск||||||
+zone.name.Asia/Dhaka	Дакка||||||
+zone.name.Asia/Dili	Ділі||||||
+zone.name.Asia/Dubai	Дубай||||||
+zone.name.Asia/Dushanbe	Душанбе||||||
+zone.name.Asia/Famagusta	Фамагуста||||||
+zone.name.Asia/Gaza	Газа||||||
+zone.name.Asia/Hebron	Хеврон||||||
+zone.name.Asia/Ho_Chi_Minh	Хошимін||||||
+zone.name.Asia/Hong_Kong	Гонконг||||||
+zone.name.Asia/Hovd	Ховд||||||
+zone.name.Asia/Irkutsk	Іркутськ||||||
+zone.name.Asia/Jakarta	Джакарта||||||
+zone.name.Asia/Jayapura	Джайпур||||||
+zone.name.Asia/Jerusalem	Єрусалим||||||
+zone.name.Asia/Kabul	Кабул||||||
+zone.name.Asia/Kamchatka	Камчатка||||||
+zone.name.Asia/Karachi	Карачі||||||
+zone.name.Asia/Kathmandu	Катманду||||||
+zone.name.Asia/Khandyga	Хандига||||||
+zone.name.Asia/Kolkata	Колката||||||
+zone.name.Asia/Krasnoyarsk	Красноярськ||||||
+zone.name.Asia/Kuala_Lumpur	Куала-Лумпур||||||
+zone.name.Asia/Kuching	Кучинг||||||
+zone.name.Asia/Kuwait	Кувейт||||||
+zone.name.Asia/Macau	Макао||||||
+zone.name.Asia/Magadan	Магадан||||||
+zone.name.Asia/Makassar	Макассар||||||
+zone.name.Asia/Manila	Маніла||||||
+zone.name.Asia/Muscat	Маскат||||||
+zone.name.Asia/Nicosia	Нікосія||||||
+zone.name.Asia/Novokuznetsk	Новокузнецьк||||||
+zone.name.Asia/Novosibirsk	Новосибірськ||||||
+zone.name.Asia/Omsk	Омськ||||||
+zone.name.Asia/Oral	Орал||||||
+zone.name.Asia/Phnom_Penh	Пномпень||||||
+zone.name.Asia/Pontianak	Понтіанак||||||
+zone.name.Asia/Pyongyang	Пхеньян||||||
+zone.name.Asia/Qatar	Катар||||||
+zone.name.Asia/Qostanay	Костанай||||||
+zone.name.Asia/Qyzylorda	Кизилорда||||||
+zone.name.Asia/Riyadh	Ер-Ріяд||||||
+zone.name.Asia/Sakhalin	Сахалін||||||
+zone.name.Asia/Samarkand	Самарканд||||||
+zone.name.Asia/Seoul	Сеул||||||
+zone.name.Asia/Shanghai	Шанхай||||||
+zone.name.Asia/Singapore	Сінгапур||||||
+zone.name.Asia/Srednekolymsk	Середньоколимськ||||||
+zone.name.Asia/Taipei	Тайбей||||||
+zone.name.Asia/Tashkent	Ташкент||||||
+zone.name.Asia/Tbilisi	Тбілісі||||||
+zone.name.Asia/Tehran	Тегеран||||||
+zone.name.Asia/Thimphu	Тхімпху||||||
+zone.name.Asia/Tokyo	Токіо||||||
+zone.name.Asia/Tomsk	Томськ||||||
+zone.name.Asia/Ulaanbaatar	Улан-Батор||||||
+zone.name.Asia/Urumqi	Урумчі||||||
+zone.name.Asia/Ust-Nera	Усть-Нера||||||
+zone.name.Asia/Vientiane	Вʼєнтьян||||||
+zone.name.Asia/Vladivostok	Владивосток||||||
+zone.name.Asia/Yakutsk	Якутськ||||||
+zone.name.Asia/Yangon	Янгон||||||
+zone.name.Asia/Yekaterinburg	Єкатеринбург||||||
+zone.name.Asia/Yerevan	Єреван||||||
+zone.name.Atlantic/Azores	Азорські острови||||||
+zone.name.Atlantic/Bermuda	Бермуди||||||
+zone.name.Atlantic/Canary	Канарські острови||||||
+zone.name.Atlantic/Cape_Verde	Кабо-Верде||||||
+zone.name.Atlantic/Faroe	Фарерські острови||||||
+zone.name.Atlantic/Madeira	Мадейра||||||
+zone.name.Atlantic/Reykjavik	Рейкʼявік||||||
+zone.name.Atlantic/South_Georgia	Південна Джорджія||||||
+zone.name.Atlantic/St_Helena	Острів Святої Єлени||||||
+zone.name.Atlantic/Stanley	Стенлі||||||
+zone.name.Australia/Adelaide	Аделаїда||||||
+zone.name.Australia/Brisbane	Брісбен||||||
+zone.name.Australia/Broken_Hill	Брокен-Хілл||||||
+zone.name.Australia/Darwin	Дарвін||||||
+zone.name.Australia/Eucla	Евкла||||||
+zone.name.Australia/Hobart	Гобарт||||||
+zone.name.Australia/Lindeman	Ліндеман||||||
+zone.name.Australia/Lord_Howe	Лорд-Хау||||||
+zone.name.Australia/Melbourne	Мельбурн||||||
+zone.name.Australia/Perth	Перт||||||
+zone.name.Australia/Sydney	Сідней||||||
+zone.name.Europe/Amsterdam	Амстердам||||||
+zone.name.Europe/Andorra	Андорра||||||
+zone.name.Europe/Astrakhan	Астрахань||||||
+zone.name.Europe/Athens	Афіни||||||
+zone.name.Europe/Belgrade	Белград||||||
+zone.name.Europe/Berlin	Берлін||||||
+zone.name.Europe/Bratislava	Братислава||||||
+zone.name.Europe/Brussels	Брюссель||||||
+zone.name.Europe/Bucharest	Бухарест||||||
+zone.name.Europe/Budapest	Будапешт||||||
+zone.name.Europe/Busingen	Бюзінген||||||
+zone.name.Europe/Chisinau	Кишинів||||||
+zone.name.Europe/Copenhagen	Копенгаген||||||
+zone.name.Europe/Dublin	Дублін|||за літнім часом в Ірландії|||
+zone.name.Europe/Gibraltar	Гібралтар||||||
+zone.name.Europe/Guernsey	Гернсі||||||
+zone.name.Europe/Helsinki	Гельсінкі||||||
+zone.name.Europe/Isle_of_Man	Острів Мен||||||
+zone.name.Europe/Istanbul	Стамбул||||||
+zone.name.Europe/Jersey	Джерсі||||||
+zone.name.Europe/Kaliningrad	Калінінград||||||
+zone.name.Europe/Kirov	Кіров||||||
+zone.name.Europe/Kyiv	Київ||||||
+zone.name.Europe/Lisbon	Лісабон||||||
+zone.name.Europe/Ljubljana	Любляна||||||
+zone.name.Europe/London	Лондон|||за літнім часом у Великій Британії|||
+zone.name.Europe/Luxembourg	Люксембург||||||
+zone.name.Europe/Madrid	Мадрид||||||
+zone.name.Europe/Malta	Мальта||||||
+zone.name.Europe/Mariehamn	Марієгамн||||||
+zone.name.Europe/Minsk	Мінськ||||||
+zone.name.Europe/Monaco	Монако||||||
+zone.name.Europe/Moscow	Москва||||||
+zone.name.Europe/Oslo	Осло||||||
+zone.name.Europe/Paris	Париж||||||
+zone.name.Europe/Podgorica	Подгориця||||||
+zone.name.Europe/Prague	Прага||||||
+zone.name.Europe/Riga	Рига||||||
+zone.name.Europe/Rome	Рим||||||
+zone.name.Europe/Samara	Самара||||||
+zone.name.Europe/San_Marino	Сан-Марино||||||
+zone.name.Europe/Sarajevo	Сараєво||||||
+zone.name.Europe/Saratov	Саратов||||||
+zone.name.Europe/Simferopol	Сімферополь||||||
+zone.name.Europe/Skopje	Скопʼє||||||
+zone.name.Europe/Sofia	Софія||||||
+zone.name.Europe/Stockholm	Стокгольм||||||
+zone.name.Europe/Tallinn	Таллінн||||||
+zone.name.Europe/Tirane	Тирана||||||
+zone.name.Europe/Ulyanovsk	Ульянівськ||||||
+zone.name.Europe/Vaduz	Вадуц||||||
+zone.name.Europe/Vatican	Ватикан||||||
+zone.name.Europe/Vienna	Відень||||||
+zone.name.Europe/Vilnius	Вільнюс||||||
+zone.name.Europe/Volgograd	Волгоград||||||
+zone.name.Europe/Warsaw	Варшава||||||
+zone.name.Europe/Zagreb	Загреб||||||
+zone.name.Europe/Zurich	Цюріх||||||
+zone.name.Indian/Antananarivo	Антананаріву||||||
+zone.name.Indian/Chagos	Чаґос||||||
+zone.name.Indian/Christmas	Острів Різдва||||||
+zone.name.Indian/Cocos	Кокосові острови||||||
+zone.name.Indian/Comoro	Комори||||||
+zone.name.Indian/Kerguelen	Керґелен||||||
+zone.name.Indian/Mahe	Махе||||||
+zone.name.Indian/Maldives	Мальдіви||||||
+zone.name.Indian/Mauritius	Маврикій||||||
+zone.name.Indian/Mayotte	Майотта||||||
+zone.name.Indian/Reunion	Реюньйон||||||
+zone.name.Pacific/Apia	Апіа||||||
+zone.name.Pacific/Auckland	Окленд||||||
+zone.name.Pacific/Bougainville	Буґенвіль||||||
+zone.name.Pacific/Chatham	Чатем||||||
+zone.name.Pacific/Chuuk	Чуук||||||
+zone.name.Pacific/Easter	Острів Пасхи||||||
+zone.name.Pacific/Efate	Ефате||||||
+zone.name.Pacific/Fakaofo	Факаофо||||||
+zone.name.Pacific/Fiji	Фіджі||||||
+zone.name.Pacific/Funafuti	Фунафуті||||||
+zone.name.Pacific/Galapagos	Ґалапаґос||||||
+zone.name.Pacific/Gambier	Гамбʼє||||||
+zone.name.Pacific/Guadalcanal	Гуадалканал||||||
+zone.name.Pacific/Guam	Гуам||||||
+zone.name.Pacific/Honolulu	Гонолулу||||||
+zone.name.Pacific/Kanton	Кантон||||||
+zone.name.Pacific/Kiritimati	Кірітіматі||||||
+zone.name.Pacific/Kosrae	Косрае||||||
+zone.name.Pacific/Kwajalein	Кваджалейн||||||
+zone.name.Pacific/Majuro	Маджуро||||||
+zone.name.Pacific/Marquesas	Маркізькі острови||||||
+zone.name.Pacific/Midway	Мідвей||||||
+zone.name.Pacific/Nauru	Науру||||||
+zone.name.Pacific/Niue	Ніуе||||||
+zone.name.Pacific/Norfolk	Норфолк||||||
+zone.name.Pacific/Noumea	Нумеа||||||
+zone.name.Pacific/Pago_Pago	Паго-Паго||||||
+zone.name.Pacific/Palau	Палау||||||
+zone.name.Pacific/Pitcairn	Піткерн||||||
+zone.name.Pacific/Pohnpei	Понапе||||||
+zone.name.Pacific/Port_Moresby	Порт-Морсбі||||||
+zone.name.Pacific/Rarotonga	Раротонга||||||
+zone.name.Pacific/Saipan	Сайпан||||||
+zone.name.Pacific/Tahiti	Таїті||||||
+zone.name.Pacific/Tarawa	Тарава||||||
+zone.name.Pacific/Tongatapu	Тонгатапу||||||
+zone.name.Pacific/Wake	Вейк||||||
+zone.name.Pacific/Wallis	Уолліс||||||
+zone.name.UTC	||за всесвітнім координованим часом|||UTC|

@@ -190,6 +190,312 @@ currency.YER	Jemenitische rial||
 currency.ZAR	Zuid-Afrikaanse rand||R
 currency.ZMW	Zambiaanse kwacha||ZK
 currency.ZWG	Zimbabwe Gold|ZiG|
+date.buddhist.era.a	BE
+date.buddhist.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.buddhist.month.fa	jan|feb|mrt|apr|mei|jun|jul|aug|sep|okt|nov|dec
+date.buddhist.month.fn	J|F|M|A|M|J|J|A|S|O|N|D
+date.buddhist.month.fw	januari|februari|maart|april|mei|juni|juli|augustus|september|oktober|november|december
+date.buddhist.period.sa	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.buddhist.period.sn	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.buddhist.period.sw	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	MMM U
+date.chinese.format.GyMMMEd	E d MMM U
+date.chinese.format.GyMMMM	MMMM r(U)
+date.chinese.format.GyMMMMEd	E d MMMM r(U)
+date.chinese.format.GyMMMMd	d MMMM r(U)
+date.chinese.format.GyMMMd	d MMM U
+date.chinese.format.GyMd	-
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.hm	h:mm a
+date.chinese.format.hms	h:mm:ss a
+date.chinese.format.y	U
+date.chinese.format.yMd	y-MM-dd
+date.chinese.format.yyyy	U
+date.chinese.format.yyyyM	M-y
+date.chinese.format.yyyyMEd	E d-M-y
+date.chinese.format.yyyyMMM	MMM U
+date.chinese.format.yyyyMMMEd	E d MMM U
+date.chinese.format.yyyyMMMM	MMMM U
+date.chinese.format.yyyyMMMMEd	E d MMMM r(U)
+date.chinese.format.yyyyMMMMd	d MMMM r(U)
+date.chinese.format.yyyyMMMd	d MMM U
+date.chinese.format.yyyyMd	d-M-y
+date.chinese.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.month.fa	mnd 1|mnd 2|mnd 3|mnd 4|mnd 5|mnd 6|mnd 7|mnd 8|mnd 9|mnd 10|mnd 11|mnd 12
+date.chinese.month.fw	maand 1|maand 2|maand 3|maand 4|maand 5|maand 6|maand 7|maand 8|maand 9|maand 10|maand 11|maand 12
+date.chinese.period.sa	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.chinese.period.sn	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.chinese.period.sw	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.M	M=MM–MM
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMM	M=LLL–LLL
+date.chinese.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.chinese.range.MMMM	-
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	EEEE d MMMM U|d MMMM U|d MMM U|dd-MM-yy
+date.coptic.era.a	AM
+date.coptic.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.coptic.month.fa	Tut|Babah|Hatur|Kiyahk|Tubah|Amshir|Baramhat|Baramundah|Bashans|Ba’unah|Abib|Misra|Nasi
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	Tut|Babah|Hatur|Kiyahk|Tubah|Amshir|Baramhat|Baramundah|Bashans|Ba’unah|Abib|Misra|Nasi
+date.coptic.period.sa	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.coptic.period.sn	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.coptic.period.sw	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.dangi.format.Gy	r (U)
+date.dangi.format.GyMMM	MMM r (U)
+date.dangi.format.GyMMMEd	E d MMM r (U)
+date.dangi.format.GyMMMd	d MMM r
+date.dangi.format.UM	MM U
+date.dangi.format.UMMM	MMM U
+date.dangi.format.UMMMd	d MMM U
+date.dangi.format.UMd	d-MM U
+date.dangi.format.y	r (U)
+date.dangi.format.yMd	d-M-r
+date.dangi.format.yyyy	r (U)
+date.dangi.format.yyyyM	M-r
+date.dangi.format.yyyyMEd	E d-M-r
+date.dangi.format.yyyyMMM	MMM r (U)
+date.dangi.format.yyyyMMMEd	E d MMM r (U)
+date.dangi.format.yyyyMMMM	MMMM r (U)
+date.dangi.format.yyyyMMMd	d MMM r
+date.dangi.format.yyyyMd	d-M-r
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.period.sa	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.dangi.period.sn	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.dangi.period.sw	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.dangi.styles	EEEE d MMMM r (U)|d MMMM r (U)|d MMM r|dd-MM-r
+date.ethiopic.era.a	AA|AM
+date.ethiopic.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.ethiopic.month.fa	Mäskäräm|Teqemt|Hedar|Tahsas|T’er|Yäkatit|Mägabit|Miyazya|Genbot|Säne|Hamle|Nähase|Pagumän
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	Mäskäräm|Teqemt|Hedar|Tahsas|T’er|Yäkatit|Mägabit|Miyazya|Genbot|Säne|Hamle|Nähase|Pagumän
+date.ethiopic.period.sa	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.ethiopic.period.sn	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.ethiopic.period.sw	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.generic.era.a	ERA0|ERA1
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.y	y G
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	y G
+date.generic.format.yyyyM	M-y GGGGG
+date.generic.format.yyyyMEd	E d-M-y GGGGG
+date.generic.format.yyyyMMM	MMM y G
+date.generic.format.yyyyMMMEd	E d MMM y G
+date.generic.format.yyyyMMMM	MMMM y G
+date.generic.format.yyyyMMMd	d MMM y G
+date.generic.format.yyyyMd	d-M-y GGGGG
+date.generic.join	{1}, {0}|{1}, {0}|{1}, {0}|{1} {0}
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sa	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.generic.period.sn	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.generic.period.sw	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.generic.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.generic.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.generic.range.y	y=y–y G
+date.generic.range.yM	M=MM-y – MM-y G|y=MM-y – MM-y G
+date.generic.range.yMEd	d=E dd-MM-y – E dd-MM-y G|M=E dd-MM-y – E dd-MM-y G|y=E dd-MM-y – E dd-MM-y G
+date.generic.range.yMMM	M=MMM–MMM y G|y=MMM y – MMM y G
+date.generic.range.yMMMEd	d=E d – E d MMM y G|M=E d MMM – E d MMM y G|y=E d MMM y – E d MMM y G
+date.generic.range.yMMMM	M=MMMM–MMMM y G|y=MMMM y – MMMM y G
+date.generic.range.yMMMd	d=d–d MMM y G|M=d MMM – d MMM y G|y=d MMM y – d MMM y G
+date.generic.range.yMd	d=dd-MM-y – dd-MM-y G|M=dd-MM-y – dd-MM-y G|y=dd-MM-y – dd-MM-y G
+date.generic.styles	EEEE d MMMM y G|d MMMM y G|d MMM y G|dd-MM-yy GGGGG
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	zo|ma|di|wo|do|vr|za
+date.gregorian.day.fn	Z|M|D|W|D|V|Z
+date.gregorian.day.fw	zondag|maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag
+date.gregorian.era.a	v.Chr.|n.Chr.
+date.gregorian.era.n	v.C.|n.C.
+date.gregorian.era.w	voor Christus|na Christus
+date.gregorian.format.Bh	h B
+date.gregorian.format.Bhm	h:mm B
+date.gregorian.format.Bhms	h:mm:ss B
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E h B
+date.gregorian.format.EBhm	E h:mm B
+date.gregorian.format.EBhms	E h:mm:ss B
+date.gregorian.format.EHm	E HH:mm
+date.gregorian.format.EHms	E HH:mm:ss
+date.gregorian.format.Ed	E d
+date.gregorian.format.Eh	E h a
+date.gregorian.format.Ehm	E h:mm a
+date.gregorian.format.Ehms	E h:mm:ss a
+date.gregorian.format.Gy	y G
+date.gregorian.format.GyM	M/y G
+date.gregorian.format.GyMEd	E d/M/y G
+date.gregorian.format.GyMMM	MMM y G
+date.gregorian.format.GyMMMEd	E d MMM y G
+date.gregorian.format.GyMMMd	d MMM y G
+date.gregorian.format.GyMd	d/M/y GGGGG
+date.gregorian.format.H	HH
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	HH v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	E d-M
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	E d MMM
+date.gregorian.format.MMMMd	d MMMM
+date.gregorian.format.MMMd	d MMM
+date.gregorian.format.Md	d-M
+date.gregorian.format.d	d
+date.gregorian.format.h	h a
+date.gregorian.format.hm	h:mm a
+date.gregorian.format.hms	h:mm:ss a
+date.gregorian.format.hmsv	h:mm:ss a v
+date.gregorian.format.hmv	h:mm a v
+date.gregorian.format.hv	h a v
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	M-y
+date.gregorian.format.yMEd	E d-M-y
+date.gregorian.format.yMMM	MMM y
+date.gregorian.format.yMMMEd	E d MMM y
+date.gregorian.format.yMMMM	MMMM y
+date.gregorian.format.yMMMd	d MMM y
+date.gregorian.format.yMd	d-M-y
+date.gregorian.join	{1}, {0}|{1}, {0}|{1}, {0}|{1}, {0}
+date.gregorian.join-at	{1} 'om' {0}|{1} 'om' {0}|{1}, {0}|{1}, {0}
+date.gregorian.month.fa	jan|feb|mrt|apr|mei|jun|jul|aug|sep|okt|nov|dec
+date.gregorian.month.fn	J|F|M|A|M|J|J|A|S|O|N|D
+date.gregorian.month.fw	januari|februari|maart|april|mei|juni|juli|augustus|september|oktober|november|december
+date.gregorian.period.fa	midnight=middernacht|am=a.m.|pm=p.m.|morning1=’s ochtends|afternoon1=’s middags|evening1=’s avonds|night1=’s nachts
+date.gregorian.period.fn	midnight=middernacht|am=a.m.|pm=p.m.|morning1=’s ochtends|afternoon1=’s middags|evening1=’s avonds|night1=’s nachts
+date.gregorian.period.fw	midnight=middernacht|am=a.m.|pm=p.m.|morning1=’s ochtends|afternoon1=’s middags|evening1=’s avonds|night1=’s nachts
+date.gregorian.period.sa	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.gregorian.period.sn	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.gregorian.period.sw	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.gregorian.range.Bh	B=h B – h B|h=h–h B
+date.gregorian.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.gregorian.range.Gy	G=y G – y G|y=y – y G
+date.gregorian.range.GyM	G=M-y GGGGG – M-y GGGGG|M=M-y – M-y GGGGG|y=M-y – M-y GGGGG
+date.gregorian.range.GyMEd	d=E d-M-y – E d-M-y GGGGG|G=E d-M-y GGGGG – E d-M-y GGGGG|M=E d-M-y – E d-M-y GGGGG|y=E d-M-y – E d-M-y GGGGG
+date.gregorian.range.GyMMM	G=MMM y G – MMM y G|M=MMM – MMM y G|y=MMM y – MMM y G
+date.gregorian.range.GyMMMEd	d=E d MMM – E d MMM y G|G=E d MMM y G – E d MMM y G|M=E d MMM – E d MMM y G|y=E d MMM y – E d MMM y G
+date.gregorian.range.GyMMMd	d=d–d MMM y G|G=d MMM y G – d MMM y G|M=d MMM – d MMM y G|y=d MMM y – d MMM y G
+date.gregorian.range.GyMd	d=d-M-y – d-M-y GGGGG|G=d-M-y GGGGG – d-M-y GGGGG|M=d-M-y – d-M-y GGGGG|y=d-M-y – d-M-y GGGGG
+date.gregorian.range.H	H=HH–HH
+date.gregorian.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.gregorian.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.gregorian.range.Hv	H=HH–HH v
+date.gregorian.range.M	M=M–M
+date.gregorian.range.MEd	d=E dd-MM – E dd-MM|M=E dd-MM – E dd-MM
+date.gregorian.range.MMM	M=MMM–MMM
+date.gregorian.range.MMMEd	d=E d – E d MMM|M=E d MMM – E d MMM
+date.gregorian.range.MMMM	M=MMMM–MMMM
+date.gregorian.range.MMMd	d=d–d MMM|M=d MMM – d MMM
+date.gregorian.range.Md	d=dd-MM – dd-MM|M=dd-MM – dd-MM
+date.gregorian.range.d	d=d–d
+date.gregorian.range.h	a=h a – h a|h=h–h a
+date.gregorian.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.gregorian.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=MM-y – MM-y|y=MM-y – MM-y
+date.gregorian.range.yMEd	d=E dd-MM-y – E dd-MM-y|M=E dd-MM-y – E dd-MM-y|y=E dd-MM-y – E dd-MM-y
+date.gregorian.range.yMMM	M=MMM–MMM y|y=MMM y – MMM y
+date.gregorian.range.yMMMEd	d=E d – E d MMM y|M=E d MMM – E d MMM y|y=E d MMM y – E d MMM y
+date.gregorian.range.yMMMM	M=MMMM–MMMM y|y=MMMM y – MMMM y
+date.gregorian.range.yMMMd	d=d–d MMM y|M=d MMM – d MMM y|y=d MMM y – d MMM y
+date.gregorian.range.yMd	d=dd-MM-y – dd-MM-y|M=dd-MM-y – dd-MM-y|y=dd-MM-y – dd-MM-y
+date.gregorian.styles	EEEE d MMMM y|d MMMM y|d MMM y|dd-MM-y
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+date.hebrew.era.a	AM
+date.hebrew.format.MEd	E d MMM
+date.hebrew.format.Md	d MMM
+date.hebrew.format.y	y
+date.hebrew.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.hebrew.month.fa	Tisjrie|Chesjwan|Kislev|Tevet|Sjevat|Adar A|Adar|Adar B|Nisan|Ijar|Sivan|Tammoez|Av|Elloel
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	Tisjrie|Chesjwan|Kislev|Tevet|Sjevat|Adar A|Adar|Adar B|Nisan|Ijar|Sivan|Tammoez|Av|Elloel
+date.hebrew.period.sa	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.hebrew.period.sn	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.hebrew.period.sw	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.indian.era.a	Śaka
+date.indian.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.indian.month.fa	Chaitra|Vaishakha|Jyeshtha|Aashaadha|Shraavana|Bhaadrapada|Ashvina|Kaartika|Agrahayana|Pausha|Maagha|Phaalguna
+date.indian.month.fw	Chaitra|Vaishakha|Jyeshtha|Aashaadha|Shraavana|Bhaadrapada|Ashvina|Kaartika|Agrahayana|Pausha|Maagha|Phaalguna
+date.indian.period.sa	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.indian.period.sn	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.indian.period.sw	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.islamic.era.a	AH|BH
+date.islamic.era.w	Saʻna Hizjria|BH
+date.islamic.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.islamic.month.fa	Moeh.|Saf.|Rab. I|Rab. II|Joem. I|Joem. II|Raj.|Sja.|Ram.|Sjaw.|Doe al k.|Doe al h.
+date.islamic.month.fw	Moeharram|Safar|Rabiʻa al awal|Rabiʻa al thani|Joemadʻal awal|Joemadʻal thani|Rajab|Sjaʻaban|Ramadan|Sjawal|Doe al kaʻaba|Doe al hizja
+date.islamic.period.sa	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.islamic.period.sn	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.islamic.period.sw	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.japanese.era.a	Meiji|Taishō|Shōwa|Heisei|Reiwa
+date.japanese.era.n	M|T|S|H|R
+date.japanese.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.japanese.month.fa	jan|feb|mrt|apr|mei|jun|jul|aug|sep|okt|nov|dec
+date.japanese.month.fn	J|F|M|A|M|J|J|A|S|O|N|D
+date.japanese.month.fw	januari|februari|maart|april|mei|juni|juli|augustus|september|oktober|november|december
+date.japanese.period.sa	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.japanese.period.sn	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.japanese.period.sw	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.persian.era.a	AP
+date.persian.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.persian.month.fa	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.month.fw	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.period.sa	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.persian.period.sn	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.persian.period.sw	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.roc.era.a	voor R.O.C.|Minguo
+date.roc.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.roc.month.fa	jan|feb|mrt|apr|mei|jun|jul|aug|sep|okt|nov|dec
+date.roc.month.fn	J|F|M|A|M|J|J|A|S|O|N|D
+date.roc.month.fw	januari|februari|maart|april|mei|juni|juli|augustus|september|oktober|november|december
+date.roc.period.sa	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.roc.period.sn	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
+date.roc.period.sw	midnight=middernacht|am=a.m.|pm=p.m.|morning1=ochtend|afternoon1=middag|evening1=avond|night1=nacht
 grouping	1
 list.conjunction.long	{0} en {1}|{0}, {1}|{0}, {1}|{0} en {1}
 list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
@@ -1742,12 +2048,326 @@ unit.short.terabyte	TB||{0} TB
 unit.short.week	wk|{0}/wk|{0} wkn|one={0} wk
 unit.short.yard	yards||{0} yd
 unit.short.year	jr|{0}/jr|{0} jr
+zone	GMT{0}|+HH:mm;-HH:mm|tijd in {0}|{1} ({0})
+zone.meta.Acre	Acre-tijd|Acre-standaardtijd|Acre-zomertijd|||
+zone.meta.Afghanistan	|Afghaanse tijd||||
+zone.meta.Africa_Central	|Centraal-Afrikaanse tijd||||
+zone.meta.Africa_Eastern	|Oost-Afrikaanse tijd||||
+zone.meta.Africa_Southern	|Zuid-Afrikaanse tijd||||
+zone.meta.Africa_Western	|West-Afrikaanse tijd||||
+zone.meta.Alaska	Alaska-tijd|Alaska-standaardtijd|Alaska-zomertijd|AKT|AKST|AKDT
+zone.meta.Almaty	Alma-Ata-tijd|Alma-Ata-standaardtijd|Alma-Ata-zomertijd|||
+zone.meta.Amazon	Amazone-tijd|Amazone-standaardtijd|Amazone-zomertijd|||
+zone.meta.America_Central	Central-tijd|Central-standaardtijd|Central-zomertijd|CT|CST|CDT
+zone.meta.America_Eastern	Eastern-tijd|Eastern-standaardtijd|Eastern-zomertijd|ET|EST|EDT
+zone.meta.America_Mountain	Mountain-tijd|Mountain-standaardtijd|Mountain-zomertijd|MT|MST|MDT
+zone.meta.America_Pacific	Pacific-tijd|Pacific-standaardtijd|Pacific-zomertijd|PT|PST|PDT
+zone.meta.Anadyr	Anadyr-tijd|Anadyr-standaardtijd|Anadyr-zomertijd|||
+zone.meta.Apia	Apia-tijd|Apia-standaardtijd|Apia-zomertijd|||
+zone.meta.Aqtau	Aqtau-tijd|Aqtau-standaardtijd|Aqtau-zomertijd|||
+zone.meta.Aqtobe	Aqtöbe-tijd|Aqtöbe-standaardtijd|Aqtöbe-zomertijd|||
+zone.meta.Arabian	Arabische tijd|Arabische standaardtijd|Arabische zomertijd|||
+zone.meta.Argentina	Argentijnse tijd|Argentijnse standaardtijd|Argentijnse zomertijd|||
+zone.meta.Argentina_Western	West-Argentijnse tijd|West-Argentijnse standaardtijd|West-Argentijnse zomertijd|||
+zone.meta.Armenia	Armeense tijd|Armeense standaardtijd|Armeense zomertijd|||
+zone.meta.Atlantic	Atlantic-tijd|Atlantic-standaardtijd|Atlantic-zomertijd|AT|AST|ADT
+zone.meta.Australia_Central	Midden-Australische tijd|Midden-Australische standaardtijd|Midden-Australische zomertijd|||
+zone.meta.Australia_CentralWestern	Midden-Australische westelijke tijd|Midden-Australische westelijke standaardtijd|Midden-Australische westelijke zomertijd|||
+zone.meta.Australia_Eastern	Oost-Australische tijd|Oost-Australische standaardtijd|Oost-Australische zomertijd|||
+zone.meta.Australia_Western	West-Australische tijd|West-Australische standaardtijd|West-Australische zomertijd|||
+zone.meta.Azerbaijan	Azerbeidzjaanse tijd|Azerbeidzjaanse standaardtijd|Azerbeidzjaanse zomertijd|||
+zone.meta.Azores	Azoren-tijd|Azoren-standaardtijd|Azoren-zomertijd|||
+zone.meta.Bangladesh	Bengalese tijd|Bengalese standaardtijd|Bengalese zomertijd|||
+zone.meta.Bhutan	|Bhutaanse tijd||||
+zone.meta.Bolivia	|Boliviaanse tijd||||
+zone.meta.Brasilia	Braziliaanse tijd|Braziliaanse standaardtijd|Braziliaanse zomertijd|||
+zone.meta.Brunei	|Bruneise tijd||||
+zone.meta.Cape_Verde	Kaapverdische tijd|Kaapverdische standaardtijd|Kaapverdische zomertijd|||
+zone.meta.Casey	|Casey tijd||||
+zone.meta.Chamorro	|Chamorro-tijd||||
+zone.meta.Chatham	Chatham-tijd|Chatham-standaardtijd|Chatham-zomertijd|||
+zone.meta.Chile	Chileense tijd|Chileense standaardtijd|Chileense zomertijd|||
+zone.meta.China	Chinese tijd|Chinese standaardtijd|Chinese zomertijd|||
+zone.meta.Christmas	|Christmaseilandse tijd||||
+zone.meta.Cocos	|Cocoseilandse tijd||||
+zone.meta.Colombia	Colombiaanse tijd|Colombiaanse standaardtijd|Colombiaanse zomertijd|||
+zone.meta.Cook	Cookeilandse tijd|Cookeilandse standaardtijd|Cookeilandse halve zomertijd|||
+zone.meta.Cuba	Cubaanse tijd|Cubaanse standaardtijd|Cubaanse zomertijd|||
+zone.meta.Davis	|Davis-tijd||||
+zone.meta.DumontDUrville	|Dumont-d’Urville-tijd||||
+zone.meta.East_Timor	|Oost-Timorese tijd||||
+zone.meta.Easter	Paaseilandse tijd|Paaseilandse standaardtijd|Paaseilandse zomertijd|||
+zone.meta.Ecuador	|Ecuadoraanse tijd||||
+zone.meta.Europe_Central	Midden-Europese tijd|Midden-Europese standaardtijd|Midden-Europese zomertijd|CET|CET|CEST
+zone.meta.Europe_Eastern	Oost-Europese tijd|Oost-Europese standaardtijd|Oost-Europese zomertijd|EET|EET|EEST
+zone.meta.Europe_Further_Eastern	|Verder-oostelijk-Europese tijd||||
+zone.meta.Europe_Western	West-Europese tijd|West-Europese standaardtijd|West-Europese zomertijd|WET|WET|WEST
+zone.meta.Falkland	Falklandeilandse tijd|Falklandeilandse standaardtijd|Falklandeilandse zomertijd|||
+zone.meta.Fiji	Fijische tijd|Fijische standaardtijd|Fijische zomertijd|||
+zone.meta.French_Guiana	|Frans-Guyaanse tijd||||
+zone.meta.French_Southern	|Franse zuidelijke en Antarctische tijd||||
+zone.meta.GMT	|Greenwich Mean Time|||GMT|
+zone.meta.Galapagos	|Galapagoseilandse tijd||||
+zone.meta.Gambier	|Gambiereilandse tijd||||
+zone.meta.Georgia	Georgische tijd|Georgische standaardtijd|Georgische zomertijd|||
+zone.meta.Gilbert_Islands	|Gilberteilandse tijd||||
+zone.meta.Greenland	Groenlandse tijd|Groenlandse standaardtijd|Groenlandse zomertijd|||
+zone.meta.Greenland_Eastern	Oost-Groenlandse tijd|Oost-Groenlandse standaardtijd|Oost-Groenlandse zomertijd|||
+zone.meta.Greenland_Western	West-Groenlandse tijd|West-Groenlandse standaardtijd|West-Groenlandse zomertijd|||
+zone.meta.Guam	|Guamese standaardtijd||||
+zone.meta.Gulf	|Golf-standaardtijd||||
+zone.meta.Guyana	|Guyaanse tijd||||
+zone.meta.Hawaii	|Hawaii-Aleoetische standaardtijd|||HAST|
+zone.meta.Hawaii_Aleutian	Hawaii-Aleoetische tijd|Hawaii-Aleoetische standaardtijd|Hawaii-Aleoetische zomertijd|HAT|HAST|HADT
+zone.meta.Hong_Kong	Hongkongse tijd|Hongkongse standaardtijd|Hongkongse zomertijd|||
+zone.meta.Hovd	Hovd-tijd|Hovd-standaardtijd|Hovd-zomertijd|||
+zone.meta.India	|Indiase tijd||||
+zone.meta.Indian_Ocean	|Indische Oceaan-tijd||||
+zone.meta.Indochina	|Indochinese tijd||||
+zone.meta.Indonesia_Central	|Centraal-Indonesische tijd||||
+zone.meta.Indonesia_Eastern	|Oost-Indonesische tijd||||
+zone.meta.Indonesia_Western	|West-Indonesische tijd||||
+zone.meta.Iran	Iraanse tijd|Iraanse standaardtijd|Iraanse zomertijd|||
+zone.meta.Irkutsk	Irkoetsk-tijd|Irkoetsk-standaardtijd|Irkoetsk-zomertijd|||
+zone.meta.Israel	Israëlische tijd|Israëlische standaardtijd|Israëlische zomertijd|||
+zone.meta.Japan	Japanse tijd|Japanse standaardtijd|Japanse zomertijd|||
+zone.meta.Kamchatka	Petropavlovsk-Kamtsjatski-tijd|Petropavlovsk-Kamtsjatski-standaardtijd|Petropavlovsk-Kamtsjatski-zomertijd|||
+zone.meta.Kazakhstan	|Kazachse tijd||||
+zone.meta.Kazakhstan_Eastern	|Oost-Kazachse tijd||||
+zone.meta.Kazakhstan_Western	|West-Kazachse tijd||||
+zone.meta.Korea	Koreaanse tijd|Koreaanse standaardtijd|Koreaanse zomertijd|||
+zone.meta.Kosrae	|Kosraese tijd||||
+zone.meta.Krasnoyarsk	Krasnojarsk-tijd|Krasnojarsk-standaardtijd|Krasnojarsk-zomertijd|||
+zone.meta.Kyrgystan	|Kirgizische tijd||||
+zone.meta.Lanka	|Lanka-tijd||||
+zone.meta.Line_Islands	|Line-eilandse tijd||||
+zone.meta.Lord_Howe	Lord Howe-eilandse tijd|Lord Howe-eilandse standaardtijd|Lord Howe-eilandse zomertijd|||
+zone.meta.Macau	Macause tijd|Macause standaardtijd|Macause zomertijd|||
+zone.meta.Magadan	Magadan-tijd|Magadan-standaardtijd|Magadan-zomertijd|||
+zone.meta.Malaysia	|Maleisische tijd||||
+zone.meta.Maldives	|Maldivische tijd||||
+zone.meta.Marquesas	|Marquesaseilandse tijd||||
+zone.meta.Marshall_Islands	|Marshalleilandse tijd||||
+zone.meta.Mauritius	Mauritiaanse tijd|Mauritiaanse standaardtijd|Mauritiaanse zomertijd|||
+zone.meta.Mawson	|Mawson-tijd||||
+zone.meta.Mexico_Pacific	Mexicaanse Pacific-tijd|Mexicaanse Pacific-standaardtijd|Mexicaanse Pacific-zomertijd|||
+zone.meta.Mongolia	Ulaanbaatar-tijd|Ulaanbaatar-standaardtijd|Ulaanbaatar-zomertijd|||
+zone.meta.Moscow	Moskou-tijd|Moskou-standaardtijd|Moskou-zomertijd|||
+zone.meta.Myanmar	|Myanmarese tijd||||
+zone.meta.Nauru	|Nauruaanse tijd||||
+zone.meta.Nepal	|Nepalese tijd||||
+zone.meta.New_Caledonia	Nieuw-Caledonische tijd|Nieuw-Caledonische standaardtijd|Nieuw-Caledonische zomertijd|||
+zone.meta.New_Zealand	Nieuw-Zeelandse tijd|Nieuw-Zeelandse standaardtijd|Nieuw-Zeelandse zomertijd|||
+zone.meta.Newfoundland	Newfoundland-tijd|Newfoundland-standaardtijd|Newfoundland-zomertijd|||
+zone.meta.Niue	|Niuese tijd||||
+zone.meta.Norfolk	Norfolkeilandse tijd|Norfolkeilandse standaardtijd|Norfolkeilandse zomertijd|||
+zone.meta.Noronha	Fernando de Noronha-tijd|Fernando de Noronha-standaardtijd|Fernando de Noronha-zomertijd|||
+zone.meta.North_Mariana	|Noordelijk Mariaanse tijd||||
+zone.meta.Novosibirsk	Novosibirsk-tijd|Novosibirsk-standaardtijd|Novosibirsk-zomertijd|||
+zone.meta.Omsk	Omsk-tijd|Omsk-standaardtijd|Omsk-zomertijd|||
+zone.meta.Pakistan	Pakistaanse tijd|Pakistaanse standaardtijd|Pakistaanse zomertijd|||
+zone.meta.Palau	|Belause tijd||||
+zone.meta.Papua_New_Guinea	|Papoea-Nieuw-Guineese tijd||||
+zone.meta.Paraguay	Paraguayaanse tijd|Paraguayaanse standaardtijd|Paraguayaanse zomertijd|||
+zone.meta.Peru	Peruaanse tijd|Peruaanse standaardtijd|Peruaanse zomertijd|||
+zone.meta.Philippines	Filipijnse tijd|Filipijnse standaardtijd|Filipijnse zomertijd|||
+zone.meta.Phoenix_Islands	|Phoenixeilandse tijd||||
+zone.meta.Pierre_Miquelon	Saint Pierre en Miquelon-tijd|Saint Pierre en Miquelon-standaardtijd|Saint Pierre en Miquelon-zomertijd|||
+zone.meta.Pitcairn	|Pitcairneilandse tijd||||
+zone.meta.Ponape	|Pohnpei-tijd||||
+zone.meta.Pyongyang	|Pyongyang-tijd||||
+zone.meta.Qyzylorda	Qyzylorda-tijd|Qyzylorda-standaardtijd|Qyzylorda-zomertijd|||
+zone.meta.Reunion	|Réunionse tijd||||
+zone.meta.Rothera	|Rothera-tijd||||
+zone.meta.Sakhalin	Sachalin-tijd|Sachalin-standaardtijd|Sachalin-zomertijd|||
+zone.meta.Samara	Samara-tijd|Samara-standaardtijd|Samara-zomertijd|||
+zone.meta.Samoa	Samoaanse tijd|Samoaanse standaardtijd|Samoaanse zomertijd|||
+zone.meta.Seychelles	|Seychelse tijd||||
+zone.meta.Singapore	|Singaporese standaardtijd||||
+zone.meta.Solomon	|Salomonseilandse tijd||||
+zone.meta.South_Georgia	|Zuid-Georgische tijd||||
+zone.meta.Suriname	|Surinaamse tijd||||
+zone.meta.Syowa	|Syowa-tijd||||
+zone.meta.Tahiti	|Tahitiaanse tijd||||
+zone.meta.Taipei	Taipei-tijd|Taipei-standaardtijd|Taipei-zomertijd|||
+zone.meta.Tajikistan	|Tadzjiekse tijd||||
+zone.meta.Tokelau	|Tokelau-eilandse tijd||||
+zone.meta.Tonga	Tongaanse tijd|Tongaanse standaardtijd|Tongaanse zomertijd|||
+zone.meta.Truk	|Chuukse tijd||||
+zone.meta.Turkey	Turkse tijd|Turkse standaardtijd|Turkse zomertijd|||
+zone.meta.Turkmenistan	Turkmeense tijd|Turkmeense standaardtijd|Turkmeense zomertijd|||
+zone.meta.Tuvalu	|Tuvaluaanse tijd||||
+zone.meta.Uruguay	Uruguayaanse tijd|Uruguayaanse standaardtijd|Uruguayaanse zomertijd|||
+zone.meta.Uzbekistan	Oezbeekse tijd|Oezbeekse standaardtijd|Oezbeekse zomertijd|||
+zone.meta.Vanuatu	Vanuatuaanse tijd|Vanuatuaanse standaardtijd|Vanuatuaanse zomertijd|||
+zone.meta.Venezuela	|Venezolaanse tijd||||
+zone.meta.Vladivostok	Vladivostok-tijd|Vladivostok-standaardtijd|Vladivostok-zomertijd|||
+zone.meta.Volgograd	Wolgograd-tijd|Wolgograd-standaardtijd|Wolgograd-zomertijd|||
+zone.meta.Vostok	|Vostok-tijd||||
+zone.meta.Wake	|Wake-eilandse tijd||||
+zone.meta.Wallis	|Wallis en Futunase tijd||||
+zone.meta.Yakutsk	Jakoetsk-tijd|Jakoetsk-standaardtijd|Jakoetsk-zomertijd|||
+zone.meta.Yekaterinburg	Jekaterinenburg-tijd|Jekaterinenburg-standaardtijd|Jekaterinenburg-zomertijd|||
+zone.meta.Yukon	|Yukon-tijd||||
+zone.name.Africa/Addis_Ababa	Addis Abeba||||||
+zone.name.Africa/Cairo	Caïro||||||
+zone.name.Africa/El_Aaiun	El Aaiún||||||
+zone.name.Africa/Khartoum	Khartoem||||||
+zone.name.Africa/Lome	Lomé||||||
+zone.name.Africa/Ndjamena	N’Djamena||||||
+zone.name.Africa/Sao_Tome	Sao Tomé||||||
+zone.name.America/Araguaina	Araguaína||||||
+zone.name.America/Argentina/Cordoba	Córdoba||||||
+zone.name.America/Argentina/Rio_Gallegos	Río Gallegos||||||
+zone.name.America/Argentina/Tucuman	Tucumán||||||
+zone.name.America/Asuncion	Asunción||||||
+zone.name.America/Bahia_Banderas	Bahía de Banderas||||||
+zone.name.America/Belem	Belém||||||
+zone.name.America/Bogota	Bogotá||||||
+zone.name.America/Ciudad_Juarez	Ciudad Juárez||||||
+zone.name.America/Cuiaba	Cuiabá||||||
+zone.name.America/Curacao	Curaçao||||||
+zone.name.America/Eirunepe	Eirunepé||||||
+zone.name.America/Indiana/Knox	Knox, Indiana||||||
+zone.name.America/Indiana/Marengo	Marengo, Indiana||||||
+zone.name.America/Indiana/Petersburg	Petersburg, Indiana||||||
+zone.name.America/Indiana/Tell_City	Tell City, Indiana||||||
+zone.name.America/Indiana/Vevay	Vevay, Indiana||||||
+zone.name.America/Indiana/Vincennes	Vincennes, Indiana||||||
+zone.name.America/Indiana/Winamac	Winamac, Indiana||||||
+zone.name.America/Kentucky/Monticello	Monticello, Kentucky||||||
+zone.name.America/Lower_Princes	Beneden Prinsen Kwartier||||||
+zone.name.America/Maceio	Maceió||||||
+zone.name.America/Mazatlan	Mazatlán||||||
+zone.name.America/Merida	Mérida||||||
+zone.name.America/Mexico_City	Mexico-Stad||||||
+zone.name.America/Miquelon	Saint-Pierre||||||
+zone.name.America/Noronha	Fernando de Noronha||||||
+zone.name.America/North_Dakota/Beulah	Beulah, Noord-Dakota||||||
+zone.name.America/North_Dakota/Center	Center, Noord-Dakota||||||
+zone.name.America/North_Dakota/New_Salem	New Salem, Noord-Dakota||||||
+zone.name.America/Santarem	Santarém||||||
+zone.name.America/Sao_Paulo	São Paulo||||||
+zone.name.America/Scoresbysund	Ittoqqortoormiit||||||
+zone.name.America/St_Barthelemy	Saint-Barthélemy||||||
+zone.name.America/St_Johns	Saint John’s||||||
+zone.name.America/St_Kitts	Saint Kitts||||||
+zone.name.America/St_Lucia	Saint Lucia||||||
+zone.name.America/St_Thomas	Saint Thomas||||||
+zone.name.America/St_Vincent	Saint Vincent||||||
+zone.name.Antarctica/DumontDUrville	Dumont-d’Urville||||||
+zone.name.Antarctica/Syowa	Showa||||||
+zone.name.Asia/Almaty	Alma-Ata||||||
+zone.name.Asia/Aqtobe	Aqtöbe||||||
+zone.name.Asia/Ashgabat	Asjchabad||||||
+zone.name.Asia/Atyrau	Atıraw||||||
+zone.name.Asia/Baghdad	Bagdad||||||
+zone.name.Asia/Bahrain	Bahrein||||||
+zone.name.Asia/Baku	Bakoe||||||
+zone.name.Asia/Beirut	Beiroet||||||
+zone.name.Asia/Bishkek	Bisjkek||||||
+zone.name.Asia/Dushanbe	Doesjanbe||||||
+zone.name.Asia/Ho_Chi_Minh	Ho Chi Minhstad||||||
+zone.name.Asia/Hong_Kong	Hongkong||||||
+zone.name.Asia/Hovd	Khovd||||||
+zone.name.Asia/Irkutsk	Irkoetsk||||||
+zone.name.Asia/Jerusalem	Jeruzalem||||||
+zone.name.Asia/Kamchatka	Kamtsjatka||||||
+zone.name.Asia/Kolkata	Calcutta||||||
+zone.name.Asia/Krasnoyarsk	Krasnojarsk||||||
+zone.name.Asia/Kuwait	Koeweit||||||
+zone.name.Asia/Manila	Manilla||||||
+zone.name.Asia/Riyadh	Riyad||||||
+zone.name.Asia/Sakhalin	Sachalin||||||
+zone.name.Asia/Shanghai	Sjanghai||||||
+zone.name.Asia/Tashkent	Tasjkent||||||
+zone.name.Asia/Tehran	Teheran||||||
+zone.name.Asia/Tokyo	Tokio||||||
+zone.name.Asia/Urumqi	Ürümqi||||||
+zone.name.Asia/Yakutsk	Jakoetsk||||||
+zone.name.Asia/Yangon	Rangoon||||||
+zone.name.Asia/Yekaterinburg	Jekaterinenburg||||||
+zone.name.Asia/Yerevan	Jerevan||||||
+zone.name.Atlantic/Azores	Azoren||||||
+zone.name.Atlantic/Canary	Canarische Eilanden||||||
+zone.name.Atlantic/Cape_Verde	Kaapverdië||||||
+zone.name.Atlantic/Faroe	Faeröer||||||
+zone.name.Atlantic/South_Georgia	Zuid-Georgia||||||
+zone.name.Atlantic/St_Helena	Sint-Helena||||||
+zone.name.Europe/Athens	Athene||||||
+zone.name.Europe/Belgrade	Belgrado||||||
+zone.name.Europe/Berlin	Berlijn||||||
+zone.name.Europe/Brussels	Brussel||||||
+zone.name.Europe/Bucharest	Boekarest||||||
+zone.name.Europe/Budapest	Boedapest||||||
+zone.name.Europe/Busingen	Büsingen||||||
+zone.name.Europe/Chisinau	Chișinău||||||
+zone.name.Europe/Copenhagen	Kopenhagen||||||
+zone.name.Europe/Dublin	|||Ierse standaardtijd|||
+zone.name.Europe/Istanbul	Istanboel||||||
+zone.name.Europe/Kyiv	Kiev||||||
+zone.name.Europe/Lisbon	Lissabon||||||
+zone.name.Europe/London	Londen|||Britse zomertijd|||
+zone.name.Europe/Luxembourg	Luxemburg||||||
+zone.name.Europe/Moscow	Moskou||||||
+zone.name.Europe/Paris	Parijs||||||
+zone.name.Europe/Prague	Praag||||||
+zone.name.Europe/Tirane	Tirana||||||
+zone.name.Europe/Vatican	Vaticaanstad||||||
+zone.name.Europe/Vienna	Wenen||||||
+zone.name.Europe/Volgograd	Wolgograd||||||
+zone.name.Europe/Warsaw	Warschau||||||
+zone.name.Europe/Zurich	Zürich||||||
+zone.name.Indian/Chagos	Chagosarchipel||||||
+zone.name.Indian/Christmas	Christmaseiland||||||
+zone.name.Indian/Cocos	Cocoseilanden||||||
+zone.name.Indian/Comoro	Comores||||||
+zone.name.Indian/Mahe	Mahé||||||
+zone.name.Indian/Maldives	Maldiven||||||
+zone.name.Indian/Reunion	Réunion||||||
+zone.name.Pacific/Easter	Paaseiland||||||
+zone.name.Pacific/Galapagos	Galápagos||||||
+zone.name.Pacific/Gambier	Îles Gambier||||||
+zone.name.Pacific/Marquesas	Marquesaseilanden||||||
+zone.name.Pacific/Noumea	Nouméa||||||
+zone.name.Pacific/Wallis	Wallis & Futuna||||||
+zone.name.UTC	||gecoördineerde wereldtijd|||UTC|
 =nl-AW
 currency.AWG	Arubaanse gulden|Afl.|
 =nl-BE
+date.buddhist.styles	EEEE d MMMM y G|d MMMM y G|d MMM y G|dd-MM-yy GGGGG
+date.chinese.format.MEd	E d-M
+date.chinese.format.Md	d-M
+date.coptic.styles	EEEE d MMMM y G|d MMMM y G|d MMM y G|dd-MM-yy GGGGG
+date.ethiopic.styles	EEEE d MMMM y G|d MMMM y G|d MMM y G|dd-MM-yy GGGGG
+date.generic.format.yyyyM	M/y GGGGG
+date.generic.format.yyyyMEd	E d/M/y GGGGG
+date.generic.format.yyyyMd	d/M/y GGGGG
+date.generic.range.yM	M=MM/y – MM/y G|y=MM/y – MM/y G
+date.generic.range.yMEd	d=E d/MM/y – E d/MM/y G|M=E d/MM/y – E d/MM/y G|y=E d/MM/y – E d/MM/y G
+date.generic.range.yMd	d=d/MM/y – d/MM/y G|M=d/MM/y – d/MM/y G|y=d/MM/y – d/MM/y G
+date.generic.styles	EEEE d MMMM y G|d MMMM y G|d MMM y G|d/MM/yy GGGGG
+date.gregorian.format.MEd	E d/M
+date.gregorian.format.Md	d/M
+date.gregorian.format.yM	M/y
+date.gregorian.format.yMEd	E d/M/y
+date.gregorian.format.yMd	d/M/y
+date.gregorian.range.MEd	d=E d/MM – E d/MM|M=E d/MM – E d/MM
+date.gregorian.range.Md	d=d/MM – d/MM|M=d/MM – d/MM
+date.gregorian.range.yM	M=MM/y – MM/y|y=MM/y – MM/y
+date.gregorian.range.yMEd	d=E d/MM/y – E d/MM/y|M=E d/MM/y – E d/MM/y|y=E d/MM/y – E d/MM/y
+date.gregorian.range.yMd	d=d/MM/y – d/MM/y|M=d/MM/y – d/MM/y|y=d/MM/y – d/MM/y
+date.gregorian.styles	EEEE d MMMM y|d MMMM y|d MMM y|d/MM/y
+date.hebrew.styles	EEEE d MMMM y G|d MMMM y G|d MMM y G|dd-MM-yy GGGGG
+date.indian.styles	EEEE d MMMM y G|d MMMM y G|d MMM y G|dd-MM-yy GGGGG
+date.islamic.styles	EEEE d MMMM y G|d MMMM y G|d MMM y G|dd-MM-yy GGGGG
+date.japanese.styles	EEEE d MMMM y G|d MMMM y G|d MMM y G|dd-MM-yy GGGGG
+date.persian.styles	EEEE d MMMM y G|d MMMM y G|d MMM y G|dd-MM-yy GGGGG
+date.roc.styles	EEEE d MMMM y G|d MMMM y G|d MMM y G|dd-MM-yy GGGGG
 =nl-BQ
 currency.USD	Amerikaanse dollar|$|
 =nl-CW
 =nl-SR
 currency.SRD	Surinaamse dollar|$|
+zone.meta.Suriname	|Surinaamse tijd|||SRT|
 =nl-SX

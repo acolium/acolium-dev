@@ -190,6 +190,316 @@ currency.YER	Йеменски риал|||йеменски риала|one=йем�
 currency.ZAR	Южноафрикански ранд||R|южноафрикански ранда|one=южноафрикански ранд
 currency.ZMW	Замбийска куача||ZK|замбийски куачи|one=замбийска куача
 currency.ZWG	Зимбабвийско злато||
+date.buddhist.era.a	BE
+date.buddhist.month.fa	яну|фев|март|апр|май|юни|юли|авг|сеп|окт|ное|дек
+date.buddhist.month.fn	я|ф|м|а|м|ю|ю|а|с|о|н|д
+date.buddhist.month.fw	януари|февруари|март|април|май|юни|юли|август|септември|октомври|ноември|декември
+date.buddhist.period.sw	midnight=полунощ|am=am|pm=pm|morning1=сутринта|morning2=на обяд|afternoon1=следобед|evening1=вечерта|night1=през нощта
+date.chinese.between	{0} – {1}
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.format.Bh	h B
+date.chinese.format.Bhm	h:mm B
+date.chinese.format.Bhms	h:mm:ss B
+date.chinese.format.EBhm	E h:mm B
+date.chinese.format.EBhms	E h:mm:ss B
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Ed	d, E
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	r MMM
+date.chinese.format.GyMMMEd	r MMM d, E
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	r MMM d
+date.chinese.format.GyMd	-
+date.chinese.format.H	HH
+date.chinese.format.Hm	HH:mm
+date.chinese.format.Hms	HH:mm:ss
+date.chinese.format.Hv	HH v
+date.chinese.format.M	L
+date.chinese.format.MEd	MM-dd, E
+date.chinese.format.MMM	LLL
+date.chinese.format.MMMEd	MMM d, E
+date.chinese.format.MMMM	-
+date.chinese.format.MMMMEd	-
+date.chinese.format.MMMMd	MMMM d
+date.chinese.format.MMMd	MMM d
+date.chinese.format.Md	MM-dd
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.h	h a
+date.chinese.format.hm	h:mm a
+date.chinese.format.hms	h:mm:ss a
+date.chinese.format.y	r(U)
+date.chinese.format.yyyy	r(U)
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	r-MM-dd, E
+date.chinese.format.yyyyMMM	r MMM
+date.chinese.format.yyyyMMMEd	r MMM d, E
+date.chinese.format.yyyyMMMM	r(U) MMMM
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	r MMM d
+date.chinese.format.yyyyMd	r-MM-dd
+date.chinese.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.period.sw	midnight=полунощ|am=am|pm=pm|morning1=сутринта|morning2=на обяд|afternoon1=следобед|evening1=вечерта|night1=през нощта
+date.chinese.range.Bh	B=h B – h B|h=h–h B
+date.chinese.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.M	M=MM–MM
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMM	M=LLL–LLL
+date.chinese.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.chinese.range.MMMM	-
+date.chinese.range.MMMMEd	-
+date.chinese.range.MMMMd	-
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.d	d=d–d
+date.chinese.range.h	a=h a – h a|h=h–h a
+date.chinese.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.chinese.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.chinese.range.hv	a=h a – h a v|h=h–h a v
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMMEd	-
+date.chinese.range.yMMMMd	-
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	r(U) MMMM d, EEEE|r(U) MMMM d|r MMM d|r-MM-dd
+date.coptic.era.a	AM
+date.coptic.month.fa	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.period.sw	midnight=полунощ|am=am|pm=pm|morning1=сутринта|morning2=на обяд|afternoon1=следобед|evening1=вечерта|night1=през нощта
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.period.sw	midnight=полунощ|am=am|pm=pm|morning1=сутринта|morning2=на обяд|afternoon1=следобед|evening1=вечерта|night1=през нощта
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.period.sw	midnight=полунощ|am=am|pm=pm|morning1=сутринта|morning2=на обяд|afternoon1=следобед|evening1=вечерта|night1=през нощта
+date.generic.era.a	ERA0|ERA1
+date.generic.format.EBh	E h B
+date.generic.format.Eh	E h a
+date.generic.format.GyM	G y-MM
+date.generic.format.GyMEd	G y-MM-dd, E
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.M	M
+date.generic.format.MMMMdd	-
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.hv	h a v
+date.generic.format.ms	mm:ss
+date.generic.format.y	y 'г'. G
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMMEd	-
+date.generic.format.yMMMMd	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	y 'г'. G
+date.generic.format.yyyyM	M.y 'г'. G
+date.generic.format.yyyyMEd	E, d.MM.y 'г'. G
+date.generic.format.yyyyMMM	MM.y 'г'. G
+date.generic.format.yyyyMMMEd	E, d.MM.y 'г'. G
+date.generic.format.yyyyMMMM	MMMM y 'г'. G
+date.generic.format.yyyyMMMMEd	E, d MMMM y 'г'. G
+date.generic.format.yyyyMMMMd	d MMMM y 'г'. G
+date.generic.format.yyyyMMMd	d.MM.y 'г'. G
+date.generic.format.yyyyMd	d.MM.y 'г'. G
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sw	midnight=полунощ|am=am|pm=pm|morning1=сутринта|morning2=на обяд|afternoon1=следобед|evening1=вечерта|night1=през нощта
+date.generic.range.GyM	G=M.y GGGGG – M.y GGGGG|M=M.y – M.y GGGGG|y=M.y – M.y GGGGG
+date.generic.range.GyMEd	d=E, d.M.y – E, d.M.y GGGGG|G=E, d.M.y GGGGG – E, d.M.y GGGGG|M=E, d.M.y – E, d.M.y GGGGG|y=E, d.M.y – E, d.M.y GGGGG
+date.generic.range.GyMd	d=d.M.y – d.M.y GGGGG|G=d.M.y GGGGG – d.M.y GGGGG|M=d.M.y – d.M.y GGGGG|y=d.M.y – d.M.y GGGGG
+date.generic.range.H	H=HH–HH
+date.generic.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.generic.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.generic.range.Hv	H=HH–HH v
+date.generic.range.h	a=h a – h a|h=h–h a
+date.generic.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.generic.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.generic.range.hv	a=h a – h a v|h=h–h a v
+date.generic.range.y	y=y – y 'г'.G
+date.generic.range.yM	M=MM – MM.y 'г'. G|y=MM.y 'г'. – MM.y 'г'. G
+date.generic.range.yMEd	d=E, d.MM – E, d.MM.y 'г'. G|M=E, d.MM – E, d.MM.y 'г'. G|y=E, d.MM.y 'г'. – E, d.MM.y 'г'. G
+date.generic.range.yMMM	M=MM – MM.y 'г'. G|y=MM.y 'г'. – MM.y 'г'. G
+date.generic.range.yMMMEd	d=E, d.MM – E, d.MM.y 'г'. G|M=E, d.MM – E, d.MM.y 'г'. G|y=E, d.MM.y 'г'. – E, d.MM.y 'г'. G
+date.generic.range.yMMMM	M=MMMM – MMMM y 'г'. G|y=MMMM y 'г'. – MMMM y 'г'. G
+date.generic.range.yMMMMEd	d=E, d MMMM – E, d MMMM y 'г'. G|M=E, d MMMM – E, d MMMM y 'г'. G|y=E, d MMMM y 'г'. – E, d MMMM y 'г'. G
+date.generic.range.yMMMMd	d=d – d MMMM y 'г'. G|M=d MMMM – d MMMM y 'г'. G|y=d MMMM y 'г'. – d MMMM y 'г'. G
+date.generic.range.yMMMd	d=d.MM – d.MM.y 'г'. G|M=d.MM – d.MM.y 'г'. G|y=d.MM.y 'г'. – d.MM.y 'г'. G
+date.generic.range.yMd	d=d.MM – d.MM.y 'г'. G|M=d.MM – d.MM.y 'г'. G|y=d.MM.y 'г'. – d.MM.y 'г'. G
+date.generic.styles	EEEE, d MMMM y 'г'. G|d MMMM y 'г'. G|d.MM.y 'г'. G|d.MM.yy G
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	нд|пн|вт|ср|чт|пт|сб
+date.gregorian.day.fn	н|п|в|с|ч|п|с
+date.gregorian.day.fw	неделя|понеделник|вторник|сряда|четвъртък|петък|събота
+date.gregorian.era.a	пр.Хр.|сл.Хр.
+date.gregorian.era.w	преди Христа|след Христа
+date.gregorian.format.Bh	h 'ч'. B
+date.gregorian.format.Bhm	h:mm 'ч'. B
+date.gregorian.format.Bhms	h:mm:ss 'ч'. B
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E, h B
+date.gregorian.format.EBhm	E, h:mm 'ч'. B
+date.gregorian.format.EBhms	E, h:mm:ss 'ч'. B
+date.gregorian.format.EHm	E, HH:mm 'ч'.
+date.gregorian.format.EHms	E, HH:mm:ss 'ч'.
+date.gregorian.format.Ed	E, d
+date.gregorian.format.Eh	E, h a
+date.gregorian.format.Ehm	E, h:mm 'ч'. a
+date.gregorian.format.Ehms	E, h:mm:ss 'ч'. a
+date.gregorian.format.Gy	y 'г'. G
+date.gregorian.format.GyM	M.y 'г'. G
+date.gregorian.format.GyMEd	E, d.M.y 'г'. G
+date.gregorian.format.GyMMM	MM.y 'г'. G
+date.gregorian.format.GyMMMEd	E, d.MM.y 'г'. G
+date.gregorian.format.GyMMMM	MMMM y 'г'. G
+date.gregorian.format.GyMMMMEd	E, d MMMM y 'г'. G
+date.gregorian.format.GyMMMMd	d MMMM y 'г'. G
+date.gregorian.format.GyMMMd	d.MM.y 'г'. G
+date.gregorian.format.GyMd	dd.MM.y 'г'. GGGGG
+date.gregorian.format.H	HH 'ч'.
+date.gregorian.format.Hm	HH:mm 'ч'.
+date.gregorian.format.Hms	HH:mm:ss 'ч'.
+date.gregorian.format.Hmsv	HH:mm:ss 'ч'. v
+date.gregorian.format.Hmv	HH:mm 'ч'. v
+date.gregorian.format.Hv	HH 'ч' v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	E, d.MM
+date.gregorian.format.MMM	MM
+date.gregorian.format.MMMEd	E, d.MM
+date.gregorian.format.MMMM	LLLL
+date.gregorian.format.MMMMEd	E, d MMMM
+date.gregorian.format.MMMMd	d MMMM
+date.gregorian.format.MMMMdd	d MMMM
+date.gregorian.format.MMMd	d.MM
+date.gregorian.format.Md	d.MM
+date.gregorian.format.d	d
+date.gregorian.format.h	h 'ч'. a
+date.gregorian.format.hm	h:mm 'ч'. a
+date.gregorian.format.hms	h:mm:ss 'ч'. a
+date.gregorian.format.hmsv	h:mm:ss 'ч'. a v
+date.gregorian.format.hmv	h:mm 'ч'. a v
+date.gregorian.format.hv	h 'ч'. a v
+date.gregorian.format.ms	m:ss
+date.gregorian.format.y	y 'г'.
+date.gregorian.format.yM	MM.y 'г'.
+date.gregorian.format.yMEd	E, d.MM.y 'г'.
+date.gregorian.format.yMMM	MM.y 'г'.
+date.gregorian.format.yMMMEd	E, d.MM.y 'г'.
+date.gregorian.format.yMMMM	MMMM y 'г'.
+date.gregorian.format.yMMMMEd	E, d MMMM y 'г'.
+date.gregorian.format.yMMMMd	d MMMM y 'г'.
+date.gregorian.format.yMMMd	d.MM.y 'г'.
+date.gregorian.format.yMd	d.MM.y 'г'.
+date.gregorian.join	{1}, {0}|{1}, {0}|{1}, {0}|{1}, {0}
+date.gregorian.join-at	{1} 'в' {0}|{1} 'в' {0}|{1}, {0}|{1}, {0}
+date.gregorian.month.fa	яну|фев|март|апр|май|юни|юли|авг|сеп|окт|ное|дек
+date.gregorian.month.fn	я|ф|м|а|м|ю|ю|а|с|о|н|д
+date.gregorian.month.fw	януари|февруари|март|април|май|юни|юли|август|септември|октомври|ноември|декември
+date.gregorian.period.fa	midnight=полунощ|am=am|pm=pm|morning1=сутринта|morning2=на обяд|afternoon1=следобед|evening1=вечерта|night1=през нощта
+date.gregorian.period.fn	midnight=полунощ|am=am|pm=pm|morning1=сутринта|morning2=на обяд|afternoon1=следобед|evening1=вечерта|night1=през нощта
+date.gregorian.period.fw	midnight=полунощ|am=пр.об.|pm=сл.об.|morning1=сутринта|morning2=на обяд|afternoon1=следобед|evening1=вечерта|night1=през нощта
+date.gregorian.period.sw	midnight=полунощ|am=am|pm=pm|morning1=сутринта|morning2=на обяд|afternoon1=следобед|evening1=вечерта|night1=през нощта
+date.gregorian.range.Bh	B=h B – h B|h=h – h B
+date.gregorian.range.Bhm	B=h:mm B – h:mm B|h=h:mm – h:mm B|m=h:mm – h:mm B
+date.gregorian.range.Gy	G=y G – y G|y=y – y G
+date.gregorian.range.GyM	G=MM.y GGGGG – MM.y GGGGG|M=MM.y – MM.y GGGGG|y=MM.y – MM.y GGGGG
+date.gregorian.range.GyMEd	d=E, dd.MM.y – E, dd.MM.y GGGGG|G=E, dd.MM.y GGGGG – E, dd.MM.y GGGGG|M=E, dd.MM.y – E, dd.MM.y GGGGG|y=E, dd.MM.y – E, dd.MM.y GGGGG
+date.gregorian.range.GyMMM	G=MMM y G – MMM y G|M=MMM – MMM y G|y=MMM y – MMM y G
+date.gregorian.range.GyMMMEd	d=E, d MMM – E, d MMM y G|G=E, d MMM y G – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.gregorian.range.GyMMMd	d=d – d MMM y G|G=d MMM y G – d MMM y G|M=d MMM – d MMM y G|y=d MMM y – d MMM y G
+date.gregorian.range.GyMd	d=dd.MM.y – dd.MM.y GGGGG|G=dd.MM.y GGGGG – dd.MM.y GGGGG|M=dd.MM.y – dd.MM.y GGGGG|y=dd.MM.y – dd.MM.y GGGGG
+date.gregorian.range.H	H=H – H 'ч'.
+date.gregorian.range.Hm	H=H:mm 'ч'. – H:mm 'ч'.|m=H:mm 'ч'. – H:mm 'ч'.
+date.gregorian.range.Hmv	H=H:mm 'ч'. – H:mm 'ч'. v|m=H:mm 'ч'. – H:mm 'ч'. v
+date.gregorian.range.Hv	H=H – H 'ч'. v
+date.gregorian.range.M	M=M – M
+date.gregorian.range.MEd	d=E, d.MM – E, d.MM|M=E, d.MM – E, d.MM
+date.gregorian.range.MMM	M=MM – MM
+date.gregorian.range.MMMEd	d=E, d.MM – E, d.MM|M=E, d.MM – E, d.MM
+date.gregorian.range.MMMM	M=LLLL – LLLL
+date.gregorian.range.MMMMEd	d=E, d MMMM – E, d MMMM|M=E, d MMMM – E, d MMMM
+date.gregorian.range.MMMMd	d=d – d MMMM|M=d MMMM – d MMMM
+date.gregorian.range.MMMd	d=d.MM – d.MM|M=d.MM – d.MM
+date.gregorian.range.Md	d=d.MM – d.MM|M=d.MM – d.MM
+date.gregorian.range.d	d=d – d
+date.gregorian.range.h	a=h 'ч'. a – h 'ч'. a|h=h 'ч'. – h 'ч'. a
+date.gregorian.range.hm	a=h:mm 'ч'. a – h:mm 'ч'. a|h=h:mm 'ч'. – h:mm 'ч'. a|m=h:mm 'ч'. – h:mm 'ч'. a
+date.gregorian.range.hmv	a=h:mm 'ч'. a – h:mm 'ч'. a v|h=h:mm 'ч'. a – h:mm 'ч'. a v|m=h:mm 'ч'. a – h:mm 'ч'. a v
+date.gregorian.range.hv	a=h 'ч'. a – h 'ч'. a v|h=h 'ч'. – h 'ч'. a v
+date.gregorian.range.y	y=y – y 'г'.
+date.gregorian.range.yM	M=MM.y 'г'. – MM.y 'г'.|y=MM.y 'г'. – MM.y 'г'.
+date.gregorian.range.yMEd	d=E, d.MM – E, d.MM.y 'г'.|M=E, d.MM – E, d.MM.y 'г'.|y=E, d.MM.y 'г'. – E, d.MM.y 'г'.
+date.gregorian.range.yMMM	M=MM.y 'г'. – MM.y 'г'.|y=MM.y 'г'. – MM.y 'г'.
+date.gregorian.range.yMMMEd	d=E, d.MM – E, d.MM.y 'г'.|M=E, d.MM – E, d.MM.y 'г'.|y=E, d.MM.y 'г'. – E, d.MM.y 'г'.
+date.gregorian.range.yMMMM	M=MMMM – MMMM y 'г'.|y=MMMM y 'г'. – MMMM y 'г'.
+date.gregorian.range.yMMMMEd	d=E, d MMMM – E, d MMMM y 'г'.|M=E, d MMMM – E, d MMMM y 'г'.|y=E, d MMMM y 'г'. – E, d MMMM y 'г'.
+date.gregorian.range.yMMMMd	d=d – d MMMM y 'г'.|M=d MMMM – d MMMM y 'г'.|y=d MMMM y 'г'. – d MMMM y 'г'.
+date.gregorian.range.yMMMd	d=d.MM – d.MM.y 'г'.|M=d.MM – d.MM.y 'г'.|y=d.MM.y 'г'. – d.MM.y 'г'.
+date.gregorian.range.yMd	d=d.MM – d.MM.y 'г'.|M=d.MM – d.MM.y 'г'.|y=d.MM.y 'г'. – d.MM.y 'г'.
+date.gregorian.styles	EEEE, d MMMM y 'г'.|d MMMM y 'г'.|d.MM.y 'г'.|d.MM.yy 'г'.
+date.gregorian.times	H:mm:ss 'ч'. zzzz|H:mm:ss 'ч'. z|H:mm:ss|H:mm
+date.hebrew.era.a	AM
+date.hebrew.month.fa	тишри|хешван|кислев|тебет|шебат|адар I|адар|адар II|нисан|иар|сиван|тамуз|ав|елул
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	тишри|хешван|кислев|тебет|шебат|адар I|адар|адар II|нисан|иар|сиван|тамуз|ав|елул
+date.hebrew.period.sw	midnight=полунощ|am=am|pm=pm|morning1=сутринта|morning2=на обяд|afternoon1=следобед|evening1=вечерта|night1=през нощта
+date.indian.era.a	Śaka
+date.indian.month.fa	чайтра|вайсакха|джаинтха|асадха|сравана|бхада|азвина|картика|аграхайана|пауза|магха|пхалгуна
+date.indian.month.fw	чайтра|вайсакха|джаинтха|асадха|сравана|бхада|азвина|картика|аграхайана|пауза|магха|пхалгуна
+date.indian.period.sw	midnight=полунощ|am=am|pm=pm|morning1=сутринта|morning2=на обяд|afternoon1=следобед|evening1=вечерта|night1=през нощта
+date.islamic.era.a	AH|BH
+date.islamic.month.fa	Muh.|Saf.|Rab. I|Rab. II|Jum. I|Jum. II|Raj.|Sha.|Ram.|Shaw.|Dhuʻl-Q.|Dhuʻl-H.
+date.islamic.month.fw	мухарам|сафар|раби-1|раби-2|джумада-1|джумада-2|раджаб|шабан|рамазан|Шавал|Дхул-Каада|Дхул-хиджа
+date.islamic.period.sw	midnight=полунощ|am=am|pm=pm|morning1=сутринта|morning2=на обяд|afternoon1=следобед|evening1=вечерта|night1=през нощта
+date.japanese.era.a	Meiji|Taishō|Shōwa|Heisei|Reiwa
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	яну|фев|март|апр|май|юни|юли|авг|сеп|окт|ное|дек
+date.japanese.month.fn	я|ф|м|а|м|ю|ю|а|с|о|н|д
+date.japanese.month.fw	януари|февруари|март|април|май|юни|юли|август|септември|октомври|ноември|декември
+date.japanese.period.sw	midnight=полунощ|am=am|pm=pm|morning1=сутринта|morning2=на обяд|afternoon1=следобед|evening1=вечерта|night1=през нощта
+date.persian.era.a	AP
+date.persian.month.fa	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.month.fw	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.period.sw	midnight=полунощ|am=am|pm=pm|morning1=сутринта|morning2=на обяд|afternoon1=следобед|evening1=вечерта|night1=през нощта
+date.roc.era.a	BROC|ROC
+date.roc.month.fa	яну|фев|март|апр|май|юни|юли|авг|сеп|окт|ное|дек
+date.roc.month.fn	я|ф|м|а|м|ю|ю|а|с|о|н|д
+date.roc.month.fw	януари|февруари|март|април|май|юни|юли|август|септември|октомври|ноември|декември
+date.roc.period.sw	midnight=полунощ|am=am|pm=pm|morning1=сутринта|morning2=на обяд|afternoon1=следобед|evening1=вечерта|night1=през нощта
 grouping	2
 list.conjunction.long	{0} и {1}|{0}, {1}|{0}, {1}|{0} и {1}
 list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0} и {1}
@@ -1487,3 +1797,571 @@ unit.short.terabyte	TB||{0} TB
 unit.short.week	седмици|{0}/седмица|{0} седм.
 unit.short.yard	yd||{0} yd
 unit.short.year	години|{0}/год.|{0} год.
+zone	Гринуич{0}|+HH:mm;-HH:mm|{0}|{1} ({0})
+zone.meta.Afghanistan	|Афганистанско време||||
+zone.meta.Africa_Central	|Централноафриканско време||||
+zone.meta.Africa_Eastern	|Източноафриканско време||||
+zone.meta.Africa_Southern	|Южноафриканско време||||
+zone.meta.Africa_Western	|Западноафриканско време||||
+zone.meta.Alaska	Аляска|Аляска – стандартно време|Аляска – лятно часово време|||
+zone.meta.Amazon	Амазонско време|Амазонско стандартно време|Амазонско лятно часово време|||
+zone.meta.America_Central	Северноамериканско централно време|Северноамериканско централно стандартно време|Северноамериканско централно лятно часово време|||
+zone.meta.America_Eastern	Северноамериканско източно време|Северноамериканско източно стандартно време|Северноамериканско източно лятно часово време|||
+zone.meta.America_Mountain	Северноамериканско планинско време|Северноамериканско планинско стандартно време|Северноамериканско планинско лятно часово време|||
+zone.meta.America_Pacific	Северноамериканско тихоокеанско време|Северноамериканско тихоокеанско стандартно време|Северноамериканско тихоокеанско лятно часово време|||
+zone.meta.Anadyr	Анадир време|Анадир – стандартно време|Анадир – лятно часово време|||
+zone.meta.Apia	Апия|Апия – стандартно време|Апия – лятно часово време|||
+zone.meta.Arabian	Арабско време|Арабско стандартно време|Арабско лятно часово време|||
+zone.meta.Argentina	Аржентинско време|Аржентинско стандартно време|Аржентинско лятно часово време|||
+zone.meta.Argentina_Western	Западноаржентинско време|Западноаржентинско стандартно време|Западноаржентинско лятно часово време|||
+zone.meta.Armenia	Арменско време|Арменско стандартно време|Арменско лятно часово време|||
+zone.meta.Atlantic	Северноамериканско атлантическо време|Северноамериканско атлантическо стандартно време|Северноамериканско атлантическо лятно часово време|||
+zone.meta.Australia_Central	Централноавстралийско време|Централноавстралийско стандартно време|Централноавстралийско лятно часово време|||
+zone.meta.Australia_CentralWestern	Австралия – западно централно време|Австралия – западно централно стандартно време|Австралия – западно централно лятно часово време|||
+zone.meta.Australia_Eastern	Източноавстралийско време|Източноавстралийско стандартно време|Източноавстралийско лятно часово време|||
+zone.meta.Australia_Western	Западноавстралийско време|Западноавстралийско стандартно време|Западноавстралийско лятно часово време|||
+zone.meta.Azerbaijan	Азербайджанско време|Азербайджанско стандартно време|Азербайджанско лятно часово време|||
+zone.meta.Azores	Азорски острови|Азорски острови – стандартно време|Азорски острови – лятно часово време|||
+zone.meta.Bangladesh	Бангладешко време|Бангладешко стандартно време|Бангладешко лятно часово време|||
+zone.meta.Bhutan	|Бутанско време||||
+zone.meta.Bolivia	|Боливийско време||||
+zone.meta.Brasilia	Бразилско време|Бразилско стандартно време|Бразилско лятно часово време|||
+zone.meta.Brunei	|Бруней Даруссалам||||
+zone.meta.Cape_Verde	Кабо Верде|Кабо Верде – стандартно време|Кабо Верде – лятно часово време|||
+zone.meta.Chamorro	|Чаморско време||||
+zone.meta.Chatham	Чатъмско време|Чатъмско стандартно време|Чатъмско лятно часово време|||
+zone.meta.Chile	Чилийско време|Чилийско стандартно време|Чилийско лятно часово време|||
+zone.meta.China	Китайско време|Китайско стандартно време|Китайско лятно часово време|||
+zone.meta.Christmas	|Остров Рождество||||
+zone.meta.Cocos	|Кокосови острови||||
+zone.meta.Colombia	Колумбийско време|Колумбийско стандартно време|Колумбийско лятно часово време|||
+zone.meta.Cook	Острови Кук|Острови Кук – стандартно време|Острови Кук – лятно часово време|||
+zone.meta.Cuba	Кубинско време|Кубинско стандартно време|Кубинско лятно часово време|||
+zone.meta.Davis	|Дейвис||||
+zone.meta.DumontDUrville	|Дюмон Дюрвил||||
+zone.meta.East_Timor	|Източнотиморско време||||
+zone.meta.Easter	Великденски остров|Великденски остров – стандартно време|Великденски остров – лятно часово време|||
+zone.meta.Ecuador	|Еквадорско време||||
+zone.meta.Europe_Central	Централноевропейско време|Централноевропейско стандартно време|Централноевропейско лятно часово време|||
+zone.meta.Europe_Eastern	Източноевропейско време|Източноевропейско стандартно време|Източноевропейско лятно часово време|||
+zone.meta.Europe_Further_Eastern	|Далечно източноевропейско време||||
+zone.meta.Europe_Western	Западноевропейско време|Западноевропейско стандартно време|Западноевропейско лятно време|||
+zone.meta.Falkland	Фолклендски острови|Фолклендски острови – стандартно време|Фолклендски острови – лятно часово време|||
+zone.meta.Fiji	Фиджийско време|Фиджийско стандартно време|Фиджийско лятно часово време|||
+zone.meta.French_Guiana	|Френска Гвиана||||
+zone.meta.French_Southern	|Френски южни и антарктически територии||||
+zone.meta.GMT	|Средно гринуичко време||||
+zone.meta.Galapagos	|Галапагоско време||||
+zone.meta.Gambier	|Гамбие||||
+zone.meta.Georgia	Грузинско време|Грузинско стандартно време|Грузинско лятно часово време|||
+zone.meta.Gilbert_Islands	|Острови Гилбърт||||
+zone.meta.Greenland_Eastern	Източногренландско време|Източногренландско стандартно време|Източногренландско лятно часово време|||
+zone.meta.Greenland_Western	Западногренландско време|Западногренландско стандартно време|Западногренландско лятно часово време|||
+zone.meta.Gulf	|Персийски залив||||
+zone.meta.Guyana	|Гаяна||||
+zone.meta.Hawaii	|Хавайско-алеутско стандартно време||||
+zone.meta.Hawaii_Aleutian	Хавайско-алеутско време|Хавайско-алеутско стандартно време|Хавайско-алеутско лятно часово време|||
+zone.meta.Hong_Kong	Хонконгско време|Хонконгско стандартно време|Хонконгско лятно часово време|||
+zone.meta.Hovd	Ховдско време|Ховдско стандартно време|Ховдско лятно часово време|||
+zone.meta.India	|Индийско време||||
+zone.meta.Indian_Ocean	|Индийски океан||||
+zone.meta.Indochina	|Индокитайско време||||
+zone.meta.Indonesia_Central	|Централноиндонезийско време||||
+zone.meta.Indonesia_Eastern	|Източноиндонезийско време||||
+zone.meta.Indonesia_Western	|Западноиндонезийско време||||
+zone.meta.Iran	Иранско време|Иранско стандартно време|Иранско лятно часово време|||
+zone.meta.Irkutsk	Иркутско време|Иркутско стандартно време|Иркутско лятно часово време|||
+zone.meta.Israel	Израелско време|Израелско стандартно време|Израелско лятно часово време|||
+zone.meta.Japan	Японско време|Японско стандартно време|Японско лятно часово време|||
+zone.meta.Kamchatka	Петропавловск-Камчатски време|Петропавловск-Камчатски стандартно време|Петропавловск-Камчатски – лятно часово време|||
+zone.meta.Kazakhstan	|Казахстанско време||||
+zone.meta.Kazakhstan_Eastern	|Източноказахстанско време||||
+zone.meta.Kazakhstan_Western	|Западноказахстанско време||||
+zone.meta.Korea	Корейско време|Корейско стандартно време|Корейско лятно часово време|||
+zone.meta.Kosrae	|Кошрай||||
+zone.meta.Krasnoyarsk	Красноярско време|Красноярско стандартно време|Красноярско лятно часово време|||
+zone.meta.Kyrgystan	|Киргизстанско време||||
+zone.meta.Line_Islands	|Екваториални острови||||
+zone.meta.Lord_Howe	Лорд Хау|Лорд Хау – стандартно време|Лорд Хау – лятно часово време|||
+zone.meta.Magadan	Магаданско време|Магаданско стандартно време|Магаданско лятно часово време|||
+zone.meta.Malaysia	|Малайзийско време||||
+zone.meta.Maldives	|Малдивско време||||
+zone.meta.Marquesas	|Маркизки острови||||
+zone.meta.Marshall_Islands	|Маршалови острови||||
+zone.meta.Mauritius	Мавриций|Мавриций – стандартно време|Мавриций – лятно часово време|||
+zone.meta.Mawson	|Моусън||||
+zone.meta.Mexico_Pacific	Мексиканско тихоокеанско време|Мексиканско тихоокеанско стандартно време|Мексиканско тихоокеанско лятно часово време|||
+zone.meta.Mongolia	Уланбаторско време|Уланбаторско стандартно време|Уланбаторско лятно часово време|||
+zone.meta.Moscow	Московско време|Московско стандартно време|Московско лятно часово време|||
+zone.meta.Myanmar	|Мианмарско време||||
+zone.meta.Nauru	|Науру||||
+zone.meta.Nepal	|Непалско време||||
+zone.meta.New_Caledonia	Новокаледонско време|Новокаледонско стандартно време|Новокаледонско лятно часово време|||
+zone.meta.New_Zealand	Новозеландско време|Новозеландско стандартно време|Новозеландско лятно часово време|||
+zone.meta.Newfoundland	Нюфаундлендско време|Нюфаундлендско стандартно време|Нюфаундлендско лятно часово време|||
+zone.meta.Niue	|Ниуе||||
+zone.meta.Norfolk	Норфолкско време|Норфолкско стандартно време|Норфолкско лятно часово време|||
+zone.meta.Noronha	Фернандо де Нороня|Фернандо де Нороня – стандартно време|Фернандо де Нороня – лятно часово време|||
+zone.meta.Novosibirsk	Новосибирско време|Новосибирско стандартно време|Новосибирско лятно часово време|||
+zone.meta.Omsk	Омско време|Омско стандартно време|Омско лятно часово време|||
+zone.meta.Pakistan	Пакистанско време|Пакистанско стандартно време|Пакистанско лятно часово време|||
+zone.meta.Palau	|Палау||||
+zone.meta.Papua_New_Guinea	|Папуа Нова Гвинея||||
+zone.meta.Paraguay	Парагвайско време|Парагвайско стандартно време|Парагвайско лятно часово време|||
+zone.meta.Peru	Перуанско време|Перуанско стандартно време|Перуанско лятно часово време|||
+zone.meta.Philippines	Филипинско време|Филипинско стандартно време|Филипинско лятно часово време|||
+zone.meta.Phoenix_Islands	|Острови Феникс||||
+zone.meta.Pierre_Miquelon	Сен Пиер и Микелон|Сен Пиер и Микелон – стандартно време|Сен Пиер и Микелон – лятно часово време|||
+zone.meta.Pitcairn	|Питкерн||||
+zone.meta.Ponape	|Понапе||||
+zone.meta.Pyongyang	|Пхенянско време||||
+zone.meta.Reunion	|Реюнион||||
+zone.meta.Rothera	|Ротера||||
+zone.meta.Sakhalin	Сахалинско време|Сахалинско стандартно време|Сахалинско лятно часово време|||
+zone.meta.Samara	Самара време|Самара – стандартно време|Самара – лятно часово време|||
+zone.meta.Samoa	Самоанско време|Самоанско стандартно време|Самоанско лятно часово време|||
+zone.meta.Seychelles	|Сейшели||||
+zone.meta.Singapore	|Сингапурско време||||
+zone.meta.Solomon	|Соломонови острови||||
+zone.meta.South_Georgia	|Южна Джорджия||||
+zone.meta.Suriname	|Суринамско време||||
+zone.meta.Syowa	|Шова||||
+zone.meta.Tahiti	|Таитянско време||||
+zone.meta.Taipei	Тайпе|Тайпе – стандартно време|Тайпе – лятно часово време|||
+zone.meta.Tajikistan	|Таджикистанско време||||
+zone.meta.Tokelau	|Токелау||||
+zone.meta.Tonga	Тонга|Тонга – стандартно време|Тонга – лятно часово време|||
+zone.meta.Truk	|Чуюк||||
+zone.meta.Turkmenistan	Туркменистанско време|Туркменистанско стандартно време|Туркменистанско лятно часово време|||
+zone.meta.Tuvalu	|Тувалу||||
+zone.meta.Uruguay	Уругвайско време|Уругвайско стандартно време|Уругвайско лятно часово време|||
+zone.meta.Uzbekistan	Узбекистанско време|Узбекистанско стандартно време|Узбекистанско лятно часово време|||
+zone.meta.Vanuatu	Вануату|Вануату – стандартно време|Вануату – лятно часово време|||
+zone.meta.Venezuela	|Венецуелско време||||
+zone.meta.Vladivostok	Владивостокско време|Владивостокско стандартно време|Владивостокско лятно часово време|||
+zone.meta.Volgograd	Волгоградско време|Волгоградско стандартно време|Волгоградско лятно часово време|||
+zone.meta.Vostok	|Восток||||
+zone.meta.Wake	|Остров Уейк||||
+zone.meta.Wallis	|Уолис и Футуна||||
+zone.meta.Yakutsk	Якутско време|Якутскско стандартно време|Якутскско лятно часово време|||
+zone.meta.Yekaterinburg	Екатеринбургско време|Екатеринбургско стандартно време|Екатеринбургско лятно часово време|||
+zone.meta.Yukon	|Юкон||||
+zone.name.Africa/Abidjan	Абиджан||||||
+zone.name.Africa/Accra	Акра||||||
+zone.name.Africa/Addis_Ababa	Адис Абеба||||||
+zone.name.Africa/Algiers	Алжир||||||
+zone.name.Africa/Asmara	Асмара||||||
+zone.name.Africa/Bamako	Бамако||||||
+zone.name.Africa/Bangui	Бангуи||||||
+zone.name.Africa/Banjul	Банджул||||||
+zone.name.Africa/Bissau	Бисау||||||
+zone.name.Africa/Blantyre	Блантайър||||||
+zone.name.Africa/Brazzaville	Бразавил||||||
+zone.name.Africa/Bujumbura	Бужумбура||||||
+zone.name.Africa/Cairo	Кайро||||||
+zone.name.Africa/Casablanca	Казабланка||||||
+zone.name.Africa/Ceuta	Сеута||||||
+zone.name.Africa/Conakry	Конакри||||||
+zone.name.Africa/Dakar	Дакар||||||
+zone.name.Africa/Dar_es_Salaam	Дар ес Салам||||||
+zone.name.Africa/Djibouti	Джибути||||||
+zone.name.Africa/Douala	Дуала||||||
+zone.name.Africa/El_Aaiun	Ел Аюн||||||
+zone.name.Africa/Freetown	Фрийтаун||||||
+zone.name.Africa/Gaborone	Габороне||||||
+zone.name.Africa/Harare	Хараре||||||
+zone.name.Africa/Johannesburg	Йоханесбург||||||
+zone.name.Africa/Juba	Джуба||||||
+zone.name.Africa/Kampala	Кампала||||||
+zone.name.Africa/Khartoum	Хартум||||||
+zone.name.Africa/Kigali	Кигали||||||
+zone.name.Africa/Kinshasa	Киншаса||||||
+zone.name.Africa/Lagos	Лагос||||||
+zone.name.Africa/Libreville	Либревил||||||
+zone.name.Africa/Lome	Ломе||||||
+zone.name.Africa/Luanda	Луанда||||||
+zone.name.Africa/Lubumbashi	Лубумбаши||||||
+zone.name.Africa/Lusaka	Лусака||||||
+zone.name.Africa/Malabo	Малабо||||||
+zone.name.Africa/Maputo	Мапуто||||||
+zone.name.Africa/Maseru	Масеру||||||
+zone.name.Africa/Mbabane	Мбабане||||||
+zone.name.Africa/Mogadishu	Могадишу||||||
+zone.name.Africa/Monrovia	Монровия||||||
+zone.name.Africa/Nairobi	Найроби||||||
+zone.name.Africa/Ndjamena	Нджамена||||||
+zone.name.Africa/Niamey	Ниамей||||||
+zone.name.Africa/Nouakchott	Нуакшот||||||
+zone.name.Africa/Ouagadougou	Уагадугу||||||
+zone.name.Africa/Porto-Novo	Порто Ново||||||
+zone.name.Africa/Sao_Tome	Сао Томе||||||
+zone.name.Africa/Tripoli	Триполи||||||
+zone.name.Africa/Tunis	Тунис||||||
+zone.name.Africa/Windhoek	Виндхук||||||
+zone.name.America/Adak	Адак||||||
+zone.name.America/Anchorage	Анкъридж||||||
+zone.name.America/Anguilla	Ангуила||||||
+zone.name.America/Antigua	Антигуа||||||
+zone.name.America/Araguaina	Арагуайна||||||
+zone.name.America/Argentina/Buenos_Aires	Буенос Айрес||||||
+zone.name.America/Argentina/Catamarca	Катамарка||||||
+zone.name.America/Argentina/Cordoba	Кордоба||||||
+zone.name.America/Argentina/Jujuy	Хухуй||||||
+zone.name.America/Argentina/La_Rioja	Ла Риоха||||||
+zone.name.America/Argentina/Mendoza	Мендоса||||||
+zone.name.America/Argentina/Rio_Gallegos	Рио Галегос||||||
+zone.name.America/Argentina/Salta	Салта||||||
+zone.name.America/Argentina/San_Juan	Сан Хуан||||||
+zone.name.America/Argentina/San_Luis	Сан Луис||||||
+zone.name.America/Argentina/Tucuman	Тукуман||||||
+zone.name.America/Argentina/Ushuaia	Ушуая||||||
+zone.name.America/Aruba	Аруба||||||
+zone.name.America/Asuncion	Асунсион||||||
+zone.name.America/Atikokan	Атикокан||||||
+zone.name.America/Bahia	Баия||||||
+zone.name.America/Bahia_Banderas	Баия де Бандерас||||||
+zone.name.America/Barbados	Барбадос||||||
+zone.name.America/Belem	Белем||||||
+zone.name.America/Belize	Белиз||||||
+zone.name.America/Blanc-Sablon	Блан-Саблон||||||
+zone.name.America/Boa_Vista	Боа Виста||||||
+zone.name.America/Bogota	Богота||||||
+zone.name.America/Boise	Бойси||||||
+zone.name.America/Cambridge_Bay	Кеймбридж Бей||||||
+zone.name.America/Campo_Grande	Кампо Гранде||||||
+zone.name.America/Cancun	Канкун||||||
+zone.name.America/Caracas	Каракас||||||
+zone.name.America/Cayenne	Кайен||||||
+zone.name.America/Cayman	Кайманови острови||||||
+zone.name.America/Chicago	Чикаго||||||
+zone.name.America/Chihuahua	Чиуауа||||||
+zone.name.America/Ciudad_Juarez	Сиудад Хуарес||||||
+zone.name.America/Costa_Rica	Коста Рика||||||
+zone.name.America/Coyhaique	Койайке||||||
+zone.name.America/Creston	Крестън||||||
+zone.name.America/Cuiaba	Чуяба||||||
+zone.name.America/Curacao	Кюрасао||||||
+zone.name.America/Danmarkshavn	Данмарксхавн||||||
+zone.name.America/Dawson	Доусън||||||
+zone.name.America/Dawson_Creek	Доусън Крийк||||||
+zone.name.America/Denver	Денвър||||||
+zone.name.America/Detroit	Детройт||||||
+zone.name.America/Dominica	Доминика||||||
+zone.name.America/Edmonton	Едмънтън||||||
+zone.name.America/Eirunepe	Ейрунепе||||||
+zone.name.America/El_Salvador	Салвадор||||||
+zone.name.America/Fort_Nelson	Форт Нелсън||||||
+zone.name.America/Fortaleza	Форталеза||||||
+zone.name.America/Glace_Bay	Глейс Бей||||||
+zone.name.America/Goose_Bay	Гус Бей||||||
+zone.name.America/Grand_Turk	Гранд Търк||||||
+zone.name.America/Grenada	Гренада||||||
+zone.name.America/Guadeloupe	Гваделупа||||||
+zone.name.America/Guatemala	Гватемала||||||
+zone.name.America/Guayaquil	Гуаякил||||||
+zone.name.America/Guyana	Гаяна||||||
+zone.name.America/Halifax	Халифакс||||||
+zone.name.America/Havana	Хавана||||||
+zone.name.America/Hermosillo	Ермосильо||||||
+zone.name.America/Indiana/Indianapolis	Индианаполис||||||
+zone.name.America/Indiana/Knox	Нокс||||||
+zone.name.America/Indiana/Marengo	Маренго||||||
+zone.name.America/Indiana/Petersburg	Питърсбърг||||||
+zone.name.America/Indiana/Tell_City	Тел Сити||||||
+zone.name.America/Indiana/Vevay	Виви||||||
+zone.name.America/Indiana/Vincennes	Винсенс||||||
+zone.name.America/Indiana/Winamac	Уинамак||||||
+zone.name.America/Inuvik	Инувик||||||
+zone.name.America/Iqaluit	Иквалуит||||||
+zone.name.America/Jamaica	Ямайка||||||
+zone.name.America/Juneau	Джуно||||||
+zone.name.America/Kentucky/Louisville	Луисвил||||||
+zone.name.America/Kentucky/Monticello	Монтичело||||||
+zone.name.America/Kralendijk	Кралендейк||||||
+zone.name.America/La_Paz	Ла Пас||||||
+zone.name.America/Lima	Лима||||||
+zone.name.America/Los_Angeles	Лос Анджелис||||||
+zone.name.America/Lower_Princes	Лоуър принсес куотър||||||
+zone.name.America/Maceio	Масейо||||||
+zone.name.America/Managua	Манагуа||||||
+zone.name.America/Manaus	Манаус||||||
+zone.name.America/Marigot	Мариго||||||
+zone.name.America/Martinique	Мартиника||||||
+zone.name.America/Matamoros	Матаморос||||||
+zone.name.America/Mazatlan	Масатлан||||||
+zone.name.America/Menominee	Меномини||||||
+zone.name.America/Merida	Мерида||||||
+zone.name.America/Metlakatla	Метлакатла||||||
+zone.name.America/Mexico_City	Мексико Сити||||||
+zone.name.America/Miquelon	Микелон||||||
+zone.name.America/Moncton	Монктон||||||
+zone.name.America/Monterrey	Монтерей||||||
+zone.name.America/Montevideo	Монтевидео||||||
+zone.name.America/Montserrat	Монтсерат||||||
+zone.name.America/Nassau	Насау||||||
+zone.name.America/New_York	Ню Йорк||||||
+zone.name.America/Nome	Ноум||||||
+zone.name.America/Noronha	Нороня||||||
+zone.name.America/North_Dakota/Beulah	Бюла||||||
+zone.name.America/North_Dakota/Center	Сентър||||||
+zone.name.America/North_Dakota/New_Salem	Ню Сейлъм||||||
+zone.name.America/Nuuk	Нуук||||||
+zone.name.America/Ojinaga	Охинага||||||
+zone.name.America/Panama	Панама||||||
+zone.name.America/Paramaribo	Парамарибо||||||
+zone.name.America/Phoenix	Финикс||||||
+zone.name.America/Port-au-Prince	Порт-о-Пренс||||||
+zone.name.America/Port_of_Spain	Порт ъф Спейн||||||
+zone.name.America/Porto_Velho	Порто Вельо||||||
+zone.name.America/Puerto_Rico	Пуерто Рико||||||
+zone.name.America/Punta_Arenas	Пунта Аренас||||||
+zone.name.America/Rankin_Inlet	Ранкин Инлет||||||
+zone.name.America/Recife	Ресифе||||||
+zone.name.America/Regina	Риджайна||||||
+zone.name.America/Resolute	Резолют||||||
+zone.name.America/Rio_Branco	Рио Бранко||||||
+zone.name.America/Santarem	Сантарем||||||
+zone.name.America/Santiago	Сантяго||||||
+zone.name.America/Santo_Domingo	Санто Доминго||||||
+zone.name.America/Sao_Paulo	Сао Пауло||||||
+zone.name.America/Scoresbysund	Сгорсбисон||||||
+zone.name.America/Sitka	Ситка||||||
+zone.name.America/St_Barthelemy	Сен Бартелеми||||||
+zone.name.America/St_Johns	Сейнт Джонс||||||
+zone.name.America/St_Kitts	Сейнт Китс||||||
+zone.name.America/St_Lucia	Сейнт Лусия||||||
+zone.name.America/St_Thomas	Сейнт Томас||||||
+zone.name.America/St_Vincent	Сейнт Винсънт||||||
+zone.name.America/Swift_Current	Суифт Кърент||||||
+zone.name.America/Tegucigalpa	Тегусигалпа||||||
+zone.name.America/Thule	Туле||||||
+zone.name.America/Tijuana	Тихуана||||||
+zone.name.America/Toronto	Торонто||||||
+zone.name.America/Tortola	Тортола||||||
+zone.name.America/Vancouver	Ванкувър||||||
+zone.name.America/Whitehorse	Уайтхорс||||||
+zone.name.America/Winnipeg	Уинипег||||||
+zone.name.America/Yakutat	Якутат||||||
+zone.name.Antarctica/Casey	Кейси||||||
+zone.name.Antarctica/Davis	Дейвис||||||
+zone.name.Antarctica/DumontDUrville	Дюмон Дюрвил||||||
+zone.name.Antarctica/Macquarie	Маккуори||||||
+zone.name.Antarctica/Mawson	Моусън||||||
+zone.name.Antarctica/McMurdo	Макмърдо||||||
+zone.name.Antarctica/Palmer	Палмър||||||
+zone.name.Antarctica/Rothera	Ротера||||||
+zone.name.Antarctica/Syowa	Шова||||||
+zone.name.Antarctica/Troll	Трол||||||
+zone.name.Antarctica/Vostok	Восток||||||
+zone.name.Arctic/Longyearbyen	Лонгирбюен||||||
+zone.name.Asia/Aden	Аден||||||
+zone.name.Asia/Almaty	Алмати||||||
+zone.name.Asia/Amman	Аман||||||
+zone.name.Asia/Anadyr	Анадир||||||
+zone.name.Asia/Aqtau	Актау||||||
+zone.name.Asia/Aqtobe	Актобе||||||
+zone.name.Asia/Ashgabat	Ашхабад||||||
+zone.name.Asia/Atyrau	Атърау||||||
+zone.name.Asia/Baghdad	Багдад||||||
+zone.name.Asia/Bahrain	Бахрейн||||||
+zone.name.Asia/Baku	Баку||||||
+zone.name.Asia/Bangkok	Банкок||||||
+zone.name.Asia/Barnaul	Барнаул||||||
+zone.name.Asia/Beirut	Бейрут||||||
+zone.name.Asia/Bishkek	Бишкек||||||
+zone.name.Asia/Brunei	Бруней||||||
+zone.name.Asia/Chita	Чита||||||
+zone.name.Asia/Colombo	Коломбо||||||
+zone.name.Asia/Damascus	Дамаск||||||
+zone.name.Asia/Dhaka	Дака||||||
+zone.name.Asia/Dili	Дили||||||
+zone.name.Asia/Dubai	Дубай||||||
+zone.name.Asia/Dushanbe	Душанбе||||||
+zone.name.Asia/Famagusta	Фамагуста||||||
+zone.name.Asia/Gaza	Газа||||||
+zone.name.Asia/Hebron	Хеброн||||||
+zone.name.Asia/Ho_Chi_Minh	Хошимин||||||
+zone.name.Asia/Hong_Kong	Хонконг||||||
+zone.name.Asia/Hovd	Ховд||||||
+zone.name.Asia/Irkutsk	Иркутск||||||
+zone.name.Asia/Jakarta	Джакарта||||||
+zone.name.Asia/Jayapura	Джаяпура||||||
+zone.name.Asia/Jerusalem	Йерусалим||||||
+zone.name.Asia/Kabul	Кабул||||||
+zone.name.Asia/Kamchatka	Камчатка||||||
+zone.name.Asia/Karachi	Карачи||||||
+zone.name.Asia/Kathmandu	Катманду||||||
+zone.name.Asia/Khandyga	Хандига||||||
+zone.name.Asia/Kolkata	Колката||||||
+zone.name.Asia/Krasnoyarsk	Красноярск||||||
+zone.name.Asia/Kuala_Lumpur	Куала Лумпур||||||
+zone.name.Asia/Kuching	Кучин||||||
+zone.name.Asia/Kuwait	Кувейт||||||
+zone.name.Asia/Macau	Макао||||||
+zone.name.Asia/Magadan	Магадан||||||
+zone.name.Asia/Makassar	Макасар||||||
+zone.name.Asia/Manila	Манила||||||
+zone.name.Asia/Muscat	Мускат||||||
+zone.name.Asia/Nicosia	Никозия||||||
+zone.name.Asia/Novokuznetsk	Новокузнецк||||||
+zone.name.Asia/Novosibirsk	Новосибирск||||||
+zone.name.Asia/Omsk	Омск||||||
+zone.name.Asia/Oral	Арал||||||
+zone.name.Asia/Phnom_Penh	Пном Пен||||||
+zone.name.Asia/Pontianak	Понтианак||||||
+zone.name.Asia/Pyongyang	Пхенян||||||
+zone.name.Asia/Qatar	Катар||||||
+zone.name.Asia/Qostanay	Костанай||||||
+zone.name.Asia/Qyzylorda	Къзълорда||||||
+zone.name.Asia/Riyadh	Рияд||||||
+zone.name.Asia/Sakhalin	Сахалин||||||
+zone.name.Asia/Samarkand	Самарканд||||||
+zone.name.Asia/Seoul	Сеул||||||
+zone.name.Asia/Shanghai	Шанхай||||||
+zone.name.Asia/Singapore	Сингапур||||||
+zone.name.Asia/Srednekolymsk	Среднеколимск||||||
+zone.name.Asia/Taipei	Тайпе||||||
+zone.name.Asia/Tashkent	Ташкент||||||
+zone.name.Asia/Tbilisi	Тбилиси||||||
+zone.name.Asia/Tehran	Техеран||||||
+zone.name.Asia/Thimphu	Тхимпху||||||
+zone.name.Asia/Tokyo	Токио||||||
+zone.name.Asia/Tomsk	Томск||||||
+zone.name.Asia/Ulaanbaatar	Улан Батор||||||
+zone.name.Asia/Urumqi	Урумчи||||||
+zone.name.Asia/Ust-Nera	Уст-Нера||||||
+zone.name.Asia/Vientiane	Виентян||||||
+zone.name.Asia/Vladivostok	Владивосток||||||
+zone.name.Asia/Yakutsk	Якутск||||||
+zone.name.Asia/Yangon	Рангун||||||
+zone.name.Asia/Yekaterinburg	Екатеринбург||||||
+zone.name.Asia/Yerevan	Ереван||||||
+zone.name.Atlantic/Azores	Азорски острови||||||
+zone.name.Atlantic/Bermuda	Бермудски острови||||||
+zone.name.Atlantic/Canary	Канарски острови||||||
+zone.name.Atlantic/Cape_Verde	Кабо Верде||||||
+zone.name.Atlantic/Faroe	Фарьорски острови||||||
+zone.name.Atlantic/Madeira	Мадейра||||||
+zone.name.Atlantic/Reykjavik	Рейкявик||||||
+zone.name.Atlantic/South_Georgia	Южна Джорджия||||||
+zone.name.Atlantic/St_Helena	Света Елена||||||
+zone.name.Atlantic/Stanley	Стенли||||||
+zone.name.Australia/Adelaide	Аделаида||||||
+zone.name.Australia/Brisbane	Бризбейн||||||
+zone.name.Australia/Broken_Hill	Броукън Хил||||||
+zone.name.Australia/Darwin	Дарвин||||||
+zone.name.Australia/Eucla	Юкла||||||
+zone.name.Australia/Hobart	Хобарт||||||
+zone.name.Australia/Lindeman	Линдеман||||||
+zone.name.Australia/Lord_Howe	Лорд Хау||||||
+zone.name.Australia/Melbourne	Мелбърн||||||
+zone.name.Australia/Perth	Пърт||||||
+zone.name.Australia/Sydney	Сидни||||||
+zone.name.Europe/Amsterdam	Амстердам||||||
+zone.name.Europe/Andorra	Андора||||||
+zone.name.Europe/Astrakhan	Астрахан||||||
+zone.name.Europe/Athens	Атина||||||
+zone.name.Europe/Belgrade	Белград||||||
+zone.name.Europe/Berlin	Берлин||||||
+zone.name.Europe/Bratislava	Братислава||||||
+zone.name.Europe/Brussels	Брюксел||||||
+zone.name.Europe/Bucharest	Букурещ||||||
+zone.name.Europe/Budapest	Будапеща||||||
+zone.name.Europe/Busingen	Бюзинген||||||
+zone.name.Europe/Chisinau	Кишинев||||||
+zone.name.Europe/Copenhagen	Копенхаген||||||
+zone.name.Europe/Dublin	Дъблин|||Ирландско стандартно време|||
+zone.name.Europe/Gibraltar	Гибралтар||||||
+zone.name.Europe/Guernsey	Гърнзи||||||
+zone.name.Europe/Helsinki	Хелзинки||||||
+zone.name.Europe/Isle_of_Man	остров Ман||||||
+zone.name.Europe/Istanbul	Истанбул||||||
+zone.name.Europe/Jersey	Джърси||||||
+zone.name.Europe/Kaliningrad	Калининград||||||
+zone.name.Europe/Kirov	Киров||||||
+zone.name.Europe/Kyiv	Киев||||||
+zone.name.Europe/Lisbon	Лисабон||||||
+zone.name.Europe/Ljubljana	Любляна||||||
+zone.name.Europe/London	Лондон|||Британско лятно часово време|||
+zone.name.Europe/Luxembourg	Люксембург||||||
+zone.name.Europe/Madrid	Мадрид||||||
+zone.name.Europe/Malta	Малта||||||
+zone.name.Europe/Mariehamn	Мариехамн||||||
+zone.name.Europe/Minsk	Минск||||||
+zone.name.Europe/Monaco	Монако||||||
+zone.name.Europe/Moscow	Москва||||||
+zone.name.Europe/Oslo	Осло||||||
+zone.name.Europe/Paris	Париж||||||
+zone.name.Europe/Podgorica	Подгорица||||||
+zone.name.Europe/Prague	Прага||||||
+zone.name.Europe/Riga	Рига||||||
+zone.name.Europe/Rome	Рим||||||
+zone.name.Europe/Samara	Самара||||||
+zone.name.Europe/San_Marino	Сан Марино||||||
+zone.name.Europe/Sarajevo	Сараево||||||
+zone.name.Europe/Saratov	Саратов||||||
+zone.name.Europe/Simferopol	Симферопол||||||
+zone.name.Europe/Skopje	Скопие||||||
+zone.name.Europe/Sofia	София||||||
+zone.name.Europe/Stockholm	Стокхолм||||||
+zone.name.Europe/Tallinn	Талин||||||
+zone.name.Europe/Tirane	Тирана||||||
+zone.name.Europe/Ulyanovsk	Уляновск||||||
+zone.name.Europe/Vaduz	Вадуц||||||
+zone.name.Europe/Vatican	Ватикан||||||
+zone.name.Europe/Vienna	Виена||||||
+zone.name.Europe/Vilnius	Вилнюс||||||
+zone.name.Europe/Volgograd	Волгоград||||||
+zone.name.Europe/Warsaw	Варшава||||||
+zone.name.Europe/Zagreb	Загреб||||||
+zone.name.Europe/Zurich	Цюрих||||||
+zone.name.Indian/Antananarivo	Антананариво||||||
+zone.name.Indian/Chagos	Чагос||||||
+zone.name.Indian/Christmas	Рождество||||||
+zone.name.Indian/Cocos	Кокосови острови||||||
+zone.name.Indian/Comoro	Коморски острови||||||
+zone.name.Indian/Kerguelen	Кергелен||||||
+zone.name.Indian/Mahe	Мае||||||
+zone.name.Indian/Maldives	Малдиви||||||
+zone.name.Indian/Mauritius	Мавриций||||||
+zone.name.Indian/Mayotte	Майот||||||
+zone.name.Indian/Reunion	Реюнион||||||
+zone.name.Pacific/Apia	Апия||||||
+zone.name.Pacific/Auckland	Окланд||||||
+zone.name.Pacific/Bougainville	Бугенвил||||||
+zone.name.Pacific/Chatham	Чатам||||||
+zone.name.Pacific/Chuuk	Чуюк||||||
+zone.name.Pacific/Easter	Великденски остров||||||
+zone.name.Pacific/Efate	Ефате||||||
+zone.name.Pacific/Fakaofo	Факаофо||||||
+zone.name.Pacific/Fiji	Фиджи||||||
+zone.name.Pacific/Funafuti	Фунафути||||||
+zone.name.Pacific/Galapagos	Галапагос||||||
+zone.name.Pacific/Gambier	Гамбие||||||
+zone.name.Pacific/Guadalcanal	Гуадалканал||||||
+zone.name.Pacific/Guam	Гуам||||||
+zone.name.Pacific/Honolulu	Хонолулу||||||
+zone.name.Pacific/Kanton	Кантон||||||
+zone.name.Pacific/Kiritimati	Киритимати||||||
+zone.name.Pacific/Kosrae	Кошрай||||||
+zone.name.Pacific/Kwajalein	Куаджалин||||||
+zone.name.Pacific/Majuro	Маджуро||||||
+zone.name.Pacific/Marquesas	Маркизки острови||||||
+zone.name.Pacific/Midway	Мидуей||||||
+zone.name.Pacific/Nauru	Науру||||||
+zone.name.Pacific/Niue	Ниуе||||||
+zone.name.Pacific/Norfolk	Норфолк||||||
+zone.name.Pacific/Noumea	Нумеа||||||
+zone.name.Pacific/Pago_Pago	Паго Паго||||||
+zone.name.Pacific/Palau	Палау||||||
+zone.name.Pacific/Pitcairn	Питкерн||||||
+zone.name.Pacific/Pohnpei	Понпей||||||
+zone.name.Pacific/Port_Moresby	Порт Морсби||||||
+zone.name.Pacific/Rarotonga	Раротонга||||||
+zone.name.Pacific/Saipan	Сайпан||||||
+zone.name.Pacific/Tahiti	Таити||||||
+zone.name.Pacific/Tarawa	Тарауа||||||
+zone.name.Pacific/Tongatapu	Тонгатапу||||||
+zone.name.Pacific/Wake	Уейк||||||
+zone.name.Pacific/Wallis	Уолис||||||
+zone.name.UTC	||Координирано универсално време|||UTC|

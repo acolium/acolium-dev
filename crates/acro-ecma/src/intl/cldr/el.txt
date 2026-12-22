@@ -190,6 +190,294 @@ currency.YER	Ριάλ Υεμένης|||ριάλ Υεμένης
 currency.ZAR	Ραντ Νότιας Αφρικής||R|ραντ Νότιας Αφρικής
 currency.ZMW	Κουάτσα Ζάμπιας||ZK|κουάτσα Ζάμπιας
 currency.ZWG	Χρυσός της Ζιμπάμπουε||
+date.buddhist.era.a	BE
+date.buddhist.era.w	Β.Ε.
+date.buddhist.month.fa	Ιαν|Φεβ|Μαρ|Απρ|Μαΐ|Ιουν|Ιουλ|Αυγ|Σεπ|Οκτ|Νοε|Δεκ
+date.buddhist.month.fn	Ι|Φ|Μ|Α|Μ|Ι|Ι|Α|Σ|Ο|Ν|Δ
+date.buddhist.month.fw	Ιανουαρίου|Φεβρουαρίου|Μαρτίου|Απριλίου|Μαΐου|Ιουνίου|Ιουλίου|Αυγούστου|Σεπτεμβρίου|Οκτωβρίου|Νοεμβρίου|Δεκεμβρίου
+date.buddhist.month.sa	Ιαν|Φεβ|Μάρ|Απρ|Μάι|Ιούν|Ιούλ|Αύγ|Σεπ|Οκτ|Νοέ|Δεκ
+date.buddhist.month.sw	Ιανουάριος|Φεβρουάριος|Μάρτιος|Απρίλιος|Μάιος|Ιούνιος|Ιούλιος|Αύγουστος|Σεπτέμβριος|Οκτώβριος|Νοέμβριος|Δεκέμβριος
+date.buddhist.period.sw	am=π.μ.|pm=μ.μ.|morning1=πρωί|afternoon1=μεσημέρι|evening1=απόγευμα|night1=βράδυ
+date.chinese.between	{0} – {1}
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Ed	d, E
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	r MMM
+date.chinese.format.GyMMMEd	r MMM d, E
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	r MMM d
+date.chinese.format.GyMd	-
+date.chinese.format.Hv	HH v
+date.chinese.format.MEd	MM-dd, E
+date.chinese.format.MMMEd	MMM d, E
+date.chinese.format.MMMMEd	-
+date.chinese.format.MMMMd	MMMM d
+date.chinese.format.MMMd	MMM d
+date.chinese.format.Md	MM-dd
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.h	h a
+date.chinese.format.hm	h:mm a
+date.chinese.format.hms	h:mm:ss a
+date.chinese.format.hv	h a v
+date.chinese.format.y	r(U)
+date.chinese.format.yyyy	r(U)
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	r-MM-dd, E
+date.chinese.format.yyyyMMM	r MMM
+date.chinese.format.yyyyMMMEd	r MMM d, E
+date.chinese.format.yyyyMMMM	r(U) MMMM
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	r MMM d
+date.chinese.format.yyyyMd	r-MM-dd
+date.chinese.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.period.sw	am=π.μ.|pm=μ.μ.|morning1=πρωί|afternoon1=μεσημέρι|evening1=απόγευμα|night1=βράδυ
+date.chinese.range.Bh	B=h B – h B|h=h–h B
+date.chinese.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.M	M=MM–MM
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMM	M=LLL–LLL
+date.chinese.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.h	a=h a – h a|h=h–h a
+date.chinese.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.chinese.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.chinese.range.hv	a=h a – h a v|h=h–h a v
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	r(U) MMMM d, EEEE|r(U) MMMM d|r MMM d|r-MM-dd
+date.coptic.era.a	AM
+date.coptic.month.fa	Τουτ|Μπάπα|Χατούρ|Κεγιάχκ|Τούμπα|Αμσίρ|Μπαραμχάτ|Μπαρμούντα|Μπασάνς|Μπαούνα|Αμπίπ|Μέσρα|Νεσγ
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	Τουτ|Μπάπα|Χατούρ|Κεγιάχκ|Τούμπα|Αμσίρ|Μπαραμχάτ|Μπαρμούντα|Μπασάνς|Μπαούνα|Αμπίπ|Μέσρα|Νεσγ
+date.coptic.period.sw	am=π.μ.|pm=μ.μ.|morning1=πρωί|afternoon1=μεσημέρι|evening1=απόγευμα|night1=βράδυ
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.period.sw	am=π.μ.|pm=μ.μ.|morning1=πρωί|afternoon1=μεσημέρι|evening1=απόγευμα|night1=βράδυ
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.period.sw	am=π.μ.|pm=μ.μ.|morning1=πρωί|afternoon1=μεσημέρι|evening1=απόγευμα|night1=βράδυ
+date.generic.era.a	ERA0|ERA1
+date.generic.format.GyM	MM-y G
+date.generic.format.GyMMM	MMM y G
+date.generic.format.GyMMMEd	E, d MMM y G
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.MEd	E, d/M
+date.generic.format.MMM	LLL
+date.generic.format.MMMEd	E, d MMM
+date.generic.format.MMMMEd	E, d MMMM
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.hv	h a (vvvv)
+date.generic.format.y	y G
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	y G
+date.generic.format.yyyyM	M/y GGGGG
+date.generic.format.yyyyMEd	E, d/M/y GGGGG
+date.generic.format.yyyyMMM	MMM y G
+date.generic.format.yyyyMMMEd	E, d MMM y G
+date.generic.format.yyyyMMMM	MMMM y G
+date.generic.format.yyyyMMMd	d MMM y G
+date.generic.format.yyyyMd	d/M/y GGGGG
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sw	am=π.μ.|pm=μ.μ.|morning1=πρωί|afternoon1=μεσημέρι|evening1=απόγευμα|night1=βράδυ
+date.generic.range.GyM	G=MM-y GGGGG – MM-y GGGGG|M=MM-y – MM-y GGGGG|y=MM-y – MM-y GGGGG
+date.generic.range.GyMEd	d=E dd-MM-y – E dd-MM-y GGGGG|G=E dd-MM-y GGGGG – E dd-MM-y GGGGG|M=E dd-MM-y – E dd-MM-y GGGGG|y=E dd-MM-y – E dd-MM-y GGGGG
+date.generic.range.GyMd	d=dd-MM-y – dd-MM-y GGGGG|G=dd-MM-y GGGGG – dd-MM-y GGGGG|M=dd-MM-y – dd-MM-y GGGGG|y=dd-MM-y – dd-MM-y GGGGG
+date.generic.range.MEd	d=E, dd/MM – E, dd/MM|M=E, dd/MM – E, dd/MM
+date.generic.range.MMMEd	d=E, dd – E, dd MMM|M=E, dd MMM – E, dd MMM
+date.generic.range.MMMd	d=dd–dd MMM|M=dd MMM – dd MMM
+date.generic.range.Md	d=dd/MM – dd/MM|M=dd/MM – dd/MM
+date.generic.range.y	y=y–y G
+date.generic.range.yM	M=MM/y – MM/y GGGGG|y=MM/y – MM/y GGGGG
+date.generic.range.yMEd	d=E, dd/MM/y – E, dd/MM/y GGGGG|M=E, dd/MM/y – E, dd/MM/y GGGGG|y=E, dd/MM/y – E, dd/MM/y GGGGG
+date.generic.range.yMMM	M=MMM–MMM y G|y=MMM y – MMM y G
+date.generic.range.yMMMEd	d=E, dd – E, dd MMM y G|M=E, dd MMM – E, dd MMM y G|y=E, dd MMM y – E, dd MMM y G
+date.generic.range.yMMMM	M=MMMM–MMMM y G|y=MMMM y – MMMM y G
+date.generic.range.yMMMd	d=dd–dd MMM y G|M=dd MMM – dd MMM y G|y=dd MMM y – dd MMM y G
+date.generic.range.yMd	d=dd/MM/y – dd/MM/y GGGGG|M=dd/MM/y – dd/MM/y GGGGG|y=dd/MM/y – dd/MM/y GGGGG
+date.generic.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|d/M/y GGGGG
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} - {1}
+date.gregorian.day.fa	Κυρ|Δευ|Τρί|Τετ|Πέμ|Παρ|Σάβ
+date.gregorian.day.fn	Κ|Δ|Τ|Τ|Π|Π|Σ
+date.gregorian.day.fw	Κυριακή|Δευτέρα|Τρίτη|Τετάρτη|Πέμπτη|Παρασκευή|Σάββατο
+date.gregorian.era.a	π.Χ.|μ.Χ.
+date.gregorian.era.w	προ Χριστού|μετά Χριστόν
+date.gregorian.format.Bh	h B
+date.gregorian.format.Bhm	h:mm B
+date.gregorian.format.Bhms	h:mm:ss B
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E h B
+date.gregorian.format.EBhm	E h:mm B
+date.gregorian.format.EBhms	E h:mm:ss B
+date.gregorian.format.EHm	E HH:mm
+date.gregorian.format.EHms	E HH:mm:ss
+date.gregorian.format.Ed	E d
+date.gregorian.format.Eh	E h a
+date.gregorian.format.Ehm	E h:mm a
+date.gregorian.format.Ehms	E h:mm:ss a
+date.gregorian.format.Gy	y G
+date.gregorian.format.GyM	G y-MM
+date.gregorian.format.GyMEd	E, dd-MM-y G
+date.gregorian.format.GyMMM	LLL y G
+date.gregorian.format.GyMMMEd	E d MMM y G
+date.gregorian.format.GyMMMd	d MMM y G
+date.gregorian.format.GyMd	d/M/y GGGGG
+date.gregorian.format.H	HH
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss (vvvv)
+date.gregorian.format.Hmv	HH:mm (vvvv)
+date.gregorian.format.Hv	HH (vvvv)
+date.gregorian.format.M	L
+date.gregorian.format.MEd	E d/M
+date.gregorian.format.MMM	MMM
+date.gregorian.format.MMMEd	E d MMM
+date.gregorian.format.MMMMEd	E d MMMM
+date.gregorian.format.MMMMd	d MMMM
+date.gregorian.format.MMMd	d MMM
+date.gregorian.format.Md	d/M
+date.gregorian.format.d	d
+date.gregorian.format.h	h a
+date.gregorian.format.hm	h:mm a
+date.gregorian.format.hms	h:mm:ss a
+date.gregorian.format.hmsv	h:mm:ss a v
+date.gregorian.format.hmv	h:mm a v
+date.gregorian.format.hv	h a v
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	M/y
+date.gregorian.format.yMEd	E d/M/y
+date.gregorian.format.yMMM	MMM y
+date.gregorian.format.yMMMEd	E d MMM y
+date.gregorian.format.yMMMM	LLLL y
+date.gregorian.format.yMMMd	d MMM y
+date.gregorian.format.yMd	d/M/y
+date.gregorian.join	{1} - {0}|{1} - {0}|{1}, {0}|{1}, {0}
+date.gregorian.join-at	{1} στις {0}|{1} στις {0}|{1}, {0}|{1}, {0}
+date.gregorian.month.fa	Ιαν|Φεβ|Μαρ|Απρ|Μαΐ|Ιουν|Ιουλ|Αυγ|Σεπ|Οκτ|Νοε|Δεκ
+date.gregorian.month.fn	Ι|Φ|Μ|Α|Μ|Ι|Ι|Α|Σ|Ο|Ν|Δ
+date.gregorian.month.fw	Ιανουαρίου|Φεβρουαρίου|Μαρτίου|Απριλίου|Μαΐου|Ιουνίου|Ιουλίου|Αυγούστου|Σεπτεμβρίου|Οκτωβρίου|Νοεμβρίου|Δεκεμβρίου
+date.gregorian.month.sa	Ιαν|Φεβ|Μάρ|Απρ|Μάι|Ιούν|Ιούλ|Αύγ|Σεπ|Οκτ|Νοέ|Δεκ
+date.gregorian.month.sw	Ιανουάριος|Φεβρουάριος|Μάρτιος|Απρίλιος|Μάιος|Ιούνιος|Ιούλιος|Αύγουστος|Σεπτέμβριος|Οκτώβριος|Νοέμβριος|Δεκέμβριος
+date.gregorian.period.fa	am=π.μ.|pm=μ.μ.|morning1=πρωί|afternoon1=μεσημ.|evening1=απόγ.|night1=βράδυ
+date.gregorian.period.fn	am=πμ|pm=μμ|morning1=πρωί|afternoon1=μεσημ.|evening1=απόγ.|night1=βράδυ
+date.gregorian.period.fw	am=π.μ.|pm=μ.μ.|morning1=το πρωί|afternoon1=το μεσημέρι|evening1=το απόγευμα|night1=το βράδυ
+date.gregorian.period.sw	am=π.μ.|pm=μ.μ.|morning1=πρωί|afternoon1=μεσημέρι|evening1=απόγευμα|night1=βράδυ
+date.gregorian.range.Bh	B=h B – h B|h=h – h B
+date.gregorian.range.Bhm	B=h:mm B – h:mm B|h=h:mm – h:mm B|m=h:mm – h:mm B
+date.gregorian.range.Gy	G=y G – y G|y=y–y G
+date.gregorian.range.GyM	G=M/y GGGGG – M/y GGGGG|M=M/y – M/y GGGGG|y=M/y – M/y GGGGG
+date.gregorian.range.GyMEd	d=E d/M/y – E d/M/y GGGGG|G=E d/M/y GGGGG – E d/M/y GGGGG|M=E d/M/y – E d/M/y GGGGG|y=E d/M/y – E d/M/y GGGGG
+date.gregorian.range.GyMMM	G=MMM y G – MMM y G|M=MMM – MMM y G|y=MMM y – MMM y G
+date.gregorian.range.GyMMMEd	d=E d MMM – E d MMM y G|G=E d MMM y G – E d MMM y G|M=E d MMM – E d MMM y G|y=E d MMM y – E d MMM y G
+date.gregorian.range.GyMMMd	d=d–d MMM y G|G=d MMM y G – d MMM y G|M=d MMM – d MMM y G|y=d MMM y – d MMM y G
+date.gregorian.range.GyMd	d=d/M/y – d/M/y GGGGG|G=d/M/y GGGGG – d/M/y GGGGG|M=d/M/y – d/M/y GGGGG|y=d/M/y – d/M/y GGGGG
+date.gregorian.range.H	H=HH–HH
+date.gregorian.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.gregorian.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.gregorian.range.Hv	H=HH–HH v
+date.gregorian.range.M	M=M–M
+date.gregorian.range.MEd	d=E d/M – E d/M|M=E d/M – E d/M
+date.gregorian.range.MMM	M=MMM–MMM
+date.gregorian.range.MMMEd	d=E d MMM – E d MMM|M=E d MMM – E d MMM
+date.gregorian.range.MMMd	d=d–d MMM|M=d MMM – d MMM
+date.gregorian.range.Md	d=d/M – d/M|M=d/M – d/M
+date.gregorian.range.d	d=d–d
+date.gregorian.range.h	a=h a – h a|h=h–h a
+date.gregorian.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.gregorian.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=M/y – M/y|y=M/y – M/y
+date.gregorian.range.yMEd	d=E d/M/y – E d/M/y|M=E d/M/y – E d/M/y|y=E d/M/y – E d/M/y
+date.gregorian.range.yMMM	M=MMM–MMM y|y=MMM y – MMM y
+date.gregorian.range.yMMMEd	d=E dd MMM – E dd MMM y|M=E d MMM – E d MMM y|y=E d MMM y – E d MMM y
+date.gregorian.range.yMMMM	M=LLLL–LLLL y|y=LLLL y – LLLL y
+date.gregorian.range.yMMMd	d=d–d MMM y|M=d MMM – d MMM y|y=d MMM y – d MMM y
+date.gregorian.range.yMd	d=d/M/y – d/M/y|M=d/M/y – d/M/y|y=d/M/y – d/M/y
+date.gregorian.styles	EEEE d MMMM y|d MMMM y|d MMM y|d/M/yy
+date.gregorian.times	h:mm:ss a zzzz|h:mm:ss a z|h:mm:ss a|h:mm a
+date.hebrew.era.a	AM
+date.hebrew.month.fa	Τισρί|Χεσβάν|Κισλέφ|Τέβετ|Σεβάτ|Αντάρ I|Αντάρ|Αντάρ II|Νισάν|Ιγιάρ|Σιβάν|Ταμούζ|Αβ|Έλουλ
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	Τισρί|Χεσβάν|Κισλέφ|Τέβετ|Σεβάτ|Αντάρ I|Αντάρ|Αντάρ II|Νισάν|Ιγιάρ|Σιβάν|Ταμούζ|Αβ|Έλουλ
+date.hebrew.period.sw	am=π.μ.|pm=μ.μ.|morning1=πρωί|afternoon1=μεσημέρι|evening1=απόγευμα|night1=βράδυ
+date.indian.era.a	Σάκα
+date.indian.month.fa	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.month.fw	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.period.sw	am=π.μ.|pm=μ.μ.|morning1=πρωί|afternoon1=μεσημέρι|evening1=απόγευμα|night1=βράδυ
+date.islamic.era.a	Ε.Ε.|BH
+date.islamic.month.fa	Muh.|Saf.|Rab. I|Rab. II|Jum. I|Jum. II|Raj.|Sha.|Ram.|Shaw.|Dhuʻl-Q.|Dhuʻl-H.
+date.islamic.month.fw	Muharram|Safar|Rabiʻ I|Rabiʻ II|Jumada I|Jumada II|Rajab|Shaʻban|Ramadan|Shawwal|Dhuʻl-Qiʻdah|Dhuʻl-Hijjah
+date.islamic.period.sw	am=π.μ.|pm=μ.μ.|morning1=πρωί|afternoon1=μεσημέρι|evening1=απόγευμα|night1=βράδυ
+date.japanese.era.a	Meiji|Taishō|Shōwa|Χεϊσέι|Ρέιβα
+date.japanese.era.n	M|T|S|H|R
+date.japanese.format.yM	MM/y GGGGG
+date.japanese.format.yMEd	E, dd/MM/y GGGGG
+date.japanese.format.yMMM	LLL y GGGGG
+date.japanese.format.yMMMEd	E, d MMM, y G
+date.japanese.format.yMMMd	d MMM, y G
+date.japanese.format.yMd	dd/MM/y GGGGG
+date.japanese.month.fa	Ιαν|Φεβ|Μαρ|Απρ|Μαΐ|Ιουν|Ιουλ|Αυγ|Σεπ|Οκτ|Νοε|Δεκ
+date.japanese.month.fn	Ι|Φ|Μ|Α|Μ|Ι|Ι|Α|Σ|Ο|Ν|Δ
+date.japanese.month.fw	Ιανουαρίου|Φεβρουαρίου|Μαρτίου|Απριλίου|Μαΐου|Ιουνίου|Ιουλίου|Αυγούστου|Σεπτεμβρίου|Οκτωβρίου|Νοεμβρίου|Δεκεμβρίου
+date.japanese.month.sa	Ιαν|Φεβ|Μάρ|Απρ|Μάι|Ιούν|Ιούλ|Αύγ|Σεπ|Οκτ|Νοέ|Δεκ
+date.japanese.month.sw	Ιανουάριος|Φεβρουάριος|Μάρτιος|Απρίλιος|Μάιος|Ιούνιος|Ιούλιος|Αύγουστος|Σεπτέμβριος|Οκτώβριος|Νοέμβριος|Δεκέμβριος
+date.japanese.period.sw	am=π.μ.|pm=μ.μ.|morning1=πρωί|afternoon1=μεσημέρι|evening1=απόγευμα|night1=βράδυ
+date.japanese.styles	EEEE, d MMMM, y G|d MMMM, y G|d MMM, y G|d/M/yy
+date.persian.era.a	AP
+date.persian.month.fa	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.month.fw	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.period.sw	am=π.μ.|pm=μ.μ.|morning1=πρωί|afternoon1=μεσημέρι|evening1=απόγευμα|night1=βράδυ
+date.roc.era.a	προ R.O.C.|ROC
+date.roc.month.fa	Ιαν|Φεβ|Μαρ|Απρ|Μαΐ|Ιουν|Ιουλ|Αυγ|Σεπ|Οκτ|Νοε|Δεκ
+date.roc.month.fn	Ι|Φ|Μ|Α|Μ|Ι|Ι|Α|Σ|Ο|Ν|Δ
+date.roc.month.fw	Ιανουαρίου|Φεβρουαρίου|Μαρτίου|Απριλίου|Μαΐου|Ιουνίου|Ιουλίου|Αυγούστου|Σεπτεμβρίου|Οκτωβρίου|Νοεμβρίου|Δεκεμβρίου
+date.roc.month.sa	Ιαν|Φεβ|Μάρ|Απρ|Μάι|Ιούν|Ιούλ|Αύγ|Σεπ|Οκτ|Νοέ|Δεκ
+date.roc.month.sw	Ιανουάριος|Φεβρουάριος|Μάρτιος|Απρίλιος|Μάιος|Ιούνιος|Ιούλιος|Αύγουστος|Σεπτέμβριος|Οκτώβριος|Νοέμβριος|Δεκέμβριος
+date.roc.period.sw	am=π.μ.|pm=μ.μ.|morning1=πρωί|afternoon1=μεσημέρι|evening1=απόγευμα|night1=βράδυ
 grouping	1
 list.conjunction.long	{0} και {1}|{0}, {1}|{0}, {1}|{0} και {1}
 list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
@@ -1526,6 +1814,579 @@ unit.short.terabyte	TB||{0} TB
 unit.short.week	εβδομάδες|{0}/εβδ.|{0} εβδ.
 unit.short.yard	γιάρδες||{0} γρδ
 unit.short.year	έτη|{0}/έτ.|{0} έτ.
+zone	GMT{0}|+HH:mm;-HH:mm|Ώρα ({0})|[{1} ({0})]
+zone.meta.Acre	Ώρα Άκρε|Χειμερινή ώρα Άκρε|Θερινή ώρα Άκρε|||
+zone.meta.Afghanistan	|Ώρα Αφγανιστάν||||
+zone.meta.Africa_Central	|Ώρα Κεντρικής Αφρικής||||
+zone.meta.Africa_Eastern	|Ώρα Ανατολικής Αφρικής||||
+zone.meta.Africa_Southern	|Χειμερινή ώρα Νότιας Αφρικής||||
+zone.meta.Africa_Western	|Ώρα Δυτικής Αφρικής||||
+zone.meta.Alaska	Ώρα Αλάσκας|Χειμερινή ώρα Αλάσκας|Θερινή ώρα Αλάσκας|||
+zone.meta.Amazon	Ώρα Αμαζονίου|Χειμερινή ώρα Αμαζονίου|Θερινή ώρα Αμαζονίου|||
+zone.meta.America_Central	Κεντρική ώρα Βόρειας Αμερικής|Κεντρική χειμερινή ώρα Βόρειας Αμερικής|Κεντρική θερινή ώρα Βόρειας Αμερικής|||
+zone.meta.America_Eastern	Ανατολική ώρα Βόρειας Αμερικής|Ανατολική χειμερινή ώρα Βόρειας Αμερικής|Ανατολική θερινή ώρα Βόρειας Αμερικής|||
+zone.meta.America_Mountain	Ορεινή ώρα Βόρειας Αμερικής|Ορεινή χειμερινή ώρα Βόρειας Αμερικής|Ορεινή θερινή ώρα Βόρειας Αμερικής|||
+zone.meta.America_Pacific	Ώρα Ειρηνικού|Χειμερινή ώρα Ειρηνικού|Θερινή ώρα Ειρηνικού|||
+zone.meta.Anadyr	Ώρα Αναντίρ|Χειμερινή ώρα Αναντίρ|Θερινή ώρα Αναντίρ|||
+zone.meta.Apia	Ώρα Απία|Χειμερινή ώρα Απία|Θερινή ώρα Απία|||
+zone.meta.Arabian	Αραβική ώρα|Αραβική χειμερινή ώρα|Αραβική θερινή ώρα|||
+zone.meta.Argentina	Ώρα Αργεντινής|Χειμερινή ώρα Αργεντινής|Θερινή ώρα Αργεντινής|||
+zone.meta.Argentina_Western	Ώρα Δυτικής Αργεντινής|Χειμερινή ώρα Δυτικής Αργεντινής|Θερινή ώρα Δυτικής Αργεντινής|||
+zone.meta.Armenia	Ώρα Αρμενίας|Χειμερινή ώρα Αρμενίας|Θερινή ώρα Αρμενίας|||
+zone.meta.Atlantic	Ώρα Ατλαντικού|Χειμερινή ώρα Ατλαντικού|Θερινή ώρα Ατλαντικού|||
+zone.meta.Australia_Central	Ώρα Κεντρικής Αυστραλίας|Χειμερινή ώρα Κεντρικής Αυστραλίας|Θερινή ώρα Κεντρικής Αυστραλίας|||
+zone.meta.Australia_CentralWestern	Ώρα Κεντροδυτικής Αυστραλίας|Χειμερινή ώρα Κεντροδυτικής Αυστραλίας|Θερινή ώρα Κεντροδυτικής Αυστραλίας|||
+zone.meta.Australia_Eastern	Ώρα Ανατολικής Αυστραλίας|Χειμερινή ώρα Ανατολικής Αυστραλίας|Θερινή ώρα Ανατολικής Αυστραλίας|||
+zone.meta.Australia_Western	Ώρα Δυτικής Αυστραλίας|Χειμερινή ώρα Δυτικής Αυστραλίας|Θερινή ώρα Δυτικής Αυστραλίας|||
+zone.meta.Azerbaijan	Ώρα Αζερμπαϊτζάν|Χειμερινή ώρα Αζερμπαϊτζάν|Θερινή ώρα Αζερμπαϊτζάν|||
+zone.meta.Azores	Ώρα Αζορών|Χειμερινή ώρα Αζορών|Θερινή ώρα Αζορών|||
+zone.meta.Bangladesh	Ώρα Μπανγκλαντές|Χειμερινή ώρα Μπανγκλαντές|Θερινή ώρα Μπανγκλαντές|||
+zone.meta.Bhutan	|Ώρα Μπουτάν||||
+zone.meta.Bolivia	|Ώρα Βολιβίας||||
+zone.meta.Brasilia	Ώρα Μπραζίλιας|Χειμερινή ώρα Μπραζίλιας|Θερινή ώρα Μπραζίλιας|||
+zone.meta.Brunei	|Ώρα Μπρουνέι Νταρουσαλάμ||||
+zone.meta.Cape_Verde	Ώρα Πράσινου Ακρωτηρίου|Χειμερινή ώρα Πράσινου Ακρωτηρίου|Θερινή ώρα Πράσινου Ακρωτηρίου|||
+zone.meta.Chamorro	|Ώρα Τσαμόρο||||
+zone.meta.Chatham	Ώρα Τσάταμ|Χειμερινή ώρα Τσάταμ|Θερινή ώρα Τσάταμ|||
+zone.meta.Chile	Ώρα Χιλής|Χειμερινή ώρα Χιλής|Θερινή ώρα Χιλής|||
+zone.meta.China	Ώρα Κίνας|Χειμερινή ώρα Κίνας|Θερινή ώρα Κίνας|||
+zone.meta.Christmas	|Ώρα Νήσου Χριστουγέννων||||
+zone.meta.Cocos	|Ώρα Νήσων Κόκος||||
+zone.meta.Colombia	Ώρα Κολομβίας|Χειμερινή ώρα Κολομβίας|Θερινή ώρα Κολομβίας|||
+zone.meta.Cook	Ώρα Νήσων Κουκ|Χειμερινή ώρα Νήσων Κουκ|Θερινή ώρα Νήσων Κουκ|||
+zone.meta.Cuba	Ώρα Κούβας|Χειμερινή ώρα Κούβας|Θερινή ώρα Κούβας|||
+zone.meta.Davis	|Ώρα Ντέιβις||||
+zone.meta.DumontDUrville	|Ώρα Ντιμόν ντ’ Ουρβίλ||||
+zone.meta.East_Timor	|Ώρα Ανατολικού Τιμόρ||||
+zone.meta.Easter	Ώρα Νήσου Πάσχα|Χειμερινή ώρα Νήσου Πάσχα|Θερινή ώρα Νήσου Πάσχα|||
+zone.meta.Ecuador	|Ώρα Ισημερινού||||
+zone.meta.Europe_Central	Ώρα Κεντρικής Ευρώπης|Χειμερινή ώρα Κεντρικής Ευρώπης|Θερινή ώρα Κεντρικής Ευρώπης|CET|CET|CEST
+zone.meta.Europe_Eastern	Ώρα Ανατολικής Ευρώπης|Χειμερινή ώρα Ανατολικής Ευρώπης|Θερινή ώρα Ανατολικής Ευρώπης|EET|EET|EEST
+zone.meta.Europe_Further_Eastern	|Ώρα περαιτέρω Ανατολικής Ευρώπης||||
+zone.meta.Europe_Western	Ώρα Δυτικής Ευρώπης|Χειμερινή ώρα Δυτικής Ευρώπης|Θερινή ώρα Δυτικής Ευρώπης|WET|WET|WEST
+zone.meta.Falkland	Ώρα Νήσων Φόκλαντ|Χειμερινή ώρα Νήσων Φόκλαντ|Θερινή ώρα Νήσων Φόκλαντ|||
+zone.meta.Fiji	Ώρα Φίτζι|Χειμερινή ώρα Φίτζι|Θερινή ώρα Φίτζι|||
+zone.meta.French_Guiana	|Ώρα Γαλλικής Γουιάνας||||
+zone.meta.French_Southern	|Ώρα Γαλλικού Νότου και Ανταρκτικής||||
+zone.meta.GMT	|Μέση ώρα Γκρίνουιτς||||
+zone.meta.Galapagos	|Ώρα Γκαλάπαγκος||||
+zone.meta.Gambier	|Ώρα Γκάμπιερ||||
+zone.meta.Georgia	Ώρα Γεωργίας|Χειμερινή ώρα Γεωργίας|Θερινή ώρα Γεωργίας|||
+zone.meta.Gilbert_Islands	|Ώρα Νήσων Γκίλμπερτ||||
+zone.meta.Greenland_Eastern	Ώρα Ανατολικής Γροιλανδίας|Χειμερινή ώρα Ανατολικής Γροιλανδίας|Θερινή ώρα Ανατολικής Γροιλανδίας|||
+zone.meta.Greenland_Western	Ώρα Δυτικής Γροιλανδίας|Χειμερινή ώρα Δυτικής Γροιλανδίας|Θερινή ώρα Δυτικής Γροιλανδίας|||
+zone.meta.Guam	|Ώρα Γκουάμ||||
+zone.meta.Gulf	|Ώρα Κόλπου||||
+zone.meta.Guyana	|Ώρα Γουιάνας||||
+zone.meta.Hawaii	|Χειμερινή ώρα Χαβάης-Αλεούτιων Νήσων||||
+zone.meta.Hawaii_Aleutian	Ώρα Χαβάης-Αλεούτιων Νήσων|Χειμερινή ώρα Χαβάης-Αλεούτιων Νήσων|Θερινή ώρα Χαβάης-Αλεούτιων Νήσων|||
+zone.meta.Hong_Kong	Ώρα Χονγκ Κονγκ|Χειμερινή ώρα Χονγκ Κονγκ|Θερινή ώρα Χονγκ Κονγκ|||
+zone.meta.Hovd	Ώρα Χοβντ|Χειμερινή ώρα Χοβντ|Θερινή ώρα Χοβντ|||
+zone.meta.India	|Ώρα Ινδίας||||
+zone.meta.Indian_Ocean	|Ώρα Ινδικού Ωκεανού||||
+zone.meta.Indochina	|Ώρα Ινδοκίνας||||
+zone.meta.Indonesia_Central	|Ώρα Κεντρικής Ινδονησίας||||
+zone.meta.Indonesia_Eastern	|Ώρα Ανατολικής Ινδονησίας||||
+zone.meta.Indonesia_Western	|Ώρα Δυτικής Ινδονησίας||||
+zone.meta.Iran	Ώρα Ιράν|Χειμερινή ώρα Ιράν|Θερινή ώρα Ιράν|||
+zone.meta.Irkutsk	Ώρα Ιρκούτσκ|Χειμερινή ώρα Ιρκούτσκ|Θερινή ώρα Ιρκούτσκ|||
+zone.meta.Israel	Ώρα Ισραήλ|Χειμερινή ώρα Ισραήλ|Θερινή ώρα Ισραήλ|||
+zone.meta.Japan	Ώρα Ιαπωνίας|Χειμερινή ώρα Ιαπωνίας|Θερινή ώρα Ιαπωνίας|||
+zone.meta.Kamchatka	Ώρα Καμτσάτκα|Χειμερινή ώρα Πετροπαβλόβσκ-Καμτσάτσκι|Θερινή ώρα Πετροπαβλόβσκ-Καμτσάτσκι|||
+zone.meta.Kazakhstan	|Ώρα Καζακστάν||||
+zone.meta.Kazakhstan_Eastern	|Ώρα Ανατολικού Καζακστάν||||
+zone.meta.Kazakhstan_Western	|Ώρα Δυτικού Καζακστάν||||
+zone.meta.Korea	Ώρα Κορέας|Χειμερινή ώρα Κορέας|Θερινή ώρα Κορέας|||
+zone.meta.Kosrae	|Ώρα Κόσραϊ||||
+zone.meta.Krasnoyarsk	Ώρα Κρασνογιάρσκ|Χειμερινή ώρα Κρασνογιάρσκ|Θερινή ώρα Κρασνογιάρσκ|||
+zone.meta.Kyrgystan	|Ώρα Κιργιστάν||||
+zone.meta.Line_Islands	|Ώρα Νήσων Λάιν||||
+zone.meta.Lord_Howe	Ώρα Λορντ Χάου|Χειμερινή ώρα Λορντ Χάου|Θερινή ώρα Λορντ Χάου|||
+zone.meta.Macau	Ώρα Μακάο|Χειμερινή ώρα Μακάο|Θερινή ώρα Μακάο|||
+zone.meta.Magadan	Ώρα Μαγκαντάν|Χειμερινή ώρα Μαγκαντάν|Θερινή ώρα Μαγκαντάν|||
+zone.meta.Malaysia	|Ώρα Μαλαισίας||||
+zone.meta.Maldives	|Ώρα Μαλδίβων||||
+zone.meta.Marquesas	|Ώρα Μαρκέζας||||
+zone.meta.Marshall_Islands	|Ώρα Νήσων Μάρσαλ||||
+zone.meta.Mauritius	Ώρα Μαυρίκιου|Χειμερινή ώρα Μαυρίκιου|Θερινή ώρα Μαυρίκιου|||
+zone.meta.Mawson	|Ώρα Μόσον||||
+zone.meta.Mexico_Pacific	Ώρα Ειρηνικού Μεξικού|Χειμερινή ώρα Ειρηνικού Μεξικού|Θερινή ώρα Ειρηνικού Μεξικού|||
+zone.meta.Mongolia	Ώρα Ουλάν Μπατόρ|Χειμερινή ώρα Ουλάν Μπατόρ|Θερινή ώρα Ουλάν Μπατόρ|||
+zone.meta.Moscow	Ώρα Μόσχας|Χειμερινή ώρα Μόσχας|Θερινή ώρα Μόσχας|||
+zone.meta.Myanmar	|Ώρα Μιανμάρ||||
+zone.meta.Nauru	|Ώρα Ναούρου||||
+zone.meta.Nepal	|Ώρα Νεπάλ||||
+zone.meta.New_Caledonia	Ώρα Νέας Καληδονίας|Χειμερινή ώρα Νέας Καληδονίας|Θερινή ώρα Νέας Καληδονίας|||
+zone.meta.New_Zealand	Ώρα Νέας Ζηλανδίας|Χειμερινή ώρα Νέας Ζηλανδίας|Θερινή ώρα Νέας Ζηλανδίας|||
+zone.meta.Newfoundland	Ώρα Νέας Γης|Χειμερινή ώρα Νέας Γης|Θερινή ώρα Νέας Γης|||
+zone.meta.Niue	|Ώρα Νιούε||||
+zone.meta.Norfolk	Ώρα Νήσου Νόρφολκ|Χειμερινή ώρα Νήσου Νόρφολκ|Θερινή ώρα Νήσου Νόρφολκ|||
+zone.meta.Noronha	Ώρα Φερνάρντο ντε Νορόνια|Χειμερινή ώρα Φερνάρντο ντε Νορόνια|Θερινή ώρα Φερνάρντο ντε Νορόνια|||
+zone.meta.North_Mariana	|Ώρα Νησιών Βόρειες Μαριάνες||||
+zone.meta.Novosibirsk	Ώρα Νοβοσιμπίρσκ|Χειμερινή ώρα Νοβοσιμπίρσκ|Θερινή ώρα Νοβοσιμπίρσκ|||
+zone.meta.Omsk	Ώρα Ομσκ|Χειμερινή ώρα Ομσκ|Θερινή ώρα Ομσκ|||
+zone.meta.Pakistan	Ώρα Πακιστάν|Χειμερινή ώρα Πακιστάν|Θερινή ώρα Πακιστάν|||
+zone.meta.Palau	|Ώρα Παλάου||||
+zone.meta.Papua_New_Guinea	|Ώρα Παπούας Νέας Γουινέας||||
+zone.meta.Paraguay	Ώρα Παραγουάης|Χειμερινή ώρα Παραγουάης|Θερινή ώρα Παραγουάης|||
+zone.meta.Peru	Ώρα Περού|Χειμερινή ώρα Περού|Θερινή ώρα Περού|||
+zone.meta.Philippines	Ώρα Φιλιππινών|Χειμερινή ώρα Φιλιππινών|Θερινή ώρα Φιλιππινών|||
+zone.meta.Phoenix_Islands	|Ώρα Νήσων Φοίνιξ||||
+zone.meta.Pierre_Miquelon	Ώρα Σεν Πιερ και Μικελόν|Χειμερινή ώρα Σεν Πιερ και Μικελόν|Θερινή ώρα Σεν Πιερ και Μικελόν|||
+zone.meta.Pitcairn	|Ώρα Πίτκερν||||
+zone.meta.Ponape	|Ώρα Πονάπε||||
+zone.meta.Pyongyang	|Ώρα Πιονγιάνγκ||||
+zone.meta.Reunion	|Ώρα Ρεϊνιόν||||
+zone.meta.Rothera	|Ώρα Ρόθερα||||
+zone.meta.Sakhalin	Ώρα Σαχαλίνης|Χειμερινή ώρα Σαχαλίνης|Θερινή ώρα Σαχαλίνης|||
+zone.meta.Samara	Ώρα Σάμαρας|Χειμερινή ώρα Σάμαρας|Θερινή ώρα Σαμάρας|||
+zone.meta.Samoa	Ώρα Σαμόα|Χειμερινή ώρα Σαμόα|Θερινή ώρα Σαμόα|||
+zone.meta.Seychelles	|Ώρα Σεϋχελλών||||
+zone.meta.Singapore	|Ώρα Σιγκαπούρης||||
+zone.meta.Solomon	|Ώρα Νήσων Σολομώντος||||
+zone.meta.South_Georgia	|Ώρα Νότιας Γεωργίας||||
+zone.meta.Suriname	|Ώρα Σουρινάμ||||
+zone.meta.Syowa	|Ώρα Σίοβα||||
+zone.meta.Tahiti	|Ώρα Ταϊτής||||
+zone.meta.Taipei	Ώρα Ταϊπέι|Χειμερινή ώρα Ταϊπέι|Θερινή ώρα Ταϊπέι|||
+zone.meta.Tajikistan	|Ώρα Τατζικιστάν||||
+zone.meta.Tokelau	|Ώρα Τοκελάου||||
+zone.meta.Tonga	Ώρα Τόνγκα|Χειμερινή ώρα Τόνγκα|Θερινή ώρα Τόνγκα|||
+zone.meta.Truk	|Ώρα Τσουκ||||
+zone.meta.Turkey	Ώρα Τουρκίας|Χειμερινή ώρα Τουρκίας|Θερινή ώρα Τουρκίας|||
+zone.meta.Turkmenistan	Ώρα Τουρκμενιστάν|Χειμερινή ώρα Τουρκμενιστάν|Θερινή ώρα Τουρκμενιστάν|||
+zone.meta.Tuvalu	|Ώρα Τουβαλού||||
+zone.meta.Uruguay	Ώρα Ουρουγουάης|Χειμερινή ώρα Ουρουγουάης|Θερινή ώρα Ουρουγουάης|||
+zone.meta.Uzbekistan	Ώρα Ουζμπεκιστάν|Χειμερινή ώρα Ουζμπεκιστάν|Θερινή ώρα Ουζμπεκιστάν|||
+zone.meta.Vanuatu	Ώρα Βανουάτου|Χειμερινή ώρα Βανουάτου|Θερινή ώρα Βανουάτου|||
+zone.meta.Venezuela	|Ώρα Βενεζουέλας||||
+zone.meta.Vladivostok	Ώρα Βλαδιβοστόκ|Χειμερινή ώρα Βλαδιβοστόκ|Θερινή ώρα Βλαδιβοστόκ|||
+zone.meta.Volgograd	Ώρα Βόλγκογκραντ|Χειμερινή ώρα Βόλγκογκραντ|Θερινή ώρα Βόλγκογκραντ|||
+zone.meta.Vostok	|Ώρα Βόστοκ||||
+zone.meta.Wake	|Ώρα Νήσου Γουέικ||||
+zone.meta.Wallis	|Ώρα Ουάλις και Φουτούνα||||
+zone.meta.Yakutsk	Ώρα Γιακούτσκ|Χειμερινή ώρα Γιακούτσκ|Θερινή ώρα Γιακούτσκ|||
+zone.meta.Yekaterinburg	Ώρα Αικατερινούπολης|Χειμερινή ώρα Αικατερινούπολης|Θερινή ώρα Αικατερινούπολης|||
+zone.meta.Yukon	|Ώρα Γιούκον||||
+zone.name.Africa/Abidjan	Αμπιτζάν||||||
+zone.name.Africa/Accra	Άκρα||||||
+zone.name.Africa/Addis_Ababa	Αντίς Αμπέμπα||||||
+zone.name.Africa/Algiers	Αλγέρι||||||
+zone.name.Africa/Asmara	Ασμάρα||||||
+zone.name.Africa/Bamako	Μπαμάκο||||||
+zone.name.Africa/Bangui	Μπανγκί||||||
+zone.name.Africa/Banjul	Μπανζούλ||||||
+zone.name.Africa/Bissau	Μπισάου||||||
+zone.name.Africa/Blantyre	Μπλαντάιρ||||||
+zone.name.Africa/Brazzaville	Μπραζαβίλ||||||
+zone.name.Africa/Bujumbura	Μπουζουμπούρα||||||
+zone.name.Africa/Cairo	Κάιρο||||||
+zone.name.Africa/Casablanca	Καζαμπλάνκα||||||
+zone.name.Africa/Ceuta	Θέουτα||||||
+zone.name.Africa/Conakry	Κόνακρι||||||
+zone.name.Africa/Dakar	Ντακάρ||||||
+zone.name.Africa/Dar_es_Salaam	Νταρ ες Σαλάμ||||||
+zone.name.Africa/Djibouti	Τζιμπουτί||||||
+zone.name.Africa/Douala	Ντουάλα||||||
+zone.name.Africa/El_Aaiun	Ελ Αγιούν||||||
+zone.name.Africa/Freetown	Φρίταουν||||||
+zone.name.Africa/Gaborone	Γκαμπορόνε||||||
+zone.name.Africa/Harare	Χαράρε||||||
+zone.name.Africa/Johannesburg	Γιοχάνεσμπουργκ||||||
+zone.name.Africa/Juba	Τζούμπα||||||
+zone.name.Africa/Kampala	Καμπάλα||||||
+zone.name.Africa/Khartoum	Χαρτούμ||||||
+zone.name.Africa/Kigali	Κιγκάλι||||||
+zone.name.Africa/Kinshasa	Κινσάσα||||||
+zone.name.Africa/Lagos	Λάγκος||||||
+zone.name.Africa/Libreville	Λιμπρεβίλ||||||
+zone.name.Africa/Lome	Λομέ||||||
+zone.name.Africa/Luanda	Λουάντα||||||
+zone.name.Africa/Lubumbashi	Λουμπουμπάσι||||||
+zone.name.Africa/Lusaka	Λουζάκα||||||
+zone.name.Africa/Malabo	Μαλάμπο||||||
+zone.name.Africa/Maputo	Μαπούτο||||||
+zone.name.Africa/Maseru	Μασέρου||||||
+zone.name.Africa/Mbabane	Μπαμπάνε||||||
+zone.name.Africa/Mogadishu	Μογκαντίσου||||||
+zone.name.Africa/Monrovia	Μονρόβια||||||
+zone.name.Africa/Nairobi	Ναϊρόμπι||||||
+zone.name.Africa/Ndjamena	Ντζαμένα||||||
+zone.name.Africa/Niamey	Νιαμέι||||||
+zone.name.Africa/Nouakchott	Νουακσότ||||||
+zone.name.Africa/Ouagadougou	Ουαγκαντούγκου||||||
+zone.name.Africa/Porto-Novo	Πόρτο-Νόβο||||||
+zone.name.Africa/Sao_Tome	Σάο Τομέ||||||
+zone.name.Africa/Tripoli	Τρίπολη||||||
+zone.name.Africa/Tunis	Τύνιδα||||||
+zone.name.Africa/Windhoek	Βίντχουκ||||||
+zone.name.America/Adak	Άντακ||||||
+zone.name.America/Anchorage	Άνκορατζ||||||
+zone.name.America/Anguilla	Ανγκουίλα||||||
+zone.name.America/Antigua	Αντίγκουα||||||
+zone.name.America/Araguaina	Αραγκουάινα||||||
+zone.name.America/Argentina/Buenos_Aires	Μπουένος Άιρες||||||
+zone.name.America/Argentina/Catamarca	Καταμάρκα||||||
+zone.name.America/Argentina/Cordoba	Κόρδοβα||||||
+zone.name.America/Argentina/Jujuy	Χουχούι||||||
+zone.name.America/Argentina/La_Rioja	Λα Ριόχα||||||
+zone.name.America/Argentina/Mendoza	Μεντόζα||||||
+zone.name.America/Argentina/Rio_Gallegos	Ρίο Γκαγιέγκος||||||
+zone.name.America/Argentina/Salta	Σάλτα||||||
+zone.name.America/Argentina/San_Juan	Σαν Χουάν||||||
+zone.name.America/Argentina/San_Luis	Σαν Λούις||||||
+zone.name.America/Argentina/Tucuman	Τουκουμάν||||||
+zone.name.America/Argentina/Ushuaia	Ουσουάια||||||
+zone.name.America/Aruba	Αρούμπα||||||
+zone.name.America/Asuncion	Ασουνσιόν||||||
+zone.name.America/Atikokan	Ατικόκαν||||||
+zone.name.America/Bahia	Μπαΐα||||||
+zone.name.America/Bahia_Banderas	Μπαΐα ντε Μπαντέρας||||||
+zone.name.America/Barbados	Μπαρμπέιντος||||||
+zone.name.America/Belem	Μπελέμ||||||
+zone.name.America/Belize	Μπελίζ||||||
+zone.name.America/Blanc-Sablon	Μπλαν Σαμπλόν||||||
+zone.name.America/Boa_Vista	Μπόα Βίστα||||||
+zone.name.America/Bogota	Μπογκοτά||||||
+zone.name.America/Boise	Μπόιζι||||||
+zone.name.America/Cambridge_Bay	Κέμπριτζ Μπέι||||||
+zone.name.America/Campo_Grande	Κάμπο Γκράντε||||||
+zone.name.America/Cancun	Κανκούν||||||
+zone.name.America/Caracas	Καράκας||||||
+zone.name.America/Cayenne	Καγιέν||||||
+zone.name.America/Cayman	Κέιμαν||||||
+zone.name.America/Chicago	Σικάγο||||||
+zone.name.America/Chihuahua	Τσιουάουα||||||
+zone.name.America/Ciudad_Juarez	Σιουδάδ Χουάρες||||||
+zone.name.America/Costa_Rica	Κόστα Ρίκα||||||
+zone.name.America/Coyhaique	Κοϊάικε||||||
+zone.name.America/Creston	Κρέστον||||||
+zone.name.America/Cuiaba	Κουιαμπά||||||
+zone.name.America/Curacao	Κουρασάο||||||
+zone.name.America/Danmarkshavn	Ντανμαρκσάβν||||||
+zone.name.America/Dawson	Ντόσον||||||
+zone.name.America/Dawson_Creek	Ντόσον Κρικ||||||
+zone.name.America/Denver	Ντένβερ||||||
+zone.name.America/Detroit	Ντιτρόιτ||||||
+zone.name.America/Dominica	Ντομίνικα||||||
+zone.name.America/Edmonton	Έντμοντον||||||
+zone.name.America/Eirunepe	Εϊρουνεπέ||||||
+zone.name.America/El_Salvador	Ελ Σαλβαδόρ||||||
+zone.name.America/Fort_Nelson	Φορτ Νέλσον||||||
+zone.name.America/Fortaleza	Φορταλέζα||||||
+zone.name.America/Glace_Bay	Γκλέις Μπέι||||||
+zone.name.America/Goose_Bay	Γκους Μπέι||||||
+zone.name.America/Grand_Turk	Γκραντ Τουρκ||||||
+zone.name.America/Grenada	Γρενάδα||||||
+zone.name.America/Guadeloupe	Γουαδελούπη||||||
+zone.name.America/Guatemala	Γουατεμάλα||||||
+zone.name.America/Guayaquil	Γκουαγιακίλ||||||
+zone.name.America/Guyana	Γουιάνα||||||
+zone.name.America/Halifax	Χάλιφαξ||||||
+zone.name.America/Havana	Αβάνα||||||
+zone.name.America/Hermosillo	Ερμοσίγιο||||||
+zone.name.America/Indiana/Indianapolis	Ιντιανάπολις||||||
+zone.name.America/Indiana/Knox	Νοξ, Ιντιάνα||||||
+zone.name.America/Indiana/Marengo	Μαρένγκο, Ιντιάνα||||||
+zone.name.America/Indiana/Petersburg	Πίτερσμπεργκ, Ιντιάνα||||||
+zone.name.America/Indiana/Tell_City	Τελ Σίτι, Ιντιάνα||||||
+zone.name.America/Indiana/Vevay	Βιβέι, Ιντιάνα||||||
+zone.name.America/Indiana/Vincennes	Βανσέν, Ιντιάνα||||||
+zone.name.America/Indiana/Winamac	Γουίναμακ, Ιντιάνα||||||
+zone.name.America/Inuvik	Ινούβικ||||||
+zone.name.America/Iqaluit	Ικαλούιτ||||||
+zone.name.America/Jamaica	Τζαμάικα||||||
+zone.name.America/Juneau	Τζούνο||||||
+zone.name.America/Kentucky/Louisville	Λούιβιλ||||||
+zone.name.America/Kentucky/Monticello	Μοντιτσέλο, Κεντάκι||||||
+zone.name.America/Kralendijk	Κράλεντικ||||||
+zone.name.America/La_Paz	Λα Παζ||||||
+zone.name.America/Lima	Λίμα||||||
+zone.name.America/Los_Angeles	Λος Άντζελες||||||
+zone.name.America/Lower_Princes	Lower Prince’s Quarter||||||
+zone.name.America/Maceio	Μασεϊό||||||
+zone.name.America/Managua	Μανάγκουα||||||
+zone.name.America/Manaus	Μανάους||||||
+zone.name.America/Marigot	Μαριγκό||||||
+zone.name.America/Martinique	Μαρτινίκα||||||
+zone.name.America/Matamoros	Ματαμόρος||||||
+zone.name.America/Mazatlan	Μαζατλάν||||||
+zone.name.America/Menominee	Μενομίνε||||||
+zone.name.America/Merida	Μέριδα||||||
+zone.name.America/Metlakatla	Μετλακάτλα||||||
+zone.name.America/Mexico_City	Πόλη του Μεξικού||||||
+zone.name.America/Miquelon	Μικελόν||||||
+zone.name.America/Moncton	Μόνκτον||||||
+zone.name.America/Monterrey	Μοντερέι||||||
+zone.name.America/Montevideo	Μοντεβιδέο||||||
+zone.name.America/Montserrat	Μονσεράτ||||||
+zone.name.America/Nassau	Νασάου||||||
+zone.name.America/New_York	Νέα Υόρκη||||||
+zone.name.America/Nome	Νόμε||||||
+zone.name.America/Noronha	Νορόνια||||||
+zone.name.America/North_Dakota/Beulah	Μπέουλα, Βόρεια Ντακότα||||||
+zone.name.America/North_Dakota/Center	Σέντερ, Βόρεια Ντακότα||||||
+zone.name.America/North_Dakota/New_Salem	Νιου Σέιλεμ, Βόρεια Ντακότα||||||
+zone.name.America/Nuuk	Νουούκ||||||
+zone.name.America/Ojinaga	Οχινάγκα||||||
+zone.name.America/Panama	Παναμάς||||||
+zone.name.America/Paramaribo	Παραμαρίμπο||||||
+zone.name.America/Phoenix	Φοίνιξ||||||
+zone.name.America/Port-au-Prince	Πορτ-ο-Πρενς||||||
+zone.name.America/Port_of_Spain	Πορτ οφ Σπέιν||||||
+zone.name.America/Porto_Velho	Πόρτο Βέλιο||||||
+zone.name.America/Puerto_Rico	Πουέρτο Ρίκο||||||
+zone.name.America/Punta_Arenas	Πούντα Αρένας||||||
+zone.name.America/Rankin_Inlet	Ράνκιν Ίνλετ||||||
+zone.name.America/Recife	Ρεσίφε||||||
+zone.name.America/Regina	Ρετζάινα||||||
+zone.name.America/Resolute	Ρέζολουτ||||||
+zone.name.America/Rio_Branco	Ρίο Μπράνκο||||||
+zone.name.America/Santarem	Σανταρέμ||||||
+zone.name.America/Santiago	Σαντιάγκο||||||
+zone.name.America/Santo_Domingo	Άγιος Δομίνικος||||||
+zone.name.America/Sao_Paulo	Σάο Πάολο||||||
+zone.name.America/Scoresbysund	Σκορεσμπίσουντ||||||
+zone.name.America/Sitka	Σίτκα||||||
+zone.name.America/St_Barthelemy	Άγιος Βαρθολομαίος||||||
+zone.name.America/St_Johns	Σεν Τζονς||||||
+zone.name.America/St_Kitts	Σεν Κιτς||||||
+zone.name.America/St_Lucia	Αγία Λουκία||||||
+zone.name.America/St_Thomas	Άγιος Θωμάς||||||
+zone.name.America/St_Vincent	Άγιος Βικέντιος||||||
+zone.name.America/Swift_Current	Σουίφτ Κάρεντ||||||
+zone.name.America/Tegucigalpa	Τεγκουσιγκάλπα||||||
+zone.name.America/Thule	Θούλη||||||
+zone.name.America/Tijuana	Τιχουάνα||||||
+zone.name.America/Toronto	Τορόντο||||||
+zone.name.America/Tortola	Τορτόλα||||||
+zone.name.America/Vancouver	Βανκούβερ||||||
+zone.name.America/Whitehorse	Γουάιτχορς||||||
+zone.name.America/Winnipeg	Γουίνιπεγκ||||||
+zone.name.America/Yakutat	Γιάκουτατ||||||
+zone.name.Antarctica/Casey	Κάσεϊ||||||
+zone.name.Antarctica/Davis	Ντέιβις||||||
+zone.name.Antarctica/DumontDUrville	Ντιμόν ντ’ Ουρβίλ||||||
+zone.name.Antarctica/Macquarie	Μακουάρι||||||
+zone.name.Antarctica/Mawson	Μόσον||||||
+zone.name.Antarctica/McMurdo	Μακμέρντο||||||
+zone.name.Antarctica/Palmer	Πάλμερ||||||
+zone.name.Antarctica/Rothera	Ρόθερα||||||
+zone.name.Antarctica/Syowa	Σίοβα||||||
+zone.name.Antarctica/Troll	Τρολ||||||
+zone.name.Antarctica/Vostok	Βόστοκ||||||
+zone.name.Arctic/Longyearbyen	Λόνγκιεαρμπιεν||||||
+zone.name.Asia/Aden	Άντεν||||||
+zone.name.Asia/Almaty	Αλμάτι||||||
+zone.name.Asia/Amman	Αμμάν||||||
+zone.name.Asia/Anadyr	Αναντίρ||||||
+zone.name.Asia/Aqtau	Ακτάου||||||
+zone.name.Asia/Aqtobe	Ακτόμπε||||||
+zone.name.Asia/Ashgabat	Ασχαμπάτ||||||
+zone.name.Asia/Atyrau	Ατιράου||||||
+zone.name.Asia/Baghdad	Βαγδάτη||||||
+zone.name.Asia/Bahrain	Μπαχρέιν||||||
+zone.name.Asia/Baku	Μπακού||||||
+zone.name.Asia/Bangkok	Μπανγκόκ||||||
+zone.name.Asia/Barnaul	Μπαρναούλ||||||
+zone.name.Asia/Beirut	Βυρητός||||||
+zone.name.Asia/Bishkek	Μπισκέκ||||||
+zone.name.Asia/Brunei	Μπρουνέι||||||
+zone.name.Asia/Chita	Τσιτά||||||
+zone.name.Asia/Colombo	Κολόμπο||||||
+zone.name.Asia/Damascus	Δαμασκός||||||
+zone.name.Asia/Dhaka	Ντάκα||||||
+zone.name.Asia/Dili	Ντίλι||||||
+zone.name.Asia/Dubai	Ντουμπάι||||||
+zone.name.Asia/Dushanbe	Ντουσάνμπε||||||
+zone.name.Asia/Famagusta	Αμμόχωστος||||||
+zone.name.Asia/Gaza	Γάζα||||||
+zone.name.Asia/Hebron	Χεβρώνα||||||
+zone.name.Asia/Ho_Chi_Minh	Πόλη Χο Τσι Μινχ||||||
+zone.name.Asia/Hong_Kong	Χονγκ Κονγκ||||||
+zone.name.Asia/Hovd	Χοβντ||||||
+zone.name.Asia/Irkutsk	Ιρκούτσκ||||||
+zone.name.Asia/Jakarta	Τζακάρτα||||||
+zone.name.Asia/Jayapura	Τζαγιαπούρα||||||
+zone.name.Asia/Jerusalem	Ιερουσαλήμ||||||
+zone.name.Asia/Kabul	Καμπούλ||||||
+zone.name.Asia/Kamchatka	Καμτσάτκα||||||
+zone.name.Asia/Karachi	Καράτσι||||||
+zone.name.Asia/Kathmandu	Κατμαντού||||||
+zone.name.Asia/Khandyga	Χαντίγκα||||||
+zone.name.Asia/Kolkata	Καλκούτα||||||
+zone.name.Asia/Krasnoyarsk	Κρασνογιάρσκ||||||
+zone.name.Asia/Kuala_Lumpur	Κουάλα Λουμπούρ||||||
+zone.name.Asia/Kuching	Κουτσίνγκ||||||
+zone.name.Asia/Kuwait	Κουβέιτ||||||
+zone.name.Asia/Macau	Μακάο||||||
+zone.name.Asia/Magadan	Μαγκαντάν||||||
+zone.name.Asia/Makassar	Μακασάρ||||||
+zone.name.Asia/Manila	Μανίλα||||||
+zone.name.Asia/Muscat	Μασκάτ||||||
+zone.name.Asia/Nicosia	Λευκωσία||||||
+zone.name.Asia/Novokuznetsk	Νοβοκουζνέτσκ||||||
+zone.name.Asia/Novosibirsk	Νοβοσιμπίρσκ||||||
+zone.name.Asia/Omsk	Ομσκ||||||
+zone.name.Asia/Oral	Οράλ||||||
+zone.name.Asia/Phnom_Penh	Πνομ Πενχ||||||
+zone.name.Asia/Pontianak	Πόντιανακ||||||
+zone.name.Asia/Pyongyang	Πιονγκγιάνγκ||||||
+zone.name.Asia/Qatar	Κατάρ||||||
+zone.name.Asia/Qostanay	Κοστανάι||||||
+zone.name.Asia/Qyzylorda	Κιζιλορντά||||||
+zone.name.Asia/Riyadh	Ριάντ||||||
+zone.name.Asia/Sakhalin	Σαχαλίνη||||||
+zone.name.Asia/Samarkand	Σαμαρκάνδη||||||
+zone.name.Asia/Seoul	Σεούλ||||||
+zone.name.Asia/Shanghai	Σανγκάη||||||
+zone.name.Asia/Singapore	Σιγκαπούρη||||||
+zone.name.Asia/Srednekolymsk	Σρεντνεκολίμσκ||||||
+zone.name.Asia/Taipei	Ταϊπέι||||||
+zone.name.Asia/Tashkent	Τασκένδη||||||
+zone.name.Asia/Tbilisi	Τιφλίδα||||||
+zone.name.Asia/Tehran	Τεχεράνη||||||
+zone.name.Asia/Thimphu	Θίμφου||||||
+zone.name.Asia/Tokyo	Τόκιο||||||
+zone.name.Asia/Tomsk	Τομσκ||||||
+zone.name.Asia/Ulaanbaatar	Ουλάν Μπατόρ||||||
+zone.name.Asia/Urumqi	Ουρούμτσι||||||
+zone.name.Asia/Ust-Nera	Ουστ-Νερά||||||
+zone.name.Asia/Vientiane	Βιεντιάν||||||
+zone.name.Asia/Vladivostok	Βλαδιβοστόκ||||||
+zone.name.Asia/Yakutsk	Γιακούτσκ||||||
+zone.name.Asia/Yangon	Ρανγκούν||||||
+zone.name.Asia/Yekaterinburg	Αικατερινούπολη||||||
+zone.name.Asia/Yerevan	Ερεβάν||||||
+zone.name.Atlantic/Azores	Αζόρες||||||
+zone.name.Atlantic/Bermuda	Βερμούδες||||||
+zone.name.Atlantic/Canary	Κανάρια||||||
+zone.name.Atlantic/Cape_Verde	Πράσινο Ακρωτήριο||||||
+zone.name.Atlantic/Faroe	Φερόες||||||
+zone.name.Atlantic/Madeira	Μαδέρα||||||
+zone.name.Atlantic/Reykjavik	Ρέυκιαβικ||||||
+zone.name.Atlantic/South_Georgia	Νότια Γεωργία||||||
+zone.name.Atlantic/St_Helena	Αγ. Ελένη||||||
+zone.name.Atlantic/Stanley	Στάνλεϊ||||||
+zone.name.Australia/Adelaide	Αδελαΐδα||||||
+zone.name.Australia/Brisbane	Μπρισμπέιν||||||
+zone.name.Australia/Broken_Hill	Μπρόκεν Χιλ||||||
+zone.name.Australia/Darwin	Ντάργουιν||||||
+zone.name.Australia/Eucla	Γιούκλα||||||
+zone.name.Australia/Hobart	Χόμπαρτ||||||
+zone.name.Australia/Lindeman	Λίντεμαν||||||
+zone.name.Australia/Lord_Howe	Λορντ Χάου||||||
+zone.name.Australia/Melbourne	Μελβούρνη||||||
+zone.name.Australia/Perth	Περθ||||||
+zone.name.Australia/Sydney	Σίδνεϊ||||||
+zone.name.Europe/Amsterdam	Άμστερνταμ||||||
+zone.name.Europe/Andorra	Ανδόρα||||||
+zone.name.Europe/Astrakhan	Αστραχάν||||||
+zone.name.Europe/Athens	Αθήνα||||||
+zone.name.Europe/Belgrade	Βελιγράδι||||||
+zone.name.Europe/Berlin	Βερολίνο||||||
+zone.name.Europe/Bratislava	Μπρατισλάβα||||||
+zone.name.Europe/Brussels	Βρυξέλλες||||||
+zone.name.Europe/Bucharest	Βουκουρέστι||||||
+zone.name.Europe/Budapest	Βουδαπέστη||||||
+zone.name.Europe/Busingen	Μπίσινγκεν||||||
+zone.name.Europe/Chisinau	Κισινάου||||||
+zone.name.Europe/Copenhagen	Κοπεγχάγη||||||
+zone.name.Europe/Dublin	Δουβλίνο|||Χειμερινή ώρα Ιρλανδίας|||
+zone.name.Europe/Gibraltar	Γιβραλτάρ||||||
+zone.name.Europe/Guernsey	Γκέρνζι||||||
+zone.name.Europe/Helsinki	Ελσίνκι||||||
+zone.name.Europe/Isle_of_Man	Νήσος του Μαν||||||
+zone.name.Europe/Istanbul	Κωνσταντινούπολη||||||
+zone.name.Europe/Jersey	Τζέρσεϊ||||||
+zone.name.Europe/Kaliningrad	Καλίνινγκραντ||||||
+zone.name.Europe/Kirov	Κίροφ||||||
+zone.name.Europe/Kyiv	Κίεβο||||||
+zone.name.Europe/Lisbon	Λισαβόνα||||||
+zone.name.Europe/Ljubljana	Λιουμπλιάνα||||||
+zone.name.Europe/London	Λονδίνο|||Θερινή ώρα Βρετανίας|||
+zone.name.Europe/Luxembourg	Λουξεμβούργο||||||
+zone.name.Europe/Madrid	Μαδρίτη||||||
+zone.name.Europe/Malta	Μάλτα||||||
+zone.name.Europe/Mariehamn	Μάριεχαμν||||||
+zone.name.Europe/Minsk	Μινσκ||||||
+zone.name.Europe/Monaco	Μονακό||||||
+zone.name.Europe/Moscow	Μόσχα||||||
+zone.name.Europe/Oslo	Όσλο||||||
+zone.name.Europe/Paris	Παρίσι||||||
+zone.name.Europe/Podgorica	Ποντγκόριτσα||||||
+zone.name.Europe/Prague	Πράγα||||||
+zone.name.Europe/Riga	Ρίγα||||||
+zone.name.Europe/Rome	Ρώμη||||||
+zone.name.Europe/Samara	Σαμάρα||||||
+zone.name.Europe/San_Marino	Άγιος Μαρίνος||||||
+zone.name.Europe/Sarajevo	Σαράγεβο||||||
+zone.name.Europe/Saratov	Σαράτοφ||||||
+zone.name.Europe/Simferopol	Συμφερόπολη||||||
+zone.name.Europe/Skopje	Σκόπια||||||
+zone.name.Europe/Sofia	Σόφια||||||
+zone.name.Europe/Stockholm	Στοκχόλμη||||||
+zone.name.Europe/Tallinn	Ταλίν||||||
+zone.name.Europe/Tirane	Τίρανα||||||
+zone.name.Europe/Ulyanovsk	Ουλιάνοφσκ||||||
+zone.name.Europe/Vaduz	Βαντούζ||||||
+zone.name.Europe/Vatican	Βατικανό||||||
+zone.name.Europe/Vienna	Βιέννη||||||
+zone.name.Europe/Vilnius	Βίλνιους||||||
+zone.name.Europe/Volgograd	Βόλγκοκραντ||||||
+zone.name.Europe/Warsaw	Βαρσοβία||||||
+zone.name.Europe/Zagreb	Ζάγκρεμπ||||||
+zone.name.Europe/Zurich	Ζυρίχη||||||
+zone.name.Indian/Antananarivo	Ανταναναρίβο||||||
+zone.name.Indian/Chagos	Τσάγκος||||||
+zone.name.Indian/Christmas	Νήσος Χριστουγέννων||||||
+zone.name.Indian/Cocos	Κόκος||||||
+zone.name.Indian/Comoro	Κομόρο||||||
+zone.name.Indian/Kerguelen	Κεργκελέν||||||
+zone.name.Indian/Mahe	Μάχε||||||
+zone.name.Indian/Maldives	Μαλδίβες||||||
+zone.name.Indian/Mauritius	Μαυρίκιος||||||
+zone.name.Indian/Mayotte	Μαγιότ||||||
+zone.name.Indian/Reunion	Ρεϊνιόν||||||
+zone.name.Pacific/Apia	Απία||||||
+zone.name.Pacific/Auckland	Όκλαντ||||||
+zone.name.Pacific/Bougainville	Μπουγκενβίλ||||||
+zone.name.Pacific/Chatham	Τσάταμ||||||
+zone.name.Pacific/Chuuk	Τσουκ||||||
+zone.name.Pacific/Easter	Νήσος Πάσχα||||||
+zone.name.Pacific/Efate	Εφάτε||||||
+zone.name.Pacific/Fakaofo	Φακαόφο||||||
+zone.name.Pacific/Fiji	Φίτζι||||||
+zone.name.Pacific/Funafuti	Φουναφούτι||||||
+zone.name.Pacific/Galapagos	Γκαλάπαγκος||||||
+zone.name.Pacific/Gambier	Γκάμπιερ||||||
+zone.name.Pacific/Guadalcanal	Γκουανταλκανάλ||||||
+zone.name.Pacific/Guam	Γκουάμ||||||
+zone.name.Pacific/Honolulu	Χονολουλού||||||
+zone.name.Pacific/Kanton	Καντών||||||
+zone.name.Pacific/Kiritimati	Κιριτιμάτι||||||
+zone.name.Pacific/Kosrae	Κόσραϊ||||||
+zone.name.Pacific/Kwajalein	Κουατζαλέιν||||||
+zone.name.Pacific/Majuro	Ματζούρο||||||
+zone.name.Pacific/Marquesas	Μαρκέζας||||||
+zone.name.Pacific/Midway	Μίντγουεϊ||||||
+zone.name.Pacific/Nauru	Ναούρου||||||
+zone.name.Pacific/Niue	Νιούε||||||
+zone.name.Pacific/Norfolk	Νόρφολκ||||||
+zone.name.Pacific/Noumea	Νουμέα||||||
+zone.name.Pacific/Pago_Pago	Πάγκο Πάγκο||||||
+zone.name.Pacific/Palau	Παλάου||||||
+zone.name.Pacific/Pitcairn	Πίτκερν||||||
+zone.name.Pacific/Pohnpei	Πονάπε||||||
+zone.name.Pacific/Port_Moresby	Πορτ Μόρεσμπι||||||
+zone.name.Pacific/Rarotonga	Ραροτόνγκα||||||
+zone.name.Pacific/Saipan	Σαϊπάν||||||
+zone.name.Pacific/Tahiti	Ταϊτή||||||
+zone.name.Pacific/Tarawa	Ταράουα||||||
+zone.name.Pacific/Tongatapu	Τονγκατάπου||||||
+zone.name.Pacific/Wake	Γουέικ||||||
+zone.name.Pacific/Wallis	Γουάλις||||||
+zone.name.UTC	||Συντονισμένη Παγκόσμια Ώρα|||UTC|
 =el-CY
 =el-polyton
 currency.AED	Ντιρὰμ Ἡνωμένων Ἀραβικῶν Ἐμιράτων|||ντιράμ Ηνωμένων Αραβικών Εμιράτων
@@ -1580,6 +2441,18 @@ currency.WST	Tala Δυτικῆς Σαμόας|||τάλα Σαμόα
 currency.XCD	Δολάριο Ἀνατολικῆς Καραϊβικῆς|EC$|$|δολάρια Ανατολικής Καραϊβικής|one=δολάριο Ανατολικής Καραϊβικής
 currency.YER	Rial Ὑεμένης|||ριάλ Υεμένης
 currency.ZAR	Ρὰντ Νότιας Ἀφρικῆς||R|ραντ Νότιας Αφρικής
+date.buddhist.month.fa	Ιαν|Φεβ|Μαρ|Απρ|Μαΐ|Ιουν|Ιουλ|Αὐγ|Σεπ|Ὀκτ|Νοε|Δεκ
+date.buddhist.month.fw	Ιανουαρίου|Φεβρουαρίου|Μαρτίου|Απριλίου|Μαΐου|Ιουνίου|Ιουλίου|Αὐγούστου|Σεπτεμβρίου|Ὀκτωβρίου|Νοεμβρίου|Δεκεμβρίου
+date.buddhist.month.sw	Ιανουάριος|Φεβρουάριος|Μάρτιος|Απρίλιος|Μάιος|Ιούνιος|Ιούλιος|Αὔγουστος|Σεπτέμβριος|Ὀκτώβριος|Νοέμβριος|Δεκέμβριος
+date.gregorian.month.fa	Ιαν|Φεβ|Μαρ|Απρ|Μαΐ|Ιουν|Ιουλ|Αὐγ|Σεπ|Ὀκτ|Νοε|Δεκ
+date.gregorian.month.fw	Ιανουαρίου|Φεβρουαρίου|Μαρτίου|Απριλίου|Μαΐου|Ιουνίου|Ιουλίου|Αὐγούστου|Σεπτεμβρίου|Ὀκτωβρίου|Νοεμβρίου|Δεκεμβρίου
+date.gregorian.month.sw	Ιανουάριος|Φεβρουάριος|Μάρτιος|Απρίλιος|Μάιος|Ιούνιος|Ιούλιος|Αὔγουστος|Σεπτέμβριος|Ὀκτώβριος|Νοέμβριος|Δεκέμβριος
+date.japanese.month.fa	Ιαν|Φεβ|Μαρ|Απρ|Μαΐ|Ιουν|Ιουλ|Αὐγ|Σεπ|Ὀκτ|Νοε|Δεκ
+date.japanese.month.fw	Ιανουαρίου|Φεβρουαρίου|Μαρτίου|Απριλίου|Μαΐου|Ιουνίου|Ιουλίου|Αὐγούστου|Σεπτεμβρίου|Ὀκτωβρίου|Νοεμβρίου|Δεκεμβρίου
+date.japanese.month.sw	Ιανουάριος|Φεβρουάριος|Μάρτιος|Απρίλιος|Μάιος|Ιούνιος|Ιούλιος|Αὔγουστος|Σεπτέμβριος|Ὀκτώβριος|Νοέμβριος|Δεκέμβριος
+date.roc.month.fa	Ιαν|Φεβ|Μαρ|Απρ|Μαΐ|Ιουν|Ιουλ|Αὐγ|Σεπ|Ὀκτ|Νοε|Δεκ
+date.roc.month.fw	Ιανουαρίου|Φεβρουαρίου|Μαρτίου|Απριλίου|Μαΐου|Ιουνίου|Ιουλίου|Αὐγούστου|Σεπτεμβρίου|Ὀκτωβρίου|Νοεμβρίου|Δεκεμβρίου
+date.roc.month.sw	Ιανουάριος|Φεβρουάριος|Μάρτιος|Απρίλιος|Μάιος|Ιούνιος|Ιούλιος|Αὔγουστος|Σεπτέμβριος|Ὀκτώβριος|Νοέμβριος|Δεκέμβριος
 name.calendar.buddhist	Βουδιστικὸ ἡμερολόγιο
 name.calendar.chinese	Κινεζικὸ ἡμερολόγιο
 name.calendar.gregory	Γρηγοριανὸ ἡμερολόγιο

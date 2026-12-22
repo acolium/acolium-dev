@@ -190,6 +190,276 @@ currency.YER	Rial Yaman||
 currency.ZAR	Rand Afrika Selatan||R
 currency.ZMW	Kwacha Zambia||ZK
 currency.ZWG	Emas Zimbabwe||
+date.buddhist.era.a	BE
+date.buddhist.month.fa	Jan|Feb|Mac|Apr|Mei|Jun|Jul|Ogo|Sep|Okt|Nov|Dis
+date.buddhist.month.fn	J|F|M|A|M|J|J|O|S|O|N|D
+date.buddhist.month.fw	Januari|Februari|Mac|April|Mei|Jun|Julai|Ogos|September|Oktober|November|Disember
+date.buddhist.period.sa	am=PG|pm=PTG|morning1=tengah malam|morning2=pagi|afternoon1=tengah hari|evening1=petang|night1=malam
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Ed	d, E
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	r MMM
+date.chinese.format.GyMMMEd	r MMM d, E
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	r MMM d
+date.chinese.format.GyMd	-
+date.chinese.format.MEd	MM-dd, E
+date.chinese.format.MMMEd	MMM d, E
+date.chinese.format.MMMMd	MMMM d
+date.chinese.format.MMMd	MMM d
+date.chinese.format.Md	MM-dd
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.h	h a
+date.chinese.format.hm	h:mm a
+date.chinese.format.hms	h:mm:ss a
+date.chinese.format.y	r(U)
+date.chinese.format.yyyy	r(U)
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	r-MM-dd, E
+date.chinese.format.yyyyMMM	r MMM
+date.chinese.format.yyyyMMMEd	r MMM d, E
+date.chinese.format.yyyyMMMM	r(U) MMMM
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	r MMM d
+date.chinese.format.yyyyMd	r-MM-dd
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.month.fa	Jan|Feb|Mac|Apr|Mei|Jun|Jul|Ogo|Sep|Okt|Nov|Dis
+date.chinese.month.fn	Jn|Fb|Mc|Ap|Me|Ju|Jl|Og|Sp|Ok|Nv|Ds
+date.chinese.month.fw	Januari|Februari|Mac|April|Mei|Jun|Julai|Ogos|September|Oktober|November|Disember
+date.chinese.month.sn	Jn|Fe|Mc|Ap|Me|Ju|Jl|Og|Sp|Ok|Nv|Ds
+date.chinese.period.sa	am=PG|pm=PTG|morning1=tengah malam|morning2=pagi|afternoon1=tengah hari|evening1=petang|night1=malam
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.M	M=MM–MM
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMM	M=LLL–LLL
+date.chinese.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.chinese.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	EEEE, d MMMM r(U)|d MMMM r(U)|d MMM r|d/M/r
+date.coptic.era.a	AM
+date.coptic.month.fa	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.period.sa	am=PG|pm=PTG|morning1=tengah malam|morning2=pagi|afternoon1=tengah hari|evening1=petang|night1=malam
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.month.sn	Jn|Fe|Mc|Ap|Me|Ju|Jl|Og|Sp|Ok|Nv|Ds
+date.dangi.period.sa	am=PG|pm=PTG|morning1=tengah malam|morning2=pagi|afternoon1=tengah hari|evening1=petang|night1=malam
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.period.sa	am=PG|pm=PTG|morning1=tengah malam|morning2=pagi|afternoon1=tengah hari|evening1=petang|night1=malam
+date.generic.era.a	ERA0|ERA1
+date.generic.format.Ed	E, d
+date.generic.format.GyMd	d/M/y GGGGG
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.MEd	E, d/M
+date.generic.format.MMdd	-
+date.generic.format.Md	d/M
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.y	y G
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	y G
+date.generic.format.yyyyM	M/y G
+date.generic.format.yyyyMEd	E, d/M/y G
+date.generic.format.yyyyMMM	MMM y G
+date.generic.format.yyyyMMMEd	E, d MMM y G
+date.generic.format.yyyyMMMM	MMMM y G
+date.generic.format.yyyyMMMd	d MMM y G
+date.generic.format.yyyyMd	d/M/y G
+date.generic.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sa	am=PG|pm=PTG|morning1=tengah malam|morning2=pagi|afternoon1=tengah hari|evening1=petang|night1=malam
+date.generic.range.GyMEd	d=E, d/M/y – E, d/M/y GGGGG|G=E, d/M/y GGGGG – E, d/M/y GGGGG|M=E, d/M/y – E, d/M/y GGGGG|y=E, d/M/y – E, d/M/y GGGGG
+date.generic.range.GyMMMEd	d=E, d MMM – E, d MMM, y G|G=E, d MMM, y G – E, d MMM, y G|M=E, d MMM – E, d MMM, y G|y=E, d MMM, y – E, d MMM, y G
+date.generic.range.GyMMMd	d=d–d MMM, y G|G=d MMM, y G – d MMM, y G|M=d MMM – d MMM, y G|y=d MMM, y – d MMM, y G
+date.generic.range.GyMd	d=d/M/y – d/M/y GGGGG|G=d/M/y GGGGG – d/M/y GGGG|M=d/M/y – d/M/y GGGGG|y=d/M/y – d/M/y GGGGG
+date.generic.range.y	y=y–y G
+date.generic.range.yM	M=M/y – M/y G|y=M/y – M/y G
+date.generic.range.yMEd	d=E, d/M/y – E, d/M/y G|M=E, d/M/y – E, d/M/y G|y=E, d/M/y – E, d/M/y G
+date.generic.range.yMMM	M=MMM–MMM y G|y=MMM y – MMM y G
+date.generic.range.yMMMEd	d=E, d MMM – E, d MMM, y G|M=E, d MMM – E, d MMM, y G|y=E, d MMM y – E, d MMM y G
+date.generic.range.yMMMM	M=MMMM–MMMM y G|y=MMMM y – MMMM y G
+date.generic.range.yMMMd	d=d–d MMM y G|M=d MMM – d MMM, y G|y=d MMM y – d MMM y G
+date.generic.range.yMd	d=d/M/y – d/M/y G|M=d/M/y – d/M/y G|y=d/M/y – d/M/y G
+date.generic.styles	EEEE, d MMMM y G|d MMMM y G|dd/MM/y G|d/MM/y GGGGG
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	Ahd|Isn|Sel|Rab|Kha|Jum|Sab
+date.gregorian.day.fn	A|I|S|R|K|J|S
+date.gregorian.day.fw	Ahad|Isnin|Selasa|Rabu|Khamis|Jumaat|Sabtu
+date.gregorian.era.a	S.M.|TM
+date.gregorian.format.Bh	h B
+date.gregorian.format.Bhm	h:mm B
+date.gregorian.format.Bhms	h:mm:ss B
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E h B
+date.gregorian.format.EBhm	E h:mm B
+date.gregorian.format.EBhms	E h:mm:ss B
+date.gregorian.format.EHm	E HH:mm
+date.gregorian.format.EHms	E HH:mm:ss
+date.gregorian.format.Ed	d E
+date.gregorian.format.Eh	E h a
+date.gregorian.format.Ehm	E h:mm a
+date.gregorian.format.Ehms	E h:mm:ss a
+date.gregorian.format.Gy	y G
+date.gregorian.format.GyM	M/y G
+date.gregorian.format.GyMEd	E, d/M/y G
+date.gregorian.format.GyMMM	MMM y G
+date.gregorian.format.GyMMMEd	E, d MMM y G
+date.gregorian.format.GyMMMd	d MMM y G
+date.gregorian.format.GyMd	G y-MM-dd
+date.gregorian.format.H	HH
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	HH v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	E, d-M
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	E, d MMM
+date.gregorian.format.MMMMd	d MMMM
+date.gregorian.format.MMMd	d MMM
+date.gregorian.format.MMdd	dd/MM
+date.gregorian.format.Md	d-M
+date.gregorian.format.d	d
+date.gregorian.format.h	h a
+date.gregorian.format.hm	h:mm a
+date.gregorian.format.hms	h:mm:ss a
+date.gregorian.format.hmsv	h:mm:ss a v
+date.gregorian.format.hmv	h:mm a v
+date.gregorian.format.hv	h a v
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	M-y
+date.gregorian.format.yMEd	E, d/M/y
+date.gregorian.format.yMMM	MMM y
+date.gregorian.format.yMMMEd	E, d MMM y
+date.gregorian.format.yMMMM	MMMM y
+date.gregorian.format.yMMMd	d MMM y
+date.gregorian.format.yMd	d/M/y
+date.gregorian.join	{1} {0}|{1} {0}|{1}, {0}|{1}, {0}
+date.gregorian.join-at	{1} 'pada' {0}|{1} 'pada' {0}|{1}, {0}|{1}, {0}
+date.gregorian.month.fa	Jan|Feb|Mac|Apr|Mei|Jun|Jul|Ogo|Sep|Okt|Nov|Dis
+date.gregorian.month.fn	J|F|M|A|M|J|J|O|S|O|N|D
+date.gregorian.month.fw	Januari|Februari|Mac|April|Mei|Jun|Julai|Ogos|September|Oktober|November|Disember
+date.gregorian.period.fa	am=PG|pm=PTG|morning1=pagi|morning2=pagi|afternoon1=tengah hari|evening1=petang|night1=malam
+date.gregorian.period.fn	am=PG|pm=PTG|morning1=pagi|morning2=pagi|afternoon1=tengah hari|evening1=petang|night1=malam
+date.gregorian.period.fw	am=PG|pm=PTG|morning1=tengah malam|morning2=pagi|afternoon1=tengah hari|evening1=petang|night1=malam
+date.gregorian.period.sa	am=PG|pm=PTG|morning1=tengah malam|morning2=pagi|afternoon1=tengah hari|evening1=petang|night1=malam
+date.gregorian.range.Bh	B=h B – h B|h=h–h B
+date.gregorian.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.gregorian.range.Gy	G=y G – y G|y=y–y G
+date.gregorian.range.GyM	G=M/y GGGGG – M/y GGGGG|M=M/y – M/y GGGGG|y=M/y – M/y GGGGG
+date.gregorian.range.GyMEd	d=E, d/M/y – E, d/M/y GGGGG|G=E, dd-MM-y GGGG – E, dd-MM-y GGGG|M=E, d/M/y – E, d/M/y GGGGG|y=E, d/M/y – E, d/M/y GGGGG
+date.gregorian.range.GyMMM	G=MMM y G – MMM y G|M=MMM – MMM y G|y=MMM y – MMM y G
+date.gregorian.range.GyMMMEd	d=E, d MMM – E, d MMM y G|G=E, d MMM y G – E, d MMM y G|M=E,d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.gregorian.range.GyMMMd	d=d–d MMM y G|G=d MMM y G – d MMM y G|M=d MMM – d MMM y G|y=d MMM y – d MMM y G
+date.gregorian.range.GyMd	d=d/M/y – d/M/y GGGGG|G=d/M/y GGGGG – d/M/y GGGGG|M=d/M/y – d/M/y GGGGG|y=d/M/y – d/M/y GGGGG
+date.gregorian.range.H	H=HH–HH
+date.gregorian.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.gregorian.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.gregorian.range.Hv	H=HH–HH v
+date.gregorian.range.M	M=M–M
+date.gregorian.range.MEd	d=E, d/M – E, d/M|M=E, d/M – E, d/M
+date.gregorian.range.MMM	M=MMM–MMM
+date.gregorian.range.MMMEd	d=E, d MMM – E, d MMM|M=E, d MMM – E, d MMM
+date.gregorian.range.MMMd	d=d–d MMM|M=d MMM – d MMM
+date.gregorian.range.Md	d=d/M – d/M|M=d/M – d/M
+date.gregorian.range.d	d=d–d
+date.gregorian.range.h	a=h a – h a|h=h–h a
+date.gregorian.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.gregorian.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=M/y – M/y|y=M/y – M/y
+date.gregorian.range.yMEd	d=E, d/M/y – E, d/M/y|M=E, d/M/y – E, d/M/y|y=E, d/M/y – E, d/M/y
+date.gregorian.range.yMMM	M=MMM–MMM y|y=MMM y – MMM y
+date.gregorian.range.yMMMEd	d=E, d MMM – E, d MMM y|M=E, d MMM – E, d MMM y|y=E, d MMM y – E, d MMM y
+date.gregorian.range.yMMMM	M=MMMM–MMMM y|y=MMMM y – MMMM y
+date.gregorian.range.yMMMd	d=d–d MMM y|M=d MMM – d MMM, y|y=d MMM y – d MMM y
+date.gregorian.range.yMd	d=d/M/y – d/M/y|M=d/M/y – d/M/y|y=d/M/y – d/M/y
+date.gregorian.styles	EEEE, d MMMM y|d MMMM y|d MMM y|d/MM/yy
+date.gregorian.times	h:mm:ss a zzzz|h:mm:ss a z|h:mm:ss a|h:mm a
+date.hebrew.era.a	AM
+date.hebrew.format.y	y
+date.hebrew.join	{1} {0}|{1} {0}|{1}, {0}|{1}, {0}
+date.hebrew.month.fa	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.period.sa	am=PG|pm=PTG|morning1=tengah malam|morning2=pagi|afternoon1=tengah hari|evening1=petang|night1=malam
+date.indian.era.a	Śaka
+date.indian.month.fa	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.month.fw	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.period.sa	am=PG|pm=PTG|morning1=tengah malam|morning2=pagi|afternoon1=tengah hari|evening1=petang|night1=malam
+date.islamic.era.a	H|BH
+date.islamic.era.w	AH|BH
+date.islamic.format.yyyyM	M/y GGGGG
+date.islamic.format.yyyyMEd	E, d/M/y GGGGG
+date.islamic.format.yyyyMd	d/M/y GGGGG
+date.islamic.month.fa	Muh.|Saf.|Rab. I|Rab. II|Jam. I|Jam. II|Rej.|Syaa.|Ram.|Syaw.|Zulk.|Zulh.
+date.islamic.month.fw	Muharam|Safar|Rabiulawal|Rabiulakhir|Jamadilawal|Jamadilakhir|Rejab|Syaaban|Ramadan|Syawal|Zulkaedah|Zulhijah
+date.islamic.period.sa	am=PG|pm=PTG|morning1=tengah malam|morning2=pagi|afternoon1=tengah hari|evening1=petang|night1=malam
+date.japanese.era.a	Meiji|Taishō|Shōwa|Heisei|Reiwa
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	Jan|Feb|Mac|Apr|Mei|Jun|Jul|Ogo|Sep|Okt|Nov|Dis
+date.japanese.month.fn	J|F|M|A|M|J|J|O|S|O|N|D
+date.japanese.month.fw	Januari|Februari|Mac|April|Mei|Jun|Julai|Ogos|September|Oktober|November|Disember
+date.japanese.period.sa	am=PG|pm=PTG|morning1=tengah malam|morning2=pagi|afternoon1=tengah hari|evening1=petang|night1=malam
+date.persian.era.a	AP
+date.persian.month.fa	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.month.fw	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.period.sa	am=PG|pm=PTG|morning1=tengah malam|morning2=pagi|afternoon1=tengah hari|evening1=petang|night1=malam
+date.roc.era.a	BROC|ROC
+date.roc.era.n	Sblm R.O.C|ROC
+date.roc.era.w	Sebelum R.O.C|ROC
+date.roc.month.fa	Jan|Feb|Mac|Apr|Mei|Jun|Jul|Ogo|Sep|Okt|Nov|Dis
+date.roc.month.fn	J|F|M|A|M|J|J|O|S|O|N|D
+date.roc.month.fw	Januari|Februari|Mac|April|Mei|Jun|Julai|Ogos|September|Oktober|November|Disember
+date.roc.period.sa	am=PG|pm=PTG|morning1=tengah malam|morning2=pagi|afternoon1=tengah hari|evening1=petang|night1=malam
 grouping	1
 list.conjunction.long	{0} dan {1}|{0}, {1}|{0}, {1}|{0} dan {1}
 list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
@@ -1538,13 +1808,284 @@ unit.short.terabyte	TBait||{0} TB
 unit.short.week	minggu|{0}/mgu|{0} mgu
 unit.short.yard	ela||{0} ela
 unit.short.year	tahun|{0}/thn|{0} thn
+zone	GMT{0}|+HH:mm;-HH:mm|Waktu {0}|{1} ({0})
+zone.meta.Acre	Waktu Acre|Waktu Piawai Acre|Waktu Musim Panas Acre|||
+zone.meta.Afghanistan	|Waktu Afghanistan||||
+zone.meta.Africa_Central	|Waktu Afrika Tengah||||
+zone.meta.Africa_Eastern	|Waktu Afrika Timur||||
+zone.meta.Africa_Southern	|Waktu Piawai Afrika Selatan||||
+zone.meta.Africa_Western	|Waktu Afrika Barat||||
+zone.meta.Alaska	Waktu Alaska|Waktu Piawai Alaska|Waktu Siang Alaska|||
+zone.meta.Almaty	Waktu Almaty|Waktu Piawai Almaty|Waktu Musim Panas Almaty|||
+zone.meta.Amazon	Waktu Amazon|Waktu Piawai Amazon|Waktu Musim Panas Amazon|||
+zone.meta.America_Central	Waktu Pusat|Waktu Piawai Pusat|Waktu Siang Tengah|||
+zone.meta.America_Eastern	Waktu Timur|Waktu Piawai Timur|Waktu Siang Timur|||
+zone.meta.America_Mountain	Waktu Pergunungan|Waktu Piawai Pergunungan|Waktu Siang Pergunungan|||
+zone.meta.America_Pacific	Waktu Pasifik|Waktu Piawai Pasifik|Waktu Siang Pasifik|||
+zone.meta.Anadyr	Waktu Anadyr|Waktu Piawai Anadyr|Waktu Musim Panas Anadyr|||
+zone.meta.Apia	Waktu Apia|Waktu Piawai Apia|Waktu Siang Apia|||
+zone.meta.Aqtau	Waktu Aqtau|Waktu Standard Aqtau|Waktu Musim Panas Aqtau|||
+zone.meta.Aqtobe	Waktu Aqtobe|Waktu Piawai Aqtobe|Waktu Musim Panas Aqtobe|||
+zone.meta.Arabian	Waktu Arab|Waktu Piawai Arab|Waktu Siang Arab|||
+zone.meta.Argentina	Waktu Argentina|Waktu Piawai Argentina|Waktu Musim Panas Argentina|||
+zone.meta.Argentina_Western	Waktu Argentina Barat|Waktu Piawai Argentina Barat|Waktu Musim Panas Argentina Barat|||
+zone.meta.Armenia	Waktu Armenia|Waktu Piawai Armenia|Waktu Musim Panas Armenia|||
+zone.meta.Atlantic	Waktu Atlantik|Waktu Piawai Atlantik|Waktu Siang Atlantik|||
+zone.meta.Australia_Central	Waktu Australia Tengah|Waktu Piawai Australia Tengah|Waktu Siang Australia Tengah|||
+zone.meta.Australia_CentralWestern	Waktu Barat Tengah Australia|Waktu Piawai Barat Tengah Australia|Waktu Siang Barat Tengah Australia|||
+zone.meta.Australia_Eastern	Waktu Australia Timur|Waktu Piawai Timur Australia|Waktu Siang Australia Timur|||
+zone.meta.Australia_Western	Waktu Australia Barat|Waktu Piawai Australia Barat|Waktu Siang Australia Barat|||
+zone.meta.Azerbaijan	Waktu Azerbaijan|Waktu Piawai Azerbaijan|Waktu Musim Panas Azerbaijan|||
+zone.meta.Azores	Waktu Azores|Waktu Piawai Azores|Waktu Musim Panas Azores|||
+zone.meta.Bangladesh	Waktu Bangladesh|Waktu Piawai Bangladesh|Waktu Musim Panas Bangladesh|||
+zone.meta.Bhutan	|Waktu Bhutan||||
+zone.meta.Bolivia	|Waktu Bolivia||||
+zone.meta.Brasilia	Waktu Brasilia|Waktu Piawai Brasilia|Waktu Musim Panas Brasilia|||
+zone.meta.Brunei	|Waktu Brunei Darussalam||||
+zone.meta.Cape_Verde	Waktu Tanjung Verde|Waktu Piawai Tanjung Verde|Waktu Musim Panas Tanjung Verde|||
+zone.meta.Chamorro	|Waktu Piawai Chamorro||||
+zone.meta.Chatham	Waktu Chatham|Waktu Piawai Chatham|Waktu Siang Chatham|||
+zone.meta.Chile	Waktu Chile|Waktu Piawai Chile|Waktu Musim Panas Chile|||
+zone.meta.China	Waktu China|Waktu Piawai China|Waktu Siang China|||
+zone.meta.Christmas	|Waktu Pulau Christmas||||
+zone.meta.Cocos	|Waktu Kepulauan Cocos||||
+zone.meta.Colombia	Waktu Colombia|Waktu Piawai Colombia|Waktu Musim Panas Colombia|||
+zone.meta.Cook	Waktu Kepulauan Cook|Waktu Piawai Kepulauan Cook|Waktu Musim Panas Separuh Kepulauan Cook|||
+zone.meta.Cuba	Waktu Cuba|Waktu Piawai Cuba|Waktu Siang Cuba|||
+zone.meta.Davis	|Waktu Davis||||
+zone.meta.DumontDUrville	|Waktu Dumont-d’Urville||||
+zone.meta.East_Timor	|Waktu Timor Timur||||
+zone.meta.Easter	Waktu Pulau Easter|Waktu Piawai Pulau Easter|Waktu Musim Panas Pulau Easter|||
+zone.meta.Ecuador	|Waktu Ecuador||||
+zone.meta.Europe_Central	Waktu Eropah Tengah|Waktu Piawai Eropah Tengah|Waktu Musim Panas Eropah Tengah|||
+zone.meta.Europe_Eastern	Waktu Eropah Timur|Waktu Piawai Eropah Timur|Waktu Musim Panas Eropah Timur|||
+zone.meta.Europe_Further_Eastern	|Waktu Eropah ceruk timur||||
+zone.meta.Europe_Western	Waktu Eropah Barat|Waktu Piawai Eropah Barat|Waktu Musim Panas Eropah Barat|||
+zone.meta.Falkland	Waktu Kepulauan Falkland|Waktu Piawai Kepulauan Falkland|Waktu Musim Panas Kepulauan Falkland|||
+zone.meta.Fiji	Waktu Fiji|Waktu Piawai Fiji|Waktu Musim Panas Fiji|||
+zone.meta.French_Guiana	|Waktu Guyana Perancis||||
+zone.meta.French_Southern	|Waktu Perancis Selatan dan Antartika||||
+zone.meta.GMT	|Waktu Min Greenwich|||GMT|
+zone.meta.Galapagos	|Waktu Galapagos||||
+zone.meta.Gambier	|Waktu Gambier||||
+zone.meta.Georgia	Waktu Georgia|Waktu Piawai Georgia|Waktu Musim Panas Georgia|||
+zone.meta.Gilbert_Islands	|Waktu Kepulauan Gilbert||||
+zone.meta.Greenland_Eastern	Waktu Greenland Timur|Waktu Piawai Greenland Timur|Waktu Musim Panas Greenland Timur|||
+zone.meta.Greenland_Western	Waktu Greenland Barat|Waktu Piawai Greenland Barat|Waktu Musim Panas Greenland Barat|||
+zone.meta.Gulf	|Waktu Piawai Teluk||||
+zone.meta.Guyana	|Waktu Guyana||||
+zone.meta.Hawaii	|Waktu Piawai Hawaii-Aleutian||||
+zone.meta.Hawaii_Aleutian	Waktu Hawaii-Aleutian|Waktu Piawai Hawaii-Aleutian|Waktu Siang Hawaii-Aleutian|||
+zone.meta.Hong_Kong	Waktu Hong Kong|Waktu Piawai Hong Kong|Waktu Musim Panas Hong Kong|||
+zone.meta.Hovd	Waktu Hovd|Waktu Piawai Hovd|Waktu Musim Panas Hovd|||
+zone.meta.India	|Waktu Piawai India||||
+zone.meta.Indian_Ocean	|Waktu Lautan Hindi||||
+zone.meta.Indochina	|Waktu Indochina||||
+zone.meta.Indonesia_Central	|Waktu Indonesia Tengah||||
+zone.meta.Indonesia_Eastern	|Waktu Indonesia Timur||||
+zone.meta.Indonesia_Western	|Waktu Indonesia Barat||||
+zone.meta.Iran	Waktu Iran|Waktu Piawai Iran|Waktu Siang Iran|||
+zone.meta.Irkutsk	Waktu Irkutsk|Waktu Piawai Irkutsk|Waktu Musim Panas Irkutsk|||
+zone.meta.Israel	Waktu Israel|Waktu Piawai Israel|Waktu Siang Israel|||
+zone.meta.Japan	Waktu Jepun|Waktu Piawai Jepun|Waktu Siang Jepun|||
+zone.meta.Kamchatka	Waktu Petropavlovsk-Kamchatski|Waktu Piawai Petropavlovsk-Kamchatski|Waktu Musim Panas Petropavlovsk-Kamchatski|||
+zone.meta.Kazakhstan	|Waktu Kazakhstan||||
+zone.meta.Kazakhstan_Eastern	|Waktu Kazakhstan Timur||||
+zone.meta.Kazakhstan_Western	|Waktu Kazakhstan Barat||||
+zone.meta.Korea	Waktu Korea|Waktu Piawai Korea|Waktu Siang Korea|||
+zone.meta.Kosrae	|Waktu Kosrae||||
+zone.meta.Krasnoyarsk	Waktu Krasnoyarsk|Waktu Piawai Krasnoyarsk|Waktu Musim Panas Krasnoyarsk|||
+zone.meta.Kyrgystan	|Waktu Kyrgystan||||
+zone.meta.Line_Islands	|Waktu Kepulauan Line||||
+zone.meta.Lord_Howe	Waktu Lord Howe|Waktu Piawai Lord Howe|Waktu Siang Lord Howe|||
+zone.meta.Macau	Waktu Macao|Waktu Piawai Macao|Waktu Musim Panas Macao|||
+zone.meta.Magadan	Waktu Magadan|Waktu Piawai Magadan|Waktu Musim Panas Magadan|||
+zone.meta.Malaysia	|Waktu Malaysia|||MYT|
+zone.meta.Maldives	|Waktu Maldives||||
+zone.meta.Marquesas	|Waktu Marquesas||||
+zone.meta.Marshall_Islands	|Waktu Kepulauan Marshall||||
+zone.meta.Mauritius	Waktu Mauritius|Waktu Piawai Mauritius|Waktu Musim Panas Mauritius|||
+zone.meta.Mawson	|Waktu Mawson||||
+zone.meta.Mexico_Pacific	Waktu Pasifik Mexico|Waktu Piawai Pasifik Mexico|Waktu Siang Pasifik Mexico|||
+zone.meta.Mongolia	Waktu Ulan Bator|Waktu Piawai Ulan Bator|Waktu Musim Panas Ulan Bator|||
+zone.meta.Moscow	Waktu Moscow|Waktu Piawai Moscow|Waktu Musim Panas Moscow|||
+zone.meta.Myanmar	|Waktu Myanmar||||
+zone.meta.Nauru	|Waktu Nauru||||
+zone.meta.Nepal	|Waktu Nepal||||
+zone.meta.New_Caledonia	Waktu New Caledonia|Waktu Piawai New Caledonia|Waktu Musim Panas New Caledonia|||
+zone.meta.New_Zealand	Waktu New Zealand|Waktu Piawai New Zealand|Waktu Siang New Zealand|||
+zone.meta.Newfoundland	Waktu Newfoundland|Waktu Piawai Newfoundland|Waktu Siang Newfoundland|||
+zone.meta.Niue	|Waktu Niue||||
+zone.meta.Norfolk	Waktu Kepulauan Norfolk|Waktu Piawai Kepulauan Norfolk|Waktu Siang Kepulauan Norfolk|||
+zone.meta.Noronha	Waktu Fernando de Noronha|Waktu Piawai Fernando de Noronha|Waktu Musim Panas Fernando de Noronha|||
+zone.meta.North_Mariana	|Waktu Kepulauan Mariana Utara||||
+zone.meta.Novosibirsk	Waktu Novosibirsk|Waktu Piawai Novosibirsk|Waktu Musim Panas Novosibirsk|||
+zone.meta.Omsk	Waktu Omsk|Waktu Piawai Omsk|Waktu Musim Panas Omsk|||
+zone.meta.Pakistan	Waktu Pakistan|Waktu Piawai Pakistan|Waktu Musim Panas Pakistan|||
+zone.meta.Palau	|Waktu Palau||||
+zone.meta.Papua_New_Guinea	|Waktu Papua New Guinea||||
+zone.meta.Paraguay	Waktu Paraguay|Waktu Piawai Paraguay|Waktu Musim Panas Paraguay|||
+zone.meta.Peru	Waktu Peru|Waktu Piawai Peru|Waktu Musim Panas Peru|||
+zone.meta.Philippines	Waktu Filipina|Waktu Piawai Filipina|Waktu Musim Panas Filipina|||
+zone.meta.Phoenix_Islands	|Waktu Kepulauan Phoenix||||
+zone.meta.Pierre_Miquelon	Waktu Saint Pierre dan Miquelon|Waktu Piawai Saint Pierre dan Miquelon|Waktu Siang Saint Pierre dan Miquelon|||
+zone.meta.Pitcairn	|Waktu Pitcairn||||
+zone.meta.Ponape	|Waktu Ponape||||
+zone.meta.Pyongyang	|Waktu Pyongyang||||
+zone.meta.Qyzylorda	Waktu Qyzylorda|Waktu Piawai Qyzylorda|Waktu Musim Panas Qyzylorda|||
+zone.meta.Reunion	|Waktu Reunion||||
+zone.meta.Rothera	|Waktu Rothera||||
+zone.meta.Sakhalin	Waktu Sakhalin|Waktu Piawai Sakhalin|Waktu Musim Panas Sakhalin|||
+zone.meta.Samara	Waktu Samara|Waktu Piawai Samara|Waktu Musim Panas Samara|||
+zone.meta.Samoa	Waktu Samoa|Waktu Piawai Samoa|Waktu Musim Panas Samoa|||
+zone.meta.Seychelles	|Waktu Seychelles||||
+zone.meta.Singapore	|Waktu Piawai Singapura|||SGT|
+zone.meta.Solomon	|Waktu Kepulauan Solomon||||
+zone.meta.South_Georgia	|Waktu Georgia Selatan||||
+zone.meta.Suriname	|Waktu Suriname||||
+zone.meta.Syowa	|Waktu Syowa||||
+zone.meta.Tahiti	|Waktu Tahiti||||
+zone.meta.Taipei	Waktu Taipei|Waktu Piawai Taipei|Waktu Siang Taipei|||
+zone.meta.Tajikistan	|Waktu Tajikistan||||
+zone.meta.Tokelau	|Waktu Tokelau||||
+zone.meta.Tonga	Waktu Tonga|Waktu Piawai Tonga|Waktu Musim Panas Tonga|||
+zone.meta.Truk	|Waktu Chuuk||||
+zone.meta.Turkmenistan	Waktu Turkmenistan|Waktu Piawai Turkmenistan|Waktu Musim Panas Turkmenistan|||
+zone.meta.Tuvalu	|Waktu Tuvalu||||
+zone.meta.Uruguay	Waktu Uruguay|Waktu Piawai Uruguay|Waktu Musim Panas Uruguay|||
+zone.meta.Uzbekistan	Waktu Uzbekistan|Waktu Piawai Uzbekistan|Waktu Musim Panas Uzbekistan|||
+zone.meta.Vanuatu	Waktu Vanuatu|Waktu Piawai Vanuatu|Waktu Musim Panas Vanuatu|||
+zone.meta.Venezuela	|Waktu Venezuela||||
+zone.meta.Vladivostok	Waktu Vladivostok|Waktu Piawai Vladivostok|Waktu Musim Panas Vladivostok|||
+zone.meta.Volgograd	Waktu Volgograd|Waktu Piawai Volgograd|Waktu Musim Panas Volgograd|||
+zone.meta.Vostok	|Waktu Vostok||||
+zone.meta.Wake	|Waktu Pulau Wake||||
+zone.meta.Wallis	|Waktu Wallis dan Futuna||||
+zone.meta.Yakutsk	Waktu Yakutsk|Waktu Piawai Yakutsk|Waktu Musim Panas Yakutsk|||
+zone.meta.Yekaterinburg	Waktu Yekaterinburg|Waktu Piawai Yekaterinburg|Waktu Musim Panas Yekaterinburg|||
+zone.meta.Yukon	|Masa Yukon||||
+zone.name.Africa/Cairo	Kaherah||||||
+zone.name.Africa/El_Aaiun	El Aaiún||||||
+zone.name.Africa/Lome	Lomé||||||
+zone.name.Africa/Ndjamena	N’Djamena||||||
+zone.name.Africa/Sao_Tome	São Tomé||||||
+zone.name.America/Araguaina	Araguaína||||||
+zone.name.America/Argentina/Cordoba	Córdoba||||||
+zone.name.America/Argentina/Rio_Gallegos	Río Gallegos||||||
+zone.name.America/Argentina/Tucuman	Tucumán||||||
+zone.name.America/Asuncion	Asunción||||||
+zone.name.America/Belem	Belém||||||
+zone.name.America/Bogota	Bogotá||||||
+zone.name.America/Cambridge_Bay	Teluk Cambridge||||||
+zone.name.America/Ciudad_Juarez	Ciudad Juárez||||||
+zone.name.America/Cuiaba	Cuiabá||||||
+zone.name.America/Curacao	Curaçao||||||
+zone.name.America/Eirunepe	Eirunepé||||||
+zone.name.America/Glace_Bay	Teluk Glace||||||
+zone.name.America/Goose_Bay	Teluk Goose||||||
+zone.name.America/Indiana/Knox	Knox, Indiana||||||
+zone.name.America/Indiana/Marengo	Marengo, Indiana||||||
+zone.name.America/Indiana/Petersburg	Petersburg, Indiana||||||
+zone.name.America/Indiana/Tell_City	Tell City, Indiana||||||
+zone.name.America/Indiana/Vevay	Vevay, Indiana||||||
+zone.name.America/Indiana/Vincennes	Vincennes, Indiana||||||
+zone.name.America/Indiana/Winamac	Winamac, Indiana||||||
+zone.name.America/Kentucky/Monticello	Monticello, Kentucky||||||
+zone.name.America/Lower_Princes	Lower Prince’s Quarter||||||
+zone.name.America/Maceio	Maceió||||||
+zone.name.America/Mazatlan	Mazatlán||||||
+zone.name.America/Mexico_City	Ciudad de México||||||
+zone.name.America/Miquelon	Saint-Pierre||||||
+zone.name.America/Noronha	Fernando de Noronha||||||
+zone.name.America/North_Dakota/Beulah	Beulah, North Dakota||||||
+zone.name.America/North_Dakota/Center	Center, North Dakota||||||
+zone.name.America/North_Dakota/New_Salem	New Salem, North Dakota||||||
+zone.name.America/Santarem	Santarém||||||
+zone.name.America/Sao_Paulo	São Paulo||||||
+zone.name.America/Scoresbysund	Ittoqqortoormiit||||||
+zone.name.America/St_Barthelemy	Saint Barthelemy||||||
+zone.name.America/St_Johns	St. John’s||||||
+zone.name.America/St_Kitts	St. Kitts||||||
+zone.name.America/St_Lucia	St. Lucia||||||
+zone.name.America/St_Thomas	St. Thomas||||||
+zone.name.America/St_Vincent	St. Vincent||||||
+zone.name.Antarctica/DumontDUrville	Dumont-d’Urville||||||
+zone.name.Antarctica/Syowa	Showa||||||
+zone.name.Asia/Damascus	Damsyik||||||
+zone.name.Asia/Hovd	Khovd||||||
+zone.name.Asia/Jerusalem	Baitulmuqaddis||||||
+zone.name.Asia/Qostanay	Kostanay||||||
+zone.name.Asia/Singapore	Singapura||||||
+zone.name.Asia/Urumqi	Ürümqi||||||
+zone.name.Atlantic/Canary	Canarias||||||
+zone.name.Atlantic/St_Helena	St. Helena||||||
+zone.name.Europe/Busingen	Büsingen||||||
+zone.name.Europe/Chisinau	Chișinău||||||
+zone.name.Europe/Dublin	|||Waktu Piawai Ireland|||
+zone.name.Europe/Kyiv	Kiev||||||
+zone.name.Europe/London	|||Waktu Musim Panas British|||
+zone.name.Europe/Tirane	Tirana||||||
+zone.name.Indian/Comoro	Comores||||||
+zone.name.Indian/Mahe	Mahé||||||
+zone.name.Indian/Reunion	Réunion||||||
+zone.name.Pacific/Galapagos	Galápagos||||||
+zone.name.Pacific/Kanton	Pulau Canton||||||
+zone.name.Pacific/Noumea	Nouméa||||||
+zone.name.Pacific/Wallis	Wallis & Futuna||||||
+zone.name.UTC	||Waktu Universal Selaras|||UTC|
 =ms-BN
 currency.BND	Dolar Brunei|$|
+date.generic.styles	dd MMMM y G|d MMMM y G|dd/MM/y G|d/MM/y GGGGG
+date.gregorian.styles	dd MMMM y|d MMMM y|d MMM y|d/MM/yy
+date.hebrew.styles	EEEE, d MMMM y G|d MMMM y G|dd/MM/y G|d/MM/y GGGGG
 patterns.latn	#,##0.###|#,##0%|¤ #,##0.00|¤ #,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}–{1}
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
 =ms-ID
 currency.IDR	Rupiah Indonesia|Rp|
+date.generic.format.Bhm	h:mm B
+date.generic.format.Bhms	h:mm:ss B
+date.generic.format.EBhm	E h:mm B
+date.generic.format.EBhms	E h:mm:ss B
+date.generic.format.EHm	E HH:mm
+date.generic.format.EHms	E HH:mm:ss
+date.generic.format.Ehm	E h:mm a
+date.generic.format.Ehms	E h:mm:ss a
+date.generic.format.Hm	HH:mm
+date.generic.format.Hms	HH:mm:ss
+date.generic.format.hm	h:mm a
+date.generic.format.hms	h:mm:ss a
+date.generic.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.generic.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.generic.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.generic.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.generic.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.generic.styles	EEEE, dd MMMM y G|d MMMM y G|d MMM y G|dd/MM/yy GGGGG
+date.gregorian.format.Bhm	h.mm B
+date.gregorian.format.Bhms	h.mm.ss B
+date.gregorian.format.EBhm	E h.mm B
+date.gregorian.format.EBhms	E h.mm.ss B
+date.gregorian.format.EHm	E HH.mm
+date.gregorian.format.EHms	E HH.mm.ss
+date.gregorian.format.Ehm	E h.mm a
+date.gregorian.format.Ehms	E h.mm.ss a
+date.gregorian.format.Hm	HH.mm
+date.gregorian.format.Hms	HH.mm.ss
+date.gregorian.format.Hmsv	HH.mm.ss v
+date.gregorian.format.Hmv	HH.mm v
+date.gregorian.format.hm	h.mm a
+date.gregorian.format.hms	h.mm.ss a
+date.gregorian.format.hmsv	h.mm.ss. a v
+date.gregorian.format.hmv	h.mm a v
+date.gregorian.range.Bhm	B=h.mm B – h.mm B|h=h.mm – h.mm B|m=h.mm – h.mm B
+date.gregorian.range.Hm	H=HH.mm–HH.mm|m=HH.mm–HH.mm
+date.gregorian.range.Hmv	H=HH.mm–HH.mm v|m=HH.mm–HH.mm v
+date.gregorian.range.hm	a=h.mm a – h.mm a|h=h.mm–h.mm a|m=h.mm–h.mm a
+date.gregorian.range.hmv	a=h.mm a – h.mm a v|h=h.mm–h.mm a v|m=h.mm–h.mm a v
+date.gregorian.styles	EEEE, dd MMMM y|d MMMM y|d MMM y|dd/MM/yy
+date.gregorian.times	HH.mm.ss zzzz|HH.mm.ss z|HH.mm.ss|HH.mm
+date.hebrew.styles	EEEE, d MMMM y G|d MMMM y G|dd/MM/y G|d/MM/y GGGGG
 patterns.latn	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00|¤ #,##0.00;(¤ #,##0.00)|{0}–{1}
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|.||
+zone	GMT{0}|+HH.mm;-HH.mm|Waktu {0}|{1} ({0})
 =ms-SG
 currency.SGD	Dolar Singapura|$|

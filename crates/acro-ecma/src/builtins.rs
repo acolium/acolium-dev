@@ -8782,13 +8782,25 @@ fn dispatch_native(
         }
         Native::DateToJson => crate::date_builtins::to_json(vm, this),
         Native::DateToLocaleString => {
-            crate::date_builtins::to_string(vm, this, crate::date_builtins::Format::Full)
+            let (format, defaults) = (
+                crate::date_builtins::Format::Full,
+                crate::intl::Defaults::All,
+            );
+            crate::date_builtins::to_locale_string(vm, this, args, format, defaults)
         }
         Native::DateToLocaleDateString => {
-            crate::date_builtins::to_string(vm, this, crate::date_builtins::Format::DateOnly)
+            let (format, defaults) = (
+                crate::date_builtins::Format::DateOnly,
+                crate::intl::Defaults::OnlyDate,
+            );
+            crate::date_builtins::to_locale_string(vm, this, args, format, defaults)
         }
         Native::DateToLocaleTimeString => {
-            crate::date_builtins::to_string(vm, this, crate::date_builtins::Format::TimeOnly)
+            let (format, defaults) = (
+                crate::date_builtins::Format::TimeOnly,
+                crate::intl::Defaults::OnlyTime,
+            );
+            crate::date_builtins::to_locale_string(vm, this, args, format, defaults)
         }
         Native::DateToPrimitive => crate::date_builtins::to_primitive(vm, this, args),
         Native::ArrayValues => array_iterator(vm, this, 0),

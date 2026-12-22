@@ -55,6 +55,21 @@ pub(crate) fn this_time(vm: &mut Vm, this: Value) -> VmResult<f64> {
         .unwrap_or(f64::NAN))
 }
 
+/// The `toLocale` methods: with Intl a date in the asked language, and otherwise `format`.
+pub(crate) fn to_locale_string(
+    vm: &mut Vm,
+    this: Value,
+    args: &[Value],
+    format: Format,
+    defaults: crate::intl::Defaults,
+) -> VmResult<Value> {
+    if !vm.realm.intl_defined {
+        return to_string(vm, this, format);
+    }
+    let time = this_time(vm, this)?;
+    crate::intl::format_date(vm, time, args, defaults)
+}
+
 fn store_time(vm: &mut Vm, this: Value, time: f64) -> VmResult<Value> {
     vm.set_named_with(this, names::DATE_VALUE, Value::number(time), None)?;
     Ok(Value::number(time))

@@ -190,6 +190,296 @@ currency.YER	riyal yemenita|||rial yemeniti|one=rial yemenita
 currency.ZAR	rand sudafricano||R|rand sudafricani|one=rand sudafricano
 currency.ZMW	kwacha zambiano||ZK|kwacha zambiani|one=kwacha zambiano
 currency.ZWG	Zimbabwe Gold||
+date.buddhist.era.a	EB
+date.buddhist.month.fa	gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic
+date.buddhist.month.fn	G|F|M|A|M|G|L|A|S|O|N|D
+date.buddhist.month.fw	gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre
+date.buddhist.period.sa	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.buddhist.period.sn	midnight=mezzanotte|am=m.|noon=mezzogiorno|pm=p.|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.buddhist.period.sw	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Ed	d, E
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	r MMM
+date.chinese.format.GyMMMEd	r MMM d, E
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	r MMM d
+date.chinese.format.GyMd	-
+date.chinese.format.MEd	MM-dd, E
+date.chinese.format.MMMEd	MMM d, E
+date.chinese.format.MMMMd	MMMM d
+date.chinese.format.MMMd	MMM d
+date.chinese.format.Md	MM-dd
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.h	h a
+date.chinese.format.hm	h:mm a
+date.chinese.format.hms	h:mm:ss a
+date.chinese.format.y	r(U)
+date.chinese.format.yyyy	r(U)
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	r-MM-dd, E
+date.chinese.format.yyyyMMM	r MMM
+date.chinese.format.yyyyMMMEd	r MMM d, E
+date.chinese.format.yyyyMMMM	r(U) MMMM
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	r MMM d
+date.chinese.format.yyyyMd	r-MM-dd
+date.chinese.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.period.sa	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.chinese.period.sn	midnight=mezzanotte|am=m.|noon=mezzogiorno|pm=p.|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.chinese.period.sw	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.chinese.range.Bh	B=h B – h B|h=h–h B
+date.chinese.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.M	M=MM–MM
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMM	M=LLL–LLL
+date.chinese.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.chinese.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	EEEE d MMMM U|dd MMMM U|dd MMM U|dd/MM/yy
+date.coptic.era.a	AM
+date.coptic.month.fa	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.period.sa	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.coptic.period.sn	midnight=mezzanotte|am=m.|noon=mezzogiorno|pm=p.|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.coptic.period.sw	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.period.sa	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.dangi.period.sn	midnight=mezzanotte|am=m.|noon=mezzogiorno|pm=p.|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.dangi.period.sw	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.period.sa	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.ethiopic.period.sn	midnight=mezzanotte|am=m.|noon=mezzogiorno|pm=p.|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.ethiopic.period.sw	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.generic.era.a	ERA0|ERA1
+date.generic.format.GyMEd	E d/M/y G
+date.generic.format.GyMd	d/M/y GGGGG
+date.generic.format.H	HH
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.MEd	E d/M
+date.generic.format.Md	d/M
+date.generic.format.h	hh a
+date.generic.format.hm	hh:mm a
+date.generic.format.hms	hh:mm:ss a
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.y	y G
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	y G
+date.generic.format.yyyyM	M/y GGGGG
+date.generic.format.yyyyMEd	E d/M/y GGGGG
+date.generic.format.yyyyMMM	MMM y G
+date.generic.format.yyyyMMMEd	E d MMM y G
+date.generic.format.yyyyMMMM	MMMM y G
+date.generic.format.yyyyMMMd	d MMM y G
+date.generic.format.yyyyMd	d/M/y GGGGG
+date.generic.join	{1}, {0}|{1}, {0}|{1}, {0}|{1}, {0}
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sa	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.generic.period.sn	midnight=mezzanotte|am=m.|noon=mezzogiorno|pm=p.|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.generic.period.sw	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.generic.range.Gy	G=G y – G y|y=G y–y
+date.generic.range.GyM	G=MM/y G – MM/y G|M=M/y – M/y GGGGG|y=M/y – M/y GGGGG
+date.generic.range.GyMEd	d=E, d/M/y – E, d/M/y GGGGG|G=E, d/M/y – E, d/M/y GGGGG|M=E, d/M/y – E, d/M/y GGGGG|y=E d/M/y – E d/M/y GGGGG
+date.generic.range.GyMd	d=d/M/y – d/M/y GGGGG|G=d/M/y GGGGG – d/M/y GGGGG|M=d/M/y – d/M/y GGGGG|y=d/M/y – d/M/y GGGGG
+date.generic.range.y	y=y–y G
+date.generic.range.yM	M=MM/y – MM/y G|y=MM/y – MM/y G
+date.generic.range.yMEd	d=E dd/MM/y – E dd/MM/y G|M=E dd/MM/y – E dd/MM/y G|y=E dd/MM/y – E dd/MM/y G
+date.generic.range.yMMM	M=MMM–MMM y G|y=MMM y – MMM y G
+date.generic.range.yMMMEd	d=E d – E d MMM y G|M=E d MMM – E d MMM y G|y=E d MMM y – E d MMM y G
+date.generic.range.yMMMM	M=MMMM–MMMM y G|y=MMMM y – MMMM y G
+date.generic.range.yMMMd	d=dd–dd MMM y G|M=dd MMM – dd MMM y G|y=dd MMM y – dd MMM y G
+date.generic.range.yMd	d=dd/MM/y – dd/MM/y G|M=dd/MM/y – dd/MM/y G|y=dd/MM/y – dd/MM/y G
+date.generic.styles	EEEE d MMMM y G|dd MMMM y G|dd MMM y G|dd/MM/yy GGGGG
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	dom|lun|mar|mer|gio|ven|sab
+date.gregorian.day.fn	D|L|M|M|G|V|S
+date.gregorian.day.fw	domenica|lunedì|martedì|mercoledì|giovedì|venerdì|sabato
+date.gregorian.era.a	a.C.|d.C.
+date.gregorian.era.n	aC|dC
+date.gregorian.era.w	avanti Cristo|dopo Cristo
+date.gregorian.format.Bh	h B
+date.gregorian.format.Bhm	h:mm B
+date.gregorian.format.Bhms	h:mm:ss B
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E h B
+date.gregorian.format.EBhm	E h:mm B
+date.gregorian.format.EBhms	E h:mm:ss B
+date.gregorian.format.EHm	E HH:mm
+date.gregorian.format.EHms	E HH:mm:ss
+date.gregorian.format.Ed	E d
+date.gregorian.format.Eh	E h a
+date.gregorian.format.Ehm	E h:mm a
+date.gregorian.format.Ehms	E h:mm:ss a
+date.gregorian.format.Gy	y G
+date.gregorian.format.GyM	M/y G
+date.gregorian.format.GyMEd	E dd/MM/y G
+date.gregorian.format.GyMMM	MMM y G
+date.gregorian.format.GyMMMEd	E d MMM y G
+date.gregorian.format.GyMMMd	d MMM y G
+date.gregorian.format.GyMd	dd/MM/y G
+date.gregorian.format.H	H
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	HH v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	E dd/MM
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	E d MMM
+date.gregorian.format.MMMMd	d MMMM
+date.gregorian.format.MMMd	d MMM
+date.gregorian.format.Md	dd/MM
+date.gregorian.format.d	d
+date.gregorian.format.h	h a
+date.gregorian.format.hm	h:mm a
+date.gregorian.format.hms	h:mm:ss a
+date.gregorian.format.hmsv	h:mm:ss a v
+date.gregorian.format.hmv	h:mm a v
+date.gregorian.format.hv	h a v
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	MM/y
+date.gregorian.format.yMEd	E dd/MM/y
+date.gregorian.format.yMMM	MMM y
+date.gregorian.format.yMMMEd	E d MMM y
+date.gregorian.format.yMMMM	MMMM y
+date.gregorian.format.yMMMd	d MMM y
+date.gregorian.format.yMd	dd/MM/y
+date.gregorian.join	{1} {0}|{1} {0}|{1}, {0}|{1}, {0}
+date.gregorian.join-at	{1} 'alle' 'ore' {0}|{1} 'alle' 'ore' {0}|{1}, {0}|{1}, {0}
+date.gregorian.month.fa	gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic
+date.gregorian.month.fn	G|F|M|A|M|G|L|A|S|O|N|D
+date.gregorian.month.fw	gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre
+date.gregorian.period.fa	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=di mattina|afternoon1=di pomeriggio|evening1=di sera|night1=di notte
+date.gregorian.period.fn	midnight=mezzanotte|am=m.|noon=mezzogiorno|pm=p.|morning1=di mattina|afternoon1=di pomeriggio|evening1=di sera|night1=di notte
+date.gregorian.period.fw	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=di mattina|afternoon1=del pomeriggio|evening1=di sera|night1=di notte
+date.gregorian.period.sa	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.gregorian.period.sn	midnight=mezzanotte|am=m.|noon=mezzogiorno|pm=p.|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.gregorian.period.sw	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.gregorian.range.Bh	B=h B – h B|h=h – h B
+date.gregorian.range.Bhm	B=h:mm B – h:mm B|h=h:mm – h:mm B|m=h:mm – h:mm B
+date.gregorian.range.Gy	G=y G – y G|y=y – y G
+date.gregorian.range.GyM	G=MM/y GGGGG – MM/y GGGGG|M=MM/y – MM/y GGGGG|y=MM/y – MM/y GGGGG
+date.gregorian.range.GyMEd	d=E dd/MM/y – E dd/MM/y GGGGG|G=E dd/MM/y – E d/dMM/y GGGGG|M=E dd/MM/y – E dd/MM/y GGGGG|y=E dd/MM/y – E dd/MM/y GGGGG
+date.gregorian.range.GyMMM	G=MMM y G – MMM y G|M=MMM – MMM y G|y=MMM y – MMM y G
+date.gregorian.range.GyMMMEd	d=E d MMM – E d MMM y G|G=E d MMM y G – E d MMM y G|M=E d MMM – E d MMM y G|y=E d MMM y – E d MMM y G
+date.gregorian.range.GyMMMd	d=d – d MMM y G|G=d MMM y G – d MMM y G|M=d MMM – d MMM y G|y=d MMM y – d MMM y G
+date.gregorian.range.GyMd	d=dd/MM/y – dd/MM/y GGGGG|G=dd/MM/y GGGGG – dd/MM/y GGGGG|M=dd/MM/y – dd/MM/y GGGGG|y=dd/MM/y – dd/MM/y GGGGG
+date.gregorian.range.H	H=HH–HH
+date.gregorian.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.gregorian.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.gregorian.range.Hv	H=HH–HH v
+date.gregorian.range.M	M=M–M
+date.gregorian.range.MEd	d=E dd/MM – E dd/MM|M=E dd/MM – E dd/MM
+date.gregorian.range.MMM	M=MMM–MMM
+date.gregorian.range.MMMEd	d=E dd – E dd MMM|M=E dd MMM – E dd MMM
+date.gregorian.range.MMMd	d=dd–dd MMM|M=dd MMM – dd MMM
+date.gregorian.range.Md	d=dd/MM – dd/MM|M=dd/MM – dd/MM
+date.gregorian.range.d	d=d–d
+date.gregorian.range.h	a=h a – h a|h=h–h a
+date.gregorian.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.gregorian.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=MM/y – MM/y|y=MM/y – MM/y
+date.gregorian.range.yMEd	d=E dd/MM/y – E dd/MM/y|M=E dd/MM/y – E dd/MM/y|y=E dd/MM/y – E dd/MM/y
+date.gregorian.range.yMMM	M=MMM–MMM y|y=MMM y – MMM y
+date.gregorian.range.yMMMEd	d=E d – E d MMM y|M=E d MMM – E d MMM y|y=E d MMM y – E d MMM y
+date.gregorian.range.yMMMM	M=MMMM–MMMM y|y=MMMM y – MMMM y
+date.gregorian.range.yMMMd	d=dd–dd MMM y|M=dd MMM – dd MMM y|y=dd MMM y – dd MMM y
+date.gregorian.range.yMd	d=dd/MM/y – dd/MM/y|M=dd/MM/y – dd/MM/y|y=dd/MM/y – dd/MM/y
+date.gregorian.styles	EEEE d MMMM y|d MMMM y|d MMM y|dd/MM/yy
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+date.hebrew.era.a	AM
+date.hebrew.month.fa	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.period.sa	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.hebrew.period.sn	midnight=mezzanotte|am=m.|noon=mezzogiorno|pm=p.|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.hebrew.period.sw	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.indian.era.a	Śaka
+date.indian.month.fa	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.month.fw	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.period.sa	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.indian.period.sn	midnight=mezzanotte|am=m.|noon=mezzogiorno|pm=p.|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.indian.period.sw	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.islamic.era.a	AH|BH
+date.islamic.month.fa	Muh.|Saf.|Rab. I|Rab. II|Jum. I|Jum. II|Raj.|Sha.|Ram.|Shaw.|Dhuʻl-Q.|Dhuʻl-H.
+date.islamic.month.fw	Muharram|Safar|Rabiʻ I|Rabiʻ II|Jumada I|Jumada II|Rajab|Shaʻban|Ramadan|Shawwal|Dhuʻl-Qiʻdah|Dhuʻl-Hijjah
+date.islamic.period.sa	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.islamic.period.sn	midnight=mezzanotte|am=m.|noon=mezzogiorno|pm=p.|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.islamic.period.sw	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.japanese.era.a	Meiji|Taishō|Shōwa|Heisei|Reiwa
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic
+date.japanese.month.fn	G|F|M|A|M|G|L|A|S|O|N|D
+date.japanese.month.fw	gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre
+date.japanese.period.sa	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.japanese.period.sn	midnight=mezzanotte|am=m.|noon=mezzogiorno|pm=p.|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.japanese.period.sw	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.persian.era.a	AP
+date.persian.month.fa	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.month.fw	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.period.sa	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.persian.period.sn	midnight=mezzanotte|am=m.|noon=mezzogiorno|pm=p.|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.persian.period.sw	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.roc.era.a	Prima di R.O.C.|Minguo
+date.roc.month.fa	gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic
+date.roc.month.fn	G|F|M|A|M|G|L|A|S|O|N|D
+date.roc.month.fw	gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre
+date.roc.period.sa	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.roc.period.sn	midnight=mezzanotte|am=m.|noon=mezzogiorno|pm=p.|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
+date.roc.period.sw	midnight=mezzanotte|am=AM|noon=mezzogiorno|pm=PM|morning1=mattina|afternoon1=pomeriggio|evening1=sera|night1=notte
 grouping	2
 list.conjunction.long	{0} e {1}|{0}, {1}|{0}, {1}|{0} e {1}
 list.conjunction.narrow	{0} e {1}|{0}, {1}|{0}, {1}|{0} e {1}
@@ -1638,7 +1928,292 @@ unit.short.terabyte	Tbyte||{0} TB
 unit.short.week	settimane|{0}/settimana|{0} sett.
 unit.short.yard	iarde||{0} yd
 unit.short.year	anni|{0}/anno|{0} anni|one={0} anno
+zone	GMT{0}|+HH:mm;-HH:mm|Ora {0}|{1} ({0})
+zone.meta.Afghanistan	|Ora dell’Afghanistan||||
+zone.meta.Africa_Central	|Ora dell’Africa centrale||||
+zone.meta.Africa_Eastern	|Ora dell’Africa orientale||||
+zone.meta.Africa_Southern	|Ora dell’Africa meridionale||||
+zone.meta.Africa_Western	|Ora dell’Africa occidentale||||
+zone.meta.Alaska	Ora dell’Alaska|Ora standard dell’Alaska|Ora legale dell’Alaska|||
+zone.meta.Amazon	Ora dell’Amazzonia|Ora standard dell’Amazzonia|Ora legale dell’Amazzonia|||
+zone.meta.America_Central	Ora centrale USA|Ora standard centrale USA|Ora legale centrale USA|||
+zone.meta.America_Eastern	Ora orientale USA|Ora standard orientale USA|Ora legale orientale USA|||
+zone.meta.America_Mountain	Ora Montagne Rocciose USA|Ora standard Montagne Rocciose USA|Ora legale Montagne Rocciose USA|||
+zone.meta.America_Pacific	Ora del Pacifico USA|Ora standard del Pacifico USA|Ora legale del Pacifico USA|||
+zone.meta.Anadyr	Ora di Anadyr|Ora standard di Anadyr|Ora legale di Anadyr|||
+zone.meta.Apia	Ora di Apia|Ora standard di Apia|Ora legale di Apia|||
+zone.meta.Arabian	Ora araba|Ora standard araba|Ora legale araba|||
+zone.meta.Argentina	Ora dell’Argentina|Ora standard dell’Argentina|Ora legale dell’Argentina|||
+zone.meta.Argentina_Western	Ora dell’Argentina occidentale|Ora standard dell’Argentina occidentale|Ora legale dell’Argentina occidentale|||
+zone.meta.Armenia	Ora dell’Armenia|Ora standard dell’Armenia|Ora legale dell’Armenia|||
+zone.meta.Atlantic	Ora dell’Atlantico|Ora standard dell’Atlantico|Ora legale dell’Atlantico|||
+zone.meta.Australia_Central	Ora dell’Australia centrale|Ora standard dell’Australia centrale|Ora legale dell’Australia centrale|||
+zone.meta.Australia_CentralWestern	Ora dell’Australia centroccidentale|Ora standard dell’Australia centroccidentale|Ora legale dell’Australia centroccidentale|||
+zone.meta.Australia_Eastern	Ora dell’Australia orientale|Ora standard dell’Australia orientale|Ora legale dell’Australia orientale|||
+zone.meta.Australia_Western	Ora dell’Australia occidentale|Ora standard dell’Australia occidentale|Ora legale dell’Australia occidentale|||
+zone.meta.Azerbaijan	Ora dell’Azerbaigian|Ora standard dell’Azerbaigian|Ora legale dell’Azerbaigian|||
+zone.meta.Azores	Ora delle Azzorre|Ora standard delle Azzorre|Ora legale delle Azzorre|||
+zone.meta.Bangladesh	Ora del Bangladesh|Ora standard del Bangladesh|Ora legale del Bangladesh|||
+zone.meta.Bhutan	|Ora del Bhutan||||
+zone.meta.Bolivia	|Ora della Bolivia||||
+zone.meta.Brasilia	Ora di Brasilia|Ora standard di Brasilia|Ora legale di Brasilia|||
+zone.meta.Brunei	|Ora del Brunei Darussalam||||
+zone.meta.Cape_Verde	Ora di Capo Verde|Ora standard di Capo Verde|Ora legale di Capo Verde|||
+zone.meta.Chamorro	|Ora di Chamorro||||
+zone.meta.Chatham	Ora delle Chatham|Ora standard delle Chatham|Ora legale delle Chatham|||
+zone.meta.Chile	Ora del Cile|Ora standard del Cile|Ora legale del Cile|||
+zone.meta.China	Ora della Cina|Ora standard della Cina|Ora legale della Cina|||
+zone.meta.Christmas	|Ora dell’Isola Christmas||||
+zone.meta.Cocos	|Ora delle Isole Cocos||||
+zone.meta.Colombia	Ora della Colombia|Ora standard della Colombia|Ora legale della Colombia|||
+zone.meta.Cook	Ora delle isole Cook|Ora standard delle isole Cook|Ora legale media delle isole Cook|||
+zone.meta.Cuba	Ora di Cuba|Ora standard di Cuba|Ora legale di Cuba|||
+zone.meta.Davis	|Ora di Davis||||
+zone.meta.DumontDUrville	|Ora di Dumont-d’Urville||||
+zone.meta.East_Timor	|Ora di Timor Est||||
+zone.meta.Easter	Ora dell’Isola di Pasqua|Ora standard dell’Isola di Pasqua|Ora legale dell’Isola di Pasqua|||
+zone.meta.Ecuador	|Ora dell’Ecuador||||
+zone.meta.Europe_Central	Ora dell’Europa centrale|Ora standard dell’Europa centrale|Ora legale dell’Europa centrale|CET|CET|CEST
+zone.meta.Europe_Eastern	Ora dell’Europa orientale|Ora standard dell’Europa orientale|Ora legale dell’Europa orientale|EET|EET|EEST
+zone.meta.Europe_Further_Eastern	|Ora dell’Europa orientale (Kaliningrad)||||
+zone.meta.Europe_Western	Ora dell’Europa occidentale|Ora standard dell’Europa occidentale|Ora legale dell’Europa occidentale|WET|WET|WEST
+zone.meta.Falkland	Ora delle Isole Falkland|Ora standard delle Isole Falkland|Ora legale delle Isole Falkland|||
+zone.meta.Fiji	Ora delle Figi|Ora standard delle Figi|Ora legale delle Figi|||
+zone.meta.French_Guiana	|Ora della Guiana francese||||
+zone.meta.French_Southern	|Ora delle Terre australi e antartiche francesi||||
+zone.meta.GMT	|Ora del meridiano di Greenwich||||
+zone.meta.Galapagos	|Ora delle Galapagos||||
+zone.meta.Gambier	|Ora di Gambier||||
+zone.meta.Georgia	Ora della Georgia|Ora standard della Georgia|Ora legale della Georgia|||
+zone.meta.Gilbert_Islands	|Ora delle isole Gilbert||||
+zone.meta.Greenland_Eastern	Ora della Groenlandia orientale|Ora standard della Groenlandia orientale|Ora legale della Groenlandia orientale|||
+zone.meta.Greenland_Western	Ora della Groenlandia occidentale|Ora standard della Groenlandia occidentale|Ora legale della Groenlandia occidentale|||
+zone.meta.Gulf	|Ora del Golfo||||
+zone.meta.Guyana	|Ora della Guyana||||
+zone.meta.Hawaii	|Ora standard delle Isole Hawaii-Aleutine||||
+zone.meta.Hawaii_Aleutian	Ora delle isole Hawaii-Aleutine|Ora standard delle Isole Hawaii-Aleutine|Ora legale delle Isole Hawaii-Aleutine|||
+zone.meta.Hong_Kong	Ora di Hong Kong|Ora standard di Hong Kong|Ora legale di Hong Kong|||
+zone.meta.Hovd	Ora di Hovd|Ora standard di Hovd|Ora legale di Hovd|||
+zone.meta.India	|Ora standard dell’India||||
+zone.meta.Indian_Ocean	|Ora dell’Oceano Indiano||||
+zone.meta.Indochina	|Ora dell’Indocina||||
+zone.meta.Indonesia_Central	|Ora dell’Indonesia centrale||||
+zone.meta.Indonesia_Eastern	|Ora dell’Indonesia orientale||||
+zone.meta.Indonesia_Western	|Ora dell’Indonesia occidentale||||
+zone.meta.Iran	Ora dell’Iran|Ora standard dell’Iran|Ora legale dell’Iran|||
+zone.meta.Irkutsk	Ora di Irkutsk|Ora standard di Irkutsk|Ora legale di Irkutsk|||
+zone.meta.Israel	Ora di Israele|Ora standard di Israele|Ora legale di Israele|||
+zone.meta.Japan	Ora del Giappone|Ora standard del Giappone|Ora legale del Giappone|||
+zone.meta.Kamchatka	Ora di Petropavlovsk-Kamchatski|Ora standard di Petropavlovsk-Kamchatski|Ora legale di Petropavlovsk-Kamchatski|||
+zone.meta.Kazakhstan	|Ora del Kazakistan||||
+zone.meta.Kazakhstan_Eastern	|Ora del Kazakistan orientale||||
+zone.meta.Kazakhstan_Western	|Ora del Kazakistan occidentale||||
+zone.meta.Korea	Ora coreana|Ora standard coreana|Ora legale coreana|||
+zone.meta.Kosrae	|Ora del Kosrae||||
+zone.meta.Krasnoyarsk	Ora di Krasnoyarsk|Ora standard di Krasnoyarsk|Ora legale di Krasnoyarsk|||
+zone.meta.Kyrgystan	|Ora del Kirghizistan||||
+zone.meta.Line_Islands	|Ora delle Sporadi equatoriali||||
+zone.meta.Lord_Howe	Ora di Lord Howe|Ora standard di Lord Howe|Ora legale di Lord Howe|||
+zone.meta.Macau	Ora di Macao|Ora standard di Macao|Ora legale di Macao|||
+zone.meta.Magadan	Ora di Magadan|Ora standard di Magadan|Ora legale di Magadan|||
+zone.meta.Malaysia	|Ora della Malesia||||
+zone.meta.Maldives	|Ora delle Maldive||||
+zone.meta.Marquesas	|Ora delle Marchesi||||
+zone.meta.Marshall_Islands	|Ora delle Isole Marshall||||
+zone.meta.Mauritius	Ora delle Mauritius|Ora standard delle Mauritius|Ora legale delle Mauritius|||
+zone.meta.Mawson	|Ora di Mawson||||
+zone.meta.Mexico_Pacific	Ora del Pacifico (Messico)|Ora standard del Pacifico (Messico)|Ora legale del Pacifico (Messico)|||
+zone.meta.Mongolia	Ora di Ulan Bator|Ora standard di Ulan Bator|Ora legale di Ulan Bator|||
+zone.meta.Moscow	Ora di Mosca|Ora standard di Mosca|Ora legale di Mosca|||
+zone.meta.Myanmar	|Ora della Birmania||||
+zone.meta.Nauru	|Ora di Nauru||||
+zone.meta.Nepal	|Ora del Nepal||||
+zone.meta.New_Caledonia	Ora della Nuova Caledonia|Ora standard della Nuova Caledonia|Ora legale della Nuova Caledonia|||
+zone.meta.New_Zealand	Ora della Nuova Zelanda|Ora standard della Nuova Zelanda|Ora legale della Nuova Zelanda|||
+zone.meta.Newfoundland	Ora di Terranova|Ora standard di Terranova|Ora legale di Terranova|||
+zone.meta.Niue	|Ora di Niue||||
+zone.meta.Norfolk	Ora delle Isole Norfolk|Ora standard delle Isole Norfolk|Ora legale delle Isole Norfolk|||
+zone.meta.Noronha	Ora di Fernando de Noronha|Ora standard di Fernando de Noronha|Ora legale di Fernando de Noronha|||
+zone.meta.Novosibirsk	Ora di Novosibirsk|Ora standard di Novosibirsk|Ora legale di Novosibirsk|||
+zone.meta.Omsk	Ora di Omsk|Ora standard di Omsk|Ora legale di Omsk|||
+zone.meta.Pakistan	Ora del Pakistan|Ora standard del Pakistan|Ora legale del Pakistan|||
+zone.meta.Palau	|Ora di Palau||||
+zone.meta.Papua_New_Guinea	|Ora della Papua Nuova Guinea||||
+zone.meta.Paraguay	Ora del Paraguay|Ora standard del Paraguay|Ora legale del Paraguay|||
+zone.meta.Peru	Ora del Perù|Ora standard del Perù|Ora legale del Perù|||
+zone.meta.Philippines	Ora delle Filippine|Ora standard delle Filippine|Ora legale delle Filippine|||
+zone.meta.Phoenix_Islands	|Ora delle Isole della Fenice||||
+zone.meta.Pierre_Miquelon	Ora di Saint-Pierre e Miquelon|Ora standard di Saint-Pierre e Miquelon|Ora legale di Saint-Pierre e Miquelon|||
+zone.meta.Pitcairn	|Ora delle Pitcairn||||
+zone.meta.Ponape	|Ora di Pohnpei||||
+zone.meta.Pyongyang	|Ora di Pyongyang||||
+zone.meta.Reunion	|Ora di Riunione||||
+zone.meta.Rothera	|Ora di Rothera||||
+zone.meta.Sakhalin	Ora di Sakhalin|Ora standard di Sakhalin|Ora legale di Sakhalin|||
+zone.meta.Samara	Ora di Samara|Ora standard di Samara|Ora legale di Samara|||
+zone.meta.Samoa	Ora di Samoa|Ora standard di Samoa|Ora legale di Samoa|||
+zone.meta.Seychelles	|Ora delle Seychelles||||
+zone.meta.Singapore	|Ora di Singapore||||
+zone.meta.Solomon	|Ora delle Isole Salomone||||
+zone.meta.South_Georgia	|Ora della Georgia del Sud||||
+zone.meta.Suriname	|Ora del Suriname||||
+zone.meta.Syowa	|Ora di Syowa||||
+zone.meta.Tahiti	|Ora di Tahiti||||
+zone.meta.Taipei	Ora di Taipei|Ora standard di Taipei|Ora legale di Taipei|||
+zone.meta.Tajikistan	|Ora del Tagikistan||||
+zone.meta.Tokelau	|Ora di Tokelau||||
+zone.meta.Tonga	Ora di Tonga|Ora standard di Tonga|Ora legale di Tonga|||
+zone.meta.Truk	|Ora del Chuuk||||
+zone.meta.Turkmenistan	Ora del Turkmenistan|Ora standard del Turkmenistan|Ora legale del Turkmenistan|||
+zone.meta.Tuvalu	|Ora di Tuvalu||||
+zone.meta.Uruguay	Ora dell’Uruguay|Ora standard dell’Uruguay|Ora legale dell’Uruguay|||
+zone.meta.Uzbekistan	Ora dell’Uzbekistan|Ora standard dell’Uzbekistan|Ora legale dell’Uzbekistan|||
+zone.meta.Vanuatu	Ora del Vanuatu|Ora standard del Vanuatu|Ora legale del Vanuatu|||
+zone.meta.Venezuela	|Ora del Venezuela||||
+zone.meta.Vladivostok	Ora di Vladivostok|Ora standard di Vladivostok|Ora legale di Vladivostok|||
+zone.meta.Volgograd	Ora di Volgograd|Ora standard di Volgograd|Ora legale di Volgograd|||
+zone.meta.Vostok	|Ora di Vostok||||
+zone.meta.Wake	|Ora dell’Isola di Wake||||
+zone.meta.Wallis	|Ora di Wallis e Futuna||||
+zone.meta.Yakutsk	Ora di Yakutsk|Ora standard di Yakutsk|Ora legale di Yakutsk|||
+zone.meta.Yekaterinburg	Ora di Ekaterinburg|Ora standard di Ekaterinburg|Ora legale di Ekaterinburg|||
+zone.meta.Yukon	|Ora dello Yukon||||
+zone.name.Africa/Addis_Ababa	Addis Abeba||||||
+zone.name.Africa/Algiers	Algeri||||||
+zone.name.Africa/Cairo	Il Cairo||||||
+zone.name.Africa/Djibouti	Gibuti||||||
+zone.name.Africa/El_Aaiun	El Ayun||||||
+zone.name.Africa/Juba	Giuba||||||
+zone.name.Africa/Khartoum	Khartum||||||
+zone.name.Africa/Lome	Lomé||||||
+zone.name.Africa/Mogadishu	Mogadiscio||||||
+zone.name.Africa/Ndjamena	N’Djamena||||||
+zone.name.Africa/Sao_Tome	São Tomé||||||
+zone.name.Africa/Tunis	Tunisi||||||
+zone.name.America/Araguaina	Araguaína||||||
+zone.name.America/Argentina/Cordoba	Córdoba||||||
+zone.name.America/Argentina/Rio_Gallegos	Río Gallegos||||||
+zone.name.America/Argentina/Tucuman	Tucumán||||||
+zone.name.America/Asuncion	Asunción||||||
+zone.name.America/Bahia_Banderas	Bahía de Banderas||||||
+zone.name.America/Belem	Belém||||||
+zone.name.America/Bogota	Bogotá||||||
+zone.name.America/Cancun	Cancún||||||
+zone.name.America/Cayenne	Caienna||||||
+zone.name.America/Ciudad_Juarez	Ciudad Juárez||||||
+zone.name.America/Cuiaba	Cuiabá||||||
+zone.name.America/Curacao	Curaçao||||||
+zone.name.America/Eirunepe	Eirunepé||||||
+zone.name.America/Guadeloupe	Guadalupa||||||
+zone.name.America/Havana	L’Avana||||||
+zone.name.America/Indiana/Knox	Knox, Indiana||||||
+zone.name.America/Indiana/Marengo	Marengo, Indiana||||||
+zone.name.America/Indiana/Petersburg	Petersburg, Indiana||||||
+zone.name.America/Indiana/Tell_City	Tell City, Indiana||||||
+zone.name.America/Indiana/Vevay	Vevay, Indiana||||||
+zone.name.America/Indiana/Vincennes	Vincennes, Indiana||||||
+zone.name.America/Indiana/Winamac	Winamac, Indiana||||||
+zone.name.America/Jamaica	Giamaica||||||
+zone.name.America/Kentucky/Monticello	Monticello, Kentucky||||||
+zone.name.America/Lower_Princes	Lower Prince’s Quarter||||||
+zone.name.America/Maceio	Maceió||||||
+zone.name.America/Martinique	Martinica||||||
+zone.name.America/Mazatlan	Mazatlán||||||
+zone.name.America/Merida	Mérida||||||
+zone.name.America/Mexico_City	Città del Messico||||||
+zone.name.America/Miquelon	Saint-Pierre||||||
+zone.name.America/Noronha	Fernando de Noronha||||||
+zone.name.America/North_Dakota/Beulah	Beulah, Dakota del nord||||||
+zone.name.America/North_Dakota/Center	Center, Dakota del nord||||||
+zone.name.America/North_Dakota/New_Salem	New Salem, Dakota del nord||||||
+zone.name.America/Puerto_Rico	Portorico||||||
+zone.name.America/Santarem	Santarém||||||
+zone.name.America/Sao_Paulo	San Paolo||||||
+zone.name.America/Scoresbysund	Ittoqqortoormiit||||||
+zone.name.America/St_Barthelemy	Saint-Barthélemy||||||
+zone.name.America/St_Johns	St. John’s||||||
+zone.name.America/St_Kitts	St. Kitts||||||
+zone.name.America/St_Lucia	Santa Lucia||||||
+zone.name.America/St_Thomas	Saint Thomas||||||
+zone.name.America/St_Vincent	Saint Vincent||||||
+zone.name.Antarctica/DumontDUrville	Dumont-d’Urville||||||
+zone.name.Antarctica/Syowa	Showa||||||
+zone.name.Asia/Anadyr	Anadyr’||||||
+zone.name.Asia/Aqtobe	Aqtöbe||||||
+zone.name.Asia/Bahrain	Bahrein||||||
+zone.name.Asia/Chita	Čita||||||
+zone.name.Asia/Damascus	Damasco||||||
+zone.name.Asia/Dhaka	Dacca||||||
+zone.name.Asia/Famagusta	Famagosta||||||
+zone.name.Asia/Hovd	Khovd||||||
+zone.name.Asia/Jakarta	Giacarta||||||
+zone.name.Asia/Jerusalem	Gerusalemme||||||
+zone.name.Asia/Khandyga	Chandyga||||||
+zone.name.Asia/Kolkata	Calcutta||||||
+zone.name.Asia/Krasnoyarsk	Krasnojarsk||||||
+zone.name.Asia/Macau	Macao||||||
+zone.name.Asia/Muscat	Mascate||||||
+zone.name.Asia/Novokuznetsk	Novokuzneck||||||
+zone.name.Asia/Riyadh	Riyad||||||
+zone.name.Asia/Sakhalin	Sachalin||||||
+zone.name.Asia/Samarkand	Samarcanda||||||
+zone.name.Asia/Seoul	Seul||||||
+zone.name.Asia/Tehran	Teheran||||||
+zone.name.Asia/Ulaanbaatar	Ulan Bator||||||
+zone.name.Asia/Urumqi	Ürümqi||||||
+zone.name.Asia/Ust-Nera	Ust’-Nera||||||
+zone.name.Asia/Yakutsk	Jakutsk||||||
+zone.name.Asia/Yangon	Rangoon||||||
+zone.name.Asia/Yekaterinburg	Ekaterinburg||||||
+zone.name.Atlantic/Azores	Azzorre||||||
+zone.name.Atlantic/Canary	Canarie||||||
+zone.name.Atlantic/Cape_Verde	Capo Verde||||||
+zone.name.Atlantic/Faroe	Isole Fær Øer||||||
+zone.name.Atlantic/Reykjavik	Reykjavík||||||
+zone.name.Atlantic/South_Georgia	Georgia del Sud||||||
+zone.name.Atlantic/St_Helena	Sant’Elena||||||
+zone.name.Europe/Athens	Atene||||||
+zone.name.Europe/Belgrade	Belgrado||||||
+zone.name.Europe/Berlin	Berlino||||||
+zone.name.Europe/Brussels	Bruxelles||||||
+zone.name.Europe/Bucharest	Bucarest||||||
+zone.name.Europe/Busingen	Büsingen||||||
+zone.name.Europe/Chisinau	Chișinău||||||
+zone.name.Europe/Copenhagen	Copenaghen||||||
+zone.name.Europe/Dublin	Dublino|||Ora legale dell’Irlanda|||
+zone.name.Europe/Gibraltar	Gibilterra||||||
+zone.name.Europe/Isle_of_Man	Isola di Man||||||
+zone.name.Europe/Kyiv	Kiev||||||
+zone.name.Europe/Lisbon	Lisbona||||||
+zone.name.Europe/Ljubljana	Lubiana||||||
+zone.name.Europe/London	Londra|||Ora legale del Regno Unito|||
+zone.name.Europe/Luxembourg	Lussemburgo||||||
+zone.name.Europe/Moscow	Mosca||||||
+zone.name.Europe/Paris	Parigi||||||
+zone.name.Europe/Prague	Praga||||||
+zone.name.Europe/Rome	Roma||||||
+zone.name.Europe/Simferopol	Sinferopoli||||||
+zone.name.Europe/Stockholm	Stoccolma||||||
+zone.name.Europe/Tirane	Tirana||||||
+zone.name.Europe/Vatican	Città del Vaticano||||||
+zone.name.Europe/Warsaw	Varsavia||||||
+zone.name.Europe/Zagreb	Zagabria||||||
+zone.name.Europe/Zurich	Zurigo||||||
+zone.name.Indian/Comoro	Comore||||||
+zone.name.Indian/Mahe	Mahé||||||
+zone.name.Indian/Maldives	Maldive||||||
+zone.name.Indian/Reunion	La Riunione||||||
+zone.name.Pacific/Easter	Pasqua||||||
+zone.name.Pacific/Fiji	Figi||||||
+zone.name.Pacific/Galapagos	Galápagos||||||
+zone.name.Pacific/Kanton	Canton||||||
+zone.name.Pacific/Marquesas	Marchesi||||||
+zone.name.Pacific/Noumea	Nouméa||||||
+zone.name.Pacific/Wallis	Wallis & Futuna||||||
+zone.name.UTC	||Tempo coordinato universale|||UTC|
 =it-CH
+date.generic.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd.MM.yy GGGGG
+date.gregorian.styles	EEEE, d MMMM y|d MMMM y|d MMM y|dd.MM.yy
 patterns.latn	#,##0.###|#,##0%|¤ #,##0.00;¤-#,##0.00|¤ #,##0.00;¤-#,##0.00|¤ #,##0.00;¤-#,##0.00|¤ #,##0.00;¤-#,##0.00|{0}-{1}
 symbols.latn	.|'|%|+|-|~|E|∞|NaN|:||
 =it-SM

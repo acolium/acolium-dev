@@ -2,12 +2,14 @@
 
 use super::cldr::Locale;
 use super::collation::{CaseFirst, Collation, Sensitivity, kinds, tailoring, tailoring_at};
-use super::service::{keyword_option, named_option, read_locale_matcher, resolve_locale};
+use super::service::{
+    boolean_option, keyword_option, named_option, read_locale_matcher, resolve_locale,
+};
 use super::{
     COLLATOR, Op, arg, canonicalize_locale_list, coerce_options, incompatible, index_at, set_slot,
 };
 use crate::string::JsStr;
-use crate::temporal::{get, string_option, string_value};
+use crate::temporal::{string_option, string_value};
 use crate::typed_array_builtins::prototype_from_new_target;
 use crate::value::Value;
 use crate::vm::{Vm, VmResult};
@@ -28,15 +30,6 @@ const SENSITIVITY_SLOT: usize = 5;
 const CASE_FIRST_SLOT: usize = 6;
 const PUNCTUATION: usize = 7;
 const NUMERIC: usize = 8;
-
-/// An optional boolean option.
-fn boolean_option(vm: &mut Vm, options: Value, key: &str) -> VmResult<Option<bool>> {
-    let value = get(vm, options, key)?;
-    if value.is_undefined() {
-        return Ok(None);
-    }
-    vm.to_boolean(value).map(Some)
-}
 
 /// The slots of a new collator (InitializeCollator).
 fn resolve(vm: &mut Vm, locales: Value, options: Value) -> VmResult<[Value; 9]> {

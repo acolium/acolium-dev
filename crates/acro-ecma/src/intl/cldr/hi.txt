@@ -227,6 +227,315 @@ currency.YER	यमनी रियाल||
 currency.ZAR	दक्षिण अफ़्रीकी रैंड||R
 currency.ZMW	ज़ाम्बियन क्वाचा||ZK
 currency.ZWG	ज़िंबाब्वियन गोल्ड||
+date.buddhist.era.a	बौद्ध संवत
+date.buddhist.format.Gy	y G
+date.buddhist.format.GyMMM	MMM y G
+date.buddhist.format.GyMMMEd	E, d MMM y G
+date.buddhist.format.GyMMMd	d MMM y G
+date.buddhist.format.MMMMd	d MMMM
+date.buddhist.format.y	y G
+date.buddhist.format.yyyy	y G
+date.buddhist.format.yyyyM	M/y GGGGG
+date.buddhist.format.yyyyMEd	E, d/M/y GGGGG
+date.buddhist.format.yyyyMMMEd	E, d MMM y G
+date.buddhist.format.yyyyMMMM	MMMM y G
+date.buddhist.format.yyyyMd	d/M`/y GGGGG
+date.buddhist.month.fa	जन॰|फ़र॰|मार्च|अप्रैल|मई|जून|जुल॰|अग॰|सित॰|अक्टू॰|नव॰|दिस॰
+date.buddhist.month.fn	ज|फ़|मा|अ|म|जू|जु|अ|सि|अ|न|दि
+date.buddhist.month.fw	जनवरी|फ़रवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|अक्टूबर|नवंबर|दिसंबर
+date.buddhist.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.buddhist.range.Gy	G=G y – G y|y=y – y G
+date.buddhist.range.GyM	G=M/y GGGGG – M/y GGGGG|M=M/y – M/y GGGGG|y=M/y – M/y GGGGG
+date.buddhist.range.GyMEd	d=E, d/M/y – E, d/M/y GGGGG|G=E, d/M/y GGGGG – E, d/M/y GGGGG|M=E, d/M/y – E, d/M/y GGGGG|y=E, d/M/y – E, d/M/y GGGGG
+date.buddhist.range.GyMMM	G=MMM y G – MMM y G|M=MMM – MMM y G|y=MMM y – MMM y G
+date.buddhist.range.GyMMMEd	d=E, d MMM – E, d MMM y G|G=E, d MMM y G – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.buddhist.range.GyMMMd	d=d – d MMM y G|G=d MMM y G – d MMM y G|M=d MMM – d MMM y G|y=d MMM y – d MMM y G
+date.buddhist.range.GyMd	d=d/M/y – d/M/y GGGGG|G=d/M/y GGGGG – d/M/y GGGGG|M=d/M/y – d/M/y GGGGG|y=d/M/y – d/M/y GGGGG
+date.chinese.between	{0} – {1}
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.format.Bh	h B
+date.chinese.format.Bhm	h:mm B
+date.chinese.format.Bhms	h:mm:ss B
+date.chinese.format.EBhm	E h:mm B
+date.chinese.format.EBhms	E h:mm:ss B
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Ed	d, E
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	r MMM
+date.chinese.format.GyMMMEd	r MMM d, E
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	r MMM d
+date.chinese.format.GyMd	-
+date.chinese.format.M	L
+date.chinese.format.MEd	MM-dd, E
+date.chinese.format.MMM	LLL
+date.chinese.format.MMMEd	MMM d, E
+date.chinese.format.MMMd	MMM d
+date.chinese.format.MMdd	-
+date.chinese.format.Md	MM-dd
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.h	h a
+date.chinese.format.y	r(U)
+date.chinese.format.yyyy	r(U)
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	r-MM-dd, E
+date.chinese.format.yyyyMMM	r MMM
+date.chinese.format.yyyyMMMEd	r MMM d, E
+date.chinese.format.yyyyMMMM	r(U) MMMM
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	r MMM d
+date.chinese.format.yyyyMMdd	-
+date.chinese.format.yyyyMd	r-MM-dd
+date.chinese.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.chinese.range.Bh	B=h B – h B|h=h–h B
+date.chinese.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.M	M=MM–MM
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMM	M=LLL–LLL
+date.chinese.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	r(U) MMMM d, EEEE|r(U) MMMM d|r MMM d|r-MM-dd
+date.coptic.era.a	AM
+date.coptic.month.fa	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	मस्केरेम|टेकेम्ट|हेदर|तहसास|टर|येकाटिट|मेगाबिट|मियाज़िया|गनबोट|सेन|हम्ले|नेहासे|पागूमन
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	मस्केरेम|टेकेम्ट|हेदर|तहसास|टर|येकाटिट|मेगाबिट|मियाज़िया|गनबोट|सेन|हम्ले|नेहासे|पागूमन
+date.ethiopic.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.generic.era.a	ERA0|ERA1
+date.generic.format.Ed	d E
+date.generic.format.Gy	G y
+date.generic.format.GyM	M/y G
+date.generic.format.GyMEd	E, M/d/y G
+date.generic.format.GyMMM	G y MMM
+date.generic.format.GyMMMEd	G E, d MMM y
+date.generic.format.GyMMMd	G d MMM y
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.M	M
+date.generic.format.MMM	MMM
+date.generic.format.MMMMEd	-
+date.generic.format.MMMMd	MMMM d
+date.generic.format.MMdd	dd-MM
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.y	G y
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMM	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMMdd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	G y
+date.generic.format.yyyyM	GGGGG M/y
+date.generic.format.yyyyMEd	G E, d/M/y
+date.generic.format.yyyyMMM	G MMM y
+date.generic.format.yyyyMMMEd	G E, d MMM y
+date.generic.format.yyyyMMMM	G y MMMM
+date.generic.format.yyyyMMMd	G d MMM y
+date.generic.format.yyyyMMdd	dd-MM-y G
+date.generic.format.yyyyMd	G d/M/y
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.generic.range.MMMd	d=d–d MMM|M=d MMM – d MMM
+date.generic.range.y	y=y–y G
+date.generic.range.yM	M=M/y – M/y G|y=M/y – M/y G
+date.generic.range.yMEd	d=E, d/M/y – E, d/M/y G|M=E, d/M/y – E, d/M/y G|y=E, d/M/y – E, d/M/y G
+date.generic.range.yMMM	M=MMM–MMM y G|y=MMM y – MMM y G
+date.generic.range.yMMMEd	d=E, d MMM – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.generic.range.yMMMM	M=MMMM–MMMM y G|y=MMMM y – MMMM y G
+date.generic.range.yMMMd	d=d – d MMM y G|M=d MMM – d MMM y G|y=d MMM y – d MMM y G
+date.generic.range.yMd	d=d/M/y – d/M/y G|M=d/M/y – d/M/y G|y=d/M/y – d/M/y G
+date.generic.styles	G EEEE, d MMMM y|G d MMMM y|G d MMM y|G d/M/y
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	रवि|सोम|मंगल|बुध|गुरु|शुक्र|शनि
+date.gregorian.day.fn	र|सो|मं|बु|गु|शु|श
+date.gregorian.day.fw	रविवार|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार
+date.gregorian.era.a	ईसा-पूर्व|ईस्वी
+date.gregorian.era.w	ईसा-पूर्व|ईसवी सन
+date.gregorian.format.Bh	B h
+date.gregorian.format.Bhm	B h:mm
+date.gregorian.format.Bhms	B h:mm:ss
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E h B
+date.gregorian.format.EBhm	E B h:mm
+date.gregorian.format.EBhms	E B h:mm:ss
+date.gregorian.format.EHm	E HH:mm
+date.gregorian.format.EHms	E HH:mm:ss
+date.gregorian.format.Ed	E d
+date.gregorian.format.Eh	E h a
+date.gregorian.format.Ehm	E h:mm a
+date.gregorian.format.Ehms	E h:mm:ss a
+date.gregorian.format.Gy	y G
+date.gregorian.format.GyM	G y-MM
+date.gregorian.format.GyMEd	G y-MM-dd, E
+date.gregorian.format.GyMMM	MMM G y
+date.gregorian.format.GyMMMEd	E, d MMM y G
+date.gregorian.format.GyMMMd	d MMM y G
+date.gregorian.format.GyMd	GGGGG d/M/y
+date.gregorian.format.H	HH
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	HH v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	E, d/M
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	E, d MMM
+date.gregorian.format.MMMMEd	E, d MMMM
+date.gregorian.format.MMMMd	d MMMM
+date.gregorian.format.MMMd	d MMM
+date.gregorian.format.MMdd	dd/MM
+date.gregorian.format.Md	d/M
+date.gregorian.format.d	d
+date.gregorian.format.h	h a
+date.gregorian.format.hm	h:mm a
+date.gregorian.format.hms	h:mm:ss a
+date.gregorian.format.hmsv	h:mm:ss a v
+date.gregorian.format.hmv	h:mm a v
+date.gregorian.format.hv	h a v
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	M/y
+date.gregorian.format.yMEd	E, d/M/y
+date.gregorian.format.yMM	MM/y
+date.gregorian.format.yMMM	MMM y
+date.gregorian.format.yMMMEd	E, d MMM y
+date.gregorian.format.yMMMM	MMMM y
+date.gregorian.format.yMMMd	d MMM y
+date.gregorian.format.yMMdd	dd/MM/y
+date.gregorian.format.yMd	d/M/y
+date.gregorian.join	{1}, {0}|{1}, {0}|{1}, {0}|{1}, {0}
+date.gregorian.join-at	{1} को {0} बजे|{1} को {0} बजे|{1}, {0}|{1}, {0}
+date.gregorian.month.fa	जन॰|फ़र॰|मार्च|अप्रैल|मई|जून|जुल॰|अग॰|सित॰|अक्टू॰|नव॰|दिस॰
+date.gregorian.month.fn	ज|फ़|मा|अ|म|जू|जु|अ|सि|अ|न|दि
+date.gregorian.month.fw	जनवरी|फ़रवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|अक्टूबर|नवंबर|दिसंबर
+date.gregorian.period.fa	midnight=मध्यरात्रि|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.gregorian.period.fn	midnight=मध्यरात्रि|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.gregorian.period.fw	midnight=मध्यरात्रि|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.gregorian.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.gregorian.range.Bh	B=B h – B h|h=B h–h
+date.gregorian.range.Bhm	B=B h:mm – B h:mm|h=B h:mm–h:mm|m=B h:mm–h:mm
+date.gregorian.range.Gy	G=G y – G y|y=G y–y
+date.gregorian.range.GyM	G=G y-MM – G y-MM|M=G y-MM – y-MM|y=G y-MM – y-MM
+date.gregorian.range.GyMEd	d=G y-MM-dd, E – y-MM-dd, E|G=G y-MM-dd, E – G y-MM-dd, E|M=G y-MM-dd, E – y-MM-dd, E|y=G y-MM-dd, E – y-MM-dd, E
+date.gregorian.range.GyMMM	G=G y MMM – G y MMM|M=G y MMM–MMM|y=G y MMM – y MMM
+date.gregorian.range.GyMMMEd	d=G y MMM d, E – MMM d, E|G=G y MMM d, E – G y MMM d, E|M=G y MMM d, E – MMM d, E|y=G y MMM d, E – y MMM d, E
+date.gregorian.range.GyMMMd	d=G y MMM d–d|G=G y MMM d – G y MMM d|M=G y MMM d – MMM d|y=G y MMM d – y MMM d
+date.gregorian.range.GyMd	d=G y-MM-dd – y-MM-dd|G=G y-MM-dd – G y-MM-dd|M=G y-MM-dd – y-MM-dd|y=G y-MM-dd – y-MM-dd
+date.gregorian.range.H	H=HH–HH
+date.gregorian.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.gregorian.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.gregorian.range.Hv	H=HH–HH v
+date.gregorian.range.M	M=M–M
+date.gregorian.range.MEd	d=E, d/M – E, d/M|M=E, d/M – E, d/M
+date.gregorian.range.MMM	M=MMM–MMM
+date.gregorian.range.MMMEd	d=E, d MMM – E, d MMM|M=E, d MMM – E, d MMM
+date.gregorian.range.MMMd	d=d – d MMM|M=d MMM – d MMM
+date.gregorian.range.Md	d=d/M – d/M|M=d/M – d/M
+date.gregorian.range.d	d=d–d
+date.gregorian.range.h	a=h a – h a|h=h–h a
+date.gregorian.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.gregorian.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=M/y – M/y|y=M/y – M/y
+date.gregorian.range.yMEd	d=E, d/M/y – E, d/M/y|M=E, d/M/y – E, d/M/y|y=E, d/M/y – E, d/M/y
+date.gregorian.range.yMMM	M=MMM–MMM y|y=MMM y – MMM y
+date.gregorian.range.yMMMEd	d=E, d MMM – E, d MMM y|M=E, d MMM – E, d MMM y|y=E, d MMM y – E, d MMM y
+date.gregorian.range.yMMMM	M=MMMM – MMMM y|y=MMMM y – MMMM y
+date.gregorian.range.yMMMd	d=d–d MMM y|M=d MMM – d MMM y|y=d MMM y – d MMM y
+date.gregorian.range.yMd	d=d/M/y – d/M/y|M=d/M/y – d/M/y|y=d/M/y – d/M/y
+date.gregorian.styles	EEEE, d MMMM y|d MMMM y|d MMM y|d/M/yy
+date.gregorian.times	h:mm:ss a zzzz|h:mm:ss a z|h:mm:ss a|h:mm a
+date.hebrew.era.a	AM
+date.hebrew.month.fa	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.indian.era.a	शक
+date.indian.format.Gy	y G
+date.indian.format.GyMMM	MMM y G
+date.indian.format.GyMMMEd	E, d MMM y G
+date.indian.format.GyMMMd	d MMM y G
+date.indian.format.MMMMd	d MMMM
+date.indian.format.y	y G
+date.indian.format.yyyy	y G
+date.indian.format.yyyyM	M/y GGGGG
+date.indian.format.yyyyMEd	E, d/M/y GGGGG
+date.indian.format.yyyyMMM	MMM y G
+date.indian.format.yyyyMMMd	d MMM y G
+date.indian.format.yyyyMd	d/M/y GGGGG
+date.indian.month.fa	चैत्र|वैशाख|ज्येष्ठ|आषाढ़|श्रावण|भाद्रपद|अश्विन|कार्तिक|अग्रहायण|पौष|माघ|फाल्गुन
+date.indian.month.fw	चैत्र|वैशाख|ज्येष्ठ|आषाढ़|श्रावण|भाद्रपद|अश्विन|कार्तिक|अग्रहायण|पौष|माघ|फाल्गुन
+date.indian.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.indian.range.GyM	G=GGGGG M/y – GGGGG M/y|M=GGGGG M/y – M/y|y=GGGGG M/y – M/y
+date.indian.range.GyMd	d=GGGGG d/M/y – d/M/y|G=G y-MM-dd – G y-MM-dd|M=G y-MM-dd – y-MM-dd|y=G y-MM-dd – y-MM-dd
+date.indian.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|d/M/y GGGGG
+date.islamic.era.a	AH|BH
+date.islamic.month.fa	Muh.|Saf.|Rab. I|Rab. II|Jum. I|Jum. II|Raj.|Sha.|Ram.|Shaw.|Dhuʻl-Q.|Dhuʻl-H.
+date.islamic.month.fw	मुहर्रम|सफर|राबी प्रथम|राबी द्वितीय|जुम्डा प्रथम|जुम्डा द्वितीय|रजब|शावन|रमजान|शव्व्ल|जिल-क्दाह|जिल्-हिज्जाह
+date.islamic.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.japanese.era.a	मेजी|ताईशो|शोवा|हेईसेई|रेइवा
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	जन॰|फ़र॰|मार्च|अप्रैल|मई|जून|जुल॰|अग॰|सित॰|अक्टू॰|नव॰|दिस॰
+date.japanese.month.fn	ज|फ़|मा|अ|म|जू|जु|अ|सि|अ|न|दि
+date.japanese.month.fw	जनवरी|फ़रवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|अक्टूबर|नवंबर|दिसंबर
+date.japanese.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.persian.era.a	AP
+date.persian.month.fa	फर्वादिन|ओर्दिवेहेस्ट|खोरर्दाद|टिर|मोरदाद|शाहरीवर्|मेहर|अवन|अज़र|डे|बहमन|ईस्फन्द्
+date.persian.month.fw	फर्वादिन|ओर्दिवेहेस्ट|खोरर्दाद|टिर|मोरदाद|शाहरीवर्|मेहर|अवन|अज़र|डे|बहमन|ईस्फन्द्
+date.persian.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
+date.roc.era.a	BROC|ROC
+date.roc.month.fa	जन॰|फ़र॰|मार्च|अप्रैल|मई|जून|जुल॰|अग॰|सित॰|अक्टू॰|नव॰|दिस॰
+date.roc.month.fn	ज|फ़|मा|अ|म|जू|जु|अ|सि|अ|न|दि
+date.roc.month.fw	जनवरी|फ़रवरी|मार्च|अप्रैल|मई|जून|जुलाई|अगस्त|सितंबर|अक्टूबर|नवंबर|दिसंबर
+date.roc.period.sn	midnight=आधी रात|am=am|pm=pm|morning1=सुबह|afternoon1=दोपहर|evening1=शाम|night1=रात
 grouping	1
 list.conjunction.long	{0} और {1}|{0}, {1}|{0}, {1}|{0}, और {1}
 list.conjunction.narrow	{0} और {1}|{0}, {1}|{0}, {1}|{0} और {1}
@@ -1534,3 +1843,571 @@ unit.short.terabyte	TB||{0} TB
 unit.short.week	सप्ताह|{0}/सप्ताह|{0} सप्ताह
 unit.short.yard	गज़||{0} यार्ड
 unit.short.year	वर्ष|{0}/वर्ष|{0} वर्ष
+zone	GMT{0}|+HH:mm;-HH:mm|{0} समय|{1} ({0})
+zone.meta.Afghanistan	|अफ़गानिस्तान समय||||
+zone.meta.Africa_Central	|मध्य अफ़्रीका समय||||
+zone.meta.Africa_Eastern	|पूर्वी अफ़्रीका समय||||
+zone.meta.Africa_Southern	|दक्षिण अफ़्रीका मानक समय||||
+zone.meta.Africa_Western	|पश्चिम अफ़्रीका समय||||
+zone.meta.Alaska	अलास्का समय|अलास्‍का मानक समय|अलास्‍का डेलाइट समय|||
+zone.meta.Amazon	अमेज़न समय|अमेज़न मानक समय|अमेज़न ग्रीष्मकालीन समय|||
+zone.meta.America_Central	उत्तरी अमेरिकी केंद्रीय समय|उत्तरी अमेरिकी केंद्रीय मानक समय|उत्तरी अमेरिकी केंद्रीय डेलाइट समय|||
+zone.meta.America_Eastern	उत्तरी अमेरिकी पूर्वी समय|उत्तरी अमेरिकी पूर्वी मानक समय|उत्तरी अमेरिकी पूर्वी डेलाइट समय|||
+zone.meta.America_Mountain	उत्तरी अमेरिकी माउंटेन समय|उत्तरी अमेरिकी माउंटेन मानक समय|उत्तरी अमेरिकी माउंटेन डेलाइट समय|||
+zone.meta.America_Pacific	उत्तरी अमेरिकी प्रशांत समय|उत्तरी अमेरिकी प्रशांत मानक समय|उत्तरी अमेरिकी प्रशांत डेलाइट समय|||
+zone.meta.Anadyr	एनाडीयर समय|एनाडीयर मानक समय|एनाडीयर ग्रीष्मकालीन समय|||
+zone.meta.Apia	एपिआ समय|एपिआ मानक समय|एपिआ डेलाइट समय|||
+zone.meta.Arabian	अरब समय|अरब मानक समय|अरब डेलाइट समय|||
+zone.meta.Argentina	अर्जेंटीना समय|अर्जेंटीना मानक समय|अर्जेंटीना ग्रीष्मकालीन समय|||
+zone.meta.Argentina_Western	पश्चिमी अर्जेंटीना समय|पश्चिमी अर्जेंटीना मानक समय|पश्चिमी अर्जेंटीना ग्रीष्मकालीन समय|||
+zone.meta.Armenia	आर्मेनिया समय|आर्मेनिया मानक समय|आर्मेनिया ग्रीष्मकालीन समय|||
+zone.meta.Atlantic	अटलांटिक समय|अटलांटिक मानक समय|अटलांटिक डेलाइट समय|||
+zone.meta.Australia_Central	मध्य ऑस्ट्रेलियाई समय|ऑस्‍ट्रेलियाई केंद्रीय मानक समय|ऑस्‍ट्रेलियाई केंद्रीय डेलाइट समय|||
+zone.meta.Australia_CentralWestern	ऑस्‍ट्रेलियाई केंद्रीय पश्चिमी समय|ऑस्‍ट्रेलियाई केंद्रीय पश्चिमी मानक समय|ऑस्‍ट्रेलियाई केंद्रीय पश्चिमी डेलाइट समय|||
+zone.meta.Australia_Eastern	पूर्वी ऑस्ट्रेलिया समय|ऑस्‍ट्रेलियाई पूर्वी मानक समय|ऑस्‍ट्रेलियाई पूर्वी डेलाइट समय|||
+zone.meta.Australia_Western	पश्चिमी ऑस्ट्रेलिया समय|ऑस्ट्रेलियाई पश्चिमी मानक समय|ऑस्ट्रेलियाई पश्चिमी डेलाइट समय|||
+zone.meta.Azerbaijan	अज़रबैजान समय|अज़रबैजान मानक समय|अज़रबैजान ग्रीष्मकालीन समय|||
+zone.meta.Azores	अज़ोरेस समय|अज़ोरेस मानक समय|अज़ोरेस ग्रीष्मकालीन समय|||
+zone.meta.Bangladesh	बांग्लादेश समय|बांग्लादेश मानक समय|बांग्लादेश ग्रीष्मकालीन समय|||
+zone.meta.Bhutan	|भूटान समय||||
+zone.meta.Bolivia	|बोलीविया समय||||
+zone.meta.Brasilia	ब्राज़ीलिया समय|ब्राज़ीलिया मानक समय|ब्राज़ीलिया ग्रीष्मकालीन समय|||
+zone.meta.Brunei	|ब्रूनेई दारूस्सलम समय||||
+zone.meta.Cape_Verde	केप वर्ड समय|केप वर्ड मानक समय|केप वर्ड ग्रीष्मकालीन समय|||
+zone.meta.Chamorro	|चामोरो मानक समय||||
+zone.meta.Chatham	चैथम समय|चैथम मानक समय|चैथम डेलाइट समय|||
+zone.meta.Chile	चिली समय|चिली मानक समय|चिली ग्रीष्मकालीन समय|||
+zone.meta.China	चीन समय|चीन मानक समय|चीन डेलाइट समय|||
+zone.meta.Christmas	|क्रिसमस द्वीप समय||||
+zone.meta.Cocos	|कोकोस द्वीपसमूह समय||||
+zone.meta.Colombia	कोलंबिया समय|कोलंबिया मानक समय|कोलंबिया ग्रीष्मकालीन समय|||
+zone.meta.Cook	कुक द्वीपसमूह समय|कुक द्वीपसमूह मानक समय|कुक द्वीपसमूह अर्द्ध ग्रीष्मकालीन समय|||
+zone.meta.Cuba	क्यूबा समय|क्यूबा मानक समय|क्यूबा डेलाइट समय|||
+zone.meta.Davis	|डेविस समय||||
+zone.meta.DumontDUrville	|ड्यूमोंट डी अर्विले समय||||
+zone.meta.East_Timor	|पूर्वी तिमोर समय||||
+zone.meta.Easter	ईस्टर द्वीप समय|ईस्टर द्वीप मानक समय|ईस्टर द्वीप ग्रीष्मकालीन समय|||
+zone.meta.Ecuador	|इक्वाडोर समय||||
+zone.meta.Europe_Central	मध्य यूरोपीय समय|मध्य यूरोपीय मानक समय|मध्‍य यूरोपीय ग्रीष्‍मकालीन समय|||
+zone.meta.Europe_Eastern	पूर्वी यूरोपीय समय|पूर्वी यूरोपीय मानक समय|पूर्वी यूरोपीय ग्रीष्मकालीन समय|||
+zone.meta.Europe_Further_Eastern	|अग्र पूर्वी यूरोपीय समय||||
+zone.meta.Europe_Western	पश्चिमी यूरोपीय समय|पश्चिमी यूरोपीय मानक समय|पश्चिमी यूरोपीय ग्रीष्‍मकालीन समय|||
+zone.meta.Falkland	फ़ॉकलैंड द्वीपसमूह समय|फ़ॉकलैंड द्वीपसमूह मानक समय|फ़ॉकलैंड द्वीपसमूह ग्रीष्मकालीन समय|||
+zone.meta.Fiji	फ़िजी समय|फ़िजी मानक समय|फ़िजी ग्रीष्मकालीन समय|||
+zone.meta.French_Guiana	|फ़्रेंच गुयाना समय||||
+zone.meta.French_Southern	|दक्षिणी फ़्रांस और अंटार्कटिक समय||||
+zone.meta.GMT	|ग्रीनविच मीन टाइम||||
+zone.meta.Galapagos	|गैलापेगोस का समय||||
+zone.meta.Gambier	|गैंबियर समय||||
+zone.meta.Georgia	जॉर्जिया समय|जॉर्जिया मानक समय|जॉर्जिया ग्रीष्मकालीन समय|||
+zone.meta.Gilbert_Islands	|गिल्बर्ट द्वीपसमूह समय||||
+zone.meta.Greenland_Eastern	पूर्वी ग्रीनलैंड समय|पूर्वी ग्रीनलैंड मानक समय|पूर्वी ग्रीनलैंड ग्रीष्मकालीन समय|||
+zone.meta.Greenland_Western	पश्चिमी ग्रीनलैंड समय|पश्चिमी ग्रीनलैंड मानक समय|पश्चिमी ग्रीनलैंड ग्रीष्मकालीन समय|||
+zone.meta.Gulf	|खाड़ी मानक समय||||
+zone.meta.Guyana	|गुयाना समय||||
+zone.meta.Hawaii	|हवाई–आल्यूशन मानक समय||||
+zone.meta.Hawaii_Aleutian	हवाई–आल्यूशन समय|हवाई–आल्यूशन मानक समय|हवाई–आल्यूशन डेलाइट समय|||
+zone.meta.Hong_Kong	हाँग काँग समय|हाँग काँग मानक समय|हाँग काँग ग्रीष्मकालीन समय|||
+zone.meta.Hovd	होव्ड समय|होव्ड मानक समय|होव्ड ग्रीष्मकालीन समय|||
+zone.meta.India	|भारतीय मानक समय|||IST|
+zone.meta.Indian_Ocean	|हिंद महासागर समय||||
+zone.meta.Indochina	|इंडोचाइना समय||||
+zone.meta.Indonesia_Central	|मध्य इंडोनेशिया समय||||
+zone.meta.Indonesia_Eastern	|पूर्वी इंडोनेशिया समय||||
+zone.meta.Indonesia_Western	|पश्चिमी इंडोनेशिया समय||||
+zone.meta.Iran	ईरान समय|ईरान मानक समय|ईरान डेलाइट समय|||
+zone.meta.Irkutsk	इर्कुत्स्क समय|इर्कुत्स्क मानक समय|इर्कुत्स्क ग्रीष्मकालीन समय|||
+zone.meta.Israel	इज़राइल समय|इज़राइल मानक समय|इज़राइल डेलाइट समय|||
+zone.meta.Japan	जापान समय|जापान मानक समय|जापान डेलाइट समय|||
+zone.meta.Kamchatka	पेट्रोपेवलास्क-कैमचात्सकी समय|पेट्रोपेवलास्क-कैमचात्सकी मानक समय|पेट्रोपेवलास्क-कैमचात्सकी ग्रीष्मकालीन समय|||
+zone.meta.Kazakhstan	|कज़ाखस्तान समय||||
+zone.meta.Kazakhstan_Eastern	|पूर्व कज़ाखस्तान समय||||
+zone.meta.Kazakhstan_Western	|पश्चिम कज़ाखस्तान समय||||
+zone.meta.Korea	कोरियाई समय|कोरियाई मानक समय|कोरियाई डेलाइट समय|||
+zone.meta.Kosrae	|कोसराए समय||||
+zone.meta.Krasnoyarsk	क्रास्नोयार्स्क समय|क्रास्नोयार्स्क मानक समय|क्रास्नोयार्स्क ग्रीष्मकालीन समय|||
+zone.meta.Kyrgystan	|किर्गिस्‍तान समय||||
+zone.meta.Line_Islands	|लाइन द्वीपसमूह समय||||
+zone.meta.Lord_Howe	लॉर्ड होवे समय|लॉर्ड होवे मानक समय|लॉर्ड होवे डेलाइट समय|||
+zone.meta.Magadan	मागादान समय|मागादान मानक समय|मागादान ग्रीष्मकालीन समय|||
+zone.meta.Malaysia	|मलेशिया समय||||
+zone.meta.Maldives	|मालदीव समय||||
+zone.meta.Marquesas	|मार्केसस समय||||
+zone.meta.Marshall_Islands	|मार्शल द्वीपसमूह समय||||
+zone.meta.Mauritius	मॉरीशस समय|मॉरीशस मानक समय|मॉरीशस ग्रीष्मकालीन समय|||
+zone.meta.Mawson	|माव्सन समय||||
+zone.meta.Mexico_Pacific	मेक्सिकन प्रशांत समय|मेक्सिकन प्रशांत मानक समय|मेक्सिकन प्रशांत डेलाइट समय|||
+zone.meta.Mongolia	उलान बटोर समय|उलान बटोर मानक समय|उलान बटोर ग्रीष्मकालीन समय|||
+zone.meta.Moscow	मॉस्को समय|मॉस्को मानक समय|मॉस्को ग्रीष्मकालीन समय|||
+zone.meta.Myanmar	|म्यांमार समय||||
+zone.meta.Nauru	|नौरू समय||||
+zone.meta.Nepal	|नेपाल समय||||
+zone.meta.New_Caledonia	न्यू कैलेडोनिया समय|न्यू कैलेडोनिया मानक समय|न्यू कैलेडोनिया ग्रीष्मकालीन समय|||
+zone.meta.New_Zealand	न्यूज़ीलैंड समय|न्यूज़ीलैंड मानक समय|न्यूज़ीलैंड डेलाइट समय|||
+zone.meta.Newfoundland	न्यूफ़ाउंडलैंड समय|न्यूफ़ाउंडलैंड मानक समय|न्यूफ़ाउंडलैंड डेलाइट समय|||
+zone.meta.Niue	|नीयू समय||||
+zone.meta.Norfolk	नॉरफ़ॉक द्वीप समय|नॉरफ़ॉक द्वीप मानक समय|नॉरफ़ॉक द्वीप डेलाइट समय|||
+zone.meta.Noronha	फ़र्नांर्डो डे नोरोन्हा समय|फ़र्नांर्डो डे नोरोन्हा मानक समय|फ़र्नांर्डो डे नोरोन्हा ग्रीष्मकालीन समय|||
+zone.meta.Novosibirsk	नोवोसिबिर्स्क समय|नोवोसिबिर्स्क मानक समय|नोवोसिबिर्स्क ग्रीष्मकालीन समय|||
+zone.meta.Omsk	ओम्स्क समय|ओम्स्क मानक समय|ओम्स्क ग्रीष्मकालीन समय|||
+zone.meta.Pakistan	पाकिस्तान समय|पाकिस्तान मानक समय|पाकिस्तान ग्रीष्मकालीन समय|||
+zone.meta.Palau	|पलाउ समय||||
+zone.meta.Papua_New_Guinea	|पापुआ न्यू गिनी समय||||
+zone.meta.Paraguay	पैराग्वे समय|पैराग्वे मानक समय|पैराग्वे ग्रीष्मकालीन समय|||
+zone.meta.Peru	पेरू समय|पेरू मानक समय|पेरू ग्रीष्मकालीन समय|||
+zone.meta.Philippines	फ़िलिपीन समय|फ़िलिपीन मानक समय|फ़िलिपीन ग्रीष्मकालीन समय|||
+zone.meta.Phoenix_Islands	|फ़ीनिक्स द्वीपसमूह समय||||
+zone.meta.Pierre_Miquelon	सेंट पिएरे और मिक्वेलान समय|सेंट पिएरे और मिक्वेलान मानक समय|सेंट पिएरे और मिक्वेलान डेलाइट समय|||
+zone.meta.Pitcairn	|पिटकैर्न समय||||
+zone.meta.Ponape	|पोनापे समय||||
+zone.meta.Pyongyang	|प्योंगयांग समय||||
+zone.meta.Reunion	|रीयूनियन समय||||
+zone.meta.Rothera	|रोथेरा समय||||
+zone.meta.Sakhalin	सखालिन समय|सखालिन मानक समय|सखालिन ग्रीष्मकालीन समय|||
+zone.meta.Samara	समारा समय|समारा मानक समय|समारा ग्रीष्मकालीन समय|||
+zone.meta.Samoa	समोआ समय|समोआ मानक समय|समोआ डेलाइट समय|||
+zone.meta.Seychelles	|सेशेल्स समय||||
+zone.meta.Singapore	|सिंगापुर समय||||
+zone.meta.Solomon	|सोलोमन द्वीपसमूह समय||||
+zone.meta.South_Georgia	|दक्षिणी जॉर्जिया समय||||
+zone.meta.Suriname	|सूरीनाम समय||||
+zone.meta.Syowa	|स्योवा समय||||
+zone.meta.Tahiti	|ताहिती समय||||
+zone.meta.Taipei	ताइपे समय|ताइपे मानक समय|ताइपे डेलाइट समय|||
+zone.meta.Tajikistan	|ताजिकिस्तान समय||||
+zone.meta.Tokelau	|टोकेलाऊ समय||||
+zone.meta.Tonga	टोंगा समय|टोंगा मानक समय|टोंगा ग्रीष्मकालीन समय|||
+zone.meta.Truk	|चुक समय||||
+zone.meta.Turkmenistan	तुर्कमेनिस्तान समय|तुर्कमेनिस्तान मानक समय|तुर्कमेनिस्तान ग्रीष्मकालीन समय|||
+zone.meta.Tuvalu	|तुवालू समय||||
+zone.meta.Uruguay	उरुग्वे समय|उरुग्वे मानक समय|उरुग्वे ग्रीष्मकालीन समय|||
+zone.meta.Uzbekistan	उज़्बेकिस्तान समय|उज़्बेकिस्तान मानक समय|उज़्बेकिस्तान ग्रीष्मकालीन समय|||
+zone.meta.Vanuatu	वनुआतू समय|वनुआतू मानक समय|वनुआतू ग्रीष्मकालीन समय|||
+zone.meta.Venezuela	|वेनेज़ुएला समय||||
+zone.meta.Vladivostok	व्लादिवोस्तोक समय|व्लादिवोस्तोक मानक समय|व्लादिवोस्तोक ग्रीष्मकालीन समय|||
+zone.meta.Volgograd	वोल्गोग्राड समय|वोल्गोग्राड मानक समय|वोल्गोग्राड ग्रीष्मकालीन समय|||
+zone.meta.Vostok	|वोस्तोक समय||||
+zone.meta.Wake	|वेक द्वीप समय||||
+zone.meta.Wallis	|वालिस और फ़्यूचूना समय||||
+zone.meta.Yakutsk	याकुत्स्क समय|याकुत्स्क मानक समय|याकुत्स्क ग्रीष्मकालीन समय|||
+zone.meta.Yekaterinburg	येकातेरिनबर्ग समय|येकातेरिनबर्ग मानक समय|येकातेरिनबर्ग ग्रीष्मकालीन समय|||
+zone.meta.Yukon	|युकॉन समय||||
+zone.name.Africa/Abidjan	अबिदजान||||||
+zone.name.Africa/Accra	एक्रा||||||
+zone.name.Africa/Addis_Ababa	अदीस अबाबा||||||
+zone.name.Africa/Algiers	अल्जीयर्स||||||
+zone.name.Africa/Asmara	अस्मारा||||||
+zone.name.Africa/Bamako	बामाको||||||
+zone.name.Africa/Bangui	बांगुइ||||||
+zone.name.Africa/Banjul	बैंजुल||||||
+zone.name.Africa/Bissau	बिसाऊ||||||
+zone.name.Africa/Blantyre	ब्लांटायर||||||
+zone.name.Africa/Brazzaville	ब्राज़ाविले||||||
+zone.name.Africa/Bujumbura	बुजुंबूरा||||||
+zone.name.Africa/Cairo	कायरो||||||
+zone.name.Africa/Casablanca	कासाब्लांका||||||
+zone.name.Africa/Ceuta	सेउटा||||||
+zone.name.Africa/Conakry	कोनाक्री||||||
+zone.name.Africa/Dakar	डकार||||||
+zone.name.Africa/Dar_es_Salaam	दार अस सलाम||||||
+zone.name.Africa/Djibouti	जिबूती||||||
+zone.name.Africa/Douala	डूआला||||||
+zone.name.Africa/El_Aaiun	अल आइयून||||||
+zone.name.Africa/Freetown	फ़्रीटाउन||||||
+zone.name.Africa/Gaborone	गाबोरोन||||||
+zone.name.Africa/Harare	हरारे||||||
+zone.name.Africa/Johannesburg	जोहांसबर्ग||||||
+zone.name.Africa/Juba	जुबा||||||
+zone.name.Africa/Kampala	कंपाला||||||
+zone.name.Africa/Khartoum	खार्तूम||||||
+zone.name.Africa/Kigali	किगाली||||||
+zone.name.Africa/Kinshasa	किंशासा||||||
+zone.name.Africa/Lagos	लागोस||||||
+zone.name.Africa/Libreville	लिब्रेविले||||||
+zone.name.Africa/Lome	लोम||||||
+zone.name.Africa/Luanda	लुआंडा||||||
+zone.name.Africa/Lubumbashi	लुबुमबाशी||||||
+zone.name.Africa/Lusaka	लुसाका||||||
+zone.name.Africa/Malabo	मलाबो||||||
+zone.name.Africa/Maputo	मापुटो||||||
+zone.name.Africa/Maseru	मासेरू||||||
+zone.name.Africa/Mbabane	एमबाबेन||||||
+zone.name.Africa/Mogadishu	मोगादिशु||||||
+zone.name.Africa/Monrovia	मोनरोविया||||||
+zone.name.Africa/Nairobi	नैरोबी||||||
+zone.name.Africa/Ndjamena	नेद्जामीना||||||
+zone.name.Africa/Niamey	नियामी||||||
+zone.name.Africa/Nouakchott	नौआकशॉट||||||
+zone.name.Africa/Ouagadougou	औगाडोगू||||||
+zone.name.Africa/Porto-Novo	पोर्टो-नोवो||||||
+zone.name.Africa/Sao_Tome	साओ टोम||||||
+zone.name.Africa/Tripoli	त्रिपोली||||||
+zone.name.Africa/Tunis	ट्यूनिस||||||
+zone.name.Africa/Windhoek	विंडहोक||||||
+zone.name.America/Adak	अडक||||||
+zone.name.America/Anchorage	एंकरेज||||||
+zone.name.America/Anguilla	एंग्विला||||||
+zone.name.America/Antigua	एंटीगुआ||||||
+zone.name.America/Araguaina	आराग्वेना||||||
+zone.name.America/Argentina/Buenos_Aires	ब्यूनस आयरस||||||
+zone.name.America/Argentina/Catamarca	काटामार्का||||||
+zone.name.America/Argentina/Cordoba	कोर्डोबा||||||
+zone.name.America/Argentina/Jujuy	जुजोए||||||
+zone.name.America/Argentina/La_Rioja	ला रिओजा||||||
+zone.name.America/Argentina/Mendoza	मेंडोज़ा||||||
+zone.name.America/Argentina/Rio_Gallegos	रियो गालेगोस||||||
+zone.name.America/Argentina/Salta	साल्टा||||||
+zone.name.America/Argentina/San_Juan	सैन ह्वान||||||
+zone.name.America/Argentina/San_Luis	सैन लूई||||||
+zone.name.America/Argentina/Tucuman	टोकूमन||||||
+zone.name.America/Argentina/Ushuaia	उशुआइया||||||
+zone.name.America/Aruba	अरूबा||||||
+zone.name.America/Asuncion	एसनशियॉन||||||
+zone.name.America/Atikokan	अटिकोकान||||||
+zone.name.America/Bahia	बहिया||||||
+zone.name.America/Bahia_Banderas	बेहिया बांडेरास||||||
+zone.name.America/Barbados	बारबाडोस||||||
+zone.name.America/Belem	बेलेम||||||
+zone.name.America/Belize	बेलीज़||||||
+zone.name.America/Blanc-Sablon	ब्लांक-सेबलोन||||||
+zone.name.America/Boa_Vista	बोआ विस्ता||||||
+zone.name.America/Bogota	बोगोटा||||||
+zone.name.America/Boise	बॉइसी||||||
+zone.name.America/Cambridge_Bay	कैम्ब्रिज खाड़ी||||||
+zone.name.America/Campo_Grande	कैंपो ग्रांडे||||||
+zone.name.America/Cancun	कैनकुन||||||
+zone.name.America/Caracas	काराकस||||||
+zone.name.America/Cayenne	कायेन||||||
+zone.name.America/Cayman	कैमेन||||||
+zone.name.America/Chicago	शिकागो||||||
+zone.name.America/Chihuahua	चिहुआहुआ||||||
+zone.name.America/Ciudad_Juarez	स्युदाद ह्वारेज़||||||
+zone.name.America/Costa_Rica	कोस्टा रिका||||||
+zone.name.America/Coyhaique	कॉयहेक||||||
+zone.name.America/Creston	क्रेस्टन||||||
+zone.name.America/Cuiaba	क्यूआबा||||||
+zone.name.America/Curacao	कुराकाओ||||||
+zone.name.America/Danmarkshavn	डेनमार्कशॉन||||||
+zone.name.America/Dawson	डॉसन||||||
+zone.name.America/Dawson_Creek	डॉसन क्रीक||||||
+zone.name.America/Denver	डेनवर||||||
+zone.name.America/Detroit	डेट्रॉयट||||||
+zone.name.America/Dominica	डोमिनिका||||||
+zone.name.America/Edmonton	एडमंटन||||||
+zone.name.America/Eirunepe	ईरुनेपे||||||
+zone.name.America/El_Salvador	अल सल्वाडोर||||||
+zone.name.America/Fort_Nelson	फ़ोर्ट नेल्सन||||||
+zone.name.America/Fortaleza	फ़ोर्टालेज़ा||||||
+zone.name.America/Glace_Bay	ग्लेस खाड़ी||||||
+zone.name.America/Goose_Bay	गूस खाड़ी||||||
+zone.name.America/Grand_Turk	ग्रांड टर्क||||||
+zone.name.America/Grenada	ग्रेनाडा||||||
+zone.name.America/Guadeloupe	ग्वाडेलोप||||||
+zone.name.America/Guatemala	ग्वाटेमाला||||||
+zone.name.America/Guayaquil	ग्वायाकील||||||
+zone.name.America/Guyana	गयाना||||||
+zone.name.America/Halifax	हेलिफ़ैक्स||||||
+zone.name.America/Havana	हवाना||||||
+zone.name.America/Hermosillo	हर्मोसिल्लो||||||
+zone.name.America/Indiana/Indianapolis	इंडियानापोलिस||||||
+zone.name.America/Indiana/Knox	नौक्स, इंडियाना||||||
+zone.name.America/Indiana/Marengo	मारेंगो, इंडियाना||||||
+zone.name.America/Indiana/Petersburg	पीटर्सबर्ग, इंडियाना||||||
+zone.name.America/Indiana/Tell_City	टेल सिटी, इंडियाना||||||
+zone.name.America/Indiana/Vevay	वेवे, इंडियाना||||||
+zone.name.America/Indiana/Vincennes	विंसेनेस, इंडियाना||||||
+zone.name.America/Indiana/Winamac	विनामेक, इंडियाना||||||
+zone.name.America/Inuvik	इनूविक||||||
+zone.name.America/Iqaluit	इकालुईट||||||
+zone.name.America/Jamaica	जमैका||||||
+zone.name.America/Juneau	ज्यूनाउ||||||
+zone.name.America/Kentucky/Louisville	लुइसविले||||||
+zone.name.America/Kentucky/Monticello	मोंटीसेलो, केंटकी||||||
+zone.name.America/Kralendijk	क्रालैंडिजिक||||||
+zone.name.America/La_Paz	ला पाज़||||||
+zone.name.America/Lima	लीमा||||||
+zone.name.America/Los_Angeles	लॉस एंजिल्स||||||
+zone.name.America/Lower_Princes	लोअर प्रिंसेस क्वार्टर||||||
+zone.name.America/Maceio	मेसीओ||||||
+zone.name.America/Managua	मानागुआ||||||
+zone.name.America/Manaus	मनौस||||||
+zone.name.America/Marigot	मैरीगोट||||||
+zone.name.America/Martinique	मार्टिनिक||||||
+zone.name.America/Matamoros	माटामोरोस||||||
+zone.name.America/Mazatlan	माज़ाटलान||||||
+zone.name.America/Menominee	मेनोमिनी||||||
+zone.name.America/Merida	मेरिडा||||||
+zone.name.America/Metlakatla	मेट्लेकाट्ला||||||
+zone.name.America/Mexico_City	मेक्सिको सिटी||||||
+zone.name.America/Miquelon	मिकेलॉन||||||
+zone.name.America/Moncton	मोंकटन||||||
+zone.name.America/Monterrey	मोंटेरेरी||||||
+zone.name.America/Montevideo	मोंटेवीडियो||||||
+zone.name.America/Montserrat	मोंटसेरात||||||
+zone.name.America/Nassau	नासाउ||||||
+zone.name.America/New_York	न्यूयॉर्क||||||
+zone.name.America/Nome	नोम||||||
+zone.name.America/Noronha	नोरोन्हा||||||
+zone.name.America/North_Dakota/Beulah	ब्यूला, उत्तरी डकोटा||||||
+zone.name.America/North_Dakota/Center	मध्य, उत्तरी दाकोता||||||
+zone.name.America/North_Dakota/New_Salem	न्यू सालेम, उत्तरी डकोटा||||||
+zone.name.America/Nuuk	नुक||||||
+zone.name.America/Ojinaga	ओखाजीनागा||||||
+zone.name.America/Panama	पनामा||||||
+zone.name.America/Paramaribo	पारामारिबो||||||
+zone.name.America/Phoenix	फ़ीनिक्स||||||
+zone.name.America/Port-au-Prince	पोर्ट-ऑ-प्रिंस||||||
+zone.name.America/Port_of_Spain	पोर्ट ऑफ़ स्पेन||||||
+zone.name.America/Porto_Velho	पोर्टो वेल्हो||||||
+zone.name.America/Puerto_Rico	पोर्टो रिको||||||
+zone.name.America/Punta_Arenas	पुंटा एरिनास||||||
+zone.name.America/Rankin_Inlet	रेंकिन इनलेट||||||
+zone.name.America/Recife	रेसाइफ़||||||
+zone.name.America/Regina	रेजिना||||||
+zone.name.America/Resolute	रिसोल्यूट||||||
+zone.name.America/Rio_Branco	रियो ब्रांको||||||
+zone.name.America/Santarem	सैंटारेम||||||
+zone.name.America/Santiago	सैंटियागो||||||
+zone.name.America/Santo_Domingo	सेंटो डोमिंगो||||||
+zone.name.America/Sao_Paulo	साओ पाउलो||||||
+zone.name.America/Scoresbysund	इटोकोर्टोरमिट||||||
+zone.name.America/Sitka	सिट्का||||||
+zone.name.America/St_Barthelemy	सेंट बार्थेलेमी||||||
+zone.name.America/St_Johns	सेंट जोंस||||||
+zone.name.America/St_Kitts	सेंट किट्स||||||
+zone.name.America/St_Lucia	सेंट लूसिया||||||
+zone.name.America/St_Thomas	सेंट थॉमस||||||
+zone.name.America/St_Vincent	सेंट विंसेंट||||||
+zone.name.America/Swift_Current	स्विफ़्ट करंट||||||
+zone.name.America/Tegucigalpa	टेगुसिगल्पा||||||
+zone.name.America/Thule	थ्यूले||||||
+zone.name.America/Tijuana	तिजुआना||||||
+zone.name.America/Toronto	टोरंटो||||||
+zone.name.America/Tortola	टोर्टोला||||||
+zone.name.America/Vancouver	वैंकूवर||||||
+zone.name.America/Whitehorse	व्हाइटहोर्स||||||
+zone.name.America/Winnipeg	विनीपेग||||||
+zone.name.America/Yakutat	याकूटाट||||||
+zone.name.Antarctica/Casey	केसी||||||
+zone.name.Antarctica/Davis	डेविस||||||
+zone.name.Antarctica/DumontDUrville	ड्यूमोंट डी अर्विले||||||
+zone.name.Antarctica/Macquarie	मक्वारी||||||
+zone.name.Antarctica/Mawson	मॉसन||||||
+zone.name.Antarctica/McMurdo	मैकमुर्डो||||||
+zone.name.Antarctica/Palmer	पॉमर||||||
+zone.name.Antarctica/Rothera	रोथेरा||||||
+zone.name.Antarctica/Syowa	स्योवा||||||
+zone.name.Antarctica/Troll	ट्रोल||||||
+zone.name.Antarctica/Vostok	वोस्तोक||||||
+zone.name.Arctic/Longyearbyen	लॉन्गईयरबायेन||||||
+zone.name.Asia/Aden	आदेन||||||
+zone.name.Asia/Almaty	अल्माटी||||||
+zone.name.Asia/Amman	अम्मान||||||
+zone.name.Asia/Anadyr	अनाडिर||||||
+zone.name.Asia/Aqtau	अक्ताउ||||||
+zone.name.Asia/Aqtobe	अक्तोब||||||
+zone.name.Asia/Ashgabat	अश्गाबात||||||
+zone.name.Asia/Atyrau	एतराउ||||||
+zone.name.Asia/Baghdad	बगदाद||||||
+zone.name.Asia/Bahrain	बहरीन||||||
+zone.name.Asia/Baku	बाकु||||||
+zone.name.Asia/Bangkok	बैंकॉक||||||
+zone.name.Asia/Barnaul	बर्नोल||||||
+zone.name.Asia/Beirut	बेरुत||||||
+zone.name.Asia/Bishkek	बिश्केक||||||
+zone.name.Asia/Brunei	ब्रूनेई||||||
+zone.name.Asia/Chita	त्शिता||||||
+zone.name.Asia/Colombo	कोलंबो||||||
+zone.name.Asia/Damascus	दमास्कस||||||
+zone.name.Asia/Dhaka	ढाका||||||
+zone.name.Asia/Dili	डिलि||||||
+zone.name.Asia/Dubai	दुबई||||||
+zone.name.Asia/Dushanbe	दुशांबे||||||
+zone.name.Asia/Famagusta	फ़ामागुस्ता||||||
+zone.name.Asia/Gaza	गाज़ा||||||
+zone.name.Asia/Hebron	हेब्रोन||||||
+zone.name.Asia/Ho_Chi_Minh	हो ची मिन्ह सिटी||||||
+zone.name.Asia/Hong_Kong	हाँग काँग||||||
+zone.name.Asia/Hovd	होव्ड||||||
+zone.name.Asia/Irkutsk	इर्कुत्स्क||||||
+zone.name.Asia/Jakarta	जकार्ता||||||
+zone.name.Asia/Jayapura	जयापुरा||||||
+zone.name.Asia/Jerusalem	यरूशलम||||||
+zone.name.Asia/Kabul	काबुल||||||
+zone.name.Asia/Kamchatka	कमचत्का||||||
+zone.name.Asia/Karachi	कराची||||||
+zone.name.Asia/Kathmandu	काठमांडू||||||
+zone.name.Asia/Khandyga	खांडिगा||||||
+zone.name.Asia/Kolkata	कोलकाता||||||
+zone.name.Asia/Krasnoyarsk	क्रास्नोयार्स्क||||||
+zone.name.Asia/Kuala_Lumpur	कुआलालंपुर||||||
+zone.name.Asia/Kuching	कूचिंग||||||
+zone.name.Asia/Kuwait	कुवैत||||||
+zone.name.Asia/Macau	मकाऊ||||||
+zone.name.Asia/Magadan	मागादान||||||
+zone.name.Asia/Makassar	मकस्सर||||||
+zone.name.Asia/Manila	मनीला||||||
+zone.name.Asia/Muscat	मस्कट||||||
+zone.name.Asia/Nicosia	निकोसिया||||||
+zone.name.Asia/Novokuznetsk	नोवोकुज़्नेत्स्क||||||
+zone.name.Asia/Novosibirsk	नोवोसिबिर्स्क||||||
+zone.name.Asia/Omsk	ओम्स्क||||||
+zone.name.Asia/Oral	ओरल||||||
+zone.name.Asia/Phnom_Penh	नॉम पेन्ह||||||
+zone.name.Asia/Pontianak	पोंटीयांक||||||
+zone.name.Asia/Pyongyang	प्योंगयांग||||||
+zone.name.Asia/Qatar	कतर||||||
+zone.name.Asia/Qostanay	कोस्टाने||||||
+zone.name.Asia/Qyzylorda	केज़ेलोर्डा||||||
+zone.name.Asia/Riyadh	रियाद||||||
+zone.name.Asia/Sakhalin	सखालिन||||||
+zone.name.Asia/Samarkand	समरकंद||||||
+zone.name.Asia/Seoul	सिओल||||||
+zone.name.Asia/Shanghai	शंघाई||||||
+zone.name.Asia/Singapore	सिंगापुर||||||
+zone.name.Asia/Srednekolymsk	स्रेद्निकोलिमस्क||||||
+zone.name.Asia/Taipei	ताईपेई||||||
+zone.name.Asia/Tashkent	ताशकंद||||||
+zone.name.Asia/Tbilisi	टबिलिसी||||||
+zone.name.Asia/Tehran	तेहरान||||||
+zone.name.Asia/Thimphu	थिंपू||||||
+zone.name.Asia/Tokyo	टोक्यो||||||
+zone.name.Asia/Tomsk	तोम्स्क||||||
+zone.name.Asia/Ulaanbaatar	उलानबातर||||||
+zone.name.Asia/Urumqi	उरूम्की||||||
+zone.name.Asia/Ust-Nera	यूस्ट–नेरा||||||
+zone.name.Asia/Vientiane	विएनतियान||||||
+zone.name.Asia/Vladivostok	व्लादिवोस्तोक||||||
+zone.name.Asia/Yakutsk	याकूत्स्क||||||
+zone.name.Asia/Yangon	रंगून||||||
+zone.name.Asia/Yekaterinburg	येकातेरिनबर्ग||||||
+zone.name.Asia/Yerevan	येरेवान||||||
+zone.name.Atlantic/Azores	अज़ोरेस||||||
+zone.name.Atlantic/Bermuda	बरमूडा||||||
+zone.name.Atlantic/Canary	कैनेरी||||||
+zone.name.Atlantic/Cape_Verde	केप वर्ड||||||
+zone.name.Atlantic/Faroe	फ़ैरो||||||
+zone.name.Atlantic/Madeira	मडेरा||||||
+zone.name.Atlantic/Reykjavik	रेक्याविक||||||
+zone.name.Atlantic/South_Georgia	दक्षिण जॉर्जिया||||||
+zone.name.Atlantic/St_Helena	सेंट हेलेना||||||
+zone.name.Atlantic/Stanley	स्टैनली||||||
+zone.name.Australia/Adelaide	एडिलेड||||||
+zone.name.Australia/Brisbane	ब्रिस्बन||||||
+zone.name.Australia/Broken_Hill	ब्रोकन हिल||||||
+zone.name.Australia/Darwin	डार्विन||||||
+zone.name.Australia/Eucla	यूक्ला||||||
+zone.name.Australia/Hobart	होबार्ट||||||
+zone.name.Australia/Lindeman	लिंडेमान||||||
+zone.name.Australia/Lord_Howe	लॉर्ड होवे||||||
+zone.name.Australia/Melbourne	मेलबोर्न||||||
+zone.name.Australia/Perth	पर्थ||||||
+zone.name.Australia/Sydney	सिडनी||||||
+zone.name.Europe/Amsterdam	एम्स्टर्डम||||||
+zone.name.Europe/Andorra	अंडोरा||||||
+zone.name.Europe/Astrakhan	आस्ट्राखान||||||
+zone.name.Europe/Athens	एथेंस||||||
+zone.name.Europe/Belgrade	बेलग्रेड||||||
+zone.name.Europe/Berlin	बर्लिन||||||
+zone.name.Europe/Bratislava	ब्रातिस्लावा||||||
+zone.name.Europe/Brussels	ब्रूसेल्स||||||
+zone.name.Europe/Bucharest	बुख़ारेस्ट||||||
+zone.name.Europe/Budapest	बुडापेस्ट||||||
+zone.name.Europe/Busingen	ब्यूसिनजेन||||||
+zone.name.Europe/Chisinau	चिसीनाउ||||||
+zone.name.Europe/Copenhagen	कोपेनहेगन||||||
+zone.name.Europe/Dublin	डबलिन|||आइरिश मानक समय|||
+zone.name.Europe/Gibraltar	जिब्राल्टर||||||
+zone.name.Europe/Guernsey	गर्नसी||||||
+zone.name.Europe/Helsinki	हेलसिंकी||||||
+zone.name.Europe/Isle_of_Man	आइल ऑफ़ मैन||||||
+zone.name.Europe/Istanbul	इस्तांबुल||||||
+zone.name.Europe/Jersey	जर्सी||||||
+zone.name.Europe/Kaliningrad	कालीनिनग्राड||||||
+zone.name.Europe/Kirov	किरोव||||||
+zone.name.Europe/Kyiv	कीव||||||
+zone.name.Europe/Lisbon	लिस्बन||||||
+zone.name.Europe/Ljubljana	ल्यूबेलजाना||||||
+zone.name.Europe/London	लंदन|||ब्रिटिश ग्रीष्मकालीन समय|||
+zone.name.Europe/Luxembourg	लक्ज़मबर्ग||||||
+zone.name.Europe/Madrid	मैड्रिड||||||
+zone.name.Europe/Malta	माल्टा||||||
+zone.name.Europe/Mariehamn	मारियाहैम||||||
+zone.name.Europe/Minsk	मिंस्क||||||
+zone.name.Europe/Monaco	मोनाको||||||
+zone.name.Europe/Moscow	मॉस्को||||||
+zone.name.Europe/Oslo	ओस्लो||||||
+zone.name.Europe/Paris	पेरिस||||||
+zone.name.Europe/Podgorica	पोड्गोरिका||||||
+zone.name.Europe/Prague	प्राग||||||
+zone.name.Europe/Riga	रीगा||||||
+zone.name.Europe/Rome	रोम||||||
+zone.name.Europe/Samara	समारा||||||
+zone.name.Europe/San_Marino	सैन मारीनो||||||
+zone.name.Europe/Sarajevo	साराजेवो||||||
+zone.name.Europe/Saratov	सारातोव||||||
+zone.name.Europe/Simferopol	सिम्फ़ेरोपोल||||||
+zone.name.Europe/Skopje	स्कोप्जे||||||
+zone.name.Europe/Sofia	सोफ़िया||||||
+zone.name.Europe/Stockholm	स्टॉकहोम||||||
+zone.name.Europe/Tallinn	तेलिन||||||
+zone.name.Europe/Tirane	टाइरेन||||||
+zone.name.Europe/Ulyanovsk	उल्यानोव्स्क||||||
+zone.name.Europe/Vaduz	वादुज़||||||
+zone.name.Europe/Vatican	वेटिकन||||||
+zone.name.Europe/Vienna	विएना||||||
+zone.name.Europe/Vilnius	विल्नियस||||||
+zone.name.Europe/Volgograd	वोल्गोग्राड||||||
+zone.name.Europe/Warsaw	वॉरसॉ||||||
+zone.name.Europe/Zagreb	ज़ाग्रेब||||||
+zone.name.Europe/Zurich	ज़्यूरिख़||||||
+zone.name.Indian/Antananarivo	एंटानानरीवो||||||
+zone.name.Indian/Chagos	शागोस||||||
+zone.name.Indian/Christmas	क्रिसमस||||||
+zone.name.Indian/Cocos	कोकोस||||||
+zone.name.Indian/Comoro	कोमोरो||||||
+zone.name.Indian/Kerguelen	करगुलेन||||||
+zone.name.Indian/Mahe	माहे||||||
+zone.name.Indian/Maldives	मालदीव||||||
+zone.name.Indian/Mauritius	मॉरीशस||||||
+zone.name.Indian/Mayotte	मायोत्ते||||||
+zone.name.Indian/Reunion	रीयूनियन||||||
+zone.name.Pacific/Apia	एपिया||||||
+zone.name.Pacific/Auckland	ऑकलैंड||||||
+zone.name.Pacific/Bougainville	बोगनविले||||||
+zone.name.Pacific/Chatham	चैथम||||||
+zone.name.Pacific/Chuuk	चक||||||
+zone.name.Pacific/Easter	ईस्टर||||||
+zone.name.Pacific/Efate	एफ़ेट||||||
+zone.name.Pacific/Fakaofo	फ़ाकाओफ़ो||||||
+zone.name.Pacific/Fiji	फ़िजी||||||
+zone.name.Pacific/Funafuti	फ़्यूनाफ़ुटी||||||
+zone.name.Pacific/Galapagos	गेलापागोस||||||
+zone.name.Pacific/Gambier	गैंबियर||||||
+zone.name.Pacific/Guadalcanal	ग्वाडलकनाल||||||
+zone.name.Pacific/Guam	गुआम||||||
+zone.name.Pacific/Honolulu	होनोलुलु||||||
+zone.name.Pacific/Kanton	कैंटन||||||
+zone.name.Pacific/Kiritimati	किरीतिमाति||||||
+zone.name.Pacific/Kosrae	कोसराए||||||
+zone.name.Pacific/Kwajalein	क्वाज़ालीन||||||
+zone.name.Pacific/Majuro	माजुरो||||||
+zone.name.Pacific/Marquesas	मार्केसस||||||
+zone.name.Pacific/Midway	मिडवे||||||
+zone.name.Pacific/Nauru	नौरु||||||
+zone.name.Pacific/Niue	नीयू||||||
+zone.name.Pacific/Norfolk	नॉरफ़ॉक||||||
+zone.name.Pacific/Noumea	नौमिया||||||
+zone.name.Pacific/Pago_Pago	पागो पागो||||||
+zone.name.Pacific/Palau	पलाऊ||||||
+zone.name.Pacific/Pitcairn	पिटकैर्न||||||
+zone.name.Pacific/Pohnpei	पोनपेई||||||
+zone.name.Pacific/Port_Moresby	पोर्ट मोरेस्बी||||||
+zone.name.Pacific/Rarotonga	रारोटोंगा||||||
+zone.name.Pacific/Saipan	सायपान||||||
+zone.name.Pacific/Tahiti	ताहिती||||||
+zone.name.Pacific/Tarawa	टारावा||||||
+zone.name.Pacific/Tongatapu	टोंगाटापू||||||
+zone.name.Pacific/Wake	वेक||||||
+zone.name.Pacific/Wallis	वालिस||||||
+zone.name.UTC	||समन्वित वैश्विक समय|||UTC|

@@ -190,6 +190,348 @@ currency.YER	예멘 리알||
 currency.ZAR	남아프리카 랜드||R
 currency.ZMW	잠비아 콰차||ZK
 currency.ZWG	짐바브웨 골드||
+date.buddhist.era.a	불기
+date.buddhist.format.GyMMM	G y년 MMM
+date.buddhist.format.GyMMMEEEEd	G y년 MMM d일 EEEE
+date.buddhist.format.GyMMMEd	G y년 MMM d일 (E)
+date.buddhist.format.GyMMMd	G y년 MMM d일
+date.buddhist.format.MMMEEEEd	MMM d일 EEEE
+date.buddhist.format.MMMEd	MMM d일 (E)
+date.buddhist.format.MMMMd	MMMM d일
+date.buddhist.format.MMMd	MMM d일
+date.buddhist.format.yyyyMMM	G y년 MMM
+date.buddhist.format.yyyyMMMEEEEd	G y년 MMM d일 EEEE
+date.buddhist.format.yyyyMMMEd	G y년 MMM d일 (E)
+date.buddhist.format.yyyyMMMM	G y년 MMMM
+date.buddhist.format.yyyyMMMd	G y년 MMM d일
+date.buddhist.month.fa	1월|2월|3월|4월|5월|6월|7월|8월|9월|10월|11월|12월
+date.buddhist.month.fn	1월|2월|3월|4월|5월|6월|7월|8월|9월|10월|11월|12월
+date.buddhist.month.fw	1월|2월|3월|4월|5월|6월|7월|8월|9월|10월|11월|12월
+date.chinese.between	{0} – {1}
+date.chinese.cycle.a	갑자|을축|병인|정묘|무진|기사|경오|신미|임신|계유|갑술|을해|병자|정축|무인|기묘|경진|신사|임오|계미|갑신|을유|병술|정해|무자|기축|경인|신묘|임진|계사|갑오|을미|병신|정유|무술|기해|경자|신축|임인|계묘|갑진|을사|병오|정미|무신|기유|경술|신해|임자|계축|갑인|을묘|병진|정사|무오|기미|경신|신유|임술|계해
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r년(U년)
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	r년(U년) MMM
+date.chinese.format.GyMMMEEEEd	r년(U년) MMM d일 EEEE
+date.chinese.format.GyMMMEd	r년(U년) MMM d일 (E)
+date.chinese.format.GyMMMM	r년(U년) MMMM
+date.chinese.format.GyMMMMEd	r년(U년) MMMM d일 (E)
+date.chinese.format.GyMMMMd	r년(U년) MMMM d일
+date.chinese.format.GyMMMd	r년 MMM d일
+date.chinese.format.GyMd	-
+date.chinese.format.HHmmss	-
+date.chinese.format.M	MMM
+date.chinese.format.MMMEEEEd	MMM d일 EEEE
+date.chinese.format.MMMEd	MMM d일 (E)
+date.chinese.format.MMMMd	MMMM d일
+date.chinese.format.MMMd	MMM d일
+date.chinese.format.UM	U년 MMM
+date.chinese.format.UMMM	U년 MMM
+date.chinese.format.UMMMd	U년 MMM d일
+date.chinese.format.UMd	U년 M. d.
+date.chinese.format.y	r년(U년)
+date.chinese.format.yMd	r. M. d.
+date.chinese.format.yyyy	r년(U년)
+date.chinese.format.yyyyM	r. M.
+date.chinese.format.yyyyMEEEEd	r. M. d. EEEE
+date.chinese.format.yyyyMEd	r. M. d. (E)
+date.chinese.format.yyyyMMM	r년(U년) MMM
+date.chinese.format.yyyyMMMEEEEd	r년(U년) MMM d일 EEEE
+date.chinese.format.yyyyMMMEd	r년(U년) MMM d일 (E)
+date.chinese.format.yyyyMMMM	r년(U년) MMMM
+date.chinese.format.yyyyMMMMEd	r년(U년) MMMM d일(E)
+date.chinese.format.yyyyMMMMd	r년(U년) MMMM d일
+date.chinese.format.yyyyMMMd	r년 MMM d일
+date.chinese.format.yyyyMd	r. M. d.
+date.chinese.leap.number	윤{0}
+date.chinese.month.fa	1월|2월|3월|4월|5월|6월|7월|8월|9월|10월|11월|12월
+date.chinese.month.fw	1월|2월|3월|4월|5월|6월|7월|8월|9월|10월|11월|12월
+date.chinese.range.Bh	B=h B – h B|h=h–h B
+date.chinese.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.H	H=HH–HH
+date.chinese.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.chinese.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.chinese.range.Hv	H=HH–HH v
+date.chinese.range.M	M=MM–MM
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMM	M=LLL–LLL
+date.chinese.range.MMMEEEEd	-
+date.chinese.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.chinese.range.MMMM	-
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.d	d=d–d
+date.chinese.range.h	a=h a – h a|h=h–h a
+date.chinese.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.chinese.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.chinese.range.hv	a=h a – h a v|h=h–h a v
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEEEEd	-
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	U년 MMM d일 EEEE|U년 MMM d일|y. M. d.|y/M/d
+date.coptic.era.a	AM
+date.coptic.month.fa	투트|바바흐|하투르|키야흐크|투바흐|암쉬르|바라마트|바라문다흐|바샨스|바우나흐|아비브|미스라|나시
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	투트|바바흐|하투르|키야흐크|투바흐|암쉬르|바라마트|바라문다흐|바샨스|바우나흐|아비브|미스라|나시
+date.dangi.styles	U년 MMM d일 EEEE|U년 MMM d일|y. M. d.|y. M. d.
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	매스캐램|테켐트|헤다르|타흐사스|테르|얘카티트|매가비트|미야지야|겐보트|새네|함레|내하세|파구맨
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	매스캐램|테켐트|헤다르|타흐사스|테르|얘카티트|매가비트|미야지야|겐보트|새네|함레|내하세|파구맨
+date.generic.era.a	ERA0|ERA1
+date.generic.format.EBh	E B h시
+date.generic.format.EBhm	E B h:mm
+date.generic.format.EBhms	E B h:mm:ss
+date.generic.format.EHm	E HH:mm
+date.generic.format.EHms	E HH:mm:ss
+date.generic.format.Eh	E a h시
+date.generic.format.Ehm	E a h:mm
+date.generic.format.Ehms	E a h:mm:ss
+date.generic.format.GyMMM	G y년 M월
+date.generic.format.GyMMMEEEEd	G y년 M월 d일 EEEE
+date.generic.format.GyMMMEd	G y년 M월 d일 (E)
+date.generic.format.GyMMMd	G y년 M월 d일
+date.generic.format.Hms	HH:mm:ss
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.MMMEEEEd	M월 d일 EEEE
+date.generic.format.MMMEd	M월 d일 (E)
+date.generic.format.MMMMd	M월 d일
+date.generic.format.MMMd	M월 d일
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.mmss	-
+date.generic.format.y	G y년
+date.generic.format.yM	-
+date.generic.format.yMEEEEd	-
+date.generic.format.yMEd	-
+date.generic.format.yMM	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEEEEd	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	G y년
+date.generic.format.yyyyM	G y. M.
+date.generic.format.yyyyMEEEEd	G y. M. d. EEEE
+date.generic.format.yyyyMEd	G y. M. d. (E)
+date.generic.format.yyyyMMM	G y년 M월
+date.generic.format.yyyyMMMEEEEd	G y년 M월 d일 EEEE
+date.generic.format.yyyyMMMEd	G y년 M월 d일 (E)
+date.generic.format.yyyyMMMM	G y년 M월
+date.generic.format.yyyyMMMd	G y년 M월 d일
+date.generic.format.yyyyMd	G y. M. d.
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.range.Bh	B=B h시 ~ B h시|h=B h시 ~ h시
+date.generic.range.Bhm	B=B h:mm ~ B h:mm|h=B h:mm ~ h:mm|m=B h:mm ~ h:mm
+date.generic.range.GyM	G=GGGGG y년 M월 ~ GGGGG y년 M월|M=GGGGG y년 M월 ~ y년 M월|y=GGGGG y년 M월 ~ y년 M월
+date.generic.range.GyMMM	G=G y년 M월 ~ G y년 M월|M=G y년 M월 ~ y년 M월|y=G y년 M월 ~ y년 M월
+date.generic.range.GyMMMEd	d=G y년 M월 d일 e요일 – M월 d일 e요일|G=G y년 M월 d일 E요일 ~ G y년 M월 d일 E요일|M=G y년 M월 d일 E요일 ~ M월 d일 E요일|y=G y년 M월 d일 E요일 ~ y년 M월 d일 E요일
+date.generic.range.GyMMMd	d=G y년 M월 d일 ~ d일|G=G y년 M월 d일 ~ y년 M월 d일|M=G y년 M월 d일 ~ M월 d일|y=G y년 M월 d일 ~ y년 M월 d일
+date.generic.range.H	H=HH ~ HH시
+date.generic.range.M	M=M월 ~ M월
+date.generic.range.MMM	M=M월 ~ M월
+date.generic.range.MMMEEEEd	d=M월 d일 EEEE ~ d일 EEEE|M=M월 d일 EEEE ~ M월 d일 EEEE
+date.generic.range.MMMEd	d=M월 d일 (E) ~ d일 (E)|M=M월 d일 (E) ~ M월 d일 (E)
+date.generic.range.MMMM	M=LLLL ~ LLLL
+date.generic.range.MMMd	d=M월 d일 ~ d일|M=M월 d일 ~ M월 d일
+date.generic.range.Md	d=M. d ~ M. d|M=M. d ~ M. d
+date.generic.range.d	d=d일 ~ d일
+date.generic.range.y	y=G y년 ~ y년
+date.generic.range.yM	M=G y. M ~ y. M|y=G y. M ~ y. M
+date.generic.range.yMEd	d=G y. M. d. (E) ~ y. M. d. (E)|M=G y. M. d. (E) ~ y. M. d. (E)|y=G y. M. d. (E) ~ y. M. d. (E)
+date.generic.range.yMMM	M=G y년 M월~M월|y=G y년 M월 ~ y년 M월
+date.generic.range.yMMMEEEEd	d=G y년 M월 d일 EEEE ~ d일 EEEE|M=G y년 M월 d일 EEEE ~ M월 d일 EEEE|y=G y년 M월 d일 EEEE ~ y년 M월 d일 EEEE
+date.generic.range.yMMMEd	d=G y년 M월 d일 (E) ~ d일 (E)|M=G y년 M월 d일 (E) ~ M월 d일 (E)|y=G y년 M월 d일 (E) ~ y년 M월 d일 (E)
+date.generic.range.yMMMM	M=G y년 MM월 ~ MM월|y=G y년 MM월 ~ y년 MM월
+date.generic.range.yMMMd	d=G y년 M월 d일~d일|M=G y년 M월 d일 ~ M월 d일|y=G y년 M월 d일 ~ y년 M월 d일
+date.generic.range.yMd	d=G y. M. d. ~ y. M. d.|M=G y. M. d. ~ y. M. d.|y=G y. M. d. ~ y. M. d.
+date.generic.styles	G y년 M월 d일 EEEE|G y년 M월 d일|G y. M. d.|G y. M. d.
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} ~ {1}
+date.gregorian.day.fa	일|월|화|수|목|금|토
+date.gregorian.day.fn	일|월|화|수|목|금|토
+date.gregorian.day.fw	일요일|월요일|화요일|수요일|목요일|금요일|토요일
+date.gregorian.era.a	BC|AD
+date.gregorian.era.w	기원전|서기
+date.gregorian.format.Bh	B h시
+date.gregorian.format.Bhm	B h:mm
+date.gregorian.format.Bhms	B h:mm:ss
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	(E) B h시
+date.gregorian.format.EBhm	(E) B h:mm
+date.gregorian.format.EBhms	(E) B h:mm:ss
+date.gregorian.format.EEEEd	d일 EEEE
+date.gregorian.format.EHm	(E) HH:mm
+date.gregorian.format.EHms	(E) HH:mm:ss
+date.gregorian.format.Ed	d일 (E)
+date.gregorian.format.Eh	(E) a h
+date.gregorian.format.Ehm	(E) a h:mm
+date.gregorian.format.Ehms	(E) a h:mm:ss
+date.gregorian.format.Gy	G y년
+date.gregorian.format.GyM	G y/M
+date.gregorian.format.GyMEd	G y/M/d (E)
+date.gregorian.format.GyMMM	G y년 MMM
+date.gregorian.format.GyMMMEEEEd	G y년 MMM d일 EEEE
+date.gregorian.format.GyMMMEd	G y년 MMM d일 (E)
+date.gregorian.format.GyMMMd	G y년 MMM d일
+date.gregorian.format.GyMd	GGGGG y/M/d
+date.gregorian.format.H	H시
+date.gregorian.format.HHmmss	HH:mm:ss
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	H시 m분 s초
+date.gregorian.format.Hmsv	H시 m분 s초 v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	H시 v
+date.gregorian.format.M	M월
+date.gregorian.format.MEEEEd	M. d. EEEE
+date.gregorian.format.MEd	M. d. (E)
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEEEEd	MMM d일 EEEE
+date.gregorian.format.MMMEd	MMM d일 (E)
+date.gregorian.format.MMMMd	MMMM d일
+date.gregorian.format.MMMd	MMM d일
+date.gregorian.format.Md	M. d.
+date.gregorian.format.d	d일
+date.gregorian.format.h	a h시
+date.gregorian.format.hm	a h:mm
+date.gregorian.format.hms	a h:mm:ss
+date.gregorian.format.hmsv	a h:mm:ss v
+date.gregorian.format.hmv	a h:mm v
+date.gregorian.format.hv	a h시 v
+date.gregorian.format.mmss	mm:ss
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y년
+date.gregorian.format.yM	y. M.
+date.gregorian.format.yMEEEEd	y. M. d. EEEE
+date.gregorian.format.yMEd	y. M. d. (E)
+date.gregorian.format.yMM	y. M.
+date.gregorian.format.yMMM	y년 MMM
+date.gregorian.format.yMMMEEEEd	y년 MMM d일 EEEE
+date.gregorian.format.yMMMEd	y년 MMM d일 (E)
+date.gregorian.format.yMMMM	y년 MMMM
+date.gregorian.format.yMMMd	y년 MMM d일
+date.gregorian.format.yMd	y. M. d.
+date.gregorian.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.join-at	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.month.fa	1월|2월|3월|4월|5월|6월|7월|8월|9월|10월|11월|12월
+date.gregorian.month.fn	1월|2월|3월|4월|5월|6월|7월|8월|9월|10월|11월|12월
+date.gregorian.month.fw	1월|2월|3월|4월|5월|6월|7월|8월|9월|10월|11월|12월
+date.gregorian.period.fa	midnight=자정|am=오전|noon=정오|pm=오후|morning1=아침|morning2=오전|afternoon1=오후|evening1=저녁|night1=밤
+date.gregorian.period.fn	midnight=자정|am=오전|noon=정오|pm=오후|morning1=아침|morning2=오전|afternoon1=오후|evening1=저녁|night1=밤
+date.gregorian.period.fw	midnight=자정|am=오전|noon=정오|pm=오후|morning1=아침|morning2=오전|afternoon1=오후|evening1=저녁|night1=밤
+date.gregorian.range.Bh	B=B h시 ~ B h시|h=B h시~h시
+date.gregorian.range.Bhm	B=B h:mm~B h:mm|h=B h:mm ~ h:mm|m=B h:mm ~ h:mm
+date.gregorian.range.Gy	G=G y년 ~ G y년|y=G y년~y년
+date.gregorian.range.GyM	G=GGGGG y년 M월 ~ GGGGG y년 M월|M=GGGGG y년 M월 ~ GGGGG y년 M월|y=GGGGG y년 M월 ~ y년 M월
+date.gregorian.range.GyMEd	d=GGGGG y년 M월 d일 E요일 ~ y년 M월 d일 E요일|G=GGGGG y년 M월 d일 E요일 ~ GGGGG y년 M월 d일 E요일|M=GGGGG y년 M월 d일 E요일 ~ y년 M월 d일 E요일|y=GGGGG y년 M월 d일 E요일 ~ y년 M월 d일 E요일
+date.gregorian.range.GyMMM	G=G y년 MMM ~ G y년 MMM|M=G y년 MMM ~ MMM|y=G y년 MMM ~ y년 MMM
+date.gregorian.range.GyMMMEd	d=G y년 MMM d일 E요일 ~ MMM d일 E요일|G=G y년 MMM d일 E요일 ~ G y년 MMM d일 E요일|M=G y년 MMM d일 E요일 ~ MMM d일 E요일|y=G y년 MMM d일 E요일 ~ y년 MMM d일 E요일
+date.gregorian.range.GyMMMd	d=G y년 MMM d일 ~ d일|G=G y년 MMM d일 ~ G y년 MMM d일|M=G y년 MMM d일 ~ MMM d일|y=G y년 MMM d일 ~ y년 MMM d일
+date.gregorian.range.GyMd	d=GGGGG y년 M월 d일 ~ y년 M월 d일|G=GGGGG y년 M월 d일 ~ GGGGG y년 M월 d일|M=GGGGG y년 M월 d일 ~ y년 M월 d일|y=GGGGG y년 M월 d일 ~ y년 M월 d일
+date.gregorian.range.H	H=H ~ H시
+date.gregorian.range.Hm	H=HH:mm ~ HH:mm|m=HH:mm ~ HH:mm
+date.gregorian.range.Hmv	H=HH:mm ~ HH:mm v|m=HH:mm ~ HH:mm v
+date.gregorian.range.Hv	H=HH ~ HH시 v
+date.gregorian.range.M	M=M월~M월
+date.gregorian.range.MEd	d=M. d (E) ~ M. d (E)|M=M. d (E) ~ M. d (E)
+date.gregorian.range.MMM	M=MMM~MMM
+date.gregorian.range.MMMEd	d=MMM d일 (E)~d일 (E)|M=MMM d일 (E)~MMM d일 (E)
+date.gregorian.range.MMMM	M=LLLL–LLLL
+date.gregorian.range.MMMd	d=MMM d일~d일|M=MMM d일~MMM d일
+date.gregorian.range.Md	d=M/d ~ M/d|M=M/d ~ M/d
+date.gregorian.range.d	d=d일~d일
+date.gregorian.range.h	a=a h시 ~ a h시|h=a h시 ~ h시
+date.gregorian.range.hm	a=a h:mm ~ a h:mm|h=a h:mm~h:mm|m=a h:mm~h:mm
+date.gregorian.range.hmv	a=a h:mm ~ a h:mm v|h=a h:mm~h:mm v|m=a h:mm~h:mm v
+date.gregorian.range.hv	a=a h시 ~ a h시(v)|h=a h시 ~ h시(v)
+date.gregorian.range.y	y=y년 ~ y년
+date.gregorian.range.yM	M=y. M ~ y. M|y=y. M ~ y. M
+date.gregorian.range.yMEd	d=y. M. d. (E) ~ y. M. d. (E)|M=y. M. d. (E) ~ y. M. d. (E)|y=y. M. d. (E) ~ y. M. d. (E)
+date.gregorian.range.yMMM	M=y년 M월~M월|y=y년 MMM~y년 MMM
+date.gregorian.range.yMMMEEEEd	d=y년 M월 d일 EEEE ~ d일 EEEE|M=y년 M월 d일 EEEE ~ M월 d일 EEEE|y=y년 M월 d일 EEEE ~ y년 M월 d일 EEEE
+date.gregorian.range.yMMMEd	d=y년 MMM d일 (E)~d일 (E)|M=y년 MMM d일 (E)~MMM d일 (E)|y=y년 MMM d일 (E)~y년 MMM d일 (E)
+date.gregorian.range.yMMMM	M=y년 MMMM~MMMM|y=y년 MMMM~y년 MMMM
+date.gregorian.range.yMMMd	d=y년 M월 d일~d일|M=y년 MMM d일~MMM d일|y=y년 MMM d일~y년 MMM d일
+date.gregorian.range.yMd	d=y. M. d. ~ y. M. d.|M=y. M. d. ~ y. M. d.|y=y. M. d. ~ y. M. d.
+date.gregorian.styles	y년 MMMM d일 EEEE|y년 MMMM d일|y. M. d.|yy. M. d.
+date.gregorian.times	a h시 m분 s초 zzzz|a h시 m분 s초 z|a h:mm:ss|a h:mm
+date.hebrew.era.a	AM
+date.hebrew.era.w	유대력
+date.hebrew.month.fa	디스리|말케스|기슬르|데벳|스밧|아달 1|아달|아달 2|닛산|이야르|시완|담무르|압|엘룰
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	디스리|말케스|기슬르|데벳|스밧|아달 1|아달|아달 2|닛산|이야르|시완|담무르|압|엘룰
+date.hebrew.month.sa	디스리월|말케스월|기슬르월|데벳월|스밧월|아달월 1|아달월|아달월 2|닛산월|이야르월|시완월|담무르월|압월|엘룰월
+date.hebrew.month.sw	디스리월|말케스월|기슬르월|데벳월|스밧월|아달월 1|아달월|아달월 2|닛산월|이야르월|시완월|담무르월|압월|엘룰월
+date.indian.era.a	Śaka
+date.indian.month.fa	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.month.fw	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.islamic.era.a	AH|BH
+date.islamic.era.w	히즈라력|BH
+date.islamic.format.MMMMd	MMMM d일
+date.islamic.format.yyyyMMMM	G y년 MMMM
+date.islamic.month.fa	Muh.|Saf.|Rab. I|Rab. II|Jum. I|Jum. II|Raj.|Sha.|Ram.|Shaw.|Dhuʻl-Q.|Dhuʻl-H.
+date.islamic.month.fw	무하람|사파르|라비 알 아왈|라비 알 쎄니|주마다 알 아왈|주마다 알 쎄니|라잡|쉐아반|라마단|쉐왈|듀 알 까다|듀 알 히자
+date.japanese.era.a	메이지|다이쇼|쇼와|헤이세이|레이와
+date.japanese.era.n	M|T|S|H|R
+date.japanese.format.GyMMM	G y년 MMM
+date.japanese.format.GyMMMEEEEd	G y년 MMM d일 EEEE
+date.japanese.format.GyMMMEd	G y년 MMM d일 (E)
+date.japanese.format.GyMMMd	G y년 MMM d일
+date.japanese.format.MMMEEEEd	MMM d일 EEEE
+date.japanese.format.MMMEd	MMM d일 (E)
+date.japanese.format.MMMMd	MMMM d일
+date.japanese.format.MMMd	MMM d일
+date.japanese.format.yyyyMMM	G y년 MMM
+date.japanese.format.yyyyMMMEEEEd	G y년 MMM d일 EEEE
+date.japanese.format.yyyyMMMEd	G y년 MMM d일 (E)
+date.japanese.format.yyyyMMMM	G y년 MMMM
+date.japanese.format.yyyyMMMd	G y년 MMM d일
+date.japanese.month.fa	1월|2월|3월|4월|5월|6월|7월|8월|9월|10월|11월|12월
+date.japanese.month.fn	1월|2월|3월|4월|5월|6월|7월|8월|9월|10월|11월|12월
+date.japanese.month.fw	1월|2월|3월|4월|5월|6월|7월|8월|9월|10월|11월|12월
+date.persian.era.a	AP
+date.persian.month.fa	화르바딘|오르디베헤쉬트|호르다드|티르|모르다드|샤흐리바르|메흐르|아반|아자르|다이|바흐만|에스판드
+date.persian.month.fw	화르바딘|오르디베헤쉬트|호르다드|티르|모르다드|샤흐리바르|메흐르|아반|아자르|다이|바흐만|에스판드
+date.roc.era.a	중화민국전|중화민국
+date.roc.format.GyMMM	G y년 MMM
+date.roc.format.GyMMMEEEEd	G y년 MMM d일 EEEE
+date.roc.format.GyMMMEd	G y년 MMM d일 (E)
+date.roc.format.GyMMMd	G y년 MMM d일
+date.roc.format.MMMEEEEd	MMM d일 EEEE
+date.roc.format.MMMEd	MMM d일 (E)
+date.roc.format.MMMMd	MMMM d일
+date.roc.format.MMMd	MMM d일
+date.roc.format.yyyyMMM	G y년 MMM
+date.roc.format.yyyyMMMEEEEd	G y년 MMM d일 EEEE
+date.roc.format.yyyyMMMEd	G y년 MMM d일 (E)
+date.roc.format.yyyyMMMM	G y년 MMMM
+date.roc.format.yyyyMMMd	G y년 MMM d일
+date.roc.month.fa	1월|2월|3월|4월|5월|6월|7월|8월|9월|10월|11월|12월
+date.roc.month.fn	1월|2월|3월|4월|5월|6월|7월|8월|9월|10월|11월|12월
+date.roc.month.fw	1월|2월|3월|4월|5월|6월|7월|8월|9월|10월|11월|12월
 grouping	1
 list.conjunction.long	{0} 및 {1}|{0}, {1}|{0}, {1}|{0} 및 {1}
 list.conjunction.narrow	{0} 및 {1}|{0}, {1}|{0}, {1}|{0} 및 {1}
@@ -1552,6 +1894,583 @@ unit.short.terabyte	TB||{0}TB
 unit.short.week	주|{0}/주|{0}주
 unit.short.yard	yd||{0}yd
 unit.short.year	년|{0}/년|{0}년
+zone	GMT{0}|+HH:mm;-HH:mm|{0} 시간|{1}({0})
+zone.meta.Acre	아크레 시간|아크레 표준시|아크레 하계 표준시|||
+zone.meta.Afghanistan	|아프가니스탄 시간||||
+zone.meta.Africa_Central	|중앙아프리카 시간||||
+zone.meta.Africa_Eastern	|동아프리카 시간||||
+zone.meta.Africa_Southern	|남아프리카 시간||||
+zone.meta.Africa_Western	|서아프리카 시간||||
+zone.meta.Alaska	알래스카 시간|알래스카 표준시|알래스카 하계 표준시|||
+zone.meta.Almaty	알마티 표준 시간|알마티 표준 표준시|알마티 하계 표준시|||
+zone.meta.Amazon	아마존 시간|아마존 표준시|아마존 하계 표준시|||
+zone.meta.America_Central	미 중부 시간|미 중부 표준시|미 중부 하계 표준시|||
+zone.meta.America_Eastern	미 동부 시간|미 동부 표준시|미 동부 하계 표준시|||
+zone.meta.America_Mountain	미 산지 시간|미 산악 표준시|미 산지 하계 표준시|||
+zone.meta.America_Pacific	미 태평양 시간|미 태평양 표준시|미 태평양 하계 표준시|||
+zone.meta.Anadyr	아나디리 시간|아나디리 표준시|아나디리 하계 표준시|||
+zone.meta.Apia	아피아 시간|아피아 표준시|아피아 하계 표준시|||
+zone.meta.Aqtau	악타우 표준 시간|악타우 표준 표준시|악타우 하계 표준시|||
+zone.meta.Aqtobe	악퇴베 표준 시간|악퇴베 표준 표준시|악퇴베 하계 표준시|||
+zone.meta.Arabian	아라비아 시간|아라비아 표준시|아라비아 하계 표준시|||
+zone.meta.Argentina	아르헨티나 시간|아르헨티나 표준시|아르헨티나 하계 표준시|||
+zone.meta.Argentina_Western	아르헨티나 서부 시간|아르헨티나 서부 표준시|아르헨티나 서부 하계 표준시|||
+zone.meta.Armenia	아르메니아 시간|아르메니아 표준시|아르메니아 하계 표준시|||
+zone.meta.Atlantic	대서양 시간|대서양 표준시|대서양 하계 표준시|||
+zone.meta.Australia_Central	호주 중부 시간|호주 중부 표준시|호주 중부 하계 표준시|||
+zone.meta.Australia_CentralWestern	호주 중서부 시간|호주 중서부 표준시|호주 중서부 하계 표준시|||
+zone.meta.Australia_Eastern	호주 동부 시간|호주 동부 표준시|호주 동부 하계 표준시|||
+zone.meta.Australia_Western	호주 서부 시간|호주 서부 표준시|호주 서부 하계 표준시|||
+zone.meta.Azerbaijan	아제르바이잔 시간|아제르바이잔 표준시|아제르바이잔 하계 표준시|||
+zone.meta.Azores	아조레스 시간|아조레스 표준시|아조레스 하계 표준시|||
+zone.meta.Bangladesh	방글라데시 시간|방글라데시 표준시|방글라데시 하계 표준시|||
+zone.meta.Bhutan	|부탄 시간||||
+zone.meta.Bolivia	|볼리비아 시간||||
+zone.meta.Brasilia	브라질리아 시간|브라질리아 표준시|브라질리아 하계 표준시|||
+zone.meta.Brunei	|브루나이 시간||||
+zone.meta.Cape_Verde	카보 베르데 시간|카보 베르데 표준시|카보 베르데 하계 표준시|||
+zone.meta.Casey	|케이시 시간||||
+zone.meta.Chamorro	|차모로 시간||||
+zone.meta.Chatham	채텀 시간|채텀 표준시|채텀 하계 표준시|||
+zone.meta.Chile	칠레 시간|칠레 표준시|칠레 하계 표준시|||
+zone.meta.China	중국 시간|중국 표준시|중국 하계 표준시|||
+zone.meta.Christmas	|크리스마스섬 시간||||
+zone.meta.Cocos	|코코스 제도 시간||||
+zone.meta.Colombia	콜롬비아 시간|콜롬비아 표준시|콜롬비아 하계 표준시|||
+zone.meta.Cook	쿡 제도 시간|쿡 제도 표준시|쿡 제도 절반 하계 표준시|||
+zone.meta.Cuba	쿠바 시간|쿠바 표준시|쿠바 하계 표준시|||
+zone.meta.Davis	|데이비스 시간||||
+zone.meta.DumontDUrville	|뒤몽뒤르빌 시간||||
+zone.meta.East_Timor	|동티모르 시간||||
+zone.meta.Easter	이스터섬 시간|이스터섬 표준시|이스터섬 하계 표준시|||
+zone.meta.Ecuador	|에콰도르 시간||||
+zone.meta.Europe_Central	중부유럽 시간|중부유럽 표준시|중부유럽 하계 표준시|||
+zone.meta.Europe_Eastern	동유럽 시간|동유럽 표준시|동유럽 하계 표준시|||
+zone.meta.Europe_Further_Eastern	|극동유럽 표준시||||
+zone.meta.Europe_Western	서유럽 시간|서유럽 표준시|서유럽 하계 표준시|||
+zone.meta.Falkland	포클랜드 제도 시간|포클랜드 제도 표준시|포클랜드 제도 하계 표준시|||
+zone.meta.Fiji	피지 시간|피지 표준시|피지 하계 표준시|||
+zone.meta.French_Guiana	|프랑스령 가이아나 시간||||
+zone.meta.French_Southern	|프랑스령 남부 식민지 및 남극 시간||||
+zone.meta.GMT	|그리니치 표준시||||
+zone.meta.Galapagos	|갈라파고스 시간||||
+zone.meta.Gambier	|감비에 시간||||
+zone.meta.Georgia	조지아 시간|조지아 표준시|조지아 하계 표준시|||
+zone.meta.Gilbert_Islands	|길버트 제도 시간||||
+zone.meta.Greenland_Eastern	그린란드 동부 시간|그린란드 동부 표준시|그린란드 동부 하계 표준시|||
+zone.meta.Greenland_Western	그린란드 서부 시간|그린란드 서부 표준시|그린란드 서부 하계 표준시|||
+zone.meta.Gulf	|걸프만 표준시||||
+zone.meta.Guyana	|가이아나 시간||||
+zone.meta.Hawaii	|하와이 알류샨 표준시||||
+zone.meta.Hawaii_Aleutian	하와이 알류샨 시간|하와이 알류샨 표준시|하와이 알류샨 하계 표준시|||
+zone.meta.Hong_Kong	홍콩 시간|홍콩 표준시|홍콩 하계 표준시|||
+zone.meta.Hovd	호브드 시간|호브드 표준시|호브드 하계 표준시|||
+zone.meta.India	|인도 표준시||||
+zone.meta.Indian_Ocean	|인도양 시간||||
+zone.meta.Indochina	|인도차이나 시간||||
+zone.meta.Indonesia_Central	|중부 인도네시아 시간||||
+zone.meta.Indonesia_Eastern	|동부 인도네시아 시간||||
+zone.meta.Indonesia_Western	|서부 인도네시아 시간||||
+zone.meta.Iran	이란 시간|이란 표준시|이란 하계 표준시|||
+zone.meta.Irkutsk	이르쿠츠크 시간|이르쿠츠크 표준시|이르쿠츠크 하계 표준시|||
+zone.meta.Israel	이스라엘 시간|이스라엘 표준시|이스라엘 하계 표준시|||
+zone.meta.Japan	일본 시간|일본 표준시|일본 하계 표준시|||
+zone.meta.Kamchatka	페트로파블롭스크-캄차츠키 시간|페트로파블롭스크-캄차츠키 표준시|페트로파블롭스크-캄차츠키 하계 표준시|||
+zone.meta.Kazakhstan	|카자흐스탄 시간||||
+zone.meta.Kazakhstan_Eastern	|동부 카자흐스탄 시간||||
+zone.meta.Kazakhstan_Western	|서부 카자흐스탄 시간||||
+zone.meta.Korea	한국 시간|한국 표준시|한국 하계 표준시|||
+zone.meta.Kosrae	|코스라에섬 시간||||
+zone.meta.Krasnoyarsk	크라스노야르스크 시간|크라스노야르스크 표준시|크라스노야르스크 하계 표준시|||
+zone.meta.Kyrgystan	|키르기스스탄 시간||||
+zone.meta.Line_Islands	|라인 제도 시간||||
+zone.meta.Lord_Howe	로드 하우 시간|로드 하우 표준시|로드 하우 하계 표준시|||
+zone.meta.Macau	마카오 시간|마카오 표준 시간|마카오 하계 표준시|||
+zone.meta.Magadan	마가단 시간|마가단 표준시|마가단 하계 표준시|||
+zone.meta.Malaysia	|말레이시아 시간||||
+zone.meta.Maldives	|몰디브 시간||||
+zone.meta.Marquesas	|마르키즈 제도 시간||||
+zone.meta.Marshall_Islands	|마셜 제도 시간||||
+zone.meta.Mauritius	모리셔스 시간|모리셔스 표준시|모리셔스 하계 표준시|||
+zone.meta.Mawson	|모슨 시간||||
+zone.meta.Mexico_Pacific	멕시코 태평양 시간|멕시코 태평양 표준시|멕시코 태평양 하계 표준시|||
+zone.meta.Mongolia	울란바토르 시간|울란바토르 표준시|울란바토르 하계 표준시|||
+zone.meta.Moscow	모스크바 시간|모스크바 표준시|모스크바 하계 표준시|||
+zone.meta.Myanmar	|미얀마 시간||||
+zone.meta.Nauru	|나우루 시간||||
+zone.meta.Nepal	|네팔 시간||||
+zone.meta.New_Caledonia	뉴칼레도니아 시간|뉴칼레도니아 표준시|뉴칼레도니아 하계 표준시|||
+zone.meta.New_Zealand	뉴질랜드 시간|뉴질랜드 표준시|뉴질랜드 하계 표준시|||
+zone.meta.Newfoundland	뉴펀들랜드 시간|뉴펀들랜드 표준시|뉴펀들랜드 하계 표준시|||
+zone.meta.Niue	|니우에 시간||||
+zone.meta.Norfolk	노퍽섬 시간|노퍽섬 표준시|노퍽섬 하계 표준시|||
+zone.meta.Noronha	페르난도 데 노로냐 시간|페르난도 데 노로냐 표준시|페르난도 데 노로냐 하계 표준시|||
+zone.meta.Novosibirsk	노보시비르스크 시간|노보시비르스크 표준시|노보시비르스크 하계 표준시|||
+zone.meta.Omsk	옴스크 시간|옴스크 표준시|옴스크 하계 표준시|||
+zone.meta.Pakistan	파키스탄 시간|파키스탄 표준시|파키스탄 하계 표준시|||
+zone.meta.Palau	|팔라우 시간||||
+zone.meta.Papua_New_Guinea	|파푸아뉴기니 시간||||
+zone.meta.Paraguay	파라과이 시간|파라과이 표준시|파라과이 하계 표준시|||
+zone.meta.Peru	페루 시간|페루 표준시|페루 하계 표준시|||
+zone.meta.Philippines	필리핀 시간|필리핀 표준시|필리핀 하계 표준시|||
+zone.meta.Phoenix_Islands	|피닉스 제도 시간||||
+zone.meta.Pierre_Miquelon	세인트피에르 미클롱 시간|세인트피에르 미클롱 표준시|세인트피에르 미클롱 하계 표준시|||
+zone.meta.Pitcairn	|핏케언 시간||||
+zone.meta.Ponape	|포나페 시간||||
+zone.meta.Pyongyang	|평양 시간||||
+zone.meta.Qyzylorda	키질로르다 시간|키질로르다 표준 시간|키질로르다 하계 표준시|||
+zone.meta.Reunion	|레위니옹 시간||||
+zone.meta.Rothera	|로데라 시간||||
+zone.meta.Sakhalin	사할린 시간|사할린 표준시|사할린 하계 표준시|||
+zone.meta.Samara	사마라 시간|사마라 표준시|사마라 하계 표준시|||
+zone.meta.Samoa	사모아 시간|사모아 표준시|사모아 하계 표준시|||
+zone.meta.Seychelles	|세이셸 시간||||
+zone.meta.Singapore	|싱가포르 표준시||||
+zone.meta.Solomon	|솔로몬 제도 시간||||
+zone.meta.South_Georgia	|사우스 조지아 시간||||
+zone.meta.Suriname	|수리남 시간||||
+zone.meta.Syowa	|쇼와 시간||||
+zone.meta.Tahiti	|타히티 시간||||
+zone.meta.Taipei	대만 시간|대만 표준시|대만 하계 표준시|||
+zone.meta.Tajikistan	|타지키스탄 시간||||
+zone.meta.Tokelau	|토켈라우 시간||||
+zone.meta.Tonga	통가 시간|통가 표준시|통가 하계 표준시|||
+zone.meta.Truk	|추크 시간||||
+zone.meta.Turkmenistan	투르크메니스탄 시간|투르크메니스탄 표준시|투르크메니스탄 하계 표준시|||
+zone.meta.Tuvalu	|투발루 시간||||
+zone.meta.Uruguay	우루과이 시간|우루과이 표준시|우루과이 하계 표준시|||
+zone.meta.Uzbekistan	우즈베키스탄 시간|우즈베키스탄 표준시|우즈베키스탄 하계 표준시|||
+zone.meta.Vanuatu	바누아투 시간|바누아투 표준시|바누아투 하계 표준시|||
+zone.meta.Venezuela	|베네수엘라 시간||||
+zone.meta.Vladivostok	블라디보스토크 시간|블라디보스토크 표준시|블라디보스토크 하계 표준시|||
+zone.meta.Volgograd	볼고그라드 시간|볼고그라드 표준시|볼고그라드 하계 표준시|||
+zone.meta.Vostok	|보스톡 시간||||
+zone.meta.Wake	|웨이크섬 시간||||
+zone.meta.Wallis	|월리스푸투나 제도 시간||||
+zone.meta.Yakutsk	야쿠츠크 시간|야쿠츠크 표준시|야쿠츠크 하계 표준시|||
+zone.meta.Yekaterinburg	예카테린부르크 시간|예카테린부르크 표준시|예카테린부르크 하계 표준시|||
+zone.meta.Yukon	|유콘 시간||||
+zone.name.Africa/Abidjan	아비장||||||
+zone.name.Africa/Accra	아크라||||||
+zone.name.Africa/Addis_Ababa	아디스아바바||||||
+zone.name.Africa/Algiers	알제||||||
+zone.name.Africa/Asmara	아스메라||||||
+zone.name.Africa/Bamako	바마코||||||
+zone.name.Africa/Bangui	방기||||||
+zone.name.Africa/Banjul	반줄||||||
+zone.name.Africa/Bissau	비사우||||||
+zone.name.Africa/Blantyre	블랜타이어||||||
+zone.name.Africa/Brazzaville	브라자빌||||||
+zone.name.Africa/Bujumbura	부줌부라||||||
+zone.name.Africa/Cairo	카이로||||||
+zone.name.Africa/Casablanca	카사블랑카||||||
+zone.name.Africa/Ceuta	세우타||||||
+zone.name.Africa/Conakry	코나크리||||||
+zone.name.Africa/Dakar	다카르||||||
+zone.name.Africa/Dar_es_Salaam	다르에스살람||||||
+zone.name.Africa/Djibouti	지부티||||||
+zone.name.Africa/Douala	두알라||||||
+zone.name.Africa/El_Aaiun	엘아이운||||||
+zone.name.Africa/Freetown	프리타운||||||
+zone.name.Africa/Gaborone	가보로네||||||
+zone.name.Africa/Harare	하라레||||||
+zone.name.Africa/Johannesburg	요하네스버그||||||
+zone.name.Africa/Juba	주바||||||
+zone.name.Africa/Kampala	캄팔라||||||
+zone.name.Africa/Khartoum	카르툼||||||
+zone.name.Africa/Kigali	키갈리||||||
+zone.name.Africa/Kinshasa	킨샤사||||||
+zone.name.Africa/Lagos	라고스||||||
+zone.name.Africa/Libreville	리브르빌||||||
+zone.name.Africa/Lome	로메||||||
+zone.name.Africa/Luanda	루안다||||||
+zone.name.Africa/Lubumbashi	루붐바시||||||
+zone.name.Africa/Lusaka	루사카||||||
+zone.name.Africa/Malabo	말라보||||||
+zone.name.Africa/Maputo	마푸토||||||
+zone.name.Africa/Maseru	마세루||||||
+zone.name.Africa/Mbabane	음바바네||||||
+zone.name.Africa/Mogadishu	모가디슈||||||
+zone.name.Africa/Monrovia	몬로비아||||||
+zone.name.Africa/Nairobi	나이로비||||||
+zone.name.Africa/Ndjamena	엔자메나||||||
+zone.name.Africa/Niamey	니아메||||||
+zone.name.Africa/Nouakchott	누악쇼트||||||
+zone.name.Africa/Ouagadougou	와가두구||||||
+zone.name.Africa/Porto-Novo	포르토노보||||||
+zone.name.Africa/Sao_Tome	상투메||||||
+zone.name.Africa/Tripoli	트리폴리||||||
+zone.name.Africa/Tunis	튀니스||||||
+zone.name.Africa/Windhoek	빈트후크||||||
+zone.name.America/Adak	에이닥||||||
+zone.name.America/Anchorage	앵커리지||||||
+zone.name.America/Anguilla	앙귈라||||||
+zone.name.America/Antigua	안티과||||||
+zone.name.America/Araguaina	아라과이나||||||
+zone.name.America/Argentina/Buenos_Aires	부에노스 아이레스||||||
+zone.name.America/Argentina/Catamarca	카타마르카||||||
+zone.name.America/Argentina/Cordoba	코르도바||||||
+zone.name.America/Argentina/Jujuy	후후이||||||
+zone.name.America/Argentina/La_Rioja	라 리오하||||||
+zone.name.America/Argentina/Mendoza	멘도사||||||
+zone.name.America/Argentina/Rio_Gallegos	리오 가예고스||||||
+zone.name.America/Argentina/Salta	살타||||||
+zone.name.America/Argentina/San_Juan	산후안||||||
+zone.name.America/Argentina/San_Luis	산루이스||||||
+zone.name.America/Argentina/Tucuman	투쿠만||||||
+zone.name.America/Argentina/Ushuaia	우수아이아||||||
+zone.name.America/Aruba	아루바||||||
+zone.name.America/Asuncion	아순시온||||||
+zone.name.America/Atikokan	코랄하버||||||
+zone.name.America/Bahia	바히아||||||
+zone.name.America/Bahia_Banderas	바이아 반데라스||||||
+zone.name.America/Barbados	바베이도스||||||
+zone.name.America/Belem	벨렘||||||
+zone.name.America/Belize	벨리즈||||||
+zone.name.America/Blanc-Sablon	블랑 사블롱||||||
+zone.name.America/Boa_Vista	보아 비스타||||||
+zone.name.America/Bogota	보고타||||||
+zone.name.America/Boise	보이시||||||
+zone.name.America/Cambridge_Bay	케임브리지 베이||||||
+zone.name.America/Campo_Grande	캄포 그란데||||||
+zone.name.America/Cancun	칸쿤||||||
+zone.name.America/Caracas	카라카스||||||
+zone.name.America/Cayenne	카옌||||||
+zone.name.America/Cayman	케이맨||||||
+zone.name.America/Chicago	시카고||||||
+zone.name.America/Chihuahua	치와와||||||
+zone.name.America/Ciudad_Juarez	시우다드후아레스||||||
+zone.name.America/Costa_Rica	코스타리카||||||
+zone.name.America/Coyhaique	코이아이케||||||
+zone.name.America/Creston	크레스톤||||||
+zone.name.America/Cuiaba	쿠이아바||||||
+zone.name.America/Curacao	퀴라소||||||
+zone.name.America/Danmarkshavn	덴마크샤븐||||||
+zone.name.America/Dawson	도슨||||||
+zone.name.America/Dawson_Creek	도슨크릭||||||
+zone.name.America/Denver	덴버||||||
+zone.name.America/Detroit	디트로이트||||||
+zone.name.America/Dominica	도미니카||||||
+zone.name.America/Edmonton	에드먼턴||||||
+zone.name.America/Eirunepe	아이루네페||||||
+zone.name.America/El_Salvador	엘살바도르||||||
+zone.name.America/Fort_Nelson	포트 넬슨||||||
+zone.name.America/Fortaleza	포르탈레자||||||
+zone.name.America/Glace_Bay	글라스베이||||||
+zone.name.America/Goose_Bay	구즈베이||||||
+zone.name.America/Grand_Turk	그랜드 터크||||||
+zone.name.America/Grenada	그레나다||||||
+zone.name.America/Guadeloupe	과들루프||||||
+zone.name.America/Guatemala	과테말라||||||
+zone.name.America/Guayaquil	과야킬||||||
+zone.name.America/Guyana	가이아나||||||
+zone.name.America/Halifax	핼리팩스||||||
+zone.name.America/Havana	하바나||||||
+zone.name.America/Hermosillo	에르모시요||||||
+zone.name.America/Indiana/Indianapolis	인디애나폴리스||||||
+zone.name.America/Indiana/Knox	인디애나주, 녹스||||||
+zone.name.America/Indiana/Marengo	인디애나주, 머렝고||||||
+zone.name.America/Indiana/Petersburg	인디애나주, 피츠버그||||||
+zone.name.America/Indiana/Tell_City	인디애나주, 텔시티||||||
+zone.name.America/Indiana/Vevay	인디애나주, 비비||||||
+zone.name.America/Indiana/Vincennes	인디애나주, 빈센스||||||
+zone.name.America/Indiana/Winamac	인디애나주, 위너맥||||||
+zone.name.America/Inuvik	이누빅||||||
+zone.name.America/Iqaluit	이칼루이트||||||
+zone.name.America/Jamaica	자메이카||||||
+zone.name.America/Juneau	주노||||||
+zone.name.America/Kentucky/Louisville	루이빌||||||
+zone.name.America/Kentucky/Monticello	켄터키주, 몬티첼로||||||
+zone.name.America/Kralendijk	크라렌디즈크||||||
+zone.name.America/La_Paz	라파스||||||
+zone.name.America/Lima	리마||||||
+zone.name.America/Los_Angeles	로스앤젤레스||||||
+zone.name.America/Lower_Princes	로워 프린스 쿼터||||||
+zone.name.America/Maceio	마세이오||||||
+zone.name.America/Managua	마나과||||||
+zone.name.America/Manaus	마나우스||||||
+zone.name.America/Marigot	마리곳||||||
+zone.name.America/Martinique	마티니크||||||
+zone.name.America/Matamoros	마타모로스||||||
+zone.name.America/Mazatlan	마사틀란||||||
+zone.name.America/Menominee	메노미니||||||
+zone.name.America/Merida	메리다||||||
+zone.name.America/Metlakatla	메틀라카틀라||||||
+zone.name.America/Mexico_City	멕시코 시티||||||
+zone.name.America/Miquelon	미클롱||||||
+zone.name.America/Moncton	몽턴||||||
+zone.name.America/Monterrey	몬테레이||||||
+zone.name.America/Montevideo	몬테비데오||||||
+zone.name.America/Montserrat	몬세라트||||||
+zone.name.America/Nassau	나소||||||
+zone.name.America/New_York	뉴욕||||||
+zone.name.America/Nome	놈||||||
+zone.name.America/Noronha	노롱야||||||
+zone.name.America/North_Dakota/Beulah	노스다코타주, 베라||||||
+zone.name.America/North_Dakota/Center	중부, 노스다코타||||||
+zone.name.America/North_Dakota/New_Salem	노스다코타주, 뉴살렘||||||
+zone.name.America/Nuuk	고드호프||||||
+zone.name.America/Ojinaga	오히나가||||||
+zone.name.America/Panama	파나마||||||
+zone.name.America/Paramaribo	파라마리보||||||
+zone.name.America/Phoenix	피닉스||||||
+zone.name.America/Port-au-Prince	포르토프랭스||||||
+zone.name.America/Port_of_Spain	포트오브스페인||||||
+zone.name.America/Porto_Velho	포르토벨료||||||
+zone.name.America/Puerto_Rico	푸에르토리코||||||
+zone.name.America/Punta_Arenas	푼타아레나스||||||
+zone.name.America/Rankin_Inlet	랭킹 인렛||||||
+zone.name.America/Recife	레시페||||||
+zone.name.America/Regina	리자이나||||||
+zone.name.America/Resolute	리졸루트||||||
+zone.name.America/Rio_Branco	히우 브랑쿠||||||
+zone.name.America/Santarem	산타렘||||||
+zone.name.America/Santiago	산티아고||||||
+zone.name.America/Santo_Domingo	산토도밍고||||||
+zone.name.America/Sao_Paulo	상파울루||||||
+zone.name.America/Scoresbysund	스코레스바이선드||||||
+zone.name.America/Sitka	싯카||||||
+zone.name.America/St_Barthelemy	생바르텔레미||||||
+zone.name.America/St_Johns	세인트존스||||||
+zone.name.America/St_Kitts	세인트키츠||||||
+zone.name.America/St_Lucia	세인트루시아||||||
+zone.name.America/St_Thomas	세인트토마스||||||
+zone.name.America/St_Vincent	세인트빈센트||||||
+zone.name.America/Swift_Current	스위프트커런트||||||
+zone.name.America/Tegucigalpa	테구시갈파||||||
+zone.name.America/Thule	툴레||||||
+zone.name.America/Tijuana	티후아나||||||
+zone.name.America/Toronto	토론토||||||
+zone.name.America/Tortola	토르톨라||||||
+zone.name.America/Vancouver	벤쿠버||||||
+zone.name.America/Whitehorse	화이트호스||||||
+zone.name.America/Winnipeg	위니펙||||||
+zone.name.America/Yakutat	야쿠타트||||||
+zone.name.Antarctica/Casey	케이시||||||
+zone.name.Antarctica/Davis	데이비스||||||
+zone.name.Antarctica/DumontDUrville	뒤몽 뒤르빌||||||
+zone.name.Antarctica/Macquarie	맥쿼리||||||
+zone.name.Antarctica/Mawson	모슨||||||
+zone.name.Antarctica/McMurdo	맥머도||||||
+zone.name.Antarctica/Palmer	파머||||||
+zone.name.Antarctica/Rothera	로데라||||||
+zone.name.Antarctica/Syowa	쇼와||||||
+zone.name.Antarctica/Troll	트롤||||||
+zone.name.Antarctica/Vostok	보스토크||||||
+zone.name.Arctic/Longyearbyen	롱이어비엔||||||
+zone.name.Asia/Aden	아덴||||||
+zone.name.Asia/Almaty	알마티||||||
+zone.name.Asia/Amman	암만||||||
+zone.name.Asia/Anadyr	아나디리||||||
+zone.name.Asia/Aqtau	아크타우||||||
+zone.name.Asia/Aqtobe	악토브||||||
+zone.name.Asia/Ashgabat	아슈하바트||||||
+zone.name.Asia/Atyrau	아티라우||||||
+zone.name.Asia/Baghdad	바그다드||||||
+zone.name.Asia/Bahrain	바레인||||||
+zone.name.Asia/Baku	바쿠||||||
+zone.name.Asia/Bangkok	방콕||||||
+zone.name.Asia/Barnaul	바르나울||||||
+zone.name.Asia/Beirut	베이루트||||||
+zone.name.Asia/Bishkek	비슈케크||||||
+zone.name.Asia/Brunei	브루나이||||||
+zone.name.Asia/Chita	치타||||||
+zone.name.Asia/Colombo	콜롬보||||||
+zone.name.Asia/Damascus	다마스쿠스||||||
+zone.name.Asia/Dhaka	다카||||||
+zone.name.Asia/Dili	딜리||||||
+zone.name.Asia/Dubai	두바이||||||
+zone.name.Asia/Dushanbe	두샨베||||||
+zone.name.Asia/Famagusta	파마구스타||||||
+zone.name.Asia/Gaza	가자||||||
+zone.name.Asia/Hebron	헤브론||||||
+zone.name.Asia/Ho_Chi_Minh	사이공||||||
+zone.name.Asia/Hong_Kong	홍콩||||||
+zone.name.Asia/Hovd	호브드||||||
+zone.name.Asia/Irkutsk	이르쿠츠크||||||
+zone.name.Asia/Jakarta	자카르타||||||
+zone.name.Asia/Jayapura	자야푸라||||||
+zone.name.Asia/Jerusalem	예루살렘||||||
+zone.name.Asia/Kabul	카불||||||
+zone.name.Asia/Kamchatka	캄차카||||||
+zone.name.Asia/Karachi	카라치||||||
+zone.name.Asia/Kathmandu	카트만두||||||
+zone.name.Asia/Khandyga	한디가||||||
+zone.name.Asia/Kolkata	콜카타||||||
+zone.name.Asia/Krasnoyarsk	크라스노야르스크||||||
+zone.name.Asia/Kuala_Lumpur	쿠알라룸푸르||||||
+zone.name.Asia/Kuching	쿠칭||||||
+zone.name.Asia/Kuwait	쿠웨이트||||||
+zone.name.Asia/Macau	마카오||||||
+zone.name.Asia/Magadan	마가단||||||
+zone.name.Asia/Makassar	마카사르||||||
+zone.name.Asia/Manila	마닐라||||||
+zone.name.Asia/Muscat	무스카트||||||
+zone.name.Asia/Nicosia	니코시아||||||
+zone.name.Asia/Novokuznetsk	노보쿠즈네츠크||||||
+zone.name.Asia/Novosibirsk	노보시비르스크||||||
+zone.name.Asia/Omsk	옴스크||||||
+zone.name.Asia/Oral	오랄||||||
+zone.name.Asia/Phnom_Penh	프놈펜||||||
+zone.name.Asia/Pontianak	폰티아나크||||||
+zone.name.Asia/Pyongyang	평양||||||
+zone.name.Asia/Qatar	카타르||||||
+zone.name.Asia/Qostanay	코스타나이||||||
+zone.name.Asia/Qyzylorda	키질로르다||||||
+zone.name.Asia/Riyadh	리야드||||||
+zone.name.Asia/Sakhalin	사할린||||||
+zone.name.Asia/Samarkand	사마르칸트||||||
+zone.name.Asia/Seoul	서울||||||
+zone.name.Asia/Shanghai	상하이||||||
+zone.name.Asia/Singapore	싱가포르||||||
+zone.name.Asia/Srednekolymsk	스레드네콜림스크||||||
+zone.name.Asia/Taipei	타이베이||||||
+zone.name.Asia/Tashkent	타슈켄트||||||
+zone.name.Asia/Tbilisi	트빌리시||||||
+zone.name.Asia/Tehran	테헤란||||||
+zone.name.Asia/Thimphu	팀부||||||
+zone.name.Asia/Tokyo	도쿄||||||
+zone.name.Asia/Tomsk	톰스크||||||
+zone.name.Asia/Ulaanbaatar	울란바토르||||||
+zone.name.Asia/Urumqi	우루무치||||||
+zone.name.Asia/Ust-Nera	우스티네라||||||
+zone.name.Asia/Vientiane	비엔티안||||||
+zone.name.Asia/Vladivostok	블라디보스토크||||||
+zone.name.Asia/Yakutsk	야쿠츠크||||||
+zone.name.Asia/Yangon	랑군||||||
+zone.name.Asia/Yekaterinburg	예카테린부르크||||||
+zone.name.Asia/Yerevan	예레반||||||
+zone.name.Atlantic/Azores	아조레스||||||
+zone.name.Atlantic/Bermuda	버뮤다||||||
+zone.name.Atlantic/Canary	카나리아 제도||||||
+zone.name.Atlantic/Cape_Verde	카보 베르데||||||
+zone.name.Atlantic/Faroe	페로 제도||||||
+zone.name.Atlantic/Madeira	마데이라||||||
+zone.name.Atlantic/Reykjavik	레이캬비크||||||
+zone.name.Atlantic/South_Georgia	사우스조지아||||||
+zone.name.Atlantic/St_Helena	세인트 헬레나||||||
+zone.name.Atlantic/Stanley	스탠리||||||
+zone.name.Australia/Adelaide	애들레이드||||||
+zone.name.Australia/Brisbane	브리스베인||||||
+zone.name.Australia/Broken_Hill	브로컨힐||||||
+zone.name.Australia/Darwin	다윈||||||
+zone.name.Australia/Eucla	유클라||||||
+zone.name.Australia/Hobart	호바트||||||
+zone.name.Australia/Lindeman	린데만||||||
+zone.name.Australia/Lord_Howe	로드 하우||||||
+zone.name.Australia/Melbourne	멜버른||||||
+zone.name.Australia/Perth	퍼스||||||
+zone.name.Australia/Sydney	시드니||||||
+zone.name.Europe/Amsterdam	암스테르담||||||
+zone.name.Europe/Andorra	안도라||||||
+zone.name.Europe/Astrakhan	아스트라한||||||
+zone.name.Europe/Athens	아테네||||||
+zone.name.Europe/Belgrade	베오그라드||||||
+zone.name.Europe/Berlin	베를린||||||
+zone.name.Europe/Bratislava	브라티슬라바||||||
+zone.name.Europe/Brussels	브뤼셀||||||
+zone.name.Europe/Bucharest	부쿠레슈티||||||
+zone.name.Europe/Budapest	부다페스트||||||
+zone.name.Europe/Busingen	뷔지겐||||||
+zone.name.Europe/Chisinau	키시나우||||||
+zone.name.Europe/Copenhagen	코펜하겐||||||
+zone.name.Europe/Dublin	더블린|||아일랜드 표준시|||
+zone.name.Europe/Gibraltar	지브롤터||||||
+zone.name.Europe/Guernsey	건지||||||
+zone.name.Europe/Helsinki	헬싱키||||||
+zone.name.Europe/Isle_of_Man	맨섬||||||
+zone.name.Europe/Istanbul	이스탄불||||||
+zone.name.Europe/Jersey	저지||||||
+zone.name.Europe/Kaliningrad	칼리닌그라드||||||
+zone.name.Europe/Kirov	키로프||||||
+zone.name.Europe/Kyiv	키예프||||||
+zone.name.Europe/Lisbon	리스본||||||
+zone.name.Europe/Ljubljana	류블랴나||||||
+zone.name.Europe/London	런던|||영국 하계 표준시|||
+zone.name.Europe/Luxembourg	룩셈부르크||||||
+zone.name.Europe/Madrid	마드리드||||||
+zone.name.Europe/Malta	몰타||||||
+zone.name.Europe/Mariehamn	마리에함||||||
+zone.name.Europe/Minsk	민스크||||||
+zone.name.Europe/Monaco	모나코||||||
+zone.name.Europe/Moscow	모스크바||||||
+zone.name.Europe/Oslo	오슬로||||||
+zone.name.Europe/Paris	파리||||||
+zone.name.Europe/Podgorica	포드고리차||||||
+zone.name.Europe/Prague	프라하||||||
+zone.name.Europe/Riga	리가||||||
+zone.name.Europe/Rome	로마||||||
+zone.name.Europe/Samara	사마라||||||
+zone.name.Europe/San_Marino	산마리노||||||
+zone.name.Europe/Sarajevo	사라예보||||||
+zone.name.Europe/Saratov	사라토프||||||
+zone.name.Europe/Simferopol	심페로폴||||||
+zone.name.Europe/Skopje	스코페||||||
+zone.name.Europe/Sofia	소피아||||||
+zone.name.Europe/Stockholm	스톡홀름||||||
+zone.name.Europe/Tallinn	탈린||||||
+zone.name.Europe/Tirane	티라나||||||
+zone.name.Europe/Ulyanovsk	울리야노프스크||||||
+zone.name.Europe/Vaduz	파두츠||||||
+zone.name.Europe/Vatican	바티칸||||||
+zone.name.Europe/Vienna	비엔나||||||
+zone.name.Europe/Vilnius	빌니우스||||||
+zone.name.Europe/Volgograd	볼고그라트||||||
+zone.name.Europe/Warsaw	바르샤바||||||
+zone.name.Europe/Zagreb	자그레브||||||
+zone.name.Europe/Zurich	취리히||||||
+zone.name.Indian/Antananarivo	안타나나리보||||||
+zone.name.Indian/Chagos	차고스||||||
+zone.name.Indian/Christmas	크리스마스||||||
+zone.name.Indian/Cocos	코코스||||||
+zone.name.Indian/Comoro	코모로||||||
+zone.name.Indian/Kerguelen	케르켈렌||||||
+zone.name.Indian/Mahe	마헤||||||
+zone.name.Indian/Maldives	몰디브||||||
+zone.name.Indian/Mauritius	모리셔스||||||
+zone.name.Indian/Mayotte	메요트||||||
+zone.name.Indian/Reunion	레위니옹||||||
+zone.name.Pacific/Apia	아피아||||||
+zone.name.Pacific/Auckland	오클랜드||||||
+zone.name.Pacific/Bougainville	부갱빌||||||
+zone.name.Pacific/Chatham	채텀||||||
+zone.name.Pacific/Chuuk	트루크||||||
+zone.name.Pacific/Easter	이스터 섬||||||
+zone.name.Pacific/Efate	에파테||||||
+zone.name.Pacific/Fakaofo	파카오푸||||||
+zone.name.Pacific/Fiji	피지||||||
+zone.name.Pacific/Funafuti	푸나푸티||||||
+zone.name.Pacific/Galapagos	갈라파고스||||||
+zone.name.Pacific/Gambier	감비어||||||
+zone.name.Pacific/Guadalcanal	과달카날||||||
+zone.name.Pacific/Guam	괌||||||
+zone.name.Pacific/Honolulu	호놀룰루||||||
+zone.name.Pacific/Kanton	칸톤||||||
+zone.name.Pacific/Kiritimati	키리티마티||||||
+zone.name.Pacific/Kosrae	코스레||||||
+zone.name.Pacific/Kwajalein	콰잘렌||||||
+zone.name.Pacific/Majuro	마주로||||||
+zone.name.Pacific/Marquesas	마퀘사스||||||
+zone.name.Pacific/Midway	미드웨이||||||
+zone.name.Pacific/Nauru	나우루||||||
+zone.name.Pacific/Niue	니우에||||||
+zone.name.Pacific/Norfolk	노퍽||||||
+zone.name.Pacific/Noumea	누메아||||||
+zone.name.Pacific/Pago_Pago	파고파고||||||
+zone.name.Pacific/Palau	팔라우||||||
+zone.name.Pacific/Pitcairn	핏케언||||||
+zone.name.Pacific/Pohnpei	포나페||||||
+zone.name.Pacific/Port_Moresby	포트모르즈비||||||
+zone.name.Pacific/Rarotonga	라로통가||||||
+zone.name.Pacific/Saipan	사이판||||||
+zone.name.Pacific/Tahiti	타히티||||||
+zone.name.Pacific/Tarawa	타라와||||||
+zone.name.Pacific/Tongatapu	통가타푸||||||
+zone.name.Pacific/Wake	웨이크||||||
+zone.name.Pacific/Wallis	월리스||||||
+zone.name.UTC	||협정 세계시|||UTC|
 =ko-CN
+date.gregorian.times	zzzz HH:mm:ss|z HH:mm:ss|HH:mm:ss|HH:mm
 =ko-KP
 name.region.KP	조선민주주의인민공화국
+zone.meta.Korea	조선 시간|조선 표준시|조선 하계 표준시|||

@@ -140,6 +140,15 @@ pub(super) fn named_option(
     Ok(index.unwrap_or(default))
 }
 
+/// GetOption for an optional boolean.
+pub(super) fn boolean_option(vm: &mut Vm, options: Value, key: &str) -> VmResult<Option<bool>> {
+    let value = get(vm, options, key)?;
+    if value.is_undefined() {
+        return Ok(None);
+    }
+    vm.to_boolean(value).map(Some)
+}
+
 /// DefaultNumberOption.
 fn number_in_range(
     vm: &mut Vm,

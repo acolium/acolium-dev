@@ -7,7 +7,10 @@
 mod index;
 mod shared;
 
-pub(super) use shared::{CARDINALS, CURRENCY_DIGITS, ORDINALS, PLURAL_RANGES};
+pub(super) use shared::{
+    CARDINALS, CURRENCY_DIGITS, DAY_PERIODS, METAZONE_ZONES, METAZONES, ORDINALS, PLURAL_RANGES,
+    PRIMARY_ZONES, RANGE_SKELETONS, SKELETONS,
+};
 
 use super::locale_tag::LocaleTag;
 use index::{FILES, LOCALES};

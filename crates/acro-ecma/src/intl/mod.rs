@@ -8,6 +8,10 @@
 mod cldr;
 mod collation;
 mod collator;
+mod date_patterns;
+mod date_ranges;
+mod date_time_format;
+mod dates;
 mod decimal;
 mod display_names;
 mod durations;
@@ -23,6 +27,7 @@ mod relative;
 mod segment_data;
 mod segmenter;
 mod service;
+mod zone_names;
 
 pub(crate) use service::fallback_holder;
 
@@ -32,6 +37,7 @@ use crate::temporal::string_value;
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Vm, VmResult};
 pub(crate) use collator::locale_compare;
+pub(crate) use date_time_format::{Defaults, format_date, format_temporal};
 pub(crate) use durations::format_duration;
 use locale_tag::LocaleTag;
 pub(crate) use number_format::format_number;
@@ -115,6 +121,13 @@ ops! {
     CollatorCompare,
     CollatorBound,
     CollatorResolvedOptions,
+    DateTimeFormatCtor,
+    DateTimeFormatFormat,
+    DateTimeFormatBound,
+    DateTimeFormatToParts,
+    DateTimeFormatRange,
+    DateTimeFormatRangeToParts,
+    DateTimeFormatResolvedOptions,
 }
 
 /// The native id of `op`.
@@ -138,6 +151,8 @@ pub(crate) fn length(op: Op) -> u8 {
         | Op::DisplayNamesOf
         | Op::SegmenterSegment
         | Op::SegmentsContaining
+        | Op::DateTimeFormatBound
+        | Op::DateTimeFormatToParts
         | Op::PluralRulesSelect => 1,
         Op::RelativeTimeFormatFormat
         | Op::RelativeTimeFormatToParts
@@ -145,6 +160,8 @@ pub(crate) fn length(op: Op) -> u8 {
         | Op::CollatorBound
         | Op::NumberFormatRange
         | Op::NumberFormatRangeToParts
+        | Op::DateTimeFormatRange
+        | Op::DateTimeFormatRangeToParts
         | Op::PluralRulesSelectRange => 2,
         _ => 0,
     }
@@ -168,11 +185,11 @@ pub(crate) const LIST_FORMAT: u8 = 3;
 pub(crate) const RELATIVE_TIME_FORMAT: u8 = 4;
 pub(crate) const DURATION_FORMAT: u8 = 5;
 pub(crate) const DISPLAY_NAMES: u8 = 6;
-
 pub(crate) const SEGMENTER: u8 = 7;
 pub(crate) const COLLATOR: u8 = 8;
+pub(crate) const DATE_TIME_FORMAT: u8 = 9;
 
-pub(crate) const CLASS_COUNT: usize = 9;
+pub(crate) const CLASS_COUNT: usize = 10;
 
 /// The `class` of the objects that no constructor names. Their prototypes come after those of
 /// the classes in `Realm::intl_protos`.
@@ -299,6 +316,18 @@ pub(crate) const CLASSES: [ClassSpec; CLASS_COUNT] = [
         getters: &[("compare", Op::CollatorCompare)],
         methods: &[("resolvedOptions", Op::CollatorResolvedOptions)],
     },
+    ClassSpec {
+        name: "DateTimeFormat",
+        constructor: Op::DateTimeFormatCtor,
+        statics: SERVICE,
+        getters: &[("format", Op::DateTimeFormatFormat)],
+        methods: &[
+            ("resolvedOptions", Op::DateTimeFormatResolvedOptions),
+            ("formatToParts", Op::DateTimeFormatToParts),
+            ("formatRange", Op::DateTimeFormatRange),
+            ("formatRangeToParts", Op::DateTimeFormatRangeToParts),
+        ],
+    },
 ];
 
 /// The functions of the Intl object.
@@ -333,7 +362,10 @@ pub(crate) fn dispatch(
         return Err(vm.throw_error(ErrorKind::Type, "value is not a constructor"));
     }
     // The constructors that are older than classes can be called as functions.
-    let can_call = matches!(op, Op::NumberFormatCtor | Op::CollatorCtor);
+    let can_call = matches!(
+        op,
+        Op::NumberFormatCtor | Op::CollatorCtor | Op::DateTimeFormatCtor
+    );
     let class = CLASSES.iter().find(|class| class.constructor == op);
     if let Some(class) = class.filter(|_| !construct && !can_call) {
         let message = format!("Intl.{} must be called with new", class.name);
@@ -355,7 +387,8 @@ pub(crate) fn dispatch(
         _ if op < Op::DisplayNamesCtor => durations::dispatch(vm, op, this, args),
         _ if op < Op::SegmenterCtor => display_names::dispatch(vm, op, this, args),
         _ if op < Op::CollatorCtor => segmenter::dispatch(vm, op, this, args),
-        _ => collator::dispatch(vm, op, this, args),
+        _ if op < Op::DateTimeFormatCtor => collator::dispatch(vm, op, this, args),
+        _ => date_time_format::dispatch(vm, op, this, args, construct),
     }
 }
 

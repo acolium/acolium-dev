@@ -343,6 +343,307 @@ currency.ZWD	Zimbabwean Dollar (1980–2008)|||Zimbabwean dollars (1980–2008)|
 currency.ZWG	Zimbabwean Gold|||Zimbabwean gold
 currency.ZWL	Zimbabwean Dollar (2009–2024)|||Zimbabwean dollars (2009–2024)|one=Zimbabwean dollar (2009–2024)
 currency.ZWR	Zimbabwean Dollar (2008)|||Zimbabwean dollars (2008)|one=Zimbabwean dollar (2008)
+date.buddhist.era.a	BE
+date.buddhist.month.fa	Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec
+date.buddhist.month.fn	J|F|M|A|M|J|J|A|S|O|N|D
+date.buddhist.month.fw	January|February|March|April|May|June|July|August|September|October|November|December
+date.buddhist.period.sa	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.buddhist.period.sn	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.buddhist.period.sw	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.chinese.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.format.Gy	r(U)
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	MMM r
+date.chinese.format.GyMMMEd	E, MMM d, r
+date.chinese.format.GyMMMM	MMMM r(U)
+date.chinese.format.GyMMMMEd	E, MMMM d, r(U)
+date.chinese.format.GyMMMMd	MMMM d, r(U)
+date.chinese.format.GyMMMd	MMM d, r
+date.chinese.format.GyMd	-
+date.chinese.format.UM	M/U
+date.chinese.format.UMMM	MMM U
+date.chinese.format.UMMMd	MMM d, U
+date.chinese.format.UMd	M/d/U
+date.chinese.format.y	r(U)
+date.chinese.format.yyyy	r(U)
+date.chinese.format.yyyyM	M/r
+date.chinese.format.yyyyMEd	E, M/d/r
+date.chinese.format.yyyyMMM	MMM r
+date.chinese.format.yyyyMMMEd	E, MMM d, r
+date.chinese.format.yyyyMMMM	MMMM r(U)
+date.chinese.format.yyyyMMMMEd	E, MMMM d, r(U)
+date.chinese.format.yyyyMMMMd	MMMM d, r(U)
+date.chinese.format.yyyyMMMd	MMM d, r
+date.chinese.format.yyyyMd	M/d/r
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.month.fa	Mo1|Mo2|Mo3|Mo4|Mo5|Mo6|Mo7|Mo8|Mo9|Mo10|Mo11|Mo12
+date.chinese.month.fw	First Month|Second Month|Third Month|Fourth Month|Fifth Month|Sixth Month|Seventh Month|Eighth Month|Ninth Month|Tenth Month|Eleventh Month|Twelfth Month
+date.chinese.period.sa	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.chinese.period.sn	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.chinese.period.sw	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.y	y=U – U
+date.chinese.range.yM	M=M/y – M/y|y=M/y – M/y
+date.chinese.range.yMEd	d=E, M/d/y – E, M/d/y|M=E, M/d/y – E, M/d/y|y=E, M/d/y – E, M/d/y
+date.chinese.range.yMMM	M=MMM – MMM U|y=MMM U – MMM U
+date.chinese.range.yMMMEd	d=E, MMM d – E, MMM d, U|M=E, MMM d – E, MMM d, U|y=E, MMM d, U – E, MMM d, U
+date.chinese.range.yMMMM	M=MMMM – MMMM U|y=MMMM U – MMMM U
+date.chinese.range.yMMMd	d=MMM d – d, U|M=MMM d – MMM d, U|y=MMM d, U – MMM d, U
+date.chinese.range.yMd	d=M/d/y – M/d/y|M=M/d/y – M/d/y|y=M/d/y – M/d/y
+date.chinese.styles	EEEE, MMMM d, r(U)|MMMM d, r(U)|MMM d, r|M/d/r
+date.coptic.era.a	AM
+date.coptic.era.w	Anno Martyrum
+date.coptic.month.fa	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.period.sa	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.coptic.period.sn	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.coptic.period.sw	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.period.sa	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.dangi.period.sn	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.dangi.period.sw	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.period.sa	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.ethiopic.period.sn	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.ethiopic.period.sw	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.generic.era.a	ERA0|ERA1
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.y	y G
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	y G
+date.generic.format.yyyyM	M/y G
+date.generic.format.yyyyMEd	E, M/d/y G
+date.generic.format.yyyyMMM	MMM y G
+date.generic.format.yyyyMMMEd	E, MMM d, y G
+date.generic.format.yyyyMMMM	MMMM y G
+date.generic.format.yyyyMMMd	MMM d, y G
+date.generic.format.yyyyMd	M/d/y G
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sa	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.generic.period.sn	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.generic.period.sw	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.generic.range.y	y=y – y G
+date.generic.range.yM	M=M/y – M/y G|y=M/y – M/y G
+date.generic.range.yMEd	d=E, M/d/y – E, M/d/y G|M=E, M/d/y – E, M/d/y G|y=E, M/d/y – E, M/d/y G
+date.generic.range.yMMM	M=MMM – MMM y G|y=MMM y – MMM y G
+date.generic.range.yMMMEd	d=E, MMM d – E, MMM d, y G|M=E, MMM d – E, MMM d, y G|y=E, MMM d, y – E, MMM d, y G
+date.generic.range.yMMMM	M=MMMM – MMMM y G|y=MMMM y – MMMM y G
+date.generic.range.yMMMd	d=MMM d – d, y G|M=MMM d – MMM d, y G|y=MMM d, y – MMM d, y G
+date.generic.range.yMd	d=M/d/y – M/d/y G|M=M/d/y – M/d/y G|y=M/d/y – M/d/y G
+date.generic.styles	EEEE, MMMM d, y G|MMMM d, y G|MMM d, y G|M/d/y G
+date.gregorian.append	{0} {1}|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	Sun|Mon|Tue|Wed|Thu|Fri|Sat
+date.gregorian.day.fn	S|M|T|W|T|F|S
+date.gregorian.day.fw	Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday
+date.gregorian.era.a	BC|AD
+date.gregorian.era.n	B|A
+date.gregorian.era.w	Before Christ|Anno Domini
+date.gregorian.format.Bh	h B
+date.gregorian.format.Bhm	h:mm B
+date.gregorian.format.Bhms	h:mm:ss B
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E h B
+date.gregorian.format.EBhm	E h:mm B
+date.gregorian.format.EBhms	E h:mm:ss B
+date.gregorian.format.EHm	E HH:mm
+date.gregorian.format.EHms	E HH:mm:ss
+date.gregorian.format.Ed	d E
+date.gregorian.format.Eh	E h a
+date.gregorian.format.Ehm	E h:mm a
+date.gregorian.format.Ehms	E h:mm:ss a
+date.gregorian.format.Gy	y G
+date.gregorian.format.GyM	M/y G
+date.gregorian.format.GyMEd	E, M/d/y G
+date.gregorian.format.GyMMM	MMM y G
+date.gregorian.format.GyMMMEd	E, MMM d, y G
+date.gregorian.format.GyMMMd	MMM d, y G
+date.gregorian.format.GyMd	M/d/y G
+date.gregorian.format.H	HH
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	HH v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	E, M/d
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	E, MMM d
+date.gregorian.format.MMMMd	MMMM d
+date.gregorian.format.MMMd	MMM d
+date.gregorian.format.Md	M/d
+date.gregorian.format.d	d
+date.gregorian.format.h	h a
+date.gregorian.format.hm	h:mm a
+date.gregorian.format.hms	h:mm:ss a
+date.gregorian.format.hmsv	h:mm:ss a v
+date.gregorian.format.hmv	h:mm a v
+date.gregorian.format.hv	h a v
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	M/y
+date.gregorian.format.yMEd	E, M/d/y
+date.gregorian.format.yMMM	MMM y
+date.gregorian.format.yMMMEd	E, MMM d, y
+date.gregorian.format.yMMMM	MMMM y
+date.gregorian.format.yMMMd	MMM d, y
+date.gregorian.format.yMd	M/d/y
+date.gregorian.join	{1}, {0}|{1}, {0}|{1}, {0}|{1}, {0}
+date.gregorian.join-at	{1} 'at' {0}|{1} 'at' {0}|{1}, {0}|{1}, {0}
+date.gregorian.month.fa	Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec
+date.gregorian.month.fn	J|F|M|A|M|J|J|A|S|O|N|D
+date.gregorian.month.fw	January|February|March|April|May|June|July|August|September|October|November|December
+date.gregorian.period.fa	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=in the morning|afternoon1=in the afternoon|evening1=in the evening|night1=at night
+date.gregorian.period.fn	midnight=mi|am=a|noon=n|pm=p|morning1=in the morning|afternoon1=in the afternoon|evening1=in the evening|night1=at night
+date.gregorian.period.fw	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=in the morning|afternoon1=in the afternoon|evening1=in the evening|night1=at night
+date.gregorian.period.sa	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.gregorian.period.sn	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.gregorian.period.sw	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.gregorian.range.Bh	B=h B – h B|h=h – h B
+date.gregorian.range.Bhm	B=h:mm B – h:mm B|h=h:mm – h:mm B|m=h:mm – h:mm B
+date.gregorian.range.Gy	G=y G – y G|y=y – y G
+date.gregorian.range.GyM	G=M/y G – M/y G|M=M/y – M/y G|y=M/y – M/y G
+date.gregorian.range.GyMEd	d=E, M/d/y – E, M/d/y G|G=E, M/d/y G – E, M/d/y G|M=E, M/d/y – E, M/d/y G|y=E, M/d/y – E, M/d/y G
+date.gregorian.range.GyMMM	G=MMM y G – MMM y G|M=MMM – MMM y G|y=MMM y – MMM y G
+date.gregorian.range.GyMMMEd	d=E, MMM d – E, MMM d, y G|G=E, MMM d, y G – E, MMM d, y G|M=E, MMM d – E, MMM d, y G|y=E, MMM d, y – E, MMM d, y G
+date.gregorian.range.GyMMMd	d=MMM d – d, y G|G=MMM d, y G – MMM d, y G|M=MMM d – MMM d, y G|y=MMM d, y – MMM d, y G
+date.gregorian.range.GyMd	d=M/d/y – M/d/y G|G=M/d/y G – M/d/y G|M=M/d/y – M/d/y G|y=M/d/y – M/d/y G
+date.gregorian.range.H	H=HH – HH
+date.gregorian.range.Hm	H=HH:mm – HH:mm|m=HH:mm – HH:mm
+date.gregorian.range.Hmv	H=HH:mm – HH:mm v|m=HH:mm – HH:mm v
+date.gregorian.range.Hv	H=HH – HH v
+date.gregorian.range.M	M=M – M
+date.gregorian.range.MEd	d=E, M/d – E, M/d|M=E, M/d – E, M/d
+date.gregorian.range.MMM	M=MMM – MMM
+date.gregorian.range.MMMEd	d=E, MMM d – E, MMM d|M=E, MMM d – E, MMM d
+date.gregorian.range.MMMd	d=MMM d – d|M=MMM d – MMM d
+date.gregorian.range.Md	d=M/d – M/d|M=M/d – M/d
+date.gregorian.range.d	d=d – d
+date.gregorian.range.h	a=h a – h a|h=h – h a
+date.gregorian.range.hm	a=h:mm a – h:mm a|h=h:mm – h:mm a|m=h:mm – h:mm a
+date.gregorian.range.hmv	a=h:mm a – h:mm a v|h=h:mm – h:mm a v|m=h:mm – h:mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h – h a v
+date.gregorian.range.y	y=y – y
+date.gregorian.range.yM	M=M/y – M/y|y=M/y – M/y
+date.gregorian.range.yMEd	d=E, M/d/y – E, M/d/y|M=E, M/d/y – E, M/d/y|y=E, M/d/y – E, M/d/y
+date.gregorian.range.yMMM	M=MMM – MMM y|y=MMM y – MMM y
+date.gregorian.range.yMMMEd	d=E, MMM d – E, MMM d, y|M=E, MMM d – E, MMM d, y|y=E, MMM d, y – E, MMM d, y
+date.gregorian.range.yMMMM	M=MMMM – MMMM y|y=MMMM y – MMMM y
+date.gregorian.range.yMMMd	d=MMM d – d, y|M=MMM d – MMM d, y|y=MMM d, y – MMM d, y
+date.gregorian.range.yMd	d=M/d/y – M/d/y|M=M/d/y – M/d/y|y=M/d/y – M/d/y
+date.gregorian.styles	EEEE, MMMM d, y|MMMM d, y|MMM d, y|M/d/yy
+date.gregorian.times	h:mm:ss a zzzz|h:mm:ss a z|h:mm:ss a|h:mm a
+date.hebrew.era.a	AM
+date.hebrew.format.GyMMMEd	E, d MMM y G
+date.hebrew.format.GyMMMd	d MMM y G
+date.hebrew.format.GyMd	d MMM y G
+date.hebrew.format.MEd	E, d MMM
+date.hebrew.format.MMMEd	E, d MMM
+date.hebrew.format.MMMMd	d MMMM
+date.hebrew.format.MMMd	d MMM
+date.hebrew.format.Md	d MMM
+date.hebrew.format.y	y
+date.hebrew.format.yM	MMM y
+date.hebrew.format.yMEd	E, d MMM y
+date.hebrew.format.yMMM	MMM y
+date.hebrew.format.yMMMEd	E, d MMM y
+date.hebrew.format.yMMMM	MMMM y
+date.hebrew.format.yMMMd	d MMM y
+date.hebrew.format.yMd	d MMM y
+date.hebrew.month.fa	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.period.sa	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.hebrew.period.sn	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.hebrew.period.sw	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.hebrew.range.M	M=MMM – MMM
+date.hebrew.range.MEd	d=E, d MMM – E, d MMM|M=E, d MMM – E, d MMM
+date.hebrew.range.MMMEd	d=E, d MMM – E, d MMM|M=E, d MMM – E, d MMM
+date.hebrew.range.MMMd	d=d – d MMM|M=d MMM – d MMM
+date.hebrew.range.Md	d=d – d MMM|M=d MMM – d MMM
+date.hebrew.range.yM	M=MMM – MMM y|y=MMM y – MMM y
+date.hebrew.range.yMEd	d=E, d MMM – E, d MMM y|M=E, d MMM – E, d MMM y|y=E, d MMM y – E, d MMM y
+date.hebrew.range.yMMM	M=MMM – MMM y|y=MMM y – MMM y
+date.hebrew.range.yMMMEd	d=E, d MMM – E, d MMM y|M=E, d MMM – E, d MMM y|y=E, d MMM y – E, d MMM y
+date.hebrew.range.yMMMM	M=MMMM – MMMM y|y=MMMM y – MMMM y
+date.hebrew.range.yMMMd	d=d – d MMM y|M=d MMM – d MMM y|y=d MMM y – d MMM y
+date.hebrew.range.yMd	d=d – d MMM y|M=d MMM – d MMM y|y=d MMM y – d MMM y
+date.hebrew.styles	EEEE, d MMMM y|d MMMM y|d MMM y|d MMM y
+date.indian.era.a	Śaka
+date.indian.month.fa	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.month.fw	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.period.sa	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.indian.period.sn	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.indian.period.sw	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.islamic.era.a	AH|BH
+date.islamic.era.w	Anno Hegirae|Before Hijrah
+date.islamic.month.fa	Muh.|Saf.|Rab. I|Rab. II|Jum. I|Jum. II|Raj.|Sha.|Ram.|Shaw.|Dhuʻl-Q.|Dhuʻl-H.
+date.islamic.month.fw	Muharram|Safar|Rabiʻ I|Rabiʻ II|Jumada I|Jumada II|Rajab|Shaʻban|Ramadan|Shawwal|Dhuʻl-Qiʻdah|Dhuʻl-Hijjah
+date.islamic.period.sa	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.islamic.period.sn	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.islamic.period.sw	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.japanese.era.a	Meiji|Taishō|Shōwa|Heisei|Reiwa
+date.japanese.era.n	M|T|S|H|R
+date.japanese.format.EEEEd	EEEE d
+date.japanese.format.GyM	M/y GGGGG
+date.japanese.format.GyMEd	E, M/d/y GGGGG
+date.japanese.format.GyMMMEEEEd	EEEE, MMM d, y G
+date.japanese.format.GyMd	M/d/y GGGGG
+date.japanese.format.MEEEEd	EEEE, M/d
+date.japanese.format.MMMEEEEd	EEEE, MMM d
+date.japanese.format.yyyyM	M/y GGGGG
+date.japanese.format.yyyyMEEEEd	EEEE, MMMM d, y G
+date.japanese.format.yyyyMEd	E, M/d/y GGGGG
+date.japanese.format.yyyyMM	MM y GGGGG
+date.japanese.format.yyyyMMMEEEEd	EEEE, MMMM d, y G
+date.japanese.format.yyyyMd	M/d/y GGGGG
+date.japanese.join	{1} 'at' {0}|{1} 'at' {0}|{1}, {0}|{1}, {0}
+date.japanese.month.fa	Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec
+date.japanese.month.fn	J|F|M|A|M|J|J|A|S|O|N|D
+date.japanese.month.fw	January|February|March|April|May|June|July|August|September|October|November|December
+date.japanese.period.sa	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.japanese.period.sn	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.japanese.period.sw	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.japanese.styles	EEEE, MMMM d, y G|MMMM d, y G|MMM d, y G|M/d/y GGGGG
+date.persian.era.a	AP
+date.persian.month.fa	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.month.fw	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.period.sa	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.persian.period.sn	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.persian.period.sw	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.roc.era.a	B.R.O.C.|Minguo
+date.roc.month.fa	Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec
+date.roc.month.fn	J|F|M|A|M|J|J|A|S|O|N|D
+date.roc.month.fw	January|February|March|April|May|June|July|August|September|October|November|December
+date.roc.period.sa	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.roc.period.sn	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.roc.period.sw	midnight=midnight|am=AM|noon=noon|pm=PM|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
 grouping	1
 list.conjunction.long	{0} and {1}|{0}, {1}|{0}, {1}|{0}, and {1}
 list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
@@ -1863,6 +2164,256 @@ unit.short.terabyte	TByte||{0} TB
 unit.short.week	weeks|{0}/w|{0} wks|one={0} wk
 unit.short.yard	yards||{0} yd
 unit.short.year	years|{0}/y|{0} yrs|one={0} yr
+zone	GMT{0}|+HH:mm;-HH:mm|{0} Time|{1} ({0})
+zone.meta.Acre	Acre Time|Acre Standard Time|Acre Summer Time|||
+zone.meta.Afghanistan	|Afghanistan Time||||
+zone.meta.Africa_Central	|Central Africa Time||||
+zone.meta.Africa_Eastern	|East Africa Time||||
+zone.meta.Africa_Southern	|South Africa Standard Time||||
+zone.meta.Africa_Western	|West Africa Time||||
+zone.meta.Alaska	Alaska Time|Alaska Standard Time|Alaska Daylight Time|AKT|AKST|AKDT
+zone.meta.Almaty	Almaty Time|Almaty Standard Time|Almaty Summer Time|||
+zone.meta.Amazon	Amazon Time|Amazon Standard Time|Amazon Summer Time|||
+zone.meta.America_Central	Central Time|Central Standard Time|Central Daylight Time|CT|CST|CDT
+zone.meta.America_Eastern	Eastern Time|Eastern Standard Time|Eastern Daylight Time|ET|EST|EDT
+zone.meta.America_Mountain	Mountain Time|Mountain Standard Time|Mountain Daylight Time|MT|MST|MDT
+zone.meta.America_Pacific	Pacific Time|Pacific Standard Time|Pacific Daylight Time|PT|PST|PDT
+zone.meta.Anadyr	Anadyr Time|Anadyr Standard Time|Anadyr Summer Time|||
+zone.meta.Apia	Samoa Time|Samoa Standard Time|Samoa Daylight Time|||
+zone.meta.Aqtau	Aqtau Time|Aqtau Standard Time|Aqtau Summer Time|||
+zone.meta.Aqtobe	Aqtobe Time|Aqtobe Standard Time|Aqtobe Summer Time|||
+zone.meta.Arabian	Arabian Time|Arabian Standard Time|Arabian Daylight Time|||
+zone.meta.Argentina	Argentina Time|Argentina Standard Time|Argentina Summer Time|||
+zone.meta.Argentina_Western	Western Argentina Time|Western Argentina Standard Time|Western Argentina Summer Time|||
+zone.meta.Armenia	Armenia Time|Armenia Standard Time|Armenia Summer Time|||
+zone.meta.Atlantic	Atlantic Time|Atlantic Standard Time|Atlantic Daylight Time|AT|AST|ADT
+zone.meta.Australia_Central	Australian Central Time|Australian Central Standard Time|Australian Central Daylight Time|||
+zone.meta.Australia_CentralWestern	Australian Central Western Time|Australian Central Western Standard Time|Australian Central Western Daylight Time|||
+zone.meta.Australia_Eastern	Australian Eastern Time|Australian Eastern Standard Time|Australian Eastern Daylight Time|||
+zone.meta.Australia_Western	Australian Western Time|Australian Western Standard Time|Australian Western Daylight Time|||
+zone.meta.Azerbaijan	Azerbaijan Time|Azerbaijan Standard Time|Azerbaijan Summer Time|||
+zone.meta.Azores	Azores Time|Azores Standard Time|Azores Summer Time|||
+zone.meta.Bangladesh	Bangladesh Time|Bangladesh Standard Time|Bangladesh Summer Time|||
+zone.meta.Bhutan	|Bhutan Time||||
+zone.meta.Bolivia	|Bolivia Time||||
+zone.meta.Brasilia	Brasilia Time|Brasilia Standard Time|Brasilia Summer Time|||
+zone.meta.Brunei	|Brunei Time||||
+zone.meta.Cape_Verde	Cape Verde Time|Cape Verde Standard Time|Cape Verde Summer Time|||
+zone.meta.Casey	|Casey Time||||
+zone.meta.Chamorro	|Chamorro Standard Time||||
+zone.meta.Chatham	Chatham Time|Chatham Standard Time|Chatham Daylight Time|||
+zone.meta.Chile	Chile Time|Chile Standard Time|Chile Summer Time|||
+zone.meta.China	China Time|China Standard Time|China Daylight Time|||
+zone.meta.Christmas	|Christmas Island Time||||
+zone.meta.Cocos	|Cocos Islands Time||||
+zone.meta.Colombia	Colombia Time|Colombia Standard Time|Colombia Summer Time|||
+zone.meta.Cook	Cook Islands Time|Cook Islands Standard Time|Cook Islands Summer Time|||
+zone.meta.Cuba	Cuba Time|Cuba Standard Time|Cuba Daylight Time|||
+zone.meta.Davis	|Davis Time||||
+zone.meta.DumontDUrville	|Dumont d’Urville Time||||
+zone.meta.East_Timor	|Timor-Leste Time||||
+zone.meta.Easter	Easter Island Time|Easter Island Standard Time|Easter Island Summer Time|||
+zone.meta.Ecuador	|Ecuador Time||||
+zone.meta.Europe_Central	Central European Time|Central European Standard Time|Central European Summer Time|||
+zone.meta.Europe_Eastern	Eastern European Time|Eastern European Standard Time|Eastern European Summer Time|||
+zone.meta.Europe_Further_Eastern	|Further-eastern European Time||||
+zone.meta.Europe_Western	Western European Time|Western European Standard Time|Western European Summer Time|||
+zone.meta.Falkland	Falkland Islands Time|Falkland Islands Standard Time|Falkland Islands Summer Time|||
+zone.meta.Fiji	Fiji Time|Fiji Standard Time|Fiji Summer Time|||
+zone.meta.French_Guiana	|French Guiana Time||||
+zone.meta.French_Southern	|French Southern & Antarctic Time||||
+zone.meta.GMT	|Greenwich Mean Time|||GMT|
+zone.meta.Galapagos	|Galapagos Time||||
+zone.meta.Gambier	|Gambier Time||||
+zone.meta.Georgia	Georgia Time|Georgia Standard Time|Georgia Summer Time|||
+zone.meta.Gilbert_Islands	|Gilbert Islands Time||||
+zone.meta.Greenland	Greenland Time|Greenland Standard Time|Greenland Summer Time|||
+zone.meta.Greenland_Eastern	East Greenland Time|East Greenland Standard Time|East Greenland Summer Time|||
+zone.meta.Greenland_Western	West Greenland Time|West Greenland Standard Time|West Greenland Summer Time|||
+zone.meta.Guam	|Guam Standard Time||||
+zone.meta.Gulf	|Gulf Standard Time||||
+zone.meta.Guyana	|Guyana Time||||
+zone.meta.Hawaii	|Hawaii-Aleutian Standard Time|||HST|
+zone.meta.Hawaii_Aleutian	Hawaii-Aleutian Time|Hawaii-Aleutian Standard Time|Hawaii-Aleutian Daylight Time|HAT|HAST|HADT
+zone.meta.Hong_Kong	Hong Kong Time|Hong Kong Standard Time|Hong Kong Summer Time|||
+zone.meta.Hovd	Khovd Time|Khovd Standard Time|Khovd Summer Time|||
+zone.meta.India	|India Standard Time||||
+zone.meta.Indian_Ocean	|Indian Ocean Time||||
+zone.meta.Indochina	|Indochina Time||||
+zone.meta.Indonesia_Central	|Central Indonesia Time||||
+zone.meta.Indonesia_Eastern	|Eastern Indonesia Time||||
+zone.meta.Indonesia_Western	|Western Indonesia Time||||
+zone.meta.Iran	Iran Time|Iran Standard Time|Iran Daylight Time|||
+zone.meta.Irkutsk	Irkutsk Time|Irkutsk Standard Time|Irkutsk Summer Time|||
+zone.meta.Israel	Israel Time|Israel Standard Time|Israel Daylight Time|||
+zone.meta.Japan	Japan Time|Japan Standard Time|Japan Daylight Time|||
+zone.meta.Kamchatka	Kamchatka Time|Kamchatka Standard Time|Kamchatka Summer Time|||
+zone.meta.Kazakhstan	|Kazakhstan Time||||
+zone.meta.Kazakhstan_Eastern	|East Kazakhstan Time||||
+zone.meta.Kazakhstan_Western	|West Kazakhstan Time||||
+zone.meta.Korea	Korean Time|Korean Standard Time|Korean Daylight Time|||
+zone.meta.Kosrae	|Kosrae Time||||
+zone.meta.Krasnoyarsk	Krasnoyarsk Time|Krasnoyarsk Standard Time|Krasnoyarsk Summer Time|||
+zone.meta.Kyrgystan	|Kyrgyzstan Time||||
+zone.meta.Lanka	|Lanka Time||||
+zone.meta.Line_Islands	|Line Islands Time||||
+zone.meta.Lord_Howe	Lord Howe Time|Lord Howe Standard Time|Lord Howe Daylight Time|||
+zone.meta.Macau	Macao Time|Macao Standard Time|Macao Summer Time|||
+zone.meta.Magadan	Magadan Time|Magadan Standard Time|Magadan Summer Time|||
+zone.meta.Malaysia	|Malaysia Time||||
+zone.meta.Maldives	|Maldives Time||||
+zone.meta.Marquesas	|Marquesas Time||||
+zone.meta.Marshall_Islands	|Marshall Islands Time||||
+zone.meta.Mauritius	Mauritius Time|Mauritius Standard Time|Mauritius Summer Time|||
+zone.meta.Mawson	|Mawson Time||||
+zone.meta.Mexico_Pacific	Mexican Pacific Time|Mexican Pacific Standard Time|Mexican Pacific Daylight Time|||
+zone.meta.Mongolia	Ulaanbaatar Time|Ulaanbaatar Standard Time|Ulaanbaatar Summer Time|||
+zone.meta.Moscow	Moscow Time|Moscow Standard Time|Moscow Summer Time|||
+zone.meta.Myanmar	|Myanmar Time||||
+zone.meta.Nauru	|Nauru Time||||
+zone.meta.Nepal	|Nepal Time||||
+zone.meta.New_Caledonia	New Caledonia Time|New Caledonia Standard Time|New Caledonia Summer Time|||
+zone.meta.New_Zealand	New Zealand Time|New Zealand Standard Time|New Zealand Daylight Time|||
+zone.meta.Newfoundland	Newfoundland Time|Newfoundland Standard Time|Newfoundland Daylight Time|||
+zone.meta.Niue	|Niue Time||||
+zone.meta.Norfolk	Norfolk Island Time|Norfolk Island Standard Time|Norfolk Island Daylight Time|||
+zone.meta.Noronha	Fernando de Noronha Time|Fernando de Noronha Standard Time|Fernando de Noronha Summer Time|||
+zone.meta.North_Mariana	|Northern Mariana Islands Time||||
+zone.meta.Novosibirsk	Novosibirsk Time|Novosibirsk Standard Time|Novosibirsk Summer Time|||
+zone.meta.Omsk	Omsk Time|Omsk Standard Time|Omsk Summer Time|||
+zone.meta.Pakistan	Pakistan Time|Pakistan Standard Time|Pakistan Summer Time|||
+zone.meta.Palau	|Palau Time||||
+zone.meta.Papua_New_Guinea	|Papua New Guinea Time||||
+zone.meta.Paraguay	Paraguay Time|Paraguay Standard Time|Paraguay Summer Time|||
+zone.meta.Peru	Peru Time|Peru Standard Time|Peru Summer Time|||
+zone.meta.Philippines	Philippine Time|Philippine Standard Time|Philippine Summer Time|||
+zone.meta.Phoenix_Islands	|Phoenix Islands Time||||
+zone.meta.Pierre_Miquelon	St. Pierre & Miquelon Time|St. Pierre & Miquelon Standard Time|St. Pierre & Miquelon Daylight Time|||
+zone.meta.Pitcairn	|Pitcairn Time||||
+zone.meta.Ponape	|Pohnpei Time||||
+zone.meta.Pyongyang	|North Korea Time||||
+zone.meta.Qyzylorda	Kyzylorda Time|Kyzylorda Standard Time|Kyzylorda Summer Time|||
+zone.meta.Reunion	|Réunion Time||||
+zone.meta.Rothera	|Rothera Time||||
+zone.meta.Sakhalin	Sakhalin Time|Sakhalin Standard Time|Sakhalin Summer Time|||
+zone.meta.Samara	Samara Time|Samara Standard Time|Samara Summer Time|||
+zone.meta.Samoa	American Samoa Time|American Samoa Standard Time|American Samoa Daylight Time|||
+zone.meta.Seychelles	|Seychelles Time||||
+zone.meta.Singapore	|Singapore Standard Time||||
+zone.meta.Solomon	|Solomon Islands Time||||
+zone.meta.South_Georgia	|South Georgia Time||||
+zone.meta.Suriname	|Suriname Time||||
+zone.meta.Syowa	|Syowa Time||||
+zone.meta.Tahiti	|Tahiti Time||||
+zone.meta.Taipei	Taiwan Time|Taiwan Standard Time|Taiwan Daylight Time|||
+zone.meta.Tajikistan	|Tajikistan Time||||
+zone.meta.Tokelau	|Tokelau Time||||
+zone.meta.Tonga	Tonga Time|Tonga Standard Time|Tonga Summer Time|||
+zone.meta.Truk	|Chuuk Time||||
+zone.meta.Turkey	Türkiye Time|Türkiye Standard Time|Türkiye Summer Time|||
+zone.meta.Turkmenistan	Turkmenistan Time|Turkmenistan Standard Time|Turkmenistan Summer Time|||
+zone.meta.Tuvalu	|Tuvalu Time||||
+zone.meta.Uruguay	Uruguay Time|Uruguay Standard Time|Uruguay Summer Time|||
+zone.meta.Uzbekistan	Uzbekistan Time|Uzbekistan Standard Time|Uzbekistan Summer Time|||
+zone.meta.Vanuatu	Vanuatu Time|Vanuatu Standard Time|Vanuatu Summer Time|||
+zone.meta.Venezuela	|Venezuela Time||||
+zone.meta.Vladivostok	Vladivostok Time|Vladivostok Standard Time|Vladivostok Summer Time|||
+zone.meta.Volgograd	Volgograd Time|Volgograd Standard Time|Volgograd Summer Time|||
+zone.meta.Vostok	|Vostok Time||||
+zone.meta.Wake	|Wake Island Time||||
+zone.meta.Wallis	|Wallis & Futuna Time||||
+zone.meta.Yakutsk	Yakutsk Time|Yakutsk Standard Time|Yakutsk Summer Time|||
+zone.meta.Yekaterinburg	Yekaterinburg Time|Yekaterinburg Standard Time|Yekaterinburg Summer Time|||
+zone.meta.Yukon	|Yukon Time||||
+zone.name.Africa/El_Aaiun	El Aaiún||||||
+zone.name.Africa/Lome	Lomé||||||
+zone.name.Africa/Ndjamena	N’Djamena||||||
+zone.name.Africa/Sao_Tome	São Tomé||||||
+zone.name.America/Araguaina	Araguaína||||||
+zone.name.America/Argentina/Cordoba	Córdoba||||||
+zone.name.America/Argentina/Rio_Gallegos	Río Gallegos||||||
+zone.name.America/Argentina/Tucuman	Tucumán||||||
+zone.name.America/Asuncion	Asunción||||||
+zone.name.America/Bahia_Banderas	Bahía de Banderas||||||
+zone.name.America/Belem	Belém||||||
+zone.name.America/Bogota	Bogotá||||||
+zone.name.America/Cancun	Cancún||||||
+zone.name.America/Ciudad_Juarez	Ciudad Juárez||||||
+zone.name.America/Cuiaba	Cuiabá||||||
+zone.name.America/Curacao	Curaçao||||||
+zone.name.America/Eirunepe	Eirunepé||||||
+zone.name.America/Indiana/Knox	Knox, Indiana||||||
+zone.name.America/Indiana/Marengo	Marengo, Indiana||||||
+zone.name.America/Indiana/Petersburg	Petersburg, Indiana||||||
+zone.name.America/Indiana/Tell_City	Tell City, Indiana||||||
+zone.name.America/Indiana/Vevay	Vevay, Indiana||||||
+zone.name.America/Indiana/Vincennes	Vincennes, Indiana||||||
+zone.name.America/Indiana/Winamac	Winamac, Indiana||||||
+zone.name.America/Kentucky/Monticello	Monticello, Kentucky||||||
+zone.name.America/Lower_Princes	Lower Prince’s Quarter||||||
+zone.name.America/Maceio	Maceió||||||
+zone.name.America/Mazatlan	Mazatlán||||||
+zone.name.America/Merida	Mérida||||||
+zone.name.America/Miquelon	Saint-Pierre||||||
+zone.name.America/Noronha	Fernando de Noronha||||||
+zone.name.America/North_Dakota/Beulah	Beulah, North Dakota||||||
+zone.name.America/North_Dakota/Center	Center, North Dakota||||||
+zone.name.America/North_Dakota/New_Salem	New Salem, North Dakota||||||
+zone.name.America/Santarem	Santarém||||||
+zone.name.America/Sao_Paulo	São Paulo||||||
+zone.name.America/Scoresbysund	Ittoqqortoormiit||||||
+zone.name.America/St_Barthelemy	St. Barthélemy||||||
+zone.name.America/St_Johns	St. John’s||||||
+zone.name.America/St_Kitts	St. Kitts||||||
+zone.name.America/St_Lucia	St. Lucia||||||
+zone.name.America/St_Thomas	St. Thomas||||||
+zone.name.America/St_Vincent	St. Vincent||||||
+zone.name.Antarctica/Casey	Casey Station||||||
+zone.name.Antarctica/DumontDUrville	Dumont d’Urville Station||||||
+zone.name.Antarctica/Macquarie	Macquarie Island||||||
+zone.name.Antarctica/Mawson	Mawson Station||||||
+zone.name.Antarctica/McMurdo	McMurdo Station||||||
+zone.name.Antarctica/Palmer	Palmer Land||||||
+zone.name.Antarctica/Rothera	Rothera Station||||||
+zone.name.Antarctica/Syowa	Showa Station||||||
+zone.name.Antarctica/Troll	Troll Station||||||
+zone.name.Antarctica/Vostok	Vostok Station||||||
+zone.name.Asia/Aqtau	Aktau||||||
+zone.name.Asia/Ho_Chi_Minh	Ho Chi Minh City||||||
+zone.name.Asia/Hovd	Khovd||||||
+zone.name.Asia/Macau	Macao||||||
+zone.name.Asia/Qostanay	Kostanay||||||
+zone.name.Asia/Qyzylorda	Kyzylorda||||||
+zone.name.Asia/Urumqi	Ürümqi||||||
+zone.name.Atlantic/Canary	Canaries||||||
+zone.name.Atlantic/Faroe	Faroes||||||
+zone.name.Atlantic/St_Helena	St. Helena||||||
+zone.name.Australia/Lord_Howe	Lord Howe Island||||||
+zone.name.Europe/Busingen	Büsingen||||||
+zone.name.Europe/Chisinau	Chișinău||||||
+zone.name.Europe/Dublin	|||Irish Standard Time|||
+zone.name.Europe/London	|||British Summer Time|||
+zone.name.Europe/Tirane	Tirana||||||
+zone.name.Indian/Chagos	Chagos Archipelago||||||
+zone.name.Indian/Christmas	Christmas Island||||||
+zone.name.Indian/Cocos	Cocos Islands||||||
+zone.name.Indian/Comoro	Comoros||||||
+zone.name.Indian/Kerguelen	Kerguelen Islands||||||
+zone.name.Indian/Mahe	Mahé||||||
+zone.name.Indian/Reunion	Réunion||||||
+zone.name.Pacific/Chatham	Chatham Islands||||||
+zone.name.Pacific/Easter	Easter Island||||||
+zone.name.Pacific/Galapagos	Galápagos Islands||||||
+zone.name.Pacific/Kanton	Canton Island||||||
+zone.name.Pacific/Kwajalein	Kwajalein Atoll||||||
+zone.name.Pacific/Marquesas	Marquesas Islands||||||
+zone.name.Pacific/Midway	Midway Atoll||||||
+zone.name.Pacific/Norfolk	Norfolk Island||||||
+zone.name.Pacific/Noumea	Nouméa||||||
+zone.name.Pacific/Pitcairn	Pitcairn Islands||||||
+zone.name.Pacific/Wake	Wake Island||||||
+zone.name.Pacific/Wallis	Wallis & Futuna||||||
+zone.name.UTC	||Coordinated Universal Time|||UTC|
 =en-001
 currency.AFN	Afghan Afghani||؋|Afghan afghanis|one=Afghan afghani
 currency.BMD	Bermudian Dollar||$|Bermudian dollars|one=Bermudian dollar
@@ -1881,6 +2432,151 @@ currency.SHP	St Helena Pound||£|St Helena pounds|one=St Helena pound
 currency.TJR	Tajikistani Rouble|||Tajikistani roubles|one=Tajikistani rouble
 currency.USD	US Dollar|US$|$|US dollars|one=US dollar
 currency.VUV	Vanuatu Vatu|||Vanuatu vatu
+date.buddhist.month.fa	Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept|Oct|Nov|Dec
+date.buddhist.period.sa	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.buddhist.period.sn	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.buddhist.period.sw	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.chinese.format.GyMMMEd	E, d MMM r
+date.chinese.format.GyMMMMEd	E, d MMMM r(U)
+date.chinese.format.GyMMMMd	d MMMM r(U)
+date.chinese.format.GyMMMd	d MMM r
+date.chinese.format.UMMMd	d MMM U
+date.chinese.format.UMd	dd/MM/U
+date.chinese.format.yyyyM	MM/r
+date.chinese.format.yyyyMEd	E, dd/MM/r
+date.chinese.format.yyyyMMMEd	E, d MMM r
+date.chinese.format.yyyyMMMMEd	E, d MMMM r(U)
+date.chinese.format.yyyyMMMMd	d MMMM r(U)
+date.chinese.format.yyyyMMMd	d MMM r
+date.chinese.format.yyyyMd	dd/MM/r
+date.chinese.period.sa	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.chinese.period.sn	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.chinese.period.sw	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.chinese.range.M	M=M – M
+date.chinese.range.MMMd	d=d – d MMM|M=d MMM – d MMM
+date.chinese.range.d	d=d – d
+date.chinese.range.yM	M=MM/y – MM/y|y=MM/y – MM/y
+date.chinese.range.yMEd	d=E, dd/MM/y – E, dd/MM/y|M=E, dd/MM/y – E, dd/MM/y|y=E, dd/MM/y – E, dd/MM/y
+date.chinese.range.yMMMEd	d=E, d – E, d MMM U|M=E, d MMM – E, d MMM U|y=E, d MMM U – E, d MMM U
+date.chinese.range.yMMMd	d=d – d MMM U|M=d MMM – d MMM U|y=d MMM U – d MMM U
+date.chinese.range.yMd	d=dd/MM/y – dd/MM/y|M=dd/MM/y – dd/MM/y|y=dd/MM/y – dd/MM/y
+date.chinese.styles	EEEE, d MMMM r(U)|d MMMM r(U)|d MMM r|dd/MM/r
+date.coptic.period.sa	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.coptic.period.sn	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.coptic.period.sw	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.dangi.period.sa	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.dangi.period.sn	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.dangi.period.sw	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.ethiopic.period.sa	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.ethiopic.period.sn	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.ethiopic.period.sw	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.generic.format.GyMd	dd/MM/y GGGGG
+date.generic.format.M	LL
+date.generic.format.MMdd	-
+date.generic.format.yyyyM	MM/y GGGGG
+date.generic.format.yyyyMEd	E, dd/MM/y GGGGG
+date.generic.format.yyyyMMMEd	E, d MMM y G
+date.generic.format.yyyyMMMd	d MMM y G
+date.generic.format.yyyyMd	dd/MM/y GGGGG
+date.generic.period.sa	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.generic.period.sn	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.generic.period.sw	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.generic.range.Gy	G=y G – y G|y=y–y G
+date.generic.range.GyMEd	d=E, dd/MM/y – E, dd/MM/y GGGGG|G=E, dd/MM/y GGGGG – E, dd/MM/y GGGGG|M=E, dd/MM/y – E, dd/MM/y GGGGG|y=E, dd/MM/y – E, dd/MM/y GGGGG
+date.generic.range.GyMMMd	d=d–d MMM y G|G=d MMM y G – d MMM y G|M=d MMM – d MMM y G|y=d MMM y – d MMM y G
+date.generic.range.GyMd	d=dd/MM/y – dd/MM/y GGGGG|G=dd/MM/y GGGGG – dd/MM/y GGGGG|M=dd/MM/y – dd/MM/y GGGGG|y=dd/MM/y – dd/MM/y GGGGG
+date.generic.range.H	H=HH – HH
+date.generic.range.Hm	H=HH:mm – HH:mm|m=HH:mm – HH:mm
+date.generic.range.Hmv	H=HH:mm – HH:mm v|m=HH:mm – HH:mm v
+date.generic.range.Hv	H=HH – HH v
+date.generic.range.h	a=h a – h a|h=h – h a
+date.generic.range.hv	a=h a – h a v|h=h – h a v
+date.generic.range.y	y=y–y G
+date.generic.range.yM	M=MM/y – MM/y GGGGG|y=MM/y – MM/y GGGGG
+date.generic.range.yMEd	d=E, dd/MM/y – E, dd/MM/y GGGGG|M=E, dd/MM/y – E, dd/MM/y GGGGG|y=E, dd/MM/y – E, dd/MM/y GGGGG
+date.generic.range.yMMMEd	d=E, d – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.generic.range.yMMMd	d=d–d MMM y G|M=d MMM – d MMM y G|y=d MMM y – d MMM y G
+date.generic.range.yMd	d=dd/MM/y – dd/MM/y GGGGG|M=dd/MM/y – dd/MM/y GGGGG|y=dd/MM/y – dd/MM/y GGGGG
+date.generic.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
+date.gregorian.format.Ed	E d
+date.gregorian.format.GyMEd	E, dd/MM/y G
+date.gregorian.format.GyMMMEd	E, d MMM y G
+date.gregorian.format.GyMMMd	d MMM y G
+date.gregorian.format.GyMd	dd/MM/y G
+date.gregorian.format.MEd	E, dd/MM
+date.gregorian.format.MMMEd	E, d MMM
+date.gregorian.format.MMMMd	d MMMM
+date.gregorian.format.MMMd	d MMM
+date.gregorian.format.MMdd	dd/MM
+date.gregorian.format.Md	dd/MM
+date.gregorian.format.yM	MM/y
+date.gregorian.format.yMEd	E, dd/MM/y
+date.gregorian.format.yMMMEd	E, d MMM y
+date.gregorian.format.yMMMd	d MMM y
+date.gregorian.format.yMd	dd/MM/y
+date.gregorian.month.fa	Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept|Oct|Nov|Dec
+date.gregorian.period.fa	midnight=midnight|am=am|noon=noon|pm=pm|morning1=in the morning|afternoon1=in the afternoon|evening1=in the evening|night1=at night
+date.gregorian.period.fw	midnight=midnight|am=am|noon=noon|pm=pm|morning1=in the morning|afternoon1=in the afternoon|evening1=in the evening|night1=at night
+date.gregorian.period.sa	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.gregorian.period.sn	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.gregorian.period.sw	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.gregorian.range.GyMEd	d=E, dd/MM/y – E, dd/MM/y G|G=E, dd/MM/y G – E, dd/MM/y G|M=E, dd/MM/y – E, dd/MM/y G|y=E, dd/MM/y – E, dd/MM/y G
+date.gregorian.range.GyMMMEd	d=E, d MMM – E, d MMM y G|G=E, d MMM y G – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.gregorian.range.GyMMMd	d=d – d MMM y G|G=d MMM y G – d MMM y G|M=d MMM – d MMM y G|y=d MMM y – d MMM y G
+date.gregorian.range.GyMd	d=dd/MM/y – dd/MM/y G|G=dd/MM/y G – dd/MM/y G|M=dd/MM/y – dd/MM/y G|y=dd/MM/y – dd/MM/y G
+date.gregorian.range.H	H=HH–HH
+date.gregorian.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.gregorian.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.gregorian.range.Hv	H=HH–HH v
+date.gregorian.range.M	M=M–M
+date.gregorian.range.MEd	d=E dd/MM – E dd/MM|M=E dd/MM – E dd/MM
+date.gregorian.range.MMMEd	d=E d – E d MMM|M=E d MMM – E d MMM
+date.gregorian.range.MMMd	d=d–d MMM|M=d MMM – d MMM
+date.gregorian.range.Md	d=dd/MM – dd/MM|M=dd/MM – dd/MM
+date.gregorian.range.d	d=d–d
+date.gregorian.range.h	a=h a – h a|h=h–h a
+date.gregorian.range.hv	a=h a – h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=MM/y – MM/y|y=MM/y – MM/y
+date.gregorian.range.yMEd	d=E, dd/MM/y – E, dd/MM/y|M=E, dd/MM/y – E, dd/MM/y|y=E, dd/MM/y – E, dd/MM/y
+date.gregorian.range.yMMMEd	d=E, d – E, d MMM y|M=E, d MMM – E, d MMM y|y=E, d MMM y – E, d MMM y
+date.gregorian.range.yMMMd	d=d–d MMM y|M=d MMM – d MMM y|y=d MMM y – d MMM y
+date.gregorian.range.yMd	d=dd/MM/y – dd/MM/y|M=dd/MM/y – dd/MM/y|y=dd/MM/y – dd/MM/y
+date.gregorian.styles	EEEE, d MMMM y|d MMMM y|d MMM y|dd/MM/y
+date.hebrew.format.GyMMMEd	
+date.hebrew.format.GyMMMd	
+date.hebrew.format.M	L
+date.hebrew.format.MMMEd	
+date.hebrew.format.MMMMd	
+date.hebrew.format.MMMd	
+date.hebrew.period.sa	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.hebrew.period.sn	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.hebrew.period.sw	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.hebrew.range.y	y=y – y G
+date.indian.period.sa	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.indian.period.sn	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.indian.period.sw	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.islamic.format.MEd	E dd/MM
+date.islamic.format.MMMEd	E d MMM
+date.islamic.period.sa	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.islamic.period.sn	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.islamic.period.sw	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.japanese.format.GyMd	
+date.japanese.format.yyyyM	
+date.japanese.format.yyyyMEd	
+date.japanese.format.yyyyMd	
+date.japanese.month.fa	Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept|Oct|Nov|Dec
+date.japanese.period.sa	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.japanese.period.sn	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.japanese.period.sw	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.japanese.styles	
+date.persian.period.sa	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.persian.period.sn	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.persian.period.sw	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.roc.month.fa	Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept|Oct|Nov|Dec
+date.roc.period.sa	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.roc.period.sn	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.roc.period.sw	midnight=midnight|am=am|noon=noon|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
 list.conjunction.long	{0} and {1}|{0}, {1}|{0}, {1}|{0} and {1}
 list.conjunction.short	{0} and {1}|{0}, {1}|{0}, {1}|{0} and {1}
 list.disjunction.long	{0} or {1}|{0}, {1}|{0}, {1}|{0} or {1}
@@ -1983,13 +2679,143 @@ unit.short.minute	mins|{0}/min|{0} mins|one={0} min
 unit.short.percent	per cent||{0}%
 unit.short.second	secs|{0}/s|{0} secs|one={0} sec
 unit.short.stone	stone||{0} st
+zone.meta.Alaska	Alaska Time|Alaska Standard Time|Alaska Daylight Time|||
+zone.meta.America_Central	Central Time|Central Standard Time|Central Daylight Time|||
+zone.meta.America_Eastern	Eastern Time|Eastern Standard Time|Eastern Daylight Time|||
+zone.meta.America_Mountain	Mountain Time|Mountain Standard Time|Mountain Daylight Time|||
+zone.meta.America_Pacific	Pacific Time|Pacific Standard Time|Pacific Daylight Time|||
+zone.meta.Atlantic	Atlantic Time|Atlantic Standard Time|Atlantic Daylight Time|||
+zone.meta.Hawaii	|Hawaii-Aleutian Standard Time||||
+zone.meta.Hawaii_Aleutian	Hawaii-Aleutian Time|Hawaii-Aleutian Standard Time|Hawaii-Aleutian Daylight Time|||
+zone.meta.Pierre_Miquelon	St Pierre & Miquelon Time|St Pierre & Miquelon Standard Time|St Pierre & Miquelon Daylight Time|||
+zone.name.America/St_Barthelemy	St Barthélemy||||||
+zone.name.America/St_Johns	St John’s||||||
+zone.name.America/St_Kitts	
+zone.name.America/St_Lucia	
+zone.name.America/St_Thomas	
+zone.name.America/St_Vincent	
+zone.name.Atlantic/St_Helena	
 =en-150
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
+zone.meta.Europe_Central	Central European Time|Central European Standard Time|Central European Summer Time|CET|CET|CEST
+zone.meta.Europe_Eastern	Eastern European Time|Eastern European Standard Time|Eastern European Summer Time|EET|EET|EEST
+zone.meta.Europe_Western	Western European Time|Western European Standard Time|Western European Summer Time|WET|WET|WEST
 =en-AE
+date.chinese.format.EBhm	E h:mm B
+date.chinese.format.EBhms	E h:mm:ss B
+date.chinese.format.EHm	E HH:mm
+date.chinese.format.EHms	E HH:mm:ss
+date.chinese.format.Ehm	E h:mm a
+date.chinese.format.Ehms	E h:mm:ss a
+date.chinese.format.GyMMMEd	E, d MMM r(U)
+date.chinese.format.GyMMMd	d MMM r
+date.chinese.format.MEd	E, dd/MM
+date.chinese.format.UMMMd	d MMM U
+date.chinese.format.UMd	dd/MM/U
+date.chinese.format.yMd	dd/MM/r
+date.chinese.format.yyyyM	MM/r
+date.chinese.format.yyyyMEd	E, dd/MM/r
+date.chinese.format.yyyyMMMEd	E, d MMM r(U)
+date.chinese.format.yyyyMMMd	d MMM r
+date.chinese.format.yyyyMd	dd/MM/r
+date.chinese.range.yM	M=MM/y – MM/y|y=MM/y – MM/y
+date.chinese.range.yMEd	d=E, dd/MM/y – E, dd/MM/y|M=E, dd/MM/y – E, dd/MM/y|y=E, dd/MM/y – E, dd/MM/y
+date.chinese.range.yMMMEd	d=E, d – E, d MMM U|M=E, d MMM – E, d MMM U|y=E, d MMM U – E, d MMM U
+date.chinese.range.yMMMd	d=d – d MMM U|M=d MMM – d MMM U|y=d MMM U – d MMM U
+date.chinese.range.yMd	d=dd/MM/y – dd/MM/y|M=dd/MM/y – dd/MM/y|y=dd/MM/y – dd/MM/y
+date.chinese.styles	EEEE, d MMMM r(U)|d MMMM r(U)|d MMM r|dd/MM/r
+date.generic.format.EHm	E, HH:mm
+date.generic.format.EHms	E, HH:mm:ss
+date.generic.format.Ehm	E, h:mm a
+date.generic.format.Ehms	E, h:mm:ss a
+date.generic.format.M	LL
+date.generic.format.MEd	E, d/M
+date.generic.format.MMdd	-
+date.generic.format.yyyyM	MM/y GGGGG
+date.generic.format.yyyyMEd	E, dd/MM/y GGGGG
+date.generic.format.yyyyMMMEd	E, d MMM y G
+date.generic.format.yyyyMMMd	d MMM y G
+date.generic.format.yyyyMd	dd/MM/y GGGGG
+date.generic.range.yM	M=MM/y – MM/y GGGGG|y=MM/y – MM/y GGGGG
+date.generic.range.yMEd	d=E, dd/MM/y – E, dd/MM/y GGGGG|M=E, dd/MM/y – E, dd/MM/y GGGGG|y=E, dd/MM/y – E, dd/MM/y GGGGG
+date.generic.range.yMMMEd	d=E, d – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.generic.range.yMMMd	d=d – d MMM y G|M=d MMM – d MMM y G|y=d MMM y – d MMM y G
+date.generic.range.yMd	d=dd/MM/y – dd/MM/y GGGGG|M=dd/MM/y – dd/MM/y GGGGG|y=dd/MM/y – dd/MM/y GGGGG
+date.generic.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
+date.gregorian.format.EBhm	E, h:mm B
+date.gregorian.format.EBhms	E, h:mm:ss B
+date.gregorian.format.Ed	E d
+date.gregorian.format.GyMMMEd	E, d MMM y G
+date.gregorian.format.GyMMMd	d MMM y G
+date.gregorian.format.MEd	E, dd/MM
+date.gregorian.format.MMMEd	E, d MMM
+date.gregorian.format.MMMMd	d MMMM
+date.gregorian.format.MMMd	d MMM
+date.gregorian.format.MMdd	dd/MM
+date.gregorian.format.Md	dd/MM
+date.gregorian.format.yM	MM/y
+date.gregorian.format.yMEd	E, dd/MM/y
+date.gregorian.format.yMMMEd	E, d MMM y
+date.gregorian.format.yMMMd	d MMM y
+date.gregorian.format.yMd	dd/MM/y
+date.gregorian.range.MEd	d=E dd/MM – E dd/MM|M=E dd/MM – E dd/MM
+date.gregorian.range.MMMEd	d=E d – E d MMM|M=E d MMM – E d MMM
+date.gregorian.range.MMMd	d=d – d MMM|M=d MMM – d MMM
+date.gregorian.range.Md	d=dd/MM – dd/MM|M=dd/MM – dd/MM
+date.gregorian.range.yM	M=MM/y – MM/y|y=MM/y – MM/y
+date.gregorian.range.yMEd	d=E, dd/MM/y – E, dd/MM/y|M=E, dd/MM/y – E, dd/MM/y|y=E, dd/MM/y – E, dd/MM/y
+date.gregorian.range.yMMMEd	d=E, d – E, d MMM y|M=E, d MMM – E, d MMM y|y=E, d MMM y – E, d MMM y
+date.gregorian.range.yMMMd	d=d – d MMM y|M=d MMM – d MMM y|y=d MMM y – d MMM y
+date.gregorian.range.yMd	d=dd/MM/y – dd/MM/y|M=dd/MM/y – dd/MM/y|y=dd/MM/y – dd/MM/y
+date.gregorian.styles	EEEE, d MMMM y|d MMMM y|d MMM y|dd/MM/y
+date.hebrew.format.GyMMMEd	
+date.hebrew.format.GyMMMd	
+date.hebrew.format.M	L
+date.hebrew.format.MMMEd	
+date.hebrew.format.MMMMd	
+date.hebrew.format.MMMd	
+date.hebrew.range.MMMd	
+date.islamic.format.Ed	d E
+date.islamic.format.GyMMMEd	E, MMM d, y G
+date.islamic.format.GyMMMd	MMM d, y G
+date.islamic.format.M	L
+date.islamic.format.MEd	E, M/d
+date.islamic.format.MMMEd	E, MMM d
+date.islamic.format.MMMMd	MMMM d
+date.islamic.format.MMMd	MMM d
+date.islamic.format.Md	M/d
+date.islamic.format.yyyyM	M/y G
+date.islamic.format.yyyyMEd	E, M/d/y G
+date.islamic.format.yyyyMMMEd	E, MMM d, y G
+date.islamic.format.yyyyMMMd	MMM d, y G
+date.islamic.format.yyyyMd	M/d/y G
+date.islamic.styles	EEEE, MMMM d, y G|MMMM d, y G|MMM d, y G|M/d/y G
+date.japanese.format.Ed	d E
+date.japanese.format.GyMMMEd	E, MMM d, y G
+date.japanese.format.GyMMMd	MMM d, y G
+date.japanese.format.M	L
+date.japanese.format.MEd	E, M/d
+date.japanese.format.MMMEd	E, MMM d
+date.japanese.format.MMMMd	MMMM d
+date.japanese.format.MMMd	MMM d
+date.japanese.format.Md	M/d
+date.japanese.format.yyyyMMMEd	E, MMM d, y G
+date.japanese.format.yyyyMMMd	MMM d, y G
+zone.meta.Alaska	Alaska Time|Alaska Standard Time|Alaska Daylight Time|||
+zone.meta.America_Central	Central Time|Central Standard Time|Central Daylight Time|||
+zone.meta.America_Eastern	Eastern Time|Eastern Standard Time|Eastern Daylight Time|||
+zone.meta.America_Mountain	Mountain Time|Mountain Standard Time|Mountain Daylight Time|||
+zone.meta.America_Pacific	Pacific Time|Pacific Standard Time|Pacific Daylight Time|||
+zone.meta.Atlantic	Atlantic Time|Atlantic Standard Time|Atlantic Daylight Time|||
+zone.meta.Gulf	|Gulf Standard Time|||GST|
+zone.meta.Hawaii	|Hawaii-Aleutian Standard Time||||
+zone.meta.Hawaii_Aleutian	Hawaii-Aleutian Time|Hawaii-Aleutian Standard Time|Hawaii-Aleutian Daylight Time|||
 =en-AG
 currency.XCD	East Caribbean Dollar|$||East Caribbean dollars|one=East Caribbean dollar
 =en-AI
 currency.XCD	East Caribbean Dollar|$||East Caribbean dollars|one=East Caribbean dollar
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 =en-AS
 =en-AT
 patterns.latn	#,##0.###|#,##0 %|¤ #,##0.00|¤ #,##0.00|¤ #,##0.00|¤ #,##0.00|{0}–{1}
@@ -2045,6 +2871,121 @@ currency.XAF	Central African CFA Franc|||Central African CFA francs|one=Central 
 currency.XCD	East Caribbean Dollar||$|East Caribbean dollars|one=East Caribbean dollar
 currency.XOF	West African CFA Franc|||West African CFA francs|one=West African CFA franc
 currency.XPF	CFP Franc|CFP||CFP francs|one=CFP franc
+date.buddhist.day.sn	S|M|T|W|T|F|S
+date.buddhist.month.fa	Jan|Feb|Mar|Apr|May|June|July|Aug|Sept|Oct|Nov|Dec
+date.buddhist.month.sa	Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept|Oct|Nov|Dec
+date.buddhist.period.sa	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.buddhist.period.sn	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.buddhist.period.sw	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.chinese.day.sn	S|M|T|W|T|F|S
+date.chinese.format.GyMMMEEEEd	-
+date.chinese.format.MMMEEEEd	-
+date.chinese.format.MMMMEEEEd	-
+date.chinese.format.yMEd	-
+date.chinese.format.yMd	-
+date.chinese.format.yyyyMMMEEEEd	-
+date.chinese.format.yyyyMMMMEEEEd	-
+date.chinese.period.sa	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.chinese.period.sn	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.chinese.period.sw	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.chinese.range.MEd	d=E dd/MM – E dd/MM|M=E dd/MM – E dd/MM
+date.chinese.range.MMMEEEEd	-
+date.chinese.range.MMMEd	d=E d – E d MMM|M=E d MMM – E d MMM
+date.chinese.range.yMMMEEEEd	-
+date.chinese.range.yMMMMEEEEd	-
+date.coptic.day.sn	S|M|T|W|T|F|S
+date.coptic.period.sa	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.coptic.period.sn	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.coptic.period.sw	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.dangi.day.sn	S|M|T|W|T|F|S
+date.dangi.period.sa	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.dangi.period.sn	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.dangi.period.sw	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.ethiopic.day.sn	S|M|T|W|T|F|S
+date.ethiopic.period.sa	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.ethiopic.period.sn	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.ethiopic.period.sw	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.generic.day.sn	S|M|T|W|T|F|S
+date.generic.format.GyMEd	E, d/M/y G
+date.generic.format.MEd	E, dd/MM
+date.generic.format.Md	dd/MM
+date.generic.format.yMEd	
+date.generic.format.yMMMEEEEd	-
+date.generic.format.yMMMMEEEEd	-
+date.generic.format.yMd	
+date.generic.format.yyyyMMMEEEEd	EEEE d MMM y G
+date.generic.format.yyyyMMMMEEEEd	EEEE d MMMM y G
+date.generic.period.sa	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.generic.period.sn	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.generic.period.sw	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.generic.range.GyMEd	d=E dd/MM/y – E dd/MM/y GGGGG|G=E dd/MM/y GGGGG – E dd/MM/y GGGGG|M=E dd/MM/y – E dd/MM/y GGGGG|y=E dd/MM/y – E dd/MM/y GGGGG
+date.generic.range.GyMMMEEEEd	-
+date.generic.range.GyMMMEd	d=E d MMM – E d MMM y G|G=E d MMM y G – E d MMM y G|M=E d MMM – E d MMM y G|y=E d MMM y – E d MMM y G
+date.generic.range.MEd	d=E, d/M – E, d/M|M=E, d/M – E, d/M
+date.generic.range.MMMEEEEd	d=EEEE d MMM – EEEE d MMM|M=EEEE d MMM – EEEE d MMM
+date.generic.range.MMMEd	d=E, d MMM – E, d MMM|M=E, d MMM – E, d MMM
+date.generic.range.yMMMEEEEd	d=EEEE d MMM – EEEE d MMM y G|M=EEEE d MMM – EEEE d MMM y G|y=EEEE d MMM y – EEEE d MMM y G
+date.generic.range.yMMMEd	d=E, d MMM – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.generic.range.yMMMMEEEEd	d=EEEE d MMMM – EEEE d MMMM y G|M=EEEE d MMMM – EEEE d MMMM y G|y=EEEE d MMMM y – EEEE d MMMM y G
+date.gregorian.day.fn	Su.|M.|Tu.|W.|Th.|F.|Sa.
+date.gregorian.day.sn	S|M|T|W|T|F|S
+date.gregorian.format.GyMMMEEEEd	EEEE d MMM y G
+date.gregorian.format.MEd	E, d/M
+date.gregorian.format.MMMEEEEd	EEEE d MMM
+date.gregorian.format.MMMMEEEEd	EEEE d MMMM
+date.gregorian.format.Md	d/M
+date.gregorian.format.yMMMEEEEd	EEEE d MMM y
+date.gregorian.format.yMMMMEEEEd	EEEE d MMMM y
+date.gregorian.month.fa	Jan|Feb|Mar|Apr|May|June|July|Aug|Sept|Oct|Nov|Dec
+date.gregorian.month.sa	Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept|Oct|Nov|Dec
+date.gregorian.period.fa	midnight=midnight|am=am|noon=midday|pm=pm|morning1=in the morning|afternoon1=in the afternoon|evening1=in the evening|night1=at night
+date.gregorian.period.fn	midnight=midnight|am=am|noon=midday|pm=pm|morning1=in the morning|afternoon1=in the afternoon|evening1=in the evening|night1=at night
+date.gregorian.period.fw	midnight=midnight|am=am|noon=midday|pm=pm|morning1=in the morning|afternoon1=in the afternoon|evening1=in the evening|night1=at night
+date.gregorian.period.sa	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.gregorian.period.sn	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.gregorian.period.sw	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.gregorian.range.GyMEd	d=E, d/M/y – E, d/M/y G|G=E, d/M/y G – E, d/M/y G|M=E, d/M/y – E, d/M/y G|y=E, d/M/y – E, d/M/y G
+date.gregorian.range.GyMMMEEEEd	d=EEEE d MMM – EEEE d MMM y G|G=EEEE d MMM y G – EEEE d MMM y G|M=EEEE d MMM – EEEE d MMM y G|y=EEEE d MMM y – EEEE d MMM y G
+date.gregorian.range.GyMd	d=d/M/y – d/M/y G|G=d/M/y G – d/M/y G|M=d/M/y – d/M/y G|y=d/M/y – d/M/y G
+date.gregorian.range.yMMMEEEEd	d=EEEE d – EEEE d MMM y|M=EEEE d MMM – EEEE d MMM y|y=EEEE d MMM y – EEEE d MMM y
+date.gregorian.range.yMMMMEEEEd	d=EEEE d – EEEE d MMMM y|M=EEEE d MMMM – EEEE d MMMM y|y=EEEE d MMMM y – EEEE d MMMM y
+date.gregorian.styles	EEEE, d MMMM y|d MMMM y|d MMM y|d/M/yy
+date.hebrew.day.sn	S|M|T|W|T|F|S
+date.hebrew.period.sa	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.hebrew.period.sn	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.hebrew.period.sw	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.hebrew.range.MMMEd	
+date.indian.day.sn	S|M|T|W|T|F|S
+date.indian.period.sa	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.indian.period.sn	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.indian.period.sw	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.islamic.day.sn	S|M|T|W|T|F|S
+date.islamic.format.GyMEd	E, dd/MM/y G
+date.islamic.format.MMMEd	
+date.islamic.period.sa	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.islamic.period.sn	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.islamic.period.sw	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.japanese.day.sn	S|M|T|W|T|F|S
+date.japanese.month.fa	Jan|Feb|Mar|Apr|May|June|July|Aug|Sept|Oct|Nov|Dec
+date.japanese.month.sa	Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept|Oct|Nov|Dec
+date.japanese.period.sa	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.japanese.period.sn	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.japanese.period.sw	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.japanese.range.GyMEd	d=E, dd/MM/y – E, dd/MM/y GGGGG|G=E, dd/MM/y GGGGG – E, dd/MM/y GGGGG|M=E, dd/MM/y – E, dd/MM/y GGGGG|y=E, dd/MM/y – E, dd/MM/y GGGGG
+date.japanese.range.GyMMMEd	d=E, d MMM – E, d MMM y G|G=E, d MMM y G – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.japanese.range.MEd	d=E dd/MM – E dd/MM|M=E dd/MM – E dd/MM
+date.japanese.range.MMMEd	d=E d – E d MMM|M=E d MMM – E d MMM
+date.japanese.range.yMMMEd	d=E, d – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.persian.day.sn	S|M|T|W|T|F|S
+date.persian.period.sa	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.persian.period.sn	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.persian.period.sw	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.roc.day.sn	S|M|T|W|T|F|S
+date.roc.month.fa	Jan|Feb|Mar|Apr|May|June|July|Aug|Sept|Oct|Nov|Dec
+date.roc.month.sa	Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept|Oct|Nov|Dec
+date.roc.period.sa	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.roc.period.sn	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.roc.period.sw	midnight=midnight|am=am|noon=midday|pm=pm|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
 name.calendar.dangi	Korean Calendar
 name.calendar.ethiopic	Ethiopian Calendar
 name.language.bn	Bengali
@@ -2103,12 +3044,44 @@ unit.short.liter	litres|{0}/L|{0} L
 unit.short.liter-per-kilometer	litres/km||{0} L/km
 unit.short.meter-per-second	metres/sec.||{0} m/s.
 unit.short.milliliter	mL||{0} mL
+zone.meta.Australia_Central	Australian Central Time|Australian Central Standard Time|Australian Central Daylight Time|ACT|ACST|ACDT
+zone.meta.Australia_CentralWestern	Australian Central Western Time|Australian Central Western Standard Time|Australian Central Western Daylight Time|ACWT|ACWST|ACWDT
+zone.meta.Australia_Eastern	Australian Eastern Time|Australian Eastern Standard Time|Australian Eastern Daylight Time|AET|AEST|AEDT
+zone.meta.Australia_Western	Australian Western Time|Australian Western Standard Time|Australian Western Daylight Time|AWT|AWST|AWDT
+zone.meta.China	China Time|China Standard Time|China Summer Time|||
+zone.meta.French_Southern	|French Southern and Antarctic Time||||
+zone.meta.Japan	Japan Time|Japan Standard Time|Japan Summer Time|||
+zone.meta.Korea	Korean Time|Korean Standard Time|Korean Summer Time|||
+zone.meta.Lord_Howe	Lord Howe Time|Lord Howe Standard Time|Lord Howe Daylight Time|LHT|LHST|LHDT
+zone.meta.New_Zealand	New Zealand Time|New Zealand Standard Time|New Zealand Daylight Time|NZT|NZST|NZDT
+zone.meta.Samoa	American Samoa Time|American Samoa Standard Time|Samoa Summer Time|||
+zone.meta.Taipei	Taiwan Time|Taiwan Standard Time|Taipei Summer Time|||
+zone.name.Pacific/Wallis	Wallis and Futuna||||||
 =en-BB
 currency.BBD	Barbadian Dollar|$||Barbadian dollars|one=Barbadian dollar
 =en-BE
+date.chinese.format.Md	dd/MM
+date.generic.format.MEd	E, dd/MM
+date.generic.format.yyyyMEd	E, d/M/y G
+date.generic.format.yyyyMd	d/M/y G
+date.generic.styles	EEEE, d MMMM y G|d MMMM y G|dd MMM y G|dd/MM/y GGGGG
+date.gregorian.format.MEd	E, d/M
+date.gregorian.format.Md	d/M
+date.gregorian.format.yMEd	E, d/M/y
+date.gregorian.format.yMd	d/M/y
+date.gregorian.styles	EEEE, d MMMM y|d MMMM y|dd MMM y|dd/MM/yy
+date.islamic.format.Md	dd/MM
+date.islamic.format.yyyyMEd	E, dd/MM/y GGGGG
+date.islamic.format.yyyyMd	dd/MM/y GGGGG
+date.islamic.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
+date.japanese.format.Md	dd/MM
+date.japanese.format.yyyyMEd	E, dd/MM/y GGGGG
+date.japanese.format.yyyyMd	dd/MM/y GGGGG
+date.japanese.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
 =en-BI
 currency.BIF	Burundian Franc|FBu||Burundian francs|one=Burundian franc
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 =en-BM
 currency.BMD	Bermudian Dollar|$||Bermudian dollars|one=Bermudian dollar
 =en-BS
@@ -2116,8 +3089,82 @@ currency.BSD	Bahamian Dollar|$||Bahamian dollars|one=Bahamian dollar
 unit.narrow.fahrenheit	°F||{0}°
 =en-BW
 currency.BWP	Botswanan Pula|P||Botswanan pulas|one=Botswanan pula
+date.chinese.format.MMMEd	E, d MMM
+date.chinese.format.MMMd	d MMM
+date.generic.format.yyyyM	MM/y G
+date.generic.format.yyyyMEd	E, dd/MM/y G
+date.generic.format.yyyyMMMEd	E, dd MMM y G
+date.generic.format.yyyyMMMd	dd MMM y G
+date.generic.format.yyyyMd	dd/MM/y G
+date.generic.styles	EEEE, dd MMMM y G|dd MMMM y G|dd MMM y G|dd/MM/y GGGGG
+date.gregorian.format.GyMMMEd	E, dd MMM y G
+date.gregorian.format.GyMMMd	dd MMM y G
+date.gregorian.format.MMMEd	E, dd MMM
+date.gregorian.format.MMMd	dd MMM
+date.gregorian.format.yMMMEd	E, dd MMM y
+date.gregorian.format.yMMMd	dd MMM y
+date.gregorian.styles	EEEE, dd MMMM y|dd MMMM y|dd MMM y|dd/MM/yy
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+date.hebrew.format.GyMMMEd	E, d MMM y G
+date.hebrew.format.GyMMMd	d MMM y G
+date.hebrew.format.MMMEd	E, d MMM
+date.hebrew.format.MMMd	d MMM
+date.islamic.format.GyMMMEd	E, d MMM y G
+date.islamic.format.GyMMMd	d MMM y G
+date.islamic.format.MMMd	d MMM
+date.islamic.format.yyyyM	MM/y GGGGG
+date.islamic.format.yyyyMEd	E, dd/MM/y GGGGG
+date.islamic.format.yyyyMMMEd	E, d MMM y G
+date.islamic.format.yyyyMMMd	d MMM y G
+date.islamic.format.yyyyMd	dd/MM/y GGGGG
+date.islamic.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
+date.japanese.format.GyMMMEd	E, d MMM y G
+date.japanese.format.GyMMMd	d MMM y G
+date.japanese.format.MMMEd	E, d MMM
+date.japanese.format.MMMd	d MMM
+date.japanese.format.yyyyM	MM/y GGGGG
+date.japanese.format.yyyyMEd	E, dd/MM/y GGGGG
+date.japanese.format.yyyyMMMEd	E, d MMM y G
+date.japanese.format.yyyyMMMd	d MMM y G
+date.japanese.format.yyyyMd	dd/MM/y GGGGG
+date.japanese.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
+zone.meta.Africa_Central	|Central Africa Time|||CAT|
+zone.meta.Africa_Eastern	|East Africa Time|||EAT|
+zone.meta.Africa_Southern	|South Africa Standard Time|||SAST|
+zone.meta.Africa_Western	|West Africa Time||WAT|WAT|WAST
 =en-BZ
 currency.BZD	Belize Dollar|$||Belize dollars|one=Belize dollar
+date.chinese.format.MMMEd	E, d MMM
+date.chinese.format.MMMd	d MMM
+date.generic.format.yyyyM	MM/y G
+date.generic.format.yyyyMEd	E, dd/MM/y G
+date.generic.format.yyyyMMMEd	E, dd MMM y G
+date.generic.format.yyyyMMMd	dd MMM y G
+date.generic.format.yyyyMd	dd/MM/y G
+date.generic.styles	EEEE, dd MMMM y G|dd MMMM y G|dd-MMM-y G|dd/MM/y GGGGG
+date.gregorian.format.MMMEd	E, dd MMM
+date.gregorian.format.MMMd	dd MMM
+date.gregorian.format.yMMMEd	E, dd MMM y
+date.gregorian.format.yMMMd	dd MMM y
+date.gregorian.styles	EEEE, dd MMMM y|dd MMMM y|dd-MMM-y|dd/MM/yy
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+date.hebrew.format.MMMEd	E, d MMM
+date.hebrew.format.MMMd	d MMM
+date.islamic.format.MMMd	d MMM
+date.islamic.format.yyyyM	MM/y GGGGG
+date.islamic.format.yyyyMEd	E, dd/MM/y GGGGG
+date.islamic.format.yyyyMMMEd	E, d MMM y G
+date.islamic.format.yyyyMMMd	d MMM y G
+date.islamic.format.yyyyMd	dd/MM/y GGGGG
+date.islamic.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
+date.japanese.format.MMMEd	E, d MMM
+date.japanese.format.MMMd	d MMM
+date.japanese.format.yyyyM	MM/y GGGGG
+date.japanese.format.yyyyMEd	E, dd/MM/y GGGGG
+date.japanese.format.yyyyMMMEd	E, d MMM y G
+date.japanese.format.yyyyMMMd	d MMM y G
+date.japanese.format.yyyyMd	dd/MM/y GGGGG
+date.japanese.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
 unit.narrow.fahrenheit	°F||{0}°
 =en-CA
 currency.AFN	Afghan Afghani||؋|Afghan afghanis|one=Afghan afghani
@@ -2135,6 +3182,142 @@ currency.TTD	Trinidad and Tobago Dollar||$|Trinidad and Tobago dollars|one=Trini
 currency.USD	US Dollar|US$|$|US dollars|one=US dollar
 currency.XCG	Caribbean guilder|Cg||Caribbean guilders|one=Caribbean guilder
 currency.XXX	unknown currency|¤||(unknown currency)|one=(unknown unit of currency)
+date.buddhist.period.sa	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.buddhist.period.sn	midnight=mid|am=am|noon=noon|pm=pm|morning1=mor|afternoon1=aft|evening1=eve|night1=night
+date.buddhist.period.sw	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.chinese.between	{0} – {1}
+date.chinese.format.Ed	d E
+date.chinese.format.GyMMMEd	E, MMM d, r(U)
+date.chinese.format.GyMMMMEd	E, d MMMM r(U)
+date.chinese.format.GyMMMMd	d MMMM r(U)
+date.chinese.format.M	LL
+date.chinese.format.MEd	E, MM-dd
+date.chinese.format.Md	MM-dd
+date.chinese.format.UMd	U-MM-dd
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	E, r-MM-dd
+date.chinese.format.yyyyMMMEd	E, MMM d, r(U)
+date.chinese.format.yyyyMMMMEd	E, d MMMM r(U)
+date.chinese.format.yyyyMMMMd	d MMMM r(U)
+date.chinese.format.yyyyMd	r-MM-dd
+date.chinese.period.sa	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.chinese.period.sn	midnight=mid|am=am|noon=noon|pm=pm|morning1=mor|afternoon1=aft|evening1=eve|night1=night
+date.chinese.period.sw	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.chinese.range.Bh	B=h B – h B|h=h – h B
+date.chinese.range.Bhm	B=h:mm B – h:mm B|h=h:mm – h:mm B|m=h:mm – h:mm B
+date.chinese.range.M	M=M – M
+date.chinese.range.MEd	d=E, MM-dd – E, MM-dd|M=E, MM-dd – E, MM-dd
+date.chinese.range.MMM	M=MMM – MMM
+date.chinese.range.MMMEd	d=E, MMM d – E, MMM d|M=E, MMM d – E, MMM d
+date.chinese.range.MMMd	d=MMM d – d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.d	d=d – d
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=E, y-MM-dd – E, y-MM-dd|M=E, y-MM-dd – E, y-MM-dd|y=E, y-MM-dd – E, y-MM-dd
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	EEEE, MMMM d, r (U)|MMMM d, r (U)|MMM d, r|M/d/r
+date.coptic.period.sa	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.coptic.period.sn	midnight=mid|am=am|noon=noon|pm=pm|morning1=mor|afternoon1=aft|evening1=eve|night1=night
+date.coptic.period.sw	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.dangi.period.sa	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.dangi.period.sn	midnight=mid|am=am|noon=noon|pm=pm|morning1=mor|afternoon1=aft|evening1=eve|night1=night
+date.dangi.period.sw	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.ethiopic.period.sa	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.ethiopic.period.sn	midnight=mid|am=am|noon=noon|pm=pm|morning1=mor|afternoon1=aft|evening1=eve|night1=night
+date.ethiopic.period.sw	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.generic.format.MEd	E, M/d
+date.generic.format.MMdd	-
+date.generic.format.Md	M/d
+date.generic.period.sa	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.generic.period.sn	midnight=mid|am=am|noon=noon|pm=pm|morning1=mor|afternoon1=aft|evening1=eve|night1=night
+date.generic.period.sw	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.generic.range.GyM	G=M/y GGGGG–M/y GGGGG|M=M/y–M/y GGGGG|y=M/y–M/y GGGGG
+date.generic.range.GyMEd	d=E, M/d/y–E, M/d/y GGGGG|G=E, M/d/y GGGGG–E, M/d/y GGGGG|M=E, M/d/y–E, M/d/y GGGGG|y=E, M/d/y–E, M/d/y GGGGG
+date.generic.range.GyMd	d=M/d/y–M/d/y GGGGG|G=M/d/y GGGGG–M/d/y GGGGG|M=M/d/y–M/d/y GGGGG|y=M/d/y–M/d/y GGGGG
+date.generic.range.H	H=HH – HH
+date.generic.range.Hm	H=HH:mm – HH:mm|m=HH:mm – HH:mm
+date.generic.range.Hmv	H=HH:mm – HH:mm v|m=HH:mm – HH:mm v
+date.generic.range.Hv	H=HH – HH v
+date.generic.range.h	a=h a – h a|h=h – h a
+date.generic.range.hm	a=h:mm a – h:mm a|h=h:mm – h:mm a|m=h:mm – h:mm a
+date.generic.range.hmv	a=h:mm a – h:mm a v|h=h:mm – h:mm a v|m=h:mm – h:mm a v
+date.generic.range.hv	a=h a – h a v|h=h – h a v
+date.generic.range.y	y=y–y G
+date.generic.range.yM	M=M/y–M/y GGGGG|y=M/y–M/y GGGGG
+date.generic.range.yMEd	d=E, M/d/y–E, M/d/y GGGGG|M=E, M/d/y–E, M/d/y GGGGG|y=E, M/d/y–E, M/d/y GGGGG
+date.generic.range.yMMM	M=MMM–MMM y G|y=MMM y–MMM y G
+date.generic.range.yMMMEd	d=E, MMM d–E, MMM d, y G|M=E, MMM d–E, MMM d, y G|y=E, MMM d, y–E, MMM d, y G
+date.generic.range.yMMMM	M=MMMM–MMMM y G|y=MMMM y–MMMM y G
+date.generic.range.yMMMd	d=MMM d–d, y G|M=MMM d–MMM d, y G|y=MMM d, y–MMM d, y G
+date.generic.range.yMd	d=M/d/y–M/d/y GGGGG|M=M/d/y–M/d/y GGGGG|y=M/d/y–M/d/y GGGGG
+date.gregorian.between	{0}–{1}
+date.gregorian.format.Ed	E d
+date.gregorian.format.MEd	E, MM-dd
+date.gregorian.format.MMdd	MM-dd
+date.gregorian.format.Md	MM-dd
+date.gregorian.format.yM	y-MM
+date.gregorian.format.yMEd	E, y-MM-dd
+date.gregorian.format.yMd	y-MM-dd
+date.gregorian.period.fa	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=in the morning|afternoon1=in the afternoon|evening1=in the evening|night1=at night
+date.gregorian.period.fn	midnight=mid|am=am|noon=n|pm=pm|morning1=mor|afternoon1=aft|evening1=eve|night1=night
+date.gregorian.period.fw	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=in the morning|afternoon1=in the afternoon|evening1=in the evening|night1=at night
+date.gregorian.period.sa	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.gregorian.period.sn	midnight=mid|am=am|noon=noon|pm=pm|morning1=mor|afternoon1=aft|evening1=eve|night1=night
+date.gregorian.period.sw	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.gregorian.range.Bh	B=h B–h B|h=h–h B
+date.gregorian.range.Bhm	B=h:mm B–h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.gregorian.range.Gy	G=y G–y G|y=y–y G
+date.gregorian.range.GyM	G=M/y G–M/y G|M=M/y–M/y G|y=M/y–M/y G
+date.gregorian.range.GyMEd	d=E, M/d/y–E, M/d/y G|G=E, M/d/y G–E, M/d/y G|M=E, M/d/y–E, M/d/y G|y=E, M/d/y–E, M/d/y G
+date.gregorian.range.GyMMM	G=MMM y G–MMM y G|M=MMM–MMM y G|y=MMM y–MMM y G
+date.gregorian.range.GyMMMEd	d=E, MMM d–E, MMM d, y G|G=E, MMM d, y G–E, MMM d, y G|M=E, MMM d–E, MMM d, y G|y=E, MMM d, y–E, MMM d, y G
+date.gregorian.range.GyMMMd	d=MMM d–d, y G|G=MMM d, y G–MMM d, y G|M=MMM d–MMM d, y G|y=MMM d, y–MMM d, y G
+date.gregorian.range.GyMd	d=M/d/y–M/d/y G|G=M/d/y G–M/d/y G|M=M/d/y–M/d/y G|y=M/d/y–M/d/y G
+date.gregorian.range.H	H=HH–HH
+date.gregorian.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.gregorian.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.gregorian.range.Hv	H=HH–HH v
+date.gregorian.range.M	M=M–M
+date.gregorian.range.MEd	d=E, M/d–E, M/d|M=E, M/d–E, M/d
+date.gregorian.range.MMM	M=MMM–MMM
+date.gregorian.range.MMMEd	d=E, MMM d–E, MMM d|M=E, MMM d–E, MMM d
+date.gregorian.range.MMMd	d=MMM d–d|M=MMM d–MMM d
+date.gregorian.range.Md	d=M/d–M/d|M=M/d–M/d
+date.gregorian.range.d	d=d–d
+date.gregorian.range.h	a=h a–h a|h=h–h a
+date.gregorian.range.hm	a=h:mm a–h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.gregorian.range.hmv	a=h:mm a–h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.gregorian.range.hv	a=h a–h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=M/y–M/y|y=M/y–M/y
+date.gregorian.range.yMEd	d=E, M/d/y–E, M/d/y|M=E, M/d/y–E, M/d/y|y=E, M/d/y–E, M/d/y
+date.gregorian.range.yMMM	M=MMM–MMM y|y=MMM y–MMM y
+date.gregorian.range.yMMMEd	d=E, MMM d–E, MMM d, y|M=E, MMM d–E, MMM d, y|y=E, MMM d, y–E, MMM d, y
+date.gregorian.range.yMMMM	M=MMMM–MMMM y|y=MMMM y–MMMM y
+date.gregorian.range.yMMMd	d=MMM d–d, y|M=MMM d–MMM d, y|y=MMM d, y–MMM d, y
+date.gregorian.range.yMd	d=M/d/y–M/d/y|M=M/d/y–M/d/y|y=M/d/y–M/d/y
+date.gregorian.styles	EEEE, MMMM d, y|MMMM d, y|MMM d, y|y-MM-dd
+date.hebrew.period.sa	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.hebrew.period.sn	midnight=mid|am=am|noon=noon|pm=pm|morning1=mor|afternoon1=aft|evening1=eve|night1=night
+date.hebrew.period.sw	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.hebrew.range.MMM	M=MMM – MMM
+date.hebrew.range.y	y=y – y G
+date.indian.period.sa	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.indian.period.sn	midnight=mid|am=am|noon=noon|pm=pm|morning1=mor|afternoon1=aft|evening1=eve|night1=night
+date.indian.period.sw	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.islamic.period.sa	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.islamic.period.sn	midnight=mid|am=am|noon=noon|pm=pm|morning1=mor|afternoon1=aft|evening1=eve|night1=night
+date.islamic.period.sw	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.japanese.format.Ed	d E
+date.japanese.period.sa	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.japanese.period.sn	midnight=mid|am=am|noon=noon|pm=pm|morning1=mor|afternoon1=aft|evening1=eve|night1=night
+date.japanese.period.sw	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.persian.period.sa	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.persian.period.sn	midnight=mid|am=am|noon=noon|pm=pm|morning1=mor|afternoon1=aft|evening1=eve|night1=night
+date.persian.period.sw	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.roc.period.sa	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
+date.roc.period.sn	midnight=mid|am=am|noon=noon|pm=pm|morning1=mor|afternoon1=aft|evening1=eve|night1=night
+date.roc.period.sw	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=morning|afternoon1=afternoon|evening1=evening|night1=night
 list.conjunction.long	{0} and {1}|{0}, {1}|{0}, {1}|{0} and {1}
 list.conjunction.short	{0} and {1}|{0}, {1}|{0}, {1}|{0} and {1}
 list.disjunction.long	{0} or {1}|{0}, {1}|{0}, {1}|{0} or {1}
@@ -2282,16 +3465,64 @@ unit.short.second	secs|{0}/sec|{0} secs|one={0} sec
 unit.short.stone	stone||{0} st
 unit.short.week	weeks|{0}/wk|{0} wks|one={0} wk
 unit.short.year	years|{0}/yr|{0} yrs|one={0} yr
+zone.meta.French_Southern	|French Southern and Antarctic Time||||
+zone.meta.Newfoundland	Newfoundland Time|Newfoundland Standard Time|Newfoundland Daylight Time|NT|NST|NDT
+zone.meta.Pierre_Miquelon	Saint-Pierre-et-Miquelon Time|Saint-Pierre-et-Miquelon Standard Time|Saint-Pierre-et-Miquelon Daylight Time|PMT|PMST|PMDT
+zone.meta.Wallis	|Wallis and Futuna Time||||
+zone.name.America/St_Barthelemy	Saint-Barthélemy||||||
+zone.name.America/St_Johns	Saint John’s||||||
+zone.name.America/St_Kitts	Saint Kitts||||||
+zone.name.America/St_Lucia	Saint Lucia||||||
+zone.name.America/St_Thomas	Saint Thomas||||||
+zone.name.America/St_Vincent	Saint Vincent||||||
+zone.name.Atlantic/St_Helena	Saint Helena||||||
 =en-CC
 currency.AUD	Australian Dollar|$||Australian dollars|one=Australian dollar
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 =en-CH
+date.chinese.format.Md	dd/MM
+date.chinese.format.UM	M.U
+date.chinese.format.UMd	dd.MM.U
+date.chinese.format.yyyyM	MM.r
+date.chinese.format.yyyyMEd	E, dd.MM.r
+date.chinese.format.yyyyMd	dd.MM.r
+date.chinese.styles	EEEE, d MMMM r(U)|d MMMM r(U)|d MMM r|dd.MM.r
+date.dangi.format.Md	dd.MM
+date.generic.format.GyMd	dd.MM.y GGGGG
+date.generic.format.yyyyM	MM.y GGGGG
+date.generic.format.yyyyMEd	E, dd.MM.y GGGGG
+date.generic.format.yyyyMd	dd.MM.y GGGGG
+date.generic.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd.MM.y GGGGG
+date.gregorian.format.GyMd	d.M.y G
+date.gregorian.format.MEd	E, dd.MM
+date.gregorian.format.MMdd	dd.MM
+date.gregorian.format.Md	dd.MM
+date.gregorian.format.yM	MM.y
+date.gregorian.format.yMEd	E, dd.MM.y
+date.gregorian.format.yMd	dd.MM.y
+date.gregorian.styles	EEEE, d MMMM y|d MMMM y|d MMM y|dd.MM.y
+date.islamic.format.MEd	E dd.MM
+date.japanese.format.GyMd	dd/MM/y GGGGG
+date.japanese.format.MEd	E, dd/MM
+date.japanese.format.Md	dd/MM
+date.japanese.format.yyyyM	MM/y GGGGG
+date.japanese.format.yyyyMEd	E, dd/MM/y GGGGG
+date.japanese.format.yyyyMd	dd/MM/y GGGGG
+date.japanese.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|M.d.y GGGGG
 patterns.latn	#,##0.###|#,##0%|¤ #,##0.00;¤-#,##0.00|¤ #,##0.00;¤-#,##0.00|¤ #,##0.00;¤-#,##0.00|¤ #,##0.00;¤-#,##0.00|{0}–{1}
 symbols.latn	.|'|%|+|-|~|E|∞|NaN|:||
 =en-CK
 currency.NZD	New Zealand Dollar|$||New Zealand dollars|one=New Zealand dollar
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 =en-CM
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+zone.meta.Africa_Central	|Central Africa Time|||CAT|
+zone.meta.Africa_Eastern	|East Africa Time|||EAT|
+zone.meta.Africa_Southern	|South Africa Standard Time|||SAST|
+zone.meta.Africa_Western	|West Africa Time||WAT|WAT|WAST
 =en-CX
 currency.AUD	Australian Dollar|$||Australian dollars|one=Australian dollar
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 =en-CY
 =en-CZ
 symbols.latn	,| |%|+|-|~|E|∞|NaN|:||
@@ -2299,8 +3530,40 @@ symbols.latn	,| |%|+|-|~|E|∞|NaN|:||
 patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
 =en-DG
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 =en-DK
 currency.DKK	Danish Krone|kr.|kr|Danish kroner|one=Danish krone
+date.chinese.format.EHm	E HH:mm
+date.chinese.format.EHms	E HH:mm:ss
+date.chinese.format.Ehm	E h:mm a
+date.chinese.format.Ehms	E h:mm:ss a
+date.chinese.format.Hm	HH:mm
+date.chinese.format.Hms	HH:mm:ss
+date.chinese.format.Hmsv	-
+date.chinese.format.Hmv	-
+date.chinese.format.hm	h:mm a
+date.chinese.format.hms	h:mm:ss a
+date.chinese.format.hmsv	-
+date.chinese.format.hmv	-
+date.chinese.format.ms	mm:ss
+date.generic.format.Hmsv	
+date.generic.format.Hmv	
+date.generic.format.hmsv	
+date.generic.format.hmv	
+date.gregorian.format.EHm	E HH.mm
+date.gregorian.format.EHms	E HH.mm.ss
+date.gregorian.format.Ehm	E h.mm a
+date.gregorian.format.Ehms	E h.mm.ss a
+date.gregorian.format.Hm	HH.mm
+date.gregorian.format.Hms	HH.mm.ss
+date.gregorian.format.Hmsv	HH.mm.ss v
+date.gregorian.format.Hmv	HH.mm v
+date.gregorian.format.hm	h.mm a
+date.gregorian.format.hms	h.mm.ss a
+date.gregorian.format.hmsv	h.mm.ss a v
+date.gregorian.format.hmv	h.mm a v
+date.gregorian.format.ms	mm.ss
+date.gregorian.times	HH.mm.ss zzzz|HH.mm.ss z|HH.mm.ss|HH.mm
 patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|.||
 =en-DM
@@ -2309,9 +3572,44 @@ currency.XCD	East Caribbean Dollar|$||East Caribbean dollars|one=East Caribbean 
 symbols.latn	,| |%|+|-|~|E|∞|NaN|:||
 =en-ER
 currency.ERN	Eritrean Nakfa|Nfk||Eritrean nakfas|one=Eritrean nakfa
+zone.meta.Africa_Central	|Central Africa Time|||CAT|
+zone.meta.Africa_Eastern	|East Africa Time|||EAT|
+zone.meta.Africa_Southern	|South Africa Standard Time|||SAST|
+zone.meta.Africa_Western	|West Africa Time||WAT|WAT|WAST
 =en-ES
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
 =en-FI
+date.chinese.format.EHm	E HH:mm
+date.chinese.format.EHms	E HH:mm:ss
+date.chinese.format.Ehm	E h:mm a
+date.chinese.format.Ehms	E h:mm:ss a
+date.chinese.format.Hm	HH:mm
+date.chinese.format.Hms	HH:mm:ss
+date.chinese.format.Hmsv	-
+date.chinese.format.Hmv	-
+date.chinese.format.hm	h:mm a
+date.chinese.format.hms	h:mm:ss a
+date.chinese.format.hmsv	-
+date.chinese.format.hmv	-
+date.chinese.format.ms	mm:ss
+date.generic.format.Hmsv	
+date.generic.format.Hmv	
+date.generic.format.hmsv	
+date.generic.format.hmv	
+date.gregorian.format.EHm	E H.mm
+date.gregorian.format.EHms	E H.mm.ss
+date.gregorian.format.Ehm	E h.mm a
+date.gregorian.format.Ehms	E h.mm.ss a
+date.gregorian.format.Hm	H.mm
+date.gregorian.format.Hms	H.mm.ss
+date.gregorian.format.Hmsv	H.mm.ss v
+date.gregorian.format.Hmv	H.mm v
+date.gregorian.format.hm	h.mm a
+date.gregorian.format.hms	h.mm.ss a
+date.gregorian.format.hmsv	h.mm.ss a v
+date.gregorian.format.hmv	h.mm a v
+date.gregorian.format.ms	mm.ss
+date.gregorian.times	H.mm.ss zzzz|H.mm.ss z|H.mm.ss|H.mm
 patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
 symbols.latn	,| |%|+|-|~|E|∞|NaN|.||
 =en-FJ
@@ -2319,6 +3617,7 @@ currency.FJD	Fijian Dollar|$||Fijian dollars|one=Fijian dollar
 =en-FK
 currency.FKP	Falkland Islands Pound|£||Falkland Islands pounds|one=Falkland Islands pound
 currency.GBP	British Pound|GB£|£|British pounds|one=British pound
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 =en-FM
 =en-FR
 symbols.latn	,| |%|+|-|~|E|∞|NaN|:||
@@ -2347,8 +3646,75 @@ compact.short.latn.11	000bn
 compact.short.latn.12	0tn
 compact.short.latn.13	00tn
 compact.short.latn.14	000tn
+date.chinese.format.GyMMMEEEEd	-
+date.chinese.format.MEd	E, dd/MM
+date.chinese.format.MMMEEEEd	-
+date.chinese.format.MMMEd	E, d MMM
+date.chinese.format.MMMMEEEEd	-
+date.chinese.format.yyyyMMMEEEEd	-
+date.chinese.format.yyyyMMMMEEEEd	-
+date.chinese.range.GyMMMEEEEd	-
+date.chinese.range.MMMEd	d=E d – E d MMM|M=E d MMM – E d MMM
+date.chinese.range.yMMMEEEEd	-
+date.chinese.range.yMMMMEEEEd	-
+date.generic.format.yMMMEEEEd	-
+date.generic.format.yMMMMEEEEd	-
+date.generic.format.yyyyMMMEEEEd	EEEE, d MMM y G
+date.generic.format.yyyyMMMMEEEEd	EEEE, d MMMM y G
+date.generic.range.M	M=M–M
+date.generic.range.MMMEd	d=E d MMM – E d MMM|M=E d MMM – E d MMM
+date.generic.range.MMMd	d=d–d MMM|M=d MMM – d MMM
+date.generic.range.d	d=d–d
+date.generic.range.yMMMEEEEd	d=EEEE d MMM – EEEE d MMM y G|M=EEEE d MMM – EEEE d MMM y G|y=EEEE d MMM y – EEEE d MMM y G
+date.generic.range.yMMMEd	d=E, d MMM – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.generic.range.yMMMMEEEEd	d=EEEE d MMMM – EEEE d MMMM y G|M=EEEE d MMMM – EEEE d MMMM y G|y=EEEE d MMMM y – EEEE d MMMM y G
+date.gregorian.format.GyMEd	E, d/M/y G
+date.gregorian.format.GyMMMEEEEd	EEEE, d MMM y G
+date.gregorian.format.MEd	E dd/MM
+date.gregorian.format.MMMEEEEd	EEEE d MMM
+date.gregorian.format.MMMEd	E d MMM
+date.gregorian.format.MMMMEEEEd	EEEE d MMMM
+date.gregorian.format.yMMMEEEEd	EEEE, d MMM y
+date.gregorian.format.yMMMMEEEEd	EEEE, d MMMM y
+date.gregorian.range.GyMMMEEEEd	d=EEEE d MMM – EEEE d MMM y G|G=EEEE d MMM y G – EEEE d MMM y G|M=EEEE d MMM – EEEE d MMM y G|y=EEEE d MMM y – EEEE d MMM y G
+date.gregorian.range.M	M=M – M
+date.gregorian.range.MMMEd	d=E d MMM – E d MMM|M=E d MMM – E d MMM
+date.gregorian.range.MMMd	d=d – d MMM|M=d MMM – d MMM
+date.gregorian.range.d	d=d – d
+date.gregorian.range.y	y=y – y
+date.gregorian.range.yMMMEEEEd	d=EEEE d MMM – EEEE d MMM y|M=EEEE d MMM – EEEE d MMM y|y=EEEE d MMM y – EEEE d MMM y
+date.gregorian.range.yMMMEd	d=E, d MMM – E, d MMM y|M=E, d MMM – E, d MMM y|y=E, d MMM y – E, d MMM y
+date.gregorian.range.yMMMMEEEEd	d=EEEE d MMMM – EEEE d MMMM y|M=EEEE d MMMM – EEEE d MMMM y|y=EEEE d MMMM y – EEEE d MMMM y
+date.gregorian.range.yMMMd	d=d – d MMM y|M=d MMM – d MMM y|y=d MMM y – d MMM y
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+date.hebrew.format.MMMEd	E, d MMM
+date.islamic.format.MEd	
+date.islamic.format.MMMEd	
+date.japanese.format.GyMEd	E, d/M/y GGGGG
+date.japanese.format.GyMMMEEEEd	
+date.japanese.format.GyMd	d/M/y GGGGG
+date.japanese.format.M	L
+date.japanese.format.MEEEEd	EEEE, d/M
+date.japanese.format.MEd	E, d/M
+date.japanese.format.MMMEEEEd	EEEE, d MMM
+date.japanese.format.MMMEd	E, d MMM
+date.japanese.format.MMMMEEEEd	EEEE, d MMMM
+date.japanese.format.Md	d/M
+date.japanese.format.yyyyM	M/y GGGGG
+date.japanese.format.yyyyMEEEEd	EEEE, d MMMM y G
+date.japanese.format.yyyyMEd	E, d/M/y GGGGG
+date.japanese.format.yyyyMMMEEEEd	EEEE, d MMMM y G
+date.japanese.format.yyyyMd	d/M/y GGGGG
+date.japanese.range.MMMEd	d=E d – E d MMM|M=E d MMM – E d MMM
+date.japanese.range.yMMMEd	d=E, d – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.japanese.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|d/M/y GGGGG
 name.language.ff	Fulah
 name.script.Hrkt	Japanese Syllabaries
+zone.meta.Europe_Central	Central European Time|Central European Standard Time|Central European Summer Time|CET|CET|CEST
+zone.meta.Europe_Eastern	Eastern European Time|Eastern European Standard Time|Eastern European Summer Time|EET|EET|EEST
+zone.meta.Europe_Western	Western European Time|Western European Standard Time|Western European Summer Time|WET|WET|WEST
+zone.meta.Gulf	|Gulf Standard Time|||GST|
+zone.name.Europe/London	|||British Summer Time|||BST
 =en-GD
 currency.XCD	East Caribbean Dollar|$||East Caribbean dollars|one=East Caribbean dollar
 =en-GE
@@ -2356,27 +3722,177 @@ currency.GEL	Georgian Lari|₾||Georgian laris|one=Georgian lari
 symbols.latn	,| |%|+|-|~|E|∞|NaN|:||
 =en-GG
 currency.GBP	UK Pound|£||UK pounds|one=UK pound
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 =en-GH
 currency.GHS	Ghanaian Cedi|GH₵||Ghanaian cedis|one=Ghanaian cedi
+zone.meta.Africa_Central	|Central Africa Time|||CAT|
+zone.meta.Africa_Eastern	|East Africa Time|||EAT|
+zone.meta.Africa_Southern	|South Africa Standard Time|||SAST|
+zone.meta.Africa_Western	|West Africa Time||WAT|WAT|WAST
 =en-GI
 currency.GBP	British Pound|GB£|£|British pounds|one=British pound
 currency.GIP	Gibraltar Pound|£||Gibraltar pounds|one=Gibraltar pound
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 =en-GM
 currency.GMD	Gambian Dalasi|D||Gambian dalasis|one=Gambian dalasi
+zone.meta.Africa_Central	|Central Africa Time|||CAT|
+zone.meta.Africa_Eastern	|East Africa Time|||EAT|
+zone.meta.Africa_Southern	|South Africa Standard Time|||SAST|
+zone.meta.Africa_Western	|West Africa Time||WAT|WAT|WAST
 =en-GS
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 =en-GU
+zone.meta.Chamorro	|Chamorro Standard Time|||ChST|
 =en-GY
 currency.GYD	Guyanaese Dollar|$||Guyanaese dollars|one=Guyanaese dollar
+zone.meta.Guyana	|Guyana Time|||GYT|
 =en-HK
+date.chinese.format.MMMMEd	-
+date.chinese.range.MEd	d=E dd/MM – E dd/MM|M=E dd/MM – E dd/MM
+date.chinese.range.MMMEd	d=E d – E d MMM|M=E d MMM – E d MMM
+date.chinese.range.Md	d=dd/MM – dd/MM|M=dd/MM – dd/MM
+date.generic.format.yyyyMEd	E, d/M/y GGGGG
+date.generic.format.yyyyMMMEd	E, d MMM, y G
+date.generic.format.yyyyMMMd	d MMM, y G
+date.generic.format.yyyyMd	d/M/y GGGGG
+date.generic.range.yMEd	d=E, d/M/y – E, d/M/y G|M=E, d/M/y – E, d/M/y G|y=E, d/M/y – E, d/M/y G
+date.generic.range.yMMMEd	d=E, d MMM – E, d MMM, y G|M=E, d MMM – E, d MMM, y G|y=E, d MMM, y – E, d MMM, y G
+date.generic.range.yMMMd	d=d – d MMM, y G|M=d MMM – d MMM, y G|y=d MMM, y – d MMM, y G
+date.generic.range.yMd	d=d/M/y – d/M/y G|M=d/M/y – d/M/y G|y=d/M/y – d/M/y G
+date.generic.styles	EEEE, d MMMM, y G|d MMMM, y G|d MMM, y G|d/M/yy GGGGG
+date.gregorian.format.MMMMEd	E, d MMMM
+date.gregorian.format.yMd	d/M/y
+date.gregorian.range.MEd	d=E, d/M – E, d/M|M=E, d/M – E, d/M
+date.gregorian.range.MMMEd	d=E, d MMM – E, d MMM|M=E, d MMM – E, d MMM
+date.gregorian.range.Md	d=d/M – d/M|M=d/M – d/M
+date.gregorian.range.yMEd	d=E, d/M/y – E, d/M/y|M=E, d/M/y – E, d/M/y|y=E, d/M/y – E, d/M/y
+date.gregorian.range.yMd	d=d/M/y – d/M/y|M=d/M/y – d/M/y|y=d/M/y – d/M/y
+date.gregorian.styles	EEEE, d MMMM y|d MMMM y|d MMM y|d/M/y
+date.hebrew.range.MMMEd	
+date.islamic.format.yyyyMEd	E, dd/MM/y GGGGG
+date.islamic.format.yyyyMMMEd	E, d MMM y G
+date.islamic.format.yyyyMMMd	d MMM y G
+date.islamic.format.yyyyMd	dd/MM/y GGGGG
+date.islamic.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
+date.japanese.format.yyyyMEd	E, dd/MM/y GGGGG
+date.japanese.format.yyyyMMMEd	E, d MMM y G
+date.japanese.format.yyyyMMMd	d MMM y G
+date.japanese.format.yyyyMd	dd/MM/y GGGGG
+date.japanese.range.MEd	d=E dd/MM – E dd/MM|M=E dd/MM – E dd/MM
+date.japanese.range.MMMEd	d=E d – E d MMM|M=E d MMM – E d MMM
+date.japanese.range.Md	d=dd/MM – dd/MM|M=dd/MM – dd/MM
+date.japanese.range.yMEd	d=E, dd/MM/y – E, dd/MM/y GGGGG|M=E, dd/MM/y – E, dd/MM/y GGGGG|y=E, dd/MM/y – E, dd/MM/y GGGGG
+date.japanese.range.yMMMEd	d=E, d – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.japanese.range.yMMMd	d=d–d MMM y G|M=d MMM – d MMM y G|y=d MMM y – d MMM y G
+date.japanese.range.yMd	d=dd/MM/y – dd/MM/y GGGGG|M=dd/MM/y – dd/MM/y GGGGG|y=dd/MM/y – dd/MM/y GGGGG
+date.japanese.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
+zone.meta.Hong_Kong	Hong Kong Time|Hong Kong Standard Time|Hong Kong Summer Time|HKT|HKT|HKST
 =en-HU
 symbols.latn	,| |%|+|-|~|E|∞|NaN|:||
 =en-ID
 currency.IDR	Indonesian Rupiah|Rp||Indonesian rupiahs|one=Indonesian rupiah
+date.chinese.format.Bhm	h:mm B
+date.chinese.format.Bhms	h:mm:ss B
+date.chinese.format.EBhm	E h:mm B
+date.chinese.format.EBhms	E h:mm:ss B
+date.chinese.format.EHm	E HH:mm
+date.chinese.format.EHms	E HH:mm:ss
+date.chinese.format.Ehm	E h:mm a
+date.chinese.format.Ehms	E h:mm:ss a
+date.chinese.format.Hm	HH:mm
+date.chinese.format.Hms	HH:mm:ss
+date.chinese.format.Hmsv	-
+date.chinese.format.Hmv	-
+date.chinese.format.hm	h:mm a
+date.chinese.format.hms	h:mm:ss a
+date.chinese.format.hmsv	-
+date.chinese.format.hmv	-
+date.chinese.format.ms	mm:ss
+date.generic.format.Hmsv	
+date.generic.format.Hmv	
+date.generic.format.hmsv	
+date.generic.format.hmv	
+date.generic.range.Bhm	B=h:mm B – h:mm B|h=h:mm – h:mm B|m=h:mm – h:mm B
+date.generic.range.hm	a=h:mm a – h:mm a|h=h:mm – h:mm a|m=h:mm – h:mm a
+date.generic.range.hmv	a=h:mm a – h:mm a v|h=h:mm – h:mm a v|m=h:mm – h:mm a v
+date.gregorian.format.Bhm	h.mm B
+date.gregorian.format.Bhms	h.mm.ss B
+date.gregorian.format.EBhm	E h.mm B
+date.gregorian.format.EBhms	E h.mm.ss B
+date.gregorian.format.EHm	E HH.mm
+date.gregorian.format.EHms	E HH.mm.ss
+date.gregorian.format.Ehm	E h.mm a
+date.gregorian.format.Ehms	E h.mm.ss a
+date.gregorian.format.Hm	HH.mm
+date.gregorian.format.Hms	HH.mm.ss
+date.gregorian.format.Hmsv	HH.mm.ss v
+date.gregorian.format.Hmv	HH.mm v
+date.gregorian.format.hm	h.mm a
+date.gregorian.format.hms	h.mm.ss a
+date.gregorian.format.hmsv	h.mm.ss. a v
+date.gregorian.format.hmv	h.mm a v
+date.gregorian.format.ms	mm.ss
+date.gregorian.range.Bhm	B=h.mm B – h.mm B|h=h.mm – h.mm B|m=h.mm – h.mm B
+date.gregorian.range.Hm	H=HH.mm–HH.mm|m=HH.mm–HH.mm
+date.gregorian.range.Hmv	H=HH.mm–HH.mm v|m=HH.mm–HH.mm v
+date.gregorian.range.hm	a=h.mm a – h.mm a|h=h.mm–h.mm a|m=h.mm–h.mm a
+date.gregorian.range.hmv	a=h.mm a – h.mm a v|h=h.mm–h.mm a v|m=h.mm–h.mm a v
+date.gregorian.times	HH.mm.ss zzzz|HH.mm.ss z|HH.mm.ss|HH.mm
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
+zone.meta.Indonesia_Central	|Central Indonesia Time|||WITA|
+zone.meta.Indonesia_Eastern	|Eastern Indonesia Time|||WIT|
+zone.meta.Indonesia_Western	|Western Indonesia Time|||WIB|
 =en-IE
+date.chinese.format.Md	dd/MM
+date.generic.format.MEd	E, dd/MM
+date.generic.format.yyyyMEd	E, d/M/y G
+date.generic.format.yyyyMMMEd	E d MMM y G
+date.generic.format.yyyyMd	d/M/y G
+date.generic.range.yM	M=MM/y – MM/y G|y=MM/y – MM/y G
+date.generic.range.yMEd	d=E dd/MM/y – E dd/MM/y G|M=E dd/MM/y – E dd/MM/y G|y=E dd/MM/y – E dd/MM/y G
+date.generic.range.yMMMEd	d=E d – E d MMM y G|M=E d MMM – E d MMM y G|y=E d MMM y – E d MMM y G
+date.generic.range.yMd	d=dd/MM/y – dd/MM/y G|M=dd/MM/y – dd/MM/y G|y=dd/MM/y – dd/MM/y G
+date.generic.styles	EEEE d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
+date.gregorian.format.MEd	E, d/M
+date.gregorian.format.Md	d/M
+date.gregorian.format.yMEd	E, d/M/y
+date.gregorian.format.yMMMEd	E d MMM y
+date.gregorian.format.yMd	d/M/y
+date.gregorian.period.fw	midnight=midnight|am=a.m.|noon=noon|pm=p.m.|morning1=in the morning|afternoon1=in the afternoon|evening1=in the evening|night1=at night
+date.gregorian.range.yMEd	d=E dd/MM/y – E dd/MM/y|M=E dd/MM/y – E dd/MM/y|y=E dd/MM/y – E dd/MM/y
+date.gregorian.range.yMMMEd	d=E d – E d MMM y|M=E d MMM – E d MMM y|y=E d MMM y – E d MMM y
+date.gregorian.styles	EEEE d MMMM y|d MMMM y|d MMM y|dd/MM/y
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+date.islamic.format.Md	dd/MM
+date.islamic.format.yyyyMEd	E, dd/MM/y GGGGG
+date.islamic.format.yyyyMMMEd	E, d MMM y G
+date.islamic.format.yyyyMd	dd/MM/y GGGGG
+date.islamic.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
+date.japanese.format.Md	dd/MM
+date.japanese.format.yyyyMEd	E, dd/MM/y GGGGG
+date.japanese.format.yyyyMMMEd	E, d MMM y G
+date.japanese.format.yyyyMd	dd/MM/y GGGGG
+date.japanese.range.yM	M=MM/y – MM/y GGGGG|y=MM/y – MM/y GGGGG
+date.japanese.range.yMEd	d=E, dd/MM/y – E, dd/MM/y GGGGG|M=E, dd/MM/y – E, dd/MM/y GGGGG|y=E, dd/MM/y – E, dd/MM/y GGGGG
+date.japanese.range.yMMMEd	d=E, d – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.japanese.range.yMd	d=dd/MM/y – dd/MM/y GGGGG|M=dd/MM/y – dd/MM/y GGGGG|y=dd/MM/y – dd/MM/y GGGGG
+date.japanese.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
+zone.name.Europe/Dublin	|||Irish Standard Time|||IST
 =en-IL
+date.chinese.format.EHm	E HH:mm
+date.chinese.format.EHms	E HH:mm:ss
+date.chinese.format.H	HH
+date.chinese.format.Hm	HH:mm
+date.chinese.format.Hms	HH:mm:ss
+date.gregorian.format.EHm	E H:mm
+date.gregorian.format.EHms	E H:mm:ss
+date.gregorian.format.H	H
+date.gregorian.format.Hm	H:mm
+date.gregorian.format.Hms	H:mm:ss
+date.gregorian.times	H:mm:ss zzzz|H:mm:ss z|H:mm:ss|H:mm
 =en-IM
 currency.GBP	UK Pound|£||UK pounds|one=UK pound
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 =en-IN
 compact.currency.latn.05	¤0L
 compact.currency.latn.06	¤00L
@@ -2420,20 +3936,237 @@ currency.VEF	Venezuelan Bolívar||Bs|Venezuelan bolívars|one=Venezuelan bolíva
 currency.VES	Venezuelan Bolívar|||Venezuelan Bolívars|one=Venezuelan Bolívar
 currency.XCG	Caribbean Guilder|Cg.||Caribbean Guilders|one=Caribbean Guilder
 currency.ZWG	Zimbabwean Gold||
+date.chinese.format.EBhm	E h:mm B
+date.chinese.format.EBhms	E h:mm:ss B
+date.chinese.format.EHm	E HH:mm
+date.chinese.format.EHms	E HH:mm:ss
+date.chinese.format.Ehm	E h:mm a
+date.chinese.format.Ehms	E h:mm:ss a
+date.chinese.format.GyMMMEEEEd	-
+date.chinese.format.MEd	E, dd/MM
+date.chinese.format.MMMEEEEd	-
+date.chinese.format.MMMMEEEEd	-
+date.chinese.format.Md	dd/MM
+date.chinese.format.yyyyMMMEEEEd	-
+date.chinese.format.yyyyMMMMEEEEd	-
+date.chinese.range.GyMMMEEEEd	-
+date.chinese.range.MEd	d=E dd/MM – E dd/MM|M=E dd/MM – E dd/MM
+date.chinese.range.MMMEEEEd	-
+date.chinese.range.MMMEd	d=E d – E d MMM|M=E d MMM – E d MMM
+date.chinese.range.Md	d=dd/MM – dd/MM|M=dd/MM – dd/MM
+date.generic.format.GyMMM	MMM, y G
+date.generic.format.GyMMMEd	E, d MMM, y G
+date.generic.format.GyMMMd	d MMM, y G
+date.generic.format.MEd	E, d/M
+date.generic.format.Md	d/M
+date.generic.format.yMMMEEEEd	-
+date.generic.format.yMMMMEEEEd	-
+date.generic.format.yyyyM	M/y GGGGG
+date.generic.format.yyyyMEd	E, d/M/y GGGGG
+date.generic.format.yyyyMMM	MMM, y G
+date.generic.format.yyyyMMMEEEEd	EEEE, d MMM y G
+date.generic.format.yyyyMMMEd	E, d MMM, y G
+date.generic.format.yyyyMMMM	MMMM, y G
+date.generic.format.yyyyMMMMEEEEd	EEEE, d MMMM y G
+date.generic.format.yyyyMMMd	d MMM, y G
+date.generic.format.yyyyMd	d/M/y G
+date.generic.range.GyMEd	d=E, d/M/y – E, d/M/y GGGGG|G=E, d/M/y GGGGG – E, d/M/y GGGGG|M=E, d/M/y – E, d/M/y GGGGG|y=E, d/M/y – E, d/M/y GGGGG
+date.generic.range.GyMMMEEEEd	d=EEEE d MMM – EEEE d MMM, y G|G=EEEE d MMM y G – EEEE d MMM, y G|M=EEEE d MMM – EEEE d MMM, y G|y=EEEE d MMM y – EEEE d MMM, y G
+date.generic.range.GyMd	d=d/M/y – d/M/y GGGGG|G=d/M/y GGGGG – d/M/y GGGGG|M=d/M/y – d/M/y GGGGG|y=d/M/y – d/M/y GGGGG
+date.generic.range.Md	d=d/M – d/M|M=d/M – d/M
+date.generic.range.yM	M=MM/y – MM/y G|y=MM/y – MM/y G
+date.generic.range.yMEd	d=E, dd/MM/y – E, dd/MM/y G|M=E, dd/MM/y – E, dd/MM/y G|y=E, dd/MM/y – E, dd/MM/y G
+date.generic.range.yMMMEEEEd	-
+date.generic.range.yMMMEd	d=E d – E d MMM y G|M=E d MMM – E d MMM y G|y=E d MMM y – E d MMM y G
+date.generic.range.yMMMMEEEEd	-
+date.generic.range.yMd	d=dd/MM/y – dd/MM/y G|M=dd/MM/y – dd/MM/y G|y=dd/MM/y – dd/MM/y G
+date.generic.styles	EEEE, d MMMM y G|d MMMM, y G|d MMM, y G|dd/MM/y GGGGG
+date.gregorian.format.EBhm	E, h:mm B
+date.gregorian.format.EBhms	E, h:mm:ss B
+date.gregorian.format.EHm	E, HH:mm
+date.gregorian.format.EHms	E, HH:mm:ss
+date.gregorian.format.Ehm	E, h:mm a
+date.gregorian.format.Ehms	E, h:mm:ss a
+date.gregorian.format.GyMMMEEEEd	EEEE, d MMM y G
+date.gregorian.format.MMMEEEEd	EEEE, d MMM
+date.gregorian.format.MMMMEEEEd	EEEE, d MMMM
+date.gregorian.format.yMEd	E, d/M/y
+date.gregorian.format.yMMMEEEEd	EEEE, d MMM y
+date.gregorian.format.yMMMEd	E, d MMM, y
+date.gregorian.format.yMMMMEEEEd	EEEE, d MMMM y
+date.gregorian.format.yMd	d/M/y
+date.gregorian.range.GyMMMEEEEd	d=EEEE d MMM – EEEE d MMM y G|G=EEEE d MMM y G – EEEE d MMM y G|M=EEEE d MMM – EEEE d MMM y G|y=EEEE d MMM y – EEEE d MMM y G
+date.gregorian.range.MEd	d=E, dd/MM – E, dd/MM|M=E, dd/MM – E, dd/MM
+date.gregorian.range.MMMEEEEd	d=EEEE d – EEEE d MMM|M=EEEE d MMM – EEEE d MMM
+date.gregorian.range.MMMEd	d=E, d – E, d MMM|M=E, d MMM – E, d MMM
+date.gregorian.range.yMMMEEEEd	d=EEEE d – EEEE d MMM y|M=EEEE d MMM – EEEE d MMM y|y=EEEE d MMM y – EEEE d MMM y
+date.gregorian.range.yMMMMEEEEd	d=EEEE d – EEEE d MMMM y|M=EEEE d MMMM – EEEE d MMMM y|y=EEEE d MMMM y – EEEE d MMMM y
+date.gregorian.styles	EEEE, d MMMM y|d MMMM y|d MMM y|dd/MM/yy
+date.hebrew.format.GyMMM	MMM y G
+date.hebrew.format.GyMMMEd	E, d MMM y G
+date.hebrew.format.GyMMMd	d MMM y G
+date.islamic.format.GyMMMEEEEd	EEEE d MMM y G
+date.islamic.format.MEd	
+date.islamic.format.MMMEEEEd	EEE, d MMM
+date.islamic.format.MMMMEEEEd	d EEEE MMMM
+date.islamic.format.yyyyM	MM/y GGGGG
+date.islamic.format.yyyyMEd	E d/M/y G
+date.islamic.format.yyyyMMMEEEEd	EEEE, d MMM y
+date.islamic.format.yyyyMMMMEEEEd	EEEE, d MMMM y
+date.islamic.styles	EEEE d MMMM y G|d MMMM, y G|dd-MMM-y G|d/M/y/ GGGGG
+date.japanese.format.GyMMM	MMM y G
+date.japanese.format.GyMMMEd	E, d MMM y G
+date.japanese.format.GyMMMd	d MMM y G
+date.japanese.format.MEd	E, dd/MM
+date.japanese.format.Md	dd/MM
+date.japanese.format.yyyyM	MM/y GGGGG
+date.japanese.format.yyyyMEd	E, dd/MM/y GGGGG
+date.japanese.format.yyyyMMM	MMM y G
+date.japanese.format.yyyyMMMEd	E, d MMM y G
+date.japanese.format.yyyyMMMM	MMMM y G
+date.japanese.format.yyyyMMMd	d MMM y G
+date.japanese.format.yyyyMd	dd/MM/y GGGGG
+date.japanese.range.GyMEd	d=E, dd/MM/y – E, dd/MM/y GGGGG|G=E, dd/MM/y GGGGG – E, dd/MM/y GGGGG|M=E, dd/MM/y – E, dd/MM/y GGGGG|y=E, dd/MM/y – E, dd/MM/y GGGGG
+date.japanese.range.GyMd	d=dd/MM/y – dd/MM/y GGGGG|G=dd/MM/y GGGGG – dd/MM/y GGGGG|M=dd/MM/y – dd/MM/y GGGGG|y=dd/MM/y – dd/MM/y GGGGG
+date.japanese.range.MEd	d=E dd/MM – E dd/MM|M=E dd/MM – E dd/MM
+date.japanese.range.MMMEd	d=E d – E d MMM|M=E d MMM – E d MMM
+date.japanese.range.Md	d=dd/MM – dd/MM|M=dd/MM – dd/MM
+date.japanese.range.yM	M=MM/y – MM/y GGGGG|y=MM/y – MM/y GGGGG
+date.japanese.range.yMEd	d=E, dd/MM/y – E, dd/MM/y GGGGG|M=E, dd/MM/y – E, dd/MM/y GGGGG|y=E, dd/MM/y – E, dd/MM/y GGGGG
+date.japanese.range.yMMMEd	d=E, d – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.japanese.range.yMd	d=dd/MM/y – dd/MM/y GGGGG|M=dd/MM/y – dd/MM/y GGGGG|y=dd/MM/y – dd/MM/y GGGGG
+date.japanese.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
 list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, and {1}
 patterns.latn	#,##,##0.###|#,##,##0%|¤#,##,##0.00|¤ #,##,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}–{1}
 unit.narrow.kilometer-per-hour	km/h||{0}kph
 unit.short.kilometer-per-hour	km/hour||{0} kph
+zone.meta.Gulf	|Gulf Standard Time|||GST|
+zone.meta.India	|India Standard Time|||IST|
 =en-IO
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 =en-IT
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
 =en-JE
 currency.GBP	UK Pound|£||UK pounds|one=UK pound
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 =en-JM
 currency.JMD	Jamaican Dollar|$||Jamaican dollars|one=Jamaican dollar
 =en-JP
+date.chinese.format.EHm	E HH:mm
+date.chinese.format.EHms	E HH:mm:ss
+date.chinese.format.H	HH
+date.chinese.format.Hm	HH:mm
+date.chinese.format.Hms	HH:mm:ss
+date.chinese.format.MEd	E, M/d
+date.chinese.format.Md	M/d
+date.chinese.range.H	H=HH – HH
+date.chinese.range.Hm	H=HH:mm – HH:mm|m=HH:mm – HH:mm
+date.chinese.range.Hmv	H=HH:mm – HH:mm v|m=HH:mm – HH:mm v
+date.chinese.range.Hv	H=HH – HH v
+date.chinese.range.MEd	d=E, M/d – E, M/d|M=E, M/d – E, M/d
+date.chinese.range.Md	d=M/d – M/d|M=M/d – M/d
+date.generic.format.EHm	E H:mm
+date.generic.format.EHms	E H:mm:ss
+date.generic.format.Gy	G y
+date.generic.format.GyMd	GGGGG y/MM/dd
+date.generic.format.MEd	E, MM/dd
+date.generic.format.Md	MM/dd
+date.generic.format.y	G y
+date.generic.format.yyyy	G y
+date.generic.format.yyyyM	GGGGG y/MM
+date.generic.format.yyyyMEd	GGGGG y/MM/dd, E
+date.generic.format.yyyyMd	GGGGG y/MM/dd
+date.generic.range.Gy	G=G y – G y|y=G y – y
+date.generic.range.GyM	G=GGGGG y/MM – GGGGG y/MM|M=GGGGG y/MM – y/MM|y=GGGGG y/MM – y/MM
+date.generic.range.GyMEd	d=GGGGG y/MM/dd, E – E, y/MM/dd, E|G=GGGGG y/MM/dd, E – GGGGG y/MM/dd, E|M=GGGGG y/MM/dd, E – y/MM/dd, E|y=GGGGG y/MM/dd, E – E, y/MM/dd, E
+date.generic.range.GyMd	d=GGGGG y/MM/dd – y/MM/dd|G=GGGGG y/MM/dd – GGGGG y/MM/dd|M=GGGGG y/MM/dd – y/MM/dd|y=GGGGG y/MM/dd – y/MM/dd
+date.generic.range.H	H=H – H
+date.generic.range.Hm	H=H:mm – H:mm|m=H:mm – H:mm
+date.generic.range.Hmv	H=H:mm – H:mm v|m=H:mm – H:mm v
+date.generic.range.Hv	H=H – H v
+date.generic.range.MEd	d=E, MM/dd – E, MM/dd|M=E, MM/dd – E, MM/dd
+date.generic.range.Md	d=MM/dd – MM/dd|M=MM/dd – MM/dd
+date.generic.range.yM	M=GGGGG y/MM – y/MM|y=GGGGG y/MM – yMM
+date.generic.range.yMEd	d=GGGGG y/MM/dd, E – y/MM/dd, E|M=GGGGG y/MM/dd, E – y/MM/dd, E|y=GGGGG y/MM/dd, E – y/MM/dd, E
+date.generic.range.yMd	d=GGGGG y/MM/dd – y/MM/dd|M=GGGGG y/MM/dd – y/MM/dd|y=GGGGG y/MM/dd – y/MM/dd
+date.generic.styles	EEEE, MMMM d, y G|MMMM d, y G|MMM d, y G|GGGGG y/MM/dd
+date.gregorian.format.GyMd	y/MM/dd G
+date.gregorian.format.H	H
+date.gregorian.format.Hm	H:mm
+date.gregorian.format.Hms	H:mm:ss
+date.gregorian.format.Hmsv	H:mm:ss v
+date.gregorian.format.Hmv	H:mm v
+date.gregorian.format.yM	MM/y
+date.gregorian.format.yMEd	E, y/MM/dd
+date.gregorian.format.yMd	y/MM/dd
+date.gregorian.range.GyM	G=MM/y G – MM/y G|M=MM/y – MM/y G|y=MM/y – MM/y G
+date.gregorian.range.GyMEd	d=E, y/MM/dd – E, y/MM/dd G|G=E, y/MM/dd G – E, y/MM/dd G|M=E, y/MM/dd – E, y/MM/dd G|y=E, y/MM/dd – E, y/MM/dd G
+date.gregorian.range.GyMd	d=y/MM/dd – y/MM/dd G|G=y/MM/dd G – y/MM/dd G|M=y/MM/dd – y/MM/dd G|y=y/MM/dd – y/MM/dd G
+date.gregorian.range.yM	M=MM/y – MM/y|y=MM/y – MM/y
+date.gregorian.range.yMEd	d=E, y/MM/dd – E, y/MM/dd|M=E, y/MM/dd – E, y/MM/dd|y=E, y/MM/dd – E, y/MM/dd
+date.gregorian.range.yMd	d=y/MM/dd – y/MM/dd|M=y/MM/dd – y/MM/dd|y=y/MM/dd – y/MM/dd
+date.gregorian.styles	EEEE, MMMM d, y|MMMM d, y|MMM d, y|y/MM/dd
+date.gregorian.times	H:mm:ss zzzz|H:mm:ss z|H:mm:ss|H:mm
+date.hebrew.format.Gy	y G
+date.islamic.format.Gy	y G
+date.islamic.format.GyMd	M/d/y G
+date.islamic.format.MEd	E, M/d
+date.islamic.format.Md	M/d
+date.islamic.format.y	y G
+date.islamic.format.yyyy	y G
+date.islamic.format.yyyyM	M/y G
+date.islamic.format.yyyyMEd	E, M/d/y G
+date.islamic.format.yyyyMd	M/d/y G
+date.islamic.styles	EEEE, MMMM d, y G|MMMM d, y G|MMM d, y G|M/d/y G
+date.japanese.format.GyMMMEEEEd	G y MMMM d, EEEE
+date.japanese.format.GyMMMEd	G y MMM d, E
+date.japanese.format.GyMMMd	G y MMM d
+date.japanese.format.MEd	E, M/d
+date.japanese.format.Md	M/d
+date.japanese.format.y	y G
+date.japanese.format.yyyyM	
+date.japanese.format.yyyyMEEEEd	GGGGG y MMMM d, EEEE
+date.japanese.format.yyyyMEd	GGGGG y/MM/dd EEEE
+date.japanese.format.yyyyMM	GGGGG y MM
+date.japanese.format.yyyyMMM	G y MMM
+date.japanese.format.yyyyMMMEd	G y MMM d, E
+date.japanese.format.yyyyMMMM	G y MMMM
+date.japanese.format.yyyyMMMd	G y MMM d
+date.japanese.format.yyyyMd	
+date.japanese.range.Gy	G=G y – G y|y=G y – y
+date.japanese.range.GyM	G=G y/MM – G y/MM|M=G y/MM – y/MM|y=G y/MM – y/MM
+date.japanese.range.GyMEd	d=G y/MM/dd – y/MM/dd, E|G=G y/MM/dd – G y/MM/dd, E|M=G y/MM/dd, E – y/MM/dd, E|y=G y/MM/dd, E – y/MM/dd, E
+date.japanese.range.GyMMM	G=G y MMM – G y MMM|M=G y MMM – MMM|y=G y MMM – y MMM
+date.japanese.range.GyMMMEd	d=G y MMM d, E – MMM d, E|G=G y MMM d, E – G y MMM d, E|M=G y MMM d, E – MMM d, E|y=G y MMM d, E – y MMM d, E
+date.japanese.range.GyMMMd	d=G y MMM d – d|G=G y MMM d – G y MMM d|M=G y MMM d – MMM d|y=G y MMM d – y MMM
+date.japanese.range.GyMd	d=G y/MM/dd – y/MM/dd|G=G y/MM/dd – G y/MM/dd|M=G y/MM/dd – y/MM/dd|y=G y/MM/dd – y/MM/dd
+date.japanese.range.H	H=HH – HH
+date.japanese.range.MEd	d=MM/dd, E – MM/dd, E|M=M/dd, E – MM/dd, E
+date.japanese.range.Md	d=M/d – M/d|M=M/d – M/d
+date.japanese.range.y	y=y – y
+date.japanese.range.yM	M=y/MM – y/MM|y=y/MM – y/MM
+date.japanese.range.yMEd	d=y/MM/dd, E – y/MM/dd, E|M=y/MM/dd, E – y/MM/dd, E|y=y/MM/dd, E – y/MM/dd, E
+date.japanese.range.yMMM	M=y MMM – MMM|y=y MMM – y MMM
+date.japanese.range.yMMMEd	d=y MMM d, E – E, MMM d, E|M=y MMM d, E – MMM d, E|y=y MMM d, E – y MMM d, E
+date.japanese.range.yMMMM	M=y MMMM – MMMM|y=y MMMM – y MMMM
+date.japanese.range.yMMMd	d=y MMM d – d|M=y MMM d – MMM d|y=y MMM d – y MMM d
+date.japanese.range.yMd	d=y/MM/dd – y/MM/dd|M=y/MM/dd – y/MM/dd|y=y/MM/dd – y/MM/dd
+date.japanese.styles	G y MMMM d, EEEE|G y MMMM d|G y MMM d|GGGGG y/MM/dd
+zone.meta.Alaska	Alaska Time|Alaska Standard Time|Alaska Daylight Time|||
+zone.meta.America_Central	Central Time|Central Standard Time|Central Daylight Time|||
+zone.meta.America_Eastern	Eastern Time|Eastern Standard Time|Eastern Daylight Time|||
+zone.meta.America_Mountain	Mountain Time|Mountain Standard Time|Mountain Daylight Time|||
+zone.meta.America_Pacific	Pacific Time|Pacific Standard Time|Pacific Daylight Time|||
+zone.meta.Atlantic	Atlantic Time|Atlantic Standard Time|Atlantic Daylight Time|||
+zone.meta.Hawaii	|Hawaii-Aleutian Standard Time||||
+zone.meta.Hawaii_Aleutian	Hawaii-Aleutian Time|Hawaii-Aleutian Standard Time|Hawaii-Aleutian Daylight Time|||
 =en-KE
 currency.KES	Kenyan Shilling|Ksh||Kenyan shillings|one=Kenyan shilling
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+zone.meta.Africa_Central	|Central Africa Time|||CAT|
+zone.meta.Africa_Eastern	|East Africa Time|||EAT|
+zone.meta.Africa_Southern	|South Africa Standard Time|||SAST|
+zone.meta.Africa_Western	|West Africa Time||WAT|WAT|WAST
 =en-KI
 currency.AUD	Australian Dollar|$||Australian dollars|one=Australian dollar
 =en-KN
@@ -2445,37 +4178,111 @@ unit.narrow.fahrenheit	°F||{0}°
 currency.XCD	East Caribbean Dollar|$||East Caribbean dollars|one=East Caribbean dollar
 =en-LR
 currency.LRD	Liberian Dollar|$||Liberian dollars|one=Liberian dollar
+zone.meta.Africa_Central	|Central Africa Time|||CAT|
+zone.meta.Africa_Eastern	|East Africa Time|||EAT|
+zone.meta.Africa_Southern	|South Africa Standard Time|||SAST|
+zone.meta.Africa_Western	|West Africa Time||WAT|WAT|WAST
 =en-LS
 currency.ZAR	South African Rand|R||South African rand
+zone.meta.Africa_Central	|Central Africa Time|||CAT|
+zone.meta.Africa_Eastern	|East Africa Time|||EAT|
+zone.meta.Africa_Southern	|South Africa Standard Time|||SAST|
+zone.meta.Africa_Western	|West Africa Time||WAT|WAT|WAST
 =en-LT
 symbols.latn	,| |%|+|-|~|E|∞|NaN|:||
 =en-LV
 symbols.latn	,| |%|+|-|~|E|∞|NaN|:||
 =en-MG
 currency.MGA	Malagasy Ariary|Ar||Malagasy ariary
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+zone.meta.Africa_Central	|Central Africa Time|||CAT|
+zone.meta.Africa_Eastern	|East Africa Time|||EAT|
+zone.meta.Africa_Southern	|South Africa Standard Time|||SAST|
+zone.meta.Africa_Western	|West Africa Time||WAT|WAT|WAST
 =en-MH
+zone.meta.Alaska	Alaska Time|Alaska Standard Time|Alaska Daylight Time|||
+zone.meta.America_Central	Central Time|Central Standard Time|Central Daylight Time|||
+zone.meta.America_Eastern	Eastern Time|Eastern Standard Time|Eastern Daylight Time|||
+zone.meta.America_Mountain	Mountain Time|Mountain Standard Time|Mountain Daylight Time|||
+zone.meta.America_Pacific	Pacific Time|Pacific Standard Time|Pacific Daylight Time|||
+zone.meta.Atlantic	Atlantic Time|Atlantic Standard Time|Atlantic Daylight Time|||
+zone.meta.Hawaii	|Hawaii-Aleutian Standard Time||||
+zone.meta.Hawaii_Aleutian	Hawaii-Aleutian Time|Hawaii-Aleutian Standard Time|Hawaii-Aleutian Daylight Time|||
 =en-MO
 currency.MOP	Macanese Pataca|MOP$||Macanese patacas|one=Macanese pataca
+zone.meta.Hong_Kong	Hong Kong Time|Hong Kong Standard Time|Hong Kong Summer Time|HKT|HKT|HKST
+zone.meta.Macau	Macao Time|Macao Standard Time|Macao Summer Time|MST|MST|MDT
 =en-MP
+zone.meta.Alaska	Alaska Time|Alaska Standard Time|Alaska Daylight Time|||
+zone.meta.America_Central	Central Time|Central Standard Time|Central Daylight Time|||
+zone.meta.America_Eastern	Eastern Time|Eastern Standard Time|Eastern Daylight Time|||
+zone.meta.America_Mountain	Mountain Time|Mountain Standard Time|Mountain Daylight Time|||
+zone.meta.America_Pacific	Pacific Time|Pacific Standard Time|Pacific Daylight Time|||
+zone.meta.Atlantic	Atlantic Time|Atlantic Standard Time|Atlantic Daylight Time|||
+zone.meta.Hawaii	|Hawaii-Aleutian Standard Time||||
+zone.meta.Hawaii_Aleutian	Hawaii-Aleutian Time|Hawaii-Aleutian Standard Time|Hawaii-Aleutian Daylight Time|||
 =en-MS
 currency.XCD	East Caribbean Dollar|$||East Caribbean dollars|one=East Caribbean dollar
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 =en-MT
 currency.GBP	British Pound|GB£|£|British pounds|one=British pound
+date.chinese.format.MMMd	d MMM
+date.generic.format.yyyyMMMEd	E, dd MMM y G
+date.generic.format.yyyyMMMd	dd MMM y G
+date.generic.styles	EEEE, d MMMM y G|dd MMMM y G|dd MMM y G|dd/MM/y GGGGG
+date.gregorian.format.MMMd	dd MMM
+date.gregorian.format.yMMMEd	E, dd MMM y
+date.gregorian.format.yMMMd	dd MMM y
+date.gregorian.styles	EEEE, d MMMM y|dd MMMM y|dd MMM y|dd/MM/y
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+date.hebrew.format.MMMd	d MMM
+date.islamic.format.MMMd	d MMM
+date.islamic.format.yyyyMMMEd	E, d MMM y G
+date.islamic.format.yyyyMMMd	d MMM y G
+date.islamic.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
+date.japanese.format.MMMd	d MMM
+date.japanese.format.yyyyMMMEd	E, d MMM y G
+date.japanese.format.yyyyMMMd	d MMM y G
+date.japanese.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
 =en-MU
 currency.MUR	Mauritian Rupee|Rs||Mauritian rupees|one=Mauritian rupee
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+zone.meta.Africa_Central	|Central Africa Time|||CAT|
+zone.meta.Africa_Eastern	|East Africa Time|||EAT|
+zone.meta.Africa_Southern	|South Africa Standard Time|||SAST|
+zone.meta.Africa_Western	|West Africa Time||WAT|WAT|WAST
 =en-MV
 currency.MVR	Maldivian Rufiyaa|Rf||Maldivian rufiyaa
+date.generic.join	{1}, {0}|{1}, {0}|{1}, {0}|{1}, {0}
+date.gregorian.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.styles	EEEE d MMMM y|d MMMM y|dd-MM-y|d-M-yy
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 patterns.latn	#,##0.###|#,##0%|¤ #,##0.00|¤ #,##0.00|¤ #,##0.00|¤ #,##0.00|{0}–{1}
 =en-MW
 currency.MWK	Malawian Kwacha|MK||Malawian kwachas|one=Malawian kwacha
+zone.meta.Africa_Central	|Central Africa Time|||CAT|
+zone.meta.Africa_Eastern	|East Africa Time|||EAT|
+zone.meta.Africa_Southern	|South Africa Standard Time|||SAST|
+zone.meta.Africa_Western	|West Africa Time||WAT|WAT|WAST
 =en-MY
 currency.MYR	Malaysian Ringgit|RM||Malaysian ringgits|one=Malaysian ringgit
+zone.meta.Malaysia	|Malaysia Time|||MYT|
 =en-NA
 currency.NAD	Namibian Dollar|$||Namibian dollars|one=Namibian dollar
+zone.meta.Africa_Central	|Central Africa Time|||CAT|
+zone.meta.Africa_Eastern	|East Africa Time|||EAT|
+zone.meta.Africa_Southern	|South Africa Standard Time|||SAST|
+zone.meta.Africa_Western	|West Africa Time||WAT|WAT|WAST
 =en-NF
 currency.AUD	Australian Dollar|$||Australian dollars|one=Australian dollar
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 =en-NG
 currency.NGN	Nigerian Naira|₦||Nigerian nairas|one=Nigerian naira
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+zone.meta.Africa_Central	|Central Africa Time|||CAT|
+zone.meta.Africa_Eastern	|East Africa Time|||EAT|
+zone.meta.Africa_Southern	|South Africa Standard Time|||SAST|
+zone.meta.Africa_Western	|West Africa Time||WAT|WAT|WAST
 =en-NL
 patterns.latn	#,##0.###|#,##0%|¤ #,##0.00;¤ -#,##0.00|¤ #,##0.00;¤ -#,##0.00|¤ #,##0.00;(¤ #,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}–{1}
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
@@ -2485,20 +4292,62 @@ patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00
 symbols.latn	,| |%|+|-|~|E|∞|NaN|:||
 =en-NR
 currency.AUD	Australian Dollar|$||Australian dollars|one=Australian dollar
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 =en-NU
 currency.NZD	New Zealand Dollar|$||New Zealand dollars|one=New Zealand dollar
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 =en-NZ
 currency.NZD	New Zealand Dollar|$||New Zealand dollars|one=New Zealand dollar
+date.chinese.format.Md	dd/MM
+date.chinese.range.MEd	d=E dd/MM – E dd/MM|M=E dd/MM – E dd/MM
+date.chinese.range.MMMEd	d=E d – E d MMM|M=E d MMM – E d MMM
+date.chinese.range.Md	d=dd/MM – dd/MM|M=dd/MM – dd/MM
+date.generic.format.yyyyMd	d/MM/y G
+date.generic.range.yM	M=MM/y – MM/y G|y=MM/y – MM/y G
+date.generic.range.yMEd	d=E, d/MM/y – E, d/MM/y G|M=E, d/MM/y – E, d/MM/y G|y=E, d/MM/y – E, d/MM/y G
+date.generic.range.yMd	d=d/MM/y – d/MM/y G|M=d/MM/y – d/MM/y G|y=d/MM/y – d/MM/y G
+date.generic.styles	EEEE, d MMMM y G|d MMMM y G|d/MM/y G|d/MM/y GGGGG
+date.gregorian.format.Md	d/M
+date.gregorian.format.yMd	d/MM/y
+date.gregorian.range.MEd	d=E, d/MM – E, d/MM|M=E, d/MM – E, d/MM
+date.gregorian.range.MMMEd	d=E, d – E, d MMM|M=E, d MMM – E, d MMM
+date.gregorian.range.Md	d=d/MM – d/MM|M=d/MM – d/MM
+date.gregorian.range.yMEd	d=E, d/MM/y – E, d/MM/y|M=E, d/MM/y – E, d/MM/y|y=E, d/MM/y – E, d/MM/y
+date.gregorian.range.yMd	d=d/MM/y – d/MM/y|M=d/MM/y – d/MM/y|y=d/MM/y – d/MM/y
+date.islamic.format.Md	dd/MM
+date.islamic.format.yyyyMd	dd/MM/y GGGGG
+date.islamic.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
+date.japanese.format.Md	dd/MM
+date.japanese.format.yyyyMd	dd/MM/y GGGGG
+date.japanese.range.MEd	d=E dd/MM – E dd/MM|M=E dd/MM – E dd/MM
+date.japanese.range.MMMEd	d=E d – E d MMM|M=E d MMM – E d MMM
+date.japanese.range.Md	d=dd/MM – dd/MM|M=dd/MM – dd/MM
+date.japanese.range.yM	M=MM/y – MM/y GGGGG|y=MM/y – MM/y GGGGG
+date.japanese.range.yMEd	d=E, dd/MM/y – E, dd/MM/y GGGGG|M=E, dd/MM/y – E, dd/MM/y GGGGG|y=E, dd/MM/y – E, dd/MM/y GGGGG
+date.japanese.range.yMd	d=dd/MM/y – dd/MM/y GGGGG|M=dd/MM/y – dd/MM/y GGGGG|y=dd/MM/y – dd/MM/y GGGGG
+date.japanese.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
+zone.meta.Australia_Central	Australian Central Time|Australian Central Standard Time|Australian Central Daylight Time|ACT|ACST|ACDT
+zone.meta.Australia_CentralWestern	Australian Central Western Time|Australian Central Western Standard Time|Australian Central Western Daylight Time|ACWT|ACWST|ACWDT
+zone.meta.Australia_Eastern	Australian Eastern Time|Australian Eastern Standard Time|Australian Eastern Daylight Time|AET|AEST|AEDT
+zone.meta.Australia_Western	Australian Western Time|Australian Western Standard Time|Australian Western Daylight Time|AWT|AWST|AWDT
+zone.meta.Chatham	Chatham Time|Chatham Standard Time|Chatham Daylight Time|CHAT|CHAST|CHADT
+zone.meta.Lord_Howe	Lord Howe Time|Lord Howe Standard Time|Lord Howe Daylight Time|LHT|LHST|LHDT
+zone.meta.New_Zealand	New Zealand Time|New Zealand Standard Time|New Zealand Daylight Time|NZT|NZST|NZDT
 =en-PG
 currency.PGK	Papua New Guinean Kina|K||Papua New Guinean kina
 =en-PH
 =en-PK
 currency.PKR	Pakistani Rupee|Rs||Pakistani rupees|one=Pakistani rupee
+date.generic.styles	EEEE, d MMMM y G|d MMMM y G|dd-MMM-y G|dd/MM/y GGGGG
+date.gregorian.styles	EEEE, d MMMM y|d MMMM y|dd-MMM-y|dd/MM/y
+date.islamic.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
+date.japanese.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
 =en-PL
 patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤;(#,##0.00 ¤)|#,##0.00 ¤;(#,##0.00 ¤)|{0}–{1}
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
 =en-PN
 currency.NZD	New Zealand Dollar|$||New Zealand dollars|one=New Zealand dollar
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 =en-PR
 =en-PT
 patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤;(#,##0.00 ¤)|#,##0.00 ¤;(#,##0.00 ¤)|{0}–{1}
@@ -2510,17 +4359,66 @@ patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤;(#,##0.00�
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
 =en-RW
 currency.RWF	Rwandan Franc|RF||Rwandan francs|one=Rwandan franc
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+zone.meta.Africa_Central	|Central Africa Time|||CAT|
+zone.meta.Africa_Eastern	|East Africa Time|||EAT|
+zone.meta.Africa_Southern	|South Africa Standard Time|||SAST|
+zone.meta.Africa_Western	|West Africa Time||WAT|WAT|WAST
 =en-SB
 currency.SBD	Solomon Islands Dollar|$||Solomon Islands dollars|one=Solomon Islands dollar
 =en-SC
 currency.SCR	Seychellois Rupee|SR||Seychellois rupees|one=Seychellois rupee
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 =en-SD
+zone.meta.Africa_Central	|Central Africa Time|||CAT|
+zone.meta.Africa_Eastern	|East Africa Time|||EAT|
+zone.meta.Africa_Southern	|South Africa Standard Time|||SAST|
+zone.meta.Africa_Western	|West Africa Time||WAT|WAT|WAST
 =en-SE
 currency.SEK	Swedish Krona|kr||Swedish kronor|one=Swedish krona
+date.generic.format.yyyyM	y-MM G
+date.generic.format.yyyyMEd	E y-MM-dd G
+date.generic.format.yyyyMd	y-MM-dd G
+date.generic.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|G y-MM-dd
+date.gregorian.format.yM	y-MM
+date.gregorian.format.yMEd	E, y-MM-dd
+date.gregorian.format.yMd	y-MM-dd
+date.gregorian.styles	EEEE, d MMMM y|d MMMM y|d MMM y|y-MM-dd
+date.islamic.format.yyyyM	MM/y GGGGG
+date.islamic.format.yyyyMEd	E, dd/MM/y GGGGG
+date.islamic.format.yyyyMd	dd/MM/y GGGGG
+date.islamic.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
+date.japanese.format.yyyyM	MM/y GGGGG
+date.japanese.format.yyyyMEd	E, dd/MM/y GGGGG
+date.japanese.format.yyyyMd	dd/MM/y GGGGG
+date.japanese.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
 patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
 symbols.latn	,| |%|+|-|~|×10^|∞|NaN|:||
 =en-SG
 currency.SGD	Singapore Dollar|$||Singapore dollars|one=Singapore dollar
+date.chinese.range.MEd	d=E dd/MM – E dd/MM|M=E dd/MM – E dd/MM
+date.chinese.range.MMMEd	d=E d – E d MMM|M=E d MMM – E d MMM
+date.generic.format.yyyyMEd	E, d/M/y GGGGG
+date.generic.range.yMEd	d=E, d/M/y – E, d/M/y G|M=E, d/M/y – E, d/M/y G|y=E, d/M/y – E, d/M/y G
+date.generic.range.yMMMEd	d=E, d MMM – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.generic.range.yMd	d=d/M/y – d/M/y G|M=d/M/y – d/M/y G|y=d/M/y – d/M/y G
+date.generic.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|d/M/yy GGGGG
+date.gregorian.range.MEd	d=E, d/M – E, d/M|M=E, d/M – E, d/M
+date.gregorian.range.MMMEd	d=E, d MMM – E, d MMM|M=E, d MMM – E, d MMM
+date.gregorian.range.yMEd	d=E, d/M/y – E, d/M/y|M=E, d/M/y – E, d/M/y|y=E, d/M/y – E, d/M/y
+date.gregorian.range.yMMMEd	d=E, d MMM – E, d MMM y|M=E, d MMM – E, d MMM y|y=E, d MMM y – E, d MMM y
+date.gregorian.range.yMd	d=d/M/y – d/M/y|M=d/M/y – d/M/y|y=d/M/y – d/M/y
+date.gregorian.styles	EEEE, d MMMM y|d MMMM y|d MMM y|d/M/yy
+date.hebrew.range.MMMEd	
+date.islamic.format.yyyyMEd	E, dd/MM/y GGGGG
+date.islamic.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
+date.japanese.format.yyyyMEd	E, dd/MM/y GGGGG
+date.japanese.range.MEd	d=E dd/MM – E dd/MM|M=E dd/MM – E dd/MM
+date.japanese.range.MMMEd	d=E d – E d MMM|M=E d MMM – E d MMM
+date.japanese.range.yMEd	d=E, dd/MM/y – E, dd/MM/y GGGGG|M=E, dd/MM/y – E, dd/MM/y GGGGG|y=E, dd/MM/y – E, dd/MM/y GGGGG
+date.japanese.range.yMMMEd	d=E, d – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.japanese.range.yMd	d=dd/MM/y – dd/MM/y GGGGG|M=dd/MM/y – dd/MM/y GGGGG|y=dd/MM/y – dd/MM/y GGGGG
+date.japanese.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
 name.short.field.month	mth
 relative.narrow.quarter.auto	-1=last qtr|0=this qtr|1=next qtr
 relative.short.month.auto	-1=last mth|0=this mth|1=next mth
@@ -2529,9 +4427,12 @@ relative.short.month.past	{0} mth ago
 relative.short.quarter.auto	-1=last qtr|0=this qtr|1=next qtr
 relative.short.quarter.future	in {0} qtrs|one=in {0} qtr
 relative.short.quarter.past	{0} qtrs ago|one={0} qtr ago
+zone.meta.Malaysia	|Malaysia Time|||MYT|
+zone.meta.Singapore	|Singapore Standard Time|||SGT|
 =en-SH
 currency.GBP	British Pound|GB£|£|British pounds|one=British pound
 currency.SHP	St Helena Pound|£||St Helena pounds|one=St Helena pound
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 =en-SI
 patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤;(#,##0.00 ¤)|#,##0.00 ¤;(#,##0.00 ¤)|{0}–{1}
 symbols.latn	,|.|%|+|-|~|e|∞|NaN|:||
@@ -2540,28 +4441,53 @@ patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤;(#,##0.00�
 symbols.latn	,| |%|+|-|~|e|∞|NaN|:||
 =en-SL
 currency.SLE	Sierra Leonean Leone|Le||Sierra Leonean leones|one=Sierra Leonean leone
+zone.meta.Africa_Central	|Central Africa Time|||CAT|
+zone.meta.Africa_Eastern	|East Africa Time|||EAT|
+zone.meta.Africa_Southern	|South Africa Standard Time|||SAST|
+zone.meta.Africa_Western	|West Africa Time||WAT|WAT|WAST
 =en-SS
 currency.GBP	British Pound|GB£|£|British pounds|one=British pound
 currency.SSP	South Sudanese Pound|£||South Sudanese pounds|one=South Sudanese pound
+zone.meta.Africa_Central	|Central Africa Time|||CAT|
+zone.meta.Africa_Eastern	|East Africa Time|||EAT|
+zone.meta.Africa_Southern	|South Africa Standard Time|||SAST|
+zone.meta.Africa_Western	|West Africa Time||WAT|WAT|WAST
 =en-SX
 currency.ANG	Netherlands Antillean Guilder|NAf.||Netherlands Antillean guilders|one=Netherlands Antillean guilder
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 =en-SZ
 currency.SZL	Swazi Lilangeni|E||Swazi emalangeni|one=Swazi lilangeni
+zone.meta.Africa_Central	|Central Africa Time|||CAT|
+zone.meta.Africa_Eastern	|East Africa Time|||EAT|
+zone.meta.Africa_Southern	|South Africa Standard Time|||SAST|
+zone.meta.Africa_Western	|West Africa Time||WAT|WAT|WAST
 =en-TC
 =en-TK
 currency.NZD	New Zealand Dollar|$||New Zealand dollars|one=New Zealand dollar
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 =en-TO
 currency.TOP	Tongan Paʻanga|T$||Tongan paʻanga
 =en-TT
 currency.TTD	Trinidad & Tobago Dollar|$||Trinidad & Tobago dollars|one=Trinidad & Tobago dollar
 =en-TV
 currency.AUD	Australian Dollar|$||Australian dollars|one=Australian dollar
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
 =en-TZ
 currency.TZS	Tanzanian Shilling|TSh||Tanzanian shillings|one=Tanzanian shilling
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+zone.meta.Africa_Central	|Central Africa Time|||CAT|
+zone.meta.Africa_Eastern	|East Africa Time|||EAT|
+zone.meta.Africa_Southern	|South Africa Standard Time|||SAST|
+zone.meta.Africa_Western	|West Africa Time||WAT|WAT|WAST
 =en-UA
 symbols.latn	,| |%|+|-|~|E|∞|NaN|:||
 =en-UG
 currency.UGX	Ugandan Shilling|USh||Ugandan shillings|one=Ugandan shilling
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+zone.meta.Africa_Central	|Central Africa Time|||CAT|
+zone.meta.Africa_Eastern	|East Africa Time|||EAT|
+zone.meta.Africa_Southern	|South Africa Standard Time|||SAST|
+zone.meta.Africa_Western	|West Africa Time||WAT|WAT|WAST
 =en-UM
 =en-VC
 currency.XCD	East Caribbean Dollar|$||East Caribbean dollars|one=East Caribbean dollar
@@ -2573,8 +4499,93 @@ currency.VUV	Vanuatu Vatu|VT||Vanuatu vatu
 currency.WST	Samoan Tala|WS$||Samoan tala
 =en-ZA
 currency.ZAR	South African Rand|R||South African rand
+date.chinese.format.MEd	E, dd/MM
+date.chinese.format.MMMEd	E, d MMM
+date.chinese.format.MMMd	d MMM
+date.chinese.format.Md	dd/MM
+date.generic.format.yyyyMEd	E, G y/MM/dd
+date.generic.format.yyyyMMMEd	E, dd MMM y G
+date.generic.format.yyyyMMMd	dd MMM y G
+date.generic.format.yyyyMd	G y/MM/dd
+date.generic.styles	EEEE, dd MMMM y G|dd MMMM y G|dd MMM y G|GGGGG y/MM/dd
+date.gregorian.format.MEd	E, MM/dd
+date.gregorian.format.MMMEd	E, dd MMM
+date.gregorian.format.MMMd	dd MMM
+date.gregorian.format.Md	MM/dd
+date.gregorian.format.yMEd	E, y/MM/dd
+date.gregorian.format.yMMMEd	E, dd MMM y
+date.gregorian.format.yMMMd	dd MMM y
+date.gregorian.format.yMd	y/MM/dd
+date.gregorian.styles	EEEE, dd MMMM y|dd MMMM y|dd MMM y|y/MM/dd
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+date.hebrew.format.MMMEd	E, d MMM
+date.hebrew.format.MMMd	d MMM
+date.islamic.format.MMMd	d MMM
+date.islamic.format.Md	dd/MM
+date.islamic.format.yyyyMEd	E, dd/MM/y GGGGG
+date.islamic.format.yyyyMMMEd	E, d MMM y G
+date.islamic.format.yyyyMMMd	d MMM y G
+date.islamic.format.yyyyMd	dd/MM/y GGGGG
+date.islamic.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
+date.japanese.format.MEd	E, dd/MM
+date.japanese.format.MMMEd	E, d MMM
+date.japanese.format.MMMd	d MMM
+date.japanese.format.Md	dd/MM
+date.japanese.format.yyyyMEd	E, dd/MM/y GGGGG
+date.japanese.format.yyyyMMMEd	E, d MMM y G
+date.japanese.format.yyyyMMMd	d MMM y G
+date.japanese.format.yyyyMd	dd/MM/y GGGGG
+date.japanese.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
 patterns.latn	#,##0.###|#,##0%|¤#,##0.00|¤#,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}–{1}
 symbols.latn	,| |%|+|-|~|E|∞|NaN|:||
+zone.meta.Africa_Central	|Central Africa Time|||CAT|
+zone.meta.Africa_Eastern	|East Africa Time|||EAT|
+zone.meta.Africa_Southern	|South Africa Standard Time|||SAST|
+zone.meta.Africa_Western	|West Africa Time||WAT|WAT|WAST
 =en-ZM
 currency.ZMW	Zambian Kwacha|K|ZK|Zambian kwachas|one=Zambian kwacha
+zone.meta.Africa_Central	|Central Africa Time|||CAT|
+zone.meta.Africa_Eastern	|East Africa Time|||EAT|
+zone.meta.Africa_Southern	|South Africa Standard Time|||SAST|
+zone.meta.Africa_Western	|West Africa Time||WAT|WAT|WAST
 =en-ZW
+date.chinese.format.MMMEd	E, d MMM
+date.chinese.format.MMMd	d MMM
+date.chinese.format.Md	dd/MM
+date.generic.format.MEd	E, dd/MM
+date.generic.format.yyyyMEd	E, d/M/y G
+date.generic.format.yyyyMMMEd	E, dd MMM, y G
+date.generic.format.yyyyMMMd	dd MMM, y G
+date.generic.format.yyyyMd	d/M/y G
+date.generic.styles	EEEE, dd MMMM y G|dd MMMM y G|dd MMM,y G|d/M/y GGGGG
+date.gregorian.format.MEd	E, d/M
+date.gregorian.format.MMMEd	E, dd MMM
+date.gregorian.format.MMMd	dd MMM
+date.gregorian.format.Md	d/M
+date.gregorian.format.yMEd	E, d/M/y
+date.gregorian.format.yMMMEd	E, dd MMM, y
+date.gregorian.format.yMMMd	dd MMM, y
+date.gregorian.format.yMd	d/M/y
+date.gregorian.styles	EEEE, dd MMMM y|dd MMMM y|dd MMM,y|d/M/y
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+date.hebrew.format.MMMEd	E, d MMM
+date.hebrew.format.MMMd	d MMM
+date.islamic.format.MMMd	d MMM
+date.islamic.format.Md	dd/MM
+date.islamic.format.yyyyMEd	E, dd/MM/y GGGGG
+date.islamic.format.yyyyMMMEd	E, d MMM y G
+date.islamic.format.yyyyMMMd	d MMM y G
+date.islamic.format.yyyyMd	dd/MM/y GGGGG
+date.islamic.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
+date.japanese.format.MMMEd	E, d MMM
+date.japanese.format.MMMd	d MMM
+date.japanese.format.Md	dd/MM
+date.japanese.format.yyyyMEd	E, dd/MM/y GGGGG
+date.japanese.format.yyyyMMMEd	E, d MMM y G
+date.japanese.format.yyyyMMMd	d MMM y G
+date.japanese.format.yyyyMd	dd/MM/y GGGGG
+date.japanese.styles	EEEE, d MMMM y G|d MMMM y G|d MMM y G|dd/MM/y GGGGG
+zone.meta.Africa_Central	|Central Africa Time|||CAT|
+zone.meta.Africa_Eastern	|East Africa Time|||EAT|
+zone.meta.Africa_Southern	|South Africa Standard Time|||SAST|
+zone.meta.Africa_Western	|West Africa Time||WAT|WAT|WAST

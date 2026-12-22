@@ -227,6 +227,340 @@ currency.YER	也门里亚尔||
 currency.ZAR	南非兰特||R
 currency.ZMW	赞比亚克瓦查||ZK
 currency.ZWG	津巴布韦金元||
+date.buddhist.era.a	佛历
+date.buddhist.format.GyMMM	Gy年MM月
+date.buddhist.format.GyMMMEd	Gy年MM月d日E
+date.buddhist.format.GyMMMd	Gy年MM月d日
+date.buddhist.format.GyMd	Gy-M-d
+date.buddhist.format.M	M月
+date.buddhist.format.MEd	M-dE
+date.buddhist.format.Md	M-d
+date.buddhist.format.yyyyM	Gy-M
+date.buddhist.format.yyyyMEd	Gy-M-d（E）
+date.buddhist.format.yyyyMMMEd	Gy年M月d日E
+date.buddhist.format.yyyyMd	Gy-M-d
+date.buddhist.month.fa	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.buddhist.month.fw	一月|二月|三月|四月|五月|六月|七月|八月|九月|十月|十一月|十二月
+date.buddhist.period.sw	midnight=午夜|am=上午|pm=下午|morning1=早上|morning2=上午|afternoon1=中午|afternoon2=下午|evening1=晚上|night1=凌晨
+date.buddhist.range.MMM	M=MMM – MMM
+date.buddhist.styles	Gy年M月d日EEEE|Gy年M月d日|Gy年M月d日|Gy-M-d
+date.chinese.between	{0}–{1}
+date.chinese.cycle.a	甲子|乙丑|丙寅|丁卯|戊辰|己巳|庚午|辛未|壬申|癸酉|甲戌|乙亥|丙子|丁丑|戊寅|己卯|庚辰|辛巳|壬午|癸未|甲申|乙酉|丙戌|丁亥|戊子|己丑|庚寅|辛卯|壬辰|癸巳|甲午|乙未|丙申|丁酉|戊戌|己亥|庚子|辛丑|壬寅|癸卯|甲辰|乙巳|丙午|丁未|戊申|己酉|庚戌|辛亥|壬子|癸丑|甲寅|乙卯|丙辰|丁巳|戊午|己未|庚申|辛酉|壬戌|癸亥
+date.chinese.format.EBhm	EB h:mm
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	rU年
+date.chinese.format.GyM	-
+date.chinese.format.GyMEEEEd	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	rU年MMM
+date.chinese.format.GyMMMEd	rU年MMMdE
+date.chinese.format.GyMMMM	rU年MMMM
+date.chinese.format.GyMMMMEd	rU年MMMdE
+date.chinese.format.GyMMMMd	rU年MMMMd
+date.chinese.format.GyMMMd	r年MMMd
+date.chinese.format.GyMd	-
+date.chinese.format.H	HH
+date.chinese.format.M	MMM
+date.chinese.format.MEd	M-dE
+date.chinese.format.MMM	LLL
+date.chinese.format.MMMEd	MMMd日E
+date.chinese.format.MMMMd	MMMMd日
+date.chinese.format.MMMd	MMMd日
+date.chinese.format.Md	M-d
+date.chinese.format.UM	U年MMM
+date.chinese.format.UMMM	U年MMM
+date.chinese.format.UMMMd	U年MMMd
+date.chinese.format.UMd	U年MMMd
+date.chinese.format.y	rU年
+date.chinese.format.yMd	r年MMMd
+date.chinese.format.yyyy	rU年
+date.chinese.format.yyyyM	rU年MMM
+date.chinese.format.yyyyMEd	rU年MMMd，E
+date.chinese.format.yyyyMMM	rU年MMM
+date.chinese.format.yyyyMMMEd	rU年MMMdE
+date.chinese.format.yyyyMMMM	rU年MMMM
+date.chinese.format.yyyyMMMMEd	rU年MMMMdE
+date.chinese.format.yyyyMMMMd	rU年MMMMd
+date.chinese.format.yyyyMMMd	r年MMMd
+date.chinese.format.yyyyMd	r年MMMd
+date.chinese.leap.number	闰{0}
+date.chinese.month.fa	正月|二月|三月|四月|五月|六月|七月|八月|九月|十月|十一月|腊月
+date.chinese.month.fn	正|二|三|四|五|六|七|八|九|十|十一|腊
+date.chinese.month.fw	正月|二月|三月|四月|五月|六月|七月|八月|九月|十月|十一月|腊月
+date.chinese.month.sn	正|二|三|四|五|六|七|八|九|十|冬|腊
+date.chinese.period.sw	midnight=午夜|am=上午|pm=下午|morning1=早上|morning2=上午|afternoon1=中午|afternoon2=下午|evening1=晚上|night1=凌晨
+date.chinese.range.Bh	B=Bh至Bh时|h=Bh至h时
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.H	H=HH至HH
+date.chinese.range.Hm	H=HH:mm至HH:mm|m=HH:mm至HH:mm
+date.chinese.range.Hmv	H=v HH:mm至HH:mm|m=v HH:mm至HH:mm
+date.chinese.range.Hv	H=v HH–HH
+date.chinese.range.M	M=L至L
+date.chinese.range.MEd	d=M-dE至M-dE|M=M-dE至M-dE
+date.chinese.range.MMM	M=LLL至LLL
+date.chinese.range.MMMEd	d=MMMd日E至d日E|M=MMMd日E至MMMd日E
+date.chinese.range.MMMd	d=MMMd日至d日|M=MMMd日至MMMd日
+date.chinese.range.Md	d=M-d至M-d|M=M-d至M-d
+date.chinese.range.d	d=d日至d日
+date.chinese.range.h	a=ah至ah时|h=ah至h时
+date.chinese.range.hv	a=v ah至ah时|h=v ah至h时
+date.chinese.range.y	y=rU至rU
+date.chinese.range.yM	M=r-M至r-M|y=r-M至r-M
+date.chinese.range.yMEd	d=r-M-dE至r-M-dE|M=r-M-dE至r-M-dE|y=r-M-dE至r-M-dE
+date.chinese.range.yMMM	M=rU年MMM至MMM|y=rU年MMM至rU年MMM
+date.chinese.range.yMMMEd	d=rU年MMMdE至dE|M=rU年MMMdE至MMMdE|y=rU年MMMdE至rU年MMMdE
+date.chinese.range.yMMMM	M=rU年MMMM至MMMM|y=rU年MMMM至rU年MMMM
+date.chinese.range.yMMMd	d=r年MMMd至d|M=r年MMMd至MMMd|y=r年MMMd至r年MMMd
+date.chinese.range.yMd	d=r-M-d至r-M-d|M=r-M-d至r-M-d|y=r-M-d至r-M-d
+date.chinese.styles	d=hanidays~rU年MMMdEEEE|d=hanidays~rU年MMMd|d=hanidays~r年MMMd|r/M/d
+date.coptic.era.a	科普特历
+date.coptic.month.fa	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月|13月
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	一月|二月|三月|四月|五月|六月|七月|八月|九月|十月|十一月|十二月|十三月
+date.coptic.period.sw	midnight=午夜|am=上午|pm=下午|morning1=早上|morning2=上午|afternoon1=中午|afternoon2=下午|evening1=晚上|night1=凌晨
+date.coptic.styles	Gy年MM月d日EEEE|Gy年M月d日|Gy年M月d日|Gy/M/d
+date.dangi.month.sn	正|二|三|四|五|六|七|八|九|十|冬|腊
+date.dangi.period.sw	midnight=午夜|am=上午|pm=下午|morning1=早上|morning2=上午|afternoon1=中午|afternoon2=下午|evening1=晚上|night1=凌晨
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月|13月
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	一月|二月|三月|四月|五月|六月|七月|八月|九月|十月|十一月|十二月|十三月
+date.ethiopic.period.sw	midnight=午夜|am=上午|pm=下午|morning1=早上|morning2=上午|afternoon1=中午|afternoon2=下午|evening1=晚上|night1=凌晨
+date.ethiopic.styles	Gy年MM月d日EEEE|Gy年M月d日|Gy年M月d日|Gy/M/d
+date.generic.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.generic.era.a	ERA0|ERA1
+date.generic.format.EBhms	EB h:mm:ss
+date.generic.format.EHm	E HH:mm
+date.generic.format.EHms	E HH:mm:ss
+date.generic.format.Ehm	Ea h:mm
+date.generic.format.Ehms	Ea h:mm:ss
+date.generic.format.GyM	Gy/M
+date.generic.format.GyMEEEEd	Gy年M月d日EEEE
+date.generic.format.GyMEd	Gy/M/d E
+date.generic.format.GyMd	Gy/M/d
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.M	L
+date.generic.format.MMM	LL
+date.generic.format.MMdd	-
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.y	Gy年
+date.generic.format.yM	-
+date.generic.format.yMEEEEd	-
+date.generic.format.yMEd	-
+date.generic.format.yMM	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	Gy年
+date.generic.format.yyyyM	Gy年M月
+date.generic.format.yyyyMEd	G y/M/dE
+date.generic.format.yyyyMMM	Gy年M月
+date.generic.format.yyyyMMMEd	Gy年MM月d日E
+date.generic.format.yyyyMMMM	Gy年M月
+date.generic.format.yyyyMMMd	Gy年M月d日
+date.generic.format.yyyyMd	G y/M/d
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sw	midnight=午夜|am=上午|pm=下午|morning1=早上|morning2=上午|afternoon1=中午|afternoon2=下午|evening1=晚上|night1=凌晨
+date.generic.range.GyMMMd	d=Gy年MMMd日–d日|G=Gy年MMMd日 – Gy年MMMd日|M=Gy年MMMd日 – MMMd日|y=Gy年MMMd日 – y年MMMd日
+date.generic.range.Hmv	H=v HH:mm – HH:mm|m=v HH:mm – HH:mm
+date.generic.range.Hv	H=HH–HH v
+date.generic.range.MMM	M=M月至M月
+date.generic.range.d	d=d至d日
+date.generic.range.hmv	a=v ah:mm至ah:mm|h=v ah:mm至h:mm|m=v ah:mm至h:mm
+date.generic.range.hv	a=v ah时至ah时|h=v ah时至h时
+date.generic.range.y	y=Gy–y年
+date.generic.range.yM	M=Gy年M月至M月|y=Gy年M月至y年M月
+date.generic.range.yMEd	d=Gy/M/dE至y/M/dE|M=Gy/M/dE至y/M/dE|y=Gy/M/dE至y/M/dE
+date.generic.range.yMMM	M=Gy年M月至M月|y=Gy年M月至y年M月
+date.generic.range.yMMMEd	d=Gy年M月d日E至d日E|M=Gy年M月d日E至M月d日E|y=Gy年M月d日E至y年M月d日E
+date.generic.range.yMMMM	M=Gy年M月至M月|y=Gy年M月至y年M月
+date.generic.range.yMMMd	d=Gy年M月d日至d日|M=Gy年M月d日至M月d日|y=Gy年M月d日至y年M月d日
+date.generic.range.yMd	d=Gy/M/d – y/M/d|M=Gy/M/d – y/M/d|y=Gy/M/d – y/M/d
+date.generic.styles	Gy年M月d日EEEE|Gy年M月d日|Gy年M月d日|Gy/M/d
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{1}{0}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	周日|周一|周二|周三|周四|周五|周六
+date.gregorian.day.fn	日|一|二|三|四|五|六
+date.gregorian.day.fw	星期日|星期一|星期二|星期三|星期四|星期五|星期六
+date.gregorian.era.a	公元前|公元
+date.gregorian.format.Bh	Bh时
+date.gregorian.format.Bhm	Bh:mm
+date.gregorian.format.Bhms	Bh:mm:ss
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	EBh时
+date.gregorian.format.EBhm	EBh:mm
+date.gregorian.format.EBhms	EBh:mm:ss
+date.gregorian.format.EHm	EHH:mm
+date.gregorian.format.EHms	EHH:mm:ss
+date.gregorian.format.Ed	d日E
+date.gregorian.format.Eh	Eah时
+date.gregorian.format.Ehm	Eah:mm
+date.gregorian.format.Ehms	Eah:mm:ss
+date.gregorian.format.Gy	Gy年
+date.gregorian.format.GyM	Gy年M月
+date.gregorian.format.GyMEd	Gy-MM-ddE
+date.gregorian.format.GyMMM	Gy年M月
+date.gregorian.format.GyMMMEd	Gy年M月d日E
+date.gregorian.format.GyMMMd	Gy年M月d日
+date.gregorian.format.GyMd	Gy-MM-dd
+date.gregorian.format.H	H时
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	vHH:mm:ss
+date.gregorian.format.Hmv	v HH:mm
+date.gregorian.format.Hv	vH时
+date.gregorian.format.M	M月
+date.gregorian.format.MEd	M/dE
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	M月d日E
+date.gregorian.format.MMMMd	M月d日
+date.gregorian.format.MMMd	M月d日
+date.gregorian.format.MMdd	MM/dd
+date.gregorian.format.Md	M/d
+date.gregorian.format.d	d日
+date.gregorian.format.h	ah时
+date.gregorian.format.hm	ah:mm
+date.gregorian.format.hms	ah:mm:ss
+date.gregorian.format.hmsv	vah:mm:ss
+date.gregorian.format.hmv	vah:mm
+date.gregorian.format.hv	vah时
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y年
+date.gregorian.format.yM	y/M
+date.gregorian.format.yMEEEEd	y年M月d日EEEE
+date.gregorian.format.yMEd	y/M/dE
+date.gregorian.format.yMM	y年M月
+date.gregorian.format.yMMM	y年M月
+date.gregorian.format.yMMMEd	y年M月d日E
+date.gregorian.format.yMMMM	y年M月
+date.gregorian.format.yMMMd	y年M月d日
+date.gregorian.format.yMd	y/M/d
+date.gregorian.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.join-at	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.month.fa	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.gregorian.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.gregorian.month.fw	一月|二月|三月|四月|五月|六月|七月|八月|九月|十月|十一月|十二月
+date.gregorian.period.fa	midnight=午夜|am=上午|pm=下午|morning1=早上|morning2=上午|afternoon1=中午|afternoon2=下午|evening1=晚上|night1=凌晨
+date.gregorian.period.fn	midnight=午夜|am=上午|pm=下午|morning1=早上|morning2=上午|afternoon1=中午|afternoon2=下午|evening1=晚上|night1=凌晨
+date.gregorian.period.fw	midnight=午夜|am=上午|pm=下午|morning1=清晨|morning2=上午|afternoon1=中午|afternoon2=下午|evening1=晚上|night1=凌晨
+date.gregorian.period.sw	midnight=午夜|am=上午|pm=下午|morning1=早上|morning2=上午|afternoon1=中午|afternoon2=下午|evening1=晚上|night1=凌晨
+date.gregorian.range.Bh	B=Bh时至Bh时|h=Bh时至h时
+date.gregorian.range.Bhm	B=Bh:mm至Bh:mm|h=Bh:mm至h:mm|m=Bh:mm至h:mm
+date.gregorian.range.Gy	G=Gy年 – Gy年|y=Gy年–y年
+date.gregorian.range.GyM	G=GGGGGy-MM – GGGGGy-MM|M=GGGGGy-MM – y-MM|y=GGGGGy-MM – y-MM
+date.gregorian.range.GyMEd	d=GGGGGy-MM-ddE – y-MM-ddE|G=GGGGGy-MM-ddE – GGGGGy-MM-ddE|M=GGGGGy-MM-ddE – y-MM-ddE|y=GGGGGy-MM-ddE – y-MM-ddE
+date.gregorian.range.GyMMM	G=Gy年MMM – Gy年MMM|M=Gy年MMM–MMM|y=Gy年MMM – y年MMM
+date.gregorian.range.GyMMMEd	d=Gy年MMMd日E – MMMd日E|G=Gy年MMMd日E – Gy年MMMd日E|M=Gy年MMMd日E – MMMd日E|y=Gy年MMMd日E – y年MMMd日E
+date.gregorian.range.GyMMMd	d=Gy年MMMd–d日|G=Gy年MMMd日 – Gy年MMMd日|M=Gy年MMMd日 – MMMd日|y=Gy年MMMd日 – y年MMMd日
+date.gregorian.range.GyMd	d=GGGGGy-MM-dd – y-MM-dd|G=GGGGGy-MM-dd – GGGGGy-MM-dd|M=GGGGGy-MM-dd – y-MM-dd|y=GGGGGy-MM-dd – y-MM-dd
+date.gregorian.range.H	H=HH–HH
+date.gregorian.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.gregorian.range.Hmv	H=v HH:mm–HH:mm|m=v HH:mm–HH:mm
+date.gregorian.range.Hv	H=v HH–HH
+date.gregorian.range.M	M=M–M月
+date.gregorian.range.MEd	d=M/dE至M/dE|M=M/dE至M/dE
+date.gregorian.range.MMM	M=MMM – MMM
+date.gregorian.range.MMMEd	d=M月d日E至d日E|M=M月d日E至M月d日E
+date.gregorian.range.MMMd	d=M月d日至d日|M=M月d日至M月d日
+date.gregorian.range.Md	d=M/d – M/d|M=M/d – M/d
+date.gregorian.range.d	d=d–d日
+date.gregorian.range.h	a=ah时至ah时|h=ah时至h时
+date.gregorian.range.hm	a=ah:mm至ah:mm|h=ah:mm至h:mm|m=ah:mm至h:mm
+date.gregorian.range.hmv	a=vah:mm至ah:mm|h=vah:mm至h:mm|m=vah:mm至h:mm
+date.gregorian.range.hv	a=vah时至ah时|h=vah时至h时
+date.gregorian.range.y	y=y–y年
+date.gregorian.range.yM	M=y/M – y/M|y=y/M – y/M
+date.gregorian.range.yMEd	d=y/M/dE至y/M/dE|M=y/M/dE至y/M/dE|y=y/M/dE – y/M/dE
+date.gregorian.range.yMMM	M=y年MMM – MMM|y=y年MMM – y年MMM
+date.gregorian.range.yMMMEd	d=y年MMMd日E – MMMd日E|M=y年M月d日E至M月d日E|y=y年M月d日E至y年M月d日E
+date.gregorian.range.yMMMM	M=y年M月 – M月|y=y年M月 – y年M月
+date.gregorian.range.yMMMd	d=y年MMMd日 – d日|M=y年MMMd日 – MMMd日|y=y年MMMd日 – y年MMMd日
+date.gregorian.range.yMd	d=y/M/d – y/M/d|M=y/M/d – y/M/d|y=y/M/d – y/M/d
+date.gregorian.styles	y年M月d日EEEE|y年M月d日|y年M月d日|y/M/d
+date.gregorian.times	zzzz HH:mm:ss|z HH:mm:ss|HH:mm:ss|HH:mm
+date.hebrew.era.a	希伯来历
+date.hebrew.format.GyMMM	Gy年MM月
+date.hebrew.format.GyMMMEd	Gy年MM月d日E
+date.hebrew.format.GyMMMd	Gy年MM月d日
+date.hebrew.format.GyMd	G y/M/d
+date.hebrew.format.yyyyMMM	Gy年MM月
+date.hebrew.format.yyyyMMMd	Gy年MM月d日
+date.hebrew.month.fa	1月|2月|3月|4月|5月|6月|7月|闰7月|8月|9月|10月|11月|12月|13月
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	一月|二月|三月|四月|五月|六月|七月|闰七月|八月|九月|十月|十一月|十二月|十三月
+date.hebrew.period.sw	midnight=午夜|am=上午|pm=下午|morning1=早上|morning2=上午|afternoon1=中午|afternoon2=下午|evening1=晚上|night1=凌晨
+date.hebrew.range.MMM	M=MMM – MMM
+date.hebrew.styles	Gy年M月d日EEEE|Gy年M月d日|Gy年M月d日|G y/M/d
+date.indian.era.a	印度历
+date.indian.format.GyMMM	Gy年MM月
+date.indian.format.GyMMMEd	Gy年MM月d日E
+date.indian.format.GyMMMd	Gy年MM月d日
+date.indian.format.GyMd	G y/M/d
+date.indian.format.yyyyMMM	Gy年MM月
+date.indian.format.yyyyMMMd	Gy年MM月d日
+date.indian.month.fa	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.indian.month.fw	一月|二月|三月|四月|五月|六月|七月|八月|九月|十月|十一月|十二月
+date.indian.period.sw	midnight=午夜|am=上午|pm=下午|morning1=早上|morning2=上午|afternoon1=中午|afternoon2=下午|evening1=晚上|night1=凌晨
+date.indian.range.MMM	M=MMM – MMM
+date.indian.styles	Gy年MM月d日EEEE|Gy年MM月d日|Gy年MM月d日|G y/M/d
+date.islamic.era.a	伊斯兰历|BH
+date.islamic.format.GyMEd	Gy-MM-dd E
+date.islamic.format.M	M月
+date.islamic.format.MEd	M-dE
+date.islamic.format.MMM	LLL
+date.islamic.format.Md	M-d
+date.islamic.format.yyyyMEd	Gy/M/dE
+date.islamic.format.yyyyMMMEd	Gy年M月d日E
+date.islamic.format.yyyyMd	Gy/M/d
+date.islamic.month.fa	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.islamic.month.fw	一月|二月|三月|四月|五月|六月|七月|八月|九月|十月|十一月|十二月
+date.islamic.period.sw	midnight=午夜|am=上午|pm=下午|morning1=早上|morning2=上午|afternoon1=中午|afternoon2=下午|evening1=晚上|night1=凌晨
+date.japanese.era.a	明治|大正|昭和|平成|令和
+date.japanese.era.n	M|T|S|H|R
+date.japanese.format.GyMd	Gy-MM-dd
+date.japanese.format.M	M月
+date.japanese.format.MEd	M-dE
+date.japanese.format.MMM	LLL
+date.japanese.format.Md	M-d
+date.japanese.format.yyyyM	Gy-MM
+date.japanese.format.yyyyMEd	Gy-M-d（E）
+date.japanese.format.yyyyMMMEd	Gy年M月d日E
+date.japanese.format.yyyyMd	Gy-MM-dd
+date.japanese.month.fa	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.japanese.month.fw	一月|二月|三月|四月|五月|六月|七月|八月|九月|十月|十一月|十二月
+date.japanese.period.sw	midnight=午夜|am=上午|pm=下午|morning1=早上|morning2=上午|afternoon1=中午|afternoon2=下午|evening1=晚上|night1=凌晨
+date.japanese.styles	Gy年M月d日EEEE|Gy年M月d日|Gy年M月d日|Gy-MM-dd
+date.persian.era.a	波斯历
+date.persian.month.fa	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.persian.month.fw	一月|二月|三月|四月|五月|六月|七月|八月|九月|十月|十一月|十二月
+date.persian.period.sw	midnight=午夜|am=上午|pm=下午|morning1=早上|morning2=上午|afternoon1=中午|afternoon2=下午|evening1=晚上|night1=凌晨
+date.roc.era.a	民国前|民国
+date.roc.format.GyM	Gy年M月
+date.roc.format.GyMEd	Gy-MM-dd E
+date.roc.format.M	M月
+date.roc.format.MMM	LLL
+date.roc.format.yyyyMEd	Gy/M/dE
+date.roc.format.yyyyMMMEd	Gy年M月d日E
+date.roc.format.yyyyMd	Gy/M/d
+date.roc.month.fa	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.roc.month.fw	一月|二月|三月|四月|五月|六月|七月|八月|九月|十月|十一月|十二月
+date.roc.period.sw	midnight=午夜|am=上午|pm=下午|morning1=早上|morning2=上午|afternoon1=中午|afternoon2=下午|evening1=晚上|night1=凌晨
+date.roc.range.MMM	M=MMM – MMM
 grouping	1
 list.conjunction.long	{0}和{1}|{0}、{1}|{0}、{1}|{0}和{1}
 list.conjunction.narrow	{0}、{1}|{0}、{1}|{0}、{1}|{0}、{1}
@@ -1711,12 +2045,638 @@ unit.short.terabyte	TB||{0} TB
 unit.short.week	周|{0}/周|{0}周
 unit.short.yard	码||{0}码
 unit.short.year	年|{0}/年|{0}年
+zone	GMT{0}|+HH:mm;-HH:mm|{0}时间|{1}（{0}）
+zone.meta.Acre	阿克里时间|阿克里标准时间|阿克里夏令时间|||
+zone.meta.Afghanistan	|阿富汗时间||||
+zone.meta.Africa_Central	|中部非洲时间||||
+zone.meta.Africa_Eastern	|东部非洲时间||||
+zone.meta.Africa_Southern	|南非标准时间||||
+zone.meta.Africa_Western	|西部非洲时间||||
+zone.meta.Alaska	阿拉斯加时间|阿拉斯加标准时间|阿拉斯加夏令时间|||
+zone.meta.Almaty	阿拉木图时间|阿拉木图标准时间|阿拉木图夏令时间|||
+zone.meta.Amazon	亚马逊时间|亚马逊标准时间|亚马逊夏令时间|||
+zone.meta.America_Central	北美中部时间|北美中部标准时间|北美中部夏令时间|||
+zone.meta.America_Eastern	北美东部时间|北美东部标准时间|北美东部夏令时间|||
+zone.meta.America_Mountain	北美山区时间|北美山区标准时间|北美山区夏令时间|||
+zone.meta.America_Pacific	北美太平洋时间|北美太平洋标准时间|北美太平洋夏令时间|||
+zone.meta.Anadyr	阿纳德尔时间|阿纳德尔标准时间|阿纳德尔夏令时间|||
+zone.meta.Apia	阿皮亚时间|阿皮亚标准时间|阿皮亚夏令时间|||
+zone.meta.Aqtau	阿克套时间|阿克套标准时间|阿克套夏令时间|||
+zone.meta.Aqtobe	阿克托别时间|阿克托别标准时间|阿克托别夏令时间|||
+zone.meta.Arabian	阿拉伯时间|阿拉伯标准时间|阿拉伯夏令时间|||
+zone.meta.Argentina	阿根廷时间|阿根廷标准时间|阿根廷夏令时间|||
+zone.meta.Argentina_Western	阿根廷西部时间|阿根廷西部标准时间|阿根廷西部夏令时间|||
+zone.meta.Armenia	亚美尼亚时间|亚美尼亚标准时间|亚美尼亚夏令时间|||
+zone.meta.Atlantic	大西洋时间|大西洋标准时间|大西洋夏令时间|||
+zone.meta.Australia_Central	澳大利亚中部时间|澳大利亚中部标准时间|澳大利亚中部夏令时间|||
+zone.meta.Australia_CentralWestern	澳大利亚中西部时间|澳大利亚中西部标准时间|澳大利亚中西部夏令时间|||
+zone.meta.Australia_Eastern	澳大利亚东部时间|澳大利亚东部标准时间|澳大利亚东部夏令时间|||
+zone.meta.Australia_Western	澳大利亚西部时间|澳大利亚西部标准时间|澳大利亚西部夏令时间|||
+zone.meta.Azerbaijan	阿塞拜疆时间|阿塞拜疆标准时间|阿塞拜疆夏令时间|||
+zone.meta.Azores	亚速尔群岛时间|亚速尔群岛标准时间|亚速尔群岛夏令时间|||
+zone.meta.Bangladesh	孟加拉时间|孟加拉标准时间|孟加拉夏令时间|||
+zone.meta.Bhutan	|不丹时间||||
+zone.meta.Bolivia	|玻利维亚标准时间||||
+zone.meta.Brasilia	巴西利亚时间|巴西利亚标准时间|巴西利亚夏令时间|||
+zone.meta.Brunei	|文莱达鲁萨兰时间||||
+zone.meta.Cape_Verde	佛得角时间|佛得角标准时间|佛得角夏令时间|||
+zone.meta.Casey	|凯西时间||||
+zone.meta.Chamorro	|查莫罗时间||||
+zone.meta.Chatham	查塔姆时间|查塔姆标准时间|查塔姆夏令时间|||
+zone.meta.Chile	智利时间|智利标准时间|智利夏令时间|||
+zone.meta.China	中国时间|中国标准时间|中国夏令时间|||
+zone.meta.Christmas	|圣诞岛时间||||
+zone.meta.Cocos	|科科斯群岛时间||||
+zone.meta.Colombia	哥伦比亚时间|哥伦比亚标准时间|哥伦比亚夏令时间|||
+zone.meta.Cook	库克群岛时间|库克群岛标准时间|库克群岛仲夏时间|||
+zone.meta.Cuba	古巴时间|古巴标准时间|古巴夏令时间|||
+zone.meta.Davis	|戴维斯时间||||
+zone.meta.DumontDUrville	|迪蒙·迪维尔时间||||
+zone.meta.East_Timor	|东帝汶时间||||
+zone.meta.Easter	复活节岛时间|复活节岛标准时间|复活节岛夏令时间|||
+zone.meta.Ecuador	|厄瓜多尔标准时间||||
+zone.meta.Europe_Central	中欧时间|中欧标准时间|中欧夏令时间|||
+zone.meta.Europe_Eastern	东欧时间|东欧标准时间|东欧夏令时间|||
+zone.meta.Europe_Further_Eastern	|欧洲极东时间||||
+zone.meta.Europe_Western	西欧时间|西欧标准时间|西欧夏令时间|||
+zone.meta.Falkland	福克兰群岛时间|福克兰群岛标准时间|福克兰群岛夏令时间|||
+zone.meta.Fiji	斐济时间|斐济标准时间|斐济夏令时间|||
+zone.meta.French_Guiana	|法属圭亚那标准时间||||
+zone.meta.French_Southern	|法属南方和南极领地时间||||
+zone.meta.GMT	|格林尼治标准时间||||
+zone.meta.Galapagos	|科隆群岛时间||||
+zone.meta.Gambier	|甘比尔时间||||
+zone.meta.Georgia	格鲁吉亚时间|格鲁吉亚标准时间|格鲁吉亚夏令时间|||
+zone.meta.Gilbert_Islands	|吉尔伯特群岛时间||||
+zone.meta.Greenland_Eastern	格陵兰岛东部时间|格陵兰岛东部标准时间|格陵兰岛东部夏令时间|||
+zone.meta.Greenland_Western	格陵兰岛西部时间|格陵兰岛西部标准时间|格陵兰岛西部夏令时间|||
+zone.meta.Guam	|关岛时间||||
+zone.meta.Gulf	|海湾标准时间||||
+zone.meta.Guyana	|圭亚那时间||||
+zone.meta.Hawaii	|夏威夷-阿留申标准时间||||
+zone.meta.Hawaii_Aleutian	夏威夷-阿留申时间|夏威夷-阿留申标准时间|夏威夷-阿留申夏令时间|||
+zone.meta.Hong_Kong	香港时间|香港标准时间|香港夏令时间|||
+zone.meta.Hovd	科布多时间|科布多标准时间|科布多夏令时间|||
+zone.meta.India	|印度时间||||
+zone.meta.Indian_Ocean	|印度洋时间||||
+zone.meta.Indochina	|中南半岛时间||||
+zone.meta.Indonesia_Central	|印度尼西亚中部时间||||
+zone.meta.Indonesia_Eastern	|印度尼西亚东部时间||||
+zone.meta.Indonesia_Western	|印度尼西亚西部时间||||
+zone.meta.Iran	伊朗时间|伊朗标准时间|伊朗夏令时间|||
+zone.meta.Irkutsk	伊尔库茨克时间|伊尔库茨克标准时间|伊尔库茨克夏令时间|||
+zone.meta.Israel	以色列时间|以色列标准时间|以色列夏令时间|||
+zone.meta.Japan	日本时间|日本标准时间|日本夏令时间|||
+zone.meta.Kamchatka	彼得罗巴甫洛夫斯克-堪察加时间|彼得罗巴甫洛夫斯克-堪察加标准时间|彼得罗巴甫洛夫斯克-堪察加夏令时间|||
+zone.meta.Kazakhstan	|哈萨克斯坦时间||||
+zone.meta.Kazakhstan_Eastern	|哈萨克斯坦东部时间||||
+zone.meta.Kazakhstan_Western	|哈萨克斯坦西部时间||||
+zone.meta.Korea	韩国时间|韩国标准时间|韩国夏令时间|||
+zone.meta.Kosrae	|科斯雷时间||||
+zone.meta.Krasnoyarsk	克拉斯诺亚尔斯克时间|克拉斯诺亚尔斯克标准时间|克拉斯诺亚尔斯克夏令时间|||
+zone.meta.Kyrgystan	|吉尔吉斯斯坦时间||||
+zone.meta.Lanka	|兰卡时间||||
+zone.meta.Line_Islands	|莱恩群岛时间||||
+zone.meta.Lord_Howe	豪勋爵岛时间|豪勋爵岛标准时间|豪勋爵岛夏令时间|||
+zone.meta.Macau	澳门时间|澳门标准时间|澳门夏令时间|||
+zone.meta.Magadan	马加丹时间|马加丹标准时间|马加丹夏令时间|||
+zone.meta.Malaysia	|马来西亚时间||||
+zone.meta.Maldives	|马尔代夫时间||||
+zone.meta.Marquesas	|马克萨斯群岛时间||||
+zone.meta.Marshall_Islands	|马绍尔群岛时间||||
+zone.meta.Mauritius	毛里求斯时间|毛里求斯标准时间|毛里求斯夏令时间|||
+zone.meta.Mawson	|莫森时间||||
+zone.meta.Mexico_Pacific	墨西哥太平洋时间|墨西哥太平洋标准时间|墨西哥太平洋夏令时间|||
+zone.meta.Mongolia	乌兰巴托时间|乌兰巴托标准时间|乌兰巴托夏令时间|||
+zone.meta.Moscow	莫斯科时间|莫斯科标准时间|莫斯科夏令时间|||
+zone.meta.Myanmar	|缅甸时间||||
+zone.meta.Nauru	|瑙鲁时间||||
+zone.meta.Nepal	|尼泊尔时间||||
+zone.meta.New_Caledonia	新喀里多尼亚时间|新喀里多尼亚标准时间|新喀里多尼亚夏令时间|||
+zone.meta.New_Zealand	新西兰时间|新西兰标准时间|新西兰夏令时间|||
+zone.meta.Newfoundland	纽芬兰时间|纽芬兰标准时间|纽芬兰夏令时间|||
+zone.meta.Niue	|纽埃时间||||
+zone.meta.Norfolk	诺福克岛时间|诺福克岛标准时间|诺福克岛夏令时间|||
+zone.meta.Noronha	费尔南多-迪诺罗尼亚岛时间|费尔南多-迪诺罗尼亚岛标准时间|费尔南多-迪诺罗尼亚岛夏令时间|||
+zone.meta.North_Mariana	|北马里亚纳群岛时间||||
+zone.meta.Novosibirsk	新西伯利亚时间|新西伯利亚标准时间|新西伯利亚夏令时间|||
+zone.meta.Omsk	鄂木斯克时间|鄂木斯克标准时间|鄂木斯克夏令时间|||
+zone.meta.Pakistan	巴基斯坦时间|巴基斯坦标准时间|巴基斯坦夏令时间|||
+zone.meta.Palau	|帕劳时间||||
+zone.meta.Papua_New_Guinea	|巴布亚新几内亚时间||||
+zone.meta.Paraguay	巴拉圭时间|巴拉圭标准时间|巴拉圭夏令时间|||
+zone.meta.Peru	秘鲁时间|秘鲁标准时间|秘鲁夏令时间|||
+zone.meta.Philippines	菲律宾时间|菲律宾标准时间|菲律宾夏令时间|||
+zone.meta.Phoenix_Islands	|菲尼克斯群岛时间||||
+zone.meta.Pierre_Miquelon	圣皮埃尔和密克隆群岛时间|圣皮埃尔和密克隆群岛标准时间|圣皮埃尔和密克隆群岛夏令时间|||
+zone.meta.Pitcairn	|皮特凯恩时间||||
+zone.meta.Ponape	|波纳佩时间||||
+zone.meta.Pyongyang	|平壤时间||||
+zone.meta.Qyzylorda	克孜洛尔达时间|克孜洛尔达标准时间|克孜洛尔达夏令时间|||
+zone.meta.Reunion	|留尼汪时间||||
+zone.meta.Rothera	|罗瑟拉时间||||
+zone.meta.Sakhalin	库页岛时间|库页岛标准时间|库页岛夏令时间|||
+zone.meta.Samara	萨马拉时间|萨马拉标准时间|萨马拉夏令时间|||
+zone.meta.Samoa	萨摩亚时间|萨摩亚标准时间|萨摩亚夏令时间|||
+zone.meta.Seychelles	|塞舌尔时间||||
+zone.meta.Singapore	|新加坡标准时间||||
+zone.meta.Solomon	|所罗门群岛时间||||
+zone.meta.South_Georgia	|南乔治亚岛时间||||
+zone.meta.Suriname	|苏里南时间||||
+zone.meta.Syowa	|昭和时间||||
+zone.meta.Tahiti	|塔希提岛时间||||
+zone.meta.Taipei	台北时间|台北标准时间|台北夏令时间|||
+zone.meta.Tajikistan	|塔吉克斯坦时间||||
+zone.meta.Tokelau	|托克劳时间||||
+zone.meta.Tonga	汤加时间|汤加标准时间|汤加夏令时间|||
+zone.meta.Truk	|楚克时间||||
+zone.meta.Turkey	土耳其时间|土耳其标准时间|土耳其夏令时间|||
+zone.meta.Turkmenistan	土库曼斯坦时间|土库曼斯坦标准时间|土库曼斯坦夏令时间|||
+zone.meta.Tuvalu	|图瓦卢时间||||
+zone.meta.Uruguay	乌拉圭时间|乌拉圭标准时间|乌拉圭夏令时间|||
+zone.meta.Uzbekistan	乌兹别克斯坦时间|乌兹别克斯坦标准时间|乌兹别克斯坦夏令时间|||
+zone.meta.Vanuatu	瓦努阿图时间|瓦努阿图标准时间|瓦努阿图夏令时间|||
+zone.meta.Venezuela	|委内瑞拉时间||||
+zone.meta.Vladivostok	海参崴时间|海参崴标准时间|海参崴夏令时间|||
+zone.meta.Volgograd	伏尔加格勒时间|伏尔加格勒标准时间|伏尔加格勒夏令时间|||
+zone.meta.Vostok	|沃斯托克时间||||
+zone.meta.Wake	|威克岛时间||||
+zone.meta.Wallis	|瓦利斯和富图纳时间||||
+zone.meta.Yakutsk	雅库茨克时间|雅库茨克标准时间|雅库茨克夏令时间|||
+zone.meta.Yekaterinburg	叶卡捷琳堡时间|叶卡捷琳堡标准时间|叶卡捷琳堡夏令时间|||
+zone.meta.Yukon	|育空时间||||
+zone.name.Africa/Abidjan	阿比让||||||
+zone.name.Africa/Accra	阿克拉||||||
+zone.name.Africa/Addis_Ababa	亚的斯亚贝巴||||||
+zone.name.Africa/Algiers	阿尔及尔||||||
+zone.name.Africa/Asmara	阿斯马拉||||||
+zone.name.Africa/Bamako	巴马科||||||
+zone.name.Africa/Bangui	班吉||||||
+zone.name.Africa/Banjul	班珠尔||||||
+zone.name.Africa/Bissau	比绍||||||
+zone.name.Africa/Blantyre	布兰太尔||||||
+zone.name.Africa/Brazzaville	布拉柴维尔||||||
+zone.name.Africa/Bujumbura	布琼布拉||||||
+zone.name.Africa/Cairo	开罗||||||
+zone.name.Africa/Casablanca	卡萨布兰卡||||||
+zone.name.Africa/Ceuta	休达||||||
+zone.name.Africa/Conakry	科纳克里||||||
+zone.name.Africa/Dakar	达喀尔||||||
+zone.name.Africa/Dar_es_Salaam	达累斯萨拉姆||||||
+zone.name.Africa/Djibouti	吉布提||||||
+zone.name.Africa/Douala	杜阿拉||||||
+zone.name.Africa/El_Aaiun	阿尤恩||||||
+zone.name.Africa/Freetown	弗里敦||||||
+zone.name.Africa/Gaborone	哈博罗内||||||
+zone.name.Africa/Harare	哈拉雷||||||
+zone.name.Africa/Johannesburg	约翰内斯堡||||||
+zone.name.Africa/Juba	朱巴||||||
+zone.name.Africa/Kampala	坎帕拉||||||
+zone.name.Africa/Khartoum	喀土穆||||||
+zone.name.Africa/Kigali	基加利||||||
+zone.name.Africa/Kinshasa	金沙萨||||||
+zone.name.Africa/Lagos	拉各斯||||||
+zone.name.Africa/Libreville	利伯维尔||||||
+zone.name.Africa/Lome	洛美||||||
+zone.name.Africa/Luanda	罗安达||||||
+zone.name.Africa/Lubumbashi	卢本巴希||||||
+zone.name.Africa/Lusaka	卢萨卡||||||
+zone.name.Africa/Malabo	马拉博||||||
+zone.name.Africa/Maputo	马普托||||||
+zone.name.Africa/Maseru	马塞卢||||||
+zone.name.Africa/Mbabane	姆巴巴纳||||||
+zone.name.Africa/Mogadishu	摩加迪沙||||||
+zone.name.Africa/Monrovia	蒙罗维亚||||||
+zone.name.Africa/Nairobi	内罗毕||||||
+zone.name.Africa/Ndjamena	恩贾梅纳||||||
+zone.name.Africa/Niamey	尼亚美||||||
+zone.name.Africa/Nouakchott	努瓦克肖特||||||
+zone.name.Africa/Ouagadougou	瓦加杜古||||||
+zone.name.Africa/Porto-Novo	波多诺伏||||||
+zone.name.Africa/Sao_Tome	圣多美||||||
+zone.name.Africa/Tripoli	的黎波里||||||
+zone.name.Africa/Tunis	突尼斯||||||
+zone.name.Africa/Windhoek	温得和克||||||
+zone.name.America/Adak	埃达克||||||
+zone.name.America/Anchorage	安克雷奇||||||
+zone.name.America/Anguilla	安圭拉||||||
+zone.name.America/Antigua	安提瓜||||||
+zone.name.America/Araguaina	阿拉瓜伊纳||||||
+zone.name.America/Argentina/Buenos_Aires	布宜诺斯艾利斯||||||
+zone.name.America/Argentina/Catamarca	卡塔马卡||||||
+zone.name.America/Argentina/Cordoba	科尔多瓦||||||
+zone.name.America/Argentina/Jujuy	胡胡伊||||||
+zone.name.America/Argentina/La_Rioja	拉里奥哈||||||
+zone.name.America/Argentina/Mendoza	门多萨||||||
+zone.name.America/Argentina/Rio_Gallegos	里奥加耶戈斯||||||
+zone.name.America/Argentina/Salta	萨尔塔||||||
+zone.name.America/Argentina/San_Juan	圣胡安||||||
+zone.name.America/Argentina/San_Luis	圣路易斯||||||
+zone.name.America/Argentina/Tucuman	图库曼||||||
+zone.name.America/Argentina/Ushuaia	乌斯怀亚||||||
+zone.name.America/Aruba	阿鲁巴||||||
+zone.name.America/Asuncion	亚松森||||||
+zone.name.America/Atikokan	阿蒂科肯||||||
+zone.name.America/Bahia	巴伊亚||||||
+zone.name.America/Bahia_Banderas	巴伊亚班德拉斯||||||
+zone.name.America/Barbados	巴巴多斯||||||
+zone.name.America/Belem	贝伦||||||
+zone.name.America/Belize	伯利兹||||||
+zone.name.America/Blanc-Sablon	布兰克萨布隆||||||
+zone.name.America/Boa_Vista	博阿维斯塔||||||
+zone.name.America/Bogota	波哥大||||||
+zone.name.America/Boise	博伊西||||||
+zone.name.America/Cambridge_Bay	剑桥湾||||||
+zone.name.America/Campo_Grande	大坎普||||||
+zone.name.America/Cancun	坎昆||||||
+zone.name.America/Caracas	加拉加斯||||||
+zone.name.America/Cayenne	卡宴||||||
+zone.name.America/Cayman	开曼||||||
+zone.name.America/Chicago	芝加哥||||||
+zone.name.America/Chihuahua	奇瓦瓦||||||
+zone.name.America/Ciudad_Juarez	华雷斯城||||||
+zone.name.America/Costa_Rica	哥斯达黎加||||||
+zone.name.America/Coyhaique	科伊艾克||||||
+zone.name.America/Creston	克雷斯顿||||||
+zone.name.America/Cuiaba	库亚巴||||||
+zone.name.America/Curacao	库拉索||||||
+zone.name.America/Danmarkshavn	丹马沙文||||||
+zone.name.America/Dawson	道森||||||
+zone.name.America/Dawson_Creek	道森克里克||||||
+zone.name.America/Denver	丹佛||||||
+zone.name.America/Detroit	底特律||||||
+zone.name.America/Dominica	多米尼加||||||
+zone.name.America/Edmonton	埃德蒙顿||||||
+zone.name.America/Eirunepe	依伦尼贝||||||
+zone.name.America/El_Salvador	萨尔瓦多||||||
+zone.name.America/Fort_Nelson	纳尔逊堡||||||
+zone.name.America/Fortaleza	福塔雷萨||||||
+zone.name.America/Glace_Bay	格莱斯贝||||||
+zone.name.America/Goose_Bay	古斯湾||||||
+zone.name.America/Grand_Turk	大特克||||||
+zone.name.America/Grenada	格林纳达||||||
+zone.name.America/Guadeloupe	瓜德罗普||||||
+zone.name.America/Guatemala	危地马拉||||||
+zone.name.America/Guayaquil	瓜亚基尔||||||
+zone.name.America/Guyana	圭亚那||||||
+zone.name.America/Halifax	哈利法克斯||||||
+zone.name.America/Havana	哈瓦那||||||
+zone.name.America/Hermosillo	埃莫西约||||||
+zone.name.America/Indiana/Indianapolis	印第安纳波利斯||||||
+zone.name.America/Indiana/Knox	印第安纳州诺克斯||||||
+zone.name.America/Indiana/Marengo	印第安纳州马伦戈||||||
+zone.name.America/Indiana/Petersburg	印第安纳州彼得斯堡||||||
+zone.name.America/Indiana/Tell_City	印第安纳州特尔城||||||
+zone.name.America/Indiana/Vevay	印第安纳州维维市||||||
+zone.name.America/Indiana/Vincennes	印第安纳州温森斯||||||
+zone.name.America/Indiana/Winamac	印第安纳州威纳马克||||||
+zone.name.America/Inuvik	伊努维克||||||
+zone.name.America/Iqaluit	伊魁特||||||
+zone.name.America/Jamaica	牙买加||||||
+zone.name.America/Juneau	朱诺||||||
+zone.name.America/Kentucky/Louisville	路易斯维尔||||||
+zone.name.America/Kentucky/Monticello	肯塔基州蒙蒂塞洛||||||
+zone.name.America/Kralendijk	克拉伦代克||||||
+zone.name.America/La_Paz	拉巴斯||||||
+zone.name.America/Lima	利马||||||
+zone.name.America/Los_Angeles	洛杉矶||||||
+zone.name.America/Lower_Princes	下太子区||||||
+zone.name.America/Maceio	马塞约||||||
+zone.name.America/Managua	马那瓜||||||
+zone.name.America/Manaus	马瑙斯||||||
+zone.name.America/Marigot	马里戈特||||||
+zone.name.America/Martinique	马提尼克||||||
+zone.name.America/Matamoros	马塔莫罗斯||||||
+zone.name.America/Mazatlan	马萨特兰||||||
+zone.name.America/Menominee	梅诺米尼||||||
+zone.name.America/Merida	梅里达||||||
+zone.name.America/Metlakatla	梅特拉卡特拉||||||
+zone.name.America/Mexico_City	墨西哥城||||||
+zone.name.America/Miquelon	密克隆||||||
+zone.name.America/Moncton	蒙克顿||||||
+zone.name.America/Monterrey	蒙特雷||||||
+zone.name.America/Montevideo	蒙得维的亚||||||
+zone.name.America/Montserrat	蒙特塞拉特||||||
+zone.name.America/Nassau	拿骚||||||
+zone.name.America/New_York	纽约||||||
+zone.name.America/Nome	诺姆||||||
+zone.name.America/Noronha	洛罗尼亚||||||
+zone.name.America/North_Dakota/Beulah	北达科他州比尤拉||||||
+zone.name.America/North_Dakota/Center	北达科他州申特||||||
+zone.name.America/North_Dakota/New_Salem	北达科他州新塞勒姆||||||
+zone.name.America/Nuuk	努克||||||
+zone.name.America/Ojinaga	奥希纳加||||||
+zone.name.America/Panama	巴拿马||||||
+zone.name.America/Paramaribo	帕拉马里博||||||
+zone.name.America/Phoenix	凤凰城||||||
+zone.name.America/Port-au-Prince	太子港||||||
+zone.name.America/Port_of_Spain	西班牙港||||||
+zone.name.America/Porto_Velho	波多韦柳||||||
+zone.name.America/Puerto_Rico	波多黎各||||||
+zone.name.America/Punta_Arenas	蓬塔阿雷纳斯||||||
+zone.name.America/Rankin_Inlet	兰今湾||||||
+zone.name.America/Recife	累西腓||||||
+zone.name.America/Regina	里贾纳||||||
+zone.name.America/Resolute	雷索卢特||||||
+zone.name.America/Rio_Branco	里奥布郎库||||||
+zone.name.America/Santarem	圣塔伦||||||
+zone.name.America/Santiago	圣地亚哥||||||
+zone.name.America/Santo_Domingo	圣多明各||||||
+zone.name.America/Sao_Paulo	圣保罗||||||
+zone.name.America/Scoresbysund	斯科列斯比桑德||||||
+zone.name.America/Sitka	锡特卡||||||
+zone.name.America/St_Barthelemy	圣巴泰勒米岛||||||
+zone.name.America/St_Johns	圣约翰斯||||||
+zone.name.America/St_Kitts	圣基茨||||||
+zone.name.America/St_Lucia	圣卢西亚||||||
+zone.name.America/St_Thomas	圣托马斯||||||
+zone.name.America/St_Vincent	圣文森特||||||
+zone.name.America/Swift_Current	斯威夫特卡伦特||||||
+zone.name.America/Tegucigalpa	特古西加尔巴||||||
+zone.name.America/Thule	图勒||||||
+zone.name.America/Tijuana	蒂华纳||||||
+zone.name.America/Toronto	多伦多||||||
+zone.name.America/Tortola	托尔托拉||||||
+zone.name.America/Vancouver	温哥华||||||
+zone.name.America/Whitehorse	怀特霍斯||||||
+zone.name.America/Winnipeg	温尼伯||||||
+zone.name.America/Yakutat	亚库塔特||||||
+zone.name.Antarctica/Casey	卡塞||||||
+zone.name.Antarctica/Davis	戴维斯||||||
+zone.name.Antarctica/DumontDUrville	迪蒙·迪维尔||||||
+zone.name.Antarctica/Macquarie	麦夸里岛||||||
+zone.name.Antarctica/Mawson	莫森||||||
+zone.name.Antarctica/McMurdo	麦克默多||||||
+zone.name.Antarctica/Palmer	帕尔默||||||
+zone.name.Antarctica/Rothera	罗瑟拉||||||
+zone.name.Antarctica/Syowa	昭和||||||
+zone.name.Antarctica/Troll	特罗尔||||||
+zone.name.Antarctica/Vostok	沃斯托克||||||
+zone.name.Arctic/Longyearbyen	朗伊尔城||||||
+zone.name.Asia/Aden	亚丁||||||
+zone.name.Asia/Almaty	阿拉木图||||||
+zone.name.Asia/Amman	安曼||||||
+zone.name.Asia/Anadyr	阿纳德尔||||||
+zone.name.Asia/Aqtau	阿克套||||||
+zone.name.Asia/Aqtobe	阿克托别||||||
+zone.name.Asia/Ashgabat	阿什哈巴德||||||
+zone.name.Asia/Atyrau	阿特劳||||||
+zone.name.Asia/Baghdad	巴格达||||||
+zone.name.Asia/Bahrain	巴林||||||
+zone.name.Asia/Baku	巴库||||||
+zone.name.Asia/Bangkok	曼谷||||||
+zone.name.Asia/Barnaul	巴尔瑙尔||||||
+zone.name.Asia/Beirut	贝鲁特||||||
+zone.name.Asia/Bishkek	比什凯克||||||
+zone.name.Asia/Brunei	文莱||||||
+zone.name.Asia/Chita	赤塔||||||
+zone.name.Asia/Colombo	科伦坡||||||
+zone.name.Asia/Damascus	大马士革||||||
+zone.name.Asia/Dhaka	达卡||||||
+zone.name.Asia/Dili	帝力||||||
+zone.name.Asia/Dubai	迪拜||||||
+zone.name.Asia/Dushanbe	杜尚别||||||
+zone.name.Asia/Famagusta	法马古斯塔||||||
+zone.name.Asia/Gaza	加沙||||||
+zone.name.Asia/Hebron	希伯伦||||||
+zone.name.Asia/Ho_Chi_Minh	胡志明市||||||
+zone.name.Asia/Hong_Kong	香港||||||
+zone.name.Asia/Hovd	科布多||||||
+zone.name.Asia/Irkutsk	伊尔库茨克||||||
+zone.name.Asia/Jakarta	雅加达||||||
+zone.name.Asia/Jayapura	查亚普拉||||||
+zone.name.Asia/Jerusalem	耶路撒冷||||||
+zone.name.Asia/Kabul	喀布尔||||||
+zone.name.Asia/Kamchatka	堪察加||||||
+zone.name.Asia/Karachi	卡拉奇||||||
+zone.name.Asia/Kathmandu	加德满都||||||
+zone.name.Asia/Khandyga	汉德加||||||
+zone.name.Asia/Kolkata	加尔各答||||||
+zone.name.Asia/Krasnoyarsk	克拉斯诺亚尔斯克||||||
+zone.name.Asia/Kuala_Lumpur	吉隆坡||||||
+zone.name.Asia/Kuching	古晋||||||
+zone.name.Asia/Kuwait	科威特||||||
+zone.name.Asia/Macau	澳门||||||
+zone.name.Asia/Magadan	马加丹||||||
+zone.name.Asia/Makassar	望加锡||||||
+zone.name.Asia/Manila	马尼拉||||||
+zone.name.Asia/Muscat	马斯喀特||||||
+zone.name.Asia/Nicosia	尼科西亚||||||
+zone.name.Asia/Novokuznetsk	新库兹涅茨克||||||
+zone.name.Asia/Novosibirsk	新西伯利亚||||||
+zone.name.Asia/Omsk	鄂木斯克||||||
+zone.name.Asia/Oral	乌拉尔||||||
+zone.name.Asia/Phnom_Penh	金边||||||
+zone.name.Asia/Pontianak	坤甸||||||
+zone.name.Asia/Pyongyang	平壤||||||
+zone.name.Asia/Qatar	卡塔尔||||||
+zone.name.Asia/Qostanay	库斯塔奈||||||
+zone.name.Asia/Qyzylorda	克孜洛尔达||||||
+zone.name.Asia/Riyadh	利雅得||||||
+zone.name.Asia/Sakhalin	萨哈林||||||
+zone.name.Asia/Samarkand	撒马尔罕||||||
+zone.name.Asia/Seoul	首尔||||||
+zone.name.Asia/Shanghai	上海||||||
+zone.name.Asia/Singapore	新加坡||||||
+zone.name.Asia/Srednekolymsk	中科雷姆斯克||||||
+zone.name.Asia/Taipei	台北||||||
+zone.name.Asia/Tashkent	塔什干||||||
+zone.name.Asia/Tbilisi	第比利斯||||||
+zone.name.Asia/Tehran	德黑兰||||||
+zone.name.Asia/Thimphu	廷布||||||
+zone.name.Asia/Tokyo	东京||||||
+zone.name.Asia/Tomsk	托木斯克||||||
+zone.name.Asia/Ulaanbaatar	乌兰巴托||||||
+zone.name.Asia/Urumqi	乌鲁木齐||||||
+zone.name.Asia/Ust-Nera	乌斯内拉||||||
+zone.name.Asia/Vientiane	万象||||||
+zone.name.Asia/Vladivostok	海参崴||||||
+zone.name.Asia/Yakutsk	雅库茨克||||||
+zone.name.Asia/Yangon	仰光||||||
+zone.name.Asia/Yekaterinburg	叶卡捷琳堡||||||
+zone.name.Asia/Yerevan	埃里温||||||
+zone.name.Atlantic/Azores	亚速尔群岛||||||
+zone.name.Atlantic/Bermuda	百慕大||||||
+zone.name.Atlantic/Canary	加那利||||||
+zone.name.Atlantic/Cape_Verde	佛得角||||||
+zone.name.Atlantic/Faroe	法罗||||||
+zone.name.Atlantic/Madeira	马德拉||||||
+zone.name.Atlantic/Reykjavik	雷克雅未克||||||
+zone.name.Atlantic/South_Georgia	南乔治亚||||||
+zone.name.Atlantic/St_Helena	圣赫勒拿||||||
+zone.name.Atlantic/Stanley	斯坦利||||||
+zone.name.Australia/Adelaide	阿德莱德||||||
+zone.name.Australia/Brisbane	布里斯班||||||
+zone.name.Australia/Broken_Hill	布罗肯希尔||||||
+zone.name.Australia/Darwin	达尔文||||||
+zone.name.Australia/Eucla	尤克拉||||||
+zone.name.Australia/Hobart	霍巴特||||||
+zone.name.Australia/Lindeman	林德曼||||||
+zone.name.Australia/Lord_Howe	豪勋爵岛||||||
+zone.name.Australia/Melbourne	墨尔本||||||
+zone.name.Australia/Perth	珀斯||||||
+zone.name.Australia/Sydney	悉尼||||||
+zone.name.Europe/Amsterdam	阿姆斯特丹||||||
+zone.name.Europe/Andorra	安道尔||||||
+zone.name.Europe/Astrakhan	阿斯特拉罕||||||
+zone.name.Europe/Athens	雅典||||||
+zone.name.Europe/Belgrade	贝尔格莱德||||||
+zone.name.Europe/Berlin	柏林||||||
+zone.name.Europe/Bratislava	布拉迪斯拉发||||||
+zone.name.Europe/Brussels	布鲁塞尔||||||
+zone.name.Europe/Bucharest	布加勒斯特||||||
+zone.name.Europe/Budapest	布达佩斯||||||
+zone.name.Europe/Busingen	布辛根||||||
+zone.name.Europe/Chisinau	基希讷乌||||||
+zone.name.Europe/Copenhagen	哥本哈根||||||
+zone.name.Europe/Dublin	都柏林|||爱尔兰标准时间|||
+zone.name.Europe/Gibraltar	直布罗陀||||||
+zone.name.Europe/Guernsey	根西岛||||||
+zone.name.Europe/Helsinki	赫尔辛基||||||
+zone.name.Europe/Isle_of_Man	马恩岛||||||
+zone.name.Europe/Istanbul	伊斯坦布尔||||||
+zone.name.Europe/Jersey	泽西岛||||||
+zone.name.Europe/Kaliningrad	加里宁格勒||||||
+zone.name.Europe/Kirov	基洛夫||||||
+zone.name.Europe/Kyiv	基辅||||||
+zone.name.Europe/Lisbon	里斯本||||||
+zone.name.Europe/Ljubljana	卢布尔雅那||||||
+zone.name.Europe/London	伦敦|||英国夏令时间|||
+zone.name.Europe/Luxembourg	卢森堡||||||
+zone.name.Europe/Madrid	马德里||||||
+zone.name.Europe/Malta	马耳他||||||
+zone.name.Europe/Mariehamn	玛丽港||||||
+zone.name.Europe/Minsk	明斯克||||||
+zone.name.Europe/Monaco	摩纳哥||||||
+zone.name.Europe/Moscow	莫斯科||||||
+zone.name.Europe/Oslo	奥斯陆||||||
+zone.name.Europe/Paris	巴黎||||||
+zone.name.Europe/Podgorica	波德戈里察||||||
+zone.name.Europe/Prague	布拉格||||||
+zone.name.Europe/Riga	里加||||||
+zone.name.Europe/Rome	罗马||||||
+zone.name.Europe/Samara	萨马拉||||||
+zone.name.Europe/San_Marino	圣马力诺||||||
+zone.name.Europe/Sarajevo	萨拉热窝||||||
+zone.name.Europe/Saratov	萨拉托夫||||||
+zone.name.Europe/Simferopol	辛菲罗波尔||||||
+zone.name.Europe/Skopje	斯科普里||||||
+zone.name.Europe/Sofia	索非亚||||||
+zone.name.Europe/Stockholm	斯德哥尔摩||||||
+zone.name.Europe/Tallinn	塔林||||||
+zone.name.Europe/Tirane	地拉那||||||
+zone.name.Europe/Ulyanovsk	乌里扬诺夫斯克||||||
+zone.name.Europe/Vaduz	瓦杜兹||||||
+zone.name.Europe/Vatican	梵蒂冈||||||
+zone.name.Europe/Vienna	维也纳||||||
+zone.name.Europe/Vilnius	维尔纽斯||||||
+zone.name.Europe/Volgograd	伏尔加格勒||||||
+zone.name.Europe/Warsaw	华沙||||||
+zone.name.Europe/Zagreb	萨格勒布||||||
+zone.name.Europe/Zurich	苏黎世||||||
+zone.name.Indian/Antananarivo	安塔那那利佛||||||
+zone.name.Indian/Chagos	查戈斯||||||
+zone.name.Indian/Christmas	圣诞岛||||||
+zone.name.Indian/Cocos	可可斯||||||
+zone.name.Indian/Comoro	科摩罗||||||
+zone.name.Indian/Kerguelen	凯尔盖朗||||||
+zone.name.Indian/Mahe	马埃岛||||||
+zone.name.Indian/Maldives	马尔代夫||||||
+zone.name.Indian/Mauritius	毛里求斯||||||
+zone.name.Indian/Mayotte	马约特||||||
+zone.name.Indian/Reunion	留尼汪||||||
+zone.name.Pacific/Apia	阿皮亚||||||
+zone.name.Pacific/Auckland	奥克兰||||||
+zone.name.Pacific/Bougainville	布干维尔||||||
+zone.name.Pacific/Chatham	查塔姆||||||
+zone.name.Pacific/Chuuk	特鲁克群岛||||||
+zone.name.Pacific/Easter	复活节岛||||||
+zone.name.Pacific/Efate	埃法特||||||
+zone.name.Pacific/Fakaofo	法考福||||||
+zone.name.Pacific/Fiji	斐济||||||
+zone.name.Pacific/Funafuti	富纳富提||||||
+zone.name.Pacific/Galapagos	科隆群岛||||||
+zone.name.Pacific/Gambier	甘比尔||||||
+zone.name.Pacific/Guadalcanal	瓜达尔卡纳尔||||||
+zone.name.Pacific/Guam	关岛||||||
+zone.name.Pacific/Honolulu	檀香山||||||
+zone.name.Pacific/Kanton	坎顿岛||||||
+zone.name.Pacific/Kiritimati	基里地马地岛||||||
+zone.name.Pacific/Kosrae	库赛埃||||||
+zone.name.Pacific/Kwajalein	夸贾林||||||
+zone.name.Pacific/Majuro	马朱罗||||||
+zone.name.Pacific/Marquesas	马克萨斯||||||
+zone.name.Pacific/Midway	中途岛||||||
+zone.name.Pacific/Nauru	瑙鲁||||||
+zone.name.Pacific/Niue	纽埃||||||
+zone.name.Pacific/Norfolk	诺福克||||||
+zone.name.Pacific/Noumea	努美阿||||||
+zone.name.Pacific/Pago_Pago	帕果帕果||||||
+zone.name.Pacific/Palau	帕劳||||||
+zone.name.Pacific/Pitcairn	皮特凯恩||||||
+zone.name.Pacific/Pohnpei	波纳佩岛||||||
+zone.name.Pacific/Port_Moresby	莫尔兹比港||||||
+zone.name.Pacific/Rarotonga	拉罗汤加||||||
+zone.name.Pacific/Saipan	塞班||||||
+zone.name.Pacific/Tahiti	塔希提||||||
+zone.name.Pacific/Tarawa	塔拉瓦||||||
+zone.name.Pacific/Tongatapu	东加塔布||||||
+zone.name.Pacific/Wake	威克||||||
+zone.name.Pacific/Wallis	瓦利斯||||||
+zone.name.UTC	||协调世界时|||UTC|
 =zh-Hans
 =zh-Hans-HK
 currency-name.latn	{0} {1}
 currency.CNY	人民币|CN¥|¥
 currency.KYD	开曼群岛元||$
 currency.NIO	尼加拉瓜科多巴||C$
+date.buddhist.format.M	
+date.buddhist.format.MEd	M/dE
+date.buddhist.styles	Gy年M月d日EEEE|Gy年M月d日|Gy年M月d日|Gd/M/yy
+date.chinese.between	
+date.chinese.format.HHmm	-
+date.chinese.format.MMMMdd	-
+date.chinese.styles	hanidec~U年MMMd日EEEE|hanidec~U年MMMd日|hanidec~U年MMMd日|r/M/d
+date.coptic.styles	Gy年MM月d日EEEE|Gy年M月d日|Gy年M月d日|d/M/yyGGGGG
+date.ethiopic.styles	Gy年MM月d日EEEE|Gy年M月d日|Gy年M月d日|d/M/yyGGGGG
+date.generic.format.MMM	M月
+date.generic.format.yyyyM	M/yGGGGG
+date.generic.format.yyyyMEd	E, d/M/yGGGGG
+date.generic.format.yyyyMd	d/M/yGGGGG
+date.generic.range.Hmv	
+date.generic.range.Hv	
+date.generic.range.yM	M=y年M月至y年M月|y=Gy年M月至y年M月
+date.generic.range.yMEd	
+date.generic.range.yMMMEd	d=y年M月d日E至M月d日E|M=Gy年M月d日E至M月d日E|y=Gy年M月d日E至y年M月d日E
+date.generic.range.yMd	
+date.generic.styles	Gy年M月d日EEEE|Gy年M月d日|Gy年M月d日|d/M/yyGGGGG
+date.gregorian.between	{0}–{1}
+date.gregorian.format.HHmm	HH:mm
+date.gregorian.format.MEd	E, d/M
+date.gregorian.format.MMMMdd	M月d日
+date.gregorian.format.MMdd	dd/MM
+date.gregorian.format.Md	d/M
+date.gregorian.format.yM	M/y
+date.gregorian.format.yMEd	d/M/y（E）
+date.gregorian.format.yMM	MM/y
+date.gregorian.format.yMd	d/M/y
+date.gregorian.range.Hmv	H=vHH:mm–HH:mm|m=vHH:mm–HH:mm
+date.gregorian.range.Hv	H=vHH–HH
+date.gregorian.range.h	a=ah时至ah时|h=ah至h时
+date.gregorian.range.yM	M=y年M月至y年M月|y=y/M – y/M
+date.gregorian.range.yMEd	d=d/M/yE至d/M/yE|M=d/M/yE至d/M/yE|y=d/M/yE至d/M/yE
+date.gregorian.range.yMMMEd	d=y年M月d日E至M月d日E|M=y年M月d日E至M月d日E|y=y年M月d日E至y年M月d日E
+date.gregorian.range.yMd	d=d/M/y至d/M/y|M=d/M/y至d/M/y|y=d/M/y至d/M/y
+date.gregorian.styles	y年M月d日EEEE|y年M月d日|y年M月d日|d/M/yy
+date.gregorian.times	zzzz ah:mm:ss|z ah:mm:ss|ah:mm:ss|ah:mm
+date.islamic.styles	Gy年M月d日EEEE|Gy年M月d日|Gy年M月d日|Gd/M/yy
+date.japanese.format.MEd	M/dE
+date.japanese.format.Md	M/d
+date.japanese.styles	Gy年M月d日EEEE|Gy年M月d日|Gy年M月d日|Gd/M/yy
+date.roc.format.M	
+date.roc.format.MMM	
+date.roc.format.Md	M-d
+date.roc.styles	Gy年M月d日EEEE|Gy年M月d日|Gy年M月d日|Gd/M/yy
 relative.long.second.future	{0}秒后
 relative.long.second.past	{0}秒前
 unit.long.per	{0}/{1}
@@ -1726,21 +2686,123 @@ currency-name.latn	{0} {1}
 currency.CNY	人民币|CN¥|¥
 currency.MOP	澳门币|MOP$||澳门元
 currency.NIO	尼加拉瓜科多巴||C$
+date.buddhist.format.MEd	
+date.buddhist.format.Md	
+date.chinese.between	
+date.chinese.format.MEd	
+date.chinese.format.MMMMdd	-
+date.chinese.format.MMdd	-
+date.chinese.format.Md	
+date.chinese.range.MEd	
+date.chinese.range.Md	
+date.chinese.styles	hanidec~U年MMMd日EEEE|hanidec~U年MMMd日|hanidec~U年MMMd日|r/M/d
+date.coptic.styles	Gy年MM月d日EEEE|Gy年M月d日|Gy年M月d日|d/M/yyGGGGG
+date.ethiopic.styles	Gy年MM月d日EEEE|Gy年M月d日|Gy年M月d日|d/M/yyGGGGG
+date.generic.format.MEd	M-dE
+date.generic.format.MMdd	MM-dd
+date.generic.format.Md	M-d
+date.generic.format.yyyyMEd	Gy年M月d日，E
+date.generic.format.yyyyMd	Gy年M月d日
+date.generic.range.Hmv	
+date.generic.range.Hv	
+date.generic.range.yM	M=y年M月至y年M月|y=Gy年M月至y年M月
+date.generic.range.yMEd	
+date.generic.range.yMMMEd	d=y年M月d日E至M月d日E|M=Gy年M月d日E至M月d日E|y=Gy年M月d日E至y年M月d日E
+date.generic.range.yMd	
+date.generic.styles	Gy年M月d日EEEE|Gy年M月d日|Gy年M月d日|d/M/yyGGGGG
+date.gregorian.between	{0}–{1}
+date.gregorian.format.MEd	E, d/M
+date.gregorian.format.MMMMdd	M月d日
+date.gregorian.format.MMdd	dd/MM
+date.gregorian.format.Md	d/M
+date.gregorian.format.yMEd	y年M月d日，E
+date.gregorian.format.yMd	y年M月d日
+date.gregorian.range.Hmv	H=vHH:mm–HH:mm|m=vHH:mm–HH:mm
+date.gregorian.range.Hv	H=vHH–HH
+date.gregorian.range.MEd	d=M-dE至M-dE|M=M-dE至M-dE
+date.gregorian.range.MMMEd	d=M月d日E至M月d日E|M=M月d日E至M月d日E
+date.gregorian.range.Md	d=M-d至M-d|M=M-d至M-d
+date.gregorian.range.d	d=d日至d日
+date.gregorian.range.yM	M=y年M月至y年M月|y=y/M – y/M
+date.gregorian.range.yMEd	d=d/M/yE至d/M/yE|M=d/M/yE至d/M/yE|y=d/M/yE至d/M/yE
+date.gregorian.range.yMMMEd	d=y年M月d日E至M月d日E|M=y年M月d日E至M月d日E|y=y年M月d日E至y年M月d日E
+date.gregorian.range.yMd	d=d/M/y至d/M/y|M=d/M/y至d/M/y|y=d/M/y至d/M/y
+date.gregorian.styles	y年M月d日EEEE|y年M月d日|y年M月d日|d/M/yy
+date.gregorian.times	zzzz ah:mm:ss|z ah:mm:ss|ah:mm:ss|ah:mm
+date.islamic.format.MEd	
+date.islamic.format.Md	
+date.islamic.styles	Gy年M月d日EEEE|Gy年M月d日|Gy年M月d日|Gd/M/yy
+date.japanese.format.MEd	
+date.japanese.format.Md	
+date.roc.format.MMM	M月
+date.roc.styles	Gy年M月d日EEEE|Gy年M月d日|Gy年M月d日|Gd/M/yy
 relative.long.second.future	{0}秒后
 relative.long.second.past	{0}秒前
 unit.long.per	{0}/{1}
 unit.long.second	秒钟|{0}/秒|{0}秒
 =zh-Hans-MY
 currency.MYR	马来西亚令吉||RM
+date.gregorian.times	zzzz ah:mm:ss|z ah:mm:ss|ah:mm:ss|ah:mm
 =zh-Hans-SG
 currency-name.latn	{0} {1}
 currency.CNY	人民币|CN¥|¥
 currency.NIO	尼加拉瓜科多巴||C$
 currency.SGD	新加坡元|$|
+date.buddhist.format.MEd	
+date.buddhist.format.Md	
+date.buddhist.styles	Gy年M月d日EEEE|Gy年M月d日|Gy年M月d日|Gd/M/yy
+date.chinese.format.MEd	
+date.chinese.format.MMMMdd	-
+date.chinese.format.MMdd	-
+date.chinese.format.Md	
+date.chinese.range.MEd	
+date.chinese.range.Md	
+date.chinese.styles	hanidec~U年MMMd日EEEE|hanidec~U年MMMd日|hanidec~U年MMMd日|r/M/d
+date.coptic.styles	Gy年MM月d日EEEE|Gy年M月d日|Gy年M月d日|dd/MM/yyGGGGG
+date.ethiopic.styles	Gy年MM月d日EEEE|Gy年M月d日|Gy年M月d日|dd/MM/yyGGGGG
+date.generic.format.MMdd	
+date.generic.format.yyyyMEd	Gy年M月d日，E
+date.generic.format.yyyyMd	Gy年M月d日
+date.generic.range.Hmv	
+date.generic.range.Hv	
+date.generic.range.yM	M=y年M月至y年M月|y=Gy年M月至y年M月
+date.generic.range.yMEd	
+date.generic.range.yMd	
+date.generic.styles	Gy年M月d日EEEE|Gy年M月d日|Gy年M月d日|dd/MM/yyGGGGG
+date.gregorian.between	{0}至{1}
+date.gregorian.format.MEd	M-dE
+date.gregorian.format.MMM	M月
+date.gregorian.format.MMMMdd	M月d日
+date.gregorian.format.MMdd	MM-dd
+date.gregorian.format.Md	M-d
+date.gregorian.format.yMEd	y年M月d日，E
+date.gregorian.format.yMd	y年M月d日
+date.gregorian.range.Hmv	H=vHH:mm–HH:mm|m=vHH:mm–HH:mm
+date.gregorian.range.Hv	H=vHH–HH
+date.gregorian.range.MEd	d=M-dE至M-dE|M=M-dE至M-dE
+date.gregorian.range.MMMEd	d=M月d日E至M月d日E|M=M月d日E至M月d日E
+date.gregorian.range.Md	d=M-d至M-d|M=M-d至M-d
+date.gregorian.range.d	d=d日至d日
+date.gregorian.range.yM	M=y年M月至y年M月|y=y/M – y/M
+date.gregorian.range.yMEd	d=d/M/yE至d/M/yE|M=d/M/yE至d/M/yE|y=d/M/yE至d/M/yE
+date.gregorian.range.yMd	d=d/M/y至d/M/y|M=d/M/y至d/M/y|y=d/M/y至d/M/y
+date.gregorian.styles	y年M月d日EEEE|y年M月d日|y年M月d日|dd/MM/yy
+date.gregorian.times	zzzz ah:mm:ss|z ah:mm:ss|ah:mm:ss|ah:mm
+date.islamic.format.MEd	
+date.islamic.format.Md	
+date.islamic.styles	Gy年M月d日EEEE|Gy年M月d日|Gy年M月d日|Gd/M/yy
+date.japanese.format.MEd	M/dE
+date.japanese.format.Md	M/d
+date.japanese.styles	Gy年M月d日EEEE|Gy年M月d日|Gy年M月d日|Gd/M/yy
+date.roc.format.MMM	M月
+date.roc.styles	Gy年M月d日EEEE|Gy年M月d日|Gy年M月d日|Gd/M/yy
 relative.long.second.future	{0}秒后
 relative.long.second.past	{0}秒前
 unit.long.per	{0}/{1}
 unit.long.second	秒钟|{0}/秒|{0}秒
+zone.meta.Malaysia	|马来西亚时间|||MYT|
+zone.meta.Singapore	|新加坡标准时间|||SGT|
+zone.name.America/Scoresbysund	斯考斯伯松德||||||
 =zh-Hant
 compact.currency.hanidec.03	0
 compact.currency.hanidec.04	¤0萬
@@ -1970,6 +3032,355 @@ currency.YER	葉門里亞爾||
 currency.ZAR	南非蘭特||R
 currency.ZMW	尚比亞克瓦查||ZK
 currency.ZWG	辛巴威金||
+date.buddhist.era.a	佛曆
+date.buddhist.format.Ed	d日（E）
+date.buddhist.format.Gy	Gy年
+date.buddhist.format.GyMMM	Gy年M月
+date.buddhist.format.GyMMMEd	Gy年M月d日E
+date.buddhist.format.GyMMMd	Gy年M月d日
+date.buddhist.format.GyMd	Gy/M/d
+date.buddhist.format.MMMEd	M月d日E
+date.buddhist.format.y	Gy年
+date.buddhist.format.yyyy	Gy年
+date.buddhist.format.yyyyM	Gy/M
+date.buddhist.format.yyyyMEd	Gy/M/d（E）
+date.buddhist.format.yyyyMMM	Gy年M月
+date.buddhist.format.yyyyMMMEd	Gy年M月d日E
+date.buddhist.format.yyyyMMMM	Gy年M月
+date.buddhist.format.yyyyMMMd	Gy年M月d日
+date.buddhist.format.yyyyMd	Gy/M/d
+date.buddhist.month.fa	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.buddhist.month.fw	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.buddhist.styles	Gy年M月d日EEEE|Gy年M月d日|Gy年M月d日|Gy/M/d
+date.chinese.between	{0}至{1}
+date.chinese.cycle.a	甲子|乙丑|丙寅|丁卯|戊辰|己巳|庚午|辛未|壬申|癸酉|甲戌|乙亥|丙子|丁丑|戊寅|己卯|庚辰|辛巳|壬午|癸未|甲申|乙酉|丙戌|丁亥|戊子|己丑|庚寅|辛卯|壬辰|癸巳|甲午|乙未|丙申|丁酉|戊戌|己亥|庚子|辛丑|壬寅|癸卯|甲辰|乙巳|丙午|丁未|戊申|己酉|庚戌|辛亥|壬子|癸丑|甲寅|乙卯|丙辰|丁巳|戊午|己未|庚申|辛酉|壬戌|癸亥
+date.chinese.format.EBh	EBh時
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	rU年
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	rU年MMM
+date.chinese.format.GyMMMEd	rU年MMMdE
+date.chinese.format.GyMMMM	r(U)MMMM
+date.chinese.format.GyMMMMEd	r(U)MMMMd日 E
+date.chinese.format.GyMMMMd	r(U)MMMMd日
+date.chinese.format.GyMMMd	r年MMMd
+date.chinese.format.GyMd	-
+date.chinese.format.H	HH時
+date.chinese.format.Hm	HH:mm
+date.chinese.format.Hms	HH:mm:ss
+date.chinese.format.M	MMM
+date.chinese.format.MEd	M/dE
+date.chinese.format.MMMEd	MMMd日E
+date.chinese.format.MMMMd	MMMMd日
+date.chinese.format.MMMd	MMMd日
+date.chinese.format.UM	U年MMM
+date.chinese.format.UMMM	U年MMM
+date.chinese.format.UMMMd	U年MMMd
+date.chinese.format.UMd	U年MMMd
+date.chinese.format.hv	ah v
+date.chinese.format.y	rU年
+date.chinese.format.yMd	r年MMMd
+date.chinese.format.yyyy	rU年
+date.chinese.format.yyyyM	rU年MMM
+date.chinese.format.yyyyMEd	rU年MMMd，E
+date.chinese.format.yyyyMMM	rU年MMM
+date.chinese.format.yyyyMMMEd	rU年MMMdE
+date.chinese.format.yyyyMMMM	rU年MMMM
+date.chinese.format.yyyyMMMMEd	r(U)MMMMd日 E
+date.chinese.format.yyyyMMMMd	r(U)MMMMd日
+date.chinese.format.yyyyMMMd	r年MMMd
+date.chinese.format.yyyyMd	r年MMMd
+date.chinese.leap.number	閏{0}
+date.chinese.month.fa	正月|二月|三月|四月|五月|六月|七月|八月|九月|十月|冬月|臘月
+date.chinese.month.fn	正|二|三|四|五|六|七|八|九|十|冬|臘
+date.chinese.month.fw	正月|二月|三月|四月|五月|六月|七月|八月|九月|十月|冬月|臘月
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.H	H=HH至HH
+date.chinese.range.Hm	H=HH:mm至HH:mm|m=HH:mm至HH:mm
+date.chinese.range.M	M=MMM至MMM
+date.chinese.range.MEd	d=M/dE至M/dE|M=M/dE至M/dE
+date.chinese.range.MMMEd	d=MMMd日E至d日E|M=MMMd日E至MMMd日E
+date.chinese.range.MMMd	d=MMMd日至d日|M=MMMd日至MMMd日
+date.chinese.range.y	y=rU至rU
+date.chinese.range.yM	M=r/M至r/M|y=r/M至r/M
+date.chinese.range.yMEd	d=r/M/dE至r/M/dE|M=r/M/dE至r/M/dE|y=r/M/dE至r/M/dE
+date.chinese.range.yMMM	M=rU年MMM至MMM|y=rU年MMM至rU年MMM
+date.chinese.range.yMMMEd	d=rU年MMMdE至dE|M=rU年MMMdE至MMMdE|y=rU年MMMdE至rU年MMMdE
+date.chinese.range.yMMMM	M=rU年MMMM至MMMM|y=rU年MMMM至rU年MMMM
+date.chinese.range.yMMMd	d=r年MMMd至d|M=r年MMMd至MMMd|y=r年MMMd至r年MMMd
+date.chinese.range.yMd	d=r/M/d至r/M/d|M=r/M/d至r/M/d|y=r/M/d至r/M/d
+date.chinese.styles	d=hanidays~rU年MMMd EEEE|d=hanidays~rU年MMMd|d=hanidays~r年MMMd|r/M/d
+date.coptic.era.a	AM
+date.coptic.month.fa	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月|13月
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月|13月
+date.dangi.format.Ed	d日E
+date.dangi.month.fa	正月|二月|三月|四月|五月|六月|七月|八月|九月|十月|十一月|十二月
+date.dangi.month.fn	正|二|三|四|五|六|七|八|九|十|十一|十二
+date.dangi.month.fw	正月|二月|三月|四月|五月|六月|七月|八月|九月|十月|十一月|十二月
+date.dangi.styles	U年MMMd日EEEE|U年MMMd日|U年MMMd日|U/M/d
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月|13月
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月|13月
+date.generic.era.a	ERA0|ERA1
+date.generic.format.EBh	EB h
+date.generic.format.EBhm	E Bh:mm
+date.generic.format.EBhms	E Bh:mm:ss
+date.generic.format.Eh	E ah 
+date.generic.format.Ehm	E Bh:mm
+date.generic.format.Ehms	E Bh:mm:ss
+date.generic.format.Gy	G y年
+date.generic.format.GyM	G y-MM
+date.generic.format.GyMEd	G y-MM-dd E
+date.generic.format.GyMMM	G y年M月
+date.generic.format.GyMMMEd	G y年M月d日 E
+date.generic.format.GyMMMd	G y年M月d日
+date.generic.format.Hm	H:mm
+date.generic.format.Hms	H:mm:ss
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.MMMEd	M月d日 E
+date.generic.format.MMdd	-
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.hv	ah v
+date.generic.format.y	G y年
+date.generic.format.yM	-
+date.generic.format.yMEEEEd	-
+date.generic.format.yMEd	-
+date.generic.format.yMM	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	G y年
+date.generic.format.yyyyM	G y/M
+date.generic.format.yyyyMEd	G y/M/d（E）
+date.generic.format.yyyyMMM	G y年M月
+date.generic.format.yyyyMMMEd	G y年M月d日 E
+date.generic.format.yyyyMMMM	G y年M月
+date.generic.format.yyyyMMMd	G y年M月d日
+date.generic.format.yyyyMd	G y/M/d
+date.generic.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.generic.join-at	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.range.Bh	B=h B – h B|h=h–h B
+date.generic.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.generic.range.Gy	G=G y – G y|y=G y–y
+date.generic.range.GyM	G=G y-MM – G y-MM|M=G y-MM – y-MM|y=G y-MM – y-MM
+date.generic.range.GyMEd	d=G y-MM-dd, E – y-MM-dd, E|G=G y-MM-dd, E – G y-MM-dd, E|M=G y-MM-dd, E – y-MM-dd, E|y=G y-MM-dd, E – y-MM-dd, E
+date.generic.range.GyMMM	G=G y MMM – G y MMM|M=G y MMM–MMM|y=G y MMM – y MMM
+date.generic.range.GyMMMEd	d=G y MMM d, E – MMM d, E|G=G y MMM d, E – G y MMM d, E|M=G y MMM d, E – MMM d, E|y=G y MMM d, E – y MMM d, E
+date.generic.range.GyMMMd	d=G y MMM d–d|G=G y MMM d – G y MMM d|M=G y MMM d – MMM d|y=G y MMM d – y MMM d
+date.generic.range.GyMd	d=G y-MM-dd – y-MM-dd|G=G y-MM-dd – G y-MM-dd|M=G y-MM-dd – y-MM-dd|y=G y-MM-dd – y-MM-dd
+date.generic.range.H	H=HH–HH
+date.generic.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.generic.range.Hmv	H=HH:mm–HH:mm [v]|m=HH:mm–HH:mm [v]
+date.generic.range.Hv	H=HH–HH [v]
+date.generic.range.MEd	d=M/d E至M/d E|M=M/d E至M/d E
+date.generic.range.h	a=h a – h a|B=Bh時至Bh時|h=Bh時至h時
+date.generic.range.hm	a=h:mm a – h:mm a|B=Bh:mm至Bh:mm|h=Bh:mm至h:mm|m=Bh:mm至h:mm
+date.generic.range.hmv	a=h:mm a – h:mm a v|B=Bh:mm至Bh:mm [v]|h=Bh:mm至h:mm [v]|m=Bh:mm至h:mm [v]
+date.generic.range.hv	a=h a – h a v|B=Bh時至Bh時 [v]|h=Bh時至h時 [v]
+date.generic.range.y	y=G y至y
+date.generic.range.yM	M=G y/M至y/M|y=G y/M至y/M
+date.generic.range.yMEd	d=G y/M/dE至y/M/dE|M=G y/M/dE至y/M/dE|y=G y/M/dE至y/M/dE
+date.generic.range.yMMM	M=G y年M月至M月|y=G y年M月至y年M月
+date.generic.range.yMMMEd	d=G y年M月d日E至d日E|M=G y年M月d日E至M月d日E|y=G y年M月d日E至y年M月d日E
+date.generic.range.yMMMM	M=G y年M月至M月|y=G y年M月至y年M月
+date.generic.range.yMMMd	d=G y年M月d日至d日|M=G y年M月d日至M月d日|y=G y年M月d日至y年M月d日
+date.generic.range.yMd	d=G y/M/d至y/M/d|M=G y/M/d至y/M/d|y=G y/M/d至y/M/d
+date.generic.styles	G y年M月d日 EEEE|G y年M月d日|G y年M月d日|G y/M/d
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	週日|週一|週二|週三|週四|週五|週六
+date.gregorian.day.fn	日|一|二|三|四|五|六
+date.gregorian.day.fw	星期日|星期一|星期二|星期三|星期四|星期五|星期六
+date.gregorian.era.a	西元前|西元
+date.gregorian.format.Bh	Bh時
+date.gregorian.format.Bhm	Bh:mm
+date.gregorian.format.Bhms	Bh:mm:ss
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	EBh時
+date.gregorian.format.EBhm	EBh:mm
+date.gregorian.format.EBhms	EBh:mm:ss
+date.gregorian.format.EHm	E HH:mm
+date.gregorian.format.EHms	E HH:mm:ss
+date.gregorian.format.Ed	d E
+date.gregorian.format.Eh	Eah時
+date.gregorian.format.Ehm	EBh:mm
+date.gregorian.format.Ehms	EBh:mm:ss
+date.gregorian.format.Gy	Gy年
+date.gregorian.format.GyM	Gy/M
+date.gregorian.format.GyMEd	Gy/M/d（E）
+date.gregorian.format.GyMMM	Gy年M月
+date.gregorian.format.GyMMMEd	Gy年M月d日 E
+date.gregorian.format.GyMMMd	Gy年M月d日
+date.gregorian.format.GyMd	G y/M/d
+date.gregorian.format.H	H時
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss [v]
+date.gregorian.format.Hmv	HH:mm [v]
+date.gregorian.format.Hv	H時 v
+date.gregorian.format.M	M月
+date.gregorian.format.MEd	M/d（E）
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	M月d日E
+date.gregorian.format.MMMMd	M月d日
+date.gregorian.format.MMMd	M月d日
+date.gregorian.format.MMdd	MM/dd
+date.gregorian.format.Md	M/d
+date.gregorian.format.d	d日
+date.gregorian.format.h	Bh時
+date.gregorian.format.hm	Bh:mm
+date.gregorian.format.hms	Bh:mm:ss
+date.gregorian.format.hmsv	Bh:mm:ss [v]
+date.gregorian.format.hmv	Bh:mm [v]
+date.gregorian.format.hv	ah v
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y年
+date.gregorian.format.yM	y/M
+date.gregorian.format.yMEEEEd	y年M月d日 EEEE
+date.gregorian.format.yMEd	y/M/d（E）
+date.gregorian.format.yMM	y/MM
+date.gregorian.format.yMMM	y年M月
+date.gregorian.format.yMMMEd	y年M月d日E
+date.gregorian.format.yMMMM	y年M月
+date.gregorian.format.yMMMd	y年M月d日
+date.gregorian.format.yMd	y/M/d
+date.gregorian.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.join-at	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.month.fa	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.gregorian.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.gregorian.month.fw	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.gregorian.period.fa	midnight=午夜|am=上午|pm=下午|morning1=清晨|morning2=上午|afternoon1=中午|afternoon2=下午|evening1=晚上|night1=凌晨
+date.gregorian.period.fn	midnight=午夜|am=上午|pm=下午|morning1=清晨|morning2=上午|afternoon1=中午|afternoon2=下午|evening1=晚上|night1=凌晨
+date.gregorian.period.fw	midnight=午夜|am=上午|pm=下午|morning1=清晨|morning2=上午|afternoon1=中午|afternoon2=下午|evening1=晚上|night1=凌晨
+date.gregorian.range.Bh	B=Bh時 – Bh時|h=Bh–h時
+date.gregorian.range.Bhm	B=Bh:mm – Bh:mm|h=Bh:mm–h:mm|m=Bh:mm–h:mm
+date.gregorian.range.Gy	G=Gy – Gy|y=Gy–y
+date.gregorian.range.GyM	G=GGGGGy-MM – GGGGGy-MM|M=GGGGGy-MM – y-MM|y=GGGGGy-MM – y-MM
+date.gregorian.range.GyMEd	d=GGGGGy-MM-dd, E – y-MM-dd, E|G=GGGGGy-MM-dd, E – GGGGGy-MM-dd, E|M=GGGGGy-MM-dd, E – y-MM-dd, E|y=GGGGGy-MM-dd, E – y-MM-dd, E
+date.gregorian.range.GyMMM	G=Gy年MMM – Gy年MMM|M=Gy年MMM–MMM|y=Gy年MMM – y年MMM
+date.gregorian.range.GyMMMEd	d=Gy年MMMd日, E – MMMd日, E|G=Gy年MMMd日, E – Gy年MMMd日, E|M=Gy年MMMd日, E – MMMd日, E|y=Gy年MMMd日, E – y年MMMd日, E
+date.gregorian.range.GyMMMd	d=Gy年MMMd–d日|G=Gy年MMMd日 – Gy年MMMd日|M=Gy年MMMd日 – MMMd日|y=Gy年MMMd日 – y年MMMd日
+date.gregorian.range.GyMd	d=GGGGGy-MM-dd – y-MM-dd|G=GGGGGy-MM-dd – GGGGGy-MM-dd|M=GGGGGy-MM-dd – y-MM-dd|y=GGGGGy-MM-dd – y-MM-dd
+date.gregorian.range.H	H=HH – HH
+date.gregorian.range.Hm	H=HH:mm – HH:mm|m=HH:mm – HH:mm
+date.gregorian.range.Hmv	H=HH:mm – HH:mm [v]|m=HH:mm – HH:mm [v]
+date.gregorian.range.Hv	H=HH – HH [v]
+date.gregorian.range.M	M=M月至M月
+date.gregorian.range.MEd	d=M/dE至M/dE|M=M/dE至M/dE
+date.gregorian.range.MMM	M=LLL至LLL
+date.gregorian.range.MMMEd	d=M月d日E至d日E|M=M月d日E至M月d日E
+date.gregorian.range.MMMM	M=LLLL至LLLL
+date.gregorian.range.MMMd	d=M月d日至d日|M=M月d日至M月d日
+date.gregorian.range.Md	d=M/d至M/d|M=M/d至M/d
+date.gregorian.range.d	d=d日至d日
+date.gregorian.range.h	a=ah時至ah時|B=Bh時至Bh時|h=Bh時至h時
+date.gregorian.range.hm	a=ah:mm至ah:mm|B=Bh:mm至Bh:mm|h=Bh:mm至h:mm|m=Bh:mm至h:mm
+date.gregorian.range.hmv	a=ah:mm至ah:mm [v]|B=Bh:mm至Bh:mm [v]|h=Bh:mm至h:mm [v]|m=Bh:mm至h:mm [v]
+date.gregorian.range.hv	a=ah時至ah時 [v]|B=Bh時至Bh時 [v]|h=Bh時至h時 [v]
+date.gregorian.range.y	y=y至y
+date.gregorian.range.yM	M=y/M至y/M|y=y/M至y/M
+date.gregorian.range.yMEd	d=y/M/dE至y/M/dE|M=y/M/dE至y/M/dE|y=y/M/dE至y/M/dE
+date.gregorian.range.yMMM	M=y年M月至M月|y=y年M月至y年M月
+date.gregorian.range.yMMMEd	d=y年M月d日E至M月d日E|M=y年M月d日E至M月d日E|y=y年M月d日E至y年M月d日E
+date.gregorian.range.yMMMM	M=y年M月至M月|y=y年M月至y年M月
+date.gregorian.range.yMMMd	d=y年M月d日至d日|M=y年M月d日至M月d日|y=y年M月d日至y年M月d日
+date.gregorian.range.yMd	d=y/M/d至y/M/d|M=y/M/d至y/M/d|y=y/M/d至y/M/d
+date.gregorian.styles	y年M月d日 EEEE|y年M月d日|y年M月d日|y/M/d
+date.gregorian.times	Bh:mm:ss [zzzz]|Bh:mm:ss [z]|Bh:mm:ss|Bh:mm
+date.hebrew.era.a	創世紀元
+date.hebrew.month.fa	提斯利月|瑪西班月|基斯流月|提別月|細罷特月|亞達月 I|亞達月|亞達月 II|尼散月|以珥月|西彎月|搭模斯月|埃波月|以祿月
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	提斯利月|瑪西班月|基斯流月|提別月|細罷特月|亞達月 I|亞達月|亞達月 II|尼散月|以珥月|西彎月|搭模斯月|埃波月|以祿月
+date.hebrew.styles	Gy年M月d日EEEE|Gy年M月d日|Gy年M月d日|Gy/M/d
+date.indian.era.a	印度曆
+date.indian.month.fa	制檀邏月|吠舍佉月|逝瑟吒月|頞沙荼月|室羅伐拏月|婆羅鉢陀月|頞涇縛庚闍月|迦剌底迦月|末伽始羅月|報沙月|磨祛月|頗勒窶拏月
+date.indian.month.fw	制檀邏月|吠舍佉月|逝瑟吒月|頞沙荼月|室羅伐拏月|婆羅鉢陀月|頞涇縛庚闍月|迦剌底迦月|末伽始羅月|報沙月|磨祛月|頗勒窶拏月
+date.islamic.era.a	伊斯蘭曆|BH
+date.islamic.format.Ed	d日（E）
+date.islamic.format.Gy	Gy年
+date.islamic.format.GyM	Gy/M
+date.islamic.format.GyMEd	Gy-MM-dd E
+date.islamic.format.GyMMM	Gy年M月
+date.islamic.format.GyMMMEd	Gy年M月d日E
+date.islamic.format.GyMMMd	Gy年M月d日
+date.islamic.format.GyMd	GGGGG y/M/d
+date.islamic.format.MMMEd	M月d日E
+date.islamic.format.y	Gy年
+date.islamic.format.yyyy	Gy年
+date.islamic.format.yyyyM	Gy/M
+date.islamic.format.yyyyMEd	Gy/M/d（E）
+date.islamic.format.yyyyMMM	Gy年M月
+date.islamic.format.yyyyMMMEd	Gy年M月d日E
+date.islamic.format.yyyyMMMM	Gy年M月
+date.islamic.format.yyyyMMMd	Gy年M月d日
+date.islamic.format.yyyyMd	Gy/M/d
+date.islamic.month.fa	穆哈蘭姆月|色法爾月|賴比月 I|賴比月 II|主馬達月 I|主馬達月 II|賴哲卜月|舍爾邦月|賴買丹月|閃瓦魯月|都爾喀爾德月|都爾黑哲月
+date.islamic.month.fw	穆哈蘭姆月|色法爾月|賴比月 I|賴比月 II|主馬達月 I|主馬達月 II|賴哲卜月|舍爾邦月|賴買丹月|閃瓦魯月|都爾喀爾德月|都爾黑哲月
+date.islamic.styles	Gy年M月d日EEEE|Gy年M月d日|Gy年M月d日|Gy/M/d
+date.japanese.era.a	明治|大正|昭和|平成|令和
+date.japanese.format.Ed	d日（E）
+date.japanese.format.Gy	Gy年
+date.japanese.format.GyMMM	Gy年M月
+date.japanese.format.GyMMMEd	Gy年M月d日E
+date.japanese.format.GyMMMd	Gy年M月d日
+date.japanese.format.Hm	HH:mm
+date.japanese.format.Hms	HH:mm:ss
+date.japanese.format.MMMEd	M月d日E
+date.japanese.format.y	Gy年
+date.japanese.format.yyyy	Gy年
+date.japanese.format.yyyyM	Gy/M
+date.japanese.format.yyyyMEd	Gy/M/d（E）
+date.japanese.format.yyyyMMM	Gy年M月
+date.japanese.format.yyyyMMMEd	Gy年M月d日E
+date.japanese.format.yyyyMMMM	Gy年M月
+date.japanese.format.yyyyMMMd	Gy年M月d日
+date.japanese.format.yyyyMd	Gy/M/d
+date.japanese.month.fa	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.japanese.month.fw	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.japanese.styles	Gy年M月d日EEEE|Gy年M月d日|Gy年M月d日|Gy/M/d
+date.persian.era.a	波斯曆
+date.persian.month.fa	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.persian.month.fw	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.roc.era.a	民國前|民國
+date.roc.format.Gy	Gy年
+date.roc.format.GyM	Gy年M月
+date.roc.format.GyMEd	Gy年M月d日（E）
+date.roc.format.GyMMM	Gy年M月
+date.roc.format.GyMMMEd	Gy年M月d日E
+date.roc.format.GyMMMd	Gy年M月d日
+date.roc.format.GyMd	Gy/M/d
+date.roc.format.MMMEd	M月d日E
+date.roc.format.y	Gy年
+date.roc.format.yyyy	Gy年
+date.roc.format.yyyyM	Gy/M
+date.roc.format.yyyyMEd	Gy/M/d（E）
+date.roc.format.yyyyMMM	Gy年M月
+date.roc.format.yyyyMMMEd	Gy年M月d日E
+date.roc.format.yyyyMMMM	Gy年M月
+date.roc.format.yyyyMMMd	Gy年M月d日
+date.roc.format.yyyyMd	Gy/M/d
+date.roc.month.fa	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.roc.month.fw	1月|2月|3月|4月|5月|6月|7月|8月|9月|10月|11月|12月
+date.roc.styles	Gy年M月d日 EEEE|Gy年M月d日|Gy年M月d日|Gy/M/d
 grouping	1
 list.conjunction.long	{0}和{1}|{0}、{1}|{0}、{1}|{0}和{1}
 list.conjunction.narrow	{0}、{1}|{0}、{1}|{0}、{1}|{0}和{1}
@@ -3460,6 +4871,585 @@ unit.short.terabyte	TB||{0} TB
 unit.short.week	週|{0}/週|{0} 週
 unit.short.yard	碼||{0} 碼
 unit.short.year	年|{0}/年|{0} 年
+zone	GMT{0}|+HH:mm;-HH:mm|{0}時間|{1}（{0}）
+zone.meta.Acre	艾克時間|艾克標準時間|艾克夏令時間|||
+zone.meta.Afghanistan	|阿富汗時間||||
+zone.meta.Africa_Central	|中非時間||||
+zone.meta.Africa_Eastern	|東非時間||||
+zone.meta.Africa_Southern	|南非標準時間||||
+zone.meta.Africa_Western	|西非時間||||
+zone.meta.Alaska	阿拉斯加時間|阿拉斯加標準時間|阿拉斯加夏令時間|AKT|AKST|AKDT
+zone.meta.Almaty	阿拉木圖時間|阿拉木圖標準時間|阿拉木圖夏令時間|||
+zone.meta.Amazon	亞馬遜時間|亞馬遜標準時間|亞馬遜夏令時間|||
+zone.meta.America_Central	中部時間|中部標準時間|中部夏令時間|CT|CST|CDT
+zone.meta.America_Eastern	東部時間|東部標準時間|東部夏令時間|ET|EST|EDT
+zone.meta.America_Mountain	山區時間|山區標準時間|山區夏令時間|MT|MST|MDT
+zone.meta.America_Pacific	太平洋時間|太平洋標準時間|太平洋夏令時間|PT|PST|PDT
+zone.meta.Anadyr	阿納德爾時間|阿那底河標準時間|阿那底河夏令時間|||
+zone.meta.Apia	阿皮亞時間|阿皮亞標準時間|阿皮亞夏令時間|||
+zone.meta.Aqtau	阿克陶時間|阿克陶標準時間|阿克陶夏令時間|||
+zone.meta.Aqtobe	阿克托比時間|阿克托比標準時間|阿克托比夏令時間|||
+zone.meta.Arabian	阿拉伯時間|阿拉伯標準時間|阿拉伯夏令時間|||
+zone.meta.Argentina	阿根廷時間|阿根廷標準時間|阿根廷夏令時間|||
+zone.meta.Argentina_Western	阿根廷西部時間|阿根廷西部標準時間|阿根廷西部夏令時間|||
+zone.meta.Armenia	亞美尼亞時間|亞美尼亞標準時間|亞美尼亞夏令時間|||
+zone.meta.Atlantic	大西洋時間|大西洋標準時間|大西洋夏令時間|AT|AST|ADT
+zone.meta.Australia_Central	澳洲中部時間|澳洲中部標準時間|澳洲中部夏令時間|||
+zone.meta.Australia_CentralWestern	澳洲中西部時間|澳洲中西部標準時間|澳洲中西部夏令時間|||
+zone.meta.Australia_Eastern	澳洲東部時間|澳洲東部標準時間|澳洲東部夏令時間|||
+zone.meta.Australia_Western	澳洲西部時間|澳洲西部標準時間|澳洲西部夏令時間|||
+zone.meta.Azerbaijan	亞塞拜然時間|亞塞拜然標準時間|亞塞拜然夏令時間|||
+zone.meta.Azores	亞速爾群島時間|亞速爾群島標準時間|亞速爾群島夏令時間|||
+zone.meta.Bangladesh	孟加拉時間|孟加拉標準時間|孟加拉夏令時間|||
+zone.meta.Bhutan	|不丹時間||||
+zone.meta.Bolivia	|玻利維亞時間||||
+zone.meta.Brasilia	巴西利亞時間|巴西利亞標準時間|巴西利亞夏令時間|||
+zone.meta.Brunei	|汶萊時間||||
+zone.meta.Cape_Verde	維德角時間|維德角標準時間|維德角夏令時間|||
+zone.meta.Casey	|凱西站時間||||
+zone.meta.Chamorro	|查莫洛時間||||
+zone.meta.Chatham	查坦群島時間|查坦群島標準時間|查坦群島夏令時間|||
+zone.meta.Chile	智利時間|智利標準時間|智利夏令時間|||
+zone.meta.China	中國時間|中國標準時間|中國夏令時間|||
+zone.meta.Christmas	|聖誕島時間||||
+zone.meta.Cocos	|科科斯群島時間||||
+zone.meta.Colombia	哥倫比亞時間|哥倫比亞標準時間|哥倫比亞夏令時間|||
+zone.meta.Cook	庫克群島時間|庫克群島標準時間|庫克群島半夏令時間|||
+zone.meta.Cuba	古巴時間|古巴標準時間|古巴夏令時間|||
+zone.meta.Davis	|戴維斯時間||||
+zone.meta.DumontDUrville	|杜蒙杜比爾時間||||
+zone.meta.East_Timor	|東帝汶時間||||
+zone.meta.Easter	復活節島時間|復活節島標準時間|復活節島夏令時間|||
+zone.meta.Ecuador	|厄瓜多時間||||
+zone.meta.Europe_Central	中歐時間|中歐標準時間|中歐夏令時間|||
+zone.meta.Europe_Eastern	東歐時間|東歐標準時間|東歐夏令時間|||
+zone.meta.Europe_Further_Eastern	|歐洲遠東時間||||
+zone.meta.Europe_Western	西歐時間|西歐標準時間|西歐夏令時間|||
+zone.meta.Falkland	福克蘭群島時間|福克蘭群島標準時間|福克蘭群島夏令時間|||
+zone.meta.Fiji	斐濟時間|斐濟標準時間|斐濟夏令時間|||
+zone.meta.French_Guiana	|法屬圭亞那時間||||
+zone.meta.French_Southern	|法國南方及南極時間||||
+zone.meta.GMT	|格林威治標準時間|||GMT|
+zone.meta.Galapagos	|加拉巴哥群島時間||||
+zone.meta.Gambier	|甘比爾群島時間||||
+zone.meta.Georgia	喬治亞時間|喬治亞標準時間|喬治亞夏令時間|||
+zone.meta.Gilbert_Islands	|吉爾伯特群島時間||||
+zone.meta.Greenland_Eastern	格陵蘭東部時間|格陵蘭東部標準時間|格陵蘭東部夏令時間|||
+zone.meta.Greenland_Western	格陵蘭西部時間|格陵蘭西部標準時間|格陵蘭西部夏令時間|||
+zone.meta.Guam	|關島標準時間||||
+zone.meta.Gulf	|波斯灣海域標準時間||||
+zone.meta.Guyana	|蓋亞那時間||||
+zone.meta.Hawaii	|夏威夷-阿留申標準時間|||HAST|
+zone.meta.Hawaii_Aleutian	夏威夷-阿留申時間|夏威夷-阿留申標準時間|夏威夷-阿留申夏令時間|HAT|HAST|HADT
+zone.meta.Hong_Kong	香港時間|香港標準時間|香港夏令時間|||
+zone.meta.Hovd	科布多時間|科布多標準時間|科布多夏令時間|||
+zone.meta.India	|印度標準時間||||
+zone.meta.Indian_Ocean	|印度洋時間||||
+zone.meta.Indochina	|中南半島時間||||
+zone.meta.Indonesia_Central	|印尼中部時間||||
+zone.meta.Indonesia_Eastern	|印尼東部時間||||
+zone.meta.Indonesia_Western	|印尼西部時間||||
+zone.meta.Iran	伊朗時間|伊朗標準時間|伊朗夏令時間|||
+zone.meta.Irkutsk	伊爾庫次克時間|伊爾庫次克標準時間|伊爾庫次克夏令時間|||
+zone.meta.Israel	以色列時間|以色列標準時間|以色列夏令時間|||
+zone.meta.Japan	日本時間|日本標準時間|日本夏令時間|||
+zone.meta.Kamchatka	彼得羅巴甫洛夫斯克時間|彼得羅巴甫洛夫斯克標準時間|彼得羅巴甫洛夫斯克日光節約時間|||
+zone.meta.Kazakhstan	|哈薩克時間||||
+zone.meta.Kazakhstan_Eastern	|東哈薩克時間||||
+zone.meta.Kazakhstan_Western	|西哈薩克時間||||
+zone.meta.Korea	韓國時間|韓國標準時間|韓國夏令時間|||
+zone.meta.Kosrae	|科斯瑞時間||||
+zone.meta.Krasnoyarsk	克拉斯諾亞爾斯克時間|克拉斯諾亞爾斯克標準時間|克拉斯諾亞爾斯克夏令時間|||
+zone.meta.Kyrgystan	|吉爾吉斯時間||||
+zone.meta.Lanka	|蘭卡時間||||
+zone.meta.Line_Islands	|萊恩群島時間||||
+zone.meta.Lord_Howe	豪勳爵島時間|豪勳爵島標準時間|豪勳爵島夏令時間|||
+zone.meta.Macau	澳門時間|澳門標準時間|澳門夏令時間|||
+zone.meta.Magadan	馬加丹時間|馬加丹標準時間|馬加丹夏令時間|||
+zone.meta.Malaysia	|馬來西亞時間||||
+zone.meta.Maldives	|馬爾地夫時間||||
+zone.meta.Marquesas	|馬可薩斯時間||||
+zone.meta.Marshall_Islands	|馬紹爾群島時間||||
+zone.meta.Mauritius	模里西斯時間|模里西斯標準時間|模里西斯夏令時間|||
+zone.meta.Mawson	|莫森時間||||
+zone.meta.Mexico_Pacific	墨西哥太平洋時間|墨西哥太平洋標準時間|墨西哥太平洋夏令時間|||
+zone.meta.Mongolia	烏蘭巴托時間|烏蘭巴托標準時間|烏蘭巴托夏令時間|||
+zone.meta.Moscow	莫斯科時間|莫斯科標準時間|莫斯科夏令時間|||
+zone.meta.Myanmar	|緬甸時間||||
+zone.meta.Nauru	|諾魯時間||||
+zone.meta.Nepal	|尼泊爾時間||||
+zone.meta.New_Caledonia	新喀里多尼亞時間|新喀里多尼亞標準時間|新喀里多尼亞群島夏令時間|||
+zone.meta.New_Zealand	紐西蘭時間|紐西蘭標準時間|紐西蘭夏令時間|||
+zone.meta.Newfoundland	紐芬蘭時間|紐芬蘭標準時間|紐芬蘭夏令時間|||
+zone.meta.Niue	|紐埃島時間||||
+zone.meta.Norfolk	諾福克島時間|諾福克島標準時間|諾福克島夏令時間|||
+zone.meta.Noronha	費爾南多 - 迪諾羅尼亞時間|費爾南多 - 迪諾羅尼亞標準時間|費爾南多 - 迪諾羅尼亞夏令時間|||
+zone.meta.North_Mariana	|北馬里亞納群島時間||||
+zone.meta.Novosibirsk	新西伯利亞時間|新西伯利亞標準時間|新西伯利亞夏令時間|||
+zone.meta.Omsk	鄂木斯克時間|鄂木斯克標準時間|鄂木斯克夏令時間|||
+zone.meta.Pakistan	巴基斯坦時間|巴基斯坦標準時間|巴基斯坦夏令時間|||
+zone.meta.Palau	|帛琉時間||||
+zone.meta.Papua_New_Guinea	|巴布亞紐幾內亞時間||||
+zone.meta.Paraguay	巴拉圭時間|巴拉圭標準時間|巴拉圭夏令時間|||
+zone.meta.Peru	秘魯時間|秘魯標準時間|秘魯夏令時間|||
+zone.meta.Philippines	菲律賓時間|菲律賓標準時間|菲律賓夏令時間|||
+zone.meta.Phoenix_Islands	|鳳凰群島時間||||
+zone.meta.Pierre_Miquelon	聖皮埃與密克隆群島時間|聖皮埃與密克隆群島標準時間|聖皮埃與密克隆群島夏令時間|||
+zone.meta.Pitcairn	|皮特肯時間||||
+zone.meta.Ponape	|波納佩時間||||
+zone.meta.Pyongyang	|平壤時間||||
+zone.meta.Qyzylorda	克孜勒奧爾達時間|克孜勒奧爾達標準時間|克孜勒奧爾達夏令時間|||
+zone.meta.Reunion	|留尼旺時間||||
+zone.meta.Rothera	|羅瑟拉時間||||
+zone.meta.Sakhalin	庫頁島時間|庫頁島標準時間|庫頁島夏令時間|||
+zone.meta.Samara	薩馬拉時間|薩馬拉標準時間|薩馬拉夏令時間|||
+zone.meta.Samoa	薩摩亞時間|薩摩亞標準時間|薩摩亞夏令時間|||
+zone.meta.Seychelles	|塞席爾時間||||
+zone.meta.Singapore	|新加坡標準時間||||
+zone.meta.Solomon	|索羅門群島時間||||
+zone.meta.South_Georgia	|南喬治亞時間||||
+zone.meta.Suriname	|蘇利南時間||||
+zone.meta.Syowa	|昭和基地時間||||
+zone.meta.Tahiti	|大溪地時間||||
+zone.meta.Taipei	台北時間|台北標準時間|台北夏令時間|||
+zone.meta.Tajikistan	|塔吉克時間||||
+zone.meta.Tokelau	|托克勞群島時間||||
+zone.meta.Tonga	東加時間|東加標準時間|東加夏令時間|||
+zone.meta.Truk	|楚克島時間||||
+zone.meta.Turkey	土耳其時間|土耳其標準時間|土耳其夏令時間|||
+zone.meta.Turkmenistan	土庫曼時間|土庫曼標準時間|土庫曼夏令時間|||
+zone.meta.Tuvalu	|吐瓦魯時間||||
+zone.meta.Uruguay	烏拉圭時間|烏拉圭標準時間|烏拉圭夏令時間|||
+zone.meta.Uzbekistan	烏茲別克時間|烏茲別克標準時間|烏茲別克夏令時間|||
+zone.meta.Vanuatu	萬那杜時間|萬那杜標準時間|萬那杜夏令時間|||
+zone.meta.Venezuela	|委內瑞拉時間||||
+zone.meta.Vladivostok	海參崴時間|海參崴標準時間|海參崴夏令時間|||
+zone.meta.Volgograd	伏爾加格勒時間|伏爾加格勒標準時間|伏爾加格勒夏令時間|||
+zone.meta.Vostok	|沃斯托克時間||||
+zone.meta.Wake	|威克島時間||||
+zone.meta.Wallis	|瓦利斯和富圖納群島時間||||
+zone.meta.Yakutsk	雅庫次克時間|雅庫次克標準時間|雅庫次克夏令時間|||
+zone.meta.Yekaterinburg	葉卡捷琳堡時間|葉卡捷琳堡標準時間|葉卡捷琳堡夏令時間|||
+zone.meta.Yukon	|育空地區時間||||
+zone.name.Africa/Abidjan	阿比讓||||||
+zone.name.Africa/Accra	阿克拉||||||
+zone.name.Africa/Addis_Ababa	阿迪斯阿貝巴||||||
+zone.name.Africa/Algiers	阿爾及爾||||||
+zone.name.Africa/Asmara	阿斯瑪拉||||||
+zone.name.Africa/Bamako	巴馬科||||||
+zone.name.Africa/Bangui	班吉||||||
+zone.name.Africa/Banjul	班竹||||||
+zone.name.Africa/Bissau	比紹||||||
+zone.name.Africa/Blantyre	布蘭太爾||||||
+zone.name.Africa/Brazzaville	布拉柴維爾||||||
+zone.name.Africa/Bujumbura	布松布拉||||||
+zone.name.Africa/Cairo	開羅||||||
+zone.name.Africa/Casablanca	卡薩布蘭卡||||||
+zone.name.Africa/Ceuta	休達||||||
+zone.name.Africa/Conakry	柯那克里||||||
+zone.name.Africa/Dakar	達喀爾||||||
+zone.name.Africa/Dar_es_Salaam	沙蘭港||||||
+zone.name.Africa/Djibouti	吉布地||||||
+zone.name.Africa/Douala	杜阿拉||||||
+zone.name.Africa/El_Aaiun	阿尤恩||||||
+zone.name.Africa/Freetown	自由城||||||
+zone.name.Africa/Gaborone	嘉柏隆里||||||
+zone.name.Africa/Harare	哈拉雷||||||
+zone.name.Africa/Johannesburg	約翰尼斯堡||||||
+zone.name.Africa/Juba	朱巴||||||
+zone.name.Africa/Kampala	坎帕拉||||||
+zone.name.Africa/Khartoum	喀土穆||||||
+zone.name.Africa/Kigali	基加利||||||
+zone.name.Africa/Kinshasa	金夏沙||||||
+zone.name.Africa/Lagos	拉哥斯||||||
+zone.name.Africa/Libreville	自由市||||||
+zone.name.Africa/Lome	洛美||||||
+zone.name.Africa/Luanda	羅安達||||||
+zone.name.Africa/Lubumbashi	盧本巴希||||||
+zone.name.Africa/Lusaka	路沙卡||||||
+zone.name.Africa/Malabo	馬拉博||||||
+zone.name.Africa/Maputo	馬普托||||||
+zone.name.Africa/Maseru	馬賽魯||||||
+zone.name.Africa/Mbabane	墨巴本||||||
+zone.name.Africa/Mogadishu	摩加迪休||||||
+zone.name.Africa/Monrovia	蒙羅維亞||||||
+zone.name.Africa/Nairobi	奈洛比||||||
+zone.name.Africa/Ndjamena	恩賈梅納||||||
+zone.name.Africa/Niamey	尼亞美||||||
+zone.name.Africa/Nouakchott	諾克少||||||
+zone.name.Africa/Ouagadougou	瓦加杜古||||||
+zone.name.Africa/Porto-Novo	波多諾佛||||||
+zone.name.Africa/Sao_Tome	聖多美||||||
+zone.name.Africa/Tripoli	的黎波里||||||
+zone.name.Africa/Tunis	突尼斯||||||
+zone.name.Africa/Windhoek	溫得和克||||||
+zone.name.America/Adak	艾達克||||||
+zone.name.America/Anchorage	安克拉治||||||
+zone.name.America/Anguilla	安奎拉||||||
+zone.name.America/Antigua	安地卡||||||
+zone.name.America/Araguaina	阿拉圭那||||||
+zone.name.America/Argentina/Buenos_Aires	布宜諾斯艾利斯||||||
+zone.name.America/Argentina/Catamarca	卡塔馬卡||||||
+zone.name.America/Argentina/Cordoba	哥多華||||||
+zone.name.America/Argentina/Jujuy	胡胡伊||||||
+zone.name.America/Argentina/La_Rioja	拉略哈||||||
+zone.name.America/Argentina/Mendoza	門多薩||||||
+zone.name.America/Argentina/Rio_Gallegos	里奧加耶戈斯||||||
+zone.name.America/Argentina/Salta	薩爾塔||||||
+zone.name.America/Argentina/San_Juan	聖胡安||||||
+zone.name.America/Argentina/San_Luis	聖路易||||||
+zone.name.America/Argentina/Tucuman	吐庫曼||||||
+zone.name.America/Argentina/Ushuaia	烏斯懷亞||||||
+zone.name.America/Aruba	荷屬阿魯巴||||||
+zone.name.America/Asuncion	亞松森||||||
+zone.name.America/Atikokan	阿蒂科肯||||||
+zone.name.America/Bahia	巴伊阿||||||
+zone.name.America/Bahia_Banderas	巴伊亞班德拉斯||||||
+zone.name.America/Barbados	巴貝多||||||
+zone.name.America/Belem	貝倫||||||
+zone.name.America/Belize	貝里斯||||||
+zone.name.America/Blanc-Sablon	白朗薩布隆||||||
+zone.name.America/Boa_Vista	保維斯塔||||||
+zone.name.America/Bogota	波哥大||||||
+zone.name.America/Boise	波夕||||||
+zone.name.America/Cambridge_Bay	劍橋灣||||||
+zone.name.America/Campo_Grande	格蘭場||||||
+zone.name.America/Cancun	坎昆||||||
+zone.name.America/Caracas	卡拉卡斯||||||
+zone.name.America/Cayenne	開雲||||||
+zone.name.America/Cayman	開曼群島||||||
+zone.name.America/Chicago	芝加哥||||||
+zone.name.America/Chihuahua	奇華華||||||
+zone.name.America/Ciudad_Juarez	華雷斯||||||
+zone.name.America/Costa_Rica	哥斯大黎加||||||
+zone.name.America/Coyhaique	科伊艾克||||||
+zone.name.America/Creston	克雷斯頓||||||
+zone.name.America/Cuiaba	古雅巴||||||
+zone.name.America/Curacao	庫拉索||||||
+zone.name.America/Danmarkshavn	丹馬沙文||||||
+zone.name.America/Dawson	道森||||||
+zone.name.America/Dawson_Creek	道森克里克||||||
+zone.name.America/Denver	丹佛||||||
+zone.name.America/Detroit	底特律||||||
+zone.name.America/Dominica	多米尼克||||||
+zone.name.America/Edmonton	艾德蒙吞||||||
+zone.name.America/Eirunepe	艾魯內佩||||||
+zone.name.America/El_Salvador	薩爾瓦多||||||
+zone.name.America/Fort_Nelson	納爾遜堡||||||
+zone.name.America/Fortaleza	福塔力莎||||||
+zone.name.America/Glace_Bay	格雷斯貝||||||
+zone.name.America/Goose_Bay	鵝灣||||||
+zone.name.America/Grand_Turk	大特克島||||||
+zone.name.America/Grenada	格瑞納達||||||
+zone.name.America/Guadeloupe	瓜地洛普||||||
+zone.name.America/Guatemala	瓜地馬拉||||||
+zone.name.America/Guayaquil	瓜亞基爾||||||
+zone.name.America/Guyana	蓋亞那||||||
+zone.name.America/Halifax	哈里法克斯||||||
+zone.name.America/Havana	哈瓦那||||||
+zone.name.America/Hermosillo	埃莫西約||||||
+zone.name.America/Indiana/Indianapolis	印第安那波里斯||||||
+zone.name.America/Indiana/Knox	印第安那州諾克斯||||||
+zone.name.America/Indiana/Marengo	印第安那州馬倫哥||||||
+zone.name.America/Indiana/Petersburg	印第安那州彼得堡||||||
+zone.name.America/Indiana/Tell_City	印第安那州泰爾城||||||
+zone.name.America/Indiana/Vevay	印第安那州維威||||||
+zone.name.America/Indiana/Vincennes	印第安那州溫森斯||||||
+zone.name.America/Indiana/Winamac	印第安那州威納馬克||||||
+zone.name.America/Inuvik	伊奴維克||||||
+zone.name.America/Iqaluit	伊魁特||||||
+zone.name.America/Jamaica	牙買加||||||
+zone.name.America/Juneau	朱諾||||||
+zone.name.America/Kentucky/Louisville	路易斯維爾||||||
+zone.name.America/Kentucky/Monticello	肯塔基州蒙地卻羅||||||
+zone.name.America/Kralendijk	克拉倫代克||||||
+zone.name.America/La_Paz	拉巴斯||||||
+zone.name.America/Lima	利馬||||||
+zone.name.America/Los_Angeles	洛杉磯||||||
+zone.name.America/Lower_Princes	下太子區||||||
+zone.name.America/Maceio	馬瑟歐||||||
+zone.name.America/Managua	馬拿瓜||||||
+zone.name.America/Manaus	瑪瑙斯||||||
+zone.name.America/Marigot	馬里戈特||||||
+zone.name.America/Martinique	馬丁尼克||||||
+zone.name.America/Matamoros	馬塔莫羅斯||||||
+zone.name.America/Mazatlan	馬薩特蘭||||||
+zone.name.America/Menominee	美諾米尼||||||
+zone.name.America/Merida	梅里達||||||
+zone.name.America/Metlakatla	梅特拉卡特拉||||||
+zone.name.America/Mexico_City	墨西哥市||||||
+zone.name.America/Miquelon	密啟崙||||||
+zone.name.America/Moncton	蒙克頓||||||
+zone.name.America/Monterrey	蒙特瑞||||||
+zone.name.America/Montevideo	蒙特維多||||||
+zone.name.America/Montserrat	蒙哲臘||||||
+zone.name.America/Nassau	拿索||||||
+zone.name.America/New_York	紐約||||||
+zone.name.America/Nome	諾姆||||||
+zone.name.America/Noronha	諾倫哈||||||
+zone.name.America/North_Dakota/Beulah	北達科他州布由拉||||||
+zone.name.America/North_Dakota/Center	北達科他州中心||||||
+zone.name.America/North_Dakota/New_Salem	北達科他州紐沙倫||||||
+zone.name.America/Nuuk	努克||||||
+zone.name.America/Ojinaga	奧希納加||||||
+zone.name.America/Panama	巴拿馬||||||
+zone.name.America/Paramaribo	巴拉馬利波||||||
+zone.name.America/Phoenix	鳳凰城||||||
+zone.name.America/Port-au-Prince	太子港||||||
+zone.name.America/Port_of_Spain	西班牙港||||||
+zone.name.America/Porto_Velho	維留港||||||
+zone.name.America/Puerto_Rico	波多黎各||||||
+zone.name.America/Punta_Arenas	蓬塔阿雷納斯||||||
+zone.name.America/Rankin_Inlet	蘭今灣||||||
+zone.name.America/Recife	雷西非||||||
+zone.name.America/Regina	里賈納||||||
+zone.name.America/Resolute	羅斯魯特||||||
+zone.name.America/Rio_Branco	里約布蘭||||||
+zone.name.America/Santarem	聖塔倫||||||
+zone.name.America/Santiago	聖地牙哥||||||
+zone.name.America/Santo_Domingo	聖多明哥||||||
+zone.name.America/Sao_Paulo	聖保羅||||||
+zone.name.America/Scoresbysund	伊托科爾托米特||||||
+zone.name.America/Sitka	錫特卡||||||
+zone.name.America/St_Barthelemy	聖巴托洛繆島||||||
+zone.name.America/St_Johns	聖約翰||||||
+zone.name.America/St_Kitts	聖基茨||||||
+zone.name.America/St_Lucia	聖露西亞||||||
+zone.name.America/St_Thomas	聖托馬斯||||||
+zone.name.America/St_Vincent	聖文森||||||
+zone.name.America/Swift_Current	斯威夫特卡倫特||||||
+zone.name.America/Tegucigalpa	德古斯加巴||||||
+zone.name.America/Thule	杜里||||||
+zone.name.America/Tijuana	提華納||||||
+zone.name.America/Toronto	多倫多||||||
+zone.name.America/Tortola	托爾托拉||||||
+zone.name.America/Vancouver	溫哥華||||||
+zone.name.America/Whitehorse	懷特霍斯||||||
+zone.name.America/Winnipeg	溫尼伯||||||
+zone.name.America/Yakutat	雅庫塔||||||
+zone.name.Antarctica/Casey	凱西||||||
+zone.name.Antarctica/Davis	戴維斯||||||
+zone.name.Antarctica/DumontDUrville	杜蒙杜比爾||||||
+zone.name.Antarctica/Macquarie	麥覺理||||||
+zone.name.Antarctica/Mawson	莫森||||||
+zone.name.Antarctica/McMurdo	麥克默多||||||
+zone.name.Antarctica/Palmer	帕麥||||||
+zone.name.Antarctica/Rothera	羅瑟拉||||||
+zone.name.Antarctica/Syowa	昭和基地||||||
+zone.name.Antarctica/Troll	綽爾||||||
+zone.name.Antarctica/Vostok	沃斯托克||||||
+zone.name.Arctic/Longyearbyen	隆意耳拜恩||||||
+zone.name.Asia/Aden	亞丁||||||
+zone.name.Asia/Almaty	阿拉木圖||||||
+zone.name.Asia/Amman	安曼||||||
+zone.name.Asia/Anadyr	阿那底||||||
+zone.name.Asia/Aqtau	阿克套||||||
+zone.name.Asia/Aqtobe	阿克托比||||||
+zone.name.Asia/Ashgabat	阿什哈巴特||||||
+zone.name.Asia/Atyrau	阿特勞||||||
+zone.name.Asia/Baghdad	巴格達||||||
+zone.name.Asia/Bahrain	巴林||||||
+zone.name.Asia/Baku	巴庫||||||
+zone.name.Asia/Bangkok	曼谷||||||
+zone.name.Asia/Barnaul	巴爾瑙爾||||||
+zone.name.Asia/Beirut	貝魯特||||||
+zone.name.Asia/Bishkek	比什凱克||||||
+zone.name.Asia/Brunei	汶萊||||||
+zone.name.Asia/Chita	赤塔||||||
+zone.name.Asia/Colombo	可倫坡||||||
+zone.name.Asia/Damascus	大馬士革||||||
+zone.name.Asia/Dhaka	達卡||||||
+zone.name.Asia/Dili	帝力||||||
+zone.name.Asia/Dubai	杜拜||||||
+zone.name.Asia/Dushanbe	杜桑貝||||||
+zone.name.Asia/Famagusta	法馬古斯塔||||||
+zone.name.Asia/Gaza	加薩||||||
+zone.name.Asia/Hebron	赫布隆||||||
+zone.name.Asia/Ho_Chi_Minh	胡志明市||||||
+zone.name.Asia/Hong_Kong	香港||||||
+zone.name.Asia/Hovd	科布多||||||
+zone.name.Asia/Irkutsk	伊爾庫次克||||||
+zone.name.Asia/Jakarta	雅加達||||||
+zone.name.Asia/Jayapura	加亞布拉||||||
+zone.name.Asia/Jerusalem	耶路撒冷||||||
+zone.name.Asia/Kabul	喀布爾||||||
+zone.name.Asia/Kamchatka	堪察加||||||
+zone.name.Asia/Karachi	喀拉蚩||||||
+zone.name.Asia/Kathmandu	加德滿都||||||
+zone.name.Asia/Khandyga	堪地加||||||
+zone.name.Asia/Kolkata	加爾各答||||||
+zone.name.Asia/Krasnoyarsk	克拉斯諾亞爾斯克||||||
+zone.name.Asia/Kuala_Lumpur	吉隆坡||||||
+zone.name.Asia/Kuching	古晉||||||
+zone.name.Asia/Kuwait	科威特||||||
+zone.name.Asia/Macau	澳門||||||
+zone.name.Asia/Magadan	馬加丹||||||
+zone.name.Asia/Makassar	馬卡沙爾||||||
+zone.name.Asia/Manila	馬尼拉||||||
+zone.name.Asia/Muscat	馬斯開特||||||
+zone.name.Asia/Nicosia	尼古西亞||||||
+zone.name.Asia/Novokuznetsk	新庫茲涅茨克||||||
+zone.name.Asia/Novosibirsk	新西伯利亞||||||
+zone.name.Asia/Omsk	鄂木斯克||||||
+zone.name.Asia/Oral	烏拉爾||||||
+zone.name.Asia/Phnom_Penh	金邊||||||
+zone.name.Asia/Pontianak	坤甸||||||
+zone.name.Asia/Pyongyang	平壤||||||
+zone.name.Asia/Qatar	卡達||||||
+zone.name.Asia/Qostanay	庫斯塔奈||||||
+zone.name.Asia/Qyzylorda	克孜勒奧爾達||||||
+zone.name.Asia/Riyadh	利雅德||||||
+zone.name.Asia/Sakhalin	庫頁島||||||
+zone.name.Asia/Samarkand	撒馬爾罕||||||
+zone.name.Asia/Seoul	首爾||||||
+zone.name.Asia/Shanghai	上海||||||
+zone.name.Asia/Singapore	新加坡||||||
+zone.name.Asia/Srednekolymsk	中科雷姆斯克||||||
+zone.name.Asia/Taipei	台北||||||
+zone.name.Asia/Tashkent	塔什干||||||
+zone.name.Asia/Tbilisi	第比利斯||||||
+zone.name.Asia/Tehran	德黑蘭||||||
+zone.name.Asia/Thimphu	廷布||||||
+zone.name.Asia/Tokyo	東京||||||
+zone.name.Asia/Tomsk	托木斯克||||||
+zone.name.Asia/Ulaanbaatar	烏蘭巴托||||||
+zone.name.Asia/Urumqi	烏魯木齊||||||
+zone.name.Asia/Ust-Nera	烏斯內拉||||||
+zone.name.Asia/Vientiane	永珍||||||
+zone.name.Asia/Vladivostok	海參崴||||||
+zone.name.Asia/Yakutsk	雅庫次克||||||
+zone.name.Asia/Yangon	仰光||||||
+zone.name.Asia/Yekaterinburg	葉卡捷林堡||||||
+zone.name.Asia/Yerevan	葉里溫||||||
+zone.name.Atlantic/Azores	亞速爾群島||||||
+zone.name.Atlantic/Bermuda	百慕達||||||
+zone.name.Atlantic/Canary	加納利||||||
+zone.name.Atlantic/Cape_Verde	維德角||||||
+zone.name.Atlantic/Faroe	法羅群島||||||
+zone.name.Atlantic/Madeira	馬得拉群島||||||
+zone.name.Atlantic/Reykjavik	雷克雅維克||||||
+zone.name.Atlantic/South_Georgia	南喬治亞||||||
+zone.name.Atlantic/St_Helena	聖赫勒拿島||||||
+zone.name.Atlantic/Stanley	史坦利||||||
+zone.name.Australia/Adelaide	阿得雷德||||||
+zone.name.Australia/Brisbane	布利斯班||||||
+zone.name.Australia/Broken_Hill	布羅肯希爾||||||
+zone.name.Australia/Darwin	達爾文||||||
+zone.name.Australia/Eucla	尤克拉||||||
+zone.name.Australia/Hobart	荷巴特||||||
+zone.name.Australia/Lindeman	林德曼||||||
+zone.name.Australia/Lord_Howe	豪勳爵島||||||
+zone.name.Australia/Melbourne	墨爾本||||||
+zone.name.Australia/Perth	伯斯||||||
+zone.name.Australia/Sydney	雪梨||||||
+zone.name.Europe/Amsterdam	阿姆斯特丹||||||
+zone.name.Europe/Andorra	安道爾||||||
+zone.name.Europe/Astrakhan	阿斯特拉罕||||||
+zone.name.Europe/Athens	雅典||||||
+zone.name.Europe/Belgrade	貝爾格勒||||||
+zone.name.Europe/Berlin	柏林||||||
+zone.name.Europe/Bratislava	布拉提斯拉瓦||||||
+zone.name.Europe/Brussels	布魯塞爾||||||
+zone.name.Europe/Bucharest	布加勒斯特||||||
+zone.name.Europe/Budapest	布達佩斯||||||
+zone.name.Europe/Busingen	布辛根||||||
+zone.name.Europe/Chisinau	基西紐||||||
+zone.name.Europe/Copenhagen	哥本哈根||||||
+zone.name.Europe/Dublin	都柏林|||愛爾蘭標準時間|||
+zone.name.Europe/Gibraltar	直布羅陀||||||
+zone.name.Europe/Guernsey	根息島||||||
+zone.name.Europe/Helsinki	赫爾辛基||||||
+zone.name.Europe/Isle_of_Man	曼島||||||
+zone.name.Europe/Istanbul	伊斯坦堡||||||
+zone.name.Europe/Jersey	澤西島||||||
+zone.name.Europe/Kaliningrad	加里寧格勒||||||
+zone.name.Europe/Kirov	基洛夫||||||
+zone.name.Europe/Kyiv	基輔||||||
+zone.name.Europe/Lisbon	里斯本||||||
+zone.name.Europe/Ljubljana	盧比安納||||||
+zone.name.Europe/London	倫敦|||英國夏令時間|||
+zone.name.Europe/Luxembourg	盧森堡||||||
+zone.name.Europe/Madrid	馬德里||||||
+zone.name.Europe/Malta	馬爾他||||||
+zone.name.Europe/Mariehamn	瑪麗港||||||
+zone.name.Europe/Minsk	明斯克||||||
+zone.name.Europe/Monaco	摩納哥||||||
+zone.name.Europe/Moscow	莫斯科||||||
+zone.name.Europe/Oslo	奧斯陸||||||
+zone.name.Europe/Paris	巴黎||||||
+zone.name.Europe/Podgorica	波多里察||||||
+zone.name.Europe/Prague	布拉格||||||
+zone.name.Europe/Riga	里加||||||
+zone.name.Europe/Rome	羅馬||||||
+zone.name.Europe/Samara	沙馬拉||||||
+zone.name.Europe/San_Marino	聖馬利諾||||||
+zone.name.Europe/Sarajevo	塞拉耶佛||||||
+zone.name.Europe/Saratov	薩拉托夫||||||
+zone.name.Europe/Simferopol	辛非洛浦||||||
+zone.name.Europe/Skopje	史高比耶||||||
+zone.name.Europe/Sofia	索菲亞||||||
+zone.name.Europe/Stockholm	斯德哥爾摩||||||
+zone.name.Europe/Tallinn	塔林||||||
+zone.name.Europe/Tirane	地拉那||||||
+zone.name.Europe/Ulyanovsk	烏里揚諾夫斯克||||||
+zone.name.Europe/Vaduz	瓦都茲||||||
+zone.name.Europe/Vatican	梵蒂岡||||||
+zone.name.Europe/Vienna	維也納||||||
+zone.name.Europe/Vilnius	維爾紐斯||||||
+zone.name.Europe/Volgograd	伏爾加格勒||||||
+zone.name.Europe/Warsaw	華沙||||||
+zone.name.Europe/Zagreb	札格瑞布||||||
+zone.name.Europe/Zurich	蘇黎世||||||
+zone.name.Indian/Antananarivo	安塔那那利弗||||||
+zone.name.Indian/Chagos	查戈斯||||||
+zone.name.Indian/Christmas	聖誕島||||||
+zone.name.Indian/Cocos	科科斯群島||||||
+zone.name.Indian/Comoro	科摩羅群島||||||
+zone.name.Indian/Kerguelen	凱爾蓋朗島||||||
+zone.name.Indian/Mahe	馬埃島||||||
+zone.name.Indian/Maldives	馬爾地夫||||||
+zone.name.Indian/Mauritius	模里西斯||||||
+zone.name.Indian/Mayotte	馬約特島||||||
+zone.name.Indian/Reunion	留尼旺島||||||
+zone.name.Pacific/Apia	阿皮亞||||||
+zone.name.Pacific/Auckland	奧克蘭||||||
+zone.name.Pacific/Bougainville	布干維爾||||||
+zone.name.Pacific/Chatham	查坦||||||
+zone.name.Pacific/Chuuk	楚克||||||
+zone.name.Pacific/Easter	復活島||||||
+zone.name.Pacific/Efate	埃法特||||||
+zone.name.Pacific/Fakaofo	法考福||||||
+zone.name.Pacific/Fiji	斐濟||||||
+zone.name.Pacific/Funafuti	富那富提||||||
+zone.name.Pacific/Galapagos	加拉巴哥群島||||||
+zone.name.Pacific/Gambier	甘比爾群島||||||
+zone.name.Pacific/Guadalcanal	瓜達康納爾島||||||
+zone.name.Pacific/Guam	關島||||||
+zone.name.Pacific/Honolulu	檀香山||||||
+zone.name.Pacific/Kanton	坎頓島||||||
+zone.name.Pacific/Kiritimati	基里地馬地島||||||
+zone.name.Pacific/Kosrae	科斯瑞||||||
+zone.name.Pacific/Kwajalein	瓜加林島||||||
+zone.name.Pacific/Majuro	馬朱諾||||||
+zone.name.Pacific/Marquesas	馬可薩斯島||||||
+zone.name.Pacific/Midway	中途島||||||
+zone.name.Pacific/Nauru	諾魯||||||
+zone.name.Pacific/Niue	紐埃島||||||
+zone.name.Pacific/Norfolk	諾福克||||||
+zone.name.Pacific/Noumea	諾美亞||||||
+zone.name.Pacific/Pago_Pago	巴哥巴哥||||||
+zone.name.Pacific/Palau	帛琉||||||
+zone.name.Pacific/Pitcairn	皮特肯群島||||||
+zone.name.Pacific/Pohnpei	波納佩||||||
+zone.name.Pacific/Port_Moresby	莫士比港||||||
+zone.name.Pacific/Rarotonga	拉羅湯加||||||
+zone.name.Pacific/Saipan	塞班||||||
+zone.name.Pacific/Tahiti	大溪地||||||
+zone.name.Pacific/Tarawa	塔拉瓦||||||
+zone.name.Pacific/Tongatapu	東加塔布島||||||
+zone.name.Pacific/Wake	威克||||||
+zone.name.Pacific/Wallis	瓦利斯||||||
+zone.name.UTC	||世界標準時間|||UTC|
 =zh-Hant-HK
 compact.currency.hanidec.03	¤0K
 compact.currency.hanidec.04	¤00K
@@ -3593,6 +5583,163 @@ currency.XOF	多哥非洲共同體法郎|F CFA||西非法郎
 currency.YER	也門里雅||
 currency.ZMW	贊比亞克瓦查||ZK
 currency.ZWG	津布巴韋金||
+date.buddhist.format.Gy	
+date.buddhist.format.GyMMM	
+date.buddhist.format.GyMMMEd	
+date.buddhist.format.GyMMMd	
+date.buddhist.format.MEd	M-d（E）
+date.buddhist.format.MMMEd	
+date.buddhist.format.Md	M-d
+date.buddhist.format.y	
+date.buddhist.format.yyyy	
+date.buddhist.format.yyyyM	
+date.buddhist.format.yyyyMMM	
+date.buddhist.format.yyyyMMMEd	
+date.buddhist.format.yyyyMMMM	
+date.buddhist.format.yyyyMMMd	
+date.buddhist.format.yyyyMd	
+date.buddhist.styles	
+date.chinese.format.GyMMMM	r(U)年MMMM
+date.chinese.format.GyMMMMEd	r(U)年MMMMd日 E
+date.chinese.format.GyMMMMd	r(U)年MMMMd日
+date.chinese.format.H	HH
+date.chinese.format.Md	M/d
+date.chinese.format.h	ah時
+date.chinese.format.hm	ah:mm
+date.chinese.format.hms	ah:mm:ss
+date.chinese.format.hv	ah時 v
+date.chinese.format.yyyyMMMMEd	r(U)年MMMMd日 E
+date.chinese.format.yyyyMMMMd	r(U)年MMMMd日
+date.chinese.join	{1} {0}|{1} {0}|{1}, {0}|{1}, {0}
+date.chinese.join-at	{1} {0}|{1} {0}|{1}, {0}|{1}, {0}
+date.chinese.month.fa	正月|二月|三月|四月|五月|六月|七月|八月|九月|十月|十一月|十二月
+date.chinese.month.fn	正|二|三|四|五|六|七|八|九|十|十一|十二
+date.chinese.month.fw	正月|二月|三月|四月|五月|六月|七月|八月|九月|十月|十一月|十二月
+date.chinese.range.Md	d=M/d至M/d|M=M/d至M/d
+date.chinese.styles	U（r）年MMMdEEEE|U（r）年MMMd|U年MMMd|U/M/d
+date.dangi.format.Ed	
+date.dangi.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.dangi.join-at	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.dangi.month.fa	
+date.dangi.month.fn	
+date.dangi.month.fw	
+date.generic.format.EBh	EB h時
+date.generic.format.Ed	d日E
+date.generic.format.Eh	E ah 時
+date.generic.format.Ehm	
+date.generic.format.Gy	
+date.generic.format.GyMMM	
+date.generic.format.GyMMMEd	
+date.generic.format.GyMMMd	
+date.generic.format.Hv	H時 v
+date.generic.format.MMMEd	
+date.generic.format.h	Bh時
+date.generic.format.hm	Bh:mm
+date.generic.format.hms	Bh:mm:ss
+date.generic.format.hv	ah時 v
+date.generic.format.y	Gy年
+date.generic.format.yyyy	Gy年
+date.generic.format.yyyyM	Gy/M
+date.generic.format.yyyyMEd	Gy/M/dE
+date.generic.format.yyyyMMM	Gy年M月
+date.generic.format.yyyyMMMEd	Gy年M月d日E
+date.generic.format.yyyyMMMM	Gy年M月
+date.generic.format.yyyyMMMd	Gy年M月d日
+date.generic.format.yyyyMd	Gy/M/d
+date.generic.range.MEd	
+date.generic.range.h	
+date.generic.range.hm	
+date.generic.range.hmv	
+date.generic.range.hv	
+date.generic.range.y	y=Gy年至y年
+date.generic.range.yM	M=Gy/M至y/M|y=Gy/M至y/M
+date.generic.range.yMEd	d=Gy/M/dE至y/M/dE|M=Gy/M/dE至y/M/dE|y=Gy/M/dE至y/M/dE
+date.generic.range.yMMM	M=Gy年M月至M月|y=Gy年M月至y年M月
+date.generic.range.yMMMEd	d=Gy年M月d日E至d日E|M=Gy年M月d日E至M月d日E|y=Gy年M月d日E至y年M月d日E
+date.generic.range.yMMMM	M=Gy年M月至M月|y=Gy年M月至y年M月
+date.generic.range.yMMMd	d=Gy年M月d日至d日|M=Gy年M月d日至M月d日|y=Gy年M月d日至y年M月d日
+date.generic.range.yMd	d=Gy/M/d至y/M/d|M=Gy/M/d至y/M/d|y=Gy/M/d至y/M/d
+date.generic.styles	Gy年M月d日EEEE|Gy年M月d日|Gy年M月d日|Gy/M/d
+date.gregorian.era.a	公元前|公元
+date.gregorian.format.Ehm	E ah:mm
+date.gregorian.format.Ehms	E ah:mm:ss
+date.gregorian.format.GyMMMEd	Gy年M月d日E
+date.gregorian.format.Hv	vH時
+date.gregorian.format.MEd	d/M（E）
+date.gregorian.format.MMdd	dd/MM
+date.gregorian.format.Md	d/M
+date.gregorian.format.h	ah時
+date.gregorian.format.hm	ah:mm
+date.gregorian.format.hms	ah:mm:ss
+date.gregorian.format.hmsv	ah:mm:ss [v]
+date.gregorian.format.hmv	ah:mm [v]
+date.gregorian.format.hv	vah時
+date.gregorian.format.yM	M/y
+date.gregorian.format.yMEd	d/M/y（E）
+date.gregorian.format.yMM	MM/y
+date.gregorian.format.yMd	d/M/y
+date.gregorian.period.fa	midnight=午夜|am=上午|pm=下午|morning1=早上|morning2=上午|afternoon1=中午|afternoon2=下午|evening1=晚上|night1=凌晨
+date.gregorian.period.fn	midnight=午夜|am=上午|pm=下午|morning1=早上|morning2=上午|afternoon1=中午|afternoon2=下午|evening1=晚上|night1=凌晨
+date.gregorian.period.fw	midnight=午夜|am=上午|pm=下午|morning1=早上|morning2=上午|afternoon1=中午|afternoon2=下午|evening1=晚上|night1=凌晨
+date.gregorian.range.MEd	d=d/M（E） 至 d/M（E）|M=d/M（E） 至 d/M（E）
+date.gregorian.range.Md	d=d/M 至 d/M|M=d/M 至 d/M
+date.gregorian.range.h	a=ah時至ah時|B=Bh時至Bh時|h=ah時至h時
+date.gregorian.range.hm	a=ah:mm至ah:mm|B=Bh:mm至Bh:mm|h=ah:mm至h:mm|m=ah:mm至h:mm
+date.gregorian.range.hmv	a=ah:mm至ah:mm [v]|B=Bh:mm至Bh:mm [v]|h=ah:mm至h:mm [v]|m=ah:mm至h:mm [v]
+date.gregorian.range.hv	a=ah時至ah時 [v]|B=Bh時至Bh時 [v]|h=ah時至h時 [v]
+date.gregorian.range.yM	M=M/y 至 M/y|y=M/y 至 M/y
+date.gregorian.range.yMEd	d=d/M/y（E） 至 d/M/y（E）|M=d/M/y（E） 至 d/M/y（E）|y=d/M/y（E） 至 d/M/y（E）
+date.gregorian.range.yMd	d=d/M/y 至 d/M/y|M=d/M/y 至 d/M/y|y=d/M/y 至 d/M/y
+date.gregorian.styles	y年M月d日EEEE|y年M月d日|y年M月d日|d/M/y
+date.gregorian.times	ah:mm:ss [zzzz]|ah:mm:ss [z]|ah:mm:ss|ah:mm
+date.hebrew.styles	
+date.islamic.format.Gy	
+date.islamic.format.GyMMM	
+date.islamic.format.GyMMMEd	
+date.islamic.format.GyMMMd	
+date.islamic.format.MMMEd	
+date.islamic.format.y	
+date.islamic.format.yyyy	
+date.islamic.format.yyyyM	
+date.islamic.format.yyyyMMM	
+date.islamic.format.yyyyMMMEd	
+date.islamic.format.yyyyMMMM	
+date.islamic.format.yyyyMMMd	
+date.islamic.format.yyyyMd	
+date.islamic.styles	
+date.japanese.format.Gy	
+date.japanese.format.GyMMM	
+date.japanese.format.GyMMMEd	
+date.japanese.format.GyMMMd	
+date.japanese.format.MMMEd	
+date.japanese.format.h	ah時
+date.japanese.format.hm	ah:mm
+date.japanese.format.hms	ah:mm:ss
+date.japanese.format.y	
+date.japanese.format.yyyy	
+date.japanese.format.yyyyM	
+date.japanese.format.yyyyMMM	
+date.japanese.format.yyyyMMMEd	
+date.japanese.format.yyyyMMMM	
+date.japanese.format.yyyyMMMd	
+date.japanese.format.yyyyMd	
+date.japanese.styles	
+date.roc.format.Gy	
+date.roc.format.GyMMM	
+date.roc.format.GyMMMEd	
+date.roc.format.GyMMMd	
+date.roc.format.MEd	d-M（E）
+date.roc.format.MMMEd	
+date.roc.format.Md	d-M
+date.roc.format.y	
+date.roc.format.yyyy	
+date.roc.format.yyyyM	
+date.roc.format.yyyyMEd	
+date.roc.format.yyyyMMM	
+date.roc.format.yyyyMMMEd	
+date.roc.format.yyyyMMMM	
+date.roc.format.yyyyMMMd	
+date.roc.format.yyyyMd	
 list.conjunction.long	{0}及{1}|{0}、{1}|{0}、{1}|{0}及{1}
 list.conjunction.narrow	{0}及{1}|{0}、{1}|{0}、{1}|{0}及{1}
 list.conjunction.short	{0}及{1}|{0}、{1}|{0}、{1}|{0}及{1}
@@ -3910,6 +6057,202 @@ unit.short.pound	磅|{0} 每磅|{0} 磅
 unit.short.second	秒|{0}每秒|{0} 秒
 unit.short.week	星期|{0} 每週|{0} 星期
 unit.short.year	年|{0} 每年|{0} 年
+zone.meta.Africa_Southern	|南非時間||||
+zone.meta.America_Central	北美中部時間|北美中部標準時間|北美中部夏令時間|CT|CST|CDT
+zone.meta.America_Eastern	北美東部時間|北美東部標準時間|北美東部夏令時間|ET|EST|EDT
+zone.meta.America_Mountain	北美山區時間|北美山區標準時間|北美山區夏令時間|MT|MST|MDT
+zone.meta.America_Pacific	北美太平洋時間|北美太平洋標準時間|北美太平洋夏令時間|PT|PST|PDT
+zone.meta.Azerbaijan	亞塞拜疆時間|亞塞拜疆標準時間|亞塞拜疆夏令時間|||
+zone.meta.Cape_Verde	佛得角時間|佛得角標準時間|佛得角夏令時間|||
+zone.meta.Cocos	|可可斯群島時間||||
+zone.meta.DumontDUrville	|迪蒙迪維爾時間||||
+zone.meta.Ecuador	|厄瓜多爾時間||||
+zone.meta.Galapagos	|加拉帕戈群島時間||||
+zone.meta.Georgia	格魯吉亞時間|格魯吉亞標準時間|格魯吉亞夏令時間|||
+zone.meta.Gulf	|波斯灣海域時間||||
+zone.meta.Guyana	|圭亞那時間||||
+zone.meta.India	|印度時間||||
+zone.meta.Irkutsk	伊爾庫茨克時間|伊爾庫茨克標準時間|伊爾庫茨克夏令時間|||
+zone.meta.Kosrae	|科斯雷時間||||
+zone.meta.Maldives	|馬爾代夫時間||||
+zone.meta.Marquesas	|馬克薩斯時間||||
+zone.meta.Mauritius	毛里裘斯時間|毛里裘斯標準時間|毛里裘斯夏令時間|||
+zone.meta.Nauru	|瑙魯時間||||
+zone.meta.New_Caledonia	新喀里多尼亞時間|新喀里多尼亞標準時間|新喀里多尼亞夏令時間|||
+zone.meta.Noronha	費爾南多迪諾羅尼亞時間|費爾南多迪諾羅尼亞標準時間|費爾南多迪諾羅尼亞夏令時間|||
+zone.meta.Papua_New_Guinea	|巴布亞新畿內亞時間||||
+zone.meta.Pitcairn	|皮特康時間||||
+zone.meta.Seychelles	|塞舌爾時間||||
+zone.meta.Singapore	|新加坡時間||||
+zone.meta.Solomon	|所羅門群島時間||||
+zone.meta.Suriname	|蘇里南時間||||
+zone.meta.Tonga	湯加時間|湯加標準時間|湯加夏令時間|||
+zone.meta.Tuvalu	|圖瓦盧時間||||
+zone.meta.Vanuatu	瓦努阿圖時間|瓦努阿圖標準時間|瓦努阿圖夏令時間|||
+zone.meta.Yakutsk	雅庫茨克時間|雅庫茨克標準時間|雅庫茨克夏令時間|||
+zone.name.Africa/Abidjan	阿比贊||||||
+zone.name.Africa/Asmara	阿斯馬拉||||||
+zone.name.Africa/Bangui	班基||||||
+zone.name.Africa/Conakry	科納克里||||||
+zone.name.Africa/Dar_es_Salaam	達累斯薩拉姆||||||
+zone.name.Africa/Djibouti	吉布提||||||
+zone.name.Africa/Johannesburg	約翰內斯堡||||||
+zone.name.Africa/Kinshasa	金沙薩||||||
+zone.name.Africa/Lagos	拉各斯||||||
+zone.name.Africa/Libreville	利布維||||||
+zone.name.Africa/Luanda	盧安達||||||
+zone.name.Africa/Lusaka	盧薩卡||||||
+zone.name.Africa/Maseru	馬塞魯||||||
+zone.name.Africa/Mogadishu	摩加迪沙||||||
+zone.name.Africa/Nairobi	內羅畢||||||
+zone.name.Africa/Nouakchott	努瓦克肖特||||||
+zone.name.Africa/Windhoek	溫特和克||||||
+zone.name.America/Adak	埃達克||||||
+zone.name.America/Anchorage	安克雷奇||||||
+zone.name.America/Anguilla	安圭拉||||||
+zone.name.America/Antigua	安提瓜||||||
+zone.name.America/Araguaina	阿拉瓜伊納||||||
+zone.name.America/Argentina/Cordoba	科爾多瓦||||||
+zone.name.America/Argentina/La_Rioja	拉里奧哈||||||
+zone.name.America/Aruba	阿魯巴||||||
+zone.name.America/Asuncion	阿松森||||||
+zone.name.America/Bahia	巴希雅||||||
+zone.name.America/Bahia_Banderas	巴伊亞德班德拉斯||||||
+zone.name.America/Barbados	巴巴多斯||||||
+zone.name.America/Belize	伯利茲||||||
+zone.name.America/Boa_Vista	博阿維斯塔||||||
+zone.name.America/Boise	博伊西||||||
+zone.name.America/Campo_Grande	大坎普||||||
+zone.name.America/Caracas	加拉加斯||||||
+zone.name.America/Cayenne	卡宴||||||
+zone.name.America/Chihuahua	芝娃娃||||||
+zone.name.America/Ciudad_Juarez	華雷斯城||||||
+zone.name.America/Costa_Rica	哥斯達黎加||||||
+zone.name.America/Cuiaba	庫亞巴||||||
+zone.name.America/Dawson_Creek	道森灣||||||
+zone.name.America/Edmonton	愛民頓||||||
+zone.name.America/Fortaleza	福塔萊薩||||||
+zone.name.America/Glace_Bay	格萊斯灣||||||
+zone.name.America/Grenada	格林納達||||||
+zone.name.America/Guadeloupe	瓜德羅普||||||
+zone.name.America/Guatemala	危地馬拉||||||
+zone.name.America/Guyana	圭亞那||||||
+zone.name.America/Halifax	哈利法克斯||||||
+zone.name.America/Havana	夏灣拿||||||
+zone.name.America/Indiana/Indianapolis	印第安納波利斯||||||
+zone.name.America/Indiana/Knox	印第安納州諾克斯||||||
+zone.name.America/Indiana/Marengo	印第安納州馬倫哥||||||
+zone.name.America/Indiana/Petersburg	印第安納州彼得堡||||||
+zone.name.America/Indiana/Tell_City	印第安納州特爾城||||||
+zone.name.America/Indiana/Vevay	印第安納州韋韋||||||
+zone.name.America/Indiana/Vincennes	印第安納州溫森斯||||||
+zone.name.America/Indiana/Winamac	印第安納州威納馬克||||||
+zone.name.America/Inuvik	伊努維克||||||
+zone.name.America/Kentucky/Louisville	路易維爾||||||
+zone.name.America/Maceio	馬塞約||||||
+zone.name.America/Managua	馬那瓜||||||
+zone.name.America/Martinique	馬提尼克||||||
+zone.name.America/Menominee	梅諾米尼||||||
+zone.name.America/Mexico_City	墨西哥城||||||
+zone.name.America/Miquelon	密克隆||||||
+zone.name.America/Monterrey	蒙特雷||||||
+zone.name.America/Montevideo	蒙得維的亞||||||
+zone.name.America/Montserrat	蒙塞拉特島||||||
+zone.name.America/Nassau	拿騷||||||
+zone.name.America/Noronha	諾羅尼亞||||||
+zone.name.America/North_Dakota/Beulah	北達科他州比尤拉||||||
+zone.name.America/North_Dakota/Center	北達科他州中心市||||||
+zone.name.America/North_Dakota/New_Salem	北達科他州新薩勒姆||||||
+zone.name.America/Porto_Velho	韋柳港||||||
+zone.name.America/Recife	累西腓||||||
+zone.name.America/Rio_Branco	里約布蘭科||||||
+zone.name.America/Santiago	聖地亞哥||||||
+zone.name.America/Santo_Domingo	聖多明各||||||
+zone.name.America/St_Barthelemy	聖巴泰勒米||||||
+zone.name.America/St_Johns	聖約翰斯||||||
+zone.name.America/St_Lucia	聖盧西亞||||||
+zone.name.America/St_Vincent	聖文森特||||||
+zone.name.America/Tegucigalpa	特古西加爾巴||||||
+zone.name.America/Thule	圖勒||||||
+zone.name.America/Tijuana	蒂華納||||||
+zone.name.America/Whitehorse	白馬市||||||
+zone.name.America/Yakutat	亞庫塔特||||||
+zone.name.Antarctica/Casey	凱西站||||||
+zone.name.Antarctica/Davis	戴維斯站||||||
+zone.name.Antarctica/DumontDUrville	杜蒙迪維爾站||||||
+zone.name.Antarctica/Macquarie	麥夸里||||||
+zone.name.Antarctica/Mawson	莫森站||||||
+zone.name.Antarctica/McMurdo	麥克默多站||||||
+zone.name.Antarctica/Palmer	帕爾默||||||
+zone.name.Antarctica/Rothera	羅瑟拉站||||||
+zone.name.Antarctica/Syowa	昭和站||||||
+zone.name.Antarctica/Troll	特羅爾站||||||
+zone.name.Arctic/Longyearbyen	朗伊爾城||||||
+zone.name.Asia/Anadyr	阿納德爾||||||
+zone.name.Asia/Ashgabat	阿什哈巴德||||||
+zone.name.Asia/Bishkek	比斯凱克||||||
+zone.name.Asia/Colombo	科倫坡||||||
+zone.name.Asia/Dushanbe	杜尚別||||||
+zone.name.Asia/Gaza	加沙||||||
+zone.name.Asia/Hebron	希伯侖||||||
+zone.name.Asia/Irkutsk	伊爾庫茨克||||||
+zone.name.Asia/Jayapura	查雅普拉||||||
+zone.name.Asia/Karachi	卡拉奇||||||
+zone.name.Asia/Makassar	錫江||||||
+zone.name.Asia/Muscat	馬斯喀特||||||
+zone.name.Asia/Nicosia	尼科西亞||||||
+zone.name.Asia/Qatar	卡塔爾||||||
+zone.name.Asia/Riyadh	利雅得||||||
+zone.name.Asia/Yakutsk	雅庫茨克||||||
+zone.name.Asia/Yekaterinburg	葉卡捷琳堡||||||
+zone.name.Asia/Yerevan	埃里温||||||
+zone.name.Atlantic/Canary	加那利||||||
+zone.name.Atlantic/Cape_Verde	佛得角||||||
+zone.name.Atlantic/Madeira	馬德拉島||||||
+zone.name.Atlantic/Reykjavik	雷克雅未克||||||
+zone.name.Atlantic/Stanley	史丹利||||||
+zone.name.Australia/Adelaide	阿德萊德||||||
+zone.name.Australia/Brisbane	布里斯本||||||
+zone.name.Australia/Hobart	荷伯特||||||
+zone.name.Australia/Perth	珀斯||||||
+zone.name.Australia/Sydney	悉尼||||||
+zone.name.Europe/Belgrade	貝爾格萊德||||||
+zone.name.Europe/Bratislava	伯拉第斯拉瓦||||||
+zone.name.Europe/Chisinau	基希訥烏||||||
+zone.name.Europe/Guernsey	根西島||||||
+zone.name.Europe/Isle_of_Man	馬恩島||||||
+zone.name.Europe/Ljubljana	盧布爾雅那||||||
+zone.name.Europe/Malta	馬耳他||||||
+zone.name.Europe/Podgorica	波德戈里察||||||
+zone.name.Europe/Sarajevo	薩拉熱窩||||||
+zone.name.Europe/Skopje	斯科普里||||||
+zone.name.Europe/Vaduz	華杜茲||||||
+zone.name.Europe/Zagreb	薩格勒布||||||
+zone.name.Indian/Antananarivo	安塔那那利佛||||||
+zone.name.Indian/Chagos	查戈斯群島||||||
+zone.name.Indian/Cocos	可可斯群島||||||
+zone.name.Indian/Comoro	科摩羅||||||
+zone.name.Indian/Kerguelen	凱爾蓋朗群島||||||
+zone.name.Indian/Maldives	馬爾代夫||||||
+zone.name.Indian/Mauritius	毛里裘斯||||||
+zone.name.Indian/Mayotte	馬約特||||||
+zone.name.Indian/Reunion	留尼旺||||||
+zone.name.Pacific/Bougainville	布干維爾島||||||
+zone.name.Pacific/Chatham	查塔姆||||||
+zone.name.Pacific/Fakaofo	法考福環礁||||||
+zone.name.Pacific/Gambier	甘比爾||||||
+zone.name.Pacific/Guadalcanal	瓜達爾卡納爾島||||||
+zone.name.Pacific/Kosrae	科斯雷||||||
+zone.name.Pacific/Kwajalein	瓜加林環礁||||||
+zone.name.Pacific/Majuro	馬久羅||||||
+zone.name.Pacific/Marquesas	馬克薩斯群島||||||
+zone.name.Pacific/Nauru	瑙魯||||||
+zone.name.Pacific/Noumea	努美阿||||||
+zone.name.Pacific/Pago_Pago	帕果帕果||||||
+zone.name.Pacific/Pitcairn	皮特康群島||||||
+zone.name.Pacific/Tongatapu	湯加塔布島||||||
+zone.name.Pacific/Wake	威克島||||||
 =zh-Hant-MO
 currency.MOP	澳門元|MOP$|
 =zh-Hant-MY
+date.gregorian.times	zzzz ah:mm:ss|z ah:mm:ss|ah:mm:ss|ah:mm

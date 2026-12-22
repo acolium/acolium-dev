@@ -82,7 +82,7 @@ impl Rule {
 
 /// The epoch second of a packed transition and the offset after it, in seconds.
 fn unpack(transition: i64) -> (i64, i32) {
-    let offset = (transition & 0xF_FFFF) as i32 - (1 << 19);
+    let offset = (transition & 0x7_FFFF) as i32 - (1 << 18);
     (transition >> 20, offset)
 }
 
@@ -107,6 +107,20 @@ impl ZoneData {
         match (last, recurring) {
             (Some(last), Some(recurring)) if recurring.0 <= last.0 => Some(last),
             (last, recurring) => recurring.or(last),
+        }
+    }
+
+    /// Whether daylight saving time is in effect: the later offset in the year of a recurring
+    /// rule, or what the table says.
+    fn is_daylight(&self, second: i64) -> bool {
+        let transitions = self.transitions();
+        let count = transitions.partition_point(|&transition| unpack(transition).0 <= second);
+        let rule = RULES.get(usize::from(self.4));
+        match rule.filter(|_| count == transitions.len()) {
+            Some(rule) => self.offset_at(second) == rule.standard.max(rule.daylight),
+            None => transitions[..count]
+                .last()
+                .is_some_and(|last| last & 1 << 19 != 0),
         }
     }
 
@@ -220,6 +234,18 @@ impl Zone {
         }
     }
 
+    /// Whether daylight saving time is in effect at an instant.
+    pub(crate) fn is_daylight(self, nanoseconds: i128) -> bool {
+        let second = nanoseconds.div_euclid(NS_PER_SECOND) as i64;
+        self.data().is_some_and(|data| data.is_daylight(second))
+    }
+
+    /// The primary identifier of a named zone.
+    pub(crate) fn primary(self) -> Option<&'static str> {
+        let name = self.data()?.0;
+        NAMES.get(usize::from(name)).map(|(name, _)| *name)
+    }
+
     /// GetPossibleEpochNanoseconds without its range check: the instants whose wall-clock time
     /// is `local` nanoseconds, in order.
     pub(crate) fn possible_instants(self, local: i128) -> PossibleInstants {
@@ -242,12 +268,20 @@ impl Zone {
     /// GetNamedTimeZoneNextTransition or GetNamedTimeZonePreviousTransition.
     pub(crate) fn transition(self, nanoseconds: i128, next: bool) -> Option<i128> {
         let data = self.data()?;
-        let found = if next {
-            data.transition_after(nanoseconds.div_euclid(NS_PER_SECOND) as i64)
-        } else {
-            data.transition_before((nanoseconds - 1).div_euclid(NS_PER_SECOND) as i64)
-        };
-        found.map(|(second, _)| i128::from(second) * NS_PER_SECOND)
+        let start = if next { nanoseconds } else { nanoseconds - 1 };
+        let mut from = start.div_euclid(NS_PER_SECOND) as i64;
+        loop {
+            let (second, offset) = if next {
+                data.transition_after(from)?
+            } else {
+                data.transition_before(from)?
+            };
+            // The table also has changes to daylight saving time that keep the offset.
+            if data.offset_at(second - 1) != offset {
+                return Some(i128::from(second) * NS_PER_SECOND);
+            }
+            from = if next { second } else { second - 1 };
+        }
     }
 }
 
@@ -259,6 +293,21 @@ pub(crate) fn primary_names() -> Vec<&'static str> {
     let mut names: Vec<&str> = names.collect();
     names.sort_unstable();
     names
+}
+
+/// The region that uses a zone, and whether it uses no other one.
+pub(crate) fn region_of(name: &str) -> Option<(&'static str, bool)> {
+    let is_it = |index: u16| {
+        NAMES
+            .get(usize::from(index))
+            .is_some_and(|(known, _)| *known == name)
+    };
+    let (region, _) = ZONES_OF_REGION.iter().find(|(_, index)| is_it(*index))?;
+    let count = ZONES_OF_REGION
+        .iter()
+        .filter(|(other, _)| other == region)
+        .count();
+    Some((region, count == 1))
 }
 
 /// The zones in common use in a region, sorted.
@@ -325,22 +374,47 @@ mod tests {
     }
 
     #[test]
-    fn every_transition_changes_the_offset_and_is_found_both_ways() {
+    fn every_transition_changes_something_and_is_found_both_ways() {
         for (name, _) in NAMES {
             let data = zone(name).data().expect("has data");
             let mut second = i64::MIN >> 20;
-            let mut offset = data.1;
+            let mut before = (data.1, false);
             while let Some((next, after)) = data.transition_after(second) {
                 if next > seconds(2060, 1, 1, 0) {
                     break;
                 }
                 assert!(next > second, "{name}");
-                assert_ne!(offset, after, "{name} at {next}");
-                assert_eq!(data.offset_at(next - 1), offset, "{name} at {next}");
+                let now = (after, data.is_daylight(next));
+                assert_ne!(before, now, "{name} at {next}");
+                assert_eq!(data.offset_at(next - 1), before.0, "{name} at {next}");
                 assert_eq!(data.transition_before(next), Some((next, after)), "{name}");
-                (second, offset) = (next, after);
+                (second, before) = (next, now);
             }
         }
+    }
+
+    #[test]
+    fn daylight_saving_time_is_the_one_in_summer() {
+        let is_daylight = |name: &str, year: i64, month: u8| {
+            zone(name).is_daylight(nanoseconds(year, month, 1, 0))
+        };
+        for (name, month) in [
+            ("Europe/Dublin", 7),
+            ("Europe/Paris", 7),
+            ("Australia/Sydney", 1),
+        ] {
+            for year in [2005, 2024, 2100] {
+                assert!(is_daylight(name, year, month), "{name} in {year}");
+                assert!(!is_daylight(name, year, 8 - month), "{name} in {year}");
+            }
+        }
+        // Namibia and the Yukon stay on what was their summer time.
+        assert!(is_daylight("Africa/Windhoek", 2005, 1));
+        assert!(!is_daylight("Africa/Windhoek", 2024, 1));
+        assert!(is_daylight("America/Whitehorse", 2020, 7));
+        assert!(!is_daylight("America/Whitehorse", 2021, 7));
+        let winter = nanoseconds(2020, 6, 1, 0);
+        assert_eq!(zone("America/Whitehorse").transition(winter, true), None);
     }
 
     #[test]

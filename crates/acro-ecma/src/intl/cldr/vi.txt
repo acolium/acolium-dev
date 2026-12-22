@@ -190,6 +190,325 @@ currency.YER	Rial Yemen|||rial Yemen
 currency.ZAR	Rand Nam Phi||R|rand Nam Phi
 currency.ZMW	Kwacha Zambia||ZK|kwacha Zambia
 currency.ZWG	Zimbabwean Gold||
+date.buddhist.era.a	BE
+date.buddhist.format.M	'tháng' L
+date.buddhist.format.MEd	E, dd-M
+date.buddhist.format.d	'Ngày' dd
+date.buddhist.month.fa	thg 1|thg 2|thg 3|thg 4|thg 5|thg 6|thg 7|thg 8|thg 9|thg 10|thg 11|thg 12
+date.buddhist.month.fw	tháng 1|tháng 2|tháng 3|tháng 4|tháng 5|tháng 6|tháng 7|tháng 8|tháng 9|tháng 10|tháng 11|tháng 12
+date.buddhist.month.sa	Tháng 1|Tháng 2|Tháng 3|Tháng 4|Tháng 5|Tháng 6|Tháng 7|Tháng 8|Tháng 9|Tháng 10|Tháng 11|Tháng 12
+date.buddhist.month.sw	Tháng 1|Tháng 2|Tháng 3|Tháng 4|Tháng 5|Tháng 6|Tháng 7|Tháng 8|Tháng 9|Tháng 10|Tháng 11|Tháng 12
+date.buddhist.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.buddhist.range.Bh	B=h B – h B|h=h – h B
+date.buddhist.range.GyMEd	d=E, dd-MM-y – E, dd-MM-y GGGGG|G=E, dd-MM-y GGGGG – E, dd-MM-y GGGGG|M=E, dd-MM-y – E, dd-MM-y GGGGG|y=E, dd-MM-y – E, dd-MM-y GGGGG
+date.buddhist.range.GyMd	d=dd-MM-y – dd-MM-y GGGGG|G=dd-MM-y GGGGG – dd-MM-y GGGGG|M=dd-MM-y – dd-MM-y GGGGG|y=dd-MM-y – dd-MM-y GGGGG
+date.buddhist.styles	EEEE, 'ngày' dd MMMM 'năm' y G|'ngày' d 'tháng' M 'năm' y G|d MMM, y G|d/M/y GGGGG
+date.chinese.cycle.a	Giáp Tý|Ất Sửu|Bính Dần|Đinh Mão|Mậu Thìn|Kỷ Tỵ|Canh Ngọ|Tân Mùi|Nhâm Thân|Quý Dậu|Giáp Tuất|Ất Hợi|Bính Tý|Đinh Sửu|Mậu Dần|Kỷ Mão|Canh Thìn|Tân Tỵ|Nhâm Ngọ|Quý Mùi|Giáp Thân|Ất Dậu|Bính Tuất|Đinh Hợi|Mậu Tý|Kỷ Sửu|Canh Dần|Tân Mão|Nhâm Thìn|Quý Tỵ|Giáp Ngọ|Ất Mùi|Bính Thân|Đinh Dậu|Mậu Tuất|Kỷ Hợi|Canh Tý|Tân Sửu|Nhâm Dần|Quý Mão|Giáp Thìn|Ất Tỵ|Bính Ngọ|Đinh Mùi|Mậu Thân|Kỷ Dậu|Canh Tuất|Tân Hợi|Nhâm Tý|Quý Sửu|Giáp Dần|Ất Mão|Bính Thìn|Đinh Tỵ|Mậu Ngọ|Kỷ Mùi|Canh Thân|Tân Dậu|Nhâm Tuất|Quý Hợi
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	U r
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	'tháng' M 'năm' U r
+date.chinese.format.GyMMMEd	E, 'ngày' d 'tháng' M 'năm' r
+date.chinese.format.GyMMMM	'tháng' M 'năm' U r
+date.chinese.format.GyMMMMEd	E, 'ngày' d 'tháng' M 'năm' U r
+date.chinese.format.GyMMMMd	'ngày' d 'tháng' M 'năm' U r
+date.chinese.format.GyMMMd	'ngày' d 'tháng' M 'năm' r
+date.chinese.format.GyMd	-
+date.chinese.format.MMMEd	E, 'ngày' d 'tháng' M
+date.chinese.format.MMMMEd	-
+date.chinese.format.MMMMd	'ngày' d 'tháng' M
+date.chinese.format.MMMd	'ngày' d 'tháng' M
+date.chinese.format.MMdd	-
+date.chinese.format.UM	'tháng' M 'năm' U
+date.chinese.format.UMMM	'tháng' M 'năm' U
+date.chinese.format.UMMMd	'ngày' d 'tháng' M 'năm' U
+date.chinese.format.UMd	d/M 'năm' U
+date.chinese.format.hv	h a v
+date.chinese.format.y	U r
+date.chinese.format.yMd	dd-MM-r
+date.chinese.format.yyyy	U r
+date.chinese.format.yyyyM	M/r
+date.chinese.format.yyyyMEd	E, d/M/r
+date.chinese.format.yyyyMM	-
+date.chinese.format.yyyyMMM	'tháng' M 'năm' r
+date.chinese.format.yyyyMMMEd	E, 'ngày' d 'tháng' M 'năm' r
+date.chinese.format.yyyyMMMM	'tháng' M 'năm' U r
+date.chinese.format.yyyyMMMMEd	E, 'ngày' d 'tháng' M 'năm' U r
+date.chinese.format.yyyyMMMMd	'ngày' d 'tháng' M 'năm' U r
+date.chinese.format.yyyyMMMd	'ngày' d 'tháng' M 'năm' r
+date.chinese.format.yyyyMd	d/M/r
+date.chinese.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.chinese.leap.number	{0} Nhuận
+date.chinese.month.fa	1|2|3|4|5|6|7|8|9|10|11|12
+date.chinese.month.fw	1|2|3|4|5|6|7|8|9|10|11|12
+date.chinese.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.chinese.range.Bh	B=h B – h B|h=h–h B
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.H	H=HH – HH
+date.chinese.range.Hm	H=HH:mm – HH:mm|m=HH:mm – HH:mm
+date.chinese.range.Hmv	H=HH:mm – HH:mm v|m=HH:mm – HH:mm v
+date.chinese.range.Hv	H=HH – HH v
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.d	d=d – d
+date.chinese.range.h	a=h a – h a|h=h – h a
+date.chinese.range.hm	a=h:mm a – h:mm a|h=h:mm – h:mm a|m=h:mm – h:mm a
+date.chinese.range.hmv	a=h:mm a – h:mm a v|h=h:mm – h:mm a v|m=h:mm – h:mm a v
+date.chinese.range.hv	a=h a – h a v|h=h–h a v
+date.chinese.range.y	y=U – U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	EEEE, 'ngày' dd MMMM 'năm' U|'Ngày' dd 'tháng' M 'năm' U|dd-MM U|dd/MM/y
+date.coptic.era.a	AM
+date.coptic.month.fa	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.coptic.range.Bh	B=h B – h B|h=h – h B
+date.coptic.range.GyMEd	d=E, dd-MM-y – E, dd-MM-y GGGGG|G=E, dd-MM-y GGGGG – E, dd-MM-y GGGGG|M=E, dd-MM-y – E, dd-MM-y GGGGG|y=E, dd-MM-y – E, dd-MM-y GGGGG
+date.coptic.range.GyMd	d=dd-MM-y – dd-MM-y GGGGG|G=dd-MM-y GGGGG – dd-MM-y GGGGG|M=dd-MM-y – dd-MM-y GGGGG|y=dd-MM-y – dd-MM-y GGGGG
+date.dangi.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.dangi.range.Bh	B=h B – h B|h=h – h B
+date.dangi.range.hm	a=h:mm a – h:mm a|h=h:mm – h:mm a|m=h:mm – h:mm a
+date.dangi.range.hmv	a=h:mm a – h:mm a v|h=h:mm – h:mm a v|m=h:mm – h:mm a v
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.ethiopic.range.Bh	B=h B – h B|h=h – h B
+date.ethiopic.range.GyMEd	d=E, dd-MM-y – E, dd-MM-y GGGGG|G=E, dd-MM-y GGGGG – E, dd-MM-y GGGGG|M=E, dd-MM-y – E, dd-MM-y GGGGG|y=E, dd-MM-y – E, dd-MM-y GGGGG
+date.ethiopic.range.GyMd	d=dd-MM-y – dd-MM-y GGGGG|G=dd-MM-y GGGGG – dd-MM-y GGGGG|M=dd-MM-y – dd-MM-y GGGGG|y=dd-MM-y – dd-MM-y GGGGG
+date.generic.era.a	ERA0|ERA1
+date.generic.format.Eh	h a E
+date.generic.format.GyMEd	E d/M/y G
+date.generic.format.GyMd	d/M/y GGGGG
+date.generic.format.Hm	HH:mm
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.MMMMEd	E, dd MMMM
+date.generic.format.MMMMd	dd MMMM
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.hv	h 'giờ' a v
+date.generic.format.mmss	-
+date.generic.format.y	y G
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMM	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	y G
+date.generic.format.yyyyM	M/y GGGGG
+date.generic.format.yyyyMEd	E, d/M/y GGGGG
+date.generic.format.yyyyMM	MM-y G
+date.generic.format.yyyyMMM	MMM y G
+date.generic.format.yyyyMMMEd	E, d MMM, y G
+date.generic.format.yyyyMMMM	MMMM y G
+date.generic.format.yyyyMMMd	d MMM, y G
+date.generic.format.yyyyMd	d/M/y GGGGG
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.generic.range.GyM	G=M/y GGGGG – M/y GGGGG|M=M/y – M/y GGGGG|y=M/y – M/y GGGGG
+date.generic.range.GyMEd	d=E, d/M/y – E, d/M/y GGGGG|G=E, d/M/y GGGGG – E, d/M/y GGGGG|M=E, d/M/y – E, d/M/y GGGGG|y=E, d/M/y – E, d/M/y GGGGG
+date.generic.range.GyMd	d=d/M/y – d/M/y GGGGG|G=d/M/y GGGGG – d/M/y GGGGG|M=d/M/y – d/M/y GGGGG|y=d/M/y – d/M/y GGGGG
+date.generic.range.H	H=HH'h' - HH'h'
+date.generic.range.Hv	H=HH'h'-HH'h' v
+date.generic.range.M	M=M – M
+date.generic.range.d	d=d–d
+date.generic.range.h	a=h'h' a – h'h' a|h=h'h' - h'h' a
+date.generic.range.hv	a=h'h' a – h'h' a v|h=h'h'-h'h' a v
+date.generic.range.y	y=y–y G
+date.generic.range.yM	M=M/y – M/y GGGGG|y=M/y – M/y GGGGG
+date.generic.range.yMEd	d=E, d/M/y – E, d/M/y GGGGG|M=E, d/M/y – E, d/M/y GGGGG|y=E, d/M/y – E, d/M/y GGGGG
+date.generic.range.yMMM	M=MMM – MMM y G|y=MMM y – MMM y G
+date.generic.range.yMMMEd	d=E, d MMM – E, d MMM, y G|M=E, d MMM – E, d MMM, y G|y=E, d MMM, y – E, d MMM, y G
+date.generic.range.yMMMM	M=MMMM – MMMM y G|y=MMMM y – MMMM y G
+date.generic.range.yMMMd	d=d – d MMM, y G|M=d MMM – d MMM, y G|y=d MMM, y – d MMM, y G
+date.generic.range.yMd	d=d/M/y – d/M/y GGGGG|M=d/M/y – d/M/y GGGGG|y=d/M/y – d/M/y GGGGG
+date.generic.styles	EEEE, 'ngày' d 'tháng' M 'năm' y G|'ngày' d 'tháng' M 'năm' y G|d MMM, y G|d/M/y GGGGG
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	CN|Thứ 2|Thứ 3|Thứ 4|Thứ 5|Thứ 6|Thứ 7
+date.gregorian.day.fn	CN|T2|T3|T4|T5|T6|T7
+date.gregorian.day.fw	Chủ Nhật|Thứ Hai|Thứ Ba|Thứ Tư|Thứ Năm|Thứ Sáu|Thứ Bảy
+date.gregorian.era.a	TCN|SCN
+date.gregorian.era.n	TCN|CN
+date.gregorian.era.w	Trước Chúa Giáng Sinh|Sau Công Nguyên
+date.gregorian.format.Bh	h 'giờ' B
+date.gregorian.format.Bhm	h:mm B
+date.gregorian.format.Bhms	h:mm:ss B
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	h 'giờ' B E
+date.gregorian.format.EBhm	h:mm B E
+date.gregorian.format.EBhms	h:mm:ss B E
+date.gregorian.format.EHm	HH:mm E
+date.gregorian.format.EHms	HH:mm:ss E
+date.gregorian.format.Ed	E, 'ngày' d
+date.gregorian.format.Eh	h 'giờ' a E
+date.gregorian.format.Ehm	h:mm a E
+date.gregorian.format.Ehms	h:mm:ss a E
+date.gregorian.format.Gy	y G
+date.gregorian.format.GyM	M/y G
+date.gregorian.format.GyMEd	E, d/M/y G
+date.gregorian.format.GyMMM	MMM y G
+date.gregorian.format.GyMMMEd	E, d MMM, y G
+date.gregorian.format.GyMMMd	d MMM, y G
+date.gregorian.format.GyMd	d/M/y G
+date.gregorian.format.H	HH 'giờ'
+date.gregorian.format.Hm	H:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	HH 'giờ' v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	E, d/M
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	E, d MMM
+date.gregorian.format.MMMMEd	E, d MMMM
+date.gregorian.format.MMMMd	d MMMM
+date.gregorian.format.MMMd	d MMM
+date.gregorian.format.MMdd	dd-MM
+date.gregorian.format.Md	d/M
+date.gregorian.format.d	d
+date.gregorian.format.h	h a
+date.gregorian.format.hm	h:mm a
+date.gregorian.format.hms	h:mm:ss a
+date.gregorian.format.hmsv	h:mm:ss a v
+date.gregorian.format.hmv	h:mm a v
+date.gregorian.format.hv	h 'giờ' a v
+date.gregorian.format.mmss	mm:ss
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	M/y
+date.gregorian.format.yMEd	E, d/M/y
+date.gregorian.format.yMM	'tháng' MM, y
+date.gregorian.format.yMMM	MMM y
+date.gregorian.format.yMMMEd	E, d MMM, y
+date.gregorian.format.yMMMM	MMMM 'năm' y
+date.gregorian.format.yMMMd	d MMM, y
+date.gregorian.format.yMd	d/M/y
+date.gregorian.join	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+date.gregorian.join-at	'lúc' {0} {1}|'lúc' {0} {1}|{0} {1}|{0} {1}
+date.gregorian.month.fa	thg 1|thg 2|thg 3|thg 4|thg 5|thg 6|thg 7|thg 8|thg 9|thg 10|thg 11|thg 12
+date.gregorian.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.gregorian.month.fw	tháng 1|tháng 2|tháng 3|tháng 4|tháng 5|tháng 6|tháng 7|tháng 8|tháng 9|tháng 10|tháng 11|tháng 12
+date.gregorian.month.sa	Tháng 1|Tháng 2|Tháng 3|Tháng 4|Tháng 5|Tháng 6|Tháng 7|Tháng 8|Tháng 9|Tháng 10|Tháng 11|Tháng 12
+date.gregorian.month.sw	Tháng 1|Tháng 2|Tháng 3|Tháng 4|Tháng 5|Tháng 6|Tháng 7|Tháng 8|Tháng 9|Tháng 10|Tháng 11|Tháng 12
+date.gregorian.period.fa	midnight=nửa đêm|am=SA|noon=TR|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.gregorian.period.fn	midnight=nửa đêm|am=s|noon=tr|pm=c|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.gregorian.period.fw	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.gregorian.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.gregorian.range.Bh	B=h 'giờ' B – h 'giờ' B|h=h – h 'giờ' B
+date.gregorian.range.Bhm	B=h:mm B – h:mm B|h=h:mm – h:mm B|m=h:mm – h:mm B
+date.gregorian.range.Gy	G=y G – y G|y=y – y G
+date.gregorian.range.GyM	G=M/y G – M/y G|M=M/y– M/y G|y=M/y – M/y G
+date.gregorian.range.GyMEd	d=E, d/M/y – E, d/M/y G|G=E, d/M/y G – E, d/M/y G|M=E, d/M/y – E, d/M/y G|y=E, d/M/y – E, d/M/y G
+date.gregorian.range.GyMMM	G=MMM y G – MMM y G|M=MMM – MMM y G|y=MMM y – MMM y G
+date.gregorian.range.GyMMMEd	d=E, d MMM – E, d MMM y G|G=E, d MMM y G – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.gregorian.range.GyMMMd	d=d – d MMM y G|G=d MMM y G – d MMM y G|M=d MMM – d MMM y G|y=d MMM y – d MMM y G
+date.gregorian.range.GyMd	d=d/M/y – d/M/y G|G=d/M/y G – d/M/y G|M=d/M/y – d/M/y G|y=d/M/y – d/M/y G
+date.gregorian.range.H	H=HH–HH
+date.gregorian.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.gregorian.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.gregorian.range.Hv	H=HH–HH v
+date.gregorian.range.M	M='Tháng' M – M
+date.gregorian.range.MEd	d=E, d/M – E, d/M|M=E, d/M – E, d/M
+date.gregorian.range.MMM	M=MMM – MMM
+date.gregorian.range.MMMEd	d=E, d MMM – E, d MMM|M=E, d MMM – E, d MMM
+date.gregorian.range.MMMd	d=d – d MMM|M=d MMM – d MMM
+date.gregorian.range.Md	d=d/M – d/M|M=d/M – d/M
+date.gregorian.range.d	d=d – d
+date.gregorian.range.h	a=h a – h a|h=h–h a
+date.gregorian.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.gregorian.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=M/y – M/y|y=M/y – M/y
+date.gregorian.range.yMEd	d=E, d/M/y – E, d/M/y|M=E, d/M/y – E, d/M/y|y=E, d/M/y – E, d/M/y
+date.gregorian.range.yMMM	M=MMM – MMM y|y=MMM y – MMM y
+date.gregorian.range.yMMMEd	d=E, d MMM – E, d MMM, y|M=E, d MMM – E, d MMM, y|y=E, d MMM, y – E, d MMM, y
+date.gregorian.range.yMMMM	M=MMMM – MMMM 'năm' y|y=MMMM 'năm' y – MMMM 'năm' y
+date.gregorian.range.yMMMd	d=d – d MMM, y|M=d MMM – d MMM, y|y=d MMM, y – d MMM, y
+date.gregorian.range.yMd	d=d/M/y – d/M/y|M=d/M/y – d/M/y|y=d/M/y – d/M/y
+date.gregorian.styles	EEEE, d MMMM, y|d MMMM, y|d MMM, y|d/M/yy
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+date.hebrew.era.a	AM
+date.hebrew.month.fa	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.hebrew.range.Bh	B=h B – h B|h=h – h B
+date.hebrew.range.GyMEd	d=E, dd-MM-y – E, dd-MM-y GGGGG|G=E, dd-MM-y GGGGG – E, dd-MM-y GGGGG|M=E, dd-MM-y – E, dd-MM-y GGGGG|y=E, dd-MM-y – E, dd-MM-y GGGGG
+date.hebrew.range.GyMd	d=dd-MM-y – dd-MM-y GGGGG|G=dd-MM-y GGGGG – dd-MM-y GGGGG|M=dd-MM-y – dd-MM-y GGGGG|y=dd-MM-y – dd-MM-y GGGGG
+date.indian.era.a	Śaka
+date.indian.month.fa	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.month.fw	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.indian.range.Bh	B=h B – h B|h=h – h B
+date.indian.range.GyMEd	d=E, dd-MM-y – E, dd-MM-y GGGGG|G=E, dd-MM-y GGGGG – E, dd-MM-y GGGGG|M=E, dd-MM-y – E, dd-MM-y GGGGG|y=E, dd-MM-y – E, dd-MM-y GGGGG
+date.indian.range.GyMd	d=dd-MM-y – dd-MM-y GGGGG|G=dd-MM-y GGGGG – dd-MM-y GGGGG|M=dd-MM-y – dd-MM-y GGGGG|y=dd-MM-y – dd-MM-y GGGGG
+date.islamic.era.a	AH|BH
+date.islamic.month.fa	Muh.|Saf.|Rab. I|Rab. II|Jum. I|Jum. II|Raj.|Sha.|Ram.|Shaw.|Dhuʻl-Q.|Dhuʻl-H.
+date.islamic.month.fw	Muharram|Safar|Rabiʻ I|Rabiʻ II|Jumada I|Jumada II|Rajab|Shaʻban|Ramadan|Shawwal|Dhuʻl-Qiʻdah|Dhuʻl-Hijjah
+date.islamic.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.islamic.range.Bh	B=h B – h B|h=h – h B
+date.islamic.range.GyMEd	d=E, dd-MM-y – E, dd-MM-y GGGGG|G=E, dd-MM-y GGGGG – E, dd-MM-y GGGGG|M=E, dd-MM-y – E, dd-MM-y GGGGG|y=E, dd-MM-y – E, dd-MM-y GGGGG
+date.islamic.range.GyMd	d=dd-MM-y – dd-MM-y GGGGG|G=dd-MM-y GGGGG – dd-MM-y GGGGG|M=dd-MM-y – dd-MM-y GGGGG|y=dd-MM-y – dd-MM-y GGGGG
+date.japanese.era.a	Meiji|Taishō|Shōwa|Heisei|Reiwa
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	thg 1|thg 2|thg 3|thg 4|thg 5|thg 6|thg 7|thg 8|thg 9|thg 10|thg 11|thg 12
+date.japanese.month.fw	tháng 1|tháng 2|tháng 3|tháng 4|tháng 5|tháng 6|tháng 7|tháng 8|tháng 9|tháng 10|tháng 11|tháng 12
+date.japanese.month.sa	Tháng 1|Tháng 2|Tháng 3|Tháng 4|Tháng 5|Tháng 6|Tháng 7|Tháng 8|Tháng 9|Tháng 10|Tháng 11|Tháng 12
+date.japanese.month.sw	Tháng 1|Tháng 2|Tháng 3|Tháng 4|Tháng 5|Tháng 6|Tháng 7|Tháng 8|Tháng 9|Tháng 10|Tháng 11|Tháng 12
+date.japanese.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.japanese.range.Bh	B=h B – h B|h=h – h B
+date.japanese.range.GyMEd	d=E, dd-MM-y – E, dd-MM-y GGGGG|G=E, dd-MM-y GGGGG – E, dd-MM-y GGGGG|M=E, dd-MM-y – E, dd-MM-y GGGGG|y=E, dd-MM-y – E, dd-MM-y GGGGG
+date.japanese.range.GyMd	d=dd-MM-y – dd-MM-y GGGGG|G=dd-MM-y GGGGG – dd-MM-y GGGGG|M=dd-MM-y – dd-MM-y GGGGG|y=dd-MM-y – dd-MM-y GGGGG
+date.japanese.styles	EEEE, 'ngày' dd MMMM 'năm' y G|'Ngày' dd 'tháng' M 'năm' y G|dd-MM-y G|dd/MM/y G
+date.persian.era.a	AP
+date.persian.month.fa	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.month.fw	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.persian.range.Bh	B=h B – h B|h=h – h B
+date.persian.range.GyMEd	d=E, dd-MM-y – E, dd-MM-y GGGGG|G=E, dd-MM-y GGGGG – E, dd-MM-y GGGGG|M=E, dd-MM-y – E, dd-MM-y GGGGG|y=E, dd-MM-y – E, dd-MM-y GGGGG
+date.persian.range.GyMd	d=dd-MM-y – dd-MM-y GGGGG|G=dd-MM-y GGGGG – dd-MM-y GGGGG|M=dd-MM-y – dd-MM-y GGGGG|y=dd-MM-y – dd-MM-y GGGGG
+date.roc.era.a	Trước R.O.C|ROC
+date.roc.format.M	'tháng' L
+date.roc.format.MEd	E, dd-M
+date.roc.format.Md	dd-M
+date.roc.format.d	'Ngày' dd
+date.roc.month.fa	thg 1|thg 2|thg 3|thg 4|thg 5|thg 6|thg 7|thg 8|thg 9|thg 10|thg 11|thg 12
+date.roc.month.fw	tháng 1|tháng 2|tháng 3|tháng 4|tháng 5|tháng 6|tháng 7|tháng 8|tháng 9|tháng 10|tháng 11|tháng 12
+date.roc.month.sa	Tháng 1|Tháng 2|Tháng 3|Tháng 4|Tháng 5|Tháng 6|Tháng 7|Tháng 8|Tháng 9|Tháng 10|Tháng 11|Tháng 12
+date.roc.month.sw	Tháng 1|Tháng 2|Tháng 3|Tháng 4|Tháng 5|Tháng 6|Tháng 7|Tháng 8|Tháng 9|Tháng 10|Tháng 11|Tháng 12
+date.roc.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.roc.range.Bh	B=h B – h B|h=h – h B
+date.roc.range.GyMEd	d=E, dd-MM-y – E, dd-MM-y GGGGG|G=E, dd-MM-y GGGGG – E, dd-MM-y GGGGG|M=E, dd-MM-y – E, dd-MM-y GGGGG|y=E, dd-MM-y – E, dd-MM-y GGGGG
+date.roc.range.GyMd	d=dd-MM-y – dd-MM-y GGGGG|G=dd-MM-y GGGGG – dd-MM-y GGGGG|M=dd-MM-y – dd-MM-y GGGGG|y=dd-MM-y – dd-MM-y GGGGG
+date.roc.styles	EEEE, 'ngày' dd MMMM 'năm' y G|'ngày' d 'tháng' M 'năm' y G|d MMM, y G|d/M/y GGGGG
 grouping	1
 list.conjunction.long	{0} và {1}|{0}, {1}|{0}, {1}|{0} và {1}
 list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
@@ -1587,3 +1906,238 @@ unit.short.terabyte	TB||{0} TB
 unit.short.week	tuần|{0}/tuần|{0} tuần
 unit.short.yard	yd||{0} yd
 unit.short.year	năm|{0}/năm|{0} năm
+zone	GMT{0}|+HH:mm;-HH:mm|Giờ {0}|{1} ({0})
+zone.meta.Acre	Giờ Acre|Giờ Chuẩn Acre|Giờ Mùa Hè Acre|||
+zone.meta.Afghanistan	|Giờ Afghanistan||||
+zone.meta.Africa_Central	|Giờ Trung Phi||||
+zone.meta.Africa_Eastern	|Giờ Đông Phi||||
+zone.meta.Africa_Southern	|Giờ Chuẩn Nam Phi||||
+zone.meta.Africa_Western	|Giờ Tây Phi||||
+zone.meta.Alaska	Giờ Alaska|Giờ Chuẩn Alaska|Giờ Mùa Hè Alaska|AKT|AKST|AKDT
+zone.meta.Almaty	Giờ Almaty|Giờ Chuẩn Almaty|Giờ Mùa Hè Almaty|||
+zone.meta.Amazon	Giờ Amazon|Giờ Chuẩn Amazon|Giờ Mùa Hè Amazon|||
+zone.meta.America_Central	Giờ miền Trung|Giờ chuẩn miền Trung|Giờ mùa hè miền Trung|CT|CST|CDT
+zone.meta.America_Eastern	Giờ miền Đông|Giờ chuẩn miền Đông|Giờ mùa hè miền Đông|ET|EST|EDT
+zone.meta.America_Mountain	Giờ miền núi|Giờ chuẩn miền núi|Giờ mùa hè miền núi|MT|MST|MDT
+zone.meta.America_Pacific	Giờ Thái Bình Dương|Giờ chuẩn Thái Bình Dương|Giờ mùa hè Thái Bình Dương|PT|PST|PDT
+zone.meta.Anadyr	Giờ Anadyr|Giờ Chuẩn Anadyr|Giờ mùa hè Anadyr|||
+zone.meta.Apia	Giờ Apia|Giờ Chuẩn Apia|Giờ Mùa Hè Apia|||
+zone.meta.Aqtau	Giờ Aqtau|Giờ Chuẩn Aqtau|Giờ Mùa Hè Aqtau|||
+zone.meta.Aqtobe	Giờ Aqtobe|Giờ Chuẩn Aqtobe|Giờ Mùa Hè Aqtobe|||
+zone.meta.Arabian	Giờ Ả Rập|Giờ chuẩn Ả Rập|Giờ Mùa Hè Ả Rập|||
+zone.meta.Argentina	Giờ Argentina|Giờ Chuẩn Argentina|Giờ Mùa Hè Argentina|||
+zone.meta.Argentina_Western	Giờ miền tây Argentina|Giờ chuẩn miền tây Argentina|Giờ mùa hè miền tây Argentina|||
+zone.meta.Armenia	Giờ Armenia|Giờ Chuẩn Armenia|Giờ Mùa Hè Armenia|||
+zone.meta.Atlantic	Giờ Đại Tây Dương|Giờ Chuẩn Đại Tây Dương|Giờ mùa hè Đại Tây Dương|AT|AST|ADT
+zone.meta.Australia_Central	Giờ Miền Trung Australia|Giờ Chuẩn Miền Trung Australia|Giờ Mùa Hè Miền Trung Australia|||
+zone.meta.Australia_CentralWestern	Giờ Miền Trung Tây Australia|Giờ Chuẩn Miền Trung Tây Australia|Giờ Mùa Hè Miền Trung Tây Australia|||
+zone.meta.Australia_Eastern	Giờ Miền Đông Australia|Giờ Chuẩn Miền Đông Australia|Giờ Mùa Hè Miền Đông Australia|||
+zone.meta.Australia_Western	Giờ Miền Tây Australia|Giờ Chuẩn Miền Tây Australia|Giờ Mùa Hè Miền Tây Australia|||
+zone.meta.Azerbaijan	Giờ Azerbaijan|Giờ Chuẩn Azerbaijan|Giờ Mùa Hè Azerbaijan|||
+zone.meta.Azores	Giờ Azores|Giờ chuẩn Azores|Giờ mùa hè Azores|||
+zone.meta.Bangladesh	Giờ Bangladesh|Giờ Chuẩn Bangladesh|Giờ Mùa Hè Bangladesh|||
+zone.meta.Bhutan	|Giờ Bhutan||||
+zone.meta.Bolivia	|Giờ Bolivia||||
+zone.meta.Brasilia	Giờ Brasilia|Giờ Chuẩn Brasilia|Giờ Mùa Hè Brasilia|||
+zone.meta.Brunei	|Giờ Brunei Darussalam||||
+zone.meta.Cape_Verde	Giờ Cape Verde|Giờ Chuẩn Cape Verde|Giờ Mùa Hè Cape Verde|||
+zone.meta.Casey	|Giờ Casey||||
+zone.meta.Chamorro	|Giờ Chamorro||||
+zone.meta.Chatham	Giờ Chatham|Giờ Chuẩn Chatham|Giờ Mùa Hè Chatham|||
+zone.meta.Chile	Giờ Chile|Giờ Chuẩn Chile|Giờ Mùa Hè Chile|||
+zone.meta.China	Giờ Trung Quốc|Giờ Chuẩn Trung Quốc|Giờ Mùa Hè Trung Quốc|||
+zone.meta.Christmas	|Giờ Đảo Christmas||||
+zone.meta.Cocos	|Giờ Quần Đảo Cocos||||
+zone.meta.Colombia	Giờ Colombia|Giờ Chuẩn Colombia|Giờ Mùa Hè Colombia|||
+zone.meta.Cook	Giờ Quần Đảo Cook|Giờ Chuẩn Quần Đảo Cook|Giờ Nửa Mùa Hè Quần Đảo Cook|||
+zone.meta.Cuba	Giờ Cuba|Giờ Chuẩn Cuba|Giờ Mùa Hè Cuba|||
+zone.meta.Davis	|Giờ Davis||||
+zone.meta.DumontDUrville	|Giờ Dumont-d’Urville||||
+zone.meta.East_Timor	|Giờ Đông Timor||||
+zone.meta.Easter	Giờ Đảo Phục Sinh|Giờ Chuẩn Đảo Phục Sinh|Giờ Mùa Hè Đảo Phục Sinh|||
+zone.meta.Ecuador	|Giờ Ecuador||||
+zone.meta.Europe_Central	Giờ Trung Âu|Giờ chuẩn Trung Âu|Giờ mùa hè Trung Âu|||
+zone.meta.Europe_Eastern	Giờ Đông Âu|Giờ chuẩn Đông Âu|Giờ mùa hè Đông Âu|||
+zone.meta.Europe_Further_Eastern	|Giờ Viễn đông Châu Âu||||
+zone.meta.Europe_Western	Giờ Tây Âu|Giờ Chuẩn Tây Âu|Giờ mùa hè Tây Âu|||
+zone.meta.Falkland	Giờ Quần Đảo Falkland|Giờ Chuẩn Quần Đảo Falkland|Giờ Mùa Hè Quần Đảo Falkland|||
+zone.meta.Fiji	Giờ Fiji|Giờ Chuẩn Fiji|Giờ Mùa Hè Fiji|||
+zone.meta.French_Guiana	|Giờ Guiana thuộc Pháp||||
+zone.meta.French_Southern	|Giờ Nam Cực và Nam Nước Pháp||||
+zone.meta.GMT	|Giờ Trung bình Greenwich||||
+zone.meta.Galapagos	|Giờ Galapagos||||
+zone.meta.Gambier	|Giờ Gambier||||
+zone.meta.Georgia	Giờ Georgia|Giờ Chuẩn Georgia|Giờ Mùa Hè Georgia|||
+zone.meta.Gilbert_Islands	|Giờ Quần Đảo Gilbert||||
+zone.meta.Greenland_Eastern	Giờ Miền Đông Greenland|Giờ Chuẩn Miền Đông Greenland|Giờ Mùa Hè Miền Đông Greenland|||
+zone.meta.Greenland_Western	Giờ Miền Tây Greenland|Giờ Chuẩn Miền Tây Greenland|Giờ Mùa Hè Miền Tây Greenland|||
+zone.meta.Guam	|Giờ Chuẩn Guam||||
+zone.meta.Gulf	|Giờ Chuẩn Vùng Vịnh||||
+zone.meta.Guyana	|Giờ Guyana||||
+zone.meta.Hawaii	|Giờ Chuẩn Hawaii-Aleut|||HAST|
+zone.meta.Hawaii_Aleutian	Giờ Hawaii-Aleut|Giờ Chuẩn Hawaii-Aleut|Giờ Mùa Hè Hawaii-Aleut|HAT|HAST|HADT
+zone.meta.Hong_Kong	Giờ Hồng Kông|Giờ Chuẩn Hồng Kông|Giờ Mùa Hè Hồng Kông|||
+zone.meta.Hovd	Giờ Hovd|Giờ Chuẩn Hovd|Giờ Mùa Hè Hovd|||
+zone.meta.India	|Giờ Chuẩn Ấn Độ||||
+zone.meta.Indian_Ocean	|Giờ Ấn Độ Dương||||
+zone.meta.Indochina	|Giờ Đông Dương||||
+zone.meta.Indonesia_Central	|Giờ Miền Trung Indonesia||||
+zone.meta.Indonesia_Eastern	|Giờ Miền Đông Indonesia||||
+zone.meta.Indonesia_Western	|Giờ Miền Tây Indonesia||||
+zone.meta.Iran	Giờ Iran|Giờ Chuẩn Iran|Giờ Mùa Hè Iran|||
+zone.meta.Irkutsk	Giờ Irkutsk|Giờ Chuẩn Irkutsk|Giờ Mùa Hè Irkutsk|||
+zone.meta.Israel	Giờ Israel|Giờ Chuẩn Israel|Giờ Mùa Hè Israel|||
+zone.meta.Japan	Giờ Nhật Bản|Giờ Chuẩn Nhật Bản|Giờ Mùa Hè Nhật Bản|||
+zone.meta.Kamchatka	Giờ Petropavlovsk-Kamchatski|Giờ chuẩn Petropavlovsk-Kamchatski|Giờ mùa hè Petropavlovsk-Kamchatski|||
+zone.meta.Kazakhstan	|Giờ Kazakhstan||||
+zone.meta.Kazakhstan_Eastern	|Giờ Miền Đông Kazakhstan||||
+zone.meta.Kazakhstan_Western	|Giờ Miền Tây Kazakhstan||||
+zone.meta.Korea	Giờ Hàn Quốc|Giờ Chuẩn Hàn Quốc|Giờ Mùa Hè Hàn Quốc|||
+zone.meta.Kosrae	|Giờ Kosrae||||
+zone.meta.Krasnoyarsk	Giờ Krasnoyarsk|Giờ Chuẩn Krasnoyarsk|Giờ Mùa Hè Krasnoyarsk|||
+zone.meta.Kyrgystan	|Giờ Kyrgystan||||
+zone.meta.Lanka	|Giờ Lanka||||
+zone.meta.Line_Islands	|Giờ Quần Đảo Line||||
+zone.meta.Lord_Howe	Giờ Lord Howe|Giờ Chuẩn Lord Howe|Giờ Mùa Hè Lord Howe|||
+zone.meta.Macau	Giờ Ma Cao|Giờ Chuẩn Ma Cao|Giờ Mùa Hè Ma Cao|||
+zone.meta.Magadan	Giờ Magadan|Giờ Chuẩn Magadan|Giờ mùa hè Magadan|||
+zone.meta.Malaysia	|Giờ Malaysia||||
+zone.meta.Maldives	|Giờ Maldives||||
+zone.meta.Marquesas	|Giờ Marquesas||||
+zone.meta.Marshall_Islands	|Giờ Quần Đảo Marshall||||
+zone.meta.Mauritius	Giờ Mauritius|Giờ Chuẩn Mauritius|Giờ Mùa Hè Mauritius|||
+zone.meta.Mawson	|Giờ Mawson||||
+zone.meta.Mexico_Pacific	Giờ Thái Bình Dương Mexico|Giờ Chuẩn Thái Bình Dương Mexico|Giờ Mùa Hè Thái Bình Dương Mexico|||
+zone.meta.Mongolia	Giờ Ulan Bator|Giờ chuẩn Ulan Bator|Giờ mùa hè Ulan Bator|||
+zone.meta.Moscow	Giờ Matxcơva|Giờ Chuẩn Matxcơva|Giờ Mùa Hè Matxcơva|||
+zone.meta.Myanmar	|Giờ Myanmar||||
+zone.meta.Nauru	|Giờ Nauru||||
+zone.meta.Nepal	|Giờ Nepal||||
+zone.meta.New_Caledonia	Giờ New Caledonia|Giờ Chuẩn New Caledonia|Giờ Mùa Hè New Caledonia|||
+zone.meta.New_Zealand	Giờ New Zealand|Giờ Chuẩn New Zealand|Giờ Mùa Hè New Zealand|||
+zone.meta.Newfoundland	Giờ Newfoundland|Giờ Chuẩn Newfoundland|Giờ Mùa Hè Newfoundland|||
+zone.meta.Niue	|Giờ Niue||||
+zone.meta.Norfolk	Giờ Đảo Norfolk|Giờ Chuẩn Đảo Norfolk|Giờ Mùa Hè Đảo Norfolk|||
+zone.meta.Noronha	Giờ Fernando de Noronha|Giờ Chuẩn Fernando de Noronha|Giờ Mùa Hè Fernando de Noronha|||
+zone.meta.North_Mariana	|Giờ Quần Đảo Bắc Mariana||||
+zone.meta.Novosibirsk	Giờ Novosibirsk|Giờ chuẩn Novosibirsk|Giờ mùa hè Novosibirsk|||
+zone.meta.Omsk	Giờ Omsk|Giờ chuẩn Omsk|Giờ mùa hè Omsk|||
+zone.meta.Pakistan	Giờ Pakistan|Giờ Chuẩn Pakistan|Giờ Mùa Hè Pakistan|||
+zone.meta.Palau	|Giờ Palau||||
+zone.meta.Papua_New_Guinea	|Giờ Papua New Guinea||||
+zone.meta.Paraguay	Giờ Paraguay|Giờ Chuẩn Paraguay|Giờ Mùa Hè Paraguay|||
+zone.meta.Peru	Giờ Peru|Giờ Chuẩn Peru|Giờ Mùa Hè Peru|||
+zone.meta.Philippines	Giờ Philippin|Giờ Chuẩn Philippin|Giờ Mùa Hè Philippin|||
+zone.meta.Phoenix_Islands	|Giờ Quần Đảo Phoenix||||
+zone.meta.Pierre_Miquelon	Giờ St. Pierre và Miquelon|Giờ Chuẩn St. Pierre và Miquelon|Giờ Mùa Hè Saint Pierre và Miquelon|||
+zone.meta.Pitcairn	|Giờ Pitcairn||||
+zone.meta.Ponape	|Giờ Ponape||||
+zone.meta.Pyongyang	|Giờ Bình Nhưỡng||||
+zone.meta.Qyzylorda	Giờ Qyzylorda|Giờ Chuẩn Qyzylorda|Giờ Mùa Hè Qyzylorda|||
+zone.meta.Reunion	|Giờ Reunion||||
+zone.meta.Rothera	|Giờ Rothera||||
+zone.meta.Sakhalin	Giờ Sakhalin|Giờ Chuẩn Sakhalin|Giờ mùa hè Sakhalin|||
+zone.meta.Samara	Giờ Samara|Giờ Chuẩn Samara|Giờ mùa hè Samara|||
+zone.meta.Samoa	Giờ Samoa|Giờ Chuẩn Samoa|Giờ ban ngày Samoa|||
+zone.meta.Seychelles	|Giờ Seychelles||||
+zone.meta.Singapore	|Giờ Singapore||||
+zone.meta.Solomon	|Giờ Quần Đảo Solomon||||
+zone.meta.South_Georgia	|Giờ Nam Georgia||||
+zone.meta.Suriname	|Giờ Suriname||||
+zone.meta.Syowa	|Giờ Syowa||||
+zone.meta.Tahiti	|Giờ Tahiti||||
+zone.meta.Taipei	Giờ Đài Bắc|Giờ Chuẩn Đài Bắc|Giờ Mùa Hè Đài Bắc|||
+zone.meta.Tajikistan	|Giờ Tajikistan||||
+zone.meta.Tokelau	|Giờ Tokelau||||
+zone.meta.Tonga	Giờ Tonga|Giờ Chuẩn Tonga|Giờ Mùa Hè Tonga|||
+zone.meta.Truk	|Giờ Chuuk||||
+zone.meta.Turkey	Giờ Thổ Nhĩ Kỳ|Giờ Chuẩn Thổ Nhĩ Kỳ|Giờ Mùa Hè Thổ Nhĩ Kỳ|||
+zone.meta.Turkmenistan	Giờ Turkmenistan|Giờ Chuẩn Turkmenistan|Giờ Mùa Hè Turkmenistan|||
+zone.meta.Tuvalu	|Giờ Tuvalu||||
+zone.meta.Uruguay	Giờ Uruguay|Giờ Chuẩn Uruguay|Giờ Mùa Hè Uruguay|||
+zone.meta.Uzbekistan	Giờ Uzbekistan|Giờ Chuẩn Uzbekistan|Giờ Mùa Hè Uzbekistan|||
+zone.meta.Vanuatu	Giờ Vanuatu|Giờ Chuẩn Vanuatu|Giờ Mùa Hè Vanuatu|||
+zone.meta.Venezuela	|Giờ Venezuela||||
+zone.meta.Vladivostok	Giờ Vladivostok|Giờ Chuẩn Vladivostok|Giờ mùa hè Vladivostok|||
+zone.meta.Volgograd	Giờ Volgograd|Giờ Chuẩn Volgograd|Giờ Mùa Hè Volgograd|||
+zone.meta.Vostok	|Giờ Vostok||||
+zone.meta.Wake	|Giờ Đảo Wake||||
+zone.meta.Wallis	|Giờ Wallis và Futuna||||
+zone.meta.Yakutsk	Giờ Yakutsk|Giờ Chuẩn Yakutsk|Giờ mùa hè Yakutsk|||
+zone.meta.Yekaterinburg	Giờ Yekaterinburg|Giờ Chuẩn Yekaterinburg|Giờ mùa hè Yekaterinburg|||
+zone.meta.Yukon	|Giờ Yukon||||
+zone.name.Africa/El_Aaiun	El Aaiún||||||
+zone.name.Africa/Lome	Lomé||||||
+zone.name.Africa/Ndjamena	N’Djamena||||||
+zone.name.Africa/Sao_Tome	São Tomé||||||
+zone.name.America/Araguaina	Araguaína||||||
+zone.name.America/Argentina/Cordoba	Córdoba||||||
+zone.name.America/Argentina/Rio_Gallegos	Río Gallegos||||||
+zone.name.America/Argentina/Tucuman	Tucumán||||||
+zone.name.America/Asuncion	Asunción||||||
+zone.name.America/Belem	Belém||||||
+zone.name.America/Bogota	Bogotá||||||
+zone.name.America/Ciudad_Juarez	Ciudad Juárez||||||
+zone.name.America/Cuiaba	Cuiabá||||||
+zone.name.America/Curacao	Curaçao||||||
+zone.name.America/Eirunepe	Eirunepé||||||
+zone.name.America/Indiana/Knox	Knox, Indiana||||||
+zone.name.America/Indiana/Marengo	Marengo, Indiana||||||
+zone.name.America/Indiana/Petersburg	Petersburg, Indiana||||||
+zone.name.America/Indiana/Tell_City	Tell City, Indiana||||||
+zone.name.America/Indiana/Vevay	Vevay, Indiana||||||
+zone.name.America/Indiana/Vincennes	Vincennes, Indiana||||||
+zone.name.America/Indiana/Winamac	Winamac, Indiana||||||
+zone.name.America/Kentucky/Monticello	Monticello, Kentucky||||||
+zone.name.America/Lower_Princes	Lower Prince’s Quarter||||||
+zone.name.America/Maceio	Maceió||||||
+zone.name.America/Mazatlan	Mazatlán||||||
+zone.name.America/Mexico_City	Ciudad de México||||||
+zone.name.America/Miquelon	Saint-Pierre||||||
+zone.name.America/Noronha	Fernando de Noronha||||||
+zone.name.America/North_Dakota/Beulah	Beulah, Bắc Dakota||||||
+zone.name.America/North_Dakota/Center	Center, Bắc Dakota||||||
+zone.name.America/North_Dakota/New_Salem	New Salem, Bắc Dakota||||||
+zone.name.America/Santarem	Santarém||||||
+zone.name.America/Sao_Paulo	São Paulo||||||
+zone.name.America/Scoresbysund	Ittoqqortoormiit||||||
+zone.name.America/St_Barthelemy	St. Barthélemy||||||
+zone.name.America/St_Johns	St. John’s||||||
+zone.name.America/St_Kitts	St. Kitts||||||
+zone.name.America/St_Lucia	St. Lucia||||||
+zone.name.America/St_Thomas	St. Thomas||||||
+zone.name.America/St_Vincent	St. Vincent||||||
+zone.name.Antarctica/DumontDUrville	Dumont-d’Urville||||||
+zone.name.Antarctica/Syowa	Showa||||||
+zone.name.Asia/Ho_Chi_Minh	TP Hồ Chí Minh||||||
+zone.name.Asia/Hong_Kong	Hồng Kông||||||
+zone.name.Asia/Hovd	Khovd||||||
+zone.name.Asia/Macau	Ma Cao||||||
+zone.name.Asia/Pyongyang	Bình Nhưỡng||||||
+zone.name.Asia/Qostanay	Kostanay||||||
+zone.name.Asia/Shanghai	Thượng Hải||||||
+zone.name.Asia/Taipei	Đài Bắc||||||
+zone.name.Asia/Ulaanbaatar	Ulan Bator||||||
+zone.name.Asia/Urumqi	Ürümqi||||||
+zone.name.Asia/Vientiane	Viêng Chăn||||||
+zone.name.Asia/Yangon	Rangoon||||||
+zone.name.Atlantic/Canary	Canarias||||||
+zone.name.Atlantic/South_Georgia	Nam Georgia||||||
+zone.name.Atlantic/St_Helena	St. Helena||||||
+zone.name.Europe/Busingen	Büsingen||||||
+zone.name.Europe/Chisinau	Chișinău||||||
+zone.name.Europe/Dublin	|||Giờ chuẩn Ai-len|||
+zone.name.Europe/Isle_of_Man	Đảo Man||||||
+zone.name.Europe/Kyiv	Kiev||||||
+zone.name.Europe/London	|||Giờ Mùa Hè Anh|||
+zone.name.Europe/Moscow	Mát-xcơ-va||||||
+zone.name.Europe/Prague	Praha||||||
+zone.name.Europe/Tirane	Tirana||||||
+zone.name.Indian/Comoro	Comores||||||
+zone.name.Indian/Mahe	Mahé||||||
+zone.name.Indian/Reunion	Réunion||||||
+zone.name.Pacific/Galapagos	Galápagos||||||
+zone.name.Pacific/Kanton	Đảo Canton||||||
+zone.name.Pacific/Noumea	Nouméa||||||
+zone.name.Pacific/Wallis	Wallis & Futuna||||||
+zone.name.UTC	||Giờ Phối hợp Quốc tế|||UTC|

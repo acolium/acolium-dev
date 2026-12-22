@@ -6,8 +6,8 @@ tzdata.zi, by default /usr/share/zoneinfo. It should be built with the links tha
 for (PACKRATDATA=backzone PACKRATLIST=zone.tab, as Debian and Ubuntu do), so that a link never
 joins zones of two countries.
 
-Only transitions that change the UTC offset are kept, and those that a zone's recurring rule
-reproduces are dropped. The result is checked against the input at every original transition.
+Only transitions that change the UTC offset or start or end daylight saving time are kept, and those
+that a zone's recurring rule reproduces are dropped. The result is checked against the input at every original transition.
 
 Run from the repository root:
   python3 scripts/generate-time-zones.py [ZONEINFO_DIR] && cargo fmt -p acro-ecma
@@ -41,7 +41,9 @@ LAST_YEAR = 2037
 
 
 def read_zone(name):
-    """The first offset, the (time, offset) transitions and the rule string of a TZif file."""
+    """The first offset, the (time, offset, is daylight) transitions and the rule string of a TZif
+    file. Where the database has a standard time in summer and a negative daylight saving time in
+    winter, as in Ireland, the one in summer counts as daylight saving time here, as in CLDR."""
     data = (SOURCE / name).read_bytes()
 
     def header(at):
@@ -57,14 +59,25 @@ def read_zone(name):
     at += 8 * times
     indexes = data[at : at + times]
     at += times
-    offsets = [struct.unpack(">lBB", data[at + 6 * i : at + 6 * i + 6])[0] for i in range(types)]
+    records = [struct.unpack(">lBB", data[at + 6 * i : at + 6 * i + 6]) for i in range(types)]
+    offsets = [record[0] for record in records]
     at += 6 * types + chars + leap * 12 + isstd + isut
     rule = data[at:].decode().strip("\n")
-    transitions, current = [], offsets[0]
-    for moment, index in zip(moments, indexes):
-        if offsets[index] != current:
-            current = offsets[index]
-            transitions.append((moment, current))
+    transitions, current, was_negative, was_daylight = [], (offsets[0], False), False, False
+    for number, (moment, index) in enumerate(zip(moments, indexes)):
+        offset, is_daylight = offsets[index], bool(records[index][1])
+        is_negative = is_daylight and offset < current[0] and not was_daylight
+        was_daylight = is_daylight
+        if was_negative and not is_daylight:
+            # Summer, unless standard time stays from now on.
+            following = [*moments, float("inf")][number + 1]
+            is_daylight = following - moment < 366 * 86_400 or "," in rule
+        elif is_negative:
+            is_daylight = False
+        was_negative = is_negative
+        if (offset, is_daylight) != current:
+            current = offset, is_daylight
+            transitions.append((moment, *current))
     return offsets[0], transitions, rule
 
 
@@ -109,8 +122,8 @@ def rule_transitions(rule, first_year, last_year):
     standard, daylight, start, end = rule
     changes = []
     for year in range(first_year, last_year + 1):
-        changes.append((change_time(year, start, standard), daylight))
-        changes.append((change_time(year, end, daylight), standard))
+        changes.append((change_time(year, start, standard), daylight, daylight > standard))
+        changes.append((change_time(year, end, daylight), standard, daylight < standard))
     return sorted(changes)
 
 
@@ -131,8 +144,8 @@ def prune(first, transitions, rule):
 def offset_at(moment, first, transitions, rule):
     if transitions and moment >= transitions[-1][0] and not isinstance(rule, int):
         year = date.fromordinal(moment // 86_400 + EPOCH).year
-        return [offset for time, offset in rule_transitions(rule, year - 1, year + 1) if time <= moment][-1]
-    return next((offset for time, offset in reversed(transitions) if time <= moment), first)
+        return [offset for time, offset, _ in rule_transitions(rule, year - 1, year + 1) if time <= moment][-1]
+    return next((offset for time, offset, _ in reversed(transitions) if time <= moment), first)
 
 
 def main():
@@ -162,9 +175,9 @@ def main():
         first, original, rule_text = read_zone(zone)
         rule = parse_rule(rule_text)
         transitions = prune(first, original, rule)
-        for moment, offset in original:
+        for moment, _, _ in original:
             for at in (moment - 1, moment):
-                expected = next((o for t, o in reversed(original) if t <= at), first)
+                expected = next((o for t, o, _ in reversed(original) if t <= at), first)
                 assert offset_at(at, first, transitions, rule) == expected, (zone, at)
         rule_index = 255
         if not isinstance(rule, int):
@@ -210,9 +223,10 @@ def main():
         )
     out += [
         "];\n",
-        "/// Transitions: the epoch second above 20 bits that hold the new offset plus 2^19 seconds.",
+        "/// Transitions: the epoch second above 20 bits, of which the first is whether it starts\n"
+        "/// daylight saving time and the others hold the new offset plus 2^18 seconds.",
         f"pub(super) static TRANSITIONS: [i64; {len(transitions_out)}] = [",
-        *(f"    {moment << 20 | offset + (1 << 19)}," for moment, offset in transitions_out),
+        *(f"    {moment << 20 | daylight << 19 | offset + (1 << 18)}," for moment, offset, daylight in transitions_out),
         "];\n",
     ]
     OUTPUT.write_text("\n".join(out))

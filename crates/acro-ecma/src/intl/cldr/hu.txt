@@ -190,6 +190,277 @@ currency.YER	jemeni riál||
 currency.ZAR	dél-afrikai rand||R
 currency.ZMW	zambiai kwacha||ZK
 currency.ZWG	zimbabwei arany||
+date.buddhist.era.a	BK
+date.buddhist.month.fa	jan.|febr.|márc.|ápr.|máj.|jún.|júl.|aug.|szept.|okt.|nov.|dec.
+date.buddhist.month.fn	J|F|M|Á|M|J|J|A|Sz|O|N|D
+date.buddhist.month.fw	január|február|március|április|május|június|július|augusztus|szeptember|október|november|december
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.format.Bh	h B
+date.chinese.format.Bhm	h:mm B
+date.chinese.format.Bhms	h:mm:ss B
+date.chinese.format.EBh	E h B
+date.chinese.format.EBhm	E h:mm B
+date.chinese.format.EBhms	E h:mm:ss B
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Ed	d, E
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	r MMM
+date.chinese.format.GyMMMEd	r MMM d, E
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	r MMM d
+date.chinese.format.GyMd	-
+date.chinese.format.H	HH
+date.chinese.format.Hm	HH:mm
+date.chinese.format.Hms	HH:mm:ss
+date.chinese.format.Hv	HH v
+date.chinese.format.MEd	MM-dd, E
+date.chinese.format.MMMEd	MMM d, E
+date.chinese.format.MMMMd	MMMM d
+date.chinese.format.MMMd	MMM d
+date.chinese.format.Md	MM-dd
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.h	h a
+date.chinese.format.hm	h:mm a
+date.chinese.format.hms	h:mm:ss a
+date.chinese.format.hv	h a v
+date.chinese.format.y	r(U)
+date.chinese.format.yyyy	r(U)
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	r-MM-dd, E
+date.chinese.format.yyyyMMM	r MMM
+date.chinese.format.yyyyMMMEd	r MMM d, E
+date.chinese.format.yyyyMMMM	r(U) MMMM
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	r MMM d
+date.chinese.format.yyyyMd	r-MM-dd
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.month.fa	1|2|3|4|5|6|7|8|9|10|11|12
+date.chinese.month.sw	1|2|3|4|5|6|7|8|9|10|11|12
+date.chinese.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.H	H=HH–HH
+date.chinese.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.chinese.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.chinese.range.Hv	H=HH–HH v
+date.chinese.range.M	M=MM–MM
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMM	M=LLL–LLL
+date.chinese.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.d	d=d–d
+date.chinese.range.h	a=h a – h a|h=h–h a
+date.chinese.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.chinese.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.chinese.range.hv	a=h a – h a v|h=h–h a v
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	r(U) MMMM d, EEEE|r(U) MMMM d|r MMM d|r-MM-dd
+date.coptic.era.a	AM
+date.coptic.month.fa	Thot|Paophi|Athür|Koiak|Tübi|Mehir|Phamenóth|Pharmuthi|Pakhónsz|Pauni|Epip|Meszoré|Pi Kogi Enavot
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	Thot|Paophi|Athür|Koiak|Tübi|Mehir|Phamenóth|Pharmuthi|Pakhónsz|Pauni|Epip|Meszoré|Pi Kogi Enavot
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.month.sw	1|2|3|4|5|6|7|8|9|10|11|12
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.generic.era.a	ERA0|ERA1
+date.generic.format.EBhm	E h:mm
+date.generic.format.EBhms	E h:mm:ss
+date.generic.format.Ehm	E h:mm
+date.generic.format.Ehms	E h:mm:ss
+date.generic.format.GyM	G y. M.
+date.generic.format.GyMEd	E, M/d/y G
+date.generic.format.GyMd	G y. M. d.
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.mmss	-
+date.generic.format.y	G y.
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	G y.
+date.generic.format.yyyyM	G y. MM.
+date.generic.format.yyyyMEd	G y. MM. dd., E
+date.generic.format.yyyyMMM	G y. MMM
+date.generic.format.yyyyMMMEd	G y. MMM d., E
+date.generic.format.yyyyMMMM	G y. MMMM
+date.generic.format.yyyyMMMd	G y. MMM d.
+date.generic.format.yyyyMd	G y. MM. dd.
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm – h:mm B
+date.generic.range.MEd	d=MM. dd., E – MM. dd., E|M=MM. dd., E – MM. dd., E
+date.generic.range.Md	d=MM. dd–dd.|M=MM. dd. – MM. dd.
+date.generic.range.y	y=G y–y.
+date.generic.range.yM	M=G y. MM–MM.|y=G y. MM. – y. MM.
+date.generic.range.yMEd	d=G y. MM. dd., E – dd., E|M=G y. MM. dd., E – MM. dd., E|y=G y. MM. dd., E – y. MM. dd., E
+date.generic.range.yMMM	M=G y. MMM–MMM|y=G y. MMM – y. MMM
+date.generic.range.yMMMEd	d=G y. MMM d., E – MMM d., E|M=G y. MMM d., E – MMM d., E|y=G y. MMM d., E – y. MMM d., E
+date.generic.range.yMMMM	M=G y. MMMM–MMMM|y=G y. MMMM – y. MMMM
+date.generic.range.yMMMd	d=G y. MMM d–d.|M=G y. MMM d. – MMM d.|y=G y. MMM d. – y. MMM d.
+date.generic.range.yMd	d=G y. MM. dd–dd.|M=G y. MM. dd. – MM. dd.|y=G y. MM. dd. – y. MM. dd.
+date.generic.styles	G y. MMMM d., EEEE|G y. MMMM d.|G y. MMM d.|GGGGG y. M. d.
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	V|H|K|Sze|Cs|P|Szo
+date.gregorian.day.fn	V|H|K|Sz|Cs|P|Sz
+date.gregorian.day.fw	vasárnap|hétfő|kedd|szerda|csütörtök|péntek|szombat
+date.gregorian.era.a	i. e.|i. sz.
+date.gregorian.era.n	ie.|isz.
+date.gregorian.era.w	Krisztus előtt|időszámításunk szerint
+date.gregorian.format.Bh	B h
+date.gregorian.format.Bhm	B h:mm
+date.gregorian.format.Bhms	B h:mm:ss
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E B h
+date.gregorian.format.EBhm	E B h:mm
+date.gregorian.format.EBhms	E B h:mm:ss
+date.gregorian.format.EHm	E HH:mm
+date.gregorian.format.EHms	E HH:mm:ss
+date.gregorian.format.Ed	d., E
+date.gregorian.format.Eh	E a h
+date.gregorian.format.Ehm	E h:mm a
+date.gregorian.format.Ehms	E h:mm:ss a
+date.gregorian.format.Gy	G y.
+date.gregorian.format.GyM	G y. MM.
+date.gregorian.format.GyMEd	G y. MM. dd., E
+date.gregorian.format.GyMMM	G y. MMM
+date.gregorian.format.GyMMMEd	G y. MMM d., E
+date.gregorian.format.GyMMMd	G y. MMM d.
+date.gregorian.format.GyMd	GGGGG y. MM. dd.
+date.gregorian.format.H	H
+date.gregorian.format.Hm	H:mm
+date.gregorian.format.Hms	H:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	H v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	M. d., E
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	MMM d., E
+date.gregorian.format.MMMMd	MMMM d.
+date.gregorian.format.MMMd	MMM d.
+date.gregorian.format.Md	M. d.
+date.gregorian.format.d	d
+date.gregorian.format.h	a h
+date.gregorian.format.hm	a h:mm
+date.gregorian.format.hms	a h:mm:ss
+date.gregorian.format.hmsv	a h:mm:ss v
+date.gregorian.format.hmv	a h:mm v
+date.gregorian.format.hv	a h v
+date.gregorian.format.mmss	mm:ss
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y.
+date.gregorian.format.yM	y. M.
+date.gregorian.format.yMEd	y. MM. dd., E
+date.gregorian.format.yMMM	y. MMM
+date.gregorian.format.yMMMEd	y. MMM d., E
+date.gregorian.format.yMMMM	y. MMMM
+date.gregorian.format.yMMMd	y. MMM d.
+date.gregorian.format.yMd	y. MM. dd.
+date.gregorian.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.join-at	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.month.fa	jan.|febr.|márc.|ápr.|máj.|jún.|júl.|aug.|szept.|okt.|nov.|dec.
+date.gregorian.month.fn	J|F|M|Á|M|J|J|A|Sz|O|N|D
+date.gregorian.month.fw	január|február|március|április|május|június|július|augusztus|szeptember|október|november|december
+date.gregorian.period.fa	midnight=éjfél|am=de.|noon=dél|pm=du.|morning1=reggel|morning2=de.|afternoon1=du.|evening1=este|night1=éjjel|night2=hajnal
+date.gregorian.period.fn	midnight=éjfél|am=de.|noon=dél|pm=du.|morning1=reggel|morning2=de.|afternoon1=délután|evening1=este|night1=éjjel|night2=hajnal
+date.gregorian.period.fw	midnight=éjfél|am=de.|noon=dél|pm=du.|morning1=reggel|morning2=délelőtt|afternoon1=délután|evening1=este|night1=éjjel|night2=hajnal
+date.gregorian.range.Bh	B=h B – h B|h=h–h B
+date.gregorian.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.gregorian.range.Gy	G=G y – G y|y=G y–y
+date.gregorian.range.GyM	G=G y-MM – G y-MM|M=G y-MM – y-MM|y=G y-MM – y-MM
+date.gregorian.range.GyMEd	d=G y-MM-dd, E – y-MM-dd, E|G=G y-MM-dd, E – G y-MM-dd, E|M=G y-MM-dd, E – y-MM-dd, E|y=G y-MM-dd, E – y-MM-dd, E
+date.gregorian.range.GyMMM	G=G y MMM – G y MMM|M=G y MMM–MMM|y=G y MMM – y MMM
+date.gregorian.range.GyMMMEd	d=G y MMM d, E – MMM d, E|G=G y MMM d, E – G y MMM d, E|M=G y MMM d, E – MMM d, E|y=G y MMM d, E – y MMM d, E
+date.gregorian.range.GyMMMd	d=G y MMM d–d|G=G y MMM d – G y MMM d|M=G y MMM d – MMM d|y=G y MMM d – y MMM d
+date.gregorian.range.GyMd	d=G y-MM-dd – y-MM-dd|G=G y-MM-dd – G y-MM-dd|M=G y-MM-dd – y-MM-dd|y=G y-MM-dd – y-MM-dd
+date.gregorian.range.H	H=H–H
+date.gregorian.range.Hm	H=H:mm–H:mm|m=H:mm–H:mm
+date.gregorian.range.Hmv	H=H:mm–H:mm v|m=H:mm–H:mm v
+date.gregorian.range.Hv	H=H–H v
+date.gregorian.range.M	M=M–M.
+date.gregorian.range.MEd	d=M. dd., E – M. d., E|M=M. d., E – M. d., E
+date.gregorian.range.MMM	M=MMM–MMM
+date.gregorian.range.MMMEd	d=MMM d., E – d., E|M=MMM d., E – MMM d., E
+date.gregorian.range.MMMd	d=MMM d–d.|M=MMM d. – MMM d.
+date.gregorian.range.Md	d=M. d–d.|M=M. d. – M. d.
+date.gregorian.range.d	d=d–d.
+date.gregorian.range.h	a=a h – a h|h=a h–h
+date.gregorian.range.hm	a=a h:mm – a h:mm|h=a h:mm–h:mm|m=a h:mm–h:mm
+date.gregorian.range.hmv	a=a h:mm – a h:mm v|h=a h:mm–h:mm v|m=a h:mm–h:mm v
+date.gregorian.range.hv	a=a h – a h v|h=a h–h v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=y. MM–MM.|y=y. MM. – y. MM.
+date.gregorian.range.yMEd	d=y. MM. dd., E – dd., E|M=y. MM. dd., E – MM. dd., E|y=y. MM. dd., E – y. MM. dd., E
+date.gregorian.range.yMMM	M=y. MMM–MMM|y=y. MMM – y. MMM
+date.gregorian.range.yMMMEd	d=y. MMM d., E – d., E|M=y. MMM d., E – MMM d., E|y=y. MMM d., E – y. MMM d., E
+date.gregorian.range.yMMMM	M=y. MMMM–MMMM|y=y. MMMM – y. MMMM
+date.gregorian.range.yMMMd	d=y. MMM d–d.|M=y. MMM d. – MMM d.|y=y. MMM d. – y. MMM d.
+date.gregorian.range.yMd	d=y. MM. dd–dd.|M=y. MM. dd. – MM. dd.|y=y. MM. dd. – y. MM. dd.
+date.gregorian.styles	y. MMMM d., EEEE|y. MMMM d.|y. MMM d.|y. MM. dd.
+date.gregorian.times	H:mm:ss zzzz|H:mm:ss z|H:mm:ss|H:mm
+date.hebrew.era.a	TÉ
+date.hebrew.month.fa	Tisri|Hesván|Kiszlév|Tévész|Svát|Ádár I|Ádár|Ádár II|Niszán|Ijár|Sziván|Tamuz|Áv|Elul
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	Tisri|Hesván|Kiszlév|Tévész|Svát|Ádár I|Ádár|Ádár II|Niszán|Ijár|Sziván|Tamuz|Áv|Elul
+date.indian.era.a	Śaka
+date.indian.month.fa	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.month.fw	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.islamic.era.a	MF|BH
+date.islamic.month.fa	Moh.|Saf.|Réb. 1|Réb. 2|Dsem. I|Dsem. II|Red.|Sab.|Ram.|Sev.|Dsül k.|Dsül h.
+date.islamic.month.fw	Moharrem|Safar|Rébi el avvel|Rébi el accher|Dsemádi el avvel|Dsemádi el accher|Redseb|Sabán|Ramadán|Sevvál|Dsül kade|Dsül hedse
+date.islamic.month.sw	Moharrem|Safar|Rébi I|Rébi II|Dsemádi I|Dsemádi II|Redseb|Sabán|Ramadán|Sevvál|Dsül kade|Dsül hedse
+date.japanese.era.a	Meiji|Taishō|Shōwa|Heisei|Reiwa
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	jan.|febr.|márc.|ápr.|máj.|jún.|júl.|aug.|szept.|okt.|nov.|dec.
+date.japanese.month.fn	J|F|M|Á|M|J|J|A|Sz|O|N|D
+date.japanese.month.fw	január|február|március|április|május|június|július|augusztus|szeptember|október|november|december
+date.japanese.styles	G y. MMMM d., EEEE|G y. MMMM d.|G y.MM.dd.|GGGGG y.MM.dd.
+date.persian.era.a	AP
+date.persian.month.fa	farvardin|ordibehesht|khordad|tir|mordad|shahrivar|mehr|aban|azar|dey|bahman|esfand
+date.persian.month.fw	farvardin|ordibehesht|khordad|tir|mordad|shahrivar|mehr|aban|azar|dey|bahman|esfand
+date.roc.era.a	R.O.C. előtt|ROC
+date.roc.month.fa	jan.|febr.|márc.|ápr.|máj.|jún.|júl.|aug.|szept.|okt.|nov.|dec.
+date.roc.month.fn	J|F|M|Á|M|J|J|A|Sz|O|N|D
+date.roc.month.fw	január|február|március|április|május|június|július|augusztus|szeptember|október|november|december
 grouping	2
 list.conjunction.long	{0} és {1}|{0}, {1}|{0}, {1}|{0} és {1}
 list.conjunction.narrow	{0} és {1}|{0}, {1}|{0}, {1}|{0} és {1}
@@ -1553,3 +1824,359 @@ unit.short.terabyte	TB||{0} TB
 unit.short.week	hét|{0}/hét|{0} hét
 unit.short.yard	yd||{0} yd
 unit.short.year	év|{0}/év|{0} év
+zone	GMT{0}|+HH:mm;-HH:mm|{0} idő|{1} ({0})
+zone.meta.Acre	Acre idő|Acre zónaidő|Acre nyári idő|||
+zone.meta.Afghanistan	|afganisztáni idő||||
+zone.meta.Africa_Central	|közép-afrikai téli idő||||
+zone.meta.Africa_Eastern	|kelet-afrikai téli idő||||
+zone.meta.Africa_Southern	|dél-afrikai téli idő||||
+zone.meta.Africa_Western	|nyugat-afrikai időzóna||||
+zone.meta.Alaska	alaszkai idő|alaszkai zónaidő|alaszkai nyári idő|||
+zone.meta.Almaty	Almati idő|Almati zónaidő|Almati nyári idő|||
+zone.meta.Amazon	amazóniai idő|amazóniai téli idő|amazóniai nyári idő|||
+zone.meta.America_Central	középső államokbeli idő|középső államokbeli zónaidő|középső államokbeli nyári idő|||
+zone.meta.America_Eastern	keleti államokbeli idő|keleti államokbeli zónaidő|keleti államokbeli nyári idő|||
+zone.meta.America_Mountain	hegyvidéki idő|hegyvidéki zónaidő|hegyvidéki nyári idő|||
+zone.meta.America_Pacific	csendes-óceáni idő|csendes-óceáni zónaidő|csendes-óceáni nyári idő|||
+zone.meta.Anadyr	Anadiri idő|Anadíri zónaidő|Anadíri nyári idő|||
+zone.meta.Apia	apiai idő|apiai téli idő|apiai nyári idő|||
+zone.meta.Aqtau	Aqtaui idő|Aqtaui zónaidő|Aqtaui nyári idő|||
+zone.meta.Aqtobe	Aqtobei idő|Aqtobei zónaidő|Aqtobei nyári idő|||
+zone.meta.Arabian	arab idő|arab téli idő|arab nyári idő|||
+zone.meta.Argentina	argentínai idő|argentínai téli idő|argentínai nyári idő|||
+zone.meta.Argentina_Western	nyugat-argentínai időzóna|nyugat-argentínai téli idő|nyugat-argentínai nyári idő|||
+zone.meta.Armenia	örményországi idő|örményországi téli idő|örményországi nyári idő|||
+zone.meta.Atlantic	atlanti-óceáni idő|atlanti-óceáni zónaidő|atlanti-óceáni nyári idő|||
+zone.meta.Australia_Central	közép-ausztráliai idő|közép-ausztráliai téli idő|közép-ausztráliai nyári idő|||
+zone.meta.Australia_CentralWestern	közép-nyugat-ausztráliai idő|közép-nyugat-ausztráliai téli idő|közép-nyugat-ausztráliai nyári idő|||
+zone.meta.Australia_Eastern	kelet-ausztráliai idő|kelet-ausztráliai téli idő|kelet-ausztráliai nyári idő|||
+zone.meta.Australia_Western	nyugat-ausztráliai idő|nyugat-ausztráliai téli idő|nyugat-ausztráliai nyári idő|||
+zone.meta.Azerbaijan	azerbajdzsáni idő|azerbajdzsáni téli idő|azerbajdzsáni nyári idő|||
+zone.meta.Azores	azori időzóna|azori téli idő|azori nyári idő|||
+zone.meta.Bangladesh	bangladesi idő|bangladesi téli idő|bangladesi nyári idő|||
+zone.meta.Bhutan	|butáni idő||||
+zone.meta.Bolivia	|bolíviai téli idő||||
+zone.meta.Brasilia	brazíliai idő|brazíliai téli idő|brazíliai nyári idő|||
+zone.meta.Brunei	|Brunei Darussalam-i idő||||
+zone.meta.Cape_Verde	zöld-foki-szigeteki időzóna|zöld-foki-szigeteki téli idő|zöld-foki-szigeteki nyári idő|||
+zone.meta.Casey	|casey-i idő||||
+zone.meta.Chamorro	|chamorrói téli idő||||
+zone.meta.Chatham	chathami idő|chathami téli idő|chathami nyári idő|||
+zone.meta.Chile	chilei időzóna|chilei téli idő|chilei nyári idő|||
+zone.meta.China	kínai idő|kínai téli idő|kínai nyári idő|||
+zone.meta.Christmas	|karácsony-szigeti idő||||
+zone.meta.Cocos	|kókusz-szigeteki téli idő||||
+zone.meta.Colombia	kolumbiai idő|kolumbiai téli idő|kolumbiai nyári idő|||
+zone.meta.Cook	cook-szigeteki idő|cook-szigeteki téli idő|cook-szigeteki fél nyári idő|||
+zone.meta.Cuba	kubai időzóna|kubai téli idő|kubai nyári idő|||
+zone.meta.Davis	|davisi idő||||
+zone.meta.DumontDUrville	|dumont-d’Urville-i idő||||
+zone.meta.East_Timor	|kelet-timori téli idő||||
+zone.meta.Easter	húsvét-szigeti időzóna|húsvét-szigeti téli idő|húsvét-szigeti nyári idő|||
+zone.meta.Ecuador	|ecuadori téli idő||||
+zone.meta.Europe_Central	közép-európai idő|közép-európai téli idő|közép-európai nyári idő|CET|CET|CEST
+zone.meta.Europe_Eastern	kelet-európai időzóna|kelet-európai téli idő|kelet-európai nyári idő|EET|EET|EEST
+zone.meta.Europe_Further_Eastern	|minszki idő||||
+zone.meta.Europe_Western	nyugat-európai időzóna|nyugat-európai téli idő|nyugat-európai nyári idő|WET|WET|WEST
+zone.meta.Falkland	falkland-szigeteki idő|falkland-szigeteki téli idő|falkland-szigeteki nyári idő|||
+zone.meta.Fiji	fidzsi idő|fidzsi téli idő|fidzsi nyári idő|||
+zone.meta.French_Guiana	|francia-guyanai idő||||
+zone.meta.French_Southern	|francia déli és antarktiszi idő||||
+zone.meta.GMT	|greenwichi középidő, téli idő|||GMT|
+zone.meta.Galapagos	|galápagosi téli idő||||
+zone.meta.Gambier	|gambieri idő||||
+zone.meta.Georgia	grúziai idő|grúziai téli idő|grúziai nyári idő|||
+zone.meta.Gilbert_Islands	|gilbert-szigeteki idő||||
+zone.meta.Greenland_Eastern	kelet-grönlandi időzóna|kelet-grönlandi téli idő|kelet-grönlandi nyári idő|||
+zone.meta.Greenland_Western	nyugat-grönlandi időzóna|nyugat-grönlandi téli idő|nyugat-grönlandi nyári idő|||
+zone.meta.Guam	|Guami zónaidő||||
+zone.meta.Gulf	|öbölbeli téli idő||||
+zone.meta.Guyana	|guyanai téli idő||||
+zone.meta.Hawaii	|hawaii-aleuti téli idő||||
+zone.meta.Hawaii_Aleutian	hawaii-aleuti időzóna|hawaii-aleuti téli idő|hawaii-aleuti nyári idő|||
+zone.meta.Hong_Kong	hongkongi időzóna|hongkongi téli idő|hongkongi nyári idő|||
+zone.meta.Hovd	hovdi idő|hovdi téli idő|hovdi nyári idő|||
+zone.meta.India	|indiai téli idő||||
+zone.meta.Indian_Ocean	|indiai-óceáni idő||||
+zone.meta.Indochina	|indokínai idő||||
+zone.meta.Indonesia_Central	|közép-indonéziai idő||||
+zone.meta.Indonesia_Eastern	|kelet-indonéziai idő||||
+zone.meta.Indonesia_Western	|nyugat-indonéziai téli idő||||
+zone.meta.Iran	iráni idő|iráni téli idő|iráni nyári idő|||
+zone.meta.Irkutsk	irkutszki idő|irkutszki téli idő|irkutszki nyári idő|||
+zone.meta.Israel	izraeli idő|izraeli téli idő|izraeli nyári idő|||
+zone.meta.Japan	japán idő|japán téli idő|japán nyári idő|||
+zone.meta.Kamchatka	Petropavlovszk-kamcsatkai idő|Petropavlovszk-kamcsatkai zónaidő|Petropavlovszk-kamcsatkai nyári idő|||
+zone.meta.Kazakhstan	|kazahsztáni idő||||
+zone.meta.Kazakhstan_Eastern	|kelet-kazahsztáni idő||||
+zone.meta.Kazakhstan_Western	|nyugat-kazahsztáni idő||||
+zone.meta.Korea	koreai idő|koreai téli idő|koreai nyári idő|||
+zone.meta.Kosrae	|kosraei idő||||
+zone.meta.Krasnoyarsk	krasznojarszki idő|krasznojarszki téli idő|krasznojarszki nyári idő|||
+zone.meta.Kyrgystan	|kirgizisztáni idő||||
+zone.meta.Lanka	|Lankai idő||||
+zone.meta.Line_Islands	|sor-szigeteki idő||||
+zone.meta.Lord_Howe	Lord Howe-szigeti idő|Lord Howe-szigeti téli idő|Lord Howe-szigeti nyári idő|||
+zone.meta.Macau	Macaui idő|Macaui zónaidő|Macaui nyári idő|||
+zone.meta.Magadan	magadáni idő|magadani téli idő|magadáni nyári idő|||
+zone.meta.Malaysia	|malajziai idő||||
+zone.meta.Maldives	|maldív-szigeteki idő||||
+zone.meta.Marquesas	|marquises-szigeteki idő||||
+zone.meta.Marshall_Islands	|marshall-szigeteki idő||||
+zone.meta.Mauritius	mauritiusi időzóna|mauritiusi téli idő|mauritiusi nyári idő|||
+zone.meta.Mawson	|mawsoni idő||||
+zone.meta.Mexico_Pacific	mexikói csendes-óceáni idő|mexikói csendes-óceáni zónaidő|mexikói csendes-óceáni nyári idő|||
+zone.meta.Mongolia	ulánbátori idő|ulánbátori téli idő|ulánbátori nyári idő|||
+zone.meta.Moscow	moszkvai idő|moszkvai téli idő|moszkvai nyári idő|||
+zone.meta.Myanmar	|mianmari idő||||
+zone.meta.Nauru	|naurui idő||||
+zone.meta.Nepal	|nepáli idő||||
+zone.meta.New_Caledonia	új-kaledóniai idő|új-kaledóniai téli idő|új-kaledóniai nyári idő|||
+zone.meta.New_Zealand	új-zélandi idő|új-zélandi téli idő|új-zélandi nyári idő|||
+zone.meta.Newfoundland	új-fundlandi idő|új-fundlandi zónaidő|új-fundlandi nyári idő|||
+zone.meta.Niue	|niuei idő||||
+zone.meta.Norfolk	norfolk-szigeteki idő|norfolk-szigeteki téli idő|norfolk-szigeteki nyári idő|||
+zone.meta.Noronha	Fernando de Noronha-i idő|Fernando de Noronha-i téli idő|Fernando de Noronha-i nyári idő|||
+zone.meta.North_Mariana	|Észak-mariana-szigeteki idő||||
+zone.meta.Novosibirsk	novoszibirszki idő|novoszibirszki téli idő|novoszibirszki nyári idő|||
+zone.meta.Omsk	omszki idő|omszki téli idő|omszki nyári idő|||
+zone.meta.Pakistan	pakisztáni idő|pakisztáni téli idő|pakisztáni nyári idő|||
+zone.meta.Palau	|palaui idő||||
+zone.meta.Papua_New_Guinea	|pápua új-guineai idő||||
+zone.meta.Paraguay	paraguayi idő|paraguayi téli idő|paraguayi nyári idő|||
+zone.meta.Peru	perui idő|perui téli idő|perui nyári idő|||
+zone.meta.Philippines	fülöp-szigeteki idő|fülöp-szigeteki téli idő|fülöp-szigeteki nyári idő|||
+zone.meta.Phoenix_Islands	|phoenix-szigeteki téli idő||||
+zone.meta.Pierre_Miquelon	Saint-Pierre és Miquelon-i idő|Saint-Pierre és Miquelon-i zónaidő|Saint-Pierre és Miquelon-i nyári idő|||
+zone.meta.Pitcairn	|pitcairn-szigeteki idő||||
+zone.meta.Ponape	|ponape-szigeti idő||||
+zone.meta.Pyongyang	|phenjani idő||||
+zone.meta.Qyzylorda	Qyzylordai idő|Qyzylordai zónaidő|Qyzylordai nyári idő|||
+zone.meta.Reunion	|réunioni idő||||
+zone.meta.Rothera	|rotherai idő||||
+zone.meta.Sakhalin	szahalini idő|szahalini téli idő|szahalini nyári idő|||
+zone.meta.Samara	Szamarai idő|Szamarai zónaidő|Szamarai nyári idő|||
+zone.meta.Samoa	szamoai idő|szamoai téli idő|szamoai nyári idő|||
+zone.meta.Seychelles	|seychelle-szigeteki idő||||
+zone.meta.Singapore	|szingapúri téli idő||||
+zone.meta.Solomon	|salamon-szigeteki idő||||
+zone.meta.South_Georgia	|déli-georgiai idő||||
+zone.meta.Suriname	|szurinámi idő||||
+zone.meta.Syowa	|syowai idő||||
+zone.meta.Tahiti	|tahiti idő||||
+zone.meta.Taipei	taipei idő|taipei téli idő|taipei nyári idő|||
+zone.meta.Tajikistan	|tádzsikisztáni idő||||
+zone.meta.Tokelau	|tokelaui idő||||
+zone.meta.Tonga	tongai idő|tongai téli idő|tongai nyári idő|||
+zone.meta.Truk	|truki idő||||
+zone.meta.Turkey	Törökországi idő|Törökországi zónaidő|Törökországi nyári idő|||
+zone.meta.Turkmenistan	türkmenisztáni idő|türkmenisztáni téli idő|türkmenisztáni nyári idő|||
+zone.meta.Tuvalu	|tuvalui idő||||
+zone.meta.Uruguay	uruguayi idő|uruguayi téli idő|uruguayi nyári idő|||
+zone.meta.Uzbekistan	üzbegisztáni idő|üzbegisztáni téli idő|üzbegisztáni nyári idő|||
+zone.meta.Vanuatu	vanuatui idő|vanuatui téli idő|vanuatui nyári idő|||
+zone.meta.Venezuela	|venezuelai idő||||
+zone.meta.Vladivostok	vlagyivosztoki idő|vlagyivosztoki téli idő|vlagyivosztoki nyári idő|||
+zone.meta.Volgograd	volgográdi idő|volgográdi téli idő|volgográdi nyári idő|||
+zone.meta.Vostok	|vosztoki idő||||
+zone.meta.Wake	|wake-szigeti idő||||
+zone.meta.Wallis	|Wallis és Futuna-i idő||||
+zone.meta.Yakutsk	jakutszki idő|jakutszki téli idő|jakutszki nyári idő|||
+zone.meta.Yekaterinburg	jekatyerinburgi idő|jekatyerinburgi téli idő|jekatyerinburgi nyári idő|||
+zone.meta.Yukon	|yukoni idő||||
+zone.name.Africa/Addis_Ababa	Addisz-Abeba||||||
+zone.name.Africa/Algiers	Algír||||||
+zone.name.Africa/Asmara	Aszmara||||||
+zone.name.Africa/Cairo	Kairó||||||
+zone.name.Africa/Dar_es_Salaam	Dar es-Salaam||||||
+zone.name.Africa/Djibouti	Dzsibuti||||||
+zone.name.Africa/El_Aaiun	El-Ajún||||||
+zone.name.Africa/Khartoum	Kartúm||||||
+zone.name.Africa/Lome	Lomé||||||
+zone.name.Africa/Malabo	Malabó||||||
+zone.name.Africa/Ndjamena	N’Djamena||||||
+zone.name.Africa/Sao_Tome	São Tomé||||||
+zone.name.Africa/Tunis	Tunisz||||||
+zone.name.America/Araguaina	Araguaína||||||
+zone.name.America/Argentina/Cordoba	Córdoba||||||
+zone.name.America/Argentina/Rio_Gallegos	Río Gallegos||||||
+zone.name.America/Argentina/Tucuman	Tucumán||||||
+zone.name.America/Asuncion	Asunción||||||
+zone.name.America/Belem	Belém||||||
+zone.name.America/Bogota	Bogotá||||||
+zone.name.America/Cancun	Cancún||||||
+zone.name.America/Cayman	Kajmán-szigetek||||||
+zone.name.America/Ciudad_Juarez	Ciudad Juárez||||||
+zone.name.America/Cuiaba	Cuiabá||||||
+zone.name.America/Curacao	Curaçao||||||
+zone.name.America/Dominica	Dominika||||||
+zone.name.America/Eirunepe	Eirunepé||||||
+zone.name.America/El_Salvador	Salvador||||||
+zone.name.America/Havana	Havanna||||||
+zone.name.America/Indiana/Knox	Knox, Indiana||||||
+zone.name.America/Indiana/Marengo	Marengo, Indiana||||||
+zone.name.America/Indiana/Petersburg	Petersburg, Indiana||||||
+zone.name.America/Indiana/Tell_City	Tell City, Indiana||||||
+zone.name.America/Indiana/Vevay	Vevay, Indiana||||||
+zone.name.America/Indiana/Vincennes	Vincennes, Indiana||||||
+zone.name.America/Indiana/Winamac	Winamac, Indiana||||||
+zone.name.America/Kentucky/Monticello	Monticello, Kentucky||||||
+zone.name.America/Lower_Princes	Lower Prince’s Quarter||||||
+zone.name.America/Maceio	Maceió||||||
+zone.name.America/Mazatlan	Mazatlán||||||
+zone.name.America/Merida	Mérida||||||
+zone.name.America/Mexico_City	Mexikóváros||||||
+zone.name.America/Miquelon	Saint-Pierre||||||
+zone.name.America/Noronha	Fernando de Noronha||||||
+zone.name.America/North_Dakota/Beulah	Beulah, Észak-Dakota||||||
+zone.name.America/North_Dakota/Center	Center, Észak-Dakota||||||
+zone.name.America/North_Dakota/New_Salem	New Salem, Észak-Dakota||||||
+zone.name.America/Rio_Branco	Río Branco||||||
+zone.name.America/Santarem	Santarém||||||
+zone.name.America/Sao_Paulo	São Paulo||||||
+zone.name.America/Scoresbysund	Ittoqqortoormiit||||||
+zone.name.America/St_Barthelemy	Saint-Barthélemy||||||
+zone.name.America/St_Johns	St. John’s||||||
+zone.name.America/St_Kitts	St. Kitts||||||
+zone.name.America/St_Lucia	St. Lucia||||||
+zone.name.America/St_Thomas	St. Thomas||||||
+zone.name.America/St_Vincent	St. Vincent||||||
+zone.name.Antarctica/DumontDUrville	Dumont-d’Urville||||||
+zone.name.Antarctica/Syowa	Showa||||||
+zone.name.Antarctica/Vostok	Vosztok||||||
+zone.name.Asia/Aden	Áden||||||
+zone.name.Asia/Almaty	Alma-Ata||||||
+zone.name.Asia/Amman	Ammán||||||
+zone.name.Asia/Anadyr	Anadir||||||
+zone.name.Asia/Aqtau	Aktau||||||
+zone.name.Asia/Aqtobe	Aktöbe||||||
+zone.name.Asia/Ashgabat	Asgabat||||||
+zone.name.Asia/Atyrau	Atirau||||||
+zone.name.Asia/Baghdad	Bagdad||||||
+zone.name.Asia/Bahrain	Bahrein||||||
+zone.name.Asia/Beirut	Bejrút||||||
+zone.name.Asia/Bishkek	Biskek||||||
+zone.name.Asia/Chita	Csita||||||
+zone.name.Asia/Damascus	Damaszkusz||||||
+zone.name.Asia/Dhaka	Dakka||||||
+zone.name.Asia/Dubai	Dubaj||||||
+zone.name.Asia/Dushanbe	Dusanbe||||||
+zone.name.Asia/Gaza	Gáza||||||
+zone.name.Asia/Ho_Chi_Minh	Ho Si Minh-város||||||
+zone.name.Asia/Hong_Kong	Hongkong||||||
+zone.name.Asia/Hovd	Khovd||||||
+zone.name.Asia/Irkutsk	Irkutszk||||||
+zone.name.Asia/Jerusalem	Jeruzsálem||||||
+zone.name.Asia/Kamchatka	Kamcsatka||||||
+zone.name.Asia/Karachi	Karacsi||||||
+zone.name.Asia/Kathmandu	Katmandu||||||
+zone.name.Asia/Khandyga	Handiga||||||
+zone.name.Asia/Kolkata	Kalkutta||||||
+zone.name.Asia/Krasnoyarsk	Krasznojarszk||||||
+zone.name.Asia/Kuching	Kucseng||||||
+zone.name.Asia/Kuwait	Kuvait||||||
+zone.name.Asia/Macau	Makaó||||||
+zone.name.Asia/Magadan	Magadán||||||
+zone.name.Asia/Makassar	Makasar||||||
+zone.name.Asia/Muscat	Maszkat||||||
+zone.name.Asia/Novokuznetsk	Novokuznyeck||||||
+zone.name.Asia/Novosibirsk	Novoszibirszk||||||
+zone.name.Asia/Omsk	Omszk||||||
+zone.name.Asia/Pyongyang	Phenjan||||||
+zone.name.Asia/Qatar	Katar||||||
+zone.name.Asia/Qostanay	Kosztanaj||||||
+zone.name.Asia/Qyzylorda	Kizilorda||||||
+zone.name.Asia/Riyadh	Rijád||||||
+zone.name.Asia/Sakhalin	Szahalin||||||
+zone.name.Asia/Samarkand	Szamarkand||||||
+zone.name.Asia/Seoul	Szöul||||||
+zone.name.Asia/Shanghai	Sanghaj||||||
+zone.name.Asia/Singapore	Szingapúr||||||
+zone.name.Asia/Srednekolymsk	Szrednekolimszk||||||
+zone.name.Asia/Taipei	Tajpej||||||
+zone.name.Asia/Tashkent	Taskent||||||
+zone.name.Asia/Tbilisi	Tbiliszi||||||
+zone.name.Asia/Tehran	Teherán||||||
+zone.name.Asia/Thimphu	Timpu||||||
+zone.name.Asia/Tokyo	Tokió||||||
+zone.name.Asia/Tomsk	Tomszk||||||
+zone.name.Asia/Ulaanbaatar	Ulánbátor||||||
+zone.name.Asia/Urumqi	Ürümcsi||||||
+zone.name.Asia/Ust-Nera	Uszty-Nyera||||||
+zone.name.Asia/Vientiane	Vientián||||||
+zone.name.Asia/Vladivostok	Vlagyivosztok||||||
+zone.name.Asia/Yakutsk	Jakutszk||||||
+zone.name.Asia/Yekaterinburg	Jekatyerinburg||||||
+zone.name.Asia/Yerevan	Jereván||||||
+zone.name.Atlantic/Azores	Azori-szigetek||||||
+zone.name.Atlantic/Canary	Kanári-szigetek||||||
+zone.name.Atlantic/Cape_Verde	Zöld-foki szigetek||||||
+zone.name.Atlantic/Faroe	Feröer||||||
+zone.name.Atlantic/Reykjavik	Reykjavík||||||
+zone.name.Atlantic/South_Georgia	Déli-Georgia||||||
+zone.name.Atlantic/St_Helena	Szent Ilona||||||
+zone.name.Europe/Amsterdam	Amszterdam||||||
+zone.name.Europe/Astrakhan	Asztrahán||||||
+zone.name.Europe/Athens	Athén||||||
+zone.name.Europe/Belgrade	Belgrád||||||
+zone.name.Europe/Bratislava	Pozsony||||||
+zone.name.Europe/Brussels	Brüsszel||||||
+zone.name.Europe/Bucharest	Bukarest||||||
+zone.name.Europe/Busingen	Büsingen||||||
+zone.name.Europe/Chisinau	Chișinău||||||
+zone.name.Europe/Copenhagen	Koppenhága||||||
+zone.name.Europe/Dublin	|||ír nyári idő|||
+zone.name.Europe/Gibraltar	Gibraltár||||||
+zone.name.Europe/Isle_of_Man	Man-sziget||||||
+zone.name.Europe/Istanbul	Isztanbul||||||
+zone.name.Europe/Kaliningrad	Kalinyingrád||||||
+zone.name.Europe/Kyiv	Kijev||||||
+zone.name.Europe/Lisbon	Lisszabon||||||
+zone.name.Europe/London	|||brit nyári idő|||
+zone.name.Europe/Luxembourg	Luxemburg||||||
+zone.name.Europe/Malta	Málta||||||
+zone.name.Europe/Minsk	Minszk||||||
+zone.name.Europe/Moscow	Moszkva||||||
+zone.name.Europe/Paris	Párizs||||||
+zone.name.Europe/Prague	Prága||||||
+zone.name.Europe/Rome	Róma||||||
+zone.name.Europe/Samara	Szamara||||||
+zone.name.Europe/Sarajevo	Szarajevó||||||
+zone.name.Europe/Saratov	Szaratov||||||
+zone.name.Europe/Simferopol	Szimferopol||||||
+zone.name.Europe/Skopje	Szkopje||||||
+zone.name.Europe/Sofia	Szófia||||||
+zone.name.Europe/Tallinn	Tallin||||||
+zone.name.Europe/Tirane	Tirana||||||
+zone.name.Europe/Ulyanovsk	Uljanovszk||||||
+zone.name.Europe/Vatican	Vatikán||||||
+zone.name.Europe/Vienna	Bécs||||||
+zone.name.Europe/Volgograd	Volgográd||||||
+zone.name.Europe/Warsaw	Varsó||||||
+zone.name.Europe/Zagreb	Zágráb||||||
+zone.name.Europe/Zurich	Zürich||||||
+zone.name.Indian/Christmas	Karácsony-sziget||||||
+zone.name.Indian/Cocos	Kókusz-sziget||||||
+zone.name.Indian/Comoro	Komoró||||||
+zone.name.Indian/Mahe	Mahé||||||
+zone.name.Indian/Maldives	Maldív-szigetek||||||
+zone.name.Indian/Reunion	Réunion||||||
+zone.name.Pacific/Chatham	Chatham-szigetek||||||
+zone.name.Pacific/Chuuk	Truk||||||
+zone.name.Pacific/Easter	Húsvét-szigetek||||||
+zone.name.Pacific/Fiji	Fidzsi||||||
+zone.name.Pacific/Galapagos	Galapagos-szigetek||||||
+zone.name.Pacific/Gambier	Gambier-szigetek||||||
+zone.name.Pacific/Kanton	Canton-sziget||||||
+zone.name.Pacific/Kiritimati	Kiritimati-sziget||||||
+zone.name.Pacific/Kosrae	Kosrae-szigetek||||||
+zone.name.Pacific/Kwajalein	Kwajalein-zátony||||||
+zone.name.Pacific/Majuro	Majuro-zátony||||||
+zone.name.Pacific/Marquesas	Marquesas-szigetek||||||
+zone.name.Pacific/Midway	Midway-szigetek||||||
+zone.name.Pacific/Noumea	Nouméa||||||
+zone.name.Pacific/Pitcairn	Pitcairn-szigetek||||||
+zone.name.Pacific/Pohnpei	Ponape-szigetek||||||
+zone.name.Pacific/Wake	Wake-sziget||||||
+zone.name.Pacific/Wallis	Wallis & Futuna||||||
+zone.name.UTC	||koordinált világidő|||UTC|
