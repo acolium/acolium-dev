@@ -190,8 +190,89 @@ currency.ZAR	Zuid-Afrikaanse rand||R
 currency.ZMW	Zambiaanse kwacha||ZK
 currency.ZWG	Zimbabwe Gold|ZiG|
 grouping	1
+list.conjunction.long	{0} en {1}|{0}, {1}|{0}, {1}|{0} en {1}
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.short	{0} & {1}|{0}, {1}|{0}, {1}|{0} & {1}
+list.disjunction.long	{0} of {1}|{0}, {1}|{0}, {1}|{0} of {1}
+list.disjunction.narrow	{0} of {1}|{0}, {1}|{0}, {1}|{0} of {1}
+list.disjunction.short	{0} of {1}|{0}, {1}|{0}, {1}|{0} of {1}
+list.unit.long	{0} en {1}|{0}, {1}|{0}, {1}|{0} en {1}
+list.unit.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|¤ #,##0.00;¤ -#,##0.00|¤ #,##0.00;¤ -#,##0.00|¤ #,##0.00;(¤ #,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}-{1}
+relative.long.day.auto	-2=eergisteren|-1=gisteren|0=vandaag|1=morgen|2=overmorgen
+relative.long.day.future	over {0} dagen|one=over {0} dag
+relative.long.day.past	{0} dagen geleden|one={0} dag geleden
+relative.long.hour.auto	0=binnen een uur
+relative.long.hour.future	over {0} uur
+relative.long.hour.past	{0} uur geleden
+relative.long.minute.auto	0=binnen een minuut
+relative.long.minute.future	over {0} minuten|one=over {0} minuut
+relative.long.minute.past	{0} minuten geleden|one={0} minuut geleden
+relative.long.month.auto	-1=vorige maand|0=deze maand|1=volgende maand
+relative.long.month.future	over {0} maanden|one=over {0} maand
+relative.long.month.past	{0} maanden geleden|one={0} maand geleden
+relative.long.quarter.auto	-1=vorig kwartaal|0=dit kwartaal|1=volgend kwartaal
+relative.long.quarter.future	over {0} kwartalen|one=over {0} kwartaal
+relative.long.quarter.past	{0} kwartalen geleden|one={0} kwartaal geleden
+relative.long.second.auto	0=nu
+relative.long.second.future	over {0} seconden|one=over {0} seconde
+relative.long.second.past	{0} seconden geleden|one={0} seconde geleden
+relative.long.week.auto	-1=vorige week|0=deze week|1=volgende week
+relative.long.week.future	over {0} weken|one=over {0} week
+relative.long.week.past	{0} weken geleden|one={0} week geleden
+relative.long.year.auto	-1=vorig jaar|0=dit jaar|1=volgend jaar
+relative.long.year.future	over {0} jaar
+relative.long.year.past	{0} jaar geleden
+relative.narrow.day.auto	-2=eergisteren|-1=gisteren|0=vandaag|1=morgen|2=overmorgen
+relative.narrow.day.future	over {0} dgn|one=over {0} dag
+relative.narrow.day.past	{0} dgn geleden|one={0} dag geleden
+relative.narrow.hour.auto	0=binnen een uur
+relative.narrow.hour.future	over {0} uur
+relative.narrow.hour.past	{0} uur geleden
+relative.narrow.minute.auto	0=binnen een minuut
+relative.narrow.minute.future	over {0} min.
+relative.narrow.minute.past	{0} min. geleden
+relative.narrow.month.auto	-1=vorige maand|0=deze maand|1=volgende maand
+relative.narrow.month.future	over {0} maanden|one=over {0} maand
+relative.narrow.month.past	{0} maanden geleden|one={0} maand geleden
+relative.narrow.quarter.auto	-1=vorig kwartaal|0=dit kwartaal|1=volgend kwartaal
+relative.narrow.quarter.future	over {0} kw.
+relative.narrow.quarter.past	{0} kw. geleden
+relative.narrow.second.auto	0=nu
+relative.narrow.second.future	over {0} sec.
+relative.narrow.second.past	{0} sec. geleden
+relative.narrow.week.auto	-1=vorige week|0=deze week|1=volgende week
+relative.narrow.week.future	over {0} weken|one=over {0} week
+relative.narrow.week.past	{0} weken geleden|one={0} week geleden
+relative.narrow.year.auto	-1=vorig jaar|0=dit jaar|1=volgend jaar
+relative.narrow.year.future	over {0} jaar
+relative.narrow.year.past	{0} jaar geleden
+relative.short.day.auto	-2=eergisteren|-1=gisteren|0=vandaag|1=morgen|2=overmorgen
+relative.short.day.future	over {0} dgn|one=over {0} dag
+relative.short.day.past	{0} dgn geleden|one={0} dag geleden
+relative.short.hour.auto	0=binnen een uur
+relative.short.hour.future	over {0} uur
+relative.short.hour.past	{0} uur geleden
+relative.short.minute.auto	0=binnen een minuut
+relative.short.minute.future	over {0} min.
+relative.short.minute.past	{0} min. geleden
+relative.short.month.auto	-1=vorige maand|0=deze maand|1=volgende maand
+relative.short.month.future	over {0} maanden|one=over {0} maand
+relative.short.month.past	{0} maanden geleden|one={0} maand geleden
+relative.short.quarter.auto	-1=vorig kwartaal|0=dit kwartaal|1=volgend kwartaal
+relative.short.quarter.future	over {0} kwart.
+relative.short.quarter.past	{0} kwart. geleden
+relative.short.second.auto	0=nu
+relative.short.second.future	over {0} sec.
+relative.short.second.past	{0} sec. geleden
+relative.short.week.auto	-1=vorige week|0=deze week|1=volgende week
+relative.short.week.future	over {0} weken|one=over {0} week
+relative.short.week.past	{0} weken geleden|one={0} week geleden
+relative.short.year.auto	-1=vorig jaar|0=dit jaar|1=volgend jaar
+relative.short.year.future	over {0} jaar
+relative.short.year.past	{0} jaar geleden
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
 unit.long.acre	acre||{0} acres|one={0} acre
 unit.long.bit	bit||{0} bits|one={0} bit

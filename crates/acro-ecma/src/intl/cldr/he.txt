@@ -190,8 +190,89 @@ currency.ZAR	ראנד דרום אפריקאי||R
 currency.ZMW	קוואצ׳ה זמבי||ZK
 currency.ZWG	זהב של זימבבואה||
 grouping	1
+list.conjunction.long	{0} ו{1}|{0}, {1}|{0}, {1}|{0} ו{1}
+list.conjunction.narrow	{0} ו{1}|{0}, {1}|{0}, {1}|{0} ו{1}
+list.conjunction.short	{0} ו{1}|{0}, {1}|{0}, {1}|{0} ו{1}
+list.disjunction.long	{0} או {1}|{0}, {1}|{0}, {1}|{0} או {1}
+list.disjunction.narrow	{0} או {1}|{0}, {1}|{0}, {1}|{0} או {1}
+list.disjunction.short	{0} או {1}|{0}, {1}|{0}, {1}|{0} או {1}
+list.unit.long	{0}, {1}|{0}, {1}|{0}, {1}|{0} ו-{1}
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|‏#,##0.00 ‏¤;‏-#,##0.00 ‏¤|‏#,##0.00 ‏¤;‏-#,##0.00 ‏¤|‏#,##0.00 ‏¤;‏-#,##0.00 ‏¤|‏#,##0.00 ‏¤;‏-#,##0.00 ‏¤|{0}–{1}
+relative.long.day.auto	-2=שלשום|-1=אתמול|0=היום|1=מחר|2=מחרתיים
+relative.long.day.future	בעוד {0} ימים|one=בעוד יום ({0})|two=בעוד יומיים ({0})
+relative.long.day.past	לפני {0} ימים|one=לפני יום אחד ({0})|two=לפני יומיים ({0})
+relative.long.hour.auto	0=בשעה זו
+relative.long.hour.future	בעוד {0} שעות|one=בעוד שעה ({0})|two=בעוד שעתיים ({0})
+relative.long.hour.past	לפני {0} שעות|one=לפני שעה ({0})|two=לפני שעתיים ({0})
+relative.long.minute.auto	0=בדקה זו
+relative.long.minute.future	בעוד {0} דקות|one=בעוד דקה ({0})
+relative.long.minute.past	לפני {0} דקות|one=לפני דקה ({0})
+relative.long.month.auto	-1=החודש שעבר|0=החודש|1=החודש הבא
+relative.long.month.future	בעוד {0} חודשים|one=בעוד חודש ({0})|two=בעוד חודשיים ({0})
+relative.long.month.past	לפני {0} חודשים|one=לפני חודש ({0})|two=לפני חודשיים ({0})
+relative.long.quarter.auto	-1=הרבעון הקודם|0=הרבעון הזה|1=הרבעון הבא
+relative.long.quarter.future	בעוד {0} רבעונים|one=בעוד רבעון אחד ({0})|two=בעוד שני רבעונים
+relative.long.quarter.past	לפני {0} רבעונים|one=לפני רבעון אחד ({0})
+relative.long.second.auto	0=עכשיו
+relative.long.second.future	בעוד {0} שניות|one=בעוד שנייה ({0})|two=בעוד שתי שניות
+relative.long.second.past	לפני {0} שניות|one=לפני שנייה|two=לפני שתי שניות
+relative.long.week.auto	-1=השבוע שעבר|0=השבוע|1=השבוע הבא
+relative.long.week.future	בעוד {0} שבועות|one=בעוד שבוע ({0})|two=בעוד שבועיים ({0})
+relative.long.week.past	לפני {0} שבועות|one=לפני שבוע ({0})|two=לפני שבועיים ({0})
+relative.long.year.auto	-1=השנה שעברה|0=השנה|1=השנה הבאה
+relative.long.year.future	בעוד {0} שנים|one=בעוד שנה|two=בעוד שנתיים
+relative.long.year.past	לפני {0} שנים|one=לפני שנה|two=לפני שנתיים
+relative.narrow.day.auto	-2=שלשום|-1=אתמול|0=היום|1=מחר|2=מחרתיים
+relative.narrow.day.future	בעוד {0} ימים|one=בעוד יום אחד ({0})|two=בעוד יומיים ({0})
+relative.narrow.day.past	לפני {0} ימים|one=לפני יום אחד ({0})|two=לפני יומיים ({0})
+relative.narrow.hour.auto	0=בשעה זו
+relative.narrow.hour.future	בעוד {0} שע׳|one=בעוד שעה ({0})|two=בעוד שעתיים ({0})
+relative.narrow.hour.past	לפני {0} שע׳|one=לפני שע׳ ({0})|two=לפני שעתיים ({0})
+relative.narrow.minute.auto	0=דקה זו
+relative.narrow.minute.future	בעוד {0} דק׳|one=בעוד דק׳ ({0})
+relative.narrow.minute.past	לפני {0} דק׳|one=לפני דק׳ ({0})
+relative.narrow.month.auto	-1=החודש שעבר|0=החודש|1=החודש הבא
+relative.narrow.month.future	בעוד {0} חו׳|one=בעוד חו׳|two=בעוד חודשיים ({0})
+relative.narrow.month.past	לפני {0} חו׳|one=לפני חו׳ ({0})|two=לפני חודשיים ({0})
+relative.narrow.quarter.auto	-1=הרבעון הקודם|0=הרבעון הזה|1=הרבעון הבא
+relative.narrow.quarter.future	בעוד {0} רבע׳|one=בעוד רבע׳ אחד ({0})
+relative.narrow.quarter.past	לפני {0} רבע׳|one=לפני רבע׳ אחד ({0})
+relative.narrow.second.auto	0=עכשיו
+relative.narrow.second.future	בעוד {0} שנ׳|one=בעוד שנ׳ ({0})
+relative.narrow.second.past	לפני {0} שנ׳|one=לפני שנ׳ ({0})|two=לפני שתי שנ׳
+relative.narrow.week.auto	-1=השבוע שעבר|0=השבוע|1=השבוע הבא
+relative.narrow.week.future	בעוד {0} שב׳|one=בעוד שב׳ ({0})|two=בעוד שבועיים ({0})
+relative.narrow.week.past	לפני {0} שב׳|one=לפני שב׳ ({0})|two=לפני שבועיים ({0})
+relative.narrow.year.auto	-1=השנה שעברה|0=השנה|1=השנה הבאה
+relative.narrow.year.future	בעוד {0} שנים|one=בעוד שנה ({0})|two=בעוד שנתיים ({0})
+relative.narrow.year.past	לפני {0} שנים|one=לפני שנה ({0})|two=לפני שנתיים ({0})
+relative.short.day.auto	-2=שלשום|-1=אתמול|0=היום|1=מחר|2=מחרתיים
+relative.short.day.future	בעוד {0} ימים|one=בעוד יום אחד ({0})|two=בעוד יומיים ({0})
+relative.short.day.past	לפני {0} ימים|one=לפני יום אחד ({0})|two=לפני יומיים ({0})
+relative.short.hour.auto	0=בשעה זו
+relative.short.hour.future	בעוד {0} שע׳|one=בעוד שעה ({0})|two=בעוד שעתיים ({0})
+relative.short.hour.past	לפני {0} שע׳|one=לפני שע׳ ({0})|two=לפני שעתיים ({0})
+relative.short.minute.auto	0=דקה זו
+relative.short.minute.future	בעוד {0} דק׳|one=בעוד דק׳ ({0})
+relative.short.minute.past	לפני {0} דק׳|one=לפני דק׳ ({0})
+relative.short.month.auto	-1=החודש שעבר|0=החודש|1=החודש הבא
+relative.short.month.future	בעוד {0} חודשים|one=בעוד חודש ({0})|two=בעוד חודשיים ({0})
+relative.short.month.past	לפני {0} חודשים|one=לפני חודש ({0})|two=לפני חודשיים ({0})
+relative.short.quarter.auto	-1=הרבעון הקודם|0=הרבעון הזה|1=הרבעון הבא
+relative.short.quarter.future	בעוד {0} רבע׳|one=בעוד רבע׳ אחד ({0})
+relative.short.quarter.past	לפני {0} רבע׳|one=לפני רבע׳ אחד ({0})
+relative.short.second.auto	0=עכשיו
+relative.short.second.future	בעוד {0} שנ׳|one=בעוד שנ׳ ({0})
+relative.short.second.past	לפני {0} שנ׳|one=לפני שנ׳ ({0})|two=לפני שתי שנ׳
+relative.short.week.auto	-1=השבוע שעבר|0=השבוע|1=השבוע הבא
+relative.short.week.future	בעוד {0} שב׳|one=בעוד שב׳ ({0})|two=בעוד שבועיים ({0})
+relative.short.week.past	לפני {0} שב׳|one=לפני שב׳ ({0})|two=לפני שבועיים ({0})
+relative.short.year.auto	-1=השנה שעברה|0=השנה|1=השנה הבאה
+relative.short.year.future	בעוד {0} שנים|one=בעוד שנה|two=בעוד שנתיים ({0})
+relative.short.year.past	לפני {0} שנים|one=לפני שנה ({0})|two=לפני שנתיים ({0})
 symbols.latn	.|,|%|‎+|‎-|~|E|∞|NaN|:||
 unit.long.acre	אקר||{0} אקר
 unit.long.bit	ביט||{0} ביט

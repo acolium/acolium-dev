@@ -344,8 +344,89 @@ currency.ZWG	Zimbabwean Gold|||Zimbabwean gold
 currency.ZWL	Zimbabwean Dollar (2009–2024)|||Zimbabwean dollars (2009–2024)|one=Zimbabwean dollar (2009–2024)
 currency.ZWR	Zimbabwean Dollar (2008)|||Zimbabwean dollars (2008)|one=Zimbabwean dollar (2008)
 grouping	1
+list.conjunction.long	{0} and {1}|{0}, {1}|{0}, {1}|{0}, and {1}
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.short	{0} & {1}|{0}, {1}|{0}, {1}|{0}, & {1}
+list.disjunction.long	{0} or {1}|{0}, {1}|{0}, {1}|{0}, or {1}
+list.disjunction.narrow	{0} or {1}|{0}, {1}|{0}, {1}|{0}, or {1}
+list.disjunction.short	{0} or {1}|{0}, {1}|{0}, {1}|{0}, or {1}
+list.unit.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}–{1}
+relative.long.day.auto	-1=yesterday|0=today|1=tomorrow
+relative.long.day.future	in {0} days|one=in {0} day
+relative.long.day.past	{0} days ago|one={0} day ago
+relative.long.hour.auto	0=this hour
+relative.long.hour.future	in {0} hours|one=in {0} hour
+relative.long.hour.past	{0} hours ago|one={0} hour ago
+relative.long.minute.auto	0=this minute
+relative.long.minute.future	in {0} minutes|one=in {0} minute
+relative.long.minute.past	{0} minutes ago|one={0} minute ago
+relative.long.month.auto	-1=last month|0=this month|1=next month
+relative.long.month.future	in {0} months|one=in {0} month
+relative.long.month.past	{0} months ago|one={0} month ago
+relative.long.quarter.auto	-1=last quarter|0=this quarter|1=next quarter
+relative.long.quarter.future	in {0} quarters|one=in {0} quarter
+relative.long.quarter.past	{0} quarters ago|one={0} quarter ago
+relative.long.second.auto	0=now
+relative.long.second.future	in {0} seconds|one=in {0} second
+relative.long.second.past	{0} seconds ago|one={0} second ago
+relative.long.week.auto	-1=last week|0=this week|1=next week
+relative.long.week.future	in {0} weeks|one=in {0} week
+relative.long.week.past	{0} weeks ago|one={0} week ago
+relative.long.year.auto	-1=last year|0=this year|1=next year
+relative.long.year.future	in {0} years|one=in {0} year
+relative.long.year.past	{0} years ago|one={0} year ago
+relative.narrow.day.auto	-1=yesterday|0=today|1=tomorrow
+relative.narrow.day.future	in {0}d
+relative.narrow.day.past	{0}d ago
+relative.narrow.hour.auto	0=this hour
+relative.narrow.hour.future	in {0}h
+relative.narrow.hour.past	{0}h ago
+relative.narrow.minute.auto	0=this minute
+relative.narrow.minute.future	in {0}m
+relative.narrow.minute.past	{0}m ago
+relative.narrow.month.auto	-1=last mo.|0=this mo.|1=next mo.
+relative.narrow.month.future	in {0}mo
+relative.narrow.month.past	{0}mo ago
+relative.narrow.quarter.auto	-1=last qtr.|0=this qtr.|1=next qtr.
+relative.narrow.quarter.future	in {0}q
+relative.narrow.quarter.past	{0}q ago
+relative.narrow.second.auto	0=now
+relative.narrow.second.future	in {0}s
+relative.narrow.second.past	{0}s ago
+relative.narrow.week.auto	-1=last wk.|0=this wk.|1=next wk.
+relative.narrow.week.future	in {0}w
+relative.narrow.week.past	{0}w ago
+relative.narrow.year.auto	-1=last yr.|0=this yr.|1=next yr.
+relative.narrow.year.future	in {0}y
+relative.narrow.year.past	{0}y ago
+relative.short.day.auto	-1=yesterday|0=today|1=tomorrow
+relative.short.day.future	in {0} days|one=in {0} day
+relative.short.day.past	{0} days ago|one={0} day ago
+relative.short.hour.auto	0=this hour
+relative.short.hour.future	in {0} hr.
+relative.short.hour.past	{0} hr. ago
+relative.short.minute.auto	0=this minute
+relative.short.minute.future	in {0} min.
+relative.short.minute.past	{0} min. ago
+relative.short.month.auto	-1=last mo.|0=this mo.|1=next mo.
+relative.short.month.future	in {0} mo.
+relative.short.month.past	{0} mo. ago
+relative.short.quarter.auto	-1=last qtr.|0=this qtr.|1=next qtr.
+relative.short.quarter.future	in {0} qtrs.|one=in {0} qtr.
+relative.short.quarter.past	{0} qtrs. ago|one={0} qtr. ago
+relative.short.second.auto	0=now
+relative.short.second.future	in {0} sec.
+relative.short.second.past	{0} sec. ago
+relative.short.week.auto	-1=last wk.|0=this wk.|1=next wk.
+relative.short.week.future	in {0} wk.
+relative.short.week.past	{0} wk. ago
+relative.short.year.auto	-1=last yr.|0=this yr.|1=next yr.
+relative.short.year.future	in {0} yr.
+relative.short.year.past	{0} yr. ago
 symbols.latn	.|,|%|+|-|~|E|∞|NaN|:||
 unit.long.acre	acres||{0} acres|one={0} acre
 unit.long.bit	bits||{0} bits|one={0} bit
@@ -518,6 +599,47 @@ currency.SHP	St Helena Pound||£|St Helena pounds|one=St Helena pound
 currency.TJR	Tajikistani Rouble|||Tajikistani roubles|one=Tajikistani rouble
 currency.USD	US Dollar|US$|$|US dollars|one=US dollar
 currency.VUV	Vanuatu Vatu|||Vanuatu vatu
+list.conjunction.long	{0} and {1}|{0}, {1}|{0}, {1}|{0} and {1}
+list.conjunction.short	{0} and {1}|{0}, {1}|{0}, {1}|{0} and {1}
+list.disjunction.long	{0} or {1}|{0}, {1}|{0}, {1}|{0} or {1}
+list.disjunction.narrow	{0} or {1}|{0}, {1}|{0}, {1}|{0} or {1}
+list.disjunction.short	{0} or {1}|{0}, {1}|{0}, {1}|{0} or {1}
+relative.narrow.day.future	in {0} days|one=in {0} day
+relative.narrow.day.past	{0} days ago|one={0} day ago
+relative.narrow.hour.future	in {0} hr
+relative.narrow.hour.past	{0} hr ago
+relative.narrow.minute.future	in {0} min
+relative.narrow.minute.past	{0} min ago
+relative.narrow.month.auto	-1=last mo|0=this mo|1=next mo
+relative.narrow.month.future	in {0} mo
+relative.narrow.month.past	{0} mo ago
+relative.narrow.quarter.future	in {0} qtr
+relative.narrow.quarter.past	{0} qtr ago
+relative.narrow.second.future	in {0} sec
+relative.narrow.second.past	{0} sec ago
+relative.narrow.week.auto	-1=last wk|0=this wk|1=next wk
+relative.narrow.week.future	in {0} wk
+relative.narrow.week.past	{0} wk ago
+relative.narrow.year.auto	-1=last yr|0=this yr|1=next yr
+relative.narrow.year.future	in {0} yr
+relative.narrow.year.past	{0} yr ago
+relative.short.hour.future	in {0} hr
+relative.short.hour.past	{0} hr ago
+relative.short.minute.future	in {0} min
+relative.short.minute.past	{0} min ago
+relative.short.month.auto	-1=last mo|0=this mo|1=next mo
+relative.short.month.future	in {0} mo
+relative.short.month.past	{0} mo ago
+relative.short.quarter.future	in {0} qtr
+relative.short.quarter.past	{0} qtr ago
+relative.short.second.future	in {0} sec
+relative.short.second.past	{0} sec ago
+relative.short.week.auto	-1=last wk|0=this wk|1=next wk
+relative.short.week.future	in {0} wk
+relative.short.week.past	{0} wk ago
+relative.short.year.auto	-1=last yr|0=this yr|1=next yr
+relative.short.year.future	in {0} yr
+relative.short.year.past	{0} yr ago
 unit.long.centimeter	centimetres|{0} per centimetre|{0} centimetres|one={0} centimetre
 unit.long.fluid-ounce	US fluid ounces||{0} US fluid ounces|one={0} US fluid ounce
 unit.long.gallon	US gallons|{0} per US gallon|{0} US gallons|one={0} US gallon
@@ -617,6 +739,30 @@ currency.XAF	Central African CFA Franc|||Central African CFA francs|one=Central 
 currency.XCD	East Caribbean Dollar||$|East Caribbean dollars|one=East Caribbean dollar
 currency.XOF	West African CFA Franc|||West African CFA francs|one=West African CFA franc
 currency.XPF	CFP Franc|CFP||CFP francs|one=CFP franc
+relative.narrow.hour.future	in {0} hrs|one=in {0} hr
+relative.narrow.hour.past	{0} hrs ago|one={0} hr ago
+relative.narrow.minute.future	in {0} mins|one=in {0} min
+relative.narrow.minute.past	{0} mins ago|one={0} min ago
+relative.narrow.quarter.future	in {0} qtrs|one=in {0} qtr
+relative.narrow.quarter.past	{0} qtrs ago|one={0} qtr ago
+relative.narrow.second.future	in {0} secs|one=in {0} sec
+relative.narrow.second.past	{0} secs ago|one={0} sec ago
+relative.narrow.week.future	in {0} wks|one=in {0} wk
+relative.narrow.week.past	{0} wks ago|one={0} wk ago
+relative.narrow.year.future	in {0} yrs|one=in {0} yr
+relative.narrow.year.past	{0} yrs ago|one={0} yr ago
+relative.short.hour.future	in {0} hrs|one=in {0} hr
+relative.short.hour.past	{0} hrs ago|one={0} hr ago
+relative.short.minute.future	in {0} mins|one=in {0} min
+relative.short.minute.past	{0} mins ago|one={0} min ago
+relative.short.quarter.future	in {0} qtrs|one=in {0} qtr
+relative.short.quarter.past	{0} qtrs ago|one={0} qtr ago
+relative.short.second.future	in {0} secs|one=in {0} sec
+relative.short.second.past	{0} secs ago|one={0} sec ago
+relative.short.week.future	in {0} wks|one=in {0} wk
+relative.short.week.past	{0} wks ago|one={0} wk ago
+relative.short.year.future	in {0} yrs|one=in {0} yr
+relative.short.year.past	{0} yrs ago|one={0} yr ago
 symbols.latn	.|,|%|+|-|~|e|∞|NaN|:||
 unit.long.kilometer	kilometre|{0} per kilometre|{0} kilometres|one={0} kilometre
 unit.narrow.gallon	gal US|{0}/USgal|{0} gal US
@@ -663,6 +809,45 @@ currency.TTD	Trinidad and Tobago Dollar||$|Trinidad and Tobago dollars|one=Trini
 currency.USD	US Dollar|US$|$|US dollars|one=US dollar
 currency.XCG	Caribbean guilder|Cg||Caribbean guilders|one=Caribbean guilder
 currency.XXX	unknown currency|¤||(unknown currency)|one=(unknown unit of currency)
+list.conjunction.long	{0} and {1}|{0}, {1}|{0}, {1}|{0} and {1}
+list.conjunction.short	{0} and {1}|{0}, {1}|{0}, {1}|{0} and {1}
+list.disjunction.long	{0} or {1}|{0}, {1}|{0}, {1}|{0} or {1}
+list.disjunction.narrow	{0} or {1}|{0}, {1}|{0}, {1}|{0} or {1}
+list.disjunction.short	{0} or {1}|{0}, {1}|{0}, {1}|{0} or {1}
+relative.narrow.hour.future	in {0} hrs|one=in {0} hr
+relative.narrow.hour.past	{0} hrs ago|one={0} hr ago
+relative.narrow.minute.future	in {0} mins|one=in {0} min
+relative.narrow.minute.past	{0} mins ago|one={0} min ago
+relative.narrow.month.auto	-1=last mo|0=this mo|1=next mo
+relative.narrow.month.future	in {0} mos|one=in {0} mo
+relative.narrow.month.past	{0} mos ago|one={0} mo ago
+relative.narrow.quarter.future	in {0} qtrs|one=in {0} qtr
+relative.narrow.quarter.past	{0} qtrs ago|one={0} qtr ago
+relative.narrow.second.future	in {0} secs|one=in {0} sec
+relative.narrow.second.past	{0} secs ago|one={0} sec ago
+relative.narrow.week.auto	-1=last wk|0=this wk|1=next wk
+relative.narrow.week.future	in {0} wks|one=in {0} wk
+relative.narrow.week.past	{0} wks ago|one={0} wk ago
+relative.narrow.year.auto	-1=last yr|0=this yr|1=next yr
+relative.narrow.year.future	in {0} yrs|one=in {0} yr
+relative.narrow.year.past	{0} yrs ago|one={0} yr ago
+relative.short.hour.future	in {0} hrs|one=in {0} hr
+relative.short.hour.past	{0} hrs ago|one={0} hr ago
+relative.short.minute.future	in {0} mins|one=in {0} min
+relative.short.minute.past	{0} mins ago|one={0} min ago
+relative.short.month.auto	-1=last mo|0=this mo|1=next mo
+relative.short.month.future	in {0} mos|one=in {0} mo
+relative.short.month.past	{0} mos ago|one={0} mo ago
+relative.short.quarter.future	in {0} qtrs|one=in {0} qtr
+relative.short.quarter.past	{0} qtrs ago|one={0} qtr ago
+relative.short.second.future	in {0} secs|one=in {0} sec
+relative.short.second.past	{0} secs ago|one={0} sec ago
+relative.short.week.auto	-1=last wk|0=this wk|1=next wk
+relative.short.week.future	in {0} wks|one=in {0} wk
+relative.short.week.past	{0} wks ago|one={0} wk ago
+relative.short.year.auto	-1=last yr|0=this yr|1=next yr
+relative.short.year.future	in {0} yrs|one=in {0} yr
+relative.short.year.past	{0} yrs ago|one={0} yr ago
 unit.long.centimeter	centimetres|{0} per centimetre|{0} centimetres|one={0} centimetre
 unit.long.fluid-ounce	US fluid ounces||{0} US fluid ounces|one={0} US fluid ounce
 unit.long.gallon	US gallons|{0} per US gallon|{0} US gallons|one={0} US gallon
@@ -851,6 +1036,7 @@ currency.VEF	Venezuelan Bolívar||Bs|Venezuelan bolívars|one=Venezuelan bolíva
 currency.VES	Venezuelan Bolívar|||Venezuelan Bolívars|one=Venezuelan Bolívar
 currency.XCG	Caribbean Guilder|Cg.||Caribbean Guilders|one=Caribbean Guilder
 currency.ZWG	Zimbabwean Gold||
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, and {1}
 patterns.latn	#,##,##0.###|#,##,##0%|¤#,##,##0.00|¤ #,##,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}–{1}
 unit.narrow.kilometer-per-hour	km/h||{0}kph
 unit.short.kilometer-per-hour	km/hour||{0} kph
@@ -951,6 +1137,13 @@ patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00
 symbols.latn	,| |%|+|-|~|×10^|∞|NaN|:||
 =en-SG
 currency.SGD	Singapore Dollar|$||Singapore dollars|one=Singapore dollar
+relative.narrow.quarter.auto	-1=last qtr|0=this qtr|1=next qtr
+relative.short.month.auto	-1=last mth|0=this mth|1=next mth
+relative.short.month.future	in {0} mth
+relative.short.month.past	{0} mth ago
+relative.short.quarter.auto	-1=last qtr|0=this qtr|1=next qtr
+relative.short.quarter.future	in {0} qtrs|one=in {0} qtr
+relative.short.quarter.past	{0} qtrs ago|one={0} qtr ago
 =en-SH
 currency.GBP	British Pound|GB£|£|British pounds|one=British pound
 currency.SHP	St Helena Pound|£||St Helena pounds|one=St Helena pound

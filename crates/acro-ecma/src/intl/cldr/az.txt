@@ -190,8 +190,89 @@ currency.ZAR	Cənubi Afrika Randı||R|Cənubi Afrika randı
 currency.ZMW	Zambiya Kvaçası||ZK|Zambiya kvaçası
 currency.ZWG	Zimbabve Qızılı|||Zimbabve qızılı
 grouping	1
+list.conjunction.long	{0} və {1}|{0}, {1}|{0}, {1}|{0} və {1}
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.short	{0} və {1}|{0}, {1}|{0}, {1}|{0} və {1}
+list.disjunction.long	{0} yaxud {1}|{0}, {1}|{0}, {1}|{0}, yaxud {1}
+list.disjunction.narrow	{0}, yaxud {1}|{0}, {1}|{0}, {1}|{0}, yaxud {1}
+list.disjunction.short	{0}, yaxud {1}|{0}, {1}|{0}, {1}|{0}, yaxud {1}
+list.unit.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
+relative.long.day.auto	-1=dünən|0=bu gün|1=sabah
+relative.long.day.future	{0} gün ərzində
+relative.long.day.past	{0} gün öncə
+relative.long.hour.auto	0=bu saat
+relative.long.hour.future	{0} saat ərzində
+relative.long.hour.past	{0} saat öncə
+relative.long.minute.auto	0=bu dəqiqə
+relative.long.minute.future	{0} dəqiqə ərzində
+relative.long.minute.past	{0} dəqiqə öncə
+relative.long.month.auto	-1=keçən ay|0=bu ay|1=gələn ay
+relative.long.month.future	{0} ay ərzində
+relative.long.month.past	{0} ay öncə
+relative.long.quarter.auto	-1=keçən rüb|0=bu rüb|1=gələn rüb
+relative.long.quarter.future	{0} rüb ərzində
+relative.long.quarter.past	{0} rüb öncə
+relative.long.second.auto	0=indi
+relative.long.second.future	{0} saniyə ərzində
+relative.long.second.past	{0} saniyə öncə
+relative.long.week.auto	-1=keçən həftə|0=bu həftə|1=gələn həftə
+relative.long.week.future	{0} həftə ərzində
+relative.long.week.past	{0} həftə öncə
+relative.long.year.auto	-1=keçən il|0=bu il|1=gələn il
+relative.long.year.future	{0} il ərzində
+relative.long.year.past	{0} il öncə
+relative.narrow.day.auto	-1=dünən|0=bu gün|1=sabah
+relative.narrow.day.future	{0} gün ərzində
+relative.narrow.day.past	{0} gün öncə
+relative.narrow.hour.auto	0=bu saat
+relative.narrow.hour.future	{0} saat ərzində
+relative.narrow.hour.past	{0} saat öncə
+relative.narrow.minute.auto	0=bu dəqiqə
+relative.narrow.minute.future	{0} dəqiqə ərzində
+relative.narrow.minute.past	{0} dəqiqə öncə
+relative.narrow.month.auto	-1=keçən ay|0=bu ay|1=gələn ay
+relative.narrow.month.future	{0} ay ərzində
+relative.narrow.month.past	{0} ay öncə
+relative.narrow.quarter.auto	-1=keçən rüb|0=bu rüb|1=gələn rüb
+relative.narrow.quarter.future	{0} rüb ərzində
+relative.narrow.quarter.past	{0} rüb öncə
+relative.narrow.second.auto	0=indi
+relative.narrow.second.future	{0} saniyə ərzində
+relative.narrow.second.past	{0} saniyə öncə
+relative.narrow.week.auto	-1=keçən həftə|0=bu həftə|1=gələn həftə
+relative.narrow.week.future	{0} həftə ərzində
+relative.narrow.week.past	{0} həftə öncə
+relative.narrow.year.auto	-1=keçən il|0=bu il|1=gələn il
+relative.narrow.year.future	{0} il ərzində
+relative.narrow.year.past	{0} il öncə
+relative.short.day.auto	-1=dünən|0=bu gün|1=sabah
+relative.short.day.future	{0} gün ərzində
+relative.short.day.past	{0} gün öncə
+relative.short.hour.auto	0=bu saat
+relative.short.hour.future	{0} saat ərzində
+relative.short.hour.past	{0} saat öncə
+relative.short.minute.auto	0=bu dəqiqə
+relative.short.minute.future	{0} dəqiqə ərzində
+relative.short.minute.past	{0} dəqiqə öncə
+relative.short.month.auto	-1=keçən ay|0=bu ay|1=gələn ay
+relative.short.month.future	{0} ay ərzində
+relative.short.month.past	{0} ay öncə
+relative.short.quarter.auto	-1=keçən rüb|0=bu rüb|1=gələn rüb
+relative.short.quarter.future	{0} rüb ərzində
+relative.short.quarter.past	{0} rüb öncə
+relative.short.second.auto	0=indi
+relative.short.second.future	{0} saniyə ərzində
+relative.short.second.past	{0} saniyə öncə
+relative.short.week.auto	-1=keçən həftə|0=bu həftə|1=gələn həftə
+relative.short.week.future	{0} həftə ərzində
+relative.short.week.past	{0} həftə öncə
+relative.short.year.auto	-1=keçən il|0=bu il|1=gələn il
+relative.short.year.future	{0} il ərzində
+relative.short.year.past	{0} il öncə
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
 unit.long.acre	akr||{0} akr
 unit.long.bit	bit||{0} bit
@@ -485,8 +566,89 @@ currency.XPF	XPF|CFPF|
 currency.ZAR	ZAR||R
 currency.ZMW	ZMW||ZK
 grouping	1
+list.conjunction.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.disjunction.long	{0} or {1}|{0}, {1}|{0}, {1}|{0}, or {1}
+list.disjunction.narrow	{0} or {1}|{0}, {1}|{0}, {1}|{0}, or {1}
+list.disjunction.short	{0} or {1}|{0}, {1}|{0}, {1}|{0}, or {1}
+list.unit.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
+relative.long.day.auto	-1=yesterday|0=today|1=tomorrow
+relative.long.day.future	+{0} d
+relative.long.day.past	-{0} d
+relative.long.hour.auto	0=this hour
+relative.long.hour.future	+{0} h
+relative.long.hour.past	-{0} h
+relative.long.minute.auto	0=this minute
+relative.long.minute.future	+{0} min
+relative.long.minute.past	-{0} min
+relative.long.month.auto	-1=last month|0=this month|1=next month
+relative.long.month.future	+{0} m
+relative.long.month.past	-{0} m
+relative.long.quarter.auto	-1=last quarter|0=this quarter|1=next quarter
+relative.long.quarter.future	+{0} Q
+relative.long.quarter.past	-{0} Q
+relative.long.second.auto	0=now
+relative.long.second.future	+{0} s
+relative.long.second.past	-{0} s
+relative.long.week.auto	-1=last week|0=this week|1=next week
+relative.long.week.future	+{0} w
+relative.long.week.past	-{0} w
+relative.long.year.auto	-1=last year|0=this year|1=next year
+relative.long.year.future	+{0} y
+relative.long.year.past	-{0} y
+relative.narrow.day.auto	-1=yesterday|0=today|1=tomorrow
+relative.narrow.day.future	+{0} d
+relative.narrow.day.past	-{0} d
+relative.narrow.hour.auto	0=this hour
+relative.narrow.hour.future	+{0} h
+relative.narrow.hour.past	-{0} h
+relative.narrow.minute.auto	0=this minute
+relative.narrow.minute.future	+{0} min
+relative.narrow.minute.past	-{0} min
+relative.narrow.month.auto	-1=last month|0=this month|1=next month
+relative.narrow.month.future	+{0} m
+relative.narrow.month.past	-{0} m
+relative.narrow.quarter.auto	-1=last quarter|0=this quarter|1=next quarter
+relative.narrow.quarter.future	+{0} Q
+relative.narrow.quarter.past	-{0} Q
+relative.narrow.second.auto	0=now
+relative.narrow.second.future	+{0} s
+relative.narrow.second.past	-{0} s
+relative.narrow.week.auto	-1=last week|0=this week|1=next week
+relative.narrow.week.future	+{0} w
+relative.narrow.week.past	-{0} w
+relative.narrow.year.auto	-1=last year|0=this year|1=next year
+relative.narrow.year.future	+{0} y
+relative.narrow.year.past	-{0} y
+relative.short.day.auto	-1=yesterday|0=today|1=tomorrow
+relative.short.day.future	+{0} d
+relative.short.day.past	-{0} d
+relative.short.hour.auto	0=this hour
+relative.short.hour.future	+{0} h
+relative.short.hour.past	-{0} h
+relative.short.minute.auto	0=this minute
+relative.short.minute.future	+{0} min
+relative.short.minute.past	-{0} min
+relative.short.month.auto	-1=last month|0=this month|1=next month
+relative.short.month.future	+{0} m
+relative.short.month.past	-{0} m
+relative.short.quarter.auto	-1=last quarter|0=this quarter|1=next quarter
+relative.short.quarter.future	+{0} Q
+relative.short.quarter.past	-{0} Q
+relative.short.second.auto	0=now
+relative.short.second.future	+{0} s
+relative.short.second.past	-{0} s
+relative.short.week.auto	-1=last week|0=this week|1=next week
+relative.short.week.future	+{0} w
+relative.short.week.past	-{0} w
+relative.short.year.auto	-1=last year|0=this year|1=next year
+relative.short.year.future	+{0} y
+relative.short.year.past	-{0} y
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
 unit.long.acre	acre||{0} ac
 unit.long.bit	bit||{0} bit

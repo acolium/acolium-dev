@@ -190,8 +190,89 @@ currency.ZAR	південноафриканський ранд||R|південн
 currency.ZMW	замбійська квача||ZK|замбійської квачі|one=замбійська квача|few=замбійські квачі|many=замбійських квач
 currency.ZWG	зімбабвійський золотий|||зімбабвійського золотого|one=зімбабвійський золотий|few=зімбабвійські золоті|many=зімбабвійських золотих
 grouping	1
+list.conjunction.long	{0} і {1}|{0}, {1}|{0}, {1}|{0} і {1}
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.short	{0} і {1}|{0}, {1}|{0}, {1}|{0} і {1}
+list.disjunction.long	{0} або {1}|{0}, {1}|{0}, {1}|{0} або {1}
+list.disjunction.narrow	{0} або {1}|{0}, {1}|{0}, {1}|{0} або {1}
+list.disjunction.short	{0} або {1}|{0}, {1}|{0}, {1}|{0} або {1}
+list.unit.long	{0} і {1}|{0}, {1}|{0}, {1}|{0} і {1}
+list.unit.narrow	{0} і {1}|{0}, {1}|{0}, {1}|{0} і {1}
+list.unit.short	{0} і {1}|{0}, {1}|{0}, {1}|{0} і {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
+relative.long.day.auto	-2=позавчора|-1=учора|0=сьогодні|1=завтра|2=післязавтра
+relative.long.day.future	через {0} дня|one=через {0} день|few=через {0} дні|many=через {0} днів
+relative.long.day.past	{0} дня тому|one={0} день тому|few={0} дні тому|many={0} днів тому
+relative.long.hour.auto	0=цієї години
+relative.long.hour.future	через {0} години|one=через {0} годину|many=через {0} годин
+relative.long.hour.past	{0} години тому|one={0} годину тому|many={0} годин тому
+relative.long.minute.auto	0=цієї хвилини
+relative.long.minute.future	через {0} хвилини|one=через {0} хвилину|many=через {0} хвилин
+relative.long.minute.past	{0} хвилини тому|one={0} хвилину тому|many={0} хвилин тому
+relative.long.month.auto	-1=минулого місяця|0=цього місяця|1=наступного місяця
+relative.long.month.future	через {0} місяця|one=через {0} місяць|few=через {0} місяці|many=через {0} місяців
+relative.long.month.past	{0} місяця тому|one={0} місяць тому|few={0} місяці тому|many={0} місяців тому
+relative.long.quarter.auto	-1=минулого кварталу|0=цього кварталу|1=наступного кварталу
+relative.long.quarter.future	через {0} кварталу|one=через {0} квартал|few=через {0} квартали|many=через {0} кварталів
+relative.long.quarter.past	{0} кварталу тому|one={0} квартал тому|few={0} квартали тому|many={0} кварталів тому
+relative.long.second.auto	0=зараз
+relative.long.second.future	через {0} секунди|one=через {0} секунду|many=через {0} секунд
+relative.long.second.past	{0} секунди тому|one={0} секунду тому|many={0} секунд тому
+relative.long.week.auto	-1=минулого тижня|0=цього тижня|1=наступного тижня
+relative.long.week.future	через {0} тижня|one=через {0} тиждень|few=через {0} тижні|many=через {0} тижнів
+relative.long.week.past	{0} тижня тому|one={0} тиждень тому|few={0} тижні тому|many={0} тижнів тому
+relative.long.year.auto	-1=минулого року|0=цього року|1=наступного року
+relative.long.year.future	через {0} року|one=через {0} рік|few=через {0} роки|many=через {0} років
+relative.long.year.past	{0} року тому|one={0} рік тому|few={0} роки тому|many={0} років тому
+relative.narrow.day.auto	-2=позавчора|-1=учора|0=сьогодні|1=завтра|2=післязавтра
+relative.narrow.day.future	за {0} дн.
+relative.narrow.day.past	{0} дн. тому
+relative.narrow.hour.auto	0=цієї години
+relative.narrow.hour.future	за {0} год
+relative.narrow.hour.past	{0} год тому
+relative.narrow.minute.auto	0=цієї хвилини
+relative.narrow.minute.future	за {0} хв
+relative.narrow.minute.past	{0} хв тому
+relative.narrow.month.auto	-1=мин. міс.|0=цього міс.|1=наст. міс.
+relative.narrow.month.future	за {0} міс.
+relative.narrow.month.past	{0} міс. тому
+relative.narrow.quarter.auto	-1=минулого кв.|0=цього кв.|1=наступного кв.
+relative.narrow.quarter.future	за {0} кв.
+relative.narrow.quarter.past	{0} кв. тому
+relative.narrow.second.auto	0=зараз
+relative.narrow.second.future	за {0} с
+relative.narrow.second.past	{0} с тому
+relative.narrow.week.auto	-1=минулого тижня|0=цього тижня|1=наступного тижня
+relative.narrow.week.future	за {0} тиж.
+relative.narrow.week.past	{0} тиж. тому
+relative.narrow.year.auto	-1=торік|0=цього року|1=наст. р.
+relative.narrow.year.future	за {0} р.
+relative.narrow.year.past	{0} р. тому
+relative.short.day.auto	-2=позавчора|-1=учора|0=сьогодні|1=завтра|2=післязавтра
+relative.short.day.future	через {0} дн.
+relative.short.day.past	{0} дн. тому
+relative.short.hour.auto	0=цієї години
+relative.short.hour.future	через {0} год
+relative.short.hour.past	{0} год тому
+relative.short.minute.auto	0=цієї хвилини
+relative.short.minute.future	через {0} хв
+relative.short.minute.past	{0} хв тому
+relative.short.month.auto	-1=минулого місяця|0=цього місяця|1=наступного місяця
+relative.short.month.future	через {0} міс.
+relative.short.month.past	{0} міс. тому
+relative.short.quarter.auto	-1=минулого кв.|0=цього кв.|1=наступного кв.
+relative.short.quarter.future	через {0} кв.
+relative.short.quarter.past	{0} кв. тому
+relative.short.second.auto	0=зараз
+relative.short.second.future	через {0} с
+relative.short.second.past	{0} с тому
+relative.short.week.auto	-1=мин. тижня|0=цього тижня|1=наст. тижня
+relative.short.week.future	через {0} тиж.
+relative.short.week.past	{0} тиж. тому
+relative.short.year.auto	-1=торік|0=цьогоріч|1=наст. року
+relative.short.year.future	через {0} р.
+relative.short.year.past	{0} р. тому
 symbols.latn	,| |%|+|-|~|Е|∞|NaN|:||
 unit.long.acre	акри||{0} акра|one={0} акр|few={0} акри|many={0} акрів
 unit.long.bit	біти||{0} біта|one={0} біт|few={0} біти|many={0} бітів

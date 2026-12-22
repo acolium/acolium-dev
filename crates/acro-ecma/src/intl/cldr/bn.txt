@@ -227,9 +227,90 @@ currency.ZAR	দক্ষিণ আফ্রিকান রেন্ড||R
 currency.ZMW	জাম্বিয়ান কওয়াচা||ZK
 currency.ZWG	জিম্বাবায়েন গোল্ড|||জিম্বাবোয়েন গোল্ড
 grouping	1
+list.conjunction.long	{0} এবং {1}|{0}, {1}|{0}, {1}|{0} এবং {1}
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.short	{0} এবং {1}|{0}, {1}|{0}, {1}|{0} এবং {1}
+list.disjunction.long	{0} বা {1}|{0}, {1}|{0}, {1}|{0}, বা {1}
+list.disjunction.narrow	{0} বা {1}|{0}, {1}|{0}, {1}|{0}, বা {1}
+list.disjunction.short	{0} বা {1}|{0}, {1}|{0}, {1}|{0}, বা {1}
+list.unit.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 nu	beng|beng
 patterns.beng	#,##,##0.###|#,##0%|#,##,##0.00¤|#,##,##0.00 ¤|#,##,##0.00¤;(#,##,##0.00¤)|#,##,##0.00 ¤;(#,##,##0.00 ¤)|{0}–{1}
 patterns.latn	#,##,##0.###|#,##,##0%|#,##,##0.00¤|#,##,##0.00 ¤|#,##,##0.00¤;(#,##,##0.00¤)|#,##,##0.00 ¤;(#,##,##0.00 ¤)|{0}–{1}
+relative.long.day.auto	-2=গত পরশু|-1=গতকাল|0=আজ|1=আগামীকাল|2=আগামী পরশু
+relative.long.day.future	{0} দিনের মধ্যে
+relative.long.day.past	{0} দিন আগে
+relative.long.hour.auto	0=এই ঘণ্টায়
+relative.long.hour.future	{0} ঘণ্টায়
+relative.long.hour.past	{0} ঘণ্টা আগে
+relative.long.minute.auto	0=এই মিনিট
+relative.long.minute.future	{0} মিনিটে
+relative.long.minute.past	{0} মিনিট আগে
+relative.long.month.auto	-1=গত মাস|0=এই মাস|1=পরের মাস
+relative.long.month.future	{0} মাসে
+relative.long.month.past	{0} মাস আগে
+relative.long.quarter.auto	-1=গত ত্রৈমাসিক|0=এই ত্রৈমাসিক|1=পরের ত্রৈমাসিক
+relative.long.quarter.future	{0} ত্রৈমাসিকে
+relative.long.quarter.past	{0} ত্রৈমাসিক আগে
+relative.long.second.auto	0=এখন
+relative.long.second.future	{0} সেকেন্ডে
+relative.long.second.past	{0} সেকেন্ড পূর্বে|one={0} সেকেন্ড আগে
+relative.long.week.auto	-1=গত সপ্তাহ|0=এই সপ্তাহ|1=পরের সপ্তাহ
+relative.long.week.future	{0} সপ্তাহে
+relative.long.week.past	{0} সপ্তাহ আগে
+relative.long.year.auto	-1=গত বছর|0=এই বছর|1=পরের বছর
+relative.long.year.future	{0} বছরে
+relative.long.year.past	{0} বছর পূর্বে
+relative.narrow.day.auto	-2=গত পরশু|-1=গতকাল|0=আজ|1=আগামীকাল|2=আগামী পরশু
+relative.narrow.day.future	{0} দিনের মধ্যে
+relative.narrow.day.past	{0} দিন আগে
+relative.narrow.hour.auto	0=এই ঘণ্টায়
+relative.narrow.hour.future	{0} ঘণ্টায়
+relative.narrow.hour.past	{0} ঘণ্টা আগে
+relative.narrow.minute.auto	0=এই মিনিট
+relative.narrow.minute.future	{0} মিনিটে
+relative.narrow.minute.past	{0} মিনিট আগে
+relative.narrow.month.auto	-1=গত মাস|0=এই মাস|1=পরের মাস
+relative.narrow.month.future	{0} মাসে
+relative.narrow.month.past	{0} মাস আগে
+relative.narrow.quarter.auto	-1=গত ত্রৈমাসিক|0=এই ত্রৈমাসিক|1=পরের ত্রৈমাসিক
+relative.narrow.quarter.future	{0} ত্রৈমাসিকে
+relative.narrow.quarter.past	{0} ত্রৈমাসিক আগে
+relative.narrow.second.auto	0=এখন
+relative.narrow.second.future	{0} সেকেন্ডে
+relative.narrow.second.past	{0} সেকেন্ড আগে
+relative.narrow.week.auto	-1=গত সপ্তাহ|0=এই সপ্তাহ|1=পরের সপ্তাহ
+relative.narrow.week.future	{0} সপ্তাহে
+relative.narrow.week.past	{0} সপ্তাহ আগে
+relative.narrow.year.auto	-1=গত বছর|0=এই বছর|1=পরের বছর
+relative.narrow.year.future	{0} বছরে
+relative.narrow.year.past	{0} বছর পূর্বে
+relative.short.day.auto	-2=গত পরশু|-1=গতকাল|0=আজ|1=আগামীকাল|2=আগামী পরশু
+relative.short.day.future	{0} দিনের মধ্যে
+relative.short.day.past	{0} দিন আগে
+relative.short.hour.auto	0=এই ঘণ্টায়
+relative.short.hour.future	{0} ঘণ্টায়
+relative.short.hour.past	{0} ঘণ্টা আগে
+relative.short.minute.auto	0=এই মিনিট
+relative.short.minute.future	{0} মিনিটে
+relative.short.minute.past	{0} মিনিট আগে
+relative.short.month.auto	-1=গত মাস|0=এই মাস|1=পরের মাস
+relative.short.month.future	{0} মাসে
+relative.short.month.past	{0} মাস আগে
+relative.short.quarter.auto	-1=গত ত্রৈমাসিক|0=এই ত্রৈমাসিক|1=পরের ত্রৈমাসিক
+relative.short.quarter.future	{0} ত্রৈমাসিকে
+relative.short.quarter.past	{0} ত্রৈমাসিক আগে
+relative.short.second.auto	0=এখন
+relative.short.second.future	{0} সেকেন্ডে
+relative.short.second.past	{0} সেকেন্ড আগে
+relative.short.week.auto	-1=গত সপ্তাহ|0=এই সপ্তাহ|1=পরের সপ্তাহ
+relative.short.week.future	{0} সপ্তাহে
+relative.short.week.past	{0} সপ্তাহ আগে
+relative.short.year.auto	-1=গত বছর|0=এই বছর|1=পরের বছর
+relative.short.year.future	{0} বছরে
+relative.short.year.past	{0} বছর পূর্বে
 symbols.beng	.|,|%|+|-|~|E|∞|NaN|:||
 symbols.latn	.|,|%|+|-|~|E|∞|NaN|:||
 unit.long.acre	একর||{0} একর

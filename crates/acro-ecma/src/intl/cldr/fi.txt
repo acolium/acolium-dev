@@ -190,8 +190,89 @@ currency.ZAR	Etelä-Afrikan randi|||Etelä-Afrikan randia|one=Etelä-Afrikan ran
 currency.ZMW	Sambian kwacha|||Sambian kwachaa|one=Sambian kwacha
 currency.ZWG	Zimbabwen kulta|||Zimbabwen kultaa|one=Zimbabwen kulta
 grouping	1
+list.conjunction.long	{0} ja {1}|{0}, {1}|{0}, {1}|{0} ja {1}
+list.conjunction.narrow	{0} ja {1}|{0}, {1}|{0}, {1}|{0} ja {1}
+list.conjunction.short	{0} ja {1}|{0}, {1}|{0}, {1}|{0} ja {1}
+list.disjunction.long	{0} tai {1}|{0}, {1}|{0}, {1}|{0} tai {1}
+list.disjunction.narrow	{0} tai {1}|{0}, {1}|{0}, {1}|{0} tai {1}
+list.disjunction.short	{0} tai {1}|{0}, {1}|{0}, {1}|{0} tai {1}
+list.unit.long	{0} ja {1}|{0}, {1}|{0}, {1}|{0} ja {1}
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
+relative.long.day.auto	-2=toissa päivänä|-1=eilen|0=tänään|1=huomenna|2=ylihuomenna
+relative.long.day.future	{0} päivän päästä
+relative.long.day.past	{0} päivää sitten|one={0} päivä sitten
+relative.long.hour.auto	0=tämän tunnin aikana
+relative.long.hour.future	{0} tunnin päästä
+relative.long.hour.past	{0} tuntia sitten|one={0} tunti sitten
+relative.long.minute.auto	0=tämän minuutin aikana
+relative.long.minute.future	{0} minuutin päästä
+relative.long.minute.past	{0} minuuttia sitten|one={0} minuutti sitten
+relative.long.month.auto	-1=viime kuussa|0=tässä kuussa|1=ensi kuussa
+relative.long.month.future	{0} kuukauden päästä
+relative.long.month.past	{0} kuukautta sitten|one={0} kuukausi sitten
+relative.long.quarter.auto	-1=viime neljännesvuonna|0=tänä neljännesvuonna|1=ensi neljännesvuonna
+relative.long.quarter.future	{0} neljännesvuoden päästä
+relative.long.quarter.past	{0} neljännesvuotta sitten|one={0} neljännesvuosi sitten
+relative.long.second.auto	0=nyt
+relative.long.second.future	{0} sekunnin päästä
+relative.long.second.past	{0} sekuntia sitten|one={0} sekunti sitten
+relative.long.week.auto	-1=viime viikolla|0=tällä viikolla|1=ensi viikolla
+relative.long.week.future	{0} viikon päästä
+relative.long.week.past	{0} viikkoa sitten|one={0} viikko sitten
+relative.long.year.auto	-1=viime vuonna|0=tänä vuonna|1=ensi vuonna
+relative.long.year.future	{0} vuoden päästä
+relative.long.year.past	{0} vuotta sitten|one={0} vuosi sitten
+relative.narrow.day.auto	-2=toissap.|-1=eilen|0=tänään|1=huom.|2=ylihuom.
+relative.narrow.day.future	{0} pv päästä
+relative.narrow.day.past	{0} pv sitten
+relative.narrow.hour.auto	0=tunnin sisällä
+relative.narrow.hour.future	{0} t päästä
+relative.narrow.hour.past	{0} t sitten
+relative.narrow.minute.auto	0=minuutin sisällä
+relative.narrow.minute.future	{0} min päästä
+relative.narrow.minute.past	{0} min sitten
+relative.narrow.month.auto	-1=viime kk|0=tässä kk|1=ensi kk
+relative.narrow.month.future	{0} kk päästä
+relative.narrow.month.past	{0} kk sitten
+relative.narrow.quarter.auto	-1=viime nelj.|0=tänä nelj.|1=ensi nelj.
+relative.narrow.quarter.future	{0} nelj. päästä
+relative.narrow.quarter.past	{0} nelj. sitten
+relative.narrow.second.auto	0=nyt
+relative.narrow.second.future	{0} s päästä
+relative.narrow.second.past	{0} s sitten
+relative.narrow.week.auto	-1=viime vk|0=tällä vk|1=ensi vk
+relative.narrow.week.future	{0} vk päästä
+relative.narrow.week.past	{0} vk sitten
+relative.narrow.year.auto	-1=viime v|0=tänä v|1=ensi v
+relative.narrow.year.future	{0} v päästä
+relative.narrow.year.past	{0} v sitten
+relative.short.day.auto	-2=toissap.|-1=eilen|0=tänään|1=huom.|2=ylihuom.
+relative.short.day.future	{0} pv päästä
+relative.short.day.past	{0} pv sitten
+relative.short.hour.auto	0=tunnin sisällä
+relative.short.hour.future	{0} t päästä
+relative.short.hour.past	{0} t sitten
+relative.short.minute.auto	0=minuutin sisällä
+relative.short.minute.future	{0} min päästä
+relative.short.minute.past	{0} min sitten
+relative.short.month.auto	-1=viime kk|0=tässä kk|1=ensi kk
+relative.short.month.future	{0} kk päästä
+relative.short.month.past	{0} kk sitten
+relative.short.quarter.auto	-1=viime neljänneksenä|0=tänä neljänneksenä|1=ensi neljänneksenä
+relative.short.quarter.future	{0} neljänneksen päästä
+relative.short.quarter.past	{0} neljännestä sitten|one={0} neljännes sitten
+relative.short.second.auto	0=nyt
+relative.short.second.future	{0} s päästä
+relative.short.second.past	{0} s sitten
+relative.short.week.auto	-1=viime vk|0=tällä vk|1=ensi vk
+relative.short.week.future	{0} vk päästä
+relative.short.week.past	{0} vk sitten
+relative.short.year.auto	-1=viime v|0=tänä v|1=ensi v
+relative.short.year.future	{0} v päästä
+relative.short.year.past	{0} v sitten
 symbols.latn	,| |%|+|−|~|E|∞|epäluku|.||
 unit.long.acre	eekkerit||{0} eekkeriä|one={0} eekkeri
 unit.long.bit	bitit||{0} bittiä|one={0} bitti

@@ -190,8 +190,89 @@ currency.ZAR	sørafrikanske rand||R|sørafrikanske rand|one=sørafrikansk rand
 currency.ZMW	zambiske kwacha||ZK|zambiske kwacha|one=zambisk kwacha
 currency.ZWG	zimbabwiske gull|||zimbabwiske gull|one=zimbabwisk gull
 grouping	1
+list.conjunction.long	{0} og {1}|{0}, {1}|{0}, {1}|{0} og {1}
+list.conjunction.narrow	{0} og {1}|{0}, {1}|{0}, {1}|{0} og {1}
+list.conjunction.short	{0} og {1}|{0}, {1}|{0}, {1}|{0} og {1}
+list.disjunction.long	{0} eller {1}|{0}, {1}|{0}, {1}|{0} eller {1}
+list.disjunction.narrow	{0} eller {1}|{0}, {1}|{0}, {1}|{0} eller {1}
+list.disjunction.short	{0} eller {1}|{0}, {1}|{0}, {1}|{0} eller {1}
+list.unit.long	{0} og {1}|{0}, {1}|{0}, {1}|{0} og {1}
+list.unit.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤;-#,##0.00 ¤|#,##0.00 ¤|¤ #,##0.00;(¤ #,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}–{1}
+relative.long.day.auto	-2=i forgårs|-1=i går|0=i dag|1=i morgen|2=i overmorgen
+relative.long.day.future	om {0} døgn
+relative.long.day.past	for {0} døgn siden
+relative.long.hour.auto	0=denne timen
+relative.long.hour.future	om {0} timer|one=om {0} time
+relative.long.hour.past	for {0} timer siden|one=for {0} time siden
+relative.long.minute.auto	0=dette minuttet
+relative.long.minute.future	om {0} minutter|one=om {0} minutt
+relative.long.minute.past	for {0} minutter siden|one=for {0} minutt siden
+relative.long.month.auto	-1=forrige måned|0=denne måneden|1=neste måned
+relative.long.month.future	om {0} måneder|one=om {0} måned
+relative.long.month.past	for {0} måneder siden|one=for {0} måned siden
+relative.long.quarter.auto	-1=forrige kvartal|0=dette kvartalet|1=neste kvartal
+relative.long.quarter.future	om {0} kvartaler|one=om {0} kvartal
+relative.long.quarter.past	for {0} kvartaler siden|one=for {0} kvartal siden
+relative.long.second.auto	0=nå
+relative.long.second.future	om {0} sekunder|one=om {0} sekund
+relative.long.second.past	for {0} sekunder siden|one=for {0} sekund siden
+relative.long.week.auto	-1=forrige uke|0=denne uken|1=neste uke
+relative.long.week.future	om {0} uker|one=om {0} uke
+relative.long.week.past	for {0} uker siden|one=for {0} uke siden
+relative.long.year.auto	-1=i fjor|0=i år|1=neste år
+relative.long.year.future	om {0} år
+relative.long.year.past	for {0} år siden
+relative.narrow.day.auto	-2=-2 d.|-1=i går|0=i dag|1=i morgen|2=+2 d.
+relative.narrow.day.future	+{0} d.
+relative.narrow.day.past	-{0} d.
+relative.narrow.hour.auto	0=denne timen
+relative.narrow.hour.future	+{0} t
+relative.narrow.hour.past	-{0} t
+relative.narrow.minute.auto	0=dette minuttet
+relative.narrow.minute.future	+{0} min
+relative.narrow.minute.past	-{0} min
+relative.narrow.month.auto	-1=forrige md.|0=denne md.|1=neste md.
+relative.narrow.month.future	+{0} md.
+relative.narrow.month.past	-{0} md.
+relative.narrow.quarter.auto	-1=forrige kv.|0=dette kv.|1=neste kv.
+relative.narrow.quarter.future	+{0} kv.
+relative.narrow.quarter.past	-{0} kv.
+relative.narrow.second.auto	0=nå
+relative.narrow.second.future	+{0} s
+relative.narrow.second.past	-{0} s
+relative.narrow.week.auto	-1=forrige uke|0=denne uken|1=neste uke
+relative.narrow.week.future	om {0} u.
+relative.narrow.week.past	for {0} u. siden
+relative.narrow.year.auto	-1=i fjor|0=i år|1=neste år
+relative.narrow.year.future	+{0} år
+relative.narrow.year.past	-{0} år
+relative.short.day.auto	-2=i forgårs|-1=i går|0=i dag|1=i morgen|2=i overmorgen
+relative.short.day.future	om {0} d.
+relative.short.day.past	for {0} d. siden
+relative.short.hour.auto	0=denne timen
+relative.short.hour.future	om {0} t
+relative.short.hour.past	for {0} t siden
+relative.short.minute.auto	0=dette minuttet
+relative.short.minute.future	om {0} min
+relative.short.minute.past	for {0} min siden
+relative.short.month.auto	-1=forrige md.|0=denne md.|1=neste md.
+relative.short.month.future	om {0} md.
+relative.short.month.past	for {0} md. siden
+relative.short.quarter.auto	-1=forrige kv.|0=dette kv.|1=neste kv.
+relative.short.quarter.future	om {0} kv.
+relative.short.quarter.past	for {0} kv. siden
+relative.short.second.auto	0=nå
+relative.short.second.future	om {0} sek
+relative.short.second.past	for {0} sek siden
+relative.short.week.auto	-1=forrige uke|0=denne uken|1=neste uke
+relative.short.week.future	om {0} u.
+relative.short.week.past	for {0} u. siden
+relative.short.year.auto	-1=i fjor|0=i år|1=neste år
+relative.short.year.future	om {0} år
+relative.short.year.past	for {0} år siden
 symbols.latn	,| |%|+|−|ca.|E|∞|NaN|:||
 unit.long.acre	acre||{0} acre
 unit.long.bit	bit||{0} bit

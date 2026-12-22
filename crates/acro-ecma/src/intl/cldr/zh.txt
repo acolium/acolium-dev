@@ -227,9 +227,90 @@ currency.ZAR	南非兰特||R
 currency.ZMW	赞比亚克瓦查||ZK
 currency.ZWG	津巴布韦金元||
 grouping	1
+list.conjunction.long	{0}和{1}|{0}、{1}|{0}、{1}|{0}和{1}
+list.conjunction.narrow	{0}、{1}|{0}、{1}|{0}、{1}|{0}、{1}
+list.conjunction.short	{0}和{1}|{0}、{1}|{0}、{1}|{0}和{1}
+list.disjunction.long	{0}或{1}|{0}、{1}|{0}、{1}|{0}或{1}
+list.disjunction.narrow	{0}或{1}|{0}、{1}|{0}、{1}|{0}或{1}
+list.disjunction.short	{0}或{1}|{0}、{1}|{0}、{1}|{0}或{1}
+list.unit.long	{0}{1}|{0}{1}|{0}{1}|{0}{1}
+list.unit.narrow	{0}{1}|{0}{1}|{0}{1}|{0}{1}
+list.unit.short	{0}{1}|{0}{1}|{0}{1}|{0}{1}
 nu	latn|hanidec
 patterns.hanidec	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}-{1}
 patterns.latn	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}-{1}
+relative.long.day.auto	-2=前天|-1=昨天|0=今天|1=明天|2=后天
+relative.long.day.future	{0}天后
+relative.long.day.past	{0}天前
+relative.long.hour.auto	0=这一时间 / 此时
+relative.long.hour.future	{0}小时后
+relative.long.hour.past	{0}小时前
+relative.long.minute.auto	0=此刻
+relative.long.minute.future	{0}分钟后
+relative.long.minute.past	{0}分钟前
+relative.long.month.auto	-1=上个月|0=本月|1=下个月
+relative.long.month.future	{0}个月后
+relative.long.month.past	{0}个月前
+relative.long.quarter.auto	-1=上季度|0=本季度|1=下季度
+relative.long.quarter.future	{0}个季度后
+relative.long.quarter.past	{0}个季度前
+relative.long.second.auto	0=现在
+relative.long.second.future	{0}秒钟后
+relative.long.second.past	{0}秒钟前
+relative.long.week.auto	-1=上周|0=本周|1=下周
+relative.long.week.future	{0}周后
+relative.long.week.past	{0}周前
+relative.long.year.auto	-1=去年|0=今年|1=明年
+relative.long.year.future	{0}年后
+relative.long.year.past	{0}年前
+relative.narrow.day.auto	-2=前天|-1=昨天|0=今天|1=明天|2=后天
+relative.narrow.day.future	{0}天后
+relative.narrow.day.past	{0}天前
+relative.narrow.hour.auto	0=这一时间 / 此时
+relative.narrow.hour.future	{0}小时后
+relative.narrow.hour.past	{0}小时前
+relative.narrow.minute.auto	0=此刻
+relative.narrow.minute.future	{0}分钟后
+relative.narrow.minute.past	{0}分钟前
+relative.narrow.month.auto	-1=上个月|0=本月|1=下个月
+relative.narrow.month.future	{0}个月后
+relative.narrow.month.past	{0}个月前
+relative.narrow.quarter.auto	-1=上季度|0=本季度|1=下季度
+relative.narrow.quarter.future	{0}个季度后
+relative.narrow.quarter.past	{0}个季度前
+relative.narrow.second.auto	0=现在
+relative.narrow.second.future	{0}秒后
+relative.narrow.second.past	{0}秒前
+relative.narrow.week.auto	-1=上周|0=本周|1=下周
+relative.narrow.week.future	{0}周后
+relative.narrow.week.past	{0}周前
+relative.narrow.year.auto	-1=去年|0=今年|1=明年
+relative.narrow.year.future	{0}年后
+relative.narrow.year.past	{0}年前
+relative.short.day.auto	-2=前天|-1=昨天|0=今天|1=明天|2=后天
+relative.short.day.future	{0}天后
+relative.short.day.past	{0}天前
+relative.short.hour.auto	0=这一时间 / 此时
+relative.short.hour.future	{0}小时后
+relative.short.hour.past	{0}小时前
+relative.short.minute.auto	0=此刻
+relative.short.minute.future	{0}分钟后
+relative.short.minute.past	{0}分钟前
+relative.short.month.auto	-1=上个月|0=本月|1=下个月
+relative.short.month.future	{0}个月后
+relative.short.month.past	{0}个月前
+relative.short.quarter.auto	-1=上季度|0=本季度|1=下季度
+relative.short.quarter.future	{0}个季度后
+relative.short.quarter.past	{0}个季度前
+relative.short.second.auto	0=现在
+relative.short.second.future	{0}秒后
+relative.short.second.past	{0}秒前
+relative.short.week.auto	-1=上周|0=本周|1=下周
+relative.short.week.future	{0}周后
+relative.short.week.past	{0}周前
+relative.short.year.auto	-1=去年|0=今年|1=明年
+relative.short.year.future	{0}年后
+relative.short.year.past	{0}年前
 symbols.hanidec	.|,|%|+|-|~|E|∞|NaN|:||
 symbols.latn	.|,|%|+|-|~|E|∞|NaN|:||
 unit.long.acre	英亩||{0}英亩
@@ -391,6 +472,8 @@ currency-name.latn	{0} {1}
 currency.CNY	人民币|CN¥|¥
 currency.KYD	开曼群岛元||$
 currency.NIO	尼加拉瓜科多巴||C$
+relative.long.second.future	{0}秒后
+relative.long.second.past	{0}秒前
 unit.long.per	{0}/{1}
 unit.long.second	秒钟|{0}/秒|{0}秒
 =zh-Hans-MO
@@ -398,6 +481,8 @@ currency-name.latn	{0} {1}
 currency.CNY	人民币|CN¥|¥
 currency.MOP	澳门币|MOP$||澳门元
 currency.NIO	尼加拉瓜科多巴||C$
+relative.long.second.future	{0}秒后
+relative.long.second.past	{0}秒前
 unit.long.per	{0}/{1}
 unit.long.second	秒钟|{0}/秒|{0}秒
 =zh-Hans-MY
@@ -407,6 +492,8 @@ currency-name.latn	{0} {1}
 currency.CNY	人民币|CN¥|¥
 currency.NIO	尼加拉瓜科多巴||C$
 currency.SGD	新加坡元|$|
+relative.long.second.future	{0}秒后
+relative.long.second.past	{0}秒前
 unit.long.per	{0}/{1}
 unit.long.second	秒钟|{0}/秒|{0}秒
 =zh-Hant
@@ -638,9 +725,90 @@ currency.ZAR	南非蘭特||R
 currency.ZMW	尚比亞克瓦查||ZK
 currency.ZWG	辛巴威金||
 grouping	1
+list.conjunction.long	{0}和{1}|{0}、{1}|{0}、{1}|{0}和{1}
+list.conjunction.narrow	{0}、{1}|{0}、{1}|{0}、{1}|{0}和{1}
+list.conjunction.short	{0}和{1}|{0}、{1}|{0}、{1}|{0}和{1}
+list.disjunction.long	{0}或{1}|{0}、{1}|{0}、{1}|{0}或{1}
+list.disjunction.narrow	{0}或{1}|{0}、{1}|{0}、{1}|{0}或{1}
+list.disjunction.short	{0}或{1}|{0}、{1}|{0}、{1}|{0}或{1}
+list.unit.long	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.narrow	{0}{1}|{0}{1}|{0}{1}|{0}{1}
+list.unit.short	{0} {1}|{0} {1}|{0} {1}|{0} {1}
 nu	latn|hanidec
 patterns.hanidec	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}-{1}
 patterns.latn	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}-{1}
+relative.long.day.auto	-2=前天|-1=昨天|0=今天|1=明天|2=後天
+relative.long.day.future	{0} 天後
+relative.long.day.past	{0} 天前
+relative.long.hour.auto	0=這一小時
+relative.long.hour.future	{0} 小時後
+relative.long.hour.past	{0} 小時前
+relative.long.minute.auto	0=這一分鐘
+relative.long.minute.future	{0} 分鐘後
+relative.long.minute.past	{0} 分鐘前
+relative.long.month.auto	-1=上個月|0=本月|1=下個月
+relative.long.month.future	{0} 個月後
+relative.long.month.past	{0} 個月前
+relative.long.quarter.auto	-1=上一季|0=這一季|1=下一季
+relative.long.quarter.future	{0} 季後
+relative.long.quarter.past	{0} 季前
+relative.long.second.auto	0=現在
+relative.long.second.future	{0} 秒後
+relative.long.second.past	{0} 秒前
+relative.long.week.auto	-1=上週|0=本週|1=下週
+relative.long.week.future	{0} 週後
+relative.long.week.past	{0} 週前
+relative.long.year.auto	-1=去年|0=今年|1=明年
+relative.long.year.future	{0} 年後
+relative.long.year.past	{0} 年前
+relative.narrow.day.auto	-2=前天|-1=昨天|0=今天|1=明天|2=後天
+relative.narrow.day.future	{0} 天後
+relative.narrow.day.past	{0} 天前
+relative.narrow.hour.auto	0=這一小時
+relative.narrow.hour.future	{0} 小時後
+relative.narrow.hour.past	{0} 小時前
+relative.narrow.minute.auto	0=這一分鐘
+relative.narrow.minute.future	{0} 分鐘後
+relative.narrow.minute.past	{0} 分鐘前
+relative.narrow.month.auto	-1=上個月|0=本月|1=下個月
+relative.narrow.month.future	{0} 個月後
+relative.narrow.month.past	{0} 個月前
+relative.narrow.quarter.auto	-1=上一季|0=這一季|1=下一季
+relative.narrow.quarter.future	{0} 季後
+relative.narrow.quarter.past	{0} 季前
+relative.narrow.second.auto	0=現在
+relative.narrow.second.future	{0} 秒後
+relative.narrow.second.past	{0} 秒前
+relative.narrow.week.auto	-1=上週|0=本週|1=下週
+relative.narrow.week.future	{0} 週後
+relative.narrow.week.past	{0} 週前
+relative.narrow.year.auto	-1=去年|0=今年|1=明年
+relative.narrow.year.future	{0} 年後
+relative.narrow.year.past	{0} 年前
+relative.short.day.auto	-2=前天|-1=昨天|0=今天|1=明天|2=後天
+relative.short.day.future	{0} 天後
+relative.short.day.past	{0} 天前
+relative.short.hour.auto	0=這一小時
+relative.short.hour.future	{0} 小時後
+relative.short.hour.past	{0} 小時前
+relative.short.minute.auto	0=這一分鐘
+relative.short.minute.future	{0} 分鐘後
+relative.short.minute.past	{0} 分鐘前
+relative.short.month.auto	-1=上個月|0=本月|1=下個月
+relative.short.month.future	{0} 個月後
+relative.short.month.past	{0} 個月前
+relative.short.quarter.auto	-1=上一季|0=這一季|1=下一季
+relative.short.quarter.future	{0} 季後
+relative.short.quarter.past	{0} 季前
+relative.short.second.auto	0=現在
+relative.short.second.future	{0} 秒後
+relative.short.second.past	{0} 秒前
+relative.short.week.auto	-1=上週|0=本週|1=下週
+relative.short.week.future	{0} 週後
+relative.short.week.past	{0} 週前
+relative.short.year.auto	-1=去年|0=今年|1=明年
+relative.short.year.future	{0} 年後
+relative.short.year.past	{0} 年前
 symbols.hanidec	.|,|%|+|-|~|E|∞|非數值|:||
 symbols.latn	.|,|%|+|-|~|E|∞|非數值|:||
 unit.long.acre	英畝||{0} 英畝
@@ -929,6 +1097,51 @@ currency.XOF	多哥非洲共同體法郎|F CFA||西非法郎
 currency.YER	也門里雅||
 currency.ZMW	贊比亞克瓦查||ZK
 currency.ZWG	津布巴韋金||
+list.conjunction.long	{0}及{1}|{0}、{1}|{0}、{1}|{0}及{1}
+list.conjunction.narrow	{0}及{1}|{0}、{1}|{0}、{1}|{0}及{1}
+list.conjunction.short	{0}及{1}|{0}、{1}|{0}、{1}|{0}及{1}
+relative.long.day.auto	-2=前日|-1=昨日|0=今日|1=明日|2=後日
+relative.long.day.future	{0} 日後
+relative.long.day.past	{0} 日前
+relative.long.hour.auto	0=這個小時
+relative.long.minute.auto	0=這分鐘
+relative.long.quarter.auto	-1=上一季|0=今季|1=下一季
+relative.long.week.auto	-1=上星期|0=本星期|1=下星期
+relative.long.week.future	{0} 星期後
+relative.long.week.past	{0} 星期前
+relative.long.year.auto	-1=上年|0=今年|1=下年
+relative.narrow.day.auto	-2=前日|-1=昨日|0=今日|1=明日|2=後日
+relative.narrow.day.future	{0}日後
+relative.narrow.day.past	{0}日前
+relative.narrow.hour.auto	0=這個小時
+relative.narrow.hour.future	{0}小時後
+relative.narrow.hour.past	{0}小時前
+relative.narrow.minute.auto	0=這分鐘
+relative.narrow.minute.future	{0}分後
+relative.narrow.minute.past	{0}分前
+relative.narrow.month.future	{0}個月後
+relative.narrow.month.past	{0}個月前
+relative.narrow.quarter.auto	-1=上季|0=今季|1=下季
+relative.narrow.quarter.future	+{0}Q
+relative.narrow.quarter.past	-{0}Q
+relative.narrow.second.future	{0}秒後
+relative.narrow.second.past	{0}秒前
+relative.narrow.week.auto	-1=上星期|0=本星期|1=下星期
+relative.narrow.week.future	{0}星期後
+relative.narrow.week.past	{0}星期前
+relative.narrow.year.auto	-1=上年|0=今年|1=下年
+relative.narrow.year.future	{0}年後
+relative.narrow.year.past	{0}年前
+relative.short.day.auto	-2=前日|-1=昨日|0=今日|1=明日|2=後日
+relative.short.day.future	{0} 日後
+relative.short.day.past	{0} 日前
+relative.short.hour.auto	0=這個小時
+relative.short.minute.auto	0=這分鐘
+relative.short.quarter.auto	-1=上季|0=今季|1=下季
+relative.short.week.auto	-1=上星期|0=本星期|1=下星期
+relative.short.week.future	{0} 星期後
+relative.short.week.past	{0} 星期前
+relative.short.year.auto	-1=上年|0=今年|1=下年
 unit.long.bit	位元||{0} 個位元
 unit.long.byte	位元組||{0} 位元組
 unit.long.celsius	攝氏度||攝氏 {0} 度

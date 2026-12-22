@@ -205,8 +205,89 @@ currency.ZAR	南アフリカ ランド||R
 currency.ZMW	ザンビア クワチャ||ZK
 currency.ZWG	ジンバブエ ゴールド||
 grouping	1
+list.conjunction.long	{0}、{1}|{0}、{1}|{0}、{1}|{0}、{1}
+list.conjunction.narrow	{0}、{1}|{0}、{1}|{0}、{1}|{0}、{1}
+list.conjunction.short	{0}、{1}|{0}、{1}|{0}、{1}|{0}、{1}
+list.disjunction.long	{0}または{1}|{0}、{1}|{0}、{1}|{0}、または{1}
+list.disjunction.narrow	{0}または{1}|{0}、{1}|{0}、{1}|{0}、または{1}
+list.disjunction.short	{0}または{1}|{0}、{1}|{0}、{1}|{0}、または{1}
+list.unit.long	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.narrow	{0}{1}|{0}{1}|{0}{1}|{0}{1}
+list.unit.short	{0} {1}|{0} {1}|{0} {1}|{0} {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}～{1}
+relative.long.day.auto	-2=一昨日|-1=昨日|0=今日|1=明日|2=明後日
+relative.long.day.future	{0} 日後
+relative.long.day.past	{0} 日前
+relative.long.hour.auto	0=1 時間以内
+relative.long.hour.future	{0} 時間後
+relative.long.hour.past	{0} 時間前
+relative.long.minute.auto	0=1 分以内
+relative.long.minute.future	{0} 分後
+relative.long.minute.past	{0} 分前
+relative.long.month.auto	-1=先月|0=今月|1=来月
+relative.long.month.future	{0} か月後
+relative.long.month.past	{0} か月前
+relative.long.quarter.auto	-1=前四半期|0=今四半期|1=翌四半期
+relative.long.quarter.future	{0} 四半期後
+relative.long.quarter.past	{0} 四半期前
+relative.long.second.auto	0=今
+relative.long.second.future	{0} 秒後
+relative.long.second.past	{0} 秒前
+relative.long.week.auto	-1=先週|0=今週|1=来週
+relative.long.week.future	{0} 週間後
+relative.long.week.past	{0} 週間前
+relative.long.year.auto	-1=昨年|0=今年|1=来年
+relative.long.year.future	{0} 年後
+relative.long.year.past	{0} 年前
+relative.narrow.day.auto	-2=一昨日|-1=昨日|0=今日|1=明日|2=明後日
+relative.narrow.day.future	{0}日後
+relative.narrow.day.past	{0}日前
+relative.narrow.hour.auto	0=1 時間以内
+relative.narrow.hour.future	{0}時間後
+relative.narrow.hour.past	{0}時間前
+relative.narrow.minute.auto	0=1 分以内
+relative.narrow.minute.future	{0}分後
+relative.narrow.minute.past	{0}分前
+relative.narrow.month.auto	-1=先月|0=今月|1=来月
+relative.narrow.month.future	{0}か月後
+relative.narrow.month.past	{0}か月前
+relative.narrow.quarter.auto	-1=前四半期|0=今四半期|1=翌四半期
+relative.narrow.quarter.future	{0}四半期後
+relative.narrow.quarter.past	{0}四半期前
+relative.narrow.second.auto	0=今
+relative.narrow.second.future	{0}秒後
+relative.narrow.second.past	{0}秒前
+relative.narrow.week.auto	-1=先週|0=今週|1=来週
+relative.narrow.week.future	{0}週間後
+relative.narrow.week.past	{0}週間前
+relative.narrow.year.auto	-1=昨年|0=今年|1=来年
+relative.narrow.year.future	{0}年後
+relative.narrow.year.past	{0}年前
+relative.short.day.auto	-2=一昨日|-1=昨日|0=今日|1=明日|2=明後日
+relative.short.day.future	{0} 日後
+relative.short.day.past	{0} 日前
+relative.short.hour.auto	0=1 時間以内
+relative.short.hour.future	{0} 時間後
+relative.short.hour.past	{0} 時間前
+relative.short.minute.auto	0=1 分以内
+relative.short.minute.future	{0} 分後
+relative.short.minute.past	{0} 分前
+relative.short.month.auto	-1=先月|0=今月|1=来月
+relative.short.month.future	{0} か月後
+relative.short.month.past	{0} か月前
+relative.short.quarter.auto	-1=前四半期|0=今四半期|1=翌四半期
+relative.short.quarter.future	{0} 四半期後
+relative.short.quarter.past	{0} 四半期前
+relative.short.second.auto	0=今
+relative.short.second.future	{0} 秒後
+relative.short.second.past	{0} 秒前
+relative.short.week.auto	-1=先週|0=今週|1=来週
+relative.short.week.future	{0} 週間後
+relative.short.week.past	{0} 週間前
+relative.short.year.auto	-1=昨年|0=今年|1=来年
+relative.short.year.future	{0} 年後
+relative.short.year.past	{0} 年前
 symbols.latn	.|,|%|+|-|約|E|∞|NaN|:||
 unit.long.acre	エーカー||{0} エーカー
 unit.long.bit	ビット||{0} ビット

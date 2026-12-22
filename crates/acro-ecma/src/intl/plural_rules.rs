@@ -12,7 +12,7 @@ use super::{Op, PLURAL_RULES, arg, canonicalize_locale_list, coerce_options, inc
 use crate::temporal::string_value;
 use crate::typed_array_builtins::prototype_from_new_target;
 use crate::value::Value;
-use crate::vm::{ErrorKind, Vm, VmResult};
+use crate::vm::{Vm, VmResult};
 
 const TYPES: [&str; 2] = ["cardinal", "ordinal"];
 
@@ -40,10 +40,7 @@ fn construct(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
 
 /// The number options of a PluralRules object, and whether it is ordinal.
 fn stored(slots: &[Value]) -> (NumberOptions, bool) {
-    let number = |index: usize| {
-        let slot = slots.get(index).and_then(|slot| slot.as_number());
-        slot.unwrap_or(0.0) as usize
-    };
+    let number = |index: usize| super::index_at(slots, index);
     let locale = Locale::at(number(1));
     let mut format = NumberOptions::new(locale, default_numbering(locale));
     format.notation = Notation::from_index(number(3));
@@ -53,18 +50,8 @@ fn stored(slots: &[Value]) -> (NumberOptions, bool) {
 }
 
 /// Runs the PluralRules function `op`.
-pub(super) fn dispatch(
-    vm: &mut Vm,
-    op: Op,
-    this: Value,
-    args: &[Value],
-    is_construct: bool,
-) -> VmResult<Value> {
+pub(super) fn dispatch(vm: &mut Vm, op: Op, this: Value, args: &[Value]) -> VmResult<Value> {
     if op == Op::PluralRulesCtor {
-        if !is_construct {
-            let message = "Intl.PluralRules must be called with new";
-            return Err(vm.throw_error(ErrorKind::Type, message));
-        }
         return construct(vm, args);
     }
     let Some(slots) = super::slots(vm, this, PLURAL_RULES)? else {

@@ -190,8 +190,89 @@ currency.ZAR	rand sudafricano||R|rand sudafricani|one=rand sudafricano
 currency.ZMW	kwacha zambiano||ZK|kwacha zambiani|one=kwacha zambiano
 currency.ZWG	Zimbabwe Gold||
 grouping	2
+list.conjunction.long	{0} e {1}|{0}, {1}|{0}, {1}|{0} e {1}
+list.conjunction.narrow	{0} e {1}|{0}, {1}|{0}, {1}|{0} e {1}
+list.conjunction.short	{0} e {1}|{0}, {1}|{0}, {1}|{0} e {1}
+list.disjunction.long	{0} o {1}|{0}, {1}|{0}, {1}|{0} o {1}
+list.disjunction.narrow	{0} o {1}|{0}, {1}|{0}, {1}|{0} o {1}
+list.disjunction.short	{0} o {1}|{0}, {1}|{0}, {1}|{0} o {1}
+list.unit.long	{0} e {1}|{0}, {1}|{0}, {1}|{0} e {1}
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.short	{0} e {1}|{0}, {1}|{0}, {1}|{0} e {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}-{1}
+relative.long.day.auto	-2=l’altro ieri|-1=ieri|0=oggi|1=domani|2=dopodomani
+relative.long.day.future	tra {0} giorni|one=tra {0} giorno
+relative.long.day.past	{0} giorni fa|one={0} giorno fa
+relative.long.hour.auto	0=quest’ora
+relative.long.hour.future	tra {0} ore|one=tra {0} ora
+relative.long.hour.past	{0} ore fa|one={0} ora fa
+relative.long.minute.auto	0=questo minuto
+relative.long.minute.future	tra {0} minuti|one=tra {0} minuto
+relative.long.minute.past	{0} minuti fa|one={0} minuto fa
+relative.long.month.auto	-1=mese scorso|0=questo mese|1=mese prossimo
+relative.long.month.future	tra {0} mesi|one=tra {0} mese
+relative.long.month.past	{0} mesi fa|one={0} mese fa
+relative.long.quarter.auto	-1=trimestre scorso|0=questo trimestre|1=trimestre prossimo
+relative.long.quarter.future	tra {0} trimestri|one=tra {0} trimestre
+relative.long.quarter.past	{0} trimestri fa|one={0} trimestre fa
+relative.long.second.auto	0=ora
+relative.long.second.future	tra {0} secondi|one=tra {0} secondo
+relative.long.second.past	{0} secondi fa|one={0} secondo fa
+relative.long.week.auto	-1=settimana scorsa|0=questa settimana|1=settimana prossima
+relative.long.week.future	tra {0} settimane|one=tra {0} settimana
+relative.long.week.past	{0} settimane fa|one={0} settimana fa
+relative.long.year.auto	-1=anno scorso|0=quest’anno|1=anno prossimo
+relative.long.year.future	tra {0} anni|one=tra {0} anno
+relative.long.year.past	{0} anni fa|one={0} anno fa
+relative.narrow.day.auto	-2=l’altro ieri|-1=ieri|0=oggi|1=domani|2=dopodomani
+relative.narrow.day.future	tra {0} gg|one=tra {0} g
+relative.narrow.day.past	{0} gg fa|one={0} g fa
+relative.narrow.hour.auto	0=quest’ora
+relative.narrow.hour.future	tra {0} h
+relative.narrow.hour.past	{0} h fa
+relative.narrow.minute.auto	0=questo minuto
+relative.narrow.minute.future	tra {0} min
+relative.narrow.minute.past	{0} min fa
+relative.narrow.month.auto	-1=mese scorso|0=questo mese|1=mese prossimo
+relative.narrow.month.future	tra {0} mesi|one=tra {0} mese
+relative.narrow.month.past	{0} mesi fa|one={0} mese fa
+relative.narrow.quarter.auto	-1=trim. scorso|0=questo trim.|1=trim. prossimo
+relative.narrow.quarter.future	tra {0} trim.
+relative.narrow.quarter.past	{0} trim. fa
+relative.narrow.second.auto	0=ora
+relative.narrow.second.future	tra {0} s
+relative.narrow.second.past	{0} s fa
+relative.narrow.week.auto	-1=sett. scorsa|0=questa sett.|1=sett. prossima
+relative.narrow.week.future	tra {0} sett.
+relative.narrow.week.past	{0} sett. fa
+relative.narrow.year.auto	-1=anno scorso|0=quest’anno|1=anno prossimo
+relative.narrow.year.future	tra {0} anni|one=tra {0} anno
+relative.narrow.year.past	{0} anni fa|one={0} anno fa
+relative.short.day.auto	-2=l’altro ieri|-1=ieri|0=oggi|1=domani|2=dopodomani
+relative.short.day.future	tra {0} gg|one=tra {0} g
+relative.short.day.past	{0} gg fa|one={0} g fa
+relative.short.hour.auto	0=quest’ora
+relative.short.hour.future	tra {0} h
+relative.short.hour.past	{0} h fa
+relative.short.minute.auto	0=questo minuto
+relative.short.minute.future	tra {0} min
+relative.short.minute.past	{0} min fa
+relative.short.month.auto	-1=mese scorso|0=questo mese|1=mese prossimo
+relative.short.month.future	tra {0} mesi|one=tra {0} mese
+relative.short.month.past	{0} mesi fa|one={0} mese fa
+relative.short.quarter.auto	-1=trim. scorso|0=questo trim.|1=trim. prossimo
+relative.short.quarter.future	tra {0} trim.
+relative.short.quarter.past	{0} trim. fa
+relative.short.second.auto	0=ora
+relative.short.second.future	tra {0} sec.
+relative.short.second.past	{0} sec. fa
+relative.short.week.auto	-1=sett. scorsa|0=questa sett.|1=sett. prossima
+relative.short.week.future	tra {0} sett.
+relative.short.week.past	{0} sett. fa
+relative.short.year.auto	-1=anno scorso|0=quest’anno|1=anno prossimo
+relative.short.year.future	tra {0} anni|one=tra {0} anno
+relative.short.year.past	{0} anni fa|one={0} anno fa
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
 unit.long.acre	acri||{0} acri|one={0} acro
 unit.long.bit	bit||{0} bit

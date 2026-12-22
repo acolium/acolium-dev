@@ -190,8 +190,89 @@ currency.ZAR	Güney Afrika randı||R
 currency.ZMW	Zambiya kvaçası||ZK
 currency.ZWG	Zimbabve altını||
 grouping	1
+list.conjunction.long	{0} ve {1}|{0}, {1}|{0}, {1}|{0} ve {1}
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.short	{0} ve {1}|{0}, {1}|{0}, {1}|{0} ve {1}
+list.disjunction.long	{0} veya {1}|{0}, {1}|{0}, {1}|{0} veya {1}
+list.disjunction.narrow	{0} veya {1}|{0}, {1}|{0}, {1}|{0} veya {1}
+list.disjunction.short	{0} veya {1}|{0}, {1}|{0}, {1}|{0} veya {1}
+list.unit.long	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.short	{0} {1}|{0} {1}|{0} {1}|{0} {1}
 nu	latn|latn
 patterns.latn	#,##0.###|%#,##0|¤#,##0.00|¤ #,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}–{1}
+relative.long.day.auto	-2=evvelsi gün|-1=dün|0=bugün|1=yarın|2=öbür gün
+relative.long.day.future	{0} gün sonra
+relative.long.day.past	{0} gün önce
+relative.long.hour.auto	0=bu saat
+relative.long.hour.future	{0} saat sonra
+relative.long.hour.past	{0} saat önce
+relative.long.minute.auto	0=bu dakika
+relative.long.minute.future	{0} dakika sonra
+relative.long.minute.past	{0} dakika önce
+relative.long.month.auto	-1=geçen ay|0=bu ay|1=gelecek ay
+relative.long.month.future	{0} ay sonra
+relative.long.month.past	{0} ay önce
+relative.long.quarter.auto	-1=geçen çeyrek|0=bu çeyrek|1=gelecek çeyrek
+relative.long.quarter.future	{0} çeyrek sonra
+relative.long.quarter.past	{0} çeyrek önce
+relative.long.second.auto	0=şimdi
+relative.long.second.future	{0} saniye sonra
+relative.long.second.past	{0} saniye önce
+relative.long.week.auto	-1=geçen hafta|0=bu hafta|1=gelecek hafta
+relative.long.week.future	{0} hafta sonra
+relative.long.week.past	{0} hafta önce
+relative.long.year.auto	-1=geçen yıl|0=bu yıl|1=gelecek yıl
+relative.long.year.future	{0} yıl sonra
+relative.long.year.past	{0} yıl önce
+relative.narrow.day.auto	-2=evvelsi gün|-1=dün|0=bugün|1=yarın|2=öbür gün
+relative.narrow.day.future	{0} gün sonra
+relative.narrow.day.past	{0} gün önce
+relative.narrow.hour.auto	0=bu saat
+relative.narrow.hour.future	{0} sa. sonra
+relative.narrow.hour.past	{0} sa. önce
+relative.narrow.minute.auto	0=bu dakika
+relative.narrow.minute.future	{0} dk. sonra
+relative.narrow.minute.past	{0} dk. önce
+relative.narrow.month.auto	-1=geçen ay|0=bu ay|1=gelecek ay
+relative.narrow.month.future	{0} ay sonra
+relative.narrow.month.past	{0} ay önce
+relative.narrow.quarter.auto	-1=geçen çyr.|0=bu çyr.|1=gelecek çyr.
+relative.narrow.quarter.future	{0} çyr. sonra
+relative.narrow.quarter.past	{0} çyr. önce
+relative.narrow.second.auto	0=şimdi
+relative.narrow.second.future	{0} sn. sonra
+relative.narrow.second.past	{0} sn. önce
+relative.narrow.week.auto	-1=geçen hf.|0=bu hf.|1=gelecek hf.
+relative.narrow.week.future	{0} hf. sonra
+relative.narrow.week.past	{0} hf. önce
+relative.narrow.year.auto	-1=geçen yıl|0=bu yıl|1=gelecek yıl
+relative.narrow.year.future	{0} yıl sonra
+relative.narrow.year.past	{0} yıl önce
+relative.short.day.auto	-2=evvelsi gün|-1=dün|0=bugün|1=yarın|2=öbür gün
+relative.short.day.future	{0} gün sonra
+relative.short.day.past	{0} gün önce
+relative.short.hour.auto	0=bu saat
+relative.short.hour.future	{0} sa. sonra
+relative.short.hour.past	{0} sa. önce
+relative.short.minute.auto	0=bu dakika
+relative.short.minute.future	{0} dk. sonra
+relative.short.minute.past	{0} dk. önce
+relative.short.month.auto	-1=geçen ay|0=bu ay|1=gelecek ay
+relative.short.month.future	{0} ay sonra
+relative.short.month.past	{0} ay önce
+relative.short.quarter.auto	-1=geçen çyr.|0=bu çyr.|1=gelecek çyr.
+relative.short.quarter.future	{0} çyr. sonra
+relative.short.quarter.past	{0} çyr. önce
+relative.short.second.auto	0=şimdi
+relative.short.second.future	{0} sn. sonra
+relative.short.second.past	{0} sn. önce
+relative.short.week.auto	-1=geçen hf.|0=bu hf.|1=gelecek hf.
+relative.short.week.future	{0} hf. sonra
+relative.short.week.past	{0} hf. önce
+relative.short.year.auto	-1=geçen yıl|0=bu yıl|1=gelecek yıl
+relative.short.year.future	{0} yıl sonra
+relative.short.year.past	{0} yıl önce
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
 unit.long.acre	akre||{0} akre
 unit.long.bit	bit||{0} bit

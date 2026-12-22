@@ -190,8 +190,89 @@ currency.ZAR	Rand Nam Phi||R|rand Nam Phi
 currency.ZMW	Kwacha Zambia||ZK|kwacha Zambia
 currency.ZWG	Zimbabwean Gold||
 grouping	1
+list.conjunction.long	{0} và {1}|{0}, {1}|{0}, {1}|{0} và {1}
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.short	{0} và {1}|{0}, {1}|{0}, {1}|{0} và {1}
+list.disjunction.long	{0} hoặc {1}|{0}, {1}|{0}, {1}|{0} hoặc {1}
+list.disjunction.narrow	{0} hoặc {1}|{0}, {1}|{0}, {1}|{0} hoặc {1}
+list.disjunction.short	{0} hoặc {1}|{0}, {1}|{0}, {1}|{0} hoặc {1}
+list.unit.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}-{1}
+relative.long.day.auto	-2=Hôm kia|-1=Hôm qua|0=Hôm nay|1=Ngày mai|2=Ngày kia
+relative.long.day.future	sau {0} ngày nữa
+relative.long.day.past	{0} ngày trước
+relative.long.hour.auto	0=giờ này
+relative.long.hour.future	sau {0} giờ nữa
+relative.long.hour.past	{0} giờ trước
+relative.long.minute.auto	0=phút này
+relative.long.minute.future	sau {0} phút nữa
+relative.long.minute.past	{0} phút trước
+relative.long.month.auto	-1=tháng trước|0=tháng này|1=tháng sau
+relative.long.month.future	sau {0} tháng nữa
+relative.long.month.past	{0} tháng trước
+relative.long.quarter.auto	-1=quý trước|0=quý này|1=quý sau
+relative.long.quarter.future	sau {0} quý nữa
+relative.long.quarter.past	{0} quý trước
+relative.long.second.auto	0=bây giờ
+relative.long.second.future	sau {0} giây nữa
+relative.long.second.past	{0} giây trước
+relative.long.week.auto	-1=tuần trước|0=tuần này|1=tuần sau
+relative.long.week.future	sau {0} tuần nữa
+relative.long.week.past	{0} tuần trước
+relative.long.year.auto	-1=năm ngoái|0=năm nay|1=năm sau
+relative.long.year.future	sau {0} năm nữa
+relative.long.year.past	{0} năm trước
+relative.narrow.day.auto	-2=Hôm kia|-1=hôm qua|0=hôm nay|1=ngày mai|2=Ngày kia
+relative.narrow.day.future	sau {0} ngày nữa
+relative.narrow.day.past	{0} ngày trước
+relative.narrow.hour.auto	0=giờ này
+relative.narrow.hour.future	sau {0} giờ nữa
+relative.narrow.hour.past	{0} giờ trước
+relative.narrow.minute.auto	0=phút này
+relative.narrow.minute.future	sau {0} phút nữa
+relative.narrow.minute.past	{0} phút trước
+relative.narrow.month.auto	-1=tháng trước|0=tháng này|1=tháng sau
+relative.narrow.month.future	sau {0} tháng nữa
+relative.narrow.month.past	{0} tháng trước
+relative.narrow.quarter.auto	-1=quý trước|0=quý này|1=quý sau
+relative.narrow.quarter.future	sau {0} quý nữa
+relative.narrow.quarter.past	{0} quý trước
+relative.narrow.second.auto	0=bây giờ
+relative.narrow.second.future	sau {0} giây nữa
+relative.narrow.second.past	{0} giây trước
+relative.narrow.week.auto	-1=tuần trước|0=tuần này|1=tuần sau
+relative.narrow.week.future	sau {0} tuần nữa
+relative.narrow.week.past	{0} tuần trước
+relative.narrow.year.auto	-1=năm ngoái|0=năm nay|1=năm sau
+relative.narrow.year.future	sau {0} năm nữa
+relative.narrow.year.past	{0} năm trước
+relative.short.day.auto	-2=Hôm kia|-1=hôm qua|0=hôm nay|1=ngày mai|2=Ngày kia
+relative.short.day.future	sau {0} ngày nữa
+relative.short.day.past	{0} ngày trước
+relative.short.hour.auto	0=giờ này
+relative.short.hour.future	sau {0} giờ nữa
+relative.short.hour.past	{0} giờ trước
+relative.short.minute.auto	0=phút này
+relative.short.minute.future	sau {0} phút nữa
+relative.short.minute.past	{0} phút trước
+relative.short.month.auto	-1=tháng trước|0=tháng này|1=tháng sau
+relative.short.month.future	sau {0} tháng nữa
+relative.short.month.past	{0} tháng trước
+relative.short.quarter.auto	-1=quý trước|0=quý này|1=quý sau
+relative.short.quarter.future	sau {0} quý nữa
+relative.short.quarter.past	{0} quý trước
+relative.short.second.auto	0=bây giờ
+relative.short.second.future	sau {0} giây nữa
+relative.short.second.past	{0} giây trước
+relative.short.week.auto	-1=tuần trước|0=tuần này|1=tuần sau
+relative.short.week.future	sau {0} tuần nữa
+relative.short.week.past	{0} tuần trước
+relative.short.year.auto	-1=năm ngoái|0=năm nay|1=năm sau
+relative.short.year.future	sau {0} năm nữa
+relative.short.year.past	{0} năm trước
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
 unit.long.acre	mẫu||{0} mẫu
 unit.long.bit	bit||{0} bit

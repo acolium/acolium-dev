@@ -190,8 +190,89 @@ currency.ZAR	rand sudafricano||R|rands sudafricanos|one=rand sudafricano
 currency.ZMW	kuacha zambiano||ZK|kuachas zambianos|one=kuacha zambiano
 currency.ZWG	oro zimbabuense||
 grouping	2
+list.conjunction.long	{0} y {1}|{0}, {1}|{0}, {1}|{0} y {1}
+list.conjunction.narrow	{0} y {1}|{0}, {1}|{0}, {1}|{0} y {1}
+list.conjunction.short	{0} y {1}|{0}, {1}|{0}, {1}|{0} y {1}
+list.disjunction.long	{0} o {1}|{0}, {1}|{0}, {1}|{0} o {1}
+list.disjunction.narrow	{0} o {1}|{0}, {1}|{0}, {1}|{0} o {1}
+list.disjunction.short	{0} o {1}|{0}, {1}|{0}, {1}|{0} o {1}
+list.unit.long	{0} y {1}|{0}, {1}|{0}, {1}|{0} y {1}
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.short	{0} y {1}|{0}, {1}|{0}, {1}|{0}, {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}-{1}
+relative.long.day.auto	-2=anteayer|-1=ayer|0=hoy|1=mañana|2=pasado mañana
+relative.long.day.future	dentro de {0} días|one=dentro de {0} día
+relative.long.day.past	hace {0} días|one=hace {0} día
+relative.long.hour.auto	0=esta hora
+relative.long.hour.future	dentro de {0} horas|one=dentro de {0} hora
+relative.long.hour.past	hace {0} horas|one=hace {0} hora
+relative.long.minute.auto	0=este minuto
+relative.long.minute.future	dentro de {0} minutos|one=dentro de {0} minuto
+relative.long.minute.past	hace {0} minutos|one=hace {0} minuto
+relative.long.month.auto	-1=el mes pasado|0=este mes|1=el próximo mes
+relative.long.month.future	dentro de {0} meses|one=dentro de {0} mes
+relative.long.month.past	hace {0} meses|one=hace {0} mes
+relative.long.quarter.auto	-1=el trimestre pasado|0=este trimestre|1=el próximo trimestre
+relative.long.quarter.future	dentro de {0} trimestres|one=dentro de {0} trimestre
+relative.long.quarter.past	hace {0} trimestres|one=hace {0} trimestre
+relative.long.second.auto	0=ahora
+relative.long.second.future	dentro de {0} segundos|one=dentro de {0} segundo
+relative.long.second.past	hace {0} segundos|one=hace {0} segundo
+relative.long.week.auto	-1=la semana pasada|0=esta semana|1=la próxima semana
+relative.long.week.future	dentro de {0} semanas|one=dentro de {0} semana
+relative.long.week.past	hace {0} semanas|one=hace {0} semana
+relative.long.year.auto	-1=el año pasado|0=este año|1=el próximo año
+relative.long.year.future	dentro de {0} años|one=dentro de {0} año
+relative.long.year.past	hace {0} años|one=hace {0} año
+relative.narrow.day.auto	-2=anteayer|-1=ayer|0=hoy|1=mañana|2=pasado mañana
+relative.narrow.day.future	dentro de {0} d
+relative.narrow.day.past	hace {0} d
+relative.narrow.hour.auto	0=esta hora
+relative.narrow.hour.future	dentro de {0} h
+relative.narrow.hour.past	hace {0} h
+relative.narrow.minute.auto	0=este minuto
+relative.narrow.minute.future	dentro de {0} min
+relative.narrow.minute.past	hace {0} min
+relative.narrow.month.auto	-1=el mes pasado|0=este mes|1=el próximo mes
+relative.narrow.month.future	dentro de {0} m
+relative.narrow.month.past	hace {0} m
+relative.narrow.quarter.auto	-1=el trimestre pasado|0=este trimestre|1=el próximo trimestre
+relative.narrow.quarter.future	dentro de {0} trim.
+relative.narrow.quarter.past	hace {0} trim.
+relative.narrow.second.auto	0=ahora
+relative.narrow.second.future	dentro de {0} s
+relative.narrow.second.past	hace {0} s
+relative.narrow.week.auto	-1=sem. ant.|0=esta sem.|1=próx. sem.
+relative.narrow.week.future	dentro de {0} sem.
+relative.narrow.week.past	hace {0} sem.
+relative.narrow.year.auto	-1=el año pasado|0=este año|1=el próximo año
+relative.narrow.year.future	dentro de {0} a
+relative.narrow.year.past	hace {0} a
+relative.short.day.auto	-2=anteayer|-1=ayer|0=hoy|1=mañana|2=pasado mañana
+relative.short.day.future	dentro de {0} d
+relative.short.day.past	hace {0} d
+relative.short.hour.auto	0=esta hora
+relative.short.hour.future	dentro de {0} h
+relative.short.hour.past	hace {0} h
+relative.short.minute.auto	0=este minuto
+relative.short.minute.future	dentro de {0} min
+relative.short.minute.past	hace {0} min
+relative.short.month.auto	-1=el mes pasado|0=este mes|1=el próximo mes
+relative.short.month.future	dentro de {0} m
+relative.short.month.past	hace {0} m
+relative.short.quarter.auto	-1=el trimestre pasado|0=este trimestre|1=el próximo trimestre
+relative.short.quarter.future	dentro de {0} trim.
+relative.short.quarter.past	hace {0} trim.
+relative.short.second.auto	0=ahora
+relative.short.second.future	dentro de {0} s
+relative.short.second.past	hace {0} s
+relative.short.week.auto	-1=sem. ant.|0=esta sem.|1=próx. sem.
+relative.short.week.future	dentro de {0} sem.
+relative.short.week.past	hace {0} sem.
+relative.short.year.auto	-1=el año pasado|0=este año|1=el próximo año
+relative.short.year.future	dentro de {0} a
+relative.short.year.past	hace {0} a
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
 unit.long.acre	acres||{0} acres|one={0} acre
 unit.long.bit	bits||{0} bits|one={0} bit
@@ -379,6 +460,12 @@ currency.UZS	som uzbeko|||soms uzbekos|one=som uzbeko
 currency.VND	dong vietnamita||₫|dongs vietnamitas|one=dong vietnamita
 grouping	1
 patterns.latn	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00|¤ #,##0.00|{0}-{1}
+relative.narrow.day.future	dentro de {0} días|one=dentro de {0} día
+relative.narrow.day.past	hace {0} días|one=hace {0} día
+relative.narrow.week.auto	-1=sem. pas.|0=esta sem.|1=próx. sem.
+relative.short.day.future	dentro de {0} días|one=dentro de {0} día
+relative.short.day.past	hace {0} días|one=hace {0} día
+relative.short.week.auto	-1=sem. pas.|0=esta sem.|1=próx. sem.
 symbols.latn	.|,|%|+|-|~|E|∞|NaN|:||
 unit.long.fluid-ounce	onzas fluidas||{0} onzas fluidas|one={0} onza fluida
 unit.long.mile-scandinavian	milla escandinava||{0} millas escandinavas|one={0} milla escandinava
@@ -402,6 +489,14 @@ unit.short.year	aa.|{0}/a.|{0} aa.|one={0} a.
 currency.ARS	peso argentino|$||pesos argentinos|one=peso argentino
 currency.USD	dólar estadounidense|US$|$|dólares estadounidenses|one=dólar estadounidense
 patterns.latn	#,##0.###|#,##0%|¤ #,##0.00|¤ #,##0.00|¤ #,##0.00;(¤ #,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}-{1}
+relative.narrow.day.future	dentro de {0} días
+relative.narrow.day.past	hace {0} días
+relative.narrow.second.future	dentro de {0} seg.
+relative.narrow.second.past	hace {0} seg.
+relative.short.day.future	dentro de {0} días
+relative.short.day.past	hace {0} días
+relative.short.second.future	dentro de {0} seg.
+relative.short.second.past	hace {0} seg.
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
 unit.long.hour	hs.|{0} por hora|{0} horas|one={0} hora
 unit.long.year	años|{0}/año|{0} años|one={0} año
@@ -449,6 +544,8 @@ currency.USD	dólar estadounidense|US$|$|dólares estadounidenses|one=dólar est
 =es-DO
 currency.DOP	peso dominicano|RD$|$|pesos dominicanos|one=peso dominicano
 currency.USD	dólar estadounidense|US$|$|dólares estadounidenses|one=dólar estadounidense
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} y {1}
+list.unit.short	{0} y {1}|{0}, {1}|{0}, {1}|{0} y {1}
 patterns.latn	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}-{1}
 unit.narrow.day	d.|{0}/d.|{0}d.
 unit.narrow.month	m.|{0}/m.|{0}m.
@@ -498,6 +595,29 @@ currency.SYP	libra siria||£|libras sirias|one=libra siria
 currency.THB	baht tailandés||฿|bahts tailandeses|one=baht tailandés
 currency.VES	bolívar venezolano|||bolivares venezolanos|one=bolívar venezolano
 currency.ZMW	kwacha zambiano||ZK|kwachas zambianos|one=kwacha zambiano
+relative.long.month.auto	-1=el mes pasado|0=este mes|1=el mes próximo
+relative.long.month.future	en {0} meses|one=en {0} mes
+relative.long.quarter.future	dentro de {0} trimetres|one=en {0} trimestre
+relative.long.week.auto	-1=la semana pasada|0=esta semana|1=la semana próxima
+relative.long.year.auto	-1=el año pasado|0=este año|1=el año próximo
+relative.narrow.day.future	en {0} días|one=en {0} día
+relative.narrow.hour.future	en {0} h
+relative.narrow.month.auto	-1=el mes pasado|0=este mes|1=el mes próximo
+relative.narrow.month.future	en {0} m
+relative.narrow.quarter.future	en {0} trim.
+relative.narrow.second.future	en {0} s
+relative.narrow.week.future	en {0} sem.
+relative.narrow.year.auto	-1=el año pasado|0=este año|1=el año próximo
+relative.narrow.year.future	en {0} a
+relative.short.day.future	en {0} días|one=en {0} día
+relative.short.hour.future	en {0} h
+relative.short.month.auto	-1=el mes pasado|0=este mes|1=el mes próximo
+relative.short.month.future	en {0} m
+relative.short.quarter.future	en {0} trim|one=en {0} trim.
+relative.short.second.future	en {0} s
+relative.short.week.future	en {0} sem.
+relative.short.year.auto	-1=el año pasado|0=este año|1=el año próximo
+relative.short.year.future	en {0} a
 unit.long.fluid-ounce	onzas líquidas||{0} onzas líquidas|one={0} onza líquida
 unit.long.mile-scandinavian	millas escandinavas||{0} millas escandinavas|one={0} milla escandinava
 unit.narrow.centimeter	cm|{0}/cm|{0}cm|one={0} cm
@@ -552,7 +672,12 @@ currency.USD	dólar estadounidense|$||dólares estadounidenses|one=dólar estado
 unit.narrow.fahrenheit	°F||{0}°
 =es-PY
 currency.PYG	guaraní paraguayo|Gs.|₲|guaraníes paraguayos|one=guaraní paraguayo
+list.unit.short	{0} y {1}|{0}, {1}|{0}, {1}|{0} y {1}
 patterns.latn	#,##0.###|#,##0%|¤ #,##0.00;¤ -#,##0.00|¤ #,##0.00;¤ -#,##0.00|¤ #,##0.00;¤ -#,##0.00|¤ #,##0.00;¤ -#,##0.00|{0}-{1}
+relative.narrow.second.future	dentro de {0} seg.
+relative.narrow.second.past	hace {0} seg.
+relative.short.second.future	dentro de {0} seg.
+relative.short.second.past	hace {0} seg.
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
 unit.long.year	años|{0}/año|{0} años|one={0} año
 unit.narrow.day	día|{0}/día|{0}dd.|one={0}d.
@@ -565,6 +690,9 @@ unit.short.second	seg.|{0}/seg.|{0} seg.
 unit.short.year	años|{0}/año|{0} años|one={0} año
 =es-SV
 currency.USD	dólar estadounidense|$||dólares estadounidenses|one=dólar estadounidense
+relative.long.day.auto	-2=antier|-1=ayer|0=hoy|1=mañana|2=pasado mañana
+relative.narrow.day.auto	-2=antier|-1=ayer|0=hoy|1=mañana|2=pasado mañana
+relative.short.day.auto	-2=antier|-1=ayer|0=hoy|1=mañana|2=pasado mañana
 =es-US
 compact.currency.latn.04	¤00 K
 compact.currency.latn.05	¤000 K
@@ -583,6 +711,9 @@ currency.UZS	sum|||sums|one=sum
 currency.XAF	franco CFA de África central|||francos CFA de África central|one=franco CFA de África central
 currency.ZMW	kwacha zambiano||ZK|kwachas zambianos|one=kwacha zambiano
 currency.ZWG	oro de Zimbabue|||oro zimbabuense
+list.unit.short	{0} y {1}|{0}, {1}|{0}, {1}|{0} y {1}
+relative.narrow.week.auto	-1=sem. pasada|0=esta sem.|1=próxima sem.
+relative.short.week.auto	-1=sem. pasada|0=esta sem.|1=próxima sem.
 unit.narrow.bit	bit||{0}b
 unit.narrow.byte	byte||{0}B
 unit.narrow.day	día|{0}/d|{0}d

@@ -190,8 +190,89 @@ currency.ZAR	Rand sul-africano||R|Rands sul-africanos|one=Rand sul-africano
 currency.ZMW	Kwacha zambiano||ZK|Kwachas zambianos|one=Kwacha zambiano
 currency.ZWG	Ouro zimbabueano|||Ouros zimbabueanos|one=Ouro zimbabueano
 grouping	1
+list.conjunction.long	{0} e {1}|{0}, {1}|{0}, {1}|{0} e {1}
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.short	{0} e {1}|{0}, {1}|{0}, {1}|{0} e {1}
+list.disjunction.long	{0} ou {1}|{0}, {1}|{0}, {1}|{0} ou {1}
+list.disjunction.narrow	{0} ou {1}|{0}, {1}|{0}, {1}|{0} ou {1}
+list.disjunction.short	{0} ou {1}|{0}, {1}|{0}, {1}|{0} ou {1}
+list.unit.long	{0} e {1}|{0}, {1}|{0}, {1}|{0} e {1}
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.short	{0} e {1}|{0}, {1}|{0}, {1}|{0} e {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|¤ #,##0.00|¤ #,##0.00|¤ #,##0.00|¤ #,##0.00|{0}–{1}
+relative.long.day.auto	-2=anteontem|-1=ontem|0=hoje|1=amanhã|2=depois de amanhã
+relative.long.day.future	em {0} dias|one=em {0} dia
+relative.long.day.past	há {0} dias|one=há {0} dia
+relative.long.hour.auto	0=esta hora
+relative.long.hour.future	em {0} horas|one=em {0} hora
+relative.long.hour.past	há {0} horas|one=há {0} hora
+relative.long.minute.auto	0=este minuto
+relative.long.minute.future	em {0} minutos|one=em {0} minuto
+relative.long.minute.past	há {0} minutos|one=há {0} minuto
+relative.long.month.auto	-1=mês passado|0=este mês|1=próximo mês
+relative.long.month.future	em {0} meses|one=em {0} mês
+relative.long.month.past	há {0} meses|one=há {0} mês
+relative.long.quarter.auto	-1=último trimestre|0=este trimestre|1=próximo trimestre
+relative.long.quarter.future	em {0} trimestres|one=em {0} trimestre
+relative.long.quarter.past	há {0} trimestres|one=há {0} trimestre
+relative.long.second.auto	0=agora
+relative.long.second.future	em {0} segundos|one=em {0} segundo
+relative.long.second.past	há {0} segundos|one=há {0} segundo
+relative.long.week.auto	-1=semana passada|0=esta semana|1=próxima semana
+relative.long.week.future	em {0} semanas|one=em {0} semana
+relative.long.week.past	há {0} semanas|one=há {0} semana
+relative.long.year.auto	-1=ano passado|0=este ano|1=próximo ano
+relative.long.year.future	em {0} anos|one=em {0} ano
+relative.long.year.past	há {0} anos|one=há {0} ano
+relative.narrow.day.auto	-2=anteontem|-1=ontem|0=hoje|1=amanhã|2=depois de amanhã
+relative.narrow.day.future	em {0} dias|one=em {0} dia
+relative.narrow.day.past	há {0} dias|one=há {0} dia
+relative.narrow.hour.auto	0=esta hora
+relative.narrow.hour.future	em {0} h
+relative.narrow.hour.past	há {0} h
+relative.narrow.minute.auto	0=este minuto
+relative.narrow.minute.future	em {0} min.
+relative.narrow.minute.past	há {0} min.
+relative.narrow.month.auto	-1=mês passado|0=este mês|1=próximo mês
+relative.narrow.month.future	em {0} meses|one=em {0} mês
+relative.narrow.month.past	há {0} meses|one=há {0} mês
+relative.narrow.quarter.auto	-1=último trimestre|0=este trimestre|1=próximo trimestre
+relative.narrow.quarter.future	em {0} trim.
+relative.narrow.quarter.past	há {0} trim.
+relative.narrow.second.auto	0=agora
+relative.narrow.second.future	em {0} seg.
+relative.narrow.second.past	há {0} seg.
+relative.narrow.week.auto	-1=semana passada|0=esta semana|1=próxima semana
+relative.narrow.week.future	em {0} sem.
+relative.narrow.week.past	há {0} sem.
+relative.narrow.year.auto	-1=ano passado|0=este ano|1=próximo ano
+relative.narrow.year.future	em {0} anos|one=em {0} ano
+relative.narrow.year.past	há {0} anos|one=há {0} ano
+relative.short.day.auto	-2=anteontem|-1=ontem|0=hoje|1=amanhã|2=depois de amanhã
+relative.short.day.future	em {0} dias|one=em {0} dia
+relative.short.day.past	há {0} dias|one=há {0} dia
+relative.short.hour.auto	0=esta hora
+relative.short.hour.future	em {0} h
+relative.short.hour.past	há {0} h
+relative.short.minute.auto	0=este minuto
+relative.short.minute.future	em {0} min.
+relative.short.minute.past	há {0} min.
+relative.short.month.auto	-1=mês passado|0=este mês|1=próximo mês
+relative.short.month.future	em {0} meses|one=em {0} mês
+relative.short.month.past	há {0} meses|one=há {0} mês
+relative.short.quarter.auto	-1=último trimestre|0=este trimestre|1=próximo trimestre
+relative.short.quarter.future	em {0} trim.
+relative.short.quarter.past	há {0} trim.
+relative.short.second.auto	0=agora
+relative.short.second.future	em {0} seg.
+relative.short.second.past	há {0} seg.
+relative.short.week.auto	-1=semana passada|0=esta semana|1=próxima semana
+relative.short.week.future	em {0} sem.
+relative.short.week.past	há {0} sem.
+relative.short.year.auto	-1=ano passado|0=este ano|1=próximo ano
+relative.short.year.future	em {0} anos|one=em {0} ano
+relative.short.year.past	há {0} anos|one=há {0} ano
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
 unit.long.acre	acres||{0} acres|one={0} acre
 unit.long.bit	bits||{0} bits|one={0} bit
@@ -543,7 +624,45 @@ currency.ZAR	rand sul-africano||R|rands sul-africanos|one=rand sul-africano
 currency.ZMW	kwacha zambiano||ZK|kwachas zambianos|one=kwacha zambiano
 currency.ZWG	ouro zimbabuense|||ouros zimbabuenses|one=ouro zimbabuense
 grouping	2
+list.unit.narrow	{0} e {1}|{0}, {1}|{0}, {1}|{0} e {1}
 patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤;(#,##0.00 ¤)|#,##0.00 ¤;(#,##0.00 ¤)|{0} - {1}
+relative.long.day.future	dentro de {0} dias|one=dentro de {0} dia
+relative.long.hour.future	dentro de {0} horas|one=dentro de {0} hora
+relative.long.minute.future	dentro de {0} minutos|one=dentro de {0} minuto
+relative.long.month.future	dentro de {0} meses|one=dentro de {0} mês
+relative.long.quarter.auto	-1=trimestre passado|0=este trimestre|1=próximo trimestre
+relative.long.quarter.future	dentro de {0} trimestres|one=dentro de {0} trimestre
+relative.long.second.future	dentro de {0} segundos|one=dentro de {0} segundo
+relative.long.week.future	dentro de {0} semanas|one=dentro de {0} semana
+relative.long.year.future	dentro de {0} anos|one=dentro de {0} ano
+relative.narrow.day.future	+{0} dias|one=+{0} dia
+relative.narrow.day.past	-{0} dias|one=-{0} dia
+relative.narrow.hour.future	+{0} h
+relative.narrow.hour.past	-{0} h
+relative.narrow.minute.future	+{0} min
+relative.narrow.minute.past	-{0} min
+relative.narrow.month.future	+{0} meses|one=+{0} mês
+relative.narrow.month.past	-{0} meses|one=-{0} mês
+relative.narrow.quarter.auto	-1=trim. passado|0=este trim.|1=próximo trim.
+relative.narrow.quarter.future	+{0} trim.
+relative.narrow.quarter.past	-{0} trim.
+relative.narrow.second.future	+{0} s
+relative.narrow.second.past	-{0} s
+relative.narrow.week.future	+{0} sem.
+relative.narrow.week.past	-{0} sem.
+relative.narrow.year.future	+{0} anos|one=+{0} ano
+relative.narrow.year.past	-{0} anos|one=-{0} ano
+relative.short.day.future	dentro de {0} dias|one=dentro de {0} dia
+relative.short.hour.future	dentro de {0} h
+relative.short.minute.future	dentro de {0} min
+relative.short.minute.past	há {0} min
+relative.short.month.future	dentro de {0} meses|one=dentro de {0} mês
+relative.short.quarter.auto	-1=trim. passado|0=este trim.|1=próximo trim.
+relative.short.quarter.future	dentro de {0} trim.
+relative.short.second.future	dentro de {0} s
+relative.short.second.past	há {0} s
+relative.short.week.future	dentro de {0} sem.
+relative.short.year.future	dentro de {0} anos|one=dentro de {0} ano
 symbols.latn	,| |%|+|-|~|E|∞|NaN|:||
 unit.long.hour	horas|{0}/h|{0} horas|one={0} hora
 unit.long.kilometer	quilómetros|{0} por quilómetro|{0} quilómetros|one={0} quilómetro

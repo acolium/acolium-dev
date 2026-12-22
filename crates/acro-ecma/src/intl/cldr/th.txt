@@ -227,9 +227,90 @@ currency.ZAR	แรนด์แอฟริกาใต้||R
 currency.ZMW	ควาชาแซมเบีย||ZK
 currency.ZWG	ทองซิมบับเว||
 grouping	1
+list.conjunction.long	{0}และ{1}|{0} {1}|{0} {1}|{0} และ{1}
+list.conjunction.narrow	{0}และ{1}|{0} {1}|{0} {1}|{0} และ{1}
+list.conjunction.short	{0}และ{1}|{0} {1}|{0} {1}|{0} และ{1}
+list.disjunction.long	{0} หรือ {1}|{0}, {1}|{0}, {1}|{0} หรือ {1}
+list.disjunction.narrow	{0}หรือ{1}|{0}, {1}|{0}, {1}|{0} หรือ {1}
+list.disjunction.short	{0}หรือ{1}|{0}, {1}|{0}, {1}|{0} หรือ {1}
+list.unit.long	{0} และ {1}|{0} {1}|{0} {1}|{0} และ {1}
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.short	{0} {1}|{0} {1}|{0} {1}|{0} และ {1}
 nu	latn|thai
 patterns.latn	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}-{1}
 patterns.thai	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}-{1}
+relative.long.day.auto	-2=เมื่อวานซืน|-1=เมื่อวาน|0=วันนี้|1=พรุ่งนี้|2=มะรืนนี้
+relative.long.day.future	ในอีก {0} วัน
+relative.long.day.past	{0} วันที่ผ่านมา
+relative.long.hour.auto	0=ชั่วโมงนี้
+relative.long.hour.future	ในอีก {0} ชั่วโมง
+relative.long.hour.past	{0} ชั่วโมงที่ผ่านมา
+relative.long.minute.auto	0=นาทีนี้
+relative.long.minute.future	ในอีก {0} นาที
+relative.long.minute.past	{0} นาทีที่ผ่านมา
+relative.long.month.auto	-1=เดือนที่แล้ว|0=เดือนนี้|1=เดือนหน้า
+relative.long.month.future	ในอีก {0} เดือน
+relative.long.month.past	{0} เดือนที่ผ่านมา
+relative.long.quarter.auto	-1=ไตรมาสที่แล้ว|0=ไตรมาสนี้|1=ไตรมาสหน้า
+relative.long.quarter.future	ในอีก {0} ไตรมาส
+relative.long.quarter.past	{0} ไตรมาสที่แล้ว
+relative.long.second.auto	0=ขณะนี้
+relative.long.second.future	ในอีก {0} วินาที
+relative.long.second.past	{0} วินาทีที่ผ่านมา
+relative.long.week.auto	-1=สัปดาห์ที่แล้ว|0=สัปดาห์นี้|1=สัปดาห์หน้า
+relative.long.week.future	ในอีก {0} สัปดาห์
+relative.long.week.past	{0} สัปดาห์ที่ผ่านมา
+relative.long.year.auto	-1=ปีที่แล้ว|0=ปีนี้|1=ปีหน้า
+relative.long.year.future	ในอีก {0} ปี
+relative.long.year.past	{0} ปีที่แล้ว
+relative.narrow.day.auto	-2=เมื่อวานซืน|-1=เมื่อวาน|0=วันนี้|1=พรุ่งนี้|2=มะรืนนี้
+relative.narrow.day.future	ใน {0} วัน
+relative.narrow.day.past	{0} วันที่แล้ว
+relative.narrow.hour.auto	0=ชั่วโมงนี้
+relative.narrow.hour.future	ใน {0} ชม.
+relative.narrow.hour.past	{0} ชม. ที่แล้ว
+relative.narrow.minute.auto	0=นาทีนี้
+relative.narrow.minute.future	ใน {0} นาที
+relative.narrow.minute.past	{0} นาทีที่แล้ว
+relative.narrow.month.auto	-1=เดือนที่แล้ว|0=เดือนนี้|1=เดือนหน้า
+relative.narrow.month.future	ใน {0} เดือน
+relative.narrow.month.past	{0} เดือนที่แล้ว
+relative.narrow.quarter.auto	-1=ไตรมาสที่แล้ว|0=ไตรมาสนี้|1=ไตรมาสหน้า
+relative.narrow.quarter.future	ใน {0} ไตรมาส
+relative.narrow.quarter.past	{0} ไตรมาสที่แล้ว
+relative.narrow.second.auto	0=ขณะนี้
+relative.narrow.second.future	ใน {0} วินาที
+relative.narrow.second.past	{0} วินาทีที่แล้ว
+relative.narrow.week.auto	-1=สัปดาห์ที่แล้ว|0=สัปดาห์นี้|1=สัปดาห์หน้า
+relative.narrow.week.future	ใน {0} สัปดาห์
+relative.narrow.week.past	{0} สัปดาห์ที่แล้ว
+relative.narrow.year.auto	-1=ปีที่แล้ว|0=ปีนี้|1=ปีหน้า
+relative.narrow.year.future	ใน {0} ปี
+relative.narrow.year.past	{0} ปีที่แล้ว
+relative.short.day.auto	-2=เมื่อวานซืน|-1=เมื่อวาน|0=วันนี้|1=พรุ่งนี้|2=มะรืนนี้
+relative.short.day.future	ใน {0} วัน
+relative.short.day.past	{0} วันที่แล้ว
+relative.short.hour.auto	0=ชั่วโมงนี้
+relative.short.hour.future	ใน {0} ชม.
+relative.short.hour.past	{0} ชม. ที่แล้ว
+relative.short.minute.auto	0=นาทีนี้
+relative.short.minute.future	ใน {0} นาที
+relative.short.minute.past	{0} นาทีที่แล้ว
+relative.short.month.auto	-1=เดือนที่แล้ว|0=เดือนนี้|1=เดือนหน้า
+relative.short.month.future	ใน {0} เดือน
+relative.short.month.past	{0} เดือนที่แล้ว
+relative.short.quarter.auto	-1=ไตรมาสที่แล้ว|0=ไตรมาสนี้|1=ไตรมาสหน้า
+relative.short.quarter.future	ใน {0} ไตรมาส
+relative.short.quarter.past	{0} ไตรมาสที่แล้ว
+relative.short.second.auto	0=ขณะนี้
+relative.short.second.future	ใน {0} วินาที
+relative.short.second.past	{0} วินาทีที่แล้ว
+relative.short.week.auto	-1=สัปดาห์ที่แล้ว|0=สัปดาห์นี้|1=สัปดาห์หน้า
+relative.short.week.future	ใน {0} สัปดาห์
+relative.short.week.past	{0} สัปดาห์ที่แล้ว
+relative.short.year.auto	-1=ปีที่แล้ว|0=ปีนี้|1=ปีหน้า
+relative.short.year.future	ใน {0} ปี
+relative.short.year.past	{0} ปีที่แล้ว
 symbols.latn	.|,|%|+|-|~|E|∞|NaN|:||
 symbols.thai	.|,|%|+|-|~|E|∞|NaN|:||
 unit.long.acre	เอเคอร์||{0} เอเคอร์

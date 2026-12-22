@@ -190,8 +190,89 @@ currency.ZAR	južnoafriški rand||R|južnoafriških randov|one=južnoafriški ra
 currency.ZMW	zambijska kvača||ZK|zambijskih kvač|one=zambijska kvača|two=zambijski kvači|few=zambijske kvače
 currency.ZWG	zimbabvejsko zlato|||zimbabvejsko zlato|two=zimbabvejska zlata|few=zimbabvejska zlata
 grouping	2
+list.conjunction.long	{0} in {1}|{0}, {1}|{0}, {1}|{0} in {1}
+list.conjunction.narrow	{0} in {1}|{0}, {1}|{0}, {1}|{0} in {1}
+list.conjunction.short	{0} in {1}|{0}, {1}|{0}, {1}|{0} in {1}
+list.disjunction.long	{0} ali {1}|{0}, {1}|{0}, {1}|{0} ali {1}
+list.disjunction.narrow	{0} ali {1}|{0}, {1}|{0}, {1}|{0} ali {1}
+list.disjunction.short	{0} ali {1}|{0}, {1}|{0}, {1}|{0} ali {1}
+list.unit.long	{0} in {1}|{0}, {1}|{0}, {1}|{0} in {1}
+list.unit.narrow	{0} in {1}|{0}, {1}|{0}, {1}|{0} in {1}
+list.unit.short	{0} in {1}|{0}, {1}|{0}, {1}|{0} in {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤;(#,##0.00 ¤)|#,##0.00 ¤;(#,##0.00 ¤)|{0}–{1}
+relative.long.day.auto	-2=predvčerajšnjim|-1=včeraj|0=danes|1=jutri|2=pojutrišnjem
+relative.long.day.future	čez {0} dni|one=čez {0} dan|two=čez {0} dneva
+relative.long.day.past	pred {0} dnevi|one=pred {0} dnevom|two=pred {0} dnevoma
+relative.long.hour.auto	0=v tej uri
+relative.long.hour.future	čez {0} ur|one=čez {0} uro|two=čez {0} uri|few=čez {0} ure
+relative.long.hour.past	pred {0} urami|one=pred {0} uro|two=pred {0} urama
+relative.long.minute.auto	0=to minuto
+relative.long.minute.future	čez {0} minut|one=čez {0} minuto|two=čez {0} minuti|few=čez {0} minute
+relative.long.minute.past	pred {0} minutami|one=pred {0} minuto|two=pred {0} minutama
+relative.long.month.auto	-1=prejšnji mesec|0=ta mesec|1=naslednji mesec
+relative.long.month.future	čez {0} mesecev|one=čez {0} mesec|two=čez {0} meseca|few=čez {0} mesece
+relative.long.month.past	pred {0} meseci|one=pred {0} mesecem|two=pred {0} mesecema
+relative.long.quarter.auto	-1=zadnje četrtletje|0=to četrtletje|1=naslednje četrtletje
+relative.long.quarter.future	čez {0} četrtletij|one=čez {0} četrtletje|two=čez {0} četrtletji|few=čez {0} četrtletja
+relative.long.quarter.past	pred {0} četrtletji|one=pred {0} četrtletjem|two=pred {0} četrtletjema
+relative.long.second.auto	0=zdaj
+relative.long.second.future	čez {0} sekund|one=čez {0} sekundo|two=čez {0} sekundi|few=čez {0} sekunde
+relative.long.second.past	pred {0} sekundami|one=pred {0} sekundo|two=pred {0} sekundama
+relative.long.week.auto	-1=prejšnji teden|0=ta teden|1=naslednji teden
+relative.long.week.future	čez {0} tednov|one=čez {0} teden|two=čez {0} tedna|few=čez {0} tedne
+relative.long.week.past	pred {0} tedni|one=pred {0} tednom|two=pred {0} tednoma
+relative.long.year.auto	-1=lani|0=letos|1=naslednje leto
+relative.long.year.future	čez {0} let|one=čez {0} leto|two=čez {0} leti|few=čez {0} leta
+relative.long.year.past	pred {0} leti|one=pred {0} letom|two=pred {0} letoma
+relative.narrow.day.auto	-2=predvčerajšnjim|-1=včeraj|0=danes|1=jutri|2=pojutrišnjem
+relative.narrow.day.future	čez {0} dni|one=čez {0} dan|two=čez {0} dneva
+relative.narrow.day.past	pred {0} dnevi|one=pred {0} dnevom|two=pred {0} dnevoma
+relative.narrow.hour.auto	0=v tej uri
+relative.narrow.hour.future	čez {0} h
+relative.narrow.hour.past	pred {0} h
+relative.narrow.minute.auto	0=to minuto
+relative.narrow.minute.future	čez {0} min
+relative.narrow.minute.past	pred {0} min
+relative.narrow.month.auto	-1=prej. mes.|0=ta mes.|1=nasl. mes.
+relative.narrow.month.future	čez {0} mes.
+relative.narrow.month.past	pred {0} mes.
+relative.narrow.quarter.auto	-1=zadnje četrtletje|0=to četrtletje|1=naslednje četrtletje
+relative.narrow.quarter.future	čez {0} četr.
+relative.narrow.quarter.past	pred {0} četr.
+relative.narrow.second.auto	0=zdaj
+relative.narrow.second.future	čez {0} s
+relative.narrow.second.past	pred {0} s
+relative.narrow.week.auto	-1=prej. ted.|0=ta ted.|1=nasl. ted.
+relative.narrow.week.future	čez {0} ted.
+relative.narrow.week.past	pred {0} ted.
+relative.narrow.year.auto	-1=lani|0=letos|1=naslednje leto
+relative.narrow.year.future	čez {0} let|one=čez {0} leto|two=čez {0} leti|few=čez {0} leta
+relative.narrow.year.past	pred {0} leti|one=pred {0} letom|two=pred {0} letoma
+relative.short.day.auto	-2=predvčerajšnjim|-1=včeraj|0=danes|1=jutri|2=pojutrišnjem
+relative.short.day.future	čez {0} dni|one=čez {0} dan|two=čez {0} dneva
+relative.short.day.past	pred {0} dnevi|one=pred {0} dnevom|two=pred {0} dnevoma
+relative.short.hour.auto	0=v tej uri
+relative.short.hour.future	čez {0} ur|one=čez {0} uro|two=čez {0} uri|few=čez {0} ure
+relative.short.hour.past	pred {0} urami|one=pred {0} uro|two=pred {0} urama
+relative.short.minute.auto	0=to minuto
+relative.short.minute.future	čez {0} min.
+relative.short.minute.past	pred {0} min.
+relative.short.month.auto	-1=prejšnji mes.|0=ta mes.|1=naslednji mes.
+relative.short.month.future	čez {0} mes.
+relative.short.month.past	pred {0} mes.
+relative.short.quarter.auto	-1=zadnje četrtletje|0=to četrtletje|1=naslednje četrtletje
+relative.short.quarter.future	čez {0} četrtl.
+relative.short.quarter.past	pred {0} četrtl.
+relative.short.second.auto	0=zdaj
+relative.short.second.future	čez {0} s
+relative.short.second.past	pred {0} s
+relative.short.week.auto	-1=prejšnji ted.|0=ta ted.|1=naslednji ted.
+relative.short.week.future	čez {0} ted.
+relative.short.week.past	pred {0} ted.
+relative.short.year.auto	-1=lani|0=letos|1=naslednje leto
+relative.short.year.future	čez {0} let|one=čez {0} leto|two=čez {0} leti|few=čez {0} leta
+relative.short.year.past	pred {0} leti|one=pred {0} letom|two=pred {0} letoma
 symbols.latn	,|.|%|+|−|~|e|∞|NaN|:||
 unit.long.acre	aker||{0} akrov|one={0} aker|two={0} akra|few={0} akri
 unit.long.bit	bit||{0} bitov|one={0} bit|two={0} bita|few={0} biti

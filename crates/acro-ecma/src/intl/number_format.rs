@@ -193,10 +193,7 @@ fn construct(vm: &mut Vm, this: Value, args: &[Value], construct: bool) -> VmRes
 
 /// The options that the constructor stored in a NumberFormat object.
 fn stored(vm: &mut Vm, slots: &[Value]) -> VmResult<NumberOptions> {
-    let number = |index: usize| {
-        let slot = slots.get(FIRST_NUMBER + index);
-        slot.and_then(|slot| slot.as_number()).unwrap_or(0.0) as usize
-    };
+    let number = |index: usize| super::index_at(slots, FIRST_NUMBER + index);
     let mut format = NumberOptions::new(Locale::at(number(0)), number(1));
     format.style = Style::from_index(number(2));
     format.currency_display = CurrencyDisplay::from_index(number(3));

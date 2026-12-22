@@ -227,9 +227,90 @@ currency.ZAR	راند افریقای جنوبی||R
 currency.ZMW	کواچای زامبیا||ZK
 currency.ZWG	طلای زیمبابوه||
 grouping	1
+list.conjunction.long	{0} و {1}|{0}،‏ {1}|{0}،‏ {1}|{0}، و {1}
+list.conjunction.narrow	{0}،‏ {1}|{0}،‏ {1}|{0}،‏ {1}|{0}،‏ {1}
+list.conjunction.short	{0} و {1}|{0}،‏ {1}|{0}،‏ {1}|{0}، و {1}
+list.disjunction.long	{0} یا {1}|{0}،‏ {1}|{0}،‏ {1}|{0}، یا {1}
+list.disjunction.narrow	{0} یا {1}|{0}،‏ {1}|{0}،‏ {1}|{0}، یا {1}
+list.disjunction.short	{0} یا {1}|{0}،‏ {1}|{0}،‏ {1}|{0}، یا {1}
+list.unit.long	{0} و {1}|{0}،‏ {1}|{0}،‏ {1}|{0}، و {1}
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.short	{0}،‏ {1}|{0}،‏ {1}|{0}،‏ {1}|{0}، و {1}
 nu	arabext|arabext
 patterns.arabext	#,##0.###|#,##0%|‎¤#,##0.00|‎¤ #,##0.00|‎¤ #,##0.00;‎(¤ #,##0.00)|‎¤ #,##0.00;‎(¤ #,##0.00)|{0}–{1}
 patterns.latn	#,##0.###|#,##0%|‎¤ #,##0.00|‎¤ #,##0.00|‎¤ #,##0.00;‎(¤ #,##0.00)|‎¤ #,##0.00;‎(¤ #,##0.00)|{0}–{1}
+relative.long.day.auto	-2=پریروز|-1=دیروز|0=امروز|1=فردا|2=پس‌فردا
+relative.long.day.future	{0} روز دیگر
+relative.long.day.past	{0} روز پیش
+relative.long.hour.auto	0=همین ساعت
+relative.long.hour.future	{0} ساعت بعد
+relative.long.hour.past	{0} ساعت پیش
+relative.long.minute.auto	0=همین دقیقه
+relative.long.minute.future	{0} دقیقه بعد
+relative.long.minute.past	{0} دقیقه پیش
+relative.long.month.auto	-1=ماه گذشته|0=این ماه|1=ماه آینده
+relative.long.month.future	{0} ماه بعد
+relative.long.month.past	{0} ماه پیش
+relative.long.quarter.auto	-1=سه‌ماههٔ گذشته|0=سه‌ماههٔ کنونی|1=سه‌ماههٔ آینده
+relative.long.quarter.future	{0} سه‌ماههٔ بعد
+relative.long.quarter.past	{0} سه‌ماههٔ پیش
+relative.long.second.auto	0=اکنون
+relative.long.second.future	{0} ثانیه بعد
+relative.long.second.past	{0} ثانیه پیش
+relative.long.week.auto	-1=هفتهٔ گذشته|0=این هفته|1=هفتهٔ آینده
+relative.long.week.future	{0} هفته بعد
+relative.long.week.past	{0} هفته پیش
+relative.long.year.auto	-1=سال گذشته|0=امسال|1=سال آینده
+relative.long.year.future	{0} سال بعد
+relative.long.year.past	{0} سال پیش
+relative.narrow.day.auto	-2=پریروز|-1=دیروز|0=امروز|1=فردا|2=پس‌فردا
+relative.narrow.day.future	{0} روز بعد
+relative.narrow.day.past	{0} روز پیش
+relative.narrow.hour.auto	0=همین ساعت
+relative.narrow.hour.future	{0} ساعت بعد
+relative.narrow.hour.past	{0} ساعت پیش
+relative.narrow.minute.auto	0=همین دقیقه
+relative.narrow.minute.future	{0} دقیقه بعد
+relative.narrow.minute.past	{0} دقیقه پیش
+relative.narrow.month.auto	-1=ماه گذشته|0=این ماه|1=ماه آینده
+relative.narrow.month.future	{0} ماه بعد
+relative.narrow.month.past	{0} ماه پیش
+relative.narrow.quarter.auto	-1=سه‌ماههٔ گذشته|0=سه‌ماههٔ کنونی|1=سه‌ماههٔ آینده
+relative.narrow.quarter.future	{0} سه‌ماههٔ بعد
+relative.narrow.quarter.past	{0} سه‌ماههٔ پیش
+relative.narrow.second.auto	0=اکنون
+relative.narrow.second.future	{0} ثانیه بعد
+relative.narrow.second.past	{0} ثانیه پیش
+relative.narrow.week.auto	-1=هفتهٔ گذشته|0=این هفته|1=هفتهٔ آینده
+relative.narrow.week.future	{0} هفته بعد
+relative.narrow.week.past	{0} هفته پیش
+relative.narrow.year.auto	-1=سال گذشته|0=امسال|1=سال آینده
+relative.narrow.year.future	{0} سال بعد
+relative.narrow.year.past	{0} سال پیش
+relative.short.day.auto	-2=پریروز|-1=دیروز|0=امروز|1=فردا|2=پس‌فردا
+relative.short.day.future	{0} روز دیگر
+relative.short.day.past	{0} روز پیش
+relative.short.hour.auto	0=همین ساعت
+relative.short.hour.future	{0} ساعت بعد
+relative.short.hour.past	{0} ساعت پیش
+relative.short.minute.auto	0=همین دقیقه
+relative.short.minute.future	{0} دقیقه بعد
+relative.short.minute.past	{0} دقیقه پیش
+relative.short.month.auto	-1=ماه گذشته|0=این ماه|1=ماه آینده
+relative.short.month.future	{0} ماه بعد
+relative.short.month.past	{0} ماه پیش
+relative.short.quarter.auto	-1=سه‌ماههٔ گذشته|0=سه‌ماههٔ کنونی|1=سه‌ماههٔ آینده
+relative.short.quarter.future	{0} سه‌ماههٔ بعد
+relative.short.quarter.past	{0} سه‌ماههٔ پیش
+relative.short.second.auto	0=اکنون
+relative.short.second.future	{0} ثانیه بعد
+relative.short.second.past	{0} ثانیه پیش
+relative.short.week.auto	-1=هفتهٔ گذشته|0=این هفته|1=هفتهٔ آینده
+relative.short.week.future	{0} هفته بعد
+relative.short.week.past	{0} هفته پیش
+relative.short.year.auto	-1=سال گذشته|0=امسال|1=سال آینده
+relative.short.year.future	{0} سال بعد
+relative.short.year.past	{0} سال پیش
 symbols.arabext	٫|٬|٪|‎+|‎−|~|×۱۰^|∞|ناعدد|:||
 symbols.latn	.|,|%|‎+|‎−|~|E|∞|ناعدد|:||
 unit.long.acre	جریب||{0} جریب

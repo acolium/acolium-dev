@@ -190,8 +190,89 @@ currency.ZAR	jihoafrický rand||R|jihoafrických randů|one=jihoafrický rand|fe
 currency.ZMW	zambijská kwacha||ZK|zambijských kwach|one=zambijská kwacha|few=zambijské kwachy|many=zambijské kwachy
 currency.ZWG	zimbabwský zlatý|||zimbabwských zlatých|one=zimbabwský zlatý|few=zimbabwské zlaté|many=zimbabwského zlatého
 grouping	1
+list.conjunction.long	{0} a {1}|{0}, {1}|{0}, {1}|{0} a {1}
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.short	{0} a {1}|{0}, {1}|{0}, {1}|{0} a {1}
+list.disjunction.long	{0} nebo {1}|{0}, {1}|{0}, {1}|{0} nebo {1}
+list.disjunction.narrow	{0} nebo {1}|{0}, {1}|{0}, {1}|{0} nebo {1}
+list.disjunction.short	{0} nebo {1}|{0}, {1}|{0}, {1}|{0} nebo {1}
+list.unit.long	{0} a {1}|{0}, {1}|{0}, {1}|{0} a {1}
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0} a {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
+relative.long.day.auto	-2=předevčírem|-1=včera|0=dnes|1=zítra|2=pozítří
+relative.long.day.future	za {0} dní|one=za {0} den|few=za {0} dny|many=za {0} dne
+relative.long.day.past	před {0} dny|one=před {0} dnem|many=před {0} dne
+relative.long.hour.auto	0=tuto hodinu
+relative.long.hour.future	za {0} hodin|one=za {0} hodinu|few=za {0} hodiny|many=za {0} hodiny
+relative.long.hour.past	před {0} hodinami|one=před {0} hodinou|many=před {0} hodiny
+relative.long.minute.auto	0=tuto minutu
+relative.long.minute.future	za {0} minut|one=za {0} minutu|few=za {0} minuty|many=za {0} minuty
+relative.long.minute.past	před {0} minutami|one=před {0} minutou|many=před {0} minuty
+relative.long.month.auto	-1=minulý měsíc|0=tento měsíc|1=příští měsíc
+relative.long.month.future	za {0} měsíců|one=za {0} měsíc|few=za {0} měsíce|many=za {0} měsíce
+relative.long.month.past	před {0} měsíci|one=před {0} měsícem|many=před {0} měsíce
+relative.long.quarter.auto	-1=minulé čtvrtletí|0=toto čtvrtletí|1=příští čtvrtletí
+relative.long.quarter.future	za {0} čtvrtletí
+relative.long.quarter.past	před {0} čtvrtletími|one=před {0} čtvrtletím|many=před {0} čtvrtletí
+relative.long.second.auto	0=nyní
+relative.long.second.future	za {0} sekund|one=za {0} sekundu|few=za {0} sekundy|many=za {0} sekundy
+relative.long.second.past	před {0} sekundami|one=před {0} sekundou|many=před {0} sekundy
+relative.long.week.auto	-1=minulý týden|0=tento týden|1=příští týden
+relative.long.week.future	za {0} týdnů|one=za {0} týden|few=za {0} týdny|many=za {0} týdne
+relative.long.week.past	před {0} týdny|one=před {0} týdnem|many=před {0} týdne
+relative.long.year.auto	-1=minulý rok|0=tento rok|1=příští rok
+relative.long.year.future	za {0} let|one=za {0} rok|few=za {0} roky|many=za {0} roku
+relative.long.year.past	před {0} lety|one=před {0} rokem|many=před {0} roku
+relative.narrow.day.auto	-2=předevčírem|-1=včera|0=dnes|1=zítra|2=pozítří
+relative.narrow.day.future	za {0} dní|one=za {0} den|few=za {0} dny|many=za {0} dne
+relative.narrow.day.past	před {0} dny|one=před {0} dnem|many=před {0} dne
+relative.narrow.hour.auto	0=tuto hodinu
+relative.narrow.hour.future	za {0} h
+relative.narrow.hour.past	před {0} h
+relative.narrow.minute.auto	0=tuto minutu
+relative.narrow.minute.future	za {0} min
+relative.narrow.minute.past	před {0} min
+relative.narrow.month.auto	-1=minulý měs.|0=tento měs.|1=příští měs.
+relative.narrow.month.future	za {0} měs.
+relative.narrow.month.past	před {0} měs.
+relative.narrow.quarter.auto	-1=minulé čtvrtletí|0=toto čtvrtletí|1=příští čtvrtletí
+relative.narrow.quarter.future	+{0} Q
+relative.narrow.quarter.past	-{0} Q
+relative.narrow.second.auto	0=nyní
+relative.narrow.second.future	za {0} s
+relative.narrow.second.past	před {0} s
+relative.narrow.week.auto	-1=minulý týd.|0=tento týd.|1=příští týd.
+relative.narrow.week.future	za {0} týd.
+relative.narrow.week.past	před {0} týd.
+relative.narrow.year.auto	-1=minulý rok|0=tento rok|1=příští rok
+relative.narrow.year.future	za {0} l.|one=za {0} r.|few=za {0} r.|many=za {0} r.
+relative.narrow.year.past	před {0} l.|one=před {0} r.|few=před {0} r.|many=před {0} r.
+relative.short.day.auto	-2=předevčírem|-1=včera|0=dnes|1=zítra|2=pozítří
+relative.short.day.future	za {0} dní|one=za {0} den|few=za {0} dny|many=za {0} dne
+relative.short.day.past	před {0} dny|one=před {0} dnem|many=před {0} dne
+relative.short.hour.auto	0=tuto hodinu
+relative.short.hour.future	za {0} h
+relative.short.hour.past	před {0} h
+relative.short.minute.auto	0=tuto minutu
+relative.short.minute.future	za {0} min
+relative.short.minute.past	před {0} min
+relative.short.month.auto	-1=minulý měs.|0=tento měs.|1=příští měs.
+relative.short.month.future	za {0} měs.
+relative.short.month.past	před {0} měs.
+relative.short.quarter.auto	-1=minulé čtvrtletí|0=toto čtvrtletí|1=příští čtvrtletí
+relative.short.quarter.future	+{0} Q
+relative.short.quarter.past	-{0} Q
+relative.short.second.auto	0=nyní
+relative.short.second.future	za {0} s
+relative.short.second.past	před {0} s
+relative.short.week.auto	-1=minulý týd.|0=tento týd.|1=příští týd.
+relative.short.week.future	za {0} týd.
+relative.short.week.past	před {0} týd.
+relative.short.year.auto	-1=minulý rok|0=tento rok|1=příští rok
+relative.short.year.future	za {0} l.|one=za {0} r.|few=za {0} r.|many=za {0} r.
+relative.short.year.past	před {0} l.|one=před {0} r.|few=před {0} r.|many=před {0} r.
 symbols.latn	,| |%|+|-|~|E|∞|NaN|:||
 unit.long.acre	akry||{0} akrů|one={0} akr|few={0} akry|many={0} akru
 unit.long.bit	bity||{0} bitů|one={0} bit|few={0} bity|many={0} bitu

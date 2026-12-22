@@ -14,7 +14,7 @@
 
 pub(crate) mod calendar;
 mod calendar_math;
-mod duration;
+pub(crate) mod duration;
 mod instant;
 mod iso;
 mod lunar_calendar_data;

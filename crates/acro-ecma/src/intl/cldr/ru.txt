@@ -190,8 +190,89 @@ currency.ZAR	южноафриканский рэнд||R|южноафриканс
 currency.ZMW	замбийская квача||ZK|замбийской квачи|one=замбийская квача|few=замбийские квачи|many=замбийских квач
 currency.ZWG	зимбабвийский золотой|||зимбабвийского золотого|one=зимбабвийский золотой|few=зимбабвийских золотых|many=зимбабвийских золотых
 grouping	1
+list.conjunction.long	{0} и {1}|{0}, {1}|{0}, {1}|{0} и {1}
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.short	{0} и {1}|{0}, {1}|{0}, {1}|{0} и {1}
+list.disjunction.long	{0} или {1}|{0}, {1}|{0}, {1}|{0} или {1}
+list.disjunction.narrow	{0} или {1}|{0}, {1}|{0}, {1}|{0} или {1}
+list.disjunction.short	{0} или {1}|{0}, {1}|{0}, {1}|{0} или {1}
+list.unit.long	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.short	{0} {1}|{0} {1}|{0} {1}|{0} {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
+relative.long.day.auto	-2=позавчера|-1=вчера|0=сегодня|1=завтра|2=послезавтра
+relative.long.day.future	через {0} дня|one=через {0} день|many=через {0} дней
+relative.long.day.past	{0} дня назад|one={0} день назад|many={0} дней назад
+relative.long.hour.auto	0=в этот час
+relative.long.hour.future	через {0} часа|one=через {0} час|many=через {0} часов
+relative.long.hour.past	{0} часа назад|one={0} час назад|many={0} часов назад
+relative.long.minute.auto	0=в эту минуту
+relative.long.minute.future	через {0} минуты|one=через {0} минуту|many=через {0} минут
+relative.long.minute.past	{0} минуты назад|one={0} минуту назад|many={0} минут назад
+relative.long.month.auto	-1=в прошлом месяце|0=в этом месяце|1=в следующем месяце
+relative.long.month.future	через {0} месяца|one=через {0} месяц|many=через {0} месяцев
+relative.long.month.past	{0} месяца назад|one={0} месяц назад|many={0} месяцев назад
+relative.long.quarter.auto	-1=в прошлом квартале|0=в текущем квартале|1=в следующем квартале
+relative.long.quarter.future	через {0} квартала|one=через {0} квартал|many=через {0} кварталов
+relative.long.quarter.past	{0} квартала назад|one={0} квартал назад|many={0} кварталов назад
+relative.long.second.auto	0=сейчас
+relative.long.second.future	через {0} секунды|one=через {0} секунду|many=через {0} секунд
+relative.long.second.past	{0} секунды назад|one={0} секунду назад|many={0} секунд назад
+relative.long.week.auto	-1=на прошлой неделе|0=на этой неделе|1=на следующей неделе
+relative.long.week.future	через {0} недели|one=через {0} неделю|many=через {0} недель
+relative.long.week.past	{0} недели назад|one={0} неделю назад|many={0} недель назад
+relative.long.year.auto	-1=в прошлом году|0=в этом году|1=в следующем году
+relative.long.year.future	через {0} года|one=через {0} год|many=через {0} лет
+relative.long.year.past	{0} года назад|one={0} год назад|many={0} лет назад
+relative.narrow.day.auto	-2=позавчера|-1=вчера|0=сегодня|1=завтра|2=послезавтра
+relative.narrow.day.future	+{0} дн.
+relative.narrow.day.past	-{0} дн.
+relative.narrow.hour.auto	0=в этот час
+relative.narrow.hour.future	+{0} ч
+relative.narrow.hour.past	-{0} ч
+relative.narrow.minute.auto	0=в эту минуту
+relative.narrow.minute.future	+{0} мин
+relative.narrow.minute.past	-{0} мин
+relative.narrow.month.auto	-1=в пр. мес.|0=в эт. мес.|1=в след. мес.
+relative.narrow.month.future	+{0} мес.
+relative.narrow.month.past	-{0} мес.
+relative.narrow.quarter.auto	-1=посл. кв.|0=тек. кв.|1=след. кв.
+relative.narrow.quarter.future	+{0} кв.
+relative.narrow.quarter.past	-{0} кв.
+relative.narrow.second.auto	0=сейчас
+relative.narrow.second.future	+{0} с
+relative.narrow.second.past	-{0} с
+relative.narrow.week.auto	-1=на пр. нед.|0=на эт. нед.|1=на след. нед.
+relative.narrow.week.future	+{0} нед.
+relative.narrow.week.past	-{0} нед.
+relative.narrow.year.auto	-1=в пр. г.|0=в эт. г.|1=в сл. г.
+relative.narrow.year.future	+{0} г.|many=+{0} л.
+relative.narrow.year.past	-{0} г.|many=-{0} л.
+relative.short.day.auto	-2=позавчера|-1=вчера|0=сегодня|1=завтра|2=послезавтра
+relative.short.day.future	через {0} дн.
+relative.short.day.past	{0} дн. назад
+relative.short.hour.auto	0=в этот час
+relative.short.hour.future	через {0} ч
+relative.short.hour.past	{0} ч назад
+relative.short.minute.auto	0=в эту минуту
+relative.short.minute.future	через {0} мин.
+relative.short.minute.past	{0} мин. назад
+relative.short.month.auto	-1=в прошлом мес.|0=в этом мес.|1=в следующем мес.
+relative.short.month.future	через {0} мес.
+relative.short.month.past	{0} мес. назад
+relative.short.quarter.auto	-1=последний кв.|0=текущий кв.|1=следующий кв.
+relative.short.quarter.future	через {0} кв.
+relative.short.quarter.past	{0} кв. назад
+relative.short.second.auto	0=сейчас
+relative.short.second.future	через {0} сек.
+relative.short.second.past	{0} сек. назад
+relative.short.week.auto	-1=на прошлой нед.|0=на этой нед.|1=на следующей нед.
+relative.short.week.future	через {0} нед.
+relative.short.week.past	{0} нед. назад
+relative.short.year.auto	-1=в прошлом г.|0=в этом г.|1=в след. г.
+relative.short.year.future	через {0} г.|many=через {0} л.
+relative.short.year.past	{0} г. назад|many={0} л. назад
 symbols.latn	,| |%|+|-|≈|E|∞|не число|:||
 unit.long.acre	акры||{0} акра|one={0} акр|many={0} акров
 unit.long.bit	биты||{0} бита|one={0} бит|many={0} бит

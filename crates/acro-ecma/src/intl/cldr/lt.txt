@@ -190,8 +190,89 @@ currency.ZAR	Pietų Afrikos Respublikos randas||R|Pietų Afrikos Respublikos ran
 currency.ZMW	Zambijos kvača||ZK|Zambijos kvačų|one=Zambijos kvača|few=Zambijos kvačos|many=Zambijos kvačos
 currency.ZWG	Zimbabvės auksas||
 grouping	1
+list.conjunction.long	{0} ir {1}|{0}, {1}|{0}, {1}|{0} ir {1}
+list.conjunction.narrow	{0} ir {1}|{0}, {1}|{0}, {1}|{0} ir {1}
+list.conjunction.short	{0} ir {1}|{0}, {1}|{0}, {1}|{0} ir {1}
+list.disjunction.long	{0} ar {1}|{0}, {1}|{0}, {1}|{0} ar {1}
+list.disjunction.narrow	{0} ar {1}|{0}, {1}|{0}, {1}|{0} ar {1}
+list.disjunction.short	{0} ar {1}|{0}, {1}|{0}, {1}|{0} ar {1}
+list.unit.long	{0} ir {1}|{0} {1}|{0} {1}|{0} ir {1}
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.short	{0} {1}|{0} {1}|{0} {1}|{0} {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
+relative.long.day.auto	-2=užvakar|-1=vakar|0=šiandien|1=rytoj|2=poryt
+relative.long.day.future	po {0} dienų|one=po {0} dienos|many=po {0} dienos
+relative.long.day.past	prieš {0} dienų|one=prieš {0} dieną|few=prieš {0} dienas|many=prieš {0} dienos
+relative.long.hour.auto	0=šią valandą
+relative.long.hour.future	po {0} valandų|one=po {0} valandos|many=po {0} valandos
+relative.long.hour.past	prieš {0} valandų|one=prieš {0} valandą|few=prieš {0} valandas|many=prieš {0} valandos
+relative.long.minute.auto	0=šią minutę
+relative.long.minute.future	po {0} minučių|one=po {0} minutės|many=po {0} minutės
+relative.long.minute.past	prieš {0} minučių|one=prieš {0} minutę|few=prieš {0} minutes|many=prieš {0} minutės
+relative.long.month.auto	-1=praėjusį mėnesį|0=šį mėnesį|1=kitą mėnesį
+relative.long.month.future	po {0} mėnesių|one=po {0} mėnesio|many=po {0} mėnesio
+relative.long.month.past	prieš {0} mėnesių|one=prieš {0} mėnesį|few=prieš {0} mėnesius|many=prieš {0} mėnesio
+relative.long.quarter.auto	-1=praėjęs ketvirtis|0=šis ketvirtis|1=kitas ketvirtis
+relative.long.quarter.future	po {0} ketvirčių|one=po {0} ketvirčio|many=po {0} ketvirčio
+relative.long.quarter.past	prieš {0} ketvirčių|one=prieš {0} ketvirtį|few=prieš {0} ketvirčius|many=prieš {0} ketvirčio
+relative.long.second.auto	0=dabar
+relative.long.second.future	po {0} sekundžių|one=po {0} sekundės|many=po {0} sekundės
+relative.long.second.past	prieš {0} sekundžių|one=prieš {0} sekundę|few=prieš {0} sekundes|many=prieš {0} sekundės
+relative.long.week.auto	-1=praėjusią savaitę|0=šią savaitę|1=kitą savaitę
+relative.long.week.future	po {0} savaičių|one=po {0} savaitės|many=po {0} savaitės
+relative.long.week.past	prieš {0} savaičių|one=prieš {0} savaitę|few=prieš {0} savaites|many=prieš {0} savaitės
+relative.long.year.auto	-1=praėjusiais metais|0=šiais metais|1=kitais metais
+relative.long.year.future	po {0} metų
+relative.long.year.past	prieš {0} metų|one=prieš {0} metus|few=prieš {0} metus
+relative.narrow.day.auto	-2=užvakar|-1=vakar|0=šiandien|1=rytoj|2=poryt
+relative.narrow.day.future	po {0} d.
+relative.narrow.day.past	prieš {0} d.
+relative.narrow.hour.auto	0=šią valandą
+relative.narrow.hour.future	po {0} val.
+relative.narrow.hour.past	prieš {0} val.
+relative.narrow.minute.auto	0=šią minutę
+relative.narrow.minute.future	po {0} min.
+relative.narrow.minute.past	prieš {0} min.
+relative.narrow.month.auto	-1=praėjusį mėnesį|0=šį mėnesį|1=kitą mėnesį
+relative.narrow.month.future	po {0} mėn.
+relative.narrow.month.past	prieš {0} mėn.
+relative.narrow.quarter.auto	-1=praėjęs ketvirtis|0=šis ketvirtis|1=kitas ketvirtis
+relative.narrow.quarter.future	po {0} ketv.
+relative.narrow.quarter.past	prieš {0} ketv.
+relative.narrow.second.auto	0=dabar
+relative.narrow.second.future	po {0} s
+relative.narrow.second.past	prieš {0} s
+relative.narrow.week.auto	-1=praėjusią savaitę|0=šią savaitę|1=kitą savaitę
+relative.narrow.week.future	po {0} sav.
+relative.narrow.week.past	prieš {0} sav.
+relative.narrow.year.auto	-1=praėjusiais metais|0=šiais metais|1=kitais metais
+relative.narrow.year.future	po {0} m.
+relative.narrow.year.past	prieš {0} m.
+relative.short.day.auto	-2=užvakar|-1=vakar|0=šiandien|1=rytoj|2=poryt
+relative.short.day.future	po {0} d.
+relative.short.day.past	prieš {0} d.
+relative.short.hour.auto	0=šią valandą
+relative.short.hour.future	po {0} val.
+relative.short.hour.past	prieš {0} val.
+relative.short.minute.auto	0=šią minutę
+relative.short.minute.future	po {0} min.
+relative.short.minute.past	prieš {0} min.
+relative.short.month.auto	-1=praėjusį mėnesį|0=šį mėnesį|1=kitą mėnesį
+relative.short.month.future	po {0} mėn.
+relative.short.month.past	prieš {0} mėn.
+relative.short.quarter.auto	-1=praėjęs ketvirtis|0=šis ketvirtis|1=kitas ketvirtis
+relative.short.quarter.future	po {0} ketv.
+relative.short.quarter.past	prieš {0} ketv.
+relative.short.second.auto	0=dabar
+relative.short.second.future	po {0} sek.
+relative.short.second.past	prieš {0} sek.
+relative.short.week.auto	-1=praėjusią savaitę|0=šią savaitę|1=kitą savaitę
+relative.short.week.future	po {0} sav.
+relative.short.week.past	prieš {0} sav.
+relative.short.year.auto	-1=praėjusiais metais|0=šiais metais|1=kitais metais
+relative.short.year.future	po {0} m.
+relative.short.year.past	prieš {0} m.
 symbols.latn	,| |%|+|−|∼|×10^|∞|NaN|:||
 unit.long.acre	akrai||{0} akrų|one={0} akras|few={0} akrai|many={0} akro
 unit.long.bit	bitai||{0} bitų|one={0} bitas|few={0} bitai|many={0} bito

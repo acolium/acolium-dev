@@ -190,8 +190,89 @@ currency.ZAR	južnoafrički rand||R|južnoafričkih randa|one=južnoafrički ran
 currency.ZMW	zambijska kvača||ZK|zambijskih kvača|one=zambijska kvača|few=zambijske kvače
 currency.ZWG	zimbabveansko zlato|||zimbabveanskih zlata|one=zimbabveansko zlato|few=zimbabveanska zlata
 grouping	1
+list.conjunction.long	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+list.conjunction.narrow	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+list.conjunction.short	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+list.disjunction.long	{0} ili {1}|{0}, {1}|{0}, {1}|{0} ili {1}
+list.disjunction.narrow	{0} ili {1}|{0}, {1}|{0}, {1}|{0} ili {1}
+list.disjunction.short	{0} ili {1}|{0}, {1}|{0}, {1}|{0} ili {1}
+list.unit.long	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.short	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0} – {1}
+relative.long.day.auto	-2=prekjučer|-1=jučer|0=danas|1=sutra|2=prekosutra
+relative.long.day.future	za {0} dana|one=za {0} dan
+relative.long.day.past	prije {0} dana|one=prije {0} dan
+relative.long.hour.auto	0=ovaj sat
+relative.long.hour.future	za {0} sati|one=za {0} sat|few=za {0} sata
+relative.long.hour.past	prije {0} sati|one=prije {0} sat|few=prije {0} sata
+relative.long.minute.auto	0=ova minuta
+relative.long.minute.future	za {0} minuta|one=za {0} minutu|few=za {0} minute
+relative.long.minute.past	prije {0} minuta|one=prije {0} minutu|few=prije {0} minute
+relative.long.month.auto	-1=prošli mjesec|0=ovaj mjesec|1=sljedeći mjesec
+relative.long.month.future	za {0} mjeseci|one=za {0} mjesec|few=za {0} mjeseca
+relative.long.month.past	prije {0} mjeseci|one=prije {0} mjesec|few=prije {0} mjeseca
+relative.long.quarter.auto	-1=prošli kvartal|0=ovaj kvartal|1=sljedeći kvartal
+relative.long.quarter.future	za {0} kvartala|one=za {0} kvartal
+relative.long.quarter.past	prije {0} kvartala|one=prije {0} kvartal
+relative.long.second.auto	0=sad
+relative.long.second.future	za {0} sekundi|one=za {0} sekundu|few=za {0} sekunde
+relative.long.second.past	prije {0} sekundi|one=prije {0} sekundu|few=prije {0} sekunde
+relative.long.week.auto	-1=prošli tjedan|0=ovaj tjedan|1=sljedeći tjedan
+relative.long.week.future	za {0} tjedana|one=za {0} tjedan|few=za {0} tjedna
+relative.long.week.past	prije {0} tjedana|one=prije {0} tjedan|few=prije {0} tjedna
+relative.long.year.auto	-1=prošle godine|0=ove godine|1=sljedeće godine
+relative.long.year.future	za {0} godina|one=za {0} godinu|few=za {0} godine
+relative.long.year.past	prije {0} godina|one=prije {0} godinu|few=prije {0} godine
+relative.narrow.day.auto	-2=prekjučer|-1=jučer|0=danas|1=sutra|2=prekosutra
+relative.narrow.day.future	za {0} d
+relative.narrow.day.past	prije {0} d
+relative.narrow.hour.auto	0=ovaj sat
+relative.narrow.hour.future	za {0} h
+relative.narrow.hour.past	prije {0} h
+relative.narrow.minute.auto	0=ova minuta
+relative.narrow.minute.future	za {0} min
+relative.narrow.minute.past	prije {0} min
+relative.narrow.month.auto	-1=prošli mj.|0=ovaj mj.|1=sljedeći mj.
+relative.narrow.month.future	za {0} mj.
+relative.narrow.month.past	prije {0} mj.
+relative.narrow.quarter.auto	-1=prošli kv.|0=ovaj kv.|1=sljedeći kv.
+relative.narrow.quarter.future	za {0} kv.
+relative.narrow.quarter.past	prije {0} kv.
+relative.narrow.second.auto	0=sad
+relative.narrow.second.future	za {0} s
+relative.narrow.second.past	prije {0} s
+relative.narrow.week.auto	-1=prošli tj.|0=ovaj tj.|1=sljedeći tj.
+relative.narrow.week.future	za {0} tj.
+relative.narrow.week.past	prije {0} tj.
+relative.narrow.year.auto	-1=prošle g.|0=ove g.|1=sljedeće g.
+relative.narrow.year.future	za {0} g.
+relative.narrow.year.past	prije {0} g.
+relative.short.day.auto	-2=prekjučer|-1=jučer|0=danas|1=sutra|2=prekosutra
+relative.short.day.future	za {0} dana|one=za {0} dan
+relative.short.day.past	prije {0} dana|one=prije {0} dan
+relative.short.hour.auto	0=ovaj sat
+relative.short.hour.future	za {0} h
+relative.short.hour.past	prije {0} h
+relative.short.minute.auto	0=ova minuta
+relative.short.minute.future	za {0} min
+relative.short.minute.past	prije {0} min
+relative.short.month.auto	-1=prošli mj.|0=ovaj mj.|1=sljedeći mj.
+relative.short.month.future	za {0} mj.
+relative.short.month.past	prije {0} mj.
+relative.short.quarter.auto	-1=prošli kv.|0=ovaj kv.|1=sljedeći kv.
+relative.short.quarter.future	za {0} kv.
+relative.short.quarter.past	prije {0} kv.
+relative.short.second.auto	0=sad
+relative.short.second.future	za {0} s
+relative.short.second.past	prije {0} s
+relative.short.week.auto	-1=prošli tj.|0=ovaj tj.|1=sljedeći tj.
+relative.short.week.future	za {0} tj.
+relative.short.week.past	prije {0} tj.
+relative.short.year.auto	-1=prošle god.|0=ove god.|1=sljedeće god.
+relative.short.year.future	za {0} g.
+relative.short.year.past	prije {0} g.
 symbols.latn	,|.|%|+|−|~|E|∞|NaN|:||
 unit.long.acre	katastarska jutra||{0} katastarskih jutara|one={0} katastarsko jutro|few={0} katastarska jutra
 unit.long.bit	bitovi||{0} bitova|one={0} bit|few={0} bita

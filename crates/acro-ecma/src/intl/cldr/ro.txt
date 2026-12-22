@@ -190,8 +190,89 @@ currency.ZAR	rand sud-african||R|ranzi sud-africani|one=rand sud-african
 currency.ZMW	kwacha zambian||ZK|kwache zambiene|one=kwacha zambian
 currency.ZWG	Zimbabwe Gold||
 grouping	1
+list.conjunction.long	{0} și {1}|{0}, {1}|{0}, {1}|{0} și {1}
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.short	{0} și {1}|{0}, {1}|{0}, {1}|{0} și {1}
+list.disjunction.long	{0} sau {1}|{0}, {1}|{0}, {1}|{0} sau {1}
+list.disjunction.narrow	{0} sau {1}|{0}, {1}|{0}, {1}|{0} sau {1}
+list.disjunction.short	{0} sau {1}|{0}, {1}|{0}, {1}|{0} sau {1}
+list.unit.long	{0} și {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤;(#,##0.00 ¤)|#,##0.00 ¤;(#,##0.00 ¤)|{0} - {1}
+relative.long.day.auto	-2=alaltăieri|-1=ieri|0=azi|1=mâine|2=poimâine
+relative.long.day.future	peste {0} de zile|one=peste {0} zi|few=peste {0} zile
+relative.long.day.past	acum {0} de zile|one=acum {0} zi|few=acum {0} zile
+relative.long.hour.auto	0=ora aceasta
+relative.long.hour.future	peste {0} de ore|one=peste {0} oră|few=peste {0} ore
+relative.long.hour.past	acum {0} de ore|one=acum {0} oră|few=acum {0} ore
+relative.long.minute.auto	0=minutul acesta
+relative.long.minute.future	peste {0} de minute|one=peste {0} minut|few=peste {0} minute
+relative.long.minute.past	acum {0} de minute|one=acum {0} minut|few=acum {0} minute
+relative.long.month.auto	-1=luna trecută|0=luna aceasta|1=luna viitoare
+relative.long.month.future	peste {0} de luni|one=peste {0} lună|few=peste {0} luni
+relative.long.month.past	acum {0} de luni|one=acum {0} lună|few=acum {0} luni
+relative.long.quarter.auto	-1=trimestrul trecut|0=trimestrul acesta|1=trimestrul viitor
+relative.long.quarter.future	peste {0} de trimestre|one=peste {0} trimestru|few=peste {0} trimestre
+relative.long.quarter.past	acum {0} de trimestre|one=acum {0} trimestru|few=acum {0} trimestre
+relative.long.second.auto	0=acum
+relative.long.second.future	peste {0} de secunde|one=peste {0} secundă|few=peste {0} secunde
+relative.long.second.past	acum {0} de secunde|one=acum {0} secundă|few=acum {0} secunde
+relative.long.week.auto	-1=săptămâna trecută|0=săptămâna aceasta|1=săptămâna viitoare
+relative.long.week.future	peste {0} de săptămâni|one=peste {0} săptămână|few=peste {0} săptămâni
+relative.long.week.past	acum {0} de săptămâni|one=acum {0} săptămână|few=acum {0} săptămâni
+relative.long.year.auto	-1=anul trecut|0=anul acesta|1=anul viitor
+relative.long.year.future	peste {0} de ani|one=peste {0} an|few=peste {0} ani
+relative.long.year.past	acum {0} de ani|one=acum {0} an|few=acum {0} ani
+relative.narrow.day.auto	-2=alaltăieri|-1=ieri|0=azi|1=mâine|2=poimâine
+relative.narrow.day.future	+{0} zile|one=+{0} zi
+relative.narrow.day.past	-{0} zile|one=-{0} zi
+relative.narrow.hour.auto	0=ora aceasta
+relative.narrow.hour.future	+{0} h
+relative.narrow.hour.past	-{0} h
+relative.narrow.minute.auto	0=minutul acesta
+relative.narrow.minute.future	+{0} m
+relative.narrow.minute.past	-{0} m
+relative.narrow.month.auto	-1=luna trecută|0=luna aceasta|1=luna viitoare
+relative.narrow.month.future	+{0} luni|one=+{0} lună
+relative.narrow.month.past	-{0} luni|one=-{0} lună
+relative.narrow.quarter.auto	-1=trim. trecut|0=trim. acesta|1=trim. viitor
+relative.narrow.quarter.future	+{0} trim.
+relative.narrow.quarter.past	-{0} trim.
+relative.narrow.second.auto	0=acum
+relative.narrow.second.future	+{0} s
+relative.narrow.second.past	-{0} s
+relative.narrow.week.auto	-1=săpt. trecută|0=săpt. aceasta|1=săpt. viitoare
+relative.narrow.week.future	+{0} săpt.
+relative.narrow.week.past	-{0} săpt.
+relative.narrow.year.auto	-1=anul trecut|0=anul acesta|1=anul viitor
+relative.narrow.year.future	+{0} ani|one=+{0} an
+relative.narrow.year.past	-{0} ani|one=-{0} an
+relative.short.day.auto	-2=alaltăieri|-1=ieri|0=azi|1=mâine|2=poimâine
+relative.short.day.future	peste {0} de zile|one=peste {0} zi|few=peste {0} zile
+relative.short.day.past	acum {0} de zile|one=acum {0} zi|few=acum {0} zile
+relative.short.hour.auto	0=ora aceasta
+relative.short.hour.future	peste {0} h
+relative.short.hour.past	acum {0} h
+relative.short.minute.auto	0=minutul acesta
+relative.short.minute.future	peste {0} min.
+relative.short.minute.past	acum {0} min.
+relative.short.month.auto	-1=luna trecută|0=luna aceasta|1=luna viitoare
+relative.short.month.future	peste {0} de luni|one=peste {0} lună|few=peste {0} luni
+relative.short.month.past	acum {0} de luni|one=acum {0} lună|few=acum {0} luni
+relative.short.quarter.auto	-1=trim. trecut|0=trim. acesta|1=trim. viitor
+relative.short.quarter.future	peste {0} trim.
+relative.short.quarter.past	acum {0} trim.
+relative.short.second.auto	0=acum
+relative.short.second.future	peste {0} sec.
+relative.short.second.past	acum {0} sec.
+relative.short.week.auto	-1=săpt. trecută|0=săpt. aceasta|1=săpt. viitoare
+relative.short.week.future	peste {0} săpt.
+relative.short.week.past	acum {0} săpt.
+relative.short.year.auto	-1=anul trecut|0=anul acesta|1=anul viitor
+relative.short.year.future	peste {0} de ani|one=peste {0} an|few=peste {0} ani
+relative.short.year.past	acum {0} de ani|one=acum {0} an|few=acum {0} ani
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
 unit.long.acre	acri||{0} de acri|one={0} acru|few={0} acri
 unit.long.bit	biți||{0} de biți|one={0} bit|few={0} biți

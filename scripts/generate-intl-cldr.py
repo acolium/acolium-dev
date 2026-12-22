@@ -12,7 +12,7 @@ A value that depends on a plural category is `<other>|one=<text>|few=<text>...`,
 categories whose text differs from `other`; `1=<text>` is for exactly one.
 
 The input is a directory with the npm packages of one CLDR version:
-  for p in core numbers-full units-full; do
+  for p in core numbers-full units-full misc-full dates-full; do
     npm pack cldr-$p@48.2.0; mkdir -p cldr/${p%-full}
     tar xzf cldr-$p-48.2.0.tgz -C cldr/${p%-full} --strip-components=1
   done
@@ -187,7 +187,40 @@ def unit_data(locale):
     return out
 
 
-CATEGORIES = [number_data, currency_data, unit_data]
+RELATIVE_UNITS = "second minute hour day week month quarter year".split()
+
+
+def list_data(locale):
+    out = {}
+    patterns = main_data("misc", locale, "listPatterns")["listPatterns"]
+    for name, source in (("conjunction", "standard"), ("disjunction", "or"), ("unit", "unit")):
+        for style, suffix in (("long", ""), ("short", "-short"), ("narrow", "-narrow")):
+            pattern = patterns[f"listPattern-type-{source}{suffix}"]
+            out[f"list.{name}.{style}"] = fields(*(pattern[key] for key in ("2", "start", "middle", "end")))
+    return out
+
+
+def relative_data(locale):
+    """`relative.<style>.<unit>.<direction>`, and `.auto` with `<number>=<text>` for names."""
+    out = {}
+    entries = main_data("dates", locale, "dateFields")["dates"]["fields"]
+    for unit in RELATIVE_UNITS:
+        for style, suffix in (("long", ""), ("short", "-short"), ("narrow", "-narrow")):
+            entry = entries[unit + suffix]
+            for direction in ("future", "past"):
+                texts = entry[f"relativeTime-type-{direction}"]
+                out[f"relative.{style}.{unit}.{direction}"] = plural(texts, "relativeTimePattern-count-")
+            names = [
+                f"{key.removeprefix('relative-type-')}={value}"
+                for key, value in entry.items()
+                if key.startswith("relative-type-")
+            ]
+            if names:
+                out[f"relative.{style}.{unit}.auto"] = fields(*names)
+    return out
+
+
+CATEGORIES = [number_data, currency_data, unit_data, list_data, relative_data]
 
 # ------------------------------------------------------------------------------- locales
 

@@ -190,8 +190,89 @@ currency.ZAR	juhoafrický rand||R|juhoafrických randov|one=juhoafrický rand|fe
 currency.ZMW	zambijská kwacha||ZK|zambijských kwách|one=zambijská kwacha|few=zambijské kwachy|many=zambijskej kwachy
 currency.ZWG	zimbabwiansky zlatý|||zimbabwianskych zlatých|one=zimbabwiansky zlatý|few=zimbabwianske zlaté|many=zimbabwianskeho zlatého
 grouping	1
+list.conjunction.long	{0} a {1}|{0}, {1}|{0}, {1}|{0} a {1}
+list.conjunction.narrow	{0} a {1}|{0}, {1}|{0}, {1}|{0} a {1}
+list.conjunction.short	{0} a {1}|{0}, {1}|{0}, {1}|{0} a {1}
+list.disjunction.long	{0} alebo {1}|{0}, {1}|{0}, {1}|{0} alebo {1}
+list.disjunction.narrow	{0} alebo {1}|{0}, {1}|{0}, {1}|{0} alebo {1}
+list.disjunction.short	{0} alebo {1}|{0}, {1}|{0}, {1}|{0} alebo {1}
+list.unit.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤;(#,##0.00 ¤)|#,##0.00 ¤;(#,##0.00 ¤)|{0} – {1}
+relative.long.day.auto	-2=predvčerom|-1=včera|0=dnes|1=zajtra|2=pozajtra
+relative.long.day.future	o {0} dní|one=o {0} deň|few=o {0} dni|many=o {0} dňa
+relative.long.day.past	pred {0} dňami|one=pred {0} dňom|many=pred {0} dňa
+relative.long.hour.auto	0=v tejto hodine
+relative.long.hour.future	o {0} hodín|one=o {0} hodinu|few=o {0} hodiny|many=o {0} hodiny
+relative.long.hour.past	pred {0} hodinami|one=pred {0} hodinou|many=pred {0} hodinou
+relative.long.minute.auto	0=v tejto minúte
+relative.long.minute.future	o {0} minút|one=o {0} minútu|few=o {0} minúty|many=o {0} minúty
+relative.long.minute.past	pred {0} minútami|one=pred {0} minútou|many=pred {0} minúty
+relative.long.month.auto	-1=minulý mesiac|0=tento mesiac|1=budúci mesiac
+relative.long.month.future	o {0} mesiacov|one=o {0} mesiac|few=o {0} mesiace|many=o {0} mesiaca
+relative.long.month.past	pred {0} mesiacmi|one=pred {0} mesiacom|many=pred {0} mesiaca
+relative.long.quarter.auto	-1=minulý štvrťrok|0=tento štvrťrok|1=budúci štvrťrok
+relative.long.quarter.future	o {0} štvrťrokov|one=o {0} štvrťrok|few=o {0} štvrťroky|many=o {0} štvrťroka
+relative.long.quarter.past	pred {0} štvrťrokmi|one=pred {0} štvrťrokom|many=pred {0} štvrťroka
+relative.long.second.auto	0=teraz
+relative.long.second.future	o {0} sekúnd|one=o {0} sekundu|few=o {0} sekundy|many=o {0} sekundy
+relative.long.second.past	pred {0} sekundami|one=pred {0} sekundou|many=pred {0} sekundy
+relative.long.week.auto	-1=minulý týždeň|0=tento týždeň|1=budúci týždeň
+relative.long.week.future	o {0} týždňov|one=o {0} týždeň|few=o {0} týždne|many=o {0} týždňa
+relative.long.week.past	pred {0} týždňami|one=pred {0} týždňom|many=pred {0} týždňa
+relative.long.year.auto	-1=minulý rok|0=tento rok|1=budúci rok
+relative.long.year.future	o {0} rokov|one=o {0} rok|few=o {0} roky|many=o {0} roka
+relative.long.year.past	pred {0} rokmi|one=pred {0} rokom|many=pred {0} roka
+relative.narrow.day.auto	-2=predvčerom|-1=včera|0=dnes|1=zajtra|2=pozajtra
+relative.narrow.day.future	o {0} d.
+relative.narrow.day.past	pred {0} d.
+relative.narrow.hour.auto	0=v tejto hodine
+relative.narrow.hour.future	o {0} h
+relative.narrow.hour.past	pred {0} h
+relative.narrow.minute.auto	0=v tejto minúte
+relative.narrow.minute.future	o {0} min
+relative.narrow.minute.past	pred {0} min
+relative.narrow.month.auto	-1=minulý mes.|0=tento mes.|1=budúci mes.
+relative.narrow.month.future	o {0} mes.
+relative.narrow.month.past	pred {0} mes.
+relative.narrow.quarter.auto	-1=minulý štvrťr.|0=tento štvrťr.|1=budúci štvrťr.
+relative.narrow.quarter.future	o {0} štvrťr.
+relative.narrow.quarter.past	pred {0} štvrťr.
+relative.narrow.second.auto	0=teraz
+relative.narrow.second.future	o {0} s
+relative.narrow.second.past	pred {0} s
+relative.narrow.week.auto	-1=minulý týž.|0=tento týž.|1=budúci týž.
+relative.narrow.week.future	o {0} týž.
+relative.narrow.week.past	pred {0} týž.
+relative.narrow.year.auto	-1=minulý rok|0=tento rok|1=budúci rok
+relative.narrow.year.future	o {0} r.
+relative.narrow.year.past	pred {0} r.
+relative.short.day.auto	-2=predvčerom|-1=včera|0=dnes|1=zajtra|2=pozajtra
+relative.short.day.future	o {0} d.
+relative.short.day.past	pred {0} d.
+relative.short.hour.auto	0=v tejto hodine
+relative.short.hour.future	o {0} h
+relative.short.hour.past	pred {0} h
+relative.short.minute.auto	0=v tejto minúte
+relative.short.minute.future	o {0} min
+relative.short.minute.past	pred {0} min
+relative.short.month.auto	-1=minulý mes.|0=tento mes.|1=budúci mes.
+relative.short.month.future	o {0} mes.
+relative.short.month.past	pred {0} mes.
+relative.short.quarter.auto	-1=minulý štvrťr.|0=tento štvrťr.|1=budúci štvrťr.
+relative.short.quarter.future	o {0} štvrťr.
+relative.short.quarter.past	pred {0} štvrťr.
+relative.short.second.auto	0=teraz
+relative.short.second.future	o {0} s
+relative.short.second.past	pred {0} s
+relative.short.week.auto	-1=minulý týž.|0=tento týž.|1=budúci týž.
+relative.short.week.future	o {0} týž.
+relative.short.week.past	pred {0} týž.
+relative.short.year.auto	-1=minulý rok|0=tento rok|1=budúci rok
+relative.short.year.future	o {0} r.
+relative.short.year.past	pred {0} r.
 symbols.latn	,| |%|+|-|~|e|∞|NaN|:||
 unit.long.acre	akre||{0} akrov|one={0} aker|few={0} akre|many={0} akra
 unit.long.bit	bity||{0} bitov|one={0} bit|few={0} bity|many={0} bitu

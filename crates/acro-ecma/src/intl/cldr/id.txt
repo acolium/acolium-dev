@@ -190,8 +190,89 @@ currency.ZAR	Rand Afrika Selatan||R
 currency.ZMW	Kwacha Zambia||ZK
 currency.ZWG	Emas Zimbabwe|||emas Zimbabwe
 grouping	1
+list.conjunction.long	{0} dan {1}|{0}, {1}|{0}, {1}|{0}, dan {1}
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.short	{0} dan {1}|{0}, {1}|{0}, {1}|{0}, dan {1}
+list.disjunction.long	{0} atau {1}|{0}, {1}|{0}, {1}|{0}, atau {1}
+list.disjunction.narrow	{0} atau {1}|{0}, {1}|{0}, {1}|{0}, atau {1}
+list.disjunction.short	{0} atau {1}|{0}, {1}|{0}, {1}|{0}, atau {1}
+list.unit.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00|¤ #,##0.00|{0}–{1}
+relative.long.day.auto	-2=kemarin dulu|-1=kemarin|0=hari ini|1=besok|2=lusa
+relative.long.day.future	dalam {0} hari
+relative.long.day.past	{0} hari yang lalu
+relative.long.hour.auto	0=jam ini
+relative.long.hour.future	dalam {0} jam
+relative.long.hour.past	{0} jam yang lalu
+relative.long.minute.auto	0=menit ini
+relative.long.minute.future	dalam {0} menit
+relative.long.minute.past	{0} menit yang lalu
+relative.long.month.auto	-1=bulan lalu|0=bulan ini|1=bulan depan
+relative.long.month.future	dalam {0} bulan
+relative.long.month.past	{0} bulan yang lalu
+relative.long.quarter.auto	-1=Kuartal lalu|0=kuartal ini|1=kuartal berikutnya
+relative.long.quarter.future	dalam {0} kuartal
+relative.long.quarter.past	{0} kuartal yang lalu
+relative.long.second.auto	0=sekarang
+relative.long.second.future	dalam {0} detik
+relative.long.second.past	{0} detik yang lalu
+relative.long.week.auto	-1=minggu lalu|0=minggu ini|1=minggu depan
+relative.long.week.future	dalam {0} minggu
+relative.long.week.past	{0} minggu yang lalu
+relative.long.year.auto	-1=tahun lalu|0=tahun ini|1=tahun depan
+relative.long.year.future	dalam {0} tahun
+relative.long.year.past	{0} tahun yang lalu
+relative.narrow.day.auto	-2=selumbari|-1=kemarin|0=hari ini|1=besok|2=lusa
+relative.narrow.day.future	dalam {0} h
+relative.narrow.day.past	{0} h lalu
+relative.narrow.hour.auto	0=jam ini
+relative.narrow.hour.future	dlm {0} jam
+relative.narrow.hour.past	{0} jam lalu
+relative.narrow.minute.auto	0=mnt ini
+relative.narrow.minute.future	dlm {0} mnt
+relative.narrow.minute.past	{0} mnt lalu
+relative.narrow.month.auto	-1=bln lalu|0=bln ini|1=bln berikutnya
+relative.narrow.month.future	dlm {0} bln
+relative.narrow.month.past	{0} bln lalu
+relative.narrow.quarter.auto	-1=krtl lalu|0=krtl ini|1=krtl berikutnya
+relative.narrow.quarter.future	dlm {0} krtl.
+relative.narrow.quarter.past	{0} krtl. lalu
+relative.narrow.second.auto	0=sekarang
+relative.narrow.second.future	dlm {0} dtk
+relative.narrow.second.past	{0} dtk lalu
+relative.narrow.week.auto	-1=mgg lalu|0=mgg ini|1=mgg depan
+relative.narrow.week.future	dlm {0} mgg
+relative.narrow.week.past	{0} mgg lalu
+relative.narrow.year.auto	-1=thn lalu|0=thn ini|1=thn depan
+relative.narrow.year.future	dlm {0} thn
+relative.narrow.year.past	{0} thn lalu
+relative.short.day.auto	-2=selumbari|-1=kemarin|0=hari ini|1=besok|2=lusa
+relative.short.day.future	dalam {0} h
+relative.short.day.past	{0} h lalu
+relative.short.hour.auto	0=jam ini
+relative.short.hour.future	dalam {0} jam
+relative.short.hour.past	{0} jam lalu
+relative.short.minute.auto	0=mnt ini
+relative.short.minute.future	dlm {0} mnt
+relative.short.minute.past	{0} mnt lalu
+relative.short.month.auto	-1=bln lalu|0=bln ini|1=bln berikutnya
+relative.short.month.future	dlm {0} bln
+relative.short.month.past	{0} bln lalu
+relative.short.quarter.auto	-1=krtl lalu|0=krtl ini|1=krtl berikutnya
+relative.short.quarter.future	dlm {0} krtl.
+relative.short.quarter.past	{0} krtl. lalu
+relative.short.second.auto	0=sekarang
+relative.short.second.future	dlm {0} dtk
+relative.short.second.past	{0} dtk lalu
+relative.short.week.auto	-1=mgg lalu|0=mgg ini|1=mgg depan
+relative.short.week.future	dlm {0} mgg
+relative.short.week.past	{0} mgg lalu
+relative.short.year.auto	-1=thn lalu|0=thn ini|1=thn depan
+relative.short.year.future	dlm {0} thn
+relative.short.year.past	{0} thn lalu
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|.||
 unit.long.acre	ekar||{0} ekar
 unit.long.bit	bit||{0} bit

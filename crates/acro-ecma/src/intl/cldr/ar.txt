@@ -215,9 +215,90 @@ currency.ZAR	راند جنوب أفريقيا||R
 currency.ZMW	كواشا زامبي||ZK
 currency.ZWG	ذهب زيمبابوي||
 grouping	1
+list.conjunction.long	{0} و{1}|{0} و{1}|{0} و{1}|{0} و{1}
+list.conjunction.narrow	{0} و{1}|{0} و{1}|{0} و{1}|{0} و{1}
+list.conjunction.short	{0} و{1}|{0} و{1}|{0} و{1}|{0} و{1}
+list.disjunction.long	{0} أو {1}|{0} أو {1}|{0} أو {1}|{0} أو {1}
+list.disjunction.narrow	{0} أو {1}|{0} أو {1}|{0} أو {1}|{0} أو {1}
+list.disjunction.short	{0} أو {1}|{0} أو {1}|{0} أو {1}|{0} أو {1}
+list.unit.long	{0} و{1}|{0}، و{1}|{0}، و{1}|{0}، و{1}
+list.unit.narrow	{0} و{1}|{0} و{1}|{0} و{1}|{0} و{1}
+list.unit.short	{0} و{1}|{0}، و{1}|{0}، و{1}|{0}، و{1}
 nu	latn|arab
 patterns.arab	#,##0.###|#,##0%|‏#,##0.00 ¤|‏#,##0.00 ¤|‏#,##0.00 ¤|‏#,##0.00 ¤|{0}–{1}
 patterns.latn	#,##0.###|#,##0%|‏#,##0.00 ¤;‏-#,##0.00 ¤|‏#,##0.00 ¤;‏-#,##0.00 ¤|؜#,##0.00¤;(؜#,##0.00¤)|؜#,##0.00 ¤;(؜#,##0.00 ¤)|{0}–{1}
+relative.long.day.auto	-2=أول أمس|-1=أمس|0=اليوم|1=غدًا|2=بعد الغد
+relative.long.day.future	خلال {0} يوم|one=خلال يوم واحد|two=خلال يومين|few=خلال {0} أيام|many=خلال {0} يومًا
+relative.long.day.past	قبل {0} يوم|one=قبل يوم واحد|two=قبل يومين|few=قبل {0} أيام|many=قبل {0} يومًا
+relative.long.hour.auto	0=الساعة الحالية
+relative.long.hour.future	خلال {0} ساعة|one=خلال ساعة واحدة|two=خلال ساعتين|few=خلال {0} ساعات
+relative.long.hour.past	قبل {0} ساعة|one=قبل ساعة واحدة|two=قبل ساعتين|few=قبل {0} ساعات
+relative.long.minute.auto	0=هذه الدقيقة
+relative.long.minute.future	خلال {0} دقيقة|one=خلال دقيقة واحدة|two=خلال دقيقتين|few=خلال {0} دقائق
+relative.long.minute.past	قبل {0} دقيقة|one=قبل دقيقة واحدة|two=قبل دقيقتين|few=قبل {0} دقائق
+relative.long.month.auto	-1=الشهر الماضي|0=هذا الشهر|1=الشهر القادم
+relative.long.month.future	خلال {0} شهر|one=خلال شهر واحد|two=خلال شهرين|few=خلال {0} أشهر|many=خلال {0} شهرًا
+relative.long.month.past	قبل {0} شهر|one=قبل شهر واحد|two=قبل شهرين|few=قبل {0} أشهر|many=قبل {0} شهرًا
+relative.long.quarter.auto	-1=الربع الأخير|0=هذا الربع|1=الربع القادم
+relative.long.quarter.future	خلال {0} ربع سنة|one=خلال ربع سنة واحد|two=خلال ربعي سنة|few=خلال {0} أرباع سنة
+relative.long.quarter.past	قبل {0} ربع سنة|one=قبل ربع سنة واحد|two=قبل ربعي سنة|few=قبل {0} أرباع سنة
+relative.long.second.auto	0=الآن
+relative.long.second.future	خلال {0} ثانية|one=خلال ثانية واحدة|two=خلال ثانيتين|few=خلال {0} ثوانٍ
+relative.long.second.past	قبل {0} ثانية|one=قبل ثانية واحدة|two=قبل ثانيتين|few=قبل {0} ثوانِ
+relative.long.week.auto	-1=الأسبوع الماضي|0=هذا الأسبوع|1=الأسبوع القادم
+relative.long.week.future	خلال {0} أسبوع|one=خلال أسبوع واحد|two=خلال أسبوعين|few=خلال {0} أسابيع|many=خلال {0} أسبوعًا
+relative.long.week.past	قبل {0} أسبوع|one=قبل أسبوع واحد|two=قبل أسبوعين|few=قبل {0} أسابيع|many=قبل {0} أسبوعًا
+relative.long.year.auto	-1=السنة الماضية|0=السنة الحالية|1=السنة القادمة
+relative.long.year.future	خلال {0} سنة|one=خلال سنة واحدة|two=خلال سنتين|few=خلال {0} سنوات
+relative.long.year.past	قبل {0} سنة|one=قبل سنة واحدة|two=قبل سنتين|few=قبل {0} سنوات
+relative.narrow.day.auto	-2=أول أمس|-1=أمس|0=اليوم|1=غدًا|2=بعد الغد
+relative.narrow.day.future	خلال {0} يوم|one=خلال يوم واحد|two=خلال يومين|few=خلال {0} أيام|many=خلال {0} يومًا
+relative.narrow.day.past	قبل {0} يوم|one=قبل يوم واحد|two=قبل يومين|few=قبل {0} أيام|many=قبل {0} يومًا
+relative.narrow.hour.auto	0=الساعة الحالية
+relative.narrow.hour.future	خلال {0} ساعة|one=خلال ساعة واحدة|two=خلال ساعتين|few=خلال {0} ساعات
+relative.narrow.hour.past	قبل {0} ساعة|one=قبل ساعة واحدة|two=قبل ساعتين|few=قبل {0} ساعات
+relative.narrow.minute.auto	0=هذه الدقيقة
+relative.narrow.minute.future	خلال {0} دقيقة|one=خلال دقيقة واحدة|two=خلال دقيقتين|few=خلال {0} دقائق
+relative.narrow.minute.past	قبل {0} دقيقة|one=قبل دقيقة واحدة|two=قبل دقيقتين|few=قبل {0} دقائق
+relative.narrow.month.auto	-1=الشهر الماضي|0=هذا الشهر|1=الشهر القادم
+relative.narrow.month.future	خلال {0} شهر|one=خلال شهر واحد|two=خلال شهرين|few=خلال {0} أشهر|many=خلال {0} شهرًا
+relative.narrow.month.past	قبل {0} شهر|one=قبل شهر واحد|two=قبل شهرين|few=قبل {0} أشهر|many=قبل {0} شهرًا
+relative.narrow.quarter.auto	-1=الربع الأخير|0=هذا الربع|1=الربع القادم
+relative.narrow.quarter.future	خلال {0} ربع سنة|one=خلال ربع سنة واحد|two=خلال ربعي سنة|few=خلال {0} أرباع سنة
+relative.narrow.quarter.past	قبل {0} ربع سنة|one=قبل ربع سنة واحد|two=قبل ربعي سنة|few=قبل {0} أرباع سنة
+relative.narrow.second.auto	0=الآن
+relative.narrow.second.future	خلال {0} ثانية|one=خلال ثانية واحدة|two=خلال ثانيتين|few=خلال {0} ثوانٍ
+relative.narrow.second.past	قبل {0} ثانية|one=قبل ثانية واحدة|two=قبل ثانيتين|few=قبل {0} ثوانٍ
+relative.narrow.week.auto	-1=الأسبوع الماضي|0=هذا الأسبوع|1=الأسبوع القادم
+relative.narrow.week.future	خلال {0} أسبوع|one=خلال أسبوع واحد|two=خلال أسبوعين|few=خلال {0} أسابيع|many=خلال {0} أسبوعًا
+relative.narrow.week.past	قبل {0} أسبوع|one=قبل أسبوع واحد|two=قبل أسبوعين|few=قبل {0} أسابيع|many=قبل {0} أسبوعًا
+relative.narrow.year.auto	-1=السنة الماضية|0=السنة الحالية|1=السنة القادمة
+relative.narrow.year.future	خلال {0} سنة|one=خلال سنة واحدة|two=خلال سنتين|few=خلال {0} سنوات
+relative.narrow.year.past	قبل {0} سنة|one=قبل سنة واحدة|two=قبل سنتين|few=قبل {0} سنوات
+relative.short.day.auto	-2=أول أمس|-1=أمس|0=اليوم|1=غدًا|2=بعد الغد
+relative.short.day.future	خلال {0} يوم|one=خلال يوم واحد|two=خلال يومين|few=خلال {0} أيام|many=خلال {0} يومًا
+relative.short.day.past	قبل {0} يوم|one=قبل يوم واحد|two=قبل يومين|few=قبل {0} أيام|many=قبل {0} يومًا
+relative.short.hour.auto	0=الساعة الحالية
+relative.short.hour.future	خلال {0} ساعة|one=خلال ساعة واحدة|two=خلال ساعتين|few=خلال {0} ساعات
+relative.short.hour.past	قبل {0} ساعة|one=قبل ساعة واحدة|two=قبل ساعتين|few=قبل {0} ساعات
+relative.short.minute.auto	0=هذه الدقيقة
+relative.short.minute.future	خلال {0} دقيقة|one=خلال دقيقة واحدة|two=خلال دقيقتين|few=خلال {0} دقائق
+relative.short.minute.past	قبل {0} دقيقة|one=قبل دقيقة واحدة|two=قبل دقيقتين|few=قبل {0} دقائق
+relative.short.month.auto	-1=الشهر الماضي|0=هذا الشهر|1=الشهر القادم
+relative.short.month.future	خلال {0} شهر|one=خلال شهر واحد|two=خلال شهرين|few=خلال {0} أشهر|many=خلال {0} شهرًا
+relative.short.month.past	قبل {0} شهر|one=قبل شهر واحد|two=قبل شهرين|few=خلال {0} أشهر|many=قبل {0} شهرًا
+relative.short.quarter.auto	-1=الربع الأخير|0=هذا الربع|1=الربع القادم
+relative.short.quarter.future	خلال {0} ربع سنة|one=خلال ربع سنة واحد|two=خلال ربعي سنة|few=خلال {0} أرباع سنة
+relative.short.quarter.past	قبل {0} ربع سنة|one=قبل ربع سنة واحد|two=قبل ربعي سنة|few=قبل {0} أرباع سنة
+relative.short.second.auto	0=الآن
+relative.short.second.future	خلال {0} ثانية|one=خلال ثانية واحدة|two=خلال ثانيتين|few=خلال {0} ثوانٍ
+relative.short.second.past	قبل {0} ثانية|one=قبل ثانية واحدة|two=قبل ثانيتين|few=قبل {0} ثوانٍ
+relative.short.week.auto	-1=الأسبوع الماضي|0=هذا الأسبوع|1=الأسبوع القادم
+relative.short.week.future	خلال {0} أسبوع|one=خلال أسبوع واحد|two=خلال {0} أسبوعين|few=خلال {0} أسابيع|many=خلال {0} أسبوعًا
+relative.short.week.past	قبل {0} أسبوع|one=قبل أسبوع واحد|two=قبل أسبوعين|few=قبل {0} أسابيع|many=قبل {0} أسبوعًا
+relative.short.year.auto	-1=السنة الماضية|0=السنة الحالية|1=السنة القادمة
+relative.short.year.future	خلال {0} سنة|one=خلال سنة واحدة|two=خلال سنتين|few=خلال {0} سنوات
+relative.short.year.past	قبل {0} سنة|one=قبل سنة واحدة|two=قبل سنتين|few=قبل {0} سنوات
 symbols.arab	٫|٬|٪؜|؜+|؜-|~|أس|∞|ليس رقمًا|:||
 symbols.latn	.|,|‎%‎|‎+|‎-|~|E|∞|ليس رقمًا|:||
 unit.long.acre	فدان||{0} فدان|one=فدان
@@ -375,6 +456,9 @@ unit.short.yard	ياردة||{0} ياردة|one=ياردة
 unit.short.year	سنة|{0}/سنة|{0} سنة|one=سنة واحدة|two=سنتان|few={0} سنوات
 =ar-AE
 currency.BND	دولار بروناي||$
+relative.long.year.auto	-1=السنة الماضية|0=هذه السنة|1=السنة التالية
+relative.narrow.year.auto	-1=السنة الماضية|0=هذه السنة|1=السنة التالية
+relative.short.year.auto	-1=السنة الماضية|0=هذه السنة|1=السنة التالية
 =ar-BH
 nu	arab|arab
 =ar-DJ

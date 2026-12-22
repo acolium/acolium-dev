@@ -7,6 +7,8 @@
 
 mod cldr;
 mod decimal;
+mod durations;
+mod lists;
 mod locale;
 mod locale_data;
 mod locale_tag;
@@ -14,6 +16,7 @@ mod number_format;
 mod numbers;
 mod plural;
 mod plural_rules;
+mod relative;
 mod service;
 
 pub(crate) use service::fallback_holder;
@@ -78,6 +81,18 @@ ops! {
     PluralRulesSelect,
     PluralRulesSelectRange,
     PluralRulesResolvedOptions,
+    ListFormatCtor,
+    ListFormatFormat,
+    ListFormatToParts,
+    ListFormatResolvedOptions,
+    RelativeTimeFormatCtor,
+    RelativeTimeFormatFormat,
+    RelativeTimeFormatToParts,
+    RelativeTimeFormatResolvedOptions,
+    DurationFormatCtor,
+    DurationFormatFormat,
+    DurationFormatToParts,
+    DurationFormatResolvedOptions,
 }
 
 /// The native id of `op`.
@@ -94,7 +109,12 @@ pub(crate) fn length(op: Op) -> u8 {
         | Op::SupportedLocalesOf
         | Op::NumberFormatBound
         | Op::NumberFormatToParts
+        | Op::ListFormatFormat
+        | Op::ListFormatToParts
+        | Op::DurationFormatFormat
+        | Op::DurationFormatToParts
         | Op::PluralRulesSelect => 1,
+        Op::RelativeTimeFormatFormat | Op::RelativeTimeFormatToParts => 2,
         Op::NumberFormatRange | Op::NumberFormatRangeToParts | Op::PluralRulesSelectRange => 2,
         _ => 0,
     }
@@ -115,7 +135,11 @@ pub(crate) const LOCALE: u8 = 0;
 pub(crate) const NUMBER_FORMAT: u8 = 1;
 pub(crate) const PLURAL_RULES: u8 = 2;
 
-pub(crate) const CLASS_COUNT: usize = 3;
+pub(crate) const LIST_FORMAT: u8 = 3;
+pub(crate) const RELATIVE_TIME_FORMAT: u8 = 4;
+pub(crate) const DURATION_FORMAT: u8 = 5;
+
+pub(crate) const CLASS_COUNT: usize = 6;
 
 /// The static function of every service.
 const SERVICE: &[(&str, Op)] = &[("supportedLocalesOf", Op::SupportedLocalesOf)];
@@ -175,6 +199,39 @@ pub(crate) const CLASSES: [ClassSpec; CLASS_COUNT] = [
             ("selectRange", Op::PluralRulesSelectRange),
         ],
     },
+    ClassSpec {
+        name: "ListFormat",
+        constructor: Op::ListFormatCtor,
+        statics: SERVICE,
+        getters: &[],
+        methods: &[
+            ("resolvedOptions", Op::ListFormatResolvedOptions),
+            ("format", Op::ListFormatFormat),
+            ("formatToParts", Op::ListFormatToParts),
+        ],
+    },
+    ClassSpec {
+        name: "RelativeTimeFormat",
+        constructor: Op::RelativeTimeFormatCtor,
+        statics: SERVICE,
+        getters: &[],
+        methods: &[
+            ("resolvedOptions", Op::RelativeTimeFormatResolvedOptions),
+            ("format", Op::RelativeTimeFormatFormat),
+            ("formatToParts", Op::RelativeTimeFormatToParts),
+        ],
+    },
+    ClassSpec {
+        name: "DurationFormat",
+        constructor: Op::DurationFormatCtor,
+        statics: SERVICE,
+        getters: &[],
+        methods: &[
+            ("resolvedOptions", Op::DurationFormatResolvedOptions),
+            ("format", Op::DurationFormatFormat),
+            ("formatToParts", Op::DurationFormatToParts),
+        ],
+    },
 ];
 
 /// The functions of the Intl object.
@@ -208,6 +265,12 @@ pub(crate) fn dispatch(
     if construct && !is_constructible_id(id) {
         return Err(vm.throw_error(ErrorKind::Type, "value is not a constructor"));
     }
+    // Only the constructors with legacy instances can be called as functions.
+    let class = CLASSES.iter().find(|class| class.constructor == op);
+    if let Some(class) = class.filter(|_| !construct && op != Op::NumberFormatCtor) {
+        let message = format!("Intl.{} must be called with new", class.name);
+        return Err(vm.throw_error(ErrorKind::Type, &message));
+    }
     match op {
         Op::GetCanonicalLocales => {
             let locales = canonicalize_locale_list(vm, arg(args, 0))?;
@@ -216,9 +279,12 @@ pub(crate) fn dispatch(
         }
         Op::SupportedValuesOf => supported_values_of(vm, arg(args, 0)),
         Op::SupportedLocalesOf => service::supported_locales_of(vm, args),
-        _ if op < Op::SupportedLocalesOf => locale::dispatch(vm, op, this, args, construct),
+        _ if op < Op::SupportedLocalesOf => locale::dispatch(vm, op, this, args),
         _ if op < Op::PluralRulesCtor => number_format::dispatch(vm, op, this, args, construct),
-        _ => plural_rules::dispatch(vm, op, this, args, construct),
+        _ if op < Op::ListFormatCtor => plural_rules::dispatch(vm, op, this, args),
+        _ if op < Op::RelativeTimeFormatCtor => lists::dispatch(vm, op, this, args),
+        _ if op < Op::DurationFormatCtor => relative::dispatch(vm, op, this, args),
+        _ => durations::dispatch(vm, op, this, args),
     }
 }
 
@@ -276,6 +342,12 @@ fn set_slot(vm: &mut Vm, value: Value, index: u32, slot: Value) -> VmResult<()> 
         }
     }
     Ok(())
+}
+
+/// The small integer in slot `index`.
+fn index_at(slots: &[Value], index: usize) -> usize {
+    let slot = slots.get(index).and_then(|slot| slot.as_number());
+    slot.unwrap_or(0.0) as usize
 }
 
 /// The string in slot `index`.

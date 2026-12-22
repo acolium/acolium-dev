@@ -190,8 +190,89 @@ currency.ZAR	dél-afrikai rand||R
 currency.ZMW	zambiai kwacha||ZK
 currency.ZWG	zimbabwei arany||
 grouping	2
+list.conjunction.long	{0} és {1}|{0}, {1}|{0}, {1}|{0} és {1}
+list.conjunction.narrow	{0} és {1}|{0}, {1}|{0}, {1}|{0} és {1}
+list.conjunction.short	{0} és {1}|{0}, {1}|{0}, {1}|{0} és {1}
+list.disjunction.long	{0} vagy {1}|{0}, {1}|{0}, {1}|{0} vagy {1}
+list.disjunction.narrow	{0} vagy {1}|{0}, {1}|{0}, {1}|{0} vagy {1}
+list.disjunction.short	{0} vagy {1}|{0}, {1}|{0}, {1}|{0} vagy {1}
+list.unit.long	{0} és {1}|{0}, {1}|{0}, {1}|{0} és {1}
+list.unit.narrow	{0} és {1}|{0}, {1}|{0}, {1}|{0} és {1}
+list.unit.short	{0} és {1}|{0}, {1}|{0}, {1}|{0} és {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
+relative.long.day.auto	-2=tegnapelőtt|-1=tegnap|0=ma|1=holnap|2=holnapután
+relative.long.day.future	{0} nap múlva
+relative.long.day.past	{0} nappal ezelőtt
+relative.long.hour.auto	0=ebben az órában
+relative.long.hour.future	{0} óra múlva
+relative.long.hour.past	{0} órával ezelőtt
+relative.long.minute.auto	0=ebben a percben
+relative.long.minute.future	{0} perc múlva
+relative.long.minute.past	{0} perccel ezelőtt
+relative.long.month.auto	-1=előző hónap|0=ez a hónap|1=következő hónap
+relative.long.month.future	{0} hónap múlva
+relative.long.month.past	{0} hónappal ezelőtt
+relative.long.quarter.auto	-1=előző negyedév|0=ez a negyedév|1=következő negyedév
+relative.long.quarter.future	{0} negyedév múlva
+relative.long.quarter.past	{0} negyedévvel ezelőtt
+relative.long.second.auto	0=most
+relative.long.second.future	{0} másodperc múlva
+relative.long.second.past	{0} másodperccel ezelőtt
+relative.long.week.auto	-1=előző hét|0=ez a hét|1=következő hét
+relative.long.week.future	{0} hét múlva
+relative.long.week.past	{0} héttel ezelőtt
+relative.long.year.auto	-1=előző év|0=ez az év|1=következő év
+relative.long.year.future	{0} év múlva
+relative.long.year.past	{0} évvel ezelőtt
+relative.narrow.day.auto	-2=tegnapelőtt|-1=tegnap|0=ma|1=holnap|2=holnapután
+relative.narrow.day.future	{0} nap múlva
+relative.narrow.day.past	{0} napja
+relative.narrow.hour.auto	0=ebben az órában
+relative.narrow.hour.future	{0} óra múlva
+relative.narrow.hour.past	{0} órája
+relative.narrow.minute.auto	0=ebben a percben
+relative.narrow.minute.future	{0} perc múlva
+relative.narrow.minute.past	{0} perce
+relative.narrow.month.auto	-1=előző hónap|0=ez a hónap|1=következő hónap
+relative.narrow.month.future	{0} hónap múlva
+relative.narrow.month.past	{0} hónapja
+relative.narrow.quarter.auto	-1=előző negyedév|0=ez a negyedév|1=következő negyedév
+relative.narrow.quarter.future	{0} n.év múlva
+relative.narrow.quarter.past	{0} negyedévvel ezelőtt
+relative.narrow.second.auto	0=most
+relative.narrow.second.future	{0} másodperc múlva
+relative.narrow.second.past	{0} m.perce
+relative.narrow.week.auto	-1=előző hét|0=ez a hét|1=következő hét
+relative.narrow.week.future	{0} hét múlva
+relative.narrow.week.past	{0} hete
+relative.narrow.year.auto	-1=előző év|0=ez az év|1=következő év
+relative.narrow.year.future	{0} év múlva
+relative.narrow.year.past	{0} éve
+relative.short.day.auto	-2=tegnapelőtt|-1=tegnap|0=ma|1=holnap|2=holnapután
+relative.short.day.future	{0} nap múlva
+relative.short.day.past	{0} napja
+relative.short.hour.auto	0=ebben az órában
+relative.short.hour.future	{0} óra múlva
+relative.short.hour.past	{0} órával ezelőtt
+relative.short.minute.auto	0=ebben a percben
+relative.short.minute.future	{0} perc múlva
+relative.short.minute.past	{0} perccel ezelőtt
+relative.short.month.auto	-1=előző hónap|0=ez a hónap|1=következő hónap
+relative.short.month.future	{0} hónap múlva
+relative.short.month.past	{0} hónappal ezelőtt
+relative.short.quarter.auto	-1=előző negyedév|0=ez a negyedév|1=következő negyedév
+relative.short.quarter.future	{0} negyedév múlva
+relative.short.quarter.past	{0} negyedévvel ezelőtt
+relative.short.second.auto	0=most
+relative.short.second.future	{0} másodperc múlva
+relative.short.second.past	{0} másodperccel ezelőtt
+relative.short.week.auto	-1=előző hét|0=ez a hét|1=következő hét
+relative.short.week.future	{0} hét múlva
+relative.short.week.past	{0} héttel ezelőtt
+relative.short.year.auto	-1=előző év|0=ez az év|1=következő év
+relative.short.year.future	{0} év múlva
+relative.short.year.past	{0} évvel ezelőtt
 symbols.latn	,| |%|+|-|~|E|∞|NaN|:||
 unit.long.acre	hold||{0} hold
 unit.long.bit	bit||{0} bit

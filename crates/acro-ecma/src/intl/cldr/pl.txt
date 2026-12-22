@@ -190,8 +190,89 @@ currency.ZAR	rand południowoafrykański||R|randa południowoafrykańskiego|one=
 currency.ZMW	kwacha zambijska||ZK|kwachy zambijskiej|one=kwacha zambijska|few=kwachy zambijskie|many=kwach zambijskich
 currency.ZWG	złoto Zimbabwe|||złota Zimbabwe|one=złoto Zimbabwe|many=złot Zimbabwe
 grouping	2
+list.conjunction.long	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+list.conjunction.narrow	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+list.conjunction.short	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+list.disjunction.long	{0} lub {1}|{0}, {1}|{0}, {1}|{0} lub {1}
+list.disjunction.narrow	{0} lub {1}|{0}, {1}|{0}, {1}|{0} lub {1}
+list.disjunction.short	{0} lub {1}|{0}, {1}|{0}, {1}|{0} lub {1}
+list.unit.long	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+list.unit.narrow	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+list.unit.short	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤;(#,##0.00 ¤)|#,##0.00 ¤;(#,##0.00 ¤)|{0}–{1}
+relative.long.day.auto	-2=przedwczoraj|-1=wczoraj|0=dzisiaj|1=jutro|2=pojutrze
+relative.long.day.future	za {0} dnia|one=za {0} dzień|few=za {0} dni|many=za {0} dni
+relative.long.day.past	{0} dnia temu|one={0} dzień temu|few={0} dni temu|many={0} dni temu
+relative.long.hour.auto	0=ta godzina
+relative.long.hour.future	za {0} godziny|one=za {0} godzinę|many=za {0} godzin
+relative.long.hour.past	{0} godziny temu|one={0} godzinę temu|many={0} godzin temu
+relative.long.minute.auto	0=ta minuta
+relative.long.minute.future	za {0} minuty|one=za {0} minutę|many=za {0} minut
+relative.long.minute.past	{0} minuty temu|one={0} minutę temu|many={0} minut temu
+relative.long.month.auto	-1=w zeszłym miesiącu|0=w tym miesiącu|1=w przyszłym miesiącu
+relative.long.month.future	za {0} miesiąca|one=za {0} miesiąc|few=za {0} miesiące|many=za {0} miesięcy
+relative.long.month.past	{0} miesiąca temu|one={0} miesiąc temu|few={0} miesiące temu|many={0} miesięcy temu
+relative.long.quarter.auto	-1=w zeszłym kwartale|0=w tym kwartale|1=w przyszłym kwartale
+relative.long.quarter.future	za {0} kwartału|one=za {0} kwartał|few=za {0} kwartały|many=za {0} kwartałów
+relative.long.quarter.past	{0} kwartału temu|one={0} kwartał temu|few={0} kwartały temu|many={0} kwartałów temu
+relative.long.second.auto	0=teraz
+relative.long.second.future	za {0} sekundy|one=za {0} sekundę|many=za {0} sekund
+relative.long.second.past	{0} sekundy temu|one={0} sekundę temu|many={0} sekund temu
+relative.long.week.auto	-1=w zeszłym tygodniu|0=w tym tygodniu|1=w przyszłym tygodniu
+relative.long.week.future	za {0} tygodnia|one=za {0} tydzień|few=za {0} tygodnie|many=za {0} tygodni
+relative.long.week.past	{0} tygodnia temu|one={0} tydzień temu|few={0} tygodnie temu|many={0} tygodni temu
+relative.long.year.auto	-1=w zeszłym roku|0=w tym roku|1=w przyszłym roku
+relative.long.year.future	za {0} roku|one=za {0} rok|few=za {0} lata|many=za {0} lat
+relative.long.year.past	{0} roku temu|one={0} rok temu|few={0} lata temu|many={0} lat temu
+relative.narrow.day.auto	-2=przedwczoraj|-1=wcz.|0=dziś|1=jutro|2=pojutrze
+relative.narrow.day.future	za {0} dnia|one=za {0} dzień|few=za {0} dni|many=za {0} dni
+relative.narrow.day.past	{0} dnia temu|one={0} dzień temu|few={0} dni temu|many={0} dni temu
+relative.narrow.hour.auto	0=ta godzina
+relative.narrow.hour.future	za {0} g.
+relative.narrow.hour.past	{0} g. temu
+relative.narrow.minute.auto	0=ta minuta
+relative.narrow.minute.future	za {0} min
+relative.narrow.minute.past	{0} min temu
+relative.narrow.month.auto	-1=w zeszłym mies.|0=w tym mies.|1=w przyszłym mies.
+relative.narrow.month.future	za {0} mies.
+relative.narrow.month.past	{0} mies. temu
+relative.narrow.quarter.auto	-1=w zeszłym kwartale|0=w tym kwartale|1=w przyszłym kwartale
+relative.narrow.quarter.future	za {0} kw.
+relative.narrow.quarter.past	{0} kw. temu
+relative.narrow.second.auto	0=teraz
+relative.narrow.second.future	za {0} s
+relative.narrow.second.past	{0} s temu
+relative.narrow.week.auto	-1=w zeszłym tyg.|0=w tym tyg.|1=w przyszłym tyg.
+relative.narrow.week.future	za {0} tyg.|one=za {0} tydz.
+relative.narrow.week.past	{0} tyg. temu|one={0} tydz. temu
+relative.narrow.year.auto	-1=w zeszłym roku|0=w tym roku|1=w przyszłym roku
+relative.narrow.year.future	za {0} roku|one=za {0} rok|few=za {0} lata|many=za {0} lat
+relative.narrow.year.past	{0} roku temu|one={0} rok temu|few={0} lata temu|many={0} lat temu
+relative.short.day.auto	-2=przedwczoraj|-1=wczoraj|0=dzisiaj|1=jutro|2=pojutrze
+relative.short.day.future	za {0} dnia|one=za {0} dzień|few=za {0} dni|many=za {0} dni
+relative.short.day.past	{0} dnia temu|one={0} dzień temu|few={0} dni temu|many={0} dni temu
+relative.short.hour.auto	0=ta godzina
+relative.short.hour.future	za {0} godz.
+relative.short.hour.past	{0} godz. temu
+relative.short.minute.auto	0=ta minuta
+relative.short.minute.future	za {0} min
+relative.short.minute.past	{0} min temu
+relative.short.month.auto	-1=w zeszłym mies.|0=w tym mies.|1=w przyszłym mies.
+relative.short.month.future	za {0} mies.
+relative.short.month.past	{0} mies. temu
+relative.short.quarter.auto	-1=w zeszłym kwartale|0=w tym kwartale|1=w przyszłym kwartale
+relative.short.quarter.future	za {0} kw.
+relative.short.quarter.past	{0} kw. temu
+relative.short.second.auto	0=teraz
+relative.short.second.future	za {0} sek.
+relative.short.second.past	{0} sek. temu
+relative.short.week.auto	-1=w zeszłym tyg.|0=w tym tyg.|1=w przyszłym tyg.
+relative.short.week.future	za {0} tyg.|one=za {0} tydz.
+relative.short.week.past	{0} tyg. temu|one={0} tydz. temu
+relative.short.year.auto	-1=w zeszłym roku|0=w tym roku|1=w przyszłym roku
+relative.short.year.future	za {0} roku|one=za {0} rok|few=za {0} lata|many=za {0} lat
+relative.short.year.past	{0} roku temu|one={0} rok temu|few={0} lata temu|many={0} lat temu
 symbols.latn	,| |%|+|-|~|E|∞|NaN|:||
 unit.long.acre	akry||{0} akra|one={0} akr|few={0} akry|many={0} akrów
 unit.long.bit	bity||{0} bita|one={0} bit|few={0} bity|many={0} bitów

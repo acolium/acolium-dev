@@ -190,8 +190,89 @@ currency.ZAR	јужноафрички ранд||R|јужноафричких р�
 currency.ZMW	замбијска квача||ZK|замбијских квача|one=замбијска квача|few=замбијске кваче
 currency.ZWG	зимбабвеанско злато||
 grouping	1
+list.conjunction.long	{0} и {1}|{0}, {1}|{0}, {1}|{0} и {1}
+list.conjunction.narrow	{0} и {1}|{0}, {1}|{0}, {1}|{0} и {1}
+list.conjunction.short	{0} и {1}|{0}, {1}|{0}, {1}|{0} и {1}
+list.disjunction.long	{0} или {1}|{0}, {1}|{0}, {1}|{0} или {1}
+list.disjunction.narrow	{0} или {1}|{0}, {1}|{0}, {1}|{0} или {1}
+list.disjunction.short	{0} или {1}|{0}, {1}|{0}, {1}|{0} или {1}
+list.unit.long	{0} и {1}|{0}, {1}|{0}, {1}|{0} и {1}
+list.unit.narrow	{0} и {1}|{0}, {1}|{0}, {1}|{0} и {1}
+list.unit.short	{0} и {1}|{0}, {1}|{0}, {1}|{0} и {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤;(#,##0.00 ¤)|#,##0.00 ¤;(#,##0.00 ¤)|{0}–{1}
+relative.long.day.auto	-2=прекјуче|-1=јуче|0=данас|1=сутра|2=прекосутра
+relative.long.day.future	за {0} дана|one=за {0} дан
+relative.long.day.past	пре {0} дана
+relative.long.hour.auto	0=овог сата
+relative.long.hour.future	за {0} сати|one=за {0} сат|few=за {0} сата
+relative.long.hour.past	пре {0} сати|one=пре {0} сата|few=пре {0} сата
+relative.long.minute.auto	0=овог минута
+relative.long.minute.future	за {0} минута|one=за {0} минут
+relative.long.minute.past	пре {0} минута
+relative.long.month.auto	-1=прошлог месеца|0=овог месеца|1=следећег месеца
+relative.long.month.future	за {0} месеци|one=за {0} месец|few=за {0} месеца
+relative.long.month.past	пре {0} месеци|one=пре {0} месеца|few=пре {0} месеца
+relative.long.quarter.auto	-1=прошлог квартала|0=овог квартала|1=следећег квартала
+relative.long.quarter.future	за {0} квартала|one=за {0} квартал
+relative.long.quarter.past	пре {0} квартала
+relative.long.second.auto	0=сада
+relative.long.second.future	за {0} секунди|one=за {0} секунду|few=за {0} секунде
+relative.long.second.past	пре {0} секунди|one=пре {0} секунде|few=пре {0} секунде
+relative.long.week.auto	-1=прошле недеље|0=ове недеље|1=следеће недеље
+relative.long.week.future	за {0} недеља|one=за {0} недељу|few=за {0} недеље
+relative.long.week.past	пре {0} недеља|one=пре {0} недеље|few=пре {0} недеље
+relative.long.year.auto	-1=прошле године|0=ове године|1=следеће године
+relative.long.year.future	за {0} година|one=за {0} годину|few=за {0} године
+relative.long.year.past	пре {0} година|one=пре {0} године|few=пре {0} године
+relative.narrow.day.auto	-2=прекјуче|-1=јуче|0=данас|1=сутра|2=прекосутра
+relative.narrow.day.future	за {0} д.
+relative.narrow.day.past	пре {0} д.
+relative.narrow.hour.auto	0=овог сата
+relative.narrow.hour.future	за {0} ч.
+relative.narrow.hour.past	пре {0} ч.
+relative.narrow.minute.auto	0=овог минута
+relative.narrow.minute.future	за {0} мин.
+relative.narrow.minute.past	пре {0} мин.
+relative.narrow.month.auto	-1=прошлог мес.|0=овог мес.|1=следећег мес.
+relative.narrow.month.future	за {0} м.
+relative.narrow.month.past	пре {0} м.
+relative.narrow.quarter.auto	-1=прошлог квартала|0=овог квартала|1=следећег квартала
+relative.narrow.quarter.future	за {0} кв.
+relative.narrow.quarter.past	пре {0} кв.
+relative.narrow.second.auto	0=сада
+relative.narrow.second.future	за {0} с.
+relative.narrow.second.past	пре {0} с.
+relative.narrow.week.auto	-1=прошле н.|0=ове н.|1=следеће н.
+relative.narrow.week.future	за {0} н.
+relative.narrow.week.past	пре {0} н.
+relative.narrow.year.auto	-1=прошле г.|0=ове г.|1=следеће г.
+relative.narrow.year.future	за {0} г.
+relative.narrow.year.past	пре {0} г.
+relative.short.day.auto	-2=прекјуче|-1=јуче|0=данас|1=сутра|2=прекосутра
+relative.short.day.future	за {0} д.
+relative.short.day.past	пре {0} д.
+relative.short.hour.auto	0=овог сата
+relative.short.hour.future	за {0} ч.
+relative.short.hour.past	пре {0} ч.
+relative.short.minute.auto	0=овог минута
+relative.short.minute.future	за {0} мин.
+relative.short.minute.past	пре {0} мин.
+relative.short.month.auto	-1=прошлог мес.|0=овог мес.|1=следећег мес.
+relative.short.month.future	за {0} мес.
+relative.short.month.past	пре {0} мес.
+relative.short.quarter.auto	-1=прошлог квартала|0=овог квартала|1=следећег квартала
+relative.short.quarter.future	за {0} кв.
+relative.short.quarter.past	пре {0} кв.
+relative.short.second.auto	0=сада
+relative.short.second.future	за {0} сек.
+relative.short.second.past	пре {0} сек.
+relative.short.week.auto	-1=прошле нед.|0=ове нед.|1=следеће нед.
+relative.short.week.future	за {0} нед.
+relative.short.week.past	пре {0} нед.
+relative.short.year.auto	-1=прошле год.|0=ове год.|1=следеће год.
+relative.short.year.future	за {0} год.
+relative.short.year.past	пре {0} год.
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
 unit.long.acre	акери||{0} акера|one={0} акер
 unit.long.bit	битови||{0} битова|one={0} бит|few={0} бита
@@ -352,6 +433,47 @@ currency.BAM	Босанскохерцеговачка конвертибилна
 currency.BYN	Бјелоруска рубља||р.|бјелоруских рубљи|one=бјелоруска рубља|few=бјелоруске рубље
 currency.KPW	Сјевернокорејски вон||₩|сјевернокорејских вона|one=сјевернокорејски вон|few=сјевернокорејска вона
 currency.NIO	Никарагванска златна кордоба||C$|никарагванских златних кордоба|one=никарагванска златна кордоба|few=никарагванске златне кордобе
+relative.long.day.past	прије {0} дана
+relative.long.hour.past	прије {0} сати|one=прије {0} сата|few=прије {0} сата
+relative.long.minute.past	прије {0} минута
+relative.long.month.auto	-1=прошлог мјесеца|0=овог мјесеца|1=сљедећег мјесеца
+relative.long.month.future	за {0} мјесеци|one=за {0} мјесец|few=за {0} мјесеца
+relative.long.month.past	прије {0} мјесеци|one=прије {0} мјесеца|few=прије {0} мјесеца
+relative.long.quarter.auto	-1=прошлог квартала|0=овог квартала|1=сљедећег квартала
+relative.long.quarter.past	прије {0} квартала
+relative.long.second.past	прије {0} секунди|one=прије {0} секунде|few=прије {0} секунде
+relative.long.week.auto	-1=прошле седмице|0=ове седмице|1=сљедеће седмице
+relative.long.week.future	за {0} седмица|one=за {0} седмицу|few=за {0} седмице
+relative.long.week.past	прије {0} седмица|one=прије {0} седмице|few=прије {0} седмице
+relative.long.year.auto	-1=прошле године|0=ове године|1=сљедеће године
+relative.long.year.past	прије {0} година|one=прије {0} године|few=прије {0} године
+relative.narrow.day.past	прије {0} д.
+relative.narrow.hour.past	прије {0} ч.
+relative.narrow.minute.past	прије {0} мин.
+relative.narrow.month.auto	-1=прошлог мјес.|0=овог мјес.|1=сљедећег м.
+relative.narrow.month.past	прије {0} м.
+relative.narrow.quarter.auto	-1=прошлог квартала|0=овог квартала|1=сљедећег квартала
+relative.narrow.quarter.past	прије {0} кв.
+relative.narrow.second.past	прије {0} с.
+relative.narrow.week.auto	-1=прошле с.|0=ове с.|1=сљедеће с.
+relative.narrow.week.future	за {0} с.
+relative.narrow.week.past	прије {0} с.
+relative.narrow.year.auto	-1=прошле г.|0=ове г.|1=сљедеће г.
+relative.narrow.year.past	прије {0} г.
+relative.short.day.past	прије {0} д.
+relative.short.hour.past	прије {0} ч.
+relative.short.minute.past	прије {0} мин.
+relative.short.month.auto	-1=прошлог мјес.|0=овог мјес.|1=сљедећег мјес.
+relative.short.month.future	за {0} мјес.
+relative.short.month.past	прије {0} мјес.
+relative.short.quarter.auto	-1=прошлог квартала|0=овог квартала|1=сљедећег квартала
+relative.short.quarter.past	прије {0} кв.
+relative.short.second.past	прије {0} сек.
+relative.short.week.auto	-1=прошле седм.|0=ове седм.|1=сљедеће седм.
+relative.short.week.future	за {0} седм.
+relative.short.week.past	прије {0} седм.
+relative.short.year.auto	-1=прошле год.|0=ове год.|1=сљедеће год.
+relative.short.year.past	прије {0} год.
 unit.long.month	мјесеци|{0} мјесечно|{0} мјесеци|one={0} мјесец|few={0} мјесеца
 unit.long.week	недјеље|{0} недјељно|{0} недјеља|few={0} недјеље
 unit.narrow.month	м.|{0}/м|{0} м|few={0} мјес.
@@ -553,8 +675,89 @@ currency.ZAR	južnoafrički rand||R|južnoafričkih randa|one=južnoafrički ran
 currency.ZMW	zambijska kvača||ZK|zambijskih kvača|one=zambijska kvača|few=zambijske kvače
 currency.ZWG	zimbabveansko zlato||
 grouping	1
+list.conjunction.long	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+list.conjunction.narrow	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+list.conjunction.short	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+list.disjunction.long	{0} ili {1}|{0}, {1}|{0}, {1}|{0} ili {1}
+list.disjunction.narrow	{0} ili {1}|{0}, {1}|{0}, {1}|{0} ili {1}
+list.disjunction.short	{0} ili {1}|{0}, {1}|{0}, {1}|{0} ili {1}
+list.unit.long	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+list.unit.narrow	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+list.unit.short	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤;(#,##0.00 ¤)|#,##0.00 ¤;(#,##0.00 ¤)|{0}–{1}
+relative.long.day.auto	-2=prekjuče|-1=juče|0=danas|1=sutra|2=prekosutra
+relative.long.day.future	za {0} dana|one=za {0} dan
+relative.long.day.past	pre {0} dana
+relative.long.hour.auto	0=ovog sata
+relative.long.hour.future	za {0} sati|one=za {0} sat|few=za {0} sata
+relative.long.hour.past	pre {0} sati|one=pre {0} sata|few=pre {0} sata
+relative.long.minute.auto	0=ovog minuta
+relative.long.minute.future	za {0} minuta|one=za {0} minut
+relative.long.minute.past	pre {0} minuta
+relative.long.month.auto	-1=prošlog meseca|0=ovog meseca|1=sledećeg meseca
+relative.long.month.future	za {0} meseci|one=za {0} mesec|few=za {0} meseca
+relative.long.month.past	pre {0} meseci|one=pre {0} meseca|few=pre {0} meseca
+relative.long.quarter.auto	-1=prošlog kvartala|0=ovog kvartala|1=sledećeg kvartala
+relative.long.quarter.future	za {0} kvartala|one=za {0} kvartal
+relative.long.quarter.past	pre {0} kvartala
+relative.long.second.auto	0=sada
+relative.long.second.future	za {0} sekundi|one=za {0} sekundu|few=za {0} sekunde
+relative.long.second.past	pre {0} sekundi|one=pre {0} sekunde|few=pre {0} sekunde
+relative.long.week.auto	-1=prošle nedelje|0=ove nedelje|1=sledeće nedelje
+relative.long.week.future	za {0} nedelja|one=za {0} nedelju|few=za {0} nedelje
+relative.long.week.past	pre {0} nedelja|one=pre {0} nedelje|few=pre {0} nedelje
+relative.long.year.auto	-1=prošle godine|0=ove godine|1=sledeće godine
+relative.long.year.future	za {0} godina|one=za {0} godinu|few=za {0} godine
+relative.long.year.past	pre {0} godina|one=pre {0} godine|few=pre {0} godine
+relative.narrow.day.auto	-2=prekjuče|-1=juče|0=danas|1=sutra|2=prekosutra
+relative.narrow.day.future	za {0} d.
+relative.narrow.day.past	pre {0} d.
+relative.narrow.hour.auto	0=ovog sata
+relative.narrow.hour.future	za {0} č.
+relative.narrow.hour.past	pre {0} č.
+relative.narrow.minute.auto	0=ovog minuta
+relative.narrow.minute.future	za {0} min.
+relative.narrow.minute.past	pre {0} min.
+relative.narrow.month.auto	-1=prošlog mes.|0=ovog mes.|1=sledećeg mes.
+relative.narrow.month.future	za {0} m.
+relative.narrow.month.past	pre {0} m.
+relative.narrow.quarter.auto	-1=prošlog kvartala|0=ovog kvartala|1=sledećeg kvartala
+relative.narrow.quarter.future	za {0} kv.
+relative.narrow.quarter.past	pre {0} kv.
+relative.narrow.second.auto	0=sada
+relative.narrow.second.future	za {0} s.
+relative.narrow.second.past	pre {0} s.
+relative.narrow.week.auto	-1=prošle n.|0=ove n.|1=sledeće n.
+relative.narrow.week.future	za {0} n.
+relative.narrow.week.past	pre {0} n.
+relative.narrow.year.auto	-1=prošle g.|0=ove g.|1=sledeće g.
+relative.narrow.year.future	za {0} g.
+relative.narrow.year.past	pre {0} g.
+relative.short.day.auto	-2=prekjuče|-1=juče|0=danas|1=sutra|2=prekosutra
+relative.short.day.future	za {0} d.
+relative.short.day.past	pre {0} d.
+relative.short.hour.auto	0=ovog sata
+relative.short.hour.future	za {0} č.
+relative.short.hour.past	pre {0} č.
+relative.short.minute.auto	0=ovog minuta
+relative.short.minute.future	za {0} min.
+relative.short.minute.past	pre {0} min.
+relative.short.month.auto	-1=prošlog mes.|0=ovog mes.|1=sledećeg mes.
+relative.short.month.future	za {0} mes.
+relative.short.month.past	pre {0} mes.
+relative.short.quarter.auto	-1=prošlog kvartala|0=ovog kvartala|1=sledećeg kvartala
+relative.short.quarter.future	za {0} kv.
+relative.short.quarter.past	pre {0} kv.
+relative.short.second.auto	0=sada
+relative.short.second.future	za {0} sek.
+relative.short.second.past	pre {0} sek.
+relative.short.week.auto	-1=prošle ned.|0=ove ned.|1=sledeće ned.
+relative.short.week.future	za {0} ned.
+relative.short.week.past	pre {0} ned.
+relative.short.year.auto	-1=prošle god.|0=ove god.|1=sledeće god.
+relative.short.year.future	za {0} god.
+relative.short.year.past	pre {0} god.
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
 unit.long.acre	akeri||{0} akera|one={0} aker
 unit.long.bit	bitovi||{0} bitova|one={0} bit|few={0} bita
@@ -714,6 +917,47 @@ currency.BAM	Bosanskohercegovačka konvertibilna marka|KM||bosanskohercegovački
 currency.BYN	Bjeloruska rublja||r.|bjeloruskih rublji|one=bjeloruska rublja|few=bjeloruske rublje
 currency.KPW	Sjevernokorejski von||₩|sjevernokorejskih vona|one=sjevernokorejski von|few=sjevernokorejska vona
 currency.NIO	Nikaragvanska zlatna kordoba||C$|nikaragvanskih zlatnih kordoba|one=nikaragvanska zlatna kordoba|few=nikaragvanske zlatne kordobe
+relative.long.day.past	prije {0} dana
+relative.long.hour.past	prije {0} sati|one=prije {0} sata|few=prije {0} sata
+relative.long.minute.past	prije {0} minuta
+relative.long.month.auto	-1=prošlog mjeseca|0=ovog mjeseca|1=sljedećeg mjeseca
+relative.long.month.future	za {0} mjeseci|one=za {0} mjesec|few=za {0} mjeseca
+relative.long.month.past	prije {0} mjeseci|one=prije {0} mjeseca|few=prije {0} mjeseca
+relative.long.quarter.auto	-1=prošlog kvartala|0=ovog kvartala|1=sljedećeg kvartala
+relative.long.quarter.past	prije {0} kvartala
+relative.long.second.past	prije {0} sekundi|one=prije {0} sekunde|few=prije {0} sekunde
+relative.long.week.auto	-1=prošle sedmice|0=ove sedmice|1=sljedeće sedmice
+relative.long.week.future	za {0} sedmica|one=za {0} sedmicu|few=za {0} sedmice
+relative.long.week.past	prije {0} sedmica|one=prije {0} sedmice|few=prije {0} sedmice
+relative.long.year.auto	-1=prošle godine|0=ove godine|1=sljedeće godine
+relative.long.year.past	prije {0} godina|one=prije {0} godine|few=prije {0} godine
+relative.narrow.day.past	prije {0} d.
+relative.narrow.hour.past	prije {0} č.
+relative.narrow.minute.past	prije {0} min.
+relative.narrow.month.auto	-1=prošlog mjes.|0=ovog mjes.|1=sljedećeg m.
+relative.narrow.month.past	prije {0} m.
+relative.narrow.quarter.auto	-1=prošlog kvartala|0=ovog kvartala|1=sljedećeg kvartala
+relative.narrow.quarter.past	prije {0} kv.
+relative.narrow.second.past	prije {0} s.
+relative.narrow.week.auto	-1=prošle s.|0=ove s.|1=sljedeće s.
+relative.narrow.week.future	za {0} s.
+relative.narrow.week.past	prije {0} s.
+relative.narrow.year.auto	-1=prošle g.|0=ove g.|1=sljedeće g.
+relative.narrow.year.past	prije {0} g.
+relative.short.day.past	prije {0} d.
+relative.short.hour.past	prije {0} č.
+relative.short.minute.past	prije {0} min.
+relative.short.month.auto	-1=prošlog mjes.|0=ovog mjes.|1=sljedećeg mjes.
+relative.short.month.future	za {0} mjes.
+relative.short.month.past	prije {0} mjes.
+relative.short.quarter.auto	-1=prošlog kvartala|0=ovog kvartala|1=sljedećeg kvartala
+relative.short.quarter.past	prije {0} kv.
+relative.short.second.past	prije {0} sek.
+relative.short.week.auto	-1=prošle sedm.|0=ove sedm.|1=sljedeće sedm.
+relative.short.week.future	za {0} sedm.
+relative.short.week.past	prije {0} sedm.
+relative.short.year.auto	-1=prošle god.|0=ove god.|1=sljedeće god.
+relative.short.year.past	prije {0} god.
 unit.long.month	mjeseci|{0} mjesečno|{0} mjeseci|one={0} mjesec|few={0} mjeseca
 unit.long.week	nedjelje|{0} nedjeljno|{0} nedjelja|few={0} nedjelje
 unit.narrow.month	m.|{0}/m|{0} m|few={0} mjes.

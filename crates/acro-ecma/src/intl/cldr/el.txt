@@ -190,8 +190,89 @@ currency.ZAR	Ραντ Νότιας Αφρικής||R|ραντ Νότιας Αφ�
 currency.ZMW	Κουάτσα Ζάμπιας||ZK|κουάτσα Ζάμπιας
 currency.ZWG	Χρυσός της Ζιμπάμπουε||
 grouping	1
+list.conjunction.long	{0} και {1}|{0}, {1}|{0}, {1}|{0} και {1}
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.short	{0} και {1}|{0}, {1}|{0}, {1}|{0} και {1}
+list.disjunction.long	{0} ή {1}|{0}, {1}|{0}, {1}|{0} ή {1}
+list.disjunction.narrow	{0} ή {1}|{0}, {1}|{0}, {1}|{0} ή {1}
+list.disjunction.short	{0} ή {1}|{0}, {1}|{0}, {1}|{0} ή {1}
+list.unit.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
+relative.long.day.auto	-2=προχθές|-1=χθες|0=σήμερα|1=αύριο|2=μεθαύριο
+relative.long.day.future	σε {0} ημέρες|one=σε {0} ημέρα
+relative.long.day.past	πριν από {0} ημέρες|one=πριν από {0} ημέρα
+relative.long.hour.auto	0=τρέχουσα ώρα
+relative.long.hour.future	σε {0} ώρες|one=σε {0} ώρα
+relative.long.hour.past	πριν από {0} ώρες|one=πριν από {0} ώρα
+relative.long.minute.auto	0=τρέχον λεπτό
+relative.long.minute.future	σε {0} λεπτά|one=σε {0} λεπτό
+relative.long.minute.past	πριν από {0} λεπτά|one=πριν από {0} λεπτό
+relative.long.month.auto	-1=προηγούμενος μήνας|0=τρέχων μήνας|1=επόμενος μήνας
+relative.long.month.future	σε {0} μήνες|one=σε {0} μήνα
+relative.long.month.past	πριν από {0} μήνες|one=πριν από {0} μήνα
+relative.long.quarter.auto	-1=προηγούμενο τρίμηνο|0=τρέχον τρίμηνο|1=επόμενο τρίμηνο
+relative.long.quarter.future	σε {0} τρίμηνα|one=σε {0} τρίμηνο
+relative.long.quarter.past	πριν από {0} τρίμηνα|one=πριν από {0} τρίμηνο
+relative.long.second.auto	0=τώρα
+relative.long.second.future	σε {0} δευτερόλεπτα|one=σε {0} δευτερόλεπτο
+relative.long.second.past	πριν από {0} δευτερόλεπτα|one=πριν από {0} δευτερόλεπτο
+relative.long.week.auto	-1=προηγούμενη εβδομάδα|0=τρέχουσα εβδομάδα|1=επόμενη εβδομάδα
+relative.long.week.future	σε {0} εβδομάδες|one=σε {0} εβδομάδα
+relative.long.week.past	πριν από {0} εβδομάδες|one=πριν από {0} εβδομάδα
+relative.long.year.auto	-1=πέρσι|0=φέτος|1=επόμενο έτος
+relative.long.year.future	σε {0} έτη|one=σε {0} έτος
+relative.long.year.past	πριν από {0} έτη|one=πριν από {0} έτος
+relative.narrow.day.auto	-2=προχθές|-1=χθες|0=σήμερα|1=αύριο|2=μεθαύριο
+relative.narrow.day.future	σε {0} ημ.
+relative.narrow.day.past	{0} ημ. πριν
+relative.narrow.hour.auto	0=τρέχουσα ώρα
+relative.narrow.hour.future	σε {0} ώ.
+relative.narrow.hour.past	{0} ώ. πριν
+relative.narrow.minute.auto	0=τρέχον λεπτό
+relative.narrow.minute.future	σε {0} λ.
+relative.narrow.minute.past	{0} λ. πριν
+relative.narrow.month.auto	-1=προηγ. μήνας|0=τρέχ. μήνας|1=επόμ. μήνας
+relative.narrow.month.future	σε {0} μ.
+relative.narrow.month.past	{0} μ. πριν
+relative.narrow.quarter.auto	-1=προηγ. τρίμ.|0=τρέχον τρίμ.|1=επόμ. τρίμ.
+relative.narrow.quarter.future	σε {0} τρίμ.
+relative.narrow.quarter.past	{0} τρίμ. πριν
+relative.narrow.second.auto	0=τώρα
+relative.narrow.second.future	σε {0} δ.
+relative.narrow.second.past	{0} δ. πριν
+relative.narrow.week.auto	-1=προηγ. εβδ.|0=τρέχ. εβδ.|1=επόμ. εβδ.
+relative.narrow.week.future	σε {0} εβδ.
+relative.narrow.week.past	{0} εβδ. πριν
+relative.narrow.year.auto	-1=πέρσι|0=φέτος|1=επόμενο έτος
+relative.narrow.year.future	σε {0} έτη|one=σε {0} έτος
+relative.narrow.year.past	{0} έτη πριν|one={0} έτος πριν
+relative.short.day.auto	-2=προχθές|-1=χθες|0=σήμερα|1=αύριο|2=μεθαύριο
+relative.short.day.future	σε {0} ημ.
+relative.short.day.past	πριν από {0} ημ.
+relative.short.hour.auto	0=τρέχουσα ώρα
+relative.short.hour.future	σε {0} ώ.
+relative.short.hour.past	πριν από {0} ώ.
+relative.short.minute.auto	0=τρέχον λεπτό
+relative.short.minute.future	σε {0} λεπ.
+relative.short.minute.past	πριν από {0} λεπ.
+relative.short.month.auto	-1=προηγ. μήνας|0=τρέχων μήνας|1=επόμ. μήνας
+relative.short.month.future	σε {0} μήνες|one=σε {0} μήνα
+relative.short.month.past	πριν από {0} μήνες|one=πριν από {0} μήνα
+relative.short.quarter.auto	-1=προηγ. τρίμ.|0=τρέχον τρίμ.|1=επόμ. τρίμ.
+relative.short.quarter.future	σε {0} τρίμ.
+relative.short.quarter.past	πριν από {0} τρίμ.
+relative.short.second.auto	0=τώρα
+relative.short.second.future	σε {0} δευτ.
+relative.short.second.past	πριν από {0} δευτ.
+relative.short.week.auto	-1=προηγ. εβδομάδα|0=τρέχ. εβδομάδα|1=επόμ. εβδομάδα
+relative.short.week.future	σε {0} εβδ.
+relative.short.week.past	πριν από {0} εβδ.
+relative.short.year.auto	-1=πέρσι|0=φέτος|1=επόμενο έτος
+relative.short.year.future	σε {0} έτη|one=σε {0} έτος
+relative.short.year.past	πριν από {0} έτη|one=πριν από {0} έτος
 symbols.latn	,|.|%|+|-|~|e|∞|NaN|:||
 unit.long.acre	ακρ||{0} ακρ
 unit.long.bit	bit||{0} bit

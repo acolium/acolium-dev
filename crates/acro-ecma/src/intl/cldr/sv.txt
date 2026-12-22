@@ -190,8 +190,89 @@ currency.ZAR	sydafrikansk rand||R|sydafrikanska rand|one=sydafrikansk rand
 currency.ZMW	zambisk kwacha||ZK|zambiska kwacha|one=zambisk kwacha
 currency.ZWG	zimbabwiskt guld||
 grouping	1
+list.conjunction.long	{0} och {1}|{0}, {1}|{0}, {1}|{0} och {1}
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.short	{0} och {1}|{0}, {1}|{0}, {1}|{0} och {1}
+list.disjunction.long	{0} eller {1}|{0}, {1}|{0}, {1}|{0} eller {1}
+list.disjunction.narrow	{0} eller {1}|{0}, {1}|{0}, {1}|{0} eller {1}
+list.disjunction.short	{0} eller {1}|{0}, {1}|{0}, {1}|{0} eller {1}
+list.unit.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
+relative.long.day.auto	-2=i förrgår|-1=i går|0=i dag|1=i morgon|2=i övermorgon
+relative.long.day.future	om {0} dagar|one=om {0} dag
+relative.long.day.past	för {0} dagar sedan|one=för {0} dag sedan
+relative.long.hour.auto	0=denna timme
+relative.long.hour.future	om {0} timmar|one=om {0} timme
+relative.long.hour.past	för {0} timmar sedan|one=för {0} timme sedan
+relative.long.minute.auto	0=denna minut
+relative.long.minute.future	om {0} minuter|one=om {0} minut
+relative.long.minute.past	för {0} minuter sedan|one=för {0} minut sedan
+relative.long.month.auto	-1=förra månaden|0=den här månaden|1=nästa månad
+relative.long.month.future	om {0} månader|one=om {0} månad
+relative.long.month.past	för {0} månader sedan|one=för {0} månad sedan
+relative.long.quarter.auto	-1=förra kvartalet|0=detta kvartal|1=nästa kvartal
+relative.long.quarter.future	om {0} kvartal
+relative.long.quarter.past	för {0} kvartal sedan
+relative.long.second.auto	0=nu
+relative.long.second.future	om {0} sekunder|one=om {0} sekund
+relative.long.second.past	för {0} sekunder sedan|one=för {0} sekund sedan
+relative.long.week.auto	-1=förra veckan|0=denna vecka|1=nästa vecka
+relative.long.week.future	om {0} veckor|one=om {0} vecka
+relative.long.week.past	för {0} veckor sedan|one=för {0} vecka sedan
+relative.long.year.auto	-1=förra året|0=i år|1=nästa år
+relative.long.year.future	om {0} år
+relative.long.year.past	för {0} år sedan
+relative.narrow.day.auto	-2=i förrgår|-1=igår|0=idag|1=imorgon|2=i övermorgon
+relative.narrow.day.future	+{0} d
+relative.narrow.day.past	−{0} d
+relative.narrow.hour.auto	0=denna timme
+relative.narrow.hour.future	+{0} h
+relative.narrow.hour.past	−{0} h
+relative.narrow.minute.auto	0=denna minut
+relative.narrow.minute.future	+{0} min
+relative.narrow.minute.past	−{0} min
+relative.narrow.month.auto	-1=förra mån.|0=denna mån.|1=nästa mån.
+relative.narrow.month.future	+{0} mån.
+relative.narrow.month.past	−{0} mån
+relative.narrow.quarter.auto	-1=förra kv.|0=detta kv.|1=nästa kv.
+relative.narrow.quarter.future	+{0} kv.
+relative.narrow.quarter.past	−{0} kv
+relative.narrow.second.auto	0=nu
+relative.narrow.second.future	+{0} s
+relative.narrow.second.past	−{0} s
+relative.narrow.week.auto	-1=förra v.|0=denna v.|1=nästa v.
+relative.narrow.week.future	+{0} v.
+relative.narrow.week.past	−{0} v
+relative.narrow.year.auto	-1=förra året|0=i år|1=nästa år
+relative.narrow.year.future	+{0} år
+relative.narrow.year.past	−{0} år
+relative.short.day.auto	-2=i förrgår|-1=i går|0=i dag|1=i morgon|2=i övermorgon
+relative.short.day.future	om {0} d
+relative.short.day.past	för {0} d sedan|one=för {0} d sedan
+relative.short.hour.auto	0=denna timme
+relative.short.hour.future	om {0} tim
+relative.short.hour.past	för {0} tim sedan
+relative.short.minute.auto	0=denna minut
+relative.short.minute.future	om {0} min
+relative.short.minute.past	för {0} min sen
+relative.short.month.auto	-1=förra mån.|0=denna mån.|1=nästa mån.
+relative.short.month.future	om {0} mån.
+relative.short.month.past	för {0} mån. sen
+relative.short.quarter.auto	-1=förra kv.|0=detta kv.|1=nästa kv.
+relative.short.quarter.future	om {0} kv.
+relative.short.quarter.past	för {0} kv. sen
+relative.short.second.auto	0=nu
+relative.short.second.future	om {0} sek|one=om {0} sek
+relative.short.second.past	för {0} s sen
+relative.short.week.auto	-1=förra v.|0=denna v.|1=nästa v.
+relative.short.week.future	om {0} v.
+relative.short.week.past	för {0} v. sedan
+relative.short.year.auto	-1=förra året|0=i år|1=nästa år
+relative.short.year.future	om {0} år
+relative.short.year.past	för {0} år sen
 symbols.latn	,| |%|+|−|~|×10^|∞|NaN|:||
 unit.long.acre	engelska tunnland||{0} engelska tunnland|one={0} engelskt tunnland
 unit.long.bit	bit||{0} bit

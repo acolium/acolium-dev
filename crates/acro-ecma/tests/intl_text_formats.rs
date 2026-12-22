@@ -1,0 +1,89 @@
+//! Intl.ListFormat, Intl.RelativeTimeFormat and Intl.DurationFormat. The expected texts are
+//! those of CLDR 48.
+
+use acro_ecma::{Limits, Runtime};
+
+fn eval(source: &str) -> String {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+    runtime.define_intl("Intl").expect("Intl is defined");
+    match runtime.eval(source) {
+        Ok(value) => value.to_js_string(),
+        Err(error) => format!("threw {error}"),
+    }
+}
+
+#[test]
+fn lists() {
+    let list = |locale: &str, options: &str, items: &str| {
+        eval(&format!(
+            "new Intl.ListFormat('{locale}', {options}).format({items})"
+        ))
+    };
+    assert_eq!(list("en", "{}", "[]"), "");
+    assert_eq!(list("en", "{}", "['a', 'b', 'c']"), "a, b, and c");
+    assert_eq!(list("en", "{ style: 'short' }", "['a', 'b']"), "a & b");
+    assert_eq!(
+        list("de", "{ type: 'disjunction' }", "'abc'"),
+        "a, b oder c"
+    );
+    assert_eq!(
+        list("es", "{}", "['Francia', 'Italia']"),
+        "Francia e Italia"
+    );
+    assert_eq!(list("es", "{ type: 'disjunction' }", "['7', '8']"), "7 u 8");
+    assert!(list("en", "{}", "[1]").contains("TypeError"));
+}
+
+#[test]
+fn relative_times() {
+    let relative = |locale: &str, options: &str, values: &str| {
+        eval(&format!(
+            "new Intl.RelativeTimeFormat('{locale}', {options}).format({values})"
+        ))
+    };
+    assert_eq!(relative("en", "{}", "-1, 'day'"), "1 day ago");
+    assert_eq!(relative("en", "{}", "-0, 'days'"), "0 days ago");
+    assert_eq!(
+        relative("en", "{ numeric: 'auto' }", "-1, 'day'"),
+        "yesterday"
+    );
+    assert_eq!(
+        relative("de", "{ numeric: 'auto' }", "2, 'day'"),
+        "übermorgen"
+    );
+    assert_eq!(relative("ru", "{}", "3, 'month'"), "через 3 месяца");
+    assert!(relative("en", "{}", "1, 'century'").contains("RangeError"));
+    assert!(relative("en", "{}", "Infinity, 'day'").contains("RangeError"));
+}
+
+#[test]
+fn durations() {
+    let duration = |options: &str, value: &str| {
+        eval(&format!(
+            "new Intl.DurationFormat('en', {options}).format({value})"
+        ))
+    };
+    assert_eq!(
+        duration("{}", "{ years: 1, months: 2, hours: 3 }"),
+        "1 yr, 2 mths, 3 hr"
+    );
+    assert_eq!(
+        duration("{ style: 'long' }", "'-PT1H0M30S'"),
+        "-1 hour, 30 seconds"
+    );
+    assert_eq!(
+        duration(
+            "{ style: 'digital' }",
+            "{ hours: 1, seconds: 5, nanoseconds: 1 }"
+        ),
+        "1:00:05.000000001"
+    );
+    assert_eq!(
+        duration(
+            "{ style: 'digital', fractionalDigits: 2 }",
+            "{ seconds: 9007199254740991, milliseconds: 999 }"
+        ),
+        "0:00:9007199254740991.99"
+    );
+    assert!(duration("{ hours: 'numeric', minutes: 'long' }", "{}").contains("RangeError"));
+}

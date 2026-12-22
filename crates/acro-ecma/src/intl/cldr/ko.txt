@@ -190,8 +190,89 @@ currency.ZAR	남아프리카 랜드||R
 currency.ZMW	잠비아 콰차||ZK
 currency.ZWG	짐바브웨 골드||
 grouping	1
+list.conjunction.long	{0} 및 {1}|{0}, {1}|{0}, {1}|{0} 및 {1}
+list.conjunction.narrow	{0} 및 {1}|{0}, {1}|{0}, {1}|{0} 및 {1}
+list.conjunction.short	{0} 및 {1}|{0}, {1}|{0}, {1}|{0} 및 {1}
+list.disjunction.long	{0} 또는 {1}|{0}, {1}|{0}, {1}|{0} 또는 {1}
+list.disjunction.narrow	{0} 또는 {1}|{0}, {1}|{0}, {1}|{0} 또는 {1}
+list.disjunction.short	{0} 또는 {1}|{0}, {1}|{0}, {1}|{0} 또는 {1}
+list.unit.long	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.short	{0} {1}|{0} {1}|{0} {1}|{0} {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}~{1}
+relative.long.day.auto	-2=그저께|-1=어제|0=오늘|1=내일|2=모레
+relative.long.day.future	{0}일 후
+relative.long.day.past	{0}일 전
+relative.long.hour.auto	0=현재 시간
+relative.long.hour.future	{0}시간 후
+relative.long.hour.past	{0}시간 전
+relative.long.minute.auto	0=현재 분
+relative.long.minute.future	{0}분 후
+relative.long.minute.past	{0}분 전
+relative.long.month.auto	-1=지난달|0=이번 달|1=다음 달
+relative.long.month.future	{0}개월 후
+relative.long.month.past	{0}개월 전
+relative.long.quarter.auto	-1=지난 분기|0=이번 분기|1=다음 분기
+relative.long.quarter.future	{0}분기 후
+relative.long.quarter.past	{0}분기 전
+relative.long.second.auto	0=지금
+relative.long.second.future	{0}초 후
+relative.long.second.past	{0}초 전
+relative.long.week.auto	-1=지난주|0=이번 주|1=다음 주
+relative.long.week.future	{0}주 후
+relative.long.week.past	{0}주 전
+relative.long.year.auto	-1=작년|0=올해|1=내년
+relative.long.year.future	{0}년 후
+relative.long.year.past	{0}년 전
+relative.narrow.day.auto	-2=그저께|-1=어제|0=오늘|1=내일|2=모레
+relative.narrow.day.future	{0}일 후
+relative.narrow.day.past	{0}일 전
+relative.narrow.hour.auto	0=현재 시간
+relative.narrow.hour.future	{0}시간 후
+relative.narrow.hour.past	{0}시간 전
+relative.narrow.minute.auto	0=현재 분
+relative.narrow.minute.future	{0}분 후
+relative.narrow.minute.past	{0}분 전
+relative.narrow.month.auto	-1=지난달|0=이번 달|1=다음 달
+relative.narrow.month.future	{0}개월 후
+relative.narrow.month.past	{0}개월 전
+relative.narrow.quarter.auto	-1=지난 분기|0=이번 분기|1=다음 분기
+relative.narrow.quarter.future	{0}분기 후
+relative.narrow.quarter.past	{0}분기 전
+relative.narrow.second.auto	0=지금
+relative.narrow.second.future	{0}초 후
+relative.narrow.second.past	{0}초 전
+relative.narrow.week.auto	-1=지난주|0=이번 주|1=다음 주
+relative.narrow.week.future	{0}주 후
+relative.narrow.week.past	{0}주 전
+relative.narrow.year.auto	-1=작년|0=올해|1=내년
+relative.narrow.year.future	{0}년 후
+relative.narrow.year.past	{0}년 전
+relative.short.day.auto	-2=그저께|-1=어제|0=오늘|1=내일|2=모레
+relative.short.day.future	{0}일 후
+relative.short.day.past	{0}일 전
+relative.short.hour.auto	0=현재 시간
+relative.short.hour.future	{0}시간 후
+relative.short.hour.past	{0}시간 전
+relative.short.minute.auto	0=현재 분
+relative.short.minute.future	{0}분 후
+relative.short.minute.past	{0}분 전
+relative.short.month.auto	-1=지난달|0=이번 달|1=다음 달
+relative.short.month.future	{0}개월 후
+relative.short.month.past	{0}개월 전
+relative.short.quarter.auto	-1=지난 분기|0=이번 분기|1=다음 분기
+relative.short.quarter.future	{0}분기 후
+relative.short.quarter.past	{0}분기 전
+relative.short.second.auto	0=지금
+relative.short.second.future	{0}초 후
+relative.short.second.past	{0}초 전
+relative.short.week.auto	-1=지난주|0=이번 주|1=다음 주
+relative.short.week.future	{0}주 후
+relative.short.week.past	{0}주 전
+relative.short.year.auto	-1=작년|0=올해|1=내년
+relative.short.year.future	{0}년 후
+relative.short.year.past	{0}년 전
 symbols.latn	.|,|%|+|-|~|E|∞|NaN|:||
 unit.long.acre	에이커||{0}에이커
 unit.long.bit	비트||{0}비트

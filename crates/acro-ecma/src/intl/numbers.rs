@@ -50,6 +50,8 @@ macro_rules! named_options {
     )*};
 }
 
+pub(super) use named_options;
+
 named_options! {
     Style { Decimal = "decimal", Percent = "percent", Currency = "currency", Unit = "unit" }
     CurrencyDisplay {
@@ -171,6 +173,7 @@ const APPROXIMATELY: usize = 5;
 const EXPONENTIAL: usize = 6;
 const INFINITY: usize = 7;
 const NAN: usize = 8;
+const TIME_SEPARATOR: usize = 9;
 const CURRENCY_DECIMAL: usize = 10;
 const CURRENCY_GROUP: usize = 11;
 
@@ -189,6 +192,14 @@ fn by_system(options: &NumberOptions, key: &str) -> Vec<&'static str> {
     } else {
         own
     }
+}
+
+/// The separator of the hours and minutes of digital times.
+pub(super) fn time_separator(options: &NumberOptions) -> &'static str {
+    by_system(options, "symbols")
+        .get(TIME_SEPARATOR)
+        .copied()
+        .unwrap_or(":")
 }
 
 /// The sign that a formatted number has.

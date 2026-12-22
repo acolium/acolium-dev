@@ -190,8 +190,89 @@ currency.ZAR	Южноафрикански ранд||R|южноафриканск
 currency.ZMW	Замбийска куача||ZK|замбийски куачи|one=замбийска куача
 currency.ZWG	Зимбабвийско злато||
 grouping	2
+list.conjunction.long	{0} и {1}|{0}, {1}|{0}, {1}|{0} и {1}
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0} и {1}
+list.conjunction.short	{0} и {1}|{0}, {1}|{0}, {1}|{0} и {1}
+list.disjunction.long	{0} или {1}|{0}, {1}|{0}, {1}|{0} или {1}
+list.disjunction.narrow	{0} или {1}|{0}, {1}|{0}, {1}|{0} или {1}
+list.disjunction.short	{0} или {1}|{0}, {1}|{0}, {1}|{0} или {1}
+list.unit.long	{0} и {1}|{0}, {1}|{0}, {1}|{0} и {1}
+list.unit.narrow	{0} и {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.short	{0} и {1}|{0}, {1}|{0}, {1}|{0}, {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤;(#,##0.00 ¤)|#,##0.00 ¤;(#,##0.00 ¤)|{0} – {1}
+relative.long.day.auto	-2=онзи ден|-1=вчера|0=днес|1=утре|2=вдругиден
+relative.long.day.future	след {0} дни|one=след {0} ден
+relative.long.day.past	преди {0} дни|one=преди {0} ден
+relative.long.hour.auto	0=в този час
+relative.long.hour.future	след {0} часа|one=след {0} час
+relative.long.hour.past	преди {0} часа|one=преди {0} час
+relative.long.minute.auto	0=в тази минута
+relative.long.minute.future	след {0} минути|one=след {0} минута
+relative.long.minute.past	преди {0} минути|one=преди {0} минута
+relative.long.month.auto	-1=предходен месец|0=този месец|1=следващ месец
+relative.long.month.future	след {0} месеца|one=след {0} месец
+relative.long.month.past	преди {0} месеца|one=преди {0} месец
+relative.long.quarter.auto	-1=предходно тримесечие|0=това тримесечие|1=следващо тримесечие
+relative.long.quarter.future	след {0} тримесечия|one=след {0} тримесечие
+relative.long.quarter.past	преди {0} тримесечия|one=преди {0} тримесечие
+relative.long.second.auto	0=сега
+relative.long.second.future	след {0} секунди|one=след {0} секунда
+relative.long.second.past	преди {0} секунди|one=преди {0} секунда
+relative.long.week.auto	-1=предходната седмица|0=тази седмица|1=следващата седмица
+relative.long.week.future	след {0} седмици|one=след {0} седмица
+relative.long.week.past	преди {0} седмици|one=преди {0} седмица
+relative.long.year.auto	-1=миналата година|0=тази година|1=следващата година
+relative.long.year.future	след {0} години|one=след {0} година
+relative.long.year.past	преди {0} години|one=преди {0} година
+relative.narrow.day.auto	-2=онзи ден|-1=вчера|0=днес|1=утре|2=вдругиден
+relative.narrow.day.future	сл. {0} д
+relative.narrow.day.past	пр. {0} д
+relative.narrow.hour.auto	0=в този час
+relative.narrow.hour.future	сл. {0} ч
+relative.narrow.hour.past	пр. {0} ч
+relative.narrow.minute.auto	0=в тази минута
+relative.narrow.minute.future	сл. {0} мин
+relative.narrow.minute.past	пр. {0} мин
+relative.narrow.month.auto	-1=мин. м.|0=т. м.|1=сл. м.
+relative.narrow.month.future	сл. {0} м.
+relative.narrow.month.past	пр. {0} м.
+relative.narrow.quarter.auto	-1=мин. трим.|0=това трим.|1=следв. трим.
+relative.narrow.quarter.future	сл. {0} трим.
+relative.narrow.quarter.past	пр. {0} трим.
+relative.narrow.second.auto	0=сега
+relative.narrow.second.future	сл. {0} сек
+relative.narrow.second.past	пр. {0} сек
+relative.narrow.week.auto	-1=мин. седм.|0=тази седм.|1=сл. седм.
+relative.narrow.week.future	сл. {0} седм.
+relative.narrow.week.past	пр. {0} седм.
+relative.narrow.year.auto	-1=мин. г.|0=т. г.|1=сл. г.
+relative.narrow.year.future	сл. {0} г.
+relative.narrow.year.past	пр. {0} г.
+relative.short.day.auto	-2=онзи ден|-1=вчера|0=днес|1=утре|2=вдругиден
+relative.short.day.future	след {0} дни|one=след {0} ден
+relative.short.day.past	преди {0} дни|one=преди {0} ден
+relative.short.hour.auto	0=в този час
+relative.short.hour.future	след {0} ч
+relative.short.hour.past	преди {0} ч
+relative.short.minute.auto	0=в тази минута
+relative.short.minute.future	след {0} мин
+relative.short.minute.past	преди {0} мин
+relative.short.month.auto	-1=мин. мес.|0=този мес.|1=следв. мес.
+relative.short.month.future	след {0} м.
+relative.short.month.past	преди {0} м.
+relative.short.quarter.auto	-1=мин. трим.|0=това трим.|1=следв. трим.
+relative.short.quarter.future	след {0} трим.
+relative.short.quarter.past	преди {0} трим.
+relative.short.second.auto	0=сега
+relative.short.second.future	след {0} сек
+relative.short.second.past	преди {0} сек
+relative.short.week.auto	-1=мин. седм.|0=тази седм.|1=следв. седм.
+relative.short.week.future	след {0} седм.
+relative.short.week.past	преди {0} седм.
+relative.short.year.auto	-1=мин. г.|0=т. г.|1=следв. г.
+relative.short.year.future	след {0} г.
+relative.short.year.past	преди {0} г.
 symbols.latn	,| |%|+|-|~|E|∞|NaN|:||
 unit.long.acre	акри||{0} акра|one={0} акър
 unit.long.bit	битове||{0} бита|one={0} бит

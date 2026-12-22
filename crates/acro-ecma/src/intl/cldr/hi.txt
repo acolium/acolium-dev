@@ -227,9 +227,90 @@ currency.ZAR	दक्षिण अफ़्रीकी रैंड||R
 currency.ZMW	ज़ाम्बियन क्वाचा||ZK
 currency.ZWG	ज़िंबाब्वियन गोल्ड||
 grouping	1
+list.conjunction.long	{0} और {1}|{0}, {1}|{0}, {1}|{0}, और {1}
+list.conjunction.narrow	{0} और {1}|{0}, {1}|{0}, {1}|{0} और {1}
+list.conjunction.short	{0} और {1}|{0}, {1}|{0}, {1}|{0} और {1}
+list.disjunction.long	{0} या {1}|{0}, {1}|{0}, {1}|{0} या {1}
+list.disjunction.narrow	{0} या {1}|{0}, {1}|{0}, {1}|{0} या {1}
+list.disjunction.short	{0} या {1}|{0}, {1}|{0}, {1}|{0} या {1}
+list.unit.long	{0} और {1}|{0}, {1}|{0}, {1}|{0}, और {1}
+list.unit.narrow	{0} {1}|{0}, {1}|{0}, {1}|{0} {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
 nu	latn|deva
 patterns.deva	#,##,##0.###|#,##,##0%|¤#,##,##0.00|¤ #,##,##0.00|¤#,##,##0.00|¤ #,##,##0.00|{0}–{1}
 patterns.latn	#,##,##0.###|#,##,##0%|¤#,##,##0.00|¤ #,##,##0.00|¤#,##,##0.00|¤ #,##,##0.00|{0}–{1}
+relative.long.day.auto	-2=परसों|-1=कल|0=आज|1=कल|2=परसों
+relative.long.day.future	{0} दिन में
+relative.long.day.past	{0} दिन पहले
+relative.long.hour.auto	0=यह घंटा
+relative.long.hour.future	{0} घंटे में
+relative.long.hour.past	{0} घंटे पहले
+relative.long.minute.auto	0=यह मिनट
+relative.long.minute.future	{0} मिनट में
+relative.long.minute.past	{0} मिनट पहले
+relative.long.month.auto	-1=पिछला माह|0=इस माह|1=अगला माह
+relative.long.month.future	{0} माह में
+relative.long.month.past	{0} माह पहले
+relative.long.quarter.auto	-1=अंतिम तिमाही|0=इस तिमाही|1=अगली तिमाही
+relative.long.quarter.future	{0} तिमाहियों में|one={0} तिमाही में
+relative.long.quarter.past	{0} तिमाही पहले
+relative.long.second.auto	0=अब
+relative.long.second.future	{0} सेकंड में
+relative.long.second.past	{0} सेकंड पहले
+relative.long.week.auto	-1=पिछला सप्ताह|0=इस सप्ताह|1=अगला सप्ताह
+relative.long.week.future	{0} सप्ताह में
+relative.long.week.past	{0} सप्ताह पहले
+relative.long.year.auto	-1=पिछला वर्ष|0=इस वर्ष|1=अगला वर्ष
+relative.long.year.future	{0} वर्ष में
+relative.long.year.past	{0} वर्ष पहले
+relative.narrow.day.auto	-2=परसों|-1=बीता कल|0=आज|1=आने वाला कल|2=परसों
+relative.narrow.day.future	{0} दिन में
+relative.narrow.day.past	{0} दिन पहले
+relative.narrow.hour.auto	0=यह घंटा
+relative.narrow.hour.future	{0} घं॰ में
+relative.narrow.hour.past	{0} घं॰ पहले
+relative.narrow.minute.auto	0=यह मिनट
+relative.narrow.minute.future	{0} मि॰ में
+relative.narrow.minute.past	{0} मि॰ पहले
+relative.narrow.month.auto	-1=पिछला माह|0=इस माह|1=अगला माह
+relative.narrow.month.future	{0} माह में
+relative.narrow.month.past	{0} माह पहले
+relative.narrow.quarter.auto	-1=अंतिम तिमाही|0=इस तिमाही|1=अगली तिमाही
+relative.narrow.quarter.future	{0} ति॰ में
+relative.narrow.quarter.past	{0} ति॰ पहले
+relative.narrow.second.auto	0=अब
+relative.narrow.second.future	{0} से॰ में
+relative.narrow.second.past	{0} से॰ पहले
+relative.narrow.week.auto	-1=पिछला सप्ताह|0=इस सप्ताह|1=अगला सप्ताह
+relative.narrow.week.future	{0} सप्ताह में
+relative.narrow.week.past	{0} सप्ताह पहले
+relative.narrow.year.auto	-1=पिछले साल|0=इस साल|1=अगले साल
+relative.narrow.year.future	{0} वर्ष में
+relative.narrow.year.past	{0} वर्ष पहले
+relative.short.day.auto	-2=परसों|-1=बीता कल|0=आज|1=आने वाला कल|2=परसों
+relative.short.day.future	{0} दिन में
+relative.short.day.past	{0} दिन पहले
+relative.short.hour.auto	0=यह घंटा
+relative.short.hour.future	{0} घं॰ में
+relative.short.hour.past	{0} घं॰ पहले
+relative.short.minute.auto	0=यह मिनट
+relative.short.minute.future	{0} मि॰ में
+relative.short.minute.past	{0} मि॰ पहले
+relative.short.month.auto	-1=पिछला माह|0=इस माह|1=अगला माह
+relative.short.month.future	{0} माह में
+relative.short.month.past	{0} माह पहले
+relative.short.quarter.auto	-1=अंतिम तिमाही|0=इस तिमाही|1=अगली तिमाही
+relative.short.quarter.future	{0} तिमाहियों में|one={0} तिमाही में
+relative.short.quarter.past	{0} तिमाहियों पहले|one={0} तिमाही पहले
+relative.short.second.auto	0=अब
+relative.short.second.future	{0} से॰ में
+relative.short.second.past	{0} से॰ पहले
+relative.short.week.auto	-1=पिछला सप्ताह|0=इस सप्ताह|1=अगला सप्ताह
+relative.short.week.future	{0} सप्ताह में
+relative.short.week.past	{0} सप्ताह पहले
+relative.short.year.auto	-1=पिछला वर्ष|0=इस वर्ष|1=अगला वर्ष
+relative.short.year.future	{0} वर्ष में
+relative.short.year.past	{0} वर्ष पहले
 symbols.deva	.|,|%|+|-|~|E|∞|NaN|:||
 symbols.latn	.|,|%|+|-|~|E|∞|NaN|:||
 unit.long.acre	एकड़||{0} एकड़

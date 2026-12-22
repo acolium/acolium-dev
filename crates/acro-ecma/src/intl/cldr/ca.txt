@@ -190,8 +190,89 @@ currency.ZAR	rand sud-africà||R|rands sud-africans|one=rand sud-africà
 currency.ZMW	kwacha zambià||ZK|kwacha zambians|one=kwacha zambià
 currency.ZWG	or de Zimbàbue||
 grouping	1
+list.conjunction.long	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+list.conjunction.narrow	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+list.conjunction.short	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+list.disjunction.long	{0} o {1}|{0}, {1}|{0}, {1}|{0} o {1}
+list.disjunction.narrow	{0} o {1}|{0}, {1}|{0}, {1}|{0} o {1}
+list.disjunction.short	{0} o {1}|{0}, {1}|{0}, {1}|{0} o {1}
+list.unit.long	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+list.unit.narrow	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
+list.unit.short	{0} i {1}|{0}, {1}|{0}, {1}|{0} i {1}
 nu	latn|latn
 patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤;(#,##0.00 ¤)|#,##0.00 ¤;(#,##0.00 ¤)|{0}-{1}
+relative.long.day.auto	-2=abans-d’ahir|-1=ahir|0=avui|1=demà|2=demà passat
+relative.long.day.future	d’aquí a {0} dies|one=d’aquí a {0} dia
+relative.long.day.past	fa {0} dies|one=fa {0} dia
+relative.long.hour.auto	0=aquesta hora
+relative.long.hour.future	d’aquí a {0} hores|one=d’aquí a {0} hora
+relative.long.hour.past	fa {0} hores|one=fa {0} hora
+relative.long.minute.auto	0=aquest minut
+relative.long.minute.future	d’aquí a {0} minuts|one=d’aquí a {0} minut
+relative.long.minute.past	fa {0} minuts|one=fa {0} minut
+relative.long.month.auto	-1=el mes passat|0=aquest mes|1=el mes que ve
+relative.long.month.future	d’aquí a {0} mesos|one=d’aquí a {0} mes
+relative.long.month.past	fa {0} mesos|one=fa {0} mes
+relative.long.quarter.auto	-1=el trimestre passat|0=aquest trimestre|1=el trimestre que ve
+relative.long.quarter.future	d’aquí a {0} trimestres|one=d’aquí a {0} trimestre
+relative.long.quarter.past	fa {0} trimestres|one=fa {0} trimestre
+relative.long.second.auto	0=ara
+relative.long.second.future	d’aquí a {0} segons|one=d’aquí a {0} segon
+relative.long.second.past	fa {0} segons|one=fa {0} segon
+relative.long.week.auto	-1=la setmana passada|0=aquesta setmana|1=la setmana que ve
+relative.long.week.future	d’aquí a {0} setmanes|one=d’aquí a {0} setmana
+relative.long.week.past	fa {0} setmanes|one=fa {0} setmana
+relative.long.year.auto	-1=l’any passat|0=enguany|1=l’any que ve
+relative.long.year.future	d’aquí a {0} anys|one=d’aquí a {0} any
+relative.long.year.past	fa {0} anys|one=fa {0} any
+relative.narrow.day.auto	-2=abans-d’ahir|-1=ahir|0=avui|1=demà|2=demà passat
+relative.narrow.day.future	d’aquí a {0} dies|one=d’aquí a {0} dia
+relative.narrow.day.past	fa {0} dies|one=fa {0} dia
+relative.narrow.hour.auto	0=aquesta hora
+relative.narrow.hour.future	d‘aquí a {0} h
+relative.narrow.hour.past	fa {0} h
+relative.narrow.minute.auto	0=aquest minut
+relative.narrow.minute.future	d’aquí a {0} min
+relative.narrow.minute.past	fa {0} min
+relative.narrow.month.auto	-1=el mes passat|0=aquest mes|1=el mes que ve
+relative.narrow.month.future	d’aquí a {0} mesos|one=d’aquí a {0} mes
+relative.narrow.month.past	fa {0} mesos|one=fa {0} mes
+relative.narrow.quarter.auto	-1=trim. passat|0=aquest trim.|1=trim. vinent
+relative.narrow.quarter.future	d’aquí a {0} trim.
+relative.narrow.quarter.past	fa {0} trim.
+relative.narrow.second.auto	0=ara
+relative.narrow.second.future	d’aquí a {0} s
+relative.narrow.second.past	fa {0} s
+relative.narrow.week.auto	-1=la setm. passada|0=aquesta setm.|1=la setm. que ve
+relative.narrow.week.future	d’aquí a {0} setm.
+relative.narrow.week.past	fa {0} setm.
+relative.narrow.year.auto	-1=l’any passat|0=enguany|1=l’any que ve
+relative.narrow.year.future	d’aquí a {0} anys|one=d’aquí a {0} any
+relative.narrow.year.past	fa {0} anys|one=fa {0} any
+relative.short.day.auto	-2=abans-d’ahir|-1=ahir|0=avui|1=demà|2=demà passat
+relative.short.day.future	d’aquí a {0} dies|one=d’aquí a {0} dia
+relative.short.day.past	fa {0} dies|one=fa {0} dia
+relative.short.hour.auto	0=aquesta hora
+relative.short.hour.future	d’aquí a {0} h
+relative.short.hour.past	fa {0} h
+relative.short.minute.auto	0=aquest minut
+relative.short.minute.future	d’aquí a {0} min
+relative.short.minute.past	fa {0} min
+relative.short.month.auto	-1=el mes passat|0=aquest mes|1=el mes que ve
+relative.short.month.future	d’aquí a {0} mesos|one=d’aquí a {0} mes
+relative.short.month.past	fa {0} mesos|one=fa {0} mes
+relative.short.quarter.auto	-1=el trim. passat|0=aquest trim.|1=el trim. que ve
+relative.short.quarter.future	d’aquí a {0} trim.
+relative.short.quarter.past	fa {0} trim.
+relative.short.second.auto	0=ara
+relative.short.second.future	d’aquí a {0} s
+relative.short.second.past	fa {0} s
+relative.short.week.auto	-1=la setm. passada|0=aquesta setm.|1=la setm. que ve
+relative.short.week.future	d’aquí a {0} setm.
+relative.short.week.past	fa {0} setm.
+relative.short.year.auto	-1=l’any passat|0=enguany|1=l’any que ve
+relative.short.year.future	d’aquí a {0} anys|one=d’aquí a {0} any
+relative.short.year.past	fa {0} anys|one=fa {0} any
 symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
 unit.long.acre	acres||{0} acres|one={0} acre
 unit.long.bit	bits||{0} bits|one={0} bit

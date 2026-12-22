@@ -386,6 +386,20 @@ pub(super) fn parts_array(vm: &mut Vm, parts: &[Part]) -> VmResult<Value> {
     array_of_values(vm, &objects)
 }
 
+/// An array of `{ type, value }` objects, some with a `unit`.
+pub(super) fn unit_parts_array(vm: &mut Vm, parts: &[(Part, Option<&str>)]) -> VmResult<Value> {
+    let mut objects = Vec::with_capacity(parts.len());
+    for (part, unit) in parts {
+        let kind = string_value(vm, part.kind)?;
+        let mut entries = vec![("type", kind), ("value", string_value(vm, &part.value)?)];
+        if let Some(unit) = unit {
+            entries.push(("unit", string_value(vm, unit)?));
+        }
+        objects.push(data_object(vm, &entries)?);
+    }
+    array_of_values(vm, &objects)
+}
+
 /// An array of `{ type, value, source }` objects.
 pub(super) fn sourced_parts_array(vm: &mut Vm, parts: &[(Part, &str)]) -> VmResult<Value> {
     let mut objects = Vec::with_capacity(parts.len());

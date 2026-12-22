@@ -210,17 +210,8 @@ fn text_direction(tag: &LocaleTag) -> Option<&'static str> {
     }
 }
 
-pub(super) fn dispatch(
-    vm: &mut Vm,
-    op: Op,
-    this: Value,
-    args: &[Value],
-    construct: bool,
-) -> VmResult<Value> {
+pub(super) fn dispatch(vm: &mut Vm, op: Op, this: Value, args: &[Value]) -> VmResult<Value> {
     if op == Op::LocaleCtor {
-        if !construct {
-            return Err(vm.throw_error(ErrorKind::Type, "Constructor Intl.Locale requires 'new'"));
-        }
         return construct_locale(vm, arg(args, 0), arg(args, 1));
     }
     let Some(tag) = tag_of(vm, this)? else {
