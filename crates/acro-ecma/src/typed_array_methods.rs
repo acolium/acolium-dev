@@ -551,8 +551,9 @@ pub(crate) fn join(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
     vm.alloc_string_value(JsStr::from_units(&units))
 }
 
-/// `toLocaleString`: each element's `toLocaleString`, joined with commas.
-pub(crate) fn to_locale_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
+/// `toLocaleString`: each element's `toLocaleString`, joined with commas. With Intl, it passes on
+/// its arguments.
+pub(crate) fn to_locale_string(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let (_, length) = validate(vm, this, "%TypedArray%.prototype.toLocaleString")?;
     // Element ToLocaleString is observable. It can invoke JS, resize/detach the
     // receiver and trigger moving GC. Retain the receiver and intermediate
@@ -587,7 +588,11 @@ pub(crate) fn to_locale_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
                 return Err(vm.throw_error(ErrorKind::Type, "toLocaleString is not callable"));
             }
             let value = vm.native_roots[base + 1];
-            let rendered = vm.call_value(method, value, &[])?;
+            let rendered = if vm.realm.intl_defined {
+                vm.call_value(method, value, &[arg(args, 0), arg(args, 1)])?
+            } else {
+                vm.call_value(method, value, &[])?
+            };
             vm.native_roots.push(rendered);
             let rendered = vm.native_roots[base + 2];
             let text = vm.coerce_js_string(rendered)?;

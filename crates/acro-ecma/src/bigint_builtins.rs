@@ -135,9 +135,12 @@ pub(crate) fn to_string(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Va
     vm.alloc_string_value(crate::string::JsStr::from_str_lossless(&text))
 }
 
-/// BigInt.prototype.toLocaleString, which is the decimal `toString` without locale data.
-pub(crate) fn to_locale_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
+/// BigInt.prototype.toLocaleString, which is the decimal `toString` without Intl.
+pub(crate) fn to_locale_string(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let value = this_bigint(vm, this, "BigInt.prototype.toLocaleString")?;
+    if vm.realm.intl_defined {
+        return crate::intl::format_number(vm, value, args);
+    }
     let number = vm.read_bigint(value)?;
     vm.alloc_string_value(crate::string::JsStr::from_str_lossless(
         &number.to_string_radix(10),

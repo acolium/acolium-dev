@@ -143,6 +143,8 @@ pub(crate) enum Native {
     StringPadEnd,
     StringToLowerCase,
     StringToUpperCase,
+    StringToLocaleLowerCase,
+    StringToLocaleUpperCase,
     StringLocaleCompare,
     StringIsWellFormed,
     StringToWellFormed,
@@ -638,7 +640,7 @@ pub(crate) enum Native {
     RegExpLegacyParen9,
 }
 
-const ALL: [Native; 621] = [
+const ALL: [Native; 623] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -767,6 +769,8 @@ const ALL: [Native; 621] = [
     Native::StringPadEnd,
     Native::StringToLowerCase,
     Native::StringToUpperCase,
+    Native::StringToLocaleLowerCase,
+    Native::StringToLocaleUpperCase,
     Native::StringLocaleCompare,
     Native::StringIsWellFormed,
     Native::StringToWellFormed,
@@ -1537,6 +1541,8 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::StringTrimEnd
         | Native::StringToLowerCase
         | Native::StringToUpperCase
+        | Native::StringToLocaleLowerCase
+        | Native::StringToLocaleUpperCase
         | Native::StringIsWellFormed
         | Native::StringToWellFormed
         | Native::NumberValueOf
@@ -3773,9 +3779,17 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         "[Symbol.iterator]",
         Native::IteratorSelf,
     )?;
-    b.method(string_proto, "toLocaleLowerCase", Native::StringToLowerCase)?;
+    b.method(
+        string_proto,
+        "toLocaleLowerCase",
+        Native::StringToLocaleLowerCase,
+    )?;
     b.method(string_proto, "toUpperCase", Native::StringToUpperCase)?;
-    b.method(string_proto, "toLocaleUpperCase", Native::StringToUpperCase)?;
+    b.method(
+        string_proto,
+        "toLocaleUpperCase",
+        Native::StringToLocaleUpperCase,
+    )?;
     b.method(string_proto, "localeCompare", Native::StringLocaleCompare)?;
     b.method(string_proto, "isWellFormed", Native::StringIsWellFormed)?;
     b.method(string_proto, "toWellFormed", Native::StringToWellFormed)?;
@@ -5929,7 +5943,8 @@ fn math_sum_precise(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
 }
 
 /// Array.prototype.toLocaleString: each non-nullish element's own toLocaleString, joined by commas.
-fn array_to_locale_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
+/// With Intl, it passes on its arguments.
+fn array_to_locale_string(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let receiver = array_receiver(vm, this)?;
     let length = array_index_length(vm, receiver)?;
     let name = vm.heap.intern_str("toLocaleString")?;
@@ -5946,7 +5961,11 @@ fn array_to_locale_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
         if !vm.is_callable(method) {
             return Err(vm.throw_error(ErrorKind::Type, "toLocaleString is not a function"));
         }
-        let text = vm.call_value(method, element, &[])?;
+        let text = if vm.realm.intl_defined {
+            vm.call_value(method, element, &[arg(args, 0), arg(args, 1)])?
+        } else {
+            vm.call_value(method, element, &[])?
+        };
         vm.coerce_js_string(text)?.push_units_to(&mut out);
     }
     vm.alloc_string_value(JsStr::from_units(&out))
@@ -7743,6 +7762,21 @@ fn dispatch_native(
                 crate::unicode_case::change_case(&units, native == Native::StringToLowerCase);
             vm.alloc_string_value(JsStr::from_units(&converted))
         }
+        Native::StringToLocaleLowerCase | Native::StringToLocaleUpperCase => {
+            let string = this_string(vm, this)?;
+            let units = units_of(&string)?;
+            let special = if vm.realm.intl_defined {
+                crate::intl::special_casing(vm, arg(args, 0))?
+            } else {
+                None
+            };
+            let lower_case = native == Native::StringToLocaleLowerCase;
+            let converted = match special {
+                Some(language) => crate::unicode_case::change_case_in(language, &units, lower_case),
+                None => crate::unicode_case::change_case(&units, lower_case),
+            };
+            vm.alloc_string_value(JsStr::from_units(&converted))
+        }
         Native::StringLocaleCompare => {
             // Canonically equivalent strings compare equal, so both are compared in NFC.
             let string = this_string(vm, this)?;
@@ -7923,6 +7957,9 @@ fn dispatch_native(
         Native::NumberToLocaleString => {
             // Without locale data, the result is the same as `toString()` in radix 10.
             let number = this_number(vm, this)?;
+            if vm.realm.intl_defined {
+                return crate::intl::format_number(vm, Value::number(number), args);
+            }
             vm.alloc_string_value(JsStr::from_str_lossless(&number_to_string(number)))
         }
         Native::NumberToExponential => {
@@ -8391,7 +8428,7 @@ fn dispatch_native(
         Native::RegExpSymbolMatchAll => crate::regexp_builtins::symbol_match_all(vm, this, args),
         Native::RegExpStringIteratorNext => crate::regexp_builtins::string_iterator_next(vm, this),
         Native::StringIteratorNext => string_iterator_next(vm, this),
-        Native::ArrayToLocaleString => array_to_locale_string(vm, this),
+        Native::ArrayToLocaleString => array_to_locale_string(vm, this, args),
         Native::ProxyCtor => {
             if !construct {
                 return Err(vm.throw_error(ErrorKind::Type, "Constructor Proxy requires 'new'"));
@@ -9008,7 +9045,9 @@ fn dispatch_native(
         Native::TypedArraySome => crate::typed_array_methods::some(vm, this, args),
         Native::TypedArraySort => crate::typed_array_methods::sort(vm, this, args),
         Native::TypedArraySubarray => crate::typed_array_methods::subarray(vm, this, args),
-        Native::TypedArrayToLocaleString => crate::typed_array_methods::to_locale_string(vm, this),
+        Native::TypedArrayToLocaleString => {
+            crate::typed_array_methods::to_locale_string(vm, this, args)
+        }
         Native::TypedArrayToReversed => crate::typed_array_methods::to_reversed(vm, this),
         Native::TypedArrayToSorted => crate::typed_array_methods::to_sorted(vm, this, args),
         Native::TypedArrayWith => crate::typed_array_methods::with(vm, this, args),
@@ -9185,7 +9224,7 @@ fn dispatch_native(
         Native::BigIntAsIntN => crate::bigint_builtins::as_int_n(vm, args, true),
         Native::BigIntAsUintN => crate::bigint_builtins::as_int_n(vm, args, false),
         Native::BigIntToString => crate::bigint_builtins::to_string(vm, this, args),
-        Native::BigIntToLocaleString => crate::bigint_builtins::to_locale_string(vm, this),
+        Native::BigIntToLocaleString => crate::bigint_builtins::to_locale_string(vm, this, args),
         Native::BigIntValueOf => crate::bigint_builtins::value_of(vm, this),
         Native::IteratorCtor => crate::iterator_helpers::constructor(vm, construct),
         Native::IteratorFrom => crate::iterator_helpers::from(vm, args),

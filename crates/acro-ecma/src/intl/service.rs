@@ -10,6 +10,7 @@ use crate::builtins::array_of_values;
 use crate::heap::{ATTR_DEFAULT, Atom};
 use crate::ops::PropertyDescriptor;
 use crate::temporal::{RoundingMode, get, string_option, string_value};
+use crate::unicode_case::SpecialCasing;
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Vm, VmResult};
 
@@ -21,6 +22,18 @@ const LOCALE_MATCHERS: [&str; 2] = ["lookup", "best fit"];
 /// Reads the `localeMatcher` option, whose values have the same effect here.
 pub(super) fn read_locale_matcher(vm: &mut Vm, options: Value) -> VmResult<()> {
     string_option(vm, options, "localeMatcher", &LOCALE_MATCHERS, None).map(drop)
+}
+
+/// The case mappings for the first of `locales`, as TransformCase finds them. `None` is for those
+/// that do not depend on the language.
+pub(crate) fn special_casing(vm: &mut Vm, locales: Value) -> VmResult<Option<SpecialCasing>> {
+    let requested = canonicalize_locale_list(vm, locales)?;
+    let language = requested.first().map(|tag| tag.id.language.as_str());
+    Ok(match language {
+        Some("tr" | "az") => Some(SpecialCasing::Turkic),
+        Some("lt") => Some(SpecialCasing::Lithuanian),
+        _ => None,
+    })
 }
 
 /// SupportedLocales, as the static function of every service.

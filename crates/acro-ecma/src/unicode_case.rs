@@ -128,8 +128,19 @@ pub(crate) fn change_case(units: &[u16], lower_case: bool) -> Vec<u16> {
         return out;
     }
     let points = code_points(units);
+    change_points(&points, 0..points.len(), lower_case, &mut out);
+    out
+}
+
+/// Appends the characters of `points` in `range` with their case changed.
+fn change_points(
+    points: &[u32],
+    range: core::ops::Range<usize>,
+    lower_case: bool,
+    out: &mut Vec<u16>,
+) {
     let mut sigma: Option<SigmaContext> = None;
-    for (index, &value) in points.iter().enumerate() {
+    for (index, &value) in points.iter().enumerate().take(range.end).skip(range.start) {
         if let Ok(byte) = u8::try_from(value) {
             if byte.is_ascii() {
                 out.push(u16::from(if lower_case {
@@ -144,7 +155,7 @@ pub(crate) fn change_case(units: &[u16], lower_case: bool) -> Vec<u16> {
             && value == CAPITAL_SIGMA
             && sigma
                 .get_or_insert_with(SigmaContext::new)
-                .is_final(&points, index)
+                .is_final(points, index)
         {
             out.push(FINAL_SIGMA as u16);
             continue;
@@ -155,12 +166,76 @@ pub(crate) fn change_case(units: &[u16], lower_case: bool) -> Vec<u16> {
             upper(value)
         };
         match mapped {
-            Some(parts) => parts.iter().for_each(|&part| push_utf16(part, &mut out)),
+            Some(parts) => parts.iter().for_each(|&part| push_utf16(part, out)),
             None if (0xD800..0xE000).contains(&value) => out.push(value as u16),
-            None => push_utf16(value, &mut out),
+            None => push_utf16(value, out),
         }
     }
+}
+
+/// The languages with case mappings of their own in SpecialCasing.txt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SpecialCasing {
+    /// Turkish and Azerbaijani, where i and dotless i are different letters.
+    Turkic,
+    /// Lithuanian, where i keeps its dot below other accents.
+    Lithuanian,
+}
+
+const DOT_ABOVE: u32 = 0x0307;
+const DOTLESS_I: u32 = 0x0131;
+const CAPITAL_I: u32 = 'I' as u32;
+const CAPITAL_I_DOT: u32 = 0x0130;
+
+/// The combining class of accents above the letter.
+const ABOVE: u8 = 230;
+
+/// The nearest of `neighbours` that is not a combining mark of another place than above.
+fn neighbour<'a>(mut neighbours: impl Iterator<Item = &'a u32>) -> Option<u32> {
+    let blocks = |point: u32| matches!(crate::normalization::combining_class(point), 0 | ABOVE);
+    neighbours.find(|&&point| blocks(point)).copied()
+}
+
+/// [`change_case`] with the mappings of a language.
+pub(crate) fn change_case_in(language: SpecialCasing, units: &[u16], lower_case: bool) -> Vec<u16> {
+    let points = code_points(units);
+    let mut out = Vec::with_capacity(units.len());
+    let mut start = 0;
+    for (index, &value) in points.iter().enumerate() {
+        let before = || neighbour(points[..index].iter().rev());
+        let after = || neighbour(points[index + 1..].iter());
+        let special: &[u32] = match (language, lower_case, value) {
+            (SpecialCasing::Turkic, true, CAPITAL_I_DOT) => &[0x69],
+            (SpecialCasing::Turkic, true, DOT_ABOVE) if before() == Some(CAPITAL_I) => &[],
+            (SpecialCasing::Turkic, true, CAPITAL_I) if after() != Some(DOT_ABOVE) => &[DOTLESS_I],
+            (SpecialCasing::Turkic, false, 0x69) => &[CAPITAL_I_DOT],
+            (SpecialCasing::Lithuanian, true, 0x49 | 0x4A | 0x12E)
+                if after()
+                    .is_some_and(|mark| crate::normalization::combining_class(mark) == ABOVE) =>
+            {
+                match value {
+                    0x49 => &[0x69, DOT_ABOVE],
+                    0x4A => &[0x6A, DOT_ABOVE],
+                    _ => &[0x12F, DOT_ABOVE],
+                }
+            }
+            (SpecialCasing::Lithuanian, true, 0xCC) => &[0x69, DOT_ABOVE, 0x300],
+            (SpecialCasing::Lithuanian, true, 0xCD) => &[0x69, DOT_ABOVE, 0x301],
+            (SpecialCasing::Lithuanian, true, 0x128) => &[0x69, DOT_ABOVE, 0x303],
+            (SpecialCasing::Lithuanian, false, DOT_ABOVE) if before().is_some_and(is_dotted) => &[],
+            _ => continue,
+        };
+        change_points(&points, start..index, lower_case, &mut out);
+        special.iter().for_each(|&part| push_utf16(part, &mut out));
+        start = index + 1;
+    }
+    change_points(&points, start..points.len(), lower_case, &mut out);
     out
+}
+
+/// Whether an accent above the character replaces its dot.
+fn is_dotted(point: u32) -> bool {
+    crate::unicode_property::contains(crate::unicode_property::binary("Soft_Dotted"), point)
 }
 
 #[cfg(test)]
@@ -181,6 +256,24 @@ mod tests {
         assert_eq!(convert("ΑΣ\u{301}Β", true), "ασ\u{301}β");
         assert_eq!(convert("𐐀", true), "𐐨");
         assert_eq!(convert("abc XYZ", false), "ABC XYZ");
+    }
+
+    #[test]
+    fn mappings_of_languages() {
+        let convert = |language, text: &str, lower_case| {
+            let units: Vec<u16> = text.encode_utf16().collect();
+            String::from_utf16(&change_case_in(language, &units, lower_case)).expect("well-formed")
+        };
+        let turkic = SpecialCasing::Turkic;
+        assert_eq!(convert(turkic, "DİYARBAKIR ΟΣ", true), "diyarbakır ος");
+        assert_eq!(convert(turkic, "I\u{323}\u{307}", true), "i\u{323}");
+        assert_eq!(convert(turkic, "diyarbakır ß", false), "DİYARBAKIR SS");
+        let lithuanian = SpecialCasing::Lithuanian;
+        assert_eq!(
+            convert(lithuanian, "Ì J\u{303}", true),
+            "i\u{307}\u{300} j\u{307}\u{303}"
+        );
+        assert_eq!(convert(lithuanian, "i\u{307}\u{300}", false), "I\u{300}");
     }
 
     #[test]

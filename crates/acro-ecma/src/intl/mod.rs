@@ -32,7 +32,10 @@ use crate::temporal::string_value;
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Vm, VmResult};
 pub(crate) use collator::locale_compare;
+pub(crate) use durations::format_duration;
 use locale_tag::LocaleTag;
+pub(crate) use number_format::format_number;
+pub(crate) use service::special_casing;
 
 /// The native id of the first Intl function.
 pub(crate) const BASE: u16 = 0x5000;

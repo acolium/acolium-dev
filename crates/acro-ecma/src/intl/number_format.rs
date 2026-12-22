@@ -272,6 +272,13 @@ fn receiver(vm: &mut Vm, this: Value, method: &str) -> VmResult<Vec<Value>> {
     }
 }
 
+/// The `toLocaleString` of Number and BigInt: a number in a new format.
+pub(crate) fn format_number(vm: &mut Vm, number: Value, args: &[Value]) -> VmResult<Value> {
+    let (format, _) = resolve(vm, arg(args, 0), arg(args, 1))?;
+    let number = to_numeric(vm, number)?;
+    string_value(vm, &text_of(&format.format(&number)))
+}
+
 /// Runs the NumberFormat function `op`.
 pub(super) fn dispatch(
     vm: &mut Vm,

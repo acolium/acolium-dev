@@ -125,9 +125,8 @@ fn unit_options(
     Ok((style, always))
 }
 
-fn construct(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
-    let fallback = vm.realm.intl_protos[usize::from(DURATION_FORMAT)];
-    let proto = prototype_from_new_target(vm, fallback)?;
+/// The slots of a new duration format.
+fn resolve(vm: &mut Vm, args: &[Value]) -> VmResult<Vec<Value>> {
     let requested = canonicalize_locale_list(vm, arg(args, 0))?;
     let options = options_object(vm, arg(args, 1))?;
     read_locale_matcher(vm, options)?;
@@ -158,7 +157,7 @@ fn construct(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
         fraction.map_or(-1.0, f64::from),
     ];
     slots.extend(numbers.into_iter().chain(units).map(Value::number));
-    super::alloc(vm, DURATION_FORMAT, proto, &slots)
+    Ok(slots)
 }
 
 /// DurationToFractional: the value of a unit with the smaller units as its fraction. Every
@@ -303,7 +302,10 @@ fn resolved_options(vm: &mut Vm, slots: &[Value]) -> VmResult<Value> {
 /// Runs the DurationFormat function `op`.
 pub(super) fn dispatch(vm: &mut Vm, op: Op, this: Value, args: &[Value]) -> VmResult<Value> {
     if op == Op::DurationFormatCtor {
-        return construct(vm, args);
+        let fallback = vm.realm.intl_protos[usize::from(DURATION_FORMAT)];
+        let proto = prototype_from_new_target(vm, fallback)?;
+        let slots = resolve(vm, args)?;
+        return super::alloc(vm, DURATION_FORMAT, proto, &slots);
     }
     let Some(slots) = super::slots(vm, this, DURATION_FORMAT)? else {
         let method = match op {
@@ -321,6 +323,17 @@ pub(super) fn dispatch(vm: &mut Vm, op: Op, this: Value, args: &[Value]) -> VmRe
     if op == Op::DurationFormatToParts {
         return unit_parts_array(vm, &parts);
     }
+    parts_text(vm, parts)
+}
+
+fn parts_text(vm: &mut Vm, parts: Vec<UnitPart>) -> VmResult<Value> {
     let parts: Vec<Part> = parts.into_iter().map(|(part, _)| part).collect();
     string_value(vm, &text_of(&parts))
+}
+
+/// Temporal.Duration.prototype.toLocaleString.
+pub(crate) fn format_duration(vm: &mut Vm, duration: Value, args: &[Value]) -> VmResult<Value> {
+    let slots = resolve(vm, args)?;
+    let duration = to_duration(vm, duration)?;
+    parts_text(vm, partition(&slots, &duration))
 }
