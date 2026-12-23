@@ -46,6 +46,11 @@ pub(crate) fn single_lower(value: u32) -> u32 {
     single(LOWERCASE, value)
 }
 
+/// The characters that the upper or the lower case mapping changes.
+pub(crate) fn changing() -> impl Iterator<Item = u32> {
+    LOWERCASE.iter().chain(UPPERCASE).map(|entry| entry.0)
+}
+
 /// The code points of a UTF-16 string, with each lone surrogate kept as its code unit.
 fn code_points(units: &[u16]) -> Vec<u32> {
     let mut points = Vec::with_capacity(units.len());

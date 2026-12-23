@@ -5,6 +5,7 @@
 use crate::unicode_property_data::{
     BINARY_PROPERTY, GENERAL_CATEGORY, Property, SCRIPT, SCRIPT_EXTENSIONS,
 };
+use std::sync::OnceLock;
 
 /// The flags of a RegExp.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -68,6 +69,25 @@ enum SetItem {
         ranges: &'static [u32],
         negated: bool,
     },
+}
+
+impl SetItem {
+    /// The item that this one, as a negated escape, is the complement of.
+    fn complement(self) -> Option<Self> {
+        match self {
+            Self::Digit(true) => Some(Self::Digit(false)),
+            Self::Word(true) => Some(Self::Word(false)),
+            Self::Space(true) => Some(Self::Space(false)),
+            Self::Property {
+                ranges,
+                negated: true,
+            } => Some(Self::Property {
+                ranges,
+                negated: false,
+            }),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -202,6 +222,11 @@ enum Node {
     Any,
     LineStart,
     LineEnd,
+    /// `\A`, `\z` and `\Z`, which ignore the `m` flag.
+    BufferStart,
+    BufferEnd,
+    /// The end of the input, or a line terminator (or CR LF) that ends it.
+    BufferEndLine,
     WordBoundary(bool),
     Group {
         index: usize,
@@ -348,6 +373,9 @@ impl Compiled {
                     | Node::Any
                     | Node::LineStart
                     | Node::LineEnd
+                    | Node::BufferStart
+                    | Node::BufferEnd
+                    | Node::BufferEndLine
                     | Node::WordBoundary(_)
                     | Node::BackRef(_) => {}
                 },
@@ -474,6 +502,7 @@ pub fn compile(pattern: &[u16], flags: Flags) -> Result<Compiled, String> {
         pos: 0,
         unicode: flags.full_unicode(),
         unicode_sets: flags.unicode_sets,
+        ignore_case: flags.ignore_case,
         groups: 0,
         total_groups,
         names: Vec::new(),
@@ -588,6 +617,8 @@ struct Parser<'a> {
     pos: usize,
     unicode: bool,
     unicode_sets: bool,
+    /// The `i` modifier where the parser is.
+    ignore_case: bool,
     groups: usize,
     total_groups: usize,
     names: Vec<NamedGroup>,
@@ -684,6 +715,15 @@ impl Parser<'_> {
                 let negated = self.peek_at(1) == Some(0x42);
                 self.pos += 2;
                 (Node::WordBoundary(negated), false)
+            }
+            Some(0x5C) if self.unicode && matches!(self.peek_at(1), Some(0x41 | 0x5A | 0x7A)) => {
+                let node = match self.peek_at(1) {
+                    Some(0x41) => Node::BufferStart,
+                    Some(0x5A) => Node::BufferEndLine,
+                    _ => Node::BufferEnd,
+                };
+                self.pos += 2;
+                (node, false)
             }
             Some(0x28) if self.peek_at(1) == Some(0x3F) => {
                 let kind = self.peek_at(2);
@@ -899,10 +939,14 @@ impl Parser<'_> {
         if !on.contains(&true) && !off.contains(&true) {
             return Err("A regular expression modifier group changes no modifier".to_string());
         }
+        let ignore_case = change(on[0], off[0]);
+        let outer = self.ignore_case;
+        self.ignore_case = ignore_case.unwrap_or(outer);
         let body = self.disjunction()?;
+        self.ignore_case = outer;
         self.expect_close()?;
         Ok(Node::Modified {
-            ignore_case: change(on[0], off[0]),
+            ignore_case,
             multiline: change(on[1], off[1]),
             dot_all: change(on[2], off[2]),
             body: Box::new(body),
@@ -1329,7 +1373,12 @@ impl Parser<'_> {
             } else {
                 self.class_v_character()?
             };
-            current.push(code);
+            // MaybeSimpleCaseFolding, so that set operations see equal strings as such.
+            current.push(if self.ignore_case {
+                canonicalize(code, true)
+            } else {
+                code
+            });
         }
     }
 
@@ -1690,6 +1739,30 @@ fn canonicalize(value: u32, unicode: bool) -> u32 {
     }
 }
 
+/// The characters with the same canonical form as `value`, each after that form, when one of them
+/// differs from it.
+fn case_variants(value: u32, unicode: bool) -> &'static [(u32, u32)] {
+    static VARIANTS: [OnceLock<Vec<(u32, u32)>>; 2] = [const { OnceLock::new() }; 2];
+    let all = VARIANTS[usize::from(unicode)].get_or_init(|| {
+        let mut all = Vec::new();
+        for character in crate::unicode_case::changing() {
+            let canonical = canonicalize(character, unicode);
+            if canonical != character {
+                all.extend([(canonical, character), (canonical, canonical)]);
+            }
+        }
+        all.sort_unstable();
+        all.dedup();
+        all
+    });
+    let canonical = canonicalize(value, unicode);
+    let start = all.partition_point(|&(form, _)| form < canonical);
+    let length = all[start..]
+        .iter()
+        .take_while(|&&(form, _)| form == canonical);
+    &all[start..start + length.count()]
+}
+
 /// The matcher state for one attempt at a match.
 struct Matcher<'a> {
     input: &'a [u16],
@@ -1802,35 +1875,25 @@ impl Matcher<'_> {
         self.items_match(&set.items, value) != set.negated
     }
 
-    /// Whether one of `items` matches `value`, under case folding when the flag is set.
+    /// Whether one of `items` matches `value`. When case is ignored, an item matches a value with
+    /// the same canonical form as one of its characters.
     fn items_match(&self, items: &[SetItem], value: u32) -> bool {
-        let folds = self.flags.full_unicode() && self.flags.ignore_case;
-        let direct = items.iter().any(|item| item_matches(*item, value, folds));
-        if direct || !self.flags.ignore_case {
-            return direct;
+        if !self.flags.ignore_case {
+            return items.iter().any(|item| item_matches(*item, value, false));
         }
-        // A single-character item matches when both characters have the same canonical form, which
-        // covers folds such as U+1FD3 to U+0390 that are not case variants of each other.
         let unicode = self.flags.full_unicode();
-        let canonical = canonicalize(value, unicode);
-        let same_canonical = items.iter().any(|item| {
-            matches!(item, SetItem::Range(low, high) if low == high
-                && canonicalize(*low, unicode) == canonical)
-        });
-        if same_canonical {
-            return true;
-        }
-        let variants =
-            |mapped: Option<&'static [u32]>| mapped.unwrap_or(core::slice::from_ref(&value));
-        let folded = char::from_u32(value).is_some() && {
-            let lower = crate::unicode_case::lower(value);
-            let upper = crate::unicode_case::upper(value);
-            variants(lower)
-                .iter()
-                .chain(variants(upper))
-                .any(|&variant| items.iter().any(|item| item_matches(*item, variant, folds)))
+        let variants = case_variants(value, unicode);
+        let matches = |item: SetItem| {
+            item_matches(item, value, unicode)
+                || variants
+                    .iter()
+                    .any(|&(_, variant)| item_matches(item, variant, unicode))
         };
-        direct || folded
+        items.iter().any(|item| match item.complement() {
+            // With the `v` flag a complement is that of the folded characters.
+            Some(positive) if self.flags.unicode_sets => !matches(positive),
+            _ => matches(*item),
+        })
     }
 
     fn char_set_matches(&self, set: &CharSet, value: u32) -> bool {
@@ -1996,6 +2059,16 @@ impl Matcher<'_> {
                         && self
                             .read(pos)
                             .is_some_and(|(value, _)| is_line_terminator(value)));
+                at_end && next(self, pos)
+            }
+            Node::BufferStart => pos == 0 && next(self, pos),
+            Node::BufferEnd => pos == self.input.len() && next(self, pos),
+            Node::BufferEndLine => {
+                let at_end = match &self.input[pos..] {
+                    [] | [0x0D, 0x0A] => true,
+                    [unit] => is_line_terminator(u32::from(*unit)),
+                    _ => false,
+                };
                 at_end && next(self, pos)
             }
             Node::WordBoundary(negated) => {

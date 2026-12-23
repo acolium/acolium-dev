@@ -610,7 +610,15 @@ fn exec_captures(
     let compiled = Rc::clone(&vm.regexp_entries[index].compiled);
     let flags = compiled.flags;
     let tracks_index = flags.global || flags.sticky;
-    let start = if tracks_index { raw } else { 0 };
+    let mut start = if tracks_index { raw } else { 0 };
+    // An index inside a surrogate pair is an index of the character that the pair is.
+    let is_pair = |at: usize| {
+        input.get(at).is_some_and(|unit| unit & 0xFC00 == 0xDC00)
+            && input[at - 1] & 0xFC00 == 0xD800
+    };
+    if flags.full_unicode() && start > 0 && is_pair(start) {
+        start -= 1;
+    }
     let found = if start > input.len() {
         None
     } else {
