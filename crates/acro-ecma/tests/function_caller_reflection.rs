@@ -87,3 +87,31 @@ fn restricted_functions_still_throw() {
         "true",
     );
 }
+
+#[test]
+fn the_accessor_throws_under_any_other_name_and_when_called() {
+    let setup = "var get = Object.getOwnPropertyDescriptor(Function.prototype, 'caller').get; \
+         var name = read => { try { return String(read()); } catch (e) { return e.name; } }; \
+         Object.defineProperty(Function.prototype, 'x', { get }); ";
+    for (script, expected) in [
+        (
+            "function f() { return arguments && f.x[0]; } name(() => f(123))",
+            "TypeError",
+        ),
+        ("function f() {} name(() => f.x)", "TypeError"),
+        ("function f() {} name(() => get.call(f))", "TypeError"),
+        ("function f() { return get.call(f); } name(f)", "TypeError"),
+        (
+            "function f() {} name(() => Reflect.apply(get, f, []))",
+            "TypeError",
+        ),
+        ("function f() {} name(() => f.caller)", "null"),
+        ("function f() {} name(() => f['arguments'])", "null"),
+        (
+            "function f() {} name(() => Reflect.get(f, 'caller'))",
+            "null",
+        ),
+    ] {
+        evaluates_to(&format!("{setup}{script}"), expected);
+    }
+}

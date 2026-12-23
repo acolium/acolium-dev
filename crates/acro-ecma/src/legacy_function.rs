@@ -25,11 +25,17 @@ pub(crate) fn read(
     if !is_native_value(vm, getter, Native::ThrowTypeError) || !is_sloppy_function(vm, receiver) {
         return Ok(None);
     }
+    // The accessor under another name is no more than %ThrowTypeError%.
+    let is_caller = match vm.atom_text(key).as_str() {
+        "caller" => true,
+        "arguments" => false,
+        _ => return Ok(None),
+    };
     let Some(active) = vm.frames.iter().rposition(|frame| frame.callee == receiver) else {
         // The function is not running.
         return Ok(Some(Value::NULL));
     };
-    let value = if vm.atom_text(key) == "caller" {
+    let value = if is_caller {
         caller(vm, active)
     } else {
         arguments(vm, active)?

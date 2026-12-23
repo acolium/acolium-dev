@@ -8468,18 +8468,12 @@ fn dispatch_native(
         Native::FunctionHasInstance => vm
             .ordinary_has_instance(this, arg(args, 0))
             .map(Value::bool),
-        Native::ThrowTypeError => {
-            // `legacy_function` answers a property read of `caller` or `arguments` on a non-strict
-            // function. A call that names such a function in another way does not say which of the
-            // two it reads, so it answers undefined. Every other call throws.
-            if args.is_empty() && is_sloppy_function(vm, this) {
-                return Ok(Value::UNDEFINED);
-            }
-            Err(vm.throw_error(
-                ErrorKind::Type,
-                "'caller', 'callee', and 'arguments' properties may not be accessed",
-            ))
-        }
+        // `legacy_function` answers a read of `caller` or `arguments` on a non-strict function
+        // before it gets here. Every call throws.
+        Native::ThrowTypeError => Err(vm.throw_error(
+            ErrorKind::Type,
+            "'caller', 'callee', and 'arguments' properties may not be accessed",
+        )),
         Native::PromiseAllElement => {
             crate::promise::element(vm, args, crate::promise::Element::All)
         }
