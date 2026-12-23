@@ -1,6 +1,17 @@
 # `acro-ecma`: Acrolium's pure-Rust ECMAScript engine
 
-Status 2026-11-05: staged engine on branch `acro-ecma/engine-2026-11`, proposed for merge into `main` by pull request. The sections marked as the 2026-11-03 snapshot describe that date and are kept for history. The engine is not yet used by `acro-script`, which still runs the frozen QuickJS-NG engine through `vendor/rquickjs`.
+Status 2026-12-23: staged engine on branch `acro-ecma/engine-2026-11`, proposed for merge into `main` by pull request. The sections marked as the 2026-11-03 snapshot describe that date and are kept for history. The engine is not yet used by `acro-script`, which still runs the frozen QuickJS-NG engine through `vendor/rquickjs`.
+
+## Status 2026-12-23
+
+The sections after this one describe the dates in their titles and are kept for history.
+
+- **Conformance:** acro-ecma passes all 54,022 files of Test262 `1ad4043dde692c50c4fe9da7501784ff1526f403`, including `intl402` and `staging`, with none skipped. No file or mode that QuickJS-NG passes fails. Results, digests and the runner's rules are in the [Test262 ledger](../evidence/test262-acro-ledger.md).
+- **Annex B functions in blocks:** such a function gets a `var` binding unless a parameter has its name (B.3.2.1). `arguments` is no exception: only an explicit parameter named `arguments` prevents the binding. A `var arguments` starts as the arguments object, and evaluating the declaration assigns the function.
+- **Modules:** `Runtime::eval_module_phased` returns `ModuleState::Pending` with a handle while a top-level await waits. A host with an event loop asks `Runtime::module_state` again afterwards.
+- **Realms:** `Temporal` and `Intl` are built only when the host defines them. A further realm costs about 78 KB of the heap limit and is never freed, because realm ids are also held on the native call stack, which the collector does not see.
+- **Memory outside `heap_bytes`:** static data (locales, collation, time zones, Unicode tables), the table of case variants (built once per process) and the date patterns kept for the last 8 pairs of locale and calendar. All are bounded by the data, not by script input.
+- **Generated data** is checked out with LF line ends (`.gitattributes`), because its indexes are byte offsets.
 
 ## Status 2026-11-05
 

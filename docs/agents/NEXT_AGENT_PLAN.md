@@ -1,11 +1,66 @@
-## Calendars, time zones and the whole Intl object: Test262 complete — 2026-12-22 (latest)
+## Test262 complete at the corrected pin, second review fixed — 2026-12-23 (latest)
+
+**State:** acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `5bb0a2e`, with 0 skipped, 0 parity gaps (files and modes) and 0 baseline regressions. This is the new pin.
+
+| Corpus | Files | acro-ecma pass | Fail | Skip | Oracle pass | File gap | Mode gap |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `1ad4043d`, unmodified (the pin) | 54,022 | **54,022** | 0 | 0 | 44,771 | 0 | 0 |
+| Corrected baseline | 53,616 | 53,607 | 9 | 0 | 44,486 | 9 | 18 |
+| Historical baseline | 53,616 | 53,606 | 10 | 0 | 44,487 | 10 | 19 |
+
+- The corrected baseline (`d53ebc8b` with only the corrected Annex B file) passed 53,616 of 53,616 at `88e8334`. At `5bb0a2e` it fails nine files whose assertions upstream has since reversed or removed (`DataView` lengths, `\A` in unicode RegExps). The historical baseline also fails the old Annex B file. They are listed in the ledger document; do not "fix" them.
+- Digests, commands and the order of evidence (specification first, frozen QuickJS-NG last) are in `docs/evidence/test262-acro-ledger.md`.
+
+**Commits** (fast-forward on `acro-ecma/engine-2026-11`, after `302b1f1`):
+
+| Commit | Change |
+|---|---|
+| `fcd6ed8` | Annex B: only a parameter named `arguments` stops a block function from binding that name |
+| `4e60884`, `2076fcd`, `1c628e8`, `65fff27`, `2ba53cd` | The 28 files that failed at the new pin: arrow heads with templates, unicode-mode RegExp, iterator and DataView access, `PlainMonthDay` years, numbering systems |
+| `6849318` (N01), `22252d0` (N09), `9fe30c1` (N05), `989e94f` (N03), `b2c23d5` (N04) | Review: restricted getter, segmenter deadline, list elements with lone surrogates, plural ranges, one `Intl` per realm |
+| `143238a` (N02) | Review: `.gitattributes` keeps the CLDR data LF |
+| `4004d11` (N06), `34458c8` (N07, N08) | Review: pending modules, exact metadata and message handling in the runner |
+| `88e8334` (N10, in part) | Review: Temporal is built only when defined; a realm costs 78 KB instead of 110 KB |
+| `d3ec91f` | The new pin; the gate scripts refuse a modified checkout |
+| `a54273b` | The segmentation table is part of the regeneration check |
+| `5bb0a2e` | Integers are converted to strings directly |
+
+**Design note:** the Annex B fix does not add a separate "assign to the existing arguments binding" case. A block function `arguments` behaves like `var arguments`, which also covers parameter expressions with closures and arrow functions. 26 such cases match Node (`tests/annex_b_arguments.rs`).
+
+**Verification:**
+- The three censuses above, at `5bb0a2e`, with the corrected runner. The nine failing files were compared between both pins.
+- The steps of `sh scripts/check-local.sh`, run one by one: no CI configuration, formatting, `cargo test --workspace` (2,976 passed), `cargo test --workspace --examples` (25 passed), Clippy for the workspace with `-D warnings`. All exit 0. `cargo check` was not run separately, because Clippy checks the same targets.
+- `cargo test --release -p acro-ecma` with LTO off and 16 codegen units (otherwise each of about 150 test binaries is linked with LTO): 1,064 passed. The censuses used the normal release profile.
+- `cargo +1.87.0 check -p acro-ecma --all-targets`: exit 0.
+- The metadata reader of the runner against PyYAML, all files of both pins: no difference.
+- The reviewer's fixtures for the runner: every one has the right verdict.
+- `scripts/acro-ecma-unicode-regen-check.sh` with the Unicode 17 package: every table reproduces.
+
+**Benchmark of `302b1f1` supplied by the user** (four engines, 13 workloads). It named two workloads to profile:
+- Dynamic RegExp construction: a sixth of the instructions converted small integers to strings. Fixed in `5bb0a2e`: 1.16 to 0.92 ms per 1,000. The rest is spread over many small allocations.
+- 100,000 closures (peak 50 MB, QuickJS-NG 23 MB): not changed. Objects are already 48 bytes, so by estimate (not measured) the live data is about 10 MB, and the rest is garbage kept until the next collection and the copy that a collection makes. Less memory would mean more frequent collections or another arena layout, so it needs a measured decision.
+- Its Annex B probe now returns 125000, as Node does.
+
+**Not verified:** Clippy 1.100 (not installed). The whole workspace on 1.87. A run on Windows or macOS. The four-engine benchmark on this tip.
+
+**Known limits:**
+- Realms are never freed (rest of N10). The heap limit bounds them.
+- See "Known limits" in the next section: default locale and time zone, word segmentation without dictionaries.
+
+**Why work stopped:** the target is reached: both Test262 gates and the review findings, except for freeing realms.
+
+**Next bounded target:** free realms that nothing can reach.
+- Realm ids are held by the kinds `Native`, `Wrapped`, `RegExp` and `ShadowRealm`, by `Code::realm`, by keys of the module map, and by callers on the native stack (`call_native_in_realm`, `run_entry`).
+- Invariants: a realm id is never reused while anything holds it; a collection inside a nested realm entry keeps every realm on the native stack; exported wrappers and host handles keep their realm alive; both Test262 gates stay green.
+- After that: let the host set the default locale and the system time zone (described in the next section).
+
+**Constraints:** no new pull request, no `.github/workflows/`, no force-push. Generated files are never edited by hand. MSRV 1.87.
+
+## Calendars, time zones and the whole Intl object: Test262 complete — 2026-12-22
 
 **State:** acro-ecma passes 53,614 of the 53,616 files of Test262 at `9587ff4`. No file that QuickJS-NG passes fails here (file and mode parity gap 0), with 0 baseline regressions.
 
-**The two files that still fail cannot pass:**
-- `staging/sm/lexical-environment/block-scoped-functions-annex-b-arguments.js` and `staging/sm/regress/regress-602621.js` want `arguments` to be the function after a block with `function arguments() {}`.
-- `annexB/language/function-code/block-decl-func-skip-arguments.js` wants it to stay the arguments object after the same code. That is what ECMA-262 says (B.3.2.1 skips the name when it is `arguments`), and it passes.
-- Do not special-case the staging files.
+**Superseded:** this section said that two `staging/sm` tests about a block function named `arguments` cannot pass. They are right; the Annex B test that contradicted them was wrong, and upstream corrected it. See the section above.
 
 **Corrections to the sections below:**
 - About 30 `staging/sm` failures were called SpiderMonkey-only. That was wrong: all but the two files above were bugs of this engine, fixed in `1b53a62`..`a16b2db`.
@@ -61,7 +116,7 @@
 - `Temporal` and `Intl` are opt-in (`define_temporal`, `define_intl`). `toLocale` methods are unchanged without `define_intl`.
 - Realms are still never freed (see R19 below).
 
-**Why work stopped:** the goal is reached except for the two contradictory files.
+**Why work stopped:** every file but the two named above passed.
 
 **Next bounded target:** let the host set the default locale and the system time zone.
 - Scope: a setting on `Runtime` read by `DefaultLocale`, `SystemTimeZoneIdentifier`, `Temporal.Now` and the local-time methods of Date.
