@@ -1563,10 +1563,11 @@ impl Compiler<'_> {
         let mut body_decls = Vec::new();
         let mut vars = Vec::new();
         collect_var_names(&function.body, &mut vars);
-        // A block function is also a `var` unless that would clash with a parameter or
-        // `arguments` (Annex B.3.2.1).
+        // A block function is also a `var` unless that would clash with a parameter (Annex
+        // B.3.2.1). The implicit `arguments` is not one: like `var arguments`, a block function of
+        // that name shares the binding of the arguments object, and replaces it when evaluated.
         self.annex_b_vars(&function.body, is_strict, &mut vars, |_, name, _| {
-            Ok(name == "arguments" || is_parameter_name(name))
+            Ok(is_parameter_name(name))
         })?;
         for (name, pos) in vars {
             body_decls.push(Decl::new(name, BindingKind::Var, pos, Source::Fresh));
