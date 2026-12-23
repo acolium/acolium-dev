@@ -260,6 +260,10 @@ pub fn number_to_string(value: f64) -> String {
     if value.is_infinite() {
         return if value > 0.0 { "Infinity" } else { "-Infinity" }.into();
     }
+    // Neighbouring integers below 2^53 are one apart, so all their digits are needed.
+    if value.abs() < 9_007_199_254_740_992.0 && value.trunc() == value {
+        return (value as i64).to_string();
+    }
     let mut out = String::new();
     if value < 0.0 {
         out.push('-');
@@ -600,6 +604,34 @@ mod tests {
         ];
         for (value, expected) in cases {
             assert_eq!(number_to_string(value), expected, "{value:e}");
+        }
+    }
+
+    #[test]
+    fn integers_have_the_digits_of_the_shortest_form() {
+        // The digits `{:e}` prints for an integer, without its point and with its zeros.
+        let shortest = |value: f64| {
+            let text = format!("{:e}", value.abs());
+            let (mantissa, exponent) = text.split_once('e').expect("an exponent");
+            let mut digits: String = mantissa.chars().filter(|unit| *unit != '.').collect();
+            let zeros = exponent.parse::<usize>().expect("an integer") + 1 - digits.len();
+            digits.extend(core::iter::repeat_n('0', zeros));
+            format!("{}{digits}", if value < 0.0 { "-" } else { "" })
+        };
+        for power in 0..=60 {
+            let power = 2_f64.powi(power);
+            for value in [power - 1.0, power, power + 1.0, power * 1.25].map(f64::trunc) {
+                if value != 0.0 {
+                    assert_eq!(number_to_string(value), shortest(value));
+                    assert_eq!(number_to_string(-value), shortest(-value));
+                }
+            }
+        }
+        let mut seed = 1_u64;
+        for _ in 0..200_000 {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            let value = (seed >> (11 + seed % 50)) as f64 + 1.0;
+            assert_eq!(number_to_string(value), shortest(value));
         }
     }
 
