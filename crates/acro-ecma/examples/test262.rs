@@ -42,8 +42,16 @@ use acro_ecma::{
 };
 
 const TIMEOUT: Duration = Duration::from_secs(10);
-const PRINT_PRELUDE: &str =
-    "var __t262_out = ''; function print(s) { __t262_out += String(s) + '\\n'; }\n";
+/// The host's `print`. It appends one line to `__t262_out` for each call, with the backslashes and
+/// line feeds of the message escaped, so that a message is never taken for several.
+const PRINT_PRELUDE: &str = r"var __t262_out = ''; function print(s) {
+    s = String(s);
+    for (var i = 0; i < s.length; i++) {
+        __t262_out += s[i] === '\\' ? '\\\\' : s[i] === '\n' ? '\\n' : s[i];
+    }
+    __t262_out += '\n';
+}
+";
 
 #[derive(Default)]
 struct Meta {
@@ -361,7 +369,19 @@ fn run_test(root: &Path, relative: &str) -> Record {
         Ok(source) => source,
         Err(error) => return skip(format!("read: {error}")),
     };
-    let meta = parse_meta(&source);
+    let meta = match parse_meta(&source) {
+        Ok(meta) => meta,
+        // Not a skip: the expectations of the test are unknown, so nothing can pass.
+        Err(error) => {
+            return Record {
+                path: relative.to_owned(),
+                oracle: Verdict::Fail,
+                acro: Verdict::Fail,
+                modes: Vec::new(),
+                detail: format!("metadata: {error}"),
+            };
+        }
+    };
     let is_async = has_flag(&meta, "async");
     let path = root.join(relative);
     let mut oracle = Verdict::Pass;
@@ -794,73 +814,145 @@ fn prepare(root: &Path, meta: &Meta, test: &str, mode: Mode) -> Result<Prepared,
     })
 }
 
-fn parse_meta(source: &str) -> Meta {
+/// The metadata of a test, from its YAML frontmatter (CONTRIBUTING.md). Only the keys that decide
+/// how the test runs are read. A layout of theirs that this reader does not know is an error,
+/// since a dropped expectation would change the verdict.
+fn parse_meta(source: &str) -> Result<Meta, String> {
     let mut meta = Meta::default();
     let Some(start) = source.find("/*---") else {
-        return meta;
+        return Ok(meta);
     };
     let body = start + "/*---".len();
     let Some(length) = source[body..].find("---*/") else {
-        return meta;
+        return Err("unterminated frontmatter".into());
     };
     // YAML breaks lines at CR as well as LF and CRLF; some tests use bare CRs throughout.
     let text = source[body..body + length]
         .replace("\r\n", "\n")
         .replace('\r', "\n");
-    let block: Vec<&str> = text.lines().collect();
-    let mut index = 0;
-    while index < block.len() {
-        let line = block[index];
-        index += 1;
-        if line.starts_with(char::is_whitespace) || line.trim().is_empty() {
+    let mut lines = text.lines().peekable();
+    while let Some(line) = lines.next() {
+        if line.starts_with(char::is_whitespace) {
             continue;
         }
         let Some((key, value)) = line.split_once(':') else {
             continue;
         };
-        let mut nested = Vec::new();
-        while index < block.len() && block[index].starts_with(char::is_whitespace) {
-            nested.push(block[index].trim());
-            index += 1;
+        let key = key.trim();
+        if !matches!(key, "flags" | "includes" | "negative") {
+            continue;
         }
-        match key.trim() {
-            "flags" => meta.flags = list_value(value.trim(), &nested),
-            "includes" => meta.includes = list_value(value.trim(), &nested),
-            "negative" => {
-                let field = |name: &str| {
-                    nested
-                        .iter()
-                        .find_map(|entry| entry.strip_prefix(name))
-                        .map(|value| value.trim().to_owned())
-                };
-                let phase = match field("phase:").as_deref() {
-                    Some("parse") => Phase::Parse,
-                    Some("resolution") => Phase::Resolution,
-                    _ => Phase::Runtime,
-                };
-                meta.negative = field("type:").map(|constructor| Negative { phase, constructor });
+        // The value: what follows the key, and the lines that belong to it, without comments.
+        let mut parts = vec![without_comment(value)];
+        while let Some(line) = lines.next_if(|line| {
+            let content = line.trim_start();
+            line.starts_with(char::is_whitespace)
+                || content.is_empty()
+                || content.starts_with('#')
+                || content == "-"
+                || content.starts_with("- ")
+        }) {
+            parts.push(without_comment(line));
+        }
+        parts.retain(|part| !part.is_empty());
+        let unsupported = || format!("unsupported layout of `{key}`");
+        match key {
+            "flags" => {
+                meta.flags = list_value(&parts).ok_or_else(unsupported)?;
+                if let Some(flag) = meta.flags.iter().find(|flag| !FLAGS.contains(&&***flag)) {
+                    return Err(format!("unknown flag `{flag}`"));
+                }
             }
-            _ => {}
+            "includes" => meta.includes = list_value(&parts).ok_or_else(unsupported)?,
+            _ => meta.negative = Some(negative_value(&parts).ok_or_else(unsupported)??),
         }
     }
-    meta
+    Ok(meta)
 }
 
-fn list_value(value: &str, nested: &[&str]) -> Vec<String> {
-    if let Some(inline) = value.strip_prefix('[') {
-        return inline
-            .trim_end_matches(']')
-            .split(',')
-            .map(str::trim)
-            .filter(|item| !item.is_empty())
-            .map(str::to_owned)
-            .collect();
+/// The flags INTERPRETING.md defines.
+const FLAGS: [&str; 9] = [
+    "onlyStrict",
+    "noStrict",
+    "module",
+    "raw",
+    "async",
+    "generated",
+    "CanBlockIsFalse",
+    "CanBlockIsTrue",
+    "non-deterministic",
+];
+
+/// A line of a value without its comment and the space around it.
+fn without_comment(line: &str) -> &str {
+    let line = line.trim();
+    if line.starts_with('#') {
+        return "";
     }
-    nested
-        .iter()
-        .filter_map(|entry| entry.strip_prefix("- "))
-        .map(|item| item.trim().to_owned())
-        .collect()
+    line.split_once(" #")
+        .map_or(line, |(value, _)| value.trim())
+}
+
+/// A plain or quoted scalar, or `None` for text of another kind.
+fn scalar(text: &str) -> Option<String> {
+    let text = text.trim();
+    let quoted = |quote: char| text.strip_prefix(quote)?.strip_suffix(quote);
+    let text = quoted('"').or_else(|| quoted('\'')).unwrap_or(text);
+    let plain = |unit: char| unit.is_ascii_alphanumeric() || "-_./$".contains(unit);
+    (!text.is_empty() && text.chars().all(plain)).then(|| text.to_owned())
+}
+
+/// The entries of a flow collection such as `[a, b]`, which may span lines, or `None` when
+/// `parts` is not one.
+fn flow_entries(parts: &[&str], open: char, close: char) -> Option<Vec<String>> {
+    let text = parts.join(" ");
+    let inner = text.strip_prefix(open)?.strip_suffix(close)?.trim();
+    let inner = inner.strip_suffix(',').unwrap_or(inner);
+    if inner.is_empty() {
+        return Some(Vec::new());
+    }
+    Some(inner.split(',').map(str::to_owned).collect())
+}
+
+/// A list of scalars, as `[a, b]` or as one `- a` a line.
+fn list_value(parts: &[&str]) -> Option<Vec<String>> {
+    if let Some(entries) = flow_entries(parts, '[', ']') {
+        return entries.iter().map(|entry| scalar(entry)).collect();
+    }
+    let entries = parts.iter().map(|part| part.strip_prefix("- "));
+    entries.map(|entry| scalar(entry?)).collect()
+}
+
+/// The error a negative test expects, from a mapping in either notation; `None` for an unknown
+/// layout, and an error for an unknown or missing phase or type.
+fn negative_value(parts: &[&str]) -> Option<Result<Negative, String>> {
+    let entries = flow_entries(parts, '{', '}')
+        .unwrap_or_else(|| parts.iter().map(|part| (*part).to_owned()).collect());
+    let mut phase = None;
+    let mut constructor = None;
+    for entry in &entries {
+        let (key, value) = entry.split_once(':')?;
+        let slot = match key.trim() {
+            "phase" => &mut phase,
+            "type" => &mut constructor,
+            _ => return None,
+        };
+        if slot.replace(scalar(value)?).is_some() {
+            return None;
+        }
+    }
+    let phase = match phase.as_deref() {
+        Some("parse") => Phase::Parse,
+        Some("resolution") => Phase::Resolution,
+        Some("runtime") => Phase::Runtime,
+        Some(other) => return Some(Err(format!("unknown phase `{other}`"))),
+        None => return Some(Err("negative without a phase".into())),
+    };
+    Some(
+        constructor
+            .map(|constructor| Negative { phase, constructor })
+            .ok_or_else(|| "negative without a type".into()),
+    )
 }
 
 /// Limits for a second run of a test that exhausted the embedder defaults: some tests evaluate
@@ -1270,13 +1362,14 @@ fn oracle_error(ctx: &rquickjs::Ctx<'_>, error: rquickjs::Error, hint: OraclePha
     }
 }
 
-/// The outcome of an asynchronous test from what it printed: it completed when one printed
-/// line is exactly the completion marker and none reports a failure.
+/// The outcome of an asynchronous test from the messages it printed, one a line (`PRINT_PRELUDE`):
+/// it completed when one is exactly the completion marker and none reports a failure.
 fn async_outcome(text: &str) -> Outcome {
-    let completed = text.lines().any(|line| line == "Test262:AsyncTestComplete");
-    let failed = text
-        .lines()
-        .any(|line| line.starts_with("Test262:AsyncTestFailure"));
+    let mut messages = text.split('\n');
+    let completed = messages
+        .clone()
+        .any(|message| message == "Test262:AsyncTestComplete");
+    let failed = messages.any(|message| message.starts_with("Test262:AsyncTestFailure:"));
     if completed && !failed {
         TestOutcome::Completed
     } else {
@@ -1424,7 +1517,7 @@ pub(crate) fn report_paths(root: &Path, subsets: &[String]) -> Result<Vec<String
 pub(crate) fn report_cases(root: &Path, relative: &str) -> Result<Vec<ReportCase>, String> {
     let source =
         fs::read_to_string(root.join(relative)).map_err(|error| format!("read: {error}"))?;
-    let meta = parse_meta(&source);
+    let meta = parse_meta(&source).map_err(|error| format!("metadata: {error}"))?;
     let mut cases = Vec::new();
     for mode in modes(&meta) {
         cases.push(ReportCase {
@@ -1556,6 +1649,49 @@ mod tests {
         assert!(summarize(&records).contains("mode parity gap 1"));
     }
 
+    #[test]
+    fn metadata_layouts() {
+        let meta = |text: &str| parse_meta(&format!("/*---\n{text}\n---*/"));
+        let expected = Some(Negative {
+            phase: Phase::Runtime,
+            constructor: "TypeError".into(),
+        });
+        for text in [
+            "negative:\n  phase: runtime\n  type: TypeError",
+            "negative:\n\n  phase: runtime # when\n\n  # why\n  type: TypeError\nflags: []",
+            "negative: {phase: runtime, type: TypeError}",
+            "negative: {\n  type: 'TypeError',\n  phase: runtime,\n  }",
+            "info: |\n  negative:\n    phase: parse\nnegative:\n  type: TypeError\n  phase: runtime",
+        ] {
+            let meta = meta(text).expect(text);
+            assert_eq!(meta.negative, expected, "{text}");
+        }
+        for text in [
+            "flags: [async, module]",
+            "flags: [async,\n  module]",
+            "flags:\n  - async\n\n  - module",
+            "flags:\n- async\n- module",
+        ] {
+            assert_eq!(meta(text).expect(text).flags, ["async", "module"], "{text}");
+        }
+        for text in [
+            "negative:",
+            "negative: TypeError",
+            "negative:\n  type: TypeError",
+            "negative:\n  phase: runtime",
+            "negative:\n  phase: early\n  type: TypeError",
+            "negative: {phase: runtime, type: TypeError",
+            "negative:\n  phase: runtime\n  type: TypeError\n  message: no",
+            "flags: async",
+            "flags: [asink]",
+            "includes: [a.js",
+        ] {
+            assert!(meta(text).is_err(), "{text}");
+        }
+        assert!(parse_meta("/*---\nflags: [async]").is_err());
+        assert!(parse_meta("1;").is_ok());
+    }
+
     /// Both engines' outcomes of a test in `mode` without harness files.
     fn outcomes(script: &str, module: bool, is_async: bool) -> [Outcome; 2] {
         let run = Run {
@@ -1567,6 +1703,25 @@ mod tests {
             can_block: true,
         };
         [acro_outcome(&run).0, oracle_outcome(&run)]
+    }
+
+    #[test]
+    fn an_async_test_completes_with_a_message_of_its_own() {
+        const DONE: &str = "print('Test262:AsyncTestComplete');";
+        let completes = |script: &str, expected: bool| {
+            for outcome in outcomes(script, false, true) {
+                assert_eq!(outcome == TestOutcome::Completed, expected, "{script}");
+            }
+        };
+        completes(DONE, true);
+        completes(&format!("print('first\\nsecond\\\\'); {DONE}"), true);
+        completes("", false);
+        completes("print('a\\nTest262:AsyncTestComplete\\nb');", false);
+        completes("print('Test262:AsyncTestComplete\\n');", false);
+        completes("print('Test262:AsyncTestComplete\\r');", false);
+        let failure = "print('Test262:AsyncTestFailure:Test262Error: no');";
+        completes(&format!("{DONE} {failure}"), false);
+        completes(&format!("{failure} {DONE}"), false);
     }
 
     #[test]
