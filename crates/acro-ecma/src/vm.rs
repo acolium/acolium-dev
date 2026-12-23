@@ -246,14 +246,14 @@ pub struct Realm {
     pub abstract_module_source_ctor: ObjRef,
     /// %ShadowRealm.prototype%.
     pub shadow_realm_proto: ObjRef,
-    /// The Temporal namespace object, which the global object names only when the host
-    /// defines it (`Runtime::define_temporal`).
+    /// The Temporal object, or %Object.prototype% until the host defines `Temporal`
+    /// (`Runtime::define_temporal`).
     pub temporal: ObjRef,
-    /// The prototypes of the Temporal classes, indexed by their `Kind::Temporal` class.
+    /// The prototypes of the Temporal classes, indexed by their `Kind::Temporal` class. Until
+    /// the host defines `Temporal` each is %Object.prototype%.
     pub temporal_protos: [ObjRef; crate::temporal::CLASS_COUNT],
-    /// Date.prototype.toTemporalInstant, which Date.prototype has only once the host defines
-    /// Temporal.
-    pub date_to_temporal_instant: ObjRef,
+    /// Whether the host defined `Temporal`.
+    pub temporal_defined: bool,
     /// The Intl object, or %Object.prototype% until the host defines `Intl`
     /// (`Runtime::define_intl`).
     pub intl: ObjRef,
@@ -336,7 +336,6 @@ impl Realm {
             &mut self.temporal,
             &mut self.intl,
             &mut self.intl_fallback,
-            &mut self.date_to_temporal_instant,
             &mut self.script_scope,
             &mut self.typed_array_proto,
             &mut self.weak_ref_proto,

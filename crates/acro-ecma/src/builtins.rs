@@ -1904,7 +1904,19 @@ struct Builder<'h> {
     property_atoms: [u32; BOOTSTRAP_ATOM_CACHE_SLOTS],
 }
 
-impl Builder<'_> {
+impl<'h> Builder<'h> {
+    /// A builder of more built-ins for the current realm.
+    fn of_current_realm(vm: &'h mut Vm) -> Self {
+        Self {
+            heap: &mut vm.heap,
+            function_proto: vm.realm.function_proto,
+            realm: vm.realm_id,
+            native_shape: None,
+            frequent_names: [Value::UNDEFINED; 16],
+            property_atoms: [u32::MAX; BOOTSTRAP_ATOM_CACHE_SLOTS],
+        }
+    }
+
     fn intern_property_name(&mut self, name: &str) -> Result<Atom, Fault> {
         if !name.is_ascii() || name.is_empty() {
             return self.heap.intern_str(name);
@@ -2173,13 +2185,19 @@ impl Builder<'_> {
     }
 }
 
-/// The Temporal namespace and its constructors, which the global object does not name until
-/// the host defines `Temporal`. Returns the namespace and the prototype of each class.
-fn temporal_namespace(
-    b: &mut Builder,
-    object_proto: ObjRef,
+/// Date.prototype.toTemporalInstant, which only a realm with Temporal has.
+pub(crate) fn date_to_temporal_instant(vm: &mut Vm) -> Result<ObjRef, Fault> {
+    let op = crate::temporal::Op::DateToTemporalInstant;
+    Builder::of_current_realm(vm).temporal_function(op, "toTemporalInstant")
+}
+
+/// Creates the Temporal object of the current realm. Returns it and the prototype of each class.
+pub(crate) fn temporal_namespace(
+    vm: &mut Vm,
 ) -> Result<(ObjRef, [ObjRef; crate::temporal::CLASS_COUNT]), Fault> {
     use crate::temporal::CLASSES;
+    let object_proto = vm.realm.object_proto;
+    let mut b = Builder::of_current_realm(vm);
     let namespace = b.object(object_proto)?;
     let tag = b.string("Temporal")?;
     b.heap
@@ -2231,14 +2249,8 @@ pub(crate) fn intl_namespace(
     vm: &mut Vm,
 ) -> Result<(ObjRef, [ObjRef; crate::intl::PROTO_COUNT]), Fault> {
     let object_proto = vm.realm.object_proto;
-    let mut b = Builder {
-        heap: &mut vm.heap,
-        function_proto: vm.realm.function_proto,
-        realm: vm.realm_id,
-        native_shape: None,
-        frequent_names: [Value::UNDEFINED; 16],
-        property_atoms: [u32::MAX; BOOTSTRAP_ATOM_CACHE_SLOTS],
-    };
+    let iterator_proto = vm.realm.iterator_proto;
+    let mut b = Builder::of_current_realm(vm);
     let namespace = b.object(object_proto)?;
     let tag = b.string("Intl")?;
     b.heap
@@ -2290,7 +2302,7 @@ pub(crate) fn intl_namespace(
         attributes,
     )?;
     protos[usize::from(crate::intl::SEGMENTS)] = segments;
-    let iterator = b.object(vm.realm.iterator_proto)?;
+    let iterator = b.object(iterator_proto)?;
     let next = b.intl_function(crate::intl::Op::SegmentIteratorNext, "next")?;
     b.define(iterator, "next", Value::object(next))?;
     let tag = b.string("Segmenter String Iterator")?;
@@ -3299,11 +3311,6 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     let tag = b.string("WeakRef")?;
     b.heap
         .add_property_with(weak_ref_proto, names::TO_STRING_TAG, tag, ATTR_CONFIGURABLE)?;
-    let (temporal, temporal_protos) = temporal_namespace(&mut b, object_proto)?;
-    let date_to_temporal_instant = b.temporal_function(
-        crate::temporal::Op::DateToTemporalInstant,
-        "toTemporalInstant",
-    )?;
     let shadow_realm_proto = b.object(object_proto)?;
     b.constructor(
         global,
@@ -3995,9 +4002,9 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         async_disposable_stack_proto,
         weak_ref_proto,
         shadow_realm_proto,
-        temporal,
-        temporal_protos,
-        date_to_temporal_instant,
+        temporal: object_proto,
+        temporal_protos: [object_proto; crate::temporal::CLASS_COUNT],
+        temporal_defined: false,
         intl: object_proto,
         intl_protos: [object_proto; crate::intl::PROTO_COUNT],
         intl_fallback: object_proto,

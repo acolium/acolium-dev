@@ -11,7 +11,8 @@ use std::rc::Rc;
 
 use crate::builtins::Native;
 use crate::compiler::GlobalNames;
-use crate::heap::{self, Kind, NO_OBJECT};
+use crate::heap::{Kind, NO_OBJECT};
+use crate::ops::{Key, PropertyDescriptor};
 use crate::string::JsStr;
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Realm, Vm, VmResult};
@@ -243,13 +244,16 @@ impl Vm {
                 Value::object(object)
             }
             HostGlobal::Temporal => {
-                let key = self.heap.intern_str("toTemporalInstant")?;
-                self.heap.add_property_with(
-                    self.realm.date_proto,
-                    key,
-                    Value::object(self.realm.date_to_temporal_instant),
-                    heap::ATTR_WRITABLE | heap::ATTR_CONFIGURABLE,
-                )?;
+                // Most realms never use these objects, so they are made only when asked for.
+                if !self.realm.temporal_defined {
+                    let (namespace, protos) = crate::builtins::temporal_namespace(self)?;
+                    let method = crate::builtins::date_to_temporal_instant(self)?;
+                    let proto = self.realm.date_proto;
+                    self.define_host_property(proto, "toTemporalInstant", Value::object(method))?;
+                    self.realm.temporal = namespace;
+                    self.realm.temporal_protos = protos;
+                    self.realm.temporal_defined = true;
+                }
                 Value::object(self.realm.temporal)
             }
             HostGlobal::Intl => {
@@ -264,13 +268,20 @@ impl Vm {
                 Value::object(self.realm.intl)
             }
         };
-        let atom = self.heap.intern_str(name)?;
-        self.heap.add_property_with(
-            self.realm.global,
-            atom,
-            value,
-            heap::ATTR_WRITABLE | heap::ATTR_CONFIGURABLE,
-        )?;
+        self.define_host_property(self.realm.global, name, value)
+    }
+
+    /// Defines a writable and configurable property, or defines it again.
+    fn define_host_property(&mut self, object: ObjRef, name: &str, value: Value) -> VmResult<()> {
+        let key = self.heap.intern_str(name)?;
+        let descriptor = PropertyDescriptor {
+            value: Some(value),
+            writable: Some(true),
+            enumerable: Some(false),
+            configurable: Some(true),
+            ..PropertyDescriptor::default()
+        };
+        self.define_property(object, Key::Atom(key), descriptor)?;
         Ok(())
     }
 

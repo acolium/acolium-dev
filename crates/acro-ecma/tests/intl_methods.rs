@@ -60,4 +60,6 @@ fn defining_intl_again_names_the_same_object() {
     check("Intl", source, "true,1,1.5,1/1/1970");
     check("Alias", "Alias === first && Intl === Alias", "true");
     check("Alias", source, "true,1,1.5,1/1/1970");
+    let names = "Object.getOwnPropertyNames(globalThis).filter((name) => name === 'Intl').length";
+    check("Intl", names, "1");
 }
