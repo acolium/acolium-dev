@@ -254,8 +254,11 @@ pub struct Realm {
     /// Date.prototype.toTemporalInstant, which Date.prototype has only once the host defines
     /// Temporal.
     pub date_to_temporal_instant: ObjRef,
+    /// The Intl object, or %Object.prototype% until the host defines `Intl`
+    /// (`Runtime::define_intl`).
+    pub intl: ObjRef,
     /// The prototypes of the Intl classes, indexed by their `Kind::Intl` class. Until the host
-    /// defines `Intl` (`Runtime::define_intl`) each is %Object.prototype%.
+    /// defines `Intl` each is %Object.prototype%.
     pub intl_protos: [ObjRef; crate::intl::PROTO_COUNT],
     /// The object whose `symbol` property is %Intl%.[[FallbackSymbol]].
     pub intl_fallback: ObjRef,
@@ -331,6 +334,7 @@ impl Realm {
             &mut self.abstract_module_source_ctor,
             &mut self.shadow_realm_proto,
             &mut self.temporal,
+            &mut self.intl,
             &mut self.intl_fallback,
             &mut self.date_to_temporal_instant,
             &mut self.script_scope,

@@ -253,11 +253,15 @@ impl Vm {
                 Value::object(self.realm.temporal)
             }
             HostGlobal::Intl => {
-                let (namespace, protos) = crate::builtins::intl_namespace(self)?;
-                self.realm.intl_protos = protos;
-                self.realm.intl_fallback = crate::intl::fallback_holder(&mut self.heap)?;
-                self.realm.intl_defined = true;
-                Value::object(namespace)
+                // A realm has one Intl object, whatever names it.
+                if !self.realm.intl_defined {
+                    let (namespace, protos) = crate::builtins::intl_namespace(self)?;
+                    self.realm.intl_fallback = crate::intl::fallback_holder(&mut self.heap)?;
+                    self.realm.intl = namespace;
+                    self.realm.intl_protos = protos;
+                    self.realm.intl_defined = true;
+                }
+                Value::object(self.realm.intl)
             }
         };
         let atom = self.heap.intern_str(name)?;

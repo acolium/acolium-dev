@@ -39,3 +39,25 @@ fn case_of_languages() {
     assert!(eval(source, true).contains("RangeError"));
     assert_eq!(eval(source, false), "a");
 }
+
+#[test]
+fn defining_intl_again_names_the_same_object() {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+    let mut check = |name: &str, source: &str, expected: &str| {
+        runtime.define_intl(name).expect("Intl is defined");
+        runtime.collect_garbage();
+        let value = runtime.eval(source).expect("no exception");
+        assert_eq!(value.to_js_string(), expected, "{source}");
+    };
+    let setup = "var first = Intl;
+        var number = Intl.NumberFormat.call(Object.create(Intl.NumberFormat.prototype));
+        var options = { timeZone: 'UTC' };
+        var date = Object.create(Intl.DateTimeFormat.prototype);
+        date = Intl.DateTimeFormat.call(date, 'en', options);
+        Intl.extra = 1;";
+    check("Intl", &format!("{setup} number.format(1.5)"), "1.5");
+    let source = "[first === Intl, Intl.extra, number.format(1.5), date.format(0)].join()";
+    check("Intl", source, "true,1,1.5,1/1/1970");
+    check("Alias", "Alias === first && Intl === Alias", "true");
+    check("Alias", source, "true,1,1.5,1/1/1970");
+}
