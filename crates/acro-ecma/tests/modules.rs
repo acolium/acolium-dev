@@ -559,10 +559,10 @@ fn phased_module_evaluation_reports_the_failing_step_and_pending_state() {
         Err(ModulePhase::Evaluate)
     );
     assert_eq!(runtime.last_thrown_constructor(), "RangeError");
-    assert_eq!(
+    assert!(matches!(
         phase(runtime.eval_module_phased("await new Promise(() => {});", "pending")),
-        Ok(ModuleState::Pending)
-    );
+        Ok(ModuleState::Pending(_))
+    ));
     assert_eq!(
         phase(runtime.eval_module_phased("await 1;", "fulfilled")),
         Ok(ModuleState::Fulfilled)
@@ -633,4 +633,34 @@ fn a_long_import_chain_links_and_evaluates_without_native_recursion() {
         thread.expect("spawns").join().expect("does not overflow"),
         Completion::String(format!("{COUNT}:{}:0", COUNT - 1))
     );
+}
+
+#[test]
+fn a_pending_evaluation_is_observed_until_it_settles() {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+    let mut pending = |source: &str, key: &str| {
+        runtime
+            .eval_module_phased(source, key)
+            .map(|state| match state {
+                ModuleState::Pending(evaluation) => evaluation,
+                ModuleState::Fulfilled => panic!("{key} is pending"),
+            })
+    };
+    let wait = "await new Promise((resolve) => { globalThis.settle = resolve; });";
+    let kept = pending(wait, "kept").expect("no error");
+    runtime.collect_garbage();
+    assert_eq!(runtime.module_state(kept), Ok(ModuleState::Pending(kept)));
+    runtime.eval("settle()").expect("no exception");
+    assert_eq!(runtime.module_state(kept), Ok(ModuleState::Fulfilled));
+    // The handle is released once the evaluation has settled.
+    assert!(runtime.module_state(kept).is_err());
+
+    let source = format!("{wait} throw new RangeError('late');");
+    let Ok(ModuleState::Pending(rejects)) = runtime.eval_module_phased(&source, "rejects") else {
+        panic!("the module is pending");
+    };
+    runtime.eval("settle()").expect("no exception");
+    let error = runtime.module_state(rejects).expect_err("it rejected");
+    assert_eq!(error.to_string(), "uncaught RangeError: late");
+    assert_eq!(runtime.last_thrown_constructor(), "RangeError");
 }

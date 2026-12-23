@@ -974,7 +974,7 @@ fn acro_run(run: &Run<'_>, limits: Limits) -> Result<Outcome, Outcome> {
             .eval(script)
             .map_err(|error| acro_error(&runtime, &error, Phase::Runtime))?;
     }
-    let mut pending = false;
+    let mut pending = None;
     if let Some(module) = run.module {
         let state = runtime
             .eval_module_phased(module, &run.path.to_string_lossy())
@@ -986,7 +986,9 @@ fn acro_run(run: &Run<'_>, limits: Limits) -> Result<Outcome, Outcome> {
                 };
                 acro_error(&runtime, &error, phase)
             })?;
-        pending = state == ModuleState::Pending;
+        if let ModuleState::Pending(evaluation) = state {
+            pending = Some(evaluation);
+        }
     }
     // The host's event loop: settle `Atomics.waitAsync` waiters as their timeouts fall due or,
     // while agents run, as they notify them.
@@ -1002,9 +1004,19 @@ fn acro_run(run: &Run<'_>, limits: Limits) -> Result<Outcome, Outcome> {
             .run_async_wait_timeouts()
             .map_err(|error| acro_error(&runtime, &error, Phase::Runtime))?;
     }
+    // The event loop may have settled a module that was waiting.
+    let settled = match pending {
+        Some(evaluation) => {
+            runtime
+                .module_state(evaluation)
+                .map_err(|error| acro_error(&runtime, &error, Phase::Runtime))?
+                == ModuleState::Fulfilled
+        }
+        None => true,
+    };
     if !run.is_async {
         // A module whose top-level await never settles has not completed.
-        if pending {
+        if !settled {
             return Err(TestOutcome::Failed(
                 "module evaluation never settled".into(),
             ));
@@ -1542,5 +1554,40 @@ mod tests {
         let ledger = ledger_text(&records);
         assert!(ledger.contains("sloppy=pass/fail;strict=fail/pass+retry"));
         assert!(summarize(&records).contains("mode parity gap 1"));
+    }
+
+    /// Both engines' outcomes of a test in `mode` without harness files.
+    fn outcomes(script: &str, module: bool, is_async: bool) -> [Outcome; 2] {
+        let run = Run {
+            setup: Some(PRINT_PRELUDE),
+            script: (!module).then_some(script),
+            module: module.then_some(script),
+            path: Path::new("test.js"),
+            is_async,
+            can_block: true,
+        };
+        [acro_outcome(&run).0, oracle_outcome(&run)]
+    }
+
+    #[test]
+    fn a_module_that_the_event_loop_settles_has_completed() {
+        let wait = "const cell = new Int32Array(new SharedArrayBuffer(4));
+            await Atomics.waitAsync(cell, 0, 0, 5).value;";
+        let acro = |script: &str| {
+            let [acro, _] = outcomes(script, true, false);
+            acro
+        };
+        assert_eq!(acro(wait), TestOutcome::Completed);
+        let rejects = acro(&format!("{wait} throw new TypeError('late');"));
+        assert!(
+            matches!(&rejects, TestOutcome::Error { phase: Phase::Runtime, constructor, .. }
+                if constructor == "TypeError"),
+            "{}",
+            describe(&rejects)
+        );
+        assert!(matches!(
+            acro("await new Promise(() => {});"),
+            TestOutcome::Failed(_)
+        ));
     }
 }

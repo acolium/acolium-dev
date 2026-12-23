@@ -166,8 +166,9 @@ pub enum ModulePhase {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ModuleState {
     Fulfilled,
-    /// A top-level await is still waiting.
-    Pending,
+    /// A top-level await is still waiting. [`Runtime::module_state`] tells how the evaluation
+    /// stands later; [`Runtime::release_handle`] gives up on it.
+    Pending(HostHandle),
 }
 
 /// Breakdown of a separately instrumented runtime initialization.
@@ -655,9 +656,52 @@ impl Runtime {
     /// once the jobs have run, reports its error; a pending one completes with undefined.
     pub fn eval_module(&mut self, source: &str, key: &str) -> Result<Completion, EvalError> {
         match self.eval_module_phased(source, key) {
-            Ok(_) => Ok(Completion::Undefined),
+            Ok(state) => {
+                if let ModuleState::Pending(evaluation) = state {
+                    self.release_handle(evaluation);
+                }
+                Ok(Completion::Undefined)
+            }
             Err((_, error)) => Err(error),
         }
+    }
+
+    /// How a module evaluation that was pending stands now, or the error it rejected with. The
+    /// handle is released once the evaluation has settled.
+    pub fn module_state(&mut self, evaluation: HostHandle) -> Result<ModuleState, EvalError> {
+        let Some(promise) = self.vm.host_value(evaluation) else {
+            return Err(EvalError::Internal("released host handle"));
+        };
+        let settled = self.promise_settled(promise);
+        if !matches!(settled, Ok(false)) {
+            self.release_handle(evaluation);
+        }
+        Ok(if settled? {
+            ModuleState::Fulfilled
+        } else {
+            ModuleState::Pending(evaluation)
+        })
+    }
+
+    /// Whether the promise of a module evaluation is fulfilled, or the error it rejected with.
+    fn promise_settled(&mut self, promise: Value) -> Result<bool, EvalError> {
+        let Some(object) = promise.as_object() else {
+            return Ok(true);
+        };
+        let state = match self.vm.heap.object(object).map(|record| record.kind) {
+            Ok(Kind::Promise { state }) => state,
+            _ => promise::FULFILLED,
+        };
+        if state == promise::REJECTED {
+            let reason = self
+                .vm
+                .get_named_uncached(promise, heap::names::PROMISE_RESULT);
+            return Err(match reason {
+                Ok(reason) => self.thrown_error(reason),
+                Err(error) => self.execution_error(error),
+            });
+        }
+        Ok(state != promise::PENDING)
     }
 
     /// [`Runtime::eval_module`], reporting whether the evaluation is still pending once its
@@ -706,28 +750,13 @@ impl Runtime {
         if let Err(error) = jobs {
             return Err(evaluate(self.execution_error(error)));
         }
-        let Some(object) = promise.as_object() else {
+        if self.promise_settled(promise).map_err(evaluate)? {
             return Ok(ModuleState::Fulfilled);
-        };
-        let state = match self.vm.heap.object(object).map(|record| record.kind) {
-            Ok(Kind::Promise { state }) => state,
-            _ => promise::FULFILLED,
-        };
-        if state == promise::REJECTED {
-            let reason = match self
-                .vm
-                .get_named_uncached(promise, heap::names::PROMISE_RESULT)
-            {
-                Ok(reason) => reason,
-                Err(error) => return Err(evaluate(self.execution_error(error))),
-            };
-            return Err(evaluate(self.thrown_error(reason)));
         }
-        Ok(if state == promise::PENDING {
-            ModuleState::Pending
-        } else {
-            ModuleState::Fulfilled
-        })
+        match self.vm.keep_host_value(promise) {
+            Ok(evaluation) => Ok(ModuleState::Pending(evaluation)),
+            Err(error) => Err(evaluate(self.execution_error(error))),
+        }
     }
 
     /// The `name` of the constructor of the value that the last [`EvalError::Thrown`] reported,
