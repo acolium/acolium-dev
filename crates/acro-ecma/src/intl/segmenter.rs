@@ -58,27 +58,75 @@ impl Properties {
     }
 }
 
-/// The code point at `index` of `text`, and the index after it.
-fn point_at(text: &JsStr, index: usize) -> Option<(u32, usize)> {
-    let first = text.unit(index)?;
-    if first & 0xFC00 == 0xD800 {
-        if let Some(second) = text.unit(index + 1).filter(|unit| unit & 0xFC00 == 0xDC00) {
-            let high = u32::from(first & 0x3FF) << 10;
-            return Some((0x10000 + high + u32::from(second & 0x3FF), index + 2));
-        }
-    }
-    Some((u32::from(first), index + 1))
+/// The work of finding the class of one code point, in the units of `Vm::charge_native_work`. The
+/// VM checks its deadline every quarter of a million units, which is a fraction of a millisecond.
+const POINT_WORK: u64 = 32;
+
+/// How many code points or units are read between charges.
+const CHUNK: u32 = 1024;
+
+/// Reads a text while charging the VM for the work, so that a scan of a long one is cancellable.
+struct Scanner<'a> {
+    vm: &'a mut Vm,
+    text: &'a JsStr,
+    uncharged: u32,
 }
 
-/// The properties of the code point at `index`, and the index after it.
-fn properties_at(text: &JsStr, index: usize) -> Option<(Properties, usize)> {
-    point_at(text, index).map(|(point, next)| (Properties::of(point), next))
+impl Scanner<'_> {
+    /// The code point at `index`, and the index after it.
+    fn point(&mut self, index: usize) -> VmResult<Option<(u32, usize)>> {
+        self.uncharged += 1;
+        if self.uncharged == CHUNK {
+            self.settle()?;
+        }
+        let Some(first) = self.text.unit(index) else {
+            return Ok(None);
+        };
+        if first & 0xFC00 == 0xD800 {
+            let second = self.text.unit(index + 1);
+            if let Some(second) = second.filter(|unit| unit & 0xFC00 == 0xDC00) {
+                let high = u32::from(first & 0x3FF) << 10;
+                let point = 0x10000 + high + u32::from(second & 0x3FF);
+                return Ok(Some((point, index + 2)));
+            }
+        }
+        Ok(Some((u32::from(first), index + 1)))
+    }
+
+    /// The properties of the code point at `index`, and the index after it.
+    fn properties(&mut self, index: usize) -> VmResult<Option<(Properties, usize)>> {
+        let found = self.point(index)?;
+        Ok(found.map(|(point, next)| (Properties::of(point), next)))
+    }
+
+    /// Charges for the code points read since the last charge.
+    fn settle(&mut self) -> VmResult<()> {
+        let points = u64::from(core::mem::take(&mut self.uncharged));
+        self.vm.charge_native_work(points * POINT_WORK)
+    }
+
+    /// The index after the last line feed in `from..to`, or `from`.
+    fn line_start(&mut self, from: usize, to: usize) -> VmResult<usize> {
+        let mut end = to;
+        while end > from {
+            let start = end.saturating_sub(CHUNK as usize).max(from);
+            self.vm.charge_native_work((end - start) as u64)?;
+            let found = (start..end)
+                .rev()
+                .find(|&at| self.text.unit(at) == Some(10));
+            if let Some(at) = found {
+                return Ok(at + 1);
+            }
+            end = start;
+        }
+        Ok(from)
+    }
 }
 
 /// The end of the grapheme cluster that starts at `start`.
-fn grapheme_end(text: &JsStr, start: usize) -> usize {
-    let Some((first, mut index)) = properties_at(text, start) else {
-        return start;
+fn grapheme_end(scanner: &mut Scanner<'_>, start: usize) -> VmResult<usize> {
+    let Some((first, mut index)) = scanner.properties(start)? else {
+        return Ok(start);
     };
     let mut before = first.grapheme();
     let mut indicators = usize::from(before == G_REGIONAL_INDICATOR);
@@ -88,7 +136,7 @@ fn grapheme_end(text: &JsStr, start: usize) -> usize {
     // GB9c: after a consonant, and a linker among the extending characters after it.
     let mut consonant = first.conjunct() == C_CONSONANT;
     let mut linked = false;
-    while let Some((current, next)) = properties_at(text, index) {
+    while let Some((current, next)) = scanner.properties(index)? {
         let class = current.grapheme();
         let joins = match (before, class) {
             (G_CR, G_LF) => true,
@@ -116,7 +164,7 @@ fn grapheme_end(text: &JsStr, start: usize) -> usize {
         before = class;
         index = next;
     }
-    index
+    Ok(index)
 }
 
 /// Whether WB4 passes over a character of this class.
@@ -125,18 +173,18 @@ fn is_word_filler(class: u16) -> bool {
 }
 
 /// The class of the first character from `index` that WB4 does not pass over.
-fn word_class_after(text: &JsStr, mut index: usize) -> u16 {
-    while let Some((properties, next)) = properties_at(text, index) {
+fn word_class_after(scanner: &mut Scanner<'_>, mut index: usize) -> VmResult<u16> {
+    while let Some((properties, next)) = scanner.properties(index)? {
         if !is_word_filler(properties.word()) {
-            return properties.word();
+            return Ok(properties.word());
         }
         index = next;
     }
-    0
+    Ok(0)
 }
 
 /// The end of the word segment that starts at `start`, and whether it is like a word.
-fn word_end(text: &JsStr, start: usize) -> (usize, bool) {
+fn word_end(scanner: &mut Scanner<'_>, start: usize) -> VmResult<(usize, bool)> {
     let is_letter = |class: u16| matches!(class, W_ALETTER | W_HEBREW_LETTER);
     let is_line = |class: u16| matches!(class, W_CR | W_LF | W_NEWLINE);
     let is_word = |class: u16| {
@@ -145,8 +193,8 @@ fn word_end(text: &JsStr, start: usize) -> (usize, bool) {
             W_ALETTER | W_HEBREW_LETTER | W_NUMERIC | W_KATAKANA | W_IDEOGRAPH
         )
     };
-    let Some((first, mut index)) = properties_at(text, start) else {
-        return (start, false);
+    let Some((first, mut index)) = scanner.properties(start)? else {
+        return Ok((start, false));
     };
     // The class just before, and those of the last two characters that WB4 does not pass over.
     let mut adjacent = first.word();
@@ -154,7 +202,7 @@ fn word_end(text: &JsStr, start: usize) -> (usize, bool) {
     let mut earlier = 0;
     let mut indicators = usize::from(before == W_REGIONAL_INDICATOR);
     let mut word = is_word(before);
-    while let Some((current, next)) = properties_at(text, index) {
+    while let Some((current, next)) = scanner.properties(index)? {
         let class = current.word();
         if is_line(adjacent) || is_line(class) {
             if (adjacent, class) != (W_CR, W_LF) {
@@ -171,16 +219,18 @@ fn word_end(text: &JsStr, start: usize) -> (usize, bool) {
             _ if adjacent == W_ZWJ && current.is_pictographic() => true,
             (W_WSEGSPACE, W_WSEGSPACE) => adjacent == W_WSEGSPACE,
             (W_HEBREW_LETTER, W_SINGLE_QUOTE) => true,
-            (W_HEBREW_LETTER, W_DOUBLE_QUOTE) => word_class_after(text, next) == W_HEBREW_LETTER,
+            (W_HEBREW_LETTER, W_DOUBLE_QUOTE) => {
+                word_class_after(scanner, next)? == W_HEBREW_LETTER
+            }
             (W_DOUBLE_QUOTE, W_HEBREW_LETTER) => earlier == W_HEBREW_LETTER,
             (left, W_MIDLETTER | W_MIDNUMLET | W_SINGLE_QUOTE) if is_letter(left) => {
-                is_letter(word_class_after(text, next))
+                is_letter(word_class_after(scanner, next)?)
             }
             (W_MIDLETTER | W_MIDNUMLET | W_SINGLE_QUOTE, right) if is_letter(right) => {
                 is_letter(earlier)
             }
             (W_NUMERIC, W_MIDNUM | W_MIDNUMLET | W_SINGLE_QUOTE) => {
-                word_class_after(text, next) == W_NUMERIC
+                word_class_after(scanner, next)? == W_NUMERIC
             }
             (W_MIDNUM | W_MIDNUMLET | W_SINGLE_QUOTE, W_NUMERIC) => earlier == W_NUMERIC,
             (W_KATAKANA, W_KATAKANA) => true,
@@ -202,17 +252,24 @@ fn word_end(text: &JsStr, start: usize) -> (usize, bool) {
         (earlier, before) = (before, class);
         index = next;
     }
-    (index, word)
+    Ok((index, word))
+}
+
+/// The sentence class of the character at `index`, and the index after it.
+fn sentence_class(
+    scanner: &mut Scanner<'_>,
+    index: usize,
+    greek: bool,
+) -> VmResult<Option<(u16, usize)>> {
+    let found = scanner.point(index)?;
+    Ok(found.map(|(point, next)| match point {
+        0x3B | 0x37E if greek => (S_STERM, next),
+        _ => (Properties::of(point).sentence(), next),
+    }))
 }
 
 /// The end of the sentence that starts at `start`. In Greek a semicolon is a question mark.
-fn sentence_end(text: &JsStr, start: usize, greek: bool) -> usize {
-    let class_at = |index: usize| {
-        point_at(text, index).map(|(point, next)| match point {
-            0x3B | 0x37E if greek => (S_STERM, next),
-            _ => (Properties::of(point).sentence(), next),
-        })
-    };
+fn sentence_end(scanner: &mut Scanner<'_>, start: usize, greek: bool) -> VmResult<usize> {
     /// How far after a terminator the text is: `SATerm Close* Sp*`.
     #[derive(Clone, Copy, PartialEq)]
     enum After {
@@ -221,8 +278,8 @@ fn sentence_end(text: &JsStr, start: usize, greek: bool) -> usize {
         Close,
         Space,
     }
-    let Some((mut adjacent, mut index)) = class_at(start) else {
-        return start;
+    let Some((mut adjacent, mut index)) = sentence_class(scanner, start, greek)? else {
+        return Ok(start);
     };
     let mut before = adjacent;
     let mut earlier = 0;
@@ -236,7 +293,7 @@ fn sentence_end(text: &JsStr, start: usize, greek: bool) -> usize {
     } else {
         After::Term
     };
-    while let Some((class, next)) = class_at(index) {
+    while let Some((class, next)) = sentence_class(scanner, index, greek)? {
         match (adjacent, class) {
             (S_CR, S_LF) => {}
             (S_CR | S_LF | S_SEP, _) => break,
@@ -257,7 +314,7 @@ fn sentence_end(text: &JsStr, start: usize, greek: bool) -> usize {
                     || after == After::Term
                         && matches!(earlier, S_UPPER | S_LOWER)
                         && class == S_UPPER
-                    || lower_case_follows(&class_at, index));
+                    || lower_case_follows(scanner, index, greek)?);
         if !joins {
             break;
         }
@@ -274,50 +331,77 @@ fn sentence_end(text: &JsStr, start: usize, greek: bool) -> usize {
         (earlier, before) = (before, class);
         index = next;
     }
-    index
+    Ok(index)
 }
 
 /// SB8: whether a lower case letter is the first letter, terminator or separator from `index`.
-fn lower_case_follows(class_at: &impl Fn(usize) -> Option<(u16, usize)>, mut index: usize) -> bool {
-    while let Some((class, next)) = class_at(index) {
+fn lower_case_follows(scanner: &mut Scanner<'_>, mut index: usize, greek: bool) -> VmResult<bool> {
+    while let Some((class, next)) = sentence_class(scanner, index, greek)? {
         match class {
-            S_LOWER => return true,
-            S_OLETTER | S_UPPER | S_SEP | S_CR | S_LF | S_STERM | S_ATERM => return false,
+            S_LOWER => return Ok(true),
+            S_OLETTER | S_UPPER | S_SEP | S_CR | S_LF | S_STERM | S_ATERM => return Ok(false),
             _ => index = next,
         }
     }
-    false
+    Ok(false)
 }
 
 /// The end of the segment that starts at `start`, and whether it is like a word.
-fn segment_end(text: &JsStr, start: usize, granularity: usize, greek: bool) -> (usize, bool) {
+fn segment_end(
+    scanner: &mut Scanner<'_>,
+    start: usize,
+    granularity: usize,
+    greek: bool,
+) -> VmResult<(usize, bool)> {
     match granularity {
-        0 => (grapheme_end(text, start), false),
-        1 => word_end(text, start),
-        _ => (sentence_end(text, start, greek), false),
+        0 => Ok((grapheme_end(scanner, start)?, false)),
+        1 => word_end(scanner, start),
+        _ => Ok((sentence_end(scanner, start, greek)?, false)),
     }
 }
 
 /// The segment that contains the code unit `index`: its start, its end and whether it is like a
-/// word.
+/// word. `known` is the start of some segment.
 fn segment_with(
-    text: &JsStr,
+    scanner: &mut Scanner<'_>,
     index: usize,
+    known: usize,
     granularity: usize,
     greek: bool,
-) -> (usize, usize, bool) {
+) -> VmResult<(usize, usize, bool)> {
     // Every granularity has a boundary after a line feed, so the search can start there.
-    let mut start = (0..index)
-        .rev()
-        .find(|&at| text.unit(at) == Some(10))
-        .map_or(0, |at| at + 1);
+    let known = if known <= index { known } else { 0 };
+    let mut start = scanner.line_start(known, index)?;
     loop {
-        let (end, word) = segment_end(text, start, granularity, greek);
+        let (end, word) = segment_end(scanner, start, granularity, greek)?;
         if end > index || end <= start {
-            return (start, end, word);
+            return Ok((start, end, word));
         }
         start = end;
     }
+}
+
+/// Runs `scan` on the string in a slot and charges for the rest of its work. The text is not
+/// copied, since a segment is found many times for one text: it leaves the heap meanwhile, during
+/// which no script runs and nothing else reads it.
+fn scan<T>(
+    vm: &mut Vm,
+    string: Value,
+    scan: impl FnOnce(&mut Scanner<'_>) -> VmResult<T>,
+) -> VmResult<T> {
+    let string = string.as_string().ok_or(Exn::Internal("segmented text"))?;
+    let text = vm.heap.take_flat(string)?;
+    let mut scanner = Scanner {
+        vm: &mut *vm,
+        text: &text,
+        uncharged: 0,
+    };
+    let result = scan(&mut scanner).and_then(|found| {
+        scanner.settle()?;
+        Ok(found)
+    });
+    vm.heap.restore_flat(string, text);
+    result
 }
 
 fn construct(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
@@ -352,6 +436,7 @@ fn segment_data(
 ) -> VmResult<Value> {
     let text = flat(vm, string)?;
     let units: Vec<u16> = (start..end).filter_map(|index| text.unit(index)).collect();
+    vm.charge_native_work(units.len() as u64)?;
     let segment = vm.alloc_string_value(JsStr::from_units(&units))?;
     let mut entries = vec![
         ("segment", segment),
@@ -369,8 +454,9 @@ fn wrong_receiver(vm: &mut Vm, method: &str) -> Exn {
     vm.throw_error(ErrorKind::Type, &message)
 }
 
-/// Runs the Segmenter function `op`. A Segments object has the slots string, granularity and
-/// whether the locale is Greek; an iterator has the position after these.
+/// Runs the Segmenter function `op`. A Segments object has the slots string, granularity, whether
+/// the locale is Greek, and the start of the segment found last, from where the next search goes
+/// on; an iterator has its position in place of the last.
 pub(super) fn dispatch(vm: &mut Vm, op: Op, this: Value, args: &[Value]) -> VmResult<Value> {
     match op {
         Op::SegmenterCtor => construct(vm, args),
@@ -380,7 +466,8 @@ pub(super) fn dispatch(vm: &mut Vm, op: Op, this: Value, args: &[Value]) -> VmRe
             };
             let string = vm.coerce_string_value(arg(args, 0))?;
             let proto = vm.realm.intl_protos[usize::from(SEGMENTS)];
-            super::alloc(vm, SEGMENTS, proto, &[string, slots[1], slots[2]])
+            let slots = [string, slots[1], slots[2], Value::number(0.0)];
+            super::alloc(vm, SEGMENTS, proto, &slots)
         }
         Op::SegmenterResolvedOptions => {
             let Some(slots) = super::slots(vm, this, SEGMENTER)? else {
@@ -405,14 +492,18 @@ pub(super) fn dispatch(vm: &mut Vm, op: Op, this: Value, args: &[Value]) -> VmRe
             }
             let granularity = index_at(&slots, 1);
             let greek = slots[2] == Value::bool(true);
-            let found = segment_with(text, index as usize, granularity, greek);
+            let known = index_at(&slots, 3);
+            let found = scan(vm, slots[0], |scanner| {
+                segment_with(scanner, index as usize, known, granularity, greek)
+            })?;
+            set_slot(vm, this, 3, Value::number(found.0 as f64))?;
             segment_data(vm, slots[0], granularity, found)
         }
         Op::SegmentsIterator => {
             let Some(mut slots) = super::slots(vm, this, SEGMENTS)? else {
                 return Err(wrong_receiver(vm, "[Symbol.iterator]"));
             };
-            slots.push(Value::number(0.0));
+            slots[3] = Value::number(0.0);
             let proto = vm.realm.intl_protos[usize::from(SEGMENT_ITERATOR)];
             super::alloc(vm, SEGMENT_ITERATOR, proto, &slots)
         }
@@ -427,7 +518,9 @@ pub(super) fn dispatch(vm: &mut Vm, op: Op, this: Value, args: &[Value]) -> VmRe
             if start >= text.len() {
                 return iter_result(vm, Value::UNDEFINED, true);
             }
-            let (end, word) = segment_end(text, start, granularity, greek);
+            let (end, word) = scan(vm, slots[0], |scanner| {
+                segment_end(scanner, start, granularity, greek)
+            })?;
             set_slot(vm, this, 3, Value::number(end as f64))?;
             let data = segment_data(vm, slots[0], granularity, (start, end, word))?;
             iter_result(vm, data, false)

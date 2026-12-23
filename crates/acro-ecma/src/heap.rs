@@ -1070,6 +1070,25 @@ impl Heap {
         self.string(handle)
     }
 
+    /// Takes the text of a string out of the heap, so that it can be read while the heap or its
+    /// owner is changed. [`Heap::restore_flat`] must put it back before anything reads the string
+    /// or the heap is collected.
+    pub(crate) fn take_flat(&mut self, handle: StrRef) -> HeapResult<JsStr> {
+        self.flatten(handle)?;
+        match self.strings.get_mut(handle.0 as usize) {
+            Some(StrEntry::Flat(text)) => {
+                Ok(core::mem::replace(text, JsStr::Latin1(Box::default())))
+            }
+            _ => Err(Fault::Internal("flat string")),
+        }
+    }
+
+    pub(crate) fn restore_flat(&mut self, handle: StrRef, text: JsStr) {
+        if let Some(entry) = self.strings.get_mut(handle.0 as usize) {
+            *entry = StrEntry::Flat(text);
+        }
+    }
+
     /// Joins two strings. Long results become O(1) rope nodes, flattened on first read.
     pub fn concat(&mut self, left: StrRef, right: StrRef) -> HeapResult<StrRef> {
         let left_len = self.string_len(left)?;
