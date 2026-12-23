@@ -2179,6 +2179,70 @@ impl<'a> Parser<'a> {
 
     /// Whether the tokens from `start` are an arrow's parameters followed by `=>`.
     fn arrow_head_at(&mut self, start: usize) -> bool {
+        let mut rescanned = None;
+        let found = self.arrow_head_tokens(start, &mut rescanned);
+        if let Some(index) = rescanned {
+            // What follows was read in another mode than the one the parser expects.
+            self.drop_ahead(index);
+            self.fill(1);
+        }
+        found
+    }
+
+    /// Drops the tokens after the one at `index`, which the lexer then continues from.
+    fn drop_ahead(&mut self, index: usize) {
+        self.ahead.truncate(index + 1);
+        if let Some(token) = self.ahead.get(index) {
+            let column = token.column + (token.end - token.start);
+            self.lexer.reset_to(token.end, token.line, column);
+        }
+        self.lex_error = None;
+        self.exhausted = false;
+    }
+
+    /// Reads the token at `index` again as the start of a regular expression literal or of the
+    /// next chunk of a template, so that the lookahead continues after it. Returns whether a
+    /// template ends there, or `None` when the text cannot be read so.
+    fn rescan_ahead(
+        &mut self,
+        index: usize,
+        template: bool,
+        rescanned: &mut Option<usize>,
+    ) -> Option<bool> {
+        rescanned.get_or_insert(index);
+        self.drop_ahead(index);
+        if template {
+            return self.lexer.scan_tagged_template().ok().map(|chunk| chunk.2);
+        }
+        let token = self.ahead.get(index)?;
+        self.lexer.reset_to(token.start, token.line, token.column);
+        self.lexer.scan_regex().ok().map(|_| true)
+    }
+
+    /// Whether a slash after the token at `index` starts a regular expression literal: it does
+    /// unless an expression can end there.
+    fn regexp_can_follow(&self, index: usize) -> bool {
+        match self.peek_tok(index) {
+            Tok::Punct(punct) => !matches!(
+                punct,
+                P::RParen | P::RBracket | P::RBrace | P::PlusPlus | P::MinusMinus
+            ),
+            Tok::Keyword(keyword) => {
+                let operand = matches!(
+                    keyword,
+                    Kw::This | Kw::Super | Kw::Null | Kw::True | Kw::False
+                );
+                let property = matches!(
+                    self.peek_tok(index - 1),
+                    Tok::Punct(P::Dot | P::QuestionDot)
+                );
+                !operand && !property && !self.keyword_is_identifier(*keyword)
+            }
+            _ => false,
+        }
+    }
+
+    fn arrow_head_tokens(&mut self, start: usize, rescanned: &mut Option<usize>) -> bool {
         self.fill(start + 1);
         match self.peek_tok(start) {
             Tok::Ident(_) | Tok::EscapedWord(_) => {
@@ -2192,10 +2256,42 @@ impl<'a> Parser<'a> {
                 // head can be followed by `=>`. The tokens between may be anything balanced.
                 let mut offset = start + 1;
                 let mut depth = 0usize;
+                // The depths at which a closing brace continues a template.
+                let mut templates: Vec<usize> = Vec::new();
+                // Whether a slash starts a regular expression literal.
+                let mut before_operand = true;
                 loop {
                     self.fill(offset + 1);
+                    let after_operator = before_operand;
+                    before_operand = self.regexp_can_follow(offset);
                     match self.peek_tok(offset) {
                         Tok::Eof => return false,
+                        Tok::Punct(P::Backtick) => {
+                            match self.rescan_ahead(offset, true, rescanned) {
+                                Some(true) => before_operand = false,
+                                Some(false) => {
+                                    depth += 1;
+                                    templates.push(depth);
+                                }
+                                None => return false,
+                            }
+                        }
+                        Tok::Punct(P::RBrace) if templates.last() == Some(&depth) => {
+                            match self.rescan_ahead(offset, true, rescanned) {
+                                Some(true) => {
+                                    templates.pop();
+                                    depth -= 1;
+                                }
+                                Some(false) => before_operand = true,
+                                None => return false,
+                            }
+                        }
+                        Tok::Punct(P::Slash | P::SlashAssign) if after_operator => {
+                            before_operand = false;
+                            if self.rescan_ahead(offset, false, rescanned).is_none() {
+                                return false;
+                            }
+                        }
                         Tok::Punct(P::LParen | P::LBracket | P::LBrace) => depth += 1,
                         Tok::Punct(P::RParen) if depth == 0 => {
                             return *self.peek_tok(offset + 1) == Tok::Punct(P::Arrow);
