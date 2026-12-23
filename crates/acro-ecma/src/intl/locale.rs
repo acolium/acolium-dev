@@ -7,7 +7,7 @@ use super::locale_data::{
     CALENDARS_OF_REGION, HOUR_CYCLES_OF_REGION, LTR_SCRIPTS, RTL_SCRIPTS, WEEK_OF_REGION,
 };
 use super::locale_tag::{self, LocaleTag, is_language, is_region, is_script, is_value, is_variant};
-use super::numbers::{default_numbering, numbering_name};
+use super::numbers::numbering_index;
 use super::{LOCALE, Op, arg, coerce_options, data_object, incompatible, string_array};
 use crate::temporal::{self, get, string_value};
 use crate::typed_array_builtins::prototype_from_new_target;
@@ -273,9 +273,15 @@ pub(super) fn dispatch(vm: &mut Vm, op: Op, this: Value, args: &[Value]) -> VmRe
         }
         Op::LocaleGetHourCycles => preferences(vm, "hc", &hour_cycles(&tag)),
         Op::LocaleGetNumberingSystems => {
-            let name = Locale::matching(&tag)
-                .map_or("latn", |locale| numbering_name(default_numbering(locale)));
-            preferences(vm, "nu", &[name])
+            // The default and the native system.
+            let mut names =
+                Locale::matching(&tag).map_or_else(Vec::new, |locale| locale.parts("nu"));
+            names.dedup();
+            names.retain(|name| numbering_index(name).is_some());
+            if names.is_empty() {
+                names.push("latn");
+            }
+            preferences(vm, "nu", &names)
         }
         Op::LocaleGetTimeZones => {
             if tag.id.region.is_empty() {

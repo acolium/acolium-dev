@@ -81,3 +81,12 @@ fn supported_values() {
         "true true true true true,false,RangeError",
     );
 }
+
+#[test]
+fn numbering_systems_are_the_default_and_the_native_one() {
+    evaluates_to(
+        "['en', 'ar', 'ar-SA', 'hi', 'ar-u-nu-thai', 'tlh']
+             .map((tag) => new Intl.Locale(tag).getNumberingSystems().join()).join('|')",
+        "latn|latn,arab|arab|latn,deva|thai|latn",
+    );
+}
