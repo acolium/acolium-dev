@@ -52,3 +52,13 @@ fn plain_month_day() {
          TypeError RangeError TypeError",
     );
 }
+
+#[test]
+fn a_month_day_takes_any_year() {
+    assert_string(
+        "[-1000000, 1000000000000004, 1e300, -999999, 1000000000000005]
+             .map((year) => Temporal.PlainMonthDay.from({ year, monthCode: 'M02', day: 29 }).day)
+             .join()",
+        "29,29,29,28,28",
+    );
+}

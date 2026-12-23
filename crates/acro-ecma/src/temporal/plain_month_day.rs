@@ -77,12 +77,11 @@ fn from_fields(
         return Err(vm.throw_error(ErrorKind::Type, "day is required"));
     };
     let month = calendar::resolve_month(vm, fields)?;
-    // The year only decides whether February 29 exists.
-    let year = match fields.year {
-        Some(year) if year.abs() <= 1e9 => year as i64,
-        Some(_) => REFERENCE_YEAR + 1,
-        None => REFERENCE_YEAR,
-    };
+    // The year only decides whether February 29 exists, and may be out of range. Leap years repeat
+    // every 400 years.
+    let year = fields
+        .year
+        .map_or(REFERENCE_YEAR, |year| 2000 + (year % 400.0) as i64);
     if reject && !iso::is_valid_date(year as f64, month, day) {
         return Err(vm.throw_error(ErrorKind::Range, "the date does not exist"));
     }
