@@ -7,8 +7,8 @@
 # The property and case tables need a Node.js whose Unicode version matches their headers; the
 # normalization tables need a Python ($PYTHON, default python3) whose unicodedata2 or unicodedata
 # version matches theirs; see scripts/generate-normalization-data.py. The string
-# property tables are checked only when the extracted @unicode/unicode-17.0.0 package directory
-# is given (see scripts/generate-unicode-sequences.mjs). Checked-in files are restored afterwards;
+# property and segmentation tables are checked only when the extracted @unicode/unicode-17.0.0 package directory
+# is given (see scripts/generate-unicode-sequences.mjs and scripts/generate-segmentation-data.mjs). Checked-in files are restored afterwards;
 # regenerated copies that differ are kept under target/unicode-regen/.
 set -euo pipefail
 
@@ -21,7 +21,7 @@ PYTHON="${PYTHON:-python3}"
 
 files=("$SRC/unicode_property_data.rs" "$SRC/unicode_case_data.rs" "$SRC/normalization_data.rs")
 if [[ -n "$PACKAGE" ]]; then
-  files+=("$SRC/unicode_sequence_data.rs")
+  files+=("$SRC/unicode_sequence_data.rs" "$SRC/intl/segment_data.rs")
 fi
 if ! git diff --quiet -- "${files[@]}"; then
   printf 'Generated Unicode files have local changes; commit or stash them first.\n' >&2
@@ -56,6 +56,7 @@ node scripts/generate-unicode-case.js
 "$PYTHON" scripts/generate-normalization-data.py
 if [[ -n "$PACKAGE" ]]; then
   node scripts/generate-unicode-sequences.mjs "$PACKAGE"
+  node scripts/generate-segmentation-data.mjs "$PACKAGE"
 fi
 cargo fmt -p acro-ecma
 
