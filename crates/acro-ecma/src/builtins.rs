@@ -5,6 +5,7 @@ use crate::heap::{
     ATTR_ACCESSOR, ATTR_CONFIGURABLE, ATTR_DEFAULT, ATTR_ENUMERABLE, ATTR_WRITABLE, Atom, Fault,
     Heap, Kind, MAX_STRING_UNITS, NO_OBJECT, names,
 };
+use crate::iterator_helpers::close_with_error;
 use crate::ops::{Key, PropertyDescriptor};
 use crate::regexp_builtins::FlagName;
 use crate::string::{JsStr, number_to_string};
@@ -5724,7 +5725,9 @@ fn map_group_by(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let mut index = 0.0;
     while let Some(value) = vm.iterator_step(iterator, next_method)? {
         work.add(vm, 1)?;
-        let key = vm.call_value(callback, Value::UNDEFINED, &[value, Value::number(index)])?;
+        let key = vm
+            .call_value(callback, Value::UNDEFINED, &[value, Value::number(index)])
+            .map_err(|error| close_with_error(vm, iterator, error))?;
         let group =
             crate::collections::get(vm, map, &[key], &[crate::collections::MAP], "Map.groupBy")?;
         if group.is_undefined() {
@@ -5765,8 +5768,10 @@ fn object_group_by(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let mut index = 0.0;
     while let Some(value) = vm.iterator_step(iterator, next_method)? {
         work.add(vm, 1)?;
-        let key = vm.call_value(callback, Value::UNDEFINED, &[value, Value::number(index)])?;
-        let key = vm.property_key(key, true)?;
+        let key = vm
+            .call_value(callback, Value::UNDEFINED, &[value, Value::number(index)])
+            .and_then(|key| vm.property_key(key, true))
+            .map_err(|error| close_with_error(vm, iterator, error))?;
         let group = vm.get_by_key(Value::object(result), key)?;
         if group.is_undefined() {
             let array = array_of_values(vm, &[value])?;
@@ -6087,6 +6092,9 @@ fn array_sort(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     }
     let object = array_receiver(vm, this)?;
     let length = array_index_length(vm, object)?;
+    if length <= 1 {
+        return Ok(object);
+    }
     let mut values = Vec::new();
     let mut work = Work::new();
     for index in 0..length {

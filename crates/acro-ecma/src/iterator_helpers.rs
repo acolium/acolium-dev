@@ -103,8 +103,8 @@ fn return_method(vm: &mut Vm, iterator: Value) -> VmResult<Option<Value>> {
     Ok(Some(method))
 }
 
-/// IteratorStepValue: the next value, or `None` once the iterator is done.
-pub(crate) fn step_value(vm: &mut Vm, iterator: Value, next: Value) -> VmResult<Option<Value>> {
+/// IteratorStep: the next result object, or `None` once the iterator is done.
+fn step(vm: &mut Vm, iterator: Value, next: Value) -> VmResult<Option<Value>> {
     if !vm.is_callable(next) {
         return Err(vm.throw_error(ErrorKind::Type, "iterator.next is not a function"));
     }
@@ -114,9 +114,14 @@ pub(crate) fn step_value(vm: &mut Vm, iterator: Value, next: Value) -> VmResult<
     }
     let done_name = vm.heap.intern_str("done")?;
     let done = vm.get_named_uncached(result, done_name)?;
-    if vm.to_boolean(done)? {
+    Ok((!vm.to_boolean(done)?).then_some(result))
+}
+
+/// IteratorStepValue: the next value, or `None` once the iterator is done.
+pub(crate) fn step_value(vm: &mut Vm, iterator: Value, next: Value) -> VmResult<Option<Value>> {
+    let Some(result) = step(vm, iterator, next)? else {
         return Ok(None);
-    }
+    };
     let value_name = vm.heap.intern_str("value")?;
     Ok(Some(vm.get_named_uncached(result, value_name)?))
 }
@@ -136,7 +141,7 @@ pub(crate) fn close_normal(vm: &mut Vm, iterator: Value) -> VmResult<()> {
 
 /// IteratorClose for a throw completion: any error from `return` is dropped, and the error that
 /// began the close is the one that propagates.
-fn close_with_error(vm: &mut Vm, iterator: Value, error: Exn) -> Exn {
+pub(crate) fn close_with_error(vm: &mut Vm, iterator: Value, error: Exn) -> Exn {
     // A close that throws would replace the pending reason, so the reason is kept first.
     let reason = match vm.thrown_value(error) {
         Ok(reason) => reason,
@@ -795,7 +800,8 @@ fn helper_step(vm: &mut Vm, record: ObjRef) -> VmResult<Option<Value>> {
                 remaining -= 1.0;
                 set_slot(vm, record, REMAINING, Value::number(remaining))?;
             }
-            if step_value(vm, iterator, next)?.is_none() {
+            // The value of a dropped result is not read.
+            if step(vm, iterator, next)?.is_none() {
                 return Ok(None);
             }
         }

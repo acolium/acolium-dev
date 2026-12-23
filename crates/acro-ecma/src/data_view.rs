@@ -38,9 +38,12 @@ pub(crate) fn is_data_view(vm: &Vm, value: Value) -> VmResult<bool> {
     Ok(view_slot(vm, value, VIEW_BUFFER)?.is_some())
 }
 
-/// The buffer, byte offset and current byte length of the view `this`. A TypeError is thrown
-/// when `this` is not a view, or when its buffer is detached or has shrunk past the view.
-fn view_window(vm: &mut Vm, this: Value, method: &str) -> VmResult<(ObjRef, usize, usize)> {
+/// The buffer, byte offset and current byte length of a view, or why it has none.
+type Window = Result<(ObjRef, usize, usize), &'static str>;
+
+/// The window of the view `this`, which has none while its buffer is detached or has shrunk past
+/// it (IsViewOutOfBounds). A TypeError is thrown when `this` is not a view.
+fn view_bounds(vm: &mut Vm, this: Value, method: &str) -> VmResult<Window> {
     let buffer = view_slot(vm, this, VIEW_BUFFER)?.and_then(|value| value.as_object());
     let (Some(buffer), Some(offset)) = (buffer, view_slot(vm, this, VIEW_OFFSET)?) else {
         let message = format!("{method} called on an incompatible receiver");
@@ -49,25 +52,23 @@ fn view_window(vm: &mut Vm, this: Value, method: &str) -> VmResult<(ObjRef, usiz
     let offset = offset.as_number().unwrap_or(0.0) as usize;
     let fixed = view_slot(vm, this, VIEW_LENGTH)?.and_then(|value| value.as_number());
     if buffer_detached(vm, buffer)? {
-        return Err(vm.throw_error(ErrorKind::Type, "DataView buffer is detached"));
+        return Ok(Err("DataView buffer is detached"));
     }
-    let current = buffer_len(vm, buffer)?;
-    let length = match fixed {
-        Some(length) => {
-            let length = length as usize;
-            if offset + length > current {
-                return Err(vm.throw_error(ErrorKind::Type, "DataView is out of bounds"));
-            }
-            length
-        }
-        None => {
-            if offset > current {
-                return Err(vm.throw_error(ErrorKind::Type, "DataView is out of bounds"));
-            }
-            current - offset
-        }
+    let Some(available) = buffer_len(vm, buffer)?.checked_sub(offset) else {
+        return Ok(Err("DataView is out of bounds"));
     };
-    Ok((buffer, offset, length))
+    let length = fixed.map_or(available, |length| length as usize);
+    Ok(if length <= available {
+        Ok((buffer, offset, length))
+    } else {
+        Err("DataView is out of bounds")
+    })
+}
+
+/// The window of the view `this`, or a TypeError when it has none.
+fn view_window(vm: &mut Vm, this: Value, method: &str) -> VmResult<(ObjRef, usize, usize)> {
+    let window = view_bounds(vm, this, method)?;
+    window.map_err(|message| vm.throw_error(ErrorKind::Type, message))
 }
 
 /// The `DataView` constructor: `new DataView(buffer, byteOffset, byteLength)`.
@@ -191,16 +192,20 @@ pub(crate) fn buffer(vm: &mut Vm, this: Value) -> VmResult<Value> {
     }
 }
 
-/// DataView.prototype.byteLength.
+/// DataView.prototype.byteLength, which is 0 for a view that is out of bounds.
 pub(crate) fn byte_length(vm: &mut Vm, this: Value) -> VmResult<Value> {
-    let (_, _, length) = view_window(vm, this, "DataView.prototype.byteLength")?;
-    Ok(Value::number(length as f64))
+    let window = view_bounds(vm, this, "DataView.prototype.byteLength")?;
+    Ok(Value::number(
+        window.map_or(0.0, |(_, _, length)| length as f64),
+    ))
 }
 
-/// DataView.prototype.byteOffset.
+/// DataView.prototype.byteOffset, which is 0 for a view that is out of bounds.
 pub(crate) fn byte_offset(vm: &mut Vm, this: Value) -> VmResult<Value> {
-    let (_, offset, _) = view_window(vm, this, "DataView.prototype.byteOffset")?;
-    Ok(Value::number(offset as f64))
+    let window = view_bounds(vm, this, "DataView.prototype.byteOffset")?;
+    Ok(Value::number(
+        window.map_or(0.0, |(_, offset, _)| offset as f64),
+    ))
 }
 
 /// DataView.prototype.getInt8 and its siblings: reads one element at `index`.
