@@ -2,8 +2,10 @@
 
 use super::cldr::Locale;
 use super::numbers::{Part, Width, named_options, part, text_of};
-use super::service::{named_option, parts_array, read_locale_matcher, resolve_locale};
+use super::service::{named_option, read_locale_matcher, resolve_locale};
 use super::{LIST_FORMAT, Op, arg, canonicalize_locale_list, incompatible, index_at};
+use crate::builtins::array_of_values;
+use crate::string::JsStr;
 use crate::temporal::{options_object, string_value};
 use crate::typed_array_builtins::prototype_from_new_target;
 use crate::value::Value;
@@ -42,6 +44,23 @@ fn separator(locale: Locale, pattern: &str, next: &str) -> String {
     }
 }
 
+/// The literals between elements with these texts.
+fn separators(locale: Locale, kind: ListKind, style: Width, elements: &[String]) -> Vec<String> {
+    let patterns = locale.parts(&format!("list.{}.{}", kind.name(), style.name()));
+    let last = elements.len().saturating_sub(1);
+    let between = |(index, next): (usize, &String)| {
+        let position = match index {
+            1 if last == 1 => 0,
+            _ if index == last => 3,
+            1 => 1,
+            _ => 2,
+        };
+        let pattern = patterns.get(position).copied().unwrap_or("{0}, {1}");
+        separator(locale, pattern, next)
+    };
+    elements.iter().enumerate().skip(1).map(between).collect()
+}
+
 /// CreatePartsFromList: the elements, whose parts are given, with literals between them.
 pub(super) fn join(
     locale: Locale,
@@ -49,20 +68,12 @@ pub(super) fn join(
     style: Width,
     elements: Vec<Vec<Part>>,
 ) -> Vec<Part> {
-    let patterns = locale.parts(&format!("list.{}.{}", kind.name(), style.name()));
-    let count = elements.len();
+    let texts: Vec<String> = elements.iter().map(|element| text_of(element)).collect();
+    let mut separators = separators(locale, kind, style, &texts).into_iter();
     let mut parts = Vec::new();
     for (index, element) in elements.into_iter().enumerate() {
         if index > 0 {
-            let position = match index {
-                _ if count == 2 => 0,
-                _ if index == count - 1 => 3,
-                1 => 1,
-                _ => 2,
-            };
-            let pattern = patterns.get(position).copied().unwrap_or("{0}, {1}");
-            let text = separator(locale, pattern, &text_of(&element));
-            parts.push(part("literal", text));
+            parts.extend(separators.next().map(|text| part("literal", text)));
         }
         parts.extend(element);
     }
@@ -70,7 +81,7 @@ pub(super) fn join(
 }
 
 /// StringListFromIterable.
-fn string_list(vm: &mut Vm, iterable: Value) -> VmResult<Vec<String>> {
+fn string_list(vm: &mut Vm, iterable: Value) -> VmResult<Vec<Value>> {
     let mut strings = Vec::new();
     if iterable.is_undefined() {
         return Ok(strings);
@@ -82,7 +93,7 @@ fn string_list(vm: &mut Vm, iterable: Value) -> VmResult<Vec<String>> {
             let error = vm.throw_error(ErrorKind::Type, "a list may contain only strings");
             return Err(vm.close_iterator_on_error(iterator, error));
         }
-        strings.push(vm.coerce_js_string(value)?.to_rust_string());
+        strings.push(value);
     }
     Ok(strings)
 }
@@ -126,12 +137,33 @@ pub(super) fn dispatch(vm: &mut Vm, op: Op, this: Value, args: &[Value]) -> VmRe
         return super::data_object(vm, &entries);
     }
     let strings = string_list(vm, arg(args, 0))?;
-    let elements = strings.into_iter().map(|text| vec![part("element", text)]);
-    let locale = Locale::at(index_at(&slots, 1));
-    let parts = join(locale, kind, style, elements.collect());
-    if op == Op::ListFormatToParts {
-        parts_array(vm, &parts)
-    } else {
-        string_value(vm, &text_of(&parts))
+    // The words between the elements depend on their texts. The elements themselves are kept as
+    // they are, since a string may hold code units that no Rust text can.
+    let mut texts = Vec::with_capacity(strings.len());
+    for &string in &strings {
+        texts.push(vm.coerce_js_string(string)?.to_rust_string());
     }
+    let locale = Locale::at(index_at(&slots, 1));
+    let mut separators = separators(locale, kind, style, &texts).into_iter();
+    let mut parts = Vec::new();
+    for string in strings {
+        if !parts.is_empty() {
+            let separator = separators.next().unwrap_or_default();
+            parts.push(("literal", string_value(vm, &separator)?));
+        }
+        parts.push(("element", string));
+    }
+    if op == Op::ListFormatToParts {
+        let mut objects = Vec::with_capacity(parts.len());
+        for (kind, value) in parts {
+            let kind = string_value(vm, kind)?;
+            objects.push(super::data_object(vm, &[("type", kind), ("value", value)])?);
+        }
+        return array_of_values(vm, &objects);
+    }
+    let mut units = Vec::new();
+    for (_, value) in parts {
+        vm.coerce_js_string(value)?.push_units_to(&mut units);
+    }
+    vm.alloc_string_value(JsStr::from_units(&units))
 }
