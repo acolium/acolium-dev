@@ -28,7 +28,7 @@ include!("../benches/support/workloads.rs");
 
 const DEFAULT_HEAP_BYTES: usize = 256 * 1024 * 1024;
 const BENCH_TIMEOUT: Duration = Duration::from_secs(60);
-const TEST262_REVISION: &str = "d53ebc8b1931d9f1541e43d59650776e4b766248";
+const TEST262_REVISION: &str = "1ad4043dde692c50c4fe9da7501784ff1526f403";
 const QUICKJS_REVISION: &str = "6d46d07d04041b40f4f49eaa7fdebe44c314c699";
 
 struct Options {

@@ -9,7 +9,7 @@ cd "$ACRO_ROOT"
 EXPECTED_BRANCH="acro-ecma/engine-2026-11"
 TEST262_DIR="${ACRO_TEST262_DIR:-target/test262}"
 REPORT_DIR="${ACRO_ES2026_REPORT_DIR:-target/acro-es2026-gate}"
-PINNED_TEST262="d53ebc8b1931d9f1541e43d59650776e4b766248"
+PINNED_TEST262="1ad4043dde692c50c4fe9da7501784ff1526f403"
 DO_TEST262=1
 FULL_TEST262=0
 DO_BENCHMARK=0
@@ -87,12 +87,16 @@ if (( DO_TEST262 )); then
       "$TEST262_DIR" >&2
     exit 2
   fi
-  if [[ -d "$TEST262_DIR/.git" ]]; then
+  if [[ -e "$TEST262_DIR/.git" ]]; then
     actual_rev="$(git -C "$TEST262_DIR" rev-parse HEAD)"
     printf 'test262_sha=%s\n' "$actual_rev" >> "$REPORT_DIR/provenance.txt"
     if [[ "$actual_rev" != "$PINNED_TEST262" ]]; then
       printf 'Test262 revision mismatch: %s, expected %s\n' \
         "$actual_rev" "$PINNED_TEST262" >&2
+      exit 2
+    fi
+    if [[ -n "$(git -C "$TEST262_DIR" status --porcelain -- harness test)" ]]; then
+      printf 'Test262 checkout %s has local changes under harness/ or test/.\n' "$TEST262_DIR" >&2
       exit 2
     fi
   else

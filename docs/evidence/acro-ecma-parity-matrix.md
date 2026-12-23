@@ -14,7 +14,7 @@ benchmark intentionally does not silently fetch it. From the repository root:
 
 ~~~bash
 git clone https://github.com/tc39/test262.git target/test262
-git -C target/test262 checkout d53ebc8b1931d9f1541e43d59650776e4b766248
+git -C target/test262 checkout 1ad4043dde692c50c4fe9da7501784ff1526f403
 git -C target/test262 rev-parse HEAD
 ~~~
 
@@ -116,7 +116,7 @@ below are illustrative and **not** evidence of passing):
 schema=acro-replacement-v1
 acro_revision=<40-character checked-out repository commit>
 quickjs_revision=6d46d07d04041b40f4f49eaa7fdebe44c314c699
-test262_revision=d53ebc8b1931d9f1541e43d59650776e4b766248
+test262_revision=1ad4043dde692c50c4fe9da7501784ff1526f403
 runner=<immutable CI artifact or build/run identifier>
 module_parity=pass
 browser_host=pass

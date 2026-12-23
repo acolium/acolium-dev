@@ -177,7 +177,7 @@ latency regressions, including adversarial sparse or proxy-backed cases.
 ### Phase 3 — complete ECMAScript semantic parity
 
 Re-run the exact pinned Test262 checkout
-`d53ebc8b1931d9f1541e43d59650776e4b766248` against frozen QuickJS-NG
+`1ad4043dde692c50c4fe9da7501784ff1526f403` against frozen QuickJS-NG
 `6d46d07d04041b40f4f49eaa7fdebe44c314c699`. The architecture's
 2026-11-05 counts are **historical**, not the current gate result. Target
 all QuickJS-passing variants without treating QuickJS failures as required
