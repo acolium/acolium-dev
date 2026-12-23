@@ -5,8 +5,8 @@ use super::number_format::range_arguments;
 use super::numbers::{CompactDisplay, Notation, NumberOptions, default_numbering};
 use super::plural;
 use super::service::{
-    digit_options, named_option, numeric_of, precision_entries, precision_from, precision_slots,
-    read_locale_matcher, resolve_locale,
+    digit_options, named_option, precision_entries, precision_from, precision_slots,
+    read_locale_matcher, resolve_locale, to_numeric,
 };
 use super::{Op, PLURAL_RULES, arg, canonicalize_locale_list, coerce_options, incompatible};
 use crate::temporal::string_value;
@@ -65,8 +65,8 @@ pub(super) fn dispatch(vm: &mut Vm, op: Op, this: Value, args: &[Value]) -> VmRe
     let (format, ordinal) = stored(&slots);
     match op {
         Op::PluralRulesSelect => {
-            let number = vm.coerce_number(arg(args, 0))?;
-            let category = format.plural_category(&numeric_of(number), ordinal);
+            let number = to_numeric(vm, arg(args, 0))?;
+            let category = format.plural_category(&number, ordinal);
             string_value(vm, category)
         }
         Op::PluralRulesSelectRange => {

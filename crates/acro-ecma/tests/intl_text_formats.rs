@@ -146,3 +146,19 @@ fn list_elements_keep_their_code_units() {
         assert_eq!(eval(&format!("{format} units({parts})")), expected);
     }
 }
+
+#[test]
+fn plural_rules_read_the_exact_value() {
+    let select = |options: &str, value: &str| {
+        let format = format!("new Intl.PluralRules('en', {options})");
+        let source = format!("try {{ {format}.select({value}) }} catch (error) {{ error.name }}");
+        eval(&source)
+    };
+    assert_eq!(select("{}", "1n"), "one");
+    assert_eq!(select("{ type: 'ordinal' }", "9007199254740993n"), "few");
+    assert_eq!(select("{ type: 'ordinal' }", "'9007199254740993'"), "few");
+    assert_eq!(select("{ type: 'ordinal' }", "Object(22n)"), "two");
+    assert_eq!(select("{ type: 'ordinal' }", "{ valueOf: () => 3 }"), "few");
+    assert_eq!(select("{}", "Symbol()"), "TypeError");
+    assert_eq!(select("{}", "'x'"), "other");
+}
