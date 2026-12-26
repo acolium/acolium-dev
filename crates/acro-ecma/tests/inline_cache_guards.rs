@@ -195,6 +195,33 @@ fn receivers_of_new() {
     ]);
 }
 
+/// `a[i] += v` keeps an index as a number. Everything that sees the key still sees a string.
+#[test]
+fn converted_keys_that_are_indices() {
+    check(&[
+        (&["const a = [1, 2, 3]; for (let i = 0; i < 3; i++) a[i] += 10; a[-0]++; a.join()"], "12,12,13"),
+        (
+            &["const log = []; const p = new Proxy([5], {
+                 get(t, k) { log.push(typeof k + k); return t[k]; },
+                 set(t, k, v) { log.push(typeof k + k); t[k] = v; return true; } });
+               p[0] += 1; p[-0]++; p[1.5] ??= 2; p[4294967295] = 1; log.join()"],
+            "string0,string0,string0,string0,string1.5,string1.5,string4294967295",
+        ),
+        (
+            &["let q = {}, r; ({ [0]: q.a, ...r } = { 0: 'x', 1: 'y', b: 'z' });
+               q.a + JSON.stringify(r)"],
+            "x{\"1\":\"y\",\"b\":\"z\"}",
+        ),
+        (
+            &["const t = new Uint8Array(2), s = Object('ab'), o = { 7: 1, get 8() { return 5; }, set 8(v) { this.w = v; } };
+               t[1] += 300; t[2] += 1; s[2] ??= 'c'; o[7] *= 3; o[8] += 1;
+               [t, 2 in t, s[0], s[2], o[7], o.w].join()"],
+            "0,44,false,a,c,3,6",
+        ),
+        (&["try { null[0] += 1 } catch (e) { e.name }"], "TypeError"),
+    ]);
+}
+
 /// More sites than an operand can number: the ones past the table must not share an entry.
 #[test]
 fn sites_past_the_last_cache() {

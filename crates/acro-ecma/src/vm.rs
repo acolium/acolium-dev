@@ -3621,7 +3621,13 @@ impl Vm {
                         let message = format!("Cannot read properties of {kind}");
                         tri!(Err(self.throw_error(ErrorKind::Type, &message)));
                     }
-                    acc = tri!(self.coerce_property_key(acc));
+                    // A number that is an array index names the same property as its string.
+                    let is_index = acc
+                        .as_number()
+                        .is_some_and(|number| crate::ops::index_of_number(number).is_some());
+                    if !is_index {
+                        acc = tri!(self.coerce_property_key(acc));
+                    }
                 }
                 Instr::DeleteKeyed(obj) => {
                     save_pc!();
