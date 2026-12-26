@@ -407,13 +407,6 @@ pub enum Kind {
     },
     /// A built-in function: its `builtins::Native` index, then the realm it belongs to.
     Native(u16, u16),
-    Env {
-        parent: u32,
-        /// A single declarative binding lives in the GC-traced `Object::proto`
-        /// field rather than allocating a separate slot-arena run. Env objects
-        /// are internal records, not JavaScript objects with observable prototypes.
-        inline: bool,
-    },
     /// The getter and setter of an accessor property; `NO_OBJECT` stands for undefined.
     Accessor {
         get: u32,
@@ -602,6 +595,106 @@ pub struct Object {
 const _: () = assert!(core::mem::size_of::<Object>() <= 48);
 const _: () = assert!(core::mem::size_of::<Kind>() <= 12);
 
+/// Marks the handle of an environment record. Environments are internal and far more numerous
+/// than any other record with so little in it, so they have an arena of their own. Their handles
+/// travel in the same places as object handles.
+const ENV_BIT: u32 = 1 << 31;
+
+/// A declarative environment. A single binding is stored in the record itself, and more of them
+/// as a run of the slot arena.
+#[derive(Clone, Copy, Debug)]
+struct Env {
+    parent: u32,
+    size: u32,
+    /// The value of the only binding, or the start of the run as raw bits, which read as a
+    /// number and so never as a handle.
+    binding: Value,
+}
+
+const _: () = assert!(core::mem::size_of::<Env>() == 16);
+
+impl Env {
+    fn run(&self) -> u32 {
+        self.binding.bits() as u32
+    }
+}
+
+/// The new handles of everything alive, by old handle.
+pub struct Forwarding {
+    objects: Vec<u32>,
+    envs: Vec<u32>,
+    strings: Vec<u32>,
+}
+
+impl Forwarding {
+    /// The new handle of an object or environment, or `NO_OBJECT` for one that is dead.
+    #[inline]
+    fn handle(&self, handle: u32) -> u32 {
+        let new = if handle & ENV_BIT == 0 {
+            self.objects.get(handle as usize)
+        } else {
+            self.envs.get((handle & !ENV_BIT) as usize)
+        };
+        new.copied().unwrap_or(NO_OBJECT)
+    }
+
+    #[inline]
+    fn string(&self, handle: StrRef) -> StrRef {
+        StrRef(
+            self.strings
+                .get(handle.0 as usize)
+                .copied()
+                .unwrap_or(u32::MAX),
+        )
+    }
+
+    /// `value` with the new handle of what it refers to.
+    #[inline]
+    fn value(&self, value: Value) -> Value {
+        if let Some(object) = value.as_object() {
+            Value::object(ObjRef(self.handle(object.0)))
+        } else if let Some(bigint) = value.as_bigint() {
+            Value::bigint(ObjRef(self.handle(bigint.0)))
+        } else if let Some(string) = value.as_string() {
+            Value::string(self.string(string))
+        } else {
+            value
+        }
+    }
+}
+
+/// What a collection has found alive, and what it still has to trace.
+struct Marker {
+    objects: MarkBits,
+    envs: MarkBits,
+    strings: MarkBits,
+    stack: Vec<u32>,
+}
+
+impl Marker {
+    #[inline]
+    fn value(&mut self, value: Value) {
+        if let Some(object) = value.as_object().or(value.as_bigint()) {
+            self.handle(object.0);
+        } else if let Some(string) = value.as_string() {
+            self.strings.insert(string.0 as usize);
+        }
+    }
+
+    /// Marks an object or environment. `NO_OBJECT` is outside both arenas.
+    #[inline]
+    fn handle(&mut self, handle: u32) {
+        let new = if handle & ENV_BIT == 0 {
+            self.objects.insert(handle as usize)
+        } else {
+            self.envs.insert((handle & !ENV_BIT) as usize)
+        };
+        if new {
+            self.stack.push(handle);
+        }
+    }
+}
+
 enum Transitions {
     None,
     One(u64, u32),
@@ -663,6 +756,17 @@ impl MarkBits {
             .iter()
             .enumerate()
             .filter_map(|(index, &live)| live.then_some(index))
+    }
+
+    /// Writes the position of each set flag among the set ones, combined with `tag`, to `map`.
+    fn number(&self, map: &mut [u32], tag: u32) {
+        let mut next = 0_u32;
+        for (slot, &live) in map.iter_mut().zip(&self.flags) {
+            if live {
+                *slot = next | tag;
+                next += 1;
+            }
+        }
     }
 
     /// Sets the flag, returning `true` if it was newly set. Out-of-range indices are ignored.
@@ -765,6 +869,7 @@ pub trait Roots {
 
 pub struct Heap {
     objects: Vec<Object>,
+    envs: Vec<Env>,
     slots: Vec<Value>,
     elems: Vec<Value>,
     strings: Vec<StrEntry>,
@@ -905,6 +1010,7 @@ impl Heap {
             accounted: 0,
             external: 0,
             objects: Vec::new(),
+            envs: Vec::new(),
             slots: Vec::new(),
             elems: Vec::new(),
             strings: Vec::new(),
@@ -972,6 +1078,7 @@ impl Heap {
     /// Recomputes `accounted` from scratch (everything in `used_bytes` except atoms).
     fn recount(&self) -> usize {
         vec_bytes(&self.objects)
+            + vec_bytes(&self.envs)
             + vec_bytes(&self.slots)
             + vec_bytes(&self.elems)
             + vec_bytes(&self.strings)
@@ -992,7 +1099,7 @@ impl Heap {
             used_bytes: self.used_bytes(),
             limit_bytes: self.limit,
             external_bytes: self.external,
-            objects: self.objects.len(),
+            objects: self.objects.len() + self.envs.len(),
             strings: self.strings.len(),
             shapes: self.shapes.len(),
             collections: self.collections,
@@ -1017,7 +1124,11 @@ impl Heap {
         fn spare<T>(vec: &Vec<T>) -> usize {
             (vec.capacity() - vec.len()) * core::mem::size_of::<T>()
         }
-        spare(&self.objects) + spare(&self.slots) + spare(&self.elems) + spare(&self.strings)
+        spare(&self.objects)
+            + spare(&self.envs)
+            + spare(&self.slots)
+            + spare(&self.elems)
+            + spare(&self.strings)
     }
 
     /// Bytes in use without the spare capacity of the arenas. The collection trigger counts
@@ -1042,6 +1153,7 @@ impl Heap {
         }
         let tight = self.used_bytes() > self.limit / 2;
         self.accounted -= release(&mut self.objects, tight)
+            + release(&mut self.envs, tight)
             + release(&mut self.slots, tight)
             + release(&mut self.elems, tight)
             + release(&mut self.strings, tight);
@@ -1308,7 +1420,7 @@ impl Heap {
             let used = self.used_bytes();
             self.accounted += reserve(&mut self.objects, 1, used, self.limit)?;
         }
-        if self.objects.len() >= NO_OBJECT as usize {
+        if self.objects.len() >= ENV_BIT as usize {
             return Err(Fault::OutOfMemory);
         }
         let handle = ObjRef(self.objects.len() as u32);
@@ -1329,70 +1441,62 @@ impl Heap {
 
     /// Allocates a declarative environment with `size` slots initialised to `undefined`.
     pub fn alloc_env(&mut self, parent: u32, size: u16) -> HeapResult<ObjRef> {
-        // The common one-binding capture has no observable [[Prototype]]. Its
-        // object already owns an 8-byte Value field that the collector marks
-        // and forwards unconditionally, so no slot-arena cell is necessary.
-        let inline = size == 1;
-        let env = self.alloc_object(
-            if inline {
-                Value::UNDEFINED
-            } else {
-                Value::NULL
-            },
-            Kind::Env { parent, inline },
-        )?;
-        if size > 1 {
+        let binding = if size > 1 {
             let start = self.alloc_run(usize::from(size), true)?;
-            let object = self.object_mut(env)?;
-            object.slots = start;
-            object.slot_cap = u32::from(size);
+            Value::from_bits(u64::from(start))
+        } else {
+            Value::UNDEFINED
+        };
+        self.push_env(Env {
+            parent,
+            size: u32::from(size),
+            binding,
+        })
+    }
+
+    #[inline]
+    fn push_env(&mut self, env: Env) -> HeapResult<ObjRef> {
+        self.allocated = true;
+        // Reserved capacity is already charged, so only growth checks the budget.
+        if self.envs.len() == self.envs.capacity() {
+            let used = self.used_bytes();
+            self.accounted += reserve(&mut self.envs, 1, used, self.limit)?;
         }
-        Ok(env)
+        // The last index stays free: with ENV_BIT it would be NO_OBJECT.
+        if self.envs.len() >= (ENV_BIT - 1) as usize {
+            return Err(Fault::OutOfMemory);
+        }
+        let handle = ObjRef(self.envs.len() as u32 | ENV_BIT);
+        self.envs.push(env);
+        Ok(handle)
     }
 
     /// Copies an environment (per-iteration `let` bindings).
     pub fn clone_env(&mut self, env: ObjRef) -> HeapResult<ObjRef> {
-        let source = *self.object(env)?;
-        let Kind::Env { parent, inline } = source.kind else {
-            return Err(Fault::Internal("clone of non-environment"));
-        };
-        if inline {
-            // Both the source and clone have separately addressable Value
-            // fields. Moving GC traces each one through Object::proto.
-            return self.alloc_object(source.proto, Kind::Env { parent, inline });
-        }
-        let size = source.slot_cap as usize;
-        let copy = self.alloc_object(Value::NULL, Kind::Env { parent, inline })?;
-        if size > 0 {
+        let mut copy = *self.env(env)?;
+        if copy.size > 1 {
+            let from = copy.run() as usize;
+            let size = copy.size as usize;
             let start = self.slots.len();
-            let end = start
-                .checked_add(size)
-                .filter(|&end| end <= u32::MAX as usize)
-                .ok_or(Fault::OutOfMemory)?;
-            // The arena's reserved capacity is already fully budgeted. A
-            // per-iteration lexical clone should not re-enter the accounting
-            // and allocation helper unless its slot run actually grows.
-            if end > self.slots.capacity() {
+            if start + size > u32::MAX as usize {
+                return Err(Fault::OutOfMemory);
+            }
+            if start + size > self.slots.capacity() {
                 let used = self.used_bytes();
                 self.accounted += reserve(&mut self.slots, size, used, self.limit)?;
             }
-            let from = source.slots as usize;
-            if size == 1 {
-                // Common captured for(let i=...) environment. One Copy value
-                // avoids the generic extend_from_within slice cloning path.
-                let value = *self
-                    .slots
-                    .get(from)
-                    .ok_or(Fault::Internal("environment slot out of range"))?;
-                self.slots.push(value);
-            } else {
-                self.slots.extend_from_within(from..from + size);
-            }
-            let object = self.object_mut(copy)?;
-            object.slots = start as u32;
-            object.slot_cap = size as u32;
+            self.slots.extend_from_within(from..from + size);
+            copy.binding = Value::from_bits(start as u64);
         }
-        Ok(copy)
+        self.push_env(copy)
+    }
+
+    #[inline]
+    fn env(&self, handle: ObjRef) -> HeapResult<&Env> {
+        // An object's handle has no ENV_BIT, which leaves an index past the arena.
+        self.envs
+            .get((handle.0 ^ ENV_BIT) as usize)
+            .ok_or(Fault::Internal("environment chain is corrupt"))
     }
 
     #[inline]
@@ -1448,49 +1552,43 @@ impl Heap {
 
     #[inline]
     pub fn env_get(&self, env: ObjRef, slot: u16) -> HeapResult<Value> {
-        let object = self.object(env)?;
-        if matches!(object.kind, Kind::Env { inline: true, .. }) {
-            return if slot == 0 {
-                Ok(object.proto)
-            } else {
-                Err(Fault::Internal("environment slot out of range"))
-            };
-        }
-        if u32::from(slot) >= object.slot_cap {
+        let env = self.env(env)?;
+        if u32::from(slot) >= env.size {
             return Err(Fault::Internal("environment slot out of range"));
         }
+        if env.size == 1 {
+            return Ok(env.binding);
+        }
         self.slots
-            .get(object.slots as usize + usize::from(slot))
+            .get(env.run() as usize + usize::from(slot))
             .copied()
             .ok_or(Fault::Internal("environment slot out of range"))
     }
 
     #[inline]
     pub fn env_set(&mut self, env: ObjRef, slot: u16, value: Value) -> HeapResult<()> {
-        let object = *self.object(env)?;
-        if matches!(object.kind, Kind::Env { inline: true, .. }) {
-            if slot != 0 {
-                return Err(Fault::Internal("environment slot out of range"));
-            }
-            self.object_mut(env)?.proto = value;
-            return Ok(());
-        }
-        if u32::from(slot) >= object.slot_cap {
+        let env = self
+            .envs
+            .get_mut((env.0 ^ ENV_BIT) as usize)
+            .ok_or(Fault::Internal("environment chain is corrupt"))?;
+        if u32::from(slot) >= env.size {
             return Err(Fault::Internal("environment slot out of range"));
+        }
+        if env.size == 1 {
+            env.binding = value;
+            return Ok(());
         }
         let cell = self
             .slots
-            .get_mut(object.slots as usize + usize::from(slot))
+            .get_mut(env.run() as usize + usize::from(slot))
             .ok_or(Fault::Internal("environment slot out of range"))?;
         *cell = value;
         Ok(())
     }
 
+    #[inline]
     pub fn env_parent(&self, env: ObjRef) -> HeapResult<u32> {
-        match self.object(env)?.kind {
-            Kind::Env { parent, .. } => Ok(parent),
-            _ => Err(Fault::Internal("environment chain is corrupt")),
-        }
+        Ok(self.env(env)?.parent)
     }
 
     // ------------------------------------------------------------------ named properties
@@ -2440,25 +2538,16 @@ impl Heap {
             self.dicts
                 .get((object.shape & !DICT_FLAG) as usize)
                 .map_or(0, |dict| dict.keys.len())
-        } else if matches!(object.kind, Kind::Env { inline: true, .. }) {
-            // Its only binding is traced via Object::proto, not the slot slab.
-            0
-        } else if matches!(object.kind, Kind::Env { .. }) {
-            object.slot_cap as usize
         } else {
             self.shapes
                 .get(object.shape as usize)
                 .map_or(0, |shape| shape.count as usize)
         };
         let count = slot_count as u32;
-        let slot_cap = if matches!(object.kind, Kind::Env { .. }) {
-            count
-        } else {
-            object
-                .slot_cap
-                .min(count.saturating_add(count / 2))
-                .max(count)
-        };
+        let slot_cap = object
+            .slot_cap
+            .min(count.saturating_add(count / 2))
+            .max(count);
         let elem_cap = object
             .elem_cap
             .min(object.elem_len.saturating_add(object.elem_len / 2))
@@ -2571,31 +2660,22 @@ impl Heap {
         debug_assert_eq!(self.accounted, self.recount(), "heap accounting drifted");
         // ---- mark: no heap mutation
         let object_count = self.objects.len();
+        let env_count = self.envs.len();
         let string_count = self.strings.len();
-        let mut object_live = self.mark_bits(object_count)?;
-        let mut string_live = self.mark_bits(string_count)?;
-        // Each object is pushed at most once, so the stack never reallocates.
-        let mut stack: Vec<u32> = Vec::new();
-        self.reserve_scratch(&mut stack, object_count)?;
+        let mut marker = Marker {
+            objects: self.mark_bits(object_count)?,
+            envs: self.mark_bits(env_count)?,
+            strings: self.mark_bits(string_count)?,
+            stack: Vec::new(),
+        };
+        // Each record is pushed at most once, so the stack never reallocates.
+        self.reserve_scratch(&mut marker.stack, object_count + env_count)?;
         // Ephemeron waiters are GC-temporary. Once a key is marked, only the
         // values waiting on that key are activated; no repeated global scan.
         // The head table is allocated only if a live WeakMap needs it.
         let mut ephemeron_heads: Vec<u32> = Vec::new();
         let mut ephemeron_waiters: Vec<(Value, u32)> = Vec::new();
-
-        let mark = |value: Value,
-                    stack: &mut Vec<u32>,
-                    object_live: &mut MarkBits,
-                    string_live: &mut MarkBits| {
-            if let Some(object) = value.as_object().or(value.as_bigint()) {
-                if object_live.insert(object.0 as usize) {
-                    stack.push(object.0);
-                }
-            } else if let Some(string) = value.as_string() {
-                string_live.insert(string.0 as usize);
-            }
-        };
-        roots.visit(&mut |value| mark(*value, &mut stack, &mut object_live, &mut string_live));
+        roots.visit(&mut |value| marker.value(*value));
         // Marking visits each live object exactly once, so it also marks the cells it keeps
         // and records which code live closures use (each code index once).
         let mut slot_runs = self.runs(self.slots.len())?;
@@ -2603,12 +2683,29 @@ impl Heap {
         let mut dict_total = 0_usize;
         let mut code_seen: Vec<bool> = Vec::new();
         let mut closure_codes: Vec<u32> = Vec::new();
-        while let Some(index) = stack.pop() {
+        while let Some(index) = marker.stack.pop() {
+            if index & ENV_BIT != 0 {
+                if let Some(env) = self.envs.get((index & !ENV_BIT) as usize) {
+                    marker.handle(env.parent);
+                    if env.size > 1 {
+                        slot_runs.mark(env.run(), env.size);
+                        let start = env.run() as usize;
+                        if let Some(run) = self.slots.get(start..start + env.size as usize) {
+                            for &value in run {
+                                marker.value(value);
+                            }
+                        }
+                    } else {
+                        marker.value(env.binding);
+                    }
+                }
+                continue;
+            }
             if let Some(head) = ephemeron_heads.get_mut(index as usize) {
                 let mut pending = core::mem::replace(head, NO_OBJECT);
                 while pending != NO_OBJECT {
                     let (value, next) = ephemeron_waiters[pending as usize];
-                    mark(value, &mut stack, &mut object_live, &mut string_live);
+                    marker.value(value);
                     pending = next;
                 }
             }
@@ -2634,92 +2731,46 @@ impl Heap {
                     }
                 }
             }
-            mark(object.proto, &mut stack, &mut object_live, &mut string_live);
+            marker.value(object.proto);
             match object.kind {
                 Kind::FinalizationRegistry { .. } => {
                     if let Some(callback) = object.kind.cleanup_callback() {
-                        mark(callback, &mut stack, &mut object_live, &mut string_live);
+                        marker.value(callback);
                     }
                 }
                 Kind::Wrapper { .. } => {
                     if let Some(value) = object.kind.wrapped_value() {
-                        mark(value, &mut stack, &mut object_live, &mut string_live);
+                        marker.value(value);
                     }
                 }
                 Kind::Temporal { data, .. } | Kind::Intl { data, .. } => {
-                    mark(
-                        Value::object(ObjRef(data)),
-                        &mut stack,
-                        &mut object_live,
-                        &mut string_live,
-                    );
+                    marker.handle(data);
                 }
                 Kind::Wrapped { target, .. } => {
-                    mark(
-                        Value::object(ObjRef(target)),
-                        &mut stack,
-                        &mut object_live,
-                        &mut string_live,
-                    );
+                    marker.handle(target);
                 }
                 Kind::Bound { data } => {
-                    mark(
-                        Value::object(ObjRef(data)),
-                        &mut stack,
-                        &mut object_live,
-                        &mut string_live,
-                    );
+                    marker.handle(data);
                 }
                 Kind::Accessor { get, set } => {
                     for target in [get, set] {
-                        if target != NO_OBJECT {
-                            mark(
-                                Value::object(ObjRef(target)),
-                                &mut stack,
-                                &mut object_live,
-                                &mut string_live,
-                            );
-                        }
+                        marker.handle(target);
                     }
                 }
-                Kind::Closure { env, .. } | Kind::Env { parent: env, .. } if env != NO_OBJECT => {
-                    mark(
-                        Value::object(ObjRef(env)),
-                        &mut stack,
-                        &mut object_live,
-                        &mut string_live,
-                    );
+                Kind::Closure { env, .. } => {
+                    marker.handle(env);
                 }
                 Kind::Arguments { env, map } => {
                     for part in [env, map] {
-                        if part != NO_OBJECT {
-                            mark(
-                                Value::object(ObjRef(part)),
-                                &mut stack,
-                                &mut object_live,
-                                &mut string_live,
-                            );
-                        }
+                        marker.handle(part);
                     }
                 }
                 Kind::TypedArray { buffer, .. } => {
-                    mark(
-                        Value::object(ObjRef(buffer)),
-                        &mut stack,
-                        &mut object_live,
-                        &mut string_live,
-                    );
+                    marker.handle(buffer);
                 }
                 Kind::Proxy { target, handler } => {
                     for part in [target, handler] {
-                        if part != NO_OBJECT {
-                            mark(
-                                Value::object(ObjRef(part)),
-                                &mut stack,
-                                &mut object_live,
-                                &mut string_live,
-                            );
-                        }
+                        marker.handle(part);
                     }
                 }
                 _ => {}
@@ -2727,7 +2778,7 @@ impl Heap {
             let start = object.slots as usize;
             if let Some(slots) = self.slots.get(start..start + slot_count) {
                 for &value in slots {
-                    mark(value, &mut stack, &mut object_live, &mut string_live);
+                    marker.value(value);
                 }
             }
             if matches!(object.kind, Kind::WeakMapEntries) {
@@ -2743,7 +2794,7 @@ impl Heap {
                 match object.kind {
                     Kind::RegistryCells => {
                         for &held in elems.iter().skip(1).step_by(3) {
-                            mark(held, &mut stack, &mut object_live, &mut string_live);
+                            marker.value(held);
                         }
                     }
                     Kind::WeakMapEntries => {
@@ -2755,8 +2806,8 @@ impl Heap {
                             let value = triple[1];
                             if let Some(key_object) = key.as_object() {
                                 let key_index = key_object.0 as usize;
-                                if object_live.get(key_index) {
-                                    mark(value, &mut stack, &mut object_live, &mut string_live);
+                                if marker.objects.get(key_index) {
+                                    marker.value(value);
                                 } else if let Some(head) = ephemeron_heads.get_mut(key_index) {
                                     let next = *head;
                                     *head = ephemeron_waiters.len() as u32;
@@ -2765,23 +2816,26 @@ impl Heap {
                             } else if key.as_symbol().is_some() {
                                 // The atom arena currently keeps all symbols permanently.
                                 // Symbol reachability needs its own mark bits later.
-                                mark(value, &mut stack, &mut object_live, &mut string_live);
+                                marker.value(value);
                             }
                         }
                     }
                     Kind::WeakSetEntries => { /* Members are weak; links are numbers. */ }
                     _ => {
                         for &value in elems {
-                            mark(value, &mut stack, &mut object_live, &mut string_live);
+                            marker.value(value);
                         }
                     }
                 }
             }
         }
         roots.visit_code(&closure_codes, &mut |value| {
-            mark(*value, &mut stack, &mut object_live, &mut string_live);
+            marker.value(*value);
         });
-        debug_assert!(stack.is_empty(), "code constants must not refer to objects");
+        debug_assert!(
+            marker.stack.is_empty(),
+            "code constants must not refer to objects"
+        );
         // Strings reference only strings (rope children), so they are traced after objects.
         // Each string is pushed at most once.
         let mut pending: Vec<u32> = Vec::new();
@@ -2789,7 +2843,7 @@ impl Heap {
         pending.extend(
             (0..string_count)
                 .filter(|&index| {
-                    string_live.get(index)
+                    marker.strings.get(index)
                         && matches!(self.strings.get(index), Some(StrEntry::Rope { .. }))
                 })
                 .map(|index| index as u32),
@@ -2797,7 +2851,7 @@ impl Heap {
         while let Some(index) = pending.pop() {
             if let Some(&StrEntry::Rope { left, right, .. }) = self.strings.get(index as usize) {
                 for child in [left, right] {
-                    if string_live.insert(child.0 as usize) {
+                    if marker.strings.insert(child.0 as usize) {
                         pending.push(child.0);
                     }
                 }
@@ -2805,42 +2859,24 @@ impl Heap {
         }
 
         // ---- plan: forwarding maps, all reserved fallibly
-        let mut object_map = self.filled_scratch(object_count, NO_OBJECT)?;
-        let mut next = 0_u32;
-        for index in object_live.ones() {
-            if let Some(slot) = object_map.get_mut(index) {
-                *slot = next;
-                next += 1;
-            }
-        }
-        let mut string_map = self.filled_scratch(string_count, u32::MAX)?;
-        let mut next = 0_u32;
-        for index in string_live.ones() {
-            if let Some(slot) = string_map.get_mut(index) {
-                *slot = next;
-                next += 1;
-            }
-        }
+        let mut forwarding = Forwarding {
+            objects: self.filled_scratch(object_count, NO_OBJECT)?,
+            envs: self.filled_scratch(env_count, NO_OBJECT)?,
+            strings: self.filled_scratch(string_count, u32::MAX)?,
+        };
+        marker.objects.number(&mut forwarding.objects, 0);
+        marker.envs.number(&mut forwarding.envs, ENV_BIT);
+        marker.strings.number(&mut forwarding.strings, 0);
         let mut dicts = Vec::new();
         self.reserve_scratch(&mut dicts, dict_total)?;
         let slot_total = slot_runs.plan();
         let elem_total = elem_runs.plan();
 
         // ---- commit: nothing below allocates
-        let forward_object = |handle: u32| -> u32 {
-            if handle == NO_OBJECT {
-                NO_OBJECT
-            } else {
-                object_map
-                    .get(handle as usize)
-                    .copied()
-                    .unwrap_or(NO_OBJECT)
-            }
-        };
         // Dead weak referents use HOLE, never a stale forwarded object index.
         let forward_weak = |value: Value| -> Value {
             if let Some(handle) = value.as_object() {
-                let index = forward_object(handle.0);
+                let index = forwarding.handle(handle.0);
                 if index == NO_OBJECT {
                     Value::HOLE
                 } else {
@@ -2854,70 +2890,58 @@ impl Heap {
         // Live dictionaries are renumbered in live-object order, matching the move below.
         let mut next_dict = 0_u32;
         let mut live_objects = 0;
-        for index in object_live.ones() {
+        for index in marker.objects.ones() {
             let Some(&object) = self.objects.get(index) else {
                 continue;
             };
             let object = &object;
             let (slot_count, slot_cap, elem_cap) = self.compacted_runs(object);
             let mut moved = *object;
-            moved.proto = object.proto.forwarded(&object_map, &string_map);
+            moved.proto = forwarding.value(object.proto);
             moved.kind = match object.kind {
                 Kind::WeakRef { .. } => Kind::weak_ref(forward_weak(
                     object.kind.weak_target().unwrap_or(Value::HOLE),
                 )),
                 Kind::FinalizationRegistry { .. } => Kind::finalization_registry(
-                    object
-                        .kind
-                        .cleanup_callback()
-                        .unwrap_or(Value::UNDEFINED)
-                        .forwarded(&object_map, &string_map),
+                    forwarding.value(object.kind.cleanup_callback().unwrap_or(Value::UNDEFINED)),
                 ),
                 Kind::Closure { code, env } => Kind::Closure {
                     code,
-                    env: forward_object(env),
-                },
-                Kind::Env { parent, inline } => Kind::Env {
-                    parent: forward_object(parent),
-                    inline,
+                    env: forwarding.handle(env),
                 },
                 Kind::Accessor { get, set } => Kind::Accessor {
-                    get: forward_object(get),
-                    set: forward_object(set),
+                    get: forwarding.handle(get),
+                    set: forwarding.handle(set),
                 },
                 Kind::Bound { data } => Kind::Bound {
-                    data: forward_object(data),
+                    data: forwarding.handle(data),
                 },
                 Kind::Temporal { class, data } => Kind::Temporal {
                     class,
-                    data: forward_object(data),
+                    data: forwarding.handle(data),
                 },
                 Kind::Intl { class, data } => Kind::Intl {
                     class,
-                    data: forward_object(data),
+                    data: forwarding.handle(data),
                 },
                 Kind::Wrapped { target, realm } => Kind::Wrapped {
-                    target: forward_object(target),
+                    target: forwarding.handle(target),
                     realm,
                 },
                 Kind::Arguments { env, map } => Kind::Arguments {
-                    env: forward_object(env),
-                    map: forward_object(map),
+                    env: forwarding.handle(env),
+                    map: forwarding.handle(map),
                 },
                 Kind::TypedArray { element, buffer } => Kind::TypedArray {
                     element,
-                    buffer: forward_object(buffer),
+                    buffer: forwarding.handle(buffer),
                 },
                 Kind::Proxy { target, handler } => Kind::Proxy {
-                    target: forward_object(target),
-                    handler: forward_object(handler),
+                    target: forwarding.handle(target),
+                    handler: forwarding.handle(handler),
                 },
                 Kind::Wrapper { .. } => Kind::wrapper(
-                    object
-                        .kind
-                        .wrapped_value()
-                        .unwrap_or(Value::UNDEFINED)
-                        .forwarded(&object_map, &string_map),
+                    forwarding.value(object.kind.wrapped_value().unwrap_or(Value::UNDEFINED)),
                 ),
                 other => other,
             };
@@ -2985,23 +3009,34 @@ impl Heap {
             live_objects += 1;
         }
         self.objects.truncate(live_objects);
-        let forward = |value: Value| value.forwarded(&object_map, &string_map);
+        let mut live_envs = 0;
+        for index in marker.envs.ones() {
+            let Some(&env) = self.envs.get(index) else {
+                continue;
+            };
+            if let Some(slot) = self.envs.get_mut(live_envs) {
+                *slot = Env {
+                    parent: forwarding.handle(env.parent),
+                    size: env.size,
+                    binding: if env.size > 1 {
+                        Value::from_bits(u64::from(slot_runs.forward(env.run())))
+                    } else {
+                        forwarding.value(env.binding)
+                    },
+                };
+            }
+            live_envs += 1;
+        }
+        self.envs.truncate(live_envs);
+        let forward = |value: Value| forwarding.value(value);
         slot_runs.slide(&mut self.slots, forward);
         elem_runs.slide(&mut self.elems, forward);
-        let forward_string = |handle: StrRef| {
-            StrRef(
-                string_map
-                    .get(handle.0 as usize)
-                    .copied()
-                    .unwrap_or(u32::MAX),
-            )
-        };
         let mut live_strings = 0;
-        for index in string_live.ones() {
+        for index in marker.strings.ones() {
             self.strings.swap(live_strings, index);
             if let Some(StrEntry::Rope { left, right, .. }) = self.strings.get_mut(live_strings) {
-                *left = forward_string(*left);
-                *right = forward_string(*right);
+                *left = forwarding.string(*left);
+                *right = forwarding.string(*right);
             }
             live_strings += 1;
         }
@@ -3015,11 +3050,11 @@ impl Heap {
         self.string_bytes = self.strings.iter().map(StrEntry::payload_bytes).sum();
         self.dicts = dicts;
         self.accounted = self.recount();
-        roots.visit(&mut |value| *value = value.forwarded(&object_map, &string_map));
+        roots.visit(&mut |value| *value = forwarding.value(*value));
         roots.visit_code(&closure_codes, &mut |value| {
-            *value = value.forwarded(&object_map, &string_map);
+            *value = forwarding.value(*value);
         });
-        roots.forward_weak(&object_map);
+        roots.forward_weak(&forwarding.objects);
         self.collections += 1;
         Ok(())
     }
@@ -4496,10 +4531,6 @@ mod lexical_clone_capacity_tests {
         let mut heap = Heap::new(16 * 1024 * 1024);
         let slots_before = heap.slots.len();
         let original = heap.alloc_env(NO_OBJECT, 1).expect("original");
-        assert!(matches!(
-            heap.object(original).expect("environment").kind,
-            Kind::Env { inline: true, .. }
-        ));
         assert_eq!(heap.slots.len(), slots_before, "single binding is inline");
         heap.env_set(original, 0, Value::number(10.0))
             .expect("write");

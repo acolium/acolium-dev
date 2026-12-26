@@ -192,27 +192,6 @@ impl Value {
             None
         }
     }
-
-    /// Returns a copy whose heap handle is rewritten through the collector's forwarding tables.
-    #[inline]
-    #[must_use]
-    pub fn forwarded(self, objects: &[u32], strings: &[u32]) -> Self {
-        if let Some(object) = self.as_object() {
-            objects
-                .get(object.0 as usize)
-                .map_or(self, |&index| Self::object(ObjRef(index)))
-        } else if let Some(bigint) = self.as_bigint() {
-            objects
-                .get(bigint.0 as usize)
-                .map_or(self, |&index| Self::bigint(ObjRef(index)))
-        } else if let Some(string) = self.as_string() {
-            strings
-                .get(string.0 as usize)
-                .map_or(self, |&index| Self::string(StrRef(index)))
-        } else {
-            self
-        }
-    }
 }
 
 impl core::fmt::Debug for Value {
