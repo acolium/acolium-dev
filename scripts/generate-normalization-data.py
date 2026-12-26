@@ -74,14 +74,14 @@ def main():
         "//! Unicode Character Database %s (%s). Do not edit by hand." % (unicodedata.unidata_version, SOURCE),
         "",
         "/// Canonical single-level decompositions, sorted by code point.",
-        "pub(crate) static CANONICAL_DECOMPOSITIONS: &[(u32, &[u32])] = &[",
+        "pub(crate) const CANONICAL_DECOMPOSITIONS: &[(u32, &[u32])] = &[",
     ]
     lines += ["    (0x%04X, &[%s])," % (cp, hex_list(parts)) for cp, parts in canonical]
     lines += [
         "];",
         "",
         "/// Compatibility single-level decompositions, sorted by code point.",
-        "pub(crate) static COMPATIBILITY_DECOMPOSITIONS: &[(u32, &[u32])] = &[",
+        "pub(crate) const COMPATIBILITY_DECOMPOSITIONS: &[(u32, &[u32])] = &[",
     ]
     lines += ["    (0x%04X, &[%s])," % (cp, hex_list(parts)) for cp, parts in compatibility]
     lines += [

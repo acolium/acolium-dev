@@ -9,7 +9,7 @@ pub(crate) struct Property {
     pub(crate) ranges: &'static [u32],
 }
 
-pub(crate) static GENERAL_CATEGORY: &[Property] = &[
+pub(crate) const GENERAL_CATEGORY: &[Property] = &[
     Property {
         names: &["Cn", "Unassigned"],
         ranges: &[
@@ -1510,7 +1510,7 @@ pub(crate) static GENERAL_CATEGORY: &[Property] = &[
     },
 ];
 
-pub(crate) static SCRIPT: &[Property] = &[
+pub(crate) const SCRIPT: &[Property] = &[
     Property {
         names: &["Unknown", "Zzzz"],
         ranges: &[
@@ -2584,7 +2584,7 @@ pub(crate) static SCRIPT: &[Property] = &[
     },
 ];
 
-pub(crate) static SCRIPT_EXTENSIONS: &[Property] = &[
+pub(crate) const SCRIPT_EXTENSIONS: &[Property] = &[
     Property {
         names: &["Unknown", "Zzzz"],
         ranges: &[
@@ -3794,7 +3794,7 @@ pub(crate) static SCRIPT_EXTENSIONS: &[Property] = &[
     },
 ];
 
-pub(crate) static BINARY_PROPERTY: &[Property] = &[
+pub(crate) const BINARY_PROPERTY: &[Property] = &[
     Property {
         names: &["ASCII_Hex_Digit", "AHex"],
         ranges: &[0x0030, 0x0039, 0x0041, 0x0046, 0x0061, 0x0066],

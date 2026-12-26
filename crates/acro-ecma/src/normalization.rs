@@ -3,9 +3,72 @@
 //! are decomposed and composed by arithmetic. A lone surrogate is a code point of its own, which
 //! has no decomposition and so passes through unchanged.
 
-use crate::normalization_data::{
-    CANONICAL_DECOMPOSITIONS, COMBINING_CLASSES, COMPATIBILITY_DECOMPOSITIONS, COMPOSITIONS,
-};
+use crate::normalization_data::{self, COMBINING_CLASSES, COMPOSITIONS};
+
+/// Single-level decompositions without pointers, which would be written when the program is
+/// loaded: the characters in order, and the end of each one's mapping in `parts`.
+struct Decompositions {
+    characters: &'static [u32],
+    ends: &'static [u16],
+    parts: &'static [u32],
+}
+
+/// Packs one of the generated tables.
+macro_rules! decompositions {
+    ($name:ident = $table:expr) => {
+        static $name: Decompositions = {
+            const ROWS: usize = $table.len();
+            const PARTS: usize = {
+                let (mut parts, mut row) = (0, 0);
+                while row < ROWS {
+                    parts += $table[row].1.len();
+                    row += 1;
+                }
+                assert!(parts <= u16::MAX as usize);
+                parts
+            };
+            const PACKED: ([u32; ROWS], [u16; ROWS], [u32; PARTS]) = {
+                let (mut characters, mut ends) = ([0; ROWS], [0; ROWS]);
+                let mut parts = [0; PARTS];
+                let (mut at, mut row) = (0, 0);
+                while row < ROWS {
+                    let (character, mapping) = $table[row];
+                    let mut index = 0;
+                    while index < mapping.len() {
+                        parts[at] = mapping[index];
+                        at += 1;
+                        index += 1;
+                    }
+                    characters[row] = character;
+                    ends[row] = at as u16;
+                    row += 1;
+                }
+                (characters, ends, parts)
+            };
+            static CHARACTERS: [u32; ROWS] = PACKED.0;
+            static ENDS: [u16; ROWS] = PACKED.1;
+            static MAPPINGS: [u32; PARTS] = PACKED.2;
+            Decompositions {
+                characters: &CHARACTERS,
+                ends: &ENDS,
+                parts: &MAPPINGS,
+            }
+        };
+    };
+}
+
+decompositions!(CANONICAL = normalization_data::CANONICAL_DECOMPOSITIONS);
+decompositions!(COMPATIBILITY = normalization_data::COMPATIBILITY_DECOMPOSITIONS);
+
+impl Decompositions {
+    /// The single-level mapping of a character.
+    fn get(&self, character: u32) -> Option<&'static [u32]> {
+        let row = self.characters.binary_search(&character).ok()?;
+        let start = row.checked_sub(1).map_or(0, |above| self.ends[above]);
+        self.parts
+            .get(usize::from(start)..usize::from(self.ends[row]))
+    }
+}
 
 const SYLLABLE_BASE: u32 = 0xAC00;
 const LEADING_BASE: u32 = 0x1100;
@@ -99,14 +162,6 @@ pub(crate) fn normalize(units: &[u16], form: Form) -> Vec<u16> {
     out
 }
 
-/// The single-level mapping of `character` in one of the sorted tables.
-fn lookup(table: &'static [(u32, &'static [u32])], character: u32) -> Option<&'static [u32]> {
-    table
-        .binary_search_by_key(&character, |&(code_point, _)| code_point)
-        .ok()
-        .map(|index| table[index].1)
-}
-
 /// Appends the full decomposition of `character`, compatibility mappings included when `compat`.
 fn decompose(character: u32, compat: bool, out: &mut Vec<u32>) {
     if (SYLLABLE_BASE..SYLLABLE_BASE + SYLLABLE_COUNT).contains(&character) {
@@ -122,10 +177,11 @@ fn decompose(character: u32, compat: bool, out: &mut Vec<u32>) {
         return;
     }
     let mapping = if compat {
-        lookup(COMPATIBILITY_DECOMPOSITIONS, character)
-            .or_else(|| lookup(CANONICAL_DECOMPOSITIONS, character))
+        COMPATIBILITY
+            .get(character)
+            .or_else(|| CANONICAL.get(character))
     } else {
-        lookup(CANONICAL_DECOMPOSITIONS, character)
+        CANONICAL.get(character)
     };
     match mapping {
         Some(parts) => {
@@ -228,6 +284,23 @@ mod tests {
                 characters.swap(position - 1, position);
                 position -= 1;
             }
+        }
+    }
+
+    #[test]
+    fn packed_tables_have_the_decompositions_of_their_source() {
+        for (packed, source) in [
+            (&CANONICAL, normalization_data::CANONICAL_DECOMPOSITIONS),
+            (
+                &COMPATIBILITY,
+                normalization_data::COMPATIBILITY_DECOMPOSITIONS,
+            ),
+        ] {
+            assert_eq!(packed.characters.len(), source.len());
+            for &(character, mapping) in source {
+                assert_eq!(packed.get(character), Some(mapping));
+            }
+            assert_eq!(packed.get(0x41), None);
         }
     }
 

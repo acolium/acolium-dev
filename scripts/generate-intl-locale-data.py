@@ -56,7 +56,7 @@ def table(doc, name, rows):
     width = len(rows[0])
     row_type = "(" + ", ".join(["&str"] * width) + ")"
     lines = "".join("    (" + ", ".join(map(literal, row)) + "),\n" for row in rows)
-    return f"/// {doc}\npub(super) static {name}: [{row_type}; {len(rows)}] = [\n{lines}];\n"
+    return f"/// {doc}\npub(super) const {name}: [{row_type}; {len(rows)}] = [\n{lines}];\n"
 
 
 def language_aliases(aliases):
@@ -181,7 +181,7 @@ def main():
         table("Language subtags and what replaces them.", "LANGUAGE_ALIASES", simple),
         "/// Aliases of a language with a region or with variants, in the order they apply:\n"
         "/// (language, region, variants, replacement).",
-        f"pub(super) static LANGUAGE_RULES: [(&str, &str, &str, &str); {len(complex_rules)}] = [",
+        f"pub(super) const LANGUAGE_RULES: [(&str, &str, &str, &str); {len(complex_rules)}] = [",
         *("    (" + ", ".join(map(literal, rule)) + ")," for rule in complex_rules),
         "];\n",
         table("Script subtags and what replaces them.", "SCRIPT_ALIASES", scripts),
@@ -206,7 +206,7 @@ def main():
         table("The hour cycles in common use in a region, or in a language in a region.", "HOUR_CYCLES_OF_REGION", hour_rows),
         "/// The first day of the week, the first and last days of the weekend (1 is Monday), and the\n"
         "/// fewest days of a year's first week. Regions like `001` are left out.",
-        f"pub(super) static WEEK_OF_REGION: [(&str, [u8; 4]); {len(week_rows)}] = [",
+        f"pub(super) const WEEK_OF_REGION: [(&str, [u8; 4]); {len(week_rows)}] = [",
         *(f"    ({literal(region)}, {values})," for region, values in week_rows),
         "];\n",
     ]

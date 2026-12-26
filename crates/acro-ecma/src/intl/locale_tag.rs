@@ -3,10 +3,16 @@
 //! A tag is parsed into [`LocaleTag`] only when it is structurally valid, so everything after
 //! parsing works on known-good subtags. Subtags are lowercase until they are written.
 
-use super::locale_data::{
-    LANGUAGE_ALIASES, LANGUAGE_RULES, LIKELY_BY_LANGUAGE, LIKELY_OTHER, REGION_ALIASES,
-    SCRIPT_ALIASES, SUBDIVISION_ALIASES, VALUE_ALIASES, VARIANT_ALIASES,
-};
+use super::locale_data::{self, LIKELY_BY_LANGUAGE, LIKELY_OTHER};
+use crate::packed::texts;
+
+texts!(static LANGUAGE_ALIASES = locale_data::LANGUAGE_ALIASES, 0, 1);
+texts!(static LANGUAGE_RULES = locale_data::LANGUAGE_RULES, 0, 1, 2, 3);
+texts!(static SCRIPT_ALIASES = locale_data::SCRIPT_ALIASES, 0, 1);
+texts!(static REGION_ALIASES = locale_data::REGION_ALIASES, 0, 1);
+texts!(static VARIANT_ALIASES = locale_data::VARIANT_ALIASES, 0, 1);
+texts!(static SUBDIVISION_ALIASES = locale_data::SUBDIVISION_ALIASES, 0, 1);
+texts!(static VALUE_ALIASES = locale_data::VALUE_ALIASES, 0, 1, 2);
 use core::fmt::{self, Write};
 
 /// A language identifier: `unicode_language_id`. The script is in title case and the region in
@@ -274,22 +280,15 @@ impl LocaleTag {
     }
 }
 
-fn lookup<'a>(table: &'a [(&str, &str)], key: &str) -> Option<&'a str> {
-    let found = table
-        .binary_search_by(|(known, _)| (*known).cmp(key))
-        .ok()?;
-    table.get(found).map(|(_, value)| *value)
-}
-
 /// Replaces an alias of a keyword's or field's value.
 fn canonicalize_value(key: &str, value: &mut String) {
     let found = if key == "rg" || key == "sd" {
-        lookup(&SUBDIVISION_ALIASES, value)
+        SUBDIVISION_ALIASES.value(value)
     } else {
-        let found = VALUE_ALIASES
-            .binary_search_by(|(known, alias, _)| (*known, *alias).cmp(&(key, value)))
-            .ok();
-        found.and_then(|index| VALUE_ALIASES.get(index).map(|(_, _, canonical)| *canonical))
+        let text = |row, column| VALUE_ALIASES.text(row, column);
+        (0..VALUE_ALIASES.len())
+            .find(|&row| text(row, 0) == Some(key) && text(row, 1) == Some(value))
+            .and_then(|row| text(row, 2))
     };
     if let Some(canonical) = found {
         canonical.clone_into(value);
@@ -300,14 +299,14 @@ impl LanguageId {
     fn canonicalize(&mut self) {
         self.variants.sort_unstable();
         self.replace_language();
-        if let Some(script) = lookup(&SCRIPT_ALIASES, &self.script) {
+        if let Some(script) = SCRIPT_ALIASES.value(&self.script) {
             script.clone_into(&mut self.script);
         }
-        if let Some(regions) = lookup(&REGION_ALIASES, &self.region) {
+        if let Some(regions) = REGION_ALIASES.value(&self.region) {
             self.region = self.preferred_region(regions);
         }
         for variant in &mut self.variants {
-            if let Some(canonical) = lookup(&VARIANT_ALIASES, variant) {
+            if let Some(canonical) = VARIANT_ALIASES.value(variant) {
                 canonical.clone_into(variant);
             }
         }
@@ -319,16 +318,18 @@ impl LanguageId {
     fn replace_language(&mut self) {
         // CLDR's aliases do not form cycles; the bound only guards against bad data.
         for _ in 0..8 {
-            let rule = LANGUAGE_RULES
-                .iter()
-                .find(|(language, region, variants, _)| {
-                    (*language == "und" || *language == self.language)
-                        && (region.is_empty() || *region == self.region)
-                        && (variants.is_empty()
-                            || variants
-                                .split('-')
-                                .all(|variant| self.variants.iter().any(|own| own == variant)))
-                });
+            let mut rules = (0..LANGUAGE_RULES.len()).filter_map(|row| {
+                let text = |column| LANGUAGE_RULES.text(row, column);
+                Some((text(0)?, text(1)?, text(2)?, text(3)?))
+            });
+            let rule = rules.find(|(language, region, variants, _)| {
+                (*language == "und" || *language == self.language)
+                    && (region.is_empty() || *region == self.region)
+                    && (variants.is_empty()
+                        || variants
+                            .split('-')
+                            .all(|variant| self.variants.iter().any(|own| own == variant)))
+            });
             let replacement = if let Some((_, region, variants, replacement)) = rule {
                 if !region.is_empty() {
                     self.region.clear();
@@ -337,8 +338,8 @@ impl LanguageId {
                     self.variants
                         .retain(|own| !variants.split('-').any(|variant| variant == own));
                 }
-                *replacement
-            } else if let Some(replacement) = lookup(&LANGUAGE_ALIASES, &self.language) {
+                replacement
+            } else if let Some(replacement) = LANGUAGE_ALIASES.value(&self.language) {
                 replacement
             } else {
                 return;
@@ -560,12 +561,12 @@ mod tests {
     #[test]
     fn tables_are_sorted() {
         for table in [
-            &LANGUAGE_ALIASES[..],
+            &LANGUAGE_ALIASES,
             &REGION_ALIASES,
             &VARIANT_ALIASES,
             &SUBDIVISION_ALIASES,
         ] {
-            assert!(table.windows(2).all(|pair| pair[0].0 < pair[1].0));
+            assert!(table.names().is_sorted_by(|one, two| one < two));
         }
         for (records, key, width) in [(LIKELY_BY_LANGUAGE, 3, 10), (LIKELY_OTHER, 10, 20)] {
             assert_eq!(records.len() % width, 0);

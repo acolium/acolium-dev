@@ -9,7 +9,7 @@ pub(super) const VERSION: &str = "2026e";
 
 /// Every time zone name in ASCII case-insensitive order, with the index in [`ZONES`] of the
 /// zone it names.
-pub(super) static NAMES: [(&str, u16); 597] = [
+pub(super) const NAMES: [(&str, u16); 597] = [
     ("Africa/Abidjan", 0),
     ("Africa/Accra", 1),
     ("Africa/Addis_Ababa", 2),
@@ -1049,7 +1049,7 @@ pub(super) static ZONES: [ZoneData; 434] = [
 ];
 
 /// The zones of each region: an ISO 3166 code and an index in [`NAMES`], sorted.
-pub(super) static ZONES_OF_REGION: [(&str, u16); 418] = [
+pub(super) const ZONES_OF_REGION: [(&str, u16); 418] = [
     ("AD", 428),
     ("AE", 263),
     ("AF", 277),

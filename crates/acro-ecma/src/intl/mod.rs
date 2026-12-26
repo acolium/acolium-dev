@@ -612,10 +612,7 @@ fn supported_values_of(vm: &mut Vm, key: Value) -> VmResult<Value> {
             let codes: Vec<&str> = locale_data::CURRENCIES.split(' ').collect();
             string_array(vm, &codes)
         }
-        "numberingSystem" => {
-            let names: Vec<&str> = locale_data::DIGITS.iter().map(|(name, _)| *name).collect();
-            string_array(vm, &names)
-        }
+        "numberingSystem" => string_array(vm, &numbers::numbering_names()),
         "timeZone" => string_array(vm, &crate::temporal::time_zone::primary_names()),
         "unit" => string_array(vm, &UNITS),
         _ => {

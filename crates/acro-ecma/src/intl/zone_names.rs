@@ -3,8 +3,9 @@
 //! Most names are those of a metazone, which is a group of zones with the same time; which one a
 //! zone belongs to depends on the date.
 
-use super::cldr::{Locale, METAZONE_ZONES, METAZONES, PRIMARY_ZONES};
+use super::cldr::{self, Locale, PRIMARY_ZONES};
 use super::numbers::{default_numbering, localize_digits};
+use crate::packed::texts;
 use crate::temporal::time_zone::{Zone, region_of};
 
 /// The forms of a zone name.
@@ -31,24 +32,20 @@ fn data_name(zone: Zone) -> Option<&'static str> {
         return Some("Etc/GMT");
     }
     let id = zone.id();
-    let own = METAZONES.iter().find(|(name, _)| *name == id);
-    match own.filter(|(name, _)| !name.starts_with("Etc/")) {
-        Some((name, _)) => Some(name),
+    let own = METAZONES.find(&id).and_then(|row| METAZONES.text(row, 0));
+    match own.filter(|name| !name.starts_with("Etc/")) {
+        Some(name) => Some(name),
         None => zone.primary(),
     }
 }
 
-fn lookup(table: &'static [(&str, &str)], name: &str) -> Option<&'static str> {
-    let found = table
-        .binary_search_by(|(known, _)| (*known).cmp(name))
-        .ok()?;
-    table.get(found).map(|entry| entry.1)
-}
+texts!(static METAZONES = cldr::METAZONES, 0, 1);
+texts!(static METAZONE_ZONES = cldr::METAZONE_ZONES, 0, 1);
 
 /// The metazone of a zone at an instant in nanoseconds.
 fn metazone(name: &str, instant: i128) -> Option<&'static str> {
     let minutes = instant.div_euclid(60_000_000_000);
-    for span in lookup(&METAZONES, name)?.split('|') {
+    for span in METAZONES.value(name)?.split('|') {
         let Some((end, metazone)) = span.split_once('=') else {
             return Some(span);
         };
@@ -61,7 +58,7 @@ fn metazone(name: &str, instant: i128) -> Option<&'static str> {
 
 /// The zone that a metazone stands for in a region.
 fn reference_zone(metazone: &str, region: &str) -> Option<&'static str> {
-    let zones = lookup(&METAZONE_ZONES, metazone)?;
+    let zones = METAZONE_ZONES.value(metazone)?;
     let of = |region: &str| {
         let mut zones = zones.split('|');
         zones.find_map(|zone| zone.strip_prefix(region)?.strip_prefix('='))

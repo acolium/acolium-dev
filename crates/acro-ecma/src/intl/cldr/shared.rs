@@ -482,7 +482,7 @@ pub(crate) static DAY_PERIODS: [(&str, &str); 35] = [
 
 /// The metazones of zones: `<end>=<metazone>` in order with the end in minutes since 1970,
 /// and the last one without an end.
-pub(crate) static METAZONES: [(&str, &str); 419] = [
+pub(crate) const METAZONES: [(&str, &str); 419] = [
     ("Africa/Abidjan", "GMT"),
     ("Africa/Accra", "GMT"),
     ("Africa/Addis_Ababa", "Africa_Eastern"),
@@ -1136,7 +1136,7 @@ pub(crate) static METAZONES: [(&str, &str); 419] = [
 ];
 
 /// The zone that a metazone stands for in each region.
-pub(crate) static METAZONE_ZONES: [(&str, &str); 191] = [
+pub(crate) const METAZONE_ZONES: [(&str, &str); 191] = [
     ("Acre", "001=America/Rio_Branco"),
     ("Afghanistan", "001=Asia/Kabul"),
     (

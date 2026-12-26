@@ -3,8 +3,9 @@
 
 use super::cldr::{Locale, plural_text};
 use super::decimal::{Decimal, Digits, Numeric, Precision};
-use super::locale_data::DIGITS;
+use super::locale_data;
 use super::plural;
+use crate::packed::texts;
 use crate::temporal::RoundingMode;
 
 /// A piece of formatted text with its type.
@@ -129,13 +130,20 @@ impl NumberOptions {
     }
 }
 
+texts!(static DIGITS = locale_data::DIGITS, 0, 1);
+
+/// The numbering systems with simple digits.
+pub(super) fn numbering_names() -> Vec<&'static str> {
+    DIGITS.names().collect()
+}
+
 /// The index of a numbering system with simple digits in [`DIGITS`].
 pub(super) fn numbering_index(name: &str) -> Option<usize> {
-    DIGITS.iter().position(|&(known, _)| known == name)
+    DIGITS.names().position(|known| known == name)
 }
 
 pub(super) fn numbering_name(index: usize) -> &'static str {
-    DIGITS.get(index).map_or("latn", |system| system.0)
+    DIGITS.text(index, 0).unwrap_or("latn")
 }
 
 /// The numbering system a locale uses by default.
@@ -147,9 +155,7 @@ pub(super) fn default_numbering(locale: Locale) -> usize {
 
 /// `text` with its ASCII digits replaced by those of a numbering system.
 pub(super) fn localize_digits(text: &str, numbering: usize) -> String {
-    let digits = DIGITS
-        .get(numbering)
-        .map_or("0123456789", |system| system.1);
+    let digits = DIGITS.text(numbering, 1).unwrap_or("0123456789");
     if digits.starts_with('0') {
         return text.to_owned();
     }

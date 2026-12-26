@@ -36,6 +36,7 @@ mod module;
 mod normalization;
 mod normalization_data;
 mod ops;
+mod packed;
 mod parser;
 mod promise;
 mod proxy;

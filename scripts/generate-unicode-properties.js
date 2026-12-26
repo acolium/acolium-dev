@@ -138,7 +138,7 @@ function render(list, ranges) {
   for (const table of tables) {
     const entries = list.map((item, index) => ({ item, ranges: ranges[index] })).filter((entry) => entry.item.table === table);
     out.push('');
-    out.push(`pub(crate) static ${table}: &[Property] = &[`);
+    out.push(`pub(crate) const ${table}: &[Property] = &[`);
     for (const { item, ranges: pairs } of entries) {
       const names = item.names.map((name) => `"${name}"`).join(', ');
       out.push('    Property {');

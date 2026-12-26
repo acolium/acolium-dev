@@ -3,7 +3,7 @@
 //! CLDR 48.2.0; do not edit by hand.
 
 /// Language subtags and what replaces them.
-pub(super) static LANGUAGE_ALIASES: [(&str, &str); 435] = [
+pub(super) const LANGUAGE_ALIASES: [(&str, &str); 435] = [
     ("aam", "aas"),
     ("aar", "aa"),
     ("abk", "ab"),
@@ -443,7 +443,7 @@ pub(super) static LANGUAGE_ALIASES: [(&str, &str); 435] = [
 
 /// Aliases of a language with a region or with variants, in the order they apply:
 /// (language, region, variants, replacement).
-pub(super) static LANGUAGE_RULES: [(&str, &str, &str, &str); 38] = [
+pub(super) const LANGUAGE_RULES: [(&str, &str, &str, &str); 38] = [
     ("und", "", "hepburn-heploc", "und-alalc97"),
     ("aa", "", "saaho", "ssy"),
     ("art", "", "lojban", "jbo"),
@@ -485,10 +485,10 @@ pub(super) static LANGUAGE_RULES: [(&str, &str, &str, &str); 38] = [
 ];
 
 /// Script subtags and what replaces them.
-pub(super) static SCRIPT_ALIASES: [(&str, &str); 1] = [("Qaai", "Zinh")];
+pub(super) const SCRIPT_ALIASES: [(&str, &str); 1] = [("Qaai", "Zinh")];
 
 /// Region subtags and what replaces them, the default region first.
-pub(super) static REGION_ALIASES: [(&str, &str); 335] = [
+pub(super) const REGION_ALIASES: [(&str, &str); 335] = [
     ("004", "AF"),
     ("008", "AL"),
     ("010", "AQ"),
@@ -827,11 +827,11 @@ pub(super) static REGION_ALIASES: [(&str, &str); 335] = [
 ];
 
 /// Variant subtags and what replaces them.
-pub(super) static VARIANT_ALIASES: [(&str, &str); 2] =
+pub(super) const VARIANT_ALIASES: [(&str, &str); 2] =
     [("heploc", "alalc97"), ("polytoni", "polyton")];
 
 /// Subdivisions and what replaces them.
-pub(super) static SUBDIVISION_ALIASES: [(&str, &str); 147] = [
+pub(super) const SUBDIVISION_ALIASES: [(&str, &str); 147] = [
     ("cn11", "cnbj"),
     ("cn12", "cntj"),
     ("cn13", "cnhe"),
@@ -982,7 +982,7 @@ pub(super) static SUBDIVISION_ALIASES: [(&str, &str); 147] = [
 ];
 
 /// Values of extension keys and what replaces them: (key, value, replacement).
-pub(super) static VALUE_ALIASES: [(&str, &str, &str); 65] = [
+pub(super) const VALUE_ALIASES: [(&str, &str, &str); 65] = [
     ("ca", "ethiopic-amete-alem", "ethioaa"),
     ("ca", "islamicc", "islamic-civil"),
     ("d0", "name", "charname"),
@@ -1065,7 +1065,7 @@ pub(super) static RTL_SCRIPTS: &str = "Adlm Arab Armi Avst Chrs Cprt Elym Gara H
 pub(super) static LTR_SCRIPTS: &str = "Aghb Ahom Armn Bali Bamu Bass Batk Beng Berf Bhks Bopo Brah Bugi Buhd Cakm Cans Cari Cham Cher Copt Cpmn Cyrl Deva Diak Dogr Dsrt Dupl Egyp Elba Ethi Geor Glag Gong Gonm Goth Gran Grek Gujr Gukh Guru Hanb Hang Hani Hano Hans Hant Hira Hluw Hmng Hmnp Ital Jamo Java Jpan Kali Kana Kawi Khmr Khoj Kits Knda Kore Krai Kthi Lana Laoo Latn Lepc Limb Lina Linb Lisu Lyci Mahj Maka Marc Medf Mlym Modi Mong Mroo Mtei Mult Mymr Nagm Nand Newa Nshu Ogam Olck Onao Orya Osge Osma Pauc Perm Phag Plrd Rjng Runr Saur Sgnw Shaw Shrd Sidd Sind Sinh Sora Soyo Sund Sunu Sylo Tagb Takr Tale Talu Taml Tang Tavt Tayo Telu Tfng Tglg Thai Tibt Tirh Tnsa Todr Tols Toto Tutg Ugar Vaii Vith Wara Wcho Xpeo Xsux Yiii Zanb";
 
 /// The numbering systems with ten digits, and their digits.
-pub(super) static DIGITS: [(&str, &str); 78] = [
+pub(super) const DIGITS: [(&str, &str); 78] = [
     ("adlm", "𞥐𞥑𞥒𞥓𞥔𞥕𞥖𞥗𞥘𞥙"),
     ("ahom", "𑜰𑜱𑜲𑜳𑜴𑜵𑜶𑜷𑜸𑜹"),
     ("arab", "٠١٢٣٤٥٦٧٨٩"),
@@ -1150,7 +1150,7 @@ pub(super) static DIGITS: [(&str, &str); 78] = [
 pub(super) static CURRENCIES: &str = "ADP AED AFA AFN ALK ALL AMD ANG AOA AOK AON AOR ARA ARL ARM ARP ARS ATS AUD AWG AZM AZN BAD BAM BAN BBD BDT BEC BEF BEL BGL BGM BGN BGO BHD BIF BMD BND BOB BOL BOP BOV BRB BRC BRE BRL BRN BRR BRZ BSD BTN BUK BWP BYB BYN BYR BZD CAD CDF CHE CHF CHW CLE CLF CLP CNH CNX CNY COP COU CRC CSD CSK CUC CUP CVE CYP CZK DDM DEM DJF DKK DOP DZD ECS ECV EEK EGP ERN ESA ESB ESP ETB EUR FIM FJD FKP FRF GBP GEK GEL GHC GHS GIP GMD GNF GNS GQE GRD GTQ GWE GWP GYD HKD HNL HRD HRK HTG HUF IDR IEP ILP ILR ILS INR IQD IRR ISJ ISK ITL JMD JOD JPY KES KGS KHR KMF KPW KRH KRO KRW KWD KYD KZT LAK LBP LKR LRD LSL LTL LTT LUC LUF LUL LVL LVR LYD MAD MAF MCF MDC MDL MGA MGF MKD MKN MLF MMK MNT MOP MRO MRU MTL MTP MUR MVP MVR MWK MXN MXP MXV MYR MZE MZM MZN NAD NGN NIC NIO NLG NOK NPR NZD OMR PAB PEI PEN PES PGK PHP PKR PLN PLZ PTE PYG QAR RHD ROL RON RSD RUB RUR RWF SAR SBD SCR SDD SDG SDP SEK SGD SHP SIT SKK SLE SLL SOS SRD SRG SSP STD STN SUR SVC SYP SZL THB TJR TJS TMM TMT TND TOP TPE TRL TRY TTD TWD TZS UAH UAK UGS UGX USD USN USS UYI UYP UYU UYW UZS VEB VED VEF VES VND VNN VUV WST XAF XAG XAU XBA XBB XBC XBD XCD XCG XDR XEU XFO XFU XOF XPD XPF XPT XRE XSU XTS XUA XXX YDD YER YUD YUM YUN YUR ZAL ZAR ZMK ZMW ZRN ZRZ ZWD ZWG ZWL ZWR";
 
 /// The calendars in common use in a region, in order of preference.
-pub(super) static CALENDARS_OF_REGION: [(&str, &str); 52] = [
+pub(super) const CALENDARS_OF_REGION: [(&str, &str); 52] = [
     ("001", "gregory"),
     (
         "AE",
@@ -1218,7 +1218,7 @@ pub(super) static CALENDARS_OF_REGION: [(&str, &str); 52] = [
 ];
 
 /// The hour cycles in common use in a region, or in a language in a region.
-pub(super) static HOUR_CYCLES_OF_REGION: [(&str, &str); 276] = [
+pub(super) const HOUR_CYCLES_OF_REGION: [(&str, &str); 276] = [
     ("001", "h23 h12"),
     ("419", "h12 h23"),
     ("AC", "h23 h12"),
@@ -1499,7 +1499,7 @@ pub(super) static HOUR_CYCLES_OF_REGION: [(&str, &str); 276] = [
 
 /// The first day of the week, the first and last days of the weekend (1 is Monday), and the
 /// fewest days of a year's first week. Regions like `001` are left out.
-pub(super) static WEEK_OF_REGION: [(&str, [u8; 4]); 115] = [
+pub(super) const WEEK_OF_REGION: [(&str, [u8; 4]); 115] = [
     ("001", [1, 6, 7, 1]),
     ("AD", [1, 6, 7, 4]),
     ("AF", [6, 4, 5, 1]),

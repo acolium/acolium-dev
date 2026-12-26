@@ -13,11 +13,18 @@ pub(super) use shared::{
 };
 
 use super::locale_tag::LocaleTag;
+use crate::packed::{texts, values};
 use index::{FILES, LOCALES};
 
 /// A locale: its name, the index of its parent or `u16::MAX`, the index of its data file, and
 /// the range of its data in the file.
 struct Entry(&'static str, u16, u8, u32, u32);
+
+texts!(static NAMES = LOCALES, 0);
+values!(static PARENTS: u16 = LOCALES, 1);
+values!(static FILE_OF: u8 = LOCALES, 2);
+values!(static STARTS: u32 = LOCALES, 3);
+values!(static ENDS: u32 = LOCALES, 4);
 
 /// An available locale.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,8 +33,7 @@ pub(super) struct Locale(u16);
 impl Locale {
     /// The locale with this name.
     pub(super) fn named(name: &str) -> Option<Locale> {
-        let found = LOCALES.binary_search_by(|entry| entry.0.cmp(name)).ok()?;
-        Some(Locale(found as u16))
+        NAMES.find(name).map(|found| Locale(found as u16))
     }
 
     /// The locale that [`Locale::index`] gave this number.
@@ -37,7 +43,7 @@ impl Locale {
 
     /// The number of available locales.
     pub(super) fn count() -> usize {
-        LOCALES.len()
+        NAMES.len()
     }
 
     pub(super) fn index(self) -> usize {
@@ -58,7 +64,7 @@ impl Locale {
     }
 
     pub(super) fn name(self) -> &'static str {
-        self.entry().map_or("en", |entry| entry.0)
+        NAMES.text(self.index(), 0).unwrap_or("en")
     }
 
     /// The language subtag.
@@ -66,21 +72,17 @@ impl Locale {
         self.name().split('-').next().unwrap_or_default()
     }
 
-    fn entry(self) -> Option<&'static Entry> {
-        LOCALES.get(usize::from(self.0))
-    }
-
     /// The value of `key` in this locale or the nearest parent that has one.
     pub(super) fn get(self, key: &str) -> Option<&'static str> {
-        let mut entry = self.entry()?;
+        let mut index = self.index();
         loop {
-            let file = FILES.get(usize::from(entry.2))?;
-            let data = file.get(entry.3 as usize..entry.4 as usize)?;
+            let file = FILES.get(usize::from(*FILE_OF.get(index)?))?;
+            let data = file.get(*STARTS.get(index)? as usize..*ENDS.get(index)? as usize)?;
             if let Some(value) = find(data, key) {
                 // An empty value says that the parent's does not apply.
                 return (!value.is_empty()).then_some(value);
             }
-            entry = LOCALES.get(usize::from(entry.1))?;
+            index = usize::from(*PARENTS.get(index)?);
         }
     }
 
@@ -131,7 +133,9 @@ mod tests {
     #[test]
     fn every_section_is_where_the_index_says_and_sorted() {
         assert!(LOCALES.windows(2).all(|pair| pair[0].0 < pair[1].0));
-        for entry in &LOCALES {
+        for (index, entry) in LOCALES.iter().enumerate() {
+            assert_eq!(Locale::named(entry.0), Some(Locale(index as u16)));
+            assert_eq!(Locale(index as u16).name(), entry.0);
             if entry.4 > 0 {
                 let file = FILES[usize::from(entry.2)];
                 let header = format!("={}\n", entry.0);

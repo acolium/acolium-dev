@@ -200,7 +200,7 @@ def main():
         f'pub(super) const VERSION: &str = "{version}";\n',
         "/// Every time zone name in ASCII case-insensitive order, with the index in [`ZONES`] of the\n"
         "/// zone it names.",
-        f"pub(super) static NAMES: [(&str, u16); {len(names)}] = [",
+        f"pub(super) const NAMES: [(&str, u16); {len(names)}] = [",
         *(f'    ("{name}", {zone_index[target(name)]}),' for name in names),
         "];\n",
         "/// The zones: the index in [`NAMES`] of the primary name, the offset before the first\n"
@@ -209,7 +209,7 @@ def main():
         *(f"    ZoneData({name}, {first}, {begin}, {end}, {rule})," for name, first, begin, end, rule in zones_out),
         "];\n",
         "/// The zones of each region: an ISO 3166 code and an index in [`NAMES`], sorted.",
-        f"pub(super) static ZONES_OF_REGION: [(&str, u16); {len(regions)}] = [",
+        f"pub(super) const ZONES_OF_REGION: [(&str, u16); {len(regions)}] = [",
         *(f'    ("{region}", {index}),' for region, index in sorted(regions)),
         "];\n",
         "/// The recurring rules that zones follow after their last transition.",

@@ -9,7 +9,8 @@
 use super::NS_PER_DAY;
 use super::iso;
 use super::parse;
-use super::time_zone_data::{NAMES, RULES, TRANSITIONS, ZONES, ZONES_OF_REGION};
+use super::time_zone_data::{self, RULES, TRANSITIONS, ZONES};
+use crate::packed::{texts, values};
 
 const NS_PER_SECOND: i128 = 1_000_000_000;
 const SECONDS_PER_DAY: i64 = 86_400;
@@ -142,6 +143,18 @@ impl ZoneData {
     }
 }
 
+texts!(static NAMES = time_zone_data::NAMES, 0);
+values!(static ZONE_OF_NAME: u16 = time_zone_data::NAMES, 1);
+texts!(static REGIONS = time_zone_data::ZONES_OF_REGION, 0);
+values!(
+    static NAME_IN_REGION: u16 = time_zone_data::ZONES_OF_REGION,
+    1
+);
+
+fn name_at(index: u16) -> Option<&'static str> {
+    NAMES.text(usize::from(index), 0)
+}
+
 /// A time zone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Zone {
@@ -167,8 +180,8 @@ impl Zone {
         fn key(text: &str) -> impl Iterator<Item = u8> + '_ {
             text.bytes().map(|byte| byte.to_ascii_lowercase())
         }
-        let found = NAMES.binary_search_by(|(known, _)| key(known).cmp(key(name)));
-        found.ok().map(|index| Zone::Named(index as u16))
+        let found = NAMES.find_by(|known| key(known).cmp(key(name)));
+        found.map(|index| Zone::Named(index as u16))
     }
 
     /// The time zone of an identifier: an offset in minutes or an available name.
@@ -183,7 +196,7 @@ impl Zone {
         let Zone::Named(name) = self else {
             return None;
         };
-        let (_, zone) = NAMES.get(usize::from(name))?;
+        let zone = ZONE_OF_NAME.get(usize::from(name))?;
         ZONES.get(usize::from(*zone))
     }
 
@@ -192,10 +205,7 @@ impl Zone {
             Zone::Offset(minutes) => {
                 super::format_offset_minutes(i64::from(minutes) * 60_000_000_000)
             }
-            Zone::Named(name) => NAMES
-                .get(usize::from(name))
-                .map_or("UTC", |(name, _)| name)
-                .to_owned(),
+            Zone::Named(name) => name_at(name).unwrap_or("UTC").to_owned(),
         }
     }
 
@@ -242,8 +252,7 @@ impl Zone {
 
     /// The primary identifier of a named zone.
     pub(crate) fn primary(self) -> Option<&'static str> {
-        let name = self.data()?.0;
-        NAMES.get(usize::from(name)).map(|(name, _)| *name)
+        name_at(self.data()?.0)
     }
 
     /// GetPossibleEpochNanoseconds without its range check: the instants whose wall-clock time
@@ -287,9 +296,7 @@ impl Zone {
 
 /// The primary identifier of every zone, sorted.
 pub(crate) fn primary_names() -> Vec<&'static str> {
-    let names = ZONES
-        .iter()
-        .filter_map(|zone| NAMES.get(usize::from(zone.0)).map(|(name, _)| *name));
+    let names = ZONES.iter().filter_map(|zone| name_at(zone.0));
     let mut names: Vec<&str> = names.collect();
     names.sort_unstable();
     names
@@ -297,25 +304,21 @@ pub(crate) fn primary_names() -> Vec<&'static str> {
 
 /// The region that uses a zone, and whether it uses no other one.
 pub(crate) fn region_of(name: &str) -> Option<(&'static str, bool)> {
-    let is_it = |index: u16| {
-        NAMES
-            .get(usize::from(index))
-            .is_some_and(|(known, _)| *known == name)
-    };
-    let (region, _) = ZONES_OF_REGION.iter().find(|(_, index)| is_it(*index))?;
-    let count = ZONES_OF_REGION
+    let row = NAME_IN_REGION
         .iter()
-        .filter(|(other, _)| other == region)
-        .count();
+        .position(|&index| name_at(index) == Some(name))?;
+    let region = REGIONS.text(row, 0)?;
+    let count = REGIONS.names().filter(|other| *other == region).count();
     Some((region, count == 1))
 }
 
 /// The zones in common use in a region, sorted.
 pub(crate) fn names_in_region(region: &str) -> Vec<&'static str> {
-    let found = ZONES_OF_REGION
-        .iter()
+    let found = REGIONS
+        .names()
+        .zip(&NAME_IN_REGION)
         .filter(|(code, _)| *code == region)
-        .filter_map(|(_, name)| NAMES.get(usize::from(*name)).map(|(name, _)| *name));
+        .filter_map(|(_, &name)| name_at(name));
     let mut names: Vec<&str> = found.collect();
     names.sort_unstable();
     names
@@ -343,7 +346,7 @@ mod tests {
         for zone in [Zone::Offset(0), Zone::Offset(-1439), Zone::utc()] {
             assert_eq!(Zone::from_slot(zone.slot()), zone);
         }
-        for (name, _) in NAMES {
+        for name in NAMES.names() {
             assert_eq!(zone(name).id(), name);
             assert_eq!(zone(&name.to_uppercase()).id(), name);
             assert_eq!(Zone::from_slot(zone(name).slot()), zone(name));
@@ -375,7 +378,7 @@ mod tests {
 
     #[test]
     fn every_transition_changes_something_and_is_found_both_ways() {
-        for (name, _) in NAMES {
+        for name in NAMES.names() {
             let data = zone(name).data().expect("has data");
             let mut second = i64::MIN >> 20;
             let mut before = (data.1, false);

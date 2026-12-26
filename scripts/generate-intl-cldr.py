@@ -639,7 +639,7 @@ def shared_dates():
     out.append(
         "/// The metazones of zones: `<end>=<metazone>` in order with the end in minutes since 1970,\n"
         "/// and the last one without an end.\n"
-        f"pub(crate) static METAZONES: [(&str, &str); {len(rows)}] = [\n{lines}];\n"
+        f"pub(crate) const METAZONES: [(&str, &str); {len(rows)}] = [\n{lines}];\n"
     )
     rows = {}
     for zone in (entry["mapZone"] for entry in zones["metazones"]):
@@ -649,7 +649,7 @@ def shared_dates():
     lines = "".join(f"    ({literal(one)}, {literal('|'.join(sorted(rows[one])))}),\n" for one in sorted(rows))
     out.append(
         "/// The zone that a metazone stands for in each region.\n"
-        f"pub(crate) static METAZONE_ZONES: [(&str, &str); {len(rows)}] = [\n{lines}];\n"
+        f"pub(crate) const METAZONE_ZONES: [(&str, &str); {len(rows)}] = [\n{lines}];\n"
     )
     primary = supplemental("primaryZones")["primaryZones"]
     lines = "".join(f"    {literal(zone_names()[primary[region]])},\n" for region in sorted(primary))
@@ -704,7 +704,7 @@ def main():
         "];\n",
         "/// The available locales, sorted: the name, the index of the parent or `u16::MAX`, the index\n"
         "/// of the data file, and the range of the data in it.",
-        f"pub(super) static LOCALES: [Entry; {len(names)}] = [",
+        f"pub(super) const LOCALES: [Entry; {len(names)}] = [",
     ]
     for name in names:
         up = alias.get(name) or parent.get(name)

@@ -2,7 +2,7 @@
 //! Unicode Character Database 17.0.0 (unicodedata2). Do not edit by hand.
 
 /// Canonical single-level decompositions, sorted by code point.
-pub(crate) static CANONICAL_DECOMPOSITIONS: &[(u32, &[u32])] = &[
+pub(crate) const CANONICAL_DECOMPOSITIONS: &[(u32, &[u32])] = &[
     (0x00C0, &[0x0041, 0x0300]),
     (0x00C1, &[0x0041, 0x0301]),
     (0x00C2, &[0x0041, 0x0302]),
@@ -2087,7 +2087,7 @@ pub(crate) static CANONICAL_DECOMPOSITIONS: &[(u32, &[u32])] = &[
 ];
 
 /// Compatibility single-level decompositions, sorted by code point.
-pub(crate) static COMPATIBILITY_DECOMPOSITIONS: &[(u32, &[u32])] = &[
+pub(crate) const COMPATIBILITY_DECOMPOSITIONS: &[(u32, &[u32])] = &[
     (0x00A0, &[0x0020]),
     (0x00A8, &[0x0020, 0x0308]),
     (0x00AA, &[0x0061]),

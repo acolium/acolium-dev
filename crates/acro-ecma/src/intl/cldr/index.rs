@@ -50,7 +50,7 @@ pub(super) static FILES: [&str; 41] = [
 
 /// The available locales, sorted: the name, the index of the parent or `u16::MAX`, the index
 /// of the data file, and the range of the data in it.
-pub(super) static LOCALES: [Entry; 383] = [
+pub(super) const LOCALES: [Entry; 383] = [
     Entry("ar", u16::MAX, 0, 4, 125833),
     Entry("ar-001", 0, 0, 0, 0),
     Entry("ar-AE", 0, 0, 125840, 126186),

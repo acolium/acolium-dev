@@ -2,9 +2,7 @@
 //! code units. In unicode mode the matcher reads code points, so a surrogate pair is one
 //! character.
 
-use crate::unicode_property_data::{
-    BINARY_PROPERTY, GENERAL_CATEGORY, Property, SCRIPT, SCRIPT_EXTENSIONS,
-};
+use crate::unicode_property::{BINARY_PROPERTY, GENERAL_CATEGORY, SCRIPT, SCRIPT_EXTENSIONS};
 use std::sync::OnceLock;
 
 /// The flags of a RegExp.
@@ -2746,18 +2744,14 @@ fn sequence_class(name: &str) -> Option<ClassV> {
 }
 
 fn property_ranges(text: &str) -> Option<&'static [u32]> {
-    let find = |table: &'static [Property], name: &str| {
-        table
-            .iter()
-            .find(|property| property.names.contains(&name))
-            .map(|property| property.ranges)
-    };
     match text.split_once('=') {
-        Some(("General_Category" | "gc", value)) => find(GENERAL_CATEGORY, value),
-        Some(("Script" | "sc", value)) => find(SCRIPT, value),
-        Some(("Script_Extensions" | "scx", value)) => find(SCRIPT_EXTENSIONS, value),
+        Some(("General_Category" | "gc", value)) => GENERAL_CATEGORY.find(value),
+        Some(("Script" | "sc", value)) => SCRIPT.find(value),
+        Some(("Script_Extensions" | "scx", value)) => SCRIPT_EXTENSIONS.find(value),
         Some(_) => None,
-        None => find(BINARY_PROPERTY, text).or_else(|| find(GENERAL_CATEGORY, text)),
+        None => BINARY_PROPERTY
+            .find(text)
+            .or_else(|| GENERAL_CATEGORY.find(text)),
     }
 }
 

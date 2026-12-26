@@ -3,12 +3,11 @@
 
 use super::cldr::Locale;
 use super::collation::kinds;
-use super::locale_data::{
-    CALENDARS_OF_REGION, HOUR_CYCLES_OF_REGION, LTR_SCRIPTS, RTL_SCRIPTS, WEEK_OF_REGION,
-};
+use super::locale_data::{self, LTR_SCRIPTS, RTL_SCRIPTS};
 use super::locale_tag::{self, LocaleTag, is_language, is_region, is_script, is_value, is_variant};
 use super::numbers::numbering_index;
 use super::{LOCALE, Op, arg, coerce_options, data_object, incompatible, string_array};
+use crate::packed::{texts, values};
 use crate::temporal::{self, get, string_value};
 use crate::typed_array_builtins::prototype_from_new_target;
 use crate::value::Value;
@@ -159,21 +158,18 @@ pub(super) fn preferred_region(tag: &LocaleTag) -> String {
     }
 }
 
-/// The value of the first of `keys` in a sorted table.
-fn first_of<'a, T>(table: &'a [(&str, T)], keys: &[&str]) -> Option<&'a T> {
-    keys.iter().find_map(|key| {
-        let found = table
-            .binary_search_by(|(known, _)| (*known).cmp(key))
-            .ok()?;
-        table.get(found).map(|(_, value)| value)
-    })
-}
+texts!(static HOUR_CYCLES_OF_REGION = locale_data::HOUR_CYCLES_OF_REGION, 0, 1);
+texts!(static CALENDARS_OF_REGION = locale_data::CALENDARS_OF_REGION, 0, 1);
+texts!(static WEEK_REGIONS = locale_data::WEEK_OF_REGION, 0);
+values!(static WEEKS: [u8; 4] = locale_data::WEEK_OF_REGION, 1);
 
 /// The hour cycles in common use in a locale, the preferred one first.
 pub(super) fn hour_cycles(tag: &LocaleTag) -> Vec<&'static str> {
     let region = preferred_region(tag);
     let language = format!("{}-{region}", tag.id.language);
-    first_of(&HOUR_CYCLES_OF_REGION, &[&language, &region, "001"])
+    [&language, &region, "001"]
+        .iter()
+        .find_map(|name| HOUR_CYCLES_OF_REGION.value(name))
         .map_or_else(Vec::new, |cycles| cycles.split(' ').collect())
 }
 
@@ -181,7 +177,9 @@ pub(super) fn hour_cycles(tag: &LocaleTag) -> Vec<&'static str> {
 pub(super) fn calendars(tag: &LocaleTag) -> Vec<&'static str> {
     let known = temporal::calendar::Calendar::ids();
     let region = preferred_region(tag);
-    let calendars = first_of(&CALENDARS_OF_REGION, &[&region, "001"]);
+    let calendars = [&region, "001"]
+        .iter()
+        .find_map(|name| CALENDARS_OF_REGION.value(name));
     calendars.map_or_else(Vec::new, |calendars| {
         let usable = calendars.split(' ').filter(|name| known.contains(name));
         usable.collect()
@@ -191,8 +189,12 @@ pub(super) fn calendars(tag: &LocaleTag) -> Vec<&'static str> {
 /// The first day of the week, and the first and last days of the weekend; 1 is Monday.
 fn week(tag: &LocaleTag) -> [u8; 3] {
     let region = preferred_region(tag);
-    let [mut first, start, end, _] =
-        *first_of(&WEEK_OF_REGION, &[&region, "001"]).unwrap_or(&[1, 6, 7, 1]);
+    let found = WEEK_REGIONS
+        .find(&region)
+        .or_else(|| WEEK_REGIONS.find("001"));
+    let [mut first, start, end, _] = found
+        .and_then(|row| WEEKS.get(row).copied())
+        .unwrap_or([1, 6, 7, 1]);
     let own = tag.keyword("fw");
     if let Some(day) = own.and_then(|own| WEEKDAYS.iter().position(|day| *day == own)) {
         first = day as u8 + 1;
