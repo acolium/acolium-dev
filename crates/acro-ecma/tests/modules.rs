@@ -2,7 +2,9 @@
 //! top-level await and `import()` (ECMA-262 16.2).
 use std::collections::HashMap;
 
-use acro_ecma::{Completion, Limits, ModulePhase, ModuleSource, ModuleState, Runtime};
+use acro_ecma::{
+    Completion, Limits, ModuleEvaluation, ModulePhase, ModuleSource, ModuleState, Runtime,
+};
 
 /// A runtime whose loader serves `files` by specifier, and a script global `log` array.
 fn runtime_with(files: &[(&str, &str)]) -> Runtime {
@@ -635,25 +637,35 @@ fn a_long_import_chain_links_and_evaluates_without_native_recursion() {
     );
 }
 
+fn pending(runtime: &mut Runtime, source: &str, key: &str) -> ModuleEvaluation {
+    match runtime.eval_module_phased(source, key) {
+        Ok(ModuleState::Pending(evaluation)) => evaluation,
+        state => panic!("{key} is pending, not {state:?}"),
+    }
+}
+
 #[test]
 fn a_pending_evaluation_is_observed_until_it_settles() {
     let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
-    let mut pending = |source: &str, key: &str| {
-        runtime
-            .eval_module_phased(source, key)
-            .map(|state| match state {
-                ModuleState::Pending(evaluation) => evaluation,
-                ModuleState::Fulfilled => panic!("{key} is pending"),
-            })
-    };
     let wait = "await new Promise((resolve) => { globalThis.settle = resolve; });";
-    let kept = pending(wait, "kept").expect("no error");
+    let kept = pending(&mut runtime, wait, "kept");
     runtime.collect_garbage();
     assert_eq!(runtime.module_state(kept), Ok(ModuleState::Pending(kept)));
     runtime.eval("settle()").expect("no exception");
     assert_eq!(runtime.module_state(kept), Ok(ModuleState::Fulfilled));
-    // The handle is released once the evaluation has settled.
+    // It is released once it has settled, also when another evaluation takes its place.
     assert!(runtime.module_state(kept).is_err());
+    let given_up = pending(&mut runtime, wait, "given up");
+    assert!(runtime.module_state(kept).is_err());
+    runtime.release_module_evaluation(given_up);
+    assert!(runtime.module_state(given_up).is_err());
+    let mut other = Runtime::new(Limits::default()).expect("runtime starts");
+    let foreign = pending(&mut other, wait, "foreign");
+    assert!(runtime.module_state(foreign).is_err());
+    assert_eq!(
+        other.module_state(foreign),
+        Ok(ModuleState::Pending(foreign))
+    );
 
     let source = format!("{wait} throw new RangeError('late');");
     let Ok(ModuleState::Pending(rejects)) = runtime.eval_module_phased(&source, "rejects") else {

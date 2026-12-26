@@ -167,9 +167,20 @@ pub enum ModulePhase {
 pub enum ModuleState {
     Fulfilled,
     /// A top-level await is still waiting. [`Runtime::module_state`] tells how the evaluation
-    /// stands later; [`Runtime::release_handle`] gives up on it.
-    Pending(HostHandle),
+    /// stands later; [`Runtime::release_module_evaluation`] gives up on it.
+    Pending(ModuleEvaluation),
 }
+
+/// A module evaluation that was still pending. It is not a handle on a function, and a handle on
+/// a function is not one of these:
+///
+/// ```compile_fail
+/// fn state(runtime: &mut acro_ecma::Runtime, function: acro_ecma::HostHandle) {
+///     let _ = runtime.module_state(function);
+/// }
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ModuleEvaluation(HostHandle);
 
 /// Breakdown of a separately instrumented runtime initialization.
 /// This is not measured on the ordinary `Runtime::new` path, and excludes
@@ -655,7 +666,7 @@ impl Runtime {
         match self.eval_module_phased(source, key) {
             Ok(state) => {
                 if let ModuleState::Pending(evaluation) = state {
-                    self.release_handle(evaluation);
+                    self.release_module_evaluation(evaluation);
                 }
                 Ok(Completion::Undefined)
             }
@@ -663,15 +674,20 @@ impl Runtime {
         }
     }
 
-    /// How a module evaluation that was pending stands now, or the error it rejected with. The
-    /// handle is released once the evaluation has settled.
-    pub fn module_state(&mut self, evaluation: HostHandle) -> Result<ModuleState, EvalError> {
-        let Some(promise) = self.vm.host_value(evaluation) else {
-            return Err(EvalError::Internal("released host handle"));
+    /// Stops keeping a module evaluation that was pending. It goes on, but its outcome is lost.
+    pub fn release_module_evaluation(&mut self, evaluation: ModuleEvaluation) {
+        self.vm.release_host_value(evaluation.0);
+    }
+
+    /// How a module evaluation that was pending stands now, or the error it rejected with. It is
+    /// released once it has settled.
+    pub fn module_state(&mut self, evaluation: ModuleEvaluation) -> Result<ModuleState, EvalError> {
+        let Some(promise) = self.vm.host_value(evaluation.0) else {
+            return Err(EvalError::Internal("released module evaluation"));
         };
         let settled = self.promise_settled(promise);
         if !matches!(settled, Ok(false)) {
-            self.release_handle(evaluation);
+            self.release_module_evaluation(evaluation);
         }
         Ok(if settled? {
             ModuleState::Fulfilled
@@ -751,7 +767,7 @@ impl Runtime {
             return Ok(ModuleState::Fulfilled);
         }
         match self.vm.keep_host_value(promise) {
-            Ok(evaluation) => Ok(ModuleState::Pending(evaluation)),
+            Ok(evaluation) => Ok(ModuleState::Pending(ModuleEvaluation(evaluation))),
             Err(error) => Err(evaluate(self.execution_error(error))),
         }
     }
