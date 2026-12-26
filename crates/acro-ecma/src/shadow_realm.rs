@@ -11,7 +11,7 @@ use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Vm, VmResult};
 
 /// `new ShadowRealm()`: a new realm with the default global bindings, which stays inactive
-/// until code is evaluated in it. Realms are never freed, so each lives as long as the agent.
+/// until code is evaluated in it. The collector frees the realm once nothing alive belongs to it.
 pub(crate) fn construct(vm: &mut Vm, construct: bool) -> VmResult<Value> {
     if !construct {
         return Err(vm.throw_error(ErrorKind::Type, "Constructor ShadowRealm requires 'new'"));

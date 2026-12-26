@@ -1,4 +1,79 @@
-## Test262 complete at the corrected pin, second review fixed — 2026-12-23 (latest)
+## Third review fixed, memory use reduced — 2026-12-26 (latest)
+
+**State:** acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `bcedd28`, with 0 skipped, 0 parity gaps (files and modes) and 0 baseline regressions. Every finding of the review of `dad51f0` (D1–D6, N10) is fixed. The two workloads that used most memory now peak at about a third.
+
+| Corpus | Files | acro-ecma pass | Fail |
+|---|---:|---:|---:|
+| `1ad4043d`, unmodified (the pin) | 54,022 | **54,022** | 0 |
+| Corrected baseline | 53,616 | 53,607 | 9 |
+| Historical baseline | 53,616 | 53,606 | 10 |
+
+The failures of the two old corpora are the ones the ledger document lists: upstream has since reversed those tests. Do not "fix" them.
+
+**Commits** (fast-forward on `acro-ecma/engine-2026-11`, after `dad51f0`):
+
+| Commit | Change |
+|---|---|
+| `466ad76` | The collector compacts each arena in place instead of copying it |
+| `0957b1b` | Environments are 16-byte records in an arena of their own |
+| `5388313` | Closures of the same code share their `length` and `name` cells |
+| `57bc691` | The object record is 36 bytes (was 48) |
+| `71df77d` | Handles are forwarded by bitmap ranks instead of tables |
+| `c9ab218` | A collection starts when garbage reaches half the live size |
+| `aaa2b22` | A program that does not compile leaves no names behind |
+| `fce4f0b` | ArrayBuffer bytes are packed: 2 bytes of heap per byte (was 8). They are no longer visible as indexed properties |
+| `99ca97e` (D1) | A host global that the realm refuses is an error |
+| `e1696f7` (D2) | Pending module evaluations have a type of their own, `ModuleEvaluation` |
+| `57e82ce` (D3) | A slash after a control head starts a regular expression in arrow lookahead |
+| `03eeb67` (D6) | `Segments.prototype.containing` reuses the segment found last |
+| `73c860b` (D5), `78a483a` (D4) | Runner: async modules must settle; quoted and indented metadata keys |
+| `bcedd28` (N10) | Realms are freed when nothing alive belongs to them |
+
+**Memory and speed** (review workloads, release build, median of 5 runs on this machine):
+
+| Workload | Peak before, MiB | Peak now, MiB | Total before, ms | Total now, ms |
+|---|---:|---:|---:|---:|
+| closures | 50.1 | 14.8 (30%) | 293 | 206 |
+| retained_nested_closures | 41.3 | 13.4 (32%) | 283 | 205 |
+| array_push_sum | 15.7 | 10.9 (69%) | 165 | 169 |
+| live | 13.9 | 9.4 (68%) | 26.5 | 25.2 |
+| The other ten | 5.4–6.4 | 5.3–6.2 | | |
+
+- A process that has only started the runtime uses 4.7 MiB, so the other ten workloads cannot reach a third.
+- `new Uint8Array(10485760)`: 136 MiB before, 26 MiB now.
+- 100 discarded realms: 40 KB of spare arena, no live objects. Before, 7.8 MB.
+- `constructor_objects` executes 1.1% more instructions than before; its total was 0–4% longer in two runs, which is about the noise. This is the one known cost.
+- Tried and not kept: growing a long array at the end of its arena by a quarter instead of doubling it. `array_push_sum` peaked 1.3 MiB lower, but `closures` 0.9 MiB higher.
+
+**Verification**, all at `bcedd28` unless stated:
+- The three censuses above.
+- `cargo test -p acro-ecma`: 1,089 passed.
+- `cargo test --release -p acro-ecma` (LTO off, 16 codegen units): 1,089 passed.
+- `cargo test --workspace --exclude acro-ecma`: 1,912 passed. `cargo test --workspace --examples`: 27 passed.
+- Clippy for the workspace with `-D warnings`, formatting, `scripts/assert-no-ci.sh`, `cargo +1.87.0 check -p acro-ecma --all-targets`: exit 0.
+- The reviewer's runner fixtures all have the right verdict, and the reviewer's realm measurement is flat.
+- 2,040 generated arrow heads agree with Node (196 differed before). The metadata reader agrees with PyYAML on all files of both pins.
+
+**Not verified:** Clippy 1.100 (not installed). The whole workspace on 1.87. Windows and macOS. The four-engine benchmark on this tip. The Unicode regeneration check was not repeated, because no generated data changed.
+
+**Known limits and risks:**
+- Native code that enters another realm and runs script must use `Vm::in_realm`. With a bare `enter_realm` the caller's realm could be freed meanwhile. The remaining bare uses run no script or are inside `in_realm`.
+- Realms that loaded a module are never freed, because modules are never unloaded.
+- The intermediate commits `466ad76`..`c9ab218` probably fail one test, `compile_time_names_are_charged…`, which passed before only by luck of the layout. `aaa2b22` fixes its cause.
+- `await` or `yield` before a slash, inside a function within an arrow head, is still read as an identifier. This is older than the review.
+- `containing` called with descending positions in one long line still rescans from the start of the line.
+- See "Known limits" in the sections below: default locale and time zone, word segmentation without dictionaries.
+
+**Why work stopped:** the review and the memory target are done, as far as the process floor allows.
+
+**Next bounded target:** the 4.7 MiB that an idle runtime uses.
+- First measure how it divides between the binary's pages, the allocator, and the heap of the first realm. Change nothing before that.
+- Invariants: no slower start, no slower first use of a built-in, both Test262 gates green.
+- After that: let the host set the default locale and the system time zone (described in the sections below).
+
+**Constraints:** no new pull request, no `.github/workflows/`, no force-push. Generated files are never edited by hand. MSRV 1.87.
+
+## Test262 complete at the corrected pin, second review fixed — 2026-12-23
 
 **State:** acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `5bb0a2e`, with 0 skipped, 0 parity gaps (files and modes) and 0 baseline regressions. This is the new pin.
 
@@ -44,7 +119,7 @@
 **Not verified:** Clippy 1.100 (not installed). The whole workspace on 1.87. A run on Windows or macOS. The four-engine benchmark on this tip.
 
 **Known limits:**
-- Realms are never freed (rest of N10). The heap limit bounds them.
+- Realms were never freed. Since fixed, see the section above.
 - See "Known limits" in the next section: default locale and time zone, word segmentation without dictionaries.
 
 **Why work stopped:** the target is reached: both Test262 gates and the review findings, except for freeing realms.

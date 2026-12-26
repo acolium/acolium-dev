@@ -21,7 +21,7 @@ There are two gates, and a run must pass both:
 - **Conformance:** every test file passes, and none is skipped.
 - **Parity:** no file and no mode passes in QuickJS-NG and fails here, and no path of the baseline stops passing.
 
-## Results at `5bb0a2e`
+## Results at `bcedd28`
 
 | Corpus | Files | acro-ecma pass | Fail | Skip | Oracle pass | File gap | Mode gap |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -29,9 +29,10 @@ There are two gates, and a run must pass both:
 | Corrected baseline | 53,616 | 53,607 | 9 | 0 | 44,486 | 9 | 18 |
 | Historical baseline | 53,616 | 53,606 | 10 | 0 | 44,487 | 10 | 19 |
 
+- The results at `5bb0a2e` were the same.
 - The first row is the gate. The other two are kept for comparison.
 - **Corrected baseline:** `d53ebc8b` with one file replaced by the upstream correction. Nothing else differs.
-- **Historical baseline:** `d53ebc8b` unmodified. Its last run before the correction, at `9587ff4`, passed 53,614 files. At `5bb0a2e` it fails the original Annex B test and the nine files below.
+- **Historical baseline:** `d53ebc8b` unmodified. Its last run before the correction, at `9587ff4`, passed 53,614 files. It now fails the original Annex B test and the nine files below.
 
 ### Nine files of the old pin that upstream has reversed
 
@@ -81,9 +82,9 @@ git -C target/test262 checkout FETCH_HEAD -- test/annexB/language/function-code/
 
 - Each test runs in the modes its flags allow: sloppy and strict, `onlyStrict`, `noStrict`, `raw` (no harness), or `module`. The ledger records every mode.
 - The harness is a script of its own, evaluated before the test in the same realm: `assert.js`, `sta.js`, `doneprintHandle.js` for `async`, then the test's `includes`.
-- An unknown metadata layout, flag or phase fails the test. The metadata of all files of both pins was compared with a YAML library: no difference.
+- An unknown metadata layout, flag or phase fails the test. Keys may be quoted or uniformly indented. The metadata of all files of both pins was compared with a YAML library: no difference.
 - A `negative` test passes only when the phase and the constructor of the error are the expected ones.
-- An `async` test passes when one printed message is exactly `Test262:AsyncTestComplete` and none starts with `Test262:AsyncTestFailure:`. Each `print` call is one message, whatever line breaks it has.
+- An `async` test passes when one printed message is exactly `Test262:AsyncTestComplete` and none starts with `Test262:AsyncTestFailure:`. Each `print` call is one message, whatever line breaks it has. An `async` module must also have settled.
 - A module whose top-level await is still pending after the event loop ran has failed. One that settles in the event loop is judged by its result.
 - `$262` has `createRealm`, `evalScript`, `detachArrayBuffer`, `gc`, `IsHTMLDDA`, `AbstractModuleSource` and `agent`.
 - Each run has a deadline of 10 seconds per engine and mode. A mode that exceeds the default limits is run once more with larger ones, and the ledger marks it `+retry`.

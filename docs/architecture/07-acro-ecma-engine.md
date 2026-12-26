@@ -2,14 +2,16 @@
 
 Status 2026-12-23: staged engine on branch `acro-ecma/engine-2026-11`, proposed for merge into `main` by pull request. The sections marked as the 2026-11-03 snapshot describe that date and are kept for history. The engine is not yet used by `acro-script`, which still runs the frozen QuickJS-NG engine through `vendor/rquickjs`.
 
-## Status 2026-12-23
+## Status 2026-12-26
 
 The sections after this one describe the dates in their titles and are kept for history.
 
 - **Conformance:** acro-ecma passes all 54,022 files of Test262 `1ad4043dde692c50c4fe9da7501784ff1526f403`, including `intl402` and `staging`, with none skipped. No file or mode that QuickJS-NG passes fails. Results, digests and the runner's rules are in the [Test262 ledger](../evidence/test262-acro-ledger.md).
 - **Annex B functions in blocks:** such a function gets a `var` binding unless a parameter has its name (B.3.2.1). `arguments` is no exception: only an explicit parameter named `arguments` prevents the binding. A `var arguments` starts as the arguments object, and evaluating the declaration assigns the function.
-- **Modules:** `Runtime::eval_module_phased` returns `ModuleState::Pending` with a handle while a top-level await waits. A host with an event loop asks `Runtime::module_state` again afterwards.
-- **Realms:** `Temporal` and `Intl` are built only when the host defines them. A further realm costs about 78 KB of the heap limit and is never freed, because realm ids are also held on the native call stack, which the collector does not see.
+- **Modules:** `Runtime::eval_module_phased` returns `ModuleState::Pending` with a handle while a top-level await waits. A host with an event loop asks `Runtime::module_state` again afterwards. The handle has a type of its own, `ModuleEvaluation`, so it cannot be mixed up with a value handle.
+- **Realms:** `Temporal` and `Intl` are built only when the host defines them. A further realm costs about 78 KB of the heap limit. The collector frees it, and its id is used again, once nothing alive belongs to it: no function, regular expression or `ShadowRealm`, no frame, and no native caller that returns to it. Native code must enter another realm through `Vm::in_realm`, which records the caller. Realms that loaded a module stay, because modules are never unloaded.
+- **Heap layout:** an object record is 36 bytes. Environments are 16-byte records in an arena of their own. Closures of the same code share the cells for `length` and `name` until one of them changes. The bytes of an `ArrayBuffer` are packed four to an 8-byte cell.
+- **Collection:** it runs when garbage reaches half the live size, and compacts each arena in place. Its scratch memory is one bit per record and cell, with ranks to forward handles, the mark stack, and tables for live WeakMaps.
 - **Memory outside `heap_bytes`:** static data (locales, collation, time zones, Unicode tables), the table of case variants (built once per process) and the date patterns kept for the last 8 pairs of locale and calendar. All are bounded by the data, not by script input.
 - **Generated data** is checked out with LF line ends (`.gitattributes`), because its indexes are byte offsets.
 
@@ -99,8 +101,8 @@ Deliberate differences from node: `Promise.any` rejects with an AggregateError t
 |---|---|---|
 | Values | `value.rs` | 8-byte NaN-boxed words; heap handles are 32-bit indices tagged in the quiet-NaN space. |
 | Strings | `string.rs`, `heap.rs` | Canonical Latin-1 or UTF-16 storage, so derived equality is JavaScript equality. Concatenations of 64+ units are rope nodes, flattened in place on the first content read. |
-| Heap | `heap.rs` | Struct-of-records objects (at most 48 bytes) with shared hidden-class shapes. Property slots and elements live in two contiguous slabs. Objects past 64 properties become dictionaries. |
-| Collector | `heap.rs` | Exact mark-compact over all arenas with handle forwarding. Runs only at interpreter safepoints, and is inhibited while native code holds raw values. Compaction keeps bounded growth headroom (50%) so appends stay amortized O(1).  Compiled code is collected too: code with no active frame, live closure or enclosing live code is freed and its slot reused, and eval also collects when the code registered since the last collection exceeds the live amount (at least 1,024 slots). |
+| Heap | `heap.rs` | Struct-of-records objects (36 bytes) with shared hidden-class shapes. Property slots and elements live in two contiguous slabs. Objects past 64 properties become dictionaries. |
+| Collector | `heap.rs` | Exact mark-compact over all arenas, in place, with handle forwarding by bitmap ranks. Runs only at interpreter safepoints, and is inhibited while native code holds raw values. Compaction keeps bounded growth headroom (50%) so appends stay amortized O(1).  Compiled code is collected too: code with no active frame, live closure or enclosing live code is freed and its slot reused, and eval also collects when the code registered since the last collection exceeds the live amount (at least 1,024 slots). |
 | Front end | `lexer.rs`, `parser.rs`, `ast.rs` | Hand-written lexer and recursive-descent parser with automatic semicolon insertion and deterministic error positions. |
 | Compiler | `compiler.rs`, `compiler/emit.rs` | Static scope resolution. Bindings captured by nested functions live in heap environments; everything else is a frame register. Temporal dead-zone checks are skipped when a reference provably follows its declaration. Per-iteration `let` environments are supported. |
 | Bytecode | `bytecode.rs` | 8-byte accumulator/register instructions. Fused compare-and-branch, in-place register increments, and call windows that become the callee frame without copying. |
