@@ -1751,7 +1751,10 @@ impl Vm {
     /// Keep exactly the generic frame's stack limits, argument window, local
     /// initialization and commit-after-reservation discipline. A failed push
     /// cannot expose a partly installed Frame to GC or exception unwinding.
-    #[inline]
+    ///
+    /// Inlined, so that the frame is written where it stays. Built elsewhere and then copied, it
+    /// is read back in larger pieces than it was written, for which the CPU has to wait.
+    #[inline(always)]
     fn push_simple_frame(
         &mut self,
         frame: Frame,
@@ -1785,6 +1788,29 @@ impl Vm {
         }
         self.frames.push(frame);
         Ok(())
+    }
+
+    /// [`Self::push_simple_frame`] for a call from the interpreter, which is large enough without
+    /// a copy of it. `layout` is the frame size, the parameter count and whether the receiver is
+    /// the global object.
+    #[inline(never)]
+    fn enter_simple(
+        &mut self,
+        code: u32,
+        env: u32,
+        callee: Value,
+        window: usize,
+        argc: usize,
+        layout: (u16, u16, bool),
+    ) -> VmResult<()> {
+        let (frame_size, param_count, global_this) = layout;
+        self.push_simple_frame(
+            Self::new_frame(code, window, env, callee, false),
+            argc,
+            usize::from(frame_size),
+            usize::from(param_count),
+            global_this,
+        )
     }
 
     fn push_frame(&mut self, frame: Frame, argc: usize) -> VmResult<()> {
@@ -2209,6 +2235,7 @@ impl Vm {
 
     /// `new` on a function that needs nothing but its receiver and arguments in the new frame.
     /// The result is `false`, with nothing done, for any other callee.
+    #[inline(never)]
     fn construct_plainly(&mut self, function: Value, window: usize, argc: usize) -> VmResult<bool> {
         let Some(object) = function.as_object() else {
             return Ok(false);
@@ -3899,16 +3926,18 @@ impl Vm {
                                 "Class constructor cannot be invoked without 'new'",
                             ));
                         }
-                        let frame = Self::new_frame(callee_code, window, env, function, false);
                         if let Some((frame_size, param_count, global_this)) = simple {
-                            tri!(self.push_simple_frame(
-                                frame,
+                            let layout = (frame_size as u16, param_count as u16, global_this);
+                            tri!(self.enter_simple(
+                                callee_code,
+                                env,
+                                function,
+                                window,
                                 argc,
-                                frame_size,
-                                param_count,
-                                global_this
+                                layout
                             ));
                         } else {
+                            let frame = Self::new_frame(callee_code, window, env, function, false);
                             tri!(self.push_frame(frame, argc));
                         }
                         load_top!();
