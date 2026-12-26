@@ -194,3 +194,43 @@ fn a_long_array_of_holes_is_filled_in_any_order() {
         "50000,false,1,13,50000,2,,30001,30002,30001,30002,3,5,30001"
     );
 }
+
+#[test]
+fn a_sloppy_function_that_needs_this_gets_an_object() {
+    let code = r#"
+        const out = [], global = globalThis;
+        const kind = (value) => value === global ? "global" : typeof value;
+        function plain() { return kind(this); }
+        function arrow() { return (() => kind(this))(); }
+        function byDefault(value = this) { return kind(value); }
+        function byEval() { return kind(eval("this")); }
+        function byArrowEval() { return (() => kind(eval("this")))(); }
+        function none(x) { return x === undefined ? "none" : none(); }
+        function nested() { function inner() { return kind(this); } return inner() + inner.call(1); }
+        function* steps() { yield kind(this); }
+        function inWith() { with ({}) { return kind(this); } }
+        function computed() { return { [kind(this)]: 1, m() { return kind(this); } }; }
+        function shown() { this.seen = 1; return kind(this); }
+        for (const f of [plain, arrow, byDefault, byEval, byArrowEval, none, nested, inWith]) {
+            out.push(f(), f.call(null), f.call(5), f.call({}), [0].map(f)[0]);
+        }
+        out.push(steps().next().value, steps.call("s").next().value);
+        out.push(Object.keys(computed()).join(), Object.keys(computed.call(true)).join());
+        out.push(shown(), global.seen, new shown().seen);
+        out.push((function () { "use strict"; return kind(this); })());
+        out.join(" ")
+    "#;
+    let each = "global global object object";
+    let expected = [
+        format!("{each} global"),
+        format!("{each} global"),
+        format!("{each} number"),
+        format!("{each} global"),
+        format!("{each} global"),
+        "none none none none none".to_owned(),
+        ["globalobject"; 5].join(" "),
+        format!("{each} global"),
+        "global object global,m object,m global 1 1 undefined".to_owned(),
+    ];
+    assert_eq!(eval(code), expected.join(" "));
+}

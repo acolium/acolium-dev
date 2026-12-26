@@ -1060,6 +1060,8 @@ struct JumpContext {
 }
 
 struct FnState {
+    /// Whether code reads `this`, or an environment holds it.
+    reads_this: bool,
     /// A reference resolved to an environment in an enclosing function (or
     /// the same reference made by a descendant) needs this function to carry
     /// its parent's environment into later calls.
@@ -1473,6 +1475,7 @@ impl Compiler<'_> {
         let first_local = params + 1;
         FnState {
             needs_parent_env: false,
+            reads_this: false,
             arguments_reg: None,
             own_name: None,
             reads_own_arguments: false,
@@ -1560,6 +1563,7 @@ impl Compiler<'_> {
             is_class_constructor: false,
             is_derived: state.derived,
             needs_parent_env: state.needs_parent_env,
+            reads_this: state.reads_this,
             length: 0,
             name: std::rc::Rc::from(Vec::new()),
             globals: state.globals,
@@ -1829,6 +1833,9 @@ impl Compiler<'_> {
                     let slot = scope.env_size;
                     scope.env_size = slot.checked_add(1).ok_or_else(|| too_large(pos))?;
                     copies.push((source, slot));
+                    if &*decl.name == THIS {
+                        self.f().reads_this = true;
+                    }
                     Loc::Env { level, slot }
                 }
                 _ => Loc::Reg(self.temp(pos)?),
@@ -1950,6 +1957,9 @@ impl Compiler<'_> {
                     for enclosing_child in &mut self.fns[fn_index + 1..] {
                         enclosing_child.needs_parent_env = true;
                     }
+                }
+                if same_fn && name == THIS {
+                    self.f().reads_this = true;
                 }
                 return resolved;
             }

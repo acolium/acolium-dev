@@ -1149,7 +1149,7 @@ fn register_codes(
             || template.new_target_reg.is_some()
         {
             bytecode::FrameEntry::General
-        } else if template.is_arrow || template.is_strict {
+        } else if template.is_arrow || template.is_strict || !template.reads_this {
             bytecode::FrameEntry::Plain
         } else {
             bytecode::FrameEntry::Sloppy

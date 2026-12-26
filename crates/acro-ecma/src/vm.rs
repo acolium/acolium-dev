@@ -3311,18 +3311,9 @@ impl Vm {
                 }
             };
         }
-        macro_rules! load_top {
-            () => {{
-                // Only code/base/pc are needed at a frame handoff. Retained
-                // closures and recursive calls keep many frames live, so do
-                // not materialize a copy of the whole Frame (including its
-                // Value roots) at every call and return.
-                let Some(top) = self.frames.last() else {
-                    return Exit::Error(Exn::Internal("dispatch without frame"));
-                };
-                let next_index = top.code as usize;
-                base = top.base as usize;
-                pc = top.pc as usize;
+        macro_rules! run_code {
+            ($index:expr) => {
+                let next_index = $index;
                 if code_index != next_index {
                     let Some(next) = self.codes.get(next_index) else {
                         return Exit::Error(Exn::Internal("bad code index"));
@@ -3337,6 +3328,21 @@ impl Vm {
                 }
                 // Recursive calls retain the same code; its slot remains rooted by
                 // the active frames, so no Rc increment/decrement is needed.
+            };
+        }
+        macro_rules! load_top {
+            () => {{
+                // Only code/base/pc are needed at a frame handoff. Retained
+                // closures and recursive calls keep many frames live, so do
+                // not materialize a copy of the whole Frame (including its
+                // Value roots) at every call and return.
+                let Some(top) = self.frames.last() else {
+                    return Exit::Error(Exn::Internal("dispatch without frame"));
+                };
+                let next_index = top.code as usize;
+                base = top.base as usize;
+                pc = top.pc as usize;
+                run_code!(next_index);
             }};
         }
 
@@ -4319,7 +4325,10 @@ impl Vm {
                             let frame = Self::new_frame(callee_code, window, env, function, false);
                             tri!(self.push_frame(frame, argc));
                         }
-                        load_top!();
+                        // The new frame starts with these values, so it is not read back.
+                        base = window;
+                        pc = 0;
+                        run_code!(callee_code as usize);
                     } else {
                         // Avoid generic native argument copying and dispatch for the common
                         // single-element Array.prototype.push and zero-argument pop calls.

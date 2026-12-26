@@ -728,7 +728,7 @@ pub(crate) fn fuse_load_store(instrs: &mut [Instr]) {
 pub enum FrameEntry {
     /// Frame must materialize implicit bindings or run complex setup.
     General,
-    /// Strict or arrow function: the receiver is never converted here.
+    /// Strict or arrow function, or one that does not read `this`: the receiver is not converted.
     Plain,
     /// Sloppy function: object receivers pass through and nullish ones
     /// are replaced with the global object.
@@ -852,6 +852,8 @@ pub struct CodeTemplate {
     pub unmapped_arguments: bool,
     pub is_class_constructor: bool,
     pub is_derived: bool,
+    /// Whether the code needs `this`, which a sloppy function otherwise leaves as it was passed.
+    pub reads_this: bool,
     pub needs_parent_env: bool,
     pub length: u16,
     pub name: std::rc::Rc<[u16]>,
