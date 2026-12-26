@@ -830,16 +830,46 @@ fn parse_meta(source: &str) -> Result<Meta, String> {
     let text = source[body..body + length]
         .replace("\r\n", "\n")
         .replace('\r', "\n");
-    let mut lines = text.lines().peekable();
+    let is_content = |line: &&str| !without_comment(line).is_empty();
+    let first = text.lines().find(is_content).unwrap_or_default();
+    if first.starts_with(char::is_whitespace) && first.trim_start().starts_with(['{', '-'])
+        || first.starts_with('{')
+    {
+        return Err("unsupported layout of the frontmatter".into());
+    }
+    // The keys may be indented, all by the same spaces.
+    let indent = &first[..first.len() - first.trim_start().len()];
+    let mut lines = Vec::new();
+    for line in text.lines() {
+        match line.strip_prefix(indent) {
+            Some(line) => lines.push(line),
+            None if is_content(&line) => {
+                return Err("unsupported indentation of the frontmatter".into());
+            }
+            None => lines.push(""),
+        }
+    }
+    let mut lines = lines.into_iter().peekable();
     while let Some(line) = lines.next() {
-        if line.starts_with(char::is_whitespace) {
+        if line.starts_with(char::is_whitespace) || line.starts_with('#') {
             continue;
         }
-        let Some((key, value)) = line.split_once(':') else {
+        if line.starts_with("? ") {
+            return Err("unsupported key notation".into());
+        }
+        let Some((name, value)) = line.split_once(':') else {
             continue;
         };
-        let key = key.trim();
-        if !matches!(key, "flags" | "includes" | "negative") {
+        let key = scalar(name).unwrap_or_default();
+        let key = key.as_str();
+        let known = ["flags", "includes", "negative"];
+        if !known.contains(&key) {
+            // A tag, an escape or another notation around one of the names would hide it.
+            if key.is_empty()
+                && (name.contains('\\') || known.iter().any(|known| name.contains(known)))
+            {
+                return Err(format!("unsupported key `{name}`"));
+            }
             continue;
         }
         // The value: what follows the key, and the lines that belong to it, without comments.
@@ -1286,7 +1316,7 @@ fn oracle_run(run: &Run<'_>, heap_bytes: Option<usize>) -> Result<Outcome, Outco
             return Ok(TestOutcome::Completed);
         }
         match ctx.eval::<String, _>("__t262_out") {
-            Ok(text) => Ok(async_outcome(&text)),
+            Ok(text) => Ok(async_outcome(&text, !pending)),
             Err(error) => Err(oracle_error(&ctx, error, OraclePhase::Script)),
         }
     })
@@ -1665,6 +1695,10 @@ mod tests {
             "negative: {phase: runtime, type: TypeError}",
             "negative: {\n  type: 'TypeError',\n  phase: runtime,\n  }",
             "info: |\n  negative:\n    phase: parse\nnegative:\n  type: TypeError\n  phase: runtime",
+            "\"negative\": {phase: runtime, type: TypeError}",
+            "'negative' :\n  phase: runtime\n  type: TypeError",
+            "  # why\n\n  negative:\n    phase: runtime\n    type: TypeError\n  flags: []",
+            " info: |\n   negative:\n negative: {phase: runtime,\n   type: TypeError}",
         ] {
             let meta = meta(text).expect(text);
             assert_eq!(meta.negative, expected, "{text}");
@@ -1674,6 +1708,7 @@ mod tests {
             "flags: [async,\n  module]",
             "flags:\n  - async\n\n  - module",
             "flags:\n- async\n- module",
+            "  \"flags\":\n  - async\n  - module",
         ] {
             assert_eq!(meta(text).expect(text).flags, ["async", "module"], "{text}");
         }
@@ -1688,6 +1723,11 @@ mod tests {
             "flags: async",
             "flags: [asink]",
             "includes: [a.js",
+            "{negative: {phase: runtime, type: TypeError}}",
+            "!!str negative: {phase: runtime, type: TypeError}",
+            "? negative\n: {phase: runtime, type: TypeError}",
+            "\"neg\\u0061tive\": {phase: runtime, type: TypeError}",
+            "  info: a\nnegative: {phase: runtime, type: TypeError}",
         ] {
             assert!(meta(text).is_err(), "{text}");
         }
