@@ -13,7 +13,7 @@ use crate::builtins::iter_result;
 use crate::string::JsStr;
 use crate::temporal::{options_object, string_value};
 use crate::typed_array_builtins::prototype_from_new_target;
-use crate::value::Value;
+use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Vm, VmResult};
 
 const GRANULARITY: [&str; 3] = ["grapheme", "word", "sentence"];
@@ -360,19 +360,50 @@ fn segment_end(
     }
 }
 
+/// How many code units of a text one remembered boundary stands for.
+const MARK_SPAN: usize = 256;
+
+/// The last remembered boundary in `known..=index`, or `known`. `marks` holds four bytes for each
+/// `MARK_SPAN` code units: a boundary in them plus one, or zero.
+fn marked_start(vm: &mut Vm, marks: ObjRef, index: usize, known: usize) -> VmResult<usize> {
+    let mut span = index / MARK_SPAN + 1;
+    let first = known / MARK_SPAN;
+    while span > first {
+        span -= 1;
+        vm.charge_native_work(1)?;
+        let raw = vm.heap.read_bytes(marks, span * 4, 4)?;
+        let boundary = u64::from_le_bytes(raw) as usize;
+        if boundary > known && boundary <= index + 1 {
+            return Ok(boundary - 1);
+        }
+    }
+    Ok(known)
+}
+
 /// The segment that contains the code unit `index`: its start, its end and whether it is like a
-/// word. `known` is the start of some segment.
+/// word. `known` is the start of some segment. The boundaries on the way are remembered in
+/// `marks`, so that going backward through a text does not read each line again from its start.
 fn segment_with(
     scanner: &mut Scanner<'_>,
     index: usize,
     known: usize,
+    marks: Option<ObjRef>,
     granularity: usize,
     greek: bool,
 ) -> VmResult<(usize, usize, bool)> {
+    let mut known = if known <= index { known } else { 0 };
+    if let Some(marks) = marks {
+        known = marked_start(scanner.vm, marks, index, known)?;
+    }
     // Every granularity has a boundary after a line feed, so the search can start there.
-    let known = if known <= index { known } else { 0 };
     let mut start = scanner.line_start(known, index)?;
+    let mut marked = usize::MAX;
     loop {
+        if let Some(marks) = marks.filter(|_| start / MARK_SPAN != marked) {
+            marked = start / MARK_SPAN;
+            let raw = (start as u64 + 1).to_le_bytes();
+            scanner.vm.heap.write_bytes(marks, marked * 4, 4, raw)?;
+        }
         let (end, word) = segment_end(scanner, start, granularity, greek)?;
         if end > index || end <= start {
             return Ok((start, end, word));
@@ -463,7 +494,8 @@ fn wrong_receiver(vm: &mut Vm, method: &str) -> Exn {
 /// Runs the Segmenter function `op`. A Segments object has the slots string, granularity, whether
 /// the locale is Greek, and the start of the segment found last, from where the next search goes
 /// on. Then come the rest of that segment: its end, whether it is like a word, and its text, which
-/// is undefined before the first search. An iterator has only the first four, with its position in
+/// is undefined before the first search. The last slot has the boundaries that `segment_with`
+/// remembers, from the first search that goes backward. An iterator has only the first four, with its position in
 /// place of the start.
 pub(super) fn dispatch(vm: &mut Vm, op: Op, this: Value, args: &[Value]) -> VmResult<Value> {
     match op {
@@ -476,7 +508,9 @@ pub(super) fn dispatch(vm: &mut Vm, op: Op, this: Value, args: &[Value]) -> VmRe
             let proto = vm.realm.intl_protos[usize::from(SEGMENTS)];
             let zero = Value::number(0.0);
             let undefined = Value::UNDEFINED;
-            let slots = [string, slots[1], slots[2], zero, zero, undefined, undefined];
+            let slots = [
+                string, slots[1], slots[2], zero, zero, undefined, undefined, undefined,
+            ];
             super::alloc(vm, SEGMENTS, proto, &slots)
         }
         Op::SegmenterResolvedOptions => {
@@ -509,8 +543,18 @@ pub(super) fn dispatch(vm: &mut Vm, op: Op, this: Value, args: &[Value]) -> VmRe
                 let word = slots[5] == Value::bool(true);
                 return segment_data(vm, slots[0], granularity, slots[6], known, word);
             }
+            let marks = match slots[7].as_object() {
+                None if index < known => {
+                    let spans = flat(vm, slots[0])?.len() / MARK_SPAN + 1;
+                    vm.charge_native_work(spans as u64)?;
+                    let marks = vm.heap.alloc_bytes(spans as u32 * 4)?;
+                    set_slot(vm, this, 7, Value::object(marks))?;
+                    Some(marks)
+                }
+                marks => marks,
+            };
             let (start, end, word) = scan(vm, slots[0], |scanner| {
-                segment_with(scanner, index, known, granularity, greek)
+                segment_with(scanner, index, known, marks, granularity, greek)
             })?;
             let segment = segment_text(vm, slots[0], start, end)?;
             for (slot, value) in [

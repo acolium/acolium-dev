@@ -196,3 +196,46 @@ fn searches_in_any_order_agree_with_iteration() {
     let wrong = runtime.eval("wrong.join()").expect("result");
     assert_eq!(wrong.to_js_string(), "");
 }
+
+/// Going back through a long line reads each part of it only a few times.
+#[test]
+fn searches_in_descending_order_do_not_start_again() {
+    for (granularity, text) in [
+        ("grapheme", "'ab'.repeat(10000)"),
+        ("word", "'ab '.repeat(6667)"),
+        ("sentence", "'Ab. '.repeat(5000)"),
+    ] {
+        // Starting again from the start of the line would take 200,000,000 steps.
+        let mut runtime = segments_with_budget(12_000_000, granularity, text);
+        let source = "let seen = 0, last = text.length;
+            for (let index = text.length - 1; index >= 0; index = last - 1) {
+                last = segments.containing(index).index;
+                seen++;
+            }
+            seen === [...segments].length";
+        let value = runtime.eval(source).expect("within the budget");
+        assert_eq!(value.to_js_string(), "true", "{granularity}");
+    }
+}
+
+#[test]
+fn searches_in_a_long_text_agree_with_iteration() {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+    runtime.define_intl("Intl").expect("Intl");
+    let source = "var wrong = [], seed = 1;
+        var text = ('One two. \\ud83d\\udc68\\u200d\\ud83d\\udc69 ' + 'x'.repeat(700) + '! e\\u0301 3.5\\n').repeat(4);
+        for (var granularity of ['grapheme', 'word', 'sentence']) {
+            var segments = new Intl.Segmenter('en', { granularity }).segment(text);
+            var starts = [];
+            for (var { index, segment } of segments) for (var i = 0; i < segment.length; i++) starts.push(index);
+            for (var i = 0; i < 600; i++) {
+                seed = (seed * 48271) % 2147483647;
+                // Steps back, with jumps between them.
+                var at = i % 7 ? Math.max(0, at - seed % 300) : seed % text.length;
+                if (segments.containing(at).index !== starts[at]) wrong.push(granularity + at);
+            }
+        }
+        wrong.join()";
+    let value = runtime.eval(source).expect("result");
+    assert_eq!(value.to_js_string(), "");
+}
