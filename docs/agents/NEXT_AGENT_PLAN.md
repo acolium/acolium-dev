@@ -1,4 +1,71 @@
-## Fourth review fixed, faster interpreter — 2026-12-26 (latest)
+## Fifth review fixed, less memory — 2026-12-26 (latest)
+
+**State:** acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `5a63610`, with 0 skipped, 0 parity gaps (files and modes) and 0 baseline regressions. All six findings of the review of `04401fa` are fixed.
+
+| Corpus | Files | acro-ecma pass | Fail |
+|---|---:|---:|---:|
+| `1ad4043d`, unmodified (the pin) | 54,022 | **54,022** | 0 |
+| Corrected baseline | 53,616 | 53,607 | 9 |
+| Historical baseline | 53,616 | 53,606 | 10 |
+
+**Commits** (fast-forward on `acro-ecma/engine-2026-11`, after `04401fa`):
+
+| Commit | Change |
+|---|---|
+| `4323776` (F1) | A script's text belongs to its code, so it is charged once and released with it |
+| `d341025` (F3) | The `length` descriptor of an array with gaps |
+| `520f7fa` (F6) | `NaN` and `Infinity` after a dot are invalid typed array indices |
+| `cce6f0d` | A function's `prototype` exists before a cached add. Found while fixing F6 |
+| `9ffbe66` (F2, F5) | Names are freed when other data needs the memory. Weakly held symbols are collected. Symbols are charged in full, and cost 9 bytes instead of about 70 |
+| `d05e30d` | Tables of text without pointers |
+| `d5a62cd` | Eight bytes of a buffer in a word instead of four |
+| `0ce155d`, `72d4642` (F4) | `'text' + integer` without a string of the integer. Fewer allocations for a new regular expression |
+| `5a63610` | The collection trigger and marking are as cheap as before `9ffbe66`, nearly |
+
+**Memory**, `04401fa` → now:
+
+| What | Before | Now |
+|---|---:|---:|
+| Private memory of an idle process | 688 kB | 444 kB |
+| Size of the benchmark program | 10.1 MB | 9.6 MB |
+| `new Uint8Array(16 MiB)` and a copy, peak resident | 71 MiB | 38 MiB |
+| 100,000 live symbols, charged | 10.7 MB | 2.6 MB |
+| 80,000 distinct names dropped, left after two collections | 11.0 MB | 0.2 MB |
+
+- Peak resident memory of all 14 review workloads is lower, by 0.1–0.3 MiB. That is mostly the idle part.
+- **Not lower:** the bytes that the arenas *reserve* at the peak, measured with Massif. `closures` 13.56 → 14.39 MB, `retained_nested_closures` 10.56 → 11.46 MB, the other two measured the same. The arenas double at other sizes. The extra part is never written, so it is not resident.
+- A started realm uses about 180 kB of heap. What remains of an idle process is program and libc pages, which processes share.
+- Tried and not kept: a mark stack that grows as needed. It reserved 8–9% less at the peak, resident memory was the same, and collections were 4% slower. Packed mark bits were measured slower earlier (see `MarkBits`).
+
+**Speed:**
+- `regexp_churn` 0.90 → 0.69 ms, `regexp_copy_churn` 5.6 → 4.8, `regexp_flag_override_churn` 4.5 → 3.8 (warm, median of 9 runs). The 16 MiB buffer workload takes about a quarter less time.
+- `closures` executes 1.4% more instructions than at `04401fa`: the collector has one more arena. Its time was 2–3% longer, within the noise of this machine. This is the one known cost.
+- Against QuickJS-NG (`parity_bench --samples 15`, three runs): geometric mean 1.65, 1.64 and 1.63 over the 13 workloads. The lowest workload is `fib_recursive` with 1.02, 1.02 and 1.14, then `regexp_churn` with 1.30, 1.29 and 1.25. No workload is below 1.0, but the margin of `fib_recursive` is no larger than the noise. Three runs at `72d4642` gave it 1.02, 1.03 and 1.00.
+
+**Verification**, all at `5a63610` unless stated:
+- The three censuses above, and one with a collection every 97 allocations, a name sweep in each and symbols traced in every second one: 54,022 of 54,022.
+- `cargo test -p acro-ecma`: 1,139 passed. The same in release (LTO off, 16 codegen units): 1,139 passed.
+- `cargo test --workspace --exclude acro-ecma`: 1,912 passed. `cargo test --workspace --examples`: 27 passed.
+- Clippy for the workspace with `-D warnings`, formatting, `scripts/assert-no-ci.sh`, `cargo +1.87.0 check -p acro-ecma --all-targets`: exit 0.
+- The reviewer's checks: dead names, weak symbols, source charge, retained names; array lengths and typed array names at `72d4642`. 6,000 generated cache programs and 600 heap programs against Node 22: 7 differ. In six, V8 throws a ReferenceError that the specification does not ask for, as the review says. In one (`cache1/0415`), Node 22 seals a typed array with elements, which the specification and Test262 refuse; `04401fa` gave the same result as now.
+- The changed generators (Unicode, CLDR, locale data, time zones) reproduce the files that are checked in, at `72d4642`.
+
+**Not verified:** Clippy 1.100 (not installed). The whole workspace on 1.87. Windows and macOS. The four-engine benchmark. The reviewer's own forced-collection build (ours is a similar patch).
+
+**Known limits and risks:**
+- A FinalizationRegistry keeps the held value of a dead target until the host runs the cleanup task. A loop that registers and never lets it run fills the heap, by design.
+- The spare room of the name tables is measured once per collection, so the next collection can come later by less than that room.
+- Native code that keeps a name across a safepoint must keep it reachable from the roots. Native code that enters another realm and runs script must use `Vm::in_realm`.
+- See "Known limits" in the sections below: default locale and time zone, word segmentation without dictionaries.
+
+**Why work stopped:** the findings are fixed, and the measured candidates for less memory are used or ruled out.
+
+**Next bounded target:** a margin for `fib_recursive` against QuickJS-NG (calls and returns), and a release policy that names the machine, the compiler and the number of runs, as F4 suggests. Whether to go further in speed with a compiling tier is still the owner's decision (see the section below).
+- Invariants: both Test262 gates green, the resident peaks above not exceeded, no unsafe code in the crate, MSRV 1.87.
+
+**Constraints:** no new pull request, no `.github/workflows/`, no force-push. Generated files are never edited by hand.
+
+## Fourth review fixed, faster interpreter — 2026-12-26
 
 **State:** acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `5130062`, with 0 skipped, 0 parity gaps (files and modes) and 0 baseline regressions. The findings F1, F2, F3, F5 and F6 of the review of `aa3c83d` are fixed. F4 (speed) is improved but not finished: the sum of the benchmark times fell to two thirds, where the owner asked for one third.
 
