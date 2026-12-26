@@ -71,23 +71,25 @@ pub fn exponentiate(base: f64, exponent: f64) -> f64 {
     base.powf(exponent)
 }
 
-/// ECMA-262 Number::remainder. Integers below 2^53 use exact integer division instead of
+/// ECMA-262 Number::remainder. Whole numbers use exact integer division instead of
 /// `fmod`; the result keeps the dividend's sign, including negative zero.
 #[inline]
 #[must_use]
 pub fn remainder(dividend: f64, divisor: f64) -> f64 {
-    const EXACT: f64 = 9_007_199_254_740_992.0;
-    if dividend.fract() == 0.0
-        && divisor.fract() == 0.0
-        && dividend.abs() < EXACT
-        && divisor.abs() < EXACT
-        && divisor != 0.0
-    {
-        let result = (dividend as i64) % (divisor as i64);
-        if result == 0 && dividend.is_sign_negative() {
-            return -0.0;
+    // A number that is not whole, or not in range, does not come back from the cast as it was.
+    let (whole, by) = (dividend as i64, divisor as i64);
+    if whole as f64 == dividend && by as f64 == divisor && by > 0 && by != i64::MAX {
+        if whole == 0 {
+            return dividend;
         }
-        return result as f64;
+        if whole != i64::MAX {
+            let rest = whole % by;
+            return if rest == 0 && whole < 0 {
+                -0.0
+            } else {
+                rest as f64
+            };
+        }
     }
     dividend % divisor
 }
