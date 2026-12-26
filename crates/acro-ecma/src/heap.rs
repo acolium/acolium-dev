@@ -817,6 +817,11 @@ impl Runs {
         total as usize
     }
 
+    fn is_live(&self, cell: u32) -> bool {
+        let word = self.words.get((cell / 64) as usize);
+        word.is_some_and(|word| word >> (cell % 64) & 1 != 0)
+    }
+
     /// The start of a live run after compaction.
     #[inline]
     fn forward(&self, start: u32) -> u32 {
@@ -872,6 +877,11 @@ pub struct Heap {
     envs: Vec<Env>,
     slots: Vec<Value>,
     elems: Vec<Value>,
+    /// For each code index, the slot run with the `length` and `name` that every closure of the
+    /// code borrows until one of its properties changes, or `NO_OBJECT`. A borrower has a
+    /// `slot_cap` of 0, so that every write to its run goes through `own_slots`. The entries do
+    /// not keep a run alive.
+    closure_runs: Vec<u32>,
     strings: Vec<StrEntry>,
     string_bytes: usize,
     shapes: Vec<Shape>,
@@ -1013,6 +1023,7 @@ impl Heap {
             envs: Vec::new(),
             slots: Vec::new(),
             elems: Vec::new(),
+            closure_runs: Vec::new(),
             strings: Vec::new(),
             string_bytes: 0,
             shapes: vec![Shape {
@@ -1081,6 +1092,7 @@ impl Heap {
             + vec_bytes(&self.envs)
             + vec_bytes(&self.slots)
             + vec_bytes(&self.elems)
+            + vec_bytes(&self.closure_runs)
             + vec_bytes(&self.strings)
             + self.string_bytes
             + vec_bytes(&self.shapes)
@@ -1754,6 +1766,7 @@ impl Heap {
         if self.own_slot(&object, key).is_none() {
             return Ok(false);
         }
+        self.own_slots(handle)?;
         if object.shape & DICT_FLAG == 0 {
             self.convert_to_dictionary(handle)?;
         }
@@ -1818,6 +1831,10 @@ impl Heap {
 
     #[inline]
     pub fn set_slot_value(&mut self, handle: ObjRef, slot: u32, value: Value) -> HeapResult<()> {
+        let object = self.object(handle)?;
+        if slot >= object.slot_cap {
+            self.own_slots(handle)?;
+        }
         let start = self.object(handle)?.slots;
         let cell = self
             .slots
@@ -1825,6 +1842,14 @@ impl Heap {
             .ok_or(Fault::Internal("property slot out of range"))?;
         *cell = value;
         Ok(())
+    }
+
+    /// Gives a closure that borrows its slots a run of its own, before one of them changes.
+    #[cold]
+    #[inline(never)]
+    fn own_slots(&mut self, handle: ObjRef) -> HeapResult<()> {
+        let count = self.property_count(self.object(handle)?);
+        self.ensure_slot_capacity(handle, count)
     }
 
     pub fn get_own(&self, handle: ObjRef, key: Atom) -> HeapResult<Option<Value>> {
@@ -2073,12 +2098,8 @@ impl Heap {
         self.initialize_two_slot_function(handle, shape, length, name)
     }
 
-    /// The repeated-closure path creates a fresh root-shape object and installs
-    /// its already-proven standard descriptors as one operation. Because the
-    /// object is freshly returned by alloc_object, the layout checks required
-    /// by initialize_closure_function on arbitrary handles are redundant here.
-    /// Both arena growths remain fallible and exactly charged; if the second
-    /// one fails, the incomplete object is unreachable and later collected.
+    /// Creates a closure whose `length` and `name` are the standard ones of its code, given the
+    /// shape an earlier closure learned. All such closures borrow one run of slots.
     pub(crate) fn alloc_closure_with_shape(
         &mut self,
         proto: Value,
@@ -2098,9 +2119,33 @@ impl Heap {
                         && parent.attrs == ATTR_CONFIGURABLE
                 })
         }));
+        let run = match self.closure_runs.get(code as usize) {
+            Some(&run) if run != NO_OBJECT => run,
+            _ => self.new_closure_run(code, length, name)?,
+        };
         let closure = self.alloc_object(proto, Kind::Closure { code, env })?;
-        self.initialize_two_slot_function(closure, shape, length, name)?;
+        let object = self.object_mut(closure)?;
+        object.slots = run;
+        object.shape = shape;
         Ok(closure)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn new_closure_run(&mut self, code: u32, length: Value, name: Value) -> HeapResult<u32> {
+        let index = code as usize;
+        if index >= self.closure_runs.len() {
+            let missing = index + 1 - self.closure_runs.len();
+            let used = self.used_bytes();
+            self.accounted += reserve(&mut self.closure_runs, missing, used, self.limit)?;
+            self.closure_runs.resize(index + 1, NO_OBJECT);
+        }
+        let run = self.alloc_run(2, true)?;
+        for (cell, value) in self.slots.iter_mut().skip(run as usize).zip([length, name]) {
+            *cell = value;
+        }
+        self.closure_runs[index] = run;
+        Ok(run)
     }
 
     /// Adds a new own property. The caller has established that `key` is not present.
@@ -2544,10 +2589,12 @@ impl Heap {
                 .map_or(0, |shape| shape.count as usize)
         };
         let count = slot_count as u32;
-        let slot_cap = object
-            .slot_cap
-            .min(count.saturating_add(count / 2))
-            .max(count);
+        // A borrowed run stays borrowed, and all of it is kept.
+        let slot_cap = if object.slot_cap < count {
+            object.slot_cap
+        } else {
+            object.slot_cap.min(count.saturating_add(count / 2))
+        };
         let elem_cap = object
             .elem_cap
             .min(object.elem_len.saturating_add(object.elem_len / 2))
@@ -2713,7 +2760,7 @@ impl Heap {
                 continue;
             };
             let (slot_count, slot_cap, elem_cap) = self.compacted_runs(&object);
-            slot_runs.mark(object.slots, slot_cap);
+            slot_runs.mark(object.slots, slot_cap.max(slot_count as u32));
             elem_runs.mark(object.elems, elem_cap);
             dict_total += usize::from(object.shape & DICT_FLAG != 0);
             if let Kind::Closure { code, .. } = object.kind {
@@ -3029,6 +3076,13 @@ impl Heap {
         }
         self.envs.truncate(live_envs);
         let forward = |value: Value| forwarding.value(value);
+        for run in &mut self.closure_runs {
+            *run = if *run != NO_OBJECT && slot_runs.is_live(*run) {
+                slot_runs.forward(*run)
+            } else {
+                NO_OBJECT
+            };
+        }
         slot_runs.slide(&mut self.slots, forward);
         elem_runs.slide(&mut self.elems, forward);
         let mut live_strings = 0;
