@@ -9,7 +9,9 @@ use crate::heap::{
     ATTR_ACCESSOR, ATTR_CONFIGURABLE, ATTR_DEFAULT, ATTR_ENUMERABLE, ATTR_WRITABLE, Atom, Fault,
     Heap, Kind, NO_OBJECT, Object, names,
 };
-use crate::string::{IdMap, JsStr, number_to_string, parse_array_index, string_to_number};
+use crate::string::{
+    IdMap, JsStr, as_exact_integer, integer_digits, parse_array_index, string_to_number,
+};
 use crate::value::{ObjRef, StrRef, Value};
 use crate::vm::{
     ADD_TRANSITION, DICTIONARY_IC, ErrorKind, Exn, Ic, SCRIPT_BINDING_IC, Vm, VmResult,
@@ -488,7 +490,7 @@ impl Vm {
             return Ok(self.heap.flat(string)?.clone());
         }
         if let Some(number) = value.as_number() {
-            return Ok(JsStr::from_str_lossless(&number_to_string(number)));
+            return Ok(JsStr::from_number(number));
         }
         if let Some(boolean) = value.as_bool() {
             return Ok(JsStr::from_str_lossless(if boolean {
@@ -582,12 +584,32 @@ impl Vm {
         if left.as_string().is_none() && right.as_string().is_none() {
             return self.numeric_binary(NumericOp::Add, left, right);
         }
+        if let Some(joined) = self.join_integer(left, right)? {
+            return Ok(joined);
+        }
         let left = self.coerce_string_value(left)?;
         let right = self.coerce_string_value(right)?;
         let (Some(a), Some(b)) = (left.as_string(), right.as_string()) else {
             return Err(Exn::Internal("string concatenation without strings"));
         };
         self.join(a, b)
+    }
+
+    /// Joins a short string and an integer without making a string of the integer first. `None`
+    /// for anything else.
+    fn join_integer(&mut self, left: Value, right: Value) -> VmResult<Option<Value>> {
+        let (string, number, before) = match (left.as_string(), right.as_string()) {
+            (Some(string), None) => (string, right, false),
+            (None, Some(string)) => (string, left, true),
+            _ => return Ok(None),
+        };
+        let Some(integer) = number.as_number().and_then(as_exact_integer) else {
+            return Ok(None);
+        };
+        let mut buffer = [0; 20];
+        let digits = integer_digits(integer, &mut buffer);
+        let joined = self.heap.concat_short_ascii(string, digits, before)?;
+        Ok(joined.map(Value::string))
     }
 
     fn join(&mut self, a: StrRef, b: StrRef) -> VmResult<Value> {

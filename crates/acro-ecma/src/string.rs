@@ -248,6 +248,73 @@ impl Hasher for IdHasher {
 
 pub type IdMap<K, V> = std::collections::HashMap<K, V, BuildHasherDefault<IdHasher>>;
 
+/// The decimal digits of an integer, written into a buffer that has room for every `i64`.
+pub(crate) fn integer_digits(value: i64, buffer: &mut [u8; 20]) -> &[u8] {
+    let mut at = buffer.len();
+    let mut rest = value.unsigned_abs();
+    loop {
+        at -= 1;
+        buffer[at] = b'0' + (rest % 10) as u8;
+        rest /= 10;
+        if rest == 0 {
+            break;
+        }
+    }
+    if value < 0 {
+        at -= 1;
+        buffer[at] = b'-';
+    }
+    &buffer[at..]
+}
+
+/// The integer that a number is, if its digits are those of the shortest form: below 2^53,
+/// neighbouring integers are one apart, so all their digits are needed.
+#[inline]
+pub(crate) fn as_exact_integer(value: f64) -> Option<i64> {
+    (value.abs() < 9_007_199_254_740_992.0 && value.trunc() == value).then_some(value as i64)
+}
+
+impl JsStr {
+    /// ECMA-262 Number::toString(10).
+    #[must_use]
+    pub fn from_number(value: f64) -> Self {
+        match as_exact_integer(value) {
+            Some(integer) => Self::Latin1(integer_digits(integer, &mut [0; 20]).into()),
+            None => Self::from_str_lossless(&number_to_string(value)),
+        }
+    }
+
+    /// The string with ASCII text put after it, or before it.
+    pub(crate) fn with_ascii(&self, text: &[u8], before: bool) -> Self {
+        let len = self.len() + text.len();
+        match self {
+            Self::Latin1(own) => {
+                let (first, last) = if before {
+                    (text, &**own)
+                } else {
+                    (&**own, text)
+                };
+                let mut bytes = Vec::with_capacity(len);
+                bytes.extend_from_slice(first);
+                bytes.extend_from_slice(last);
+                Self::Latin1(bytes.into())
+            }
+            Self::Utf16(own) => {
+                let wide = text.iter().map(|&byte| u16::from(byte));
+                let mut units = Vec::with_capacity(len);
+                if before {
+                    units.extend(wide);
+                    units.extend_from_slice(own);
+                } else {
+                    units.extend_from_slice(own);
+                    units.extend(wide);
+                }
+                Self::Utf16(units.into())
+            }
+        }
+    }
+}
+
 /// ECMA-262 Number::toString(10).
 #[must_use]
 pub fn number_to_string(value: f64) -> String {
@@ -260,9 +327,8 @@ pub fn number_to_string(value: f64) -> String {
     if value.is_infinite() {
         return if value > 0.0 { "Infinity" } else { "-Infinity" }.into();
     }
-    // Neighbouring integers below 2^53 are one apart, so all their digits are needed.
-    if value.abs() < 9_007_199_254_740_992.0 && value.trunc() == value {
-        return (value as i64).to_string();
+    if let Some(integer) = as_exact_integer(value) {
+        return integer.to_string();
     }
     let mut out = String::new();
     if value < 0.0 {
@@ -604,6 +670,60 @@ mod tests {
         ];
         for (value, expected) in cases {
             assert_eq!(number_to_string(value), expected, "{value:e}");
+        }
+    }
+
+    #[test]
+    fn integers_are_written_without_a_string() {
+        for value in [0, 1, 9, 10, 99, 100, 9_007_199_254_740_991, i64::MAX] {
+            assert_eq!(
+                integer_digits(value, &mut [0; 20]),
+                value.to_string().as_bytes()
+            );
+            assert_eq!(
+                integer_digits(-value, &mut [0; 20]),
+                (-value).to_string().as_bytes()
+            );
+        }
+        assert_eq!(
+            integer_digits(i64::MIN, &mut [0; 20]),
+            i64::MIN.to_string().as_bytes()
+        );
+        for value in [
+            0.0,
+            -0.0,
+            -7.0,
+            0.5,
+            1e15,
+            1e16,
+            1e21,
+            f64::NAN,
+            f64::INFINITY,
+        ] {
+            let expected = JsStr::from_str_lossless(&number_to_string(value));
+            assert_eq!(JsStr::from_number(value), expected);
+        }
+    }
+
+    #[test]
+    fn text_joins_on_either_side() {
+        for (own, before) in [
+            ("", true),
+            ("ab", false),
+            ("ab", true),
+            ("\u{e9}\u{4e00}", true),
+            ("\u{4e00}", false),
+        ] {
+            let string = JsStr::from_str_lossless(own);
+            let expected = if before {
+                format!("12{own}")
+            } else {
+                format!("{own}12")
+            };
+            assert_eq!(
+                string.with_ascii(b"12", before),
+                JsStr::from_str_lossless(&expected)
+            );
         }
     }
 

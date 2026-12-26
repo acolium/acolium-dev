@@ -1874,6 +1874,20 @@ impl Heap {
         })
     }
 
+    /// Joins a string and ASCII text, unless the result is long enough to be a rope.
+    pub(crate) fn concat_short_ascii(
+        &mut self,
+        string: StrRef,
+        text: &[u8],
+        before: bool,
+    ) -> HeapResult<Option<StrRef>> {
+        if self.string_len(string)? + text.len() >= MIN_ROPE_UNITS {
+            return Ok(None);
+        }
+        let joined = self.flat(string)?.with_ascii(text, before);
+        self.alloc_string(joined).map(Some)
+    }
+
     fn join_flat(&mut self, left: StrRef, right: StrRef) -> HeapResult<StrRef> {
         self.flatten(left)?;
         self.flatten(right)?;
