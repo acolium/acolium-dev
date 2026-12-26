@@ -4,7 +4,10 @@
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
-use crate::builtins::{arg, data_descriptor, iter_result, new_array, store_element};
+use crate::builtins::{
+    arg, data_descriptor, find_text, flat_text, iter_result, new_array, store_element,
+    substring_value,
+};
 use crate::heap::{ATTR_DEFAULT, ATTR_WRITABLE, Atom, Kind, MAX_STRING_UNITS, names};
 use crate::ops::Key;
 use crate::regexp::{self, Captures, Compiled, Flags};
@@ -1533,43 +1536,44 @@ pub fn string_split(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
             return vm.tail_call(function, separator, &[this, limit]);
         }
     }
-    let input = units_of(vm, this)?;
+    let input = flat_text(vm, this)?;
     let max = if limit.is_undefined() {
         u32::MAX
     } else {
         to_uint32(vm.coerce_number(limit)?)
     };
     // The separator is converted even when the limit is zero, as the spec orders it.
-    let needle = units_of(vm, separator)?;
+    let needle = flat_text(vm, separator)?;
     let array = new_array(vm)?;
     if max == 0 {
         return Ok(Value::object(array));
     }
     if separator.is_undefined() {
-        let whole = string_of(vm, &input)?;
-        store_element(vm, array, 0, whole)?;
+        store_element(vm, array, 0, Value::string(input))?;
         return Ok(Value::object(array));
     }
     let mut count = 0u32;
-    if needle.is_empty() {
-        for index in 0..input.len().min(max as usize) {
-            let piece = string_of(vm, &input[index..index + 1])?;
+    let length = vm.heap.string(input)?.len();
+    let step = vm.heap.string(needle)?.len();
+    if step == 0 {
+        for index in 0..length.min(max as usize) {
+            let piece = substring_value(vm, input, index, index + 1)?;
             store_element(vm, array, count, piece)?;
             count += 1;
         }
         return Ok(Value::object(array));
     }
     let mut start = 0;
-    while let Some(found) = find(&input, &needle, start) {
-        let piece = string_of(vm, &input[start..found])?;
+    while let Some(found) = find_text(vm, input, needle, start)? {
+        let piece = substring_value(vm, input, start, found)?;
         store_element(vm, array, count, piece)?;
         count += 1;
         if count == max {
             return Ok(Value::object(array));
         }
-        start = found + needle.len();
+        start = found + step;
     }
-    let tail = string_of(vm, &input[start..])?;
+    let tail = substring_value(vm, input, start, length)?;
     store_element(vm, array, count, tail)?;
     Ok(Value::object(array))
 }

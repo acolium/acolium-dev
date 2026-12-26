@@ -2375,6 +2375,35 @@ impl Heap {
         Ok(out)
     }
 
+    /// Whether `object` may have a property that `for-in` lists.
+    pub(crate) fn may_enumerate(&self, object: &Object) -> bool {
+        if object.elem_len != 0 {
+            return true;
+        }
+        let listed =
+            |key: Atom, attrs: u8| attrs & ATTR_ENUMERABLE != 0 && !self.atoms.is_symbol(key);
+        if object.shape & DICT_FLAG != 0 {
+            return self
+                .dicts
+                .get((object.shape & !DICT_FLAG) as usize)
+                .is_none_or(|dict| {
+                    let mut entries = dict.keys.iter().zip(&dict.attrs);
+                    entries.any(|(&key, &attrs)| listed(key, attrs))
+                });
+        }
+        let mut shape = object.shape;
+        while shape != ROOT_SHAPE {
+            let Some(node) = self.shapes.get(shape as usize) else {
+                return true;
+            };
+            if listed(node.key, node.attrs) {
+                return true;
+            }
+            shape = node.parent;
+        }
+        false
+    }
+
     /// The slot and attribute bits of an own property, if present.
     #[inline]
     pub fn own_property(&self, object: &Object, key: Atom) -> Option<(u32, u8)> {

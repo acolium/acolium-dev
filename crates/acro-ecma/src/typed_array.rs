@@ -3,7 +3,7 @@
 //! its integer-indexed properties read and write that window, and every other property is ordinary.
 
 use crate::bigint::BigNum;
-use crate::heap::{Kind, NO_OBJECT, names};
+use crate::heap::{Kind, NO_OBJECT, Object, names};
 use crate::ops::{Key, PropertyDescriptor};
 use crate::string::{number_to_string, string_to_number, to_uint32};
 use crate::value::{ObjRef, Value};
@@ -300,70 +300,70 @@ pub(crate) fn write_bytes(
     Ok(())
 }
 
+/// The number whose bytes in an element of `element` are `raw`, unless it is a BigInt.
+#[inline]
+fn decode_number(element: Element, raw: [u8; 8]) -> Option<f64> {
+    let bits = u64::from_le_bytes(raw);
+    Some(match element {
+        Element::Int8 => f64::from(bits as i8),
+        Element::Uint8 | Element::Uint8Clamped => f64::from(bits as u8),
+        Element::Int16 => f64::from(bits as i16),
+        Element::Uint16 => f64::from(bits as u16),
+        Element::Int32 => f64::from(bits as i32),
+        Element::Uint32 => f64::from(bits as u32),
+        Element::Float16 => float16_to_number(bits as u16),
+        Element::Float32 => f64::from(f32::from_bits(bits as u32)),
+        Element::Float64 => f64::from_bits(bits),
+        Element::BigInt64 | Element::BigUint64 => return None,
+    })
+}
+
 /// Decodes the element of `element` whose bytes are `raw`, in little-endian order.
 pub(crate) fn decode(vm: &mut Vm, element: Element, raw: [u8; 8]) -> VmResult<Value> {
-    Ok(match element {
-        Element::Int8 => Value::number(f64::from(raw[0] as i8)),
-        Element::Uint8 | Element::Uint8Clamped => Value::number(f64::from(raw[0])),
-        Element::Int16 => Value::number(f64::from(i16::from_le_bytes([raw[0], raw[1]]))),
-        Element::Uint16 => Value::number(f64::from(u16::from_le_bytes([raw[0], raw[1]]))),
-        Element::Int32 => Value::number(f64::from(i32::from_le_bytes([
-            raw[0], raw[1], raw[2], raw[3],
-        ]))),
-        Element::Uint32 => Value::number(f64::from(u32::from_le_bytes([
-            raw[0], raw[1], raw[2], raw[3],
-        ]))),
-        Element::Float16 => Value::number(float16_to_number(u16::from_le_bytes([raw[0], raw[1]]))),
-        Element::Float32 => Value::number(f64::from(f32::from_le_bytes([
-            raw[0], raw[1], raw[2], raw[3],
-        ]))),
-        Element::Float64 => Value::number(f64::from_le_bytes(raw)),
-        Element::BigInt64 => {
-            let value = i64::from_le_bytes(raw);
-            let magnitude = BigNum::from_u64(value.unsigned_abs());
-            let number = if value < 0 {
-                magnitude.negate()
-            } else {
-                magnitude
-            };
-            vm.bigint_value(&number)?
-        }
-        Element::BigUint64 => vm.bigint_value(&BigNum::from_u64(u64::from_le_bytes(raw)))?,
-    })
+    if let Some(number) = decode_number(element, raw) {
+        return Ok(Value::number(number));
+    }
+    if element == Element::BigUint64 {
+        return vm.bigint_value(&BigNum::from_u64(u64::from_le_bytes(raw)));
+    }
+    let value = i64::from_le_bytes(raw);
+    let magnitude = BigNum::from_u64(value.unsigned_abs());
+    let number = if value < 0 {
+        magnitude.negate()
+    } else {
+        magnitude
+    };
+    vm.bigint_value(&number)
+}
+
+/// The bytes of a number as `element`, which is not a BigInt type, stores it.
+#[inline]
+fn encode_number(element: Element, number: f64) -> [u8; 8] {
+    let bits = match element {
+        Element::Int8 | Element::Uint8 => u64::from(to_uint32(number) as u8),
+        Element::Uint8Clamped => u64::from(clamp_u8(number)),
+        Element::Int16 | Element::Uint16 => u64::from(to_uint32(number) as u16),
+        Element::Int32 | Element::Uint32 => u64::from(to_uint32(number)),
+        Element::Float16 => u64::from(number_to_float16(number)),
+        Element::Float32 => u64::from((number as f32).to_bits()),
+        Element::Float64 => number.to_bits(),
+        Element::BigInt64 | Element::BigUint64 => 0,
+    };
+    bits.to_le_bytes()
 }
 
 /// The bytes of `value` as `element` stores them. A BigInt element takes the value modulo 2^64.
 pub(crate) fn encode(element: Element, value: &Numeric) -> [u8; 8] {
-    let mut raw = [0u8; 8];
-    match (element, value) {
-        (Element::BigInt64 | Element::BigUint64, Numeric::Big(number)) => {
+    match value {
+        Numeric::Big(number) if element.is_bigint() => {
             let low = number.as_uint_n(64);
             let bits = u64::from(*low.limbs.first().unwrap_or(&0))
                 | (u64::from(*low.limbs.get(1).unwrap_or(&0)) << 32);
-            raw = bits.to_le_bytes();
+            bits.to_le_bytes()
         }
-        (_, Numeric::Number(number)) => {
-            let number = *number;
-            match element {
-                Element::Int8 | Element::Uint8 => raw[0] = to_uint32(number) as u8,
-                Element::Uint8Clamped => raw[0] = clamp_u8(number),
-                Element::Int16 | Element::Uint16 => {
-                    raw[..2].copy_from_slice(&(to_uint32(number) as u16).to_le_bytes());
-                }
-                Element::Int32 | Element::Uint32 => {
-                    raw[..4].copy_from_slice(&to_uint32(number).to_le_bytes());
-                }
-                Element::Float16 => {
-                    raw[..2].copy_from_slice(&number_to_float16(number).to_le_bytes())
-                }
-                Element::Float32 => raw[..4].copy_from_slice(&(number as f32).to_le_bytes()),
-                Element::Float64 => raw = number.to_le_bytes(),
-                Element::BigInt64 | Element::BigUint64 => {}
-            }
-        }
-        _ => {}
+        Numeric::Number(number) => encode_number(element, *number),
+        Numeric::Big(_) => [0; 8],
     }
-    raw
 }
 
 /// Round directly from binary64 to IEEE-754 binary16, ties to even. Taking an
@@ -469,6 +469,73 @@ pub(crate) struct View {
     pub(crate) offset: usize,
     /// The element count, or `None` for a length-tracking view of a resizable buffer.
     pub(crate) fixed: Option<usize>,
+}
+
+/// Where the element `index` of a typed array is: the record with the bytes and the first of them.
+/// `None` stands for any case that is not plain: an index or a view that is out of bounds, a view
+/// that tracks the length, or a shared or detached buffer.
+#[inline]
+fn plain_place(
+    vm: &Vm,
+    record: &Object,
+    index: u32,
+    write: bool,
+) -> Option<(Element, ObjRef, usize)> {
+    let Kind::TypedArray { element, buffer } = record.kind else {
+        return None;
+    };
+    let element = Element::from_index(element);
+    // `new_typed_array` makes these the first two properties.
+    let offset = vm.heap.slot_value(record, 0).ok()?.as_number()? as usize;
+    let length = vm.heap.slot_value(record, 1).ok()?.as_number()? as usize;
+    let index = index as usize;
+    if index >= length {
+        return None;
+    }
+    let Kind::ArrayBuffer {
+        shared: false,
+        detached: false,
+        immutable,
+        block,
+        ..
+    } = vm.heap.object(ObjRef(buffer)).ok()?.kind
+    else {
+        return None;
+    };
+    if block == NO_OBJECT || write && immutable {
+        return None;
+    }
+    let bytes = ObjRef(block);
+    let size = element.size();
+    let fits = offset + length * size <= vm.heap.bytes_len(bytes).ok()? as usize;
+    fits.then_some((element, bytes, offset + index * size))
+}
+
+/// The element `index` of a typed array, in the plain cases of [`plain_place`].
+#[inline]
+pub(crate) fn plain_get(vm: &Vm, record: &Object, index: u32) -> Option<Value> {
+    let (element, bytes, start) = plain_place(vm, record, index, false)?;
+    let raw = vm.heap.read_bytes(bytes, start, element.size()).ok()?;
+    decode_number(element, raw).map(Value::number)
+}
+
+/// Stores a number in the element `index` of a typed array, in the plain cases of
+/// [`plain_place`]. The result is `false` when it did not.
+#[inline]
+pub(crate) fn plain_set(vm: &mut Vm, object: ObjRef, index: u32, value: f64) -> bool {
+    let Ok(record) = vm.heap.object(object) else {
+        return false;
+    };
+    let Some((element, bytes, start)) = plain_place(vm, record, index, true) else {
+        return false;
+    };
+    if element.is_bigint() {
+        return false;
+    }
+    let raw = encode_number(element, value);
+    vm.heap
+        .write_bytes(bytes, start, element.size(), raw)
+        .is_ok()
 }
 
 /// The view of a typed array object, or `None` when `object` is not one.
@@ -620,6 +687,11 @@ pub(crate) fn numeric_key(vm: &Vm, key: Key) -> Option<f64> {
         Key::Index(index) => Some(f64::from(index)),
         Key::Atom(atom) => {
             if vm.heap.atoms.is_symbol(atom) {
+                return None;
+            }
+            // A canonical numeric string starts like one.
+            let first = vm.heap.atoms.name(atom).and_then(|name| name.unit(0));
+            if !matches!(first, Some(0x2D | 0x30..=0x39 | 0x49 | 0x4E)) {
                 return None;
             }
             let text = vm.atom_text(atom);

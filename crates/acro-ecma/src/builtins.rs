@@ -8,8 +8,8 @@ use crate::heap::{
 use crate::iterator_helpers::close_with_error;
 use crate::ops::{Key, PropertyDescriptor};
 use crate::regexp_builtins::FlagName;
-use crate::string::{JsStr, number_to_string};
-use crate::value::{ObjRef, Value};
+use crate::string::{JsStr, Search, number_to_string};
+use crate::value::{ObjRef, StrRef, Value};
 use crate::vm::{ErrorKind, Exn, Realm, Vm, VmResult};
 use std::rc::Rc;
 
@@ -4191,15 +4191,66 @@ fn push_string_units(units: &mut Vec<u16>, string: &JsStr) -> VmResult<()> {
     Ok(())
 }
 
-fn substring_value(vm: &mut Vm, string: &JsStr, from: usize, to: usize) -> VmResult<Value> {
-    let mut units = Vec::new();
-    units
-        .try_reserve_exact(to.saturating_sub(from))
-        .map_err(|_| Exn::OutOfMemory)?;
-    for index in from..to {
-        units.push(string.unit(index).unwrap_or(0));
+pub(crate) fn substring_value(
+    vm: &mut Vm,
+    text: StrRef,
+    from: usize,
+    to: usize,
+) -> VmResult<Value> {
+    let string = vm.heap.string(text)?;
+    if to <= from {
+        return vm.intern_value("");
     }
-    vm.alloc_string_value(JsStr::from_units(&units))
+    if from == 0 && to == string.len() {
+        return Ok(Value::string(text));
+    }
+    if to == from + 1 {
+        let unit = string.unit(from).ok_or(Exn::Internal("string index"))?;
+        return vm.unit_string(unit);
+    }
+    let part = string.slice(from, to).ok_or(Exn::OutOfMemory)?;
+    vm.alloc_string_value(part)
+}
+
+/// The first place at or after `from` where `needle` is in `text`, which are flat strings.
+pub(crate) fn find_text(
+    vm: &mut Vm,
+    text: StrRef,
+    needle: StrRef,
+    from: usize,
+) -> VmResult<Option<usize>> {
+    let mut from = from;
+    if vm.heap.string(needle)?.is_empty() {
+        return Ok((from <= vm.heap.string(text)?.len()).then_some(from));
+    }
+    loop {
+        let found =
+            vm.heap
+                .string(text)?
+                .search(vm.heap.string(needle)?, from, Work::BATCH as usize);
+        let (result, work) = match found {
+            Search::Found(at, work) => (Some(Some(at)), work),
+            Search::Missing(work) => (Some(None), work),
+            Search::More(at, work) => {
+                from = at;
+                (None, work)
+            }
+        };
+        vm.charge_native_work(work as u64)?;
+        if let Some(result) = result {
+            return Ok(result);
+        }
+    }
+}
+
+/// The flat string of `value`, which is converted to one.
+pub(crate) fn flat_text(vm: &mut Vm, value: Value) -> VmResult<StrRef> {
+    let text = vm
+        .coerce_string_value(value)?
+        .as_string()
+        .ok_or(Exn::Internal("string conversion"))?;
+    vm.heap.flat(text)?;
+    Ok(text)
 }
 
 /// WhiteSpace and LineTerminator, as String.prototype.trim removes them.
@@ -4463,6 +4514,17 @@ fn this_string(vm: &mut Vm, this: Value) -> VmResult<JsStr> {
         ));
     }
     vm.coerce_js_string(this)
+}
+
+/// As [`this_string`], without a copy.
+fn this_text(vm: &mut Vm, this: Value) -> VmResult<StrRef> {
+    if this.is_nullish() {
+        return Err(vm.throw_error(
+            ErrorKind::Type,
+            "String.prototype method called on null or undefined",
+        ));
+    }
+    flat_text(vm, this)
 }
 
 /// The length of an array-like receiver, up to 2^53 - 1.
@@ -7796,7 +7858,7 @@ fn dispatch_native(
             vm.alloc_string_value(JsStr::from_units(&units))
         }
         Native::StringCharCodeAt => {
-            let string = this_string(vm, this)?;
+            let text = this_text(vm, this)?;
             let position = number_arg(vm, args, 0)?;
             let position = if position.is_nan() {
                 0.0
@@ -7806,18 +7868,18 @@ fn dispatch_native(
             if position < 0.0 {
                 return Ok(Value::number(f64::NAN));
             }
-            Ok(Value::number(
-                string.unit(position as usize).map_or(f64::NAN, f64::from),
-            ))
+            let unit = vm.heap.string(text)?.unit(position as usize);
+            Ok(Value::number(unit.map_or(f64::NAN, f64::from)))
         }
         Native::StringCodePointAt => {
-            let string = this_string(vm, this)?;
+            let text = this_text(vm, this)?;
             let position = number_arg(vm, args, 0)?;
             let position = if position.is_nan() {
                 0.0
             } else {
                 position.trunc()
             };
+            let string = vm.heap.string(text)?;
             if position < 0.0 || position >= string.len() as f64 {
                 return Ok(Value::UNDEFINED);
             }
@@ -7836,7 +7898,7 @@ fn dispatch_native(
             Ok(Value::number(f64::from(code_point)))
         }
         Native::StringAt => {
-            let string = this_string(vm, this)?;
+            let text = this_text(vm, this)?;
             let relative = number_arg(vm, args, 0)?;
             if relative.is_infinite() {
                 return Ok(Value::UNDEFINED);
@@ -7846,6 +7908,7 @@ fn dispatch_native(
             } else {
                 relative.trunc()
             };
+            let string = vm.heap.string(text)?;
             let index = if relative < 0.0 {
                 string.len() as f64 + relative
             } else {
@@ -7860,43 +7923,25 @@ fn dispatch_native(
             vm.unit_string(unit)
         }
         Native::StringIndexOf => {
-            let string = this_string(vm, this)?;
-            let search = vm.coerce_js_string(arg(args, 0))?;
+            let text = this_text(vm, this)?;
+            let search = flat_text(vm, arg(args, 0))?;
             let start = number_arg(vm, args, 1)?;
             let start = if start.is_nan() { 0.0 } else { start.trunc() };
-            let start = start.clamp(0.0, string.len() as f64) as usize;
-            let mut haystack = Vec::new();
-            string.push_units_to(&mut haystack);
-            let mut needle = Vec::new();
-            search.push_units_to(&mut needle);
-            if needle.is_empty() {
-                return Ok(Value::number(start as f64));
-            }
-            // Naive search costs up to one needle-length comparison per window, so each window
-            // is charged as needle-length work.
-            let mut work = Work::new();
-            let mut found = None;
-            if let Some(tail) = haystack.get(start..) {
-                for (offset, window) in tail.windows(needle.len()).enumerate() {
-                    work.add(vm, needle.len())?;
-                    if window == needle.as_slice() {
-                        found = Some(start + offset);
-                        break;
-                    }
-                }
-            }
-            work.finish(vm)?;
+            let start = start.clamp(0.0, vm.heap.string(text)?.len() as f64) as usize;
+            let found = find_text(vm, text, search, start)?;
             Ok(Value::number(found.map_or(-1.0, |index| index as f64)))
         }
         Native::StringCharAt => {
-            let string = this_string(vm, this)?;
+            let text = this_text(vm, this)?;
             let position = integer_arg(vm, args, 0)?;
-            let unit = if position < 0.0 || position >= string.len() as f64 {
-                None
-            } else {
-                string.unit(position as usize)
-            };
-            vm.alloc_string_value(JsStr::from_units(unit.as_slice()))
+            let string = vm.heap.string(text)?;
+            if position < 0.0 || position >= string.len() as f64 {
+                return vm.intern_value("");
+            }
+            let unit = string
+                .unit(position as usize)
+                .ok_or(Exn::Internal("string index"))?;
+            vm.unit_string(unit)
         }
         Native::StringConcat => {
             let mut units = Vec::new();
@@ -7936,19 +7981,19 @@ fn dispatch_native(
             }
         }
         Native::StringSubstring => {
-            let string = this_string(vm, this)?;
-            let length = string.len();
+            let text = this_text(vm, this)?;
+            let length = vm.heap.string(text)?.len();
             let start = clamp_integer(number_arg(vm, args, 0)?, length);
             let end = if arg(args, 1).is_undefined() {
                 length
             } else {
                 clamp_integer(number_arg(vm, args, 1)?, length)
             };
-            substring_value(vm, &string, start.min(end), start.max(end))
+            substring_value(vm, text, start.min(end), start.max(end))
         }
         Native::StringSubstr => {
-            let string = this_string(vm, this)?;
-            let length = string.len();
+            let text = this_text(vm, this)?;
+            let length = vm.heap.string(text)?.len();
             let start = integer_arg(vm, args, 0)?;
             let start = if start < 0.0 {
                 (length as f64 + start).max(0.0)
@@ -7961,7 +8006,7 @@ fn dispatch_native(
             } else {
                 integer_arg(vm, args, 1)?.clamp(0.0, remaining)
             } as usize;
-            substring_value(vm, &string, start, start + count)
+            substring_value(vm, text, start, start + count)
         }
         Native::StringToString => {
             let data = primitive_data(vm, this)?;
@@ -7974,22 +8019,22 @@ fn dispatch_native(
             }
         }
         Native::StringTrim | Native::StringTrimStart | Native::StringTrimEnd => {
-            let string = this_string(vm, this)?;
-            let mut units = Vec::new();
-            push_string_units(&mut units, &string)?;
+            let text = this_text(vm, this)?;
+            let string = vm.heap.string(text)?;
+            let blank = |index| string.unit(index).is_some_and(is_js_whitespace);
             let mut start = 0;
-            let mut end = units.len();
+            let mut end = string.len();
             if native != Native::StringTrimEnd {
-                while start < end && is_js_whitespace(units[start]) {
+                while start < end && blank(start) {
                     start += 1;
                 }
             }
             if native != Native::StringTrimStart {
-                while end > start && is_js_whitespace(units[end - 1]) {
+                while end > start && blank(end - 1) {
                     end -= 1;
                 }
             }
-            vm.alloc_string_value(JsStr::from_units(&units[start..end]))
+            substring_value(vm, text, start, end)
         }
         Native::StringAnchor
         | Native::StringBig
@@ -8040,8 +8085,23 @@ fn dispatch_native(
             vm.alloc_string_value(JsStr::from_units(&units))
         }
         Native::StringToLowerCase | Native::StringToUpperCase => {
-            let string = this_string(vm, this)?;
-            let units = units_of(&string)?;
+            let text = this_text(vm, this)?;
+            // ASCII letters change into each other, one for one.
+            if let JsStr::Latin1(bytes) = vm.heap.string(text)? {
+                if bytes.is_ascii() {
+                    let mut copy = Vec::new();
+                    copy.try_reserve_exact(bytes.len())
+                        .map_err(|_| Exn::OutOfMemory)?;
+                    copy.extend_from_slice(bytes);
+                    if native == Native::StringToLowerCase {
+                        copy.make_ascii_lowercase();
+                    } else {
+                        copy.make_ascii_uppercase();
+                    }
+                    return vm.alloc_string_value(JsStr::Latin1(copy.into()));
+                }
+            }
+            let units = units_of(vm.heap.string(text)?)?;
             let converted =
                 crate::unicode_case::change_case(&units, native == Native::StringToLowerCase);
             vm.alloc_string_value(JsStr::from_units(&converted))
@@ -8108,67 +8168,46 @@ fn dispatch_native(
             vm.alloc_string_value(JsStr::from_units(&units))
         }
         Native::StringSlice => {
-            let string = this_string(vm, this)?;
-            let length = string.len();
+            let text = this_text(vm, this)?;
+            let length = vm.heap.string(text)?.len();
             let start = relative_index(number_arg(vm, args, 0)?, length);
             let end = if arg(args, 1).is_undefined() {
                 length
             } else {
                 relative_index(number_arg(vm, args, 1)?, length)
             };
-            let mut units = Vec::new();
-            string.push_units_to(&mut units);
-            let slice = units.get(start..end.max(start)).unwrap_or_default();
-            vm.alloc_string_value(JsStr::from_units(slice))
+            substring_value(vm, text, start, end)
         }
         Native::StringIncludes | Native::StringStartsWith | Native::StringEndsWith => {
-            let string = this_string(vm, this)?;
+            let text = this_text(vm, this)?;
             if crate::regexp_builtins::is_regexp(vm, arg(args, 0))? {
                 return Err(vm.throw_error(
                     ErrorKind::Type,
                     "First argument must not be a regular expression",
                 ));
             }
-            let search = vm.coerce_js_string(arg(args, 0))?;
-            let length = string.len();
+            let search = flat_text(vm, arg(args, 0))?;
+            let length = vm.heap.string(text)?.len();
             let position = if native == Native::StringEndsWith && arg(args, 1).is_undefined() {
                 length
             } else {
                 string_position(number_arg(vm, args, 1)?, length)
             };
-            let found = match native {
-                Native::StringStartsWith => {
-                    if search.len() <= length - position {
-                        vm.charge_native_work(search.len() as u64)?;
-                        code_units_match(&string, &search, position)
-                    } else {
-                        false
-                    }
+            let count = vm.heap.string(search)?.len();
+            let start = match native {
+                Native::StringIncludes => {
+                    return Ok(Value::bool(
+                        find_text(vm, text, search, position)?.is_some(),
+                    ));
                 }
-                Native::StringEndsWith => {
-                    if search.len() <= position {
-                        vm.charge_native_work(search.len() as u64)?;
-                        code_units_match(&string, &search, position - search.len())
-                    } else {
-                        false
-                    }
-                }
-                _ => {
-                    let mut work = Work::new();
-                    let mut found = false;
-                    if search.len() <= length - position {
-                        for index in position..=length - search.len() {
-                            work.add(vm, search.len().max(1))?;
-                            if code_units_match(&string, &search, index) {
-                                found = true;
-                                break;
-                            }
-                        }
-                    }
-                    work.finish(vm)?;
-                    found
-                }
+                Native::StringStartsWith => (count <= length - position).then_some(position),
+                _ => position.checked_sub(count),
             };
+            let Some(start) = start else {
+                return Ok(Value::bool(false));
+            };
+            vm.charge_native_work(count as u64)?;
+            let found = code_units_match(vm.heap.string(text)?, vm.heap.string(search)?, start);
             Ok(Value::bool(found))
         }
         Native::StringRepeat => {

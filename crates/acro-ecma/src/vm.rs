@@ -515,6 +515,8 @@ pub struct Vm {
     pub common_strings: Vec<(&'static str, Value)>,
     /// The strings of one ASCII character, made when they are first needed.
     pub(crate) unit_strings: Vec<Value>,
+    /// The strings of some names, until the next collection.
+    pub(crate) name_strings: Vec<(Atom, Value)>,
     /// Code slots freed by the collector, reused by `claim_code_slot`.
     free_codes: Vec<u32>,
     /// Placeholder held by free code slots.
@@ -965,6 +967,7 @@ impl Vm {
             regexp_entries_at_last_collection: 0,
             common_strings: Vec::new(),
             unit_strings: Vec::new(),
+            name_strings: Vec::new(),
             free_codes: Vec::new(),
             empty_code: Rc::new(Code {
                 serial: 0,
@@ -1657,6 +1660,7 @@ impl Vm {
             let live_end = self.live_stack_end();
             self.stack.truncate(live_end);
         }
+        self.name_strings.clear();
         let mut roots = VmRoots {
             common_strings: &mut self.common_strings,
             unit_strings: &mut self.unit_strings,

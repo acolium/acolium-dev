@@ -126,6 +126,9 @@ pub(crate) fn index_of_number(number: f64) -> Option<u32> {
 /// The strings of one code unit that are kept.
 const ASCII_COUNT: usize = 128;
 
+/// How many strings of names are kept.
+const KEPT_NAMES: usize = 256;
+
 /// How many prototypes a cached store of a new property looks at.
 const MAX_CACHED_ADD_DEPTH: usize = 8;
 
@@ -159,6 +162,25 @@ impl Vm {
     pub(crate) fn name_value(&mut self, atom: Atom) -> VmResult<Value> {
         let name = self.heap.atoms.name(atom).cloned();
         self.alloc_string_value(name.ok_or(Exn::Internal("name of an atom"))?)
+    }
+
+    /// As [`Vm::name_value`], but the strings of the last names are kept until the next collection.
+    pub(crate) fn cached_name(&mut self, atom: Atom) -> VmResult<Value> {
+        let place = atom.0 as usize % KEPT_NAMES;
+        if let Some(&(name, value)) = self.name_strings.get(place) {
+            if name == atom && !value.is_undefined() {
+                return Ok(value);
+            }
+        }
+        let value = self.name_value(atom)?;
+        if self.name_strings.is_empty() && self.name_strings.try_reserve_exact(KEPT_NAMES).is_ok() {
+            self.name_strings
+                .resize(KEPT_NAMES, (atom, Value::UNDEFINED));
+        }
+        if let Some(entry) = self.name_strings.get_mut(place) {
+            *entry = (atom, value);
+        }
+        Ok(value)
     }
 
     /// Returns a cached heap string for short constant text such as `typeof` results.
@@ -1346,7 +1368,13 @@ impl Vm {
                 // The walk starts at the primitive's prototype, but an accessor there still
                 // receives the primitive as `this`.
                 let proto = self.primitive_proto(target, Some(atom))?;
-                return self.get_named_from(target, proto, atom, None);
+                // The site knows where the prototype has the property.
+                if let Some(value) =
+                    site.and_then(|site| self.get_named_cached(Value::object(proto), site))
+                {
+                    return Ok(value);
+                }
+                return self.get_named_from(target, proto, atom, site);
             }
         };
         self.get_named_from(target, start, atom, site)
@@ -1776,7 +1804,7 @@ impl Vm {
 
     /// The index that an atom names, when it is an array index.
     fn array_index_of(&self, atom: Atom) -> Option<u32> {
-        parse_array_index(&JsStr::from_str_lossless(&self.atom_text(atom)))
+        parse_array_index(self.heap.atoms.name(atom)?)
     }
 
     /// Assigns an array's length through [[DefineOwnProperty]]. Shrinking removes configurable
@@ -2860,8 +2888,12 @@ impl Vm {
         };
         let proto = Value::object(self.realm.array_proto);
         let state = self.heap.alloc_object(proto, Kind::Array)?;
-        if !self.heap.set_element(state, 0, object)? {
-            return Err(Exn::Internal("for-in state"));
+        self.heap
+            .save_elements(state, &[object, Value::UNDEFINED], &[], 0)?;
+        if let Some(start) = object.as_object() {
+            if self.plain_for_in(start, state)? {
+                return Ok(Value::object(state));
+            }
         }
         let mut keys: Vec<Value> = Vec::new();
         let mut seen: IdMap<Atom, ()> = IdMap::default();
@@ -2897,12 +2929,69 @@ impl Vm {
             current = record.proto().as_object();
         }
         for (offset, key) in keys.into_iter().rev().enumerate() {
-            let index = u32::try_from(offset + 1).map_err(|_| Exn::OutOfMemory)?;
+            let index = u32::try_from(offset + 2).map_err(|_| Exn::OutOfMemory)?;
             if !self.heap.set_element(state, index, key)? {
                 return Err(Exn::OutOfMemory);
             }
         }
         Ok(Value::object(state))
+    }
+
+    /// Lists the keys for `for-in` in `state` if the object and its prototypes are of the usual
+    /// kinds and only the object itself has enumerable properties. The state then has the shape of
+    /// the object, and the keys as numbers and atoms, whose strings are made in their turn.
+    fn plain_for_in(&mut self, object: ObjRef, state: ObjRef) -> VmResult<bool> {
+        let record = *self.heap.object(object)?;
+        if !matches!(record.kind, Kind::Ordinary | Kind::Array) {
+            return Ok(false);
+        }
+        let mut proto = record.proto().as_object();
+        for _ in 0..MAX_CACHED_ADD_DEPTH {
+            let Some(handle) = proto else {
+                break;
+            };
+            let record = self.heap.object(handle)?;
+            if !matches!(record.kind, Kind::Ordinary | Kind::Array | Kind::Error)
+                || self.heap.may_enumerate(record)
+            {
+                return Ok(false);
+            }
+            proto = record.proto().as_object();
+        }
+        if proto.is_some() {
+            return Ok(false);
+        }
+        let named = self.heap.own_named(&record)?;
+        let elements = Heap::element_len(&record);
+        let mut keys = Vec::new();
+        keys.try_reserve_exact(named.len() + elements as usize)
+            .map_err(|_| Exn::OutOfMemory)?;
+        for &(atom, attrs) in named.iter().rev() {
+            if self.heap.atoms.is_symbol(atom)
+                || record.kind == Kind::Array && atom == names::LENGTH
+            {
+                continue;
+            }
+            if self.array_index_of(atom).is_some() {
+                return Ok(false);
+            }
+            if attrs & ATTR_ENUMERABLE != 0 {
+                keys.push(Value::symbol(atom.0));
+            }
+        }
+        for index in (0..elements).rev() {
+            if self.heap.element(&record, index)?.is_some() {
+                keys.push(Value::number(f64::from(index)));
+            }
+        }
+        let shape = if Heap::cacheable_shape(record.shape) {
+            Value::number(f64::from(record.shape))
+        } else {
+            Value::UNDEFINED
+        };
+        let head = [Value::object(object), shape];
+        self.heap.save_elements(state, &head, &keys, keys.len())?;
+        Ok(true)
     }
 
     /// The next key of a `for`-`in` state whose object still has that property, or `None` when
@@ -2914,7 +3003,7 @@ impl Vm {
         loop {
             let record = *self.heap.object(array)?;
             let length = Heap::element_len(&record);
-            if length <= 1 {
+            if length <= 2 {
                 return Ok(None);
             }
             let key = self
@@ -2923,6 +3012,27 @@ impl Vm {
                 .unwrap_or(Value::UNDEFINED);
             let object = self.heap.element(&record, 0)?.unwrap_or(Value::UNDEFINED);
             self.heap.truncate_elements(array, length - 1)?;
+            let mut present = false;
+            let key = if let Some(atom) = key.as_symbol().map(Atom) {
+                if let Some(object) = object.as_object() {
+                    let now = self.heap.object(object)?;
+                    let shape = self.heap.element(&record, 1)?.and_then(Value::as_number);
+                    present = shape == Some(f64::from(now.shape))
+                        || self.heap.own_slot(now, atom).is_some();
+                }
+                self.cached_name(atom)?
+            } else if let Some(index) = key.as_number() {
+                if let Some(object) = object.as_object() {
+                    let now = self.heap.object(object)?;
+                    present = self.heap.element(now, index as u32)?.is_some();
+                }
+                self.coerce_string_value(key)?
+            } else {
+                key
+            };
+            if present {
+                return Ok(Some(key));
+            }
             if self.has_property_op(key, object)?.as_bool() == Some(true) {
                 return Ok(Some(key));
             }
@@ -2934,8 +3044,12 @@ impl Vm {
     pub fn get_keyed(&mut self, target: Value, key: Value) -> VmResult<Value> {
         if let (Some(object), Some(number)) = (target.as_object(), key.as_number()) {
             if let Some(index) = index_of_number(number) {
-                let record = *self.heap.object(object)?;
-                if let Some(value) = self.heap.element(&record, index)? {
+                let record = self.heap.object(object)?;
+                if let Kind::TypedArray { .. } = record.kind {
+                    if let Some(value) = crate::typed_array::plain_get(self, record, index) {
+                        return Ok(value);
+                    }
+                } else if let Some(value) = self.heap.element(record, index)? {
                     return Ok(value);
                 }
             }
@@ -3068,7 +3182,14 @@ impl Vm {
     /// Stores a keyed property. The result is `false` when the store was refused.
     fn put_keyed(&mut self, target: Value, key: Value, value: Value) -> VmResult<bool> {
         if let Some(object) = target.as_object() {
-            if crate::typed_array::view(self, object)?.is_some() {
+            if let Kind::TypedArray { .. } = self.heap.object(object)?.kind {
+                if let (Some(number), Some(value)) = (key.as_number(), value.as_number()) {
+                    if index_of_number(number).is_some_and(|index| {
+                        crate::typed_array::plain_set(self, object, index, value)
+                    }) {
+                        return Ok(true);
+                    }
+                }
                 let key = self.property_key(key, true)?;
                 if let Some(stored) = crate::typed_array::set_key(self, object, key, value)? {
                     return Ok(stored);

@@ -119,6 +119,32 @@ impl JsStr {
         }
     }
 
+    /// The code units from `from` up to `to`, or `None` when there is no memory for them.
+    #[must_use]
+    pub(crate) fn slice(&self, from: usize, to: usize) -> Option<Self> {
+        match self {
+            Self::Latin1(bytes) => {
+                let part = bytes.get(from..to)?;
+                let mut copy = Vec::new();
+                copy.try_reserve_exact(part.len()).ok()?;
+                copy.extend_from_slice(part);
+                Some(Self::Latin1(copy.into()))
+            }
+            Self::Utf16(units) => Some(Self::from_units(units.get(from..to)?)),
+        }
+    }
+
+    /// Looks for `needle`, which is not empty, from the unit `from`, but does not compare many
+    /// more than `effort` units.
+    pub(crate) fn search(&self, needle: &Self, from: usize, effort: usize) -> Search {
+        match (self, needle) {
+            (Self::Latin1(text), Self::Latin1(needle)) => search_units(text, needle, from, effort),
+            (Self::Utf16(text), Self::Utf16(needle)) => search_units(text, needle, from, effort),
+            (Self::Latin1(text), Self::Utf16(needle)) => search_units(text, needle, from, effort),
+            (Self::Utf16(text), Self::Latin1(needle)) => search_units(text, needle, from, effort),
+        }
+    }
+
     /// Compares by UTF-16 code units, as the relational operators require.
     #[must_use]
     pub fn cmp_units(&self, other: &Self) -> core::cmp::Ordering {
@@ -209,6 +235,57 @@ impl Hasher for FastHasher {
     #[inline]
     fn write_usize(&mut self, value: usize) {
         self.write_u64(value as u64);
+    }
+}
+
+/// How far a search for a string came.
+pub(crate) enum Search {
+    Found(usize, usize),
+    /// Nothing was found.
+    Missing(usize),
+    /// The search has to go on from the first number. The second is the units it compared, as
+    /// for the others.
+    More(usize, usize),
+}
+
+fn search_units<T: Copy + Into<u16>, N: Copy + Into<u16>>(
+    text: &[T],
+    needle: &[N],
+    from: usize,
+    effort: usize,
+) -> Search {
+    let Some((&first, rest)) = needle.split_first() else {
+        return Search::Found(from, 0);
+    };
+    let first: u16 = first.into();
+    let mut at = from;
+    let mut work = 0;
+    loop {
+        // The places that are left where the needle would fit.
+        let Some(starts) = text
+            .len()
+            .checked_sub(rest.len())
+            .and_then(|end| text.get(at..end))
+        else {
+            return Search::Missing(work);
+        };
+        let window = starts.get(..effort).unwrap_or(starts);
+        match window.iter().position(|&unit| unit.into() == first) {
+            None if window.len() == starts.len() => return Search::Missing(work + window.len()),
+            None => return Search::More(at + window.len(), work + window.len()),
+            Some(skipped) => {
+                work += skipped + needle.len();
+                at += skipped;
+                let mut others = text[at + 1..].iter().zip(rest);
+                if others.all(|(&unit, &wanted)| unit.into() == wanted.into()) {
+                    return Search::Found(at, work);
+                }
+                at += 1;
+                if work >= effort {
+                    return Search::More(at, work);
+                }
+            }
+        }
     }
 }
 
