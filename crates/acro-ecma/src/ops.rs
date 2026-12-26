@@ -574,6 +574,9 @@ impl Vm {
     }
 
     pub fn add(&mut self, left: Value, right: Value) -> VmResult<Value> {
+        if let (Some(a), Some(b)) = (left.as_string(), right.as_string()) {
+            return self.join(a, b);
+        }
         let left = self.convert_to_primitive(left, "default")?;
         let right = self.convert_to_primitive(right, "default")?;
         if left.as_string().is_none() && right.as_string().is_none() {
@@ -584,6 +587,10 @@ impl Vm {
         let (Some(a), Some(b)) = (left.as_string(), right.as_string()) else {
             return Err(Exn::Internal("string concatenation without strings"));
         };
+        self.join(a, b)
+    }
+
+    fn join(&mut self, a: StrRef, b: StrRef) -> VmResult<Value> {
         match self.heap.concat(a, b) {
             Ok(joined) => Ok(Value::string(joined)),
             Err(Fault::StringTooLong) => {
