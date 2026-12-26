@@ -158,3 +158,16 @@ fn a_large_script_keeps_its_names_when_a_collection_comes_first() {
         assert!(runtime.heap_stats().collections > before);
     }
 }
+
+/// Nothing but symbols is allocated here, so they have to ask for the collection themselves.
+#[test]
+fn a_loop_that_creates_only_symbols_runs_on() {
+    let mut runtime = runtime(2 << 20);
+    for script in [
+        "for (let i = 0; i < 200000; i++) Symbol(); 'done'",
+        "for (let i = 0; i < 200000; i++) Symbol('described'); 'done'",
+        "for (let i = 0; i < 20000; i++) (class { #hidden() {} }); 'done'",
+    ] {
+        assert_eq!(text(&mut runtime, script), "done", "{script}");
+    }
+}

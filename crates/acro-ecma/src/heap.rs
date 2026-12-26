@@ -417,6 +417,7 @@ impl AtomTable {
 
     /// Creates a symbol with the given description, or none. The result is not text, so no
     /// string key can reach it.
+    /// Creates a symbol atom with the given description, or none.
     pub fn new_symbol(&mut self, description: Option<JsStr>, available: usize) -> HeapResult<Atom> {
         let described = description.is_some();
         let name = description.unwrap_or_else(|| JsStr::from_str_lossless(""));
@@ -1539,18 +1540,22 @@ impl Heap {
     /// Interns a property name, charged against the heap limit.
     pub fn intern(&mut self, name: JsStr) -> HeapResult<Atom> {
         let available = self.available_bytes();
-        self.atoms.intern_within(name, available)
+        let before = self.atoms.bytes;
+        let atom = self.atoms.intern_within(name, available);
+        self.allocated |= self.atoms.bytes != before;
+        atom
     }
 
-    /// Creates a symbol atom with the given description, or none.
     /// A private name: the key of a class's `#name` member, which no script can name or reflect.
     pub fn new_private_name(&mut self) -> HeapResult<Atom> {
         let available = self.available_bytes();
+        self.allocated = true;
         self.atoms.new_private_symbol(available)
     }
 
     pub fn new_symbol(&mut self, description: Option<JsStr>) -> HeapResult<Atom> {
         let available = self.available_bytes();
+        self.allocated = true;
         self.atoms.new_symbol(description, available)
     }
 
