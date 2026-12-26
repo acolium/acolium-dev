@@ -68,6 +68,31 @@ const WORKLOADS: &[(&str, &str, u32)] = &[
         "function outer(x) { return y => z => x+y+z; } function run() { const a=[]; for(let i=0;i<{N};i++) a.push(outer(i)(i+1)); let s=0; for(let i=0;i<a.length;i++) s+=a[i](1); return s; } run()",
         65_000,
     ),
+    (
+        "for_in_keys",
+        "function run() { const o = { a: 1, b: 2, c: 3 }; let s = 0; for (let i = 0; i < {N}; i++) { for (const k in o) s += o[k]; } return s; } run()",
+        60_000,
+    ),
+    (
+        "generator_steps",
+        "function* count() { for (let i = 0; ; i++) yield i; } function run() { const g = count(); let s = 0; for (let i = 0; i < {N}; i++) { s += g.next().value; } return s; } run()",
+        100_000,
+    ),
+    (
+        "destructure_spread",
+        "function run() { let s = 0; for (let i = 0; i < {N}; i++) { const { a, ...r } = { a: i, b: 2, c: 3 }; const [x, y] = [a, r.b]; const n = [...[x, y], 3]; s += n.length + x + y; } return s; } run()",
+        20_000,
+    ),
+    (
+        "typed_array_bytes",
+        "function run() { const a = new Uint8Array(4096); let s = 0; for (let i = 0; i < {N}; i++) { a[i & 4095] = i; s += a[(i * 7) & 4095]; } return s; } run()",
+        400_000,
+    ),
+    (
+        "string_characters",
+        "function run() { const t = 'abcdefgh'; let s = 0; for (let i = 0; i < {N}; i++) { if (t[i & 7] === 'a') s += t.charCodeAt(i & 3); } return s; } run()",
+        200_000,
+    ),
 ];
 
 fn workload_source(template: &str, iterations: u32) -> String {
