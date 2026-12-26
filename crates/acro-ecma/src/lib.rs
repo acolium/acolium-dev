@@ -362,8 +362,13 @@ impl Runtime {
         }
     }
 
-    /// Runs a full compacting collection now.
+    /// Runs a full compacting collection now, which also frees every name that nothing uses.
     pub fn collect_garbage(&mut self) {
+        self.vm.heap.sweep_names_next();
+        self.collect();
+    }
+
+    fn collect(&mut self) {
         let mut acc = Value::UNDEFINED;
         self.vm.collect_now(&mut acc);
     }
@@ -865,7 +870,7 @@ impl Runtime {
                 names.extend(templates.iter().flat_map(|code| &code.names));
                 names.extend(&declarations.globals);
                 names.extend(declarations.lexicals.iter().map(|(name, _)| name));
-                self.collect_garbage();
+                self.collect();
             }
             self.vm.compiled_names = Vec::new();
         }

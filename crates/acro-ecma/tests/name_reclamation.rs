@@ -171,3 +171,59 @@ fn a_loop_that_creates_only_symbols_runs_on() {
         assert_eq!(text(&mut runtime, script), "done", "{script}");
     }
 }
+
+/// Data with many distinct keys is loaded and dropped, and then other data needs its place. No
+/// new names arrive that would ask for a sweep.
+#[test]
+fn dead_names_make_room_for_other_data() {
+    for item in ["{ ['key' + i]: 1 }", "Symbol()", "Symbol('described ' + i)"] {
+        for collect in [false, true] {
+            let mut runtime = runtime(16 << 20);
+            let fill = format!(
+                "var keep = []; for (let i = 0; i < 60000; i++) keep.push({item}); keep = null; 0"
+            );
+            text(&mut runtime, &fill);
+            if collect {
+                runtime.collect_garbage();
+                let used = runtime.heap_stats().used_bytes;
+                assert!(used < 1 << 20, "{item}: {used} bytes left");
+            }
+            let store = "var list = [];
+                for (let i = 0; i < 1250; i++) list.push(new Array(1000).fill(i));
+                String(list.length)";
+            assert_eq!(text(&mut runtime, store), "1250", "{item}, {collect}");
+        }
+    }
+}
+
+/// While most names are alive, a full heap does not make every collection look for dead ones.
+#[test]
+fn live_names_survive_a_full_heap() {
+    let mut runtime = runtime(16 << 20);
+    let script = "var keep = {}; for (let i = 0; i < 40000; i++) keep['key' + i] = i;
+        var symbols = []; for (let i = 0; i < 40000; i++) symbols.push(Symbol('s' + i));
+        for (let i = 0; i < 300000; i++) [i];
+        let bad = 0;
+        for (let i = 0; i < 40000; i++)
+            if (keep['key' + i] !== i || symbols[i].description !== 's' + i) bad++;
+        String(bad)";
+    assert_eq!(text(&mut runtime, script), "0");
+}
+
+/// The last symbol of a script is alive when a collection comes, and must not hold the places of
+/// all the dead ones before it.
+#[test]
+fn a_live_symbol_at_the_end_does_not_hold_the_memory_of_dead_ones() {
+    for make in ["last = Symbol();", "last = { ['key' + i]: 1 };"] {
+        let mut runtime = runtime(16 << 20);
+        let mut most = 0;
+        for part in 0..6 {
+            let source = format!(
+                "var last; for (let i = {part}00000; i < {part}00000 + 50000; i++) {make} 'done'"
+            );
+            assert_eq!(text(&mut runtime, &source), "done");
+            most = most.max(runtime.heap_stats().used_bytes);
+        }
+        assert!(most < 5 << 20, "{make}: {most}");
+    }
+}

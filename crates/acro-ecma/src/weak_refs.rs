@@ -8,9 +8,14 @@ use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Vm, VmResult};
 
 /// CanBeHeldWeakly: an object, or a symbol that `Symbol.for` does not return.
-pub(crate) fn can_be_held(vm: &Vm, value: Value) -> bool {
+/// Every weak reference is made after this has allowed it, so the collector learns here that
+/// there may be one to a symbol.
+pub(crate) fn can_be_held(vm: &mut Vm, value: Value) -> bool {
     match value.as_symbol() {
-        Some(symbol) => !vm.heap.atoms.is_registered(Atom(symbol)),
+        Some(symbol) => {
+            vm.heap.note_weak_symbol();
+            !vm.heap.atoms.is_registered(Atom(symbol))
+        }
         None => value.as_object().is_some(),
     }
 }

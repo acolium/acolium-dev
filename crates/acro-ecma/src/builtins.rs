@@ -9754,7 +9754,8 @@ fn dispatch_native(
                 return Ok(Value::symbol(existing.0));
             }
             let atom = vm.heap.new_symbol(Some(key.clone()))?;
-            vm.heap.atoms.register_symbol(key, atom)?;
+            let available = vm.heap.available_bytes();
+            vm.heap.atoms.register_symbol(key, atom, available)?;
             Ok(Value::symbol(atom.0))
         }
         Native::SymbolKeyFor => {
