@@ -8,7 +8,7 @@ use crate::builtins::{arg, data_descriptor, iter_result, new_array, store_elemen
 use crate::heap::{ATTR_DEFAULT, ATTR_WRITABLE, Atom, Kind, MAX_STRING_UNITS, names};
 use crate::ops::Key;
 use crate::regexp::{self, Captures, Compiled, Flags};
-use crate::string::{JsStr, to_uint32};
+use crate::string::{FastHasher, JsStr, to_uint32};
 use crate::typed_array_builtins::prototype_from_new_target;
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Vm, VmResult};
@@ -28,7 +28,7 @@ pub struct RegExpEntry {
 /// Hash a pair without copying either UTF-16 buffer. The cache always
 /// checks both complete strings, so even an adversarial collision is safe.
 pub(crate) fn pattern_hash(source: &[u16], flags: &[u16]) -> u64 {
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    let mut hasher = FastHasher::default();
     source.hash(&mut hasher);
     flags.hash(&mut hasher);
     hasher.finish()
@@ -53,13 +53,20 @@ fn units_of(vm: &mut Vm, value: Value) -> VmResult<Vec<u16>> {
 
 fn copy_units(text: &JsStr) -> VmResult<Vec<u16>> {
     let mut units = Vec::new();
+    copy_units_to(text, &mut units)?;
+    Ok(units)
+}
+
+/// Replaces `units` with those of a string.
+fn copy_units_to(text: &JsStr, units: &mut Vec<u16>) -> VmResult<()> {
+    units.clear();
     // Preserve a checked, fallible reservation for attacker-controlled input,
     // including widening Latin-1 to UTF-16 code units.
     units
         .try_reserve_exact(text.len())
         .map_err(|_| Exn::OutOfMemory)?;
-    text.push_units_to(&mut units);
-    Ok(units)
+    text.push_units_to(units);
+    Ok(())
 }
 
 /// Clone script-controlled UTF-16 data without an infallible Vec allocation.
@@ -751,7 +758,9 @@ pub fn exec(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     match_result(vm, &compiled, &captures, input_string, &input)
 }
 
-/// RegExp.prototype.test.
+/// The most code units of a buffer that `test` keeps for its next call.
+const MAX_KEPT_INPUT: usize = 1024;
+
 /// RegExp.prototype.test: RegExpExec, through the receiver's own `exec`. A RegExp whose `exec` is
 /// the original one is matched without building the result array.
 pub fn test(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
@@ -763,15 +772,21 @@ pub fn test(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     };
     let argument = arg(args, 0);
     let input_value = vm.coerce_string_value(argument)?;
-    let exec_atom = vm.heap.intern_str("exec")?;
-    let method = vm.get_named_uncached(this, exec_atom)?;
+    let method = vm.get_named_uncached(this, names::EXEC)?;
     if entry_of(vm, this)?.is_some()
         && crate::builtins::is_native_value(vm, method, crate::builtins::Native::RegExpExec)
     {
-        let input = units_of(vm, input_value)?;
-        return Ok(Value::bool(
-            exec_captures(vm, object, &input, input_value)?.is_some(),
-        ));
+        let Some(string) = input_value.as_string() else {
+            return Err(Exn::Internal("a subject that is not a string"));
+        };
+        // The buffer is out of the VM meanwhile, as `lastIndex` may run a script that matches.
+        let mut input = core::mem::take(&mut vm.regexp_input);
+        copy_units_to(vm.heap.flat(string)?, &mut input)?;
+        let found = exec_captures(vm, object, &input, input_value);
+        if input.capacity() <= MAX_KEPT_INPUT {
+            vm.regexp_input = input;
+        }
+        return Ok(Value::bool(found?.is_some()));
     }
     let result = regexp_exec_with(vm, this, input_value, method)?;
     Ok(Value::bool(result != Value::NULL))
@@ -1330,8 +1345,7 @@ fn species_regexp(vm: &mut Vm, object: Value) -> VmResult<Value> {
 
 /// RegExpExec(R, S): the result of a callable `exec` of R, or else the built-in match.
 fn regexp_exec(vm: &mut Vm, rx: Value, input: Value) -> VmResult<Value> {
-    let exec_atom = vm.heap.intern_str("exec")?;
-    let method = vm.get_named_uncached(rx, exec_atom)?;
+    let method = vm.get_named_uncached(rx, names::EXEC)?;
     regexp_exec_with(vm, rx, input, method)
 }
 

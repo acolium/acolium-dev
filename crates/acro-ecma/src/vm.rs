@@ -16,7 +16,7 @@ use crate::bytecode::{Arith, Code, FrameEntry, Handler, Instr, SmiArith, Templat
 use crate::error::InterruptReason;
 use crate::heap::{Atom, Fault, Heap, Kind, NO_OBJECT, Roots};
 use crate::ops::{Key, PropertyDescriptor};
-use crate::string::JsStr;
+use crate::string::{IdMap, JsStr};
 use crate::value::{ObjRef, Value};
 
 /// Ticks between deadline/termination checks; each back-edge and call is one tick.
@@ -487,7 +487,10 @@ pub struct Vm {
     /// Fingerprint -> first compiled RegExp entry. Collisions are linked through
     /// RegExpEntry::next_same_hash and always checked against full UTF-16 data.
     /// No duplicate source/flags buffers are retained by this native index.
-    pub regexp_lookup: std::collections::HashMap<u64, u32>,
+    pub regexp_lookup: IdMap<u64, u32>,
+    /// The code units that `RegExp.prototype.test` matched last, kept for their buffer when it
+    /// is small.
+    pub(crate) regexp_input: Vec<u16>,
     /// Lazily interned stable property key: RegExp creates and executes many
     /// instances, but atoms are immutable and survive compaction.
     /// The names in compiled code that is not registered yet, during a collection.
@@ -919,7 +922,8 @@ impl Vm {
             template_objects: std::collections::HashMap::new(),
             native_new_target: Value::UNDEFINED,
             regexp_entries: Vec::new(),
-            regexp_lookup: std::collections::HashMap::new(),
+            regexp_lookup: IdMap::default(),
+            regexp_input: Vec::new(),
             compiled_names: Vec::new(),
             regexp_last_index_atom: None,
             regexp_entries_at_last_collection: 0,
@@ -1489,7 +1493,7 @@ impl Vm {
         if entries.try_reserve_exact(survivors).is_err() {
             return;
         }
-        let mut lookup = std::collections::HashMap::new();
+        let mut lookup = IdMap::default();
         if lookup.try_reserve(survivors).is_err() {
             return;
         }
