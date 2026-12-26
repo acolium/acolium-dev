@@ -718,9 +718,9 @@ pub enum Kind {
         /// Otherwise the handle of its `Bytes`, or `NO_OBJECT` when it is detached.
         block: u32,
     },
-    /// The bytes of an ArrayBuffer, which no script can reach: how many there are. The elements
-    /// hold four each, little-endian, as bits that read as a tiny number and never as a handle.
-    /// Those past the last byte are zero.
+    /// The bytes of an ArrayBuffer, which no script can reach: how many there are. The record's
+    /// element run is in the arena of words instead of that of values. A word holds eight bytes,
+    /// little-endian, and those past the last byte are zero.
     Bytes(u32),
     /// A typed array over the buffer object `buffer`, with element type index `element`.
     TypedArray {
@@ -835,6 +835,36 @@ fn byte_mask(count: usize) -> u64 {
         1..8 => (1 << (8 * count)) - 1,
         _ => u64::MAX,
     }
+}
+
+/// Gives the element run of `object`, which is in `slab`, a larger capacity. Returns where the run
+/// starts then, and the bytes that `slab` grew by.
+fn grow_run<T: Copy>(
+    slab: &mut Vec<T>,
+    object: &Object,
+    capacity: u32,
+    fill: T,
+    used: usize,
+    limit: usize,
+) -> HeapResult<(u32, usize)> {
+    let from = object.elems as usize;
+    let len = slab.len();
+    // When the object already owns the last run, that grows in place. The Vec may relocate its
+    // backing allocation, but offsets are stable; no other object can observe the old pointer.
+    // Appending to a single long-lived array therefore takes amortized linear work without
+    // retaining each superseded doubled run until GC.
+    let is_last = from.checked_add(object.elem_cap() as usize) == Some(len);
+    let start = if is_last { from } else { len };
+    let end = start
+        .checked_add(capacity as usize)
+        .filter(|&end| end <= u32::MAX as usize)
+        .ok_or(Fault::OutOfMemory)?;
+    let added = reserve(slab, end - len, used, limit)?;
+    if !is_last {
+        slab.extend_from_within(from..from + object.elem_len as usize);
+    }
+    slab.resize(end, fill);
+    Ok((start as u32, added))
 }
 
 /// The part of a capacity that compaction keeps for a run of `len` cells: half as many again.
@@ -1251,7 +1281,7 @@ impl Runs {
     }
 
     /// Moves the live cells of `slab` to its start, passing each one through `forward`.
-    fn slide(&self, slab: &mut Vec<Value>, mut forward: impl FnMut(Value) -> Value) {
+    fn slide<T: Copy>(&self, slab: &mut Vec<T>, mut forward: impl FnMut(T) -> T) {
         let mut to = 0;
         for (index, &word) in self.words.iter().enumerate() {
             let mut word = word;
@@ -1325,6 +1355,8 @@ pub struct Heap {
     envs: Vec<Env>,
     slots: Vec<Value>,
     elems: Vec<Value>,
+    /// The element runs of `Kind::Bytes` records.
+    words: Vec<u64>,
     /// For each code index, the slot run with the `length` and `name` that every closure of the
     /// code borrows until one of its properties changes, or `NO_OBJECT`. A borrower has a
     /// `slot_cap` of 0, so that every write to its run goes through `own_slots`. The entries do
@@ -1491,6 +1523,7 @@ impl Heap {
             envs: Vec::new(),
             slots: Vec::new(),
             elems: Vec::new(),
+            words: Vec::new(),
             closure_runs: Vec::new(),
             strings: Vec::new(),
             string_bytes: 0,
@@ -1569,6 +1602,7 @@ impl Heap {
             + vec_bytes(&self.envs)
             + vec_bytes(&self.slots)
             + vec_bytes(&self.elems)
+            + vec_bytes(&self.words)
             + vec_bytes(&self.closure_runs)
             + vec_bytes(&self.strings)
             + self.string_bytes
@@ -1624,6 +1658,7 @@ impl Heap {
             + spare(&self.envs)
             + spare(&self.slots)
             + spare(&self.elems)
+            + spare(&self.words)
             + spare(&self.strings)
             + spare(&self.shapes)
             + self.free_shapes.len() * core::mem::size_of::<Shape>()
@@ -1655,6 +1690,7 @@ impl Heap {
             + release(&mut self.envs, tight)
             + release(&mut self.slots, tight)
             + release(&mut self.elems, tight)
+            + release(&mut self.words, tight)
             + release(&mut self.strings, tight);
     }
 
@@ -2978,45 +3014,16 @@ impl Heap {
             return Ok(());
         }
         let capacity = capacity_for(capacity)?;
-        let start = self.elems.len();
-        // When this array already owns the last element run, grow that run
-        // in place. The Vec may relocate its backing allocation, but element
-        // offsets are stable; no other object can observe the old pointer.
-        // Appending to a single long-lived array therefore takes amortized
-        // linear work without retaining each superseded doubled run until GC.
-        let old_end = (object.elems as usize)
-            .checked_add(object.elem_cap() as usize)
-            .ok_or(Fault::OutOfMemory)?;
-        if old_end == start {
-            let end = (object.elems as usize)
-                .checked_add(capacity as usize)
-                .filter(|&end| end <= u32::MAX as usize)
-                .ok_or(Fault::OutOfMemory)?;
-            self.allocated = true;
-            let used = self.used_bytes();
-            self.accounted += reserve(
-                &mut self.elems,
-                (capacity - object.elem_cap()) as usize,
-                used,
-                self.limit,
-            )?;
-            self.elems.resize(end, Value::HOLE);
-            self.object_mut(handle)?.set_elem_cap(capacity);
-            return Ok(());
-        }
-        let end = start
-            .checked_add(capacity as usize)
-            .filter(|&end| end <= u32::MAX as usize)
-            .ok_or(Fault::OutOfMemory)?;
         self.allocated = true;
-        let used = self.used_bytes();
-        self.accounted += reserve(&mut self.elems, capacity as usize, used, self.limit)?;
-        let from = object.elems as usize;
-        self.elems
-            .extend_from_within(from..from + object.elem_len as usize);
-        self.elems.resize(end, Value::HOLE);
+        let (used, limit) = (self.used_bytes(), self.limit);
+        let (start, added) = if matches!(object.kind, Kind::Bytes(_)) {
+            grow_run(&mut self.words, &object, capacity, 0, used, limit)?
+        } else {
+            grow_run(&mut self.elems, &object, capacity, Value::HOLE, used, limit)?
+        };
+        self.accounted += added;
         let record = self.object_mut(handle)?;
-        record.elems = start as u32;
+        record.elems = start;
         record.set_elem_cap(capacity);
         Ok(())
     }
@@ -3085,23 +3092,23 @@ impl Heap {
     pub(crate) fn resize_bytes(&mut self, bytes: ObjRef, len: u32) -> HeapResult<()> {
         let old_len = self.bytes_len(bytes)?;
         let object = *self.object(bytes)?;
-        let cells = len.div_ceil(4);
+        let count = len.div_ceil(8);
         if len < old_len {
-            // The rest of the last cell has to read as zero if the bytes grow back.
-            let rest = (cells * 4 - len) as usize;
+            // The rest of the last word has to read as zero if the bytes grow back.
+            let rest = (count * 8 - len) as usize;
             self.write_bytes(bytes, len as usize, rest, [0; 8])?;
         } else {
             self.reserve_bytes(bytes, len)?;
             let start = self.object(bytes)?.elems as usize;
             if let Some(added) = self
-                .elems
-                .get_mut(start + object.elem_len as usize..start + cells as usize)
+                .words
+                .get_mut(start + object.elem_len as usize..start + count as usize)
             {
-                added.fill(Value::from_bits(0));
+                added.fill(0);
             }
         }
         let object = self.object_mut(bytes)?;
-        object.elem_len = cells;
+        object.elem_len = count;
         object.kind = Kind::Bytes(len);
         Ok(())
     }
@@ -3109,12 +3116,12 @@ impl Heap {
     /// Reserves room for `len` bytes. The first size is exact, as most buffers never change
     /// theirs, and later ones leave room to grow.
     pub(crate) fn reserve_bytes(&mut self, bytes: ObjRef, len: u32) -> HeapResult<()> {
-        let cells = len.div_ceil(4);
+        let count = len.div_ceil(8);
         let capacity = self.object(bytes)?.elem_cap();
-        if cells <= capacity {
+        if count <= capacity {
             return Ok(());
         }
-        self.reserve_element_capacity(bytes, cells.max(capacity.saturating_add(capacity / 2)))
+        self.reserve_element_capacity(bytes, count.max(capacity.saturating_add(capacity / 2)))
     }
 
     /// Reads up to eight bytes from `start`, into the low bytes of the result. Bytes past the end
@@ -3126,17 +3133,19 @@ impl Heap {
         start: usize,
         count: usize,
     ) -> HeapResult<[u8; 8]> {
-        let run = self.byte_cells(bytes)?;
-        let cells = self.elems.get(run).unwrap_or_default();
-        let mut bits = 0_u128;
-        for (shift, cell) in cells.iter().skip(start / 4).take(3).enumerate() {
-            bits |= u128::from(cell.bits() as u32) << (32 * shift);
+        let run = self.word_run(bytes)?;
+        let words = self.words.get(run).unwrap_or_default();
+        let (at, skipped) = (start / 8, start % 8);
+        let mut bits = words.get(at).map_or(0, |word| word >> (8 * skipped));
+        if skipped + count > 8 {
+            let next = words.get(at + 1).copied().unwrap_or(0);
+            bits |= next << (8 * (8 - skipped));
         }
-        Ok(((bits >> (8 * (start % 4))) as u64 & byte_mask(count)).to_le_bytes())
+        Ok((bits & byte_mask(count)).to_le_bytes())
     }
 
     /// Writes the low `count` bytes of `raw`, up to eight, from `start`. The caller has checked
-    /// the range: bytes past the last cell are dropped.
+    /// the range: bytes past the last word are dropped.
     #[inline]
     pub(crate) fn write_bytes(
         &mut self,
@@ -3145,20 +3154,25 @@ impl Heap {
         count: usize,
         raw: [u8; 8],
     ) -> HeapResult<()> {
-        let run = self.byte_cells(bytes)?;
-        let cells = self.elems.get_mut(run).unwrap_or_default();
-        let shift = 8 * (start % 4);
-        let mask = u128::from(byte_mask(count)) << shift;
-        let bits = u128::from(u64::from_le_bytes(raw)) << shift & mask;
-        for (index, cell) in cells.iter_mut().skip(start / 4).take(3).enumerate() {
-            let (mask, bits) = ((mask >> (32 * index)) as u32, (bits >> (32 * index)) as u32);
-            *cell = Value::from_bits(u64::from(cell.bits() as u32 & !mask | bits));
+        let run = self.word_run(bytes)?;
+        let words = self.words.get_mut(run).unwrap_or_default();
+        let (at, skipped) = (start / 8, start % 8);
+        let mask = byte_mask(count);
+        let bits = u64::from_le_bytes(raw) & mask;
+        if let Some(word) = words.get_mut(at) {
+            *word = *word & !(mask << (8 * skipped)) | bits << (8 * skipped);
+        }
+        if skipped + count > 8 {
+            let shift = 8 * (8 - skipped);
+            if let Some(word) = words.get_mut(at + 1) {
+                *word = *word & !(mask >> shift) | bits >> shift;
+            }
         }
         Ok(())
     }
 
     #[inline]
-    fn byte_cells(&self, bytes: ObjRef) -> HeapResult<core::ops::Range<usize>> {
+    fn word_run(&self, bytes: ObjRef) -> HeapResult<core::ops::Range<usize>> {
         let object = self.object(bytes)?;
         if !matches!(object.kind, Kind::Bytes(_)) {
             return Err(Fault::Internal("not a byte store"));
@@ -3308,6 +3322,7 @@ impl Heap {
         marker: &Marker,
         slots: &Runs,
         elems: &Runs,
+        words: &Runs,
         dicts: usize,
     ) -> Option<usize> {
         fn dead<T>(arena: &[T], live: usize) -> usize {
@@ -3324,7 +3339,8 @@ impl Heap {
         let mut bytes = dead(&self.objects, marker.objects.count())
             + dead(&self.envs, marker.envs.count())
             + dead(&self.slots, slots.count())
-            + dead(&self.elems, elems.count());
+            + dead(&self.elems, elems.count())
+            + dead(&self.words, words.count());
         if bytes > most {
             return None;
         }
@@ -3439,6 +3455,7 @@ impl Heap {
         // and records which code live closures use (each code index once).
         let mut slot_runs = self.runs(self.slots.len())?;
         let mut elem_runs = self.runs(self.elems.len())?;
+        let mut word_runs = self.runs(self.words.len())?;
         let mut dict_total = 0_usize;
         let mut code_seen: Vec<bool> = Vec::new();
         let mut closure_codes: Vec<u32> = Vec::new();
@@ -3505,7 +3522,12 @@ impl Heap {
             };
             let (slot_count, slot_cap, elem_cap) = self.compacted_runs(&object);
             slot_runs.mark(object.slots, slot_cap.max(slot_count as u32));
-            elem_runs.mark(object.elems, elem_cap);
+            let has_words = matches!(object.kind, Kind::Bytes(_));
+            if has_words {
+                word_runs.mark(object.elems, elem_cap);
+            } else {
+                elem_runs.mark(object.elems, elem_cap);
+            }
             dict_total += usize::from(object.shape & DICT_FLAG != 0);
             if let Kind::Closure { code, .. } = object.kind {
                 let code = code as usize;
@@ -3594,6 +3616,9 @@ impl Heap {
                     marker.value(value);
                 }
             }
+            if has_words {
+                continue;
+            }
             if matches!(object.kind, Kind::WeakMapEntries) {
                 if ephemeron_heads.is_empty() && object_count != 0 {
                     ephemeron_heads = self.filled_scratch(object_count, NO_OBJECT)?;
@@ -3651,7 +3676,8 @@ impl Heap {
         }
         if worth_it {
             // So far nothing has changed, neither in the heap nor in what the roots keep.
-            let spared = self.few_dead_bytes(&marker, &slot_runs, &elem_runs, dict_total);
+            let spared =
+                self.few_dead_bytes(&marker, &slot_runs, &elem_runs, &word_runs, dict_total);
             if spared.is_some() {
                 return Ok(spared);
             }
@@ -3702,6 +3728,7 @@ impl Heap {
         self.reserve_scratch(&mut dicts, dict_total)?;
         let slot_total = slot_runs.plan();
         let elem_total = elem_runs.plan();
+        let word_total = word_runs.plan();
 
         // ---- commit: nothing below allocates
         // Dead weak referents use HOLE, never a stale forwarded object index.
@@ -3822,11 +3849,17 @@ impl Heap {
             {
                 headroom.fill(Value::UNDEFINED);
             }
-            moved.elems = elem_runs.forward(object.elems);
             moved.set_elem_cap(elem_cap);
             let start = object.elems as usize;
-            let len = object.elem_len as usize;
-            if let Some(headroom) = self.elems.get_mut(start + len..start + elem_cap as usize) {
+            let mut len = object.elem_len as usize;
+            let mut headroom_end = start + elem_cap as usize;
+            if matches!(object.kind, Kind::Bytes(_)) {
+                moved.elems = word_runs.forward(object.elems);
+                (len, headroom_end) = (0, start);
+            } else {
+                moved.elems = elem_runs.forward(object.elems);
+            }
+            if let Some(headroom) = self.elems.get_mut(start + len..headroom_end) {
                 headroom.fill(Value::HOLE);
             }
             if let Some(run) = self.elems.get_mut(start..start + len) {
@@ -3885,6 +3918,7 @@ impl Heap {
         }
         slot_runs.slide(&mut self.slots, forward);
         elem_runs.slide(&mut self.elems, forward);
+        word_runs.slide(&mut self.words, |word| word);
         let mut live_strings = 0;
         for index in marker.strings.ones() {
             self.strings.swap(live_strings, index);
@@ -3898,6 +3932,7 @@ impl Heap {
         debug_assert!(
             self.slots.len() == slot_total
                 && self.elems.len() == elem_total
+                && self.words.len() == word_total
                 && dicts.len() == dict_total,
             "compaction must keep exactly the live cells"
         );
