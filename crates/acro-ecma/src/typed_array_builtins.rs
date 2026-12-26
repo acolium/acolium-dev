@@ -1,14 +1,14 @@
 //! The ArrayBuffer and typed array constructors, and their accessors.
 
 use crate::builtins::arg;
-use crate::heap::{Kind, names};
+use crate::heap::{Kind, NO_OBJECT, names};
 use crate::ops::Key;
 use crate::typed_array::{
-    Element, View, allocate_buffer, buffer_detached, buffer_immutable, buffer_len,
-    buffer_max_length, convert, view,
+    Element, MAX_BUFFER_BYTES, View, allocate_buffer, buffer_bytes, buffer_detached,
+    buffer_immutable, buffer_len, buffer_max_length, convert, copy_bytes, resize_bytes, view,
 };
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Vm, VmResult};
 
 /// ToIndex: an integer from 0 to 2^53 - 1, where undefined is zero.
 pub(crate) fn to_index(vm: &mut Vm, value: Value, message: &str) -> VmResult<usize> {
@@ -449,13 +449,7 @@ pub(crate) fn array_buffer_slice(vm: &mut Vm, this: Value, args: &[Value]) -> Vm
     let current = buffer_len(vm, buffer)?;
     if first < current {
         let count = count.min(current - first);
-        for offset in 0..count {
-            let byte = vm
-                .heap
-                .element(vm.heap.object(buffer)?, (first + offset) as u32)?;
-            vm.heap
-                .set_element(target, offset as u32, byte.unwrap_or(Value::number(0.0)))?;
-        }
+        copy_bytes(vm, buffer, first, target, count)?;
     }
     Ok(created)
 }
@@ -498,14 +492,8 @@ pub(crate) fn array_buffer_resize(vm: &mut Vm, this: Value, args: &[Value]) -> V
             "ArrayBuffer.prototype.resize past the maximum length",
         ));
     }
-    let current = buffer_len(vm, buffer)?;
-    if new_length < current {
-        vm.heap.truncate_elements(buffer, new_length as u32)?;
-    } else {
-        for index in current..new_length {
-            vm.heap
-                .set_element(buffer, index as u32, Value::number(0.0))?;
-        }
+    if let Some(bytes) = buffer_bytes(vm, buffer)? {
+        resize_bytes(vm, bytes, new_length)?;
     }
     Ok(Value::UNDEFINED)
 }
@@ -548,7 +536,6 @@ pub(crate) fn array_buffer_transfer(
         let message = format!("{method} called on an immutable buffer");
         return Err(vm.throw_error(ErrorKind::Type, &message));
     }
-    let current = buffer_len(vm, buffer)?;
     let max = if mode == TransferMode::PreserveResizability {
         buffer_max_length(vm, buffer)?
     } else {
@@ -560,11 +547,17 @@ pub(crate) fn array_buffer_transfer(
         }
     }
     let proto = vm.realm.array_buffer_proto;
-    let result = allocate_buffer(vm, new_length, max, proto, false)?;
-    for index in 0..new_length.min(current) {
-        let byte = vm.heap.element(vm.heap.object(buffer)?, index as u32)?;
-        vm.heap
-            .set_element(result, index as u32, byte.unwrap_or(Value::number(0.0)))?;
+    if new_length > MAX_BUFFER_BYTES {
+        return Err(vm.throw_error(ErrorKind::Range, "Array buffer allocation failed"));
+    }
+    // The bytes move to the new buffer, which takes no copy of them.
+    let result = allocate_buffer(vm, 0, max, proto, false)?;
+    let Some(bytes) = buffer_bytes(vm, buffer)? else {
+        return Err(Exn::Internal("a buffer without bytes"));
+    };
+    resize_bytes(vm, bytes, new_length)?;
+    if let Kind::ArrayBuffer { block, .. } = &mut vm.heap.object_mut(result)?.kind {
+        *block = bytes.0;
     }
     if mode == TransferMode::Immutable {
         make_immutable(vm, result)?;
@@ -576,26 +569,27 @@ pub(crate) fn array_buffer_transfer(
             ..
         }
     );
-    vm.heap.truncate_elements(buffer, 0)?;
     vm.heap.object_mut(buffer)?.kind = Kind::ArrayBuffer {
         resizable,
         detached: true,
         shared: false,
         immutable: false,
-        block: 0,
+        block: NO_OBJECT,
     };
     Ok(Value::object(result))
 }
 
 /// Marks a freshly filled fixed-length buffer immutable (AllocateImmutableArrayBuffer).
 pub(crate) fn make_immutable(vm: &mut Vm, buffer: ObjRef) -> VmResult<()> {
-    vm.heap.object_mut(buffer)?.kind = Kind::ArrayBuffer {
-        resizable: false,
-        detached: false,
-        shared: false,
-        immutable: true,
-        block: 0,
-    };
+    if let Kind::ArrayBuffer {
+        resizable,
+        immutable,
+        ..
+    } = &mut vm.heap.object_mut(buffer)?.kind
+    {
+        *resizable = false;
+        *immutable = true;
+    }
     Ok(())
 }
 
@@ -632,13 +626,7 @@ pub(crate) fn array_buffer_slice_to_immutable(
     }
     let proto = vm.realm.array_buffer_proto;
     let result = allocate_buffer(vm, count, None, proto, false)?;
-    for offset in 0..count {
-        let byte = vm
-            .heap
-            .element(vm.heap.object(buffer)?, (first + offset) as u32)?;
-        vm.heap
-            .set_element(result, offset as u32, byte.unwrap_or(Value::number(0.0)))?;
-    }
+    copy_bytes(vm, buffer, first, result, count)?;
     make_immutable(vm, result)?;
     Ok(Value::object(result))
 }
@@ -774,10 +762,6 @@ pub(crate) fn shared_slice(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult
     if buffer_len(vm, target)? < count {
         return Err(vm.throw_error(ErrorKind::Type, "species result is too small"));
     }
-    for offset in (0..count).step_by(8) {
-        let chunk = (count - offset).min(8);
-        let raw = crate::typed_array::read_bytes(vm, buffer, first + offset, chunk)?;
-        crate::typed_array::write_bytes(vm, target, offset, chunk, raw)?;
-    }
+    copy_bytes(vm, buffer, first, target, count)?;
     Ok(created)
 }

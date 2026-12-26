@@ -9,7 +9,7 @@ use crate::builtins::arg;
 use crate::heap::{ATTR_DEFAULT, Kind, MAX_STRING_UNITS};
 use crate::ops::Key;
 use crate::string::JsStr;
-use crate::typed_array::{Element, View, read_bytes};
+use crate::typed_array::{Element, View, read_bytes, write_bytes};
 use crate::typed_array_builtins::allocate_typed;
 use crate::value::{StrRef, Value};
 use crate::vm::{ErrorKind, Exn, Vm, VmResult};
@@ -323,15 +323,14 @@ fn from_base64(
 }
 
 fn write_decoded(vm: &mut Vm, view: View, result: &Decoded) -> VmResult<()> {
-    for (index, &byte) in result.bytes.iter().enumerate() {
-        if index != 0 && (index & 4095) == 0 {
+    for (index, chunk) in result.bytes.chunks(8).enumerate() {
+        let offset = index * 8;
+        if offset != 0 && offset % 4096 == 0 {
             vm.charge_native_work(4096)?;
         }
-        vm.heap.set_element(
-            view.buffer,
-            (view.offset + index) as u32,
-            Value::number(f64::from(byte)),
-        )?;
+        let mut raw = [0; 8];
+        raw[..chunk.len()].copy_from_slice(chunk);
+        write_bytes(vm, view.buffer, view.offset + offset, chunk.len(), raw)?;
     }
     vm.charge_native_work((result.bytes.len() % 4096) as u64)
 }

@@ -1,9 +1,9 @@
-//! ArrayBuffer and the typed arrays. A buffer keeps one element of its heap object per byte, so a
-//! byte is a number from 0 to 255. A typed array is an exotic object over a window of its buffer:
+//! ArrayBuffer and the typed arrays. A buffer keeps its bytes in a record of their own, which no
+//! script can reach, so that its indexed properties are ordinary ones. A typed array is an exotic object over a window of its buffer:
 //! its integer-indexed properties read and write that window, and every other property is ordinary.
 
 use crate::bigint::BigNum;
-use crate::heap::{Heap, Kind, names};
+use crate::heap::{Kind, NO_OBJECT, names};
 use crate::ops::{Key, PropertyDescriptor};
 use crate::string::{number_to_string, string_to_number, to_uint32};
 use crate::value::{ObjRef, Value};
@@ -110,15 +110,57 @@ pub(crate) enum Numeric {
 }
 
 /// The most bytes an ArrayBuffer may hold in this engine, past which allocation is a RangeError.
-const MAX_BUFFER_BYTES: usize = 1 << 30;
+pub(crate) const MAX_BUFFER_BYTES: usize = 1 << 30;
 
-/// The byte length of a buffer: the number of its elements, or the length of the shared block
-/// of a SharedArrayBuffer.
+/// The byte length of a buffer: that of its bytes, or of the shared block of a
+/// SharedArrayBuffer.
 pub(crate) fn buffer_len(vm: &Vm, buffer: ObjRef) -> VmResult<usize> {
     if let Some(block) = vm.shared_block(buffer)? {
         return Ok(block.lock().bytes.len());
     }
-    Ok(Heap::element_len(vm.heap.object(buffer)?) as usize)
+    match buffer_bytes(vm, buffer)? {
+        Some(bytes) => Ok(vm.heap.bytes_len(bytes)? as usize),
+        None => Ok(0),
+    }
+}
+
+/// The record with the bytes of an ArrayBuffer, or `None` for a detached or shared one.
+#[inline]
+pub(crate) fn buffer_bytes(vm: &Vm, buffer: ObjRef) -> VmResult<Option<ObjRef>> {
+    Ok(match vm.heap.object(buffer)?.kind {
+        Kind::ArrayBuffer {
+            shared: false,
+            block,
+            ..
+        } if block != NO_OBJECT => Some(ObjRef(block)),
+        _ => None,
+    })
+}
+
+/// Changes the number of bytes in a buffer's record. Clearing new ones is native work proportional
+/// to their number, which is charged to the VM budget before a huge size is reserved.
+pub(crate) fn resize_bytes(vm: &mut Vm, bytes: ObjRef, length: usize) -> VmResult<()> {
+    let added = length.saturating_sub(vm.heap.bytes_len(bytes)? as usize);
+    let mut work = crate::builtins::Work::new();
+    work.add(vm, added)?;
+    work.finish(vm)?;
+    Ok(vm.heap.resize_bytes(bytes, length as u32)?)
+}
+
+/// Copies `count` bytes between two different buffers.
+pub(crate) fn copy_bytes(
+    vm: &mut Vm,
+    from: ObjRef,
+    start: usize,
+    to: ObjRef,
+    count: usize,
+) -> VmResult<()> {
+    for offset in (0..count).step_by(8) {
+        let chunk = (count - offset).min(8);
+        let raw = read_bytes(vm, from, start + offset, chunk)?;
+        write_bytes(vm, to, offset, chunk, raw)?;
+    }
+    Ok(())
 }
 
 /// Whether a buffer has been detached by a transfer.
@@ -194,7 +236,9 @@ pub(crate) fn allocate_buffer(
         work.finish(vm)?;
         vm.new_shared_block(length, max)?
     } else {
-        0
+        let bytes = vm.heap.alloc_bytes(0)?;
+        resize_bytes(vm, bytes, length)?;
+        bytes.0
     };
     let buffer = vm.heap.alloc_object(
         Value::object(proto),
@@ -206,41 +250,19 @@ pub(crate) fn allocate_buffer(
             block,
         },
     )?;
-    if shared {
-        if let Some(max) = max {
-            vm.heap
-                .add_property_with(buffer, names::BUFFER_MAX, Value::number(max as f64), 0)?;
-        }
-        return Ok(buffer);
-    }
     if let Some(max) = max {
         vm.heap
             .add_property_with(buffer, names::BUFFER_MAX, Value::number(max as f64), 0)?;
     }
-    // Zero-filling is native work proportional to the length, so a huge allocation is charged
-    // to the VM budget as it proceeds.
-    let mut work = crate::builtins::Work::new();
-    for index in 0..length {
-        work.add(vm, 1)?;
-        vm.heap
-            .set_element(buffer, index as u32, Value::number(0.0))?;
-    }
-    work.finish(vm)?;
     Ok(buffer)
 }
 
 /// Reads `count` bytes of a buffer from `start`, little-endian in the low bytes of the result.
 pub(crate) fn read_bytes(vm: &Vm, buffer: ObjRef, start: usize, count: usize) -> VmResult<[u8; 8]> {
-    let record = *vm.heap.object(buffer)?;
-    let mut raw = [0u8; 8];
-    if let Kind::ArrayBuffer { shared: true, .. } = record.kind {
-        return read_shared(vm, buffer, start, count);
+    match buffer_bytes(vm, buffer)? {
+        Some(bytes) => Ok(vm.heap.read_bytes(bytes, start, count)?),
+        None => read_shared(vm, buffer, start, count),
     }
-    for (offset, byte) in raw.iter_mut().enumerate().take(count) {
-        let value = vm.heap.element(&record, (start + offset) as u32)?;
-        *byte = value.and_then(|value| value.as_number()).unwrap_or(0.0) as u8;
-    }
-    Ok(raw)
 }
 
 /// `read_bytes` of a SharedArrayBuffer, whose bytes are in its shared block.
@@ -265,20 +287,15 @@ pub(crate) fn write_bytes(
     count: usize,
     raw: [u8; 8],
 ) -> VmResult<()> {
+    if let Some(bytes) = buffer_bytes(vm, buffer)? {
+        return Ok(vm.heap.write_bytes(bytes, start, count, raw)?);
+    }
     if let Some(block) = vm.shared_block(buffer)? {
         let mut state = block.lock();
         let end = (start + count).min(state.bytes.len());
         if start < end {
             state.bytes[start..end].copy_from_slice(&raw[..end - start]);
         }
-        return Ok(());
-    }
-    for (offset, &byte) in raw.iter().enumerate().take(count) {
-        vm.heap.set_element(
-            buffer,
-            (start + offset) as u32,
-            Value::number(f64::from(byte)),
-        )?;
     }
     Ok(())
 }

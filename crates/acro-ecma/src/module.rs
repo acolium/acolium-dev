@@ -335,11 +335,10 @@ impl Vm {
         let proto = self.realm.array_buffer_proto;
         let buffer = crate::typed_array::allocate_buffer(self, bytes.len(), None, proto, false)?;
         self.native_roots.push(Value::object(buffer));
-        let filled = bytes.iter().enumerate().try_for_each(|(index, &byte)| {
-            self.heap
-                .set_element(buffer, index as u32, Value::number(f64::from(byte)))
-                .map(|_| ())
-                .map_err(Exn::from)
+        let filled = bytes.chunks(8).enumerate().try_for_each(|(index, chunk)| {
+            let mut raw = [0; 8];
+            raw[..chunk.len()].copy_from_slice(chunk);
+            crate::typed_array::write_bytes(self, buffer, index * 8, chunk.len(), raw)
         });
         let array = filled
             .and_then(|()| crate::typed_array_builtins::make_immutable(self, buffer))

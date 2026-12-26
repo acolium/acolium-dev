@@ -512,8 +512,8 @@ pub enum Kind {
     BigInt {
         negative: bool,
     },
-    /// An ArrayBuffer, whose bytes are its elements. A resizable buffer records its maximum in a
-    /// private slot, and a detached one has lost its bytes.
+    /// An ArrayBuffer, whose bytes are in a record of their own. A resizable buffer records its
+    /// maximum in a private slot, and a detached one has lost its bytes.
     ArrayBuffer {
         resizable: bool,
         detached: bool,
@@ -522,10 +522,14 @@ pub enum Kind {
         /// Whether this is an immutable ArrayBuffer, whose bytes never change once it is made
         /// and which cannot be detached.
         immutable: bool,
-        /// For a SharedArrayBuffer, its entry in `Vm::shared_blocks`, which holds its bytes;
-        /// zero otherwise.
+        /// For a SharedArrayBuffer, its entry in `Vm::shared_blocks`, which holds its bytes.
+        /// Otherwise the handle of its `Bytes`, or `NO_OBJECT` when it is detached.
         block: u32,
     },
+    /// The bytes of an ArrayBuffer, which no script can reach: how many there are. The elements
+    /// hold four each, little-endian, as bits that read as a tiny number and never as a handle.
+    /// Those past the last byte are zero.
+    Bytes(u32),
     /// A typed array over the buffer object `buffer`, with element type index `element`.
     TypedArray {
         element: u8,
@@ -629,6 +633,16 @@ fn capacity_for(cells: u32) -> HeapResult<u32> {
         return Err(Fault::OutOfMemory);
     }
     Ok(digits << shift)
+}
+
+/// A mask of the low `count` bytes, at most eight.
+#[inline]
+fn byte_mask(count: usize) -> u64 {
+    match count {
+        0 => 0,
+        1..8 => (1 << (8 * count)) - 1,
+        _ => u64::MAX,
+    }
 }
 
 /// The part of a capacity that compaction keeps for a run of `len` cells: half as many again.
@@ -2633,6 +2647,106 @@ impl Heap {
         Ok(true)
     }
 
+    /// Allocates a record of `len` zero bytes.
+    pub(crate) fn alloc_bytes(&mut self, len: u32) -> HeapResult<ObjRef> {
+        let bytes = self.alloc_object(Value::NULL, Kind::Bytes(0))?;
+        self.resize_bytes(bytes, len)?;
+        Ok(bytes)
+    }
+
+    pub(crate) fn bytes_len(&self, bytes: ObjRef) -> HeapResult<u32> {
+        match self.object(bytes)?.kind {
+            Kind::Bytes(len) => Ok(len),
+            _ => Err(Fault::Internal("not a byte store")),
+        }
+    }
+
+    /// Changes the number of bytes. New ones are zero.
+    pub(crate) fn resize_bytes(&mut self, bytes: ObjRef, len: u32) -> HeapResult<()> {
+        let old_len = self.bytes_len(bytes)?;
+        let object = *self.object(bytes)?;
+        let cells = len.div_ceil(4);
+        if len < old_len {
+            // The rest of the last cell has to read as zero if the bytes grow back.
+            let rest = (cells * 4 - len) as usize;
+            self.write_bytes(bytes, len as usize, rest, [0; 8])?;
+        } else {
+            self.reserve_bytes(bytes, len)?;
+            let start = self.object(bytes)?.elems as usize;
+            if let Some(added) = self
+                .elems
+                .get_mut(start + object.elem_len as usize..start + cells as usize)
+            {
+                added.fill(Value::from_bits(0));
+            }
+        }
+        let object = self.object_mut(bytes)?;
+        object.elem_len = cells;
+        object.kind = Kind::Bytes(len);
+        Ok(())
+    }
+
+    /// Reserves room for `len` bytes. The first size is exact, as most buffers never change
+    /// theirs, and later ones leave room to grow.
+    pub(crate) fn reserve_bytes(&mut self, bytes: ObjRef, len: u32) -> HeapResult<()> {
+        let cells = len.div_ceil(4);
+        let capacity = self.object(bytes)?.elem_cap();
+        if cells <= capacity {
+            return Ok(());
+        }
+        self.reserve_element_capacity(bytes, cells.max(capacity.saturating_add(capacity / 2)))
+    }
+
+    /// Reads up to eight bytes from `start`, into the low bytes of the result. Bytes past the end
+    /// read as zero.
+    #[inline]
+    pub(crate) fn read_bytes(
+        &self,
+        bytes: ObjRef,
+        start: usize,
+        count: usize,
+    ) -> HeapResult<[u8; 8]> {
+        let run = self.byte_cells(bytes)?;
+        let cells = self.elems.get(run).unwrap_or_default();
+        let mut bits = 0_u128;
+        for (shift, cell) in cells.iter().skip(start / 4).take(3).enumerate() {
+            bits |= u128::from(cell.bits() as u32) << (32 * shift);
+        }
+        Ok(((bits >> (8 * (start % 4))) as u64 & byte_mask(count)).to_le_bytes())
+    }
+
+    /// Writes the low `count` bytes of `raw`, up to eight, from `start`. The caller has checked
+    /// the range: bytes past the last cell are dropped.
+    #[inline]
+    pub(crate) fn write_bytes(
+        &mut self,
+        bytes: ObjRef,
+        start: usize,
+        count: usize,
+        raw: [u8; 8],
+    ) -> HeapResult<()> {
+        let run = self.byte_cells(bytes)?;
+        let cells = self.elems.get_mut(run).unwrap_or_default();
+        let shift = 8 * (start % 4);
+        let mask = u128::from(byte_mask(count)) << shift;
+        let bits = u128::from(u64::from_le_bytes(raw)) << shift & mask;
+        for (index, cell) in cells.iter_mut().skip(start / 4).take(3).enumerate() {
+            let (mask, bits) = ((mask >> (32 * index)) as u32, (bits >> (32 * index)) as u32);
+            *cell = Value::from_bits(u64::from(cell.bits() as u32 & !mask | bits));
+        }
+        Ok(())
+    }
+
+    #[inline]
+    fn byte_cells(&self, bytes: ObjRef) -> HeapResult<core::ops::Range<usize>> {
+        let object = self.object(bytes)?;
+        if !matches!(object.kind, Kind::Bytes(_)) {
+            return Err(Fault::Internal("not a byte store"));
+        }
+        let start = object.elems as usize;
+        Ok(start..start + object.elem_len as usize)
+    }
+
     pub fn truncate_elements(&mut self, handle: ObjRef, len: u32) -> HeapResult<()> {
         let object = self.object_mut(handle)?;
         object.elem_len = object.elem_len.min(len);
@@ -2915,7 +3029,12 @@ impl Heap {
                 Kind::Wrapped { target, .. } => {
                     marker.handle(target);
                 }
-                Kind::Bound { data } => {
+                Kind::ArrayBuffer {
+                    shared: false,
+                    block: data,
+                    ..
+                }
+                | Kind::Bound { data } => {
                     marker.handle(data);
                 }
                 Kind::Accessor { get, set } => {
@@ -3082,6 +3201,19 @@ impl Heap {
                 },
                 Kind::Bound { data } => Kind::Bound {
                     data: forwarding.handle(data),
+                },
+                Kind::ArrayBuffer {
+                    resizable,
+                    detached,
+                    shared: false,
+                    immutable,
+                    block,
+                } => Kind::ArrayBuffer {
+                    resizable,
+                    detached,
+                    shared: false,
+                    immutable,
+                    block: forwarding.handle(block),
                 },
                 Kind::Temporal { class, data } => Kind::Temporal {
                     class,
