@@ -2951,7 +2951,7 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     b.heap
         .add_property_with(thrower, names::LENGTH, Value::number(0.0), 0)?;
     b.heap.add_property_with(thrower, names::NAME, empty, 0)?;
-    b.heap.object_mut(thrower)?.non_extensible = true;
+    b.heap.object_mut(thrower)?.set_non_extensible();
     for name in ["caller", "arguments"] {
         let key = b.heap.intern_str(name)?;
         let pair = b.heap.alloc_object(
@@ -3085,7 +3085,9 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     ] {
         let ctor = b.native(native)?;
         b.function_properties(ctor, name, 1)?;
-        b.heap.object_mut(ctor)?.proto = Value::object(function_ctor);
+        b.heap
+            .object_mut(ctor)?
+            .set_proto(Value::object(function_ctor));
         b.heap
             .add_property_with(ctor, names::PROTOTYPE, Value::object(proto), 0)?;
         b.heap.add_property_with(
@@ -3174,7 +3176,10 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         let constructor = b.constructor(global, name, id, proto)?;
         // Each native error constructor inherits from %Error%, which is registered first.
         match error_ctor {
-            Some(base) => b.heap.object_mut(constructor)?.proto = Value::object(base),
+            Some(base) => b
+                .heap
+                .object_mut(constructor)?
+                .set_proto(Value::object(base)),
             None => error_ctor = Some(constructor),
         }
         let text = b.string(name)?;
@@ -3707,7 +3712,9 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
     for (name, native, element) in concrete {
         let proto = b.object(typed_array_proto)?;
         let ctor = b.constructor(global, name, native, proto)?;
-        b.heap.object_mut(ctor)?.proto = Value::object(typed_array_ctor);
+        b.heap
+            .object_mut(ctor)?
+            .set_proto(Value::object(typed_array_ctor));
         let size = Value::number(element.size() as f64);
         b.heap.add_property_with(ctor, bytes_name, size, 0)?;
         b.heap.add_property_with(proto, bytes_name, size, 0)?;
@@ -8933,14 +8940,15 @@ fn dispatch_native(
                     }
                     return Ok(Value::UNDEFINED);
                 }
-                if object == vm.realm.object_proto && vm.heap.object(object)?.proto != proto {
+                if object == vm.realm.object_proto && vm.heap.object(object)?.proto() != proto {
                     return Err(vm.throw_error(
                         ErrorKind::Type,
                         "Immutable prototype object cannot change its prototype",
                     ));
                 }
                 // A non-extensible object keeps its prototype, so a change is refused.
-                if vm.heap.object(object)?.non_extensible && vm.heap.object(object)?.proto != proto
+                if vm.heap.object(object)?.non_extensible()
+                    && vm.heap.object(object)?.proto() != proto
                 {
                     return Err(vm.throw_error(ErrorKind::Type, "Object is not extensible"));
                 }
@@ -8950,9 +8958,9 @@ fn dispatch_native(
                     if handle == object {
                         return Err(vm.throw_error(ErrorKind::Type, "Cyclic __proto__ value"));
                     }
-                    current = vm.heap.object(handle)?.proto.as_object();
+                    current = vm.heap.object(handle)?.proto().as_object();
                 }
-                vm.heap.object_mut(object)?.proto = proto;
+                vm.heap.object_mut(object)?.set_proto(proto);
             }
             Ok(Value::UNDEFINED)
         }
@@ -9997,14 +10005,15 @@ fn dispatch_native(
                     return Ok(target);
                 }
                 // Object.prototype is an immutable prototype exotic object.
-                if object == vm.realm.object_proto && vm.heap.object(object)?.proto != proto {
+                if object == vm.realm.object_proto && vm.heap.object(object)?.proto() != proto {
                     return Err(vm.throw_error(
                         ErrorKind::Type,
                         "Immutable prototype object cannot change its prototype",
                     ));
                 }
                 // A non-extensible object keeps its prototype, so a change is refused.
-                if vm.heap.object(object)?.non_extensible && vm.heap.object(object)?.proto != proto
+                if vm.heap.object(object)?.non_extensible()
+                    && vm.heap.object(object)?.proto() != proto
                 {
                     return Err(vm.throw_error(ErrorKind::Type, "Object is not extensible"));
                 }
@@ -10014,9 +10023,9 @@ fn dispatch_native(
                     if handle == object {
                         return Err(vm.throw_error(ErrorKind::Type, "Cyclic prototype value"));
                     }
-                    current = vm.heap.object(handle)?.proto.as_object();
+                    current = vm.heap.object(handle)?.proto().as_object();
                 }
-                vm.heap.object_mut(object)?.proto = proto;
+                vm.heap.object_mut(object)?.set_proto(proto);
             }
             Ok(target)
         }

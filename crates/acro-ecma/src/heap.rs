@@ -577,22 +577,114 @@ impl Kind {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Object {
-    pub proto: Value,
+    /// The handle of the prototype, or `NO_OBJECT` for null.
+    proto: u32,
     pub shape: u32,
     pub kind: Kind,
     slots: u32,
-    slot_cap: u32,
     elems: u32,
     elem_len: u32,
-    elem_cap: u32,
-    /// Set by preventExtensions: the object refuses new properties and elements.
-    pub non_extensible: bool,
-    /// The object has an [[IsHTMLDDA]] internal slot (Annex B): it converts to false, its
-    /// typeof is "undefined" and it loosely equals null and undefined.
-    pub html_dda: bool,
+    /// The capacity of each run and, in the bit above it, one of the object's flags.
+    slot_cap: u16,
+    elem_cap: u16,
 }
 
-const _: () = assert!(core::mem::size_of::<Object>() <= 48);
+const _: () = assert!(core::mem::size_of::<Object>() <= 36);
+
+const CAP_FLAG: u16 = 1 << 15;
+
+/// The smallest capacity of at least `cells` that 15 bits can hold, as ten significant bits and
+/// a shift. Capacities below 1,024 are exact and larger ones at most 0.2 % above `cells`.
+#[inline]
+fn capacity_for(cells: u32) -> HeapResult<u32> {
+    let shift = 22_u32.saturating_sub(cells.leading_zeros());
+    let digits = cells.div_ceil(1 << shift);
+    if digits << shift >> shift != digits {
+        return Err(Fault::OutOfMemory);
+    }
+    Ok(digits << shift)
+}
+
+/// The part of a capacity that compaction keeps for a run of `len` cells: half as many again.
+#[inline]
+fn trimmed_capacity(capacity: u32, len: u32) -> u32 {
+    capacity_for(len.saturating_add(len / 2)).map_or(capacity, |keep| keep.min(capacity))
+}
+
+/// The stored form of a capacity that `capacity_for` returned.
+#[inline]
+fn pack_capacity(cells: u32) -> u16 {
+    let shift = 22_u32.saturating_sub(cells.leading_zeros());
+    (shift << 10 | cells >> shift) as u16
+}
+
+#[inline]
+fn unpack_capacity(packed: u16) -> u32 {
+    u32::from(packed & 0x3ff) << (packed >> 10 & 31)
+}
+
+impl Object {
+    /// The prototype: an object or null.
+    #[inline]
+    #[must_use]
+    pub fn proto(&self) -> Value {
+        if self.proto == NO_OBJECT {
+            Value::NULL
+        } else {
+            Value::object(ObjRef(self.proto))
+        }
+    }
+
+    #[inline]
+    pub fn set_proto(&mut self, proto: Value) {
+        self.proto = proto.as_object().map_or(NO_OBJECT, |object| object.0);
+    }
+
+    /// Set by preventExtensions: the object refuses new properties and elements.
+    #[inline]
+    #[must_use]
+    pub fn non_extensible(&self) -> bool {
+        self.slot_cap & CAP_FLAG != 0
+    }
+
+    #[inline]
+    pub fn set_non_extensible(&mut self) {
+        self.slot_cap |= CAP_FLAG;
+    }
+
+    /// The object has an [[IsHTMLDDA]] internal slot (Annex B): it converts to false, its
+    /// typeof is "undefined" and it loosely equals null and undefined.
+    #[inline]
+    #[must_use]
+    pub fn html_dda(&self) -> bool {
+        self.elem_cap & CAP_FLAG != 0
+    }
+
+    #[inline]
+    pub fn set_html_dda(&mut self) {
+        self.elem_cap |= CAP_FLAG;
+    }
+
+    #[inline]
+    fn slot_cap(&self) -> u32 {
+        unpack_capacity(self.slot_cap)
+    }
+
+    #[inline]
+    fn set_slot_cap(&mut self, cells: u32) {
+        self.slot_cap = self.slot_cap & CAP_FLAG | pack_capacity(cells);
+    }
+
+    #[inline]
+    fn elem_cap(&self) -> u32 {
+        unpack_capacity(self.elem_cap)
+    }
+
+    #[inline]
+    fn set_elem_cap(&mut self, cells: u32) {
+        self.elem_cap = self.elem_cap & CAP_FLAG | pack_capacity(cells);
+    }
+}
 const _: () = assert!(core::mem::size_of::<Kind>() <= 12);
 
 /// Marks the handle of an environment record. Environments are internal and far more numerous
@@ -1437,16 +1529,14 @@ impl Heap {
         }
         let handle = ObjRef(self.objects.len() as u32);
         self.objects.push(Object {
-            proto,
+            proto: proto.as_object().map_or(NO_OBJECT, |object| object.0),
             shape: ROOT_SHAPE,
             kind,
             slots: 0,
-            slot_cap: 0,
             elems: 0,
             elem_len: 0,
+            slot_cap: 0,
             elem_cap: 0,
-            non_extensible: false,
-            html_dda: false,
         });
         Ok(handle)
     }
@@ -1832,7 +1922,7 @@ impl Heap {
     #[inline]
     pub fn set_slot_value(&mut self, handle: ObjRef, slot: u32, value: Value) -> HeapResult<()> {
         let object = self.object(handle)?;
-        if slot >= object.slot_cap {
+        if slot >= object.slot_cap() {
             self.own_slots(handle)?;
         }
         let start = self.object(handle)?.slots;
@@ -1945,7 +2035,7 @@ impl Heap {
 
     fn ensure_slot_capacity(&mut self, handle: ObjRef, needed: u32) -> HeapResult<()> {
         let object = *self.object(handle)?;
-        if needed <= object.slot_cap {
+        if needed <= object.slot_cap() {
             return Ok(());
         }
         self.allocated = true;
@@ -1958,10 +2048,11 @@ impl Heap {
         } else {
             4
         };
-        let new_cap = needed.max(object.slot_cap.saturating_mul(2)).max(minimum);
+        let new_cap = needed.max(object.slot_cap().saturating_mul(2)).max(minimum);
+        let new_cap = capacity_for(new_cap)?;
         let start = self.slots.len();
         let old_end = (object.slots as usize)
-            .checked_add(object.slot_cap as usize)
+            .checked_add(object.slot_cap() as usize)
             .ok_or(Fault::OutOfMemory)?;
         if old_end == start {
             // Like dense array elements, a property run at the tail can grow
@@ -1974,12 +2065,12 @@ impl Heap {
             let used = self.used_bytes();
             self.accounted += reserve(
                 &mut self.slots,
-                (new_cap - object.slot_cap) as usize,
+                (new_cap - object.slot_cap()) as usize,
                 used,
                 self.limit,
             )?;
             self.slots.resize(end, Value::UNDEFINED);
-            self.object_mut(handle)?.slot_cap = new_cap;
+            self.object_mut(handle)?.set_slot_cap(new_cap);
             return Ok(());
         }
         let end = start
@@ -1994,7 +2085,7 @@ impl Heap {
         self.slots.resize(end, Value::UNDEFINED);
         let object = self.object_mut(handle)?;
         object.slots = start as u32;
-        object.slot_cap = new_cap;
+        object.set_slot_cap(new_cap);
         Ok(())
     }
 
@@ -2027,7 +2118,7 @@ impl Heap {
         self.slots.push(name);
         let object = self.object_mut(handle)?;
         object.slots = start as u32;
-        object.slot_cap = 2;
+        object.set_slot_cap(2);
         object.shape = shape;
         Ok(())
     }
@@ -2054,7 +2145,7 @@ impl Heap {
         );
         if !matches!(record.kind, Kind::Native(..))
             || record.shape != ROOT_SHAPE
-            || record.slot_cap != 0
+            || record.slot_cap() != 0
         {
             return Err(Fault::Internal("invalid native bootstrap layout"));
         }
@@ -2091,7 +2182,7 @@ impl Heap {
         }));
         if !matches!(record.kind, Kind::Closure { .. })
             || record.shape != ROOT_SHAPE
-            || record.slot_cap != 0
+            || record.slot_cap() != 0
         {
             return Err(Fault::Internal("invalid closure function layout"));
         }
@@ -2229,7 +2320,7 @@ impl Heap {
         let Some(object) = self.objects.get_mut(handle.0 as usize) else {
             return false;
         };
-        if slot >= object.slot_cap {
+        if slot >= object.slot_cap() {
             return false;
         }
         let Some(cell) = self.slots.get_mut((object.slots + slot) as usize) else {
@@ -2419,9 +2510,10 @@ impl Heap {
     /// The unused capacity contains holes and is not visible until element_len grows.
     pub fn reserve_element_capacity(&mut self, handle: ObjRef, capacity: u32) -> HeapResult<()> {
         let object = *self.object(handle)?;
-        if capacity <= object.elem_cap {
+        if capacity <= object.elem_cap() {
             return Ok(());
         }
+        let capacity = capacity_for(capacity)?;
         let start = self.elems.len();
         // When this array already owns the last element run, grow that run
         // in place. The Vec may relocate its backing allocation, but element
@@ -2429,7 +2521,7 @@ impl Heap {
         // Appending to a single long-lived array therefore takes amortized
         // linear work without retaining each superseded doubled run until GC.
         let old_end = (object.elems as usize)
-            .checked_add(object.elem_cap as usize)
+            .checked_add(object.elem_cap() as usize)
             .ok_or(Fault::OutOfMemory)?;
         if old_end == start {
             let end = (object.elems as usize)
@@ -2440,12 +2532,12 @@ impl Heap {
             let used = self.used_bytes();
             self.accounted += reserve(
                 &mut self.elems,
-                (capacity - object.elem_cap) as usize,
+                (capacity - object.elem_cap()) as usize,
                 used,
                 self.limit,
             )?;
             self.elems.resize(end, Value::HOLE);
-            self.object_mut(handle)?.elem_cap = capacity;
+            self.object_mut(handle)?.set_elem_cap(capacity);
             return Ok(());
         }
         let end = start
@@ -2461,7 +2553,7 @@ impl Heap {
         self.elems.resize(end, Value::HOLE);
         let record = self.object_mut(handle)?;
         record.elems = start as u32;
-        record.elem_cap = capacity;
+        record.set_elem_cap(capacity);
         Ok(())
     }
 
@@ -2492,8 +2584,8 @@ impl Heap {
             return Ok(false);
         }
         let new_len = index.checked_add(1).ok_or(Fault::OutOfMemory)?;
-        if new_len > object.elem_cap {
-            let new_cap = new_len.max(object.elem_cap.saturating_mul(2)).max(4);
+        if new_len > object.elem_cap() {
+            let new_cap = new_len.max(object.elem_cap().saturating_mul(2)).max(4);
             self.reserve_element_capacity(handle, new_cap)?;
         }
         let record = *self.object(handle)?;
@@ -2588,17 +2680,13 @@ impl Heap {
                 .get(object.shape as usize)
                 .map_or(0, |shape| shape.count as usize)
         };
-        let count = slot_count as u32;
         // A borrowed run stays borrowed, and all of it is kept.
-        let slot_cap = if object.slot_cap < count {
-            object.slot_cap
+        let slot_cap = if object.slot_cap() < slot_count as u32 {
+            object.slot_cap()
         } else {
-            object.slot_cap.min(count.saturating_add(count / 2))
+            trimmed_capacity(object.slot_cap(), slot_count as u32)
         };
-        let elem_cap = object
-            .elem_cap
-            .min(object.elem_len.saturating_add(object.elem_len / 2))
-            .max(object.elem_len);
+        let elem_cap = trimmed_capacity(object.elem_cap(), object.elem_len);
         (slot_count, slot_cap, elem_cap)
     }
 
@@ -2778,7 +2866,7 @@ impl Heap {
                     }
                 }
             }
-            marker.value(object.proto);
+            marker.handle(object.proto);
             match object.kind {
                 Kind::FinalizationRegistry { .. } => {
                     if let Some(callback) = object.kind.cleanup_callback() {
@@ -2944,7 +3032,7 @@ impl Heap {
             let object = &object;
             let (slot_count, slot_cap, elem_cap) = self.compacted_runs(object);
             let mut moved = *object;
-            moved.proto = forwarding.value(object.proto);
+            moved.proto = forwarding.handle(object.proto);
             moved.kind = match object.kind {
                 Kind::WeakRef { .. } => Kind::weak_ref(forward_weak(
                     object.kind.weak_target().unwrap_or(Value::HOLE),
@@ -3010,7 +3098,7 @@ impl Heap {
             // The runs are prepared where they are; the slabs slide once every object is done.
             // Headroom may hold old values, whose handles would be meaningless after this.
             moved.slots = slot_runs.forward(object.slots);
-            moved.slot_cap = slot_cap;
+            moved.set_slot_cap(slot_cap);
             let start = object.slots as usize;
             if let Some(headroom) = self
                 .slots
@@ -3019,7 +3107,7 @@ impl Heap {
                 headroom.fill(Value::UNDEFINED);
             }
             moved.elems = elem_runs.forward(object.elems);
-            moved.elem_cap = elem_cap;
+            moved.set_elem_cap(elem_cap);
             let start = object.elems as usize;
             let len = object.elem_len as usize;
             if let Some(headroom) = self.elems.get_mut(start + len..start + elem_cap as usize) {
@@ -3688,13 +3776,13 @@ mod tests {
             .expect("length");
         heap.add_property_with(native, names::NAME, Value::number(2.0), ATTR_CONFIGURABLE)
             .expect("name");
-        assert_eq!(heap.object(native).expect("native").slot_cap, 2);
+        assert_eq!(heap.object(native).expect("native").slot_cap(), 2);
 
         let extra = heap.intern_str("extra").expect("extra atom");
         heap.add_property_with(native, extra, Value::number(3.0), ATTR_DEFAULT)
             .expect("grow");
         let record = heap.object(native).expect("grown native");
-        assert_eq!(record.slot_cap, 4);
+        assert_eq!(record.slot_cap(), 4);
         assert_eq!(
             heap.get_own(native, names::LENGTH).expect("length"),
             Some(Value::number(1.0))
@@ -3731,16 +3819,16 @@ mod tests {
         .expect("length");
         heap.add_property_with(closure, names::NAME, Value::UNDEFINED, ATTR_CONFIGURABLE)
             .expect("name");
-        assert_eq!(heap.object(closure).expect("closure").slot_cap, 2);
+        assert_eq!(heap.object(closure).expect("closure").slot_cap(), 2);
         let mut roots = VecRoots(vec![Value::object(closure)]);
         heap.collect(&mut roots).expect("compact");
         let closure = roots.0[0].as_object().expect("forwarded closure");
-        assert_eq!(heap.object(closure).expect("closure").slot_cap, 2);
+        assert_eq!(heap.object(closure).expect("closure").slot_cap(), 2);
 
         let custom = heap.intern_str("custom").expect("atom");
         heap.add_property_with(closure, custom, Value::number(3.0), ATTR_DEFAULT)
             .expect("extend closure");
-        assert_eq!(heap.object(closure).expect("closure").slot_cap, 4);
+        assert_eq!(heap.object(closure).expect("closure").slot_cap(), 4);
         assert_eq!(
             heap.get_own(closure, names::LENGTH).expect("length"),
             Some(Value::number(2.0))
@@ -3784,7 +3872,7 @@ mod tests {
         assert_eq!(heap.slots.len(), slots_before + 2);
         assert_eq!(heap.accounted, heap.recount());
         assert_eq!(heap.object(second).expect("shape").shape, shape);
-        assert_eq!(heap.object(second).expect("slots").slot_cap, 2);
+        assert_eq!(heap.object(second).expect("slots").slot_cap(), 2);
         assert_eq!(
             heap.get_own(first, names::LENGTH).expect("first length"),
             Some(Value::number(1.0))
@@ -3861,7 +3949,7 @@ mod tests {
         assert_eq!(heap.slots.len(), slots_before + 2);
         assert_eq!(heap.accounted, heap.recount());
         assert_eq!(heap.object(next).expect("second").shape, shape);
-        assert_eq!(heap.object(next).expect("second").slot_cap, 2);
+        assert_eq!(heap.object(next).expect("second").slot_cap(), 2);
         assert_eq!(
             heap.get_own(next, names::LENGTH).expect("length"),
             Some(Value::number(3.0))
@@ -3917,7 +4005,7 @@ mod tests {
         }
         let object = heap.object(array).expect("array");
         assert_eq!(object.elems, start, "no intermediate copied runs");
-        assert_eq!(object.elem_cap, 17);
+        assert_eq!(object.elem_cap(), 17);
         assert_eq!(object.elem_len, 17);
         for index in 0..17 {
             assert_eq!(
@@ -3942,7 +4030,7 @@ mod tests {
                 .expect("add");
             let record = heap.object(object).expect("object");
             assert_eq!(record.slots, 0, "the tail run must stay in place");
-            assert_eq!(heap.slots.len(), record.slot_cap as usize);
+            assert_eq!(heap.slots.len(), record.slot_cap() as usize);
         }
         for (i, &key) in keys.iter().enumerate() {
             assert_eq!(
@@ -4012,7 +4100,7 @@ mod tests {
         assert_eq!(record.elem_len, 1024);
         assert_eq!(
             heap.elems.len(),
-            record.elem_cap as usize,
+            record.elem_cap() as usize,
             "tail growth must not leave inaccessible dense runs"
         );
         for index in [0, 1, 7, 127, 511, 1023] {
@@ -4435,6 +4523,37 @@ mod tests {
             .flat(roots.0[4].as_string().expect("rope"))
             .expect("flat");
         assert_eq!(rope.to_rust_string(), "r".repeat(160));
+    }
+
+    #[test]
+    fn capacities_survive_packing_beside_the_flags() {
+        let near = |n: u32| [n - 1, n, n + 1];
+        let cells = (0..5000).chain((12..32).flat_map(|bit| near(1 << bit)));
+        for cells in cells {
+            let capacity = capacity_for(cells).expect("capacity");
+            assert!(
+                capacity >= cells && capacity - cells <= cells / 512,
+                "{cells}"
+            );
+            assert!(cells >= 1024 || capacity == cells);
+            assert_eq!(capacity_for(capacity), Ok(capacity));
+            assert_eq!(unpack_capacity(pack_capacity(capacity)), capacity);
+            assert_eq!(
+                unpack_capacity(pack_capacity(capacity) | CAP_FLAG),
+                capacity
+            );
+            assert!(trimmed_capacity(capacity, cells) >= cells);
+        }
+        assert_eq!(capacity_for(u32::MAX), Err(Fault::OutOfMemory));
+
+        let mut heap = Heap::new(1 << 22);
+        let handle = heap.alloc_object(Value::NULL, Kind::Array).expect("array");
+        heap.object_mut(handle).expect("array").set_non_extensible();
+        heap.reserve_element_capacity(handle, 5001).expect("run");
+        let object = *heap.object(handle).expect("array");
+        assert!(object.non_extensible() && !object.html_dda());
+        assert_eq!(object.elem_cap(), 5008);
+        assert_eq!(heap.elems.len(), 5008);
     }
 
     #[test]

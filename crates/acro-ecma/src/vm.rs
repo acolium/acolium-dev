@@ -728,8 +728,8 @@ impl Vm {
         let clean_array_proto_shapes = (|| {
             let array = *heap.object(realm.array_proto).ok()?;
             let object = *heap.object(realm.object_proto).ok()?;
-            if array.proto != Value::object(realm.object_proto)
-                || !object.proto.is_null()
+            if array.proto() != Value::object(realm.object_proto)
+                || !object.proto().is_null()
                 || Heap::element_len(&array) != 0
                 || Heap::element_len(&object) != 0
             {
@@ -851,8 +851,8 @@ impl Vm {
         };
         let record = *self.heap.object(array)?;
         if record.kind != Kind::Array
-            || record.non_extensible
-            || record.proto != Value::object(self.realm.array_proto)
+            || record.non_extensible()
+            || record.proto() != Value::object(self.realm.array_proto)
             || self
                 .heap
                 .own_property(&record, crate::heap::names::LENGTH)
@@ -875,8 +875,8 @@ impl Vm {
             || object_proto.shape != object_shape
             || Heap::element_len(&array_proto) != 0
             || Heap::element_len(&object_proto) != 0
-            || array_proto.proto != Value::object(self.realm.object_proto)
-            || !object_proto.proto.is_null()
+            || array_proto.proto() != Value::object(self.realm.object_proto)
+            || !object_proto.proto().is_null()
         {
             return Ok(None);
         }
@@ -2129,8 +2129,10 @@ impl Vm {
         else {
             return Err(Exn::Internal("class objects"));
         };
-        self.heap.object_mut(prototype)?.proto = prototype_parent;
-        self.heap.object_mut(constructor)?.proto = constructor_parent;
+        self.heap.object_mut(prototype)?.set_proto(prototype_parent);
+        self.heap
+            .object_mut(constructor)?
+            .set_proto(constructor_parent);
         Ok(())
     }
 
@@ -2150,14 +2152,16 @@ impl Vm {
         };
         let proto = self.get_named_uncached(new_target, crate::heap::names::PROTOTYPE)?;
         if proto.as_object().is_some() {
-            self.heap.object_mut(object)?.proto = proto;
+            self.heap.object_mut(object)?.set_proto(proto);
         } else {
             // GetFunctionRealm throws for a revoked proxy, before the fallback.
             let target_realm = self.function_realm(new_target)?;
             if target_realm != realm {
-                if let Some(intrinsic) = self.heap.object(object)?.proto.as_object() {
+                if let Some(intrinsic) = self.heap.object(object)?.proto().as_object() {
                     let translated = self.translate_intrinsic(intrinsic, realm, target_realm);
-                    self.heap.object_mut(object)?.proto = Value::object(translated);
+                    self.heap
+                        .object_mut(object)?
+                        .set_proto(Value::object(translated));
                 }
             }
         }
@@ -4124,7 +4128,7 @@ impl Vm {
                     // The prototype is a plain field of the active constructor: reading it runs
                     // no script.
                     acc = match acc.as_object() {
-                        Some(object) => tri!(self.heap.object(object).map_err(Exn::from)).proto,
+                        Some(object) => tri!(self.heap.object(object).map_err(Exn::from)).proto(),
                         None => Value::NULL,
                     };
                 }

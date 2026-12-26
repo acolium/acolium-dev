@@ -813,7 +813,7 @@ impl Vm {
         self.heap
             .object_mut(namespace)
             .map_err(Exn::from)?
-            .non_extensible = true;
+            .set_non_extensible();
         // Published before its exports are resolved, which may need it again.
         self.module_mut(index)?.namespace = Value::object(namespace);
         let names = self.exported_names(index, &mut Vec::new())?;
@@ -862,7 +862,7 @@ impl Vm {
         self.heap
             .object_mut(namespace)
             .map_err(Exn::from)?
-            .non_extensible = true;
+            .set_non_extensible();
         self.module_mut(index)?.deferred_namespace = Value::object(namespace);
         Ok(Value::object(namespace))
     }

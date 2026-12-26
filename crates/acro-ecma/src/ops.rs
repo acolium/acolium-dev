@@ -315,7 +315,7 @@ impl Vm {
         if self.is_proxy(object) {
             return crate::proxy::get_prototype(self, object);
         }
-        Ok(self.heap.object(object)?.proto)
+        Ok(self.heap.object(object)?.proto())
     }
 
     /// [[IsExtensible]] for any object. A proxy asks its handler.
@@ -323,7 +323,7 @@ impl Vm {
         if self.is_proxy(object) {
             return crate::proxy::is_extensible(self, object);
         }
-        Ok(!self.heap.object(object)?.non_extensible)
+        Ok(!self.heap.object(object)?.non_extensible())
     }
 
     /// [[PreventExtensions]] for any object. A proxy asks its handler.
@@ -337,7 +337,7 @@ impl Vm {
                 return Ok(false);
             }
         }
-        self.heap.object_mut(object)?.non_extensible = true;
+        self.heap.object_mut(object)?.set_non_extensible();
         Ok(true)
     }
 
@@ -372,9 +372,11 @@ impl Vm {
     #[cold]
     #[inline(never)]
     fn html_dda_slot(&self, value: Value) -> bool {
-        value
-            .as_object()
-            .is_some_and(|object| self.heap.object(object).is_ok_and(|record| record.html_dda))
+        value.as_object().is_some_and(|object| {
+            self.heap
+                .object(object)
+                .is_ok_and(|record| record.html_dda())
+        })
     }
 
     pub fn coerce_primitive(&mut self, value: Value, prefer_string: bool) -> VmResult<Value> {
@@ -837,7 +839,7 @@ impl Vm {
             if self.has_own(handle, key)? {
                 return Ok(true);
             }
-            current = self.heap.object(handle)?.proto.as_object();
+            current = self.heap.object(handle)?.proto().as_object();
         }
         Err(Exn::Internal("prototype chain too long"))
     }
@@ -866,7 +868,7 @@ impl Vm {
             if matches!(record.kind, Kind::Proxy { .. } | Kind::ModuleNamespace(_)) {
                 return self.property_key(key, true);
             }
-            current = record.proto.as_object();
+            current = record.proto().as_object();
         }
         self.property_key(key, false)
     }
@@ -1087,7 +1089,7 @@ impl Vm {
             crate::vm::ARRAY_LENGTH_IC => (record.kind == Kind::Array)
                 .then(|| Value::number(f64::from(Heap::element_len(record)))),
             holder => {
-                if record.proto != Value::object(ObjRef(holder)) {
+                if record.proto() != Value::object(ObjRef(holder)) {
                     return None;
                 }
                 let holder = self.heap.object(ObjRef(holder)).ok()?;
@@ -1237,7 +1239,7 @@ impl Vm {
                 }
                 return Ok(value);
             }
-            match record.proto.as_object() {
+            match record.proto().as_object() {
                 Some(next) => current = next,
                 None => return Ok(Value::UNDEFINED),
             }
@@ -1273,7 +1275,7 @@ impl Vm {
             if self.has_own(handle, Key::Atom(atom))? {
                 return self.get_named(target, atom, code, ic).map(Some);
             }
-            current = self.heap.object(handle)?.proto.as_object();
+            current = self.heap.object(handle)?.proto().as_object();
         }
         Err(Exn::Internal("prototype chain too long"))
     }
@@ -1284,21 +1286,21 @@ impl Vm {
     /// unchanged at subsequent executions of a monomorphic add site.
     #[inline]
     fn cached_add_prototype_stable(&self, record: &Object) -> bool {
-        if record.non_extensible {
+        if record.non_extensible() {
             return false;
         }
-        if record.proto.is_null() {
+        if record.proto().is_null() {
             return true;
         }
         let Some((_, baseline_shape)) = self.clean_array_proto_shapes else {
             return false;
         };
-        if record.proto != Value::object(self.realm.object_proto) {
+        if record.proto() != Value::object(self.realm.object_proto) {
             return false;
         }
         self.heap
             .object(self.realm.object_proto)
-            .is_ok_and(|proto| proto.shape == baseline_shape && proto.proto.is_null())
+            .is_ok_and(|proto| proto.shape == baseline_shape && proto.proto().is_null())
     }
 
     #[inline]
@@ -1471,7 +1473,7 @@ impl Vm {
             }
         }
         // A non-extensible object refuses a new property.
-        if record.non_extensible {
+        if record.non_extensible() {
             return Ok(false);
         }
         let (old_shape, slot) = self.heap.add_property(object, atom, value)?;
@@ -1805,7 +1807,7 @@ impl Vm {
 
     /// Finds `atom` on the prototypes of `object` for an assignment to an absent own property.
     fn inherited_property(&mut self, object: ObjRef, atom: Atom) -> VmResult<InheritedProperty> {
-        let mut current = self.heap.object(object)?.proto.as_object();
+        let mut current = self.heap.object(object)?.proto().as_object();
         for _ in 0..MAX_PROTO_DEPTH {
             let Some(handle) = current else {
                 break;
@@ -1831,7 +1833,7 @@ impl Vm {
                     InheritedProperty::Writable
                 });
             }
-            current = record.proto.as_object();
+            current = record.proto().as_object();
         }
         Ok(InheritedProperty::Writable)
     }
@@ -1843,7 +1845,7 @@ impl Vm {
         object: ObjRef,
         index: u32,
     ) -> VmResult<Option<InheritedProperty>> {
-        let mut current = self.heap.object(object)?.proto.as_object();
+        let mut current = self.heap.object(object)?.proto().as_object();
         for _ in 0..MAX_PROTO_DEPTH {
             let Some(handle) = current else {
                 break;
@@ -1858,7 +1860,7 @@ impl Vm {
             if self.heap.element(&record, index)?.is_some() {
                 return Ok(None);
             }
-            current = record.proto.as_object();
+            current = record.proto().as_object();
         }
         Ok(None)
     }
@@ -1922,7 +1924,7 @@ impl Vm {
         }
         let record = *self.heap.object(target)?;
         let Some((slot, attrs)) = self.heap.own_property(&record, key) else {
-            if record.non_extensible {
+            if record.non_extensible() {
                 return Ok(false);
             }
             let mut flags = 0;
@@ -2058,7 +2060,7 @@ impl Vm {
                         return self.is_compatible_descriptor(false, &desc, Some(&current));
                     }
                 }
-                if record.non_extensible && element.is_none() && !named {
+                if record.non_extensible() && element.is_none() && !named {
                     return Ok(false);
                 }
                 // Changing an index's enumerability or configurability does not sever its
@@ -2439,7 +2441,7 @@ impl Vm {
     /// PrivateMethodOrAccessorAdd, ECMA-262 7.3.31-32). The object's own flag is read, so a
     /// proxy's handler is not consulted.
     fn check_private_extensible(&mut self, record: &crate::heap::Object) -> VmResult<()> {
-        if record.non_extensible {
+        if record.non_extensible() {
             return Err(self.throw_error(
                 ErrorKind::Type,
                 "Cannot add a private member to a non-extensible object",
@@ -2687,7 +2689,7 @@ impl Vm {
                 keys.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
                 keys.push(value);
             }
-            current = record.proto.as_object();
+            current = record.proto().as_object();
         }
         for (offset, key) in keys.into_iter().rev().enumerate() {
             let index = u32::try_from(offset + 1).map_err(|_| Exn::OutOfMemory)?;
@@ -2812,7 +2814,7 @@ impl Vm {
                             return Ok(value);
                         }
                     }
-                    current = record.proto.as_object();
+                    current = record.proto().as_object();
                 }
                 Err(Exn::Internal("prototype chain too long"))
             }
@@ -2961,7 +2963,7 @@ impl Vm {
                         },
                     }
                 }
-                if record.non_extensible && self.heap.element(&record, index)?.is_none() {
+                if record.non_extensible() && self.heap.element(&record, index)?.is_none() {
                     // A non-extensible object refuses a new element.
                     return Ok(false);
                 }

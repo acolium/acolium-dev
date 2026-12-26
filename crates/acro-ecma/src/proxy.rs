@@ -548,10 +548,10 @@ pub(crate) fn set_prototype_of_object(vm: &mut Vm, object: ObjRef, proto: Value)
         return set_prototype(vm, object, proto);
     }
     let record = *vm.heap.object(object)?;
-    if record.proto == proto {
+    if record.proto() == proto {
         return Ok(true);
     }
-    if record.non_extensible || object == vm.realm.object_proto {
+    if record.non_extensible() || object == vm.realm.object_proto {
         return Ok(false);
     }
     let mut current = proto.as_object();
@@ -564,9 +564,9 @@ pub(crate) fn set_prototype_of_object(vm: &mut Vm, object: ObjRef, proto: Value)
         if matches!(ancestor.kind, Kind::Proxy { .. }) {
             break;
         }
-        current = ancestor.proto.as_object();
+        current = ancestor.proto().as_object();
     }
-    vm.heap.object_mut(object)?.proto = proto;
+    vm.heap.object_mut(object)?.set_proto(proto);
     Ok(true)
 }
 

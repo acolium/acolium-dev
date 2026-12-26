@@ -239,7 +239,7 @@ impl Vm {
                     Value::object(self.realm.object_proto),
                     Kind::Native(Native::HostHtmlDda as u16, self.realm_id),
                 )?;
-                self.heap.object_mut(object)?.html_dda = true;
+                self.heap.object_mut(object)?.set_html_dda();
                 self.html_dda_exists = true;
                 Value::object(object)
             }
