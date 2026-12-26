@@ -337,7 +337,10 @@ pub fn number_to_string(value: f64) -> String {
     // `{:e}` prints the shortest round-tripping digits for f64.
     let scientific = format!("{:e}", value.abs());
     let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
-    let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
+    let mut digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
+    if let Some(even) = even_digits_of_tie(value.abs(), &digits) {
+        digits = even;
+    }
     let exponent: i32 = exponent.parse().unwrap_or(0);
     let k = digits.len() as i32;
     let n = exponent + 1;
@@ -365,6 +368,36 @@ pub fn number_to_string(value: f64) -> String {
         out.push_str(&(n - 1).abs().to_string());
     }
     out
+}
+
+/// The digits to use instead of the shortest digits `{:e}` printed, when another decimal of that
+/// length is as close to `value`. Number::toString recommends the even one of the two (ECMA-262
+/// 6.1.6.1.20, note 2), and `{:e}` takes the higher one.
+fn even_digits_of_tie(value: f64, digits: &str) -> Option<String> {
+    let bits = value.to_bits();
+    let fraction = bits & ((1 << 52) - 1);
+    let (significand, exponent) = match (bits >> 52) as i32 {
+        0 => (fraction, -1074),
+        biased => (fraction | 1 << 52, biased - 1075),
+    };
+    let zeros = significand.trailing_zeros();
+    // `value` is odd / 2^places, whose exact decimal is odd * 5^places without its point. In a tie
+    // that decimal is one digit longer than the shortest, so it has at most 18 digits. Without
+    // decimal places there is no tie: half of the last digit is more than the rounding error.
+    let places = u32::try_from(-(exponent + zeros as i32)).ok()?;
+    if places == 0 || places > 25 {
+        return None;
+    }
+    let exact = u128::from(significand >> zeros) * 5u128.pow(places);
+    let below = exact / 10;
+    if below >= 10u128.pow(17) || below.to_string().len() != digits.len() {
+        return None;
+    }
+    let even = (below + (below & 1)).to_string();
+    // Below a power of two the numbers are closer together, so the lower decimal can belong to
+    // another number.
+    let reads_back = format!("{even}e-{}", places - 1).parse() == Ok(value);
+    (reads_back && even != digits).then_some(even)
 }
 
 /// WhiteSpace or LineTerminator (ECMA-262 12.2, 12.3): the Zs characters, the ASCII controls
