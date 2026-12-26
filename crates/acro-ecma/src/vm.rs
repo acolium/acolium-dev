@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 use crate::bigint::{NumericOp, NumericUnary};
-use crate::bytecode::{Arith, Code, Compare, FrameEntry, Handler, Instr, TemplateSite};
+use crate::bytecode::{Arith, Code, FrameEntry, Handler, Instr, SmiArith, TemplateSite};
 use crate::error::InterruptReason;
 use crate::heap::{Atom, Fault, Heap, Kind, NO_OBJECT, Roots};
 use crate::ops::{Key, PropertyDescriptor};
@@ -2936,6 +2936,26 @@ impl Vm {
             }};
         }
 
+        macro_rules! numeric_smi {
+            ($value:expr, $op:ident, |$a:ident| $body:expr) => {
+                if let Some($a) = acc.as_number() {
+                    acc = Value::number($body);
+                } else {
+                    save_pc!();
+                    let right = Value::number(f64::from($value));
+                    acc = tri!(self.numeric_binary(NumericOp::$op, acc, right));
+                }
+            };
+        }
+        macro_rules! back_edge {
+            ($target:expr) => {
+                pc = $target as usize;
+                save_pc!();
+                tri!(self.tick());
+                safepoint!();
+            };
+        }
+
         loop {
             // Matched in place: a copy would be loaded whole and taken apart by shifts.
             let Some(instr) = instrs.get(pc) else {
@@ -3029,6 +3049,27 @@ impl Vm {
                             Arith::Sub => self.numeric_binary(NumericOp::Sub, lhs, acc),
                             Arith::Mul => self.numeric_binary(NumericOp::Mul, lhs, acc),
                             Arith::Div => self.numeric_binary(NumericOp::Div, lhs, acc),
+                        });
+                    }
+                }
+                Instr::LdarArithSmi { src, value, op } => {
+                    // As for `LdarArith`, a failure belongs to the second instruction.
+                    acc = tri!(self.reg(base, src));
+                    pc += 1;
+                    if let Some(left) = acc.as_number() {
+                        let right = f64::from(value);
+                        acc = Value::number(match op {
+                            SmiArith::Add => left + right,
+                            SmiArith::Sub => left - right,
+                            SmiArith::Mul => left * right,
+                        });
+                    } else {
+                        save_pc!();
+                        let right = Value::number(f64::from(value));
+                        acc = tri!(match op {
+                            SmiArith::Add => self.add(acc, right),
+                            SmiArith::Sub => self.numeric_binary(NumericOp::Sub, acc, right),
+                            SmiArith::Mul => self.numeric_binary(NumericOp::Mul, acc, right),
                         });
                     }
                 }
@@ -3158,6 +3199,34 @@ impl Vm {
                     }
                 }
                 Instr::Sub(reg) => numeric!(reg, NumericOp::Sub, |a, b| a - b),
+                Instr::AddSmi(value) => {
+                    if let Some(left) = acc.as_number() {
+                        acc = Value::number(left + f64::from(value));
+                    } else {
+                        save_pc!();
+                        acc = tri!(self.add(acc, Value::number(f64::from(value))));
+                    }
+                }
+                Instr::SubSmi(value) => numeric_smi!(value, Sub, |a| a - f64::from(value)),
+                Instr::MulSmi(value) => numeric_smi!(value, Mul, |a| a * f64::from(value)),
+                Instr::ModSmi(value) => {
+                    numeric_smi!(value, Mod, |a| crate::ops::remainder_by(a, value))
+                }
+                Instr::BitAndSmi(value) => numeric_smi!(value, BitAnd, |a| f64::from(
+                    crate::string::to_int32(a) & value
+                )),
+                Instr::BitOrSmi(value) => numeric_smi!(value, BitOr, |a| f64::from(
+                    crate::string::to_int32(a) | value
+                )),
+                Instr::ShlSmi(value) => numeric_smi!(value, Shl, |a| f64::from(
+                    crate::string::to_int32(a).wrapping_shl(value as u32 & 31)
+                )),
+                Instr::ShrSmi(value) => numeric_smi!(value, Shr, |a| f64::from(
+                    crate::string::to_int32(a) >> (value as u32 & 31)
+                )),
+                Instr::UShrSmi(value) => numeric_smi!(value, UShr, |a| f64::from(
+                    crate::string::to_uint32(a) >> (value as u32 & 31)
+                )),
                 Instr::Mul(reg) => numeric!(reg, NumericOp::Mul, |a, b| a * b),
                 Instr::Div(reg) => numeric!(reg, NumericOp::Div, |a, b| a / b),
                 Instr::Mod(reg) => {
@@ -3349,14 +3418,7 @@ impl Vm {
                 Instr::JumpUnlessCompare { op, reg, target } => {
                     let left = tri!(self.reg(base, reg));
                     let holds = if let (Some(a), Some(b)) = (left.as_number(), acc.as_number()) {
-                        match op {
-                            Compare::Lt => a < b,
-                            Compare::Gt => a > b,
-                            Compare::Le => a <= b,
-                            Compare::Ge => a >= b,
-                            Compare::StrictEq => a == b,
-                            Compare::StrictNe => a != b,
-                        }
+                        op.holds(a, b)
                     } else {
                         save_pc!();
                         tri!(self.compare(op, left, acc))
@@ -3364,6 +3426,30 @@ impl Vm {
                     if !holds {
                         pc = target as usize;
                     }
+                }
+                Instr::JumpUnlessCompareSmi { op, value, target } => {
+                    let holds = if let Some(a) = acc.as_number() {
+                        op.holds(a, f64::from(value))
+                    } else {
+                        save_pc!();
+                        tri!(self.compare(op, acc, Value::number(f64::from(value))))
+                    };
+                    if !holds {
+                        pc = target as usize;
+                    }
+                }
+                Instr::IncRegLoop { reg, target } => {
+                    if let Some(number) = tri!(self.reg(base, reg)).as_number() {
+                        tri!(self.set_reg(base, reg, Value::number(number + 1.0)));
+                    } else {
+                        save_pc!();
+                        let value = tri!(self.reg(base, reg));
+                        let value = tri!(self.numeric_unary(NumericUnary::Increment, value));
+                        tri!(self.set_reg(base, reg, value));
+                        // The jump of the next instruction, whose handler may differ.
+                        continue;
+                    }
+                    back_edge!(target);
                 }
                 Instr::IncReg(reg) | Instr::DecReg(reg) => {
                     let value = tri!(self.reg(base, reg));
@@ -3388,10 +3474,7 @@ impl Vm {
                     tri!(self.set_reg(base, reg, result));
                 }
                 Instr::Loop(target) => {
-                    pc = target as usize;
-                    save_pc!();
-                    tri!(self.tick());
-                    safepoint!();
+                    back_edge!(target);
                 }
                 Instr::CreateObject => {
                     save_pc!();

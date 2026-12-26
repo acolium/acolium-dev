@@ -18,6 +18,21 @@ pub enum Compare {
     StrictNe,
 }
 
+impl Compare {
+    /// Whether the comparison of two numbers holds.
+    #[inline(always)]
+    pub(crate) fn holds(self, left: f64, right: f64) -> bool {
+        match self {
+            Self::Lt => left < right,
+            Self::Gt => left > right,
+            Self::Le => left <= right,
+            Self::Ge => left >= right,
+            Self::StrictEq => left == right,
+            Self::StrictNe => left != right,
+        }
+    }
+}
+
 /// The arithmetic operators eligible for a register-load arithmetic superinstruction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -26,6 +41,14 @@ pub enum Arith {
     Sub,
     Mul,
     Div,
+}
+
+/// An operator of [`Instr::LdarArithSmi`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SmiArith {
+    Add,
+    Sub,
+    Mul,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -212,6 +235,35 @@ pub enum Instr {
     /// branch conditions, where the comparison result itself is never observed.
     JumpUnlessCompare {
         op: Compare,
+        reg: Reg,
+        target: u32,
+    },
+    /// Jumps to `target` unless `acc <op> value`; the accumulator is left unspecified.
+    JumpUnlessCompareSmi {
+        op: Compare,
+        value: i16,
+        target: u32,
+    },
+    /// `acc = acc <op> value`: an operator with a small whole number on its right, which needs
+    /// neither a register for the left operand nor a load for the right one.
+    AddSmi(i32),
+    SubSmi(i32),
+    MulSmi(i32),
+    ModSmi(i32),
+    BitAndSmi(i32),
+    BitOrSmi(i32),
+    ShlSmi(i32),
+    ShrSmi(i32),
+    UShrSmi(i32),
+    /// `acc = register(src) <op> value`: a load and the `AddSmi`, `SubSmi` or `MulSmi` after it,
+    /// which stays in place as a jump target.
+    LdarArithSmi {
+        src: Reg,
+        value: i16,
+        op: SmiArith,
+    },
+    /// `IncReg` and the `Loop` that follows it, which stays in place as a jump target.
+    IncRegLoop {
         reg: Reg,
         target: u32,
     },
@@ -617,10 +669,25 @@ pub(crate) fn fuse_load_store(instrs: &mut [Instr]) {
                 Instr::Div(left) => Some((left, Arith::Div)),
                 _ => None,
             };
+            let with_constant = match instrs[pc + 1] {
+                Instr::AddSmi(value) => Some((value, SmiArith::Add)),
+                Instr::SubSmi(value) => Some((value, SmiArith::Sub)),
+                Instr::MulSmi(value) => Some((value, SmiArith::Mul)),
+                _ => None,
+            };
+            if let Some((value, op)) = with_constant {
+                if let Ok(value) = i16::try_from(value) {
+                    instrs[pc] = Instr::LdarArithSmi { src, value, op };
+                    continue;
+                }
+            }
             if let Some((left, op)) = arithmetic {
                 instrs[pc] = Instr::LdarArith { src, left, op };
                 continue;
             }
+        }
+        if let (Instr::IncReg(reg), Instr::Loop(target)) = (instrs[pc], instrs[pc + 1]) {
+            instrs[pc] = Instr::IncRegLoop { reg, target };
         }
         if let Instr::Star(dst) = instrs[pc + 1] {
             instrs[pc] = match instrs[pc] {

@@ -4007,6 +4007,14 @@ impl Compiler<'_> {
                 BinOp::StrictNe => Some(Compare::StrictNe),
                 _ => None,
             };
+            if let (Some(op), Some(Ok(value))) = (compare, small_number(right).map(i16::try_from)) {
+                self.expr(left)?;
+                return Ok(self.emit(Instr::JumpUnlessCompareSmi {
+                    op,
+                    value,
+                    target: 0,
+                }));
+            }
             if let Some(op) = compare {
                 let (reg, temp) = self.operand(left, &[right])?;
                 self.expr(right)?;
@@ -4020,6 +4028,32 @@ impl Compiler<'_> {
         self.expr(test)?;
         Ok(self.emit(Instr::JumpIfFalse(0)))
     }
+}
+
+/// The value of a literal that is a whole number of 32 bits, other than -0.
+fn small_number(expr: &Expr) -> Option<i32> {
+    let Expr::Number(number) = expr else {
+        return None;
+    };
+    let value = *number as i32;
+    (f64::from(value).to_bits() == number.to_bits()).then_some(value)
+}
+
+/// The instruction for `acc <op> right`, when `right` is a small number.
+fn small_number_instr(op: BinOp, right: &Expr) -> Option<Instr> {
+    let instr = match op {
+        BinOp::Add => Instr::AddSmi,
+        BinOp::Sub => Instr::SubSmi,
+        BinOp::Mul => Instr::MulSmi,
+        BinOp::Mod => Instr::ModSmi,
+        BinOp::BitAnd => Instr::BitAndSmi,
+        BinOp::BitOr => Instr::BitOrSmi,
+        BinOp::Shl => Instr::ShlSmi,
+        BinOp::Shr => Instr::ShrSmi,
+        BinOp::UShr => Instr::UShrSmi,
+        _ => return None,
+    };
+    small_number(right).map(instr)
 }
 
 fn binary_instr(op: BinOp, reg: Reg) -> Instr {
@@ -4573,20 +4607,40 @@ impl Compiler<'_> {
                 ORIGIN,
             ));
         };
-        // Only the innermost left operand can be a register used in place.
-        let (reg, temp) = self.operand(leaf, &[right])?;
+        self.binary(op, leaf, right)?;
+        for &(op, right) in levels {
+            self.operate(op, right)?;
+        }
+        Ok(())
+    }
+
+    /// `left <op> right`, where the value of `left` may be used in the register it is in.
+    fn binary(&mut self, op: BinOp, left: &Expr, right: &Expr) -> CResult<()> {
+        if let Some(instr) = small_number_instr(op, right) {
+            self.expr(left)?;
+            self.emit(instr);
+            return Ok(());
+        }
+        let (reg, temp) = self.operand(left, &[right])?;
         self.expr(right)?;
         self.emit(binary_instr(op, reg));
         if temp {
             self.release(reg);
         }
-        for &(op, right) in levels {
-            let reg = self.temp(ORIGIN)?;
-            self.emit(Instr::Star(reg));
-            self.expr(right)?;
-            self.emit(binary_instr(op, reg));
-            self.release(reg);
+        Ok(())
+    }
+
+    /// `acc = acc <op> right`.
+    fn operate(&mut self, op: BinOp, right: &Expr) -> CResult<()> {
+        if let Some(instr) = small_number_instr(op, right) {
+            self.emit(instr);
+            return Ok(());
         }
+        let reg = self.temp(ORIGIN)?;
+        self.emit(Instr::Star(reg));
+        self.expr(right)?;
+        self.emit(binary_instr(op, reg));
+        self.release(reg);
         Ok(())
     }
 
@@ -5075,11 +5129,8 @@ impl Compiler<'_> {
                 let key = self.temp(ORIGIN)?;
                 self.emit(Instr::Star(key));
                 if let Some(op) = op {
-                    let left = self.temp(ORIGIN)?;
                     self.emit(Instr::GetPrivate { obj, key });
-                    self.emit(Instr::Star(left));
-                    self.expr(value)?;
-                    self.emit(binary_instr(op, left));
+                    self.operate(op, value)?;
                 } else {
                     self.expr(value)?;
                 }
@@ -5101,15 +5152,12 @@ impl Compiler<'_> {
                 let proto = self.temp(*pos)?;
                 self.emit(Instr::SuperBase { home, proto });
                 if let Some(op) = op {
-                    let left = self.temp(*pos)?;
                     self.emit(Instr::GetSuper {
                         home,
                         key: key_reg,
                         this,
                     });
-                    self.emit(Instr::Star(left));
-                    self.expr(value)?;
-                    self.emit(binary_instr(op, left));
+                    self.operate(op, value)?;
                 } else {
                     self.expr(value)?;
                 }
@@ -5124,24 +5172,15 @@ impl Compiler<'_> {
                 if let (Some(op), false) = (op, self.with_scopes_for(name).is_empty()) {
                     // Inside `with`, the read chooses the object that the write updates.
                     let object = self.load_reference(name, *pos)?;
-                    let left = self.temp(*pos)?;
-                    self.emit(Instr::Star(left));
-                    self.expr(value)?;
-                    self.emit(binary_instr(op, left));
+                    self.operate(op, value)?;
                     self.store_reference(name, *pos, object)?;
-                    self.release(left);
                     if let Some(object) = object {
                         self.release(object);
                     }
                     return Ok(());
                 }
                 if let Some(op) = op {
-                    let (left, temp) = self.operand(target, &[value])?;
-                    self.expr(value)?;
-                    self.emit(binary_instr(op, left));
-                    if temp {
-                        self.release(left);
-                    }
+                    self.binary(op, target, value)?;
                     self.store_name(name, *pos, false)?;
                     return Ok(());
                 }
@@ -5178,13 +5217,9 @@ impl Compiler<'_> {
                 let (obj, obj_temp) = self.operand(object, &[value])?;
                 let name = self.name_slot(name, ORIGIN)?;
                 if let Some(op) = op {
-                    let left = self.temp(ORIGIN)?;
                     let ic = self.ic(ORIGIN)?;
                     self.emit(Instr::GetNamed { obj, name, ic });
-                    self.emit(Instr::Star(left));
-                    self.expr(value)?;
-                    self.emit(binary_instr(op, left));
-                    self.release(left);
+                    self.operate(op, value)?;
                 } else {
                     self.expr(value)?;
                 }
@@ -5208,13 +5243,9 @@ impl Compiler<'_> {
                     self.emit(Instr::Star(converted));
                     set_key = converted;
                     converted_key = Some(converted);
-                    let left = self.temp(ORIGIN)?;
                     self.emit(Instr::Ldar(converted));
                     self.emit(Instr::GetKeyed(obj));
-                    self.emit(Instr::Star(left));
-                    self.expr(value)?;
-                    self.emit(binary_instr(op, left));
-                    self.release(left);
+                    self.operate(op, value)?;
                 } else {
                     self.expr(value)?;
                 }

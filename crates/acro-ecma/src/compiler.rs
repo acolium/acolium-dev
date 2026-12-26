@@ -1614,6 +1614,9 @@ impl Compiler<'_> {
             Some(Instr::JumpUnlessCompare { op, reg, .. }) => {
                 Instr::JumpUnlessCompare { op, reg, target }
             }
+            Some(Instr::JumpUnlessCompareSmi { op, value, .. }) => {
+                Instr::JumpUnlessCompareSmi { op, value, target }
+            }
             _ => return,
         };
         if let Some(slot) = self.f().instrs.get_mut(at) {

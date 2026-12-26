@@ -94,6 +94,17 @@ pub fn remainder(dividend: f64, divisor: f64) -> f64 {
     dividend % divisor
 }
 
+/// [`remainder`] by a small whole number.
+#[inline]
+pub(crate) fn remainder_by(dividend: f64, divisor: i32) -> f64 {
+    let whole = dividend as i32;
+    if whole > 0 && divisor > 0 && f64::from(whole) == dividend {
+        // Neither is negative, so this is the unsigned division, which is the faster one.
+        return f64::from(whole as u32 % divisor as u32);
+    }
+    remainder(dividend, f64::from(divisor))
+}
+
 #[inline]
 pub(crate) fn index_of_number(number: f64) -> Option<u32> {
     // Casting truncates toward zero. The round-trip rejects fractions without
