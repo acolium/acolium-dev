@@ -131,6 +131,12 @@ impl Vm {
         Ok(Value::string(self.heap.alloc_string(string)?))
     }
 
+    /// The text of a name as a string value, with any unpaired surrogates.
+    pub(crate) fn name_value(&mut self, atom: Atom) -> VmResult<Value> {
+        let name = self.heap.atoms.name(atom).cloned();
+        self.alloc_string_value(name.ok_or(Exn::Internal("name of an atom"))?)
+    }
+
     /// Returns a cached heap string for short constant text such as `typeof` results.
     pub fn intern_value(&mut self, text: &'static str) -> VmResult<Value> {
         if let Some(&(_, value)) = self.common_strings.iter().find(|(name, _)| *name == text) {
@@ -2845,11 +2851,7 @@ impl Vm {
                 if !enumerable {
                     continue;
                 }
-                let text = match key {
-                    Key::Index(index) => index.to_string(),
-                    _ => self.atom_text(atom),
-                };
-                let value = self.alloc_string_value(JsStr::from_str_lossless(&text))?;
+                let value = self.name_value(atom)?;
                 keys.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
                 keys.push(value);
             }

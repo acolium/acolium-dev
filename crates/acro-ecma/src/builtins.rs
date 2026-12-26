@@ -6191,12 +6191,11 @@ fn array_copy_within(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value
 
 /// The string value of an own key, as script code sees the property name.
 fn key_string_value(vm: &mut Vm, key: Key) -> VmResult<Value> {
-    let text = match key {
-        Key::Index(index) => index.to_string(),
-        Key::Atom(atom) => vm.atom_text(atom),
-        Key::Absent => return Err(Exn::Internal("absent own key")),
-    };
-    vm.alloc_string_value(JsStr::from_str_lossless(&text))
+    match key {
+        Key::Index(index) => vm.alloc_string_value(JsStr::from_number(f64::from(index))),
+        Key::Atom(atom) => vm.name_value(atom),
+        Key::Absent => Err(Exn::Internal("absent own key")),
+    }
 }
 
 /// An own key as a value: a symbol for a symbol atom, and the key's string otherwise.
@@ -6581,12 +6580,9 @@ fn own_keys_array(vm: &mut Vm, subject: Value, enumerable_only: bool) -> VmResul
                     continue;
                 }
             }
-            let text = match key {
-                Key::Index(index) => index.to_string(),
-                Key::Atom(atom) => vm.atom_text(atom),
-                Key::Absent => continue,
-            };
-            push_key_text(vm, array, &mut count, &text)?;
+            let value = key_string_value(vm, key)?;
+            store_element(vm, array, count, value)?;
+            count += 1;
         }
     } else if let Some(string) = subject.as_string() {
         let length = vm.heap.string_len(string)?;

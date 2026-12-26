@@ -1578,6 +1578,8 @@ impl Vm {
         Ok(error)
     }
 
+    /// The text of a name for a message. An unpaired surrogate becomes U+FFFD, so script must get
+    /// [`Self::name_value`] instead.
     pub fn atom_text(&self, atom: Atom) -> String {
         self.heap
             .atoms
