@@ -1213,7 +1213,7 @@ impl Heap {
             return false;
         }
         self.allocated = false;
-        self.live_bytes() > self.gc_threshold
+        self.used_bytes() > self.gc_threshold && self.live_bytes() > self.gc_threshold
     }
 
     /// Reserved bytes of the arenas that no entry uses yet.
@@ -1237,8 +1237,8 @@ impl Heap {
         self.used_bytes() - self.spare_bytes()
     }
 
-    /// Gives back arena capacity that the next cycle will not fill. The arenas grow to about
-    /// twice their live size before the next collection, and less near the limit.
+    /// Gives back arena capacity that the next cycle will not fill. The arenas grow to at most
+    /// about twice their live size before the next collection, and less near the limit.
     fn release_spare(&mut self) {
         fn release<T>(vec: &mut Vec<T>, tight: bool) -> usize {
             let live = vec.len().max(64);
@@ -1913,19 +1913,29 @@ impl Heap {
             .ok_or(Fault::Internal("property slot out of range"))
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn set_slot_value(&mut self, handle: ObjRef, slot: u32, value: Value) -> HeapResult<()> {
         let object = self.object(handle)?;
-        if slot >= object.slot_cap() {
-            self.own_slots(handle)?;
+        if object.slot_cap & !CAP_FLAG == 0 {
+            return self.set_borrowed_slot(handle, slot, value);
         }
-        let start = self.object(handle)?.slots;
+        let start = object.slots;
         let cell = self
             .slots
             .get_mut((start + slot) as usize)
             .ok_or(Fault::Internal("property slot out of range"))?;
         *cell = value;
         Ok(())
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn set_borrowed_slot(&mut self, handle: ObjRef, slot: u32, value: Value) -> HeapResult<()> {
+        self.own_slots(handle)?;
+        if self.object(handle)?.slot_cap() == 0 {
+            return Err(Fault::Internal("property slot out of range"));
+        }
+        self.set_slot_value(handle, slot, value)
     }
 
     /// Gives a closure that borrows its slots a run of its own, before one of them changes.
@@ -2703,10 +2713,11 @@ impl Heap {
         // safepoint.
         self.release_spare();
         let live = self.live_bytes();
+        // Half as much garbage as live data: compaction in place is cheap enough for that.
         // Near the limit the trigger stays halfway between the live bytes and the limit, so that
         // garbage is collected before an allocation fails, yet never at every safepoint.
         self.gc_threshold = live
-            .saturating_mul(2)
+            .saturating_add(live / 2)
             .max(MIN_GC_THRESHOLD)
             .min(live.midpoint(self.limit));
         result
