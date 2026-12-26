@@ -3,7 +3,11 @@
 //! Binary operators compute `acc = reg <op> acc`. Call argument windows hold `this` followed by
 //! the arguments, so the callee frame starts at the window without copying.
 
+use core::cell::Cell;
+
 use crate::heap::Atom;
+use crate::value::Value;
+use crate::vm::Ic;
 
 pub type Reg = u16;
 
@@ -723,6 +727,9 @@ pub struct Code {
     /// Immutable after compilation: dynamic arithmetic guards live in the dispatcher.
     pub instrs: Box<[Instr]>,
     pub names: Box<[Atom]>,
+    /// The collector updates the constants, and the interpreter the inline caches.
+    pub constants: Box<[Cell<Value>]>,
+    pub ics: Box<[Cell<Ic>]>,
     /// Runtime code indices of nested functions, addressed by `Closure`.
     pub children: Box<[u32]>,
     pub handlers: Box<[Handler]>,

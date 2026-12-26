@@ -186,6 +186,11 @@ pub struct AtomTable {
     free: Vec<Atom>,
     /// Whether new names take new atoms, so that `forget_from` finds them all at the end.
     appending: bool,
+    /// One bit for each atom that is or was the key of a read-only property or an accessor, other
+    /// than one of a function.
+    restricted: Vec<u64>,
+    /// Whether there was no memory for `restricted`, so that every atom counts as such a key.
+    all_restricted: bool,
     /// The number of atoms that the engine itself knows, which are never freed.
     built_in: usize,
     /// What the atoms of freed names hold.
@@ -202,6 +207,8 @@ impl AtomTable {
             bytes: 0,
             free: Vec::new(),
             appending: false,
+            restricted: Vec::new(),
+            all_restricted: false,
             built_in: 0,
             no_name: Rc::new(JsStr::from_str_lossless("")),
         };
@@ -231,6 +238,26 @@ impl AtomTable {
     /// The atoms in use.
     fn live_count(&self) -> usize {
         self.names.len() - self.free.len()
+    }
+
+    fn restrict(&mut self, atom: Atom) {
+        let word = atom.0 as usize / 64;
+        if self.restricted.len() <= word {
+            let missing = word + 1 - self.restricted.len();
+            if self.restricted.try_reserve(missing).is_err() {
+                self.all_restricted = true;
+                return;
+            }
+            self.restricted.resize(word + 1, 0);
+        }
+        self.restricted[word] |= 1 << (atom.0 % 64);
+    }
+
+    /// Whether an object may have an accessor or a read-only property with this key.
+    #[inline]
+    pub(crate) fn is_restricted(&self, atom: Atom) -> bool {
+        let word = self.restricted.get(atom.0 as usize / 64).copied();
+        word.unwrap_or(0) >> (atom.0 % 64) & 1 != 0 || self.all_restricted
     }
 
     /// Stores `name` for a new atom. The caller has reserved room for it.
@@ -264,6 +291,9 @@ impl AtomTable {
                     self.symbols.remove(&(index as u32));
                 }
                 self.free.push(Atom(index as u32));
+                if let Some(word) = self.restricted.get_mut(index / 64) {
+                    *word &= !(1 << (index % 64));
+                }
             }
         }
         let count = self.names.len() - self.free.len();
@@ -2042,10 +2072,26 @@ impl Heap {
         }
     }
 
+    /// Notes that some object has an accessor or read-only property `key`, unless it is a
+    /// function: those have a read-only `name` and `length`, and stores that could inherit from
+    /// one look for them.
+    #[inline]
+    fn note_restriction(&mut self, object: &Object, key: Atom, attrs: u8) {
+        if attrs & (ATTR_ACCESSOR | ATTR_WRITABLE) != ATTR_WRITABLE
+            && !matches!(
+                object.kind,
+                Kind::Closure { .. } | Kind::Native(..) | Kind::Bound { .. }
+            )
+        {
+            self.atoms.restrict(key);
+        }
+    }
+
     /// Changes the attribute bits of an existing own property. A descriptor change
     /// converts the object to a dictionary; its original shared shape remains immutable.
     pub fn set_attributes(&mut self, handle: ObjRef, key: Atom, attrs: u8) -> HeapResult<()> {
         let object = *self.object(handle)?;
+        self.note_restriction(&object, key, attrs);
         if object.shape & DICT_FLAG == 0 {
             if self
                 .shape_lookup(object.shape, key)
@@ -2140,6 +2186,20 @@ impl Heap {
             .get((object.slots + slot) as usize)
             .copied()
             .ok_or(Fault::Internal("property slot out of range"))
+    }
+
+    /// The attributes of the property at `slot`, if the object has a dictionary and the property
+    /// there is `key`.
+    #[inline]
+    pub(crate) fn dictionary_attrs(&self, object: &Object, slot: u32, key: Atom) -> Option<u8> {
+        if object.shape & DICT_FLAG == 0 {
+            return None;
+        }
+        let dict = self.dicts.get((object.shape & !DICT_FLAG) as usize)?;
+        if *dict.keys.get(slot as usize)? != key {
+            return None;
+        }
+        dict.attrs.get(slot as usize).copied()
     }
 
     #[inline(always)]
@@ -2494,6 +2554,7 @@ impl Heap {
     ) -> HeapResult<(u32, u32)> {
         self.allocated = true;
         let object = *self.object(handle)?;
+        self.note_restriction(&object, key, attrs);
         let count = self.property_count(&object);
         if object.shape & DICT_FLAG == 0 && count >= DICTIONARY_THRESHOLD {
             self.convert_to_dictionary(handle)?;

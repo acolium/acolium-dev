@@ -4,6 +4,7 @@
 //! and registers in one contiguous `stack`. Only host or builtin code calling back into script
 //! re-enters [`Vm::run`], bounded by `max_native_depth`.
 
+use core::cell::Cell;
 use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -36,12 +37,15 @@ const MIN_REGEXP_GROWTH: usize = 128;
 pub const ADD_TRANSITION: u32 = u32::MAX - 1;
 /// Feedback marker for an array's virtual own `length` property (not a slot or GC handle).
 pub const ARRAY_LENGTH_IC: u32 = u32::MAX - 2;
-/// Bytes per code slot across `codes`, `constants`, `feedback` and `free_codes`.
-const CODE_SLOT_BYTES: usize = core::mem::size_of::<Rc<Code>>()
-    + core::mem::size_of::<Box<[Value]>>()
-    + core::mem::size_of::<Vec<Ic>>()
-    + core::mem::size_of::<Value>()
-    + core::mem::size_of::<u32>();
+/// Feedback marker for a binding of the script scope, which keeps its slot for good.
+pub const SCRIPT_BINDING_IC: u32 = u32::MAX - 3;
+/// Feedback marker for the place of a property in a dictionary. It is only a hint: the key there
+/// is compared on each use. For a global name, `holder_shape` is how many names the script scope
+/// had, as a new one could hide the property.
+pub const DICTIONARY_IC: u32 = u32::MAX - 4;
+/// Bytes per code slot across `codes`, `name_values` and `free_codes`.
+const CODE_SLOT_BYTES: usize =
+    core::mem::size_of::<Rc<Code>>() + core::mem::size_of::<Value>() + core::mem::size_of::<u32>();
 
 /// Heap-limit charge for one installed code: its `Rc` allocation, arrays, constants and
 /// inline caches.
@@ -65,7 +69,7 @@ pub fn code_bytes(
 }
 
 /// The charge held by an installed slot; the shared empty placeholder holds none.
-fn slot_bytes(code: &Rc<Code>, empty: &Rc<Code>, constants: &[Value], feedback: &[Ic]) -> usize {
+fn slot_bytes(code: &Rc<Code>, empty: &Rc<Code>) -> usize {
     if Rc::ptr_eq(code, empty) {
         return 0;
     }
@@ -74,9 +78,28 @@ fn slot_bytes(code: &Rc<Code>, empty: &Rc<Code>, constants: &[Value], feedback: 
         code.names.len(),
         code.children.len(),
         code.handlers.len(),
-        constants.len(),
-        feedback.len(),
+        code.constants.len(),
+        code.ics.len(),
     )
+}
+
+/// Visits the constants of `code`, for the collector.
+fn visit_constants(code: &Code, visitor: &mut dyn FnMut(&mut Value)) {
+    for constant in &code.constants {
+        let mut value = constant.get();
+        visitor(&mut value);
+        constant.set(value);
+    }
+}
+
+/// `count` cells that hold `values`.
+fn cells<T>(count: usize, values: impl Iterator<Item = T>) -> Result<Box<[Cell<T>]>, Fault> {
+    let mut cells = Vec::new();
+    cells
+        .try_reserve_exact(count)
+        .map_err(|_| Fault::OutOfMemory)?;
+    cells.extend(values.map(Cell::new));
+    Ok(cells.into_boxed_slice())
 }
 
 /// The charge for shared source text that freeing `code` releases: the whole text when `code`
@@ -139,8 +162,7 @@ pub type VmResult<T> = Result<T, Exn>;
 pub struct Ic {
     pub shape: u32,
     pub slot: u32,
-    /// `NO_OBJECT` for a slot, `ADD_TRANSITION` for an add, `ARRAY_LENGTH_IC` for virtual
-    /// array length, else the holder object.
+    /// `NO_OBJECT` for a slot, one of the other markers below, else the holder object.
     pub holder: u32,
     /// Holder shape, or the post-transition shape for `ADD_TRANSITION`.
     pub holder_shape: u32,
@@ -372,8 +394,6 @@ pub struct Vm {
     pub heap: Heap,
     pub codes: Vec<Rc<Code>>,
     /// Heap constants per code index; collector roots.
-    pub constants: Vec<Box<[Value]>>,
-    pub feedback: Vec<Vec<Ic>>,
     /// Lazily materialized immutable function names, indexed by compiled Code.
     /// Traced only while their code is live; dead code slots clear their cache.
     pub(crate) name_values: Vec<Value>,
@@ -528,8 +548,6 @@ struct VmRoots<'a> {
     cleanup_registry: &'a mut Value,
     cleanup_held: &'a mut Value,
     codes: &'a mut [Rc<Code>],
-    constants: &'a mut [Box<[Value]>],
-    feedback: &'a mut [Vec<Ic>],
     name_values: &'a mut [Value],
     free_codes: &'a mut Vec<u32>,
     empty_code: &'a Rc<Code>,
@@ -665,8 +683,8 @@ impl Roots for VmRoots<'_> {
     fn visit_code(&mut self, closure_codes: &[u32], visitor: &mut dyn FnMut(&mut Value)) {
         let Some(live) = self.live_codes(closure_codes) else {
             // Without liveness scratch, keep every code and its cached name.
-            for table in self.constants.iter_mut() {
-                table.iter_mut().for_each(&mut *visitor);
+            for code in self.codes.iter() {
+                visit_constants(code, visitor);
             }
             self.name_values.iter_mut().for_each(&mut *visitor);
             return;
@@ -676,9 +694,7 @@ impl Roots for VmRoots<'_> {
                 continue;
             };
             if is_live {
-                if let Some(table) = self.constants.get_mut(index) {
-                    table.iter_mut().for_each(&mut *visitor);
-                }
+                visit_constants(code, visitor);
                 if let Some(value) = self.name_values.get_mut(index) {
                     visitor(value);
                 }
@@ -692,14 +708,7 @@ impl Roots for VmRoots<'_> {
                 for site in code.templates.iter() {
                     self.template_objects.remove(&site.id);
                 }
-                let table = self.constants.get_mut(index).map(core::mem::take);
-                let entries = self.feedback.get_mut(index).map(core::mem::take);
-                self.released += slot_bytes(
-                    code,
-                    self.empty_code,
-                    table.as_deref().unwrap_or_default(),
-                    entries.as_deref().unwrap_or_default(),
-                ) + source_release(code);
+                self.released += slot_bytes(code, self.empty_code) + source_release(code);
                 *code = Rc::clone(self.empty_code);
                 self.free_codes.push(index as u32);
             }
@@ -720,9 +729,9 @@ impl Roots for VmRoots<'_> {
         // The collection has freed the code that cannot run.
         for code in self.codes.iter() {
             code.names.iter().for_each(|&atom| names.atom(atom));
-        }
-        for table in self.constants.iter() {
-            table.iter().for_each(|&value| names.value(value));
+            code.constants
+                .iter()
+                .for_each(|value| names.value(value.get()));
         }
         self.compiled_names
             .iter()
@@ -743,9 +752,10 @@ impl Roots for VmRoots<'_> {
     }
 
     fn forget_shapes(&mut self, names: &crate::heap::LiveNames) {
-        for entry in self.feedback.iter_mut().flatten() {
+        for site in self.codes.iter().flat_map(|code| &code.ics) {
+            let entry = site.get();
             if !names.has_shape(entry.shape) || !names.has_shape(entry.holder_shape) {
-                *entry = EMPTY_IC;
+                site.set(EMPTY_IC);
             }
         }
     }
@@ -812,19 +822,15 @@ impl Roots for VmRoots<'_> {
         // retain large detached prototype graphs through otherwise-live code.
         // Invalidate on death; forward survivors before the arena indices can
         // be reused, without allocating or running JavaScript.
-        for entries in self.feedback.iter_mut() {
-            for entry in entries.iter_mut() {
-                if entry.holder == NO_OBJECT
-                    || entry.holder == ADD_TRANSITION
-                    || entry.holder == ARRAY_LENGTH_IC
-                {
-                    continue;
-                }
-                match forwarding.handle(entry.holder) {
-                    NO_OBJECT => *entry = EMPTY_IC,
-                    holder => entry.holder = holder,
-                }
+        for site in self.codes.iter().flat_map(|code| &code.ics) {
+            let entry = site.get();
+            if entry.holder >= DICTIONARY_IC {
+                continue;
             }
+            site.set(match forwarding.handle(entry.holder) {
+                NO_OBJECT => EMPTY_IC,
+                holder => Ic { holder, ..entry },
+            });
         }
     }
 
@@ -866,8 +872,6 @@ impl Vm {
         Self {
             heap,
             codes: Vec::new(),
-            constants: Vec::new(),
-            feedback: Vec::new(),
             name_values: Vec::new(),
             stack: Vec::new(),
             frames: Vec::new(),
@@ -924,6 +928,8 @@ impl Vm {
             empty_code: Rc::new(Code {
                 instrs: Box::default(),
                 names: Box::default(),
+                constants: Box::default(),
+                ics: Box::default(),
                 children: Box::default(),
                 handlers: Box::default(),
                 frame_size: 1,
@@ -1208,8 +1214,6 @@ impl Vm {
             self.grow_code_tables()?;
         }
         self.codes.push(Rc::clone(&self.empty_code));
-        self.constants.push(Box::default());
-        self.feedback.push(Vec::new());
         self.name_values.push(Value::UNDEFINED);
         Ok(index)
     }
@@ -1224,14 +1228,6 @@ impl Vm {
         let reserved = self
             .codes
             .try_reserve_exact(target - self.codes.len())
-            .and_then(|()| {
-                self.constants
-                    .try_reserve_exact(target - self.constants.len())
-            })
-            .and_then(|()| {
-                self.feedback
-                    .try_reserve_exact(target - self.feedback.len())
-            })
             .and_then(|()| {
                 self.name_values
                     .try_reserve_exact(target - self.name_values.len())
@@ -1254,11 +1250,10 @@ impl Vm {
     pub fn install_code(
         &mut self,
         index: u32,
-        code: Code,
-        constants: Box<[Value]>,
+        mut code: Code,
+        constants: Vec<Value>,
         ics: usize,
     ) -> Result<(), Fault> {
-        let index = index as usize;
         let bytes = code_bytes(
             code.instrs.len(),
             code.names.len(),
@@ -1267,22 +1262,14 @@ impl Vm {
             constants.len(),
             ics,
         );
-        let (Some(slot), Some(table), Some(entries)) = (
-            self.codes.get_mut(index),
-            self.constants.get_mut(index),
-            self.feedback.get_mut(index),
-        ) else {
-            return Err(Fault::Internal("bad code slot"));
-        };
-        let mut feedback = Vec::new();
-        feedback
-            .try_reserve_exact(ics)
-            .map_err(|_| Fault::OutOfMemory)?;
+        let slot = self
+            .codes
+            .get_mut(index as usize)
+            .ok_or(Fault::Internal("bad code slot"))?;
+        code.constants = cells(constants.len(), constants.into_iter())?;
+        code.ics = cells(ics, core::iter::repeat_n(EMPTY_IC, ics))?;
         self.heap.charge_external(bytes)?;
-        feedback.resize(ics, EMPTY_IC);
         *slot = Rc::new(code);
-        *table = constants;
-        *entries = feedback;
         Ok(())
     }
 
@@ -1291,16 +1278,8 @@ impl Vm {
         for &index in slots {
             let index = index as usize;
             if let Some(slot) = self.codes.get_mut(index) {
-                let table = self.constants.get_mut(index).map(core::mem::take);
-                let entries = self.feedback.get_mut(index).map(core::mem::take);
-                self.heap.release_external(
-                    slot_bytes(
-                        slot,
-                        &self.empty_code,
-                        table.as_deref().unwrap_or_default(),
-                        entries.as_deref().unwrap_or_default(),
-                    ) + source_release(slot),
-                );
+                self.heap
+                    .release_external(slot_bytes(slot, &self.empty_code) + source_release(slot));
                 *slot = Rc::clone(&self.empty_code);
                 if let Some(value) = self.name_values.get_mut(index) {
                     *value = Value::UNDEFINED;
@@ -1379,8 +1358,6 @@ impl Vm {
             cleanup_registry: &mut self.cleanup_registry,
             cleanup_held: &mut self.cleanup_held,
             codes: &mut self.codes,
-            constants: &mut self.constants,
-            feedback: &mut self.feedback,
             name_values: &mut self.name_values,
             free_codes: &mut self.free_codes,
             empty_code: &self.empty_code,
@@ -1532,9 +1509,7 @@ impl Vm {
         let installed: usize = self
             .codes
             .iter()
-            .zip(&self.constants)
-            .zip(&self.feedback)
-            .map(|((code, table), entries)| slot_bytes(code, &self.empty_code, table, entries))
+            .map(|code| slot_bytes(code, &self.empty_code))
             .sum();
         // Each shared source text is charged once, however many functions keep a range of it.
         let mut texts = HashSet::new();
@@ -2857,7 +2832,21 @@ impl Vm {
         let mut pc = frame.pc as usize;
         let mut acc = *acc_slot;
         let mut instrs: &[Instr] = &code.instrs;
+        // Code with more cache sites than an operand can number uses this one for the others.
+        // It starts out empty at each use, so they cache nothing.
+        let spare_site = Cell::new(EMPTY_IC);
 
+        macro_rules! cache_site {
+            ($ic:expr) => {
+                match code.ics.get(usize::from($ic)) {
+                    Some(site) => site,
+                    None => {
+                        spare_site.set(EMPTY_IC);
+                        &spare_site
+                    }
+                }
+            };
+        }
         macro_rules! load_top {
             () => {{
                 // Only code/base/pc are needed at a frame handoff. Retained
@@ -2970,42 +2959,35 @@ impl Vm {
                 Instr::LdaHole => acc = Value::HOLE,
                 Instr::LdaSmi(value) => acc = Value::number(f64::from(value)),
                 Instr::NewRegExp { pattern, flags } => {
-                    let table = self.constants.get(code_index);
-                    let pattern = table
-                        .and_then(|table| table.get(usize::from(pattern)))
-                        .copied()
-                        .unwrap_or(Value::UNDEFINED);
-                    let flags = table
-                        .and_then(|table| table.get(usize::from(flags)))
-                        .copied()
-                        .unwrap_or(Value::UNDEFINED);
+                    let constant = |index| {
+                        let cell = code.constants.get(usize::from(index));
+                        cell.map_or(Value::UNDEFINED, Cell::get)
+                    };
+                    let (pattern, flags) = (constant(pattern), constant(flags));
                     let proto = self.realm.regexp_proto;
                     acc = tri!(crate::regexp_builtins::create(self, pattern, flags, proto));
                 }
                 Instr::LdaConst(index) => {
                     acc = tri!(
-                        self.constants
-                            .get(code_index)
-                            .and_then(|table| table.get(usize::from(index)))
-                            .copied()
+                        code.constants
+                            .get(usize::from(index))
+                            .map(Cell::get)
                             .ok_or(Exn::Internal("bad constant"))
                     );
                 }
                 Instr::LdaConstWide(index) => {
                     acc = tri!(
-                        self.constants
-                            .get(code_index)
-                            .and_then(|table| table.get(index as usize))
-                            .copied()
+                        code.constants
+                            .get(index as usize)
+                            .map(Cell::get)
                             .ok_or(Exn::Internal("bad constant"))
                     );
                 }
                 Instr::LdaConstStar { index, dst } => {
                     acc = tri!(
-                        self.constants
-                            .get(code_index)
-                            .and_then(|table| table.get(usize::from(index)))
-                            .copied()
+                        code.constants
+                            .get(usize::from(index))
+                            .map(Cell::get)
                             .ok_or(Exn::Internal("bad constant"))
                     );
                     pc += 1;
@@ -3135,11 +3117,27 @@ impl Vm {
                             .ok_or(Exn::Internal("bad name"))
                     );
                     let global = self.realm.global;
+                    let site = cache_site!(ic);
+                    if let Some(value) = self.global_cached(atom, site) {
+                        if matches!(*instr, Instr::LdaGlobal { .. }) {
+                            acc = value;
+                            continue;
+                        }
+                    }
                     // Code compiled before a script declared the name lexically still sees
                     // the script-scope binding, which shadows the global object.
                     let found = match self.global_names.lexicals.get(&atom).copied() {
-                        Some(lexical) => Some(tri!(self.script_binding(lexical, atom))),
-                        None => tri!(self.get_global(global, atom, code_index, ic)),
+                        Some(lexical) => {
+                            let value = tri!(self.script_binding(lexical, atom));
+                            site.set(Ic {
+                                shape: u32::MAX,
+                                slot: lexical.slot,
+                                holder: SCRIPT_BINDING_IC,
+                                holder_shape: u32::MAX,
+                            });
+                            Some(value)
+                        }
+                        None => tri!(self.get_global(global, atom, site)),
                     };
                     acc = match (found, *instr) {
                         (Some(value), Instr::LdaGlobal { .. }) => value,
@@ -3158,6 +3156,10 @@ impl Vm {
                             .copied()
                             .ok_or(Exn::Internal("bad name"))
                     );
+                    let site = cache_site!(ic);
+                    if self.set_global_cached(atom, acc, site) {
+                        continue;
+                    }
                     let global = self.realm.global;
                     if let Some(lexical) = self.global_names.lexicals.get(&atom).copied() {
                         tri!(self.script_binding(lexical, atom));
@@ -3184,8 +3186,7 @@ impl Vm {
                         Value::object(global),
                         atom,
                         acc,
-                        code_index,
-                        ic,
+                        site,
                         code.is_strict_at(pc),
                     ));
                 }
@@ -3512,38 +3513,21 @@ impl Vm {
                     acc = Value::object(array);
                 }
                 Instr::GetNamed { obj, name, ic } => {
+                    let site = cache_site!(ic);
                     let target = tri!(self.reg(base, obj));
-                    if let Some(value) = self.get_named_cached(target, code_index, ic) {
+                    if let Some(value) = self.own_cached(target, site) {
                         acc = value;
                     } else {
                         save_pc!();
-                        let atom = tri!(
-                            code.names
-                                .get(usize::from(name))
-                                .copied()
-                                .ok_or(Exn::Internal("bad name"))
-                        );
-                        acc = tri!(self.get_named(target, atom, code_index, ic));
+                        acc = tri!(self.get_named_at(target, &code, name, site));
                     }
                 }
                 Instr::SetNamed { obj, name, ic } => {
+                    let site = cache_site!(ic);
                     let target = tri!(self.reg(base, obj));
-                    if !self.set_named_cached(target, acc, code_index, ic) {
+                    if !self.set_own_cached(target, acc, site) {
                         save_pc!();
-                        let atom = tri!(
-                            code.names
-                                .get(usize::from(name))
-                                .copied()
-                                .ok_or(Exn::Internal("bad name"))
-                        );
-                        tri!(self.set_named(
-                            target,
-                            atom,
-                            acc,
-                            code_index,
-                            ic,
-                            code.is_strict_at(pc)
-                        ));
+                        tri!(self.set_named_at(target, &code, name, acc, site, pc));
                     }
                 }
                 Instr::GetKeyed(obj) => {

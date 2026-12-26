@@ -1150,6 +1150,8 @@ fn register_codes(
             Code {
                 instrs: template.instrs.into(),
                 names: template.names.into(),
+                constants: Box::default(),
+                ics: Box::default(),
                 children: children.into_boxed_slice(),
                 handlers: template.handlers.into(),
                 frame_size: template.frame_size,
@@ -1182,7 +1184,7 @@ fn register_codes(
                     })
                 }),
             },
-            constants.into(),
+            constants,
             usize::from(template.ic_count),
         );
         if let Err(fault) = installed {
@@ -1614,7 +1616,7 @@ mod allocation_regressions {
             .position(|code| code.name.as_ref() == name.as_slice())
             .expect("reader code");
         assert!(
-            !runtime.vm.feedback[code_index].is_empty(),
+            !runtime.vm.codes[code_index].ics.is_empty(),
             "IC site exists"
         );
         let unreachable = runtime
@@ -1622,10 +1624,15 @@ mod allocation_regressions {
             .heap
             .alloc_object(Value::NULL, heap::Kind::Ordinary)
             .expect("orphan");
-        runtime.vm.feedback[code_index][0].holder = unreachable.0;
+        let cached = |runtime: &Runtime| runtime.vm.codes[code_index].ics[0].get();
+        let hold = |runtime: &Runtime, holder: u32| {
+            let entry = cached(runtime);
+            runtime.vm.codes[code_index].ics[0].set(crate::vm::Ic { holder, ..entry });
+        };
+        hold(&runtime, unreachable.0);
         runtime.collect_garbage();
         assert_eq!(
-            runtime.vm.feedback[code_index][0].shape,
+            cached(&runtime).shape,
             u32::MAX,
             "a dead holder must invalidate, not pin or alias a compacted index"
         );
@@ -1640,11 +1647,12 @@ mod allocation_regressions {
             .alloc_object(Value::NULL, heap::Kind::Ordinary)
             .expect("live holder");
         runtime.vm.pending_completion = Value::object(live);
-        runtime.vm.feedback[code_index][0].holder = live.0;
+        hold(&runtime, live.0);
         runtime.collect_garbage();
         let forwarded = runtime.vm.pending_completion.as_object().expect("root");
         assert_eq!(
-            runtime.vm.feedback[code_index][0].holder, forwarded.0,
+            cached(&runtime).holder,
+            forwarded.0,
             "a live holder must be forwarded rather than invalidated"
         );
     }

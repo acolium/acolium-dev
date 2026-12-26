@@ -1,6 +1,9 @@
 //! ECMA-262 abstract operations and property access for the interpreter.
 
+use core::cell::Cell;
+
 use crate::bigint::{NumericOp, parse_bigint_text};
+use crate::bytecode::Code;
 use crate::bytecode::Compare;
 use crate::heap::{
     ATTR_ACCESSOR, ATTR_CONFIGURABLE, ATTR_DEFAULT, ATTR_ENUMERABLE, ATTR_WRITABLE, Atom, Fault,
@@ -8,7 +11,9 @@ use crate::heap::{
 };
 use crate::string::{IdMap, JsStr, number_to_string, parse_array_index, string_to_number};
 use crate::value::{ObjRef, StrRef, Value};
-use crate::vm::{ADD_TRANSITION, ErrorKind, Exn, Ic, Vm, VmResult};
+use crate::vm::{
+    ADD_TRANSITION, DICTIONARY_IC, ErrorKind, Exn, Ic, SCRIPT_BINDING_IC, Vm, VmResult,
+};
 
 /// Bounds prototype-chain walks so a corrupted chain cannot spin forever.
 const MAX_PROTO_DEPTH: usize = 100_000;
@@ -115,6 +120,9 @@ pub(crate) fn index_of_number(number: f64) -> Option<u32> {
     let index = number as u32;
     (f64::from(index) == number).then_some(index)
 }
+
+/// How many prototypes a cached store of a new property looks at.
+const MAX_CACHED_ADD_DEPTH: usize = 8;
 
 impl Vm {
     pub fn alloc_string_value(&mut self, string: JsStr) -> VmResult<Value> {
@@ -1096,26 +1104,87 @@ impl Vm {
 
     // ------------------------------------------------------------------ named get
 
-    #[inline]
-    pub fn get_named_cached(&self, target: Value, code: usize, ic: u16) -> Option<Value> {
-        let object = target.as_object()?;
-        let record = self.heap.object(object).ok()?;
-        // A proxy's reads go through its handler, so no cached slot applies to it.
-        if matches!(record.kind, Kind::Proxy { .. } | Kind::ModuleNamespace(_)) {
+    /// The value that a cached own property has now. No other kind of hit needs less work, so this
+    /// one is inlined in the interpreter. A proxy has no property that could be cached here, so its
+    /// kind need not be looked at.
+    #[inline(always)]
+    pub(crate) fn own_cached(&self, target: Value, site: &Cell<Ic>) -> Option<Value> {
+        let record = self.heap.object(target.as_object()?).ok()?;
+        let entry = site.get();
+        if entry.shape != record.shape || entry.holder != NO_OBJECT {
             return None;
         }
-        let entry = *self.feedback.get(code)?.get(usize::from(ic))?;
-        if entry.shape != record.shape
-            && !(entry.holder == NO_OBJECT
-                && self.heap.extends_cached_shape(record.shape, entry.shape))
+        self.heap.slot_value(record, entry.slot).ok()
+    }
+
+    /// Stores to a cached own property; see [`Self::own_cached`].
+    #[inline(always)]
+    pub(crate) fn set_own_cached(&mut self, target: Value, value: Value, site: &Cell<Ic>) -> bool {
+        let Some(object) = target.as_object() else {
+            return false;
+        };
+        let entry = site.get();
+        entry.holder == NO_OBJECT
+            && self
+                .heap
+                .object(object)
+                .is_ok_and(|record| record.shape == entry.shape)
+            && self.heap.set_slot_value(object, entry.slot, value).is_ok()
+    }
+
+    /// A named read that [`Self::own_cached`] did not answer.
+    #[inline(never)]
+    pub(crate) fn get_named_at(
+        &mut self,
+        target: Value,
+        code: &Code,
+        name: u16,
+        site: &Cell<Ic>,
+    ) -> VmResult<Value> {
+        if let Some(value) = self.get_named_cached(target, site) {
+            return Ok(value);
+        }
+        let atom = code.names.get(usize::from(name)).copied();
+        self.get_named(target, atom.ok_or(Exn::Internal("bad name"))?, site)
+    }
+
+    /// A named store that [`Self::set_own_cached`] did not make.
+    #[inline(never)]
+    pub(crate) fn set_named_at(
+        &mut self,
+        target: Value,
+        code: &Code,
+        name: u16,
+        value: Value,
+        site: &Cell<Ic>,
+        pc: usize,
+    ) -> VmResult<()> {
+        let atom = code.names.get(usize::from(name)).copied();
+        let atom = atom.ok_or(Exn::Internal("bad name"))?;
+        if self.set_named_cached(target, atom, value, site) {
+            return Ok(());
+        }
+        self.set_named(target, atom, value, site, code.is_strict_at(pc))
+    }
+
+    #[inline]
+    pub fn get_named_cached(&self, target: Value, site: &Cell<Ic>) -> Option<Value> {
+        let object = target.as_object()?;
+        let record = self.heap.object(object).ok()?;
+        let entry = site.get();
+        // A proxy's reads go through its handler, so no cached slot applies to it.
+        if matches!(record.kind, Kind::Proxy { .. } | Kind::ModuleNamespace(_))
+            || entry.shape != record.shape
+                && !(entry.holder == NO_OBJECT
+                    && self.heap.extends_cached_shape(record.shape, entry.shape))
         {
             return None;
         }
         match entry.holder {
             NO_OBJECT => self.heap.slot_value(record, entry.slot).ok(),
-            ADD_TRANSITION => None,
             crate::vm::ARRAY_LENGTH_IC => (record.kind == Kind::Array)
                 .then(|| Value::number(f64::from(Heap::element_len(record)))),
+            DICTIONARY_IC.. => None,
             holder => {
                 if record.proto() != Value::object(ObjRef(holder)) {
                     return None;
@@ -1129,24 +1198,70 @@ impl Vm {
         }
     }
 
-    fn update_ic(&mut self, code: usize, ic: u16, entry: Ic) {
-        if let Some(slot) = self
-            .feedback
-            .get_mut(code)
-            .and_then(|entries| entries.get_mut(usize::from(ic)))
-        {
-            *slot = entry;
+    /// The value of a global name whose place is cached: a binding of the script scope, or a data
+    /// property of the global object that no such binding hides.
+    #[inline]
+    pub(crate) fn global_cached(&self, atom: Atom, site: &Cell<Ic>) -> Option<Value> {
+        let entry = site.get();
+        if entry.holder == DICTIONARY_IC {
+            if entry.holder_shape as usize != self.global_names.lexicals.len() {
+                return None;
+            }
+            let global = self.heap.object(self.realm.global).ok()?;
+            let attrs = self.heap.dictionary_attrs(global, entry.slot, atom)?;
+            if attrs & ATTR_ACCESSOR != 0 {
+                return None;
+            }
+            return self.heap.slot_value(global, entry.slot).ok();
         }
+        if entry.holder != SCRIPT_BINDING_IC {
+            return None;
+        }
+        let scope = self.heap.object(self.realm.script_scope).ok()?;
+        let value = self.heap.slot_value(scope, entry.slot).ok()?;
+        (!value.is_hole()).then_some(value)
     }
 
-    pub fn get_named(
-        &mut self,
-        target: Value,
-        atom: Atom,
-        code: usize,
-        ic: u16,
-    ) -> VmResult<Value> {
-        self.get_named_with(target, atom, Some((code, ic)))
+    /// Stores to a global data property whose place is cached. A binding of the script scope is
+    /// never cached by a store, as it may be constant.
+    #[inline]
+    pub(crate) fn set_global_cached(&mut self, atom: Atom, value: Value, site: &Cell<Ic>) -> bool {
+        let entry = site.get();
+        if entry.holder != DICTIONARY_IC
+            || entry.holder_shape as usize != self.global_names.lexicals.len()
+        {
+            return false;
+        }
+        let object = self.realm.global;
+        self.heap
+            .object(object)
+            .ok()
+            .and_then(|global| self.heap.dictionary_attrs(global, entry.slot, atom))
+            .is_some_and(|attrs| attrs & (ATTR_ACCESSOR | ATTR_WRITABLE) == ATTR_WRITABLE)
+            && self.heap.set_slot_value(object, entry.slot, value).is_ok()
+    }
+
+    /// Caches where a property of the receiver is.
+    fn cache_own(&self, site: &Cell<Ic>, record: &Object, slot: u32) {
+        site.set(if Heap::cacheable_shape(record.shape) {
+            Ic {
+                shape: record.shape,
+                slot,
+                holder: NO_OBJECT,
+                holder_shape: u32::MAX,
+            }
+        } else {
+            Ic {
+                shape: u32::MAX,
+                slot,
+                holder: DICTIONARY_IC,
+                holder_shape: self.global_names.lexicals.len() as u32,
+            }
+        });
+    }
+
+    pub fn get_named(&mut self, target: Value, atom: Atom, site: &Cell<Ic>) -> VmResult<Value> {
+        self.get_named_with(target, atom, Some(site))
     }
 
     pub fn get_named_uncached(&mut self, target: Value, atom: Atom) -> VmResult<Value> {
@@ -1157,7 +1272,7 @@ impl Vm {
         &mut self,
         target: Value,
         atom: Atom,
-        site: Option<(usize, u16)>,
+        site: Option<&Cell<Ic>>,
     ) -> VmResult<Value> {
         let start = match target.as_object() {
             Some(object) => object,
@@ -1184,7 +1299,7 @@ impl Vm {
         target: Value,
         start: ObjRef,
         atom: Atom,
-        site: Option<(usize, u16)>,
+        site: Option<&Cell<Ic>>,
     ) -> VmResult<Value> {
         let receiver = *self.heap.object(start)?;
         let mut current = start;
@@ -1214,32 +1329,19 @@ impl Vm {
                     }
                     return self.call_value(getter, target, &[]);
                 }
-                if let Some((code, ic)) = site {
-                    if Heap::cacheable_shape(receiver.shape) && Heap::cacheable_shape(record.shape)
+                if let Some(site) = site {
+                    if depth == 0 {
+                        self.cache_own(site, &receiver, slot);
+                    } else if depth == 1
+                        && Heap::cacheable_shape(receiver.shape)
+                        && Heap::cacheable_shape(record.shape)
                     {
-                        if depth == 0 {
-                            self.update_ic(
-                                code,
-                                ic,
-                                Ic {
-                                    shape: receiver.shape,
-                                    slot,
-                                    holder: NO_OBJECT,
-                                    holder_shape: u32::MAX,
-                                },
-                            );
-                        } else if depth == 1 {
-                            self.update_ic(
-                                code,
-                                ic,
-                                Ic {
-                                    shape: receiver.shape,
-                                    slot,
-                                    holder: current.0,
-                                    holder_shape: record.shape,
-                                },
-                            );
-                        }
+                        site.set(Ic {
+                            shape: receiver.shape,
+                            slot,
+                            holder: current.0,
+                            holder_shape: record.shape,
+                        });
                     }
                 }
                 return Ok(value);
@@ -1250,18 +1352,14 @@ impl Vm {
                     && receiver.kind == Kind::Array
                     && self.heap.own_slot(&receiver, names::LENGTH).is_none()
                 {
-                    if let Some((code, ic)) = site {
+                    if let Some(site) = site {
                         if Heap::cacheable_shape(receiver.shape) {
-                            self.update_ic(
-                                code,
-                                ic,
-                                Ic {
-                                    shape: receiver.shape,
-                                    slot: 0,
-                                    holder: crate::vm::ARRAY_LENGTH_IC,
-                                    holder_shape: u32::MAX,
-                                },
-                            );
+                            site.set(Ic {
+                                shape: receiver.shape,
+                                slot: 0,
+                                holder: crate::vm::ARRAY_LENGTH_IC,
+                                holder_shape: u32::MAX,
+                            });
                         }
                     }
                 }
@@ -1279,11 +1377,10 @@ impl Vm {
         &mut self,
         global: ObjRef,
         atom: Atom,
-        code: usize,
-        ic: u16,
+        site: &Cell<Ic>,
     ) -> VmResult<Option<Value>> {
         let target = Value::object(global);
-        if let Some(value) = self.get_named_cached(target, code, ic) {
+        if let Some(value) = self.get_named_cached(target, site) {
             return Ok(Some(value));
         }
         let mut current = Some(global);
@@ -1301,7 +1398,7 @@ impl Vm {
                 return crate::proxy::get(self, handle, key, target).map(Some);
             }
             if self.has_own(handle, Key::Atom(atom))? {
-                return self.get_named(target, atom, code, ic).map(Some);
+                return self.get_named(target, atom, site).map(Some);
             }
             current = self.heap.object(handle)?.proto().as_object();
         }
@@ -1310,29 +1407,38 @@ impl Vm {
 
     // ------------------------------------------------------------------ named set
 
-    /// Only cache a negative prototype lookup when the chain is provably
-    /// unchanged at subsequent executions of a monomorphic add site.
+    /// Whether an object like `record` can be given a property `atom` without a look at its
+    /// prototypes: they are ordinary objects, and nowhere is there a setter or a read-only
+    /// property of that name.
     #[inline]
-    fn cached_add_prototype_stable(&self, record: &Object) -> bool {
-        if record.non_extensible() {
+    fn adds_plainly(&self, record: &Object, atom: Atom) -> bool {
+        if record.non_extensible() || self.heap.atoms.is_restricted(atom) {
             return false;
         }
-        if record.proto().is_null() {
-            return true;
+        let mut proto = record.proto().as_object();
+        for _ in 0..MAX_CACHED_ADD_DEPTH {
+            let Some(handle) = proto else {
+                return true;
+            };
+            let Ok(object) = self.heap.object(handle) else {
+                return false;
+            };
+            if !matches!(object.kind, Kind::Ordinary | Kind::Error) {
+                return false;
+            }
+            proto = object.proto().as_object();
         }
-        let Some((_, baseline_shape)) = self.clean_array_proto_shapes else {
-            return false;
-        };
-        if record.proto() != Value::object(self.realm.object_proto) {
-            return false;
-        }
-        self.heap
-            .object(self.realm.object_proto)
-            .is_ok_and(|proto| proto.shape == baseline_shape && proto.proto().is_null())
+        false
     }
 
     #[inline]
-    pub fn set_named_cached(&mut self, target: Value, value: Value, code: usize, ic: u16) -> bool {
+    pub fn set_named_cached(
+        &mut self,
+        target: Value,
+        atom: Atom,
+        value: Value,
+        site: &Cell<Ic>,
+    ) -> bool {
         let Some(object) = target.as_object() else {
             return false;
         };
@@ -1344,14 +1450,7 @@ impl Vm {
         if matches!(record.kind, Kind::Proxy { .. } | Kind::ModuleNamespace(_)) {
             return false;
         }
-        let Some(entry) = self
-            .feedback
-            .get(code)
-            .and_then(|entries| entries.get(usize::from(ic)))
-            .copied()
-        else {
-            return false;
-        };
+        let entry = site.get();
         if entry.shape != record.shape {
             return false;
         }
@@ -1360,7 +1459,7 @@ impl Vm {
             ADD_TRANSITION => {
                 // Shared shapes do not encode receiver extensibility or
                 // inherited setters. The same predicate gates IC publication.
-                if !self.cached_add_prototype_stable(record) {
+                if !self.adds_plainly(record, atom) {
                     return false;
                 }
                 self.heap
@@ -1377,11 +1476,10 @@ impl Vm {
         target: Value,
         atom: Atom,
         value: Value,
-        code: usize,
-        ic: u16,
+        site: &Cell<Ic>,
         strict: bool,
     ) -> VmResult<()> {
-        let stored = self.put_named(target, atom, value, Some((code, ic)))?;
+        let stored = self.put_named(target, atom, value, Some(site))?;
         if !stored && strict {
             return Err(self.refused_write());
         }
@@ -1394,7 +1492,7 @@ impl Vm {
         target: Value,
         atom: Atom,
         value: Value,
-        site: Option<(usize, u16)>,
+        site: Option<&Cell<Ic>>,
     ) -> VmResult<()> {
         self.put_named(target, atom, value, site)?;
         Ok(())
@@ -1424,7 +1522,7 @@ impl Vm {
         target: Value,
         atom: Atom,
         value: Value,
-        site: Option<(usize, u16)>,
+        site: Option<&Cell<Ic>>,
     ) -> VmResult<bool> {
         if let Some(object) = target.as_object() {
             if self.is_proxy(object) {
@@ -1471,19 +1569,8 @@ impl Vm {
                 return Ok(false);
             }
             self.heap.set_slot_value(object, slot, value)?;
-            if let Some((code, ic)) = site {
-                if Heap::cacheable_shape(record.shape) {
-                    self.update_ic(
-                        code,
-                        ic,
-                        Ic {
-                            shape: record.shape,
-                            slot,
-                            holder: NO_OBJECT,
-                            holder_shape: u32::MAX,
-                        },
-                    );
-                }
+            if let Some(site) = site {
+                self.cache_own(site, &record, slot);
             }
             return Ok(true);
         }
@@ -1507,21 +1594,17 @@ impl Vm {
         self.settle_prototype(object)?;
         let (old_shape, slot) = self.heap.add_property(object, atom, value)?;
         let new_shape = self.heap.object(object)?.shape;
-        if let Some((code, ic)) = site {
+        if let Some(site) = site {
             if Heap::cacheable_shape(old_shape)
                 && Heap::cacheable_shape(new_shape)
-                && self.cached_add_prototype_stable(&record)
+                && self.adds_plainly(&record, atom)
             {
-                self.update_ic(
-                    code,
-                    ic,
-                    Ic {
-                        shape: old_shape,
-                        slot,
-                        holder: ADD_TRANSITION,
-                        holder_shape: new_shape,
-                    },
-                );
+                site.set(Ic {
+                    shape: old_shape,
+                    slot,
+                    holder: ADD_TRANSITION,
+                    holder_shape: new_shape,
+                });
             }
         }
         Ok(true)
