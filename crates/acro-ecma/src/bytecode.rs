@@ -117,6 +117,12 @@ pub enum Instr {
     /// or a property of the global object, leaving the answer in the accumulator. A strict
     /// assignment to an undeclared global resolves the name before it evaluates the value.
     HasGlobal(u16),
+    /// `LdaGlobal` followed by `Star`, as a call needs its callee in a register.
+    LdaGlobalStar {
+        name: u16,
+        ic: u16,
+        dst: u16,
+    },
     LdaGlobal {
         name: u16,
         ic: u16,
@@ -702,6 +708,7 @@ pub(crate) fn fuse_load_store(instrs: &mut [Instr]) {
                 },
                 Instr::LdaUndefined => Instr::LdaUndefinedStar(dst),
                 Instr::LdaConst(index) => Instr::LdaConstStar { index, dst },
+                Instr::LdaGlobal { name, ic } => Instr::LdaGlobalStar { name, ic, dst },
                 other => other,
             };
         }

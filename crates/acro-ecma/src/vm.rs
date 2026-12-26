@@ -3204,7 +3204,9 @@ impl Vm {
                     save_pc!();
                     acc = tri!(self.has_global(&code, name));
                 }
-                Instr::LdaGlobal { name, ic } | Instr::TypeofGlobal { name, ic } => {
+                Instr::LdaGlobal { name, ic }
+                | Instr::LdaGlobalStar { name, ic, .. }
+                | Instr::TypeofGlobal { name, ic } => {
                     let atom = tri!(
                         code.names
                             .get(usize::from(name))
@@ -3214,6 +3216,12 @@ impl Vm {
                     let global = self.realm.global;
                     let site = cache_site!(ic);
                     if let Some(value) = self.global_cached(atom, site) {
+                        if let Instr::LdaGlobalStar { dst, .. } = *instr {
+                            tri!(self.set_reg(base, dst, value));
+                            acc = value;
+                            pc += 1;
+                            continue;
+                        }
                         if matches!(*instr, Instr::LdaGlobal { .. }) {
                             acc = value;
                             continue;
@@ -3234,14 +3242,16 @@ impl Vm {
                         }
                         None => tri!(self.get_global(global, atom, site)),
                     };
-                    acc = match (found, *instr) {
-                        (Some(value), Instr::LdaGlobal { .. }) => value,
-                        (Some(value), _) => tri!(self.type_of(value)),
-                        (None, Instr::LdaGlobal { .. }) => {
+                    // Without a cached value, the `Star` after a fused load runs by itself.
+                    let is_typeof = matches!(*instr, Instr::TypeofGlobal { .. });
+                    acc = match (found, is_typeof) {
+                        (Some(value), false) => value,
+                        (Some(value), true) => tri!(self.type_of(value)),
+                        (None, false) => {
                             let message = format!("{} is not defined", self.atom_text(atom));
                             tri!(Err(self.throw_error(ErrorKind::Reference, &message)))
                         }
-                        (None, _) => tri!(self.intern_value("undefined")),
+                        (None, true) => tri!(self.intern_value("undefined")),
                     };
                 }
                 Instr::StaGlobal { name, ic } => {
