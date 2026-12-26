@@ -4169,7 +4169,12 @@ fn compile_time_names_are_charged_against_the_heap_limit() {
     assert_eq!(runtime.eval(&source), Err(EvalError::OutOfMemory));
     let stats = runtime.heap_stats();
     assert!(stats.used_bytes <= stats.limit_bytes, "{stats:?}");
-    // Rejected names were not interned, so evaluation that allocates nothing still works.
+    // The rejected program keeps none of its names, so their memory is free for the next one.
+    let again: String = source.split_inclusive(';').take(1000).collect();
+    assert_eq!(
+        runtime.eval(&format!("var o = {{}}; {again} o = 1")),
+        Ok(Completion::Number(1.0))
+    );
     assert_eq!(runtime.eval("6 * 7"), Ok(Completion::Number(42.0)));
 }
 

@@ -1388,7 +1388,23 @@ pub(crate) fn compile_direct_eval(
     )
 }
 
+/// Compiles a unit. When that fails, the names it interned are forgotten: nothing else uses them.
 fn compile_unit(
+    atoms: &mut AtomTable,
+    available_bytes: usize,
+    cancellation: Cancellation,
+    global_names: &GlobalNames,
+    unit: impl FnOnce(&mut Compiler<'_>) -> CResult<CodeTemplate>,
+) -> Result<Vec<CodeTemplate>, CompileError> {
+    let known = atoms.len();
+    let result = compile_templates(atoms, available_bytes, cancellation, global_names, unit);
+    if result.is_err() {
+        atoms.forget_from(known);
+    }
+    result
+}
+
+fn compile_templates(
     atoms: &mut AtomTable,
     available_bytes: usize,
     cancellation: Cancellation,

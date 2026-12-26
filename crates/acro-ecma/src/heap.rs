@@ -261,6 +261,32 @@ impl AtomTable {
         Ok(atom)
     }
 
+    /// The number of atoms so far, for [`Self::forget_from`].
+    #[must_use]
+    pub(crate) fn len(&self) -> usize {
+        self.names.len()
+    }
+
+    /// Forgets every name interned since there were `len` atoms. The caller holds the only uses of
+    /// them, none of which is a symbol.
+    pub(crate) fn forget_from(&mut self, len: usize) {
+        if self.names.len() <= len {
+            return;
+        }
+        for name in self.names.drain(len..) {
+            self.bytes -= name.payload_bytes() + ATOM_RC_BYTES;
+        }
+        // Rebuilt in its own allocation, as removals could leave it a smaller capacity than the
+        // one that was charged.
+        self.map.clear();
+        for (index, name) in self.names.iter().enumerate() {
+            let index = index as u32;
+            if !self.symbols.contains_key(&index) {
+                self.map.insert(Rc::clone(name), Atom(index));
+            }
+        }
+    }
+
     /// Accounted bytes of all interned names.
     #[must_use]
     pub fn bytes(&self) -> usize {
