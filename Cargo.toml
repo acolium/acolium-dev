@@ -19,6 +19,7 @@ members = [
     "crates/acro-gpu-wgpu",
     "crates/acro-engine",
     "crates/acro-script",
+    "crates/acro-ecma",
     "crates/acro-profile",
 ]
 exclude = ["vendor/rquickjs"]

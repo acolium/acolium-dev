@@ -1,0 +1,5821 @@
+//! Data-oriented heap: compact object records, shared hidden-class shapes, contiguous slot and
+//! element slabs, and an exact, compacting mark-compact collector.
+//!
+//! Handles are 32-bit indices. Objects never own individual allocations: their properties live
+//! in runs of one slot slab and their indexed elements in runs of one element slab. A run that
+//! outgrows its capacity is copied to the slab end; the collector reclaims abandoned runs.
+
+use std::rc::Rc;
+
+use crate::string::{FastMap, IdMap, JsStr};
+use crate::value::{ObjRef, StrRef, Value};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Atom(pub u32);
+
+/// Property names interned at runtime creation, in this order.
+pub mod names {
+    use super::Atom;
+    pub const LENGTH: Atom = Atom(0);
+    pub const PROTOTYPE: Atom = Atom(1);
+    pub const CONSTRUCTOR: Atom = Atom(2);
+    pub const MESSAGE: Atom = Atom(3);
+    pub const NAME: Atom = Atom(4);
+    pub const VALUE_OF: Atom = Atom(5);
+    pub const TO_STRING: Atom = Atom(6);
+    pub const PREDEFINED: [&str; 7] = [
+        "length",
+        "prototype",
+        "constructor",
+        "message",
+        "name",
+        "valueOf",
+        "toString",
+    ];
+    /// Well-known symbols, created right after the predefined names, in this order.
+    pub const WELL_KNOWN_SYMBOLS: [&str; 13] = [
+        "Symbol.asyncIterator",
+        "Symbol.hasInstance",
+        "Symbol.isConcatSpreadable",
+        "Symbol.iterator",
+        "Symbol.match",
+        "Symbol.matchAll",
+        "Symbol.replace",
+        "Symbol.search",
+        "Symbol.species",
+        "Symbol.split",
+        "Symbol.toPrimitive",
+        "Symbol.toStringTag",
+        "Symbol.unscopables",
+    ];
+    pub const ASYNC_ITERATOR: Atom = Atom(7);
+    pub const HAS_INSTANCE: Atom = Atom(8);
+    pub const IS_CONCAT_SPREADABLE: Atom = Atom(9);
+    pub const ITERATOR: Atom = Atom(10);
+    pub const MATCH: Atom = Atom(11);
+    pub const MATCH_ALL: Atom = Atom(12);
+    pub const REPLACE: Atom = Atom(13);
+    pub const SEARCH: Atom = Atom(14);
+    pub const SPECIES: Atom = Atom(15);
+    pub const SPLIT: Atom = Atom(16);
+    pub const TO_PRIMITIVE: Atom = Atom(17);
+    pub const TO_STRING_TAG: Atom = Atom(18);
+    pub const UNSCOPABLES: Atom = Atom(19);
+    /// Engine-internal slots of array iterators: the iterated object, the next index, and the
+    /// kind (0 values, 1 keys, 2 entries).
+    pub const ITER_TARGET: Atom = Atom(20);
+    pub const ITER_INDEX: Atom = Atom(21);
+    pub const ITER_KIND: Atom = Atom(22);
+    /// The time value of a Date object.
+    pub const DATE_VALUE: Atom = Atom(23);
+    /// The record holding a suspended generator's frame.
+    pub const GENERATOR_RECORD: Atom = Atom(24);
+    /// The result of a settled promise.
+    pub const PROMISE_RESULT: Atom = Atom(25);
+    /// The reactions a pending promise runs when it is fulfilled.
+    pub const PROMISE_FULFILL: Atom = Atom(26);
+    /// The reactions a pending promise runs when it is rejected.
+    pub const PROMISE_REJECT: Atom = Atom(27);
+    /// The promise an async body's result settles.
+    pub const ASYNC_PROMISE: Atom = Atom(28);
+    /// The string a RegExp string iterator matches against.
+    pub const REGEXP_ITERATOR_STRING: Atom = Atom(29);
+    /// The flags of a RegExp string iterator: global, unicode, and done.
+    pub const REGEXP_ITERATOR_FLAGS: Atom = Atom(30);
+    /// The store of a Map, Set, WeakMap or WeakSet.
+    pub const COLLECTION: Atom = Atom(31);
+    /// The identity number of an object used as a collection key.
+    pub const OBJECT_HASH: Atom = Atom(32);
+    /// The `maxByteLength` of a resizable ArrayBuffer.
+    pub const BUFFER_MAX: Atom = Atom(33);
+    /// The byte offset of a typed array's window.
+    pub const TA_OFFSET: Atom = Atom(34);
+    /// The element count of a typed array's window, undefined when it tracks a resizable buffer.
+    pub const TA_LENGTH: Atom = Atom(35);
+    /// The home object of a method, which the `super` forms of its body search from.
+    pub const HOME_OBJECT: Atom = Atom(36);
+    // Private atom 37 is deliberately unused: WeakRef targets now live in
+    // Kind::WeakRef, and later predefined atom IDs must stay stable.
+    /// The flat array of target, held value and token triples a FinalizationRegistry holds.
+    pub const REGISTRY_CELLS: Atom = Atom(38);
+    /// The buffer a DataView views.
+    pub const DV_BUFFER: Atom = Atom(39);
+    /// The byte offset of a DataView.
+    pub const DV_OFFSET: Atom = Atom(40);
+    /// The byte length of a DataView, undefined when it tracks a resizable buffer.
+    pub const DV_LENGTH: Atom = Atom(41);
+    /// The queue of requests an async generator has not yet completed, an array of request records.
+    pub const ASYNC_GENERATOR_QUEUE: Atom = Atom(42);
+    /// The record of a DisposableStack or AsyncDisposableStack: its state and its resources.
+    pub const DISPOSABLE_STACK: Atom = Atom(43);
+    /// The `[[IsRawJSON]]` slot of an object that JSON.rawJSON made.
+    pub const IS_RAW_JSON: Atom = Atom(44);
+    /// `Symbol.dispose` and `Symbol.asyncDispose`, created after the private names.
+    pub const DISPOSE: Atom = Atom(45);
+    pub const ASYNC_DISPOSE: Atom = Atom(46);
+    /// The `[[ModuleSourceClassName]]` slot of a module source object.
+    pub const MODULE_SOURCE_CLASS: Atom = Atom(47);
+    /// More names, which are created last.
+    pub const LAST: [&str; 3] = ["NaN", "Infinity", "exec"];
+    /// The two identifiers that are canonical numeric strings, which a typed array never has as
+    /// properties.
+    pub const NAN: Atom = Atom(48);
+    pub const INFINITY: Atom = Atom(49);
+    /// The method that the RegExp methods look up for each match.
+    pub const EXEC: Atom = Atom(50);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fault {
+    OutOfMemory,
+    /// A string would exceed the maximum length; script sees a `RangeError`.
+    StringTooLong,
+    Internal(&'static str),
+}
+
+/// Maximum string length in UTF-16 code units (2^30 - 1, as in common engines).
+pub const MAX_STRING_UNITS: usize = (1 << 30) - 1;
+/// Concatenations shorter than this are copied; longer ones become rope nodes.
+const MIN_ROPE_UNITS: usize = 64;
+/// Accounted size of a rope node's payload.
+const ROPE_NODE_BYTES: usize = 16;
+/// A rope may be this deep before it is flattened when built. Deeper chains keep every node live,
+/// so a long run of appends would otherwise cost one node per append.
+const MIN_ROPE_DEPTH: usize = 1024;
+/// The depth limit grows with the string: one node per this many units is allowed.
+const ROPE_DEPTH_DIVISOR: usize = 16;
+
+enum StrEntry {
+    Flat(JsStr),
+    Rope {
+        left: StrRef,
+        right: StrRef,
+        len: u32,
+        latin1: bool,
+        depth: u32,
+    },
+}
+
+impl StrEntry {
+    fn payload_bytes(&self) -> usize {
+        match self {
+            Self::Flat(string) => string.payload_bytes(),
+            Self::Rope { .. } => ROPE_NODE_BYTES,
+        }
+    }
+
+    fn is_latin1(&self) -> bool {
+        match self {
+            Self::Flat(string) => matches!(string, JsStr::Latin1(_)),
+            Self::Rope { latin1, .. } => *latin1,
+        }
+    }
+}
+
+pub type HeapResult<T> = Result<T, Fault>;
+
+/// Bytes of one atom's `Rc` block: two reference counts and the string header.
+const ATOM_RC_BYTES: usize = 2 * core::mem::size_of::<usize>() + core::mem::size_of::<JsStr>();
+/// Bytes of one atom in the lists of names and kinds.
+const ATOM_SLOT_BYTES: usize = core::mem::size_of::<Rc<JsStr>>() + 1;
+/// Bytes of one entry in the atom index.
+const ATOM_ENTRY_BYTES: usize = core::mem::size_of::<(Rc<JsStr>, Atom)>();
+
+pub struct AtomTable {
+    names: Vec<Rc<JsStr>>,
+    map: FastMap<Rc<JsStr>, Atom>,
+    /// What each atom is, parallel to `names`: `TEXT`, or for a symbol `PUBLIC_SYMBOL` without a
+    /// description, `DESCRIBED_SYMBOL`, or `PRIVATE_SYMBOL` for engine-internal slots that script
+    /// can never name. A symbol's name is its description. Symbols are never entered in `map`, so
+    /// no string key can name one.
+    kinds: Vec<u8>,
+    /// Symbols created by `Symbol.for`, by key.
+    registry: FastMap<Rc<JsStr>, Atom>,
+    bytes: usize,
+    /// Atoms whose names were freed, for new names.
+    free: Vec<Atom>,
+    /// Whether new names take new atoms, so that `forget_from` finds them all at the end.
+    appending: bool,
+    /// One bit for each atom that is or was the key of a read-only property or an accessor, other
+    /// than one of a function.
+    restricted: Vec<u64>,
+    /// Whether there was no memory for `restricted`, so that every atom counts as such a key.
+    all_restricted: bool,
+    /// The number of atoms that the engine itself knows, which are never freed.
+    built_in: usize,
+    /// What the atoms of freed names and of symbols without a description hold.
+    no_name: Rc<JsStr>,
+}
+
+impl AtomTable {
+    fn new() -> Self {
+        let mut table = Self {
+            names: Vec::new(),
+            map: FastMap::default(),
+            kinds: Vec::new(),
+            registry: FastMap::default(),
+            bytes: 0,
+            free: Vec::new(),
+            appending: false,
+            restricted: Vec::new(),
+            all_restricted: false,
+            built_in: 0,
+            no_name: Rc::new(JsStr::from_str_lossless("")),
+        };
+        for name in names::PREDEFINED {
+            // The predefined names are a few hundred bytes, charged before any limit applies.
+            let _ = table.intern_within(JsStr::from_str_lossless(name), usize::MAX);
+        }
+        for description in names::WELL_KNOWN_SYMBOLS {
+            let _ = table.new_symbol(Some(JsStr::from_str_lossless(description)), usize::MAX);
+        }
+        for _ in 0..25 {
+            let _ = table.new_private_symbol(usize::MAX);
+        }
+        for description in ["Symbol.dispose", "Symbol.asyncDispose"] {
+            let _ = table.new_symbol(Some(JsStr::from_str_lossless(description)), usize::MAX);
+        }
+        let _ = table.new_private_symbol(usize::MAX);
+        for name in names::LAST {
+            let _ = table.intern_within(JsStr::from_str_lossless(name), usize::MAX);
+        }
+        table.built_in = table.names.len();
+        table
+    }
+
+    /// Bytes of the lists and indices.
+    fn table_bytes(&self) -> usize {
+        vec_bytes(&self.names)
+            + vec_bytes(&self.kinds)
+            + vec_bytes(&self.free)
+            + vec_bytes(&self.restricted)
+            + table_bytes(self.map.capacity(), ATOM_ENTRY_BYTES)
+            + table_bytes(self.registry.capacity(), ATOM_ENTRY_BYTES)
+    }
+
+    /// Makes room for one new atom, given the capacity that [`Self::capacity_for_one`] chose.
+    fn reserve_atom(&mut self, capacity: usize) -> HeapResult<()> {
+        u32::try_from(self.names.len()).map_err(|_| Fault::OutOfMemory)?;
+        self.names
+            .try_reserve_exact(capacity.saturating_sub(self.names.len()))
+            .map_err(|_| Fault::OutOfMemory)?;
+        self.kinds
+            .try_reserve_exact(capacity.saturating_sub(self.kinds.len()))
+            .map_err(|_| Fault::OutOfMemory)
+    }
+
+    /// The capacity of the lists after adding an atom, and the bytes this adds. They grow by a
+    /// half, or near the limit by what half of the `available` bytes hold.
+    fn capacity_for_one(&self, available: usize) -> (usize, usize) {
+        let capacity = self.names.capacity();
+        if self.names.len() < capacity || !self.free.is_empty() && !self.appending {
+            return (capacity, 0);
+        }
+        let more = (capacity / 2).min(available / 2 / ATOM_SLOT_BYTES).max(8);
+        let bytes = (capacity + more) * ATOM_SLOT_BYTES;
+        (
+            capacity + more,
+            bytes.saturating_sub(vec_bytes(&self.names) + vec_bytes(&self.kinds)),
+        )
+    }
+
+    /// Bytes of the lists that hold no name.
+    fn spare_bytes(&self) -> usize {
+        (self.names.capacity() - self.live_count()) * ATOM_SLOT_BYTES + vec_bytes(&self.free)
+    }
+
+    /// The atoms in use.
+    fn live_count(&self) -> usize {
+        self.names.len() - self.free.len()
+    }
+
+    fn restrict(&mut self, atom: Atom) {
+        let word = atom.0 as usize / 64;
+        if self.restricted.len() <= word {
+            let missing = word + 1 - self.restricted.len();
+            let before = vec_bytes(&self.restricted);
+            if self.restricted.try_reserve(missing).is_err() {
+                self.all_restricted = true;
+                return;
+            }
+            self.bytes -= before;
+            self.restricted.resize(word + 1, 0);
+            self.bytes += vec_bytes(&self.restricted);
+        }
+        self.restricted[word] |= 1 << (atom.0 % 64);
+    }
+
+    /// Whether an object may have an accessor or a read-only property with this key.
+    #[inline]
+    pub(crate) fn is_restricted(&self, atom: Atom) -> bool {
+        let word = self.restricted.get(atom.0 as usize / 64).copied();
+        word.unwrap_or(0) >> (atom.0 % 64) & 1 != 0 || self.all_restricted
+    }
+
+    /// Stores `name` for a new atom. The caller has reserved room for it.
+    fn store_name(&mut self, name: Rc<JsStr>, kind: u8) -> Atom {
+        let reused = if self.appending {
+            None
+        } else {
+            self.free.pop()
+        };
+        if let Some((atom, slot)) =
+            reused.and_then(|atom| Some((atom, self.names.get_mut(atom.0 as usize)?)))
+        {
+            *slot = name;
+            if let Some(slot) = self.kinds.get_mut(atom.0 as usize) {
+                *slot = kind;
+            }
+            return atom;
+        }
+        self.names.push(name);
+        self.kinds.push(kind);
+        Atom(self.names.len() as u32 - 1)
+    }
+
+    /// How many atoms a sweep adds to `free`, or fewer.
+    fn count_dead(&self, live: &[bool]) -> usize {
+        let dead = live.iter().skip(self.built_in).filter(|live| !**live);
+        dead.count()
+    }
+
+    /// Frees every name whose atom is not in `live`, given room for all of them in `free`.
+    fn sweep(&mut self, live: &[bool]) {
+        while self.names.len() > self.built_in && live.get(self.names.len() - 1) == Some(&false) {
+            self.names.pop();
+            self.kinds.pop();
+        }
+        self.free.clear();
+        for (index, (name, kind)) in self
+            .names
+            .iter_mut()
+            .zip(&mut self.kinds)
+            .enumerate()
+            .skip(self.built_in)
+        {
+            if live.get(index) == Some(&false) {
+                if !Rc::ptr_eq(name, &self.no_name) {
+                    *name = Rc::clone(&self.no_name);
+                }
+                *kind = FREE;
+                self.free.push(Atom(index as u32));
+                if let Some(word) = self.restricted.get_mut(index / 64) {
+                    *word &= !(1 << (index % 64));
+                }
+            }
+        }
+        // New names take the lowest places first, so that the end of the lists empties.
+        self.free.reverse();
+        if self.free.capacity() / 2 > self.free.len() + 64 {
+            self.free.shrink_to_fit();
+        }
+        if self.names.capacity() / 2 > self.names.len() + 64 {
+            let keep = self.names.len() + self.names.len() / 4;
+            self.names.shrink_to(keep);
+            self.kinds.shrink_to(keep);
+        }
+        let texts = self.kinds.iter().filter(|kind| **kind == TEXT).count();
+        if buckets_for(texts + texts / 8) < buckets_for(self.map.capacity()) {
+            let mut smaller = FastMap::default();
+            if smaller.try_reserve(texts + texts / 8).is_ok() {
+                self.map = smaller;
+            }
+        }
+        self.rebuild_map();
+        self.bytes = self.table_bytes()
+            + self
+                .names
+                .iter()
+                .filter(|name| !Rc::ptr_eq(name, &self.no_name))
+                .map(|name| name.payload_bytes() + ATOM_RC_BYTES)
+                .sum::<usize>()
+            + self.registry_bytes();
+    }
+
+    /// Bytes of the keys of registered symbols.
+    fn registry_bytes(&self) -> usize {
+        self.registry
+            .keys()
+            .map(|key| key.payload_bytes() + ATOM_RC_BYTES)
+            .sum()
+    }
+
+    /// Fills the index again in its own allocation. Removing entries one by one could leave it a
+    /// smaller capacity than the one that was charged.
+    fn rebuild_map(&mut self) {
+        self.map.clear();
+        for (index, (name, &kind)) in self.names.iter().zip(&self.kinds).enumerate() {
+            if kind == TEXT {
+                self.map.insert(Rc::clone(name), Atom(index as u32));
+            }
+        }
+    }
+
+    /// Accounted cost of interning `name` as a new atom: its payload and `Rc` block, plus any
+    /// growth of the name list and index that adding it causes.
+    fn cost(&self, name: &JsStr, available: usize) -> usize {
+        let index = table_bytes_after_insert(self.map.len(), self.map.capacity(), ATOM_ENTRY_BYTES)
+            - table_bytes(self.map.capacity(), ATOM_ENTRY_BYTES);
+        name.payload_bytes()
+            .saturating_add(ATOM_RC_BYTES + index)
+            .saturating_add(self.capacity_for_one(available).1)
+    }
+
+    /// Interns `name` if its accounted cost fits in `available` bytes. Existing names are
+    /// free. Nothing is recorded when the name does not fit.
+    pub fn intern_within(&mut self, name: JsStr, available: usize) -> HeapResult<Atom> {
+        if let Some(&atom) = self.map.get(&name) {
+            return Ok(atom);
+        }
+        let cost = self.cost(&name, available);
+        if cost > available {
+            return Err(Fault::OutOfMemory);
+        }
+        let before = self.table_bytes();
+        self.reserve_atom(self.capacity_for_one(available).0)?;
+        self.map.try_reserve(1).map_err(|_| Fault::OutOfMemory)?;
+        let payload = name.payload_bytes() + ATOM_RC_BYTES;
+        let name = Rc::new(name);
+        let atom = self.store_name(Rc::clone(&name), TEXT);
+        self.map.insert(name, atom);
+        let charged = payload + self.table_bytes() - before;
+        debug_assert!(charged <= cost, "atom table outgrew its charge");
+        self.bytes += charged;
+        Ok(atom)
+    }
+
+    /// The number of atoms so far, for [`Self::forget_from`]. New names go to the end until
+    /// [`Self::end_unit`].
+    #[must_use]
+    pub(crate) fn begin_unit(&mut self) -> usize {
+        self.appending = true;
+        self.names.len()
+    }
+
+    pub(crate) fn end_unit(&mut self) {
+        self.appending = false;
+    }
+
+    /// Forgets every name interned since `begin_unit` returned `len`. The caller holds the only
+    /// uses of them, none of which is a symbol.
+    pub(crate) fn forget_from(&mut self, len: usize) {
+        if self.names.len() <= len {
+            return;
+        }
+        self.kinds.truncate(len);
+        for name in self.names.drain(len..) {
+            self.bytes -= name.payload_bytes() + ATOM_RC_BYTES;
+        }
+        self.rebuild_map();
+    }
+
+    /// Accounted bytes of all interned names.
+    #[must_use]
+    pub fn bytes(&self) -> usize {
+        self.bytes
+    }
+
+    #[must_use]
+    pub fn lookup(&self, name: &JsStr) -> Option<Atom> {
+        self.map.get(name).copied()
+    }
+
+    #[must_use]
+    pub fn name(&self, atom: Atom) -> Option<&JsStr> {
+        self.names.get(atom.0 as usize).map(|name| &**name)
+    }
+
+    /// Creates a symbol with the given description, or none. The result is not text, so no
+    /// string key can reach it.
+    pub fn new_symbol(&mut self, description: Option<JsStr>, available: usize) -> HeapResult<Atom> {
+        let kind = if description.is_some() {
+            DESCRIBED_SYMBOL
+        } else {
+            PUBLIC_SYMBOL
+        };
+        self.add_symbol(description, kind, available)
+    }
+
+    fn add_symbol(
+        &mut self,
+        description: Option<JsStr>,
+        kind: u8,
+        available: usize,
+    ) -> HeapResult<Atom> {
+        let (capacity, growth) = self.capacity_for_one(available);
+        let cost = description
+            .as_ref()
+            .map_or(0, |name| name.payload_bytes() + ATOM_RC_BYTES)
+            .saturating_add(growth);
+        if cost > available {
+            return Err(Fault::OutOfMemory);
+        }
+        self.reserve_atom(capacity)?;
+        let name = description.map_or_else(|| Rc::clone(&self.no_name), Rc::new);
+        let atom = self.store_name(name, kind);
+        self.bytes += cost;
+        Ok(atom)
+    }
+
+    #[inline]
+    fn kind(&self, atom: Atom) -> u8 {
+        self.kinds.get(atom.0 as usize).copied().unwrap_or(FREE)
+    }
+
+    #[must_use]
+    pub fn is_symbol(&self, atom: Atom) -> bool {
+        self.kind(atom) < TEXT
+    }
+
+    /// Whether `atom` is a symbol script can see, rather than an engine-internal slot.
+    #[must_use]
+    pub fn is_public_symbol(&self, atom: Atom) -> bool {
+        matches!(self.kind(atom), PUBLIC_SYMBOL | DESCRIBED_SYMBOL)
+    }
+
+    /// Creates an engine-internal symbol, which no script can name.
+    pub(crate) fn new_private_symbol(&mut self, available: usize) -> HeapResult<Atom> {
+        self.add_symbol(None, PRIVATE_SYMBOL, available)
+    }
+
+    /// The description of a symbol, or `None` for a symbol without one and for a string atom.
+    #[must_use]
+    pub fn description(&self, atom: Atom) -> Option<&JsStr> {
+        match self.kind(atom) {
+            DESCRIBED_SYMBOL => self.name(atom),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn registered_symbol(&self, key: &JsStr) -> Option<Atom> {
+        self.registry.get(key).copied()
+    }
+
+    /// Whether `atom` is the symbol that `Symbol.for` returns for its own description.
+    #[must_use]
+    pub fn is_registered(&self, atom: Atom) -> bool {
+        self.description(atom)
+            .is_some_and(|key| self.registered_symbol(key) == Some(atom))
+    }
+
+    /// Records a symbol as the one `Symbol.for(key)` returns. Registered symbols are never
+    /// collected.
+    pub fn register_symbol(&mut self, key: JsStr, atom: Atom, available: usize) -> HeapResult<()> {
+        let before = self.table_bytes();
+        let (len, capacity) = (self.registry.len(), self.registry.capacity());
+        let growth = table_bytes_after_insert(len, capacity, ATOM_ENTRY_BYTES)
+            - table_bytes(capacity, ATOM_ENTRY_BYTES);
+        if key.payload_bytes() + ATOM_RC_BYTES + growth > available {
+            return Err(Fault::OutOfMemory);
+        }
+        self.registry
+            .try_reserve(1)
+            .map_err(|_| Fault::OutOfMemory)?;
+        let payload = key.payload_bytes() + ATOM_RC_BYTES;
+        self.registry.insert(Rc::new(key), atom);
+        self.bytes += payload + self.table_bytes() - before;
+        Ok(())
+    }
+}
+
+pub const NO_OBJECT: u32 = u32::MAX;
+
+/// The values of `AtomTable::kinds`. Symbols come first.
+const PUBLIC_SYMBOL: u8 = 0;
+const DESCRIBED_SYMBOL: u8 = 1;
+const PRIVATE_SYMBOL: u8 = 2;
+const TEXT: u8 = 3;
+const FREE: u8 = 4;
+
+/// Property attribute bits. Shapes only hold properties with `ATTR_DEFAULT`; any other
+/// attributes live in a dictionary, which is where non-default properties are stored.
+pub const ATTR_WRITABLE: u8 = 1;
+pub const ATTR_ENUMERABLE: u8 = 2;
+pub const ATTR_CONFIGURABLE: u8 = 4;
+/// The slot holds an accessor pair object (`Kind::Accessor`) rather than a data value.
+pub const ATTR_ACCESSOR: u8 = 8;
+pub const ATTR_DEFAULT: u8 = ATTR_WRITABLE | ATTR_ENUMERABLE | ATTR_CONFIGURABLE;
+
+const DICT_FLAG: u32 = 1 << 31;
+const ROOT_SHAPE: u32 = 0;
+/// Objects with more named properties switch to a per-object dictionary.
+const DICTIONARY_THRESHOLD: u32 = 64;
+const DENSE_HOLE_LIMIT: u32 = 1 << 20;
+const MIN_GC_THRESHOLD: usize = 512 * 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Ordinary,
+    Array,
+    /// Target is a weak edge: it must not be visited by the strong tracer.
+    WeakRef {
+        low: u32,
+        high: u32,
+    },
+    /// The cleanup callback is a strong edge, unlike the registry's targets.
+    FinalizationRegistry {
+        low: u32,
+        high: u32,
+    },
+    /// Private arrays with a selective tracing policy; never exposed to script.
+    RegistryCells,
+    WeakMapEntries,
+    WeakSetEntries,
+    Closure {
+        code: u32,
+        env: u32,
+    },
+    /// A built-in function: its `builtins::Native` index, then the realm it belongs to.
+    Native(u16, u16),
+    /// The getter and setter of an accessor property; `NO_OBJECT` stands for undefined.
+    Accessor {
+        get: u32,
+        set: u32,
+    },
+    /// A bound function. `data` is an internal array holding the target, the bound `this` and
+    /// the bound arguments, in that order.
+    Bound {
+        data: u32,
+    },
+    /// A wrapped function exotic object (ShadowRealm): calls cross from realm `realm` to the
+    /// callable `target` of another realm, wrapping arguments and the result.
+    Wrapped {
+        target: u32,
+        realm: u16,
+    },
+    /// A ShadowRealm object, whose evaluation realm is `realm`.
+    ShadowRealm {
+        realm: u16,
+    },
+    /// A Temporal object of the class `class` (`temporal::duration::DURATION`, ...), whose
+    /// internal slots are the elements of the internal array `data`.
+    Temporal {
+        class: u8,
+        data: u32,
+    },
+    /// An Intl object of the class `class` (`intl::LOCALE`, ...), whose internal slots are the
+    /// elements of the internal array `data`.
+    Intl {
+        class: u8,
+        data: u32,
+    },
+    /// An arguments object: elements hold the argument values, and its `length` and `callee` are
+    /// ordinary properties. In sloppy code an index that names a parameter is mapped to it: `env`
+    /// is the function's environment and `map` is an internal array holding each mapped index's
+    /// slot, with a hole where the index is unmapped. Both are `NO_OBJECT` until a mapping is made.
+    Arguments {
+        env: u32,
+        map: u32,
+    },
+    /// A Date object, whose time value is a private slot.
+    Date,
+    /// An Error object, which carries the [[ErrorData]] internal slot.
+    Error,
+    /// A generator object. Its suspended frame is the private `GENERATOR_RECORD` property.
+    Generator {
+        state: u32,
+    },
+    /// An async generator object. Its suspended frame is the private
+    /// `GENERATOR_RECORD` property; `head` indexes its private request array.
+    /// Keeping the dequeue cursor here avoids O(n) array shifts per request
+    /// without increasing the twelve-byte Kind representation.
+    AsyncGenerator {
+        state: u32,
+        head: u32,
+    },
+    /// A promise. Its result and reactions are private properties.
+    Promise {
+        state: u32,
+    },
+    /// A RegExp object, whose compiled pattern is entry `index` of the VM's RegExp table. `realm`
+    /// is its [[Realm]], and `legacy` its [[LegacyFeaturesEnabled]]: whether %RegExp% of that
+    /// realm made it, rather than a subclass or another realm's constructor.
+    RegExp {
+        index: u32,
+        realm: u16,
+        legacy: bool,
+    },
+    /// A String, Number, Boolean or Symbol wrapper. The primitive is stored as two halves of its
+    /// bits, which keeps `Kind` at twelve bytes; use `Kind::wrapper` and `wrapped_value`.
+    Wrapper {
+        low: u32,
+        high: u32,
+    },
+    /// A BigInt. Its limbs are the elements, least significant first, and it is negative when
+    /// `negative` is set. Zero has no limbs.
+    BigInt {
+        negative: bool,
+    },
+    /// An ArrayBuffer, whose bytes are in a record of their own. A resizable buffer records its
+    /// maximum in a private slot, and a detached one has lost its bytes.
+    ArrayBuffer {
+        resizable: bool,
+        detached: bool,
+        /// Whether this is a SharedArrayBuffer, which the ArrayBuffer methods refuse.
+        shared: bool,
+        /// Whether this is an immutable ArrayBuffer, whose bytes never change once it is made
+        /// and which cannot be detached.
+        immutable: bool,
+        /// For a SharedArrayBuffer, its entry in `Vm::shared_blocks`, which holds its bytes.
+        /// Otherwise the handle of its `Bytes`, or `NO_OBJECT` when it is detached.
+        block: u32,
+    },
+    /// The bytes of an ArrayBuffer, which no script can reach: how many there are. The record's
+    /// element run is in the arena of words instead of that of values. A word holds eight bytes,
+    /// little-endian, and those past the last byte are zero.
+    Bytes(u32),
+    /// A typed array over the buffer object `buffer`, with element type index `element`.
+    TypedArray {
+        element: u8,
+        buffer: u32,
+    },
+    /// A Proxy. `handler` is `NO_OBJECT` once the proxy is revoked.
+    Proxy {
+        target: u32,
+        handler: u32,
+    },
+    /// A module namespace object of the module with this index in `Vm::modules`.
+    ModuleNamespace(u32),
+}
+
+impl Kind {
+    #[must_use]
+    pub fn weak_ref(target: Value) -> Self {
+        let bits = target.bits();
+        Self::WeakRef {
+            low: bits as u32,
+            high: (bits >> 32) as u32,
+        }
+    }
+
+    #[must_use]
+    pub fn finalization_registry(callback: Value) -> Self {
+        let bits = callback.bits();
+        Self::FinalizationRegistry {
+            low: bits as u32,
+            high: (bits >> 32) as u32,
+        }
+    }
+
+    #[must_use]
+    pub fn weak_target(self) -> Option<Value> {
+        match self {
+            Self::WeakRef { low, high } => {
+                Some(Value::from_bits(u64::from(low) | (u64::from(high) << 32)))
+            }
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub fn cleanup_callback(self) -> Option<Value> {
+        match self {
+            Self::FinalizationRegistry { low, high } => {
+                Some(Value::from_bits(u64::from(low) | (u64::from(high) << 32)))
+            }
+            _ => None,
+        }
+    }
+
+    /// The wrapper kind holding `value`.
+    #[must_use]
+    pub fn wrapper(value: Value) -> Self {
+        let bits = value.bits();
+        Self::Wrapper {
+            low: bits as u32,
+            high: (bits >> 32) as u32,
+        }
+    }
+
+    /// The primitive a wrapper holds, or `None` for other kinds.
+    #[must_use]
+    pub fn wrapped_value(self) -> Option<Value> {
+        match self {
+            Self::Wrapper { low, high } => {
+                Some(Value::from_bits(u64::from(low) | (u64::from(high) << 32)))
+            }
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Object {
+    /// The handle of the prototype, or `NO_OBJECT` for null.
+    proto: u32,
+    pub shape: u32,
+    pub kind: Kind,
+    slots: u32,
+    elems: u32,
+    elem_len: u32,
+    /// The capacity of each run and, in the bit above it, one of the object's flags.
+    slot_cap: u16,
+    elem_cap: u16,
+}
+
+const _: () = assert!(core::mem::size_of::<Object>() <= 36);
+
+const CAP_FLAG: u16 = 1 << 15;
+
+/// The smallest capacity of at least `cells` that 15 bits can hold, as ten significant bits and
+/// a shift. Capacities below 1,024 are exact and larger ones at most 0.2 % above `cells`.
+#[inline]
+fn capacity_for(cells: u32) -> HeapResult<u32> {
+    let shift = 22_u32.saturating_sub(cells.leading_zeros());
+    let digits = cells.div_ceil(1 << shift);
+    if digits << shift >> shift != digits {
+        return Err(Fault::OutOfMemory);
+    }
+    Ok(digits << shift)
+}
+
+/// A mask of the low `count` bytes, at most eight.
+#[inline]
+fn byte_mask(count: usize) -> u64 {
+    match count {
+        0 => 0,
+        1..8 => (1 << (8 * count)) - 1,
+        _ => u64::MAX,
+    }
+}
+
+/// Gives the element run of `object`, which is in `slab`, a larger capacity. Returns where the run
+/// starts then, and the bytes that `slab` grew by.
+fn grow_run<T: Copy>(
+    slab: &mut Vec<T>,
+    object: &Object,
+    capacity: u32,
+    fill: T,
+    used: usize,
+    limit: usize,
+) -> HeapResult<(u32, usize)> {
+    let from = object.elems as usize;
+    let len = slab.len();
+    // When the object already owns the last run, that grows in place. The Vec may relocate its
+    // backing allocation, but offsets are stable; no other object can observe the old pointer.
+    // Appending to a single long-lived array therefore takes amortized linear work without
+    // retaining each superseded doubled run until GC.
+    let is_last = from.checked_add(object.elem_cap() as usize) == Some(len);
+    let start = if is_last { from } else { len };
+    let end = start
+        .checked_add(capacity as usize)
+        .filter(|&end| end <= u32::MAX as usize)
+        .ok_or(Fault::OutOfMemory)?;
+    let added = reserve(slab, end - len, used, limit)?;
+    if !is_last {
+        slab.extend_from_within(from..from + object.elem_len as usize);
+    }
+    slab.resize(end, fill);
+    Ok((start as u32, added))
+}
+
+/// The part of a capacity that compaction keeps for a run of `len` cells: half as many again.
+#[inline]
+fn trimmed_capacity(capacity: u32, len: u32) -> u32 {
+    let keep = len.saturating_add(len / 2);
+    if keep >= capacity {
+        return capacity;
+    }
+    capacity_for(keep).map_or(capacity, |keep| keep.min(capacity))
+}
+
+/// The stored form of a capacity that `capacity_for` returned.
+#[inline]
+fn pack_capacity(cells: u32) -> u16 {
+    let shift = 22_u32.saturating_sub(cells.leading_zeros());
+    (shift << 10 | cells >> shift) as u16
+}
+
+#[inline]
+fn unpack_capacity(packed: u16) -> u32 {
+    u32::from(packed & 0x3ff) << (packed >> 10 & 31)
+}
+
+impl Object {
+    /// Whether the object has elements at most.
+    #[inline]
+    pub(crate) fn has_no_named_property(&self) -> bool {
+        self.shape == ROOT_SHAPE
+    }
+
+    /// The prototype: an object or null.
+    #[inline]
+    #[must_use]
+    pub fn proto(&self) -> Value {
+        if self.proto == NO_OBJECT {
+            Value::NULL
+        } else {
+            Value::object(ObjRef(self.proto))
+        }
+    }
+
+    #[inline]
+    pub fn set_proto(&mut self, proto: Value) {
+        self.proto = proto.as_object().map_or(NO_OBJECT, |object| object.0);
+    }
+
+    /// Set by preventExtensions: the object refuses new properties and elements.
+    #[inline]
+    #[must_use]
+    pub fn non_extensible(&self) -> bool {
+        self.slot_cap & CAP_FLAG != 0
+    }
+
+    #[inline]
+    pub fn set_non_extensible(&mut self) {
+        self.slot_cap |= CAP_FLAG;
+    }
+
+    /// The object has an [[IsHTMLDDA]] internal slot (Annex B): it converts to false, its
+    /// typeof is "undefined" and it loosely equals null and undefined.
+    #[inline]
+    #[must_use]
+    pub fn html_dda(&self) -> bool {
+        self.elem_cap & CAP_FLAG != 0
+    }
+
+    #[inline]
+    pub fn set_html_dda(&mut self) {
+        self.elem_cap |= CAP_FLAG;
+    }
+
+    #[inline]
+    fn slot_cap(&self) -> u32 {
+        unpack_capacity(self.slot_cap)
+    }
+
+    #[inline]
+    fn set_slot_cap(&mut self, cells: u32) {
+        self.slot_cap = self.slot_cap & CAP_FLAG | pack_capacity(cells);
+    }
+
+    #[inline]
+    fn elem_cap(&self) -> u32 {
+        unpack_capacity(self.elem_cap)
+    }
+
+    #[inline]
+    fn set_elem_cap(&mut self, cells: u32) {
+        self.elem_cap = self.elem_cap & CAP_FLAG | pack_capacity(cells);
+    }
+}
+const _: () = assert!(core::mem::size_of::<Kind>() <= 12);
+
+/// Marks the handle of an environment record. Environments are internal and far more numerous
+/// than any other record with so little in it, so they have an arena of their own. Their handles
+/// travel in the same places as object handles.
+const ENV_BIT: u32 = 1 << 31;
+
+/// A declarative environment. A single binding is stored in the record itself, and more of them
+/// as a run of the slot arena.
+#[derive(Clone, Copy, Debug)]
+struct Env {
+    parent: u32,
+    size: u32,
+    /// The value of the only binding, or the start of the run as raw bits, which read as a
+    /// number and so never as a handle.
+    binding: Value,
+}
+
+const _: () = assert!(core::mem::size_of::<Env>() == 16);
+
+impl Env {
+    fn run(&self) -> u32 {
+        self.binding.bits() as u32
+    }
+}
+
+/// The new handles of everything alive.
+pub struct Forwarding {
+    objects: Runs,
+    envs: Runs,
+    strings: Runs,
+}
+
+impl Forwarding {
+    /// The new handle of an object or environment, or `NO_OBJECT` for one that is dead.
+    #[inline]
+    pub(crate) fn handle(&self, handle: u32) -> u32 {
+        if handle & ENV_BIT == 0 {
+            self.objects.position(handle).unwrap_or(NO_OBJECT)
+        } else {
+            self.envs
+                .position(handle & !ENV_BIT)
+                .map_or(NO_OBJECT, |index| index | ENV_BIT)
+        }
+    }
+
+    #[inline]
+    fn string(&self, handle: StrRef) -> StrRef {
+        StrRef(self.strings.position(handle.0).unwrap_or(u32::MAX))
+    }
+
+    /// `value` with the new handle of what it refers to.
+    #[inline]
+    fn value(&self, value: Value) -> Value {
+        if let Some(object) = value.as_object() {
+            Value::object(ObjRef(self.handle(object.0)))
+        } else if let Some(bigint) = value.as_bigint() {
+            Value::bigint(ObjRef(self.handle(bigint.0)))
+        } else if let Some(string) = value.as_string() {
+            Value::string(self.string(string))
+        } else {
+            value
+        }
+    }
+}
+
+/// The names and shapes that something still uses, as a sweep finds them.
+pub struct LiveNames {
+    atoms: Vec<bool>,
+    shapes: Vec<bool>,
+}
+
+impl LiveNames {
+    #[inline]
+    pub(crate) fn atom(&mut self, atom: Atom) {
+        if let Some(live) = self.atoms.get_mut(atom.0 as usize) {
+            *live = true;
+        }
+    }
+
+    /// A symbol is an atom too.
+    #[inline]
+    pub(crate) fn value(&mut self, value: Value) {
+        if let Some(symbol) = value.as_symbol() {
+            self.atom(Atom(symbol));
+        }
+    }
+
+    /// A dictionary's index is not one of a shape.
+    #[inline]
+    pub(crate) fn shape(&mut self, shape: u32) {
+        if let Some(live) = self.shapes.get_mut(shape as usize) {
+            *live = true;
+        }
+    }
+
+    pub(crate) fn has_shape(&self, shape: u32) -> bool {
+        self.shapes.get(shape as usize).copied().unwrap_or(true)
+    }
+}
+
+/// The symbols that a collection has found alive. It looks for them only when a weak reference to
+/// a symbol exists.
+struct LiveSymbols {
+    names: LiveNames,
+    /// The live symbols that keys of WeakMaps may wait for.
+    pending: Vec<u32>,
+    /// For each atom the first WeakMap value that waits for it, or `NO_OBJECT`.
+    waiters: Vec<u32>,
+}
+
+impl LiveSymbols {
+    fn atom(&mut self, atom: Atom) {
+        if let Some(live) = self.names.atoms.get_mut(atom.0 as usize) {
+            if !*live {
+                *live = true;
+                // Each atom is pushed at most once, so this never reallocates.
+                self.pending.push(atom.0);
+            }
+        }
+    }
+}
+
+/// The realms that a collection has found alive, and those it still has to visit.
+struct LiveRealms {
+    live: Vec<bool>,
+    pending: Vec<u16>,
+}
+
+impl LiveRealms {
+    fn hold(&mut self, realm: u16) {
+        if let Some(live) = self.live.get_mut(usize::from(realm)) {
+            if !*live {
+                *live = true;
+                self.pending.push(realm);
+            }
+        }
+    }
+}
+
+/// What a collection has found alive, and what it still has to trace.
+struct Marker {
+    objects: MarkBits,
+    envs: MarkBits,
+    strings: MarkBits,
+    stack: Vec<u32>,
+    symbols: Option<LiveSymbols>,
+}
+
+impl Marker {
+    #[inline]
+    fn value(&mut self, value: Value) {
+        if let Some(object) = value.as_object().or(value.as_bigint()) {
+            self.handle(object.0);
+        } else if let Some(string) = value.as_string() {
+            self.strings.insert(string.0 as usize);
+        } else if self.symbols.is_some() {
+            self.symbol(value);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn symbol(&mut self, value: Value) {
+        if let (Some(symbol), Some(symbols)) = (value.as_symbol(), &mut self.symbols) {
+            symbols.atom(Atom(symbol));
+        }
+    }
+
+    /// Marks an object or environment. `NO_OBJECT` is outside both arenas.
+    #[inline]
+    fn handle(&mut self, handle: u32) {
+        let new = if handle & ENV_BIT == 0 {
+            self.objects.insert(handle as usize)
+        } else {
+            self.envs.insert((handle & !ENV_BIT) as usize)
+        };
+        if new {
+            self.stack.push(handle);
+        }
+    }
+}
+
+enum Transitions {
+    None,
+    One(u64, u32),
+    Many(Box<IdMap<u64, u32>>),
+}
+
+struct Shape {
+    parent: u32,
+    key: Atom,
+    count: u32,
+    /// Attributes are shared by all objects with this property-layout prefix.
+    attrs: u8,
+    transitions: Transitions,
+}
+
+/// A shape transition is identified by both the property name and its descriptor flags.
+#[inline]
+fn shape_transition_key(key: Atom, attrs: u8) -> u64 {
+    (u64::from(attrs) << 32) | u64::from(key.0)
+}
+
+struct Dict {
+    keys: Vec<Atom>,
+    /// Attribute bits for each key, parallel to `keys`.
+    attrs: Vec<u8>,
+    index: IdMap<Atom, u32>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HeapStats {
+    pub used_bytes: usize,
+    pub limit_bytes: usize,
+    /// Part of `used_bytes` held outside the heap arenas: compiled code and
+    /// charged retained native RegExp payloads (not all native allocator overhead).
+    pub external_bytes: usize,
+    pub objects: usize,
+    pub strings: usize,
+    pub shapes: usize,
+    pub collections: u64,
+    /// Collections abandoned because scratch memory could not be reserved.
+    pub collections_skipped: u64,
+}
+
+/// Collector mark flags, one byte per entry. A packed bitset was measured slower: its index
+/// arithmetic in the hot marking path cost more than the memory bandwidth it saved.
+struct MarkBits {
+    flags: Vec<bool>,
+}
+
+impl MarkBits {
+    #[inline]
+    fn get(&self, index: usize) -> bool {
+        self.flags.get(index).copied().unwrap_or(false)
+    }
+
+    fn count(&self) -> usize {
+        self.flags.iter().filter(|live| **live).count()
+    }
+
+    /// Indices of set flags in increasing order.
+    fn ones(&self) -> impl Iterator<Item = usize> + '_ {
+        self.flags
+            .iter()
+            .enumerate()
+            .filter_map(|(index, &live)| live.then_some(index))
+    }
+
+    /// Turns the flags into a set that gives each entry its place among the marked ones.
+    fn number(&self, runs: &mut Runs) {
+        for (word, flags) in runs.words.iter_mut().zip(self.flags.chunks(64)) {
+            for (bit, &live) in flags.iter().enumerate() {
+                *word |= u64::from(live) << bit;
+            }
+        }
+        runs.plan();
+    }
+
+    /// Sets the flag, returning `true` if it was newly set. Out-of-range indices are ignored.
+    #[inline]
+    fn insert(&mut self, index: usize) -> bool {
+        match self.flags.get_mut(index) {
+            Some(flag) if !*flag => {
+                *flag = true;
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
+/// The live entries of an arena, one bit each. Compaction slides them together in address order,
+/// so a new position is the number of live entries before the old one. That takes neither a
+/// second arena nor a table of new positions.
+struct Runs {
+    words: Vec<u64>,
+    /// The number of live cells before each word, filled in by [`Runs::plan`].
+    before: Vec<u32>,
+}
+
+impl Runs {
+    /// Marks the cells of a run that compaction keeps.
+    #[inline]
+    fn mark(&mut self, start: u32, len: u32) {
+        let (mut index, mut bit) = ((start / 64) as usize, start % 64);
+        let mut left = len;
+        while left > 0 {
+            let here = left.min(64 - bit);
+            if let Some(word) = self.words.get_mut(index) {
+                *word |= (u64::MAX >> (64 - here)) << bit;
+            }
+            left -= here;
+            index += 1;
+            bit = 0;
+        }
+    }
+
+    fn count(&self) -> usize {
+        self.words
+            .iter()
+            .map(|word| word.count_ones() as usize)
+            .sum()
+    }
+
+    /// Counts the live cells before each word, and returns how many there are.
+    fn plan(&mut self) -> usize {
+        let mut total = 0_u32;
+        for (word, before) in self.words.iter().zip(&mut self.before) {
+            *before = total;
+            total += word.count_ones();
+        }
+        total as usize
+    }
+
+    /// The position after compaction of a live entry, or `None` for a dead one.
+    #[inline]
+    fn position(&self, index: u32) -> Option<u32> {
+        let at = (index / 64) as usize;
+        let (word, before) = (self.words.get(at)?, self.before.get(at)?);
+        let bit = 1_u64 << (index % 64);
+        (word & bit != 0).then(|| before + (word & (bit - 1)).count_ones())
+    }
+
+    /// The start of a live run after compaction, or 0 for an empty one.
+    #[inline]
+    fn forward(&self, start: u32) -> u32 {
+        self.position(start).unwrap_or(0)
+    }
+
+    /// Moves the live cells of `slab` to its start, passing each one through `forward`.
+    fn slide<T: Copy>(&self, slab: &mut Vec<T>, mut forward: impl FnMut(T) -> T) {
+        let mut to = 0;
+        for (index, &word) in self.words.iter().enumerate() {
+            let mut word = word;
+            while word != 0 {
+                let from = index * 64 + word.trailing_zeros() as usize;
+                word &= word - 1;
+                if let Some(&value) = slab.get(from) {
+                    slab[to] = forward(value);
+                    to += 1;
+                }
+            }
+        }
+        slab.truncate(to);
+    }
+}
+
+/// Visits every root slot so the collector can mark and then forward it.
+pub trait Roots {
+    fn visit(&mut self, visitor: &mut dyn FnMut(&mut Value));
+
+    /// Forward weak optimization handles after successful compaction. Dead
+    /// object indices map to NO_OBJECT, so caches must discard those entries.
+    /// These handles must never participate in marking.
+    fn forward_weak(&mut self, _forwarding: &Forwarding) {}
+
+    /// Called once object marking is complete, with the code index of every live closure, and
+    /// again when forwarding. The implementation decides which compiled code stays alive and
+    /// visits its constants. Constants must not refer to objects: object marking is finished.
+    fn visit_code(&mut self, _closure_codes: &[u32], _visitor: &mut dyn FnMut(&mut Value)) {}
+
+    /// Marks the names and shapes that the implementation uses without a heap object, except for
+    /// those of caches.
+    fn visit_names(&mut self, _names: &mut LiveNames) {}
+
+    /// Drops the entries of caches whose shapes are not alive, as their ids get other shapes.
+    fn forget_shapes(&mut self, _names: &LiveNames) {}
+
+    /// How many realm ids are in use, or 0 when there is only one realm, which always lives.
+    fn realm_count(&self) -> usize {
+        0
+    }
+
+    /// The realms that live whatever the heap refers to.
+    fn held_realms(&self, _hold: &mut dyn FnMut(u16)) {}
+
+    /// The realm of a module, given its namespace object's index.
+    fn module_realm(&self, _module: u32) -> Option<u16> {
+        None
+    }
+
+    fn code_realm(&self, _code: u32) -> Option<u16> {
+        None
+    }
+
+    /// Visits what a realm other than the current one owns. The collector does so for each realm
+    /// that something alive belongs to: when marking, and again when forwarding.
+    fn visit_realm(&mut self, _realm: u16, _visitor: &mut dyn FnMut(&mut Value)) {}
+
+    /// Called when object marking is complete, with whether each realm lives. Nothing refers to
+    /// the others, or to their modules.
+    fn free_realms(&mut self, _live: &[bool]) {}
+
+    /// External bytes freed by `visit_code` since the last call, released after collection.
+    fn take_released_bytes(&mut self) -> usize {
+        0
+    }
+}
+
+pub struct Heap {
+    objects: Vec<Object>,
+    envs: Vec<Env>,
+    slots: Vec<Value>,
+    elems: Vec<Value>,
+    /// The element runs of `Kind::Bytes` records.
+    words: Vec<u64>,
+    /// For each code index, the slot run with the `length` and `name` that every closure of the
+    /// code borrows until one of its properties changes, or `NO_OBJECT`. A borrower has a
+    /// `slot_cap` of 0, so that every write to its run goes through `own_slots`. The entries do
+    /// not keep a run alive.
+    closure_runs: Vec<u32>,
+    strings: Vec<StrEntry>,
+    string_bytes: usize,
+    shapes: Vec<Shape>,
+    /// Shapes that were freed, for new ones. It has room for every shape.
+    free_shapes: Vec<u32>,
+    /// How many names and shapes were left after the last sweep.
+    swept_names: usize,
+    /// Whether the next collection has to sweep names.
+    sweep_due: bool,
+    /// Bytes allocated in the heap since the last sweep of names.
+    allocated_since_sweep: usize,
+    /// The bytes in use after the last collection.
+    used_after_collection: usize,
+    /// The most bytes, other than names and shapes, that a collection has left since the last
+    /// sweep of names.
+    most_other_bytes: usize,
+    /// [`Heap::spare_name_bytes_now`] after the last collection. The trigger is checked too often
+    /// to work it out each time. What has been filled since counts as spare until the next
+    /// collection, which delays that by less than the tables' spare room.
+    spare_name_bytes: usize,
+    /// Whether there may be a weak reference to a symbol.
+    weak_symbols: bool,
+    dicts: Vec<Dict>,
+    pub atoms: AtomTable,
+    limit: usize,
+    gc_threshold: usize,
+    /// The bytes in use, with the spare capacity, that also ask for a collection. This keeps
+    /// room between them and the limit, where an allocation would fail.
+    full_threshold: usize,
+    collections: u64,
+    collections_skipped: u64,
+    /// [`Heap::uncounted_bytes_now`] after the last collection.
+    uncounted_bytes: usize,
+    /// Test-only fault injection: fail the collector scratch reservation after this many.
+    #[cfg(test)]
+    fail_scratch_after: Option<usize>,
+    /// Test-only fault injection for a single object allocation, including iterator
+    /// results and Promise reaction jobs even when arena capacity is spare.
+    #[cfg(test)]
+    fail_next_object_alloc: bool,
+    /// Set by allocation paths; lets non-allocating loops skip the threshold check.
+    allocated: bool,
+    /// Running total of [`Heap::recount`], updated at every capacity or payload change.
+    accounted: usize,
+    /// Bytes charged by the owner for memory outside the arenas, including
+    /// compiled code and retained RegExp matcher payloads.
+    external: usize,
+}
+
+/// Bytes of one `Atom -> u32` table entry.
+const ENTRY_BYTES: usize = core::mem::size_of::<(Atom, u32)>();
+const TRANSITION_ENTRY_BYTES: usize = core::mem::size_of::<(u64, u32)>();
+/// Control-group width and alignment of std's hash tables: 16 with SSE2, 8 elsewhere, so 16
+/// is an upper bound.
+const TABLE_GROUP: usize = 16;
+
+/// Buckets std's hash table allocates to hold `items` entries: power-of-two counts at most
+/// 7/8 full, with a minimum of four.
+fn buckets_for(items: usize) -> usize {
+    match items {
+        0 => 0,
+        1..4 => 4,
+        4..8 => 8,
+        _ => (items * 8 / 7).next_power_of_two(),
+    }
+}
+
+/// Bytes allocated by a hash table with `capacity` usable entries: entry storage padded to the
+/// group alignment, one control byte per bucket and a trailing group. This follows std's
+/// table layout rather than a documented API; `table_growth_predictions_match_std` pins it.
+fn table_bytes(capacity: usize, entry: usize) -> usize {
+    layout_bytes(
+        match capacity {
+            0 => 0,
+            1..8 => capacity + 1,
+            _ => capacity / 7 * 8,
+        },
+        entry,
+    )
+}
+
+fn layout_bytes(buckets: usize, entry: usize) -> usize {
+    if buckets == 0 {
+        return 0;
+    }
+    (buckets * entry).next_multiple_of(TABLE_GROUP) + buckets + TABLE_GROUP
+}
+
+/// Table bytes after inserting one new key into a table of `capacity` holding `len` keys.
+/// These tables never hold a removed entry's tombstone (a dictionary rebuilds its index when a key
+/// is removed), so a table grows exactly when it is full.
+fn table_bytes_after_insert(len: usize, capacity: usize, entry: usize) -> usize {
+    if len < capacity {
+        table_bytes(capacity, entry)
+    } else {
+        layout_bytes(buckets_for(len + 1), entry)
+    }
+}
+
+/// Bytes owned by a shape's transition table beyond its `Shape` record.
+fn transition_bytes(transitions: &Transitions) -> usize {
+    match transitions {
+        Transitions::Many(map) => {
+            core::mem::size_of::<IdMap<u64, u32>>()
+                + table_bytes(map.capacity(), TRANSITION_ENTRY_BYTES)
+        }
+        Transitions::None | Transitions::One(..) => 0,
+    }
+}
+
+/// Bytes owned by a dictionary beyond its `Dict` record.
+fn dict_bytes(dict: &Dict) -> usize {
+    vec_bytes(&dict.keys) + vec_bytes(&dict.attrs) + table_bytes(dict.index.capacity(), ENTRY_BYTES)
+}
+
+fn vec_bytes<T>(vec: &Vec<T>) -> usize {
+    vec.capacity() * core::mem::size_of::<T>()
+}
+
+/// Grows `vec` for `additional` items without exceeding the heap limit, returning the bytes of
+/// capacity added so the caller can keep the running total exact.
+fn reserve<T>(vec: &mut Vec<T>, additional: usize, used: usize, limit: usize) -> HeapResult<usize> {
+    let needed = vec
+        .len()
+        .checked_add(additional)
+        .ok_or(Fault::OutOfMemory)?;
+    if needed <= vec.capacity() {
+        return Ok(0);
+    }
+    let size = core::mem::size_of::<T>();
+    let before = vec.capacity();
+    // A source-controlled vector length can approach native usize limits.
+    // Never let the geometric capacity heuristic overflow in debug builds or
+    // wrap to a spuriously affordable reservation in release builds.
+    let fits = |capacity: usize| {
+        capacity
+            .checked_sub(before)
+            .and_then(|added| added.checked_mul(size))
+            .and_then(|bytes| used.checked_add(bytes))
+            .is_some_and(|total| total <= limit)
+    };
+    let mut target = needed.max(before.saturating_add(before / 2)).max(8);
+    if !fits(target) {
+        if !fits(needed) {
+            return Err(Fault::OutOfMemory);
+        }
+        // Close to the limit, take half of what is left, so that growing stays geometric.
+        let left = (limit - used) / size.max(1);
+        target = needed.max(before.saturating_add(left / 2));
+    }
+    vec.try_reserve_exact(target - vec.len())
+        .map_err(|_| Fault::OutOfMemory)?;
+    Ok((vec.capacity() - before) * size)
+}
+
+impl Heap {
+    #[must_use]
+    pub fn new(limit: usize) -> Self {
+        let mut heap = Self {
+            accounted: 0,
+            external: 0,
+            objects: Vec::new(),
+            envs: Vec::new(),
+            slots: Vec::new(),
+            elems: Vec::new(),
+            words: Vec::new(),
+            closure_runs: Vec::new(),
+            strings: Vec::new(),
+            string_bytes: 0,
+            shapes: vec![Shape {
+                parent: ROOT_SHAPE,
+                key: Atom(u32::MAX),
+                count: 0,
+                attrs: ATTR_DEFAULT,
+                transitions: Transitions::None,
+            }],
+            free_shapes: Vec::new(),
+            swept_names: 0,
+            sweep_due: false,
+            allocated_since_sweep: 0,
+            used_after_collection: 0,
+            most_other_bytes: 0,
+            spare_name_bytes: 0,
+            weak_symbols: false,
+            dicts: Vec::new(),
+            atoms: AtomTable::new(),
+            limit,
+            gc_threshold: MIN_GC_THRESHOLD.min(limit),
+            full_threshold: limit / 2,
+            collections: 0,
+            collections_skipped: 0,
+            uncounted_bytes: 0,
+            #[cfg(test)]
+            fail_scratch_after: None,
+            #[cfg(test)]
+            fail_next_object_alloc: false,
+            allocated: false,
+        };
+        heap.accounted = heap.recount();
+        heap
+    }
+
+    /// Engine heap bytes: arena capacities, string and dictionary payloads, shapes, atoms and
+    /// external charges. Maintained incrementally; [`Self::recount`] defines the arena part.
+    #[inline]
+    #[must_use]
+    pub fn used_bytes(&self) -> usize {
+        self.accounted + self.atoms.bytes + self.external
+    }
+
+    /// Test-only deterministic object-allocation fault for failure-atomicity checks.
+    #[cfg(test)]
+    pub(crate) fn fail_next_object_allocation_for_test(&mut self) {
+        self.fail_next_object_alloc = true;
+    }
+
+    /// Charges memory the owner keeps outside the arenas, such as compiled code, against the
+    /// limit. The owner must release exactly what it charged when that memory is freed.
+    pub fn charge_external(&mut self, bytes: usize) -> HeapResult<()> {
+        self.charge(bytes)?;
+        self.external += bytes;
+        self.allocated = true;
+        Ok(())
+    }
+
+    pub fn release_external(&mut self, bytes: usize) {
+        debug_assert!(
+            bytes <= self.external,
+            "external release exceeds its charges"
+        );
+        self.external = self.external.saturating_sub(bytes);
+    }
+
+    /// Whether charging `extra` bytes would cross the collection trigger.
+    #[must_use]
+    pub fn would_collect(&self, extra: usize) -> bool {
+        self.live_bytes().saturating_add(extra) > self.gc_threshold
+    }
+
+    /// Recomputes `accounted` from scratch (everything in `used_bytes` except atoms).
+    fn recount(&self) -> usize {
+        vec_bytes(&self.objects)
+            + vec_bytes(&self.envs)
+            + vec_bytes(&self.slots)
+            + vec_bytes(&self.elems)
+            + vec_bytes(&self.words)
+            + vec_bytes(&self.closure_runs)
+            + vec_bytes(&self.strings)
+            + self.string_bytes
+            + vec_bytes(&self.shapes)
+            + self
+                .shapes
+                .iter()
+                .map(|shape| transition_bytes(&shape.transitions))
+                .sum::<usize>()
+            + vec_bytes(&self.dicts)
+            + self.dicts.iter().map(dict_bytes).sum::<usize>()
+    }
+
+    #[must_use]
+    pub fn stats(&self) -> HeapStats {
+        HeapStats {
+            used_bytes: self.used_bytes(),
+            limit_bytes: self.limit,
+            external_bytes: self.external,
+            objects: self.objects.len() + self.envs.len(),
+            strings: self.strings.len(),
+            shapes: self.shapes.len() - self.free_shapes.len(),
+            collections: self.collections,
+            collections_skipped: self.collections_skipped,
+        }
+    }
+
+    /// Whether anything was allocated since the last call.
+    #[inline]
+    pub(crate) fn take_allocated(&mut self) -> bool {
+        core::mem::take(&mut self.allocated)
+    }
+
+    /// Collection trigger heuristic, which only an allocation changes. The hard limit is
+    /// enforced separately and exactly at allocation time.
+    #[inline]
+    pub(crate) fn above_threshold(&self) -> bool {
+        self.used_bytes() > self.gc_threshold && self.is_live_above_threshold()
+    }
+
+    #[inline(never)]
+    fn is_live_above_threshold(&self) -> bool {
+        self.live_bytes() > self.gc_threshold || self.used_bytes() > self.full_threshold
+    }
+
+    /// Reserved bytes of the arenas that no entry uses.
+    #[inline]
+    fn spare_bytes(&self) -> usize {
+        fn spare<T>(vec: &Vec<T>) -> usize {
+            (vec.capacity() - vec.len()) * core::mem::size_of::<T>()
+        }
+        spare(&self.objects)
+            + spare(&self.envs)
+            + spare(&self.slots)
+            + spare(&self.elems)
+            + spare(&self.words)
+            + spare(&self.strings)
+            + self.spare_name_bytes
+    }
+
+    /// Reserved bytes of the tables of names and shapes that no entry uses.
+    fn spare_name_bytes_now(&self) -> usize {
+        let shapes = self.shapes.capacity() - self.shapes.len() + self.free_shapes.len();
+        shapes * core::mem::size_of::<Shape>() + self.atoms.spare_bytes()
+    }
+
+    /// Bytes in use without the spare capacity of the arenas. The collection trigger counts
+    /// these: compaction keeps the capacity for the next cycle, and unused capacity is not
+    /// something a collection could free.
+    #[inline]
+    fn live_bytes(&self) -> usize {
+        self.used_bytes() - self.spare_bytes()
+    }
+
+    /// Gives back arena capacity that the next cycle will not fill. The arenas grow to at most
+    /// about twice their live size before the next collection, and less near the limit.
+    fn release_spare(&mut self) {
+        fn release<T>(vec: &mut Vec<T>, tight: bool) -> usize {
+            let live = vec.len().max(64);
+            let keep = if tight { live + live / 4 } else { live * 2 };
+            let before = vec.capacity();
+            if before > keep + keep / 4 {
+                vec.shrink_to(keep);
+            }
+            (before - vec.capacity()) * core::mem::size_of::<T>()
+        }
+        let tight = self.used_bytes() > self.limit / 2;
+        self.accounted -= release(&mut self.objects, tight)
+            + release(&mut self.envs, tight)
+            + release(&mut self.slots, tight)
+            + release(&mut self.elems, tight)
+            + release(&mut self.words, tight)
+            + release(&mut self.strings, tight);
+    }
+
+    /// Bytes that may still be allocated before the hard limit.
+    #[must_use]
+    pub fn available_bytes(&self) -> usize {
+        self.limit.saturating_sub(self.used_bytes())
+    }
+
+    /// Interns a property name, charged against the heap limit.
+    pub fn intern(&mut self, name: JsStr) -> HeapResult<Atom> {
+        let available = self.available_bytes();
+        let before = self.atoms.bytes;
+        let atom = self.atoms.intern_within(name, available);
+        self.allocated |= self.atoms.bytes != before;
+        atom
+    }
+
+    /// A private name: the key of a class's `#name` member, which no script can name or reflect.
+    pub fn new_private_name(&mut self) -> HeapResult<Atom> {
+        let available = self.available_bytes();
+        self.allocated = true;
+        self.atoms.new_private_symbol(available)
+    }
+
+    pub fn new_symbol(&mut self, description: Option<JsStr>) -> HeapResult<Atom> {
+        let available = self.available_bytes();
+        self.allocated = true;
+        self.atoms.new_symbol(description, available)
+    }
+
+    /// Whether interning `name` as a new atom would fit within the limit.
+    #[must_use]
+    pub fn atom_fits(&self, name: &JsStr) -> bool {
+        self.atoms.cost(name, self.available_bytes()) <= self.available_bytes()
+    }
+
+    pub fn intern_str(&mut self, name: &str) -> HeapResult<Atom> {
+        // These seven atoms are installed at fixed indices by AtomTable::new.
+        // The common path (notably native bootstrap and property descriptors)
+        // must not allocate a temporary JsStr or hash the same name again.
+        let predefined = match name {
+            "length" => Some(names::LENGTH),
+            "prototype" => Some(names::PROTOTYPE),
+            "constructor" => Some(names::CONSTRUCTOR),
+            "message" => Some(names::MESSAGE),
+            "name" => Some(names::NAME),
+            "valueOf" => Some(names::VALUE_OF),
+            "toString" => Some(names::TO_STRING),
+            _ => None,
+        };
+        if let Some(atom) = predefined {
+            return Ok(atom);
+        }
+        self.intern(JsStr::from_str_lossless(name))
+    }
+
+    /// Usage after charging `extra` bytes, or out-of-memory if that exceeds the limit. Pass the
+    /// result to `reserve` so arena growth and the extra are checked as one delta.
+    fn charged_total(&self, extra: usize) -> HeapResult<usize> {
+        self.used_bytes()
+            .checked_add(extra)
+            .filter(|&total| total <= self.limit)
+            .ok_or(Fault::OutOfMemory)
+    }
+
+    fn charge(&self, extra: usize) -> HeapResult<()> {
+        if self.used_bytes().saturating_add(extra) > self.limit {
+            Err(Fault::OutOfMemory)
+        } else {
+            Ok(())
+        }
+    }
+
+    // ------------------------------------------------------------------ strings
+
+    fn push_string(&mut self, entry: StrEntry) -> HeapResult<StrRef> {
+        self.allocated = true;
+        let bytes = entry.payload_bytes();
+        // The payload and any string-table growth are one transaction: the table may only
+        // grow into headroom that remains after the payload is charged.
+        let used_with_payload = self
+            .used_bytes()
+            .checked_add(bytes)
+            .ok_or(Fault::OutOfMemory)?;
+        if used_with_payload > self.limit {
+            return Err(Fault::OutOfMemory);
+        }
+        if self.strings.len() == self.strings.capacity() {
+            self.accounted += reserve(&mut self.strings, 1, used_with_payload, self.limit)?;
+        }
+        if self.strings.len() >= u32::MAX as usize {
+            return Err(Fault::OutOfMemory);
+        }
+        let handle = StrRef(self.strings.len() as u32);
+        self.string_bytes += bytes;
+        self.accounted += bytes;
+        self.strings.push(entry);
+        Ok(handle)
+    }
+
+    pub fn alloc_string(&mut self, string: JsStr) -> HeapResult<StrRef> {
+        self.push_string(StrEntry::Flat(string))
+    }
+
+    fn entry(&self, handle: StrRef) -> HeapResult<&StrEntry> {
+        self.strings
+            .get(handle.0 as usize)
+            .ok_or(Fault::Internal("dangling string handle"))
+    }
+
+    /// Contents of a flat string. Callers flatten ropes first with [`Self::flat`].
+    pub fn string(&self, handle: StrRef) -> HeapResult<&JsStr> {
+        match self.entry(handle)? {
+            StrEntry::Flat(string) => Ok(string),
+            StrEntry::Rope { .. } => Err(Fault::Internal("string read without flattening")),
+        }
+    }
+
+    /// Length in UTF-16 code units, without flattening.
+    pub fn string_len(&self, handle: StrRef) -> HeapResult<usize> {
+        Ok(match self.entry(handle)? {
+            StrEntry::Flat(string) => string.len(),
+            StrEntry::Rope { len, .. } => *len as usize,
+        })
+    }
+
+    /// Contents of any string, flattening a rope in place first.
+    pub fn flat(&mut self, handle: StrRef) -> HeapResult<&JsStr> {
+        self.flatten(handle)?;
+        self.string(handle)
+    }
+
+    /// Takes the text of a string out of the heap, so that it can be read while the heap or its
+    /// owner is changed. [`Heap::restore_flat`] must put it back before anything reads the string
+    /// or the heap is collected.
+    pub(crate) fn take_flat(&mut self, handle: StrRef) -> HeapResult<JsStr> {
+        self.flatten(handle)?;
+        match self.strings.get_mut(handle.0 as usize) {
+            Some(StrEntry::Flat(text)) => {
+                Ok(core::mem::replace(text, JsStr::Latin1(Box::default())))
+            }
+            _ => Err(Fault::Internal("flat string")),
+        }
+    }
+
+    pub(crate) fn restore_flat(&mut self, handle: StrRef, text: JsStr) {
+        if let Some(entry) = self.strings.get_mut(handle.0 as usize) {
+            *entry = StrEntry::Flat(text);
+        }
+    }
+
+    /// Joins two strings. Long results become O(1) rope nodes, flattened on first read.
+    pub fn concat(&mut self, left: StrRef, right: StrRef) -> HeapResult<StrRef> {
+        let left_len = self.string_len(left)?;
+        let right_len = self.string_len(right)?;
+        let len = left_len
+            .checked_add(right_len)
+            .filter(|&len| len <= MAX_STRING_UNITS)
+            .ok_or(Fault::StringTooLong)?;
+        if right_len == 0 {
+            return Ok(left);
+        }
+        if left_len == 0 {
+            return Ok(right);
+        }
+        if len < MIN_ROPE_UNITS {
+            return self.join_flat(left, right);
+        }
+        let latin1 = self.entry(left)?.is_latin1() && self.entry(right)?.is_latin1();
+        let depth = 1 + self.rope_depth(left)?.max(self.rope_depth(right)?);
+        if depth as usize > (len / ROPE_DEPTH_DIVISOR).max(MIN_ROPE_DEPTH) {
+            return self.join_flat(left, right);
+        }
+        self.push_string(StrEntry::Rope {
+            left,
+            right,
+            len: len as u32,
+            latin1,
+            depth,
+        })
+    }
+
+    /// Joins a string and ASCII text, unless the result is long enough to be a rope.
+    pub(crate) fn concat_short_ascii(
+        &mut self,
+        string: StrRef,
+        text: &[u8],
+        before: bool,
+    ) -> HeapResult<Option<StrRef>> {
+        if self.string_len(string)? + text.len() >= MIN_ROPE_UNITS {
+            return Ok(None);
+        }
+        let joined = self.flat(string)?.with_ascii(text, before);
+        self.alloc_string(joined).map(Some)
+    }
+
+    fn join_flat(&mut self, left: StrRef, right: StrRef) -> HeapResult<StrRef> {
+        self.flatten(left)?;
+        self.flatten(right)?;
+        let joined = self.string(left)?.concat(self.string(right)?);
+        self.alloc_string(joined)
+    }
+
+    /// The number of rope nodes on the longest chain below `handle`; a flat string has none.
+    fn rope_depth(&self, handle: StrRef) -> HeapResult<u32> {
+        Ok(match self.entry(handle)? {
+            StrEntry::Rope { depth, .. } => *depth,
+            StrEntry::Flat(_) => 0,
+        })
+    }
+
+    /// Replaces a rope with its flat contents. Traversal uses an explicit stack, so deep
+    /// left-leaning ropes from repeated appends cannot exhaust the native stack.
+    fn flatten(&mut self, handle: StrRef) -> HeapResult<()> {
+        let &StrEntry::Rope { len, latin1, .. } = self.entry(handle)? else {
+            return Ok(());
+        };
+        let len = len as usize;
+        let payload = if latin1 { len } else { len * 2 };
+        self.charge(payload)?;
+        let mut latin1_units: Vec<u8> = Vec::new();
+        let mut utf16_units: Vec<u16> = Vec::new();
+        if latin1 {
+            latin1_units
+                .try_reserve_exact(len)
+                .map_err(|_| Fault::OutOfMemory)?;
+        } else {
+            utf16_units
+                .try_reserve_exact(len)
+                .map_err(|_| Fault::OutOfMemory)?;
+        }
+        let mut pending = vec![handle];
+        while let Some(next) = pending.pop() {
+            match self.entry(next)? {
+                StrEntry::Rope { left, right, .. } => {
+                    pending.push(*right);
+                    pending.push(*left);
+                }
+                StrEntry::Flat(JsStr::Latin1(bytes)) => {
+                    if latin1 {
+                        latin1_units.extend_from_slice(bytes);
+                    } else {
+                        utf16_units.extend(bytes.iter().map(|&byte| u16::from(byte)));
+                    }
+                }
+                StrEntry::Flat(JsStr::Utf16(units)) => {
+                    if latin1 {
+                        return Err(Fault::Internal("rope Latin-1 flag is wrong"));
+                    }
+                    utf16_units.extend_from_slice(units);
+                }
+            }
+        }
+        let flat = if latin1 {
+            JsStr::Latin1(latin1_units.into())
+        } else {
+            JsStr::Utf16(utf16_units.into())
+        };
+        if flat.len() != len {
+            return Err(Fault::Internal("rope length mismatch"));
+        }
+        let entry = self
+            .strings
+            .get_mut(handle.0 as usize)
+            .ok_or(Fault::Internal("dangling string handle"))?;
+        let old_bytes = entry.payload_bytes();
+        *entry = StrEntry::Flat(flat);
+        self.string_bytes = self.string_bytes - old_bytes + payload;
+        self.accounted = self.accounted - old_bytes + payload;
+        Ok(())
+    }
+
+    // ------------------------------------------------------------------ objects
+
+    pub fn alloc_object(&mut self, proto: Value, kind: Kind) -> HeapResult<ObjRef> {
+        #[cfg(test)]
+        if core::mem::take(&mut self.fail_next_object_alloc) {
+            return Err(Fault::OutOfMemory);
+        }
+        self.allocated = true;
+        // Reusing an already charged object arena cannot allocate. Only pay
+        // for growth (and check the native-memory budget) when it is full.
+        if self.objects.len() == self.objects.capacity() {
+            let used = self.used_bytes();
+            self.accounted += reserve(&mut self.objects, 1, used, self.limit)?;
+        }
+        if self.objects.len() >= ENV_BIT as usize {
+            return Err(Fault::OutOfMemory);
+        }
+        let handle = ObjRef(self.objects.len() as u32);
+        self.objects.push(Object {
+            proto: proto.as_object().map_or(NO_OBJECT, |object| object.0),
+            shape: ROOT_SHAPE,
+            kind,
+            slots: 0,
+            elems: 0,
+            elem_len: 0,
+            slot_cap: 0,
+            elem_cap: 0,
+        });
+        Ok(handle)
+    }
+
+    /// Allocates a declarative environment with `size` slots initialised to `undefined`.
+    pub fn alloc_env(&mut self, parent: u32, size: u16) -> HeapResult<ObjRef> {
+        let binding = if size > 1 {
+            let start = self.alloc_run(usize::from(size), true)?;
+            Value::from_bits(u64::from(start))
+        } else {
+            Value::UNDEFINED
+        };
+        self.push_env(Env {
+            parent,
+            size: u32::from(size),
+            binding,
+        })
+    }
+
+    #[inline]
+    fn push_env(&mut self, env: Env) -> HeapResult<ObjRef> {
+        self.allocated = true;
+        // Reserved capacity is already charged, so only growth checks the budget.
+        if self.envs.len() == self.envs.capacity() {
+            let used = self.used_bytes();
+            self.accounted += reserve(&mut self.envs, 1, used, self.limit)?;
+        }
+        // The last index stays free: with ENV_BIT it would be NO_OBJECT.
+        if self.envs.len() >= (ENV_BIT - 1) as usize {
+            return Err(Fault::OutOfMemory);
+        }
+        let handle = ObjRef(self.envs.len() as u32 | ENV_BIT);
+        self.envs.push(env);
+        Ok(handle)
+    }
+
+    /// Copies an environment (per-iteration `let` bindings).
+    pub fn clone_env(&mut self, env: ObjRef) -> HeapResult<ObjRef> {
+        let mut copy = *self.env(env)?;
+        if copy.size > 1 {
+            let from = copy.run() as usize;
+            let size = copy.size as usize;
+            let start = self.slots.len();
+            if start + size > u32::MAX as usize {
+                return Err(Fault::OutOfMemory);
+            }
+            if start + size > self.slots.capacity() {
+                let used = self.used_bytes();
+                self.accounted += reserve(&mut self.slots, size, used, self.limit)?;
+            }
+            self.slots.extend_from_within(from..from + size);
+            copy.binding = Value::from_bits(start as u64);
+        }
+        self.push_env(copy)
+    }
+
+    #[inline]
+    fn env(&self, handle: ObjRef) -> HeapResult<&Env> {
+        // An object's handle has no ENV_BIT, which leaves an index past the arena.
+        self.envs
+            .get((handle.0 ^ ENV_BIT) as usize)
+            .ok_or(Fault::Internal("environment chain is corrupt"))
+    }
+
+    #[inline]
+    pub fn object(&self, handle: ObjRef) -> HeapResult<&Object> {
+        self.objects
+            .get(handle.0 as usize)
+            .ok_or(Fault::Internal("dangling object handle"))
+    }
+
+    #[inline]
+    pub fn object_mut(&mut self, handle: ObjRef) -> HeapResult<&mut Object> {
+        self.objects
+            .get_mut(handle.0 as usize)
+            .ok_or(Fault::Internal("dangling object handle"))
+    }
+
+    fn alloc_run(&mut self, size: usize, slots: bool) -> HeapResult<u32> {
+        self.allocated = true;
+        let (start, capacity) = if slots {
+            (self.slots.len(), self.slots.capacity())
+        } else {
+            (self.elems.len(), self.elems.capacity())
+        };
+        let end = start
+            .checked_add(size)
+            .filter(|&end| end <= u32::MAX as usize)
+            .ok_or(Fault::OutOfMemory)?;
+        // Each already reserved slab cell is fully charged. Only the actual
+        // growth path needs an allocator call and an updated budget check.
+        if end > capacity {
+            let used = self.used_bytes();
+            let slab = if slots {
+                &mut self.slots
+            } else {
+                &mut self.elems
+            };
+            self.accounted += reserve(slab, size, used, self.limit)?;
+        }
+        let slab = if slots {
+            &mut self.slots
+        } else {
+            &mut self.elems
+        };
+        // A single lexical binding or element needs one initialized cell:
+        // avoid Vec::resize's generic cloning path on this frequent case.
+        if size == 1 {
+            slab.push(Value::UNDEFINED);
+        } else {
+            slab.resize(end, Value::UNDEFINED);
+        }
+        Ok(start as u32)
+    }
+
+    #[inline]
+    pub fn env_get(&self, env: ObjRef, slot: u16) -> HeapResult<Value> {
+        let env = self.env(env)?;
+        if u32::from(slot) >= env.size {
+            return Err(Fault::Internal("environment slot out of range"));
+        }
+        if env.size == 1 {
+            return Ok(env.binding);
+        }
+        self.slots
+            .get(env.run() as usize + usize::from(slot))
+            .copied()
+            .ok_or(Fault::Internal("environment slot out of range"))
+    }
+
+    #[inline]
+    pub fn env_set(&mut self, env: ObjRef, slot: u16, value: Value) -> HeapResult<()> {
+        let env = self
+            .envs
+            .get_mut((env.0 ^ ENV_BIT) as usize)
+            .ok_or(Fault::Internal("environment chain is corrupt"))?;
+        if u32::from(slot) >= env.size {
+            return Err(Fault::Internal("environment slot out of range"));
+        }
+        if env.size == 1 {
+            env.binding = value;
+            return Ok(());
+        }
+        let cell = self
+            .slots
+            .get_mut(env.run() as usize + usize::from(slot))
+            .ok_or(Fault::Internal("environment slot out of range"))?;
+        *cell = value;
+        Ok(())
+    }
+
+    #[inline]
+    pub fn env_parent(&self, env: ObjRef) -> HeapResult<u32> {
+        Ok(self.env(env)?.parent)
+    }
+
+    // ------------------------------------------------------------------ named properties
+
+    fn shape_lookup(&self, mut shape: u32, key: Atom) -> Option<(u32, u8)> {
+        while shape != ROOT_SHAPE {
+            let node = self.shapes.get(shape as usize)?;
+            if node.key == key {
+                return Some((node.count - 1, node.attrs));
+            }
+            shape = node.parent;
+        }
+        None
+    }
+
+    fn shape_transition(&mut self, shape: u32, key: Atom, attrs: u8) -> HeapResult<u32> {
+        let transition_key = shape_transition_key(key, attrs);
+        let existing = match &self
+            .shapes
+            .get(shape as usize)
+            .ok_or(Fault::Internal("bad shape"))?
+            .transitions
+        {
+            Transitions::None => None,
+            Transitions::One(atom, next) => (*atom == transition_key).then_some(*next),
+            Transitions::Many(map) => map.get(&transition_key).copied(),
+        };
+        if let Some(next) = existing {
+            return Ok(next);
+        }
+        // The shape record and the parent's transition-table growth are one allocation: the
+        // vector may only grow into headroom left after the table growth is charged.
+        let parent = &self
+            .shapes
+            .get(shape as usize)
+            .ok_or(Fault::Internal("bad shape"))?
+            .transitions;
+        let table_before = transition_bytes(parent);
+        let table_after = match parent {
+            Transitions::None => 0,
+            // The first key allocates the minimum table, which the second key fits.
+            Transitions::One(..) => {
+                core::mem::size_of::<IdMap<u64, u32>>()
+                    + table_bytes_after_insert(0, 0, TRANSITION_ENTRY_BYTES)
+            }
+            Transitions::Many(map) => {
+                core::mem::size_of::<IdMap<u64, u32>>()
+                    + table_bytes_after_insert(map.len(), map.capacity(), TRANSITION_ENTRY_BYTES)
+            }
+        };
+        let used_with_table = self.charged_total(table_after - table_before)?;
+        if self.free_shapes.is_empty() {
+            self.accounted += reserve(&mut self.shapes, 1, used_with_table, self.limit)?;
+        }
+        let count = self.shapes.get(shape as usize).map_or(0, |node| node.count) + 1;
+        let created = Shape {
+            parent: shape,
+            key,
+            count,
+            attrs,
+            transitions: Transitions::None,
+        };
+        let next = match self.free_shapes.pop() {
+            Some(free) => {
+                *self
+                    .shapes
+                    .get_mut(free as usize)
+                    .ok_or(Fault::Internal("bad free shape"))? = created;
+                free
+            }
+            None => {
+                let next = u32::try_from(self.shapes.len()).map_err(|_| Fault::OutOfMemory)?;
+                self.shapes.push(created);
+                next
+            }
+        };
+        let node = self
+            .shapes
+            .get_mut(shape as usize)
+            .ok_or(Fault::Internal("bad shape"))?;
+        node.transitions = match core::mem::replace(&mut node.transitions, Transitions::None) {
+            Transitions::None => Transitions::One(transition_key, next),
+            Transitions::One(atom, other) => {
+                let mut map = IdMap::default();
+                map.insert(atom, other);
+                map.insert(transition_key, next);
+                Transitions::Many(Box::new(map))
+            }
+            Transitions::Many(mut map) => {
+                map.insert(transition_key, next);
+                Transitions::Many(map)
+            }
+        };
+        let table_now = transition_bytes(&node.transitions);
+        debug_assert!(
+            table_now <= table_after,
+            "transition table outgrew its charge"
+        );
+        self.accounted = self.accounted + table_now - table_before;
+        Ok(next)
+    }
+
+    /// Own named properties in insertion order, with their attribute bits.
+    pub fn own_named(&self, object: &Object) -> HeapResult<Vec<(Atom, u8)>> {
+        let count = self.property_count(object) as usize;
+        let mut out = Vec::new();
+        out.try_reserve_exact(count)
+            .map_err(|_| Fault::OutOfMemory)?;
+        if object.shape & DICT_FLAG != 0 {
+            let dict = self
+                .dicts
+                .get((object.shape & !DICT_FLAG) as usize)
+                .ok_or(Fault::Internal("bad dictionary"))?;
+            out.extend(dict.keys.iter().copied().zip(dict.attrs.iter().copied()));
+        } else {
+            out.resize(count, (Atom(0), ATTR_DEFAULT));
+            let mut shape = object.shape;
+            while shape != ROOT_SHAPE {
+                let node = self
+                    .shapes
+                    .get(shape as usize)
+                    .ok_or(Fault::Internal("bad shape"))?;
+                if let Some(entry) = out.get_mut(node.count as usize - 1) {
+                    *entry = (node.key, node.attrs);
+                }
+                shape = node.parent;
+            }
+        }
+        Ok(out)
+    }
+
+    /// The slot and attribute bits of an own property, if present.
+    #[inline]
+    pub fn own_property(&self, object: &Object, key: Atom) -> Option<(u32, u8)> {
+        if object.shape & DICT_FLAG != 0 {
+            let dict = self.dicts.get((object.shape & !DICT_FLAG) as usize)?;
+            let slot = *dict.index.get(&key)?;
+            Some((slot, *dict.attrs.get(slot as usize)?))
+        } else {
+            self.shape_lookup(object.shape, key)
+        }
+    }
+
+    /// Notes that some object has an accessor or read-only property `key`, unless it is a
+    /// function: those have a read-only `name` and `length`, and stores that could inherit from
+    /// one look for them.
+    #[inline]
+    fn note_restriction(&mut self, object: &Object, key: Atom, attrs: u8) {
+        if attrs & (ATTR_ACCESSOR | ATTR_WRITABLE) != ATTR_WRITABLE
+            && !matches!(
+                object.kind,
+                Kind::Closure { .. } | Kind::Native(..) | Kind::Bound { .. }
+            )
+        {
+            self.atoms.restrict(key);
+        }
+    }
+
+    /// Changes the attribute bits of an existing own property. A descriptor change
+    /// converts the object to a dictionary; its original shared shape remains immutable.
+    pub fn set_attributes(&mut self, handle: ObjRef, key: Atom, attrs: u8) -> HeapResult<()> {
+        let object = *self.object(handle)?;
+        self.note_restriction(&object, key, attrs);
+        if object.shape & DICT_FLAG == 0 {
+            if self
+                .shape_lookup(object.shape, key)
+                .is_some_and(|(_, current)| current == attrs)
+            {
+                return Ok(());
+            }
+            self.convert_to_dictionary(handle)?;
+        }
+        let object = *self.object(handle)?;
+        let dict = self
+            .dicts
+            .get_mut((object.shape & !DICT_FLAG) as usize)
+            .ok_or(Fault::Internal("bad dictionary"))?;
+        let slot = *dict
+            .index
+            .get(&key)
+            .ok_or(Fault::Internal("attributes set on an absent property"))?;
+        let cell = dict
+            .attrs
+            .get_mut(slot as usize)
+            .ok_or(Fault::Internal("bad dictionary"))?;
+        *cell = attrs;
+        Ok(())
+    }
+
+    /// Removes an own property and reports whether it was present. Later properties keep their
+    /// order and move down one slot.
+    pub fn remove_property(&mut self, handle: ObjRef, key: Atom) -> HeapResult<bool> {
+        let object = *self.object(handle)?;
+        if self.own_slot(&object, key).is_none() {
+            return Ok(false);
+        }
+        self.own_slots(handle)?;
+        if object.shape & DICT_FLAG == 0 {
+            self.convert_to_dictionary(handle)?;
+        }
+        let object = *self.object(handle)?;
+        let start = object.slots as usize;
+        let old_count = {
+            let dict = self
+                .dicts
+                .get_mut((object.shape & !DICT_FLAG) as usize)
+                .ok_or(Fault::Internal("bad dictionary"))?;
+            let removed = *dict
+                .index
+                .get(&key)
+                .ok_or(Fault::Internal("missing dictionary key"))?
+                as usize;
+            let old_count = dict.keys.len();
+            dict.keys.remove(removed);
+            dict.attrs.remove(removed);
+            // Every later key moves down a slot, so the index is rebuilt in place. Clearing it
+            // rather than removing one key leaves no tombstone behind: its capacity stays that of
+            // its allocation, which the growth predictions and the byte accounting rely on.
+            let capacity = dict.index.capacity();
+            dict.index.clear();
+            dict.index.extend(
+                dict.keys
+                    .iter()
+                    .enumerate()
+                    .map(|(slot, &later)| (later, slot as u32)),
+            );
+            debug_assert_eq!(
+                dict.index.capacity(),
+                capacity,
+                "dictionary index reallocated"
+            );
+            self.slots
+                .copy_within(start + removed + 1..start + old_count, start + removed);
+            old_count
+        };
+        // The vacated last slot must not keep the moved value alive.
+        self.slots[start + old_count - 1] = Value::UNDEFINED;
+        Ok(true)
+    }
+
+    /// Own-property slot index for `key`, if present.
+    #[inline]
+    pub fn own_slot(&self, object: &Object, key: Atom) -> Option<u32> {
+        if object.shape & DICT_FLAG != 0 {
+            let dict = self.dicts.get((object.shape & !DICT_FLAG) as usize)?;
+            dict.index.get(&key).copied()
+        } else {
+            self.shape_lookup(object.shape, key).map(|(slot, _)| slot)
+        }
+    }
+
+    #[inline]
+    pub fn slot_value(&self, object: &Object, slot: u32) -> HeapResult<Value> {
+        self.slots
+            .get((object.slots + slot) as usize)
+            .copied()
+            .ok_or(Fault::Internal("property slot out of range"))
+    }
+
+    /// The attributes of the property at `slot`, if the object has a dictionary and the property
+    /// there is `key`.
+    #[inline]
+    pub(crate) fn dictionary_attrs(&self, object: &Object, slot: u32, key: Atom) -> Option<u8> {
+        if object.shape & DICT_FLAG == 0 {
+            return None;
+        }
+        let dict = self.dicts.get((object.shape & !DICT_FLAG) as usize)?;
+        if *dict.keys.get(slot as usize)? != key {
+            return None;
+        }
+        dict.attrs.get(slot as usize).copied()
+    }
+
+    #[inline(always)]
+    pub fn set_slot_value(&mut self, handle: ObjRef, slot: u32, value: Value) -> HeapResult<()> {
+        let object = self.object(handle)?;
+        if object.slot_cap & !CAP_FLAG == 0 {
+            return self.set_borrowed_slot(handle, slot, value);
+        }
+        let start = object.slots;
+        let cell = self
+            .slots
+            .get_mut((start + slot) as usize)
+            .ok_or(Fault::Internal("property slot out of range"))?;
+        *cell = value;
+        Ok(())
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn set_borrowed_slot(&mut self, handle: ObjRef, slot: u32, value: Value) -> HeapResult<()> {
+        self.own_slots(handle)?;
+        if self.object(handle)?.slot_cap() == 0 {
+            return Err(Fault::Internal("property slot out of range"));
+        }
+        self.set_slot_value(handle, slot, value)
+    }
+
+    /// Gives a closure that borrows its slots a run of its own, before one of them changes.
+    #[cold]
+    #[inline(never)]
+    fn own_slots(&mut self, handle: ObjRef) -> HeapResult<()> {
+        let count = self.property_count(self.object(handle)?);
+        self.ensure_slot_capacity(handle, count)
+    }
+
+    pub fn get_own(&self, handle: ObjRef, key: Atom) -> HeapResult<Option<Value>> {
+        let object = self.object(handle)?;
+        match self.own_slot(object, key) {
+            Some(slot) => self.slot_value(object, slot).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    /// Whether this object's shape may be cached by inline caches.
+    #[inline]
+    #[must_use]
+    pub fn cacheable_shape(shape: u32) -> bool {
+        shape & DICT_FLAG == 0
+    }
+
+    /// A shared shape only gains properties as its parent chain grows. Thus a
+    /// cached *own data* slot remains at the same index in a descendant shape.
+    /// Attribute changes and deletes switch the object to dictionary mode.
+    /// Limit this check to three extensions: an unrelated polymorphic receiver
+    /// must not turn a cache miss into an unbounded shape-ancestry walk.
+    #[inline]
+    pub(crate) fn extends_cached_shape(&self, mut shape: u32, ancestor: u32) -> bool {
+        if !Self::cacheable_shape(shape) || !Self::cacheable_shape(ancestor) {
+            return false;
+        }
+        let Some(parent_count) = self.shapes.get(ancestor as usize).map(|node| node.count) else {
+            return false;
+        };
+        let Some(child_count) = self.shapes.get(shape as usize).map(|node| node.count) else {
+            return false;
+        };
+        let Some(distance) = child_count.checked_sub(parent_count) else {
+            return false;
+        };
+        if !(1..=3).contains(&distance) {
+            return false;
+        }
+        for _ in 0..distance {
+            let Some(node) = self.shapes.get(shape as usize) else {
+                return false;
+            };
+            shape = node.parent;
+        }
+        shape == ancestor
+    }
+
+    fn property_count(&self, object: &Object) -> u32 {
+        if object.shape & DICT_FLAG != 0 {
+            self.dicts
+                .get((object.shape & !DICT_FLAG) as usize)
+                .map_or(0, |dict| dict.keys.len() as u32)
+        } else {
+            self.shapes
+                .get(object.shape as usize)
+                .map_or(0, |shape| shape.count)
+        }
+    }
+
+    /// Read-only, allocation-free property introspection for conservative
+    /// built-in fast-path guards. It never creates a name or changes a shape.
+    pub(crate) fn has_named_properties(&self, object: &Object) -> bool {
+        self.property_count(object) != 0
+    }
+
+    pub(crate) fn has_indexed_named_property(&self, object: &Object) -> HeapResult<bool> {
+        let numeric = |key: Atom| {
+            self.atoms
+                .name(key)
+                .is_some_and(|name| crate::string::parse_array_index(name).is_some())
+        };
+        if object.shape & DICT_FLAG != 0 {
+            let dict = self
+                .dicts
+                .get((object.shape & !DICT_FLAG) as usize)
+                .ok_or(Fault::Internal("bad dictionary"))?;
+            return Ok(dict.keys.iter().copied().any(numeric));
+        }
+        let mut shape = object.shape;
+        while shape != ROOT_SHAPE {
+            let node = self
+                .shapes
+                .get(shape as usize)
+                .ok_or(Fault::Internal("bad shape"))?;
+            if numeric(node.key) {
+                return Ok(true);
+            }
+            shape = node.parent;
+        }
+        Ok(false)
+    }
+
+    fn ensure_slot_capacity(&mut self, handle: ObjRef, needed: u32) -> HeapResult<()> {
+        let object = *self.object(handle)?;
+        if needed <= object.slot_cap() {
+            return Ok(());
+        }
+        self.allocated = true;
+        // Native functions and ordinary script closures start with two own
+        // properties (`length` and `name`). React-style short-lived callbacks
+        // commonly never gain any others, so reserving four slots retains two
+        // unused Values per closure. A later property still grows to four.
+        let minimum = if matches!(object.kind, Kind::Native(..) | Kind::Closure { .. }) {
+            2
+        } else {
+            4
+        };
+        let new_cap = needed.max(object.slot_cap().saturating_mul(2)).max(minimum);
+        let new_cap = capacity_for(new_cap)?;
+        let start = self.slots.len();
+        let old_end = (object.slots as usize)
+            .checked_add(object.slot_cap() as usize)
+            .ok_or(Fault::OutOfMemory)?;
+        if old_end == start {
+            // Like dense array elements, a property run at the tail can grow
+            // without copying its live values into a second arena run. The
+            // underlying Vec may move, but all references use slot offsets.
+            let end = (object.slots as usize)
+                .checked_add(new_cap as usize)
+                .filter(|&end| end <= u32::MAX as usize)
+                .ok_or(Fault::OutOfMemory)?;
+            let used = self.used_bytes();
+            self.accounted += reserve(
+                &mut self.slots,
+                (new_cap - object.slot_cap()) as usize,
+                used,
+                self.limit,
+            )?;
+            self.slots.resize(end, Value::UNDEFINED);
+            self.object_mut(handle)?.set_slot_cap(new_cap);
+            return Ok(());
+        }
+        let end = start
+            .checked_add(new_cap as usize)
+            .filter(|&end| end <= u32::MAX as usize)
+            .ok_or(Fault::OutOfMemory)?;
+        let used = self.used_bytes();
+        self.accounted += reserve(&mut self.slots, new_cap as usize, used, self.limit)?;
+        let live = self.property_count(&object) as usize;
+        let from = object.slots as usize;
+        self.slots.extend_from_within(from..from + live);
+        self.slots.resize(end, Value::UNDEFINED);
+        let object = self.object_mut(handle)?;
+        object.slots = start as u32;
+        object.set_slot_cap(new_cap);
+        Ok(())
+    }
+
+    /// Install the two prevalidated function descriptors directly into the
+    /// append-only slot arena. The general property-growth path would first
+    /// zero-fill both cells, then look up and overwrite each cell separately.
+    /// Reserving the same two cells once preserves exact arena accounting.
+    fn initialize_two_slot_function(
+        &mut self,
+        handle: ObjRef,
+        shape: u32,
+        length: Value,
+        name: Value,
+    ) -> HeapResult<()> {
+        let start = self.slots.len();
+        if start > u32::MAX as usize - 2 {
+            return Err(Fault::OutOfMemory);
+        }
+        self.allocated = true;
+        // Reserved arena cells are already fully budgeted. Closure creation
+        // usually reuses this capacity many times before the next grow; only
+        // enter native reservation/accounting when fewer than two cells remain.
+        if self.slots.capacity() - self.slots.len() < 2 {
+            let used = self.used_bytes();
+            self.accounted += reserve(&mut self.slots, 2, used, self.limit)?;
+        }
+        // Either existing charged capacity or a successful fallible growth
+        // guarantees both stores can execute without another allocation.
+        self.slots.push(length);
+        self.slots.push(name);
+        let object = self.object_mut(handle)?;
+        object.slots = start as u32;
+        object.set_slot_cap(2);
+        object.shape = shape;
+        Ok(())
+    }
+
+    /// Initializes a fresh built-in function using the shared two-property
+    /// (`length`, `name`) shape created by the first native during bootstrap.
+    /// A single exact two-slot reservation replaces repeated shape-transition
+    /// lookups; later user properties still go through add_property_with.
+    pub(crate) fn initialize_builtin_function(
+        &mut self,
+        handle: ObjRef,
+        shape: u32,
+        length: Value,
+        name: Value,
+    ) -> HeapResult<()> {
+        let record = *self.object(handle)?;
+        // Builder::native_shape comes only from the first length/name native
+        // installation, and shared shapes are immutable. Avoid a redundant
+        // shape-table lookup for every later native during realm bootstrap.
+        debug_assert!(
+            self.shapes
+                .get(shape as usize)
+                .is_some_and(|node| node.count == 2)
+        );
+        if !matches!(record.kind, Kind::Native(..))
+            || record.shape != ROOT_SHAPE
+            || record.slot_cap() != 0
+        {
+            return Err(Fault::Internal("invalid native bootstrap layout"));
+        }
+        self.initialize_two_slot_function(handle, shape, length, name)
+    }
+
+    /// Installs the standard own `length` and `name` properties on a new
+    /// script closure using an immutable layout learned from an earlier closure.
+    /// A closure still owns its own values and later mutations copy-on-write
+    /// through the normal shape/dictionary transitions.
+    #[cfg(test)]
+    pub(crate) fn initialize_closure_function(
+        &mut self,
+        handle: ObjRef,
+        shape: u32,
+        length: Value,
+        name: Value,
+    ) -> HeapResult<()> {
+        let record = *self.object(handle)?;
+        // The VM caches this shape only after initializing its first closure
+        // with LENGTH then NAME, both ATTR_CONFIGURABLE. Shared shapes are
+        // immutable, and the VM keeps this one. Rewalking both shape ancestors for
+        // every subsequently allocated closure adds work without validating
+        // anything that can change at runtime.
+        debug_assert!(self.shapes.get(shape as usize).is_some_and(|node| {
+            node.count == 2
+                && node.key == names::NAME
+                && node.attrs == ATTR_CONFIGURABLE
+                && self.shapes.get(node.parent as usize).is_some_and(|parent| {
+                    parent.count == 1
+                        && parent.key == names::LENGTH
+                        && parent.attrs == ATTR_CONFIGURABLE
+                })
+        }));
+        if !matches!(record.kind, Kind::Closure { .. })
+            || record.shape != ROOT_SHAPE
+            || record.slot_cap() != 0
+        {
+            return Err(Fault::Internal("invalid closure function layout"));
+        }
+        self.initialize_two_slot_function(handle, shape, length, name)
+    }
+
+    /// Creates a closure whose `length` and `name` are the standard ones of its code, given the
+    /// shape an earlier closure learned. All such closures borrow one run of slots.
+    pub(crate) fn alloc_closure_with_shape(
+        &mut self,
+        proto: Value,
+        code: u32,
+        env: u32,
+        shape: u32,
+        length: Value,
+        name: Value,
+    ) -> HeapResult<ObjRef> {
+        debug_assert!(self.shapes.get(shape as usize).is_some_and(|node| {
+            node.count == 2
+                && node.key == names::NAME
+                && node.attrs == ATTR_CONFIGURABLE
+                && self.shapes.get(node.parent as usize).is_some_and(|parent| {
+                    parent.count == 1
+                        && parent.key == names::LENGTH
+                        && parent.attrs == ATTR_CONFIGURABLE
+                })
+        }));
+        let run = match self.closure_runs.get(code as usize) {
+            Some(&run) if run != NO_OBJECT => run,
+            _ => self.new_closure_run(code, length, name)?,
+        };
+        let closure = self.alloc_object(proto, Kind::Closure { code, env })?;
+        let object = self.object_mut(closure)?;
+        object.slots = run;
+        object.shape = shape;
+        Ok(closure)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn new_closure_run(&mut self, code: u32, length: Value, name: Value) -> HeapResult<u32> {
+        let index = code as usize;
+        if index >= self.closure_runs.len() {
+            let missing = index + 1 - self.closure_runs.len();
+            let used = self.used_bytes();
+            self.accounted += reserve(&mut self.closure_runs, missing, used, self.limit)?;
+            self.closure_runs.resize(index + 1, NO_OBJECT);
+        }
+        let run = self.alloc_run(2, true)?;
+        for (cell, value) in self.slots.iter_mut().skip(run as usize).zip([length, name]) {
+            *cell = value;
+        }
+        self.closure_runs[index] = run;
+        Ok(run)
+    }
+
+    /// Adds a new own property. The caller has established that `key` is not present.
+    /// Returns the previous shape and the slot, for inline-cache updates.
+    pub fn add_property(
+        &mut self,
+        handle: ObjRef,
+        key: Atom,
+        value: Value,
+    ) -> HeapResult<(u32, u32)> {
+        self.add_property_with(handle, key, value, ATTR_DEFAULT)
+    }
+
+    /// Adds a new own property with the given attribute bits. Immutable descriptor
+    /// layouts are shared in shapes; a later descriptor mutation uses a dictionary.
+    pub fn add_property_with(
+        &mut self,
+        handle: ObjRef,
+        key: Atom,
+        value: Value,
+        attrs: u8,
+    ) -> HeapResult<(u32, u32)> {
+        self.allocated = true;
+        let object = *self.object(handle)?;
+        self.note_restriction(&object, key, attrs);
+        let count = self.property_count(&object);
+        if object.shape & DICT_FLAG == 0 && count >= DICTIONARY_THRESHOLD {
+            self.convert_to_dictionary(handle)?;
+        }
+        let object = *self.object(handle)?;
+        self.ensure_slot_capacity(handle, count + 1)?;
+        if object.shape & DICT_FLAG != 0 {
+            let index = (object.shape & !DICT_FLAG) as usize;
+            let dict = self
+                .dicts
+                .get(index)
+                .ok_or(Fault::Internal("bad dictionary"))?;
+            let before = dict_bytes(dict);
+            let keys_cap = if dict.keys.len() < dict.keys.capacity() {
+                dict.keys.capacity()
+            } else {
+                dict.keys.capacity().saturating_mul(2).max(4)
+            };
+            let after = keys_cap * (core::mem::size_of::<Atom>() + core::mem::size_of::<u8>())
+                + table_bytes_after_insert(dict.index.len(), dict.index.capacity(), ENTRY_BYTES);
+            self.charge(after - before)?;
+            let dict = self
+                .dicts
+                .get_mut(index)
+                .ok_or(Fault::Internal("bad dictionary"))?;
+            let len = dict.keys.len();
+            dict.keys
+                .try_reserve_exact(keys_cap - len)
+                .map_err(|_| Fault::OutOfMemory)?;
+            dict.attrs
+                .try_reserve_exact(keys_cap - len)
+                .map_err(|_| Fault::OutOfMemory)?;
+            dict.index.try_reserve(1).map_err(|_| Fault::OutOfMemory)?;
+            dict.keys.push(key);
+            dict.attrs.push(attrs);
+            dict.index.insert(key, count);
+            let now = dict_bytes(dict);
+            debug_assert!(now <= after, "dictionary outgrew its charge");
+            self.accounted = self.accounted + now - before;
+        } else {
+            let next = self.shape_transition(object.shape, key, attrs)?;
+            self.object_mut(handle)?.shape = next;
+        }
+        self.set_slot_value(handle, count, value)?;
+        Ok((object.shape, count))
+    }
+
+    /// Applies a cached add-property transition. The result is `false`, with nothing changed, if
+    /// the object has no room for the property and gets none.
+    #[inline]
+    pub fn try_cached_add(
+        &mut self,
+        handle: ObjRef,
+        new_shape: u32,
+        slot: u32,
+        value: Value,
+    ) -> bool {
+        let Some(object) = self.objects.get(handle.0 as usize) else {
+            return false;
+        };
+        if slot >= object.slot_cap() && self.ensure_slot_capacity(handle, slot + 1).is_err() {
+            return false;
+        }
+        let Some(object) = self.objects.get_mut(handle.0 as usize) else {
+            return false;
+        };
+        let Some(cell) = self.slots.get_mut((object.slots + slot) as usize) else {
+            return false;
+        };
+        *cell = value;
+        object.shape = new_shape;
+        true
+    }
+
+    fn convert_to_dictionary(&mut self, handle: ObjRef) -> HeapResult<()> {
+        let object = *self.object(handle)?;
+        let count = self.property_count(&object) as usize;
+        // The dictionary payload and any growth of the dictionary list are one allocation.
+        // Check before building the key table, so a failing conversion allocates nothing.
+        let bytes = count
+            .checked_mul(core::mem::size_of::<Atom>() + core::mem::size_of::<u8>())
+            .and_then(|keys| keys.checked_add(layout_bytes(buckets_for(count), ENTRY_BYTES)))
+            .ok_or(Fault::OutOfMemory)?;
+        let used_with_payload = self.charged_total(bytes)?;
+        let mut keys = Vec::new();
+        keys.try_reserve_exact(count)
+            .map_err(|_| Fault::OutOfMemory)?;
+        keys.resize(count, Atom(0));
+        let mut attrs = Vec::new();
+        attrs
+            .try_reserve_exact(count)
+            .map_err(|_| Fault::OutOfMemory)?;
+        attrs.resize(count, ATTR_DEFAULT);
+        let mut shape = object.shape;
+        while shape != ROOT_SHAPE {
+            let node = self
+                .shapes
+                .get(shape as usize)
+                .ok_or(Fault::Internal("bad shape"))?;
+            if let Some(key) = keys.get_mut(node.count as usize - 1) {
+                *key = node.key;
+                attrs[node.count as usize - 1] = node.attrs;
+            }
+            shape = node.parent;
+        }
+        let mut index = IdMap::default();
+        index.try_reserve(count).map_err(|_| Fault::OutOfMemory)?;
+        index.extend(
+            keys.iter()
+                .enumerate()
+                .map(|(slot, &key)| (key, slot as u32)),
+        );
+        let dict = Dict { keys, attrs, index };
+        debug_assert!(dict_bytes(&dict) <= bytes, "dictionary outgrew its charge");
+        let bytes = dict_bytes(&dict);
+        self.accounted += reserve(&mut self.dicts, 1, used_with_payload, self.limit)?;
+        self.accounted += bytes;
+        let dict_index = u32::try_from(self.dicts.len()).map_err(|_| Fault::OutOfMemory)?;
+        self.dicts.push(dict);
+        self.object_mut(handle)?.shape = DICT_FLAG | dict_index;
+        Ok(())
+    }
+
+    // ------------------------------------------------------------------ elements
+
+    #[must_use]
+    pub fn element_len(object: &Object) -> u32 {
+        object.elem_len
+    }
+
+    pub fn element(&self, object: &Object, index: u32) -> HeapResult<Option<Value>> {
+        if index >= object.elem_len {
+            return Ok(None);
+        }
+        let value = self
+            .elems
+            .get((object.elems + index) as usize)
+            .copied()
+            .ok_or(Fault::Internal("element out of range"))?;
+        if value.is_hole() {
+            return Ok(None);
+        }
+        // Only mapped Arguments objects redirect a present dense element to
+        // an environment binding. Arrays and ordinary objects can return the
+        // slot directly without a second object-kind dispatch.
+        if !matches!(object.kind, Kind::Arguments { .. }) {
+            return Ok(Some(value));
+        }
+        match self.mapped_argument(object, index)? {
+            Some((env, slot)) => Ok(Some(self.env_get(env, slot)?)),
+            None => Ok(Some(value)),
+        }
+    }
+
+    /// Read an internal dense slot without hiding the HOLE sentinel. This is
+    /// for private WeakMap/WeakSet/FinalizationRegistry storage only: ordinary
+    /// JavaScript indexed reads must keep using `element`, which maps holes to
+    /// missing properties and handles mapped arguments.
+    pub(crate) fn internal_element(&self, object: &Object, index: u32) -> HeapResult<Value> {
+        if index >= object.elem_len {
+            return Err(Fault::Internal("internal element index out of bounds"));
+        }
+        let offset = (object.elems as usize)
+            .checked_add(index as usize)
+            .ok_or(Fault::Internal("internal element offset overflow"))?;
+        self.elems
+            .get(offset)
+            .copied()
+            .ok_or(Fault::Internal("internal element out of range"))
+    }
+
+    /// The environment and slot of the parameter that an arguments object's index is mapped to.
+    pub(crate) fn mapped_argument(
+        &self,
+        object: &Object,
+        index: u32,
+    ) -> HeapResult<Option<(ObjRef, u16)>> {
+        let Kind::Arguments { env, map } = object.kind else {
+            return Ok(None);
+        };
+        if env == NO_OBJECT || map == NO_OBJECT {
+            return Ok(None);
+        }
+        let table = self.object(ObjRef(map))?;
+        let Some(slot) = self.element(table, index)? else {
+            return Ok(None);
+        };
+        let slot = slot.as_number().ok_or(Fault::Internal("argument slot"))?;
+        Ok(Some((ObjRef(env), slot as u16)))
+    }
+
+    /// Maps the index of an arguments object to the parameter in `slot` of the environment `env`.
+    /// Only an index that has an element is mapped.
+    pub fn map_argument(
+        &mut self,
+        handle: ObjRef,
+        env: u32,
+        index: u32,
+        slot: u16,
+    ) -> HeapResult<()> {
+        let object = *self.object(handle)?;
+        let Kind::Arguments { map, .. } = object.kind else {
+            return Ok(());
+        };
+        if self.element(&object, index)?.is_none() {
+            return Ok(());
+        }
+        let table = if map == NO_OBJECT {
+            let table = self.alloc_object(Value::NULL, Kind::Ordinary)?;
+            self.object_mut(handle)?.kind = Kind::Arguments { env, map: table.0 };
+            table
+        } else {
+            ObjRef(map)
+        };
+        self.set_element(table, index, Value::number(f64::from(slot)))?;
+        Ok(())
+    }
+
+    /// Breaks the mapping of an arguments object's index, which then keeps its own value.
+    pub fn unmap_argument(&mut self, handle: ObjRef, index: u32) -> HeapResult<()> {
+        let object = *self.object(handle)?;
+        if self.mapped_argument(&object, index)?.is_none() {
+            return Ok(());
+        }
+        if let Kind::Arguments { map, .. } = object.kind {
+            self.set_element(ObjRef(map), index, Value::HOLE)?;
+        }
+        Ok(())
+    }
+
+    /// Writes an element, growing densely, and writes the parameter an arguments object maps the
+    /// index to. Returns `false` when the index is too sparse for the dense representation.
+    pub fn set_element(&mut self, handle: ObjRef, index: u32, value: Value) -> HeapResult<bool> {
+        if !self.store_element(handle, index, value)? {
+            return Ok(false);
+        }
+        let mapping = match self.object(handle)? {
+            object if matches!(object.kind, Kind::Arguments { .. }) => {
+                self.mapped_argument(object, index)?
+            }
+            _ => None,
+        };
+        if let Some((env, slot)) = mapping {
+            self.env_set(env, slot, value)?;
+        }
+        Ok(true)
+    }
+
+    /// Reserves one dense element run for an array whose size is already known. Array literals
+    /// and array constructors can avoid intermediate doubled runs and their compaction cost.
+    /// The unused capacity contains holes and is not visible until element_len grows.
+    pub fn reserve_element_capacity(&mut self, handle: ObjRef, capacity: u32) -> HeapResult<()> {
+        let object = *self.object(handle)?;
+        if capacity <= object.elem_cap() {
+            return Ok(());
+        }
+        let capacity = capacity_for(capacity)?;
+        self.allocated = true;
+        let (used, limit) = (self.used_bytes(), self.limit);
+        let (start, added) = if matches!(object.kind, Kind::Bytes(_)) {
+            grow_run(&mut self.words, &object, capacity, 0, used, limit)?
+        } else {
+            grow_run(&mut self.elems, &object, capacity, Value::HOLE, used, limit)?
+        };
+        self.accounted += added;
+        let record = self.object_mut(handle)?;
+        record.elems = start;
+        record.set_elem_cap(capacity);
+        Ok(())
+    }
+
+    /// Low-level dense element storage. Unlike set_element, this does not
+    /// synchronize mapped Arguments bindings; callers must prove that their
+    /// receiver is an ordinary Array with no such mapping.
+    pub(crate) fn store_element(
+        &mut self,
+        handle: ObjRef,
+        index: u32,
+        value: Value,
+    ) -> HeapResult<bool> {
+        let object = *self.object(handle)?;
+        if index < object.elem_len {
+            let cell = self
+                .elems
+                .get_mut((object.elems + index) as usize)
+                .ok_or(Fault::Internal("element out of range"))?;
+            *cell = value;
+            return Ok(true);
+        }
+        if index > object.elem_len.saturating_mul(2).saturating_add(1024) {
+            return Ok(false);
+        }
+        // Doubling the holes is only affordable while the store is small. Past this bound a
+        // jump of more than a run of holes stays in named properties.
+        if index >= DENSE_HOLE_LIMIT && index - object.elem_len > 1024 {
+            return Ok(false);
+        }
+        let new_len = index.checked_add(1).ok_or(Fault::OutOfMemory)?;
+        if new_len > object.elem_cap() {
+            let new_cap = new_len.max(object.elem_cap().saturating_mul(2)).max(4);
+            self.reserve_element_capacity(handle, new_cap)?;
+        }
+        let record = *self.object(handle)?;
+        for slot in record.elem_len..index {
+            if let Some(cell) = self.elems.get_mut((record.elems + slot) as usize) {
+                *cell = Value::HOLE;
+            }
+        }
+        let cell = self
+            .elems
+            .get_mut((record.elems + index) as usize)
+            .ok_or(Fault::Internal("element out of range"))?;
+        *cell = value;
+        self.object_mut(handle)?.elem_len = new_len;
+        Ok(true)
+    }
+
+    /// Allocates a record of `len` zero bytes.
+    pub(crate) fn alloc_bytes(&mut self, len: u32) -> HeapResult<ObjRef> {
+        let bytes = self.alloc_object(Value::NULL, Kind::Bytes(0))?;
+        self.resize_bytes(bytes, len)?;
+        Ok(bytes)
+    }
+
+    pub(crate) fn bytes_len(&self, bytes: ObjRef) -> HeapResult<u32> {
+        match self.object(bytes)?.kind {
+            Kind::Bytes(len) => Ok(len),
+            _ => Err(Fault::Internal("not a byte store")),
+        }
+    }
+
+    /// Changes the number of bytes. New ones are zero.
+    pub(crate) fn resize_bytes(&mut self, bytes: ObjRef, len: u32) -> HeapResult<()> {
+        let old_len = self.bytes_len(bytes)?;
+        let object = *self.object(bytes)?;
+        let count = len.div_ceil(8);
+        if len < old_len {
+            // The rest of the last word has to read as zero if the bytes grow back.
+            let rest = (count * 8 - len) as usize;
+            self.write_bytes(bytes, len as usize, rest, [0; 8])?;
+        } else {
+            self.reserve_bytes(bytes, len)?;
+            let start = self.object(bytes)?.elems as usize;
+            if let Some(added) = self
+                .words
+                .get_mut(start + object.elem_len as usize..start + count as usize)
+            {
+                added.fill(0);
+            }
+        }
+        let object = self.object_mut(bytes)?;
+        object.elem_len = count;
+        object.kind = Kind::Bytes(len);
+        Ok(())
+    }
+
+    /// Reserves room for `len` bytes. The first size is exact, as most buffers never change
+    /// theirs, and later ones leave room to grow.
+    pub(crate) fn reserve_bytes(&mut self, bytes: ObjRef, len: u32) -> HeapResult<()> {
+        let count = len.div_ceil(8);
+        let capacity = self.object(bytes)?.elem_cap();
+        if count <= capacity {
+            return Ok(());
+        }
+        self.reserve_element_capacity(bytes, count.max(capacity.saturating_add(capacity / 2)))
+    }
+
+    /// Reads up to eight bytes from `start`, into the low bytes of the result. Bytes past the end
+    /// read as zero.
+    #[inline]
+    pub(crate) fn read_bytes(
+        &self,
+        bytes: ObjRef,
+        start: usize,
+        count: usize,
+    ) -> HeapResult<[u8; 8]> {
+        let run = self.word_run(bytes)?;
+        let words = self.words.get(run).unwrap_or_default();
+        let (at, skipped) = (start / 8, start % 8);
+        let mut bits = words.get(at).map_or(0, |word| word >> (8 * skipped));
+        if skipped + count > 8 {
+            let next = words.get(at + 1).copied().unwrap_or(0);
+            bits |= next << (8 * (8 - skipped));
+        }
+        Ok((bits & byte_mask(count)).to_le_bytes())
+    }
+
+    /// Writes the low `count` bytes of `raw`, up to eight, from `start`. The caller has checked
+    /// the range: bytes past the last word are dropped.
+    #[inline]
+    pub(crate) fn write_bytes(
+        &mut self,
+        bytes: ObjRef,
+        start: usize,
+        count: usize,
+        raw: [u8; 8],
+    ) -> HeapResult<()> {
+        let run = self.word_run(bytes)?;
+        let words = self.words.get_mut(run).unwrap_or_default();
+        let (at, skipped) = (start / 8, start % 8);
+        let mask = byte_mask(count);
+        let bits = u64::from_le_bytes(raw) & mask;
+        if let Some(word) = words.get_mut(at) {
+            *word = *word & !(mask << (8 * skipped)) | bits << (8 * skipped);
+        }
+        if skipped + count > 8 {
+            let shift = 8 * (8 - skipped);
+            if let Some(word) = words.get_mut(at + 1) {
+                *word = *word & !(mask >> shift) | bits >> shift;
+            }
+        }
+        Ok(())
+    }
+
+    #[inline]
+    fn word_run(&self, bytes: ObjRef) -> HeapResult<core::ops::Range<usize>> {
+        let object = self.object(bytes)?;
+        if !matches!(object.kind, Kind::Bytes(_)) {
+            return Err(Fault::Internal("not a byte store"));
+        }
+        let start = object.elems as usize;
+        Ok(start..start + object.elem_len as usize)
+    }
+
+    pub fn truncate_elements(&mut self, handle: ObjRef, len: u32) -> HeapResult<()> {
+        let object = self.object_mut(handle)?;
+        object.elem_len = object.elem_len.min(len);
+        Ok(())
+    }
+
+    /// Discard a dense element prefix without allocating. The private Promise
+    /// queue uses this to compact consumed jobs. Array.prototype.shift may
+    /// also use it only after proving that all indexed properties are ordinary
+    /// dense slots/holes, no prototype interceptors exist, and length is the
+    /// virtual dense length; the caller owns those ECMAScript checks.
+    pub(crate) fn discard_element_prefix(&mut self, handle: ObjRef, count: u32) -> HeapResult<()> {
+        let object = *self.object(handle)?;
+        if count > object.elem_len {
+            return Err(Fault::Internal("element prefix exceeds length"));
+        }
+        let start = object.elems as usize;
+        let end = start
+            .checked_add(object.elem_len as usize)
+            .ok_or(Fault::Internal("element run overflow"))?;
+        if end > self.elems.len() {
+            return Err(Fault::Internal("element run out of bounds"));
+        }
+        self.elems.copy_within(start + count as usize..end, start);
+        self.object_mut(handle)?.elem_len -= count;
+        Ok(())
+    }
+
+    // ------------------------------------------------------------------ collection
+
+    /// Reserves `additional` items of collector scratch without aborting on allocation failure.
+    fn reserve_scratch<T>(&mut self, vec: &mut Vec<T>, additional: usize) -> HeapResult<()> {
+        #[cfg(test)]
+        if let Some(remaining) = self.fail_scratch_after.as_mut() {
+            if *remaining == 0 {
+                return Err(Fault::OutOfMemory);
+            }
+            *remaining -= 1;
+        }
+        vec.try_reserve_exact(additional)
+            .map_err(|_| Fault::OutOfMemory)
+    }
+
+    fn mark_bits(&mut self, len: usize) -> HeapResult<MarkBits> {
+        let flags = self.filled_scratch(len, false)?;
+        Ok(MarkBits { flags })
+    }
+
+    /// An empty set of live cells for a slab of `cells` cells.
+    fn runs(&mut self, cells: usize) -> HeapResult<Runs> {
+        let words = cells.div_ceil(64);
+        Ok(Runs {
+            words: self.filled_scratch(words, 0)?,
+            before: self.filled_scratch(words, 0)?,
+        })
+    }
+
+    fn filled_scratch<T: Clone>(&mut self, len: usize, value: T) -> HeapResult<Vec<T>> {
+        let mut vec = Vec::new();
+        self.reserve_scratch(&mut vec, len)?;
+        vec.resize(len, value);
+        Ok(vec)
+    }
+
+    /// Slot run length and new capacity of a live object after compaction. Compaction keeps
+    /// bounded headroom on growing runs: shrinking them to their exact length would make the
+    /// next append copy the whole run, and repeated collections quadratic.
+    fn compacted_runs(&self, object: &Object) -> (usize, u32, u32) {
+        let slot_count = if object.shape & DICT_FLAG != 0 {
+            self.dicts
+                .get((object.shape & !DICT_FLAG) as usize)
+                .map_or(0, |dict| dict.keys.len())
+        } else {
+            self.shapes
+                .get(object.shape as usize)
+                .map_or(0, |shape| shape.count as usize)
+        };
+        // A borrowed run stays borrowed, and all of it is kept.
+        let slot_cap = if object.slot_cap() < slot_count as u32 {
+            object.slot_cap()
+        } else {
+            trimmed_capacity(object.slot_cap(), slot_count as u32)
+        };
+        let elem_cap = trimmed_capacity(object.elem_cap(), object.elem_len);
+        (slot_count, slot_cap, elem_cap)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn collect(&mut self, roots: &mut dyn Roots) -> HeapResult<()> {
+        self.collect_if(roots, false).map(|_| ())
+    }
+
+    /// Marks from `roots`, compacts every arena and rewrites all handles.
+    ///
+    /// Collection runs in three phases: marking, which does not mutate the heap; planning,
+    /// which reserves every scratch buffer; and committing, which allocates nothing. Live
+    /// entries keep their order and slide to the start of their arena, so the peak is the arenas
+    /// themselves plus a few bytes for each entry. If any reservation fails, the heap is left exactly as it was and
+    /// `OutOfMemory` is returned, so allocation pressure never aborts the process. (Roots may
+    /// already have released code that cannot run; that code is unreachable either way.)
+    ///
+    /// If `worth_it` is set and marking finds so little dead that moving everything else would be
+    /// a waste, nothing is freed, as if no collection had run, and the result is `false`. The
+    /// trigger is set from what is alive, so the heap grows no larger than it would have.
+    pub(crate) fn collect_if(&mut self, roots: &mut dyn Roots, worth_it: bool) -> HeapResult<bool> {
+        let result = self.try_collect(roots, worth_it);
+        let released = roots.take_released_bytes();
+        self.release_external(released);
+        if result.is_err() {
+            self.collections_skipped += 1;
+        }
+        // Advance the trigger either way, so a failing collection is not retried at every
+        // safepoint.
+        self.release_spare();
+        self.spare_name_bytes = self.spare_name_bytes_now();
+        let live = self.live_bytes() - result.as_ref().map_or(0, |spared| spared.unwrap_or(0));
+        // Half as much garbage as live data: compaction in place is cheap enough for that.
+        // Near the limit the trigger stays halfway between the live bytes and the limit, so that
+        // garbage is collected before an allocation fails, yet never at every safepoint.
+        self.gc_threshold = live
+            .saturating_add(live / 2)
+            .max(MIN_GC_THRESHOLD)
+            .min(live.midpoint(self.limit));
+        self.full_threshold = self.used_bytes().midpoint(self.limit);
+        result.map(|spared| spared.is_none())
+    }
+
+    /// The bytes that [`Self::few_dead_bytes`] cannot tell to be dead or alive.
+    fn uncounted_bytes_now(&self) -> usize {
+        let shapes = self.shapes.len() - self.free_shapes.len();
+        self.external + self.atoms.bytes - self.atoms.spare_bytes()
+            + shapes * core::mem::size_of::<Shape>()
+    }
+
+    /// The bytes that marking has found dead, if they are few enough to leave them. A rope's
+    /// parts are not marked yet and count as dead, and so does the room that a trimmed run would
+    /// lose. What cannot be counted here must not have grown much since the last collection.
+    fn few_dead_bytes(
+        &self,
+        marker: &Marker,
+        slots: &Runs,
+        elems: &Runs,
+        words: &Runs,
+        dicts: usize,
+    ) -> Option<usize> {
+        fn dead<T>(arena: &[T], live: usize) -> usize {
+            (arena.len() - live) * core::mem::size_of::<T>()
+        }
+        let used = self.used_bytes();
+        let most = self.live_bytes() / 8;
+        if used > self.limit / 2
+            || dicts != self.dicts.len()
+            || self.uncounted_bytes_now() > self.uncounted_bytes + most / 2
+        {
+            return None;
+        }
+        let mut bytes = dead(&self.objects, marker.objects.count())
+            + dead(&self.envs, marker.envs.count())
+            + dead(&self.slots, slots.count())
+            + dead(&self.elems, elems.count())
+            + dead(&self.words, words.count());
+        if bytes > most {
+            return None;
+        }
+        for (string, live) in self.strings.iter().zip(&marker.strings.flags) {
+            if !live {
+                bytes += core::mem::size_of::<StrEntry>() + string.payload_bytes();
+            }
+        }
+        (bytes <= most).then_some(bytes)
+    }
+
+    /// Host polling hook. A cleared registry target remains in its private
+    /// cells until a separately scheduled cleanup task consumes the held value.
+    /// This does not execute JavaScript and does not allocate.
+    pub(crate) fn has_pending_finalization(&self) -> bool {
+        self.objects.iter().enumerate().any(|(index, object)| {
+            if !matches!(object.kind, Kind::FinalizationRegistry { .. }) {
+                return false;
+            }
+            let cells = self
+                .get_own(ObjRef(index as u32), names::REGISTRY_CELLS)
+                .ok()
+                .flatten()
+                .and_then(Value::as_object);
+            let Some(cells) = cells else {
+                return false;
+            };
+            let Ok(record) = self.object(cells) else {
+                return false;
+            };
+            // `element` hides HOLE as None, but a cleared target is represented
+            // by precisely that sentinel in a private registry triple.
+            (0..record.elem_len - record.elem_len % 3)
+                .step_by(3)
+                .any(|index| {
+                    self.internal_element(record, index)
+                        .is_ok_and(Value::is_hole)
+                })
+        })
+    }
+
+    /// Native RegExp entries are indexed by live RegExp heap objects. After
+    /// collection, this iterator contains only indices that must remain valid;
+    /// the VM can discard every other compiled pattern.
+    /// The `Vm::shared_blocks` entries that SharedArrayBuffers of this heap use.
+    pub(crate) fn live_shared_blocks(&self) -> impl Iterator<Item = u32> + '_ {
+        self.objects.iter().filter_map(|object| match object.kind {
+            Kind::ArrayBuffer {
+                shared: true,
+                block,
+                ..
+            } => Some(block),
+            _ => None,
+        })
+    }
+
+    pub(crate) fn live_regexp_indices(&self) -> impl Iterator<Item = u32> + '_ {
+        self.objects.iter().filter_map(|object| match object.kind {
+            Kind::RegExp { index, .. } => Some(index),
+            _ => None,
+        })
+    }
+
+    /// Rewrite native cache indices after the VM has prepared a complete,
+    /// fallible-to-allocate remapping. The caller has already verified every
+    /// live index, so no allocation or failure is possible in this commit.
+    pub(crate) fn remap_regexp_indices(&mut self, mapping: &[u32]) {
+        for object in &mut self.objects {
+            if let Kind::RegExp {
+                index,
+                realm,
+                legacy,
+            } = object.kind
+            {
+                debug_assert_ne!(mapping[index as usize], u32::MAX);
+                object.kind = Kind::RegExp {
+                    index: mapping[index as usize],
+                    realm,
+                    legacy,
+                };
+            }
+        }
+    }
+
+    /// The result is the number of dead bytes if [`Self::collect_if`] should leave them.
+    fn try_collect(&mut self, roots: &mut dyn Roots, worth_it: bool) -> HeapResult<Option<usize>> {
+        debug_assert_eq!(self.accounted, self.recount(), "heap accounting drifted");
+        let used_before = self.used_bytes();
+        // ---- mark: no heap mutation
+        let object_count = self.objects.len();
+        let env_count = self.envs.len();
+        let string_count = self.strings.len();
+        let mut marker = Marker {
+            objects: self.mark_bits(object_count)?,
+            envs: self.mark_bits(env_count)?,
+            strings: self.mark_bits(string_count)?,
+            stack: Vec::new(),
+            symbols: None,
+        };
+        if self.weak_symbols {
+            marker.symbols = Some(self.live_symbols(roots)?);
+        }
+        // Each record is pushed at most once, so the stack never reallocates.
+        self.reserve_scratch(&mut marker.stack, object_count + env_count)?;
+        // Ephemeron waiters are GC-temporary. Once a key is marked, only the
+        // values waiting on that key are activated; no repeated global scan.
+        // The head table is allocated only if a live WeakMap needs it.
+        let mut ephemeron_heads: Vec<u32> = Vec::new();
+        let mut ephemeron_waiters: Vec<(Value, u32)> = Vec::new();
+        roots.visit(&mut |value| marker.value(*value));
+        // Marking visits each live object exactly once, so it also marks the cells it keeps
+        // and records which code live closures use (each code index once).
+        let mut slot_runs = self.runs(self.slots.len())?;
+        let mut elem_runs = self.runs(self.elems.len())?;
+        let mut word_runs = self.runs(self.words.len())?;
+        let mut dict_total = 0_usize;
+        let mut code_seen: Vec<bool> = Vec::new();
+        let mut closure_codes: Vec<u32> = Vec::new();
+        // Every object of a realm can reach a function of that realm, so a realm lives as long as
+        // an object that names it. One that is only found now brings its own objects.
+        let realm_count = roots.realm_count();
+        let mut realms = LiveRealms {
+            live: Vec::new(),
+            pending: Vec::new(),
+        };
+        if realm_count != 0 {
+            realms.live = self.filled_scratch(realm_count, false)?;
+            self.reserve_scratch(&mut realms.pending, realm_count)?;
+            roots.held_realms(&mut |realm| realms.hold(realm));
+        }
+        loop {
+            let Some(index) = marker.stack.pop() else {
+                if let Some(symbols) = &mut marker.symbols {
+                    if let Some(symbol) = symbols.pending.pop() {
+                        let first = symbols.waiters.get_mut(symbol as usize);
+                        let mut waiter =
+                            first.map_or(NO_OBJECT, |first| core::mem::replace(first, NO_OBJECT));
+                        while waiter != NO_OBJECT {
+                            let (value, next) = ephemeron_waiters[waiter as usize];
+                            marker.value(value);
+                            waiter = next;
+                        }
+                        continue;
+                    }
+                }
+                let Some(realm) = realms.pending.pop() else {
+                    break;
+                };
+                roots.visit_realm(realm, &mut |value| marker.value(*value));
+                continue;
+            };
+            if index & ENV_BIT != 0 {
+                if let Some(env) = self.envs.get((index & !ENV_BIT) as usize) {
+                    marker.handle(env.parent);
+                    if env.size > 1 {
+                        slot_runs.mark(env.run(), env.size);
+                        let start = env.run() as usize;
+                        if let Some(run) = self.slots.get(start..start + env.size as usize) {
+                            for &value in run {
+                                marker.value(value);
+                            }
+                        }
+                    } else {
+                        marker.value(env.binding);
+                    }
+                }
+                continue;
+            }
+            if let Some(head) = ephemeron_heads.get_mut(index as usize) {
+                let mut pending = core::mem::replace(head, NO_OBJECT);
+                while pending != NO_OBJECT {
+                    let (value, next) = ephemeron_waiters[pending as usize];
+                    marker.value(value);
+                    pending = next;
+                }
+            }
+            let Some(object) = self.objects.get(index as usize).copied() else {
+                continue;
+            };
+            let (slot_count, slot_cap, elem_cap) = self.compacted_runs(&object);
+            slot_runs.mark(object.slots, slot_cap.max(slot_count as u32));
+            let has_words = matches!(object.kind, Kind::Bytes(_));
+            if has_words {
+                word_runs.mark(object.elems, elem_cap);
+            } else {
+                elem_runs.mark(object.elems, elem_cap);
+            }
+            dict_total += usize::from(object.shape & DICT_FLAG != 0);
+            if let Kind::Closure { code, .. } = object.kind {
+                let code = code as usize;
+                if code >= code_seen.len() {
+                    let grow = (code + 1).max(code_seen.len() * 2) - code_seen.len();
+                    self.reserve_scratch(&mut code_seen, grow)?;
+                    code_seen.resize(code_seen.len() + grow, false);
+                }
+                if let Some(seen) = code_seen.get_mut(code) {
+                    if !*seen {
+                        *seen = true;
+                        self.reserve_scratch(&mut closure_codes, 1)?;
+                        closure_codes.push(code as u32);
+                    }
+                }
+            }
+            if realm_count != 0 {
+                let realm = match object.kind {
+                    Kind::Native(_, realm)
+                    | Kind::Wrapped { realm, .. }
+                    | Kind::RegExp { realm, .. }
+                    | Kind::ShadowRealm { realm } => Some(realm),
+                    Kind::Closure { code, .. } => roots.code_realm(code),
+                    Kind::ModuleNamespace(module) => roots.module_realm(module),
+                    _ => None,
+                };
+                if let Some(realm) = realm {
+                    realms.hold(realm);
+                }
+            }
+            if let Some(symbols) = &mut marker.symbols {
+                self.mark_keys(&object, symbols);
+            }
+            marker.handle(object.proto);
+            match object.kind {
+                Kind::FinalizationRegistry { .. } => {
+                    if let Some(callback) = object.kind.cleanup_callback() {
+                        marker.value(callback);
+                    }
+                }
+                Kind::Wrapper { .. } => {
+                    if let Some(value) = object.kind.wrapped_value() {
+                        marker.value(value);
+                    }
+                }
+                Kind::Temporal { data, .. } | Kind::Intl { data, .. } => {
+                    marker.handle(data);
+                }
+                Kind::Wrapped { target, .. } => {
+                    marker.handle(target);
+                }
+                Kind::ArrayBuffer {
+                    shared: false,
+                    block: data,
+                    ..
+                }
+                | Kind::Bound { data } => {
+                    marker.handle(data);
+                }
+                Kind::Accessor { get, set } => {
+                    for target in [get, set] {
+                        marker.handle(target);
+                    }
+                }
+                Kind::Closure { env, .. } => {
+                    marker.handle(env);
+                }
+                Kind::Arguments { env, map } => {
+                    for part in [env, map] {
+                        marker.handle(part);
+                    }
+                }
+                Kind::TypedArray { buffer, .. } => {
+                    marker.handle(buffer);
+                }
+                Kind::Proxy { target, handler } => {
+                    for part in [target, handler] {
+                        marker.handle(part);
+                    }
+                }
+                _ => {}
+            }
+            let start = object.slots as usize;
+            if let Some(slots) = self.slots.get(start..start + slot_count) {
+                for &value in slots {
+                    marker.value(value);
+                }
+            }
+            if has_words {
+                continue;
+            }
+            if matches!(object.kind, Kind::WeakMapEntries) {
+                if ephemeron_heads.is_empty() && object_count != 0 {
+                    ephemeron_heads = self.filled_scratch(object_count, NO_OBJECT)?;
+                }
+                // Reserve before borrowing the element slab. Worst-case scratch
+                // is one pending entry per ephemeron and remains fallible.
+                self.reserve_scratch(&mut ephemeron_waiters, object.elem_len as usize / 3)?;
+            }
+            let start = object.elems as usize;
+            if let Some(elems) = self.elems.get(start..start + object.elem_len as usize) {
+                match object.kind {
+                    Kind::RegistryCells => {
+                        for &held in elems.iter().skip(1).step_by(3) {
+                            marker.value(held);
+                        }
+                    }
+                    Kind::WeakMapEntries => {
+                        for triple in elems.chunks_exact(3) {
+                            let key = triple[0];
+                            if key.is_hole() {
+                                continue;
+                            }
+                            let value = triple[1];
+                            if let Some(key_object) = key.as_object() {
+                                let key_index = key_object.0 as usize;
+                                if marker.objects.get(key_index) {
+                                    marker.value(value);
+                                } else if let Some(head) = ephemeron_heads.get_mut(key_index) {
+                                    let next = *head;
+                                    *head = ephemeron_waiters.len() as u32;
+                                    ephemeron_waiters.push((value, next));
+                                }
+                            } else if let (Some(symbol), Some(symbols)) =
+                                (key.as_symbol(), &mut marker.symbols)
+                            {
+                                let symbol = symbol as usize;
+                                if symbols.names.atoms.get(symbol) == Some(&true) {
+                                    marker.value(value);
+                                } else if let Some(first) = symbols.waiters.get_mut(symbol) {
+                                    let next = *first;
+                                    *first = ephemeron_waiters.len() as u32;
+                                    ephemeron_waiters.push((value, next));
+                                }
+                            }
+                        }
+                    }
+                    Kind::WeakSetEntries => { /* Members are weak; links are numbers. */ }
+                    _ => {
+                        for &value in elems {
+                            marker.value(value);
+                        }
+                    }
+                }
+            }
+        }
+        if worth_it {
+            // So far nothing has changed, neither in the heap nor in what the roots keep.
+            let spared =
+                self.few_dead_bytes(&marker, &slot_runs, &elem_runs, &word_runs, dict_total);
+            if spared.is_some() {
+                return Ok(spared);
+            }
+        }
+        if realm_count != 0 {
+            roots.free_realms(&realms.live);
+        }
+        roots.visit_code(&closure_codes, &mut |value| {
+            marker.value(*value);
+        });
+        debug_assert!(
+            marker.stack.is_empty(),
+            "code constants must not refer to objects"
+        );
+        // Strings reference only strings (rope children), so they are traced after objects.
+        // Each string is pushed at most once.
+        let mut pending: Vec<u32> = Vec::new();
+        self.reserve_scratch(&mut pending, string_count)?;
+        pending.extend(
+            (0..string_count)
+                .filter(|&index| {
+                    marker.strings.get(index)
+                        && matches!(self.strings.get(index), Some(StrEntry::Rope { .. }))
+                })
+                .map(|index| index as u32),
+        );
+        while let Some(index) = pending.pop() {
+            if let Some(&StrEntry::Rope { left, right, .. }) = self.strings.get(index as usize) {
+                for child in [left, right] {
+                    if marker.strings.insert(child.0 as usize) {
+                        pending.push(child.0);
+                    }
+                }
+            }
+        }
+
+        marker.stack = Vec::new();
+        // ---- plan: forwarding maps, all reserved fallibly
+        let mut forwarding = Forwarding {
+            objects: self.runs(object_count)?,
+            envs: self.runs(env_count)?,
+            strings: self.runs(string_count)?,
+        };
+        marker.objects.number(&mut forwarding.objects);
+        marker.envs.number(&mut forwarding.envs);
+        marker.strings.number(&mut forwarding.strings);
+        let mut dicts = Vec::new();
+        self.reserve_scratch(&mut dicts, dict_total)?;
+        let slot_total = slot_runs.plan();
+        let elem_total = elem_runs.plan();
+        let word_total = word_runs.plan();
+
+        // ---- commit: nothing below allocates
+        // Dead weak referents use HOLE, never a stale forwarded object index.
+        let weak_symbols = core::cell::Cell::new(false);
+        let forward_weak = |value: Value| -> Value {
+            if let Some(handle) = value.as_object() {
+                let index = forwarding.handle(handle.0);
+                if index == NO_OBJECT {
+                    Value::HOLE
+                } else {
+                    Value::object(ObjRef(index))
+                }
+            } else if let (Some(symbol), Some(symbols)) = (value.as_symbol(), &marker.symbols) {
+                if symbols.names.atoms.get(symbol as usize) == Some(&true) {
+                    weak_symbols.set(true);
+                    value
+                } else {
+                    Value::HOLE
+                }
+            } else {
+                value
+            }
+        };
+        // Live dictionaries are renumbered in live-object order, matching the move below.
+        let mut next_dict = 0_u32;
+        let mut live_objects = 0;
+        for index in marker.objects.ones() {
+            let Some(&object) = self.objects.get(index) else {
+                continue;
+            };
+            let object = &object;
+            let (slot_count, slot_cap, elem_cap) = self.compacted_runs(object);
+            let mut moved = *object;
+            moved.proto = forwarding.handle(object.proto);
+            moved.kind = match object.kind {
+                Kind::WeakRef { .. } => Kind::weak_ref(forward_weak(
+                    object.kind.weak_target().unwrap_or(Value::HOLE),
+                )),
+                Kind::FinalizationRegistry { .. } => Kind::finalization_registry(
+                    forwarding.value(object.kind.cleanup_callback().unwrap_or(Value::UNDEFINED)),
+                ),
+                Kind::Closure { code, env } => Kind::Closure {
+                    code,
+                    env: forwarding.handle(env),
+                },
+                Kind::Accessor { get, set } => Kind::Accessor {
+                    get: forwarding.handle(get),
+                    set: forwarding.handle(set),
+                },
+                Kind::Bound { data } => Kind::Bound {
+                    data: forwarding.handle(data),
+                },
+                Kind::ArrayBuffer {
+                    resizable,
+                    detached,
+                    shared: false,
+                    immutable,
+                    block,
+                } => Kind::ArrayBuffer {
+                    resizable,
+                    detached,
+                    shared: false,
+                    immutable,
+                    block: forwarding.handle(block),
+                },
+                Kind::Temporal { class, data } => Kind::Temporal {
+                    class,
+                    data: forwarding.handle(data),
+                },
+                Kind::Intl { class, data } => Kind::Intl {
+                    class,
+                    data: forwarding.handle(data),
+                },
+                Kind::Wrapped { target, realm } => Kind::Wrapped {
+                    target: forwarding.handle(target),
+                    realm,
+                },
+                Kind::Arguments { env, map } => Kind::Arguments {
+                    env: forwarding.handle(env),
+                    map: forwarding.handle(map),
+                },
+                Kind::TypedArray { element, buffer } => Kind::TypedArray {
+                    element,
+                    buffer: forwarding.handle(buffer),
+                },
+                Kind::Proxy { target, handler } => Kind::Proxy {
+                    target: forwarding.handle(target),
+                    handler: forwarding.handle(handler),
+                },
+                Kind::Wrapper { .. } => Kind::wrapper(
+                    forwarding.value(object.kind.wrapped_value().unwrap_or(Value::UNDEFINED)),
+                ),
+                other => other,
+            };
+            if object.shape & DICT_FLAG != 0 {
+                moved.shape = DICT_FLAG | next_dict;
+                next_dict += 1;
+                // `compacted_runs` above was this dictionary's last reader.
+                if let Some(dict) = self.dicts.get_mut((object.shape & !DICT_FLAG) as usize) {
+                    dicts.push(core::mem::replace(
+                        dict,
+                        Dict {
+                            keys: Vec::new(),
+                            attrs: Vec::new(),
+                            index: IdMap::default(),
+                        },
+                    ));
+                }
+            }
+            // The runs are prepared where they are; the slabs slide once every object is done.
+            // Headroom may hold old values, whose handles would be meaningless after this.
+            moved.slots = slot_runs.forward(object.slots);
+            moved.set_slot_cap(slot_cap);
+            let start = object.slots as usize;
+            if let Some(headroom) = self
+                .slots
+                .get_mut(start + slot_count..start + slot_cap as usize)
+            {
+                headroom.fill(Value::UNDEFINED);
+            }
+            moved.set_elem_cap(elem_cap);
+            let start = object.elems as usize;
+            let mut len = object.elem_len as usize;
+            let mut headroom_end = start + elem_cap as usize;
+            if matches!(object.kind, Kind::Bytes(_)) {
+                moved.elems = word_runs.forward(object.elems);
+                (len, headroom_end) = (0, start);
+            } else {
+                moved.elems = elem_runs.forward(object.elems);
+            }
+            if let Some(headroom) = self.elems.get_mut(start + len..headroom_end) {
+                headroom.fill(Value::HOLE);
+            }
+            if let Some(run) = self.elems.get_mut(start..start + len) {
+                // Only a referent that died changes here. The slide forwards the others.
+                let dead = |value: Value| forward_weak(value).is_hole();
+                match object.kind {
+                    Kind::RegistryCells => {
+                        for cell in run.chunks_exact_mut(3) {
+                            if dead(cell[0]) {
+                                cell[0] = Value::HOLE;
+                            }
+                            if dead(cell[2]) {
+                                cell[2] = Value::UNDEFINED;
+                            }
+                        }
+                    }
+                    Kind::WeakMapEntries | Kind::WeakSetEntries => {
+                        for entry in run.chunks_exact_mut(3) {
+                            if dead(entry[0]) {
+                                entry[0] = Value::HOLE;
+                                entry[1] = Value::UNDEFINED;
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(slot) = self.objects.get_mut(live_objects) {
+                *slot = moved;
+            }
+            live_objects += 1;
+        }
+        self.objects.truncate(live_objects);
+        let mut live_envs = 0;
+        for index in marker.envs.ones() {
+            let Some(&env) = self.envs.get(index) else {
+                continue;
+            };
+            if let Some(slot) = self.envs.get_mut(live_envs) {
+                *slot = Env {
+                    parent: forwarding.handle(env.parent),
+                    size: env.size,
+                    binding: if env.size > 1 {
+                        Value::from_bits(u64::from(slot_runs.forward(env.run())))
+                    } else {
+                        forwarding.value(env.binding)
+                    },
+                };
+            }
+            live_envs += 1;
+        }
+        self.envs.truncate(live_envs);
+        let forward = |value: Value| forwarding.value(value);
+        for run in &mut self.closure_runs {
+            *run = slot_runs.position(*run).unwrap_or(NO_OBJECT);
+        }
+        slot_runs.slide(&mut self.slots, forward);
+        elem_runs.slide(&mut self.elems, forward);
+        word_runs.slide(&mut self.words, |word| word);
+        let mut live_strings = 0;
+        for index in marker.strings.ones() {
+            self.strings.swap(live_strings, index);
+            if let Some(StrEntry::Rope { left, right, .. }) = self.strings.get_mut(live_strings) {
+                *left = forwarding.string(*left);
+                *right = forwarding.string(*right);
+            }
+            live_strings += 1;
+        }
+        self.strings.truncate(live_strings);
+        debug_assert!(
+            self.slots.len() == slot_total
+                && self.elems.len() == elem_total
+                && self.words.len() == word_total
+                && dicts.len() == dict_total,
+            "compaction must keep exactly the live cells"
+        );
+        self.string_bytes = self.strings.iter().map(StrEntry::payload_bytes).sum();
+        self.dicts = dicts;
+        self.accounted = self.recount();
+        roots.visit(&mut |value| *value = forwarding.value(*value));
+        for (realm, _) in realms.live.iter().enumerate().filter(|(_, live)| **live) {
+            roots.visit_realm(realm as u16, &mut |value| *value = forwarding.value(*value));
+        }
+        roots.visit_code(&closure_codes, &mut |value| {
+            *value = forwarding.value(*value);
+        });
+        roots.forward_weak(&forwarding);
+        drop(forwarding);
+        self.collections += 1;
+        self.weak_symbols = weak_symbols.get();
+        self.sweep_names(roots, used_before);
+        self.uncounted_bytes = self.uncounted_bytes_now();
+        Ok(None)
+    }
+
+    /// Notes that a weak reference to a symbol may exist, so that collections look for the
+    /// symbols that are alive.
+    pub(crate) fn note_weak_symbol(&mut self) {
+        self.weak_symbols = true;
+    }
+
+    /// The symbols that live whatever the heap refers to, with room for the others.
+    fn live_symbols(&mut self, roots: &mut dyn Roots) -> HeapResult<LiveSymbols> {
+        let count = self.atoms.names.len();
+        let mut symbols = LiveSymbols {
+            names: LiveNames {
+                atoms: self.filled_scratch(count, false)?,
+                shapes: self.filled_scratch(self.shapes.len(), false)?,
+            },
+            pending: Vec::new(),
+            waiters: self.filled_scratch(count, NO_OBJECT)?,
+        };
+        self.reserve_scratch(&mut symbols.pending, count)?;
+        roots.visit_names(&mut symbols.names);
+        for atom in self.atoms.registry.values() {
+            symbols.names.atom(*atom);
+        }
+        // From here on this says whether the keys of a shape are marked.
+        symbols.names.shapes.fill(false);
+        symbols.names.atoms[..self.atoms.built_in].fill(true);
+        Ok(symbols)
+    }
+
+    /// Marks the property keys of a live object.
+    fn mark_keys(&self, object: &Object, symbols: &mut LiveSymbols) {
+        if object.shape & DICT_FLAG != 0 {
+            if let Some(dict) = self.dicts.get((object.shape & !DICT_FLAG) as usize) {
+                dict.keys.iter().for_each(|&key| symbols.atom(key));
+            }
+            return;
+        }
+        let mut shape = object.shape;
+        while shape != ROOT_SHAPE {
+            let (Some(marked), Some(node)) = (
+                symbols.names.shapes.get_mut(shape as usize),
+                self.shapes.get(shape as usize),
+            ) else {
+                return;
+            };
+            if core::mem::replace(marked, true) {
+                return;
+            }
+            symbols.atom(node.key);
+            shape = node.parent;
+        }
+    }
+
+    /// Bytes of the names and shapes.
+    fn name_bytes(&self) -> usize {
+        self.atoms.bytes
+            + vec_bytes(&self.shapes)
+            + self
+                .shapes
+                .iter()
+                .map(|shape| transition_bytes(&shape.transitions))
+                .sum::<usize>()
+    }
+
+    /// Frees the names and shapes that nothing uses, given the bytes in use before this
+    /// collection. It reads every cell once more, so it happens only
+    /// - when their number has doubled since the last time,
+    /// - when they take a quarter of the heap and most of the other data has gone since then,
+    /// - when they take an eighth of a heap that is half full, and a sixteenth of the limit has
+    ///   been allocated since then, or
+    /// - when the host asks for it.
+    ///
+    /// Without memory for that, all of them stay.
+    fn sweep_names(&mut self, roots: &mut dyn Roots, used_before: usize) {
+        self.allocated_since_sweep += used_before.saturating_sub(self.used_after_collection);
+        let used = self.used_bytes();
+        let count = self.atoms.live_count() + self.shapes.len() - self.free_shapes.len();
+        let mut due = self.sweep_due || count > 2 * self.swept_names + 2048;
+        if !due {
+            let others = used - self.atoms.bytes - vec_bytes(&self.shapes);
+            self.most_other_bytes = self.most_other_bytes.max(others);
+            let shrunk = others < self.most_other_bytes / 2;
+            let short = used > self.limit / 2 && self.allocated_since_sweep >= self.limit / 16;
+            if shrunk || short {
+                due = self.name_bytes() > used / if shrunk { 4 } else { 8 };
+            }
+        }
+        if due && self.try_sweep_names(roots).is_ok() {
+            self.sweep_due = false;
+            self.allocated_since_sweep = 0;
+            self.swept_names = self.atoms.live_count() + self.shapes.len() - self.free_shapes.len();
+            self.most_other_bytes = self.used_bytes() - self.atoms.bytes - vec_bytes(&self.shapes);
+        }
+        self.used_after_collection = self.used_bytes();
+    }
+
+    /// Makes the next collection free every unused name.
+    pub(crate) fn sweep_names_next(&mut self) {
+        self.sweep_due = true;
+    }
+
+    fn try_sweep_names(&mut self, roots: &mut dyn Roots) -> HeapResult<()> {
+        let shape_count = self.shapes.len();
+        let mut names = LiveNames {
+            atoms: self.filled_scratch(self.atoms.names.len(), false)?,
+            shapes: self.filled_scratch(shape_count, false)?,
+        };
+        let most_transitions = self
+            .shapes
+            .iter()
+            .map(|shape| match &shape.transitions {
+                Transitions::Many(map) => map.len(),
+                _ => 0,
+            })
+            .max()
+            .unwrap_or(0);
+        let mut kept: Vec<(u64, u32)> = Vec::new();
+        self.reserve_scratch(&mut kept, most_transitions)?;
+        self.free_shapes
+            .try_reserve(shape_count - self.free_shapes.len())
+            .map_err(|_| Fault::OutOfMemory)?;
+        // ---- mark. A collection has just run, so every cell belongs to something alive.
+        roots.visit_names(&mut names);
+        for atom in self.atoms.registry.values() {
+            names.atom(*atom);
+        }
+        for &value in self.slots.iter().chain(&self.elems) {
+            names.value(value);
+        }
+        for env in &self.envs {
+            if env.size <= 1 {
+                names.value(env.binding);
+            }
+        }
+        for object in &self.objects {
+            names.shape(object.shape);
+            // The collection has cleared the weak references to symbols that died.
+            let value = object.kind.wrapped_value().or(object.kind.weak_target());
+            if let Some(value) = value {
+                names.value(value);
+            }
+        }
+        for dict in &self.dicts {
+            for &key in &dict.keys {
+                names.atom(key);
+            }
+        }
+        names.shape(ROOT_SHAPE);
+        // A shape needs the ones it extends. `visited` ones have theirs marked already.
+        let mut visited = self.filled_scratch(shape_count, false)?;
+        for index in 0..shape_count {
+            let mut shape = index;
+            while names.shapes.get(shape) == Some(&true) && visited.get(shape) == Some(&false) {
+                visited[shape] = true;
+                let Some(node) = self.shapes.get(shape) else {
+                    break;
+                };
+                if shape != ROOT_SHAPE as usize {
+                    names.atom(node.key);
+                    names.shape(node.parent);
+                    shape = node.parent as usize;
+                }
+            }
+        }
+
+        let dead = self.atoms.count_dead(&names.atoms);
+        let more = dead.saturating_sub(self.atoms.free.len());
+        self.atoms
+            .free
+            .try_reserve_exact(more)
+            .map_err(|_| Fault::OutOfMemory)?;
+
+        // ---- commit: nothing below fails
+        roots.forget_shapes(&names);
+        self.free_shapes.clear();
+        let last = names.shapes.iter().rposition(|live| *live).unwrap_or(0);
+        self.shapes.truncate(last + 1);
+        if self.shapes.capacity() / 2 > self.shapes.len() + 64 {
+            self.shapes
+                .shrink_to(self.shapes.len() + self.shapes.len() / 4);
+        }
+        for (index, shape) in self.shapes.iter_mut().enumerate() {
+            if !names.has_shape(index as u32) {
+                shape.transitions = Transitions::None;
+                self.free_shapes.push(index as u32);
+                continue;
+            }
+            match &mut shape.transitions {
+                Transitions::None => {}
+                Transitions::One(_, next) => {
+                    if !names.has_shape(*next) {
+                        shape.transitions = Transitions::None;
+                    }
+                }
+                Transitions::Many(map) => {
+                    kept.clear();
+                    kept.extend(
+                        map.iter()
+                            .filter(|&(_, &next)| names.has_shape(next))
+                            .map(|(&key, &next)| (key, next)),
+                    );
+                    if kept.len() == map.len() {
+                        continue;
+                    }
+                    match kept.as_slice() {
+                        [] => shape.transitions = Transitions::None,
+                        &[(key, next)] => shape.transitions = Transitions::One(key, next),
+                        _ => {
+                            // Filled again in one allocation, as for the names.
+                            if map.capacity() / 4 > kept.len() {
+                                let mut smaller = IdMap::default();
+                                if smaller.try_reserve(kept.len()).is_ok() {
+                                    **map = smaller;
+                                }
+                            }
+                            map.clear();
+                            map.extend(kept.iter().copied());
+                        }
+                    }
+                }
+            }
+        }
+        self.free_shapes.reverse();
+        if self.free_shapes.capacity() / 2 > self.free_shapes.len() + 64 {
+            self.free_shapes.shrink_to_fit();
+        }
+        self.atoms.sweep(&names.atoms);
+        self.accounted = self.recount();
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn weakref_target_clears_and_never_aliases_reused_object_index() {
+        let mut heap = Heap::new(1 << 20);
+        let target = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("target");
+        let weak = heap
+            .alloc_object(Value::NULL, Kind::weak_ref(Value::object(target)))
+            .expect("weak ref");
+        let mut roots = VecRoots(vec![Value::object(weak)]);
+        heap.collect(&mut roots).expect("collect");
+        assert_eq!(heap.stats().objects, 1);
+        let weak = roots.0[0].as_object().expect("forwarded root");
+        assert_eq!(
+            heap.object(weak).expect("weak").kind.weak_target(),
+            Some(Value::HOLE)
+        );
+        let replacement = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("reuse");
+        assert_ne!(
+            heap.object(weak).expect("weak").kind.weak_target(),
+            Some(Value::object(replacement))
+        );
+    }
+
+    #[test]
+    fn live_weakref_target_follows_compaction() {
+        let mut heap = Heap::new(1 << 20);
+        heap.alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("garbage");
+        let target = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("target");
+        let weak = heap
+            .alloc_object(Value::NULL, Kind::weak_ref(Value::object(target)))
+            .expect("weak");
+        let mut roots = VecRoots(vec![Value::object(weak), Value::object(target)]);
+        for _ in 0..3 {
+            heap.collect(&mut roots).expect("collect");
+            let weak = roots.0[0].as_object().expect("weak");
+            assert_eq!(
+                heap.object(weak).expect("weak").kind.weak_target(),
+                Some(roots.0[1])
+            );
+        }
+    }
+
+    #[test]
+    fn registry_cells_trace_held_values_and_callback_but_not_target_or_token() {
+        let mut heap = Heap::new(1 << 20);
+        let target = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("target");
+        let held = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("held");
+        let token = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("token");
+        let callback = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("callback");
+        let cells = heap
+            .alloc_object(Value::NULL, Kind::RegistryCells)
+            .expect("cells");
+        for (i, value) in [
+            Value::object(target),
+            Value::object(held),
+            Value::object(token),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert!(heap.set_element(cells, i as u32, value).expect("cell"));
+        }
+        let registry = heap
+            .alloc_object(
+                Value::NULL,
+                Kind::finalization_registry(Value::object(callback)),
+            )
+            .expect("registry");
+        heap.add_property_with(registry, names::REGISTRY_CELLS, Value::object(cells), 0)
+            .expect("private cells");
+        let mut roots = VecRoots(vec![Value::object(registry)]);
+        heap.collect(&mut roots).expect("collect");
+        assert_eq!(
+            heap.stats().objects,
+            4,
+            "registry, cells, callback and held"
+        );
+        let registry = roots.0[0].as_object().expect("registry");
+        let record = *heap.object(registry).expect("record");
+        let cells = heap
+            .get_own(registry, names::REGISTRY_CELLS)
+            .expect("slot")
+            .expect("cells")
+            .as_object()
+            .expect("object");
+        assert!(
+            record
+                .kind
+                .cleanup_callback()
+                .unwrap()
+                .as_object()
+                .is_some()
+        );
+        let cells = heap.object(cells).expect("cells");
+        // Public element lookup hides the internal HOLE sentinel as a missing entry.
+        // Verify both the observable absence and the physical cleared slot: the
+        // latter protects against dangling pre-compaction object indices.
+        assert!(cells.elem_len >= 3);
+        assert_eq!(heap.element(cells, 0).expect("target"), None);
+        assert_eq!(heap.elems[cells.elems as usize], Value::HOLE);
+        assert!(
+            heap.element(cells, 1)
+                .expect("held")
+                .unwrap()
+                .as_object()
+                .is_some()
+        );
+        assert_eq!(
+            heap.element(cells, 2).expect("token"),
+            Some(Value::UNDEFINED)
+        );
+    }
+
+    #[test]
+    fn weakmap_value_backreference_does_not_keep_key_alive() {
+        let mut heap = Heap::new(1 << 20);
+        let key = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("key");
+        let value = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("value");
+        let back = heap.intern_str("back").expect("name");
+        heap.add_property_with(value, back, Value::object(key), 0)
+            .expect("backreference");
+        let entries = heap
+            .alloc_object(Value::NULL, Kind::WeakMapEntries)
+            .expect("entries");
+        for (index, item) in [
+            Value::object(key),
+            Value::object(value),
+            Value::number(-1.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert!(
+                heap.set_element(entries, index as u32, item)
+                    .expect("entry")
+            );
+        }
+        let owner = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("owner");
+        heap.add_property_with(owner, names::COLLECTION, Value::object(entries), 0)
+            .expect("entries slot");
+        let mut roots = VecRoots(vec![Value::object(owner)]);
+        heap.collect(&mut roots).expect("collect");
+        assert_eq!(heap.stats().objects, 2);
+        let owner = roots.0[0].as_object().expect("owner");
+        let entries = heap
+            .get_own(owner, names::COLLECTION)
+            .expect("slot")
+            .unwrap()
+            .as_object()
+            .unwrap();
+        let record = heap.object(entries).expect("entries");
+        assert!(record.elem_len >= 3);
+        assert_eq!(heap.element(record, 0).expect("key"), None);
+        assert_eq!(heap.elems[record.elems as usize], Value::HOLE);
+        assert_eq!(
+            heap.element(record, 1).expect("value"),
+            Some(Value::UNDEFINED)
+        );
+    }
+
+    #[test]
+    fn ephemeron_values_activate_transitive_weakmap_keys() {
+        let mut heap = Heap::new(1 << 20);
+        let first_key = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("key1");
+        let next_key = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("key2");
+        let first_value = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("value1");
+        let next_value = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("value2");
+        let next = heap.intern_str("next").expect("name");
+        heap.add_property_with(first_value, next, Value::object(next_key), 0)
+            .expect("transitive key");
+        let entries = heap
+            .alloc_object(Value::NULL, Kind::WeakMapEntries)
+            .expect("entries");
+        for (index, item) in [
+            Value::object(next_key),
+            Value::object(next_value),
+            Value::number(-1.0),
+            Value::object(first_key),
+            Value::object(first_value),
+            Value::number(-1.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert!(
+                heap.set_element(entries, index as u32, item)
+                    .expect("entry")
+            );
+        }
+        let mut roots = VecRoots(vec![Value::object(entries), Value::object(first_key)]);
+        heap.collect(&mut roots).expect("ephemeron fixpoint");
+        assert_eq!(heap.stats().objects, 5);
+        let record = heap.object(roots.0[0].as_object().unwrap()).unwrap();
+        for index in [0, 1, 3, 4] {
+            assert!(
+                heap.element(record, index)
+                    .unwrap()
+                    .unwrap()
+                    .as_object()
+                    .is_some()
+            );
+        }
+    }
+
+    #[test]
+    fn weakset_member_is_not_a_gc_root() {
+        let mut heap = Heap::new(1 << 20);
+        let member = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("member");
+        let entries = heap
+            .alloc_object(Value::NULL, Kind::WeakSetEntries)
+            .expect("entries");
+        assert!(
+            heap.set_element(entries, 0, Value::object(member))
+                .expect("member entry")
+        );
+        assert!(
+            heap.set_element(entries, 1, Value::UNDEFINED)
+                .expect("value")
+        );
+        assert!(
+            heap.set_element(entries, 2, Value::number(-1.0))
+                .expect("link")
+        );
+        let mut roots = VecRoots(vec![Value::object(entries)]);
+        heap.collect(&mut roots).expect("collect");
+        assert_eq!(heap.stats().objects, 1);
+        let entries = roots.0[0].as_object().expect("entries");
+        let record = heap.object(entries).expect("entries");
+        assert!(record.elem_len >= 3);
+        assert_eq!(heap.element(record, 0).expect("member"), None);
+        assert_eq!(heap.elems[record.elems as usize], Value::HOLE);
+    }
+
+    #[test]
+    fn weak_ephemeron_scratch_failures_do_not_partially_clear_handles() {
+        let setup = || {
+            let mut heap = Heap::new(1 << 20);
+            let key = heap.alloc_object(Value::NULL, Kind::Ordinary).expect("key");
+            let value = heap
+                .alloc_object(Value::NULL, Kind::Ordinary)
+                .expect("value");
+            let entries = heap
+                .alloc_object(Value::NULL, Kind::WeakMapEntries)
+                .expect("entries");
+            for (i, item) in [
+                Value::object(key),
+                Value::object(value),
+                Value::number(-1.0),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                assert!(heap.set_element(entries, i as u32, item).expect("entry"));
+            }
+            let weak = heap
+                .alloc_object(Value::NULL, Kind::weak_ref(Value::object(key)))
+                .expect("weak");
+            (
+                heap,
+                VecRoots(vec![Value::object(entries), Value::object(weak)]),
+            )
+        };
+        let (mut counted, mut roots) = setup();
+        counted.fail_scratch_after = Some(usize::MAX);
+        counted.collect(&mut roots).expect("count collection");
+        let reservations = usize::MAX - counted.fail_scratch_after.unwrap();
+        assert!(reservations > 10);
+        for failing in 0..reservations {
+            let (mut heap, mut roots) = setup();
+            let before = heap.stats();
+            let original_roots = roots.0.clone();
+            heap.fail_scratch_after = Some(failing);
+            assert_eq!(heap.collect(&mut roots), Err(Fault::OutOfMemory));
+            assert_eq!(heap.stats().objects, before.objects);
+            assert_eq!(roots.0, original_roots);
+            assert_eq!(heap.accounted, heap.recount());
+            let weak = roots.0[1].as_object().unwrap();
+            assert!(
+                heap.object(weak)
+                    .unwrap()
+                    .kind
+                    .weak_target()
+                    .unwrap()
+                    .as_object()
+                    .is_some()
+            );
+            let entries = heap.object(roots.0[0].as_object().unwrap()).unwrap();
+            assert!(
+                heap.element(entries, 0)
+                    .unwrap()
+                    .unwrap()
+                    .as_object()
+                    .is_some()
+            );
+            heap.fail_scratch_after = None;
+            heap.collect(&mut roots).expect("retry");
+            let weak = roots.0[1].as_object().unwrap();
+            assert_eq!(
+                heap.object(weak).unwrap().kind.weak_target(),
+                Some(Value::HOLE)
+            );
+        }
+    }
+
+    /// The growth predictions charge exactly what std's tables then allocate, so a change in
+    /// std's table policy fails here instead of drifting the accounting silently.
+    #[test]
+    fn table_growth_predictions_match_std() {
+        let mut map: IdMap<Atom, u32> = IdMap::default();
+        for key in 0..5000 {
+            let predicted = table_bytes_after_insert(map.len(), map.capacity(), ENTRY_BYTES);
+            map.try_reserve(1).expect("reserve");
+            map.insert(Atom(key), key);
+            assert_eq!(
+                table_bytes(map.capacity(), ENTRY_BYTES),
+                predicted,
+                "key {key}"
+            );
+        }
+        // Transition keys now include descriptor flags, so they use a wider entry
+        // layout than the ordinary dictionary's atom-to-slot table.
+        let mut transitions: IdMap<u64, u32> = IdMap::default();
+        for key in 0..5000 {
+            let predicted = table_bytes_after_insert(
+                transitions.len(),
+                transitions.capacity(),
+                TRANSITION_ENTRY_BYTES,
+            );
+            transitions.try_reserve(1).expect("reserve transition");
+            transitions.insert(u64::from(key), key);
+            assert_eq!(
+                table_bytes(transitions.capacity(), TRANSITION_ENTRY_BYTES),
+                predicted,
+                "transition key {key}"
+            );
+        }
+        for count in 0..2000 {
+            let mut map: IdMap<Atom, u32> = IdMap::default();
+            map.try_reserve(count).expect("reserve");
+            assert_eq!(
+                table_bytes(map.capacity(), ENTRY_BYTES),
+                layout_bytes(buckets_for(count), ENTRY_BYTES),
+                "count {count}"
+            );
+        }
+        let mut atoms = AtomTable::new();
+        for index in 0..5000 {
+            let name = JsStr::from_str_lossless(&format!("name{index}"));
+            let cost = atoms.cost(&name, usize::MAX);
+            let before = atoms.bytes();
+            atoms.intern_within(name, usize::MAX).expect("intern");
+            assert_eq!(atoms.bytes() - before, cost, "atom {index}");
+        }
+    }
+
+    struct VecRoots(Vec<Value>);
+
+    impl Roots for VecRoots {
+        fn visit(&mut self, visitor: &mut dyn FnMut(&mut Value)) {
+            for value in &mut self.0 {
+                visitor(value);
+            }
+        }
+    }
+
+    #[test]
+    fn shapes_are_shared_between_objects_with_the_same_layout() {
+        let mut heap = Heap::new(1 << 20);
+        let x = heap.intern_str("x").expect("intern");
+        let y = heap.intern_str("y").expect("intern");
+        let a = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("alloc");
+        let b = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("alloc");
+        for object in [a, b] {
+            heap.add_property(object, x, Value::number(1.0)).expect("x");
+            heap.add_property(object, y, Value::number(2.0)).expect("y");
+        }
+        let shape_a = heap.object(a).expect("a").shape;
+        assert_eq!(shape_a, heap.object(b).expect("b").shape);
+        assert_eq!(heap.shapes.len(), 3);
+        assert_eq!(heap.get_own(b, y).expect("get"), Some(Value::number(2.0)));
+    }
+
+    #[test]
+    fn non_default_descriptor_layouts_share_shapes_without_dictionaries() {
+        let mut heap = Heap::new(1 << 22);
+        let length = names::LENGTH;
+        let name = names::NAME;
+        let mut objects = Vec::new();
+        for _ in 0..1000 {
+            let object = heap
+                .alloc_object(Value::NULL, Kind::Ordinary)
+                .expect("object");
+            heap.add_property_with(object, length, Value::number(1.0), ATTR_CONFIGURABLE)
+                .expect("length");
+            heap.add_property_with(object, name, Value::UNDEFINED, ATTR_CONFIGURABLE)
+                .expect("name");
+            objects.push(object);
+        }
+        let shared = heap.object(objects[0]).expect("first").shape;
+        assert!(Heap::cacheable_shape(shared));
+        assert!(
+            objects
+                .iter()
+                .all(|&obj| heap.object(obj).expect("object").shape == shared)
+        );
+        assert_eq!(heap.shapes.len(), 3, "one shared prefix per property");
+        assert_eq!(heap.dicts.len(), 0, "no private dictionary per closure");
+        assert_eq!(
+            heap.own_property(heap.object(objects[10]).expect("object"), length),
+            Some((0, ATTR_CONFIGURABLE))
+        );
+        assert_eq!(
+            heap.own_named(heap.object(objects[10]).expect("object"))
+                .expect("keys"),
+            vec![(length, ATTR_CONFIGURABLE), (name, ATTR_CONFIGURABLE)]
+        );
+
+        // Redefinition is object-local and must retain unchanged descriptor flags.
+        heap.set_attributes(objects[0], name, ATTR_DEFAULT)
+            .expect("reconfigure");
+        assert!(!Heap::cacheable_shape(
+            heap.object(objects[0]).expect("first").shape
+        ));
+        assert_eq!(heap.dicts.len(), 1);
+        assert_eq!(
+            heap.own_property(heap.object(objects[0]).expect("first"), length),
+            Some((0, ATTR_CONFIGURABLE))
+        );
+        assert_eq!(
+            heap.own_property(heap.object(objects[0]).expect("first"), name),
+            Some((1, ATTR_DEFAULT))
+        );
+        assert_eq!(
+            heap.own_property(heap.object(objects[1]).expect("second"), name),
+            Some((1, ATTR_CONFIGURABLE))
+        );
+    }
+
+    #[test]
+    fn descriptor_flags_are_part_of_shared_shape_transition_identity() {
+        let mut heap = Heap::new(1 << 20);
+        let key = heap.intern_str("property").expect("intern");
+        let variants = [ATTR_DEFAULT, ATTR_CONFIGURABLE, ATTR_WRITABLE, 0];
+        let mut shapes = Vec::new();
+        for attrs in variants {
+            let object = heap
+                .alloc_object(Value::NULL, Kind::Ordinary)
+                .expect("object");
+            heap.add_property_with(object, key, Value::number(7.0), attrs)
+                .expect("property");
+            let record = heap.object(object).expect("record");
+            assert_eq!(heap.own_property(record, key), Some((0, attrs)));
+            shapes.push(record.shape);
+        }
+        shapes.sort_unstable();
+        shapes.dedup();
+        assert_eq!(shapes.len(), variants.len());
+        assert_eq!(heap.dicts.len(), 0);
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn predefined_property_names_need_no_new_allocation() {
+        let mut heap = Heap::new(1 << 20);
+        let before = heap.used_bytes();
+        for (index, name) in names::PREDEFINED.iter().enumerate() {
+            assert_eq!(
+                heap.intern_str(name).expect("predefined"),
+                Atom(index as u32)
+            );
+        }
+        assert_eq!(heap.used_bytes(), before);
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn indexed_named_key_guard_scans_shapes_and_dictionaries_without_allocating() {
+        let mut heap = Heap::new(1 << 20);
+        let object = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("object");
+        assert!(!heap.has_named_properties(heap.object(object).expect("empty")));
+        let text = heap.intern_str("other").expect("name");
+        heap.add_property_with(object, text, Value::number(1.0), ATTR_DEFAULT)
+            .expect("ordinary name");
+        assert!(heap.has_named_properties(heap.object(object).expect("shape")));
+        assert!(
+            !heap
+                .has_indexed_named_property(heap.object(object).expect("shape"))
+                .expect("shape scan")
+        );
+
+        let index = heap.intern_str("27").expect("numeric name");
+        heap.add_property_with(object, index, Value::number(2.0), ATTR_DEFAULT)
+            .expect("numeric property");
+        assert!(
+            heap.has_indexed_named_property(heap.object(object).expect("shape"))
+                .expect("shape scan")
+        );
+        heap.convert_to_dictionary(object)
+            .expect("dictionary conversion");
+        assert!(
+            heap.has_indexed_named_property(heap.object(object).expect("dictionary"))
+                .expect("dictionary scan")
+        );
+        assert!(heap.remove_property(object, index).expect("delete"));
+        assert!(
+            !heap
+                .has_indexed_named_property(heap.object(object).expect("dictionary"))
+                .expect("dictionary scan")
+        );
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn vector_reservation_rejects_capacity_arithmetic_overflow() {
+        let mut items: Vec<[u8; 32]> = Vec::new();
+        assert_eq!(
+            reserve(&mut items, usize::MAX / 4, 0, usize::MAX),
+            Err(Fault::OutOfMemory),
+        );
+        assert!(items.is_empty());
+        assert_eq!(
+            reserve(&mut items, 8, usize::MAX - 64, usize::MAX),
+            Err(Fault::OutOfMemory),
+        );
+    }
+
+    #[test]
+    fn native_function_property_runs_start_with_two_slots_and_grow_safely() {
+        let mut heap = Heap::new(1 << 20);
+        let native = heap
+            .alloc_object(Value::NULL, Kind::Native(0, 0))
+            .expect("native");
+        heap.add_property_with(native, names::LENGTH, Value::number(1.0), ATTR_CONFIGURABLE)
+            .expect("length");
+        heap.add_property_with(native, names::NAME, Value::number(2.0), ATTR_CONFIGURABLE)
+            .expect("name");
+        assert_eq!(heap.object(native).expect("native").slot_cap(), 2);
+
+        let extra = heap.intern_str("extra").expect("extra atom");
+        heap.add_property_with(native, extra, Value::number(3.0), ATTR_DEFAULT)
+            .expect("grow");
+        let record = heap.object(native).expect("grown native");
+        assert_eq!(record.slot_cap(), 4);
+        assert_eq!(
+            heap.get_own(native, names::LENGTH).expect("length"),
+            Some(Value::number(1.0))
+        );
+        assert_eq!(
+            heap.get_own(native, names::NAME).expect("name"),
+            Some(Value::number(2.0))
+        );
+        assert_eq!(
+            heap.get_own(native, extra).expect("extra"),
+            Some(Value::number(3.0))
+        );
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn script_closures_start_with_two_slots_and_grow_after_compaction() {
+        let mut heap = Heap::new(1 << 20);
+        let closure = heap
+            .alloc_object(
+                Value::NULL,
+                Kind::Closure {
+                    code: 0,
+                    env: NO_OBJECT,
+                },
+            )
+            .expect("closure");
+        heap.add_property_with(
+            closure,
+            names::LENGTH,
+            Value::number(2.0),
+            ATTR_CONFIGURABLE,
+        )
+        .expect("length");
+        heap.add_property_with(closure, names::NAME, Value::UNDEFINED, ATTR_CONFIGURABLE)
+            .expect("name");
+        assert_eq!(heap.object(closure).expect("closure").slot_cap(), 2);
+        let mut roots = VecRoots(vec![Value::object(closure)]);
+        heap.collect(&mut roots).expect("compact");
+        let closure = roots.0[0].as_object().expect("forwarded closure");
+        assert_eq!(heap.object(closure).expect("closure").slot_cap(), 2);
+
+        let custom = heap.intern_str("custom").expect("atom");
+        heap.add_property_with(closure, custom, Value::number(3.0), ATTR_DEFAULT)
+            .expect("extend closure");
+        assert_eq!(heap.object(closure).expect("closure").slot_cap(), 4);
+        assert_eq!(
+            heap.get_own(closure, names::LENGTH).expect("length"),
+            Some(Value::number(2.0))
+        );
+        assert_eq!(
+            heap.get_own(closure, custom).expect("custom"),
+            Some(Value::number(3.0))
+        );
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn script_closures_reuse_standard_shape_with_independent_values() {
+        let mut heap = Heap::new(1 << 20);
+        let first = heap
+            .alloc_object(
+                Value::NULL,
+                Kind::Closure {
+                    code: 0,
+                    env: NO_OBJECT,
+                },
+            )
+            .expect("first");
+        heap.add_property_with(first, names::LENGTH, Value::number(1.0), ATTR_CONFIGURABLE)
+            .expect("length");
+        heap.add_property_with(first, names::NAME, Value::number(2.0), ATTR_CONFIGURABLE)
+            .expect("name");
+        let shape = heap.object(first).expect("shape").shape;
+        let second = heap
+            .alloc_object(
+                Value::NULL,
+                Kind::Closure {
+                    code: 0,
+                    env: NO_OBJECT,
+                },
+            )
+            .expect("second");
+        let slots_before = heap.slots.len();
+        heap.initialize_closure_function(second, shape, Value::number(3.0), Value::number(4.0))
+            .expect("shared layout");
+        assert_eq!(heap.slots.len(), slots_before + 2);
+        assert_eq!(heap.accounted, heap.recount());
+        assert_eq!(heap.object(second).expect("shape").shape, shape);
+        assert_eq!(heap.object(second).expect("slots").slot_cap(), 2);
+        assert_eq!(
+            heap.get_own(first, names::LENGTH).expect("first length"),
+            Some(Value::number(1.0))
+        );
+        assert_eq!(
+            heap.get_own(second, names::LENGTH).expect("second length"),
+            Some(Value::number(3.0))
+        );
+        assert_eq!(
+            heap.get_own(second, names::NAME).expect("second name"),
+            Some(Value::number(4.0))
+        );
+        let third = heap
+            .alloc_closure_with_shape(
+                Value::NULL,
+                0,
+                NO_OBJECT,
+                shape,
+                Value::number(6.0),
+                Value::number(7.0),
+            )
+            .expect("fused closure factory");
+        assert_eq!(heap.object(third).expect("third shape").shape, shape);
+        assert_eq!(
+            heap.get_own(third, names::LENGTH).expect("third length"),
+            Some(Value::number(6.0))
+        );
+        let extra = heap.intern_str("extra").expect("atom");
+        heap.add_property_with(second, extra, Value::number(5.0), ATTR_DEFAULT)
+            .expect("later property");
+        assert_eq!(heap.get_own(first, extra).expect("independent"), None);
+        let mut roots = VecRoots(vec![
+            Value::object(first),
+            Value::object(second),
+            Value::object(third),
+        ]);
+        heap.collect(&mut roots).expect("compact");
+        let first = roots.0[0].as_object().expect("first survived");
+        let second = roots.0[1].as_object().expect("second survived");
+        let third = roots.0[2].as_object().expect("third survived");
+        assert_eq!(
+            heap.get_own(first, names::NAME).expect("first name"),
+            Some(Value::number(2.0))
+        );
+        assert_eq!(
+            heap.get_own(second, extra).expect("later property"),
+            Some(Value::number(5.0))
+        );
+        assert_eq!(
+            heap.get_own(third, names::NAME).expect("third name"),
+            Some(Value::number(7.0))
+        );
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn builtin_function_shape_can_be_shared_without_repeated_transitions() {
+        let mut heap = Heap::new(1 << 20);
+        let first = heap
+            .alloc_object(Value::NULL, Kind::Native(1, 0))
+            .expect("first");
+        heap.add_property_with(first, names::LENGTH, Value::number(1.0), ATTR_CONFIGURABLE)
+            .expect("length");
+        heap.add_property_with(first, names::NAME, Value::number(2.0), ATTR_CONFIGURABLE)
+            .expect("name");
+        let shape = heap.object(first).expect("shape").shape;
+
+        let next = heap
+            .alloc_object(Value::NULL, Kind::Native(2, 0))
+            .expect("second");
+        let slots_before = heap.slots.len();
+        heap.initialize_builtin_function(next, shape, Value::number(3.0), Value::number(4.0))
+            .expect("shared shape");
+        assert_eq!(heap.slots.len(), slots_before + 2);
+        assert_eq!(heap.accounted, heap.recount());
+        assert_eq!(heap.object(next).expect("second").shape, shape);
+        assert_eq!(heap.object(next).expect("second").slot_cap(), 2);
+        assert_eq!(
+            heap.get_own(next, names::LENGTH).expect("length"),
+            Some(Value::number(3.0))
+        );
+        assert_eq!(
+            heap.get_own(next, names::NAME).expect("name"),
+            Some(Value::number(4.0))
+        );
+        assert_eq!(
+            heap.get_own(first, names::LENGTH).expect("original"),
+            Some(Value::number(1.0))
+        );
+
+        let extra = heap.intern_str("extra").expect("atom");
+        heap.add_property_with(next, extra, Value::number(5.0), ATTR_DEFAULT)
+            .expect("extend second");
+        assert_eq!(
+            heap.get_own(next, extra).expect("extra"),
+            Some(Value::number(5.0))
+        );
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn dense_present_slots_bypass_argument_mapping_without_exposing_holes() {
+        let mut heap = Heap::new(1 << 20);
+        for kind in [Kind::Array, Kind::Ordinary] {
+            let array = heap.alloc_object(Value::NULL, kind).expect("object");
+            heap.set_element(array, 3, Value::number(42.0))
+                .expect("element");
+            let object = heap.object(array).expect("object");
+            assert_eq!(heap.element(object, 0).expect("hole"), None);
+            assert_eq!(heap.element(object, 2).expect("hole"), None);
+            assert_eq!(
+                heap.element(object, 3).expect("present"),
+                Some(Value::number(42.0))
+            );
+            assert_eq!(heap.element(object, 4).expect("out of bounds"), None);
+        }
+    }
+
+    #[test]
+    fn preallocated_dense_arrays_avoid_intermediate_element_runs() {
+        let mut heap = Heap::new(1 << 20);
+        let array = heap.alloc_object(Value::NULL, Kind::Array).expect("array");
+        heap.reserve_element_capacity(array, 17).expect("reserve");
+        let start = heap.object(array).expect("array").elems;
+        for index in 0..17 {
+            assert!(
+                heap.set_element(array, index, Value::number(f64::from(index)))
+                    .expect("element")
+            );
+        }
+        let object = heap.object(array).expect("array");
+        assert_eq!(object.elems, start, "no intermediate copied runs");
+        assert_eq!(object.elem_cap(), 17);
+        assert_eq!(object.elem_len, 17);
+        for index in 0..17 {
+            assert_eq!(
+                heap.element(object, index).expect("element"),
+                Some(Value::number(f64::from(index)))
+            );
+        }
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn tail_property_growth_reuses_its_slot_run() {
+        let mut heap = Heap::new(1 << 20);
+        let object = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("object");
+        let keys: Vec<_> = (0..12)
+            .map(|i| heap.intern_str(&format!("tail{i}")).expect("atom"))
+            .collect();
+        for (i, &key) in keys.iter().enumerate() {
+            heap.add_property(object, key, Value::number(i as f64))
+                .expect("add");
+            let record = heap.object(object).expect("object");
+            assert_eq!(record.slots, 0, "the tail run must stay in place");
+            assert_eq!(heap.slots.len(), record.slot_cap() as usize);
+        }
+        for (i, &key) in keys.iter().enumerate() {
+            assert_eq!(
+                heap.get_own(object, key).expect("read"),
+                Some(Value::number(i as f64))
+            );
+        }
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn interleaved_property_growth_copies_only_the_non_tail_run() {
+        let mut heap = Heap::new(1 << 20);
+        let first = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("first");
+        let second = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("second");
+        let keys: Vec<_> = (0..20)
+            .map(|i| heap.intern_str(&format!("item{i}")).expect("atom"))
+            .collect();
+        for (i, &key) in keys.iter().take(12).enumerate() {
+            heap.add_property(first, key, Value::number(i as f64))
+                .expect("first add");
+        }
+        let before = heap.object(first).expect("first").slots;
+        let other_key = heap.intern_str("other").expect("atom");
+        heap.add_property(second, other_key, Value::number(99.0))
+            .expect("second add");
+        for (i, &key) in keys.iter().enumerate().skip(12) {
+            heap.add_property(first, key, Value::number(i as f64))
+                .expect("non-tail add");
+        }
+        assert_ne!(heap.object(first).expect("first").slots, before);
+        assert_eq!(
+            heap.get_own(second, other_key).expect("second read"),
+            Some(Value::number(99.0))
+        );
+        let mut roots = VecRoots(vec![Value::object(first), Value::object(second)]);
+        heap.collect(&mut roots).expect("compact");
+        let first = roots.0[0].as_object().expect("first root");
+        let second = roots.0[1].as_object().expect("second root");
+        for (i, &key) in keys.iter().enumerate() {
+            assert_eq!(
+                heap.get_own(first, key).expect("first read"),
+                Some(Value::number(i as f64))
+            );
+        }
+        assert_eq!(
+            heap.get_own(second, other_key).expect("second read"),
+            Some(Value::number(99.0))
+        );
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn tail_dense_array_growth_does_not_abandon_prior_runs() {
+        let mut heap = Heap::new(1 << 20);
+        let array = heap.alloc_object(Value::NULL, Kind::Array).expect("array");
+        for index in 0..1024u32 {
+            heap.set_element(array, index, Value::number(f64::from(index)))
+                .expect("append");
+        }
+        let record = *heap.object(array).expect("array");
+        assert_eq!(record.elems, 0);
+        assert_eq!(record.elem_len, 1024);
+        assert_eq!(
+            heap.elems.len(),
+            record.elem_cap() as usize,
+            "tail growth must not leave inaccessible dense runs"
+        );
+        for index in [0, 1, 7, 127, 511, 1023] {
+            assert_eq!(
+                heap.element(&record, index).expect("read"),
+                Some(Value::number(f64::from(index)))
+            );
+        }
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn interleaved_arrays_use_distinct_runs_without_overwriting_each_other() {
+        let mut heap = Heap::new(1 << 20);
+        let a = heap.alloc_object(Value::NULL, Kind::Array).expect("a");
+        heap.set_element(a, 0, Value::number(13.0)).expect("a 0");
+        let b = heap.alloc_object(Value::NULL, Kind::Array).expect("b");
+        heap.set_element(b, 0, Value::number(29.0)).expect("b 0");
+        for index in 1..100u32 {
+            heap.set_element(a, index, Value::number(f64::from(index)))
+                .expect("grow a");
+        }
+        assert_eq!(
+            heap.element(heap.object(b).expect("b"), 0).expect("read b"),
+            Some(Value::number(29.0))
+        );
+        assert_eq!(
+            heap.element(heap.object(a).expect("a"), 0).expect("read a"),
+            Some(Value::number(13.0))
+        );
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn many_properties_switch_to_a_dictionary() {
+        let mut heap = Heap::new(1 << 22);
+        let object = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("alloc");
+        for index in 0..200 {
+            let key = heap.intern_str(&format!("k{index}")).expect("intern");
+            heap.add_property(object, key, Value::number(f64::from(index)))
+                .expect("add");
+        }
+        assert!(!Heap::cacheable_shape(
+            heap.object(object).expect("o").shape
+        ));
+        let key = heap.intern_str("k150").expect("intern");
+        assert_eq!(
+            heap.get_own(object, key).expect("get"),
+            Some(Value::number(150.0))
+        );
+    }
+
+    /// Removing and re-adding dictionary properties keeps the accounting exact: removal leaves
+    /// no tombstone that would make a later insertion grow past what it charged.
+    #[test]
+    fn dictionary_removals_keep_the_accounting_exact() {
+        for size in 40..200 {
+            let mut heap = Heap::new(1 << 22);
+            let object = heap
+                .alloc_object(Value::NULL, Kind::Ordinary)
+                .expect("alloc");
+            let keys: Vec<Atom> = (0..size)
+                .map(|index| heap.intern_str(&format!("k{index}")).expect("intern"))
+                .collect();
+            for (index, &key) in keys.iter().enumerate() {
+                heap.add_property(object, key, Value::number(index as f64))
+                    .expect("add");
+            }
+            for &key in &keys {
+                assert!(heap.remove_property(object, key).expect("remove"));
+                heap.add_property(object, key, Value::TRUE).expect("re-add");
+                assert_eq!(heap.accounted, heap.recount(), "size {size}");
+            }
+            for &key in &keys {
+                assert_eq!(heap.get_own(object, key).expect("get"), Some(Value::TRUE));
+            }
+        }
+    }
+
+    #[test]
+    fn collection_compacts_and_rewrites_handles() {
+        let mut heap = Heap::new(1 << 22);
+        let key = heap.intern_str("next").expect("intern");
+        let mut kept = Vec::new();
+        for index in 0..1000 {
+            let object = heap
+                .alloc_object(Value::NULL, Kind::Ordinary)
+                .expect("alloc");
+            let text = heap
+                .alloc_string(JsStr::from_str_lossless(&format!("s{index}")))
+                .expect("string");
+            heap.add_property(object, key, Value::string(text))
+                .expect("add");
+            if index % 10 == 0 {
+                kept.push(Value::object(object));
+            }
+        }
+        let before = heap.stats();
+        let mut roots = VecRoots(kept);
+        heap.collect(&mut roots).expect("collect");
+        let after = heap.stats();
+        assert_eq!(after.objects, 100);
+        assert_eq!(after.strings, 100);
+        assert!(after.used_bytes < before.used_bytes);
+        for (position, value) in roots.0.iter().enumerate() {
+            let object = value.as_object().expect("object root");
+            assert_eq!(object.0 as usize, position);
+            let text = heap.get_own(object, key).expect("get").expect("present");
+            let text = heap
+                .string(text.as_string().expect("string"))
+                .expect("live");
+            assert_eq!(text.to_rust_string(), format!("s{}", position * 10));
+        }
+    }
+
+    #[test]
+    fn deep_ropes_flatten_iteratively_and_mix_encodings() {
+        let mut heap = Heap::new(64 << 20);
+        let piece = heap
+            .alloc_string(JsStr::from_str_lossless(&"a".repeat(70)))
+            .expect("piece");
+        let mut rope = piece;
+        for _ in 0..100_000 {
+            rope = heap.concat(rope, piece).expect("append");
+        }
+        assert_eq!(heap.string_len(rope).expect("len"), 70 * 100_001);
+        assert!(
+            heap.string(rope).is_err(),
+            "unflattened rope reads fail loudly"
+        );
+        assert_eq!(heap.flat(rope).expect("flat").len(), 70 * 100_001);
+        let euro = heap
+            .alloc_string(JsStr::from_str_lossless(&"€".repeat(40)))
+            .expect("euro");
+        let mixed = heap.concat(piece, euro).expect("mixed");
+        let text = heap.flat(mixed).expect("flat").to_rust_string();
+        assert_eq!(text, format!("{}{}", "a".repeat(70), "€".repeat(40)));
+    }
+
+    #[test]
+    fn collection_keeps_rope_children_and_rewrites_them() {
+        let mut heap = Heap::new(16 << 20);
+        let left = heap
+            .alloc_string(JsStr::from_str_lossless(&"x".repeat(50)))
+            .expect("left");
+        for _ in 0..100 {
+            heap.alloc_string(JsStr::from_str_lossless("garbage"))
+                .expect("garbage");
+        }
+        let right = heap
+            .alloc_string(JsStr::from_str_lossless(&"y".repeat(50)))
+            .expect("right");
+        let rope = heap.concat(left, right).expect("rope");
+        let mut roots = VecRoots(vec![Value::string(rope)]);
+        heap.collect(&mut roots).expect("collect");
+        assert_eq!(heap.stats().strings, 3);
+        let rope = roots.0[0].as_string().expect("string root");
+        let text = heap.flat(rope).expect("flat").to_rust_string();
+        assert_eq!(text, format!("{}{}", "x".repeat(50), "y".repeat(50)));
+    }
+
+    #[test]
+    fn incremental_accounting_matches_a_full_recount() {
+        let mut heap = Heap::new(64 << 20);
+        let mut roots = Vec::new();
+        for index in 0..3000_u32 {
+            let object = heap
+                .alloc_object(Value::NULL, Kind::Ordinary)
+                .expect("object");
+            let key = heap
+                .intern_str(&format!("p{}", index % 90))
+                .expect("intern");
+            heap.add_property(object, key, Value::number(f64::from(index)))
+                .expect("property");
+            heap.set_element(object, index % 50, Value::TRUE)
+                .expect("element");
+            let text = heap
+                .alloc_string(JsStr::from_str_lossless(&"s".repeat(index as usize % 100)))
+                .expect("string");
+            let rope = heap.concat(text, text).expect("concat");
+            if index % 7 == 0 {
+                heap.flat(rope).expect("flatten");
+                roots.push(Value::object(object));
+            }
+            let env = heap.alloc_env(NO_OBJECT, 3).expect("env");
+            heap.clone_env(env).expect("clone");
+            assert_eq!(heap.accounted, heap.recount(), "after allocation {index}");
+        }
+        let dictionary = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("dict");
+        for index in 0..200 {
+            let key = heap.intern_str(&format!("d{index}")).expect("intern");
+            heap.add_property(dictionary, key, Value::NULL)
+                .expect("dict add");
+        }
+        assert_eq!(heap.accounted, heap.recount());
+        heap.collect(&mut VecRoots(roots)).expect("collect");
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    /// Runs `op` on a freshly prepared heap at every limit from 0 to 8 KiB above its current
+    /// usage, asserting that usage never exceeds the limit, whether `op` succeeds or fails.
+    fn limit_always_holds<T>(
+        label: &str,
+        setup: impl Fn(&mut Heap) -> T,
+        op: impl Fn(&mut Heap, &T) -> HeapResult<()>,
+    ) {
+        let mut succeeded_at = None;
+        for extra in (0..=8192).step_by(4) {
+            let mut heap = Heap::new(64 << 20);
+            let state = setup(&mut heap);
+            heap.limit = heap.used_bytes() + extra;
+            let result = op(&mut heap, &state);
+            assert!(
+                heap.used_bytes() <= heap.limit,
+                "{label}: used {} > limit {} (headroom {extra}, result {result:?})",
+                heap.used_bytes(),
+                heap.limit
+            );
+            if result.is_ok() && succeeded_at.is_none() {
+                succeeded_at = Some(extra);
+            }
+        }
+        assert!(
+            succeeded_at.is_some(),
+            "{label}: never succeeded within 8 KiB"
+        );
+    }
+
+    #[test]
+    fn every_allocation_kind_respects_the_limit_at_every_headroom() {
+        let fresh_object = |heap: &mut Heap| {
+            let key = heap.intern_str("added").expect("intern");
+            let object = heap
+                .alloc_object(Value::NULL, Kind::Ordinary)
+                .expect("object");
+            (object, key)
+        };
+        let object_with = |count: u32| {
+            move |heap: &mut Heap| {
+                let object = heap
+                    .alloc_object(Value::NULL, Kind::Ordinary)
+                    .expect("object");
+                for index in 0..count {
+                    let key = heap.intern_str(&format!("p{index}")).expect("intern");
+                    heap.add_property(object, key, Value::NULL)
+                        .expect("property");
+                }
+                let key = heap.intern_str("added").expect("intern");
+                (object, key)
+            }
+        };
+        let add = |heap: &mut Heap, &(object, key): &(ObjRef, Atom)| {
+            heap.add_property(object, key, Value::TRUE).map(|_| ())
+        };
+        limit_always_holds("new shape transition", fresh_object, add);
+        limit_always_holds("dictionary conversion", object_with(64), add);
+        limit_always_holds("dictionary insertion", object_with(70), add);
+        limit_always_holds(
+            "string",
+            |_| (),
+            |heap, ()| {
+                heap.alloc_string(JsStr::from_str_lossless(&"s".repeat(300)))
+                    .map(|_| ())
+            },
+        );
+        limit_always_holds(
+            "rope and flatten",
+            |heap| {
+                heap.alloc_string(JsStr::from_str_lossless(&"r".repeat(400)))
+                    .expect("string")
+            },
+            |heap, &piece| {
+                let rope = heap.concat(piece, piece)?;
+                heap.flat(rope).map(|_| ())
+            },
+        );
+        limit_always_holds(
+            "element growth",
+            |heap| {
+                let array = heap.alloc_object(Value::NULL, Kind::Array).expect("array");
+                for index in 0..16 {
+                    heap.set_element(array, index, Value::TRUE)
+                        .expect("element");
+                }
+                array
+            },
+            |heap, &array| heap.set_element(array, 16, Value::TRUE).map(|_| ()),
+        );
+        limit_always_holds(
+            "environment and clone",
+            |_| (),
+            |heap, ()| {
+                let env = heap.alloc_env(NO_OBJECT, 12)?;
+                heap.clone_env(env).map(|_| ())
+            },
+        );
+        limit_always_holds(
+            "atom",
+            |_| (),
+            |heap, ()| heap.intern_str(&"a".repeat(200)).map(|_| ()),
+        );
+    }
+
+    /// A heap with ordinary objects, a dictionary, an array, environments, a rope and garbage,
+    /// plus the roots that keep part of it alive.
+    fn mixed_heap() -> (Heap, VecRoots) {
+        let mut heap = Heap::new(64 << 20);
+        let next = heap.intern_str("next").expect("intern");
+        let mut head = Value::NULL;
+        for index in 0..300 {
+            let node = heap
+                .alloc_object(Value::NULL, Kind::Ordinary)
+                .expect("node");
+            let text = heap
+                .alloc_string(JsStr::from_str_lossless(&format!("node{index}")))
+                .expect("string");
+            heap.add_property(node, next, head).expect("next");
+            let label = heap.intern_str("label").expect("intern");
+            heap.add_property(node, label, Value::string(text))
+                .expect("label");
+            head = Value::object(node);
+            // Garbage between live allocations.
+            heap.alloc_object(Value::NULL, Kind::Ordinary)
+                .expect("garbage");
+            heap.alloc_string(JsStr::from_str_lossless("garbage"))
+                .expect("garbage");
+        }
+        let dictionary = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("dict");
+        for index in 0..100 {
+            let key = heap.intern_str(&format!("d{index}")).expect("intern");
+            heap.add_property(dictionary, key, Value::number(f64::from(index)))
+                .expect("dict property");
+        }
+        let array = heap.alloc_object(Value::NULL, Kind::Array).expect("array");
+        for index in 0..500 {
+            heap.set_element(array, index, Value::number(f64::from(index)))
+                .expect("element");
+        }
+        let outer = heap.alloc_env(NO_OBJECT, 2).expect("env");
+        let inner = heap.alloc_env(outer.0, 1).expect("env");
+        heap.env_set(outer, 1, Value::number(7.0))
+            .expect("env slot");
+        let closure = heap
+            .alloc_object(
+                Value::NULL,
+                Kind::Closure {
+                    code: 3,
+                    env: inner.0,
+                },
+            )
+            .expect("closure");
+        let piece = heap
+            .alloc_string(JsStr::from_str_lossless(&"r".repeat(80)))
+            .expect("piece");
+        let rope = heap.concat(piece, piece).expect("rope");
+        let roots = VecRoots(vec![
+            head,
+            Value::object(dictionary),
+            Value::object(array),
+            Value::object(closure),
+            Value::string(rope),
+        ]);
+        (heap, roots)
+    }
+
+    /// Reads back every root of `mixed_heap`, checking contents rather than handles.
+    fn check_mixed_heap(heap: &mut Heap, roots: &VecRoots) {
+        let next = heap
+            .atoms
+            .lookup(&JsStr::from_str_lossless("next"))
+            .expect("atom");
+        let label = heap
+            .atoms
+            .lookup(&JsStr::from_str_lossless("label"))
+            .expect("atom");
+        let mut node = roots.0[0];
+        for index in (0..300).rev() {
+            let object = node.as_object().expect("node");
+            let text = heap.get_own(object, label).expect("get").expect("label");
+            let text = heap.flat(text.as_string().expect("string")).expect("flat");
+            assert_eq!(text.to_rust_string(), format!("node{index}"));
+            node = heap.get_own(object, next).expect("get").expect("next");
+        }
+        assert!(node.is_null());
+        let dictionary = roots.0[1].as_object().expect("dict");
+        let key = heap
+            .atoms
+            .lookup(&JsStr::from_str_lossless("d77"))
+            .expect("atom");
+        assert_eq!(
+            heap.get_own(dictionary, key).expect("get"),
+            Some(Value::number(77.0))
+        );
+        let array = *heap
+            .object(roots.0[2].as_object().expect("array"))
+            .expect("array");
+        assert_eq!(Heap::element_len(&array), 500);
+        assert_eq!(
+            heap.element(&array, 499).expect("element"),
+            Some(Value::number(499.0))
+        );
+        let closure = *heap
+            .object(roots.0[3].as_object().expect("closure"))
+            .expect("closure");
+        let Kind::Closure { code: 3, env } = closure.kind else {
+            panic!("closure kind changed");
+        };
+        let outer = heap.env_parent(ObjRef(env)).expect("parent");
+        assert_eq!(
+            heap.env_get(ObjRef(outer), 1).expect("slot"),
+            Value::number(7.0)
+        );
+        let rope = heap
+            .flat(roots.0[4].as_string().expect("rope"))
+            .expect("flat");
+        assert_eq!(rope.to_rust_string(), "r".repeat(160));
+    }
+
+    #[test]
+    fn capacities_survive_packing_beside_the_flags() {
+        let near = |n: u32| [n - 1, n, n + 1];
+        let cells = (0..5000).chain((12..32).flat_map(|bit| near(1 << bit)));
+        for cells in cells {
+            let capacity = capacity_for(cells).expect("capacity");
+            assert!(
+                capacity >= cells && capacity - cells <= cells / 512,
+                "{cells}"
+            );
+            assert!(cells >= 1024 || capacity == cells);
+            assert_eq!(capacity_for(capacity), Ok(capacity));
+            assert_eq!(unpack_capacity(pack_capacity(capacity)), capacity);
+            assert_eq!(
+                unpack_capacity(pack_capacity(capacity) | CAP_FLAG),
+                capacity
+            );
+            assert!(trimmed_capacity(capacity, cells) >= cells);
+        }
+        assert_eq!(capacity_for(u32::MAX), Err(Fault::OutOfMemory));
+
+        let mut heap = Heap::new(1 << 22);
+        let handle = heap.alloc_object(Value::NULL, Kind::Array).expect("array");
+        heap.object_mut(handle).expect("array").set_non_extensible();
+        heap.reserve_element_capacity(handle, 5001).expect("run");
+        let object = *heap.object(handle).expect("array");
+        assert!(object.non_extensible() && !object.html_dda());
+        assert_eq!(object.elem_cap(), 5008);
+        assert_eq!(heap.elems.len(), 5008);
+    }
+
+    #[test]
+    fn live_runs_slide_to_the_start_of_their_slab_in_order() {
+        let mut slab: Vec<Value> = (0..400).map(|n| Value::number(f64::from(n))).collect();
+        let mut runs = Runs {
+            words: vec![0; 7],
+            before: vec![0; 7],
+        };
+        // Within a word, across words, covering whole words, up to the last cell, and empty.
+        let live = [(3, 2), (60, 8), (100, 150), (250, 0), (399, 1)];
+        for (start, len) in live {
+            runs.mark(start, len);
+            runs.mark(start, len);
+        }
+        assert_eq!(runs.plan(), 161);
+        assert_eq!(
+            live.map(|(start, _)| runs.forward(start)),
+            [0, 2, 10, 0, 160]
+        );
+        runs.slide(&mut slab, |value| value);
+        let kept: Vec<Value> = live
+            .iter()
+            .flat_map(|&(start, len)| (start..start + len).map(|n| Value::number(f64::from(n))))
+            .collect();
+        assert_eq!(slab, kept);
+    }
+
+    #[test]
+    fn garbage_is_collected_before_the_limit_refuses_an_allocation() {
+        // A third of the limit stays alive, so twice the live bytes would exceed the trigger.
+        let limit = 1 << 20;
+        let mut heap = Heap::new(limit);
+        let mut roots = VecRoots(Vec::new());
+        while heap.live_bytes() < limit * 2 / 5 {
+            let object = heap.alloc_object(Value::NULL, Kind::Ordinary);
+            roots.0.push(Value::object(object.expect("live object")));
+        }
+        heap.collect(&mut roots).expect("collection");
+        let before = heap.stats().collections;
+        for _ in 0..200_000 {
+            heap.alloc_object(Value::NULL, Kind::Ordinary)
+                .expect("garbage never fills the heap");
+            if heap.take_allocated() && heap.above_threshold() {
+                heap.collect(&mut roots).expect("collection");
+            }
+            debug_assert!(heap.used_bytes() <= limit);
+        }
+        let collections = heap.stats().collections - before;
+        assert!((5..60).contains(&collections), "{collections} collections");
+        assert_eq!(heap.accounted, heap.recount());
+    }
+
+    #[test]
+    fn a_collection_that_cannot_reserve_scratch_leaves_the_heap_intact() {
+        // Count the scratch reservations of one successful collection.
+        let (mut heap, mut roots) = mixed_heap();
+        heap.fail_scratch_after = Some(usize::MAX);
+        heap.collect(&mut roots).expect("counting collection");
+        let reservations = usize::MAX - heap.fail_scratch_after.expect("counter");
+        assert!(reservations >= 10, "{reservations} reservations");
+
+        for failing in 0..reservations {
+            let (mut heap, mut roots) = mixed_heap();
+            let before = heap.stats();
+            let handles = roots.0.clone();
+            heap.fail_scratch_after = Some(failing);
+            assert_eq!(
+                heap.collect(&mut roots),
+                Err(Fault::OutOfMemory),
+                "reservation {failing}"
+            );
+            let after = heap.stats();
+            assert_eq!(after.objects, before.objects, "reservation {failing}");
+            assert_eq!(after.strings, before.strings, "reservation {failing}");
+            assert_eq!(after.collections, before.collections);
+            assert_eq!(after.collections_skipped, 1);
+            assert_eq!(heap.accounted, heap.recount(), "reservation {failing}");
+            assert_eq!(
+                roots.0, handles,
+                "roots were rewritten after a failed collection"
+            );
+            check_mixed_heap(&mut heap, &roots);
+
+            heap.fail_scratch_after = None;
+            heap.collect(&mut roots)
+                .expect("collection after a failed one");
+            assert!(
+                heap.stats().objects < before.objects,
+                "garbage was reclaimed"
+            );
+            check_mixed_heap(&mut heap, &roots);
+        }
+    }
+
+    #[test]
+    fn interning_is_charged_and_stops_exactly_at_the_limit() {
+        let mut heap = Heap::new(1 << 20);
+        let name = JsStr::from_str_lossless("fits");
+        heap.limit = heap.used_bytes() + heap.atoms.cost(&name, usize::MAX);
+        let atom = heap.intern(name).expect("exact fit is accepted");
+        assert_eq!(heap.used_bytes(), heap.limit);
+        let before = heap.used_bytes();
+        assert_eq!(heap.intern_str("x"), Err(Fault::OutOfMemory));
+        assert_eq!(heap.used_bytes(), before, "a rejected name records nothing");
+        assert_eq!(heap.atoms.lookup(&JsStr::from_str_lossless("x")), None);
+        assert_eq!(
+            heap.intern_str("fits"),
+            Ok(atom),
+            "existing names cost nothing"
+        );
+    }
+
+    #[test]
+    fn string_payload_and_table_capacity_share_one_heap_limit() {
+        let mut heap = Heap::new(1 << 20);
+        let used = heap.used_bytes();
+        let entry = StrEntry::Flat(JsStr::from_str_lossless(&"a".repeat(256)));
+        let payload = entry.payload_bytes();
+        assert!(payload >= core::mem::size_of::<StrEntry>());
+        heap.limit = used + payload;
+        assert!(matches!(heap.push_string(entry), Err(Fault::OutOfMemory)));
+        assert_eq!(heap.used_bytes(), used);
+        assert!(heap.used_bytes() <= heap.limit);
+    }
+
+    #[test]
+    fn allocation_respects_the_heap_limit() {
+        let mut heap = Heap::new(64 * 1024);
+        let mut failed = false;
+        for _ in 0..100_000 {
+            if heap.alloc_object(Value::NULL, Kind::Ordinary).is_err() {
+                failed = true;
+                break;
+            }
+        }
+        assert!(failed);
+        assert!(heap.used_bytes() <= 64 * 1024);
+    }
+}
+
+#[cfg(test)]
+mod lexical_clone_capacity_tests {
+    use super::{Heap, Kind, NO_OBJECT, ObjRef, Roots, Value};
+
+    #[test]
+    fn one_slot_clones_preserve_independent_mutable_bindings_and_accounting() {
+        let mut heap = Heap::new(16 * 1024 * 1024);
+        let slots_before = heap.slots.len();
+        let original = heap.alloc_env(NO_OBJECT, 1).expect("original");
+        assert_eq!(heap.slots.len(), slots_before, "single binding is inline");
+        heap.env_set(original, 0, Value::number(10.0))
+            .expect("write");
+        let mut clones = Vec::new();
+        for i in 0..2_000 {
+            let copy = heap.clone_env(original).expect("clone");
+            heap.env_set(copy, 0, Value::number(f64::from(i)))
+                .expect("independent write");
+            clones.push(copy);
+        }
+        assert_eq!(heap.slots.len(), slots_before, "clones need no slot runs");
+        for (i, copy) in clones.into_iter().enumerate() {
+            assert_eq!(heap.env_get(copy, 0), Ok(Value::number(i as f64)));
+        }
+        assert_eq!(heap.env_get(original, 0), Ok(Value::number(10.0)));
+        assert_eq!(heap.accounted, heap.recount(), "arena accounting");
+    }
+
+    struct TestRoots(Vec<Value>);
+
+    impl Roots for TestRoots {
+        fn visit(&mut self, visitor: &mut dyn FnMut(&mut Value)) {
+            for value in &mut self.0 {
+                visitor(value);
+            }
+        }
+    }
+
+    #[test]
+    fn inline_environment_values_are_forwarded_and_traced_by_gc() {
+        let mut heap = Heap::new(1024 * 1024);
+        heap.alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("dead object before live values");
+        let held = heap
+            .alloc_object(Value::NULL, Kind::Ordinary)
+            .expect("held object");
+        let env = heap.alloc_env(NO_OBJECT, 1).expect("environment");
+        heap.env_set(env, 0, Value::object(held))
+            .expect("capture object");
+        let copy = heap.clone_env(env).expect("clone");
+        let mut roots = TestRoots(vec![Value::object(env), Value::object(copy)]);
+        heap.collect(&mut roots).expect("compaction");
+        let original = roots.0[0].as_object().expect("forwarded environment");
+        let clone = roots.0[1].as_object().expect("forwarded clone");
+        let held = heap
+            .env_get(original, 0)
+            .expect("captured object survives")
+            .as_object()
+            .expect("object value");
+        assert!(matches!(
+            heap.object(held).expect("reachable").kind,
+            Kind::Ordinary
+        ));
+        assert_eq!(heap.env_get(clone, 0), Ok(Value::object(held)));
+        heap.env_set(original, 0, Value::number(3.0))
+            .expect("independent post-GC write");
+        assert_eq!(heap.env_get(clone, 0), Ok(Value::object(held)));
+        assert_eq!(heap.accounted, heap.recount(), "compacted accounting");
+    }
+
+    #[test]
+    fn inline_environment_parent_chain_survives_compaction() {
+        let mut heap = Heap::new(1024 * 1024);
+        let outer = heap.alloc_env(NO_OBJECT, 1).expect("outer");
+        heap.env_set(outer, 0, Value::number(43.0))
+            .expect("outer value");
+        let inner = heap.alloc_env(outer.0, 1).expect("inner");
+        let mut roots = TestRoots(vec![Value::object(inner)]);
+        heap.collect(&mut roots).expect("collect");
+        let inner = roots.0[0].as_object().expect("live inner");
+        let outer = ObjRef(heap.env_parent(inner).expect("forwarded parent"));
+        assert_eq!(heap.env_get(outer, 0), Ok(Value::number(43.0)));
+        assert_eq!(heap.env_parent(outer), Ok(NO_OBJECT));
+        assert_eq!(heap.accounted, heap.recount(), "arena accounting");
+    }
+
+    #[test]
+    fn larger_environments_copy_all_slots_without_aliasing() {
+        let mut heap = Heap::new(1024 * 1024);
+        let empty = heap.alloc_env(NO_OBJECT, 0).expect("empty");
+        assert!(heap.env_get(empty, 0).is_err());
+        let original = heap.alloc_env(NO_OBJECT, 3).expect("original");
+        for i in 0..3 {
+            heap.env_set(original, i, Value::number(i as f64 + 1.0))
+                .expect("write");
+        }
+        let copy = heap.clone_env(original).expect("copy");
+        heap.env_set(original, 1, Value::number(88.0))
+            .expect("overwrite original");
+        assert_eq!(heap.env_get(copy, 0), Ok(Value::number(1.0)));
+        assert_eq!(heap.env_get(copy, 1), Ok(Value::number(2.0)));
+        assert_eq!(heap.env_get(copy, 2), Ok(Value::number(3.0)));
+        assert_eq!(heap.env_get(original, 1), Ok(Value::number(88.0)));
+        assert_eq!(heap.accounted, heap.recount(), "arena accounting");
+    }
+}

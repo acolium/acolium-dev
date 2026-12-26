@@ -13412,14 +13412,22 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(document.radio_node_ids(), ids.as_slice());
 
-        document.set_element_attribute(ids[3], "type", "text").unwrap();
+        document
+            .set_element_attribute(ids[3], "type", "text")
+            .unwrap();
         assert_eq!(document.radio_node_ids(), &ids[..3]);
-        document.set_element_attribute(ids[1], "type", "text").unwrap();
+        document
+            .set_element_attribute(ids[1], "type", "text")
+            .unwrap();
         assert_eq!(document.radio_node_ids(), &[ids[0], ids[2]]);
 
-        document.set_element_attribute(ids[1], "type", "radio").unwrap();
+        document
+            .set_element_attribute(ids[1], "type", "radio")
+            .unwrap();
         assert_eq!(document.radio_node_ids(), &[ids[0], ids[2], ids[1]]);
-        document.set_element_attribute(ids[1], "type", "text").unwrap();
+        document
+            .set_element_attribute(ids[1], "type", "text")
+            .unwrap();
         assert_eq!(document.radio_node_ids(), &[ids[0], ids[2]]);
     }
 

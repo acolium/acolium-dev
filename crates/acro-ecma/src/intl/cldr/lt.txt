@@ -1,0 +1,2515 @@
+=lt
+compact.currency.latn.03	0 tūkst. ¤
+compact.currency.latn.04	00 tūkst. ¤
+compact.currency.latn.05	000 tūkst. ¤
+compact.currency.latn.06	0 mln. ¤
+compact.currency.latn.07	00 mln. ¤
+compact.currency.latn.08	000 mln. ¤
+compact.currency.latn.09	0 mlrd. ¤
+compact.currency.latn.10	00 mlrd. ¤
+compact.currency.latn.11	000 mlrd. ¤
+compact.currency.latn.12	0 trln. ¤
+compact.currency.latn.13	00 trln. ¤
+compact.currency.latn.14	000 trln. ¤
+compact.long.latn.03	0 tūkstančių|one=0 tūkstantis|few=0 tūkstančiai|many=0 tūkstančio
+compact.long.latn.04	00 tūkstančių|one=00 tūkstantis|few=00 tūkstančiai|many=00 tūkstančio
+compact.long.latn.05	000 tūkstančių|one=000 tūkstantis|few=000 tūkstančiai|many=000 tūkstančio
+compact.long.latn.06	0 milijonų|one=0 milijonas|few=0 milijonai|many=0 milijono
+compact.long.latn.07	00 milijonų|one=00 milijonas|few=00 milijonai|many=00 milijono
+compact.long.latn.08	000 milijonų|one=000 milijonas|few=000 milijonai|many=000 milijono
+compact.long.latn.09	0 milijardų|one=0 milijardas|few=0 milijardai|many=0 milijardo
+compact.long.latn.10	00 milijardų|one=00 milijardas|few=00 milijardai|many=00 milijardo
+compact.long.latn.11	000 milijardų|one=000 milijardas|few=000 milijardai|many=000 milijardo
+compact.long.latn.12	0 trilijonų|one=0 trilijonas|few=0 trilijonai|many=0 trilijono
+compact.long.latn.13	00 trilijonų|one=00 trilijonas|few=00 trilijonai|many=00 trilijono
+compact.long.latn.14	000 trilijonų|one=000 trilijonas|few=000 trilijonai|many=000 trilijono
+compact.short.latn.03	0 tūkst.
+compact.short.latn.04	00 tūkst.
+compact.short.latn.05	000 tūkst.
+compact.short.latn.06	0 mln.
+compact.short.latn.07	00 mln.
+compact.short.latn.08	000 mln.
+compact.short.latn.09	0 mlrd.
+compact.short.latn.10	00 mlrd.
+compact.short.latn.11	000 mlrd.
+compact.short.latn.12	0 trln.
+compact.short.latn.13	00 trln.
+compact.short.latn.14	000 trln.
+currency-name.latn	{0} {1}
+currency.AED	Jungtinių Arabų Emyratų dirhamas|||JAE dirhamų|one=JAE dirhamas|few=JAE dirhamai|many=JAE dirhamo
+currency.AFN	Afganistano afganis||؋|Afganistano afganių|one=Afganistano afganis|few=Afganistano afganiai|many=Afganistano afganio
+currency.ALL	Albanijos lekas|||Albanijos lekų|one=Albanijos lekas|few=Albanijos lekai|many=Albanijos leko
+currency.AMD	Armėnijos dramas||֏|Armėnijos dramų|one=Armėnijos dramas|few=Armėnijos dramai|many=Armėnijos dramo
+currency.AOA	Angolos kvanza||Kz|Angolos kvanzų|one=Angolos kvanza|few=Angolos kvanzos|many=Angolos kvanzos
+currency.ARS	Argentinos pesas||$|Argentinos pesų|one=Argentinos pesas|few=Argentinos pesai|many=Argentinos peso
+currency.AUD	Australijos doleris||$|Australijos dolerių|one=Australijos doleris|few=Australijos doleriai|many=Australijos dolerio
+currency.AWG	Arubos guldenas|||Arubos guldenų|one=Arubos guldenas|few=Arubos guldenai|many=Arubos guldeno
+currency.AZN	Azerbaidžano manatas||₼|Azerbaidžano manatų|one=Azerbaidžano manatas|few=Azerbaidžano manatai|many=Azerbaidžano manato
+currency.BAM	Bosnijos ir Hercegovinos konvertuojamoji markė||KM|Bosnijos ir Hercegovinos konvertuojamųjų markių|one=Bosnijos ir Hercegovinos konvertuojamoji markė|few=Bosnijos ir Hercegovinos konvertuojamosios markės|many=Bosnijos ir Hercegovinos konvertuojamosios markės
+currency.BBD	Barbadoso doleris||$|Barbadoso dolerių|one=Barbadoso doleris|few=Barbadoso doleriai|many=Barbadoso dolerio
+currency.BDT	Bangladešo taka|||Bangladešo takų|one=Bangladešo taka|few=Bangladešo takos|many=Bangladešo takos
+currency.BHD	Bahreino dinaras|||Bahreino dinarų|one=Bahreino dinaras|few=Bahreino dinarai|many=Bahreino dinaro
+currency.BIF	Burundžio frankas|||Burundžio frankų|one=Burundžio frankas|few=Burundžio frankai|many=Burundžio franko
+currency.BMD	Bermudos doleris||$|Bermudos dolerių|one=Bermudos doleris|few=Bermudos doleriai|many=Bermudos dolerio
+currency.BND	Brunėjaus doleris||$|Brunėjaus dolerių|one=Brunėjaus doleris|few=Brunėjaus doleriai|many=Brunėjaus dolerio
+currency.BOB	Bolivijos bolivijanas||Bs|Bolivijos bolivijanų|one=Bolivijos bolivijanas|few=Bolivijos bolivijanai|many=Bolivijos bolivijano
+currency.BRL	Brazilijos realas||R$|Brazilijos realų|one=Brazilijos realas|few=Brazilijos realai|many=Brazilijos realo
+currency.BSD	Bahamų doleris||$|Bahamų dolerių|one=Bahamų doleris|few=Bahamų doleriai|many=Bahamų dolerio
+currency.BTN	Butano ngultrumas|||Butano ngultrumų|one=Butano ngultrumas|few=Butano ngultrumai|many=Butano ngultrumo
+currency.BWP	Botsvanos pula||P|Botsvanos pulų|one=Botsvanos pula|few=Botsvanos pulos|many=Botsvanos pulos
+currency.BYN	Baltarusijos rublis||Br|Baltarusijos rublių|one=Baltarusijos rublis|few=Baltarusijos rubliai|many=Baltarusijos rublio
+currency.BZD	Belizo doleris||$|Belizo dolerių|one=Belizo doleris|few=Belizo doleriai|many=Belizo dolerio
+currency.CAD	Kanados doleris||$|Kanados dolerių|one=Kanados doleris|few=Kanados doleriai|many=Kanados dolerio
+currency.CDF	Kongo frankas|||Kongo frankų|one=Kongo frankas|few=Kongo frankai|many=Kongo franko
+currency.CHF	Šveicarijos frankas|||Šveicarijos frankų|one=Šveicarijos frankas|few=Šveicarijos frankai|many=Šveicarijos franko
+currency.CLP	Čilės pesas||$|Čilės pesų|one=Čilės pesas|few=Čilės pesai|many=Čilės peso
+currency.CNY	Kinijos ženminbi juanis||¥|Kinijos ženminbi juanių|one=Kinijos ženminbi juanis|few=Kinijos ženminbi juaniai|many=Kinijos ženminbi juanio
+currency.COP	Kolumbijos pesas||$|Kolumbijos pesų|one=Kolumbijos pesas|few=Kolumbijos pesai|many=Kolumbijos peso
+currency.CRC	Kosta Rikos kolonas||₡|Kosta Rikos kolonų|one=Kosta Rikos kolonas|few=Kosta Rikos kolonai|many=Kosta Rikos kolono
+currency.CUP	Kubos pesas||$|Kubos pesų|one=Kubos pesas|few=Kubos pesai|many=Kubos peso
+currency.CVE	Žaliojo Kyšulio eskudas|||Žaliojo Kyšulio eskudų|one=Žaliojo Kyšulio eskudas|few=Žaliojo Kyšulio eskudai|many=Žaliojo Kyšulio eskudo
+currency.CZK	Čekijos krona||Kč|Čekijos kronų|one=Čekijos krona|few=Čekijos kronos|many=Čekijos kronos
+currency.DJF	Džibučio frankas|||Džibučio frankų|one=Džibučio frankas|few=Džibučio frankai|many=Džibučio franko
+currency.DKK	Danijos krona||kr|Danijos kronų|one=Danijos krona|few=Danijos kronos|many=Danijos kronos
+currency.DOP	Dominikos pesas||$|Dominikos pesų|one=Dominikos pesas|few=Dominikos pesai|many=Dominikos peso
+currency.DZD	Alžyro dinaras|||Alžyro dinarų|one=Alžyro dinaras|few=Alžyro dinarai|many=Alžyro dinaro
+currency.EGP	Egipto svaras||E£|Egipto svarų|one=Egipto svaras|few=Egipto svarai|many=Egipto svaro
+currency.ERN	Eritrėjos nakfa|||Eritrėjos nakfų|one=Eritrėjos nakfa|few=Eritrėjos nakfos|many=Eritrėjos nakfos
+currency.ETB	Etiopijos biras|||Etiopijos birų|one=Etiopijos biras|few=Etiopijos birai|many=Etiopijos biro
+currency.EUR	Euras|€||eurų|one=euras|few=eurai|many=euro
+currency.FJD	Fidžio doleris||$|Fidžio dolerių|one=Fidžio doleris|few=Fidžio doleriai|many=Fidžio dolerio
+currency.FKP	Falklando salų svaras||£|Falklando salų svarų|one=Falklando salų svaras|few=Falklando salų svarai|many=Falklando salų svaro
+currency.GBP	Didžiosios Britanijos svaras||£|Didžiosios Britanijos svarų|one=Didžiosios Britanijos svaras|few=Didžiosios Britanijos svarai|many=Didžiosios Britanijos svaro
+currency.GEL	Gruzijos laris||₾|Gruzijos larių|one=Gruzijos laris|few=Gruzijos lariai|many=Gruzijos lario
+currency.GHS	Ganos sedis||GH₵|Ganos sedžių|one=Ganos sedis|few=Ganos sedžiai|many=Ganos sedžio
+currency.GIP	Gibraltaro svaras||£|Gibraltaro svarų|one=Gibraltaro svaras|few=Gibraltaro svarai|many=Gibraltaro svaro
+currency.GMD	Gambijos dalasis|||Gambijos dalasių|one=Gambijos dalasis|few=Gambijos dalasiai|many=Gambijos dalasio
+currency.GNF	Gvinėjos frankas||FG|Gvinėjos frankų|one=Gvinėjos frankas|few=Gvinėjos frankai|many=Gvinėjos franko
+currency.GTQ	Gvatemalos ketcalis||Q|Gvatemalos ketcalių|one=Gvatemalos ketcalis|few=Gvatemalos ketcaliai|many=Gvatemalos ketcalio
+currency.GYD	Gajanos doleris||$|Gajanos dolerių|one=Gajanos doleris|few=Gajanos doleriai|many=Gajanos dolerio
+currency.HKD	Honkongo doleris||$|Honkongo dolerių|one=Honkongo doleris|few=Honkongo doleriai|many=Honkongo dolerio
+currency.HNL	Hondūro lempira||L|Hondūro lempirų|one=Hondūro lempira|few=Hondūro lempiros|many=Hondūro lempiros
+currency.HTG	Haičio gurdas|||Haičio gurdų|one=Haičio gurdas|few=Haičio gurdai|many=Haičio gurdo
+currency.HUF	Vengrijos forintas||Ft|Vengrijos forintų|one=Vengrijos forintas|few=Vengrijos forintai|many=Vengrijos forinto
+currency.IDR	Indonezijos rupija||Rp|Indonezijos rupijų|one=Indonezijos rupija|few=Indonezijos rupijos|many=Indonezijos rupijos
+currency.ILS	Izraelio naujasis šekelis|||Izraelio naujųjų šekelių|one=Izraelio naujasis šekelis|few=Izraelio naujieji šekeliai|many=Izraelio naujojo šekelio
+currency.INR	Indijos rupija|||Indijos rupijų|one=Indijos rupija|few=Indijos rupijos|many=Indijos rupijos
+currency.IQD	Irako dinaras|||Irako dinarų|one=Irako dinaras|few=Irako dinarai|many=Irako dinaro
+currency.IRR	Irano rialas|||Irano rialų|one=Irano rialas|few=Irano rialai|many=Irano rialo
+currency.ISK	Islandijos krona||kr|Islandijos kronų|one=Islandijos krona|few=Islandijos kronos|many=Islandijos kronos
+currency.JMD	Jamaikos doleris||$|Jamaikos dolerių|one=Jamaikos doleris|few=Jamaikos doleriai|many=Jamaikos dolerio
+currency.JOD	Jordanijos dinaras|||Jordanijos dinarų|one=Jordanijos dinaras|few=Jordanijos dinarai|many=Jordanijos dinaro
+currency.JPY	Japonijos jena||¥|Japonijos jenų|one=Japonijos jena|few=Japonijos jenos|many=Japonijos jenos
+currency.KES	Kenijos šilingas|||Kenijos šilingų|one=Kenijos šilingas|few=Kenijos šilingai|many=Kenijos šilingo
+currency.KGS	Kirgizijos somas||⃀|Kirgizijos somų|one=Kirgizijos somas|few=Kirgizijos somai|many=Kirgizijos somo
+currency.KHR	Kambodžos rielis|||Kambodžos rielių|one=Kambodžos rielis|few=Kambodžos rieliai|many=Kambodžos rielio
+currency.KMF	Komoro frankas||CF|Komoro frankų|one=Komoro frankas|few=Komoro frankai|many=Komoro franko
+currency.KPW	Šiaurės Korėjos vonas||₩|Šiaurės Korėjos vonų|one=Šiaurės Korėjos vonas|few=Šiaurės Korėjos vonai|many=Šiaurės Korėjos vono
+currency.KRW	Pietų Korėjos vonas||₩|Pietų Korėjos vonų|one=Pietų Korėjos vonas|few=Pietų Korėjos vonai|many=Pietų Korėjos vono
+currency.KWD	Kuveito dinaras|||Kuveito dinarų|one=Kuveito dinaras|few=Kuveito dinarai|many=Kuveito dinaro
+currency.KYD	Kaimanų salų doleris||$|Kaimanų salų dolerių|one=Kaimanų salų doleris|few=Kaimanų salų doleriai|many=Kaimanų salų dolerio
+currency.KZT	Kazachstano tengė||₸|Kazachstano tengių|one=Kazachstano tengė|few=Kazachstano tengės|many=Kazachstano tengės
+currency.LAK	Laoso kipas|||Laoso kipų|one=Laoso kipas|few=Laoso kipai|many=Laoso kipo
+currency.LBP	Libano svaras||L£|Libano svarų|one=Libano svaras|few=Libano svarai|many=Libano svaro
+currency.LKR	Šri Lankos rupija||Rs|Šri Lankos rupijų|one=Šri Lankos rupija|few=Šri Lankos rupijos|many=Šri Lankos rupijos
+currency.LRD	Liberijos doleris||$|Liberijos dolerių|one=Liberijos doleris|few=Liberijos doleriai|many=Liberijos dolerio
+currency.LSL	Lesoto lotis||
+currency.LYD	Libijos dinaras|||Libijos dinarų|one=Libijos dinaras|few=Libijos dinarai|many=Libijos dinaro
+currency.MAD	Maroko dirhamas|||Maroko dirhamų|one=Maroko dirhamas|few=Maroko dirhamai|many=Maroko dirhamo
+currency.MDL	Moldovos lėja|||Moldovos lėjų|one=Moldovos lėja|few=Moldovos lėjos|many=Moldovos lėjos
+currency.MGA	Madagaskaro ariaris||Ar|Madagaskaro ariarių|one=Madagaskaro ariaris|few=Madagaskaro ariariai|many=Madagaskaro ariario
+currency.MKD	Makedonijos denaras|||Makedonijos denarų|one=Makedonijos denaras|few=Makedonijos denarai|many=Makedonijos denaro
+currency.MMK	Mianmaro kijatas||K|Mianmaro kijatų|one=Mianmaro kijatas|few=Mianmaro kijatai|many=Mianmaro kijato
+currency.MNT	Mongolijos tugrikas|||Mongolijos tugrikų|one=Mongolijos tugrikas|few=Mongolijos tugrikai|many=Mongolijos tugriko
+currency.MOP	Makao pataka|||Makao patakų|one=Makao pataka|few=Makao patakos|many=Makao patakos
+currency.MRU	Mauritanijos ugija|||Mauritanijos ugijų|one=Mauritanijos ugija|few=Mauritanijos ugijos|many=Mauritanijos ugijos
+currency.MUR	Mauricijaus rupija||Rs|Mauricijaus rupijų|one=Mauricijaus rupija|few=Mauricijaus rupijos|many=Mauricijaus rupijos
+currency.MVR	Maldyvų rufija|||Maldyvų rufijų|one=Maldyvų rufija|few=Maldyvų rufijos|many=Maldyvų rufijos
+currency.MWK	Malavio kvača|||Malavio kvačų|one=Malavio kvača|few=Malavio kvačos|many=Malavio kvačos
+currency.MXN	Meksikos pesas||$|Meksikos pesų|one=Meksikos pesas|few=Meksikos pesai|many=Meksikos peso
+currency.MYR	Malaizijos ringitas||RM|Malaizijos ringitų|one=Malaizijos ringitas|few=Malaizijos ringitai|many=Malaizijos ringito
+currency.MZN	Mozambiko metikalis|||Mozambiko metikalių|one=Mozambiko metikalis|few=Mozambiko metikaliai|many=Mozambiko metikalio
+currency.NAD	Namibijos doleris||$|Namibijos dolerių|one=Namibijos doleris|few=Namibijos doleriai|many=Namibijos dolerio
+currency.NGN	Nigerijos naira||₦|Nigerijos nairų|one=Nigerijos naira|few=Nigerijos nairos|many=Nigerijos nairos
+currency.NIO	Nikaragvos kordoba||C$|Nikaragvos kordobų|one=Nikaragvos kordoba|few=Nikaragvos kordobos|many=Nikaragvos kordobos
+currency.NOK	Norvegijos krona||kr|Norvegijos kronų|one=Norvegijos krona|few=Norvegijos kronos|many=Norvegijos kronos
+currency.NPR	Nepalo rupija||Rs|Nepalo rupijų|one=Nepalo rupija|few=Nepalo rupijos|many=Nepalo rupijos
+currency.NZD	Naujosios Zelandijos doleris||$|Naujosios Zelandijos dolerių|one=Naujosios Zelandijos doleris|few=Naujosios Zelandijos doleriai|many=Naujosios Zelandijos dolerio
+currency.OMR	Omano rialas|||Omano rialų|one=Omano rialas|few=Omano rialai|many=Omano rialo
+currency.PAB	Panamos balboja|||Panamos balbojų|one=Panamos balboja|few=Panamos balbojos|many=Panamos balbojos
+currency.PEN	Peru solis|||Peru solių|one=Peru solis|few=Peru soliai|many=Peru solio
+currency.PGK	Papua Naujosios Gvinėjos kina|||Papua Naujosios Gvinėjos kinų|one=Papua Naujosios Gvinėjos kina|few=Papua Naujosios Gvinėjos kinos|many=Papua Naujosios Gvinėjos kinos
+currency.PHP	Filipinų pesas||₱|Filipinų pesų|one=Filipinų pesas|few=Filipinų pesai|many=Filipinų peso
+currency.PKR	Pakistano rupija||Rs|Pakistano rupijų|one=Pakistano rupija|few=Pakistano rupijos|many=Pakistano rupijos
+currency.PLN	Lenkijos zlotas||zl|Lenkijos zlotų|one=Lenkijos zlotas|few=Lenkijos zlotai|many=Lenkijos zloto
+currency.PYG	Paragvajaus guaranis||Gs|Paragvajaus guaranių|one=Paragvajaus guaranis|few=Paragvajaus guaraniai|many=Paragvajaus guaranio
+currency.QAR	Kataro rialas|||Kataro rialų|one=Kataro rialas|few=Kataro rialai|many=Kataro rialo
+currency.RON	Rumunijos lėja||lei|Rumunijos lėjų|one=Rumunijos lėja|few=Rumunijos lėjos|many=Rumunijos lėjos
+currency.RSD	Serbijos dinaras|||Serbijos dinarų|one=Serbijos dinaras|few=Serbijos dinarai|many=Serbijos dinaro
+currency.RUB	Rusijos rublis||rb|Rusijos rublių|one=Rusijos rublis|few=Rusijos rubliai|many=Rusijos rublio
+currency.RWF	Ruandos frankas||RF|Ruandos frankų|one=Ruandos frankas|few=Ruandos frankai|many=Ruandos franko
+currency.SAR	Saudo Arabijos rijalas|||Saudo Arabijos rijalų|one=Saudo Arabijos rijalas|few=Saudo Arabijos rijalai|many=Saudo Arabijos rijalo
+currency.SBD	Saliamono salų doleris||$|Saliamono salų dolerių|one=Saliamono salų doleris|few=Saliamono salų doleriai|many=Saliamono salų dolerio
+currency.SCR	Seišelių rupija|||Seišelių rupijų|one=Seišelių rupija|few=Seišelių rupijos|many=Seišelių rupijos
+currency.SDG	Sudano svaras|||Sudano svarų|one=Sudano svaras|few=Sudano svarai|many=Sudano svaro
+currency.SEK	Švedijos krona||kr|Švedijos kronų|one=Švedijos krona|few=Švedijos kronos|many=Švedijos kronos
+currency.SGD	Singapūro doleris||$|Singapūro dolerių|one=Singapūro doleris|few=Singapūro doleriai|many=Singapūro dolerio
+currency.SHP	Šv. Elenos salų svaras||£|Šv. Elenos salų svarų|one=Šv. Elenos salų svaras|few=Šv. Elenos salų svarai|many=Šv. Elenos salų svaro
+currency.SLE	Siera Leonės leonė|||Siera Leonės leonių|one=Siera Leonės leonė|few=Siera Leonės leonės|many=Siera Leonės leonės
+currency.SOS	Somalio šilingas|||Somalio šilingų|one=Somalio šilingas|few=Somalio šilingai|many=Somalio šilingo
+currency.SRD	Surimano doleris||$|Surimano dolerių|one=Surimano doleris|few=Surimano doleriai|many=Surimano dolerio
+currency.SSP	Pietų Sudano svaras||£|Pietų Sudano svarų|one=Pietų Sudano svaras|few=Pietų Sudano svarai|many=Pietų Sudano svaro
+currency.STN	San Tomės ir Principės dobra||Db|Sao Tomės ir Principės dobrų|one=San Tomės ir Principės dobra|few=San Tomės ir Principės dobros|many=San Tomės ir Principės dobros
+currency.SYP	Sirijos svaras||£|Sirijos svarų|one=Sirijos svaras|few=Sirijos svarai|many=Sirijos svaro
+currency.SZL	Svazilando lilangenis|||Svazilendo lilangenių|one=Svazilando lilangenis|few=Svazilando lilangeniai|many=Svazilendo lilangenio
+currency.THB	Tailando batas||฿|Tailando batų|one=Tailando batas|few=Tailando batai|many=Tailando bato
+currency.TJS	Tadžikistano somonis|||Tadžikistano somonių|one=Tadžikistano somonis|few=Tadžikistano somoniai|many=Tadžikistano somonio
+currency.TMT	Turkmėnistano manatas|||Turkmėnistano manatų|one=Turkmėnistano manatas|few=Turkmėnistano manatai|many=Turkmėnistano manato
+currency.TND	Tuniso dinaras|||Tuniso dinarų|one=Tuniso dinaras|few=Tuniso dinarai|many=Tuniso dinaro
+currency.TOP	Tongo paanga||T$|Tongo paangų|one=Tongo paanga|few=Tongo paangos|many=Tongo paangos
+currency.TRY	Turkijos lira||₺|Turkijos lirų|one=Turkijos lira|few=Turkijos liros|many=Turkijos liros
+currency.TTD	Trinidado ir Tobago doleris||$|Trinidado ir Tobago dolerių|one=Trinidado ir Tobago doleris|few=Trinidado ir Tobago doleriai|many=Trinidado ir Tobago dolerio
+currency.TWD	Taivano naujasis doleris||$|Taivano naujųjų dolerių|one=Taivano naujasis doleris|few=Taivano naujieji doleriai|many=Taivano naujojo dolerio
+currency.TZS	Tanzanijos šilingas|||Tanzanijos šilingų|one=Tanzanijos šilingas|few=Tanzanijos šilingai|many=Tanzanijos šilingo
+currency.UAH	Ukrainos grivina||₴|Ukrainos grivinų|one=Ukrainos grivina|few=Ukrainos grivinos|many=Ukrainos grivinos
+currency.UGX	Ugandos šilingas|||Ugandos šilingų|one=Ugandos šilingas|few=Ugandos šilingai|many=Ugandos šilingo
+currency.USD	JAV doleris||$|JAV dolerių|one=JAV doleris|few=JAV doleriai|many=JAV dolerio
+currency.UYU	Urugvajaus pesas||$|Urugvajaus pesų|one=Urugvajaus pesas|few=Urugvajaus pesai|many=Urugvajaus peso
+currency.UZS	Uzbekistano sumas|||Uzbekistano sumų|one=Uzbekistano sumas|few=Uzbekistano sumai|many=Uzbekistano sumo
+currency.VES	Venesuelos bolivaras|||Venesuelos bolivarų|one=Venesuelos bolivaras|few=Venesuelos bolivarai|many=Venesuelos bolivaro
+currency.VND	Vietnamo dongas|||Vietnamo dongų|one=Vietnamo dongas|few=Vietnamo dongai|many=Vietnamo dongo
+currency.VUV	Vanuatu vatas|||Vanuatu vatų|one=Vanuatu vatas|few=Vanuatu vatai|many=Vanuatu vato
+currency.WST	Samoa tala|||Samoa talų|one=Samoa tala|few=Samoa talos|many=Samoa talos
+currency.XAF	CFA BEAC frankas|||CFA BEAC frankų|one=CFA BEAC frankas|few=CFA BEAC frankai|many=CFA BEAC franko
+currency.XCD	Rytų Karibų doleris||$|Rytų Karibų dolerių|one=Rytų Karibų doleris|few=Rytų Karibų doleriai|many=Rytų Karibų dolerio
+currency.XCG	Karibų guldenas|Cg.||Karibų guldenų|one=Karibų guldenas|few=Karibų guldenai|many=Karibų guldeno
+currency.XOF	CFA BCEAO frankas|||CFA BCEAO frankų|one=CFA BCEAO frankas|few=CFA BCEAO frankai|many=CFA BCEAO franko
+currency.XPF	CFP frankas|||CFP frankų|one=CFP frankas|few=CFP frankai|many=CFP franko
+currency.XXX	nežinoma valiuta|¤||(nežinoma valiuta)
+currency.YER	Jemeno rialas|||Jemeno rialų|one=Jemeno rialas|few=Jemeno rialai|many=Jemeno rialo
+currency.ZAR	Pietų Afrikos Respublikos randas||R|Pietų Afrikos Respublikos randų|one=Pietų Afrikos Respublikos randas|few=Pietų Afrikos Respublikos randai|many=Pietų Afrikos Respublikos rando
+currency.ZMW	Zambijos kvača||ZK|Zambijos kvačų|one=Zambijos kvača|few=Zambijos kvačos|many=Zambijos kvačos
+currency.ZWG	Zimbabvės auksas||
+date.buddhist.era.a	BE
+date.buddhist.month.fa	saus.|vas.|kov.|bal.|geg.|birž.|liep.|rugp.|rugs.|spal.|lapkr.|gruod.
+date.buddhist.month.fn	S|V|K|B|G|B|L|R|R|S|L|G
+date.buddhist.month.fw	sausio|vasario|kovo|balandžio|gegužės|birželio|liepos|rugpjūčio|rugsėjo|spalio|lapkričio|gruodžio
+date.buddhist.month.sw	sausis|vasaris|kovas|balandis|gegužė|birželis|liepa|rugpjūtis|rugsėjis|spalis|lapkritis|gruodis
+date.buddhist.period.sa	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.buddhist.period.sn	midnight=vidurnaktis|am=pr. p.|noon=vidurdienis|pm=pop.|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.buddhist.period.sw	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.format.EBhm	E h:mm B
+date.chinese.format.EBhms	E h:mm:ss B
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	U MMM
+date.chinese.format.GyMMMEd	U MMM d, E
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	U MMM d
+date.chinese.format.GyMd	-
+date.chinese.format.M	L
+date.chinese.format.MMMEd	MMM d, E
+date.chinese.format.MMMd	MMM d
+date.chinese.format.MMdd	-
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.h	h a
+date.chinese.format.hm	h:mm a
+date.chinese.format.hms	h:mm:ss a
+date.chinese.format.y	U
+date.chinese.format.yMd	y-MM-dd
+date.chinese.format.yyyy	U
+date.chinese.format.yyyyM	y-MM
+date.chinese.format.yyyyMEd	y-MM-dd, E
+date.chinese.format.yyyyMMM	U MMM
+date.chinese.format.yyyyMMMEd	U MMM d, E
+date.chinese.format.yyyyMMMM	r(U) MMMM
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	U MMM d
+date.chinese.format.yyyyMd	y-MM-dd
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.month.fa	1|2|3|4|5|6|7|8|9|10|11|12
+date.chinese.month.fw	1|2|3|4|5|6|7|8|9|10|11|12
+date.chinese.period.sa	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.chinese.period.sn	midnight=vidurnaktis|am=pr. p.|noon=vidurdienis|pm=pop.|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.chinese.period.sw	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.M	M=MM–MM
+date.chinese.range.MEd	d=MM-dd, E–MM-dd, E|M=MM-dd, E–MM-dd, E
+date.chinese.range.MMM	M=LLL–LLL
+date.chinese.range.MMMEd	d=MMM d, E–MMM d, E|M=MMM d, E–MMM d, E
+date.chinese.range.h	a=h a – h a|h=h–h a
+date.chinese.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.chinese.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.chinese.range.hv	a=h a – h a v|h=h–h a v
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM–y-MM|y=y-MM–y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E–y-MM-dd, E|M=y-MM-dd, E–y-MM-dd, E|y=y-MM-dd, E–y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM–U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E–MMM d, E|M=U MMM d, E–MMM d, E|y=U MMM d, E–U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM–U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d–MMM d|y=U MMM d–U MMM d
+date.chinese.range.yMd	d=y-MM-dd–y-MM-dd|M=y-MM-dd–y-MM-dd|y=y-MM-dd–y-MM-dd
+date.chinese.styles	U MMMM d, EEEE|U MMMM d|U MMM d|y-MM-dd
+date.coptic.era.a	AM
+date.coptic.month.fa	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.period.sa	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.coptic.period.sn	midnight=vidurnaktis|am=pr. p.|noon=vidurdienis|pm=pop.|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.coptic.period.sw	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.period.sa	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.dangi.period.sn	midnight=vidurnaktis|am=pr. p.|noon=vidurdienis|pm=pop.|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.dangi.period.sw	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.period.sa	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.ethiopic.period.sn	midnight=vidurnaktis|am=pr. p.|noon=vidurdienis|pm=pop.|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.ethiopic.period.sw	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.generic.era.a	ERA0|ERA1
+date.generic.format.EBh	E h B
+date.generic.format.Eh	E h a
+date.generic.format.Ehm	h:mm a, E
+date.generic.format.Ehms	h:mm:ss a, E
+date.generic.format.Gy	y G
+date.generic.format.GyM	G y-MM
+date.generic.format.GyMEd	G y-MM-dd, E
+date.generic.format.GyMMM	y MMM G
+date.generic.format.GyMMMEd	y MMM d G, E
+date.generic.format.GyMMMM	-
+date.generic.format.GyMMMMEd	-
+date.generic.format.GyMMMMd	-
+date.generic.format.GyMMMd	y MMM d G
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.M	LL
+date.generic.format.MMM	LLL
+date.generic.format.MMMEd	MMM-d, E
+date.generic.format.MMMM	-
+date.generic.format.MMMMEd	-
+date.generic.format.MMMMd	MMMM d
+date.generic.format.MMMd	MMM-d
+date.generic.format.MMdd	MM.dd
+date.generic.format.Md	MM-dd
+date.generic.format.d	d
+date.generic.format.h	h a
+date.generic.format.hm	h:mm a
+date.generic.format.hms	h:mm:ss a
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.y	y G
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMMEd	-
+date.generic.format.yMMMMd	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	y G
+date.generic.format.yyyyM	y MM G
+date.generic.format.yyyyMEd	y-MM-dd G, E
+date.generic.format.yyyyMMM	y MMM G
+date.generic.format.yyyyMMMEd	y MMM d G, E
+date.generic.format.yyyyMMMM	G y MMMM
+date.generic.format.yyyyMMMd	y MMM d G
+date.generic.format.yyyyMd	y-MM-dd G
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sa	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.generic.period.sn	midnight=vidurnaktis|am=pr. p.|noon=vidurdienis|pm=pop.|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.generic.period.sw	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.generic.range.Bh	B=h B – h B|h=h–h B
+date.generic.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.generic.range.M	M=M–M
+date.generic.range.MMM	M=MMM–MMM
+date.generic.range.MMMM	-
+date.generic.range.MMMMEd	-
+date.generic.range.MMMMd	-
+date.generic.range.MMMd	d=MMM d–d|M=MMM d–MMM d
+date.generic.range.Md	d=MM-dd–MM-dd|M=MM-dd–MM-dd
+date.generic.range.d	d=d–d
+date.generic.range.h	a=h a–h a|h=h–h a
+date.generic.range.hm	a=hh:mm a–hh:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.generic.range.hmv	a=hh:mm a–hh:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.generic.range.hv	a=h a–h a v|h=h–h a v
+date.generic.range.y	y=y–y G
+date.generic.range.yM	M=y-MM – y-MM G|y=y-MM – y-MM G
+date.generic.range.yMEd	d=y-MM-dd G, E – y-MM-dd G, E|M=y-MM-dd G, E – y-MM-dd G, E|y=y-MM-dd G, E – y-MM-dd G, E
+date.generic.range.yMMM	M=y MMM–MMM G|y=y-MM – y-MM G
+date.generic.range.yMMMEd	d=y-MM-dd G, E – y-MM-dd G, E|M=y-MM-dd G, E – y-MM-dd G, E|y=y-MM-dd G, E – y-MM-dd G, E
+date.generic.range.yMMMM	M=y LLLL – y LLLL G|y=y LLLL – y LLLL G
+date.generic.range.yMMMMEd	-
+date.generic.range.yMMMMd	-
+date.generic.range.yMMMd	d=y 'm'. MMM d 'd'.–d 'd'. G|M=y-MM-dd – MM-d G|y=y-MM-dd – y-MM-dd G
+date.generic.range.yMd	d=y-MM-dd–y-MM-dd G|M=y-MM-dd– y-MM-dd G|y=y-MM-dd – y-MM-dd G
+date.generic.styles	y MMMM d G, EEEE|y MMMM d G|y MMM d G|y-MM-dd G
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	sk|pr|an|tr|kt|pn|št
+date.gregorian.day.fn	S|P|A|T|K|P|Š
+date.gregorian.day.fw	sekmadienis|pirmadienis|antradienis|trečiadienis|ketvirtadienis|penktadienis|šeštadienis
+date.gregorian.era.a	pr. Kr.|po Kr.
+date.gregorian.era.w	prieš Kristų|po Kristaus
+date.gregorian.format.Bh	h B
+date.gregorian.format.Bhm	h:mm B
+date.gregorian.format.Bhms	h:mm:ss B
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	h B, E
+date.gregorian.format.EBhm	h:mm B, E
+date.gregorian.format.EBhms	h:mm:ss B, E
+date.gregorian.format.EHm	HH:mm, E
+date.gregorian.format.EHms	HH:mm:ss, E
+date.gregorian.format.Ed	d, E
+date.gregorian.format.Eh	h a, E
+date.gregorian.format.Ehm	hh:mm a, E
+date.gregorian.format.Ehms	hh:mm:ss a, E
+date.gregorian.format.Gy	y 'm'. G
+date.gregorian.format.GyM	y-MM G
+date.gregorian.format.GyMEd	y-MM-dd G, E
+date.gregorian.format.GyMMM	y-MM G
+date.gregorian.format.GyMMMEd	y-MM-dd G, E
+date.gregorian.format.GyMMMM	y 'm'. G, LLLL
+date.gregorian.format.GyMMMMEd	y 'm'. G MMMM d 'd'., E
+date.gregorian.format.GyMMMMd	y 'm'. G MMMM d 'd'.
+date.gregorian.format.GyMMMd	y-MM-dd G
+date.gregorian.format.GyMd	y-MM-dd G
+date.gregorian.format.H	HH
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss; v
+date.gregorian.format.Hmv	HH:mm; v
+date.gregorian.format.Hv	HH v
+date.gregorian.format.M	MM
+date.gregorian.format.MEd	MM-dd, E
+date.gregorian.format.MMM	MM
+date.gregorian.format.MMMEd	MM-dd, E
+date.gregorian.format.MMMM	LLLL
+date.gregorian.format.MMMMEd	MMMM d 'd'., E
+date.gregorian.format.MMMMd	MMMM d 'd'.
+date.gregorian.format.MMMd	MM-dd
+date.gregorian.format.MMdd	MM-dd
+date.gregorian.format.Md	MM-d
+date.gregorian.format.d	dd
+date.gregorian.format.h	hh a
+date.gregorian.format.hm	hh:mm a
+date.gregorian.format.hms	hh:mm:ss a
+date.gregorian.format.hmsv	hh:mm:ss a; v
+date.gregorian.format.hmv	hh:mm a; v
+date.gregorian.format.hv	h a v
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	y-MM
+date.gregorian.format.yMEd	y-MM-dd, E
+date.gregorian.format.yMMM	y-MM
+date.gregorian.format.yMMMEd	y-MM-dd, E
+date.gregorian.format.yMMMM	y 'm'. LLLL
+date.gregorian.format.yMMMMEd	y 'm'. MMMM d 'd'., E
+date.gregorian.format.yMMMMd	y 'm'. MMMM d 'd'.
+date.gregorian.format.yMMMd	y-MM-dd
+date.gregorian.format.yMd	y-MM-dd
+date.gregorian.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.join-at	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.month.fa	saus.|vas.|kov.|bal.|geg.|birž.|liep.|rugp.|rugs.|spal.|lapkr.|gruod.
+date.gregorian.month.fn	S|V|K|B|G|B|L|R|R|S|L|G
+date.gregorian.month.fw	sausio|vasario|kovo|balandžio|gegužės|birželio|liepos|rugpjūčio|rugsėjo|spalio|lapkričio|gruodžio
+date.gregorian.month.sw	sausis|vasaris|kovas|balandis|gegužė|birželis|liepa|rugpjūtis|rugsėjis|spalis|lapkritis|gruodis
+date.gregorian.period.fa	midnight=vidurnaktis|am=priešpiet|noon=perpiet|pm=popiet|morning1=rytas|afternoon1=popietė|evening1=vakaras|night1=naktis
+date.gregorian.period.fn	midnight=vidurnaktis|am=pr. p.|noon=perpiet|pm=pop.|morning1=rytas|afternoon1=popietė|evening1=vakaras|night1=naktis
+date.gregorian.period.fw	midnight=vidurnaktis|am=priešpiet|noon=perpiet|pm=popiet|morning1=rytas|afternoon1=popietė|evening1=vakaras|night1=naktis
+date.gregorian.period.sa	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.gregorian.period.sn	midnight=vidurnaktis|am=pr. p.|noon=vidurdienis|pm=pop.|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.gregorian.period.sw	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.gregorian.range.Bh	B=h B – h B|h=hh–hh B
+date.gregorian.range.Bhm	B=hh:mm B–hh:mm B|h=hh:mm–hh:mm B|m=hh:mm–hh:mm B
+date.gregorian.range.Gy	G=G y – G y|y=G y–y
+date.gregorian.range.GyM	G=G y-MM – G y-MM|M=G y-MM – y-MM|y=G y-MM – y-MM
+date.gregorian.range.GyMEd	d=G y-MM-dd, E – y-MM-dd, E|G=G y-MM-dd, E – G y-MM-dd, E|M=G y-MM-dd, E – y-MM-dd, E|y=G y-MM-dd, E – y-MM-dd, E
+date.gregorian.range.GyMMM	G=G y MMM – G y MMM|M=G y MMM–MMM|y=G y MMM – y MMM
+date.gregorian.range.GyMMMEd	d=G y MMM d, E – MMM d, E|G=G y MMM d, E – G y MMM d, E|M=G y MMM d, E – MMM d, E|y=G y MMM d, E – y MMM d, E
+date.gregorian.range.GyMMMd	d=G y MMM d–d|G=G y MMM d – G y MMM d|M=G y MMM d – MMM d|y=G y MMM d – y MMM d
+date.gregorian.range.GyMd	d=G y-MM-dd – y-MM-dd|G=G y-MM-dd – G y-MM-dd|M=G y-MM-dd – y-MM-dd|y=G y-MM-dd – y-MM-dd
+date.gregorian.range.H	H=HH–HH
+date.gregorian.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.gregorian.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.gregorian.range.Hv	H=HH–HH v
+date.gregorian.range.M	M=MM–MM
+date.gregorian.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.gregorian.range.MMM	M=LLL–LLL
+date.gregorian.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.gregorian.range.MMMM	M=LLLL–LLLL
+date.gregorian.range.MMMMEd	d=MMMM d, E – MMMM d, E|M=MMMM d, E – MMMM d, E
+date.gregorian.range.MMMMd	d=MMMM d–d|M=MMMM d – MMMM d
+date.gregorian.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.gregorian.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.gregorian.range.d	d=dd–dd
+date.gregorian.range.h	a=h a – h a|h=h–h a
+date.gregorian.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.gregorian.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.gregorian.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.gregorian.range.yMMM	M=y MMM–MMM|y=y MMM – y MMM
+date.gregorian.range.yMMMEd	d=y MMM d, E – MMM d, E|M=y MMM d, E – MMM d, E|y=y MMM d, E – y MMM d, E
+date.gregorian.range.yMMMM	M=y LLLL–LLLL|y=y LLLL – y LLLL
+date.gregorian.range.yMMMMEd	d=y MMMM d, E – MMMM d, E|M=y MMMM d, E – MMMM d, E|y=y MMMM d, E – y MMMM d, E
+date.gregorian.range.yMMMMd	d=y MMMM d–d|M=y MMMM d – MMMM d|y=y MMMM d – y MMMM d
+date.gregorian.range.yMMMd	d=y MMM d–d|M=y MMM d – MMM d|y=y MMM d – y MMM d
+date.gregorian.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.gregorian.styles	y 'm'. MMMM d 'd'., EEEE|y 'm'. MMMM d 'd'.|y-MM-dd|y-MM-dd
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+date.hebrew.era.a	AM
+date.hebrew.month.fa	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.period.sa	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.hebrew.period.sn	midnight=vidurnaktis|am=pr. p.|noon=vidurdienis|pm=pop.|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.hebrew.period.sw	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.indian.era.a	Śaka
+date.indian.month.fa	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.month.fw	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.period.sa	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.indian.period.sn	midnight=vidurnaktis|am=pr. p.|noon=vidurdienis|pm=pop.|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.indian.period.sw	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.islamic.era.a	AH|BH
+date.islamic.month.fa	Muh.|Saf.|Rab. I|Rab. II|Jum. I|Jum. II|Raj.|Sha.|Ram.|Shaw.|Dhuʻl-Q.|Dhuʻl-H.
+date.islamic.month.fw	Muharram|Safar|Rabiʻ I|Rabiʻ II|Jumada I|Jumada II|Rajab|Shaʻban|Ramadan|Shawwal|Dhuʻl-Qiʻdah|Dhuʻl-Hijjah
+date.islamic.period.sa	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.islamic.period.sn	midnight=vidurnaktis|am=pr. p.|noon=vidurdienis|pm=pop.|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.islamic.period.sw	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.japanese.era.a	Meidži|Taišo|Šova|Heisei|Reiwa
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	saus.|vas.|kov.|bal.|geg.|birž.|liep.|rugp.|rugs.|spal.|lapkr.|gruod.
+date.japanese.month.fn	S|V|K|B|G|B|L|R|R|S|L|G
+date.japanese.month.fw	sausio|vasario|kovo|balandžio|gegužės|birželio|liepos|rugpjūčio|rugsėjo|spalio|lapkričio|gruodžio
+date.japanese.month.sw	sausis|vasaris|kovas|balandis|gegužė|birželis|liepa|rugpjūtis|rugsėjis|spalis|lapkritis|gruodis
+date.japanese.period.sa	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.japanese.period.sn	midnight=vidurnaktis|am=pr. p.|noon=vidurdienis|pm=pop.|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.japanese.period.sw	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.persian.era.a	AP
+date.persian.month.fa	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.month.fw	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.period.sa	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.persian.period.sn	midnight=vidurnaktis|am=pr. p.|noon=vidurdienis|pm=pop.|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.persian.period.sw	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.roc.era.a	Prieš R.O.C.|ROC
+date.roc.month.fa	saus.|vas.|kov.|bal.|geg.|birž.|liep.|rugp.|rugs.|spal.|lapkr.|gruod.
+date.roc.month.fn	S|V|K|B|G|B|L|R|R|S|L|G
+date.roc.month.fw	sausio|vasario|kovo|balandžio|gegužės|birželio|liepos|rugpjūčio|rugsėjo|spalio|lapkričio|gruodžio
+date.roc.month.sw	sausis|vasaris|kovas|balandis|gegužė|birželis|liepa|rugpjūtis|rugsėjis|spalis|lapkritis|gruodis
+date.roc.period.sa	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.roc.period.sn	midnight=vidurnaktis|am=pr. p.|noon=vidurdienis|pm=pop.|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+date.roc.period.sw	midnight=vidurnaktis|am=priešpiet|noon=vidurdienis|pm=popiet|morning1=rytas|afternoon1=diena|evening1=vakaras|night1=naktis
+grouping	1
+list.conjunction.long	{0} ir {1}|{0}, {1}|{0}, {1}|{0} ir {1}
+list.conjunction.narrow	{0} ir {1}|{0}, {1}|{0}, {1}|{0} ir {1}
+list.conjunction.short	{0} ir {1}|{0}, {1}|{0}, {1}|{0} ir {1}
+list.disjunction.long	{0} ar {1}|{0}, {1}|{0}, {1}|{0} ar {1}
+list.disjunction.narrow	{0} ar {1}|{0}, {1}|{0}, {1}|{0} ar {1}
+list.disjunction.short	{0} ar {1}|{0}, {1}|{0}, {1}|{0} ar {1}
+list.unit.long	{0} ir {1}|{0} {1}|{0} {1}|{0} ir {1}
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.short	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+name.calendar.buddhist	budistų kalendorius
+name.calendar.chinese	kinų kalendorius
+name.calendar.coptic	koptų kalendorius
+name.calendar.dangi	dangi kalendorius
+name.calendar.ethioaa	Etiopijos „Amete Alem“ kalendorius
+name.calendar.ethiopic	Etiopijos kalendorius
+name.calendar.gregory	Grigaliaus kalendorius
+name.calendar.hebrew	hebrajų kalendorius
+name.calendar.indian	nacionalinis indų kalendorius
+name.calendar.islamic	musulmonų kalendorius
+name.calendar.islamic-civil	musulmonų kalendorius (lentelinis, pilietinė era)
+name.calendar.islamic-rgsa	Islamo kalendorius (Saudo Arabija)
+name.calendar.islamic-tbla	Islamo kalendorius (lentelinis, astronominė era)
+name.calendar.islamic-umalqura	musulmonų kalendorius (Umm al-Qura)
+name.calendar.iso8601	ISO 8601 kalendorius
+name.calendar.japanese	japonų kalendorius
+name.calendar.persian	persų kalendorius
+name.calendar.roc	Kinijos Respublikos kalendorius
+name.language.aa	afarų
+name.language.ab	abchazų
+name.language.ace	ačinezų
+name.language.ach	akolių
+name.language.ada	adangmų
+name.language.ady	adygėjų
+name.language.ae	avestų
+name.language.aeb	Tuniso arabų
+name.language.af	afrikanų
+name.language.afh	afrihili
+name.language.agq	aghemų
+name.language.ain	ainų
+name.language.ak	akanų
+name.language.akk	akadianų
+name.language.akz	alabamiečių
+name.language.ale	aleutų
+name.language.aln	albanų kalbos gegų tarmė
+name.language.am	amharų
+name.language.an	aragonesų
+name.language.ang	senoji anglų
+name.language.ann	obolų
+name.language.anp	angikų
+name.language.ar	arabų
+name.language.ar-001	šiuolaikinė standartinė arabų
+name.language.arc	aramaikų
+name.language.arn	mapudungunų
+name.language.aro	araonų
+name.language.arp	arapahų
+name.language.arq	Alžyro arabų
+name.language.ars	arabų najdi
+name.language.arw	aravakų
+name.language.ary	Maroko arabų
+name.language.arz	Egipto arabų
+name.language.as	asamų
+name.language.asa	asu
+name.language.ase	Amerikos ženklų kalba
+name.language.ast	asturianų
+name.language.atj	atikamekų
+name.language.av	avarikų
+name.language.avk	kotava
+name.language.awa	avadhi
+name.language.ay	aimarų
+name.language.az	azerbaidžaniečių
+name.language.ba	baškirų
+name.language.bal	baluči
+name.language.ban	baliečių
+name.language.bar	bavarų
+name.language.bas	basų
+name.language.bax	bamunų
+name.language.bbc	batak toba
+name.language.bbj	ghomalų
+name.language.be	baltarusių
+name.language.bej	bėjų
+name.language.bem	bembų
+name.language.bew	betavi
+name.language.bez	benų
+name.language.bfd	bafutų
+name.language.bfq	badaga
+name.language.bg	bulgarų
+name.language.bgc	harijanvi
+name.language.bgn	vakarų beludžių
+name.language.bho	baučpuri
+name.language.bi	bislama
+name.language.bik	bikolų
+name.language.bin	bini
+name.language.bjn	bandžarų
+name.language.bkm	komų
+name.language.bla	siksikų
+name.language.blo	guanų
+name.language.bm	bambarų
+name.language.bn	bengalų
+name.language.bo	tibetiečių
+name.language.bpy	bišnuprijos
+name.language.bqi	bakhtiari
+name.language.br	bretonų
+name.language.bra	brajų
+name.language.brh	brahujų
+name.language.brx	bodo
+name.language.bs	bosnių
+name.language.bss	akūsų
+name.language.bua	buriatų
+name.language.bug	buginezų
+name.language.bum	bulu
+name.language.byn	blin
+name.language.byv	medumbų
+name.language.ca	katalonų
+name.language.cad	kado
+name.language.car	karibų
+name.language.cay	kaijūgų
+name.language.cch	atsamų
+name.language.ccp	Čakma
+name.language.ce	čečėnų
+name.language.ceb	sebuanų
+name.language.cgg	čigų
+name.language.ch	čamorų
+name.language.chb	čibčų
+name.language.chg	čagatų
+name.language.chk	čukesų
+name.language.chm	marių
+name.language.chn	činuk žargonas
+name.language.cho	čoktau
+name.language.chp	čipvėjų
+name.language.chr	čerokių
+name.language.chy	čajenų
+name.language.ckb	soranių kurdų
+name.language.clc	čilkotinų
+name.language.co	korsikiečių
+name.language.cop	koptų
+name.language.cps	capiznon
+name.language.cr	kry
+name.language.crg	metisų
+name.language.crh	Krymo turkų
+name.language.crj	pietryčių kri
+name.language.crk	supraprastinta kri
+name.language.crl	šiaurės rytų kri
+name.language.crm	muskri
+name.language.crr	pamlikų
+name.language.crs	Seišelių kreolų ir prancūzų
+name.language.cs	čekų
+name.language.csb	kašubų
+name.language.csw	pelkynų kri
+name.language.cu	bažnytinė slavų
+name.language.cv	čiuvašų
+name.language.cy	valų
+name.language.da	danų
+name.language.dak	dakotų
+name.language.dar	dargva
+name.language.dav	taitų
+name.language.de	vokiečių
+name.language.de-AT	Austrijos vokiečių
+name.language.de-CH	Šveicarijos aukštutinė vokiečių
+name.language.del	delavero
+name.language.den	slave
+name.language.dgr	dogribų
+name.language.din	dinkų
+name.language.dje	zarmų
+name.language.doi	dogri
+name.language.dsb	žemutinių sorbų
+name.language.dtp	centrinio Dusuno
+name.language.dua	dualų
+name.language.dum	Vidurio Vokietijos
+name.language.dv	divehų
+name.language.dyo	džiola-foni
+name.language.dyu	dyulų
+name.language.dz	botijų
+name.language.dzg	dazagų
+name.language.ebu	embu
+name.language.ee	evių
+name.language.efi	efik
+name.language.egl	italų kalbos Emilijos tarmė
+name.language.egy	senovės egiptiečių
+name.language.eka	ekajuk
+name.language.el	graikų
+name.language.elx	elamitų
+name.language.en	anglų
+name.language.en-AU	Australijos anglų
+name.language.en-CA	Kanados anglų
+name.language.en-GB	Didžiosios Britanijos anglų
+name.language.en-US	Jungtinių Valstijų anglų
+name.language.enm	Vidurio Anglijos
+name.language.eo	esperanto
+name.language.es	ispanų
+name.language.esu	centrinės Aliaskos jupikų
+name.language.et	estų
+name.language.eu	baskų
+name.language.ewo	evondo
+name.language.ext	ispanų kalbos Ekstremadūros tarmė
+name.language.fa	persų
+name.language.fan	fangų
+name.language.fat	fanti
+name.language.ff	fulahų
+name.language.fi	suomių
+name.language.fil	filipiniečių
+name.language.fit	suomių kalbos Tornedalio tarmė
+name.language.fj	fidžių
+name.language.fo	farerų
+name.language.fr	prancūzų
+name.language.fr-CA	Kanados prancūzų
+name.language.fr-CH	Šveicarijos prancūzų
+name.language.frc	kadžunų prancūzų
+name.language.frm	Vidurio Prancūzijos
+name.language.fro	senoji prancūzų
+name.language.frp	arpitano
+name.language.frr	šiaurinių fryzų
+name.language.frs	rytų fryzų
+name.language.fur	friulių
+name.language.fy	vakarų fryzų
+name.language.ga	airių
+name.language.gaa	ga
+name.language.gag	gagaūzų
+name.language.gan	kinų kalbos dziangsi tarmė
+name.language.gay	gajo
+name.language.gba	gbaja
+name.language.gbz	zoroastrų dari
+name.language.gd	škotų (gėlų)
+name.language.gez	gyz
+name.language.gil	kiribati
+name.language.gl	galisų
+name.language.glk	gilaki
+name.language.gmh	Vidurio Aukštosios Vokietijos
+name.language.gn	gvaranių
+name.language.goh	senoji Aukštosios Vokietijos
+name.language.gon	gondi
+name.language.gor	gorontalo
+name.language.got	gotų
+name.language.grb	grebo
+name.language.grc	senovės graikų
+name.language.gsw	Šveicarijos vokiečių
+name.language.gu	gudžaratų
+name.language.guc	vajų
+name.language.gur	frafra
+name.language.guz	gusi
+name.language.gv	meniečių
+name.language.gwi	gvičino
+name.language.ha	hausų
+name.language.hai	haido
+name.language.hak	kinų kalbos hakų tarmė
+name.language.haw	havajiečių
+name.language.hax	Pietų Haidos
+name.language.he	hebrajų
+name.language.hi	hindi
+name.language.hif	Fidžio hindi
+name.language.hil	hiligainonų
+name.language.hit	hititų
+name.language.hmn	hmong
+name.language.ho	hiri motu
+name.language.hr	kroatų
+name.language.hsb	aukštutinių sorbų
+name.language.hsn	kinų kalbos hunano tarmė
+name.language.ht	Haičio
+name.language.hu	vengrų
+name.language.hup	hupa
+name.language.hur	halkomelemų
+name.language.hy	armėnų
+name.language.hz	hererų
+name.language.ia	tarpinė
+name.language.iba	iban
+name.language.ibb	ibibijų
+name.language.id	indoneziečių
+name.language.ie	interkalba
+name.language.ig	igbų
+name.language.ii	sičuan ji
+name.language.ik	inupiakų
+name.language.ikt	vakarų kanadiečių inuktitutas
+name.language.ilo	ilokų
+name.language.inh	ingušų
+name.language.io	ido
+name.language.is	islandų
+name.language.it	italų
+name.language.iu	inukitut
+name.language.izh	ingrų
+name.language.ja	japonų
+name.language.jam	Jamaikos kreolų anglų
+name.language.jbo	loiban
+name.language.jgo	ngombų
+name.language.jmc	mačamų
+name.language.jpr	judėjų persų
+name.language.jrb	judėjų arabų
+name.language.jut	danų kalbos jutų tarmė
+name.language.jv	javiečių
+name.language.ka	gruzinų
+name.language.kaa	karakalpakų
+name.language.kab	kebailų
+name.language.kac	kačinų
+name.language.kaj	ju
+name.language.kam	kembų
+name.language.kaw	kavių
+name.language.kbd	kabardinų
+name.language.kbl	kanembų
+name.language.kcg	tyap
+name.language.kde	makondų
+name.language.kea	Žaliojo Kyšulio kreolų
+name.language.ken	kenyang
+name.language.kfo	koro
+name.language.kg	Kongo
+name.language.kgp	kaingang
+name.language.kha	kasi
+name.language.kho	kotanezų
+name.language.khq	kojra čini
+name.language.khw	khovarų
+name.language.ki	kikujų
+name.language.kiu	kirmanjki
+name.language.kj	kuaniama
+name.language.kk	kazachų
+name.language.kkj	kako
+name.language.kl	kalalisut
+name.language.kln	kalenjinų
+name.language.km	khmerų
+name.language.kmb	kimbundu
+name.language.kn	kanadų
+name.language.ko	korėjiečių
+name.language.koi	komių-permių
+name.language.kok	konkanių
+name.language.kos	kosreanų
+name.language.kpe	kpelių
+name.language.kr	kanurių
+name.language.krc	karačiajų balkarijos
+name.language.kri	krio
+name.language.krj	kinaray-a
+name.language.krl	karelų
+name.language.kru	kuruk
+name.language.ks	kašmyrų
+name.language.ksb	šambalų
+name.language.ksf	bafų
+name.language.ksh	kolognų
+name.language.ku	kurdų
+name.language.kum	kumikų
+name.language.kut	kutenai
+name.language.kv	komi
+name.language.kw	kornų
+name.language.kwk	kvakvalų
+name.language.kxv	kuvi
+name.language.ky	kirgizų
+name.language.la	lotynų
+name.language.lad	ladino
+name.language.lag	langi
+name.language.lah	landa
+name.language.lam	lamba
+name.language.lb	liuksemburgiečių
+name.language.lez	lezginų
+name.language.lfn	naujoji frankų kalba
+name.language.lg	ganda
+name.language.li	limburgiečių
+name.language.lij	ligūrų
+name.language.lil	liluetų
+name.language.liv	lyvių
+name.language.lkt	lakotų
+name.language.lmo	lombardų
+name.language.ln	ngalų
+name.language.lo	laosiečių
+name.language.lol	mongų
+name.language.lou	Luizianos kreolų
+name.language.loz	lozių
+name.language.lrc	šiaurės luri
+name.language.lsm	samių
+name.language.lt	lietuvių
+name.language.ltg	latgalių
+name.language.lu	luba katanga
+name.language.lua	luba lulua
+name.language.lui	luiseno
+name.language.lun	Lundos
+name.language.lus	mizo
+name.language.luy	luja
+name.language.lv	latvių
+name.language.lzh	klasikinė kinų
+name.language.lzz	laz
+name.language.mad	madurezų
+name.language.maf	mafų
+name.language.mag	magahi
+name.language.mai	maithili
+name.language.mak	Makasaro
+name.language.man	mandingų
+name.language.mas	masajų
+name.language.mde	mabų
+name.language.mdf	mokša
+name.language.mdr	mandarų
+name.language.men	mende
+name.language.mer	merų
+name.language.mfe	morisijų
+name.language.mg	malagasų
+name.language.mga	Vidurio Airijos
+name.language.mgh	makua-maeto
+name.language.mgo	meta
+name.language.mh	Maršalo Salų
+name.language.mi	maorių
+name.language.mic	mikmakų
+name.language.min	minangkabau
+name.language.mk	makedonų
+name.language.ml	malajalių
+name.language.mn	mongolų
+name.language.mnc	manču
+name.language.mni	manipurių
+name.language.moe	montanjų
+name.language.moh	mohok
+name.language.mos	mosi
+name.language.mr	maratų
+name.language.mrj	vakarų mari
+name.language.ms	malajiečių
+name.language.mt	maltiečių
+name.language.mua	mundangų
+name.language.mul	kelios kalbos
+name.language.mus	krykų
+name.language.mwl	mirandezų
+name.language.mwr	marvari
+name.language.mwv	mentavai
+name.language.my	birmiečių
+name.language.mye	mjenų
+name.language.myv	erzyjų
+name.language.mzn	mazenderanių
+name.language.na	naurų
+name.language.nan	kinų kalbos pietų minų tarmė
+name.language.nap	neapoliečių
+name.language.naq	nama
+name.language.nb	norvegų bukmolas
+name.language.nd	šiaurės ndebelų
+name.language.nds	Žemutinės Vokietijos
+name.language.nds-NL	Žemutinės Saksonijos (Nyderlandai)
+name.language.ne	nepaliečių
+name.language.new	nevari
+name.language.ng	ndongų
+name.language.nia	nias
+name.language.niu	niujiečių
+name.language.njo	ao naga
+name.language.nl	olandų
+name.language.nl-BE	flamandų
+name.language.nmg	kvasių
+name.language.nn	naujoji norvegų
+name.language.nnh	ngiembūnų
+name.language.no	norvegų
+name.language.nog	nogų
+name.language.non	senoji norsų
+name.language.nov	novial
+name.language.nqo	enko
+name.language.nr	pietų ndebele
+name.language.nso	šiaurės Soto
+name.language.nus	nuerų
+name.language.nv	navajų
+name.language.nwc	klasikinė nevari
+name.language.ny	nianjų
+name.language.nym	niamvezi
+name.language.nyn	niankolų
+name.language.nyo	niorų
+name.language.nzi	nzima
+name.language.oc	očitarų
+name.language.oj	ojibva
+name.language.ojb	šiaurės vakarų odžibvių
+name.language.ojc	ojibvų
+name.language.ojs	odži kri
+name.language.ojw	vakarų odžibvių
+name.language.oka	okanaganų
+name.language.om	oromų
+name.language.or	odijų
+name.language.os	osetinų
+name.language.osa	osage
+name.language.ota	osmanų turkų
+name.language.pa	pendžabų
+name.language.pag	pangasinanų
+name.language.pal	vidurinė persų kalba
+name.language.pam	pampangų
+name.language.pap	papiamento
+name.language.pau	palauliečių
+name.language.pcd	pikardų
+name.language.pcm	Nigerijos pidžinų
+name.language.pdc	Pensilvanijos vokiečių
+name.language.pdt	vokiečių kalbos žemaičių tarmė
+name.language.peo	senoji persų
+name.language.pfl	vokiečių kalbos Pfalco tarmė
+name.language.phn	finikiečių
+name.language.pi	pali
+name.language.pis	pidžinų
+name.language.pl	lenkų
+name.language.pms	italų kalbos Pjemonto tarmė
+name.language.pnt	Ponto
+name.language.pon	Ponapės
+name.language.pqm	Maliset-Pasamakvodžio
+name.language.prg	prūsų
+name.language.pro	senovės provansalų
+name.language.ps	puštūnų
+name.language.pt	portugalų
+name.language.qu	kečujų
+name.language.quc	kičių
+name.language.qug	Čimboraso aukštumų kečujų
+name.language.raj	Radžastano
+name.language.rap	rapanui
+name.language.rar	rarotonganų
+name.language.rgn	italų kalbos Romanijos tarmė
+name.language.rhg	rochindža
+name.language.rif	rifų
+name.language.rm	retoromanų
+name.language.rn	rundi
+name.language.ro	rumunų
+name.language.ro-MD	moldavų
+name.language.rof	rombo
+name.language.rom	romų
+name.language.rtm	rotumanų
+name.language.ru	rusų
+name.language.rue	rusinų
+name.language.rug	Rovianos
+name.language.rup	aromanių
+name.language.rw	kinjaruandų
+name.language.rwk	rua
+name.language.sa	sanskritas
+name.language.sad	sandavių
+name.language.sah	jakutų
+name.language.sam	samarėjų aramių
+name.language.saq	sambūrų
+name.language.sas	sasak
+name.language.sat	santalių
+name.language.saz	sauraštrų
+name.language.sba	ngambajų
+name.language.sbp	sangų
+name.language.sc	sardiniečių
+name.language.scn	siciliečių
+name.language.sco	škotų
+name.language.sd	sindų
+name.language.sdc	sasaresų sardinų
+name.language.sdh	pietų kurdų
+name.language.se	šiaurės samių
+name.language.see	senecų
+name.language.seh	senų
+name.language.sei	seri
+name.language.sel	selkup
+name.language.ses	kojraboro seni
+name.language.sg	sango
+name.language.sga	senoji airių
+name.language.sgs	žemaičių
+name.language.sh	serbų-kroatų
+name.language.shi	tachelhitų
+name.language.shn	šan
+name.language.shu	chadian arabų
+name.language.si	sinhalų
+name.language.sid	sidamų
+name.language.sk	slovakų
+name.language.sl	slovėnų
+name.language.slh	pietų lushusidų
+name.language.sli	sileziečių žemaičių
+name.language.sly	selajarų
+name.language.sm	Samoa
+name.language.sma	pietų samių
+name.language.smj	Liuleo samių
+name.language.smn	Inario samių
+name.language.sms	Skolto samių
+name.language.sn	šonų
+name.language.snk	soninke
+name.language.so	somaliečių
+name.language.sog	sogdien
+name.language.sq	albanų
+name.language.sr	serbų
+name.language.srn	sranan tongo
+name.language.srr	sererų
+name.language.ss	svatų
+name.language.ssy	saho
+name.language.st	pietų Soto
+name.language.stq	Saterlendo fryzų
+name.language.str	Sališo sąsiaurio
+name.language.su	sundų
+name.language.suk	sukuma
+name.language.sus	susu
+name.language.sux	šumerų
+name.language.sv	švedų
+name.language.sw	suahilių
+name.language.sw-CD	Kongo suahilių
+name.language.swb	komorų
+name.language.syc	klasikinė sirų
+name.language.syr	sirų
+name.language.szl	sileziečių
+name.language.ta	tamilų
+name.language.tce	pietų tučonų
+name.language.tcy	tulų
+name.language.te	telugų
+name.language.tem	timne
+name.language.teo	teso
+name.language.ter	Tereno
+name.language.tet	tetum
+name.language.tg	tadžikų
+name.language.tgx	tagišų
+name.language.th	tajų
+name.language.tht	taltanų
+name.language.ti	tigrajų
+name.language.tig	tigre
+name.language.tk	turkmėnų
+name.language.tkl	Tokelau
+name.language.tkr	tsakurų
+name.language.tl	tagalogų
+name.language.tlh	klingonų
+name.language.tli	tlingitų
+name.language.tly	talyšų
+name.language.tmh	tamašek
+name.language.tn	tsvanų
+name.language.to	tonganų
+name.language.tog	niasa tongų
+name.language.tok	Toki Pona
+name.language.tpi	Papua pidžinų
+name.language.tr	turkų
+name.language.tru	turoyo
+name.language.trv	Taroko
+name.language.ts	tsongų
+name.language.tsd	tsakonų
+name.language.tsi	tsimšian
+name.language.tt	totorių
+name.language.ttm	šiaurės tutsonų
+name.language.ttt	musulmonų tatų
+name.language.tum	tumbukų
+name.language.tvl	Tuvalu
+name.language.tw	tvi
+name.language.twq	tasavakų
+name.language.ty	taitiečių
+name.language.tyv	tuvių
+name.language.tzm	Centrinio Maroko tamazitų
+name.language.udm	udmurtų
+name.language.ug	uigūrų
+name.language.uga	ugaritų
+name.language.uk	ukrainiečių
+name.language.umb	umbundu
+name.language.und	nežinoma kalba
+name.language.ur	urdų
+name.language.uz	uzbekų
+name.language.ve	vendų
+name.language.vec	venetų
+name.language.vep	vepsų
+name.language.vi	vietnamiečių
+name.language.vls	vakarų flamandų
+name.language.vmf	pagrindinė frankonų
+name.language.vmw	makua
+name.language.vo	volapiuko
+name.language.vot	Votik
+name.language.vro	veru
+name.language.vun	vunjo
+name.language.wa	valonų
+name.language.wae	valserų
+name.language.wal	valamo
+name.language.war	varai
+name.language.was	Vašo
+name.language.wbp	valrpiri
+name.language.wo	volofų
+name.language.wuu	kinų kalbos vu tarmė
+name.language.xal	kalmukų
+name.language.xh	kosų
+name.language.xmf	megrelų
+name.language.xnr	kangri
+name.language.xog	sogų
+name.language.yao	jao
+name.language.yap	japezų
+name.language.yav	jangbenų
+name.language.ybb	jembų
+name.language.yi	jidiš
+name.language.yo	jorubų
+name.language.yrl	njengatu
+name.language.yue	kinų kalbos Kantono tarmė
+name.language.za	chuang
+name.language.zap	zapotekų
+name.language.zbl	BLISS simbolių
+name.language.zea	zelandų
+name.language.zen	zenaga
+name.language.zgh	standartinė Maroko tamazigtų
+name.language.zh	kinų
+name.language.zh-Hans	supaprastintoji kinų
+name.language.zh-Hant	tradicinė kinų
+name.language.zu	zulų
+name.language.zun	Zuni
+name.language.zxx	nėra kalbinio turinio
+name.language.zza	zaza
+name.long.field.day	diena
+name.long.field.dayPeriod	iki pietų / po pietų
+name.long.field.era	era
+name.long.field.hour	valanda
+name.long.field.minute	minutė
+name.long.field.month	mėnuo
+name.long.field.quarter	ketvirtis
+name.long.field.second	sekundė
+name.long.field.timeZoneName	laiko juosta
+name.long.field.weekOfYear	savaitė
+name.long.field.weekday	savaitės diena
+name.long.field.year	metai
+name.narrow.field.day	d.
+name.narrow.field.dayPeriod	iki pietų / po pietų
+name.narrow.field.era	era
+name.narrow.field.hour	h
+name.narrow.field.minute	min.
+name.narrow.field.month	mėn.
+name.narrow.field.quarter	ketv.
+name.narrow.field.second	s
+name.narrow.field.timeZoneName	laiko juosta
+name.narrow.field.weekOfYear	sav.
+name.narrow.field.weekday	savaitės diena
+name.narrow.field.year	m.
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	pasaulis
+name.region.002	Afrika
+name.region.003	Šiaurės Amerika
+name.region.005	Pietų Amerika
+name.region.009	Okeanija
+name.region.011	Vakarų Afrika
+name.region.013	Centrinė Amerika
+name.region.014	Rytų Afrika
+name.region.015	Šiaurės Afrika
+name.region.017	Vidurio Afrika
+name.region.018	Pietinė Afrika
+name.region.019	Amerika
+name.region.021	Šiaurinė Amerika
+name.region.029	Karibai
+name.region.030	Rytų Azija
+name.region.034	Pietų Azija
+name.region.035	Pietryčių Azija
+name.region.039	Pietų Europa
+name.region.053	Australazija
+name.region.054	Melanezija
+name.region.057	Mikronezijos regionas
+name.region.061	Polinezija
+name.region.142	Azija
+name.region.143	Centrinė Azija
+name.region.145	Vakarų Azija
+name.region.150	Europa
+name.region.151	Rytų Europa
+name.region.154	Šiaurės Europa
+name.region.155	Vakarų Europa
+name.region.202	Užsachario Afrika
+name.region.419	Lotynų Amerika
+name.region.AC	Dangun Žengimo sala
+name.region.AD	Andora
+name.region.AE	Jungtiniai Arabų Emyratai
+name.region.AF	Afganistanas
+name.region.AG	Antigva ir Barbuda
+name.region.AI	Angilija
+name.region.AL	Albanija
+name.region.AM	Armėnija
+name.region.AO	Angola
+name.region.AQ	Antarktida
+name.region.AR	Argentina
+name.region.AS	Amerikos Samoa
+name.region.AT	Austrija
+name.region.AU	Australija
+name.region.AW	Aruba
+name.region.AX	Alandų Salos
+name.region.AZ	Azerbaidžanas
+name.region.BA	Bosnija ir Hercegovina
+name.region.BB	Barbadosas
+name.region.BD	Bangladešas
+name.region.BE	Belgija
+name.region.BF	Burkina Fasas
+name.region.BG	Bulgarija
+name.region.BH	Bahreinas
+name.region.BI	Burundis
+name.region.BJ	Beninas
+name.region.BL	Sen Bartelemi
+name.region.BM	Bermuda
+name.region.BN	Brunėjus
+name.region.BO	Bolivija
+name.region.BQ	Karibų Nyderlandai
+name.region.BR	Brazilija
+name.region.BS	Bahamos
+name.region.BT	Butanas
+name.region.BV	Buvė Sala
+name.region.BW	Botsvana
+name.region.BY	Baltarusija
+name.region.BZ	Belizas
+name.region.CA	Kanada
+name.region.CC	Kokosų (Kilingo) Salos
+name.region.CD	Kongas-Kinšasa
+name.region.CF	Centrinės Afrikos Respublika
+name.region.CG	Kongas-Brazavilis
+name.region.CH	Šveicarija
+name.region.CI	Dramblio Kaulo Krantas
+name.region.CK	Kuko Salos
+name.region.CL	Čilė
+name.region.CM	Kamerūnas
+name.region.CN	Kinija
+name.region.CO	Kolumbija
+name.region.CP	Klipertono sala
+name.region.CQ	Sarkas
+name.region.CR	Kosta Rika
+name.region.CU	Kuba
+name.region.CV	Žaliasis Kyšulys
+name.region.CW	Kiurasao
+name.region.CX	Kalėdų Sala
+name.region.CY	Kipras
+name.region.CZ	Čekija
+name.region.DE	Vokietija
+name.region.DG	Diego Garsija
+name.region.DJ	Džibutis
+name.region.DK	Danija
+name.region.DM	Dominika
+name.region.DO	Dominikos Respublika
+name.region.DZ	Alžyras
+name.region.EA	Seuta ir Melila
+name.region.EC	Ekvadoras
+name.region.EE	Estija
+name.region.EG	Egiptas
+name.region.EH	Vakarų Sachara
+name.region.ER	Eritrėja
+name.region.ES	Ispanija
+name.region.ET	Etiopija
+name.region.EU	Europos Sąjunga
+name.region.EZ	euro zona
+name.region.FI	Suomija
+name.region.FJ	Fidžis
+name.region.FK	Folklando salos
+name.region.FM	Mikronezija
+name.region.FO	Farerų Salos
+name.region.FR	Prancūzija
+name.region.GA	Gabonas
+name.region.GB	Jungtinė Karalystė
+name.region.GD	Grenada
+name.region.GE	Gruzija
+name.region.GF	Prancūzijos Gviana
+name.region.GG	Gernsis
+name.region.GH	Gana
+name.region.GI	Gibraltaras
+name.region.GL	Grenlandija
+name.region.GM	Gambija
+name.region.GN	Gvinėja
+name.region.GP	Gvadelupa
+name.region.GQ	Pusiaujo Gvinėja
+name.region.GR	Graikija
+name.region.GS	Pietų Džordžija ir Pietų Sandvičo salos
+name.region.GT	Gvatemala
+name.region.GU	Guamas
+name.region.GW	Bisau Gvinėja
+name.region.GY	Gajana
+name.region.HK	Ypatingasis Administracinis Kinijos Regionas Honkongas
+name.region.HM	Herdo ir Makdonaldo Salos
+name.region.HN	Hondūras
+name.region.HR	Kroatija
+name.region.HT	Haitis
+name.region.HU	Vengrija
+name.region.IC	Kanarų salos
+name.region.ID	Indonezija
+name.region.IE	Airija
+name.region.IL	Izraelis
+name.region.IM	Meno Sala
+name.region.IN	Indija
+name.region.IO	Indijos Vandenyno Britų Sritis
+name.region.IQ	Irakas
+name.region.IR	Iranas
+name.region.IS	Islandija
+name.region.IT	Italija
+name.region.JE	Džersis
+name.region.JM	Jamaika
+name.region.JO	Jordanija
+name.region.JP	Japonija
+name.region.KE	Kenija
+name.region.KG	Kirgizija
+name.region.KH	Kambodža
+name.region.KI	Kiribatis
+name.region.KM	Komorai
+name.region.KN	Sent Kitsas ir Nevis
+name.region.KP	Šiaurės Korėja
+name.region.KR	Pietų Korėja
+name.region.KW	Kuveitas
+name.region.KY	Kaimanų Salos
+name.region.KZ	Kazachstanas
+name.region.LA	Laosas
+name.region.LB	Libanas
+name.region.LC	Sent Lusija
+name.region.LI	Lichtenšteinas
+name.region.LK	Šri Lanka
+name.region.LR	Liberija
+name.region.LS	Lesotas
+name.region.LT	Lietuva
+name.region.LU	Liuksemburgas
+name.region.LV	Latvija
+name.region.LY	Libija
+name.region.MA	Marokas
+name.region.MC	Monakas
+name.region.MD	Moldova
+name.region.ME	Juodkalnija
+name.region.MF	Sen Martenas
+name.region.MG	Madagaskaras
+name.region.MH	Maršalo Salos
+name.region.MK	Šiaurės Makedonija
+name.region.ML	Malis
+name.region.MM	Mianmaras (Birma)
+name.region.MN	Mongolija
+name.region.MO	Ypatingasis Administracinis Kinijos Regionas Makao
+name.region.MP	Marianos Šiaurinės Salos
+name.region.MQ	Martinika
+name.region.MR	Mauritanija
+name.region.MS	Montseratas
+name.region.MT	Malta
+name.region.MU	Mauricijus
+name.region.MV	Maldyvai
+name.region.MW	Malavis
+name.region.MX	Meksika
+name.region.MY	Malaizija
+name.region.MZ	Mozambikas
+name.region.NA	Namibija
+name.region.NC	Naujoji Kaledonija
+name.region.NE	Nigeris
+name.region.NF	Norfolko sala
+name.region.NG	Nigerija
+name.region.NI	Nikaragva
+name.region.NL	Nyderlandai
+name.region.NO	Norvegija
+name.region.NP	Nepalas
+name.region.NR	Nauru
+name.region.NU	Niujė
+name.region.NZ	Naujoji Zelandija
+name.region.OM	Omanas
+name.region.PA	Panama
+name.region.PE	Peru
+name.region.PF	Prancūzijos Polinezija
+name.region.PG	Papua Naujoji Gvinėja
+name.region.PH	Filipinai
+name.region.PK	Pakistanas
+name.region.PL	Lenkija
+name.region.PM	Sen Pjeras ir Mikelonas
+name.region.PN	Pitkerno salos
+name.region.PR	Puerto Rikas
+name.region.PS	Palestinos teritorija
+name.region.PT	Portugalija
+name.region.PW	Palau
+name.region.PY	Paragvajus
+name.region.QA	Kataras
+name.region.QO	Nuošali Okeanija
+name.region.RE	Reunjonas
+name.region.RO	Rumunija
+name.region.RS	Serbija
+name.region.RU	Rusija
+name.region.RW	Ruanda
+name.region.SA	Saudo Arabija
+name.region.SB	Saliamono Salos
+name.region.SC	Seišeliai
+name.region.SD	Sudanas
+name.region.SE	Švedija
+name.region.SG	Singapūras
+name.region.SH	Šv. Elenos Sala
+name.region.SI	Slovėnija
+name.region.SJ	Svalbardas ir Janas Majenas
+name.region.SK	Slovakija
+name.region.SL	Siera Leonė
+name.region.SM	San Marinas
+name.region.SN	Senegalas
+name.region.SO	Somalis
+name.region.SR	Surinamas
+name.region.SS	Pietų Sudanas
+name.region.ST	San Tomė ir Prinsipė
+name.region.SV	Salvadoras
+name.region.SX	Sint Martenas
+name.region.SY	Sirija
+name.region.SZ	Svazilandas
+name.region.TA	Tristano da Kunjos
+name.region.TC	Terkso ir Kaikoso Salos
+name.region.TD	Čadas
+name.region.TF	Prancūzijos Pietų sritys
+name.region.TG	Togas
+name.region.TH	Tailandas
+name.region.TJ	Tadžikija
+name.region.TK	Tokelau
+name.region.TL	Rytų Timoras
+name.region.TM	Turkmėnistanas
+name.region.TN	Tunisas
+name.region.TO	Tonga
+name.region.TR	Turkija
+name.region.TT	Trinidadas ir Tobagas
+name.region.TV	Tuvalu
+name.region.TW	Taivanas
+name.region.TZ	Tanzanija
+name.region.UA	Ukraina
+name.region.UG	Uganda
+name.region.UM	Jungtinių Valstijų Mažosios Tolimosios Salos
+name.region.UN	Jungtinės Tautos
+name.region.US	Jungtinės Valstijos
+name.region.UY	Urugvajus
+name.region.UZ	Uzbekistanas
+name.region.VA	Vatikano Miesto Valstybė
+name.region.VC	Šventasis Vincentas ir Grenadinai
+name.region.VE	Venesuela
+name.region.VG	Didžiosios Britanijos Mergelių Salos
+name.region.VI	Jungtinių Valstijų Mergelių Salos
+name.region.VN	Vietnamas
+name.region.VU	Vanuatu
+name.region.WF	Volisas ir Futūna
+name.region.WS	Samoa
+name.region.XA	pseudo A
+name.region.XB	pseudo B
+name.region.XK	Kosovas
+name.region.YE	Jemenas
+name.region.YT	Majotas
+name.region.ZA	Pietų Afrika
+name.region.ZM	Zambija
+name.region.ZW	Zimbabvė
+name.region.ZZ	nežinoma sritis
+name.script.Adlm	ADLAM
+name.script.Afak	Afaka
+name.script.Aghb	Kaukazo Albanijos
+name.script.Arab	arabų
+name.script.Aran	Nastalik
+name.script.Armi	imperinė aramaikų
+name.script.Armn	armėnų
+name.script.Avst	avestano
+name.script.Bali	Baliečių
+name.script.Bamu	Bamum
+name.script.Bass	Bassa Vah
+name.script.Batk	batak
+name.script.Beng	bengalų
+name.script.Blis	„Bliss“ simboliai
+name.script.Bopo	bopomofo
+name.script.Brah	brahmi
+name.script.Brai	brailio
+name.script.Bugi	buginezų
+name.script.Buhd	buhid
+name.script.Cakm	čakma
+name.script.Cans	suvienodinti Kanados aborigenų silabiniai
+name.script.Cari	karių
+name.script.Cham	čam
+name.script.Cher	čerokių
+name.script.Cirt	kirt
+name.script.Copt	koptų
+name.script.Cprt	kipro
+name.script.Cyrl	kirilica
+name.script.Cyrs	senoji bažnytinė slavų kirilica
+name.script.Deva	devanagari
+name.script.Dsrt	deseretas
+name.script.Dupl	Duplojė stenografija
+name.script.Egyd	Egipto liaudies
+name.script.Egyh	Egipto žynių
+name.script.Egyp	egipto hieroglifai
+name.script.Elba	Elbasano
+name.script.Ethi	etiopų
+name.script.Geok	gruzinų kutsuri
+name.script.Geor	gruzinų
+name.script.Glag	glagolitik
+name.script.Goth	gotų
+name.script.Gran	Granta
+name.script.Grek	graikų
+name.script.Gujr	gudžaratų
+name.script.Guru	gurmuki
+name.script.Hanb	hanbų
+name.script.Hang	hangul
+name.script.Hani	han
+name.script.Hano	hanuno
+name.script.Hans	supaprastinti
+name.script.Hant	tradiciniai
+name.script.Hebr	hebrajų
+name.script.Hira	hiragana
+name.script.Hluw	Anatolijaus hieroglifai
+name.script.Hmng	pahav hmong
+name.script.Hrkt	katakana / hiragana
+name.script.Hung	senasis vengrų
+name.script.Inds	indus
+name.script.Ital	senasis italų
+name.script.Jamo	Jamo simboliai
+name.script.Java	javiečių
+name.script.Jpan	japonų
+name.script.Jurc	Jurchen
+name.script.Kali	kajah li
+name.script.Kana	katakana
+name.script.Khar	karošti
+name.script.Khmr	khmerų
+name.script.Khoj	Khojki
+name.script.Knda	kanadų
+name.script.Kore	korėjiečių
+name.script.Kpel	Kpelų
+name.script.Kthi	kaithi
+name.script.Lana	lana
+name.script.Laoo	laosiečių
+name.script.Latf	fraktur lotynų
+name.script.Latg	gėlų lotynų
+name.script.Latn	lotynų
+name.script.Lepc	lepča
+name.script.Limb	limbu
+name.script.Lina	linijiniai A
+name.script.Linb	linijiniai B
+name.script.Lisu	Fraser
+name.script.Lyci	lician
+name.script.Lydi	lidian
+name.script.Mahj	Mahadžani
+name.script.Mand	mandėjų
+name.script.Mani	maničų
+name.script.Maya	malų hieroglifai
+name.script.Mend	Mende
+name.script.Merc	Merojitų rankraštinis
+name.script.Mero	meroitik
+name.script.Mlym	malajalių
+name.script.Mong	mongolų
+name.script.Moon	mūn
+name.script.Mroo	Mro
+name.script.Mtei	meitei majek
+name.script.Mymr	birmiečių
+name.script.Narb	Senasis šiaurės arabų
+name.script.Nbat	Nabatėjų
+name.script.Nkgb	Naxi Geba
+name.script.Nkoo	enko
+name.script.Nshu	Nüshu
+name.script.Ogam	ogham
+name.script.Olck	ol čiki
+name.script.Orkh	orkon
+name.script.Orya	orijų
+name.script.Osma	osmanų
+name.script.Palm	Palmiros
+name.script.Pauc	Pau Cin Hau
+name.script.Perm	senieji permės
+name.script.Phag	pagsa pa
+name.script.Phli	rašytiniai pahlavi
+name.script.Phlp	pselter pahlavi
+name.script.Phlv	buk pahvali
+name.script.Phnx	foenikų
+name.script.Plrd	polard fonetinė
+name.script.Prti	rašytiniai partų
+name.script.Rjng	rejang
+name.script.Rohg	Hanifi
+name.script.Roro	rongorongo
+name.script.Runr	runų
+name.script.Samr	samariečių
+name.script.Sara	sarati
+name.script.Sarb	senoji pietų Arabijos
+name.script.Saur	sauraštra
+name.script.Sgnw	ženklų raštas
+name.script.Shaw	šavių
+name.script.Shrd	Šarados
+name.script.Sidd	Siddham
+name.script.Sind	Khudawadi
+name.script.Sinh	sinhalų
+name.script.Sora	Sora Sompeng
+name.script.Sund	sundų
+name.script.Sylo	syloti nagri
+name.script.Syrc	sirų
+name.script.Syre	estrangelo siriečių
+name.script.Syrj	vakarų sirų
+name.script.Syrn	rytų sirų
+name.script.Tagb	tagbanva
+name.script.Takr	Takri
+name.script.Tale	tai le
+name.script.Talu	naujasis Tailando lue
+name.script.Taml	tamilų
+name.script.Tang	Tangut
+name.script.Tavt	tai vet
+name.script.Telu	telugų
+name.script.Teng	tengvar
+name.script.Tfng	tifinag
+name.script.Tglg	tagalogų
+name.script.Thaa	hana
+name.script.Thai	tajų
+name.script.Tibt	tibetiečių
+name.script.Tirh	Tirhuta
+name.script.Ugar	ugaritik
+name.script.Vaii	vai
+name.script.Visp	matoma kalba
+name.script.Wara	Varang Kshiti
+name.script.Wole	Woleai
+name.script.Xpeo	senieji persų
+name.script.Xsux	Šumero Akado dantiraštis
+name.script.Yiii	ji
+name.script.Zinh	paveldėtas
+name.script.Zmth	matematiniai simboliai
+name.script.Zsye	jaustukai
+name.script.Zsym	simbolių
+name.script.Zxxx	neparašyta
+name.script.Zyyy	bendri
+name.script.Zzzz	nežinomi rašmenys
+name.short.field.day	d.
+name.short.field.dayPeriod	iki pietų / po pietų
+name.short.field.era	era
+name.short.field.hour	val.
+name.short.field.minute	min.
+name.short.field.month	mėn.
+name.short.field.quarter	ketv.
+name.short.field.second	sek.
+name.short.field.timeZoneName	laiko juosta
+name.short.field.weekOfYear	sav.
+name.short.field.weekday	savaitės diena
+name.short.field.year	m.
+name.short.language.az	azeri
+name.short.language.en-GB	anglų (JK)
+name.short.language.en-US	anglų (JAV)
+name.short.region.GB	JK
+name.short.region.HK	Honkongas
+name.short.region.MO	Makao
+name.short.region.PS	Palestina
+name.short.region.UN	JT
+name.short.region.US	JAV
+name.variant.1606NICT	1606 -ųjų metų prancūzų kalba
+name.variant.1694ACAD	Ankstyvasis Prancūzijos modernizmas
+name.variant.1901	Įprasta vokiečių rašyba
+name.variant.1959ACAD	Akademinis
+name.variant.1994	Sunorminta Resian rašyba
+name.variant.1996	1996 -ųjų metų vokiečių rašyba
+name.variant.AREVELA	Rytų armėnai
+name.variant.AREVMDA	Vakarų armėnai
+name.variant.BAKU1926	Suvienodinta turkų kalbos lotyniška abėcėlė
+name.variant.BISKE	San Giorgio / Bila tarmė
+name.variant.BOONT	Boontling
+name.variant.FONIPA	Tarptautinės abėcėlės fonetika
+name.variant.FONUPA	UPA fonetika
+name.variant.KKCOR	Įprasta rašyba
+name.variant.LIPAW	Resian tarmei priklausanti Lipovaz tarmė
+name.variant.MONOTON	Vienodas
+name.variant.NEDIS	Natisone tarmė
+name.variant.NJIVA	Gniva / Njiva tarmė
+name.variant.OSOJS	Oseacco / Osojane tarmė
+name.variant.PINYIN	Kinų hieroglifų vertimo sistema Romanization
+name.variant.POLYTON	Polytonic
+name.variant.POSIX	Kompiuteris
+name.variant.REVISED	Ištaisyta rašyba
+name.variant.ROZAJ	Resian
+name.variant.SAAHO	Saho
+name.variant.SCOTLAND	Norminė škotiška anglų kalba
+name.variant.SCOUSE	Scouse
+name.variant.SOLBA	Stolvizza / Solbica tarmė
+name.variant.TARASK	Taraskievica tarmė
+name.variant.UCCOR	Suvienodinta rašyba
+name.variant.UCRCOR	Suvienodinta ištaisyta rašyba
+name.variant.VALENCIA	Valenciečiai
+name.variant.WADEGILE	Wade-Giles Romanization
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
+relative.long.day.auto	-2=užvakar|-1=vakar|0=šiandien|1=rytoj|2=poryt
+relative.long.day.future	po {0} dienų|one=po {0} dienos|many=po {0} dienos
+relative.long.day.past	prieš {0} dienų|one=prieš {0} dieną|few=prieš {0} dienas|many=prieš {0} dienos
+relative.long.hour.auto	0=šią valandą
+relative.long.hour.future	po {0} valandų|one=po {0} valandos|many=po {0} valandos
+relative.long.hour.past	prieš {0} valandų|one=prieš {0} valandą|few=prieš {0} valandas|many=prieš {0} valandos
+relative.long.minute.auto	0=šią minutę
+relative.long.minute.future	po {0} minučių|one=po {0} minutės|many=po {0} minutės
+relative.long.minute.past	prieš {0} minučių|one=prieš {0} minutę|few=prieš {0} minutes|many=prieš {0} minutės
+relative.long.month.auto	-1=praėjusį mėnesį|0=šį mėnesį|1=kitą mėnesį
+relative.long.month.future	po {0} mėnesių|one=po {0} mėnesio|many=po {0} mėnesio
+relative.long.month.past	prieš {0} mėnesių|one=prieš {0} mėnesį|few=prieš {0} mėnesius|many=prieš {0} mėnesio
+relative.long.quarter.auto	-1=praėjęs ketvirtis|0=šis ketvirtis|1=kitas ketvirtis
+relative.long.quarter.future	po {0} ketvirčių|one=po {0} ketvirčio|many=po {0} ketvirčio
+relative.long.quarter.past	prieš {0} ketvirčių|one=prieš {0} ketvirtį|few=prieš {0} ketvirčius|many=prieš {0} ketvirčio
+relative.long.second.auto	0=dabar
+relative.long.second.future	po {0} sekundžių|one=po {0} sekundės|many=po {0} sekundės
+relative.long.second.past	prieš {0} sekundžių|one=prieš {0} sekundę|few=prieš {0} sekundes|many=prieš {0} sekundės
+relative.long.week.auto	-1=praėjusią savaitę|0=šią savaitę|1=kitą savaitę
+relative.long.week.future	po {0} savaičių|one=po {0} savaitės|many=po {0} savaitės
+relative.long.week.past	prieš {0} savaičių|one=prieš {0} savaitę|few=prieš {0} savaites|many=prieš {0} savaitės
+relative.long.year.auto	-1=praėjusiais metais|0=šiais metais|1=kitais metais
+relative.long.year.future	po {0} metų
+relative.long.year.past	prieš {0} metų|one=prieš {0} metus|few=prieš {0} metus
+relative.narrow.day.auto	-2=užvakar|-1=vakar|0=šiandien|1=rytoj|2=poryt
+relative.narrow.day.future	po {0} d.
+relative.narrow.day.past	prieš {0} d.
+relative.narrow.hour.auto	0=šią valandą
+relative.narrow.hour.future	po {0} val.
+relative.narrow.hour.past	prieš {0} val.
+relative.narrow.minute.auto	0=šią minutę
+relative.narrow.minute.future	po {0} min.
+relative.narrow.minute.past	prieš {0} min.
+relative.narrow.month.auto	-1=praėjusį mėnesį|0=šį mėnesį|1=kitą mėnesį
+relative.narrow.month.future	po {0} mėn.
+relative.narrow.month.past	prieš {0} mėn.
+relative.narrow.quarter.auto	-1=praėjęs ketvirtis|0=šis ketvirtis|1=kitas ketvirtis
+relative.narrow.quarter.future	po {0} ketv.
+relative.narrow.quarter.past	prieš {0} ketv.
+relative.narrow.second.auto	0=dabar
+relative.narrow.second.future	po {0} s
+relative.narrow.second.past	prieš {0} s
+relative.narrow.week.auto	-1=praėjusią savaitę|0=šią savaitę|1=kitą savaitę
+relative.narrow.week.future	po {0} sav.
+relative.narrow.week.past	prieš {0} sav.
+relative.narrow.year.auto	-1=praėjusiais metais|0=šiais metais|1=kitais metais
+relative.narrow.year.future	po {0} m.
+relative.narrow.year.past	prieš {0} m.
+relative.short.day.auto	-2=užvakar|-1=vakar|0=šiandien|1=rytoj|2=poryt
+relative.short.day.future	po {0} d.
+relative.short.day.past	prieš {0} d.
+relative.short.hour.auto	0=šią valandą
+relative.short.hour.future	po {0} val.
+relative.short.hour.past	prieš {0} val.
+relative.short.minute.auto	0=šią minutę
+relative.short.minute.future	po {0} min.
+relative.short.minute.past	prieš {0} min.
+relative.short.month.auto	-1=praėjusį mėnesį|0=šį mėnesį|1=kitą mėnesį
+relative.short.month.future	po {0} mėn.
+relative.short.month.past	prieš {0} mėn.
+relative.short.quarter.auto	-1=praėjęs ketvirtis|0=šis ketvirtis|1=kitas ketvirtis
+relative.short.quarter.future	po {0} ketv.
+relative.short.quarter.past	prieš {0} ketv.
+relative.short.second.auto	0=dabar
+relative.short.second.future	po {0} sek.
+relative.short.second.past	prieš {0} sek.
+relative.short.week.auto	-1=praėjusią savaitę|0=šią savaitę|1=kitą savaitę
+relative.short.week.future	po {0} sav.
+relative.short.week.past	prieš {0} sav.
+relative.short.year.auto	-1=praėjusiais metais|0=šiais metais|1=kitais metais
+relative.short.year.future	po {0} m.
+relative.short.year.past	prieš {0} m.
+symbols.latn	,| |%|+|−|∼|×10^|∞|NaN|:||
+unit.long.acre	akrai||{0} akrų|one={0} akras|few={0} akrai|many={0} akro
+unit.long.bit	bitai||{0} bitų|one={0} bitas|few={0} bitai|many={0} bito
+unit.long.byte	baitai||{0} baitų|one={0} baitas|few={0} baitai|many={0} baito
+unit.long.celsius	Celsijaus laipsniai||{0} Celsijaus laipsnių|one={0} Celsijaus laipsnis|few={0} Celsijaus laipsniai|many={0} Celsijaus laipsnio
+unit.long.centimeter	centimetrai|{0}/cm|{0} centimetrų|one={0} centimetras|few={0} centimetrai|many={0} centimetro
+unit.long.day	dienos|{0} per dieną|{0} dienų|one={0} diena|few={0} dienos|many={0} dienos
+unit.long.degree	laipsniai||{0} laipsnių|one={0} laipsnis|few={0} laipsniai|many={0} laipsnio
+unit.long.fahrenheit	Farenheito laipsniai||{0} Farenheito laipsnių|one={0} Farenheito laipsnis|few={0} Farenheito laipsniai|many={0} Farenheito laipsnio
+unit.long.fluid-ounce	skysčio uncijos||{0} skysčio uncijų|one={0} skysčio uncija|few={0} skysčio uncijos|many={0} skysčio uncijos
+unit.long.foot	pėdos|{0}/ft|{0} pėdų|one={0} pėda|few={0} pėdos|many={0} pėdos
+unit.long.gallon	galonai|{0}/gal|{0} galonų|one={0} galonas|few={0} galonai|many={0} galono
+unit.long.gigabit	gigabitai||{0} gigabitų|one={0} gigabitas|few={0} gigabitai|many={0} gigabito
+unit.long.gigabyte	gigabaitai||{0} gigabaitų|one={0} gigabaitas|few={0} gigabaitai|many={0} gigabaito
+unit.long.gram	gramai|{0}/g|{0} gramų|one={0} gramas|few={0} gramai|many={0} gramo
+unit.long.hectare	hektarai||{0} hektarų|one={0} hektaras|few={0} hektarai|many={0} hektaro
+unit.long.hour	valandos|{0}/h|{0} valandų|one={0} valanda|few={0} valandos|many={0} valandos
+unit.long.inch	coliai|{0}/in|{0} colių|one={0} colis|few={0} coliai|many={0} colio
+unit.long.kilobit	kilobitai||{0} kilobitų|one={0} kilobitas|few={0} kilobitai|many={0} kilobito
+unit.long.kilobyte	kilobaitai||{0} kilobaitų|one={0} kilobaitas|few={0} kilobaitai|many={0} kilobaito
+unit.long.kilogram	kilogramai|{0}/kg|{0} kilogramų|one={0} kilogramas|few={0} kilogramai|many={0} kilogramo
+unit.long.kilometer	kilometrai|{0}/km|{0} kilometrų|one={0} kilometras|few={0} kilometrai|many={0} kilometro
+unit.long.kilometer-per-hour	kilometrai per valandą||{0} kilometrų per valandą|one={0} kilometras per valandą|few={0} kilometrai per valandą|many={0} kilometro per valandą
+unit.long.liter	litrai|{0}/l|{0} litrų|one={0} litras|few={0} litrai|many={0} litro
+unit.long.liter-per-kilometer	litrai kilometrui||{0} litrų kilometrui|one={0} litras kilometrui|few={0} litrai kilometrui|many={0} litro kilometrui
+unit.long.megabit	megabitai||{0} megabitų|one={0} megabitas|few={0} megabitai|many={0} megabito
+unit.long.megabyte	megabaitai||{0} megabaitų|one={0} megabaitas|few={0} megabaitai|many={0} megabaito
+unit.long.meter	metrai|{0}/m|{0} metrų|one={0} metras|few={0} metrai|many={0} metro
+unit.long.meter-per-second	metrai per sekundę||{0} metrų per sekundę|one={0} metras per sekundę|few={0} metrai per sekundę|many={0} metro per sekundę
+unit.long.microsecond	mikrosekundės||{0} mikrosekundžių|one={0} mikrosekundė|few={0} mikrosekundės|many={0} mikrosekundės
+unit.long.mile	mylios||{0} mylių|one={0} mylia|few={0} mylios|many={0} mylios
+unit.long.mile-per-gallon	mylios už galoną||{0} mylių už galoną|one={0} mylia už galoną|few={0} mylios už galoną|many={0} mylios už galoną
+unit.long.mile-per-hour	mylios per valandą||{0} mylių per valandą|one={0} mylia per valandą|few={0} mylios per valandą|many={0} mylios per valandą
+unit.long.mile-scandinavian	ilgoji mylia||{0} ilgųjų mylių|one={0} ilgoji mylia|few={0} ilgosios mylios|many={0} ilgosios mylios
+unit.long.milliliter	mililitrai||{0} mililitrų|one={0} mililitras|few={0} mililitrai|many={0} mililitro
+unit.long.millimeter	milimetrai||{0} milimetrų|one={0} milimetras|few={0} milimetrai|many={0} milimetro
+unit.long.millisecond	milisekundės||{0} milisekundžių|one={0} milisekundė|few={0} milisekundės|many={0} milisekundės
+unit.long.minute	minutės|{0} per minutę|{0} minučių|one={0} minutė|few={0} minutės|many={0} minutės
+unit.long.month	mėnesiai|{0} per mėnesį|{0} mėnesių|one={0} mėnuo|few={0} mėnesiai|many={0} mėnesio
+unit.long.nanosecond	nanosekundės||{0} nanosekundžių|one={0} nanosekundė|few={0} nanosekundės|many={0} nanosekundės
+unit.long.ounce	uncijos|{0}/oz|{0} uncijų|one={0} uncija|few={0} uncijos|many={0} uncijos
+unit.long.per	{0}/{1}
+unit.long.percent	procentas||{0} procentas|few={0} procentai|many={0} procento
+unit.long.petabyte	pentabaitai||{0} pentabaitų|one={0} pentabaitas|few={0} PB|many={0} PB
+unit.long.pound	svarai|{0}/lb|{0} svarų|one={0} svaras|few={0} svarai|many={0} svaro
+unit.long.second	sekundės|{0}/s|{0} sekundžių|one={0} sekundė|few={0} sekundės|many={0} sekundės
+unit.long.stone	stonai||{0} stonų|one={0} stonas|few={0} stonai|many={0} stono
+unit.long.terabit	terabitai||{0} terabitų|one={0} terabitas|few={0} terabitai|many={0} terabito
+unit.long.terabyte	terabaitai||{0} terabaitų|one={0} terabaitas|few={0} terabaitai|many={0} terabaito
+unit.long.week	savaitės|{0} per savaitę|{0} savaičių|one={0} savaitė|few={0} savaitės|many={0} savaitės
+unit.long.yard	jardai||{0} jardų|one={0} jardas|few={0} jardai|many={0} jardo
+unit.long.year	metai|{0} per metus|{0} metų|one={0} metai|few={0} metai
+unit.narrow.acre	akras||{0} ak
+unit.narrow.bit	bitai||{0} b
+unit.narrow.byte	B||{0} B
+unit.narrow.celsius	°C||{0}°
+unit.narrow.centimeter	cm|{0}/cm|{0} cm
+unit.narrow.day	diena|{0}/d.|{0} d.
+unit.narrow.degree	laipsniai||{0}°
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	skysčio oz||{0} fl oz
+unit.narrow.foot	pėda|{0}/ft|{0} ft
+unit.narrow.gallon	gal|{0}/gal|{0} gal
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	g|{0}/g|{0} g
+unit.narrow.hectare	hektarai||{0} ha
+unit.narrow.hour	valanda|{0}/h|{0} h
+unit.narrow.inch	coliai|{0}/in|{0} in
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	kg|{0}/kg|{0} kg
+unit.narrow.kilometer	km|{0}/km|{0} km
+unit.narrow.kilometer-per-hour	km/h||{0} km/h
+unit.narrow.liter	litrai|{0}/l|{0} l
+unit.narrow.liter-per-kilometer	l/km||{0} l/km
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	m|{0}/m|{0} m
+unit.narrow.meter-per-second	m/s||{0} m/s
+unit.narrow.microsecond	μs||{0} μs
+unit.narrow.mile	mi||{0} mi
+unit.narrow.mile-per-gallon	my/gal||{0} mi/gal
+unit.narrow.mile-per-hour	mi/h||{0} mi/h
+unit.narrow.mile-scandinavian	IM||{0} IM
+unit.narrow.milliliter	ml||{0} ml
+unit.narrow.millimeter	mm||{0} mm
+unit.narrow.millisecond	milisek.||{0} ms
+unit.narrow.minute	min.|{0}/min.|{0} min.
+unit.narrow.month	mėnuo|{0}/mėn.|{0} mėn.
+unit.narrow.nanosecond	nanosek.||{0} ns
+unit.narrow.ounce	oz|{0}/oz|{0} oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0} %
+unit.narrow.petabyte	Petabaitas||{0} PB
+unit.narrow.pound	lb|{0}/lb|{0} lb
+unit.narrow.second	sek.|{0}/s|{0} s
+unit.narrow.stone	st||{0} st
+unit.narrow.terabit	Tb||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	sav.|{0}/sav.|{0} sav.
+unit.narrow.yard	yd||{0} yd
+unit.narrow.year	metai|{0}/m.|{0} m.
+unit.short.acre	akrai||{0} akr.
+unit.short.bit	bitai||{0} b
+unit.short.byte	B||{0} B
+unit.short.celsius	°C||{0}°C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	dienos|{0}/d.|{0} d.
+unit.short.degree	laipsniai||{0}°
+unit.short.fahrenheit	°F||{0}°F
+unit.short.fluid-ounce	skysčio oz||{0} skysčio oz
+unit.short.foot	pėda|{0}/ft|{0} ft
+unit.short.gallon	gal|{0}/gal|{0} gal
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	g|{0}/g|{0} g
+unit.short.hectare	hektarai||{0} ha
+unit.short.hour	valandos|{0}/h|{0} val.
+unit.short.inch	coliai|{0}/in|{0} in
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	kg|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/val.||{0} km/val.
+unit.short.liter	litrai|{0}/l|{0} l
+unit.short.liter-per-kilometer	l/km||{0} l/km
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	m|{0}/m|{0} m
+unit.short.meter-per-second	m/sek.||{0} m/sek.
+unit.short.microsecond	μs||{0} μs
+unit.short.mile	mi||{0} mi
+unit.short.mile-per-gallon	my/gal||{0} my/gal
+unit.short.mile-per-hour	mi/h||{0} mi/h
+unit.short.mile-scandinavian	IM||{0} IM
+unit.short.milliliter	ml||{0} ml
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	milisek.||{0} ms
+unit.short.minute	min.|{0}/min.|{0} min.
+unit.short.month	mėnesiai|{0}/mėn.|{0} mėn.
+unit.short.nanosecond	nanosek.||{0} ns
+unit.short.ounce	oz|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	procentas||{0} %
+unit.short.petabyte	Petabaitas||{0} PB
+unit.short.pound	lb|{0}/lb|{0} lb
+unit.short.second	sek.|{0}/s|{0} sek.
+unit.short.stone	st||{0} st
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	savaitės|{0}/sav.|{0} sav.
+unit.short.yard	yd||{0} yd
+unit.short.year	metai|{0}/m.|{0} m.
+zone	GMT{0}|+HH:mm;−HH:mm|Laikas: {0}|{1} ({0})
+zone.meta.Acre	Ako laikas|Ako standartinis laikas|Ako vasaros laikas|||
+zone.meta.Afghanistan	|Afganistano laikas||||
+zone.meta.Africa_Central	|Centrinės Afrikos laikas||||
+zone.meta.Africa_Eastern	|Rytų Afrikos laikas||||
+zone.meta.Africa_Southern	|Pietų Afrikos laikas||||
+zone.meta.Africa_Western	|Vakarų Afrikos laikas||||
+zone.meta.Alaska	Aliaskos laikas|Aliaskos žiemos laikas|Aliaskos vasaros laikas|||
+zone.meta.Almaty	Almatos laikas|Almatos žiemos laikas|Almatos vasaros laikas|||
+zone.meta.Amazon	Amazonės laikas|Amazonės žiemos laikas|Amazonės vasaros laikas|||
+zone.meta.America_Central	Šiaurės Amerikos centro laikas|Šiaurės Amerikos centro žiemos laikas|Šiaurės Amerikos centro vasaros laikas|||
+zone.meta.America_Eastern	Šiaurės Amerikos rytų laikas|Šiaurės Amerikos rytų žiemos laikas|Šiaurės Amerikos rytų vasaros laikas|||
+zone.meta.America_Mountain	Šiaurės Amerikos kalnų laikas|Šiaurės Amerikos kalnų žiemos laikas|Šiaurės Amerikos kalnų vasaros laikas|||
+zone.meta.America_Pacific	Šiaurės Amerikos Ramiojo vandenyno laikas|Šiaurės Amerikos Ramiojo vandenyno žiemos laikas|Šiaurės Amerikos Ramiojo vandenyno vasaros laikas|||
+zone.meta.Anadyr	Anadyrės laikas|Anadyrės žiemos laikas|Anadyrės vasaros laikas|||
+zone.meta.Apia	Apijos laikas|Apijos žiemos laikas|Apijos vasaros laikas|||
+zone.meta.Aqtau	Aktau laikas|Aktau žiemos laikas|Aktau vasaros laikas|||
+zone.meta.Aqtobe	Aktobės laikas|Aktobės žiemos laikas|Aktobės vasaros laikas|||
+zone.meta.Arabian	Arabijos laikas|Arabijos žiemos laikas|Arabijos vasaros laikas|||
+zone.meta.Argentina	Argentinos laikas|Argentinos žiemos laikas|Argentinos vasaros laikas|||
+zone.meta.Argentina_Western	Vakarų Argentinos laikas|Vakarų Argentinos žiemos laikas|Vakarų Argentinos vasaros laikas|||
+zone.meta.Armenia	Armėnijos laikas|Armėnijos žiemos laikas|Armėnijos vasaros laikas|||
+zone.meta.Atlantic	Atlanto laikas|Atlanto žiemos laikas|Atlanto vasaros laikas|||
+zone.meta.Australia_Central	Centrinės Australijos laikas|Centrinės Australijos žiemos laikas|Centrinės Australijos vasaros laikas|||
+zone.meta.Australia_CentralWestern	Centrinės vakarų Australijos laikas|Centrinės vakarų Australijos žiemos laikas|Centrinės vakarų Australijos vasaros laikas|||
+zone.meta.Australia_Eastern	Rytų Australijos laikas|Rytų Australijos žiemos laikas|Rytų Australijos vasaros laikas|||
+zone.meta.Australia_Western	Vakarų Australijos laikas|Vakarų Australijos žiemos laikas|Vakarų Australijos vasaros laikas|||
+zone.meta.Azerbaijan	Azerbaidžano laikas|Azerbaidžano žiemos laikas|Azerbaidžano vasaros laikas|||
+zone.meta.Azores	Azorų Salų laikas|Azorų Salų žiemos laikas|Azorų Salų vasaros laikas|||
+zone.meta.Bangladesh	Bangladešo laikas|Bangladešo žiemos laikas|Bangladešo vasaros laikas|||
+zone.meta.Bhutan	|Butano laikas||||
+zone.meta.Bolivia	|Bolivijos laikas||||
+zone.meta.Brasilia	Brazilijos laikas|Brazilijos žiemos laikas|Brazilijos vasaros laikas|||
+zone.meta.Brunei	|Brunėjaus Darusalamo laikas||||
+zone.meta.Cape_Verde	Žaliojo Kyšulio laikas|Žaliojo Kyšulio žiemos laikas|Žaliojo Kyšulio vasaros laikas|||
+zone.meta.Casey	|Keisio laikas||||
+zone.meta.Chamorro	|Čamoro laikas||||
+zone.meta.Chatham	Čatamo laikas|Čatamo žiemos laikas|Čatamo vasaros laikas|||
+zone.meta.Chile	Čilės laikas|Čilės žiemos laikas|Čilės vasaros laikas|||
+zone.meta.China	Kinijos laikas|Kinijos žiemos laikas|Kinijos vasaros laikas|||
+zone.meta.Christmas	|Kalėdų Salos laikas||||
+zone.meta.Cocos	|Kokosų Salų laikas||||
+zone.meta.Colombia	Kolumbijos laikas|Kolumbijos žiemos laikas|Kolumbijos vasaros laikas|||
+zone.meta.Cook	Kuko Salų laikas|Kuko Salų žiemos laikas|Kuko Salų pusės vasaros laikas|||
+zone.meta.Cuba	Kubos laikas|Kubos žiemos laikas|Kubos vasaros laikas|||
+zone.meta.Davis	|Deiviso laikas||||
+zone.meta.DumontDUrville	|Diumono d’Urvilio laikas||||
+zone.meta.East_Timor	|Rytų Timoro laikas||||
+zone.meta.Easter	Velykų Salos laikas|Velykų salos žiemos laikas|Velykų Salos vasaros laikas|||
+zone.meta.Ecuador	|Ekvadoro laikas||||
+zone.meta.Europe_Central	Vidurio Europos laikas|Vidurio Europos žiemos laikas|Vidurio Europos vasaros laikas|||
+zone.meta.Europe_Eastern	Rytų Europos laikas|Rytų Europos žiemos laikas|Rytų Europos vasaros laikas|||
+zone.meta.Europe_Further_Eastern	|Tolimųjų rytų Europos laikas||||
+zone.meta.Europe_Western	Vakarų Europos laikas|Vakarų Europos žiemos laikas|Vakarų Europos vasaros laikas|||
+zone.meta.Falkland	Folklando Salų laikas|Folklandų Salų žiemos laikas|Folklando Salų vasaros laikas|||
+zone.meta.Fiji	Fidžio laikas|Fidžio žiemos laikas|Fidžio vasaros laikas|||
+zone.meta.French_Guiana	|Prancūzijos Gvianos laikas||||
+zone.meta.French_Southern	|Pietų Prancūzijos ir antarktinis laikas||||
+zone.meta.GMT	|Grinvičo laikas||||
+zone.meta.Galapagos	|Galapagų laikas||||
+zone.meta.Gambier	|Gambyro laikas||||
+zone.meta.Georgia	Gruzijos laikas|Gruzijos žiemos laikas|Gruzijos vasaros laikas|||
+zone.meta.Gilbert_Islands	|Gilberto Salų laikas||||
+zone.meta.Greenland_Eastern	Grenlandijos rytų laikas|Grenlandijos rytų žiemos laikas|Grenlandijos rytų vasaros laikas|||
+zone.meta.Greenland_Western	Grenlandijos vakarų laikas|Grenlandijos vakarų žiemos laikas|Grenlandijos vakarų vasaros laikas|||
+zone.meta.Guam	|Guamo laikas||||
+zone.meta.Gulf	|Persijos įlankos laikas||||
+zone.meta.Guyana	|Gajanos laikas||||
+zone.meta.Hawaii	|Havajų–Aleutų žiemos laikas||||
+zone.meta.Hawaii_Aleutian	Havajų-Aleutų laikas|Havajų–Aleutų žiemos laikas|Havajų–Aleutų vasaros laikas|||
+zone.meta.Hong_Kong	Honkongo laikas|Honkongo žiemos laikas|Honkongo vasaros laikas|||
+zone.meta.Hovd	Hovdo laikas|Hovdo žiemos laikas|Hovdo vasaros laikas|||
+zone.meta.India	|Indijos laikas||||
+zone.meta.Indian_Ocean	|Indijos vandenyno laikas||||
+zone.meta.Indochina	|Indokinijos laikas||||
+zone.meta.Indonesia_Central	|Centrinės Indonezijos laikas||||
+zone.meta.Indonesia_Eastern	|Rytų Indonezijos laikas||||
+zone.meta.Indonesia_Western	|Vakarų Indonezijos laikas||||
+zone.meta.Iran	Irano laikas|Irano žiemos laikas|Irano vasaros laikas|||
+zone.meta.Irkutsk	Irkutsko laikas|Irkutsko žiemos laikas|Irkutsko vasaros laikas|||
+zone.meta.Israel	Izraelio laikas|Izraelio žiemos laikas|Izraelio vasaros laikas|||
+zone.meta.Japan	Japonijos laikas|Japonijos žiemos laikas|Japonijos vasaros laikas|||
+zone.meta.Kamchatka	Kamčiatkos Petropavlovsko laikas|Kamčiatkos Petropavlovsko žiemos laikas|Kamčiatkos Petropavlovsko vasaros laikas|||
+zone.meta.Kazakhstan	|Kazachstano laikas||||
+zone.meta.Kazakhstan_Eastern	|Rytų Kazachstano laikas||||
+zone.meta.Kazakhstan_Western	|Vakarų Kazachstano laikas||||
+zone.meta.Korea	Korėjos laikas|Korėjos žiemos laikas|Korėjos vasaros laikas|||
+zone.meta.Kosrae	|Kosrajė laikas||||
+zone.meta.Krasnoyarsk	Krasnojarsko laikas|Krasnojarsko žiemos laikas|Krasnojarsko vasaros laikas|||
+zone.meta.Kyrgystan	|Kirgistano laikas||||
+zone.meta.Lanka	|Lankos laikas||||
+zone.meta.Line_Islands	|Laino Salų laikas||||
+zone.meta.Lord_Howe	Lordo Hau laikas|Lordo Hau žiemos laikas|Lordo Hau vasaros laikas|||
+zone.meta.Macau	Makau laikas|Makau žiemos laikas|Makau vasaros laikas|||
+zone.meta.Magadan	Magadano laikas|Magadano žiemos laikas|Magadano vasaros laikas|||
+zone.meta.Malaysia	|Malaizijos laikas||||
+zone.meta.Maldives	|Maldyvų laikas||||
+zone.meta.Marquesas	|Markizo Salų laikas||||
+zone.meta.Marshall_Islands	|Maršalo Salų laikas||||
+zone.meta.Mauritius	Mauricijaus laikas|Mauricijaus žiemos laikas|Mauricijaus vasaros laikas|||
+zone.meta.Mawson	|Mosono laikas||||
+zone.meta.Mexico_Pacific	Meksikos Ramiojo vandenyno laikas|Meksikos Ramiojo vandenyno žiemos laikas|Meksikos Ramiojo vandenyno vasaros laikas|||
+zone.meta.Mongolia	Ulan Batoro laikas|Ulan Batoro žiemos laikas|Ulan Batoro vasaros laikas|||
+zone.meta.Moscow	Maskvos laikas|Maskvos žiemos laikas|Maskvos vasaros laikas|||
+zone.meta.Myanmar	|Mianmaro laikas||||
+zone.meta.Nauru	|Nauru laikas||||
+zone.meta.Nepal	|Nepalo laikas||||
+zone.meta.New_Caledonia	Naujosios Kaledonijos laikas|Naujosios Kaledonijos žiemos laikas|Naujosios Kaledonijos vasaros laikas|||
+zone.meta.New_Zealand	Naujosios Zelandijos laikas|Naujosios Zelandijos žiemos laikas|Naujosios Zelandijos vasaros laikas|||
+zone.meta.Newfoundland	Niufaundlendo laikas|Niufaundlendo žiemos laikas|Niufaundlendo vasaros laikas|||
+zone.meta.Niue	|Niujė laikas||||
+zone.meta.Norfolk	Norfolko Salų laikas|Norfolko Salų žiemos laikas|Norfolko Salų vasaros laikas|||
+zone.meta.Noronha	Fernando de Noronjos laikas|Fernando de Noronjos žiemos laikas|Fernando de Noronjos vasaros laikas|||
+zone.meta.North_Mariana	|Šiaurės Marianos Salų laikas||||
+zone.meta.Novosibirsk	Novosibirsko laikas|Novosibirsko žiemos laikas|Novosibirsko vasaros laikas|||
+zone.meta.Omsk	Omsko laikas|Omsko žiemos laikas|Omsko vasaros laikas|||
+zone.meta.Pakistan	Pakistano laikas|Pakistano žiemos laikas|Pakistano vasaros laikas|||
+zone.meta.Palau	|Palau laikas||||
+zone.meta.Papua_New_Guinea	|Papua Naujosios Gvinėjos laikas||||
+zone.meta.Paraguay	Paragvajaus laikas|Paragvajaus žiemos laikas|Paragvajaus vasaros laikas|||
+zone.meta.Peru	Peru laikas|Peru žiemos laikas|Peru vasaros laikas|||
+zone.meta.Philippines	Filipinų laikas|Filipinų žiemos laikas|Filipinų vasaros laikas|||
+zone.meta.Phoenix_Islands	|Fenikso Salų laikas||||
+zone.meta.Pierre_Miquelon	Sen Pjero ir Mikelono laikas|Sen Pjero ir Mikelono žiemos laikas|Sen Pjero ir Mikelono vasaros laikas|||
+zone.meta.Pitcairn	|Pitkerno laikas||||
+zone.meta.Ponape	|Ponapės laikas||||
+zone.meta.Pyongyang	|Pchenjano laikas||||
+zone.meta.Qyzylorda	Kyzylordos laikas|Kyzylordos žiemos laikas|Kyzylordos vasaros laikas|||
+zone.meta.Reunion	|Reunjono laikas||||
+zone.meta.Rothera	|Roteros laikas||||
+zone.meta.Sakhalin	Sachalino laikas|Sachalino žiemos laikas|Sachalino vasaros laikas|||
+zone.meta.Samara	Samaros laikas|Samaros žiemos laikas|Samaros vasaros laikas|||
+zone.meta.Samoa	Samoa laikas|Samoa žiemos laikas|Samoa vasaros laikas|||
+zone.meta.Seychelles	|Seišelių laikas||||
+zone.meta.Singapore	|Singapūro laikas||||
+zone.meta.Solomon	|Saliamono Salų laikas||||
+zone.meta.South_Georgia	|Pietų Džordžijos laikas||||
+zone.meta.Suriname	|Surinamo laikas||||
+zone.meta.Syowa	|Siovos laikas||||
+zone.meta.Tahiti	|Tahičio laikas||||
+zone.meta.Taipei	Taipėjaus laikas|Taipėjaus žiemos laikas|Taipėjaus vasaros laikas|||
+zone.meta.Tajikistan	|Tadžikistano laikas||||
+zone.meta.Tokelau	|Tokelau laikas||||
+zone.meta.Tonga	Tongos laikas|Tongos žiemos laikas|Tongos vasaros laikas|||
+zone.meta.Truk	|Čuko laikas||||
+zone.meta.Turkey	Turkijos laikas|Turkijos žiemos laikas|Turkijos vasaros laikas|||
+zone.meta.Turkmenistan	Turkmėnistano laikas|Turkmėnistano žiemos laikas|Turkmėnistano vasaros laikas|||
+zone.meta.Tuvalu	|Tuvalu laikas||||
+zone.meta.Uruguay	Urugvajaus laikas|Urugvajaus žiemos laikas|Urugvajaus vasaros laikas|||
+zone.meta.Uzbekistan	Uzbekistano laikas|Uzbekistano žiemos laikas|Uzbekistano vasaros laikas|||
+zone.meta.Vanuatu	Vanuatu laikas|Vanuatu žiemos laikas|Vanuatu vasaros laikas|||
+zone.meta.Venezuela	|Venesuelos laikas||||
+zone.meta.Vladivostok	Vladivostoko laikas|Vladivostoko žiemos laikas|Vladivostoko vasaros laikas|||
+zone.meta.Volgograd	Volgogrado laikas|Volgogrado žiemos laikas|Volgogrado vasaros laikas|||
+zone.meta.Vostok	|Vostoko laikas||||
+zone.meta.Wake	|Veiko Salos laikas||||
+zone.meta.Wallis	|Voliso ir Futūnos laikas||||
+zone.meta.Yakutsk	Jakutsko laikas|Jakutsko žiemos laikas|Jakutsko vasaros laikas|||
+zone.meta.Yekaterinburg	Jekaterinburgo laikas|Jekaterinburgo žiemos laikas|Jekaterinburgo vasaros laikas|||
+zone.meta.Yukon	|Jukono laikas||||
+zone.name.Africa/Abidjan	Abidžanas||||||
+zone.name.Africa/Accra	Akra||||||
+zone.name.Africa/Addis_Ababa	Adis Abeba||||||
+zone.name.Africa/Algiers	Alžyras||||||
+zone.name.Africa/Bamako	Bamakas||||||
+zone.name.Africa/Bangui	Bangis||||||
+zone.name.Africa/Banjul	Bandžulis||||||
+zone.name.Africa/Bissau	Bisau||||||
+zone.name.Africa/Blantyre	Blantairas||||||
+zone.name.Africa/Brazzaville	Brazavilis||||||
+zone.name.Africa/Bujumbura	Bužumbūra||||||
+zone.name.Africa/Cairo	Kairas||||||
+zone.name.Africa/Casablanca	Kasablanka||||||
+zone.name.Africa/Ceuta	Seuta||||||
+zone.name.Africa/Conakry	Konakris||||||
+zone.name.Africa/Dakar	Dakaras||||||
+zone.name.Africa/Dar_es_Salaam	Dar es Salamas||||||
+zone.name.Africa/Djibouti	Džibutis||||||
+zone.name.Africa/Douala	Duala||||||
+zone.name.Africa/El_Aaiun	al Ajūnas||||||
+zone.name.Africa/Freetown	Fritaunas||||||
+zone.name.Africa/Gaborone	Gaboronas||||||
+zone.name.Africa/Harare	Hararė||||||
+zone.name.Africa/Johannesburg	Johanesburgas||||||
+zone.name.Africa/Juba	Džuba||||||
+zone.name.Africa/Khartoum	Chartumas||||||
+zone.name.Africa/Kigali	Kigalis||||||
+zone.name.Africa/Kinshasa	Kinšasa||||||
+zone.name.Africa/Lagos	Lagosas||||||
+zone.name.Africa/Libreville	Librevilis||||||
+zone.name.Africa/Lome	Lomė||||||
+zone.name.Africa/Lubumbashi	Lubumbašis||||||
+zone.name.Africa/Malabo	Malabas||||||
+zone.name.Africa/Maputo	Maputas||||||
+zone.name.Africa/Mbabane	Mbabanė||||||
+zone.name.Africa/Mogadishu	Mogadišas||||||
+zone.name.Africa/Monrovia	Monrovija||||||
+zone.name.Africa/Nairobi	Nairobis||||||
+zone.name.Africa/Ndjamena	Ndžamena||||||
+zone.name.Africa/Niamey	Niamėjus||||||
+zone.name.Africa/Nouakchott	Nuakšotas||||||
+zone.name.Africa/Ouagadougou	Vagadugu||||||
+zone.name.Africa/Porto-Novo	Porto Novas||||||
+zone.name.Africa/Sao_Tome	San Tomė||||||
+zone.name.Africa/Tripoli	Tripolis||||||
+zone.name.Africa/Tunis	Tunisas||||||
+zone.name.Africa/Windhoek	Vindhukas||||||
+zone.name.America/Adak	Eidakas||||||
+zone.name.America/Anchorage	Ankoridžas||||||
+zone.name.America/Anguilla	Angilija||||||
+zone.name.America/Antigua	Antigva||||||
+zone.name.America/Araguaina	Aragvajana||||||
+zone.name.America/Argentina/Buenos_Aires	Buenos Airės||||||
+zone.name.America/Argentina/Catamarca	Katamarka||||||
+zone.name.America/Argentina/Cordoba	Kordoba||||||
+zone.name.America/Argentina/Jujuy	Chuchujus||||||
+zone.name.America/Argentina/La_Rioja	La Riocha||||||
+zone.name.America/Argentina/Mendoza	Mendosa||||||
+zone.name.America/Argentina/Rio_Gallegos	Rio Galjegosas||||||
+zone.name.America/Argentina/Salta	Saltas||||||
+zone.name.America/Argentina/San_Juan	San Chuanas||||||
+zone.name.America/Argentina/San_Luis	Sent Luisas||||||
+zone.name.America/Argentina/Tucuman	Tukumanas||||||
+zone.name.America/Argentina/Ushuaia	Ušuaja||||||
+zone.name.America/Asuncion	Asunsjonas||||||
+zone.name.America/Atikokan	Atikokanas||||||
+zone.name.America/Bahia	Baija||||||
+zone.name.America/Bahia_Banderas	Bahia Banderasas||||||
+zone.name.America/Barbados	Barbadosas||||||
+zone.name.America/Belem	Belenas||||||
+zone.name.America/Belize	Belizas||||||
+zone.name.America/Blanc-Sablon	Blanč Sablonas||||||
+zone.name.America/Boa_Vista	Bua Vista||||||
+zone.name.America/Bogota	Bogotá||||||
+zone.name.America/Boise	Boisis||||||
+zone.name.America/Cambridge_Bay	Keimbridž Bėjus||||||
+zone.name.America/Campo_Grande	Kampo Grandė||||||
+zone.name.America/Cancun	Kankūnas||||||
+zone.name.America/Caracas	Karakasas||||||
+zone.name.America/Cayenne	Kajenas||||||
+zone.name.America/Cayman	Kaimanas||||||
+zone.name.America/Chicago	Čikaga||||||
+zone.name.America/Chihuahua	Čihuahua||||||
+zone.name.America/Ciudad_Juarez	Siudad Chuaresas||||||
+zone.name.America/Costa_Rica	Kosta Rika||||||
+zone.name.America/Coyhaique	Kojhaikė||||||
+zone.name.America/Creston	Krestonas||||||
+zone.name.America/Cuiaba	Kujaba||||||
+zone.name.America/Curacao	Kiurasao||||||
+zone.name.America/Danmarkshavn	Danmarkshaunas||||||
+zone.name.America/Dawson	Dosonas||||||
+zone.name.America/Dawson_Creek	Doson Krikas||||||
+zone.name.America/Denver	Denveris||||||
+zone.name.America/Detroit	Detroitas||||||
+zone.name.America/Dominica	Dominika||||||
+zone.name.America/Edmonton	Edmontonas||||||
+zone.name.America/Eirunepe	Eirunepė||||||
+zone.name.America/El_Salvador	Salvadoras||||||
+zone.name.America/Fort_Nelson	Fort Nelsonas||||||
+zone.name.America/Glace_Bay	Gleis Bėjus||||||
+zone.name.America/Goose_Bay	Gus Bėjus||||||
+zone.name.America/Grand_Turk	Grand Terkas||||||
+zone.name.America/Guadeloupe	Gvadalupė||||||
+zone.name.America/Guatemala	Gvatemala||||||
+zone.name.America/Guayaquil	Gvajakilis||||||
+zone.name.America/Guyana	Gvajana||||||
+zone.name.America/Halifax	Halifaksas||||||
+zone.name.America/Hermosillo	Hermosiljas||||||
+zone.name.America/Indiana/Knox	Noksas, Indiana||||||
+zone.name.America/Indiana/Marengo	Marengas, Indiana||||||
+zone.name.America/Indiana/Petersburg	Pitersbergas, Indiana||||||
+zone.name.America/Indiana/Tell_City	Tel Sitis, Indiana||||||
+zone.name.America/Indiana/Vevay	Vivis, Indiana||||||
+zone.name.America/Indiana/Vincennes	Vinsenas, Indiana||||||
+zone.name.America/Indiana/Winamac	Vinamakas, Indiana||||||
+zone.name.America/Inuvik	Inuvikas||||||
+zone.name.America/Iqaluit	Ikaluitas||||||
+zone.name.America/Jamaica	Jamaika||||||
+zone.name.America/Juneau	Džunas||||||
+zone.name.America/Kentucky/Louisville	Luisvilis||||||
+zone.name.America/Kentucky/Monticello	Montiselas, Kentukis||||||
+zone.name.America/Kralendijk	Kralendeikas||||||
+zone.name.America/La_Paz	La Pasas||||||
+zone.name.America/Los_Angeles	Los Andželas||||||
+zone.name.America/Lower_Princes	Žemutinis Prinses Kvorteris||||||
+zone.name.America/Maceio	Masejo||||||
+zone.name.America/Managua	Managva||||||
+zone.name.America/Manaus	Manausas||||||
+zone.name.America/Marigot	Marigo||||||
+zone.name.America/Martinique	Martinika||||||
+zone.name.America/Matamoros	Matamorosas||||||
+zone.name.America/Mazatlan	Masatlanas||||||
+zone.name.America/Menominee	Menominis||||||
+zone.name.America/Mexico_City	Meksikas||||||
+zone.name.America/Miquelon	Mikelonas||||||
+zone.name.America/Moncton	Monktonas||||||
+zone.name.America/Monterrey	Monterėjus||||||
+zone.name.America/Montevideo	Montevidėjas||||||
+zone.name.America/Montserrat	Montseratas||||||
+zone.name.America/Nassau	Nasau||||||
+zone.name.America/New_York	Niujorkas||||||
+zone.name.America/Nome	Nomas||||||
+zone.name.America/Noronha	Noronja||||||
+zone.name.America/North_Dakota/Beulah	Bjula, Šiaurės Dakota||||||
+zone.name.America/North_Dakota/Center	Senteris, Šiaurės Dakota||||||
+zone.name.America/North_Dakota/New_Salem	Niu Seilemas, Šiaurės Dakota||||||
+zone.name.America/Nuuk	Nūkas||||||
+zone.name.America/Ojinaga	Ochinaga||||||
+zone.name.America/Paramaribo	Paramaribas||||||
+zone.name.America/Phoenix	Finiksas||||||
+zone.name.America/Port-au-Prince	Port o Prensas||||||
+zone.name.America/Port_of_Spain	Port of Speinas||||||
+zone.name.America/Porto_Velho	Porto Veljas||||||
+zone.name.America/Puerto_Rico	Puerto Rikas||||||
+zone.name.America/Punta_Arenas	Punta Arenasas||||||
+zone.name.America/Rankin_Inlet	Rankin Inletas||||||
+zone.name.America/Recife	Resifė||||||
+zone.name.America/Regina	Redžina||||||
+zone.name.America/Resolute	Resolutas||||||
+zone.name.America/Rio_Branco	Rio Brankas||||||
+zone.name.America/Santarem	Santarenas||||||
+zone.name.America/Santiago	Santjagas||||||
+zone.name.America/Santo_Domingo	Santo Domingas||||||
+zone.name.America/Sao_Paulo	San Paulas||||||
+zone.name.America/Scoresbysund	Itokortormitas||||||
+zone.name.America/St_Barthelemy	Sen Bartelemi||||||
+zone.name.America/St_Johns	Sent Džonsas||||||
+zone.name.America/St_Kitts	Sent Kitsas||||||
+zone.name.America/St_Lucia	Sent Lusija||||||
+zone.name.America/St_Thomas	Sent Tomasas||||||
+zone.name.America/St_Vincent	Sent Vincentas||||||
+zone.name.America/Swift_Current	Svift Karentas||||||
+zone.name.America/Tegucigalpa	Tegusigalpa||||||
+zone.name.America/Thule	Kanakas||||||
+zone.name.America/Tijuana	Tichuana||||||
+zone.name.America/Toronto	Torontas||||||
+zone.name.America/Vancouver	Vankuveris||||||
+zone.name.America/Whitehorse	Vaithorsas||||||
+zone.name.America/Winnipeg	Vinipegas||||||
+zone.name.America/Yakutat	Jakutatas||||||
+zone.name.Antarctica/Casey	Keisis||||||
+zone.name.Antarctica/Davis	Deivisas||||||
+zone.name.Antarctica/DumontDUrville	Diumonas d’Urvilis||||||
+zone.name.Antarctica/Macquarie	Makvoris||||||
+zone.name.Antarctica/Mawson	Mosonas||||||
+zone.name.Antarctica/McMurdo	Makmerdas||||||
+zone.name.Antarctica/Palmer	Palmeris||||||
+zone.name.Antarctica/Rothera	Rotera||||||
+zone.name.Antarctica/Syowa	Siova||||||
+zone.name.Antarctica/Troll	Trolis||||||
+zone.name.Antarctica/Vostok	Vostokas||||||
+zone.name.Arctic/Longyearbyen	Longjyrbienas||||||
+zone.name.Asia/Aden	Adenas||||||
+zone.name.Asia/Almaty	Alma Ata||||||
+zone.name.Asia/Amman	Amanas||||||
+zone.name.Asia/Anadyr	Anadyris||||||
+zone.name.Asia/Aqtau	Aktau||||||
+zone.name.Asia/Aqtobe	Aktiubinskas||||||
+zone.name.Asia/Ashgabat	Ašchabadas||||||
+zone.name.Asia/Baghdad	Bagdadas||||||
+zone.name.Asia/Bahrain	Bahreinas||||||
+zone.name.Asia/Bangkok	Bankokas||||||
+zone.name.Asia/Barnaul	Barnaulas||||||
+zone.name.Asia/Beirut	Beirutas||||||
+zone.name.Asia/Bishkek	Biškekas||||||
+zone.name.Asia/Brunei	Brunėjus||||||
+zone.name.Asia/Chita	Čita||||||
+zone.name.Asia/Colombo	Kolombas||||||
+zone.name.Asia/Damascus	Damaskas||||||
+zone.name.Asia/Dhaka	Daka||||||
+zone.name.Asia/Dili	Dilis||||||
+zone.name.Asia/Dubai	Dubajus||||||
+zone.name.Asia/Dushanbe	Dušanbė||||||
+zone.name.Asia/Gaza	Gazos ruožas||||||
+zone.name.Asia/Hebron	Hebronas||||||
+zone.name.Asia/Ho_Chi_Minh	Hošiminas||||||
+zone.name.Asia/Hong_Kong	Honkongas||||||
+zone.name.Asia/Hovd	Hovdas||||||
+zone.name.Asia/Irkutsk	Irkutskas||||||
+zone.name.Asia/Jakarta	Džakarta||||||
+zone.name.Asia/Jayapura	Džajapura||||||
+zone.name.Asia/Jerusalem	Jeruzalė||||||
+zone.name.Asia/Kabul	Kabulas||||||
+zone.name.Asia/Kamchatka	Kamčiatka||||||
+zone.name.Asia/Karachi	Karačis||||||
+zone.name.Asia/Kathmandu	Katmandu||||||
+zone.name.Asia/Khandyga	Chandyga||||||
+zone.name.Asia/Krasnoyarsk	Krasnojarskas||||||
+zone.name.Asia/Kuala_Lumpur	Kvala Lumpūras||||||
+zone.name.Asia/Kuching	Kučingas||||||
+zone.name.Asia/Kuwait	Kuveitas||||||
+zone.name.Asia/Macau	Makao||||||
+zone.name.Asia/Magadan	Magadanas||||||
+zone.name.Asia/Makassar	Makasaras||||||
+zone.name.Asia/Muscat	Maskatas||||||
+zone.name.Asia/Nicosia	Nikosija||||||
+zone.name.Asia/Novokuznetsk	Novokuzneckas||||||
+zone.name.Asia/Novosibirsk	Novosibirskas||||||
+zone.name.Asia/Omsk	Omskas||||||
+zone.name.Asia/Oral	Uralskas||||||
+zone.name.Asia/Phnom_Penh	Pnompenis||||||
+zone.name.Asia/Pontianak	Pontianakas||||||
+zone.name.Asia/Pyongyang	Pchenjanas||||||
+zone.name.Asia/Qatar	Kataras||||||
+zone.name.Asia/Qostanay	Kostanajus||||||
+zone.name.Asia/Qyzylorda	Kzyl-Orda||||||
+zone.name.Asia/Riyadh	Rijadas||||||
+zone.name.Asia/Sakhalin	Sachalinas||||||
+zone.name.Asia/Samarkand	Samarkandas||||||
+zone.name.Asia/Seoul	Seulas||||||
+zone.name.Asia/Shanghai	Šanchajus||||||
+zone.name.Asia/Singapore	Singapūras||||||
+zone.name.Asia/Srednekolymsk	Srednekolymskas||||||
+zone.name.Asia/Taipei	Taipėjus||||||
+zone.name.Asia/Tashkent	Taškentas||||||
+zone.name.Asia/Tbilisi	Tbilisis||||||
+zone.name.Asia/Tehran	Teheranas||||||
+zone.name.Asia/Thimphu	Timpu||||||
+zone.name.Asia/Tokyo	Tokijas||||||
+zone.name.Asia/Tomsk	Tomskas||||||
+zone.name.Asia/Ulaanbaatar	Ulan Batoras||||||
+zone.name.Asia/Urumqi	Urumči||||||
+zone.name.Asia/Ust-Nera	Ust Nera||||||
+zone.name.Asia/Vientiane	Vientianas||||||
+zone.name.Asia/Vladivostok	Vladivostokas||||||
+zone.name.Asia/Yakutsk	Jakutskas||||||
+zone.name.Asia/Yangon	Rangūnas||||||
+zone.name.Asia/Yekaterinburg	Jekaterinburgas||||||
+zone.name.Asia/Yerevan	Jerevanas||||||
+zone.name.Atlantic/Azores	Azorai||||||
+zone.name.Atlantic/Canary	Kanarų salos||||||
+zone.name.Atlantic/Cape_Verde	Žaliasis Kyšulys||||||
+zone.name.Atlantic/Faroe	Farerai||||||
+zone.name.Atlantic/Reykjavik	Reikjavikas||||||
+zone.name.Atlantic/South_Georgia	Pietų Džordžija||||||
+zone.name.Atlantic/St_Helena	Sent Helena||||||
+zone.name.Atlantic/Stanley	Stenlis||||||
+zone.name.Australia/Adelaide	Adelaidė||||||
+zone.name.Australia/Brisbane	Brisbanas||||||
+zone.name.Australia/Broken_Hill	Broken Hilis||||||
+zone.name.Australia/Darwin	Darvinas||||||
+zone.name.Australia/Eucla	Jukla||||||
+zone.name.Australia/Hobart	Hobartas||||||
+zone.name.Australia/Lindeman	Lindemanas||||||
+zone.name.Australia/Lord_Howe	Lordo Hau sala||||||
+zone.name.Australia/Melbourne	Melburnas||||||
+zone.name.Australia/Perth	Pertas||||||
+zone.name.Australia/Sydney	Sidnėjus||||||
+zone.name.Europe/Amsterdam	Amsterdamas||||||
+zone.name.Europe/Andorra	Andora||||||
+zone.name.Europe/Astrakhan	Astrachanė||||||
+zone.name.Europe/Athens	Atėnai||||||
+zone.name.Europe/Belgrade	Belgradas||||||
+zone.name.Europe/Berlin	Berlynas||||||
+zone.name.Europe/Brussels	Briuselis||||||
+zone.name.Europe/Bucharest	Bukareštas||||||
+zone.name.Europe/Budapest	Budapeštas||||||
+zone.name.Europe/Busingen	Biusingenas||||||
+zone.name.Europe/Chisinau	Kišiniovas||||||
+zone.name.Europe/Copenhagen	Kopenhaga||||||
+zone.name.Europe/Dublin	Dublinas|||Airijos vasaros laikas|||
+zone.name.Europe/Gibraltar	Gibraltaras||||||
+zone.name.Europe/Guernsey	Gernsis||||||
+zone.name.Europe/Helsinki	Helsinkis||||||
+zone.name.Europe/Isle_of_Man	Meno sala||||||
+zone.name.Europe/Istanbul	Stambulas||||||
+zone.name.Europe/Jersey	Džersis||||||
+zone.name.Europe/Kaliningrad	Kaliningradas||||||
+zone.name.Europe/Kirov	Kirovas||||||
+zone.name.Europe/Kyiv	Kijevas||||||
+zone.name.Europe/Lisbon	Lisabona||||||
+zone.name.Europe/Ljubljana	Liubliana||||||
+zone.name.Europe/London	Londonas|||Britanijos vasaros laikas|||
+zone.name.Europe/Luxembourg	Liuksemburgas||||||
+zone.name.Europe/Madrid	Madridas||||||
+zone.name.Europe/Mariehamn	Marianhamina||||||
+zone.name.Europe/Minsk	Minskas||||||
+zone.name.Europe/Monaco	Monakas||||||
+zone.name.Europe/Moscow	Maskva||||||
+zone.name.Europe/Oslo	Oslas||||||
+zone.name.Europe/Paris	Paryžius||||||
+zone.name.Europe/Prague	Praha||||||
+zone.name.Europe/Riga	Ryga||||||
+zone.name.Europe/Rome	Roma||||||
+zone.name.Europe/San_Marino	San Marinas||||||
+zone.name.Europe/Sarajevo	Sarajevas||||||
+zone.name.Europe/Saratov	Saratovas||||||
+zone.name.Europe/Simferopol	Simferopolis||||||
+zone.name.Europe/Skopje	Skopjė||||||
+zone.name.Europe/Sofia	Sofija||||||
+zone.name.Europe/Stockholm	Stokholmas||||||
+zone.name.Europe/Tallinn	Talinas||||||
+zone.name.Europe/Tirane	Tirana||||||
+zone.name.Europe/Ulyanovsk	Uljanovskas||||||
+zone.name.Europe/Vaduz	Vaducas||||||
+zone.name.Europe/Vatican	Vatikanas||||||
+zone.name.Europe/Vienna	Viena||||||
+zone.name.Europe/Volgograd	Volgogradas||||||
+zone.name.Europe/Warsaw	Varšuva||||||
+zone.name.Europe/Zagreb	Zagrebas||||||
+zone.name.Europe/Zurich	Ciurichas||||||
+zone.name.Indian/Antananarivo	Antananaryvas||||||
+zone.name.Indian/Chagos	Čagosas||||||
+zone.name.Indian/Christmas	Kalėdų Sala||||||
+zone.name.Indian/Cocos	Kokosų sala||||||
+zone.name.Indian/Comoro	Komoras||||||
+zone.name.Indian/Kerguelen	Kergelenas||||||
+zone.name.Indian/Mahe	Mahė||||||
+zone.name.Indian/Maldives	Maldyvai||||||
+zone.name.Indian/Mauritius	Mauricijus||||||
+zone.name.Indian/Mayotte	Majotas||||||
+zone.name.Indian/Reunion	Reunjonas||||||
+zone.name.Pacific/Apia	Apija||||||
+zone.name.Pacific/Auckland	Oklandas||||||
+zone.name.Pacific/Bougainville	Bugenvilis||||||
+zone.name.Pacific/Chatham	Čatamas||||||
+zone.name.Pacific/Chuuk	Čukas||||||
+zone.name.Pacific/Easter	Velykų sala||||||
+zone.name.Pacific/Efate	Efatė||||||
+zone.name.Pacific/Fakaofo	Fakaofas||||||
+zone.name.Pacific/Fiji	Fidžis||||||
+zone.name.Pacific/Funafuti	Funafutis||||||
+zone.name.Pacific/Galapagos	Galapagai||||||
+zone.name.Pacific/Gambier	Gambyras||||||
+zone.name.Pacific/Guadalcanal	Gvadalkanalis||||||
+zone.name.Pacific/Guam	Guamas||||||
+zone.name.Pacific/Kanton	Kantono sala||||||
+zone.name.Pacific/Kiritimati	Kiritimatis||||||
+zone.name.Pacific/Kosrae	Kosrajė||||||
+zone.name.Pacific/Kwajalein	Kvadžaleinas||||||
+zone.name.Pacific/Majuro	Madžūras||||||
+zone.name.Pacific/Marquesas	Markizo salos||||||
+zone.name.Pacific/Midway	Midvėjus||||||
+zone.name.Pacific/Niue	Niujė||||||
+zone.name.Pacific/Norfolk	Norfolkas||||||
+zone.name.Pacific/Noumea	Numėja||||||
+zone.name.Pacific/Pago_Pago	Pago Pagas||||||
+zone.name.Pacific/Pitcairn	Pitkerno sala||||||
+zone.name.Pacific/Pohnpei	Ponapė||||||
+zone.name.Pacific/Port_Moresby	Port Morsbis||||||
+zone.name.Pacific/Saipan	Saipanas||||||
+zone.name.Pacific/Tahiti	Taitis||||||
+zone.name.Pacific/Tarawa	Tarava||||||
+zone.name.Pacific/Wake	Veiko sala||||||
+zone.name.Pacific/Wallis	Volisas||||||
+zone.name.UTC	||pasaulio suderintasis laikas|||UTC|

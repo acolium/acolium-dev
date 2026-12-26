@@ -1,0 +1,2422 @@
+=sv
+compact.currency.latn.03	0 tn ¤
+compact.currency.latn.04	00 tn ¤
+compact.currency.latn.05	000 tn ¤
+compact.currency.latn.06	0 mn ¤
+compact.currency.latn.07	00 mn ¤
+compact.currency.latn.08	000 mn ¤
+compact.currency.latn.09	0 md ¤
+compact.currency.latn.10	00 md ¤
+compact.currency.latn.11	000 md ¤
+compact.currency.latn.12	0 bn ¤
+compact.currency.latn.13	00 bn ¤
+compact.currency.latn.14	000 bn ¤
+compact.long.latn.03	0 tusen
+compact.long.latn.04	00 tusen
+compact.long.latn.05	000 tusen
+compact.long.latn.06	0 miljoner|one=0 miljon
+compact.long.latn.07	00 miljoner|one=00 miljon
+compact.long.latn.08	000 miljoner
+compact.long.latn.09	0 miljarder|one=0 miljard
+compact.long.latn.10	00 miljarder
+compact.long.latn.11	000 miljarder
+compact.long.latn.12	0 biljoner|one=0 biljon
+compact.long.latn.13	00 biljoner
+compact.long.latn.14	000 biljoner
+compact.short.latn.03	0 tn
+compact.short.latn.04	00 tn
+compact.short.latn.05	000 tn
+compact.short.latn.06	0 mn
+compact.short.latn.07	00 mn
+compact.short.latn.08	000 mn
+compact.short.latn.09	0 md
+compact.short.latn.10	00 md
+compact.short.latn.11	000 md
+compact.short.latn.12	0 bn
+compact.short.latn.13	00 bn
+compact.short.latn.14	000 bn
+currency-name.latn	{0} {1}
+currency.AED	emiratisk dirham||
+currency.AFN	afghansk afghani||؋|afghanska afghani|one=afghansk afghani
+currency.ALL	albansk lek|||albanska leke|one=albansk lek
+currency.AMD	armenisk dram||֏|armeniska dram|one=armenisk dram
+currency.AOA	angolansk kwanza||Kz|angolanska kwanza|one=angolansk kwanza
+currency.ARS	argentinsk peso||$|argentinska pesos|one=argentinsk peso
+currency.AUD	australisk dollar||$|australiska dollar|one=australisk dollar
+currency.AWG	arubansk florin|||arubanska floriner|one=arubansk florin
+currency.AZN	azerbajdzjansk manat||₼|azerbajdzjanska manat|one=azerbajdzjansk manat
+currency.BAM	bosnisk-hercegovinsk mark (konvertibel)||KM|bosnisk-hercegovinska mark (konvertibla)|one=bosnisk-hercegovinsk mark (konvertibel)
+currency.BBD	barbadisk dollar|Bds$|$|barbadiska dollar|one=barbadisk dollar
+currency.BDT	bangladeshisk taka||৳|bangladeshiska taka|one=bangladeshisk taka
+currency.BHD	bahrainsk dinar|||bahrainska dinarer|one=bahrainsk dinar
+currency.BIF	burundisk franc|||burundiska franc|one=burundisk franc
+currency.BMD	bermudisk dollar|BM$|$|bermudiska dollar|one=bermudisk dollar
+currency.BND	bruneisk dollar||$|bruneiska dollar|one=bruneisk dollar
+currency.BOB	boliviansk boliviano||Bs|bolivianska bolivianos|one=boliviansk boliviano
+currency.BRL	brasiliansk real|BR$|R$|brasilianska real|one=brasiliansk real
+currency.BSD	bahamansk dollar|BS$|$|bahamanska dollar|one=bahamansk dollar
+currency.BTN	bhutanesisk ngultrum|||bhutanesiska ngultrum|one=bhutanesisk ngultrum
+currency.BWP	botswansk pula||P|botswanska pula|one=botswansk pula
+currency.BYN	belarusisk rubel||р.|belarusiska rubel|one=belarusisk rubel
+currency.BZD	belizisk dollar|BZ$|$|beliziska dollar|one=belizisk dollar
+currency.CAD	kanadensisk dollar|CA$|$|kanadensiska dollar|one=kanadensisk dollar
+currency.CDF	kongolesisk franc|||kongolesiska franc|one=kongolesisk franc
+currency.CHF	schweizisk franc|||schweiziska franc|one=schweizisk franc
+currency.CLP	chilensk peso||$|chilenska pesos|one=chilensk peso
+currency.CNY	kinesisk yuan||¥|kinesiska yuan|one=kinesisk yuan
+currency.COP	colombiansk peso||$|colombianska pesos|one=colombiansk peso
+currency.CRC	costarikansk colón||₡|costarikanska colón|one=costarikansk colón
+currency.CUP	kubansk peso||$|kubanska pesos|one=kubansk peso
+currency.CVE	kapverdisk escudo|||kapverdiska escudos|one=kapverdisk escudo
+currency.CZK	tjeckisk koruna||Kč|tjeckiska koruna|one=tjeckisk koruna
+currency.DJF	djiboutisk franc|||djiboutiska franc|one=djiboutisk franc
+currency.DKK	dansk krona|Dkr|kr|danska kronor|one=dansk krona
+currency.DOP	dominikansk peso|RD$|$|dominikanska pesos|one=dominikansk peso
+currency.DZD	algerisk dinar|||algeriska dinarer|one=algerisk dinar
+currency.EGP	egyptiskt pund|EG£|E£|egyptiska pund|one=egyptiskt pund
+currency.ERN	eritreansk nakfa|||eritreanska nakfa|one=eritreansk nakfa
+currency.ETB	etiopisk birr|||etiopiska birr|one=etiopisk birr
+currency.EUR	euro|€|
+currency.FJD	Fijidollar||$
+currency.FKP	Falklandspund||£
+currency.GBP	brittiskt pund||£|brittiska pund|one=brittiskt pund
+currency.GEL	georgisk lari||₾|georgiska lari|one=georgisk lari
+currency.GHS	ghanansk cedi||GH₵|ghananska cedi|one=ghanansk cedi
+currency.GIP	gibraltiskt pund||£|gibraltiska pund|one=gibraltiskt pund
+currency.GMD	gambisk dalasi|||gambiska dalasi|one=gambisk dalasi
+currency.GNF	guineansk franc||FG|guineanska franc|one=guineansk franc
+currency.GTQ	guatemalansk quetzal||Q|guatemalanska quetzal|one=guatemalansk quetzal
+currency.GYD	Guyanadollar||$
+currency.HKD	Hongkongdollar||$
+currency.HNL	honduransk lempira||L|honduranska lempira|one=honduransk lempira
+currency.HTG	haitisk gourde|||haitiska gourder|one=haitisk gourde
+currency.HUF	ungersk forint||Ft|ungerska forinter|one=ungersk forint
+currency.IDR	indonesisk rupie||Rp|indonesiska rupier|one=indonesisk rupie
+currency.ILS	israelisk ny shekel|₪||israeliska nya shekel|one=israelisk ny shekel
+currency.INR	indisk rupie||₹|indiska rupier|one=indisk rupie
+currency.IQD	irakisk dinar|||irakiska dinarer|one=irakisk dinar
+currency.IRR	iransk rial|||iranska rial|one=iransk rial
+currency.ISK	isländsk krona|Ikr|kr|isländska kronor|one=isländsk krona
+currency.JMD	jamaicansk dollar|JM$|$|jamaicanska dollar|one=Jamaica-dollar
+currency.JOD	jordansk dinar|||jordanska dinarer|one=jordansk dinar
+currency.JPY	japansk yen||¥|japanska yen|one=japansk yen
+currency.KES	kenyansk shilling|||kenyanska shilling|one=kenyansk shilling
+currency.KGS	kirgizisk som||⃀|kirgiziska somer|one=kirgizisk som
+currency.KHR	kambodjansk riel||៛|kambodjanska riel|one=kambodjansk riel
+currency.KMF	komorisk franc||CF|komoriska franc|one=komorisk franc
+currency.KPW	nordkoreansk won||₩|nordkoreanska won|one=nordkoreansk won
+currency.KRW	sydkoreansk won||₩|sydkoreanska won|one=sydkoreansk won
+currency.KWD	kuwaitisk dinar|||kuwaitiska dinarer|one=kuwaitisk dinar
+currency.KYD	caymansk dollar||$|caymanska dollar|one=caymansk dollar
+currency.KZT	kazakisk tenge||₸|kazakiska tenge|one=kazakisk tenge
+currency.LAK	laotisk kip||₭|laotiska kip|one=laotisk kip
+currency.LBP	libanesiskt pund||L£|libanesiska pund|one=libanesiskt pund
+currency.LKR	srilankesisk rupie||Rs|srilankesiska rupier|one=srilankesisk rupie
+currency.LRD	liberiansk dollar||$|liberianska dollar|one=liberiansk dollar
+currency.LSL	lesothisk loti|||lesothiska lotier|one=lesothisk loti
+currency.LYD	libysk dinar|||libyska dinarer|one=libysk dinar
+currency.MAD	marockansk dirham|||marockanska dirhamer|one=marockansk dirham
+currency.MDL	moldavisk leu|||moldaviska lei|one=moldavisk leu
+currency.MGA	madagaskisk ariary||Ar|madagaskiska ariary|one=madagaskisk ariary
+currency.MKD	makedonisk denar|||makedoniska denarer|one=makedonisk denar
+currency.MMK	myanmarisk kyat||K|myanmariska kyat|one=myanmarisk kyat
+currency.MNT	mongolisk tögrög||₮|mongoliska tögrög|one=mongolisk tögrög
+currency.MOP	makanesisk pataca|||makanesiska pataca|one=makanesisk pataca
+currency.MRU	mauretansk ouguiya|||mauretanska ouguiya|one=mauretansk ouguiya
+currency.MUR	mauritisk rupie||Rs|mauritiska rupier|one=mauritisk rupie
+currency.MVR	maldivisk rufiyaa|||maldiviska rufiyer|one=maldivisk rufiyaa
+currency.MWK	malawisk kwacha|||malawiska kwacha|one=malawisk kwacha
+currency.MXN	mexikansk peso|MX$|$|mexikanska pesos|one=mexikansk peso
+currency.MYR	malaysisk ringgit||RM|malaysiska ringgiter|one=malaysisk ringgit
+currency.MZN	moçambikisk metical|||moçambikiska metical|one=moçambikisk metical
+currency.NAD	namibisk dollar||$|namibiska dollar|one=namibisk dollar
+currency.NGN	nigeriansk naira||₦|nigerianska naira|one=nigeriansk naira
+currency.NIO	nicaraguansk córdoba||C$|nicaraguanska córdobas|one=nicaraguansk córdoba
+currency.NOK	norsk krona|Nkr|kr|norska kronor|one=norsk krona
+currency.NPR	nepalesisk rupie||Rs|nepalesiska rupier|one=nepalesisk rupie
+currency.NZD	nyzeeländsk dollar||$|nyzeeländska dollar|one=nyzeeländsk dollar
+currency.OMR	omansk rial|||omanska rial|one=omansk rial
+currency.PAB	panamansk balboa|||panamanska balboa|one=panamansk balboa
+currency.PEN	peruansk sol|||peruanska sol|one=peruansk sol
+currency.PGK	papuansk kina|||papuanska kinor|one=papuansk kina
+currency.PHP	filippinsk peso||₱|filippinska pesos|one=filippinsk peso
+currency.PKR	pakistansk rupie||Rs|pakistanska rupier|one=pakistansk rupie
+currency.PLN	polsk zloty||zł|polska zloty|one=polsk zloty
+currency.PYG	paraguayansk guarani||₲|paraguayska guarani|one=paraguayansk guarani
+currency.QAR	qatarisk rial|||qatariska rial|one=qatarisk rial
+currency.RON	rumänsk leu||L|rumänska lei|one=rumänsk leu
+currency.RSD	serbisk dinar|||serbiska dinarer|one=serbisk dinar
+currency.RUB	rysk rubel||₽|ryska rubel|one=rysk rubel
+currency.RWF	rwandisk franc||RF|rwandiska franc|one=rwandisk franc
+currency.SAR	saudisk riyal|||saudiska riyal|one=saudisk riyal
+currency.SBD	Salomondollar||$
+currency.SCR	seychellisk rupie|||seychelliska rupier|one=seychellisk rupie
+currency.SDG	sudanesiskt pund|||sudanesiska pund|one=sudanesiskt pund
+currency.SEK	svensk krona|kr||svenska kronor|one=svensk krona
+currency.SGD	singaporiansk dollar||$|singaporianska dollar|one=singaporiansk dollar
+currency.SHP	sankthelenskt pund||£|sankthelenska pund|one=sankthelenskt pund
+currency.SLE	sierraleonsk leone|||sierraleonska leoner|one=sierraleonsk leone
+currency.SOS	somalisk shilling|||somaliska shilling|one=somalisk shilling
+currency.SRD	surinamesisk dollar||$|surinamesiska dollar|one=surinamesisk dollar
+currency.SSP	sydsudanesiskt pund||£|sydsudanesiska pund|one=sydsudanesiskt pund
+currency.STN	saotomeansk dobra||Db|saotomeanska dobra|one=saotomeansk dobra
+currency.SYP	syriskt pund||£|syriska pund|one=syriskt pund
+currency.SZL	swaziländsk lilangeni|||swaziländska lilangeni|one=swaziländsk lilangeni
+currency.THB	thailändsk baht||฿|thailändska baht|one=thailändsk baht
+currency.TJS	tadzjikisk somoni|||tadzjikiska somoni|one=tadzjikisk somoni
+currency.TMT	turkmenistansk manat|||turkmenistanska manat|one=turkmenistansk manat
+currency.TND	tunisisk dinar|||tunisiska dinarer|one=tunisisk dinar
+currency.TOP	tongansk paʻanga||T$|tonganska paʻanga|one=tongansk paʻanga
+currency.TRY	turkisk lira||₺|turkiska lira|one=turkisk lira
+currency.TTD	Trinidaddollar||$
+currency.TWD	taiwanesisk dollar||NT$|taiwanesiska dollar|one=taiwanesisk dollar
+currency.TZS	tanzanisk shilling|||tanzaniska shilling|one=tanzanisk shilling
+currency.UAH	ukrainsk hryvnia||₴|ukrainska hryvnia|one=ukrainsk hryvnia
+currency.UGX	ugandisk shilling|||ugandiska shilling|one=ugandisk shilling
+currency.USD	amerikansk dollar|US$|$|amerikanska dollar|one=amerikansk dollar
+currency.UYU	uruguayansk peso||$|uruguayanska pesos|one=uruguayansk peso
+currency.UZS	uzbekisk sum|||uzbekiska sum|one=uzbekisk sum
+currency.VES	venezuelansk bolívar|||venezuelanska bolívar|one=venezuelansk bolívar
+currency.VND	vietnamesisk dong||₫|vietnamesiska dong|one=vietnamesisk dong
+currency.VUV	vanuatisk vatu|||vanuatiska vatu|one=vanuatisk vatu
+currency.WST	västsamoansk tala|||västsamoanska tala|one=västsamoansk tala
+currency.XAF	centralafrikansk franc|FCFA||centralafrikanska franc|one=centralafrikansk franc
+currency.XCD	östkaribisk dollar|EC$|$|östkaribiska dollar|one=östkaribisk dollar
+currency.XCG	karibisk gulden||
+currency.XOF	västafrikansk franc|F CFA||västafrikanska franc|one=västafrikansk franc
+currency.XPF	CFP-franc|CFPF|
+currency.XXX	okänd valuta|¤||(okända valutaenheter)|one=(okänd valutaenhet)
+currency.YER	jemenitisk rial|||jemenitiska rial|one=jemenitisk rial
+currency.ZAR	sydafrikansk rand||R|sydafrikanska rand|one=sydafrikansk rand
+currency.ZMW	zambisk kwacha||ZK|zambiska kwacha|one=zambisk kwacha
+currency.ZWG	zimbabwiskt guld||
+date.buddhist.era.a	BE
+date.buddhist.era.w	Buddhistisk era
+date.buddhist.format.MMdd	d/M
+date.buddhist.format.yyyyMM	y-MM G
+date.buddhist.month.fa	jan.|feb.|mars|apr.|maj|juni|juli|aug.|sep.|okt.|nov.|dec.
+date.buddhist.month.fn	J|F|M|A|M|J|J|A|S|O|N|D
+date.buddhist.month.fw	januari|februari|mars|april|maj|juni|juli|augusti|september|oktober|november|december
+date.buddhist.period.sa	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.buddhist.period.sn	midnight=midn.|am=fm|pm=em|morning1=morg.|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.buddhist.period.sw	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förmiddag|afternoon1=eftermiddag|evening1=kväll|night1=natt
+date.buddhist.range.GyM	G=y-MM GGGGG – y-MM GGGGG|M=y-MM – y-MM GGGGG|y=y-MM – y-MM GGGGG
+date.buddhist.range.GyMEd	d=E y-MM-dd – E y-MM-dd GGGGG|G=E y-MM-dd GGGG – E y-MM-dd GGGG|M=E d/M y – E d/M y GGGGG|y=E y-MM-dd – E y-MM-dd GGGGG
+date.buddhist.range.GyMd	d=y-MM-dd – y-MM-dd GGGGG|G=y-MM-dd GGGGG – y-MM-dd GGGGG|M=y-MM-dd – y-MM-dd GGGGG|y=y-MM-dd – y-MM-dd GGGGG
+date.buddhist.range.yM	M=y-MM – MM GGGGG|y=y-MM – y-MM GGGGG
+date.buddhist.range.yMMMEd	d=E d MMM–E d MMM y G|M=E d MMM–E d MMM y G|y=E d MMM y–E d MMM y G
+date.buddhist.range.yMd	d=y-MM-d – d GGGGG|M=y-MM-dd – MM-dd GGGGG|y=y-MM-dd – y-MM-dd GGGGG
+date.buddhist.styles	EEEE d MMMM y G|d MMMM y G|d MMM y G|y-MM-dd G
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r(U)
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	MMM r(U)
+date.chinese.format.GyMMMEd	E d MMM r(U)
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	d MMM r
+date.chinese.format.GyMd	-
+date.chinese.format.MMMMEd	-
+date.chinese.format.MMd	-
+date.chinese.format.MMdd	-
+date.chinese.format.UM	M/U
+date.chinese.format.UMMM	MMM U
+date.chinese.format.UMMMd	d MMM U
+date.chinese.format.UMd	d/M U
+date.chinese.format.h	h a
+date.chinese.format.hm	h:mm a
+date.chinese.format.hms	h:mm:ss a
+date.chinese.format.y	r(U)
+date.chinese.format.yyyy	r(U)
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	E r-MM-dd
+date.chinese.format.yyyyMM	-
+date.chinese.format.yyyyMMM	MMM r(U)
+date.chinese.format.yyyyMMMEd	E d MMM r(U)
+date.chinese.format.yyyyMMMM	MMMM r(U)
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	d MMM r
+date.chinese.format.yyyyMd	r-MM-dd
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.month.fa	1:a mån|2:a mån|3:e mån|4:e mån|5:e mån|6:e mån|7:e mån|8:e mån|9:e mån|10:e mån|11:e mån|12:e mån
+date.chinese.month.fw	första månaden|andra månaden|tredje månaden|fjärde månaden|femte månaden|sjätte månaden|sjunde månaden|åttonde månaden|nionde månaden|tionde månaden|elfte månaden|tolfte månaden
+date.chinese.period.sa	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.chinese.period.sn	midnight=midn.|am=fm|pm=em|morning1=morg.|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.chinese.period.sw	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förmiddag|afternoon1=eftermiddag|evening1=kväll|night1=natt
+date.chinese.range.Bh	B=h B – h B|h=h–h B
+date.chinese.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.chinese.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.chinese.range.M	M=MM–MM
+date.chinese.range.MEd	d=E MM-dd – E MM-dd|M=E MM-dd – E MM-dd
+date.chinese.range.MMM	M=LLL–LLL
+date.chinese.range.MMMEd	d=E d MMM – E d MMM|M=E d MMM – E d MMM
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.chinese.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=E y-MM-dd – E y-MM-dd|M=E y-MM-dd – E y-MM-dd|y=E y-MM-dd – E y-MM-dd
+date.chinese.range.yMMM	M=MMM – MMM U|y=MMM U – MMM U
+date.chinese.range.yMMMEd	d=E d MMM – E d MMM U|M=E d MMM – E d MMM U|y=E d MMM U – E d MMM U
+date.chinese.range.yMMMM	M=MMMM–MMMM U|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=d–d MMM U|M=d MMM – d MMM U|y=d MMM U – d MMM U
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	EEEE d MMMM r(U)|d MMMM r(U)|d MMM r|r-MM-dd
+date.coptic.era.a	AM
+date.coptic.month.fa	tout|bâbâ|hâtour|kiahk|toubah|amshîr|barmahât|barmoudah|bashans|ba’ounah|abîb|misra|al-nasi
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	tout|bâbâ|hâtour|kiahk|toubah|amshîr|barmahât|barmoudah|bashans|ba’ounah|abîb|misra|al-nasi
+date.coptic.month.sa	Tout|Bâbâ|Hâtour|Kiahk|Toubah|Amshîr|Barmahât|Barmoudah|Bashans|Ba’ounah|Abîb|Misra|Al-nasi
+date.coptic.month.sw	Tout|Bâbâ|Hâtour|Kiahk|Toubah|Amshîr|Barmahât|Barmoudah|Bashans|Ba’ounah|Abîb|Misra|Al-nasi
+date.coptic.period.sa	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.coptic.period.sn	midnight=midn.|am=fm|pm=em|morning1=morg.|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.coptic.period.sw	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förmiddag|afternoon1=eftermiddag|evening1=kväll|night1=natt
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.period.sa	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.dangi.period.sn	midnight=midn.|am=fm|pm=em|morning1=morg.|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.dangi.period.sw	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förmiddag|afternoon1=eftermiddag|evening1=kväll|night1=natt
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	mäskäräm|teqemt|hedar|tahesas|ter|yäkatit|mägabit|miyazya|guenbot|säné|hamlé|nähasé|pagumén
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	mäskäräm|teqemt|hedar|tahesas|ter|yäkatit|mägabit|miyazya|guenbot|säné|hamlé|nähasé|pagumén
+date.ethiopic.month.sa	Mäskäräm|Teqemt|Hedar|Tahesas|Ter|Yäkatit|Mägabit|Miyazya|Guenbot|Säné|Hamlé|Nähasé|Pagumén
+date.ethiopic.month.sw	Mäskäräm|Teqemt|Hedar|Tahesas|Ter|Yäkatit|Mägabit|Miyazya|Guenbot|Säné|Hamlé|Nähasé|Pagumén
+date.ethiopic.period.sa	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.ethiopic.period.sn	midnight=midn.|am=fm|pm=em|morning1=morg.|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.ethiopic.period.sw	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förmiddag|afternoon1=eftermiddag|evening1=kväll|night1=natt
+date.generic.between	{0} – {1}
+date.generic.era.a	ERA0|ERA1
+date.generic.format.GyMEd	E y-MM-dd G
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.y	y G
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMM	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	y G
+date.generic.format.yyyyM	y-MM G
+date.generic.format.yyyyMEd	E y-MM-dd G
+date.generic.format.yyyyMM	G y-MM
+date.generic.format.yyyyMMM	MMM y G
+date.generic.format.yyyyMMMEd	E d MMM y G
+date.generic.format.yyyyMMMM	MMMM y G
+date.generic.format.yyyyMMMd	d MMM y G
+date.generic.format.yyyyMd	y-MM-dd G
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sa	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.generic.period.sn	midnight=midn.|am=fm|pm=em|morning1=morg.|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.generic.period.sw	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förmiddag|afternoon1=eftermiddag|evening1=kväll|night1=natt
+date.generic.range.Bh	B=h B – h B|h=h – h B
+date.generic.range.Bhm	B=h:mm B – h:mm B|h=h:mm – h:mm B|m=h:mm – h:mm B
+date.generic.range.Gy	G=y G–y G|y=y – y G
+date.generic.range.GyMEd	d=E y-MM-dd – E y-MM-dd GGGGG|G=E y-MM-dd GGGG – E y-MM-dd GGGG|M=E d/M y – E d/M y GGGGG|y=E d/M y – E d/M y GGGGG
+date.generic.range.GyMMM	G=MMM y G – MMM y G|M=MMM – MMM y G|y=MMM y – MMM y G
+date.generic.range.GyMMMEd	d=E d MMM – E d MMM y G|G=E d MMM y G – E d MMM y G|M=E d MMM – E d MMM y G|y=E d MMM y – E d MMM y G
+date.generic.range.GyMMMd	d=d–d MMM y G|G=d MMM y G – d MMM y G|M=d MMM – d MMM y G|y=d MMM y G – d MMM d y
+date.generic.range.GyMd	d=d/M/y–d/M/y GGGGG|G=y-MM-dd GGGGG – y-MM-dd GGGGG|M=d/M/y–d/M/y GGGGG|y=y-MM-dd – y-MM-dd GGGGG
+date.generic.range.Hm	H=HH:mm – HH:mm|m=HH:mm – HH:mm
+date.generic.range.Hmv	H=HH:mm – HH:mm v|m=HH:mm – HH:mm v
+date.generic.range.MEd	d=E d/M – E d/M|M=E d/M – E d/M
+date.generic.range.MMMEd	d=E d – E d MMM|M=E d MMM – E d MMM
+date.generic.range.MMMd	d=d–d MMM|M=d MMM – d MMM
+date.generic.range.h	a=h a – h a|h=h–h a
+date.generic.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.generic.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.generic.range.hv	a=h a – h a v|h=h–h a v
+date.generic.range.y	y=y–y G
+date.generic.range.yM	M=y-MM – y-MM GGGGG|y=y-MM – y-MM GGGGG
+date.generic.range.yMEd	d=E y-MM-dd – E y-MM-dd GGGGG|M=E y-MM-dd – E y-MM-dd GGGGG|y=E y-MM-dd – E y-MM-dd GGGGG
+date.generic.range.yMMM	M=MMM–MMM y G|y=MMM y – MMM y G
+date.generic.range.yMMMEd	d=E d MMM – E d MMM y G|M=E d MMM–E d MMM y G|y=E d MMM y–E d MMM y G
+date.generic.range.yMMMM	M=MMMM–MMMM y G|y=MMMM y – MMMM y G
+date.generic.range.yMMMd	d=d–d MMM y G|M=d MMM–d MMM y G|y=d MMM y–d MMM y G
+date.generic.range.yMd	d=d/M y – d/M y GGGGG|M=d/M y – d/M y GGGGG|y=d/M y – d/M y GGGGG
+date.generic.styles	EEEE d MMMM y G|d MMMM y G|d MMM y G|G y-MM-dd
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0}–{1}
+date.gregorian.day.fa	sön|mån|tis|ons|tors|fre|lör
+date.gregorian.day.fn	S|M|T|O|T|F|L
+date.gregorian.day.fw	söndag|måndag|tisdag|onsdag|torsdag|fredag|lördag
+date.gregorian.era.a	f.Kr.|e.Kr.
+date.gregorian.era.w	före Kristus|efter Kristus
+date.gregorian.format.Bh	h B
+date.gregorian.format.Bhm	h:mm B
+date.gregorian.format.Bhms	h:mm:ss B
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E h B
+date.gregorian.format.EBhm	E h:mm B
+date.gregorian.format.EBhms	E h:mm:ss B
+date.gregorian.format.EHm	E HH:mm
+date.gregorian.format.EHms	E HH:mm:ss
+date.gregorian.format.Ed	E d
+date.gregorian.format.Eh	E h a
+date.gregorian.format.Ehm	E h:mm a
+date.gregorian.format.Ehms	E h:mm:ss a
+date.gregorian.format.Gy	y G
+date.gregorian.format.GyM	y-MM G
+date.gregorian.format.GyMEd	E M-d-y G
+date.gregorian.format.GyMMM	MMM y G
+date.gregorian.format.GyMMMEd	E d MMM y G
+date.gregorian.format.GyMMMd	d MMM y G
+date.gregorian.format.GyMd	y-MM-dd GGGGG
+date.gregorian.format.H	HH
+date.gregorian.format.Hm	HH:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	HH v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	E d/M
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	E d MMM
+date.gregorian.format.MMMMEd	E d MMMM
+date.gregorian.format.MMMMd	d MMMM
+date.gregorian.format.MMMd	d MMM
+date.gregorian.format.MMd	d/M
+date.gregorian.format.MMdd	dd/MM
+date.gregorian.format.Md	d/M
+date.gregorian.format.d	d
+date.gregorian.format.h	h a
+date.gregorian.format.hm	h:mm a
+date.gregorian.format.hms	h:mm:ss a
+date.gregorian.format.hmsv	h:mm:ss a v
+date.gregorian.format.hmv	h:mm a v
+date.gregorian.format.hv	h a v
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	y-MM
+date.gregorian.format.yMEd	E, y-MM-dd
+date.gregorian.format.yMM	y-MM
+date.gregorian.format.yMMM	MMM y
+date.gregorian.format.yMMMEd	E d MMM y
+date.gregorian.format.yMMMM	MMMM y
+date.gregorian.format.yMMMd	d MMM y
+date.gregorian.format.yMd	y-MM-dd
+date.gregorian.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.join-at	{1} 'kl'. {0}|{1} 'kl'. {0}|{1} {0}|{1} {0}
+date.gregorian.month.fa	jan.|feb.|mars|apr.|maj|juni|juli|aug.|sep.|okt.|nov.|dec.
+date.gregorian.month.fn	J|F|M|A|M|J|J|A|S|O|N|D
+date.gregorian.month.fw	januari|februari|mars|april|maj|juni|juli|augusti|september|oktober|november|december
+date.gregorian.period.fa	midnight=midnatt|am=fm|pm=em|morning1=på morg.|morning2=på förm.|afternoon1=på efterm.|evening1=på kvällen|night1=på natten
+date.gregorian.period.fn	midnight=midn.|am=fm|pm=em|morning1=på morg.|morning2=på förm.|afternoon1=på efterm.|evening1=på kvällen|night1=på natten
+date.gregorian.period.fw	midnight=midnatt|am=fm|pm=em|morning1=på morgonen|morning2=på förmiddagen|afternoon1=på eftermiddagen|evening1=på kvällen|night1=på natten
+date.gregorian.period.sa	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.gregorian.period.sn	midnight=midn.|am=fm|pm=em|morning1=morg.|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.gregorian.period.sw	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förmiddag|afternoon1=eftermiddag|evening1=kväll|night1=natt
+date.gregorian.range.Bh	B=h B–h B|h=h–h B
+date.gregorian.range.Bhm	B=h:mm B–h:mm B|h=hh:mm – hh:mm B|m=hh:mm – hh:mm B
+date.gregorian.range.Gy	G=y G – y G|y=y–y G
+date.gregorian.range.GyM	G=M/y GGGGG–M/y GGGGG|M=M/y–M/y GGGGG|y=M/y–M/y GGGGG
+date.gregorian.range.GyMEd	d=E, d/M/y–E, d/M/y GGGGG|G=E, d/M/y GGGGG–E, d/M/y GGGGG|M=E, d/M/y–E, d/M/y GGGGG|y=E, d/M/y–E, d/M/y GGGGG
+date.gregorian.range.GyMMM	G=MMM y G–MMM y G|M=MMM–MMM y G|y=MMM y–MMM y G
+date.gregorian.range.GyMMMEd	d=E d MMM–E d MMM y G|G=E d MMM y G–E d MMM y G|M=E d MMM–E d MMM y G|y=E d MMM y–E d MMM y G
+date.gregorian.range.GyMMMd	d=d–d MMM y G|G=d MMM y G–d MMM y G|M=d MMM–d MMM y G|y=d MMM y–d MMM y G
+date.gregorian.range.GyMd	d=d/M/y–d/M/y GGGGG|G=d/M/y GGGGG–d/M/y GGGGG|M=d/M/y–d/M/y GGGGG|y=d/M/y–d/M/y GGGGG
+date.gregorian.range.H	H=HH–HH
+date.gregorian.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.gregorian.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.gregorian.range.Hv	H=HH–HH v
+date.gregorian.range.M	M=M–M
+date.gregorian.range.MEd	d=E d/M–E d/M|M=E d/M–E d/M
+date.gregorian.range.MMM	M=MMM–MMM
+date.gregorian.range.MMMEd	d=E d–E d MMM|M=E d MMM–E d MMM
+date.gregorian.range.MMMd	d=d–d MMM|M=d MMM–d MMM
+date.gregorian.range.Md	d=d–d/M|M=d/M–d/M
+date.gregorian.range.d	d=d–d
+date.gregorian.range.h	a=h a–h a|h=h–h a
+date.gregorian.range.hm	a=h:mm a–h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.gregorian.range.hmv	a=h:mm a–h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.gregorian.range.hv	a=h a–h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=y-MM–MM|y=y-MM–y-MM
+date.gregorian.range.yMEd	d=E y-MM-dd–E y-MM-dd|M=E y-MM-dd–E y-MM-dd|y=E y-MM-dd–E y-MM-dd
+date.gregorian.range.yMMM	M=MMM–MMM y|y=MMM y–MMM y
+date.gregorian.range.yMMMEd	d=E dd MMM–E dd MMM y|M=E dd MMM–E dd MMM y|y=E dd MMM y–E dd MMM y
+date.gregorian.range.yMMMM	M=MMMM–MMMM y|y=MMMM y–MMMM y
+date.gregorian.range.yMMMd	d=d–d MMM y|M=d MMM–d MMM y|y=d MMM y–d MMM y
+date.gregorian.range.yMd	d=y-MM-dd–dd|M=y-MM-dd–MM-dd|y=y-MM-dd–y-MM-dd
+date.gregorian.styles	EEEE d MMMM y|d MMMM y|d MMM y|y-MM-dd
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+date.hebrew.era.a	AM
+date.hebrew.era.w	Anno Mundi
+date.hebrew.month.fa	tishrí|heshván|kislév|tevét|shevát|adár I|adár|adár II|nisán|ijjár|siván|tammúz|ab|elúl
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	tishrí|heshván|kislév|tevét|shevát|adár I|adár|adár II|nisán|ijjár|siván|tammúz|ab|elúl
+date.hebrew.month.sa	Tishrí|Heshván|Kislév|Tevét|Shevát|Adár I|Adár|Adár II|Nisán|Ijjár|Siván|Tammúz|Ab|Elúl
+date.hebrew.month.sw	Tishrí|Heshván|Kislév|Tevét|Shevát|Adár I|Adár|Adár II|Nisán|Ijjár|Siván|Tammúz|Ab|Elúl
+date.hebrew.period.sa	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.hebrew.period.sn	midnight=midn.|am=fm|pm=em|morning1=morg.|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.hebrew.period.sw	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förmiddag|afternoon1=eftermiddag|evening1=kväll|night1=natt
+date.indian.era.a	SAKA
+date.indian.era.w	Saka-eran
+date.indian.month.fa	chaitra|vaishākh|jyaishtha|āshādha|shrāvana|bhādrapad|āshwin|kārtik|mārgashīrsha|paush|māgh|phālgun
+date.indian.month.fw	chaitra|vaishākh|jyaishtha|āshādha|shrāvana|bhādrapad|āshwin|kārtik|mārgashīrsha|paush|māgh|phālgun
+date.indian.month.sa	Chaitra|Vaishākh|Jyaishtha|Āshādha|Shrāvana|Bhādrapad|Āshwin|Kārtik|Mārgashīrsha|Paush|Māgh|Phālgun
+date.indian.month.sw	Chaitra|Vaishākh|Jyaishtha|Āshādha|Shrāvana|Bhādrapad|Āshwin|Kārtik|Mārgashīrsha|Paush|Māgh|Phālgun
+date.indian.period.sa	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.indian.period.sn	midnight=midn.|am=fm|pm=em|morning1=morg.|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.indian.period.sw	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förmiddag|afternoon1=eftermiddag|evening1=kväll|night1=natt
+date.islamic.era.a	AH|BH
+date.islamic.era.w	efter Hirja|BH
+date.islamic.month.fa	Muh.|Saf.|Rab. I|Rab. II|Jum. I|Jum. II|Raj.|Sha.|Ram.|Shaw.|Dhuʻl-Q.|Dhuʻl-H.
+date.islamic.month.fw	muharram|safar|rabi’ al-awwal|rabi’ al-akhir|jumada-l-ula|jumada-l-akhira|rajab|sha’ban|ramadan|shawwal|dhu-l-ga’da|dhu-l-hijja
+date.islamic.month.sw	Muharram|Safar|Rabi’ al-awwal|Rabi’ al-akhir|Jumada-l-ula|Jumada-l-akhira|Rajab|Sha’ban|Ramadan|Shawwal|Dhu-l-ga’da|Dhu-l-hijja
+date.islamic.period.sa	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.islamic.period.sn	midnight=midn.|am=fm|pm=em|morning1=morg.|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.islamic.period.sw	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förmiddag|afternoon1=eftermiddag|evening1=kväll|night1=natt
+date.japanese.era.a	Meiji|Taishō|Shōwa|Heisei|Reiwa
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	jan.|feb.|mars|apr.|maj|juni|juli|aug.|sep.|okt.|nov.|dec.
+date.japanese.month.fn	J|F|M|A|M|J|J|A|S|O|N|D
+date.japanese.month.fw	januari|februari|mars|april|maj|juni|juli|augusti|september|oktober|november|december
+date.japanese.period.sa	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.japanese.period.sn	midnight=midn.|am=fm|pm=em|morning1=morg.|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.japanese.period.sw	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förmiddag|afternoon1=eftermiddag|evening1=kväll|night1=natt
+date.persian.era.a	AP
+date.persian.era.w	Anno Persarum
+date.persian.month.fa	farvardin|ordibehesht|khordād|tir|mordād|shahrivar|mehr|ābān|āzar|dey|bahman|esfand
+date.persian.month.fw	farvardin|ordibehesht|khordād|tir|mordād|shahrivar|mehr|ābān|āzar|dey|bahman|esfand
+date.persian.month.sa	Farvardin|Ordibehesht|Khordād|Tir|Mordād|Shahrivar|Mehr|Ābān|Āzar|Dey|Bahman|Esfand
+date.persian.month.sw	Farvardin|Ordibehesht|Khordād|Tir|Mordād|Shahrivar|Mehr|Ābān|Āzar|Dey|Bahman|Esfand
+date.persian.period.sa	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.persian.period.sn	midnight=midn.|am=fm|pm=em|morning1=morg.|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.persian.period.sw	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förmiddag|afternoon1=eftermiddag|evening1=kväll|night1=natt
+date.roc.era.a	före R.K.|R.K.
+date.roc.era.n	f.R.K.|R.K.
+date.roc.era.w	före Republiken Kina|Minguo
+date.roc.month.fa	jan.|feb.|mars|apr.|maj|juni|juli|aug.|sep.|okt.|nov.|dec.
+date.roc.month.fn	J|F|M|A|M|J|J|A|S|O|N|D
+date.roc.month.fw	januari|februari|mars|april|maj|juni|juli|augusti|september|oktober|november|december
+date.roc.period.sa	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.roc.period.sn	midnight=midn.|am=fm|pm=em|morning1=morg.|morning2=förm.|afternoon1=efterm.|evening1=kväll|night1=natt
+date.roc.period.sw	midnight=midnatt|am=fm|pm=em|morning1=morgon|morning2=förmiddag|afternoon1=eftermiddag|evening1=kväll|night1=natt
+grouping	1
+list.conjunction.long	{0} och {1}|{0}, {1}|{0}, {1}|{0} och {1}
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.short	{0} och {1}|{0}, {1}|{0}, {1}|{0} och {1}
+list.disjunction.long	{0} eller {1}|{0}, {1}|{0}, {1}|{0} eller {1}
+list.disjunction.narrow	{0} eller {1}|{0}, {1}|{0}, {1}|{0} eller {1}
+list.disjunction.short	{0} eller {1}|{0}, {1}|{0}, {1}|{0} eller {1}
+list.unit.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+name.calendar.buddhist	buddistisk kalender
+name.calendar.chinese	kinesisk kalender
+name.calendar.coptic	koptisk kalender
+name.calendar.dangi	koreansk kalender
+name.calendar.ethioaa	etiopisk amete-alem-kalender
+name.calendar.ethiopic	etiopisk kalender
+name.calendar.gregory	gregoriansk kalender
+name.calendar.hebrew	hebreisk kalender
+name.calendar.indian	indisk kalender
+name.calendar.islamic	islamisk kalender
+name.calendar.islamic-civil	islamisk civil kalender
+name.calendar.islamic-rgsa	islamisk kalender, Saudi-Arabien
+name.calendar.islamic-tbla	islamisk kalender, astronomisk
+name.calendar.islamic-umalqura	islamisk kalender, Umm al-Qura
+name.calendar.iso8601	ISO 8601-kalender
+name.calendar.japanese	japansk kalender
+name.calendar.persian	persisk kalender
+name.calendar.roc	kinesiska republikens kalender
+name.language.aa	afar
+name.language.ab	abchaziska
+name.language.ace	acehnesiska
+name.language.ach	acholi
+name.language.ada	adangme
+name.language.ady	adygeiska
+name.language.ae	avestiska
+name.language.aeb	tunisisk arabiska
+name.language.af	afrikaans
+name.language.afh	afrihili
+name.language.agq	aghem
+name.language.ain	ainu
+name.language.ak	akan
+name.language.akk	akkadiska
+name.language.akz	Alabama-muskogee
+name.language.ale	aleutiska
+name.language.aln	gegiska
+name.language.am	amhariska
+name.language.an	aragonesiska
+name.language.ang	fornengelska
+name.language.ann	obolo
+name.language.anp	angika
+name.language.ar	arabiska
+name.language.ar-001	modern standardarabiska
+name.language.arc	arameiska
+name.language.arn	mapudungun
+name.language.aro	araoniska
+name.language.arp	arapaho
+name.language.arq	algerisk arabiska
+name.language.ars	najdiarabiska
+name.language.arw	arawakiska
+name.language.ary	marockansk arabiska
+name.language.arz	egyptisk arabiska
+name.language.as	assamesiska
+name.language.asa	asu
+name.language.ase	amerikanskt teckenspråk
+name.language.ast	asturiska
+name.language.atj	atikamekw
+name.language.av	avariska
+name.language.avk	kotava
+name.language.awa	awadhi
+name.language.ay	aymara
+name.language.az	azerbajdzjanska
+name.language.ba	basjkiriska
+name.language.bal	baluchiska
+name.language.ban	balinesiska
+name.language.bar	bayerska
+name.language.bas	basa
+name.language.bax	bamunska
+name.language.bbc	batak-toba
+name.language.bbj	ghomala
+name.language.be	belarusiska
+name.language.bej	beja
+name.language.bem	bemba
+name.language.bew	betawiska
+name.language.bez	bena
+name.language.bfd	bafut
+name.language.bfq	bagada
+name.language.bg	bulgariska
+name.language.bgc	hariyanvi
+name.language.bgn	västbaluchiska
+name.language.bho	bhojpuri
+name.language.bi	bislama
+name.language.bik	bikol
+name.language.bin	bini
+name.language.bjn	banjariska
+name.language.bkm	bamekon
+name.language.bla	siksika
+name.language.blo	anii
+name.language.bm	bambara
+name.language.bn	bengali
+name.language.bo	tibetanska
+name.language.bpy	bishnupriya
+name.language.bqi	bakhtiari
+name.language.br	bretonska
+name.language.bra	braj
+name.language.brh	brahuiska
+name.language.brx	bodo
+name.language.bs	bosniska
+name.language.bss	bakossi
+name.language.bua	burjätiska
+name.language.bug	buginesiska
+name.language.bum	boulou
+name.language.byn	blin
+name.language.byv	bagangte
+name.language.ca	katalanska
+name.language.cad	caddo
+name.language.car	karibiska
+name.language.cay	cayuga
+name.language.cch	atsam
+name.language.ccp	chakma
+name.language.ce	tjetjenska
+name.language.ceb	cebuano
+name.language.cgg	chiga
+name.language.ch	chamorro
+name.language.chb	chibcha
+name.language.chg	chagatai
+name.language.chk	chuukesiska
+name.language.chm	mariska
+name.language.chn	chinook
+name.language.cho	choctaw
+name.language.chp	chipewyan
+name.language.chr	cherokesiska
+name.language.chy	cheyenne
+name.language.ckb	centralkurdiska
+name.language.clc	chilcotin
+name.language.co	korsikanska
+name.language.cop	koptiska
+name.language.cps	kapisnon
+name.language.cr	cree
+name.language.crg	michif
+name.language.crh	krimtatariska
+name.language.crj	sydostcree
+name.language.crk	slättcree
+name.language.crl	nordost-cree
+name.language.crm	moose cree
+name.language.crr	Carolina-algonkinska
+name.language.crs	seychellisk kreol
+name.language.cs	tjeckiska
+name.language.csb	kasjubiska
+name.language.csw	träskcree
+name.language.cu	kyrkslaviska
+name.language.cv	tjuvasjiska
+name.language.cy	walesiska
+name.language.da	danska
+name.language.dak	dakota
+name.language.dar	darginska
+name.language.dav	taita
+name.language.de	tyska
+name.language.de-AT	österrikisk tyska
+name.language.de-CH	schweizisk högtyska
+name.language.del	delaware
+name.language.den	slavej
+name.language.dgr	dogrib
+name.language.din	dinka
+name.language.dje	zarma
+name.language.doi	dogri
+name.language.dsb	lågsorbiska
+name.language.dtp	centraldusun
+name.language.dua	duala
+name.language.dum	medelnederländska
+name.language.dv	divehi
+name.language.dyo	jola-fonyi
+name.language.dyu	dyula
+name.language.dz	dzongkha
+name.language.dzg	dazaga
+name.language.ebu	embu
+name.language.ee	ewe
+name.language.efi	efik
+name.language.egl	emiliska
+name.language.egy	fornegyptiska
+name.language.eka	ekajuk
+name.language.el	grekiska
+name.language.elx	elamitiska
+name.language.en	engelska
+name.language.en-AU	australisk engelska
+name.language.en-CA	kanadensisk engelska
+name.language.en-GB	brittisk engelska
+name.language.en-US	amerikansk engelska
+name.language.enm	medelengelska
+name.language.eo	esperanto
+name.language.es	spanska
+name.language.es-419	latinamerikansk spanska
+name.language.es-ES	europeisk spanska
+name.language.es-MX	mexikansk spanska
+name.language.esu	centralalaskisk jupiska
+name.language.et	estniska
+name.language.eu	baskiska
+name.language.ewo	ewondo
+name.language.ext	extremaduriska
+name.language.fa	persiska
+name.language.fa-AF	dari
+name.language.fan	fang
+name.language.fat	fanti
+name.language.ff	fulani
+name.language.fi	finska
+name.language.fil	filippinska
+name.language.fit	meänkieli
+name.language.fj	fijianska
+name.language.fo	färöiska
+name.language.fon	fonspråket
+name.language.fr	franska
+name.language.fr-CA	kanadensisk franska
+name.language.fr-CH	schweizisk franska
+name.language.frc	cajun-franska
+name.language.frm	medelfranska
+name.language.fro	fornfranska
+name.language.frp	frankoprovensalska
+name.language.frr	nordfrisiska
+name.language.frs	östfrisiska
+name.language.fur	friulianska
+name.language.fy	västfrisiska
+name.language.ga	iriska
+name.language.gaa	gã
+name.language.gag	gagauziska
+name.language.gay	gayo
+name.language.gba	gbaya
+name.language.gbz	zoroastrisk dari
+name.language.gd	skotsk gaeliska
+name.language.gez	etiopiska
+name.language.gil	gilbertiska
+name.language.gl	galiciska
+name.language.glk	gilaki
+name.language.gmh	medelhögtyska
+name.language.gn	guaraní
+name.language.goh	fornhögtyska
+name.language.gon	gondi
+name.language.gor	gorontalo
+name.language.got	gotiska
+name.language.grb	grebo
+name.language.grc	forngrekiska
+name.language.gsw	schweizertyska
+name.language.gu	gujarati
+name.language.guc	wayuu
+name.language.gur	farefare
+name.language.guz	gusii
+name.language.gv	manx
+name.language.gwi	gwichin
+name.language.ha	hausa
+name.language.hai	haida
+name.language.hak	hakka
+name.language.haw	hawaiiska
+name.language.hax	sydhaida
+name.language.he	hebreiska
+name.language.hi	hindi
+name.language.hi-Latn	hindi (latinsk)
+name.language.hif	Fiji-hindi
+name.language.hil	hiligaynon
+name.language.hit	hettitiska
+name.language.hmn	hmongspråk
+name.language.ho	hirimotu
+name.language.hr	kroatiska
+name.language.hsb	högsorbiska
+name.language.hsn	xiang
+name.language.ht	haitiska
+name.language.hu	ungerska
+name.language.hup	hupa
+name.language.hur	halkomelem
+name.language.hy	armeniska
+name.language.hz	herero
+name.language.ia	interlingua
+name.language.iba	ibanska
+name.language.ibb	ibibio
+name.language.id	indonesiska
+name.language.ie	interlingue
+name.language.ig	igbo
+name.language.ii	szezuan i
+name.language.ik	inupiak
+name.language.ikt	inuktun
+name.language.ilo	iloko
+name.language.inh	ingusjiska
+name.language.io	ido
+name.language.is	isländska
+name.language.it	italienska
+name.language.iu	inuktitut
+name.language.izh	ingriska
+name.language.ja	japanska
+name.language.jam	jamaikansk engelsk kreol
+name.language.jbo	lojban
+name.language.jgo	ngomba
+name.language.jmc	kimashami
+name.language.jpr	judisk persiska
+name.language.jrb	judisk arabiska
+name.language.jut	jylländska
+name.language.jv	javanesiska
+name.language.ka	georgiska
+name.language.kaa	karakalpakiska
+name.language.kab	kabyliska
+name.language.kac	kachin
+name.language.kaj	jju
+name.language.kam	kamba
+name.language.kaw	kawi
+name.language.kbd	kabardinska
+name.language.kbl	kanembu
+name.language.kcg	tyap
+name.language.kde	makonde
+name.language.kea	kapverdiska
+name.language.ken	kenjang
+name.language.kfo	koro
+name.language.kg	kikongo
+name.language.kgp	kaingang
+name.language.kha	khasi
+name.language.kho	khotanesiska
+name.language.khq	Timbuktu-songhai
+name.language.khw	khowar
+name.language.ki	kikuyu
+name.language.kiu	kirmanjki
+name.language.kj	kuanyama
+name.language.kk	kazakiska
+name.language.kkj	mkako
+name.language.kl	grönländska
+name.language.kln	kalenjin
+name.language.km	kambodjanska
+name.language.kmb	kimbundu
+name.language.kn	kannada
+name.language.ko	koreanska
+name.language.koi	komi-permjakiska
+name.language.kok	konkani
+name.language.kos	kosreanska
+name.language.kpe	kpelle
+name.language.kr	kanuri
+name.language.krc	karachay-balkar
+name.language.kri	krio
+name.language.krj	kinaray-a
+name.language.krl	karelska
+name.language.kru	kurukh
+name.language.ks	kashmiriska
+name.language.ksb	kisambaa
+name.language.ksf	bafia
+name.language.ksh	kölniska
+name.language.ku	kurdiska
+name.language.kum	kumykiska
+name.language.kut	kutenaj
+name.language.kv	kome
+name.language.kw	korniska
+name.language.kwk	kwakʼwala
+name.language.kxv	kuvi
+name.language.ky	kirgiziska
+name.language.la	latin
+name.language.lad	ladino
+name.language.lag	langi
+name.language.lah	lahnda
+name.language.lam	lamba
+name.language.lb	luxemburgiska
+name.language.lez	lezghien
+name.language.lfn	lingua franca nova
+name.language.lg	luganda
+name.language.li	limburgiska
+name.language.lij	liguriska
+name.language.lil	lillooet
+name.language.liv	livoniska
+name.language.lkt	lakota
+name.language.lmo	lombardiska
+name.language.ln	lingala
+name.language.lo	laotiska
+name.language.lol	mongo
+name.language.lou	louisiana-kreol
+name.language.loz	lozi
+name.language.lrc	nordluri
+name.language.lsm	saamia
+name.language.lt	litauiska
+name.language.ltg	lettgalliska
+name.language.lu	luba-katanga
+name.language.lua	luba-lulua
+name.language.lui	luiseño
+name.language.lun	lunda
+name.language.lus	lushai
+name.language.luy	luhya
+name.language.lv	lettiska
+name.language.lzh	litterär kineiska
+name.language.lzz	laziska
+name.language.mad	maduresiska
+name.language.maf	mafa
+name.language.mag	magahi
+name.language.mai	maithili
+name.language.mak	makasar
+name.language.man	mande
+name.language.mas	massajiska
+name.language.mde	maba
+name.language.mdf	moksja
+name.language.mdr	mandar
+name.language.men	mende
+name.language.mer	meru
+name.language.mfe	mauritansk kreol
+name.language.mg	malagassiska
+name.language.mga	medeliriska
+name.language.mgh	makhuwa-meetto
+name.language.mgo	meta’
+name.language.mh	marshalliska
+name.language.mi	maori
+name.language.mic	mi’kmaq
+name.language.min	minangkabau
+name.language.mk	makedonska
+name.language.ml	malayalam
+name.language.mn	mongoliska
+name.language.mnc	manchuriska
+name.language.mni	manipuri
+name.language.moe	innu-aimun
+name.language.moh	mohawk
+name.language.mos	mossi
+name.language.mr	marathi
+name.language.mrj	västmariska
+name.language.ms	malajiska
+name.language.mt	maltesiska
+name.language.mua	mundang
+name.language.mul	flera språk
+name.language.mus	muskogee
+name.language.mwl	mirandesiska
+name.language.mwr	marwari
+name.language.mwv	mentawai
+name.language.my	burmesiska
+name.language.mye	myene
+name.language.myv	erjya
+name.language.mzn	mazanderani
+name.language.na	nauruanska
+name.language.nan	min nan
+name.language.nap	napolitanska
+name.language.naq	nama
+name.language.nb	norskt bokmål
+name.language.nd	nordndebele
+name.language.nds	lågtyska
+name.language.nds-NL	lågsaxiska
+name.language.ne	nepalesiska
+name.language.new	newariska
+name.language.ng	ndonga
+name.language.nia	nias
+name.language.niu	niueanska
+name.language.njo	ao-naga
+name.language.nl	nederländska
+name.language.nl-BE	flamländska
+name.language.nmg	kwasio
+name.language.nn	nynorska
+name.language.nnh	bamileké-ngiemboon
+name.language.no	norska
+name.language.nog	nogai
+name.language.non	fornnordiska
+name.language.nov	novial
+name.language.nqo	n-kå
+name.language.nr	sydndebele
+name.language.nso	nordsotho
+name.language.nus	nuer
+name.language.nv	navaho
+name.language.nwc	klassisk newariska
+name.language.ny	nyanja
+name.language.nym	nyamwezi
+name.language.nyn	nyankole
+name.language.nyo	nyoro
+name.language.nzi	nzima
+name.language.oc	occitanska
+name.language.oj	odjibwa
+name.language.ojb	nordvästojibwa
+name.language.ojc	ojibwa
+name.language.ojs	oji-cree
+name.language.ojw	västojibwe
+name.language.oka	okanagan
+name.language.om	oromo
+name.language.or	oriya
+name.language.os	ossetiska
+name.language.osa	osage
+name.language.ota	ottomanska
+name.language.pa	punjabi
+name.language.pag	pangasinan
+name.language.pal	medelpersiska
+name.language.pam	pampanga
+name.language.pap	papiamento
+name.language.pau	palau
+name.language.pcd	pikardiska
+name.language.pcm	nigeriansk pidgin
+name.language.pdc	Pennsylvaniatyska
+name.language.pdt	mennonitisk lågtyska
+name.language.peo	fornpersiska
+name.language.pfl	Pfalz-tyska
+name.language.phn	feniciska
+name.language.pi	pali
+name.language.pis	pidginspråk
+name.language.pl	polska
+name.language.pms	piemontesiska
+name.language.pnt	pontiska
+name.language.pon	pohnpeiska
+name.language.pqm	maliseet-passamaquoddy
+name.language.prg	fornpreussiska
+name.language.pro	fornprovensalska
+name.language.ps	afghanska
+name.language.pt	portugisiska
+name.language.pt-BR	brasiliansk portugisiska
+name.language.pt-PT	europeisk portugisiska
+name.language.qu	quechua
+name.language.quc	quiché
+name.language.qug	Chimborazo-höglandskichwa
+name.language.raj	rajasthani
+name.language.rap	rapanui
+name.language.rar	rarotonganska
+name.language.rgn	romagnol
+name.language.rhg	ruáingga
+name.language.rif	riffianska
+name.language.rm	rätoromanska
+name.language.rn	rundi
+name.language.ro	rumänska
+name.language.ro-MD	moldaviska
+name.language.rof	rombo
+name.language.rom	romani
+name.language.rtm	rotumänska
+name.language.ru	ryska
+name.language.rue	rusyn
+name.language.rug	rovianska
+name.language.rup	arumänska
+name.language.rw	kinjarwanda
+name.language.rwk	rwa
+name.language.sa	sanskrit
+name.language.sad	sandawe
+name.language.sah	jakutiska
+name.language.sam	samaritanska
+name.language.saq	samburu
+name.language.sas	sasak
+name.language.sat	santali
+name.language.saz	saurashtra
+name.language.sba	ngambay
+name.language.sbp	sangu
+name.language.sc	sardinska
+name.language.scn	sicilianska
+name.language.sco	skotska
+name.language.sd	sindhi
+name.language.sdc	sassaresisk sardiska
+name.language.sdh	sydkurdiska
+name.language.se	nordsamiska
+name.language.see	seneca
+name.language.seh	sena
+name.language.sei	seri
+name.language.sel	selkup
+name.language.ses	songhai
+name.language.sg	sango
+name.language.sga	forniriska
+name.language.sgs	samogitiska
+name.language.sh	serbokroatiska
+name.language.shi	tachelhit
+name.language.shn	shan
+name.language.shu	Tchad-arabiska
+name.language.si	singalesiska
+name.language.sid	sidamo
+name.language.sk	slovakiska
+name.language.sl	slovenska
+name.language.slh	sydlushootseed
+name.language.sli	lågsilesiska
+name.language.sly	selayar
+name.language.sm	samoanska
+name.language.sma	sydsamiska
+name.language.smj	lulesamiska
+name.language.smn	enaresamiska
+name.language.sms	skoltsamiska
+name.language.sn	shona
+name.language.snk	soninke
+name.language.so	somaliska
+name.language.sog	sogdiska
+name.language.sq	albanska
+name.language.sr	serbiska
+name.language.srn	sranan tongo
+name.language.srr	serer
+name.language.ss	swati
+name.language.ssy	saho
+name.language.st	sydsotho
+name.language.stq	saterfrisiska
+name.language.str	sundsalishanska
+name.language.su	sundanesiska
+name.language.suk	sukuma
+name.language.sus	susu
+name.language.sux	sumeriska
+name.language.sv	svenska
+name.language.sw	swahili
+name.language.sw-CD	Kongo-swahili
+name.language.swb	shimaoré
+name.language.syc	klassisk syriska
+name.language.syr	syriska
+name.language.szl	silesiska
+name.language.ta	tamil
+name.language.tce	sydtutchone
+name.language.tcy	tulu
+name.language.te	telugu
+name.language.tem	temne
+name.language.teo	teso
+name.language.ter	tereno
+name.language.tet	tetum
+name.language.tg	tadzjikiska
+name.language.tgx	tagish
+name.language.th	thailändska
+name.language.tht	tahltan
+name.language.ti	tigrinja
+name.language.tig	tigré
+name.language.tiv	tivi
+name.language.tk	turkmeniska
+name.language.tkl	tokelauiska
+name.language.tkr	tsakhur
+name.language.tl	tagalog
+name.language.tlh	klingonska
+name.language.tli	tlingit
+name.language.tly	talysh
+name.language.tmh	tamashek
+name.language.tn	tswana
+name.language.to	tonganska
+name.language.tog	nyasatonganska
+name.language.tok	toki pona
+name.language.tpi	tok pisin
+name.language.tr	turkiska
+name.language.tru	turoyo
+name.language.trv	taroko
+name.language.ts	tsonga
+name.language.tsd	tsakodiska
+name.language.tsi	tsimshian
+name.language.tt	tatariska
+name.language.ttm	nordtutchone
+name.language.ttt	muslimsk tatariska
+name.language.tum	tumbuka
+name.language.tvl	tuvaluanska
+name.language.tw	twi
+name.language.twq	tasawaq
+name.language.ty	tahitiska
+name.language.tyv	tuviniska
+name.language.tzm	centralmarockansk tamazight
+name.language.udm	udmurtiska
+name.language.ug	uiguriska
+name.language.uga	ugaritiska
+name.language.uk	ukrainska
+name.language.umb	umbundu
+name.language.und	obestämt språk
+name.language.ur	urdu
+name.language.uz	uzbekiska
+name.language.vai	vaj
+name.language.ve	venda
+name.language.vec	venetianska
+name.language.vep	veps
+name.language.vi	vietnamesiska
+name.language.vls	västflamländska
+name.language.vmf	Main-frankiska
+name.language.vmw	makua
+name.language.vo	volapük
+name.language.vot	votiska
+name.language.vro	võru
+name.language.vun	vunjo
+name.language.wa	vallonska
+name.language.wae	walsertyska
+name.language.wal	walamo
+name.language.war	waray
+name.language.was	washo
+name.language.wbp	warlpiri
+name.language.wo	wolof
+name.language.wuu	wu
+name.language.xal	kalmuckiska
+name.language.xh	xhosa
+name.language.xmf	mingrelianska
+name.language.xnr	kangri
+name.language.xog	lusoga
+name.language.yao	kiyao
+name.language.yap	japetiska
+name.language.yav	yangben
+name.language.ybb	bamileké-jemba
+name.language.yi	jiddisch
+name.language.yo	yoruba
+name.language.yrl	nheengatu
+name.language.yue	kantonesiska
+name.language.za	zhuang
+name.language.zap	zapotek
+name.language.zbl	blissymboler
+name.language.zea	zeeländska
+name.language.zen	zenaga
+name.language.zgh	marockansk standard-tamazight
+name.language.zh	kinesiska
+name.language.zh-Hans	förenklad kinesiska
+name.language.zh-Hant	traditionell kinesiska
+name.language.zu	zulu
+name.language.zun	zuni
+name.language.zxx	inget språkligt innehåll
+name.language.zza	zazaiska
+name.long.field.day	dag
+name.long.field.dayPeriod	fm/em
+name.long.field.era	era
+name.long.field.hour	timme
+name.long.field.minute	minut
+name.long.field.month	månad
+name.long.field.quarter	kvartal
+name.long.field.second	sekund
+name.long.field.timeZoneName	tidszon
+name.long.field.weekOfYear	vecka
+name.long.field.weekday	veckodag
+name.long.field.year	år
+name.narrow.field.day	d
+name.narrow.field.dayPeriod	fm/em
+name.narrow.field.era	era
+name.narrow.field.hour	h
+name.narrow.field.minute	m
+name.narrow.field.month	m
+name.narrow.field.quarter	kv.
+name.narrow.field.second	s
+name.narrow.field.timeZoneName	tidszon
+name.narrow.field.weekOfYear	v
+name.narrow.field.weekday	vd
+name.narrow.field.year	år
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	världen
+name.region.002	Afrika
+name.region.003	Nordamerika
+name.region.005	Sydamerika
+name.region.009	Oceanien
+name.region.011	Västafrika
+name.region.013	Centralamerika
+name.region.014	Östafrika
+name.region.015	Nordafrika
+name.region.017	Centralafrika
+name.region.018	södra Afrika
+name.region.019	Nord- och Sydamerika
+name.region.021	norra Amerika
+name.region.029	Karibien
+name.region.030	Östasien
+name.region.034	Sydasien
+name.region.035	Sydostasien
+name.region.039	Sydeuropa
+name.region.053	Australasien
+name.region.054	Melanesien
+name.region.057	Mikronesiska öarna
+name.region.061	Polynesien
+name.region.142	Asien
+name.region.143	Centralasien
+name.region.145	Västasien
+name.region.150	Europa
+name.region.151	Östeuropa
+name.region.154	Nordeuropa
+name.region.155	Västeuropa
+name.region.202	subsahariska Afrika
+name.region.419	Latinamerika
+name.region.AC	Ascension
+name.region.AD	Andorra
+name.region.AE	Förenade Arabemiraten
+name.region.AF	Afghanistan
+name.region.AG	Antigua och Barbuda
+name.region.AI	Anguilla
+name.region.AL	Albanien
+name.region.AM	Armenien
+name.region.AO	Angola
+name.region.AQ	Antarktis
+name.region.AR	Argentina
+name.region.AS	Amerikanska Samoa
+name.region.AT	Österrike
+name.region.AU	Australien
+name.region.AW	Aruba
+name.region.AX	Åland
+name.region.AZ	Azerbajdzjan
+name.region.BA	Bosnien och Hercegovina
+name.region.BB	Barbados
+name.region.BD	Bangladesh
+name.region.BE	Belgien
+name.region.BF	Burkina Faso
+name.region.BG	Bulgarien
+name.region.BH	Bahrain
+name.region.BI	Burundi
+name.region.BJ	Benin
+name.region.BL	S:t Barthélemy
+name.region.BM	Bermuda
+name.region.BN	Brunei
+name.region.BO	Bolivia
+name.region.BQ	Karibiska Nederländerna
+name.region.BR	Brasilien
+name.region.BS	Bahamas
+name.region.BT	Bhutan
+name.region.BV	Bouvetön
+name.region.BW	Botswana
+name.region.BY	Belarus
+name.region.BZ	Belize
+name.region.CA	Kanada
+name.region.CC	Kokosöarna
+name.region.CD	Kongo-Kinshasa
+name.region.CF	Centralafrikanska republiken
+name.region.CG	Kongo-Brazzaville
+name.region.CH	Schweiz
+name.region.CI	Elfenbenskusten
+name.region.CK	Cooköarna
+name.region.CL	Chile
+name.region.CM	Kamerun
+name.region.CN	Kina
+name.region.CO	Colombia
+name.region.CP	Clippertonön
+name.region.CQ	Sark
+name.region.CR	Costa Rica
+name.region.CU	Kuba
+name.region.CV	Kap Verde
+name.region.CW	Curaçao
+name.region.CX	Julön
+name.region.CY	Cypern
+name.region.CZ	Tjeckien
+name.region.DE	Tyskland
+name.region.DG	Diego Garcia
+name.region.DJ	Djibouti
+name.region.DK	Danmark
+name.region.DM	Dominica
+name.region.DO	Dominikanska republiken
+name.region.DZ	Algeriet
+name.region.EA	Ceuta och Melilla
+name.region.EC	Ecuador
+name.region.EE	Estland
+name.region.EG	Egypten
+name.region.EH	Västsahara
+name.region.ER	Eritrea
+name.region.ES	Spanien
+name.region.ET	Etiopien
+name.region.EU	Europeiska unionen
+name.region.EZ	euroområdet
+name.region.FI	Finland
+name.region.FJ	Fiji
+name.region.FK	Falklandsöarna
+name.region.FM	Mikronesien
+name.region.FO	Färöarna
+name.region.FR	Frankrike
+name.region.GA	Gabon
+name.region.GB	Storbritannien
+name.region.GD	Grenada
+name.region.GE	Georgien
+name.region.GF	Franska Guyana
+name.region.GG	Guernsey
+name.region.GH	Ghana
+name.region.GI	Gibraltar
+name.region.GL	Grönland
+name.region.GM	Gambia
+name.region.GN	Guinea
+name.region.GP	Guadeloupe
+name.region.GQ	Ekvatorialguinea
+name.region.GR	Grekland
+name.region.GS	Sydgeorgien och Sydsandwichöarna
+name.region.GT	Guatemala
+name.region.GU	Guam
+name.region.GW	Guinea-Bissau
+name.region.GY	Guyana
+name.region.HK	Hongkong SAR
+name.region.HM	Heardön och McDonaldöarna
+name.region.HN	Honduras
+name.region.HR	Kroatien
+name.region.HT	Haiti
+name.region.HU	Ungern
+name.region.IC	Kanarieöarna
+name.region.ID	Indonesien
+name.region.IE	Irland
+name.region.IL	Israel
+name.region.IM	Isle of Man
+name.region.IN	Indien
+name.region.IO	Brittiska territoriet i Indiska oceanen
+name.region.IQ	Irak
+name.region.IR	Iran
+name.region.IS	Island
+name.region.IT	Italien
+name.region.JE	Jersey
+name.region.JM	Jamaica
+name.region.JO	Jordanien
+name.region.JP	Japan
+name.region.KE	Kenya
+name.region.KG	Kirgizistan
+name.region.KH	Kambodja
+name.region.KI	Kiribati
+name.region.KM	Komorerna
+name.region.KN	S:t Kitts och Nevis
+name.region.KP	Nordkorea
+name.region.KR	Sydkorea
+name.region.KW	Kuwait
+name.region.KY	Caymanöarna
+name.region.KZ	Kazakstan
+name.region.LA	Laos
+name.region.LB	Libanon
+name.region.LC	S:t Lucia
+name.region.LI	Liechtenstein
+name.region.LK	Sri Lanka
+name.region.LR	Liberia
+name.region.LS	Lesotho
+name.region.LT	Litauen
+name.region.LU	Luxemburg
+name.region.LV	Lettland
+name.region.LY	Libyen
+name.region.MA	Marocko
+name.region.MC	Monaco
+name.region.MD	Moldavien
+name.region.ME	Montenegro
+name.region.MF	Saint-Martin
+name.region.MG	Madagaskar
+name.region.MH	Marshallöarna
+name.region.MK	Nordmakedonien
+name.region.ML	Mali
+name.region.MM	Myanmar (Burma)
+name.region.MN	Mongoliet
+name.region.MO	Macao SAR
+name.region.MP	Nordmarianerna
+name.region.MQ	Martinique
+name.region.MR	Mauretanien
+name.region.MS	Montserrat
+name.region.MT	Malta
+name.region.MU	Mauritius
+name.region.MV	Maldiverna
+name.region.MW	Malawi
+name.region.MX	Mexiko
+name.region.MY	Malaysia
+name.region.MZ	Moçambique
+name.region.NA	Namibia
+name.region.NC	Nya Kaledonien
+name.region.NE	Niger
+name.region.NF	Norfolkön
+name.region.NG	Nigeria
+name.region.NI	Nicaragua
+name.region.NL	Nederländerna
+name.region.NO	Norge
+name.region.NP	Nepal
+name.region.NR	Nauru
+name.region.NU	Niue
+name.region.NZ	Nya Zeeland
+name.region.OM	Oman
+name.region.PA	Panama
+name.region.PE	Peru
+name.region.PF	Franska Polynesien
+name.region.PG	Papua Nya Guinea
+name.region.PH	Filippinerna
+name.region.PK	Pakistan
+name.region.PL	Polen
+name.region.PM	S:t Pierre och Miquelon
+name.region.PN	Pitcairnöarna
+name.region.PR	Puerto Rico
+name.region.PS	Palestinska territorierna
+name.region.PT	Portugal
+name.region.PW	Palau
+name.region.PY	Paraguay
+name.region.QA	Qatar
+name.region.QO	yttre öar i Oceanien
+name.region.RE	Réunion
+name.region.RO	Rumänien
+name.region.RS	Serbien
+name.region.RU	Ryssland
+name.region.RW	Rwanda
+name.region.SA	Saudiarabien
+name.region.SB	Salomonöarna
+name.region.SC	Seychellerna
+name.region.SD	Sudan
+name.region.SE	Sverige
+name.region.SG	Singapore
+name.region.SH	S:t Helena
+name.region.SI	Slovenien
+name.region.SJ	Svalbard och Jan Mayen
+name.region.SK	Slovakien
+name.region.SL	Sierra Leone
+name.region.SM	San Marino
+name.region.SN	Senegal
+name.region.SO	Somalia
+name.region.SR	Surinam
+name.region.SS	Sydsudan
+name.region.ST	São Tomé och Príncipe
+name.region.SV	El Salvador
+name.region.SX	Sint Maarten
+name.region.SY	Syrien
+name.region.SZ	Eswatini
+name.region.TA	Tristan da Cunha
+name.region.TC	Turks- och Caicosöarna
+name.region.TD	Tchad
+name.region.TF	Franska sydterritorierna
+name.region.TG	Togo
+name.region.TH	Thailand
+name.region.TJ	Tadzjikistan
+name.region.TK	Tokelauöarna
+name.region.TL	Östtimor
+name.region.TM	Turkmenistan
+name.region.TN	Tunisien
+name.region.TO	Tonga
+name.region.TR	Turkiet
+name.region.TT	Trinidad och Tobago
+name.region.TV	Tuvalu
+name.region.TW	Taiwan
+name.region.TZ	Tanzania
+name.region.UA	Ukraina
+name.region.UG	Uganda
+name.region.UM	USA:s yttre öar
+name.region.UN	Förenta Nationerna
+name.region.US	USA
+name.region.UY	Uruguay
+name.region.UZ	Uzbekistan
+name.region.VA	Vatikanstaten
+name.region.VC	S:t Vincent och Grenadinerna
+name.region.VE	Venezuela
+name.region.VG	Brittiska Jungfruöarna
+name.region.VI	Amerikanska Jungfruöarna
+name.region.VN	Vietnam
+name.region.VU	Vanuatu
+name.region.WF	Wallis- och Futunaöarna
+name.region.WS	Samoa
+name.region.XA	fejkade accenter (för test)
+name.region.XB	fejkad bidi (för test)
+name.region.XK	Kosovo
+name.region.YE	Jemen
+name.region.YT	Mayotte
+name.region.ZA	Sydafrika
+name.region.ZM	Zambia
+name.region.ZW	Zimbabwe
+name.region.ZZ	okänd region
+name.script.Adlm	adlamiska
+name.script.Afak	afakiska
+name.script.Aghb	kaukasiska albanska
+name.script.Ahom	ahom
+name.script.Arab	arabiska
+name.script.Aran	nastaliq
+name.script.Armi	imperisk arameiska
+name.script.Armn	armeniska
+name.script.Avst	avestiska
+name.script.Bali	balinesiska
+name.script.Bamu	bamunska
+name.script.Bass	bassaiska vah
+name.script.Batk	batak
+name.script.Beng	bengaliska
+name.script.Bhks	bhaiksukiska
+name.script.Blis	blissymboler
+name.script.Bopo	bopomofo
+name.script.Brah	brami
+name.script.Brai	punktskrift
+name.script.Bugi	buginesiska
+name.script.Buhd	buhid
+name.script.Cakm	chakma
+name.script.Cans	kanadensiska stavelsetecken
+name.script.Cari	kariska
+name.script.Cham	cham
+name.script.Cher	cherokee
+name.script.Chrs	khwarezmiska
+name.script.Cirt	cirt
+name.script.Copt	koptiska
+name.script.Cpmn	cypro-minoisk skrift
+name.script.Cprt	cypriotiska
+name.script.Cyrl	kyrilliska
+name.script.Cyrs	fornkyrkoslavisk kyrilliska
+name.script.Deva	devanagari
+name.script.Diak	dives akuru
+name.script.Dogr	dogriska
+name.script.Dsrt	deseret
+name.script.Dupl	Duployéstenografiska
+name.script.Egyd	demotiska
+name.script.Egyh	hieratiska
+name.script.Egyp	egyptiska hieroglyfer
+name.script.Elba	elbasiska
+name.script.Elym	elymaiska
+name.script.Ethi	etiopiska
+name.script.Geok	kutsuri
+name.script.Geor	georgiska
+name.script.Glag	glagolitiska
+name.script.Gong	gunjalgondiska
+name.script.Gonm	masaram-gondi
+name.script.Goth	gotiska
+name.script.Gran	gammaltamilska
+name.script.Grek	grekiska
+name.script.Gujr	gujarati
+name.script.Guru	gurmukhiska
+name.script.Hanb	han med bopomofo
+name.script.Hang	hangul
+name.script.Hani	han
+name.script.Hano	hanunó’o
+name.script.Hans	förenklad
+name.script.Hant	traditionell
+name.script.Hatr	hatran
+name.script.Hebr	hebreiska
+name.script.Hira	hiragana
+name.script.Hluw	hittitiska hieroglyfer
+name.script.Hmng	pahaw mong
+name.script.Hmnp	nyiakeng puachue hmong
+name.script.Hrkt	katakana/hiragana
+name.script.Hung	fornungerska
+name.script.Inds	indus
+name.script.Ital	fornitaliska
+name.script.Jamo	jamo
+name.script.Java	javanska
+name.script.Jpan	japanska
+name.script.Jurc	jurchenska
+name.script.Kali	kaya li
+name.script.Kana	katakana
+name.script.Khar	kharoshti
+name.script.Khmr	khmeriska
+name.script.Khoj	khojkiska
+name.script.Kits	khitanska
+name.script.Knda	kanaresiska
+name.script.Kore	koreanska
+name.script.Kpel	kpellé
+name.script.Kthi	kaithiska
+name.script.Lana	lanna
+name.script.Laoo	laotiska
+name.script.Latf	frakturlatin
+name.script.Latg	gaeliskt latin
+name.script.Latn	latinska
+name.script.Lepc	rong
+name.script.Limb	limbu
+name.script.Lina	linjär A
+name.script.Linb	linjär B
+name.script.Lisu	Fraser
+name.script.Loma	loma
+name.script.Lyci	lykiska
+name.script.Lydi	lydiska
+name.script.Mahj	mahajaniska
+name.script.Maka	makasariska
+name.script.Mand	mandaéiska
+name.script.Mani	manikeanska
+name.script.Marc	marchenska
+name.script.Maya	mayahieroglyfer
+name.script.Medf	medefaidrin
+name.script.Mend	mende
+name.script.Merc	kursiv-meroitiska
+name.script.Mero	meroitiska
+name.script.Mlym	malayalam
+name.script.Modi	modiska
+name.script.Mong	mongoliska
+name.script.Moon	moon
+name.script.Mroo	mru
+name.script.Mtei	meitei-mayek
+name.script.Mult	multaniska
+name.script.Mymr	burmesiska
+name.script.Nand	nandinagari
+name.script.Narb	fornnordarabiska
+name.script.Nbat	nabateiska
+name.script.Newa	newariska
+name.script.Nkgb	naxi geba
+name.script.Nkoo	n-kå
+name.script.Nshu	nüshu
+name.script.Ogam	ogham
+name.script.Olck	ol-chiki
+name.script.Orkh	orkon
+name.script.Orya	oriya
+name.script.Osge	osage
+name.script.Osma	osmanja
+name.script.Palm	palmyreniska
+name.script.Pauc	Pau Cin Hau-skrift
+name.script.Perm	fornpermiska
+name.script.Phag	phags-pa
+name.script.Phli	tidig pahlavi
+name.script.Phlp	psaltaren-pahlavi
+name.script.Phlv	bokpahlavi
+name.script.Phnx	feniciska
+name.script.Plrd	pollardtecken
+name.script.Prti	tidig parthianska
+name.script.Qaag	zawgyi
+name.script.Rjng	rejang
+name.script.Rohg	hanifiska
+name.script.Roro	rongo-rongo
+name.script.Runr	runor
+name.script.Samr	samaritiska
+name.script.Sara	sarati
+name.script.Sarb	fornsydarabiska
+name.script.Saur	saurashtra
+name.script.Sgnw	teckningsskrift
+name.script.Shaw	shawiska
+name.script.Shrd	sharada
+name.script.Sidd	siddhamska
+name.script.Sind	sindhiska
+name.script.Sinh	singalesiska
+name.script.Sogd	sogdiska
+name.script.Sogo	gammalsogdiska
+name.script.Sora	sora sompeng
+name.script.Soyo	soyombo
+name.script.Sund	sundanesiska
+name.script.Sylo	syloti nagri
+name.script.Syrc	syriska
+name.script.Syre	estrangelosyriska
+name.script.Syrj	västsyriska
+name.script.Syrn	östsyriska
+name.script.Tagb	tagbanwa
+name.script.Takr	takritiska
+name.script.Tale	tai le
+name.script.Talu	tai lue
+name.script.Taml	tamilska
+name.script.Tang	tangutiska
+name.script.Tavt	tai viet
+name.script.Telu	telugu
+name.script.Teng	tengwar
+name.script.Tfng	tifinaghiska
+name.script.Tglg	tagalog
+name.script.Thaa	taana
+name.script.Thai	thailändska
+name.script.Tibt	tibetanska
+name.script.Tirh	tirhuta
+name.script.Ugar	ugaritiska
+name.script.Vaii	vaj
+name.script.Visp	synligt tal
+name.script.Wara	varang kshiti
+name.script.Wcho	wancho
+name.script.Wole	woleai
+name.script.Xpeo	fornpersiska
+name.script.Xsux	sumero-akkadisk kilskrift
+name.script.Yezi	yazidiska
+name.script.Yiii	yi
+name.script.Zanb	zanabazar kvadratisk skrift
+name.script.Zinh	ärvda
+name.script.Zmth	matematisk notation
+name.script.Zsye	emoji
+name.script.Zsym	symboler
+name.script.Zxxx	oskrivet språk
+name.script.Zyyy	gemensamma
+name.script.Zzzz	okänt skriftsystem
+name.short.field.day	d.
+name.short.field.dayPeriod	fm/em
+name.short.field.era	era
+name.short.field.hour	tim
+name.short.field.minute	min
+name.short.field.month	mån
+name.short.field.quarter	kv.
+name.short.field.second	sek
+name.short.field.timeZoneName	tidszon
+name.short.field.weekOfYear	v.
+name.short.field.weekday	veckod.
+name.short.field.year	år
+name.short.language.az	azeriska
+name.short.region.HK	Hongkong
+name.short.region.MO	Macao
+name.short.region.PS	Palestina
+name.short.region.UN	FN
+name.variant.1606NICT	1606 års stavning
+name.variant.1694ACAD	1694 års stavning
+name.variant.1901	traditionell tysk stavning
+name.variant.1959ACAD	1959 års stavning
+name.variant.1994	1994 års resisk stavning
+name.variant.1996	1996 års reformerad tysk stavning
+name.variant.ABL1943	1943 års stavning
+name.variant.AKUAPEM	akapuem (twi)
+name.variant.ALALC97	1997 års ALA-LC
+name.variant.ALUKU	Aluku-dialekt
+name.variant.AO1990	stavning enligt 1990 års överenskommelse
+name.variant.ARANES	aranesiska (occitanska)
+name.variant.AREVELA	östarmeniska
+name.variant.AREVMDA	västarmeniska
+name.variant.ASANTE	asante (twi)
+name.variant.AUVERN	auvergniska (occitanska)
+name.variant.BAKU1926	1926 års stavning
+name.variant.BALANKA	balanka-dialekt
+name.variant.BARLA	barlavento-dialekt
+name.variant.BASICENG	Ogdens basic english
+name.variant.BAUDDHA	bauddha-dialekt
+name.variant.BISCAYAN	Biscaya-dialekt
+name.variant.BISKE	Bila-dialekt
+name.variant.BOHORIC	Bohorič-alfabetet
+name.variant.BOONT	boontling
+name.variant.BORNHOLM	Bornholm
+name.variant.CISAUP	cisalpinska (occitanska)
+name.variant.COLB1945	stavning enligt 1945 års konvention mellan Portugal och Brasilien
+name.variant.CORNU	kornisk engelska
+name.variant.CREISS	croissant-occitanska
+name.variant.DAJNKO	Dajnko-alfabetet
+name.variant.EKAVSK	ekavisk dialekt
+name.variant.EMODENG	tidig modern engelska
+name.variant.FONIPA	internationell fonetisk notation - IPA
+name.variant.FONKIRSH	Kirshenbaums fonetiska alfabet
+name.variant.FONNAPA	nordamerikanskt fonetiskt alfabet
+name.variant.FONUPA	uralisk fonetisk notation
+name.variant.FONXSAMP	X-SAMPA fonetisk notation
+name.variant.GASCON	Gascogne-occitanska
+name.variant.GRCLASS	klassisk occitanska
+name.variant.GRITAL	italiensk-inspirerad occitanska
+name.variant.GRMISTR	Mistral-occitanska
+name.variant.HEPBURN	Hepburn
+name.variant.HOGNORSK	högnorsk dialekt
+name.variant.HSISTEMO	h-system
+name.variant.IJEKAVSK	ijekavisk dialekt
+name.variant.ITIHASA	itihasa-dialekt
+name.variant.IVANCHOV	bulgariska i 1899 års stavning
+name.variant.JAUER	jauer-dialekt
+name.variant.JYUTPING	jyutping
+name.variant.KKCOR	vanlig stavning
+name.variant.KOCIEWIE	kociewiska
+name.variant.KSCOR	standardstavning
+name.variant.LAUKIKA	laukika-dialekt
+name.variant.LEMOSIN	Limousin-occitanska
+name.variant.LENGADOC	languedociska
+name.variant.LIPAW	Lipovaz-dialekt
+name.variant.LUNA1918	1918 års stavning
+name.variant.METELKO	Metelko-alfabetet
+name.variant.MONOTON	monotonisk stavning
+name.variant.NDYUKA	Ndyuka-dialekt
+name.variant.NEDIS	natisonsk dialekt
+name.variant.NEWFOUND	Newfoundland-engelska
+name.variant.NICARD	Nice-occitanska
+name.variant.NJIVA	Njiva-dialekt
+name.variant.NULIK	nulik-stavning
+name.variant.OSOJS	Osojane-dialekt
+name.variant.OXENDICT	Oxford-stavning
+name.variant.PAHAWH2	pahawh hmong andra steget reducerad stavning
+name.variant.PAHAWH3	pahawh hmong tredje steget reducerad stavning
+name.variant.PAHAWH4	pahawh hmong sista steget reducerad stavning
+name.variant.PAMAKA	Pamaka-dialekt
+name.variant.PETR1708	1708 års stavning
+name.variant.PINYIN	pinyin
+name.variant.POLYTON	polytonisk stavning
+name.variant.POSIX	Posix
+name.variant.PROVENC	provensalska
+name.variant.PUTER	puter-dialekt
+name.variant.REVISED	reformerad stavning
+name.variant.RIGIK	klassisk volapük
+name.variant.ROZAJ	resisk dialekt
+name.variant.RUMGR	grischun-dialekt
+name.variant.SAAHO	saho-dialekt
+name.variant.SCOTLAND	skotsk engelska
+name.variant.SCOUSE	scouse
+name.variant.SIMPLE	lätt
+name.variant.SOLBA	Solbica-dialekt
+name.variant.SOTAV	sotavento-dialekt
+name.variant.SPANGLIS	spangelska
+name.variant.SURMIRAN	surmiran-dialekt
+name.variant.SURSILV	sursilvan-dialekt
+name.variant.SUTSILV	sutsilvan-dialekt
+name.variant.TARASK	Taraskievika-stavning
+name.variant.UCCOR	unifierad stavning
+name.variant.UCRCOR	reviderad unifierad stavning
+name.variant.ULSTER	Ulster-dialekt
+name.variant.UNIFON	unifon-skrift
+name.variant.VAIDIKA	vedisk dialekt
+name.variant.VALENCIA	valensisk dialekt
+name.variant.VALLADER	vallader-dialekt
+name.variant.VIVARAUP	vivaroalpinska (occitanska)
+name.variant.WADEGILE	Wade-Giles
+name.variant.XSISTEMO	x-system
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0 %|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
+relative.long.day.auto	-2=i förrgår|-1=i går|0=i dag|1=i morgon|2=i övermorgon
+relative.long.day.future	om {0} dagar|one=om {0} dag
+relative.long.day.past	för {0} dagar sedan|one=för {0} dag sedan
+relative.long.hour.auto	0=denna timme
+relative.long.hour.future	om {0} timmar|one=om {0} timme
+relative.long.hour.past	för {0} timmar sedan|one=för {0} timme sedan
+relative.long.minute.auto	0=denna minut
+relative.long.minute.future	om {0} minuter|one=om {0} minut
+relative.long.minute.past	för {0} minuter sedan|one=för {0} minut sedan
+relative.long.month.auto	-1=förra månaden|0=den här månaden|1=nästa månad
+relative.long.month.future	om {0} månader|one=om {0} månad
+relative.long.month.past	för {0} månader sedan|one=för {0} månad sedan
+relative.long.quarter.auto	-1=förra kvartalet|0=detta kvartal|1=nästa kvartal
+relative.long.quarter.future	om {0} kvartal
+relative.long.quarter.past	för {0} kvartal sedan
+relative.long.second.auto	0=nu
+relative.long.second.future	om {0} sekunder|one=om {0} sekund
+relative.long.second.past	för {0} sekunder sedan|one=för {0} sekund sedan
+relative.long.week.auto	-1=förra veckan|0=denna vecka|1=nästa vecka
+relative.long.week.future	om {0} veckor|one=om {0} vecka
+relative.long.week.past	för {0} veckor sedan|one=för {0} vecka sedan
+relative.long.year.auto	-1=förra året|0=i år|1=nästa år
+relative.long.year.future	om {0} år
+relative.long.year.past	för {0} år sedan
+relative.narrow.day.auto	-2=i förrgår|-1=igår|0=idag|1=imorgon|2=i övermorgon
+relative.narrow.day.future	+{0} d
+relative.narrow.day.past	−{0} d
+relative.narrow.hour.auto	0=denna timme
+relative.narrow.hour.future	+{0} h
+relative.narrow.hour.past	−{0} h
+relative.narrow.minute.auto	0=denna minut
+relative.narrow.minute.future	+{0} min
+relative.narrow.minute.past	−{0} min
+relative.narrow.month.auto	-1=förra mån.|0=denna mån.|1=nästa mån.
+relative.narrow.month.future	+{0} mån.
+relative.narrow.month.past	−{0} mån
+relative.narrow.quarter.auto	-1=förra kv.|0=detta kv.|1=nästa kv.
+relative.narrow.quarter.future	+{0} kv.
+relative.narrow.quarter.past	−{0} kv
+relative.narrow.second.auto	0=nu
+relative.narrow.second.future	+{0} s
+relative.narrow.second.past	−{0} s
+relative.narrow.week.auto	-1=förra v.|0=denna v.|1=nästa v.
+relative.narrow.week.future	+{0} v.
+relative.narrow.week.past	−{0} v
+relative.narrow.year.auto	-1=förra året|0=i år|1=nästa år
+relative.narrow.year.future	+{0} år
+relative.narrow.year.past	−{0} år
+relative.short.day.auto	-2=i förrgår|-1=i går|0=i dag|1=i morgon|2=i övermorgon
+relative.short.day.future	om {0} d
+relative.short.day.past	för {0} d sedan|one=för {0} d sedan
+relative.short.hour.auto	0=denna timme
+relative.short.hour.future	om {0} tim
+relative.short.hour.past	för {0} tim sedan
+relative.short.minute.auto	0=denna minut
+relative.short.minute.future	om {0} min
+relative.short.minute.past	för {0} min sen
+relative.short.month.auto	-1=förra mån.|0=denna mån.|1=nästa mån.
+relative.short.month.future	om {0} mån.
+relative.short.month.past	för {0} mån. sen
+relative.short.quarter.auto	-1=förra kv.|0=detta kv.|1=nästa kv.
+relative.short.quarter.future	om {0} kv.
+relative.short.quarter.past	för {0} kv. sen
+relative.short.second.auto	0=nu
+relative.short.second.future	om {0} sek|one=om {0} sek
+relative.short.second.past	för {0} s sen
+relative.short.week.auto	-1=förra v.|0=denna v.|1=nästa v.
+relative.short.week.future	om {0} v.
+relative.short.week.past	för {0} v. sedan
+relative.short.year.auto	-1=förra året|0=i år|1=nästa år
+relative.short.year.future	om {0} år
+relative.short.year.past	för {0} år sen
+symbols.latn	,| |%|+|−|~|×10^|∞|NaN|:||
+unit.long.acre	engelska tunnland||{0} engelska tunnland|one={0} engelskt tunnland
+unit.long.bit	bit||{0} bit
+unit.long.byte	byte||{0} byte
+unit.long.celsius	grader Celsius||{0} grader Celsius|one={0} grad Celsius
+unit.long.centimeter	centimeter|{0} per centimeter|{0} centimeter
+unit.long.day	dygn|{0} per dygn|{0} dygn
+unit.long.degree	grader||{0} grader|one={0} grad
+unit.long.fahrenheit	grader Fahrenheit||{0} grader Fahrenheit|one={0} grad Fahrenheit
+unit.long.fluid-ounce	flytande uns||{0} fluid ounces|one={0} fluid ounce
+unit.long.foot	fot|{0} per fot|{0} fot
+unit.long.gallon	gallon|{0} per gallon|{0} gallon
+unit.long.gigabit	gigabit||{0} gigabit
+unit.long.gigabyte	gigabyte||{0} gigabyte
+unit.long.gram	gram|{0} per gram|{0} gram
+unit.long.hectare	hektar||{0} hektar
+unit.long.hour	timmar|{0} per timme|{0} timmar|one={0} timme
+unit.long.inch	tum|{0} per tum|{0} tum
+unit.long.kilobit	kilobit||{0} kilobit
+unit.long.kilobyte	kilobyte||{0} kilobyte
+unit.long.kilogram	kilogram|{0} per kilogram|{0} kilogram
+unit.long.kilometer	kilometer|{0} per kilometer|{0} kilometer
+unit.long.kilometer-per-hour	kilometer per timme||{0} kilometer per timme
+unit.long.liter	liter|{0} per liter|{0} liter
+unit.long.liter-per-kilometer	liter per kilometer||{0} liter per kilometer
+unit.long.megabit	megabit||{0} megabit
+unit.long.megabyte	megabyte||{0} megabyte
+unit.long.meter	meter|{0} per meter|{0} meter
+unit.long.meter-per-second	meter per sekund||{0} meter per sekund
+unit.long.microsecond	mikrosekunder||{0} mikrosekunder|one={0} mikrosekund
+unit.long.mile	mile||{0} mile
+unit.long.mile-per-gallon	miles per gallon||{0} miles per gallon|one={0} mile per gallon
+unit.long.mile-per-hour	mile per timme||{0} mile per timme
+unit.long.mile-scandinavian	mil||{0} mil
+unit.long.milliliter	milliliter||{0} milliliter
+unit.long.millimeter	millimeter||{0} millimeter
+unit.long.millisecond	millisekunder||{0} millisekunder|one={0} millisekund
+unit.long.minute	minuter|{0} per minut|{0} minuter|one={0} minut
+unit.long.month	månader|{0} per månad|{0} månader|one={0} månad
+unit.long.nanosecond	nanosekunder||{0} nanosekunder|one={0} nanosekund
+unit.long.ounce	uns|{0} per uns|{0} uns
+unit.long.per	{0} per {1}
+unit.long.percent	procent||{0} procent
+unit.long.petabyte	petabyte||{0} petabyte
+unit.long.pound	pund|{0} per pund|{0} pund
+unit.long.second	sekunder|{0} per sekund|{0} sekunder|one={0} sekund
+unit.long.stone	engelska stenar||{0} engelska stenar|one={0} engelsk sten
+unit.long.terabit	terabit||{0} terabit
+unit.long.terabyte	terabyte||{0} terabyte
+unit.long.week	veckor|{0} per vecka|{0} veckor|one={0} vecka
+unit.long.yard	yard||{0} yard
+unit.long.year	år|{0} per år|{0} år
+unit.narrow.acre	eng. tunnland||{0}ac
+unit.narrow.bit	b||{0}b
+unit.narrow.byte	B||{0}B
+unit.narrow.celsius	°C||{0}°C
+unit.narrow.centimeter	cm|{0}/cm|{0}cm
+unit.narrow.day	d|{0}/d|{0}d
+unit.narrow.degree	°||{0}°
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	fl oz||{0}fl oz
+unit.narrow.foot	fot|{0}/fot|{0}fot
+unit.narrow.gallon	gal|{0}/gal US|{0}gal
+unit.narrow.gigabit	Gb||{0}Gb
+unit.narrow.gigabyte	GB||{0}GB
+unit.narrow.gram	g|{0}/g|{0}g
+unit.narrow.hectare	ha||{0}ha
+unit.narrow.hour	h|{0}/tim|{0}h
+unit.narrow.inch	tum|{0}/tum|{0}″
+unit.narrow.kilobit	kb||{0}kb
+unit.narrow.kilobyte	kB||{0}kB
+unit.narrow.kilogram	kg|{0}/kg|{0}kg
+unit.narrow.kilometer	km|{0}/km|{0}km
+unit.narrow.kilometer-per-hour	km/h||{0}km/h
+unit.narrow.liter	liter|{0}/l|{0}l
+unit.narrow.liter-per-kilometer	l/km||{0}l/km
+unit.narrow.megabit	Mb||{0}Mb
+unit.narrow.megabyte	MB||{0}MB
+unit.narrow.meter	m|{0}/m|{0}m
+unit.narrow.meter-per-second	m/s||{0}m/s
+unit.narrow.microsecond	μs||{0}μs
+unit.narrow.mile	mi||{0}mi
+unit.narrow.mile-per-gallon	mpg||{0}mpg
+unit.narrow.mile-per-hour	mile/h||{0}mi/h
+unit.narrow.mile-scandinavian	mil||{0}mil
+unit.narrow.milliliter	ml||{0}ml
+unit.narrow.millimeter	mm||{0}mm
+unit.narrow.millisecond	ms||{0}ms
+unit.narrow.minute	m|{0}/m|{0}m
+unit.narrow.month	m|{0}/m|{0}m
+unit.narrow.nanosecond	ns||{0}ns
+unit.narrow.ounce	uns|{0}/uns|{0}uns
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PB||{0}PB
+unit.narrow.pound	pund|{0}/pund|{0}lb
+unit.narrow.second	sek|{0}/s|{0}s
+unit.narrow.stone	eng. sten||{0} eng. s:n
+unit.narrow.terabit	Tb||{0}Tb
+unit.narrow.terabyte	TB||{0}TB
+unit.narrow.week	v|{0}/v|{0}v
+unit.narrow.yard	yd||{0}yd|one={0} yd
+unit.narrow.year	år|{0}/år|{0}å
+unit.short.acre	eng. tunnland||{0} ac
+unit.short.bit	b||{0} b
+unit.short.byte	byte||{0} B
+unit.short.celsius	°C||{0} °C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	dygn|{0}/d|{0} d
+unit.short.degree	grader||{0}°
+unit.short.fahrenheit	°F||{0} °F
+unit.short.fluid-ounce	fl oz||{0} fl oz
+unit.short.foot	fot|{0}/fot|{0} fot
+unit.short.gallon	gal|{0}/gal US|{0} gal
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	g|{0}/g|{0} g
+unit.short.hectare	hektar||{0} ha
+unit.short.hour	tim|{0}/tim|{0} tim
+unit.short.inch	tum|{0}/tum|{0} tum
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	kg|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/h||{0} km/h
+unit.short.liter	liter|{0}/l|{0} l
+unit.short.liter-per-kilometer	liter/km||{0} l/km
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	m|{0}/m|{0} m
+unit.short.meter-per-second	m/s||{0} m/s
+unit.short.microsecond	μs||{0} μs
+unit.short.mile	mile||{0} mi
+unit.short.mile-per-gallon	mpg||{0} mpg
+unit.short.mile-per-hour	mile/timme||{0} mi/h
+unit.short.mile-scandinavian	mil||{0} mil
+unit.short.milliliter	ml||{0} ml
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	ms||{0} ms
+unit.short.minute	min|{0}/min|{0} min
+unit.short.month	mån|{0}/mån|{0} mån
+unit.short.nanosecond	ns||{0} ns
+unit.short.ounce	uns|{0}/uns|{0} uns
+unit.short.per	{0}/{1}
+unit.short.percent	%||{0} %
+unit.short.petabyte	PB||{0} PB
+unit.short.pound	pund|{0}/pund|{0} pund
+unit.short.second	sek|{0}/s|{0} s
+unit.short.stone	eng. sten||{0} eng. sten
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	vkr|{0}/v|{0} v
+unit.short.yard	yard||{0} yd
+unit.short.year	år|{0}/år|{0} år
+zone	GMT{0}|+HH:mm;−HH:mm|{0}tid|{1} ({0})
+zone.meta.Acre	västbrasiliansk tid|västbrasiliansk normaltid|västbrasiliansk sommartid|||
+zone.meta.Afghanistan	|afghansk tid||||
+zone.meta.Africa_Central	|centralafrikansk tid||||
+zone.meta.Africa_Eastern	|östafrikansk tid||||
+zone.meta.Africa_Southern	|sydafrikansk tid||||
+zone.meta.Africa_Western	|västafrikansk tid||||
+zone.meta.Alaska	Alaskatid|Alaska, normaltid|Alaska, sommartid|||
+zone.meta.Almaty	Almatytid|Almatynormaltid|Almatysommartid|||
+zone.meta.Amazon	Amazonastid|Amazonas, normaltid|Amazonas, sommartid|||
+zone.meta.America_Central	centralnordamerikansk tid|centralnordamerikansk normaltid|centralnordamerikansk sommartid|||
+zone.meta.America_Eastern	östnordamerikansk tid|östnordamerikansk normaltid|östnordamerikansk sommartid|||
+zone.meta.America_Mountain	Klippiga bergentid|Klippiga bergen, normaltid|Klippiga bergen, sommartid|||
+zone.meta.America_Pacific	västnordamerikansk tid|västnordamerikansk normaltid|västnordamerikansk sommartid|||
+zone.meta.Anadyr	Anadyrtid|Anadyrnormaltid|Anadyrsommartid|||
+zone.meta.Apia	Apiatid|Apia, normaltid|Apia, sommartid|||
+zone.meta.Aqtau	Aqtautid|Aqtaunormaltid|Aqtausommartid|||
+zone.meta.Aqtobe	Aqtöbetid|Aqtöbenormaltid|Aqtöbesommartid|||
+zone.meta.Arabian	saudiarabisk tid|saudiarabisk normaltid|saudiarabisk sommartid|||
+zone.meta.Argentina	östargentinsk tid|östargentinsk normaltid|östargentinsk sommartid|||
+zone.meta.Argentina_Western	västargentinsk tid|västargentinsk normaltid|västargentinsk sommartid|||
+zone.meta.Armenia	armenisk tid|armenisk normaltid|armenisk sommartid|||
+zone.meta.Atlantic	nordamerikansk atlanttid|nordamerikansk atlantnormaltid|nordamerikansk atlantsommartid|||
+zone.meta.Australia_Central	centralaustralisk tid|centralaustralisk normaltid|centralaustralisk sommartid|||
+zone.meta.Australia_CentralWestern	västcentralaustralisk tid|västcentralaustralisk normaltid|västcentralaustralisk sommartid|||
+zone.meta.Australia_Eastern	östaustralisk tid|östaustralisk normaltid|östaustralisk sommartid|||
+zone.meta.Australia_Western	västaustralisk tid|västaustralisk normaltid|västaustralisk sommartid|||
+zone.meta.Azerbaijan	azerbajdzjansk tid|azerbajdzjansk normaltid|azerbajdzjansk sommartid|||
+zone.meta.Azores	azorisk tid|azorisk normaltid|azorisk sommartid|||
+zone.meta.Bangladesh	bangladeshisk tid|bangladeshisk normaltid|bangladeshisk sommartid|||
+zone.meta.Bhutan	|bhutansk tid||||
+zone.meta.Bolivia	|boliviansk tid||||
+zone.meta.Brasilia	Brasiliatid|Brasilia, normaltid|Brasilia, sommartid|||
+zone.meta.Brunei	|Bruneitid||||
+zone.meta.Cape_Verde	Kap Verdetid|Kap Verde, normaltid|Kap Verde, sommartid|||
+zone.meta.Casey	|Caseytid||||
+zone.meta.Chamorro	|Chamorrotid||||
+zone.meta.Chatham	Chathamtid|Chatham, normaltid|Chatham, sommartid|||
+zone.meta.Chile	chilensk tid|chilensk normaltid|chilensk sommartid|||
+zone.meta.China	kinesisk tid|kinesisk normaltid|kinesisk sommartid|||
+zone.meta.Christmas	|Julöns tid||||
+zone.meta.Cocos	|Keelingöarnas tid||||
+zone.meta.Colombia	colombiansk tid|colombiansk normaltid|colombiansk sommartid|||
+zone.meta.Cook	Cooköarnas tid|Cooköarnas normaltid|Cooköarnas sommartid|||
+zone.meta.Cuba	kubansk tid|kubansk normaltid|kubansk sommartid|||
+zone.meta.Davis	|Davistid||||
+zone.meta.DumontDUrville	|Dumont d’Urville-tid||||
+zone.meta.East_Timor	|östtimorisk tid||||
+zone.meta.Easter	Påskötid|Påskön, normaltid|Påskön, sommartid|||
+zone.meta.Ecuador	|ecuadoriansk tid||||
+zone.meta.Europe_Central	centraleuropeisk tid|centraleuropeisk normaltid|centraleuropeisk sommartid|CET|CET|CEST
+zone.meta.Europe_Eastern	östeuropeisk tid|östeuropeisk normaltid|östeuropeisk sommartid|EET|EET|EEST
+zone.meta.Europe_Further_Eastern	|Kaliningradtid||||
+zone.meta.Europe_Western	västeuropeisk tid|västeuropeisk normaltid|västeuropeisk sommartid|WET|WET|WEST
+zone.meta.Falkland	Falklandsöarnas tid|Falklandsöarna, normaltid|Falklandsöarna, sommartid|||
+zone.meta.Fiji	Fijitid|Fiji, normaltid|Fiji, sommartid|||
+zone.meta.French_Guiana	|Franska Guyanatid||||
+zone.meta.French_Southern	|Franska Sydterritoriernas tid||||
+zone.meta.GMT	|Greenwichtid|||GMT|
+zone.meta.Galapagos	|Galápagostid||||
+zone.meta.Gambier	|Gambiertid||||
+zone.meta.Georgia	georgisk tid|georgisk normaltid|georgisk sommartid|||
+zone.meta.Gilbert_Islands	|Kiribatitid||||
+zone.meta.Greenland_Eastern	östgrönländsk tid|östgrönländsk normaltid|östgrönländsk sommartid|||
+zone.meta.Greenland_Western	västgrönländsk tid|västgrönländsk normaltid|västgrönländsk sommartid|||
+zone.meta.Guam	|Guamtid||||
+zone.meta.Gulf	|Persiska vikentid||||
+zone.meta.Guyana	|Guyanatid||||
+zone.meta.Hawaii	|Honolulu, normaltid||||
+zone.meta.Hawaii_Aleutian	aleutisk tid|aleutisk normaltid|aleutisk sommartid|||
+zone.meta.Hong_Kong	Hongkongtid|Hongkong, normaltid|Hongkong, sommartid|||
+zone.meta.Hovd	Chovdtid|Chovd, normaltid|Chovd, sommartid|||
+zone.meta.India	|indisk tid||||
+zone.meta.Indian_Ocean	|Brittiska Indiska oceanöarnas tid||||
+zone.meta.Indochina	|indokinesisk tid||||
+zone.meta.Indonesia_Central	|centralindonesisk tid||||
+zone.meta.Indonesia_Eastern	|östindonesisk tid||||
+zone.meta.Indonesia_Western	|västindonesisk tid||||
+zone.meta.Iran	iransk tid|iransk normaltid|iransk sommartid|||
+zone.meta.Irkutsk	Irkutsktid|Irkutsk, normaltid|Irkutsk, sommartid|||
+zone.meta.Israel	israelisk tid|israelisk normaltid|israelisk sommartid|||
+zone.meta.Japan	japansk tid|japansk normaltid|japansk sommartid|||
+zone.meta.Kamchatka	Kamtjatkatid|Kamtjatkanormaltid|Kamtjatkasommartid|||
+zone.meta.Kazakhstan	|kazakstansk tid||||
+zone.meta.Kazakhstan_Eastern	|östkazakstansk tid||||
+zone.meta.Kazakhstan_Western	|västkazakstansk tid||||
+zone.meta.Korea	koreansk tid|koreansk normaltid|koreansk sommartid|||
+zone.meta.Kosrae	|Kosraetid||||
+zone.meta.Krasnoyarsk	Krasnojarsktid|Krasnojarsk, normaltid|Krasnojarsk, sommartid|||
+zone.meta.Kyrgystan	|kirgizisk tid||||
+zone.meta.Lanka	|Sri Lankatid||||
+zone.meta.Line_Islands	|Lineöarnas tid||||
+zone.meta.Lord_Howe	Lord Howetid|Lord Howe, normaltid|Lord Howe, sommartid|||
+zone.meta.Macau	Macaotid|Macaonormaltid|Macaosommartid|||
+zone.meta.Magadan	Magadantid|Magadan, normaltid|Magadan, sommartid|||
+zone.meta.Malaysia	|malaysisk tid||||
+zone.meta.Maldives	|Maldivernatid||||
+zone.meta.Marquesas	|Marquesastid||||
+zone.meta.Marshall_Islands	|Marshallöarnas tid||||
+zone.meta.Mauritius	Mauritiustid|Mauritius, normaltid|Mauritius, sommartid|||
+zone.meta.Mawson	|Mawsontid||||
+zone.meta.Mexico_Pacific	mexikansk stillahavstid|mexikansk stillahavstid, normaltid|mexikansk stillahavstid, sommartid|||
+zone.meta.Mongolia	Ulaanbaatartid|Ulaanbaatar, normaltid|Ulaanbaatar, sommartid|||
+zone.meta.Moscow	Moskvatid|Moskva, normaltid|Moskva, sommartid|||
+zone.meta.Myanmar	|burmesisk tid||||
+zone.meta.Nauru	|Naurutid||||
+zone.meta.Nepal	|nepalesisk tid||||
+zone.meta.New_Caledonia	Nya Kaledonientid|Nya Kaledonien, normaltid|Nya Kaledonien, sommartid|||
+zone.meta.New_Zealand	nyzeeländsk tid|nyzeeländsk normaltid|nyzeeländsk sommartid|||
+zone.meta.Newfoundland	Newfoundlandtid|Newfoundland, normaltid|Newfoundland, sommartid|||
+zone.meta.Niue	|Niuetid||||
+zone.meta.Norfolk	Norfolköns tid|Norfolköns normaltid|Norfolköns sommartid|||
+zone.meta.Noronha	Fernando de Noronhatid|Fernando de Noronha, normaltid|Fernando de Noronha, sommartid|||
+zone.meta.North_Mariana	|Nordmarianernas tid||||
+zone.meta.Novosibirsk	Novosibirsktid|Novosibirsk, normaltid|Novosibirsk, sommartid|||
+zone.meta.Omsk	Omsktid|Omsk, normaltid|Omsk, sommartid|||
+zone.meta.Pakistan	pakistansk tid|pakistansk normaltid|pakistansk sommartid|||
+zone.meta.Palau	|Palautid||||
+zone.meta.Papua_New_Guinea	|Papua Nya Guineas tid||||
+zone.meta.Paraguay	paraguayansk tid|paraguayansk normaltid|paraguayansk sommartid|||
+zone.meta.Peru	peruansk tid|peruansk normaltid|peruansk sommartid|||
+zone.meta.Philippines	filippinsk tid|filippinsk normaltid|filippinsk sommartid|||
+zone.meta.Phoenix_Islands	|Enderburytid||||
+zone.meta.Pierre_Miquelon	Saint-Pierre-et-Miquelon-tid|Saint-Pierre-et-Miquelon, normaltid|Saint-Pierre-et-Miquelon, sommartid|||
+zone.meta.Pitcairn	|Pitcairntid||||
+zone.meta.Ponape	|Ponapetid||||
+zone.meta.Pyongyang	|Pyongyangtid||||
+zone.meta.Qyzylorda	Qyzylordatid|Qyzylordanormaltid|Qyzylordasommartid|||
+zone.meta.Reunion	|Réuniontid||||
+zone.meta.Rothera	|Rotheratid||||
+zone.meta.Sakhalin	Sachalintid|Sachalin, normaltid|Sachalin, sommartid|||
+zone.meta.Samara	Samaratid|Samaranormaltid|Samarasommartid|||
+zone.meta.Samoa	samoansk tid|samoansk normaltid|samoansk sommartid|||
+zone.meta.Seychelles	|Seychellernatid||||
+zone.meta.Singapore	|Singaporetid||||
+zone.meta.Solomon	|Salomonöarnas tid||||
+zone.meta.South_Georgia	|sydgeorgisk tid||||
+zone.meta.Suriname	|Surinamtid||||
+zone.meta.Syowa	|Syowatid||||
+zone.meta.Tahiti	|Tahititid||||
+zone.meta.Taipei	Taipeitid|Taipei, normaltid|Taipei, sommartid|||
+zone.meta.Tajikistan	|Tadzjikistantid||||
+zone.meta.Tokelau	|Tokelautid||||
+zone.meta.Tonga	Tongatid|Tonga, normaltid|Tonga, sommartid|||
+zone.meta.Truk	|Chuuktid||||
+zone.meta.Turkey	turkisk tid|turkisk normaltid|turkisk sommartid|||
+zone.meta.Turkmenistan	turkmensk tid|turkmensk normaltid|turkmensk sommartid|||
+zone.meta.Tuvalu	|Tuvalutid||||
+zone.meta.Uruguay	uruguayansk tid|uruguayansk normaltid|uruguayansk sommartid|||
+zone.meta.Uzbekistan	uzbekisk tid|uzbekisk normaltid|uzbekisk sommartid|||
+zone.meta.Vanuatu	Vanuatutid|Vanuatu, normaltid|Vanuatu, sommartid|||
+zone.meta.Venezuela	|venezuelansk tid||||
+zone.meta.Vladivostok	Vladivostoktid|Vladivostok, normaltid|Vladivostok, sommartid|||
+zone.meta.Volgograd	Volgogradtid|Volgograd, normaltid|Volgograd, sommartid|||
+zone.meta.Vostok	|Vostoktid||||
+zone.meta.Wake	|Wakeöarnas tid||||
+zone.meta.Wallis	|Wallis- och Futunaöarnas tid||||
+zone.meta.Yakutsk	Jakutsktid|Jakutsk, normaltid|Jakutsk, sommartid|||
+zone.meta.Yekaterinburg	Jekaterinburgtid|Jekaterinburg, normaltid|Jekaterinburg, sommartid|||
+zone.meta.Yukon	|Yukontid||||
+zone.name.Africa/Addis_Ababa	Addis Abeba||||||
+zone.name.Africa/Algiers	Alger||||||
+zone.name.Africa/Cairo	Kairo||||||
+zone.name.Africa/Dar_es_Salaam	Dar es-Salaam||||||
+zone.name.Africa/El_Aaiun	El-Aaiún||||||
+zone.name.Africa/Lome	Lomé||||||
+zone.name.Africa/Ndjamena	N’Djamena||||||
+zone.name.Africa/Sao_Tome	São Tomé||||||
+zone.name.America/Araguaina	Araguaína||||||
+zone.name.America/Argentina/Cordoba	Córdoba||||||
+zone.name.America/Argentina/Jujuy	San Salvador de Jujuy||||||
+zone.name.America/Argentina/Rio_Gallegos	Río Gallegos||||||
+zone.name.America/Argentina/Tucuman	Tucumán||||||
+zone.name.America/Asuncion	Asunción||||||
+zone.name.America/Bahia_Banderas	Bahía de Banderas||||||
+zone.name.America/Belem	Belém||||||
+zone.name.America/Bogota	Bogotá||||||
+zone.name.America/Cancun	Cancún||||||
+zone.name.America/Cayman	Caymanöarna||||||
+zone.name.America/Ciudad_Juarez	Ciudad Juárez||||||
+zone.name.America/Cuiaba	Cuiabá||||||
+zone.name.America/Curacao	Curaçao||||||
+zone.name.America/Eirunepe	Eirunepé||||||
+zone.name.America/Havana	Havanna||||||
+zone.name.America/Indiana/Knox	Knox, Indiana||||||
+zone.name.America/Indiana/Marengo	Marengo, Indiana||||||
+zone.name.America/Indiana/Petersburg	Petersburg, Indiana||||||
+zone.name.America/Indiana/Tell_City	Tell City, Indiana||||||
+zone.name.America/Indiana/Vevay	Vevay, Indiana||||||
+zone.name.America/Indiana/Vincennes	Vincennes, Indiana||||||
+zone.name.America/Indiana/Winamac	Winamac, Indiana||||||
+zone.name.America/Kentucky/Monticello	Monticello, Kentucky||||||
+zone.name.America/Lower_Princes	Lower Prince’s Quarter||||||
+zone.name.America/Maceio	Maceió||||||
+zone.name.America/Mazatlan	Mazatlán||||||
+zone.name.America/Merida	Mérida||||||
+zone.name.America/Mexico_City	Ciudad de México||||||
+zone.name.America/Miquelon	Saint-Pierre||||||
+zone.name.America/Noronha	Fernando de Noronha||||||
+zone.name.America/North_Dakota/Beulah	Beulah, North Dakota||||||
+zone.name.America/North_Dakota/Center	Center, North Dakota||||||
+zone.name.America/North_Dakota/New_Salem	New Salem, North Dakota||||||
+zone.name.America/Santarem	Santarém||||||
+zone.name.America/Sao_Paulo	São Paulo||||||
+zone.name.America/Scoresbysund	Ittoqqortoormiit||||||
+zone.name.America/St_Barthelemy	Saint-Barthélemy||||||
+zone.name.America/St_Johns	Saint John’s||||||
+zone.name.America/St_Kitts	Saint Kitts||||||
+zone.name.America/St_Lucia	Saint Lucia||||||
+zone.name.America/St_Thomas	Saint Thomas||||||
+zone.name.America/St_Vincent	Saint Vincent||||||
+zone.name.America/Thule	Qaanaaq||||||
+zone.name.Antarctica/DumontDUrville	Dumont-d’Urville||||||
+zone.name.Antarctica/Syowa	Showa||||||
+zone.name.Asia/Aqtau	Aktau||||||
+zone.name.Asia/Aqtobe	Aqtöbe||||||
+zone.name.Asia/Ashgabat	Asjchabad||||||
+zone.name.Asia/Baghdad	Bagdad||||||
+zone.name.Asia/Bishkek	Bisjkek||||||
+zone.name.Asia/Chita	Tjita||||||
+zone.name.Asia/Damascus	Damaskus||||||
+zone.name.Asia/Dushanbe	Dusjanbe||||||
+zone.name.Asia/Ho_Chi_Minh	Ho Chi Minh-staden||||||
+zone.name.Asia/Hong_Kong	Hongkong||||||
+zone.name.Asia/Hovd	Chovd||||||
+zone.name.Asia/Kamchatka	Kamtjatka||||||
+zone.name.Asia/Kathmandu	Katmandu||||||
+zone.name.Asia/Khandyga	Chandyga||||||
+zone.name.Asia/Krasnoyarsk	Krasnojarsk||||||
+zone.name.Asia/Macau	Macao||||||
+zone.name.Asia/Muscat	Muskat||||||
+zone.name.Asia/Qostanay	Kostanaj||||||
+zone.name.Asia/Sakhalin	Sachalin||||||
+zone.name.Asia/Tashkent	Tasjkent||||||
+zone.name.Asia/Tehran	Teheran||||||
+zone.name.Asia/Urumqi	Ürümqi||||||
+zone.name.Asia/Yakutsk	Jakutsk||||||
+zone.name.Asia/Yekaterinburg	Jekaterinburg||||||
+zone.name.Asia/Yerevan	Jerevan||||||
+zone.name.Atlantic/Azores	Azorerna||||||
+zone.name.Atlantic/Canary	Kanarieöarna||||||
+zone.name.Atlantic/Cape_Verde	Kap Verde||||||
+zone.name.Atlantic/Faroe	Torshamn||||||
+zone.name.Atlantic/South_Georgia	Sydgeorgien||||||
+zone.name.Atlantic/St_Helena	Sankt Helena||||||
+zone.name.Europe/Athens	Aten||||||
+zone.name.Europe/Belgrade	Belgrad||||||
+zone.name.Europe/Brussels	Bryssel||||||
+zone.name.Europe/Bucharest	Bukarest||||||
+zone.name.Europe/Busingen	Büsingen am Hochrhein||||||
+zone.name.Europe/Chisinau	Chișinău||||||
+zone.name.Europe/Copenhagen	Köpenhamn||||||
+zone.name.Europe/Dublin	|||irländsk sommartid|||
+zone.name.Europe/Helsinki	Helsingfors||||||
+zone.name.Europe/Kyiv	Kiev||||||
+zone.name.Europe/Lisbon	Lissabon||||||
+zone.name.Europe/London	|||brittisk sommartid|||
+zone.name.Europe/Luxembourg	Luxemburg||||||
+zone.name.Europe/Moscow	Moskva||||||
+zone.name.Europe/Prague	Prag||||||
+zone.name.Europe/Rome	Rom||||||
+zone.name.Europe/Tirane	Tirana||||||
+zone.name.Europe/Ulyanovsk	Uljanovsk||||||
+zone.name.Europe/Vatican	Vatikanen||||||
+zone.name.Europe/Vienna	Wien||||||
+zone.name.Europe/Warsaw	Warszawa||||||
+zone.name.Europe/Zurich	Zürich||||||
+zone.name.Indian/Christmas	Julön||||||
+zone.name.Indian/Cocos	Kokosöarna||||||
+zone.name.Indian/Comoro	Komorerna||||||
+zone.name.Indian/Kerguelen	Kerguelenöarna||||||
+zone.name.Indian/Mahe	Mahé||||||
+zone.name.Indian/Maldives	Maldiverna||||||
+zone.name.Indian/Reunion	Réunion||||||
+zone.name.Pacific/Easter	Påskön||||||
+zone.name.Pacific/Galapagos	Galápagos||||||
+zone.name.Pacific/Gambier	Gambieröarna||||||
+zone.name.Pacific/Kanton	Kantonatollen||||||
+zone.name.Pacific/Marquesas	Marquesasöarna||||||
+zone.name.Pacific/Midway	Midwayöarna||||||
+zone.name.Pacific/Noumea	Nouméa||||||
+zone.name.Pacific/Pitcairn	Pitcairnöarna||||||
+zone.name.Pacific/Wallis	Wallisön||||||
+zone.name.UTC	||koordinerad universell tid|||UTC|
+=sv-AX
+date.generic.format.GyMd	y-MM-dd GGGGG
+date.generic.range.GyMd	d=d.M.y–d.M.y GGGGG|G=y-MM-dd GGGGG – y-MM-dd GGGGG|M=d.M.y–d.M.y GGGGG|y=y-MM-dd – y-MM-dd GGGGG
+date.generic.styles	EEEE d MMMM y G|d MMMM y G|d.M.y G|d.M.y G
+date.gregorian.format.GyMd	d.M.y GGGGG
+date.gregorian.range.GyMEd	d=E, d.M.y–E, d.M.y GGGGG|G=E, d.M.y GGGGG–E, d.M.y GGGGG|M=E, d.M.y–E, d.M.y GGGGG|y=E, d.M.y–E, d.M.y GGGGG
+date.gregorian.range.GyMd	d=d.M.y–d.M.y GGGGG|G=d.M.y GGGGG–d.M.y GGGGG|M=d.M.y–d.M.y GGGGG|y=d.M.y–d.M.y GGGGG
+date.gregorian.styles	EEEE d MMMM y|d MMMM y|d.M.y|d.M.y
+=sv-FI
+date.generic.format.Bhm	h:mm B
+date.generic.format.Bhms	h:mm:ss B
+date.generic.format.EBhm	E h:mm B
+date.generic.format.EBhms	E h:mm:ss B
+date.generic.format.EHm	E HH:mm
+date.generic.format.EHms	E HH:mm:ss
+date.generic.format.Ehm	E h:mm a
+date.generic.format.Ehms	E h:mm:ss a
+date.generic.format.GyM	y-MM G
+date.generic.format.GyMd	y-MM-dd GGGGG
+date.generic.format.H	HH
+date.generic.format.Hm	HH:mm
+date.generic.format.Hms	HH:mm:ss
+date.generic.format.MEd	E d/M
+date.generic.format.MMd	d/M
+date.generic.format.MMdd	dd/MM
+date.generic.format.Md	d/M
+date.generic.format.hm	h:mm a
+date.generic.format.hms	h:mm:ss a
+date.generic.format.ms	mm:ss
+date.generic.range.Md	d=d–d/M|M=d/M–d/M
+date.gregorian.format.Bhm	h.mm B
+date.gregorian.format.Bhms	h.mm.ss B
+date.gregorian.format.EBhm	E h.mm B
+date.gregorian.format.EBhms	E h.mm.ss B
+date.gregorian.format.EHm	E HH.mm
+date.gregorian.format.EHms	E HH.mm.ss
+date.gregorian.format.Ehm	E h.mm a
+date.gregorian.format.Ehms	E h.mm.ss a
+date.gregorian.format.GyM	M.y G
+date.gregorian.format.GyMEd	E d.M.y G
+date.gregorian.format.GyMd	d.M.y G
+date.gregorian.format.H	H
+date.gregorian.format.Hm	HH.mm
+date.gregorian.format.Hms	HH.mm.ss
+date.gregorian.format.Hmsv	HH.mm.ss v
+date.gregorian.format.Hmv	HH.mm v
+date.gregorian.format.MEd	E d.M
+date.gregorian.format.MMd	d.M
+date.gregorian.format.MMdd	dd.MM
+date.gregorian.format.Md	d.M
+date.gregorian.format.hm	h.mm a
+date.gregorian.format.hms	h.mm.ss a
+date.gregorian.format.hmsv	h.mm.ss a v
+date.gregorian.format.hmv	h.mm a v
+date.gregorian.format.ms	mm.ss
+date.gregorian.format.yM	L.y
+date.gregorian.format.yMEd	E d.M.y
+date.gregorian.format.yMM	M.y
+date.gregorian.format.yMd	d.M.y
+date.gregorian.range.Bhm	B=h.mm B–h.mm B|h=h.mm–h.mm B|m=h.mm–h.mm B
+date.gregorian.range.GyMEd	d=E d.M.y–E d.M.y GGGGG|G=E d.M.y GGGGG–E d.M.y GGGGG|M=E d.M.y–E d.M.y GGGGG|y=E d.M.y–E d.M.y GGGGG
+date.gregorian.range.GyMd	d=d.M.y–d.M.y GGGGG|G=d.M.y GGGGG–d.M.y GGGGG|M=d.M.y–d.M.y GGGGG|y=d.M.y–d.M.y GGGGG
+date.gregorian.range.Hm	H=H.mm–H.mm|m=HH.mm–HH.mm
+date.gregorian.range.Hmv	H=HH.mm–HH.mm v|m=HH.mm–HH.mm v
+date.gregorian.range.MEd	d=E d.M–E d.M|M=E d.M–E d.M
+date.gregorian.range.Md	d=d–d.M|M=d.M–d.M
+date.gregorian.range.hm	a=h.mm a–h.mm a|h=h.mm–h.mm a|m=h.mm–h.mm a
+date.gregorian.range.hmv	a=h.mm a–h.mm a v|h=h.mm–h.mm a v|m=h.mm–h.mm a v
+date.gregorian.range.yM	M=MMM–MMM y|y=MMMM y–MMMM y
+date.gregorian.range.yMEd	d=E d.M.y–E d.M.y|M=E d.M.y–E d.M.y|y=E d.M.y–E d.M.y
+date.gregorian.range.yMd	d=d–d.M.y|M=d.M–d.M.y|y=d.M.y–d.M.y
+date.gregorian.styles	EEEE d MMMM y|d MMMM y|d MMM y|d.M.y
+date.gregorian.times	HH.mm.ss zzzz|H.mm.ss z|H.mm.ss|H.mm
+symbols.latn	,| |%|+|−|~|×10^|∞|NaN|.||
+unit.narrow.kilometer-per-hour	km/h||{0} km/h

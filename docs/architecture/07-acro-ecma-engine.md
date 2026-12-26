@@ -1,0 +1,160 @@
+# `acro-ecma`: Acrolium's pure-Rust ECMAScript engine
+
+Status 2026-12-26: staged engine on branch `acro-ecma/engine-2026-11`, proposed for merge into `main` by pull request. The sections marked as the 2026-11-03 snapshot describe that date and are kept for history. The engine is not yet used by `acro-script`, which still runs the frozen QuickJS-NG engine through `vendor/rquickjs`.
+
+## Status 2026-12-26
+
+The sections after this one describe the dates in their titles and are kept for history.
+
+- **Conformance:** acro-ecma passes all 54,022 files of Test262 `1ad4043dde692c50c4fe9da7501784ff1526f403`, including `intl402` and `staging`, with none skipped. No file or mode that QuickJS-NG passes fails. Results, digests and the runner's rules are in the [Test262 ledger](../evidence/test262-acro-ledger.md).
+- **Annex B functions in blocks:** such a function gets a `var` binding unless a parameter has its name (B.3.2.1). `arguments` is no exception: only an explicit parameter named `arguments` prevents the binding. A `var arguments` starts as the arguments object, and evaluating the declaration assigns the function.
+- **Modules:** `Runtime::eval_module_phased` returns `ModuleState::Pending` with a handle while a top-level await waits. A host with an event loop asks `Runtime::module_state` again afterwards. The handle has a type of its own, `ModuleEvaluation`, so it cannot be mixed up with a value handle.
+- **Realms:** `Temporal` and `Intl` are built only when the host defines them. A further realm costs about 78 KB of the heap limit. The collector frees it, and its id is used again, once nothing alive belongs to it: no function, regular expression or `ShadowRealm`, no frame, and no native caller that returns to it. Native code must enter another realm through `Vm::in_realm`, which records the caller. Its modules are freed with it.
+- **Heap layout:** an object record is 36 bytes. Environments are 16-byte records in an arena of their own. Closures of the same code share the cells for `length` and `name` until one of them changes. The bytes of an `ArrayBuffer` are in an arena of 8-byte words, which the collector moves without reading, so a byte costs a byte.
+- **Names and shapes:** a collection also frees names, symbols and shapes that no object, compiled code, cache or registry uses. It does so when enough were added since the last sweep, when the host called `collect_garbage`, when most other data has gone and names are more than a quarter of the heap, or when the heap is over half its limit and they are more than an eighth. The lowest free places are used first, so that the tables can shrink. A symbol costs 9 bytes of table and its description.
+- **Weakly held symbols:** a symbol as the key of a WeakMap or WeakSet, or as a target of a WeakRef or FinalizationRegistry, is treated like an object: it does not keep the entry, and a dead one is cleared. Collections look for live symbols only when such a reference exists.
+- **Function `prototype`:** the object is created on first use. Anything that lists, freezes or describes the properties of a function creates it first.
+- **Inline caches:** each `Code` owns its constants and caches. A site can cache an own property, a property of a prototype, an added property, the place of a global in the global object's dictionary, or a binding of the script scope. Sites past 65,535 in one function share a spare cache that is reset at each use.
+- **Collection:** it runs when garbage reaches half the live size, and compacts each arena in place. If only the heap size asked for it and marking finds at most an eighth dead, it stops there and moves nothing. Its scratch memory is one bit per record and cell, with ranks to forward handles, the mark stack, and tables for live WeakMaps.
+- **Memory outside `heap_bytes`:** static data (locales, collation, time zones, Unicode tables), the table of case variants (built once per process) and the date patterns kept for the last 8 pairs of locale and calendar. All are bounded by the data, not by script input. The large static tables hold no pointers (`packed.rs`, `normalization.rs`, `unicode_property.rs`): the loader writes every pointer of a table when a process starts, which makes the table private memory even if nothing reads it.
+- **Generated data** is checked out with LF line ends (`.gitattributes`), because its indexes are byte offsets.
+
+## Status 2026-11-05
+
+Measured on this branch against the pinned Test262 revision `d53ebc8b1931d9f1541e43d59650776e4b766248`. The `test/language` figures are at commit `0281d19e`, unchanged from `7d1dd63f`, and the built-in table is at `29576666`, except RegExp. The oracle is QuickJS-NG `6d46d07d04041b40f4f49eaa7fdebe44c314c699`, the same engine as `vendor/rquickjs`, and its pass count is taken on the same tests. A gap is the number of tests the oracle passes and acro-ecma does not.
+
+- Six-subset gate (Boolean, switch, Math, Array, Object, String): 8,182 of 8,182 oracle passes, 0 regressions.
+- `test/language`: 23,726 tests, 817 skipped as module tests. The oracle passes 22,351 and acro-ecma passes 20,703, a gap of 1,652, measured at `7d1dd63f` (from 1,662 at `47493f19` and 1,730 at `29576666`). acro-ecma passes 4 tests the oracle does not.
+- `test/built-ins`, measured one directory at a time:
+
+| Directory | acro-ecma | Oracle | Gap |
+|---|---|---|---|
+| Promise | 642 | 642 | 0 |
+| Iterator | 653 | 653 | 0 |
+| Atomics | 204 | 205 | 1 |
+| DisposableStack | 92 | 92 | 0 |
+| AsyncDisposableStack | 103 | 103 | 0 |
+| SuppressedError | 21 | 21 | 0 |
+| Function | 488 | 495 | 7 |
+| Map | 202 | 203 | 1 |
+| Set | 380 | 382 | 2 |
+| WeakMap | 140 | 140 | 0 |
+| WeakSet | 84 | 84 | 0 |
+| WeakRef | 28 | 28 | 0 |
+| FinalizationRegistry | 46 | 46 | 0 |
+| BigInt | 75 | 76 | 1 |
+| JSON | 164 | 164 | 0 |
+| Reflect | 153 | 153 | 0 |
+| Proxy | 273 | 273 | 0 |
+| RegExp | 1,577 | 1,866 | 289 |
+| TypedArray | 1,254 | 1,316 | 66 |
+| TypedArrayConstructors | 634 | 662 | 28 |
+| Object | 3,410 | 3,410 | 0 |
+| Array | 3,067 | 3,067 | 0 |
+| ThrowTypeError | 12 | 13 | 1 |
+| Date | 583 | 583 | 0 |
+
+These are measured at commit `29576666`, except `RegExp`, which was measured at `0281d19e`. The RegExp directory now completes in one run; it did not before the repeat and rope fixes. Not measured as full directories: `DataView`, `ArrayBuffer`, `SharedArrayBuffer`, `Uint8Array`, `Float16Array`, and the other built-in directories not in the table, including `String`, `Number`, `Math` and `Error`. The six-subset gate covers part of `Object`, `Array`, `String` and `Math`, but it is a regression gate and not a per-directory measurement.
+
+Known gaps, grouped by area. The language gaps are the ones the handover ranks by size. The built-in gaps are listed by directory in the table above and below.
+
+- Modules and dynamic import: `expressions/dynamic-import` (531 tests) needs a module loader, and the module tests are skipped.
+- Direct eval: `eval-code/direct` (177 tests) has no access to the calling scope. Of the 54 `test/language` gaps whose message is a `super`, `new.target` or private-name rejection, 50 are direct-eval tests: eval code is parsed as a script, so those forms are rejected inside it.
+- Explicit resource management syntax: `using` and `await using` declarations (110 language tests) are not parsed. The `DisposableStack`, `AsyncDisposableStack` and `SuppressedError` built-ins are implemented.
+- Annex B.3.3 function hoisting: `{ function f() {} } f()` throws a ReferenceError where node returns the function.
+- Statement completion values: `47493f19` resets the completion at `if`, loops, `try` and `with`, and isolates `finally` blocks. One `cptn-*` test still fails, `statements/using/cptn-value.js`, because `using` is not parsed.
+- Loop heads: `for-in` and `for-of` head early errors and the TDZ and fresh-binding cases in `for-in` heads. Roughly 96 `test/language` gaps have `for-in`, `for-of` or `statements/for/` in their path at `7d1dd63f`. Initialized `for-in` bindings and rest-element early errors are fixed (`d652eea9`, `7d1dd63f`).
+- Cover grammar early errors: `({ a = 1 })` and a duplicate `__proto__` are accepted outside a pattern.
+- Class private names: async generator private methods are unsupported, and `this?.#x` is rejected as unsupported syntax.
+- Compound assignment reference order: `12183fb1` and `04520b52` fixed the `with` and removed-name cases. No `compound-assignment` test in `test/language` fails at `47493f19`.
+- Built-ins: `Atomics.waitAsync` is not implemented (101 failing tests), and the agent-based `Atomics` tests need `$262.agent`. Float16Array, the DataView float16 methods and `Uint8Array` base64 are not implemented. `Function` has 7 gaps, `TypedArrayConstructors` 28 and `TypedArray` 66; their causes are not all analysed. `Set` has 2 gaps from set-like objects that mutate during the call. Proxy is complete for the pinned revision.
+- Function source text is not kept. `Function.prototype.toString` returns the native form for every function, so the Test262 tests that check a function's source text fail: six of the seven `Function` gaps. Keeping the source needs parser spans, a per-code source reference, and a decision about how its bytes are charged to the heap.
+- Methods and accessors are marked in compiled code (`f4b38921`), so they have no lazy `prototype` object and are not constructors.
+- RegExp: 289 gaps at `0281d19e`. `prototype` 127: the `Symbol.match`, `Symbol.replace`, `Symbol.split`, `Symbol.search` and `Symbol.matchAll` protocol on generic receivers, and the order of `exec` and `flags` reads. `regexp-modifiers` 70: the `(?i:...)` modifier syntax is a SyntaxError. `unicodeSets` 39 and `property-escapes` 7 are all properties of strings in `v` mode, such as `\p{RGI_Emoji}`, which are a SyntaxError. `escape` 19: `RegExp.escape` is not implemented. `named-groups` 7, `lookBehind` 4, `Symbol.species` 4, `match-indices` 1, and 11 top-level tests.
+- Regular expression repeats: a repeat of one character loops over the input (`fae8b18f`). A repeat of a group still recurses once per iteration, and past `MAX_DEPTH` (8,000) an attempt fails silently and reports no match. This is a wrong answer, not an error, and it is open.
+
+Deliberate differences from node: `Promise.any` rejects with an AggregateError that has no own `message`, which the specification does not require, while node adds one. `Iterator.prototype.take` and `drop` throw a RangeError for a limit of `Number.MAX_SAFE_INTEGER + 1`, which Test262 requires and node does not. `Atomics.wait` throws instead of blocking, because the engine runs on a thread that may not block. The engine follows the pinned Test262 and the specification in each case.
+
+## Decision record
+
+- **Rust only.** Acrolium replaces QuickJS-NG with an Acrolium-owned, clean-room engine written from ECMA-262 and Test262. No code from Boa, Nova, Brimstone, QuickJS or V8. These are architectural references only, consistent with the source-reference rule in `AGENTS.md`. Existing pure-Rust engines were assessed and rejected: each trails QuickJS-NG on throughput, and one relies on unsafe garbage collection.
+- **Frozen QuickJS-NG.** `vendor/rquickjs` receives security fixes only until the switch. It is a dev-dependency of `acro-ecma`, used as a differential and benchmark oracle in tests and benches. It must never become a dependency of shipped code.
+- **Objectives.** Beat QuickJS-NG on throughput, memory and robustness, and keep the binary small. Architectural changes are allowed; the implementation technique (interpreter tiers, caches, compilation) is chosen by these objectives alone.
+
+## Invariants
+
+- `#![forbid(unsafe_code)]` in the engine crate. No C, no build script, no dependencies.
+- Panic-freedom on script input:
+  - Heap and register access go through checked lookups that return internal faults.
+  - Release builds use `panic = "abort"`, so a panic reachable from script would be a process crash.
+- No native recursion proportional to script input:
+  - JavaScript-to-JavaScript calls use the VM frame stack.
+  - The parser and compiler are bounded by a nesting count (256) and by a native-stack byte guard (768 KiB). Frame sizes differ greatly between debug and release builds, so the count alone is not enough.
+  - Collector marking, rope flattening and prototype walks are iterative.
+  - The parser builds left-associative chains (`1+1+…`, `a.b.c…`, `f()()…`) without recursion, so expression-tree depth is bounded only by source size. Every pass over expressions must therefore be iterative or stack-guarded: the syntax-tree `Drop`, the free-name, capture and assignment analyses, and binary and logical chain emission use worklists or loops. The remaining recursive emission (member, index and call chains) is stack-guarded and fails as a source error. `tests/deep_nesting.rs` checks this on a 2 MiB thread.
+- **Resource limits** are enforced by the engine itself:
+  - Heap bytes, counted exactly and incrementally, and checked against a full recount at every collection in debug builds.
+  - Register-stack values, frames and native re-entry depth.
+  - An instruction-tick budget, a wall-clock deadline, and a cross-thread `TerminateHandle`. The budget counts back-edges and calls, plus native built-in loop work at 64 units (an element visited, or a code unit compared or copied) per tick. Termination and the deadline are checked at every tick refill, during compilation (every 256 steps), and before parsing and running.
+  - Interrupts and out-of-memory are uncatchable. Stack exhaustion is a catchable `RangeError`.
+- **Staging is explicit.** Syntax outside the supported subset fails before execution with `SourceErrorKind::Unsupported`, never with silent misbehaviour.
+
+## Architecture
+
+| Layer | Module | Notes |
+|---|---|---|
+| Values | `value.rs` | 8-byte NaN-boxed words; heap handles are 32-bit indices tagged in the quiet-NaN space. |
+| Strings | `string.rs`, `heap.rs` | Canonical Latin-1 or UTF-16 storage, so derived equality is JavaScript equality. Concatenations of 64+ units are rope nodes, flattened in place on the first content read. |
+| Heap | `heap.rs` | Struct-of-records objects (36 bytes) with shared hidden-class shapes. Property slots and elements live in two contiguous slabs. Objects past 64 properties become dictionaries. |
+| Collector | `heap.rs` | Exact mark-compact over all arenas, in place, with handle forwarding by bitmap ranks. Runs only at interpreter safepoints, and is inhibited while native code holds raw values. Compaction keeps bounded growth headroom (50%) so appends stay amortized O(1).  Compiled code is collected too: code with no active frame, live closure or enclosing live code is freed and its slot reused, and eval also collects when the code registered since the last collection exceeds the live amount (at least 1,024 slots). |
+| Front end | `lexer.rs`, `parser.rs`, `ast.rs` | Hand-written lexer and recursive-descent parser with automatic semicolon insertion and deterministic error positions. |
+| Compiler | `compiler.rs`, `compiler/emit.rs` | Static scope resolution. Bindings captured by nested functions live in heap environments; everything else is a frame register. Temporal dead-zone checks are skipped when a reference provably follows its declaration. Per-iteration `let` environments are supported. |
+| Bytecode | `bytecode.rs` | 8-byte accumulator/register instructions. Fused compare-and-branch, in-place register increments, and call windows that become the callee frame without copying. |
+| Interpreter | `vm.rs`, `ops.rs` | One dispatch loop that switches frames in place. Monomorphic inline caches cover own properties, depth-one prototypes and add-property transitions. Exception tables drive unwinding. |
+| Built-ins | `builtins.rs` | Growing. The 2026-11-03 row listed the first staged subset; the measured directories are in the 2026-11-05 status. |
+
+### Supported language subset (2026-11-03 snapshot, superseded)
+
+This list is historical. The language gaps that remain are in the 2026-11-05 status.
+
+- **Declarations and statements:**
+  - `var`, `let` and `const` (identifier bindings), function declarations and expressions, arrow functions with lexical `this`, and named function expressions that bind their own name.
+  - `if`, `while`, `do`-`while`, `for(;;)`, labelled `break` and `continue`, `return`, `throw`, and `try`/`catch` without `finally`.
+- **Expressions:**
+  - Object literals with methods and computed keys, and array literals.
+  - All unary, binary, logical, conditional, assignment, compound-assignment and update operators except logical assignment.
+  - `new`, `instanceof`, `in` and `typeof`.
+
+Everything else is reported as `Unsupported`. That includes classes, `switch`, `finally`, destructuring, spread, templates, regular expressions, `for-in`/`of`, generators, async, modules and optional chaining.
+
+### Known semantic limits of this stage (2026-11-03 snapshot)
+
+Several of these limits were lifted after 2026-11-03: the handover's language batches record accessors, private accessors, `defineProperty` and `delete`, and most of the listed syntax is supported. The limits on atom and shape retention and on sparse-array `length` were not re-checked for 2026-11-05. The current gaps are in the 2026-11-05 status.
+
+- Script-level `let` and `const` are visible only within the same script evaluation; cross-script lexical scope is not implemented.
+- All properties are plain writable, enumerable and configurable data properties; there are no accessors, `defineProperty` or `delete`.
+- Atoms and shapes were never collected at this stage (they are since `e9506a4`). Atom interning is charged against the heap limit and fails with out-of-memory when a new name does not fit. So a long session that keeps creating unique property names eventually reaches out-of-memory, and stays there until the runtime is discarded.
+- The heap limit covers all retained memory except the register stack and frame list, which have their own limits. That includes atoms, shapes, dictionaries and compiled code (instructions, constants and inline caches). Hash-table charges follow std's table layout, and a unit test pins them to std's actual growth. A counting allocator measured live bytes within 0.04% of `used_bytes`. Transient memory during one evaluation is not charged: parsing and compiling peak at about 30 bytes per source byte for ordinary code (up to about 65 for dense expressions), and collector scratch is proportional to the live heap. Tokens are lexed on demand rather than stored, and `Stmt` (48 bytes) and `Expr` (32 bytes) box their rare large variants; compile-time assertions keep those sizes.
+- Very sparse array writes are stored as named properties and do not update `length`.
+- Collection is inhibited while a native built-in runs script code (for example `valueOf` during `+`).
+
+## Migration plan
+
+Progress against this plan is recorded in the 2026-11-05 status, not in the table. The E3–E4 built-in work has started, and its measured results are listed there.
+
+| Milestone | Scope |
+|---|---|
+| E0 | Host contract extracted from `acro-script`, plus a recorded frozen baseline. Not started on this branch, because `acro-script` is under active development elsewhere. |
+| E1–E2 | Core heap, collector, parser, compiler and interpreter. **The staged slice is implemented here.** |
+| E3–E4 | Built-in library breadth, RegExp, Date, typed arrays, Proxy and modules. |
+| E5 | Performance tiers. Inline caches and ropes are started here. |
+| E6 | Native DOM host kinds behind the E0 contract. |
+| E7–E8 | ES2026 long tail, hardening, fuzzing, and the full switching gates. |
+| E9 | Switch `acro-script`, delete `vendor/rquickjs`, update `05-javascript-runtime.md`. |
+
+Switching gates (all required):
+- Every Test262 test QuickJS-NG passes also passes on `acro-ecma`.
+- At least 1.3× QuickJS-NG geometric-mean throughput, with no workload below 1.0×.
+- Peak heap at most QuickJS-NG's, and a clean result from fuzzing and fault injection.
+
+See [`docs/evidence/acro-ecma-engine.md`](../evidence/acro-ecma-engine.md) for the measurements.

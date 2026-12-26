@@ -1,0 +1,2645 @@
+=th
+compact.currency.latn.03	¤0K
+compact.currency.latn.04	¤00K
+compact.currency.latn.05	¤000K
+compact.currency.latn.06	¤0M
+compact.currency.latn.07	¤00M
+compact.currency.latn.08	¤000M
+compact.currency.latn.09	¤0B
+compact.currency.latn.10	¤00B
+compact.currency.latn.11	¤000B
+compact.currency.latn.12	¤0T
+compact.currency.latn.13	¤00T
+compact.currency.latn.14	¤000T
+compact.currency.thai.03	¤0K
+compact.currency.thai.04	¤00K
+compact.currency.thai.05	¤000K
+compact.currency.thai.06	¤0M
+compact.currency.thai.07	¤00M
+compact.currency.thai.08	¤000M
+compact.currency.thai.09	¤0B
+compact.currency.thai.10	¤00B
+compact.currency.thai.11	¤000B
+compact.currency.thai.12	¤0T
+compact.currency.thai.13	¤00T
+compact.currency.thai.14	¤000T
+compact.long.latn.03	0 พัน
+compact.long.latn.04	0 หมื่น
+compact.long.latn.05	0 แสน
+compact.long.latn.06	0 ล้าน
+compact.long.latn.07	00 ล้าน
+compact.long.latn.08	000 ล้าน
+compact.long.latn.09	0 พันล้าน
+compact.long.latn.10	0 หมื่นล้าน
+compact.long.latn.11	0 แสนล้าน
+compact.long.latn.12	0 ล้านล้าน
+compact.long.latn.13	00 ล้านล้าน
+compact.long.latn.14	000 ล้านล้าน
+compact.long.thai.03	0 พัน
+compact.long.thai.04	0 หมื่น
+compact.long.thai.05	0 แสน
+compact.long.thai.06	0 ล้าน
+compact.long.thai.07	00 ล้าน
+compact.long.thai.08	000 ล้าน
+compact.long.thai.09	0 พันล้าน
+compact.long.thai.10	0 หมื่นล้าน
+compact.long.thai.11	0 แสนล้าน
+compact.long.thai.12	0 ล้านล้าน
+compact.long.thai.13	00 ล้านล้าน
+compact.long.thai.14	000 ล้านล้าน
+compact.short.latn.03	0K
+compact.short.latn.04	00K
+compact.short.latn.05	000K
+compact.short.latn.06	0M
+compact.short.latn.07	00M
+compact.short.latn.08	000M
+compact.short.latn.09	0B
+compact.short.latn.10	00B
+compact.short.latn.11	000B
+compact.short.latn.12	0T
+compact.short.latn.13	00T
+compact.short.latn.14	000T
+compact.short.thai.03	0K
+compact.short.thai.04	00K
+compact.short.thai.05	000K
+compact.short.thai.06	0M
+compact.short.thai.07	00M
+compact.short.thai.08	000M
+compact.short.thai.09	0B
+compact.short.thai.10	00B
+compact.short.thai.11	000B
+compact.short.thai.12	0T
+compact.short.thai.13	00T
+compact.short.thai.14	000T
+currency-name.latn	{0} {1}
+currency-name.thai	{0} {1}
+currency.AED	เดอร์แฮมสหรัฐอาหรับเอมิเรตส์||
+currency.AFN	อัฟกานิอัฟกานิสถาน||؋
+currency.ALL	เลกแอลเบเนีย||
+currency.AMD	แดรมอาร์เมเนีย||֏
+currency.AOA	กวานซาแองโกลา||Kz
+currency.ARS	เปโซอาร์เจนตินา||$
+currency.AUD	ดอลลาร์ออสเตรเลีย|AU$|$
+currency.AWG	ฟลอรินอารูบา||
+currency.AZN	มานัตอาเซอร์ไบจาน||₼
+currency.BAM	มาร์กบอสเนีย-เฮอร์เซโกวีนา||KM
+currency.BBD	ดอลลาร์บาร์เบโดส||$
+currency.BDT	ตากาบังกลาเทศ||৳
+currency.BHD	ดีนาร์บาห์เรน||
+currency.BIF	ฟรังก์บุรุนดี||
+currency.BMD	ดอลลาร์เบอร์มิวดา||$
+currency.BND	ดอลลาร์บรูไน||$
+currency.BOB	โบลิเวียโนโบลิเวีย||Bs
+currency.BRL	เรียลบราซิล|R$|
+currency.BSD	ดอลลาร์บาฮามาส||$
+currency.BTN	เอ็งกุลตรัมภูฏาน||
+currency.BWP	ปูลาบอตสวานา||P
+currency.BYN	รูเบิลเบลารุส||р.
+currency.BZD	ดอลลาร์เบลีซ||$
+currency.CAD	ดอลลาร์แคนาดา|CA$|$
+currency.CDF	ฟรังก์คองโก||
+currency.CHF	ฟรังก์สวิส||
+currency.CLP	เปโซชิลี||$
+currency.CNY	หยวนจีน|CN¥|¥
+currency.COP	เปโซโคลอมเบีย||$
+currency.CRC	โกลองคอสตาริกา||₡
+currency.CUP	เปโซคิวบา||$
+currency.CVE	เอสคูโดเคปเวิร์ด||
+currency.CZK	โครูนาสาธารณรัฐเช็ก||Kč
+currency.DJF	ฟรังก์จิบูตี||
+currency.DKK	โครนเดนมาร์ก||kr
+currency.DOP	เปโซโดมินิกัน||$
+currency.DZD	ดีนาร์แอลจีเรีย||
+currency.EGP	ปอนด์อียิปต์||E£
+currency.ERN	แนกฟาเอริเทรีย||
+currency.ETB	เบอรร์เอธิโอเปีย||
+currency.EUR	ยูโร|€|
+currency.FJD	ดอลลาร์ฟิจิ||$
+currency.FKP	ปอนด์หมู่เกาะฟอล์กแลนด์||£
+currency.GBP	ปอนด์สเตอร์ลิง (สหราชอาณาจักร)|£|
+currency.GEL	ลารีจอร์เจีย||₾
+currency.GHS	เซดีกานา||GH₵
+currency.GIP	ปอนด์ยิบรอลตาร์||£
+currency.GMD	ดาลาซีแกมเบีย||
+currency.GNF	ฟรังก์กินี||FG
+currency.GTQ	เควตซัลกัวเตมาลา||Q
+currency.GYD	ดอลลาร์กายอานา||$
+currency.HKD	ดอลลาร์ฮ่องกง|HK$|$
+currency.HNL	เลมปิราฮอนดูรัส||L
+currency.HTG	กูร์ดเฮติ||
+currency.HUF	ฟอรินต์ฮังการี||Ft
+currency.IDR	รูเปียห์อินโดนีเซีย||Rp
+currency.ILS	นิวเชเกลอิสราเอล|₪|
+currency.INR	รูปีอินเดีย|₹|
+currency.IQD	ดีนาร์อิรัก||
+currency.IRR	เรียลอิหร่าน||
+currency.ISK	โครนาไอซ์แลนด์||kr
+currency.JMD	ดอลลาร์จาเมกา||$
+currency.JOD	ดีนาร์จอร์แดน||
+currency.JPY	เยนญี่ปุ่น|¥|
+currency.KES	ชิลลิงเคนยา||
+currency.KGS	ซอมคีร์กีซสถาน||⃀
+currency.KHR	เรียลกัมพูชา||៛
+currency.KMF	ฟรังก์คอโมโรส||CF
+currency.KPW	วอนเกาหลีเหนือ||₩
+currency.KRW	วอนเกาหลีใต้|₩|
+currency.KWD	ดีนาร์คูเวต||
+currency.KYD	ดอลลาร์หมู่เกาะเคย์แมน||$
+currency.KZT	เทงเจคาซัคสถาน||₸
+currency.LAK	กีบลาว||₭
+currency.LBP	ปอนด์เลบานอน||L£
+currency.LKR	รูปีศรีลังกา||Rs
+currency.LRD	ดอลลาร์ไลบีเรีย||$
+currency.LSL	โลตีเลโซโท||
+currency.LYD	ดีนาร์ลิเบีย||
+currency.MAD	ดีแรห์มโมร็อกโก||
+currency.MDL	ลิวมอลโดวา||
+currency.MGA	อาเรียรีมาลากาซี||Ar
+currency.MKD	ดีนาร์มาซิโดเนีย||
+currency.MMK	จ๊าตพม่า||K
+currency.MNT	ทูกริกมองโกเลีย||₮
+currency.MOP	ปาตากามาเก๊า||
+currency.MRU	อูกียามอริเตเนีย||
+currency.MUR	รูปีมอริเชียส||Rs
+currency.MVR	รูฟิยามัลดีฟส์||
+currency.MWK	ควาชามาลาวี||
+currency.MXN	เปโซเม็กซิโก|MX$|$
+currency.MYR	ริงกิตมาเลเซีย||RM
+currency.MZN	เมติคัลโมซัมบิก||
+currency.NAD	ดอลลาร์นามิเบีย||$
+currency.NGN	ไนราไนจีเรีย||₦
+currency.NIO	กอร์โดบานิการากัว||C$
+currency.NOK	โครนนอร์เวย์||kr
+currency.NPR	รูปีเนปาล||Rs
+currency.NZD	ดอลลาร์นิวซีแลนด์|NZ$|$
+currency.OMR	เรียลโอมาน||
+currency.PAB	บัลบัวปานามา||
+currency.PEN	ซอลเปรู||
+currency.PGK	กีนาปาปัวนิวกินี||
+currency.PHP	เปโซฟิลิปปินส์||₱
+currency.PKR	รูปีปากีสถาน||Rs
+currency.PLN	ซลอตีโปแลนด์||zł
+currency.PYG	กวารานีปารากวัย||₲
+currency.QAR	เรียลกาตาร์||
+currency.RON	ลิวโรมาเนีย||lei
+currency.RSD	ดีนาร์เซอร์เบีย||
+currency.RUB	รูเบิลรัสเซีย||₽
+currency.RWF	ฟรังก์รวันดา||RF
+currency.SAR	ริยัลซาอุดีอาระเบีย||
+currency.SBD	ดอลลาร์หมู่เกาะโซโลมอน||$
+currency.SCR	รูปีเซเชลส์||
+currency.SDG	ปอนด์ซูดาน||
+currency.SEK	โครนาสวีเดน||kr
+currency.SGD	ดอลลาร์สิงคโปร์||$
+currency.SHP	ปอนด์เซนต์เฮเลนา||£
+currency.SLE	ลีโอนเซียร์ราลีโอน||
+currency.SOS	ชิลลิงโซมาเลีย||
+currency.SRD	ดอลลาร์ซูรินาเม||$
+currency.SSP	ปอนด์ซูดานใต้||£
+currency.STN	ดอบราเซาตูเมและปรินซิปี||Db
+currency.SYP	ปอนด์ซีเรีย||£
+currency.SZL	ลิลันเจนีสวาซิ||
+currency.THB	บาท|฿||บาทไทย
+currency.TJS	โซโมนิทาจิกิสถาน||
+currency.TMT	มานัตเติร์กเมนิสถาน||
+currency.TND	ดีนาร์ตูนิเซีย||
+currency.TOP	พาแองกาตองกา||T$
+currency.TRY	ลีราตุรกี||₺
+currency.TTD	ดอลลาร์ตรินิแดดและโตเบโก||$
+currency.TWD	ดอลลาร์ไต้หวันใหม่|NT$|
+currency.TZS	ชิลลิงแทนซาเนีย||
+currency.UAH	ฮรีฟเนียยูเครน||₴
+currency.UGX	ชิลลิงยูกันดา||
+currency.USD	ดอลลาร์สหรัฐ|US$|$
+currency.UYU	เปโซอุรุกวัย||$
+currency.UZS	ซอมอุซเบกิสถาน||
+currency.VES	โบลีวาร์เวเนซุเอลา|||โบลีวาร์แห่งเวเนซุเอลา
+currency.VND	ดองเวียดนาม|₫|
+currency.VUV	วาตูวานูอาตู||
+currency.WST	ทาลาซามัว||
+currency.XAF	ฟรังก์เซฟาธนาคารรัฐแอฟริกากลาง|FCFA|
+currency.XCD	ดอลลาร์แคริบเบียนตะวันออก|EC$|$
+currency.XCG	กิลเดอร์แคริบเบียน|Cg.|
+currency.XOF	ฟรังก์เซฟาธนาคารกลางรัฐแอฟริกาตะวันตก|F CFA|
+currency.XPF	ฟรังก์ซีเอฟพี|CFPF|
+currency.XXX	ไม่ทราบชื่อสกุลเงิน|||(ไม่ทราบชื่อสกุลเงิน)
+currency.YER	เรียลเยเมน||
+currency.ZAR	แรนด์แอฟริกาใต้||R
+currency.ZMW	ควาชาแซมเบีย||ZK
+currency.ZWG	ทองซิมบับเว||
+date.buddhist.era.a	พ.ศ.
+date.buddhist.era.w	พุทธศักราช
+date.buddhist.format.GyM	M/G y
+date.buddhist.format.GyMEd	E ที่ d/M/G y
+date.buddhist.format.GyMd	d/M/GGGGG y
+date.buddhist.format.MMMMEEEEd	EEEEที่ d MMMM
+date.buddhist.format.MMMMEd	E d MMMM
+date.buddhist.format.yyyyM	M/y
+date.buddhist.format.yyyyMEd	E d/M/y
+date.buddhist.format.yyyyMMM	MMM y
+date.buddhist.format.yyyyMMMEEEEd	EEEEที่ d MMM y
+date.buddhist.format.yyyyMMMEd	E d MMM y
+date.buddhist.format.yyyyMMMM	MMMM y
+date.buddhist.format.yyyyMMMd	d MMM y
+date.buddhist.format.yyyyMd	d/M/y
+date.buddhist.month.fa	ม.ค.|ก.พ.|มี.ค.|เม.ย.|พ.ค.|มิ.ย.|ก.ค.|ส.ค.|ก.ย.|ต.ค.|พ.ย.|ธ.ค.
+date.buddhist.month.fn	ม.ค.|ก.พ.|มี.ค.|เม.ย.|พ.ค.|มิ.ย.|ก.ค.|ส.ค.|ก.ย.|ต.ค.|พ.ย.|ธ.ค.
+date.buddhist.month.fw	มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม
+date.buddhist.period.sa	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=ตอนเช้า|afternoon1=ตอนบ่าย|afternoon2=บ่าย|evening1=ตอนเย็น|evening2=ค่ำ|night1=กลางคืน
+date.buddhist.period.sn	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=เช้า|afternoon1=ช่วงเที่ยง|afternoon2=บ่าย|evening1=เย็น|evening2=ค่ำ|night1=กลางคืน
+date.buddhist.range.Hm	H=H:mm–H:mm|m=H:mm–H:mm
+date.buddhist.range.MEd	d=E d – E d/M|M=E d – E d/M
+date.buddhist.range.MMMEd	d=E d – E d MMM|M=E d MMM – E d MMM
+date.buddhist.range.y	y=y–y
+date.buddhist.range.yM	M=M/y – M/y|y=M/y – M/y
+date.buddhist.range.yMEd	d=E d – E d/M/y|M=E d/M/y – E d/M/y|y=E d/M/y – E d/M/y
+date.buddhist.range.yMMM	M=MMM–MMM y|y=MMM y – MMM y
+date.buddhist.range.yMMMEEEEd	d=EEEEที่ d – EEEEที่ d MMM y|M=EEEEที่ d MMM – EEEEที่ d MMM y|y=EEEEที่ d MMM y – EEEEที่ d MMM y
+date.buddhist.range.yMMMEd	d=E d – E d MMM y|M=E d MMM – E d MMM y|y=E d MMM y – E d MMM y
+date.buddhist.range.yMMMM	M=MMMM–MMMM y|y=MMMM y – MMMM y
+date.buddhist.range.yMMMd	d=d–d MMM y|M=d MMM – d MMM y|y=d MMM y – d MMM y
+date.buddhist.range.yMd	d=d–d/M/y|M=d/M/y – d/M/y|y=d/M/y – d/M/y
+date.buddhist.styles	EEEEที่ d MMMM G y|d MMMM y|d MMM y|d/M/yy
+date.chinese.between	{0} – {1}
+date.chinese.cycle.a	เจี่ยจื่อ|อี๋โฉ่ว|ปิ่งอิ๋น|ติงเหม่า|อู้เฉิน|จี่ซื่อ|เกิงอู้|ซินเว่ย|เหรินเซิน|กุ๋ยโหย่ว|เจ่ียซู|อี๋ฮ่าย|ปิ๋ิ่งจื่อ|ติงโฉ่ว|อู้อิ๋น|จี๋เหม่า|เกิงเฉิน|ซินซื่อ|เหรินอู้|กุ่ยเว่ย|เจี่ยเซิน|อี๋โหย่ว|ปิ่งซู|ติงฮ่าย|อู้จื่อ|จี๋โฉ่ว|เกิงอิ๋น|ซินเหม่า|เหรินเฉิน|กุ่ยซ่อ|เจ่ียอู้|อี่เว่ย|ป่ิงเซิน|ติงโหย่ว|อู้ซู|จี่ฮ่าย|เกิงจื่อ|ซินโฉ่ว|เหรินอิ๋น|กุ๋ยเหม่า|เจี่ยเฉิน|อี่ซ่ือ|ป่ิงอู้|ติงเว่ย|อู้เซิน|จี๋โหย่ว|เกิงซู|ซินฮ่าย|เหรินจ่ือ|กุ๋่ยโฉ่ว|เจี่ยอิ๋น|อ๋ีเหม่า|ปิ่งเฉิน|ติงซื่อ|อู้อู้|จ่ีเว่ย|เกิงเซิน|ซินโหย่ว|เหรินซู|กุ่ยฮ่าย
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Ed	d, E
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	r MMM
+date.chinese.format.GyMMMEEEEd	-
+date.chinese.format.GyMMMEd	r MMM d, E
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	r MMM d
+date.chinese.format.GyMd	-
+date.chinese.format.MEd	MM-dd, E
+date.chinese.format.MMMEEEEd	-
+date.chinese.format.MMMEd	MMM d, E
+date.chinese.format.MMMMd	MMMM d
+date.chinese.format.MMMd	MMM d
+date.chinese.format.Md	MM-dd
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.h	h a
+date.chinese.format.y	r(U)
+date.chinese.format.yyyy	r(U)
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	r-MM-dd, E
+date.chinese.format.yyyyMMM	r MMM
+date.chinese.format.yyyyMMMEEEEd	-
+date.chinese.format.yyyyMMMEd	r MMM d, E
+date.chinese.format.yyyyMMMM	r(U) MMMM
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	r MMM d
+date.chinese.format.yyyyMd	r-MM-dd
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.month.fa	1|2|3|4|5|6|7|8|9|10|11|12
+date.chinese.month.fw	1|2|3|4|5|6|7|8|9|10|11|12
+date.chinese.period.sa	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=ตอนเช้า|afternoon1=ตอนบ่าย|afternoon2=บ่าย|evening1=ตอนเย็น|evening2=ค่ำ|night1=กลางคืน
+date.chinese.period.sn	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=เช้า|afternoon1=ช่วงเที่ยง|afternoon2=บ่าย|evening1=เย็น|evening2=ค่ำ|night1=กลางคืน
+date.chinese.range.Bh	B=h B – h B|h=h–h B
+date.chinese.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.H	H=HH–HH
+date.chinese.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.chinese.range.Hv	H=HH–HH v
+date.chinese.range.M	M=MM–MM
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMMEEEEd	-
+date.chinese.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEEEEd	-
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	EEEE, U MMMM d|U MMMM d|U MMM d|y-M-d
+date.coptic.era.a	AM
+date.coptic.month.fa	เทาท์|บาบา|ฮาเทอร์|เคียฟ|โทบา|อัมเชอร์|บารัมฮัท|บาราเมาดา|บาชันส์|พาโอนา|อีเปป|เมสรา|นาซี
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	เทาท์|บาบา|ฮาเทอร์|เคียฟ|โทบา|อัมเชอร์|บารัมฮัท|บาราเมาดา|บาชันส์|พาโอนา|อีเปป|เมสรา|นาซี
+date.coptic.period.sa	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=ตอนเช้า|afternoon1=ตอนบ่าย|afternoon2=บ่าย|evening1=ตอนเย็น|evening2=ค่ำ|night1=กลางคืน
+date.coptic.period.sn	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=เช้า|afternoon1=ช่วงเที่ยง|afternoon2=บ่าย|evening1=เย็น|evening2=ค่ำ|night1=กลางคืน
+date.dangi.cycle.a	เจี่ยจื่อ|อี๋โฉ่ว|ปิ่งอิ๋น|ติงเหม่า|อู้เฉิน|จี่ซื่อ|เกิงอู้|ซินเว่ย|เหรินเซิน|กุ๋่ยโหย่ว|เจ่ียซู|อี๋ฮ่าย|ปิ๋ิ่งจื่อ|ติงโฉ่ว|อู้อิ๋น|จี๋เหม่า|เกิงเฉิน|ซินซื่อ|เหรินอู้|กุ่ยเว่ย|เจี่ยเซิน|อี๋โหย่ว|ปิ่งซู|ติงฮ่าย|อู้จื่อ|จี๋โฉ่ว|เกิงอิ๋น|ซินเหม่า|เหรินเฉิน|กุ่ยซ่อ|เจ่ียอู้|อี่เว่ย|ป่ิงเซิน|ติงโหย่ว|อู้ซู|จี่ฮ่าย|เกิงจื่อ|ซินโฉ่ว|เหรินอิ๋น|กุ๋ยเหม่า|เจี่ยเฉิน|อี่ซ่ือ|ป่ิงอู้|ติงเว่ย|อู้เซิน|จี๋โหย่ว|เกิงซู|ซินฮ่าย|เหรินจ่ือ|กุ๋่ยโฉ่ว|เจี่ยอิ๋น|อ๋ีเหม่า|ปิ่งเฉิน|ติงซื่อ|อู้อู้|จ่ีเว่ย|เกิงเซิน|ซินโหย่ว|เหรินซู|กุ่ยฮ่าย
+date.dangi.cycle.n	เจี่ยจื่อ|อี๋โฉ่ว|ปิ่งอิ๋น|ติงเหม่า|อู้เฉิน|จี่ซื่อ|เกิงอู้|ซินเว่ย|เหรินเซิน|กุ๋ยโหย่ว|เจ่ียซู|อี๋ฮ่าย|ปิ๋ิ่งจื่อ|ติงโฉ่ว|อู้อิ๋น|จี๋เหม่า|เกิงเฉิน|ซินซื่อ|เหรินอู้|กุ่ยเว่ย|เจี่ยเซิน|อี๋โหย่ว|ปิ่งซู|ติงฮ่าย|อู้จื่อ|จี๋โฉ่ว|เกิงอิ๋น|ซินเหม่า|เหรินเฉิน|กุ่ยซ่อ|เจ่ียอู้|อี่เว่ย|ป่ิงเซิน|ติงโหย่ว|อู้ซู|จี่ฮ่าย|เกิงจื่อ|ซินโฉ่ว|เหรินอิ๋น|กุ๋ยเหม่า|เจี่ยเฉิน|อี่ซ่ือ|ป่ิงอู้|ติงเว่ย|อู้เซิน|จี๋โหย่ว|เกิงซู|ซินฮ่าย|เหรินจ่ือ|กุ๋่ยโฉ่ว|เจี่ยอิ๋น|อ๋ีเหม่า|ปิ่งเฉิน|ติงซื่อ|อู้อู้|จ่ีเว่ย|เกิงเซิน|ซินโหย่ว|เหรินซู|กุ่ยฮ่าย
+date.dangi.cycle.w	เจี่ยจื่อ|อี๋โฉ่ว|ปิ่งอิ๋น|ติงเหม่า|อู้เฉิน|จี่ซื่อ|เกิงอู้|ซินเว่ย|เหรินเซิน|กุ๋ยโหย่ว|เจ่ียซู|อี๋ฮ่าย|ปิ๋ิ่งจื่อ|ติงโฉ่ว|อู้อิ๋น|จี๋เหม่า|เกิงเฉิน|ซินซื่อ|เหรินอู้|กุ่ยเว่ย|เจี่ยเซิน|อี๋โหย่ว|ปิ่งซู|ติงฮ่าย|อู้จื่อ|จี๋โฉ่ว|เกิงอิ๋น|ซินเหม่า|เหรินเฉิน|กุ่ยซ่อ|เจ่ียอู้|อี่เว่ย|ป่ิงเซิน|ติงโหย่ว|อู้ซู|จี่ฮ่าย|เกิงจื่อ|ซินโฉ่ว|เหรินอิ๋น|กุ๋ยเหม่า|เจี่ยเฉิน|อี่ซ่ือ|ป่ิงอู้|ติงเว่ย|อู้เซิน|จี๋โหย่ว|เกิงซู|ซินฮ่าย|เหรินจ่ือ|กุ๋่ยโฉ่ว|เจี่ยอิ๋น|อ๋ีเหม่า|ปิ่งเฉิน|ติงซื่อ|อู้อู้|จ่ีเว่ย|เกิงเซิน|ซินโหย่ว|เหรินซู|กุ่ยฮ่าย
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.period.sa	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=ตอนเช้า|afternoon1=ตอนบ่าย|afternoon2=บ่าย|evening1=ตอนเย็น|evening2=ค่ำ|night1=กลางคืน
+date.dangi.period.sn	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=เช้า|afternoon1=ช่วงเที่ยง|afternoon2=บ่าย|evening1=เย็น|evening2=ค่ำ|night1=กลางคืน
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	เมสเคอเรม|เตเกมท|เฮดาร์|ทาฮ์ซัส|เทอร์|เยคาทิท|เมกาบิต|เมียเซีย|เจนบอต|เซเน|ฮัมเล|เนแฮซ|พากูเมน
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	เมสเคอเรม|เตเกมท|เฮดาร์|ทาฮ์ซัส|เทอร์|เยคาทิท|เมกาบิต|เมียเซีย|เจนบอต|เซเน|ฮัมเล|เนแฮซ|พากูเมน
+date.ethiopic.period.sa	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=ตอนเช้า|afternoon1=ตอนบ่าย|afternoon2=บ่าย|evening1=ตอนเย็น|evening2=ค่ำ|night1=กลางคืน
+date.ethiopic.period.sn	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=เช้า|afternoon1=ช่วงเที่ยง|afternoon2=บ่าย|evening1=เย็น|evening2=ค่ำ|night1=กลางคืน
+date.generic.between	{0} - {1}
+date.generic.era.a	ERA0|ERA1
+date.generic.format.EHm	E HH:mm
+date.generic.format.GyM	M/y G
+date.generic.format.GyMEd	E ที่ d/M/y G
+date.generic.format.GyMd	d/M/y GGGGG
+date.generic.format.Hm	HH:mm
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.MMMMEEEEd	-
+date.generic.format.MMMMEd	-
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.mmss	-
+date.generic.format.y	G y
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEEEEd	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMMEEEEd	-
+date.generic.format.yMMMMEd	-
+date.generic.format.yMMMMd	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	G y
+date.generic.format.yyyyM	M/y G
+date.generic.format.yyyyMEd	E d/M/y GGGGG
+date.generic.format.yyyyMMM	MMM G y
+date.generic.format.yyyyMMMEEEEd	EEEEที่ d MMM G y
+date.generic.format.yyyyMMMEd	E d MMM G y
+date.generic.format.yyyyMMMM	MMMM G y
+date.generic.format.yyyyMMMd	d MMM G y
+date.generic.format.yyyyMd	d/M/y GGGGG
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sa	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=ตอนเช้า|afternoon1=ตอนบ่าย|afternoon2=บ่าย|evening1=ตอนเย็น|evening2=ค่ำ|night1=กลางคืน
+date.generic.period.sn	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=เช้า|afternoon1=ช่วงเที่ยง|afternoon2=บ่าย|evening1=เย็น|evening2=ค่ำ|night1=กลางคืน
+date.generic.range.GyM	G=MM/GGGGG y – MM/GGGGG y|M=M/y – M/y G|y=M/y – M/y G
+date.generic.range.GyMEd	d=E d/M/y – E d/M/y G|G=E d/MM/GGGGG y – E d/MM/GGGGG y|M=E d/M/y – E d/M/y G|y=E d/M/y – E d/M/y G
+date.generic.range.GyMMM	G=MMM G y – MMM G y|M=MMM – MMM G y|y=MMM G y – MMM y
+date.generic.range.GyMd	d=d/M/y – d/M/y G|G=d/MM/GGGGG y – d/MM/GGGGG y|M=d/M/y – d/M/y G|y=d/M/y – d/M/y G
+date.generic.range.H	H=H–H
+date.generic.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.generic.range.Hmv	H=H:mm–H:mm v|m=H:mm–H:mm v
+date.generic.range.Hv	H=H–H v
+date.generic.range.MEd	d=E d/M – E d/M|M=E d/M – E d/M
+date.generic.range.MMM	M=LLL–LLL
+date.generic.range.MMMEd	d=E d MMM – E d MMM|M=E d MMM – E d MMM
+date.generic.range.MMMd	d=d – d MMM|M=d MMM – d MMM
+date.generic.range.y	y=G y–y
+date.generic.range.yM	M=M/y – M/y G|y=M/y – M/y G
+date.generic.range.yMEd	d=E d/M/y – E d/M/y G|M=E d/M/y – E d/M/y G|y=E d/M/y – E d/M/y G
+date.generic.range.yMMM	M=MMM–MMM G y|y=MMM G y – MMM y
+date.generic.range.yMMMEEEEd	d=EEEEที่ d – EEEEที่ d MMM G y|M=EEEEที่ d MMM – EEEEที่ d MMM G y|y=EEEEที่ d MMM G y – EEEEที่ d MMM y
+date.generic.range.yMMMEd	d=E d MMM – E d MMM G y|M=E d MMM – E d MMM G y|y=E d MMM G y – E d MMM y
+date.generic.range.yMMMM	M=MMMM – MMMM G y|y=MMMM G y – MMMM y
+date.generic.range.yMMMMEEEEd	-
+date.generic.range.yMMMMEd	-
+date.generic.range.yMMMMd	-
+date.generic.range.yMMMd	d=d–d MMM G y|M=d MMM – d MMM G y|y=d MMM G y – d MMM y
+date.generic.range.yMd	d=d/M/y – d/M/y G|M=d/M/y – d/M/y G|y=d/M/y – d/M/y G
+date.generic.styles	EEEEที่ d MMMM G y|d MMMM G y|d MMM G y|d/M/y G
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	อาทิตย์|จันทร์|อังคาร|พุธ|พฤหัส|ศุกร์|เสาร์
+date.gregorian.day.fn	อา|จ|อ|พ|พฤ|ศ|ส
+date.gregorian.day.fw	วันอาทิตย์|วันจันทร์|วันอังคาร|วันพุธ|วันพฤหัสบดี|วันศุกร์|วันเสาร์
+date.gregorian.era.a	ก่อน ค.ศ.|ค.ศ.
+date.gregorian.era.w	ปีก่อนคริสตกาล|คริสต์ศักราช
+date.gregorian.format.Bh	h B
+date.gregorian.format.Bhm	h:mm B
+date.gregorian.format.Bhms	h:mm:ss B
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E h B
+date.gregorian.format.EBhm	E h:mm B
+date.gregorian.format.EBhms	E h:mm:ss B
+date.gregorian.format.EHm	E HH:mm น.
+date.gregorian.format.EHms	E HH:mm:ss
+date.gregorian.format.Ed	E d
+date.gregorian.format.Eh	E h a
+date.gregorian.format.Ehm	E h:mm a
+date.gregorian.format.Ehms	E h:mm:ss a
+date.gregorian.format.Gy	G y
+date.gregorian.format.GyM	G y-MM
+date.gregorian.format.GyMEd	E d/M/G y
+date.gregorian.format.GyMMM	MMM G y
+date.gregorian.format.GyMMMEEEEd	EEEEที่ d MMM G y
+date.gregorian.format.GyMMMEd	E d MMM G y
+date.gregorian.format.GyMMMd	d MMM G y
+date.gregorian.format.GyMd	d/M/GGGGG y
+date.gregorian.format.H	HH
+date.gregorian.format.Hm	HH:mm น.
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	HH v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	E d/M
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEEEEd	EEEEที่ d MMM
+date.gregorian.format.MMMEd	E d MMM
+date.gregorian.format.MMMMEEEEd	EEEEที่ d MMMM
+date.gregorian.format.MMMMEd	E d MMMM
+date.gregorian.format.MMMMd	d MMMM
+date.gregorian.format.MMMd	d MMM
+date.gregorian.format.Md	d/M
+date.gregorian.format.d	d
+date.gregorian.format.h	h a
+date.gregorian.format.hm	h:mm a
+date.gregorian.format.hms	h:mm:ss a
+date.gregorian.format.hmsv	h:mm:ss a v
+date.gregorian.format.hmv	h:mm น. a v
+date.gregorian.format.hv	h a v
+date.gregorian.format.mmss	mm:ss
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	M/y
+date.gregorian.format.yMEd	E d/M/y
+date.gregorian.format.yMMM	MMM y
+date.gregorian.format.yMMMEEEEd	EEEEที่ d MMM y
+date.gregorian.format.yMMMEd	E d MMM y
+date.gregorian.format.yMMMM	MMMM y
+date.gregorian.format.yMMMMEEEEd	EEEEที่ d MMMM y
+date.gregorian.format.yMMMMEd	E d MMMM y
+date.gregorian.format.yMMMMd	d MMMM y
+date.gregorian.format.yMMMd	d MMM y
+date.gregorian.format.yMd	d/M/y
+date.gregorian.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.join-at	{1} เวลา {0}|{1} เวลา {0}|{1} {0}|{1} {0}
+date.gregorian.month.fa	ม.ค.|ก.พ.|มี.ค.|เม.ย.|พ.ค.|มิ.ย.|ก.ค.|ส.ค.|ก.ย.|ต.ค.|พ.ย.|ธ.ค.
+date.gregorian.month.fn	ม.ค.|ก.พ.|มี.ค.|เม.ย.|พ.ค.|มิ.ย.|ก.ค.|ส.ค.|ก.ย.|ต.ค.|พ.ย.|ธ.ค.
+date.gregorian.month.fw	มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม
+date.gregorian.period.fa	midnight=เที่ยงคืน|am=AM|noon=เที่ยง|pm=PM|morning1=ในตอนเช้า|afternoon1=ในตอนบ่าย|afternoon2=บ่าย|evening1=ในตอนเย็น|evening2=ค่ำ|night1=กลางคืน
+date.gregorian.period.fn	midnight=เที่ยงคืน|am=a|noon=เที่ยง|pm=p|morning1=เช้า|afternoon1=เที่ยง|afternoon2=บ่าย|evening1=เย็น|evening2=ค่ำ|night1=กลางคืน
+date.gregorian.period.fw	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=ในตอนเช้า|afternoon1=ในตอนบ่าย|afternoon2=บ่าย|evening1=ในตอนเย็น|evening2=ค่ำ|night1=กลางคืน
+date.gregorian.period.sa	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=ตอนเช้า|afternoon1=ตอนบ่าย|afternoon2=บ่าย|evening1=ตอนเย็น|evening2=ค่ำ|night1=กลางคืน
+date.gregorian.period.sn	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=เช้า|afternoon1=ช่วงเที่ยง|afternoon2=บ่าย|evening1=เย็น|evening2=ค่ำ|night1=กลางคืน
+date.gregorian.range.Bh	B=h B – h B|h=h – h B
+date.gregorian.range.Bhm	B=h:mm B – h:mm B|h=h:mm – h:mm B|m=h:mm – h:mm B
+date.gregorian.range.Gy	G=G y – G y|y=G y–y
+date.gregorian.range.GyM	G=MM/GGGGG y – MM/GGGGG y|M=MM/GGGGG y – MM/GGGGG y|y=MM/GGGGG y – MM/GGGGG y
+date.gregorian.range.GyMEd	d=E d/MM/GGGGG y – E d/MM/GGGGG y|G=E d/MM/GGGGG y – E d/MM/GGGGG y|M=E d/MM/GGGGG y – E d/MM/GGGGG y|y=E d/MM/GGGGG y – E d/MM/GGGGG y
+date.gregorian.range.GyMMM	G=MMM G y – MMM G y|M=MMM – MMM G y|y=MMM G y – MMM G y
+date.gregorian.range.GyMMMEd	d=E d MMM – E d MMM G y|G=E d MMM G y – E d MMM G y|M=E d MMM – E d MMM G y|y=E d MMM G y – E d MMM y
+date.gregorian.range.GyMMMd	d=d – d MMM G y|G=d MMM G y – d MMM G y|M=d MMM – d MMM G y|y=d MMM G y – d MMM y
+date.gregorian.range.GyMd	d=d/MM/GGGGG y – d/MM/GGGGG y|G=d/MM/GGGGG y – d/MM/GGGGG y|M=d/MM/GGGGG y – d/MM/GGGGG y|y=d/MM/GGGGG y – d/MM/GGGGG y
+date.gregorian.range.H	H=HH–HH
+date.gregorian.range.Hm	H=HH:mm น. – HH:mm น.|m=HH:mm น. – HH:mm น.
+date.gregorian.range.Hmv	H=H:mm น. – H:mm น. v|m=H:mm น. – H:mm น. v
+date.gregorian.range.Hv	H=HH–HH v
+date.gregorian.range.M	M=M–M
+date.gregorian.range.MEd	d=E d/M – E d/M/|M=E d/M – E d/M
+date.gregorian.range.MMM	M=MMM – MMM
+date.gregorian.range.MMMEEEEd	d=EEEEที่ d – EEEEที่ d MMM|M=EEEEที่ d MMM – EEEEที่ d MMM
+date.gregorian.range.MMMEd	d=E d – E d MMM|M=E d MMM – E d MMM
+date.gregorian.range.MMMd	d=d–d MMM|M=d MMM – d MMM
+date.gregorian.range.Md	d=d/M – d/M|M=d/M – d/M
+date.gregorian.range.d	d=d–d
+date.gregorian.range.h	a=h a – h a|h=h–h a
+date.gregorian.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.gregorian.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=M/y – M/y|y=M/y – M/y
+date.gregorian.range.yMEd	d=E d/M/y – E d/M/y|M=E d/M/y – E d/M/y|y=E d/M/y – E d/M/y
+date.gregorian.range.yMMM	M=MMM–MMM y|y=MMM y – MMM y
+date.gregorian.range.yMMMEEEEd	d=EEEEที่ d – EEEEที่ d MMM y|M=EEEEที่ d MMM – EEEEที่ d MMM y|y=EEEEที่ d MMM y – EEEEที่ d MMM y
+date.gregorian.range.yMMMEd	d=E d MMM – E d MMM y|M=E d MMM – E d MMM y|y=E d MMM y – E d MMM y
+date.gregorian.range.yMMMM	M=MMMM – MMMM y|y=MMMM y – MMMM y
+date.gregorian.range.yMMMMEEEEd	d=EEEEที่ d – EEEEที่ d MMMM G y|M=EEEEที่ d MMMM – EEEEที่ d MMMM G y|y=EEEEที่ d MMMM G y – EEEEที่ d MMMM y
+date.gregorian.range.yMMMMEd	d=E d – E d MMMM y|M=E d MMMM – E d MMMM y|y=E d MMMM y – E d MMMM y
+date.gregorian.range.yMMMMd	d=d–d MMMM y|M=d MMMM – d MMMM y|y=d MMMM y – d MMMM y
+date.gregorian.range.yMMMd	d=d–d MMM y|M=d MMM – d MMM y|y=d MMM y – d MMM y
+date.gregorian.range.yMd	d=d/M/y – d/M/y|M=d/M/y – d/M/y|y=d/M/y – d/M/y
+date.gregorian.styles	EEEEที่ d MMMM G y|d MMMM G y|d MMM y|d/M/yy
+date.gregorian.times	H นาฬิกา mm นาที ss วินาที zzzz|H นาฬิกา mm นาที ss วินาที z|HH:mm:ss|HH:mm
+date.hebrew.era.a	ย.ศ.
+date.hebrew.month.fa	ทิชรี|เฮวาน|กีสเลฟ|เตเวต|เชวัต|อาดาร์ I|อาดาร์|อาดาร์ II|นิสซาน|อิยาร์|สีวัน|ตามูซ|อัฟ|เอลอุล
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	ทิชรี|เฮวาน|กีสเลฟ|เตเวต|เชวัต|อาดาร์ I|อาดาร์|อาดาร์ II|นิสซาน|อิยาร์|สีวัน|ตามูซ|อัฟ|เอลอุล
+date.hebrew.period.sa	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=ตอนเช้า|afternoon1=ตอนบ่าย|afternoon2=บ่าย|evening1=ตอนเย็น|evening2=ค่ำ|night1=กลางคืน
+date.hebrew.period.sn	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=เช้า|afternoon1=ช่วงเที่ยง|afternoon2=บ่าย|evening1=เย็น|evening2=ค่ำ|night1=กลางคืน
+date.indian.era.a	ม.ศ.
+date.indian.month.fa	จิตรา|วิสาขา|เชษฐา|อัษฎา|ศรวณา|พัตรา|อัศวิชา|การติกา|มฤคศิรา|ปุษยา|มาฆะ|ผลคุณี
+date.indian.month.fw	จิตรา|วิสาขา|เชษฐา|อัษฎา|ศรวณา|พัตรา|อัศวิชา|การติกา|มฤคศิรา|ปุษยา|มาฆะ|ผลคุณี
+date.indian.period.sa	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=ตอนเช้า|afternoon1=ตอนบ่าย|afternoon2=บ่าย|evening1=ตอนเย็น|evening2=ค่ำ|night1=กลางคืน
+date.indian.period.sn	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=เช้า|afternoon1=ช่วงเที่ยง|afternoon2=บ่าย|evening1=เย็น|evening2=ค่ำ|night1=กลางคืน
+date.islamic.era.a	ฮ.ศ.|BH
+date.islamic.era.w	ฮิจเราะห์ศักราช|BH
+date.islamic.format.MEd	E, d/M
+date.islamic.month.fa	มุฮัร.|เศาะ.|รอบี I|รอบี II|จุมาดา I|จุมาดา II|เราะ.|ชะอ์.|เราะมะ.|เชาว.|ซุลกิอฺ.|ซุลหิจ.
+date.islamic.month.fw	มุฮะร์รอม|ซอฟาร์|รอบี I|รอบี II|จุมาดา I|จุมาดา II|รอจับ|ชะอะบาน|รอมะดอน|เชาวัล|ซุลกิอฺดะฮฺ|ซุลหิจญะฮฺ
+date.islamic.period.sa	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=ตอนเช้า|afternoon1=ตอนบ่าย|afternoon2=บ่าย|evening1=ตอนเย็น|evening2=ค่ำ|night1=กลางคืน
+date.islamic.period.sn	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=เช้า|afternoon1=ช่วงเที่ยง|afternoon2=บ่าย|evening1=เย็น|evening2=ค่ำ|night1=กลางคืน
+date.japanese.era.a	เมจิ|ทะอิโช|โชวะ|เฮเซ|เรวะ
+date.japanese.era.n	M|T|S|H|R
+date.japanese.format.MEd	E, d/M
+date.japanese.format.yyyyM	M/GGGGG y
+date.japanese.format.yyyyMEd	E d/M/GGGGG y
+date.japanese.format.yyyyMd	d/M/GGGGG y
+date.japanese.month.fa	ม.ค.|ก.พ.|มี.ค.|เม.ย.|พ.ค.|มิ.ย.|ก.ค.|ส.ค.|ก.ย.|ต.ค.|พ.ย.|ธ.ค.
+date.japanese.month.fn	ม.ค.|ก.พ.|มี.ค.|เม.ย.|พ.ค.|มิ.ย.|ก.ค.|ส.ค.|ก.ย.|ต.ค.|พ.ย.|ธ.ค.
+date.japanese.month.fw	มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม
+date.japanese.period.sa	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=ตอนเช้า|afternoon1=ตอนบ่าย|afternoon2=บ่าย|evening1=ตอนเย็น|evening2=ค่ำ|night1=กลางคืน
+date.japanese.period.sn	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=เช้า|afternoon1=ช่วงเที่ยง|afternoon2=บ่าย|evening1=เย็น|evening2=ค่ำ|night1=กลางคืน
+date.japanese.styles	EEEEที่ d MMMM ปีGที่ y|d MMMM ปีG y|d MMM G y|d/M/yy G
+date.persian.era.a	ปีเปอร์เซีย
+date.persian.month.fa	ฟาร์วาร์ดิน|ออร์ดิเบเฮชต์|คอร์แดด|เตอร์|มอร์แดด|ชาหริวาร์|เมฮร์|อะบาน|อะซาร์|เดย์|บาฮ์มาน|เอสฟานด์
+date.persian.month.fw	ฟาร์วาร์ดิน|ออร์ดิเบเฮชต์|คอร์แดด|เตอร์|มอร์แดด|ชาหริวาร์|เมฮร์|อะบาน|อะซาร์|เดย์|บาฮ์มาน|เอสฟานด์
+date.persian.period.sa	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=ตอนเช้า|afternoon1=ตอนบ่าย|afternoon2=บ่าย|evening1=ตอนเย็น|evening2=ค่ำ|night1=กลางคืน
+date.persian.period.sn	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=เช้า|afternoon1=ช่วงเที่ยง|afternoon2=บ่าย|evening1=เย็น|evening2=ค่ำ|night1=กลางคืน
+date.roc.era.a	ปีก่อนไต้หวัน|ไต้หวัน
+date.roc.format.Gy	ปีGที่ y
+date.roc.format.MEd	E, d/M
+date.roc.format.y	ปีGที่ y
+date.roc.format.yyyy	ปีGที่ y
+date.roc.format.yyyyM	M/GGGGG y
+date.roc.format.yyyyMEd	E d/M/GGGGG y
+date.roc.format.yyyyMd	d/M/GGGGG y
+date.roc.month.fa	ม.ค.|ก.พ.|มี.ค.|เม.ย.|พ.ค.|มิ.ย.|ก.ค.|ส.ค.|ก.ย.|ต.ค.|พ.ย.|ธ.ค.
+date.roc.month.fn	ม.ค.|ก.พ.|มี.ค.|เม.ย.|พ.ค.|มิ.ย.|ก.ค.|ส.ค.|ก.ย.|ต.ค.|พ.ย.|ธ.ค.
+date.roc.month.fw	มกราคม|กุมภาพันธ์|มีนาคม|เมษายน|พฤษภาคม|มิถุนายน|กรกฎาคม|สิงหาคม|กันยายน|ตุลาคม|พฤศจิกายน|ธันวาคม
+date.roc.period.sa	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=ตอนเช้า|afternoon1=ตอนบ่าย|afternoon2=บ่าย|evening1=ตอนเย็น|evening2=ค่ำ|night1=กลางคืน
+date.roc.period.sn	midnight=เที่ยงคืน|am=ก่อนเที่ยง|noon=เที่ยง|pm=หลังเที่ยง|morning1=เช้า|afternoon1=ช่วงเที่ยง|afternoon2=บ่าย|evening1=เย็น|evening2=ค่ำ|night1=กลางคืน
+date.roc.styles	EEEEที่ d MMMM ปีGที่ y|d MMMM ปีG y|d MMM G y|d/M/y G
+grouping	1
+list.conjunction.long	{0}และ{1}|{0} {1}|{0} {1}|{0} และ{1}
+list.conjunction.narrow	{0}และ{1}|{0} {1}|{0} {1}|{0} และ{1}
+list.conjunction.short	{0}และ{1}|{0} {1}|{0} {1}|{0} และ{1}
+list.disjunction.long	{0} หรือ {1}|{0}, {1}|{0}, {1}|{0} หรือ {1}
+list.disjunction.narrow	{0}หรือ{1}|{0}, {1}|{0}, {1}|{0} หรือ {1}
+list.disjunction.short	{0}หรือ{1}|{0}, {1}|{0}, {1}|{0} หรือ {1}
+list.unit.long	{0} และ {1}|{0} {1}|{0} {1}|{0} และ {1}
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.short	{0} {1}|{0} {1}|{0} {1}|{0} และ {1}
+name.calendar.buddhist	ปฏิทินพุทธ
+name.calendar.chinese	ปฏิทินจีน
+name.calendar.coptic	ปฏิทินคอปติก
+name.calendar.dangi	ปฏิทินเกาหลี
+name.calendar.ethioaa	ปฏิทินปีโลกเอธิโอเปีย
+name.calendar.ethiopic	ปฏิทินเอธิโอเปีย
+name.calendar.gregory	ปฏิทินเกรกอเรียน
+name.calendar.hebrew	ปฏิทินฮิบรู
+name.calendar.indian	ปฏิทินแห่งชาติอินเดีย
+name.calendar.islamic	ปฏิทินอิสลาม
+name.calendar.islamic-civil	ปฏิทินอิสลามซีวิล
+name.calendar.islamic-umalqura	ปฏิทินอิสลาม (อุมม์อัลกุรา)
+name.calendar.iso8601	ปฏิทิน ISO-8601
+name.calendar.japanese	ปฏิทินญี่ปุ่น
+name.calendar.persian	ปฏิทินเปอร์เชีย
+name.calendar.roc	ปฏิทินไต้หวัน
+name.language.aa	อะฟาร์
+name.language.ab	อับฮาเซีย
+name.language.ace	อาเจะห์
+name.language.ach	อาโคลิ
+name.language.ada	อาแดงมี
+name.language.ady	อะดืยเก
+name.language.ae	อเวสตะ
+name.language.aeb	อาหรับตูนิเซีย
+name.language.af	แอฟริกานส์
+name.language.afh	แอฟริฮีลี
+name.language.agq	อักเฮม
+name.language.ain	ไอนุ
+name.language.ak	อาคาน
+name.language.akk	อักกาด
+name.language.akz	แอละแบมา
+name.language.ale	อาลิวต์
+name.language.aln	เกกแอลเบเนีย
+name.language.am	อัมฮารา
+name.language.an	อารากอน
+name.language.ang	อังกฤษโบราณ
+name.language.ann	โอโบโล
+name.language.anp	อังคิกา
+name.language.ar	อาหรับ
+name.language.ar-001	อาหรับมาตรฐานสมัยใหม่
+name.language.arc	อราเมอิก
+name.language.arn	มาปูเช
+name.language.aro	อาเรานา
+name.language.arp	อาราปาโฮ
+name.language.arq	อาหรับแอลจีเรีย
+name.language.ars	อาหรับนัจญ์ดี
+name.language.arw	อาราวัก
+name.language.ary	อาหรับโมร็อกโก
+name.language.arz	อาหรับพื้นเมืองอียิปต์
+name.language.as	อัสสัม
+name.language.asa	อาซู
+name.language.ase	ภาษามืออเมริกัน
+name.language.ast	อัสตูเรียส
+name.language.atj	อะทิคาเมก
+name.language.av	อาวาร์
+name.language.avk	โคตาวา
+name.language.awa	อวธี
+name.language.ay	ไอย์มารา
+name.language.az	อาเซอร์ไบจาน
+name.language.ba	บัชคีร์
+name.language.bal	บาลูชิ
+name.language.ban	บาหลี
+name.language.bar	บาวาเรีย
+name.language.bas	บาสา
+name.language.bax	บามัน
+name.language.bbc	บาตักโทบา
+name.language.bbj	โคมาลา
+name.language.be	เบลารุส
+name.language.bej	เบจา
+name.language.bem	เบมบา
+name.language.bew	เบตาวี
+name.language.bez	เบนา
+name.language.bfd	บาฟัต
+name.language.bfq	พทคะ
+name.language.bg	บัลแกเรีย
+name.language.bgc	หริยนวี
+name.language.bgn	บาลูจิตะวันตก
+name.language.bho	โภชปุรี
+name.language.bi	บิสลามา
+name.language.bik	บิกอล
+name.language.bin	บินี
+name.language.bjn	บันจาร์
+name.language.bkm	กม
+name.language.bla	สิกสิกา
+name.language.blo	อานี
+name.language.bm	บัมบารา
+name.language.bn	บังกลา
+name.language.bo	ทิเบต
+name.language.bpy	พิศนุปริยะ
+name.language.bqi	บักติยารี
+name.language.br	เบรตัน
+name.language.bra	พัรช
+name.language.brh	บราฮุย
+name.language.brx	โพโฑ
+name.language.bs	บอสเนีย
+name.language.bss	อาโคซี
+name.language.bua	บูเรียต
+name.language.bug	บูกิส
+name.language.bum	บูลู
+name.language.byn	บลิน
+name.language.byv	เมดุมบา
+name.language.ca	คาตาลัน
+name.language.cad	คัดโด
+name.language.car	คาริบ
+name.language.cay	คายูกา
+name.language.cch	แอตแซม
+name.language.ccp	จักม่า
+name.language.ce	เชเชน
+name.language.ceb	เซบู
+name.language.cgg	คีกา
+name.language.ch	ชามอร์โร
+name.language.chb	ชิบชา
+name.language.chg	ชะกะไต
+name.language.chk	ชูก
+name.language.chm	มารี
+name.language.chn	ชินุกจาร์กอน
+name.language.cho	ช็อกทอว์
+name.language.chp	ชิพิวยัน
+name.language.chr	เชอโรกี
+name.language.chy	เชเยนเน
+name.language.ckb	เคิร์ดตอนกลาง
+name.language.clc	ชิลโคติน
+name.language.co	คอร์ซิกา
+name.language.cop	คอปติก
+name.language.cps	กาปิซนอน
+name.language.cr	ครี
+name.language.crg	มิชิฟ
+name.language.crh	ตุรกีไครเมีย
+name.language.crj	ครีตะวันออกเฉียงใต้
+name.language.crk	เพลนส์ครี
+name.language.crl	ครีตะวันออกเฉียงเหนือ
+name.language.crm	มูสครี
+name.language.crr	อัลกอนควินแคโรไลนา
+name.language.crs	ครีโอลเซเซลส์ฝรั่งเศส
+name.language.cs	เช็ก
+name.language.csb	คาซูเบียน
+name.language.csw	สวอมปีครี
+name.language.cu	เชอร์ชสลาวิก
+name.language.cv	ชูวัช
+name.language.cy	เวลส์
+name.language.da	เดนมาร์ก
+name.language.dak	ดาโกทา
+name.language.dar	ดาร์กิน
+name.language.dav	ไททา
+name.language.de	เยอรมัน
+name.language.de-AT	เยอรมัน - ออสเตรีย
+name.language.de-CH	เยอรมันสูง (สวิส)
+name.language.del	เดลาแวร์
+name.language.den	สเลวี
+name.language.dgr	โดกริบ
+name.language.din	ดิงกา
+name.language.dje	ซาร์มา
+name.language.doi	โฑครี
+name.language.dsb	ซอร์เบียตอนล่าง
+name.language.dtp	ดูซุนกลาง
+name.language.dua	ดัวลา
+name.language.dum	ดัตช์กลาง
+name.language.dv	ธิเวหิ
+name.language.dyo	โจลา-ฟอนยี
+name.language.dyu	ดิวลา
+name.language.dz	ซองคา
+name.language.dzg	ดาซากา
+name.language.ebu	เอ็มบู
+name.language.ee	เอเว
+name.language.efi	อีฟิก
+name.language.egl	เอมีเลีย
+name.language.egy	อียิปต์โบราณ
+name.language.eka	อีกาจุก
+name.language.el	กรีก
+name.language.elx	อีลาไมต์
+name.language.en	อังกฤษ
+name.language.en-AU	อังกฤษ - ออสเตรเลีย
+name.language.en-CA	อังกฤษ - แคนาดา
+name.language.en-GB	อังกฤษ - สหราชอาณาจักร
+name.language.en-US	อังกฤษ - สหรัฐอเมริกา
+name.language.enm	อังกฤษกลาง
+name.language.eo	เอสเปรันโต
+name.language.es	สเปน
+name.language.es-419	สเปน - ละตินอเมริกา
+name.language.es-ES	สเปน - ยุโรป
+name.language.es-MX	สเปน - เม็กซิโก
+name.language.esu	ยูพิกกลาง
+name.language.et	เอสโตเนีย
+name.language.eu	บาสก์
+name.language.ewo	อีวันโด
+name.language.ext	เอกซ์เตรมาดูรา
+name.language.fa	เปอร์เซีย
+name.language.fa-AF	ดารี
+name.language.fan	ฟอง
+name.language.fat	ฟันติ
+name.language.ff	ฟูลาห์
+name.language.fi	ฟินแลนด์
+name.language.fil	ฟิลิปปินส์
+name.language.fit	ฟินแลนด์ทอร์เนดาเล็น
+name.language.fj	ฟิจิ
+name.language.fo	แฟโร
+name.language.fon	ฟอน
+name.language.fr	ฝรั่งเศส
+name.language.fr-CA	ฝรั่งเศส - แคนาดา
+name.language.fr-CH	ฝรั่งเศส - สวิส
+name.language.frc	ฝรั่งเศสเคจัน
+name.language.frm	ฝรั่งเศสกลาง
+name.language.fro	ฝรั่งเศสโบราณ
+name.language.frp	อาร์พิตา
+name.language.frr	ฟริเซียนเหนือ
+name.language.frs	ฟริเซียนตะวันออก
+name.language.fur	ฟรูลี
+name.language.fy	ฟริเซียนตะวันตก
+name.language.ga	ไอริช
+name.language.gaa	กา
+name.language.gag	กากาอุซ
+name.language.gan	จีนกั้น
+name.language.gay	กาโย
+name.language.gba	กบายา
+name.language.gbz	ดารีโซโรอัสเตอร์
+name.language.gd	เกลิกสกอต
+name.language.gez	กีซ
+name.language.gil	กิลเบอร์ต
+name.language.gl	กาลิเซีย
+name.language.glk	กิลากี
+name.language.gmh	เยอรมันสูงกลาง
+name.language.gn	กัวรานี
+name.language.goh	เยอรมันสูงโบราณ
+name.language.gon	กอนดิ
+name.language.gor	กอรอนทาโล
+name.language.got	โกธิก
+name.language.grb	เกรโบ
+name.language.grc	กรีกโบราณ
+name.language.gsw	เยอรมันสวิส
+name.language.gu	คุชราต
+name.language.guc	วายู
+name.language.gur	ฟราฟรา
+name.language.guz	กุซซี
+name.language.gv	มานซ์
+name.language.gwi	กวิชอิน
+name.language.ha	เฮาซา
+name.language.hai	ไฮดา
+name.language.hak	จีนแคะ
+name.language.haw	ฮาวาย
+name.language.hax	เฮดาใต้
+name.language.he	ฮิบรู
+name.language.hi	ฮินดี
+name.language.hif	ฮินดีฟิจิ
+name.language.hil	ฮีลีกัยนน
+name.language.hit	ฮิตไตต์
+name.language.hmn	ม้ง
+name.language.ho	ฮีรีโมตู
+name.language.hr	โครเอเชีย
+name.language.hsb	ซอร์เบียตอนบน
+name.language.hsn	จีนเซียง
+name.language.ht	เฮติครีโอล
+name.language.hu	ฮังการี
+name.language.hup	ฮูปา
+name.language.hur	ฮัลโกเมเลม
+name.language.hy	อาร์เมเนีย
+name.language.hz	เฮเรโร
+name.language.ia	อินเตอร์ลิงกัว
+name.language.iba	อิบาน
+name.language.ibb	อิบิบิโอ
+name.language.id	อินโดนีเซีย
+name.language.ie	อินเตอร์ลิงกิว
+name.language.ig	อิกโบ
+name.language.ii	เสฉวนยี่
+name.language.ik	อีนูเปียก
+name.language.ikt	อินุกติตุตแคนาดาตะวันตก
+name.language.ilo	อีโลโก
+name.language.inh	อินกุช
+name.language.io	อีโด
+name.language.is	ไอซ์แลนด์
+name.language.it	อิตาลี
+name.language.iu	อินุกติตุต
+name.language.izh	อินเกรียน
+name.language.ja	ญี่ปุ่น
+name.language.jam	อังกฤษคลีโอลจาเมกา
+name.language.jbo	โลชบัน
+name.language.jgo	อึนกอมบา
+name.language.jmc	มาชาเม
+name.language.jpr	ยิว-เปอร์เซีย
+name.language.jrb	ยิว-อาหรับ
+name.language.jut	จัท
+name.language.jv	ชวา
+name.language.ka	จอร์เจีย
+name.language.kaa	การา-กาลพาก
+name.language.kab	กาไบล
+name.language.kac	กะฉิ่น
+name.language.kaj	คจู
+name.language.kam	คัมบา
+name.language.kaw	กวี
+name.language.kbd	คาบาร์เดีย
+name.language.kbl	คาเนมบู
+name.language.kcg	ทีแยป
+name.language.kde	มาคอนเด
+name.language.kea	คาบูเวอร์เดียนู
+name.language.ken	เกินยาง
+name.language.kfo	โคโร
+name.language.kg	คองโก
+name.language.kgp	เคนก่าง
+name.language.kha	กาสี
+name.language.kho	โคตัน
+name.language.khq	โคย์ราชีนี
+name.language.khw	โควาร์
+name.language.ki	กีกูยู
+name.language.kiu	เคอร์มานิกิ
+name.language.kj	กวนยามา
+name.language.kk	คาซัค
+name.language.kkj	คาโก
+name.language.kl	กรีนแลนด์
+name.language.kln	คาเลนจิน
+name.language.km	เขมร
+name.language.kmb	คิมบุนดู
+name.language.kn	กันนาดา
+name.language.ko	เกาหลี
+name.language.koi	โคมิ-เปียร์เมียค
+name.language.kok	กอนกานี
+name.language.kos	คูสไร
+name.language.kpe	กาแปล
+name.language.kr	คานูรี
+name.language.krc	คาราไช-บัลคาร์
+name.language.kri	คริโอ
+name.language.krj	กินารายอา
+name.language.krl	คารีเลียน
+name.language.kru	กุรุข
+name.language.ks	แคชเมียร์
+name.language.ksb	ชัมบาลา
+name.language.ksf	บาเฟีย
+name.language.ksh	โคโลญ
+name.language.ku	เคิร์ด
+name.language.kum	คูมืยค์
+name.language.kut	คูเทไน
+name.language.kv	โกมิ
+name.language.kw	คอร์นิช
+name.language.kwk	ควักวาลา
+name.language.kxv	กูวี
+name.language.ky	คีร์กีซ
+name.language.la	ละติน
+name.language.lad	ลาดิโน
+name.language.lag	แลนจี
+name.language.lah	ลาฮ์นดา
+name.language.lam	แลมบา
+name.language.lb	ลักเซมเบิร์ก
+name.language.lez	เลซเกีย
+name.language.lfn	ลิงกัวฟรังกาโนวา
+name.language.lg	ยูกันดา
+name.language.li	ลิมเบิร์ก
+name.language.lij	ลิกูเรีย
+name.language.lil	ลิลลูเอต
+name.language.liv	ลิโวเนีย
+name.language.lkt	ลาโกตา
+name.language.lmo	ลอมบาร์ด
+name.language.ln	ลิงกาลา
+name.language.lo	ลาว
+name.language.lol	มองโก
+name.language.lou	ครีโอลุยเซียนา
+name.language.loz	โลซิ
+name.language.lrc	ลูรีเหนือ
+name.language.lsm	ซาเมีย
+name.language.lt	ลิทัวเนีย
+name.language.ltg	ลัตเกล
+name.language.lu	ลูบา-กาตองกา
+name.language.lua	ลูบา-ลูลัว
+name.language.lui	ลุยเซโน
+name.language.lun	ลันดา
+name.language.luo	ลัว
+name.language.lus	มิโซ
+name.language.luy	ลูเยีย
+name.language.lv	ลัตเวีย
+name.language.lzh	จีนคลาสสิก
+name.language.lzz	แลซ
+name.language.mad	มาดูรา
+name.language.maf	มาฟา
+name.language.mag	มคหี
+name.language.mai	ไมถิลี
+name.language.mak	มากาซาร์
+name.language.man	มันดิงกา
+name.language.mas	มาไซ
+name.language.mde	มาบา
+name.language.mdf	มอคชา
+name.language.mdr	มานดาร์
+name.language.men	เมนเด
+name.language.mer	เมรู
+name.language.mfe	มอริสเยน
+name.language.mg	มาลากาซี
+name.language.mga	ไอริชกลาง
+name.language.mgh	มากัววา-มีทโท
+name.language.mgo	เมตา
+name.language.mh	มาร์แชลล์
+name.language.mi	เมารี
+name.language.mic	มิกแมก
+name.language.min	มีนังกาเบา
+name.language.mk	มาซิโดเนีย
+name.language.ml	มาลายาลัม
+name.language.mn	มองโกเลีย
+name.language.mnc	แมนจู
+name.language.mni	มณีปุระ
+name.language.moe	อินนุ-ไอมุน
+name.language.moh	โมฮอว์ก
+name.language.mos	โมซี
+name.language.mr	มราฐี
+name.language.mrj	มารีตะวันตก
+name.language.ms	มาเลย์
+name.language.mt	มอลตา
+name.language.mua	มันดัง
+name.language.mul	หลายภาษา
+name.language.mus	มัสคีกี
+name.language.mwl	มีรันดา
+name.language.mwr	มารวาฑี
+name.language.mwv	เม็นตาไว
+name.language.my	พม่า
+name.language.mye	มยีน
+name.language.myv	เอียร์ซยา
+name.language.mzn	มาซันดารานี
+name.language.na	นาอูรู
+name.language.nan	จีนมินหนาน
+name.language.nap	นาโปลี
+name.language.naq	นามา
+name.language.nb	นอร์เวย์บุคมอล
+name.language.nd	เอ็นเดเบเลเหนือ
+name.language.nds	เยอรมันต่ำ
+name.language.nds-NL	แซกซอนใต้
+name.language.ne	เนปาล
+name.language.new	เนวาร์
+name.language.ng	ดองกา
+name.language.nia	นีอัส
+name.language.niu	นีวเว
+name.language.njo	อ๋าวนากา
+name.language.nl	ดัตช์
+name.language.nl-BE	เฟลมิช
+name.language.nmg	กวาซิโอ
+name.language.nn	นอร์เวย์นีนอสก์
+name.language.nnh	จีมบูน
+name.language.no	นอร์เวย์
+name.language.nog	โนไก
+name.language.non	นอร์สโบราณ
+name.language.nov	โนเวียล
+name.language.nqo	เอ็นโก
+name.language.nr	เอ็นเดเบเลใต้
+name.language.nso	โซโทเหนือ
+name.language.nus	เนือร์
+name.language.nv	นาวาโฮ
+name.language.nwc	เนวาร์ดั้งเดิม
+name.language.ny	เนียนจา
+name.language.nym	เนียมเวซี
+name.language.nyn	เนียนโกเล
+name.language.nyo	นิโอโร
+name.language.nzi	นซิมา
+name.language.oc	อ็อกซิตัน
+name.language.oj	โอจิบวา
+name.language.ojb	โอจิบเวตะวันตกเฉียงเหนือ
+name.language.ojc	โอจิบเวตอนกลาง
+name.language.ojs	ออจิ-ครี
+name.language.ojw	โอจิบเวตะวันตก
+name.language.oka	โอคานากัน
+name.language.om	โอโรโม
+name.language.or	โอดิยา
+name.language.os	ออสเซเตีย
+name.language.osa	โอซากี
+name.language.ota	ตุรกีออตโตมัน
+name.language.pa	ปัญจาบ
+name.language.pag	ปังกาซีนัน
+name.language.pal	ปะห์ลาวี
+name.language.pam	ปัมปังกา
+name.language.pap	ปาเปียเมนโต
+name.language.pau	ปาเลา
+name.language.pcd	ปิการ์
+name.language.pcm	ไนจีเรียนพิดจิน
+name.language.pdc	เยอรมันเพนซิลเวเนีย
+name.language.pdt	เพลาท์ดิช
+name.language.peo	เปอร์เซียโบราณ
+name.language.pfl	เยอรมันพาลาทิเนต
+name.language.phn	ฟินิเชีย
+name.language.pi	บาลี
+name.language.pis	พิดจิน
+name.language.pl	โปแลนด์
+name.language.pms	พีดมอนต์
+name.language.pnt	พอนติก
+name.language.pon	พอห์นเพ
+name.language.pqm	มาเลไซท์-ปัสมาโควดี
+name.language.prg	ปรัสเซีย
+name.language.pro	โปรวองซาลโบราณ
+name.language.ps	พัชโต
+name.language.pt	โปรตุเกส
+name.language.pt-BR	โปรตุเกส - บราซิล
+name.language.pt-PT	โปรตุเกส - ยุโรป
+name.language.qu	เคชวา
+name.language.quc	กีเช
+name.language.qug	ควิชัวไฮแลนด์ชิมโบราโซ
+name.language.raj	ราชสถาน
+name.language.rap	ราปานูอี
+name.language.rar	ราโรทองกา
+name.language.rgn	โรมัณโญ
+name.language.rhg	โรฮิงญา
+name.language.rif	ริฟฟิอัน
+name.language.rm	โรแมนซ์
+name.language.rn	บุรุนดี
+name.language.ro	โรมาเนีย
+name.language.ro-MD	มอลโดวา
+name.language.rof	รอมโบ
+name.language.rom	โรมานี
+name.language.rtm	โรทูมัน
+name.language.ru	รัสเซีย
+name.language.rue	รูซิน
+name.language.rug	โรเวียนา
+name.language.rup	อาโรมาเนีย
+name.language.rw	รวันดา
+name.language.rwk	รวา
+name.language.sa	สันสกฤต
+name.language.sad	ซันดาเว
+name.language.sah	ซาคา
+name.language.sam	อราเมอิกซามาเรีย
+name.language.saq	แซมบูรู
+name.language.sas	ซาซัก
+name.language.sat	สันตาลี
+name.language.saz	เสาราษฏร์
+name.language.sba	กัมเบ
+name.language.sbp	แซงกู
+name.language.sc	ซาร์เดญา
+name.language.scn	ซิซิลี
+name.language.sco	สกอตส์
+name.language.sd	สินธิ
+name.language.sdc	ซาร์ดิเนียซาสซารี
+name.language.sdh	เคอร์ดิชใต้
+name.language.se	ซามิเหนือ
+name.language.see	เซนิกา
+name.language.seh	เซนา
+name.language.sei	เซรี
+name.language.sel	เซลคุป
+name.language.ses	โคย์ราโบโรเซนนี
+name.language.sg	ซันโก
+name.language.sga	ไอริชโบราณ
+name.language.sgs	ซาโมจิเตียน
+name.language.sh	เซอร์โบ-โครเอเชีย
+name.language.shi	ทาเชลีห์ท
+name.language.shn	ไทใหญ่
+name.language.shu	อาหรับ-ชาด
+name.language.si	สิงหล
+name.language.sid	ซิดาโม
+name.language.sk	สโลวัก
+name.language.sl	สโลวีเนีย
+name.language.slh	ลูชูตซีดใต้
+name.language.sli	ไซลีเซียตอนล่าง
+name.language.sly	เซลายาร์
+name.language.sm	ซามัว
+name.language.sma	ซามิใต้
+name.language.smj	ซามิลูเล
+name.language.smn	ซามิอีนารี
+name.language.sms	ซามิสคอลต์
+name.language.sn	โชนา
+name.language.snk	โซนีนเก
+name.language.so	โซมาลี
+name.language.sog	ซอกดีน
+name.language.sq	แอลเบเนีย
+name.language.sr	เซอร์เบีย
+name.language.srn	สรานานตองโก
+name.language.srr	เซแรร์
+name.language.ss	สวาติ
+name.language.ssy	ซาโฮ
+name.language.st	โซโทใต้
+name.language.stq	ฟรีเซียนซัทเธอร์แลนด์
+name.language.str	สเตรตส์ซาลิช
+name.language.su	ซุนดา
+name.language.suk	ซูคูมา
+name.language.sus	ซูซู
+name.language.sux	ซูเมอ
+name.language.sv	สวีเดน
+name.language.sw	สวาฮีลี
+name.language.sw-CD	สวาฮีลี - คองโก
+name.language.swb	โคเมอเรีย
+name.language.syc	ซีเรียแบบดั้งเดิม
+name.language.syr	ซีเรีย
+name.language.szl	ไซลีเซีย
+name.language.ta	ทมิฬ
+name.language.tce	ทัชโชนใต้
+name.language.tcy	ตูลู
+name.language.te	เตลูกู
+name.language.tem	ทิมเน
+name.language.teo	เตโซ
+name.language.ter	เทเรโน
+name.language.tet	เตตุม
+name.language.tg	ทาจิก
+name.language.tgx	ทากิช
+name.language.th	ไทย
+name.language.tht	ทาลทาน
+name.language.ti	ติกริญญา
+name.language.tig	ตีเกร
+name.language.tiv	ทิฟ
+name.language.tk	เติร์กเมน
+name.language.tkl	โตเกเลา
+name.language.tkr	แซคเซอร์
+name.language.tl	ตากาล็อก
+name.language.tlh	คลิงงอน
+name.language.tli	ทลิงกิต
+name.language.tly	ทาลิช
+name.language.tmh	ทามาเชก
+name.language.tn	สวานา
+name.language.to	ตองกา
+name.language.tog	ไนอะซาตองกา
+name.language.tok	โทคิโพนา
+name.language.tpi	ท็อกพิซิน
+name.language.tr	ตุรกี
+name.language.tru	ตูโรโย
+name.language.trv	ทาโรโก
+name.language.ts	ซองกา
+name.language.tsd	ซาโคเนีย
+name.language.tsi	ซิมชีแอน
+name.language.tt	ตาตาร์
+name.language.ttm	ทัชโชนเหนือ
+name.language.ttt	ตัตมุสลิม
+name.language.tum	ทุมบูกา
+name.language.tvl	ตูวาลู
+name.language.tw	ทวิ
+name.language.twq	ตัสซาวัค
+name.language.ty	ตาฮิตี
+name.language.tyv	ตูวา
+name.language.tzm	ทามาไซต์แอตลาสกลาง
+name.language.udm	อุดมูร์ต
+name.language.ug	อุยกูร์
+name.language.uga	ยูการิต
+name.language.uk	ยูเครน
+name.language.umb	อุมบุนดู
+name.language.und	ภาษาที่ไม่รู้จัก
+name.language.ur	อูรดู
+name.language.uz	อุซเบก
+name.language.vai	ไว
+name.language.ve	เวนดา
+name.language.vec	เวเนโต้
+name.language.vep	เวปส์
+name.language.vi	เวียดนาม
+name.language.vls	เฟลมิชตะวันตก
+name.language.vmf	เมน-ฟรานโกเนีย
+name.language.vmw	มากัววา
+name.language.vo	โวลาพึค
+name.language.vot	โวทิก
+name.language.vro	โวโร
+name.language.vun	วุนจู
+name.language.wa	วอลลูน
+name.language.wae	วัลเซอร์
+name.language.wal	โวแลตตา
+name.language.war	วาเรย์
+name.language.was	วาโช
+name.language.wbp	วอล์เพอร์รี
+name.language.wo	โวลอฟ
+name.language.wuu	จีนอู๋
+name.language.xal	คัลมืยค์
+name.language.xh	คะห์โอซา
+name.language.xmf	เมเกรเลีย
+name.language.xnr	กังกรี
+name.language.xog	โซกา
+name.language.yao	เย้า
+name.language.yap	ยัป
+name.language.yav	แยงเบน
+name.language.ybb	เยมบา
+name.language.yi	ยิดดิช
+name.language.yo	โยรูบา
+name.language.yrl	เหงงกาตุ
+name.language.yue	กวางตุ้ง
+name.language.za	จ้วง
+name.language.zap	ซาโปเตก
+name.language.zbl	บลิสซิมโบลส์
+name.language.zea	เซแลนด์
+name.language.zen	เซนากา
+name.language.zgh	ทามาไซต์โมร็อกโกมาตรฐาน
+name.language.zh	จีน
+name.language.zh-Hans	จีนตัวย่อ
+name.language.zh-Hant	จีนตัวเต็ม
+name.language.zu	ซูลู
+name.language.zun	ซูนิ
+name.language.zxx	ไม่มีข้อมูลภาษา
+name.language.zza	ซาซา
+name.long.field.day	วัน
+name.long.field.dayPeriod	ช่วงวัน
+name.long.field.era	สมัย
+name.long.field.hour	ชั่วโมง
+name.long.field.minute	นาที
+name.long.field.month	เดือน
+name.long.field.quarter	ไตรมาส
+name.long.field.second	วินาที
+name.long.field.timeZoneName	เขตเวลา
+name.long.field.weekOfYear	สัปดาห์
+name.long.field.weekday	วันของสัปดาห์
+name.long.field.year	ปี
+name.narrow.field.day	วัน
+name.narrow.field.dayPeriod	ช่วงวัน
+name.narrow.field.era	สมัย
+name.narrow.field.hour	ชม.
+name.narrow.field.minute	นาที
+name.narrow.field.month	เดือน
+name.narrow.field.quarter	ไตรมาส
+name.narrow.field.second	วิ
+name.narrow.field.timeZoneName	เขตเวลา
+name.narrow.field.weekOfYear	สัปดาห์
+name.narrow.field.weekday	วันของสัปดาห์
+name.narrow.field.year	ปี
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	โลก
+name.region.002	แอฟริกา
+name.region.003	อเมริกาเหนือ
+name.region.005	อเมริกาใต้
+name.region.009	โอเชียเนีย
+name.region.011	แอฟริกาตะวันตก
+name.region.013	อเมริกากลาง
+name.region.014	แอฟริกาตะวันออก
+name.region.015	แอฟริกาเหนือ
+name.region.017	แอฟริกากลาง
+name.region.018	แอฟริกาตอนใต้
+name.region.019	อเมริกา
+name.region.021	อเมริกาตอนเหนือ
+name.region.029	แคริบเบียน
+name.region.030	เอเชียตะวันออก
+name.region.034	เอเชียใต้
+name.region.035	เอเชียตะวันออกเฉียงใต้
+name.region.039	ยุโรปใต้
+name.region.053	ออสตราเลเซีย
+name.region.054	เมลานีเซีย
+name.region.057	เขตไมโครนีเซีย
+name.region.061	โปลินีเซีย
+name.region.142	เอเชีย
+name.region.143	เอเชียกลาง
+name.region.145	เอเชียตะวันตก
+name.region.150	ยุโรป
+name.region.151	ยุโรปตะวันออก
+name.region.154	ยุโรปเหนือ
+name.region.155	ยุโรปตะวันตก
+name.region.202	แอฟริกาใต้สะฮารา
+name.region.419	ละตินอเมริกา
+name.region.AC	เกาะแอสเซนชัน
+name.region.AD	อันดอร์รา
+name.region.AE	สหรัฐอาหรับเอมิเรตส์
+name.region.AF	อัฟกานิสถาน
+name.region.AG	แอนติกาและบาร์บูดา
+name.region.AI	แองกวิลลา
+name.region.AL	แอลเบเนีย
+name.region.AM	อาร์เมเนีย
+name.region.AO	แองโกลา
+name.region.AQ	แอนตาร์กติกา
+name.region.AR	อาร์เจนตินา
+name.region.AS	อเมริกันซามัว
+name.region.AT	ออสเตรีย
+name.region.AU	ออสเตรเลีย
+name.region.AW	อารูบา
+name.region.AX	หมู่เกาะโอลันด์
+name.region.AZ	อาเซอร์ไบจาน
+name.region.BA	บอสเนียและเฮอร์เซโกวีนา
+name.region.BB	บาร์เบโดส
+name.region.BD	บังกลาเทศ
+name.region.BE	เบลเยียม
+name.region.BF	บูร์กินาฟาโซ
+name.region.BG	บัลแกเรีย
+name.region.BH	บาห์เรน
+name.region.BI	บุรุนดี
+name.region.BJ	เบนิน
+name.region.BL	เซนต์บาร์เธเลมี
+name.region.BM	เบอร์มิวดา
+name.region.BN	บรูไน
+name.region.BO	โบลิเวีย
+name.region.BQ	เนเธอร์แลนด์แคริบเบียน
+name.region.BR	บราซิล
+name.region.BS	บาฮามาส
+name.region.BT	ภูฏาน
+name.region.BV	เกาะบูเว
+name.region.BW	บอตสวานา
+name.region.BY	เบลารุส
+name.region.BZ	เบลีซ
+name.region.CA	แคนาดา
+name.region.CC	หมู่เกาะโคโคส (คีลิง)
+name.region.CD	คองโก - กินชาซา
+name.region.CF	สาธารณรัฐแอฟริกากลาง
+name.region.CG	คองโก - บราซซาวิล
+name.region.CH	สวิตเซอร์แลนด์
+name.region.CI	โกตดิวัวร์
+name.region.CK	หมู่เกาะคุก
+name.region.CL	ชิลี
+name.region.CM	แคเมอรูน
+name.region.CN	จีน
+name.region.CO	โคลอมเบีย
+name.region.CP	เกาะคลิปเปอร์ตัน
+name.region.CQ	ซาร์ก
+name.region.CR	คอสตาริกา
+name.region.CU	คิวบา
+name.region.CV	เคปเวิร์ด
+name.region.CW	คูราเซา
+name.region.CX	เกาะคริสต์มาส
+name.region.CY	ไซปรัส
+name.region.CZ	เช็ก
+name.region.DE	เยอรมนี
+name.region.DG	ดิเอโกการ์เซีย
+name.region.DJ	จิบูตี
+name.region.DK	เดนมาร์ก
+name.region.DM	โดมินิกา
+name.region.DO	สาธารณรัฐโดมินิกัน
+name.region.DZ	แอลจีเรีย
+name.region.EA	เซวตาและเมลียา
+name.region.EC	เอกวาดอร์
+name.region.EE	เอสโตเนีย
+name.region.EG	อียิปต์
+name.region.EH	ซาฮาราตะวันตก
+name.region.ER	เอริเทรีย
+name.region.ES	สเปน
+name.region.ET	เอธิโอเปีย
+name.region.EU	สหภาพยุโรป
+name.region.EZ	ยูโรโซน
+name.region.FI	ฟินแลนด์
+name.region.FJ	ฟิจิ
+name.region.FK	หมู่เกาะฟอล์กแลนด์
+name.region.FM	ไมโครนีเซีย
+name.region.FO	หมู่เกาะแฟโร
+name.region.FR	ฝรั่งเศส
+name.region.GA	กาบอง
+name.region.GB	สหราชอาณาจักร
+name.region.GD	เกรเนดา
+name.region.GE	จอร์เจีย
+name.region.GF	เฟรนช์เกียนา
+name.region.GG	เกิร์นซีย์
+name.region.GH	กานา
+name.region.GI	ยิบรอลตาร์
+name.region.GL	กรีนแลนด์
+name.region.GM	แกมเบีย
+name.region.GN	กินี
+name.region.GP	กวาเดอลูป
+name.region.GQ	อิเควทอเรียลกินี
+name.region.GR	กรีซ
+name.region.GS	เกาะเซาท์จอร์เจียและหมู่เกาะเซาท์แซนด์วิช
+name.region.GT	กัวเตมาลา
+name.region.GU	กวม
+name.region.GW	กินี-บิสเซา
+name.region.GY	กายอานา
+name.region.HK	เขตปกครองพิเศษฮ่องกงแห่งสาธารณรัฐประชาชนจีน
+name.region.HM	เกาะเฮิร์ดและหมู่เกาะแมกดอนัลด์
+name.region.HN	ฮอนดูรัส
+name.region.HR	โครเอเชีย
+name.region.HT	เฮติ
+name.region.HU	ฮังการี
+name.region.IC	หมู่เกาะคานารี
+name.region.ID	อินโดนีเซีย
+name.region.IE	ไอร์แลนด์
+name.region.IL	อิสราเอล
+name.region.IM	เกาะแมน
+name.region.IN	อินเดีย
+name.region.IO	บริติชอินเดียนโอเชียนเทร์ริทอรี
+name.region.IQ	อิรัก
+name.region.IR	อิหร่าน
+name.region.IS	ไอซ์แลนด์
+name.region.IT	อิตาลี
+name.region.JE	เจอร์ซีย์
+name.region.JM	จาเมกา
+name.region.JO	จอร์แดน
+name.region.JP	ญี่ปุ่น
+name.region.KE	เคนยา
+name.region.KG	คีร์กีซสถาน
+name.region.KH	กัมพูชา
+name.region.KI	คิริบาส
+name.region.KM	คอโมโรส
+name.region.KN	เซนต์คิตส์และเนวิส
+name.region.KP	เกาหลีเหนือ
+name.region.KR	เกาหลีใต้
+name.region.KW	คูเวต
+name.region.KY	หมู่เกาะเคย์แมน
+name.region.KZ	คาซัคสถาน
+name.region.LA	ลาว
+name.region.LB	เลบานอน
+name.region.LC	เซนต์ลูเซีย
+name.region.LI	ลิกเตนสไตน์
+name.region.LK	ศรีลังกา
+name.region.LR	ไลบีเรีย
+name.region.LS	เลโซโท
+name.region.LT	ลิทัวเนีย
+name.region.LU	ลักเซมเบิร์ก
+name.region.LV	ลัตเวีย
+name.region.LY	ลิเบีย
+name.region.MA	โมร็อกโก
+name.region.MC	โมนาโก
+name.region.MD	มอลโดวา
+name.region.ME	มอนเตเนโกร
+name.region.MF	เซนต์มาร์ติน
+name.region.MG	มาดากัสการ์
+name.region.MH	หมู่เกาะมาร์แชลล์
+name.region.MK	มาซิโดเนียเหนือ
+name.region.ML	มาลี
+name.region.MM	เมียนมา (พม่า)
+name.region.MN	มองโกเลีย
+name.region.MO	เขตปกครองพิเศษมาเก๊าแห่งสาธารณรัฐประชาชนจีน
+name.region.MP	หมู่เกาะนอร์เทิร์นมาเรียนา
+name.region.MQ	มาร์ตินีก
+name.region.MR	มอริเตเนีย
+name.region.MS	มอนต์เซอร์รัต
+name.region.MT	มอลตา
+name.region.MU	มอริเชียส
+name.region.MV	มัลดีฟส์
+name.region.MW	มาลาวี
+name.region.MX	เม็กซิโก
+name.region.MY	มาเลเซีย
+name.region.MZ	โมซัมบิก
+name.region.NA	นามิเบีย
+name.region.NC	นิวแคลิโดเนีย
+name.region.NE	ไนเจอร์
+name.region.NF	เกาะนอร์ฟอล์ก
+name.region.NG	ไนจีเรีย
+name.region.NI	นิการากัว
+name.region.NL	เนเธอร์แลนด์
+name.region.NO	นอร์เวย์
+name.region.NP	เนปาล
+name.region.NR	นาอูรู
+name.region.NU	นีอูเอ
+name.region.NZ	นิวซีแลนด์
+name.region.OM	โอมาน
+name.region.PA	ปานามา
+name.region.PE	เปรู
+name.region.PF	เฟรนช์โปลินีเซีย
+name.region.PG	ปาปัวนิวกินี
+name.region.PH	ฟิลิปปินส์
+name.region.PK	ปากีสถาน
+name.region.PL	โปแลนด์
+name.region.PM	แซงปีแยร์และมีเกอลง
+name.region.PN	หมู่เกาะพิตแคร์น
+name.region.PR	เปอร์โตริโก
+name.region.PS	ดินแดนปาเลสไตน์
+name.region.PT	โปรตุเกส
+name.region.PW	ปาเลา
+name.region.PY	ปารากวัย
+name.region.QA	กาตาร์
+name.region.QO	เอาต์ไลอิงโอเชียเนีย
+name.region.RE	เรอูนียง
+name.region.RO	โรมาเนีย
+name.region.RS	เซอร์เบีย
+name.region.RU	รัสเซีย
+name.region.RW	รวันดา
+name.region.SA	ซาอุดีอาระเบีย
+name.region.SB	หมู่เกาะโซโลมอน
+name.region.SC	เซเชลส์
+name.region.SD	ซูดาน
+name.region.SE	สวีเดน
+name.region.SG	สิงคโปร์
+name.region.SH	เซนต์เฮเลนา
+name.region.SI	สโลวีเนีย
+name.region.SJ	สฟาลบาร์และยานไมเอน
+name.region.SK	สโลวะเกีย
+name.region.SL	เซียร์ราลีโอน
+name.region.SM	ซานมาริโน
+name.region.SN	เซเนกัล
+name.region.SO	โซมาเลีย
+name.region.SR	ซูรินาเม
+name.region.SS	ซูดานใต้
+name.region.ST	เซาตูเมและปรินซิปี
+name.region.SV	เอลซัลวาดอร์
+name.region.SX	ซินต์มาร์เทน
+name.region.SY	ซีเรีย
+name.region.SZ	เอสวาตีนี
+name.region.TA	ทริสตันดาคูนา
+name.region.TC	หมู่เกาะเติกส์และหมู่เกาะเคคอส
+name.region.TD	ชาด
+name.region.TF	เฟรนช์เซาเทิร์นเทร์ริทอรีส์
+name.region.TG	โตโก
+name.region.TH	ไทย
+name.region.TJ	ทาจิกิสถาน
+name.region.TK	โตเกเลา
+name.region.TL	ติมอร์-เลสเต
+name.region.TM	เติร์กเมนิสถาน
+name.region.TN	ตูนิเซีย
+name.region.TO	ตองกา
+name.region.TR	ตุรกี
+name.region.TT	ตรินิแดดและโตเบโก
+name.region.TV	ตูวาลู
+name.region.TW	ไต้หวัน
+name.region.TZ	แทนซาเนีย
+name.region.UA	ยูเครน
+name.region.UG	ยูกันดา
+name.region.UM	หมู่เกาะรอบนอกของสหรัฐอเมริกา
+name.region.UN	สหประชาชาติ
+name.region.US	สหรัฐอเมริกา
+name.region.UY	อุรุกวัย
+name.region.UZ	อุซเบกิสถาน
+name.region.VA	นครวาติกัน
+name.region.VC	เซนต์วินเซนต์และเกรนาดีนส์
+name.region.VE	เวเนซุเอลา
+name.region.VG	หมู่เกาะบริติชเวอร์จิน
+name.region.VI	หมู่เกาะเวอร์จินของสหรัฐอเมริกา
+name.region.VN	เวียดนาม
+name.region.VU	วานูอาตู
+name.region.WF	วาลลิสและฟุตูนา
+name.region.WS	ซามัว
+name.region.XA	สำเนียงไม่จริง
+name.region.XB	Bidi ไม่จริง
+name.region.XK	โคโซโว
+name.region.YE	เยเมน
+name.region.YT	มายอต
+name.region.ZA	แอฟริกาใต้
+name.region.ZM	แซมเบีย
+name.region.ZW	ซิมบับเว
+name.region.ZZ	ภูมิภาคที่ไม่รู้จัก
+name.script.Adlm	อัดลัม
+name.script.Afak	อะฟาคา
+name.script.Aghb	แอลเบเนีย คอเคเซีย
+name.script.Arab	อาหรับ
+name.script.Aran	นาสตาลิก
+name.script.Armi	อิมพีเรียล อราเมอิก
+name.script.Armn	อาร์เมเนีย
+name.script.Avst	อเวสตะ
+name.script.Bali	บาหลี
+name.script.Bamu	บามุม
+name.script.Bass	บัสซา
+name.script.Batk	บาตัก
+name.script.Beng	เบงกาลี
+name.script.Blis	บลิสซิมโบลส์
+name.script.Bopo	ปอพอมอฟอ
+name.script.Brah	พราหมี
+name.script.Brai	เบรลล์
+name.script.Bugi	บูกิส
+name.script.Buhd	บูฮิด
+name.script.Cakm	จักม่า
+name.script.Cans	อักษรพยางค์ของชาวอะบอริจินในแคนาดา
+name.script.Cari	คาเรีย
+name.script.Cham	จาม
+name.script.Cher	เชอโรกี
+name.script.Cirt	เซิร์ท
+name.script.Copt	คอปติก
+name.script.Cprt	ไซเปรียท
+name.script.Cyrl	ซีริลลิก
+name.script.Cyrs	เชอร์ชสลาโวนิกซีริลลิกโบราณ
+name.script.Deva	เทวนาครี
+name.script.Dsrt	เดเซเรท
+name.script.Dupl	ชวเลขดัปโลยัน
+name.script.Egyd	ดีโมติกอียิปต์
+name.script.Egyh	เฮียราติกอียิปต์
+name.script.Egyp	เฮียโรกลิฟส์อียิปต์
+name.script.Elba	เอลบ์ซาน
+name.script.Ethi	เอธิโอปิก
+name.script.Geok	คัตซูรีจอร์เจีย
+name.script.Geor	จอร์เจีย
+name.script.Glag	กลาโกลิติก
+name.script.Goth	โกธิก
+name.script.Gran	คฤณห์
+name.script.Grek	กรีก
+name.script.Gujr	คุชราต
+name.script.Guru	กูร์มูคี
+name.script.Hanb	จีนกลาง
+name.script.Hang	ฮันกึล
+name.script.Hani	ฮั่น
+name.script.Hano	ฮานูโนโอ
+name.script.Hans	ตัวย่อ
+name.script.Hant	ตัวเต็ม
+name.script.Hebr	ฮีบรู
+name.script.Hira	ฮิระงะนะ
+name.script.Hluw	อักขระอานาโตเลีย
+name.script.Hmng	ปาเฮาห์ม้ง
+name.script.Hrkt	คะตะกะนะหรือฮิระงะนะ
+name.script.Hung	ฮังการีโบราณ
+name.script.Inds	อินดัส
+name.script.Ital	อิตาลีโบราณ
+name.script.Jamo	จาโม
+name.script.Java	ชวา
+name.script.Jpan	ญี่ปุ่น
+name.script.Jurc	จูร์เชน
+name.script.Kali	คยาห์
+name.script.Kana	คะตะกะนะ
+name.script.Khar	ขโรษฐี
+name.script.Khmr	เขมร
+name.script.Khoj	คอจคี
+name.script.Knda	กันนาดา
+name.script.Kore	เกาหลี
+name.script.Kpel	เปลเล
+name.script.Kthi	กายติ
+name.script.Lana	ล้านนา
+name.script.Laoo	ลาว
+name.script.Latf	ลาติน - ฟรังเตอร์
+name.script.Latg	ลาติน - แกลิก
+name.script.Latn	ละติน
+name.script.Lepc	เลปชา
+name.script.Limb	ลิมบู
+name.script.Lina	ลีเนียร์เอ
+name.script.Linb	ลีเนียร์บี
+name.script.Lisu	เฟรเซอร์
+name.script.Loma	โลมา
+name.script.Lyci	ไลเซีย
+name.script.Lydi	ลีเดีย
+name.script.Mahj	มหาชนี
+name.script.Mand	แมนเดียน
+name.script.Mani	มานิแชน
+name.script.Maya	มายาไฮโรกลิฟส์
+name.script.Mend	เมนเด
+name.script.Merc	เคอร์ซีฟ-เมโรอิติก
+name.script.Mero	เมโรติก
+name.script.Mlym	มาลายาลัม
+name.script.Modi	โมฑี
+name.script.Mong	มองโกเลีย
+name.script.Moon	มูน
+name.script.Mroo	มโร
+name.script.Mtei	เมเทมาเยก
+name.script.Mymr	พม่า
+name.script.Narb	อาระเบียเหนือโบราณ
+name.script.Nbat	นาบาทาเอียน
+name.script.Nkgb	กีบา-นาซี
+name.script.Nkoo	เอ็นโก
+name.script.Nshu	นุซุ
+name.script.Ogam	โอคัม
+name.script.Olck	โอลชิกิ
+name.script.Orkh	ออร์คอน
+name.script.Orya	โอริยา
+name.script.Osma	ออสมันยา
+name.script.Palm	พาลไมรีน
+name.script.Pauc	ป่อจิ้งฮอ
+name.script.Perm	เปอร์มิกโบราณ
+name.script.Phag	ฟากส์-ปา
+name.script.Phli	ปะห์ลาวีอินสคริปชันแนล
+name.script.Phlp	ปะห์ลาวีซอลเตอร์
+name.script.Phlv	ปะห์ลาวีบุ๊ก
+name.script.Phnx	ฟินิเชีย
+name.script.Plrd	สัทศาสตร์พอลลาร์ด
+name.script.Prti	พาร์เทียอินสคริปชันแนล
+name.script.Rjng	เรจัง
+name.script.Rohg	ฮะนีฟี
+name.script.Roro	รองโกรองโก
+name.script.Runr	รูนิก
+name.script.Samr	ซามาเรีย
+name.script.Sara	ซาราติ
+name.script.Sarb	อาระเบียใต้โบราณ
+name.script.Saur	โสวรัสตระ
+name.script.Sgnw	ไซน์ไรติ้ง
+name.script.Shaw	ซอเวียน
+name.script.Shrd	ชาราดา
+name.script.Sidd	สิทธัม
+name.script.Sind	คุดาวาดี
+name.script.Sinh	สิงหล
+name.script.Sora	โสราสมเป็ง
+name.script.Sund	ซุนดา
+name.script.Sylo	ซิโลตินากรี
+name.script.Syrc	ซีเรีย
+name.script.Syre	ซีเรียเอสทรานจีโล
+name.script.Syrj	ซีเรียตะวันตก
+name.script.Syrn	ซีเรียตะวันออก
+name.script.Tagb	ตักบันวา
+name.script.Takr	ทาครี
+name.script.Tale	ไทเล
+name.script.Talu	ไทลื้อใหม่
+name.script.Taml	ทมิฬ
+name.script.Tang	ตันกัท
+name.script.Tavt	ไทเวียต
+name.script.Telu	เตลูกู
+name.script.Teng	เทงกวาร์
+name.script.Tfng	ทิฟินาก
+name.script.Tglg	ตากาล็อก
+name.script.Thaa	ทานา
+name.script.Thai	ไทย
+name.script.Tibt	ทิเบต
+name.script.Tirh	เทอฮุทา
+name.script.Ugar	ยูการิต
+name.script.Vaii	ไว
+name.script.Visp	คำพูดที่มองเห็นได้
+name.script.Wara	วารังกสิติ
+name.script.Wole	โอลีเอ
+name.script.Xpeo	เปอร์เซียโบราณ
+name.script.Xsux	อักษรรูปลิ่มสุเมเรีย-อัคคาเดีย
+name.script.Yiii	ยิ
+name.script.Zinh	อินเฮอริต
+name.script.Zmth	เครื่องหมายทางคณิตศาสตร์
+name.script.Zsye	อีโมจิ
+name.script.Zsym	สัญลักษณ์
+name.script.Zxxx	ไม่มีภาษาเขียน
+name.script.Zyyy	สามัญ
+name.script.Zzzz	ตัวอักษรที่ไม่รู้จัก
+name.short.field.day	วัน
+name.short.field.dayPeriod	ช่วงวัน
+name.short.field.era	สมัย
+name.short.field.hour	ชม.
+name.short.field.minute	นาที
+name.short.field.month	เดือน
+name.short.field.quarter	ไตรมาส
+name.short.field.second	วิ
+name.short.field.timeZoneName	โซน
+name.short.field.weekOfYear	สัปดาห์
+name.short.field.weekday	วันของสัปดาห์
+name.short.field.year	ปี
+name.short.language.az	อะเซอรี
+name.short.language.en-GB	อังกฤษ - อังกฤษ
+name.short.language.en-US	อังกฤษ - สหรัฐฯ
+name.short.region.HK	ฮ่องกง
+name.short.region.MO	มาเก๊า
+name.short.region.PS	ปาเลสไตน์
+name.short.region.US	สหรัฐฯ
+name.variant.1606NICT	ปลายยุคกลางฝรั่งเศสถึงปี ค.ศ. 1606
+name.variant.1694ACAD	ตอนต้นยุคใหม่ฝรั่งเศส
+name.variant.1901	เยอรมันออร์โธกราฟีดั้งเดิม
+name.variant.1959ACAD	วิชาการ
+name.variant.1994	อักขระเรเซียนมาตราฐาน
+name.variant.1996	เยอรมันออร์โธกราฟีปี 1996
+name.variant.ALALC97	การถอดอักษรเป็นอักษรโรมันตามเกณฑ์ของสมาคมห้องสมุดอเมริกันและห้องสมุดรัฐสภา ฉบับพิมพ์ปี 1997
+name.variant.ALUKU	ภาษาพื้นเมืองอลูคู
+name.variant.AREVELA	อาร์เมเนียตะวันออก
+name.variant.AREVMDA	อาร์เมเนียตะวันตก
+name.variant.BAKU1926	ตัวอักษรละตินเตอร์กิกแบบครบวงจร
+name.variant.BAUDDHA	พระพุทธเจ้า
+name.variant.BISCAYAN	บิสคายัน
+name.variant.BISKE	ภาษาพื้นเมืองซานจอร์โจ/บิลา
+name.variant.BOHORIC	ตัวอักษรโบโฮริช
+name.variant.BOONT	บูนทลิ่ง
+name.variant.DAJNKO	ตัวอักษรดายนชิซา
+name.variant.EMODENG	อังกฤษสมัยใหม่ตอนต้น
+name.variant.FONIPA	สัทอักษรสากล
+name.variant.FONUPA	สัทอักษร UPA
+name.variant.FONXSAMP	ฟอนซ์แซมพ์
+name.variant.HEPBURN	การถอดอักษรแบบเฮปเบิร์น
+name.variant.HOGNORSK	ภาษานอร์วิเจียนสูง
+name.variant.ITIHASA	อิติหาสะ
+name.variant.JAUER	เยาเออร์
+name.variant.JYUTPING	ระบบถอดอักษรแบบยวึดพิง
+name.variant.KKCOR	อักขรวิธีสามัญ
+name.variant.KSCOR	อักขรวิธีมาตรฐาน
+name.variant.LAUKIKA	ลัวกิกา
+name.variant.LIPAW	ภาษาพื้นเมืองลิโพวาซของเรเซียน
+name.variant.LUNA1918	ลูน่า 1918
+name.variant.METELKO	ตัวอักษรเมเตวชิซา
+name.variant.MONOTON	โมโนโทนิก
+name.variant.NDYUKA	ดิวคา
+name.variant.NEDIS	ภาษาพื้นเมืองนาทิโซเน
+name.variant.NJIVA	ภาษาพื้นเมืองจนีวา/นจีวา
+name.variant.NULIK	โวลาพึคสมัยใหม่
+name.variant.OSOJS	ภาษาพื้นเมืองโอเซียคโค/โอโซยาเน
+name.variant.PAMAKA	ภาษาพื้นเมืองพามาคา
+name.variant.PETR1708	พีท 1708
+name.variant.PINYIN	พินอิน
+name.variant.POLYTON	โพลีโทนิก
+name.variant.POSIX	คอมพิวเตอร์
+name.variant.PUTER	พิวเตอร์
+name.variant.REVISED	ออร์โธกราฟิปรับปรุง
+name.variant.RIGIK	โวลาพึคดั้งเดิม
+name.variant.ROZAJ	เรเซียน
+name.variant.RUMGR	รัมกร์
+name.variant.SAAHO	ซาโฮ
+name.variant.SCOTLAND	ภาษาอังกฤษมาตราฐานสก๊อต
+name.variant.SCOUSE	สเกาส์
+name.variant.SOLBA	ภาษาพื้นเมืองสโตวีซซา/โซลบีกา
+name.variant.SURMIRAN	ซูร์มิราน
+name.variant.SURSILV	ซูร์ซีลฟ์
+name.variant.SUTSILV	ซุตซีลฟ์
+name.variant.TARASK	ทาราซเคียวิซาออร์โธกราฟี
+name.variant.UCCOR	อักขรวิธีแบบครบวงจร
+name.variant.UCRCOR	อักขรวิธีแบบปรับปรุงครบวงจร
+name.variant.ULSTER	อัลสเตอร์
+name.variant.VAIDIKA	เวดิคา
+name.variant.VALENCIA	วาเลนเซีย
+name.variant.VALLADER	วัลลาเดอร์
+name.variant.WADEGILE	การถอดอักษรแบบเวด-ไจลส์
+nu	latn|thai
+patterns.latn	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}-{1}
+patterns.thai	#,##0.###|#,##0%|¤#,##0.00|¤ #,##0.00|¤#,##0.00;(¤#,##0.00)|¤ #,##0.00;(¤ #,##0.00)|{0}-{1}
+relative.long.day.auto	-2=เมื่อวานซืน|-1=เมื่อวาน|0=วันนี้|1=พรุ่งนี้|2=มะรืนนี้
+relative.long.day.future	ในอีก {0} วัน
+relative.long.day.past	{0} วันที่ผ่านมา
+relative.long.hour.auto	0=ชั่วโมงนี้
+relative.long.hour.future	ในอีก {0} ชั่วโมง
+relative.long.hour.past	{0} ชั่วโมงที่ผ่านมา
+relative.long.minute.auto	0=นาทีนี้
+relative.long.minute.future	ในอีก {0} นาที
+relative.long.minute.past	{0} นาทีที่ผ่านมา
+relative.long.month.auto	-1=เดือนที่แล้ว|0=เดือนนี้|1=เดือนหน้า
+relative.long.month.future	ในอีก {0} เดือน
+relative.long.month.past	{0} เดือนที่ผ่านมา
+relative.long.quarter.auto	-1=ไตรมาสที่แล้ว|0=ไตรมาสนี้|1=ไตรมาสหน้า
+relative.long.quarter.future	ในอีก {0} ไตรมาส
+relative.long.quarter.past	{0} ไตรมาสที่แล้ว
+relative.long.second.auto	0=ขณะนี้
+relative.long.second.future	ในอีก {0} วินาที
+relative.long.second.past	{0} วินาทีที่ผ่านมา
+relative.long.week.auto	-1=สัปดาห์ที่แล้ว|0=สัปดาห์นี้|1=สัปดาห์หน้า
+relative.long.week.future	ในอีก {0} สัปดาห์
+relative.long.week.past	{0} สัปดาห์ที่ผ่านมา
+relative.long.year.auto	-1=ปีที่แล้ว|0=ปีนี้|1=ปีหน้า
+relative.long.year.future	ในอีก {0} ปี
+relative.long.year.past	{0} ปีที่แล้ว
+relative.narrow.day.auto	-2=เมื่อวานซืน|-1=เมื่อวาน|0=วันนี้|1=พรุ่งนี้|2=มะรืนนี้
+relative.narrow.day.future	ใน {0} วัน
+relative.narrow.day.past	{0} วันที่แล้ว
+relative.narrow.hour.auto	0=ชั่วโมงนี้
+relative.narrow.hour.future	ใน {0} ชม.
+relative.narrow.hour.past	{0} ชม. ที่แล้ว
+relative.narrow.minute.auto	0=นาทีนี้
+relative.narrow.minute.future	ใน {0} นาที
+relative.narrow.minute.past	{0} นาทีที่แล้ว
+relative.narrow.month.auto	-1=เดือนที่แล้ว|0=เดือนนี้|1=เดือนหน้า
+relative.narrow.month.future	ใน {0} เดือน
+relative.narrow.month.past	{0} เดือนที่แล้ว
+relative.narrow.quarter.auto	-1=ไตรมาสที่แล้ว|0=ไตรมาสนี้|1=ไตรมาสหน้า
+relative.narrow.quarter.future	ใน {0} ไตรมาส
+relative.narrow.quarter.past	{0} ไตรมาสที่แล้ว
+relative.narrow.second.auto	0=ขณะนี้
+relative.narrow.second.future	ใน {0} วินาที
+relative.narrow.second.past	{0} วินาทีที่แล้ว
+relative.narrow.week.auto	-1=สัปดาห์ที่แล้ว|0=สัปดาห์นี้|1=สัปดาห์หน้า
+relative.narrow.week.future	ใน {0} สัปดาห์
+relative.narrow.week.past	{0} สัปดาห์ที่แล้ว
+relative.narrow.year.auto	-1=ปีที่แล้ว|0=ปีนี้|1=ปีหน้า
+relative.narrow.year.future	ใน {0} ปี
+relative.narrow.year.past	{0} ปีที่แล้ว
+relative.short.day.auto	-2=เมื่อวานซืน|-1=เมื่อวาน|0=วันนี้|1=พรุ่งนี้|2=มะรืนนี้
+relative.short.day.future	ใน {0} วัน
+relative.short.day.past	{0} วันที่แล้ว
+relative.short.hour.auto	0=ชั่วโมงนี้
+relative.short.hour.future	ใน {0} ชม.
+relative.short.hour.past	{0} ชม. ที่แล้ว
+relative.short.minute.auto	0=นาทีนี้
+relative.short.minute.future	ใน {0} นาที
+relative.short.minute.past	{0} นาทีที่แล้ว
+relative.short.month.auto	-1=เดือนที่แล้ว|0=เดือนนี้|1=เดือนหน้า
+relative.short.month.future	ใน {0} เดือน
+relative.short.month.past	{0} เดือนที่แล้ว
+relative.short.quarter.auto	-1=ไตรมาสที่แล้ว|0=ไตรมาสนี้|1=ไตรมาสหน้า
+relative.short.quarter.future	ใน {0} ไตรมาส
+relative.short.quarter.past	{0} ไตรมาสที่แล้ว
+relative.short.second.auto	0=ขณะนี้
+relative.short.second.future	ใน {0} วินาที
+relative.short.second.past	{0} วินาทีที่แล้ว
+relative.short.week.auto	-1=สัปดาห์ที่แล้ว|0=สัปดาห์นี้|1=สัปดาห์หน้า
+relative.short.week.future	ใน {0} สัปดาห์
+relative.short.week.past	{0} สัปดาห์ที่แล้ว
+relative.short.year.auto	-1=ปีที่แล้ว|0=ปีนี้|1=ปีหน้า
+relative.short.year.future	ใน {0} ปี
+relative.short.year.past	{0} ปีที่แล้ว
+symbols.latn	.|,|%|+|-|~|E|∞|NaN|:||
+symbols.thai	.|,|%|+|-|~|E|∞|NaN|:||
+unit.long.acre	เอเคอร์||{0} เอเคอร์
+unit.long.bit	บิต||{0} บิต
+unit.long.byte	ไบต์||{0} ไบต์
+unit.long.celsius	องศาเซลเซียส||{0} องศาเซลเซียส
+unit.long.centimeter	เซนติเมตร|{0} ต่อเซนติเมตร|{0} เซนติเมตร
+unit.long.day	วัน|{0} ต่อวัน|{0} วัน
+unit.long.degree	องศา||{0} องศา
+unit.long.fahrenheit	องศาฟาเรนไฮต์||{0} องศาฟาเรนไฮต์
+unit.long.fluid-ounce	ฟลูอิดออนซ์||{0} ฟลูอิดออนซ์
+unit.long.foot	ฟุต|{0} ต่อฟุต|{0} ฟุต
+unit.long.gallon	แกลลอน|{0} ต่อแกลลอน|{0} แกลลอน
+unit.long.gigabit	กิกะบิต||{0} กิกะบิต
+unit.long.gigabyte	กิกะไบต์||{0} กิกะไบต์
+unit.long.gram	กรัม|{0} ต่อกรัม|{0} กรัม
+unit.long.hectare	เฮกตาร์||{0} เฮกตาร์
+unit.long.hour	ชั่วโมง|{0} ต่อชั่วโมง|{0} ชั่วโมง
+unit.long.inch	นิ้ว|{0} ต่อนิ้ว|{0} นิ้ว
+unit.long.kilobit	กิโลบิต||{0} กิโลบิต
+unit.long.kilobyte	กิโลไบต์||{0} กิโลไบต์
+unit.long.kilogram	กิโลกรัม|{0} ต่อกิโลกรัม|{0} กิโลกรัม
+unit.long.kilometer	กิโลเมตร|{0} ต่อกิโลเมตร|{0} กิโลเมตร
+unit.long.kilometer-per-hour	กิโลเมตรต่อชั่วโมง||{0} กิโลเมตรต่อชั่วโมง
+unit.long.liter	ลิตร|{0} ต่อลิตร|{0} ลิตร
+unit.long.liter-per-kilometer	ลิตรต่อกิโลเมตร||{0} ลิตรต่อกิโลเมตร
+unit.long.megabit	เมกะบิต||{0} เมกะบิต
+unit.long.megabyte	เมกะไบต์||{0} เมกะไบต์
+unit.long.meter	เมตร|{0} ต่อเมตร|{0} เมตร
+unit.long.meter-per-second	เมตรต่อวินาที||{0} เมตรต่อวินาที
+unit.long.microsecond	ไมโครวินาที||{0} ไมโครวินาที
+unit.long.mile	ไมล์||{0} ไมล์
+unit.long.mile-per-gallon	ไมล์ต่อแกลลอน||{0} ไมล์ต่อแกลลอน
+unit.long.mile-per-hour	ไมล์ต่อชั่วโมง||{0} ไมล์ต่อชั่วโมง
+unit.long.mile-scandinavian	ไมล์สแกนดิเนเวีย||{0} ไมล์สแกนดิเนเวีย
+unit.long.milliliter	มิลลิลิตร||{0} มิลลิลิตร
+unit.long.millimeter	มิลลิเมตร||{0} มิลลิเมตร
+unit.long.millisecond	มิลลิวินาที||{0} มิลลิวินาที
+unit.long.minute	นาที|{0} ต่อนาที|{0} นาที
+unit.long.month	เดือน|{0} ต่อเดือน|{0} เดือน
+unit.long.nanosecond	นาโนวินาที||{0} นาโนวินาที
+unit.long.ounce	ออนซ์|{0} ต่อออนซ์|{0} ออนซ์
+unit.long.per	{0}ต่อ{1}
+unit.long.percent	เปอร์เซ็นต์||{0} เปอร์เซ็นต์
+unit.long.petabyte	เพตะไบต์||{0} เพตะไบต์
+unit.long.pound	ปอนด์|{0} ต่อปอนด์|{0} ปอนด์
+unit.long.second	วินาที|{0} ต่อวินาที|{0} วินาที
+unit.long.stone	สโตน||{0} สโตน
+unit.long.terabit	เทราบิต||{0} เทราบิต
+unit.long.terabyte	เทราไบต์||{0} เทราไบต์
+unit.long.week	สัปดาห์|{0} ต่อสัปดาห์|{0} สัปดาห์
+unit.long.yard	หลา||{0} หลา
+unit.long.year	ปี|{0} ต่อปี|{0} ปี
+unit.narrow.acre	เอเคอร์||{0}เอเคอร์
+unit.narrow.bit	บิต||{0}บิต
+unit.narrow.byte	ไบต์||{0}ไบต์
+unit.narrow.celsius	°C||{0}°C
+unit.narrow.centimeter	ซม.|{0}/ซม.|{0}ซม.
+unit.narrow.day	วัน|{0}/วัน|{0}วัน
+unit.narrow.degree	องศา||{0}°
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	fl oz||{0}fl oz
+unit.narrow.foot	ฟุต|{0}/ฟุต|{0}′
+unit.narrow.gallon	แกลลอน|{0}/แกลลอน|{0}แกลลอน
+unit.narrow.gigabit	Gb||{0}Gb
+unit.narrow.gigabyte	GB||{0}GB
+unit.narrow.gram	กรัม|{0}/ก.|{0}ก.
+unit.narrow.hectare	เฮกตาร์||{0}เฮกตาร์
+unit.narrow.hour	ชั่วโมง|{0}/ชม.|{0}ชม.
+unit.narrow.inch	นิ้ว|{0}/นิ้ว|{0}″
+unit.narrow.kilobit	kb||{0}kb
+unit.narrow.kilobyte	kB||{0}kB
+unit.narrow.kilogram	กก.|{0}/กก.|{0}กก.
+unit.narrow.kilometer	กม.|{0}/กม.|{0}กม.
+unit.narrow.kilometer-per-hour	กม./ชม.||{0}กม./ชม.
+unit.narrow.liter	ลิตร|{0}/ล.|{0}ล.
+unit.narrow.liter-per-kilometer	ล./กม.||{0}ล./กม.
+unit.narrow.megabit	Mb||{0}Mb
+unit.narrow.megabyte	MB||{0}MB
+unit.narrow.meter	เมตร|{0}/ม.|{0}ม.
+unit.narrow.meter-per-second	ม./วิ||{0}ม./วิ
+unit.narrow.microsecond	ไมโครวินาที||{0}ไมโครวิ
+unit.narrow.mile	ไมล์||{0}ไมล์
+unit.narrow.mile-per-gallon	mpg||{0}mpg
+unit.narrow.mile-per-hour	ไมล์/ชม.||{0}ไมล์/ชม.
+unit.narrow.mile-scandinavian	smi||{0}smi
+unit.narrow.milliliter	มล.||{0}มล.
+unit.narrow.millimeter	มม.||{0}มม.
+unit.narrow.millisecond	มิลลิวินาที||{0} มิลลิวิ
+unit.narrow.minute	นาที|{0}/นาที|{0}นาที
+unit.narrow.month	เดือน|{0}/เดือน|{0}เดือน
+unit.narrow.nanosecond	นาโนวิ||{0}นาโนวิ
+unit.narrow.ounce	ออนซ์|{0}/ออนซ์|{0}ออนซ์
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	เปอร์เซ็นต์||{0}%
+unit.narrow.petabyte	PB||{0}PB
+unit.narrow.pound	ปอนด์|{0}/ปอนด์|{0}#
+unit.narrow.second	วิ|{0}/วิ|{0}วิ
+unit.narrow.stone	สโตน||{0}st
+unit.narrow.terabit	Tb||{0}Tb
+unit.narrow.terabyte	TB||{0}TB
+unit.narrow.week	สัปดาห์|{0}/สัปดาห์|{0}สัปดาห์
+unit.narrow.yard	หลา||{0}หลา
+unit.narrow.year	ปี|{0}/ปี|{0}ปี
+unit.short.acre	เอเคอร์||{0} เอเคอร์
+unit.short.bit	บิต||{0} บิต
+unit.short.byte	ไบต์||{0} ไบต์
+unit.short.celsius	องศาเซลเซียส||{0}°C
+unit.short.centimeter	ซม.|{0}/ซม.|{0} ซม.
+unit.short.day	วัน|{0}/วัน|{0} วัน
+unit.short.degree	องศา||{0}°
+unit.short.fahrenheit	องศาฟาเรนไฮต์||{0}°F
+unit.short.fluid-ounce	ฟลูอิดออนซ์||{0} ฟลูอิดออนซ์
+unit.short.foot	ฟุต|{0}/ฟุต|{0} ฟุต
+unit.short.gallon	แกลลอน|{0}/แกลลอน|{0} แกลลอน
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	กรัม|{0}/ก.|{0} ก.
+unit.short.hectare	เฮกตาร์||{0} เฮกตาร์
+unit.short.hour	ชั่วโมง|{0}/ชม.|{0} ชม.
+unit.short.inch	นิ้ว|{0}/นิ้ว|{0} นิ้ว
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	กก.|{0}/กก.|{0} กก.
+unit.short.kilometer	กม.|{0}/กม.|{0} กม.
+unit.short.kilometer-per-hour	กม./ชั่วโมง||{0} กม./ชม.
+unit.short.liter	ลิตร|{0}/ล.|{0} ล.
+unit.short.liter-per-kilometer	ลิตร/กม.||{0} ล./กม.
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	เมตร|{0}/ม.|{0} ม.
+unit.short.meter-per-second	เมตรต่อวินาที||{0} ม./วิ
+unit.short.microsecond	ไมโครวินาที||{0} ไมโครวิ
+unit.short.mile	ไมล์||{0} ไมล์
+unit.short.mile-per-gallon	ไมล์/แกลลอน||{0} ไมล์/แกลลอน
+unit.short.mile-per-hour	ไมล์/ชั่วโมง||{0} ไมล์/ชม.
+unit.short.mile-scandinavian	ไมล์สแกนดิเนเวีย||{0} smi
+unit.short.milliliter	มล.||{0} มล.
+unit.short.millimeter	มม.||{0} มม.
+unit.short.millisecond	มิลลิวินาที||{0} มิลลิวินาที
+unit.short.minute	นาที|{0}/นาที|{0} นาที
+unit.short.month	เดือน|{0}/เดือน|{0} เดือน
+unit.short.nanosecond	นาโนวินาที||{0} นาโนวิ
+unit.short.ounce	ออนซ์|{0}/ออนซ์|{0} ออนซ์
+unit.short.per	{0}/{1}
+unit.short.percent	เปอร์เซ็นต์||{0}%
+unit.short.petabyte	PB||{0} PB
+unit.short.pound	ปอนด์|{0}/ปอนด์|{0} ปอนด์
+unit.short.second	วินาที|{0}/วิ|{0} วิ
+unit.short.stone	สโตน||{0} st
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	สัปดาห์|{0}/สัปดาห์|{0} สัปดาห์
+unit.short.yard	หลา||{0} หลา
+unit.short.year	ปี|{0}/ปี|{0} ปี
+zone	GMT{0}|+HH:mm;-HH:mm|เวลา{0}|{1} ({0})
+zone.meta.Acre	เวลาอาเกร|เวลามาตรฐานอาเกร|เวลาฤดูร้อนอาเกร|||
+zone.meta.Afghanistan	|เวลาอัฟกานิสถาน||||
+zone.meta.Africa_Central	|เวลาแอฟริกากลาง||||
+zone.meta.Africa_Eastern	|เวลาแอฟริกาตะวันออก||||
+zone.meta.Africa_Southern	|เวลาแอฟริกาใต้||||
+zone.meta.Africa_Western	|เวลาแอฟริกาตะวันตก||||
+zone.meta.Alaska	เวลาอะแลสกา|เวลามาตรฐานอะแลสกา|เวลาออมแสงของอะแลสกา|||
+zone.meta.Almaty	เวลาอัลมาตี|เวลามาตรฐานอัลมาตี|เวลาฤดูร้อนอัลมาตี|||
+zone.meta.Amazon	เวลาแอมะซอน|เวลามาตรฐานแอมะซอน|เวลาฤดูร้อนแอมะซอน|||
+zone.meta.America_Central	เวลาตอนกลางในอเมริกาเหนือ|เวลามาตรฐานตอนกลางในอเมริกาเหนือ|เวลาออมแสงตอนกลางในอเมริกาเหนือ|||
+zone.meta.America_Eastern	เวลาทางตะวันออกในอเมริกาเหนือ|เวลามาตรฐานทางตะวันออกในอเมริกาเหนือ|เวลาออมแสงทางตะวันออกในอเมริกาเหนือ|||
+zone.meta.America_Mountain	เวลาแถบภูเขาในอเมริกาเหนือ|เวลามาตรฐานแถบภูเขาในอเมริกาเหนือ|เวลาออมแสงแถบภูเขาในอเมริกาเหนือ|||
+zone.meta.America_Pacific	เวลาแปซิฟิกในอเมริกาเหนือ|เวลามาตรฐานแปซิฟิกในอเมริกาเหนือ|เวลาออมแสงแปซิฟิกในอเมริกาเหนือ|||
+zone.meta.Anadyr	เวลาอะนาดีร์|เวลามาตรฐานอะนาดีร์|เวลาฤดูร้อนอะนาดีร์|||
+zone.meta.Apia	เวลาอาปีอา|เวลามาตรฐานอาปีอา|เวลาออมแสงอาปีอา|||
+zone.meta.Aqtau	เวลาอัคตาอู|เวลามาตรฐานอัคตาอู|เวลาฤดูร้อนอัคตาอู|||
+zone.meta.Aqtobe	เวลาอัคโทเบ|เวลามาตรฐานอัคโทเบ|เวลาฤดูร้อนอัคโทเบ|||
+zone.meta.Arabian	เวลาอาหรับ|เวลามาตรฐานอาหรับ|เวลาออมแสงอาหรับ|||
+zone.meta.Argentina	เวลาอาร์เจนตินา|เวลามาตรฐานอาร์เจนตินา|เวลาฤดูร้อนอาร์เจนตินา|||
+zone.meta.Argentina_Western	เวลาตะวันตกของอาร์เจนตินา|เวลามาตรฐานทางตะวันตกของอาร์เจนตินา|เวลาฤดูร้อนทางตะวันตกของอาร์เจนตินา|||
+zone.meta.Armenia	เวลาอาร์เมเนีย|เวลามาตรฐานอาร์เมเนีย|เวลาฤดูร้อนอาร์เมเนีย|||
+zone.meta.Atlantic	เวลาแอตแลนติก|เวลามาตรฐานแอตแลนติก|เวลาออมแสงของแอตแลนติก|||
+zone.meta.Australia_Central	เวลาออสเตรเลียกลาง|เวลามาตรฐานทางตอนกลางของออสเตรเลีย|เวลาออมแสงทางตอนกลางของออสเตรเลีย|||
+zone.meta.Australia_CentralWestern	เวลาทางตะวันตกตอนกลางของออสเตรเลีย|เวลามาตรฐานทางตะวันตกตอนกลางของออสเตรเลีย|เวลาออมแสงทางตะวันตกตอนกลางของออสเตรเลีย|||
+zone.meta.Australia_Eastern	เวลาออสเตรเลียตะวันออก|เวลามาตรฐานทางตะวันออกของออสเตรเลีย|เวลาออมแสงทางตะวันออกของออสเตรเลีย|||
+zone.meta.Australia_Western	เวลาออสเตรเลียตะวันตก|เวลามาตรฐานทางตะวันตกของออสเตรเลีย|เวลาออมแสงทางตะวันตกของออสเตรเลีย|||
+zone.meta.Azerbaijan	เวลาอาเซอร์ไบจาน|เวลามาตรฐานอาเซอร์ไบจาน|เวลาฤดูร้อนอาเซอร์ไบจาน|||
+zone.meta.Azores	เวลาอะโซร์ส|เวลามาตรฐานอะโซร์ส|เวลาฤดูร้อนอะโซร์ส|||
+zone.meta.Bangladesh	เวลาบังกลาเทศ|เวลามาตรฐานบังกลาเทศ|เวลาฤดูร้อนบังกลาเทศ|||
+zone.meta.Bhutan	|เวลาภูฏาน||||
+zone.meta.Bolivia	|เวลาโบลิเวีย||||
+zone.meta.Brasilia	เวลาบราซิเลีย|เวลามาตรฐานบราซิเลีย|เวลาฤดูร้อนบราซิเลีย|||
+zone.meta.Brunei	|เวลาบรูไนดารุสซาลาม||||
+zone.meta.Cape_Verde	เวลาเคปเวิร์ด|เวลามาตรฐานเคปเวิร์ด|เวลาฤดูร้อนเคปเวิร์ด|||
+zone.meta.Casey	|เวลาเคซีย์||||
+zone.meta.Chamorro	|เวลาชามอร์โร||||
+zone.meta.Chatham	เวลาแชทัม|เวลามาตรฐานแชทัม|เวลาออมแสงแชทัม|||
+zone.meta.Chile	เวลาชิลี|เวลามาตรฐานชิลี|เวลาฤดูร้อนชิลี|||
+zone.meta.China	เวลาจีน|เวลามาตรฐานจีน|เวลาออมแสงจีน|||
+zone.meta.Christmas	|เวลาเกาะคริสต์มาส||||
+zone.meta.Cocos	|เวลาหมู่เกาะโคโคส||||
+zone.meta.Colombia	เวลาโคลอมเบีย|เวลามาตรฐานโคลอมเบีย|เวลาฤดูร้อนโคลอมเบีย|||
+zone.meta.Cook	เวลาหมู่เกาะคุก|เวลามาตรฐานหมู่เกาะคุก|เวลาครึ่งฤดูร้อนหมู่เกาะคุก|||
+zone.meta.Cuba	เวลาคิวบา|เวลามาตรฐานคิวบา|เวลาออมแสงของคิวบา|||
+zone.meta.Davis	|เวลาเดวิส||||
+zone.meta.DumontDUrville	|เวลาดูมองต์ดูร์วิลล์||||
+zone.meta.East_Timor	|เวลาติมอร์ตะวันออก||||
+zone.meta.Easter	เวลาเกาะอีสเตอร์|เวลามาตรฐานเกาะอีสเตอร์|เวลาฤดูร้อนเกาะอีสเตอร์|||
+zone.meta.Ecuador	|เวลาเอกวาดอร์||||
+zone.meta.Europe_Central	เวลายุโรปกลาง|เวลามาตรฐานยุโรปกลาง|เวลาฤดูร้อนยุโรปกลาง|||
+zone.meta.Europe_Eastern	เวลายุโรปตะวันออก|เวลามาตรฐานยุโรปตะวันออก|เวลาฤดูร้อนยุโรปตะวันออก|||
+zone.meta.Europe_Further_Eastern	|เวลายุโรปตะวันออกไกล||||
+zone.meta.Europe_Western	เวลายุโรปตะวันตก|เวลามาตรฐานยุโรปตะวันตก|เวลาฤดูร้อนยุโรปตะวันตก|||
+zone.meta.Falkland	เวลาหมู่เกาะฟอล์กแลนด์|เวลามาตรฐานหมู่เกาะฟอล์กแลนด์|เวลาฤดูร้อนหมู่เกาะฟอล์กแลนด์|||
+zone.meta.Fiji	เวลาฟิจิ|เวลามาตรฐานฟิจิ|เวลาฤดูร้อนฟิจิ|||
+zone.meta.French_Guiana	|เวลาเฟรนช์เกียนา||||
+zone.meta.French_Southern	|เวลาเฟรนช์เซาเทิร์นและแอนตาร์กติก||||
+zone.meta.GMT	|เวลามาตรฐานกรีนิช||||
+zone.meta.Galapagos	|เวลากาลาปาโกส||||
+zone.meta.Gambier	|เวลาแกมเบียร์||||
+zone.meta.Georgia	เวลาจอร์เจีย|เวลามาตรฐานจอร์เจีย|เวลาฤดูร้อนจอร์เจีย|||
+zone.meta.Gilbert_Islands	|เวลาหมู่เกาะกิลเบิร์ต||||
+zone.meta.Greenland_Eastern	เวลากรีนแลนด์ตะวันออก|เวลามาตรฐานกรีนแลนด์ตะวันออก|เวลาฤดูร้อนกรีนแลนด์ตะวันออก|||
+zone.meta.Greenland_Western	เวลากรีนแลนด์ตะวันตก|เวลามาตรฐานกรีนแลนด์ตะวันตก|เวลาฤดูร้อนกรีนแลนด์ตะวันตก|||
+zone.meta.Guam	|เวลากวม||||
+zone.meta.Gulf	|เวลากัลฟ์||||
+zone.meta.Guyana	|เวลากายอานา||||
+zone.meta.Hawaii	|เวลามาตรฐานฮาวาย-อะลูเชียน||||
+zone.meta.Hawaii_Aleutian	เวลาฮาวาย-อะลูเชียน|เวลามาตรฐานฮาวาย-อะลูเชียน|เวลาออมแสงฮาวาย-อะลูเชียน|||
+zone.meta.Hong_Kong	เวลาฮ่องกง|เวลามาตรฐานฮ่องกง|เวลาฤดูร้อนฮ่องกง|||
+zone.meta.Hovd	เวลาฮอฟด์|เวลามาตรฐานฮอฟด์|เวลาฤดูร้อนฮอฟด์|||
+zone.meta.India	|เวลาอินเดีย||||
+zone.meta.Indian_Ocean	|เวลามหาสมุทรอินเดีย||||
+zone.meta.Indochina	|เวลาอินโดจีน||||
+zone.meta.Indonesia_Central	|เวลาอินโดนีเซียตอนกลาง||||
+zone.meta.Indonesia_Eastern	|เวลาอินโดนีเซียฝั่งตะวันออก||||
+zone.meta.Indonesia_Western	|เวลาอินโดนีเซียฝั่งตะวันตก||||
+zone.meta.Iran	เวลาอิหร่าน|เวลามาตรฐานอิหร่าน|เวลาออมแสงอิหร่าน|||
+zone.meta.Irkutsk	เวลาอีร์คุตสค์|เวลามาตรฐานอีร์คุตสค์|เวลาฤดูร้อนอีร์คุตสค์|||
+zone.meta.Israel	เวลาอิสราเอล|เวลามาตรฐานอิสราเอล|เวลาออมแสงอิสราเอล|||
+zone.meta.Japan	เวลาญี่ปุ่น|เวลามาตรฐานญี่ปุ่น|เวลาออมแสงญี่ปุ่น|||
+zone.meta.Kamchatka	เวลาคัมชัตคา|เวลาเปโตรปัฟลอฟสค์-คัมชัตสกี|เวลาฤดูร้อนเปโตรปัฟลอฟสค์-คัมชัตสกี|||
+zone.meta.Kazakhstan	|เวลาคาซัคสถาน||||
+zone.meta.Kazakhstan_Eastern	|เวลาคาซัคสถานตะวันออก||||
+zone.meta.Kazakhstan_Western	|เวลาคาซัคสถานตะวันตก||||
+zone.meta.Korea	เวลาเกาหลี|เวลามาตรฐานเกาหลี|เวลาออมแสงเกาหลี|||
+zone.meta.Kosrae	|เวลาคอสไร||||
+zone.meta.Krasnoyarsk	เวลาครัสโนยาสค์|เวลามาตรฐานครัสโนยาสค์|เวลาฤดูร้อนครัสโนยาสค์|||
+zone.meta.Kyrgystan	|เวลาคีร์กีซสถาน||||
+zone.meta.Lanka	|เวลาลังกา||||
+zone.meta.Line_Islands	|เวลาหมู่เกาะไลน์||||
+zone.meta.Lord_Howe	เวลาลอร์ดโฮว์|เวลามาตรฐานลอร์ดโฮว์|เวลาออมแสงลอร์ดโฮว์|||
+zone.meta.Macau	เวลามาเก๊า|เวลามาตรฐานมาเก๊า|เวลาฤดูร้อนมาเก๊า|||
+zone.meta.Magadan	เวลามากาดาน|เวลามาตรฐานมากาดาน|เวลาฤดูร้อนมากาดาน|||
+zone.meta.Malaysia	|เวลามาเลเซีย||||
+zone.meta.Maldives	|เวลามัลดีฟส์||||
+zone.meta.Marquesas	|เวลามาร์เคซัส||||
+zone.meta.Marshall_Islands	|เวลาหมู่เกาะมาร์แชลล์||||
+zone.meta.Mauritius	เวลามอริเชียส|เวลามาตรฐานมอริเชียส|เวลาฤดูร้อนของมอริเชียส|||
+zone.meta.Mawson	|เวลามอว์สัน||||
+zone.meta.Mexico_Pacific	เวลาแปซิฟิกเม็กซิโก|เวลามาตรฐานแปซิฟิกเม็กซิโก|เวลาออมแสงแปซิฟิกเม็กซิโก|||
+zone.meta.Mongolia	เวลาอูลานบาตอร์|เวลามาตรฐานอูลานบาตอร์|เวลาฤดูร้อนอูลานบาตอร์|||
+zone.meta.Moscow	เวลามอสโก|เวลามาตรฐานมอสโก|เวลาฤดูร้อนมอสโก|||
+zone.meta.Myanmar	|เวลาพม่า||||
+zone.meta.Nauru	|เวลานาอูรู||||
+zone.meta.Nepal	|เวลาเนปาล||||
+zone.meta.New_Caledonia	เวลานิวแคลิโดเนีย|เวลามาตรฐานนิวแคลิโดเนีย|เวลาฤดูร้อนนิวแคลิโดเนีย|||
+zone.meta.New_Zealand	เวลานิวซีแลนด์|เวลามาตรฐานนิวซีแลนด์|เวลาออมแสงนิวซีแลนด์|||
+zone.meta.Newfoundland	เวลานิวฟันด์แลนด์|เวลามาตรฐานนิวฟันด์แลนด์|เวลาออมแสงนิวฟันด์แลนด์|||
+zone.meta.Niue	|เวลานีอูเอ||||
+zone.meta.Norfolk	เวลาเกาะนอร์ฟอล์ก|เวลามาตรฐานเกาะนอร์ฟอล์ก|เวลาออมแสงเกาะนอร์ฟอล์ก|||
+zone.meta.Noronha	เวลาหมู่เกาะเฟอร์นันโด|เวลามาตรฐานหมู่เกาะเฟอร์นันโด|เวลาฤดูร้อนของหมู่เกาะเฟอร์นันโด|||
+zone.meta.North_Mariana	|เวลาหมู่เกาะมาเรียนาเหนือ||||
+zone.meta.Novosibirsk	เวลาโนโวซีบีสค์|เวลามาตรฐานโนโวซีบีสค์|เวลาฤดูร้อนโนโวซีบีสค์|||
+zone.meta.Omsk	เวลาออมสค์|เวลามาตรฐานออมสค์|เวลาฤดูร้อนออมสค์|||
+zone.meta.Pakistan	เวลาปากีสถาน|เวลามาตรฐานปากีสถาน|เวลาฤดูร้อนปากีสถาน|||
+zone.meta.Palau	|เวลาปาเลา||||
+zone.meta.Papua_New_Guinea	|เวลาปาปัวนิวกินี||||
+zone.meta.Paraguay	เวลาปารากวัย|เวลามาตรฐานปารากวัย|เวลาฤดูร้อนปารากวัย|||
+zone.meta.Peru	เวลาเปรู|เวลามาตรฐานเปรู|เวลาฤดูร้อนเปรู|||
+zone.meta.Philippines	เวลาฟิลิปปินส์|เวลามาตรฐานฟิลิปปินส์|เวลาฤดูร้อนฟิลิปปินส์|||
+zone.meta.Phoenix_Islands	|เวลาหมู่เกาะฟินิกซ์||||
+zone.meta.Pierre_Miquelon	เวลาแซงปีแยร์และมีเกอลง|เวลามาตรฐานแซงปีแยร์และมีเกอลง|เวลาออมแสงของแซงปีแยร์และมีเกอลง|||
+zone.meta.Pitcairn	|เวลาพิตแคร์น||||
+zone.meta.Ponape	|เวลาโปนาเป||||
+zone.meta.Pyongyang	|เวลาเปียงยาง||||
+zone.meta.Qyzylorda	เวลาคืยซิลออร์ดา|เวลามาตรฐานคืยซิลออร์ดา|เวลาฤดูร้อนคืยซิลออร์ดา|||
+zone.meta.Reunion	|เวลาเรอูนียง||||
+zone.meta.Rothera	|เวลาโรธีรา||||
+zone.meta.Sakhalin	เวลาซาคาลิน|เวลามาตรฐานซาคาลิน|เวลาฤดูร้อนซาคาลิน|||
+zone.meta.Samara	เวลาซามารา|เวลามาตรฐานซามารา|เวลาฤดูร้อนซามารา|||
+zone.meta.Samoa	เวลาซามัว|เวลามาตรฐานซามัว|เวลาฤดูร้อนซามัว|||
+zone.meta.Seychelles	|เวลาเซเชลส์||||
+zone.meta.Singapore	|เวลาสิงคโปร์||||
+zone.meta.Solomon	|เวลาหมู่เกาะโซโลมอน||||
+zone.meta.South_Georgia	|เวลาเซาท์จอร์เจีย||||
+zone.meta.Suriname	|เวลาซูรินาเม||||
+zone.meta.Syowa	|เวลาไซโยวา||||
+zone.meta.Tahiti	|เวลาตาฮีตี||||
+zone.meta.Taipei	เวลาไทเป|เวลามาตรฐานไทเป|เวลาออมแสงไทเป|||
+zone.meta.Tajikistan	|เวลาทาจิกิสถาน||||
+zone.meta.Tokelau	|เวลาโตเกเลา||||
+zone.meta.Tonga	เวลาตองกา|เวลามาตรฐานตองกา|เวลาฤดูร้อนตองกา|||
+zone.meta.Truk	|เวลาชุก||||
+zone.meta.Turkey	เวลาตุรกี|เวลามาตรฐานตุรกี|เวลาฤดูร้อนตุรกี|||
+zone.meta.Turkmenistan	เวลาเติร์กเมนิสถาน|เวลามาตรฐานเติร์กเมนิสถาน|เวลาฤดูร้อนเติร์กเมนิสถาน|||
+zone.meta.Tuvalu	|เวลาตูวาลู||||
+zone.meta.Uruguay	เวลาอุรุกวัย|เวลามาตรฐานอุรุกวัย|เวลาฤดูร้อนอุรุกวัย|||
+zone.meta.Uzbekistan	เวลาอุซเบกิสถาน|เวลามาตรฐานอุซเบกิสถาน|เวลาฤดูร้อนอุซเบกิสถาน|||
+zone.meta.Vanuatu	เวลาวานูอาตู|เวลามาตรฐานวานูอาตู|เวลาฤดูร้อนวานูอาตู|||
+zone.meta.Venezuela	|เวลาเวเนซุเอลา||||
+zone.meta.Vladivostok	เวลาวลาดีวอสตอค|เวลามาตรฐานวลาดีวอสตอค|เวลาฤดูร้อนวลาดีวอสตอค|||
+zone.meta.Volgograd	เวลาวอลโกกราด|เวลามาตรฐานวอลโกกราด|เวลาฤดูร้อนวอลโกกราด|||
+zone.meta.Vostok	|เวลาวอสตอค||||
+zone.meta.Wake	|เวลาเกาะเวก||||
+zone.meta.Wallis	|เวลาวาลลิสและฟุตูนา||||
+zone.meta.Yakutsk	เวลายาคุตสค์|เวลามาตรฐานยาคุตสค์|เวลาฤดูร้อนยาคุตสค์|||
+zone.meta.Yekaterinburg	เวลาเยคาเตรินบูร์ก|เวลามาตรฐานเยคาเตรินบูร์ก|เวลาฤดูร้อนเยคาเตรินบูร์ก|||
+zone.meta.Yukon	|เวลายูคอน||||
+zone.name.Africa/Abidjan	อาบีจาน||||||
+zone.name.Africa/Accra	อักกรา||||||
+zone.name.Africa/Addis_Ababa	แอดดิสอาบาบา||||||
+zone.name.Africa/Algiers	แอลเจียร์||||||
+zone.name.Africa/Asmara	แอสมารา||||||
+zone.name.Africa/Bamako	บามาโก||||||
+zone.name.Africa/Bangui	บังกี||||||
+zone.name.Africa/Banjul	บันจูล||||||
+zone.name.Africa/Bissau	บิสเซา||||||
+zone.name.Africa/Blantyre	แบลนไทร์||||||
+zone.name.Africa/Brazzaville	บราซซาวิล||||||
+zone.name.Africa/Bujumbura	บูจุมบูรา||||||
+zone.name.Africa/Cairo	ไคโร||||||
+zone.name.Africa/Casablanca	คาสซาบลางก้า||||||
+zone.name.Africa/Ceuta	เซวตา||||||
+zone.name.Africa/Conakry	โกนากรี||||||
+zone.name.Africa/Dakar	ดาการ์||||||
+zone.name.Africa/Dar_es_Salaam	ดาร์เอสซาลาม||||||
+zone.name.Africa/Djibouti	จิบูตี||||||
+zone.name.Africa/Douala	ดูอาลา||||||
+zone.name.Africa/El_Aaiun	เอลไอย์อุง||||||
+zone.name.Africa/Freetown	ฟรีทาวน์||||||
+zone.name.Africa/Gaborone	กาโบโรเน||||||
+zone.name.Africa/Harare	ฮาราเร||||||
+zone.name.Africa/Johannesburg	โจฮันเนสเบอร์ก||||||
+zone.name.Africa/Juba	จูบา||||||
+zone.name.Africa/Kampala	คัมพาลา||||||
+zone.name.Africa/Khartoum	คาร์ทูม||||||
+zone.name.Africa/Kigali	คิกาลี||||||
+zone.name.Africa/Kinshasa	กินชาซา||||||
+zone.name.Africa/Lagos	ลากอส||||||
+zone.name.Africa/Libreville	ลีเบรอวิล||||||
+zone.name.Africa/Lome	โลเม||||||
+zone.name.Africa/Luanda	ลูอันดา||||||
+zone.name.Africa/Lubumbashi	ลูบัมบาชิ||||||
+zone.name.Africa/Lusaka	ลูซากา||||||
+zone.name.Africa/Malabo	มาลาโบ||||||
+zone.name.Africa/Maputo	มาปูโต||||||
+zone.name.Africa/Maseru	มาเซรู||||||
+zone.name.Africa/Mbabane	อัมบาบาเน||||||
+zone.name.Africa/Mogadishu	โมกาดิชู||||||
+zone.name.Africa/Monrovia	มันโรเวีย||||||
+zone.name.Africa/Nairobi	ไนโรเบีย||||||
+zone.name.Africa/Ndjamena	เอ็นจาเมนา||||||
+zone.name.Africa/Niamey	นีอาเมย์||||||
+zone.name.Africa/Nouakchott	นูแอกชอต||||||
+zone.name.Africa/Ouagadougou	วากาดูกู||||||
+zone.name.Africa/Porto-Novo	ปอร์โต-โนโว||||||
+zone.name.Africa/Sao_Tome	เซาตูเม||||||
+zone.name.Africa/Tripoli	ตรีโปลี||||||
+zone.name.Africa/Tunis	ตูนิส||||||
+zone.name.Africa/Windhoek	วินด์ฮุก||||||
+zone.name.America/Adak	เอดัก||||||
+zone.name.America/Anchorage	แองเคอเรจ||||||
+zone.name.America/Anguilla	แองกิลลา||||||
+zone.name.America/Antigua	แอนติกา||||||
+zone.name.America/Araguaina	อารากัวนา||||||
+zone.name.America/Argentina/Buenos_Aires	บัวโนสไอเรส||||||
+zone.name.America/Argentina/Catamarca	กาตามาร์กา||||||
+zone.name.America/Argentina/Cordoba	คอร์โดบา||||||
+zone.name.America/Argentina/Jujuy	จูจิว||||||
+zone.name.America/Argentina/La_Rioja	ลาริโอจา||||||
+zone.name.America/Argentina/Mendoza	เมนดูซา||||||
+zone.name.America/Argentina/Rio_Gallegos	ริโอกาลเลกอส||||||
+zone.name.America/Argentina/Salta	ซัลตา||||||
+zone.name.America/Argentina/San_Juan	ซานฮวน||||||
+zone.name.America/Argentina/San_Luis	ซันลูอิส||||||
+zone.name.America/Argentina/Tucuman	ทูคูแมน||||||
+zone.name.America/Argentina/Ushuaia	อูชูเอีย||||||
+zone.name.America/Aruba	อารูบา||||||
+zone.name.America/Asuncion	อะซุนซิออง||||||
+zone.name.America/Atikokan	คอรัลฮาร์เบอร์||||||
+zone.name.America/Bahia	บาเยีย||||||
+zone.name.America/Bahia_Banderas	บาเอียบันเดรัส||||||
+zone.name.America/Barbados	บาร์เบโดส||||||
+zone.name.America/Belem	เบเลง||||||
+zone.name.America/Belize	เบลีซ||||||
+zone.name.America/Blanc-Sablon	บลังค์-ซาบลอน||||||
+zone.name.America/Boa_Vista	บัววีชตา||||||
+zone.name.America/Bogota	โบโกตา||||||
+zone.name.America/Boise	บอยซี||||||
+zone.name.America/Cambridge_Bay	อ่าวแคมบริดจ์||||||
+zone.name.America/Campo_Grande	กัมปูกรันดี||||||
+zone.name.America/Cancun	แคนคุน||||||
+zone.name.America/Caracas	คาราคัส||||||
+zone.name.America/Cayenne	กาแยน||||||
+zone.name.America/Cayman	เคย์แมน||||||
+zone.name.America/Chicago	ชิคาโก||||||
+zone.name.America/Chihuahua	ชีวาวา||||||
+zone.name.America/Ciudad_Juarez	ซิวดัดฮัวเรซ||||||
+zone.name.America/Costa_Rica	คอสตาริกา||||||
+zone.name.America/Coyhaique	โกไยเก||||||
+zone.name.America/Creston	เครสตัน||||||
+zone.name.America/Cuiaba	กุยาบา||||||
+zone.name.America/Curacao	คูราเซา||||||
+zone.name.America/Danmarkshavn	ดานมาร์กสฮาวน์||||||
+zone.name.America/Dawson	ดอว์สัน||||||
+zone.name.America/Dawson_Creek	ดอว์สัน ครีก||||||
+zone.name.America/Denver	เดนเวอร์||||||
+zone.name.America/Detroit	ดีทรอยต์||||||
+zone.name.America/Dominica	โดมินิกา||||||
+zone.name.America/Edmonton	เอดมันตัน||||||
+zone.name.America/Eirunepe	เอรูเนเป||||||
+zone.name.America/El_Salvador	เอลซัลวาดอร์||||||
+zone.name.America/Fort_Nelson	ฟอร์ตเนลสัน||||||
+zone.name.America/Fortaleza	ฟอร์ตาเลซา||||||
+zone.name.America/Glace_Bay	เกลซเบย์||||||
+zone.name.America/Goose_Bay	กูสเบย์||||||
+zone.name.America/Grand_Turk	แกรนด์เติร์ก||||||
+zone.name.America/Grenada	เกรนาดา||||||
+zone.name.America/Guadeloupe	กวาเดอลูป||||||
+zone.name.America/Guatemala	กัวเตมาลา||||||
+zone.name.America/Guayaquil	กัวยากิล||||||
+zone.name.America/Guyana	กายอานา||||||
+zone.name.America/Halifax	แฮลิแฟกซ์||||||
+zone.name.America/Havana	ฮาวานา||||||
+zone.name.America/Hermosillo	เอร์โมซีโย||||||
+zone.name.America/Indiana/Indianapolis	อินเดียแนโพลิส||||||
+zone.name.America/Indiana/Knox	นอกซ์, อินดีแอนา||||||
+zone.name.America/Indiana/Marengo	มาเรงโก, อินดีแอนา||||||
+zone.name.America/Indiana/Petersburg	ปีเตอร์สเบิร์ก, อินดีแอนา||||||
+zone.name.America/Indiana/Tell_City	เทลล์ซิตี, อินดีแอนา||||||
+zone.name.America/Indiana/Vevay	วีเวย์, อินดีแอนา||||||
+zone.name.America/Indiana/Vincennes	วินเซนเนส, อินดีแอนา||||||
+zone.name.America/Indiana/Winamac	วินาแมค, อินดีแอนา||||||
+zone.name.America/Inuvik	อินูวิก||||||
+zone.name.America/Iqaluit	อีกวาลิต||||||
+zone.name.America/Jamaica	จาเมกา||||||
+zone.name.America/Juneau	จูโน||||||
+zone.name.America/Kentucky/Louisville	ลูส์วิลล์||||||
+zone.name.America/Kentucky/Monticello	มอนติเซลโล, เคนตักกี||||||
+zone.name.America/Kralendijk	คราเลนดิจค์||||||
+zone.name.America/La_Paz	ลาปาซ||||||
+zone.name.America/Lima	ลิมา||||||
+zone.name.America/Los_Angeles	ลอสแองเจลิส||||||
+zone.name.America/Lower_Princes	โลเวอร์พรินซ์ ควอเตอร์||||||
+zone.name.America/Maceio	มาเซโอ||||||
+zone.name.America/Managua	มานากัว||||||
+zone.name.America/Manaus	มาเนาส์||||||
+zone.name.America/Marigot	มาริโกต์||||||
+zone.name.America/Martinique	มาร์ตินีก||||||
+zone.name.America/Matamoros	มาตาโมรอส||||||
+zone.name.America/Mazatlan	มาซาทลาน||||||
+zone.name.America/Menominee	เมโนมินี||||||
+zone.name.America/Merida	เมรีดา||||||
+zone.name.America/Metlakatla	เมทลากาตละ||||||
+zone.name.America/Mexico_City	เม็กซิโกซิตี||||||
+zone.name.America/Miquelon	มีเกอลง||||||
+zone.name.America/Moncton	มองตัน||||||
+zone.name.America/Monterrey	มอนเตร์เรย์||||||
+zone.name.America/Montevideo	มอนเตวิเดโอ||||||
+zone.name.America/Montserrat	มอนเซอร์รัต||||||
+zone.name.America/Nassau	แนสซอ||||||
+zone.name.America/New_York	นิวยอร์ก||||||
+zone.name.America/Nome	นอม||||||
+zone.name.America/Noronha	โนรอนฮา||||||
+zone.name.America/North_Dakota/Beulah	โบลาห์, นอร์ทดาโคตา||||||
+zone.name.America/North_Dakota/Center	เซนเตอร์, นอร์ทดาโคตา||||||
+zone.name.America/North_Dakota/New_Salem	นิวเซเลม, นอร์ทดาโคตา||||||
+zone.name.America/Nuuk	กอดแธบ||||||
+zone.name.America/Ojinaga	โอจินากา||||||
+zone.name.America/Panama	ปานามา||||||
+zone.name.America/Paramaribo	ปารามาริโบ||||||
+zone.name.America/Phoenix	ฟินิกซ์||||||
+zone.name.America/Port-au-Prince	ปอร์โตแปรงซ์||||||
+zone.name.America/Port_of_Spain	พอร์ทออฟสเปน||||||
+zone.name.America/Porto_Velho	ปอร์ตูเวลโย||||||
+zone.name.America/Puerto_Rico	เปอโตริโก||||||
+zone.name.America/Punta_Arenas	ปุนตาอาเรนัส||||||
+zone.name.America/Rankin_Inlet	แรงกินอินเล็ต||||||
+zone.name.America/Recife	เรซีเฟ||||||
+zone.name.America/Regina	ริไจนา||||||
+zone.name.America/Resolute	เรโซลูท||||||
+zone.name.America/Rio_Branco	รีโอบรังโก||||||
+zone.name.America/Santarem	ซันตาเรม||||||
+zone.name.America/Santiago	ซันติอาโก||||||
+zone.name.America/Santo_Domingo	ซานโต โดมิงโก||||||
+zone.name.America/Sao_Paulo	เซาเปาลู||||||
+zone.name.America/Scoresbysund	สกอเรสไบซันด์||||||
+zone.name.America/Sitka	ซิตกา||||||
+zone.name.America/St_Barthelemy	เซนต์บาร์เธเลมี||||||
+zone.name.America/St_Johns	เซนต์จอนส์||||||
+zone.name.America/St_Kitts	เซนต์คิตส์||||||
+zone.name.America/St_Lucia	เซนต์ลูเซีย||||||
+zone.name.America/St_Thomas	เซนต์โธมัส||||||
+zone.name.America/St_Vincent	เซนต์วินเซนต์||||||
+zone.name.America/Swift_Current	สวิฟต์เคอร์เรนต์||||||
+zone.name.America/Tegucigalpa	เตกูซิกัลปา||||||
+zone.name.America/Thule	ทูเล||||||
+zone.name.America/Tijuana	ทิฮัวนา||||||
+zone.name.America/Toronto	โทรอนโต||||||
+zone.name.America/Tortola	ตอร์โตลา||||||
+zone.name.America/Vancouver	แวนคูเวอร์||||||
+zone.name.America/Whitehorse	ไวต์ฮอร์ส||||||
+zone.name.America/Winnipeg	วินนิเพก||||||
+zone.name.America/Yakutat	ยากูทัต||||||
+zone.name.Antarctica/Casey	เคซีย์||||||
+zone.name.Antarctica/Davis	เดวิส||||||
+zone.name.Antarctica/DumontDUrville	ดูมองต์ดูร์วิลล์||||||
+zone.name.Antarctica/Macquarie	แมคควอรี||||||
+zone.name.Antarctica/Mawson	มอว์สัน||||||
+zone.name.Antarctica/McMurdo	แมคมัวโด||||||
+zone.name.Antarctica/Palmer	พาล์เมอร์||||||
+zone.name.Antarctica/Rothera	โรธีรา||||||
+zone.name.Antarctica/Syowa	ไซโยวา||||||
+zone.name.Antarctica/Troll	โทรล||||||
+zone.name.Antarctica/Vostok	วอสตอค||||||
+zone.name.Arctic/Longyearbyen	ลองเยียร์เบียน||||||
+zone.name.Asia/Aden	เอเดน||||||
+zone.name.Asia/Almaty	อัลมาตี||||||
+zone.name.Asia/Amman	อัมมาน||||||
+zone.name.Asia/Anadyr	อานาดีร์||||||
+zone.name.Asia/Aqtau	อัคตาอู||||||
+zone.name.Asia/Aqtobe	อัคโทบี||||||
+zone.name.Asia/Ashgabat	อาชกาบัต||||||
+zone.name.Asia/Atyrau	อทีราว||||||
+zone.name.Asia/Baghdad	แบกแดด||||||
+zone.name.Asia/Bahrain	บาห์เรน||||||
+zone.name.Asia/Baku	บากู||||||
+zone.name.Asia/Bangkok	กรุงเทพ||||||
+zone.name.Asia/Barnaul	บาร์เนาว์||||||
+zone.name.Asia/Beirut	เบรุต||||||
+zone.name.Asia/Bishkek	บิชเคก||||||
+zone.name.Asia/Brunei	บรูไน||||||
+zone.name.Asia/Chita	ชิตา||||||
+zone.name.Asia/Colombo	โคลัมโบ||||||
+zone.name.Asia/Damascus	ดามัสกัส||||||
+zone.name.Asia/Dhaka	ดากา||||||
+zone.name.Asia/Dili	ดิลี||||||
+zone.name.Asia/Dubai	ดูไบ||||||
+zone.name.Asia/Dushanbe	ดูชานเบ||||||
+zone.name.Asia/Famagusta	แฟมากุสตา||||||
+zone.name.Asia/Gaza	กาซา||||||
+zone.name.Asia/Hebron	เฮบรอน||||||
+zone.name.Asia/Ho_Chi_Minh	นครโฮจิมินห์||||||
+zone.name.Asia/Hong_Kong	ฮ่องกง||||||
+zone.name.Asia/Hovd	ฮอฟด์||||||
+zone.name.Asia/Irkutsk	อีร์คุตสค์||||||
+zone.name.Asia/Jakarta	จาการ์ตา||||||
+zone.name.Asia/Jayapura	จายาปุระ||||||
+zone.name.Asia/Jerusalem	เยรูซาเลม||||||
+zone.name.Asia/Kabul	คาบูล||||||
+zone.name.Asia/Kamchatka	คามชัตกา||||||
+zone.name.Asia/Karachi	การาจี||||||
+zone.name.Asia/Kathmandu	กาตมันดุ||||||
+zone.name.Asia/Khandyga	ฮันดืยกา||||||
+zone.name.Asia/Kolkata	โกลกาตา||||||
+zone.name.Asia/Krasnoyarsk	ครัสโนยาร์สก์||||||
+zone.name.Asia/Kuala_Lumpur	กัวลาลัมเปอร์||||||
+zone.name.Asia/Kuching	กูชิง||||||
+zone.name.Asia/Kuwait	คูเวต||||||
+zone.name.Asia/Macau	มาเก๊า||||||
+zone.name.Asia/Magadan	มากาดาน||||||
+zone.name.Asia/Makassar	มากัสซาร์||||||
+zone.name.Asia/Manila	มะนิลา||||||
+zone.name.Asia/Muscat	มัสกัต||||||
+zone.name.Asia/Nicosia	นิโคเซีย||||||
+zone.name.Asia/Novokuznetsk	โนโวคุซเนตสค์||||||
+zone.name.Asia/Novosibirsk	โนโวซิบิร์สก์||||||
+zone.name.Asia/Omsk	โอมสก์||||||
+zone.name.Asia/Oral	ออรัล||||||
+zone.name.Asia/Phnom_Penh	พนมเปญ||||||
+zone.name.Asia/Pontianak	พอนเทียนัก||||||
+zone.name.Asia/Pyongyang	เปียงยาง||||||
+zone.name.Asia/Qatar	กาตาร์||||||
+zone.name.Asia/Qostanay	คอสตาเนย์||||||
+zone.name.Asia/Qyzylorda	ไคซีลอร์ดา||||||
+zone.name.Asia/Riyadh	ริยาร์ด||||||
+zone.name.Asia/Sakhalin	ซาคาลิน||||||
+zone.name.Asia/Samarkand	ซามาร์กานด์||||||
+zone.name.Asia/Seoul	โซล||||||
+zone.name.Asia/Shanghai	เซี่ยงไฮ้||||||
+zone.name.Asia/Singapore	สิงคโปร์||||||
+zone.name.Asia/Srednekolymsk	ซเรดเนคโคลิมสก์||||||
+zone.name.Asia/Taipei	ไทเป||||||
+zone.name.Asia/Tashkent	ทาชเคนต์||||||
+zone.name.Asia/Tbilisi	ทบิลิซิ||||||
+zone.name.Asia/Tehran	เตหะราน||||||
+zone.name.Asia/Thimphu	ทิมพู||||||
+zone.name.Asia/Tokyo	โตเกียว||||||
+zone.name.Asia/Tomsk	ตอมสค์||||||
+zone.name.Asia/Ulaanbaatar	อูลานบาตอร์||||||
+zone.name.Asia/Urumqi	อุรุมชี||||||
+zone.name.Asia/Ust-Nera	อุสต์เนรา||||||
+zone.name.Asia/Vientiane	เวียงจันทน์||||||
+zone.name.Asia/Vladivostok	วลาดิโวสต็อก||||||
+zone.name.Asia/Yakutsk	ยาคุตสค์||||||
+zone.name.Asia/Yangon	ย่างกุ้ง||||||
+zone.name.Asia/Yekaterinburg	ยีคาเตอรินเบิร์ก||||||
+zone.name.Asia/Yerevan	เยเรวาน||||||
+zone.name.Atlantic/Azores	อะโซร์ส||||||
+zone.name.Atlantic/Bermuda	เบอร์มิวดา||||||
+zone.name.Atlantic/Canary	คะเนรี||||||
+zone.name.Atlantic/Cape_Verde	เคปเวิร์ด||||||
+zone.name.Atlantic/Faroe	แฟโร||||||
+zone.name.Atlantic/Madeira	มาเดรา||||||
+zone.name.Atlantic/Reykjavik	เรคยาวิก||||||
+zone.name.Atlantic/South_Georgia	เซาท์ จอร์เจีย||||||
+zone.name.Atlantic/St_Helena	เซนต์เฮเลนา||||||
+zone.name.Atlantic/Stanley	สแตนลีย์||||||
+zone.name.Australia/Adelaide	แอดิเลด||||||
+zone.name.Australia/Brisbane	บริสเบน||||||
+zone.name.Australia/Broken_Hill	โบรกเคนฮิลล์||||||
+zone.name.Australia/Darwin	ดาร์วิน||||||
+zone.name.Australia/Eucla	ยูคลา||||||
+zone.name.Australia/Hobart	โฮบาร์ต||||||
+zone.name.Australia/Lindeman	ลินดีแมน||||||
+zone.name.Australia/Lord_Howe	ลอร์ดโฮว์||||||
+zone.name.Australia/Melbourne	เมลเบิร์น||||||
+zone.name.Australia/Perth	เพิร์ท||||||
+zone.name.Australia/Sydney	ซิดนีย์||||||
+zone.name.Europe/Amsterdam	อัมสเตอดัม||||||
+zone.name.Europe/Andorra	อันดอร์รา||||||
+zone.name.Europe/Astrakhan	แอสตราคาน||||||
+zone.name.Europe/Athens	เอเธนส์||||||
+zone.name.Europe/Belgrade	เบลเกรด||||||
+zone.name.Europe/Berlin	เบอร์ลิน||||||
+zone.name.Europe/Bratislava	บราติสลาวา||||||
+zone.name.Europe/Brussels	บรัสเซลส์||||||
+zone.name.Europe/Bucharest	บูคาเรส||||||
+zone.name.Europe/Budapest	บูดาเปส||||||
+zone.name.Europe/Busingen	บุสซิงเง็น||||||
+zone.name.Europe/Chisinau	คีชีเนา||||||
+zone.name.Europe/Copenhagen	โคเปนเฮเกน||||||
+zone.name.Europe/Dublin	ดับบลิน|||เวลามาตรฐานไอร์แลนด์|||
+zone.name.Europe/Gibraltar	ยิบรอลตาร์||||||
+zone.name.Europe/Guernsey	เกิร์นซีย์||||||
+zone.name.Europe/Helsinki	เฮลซิงกิ||||||
+zone.name.Europe/Isle_of_Man	เกาะแมน||||||
+zone.name.Europe/Istanbul	อิสตันบูล||||||
+zone.name.Europe/Jersey	เจอร์ซีย์||||||
+zone.name.Europe/Kaliningrad	คาลินิงกราด||||||
+zone.name.Europe/Kirov	คิรอฟ||||||
+zone.name.Europe/Kyiv	เคียฟ||||||
+zone.name.Europe/Lisbon	ลิสบอน||||||
+zone.name.Europe/Ljubljana	ลูบลิยานา||||||
+zone.name.Europe/London	ลอนดอน|||เวลาฤดูร้อนอังกฤษ|||
+zone.name.Europe/Luxembourg	ลักเซมเบิร์ก||||||
+zone.name.Europe/Madrid	มาดริด||||||
+zone.name.Europe/Malta	มอลตา||||||
+zone.name.Europe/Mariehamn	มารีฮามน์||||||
+zone.name.Europe/Minsk	มินสก์||||||
+zone.name.Europe/Monaco	โมนาโก||||||
+zone.name.Europe/Moscow	มอสโก||||||
+zone.name.Europe/Oslo	ออสโล||||||
+zone.name.Europe/Paris	ปารีส||||||
+zone.name.Europe/Podgorica	พอดกอรีตซา||||||
+zone.name.Europe/Prague	ปราก||||||
+zone.name.Europe/Riga	ริกา||||||
+zone.name.Europe/Rome	โรม||||||
+zone.name.Europe/Samara	ซามารา||||||
+zone.name.Europe/San_Marino	ซานมารีโน||||||
+zone.name.Europe/Sarajevo	ซาราเยโว||||||
+zone.name.Europe/Saratov	ซาราทอฟ||||||
+zone.name.Europe/Simferopol	ซิมเฟอโรโปล||||||
+zone.name.Europe/Skopje	สโกเปีย||||||
+zone.name.Europe/Sofia	โซเฟีย||||||
+zone.name.Europe/Stockholm	สตอกโฮล์ม||||||
+zone.name.Europe/Tallinn	ทาลลินน์||||||
+zone.name.Europe/Tirane	ติรานา||||||
+zone.name.Europe/Ulyanovsk	อะลิยานอฟ||||||
+zone.name.Europe/Vaduz	วาดุซ||||||
+zone.name.Europe/Vatican	วาติกัน||||||
+zone.name.Europe/Vienna	เวียนนา||||||
+zone.name.Europe/Vilnius	วิลนีอุส||||||
+zone.name.Europe/Volgograd	วอลโกกราด||||||
+zone.name.Europe/Warsaw	วอร์ซอ||||||
+zone.name.Europe/Zagreb	ซาเกร็บ||||||
+zone.name.Europe/Zurich	ซูริค||||||
+zone.name.Indian/Antananarivo	อันตานานาริโว||||||
+zone.name.Indian/Chagos	ชากัส||||||
+zone.name.Indian/Christmas	คริสต์มาส||||||
+zone.name.Indian/Cocos	โคโคส||||||
+zone.name.Indian/Comoro	โคโมโร||||||
+zone.name.Indian/Kerguelen	แกร์เกอลอง||||||
+zone.name.Indian/Mahe	มาเอ||||||
+zone.name.Indian/Maldives	มัลดีฟส์||||||
+zone.name.Indian/Mauritius	มอริเชียส||||||
+zone.name.Indian/Mayotte	มาโยเต||||||
+zone.name.Indian/Reunion	เรอูนียง||||||
+zone.name.Pacific/Apia	อาปีอา||||||
+zone.name.Pacific/Auckland	โอคแลนด์||||||
+zone.name.Pacific/Bougainville	บูเกนวิลล์||||||
+zone.name.Pacific/Chatham	แชทัม||||||
+zone.name.Pacific/Chuuk	ทรัก||||||
+zone.name.Pacific/Easter	อีสเตอร์||||||
+zone.name.Pacific/Efate	เอฟาเต||||||
+zone.name.Pacific/Fakaofo	ฟาเคาโฟ||||||
+zone.name.Pacific/Fiji	ฟิจิ||||||
+zone.name.Pacific/Funafuti	ฟูนะฟูตี||||||
+zone.name.Pacific/Galapagos	กาลาปาโกส||||||
+zone.name.Pacific/Gambier	แกมเบียร์||||||
+zone.name.Pacific/Guadalcanal	กัวดัลคานัล||||||
+zone.name.Pacific/Guam	กวม||||||
+zone.name.Pacific/Honolulu	โฮโนลูลู||||||
+zone.name.Pacific/Kanton	แคนทอน||||||
+zone.name.Pacific/Kiritimati	คิริทิมาตี||||||
+zone.name.Pacific/Kosrae	คอสไร||||||
+zone.name.Pacific/Kwajalein	ควาจาเลน||||||
+zone.name.Pacific/Majuro	มาจูโร||||||
+zone.name.Pacific/Marquesas	มาร์เคซัส||||||
+zone.name.Pacific/Midway	มิดเวย์||||||
+zone.name.Pacific/Nauru	นาอูรู||||||
+zone.name.Pacific/Niue	นีอูเอ||||||
+zone.name.Pacific/Norfolk	นอร์ฟอล์ก||||||
+zone.name.Pacific/Noumea	นูเมอา||||||
+zone.name.Pacific/Pago_Pago	ปาโก ปาโก||||||
+zone.name.Pacific/Palau	ปาเลา||||||
+zone.name.Pacific/Pitcairn	พิตแคร์น||||||
+zone.name.Pacific/Pohnpei	โปนาเป||||||
+zone.name.Pacific/Port_Moresby	พอร์ตมอร์สบี||||||
+zone.name.Pacific/Rarotonga	ราโรตองกา||||||
+zone.name.Pacific/Saipan	ไซปัน||||||
+zone.name.Pacific/Tahiti	ตาฮีตี||||||
+zone.name.Pacific/Tarawa	ตาระวา||||||
+zone.name.Pacific/Tongatapu	ตองกาตาปู||||||
+zone.name.Pacific/Wake	เวก||||||
+zone.name.Pacific/Wallis	วาลลิส||||||
+zone.name.UTC	||เวลาสากลเชิงพิกัด|||UTC|

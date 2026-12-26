@@ -1,0 +1,2182 @@
+=hu
+compact.currency.latn.03	0 E ¤
+compact.currency.latn.04	00 E ¤
+compact.currency.latn.05	000 E ¤
+compact.currency.latn.06	0 M ¤
+compact.currency.latn.07	00 M ¤
+compact.currency.latn.08	000 M ¤
+compact.currency.latn.09	0 Mrd ¤
+compact.currency.latn.10	00 Mrd ¤
+compact.currency.latn.11	000 Mrd ¤
+compact.currency.latn.12	0 B ¤
+compact.currency.latn.13	00 B ¤
+compact.currency.latn.14	000 B ¤
+compact.long.latn.03	0 ezer
+compact.long.latn.04	00 ezer
+compact.long.latn.05	000 ezer
+compact.long.latn.06	0 millió
+compact.long.latn.07	00 millió
+compact.long.latn.08	000 millió
+compact.long.latn.09	0 milliárd
+compact.long.latn.10	00 milliárd
+compact.long.latn.11	000 milliárd
+compact.long.latn.12	0 billió
+compact.long.latn.13	00 billió
+compact.long.latn.14	000 billió
+compact.short.latn.03	0 E
+compact.short.latn.04	00 E
+compact.short.latn.05	000 E
+compact.short.latn.06	0 M
+compact.short.latn.07	00 M
+compact.short.latn.08	000 M
+compact.short.latn.09	0 Mrd
+compact.short.latn.10	00 Mrd
+compact.short.latn.11	000 Mrd
+compact.short.latn.12	0 B
+compact.short.latn.13	00 B
+compact.short.latn.14	000 B
+currency-name.latn	{0} {1}
+currency.AED	EAE-dirham||
+currency.AFN	afgán afghani||؋
+currency.ALL	albán lek||
+currency.AMD	örmény dram||֏
+currency.AOA	angolai kwanza||Kz
+currency.ARS	argentin peso||$
+currency.AUD	ausztrál dollár||$
+currency.AWG	arubai florin||
+currency.AZN	azerbajdzsáni manat||₼
+currency.BAM	bosznia-hercegovinai konvertibilis márka||KM
+currency.BBD	barbadosi dollár||$
+currency.BDT	bangladesi taka||৳
+currency.BHD	bahreini dinár||
+currency.BIF	burundi frank||
+currency.BMD	bermudai dollár||$
+currency.BND	brunei dollár||$
+currency.BOB	bolíviai boliviano||Bs
+currency.BRL	brazil real||R$
+currency.BSD	bahamai dollár||$
+currency.BTN	bhutáni ngultrum||
+currency.BWP	botswanai pula||P
+currency.BYN	belarusz rubel||р.
+currency.BZD	belize-i dollár||$
+currency.CAD	kanadai dollár||$
+currency.CDF	kongói frank||
+currency.CHF	svájci frank||
+currency.CLP	chilei peso||$
+currency.CNY	kínai jüan||¥
+currency.COP	kolumbiai peso||$
+currency.CRC	Costa Rica-i colon||₡
+currency.CUP	kubai peso||$
+currency.CVE	Zöld-foki escudo||
+currency.CZK	cseh korona||Kč
+currency.DJF	dzsibuti frank||
+currency.DKK	dán korona||kr
+currency.DOP	dominikai peso||$
+currency.DZD	algériai dínár||
+currency.EGP	egyiptomi font||E£
+currency.ERN	eritreai nakfa||
+currency.ETB	etiópiai birr||
+currency.EUR	euró||€
+currency.FJD	fidzsi dollár||$
+currency.FKP	falkland-szigeteki font||£
+currency.GBP	angol font||£
+currency.GEL	grúz lari||₾
+currency.GHS	ghánai cedi||GH₵
+currency.GIP	gibraltári font||£
+currency.GMD	gambiai dalasi||
+currency.GNF	guineai frank||FG
+currency.GTQ	guatemalai quetzal||Q
+currency.GYD	guyanai dollár||$
+currency.HKD	hongkongi dollár||$
+currency.HNL	hondurasi lempira||L
+currency.HTG	haiti gourde||
+currency.HUF	magyar forint|Ft|
+currency.IDR	indonéz rúpia||Rp
+currency.ILS	izraeli új sékel||₪
+currency.INR	indiai rúpia||₹
+currency.IQD	iraki dínár||
+currency.IRR	iráni riál||
+currency.ISK	izlandi korona||kr
+currency.JMD	jamaicai dollár||$
+currency.JOD	jordániai dínár||
+currency.JPY	japán jen|¥|
+currency.KES	kenyai shilling||
+currency.KGS	kirgizisztáni szom||⃀
+currency.KHR	kambodzsai riel||៛
+currency.KMF	comorei frank||CF
+currency.KPW	észak-koreai won||₩
+currency.KRW	dél-koreai won||₩
+currency.KWD	kuvaiti dínár||
+currency.KYD	kajmán-szigeteki dollár||$
+currency.KZT	kazahsztáni tenge||₸
+currency.LAK	laoszi kip||₭
+currency.LBP	libanoni font||L£
+currency.LKR	Srí Lanka-i rúpia||Rs
+currency.LRD	libériai dollár||$
+currency.LSL	lesothoi loti||
+currency.LYD	líbiai dínár||
+currency.MAD	marokkói dirham||
+currency.MDL	moldován lei||
+currency.MGA	madagaszkári ariary||Ar
+currency.MKD	macedón dénár||
+currency.MMK	mianmari kyat||K
+currency.MNT	mongóliai tugrik||₮
+currency.MOP	makaói pataca||
+currency.MRU	mauritániai ouguiya||
+currency.MUR	mauritiusi rúpia||Rs
+currency.MVR	maldív-szigeteki rufiyaa||
+currency.MWK	malawi kwacha||
+currency.MXN	mexikói peso||$
+currency.MYR	malajziai ringgit||RM
+currency.MZN	mozambiki metikális||
+currency.NAD	namíbiai dollár||$
+currency.NGN	nigériai naira||₦
+currency.NIO	nicaraguai córdoba||C$
+currency.NOK	norvég korona||kr
+currency.NPR	nepáli rúpia||Rs
+currency.NZD	új-zélandi dollár||$
+currency.OMR	ománi riál||
+currency.PAB	panamai balboa||
+currency.PEN	perui sol||
+currency.PGK	pápua új-guineai kina||
+currency.PHP	fülöp-szigeteki peso||₱
+currency.PKR	pakisztáni rúpia||Rs
+currency.PLN	lengyel zloty||zł
+currency.PYG	paraguayi guarani||₲
+currency.QAR	katari riál||
+currency.RON	román lej||lei
+currency.RSD	szerb dinár||
+currency.RUB	orosz rubel||₽
+currency.RWF	ruandai frank||RF
+currency.SAR	szaúdi riál||
+currency.SBD	salamon-szigeteki dollár||$
+currency.SCR	seychelle-szigeteki rúpia||
+currency.SDG	szudáni font||
+currency.SEK	svéd korona||kr
+currency.SGD	szingapúri dollár||$
+currency.SHP	Szent Ilona-i font||£
+currency.SLE	Sierra Leone-i leone||
+currency.SOS	szomáli shilling||
+currency.SRD	suriname-i dollár||$
+currency.SSP	dél-szudáni font||£
+currency.STN	São Tomé és Príncipe-i dobra||Db
+currency.SYP	szíriai font||£
+currency.SZL	szvázi lilangeni||
+currency.THB	thai baht||฿
+currency.TJS	tádzsikisztáni somoni||
+currency.TMT	türkmenisztáni manat||
+currency.TND	tunéziai dínár||
+currency.TOP	tongai paanga||T$
+currency.TRY	török líra||₺
+currency.TTD	Trinidad és Tobago-i dollár||$
+currency.TWD	tajvani új dollár||NT$
+currency.TZS	tanzániai shilling||
+currency.UAH	ukrán hrivnya||₴
+currency.UGX	ugandai shilling||
+currency.USD	USA-dollár||$
+currency.UYU	uruguayi peso||$
+currency.UZS	üzbegisztáni szom||
+currency.VES	venezuelai bolivar||
+currency.VND	vietnámi dong||₫
+currency.VUV	vanuatui vatu||
+currency.WST	nyugat-szamoai tala||
+currency.XAF	CFA frank BEAC|FCFA|
+currency.XCD	kelet-karibi dollár||$
+currency.XCG	karibi forint|Cg.|
+currency.XOF	CFA frank BCEAO|F CFA|
+currency.XPF	csendes-óceáni valutaközösségi frank|CFPF|
+currency.XXX	ismeretlen pénznem|¤||(ismeretlen pénznem)
+currency.YER	jemeni riál||
+currency.ZAR	dél-afrikai rand||R
+currency.ZMW	zambiai kwacha||ZK
+currency.ZWG	zimbabwei arany||
+date.buddhist.era.a	BK
+date.buddhist.month.fa	jan.|febr.|márc.|ápr.|máj.|jún.|júl.|aug.|szept.|okt.|nov.|dec.
+date.buddhist.month.fn	J|F|M|Á|M|J|J|A|Sz|O|N|D
+date.buddhist.month.fw	január|február|március|április|május|június|július|augusztus|szeptember|október|november|december
+date.chinese.cycle.a	jia-zi|yi-chou|bing-yin|ding-mao|wu-chen|ji-si|geng-wu|xin-wei|ren-shen|gui-you|jia-xu|yi-hai|bing-zi|ding-chou|wu-yin|ji-mao|geng-chen|xin-si|ren-wu|gui-wei|jia-shen|yi-you|bing-xu|ding-hai|wu-zi|ji-chou|geng-yin|xin-mao|ren-chen|gui-si|jia-wu|yi-wei|bing-shen|ding-you|wu-xu|ji-hai|geng-zi|xin-chou|ren-yin|gui-mao|jia-chen|yi-si|bing-wu|ding-wei|wu-shen|ji-you|geng-xu|xin-hai|ren-zi|gui-chou|jia-yin|yi-mao|bing-chen|ding-si|wu-wu|ji-wei|geng-shen|xin-you|ren-xu|gui-hai
+date.chinese.format.Bh	h B
+date.chinese.format.Bhm	h:mm B
+date.chinese.format.Bhms	h:mm:ss B
+date.chinese.format.EBh	E h B
+date.chinese.format.EBhm	E h:mm B
+date.chinese.format.EBhms	E h:mm:ss B
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Ed	d, E
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	r U
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	r MMM
+date.chinese.format.GyMMMEd	r MMM d, E
+date.chinese.format.GyMMMM	r(U) MMMM
+date.chinese.format.GyMMMMEd	r(U) MMMM d, E
+date.chinese.format.GyMMMMd	r(U) MMMM d
+date.chinese.format.GyMMMd	r MMM d
+date.chinese.format.GyMd	-
+date.chinese.format.H	HH
+date.chinese.format.Hm	HH:mm
+date.chinese.format.Hms	HH:mm:ss
+date.chinese.format.Hv	HH v
+date.chinese.format.MEd	MM-dd, E
+date.chinese.format.MMMEd	MMM d, E
+date.chinese.format.MMMMd	MMMM d
+date.chinese.format.MMMd	MMM d
+date.chinese.format.Md	MM-dd
+date.chinese.format.UM	U MM
+date.chinese.format.UMMM	U MMM
+date.chinese.format.UMMMd	U MMM d
+date.chinese.format.UMd	U MM-d
+date.chinese.format.h	h a
+date.chinese.format.hm	h:mm a
+date.chinese.format.hms	h:mm:ss a
+date.chinese.format.hv	h a v
+date.chinese.format.y	r(U)
+date.chinese.format.yyyy	r(U)
+date.chinese.format.yyyyM	r-MM
+date.chinese.format.yyyyMEd	r-MM-dd, E
+date.chinese.format.yyyyMMM	r MMM
+date.chinese.format.yyyyMMMEd	r MMM d, E
+date.chinese.format.yyyyMMMM	r(U) MMMM
+date.chinese.format.yyyyMMMMEd	r(U) MMMM d, E
+date.chinese.format.yyyyMMMMd	r(U) MMMM d
+date.chinese.format.yyyyMMMd	r MMM d
+date.chinese.format.yyyyMd	r-MM-dd
+date.chinese.leap.fn	{0}b
+date.chinese.leap.number	{0}bis
+date.chinese.leap.sn	{0}b
+date.chinese.month.fa	1|2|3|4|5|6|7|8|9|10|11|12
+date.chinese.month.sw	1|2|3|4|5|6|7|8|9|10|11|12
+date.chinese.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.H	H=HH–HH
+date.chinese.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.chinese.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.chinese.range.Hv	H=HH–HH v
+date.chinese.range.M	M=MM–MM
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMM	M=LLL–LLL
+date.chinese.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.d	d=d–d
+date.chinese.range.h	a=h a – h a|h=h–h a
+date.chinese.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.chinese.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.chinese.range.hv	a=h a – h a v|h=h–h a v
+date.chinese.range.y	y=U–U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	r(U) MMMM d, EEEE|r(U) MMMM d|r MMM d|r-MM-dd
+date.coptic.era.a	AM
+date.coptic.month.fa	Thot|Paophi|Athür|Koiak|Tübi|Mehir|Phamenóth|Pharmuthi|Pakhónsz|Pauni|Epip|Meszoré|Pi Kogi Enavot
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	Thot|Paophi|Athür|Koiak|Tübi|Mehir|Phamenóth|Pharmuthi|Pakhónsz|Pauni|Epip|Meszoré|Pi Kogi Enavot
+date.dangi.leap.fn	{0}b
+date.dangi.leap.sn	{0}b
+date.dangi.month.sw	1|2|3|4|5|6|7|8|9|10|11|12
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.generic.era.a	ERA0|ERA1
+date.generic.format.EBhm	E h:mm
+date.generic.format.EBhms	E h:mm:ss
+date.generic.format.Ehm	E h:mm
+date.generic.format.Ehms	E h:mm:ss
+date.generic.format.GyM	G y. M.
+date.generic.format.GyMEd	E, M/d/y G
+date.generic.format.GyMd	G y. M. d.
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.mmss	-
+date.generic.format.y	G y.
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	G y.
+date.generic.format.yyyyM	G y. MM.
+date.generic.format.yyyyMEd	G y. MM. dd., E
+date.generic.format.yyyyMMM	G y. MMM
+date.generic.format.yyyyMMMEd	G y. MMM d., E
+date.generic.format.yyyyMMMM	G y. MMMM
+date.generic.format.yyyyMMMd	G y. MMM d.
+date.generic.format.yyyyMd	G y. MM. dd.
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm – h:mm B
+date.generic.range.MEd	d=MM. dd., E – MM. dd., E|M=MM. dd., E – MM. dd., E
+date.generic.range.Md	d=MM. dd–dd.|M=MM. dd. – MM. dd.
+date.generic.range.y	y=G y–y.
+date.generic.range.yM	M=G y. MM–MM.|y=G y. MM. – y. MM.
+date.generic.range.yMEd	d=G y. MM. dd., E – dd., E|M=G y. MM. dd., E – MM. dd., E|y=G y. MM. dd., E – y. MM. dd., E
+date.generic.range.yMMM	M=G y. MMM–MMM|y=G y. MMM – y. MMM
+date.generic.range.yMMMEd	d=G y. MMM d., E – MMM d., E|M=G y. MMM d., E – MMM d., E|y=G y. MMM d., E – y. MMM d., E
+date.generic.range.yMMMM	M=G y. MMMM–MMMM|y=G y. MMMM – y. MMMM
+date.generic.range.yMMMd	d=G y. MMM d–d.|M=G y. MMM d. – MMM d.|y=G y. MMM d. – y. MMM d.
+date.generic.range.yMd	d=G y. MM. dd–dd.|M=G y. MM. dd. – MM. dd.|y=G y. MM. dd. – y. MM. dd.
+date.generic.styles	G y. MMMM d., EEEE|G y. MMMM d.|G y. MMM d.|GGGGG y. M. d.
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	V|H|K|Sze|Cs|P|Szo
+date.gregorian.day.fn	V|H|K|Sz|Cs|P|Sz
+date.gregorian.day.fw	vasárnap|hétfő|kedd|szerda|csütörtök|péntek|szombat
+date.gregorian.era.a	i. e.|i. sz.
+date.gregorian.era.n	ie.|isz.
+date.gregorian.era.w	Krisztus előtt|időszámításunk szerint
+date.gregorian.format.Bh	B h
+date.gregorian.format.Bhm	B h:mm
+date.gregorian.format.Bhms	B h:mm:ss
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	E B h
+date.gregorian.format.EBhm	E B h:mm
+date.gregorian.format.EBhms	E B h:mm:ss
+date.gregorian.format.EHm	E HH:mm
+date.gregorian.format.EHms	E HH:mm:ss
+date.gregorian.format.Ed	d., E
+date.gregorian.format.Eh	E a h
+date.gregorian.format.Ehm	E h:mm a
+date.gregorian.format.Ehms	E h:mm:ss a
+date.gregorian.format.Gy	G y.
+date.gregorian.format.GyM	G y. MM.
+date.gregorian.format.GyMEd	G y. MM. dd., E
+date.gregorian.format.GyMMM	G y. MMM
+date.gregorian.format.GyMMMEd	G y. MMM d., E
+date.gregorian.format.GyMMMd	G y. MMM d.
+date.gregorian.format.GyMd	GGGGG y. MM. dd.
+date.gregorian.format.H	H
+date.gregorian.format.Hm	H:mm
+date.gregorian.format.Hms	H:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	H v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	M. d., E
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	MMM d., E
+date.gregorian.format.MMMMd	MMMM d.
+date.gregorian.format.MMMd	MMM d.
+date.gregorian.format.Md	M. d.
+date.gregorian.format.d	d
+date.gregorian.format.h	a h
+date.gregorian.format.hm	a h:mm
+date.gregorian.format.hms	a h:mm:ss
+date.gregorian.format.hmsv	a h:mm:ss v
+date.gregorian.format.hmv	a h:mm v
+date.gregorian.format.hv	a h v
+date.gregorian.format.mmss	mm:ss
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y.
+date.gregorian.format.yM	y. M.
+date.gregorian.format.yMEd	y. MM. dd., E
+date.gregorian.format.yMMM	y. MMM
+date.gregorian.format.yMMMEd	y. MMM d., E
+date.gregorian.format.yMMMM	y. MMMM
+date.gregorian.format.yMMMd	y. MMM d.
+date.gregorian.format.yMd	y. MM. dd.
+date.gregorian.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.join-at	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.gregorian.month.fa	jan.|febr.|márc.|ápr.|máj.|jún.|júl.|aug.|szept.|okt.|nov.|dec.
+date.gregorian.month.fn	J|F|M|Á|M|J|J|A|Sz|O|N|D
+date.gregorian.month.fw	január|február|március|április|május|június|július|augusztus|szeptember|október|november|december
+date.gregorian.period.fa	midnight=éjfél|am=de.|noon=dél|pm=du.|morning1=reggel|morning2=de.|afternoon1=du.|evening1=este|night1=éjjel|night2=hajnal
+date.gregorian.period.fn	midnight=éjfél|am=de.|noon=dél|pm=du.|morning1=reggel|morning2=de.|afternoon1=délután|evening1=este|night1=éjjel|night2=hajnal
+date.gregorian.period.fw	midnight=éjfél|am=de.|noon=dél|pm=du.|morning1=reggel|morning2=délelőtt|afternoon1=délután|evening1=este|night1=éjjel|night2=hajnal
+date.gregorian.range.Bh	B=h B – h B|h=h–h B
+date.gregorian.range.Bhm	B=h:mm B – h:mm B|h=h:mm–h:mm B|m=h:mm–h:mm B
+date.gregorian.range.Gy	G=G y – G y|y=G y–y
+date.gregorian.range.GyM	G=G y-MM – G y-MM|M=G y-MM – y-MM|y=G y-MM – y-MM
+date.gregorian.range.GyMEd	d=G y-MM-dd, E – y-MM-dd, E|G=G y-MM-dd, E – G y-MM-dd, E|M=G y-MM-dd, E – y-MM-dd, E|y=G y-MM-dd, E – y-MM-dd, E
+date.gregorian.range.GyMMM	G=G y MMM – G y MMM|M=G y MMM–MMM|y=G y MMM – y MMM
+date.gregorian.range.GyMMMEd	d=G y MMM d, E – MMM d, E|G=G y MMM d, E – G y MMM d, E|M=G y MMM d, E – MMM d, E|y=G y MMM d, E – y MMM d, E
+date.gregorian.range.GyMMMd	d=G y MMM d–d|G=G y MMM d – G y MMM d|M=G y MMM d – MMM d|y=G y MMM d – y MMM d
+date.gregorian.range.GyMd	d=G y-MM-dd – y-MM-dd|G=G y-MM-dd – G y-MM-dd|M=G y-MM-dd – y-MM-dd|y=G y-MM-dd – y-MM-dd
+date.gregorian.range.H	H=H–H
+date.gregorian.range.Hm	H=H:mm–H:mm|m=H:mm–H:mm
+date.gregorian.range.Hmv	H=H:mm–H:mm v|m=H:mm–H:mm v
+date.gregorian.range.Hv	H=H–H v
+date.gregorian.range.M	M=M–M.
+date.gregorian.range.MEd	d=M. dd., E – M. d., E|M=M. d., E – M. d., E
+date.gregorian.range.MMM	M=MMM–MMM
+date.gregorian.range.MMMEd	d=MMM d., E – d., E|M=MMM d., E – MMM d., E
+date.gregorian.range.MMMd	d=MMM d–d.|M=MMM d. – MMM d.
+date.gregorian.range.Md	d=M. d–d.|M=M. d. – M. d.
+date.gregorian.range.d	d=d–d.
+date.gregorian.range.h	a=a h – a h|h=a h–h
+date.gregorian.range.hm	a=a h:mm – a h:mm|h=a h:mm–h:mm|m=a h:mm–h:mm
+date.gregorian.range.hmv	a=a h:mm – a h:mm v|h=a h:mm–h:mm v|m=a h:mm–h:mm v
+date.gregorian.range.hv	a=a h – a h v|h=a h–h v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=y. MM–MM.|y=y. MM. – y. MM.
+date.gregorian.range.yMEd	d=y. MM. dd., E – dd., E|M=y. MM. dd., E – MM. dd., E|y=y. MM. dd., E – y. MM. dd., E
+date.gregorian.range.yMMM	M=y. MMM–MMM|y=y. MMM – y. MMM
+date.gregorian.range.yMMMEd	d=y. MMM d., E – d., E|M=y. MMM d., E – MMM d., E|y=y. MMM d., E – y. MMM d., E
+date.gregorian.range.yMMMM	M=y. MMMM–MMMM|y=y. MMMM – y. MMMM
+date.gregorian.range.yMMMd	d=y. MMM d–d.|M=y. MMM d. – MMM d.|y=y. MMM d. – y. MMM d.
+date.gregorian.range.yMd	d=y. MM. dd–dd.|M=y. MM. dd. – MM. dd.|y=y. MM. dd. – y. MM. dd.
+date.gregorian.styles	y. MMMM d., EEEE|y. MMMM d.|y. MMM d.|y. MM. dd.
+date.gregorian.times	H:mm:ss zzzz|H:mm:ss z|H:mm:ss|H:mm
+date.hebrew.era.a	TÉ
+date.hebrew.month.fa	Tisri|Hesván|Kiszlév|Tévész|Svát|Ádár I|Ádár|Ádár II|Niszán|Ijár|Sziván|Tamuz|Áv|Elul
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	Tisri|Hesván|Kiszlév|Tévész|Svát|Ádár I|Ádár|Ádár II|Niszán|Ijár|Sziván|Tamuz|Áv|Elul
+date.indian.era.a	Śaka
+date.indian.month.fa	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.month.fw	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.islamic.era.a	MF|BH
+date.islamic.month.fa	Moh.|Saf.|Réb. 1|Réb. 2|Dsem. I|Dsem. II|Red.|Sab.|Ram.|Sev.|Dsül k.|Dsül h.
+date.islamic.month.fw	Moharrem|Safar|Rébi el avvel|Rébi el accher|Dsemádi el avvel|Dsemádi el accher|Redseb|Sabán|Ramadán|Sevvál|Dsül kade|Dsül hedse
+date.islamic.month.sw	Moharrem|Safar|Rébi I|Rébi II|Dsemádi I|Dsemádi II|Redseb|Sabán|Ramadán|Sevvál|Dsül kade|Dsül hedse
+date.japanese.era.a	Meiji|Taishō|Shōwa|Heisei|Reiwa
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	jan.|febr.|márc.|ápr.|máj.|jún.|júl.|aug.|szept.|okt.|nov.|dec.
+date.japanese.month.fn	J|F|M|Á|M|J|J|A|Sz|O|N|D
+date.japanese.month.fw	január|február|március|április|május|június|július|augusztus|szeptember|október|november|december
+date.japanese.styles	G y. MMMM d., EEEE|G y. MMMM d.|G y.MM.dd.|GGGGG y.MM.dd.
+date.persian.era.a	AP
+date.persian.month.fa	farvardin|ordibehesht|khordad|tir|mordad|shahrivar|mehr|aban|azar|dey|bahman|esfand
+date.persian.month.fw	farvardin|ordibehesht|khordad|tir|mordad|shahrivar|mehr|aban|azar|dey|bahman|esfand
+date.roc.era.a	R.O.C. előtt|ROC
+date.roc.month.fa	jan.|febr.|márc.|ápr.|máj.|jún.|júl.|aug.|szept.|okt.|nov.|dec.
+date.roc.month.fn	J|F|M|Á|M|J|J|A|Sz|O|N|D
+date.roc.month.fw	január|február|március|április|május|június|július|augusztus|szeptember|október|november|december
+grouping	2
+list.conjunction.long	{0} és {1}|{0}, {1}|{0}, {1}|{0} és {1}
+list.conjunction.narrow	{0} és {1}|{0}, {1}|{0}, {1}|{0} és {1}
+list.conjunction.short	{0} és {1}|{0}, {1}|{0}, {1}|{0} és {1}
+list.disjunction.long	{0} vagy {1}|{0}, {1}|{0}, {1}|{0} vagy {1}
+list.disjunction.narrow	{0} vagy {1}|{0}, {1}|{0}, {1}|{0} vagy {1}
+list.disjunction.short	{0} vagy {1}|{0}, {1}|{0}, {1}|{0} vagy {1}
+list.unit.long	{0} és {1}|{0}, {1}|{0}, {1}|{0} és {1}
+list.unit.narrow	{0} és {1}|{0}, {1}|{0}, {1}|{0} és {1}
+list.unit.short	{0} és {1}|{0}, {1}|{0}, {1}|{0} és {1}
+name.calendar.buddhist	Buddhista naptár
+name.calendar.chinese	Kínai naptár
+name.calendar.coptic	Kopt naptár
+name.calendar.dangi	Dangi naptár
+name.calendar.ethioaa	Etióp amete alem naptár
+name.calendar.ethiopic	Etióp naptár
+name.calendar.gregory	Gergely-naptár
+name.calendar.hebrew	Héber naptár
+name.calendar.indian	Indiai nemzeti naptár
+name.calendar.islamic	Hidzsra naptár
+name.calendar.islamic-civil	Hidzsra naptár (táblázatos, polgári)
+name.calendar.islamic-umalqura	Hidzsra naptár (Umm al-Qura)
+name.calendar.iso8601	ISO-8601 naptár
+name.calendar.japanese	Japán naptár
+name.calendar.persian	Perzsa naptár
+name.calendar.roc	Kínai köztársasági naptár
+name.language.aa	afar
+name.language.ab	abház
+name.language.ace	achinéz
+name.language.ach	akoli
+name.language.ada	adangme
+name.language.ady	adyghe
+name.language.ae	avesztán
+name.language.af	afrikaans
+name.language.afh	afrihili
+name.language.agq	agem
+name.language.ain	ainu
+name.language.ak	akan
+name.language.akk	akkád
+name.language.ale	aleut
+name.language.am	amhara
+name.language.an	aragonéz
+name.language.ang	óangol
+name.language.ann	obolo
+name.language.anp	angika
+name.language.apc	levantei arab
+name.language.ar	arab
+name.language.ar-001	modern szabványos arab
+name.language.arc	arámi
+name.language.arn	mapucse
+name.language.arp	arapaho
+name.language.ars	nedzsdi arab
+name.language.arw	aravak
+name.language.as	asszámi
+name.language.asa	asu
+name.language.ast	asztúr
+name.language.atj	attikamek
+name.language.av	avar
+name.language.awa	awádi
+name.language.ay	ajmara
+name.language.az	azerbajdzsáni
+name.language.ba	baskír
+name.language.bal	balucsi
+name.language.ban	balinéz
+name.language.bas	basza
+name.language.bax	bamun
+name.language.bbj	gomala
+name.language.be	belarusz
+name.language.bej	bedzsa
+name.language.bem	bemba
+name.language.bez	bena
+name.language.bfd	bafut
+name.language.bg	bolgár
+name.language.bgc	haryanvi
+name.language.bgn	nyugati beludzs
+name.language.bho	bodzspuri
+name.language.bi	bislama
+name.language.bik	bikol
+name.language.bin	bini
+name.language.bkm	kom
+name.language.bla	siksika
+name.language.blo	anii
+name.language.bm	bambara
+name.language.bn	bangla
+name.language.bo	tibeti
+name.language.br	breton
+name.language.bra	braj
+name.language.brx	bodo
+name.language.bs	bosnyák
+name.language.bss	koszi
+name.language.bua	burját
+name.language.bug	buginéz
+name.language.bum	bulu
+name.language.byn	blin
+name.language.byv	medumba
+name.language.ca	katalán
+name.language.cad	caddo
+name.language.car	karib
+name.language.cay	kajuga
+name.language.cch	atszam
+name.language.ccp	csakma
+name.language.ce	csecsen
+name.language.ceb	szebuano
+name.language.cgg	kiga
+name.language.ch	csamoró
+name.language.chb	csibcsa
+name.language.chg	csagatáj
+name.language.chk	csukéz
+name.language.chm	mari
+name.language.chn	csinuk zsargon
+name.language.cho	csoktó
+name.language.chp	csipevé
+name.language.chr	cseroki
+name.language.chy	csejen
+name.language.ckb	közép-ázsiai kurd
+name.language.clc	csilkotin
+name.language.co	korzikai
+name.language.cop	kopt
+name.language.cr	krí
+name.language.crg	micsif
+name.language.crh	krími tatár
+name.language.crj	délkeleti krí
+name.language.crk	síksági krí
+name.language.crl	északkeleti krí
+name.language.crm	moose krí
+name.language.crr	karolinai algonkin
+name.language.crs	szeszelva kreol francia
+name.language.cs	cseh
+name.language.csb	kasub
+name.language.csw	mocsári krí
+name.language.cu	egyházi szláv
+name.language.cv	csuvas
+name.language.cy	walesi
+name.language.da	dán
+name.language.dak	dakota
+name.language.dar	dargva
+name.language.dav	taita
+name.language.de	német
+name.language.de-AT	osztrák német
+name.language.de-CH	svájci felnémet
+name.language.del	delavár
+name.language.den	szlevi
+name.language.dgr	dogrib
+name.language.din	dinka
+name.language.dje	zarma
+name.language.doi	dogri
+name.language.dsb	alsó-szorb
+name.language.dua	duala
+name.language.dum	közép holland
+name.language.dv	divehi
+name.language.dyo	jola-fonyi
+name.language.dyu	diula
+name.language.dz	dzsonga
+name.language.dzg	dazaga
+name.language.ebu	embu
+name.language.ee	eve
+name.language.efi	efik
+name.language.egy	óegyiptomi
+name.language.eka	ekadzsuk
+name.language.el	görög
+name.language.elx	elamit
+name.language.en	angol
+name.language.en-AU	ausztrál angol
+name.language.en-CA	kanadai angol
+name.language.en-GB	brit angol
+name.language.en-US	amerikai angol
+name.language.enm	közép angol
+name.language.eo	eszperantó
+name.language.es	spanyol
+name.language.es-419	latin-amerikai spanyol
+name.language.es-ES	európai spanyol
+name.language.es-MX	spanyol (mexikói)
+name.language.et	észt
+name.language.eu	baszk
+name.language.ewo	evondo
+name.language.fa	perzsa
+name.language.fa-AF	dari
+name.language.fan	fang
+name.language.fat	fanti
+name.language.ff	fulani
+name.language.fi	finn
+name.language.fil	filippínó
+name.language.fj	fidzsi
+name.language.fo	feröeri
+name.language.fr	francia
+name.language.fr-CA	kanadai francia
+name.language.fr-CH	svájci francia
+name.language.frc	cajun francia
+name.language.frm	közép francia
+name.language.fro	ófrancia
+name.language.frr	északi fríz
+name.language.frs	keleti fríz
+name.language.fur	friuli
+name.language.fy	nyugati fríz
+name.language.ga	ír
+name.language.gaa	ga
+name.language.gag	gagauz
+name.language.gan	gan kínai
+name.language.gay	gajo
+name.language.gba	gbaja
+name.language.gd	skóciai kelta
+name.language.gez	geez
+name.language.gil	ikiribati
+name.language.gl	gallego
+name.language.gmh	közép felső német
+name.language.gn	guarani
+name.language.goh	ófelső német
+name.language.gon	gondi
+name.language.gor	gorontalo
+name.language.got	gót
+name.language.grb	grebó
+name.language.grc	ógörög
+name.language.gsw	svájci német
+name.language.gu	gudzsaráti
+name.language.guz	guszii
+name.language.gv	man-szigeti
+name.language.gwi	gvicsin
+name.language.ha	hausza
+name.language.hai	haida
+name.language.hak	hakka kínai
+name.language.haw	hawaii
+name.language.hax	déli haida
+name.language.he	héber
+name.language.hi	hindi
+name.language.hi-Latn	hindi (latin)
+name.language.hil	ilokano
+name.language.hit	hettita
+name.language.hmn	hmong
+name.language.ho	hiri motu
+name.language.hr	horvát
+name.language.hsb	felső-szorb
+name.language.hsn	xiang kínai
+name.language.ht	haiti kreol
+name.language.hu	magyar
+name.language.hup	hupa
+name.language.hur	halkomelem
+name.language.hy	örmény
+name.language.hz	herero
+name.language.ia	interlingva
+name.language.iba	iban
+name.language.ibb	ibibio
+name.language.id	indonéz
+name.language.ie	interlingue
+name.language.ig	igbó
+name.language.ii	szecsuán ji
+name.language.ik	inupiak
+name.language.ikt	nyugat-kanadai inuit
+name.language.ilo	ilokó
+name.language.inh	ingus
+name.language.io	idó
+name.language.is	izlandi
+name.language.it	olasz
+name.language.iu	inuktitut
+name.language.ja	japán
+name.language.jbo	lojban
+name.language.jgo	ngomba
+name.language.jmc	machame
+name.language.jpr	zsidó-perzsa
+name.language.jrb	zsidó-arab
+name.language.jv	jávai
+name.language.ka	grúz
+name.language.kaa	kara-kalpak
+name.language.kab	kabije
+name.language.kac	kacsin
+name.language.kaj	jju
+name.language.kam	kamba
+name.language.kaw	kawi
+name.language.kbd	kabardi
+name.language.kbl	kanembu
+name.language.kcg	tyap
+name.language.kde	makonde
+name.language.kea	kabuverdianu
+name.language.kfo	koro
+name.language.kg	kongo
+name.language.kgp	kaingang
+name.language.kha	kaszi
+name.language.kho	kotanéz
+name.language.khq	kojra-csíni
+name.language.ki	kikuju
+name.language.kj	kuanyama
+name.language.kk	kazah
+name.language.kkj	kakó
+name.language.kl	grönlandi
+name.language.kln	kalendzsin
+name.language.km	khmer
+name.language.kmb	kimbundu
+name.language.kn	kannada
+name.language.ko	koreai
+name.language.koi	komi-permják
+name.language.kok	konkani
+name.language.kos	kosrei
+name.language.kpe	kpelle
+name.language.kr	kanuri
+name.language.krc	karacsáj-balkár
+name.language.krl	karelai
+name.language.kru	kuruh
+name.language.ks	kasmíri
+name.language.ksb	sambala
+name.language.ksf	bafia
+name.language.ksh	kölsch
+name.language.ku	kurd
+name.language.kum	kumük
+name.language.kut	kutenai
+name.language.kv	komi
+name.language.kw	korni
+name.language.kwk	kwakʼwala
+name.language.kxv	kuvi
+name.language.ky	kirgiz
+name.language.la	latin
+name.language.lad	ladino
+name.language.lag	langi
+name.language.lah	lahnda
+name.language.lam	lamba
+name.language.lb	luxemburgi
+name.language.lez	lezg
+name.language.lg	ganda
+name.language.li	limburgi
+name.language.lij	ligur
+name.language.lil	lillooet
+name.language.lkt	lakota
+name.language.lmo	lombard
+name.language.ln	lingala
+name.language.lo	lao
+name.language.lol	mongó
+name.language.lou	louisianai kreol
+name.language.loz	lozi
+name.language.lrc	északi luri
+name.language.lsm	samia
+name.language.lt	litván
+name.language.lu	luba-katanga
+name.language.lua	luba-lulua
+name.language.lui	luiseno
+name.language.lun	lunda
+name.language.lus	lushai
+name.language.luy	lujia
+name.language.lv	lett
+name.language.mad	madurai
+name.language.maf	mafa
+name.language.mag	magahi
+name.language.mai	maithili
+name.language.mak	makaszar
+name.language.man	mandingó
+name.language.mas	masai
+name.language.mde	maba
+name.language.mdf	moksán
+name.language.mdr	mandar
+name.language.men	mende
+name.language.mer	meru
+name.language.mfe	mauritiusi kreol
+name.language.mg	malgas
+name.language.mga	közép ír
+name.language.mgh	makua-metó
+name.language.mgo	meta’
+name.language.mh	marshalli
+name.language.mi	maori
+name.language.mic	mikmak
+name.language.min	minangkabau
+name.language.mk	macedón
+name.language.ml	malajálam
+name.language.mn	mongol
+name.language.mnc	mandzsu
+name.language.mni	manipuri
+name.language.moe	innu-aimun
+name.language.moh	mohawk
+name.language.mos	moszi
+name.language.mr	maráthi
+name.language.ms	maláj
+name.language.mt	máltai
+name.language.mua	mundang
+name.language.mul	több nyelv
+name.language.mus	krík
+name.language.mwl	mirandéz
+name.language.mwr	márvári
+name.language.my	burmai
+name.language.mye	myene
+name.language.myv	erzjány
+name.language.mzn	mázanderáni
+name.language.na	naurui
+name.language.nan	min nan kínai
+name.language.nap	nápolyi
+name.language.naq	nama
+name.language.nb	norvég (bokmål)
+name.language.nd	északi ndebele
+name.language.nds	alsónémet
+name.language.nds-NL	alsószász
+name.language.ne	nepáli
+name.language.new	nevari
+name.language.ng	ndonga
+name.language.nia	nias
+name.language.niu	niuei
+name.language.nl	holland
+name.language.nl-BE	flamand
+name.language.nmg	ngumba
+name.language.nn	norvég (nynorsk)
+name.language.nnh	ngiemboon
+name.language.no	norvég
+name.language.nog	nogaj
+name.language.non	óskandináv
+name.language.nqo	n’kó
+name.language.nr	déli ndebele
+name.language.nso	északi szeszotó
+name.language.nus	nuer
+name.language.nv	navahó
+name.language.nwc	klasszikus newari
+name.language.ny	nyandzsa
+name.language.nym	nyamvézi
+name.language.nyn	nyankole
+name.language.nyo	nyoró
+name.language.nzi	nzima
+name.language.oc	okszitán
+name.language.oj	ojibva
+name.language.ojb	északnyugati odzsibva
+name.language.ojc	középvidéki odzsibva
+name.language.ojs	odzsi-krí
+name.language.ojw	nyugati odzsibva
+name.language.oka	okanagan
+name.language.om	oromo
+name.language.or	odia
+name.language.os	oszét
+name.language.osa	osage
+name.language.ota	oszmán-török
+name.language.pa	pandzsábi
+name.language.pag	pangaszinan
+name.language.pal	pahlavi
+name.language.pam	pampangan
+name.language.pap	papiamento
+name.language.pau	palaui
+name.language.pcm	nigériai pidgin
+name.language.peo	óperzsa
+name.language.phn	főniciai
+name.language.pi	pali
+name.language.pis	pidzsin
+name.language.pl	lengyel
+name.language.pon	pohnpei
+name.language.pqm	maliseet-passamaquoddy
+name.language.prg	porosz
+name.language.pro	óprovánszi
+name.language.ps	pastu
+name.language.pt	portugál
+name.language.pt-BR	brazíliai portugál
+name.language.pt-PT	európai portugál
+name.language.qu	kecsua
+name.language.quc	kicse
+name.language.raj	radzsasztáni
+name.language.rap	rapanui
+name.language.rar	rarotongai
+name.language.rhg	rohingja
+name.language.rm	rétoromán
+name.language.rn	kirundi
+name.language.ro	román
+name.language.ro-MD	moldvai
+name.language.rof	rombo
+name.language.rom	roma
+name.language.ru	orosz
+name.language.rup	aromán
+name.language.rw	kinyarvanda
+name.language.rwk	rwo
+name.language.sa	szanszkrit
+name.language.sad	szandave
+name.language.sah	szaha
+name.language.sam	szamaritánus arámi
+name.language.saq	szamburu
+name.language.sas	sasak
+name.language.sat	szantáli
+name.language.sba	ngambay
+name.language.sbp	szangu
+name.language.sc	szardíniai
+name.language.scn	szicíliai
+name.language.sco	skót
+name.language.sd	szindhi
+name.language.sdh	dél-kurd
+name.language.se	északi számi
+name.language.see	szeneka
+name.language.seh	szena
+name.language.sel	szölkup
+name.language.ses	kojra-szenni
+name.language.sg	szangó
+name.language.sga	óír
+name.language.sh	szerbhorvát
+name.language.shi	tachelhit
+name.language.shn	san
+name.language.shu	csádi arab
+name.language.si	szingaléz
+name.language.sid	szidamó
+name.language.sk	szlovák
+name.language.sl	szlovén
+name.language.slh	déli lushootseed
+name.language.sm	szamoai
+name.language.sma	déli számi
+name.language.smj	lulei számi
+name.language.smn	inari számi
+name.language.sms	kolta számi
+name.language.sn	sona
+name.language.snk	szoninke
+name.language.so	szomáli
+name.language.sog	sogdien
+name.language.sq	albán
+name.language.sr	szerb
+name.language.srn	szranai tongó
+name.language.srr	szerer
+name.language.ss	sziszuati
+name.language.ssy	szahó
+name.language.st	déli szeszotó
+name.language.str	szorosmenti salish
+name.language.su	szundanéz
+name.language.suk	szukuma
+name.language.sus	szuszu
+name.language.sux	sumér
+name.language.sv	svéd
+name.language.sw	szuahéli
+name.language.sw-CD	kongói szuahéli
+name.language.swb	comorei
+name.language.syc	klasszikus szír
+name.language.syr	szír
+name.language.szl	sziléziai
+name.language.ta	tamil
+name.language.tce	déli tutchone
+name.language.te	telugu
+name.language.tem	temne
+name.language.teo	teszó
+name.language.ter	terenó
+name.language.tet	tetum
+name.language.tg	tadzsik
+name.language.tgx	tagish
+name.language.th	thai
+name.language.tht	tahltan
+name.language.ti	tigrinya
+name.language.tig	tigré
+name.language.tk	türkmén
+name.language.tkl	tokelaui
+name.language.tl	tagalog
+name.language.tlh	klingon
+name.language.tli	tlingit
+name.language.tmh	tamasek
+name.language.tn	szecsuáni
+name.language.to	tongai
+name.language.tog	nyugati nyasza
+name.language.tok	toki pona
+name.language.tpi	tok pisin
+name.language.tr	török
+name.language.trv	tarokó
+name.language.ts	conga
+name.language.tsi	csimsiáni
+name.language.tt	tatár
+name.language.ttm	északi tutchone
+name.language.tum	tumbuka
+name.language.tvl	tuvalu
+name.language.tw	twi
+name.language.twq	szavák
+name.language.ty	tahiti
+name.language.tyv	tuvai
+name.language.tzm	közép-atlaszi tamazigt
+name.language.udm	udmurt
+name.language.ug	ujgur
+name.language.uga	ugariti
+name.language.uk	ukrán
+name.language.umb	umbundu
+name.language.und	ismeretlen nyelv
+name.language.ur	urdu
+name.language.uz	üzbég
+name.language.ve	venda
+name.language.vec	velencei
+name.language.vi	vietnámi
+name.language.vmw	makua
+name.language.vo	volapük
+name.language.vot	votják
+name.language.vun	vunjo
+name.language.wa	vallon
+name.language.wae	walser
+name.language.wal	valamo
+name.language.war	varaó
+name.language.was	vasó
+name.language.wbp	warlpiri
+name.language.wo	volof
+name.language.wuu	wu kínai
+name.language.xal	kalmük
+name.language.xh	xhosza
+name.language.xnr	kangri
+name.language.xog	szoga
+name.language.yao	jaó
+name.language.yap	japi
+name.language.yav	jangben
+name.language.ybb	jemba
+name.language.yi	jiddis
+name.language.yo	joruba
+name.language.yrl	nheengatu
+name.language.yue	kantoni
+name.language.za	zsuang
+name.language.zap	zapoték
+name.language.zbl	Bliss jelképrendszer
+name.language.zen	zenaga
+name.language.zgh	marokkói tamazight
+name.language.zh	kínai
+name.language.zh-Hans	egyszerűsített kínai
+name.language.zh-Hant	hagyományos kínai
+name.language.zu	zulu
+name.language.zun	zuni
+name.language.zxx	nincs nyelvészeti tartalom
+name.language.zza	zaza
+name.long.field.day	nap
+name.long.field.dayPeriod	napszak
+name.long.field.era	éra
+name.long.field.hour	óra
+name.long.field.minute	perc
+name.long.field.month	hónap
+name.long.field.quarter	negyedév
+name.long.field.second	másodperc
+name.long.field.timeZoneName	időzóna
+name.long.field.weekOfYear	hét
+name.long.field.weekday	hét napja
+name.long.field.year	év
+name.narrow.field.day	nap
+name.narrow.field.dayPeriod	napszak
+name.narrow.field.era	éra
+name.narrow.field.hour	ó
+name.narrow.field.minute	p
+name.narrow.field.month	hónap
+name.narrow.field.quarter	n.év
+name.narrow.field.second	mp
+name.narrow.field.timeZoneName	időzóna
+name.narrow.field.weekOfYear	hét
+name.narrow.field.weekday	hét napja
+name.narrow.field.year	év
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	Világ
+name.region.002	Afrika
+name.region.003	Észak-Amerika
+name.region.005	Dél-Amerika
+name.region.009	Óceánia
+name.region.011	Nyugat-Afrika
+name.region.013	Közép-Amerika
+name.region.014	Kelet-Afrika
+name.region.015	Észak-Afrika
+name.region.017	Közép-Afrika
+name.region.018	Afrika déli része
+name.region.019	Amerika
+name.region.021	Amerika északi része
+name.region.029	Karib-térség
+name.region.030	Kelet-Ázsia
+name.region.034	Dél-Ázsia
+name.region.035	Délkelet-Ázsia
+name.region.039	Dél-Európa
+name.region.053	Ausztrálázsia
+name.region.054	Melanézia
+name.region.057	Mikronéziai régió
+name.region.061	Polinézia
+name.region.142	Ázsia
+name.region.143	Közép-Ázsia
+name.region.145	Nyugat-Ázsia
+name.region.150	Európa
+name.region.151	Kelet-Európa
+name.region.154	Észak-Európa
+name.region.155	Nyugat-Európa
+name.region.202	Szubszaharai Afrika
+name.region.419	Latin-Amerika
+name.region.AC	Ascension-sziget
+name.region.AD	Andorra
+name.region.AE	Egyesült Arab Emírségek
+name.region.AF	Afganisztán
+name.region.AG	Antigua és Barbuda
+name.region.AI	Anguilla
+name.region.AL	Albánia
+name.region.AM	Örményország
+name.region.AO	Angola
+name.region.AQ	Antarktisz
+name.region.AR	Argentína
+name.region.AS	Amerikai Szamoa
+name.region.AT	Ausztria
+name.region.AU	Ausztrália
+name.region.AW	Aruba
+name.region.AX	Åland-szigetek
+name.region.AZ	Azerbajdzsán
+name.region.BA	Bosznia-Hercegovina
+name.region.BB	Barbados
+name.region.BD	Banglades
+name.region.BE	Belgium
+name.region.BF	Burkina Faso
+name.region.BG	Bulgária
+name.region.BH	Bahrein
+name.region.BI	Burundi
+name.region.BJ	Benin
+name.region.BL	Saint-Barthélemy
+name.region.BM	Bermuda
+name.region.BN	Brunei
+name.region.BO	Bolívia
+name.region.BQ	Holland Karib-térség
+name.region.BR	Brazília
+name.region.BS	Bahama-szigetek
+name.region.BT	Bhután
+name.region.BV	Bouvet-sziget
+name.region.BW	Botswana
+name.region.BY	Belarusz
+name.region.BZ	Belize
+name.region.CA	Kanada
+name.region.CC	Kókusz (Keeling)-szigetek
+name.region.CD	Kongó – Kinshasa
+name.region.CF	Közép-afrikai Köztársaság
+name.region.CG	Kongó – Brazzaville
+name.region.CH	Svájc
+name.region.CI	Elefántcsontpart
+name.region.CK	Cook-szigetek
+name.region.CL	Chile
+name.region.CM	Kamerun
+name.region.CN	Kína
+name.region.CO	Kolumbia
+name.region.CP	Clipperton-sziget
+name.region.CQ	Sark
+name.region.CR	Costa Rica
+name.region.CU	Kuba
+name.region.CV	Zöld-foki Köztársaság
+name.region.CW	Curaçao
+name.region.CX	Karácsony-sziget
+name.region.CY	Ciprus
+name.region.CZ	Csehország
+name.region.DE	Németország
+name.region.DG	Diego Garcia
+name.region.DJ	Dzsibuti
+name.region.DK	Dánia
+name.region.DM	Dominika
+name.region.DO	Dominikai Köztársaság
+name.region.DZ	Algéria
+name.region.EA	Ceuta és Melilla
+name.region.EC	Ecuador
+name.region.EE	Észtország
+name.region.EG	Egyiptom
+name.region.EH	Nyugat-Szahara
+name.region.ER	Eritrea
+name.region.ES	Spanyolország
+name.region.ET	Etiópia
+name.region.EU	Európai Unió
+name.region.EZ	Eurózóna
+name.region.FI	Finnország
+name.region.FJ	Fidzsi
+name.region.FK	Falkland-szigetek
+name.region.FM	Mikronézia
+name.region.FO	Feröer szigetek
+name.region.FR	Franciaország
+name.region.GA	Gabon
+name.region.GB	Egyesült Királyság
+name.region.GD	Grenada
+name.region.GE	Grúzia
+name.region.GF	Francia Guyana
+name.region.GG	Guernsey
+name.region.GH	Ghána
+name.region.GI	Gibraltár
+name.region.GL	Grönland
+name.region.GM	Gambia
+name.region.GN	Guinea
+name.region.GP	Guadeloupe
+name.region.GQ	Egyenlítői-Guinea
+name.region.GR	Görögország
+name.region.GS	Déli-Georgia és Déli-Sandwich-szigetek
+name.region.GT	Guatemala
+name.region.GU	Guam
+name.region.GW	Bissau-Guinea
+name.region.GY	Guyana
+name.region.HK	Hongkong KKT
+name.region.HM	Heard-sziget és McDonald-szigetek
+name.region.HN	Honduras
+name.region.HR	Horvátország
+name.region.HT	Haiti
+name.region.HU	Magyarország
+name.region.IC	Kanári-szigetek
+name.region.ID	Indonézia
+name.region.IE	Írország
+name.region.IL	Izrael
+name.region.IM	Man-sziget
+name.region.IN	India
+name.region.IO	Brit Indiai-óceáni Terület
+name.region.IQ	Irak
+name.region.IR	Irán
+name.region.IS	Izland
+name.region.IT	Olaszország
+name.region.JE	Jersey
+name.region.JM	Jamaica
+name.region.JO	Jordánia
+name.region.JP	Japán
+name.region.KE	Kenya
+name.region.KG	Kirgizisztán
+name.region.KH	Kambodzsa
+name.region.KI	Kiribati
+name.region.KM	Comore-szigetek
+name.region.KN	Saint Kitts és Nevis
+name.region.KP	Észak-Korea
+name.region.KR	Dél-Korea
+name.region.KW	Kuvait
+name.region.KY	Kajmán-szigetek
+name.region.KZ	Kazahsztán
+name.region.LA	Laosz
+name.region.LB	Libanon
+name.region.LC	Saint Lucia
+name.region.LI	Liechtenstein
+name.region.LK	Srí Lanka
+name.region.LR	Libéria
+name.region.LS	Lesotho
+name.region.LT	Litvánia
+name.region.LU	Luxemburg
+name.region.LV	Lettország
+name.region.LY	Líbia
+name.region.MA	Marokkó
+name.region.MC	Monaco
+name.region.MD	Moldova
+name.region.ME	Montenegró
+name.region.MF	Saint Martin
+name.region.MG	Madagaszkár
+name.region.MH	Marshall-szigetek
+name.region.MK	Észak-Macedónia
+name.region.ML	Mali
+name.region.MM	Mianmar
+name.region.MN	Mongólia
+name.region.MO	Makaó KKT
+name.region.MP	Északi Mariana-szigetek
+name.region.MQ	Martinique
+name.region.MR	Mauritánia
+name.region.MS	Montserrat
+name.region.MT	Málta
+name.region.MU	Mauritius
+name.region.MV	Maldív-szigetek
+name.region.MW	Malawi
+name.region.MX	Mexikó
+name.region.MY	Malajzia
+name.region.MZ	Mozambik
+name.region.NA	Namíbia
+name.region.NC	Új-Kaledónia
+name.region.NE	Niger
+name.region.NF	Norfolk-sziget
+name.region.NG	Nigéria
+name.region.NI	Nicaragua
+name.region.NL	Hollandia
+name.region.NO	Norvégia
+name.region.NP	Nepál
+name.region.NR	Nauru
+name.region.NU	Niue
+name.region.NZ	Új-Zéland
+name.region.OM	Omán
+name.region.PA	Panama
+name.region.PE	Peru
+name.region.PF	Francia Polinézia
+name.region.PG	Pápua Új-Guinea
+name.region.PH	Fülöp-szigetek
+name.region.PK	Pakisztán
+name.region.PL	Lengyelország
+name.region.PM	Saint-Pierre és Miquelon
+name.region.PN	Pitcairn-szigetek
+name.region.PR	Puerto Rico
+name.region.PS	Palesztin Autonómia
+name.region.PT	Portugália
+name.region.PW	Palau
+name.region.PY	Paraguay
+name.region.QA	Katar
+name.region.QO	Külső-Óceánia
+name.region.RE	Réunion
+name.region.RO	Románia
+name.region.RS	Szerbia
+name.region.RU	Oroszország
+name.region.RW	Ruanda
+name.region.SA	Szaúd-Arábia
+name.region.SB	Salamon-szigetek
+name.region.SC	Seychelle-szigetek
+name.region.SD	Szudán
+name.region.SE	Svédország
+name.region.SG	Szingapúr
+name.region.SH	Szent Ilona
+name.region.SI	Szlovénia
+name.region.SJ	Svalbard és Jan Mayen
+name.region.SK	Szlovákia
+name.region.SL	Sierra Leone
+name.region.SM	San Marino
+name.region.SN	Szenegál
+name.region.SO	Szomália
+name.region.SR	Suriname
+name.region.SS	Dél-Szudán
+name.region.ST	São Tomé és Príncipe
+name.region.SV	Salvador
+name.region.SX	Sint Maarten
+name.region.SY	Szíria
+name.region.SZ	Szváziföld
+name.region.TA	Tristan da Cunha
+name.region.TC	Turks- és Caicos-szigetek
+name.region.TD	Csád
+name.region.TF	Francia Déli Területek
+name.region.TG	Togo
+name.region.TH	Thaiföld
+name.region.TJ	Tádzsikisztán
+name.region.TK	Tokelau
+name.region.TL	Kelet-Timor
+name.region.TM	Türkmenisztán
+name.region.TN	Tunézia
+name.region.TO	Tonga
+name.region.TR	Törökország
+name.region.TT	Trinidad és Tobago
+name.region.TV	Tuvalu
+name.region.TW	Tajvan
+name.region.TZ	Tanzánia
+name.region.UA	Ukrajna
+name.region.UG	Uganda
+name.region.UM	Az USA lakatlan külbirtokai
+name.region.UN	Egyesült Nemzetek Szervezete
+name.region.US	Egyesült Államok
+name.region.UY	Uruguay
+name.region.UZ	Üzbegisztán
+name.region.VA	Vatikán
+name.region.VC	Saint Vincent és a Grenadine-szigetek
+name.region.VE	Venezuela
+name.region.VG	Brit Virgin-szigetek
+name.region.VI	Amerikai Virgin-szigetek
+name.region.VN	Vietnám
+name.region.VU	Vanuatu
+name.region.WF	Wallis és Futuna
+name.region.WS	Szamoa
+name.region.XA	Pszeudo-nyelvjárások
+name.region.XB	Pszeudo-kétirányú
+name.region.XK	Koszovó
+name.region.YE	Jemen
+name.region.YT	Mayotte
+name.region.ZA	Dél-afrikai Köztársaság
+name.region.ZM	Zambia
+name.region.ZW	Zimbabwe
+name.region.ZZ	Ismeretlen körzet
+name.script.Adlm	Adlam
+name.script.Aghb	Kaukázusi albaniai
+name.script.Aran	Nasztalik
+name.script.Armi	Birodalmi arámi
+name.script.Armn	Örmény
+name.script.Avst	Avesztán
+name.script.Bali	Balinéz
+name.script.Batk	Batak
+name.script.Beng	Bengáli
+name.script.Blis	Bliss jelképrendszer
+name.script.Bopo	Bopomofo
+name.script.Brah	Brámi
+name.script.Brai	Vakírás
+name.script.Bugi	Buginéz
+name.script.Buhd	Buhid
+name.script.Cakm	Csakma
+name.script.Cans	Egyesített kanadai őslakos jelek
+name.script.Cari	Kari
+name.script.Cham	Csám
+name.script.Cher	Cseroki
+name.script.Copt	Kopt
+name.script.Cpmn	Ciprusi-minószi
+name.script.Cprt	Ciprusi
+name.script.Cyrl	Cirill
+name.script.Cyrs	Óegyházi szláv cirill
+name.script.Deva	Devanagári
+name.script.Dsrt	Deseret
+name.script.Egyd	Egyiptomi demotikus
+name.script.Egyh	Egyiptomi hieratikus
+name.script.Egyp	Egyiptomi hieroglifák
+name.script.Ethi	Etióp
+name.script.Geok	Grúz kucsuri
+name.script.Geor	Grúz
+name.script.Glag	Glagolitikus
+name.script.Goth	Gót
+name.script.Grek	Görög
+name.script.Gujr	Gudzsaráti
+name.script.Guru	Gurmuki
+name.script.Hanb	Han bopomofóval
+name.script.Hang	Hangul
+name.script.Hani	Han
+name.script.Hano	Hanunoo
+name.script.Hans	Egyszerűsített
+name.script.Hant	Hagyományos
+name.script.Hebr	Héber
+name.script.Hira	Hiragana
+name.script.Hluw	Anatóliai hieroglifák
+name.script.Hmng	Pahawh hmong
+name.script.Hrkt	Katakana vagy hiragana
+name.script.Hung	Ómagyar
+name.script.Inds	Indus
+name.script.Ital	Régi olasz
+name.script.Java	Jávai
+name.script.Jpan	Japán
+name.script.Kali	Kajah li
+name.script.Kana	Katakana
+name.script.Khar	Kharoshthi
+name.script.Khmr	Khmer
+name.script.Knda	Kannada
+name.script.Kore	Koreai
+name.script.Kthi	Kaithi
+name.script.Lana	Lanna
+name.script.Laoo	Lao
+name.script.Latf	Fraktur latin
+name.script.Latg	Gael latin
+name.script.Latn	Latin
+name.script.Lepc	Lepcha
+name.script.Limb	Limbu
+name.script.Lina	Lineáris A
+name.script.Linb	Lineáris B
+name.script.Lyci	Líciai
+name.script.Lydi	Lídiai
+name.script.Mand	Mandai
+name.script.Mani	Manicheus
+name.script.Maya	Maja hieroglifák
+name.script.Mero	Meroitikus
+name.script.Mlym	Malajálam
+name.script.Mong	Mongol
+name.script.Mtei	Meitei mayek
+name.script.Mymr	Burmai
+name.script.Nbat	Nabateus
+name.script.Nkoo	N’ko
+name.script.Ogam	Ogham
+name.script.Olck	Ol chiki
+name.script.Orkh	Orhon
+name.script.Orya	Oriya
+name.script.Osma	Oszmán
+name.script.Perm	Ópermikus
+name.script.Phag	Phags-pa
+name.script.Phli	Felriatos pahlavi
+name.script.Phlp	Psalter pahlavi
+name.script.Phlv	Könyv pahlavi
+name.script.Phnx	Főniciai
+name.script.Plrd	Pollard fonetikus
+name.script.Prti	Feliratos parthian
+name.script.Qaag	Zawgyi
+name.script.Rjng	Redzsang
+name.script.Rohg	Hanifi
+name.script.Roro	Rongorongo
+name.script.Runr	Runikus
+name.script.Samr	Szamaritán
+name.script.Sara	Szarati
+name.script.Saur	Szaurastra
+name.script.Sgnw	Jelírás
+name.script.Shaw	Shaw ábécé
+name.script.Sidd	Sziddham
+name.script.Sinh	Szingaléz
+name.script.Sogd	Szogd
+name.script.Sogo	Ószogd
+name.script.Sund	Szundanéz
+name.script.Sylo	Sylheti nagári
+name.script.Syrc	Szíriai
+name.script.Syre	Estrangelo szíriai
+name.script.Syrj	Nyugat-szíriai
+name.script.Syrn	Kelet-szíriai
+name.script.Tagb	Tagbanwa
+name.script.Tale	Tai Le
+name.script.Talu	Új tai lue
+name.script.Taml	Tamil
+name.script.Tavt	Tai viet
+name.script.Telu	Telugu
+name.script.Teng	Tengwar
+name.script.Tfng	Berber
+name.script.Tglg	Tagalog
+name.script.Thaa	Thaana
+name.script.Tibt	Tibeti
+name.script.Ugar	Ugari
+name.script.Vaii	Vai
+name.script.Visp	Látható beszéd
+name.script.Xpeo	Óperzsa
+name.script.Xsux	Ékírásos suméro-akkád
+name.script.Yiii	Ji
+name.script.Zinh	Származtatott
+name.script.Zmth	Matematikai jelrendszer
+name.script.Zsye	Emoji
+name.script.Zsym	Szimbólum
+name.script.Zxxx	Íratlan nyelvek kódja
+name.script.Zyyy	Meghatározatlan
+name.script.Zzzz	Ismeretlen írásrendszer
+name.short.field.day	nap
+name.short.field.dayPeriod	napszak
+name.short.field.era	éra
+name.short.field.hour	óra
+name.short.field.minute	perc
+name.short.field.month	hónap
+name.short.field.quarter	n.év
+name.short.field.second	másodperc
+name.short.field.timeZoneName	időzóna
+name.short.field.weekOfYear	hét
+name.short.field.weekday	hét napja
+name.short.field.year	év
+name.short.language.az	azeri
+name.short.language.en-GB	angol (UK)
+name.short.language.en-US	angol (USA)
+name.short.region.GB	UK
+name.short.region.HK	Hongkong
+name.short.region.MO	Makaó
+name.short.region.PS	Palesztina
+name.short.region.UN	ENSZ
+name.short.region.US	USA
+name.variant.1606NICT	Késői közép francia 1606-ig
+name.variant.1694ACAD	Korai modern francia
+name.variant.1901	Hagyományos német helyesírás
+name.variant.1959ACAD	Akadémiai
+name.variant.1994	Szabványosított reziján helyesírás
+name.variant.1996	1996-os német helyesírás
+name.variant.ALALC97	ALA-LC romanizáció, 1997-es kiadás
+name.variant.ALUKU	Aluku dialektus
+name.variant.AREVELA	Keleti örmény
+name.variant.AREVMDA	Nyugati örmény
+name.variant.BAKU1926	Egyesített türkic latin ábécé
+name.variant.BAUDDHA	Bauddha
+name.variant.BISCAYAN	Biszkajan
+name.variant.BISKE	San Giorgo/Bila tájszólás
+name.variant.BOONT	Boontling
+name.variant.FONIPA	IPA fonetika
+name.variant.FONUPA	UPA fonetika
+name.variant.FONXSAMP	Fonxsamp
+name.variant.HEPBURN	Hepburn romanizáció
+name.variant.HOGNORSK	Hongorszk
+name.variant.ITIHASA	Itihasa
+name.variant.JAUER	Jauer
+name.variant.JYUTPING	Jyutping
+name.variant.KKCOR	Meghatározatlan helyesírás
+name.variant.LAUKIKA	Laukika
+name.variant.LIPAW	Reziján lipovaz tájszólás
+name.variant.LUNA1918	Luna1918
+name.variant.MONOTON	Monoton
+name.variant.NDYUKA	Ndyuka dialektus
+name.variant.NEDIS	Natisone dialektus
+name.variant.NJIVA	Gniva/Njiva tájszólás
+name.variant.OSOJS	Oseacco/Osojane tájszólás
+name.variant.PAMAKA	Pamaka dialektus
+name.variant.PETR1708	Petr1708
+name.variant.PINYIN	pinjin átírás
+name.variant.POLYTON	Politonikus
+name.variant.POSIX	Számítógép
+name.variant.PUTER	Puter
+name.variant.REVISED	Átdolgozott helyesírás
+name.variant.ROZAJ	Reziján
+name.variant.RUMGR	Rumgr
+name.variant.SAAHO	Saho
+name.variant.SCOTLAND	Skót szabványos angol
+name.variant.SCOUSE	Scouse
+name.variant.SOLBA	Stolvizza/Solbica tájszólás
+name.variant.SURMIRAN	Surmiran
+name.variant.SURSILV	Sursilv
+name.variant.SUTSILV	Sutsilv
+name.variant.TARASK	Taraskijevica helyesírás
+name.variant.UCCOR	Egyesített helyesírás
+name.variant.UCRCOR	Egyesített átdolgozott helyesírás
+name.variant.ULSTER	Ulster
+name.variant.VAIDIKA	Vaidika
+name.variant.VALENCIA	Valencia
+name.variant.VALLADER	Vallader
+name.variant.WADEGILE	Wade-Giles átírás
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}–{1}
+relative.long.day.auto	-2=tegnapelőtt|-1=tegnap|0=ma|1=holnap|2=holnapután
+relative.long.day.future	{0} nap múlva
+relative.long.day.past	{0} nappal ezelőtt
+relative.long.hour.auto	0=ebben az órában
+relative.long.hour.future	{0} óra múlva
+relative.long.hour.past	{0} órával ezelőtt
+relative.long.minute.auto	0=ebben a percben
+relative.long.minute.future	{0} perc múlva
+relative.long.minute.past	{0} perccel ezelőtt
+relative.long.month.auto	-1=előző hónap|0=ez a hónap|1=következő hónap
+relative.long.month.future	{0} hónap múlva
+relative.long.month.past	{0} hónappal ezelőtt
+relative.long.quarter.auto	-1=előző negyedév|0=ez a negyedév|1=következő negyedév
+relative.long.quarter.future	{0} negyedév múlva
+relative.long.quarter.past	{0} negyedévvel ezelőtt
+relative.long.second.auto	0=most
+relative.long.second.future	{0} másodperc múlva
+relative.long.second.past	{0} másodperccel ezelőtt
+relative.long.week.auto	-1=előző hét|0=ez a hét|1=következő hét
+relative.long.week.future	{0} hét múlva
+relative.long.week.past	{0} héttel ezelőtt
+relative.long.year.auto	-1=előző év|0=ez az év|1=következő év
+relative.long.year.future	{0} év múlva
+relative.long.year.past	{0} évvel ezelőtt
+relative.narrow.day.auto	-2=tegnapelőtt|-1=tegnap|0=ma|1=holnap|2=holnapután
+relative.narrow.day.future	{0} nap múlva
+relative.narrow.day.past	{0} napja
+relative.narrow.hour.auto	0=ebben az órában
+relative.narrow.hour.future	{0} óra múlva
+relative.narrow.hour.past	{0} órája
+relative.narrow.minute.auto	0=ebben a percben
+relative.narrow.minute.future	{0} perc múlva
+relative.narrow.minute.past	{0} perce
+relative.narrow.month.auto	-1=előző hónap|0=ez a hónap|1=következő hónap
+relative.narrow.month.future	{0} hónap múlva
+relative.narrow.month.past	{0} hónapja
+relative.narrow.quarter.auto	-1=előző negyedév|0=ez a negyedév|1=következő negyedév
+relative.narrow.quarter.future	{0} n.év múlva
+relative.narrow.quarter.past	{0} negyedévvel ezelőtt
+relative.narrow.second.auto	0=most
+relative.narrow.second.future	{0} másodperc múlva
+relative.narrow.second.past	{0} m.perce
+relative.narrow.week.auto	-1=előző hét|0=ez a hét|1=következő hét
+relative.narrow.week.future	{0} hét múlva
+relative.narrow.week.past	{0} hete
+relative.narrow.year.auto	-1=előző év|0=ez az év|1=következő év
+relative.narrow.year.future	{0} év múlva
+relative.narrow.year.past	{0} éve
+relative.short.day.auto	-2=tegnapelőtt|-1=tegnap|0=ma|1=holnap|2=holnapután
+relative.short.day.future	{0} nap múlva
+relative.short.day.past	{0} napja
+relative.short.hour.auto	0=ebben az órában
+relative.short.hour.future	{0} óra múlva
+relative.short.hour.past	{0} órával ezelőtt
+relative.short.minute.auto	0=ebben a percben
+relative.short.minute.future	{0} perc múlva
+relative.short.minute.past	{0} perccel ezelőtt
+relative.short.month.auto	-1=előző hónap|0=ez a hónap|1=következő hónap
+relative.short.month.future	{0} hónap múlva
+relative.short.month.past	{0} hónappal ezelőtt
+relative.short.quarter.auto	-1=előző negyedév|0=ez a negyedév|1=következő negyedév
+relative.short.quarter.future	{0} negyedév múlva
+relative.short.quarter.past	{0} negyedévvel ezelőtt
+relative.short.second.auto	0=most
+relative.short.second.future	{0} másodperc múlva
+relative.short.second.past	{0} másodperccel ezelőtt
+relative.short.week.auto	-1=előző hét|0=ez a hét|1=következő hét
+relative.short.week.future	{0} hét múlva
+relative.short.week.past	{0} héttel ezelőtt
+relative.short.year.auto	-1=előző év|0=ez az év|1=következő év
+relative.short.year.future	{0} év múlva
+relative.short.year.past	{0} évvel ezelőtt
+symbols.latn	,| |%|+|-|~|E|∞|NaN|:||
+unit.long.acre	hold||{0} hold
+unit.long.bit	bit||{0} bit
+unit.long.byte	bájt||{0} bájt
+unit.long.celsius	Celsius-fok||{0} Celsius-fok
+unit.long.centimeter	centiméter|{0}/centimeter|{0} centiméter
+unit.long.day	nap|{0}/nap|{0} nap
+unit.long.degree	fok||{0} fok
+unit.long.fahrenheit	Fahrenheit-fok||{0} Fahrenheit-fok
+unit.long.fluid-ounce	folyadékuncia||{0} folyadékuncia
+unit.long.foot	láb|{0}/láb|{0} láb
+unit.long.gallon	gallon|{0}/gallon|{0} gallon
+unit.long.gigabit	gigabit||{0} gigabit
+unit.long.gigabyte	gigabájt||{0} gigabájt
+unit.long.gram	gramm|{0}/gramm|{0} gramm
+unit.long.hectare	hektár||{0} hektár
+unit.long.hour	óra|{0}/óra|{0} óra
+unit.long.inch	hüvelyk|{0}/hüvelyk|{0} hüvelyk
+unit.long.kilobit	kilobit||{0} kilobit
+unit.long.kilobyte	kilobájt||{0} kilobájt
+unit.long.kilogram	kilogramm|{0}/kilogramm|{0} kilogramm
+unit.long.kilometer	kilométer|{0}/kilométer|{0} kilométer
+unit.long.kilometer-per-hour	kilométer per óra||{0} kilométer per óra
+unit.long.liter	liter|{0}/liter|{0} liter
+unit.long.liter-per-kilometer	liter per kilométer||{0} liter per kilométer
+unit.long.megabit	megabit||{0} megabit
+unit.long.megabyte	megabájt||{0} megabájt
+unit.long.meter	méter|{0}/méter|{0} méter
+unit.long.meter-per-second	méter per másodperc||{0} méter per másodperc
+unit.long.microsecond	mikroszekundum||{0} mikroszekundum
+unit.long.mile	mérföld||{0} mérföld
+unit.long.mile-per-gallon	mérföld per gallon||{0} mérföld per gallon
+unit.long.mile-per-hour	mérföld per óra||{0} mérföld per óra
+unit.long.mile-scandinavian	svéd mérföld||{0} svéd mérföld
+unit.long.milliliter	milliliter||{0} milliliter
+unit.long.millimeter	milliméter||{0} milliméter
+unit.long.millisecond	ezredmásodperc||{0} ezredmásodperc
+unit.long.minute	perc|{0}/perc|{0} perc
+unit.long.month	hónap|{0}/hónap|{0} hónap
+unit.long.nanosecond	nanoszekundum||{0} nanoszekundum
+unit.long.ounce	uncia|{0}/uncia|{0} uncia
+unit.long.per	{0} per {1}
+unit.long.percent	százalék||{0} százalék
+unit.long.petabyte	petabájt||{0} petabájt
+unit.long.pound	font|{0}/font|{0} font
+unit.long.second	másodperc|{0}/másodperc|{0} másodperc
+unit.long.stone	stone||{0} stone
+unit.long.terabit	terabit||{0} terabit
+unit.long.terabyte	terabájt||{0} terabájt
+unit.long.week	hét|{0}/hét|{0} hét
+unit.long.yard	yard||{0} yard
+unit.long.year	év|{0}/év|{0} év
+unit.narrow.acre	kh||{0} ac
+unit.narrow.bit	bit||{0} bit
+unit.narrow.byte	B||{0} B
+unit.narrow.celsius	°C||{0} °C
+unit.narrow.centimeter	cm|{0}/cm|{0} cm
+unit.narrow.day	nap|{0}/nap|{0} nap
+unit.narrow.degree	fok||{0}°
+unit.narrow.fahrenheit	°F||{0} °F
+unit.narrow.fluid-ounce	fl oz||{0} fl oz
+unit.narrow.foot	láb|{0}/láb|{0} láb
+unit.narrow.gallon	gal|{0}/gal|{0} gal
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	g|{0}/g|{0} g
+unit.narrow.hectare	ha||{0} ha
+unit.narrow.hour	ó|{0}/ó|{0} ó
+unit.narrow.inch	hüvelyk|{0}/in|{0} hüvelyk
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	kg|{0}/kg|{0} kg
+unit.narrow.kilometer	km|{0}/km|{0} km
+unit.narrow.kilometer-per-hour	km/h||{0} km/h
+unit.narrow.liter	l|{0}/l|{0} l
+unit.narrow.liter-per-kilometer	l/km||{0} l/km
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	m|{0}/m|{0} m
+unit.narrow.meter-per-second	m/s||{0} m/s
+unit.narrow.microsecond	μs||{0} μs
+unit.narrow.mile	mf||{0} mf
+unit.narrow.mile-per-gallon	mpg||{0} mpg
+unit.narrow.mile-per-hour	mph||{0} mph
+unit.narrow.mile-scandinavian	mil||{0} mil
+unit.narrow.milliliter	ml||{0} ml
+unit.narrow.millimeter	mm||{0} mm
+unit.narrow.millisecond	ms||{0} ms
+unit.narrow.minute	p|{0}/p|{0} p
+unit.narrow.month	hónap|{0}/hó|{0} h.
+unit.narrow.nanosecond	ns||{0} ns
+unit.narrow.ounce	oz|{0}/oz|{0} uncia|one={0} oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PB||{0} PB
+unit.narrow.pound	lb|{0}/lb|{0} font|one={0} lb
+unit.narrow.second	mp|{0}/mp|{0} mp
+unit.narrow.stone	st||{0} st
+unit.narrow.terabit	Tb||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	hét|{0}/hét|{0} hét
+unit.narrow.yard	yd||{0} yd
+unit.narrow.year	év|{0}/év|{0} év
+unit.short.acre	kh||{0} kh
+unit.short.bit	bit||{0} bit
+unit.short.byte	bájt||{0} bájt
+unit.short.celsius	°C||{0} °C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	nap|{0}/nap|{0} nap
+unit.short.degree	fok||{0} fok
+unit.short.fahrenheit	°F||{0} °F
+unit.short.fluid-ounce	fl oz||{0} fl oz
+unit.short.foot	láb|{0}/láb|{0} láb
+unit.short.gallon	gal|{0}/gal|{0} gal
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	gram|{0}/g|{0} g
+unit.short.hectare	ha||{0} ha
+unit.short.hour	ó|{0}/ó|{0} ó
+unit.short.inch	hüvelyk|{0}/in|{0} hüvelyk
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	kg|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/h||{0} km/h
+unit.short.liter	l|{0}/l|{0} l
+unit.short.liter-per-kilometer	l/km||{0} l/km
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	m|{0}/m|{0} m
+unit.short.meter-per-second	m/s||{0} m/s
+unit.short.microsecond	μs||{0} μs
+unit.short.mile	mf||{0} mf
+unit.short.mile-per-gallon	mpg||{0} mpg
+unit.short.mile-per-hour	mph||{0} mph
+unit.short.mile-scandinavian	mil||{0} mil
+unit.short.milliliter	ml||{0} ml
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	ms||{0} ms
+unit.short.minute	p|{0}/p|{0} p
+unit.short.month	hónap|{0}/hó|{0} hónap
+unit.short.nanosecond	ns||{0} ns
+unit.short.ounce	oz|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	százalék||{0}%
+unit.short.petabyte	PB||{0} PB
+unit.short.pound	lb|{0}/lb|{0} lb
+unit.short.second	mp|{0}/mp|{0} mp
+unit.short.stone	st||{0} st
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	hét|{0}/hét|{0} hét
+unit.short.yard	yd||{0} yd
+unit.short.year	év|{0}/év|{0} év
+zone	GMT{0}|+HH:mm;-HH:mm|{0} idő|{1} ({0})
+zone.meta.Acre	Acre idő|Acre zónaidő|Acre nyári idő|||
+zone.meta.Afghanistan	|afganisztáni idő||||
+zone.meta.Africa_Central	|közép-afrikai téli idő||||
+zone.meta.Africa_Eastern	|kelet-afrikai téli idő||||
+zone.meta.Africa_Southern	|dél-afrikai téli idő||||
+zone.meta.Africa_Western	|nyugat-afrikai időzóna||||
+zone.meta.Alaska	alaszkai idő|alaszkai zónaidő|alaszkai nyári idő|||
+zone.meta.Almaty	Almati idő|Almati zónaidő|Almati nyári idő|||
+zone.meta.Amazon	amazóniai idő|amazóniai téli idő|amazóniai nyári idő|||
+zone.meta.America_Central	középső államokbeli idő|középső államokbeli zónaidő|középső államokbeli nyári idő|||
+zone.meta.America_Eastern	keleti államokbeli idő|keleti államokbeli zónaidő|keleti államokbeli nyári idő|||
+zone.meta.America_Mountain	hegyvidéki idő|hegyvidéki zónaidő|hegyvidéki nyári idő|||
+zone.meta.America_Pacific	csendes-óceáni idő|csendes-óceáni zónaidő|csendes-óceáni nyári idő|||
+zone.meta.Anadyr	Anadiri idő|Anadíri zónaidő|Anadíri nyári idő|||
+zone.meta.Apia	apiai idő|apiai téli idő|apiai nyári idő|||
+zone.meta.Aqtau	Aqtaui idő|Aqtaui zónaidő|Aqtaui nyári idő|||
+zone.meta.Aqtobe	Aqtobei idő|Aqtobei zónaidő|Aqtobei nyári idő|||
+zone.meta.Arabian	arab idő|arab téli idő|arab nyári idő|||
+zone.meta.Argentina	argentínai idő|argentínai téli idő|argentínai nyári idő|||
+zone.meta.Argentina_Western	nyugat-argentínai időzóna|nyugat-argentínai téli idő|nyugat-argentínai nyári idő|||
+zone.meta.Armenia	örményországi idő|örményországi téli idő|örményországi nyári idő|||
+zone.meta.Atlantic	atlanti-óceáni idő|atlanti-óceáni zónaidő|atlanti-óceáni nyári idő|||
+zone.meta.Australia_Central	közép-ausztráliai idő|közép-ausztráliai téli idő|közép-ausztráliai nyári idő|||
+zone.meta.Australia_CentralWestern	közép-nyugat-ausztráliai idő|közép-nyugat-ausztráliai téli idő|közép-nyugat-ausztráliai nyári idő|||
+zone.meta.Australia_Eastern	kelet-ausztráliai idő|kelet-ausztráliai téli idő|kelet-ausztráliai nyári idő|||
+zone.meta.Australia_Western	nyugat-ausztráliai idő|nyugat-ausztráliai téli idő|nyugat-ausztráliai nyári idő|||
+zone.meta.Azerbaijan	azerbajdzsáni idő|azerbajdzsáni téli idő|azerbajdzsáni nyári idő|||
+zone.meta.Azores	azori időzóna|azori téli idő|azori nyári idő|||
+zone.meta.Bangladesh	bangladesi idő|bangladesi téli idő|bangladesi nyári idő|||
+zone.meta.Bhutan	|butáni idő||||
+zone.meta.Bolivia	|bolíviai téli idő||||
+zone.meta.Brasilia	brazíliai idő|brazíliai téli idő|brazíliai nyári idő|||
+zone.meta.Brunei	|Brunei Darussalam-i idő||||
+zone.meta.Cape_Verde	zöld-foki-szigeteki időzóna|zöld-foki-szigeteki téli idő|zöld-foki-szigeteki nyári idő|||
+zone.meta.Casey	|casey-i idő||||
+zone.meta.Chamorro	|chamorrói téli idő||||
+zone.meta.Chatham	chathami idő|chathami téli idő|chathami nyári idő|||
+zone.meta.Chile	chilei időzóna|chilei téli idő|chilei nyári idő|||
+zone.meta.China	kínai idő|kínai téli idő|kínai nyári idő|||
+zone.meta.Christmas	|karácsony-szigeti idő||||
+zone.meta.Cocos	|kókusz-szigeteki téli idő||||
+zone.meta.Colombia	kolumbiai idő|kolumbiai téli idő|kolumbiai nyári idő|||
+zone.meta.Cook	cook-szigeteki idő|cook-szigeteki téli idő|cook-szigeteki fél nyári idő|||
+zone.meta.Cuba	kubai időzóna|kubai téli idő|kubai nyári idő|||
+zone.meta.Davis	|davisi idő||||
+zone.meta.DumontDUrville	|dumont-d’Urville-i idő||||
+zone.meta.East_Timor	|kelet-timori téli idő||||
+zone.meta.Easter	húsvét-szigeti időzóna|húsvét-szigeti téli idő|húsvét-szigeti nyári idő|||
+zone.meta.Ecuador	|ecuadori téli idő||||
+zone.meta.Europe_Central	közép-európai idő|közép-európai téli idő|közép-európai nyári idő|CET|CET|CEST
+zone.meta.Europe_Eastern	kelet-európai időzóna|kelet-európai téli idő|kelet-európai nyári idő|EET|EET|EEST
+zone.meta.Europe_Further_Eastern	|minszki idő||||
+zone.meta.Europe_Western	nyugat-európai időzóna|nyugat-európai téli idő|nyugat-európai nyári idő|WET|WET|WEST
+zone.meta.Falkland	falkland-szigeteki idő|falkland-szigeteki téli idő|falkland-szigeteki nyári idő|||
+zone.meta.Fiji	fidzsi idő|fidzsi téli idő|fidzsi nyári idő|||
+zone.meta.French_Guiana	|francia-guyanai idő||||
+zone.meta.French_Southern	|francia déli és antarktiszi idő||||
+zone.meta.GMT	|greenwichi középidő, téli idő|||GMT|
+zone.meta.Galapagos	|galápagosi téli idő||||
+zone.meta.Gambier	|gambieri idő||||
+zone.meta.Georgia	grúziai idő|grúziai téli idő|grúziai nyári idő|||
+zone.meta.Gilbert_Islands	|gilbert-szigeteki idő||||
+zone.meta.Greenland_Eastern	kelet-grönlandi időzóna|kelet-grönlandi téli idő|kelet-grönlandi nyári idő|||
+zone.meta.Greenland_Western	nyugat-grönlandi időzóna|nyugat-grönlandi téli idő|nyugat-grönlandi nyári idő|||
+zone.meta.Guam	|Guami zónaidő||||
+zone.meta.Gulf	|öbölbeli téli idő||||
+zone.meta.Guyana	|guyanai téli idő||||
+zone.meta.Hawaii	|hawaii-aleuti téli idő||||
+zone.meta.Hawaii_Aleutian	hawaii-aleuti időzóna|hawaii-aleuti téli idő|hawaii-aleuti nyári idő|||
+zone.meta.Hong_Kong	hongkongi időzóna|hongkongi téli idő|hongkongi nyári idő|||
+zone.meta.Hovd	hovdi idő|hovdi téli idő|hovdi nyári idő|||
+zone.meta.India	|indiai téli idő||||
+zone.meta.Indian_Ocean	|indiai-óceáni idő||||
+zone.meta.Indochina	|indokínai idő||||
+zone.meta.Indonesia_Central	|közép-indonéziai idő||||
+zone.meta.Indonesia_Eastern	|kelet-indonéziai idő||||
+zone.meta.Indonesia_Western	|nyugat-indonéziai téli idő||||
+zone.meta.Iran	iráni idő|iráni téli idő|iráni nyári idő|||
+zone.meta.Irkutsk	irkutszki idő|irkutszki téli idő|irkutszki nyári idő|||
+zone.meta.Israel	izraeli idő|izraeli téli idő|izraeli nyári idő|||
+zone.meta.Japan	japán idő|japán téli idő|japán nyári idő|||
+zone.meta.Kamchatka	Petropavlovszk-kamcsatkai idő|Petropavlovszk-kamcsatkai zónaidő|Petropavlovszk-kamcsatkai nyári idő|||
+zone.meta.Kazakhstan	|kazahsztáni idő||||
+zone.meta.Kazakhstan_Eastern	|kelet-kazahsztáni idő||||
+zone.meta.Kazakhstan_Western	|nyugat-kazahsztáni idő||||
+zone.meta.Korea	koreai idő|koreai téli idő|koreai nyári idő|||
+zone.meta.Kosrae	|kosraei idő||||
+zone.meta.Krasnoyarsk	krasznojarszki idő|krasznojarszki téli idő|krasznojarszki nyári idő|||
+zone.meta.Kyrgystan	|kirgizisztáni idő||||
+zone.meta.Lanka	|Lankai idő||||
+zone.meta.Line_Islands	|sor-szigeteki idő||||
+zone.meta.Lord_Howe	Lord Howe-szigeti idő|Lord Howe-szigeti téli idő|Lord Howe-szigeti nyári idő|||
+zone.meta.Macau	Macaui idő|Macaui zónaidő|Macaui nyári idő|||
+zone.meta.Magadan	magadáni idő|magadani téli idő|magadáni nyári idő|||
+zone.meta.Malaysia	|malajziai idő||||
+zone.meta.Maldives	|maldív-szigeteki idő||||
+zone.meta.Marquesas	|marquises-szigeteki idő||||
+zone.meta.Marshall_Islands	|marshall-szigeteki idő||||
+zone.meta.Mauritius	mauritiusi időzóna|mauritiusi téli idő|mauritiusi nyári idő|||
+zone.meta.Mawson	|mawsoni idő||||
+zone.meta.Mexico_Pacific	mexikói csendes-óceáni idő|mexikói csendes-óceáni zónaidő|mexikói csendes-óceáni nyári idő|||
+zone.meta.Mongolia	ulánbátori idő|ulánbátori téli idő|ulánbátori nyári idő|||
+zone.meta.Moscow	moszkvai idő|moszkvai téli idő|moszkvai nyári idő|||
+zone.meta.Myanmar	|mianmari idő||||
+zone.meta.Nauru	|naurui idő||||
+zone.meta.Nepal	|nepáli idő||||
+zone.meta.New_Caledonia	új-kaledóniai idő|új-kaledóniai téli idő|új-kaledóniai nyári idő|||
+zone.meta.New_Zealand	új-zélandi idő|új-zélandi téli idő|új-zélandi nyári idő|||
+zone.meta.Newfoundland	új-fundlandi idő|új-fundlandi zónaidő|új-fundlandi nyári idő|||
+zone.meta.Niue	|niuei idő||||
+zone.meta.Norfolk	norfolk-szigeteki idő|norfolk-szigeteki téli idő|norfolk-szigeteki nyári idő|||
+zone.meta.Noronha	Fernando de Noronha-i idő|Fernando de Noronha-i téli idő|Fernando de Noronha-i nyári idő|||
+zone.meta.North_Mariana	|Észak-mariana-szigeteki idő||||
+zone.meta.Novosibirsk	novoszibirszki idő|novoszibirszki téli idő|novoszibirszki nyári idő|||
+zone.meta.Omsk	omszki idő|omszki téli idő|omszki nyári idő|||
+zone.meta.Pakistan	pakisztáni idő|pakisztáni téli idő|pakisztáni nyári idő|||
+zone.meta.Palau	|palaui idő||||
+zone.meta.Papua_New_Guinea	|pápua új-guineai idő||||
+zone.meta.Paraguay	paraguayi idő|paraguayi téli idő|paraguayi nyári idő|||
+zone.meta.Peru	perui idő|perui téli idő|perui nyári idő|||
+zone.meta.Philippines	fülöp-szigeteki idő|fülöp-szigeteki téli idő|fülöp-szigeteki nyári idő|||
+zone.meta.Phoenix_Islands	|phoenix-szigeteki téli idő||||
+zone.meta.Pierre_Miquelon	Saint-Pierre és Miquelon-i idő|Saint-Pierre és Miquelon-i zónaidő|Saint-Pierre és Miquelon-i nyári idő|||
+zone.meta.Pitcairn	|pitcairn-szigeteki idő||||
+zone.meta.Ponape	|ponape-szigeti idő||||
+zone.meta.Pyongyang	|phenjani idő||||
+zone.meta.Qyzylorda	Qyzylordai idő|Qyzylordai zónaidő|Qyzylordai nyári idő|||
+zone.meta.Reunion	|réunioni idő||||
+zone.meta.Rothera	|rotherai idő||||
+zone.meta.Sakhalin	szahalini idő|szahalini téli idő|szahalini nyári idő|||
+zone.meta.Samara	Szamarai idő|Szamarai zónaidő|Szamarai nyári idő|||
+zone.meta.Samoa	szamoai idő|szamoai téli idő|szamoai nyári idő|||
+zone.meta.Seychelles	|seychelle-szigeteki idő||||
+zone.meta.Singapore	|szingapúri téli idő||||
+zone.meta.Solomon	|salamon-szigeteki idő||||
+zone.meta.South_Georgia	|déli-georgiai idő||||
+zone.meta.Suriname	|szurinámi idő||||
+zone.meta.Syowa	|syowai idő||||
+zone.meta.Tahiti	|tahiti idő||||
+zone.meta.Taipei	taipei idő|taipei téli idő|taipei nyári idő|||
+zone.meta.Tajikistan	|tádzsikisztáni idő||||
+zone.meta.Tokelau	|tokelaui idő||||
+zone.meta.Tonga	tongai idő|tongai téli idő|tongai nyári idő|||
+zone.meta.Truk	|truki idő||||
+zone.meta.Turkey	Törökországi idő|Törökországi zónaidő|Törökországi nyári idő|||
+zone.meta.Turkmenistan	türkmenisztáni idő|türkmenisztáni téli idő|türkmenisztáni nyári idő|||
+zone.meta.Tuvalu	|tuvalui idő||||
+zone.meta.Uruguay	uruguayi idő|uruguayi téli idő|uruguayi nyári idő|||
+zone.meta.Uzbekistan	üzbegisztáni idő|üzbegisztáni téli idő|üzbegisztáni nyári idő|||
+zone.meta.Vanuatu	vanuatui idő|vanuatui téli idő|vanuatui nyári idő|||
+zone.meta.Venezuela	|venezuelai idő||||
+zone.meta.Vladivostok	vlagyivosztoki idő|vlagyivosztoki téli idő|vlagyivosztoki nyári idő|||
+zone.meta.Volgograd	volgográdi idő|volgográdi téli idő|volgográdi nyári idő|||
+zone.meta.Vostok	|vosztoki idő||||
+zone.meta.Wake	|wake-szigeti idő||||
+zone.meta.Wallis	|Wallis és Futuna-i idő||||
+zone.meta.Yakutsk	jakutszki idő|jakutszki téli idő|jakutszki nyári idő|||
+zone.meta.Yekaterinburg	jekatyerinburgi idő|jekatyerinburgi téli idő|jekatyerinburgi nyári idő|||
+zone.meta.Yukon	|yukoni idő||||
+zone.name.Africa/Addis_Ababa	Addisz-Abeba||||||
+zone.name.Africa/Algiers	Algír||||||
+zone.name.Africa/Asmara	Aszmara||||||
+zone.name.Africa/Cairo	Kairó||||||
+zone.name.Africa/Dar_es_Salaam	Dar es-Salaam||||||
+zone.name.Africa/Djibouti	Dzsibuti||||||
+zone.name.Africa/El_Aaiun	El-Ajún||||||
+zone.name.Africa/Khartoum	Kartúm||||||
+zone.name.Africa/Lome	Lomé||||||
+zone.name.Africa/Malabo	Malabó||||||
+zone.name.Africa/Ndjamena	N’Djamena||||||
+zone.name.Africa/Sao_Tome	São Tomé||||||
+zone.name.Africa/Tunis	Tunisz||||||
+zone.name.America/Araguaina	Araguaína||||||
+zone.name.America/Argentina/Cordoba	Córdoba||||||
+zone.name.America/Argentina/Rio_Gallegos	Río Gallegos||||||
+zone.name.America/Argentina/Tucuman	Tucumán||||||
+zone.name.America/Asuncion	Asunción||||||
+zone.name.America/Belem	Belém||||||
+zone.name.America/Bogota	Bogotá||||||
+zone.name.America/Cancun	Cancún||||||
+zone.name.America/Cayman	Kajmán-szigetek||||||
+zone.name.America/Ciudad_Juarez	Ciudad Juárez||||||
+zone.name.America/Cuiaba	Cuiabá||||||
+zone.name.America/Curacao	Curaçao||||||
+zone.name.America/Dominica	Dominika||||||
+zone.name.America/Eirunepe	Eirunepé||||||
+zone.name.America/El_Salvador	Salvador||||||
+zone.name.America/Havana	Havanna||||||
+zone.name.America/Indiana/Knox	Knox, Indiana||||||
+zone.name.America/Indiana/Marengo	Marengo, Indiana||||||
+zone.name.America/Indiana/Petersburg	Petersburg, Indiana||||||
+zone.name.America/Indiana/Tell_City	Tell City, Indiana||||||
+zone.name.America/Indiana/Vevay	Vevay, Indiana||||||
+zone.name.America/Indiana/Vincennes	Vincennes, Indiana||||||
+zone.name.America/Indiana/Winamac	Winamac, Indiana||||||
+zone.name.America/Kentucky/Monticello	Monticello, Kentucky||||||
+zone.name.America/Lower_Princes	Lower Prince’s Quarter||||||
+zone.name.America/Maceio	Maceió||||||
+zone.name.America/Mazatlan	Mazatlán||||||
+zone.name.America/Merida	Mérida||||||
+zone.name.America/Mexico_City	Mexikóváros||||||
+zone.name.America/Miquelon	Saint-Pierre||||||
+zone.name.America/Noronha	Fernando de Noronha||||||
+zone.name.America/North_Dakota/Beulah	Beulah, Észak-Dakota||||||
+zone.name.America/North_Dakota/Center	Center, Észak-Dakota||||||
+zone.name.America/North_Dakota/New_Salem	New Salem, Észak-Dakota||||||
+zone.name.America/Rio_Branco	Río Branco||||||
+zone.name.America/Santarem	Santarém||||||
+zone.name.America/Sao_Paulo	São Paulo||||||
+zone.name.America/Scoresbysund	Ittoqqortoormiit||||||
+zone.name.America/St_Barthelemy	Saint-Barthélemy||||||
+zone.name.America/St_Johns	St. John’s||||||
+zone.name.America/St_Kitts	St. Kitts||||||
+zone.name.America/St_Lucia	St. Lucia||||||
+zone.name.America/St_Thomas	St. Thomas||||||
+zone.name.America/St_Vincent	St. Vincent||||||
+zone.name.Antarctica/DumontDUrville	Dumont-d’Urville||||||
+zone.name.Antarctica/Syowa	Showa||||||
+zone.name.Antarctica/Vostok	Vosztok||||||
+zone.name.Asia/Aden	Áden||||||
+zone.name.Asia/Almaty	Alma-Ata||||||
+zone.name.Asia/Amman	Ammán||||||
+zone.name.Asia/Anadyr	Anadir||||||
+zone.name.Asia/Aqtau	Aktau||||||
+zone.name.Asia/Aqtobe	Aktöbe||||||
+zone.name.Asia/Ashgabat	Asgabat||||||
+zone.name.Asia/Atyrau	Atirau||||||
+zone.name.Asia/Baghdad	Bagdad||||||
+zone.name.Asia/Bahrain	Bahrein||||||
+zone.name.Asia/Beirut	Bejrút||||||
+zone.name.Asia/Bishkek	Biskek||||||
+zone.name.Asia/Chita	Csita||||||
+zone.name.Asia/Damascus	Damaszkusz||||||
+zone.name.Asia/Dhaka	Dakka||||||
+zone.name.Asia/Dubai	Dubaj||||||
+zone.name.Asia/Dushanbe	Dusanbe||||||
+zone.name.Asia/Gaza	Gáza||||||
+zone.name.Asia/Ho_Chi_Minh	Ho Si Minh-város||||||
+zone.name.Asia/Hong_Kong	Hongkong||||||
+zone.name.Asia/Hovd	Khovd||||||
+zone.name.Asia/Irkutsk	Irkutszk||||||
+zone.name.Asia/Jerusalem	Jeruzsálem||||||
+zone.name.Asia/Kamchatka	Kamcsatka||||||
+zone.name.Asia/Karachi	Karacsi||||||
+zone.name.Asia/Kathmandu	Katmandu||||||
+zone.name.Asia/Khandyga	Handiga||||||
+zone.name.Asia/Kolkata	Kalkutta||||||
+zone.name.Asia/Krasnoyarsk	Krasznojarszk||||||
+zone.name.Asia/Kuching	Kucseng||||||
+zone.name.Asia/Kuwait	Kuvait||||||
+zone.name.Asia/Macau	Makaó||||||
+zone.name.Asia/Magadan	Magadán||||||
+zone.name.Asia/Makassar	Makasar||||||
+zone.name.Asia/Muscat	Maszkat||||||
+zone.name.Asia/Novokuznetsk	Novokuznyeck||||||
+zone.name.Asia/Novosibirsk	Novoszibirszk||||||
+zone.name.Asia/Omsk	Omszk||||||
+zone.name.Asia/Pyongyang	Phenjan||||||
+zone.name.Asia/Qatar	Katar||||||
+zone.name.Asia/Qostanay	Kosztanaj||||||
+zone.name.Asia/Qyzylorda	Kizilorda||||||
+zone.name.Asia/Riyadh	Rijád||||||
+zone.name.Asia/Sakhalin	Szahalin||||||
+zone.name.Asia/Samarkand	Szamarkand||||||
+zone.name.Asia/Seoul	Szöul||||||
+zone.name.Asia/Shanghai	Sanghaj||||||
+zone.name.Asia/Singapore	Szingapúr||||||
+zone.name.Asia/Srednekolymsk	Szrednekolimszk||||||
+zone.name.Asia/Taipei	Tajpej||||||
+zone.name.Asia/Tashkent	Taskent||||||
+zone.name.Asia/Tbilisi	Tbiliszi||||||
+zone.name.Asia/Tehran	Teherán||||||
+zone.name.Asia/Thimphu	Timpu||||||
+zone.name.Asia/Tokyo	Tokió||||||
+zone.name.Asia/Tomsk	Tomszk||||||
+zone.name.Asia/Ulaanbaatar	Ulánbátor||||||
+zone.name.Asia/Urumqi	Ürümcsi||||||
+zone.name.Asia/Ust-Nera	Uszty-Nyera||||||
+zone.name.Asia/Vientiane	Vientián||||||
+zone.name.Asia/Vladivostok	Vlagyivosztok||||||
+zone.name.Asia/Yakutsk	Jakutszk||||||
+zone.name.Asia/Yekaterinburg	Jekatyerinburg||||||
+zone.name.Asia/Yerevan	Jereván||||||
+zone.name.Atlantic/Azores	Azori-szigetek||||||
+zone.name.Atlantic/Canary	Kanári-szigetek||||||
+zone.name.Atlantic/Cape_Verde	Zöld-foki szigetek||||||
+zone.name.Atlantic/Faroe	Feröer||||||
+zone.name.Atlantic/Reykjavik	Reykjavík||||||
+zone.name.Atlantic/South_Georgia	Déli-Georgia||||||
+zone.name.Atlantic/St_Helena	Szent Ilona||||||
+zone.name.Europe/Amsterdam	Amszterdam||||||
+zone.name.Europe/Astrakhan	Asztrahán||||||
+zone.name.Europe/Athens	Athén||||||
+zone.name.Europe/Belgrade	Belgrád||||||
+zone.name.Europe/Bratislava	Pozsony||||||
+zone.name.Europe/Brussels	Brüsszel||||||
+zone.name.Europe/Bucharest	Bukarest||||||
+zone.name.Europe/Busingen	Büsingen||||||
+zone.name.Europe/Chisinau	Chișinău||||||
+zone.name.Europe/Copenhagen	Koppenhága||||||
+zone.name.Europe/Dublin	|||ír nyári idő|||
+zone.name.Europe/Gibraltar	Gibraltár||||||
+zone.name.Europe/Isle_of_Man	Man-sziget||||||
+zone.name.Europe/Istanbul	Isztanbul||||||
+zone.name.Europe/Kaliningrad	Kalinyingrád||||||
+zone.name.Europe/Kyiv	Kijev||||||
+zone.name.Europe/Lisbon	Lisszabon||||||
+zone.name.Europe/London	|||brit nyári idő|||
+zone.name.Europe/Luxembourg	Luxemburg||||||
+zone.name.Europe/Malta	Málta||||||
+zone.name.Europe/Minsk	Minszk||||||
+zone.name.Europe/Moscow	Moszkva||||||
+zone.name.Europe/Paris	Párizs||||||
+zone.name.Europe/Prague	Prága||||||
+zone.name.Europe/Rome	Róma||||||
+zone.name.Europe/Samara	Szamara||||||
+zone.name.Europe/Sarajevo	Szarajevó||||||
+zone.name.Europe/Saratov	Szaratov||||||
+zone.name.Europe/Simferopol	Szimferopol||||||
+zone.name.Europe/Skopje	Szkopje||||||
+zone.name.Europe/Sofia	Szófia||||||
+zone.name.Europe/Tallinn	Tallin||||||
+zone.name.Europe/Tirane	Tirana||||||
+zone.name.Europe/Ulyanovsk	Uljanovszk||||||
+zone.name.Europe/Vatican	Vatikán||||||
+zone.name.Europe/Vienna	Bécs||||||
+zone.name.Europe/Volgograd	Volgográd||||||
+zone.name.Europe/Warsaw	Varsó||||||
+zone.name.Europe/Zagreb	Zágráb||||||
+zone.name.Europe/Zurich	Zürich||||||
+zone.name.Indian/Christmas	Karácsony-sziget||||||
+zone.name.Indian/Cocos	Kókusz-sziget||||||
+zone.name.Indian/Comoro	Komoró||||||
+zone.name.Indian/Mahe	Mahé||||||
+zone.name.Indian/Maldives	Maldív-szigetek||||||
+zone.name.Indian/Reunion	Réunion||||||
+zone.name.Pacific/Chatham	Chatham-szigetek||||||
+zone.name.Pacific/Chuuk	Truk||||||
+zone.name.Pacific/Easter	Húsvét-szigetek||||||
+zone.name.Pacific/Fiji	Fidzsi||||||
+zone.name.Pacific/Galapagos	Galapagos-szigetek||||||
+zone.name.Pacific/Gambier	Gambier-szigetek||||||
+zone.name.Pacific/Kanton	Canton-sziget||||||
+zone.name.Pacific/Kiritimati	Kiritimati-sziget||||||
+zone.name.Pacific/Kosrae	Kosrae-szigetek||||||
+zone.name.Pacific/Kwajalein	Kwajalein-zátony||||||
+zone.name.Pacific/Majuro	Majuro-zátony||||||
+zone.name.Pacific/Marquesas	Marquesas-szigetek||||||
+zone.name.Pacific/Midway	Midway-szigetek||||||
+zone.name.Pacific/Noumea	Nouméa||||||
+zone.name.Pacific/Pitcairn	Pitcairn-szigetek||||||
+zone.name.Pacific/Pohnpei	Ponape-szigetek||||||
+zone.name.Pacific/Wake	Wake-sziget||||||
+zone.name.Pacific/Wallis	Wallis & Futuna||||||
+zone.name.UTC	||koordinált világidő|||UTC|

@@ -1,0 +1,2143 @@
+=vi
+compact.currency.latn.03	0 N ¤
+compact.currency.latn.04	00 N ¤
+compact.currency.latn.05	000 N ¤
+compact.currency.latn.06	0 Tr ¤
+compact.currency.latn.07	00 Tr ¤
+compact.currency.latn.08	000 Tr ¤
+compact.currency.latn.09	0 T ¤
+compact.currency.latn.10	00 T ¤
+compact.currency.latn.11	000 T ¤
+compact.currency.latn.12	0 NT ¤
+compact.currency.latn.13	00 NT ¤
+compact.currency.latn.14	000 NT ¤
+compact.long.latn.03	0 nghìn
+compact.long.latn.04	00 nghìn
+compact.long.latn.05	000 nghìn
+compact.long.latn.06	0 triệu
+compact.long.latn.07	00 triệu
+compact.long.latn.08	000 triệu
+compact.long.latn.09	0 tỷ
+compact.long.latn.10	00 tỷ
+compact.long.latn.11	000 tỷ
+compact.long.latn.12	0 nghìn tỷ
+compact.long.latn.13	00 nghìn tỷ
+compact.long.latn.14	000 nghìn tỷ
+compact.short.latn.03	0 N
+compact.short.latn.04	00 N
+compact.short.latn.05	000 N
+compact.short.latn.06	0 Tr
+compact.short.latn.07	00 Tr
+compact.short.latn.08	000 Tr
+compact.short.latn.09	0 T
+compact.short.latn.10	00 T
+compact.short.latn.11	000 T
+compact.short.latn.12	0 NT
+compact.short.latn.13	00 NT
+compact.short.latn.14	000 NT
+currency-name.latn	{0} {1}
+currency.AED	Dirham UAE|||dirham UAE
+currency.AFN	Afghani Afghanistan||؋
+currency.ALL	Lek Albania|||lek Albania
+currency.AMD	Dram Armenia||֏|dram Armenia
+currency.AOA	Kwanza Angola||Kz|kwanza Angola
+currency.ARS	Peso Argentina||$|peso Argentina
+currency.AUD	Đô la Australia|AU$|$
+currency.AWG	Florin Aruba||
+currency.AZN	Manat Azerbaijan||₼|manat Azerbaijan
+currency.BAM	Mark Bosnia-Herzegovina có thể chuyển đổi||KM|mark Bosnia-Herzegovina có thể chuyển đổi
+currency.BBD	Đô la Barbados||$|đô la Barbados
+currency.BDT	Taka Bangladesh||৳
+currency.BHD	Dinar Bahrain|||dinar Bahrain
+currency.BIF	Franc Burundi|||franc Burundi
+currency.BMD	Đô la Bermuda||$|đô la Bermuda
+currency.BND	Đô la Brunei||$|đô la Brunei
+currency.BOB	Boliviano Bolivia||Bs|boliviano Bolivia
+currency.BRL	Real Braxin|R$||real Braxin
+currency.BSD	Đô la Bahamas||$|đô la Bahamas
+currency.BTN	Ngultrum Bhutan||
+currency.BWP	Pula Botswana||P|pula Botswana
+currency.BYN	Rúp Belarus||р.|rúp Belarus
+currency.BZD	Đô la Belize||$|đô la Belize
+currency.CAD	Đô la Canada|CA$|$|đô la Canada
+currency.CDF	Franc Congo|||franc Congo
+currency.CHF	Franc Thụy sĩ|||franc Thụy sĩ
+currency.CLP	Peso Chile||$|peso Chile
+currency.CNY	Nhân dân tệ|CN¥|¥|nhân dân tệ
+currency.COP	Peso Colombia||$|peso Colombia
+currency.CRC	Colón Costa Rica||₡|colón Costa Rica
+currency.CUP	Peso Cuba||$|peso Cuba
+currency.CVE	Escudo Cape Verde|||escudo Cape Verde
+currency.CZK	Koruna Cộng hòa Séc||Kč|koruna Cộng hòa Séc
+currency.DJF	Franc Djibouti|||franc Djibouti
+currency.DKK	Krone Đan Mạch||kr|krone Đan Mạch
+currency.DOP	Peso Dominica||$|peso Dominica
+currency.DZD	Dinar Algeria|||dinar Algeria
+currency.EGP	Bảng Ai Cập||E£|bảng Ai Cập
+currency.ERN	Nakfa Eritrea|||nakfa Eritrea
+currency.ETB	Birr Ethiopia|||birr Ethiopia
+currency.EUR	Euro|€||euro
+currency.FJD	Đô la Fiji||$|đô la Fiji
+currency.FKP	Bảng Quần đảo Falkland||£|bảng Quần đảo Falkland
+currency.GBP	Bảng Anh|£||bảng Anh
+currency.GEL	Lari Georgia||₾|lari Georgia
+currency.GHS	Cedi Ghana||GH₵|cedi Ghana
+currency.GIP	Bảng Gibraltar||£|bảng Gibraltar
+currency.GMD	Dalasi Gambia|||dalasi Gambia
+currency.GNF	Franc Guinea||FG|franc Guinea
+currency.GTQ	Quetzal Guatemala||Q|quetzal Guatemala
+currency.GYD	Đô la Guyana||$|đô la Guyana
+currency.HKD	Đô la Hồng Kông|HK$|$|đô la Hồng Kông
+currency.HNL	Lempira Honduras||L|lempira Honduras
+currency.HTG	Gourde Haiti|||gourde Haiti
+currency.HUF	Forint Hungary||Ft|forint Hungary
+currency.IDR	Rupiah Indonesia||Rp|rupiah Indonesia
+currency.ILS	Sheqel Israel mới|₪||sheqel Israel mới
+currency.INR	Rupee Ấn Độ|₹|
+currency.IQD	Dinar Iraq|||dinar Iraq
+currency.IRR	Rial Iran||
+currency.ISK	Króna Iceland||kr|króna Iceland
+currency.JMD	Đô la Jamaica||$|đô la Jamaica
+currency.JOD	Dinar Jordan|||dinar Jordan
+currency.JPY	Yên Nhật|¥||yên Nhật
+currency.KES	Shilling Kenya|||shilling Kenya
+currency.KGS	Som Kyrgyzstan||⃀|som Kyrgyzstan
+currency.KHR	Riel Campuchia||៛|riel Campuchia
+currency.KMF	Franc Comoros||CF|franc Comoros
+currency.KPW	Won Triều Tiên||₩|won Triều Tiên
+currency.KRW	Won Hàn Quốc|₩||won Hàn Quốc
+currency.KWD	Dinar Kuwait|||dinar Kuwait
+currency.KYD	Đô la Quần đảo Cayman||$|đô la Quần đảo Cayman
+currency.KZT	Tenge Kazakhstan||₸|tenge Kazakhstan
+currency.LAK	Kip Lào||₭|kip Lào
+currency.LBP	Bảng Li-băng||L£|bảng Li-băng
+currency.LKR	Rupee Sri Lanka||Rs
+currency.LRD	Đô la Liberia||$|đô la Liberia
+currency.LSL	Loti Lesotho||
+currency.LYD	Dinar Libi|||dinar Libi
+currency.MAD	Dirham Ma-rốc|||dirham Ma-rốc
+currency.MDL	Leu Moldova|||leu Moldova
+currency.MGA	Ariary Madagascar||Ar|ariary Madagascar
+currency.MKD	Denar Macedonia|||denar Macedonia
+currency.MMK	Kyat Myanma||K|kyat Myanma
+currency.MNT	Tugrik Mông Cổ||₮|tugrik Mông Cổ
+currency.MOP	Pataca Ma Cao|||pataca Ma Cao
+currency.MRU	Ouguiya Mauritania|||ouguiya Mauritania
+currency.MUR	Rupee Mauritius||Rs|rupee Mauritius
+currency.MVR	Rufiyaa Maldives||
+currency.MWK	Kwacha Malawi|||kwacha Malawi
+currency.MXN	Peso Mexico|MX$|$|peso Mexico
+currency.MYR	Ringgit Malaysia||RM|ringgit Malaysia
+currency.MZN	Metical Mozambique|||metical Mozambique
+currency.NAD	Đô la Namibia||$|đô la Namibia
+currency.NGN	Naira Nigeria||₦|naira Nigeria
+currency.NIO	Córdoba Nicaragua||C$|córdoba Nicaragua
+currency.NOK	Krone Na Uy||kr|krone Na Uy
+currency.NPR	Rupee Nepal||Rs
+currency.NZD	Đô la New Zealand|NZ$|$|đô la New Zealand
+currency.OMR	Rial Oman|||rial Oman
+currency.PAB	Balboa Panama|||balboa Panama
+currency.PEN	Sol Peru|||sol Peru
+currency.PGK	Kina Papua New Guinea|||kina Papua New Guinea
+currency.PHP	Peso Philipin||₱|peso Philipin
+currency.PKR	Rupee Pakistan||Rs
+currency.PLN	Zloty Ba Lan||zł|zloty Ba Lan
+currency.PYG	Guarani Paraguay||₲|guarani Paraguay
+currency.QAR	Rial Qatar|||rial Qatar
+currency.RON	Leu Romania||lei|leu Romania
+currency.RSD	Dinar Serbia|||dinar Serbia
+currency.RUB	Rúp Nga||₽|rúp Nga
+currency.RWF	Franc Rwanda||RF|franc Rwanda
+currency.SAR	Riyal Ả Rập Xê-út|||riyal Ả Rập Xê-út
+currency.SBD	Đô la quần đảo Solomon||$|đô la Quần đảo Solomon
+currency.SCR	Rupee Seychelles|||rupee Seychelles
+currency.SDG	Bảng Sudan|||bảng Sudan
+currency.SEK	Krona Thụy Điển||kr|krona Thụy Điển
+currency.SGD	Đô la Singapore||$|đô la Singapore
+currency.SHP	Bảng St. Helena||£|bảng St. Helena
+currency.SLE	Leone Sierra Leone||
+currency.SOS	Shilling Somali|||shilling Somali
+currency.SRD	Đô la Suriname||$|đô la Suriname
+currency.SSP	Bảng Nam Sudan||£|bảng Nam Sudan
+currency.STN	Dobra São Tomé và Príncipe||Db|dobra São Tomé và Príncipe
+currency.SYP	Bảng Syria||£|bảng Syria
+currency.SZL	Lilangeni Swaziland|||lilangeni Swaziland
+currency.THB	Bạt Thái Lan|฿||bạt Thái Lan
+currency.TJS	Somoni Tajikistan|||somoni Tajikistan
+currency.TMT	Manat Turkmenistan|||manat Turkmenistan
+currency.TND	Dinar Tunisia|||dinar Tunisia
+currency.TOP	Paʻanga Tonga||T$|paʻanga Tonga
+currency.TRY	Lia Thổ Nhĩ Kỳ||₺
+currency.TTD	Đô la Trinidad và Tobago||$|đô la Trinidad và Tobago
+currency.TWD	Đô la Đài Loan mới|NT$||đô la Đài Loan mới
+currency.TZS	Shilling Tanzania|||shilling Tanzania
+currency.UAH	Hryvnia Ukraina||₴|hryvnia Ukraina
+currency.UGX	Shilling Uganda|||shilling Uganda
+currency.USD	Đô la Mỹ|US$|$|đô la Mỹ
+currency.UYU	Peso Uruguay||$|peso Uruguay
+currency.UZS	Som Uzbekistan|||som Uzbekistan
+currency.VES	Bolívar Venezuela|||bolívar Venezuela
+currency.VND	Đồng Việt Nam|₫||đồng Việt Nam
+currency.VUV	Vatu Vanuatu|||vatu Vanuatu
+currency.WST	Tala Samoa|||tala Samoa
+currency.XAF	Franc CFA Trung Phi|FCFA||franc CFA Trung Phi
+currency.XCD	Đô la Đông Caribê|EC$|$|đô la Đông Caribê
+currency.XCG	Guilder Caribe|Cg.|
+currency.XOF	Franc CFA Tây Phi|F CFA||franc CFA Tây Phi
+currency.XPF	Franc CFP|CFPF||franc CFP
+currency.XXX	Tiền tệ chưa biết|||(tiền tệ chưa biết)
+currency.YER	Rial Yemen|||rial Yemen
+currency.ZAR	Rand Nam Phi||R|rand Nam Phi
+currency.ZMW	Kwacha Zambia||ZK|kwacha Zambia
+currency.ZWG	Zimbabwean Gold||
+date.buddhist.era.a	BE
+date.buddhist.format.M	'tháng' L
+date.buddhist.format.MEd	E, dd-M
+date.buddhist.format.d	'Ngày' dd
+date.buddhist.month.fa	thg 1|thg 2|thg 3|thg 4|thg 5|thg 6|thg 7|thg 8|thg 9|thg 10|thg 11|thg 12
+date.buddhist.month.fw	tháng 1|tháng 2|tháng 3|tháng 4|tháng 5|tháng 6|tháng 7|tháng 8|tháng 9|tháng 10|tháng 11|tháng 12
+date.buddhist.month.sa	Tháng 1|Tháng 2|Tháng 3|Tháng 4|Tháng 5|Tháng 6|Tháng 7|Tháng 8|Tháng 9|Tháng 10|Tháng 11|Tháng 12
+date.buddhist.month.sw	Tháng 1|Tháng 2|Tháng 3|Tháng 4|Tháng 5|Tháng 6|Tháng 7|Tháng 8|Tháng 9|Tháng 10|Tháng 11|Tháng 12
+date.buddhist.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.buddhist.range.Bh	B=h B – h B|h=h – h B
+date.buddhist.range.GyMEd	d=E, dd-MM-y – E, dd-MM-y GGGGG|G=E, dd-MM-y GGGGG – E, dd-MM-y GGGGG|M=E, dd-MM-y – E, dd-MM-y GGGGG|y=E, dd-MM-y – E, dd-MM-y GGGGG
+date.buddhist.range.GyMd	d=dd-MM-y – dd-MM-y GGGGG|G=dd-MM-y GGGGG – dd-MM-y GGGGG|M=dd-MM-y – dd-MM-y GGGGG|y=dd-MM-y – dd-MM-y GGGGG
+date.buddhist.styles	EEEE, 'ngày' dd MMMM 'năm' y G|'ngày' d 'tháng' M 'năm' y G|d MMM, y G|d/M/y GGGGG
+date.chinese.cycle.a	Giáp Tý|Ất Sửu|Bính Dần|Đinh Mão|Mậu Thìn|Kỷ Tỵ|Canh Ngọ|Tân Mùi|Nhâm Thân|Quý Dậu|Giáp Tuất|Ất Hợi|Bính Tý|Đinh Sửu|Mậu Dần|Kỷ Mão|Canh Thìn|Tân Tỵ|Nhâm Ngọ|Quý Mùi|Giáp Thân|Ất Dậu|Bính Tuất|Đinh Hợi|Mậu Tý|Kỷ Sửu|Canh Dần|Tân Mão|Nhâm Thìn|Quý Tỵ|Giáp Ngọ|Ất Mùi|Bính Thân|Đinh Dậu|Mậu Tuất|Kỷ Hợi|Canh Tý|Tân Sửu|Nhâm Dần|Quý Mão|Giáp Thìn|Ất Tỵ|Bính Ngọ|Đinh Mùi|Mậu Thân|Kỷ Dậu|Canh Tuất|Tân Hợi|Nhâm Tý|Quý Sửu|Giáp Dần|Ất Mão|Bính Thìn|Đinh Tỵ|Mậu Ngọ|Kỷ Mùi|Canh Thân|Tân Dậu|Nhâm Tuất|Quý Hợi
+date.chinese.format.EHm	-
+date.chinese.format.EHms	-
+date.chinese.format.Eh	-
+date.chinese.format.Ehm	-
+date.chinese.format.Ehms	-
+date.chinese.format.Gy	U r
+date.chinese.format.GyM	-
+date.chinese.format.GyMEd	-
+date.chinese.format.GyMMM	'tháng' M 'năm' U r
+date.chinese.format.GyMMMEd	E, 'ngày' d 'tháng' M 'năm' r
+date.chinese.format.GyMMMM	'tháng' M 'năm' U r
+date.chinese.format.GyMMMMEd	E, 'ngày' d 'tháng' M 'năm' U r
+date.chinese.format.GyMMMMd	'ngày' d 'tháng' M 'năm' U r
+date.chinese.format.GyMMMd	'ngày' d 'tháng' M 'năm' r
+date.chinese.format.GyMd	-
+date.chinese.format.MMMEd	E, 'ngày' d 'tháng' M
+date.chinese.format.MMMMEd	-
+date.chinese.format.MMMMd	'ngày' d 'tháng' M
+date.chinese.format.MMMd	'ngày' d 'tháng' M
+date.chinese.format.MMdd	-
+date.chinese.format.UM	'tháng' M 'năm' U
+date.chinese.format.UMMM	'tháng' M 'năm' U
+date.chinese.format.UMMMd	'ngày' d 'tháng' M 'năm' U
+date.chinese.format.UMd	d/M 'năm' U
+date.chinese.format.hv	h a v
+date.chinese.format.y	U r
+date.chinese.format.yMd	dd-MM-r
+date.chinese.format.yyyy	U r
+date.chinese.format.yyyyM	M/r
+date.chinese.format.yyyyMEd	E, d/M/r
+date.chinese.format.yyyyMM	-
+date.chinese.format.yyyyMMM	'tháng' M 'năm' r
+date.chinese.format.yyyyMMMEd	E, 'ngày' d 'tháng' M 'năm' r
+date.chinese.format.yyyyMMMM	'tháng' M 'năm' U r
+date.chinese.format.yyyyMMMMEd	E, 'ngày' d 'tháng' M 'năm' U r
+date.chinese.format.yyyyMMMMd	'ngày' d 'tháng' M 'năm' U r
+date.chinese.format.yyyyMMMd	'ngày' d 'tháng' M 'năm' r
+date.chinese.format.yyyyMd	d/M/r
+date.chinese.join	{1} {0}|{1} {0}|{1} {0}|{1} {0}
+date.chinese.leap.number	{0} Nhuận
+date.chinese.month.fa	1|2|3|4|5|6|7|8|9|10|11|12
+date.chinese.month.fw	1|2|3|4|5|6|7|8|9|10|11|12
+date.chinese.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.chinese.range.Bh	B=h B – h B|h=h–h B
+date.chinese.range.Gy	-
+date.chinese.range.GyM	-
+date.chinese.range.GyMEd	-
+date.chinese.range.GyMMM	-
+date.chinese.range.GyMMMEd	-
+date.chinese.range.GyMMMd	-
+date.chinese.range.GyMd	-
+date.chinese.range.H	H=HH – HH
+date.chinese.range.Hm	H=HH:mm – HH:mm|m=HH:mm – HH:mm
+date.chinese.range.Hmv	H=HH:mm – HH:mm v|m=HH:mm – HH:mm v
+date.chinese.range.Hv	H=HH – HH v
+date.chinese.range.MEd	d=MM-dd, E – MM-dd, E|M=MM-dd, E – MM-dd, E
+date.chinese.range.MMMEd	d=MMM d, E – MMM d, E|M=MMM d, E – MMM d, E
+date.chinese.range.MMMd	d=MMM d–d|M=MMM d – MMM d
+date.chinese.range.Md	d=MM-dd – MM-dd|M=MM-dd – MM-dd
+date.chinese.range.d	d=d – d
+date.chinese.range.h	a=h a – h a|h=h – h a
+date.chinese.range.hm	a=h:mm a – h:mm a|h=h:mm – h:mm a|m=h:mm – h:mm a
+date.chinese.range.hmv	a=h:mm a – h:mm a v|h=h:mm – h:mm a v|m=h:mm – h:mm a v
+date.chinese.range.hv	a=h a – h a v|h=h–h a v
+date.chinese.range.y	y=U – U
+date.chinese.range.yM	M=y-MM – y-MM|y=y-MM – y-MM
+date.chinese.range.yMEd	d=y-MM-dd, E – y-MM-dd, E|M=y-MM-dd, E – y-MM-dd, E|y=y-MM-dd, E – y-MM-dd, E
+date.chinese.range.yMMM	M=U MMM–MMM|y=U MMM – U MMM
+date.chinese.range.yMMMEd	d=U MMM d, E – MMM d, E|M=U MMM d, E – MMM d, E|y=U MMM d, E – U MMM d, E
+date.chinese.range.yMMMM	M=U MMMM–MMMM|y=U MMMM – U MMMM
+date.chinese.range.yMMMd	d=U MMM d–d|M=U MMM d – MMM d|y=U MMM d – U MMM d
+date.chinese.range.yMd	d=y-MM-dd – y-MM-dd|M=y-MM-dd – y-MM-dd|y=y-MM-dd – y-MM-dd
+date.chinese.styles	EEEE, 'ngày' dd MMMM 'năm' U|'Ngày' dd 'tháng' M 'năm' U|dd-MM U|dd/MM/y
+date.coptic.era.a	AM
+date.coptic.month.fa	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.coptic.month.fw	Tout|Baba|Hator|Kiahk|Toba|Amshir|Baramhat|Baramouda|Bashans|Paona|Epep|Mesra|Nasie
+date.coptic.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.coptic.range.Bh	B=h B – h B|h=h – h B
+date.coptic.range.GyMEd	d=E, dd-MM-y – E, dd-MM-y GGGGG|G=E, dd-MM-y GGGGG – E, dd-MM-y GGGGG|M=E, dd-MM-y – E, dd-MM-y GGGGG|y=E, dd-MM-y – E, dd-MM-y GGGGG
+date.coptic.range.GyMd	d=dd-MM-y – dd-MM-y GGGGG|G=dd-MM-y GGGGG – dd-MM-y GGGGG|M=dd-MM-y – dd-MM-y GGGGG|y=dd-MM-y – dd-MM-y GGGGG
+date.dangi.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.dangi.range.Bh	B=h B – h B|h=h – h B
+date.dangi.range.hm	a=h:mm a – h:mm a|h=h:mm – h:mm a|m=h:mm – h:mm a
+date.dangi.range.hmv	a=h:mm a – h:mm a v|h=h:mm – h:mm a v|m=h:mm – h:mm a v
+date.ethiopic.era.a	AA|AM
+date.ethiopic.month.fa	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.month.fn	1|2|3|4|5|6|7|8|9|10|11|12|13
+date.ethiopic.month.fw	Meskerem|Tekemt|Hedar|Tahsas|Ter|Yekatit|Megabit|Miazia|Genbot|Sene|Hamle|Nehasse|Pagumen
+date.ethiopic.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.ethiopic.range.Bh	B=h B – h B|h=h – h B
+date.ethiopic.range.GyMEd	d=E, dd-MM-y – E, dd-MM-y GGGGG|G=E, dd-MM-y GGGGG – E, dd-MM-y GGGGG|M=E, dd-MM-y – E, dd-MM-y GGGGG|y=E, dd-MM-y – E, dd-MM-y GGGGG
+date.ethiopic.range.GyMd	d=dd-MM-y – dd-MM-y GGGGG|G=dd-MM-y GGGGG – dd-MM-y GGGGG|M=dd-MM-y – dd-MM-y GGGGG|y=dd-MM-y – dd-MM-y GGGGG
+date.generic.era.a	ERA0|ERA1
+date.generic.format.Eh	h a E
+date.generic.format.GyMEd	E d/M/y G
+date.generic.format.GyMd	d/M/y GGGGG
+date.generic.format.Hm	HH:mm
+date.generic.format.Hmsv	-
+date.generic.format.Hmv	-
+date.generic.format.MMMMEd	E, dd MMMM
+date.generic.format.MMMMd	dd MMMM
+date.generic.format.hmsv	-
+date.generic.format.hmv	-
+date.generic.format.hv	h 'giờ' a v
+date.generic.format.mmss	-
+date.generic.format.y	y G
+date.generic.format.yM	-
+date.generic.format.yMEd	-
+date.generic.format.yMM	-
+date.generic.format.yMMM	-
+date.generic.format.yMMMEd	-
+date.generic.format.yMMMM	-
+date.generic.format.yMMMd	-
+date.generic.format.yMd	-
+date.generic.format.yyyy	y G
+date.generic.format.yyyyM	M/y GGGGG
+date.generic.format.yyyyMEd	E, d/M/y GGGGG
+date.generic.format.yyyyMM	MM-y G
+date.generic.format.yyyyMMM	MMM y G
+date.generic.format.yyyyMMMEd	E, d MMM, y G
+date.generic.format.yyyyMMMM	MMMM y G
+date.generic.format.yyyyMMMd	d MMM, y G
+date.generic.format.yyyyMd	d/M/y GGGGG
+date.generic.month.fa	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.month.fw	M01|M02|M03|M04|M05|M06|M07|M08|M09|M10|M11|M12
+date.generic.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.generic.range.GyM	G=M/y GGGGG – M/y GGGGG|M=M/y – M/y GGGGG|y=M/y – M/y GGGGG
+date.generic.range.GyMEd	d=E, d/M/y – E, d/M/y GGGGG|G=E, d/M/y GGGGG – E, d/M/y GGGGG|M=E, d/M/y – E, d/M/y GGGGG|y=E, d/M/y – E, d/M/y GGGGG
+date.generic.range.GyMd	d=d/M/y – d/M/y GGGGG|G=d/M/y GGGGG – d/M/y GGGGG|M=d/M/y – d/M/y GGGGG|y=d/M/y – d/M/y GGGGG
+date.generic.range.H	H=HH'h' - HH'h'
+date.generic.range.Hv	H=HH'h'-HH'h' v
+date.generic.range.M	M=M – M
+date.generic.range.d	d=d–d
+date.generic.range.h	a=h'h' a – h'h' a|h=h'h' - h'h' a
+date.generic.range.hv	a=h'h' a – h'h' a v|h=h'h'-h'h' a v
+date.generic.range.y	y=y–y G
+date.generic.range.yM	M=M/y – M/y GGGGG|y=M/y – M/y GGGGG
+date.generic.range.yMEd	d=E, d/M/y – E, d/M/y GGGGG|M=E, d/M/y – E, d/M/y GGGGG|y=E, d/M/y – E, d/M/y GGGGG
+date.generic.range.yMMM	M=MMM – MMM y G|y=MMM y – MMM y G
+date.generic.range.yMMMEd	d=E, d MMM – E, d MMM, y G|M=E, d MMM – E, d MMM, y G|y=E, d MMM, y – E, d MMM, y G
+date.generic.range.yMMMM	M=MMMM – MMMM y G|y=MMMM y – MMMM y G
+date.generic.range.yMMMd	d=d – d MMM, y G|M=d MMM – d MMM, y G|y=d MMM, y – d MMM, y G
+date.generic.range.yMd	d=d/M/y – d/M/y GGGGG|M=d/M/y – d/M/y GGGGG|y=d/M/y – d/M/y GGGGG
+date.generic.styles	EEEE, 'ngày' d 'tháng' M 'năm' y G|'ngày' d 'tháng' M 'năm' y G|d MMM, y G|d/M/y GGGGG
+date.gregorian.append	{1} {0}|{1} {0}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} ({2}: {1})|{0} {1}
+date.gregorian.between	{0} – {1}
+date.gregorian.day.fa	CN|Thứ 2|Thứ 3|Thứ 4|Thứ 5|Thứ 6|Thứ 7
+date.gregorian.day.fn	CN|T2|T3|T4|T5|T6|T7
+date.gregorian.day.fw	Chủ Nhật|Thứ Hai|Thứ Ba|Thứ Tư|Thứ Năm|Thứ Sáu|Thứ Bảy
+date.gregorian.era.a	TCN|SCN
+date.gregorian.era.n	TCN|CN
+date.gregorian.era.w	Trước Chúa Giáng Sinh|Sau Công Nguyên
+date.gregorian.format.Bh	h 'giờ' B
+date.gregorian.format.Bhm	h:mm B
+date.gregorian.format.Bhms	h:mm:ss B
+date.gregorian.format.E	ccc
+date.gregorian.format.EBh	h 'giờ' B E
+date.gregorian.format.EBhm	h:mm B E
+date.gregorian.format.EBhms	h:mm:ss B E
+date.gregorian.format.EHm	HH:mm E
+date.gregorian.format.EHms	HH:mm:ss E
+date.gregorian.format.Ed	E, 'ngày' d
+date.gregorian.format.Eh	h 'giờ' a E
+date.gregorian.format.Ehm	h:mm a E
+date.gregorian.format.Ehms	h:mm:ss a E
+date.gregorian.format.Gy	y G
+date.gregorian.format.GyM	M/y G
+date.gregorian.format.GyMEd	E, d/M/y G
+date.gregorian.format.GyMMM	MMM y G
+date.gregorian.format.GyMMMEd	E, d MMM, y G
+date.gregorian.format.GyMMMd	d MMM, y G
+date.gregorian.format.GyMd	d/M/y G
+date.gregorian.format.H	HH 'giờ'
+date.gregorian.format.Hm	H:mm
+date.gregorian.format.Hms	HH:mm:ss
+date.gregorian.format.Hmsv	HH:mm:ss v
+date.gregorian.format.Hmv	HH:mm v
+date.gregorian.format.Hv	HH 'giờ' v
+date.gregorian.format.M	L
+date.gregorian.format.MEd	E, d/M
+date.gregorian.format.MMM	LLL
+date.gregorian.format.MMMEd	E, d MMM
+date.gregorian.format.MMMMEd	E, d MMMM
+date.gregorian.format.MMMMd	d MMMM
+date.gregorian.format.MMMd	d MMM
+date.gregorian.format.MMdd	dd-MM
+date.gregorian.format.Md	d/M
+date.gregorian.format.d	d
+date.gregorian.format.h	h a
+date.gregorian.format.hm	h:mm a
+date.gregorian.format.hms	h:mm:ss a
+date.gregorian.format.hmsv	h:mm:ss a v
+date.gregorian.format.hmv	h:mm a v
+date.gregorian.format.hv	h 'giờ' a v
+date.gregorian.format.mmss	mm:ss
+date.gregorian.format.ms	mm:ss
+date.gregorian.format.y	y
+date.gregorian.format.yM	M/y
+date.gregorian.format.yMEd	E, d/M/y
+date.gregorian.format.yMM	'tháng' MM, y
+date.gregorian.format.yMMM	MMM y
+date.gregorian.format.yMMMEd	E, d MMM, y
+date.gregorian.format.yMMMM	MMMM 'năm' y
+date.gregorian.format.yMMMd	d MMM, y
+date.gregorian.format.yMd	d/M/y
+date.gregorian.join	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+date.gregorian.join-at	'lúc' {0} {1}|'lúc' {0} {1}|{0} {1}|{0} {1}
+date.gregorian.month.fa	thg 1|thg 2|thg 3|thg 4|thg 5|thg 6|thg 7|thg 8|thg 9|thg 10|thg 11|thg 12
+date.gregorian.month.fn	1|2|3|4|5|6|7|8|9|10|11|12
+date.gregorian.month.fw	tháng 1|tháng 2|tháng 3|tháng 4|tháng 5|tháng 6|tháng 7|tháng 8|tháng 9|tháng 10|tháng 11|tháng 12
+date.gregorian.month.sa	Tháng 1|Tháng 2|Tháng 3|Tháng 4|Tháng 5|Tháng 6|Tháng 7|Tháng 8|Tháng 9|Tháng 10|Tháng 11|Tháng 12
+date.gregorian.month.sw	Tháng 1|Tháng 2|Tháng 3|Tháng 4|Tháng 5|Tháng 6|Tháng 7|Tháng 8|Tháng 9|Tháng 10|Tháng 11|Tháng 12
+date.gregorian.period.fa	midnight=nửa đêm|am=SA|noon=TR|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.gregorian.period.fn	midnight=nửa đêm|am=s|noon=tr|pm=c|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.gregorian.period.fw	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.gregorian.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.gregorian.range.Bh	B=h 'giờ' B – h 'giờ' B|h=h – h 'giờ' B
+date.gregorian.range.Bhm	B=h:mm B – h:mm B|h=h:mm – h:mm B|m=h:mm – h:mm B
+date.gregorian.range.Gy	G=y G – y G|y=y – y G
+date.gregorian.range.GyM	G=M/y G – M/y G|M=M/y– M/y G|y=M/y – M/y G
+date.gregorian.range.GyMEd	d=E, d/M/y – E, d/M/y G|G=E, d/M/y G – E, d/M/y G|M=E, d/M/y – E, d/M/y G|y=E, d/M/y – E, d/M/y G
+date.gregorian.range.GyMMM	G=MMM y G – MMM y G|M=MMM – MMM y G|y=MMM y – MMM y G
+date.gregorian.range.GyMMMEd	d=E, d MMM – E, d MMM y G|G=E, d MMM y G – E, d MMM y G|M=E, d MMM – E, d MMM y G|y=E, d MMM y – E, d MMM y G
+date.gregorian.range.GyMMMd	d=d – d MMM y G|G=d MMM y G – d MMM y G|M=d MMM – d MMM y G|y=d MMM y – d MMM y G
+date.gregorian.range.GyMd	d=d/M/y – d/M/y G|G=d/M/y G – d/M/y G|M=d/M/y – d/M/y G|y=d/M/y – d/M/y G
+date.gregorian.range.H	H=HH–HH
+date.gregorian.range.Hm	H=HH:mm–HH:mm|m=HH:mm–HH:mm
+date.gregorian.range.Hmv	H=HH:mm–HH:mm v|m=HH:mm–HH:mm v
+date.gregorian.range.Hv	H=HH–HH v
+date.gregorian.range.M	M='Tháng' M – M
+date.gregorian.range.MEd	d=E, d/M – E, d/M|M=E, d/M – E, d/M
+date.gregorian.range.MMM	M=MMM – MMM
+date.gregorian.range.MMMEd	d=E, d MMM – E, d MMM|M=E, d MMM – E, d MMM
+date.gregorian.range.MMMd	d=d – d MMM|M=d MMM – d MMM
+date.gregorian.range.Md	d=d/M – d/M|M=d/M – d/M
+date.gregorian.range.d	d=d – d
+date.gregorian.range.h	a=h a – h a|h=h–h a
+date.gregorian.range.hm	a=h:mm a – h:mm a|h=h:mm–h:mm a|m=h:mm–h:mm a
+date.gregorian.range.hmv	a=h:mm a – h:mm a v|h=h:mm–h:mm a v|m=h:mm–h:mm a v
+date.gregorian.range.hv	a=h a – h a v|h=h–h a v
+date.gregorian.range.y	y=y–y
+date.gregorian.range.yM	M=M/y – M/y|y=M/y – M/y
+date.gregorian.range.yMEd	d=E, d/M/y – E, d/M/y|M=E, d/M/y – E, d/M/y|y=E, d/M/y – E, d/M/y
+date.gregorian.range.yMMM	M=MMM – MMM y|y=MMM y – MMM y
+date.gregorian.range.yMMMEd	d=E, d MMM – E, d MMM, y|M=E, d MMM – E, d MMM, y|y=E, d MMM, y – E, d MMM, y
+date.gregorian.range.yMMMM	M=MMMM – MMMM 'năm' y|y=MMMM 'năm' y – MMMM 'năm' y
+date.gregorian.range.yMMMd	d=d – d MMM, y|M=d MMM – d MMM, y|y=d MMM, y – d MMM, y
+date.gregorian.range.yMd	d=d/M/y – d/M/y|M=d/M/y – d/M/y|y=d/M/y – d/M/y
+date.gregorian.styles	EEEE, d MMMM, y|d MMMM, y|d MMM, y|d/M/yy
+date.gregorian.times	HH:mm:ss zzzz|HH:mm:ss z|HH:mm:ss|HH:mm
+date.hebrew.era.a	AM
+date.hebrew.month.fa	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.month.fn	1|2|3|4|5|6|7|7|8|9|10|11|12|13
+date.hebrew.month.fw	Tishri|Heshvan|Kislev|Tevet|Shevat|Adar I|Adar|Adar II|Nisan|Iyar|Sivan|Tamuz|Av|Elul
+date.hebrew.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.hebrew.range.Bh	B=h B – h B|h=h – h B
+date.hebrew.range.GyMEd	d=E, dd-MM-y – E, dd-MM-y GGGGG|G=E, dd-MM-y GGGGG – E, dd-MM-y GGGGG|M=E, dd-MM-y – E, dd-MM-y GGGGG|y=E, dd-MM-y – E, dd-MM-y GGGGG
+date.hebrew.range.GyMd	d=dd-MM-y – dd-MM-y GGGGG|G=dd-MM-y GGGGG – dd-MM-y GGGGG|M=dd-MM-y – dd-MM-y GGGGG|y=dd-MM-y – dd-MM-y GGGGG
+date.indian.era.a	Śaka
+date.indian.month.fa	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.month.fw	Chaitra|Vaisakha|Jyaistha|Asadha|Sravana|Bhadra|Asvina|Kartika|Agrahayana|Pausa|Magha|Phalguna
+date.indian.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.indian.range.Bh	B=h B – h B|h=h – h B
+date.indian.range.GyMEd	d=E, dd-MM-y – E, dd-MM-y GGGGG|G=E, dd-MM-y GGGGG – E, dd-MM-y GGGGG|M=E, dd-MM-y – E, dd-MM-y GGGGG|y=E, dd-MM-y – E, dd-MM-y GGGGG
+date.indian.range.GyMd	d=dd-MM-y – dd-MM-y GGGGG|G=dd-MM-y GGGGG – dd-MM-y GGGGG|M=dd-MM-y – dd-MM-y GGGGG|y=dd-MM-y – dd-MM-y GGGGG
+date.islamic.era.a	AH|BH
+date.islamic.month.fa	Muh.|Saf.|Rab. I|Rab. II|Jum. I|Jum. II|Raj.|Sha.|Ram.|Shaw.|Dhuʻl-Q.|Dhuʻl-H.
+date.islamic.month.fw	Muharram|Safar|Rabiʻ I|Rabiʻ II|Jumada I|Jumada II|Rajab|Shaʻban|Ramadan|Shawwal|Dhuʻl-Qiʻdah|Dhuʻl-Hijjah
+date.islamic.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.islamic.range.Bh	B=h B – h B|h=h – h B
+date.islamic.range.GyMEd	d=E, dd-MM-y – E, dd-MM-y GGGGG|G=E, dd-MM-y GGGGG – E, dd-MM-y GGGGG|M=E, dd-MM-y – E, dd-MM-y GGGGG|y=E, dd-MM-y – E, dd-MM-y GGGGG
+date.islamic.range.GyMd	d=dd-MM-y – dd-MM-y GGGGG|G=dd-MM-y GGGGG – dd-MM-y GGGGG|M=dd-MM-y – dd-MM-y GGGGG|y=dd-MM-y – dd-MM-y GGGGG
+date.japanese.era.a	Meiji|Taishō|Shōwa|Heisei|Reiwa
+date.japanese.era.n	M|T|S|H|R
+date.japanese.month.fa	thg 1|thg 2|thg 3|thg 4|thg 5|thg 6|thg 7|thg 8|thg 9|thg 10|thg 11|thg 12
+date.japanese.month.fw	tháng 1|tháng 2|tháng 3|tháng 4|tháng 5|tháng 6|tháng 7|tháng 8|tháng 9|tháng 10|tháng 11|tháng 12
+date.japanese.month.sa	Tháng 1|Tháng 2|Tháng 3|Tháng 4|Tháng 5|Tháng 6|Tháng 7|Tháng 8|Tháng 9|Tháng 10|Tháng 11|Tháng 12
+date.japanese.month.sw	Tháng 1|Tháng 2|Tháng 3|Tháng 4|Tháng 5|Tháng 6|Tháng 7|Tháng 8|Tháng 9|Tháng 10|Tháng 11|Tháng 12
+date.japanese.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.japanese.range.Bh	B=h B – h B|h=h – h B
+date.japanese.range.GyMEd	d=E, dd-MM-y – E, dd-MM-y GGGGG|G=E, dd-MM-y GGGGG – E, dd-MM-y GGGGG|M=E, dd-MM-y – E, dd-MM-y GGGGG|y=E, dd-MM-y – E, dd-MM-y GGGGG
+date.japanese.range.GyMd	d=dd-MM-y – dd-MM-y GGGGG|G=dd-MM-y GGGGG – dd-MM-y GGGGG|M=dd-MM-y – dd-MM-y GGGGG|y=dd-MM-y – dd-MM-y GGGGG
+date.japanese.styles	EEEE, 'ngày' dd MMMM 'năm' y G|'Ngày' dd 'tháng' M 'năm' y G|dd-MM-y G|dd/MM/y G
+date.persian.era.a	AP
+date.persian.month.fa	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.month.fw	Farvardin|Ordibehesht|Khordad|Tir|Mordad|Shahrivar|Mehr|Aban|Azar|Dey|Bahman|Esfand
+date.persian.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.persian.range.Bh	B=h B – h B|h=h – h B
+date.persian.range.GyMEd	d=E, dd-MM-y – E, dd-MM-y GGGGG|G=E, dd-MM-y GGGGG – E, dd-MM-y GGGGG|M=E, dd-MM-y – E, dd-MM-y GGGGG|y=E, dd-MM-y – E, dd-MM-y GGGGG
+date.persian.range.GyMd	d=dd-MM-y – dd-MM-y GGGGG|G=dd-MM-y GGGGG – dd-MM-y GGGGG|M=dd-MM-y – dd-MM-y GGGGG|y=dd-MM-y – dd-MM-y GGGGG
+date.roc.era.a	Trước R.O.C|ROC
+date.roc.format.M	'tháng' L
+date.roc.format.MEd	E, dd-M
+date.roc.format.Md	dd-M
+date.roc.format.d	'Ngày' dd
+date.roc.month.fa	thg 1|thg 2|thg 3|thg 4|thg 5|thg 6|thg 7|thg 8|thg 9|thg 10|thg 11|thg 12
+date.roc.month.fw	tháng 1|tháng 2|tháng 3|tháng 4|tháng 5|tháng 6|tháng 7|tháng 8|tháng 9|tháng 10|tháng 11|tháng 12
+date.roc.month.sa	Tháng 1|Tháng 2|Tháng 3|Tháng 4|Tháng 5|Tháng 6|Tháng 7|Tháng 8|Tháng 9|Tháng 10|Tháng 11|Tháng 12
+date.roc.month.sw	Tháng 1|Tháng 2|Tháng 3|Tháng 4|Tháng 5|Tháng 6|Tháng 7|Tháng 8|Tháng 9|Tháng 10|Tháng 11|Tháng 12
+date.roc.period.sn	midnight=nửa đêm|am=SA|noon=trưa|pm=CH|morning1=sáng|afternoon1=chiều|evening1=tối|night1=đêm
+date.roc.range.Bh	B=h B – h B|h=h – h B
+date.roc.range.GyMEd	d=E, dd-MM-y – E, dd-MM-y GGGGG|G=E, dd-MM-y GGGGG – E, dd-MM-y GGGGG|M=E, dd-MM-y – E, dd-MM-y GGGGG|y=E, dd-MM-y – E, dd-MM-y GGGGG
+date.roc.range.GyMd	d=dd-MM-y – dd-MM-y GGGGG|G=dd-MM-y GGGGG – dd-MM-y GGGGG|M=dd-MM-y – dd-MM-y GGGGG|y=dd-MM-y – dd-MM-y GGGGG
+date.roc.styles	EEEE, 'ngày' dd MMMM 'năm' y G|'ngày' d 'tháng' M 'năm' y G|d MMM, y G|d/M/y GGGGG
+grouping	1
+list.conjunction.long	{0} và {1}|{0}, {1}|{0}, {1}|{0} và {1}
+list.conjunction.narrow	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.conjunction.short	{0} và {1}|{0}, {1}|{0}, {1}|{0} và {1}
+list.disjunction.long	{0} hoặc {1}|{0}, {1}|{0}, {1}|{0} hoặc {1}
+list.disjunction.narrow	{0} hoặc {1}|{0}, {1}|{0}, {1}|{0} hoặc {1}
+list.disjunction.short	{0} hoặc {1}|{0}, {1}|{0}, {1}|{0} hoặc {1}
+list.unit.long	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+list.unit.narrow	{0} {1}|{0} {1}|{0} {1}|{0} {1}
+list.unit.short	{0}, {1}|{0}, {1}|{0}, {1}|{0}, {1}
+name.calendar.buddhist	Lịch Phật Giáo
+name.calendar.chinese	Lịch Trung Quốc
+name.calendar.coptic	Lịch Copts
+name.calendar.dangi	Lịch Dangi
+name.calendar.ethioaa	Lịch Ethiopic Amete Alem
+name.calendar.ethiopic	Lịch Ethiopia
+name.calendar.gregory	Lịch Gregory
+name.calendar.hebrew	Lịch Do Thái
+name.calendar.indian	Lịch Quốc gia Ấn Độ
+name.calendar.islamic	Lịch Hồi Giáo
+name.calendar.islamic-civil	Lịch Hồi Giáo (dạng bảng, kỷ nguyên dân sự)
+name.calendar.islamic-umalqura	Lịch Hồi Giáo (Umm al-Qura)
+name.calendar.iso8601	Lịch ISO-8601
+name.calendar.japanese	Lịch Nhật Bản
+name.calendar.persian	Lịch Ba Tư
+name.calendar.roc	Lịch Trung Hoa Dân Quốc
+name.language.aa	Tiếng Afar
+name.language.ab	Tiếng Abkhazia
+name.language.ace	Tiếng Achinese
+name.language.ach	Tiếng Acoli
+name.language.ada	Tiếng Adangme
+name.language.ady	Tiếng Adyghe
+name.language.ae	Tiếng Avestan
+name.language.af	Tiếng Hà Lan (Nam Phi)
+name.language.afh	Tiếng Afrihili
+name.language.agq	Tiếng Aghem
+name.language.ain	Tiếng Ainu
+name.language.ak	Tiếng Akan
+name.language.akk	Tiếng Akkadia
+name.language.akz	Tiếng Alabama
+name.language.ale	Tiếng Aleut
+name.language.aln	Tiếng Gheg Albani
+name.language.am	Tiếng Amharic
+name.language.an	Tiếng Aragon
+name.language.ang	Tiếng Anh cổ
+name.language.ann	Tiếng Obolo
+name.language.anp	Tiếng Angika
+name.language.ar	Tiếng Ả Rập
+name.language.ar-001	Tiếng Ả Rập Hiện đại
+name.language.arc	Tiếng Aramaic
+name.language.arn	Tiếng Mapuche
+name.language.aro	Tiếng Araona
+name.language.arp	Tiếng Arapaho
+name.language.arq	Tiếng Ả Rập Algeria
+name.language.ars	Tiếng Ả Rập Najdi
+name.language.arw	Tiếng Arawak
+name.language.arz	Tiếng Ả Rập Ai Cập
+name.language.as	Tiếng Assam
+name.language.asa	Tiếng Asu
+name.language.ase	Ngôn ngữ Ký hiệu Mỹ
+name.language.ast	Tiếng Asturias
+name.language.atj	Tiếng Atikamekw
+name.language.av	Tiếng Avaric
+name.language.awa	Tiếng Awadhi
+name.language.ay	Tiếng Aymara
+name.language.az	Tiếng Azerbaijan
+name.language.ba	Tiếng Bashkir
+name.language.bal	Tiếng Baloch
+name.language.ban	Tiếng Bali
+name.language.bar	Tiếng Bavaria
+name.language.bas	Tiếng Basaa
+name.language.bax	Tiếng Bamun
+name.language.bbc	Tiếng Batak Toba
+name.language.bbj	Tiếng Ghomala
+name.language.be	Tiếng Belarus
+name.language.bej	Tiếng Beja
+name.language.bem	Tiếng Bemba
+name.language.bew	Tiếng Betawi
+name.language.bez	Tiếng Bena
+name.language.bfd	Tiếng Bafut
+name.language.bfq	Tiếng Badaga
+name.language.bg	Tiếng Bulgaria
+name.language.bgc	Tiếng Haryana
+name.language.bgn	Tiếng Tây Balochi
+name.language.bho	Tiếng Bhojpuri
+name.language.bi	Tiếng Bislama
+name.language.bik	Tiếng Bikol
+name.language.bin	Tiếng Bini
+name.language.bjn	Tiếng Banjar
+name.language.bkm	Tiếng Kom
+name.language.bla	Tiếng Siksika
+name.language.blo	Anii
+name.language.bm	Tiếng Bambara
+name.language.bn	Tiếng Bangla
+name.language.bo	Tiếng Tây Tạng
+name.language.bpy	Tiếng Bishnupriya
+name.language.bqi	Tiếng Bakhtiari
+name.language.br	Tiếng Breton
+name.language.bra	Tiếng Braj
+name.language.brh	Tiếng Brahui
+name.language.brx	Tiếng Bodo
+name.language.bs	Tiếng Bosnia
+name.language.bss	Tiếng Akoose
+name.language.bua	Tiếng Buriat
+name.language.bug	Tiếng Bugin
+name.language.bum	Tiếng Bulu
+name.language.byn	Tiếng Blin
+name.language.byv	Tiếng Medumba
+name.language.ca	Tiếng Catalan
+name.language.cad	Tiếng Caddo
+name.language.car	Tiếng Carib
+name.language.cay	Tiếng Cayuga
+name.language.cch	Tiếng Atsam
+name.language.ccp	Tiếng Chakma
+name.language.ce	Tiếng Chechen
+name.language.ceb	Tiếng Cebuano
+name.language.cgg	Tiếng Chiga
+name.language.ch	Tiếng Chamorro
+name.language.chb	Tiếng Chibcha
+name.language.chg	Tiếng Chagatai
+name.language.chk	Tiếng Chuuk
+name.language.chm	Tiếng Mari
+name.language.chn	Biệt ngữ Chinook
+name.language.cho	Tiếng Choctaw
+name.language.chp	Tiếng Chipewyan
+name.language.chr	Tiếng Cherokee
+name.language.chy	Tiếng Cheyenne
+name.language.ckb	Tiếng Kurd Miền Trung
+name.language.clc	Tiếng Chilcotin
+name.language.co	Tiếng Corsica
+name.language.cop	Tiếng Coptic
+name.language.cps	Tiếng Capiznon
+name.language.cr	Tiếng Cree
+name.language.crg	Tiếng Michif
+name.language.crh	Tiếng Thổ Nhĩ Kỳ Crimean
+name.language.crj	Tiếng Cree Đông Nam
+name.language.crk	Tiếng Plains Cree
+name.language.crl	Tiếng Cree Đông Bắc
+name.language.crm	Tiếng Moose Cree
+name.language.crr	Tiếng Carolina Algonquian
+name.language.crs	Tiếng Pháp Seselwa Creole
+name.language.cs	Tiếng Séc
+name.language.csb	Tiếng Kashubia
+name.language.csw	Tiếng Swampy Cree
+name.language.cu	Tiếng Slavơ Nhà thờ
+name.language.cv	Tiếng Chuvash
+name.language.cy	Tiếng Wales
+name.language.da	Tiếng Đan Mạch
+name.language.dak	Tiếng Dakota
+name.language.dar	Tiếng Dargwa
+name.language.dav	Tiếng Taita
+name.language.de	Tiếng Đức
+name.language.de-CH	Tiếng Thượng Giéc-man (Thụy Sĩ)
+name.language.del	Tiếng Delaware
+name.language.den	Tiếng Slave
+name.language.dgr	Tiếng Dogrib
+name.language.din	Tiếng Dinka
+name.language.dje	Tiếng Zarma
+name.language.doi	Tiếng Dogri
+name.language.dsb	Tiếng Hạ Sorbia
+name.language.dtp	Tiếng Dusun Miền Trung
+name.language.dua	Tiếng Duala
+name.language.dum	Tiếng Hà Lan Trung cổ
+name.language.dv	Tiếng Divehi
+name.language.dyo	Tiếng Jola-Fonyi
+name.language.dyu	Tiếng Dyula
+name.language.dz	Tiếng Dzongkha
+name.language.dzg	Tiếng Dazaga
+name.language.ebu	Tiếng Embu
+name.language.ee	Tiếng Ewe
+name.language.efi	Tiếng Efik
+name.language.egl	Tiếng Emilia
+name.language.egy	Tiếng Ai Cập cổ
+name.language.eka	Tiếng Ekajuk
+name.language.el	Tiếng Hy Lạp
+name.language.elx	Tiếng Elamite
+name.language.en	Tiếng Anh
+name.language.en-GB	Tiếng Anh (Anh)
+name.language.en-US	Tiếng Anh (Mỹ)
+name.language.enm	Tiếng Anh Trung cổ
+name.language.eo	Tiếng Quốc Tế Ngữ
+name.language.es	Tiếng Tây Ban Nha
+name.language.es-419	Tiếng Tây Ban Nha (Mỹ La tinh)
+name.language.es-ES	Tiếng Tây Ban Nha (Châu Âu)
+name.language.esu	Tiếng Yupik Miền Trung
+name.language.et	Tiếng Estonia
+name.language.eu	Tiếng Basque
+name.language.ewo	Tiếng Ewondo
+name.language.ext	Tiếng Extremadura
+name.language.fa	Tiếng Ba Tư
+name.language.fa-AF	Tiếng Dari
+name.language.fan	Tiếng Fang
+name.language.fat	Tiếng Fanti
+name.language.ff	Tiếng Fulah
+name.language.fi	Tiếng Phần Lan
+name.language.fil	Tiếng Philippines
+name.language.fj	Tiếng Fiji
+name.language.fo	Tiếng Faroe
+name.language.fon	Tiếng Fon
+name.language.fr	Tiếng Pháp
+name.language.frc	Tiếng Pháp Cajun
+name.language.frm	Tiếng Pháp Trung cổ
+name.language.fro	Tiếng Pháp cổ
+name.language.frp	Tiếng Arpitan
+name.language.frr	Tiếng Frisia Miền Bắc
+name.language.frs	Tiếng Frisian Miền Đông
+name.language.fur	Tiếng Friulian
+name.language.fy	Tiếng Frisia
+name.language.ga	Tiếng Ireland
+name.language.gaa	Tiếng Ga
+name.language.gag	Tiếng Gagauz
+name.language.gan	Tiếng Cám
+name.language.gay	Tiếng Gayo
+name.language.gba	Tiếng Gbaya
+name.language.gd	Tiếng Gael Scotland
+name.language.gez	Tiếng Geez
+name.language.gil	Tiếng Gilbert
+name.language.gl	Tiếng Galician
+name.language.glk	Tiếng Gilaki
+name.language.gmh	Tiếng Thượng Giéc-man Trung cổ
+name.language.gn	Tiếng Guarani
+name.language.goh	Tiếng Thượng Giéc-man cổ
+name.language.gon	Tiếng Gondi
+name.language.gor	Tiếng Gorontalo
+name.language.got	Tiếng Gô-tích
+name.language.grb	Tiếng Grebo
+name.language.grc	Tiếng Hy Lạp cổ
+name.language.gsw	Tiếng Đức (Thụy Sĩ)
+name.language.gu	Tiếng Gujarati
+name.language.gur	Tiếng Frafra
+name.language.guz	Tiếng Gusii
+name.language.gv	Tiếng Manx
+name.language.gwi	Tiếng Gwichʼin
+name.language.ha	Tiếng Hausa
+name.language.hai	Tiếng Haida
+name.language.hak	Tiếng Khách Gia
+name.language.haw	Tiếng Hawaii
+name.language.hax	Tiếng Haida miền Nam
+name.language.he	Tiếng Do Thái
+name.language.hi	Tiếng Hindi
+name.language.hif	Tiếng Fiji Hindi
+name.language.hil	Tiếng Hiligaynon
+name.language.hit	Tiếng Hittite
+name.language.hmn	Tiếng H’Mông
+name.language.ho	Tiếng Hiri Motu
+name.language.hr	Tiếng Croatia
+name.language.hsb	Tiếng Thượng Sorbia
+name.language.hsn	Tiếng Tương
+name.language.ht	Tiếng Haiti
+name.language.hu	Tiếng Hungary
+name.language.hup	Tiếng Hupa
+name.language.hur	Tiếng Halkomelem
+name.language.hy	Tiếng Armenia
+name.language.hz	Tiếng Herero
+name.language.ia	Tiếng Khoa Học Quốc Tế
+name.language.iba	Tiếng Iban
+name.language.ibb	Tiếng Ibibio
+name.language.id	Tiếng Indonesia
+name.language.ie	Tiếng Interlingue
+name.language.ig	Tiếng Igbo
+name.language.ii	Tiếng Di Tứ Xuyên
+name.language.ik	Tiếng Inupiaq
+name.language.ikt	Tiếng Inuktitut miền Tây Canada
+name.language.ilo	Tiếng Iloko
+name.language.inh	Tiếng Ingush
+name.language.io	Tiếng Ido
+name.language.is	Tiếng Iceland
+name.language.it	Tiếng Italy
+name.language.iu	Tiếng Inuktitut
+name.language.izh	Tiếng Ingria
+name.language.ja	Tiếng Nhật
+name.language.jam	Tiếng Anh Jamaica Creole
+name.language.jbo	Tiếng Lojban
+name.language.jgo	Tiếng Ngomba
+name.language.jmc	Tiếng Machame
+name.language.jpr	Tiếng Judeo-Ba Tư
+name.language.jrb	Tiếng Judeo-Ả Rập
+name.language.jut	Tiếng Jutish
+name.language.jv	Tiếng Java
+name.language.ka	Tiếng Georgia
+name.language.kaa	Tiếng Kara-Kalpak
+name.language.kab	Tiếng Kabyle
+name.language.kac	Tiếng Kachin
+name.language.kaj	Tiếng Jju
+name.language.kam	Tiếng Kamba
+name.language.kaw	Tiếng Kawi
+name.language.kbd	Tiếng Kabardian
+name.language.kbl	Tiếng Kanembu
+name.language.kcg	Tiếng Tyap
+name.language.kde	Tiếng Makonde
+name.language.kea	Tiếng Kabuverdianu
+name.language.kfo	Tiếng Koro
+name.language.kg	Tiếng Kongo
+name.language.kgp	Tiếng Kaingang
+name.language.kha	Tiếng Khasi
+name.language.kho	Tiếng Khotan
+name.language.khq	Tiếng Koyra Chiini
+name.language.ki	Tiếng Kikuyu
+name.language.kj	Tiếng Kuanyama
+name.language.kk	Tiếng Kazakh
+name.language.kkj	Tiếng Kako
+name.language.kl	Tiếng Kalaallisut
+name.language.kln	Tiếng Kalenjin
+name.language.km	Tiếng Khmer
+name.language.kmb	Tiếng Kimbundu
+name.language.kn	Tiếng Kannada
+name.language.ko	Tiếng Hàn
+name.language.koi	Tiếng Komi-Permyak
+name.language.kok	Tiếng Konkani
+name.language.kos	Tiếng Kosrae
+name.language.kpe	Tiếng Kpelle
+name.language.kr	Tiếng Kanuri
+name.language.krc	Tiếng Karachay-Balkar
+name.language.krl	Tiếng Karelian
+name.language.kru	Tiếng Kurukh
+name.language.ks	Tiếng Kashmir
+name.language.ksb	Tiếng Shambala
+name.language.ksf	Tiếng Bafia
+name.language.ksh	Tiếng Cologne
+name.language.ku	Tiếng Kurd
+name.language.kum	Tiếng Kumyk
+name.language.kut	Tiếng Kutenai
+name.language.kv	Tiếng Komi
+name.language.kw	Tiếng Cornwall
+name.language.kwk	Tiếng Kwakʼwala
+name.language.kxv	Tiếng Kuvi
+name.language.ky	Tiếng Kyrgyz
+name.language.la	Tiếng La-tinh
+name.language.lad	Tiếng Ladino
+name.language.lag	Tiếng Langi
+name.language.lah	Tiếng Lahnda
+name.language.lam	Tiếng Lamba
+name.language.lb	Tiếng Luxembourg
+name.language.lez	Tiếng Lezghian
+name.language.lg	Tiếng Ganda
+name.language.li	Tiếng Limburg
+name.language.lij	Tiếng Liguria
+name.language.lil	Tiếng Lillooet
+name.language.lkt	Tiếng Lakota
+name.language.lmo	Tiếng Lombard
+name.language.ln	Tiếng Lingala
+name.language.lo	Tiếng Lào
+name.language.lol	Tiếng Mongo
+name.language.lou	Tiếng Creole Louisiana
+name.language.loz	Tiếng Lozi
+name.language.lrc	Tiếng Bắc Luri
+name.language.lsm	Tiếng Saamia
+name.language.lt	Tiếng Litva
+name.language.lu	Tiếng Luba-Katanga
+name.language.lua	Tiếng Luba-Lulua
+name.language.lui	Tiếng Luiseno
+name.language.lun	Tiếng Lunda
+name.language.luo	Tiếng Luo
+name.language.lus	Tiếng Lushai
+name.language.luy	Tiếng Luyia
+name.language.lv	Tiếng Latvia
+name.language.mad	Tiếng Madura
+name.language.maf	Tiếng Mafa
+name.language.mag	Tiếng Magahi
+name.language.mai	Tiếng Maithili
+name.language.mak	Tiếng Makasar
+name.language.man	Tiếng Mandingo
+name.language.mas	Tiếng Masai
+name.language.mde	Tiếng Maba
+name.language.mdf	Tiếng Moksha
+name.language.mdr	Tiếng Mandar
+name.language.men	Tiếng Mende
+name.language.mer	Tiếng Meru
+name.language.mfe	Tiếng Morisyen
+name.language.mg	Tiếng Malagasy
+name.language.mga	Tiếng Ai-len Trung cổ
+name.language.mgh	Tiếng Makhuwa-Meetto
+name.language.mgo	Tiếng Meta’
+name.language.mh	Tiếng Marshall
+name.language.mi	Tiếng Māori
+name.language.mic	Tiếng Micmac
+name.language.min	Tiếng Minangkabau
+name.language.mk	Tiếng Macedonia
+name.language.ml	Tiếng Malayalam
+name.language.mn	Tiếng Mông Cổ
+name.language.mnc	Tiếng Mãn Châu
+name.language.mni	Tiếng Manipuri
+name.language.moe	Tiếng Innu-aimun
+name.language.moh	Tiếng Mohawk
+name.language.mos	Tiếng Mossi
+name.language.mr	Tiếng Marathi
+name.language.ms	Tiếng Mã Lai
+name.language.mt	Tiếng Malta
+name.language.mua	Tiếng Mundang
+name.language.mul	Nhiều ngôn ngữ
+name.language.mus	Tiếng Creek
+name.language.mwl	Tiếng Miranda
+name.language.mwr	Tiếng Marwari
+name.language.my	Tiếng Miến Điện
+name.language.mye	Tiếng Myene
+name.language.myv	Tiếng Erzya
+name.language.mzn	Tiếng Mazanderani
+name.language.na	Tiếng Nauru
+name.language.nan	Tiếng Mân Nam
+name.language.nap	Tiếng Napoli
+name.language.naq	Tiếng Nama
+name.language.nb	Tiếng Na Uy (Bokmål)
+name.language.nd	Tiếng Ndebele Miền Bắc
+name.language.nds	Tiếng Hạ Đức
+name.language.nds-NL	Tiếng Hạ Saxon
+name.language.ne	Tiếng Nepal
+name.language.new	Tiếng Newari
+name.language.ng	Tiếng Ndonga
+name.language.nia	Tiếng Nias
+name.language.niu	Tiếng Niuean
+name.language.njo	Tiếng Ao Naga
+name.language.nl	Tiếng Hà Lan
+name.language.nmg	Tiếng Kwasio
+name.language.nn	Tiếng Na Uy (Nynorsk)
+name.language.nnh	Tiếng Ngiemboon
+name.language.no	Tiếng Na Uy
+name.language.nog	Tiếng Nogai
+name.language.non	Tiếng Na Uy cổ
+name.language.nqo	Tiếng N’Ko
+name.language.nr	Tiếng Ndebele Miền Nam
+name.language.nso	Tiếng Bắc Sotho
+name.language.nus	Tiếng Nuer
+name.language.nv	Tiếng Navajo
+name.language.nwc	Tiếng Newari cổ
+name.language.ny	Tiếng Nyanja
+name.language.nym	Tiếng Nyamwezi
+name.language.nyn	Tiếng Nyankole
+name.language.nyo	Tiếng Nyoro
+name.language.nzi	Tiếng Nzima
+name.language.oc	Tiếng Occitan
+name.language.oj	Tiếng Ojibwa
+name.language.ojb	Tiếng Ojibwe Tây Bắc
+name.language.ojc	Tiếng Ojibwe miền Trung
+name.language.ojs	Tiếng Oji-Cree
+name.language.ojw	Tiếng Ojibwe miền Tây
+name.language.oka	Tiếng Okanagan
+name.language.om	Tiếng Oromo
+name.language.or	Tiếng Odia
+name.language.os	Tiếng Ossetic
+name.language.osa	Tiếng Osage
+name.language.ota	Tiếng Thổ Nhĩ Kỳ Ottoman
+name.language.pa	Tiếng Punjab
+name.language.pag	Tiếng Pangasinan
+name.language.pal	Tiếng Pahlavi
+name.language.pam	Tiếng Pampanga
+name.language.pap	Tiếng Papiamento
+name.language.pau	Tiếng Palauan
+name.language.pcm	Pidgin Nigeria
+name.language.peo	Tiếng Ba Tư cổ
+name.language.phn	Tiếng Phoenicia
+name.language.pi	Tiếng Pali
+name.language.pis	Tiếng Pijin
+name.language.pl	Tiếng Ba Lan
+name.language.pon	Tiếng Pohnpeian
+name.language.pqm	Tiếng Maliseet-Passamaquoddy
+name.language.prg	Tiếng Prussia
+name.language.pro	Tiếng Provençal cổ
+name.language.ps	Tiếng Pashto
+name.language.pt	Tiếng Bồ Đào Nha
+name.language.pt-PT	Tiếng Bồ Đào Nha (Châu Âu)
+name.language.qu	Tiếng Quechua
+name.language.quc	Tiếng Kʼicheʼ
+name.language.qug	Tiếng Quechua ở Cao nguyên Chimborazo
+name.language.raj	Tiếng Rajasthani
+name.language.rap	Tiếng Rapanui
+name.language.rar	Tiếng Rarotongan
+name.language.rhg	Tiếng Rohingya
+name.language.rm	Tiếng Romansh
+name.language.rn	Tiếng Rundi
+name.language.ro	Tiếng Romania
+name.language.ro-MD	Tiếng Moldova
+name.language.rof	Tiếng Rombo
+name.language.rom	Tiếng Romany
+name.language.ru	Tiếng Nga
+name.language.rup	Tiếng Aromania
+name.language.rw	Tiếng Kinyarwanda
+name.language.rwk	Tiếng Rwa
+name.language.sa	Tiếng Phạn
+name.language.sad	Tiếng Sandawe
+name.language.sah	Tiếng Sakha
+name.language.sam	Tiếng Samaritan Aramaic
+name.language.saq	Tiếng Samburu
+name.language.sas	Tiếng Sasak
+name.language.sat	Tiếng Santali
+name.language.sba	Tiếng Ngambay
+name.language.sbp	Tiếng Sangu
+name.language.sc	Tiếng Sardinia
+name.language.scn	Tiếng Sicilia
+name.language.sco	Tiếng Scots
+name.language.sd	Tiếng Sindhi
+name.language.sdh	Tiếng Kurd Miền Nam
+name.language.se	Tiếng Sami Miền Bắc
+name.language.see	Tiếng Seneca
+name.language.seh	Tiếng Sena
+name.language.sel	Tiếng Selkup
+name.language.ses	Tiếng Koyraboro Senni
+name.language.sg	Tiếng Sango
+name.language.sga	Tiếng Ai-len cổ
+name.language.sh	Tiếng Serbo-Croatia
+name.language.shi	Tiếng Tachelhit
+name.language.shn	Tiếng Shan
+name.language.shu	Tiếng Ả-Rập Chad
+name.language.si	Tiếng Sinhala
+name.language.sid	Tiếng Sidamo
+name.language.sk	Tiếng Slovak
+name.language.sl	Tiếng Slovenia
+name.language.slh	Tiếng Lushootseed miền Nam
+name.language.sm	Tiếng Samoa
+name.language.sma	Tiếng Sami Miền Nam
+name.language.smj	Tiếng Lule Sami
+name.language.smn	Tiếng Inari Sami
+name.language.sms	Tiếng Skolt Sami
+name.language.sn	Tiếng Shona
+name.language.snk	Tiếng Soninke
+name.language.so	Tiếng Somali
+name.language.sog	Tiếng Sogdien
+name.language.sq	Tiếng Albania
+name.language.sr	Tiếng Serbia
+name.language.srn	Tiếng Sranan Tongo
+name.language.srr	Tiếng Serer
+name.language.ss	Tiếng Swati
+name.language.ssy	Tiếng Saho
+name.language.st	Tiếng Nam Sotho
+name.language.str	Tiếng Straits Salish
+name.language.su	Tiếng Sunda
+name.language.suk	Tiếng Sukuma
+name.language.sus	Tiếng Susu
+name.language.sux	Tiếng Sumeria
+name.language.sv	Tiếng Thụy Điển
+name.language.sw	Tiếng Swahili
+name.language.sw-CD	Tiếng Swahili Congo
+name.language.swb	Tiếng Cômo
+name.language.syc	Tiếng Syriac cổ
+name.language.syr	Tiếng Syriac
+name.language.szl	Tiếng Silesia
+name.language.ta	Tiếng Tamil
+name.language.tce	Tiếng Tutchone miền Nam
+name.language.te	Tiếng Telugu
+name.language.tem	Tiếng Timne
+name.language.teo	Tiếng Teso
+name.language.ter	Tiếng Tereno
+name.language.tet	Tiếng Tetum
+name.language.tg	Tiếng Tajik
+name.language.tgx	Tiếng Tagish
+name.language.th	Tiếng Thái
+name.language.tht	Tiếng Tahltan
+name.language.ti	Tiếng Tigrinya
+name.language.tig	Tiếng Tigre
+name.language.tiv	Tiếng Tiv
+name.language.tk	Tiếng Turkmen
+name.language.tkl	Tiếng Tokelau
+name.language.tl	Tiếng Tagalog
+name.language.tlh	Tiếng Klingon
+name.language.tli	Tiếng Tlingit
+name.language.tmh	Tiếng Tamashek
+name.language.tn	Tiếng Tswana
+name.language.to	Tiếng Tonga
+name.language.tog	Tiếng Nyasa Tonga
+name.language.tok	Tiếng Toki Pona
+name.language.tpi	Tiếng Tok Pisin
+name.language.tr	Tiếng Thổ Nhĩ Kỳ
+name.language.trv	Tiếng Taroko
+name.language.ts	Tiếng Tsonga
+name.language.tsi	Tiếng Tsimshian
+name.language.tt	Tiếng Tatar
+name.language.ttm	Tiếng Tutchone miền Bắc
+name.language.tum	Tiếng Tumbuka
+name.language.tvl	Tiếng Tuvalu
+name.language.tw	Tiếng Twi
+name.language.twq	Tiếng Tasawaq
+name.language.ty	Tiếng Tahiti
+name.language.tyv	Tiếng Tuvinian
+name.language.tzm	Tiếng Tamazight Miền Trung Ma-rốc
+name.language.udm	Tiếng Udmurt
+name.language.ug	Tiếng Uyghur
+name.language.uga	Tiếng Ugaritic
+name.language.uk	Tiếng Ukraina
+name.language.umb	Tiếng Umbundu
+name.language.und	Ngôn ngữ không xác định
+name.language.ur	Tiếng Urdu
+name.language.uz	Tiếng Uzbek
+name.language.vai	Tiếng Vai
+name.language.ve	Tiếng Venda
+name.language.vec	Tiếng Veneto
+name.language.vi	Tiếng Việt
+name.language.vmw	Tiếng Makhuwa
+name.language.vo	Tiếng Volapük
+name.language.vot	Tiếng Votic
+name.language.vun	Tiếng Vunjo
+name.language.wa	Tiếng Walloon
+name.language.wae	Tiếng Walser
+name.language.wal	Tiếng Walamo
+name.language.war	Tiếng Waray
+name.language.was	Tiếng Washo
+name.language.wbp	Tiếng Warlpiri
+name.language.wo	Tiếng Wolof
+name.language.wuu	Tiếng Ngô
+name.language.xal	Tiếng Kalmyk
+name.language.xh	Tiếng Xhosa
+name.language.xnr	Tiếng Kangri
+name.language.xog	Tiếng Soga
+name.language.yao	Tiếng Yao
+name.language.yap	Tiếng Yap
+name.language.yav	Tiếng Yangben
+name.language.ybb	Tiếng Yemba
+name.language.yi	Tiếng Yiddish
+name.language.yo	Tiếng Yoruba
+name.language.yrl	Tiếng Nheengatu
+name.language.yue	Tiếng Quảng Đông
+name.language.za	Tiếng Choang
+name.language.zap	Tiếng Zapotec
+name.language.zbl	Ký hiệu Blissymbols
+name.language.zen	Tiếng Zenaga
+name.language.zgh	Tiếng Tamazight Chuẩn của Ma-rốc
+name.language.zh	Tiếng Trung
+name.language.zu	Tiếng Zulu
+name.language.zun	Tiếng Zuni
+name.language.zxx	Không có nội dung ngôn ngữ
+name.language.zza	Tiếng Zaza
+name.long.field.day	Ngày
+name.long.field.dayPeriod	SA/CH
+name.long.field.era	thời đại
+name.long.field.hour	Giờ
+name.long.field.minute	Phút
+name.long.field.month	Tháng
+name.long.field.quarter	Quý
+name.long.field.second	Giây
+name.long.field.timeZoneName	Múi giờ
+name.long.field.weekOfYear	Tuần
+name.long.field.weekday	ngày trong tuần
+name.long.field.year	Năm
+name.narrow.field.day	Ngày
+name.narrow.field.dayPeriod	SA/CH
+name.narrow.field.era	thời đại
+name.narrow.field.hour	Giờ
+name.narrow.field.minute	Phút
+name.narrow.field.month	Tháng
+name.narrow.field.quarter	Quý
+name.narrow.field.second	Giây
+name.narrow.field.timeZoneName	Múi giờ
+name.narrow.field.weekOfYear	Tuần
+name.narrow.field.weekday	ngày trong tuần
+name.narrow.field.year	Năm
+name.pattern	{0} ({1})|{0}, {1}
+name.region.001	Thế giới
+name.region.002	Châu Phi
+name.region.003	Bắc Mỹ
+name.region.005	Nam Mỹ
+name.region.009	Châu Đại Dương
+name.region.011	Tây Phi
+name.region.013	Trung Mỹ
+name.region.014	Đông Phi
+name.region.015	Bắc Phi
+name.region.017	Trung Phi
+name.region.018	Miền Nam Châu Phi
+name.region.019	Châu Mỹ
+name.region.021	Miền Bắc Châu Mỹ
+name.region.029	Ca-ri-bê
+name.region.030	Đông Á
+name.region.034	Nam Á
+name.region.035	Đông Nam Á
+name.region.039	Nam Âu
+name.region.053	Australasia
+name.region.054	Melanesia
+name.region.057	Vùng Micronesia
+name.region.061	Polynesia
+name.region.142	Châu Á
+name.region.143	Trung Á
+name.region.145	Tây Á
+name.region.150	Châu Âu
+name.region.151	Đông Âu
+name.region.154	Bắc Âu
+name.region.155	Tây Âu
+name.region.202	Châu Phi hạ Sahara
+name.region.419	Châu Mỹ La-tinh
+name.region.AC	Đảo Ascension
+name.region.AD	Andorra
+name.region.AE	Các Tiểu Vương quốc Ả Rập Thống nhất
+name.region.AF	Afghanistan
+name.region.AG	Antigua và Barbuda
+name.region.AI	Anguilla
+name.region.AL	Albania
+name.region.AM	Armenia
+name.region.AO	Angola
+name.region.AQ	Nam Cực
+name.region.AR	Argentina
+name.region.AS	Samoa thuộc Mỹ
+name.region.AT	Áo
+name.region.AU	Úc
+name.region.AW	Aruba
+name.region.AX	Quần đảo Åland
+name.region.AZ	Azerbaijan
+name.region.BA	Bosnia và Herzegovina
+name.region.BB	Barbados
+name.region.BD	Bangladesh
+name.region.BE	Bỉ
+name.region.BF	Burkina Faso
+name.region.BG	Bulgaria
+name.region.BH	Bahrain
+name.region.BI	Burundi
+name.region.BJ	Benin
+name.region.BL	St. Barthélemy
+name.region.BM	Bermuda
+name.region.BN	Brunei
+name.region.BO	Bolivia
+name.region.BQ	Ca-ri-bê Hà Lan
+name.region.BR	Brazil
+name.region.BS	Bahamas
+name.region.BT	Bhutan
+name.region.BV	Đảo Bouvet
+name.region.BW	Botswana
+name.region.BY	Belarus
+name.region.BZ	Belize
+name.region.CA	Canada
+name.region.CC	Quần đảo Cocos (Keeling)
+name.region.CD	Congo - Kinshasa
+name.region.CF	Cộng hòa Trung Phi
+name.region.CG	Congo - Brazzaville
+name.region.CH	Thụy Sĩ
+name.region.CI	Côte d’Ivoire
+name.region.CK	Quần đảo Cook
+name.region.CL	Chile
+name.region.CM	Cameroon
+name.region.CN	Trung Quốc
+name.region.CO	Colombia
+name.region.CP	Đảo Clipperton
+name.region.CQ	Sark
+name.region.CR	Costa Rica
+name.region.CU	Cuba
+name.region.CV	Cape Verde
+name.region.CW	Curaçao
+name.region.CX	Đảo Giáng Sinh
+name.region.CY	Síp
+name.region.CZ	Séc
+name.region.DE	Đức
+name.region.DG	Diego Garcia
+name.region.DJ	Djibouti
+name.region.DK	Đan Mạch
+name.region.DM	Dominica
+name.region.DO	Cộng hòa Dominica
+name.region.DZ	Algeria
+name.region.EA	Ceuta và Melilla
+name.region.EC	Ecuador
+name.region.EE	Estonia
+name.region.EG	Ai Cập
+name.region.EH	Tây Sahara
+name.region.ER	Eritrea
+name.region.ES	Tây Ban Nha
+name.region.ET	Ethiopia
+name.region.EU	Liên Minh Châu Âu
+name.region.EZ	Khu vực đồng Euro
+name.region.FI	Phần Lan
+name.region.FJ	Fiji
+name.region.FK	Quần đảo Falkland
+name.region.FM	Micronesia
+name.region.FO	Quần đảo Faroe
+name.region.FR	Pháp
+name.region.GA	Gabon
+name.region.GB	Vương quốc Anh
+name.region.GD	Grenada
+name.region.GE	Georgia
+name.region.GF	Guiana thuộc Pháp
+name.region.GG	Guernsey
+name.region.GH	Ghana
+name.region.GI	Gibraltar
+name.region.GL	Greenland
+name.region.GM	Gambia
+name.region.GN	Guinea
+name.region.GP	Guadeloupe
+name.region.GQ	Guinea Xích Đạo
+name.region.GR	Hy Lạp
+name.region.GS	Nam Georgia & Quần đảo Nam Sandwich
+name.region.GT	Guatemala
+name.region.GU	Guam
+name.region.GW	Guinea-Bissau
+name.region.GY	Guyana
+name.region.HK	Đặc khu Hành chính Hồng Kông, Trung Quốc
+name.region.HM	Quần đảo Heard và McDonald
+name.region.HN	Honduras
+name.region.HR	Croatia
+name.region.HT	Haiti
+name.region.HU	Hungary
+name.region.IC	Quần đảo Canary
+name.region.ID	Indonesia
+name.region.IE	Ireland
+name.region.IL	Israel
+name.region.IM	Đảo Man
+name.region.IN	Ấn Độ
+name.region.IO	Lãnh thổ Ấn Độ Dương thuộc Anh
+name.region.IQ	Iraq
+name.region.IR	Iran
+name.region.IS	Iceland
+name.region.IT	Italy
+name.region.JE	Jersey
+name.region.JM	Jamaica
+name.region.JO	Jordan
+name.region.JP	Nhật Bản
+name.region.KE	Kenya
+name.region.KG	Kyrgyzstan
+name.region.KH	Campuchia
+name.region.KI	Kiribati
+name.region.KM	Comoros
+name.region.KN	St. Kitts và Nevis
+name.region.KP	Triều Tiên
+name.region.KR	Hàn Quốc
+name.region.KW	Kuwait
+name.region.KY	Quần đảo Cayman
+name.region.KZ	Kazakhstan
+name.region.LA	Lào
+name.region.LB	Li-băng
+name.region.LC	St. Lucia
+name.region.LI	Liechtenstein
+name.region.LK	Sri Lanka
+name.region.LR	Liberia
+name.region.LS	Lesotho
+name.region.LT	Litva
+name.region.LU	Luxembourg
+name.region.LV	Latvia
+name.region.LY	Libya
+name.region.MA	Ma-rốc
+name.region.MC	Monaco
+name.region.MD	Moldova
+name.region.ME	Montenegro
+name.region.MF	St. Martin
+name.region.MG	Madagascar
+name.region.MH	Quần đảo Marshall
+name.region.MK	Bắc Macedonia
+name.region.ML	Mali
+name.region.MM	Myanmar (Miến Điện)
+name.region.MN	Mông Cổ
+name.region.MO	Đặc khu Hành chính Macao, Trung Quốc
+name.region.MP	Quần đảo Bắc Mariana
+name.region.MQ	Martinique
+name.region.MR	Mauritania
+name.region.MS	Montserrat
+name.region.MT	Malta
+name.region.MU	Mauritius
+name.region.MV	Maldives
+name.region.MW	Malawi
+name.region.MX	Mexico
+name.region.MY	Malaysia
+name.region.MZ	Mozambique
+name.region.NA	Namibia
+name.region.NC	New Caledonia
+name.region.NE	Niger
+name.region.NF	Đảo Norfolk
+name.region.NG	Nigeria
+name.region.NI	Nicaragua
+name.region.NL	Hà Lan
+name.region.NO	Na Uy
+name.region.NP	Nepal
+name.region.NR	Nauru
+name.region.NU	Niue
+name.region.NZ	New Zealand
+name.region.OM	Oman
+name.region.PA	Panama
+name.region.PE	Peru
+name.region.PF	Polynesia thuộc Pháp
+name.region.PG	Papua New Guinea
+name.region.PH	Philippines
+name.region.PK	Pakistan
+name.region.PL	Ba Lan
+name.region.PM	Saint Pierre và Miquelon
+name.region.PN	Quần đảo Pitcairn
+name.region.PR	Puerto Rico
+name.region.PS	Lãnh thổ Palestine
+name.region.PT	Bồ Đào Nha
+name.region.PW	Palau
+name.region.PY	Paraguay
+name.region.QA	Qatar
+name.region.QO	Vùng xa xôi thuộc Châu Đại Dương
+name.region.RE	Réunion
+name.region.RO	Romania
+name.region.RS	Serbia
+name.region.RU	Nga
+name.region.RW	Rwanda
+name.region.SA	Ả Rập Xê-út
+name.region.SB	Quần đảo Solomon
+name.region.SC	Seychelles
+name.region.SD	Sudan
+name.region.SE	Thụy Điển
+name.region.SG	Singapore
+name.region.SH	St. Helena
+name.region.SI	Slovenia
+name.region.SJ	Svalbard và Jan Mayen
+name.region.SK	Slovakia
+name.region.SL	Sierra Leone
+name.region.SM	San Marino
+name.region.SN	Senegal
+name.region.SO	Somalia
+name.region.SR	Suriname
+name.region.SS	Nam Sudan
+name.region.ST	São Tomé và Príncipe
+name.region.SV	El Salvador
+name.region.SX	Sint Maarten
+name.region.SY	Syria
+name.region.SZ	Eswatini
+name.region.TA	Tristan da Cunha
+name.region.TC	Quần đảo Turks và Caicos
+name.region.TD	Chad
+name.region.TF	Lãnh thổ phía Nam Thuộc Pháp
+name.region.TG	Togo
+name.region.TH	Thái Lan
+name.region.TJ	Tajikistan
+name.region.TK	Tokelau
+name.region.TL	Timor-Leste
+name.region.TM	Turkmenistan
+name.region.TN	Tunisia
+name.region.TO	Tonga
+name.region.TR	Thổ Nhĩ Kỳ
+name.region.TT	Trinidad và Tobago
+name.region.TV	Tuvalu
+name.region.TW	Đài Loan
+name.region.TZ	Tanzania
+name.region.UA	Ukraina
+name.region.UG	Uganda
+name.region.UM	Các tiểu đảo xa của Hoa Kỳ
+name.region.UN	Liên hợp quốc
+name.region.US	Hoa Kỳ
+name.region.UY	Uruguay
+name.region.UZ	Uzbekistan
+name.region.VA	Thành Vatican
+name.region.VC	St. Vincent và Grenadines
+name.region.VE	Venezuela
+name.region.VG	Quần đảo Virgin thuộc Anh
+name.region.VI	Quần đảo Virgin thuộc Hoa Kỳ
+name.region.VN	Việt Nam
+name.region.VU	Vanuatu
+name.region.WF	Wallis và Futuna
+name.region.WS	Samoa
+name.region.XA	Pseudo-Accents
+name.region.XB	Pseudo-Bidi
+name.region.XK	Kosovo
+name.region.YE	Yemen
+name.region.YT	Mayotte
+name.region.ZA	Nam Phi
+name.region.ZM	Zambia
+name.region.ZW	Zimbabwe
+name.region.ZZ	Vùng không xác định
+name.script.Adlm	Chữ Adlam
+name.script.Afak	Chữ Afaka
+name.script.Arab	Chữ Ả Rập
+name.script.Aran	Chữ Nastaliq
+name.script.Armi	Chữ Imperial Aramaic
+name.script.Armn	Chữ Armenia
+name.script.Avst	Chữ Avestan
+name.script.Bali	Chữ Bali
+name.script.Bamu	Chữ Bamum
+name.script.Bass	Chữ Bassa Vah
+name.script.Batk	Chữ Batak
+name.script.Beng	Chữ Bangla
+name.script.Blis	Chữ Blissymbols
+name.script.Bopo	Chữ Bopomofo
+name.script.Brah	Chữ Brahmi
+name.script.Brai	Chữ nổi Braille
+name.script.Bugi	Chữ Bugin
+name.script.Buhd	Chữ Buhid
+name.script.Cakm	Chữ Chakma
+name.script.Cans	Âm tiết Thổ dân Canada Hợp nhất
+name.script.Cari	Chữ Caria
+name.script.Cham	Chữ Chăm
+name.script.Cher	Chữ Cherokee
+name.script.Cirt	Chữ Cirth
+name.script.Copt	Chữ Coptic
+name.script.Cprt	Chứ Síp
+name.script.Cyrl	Chữ Kirin
+name.script.Cyrs	Chữ Kirin Slavơ Nhà thờ cổ
+name.script.Deva	Chữ Devanagari
+name.script.Dsrt	Chữ Deseret
+name.script.Dupl	Chữ tốc ký Duployan
+name.script.Egyd	Chữ Ai Cập bình dân
+name.script.Egyh	Chữ Ai Cập thày tu
+name.script.Egyp	Chữ tượng hình Ai Cập
+name.script.Ethi	Chữ Ethiopia
+name.script.Geok	Chữ Khutsuri Georgia
+name.script.Geor	Chữ Georgia
+name.script.Glag	Chữ Glagolitic
+name.script.Goth	Chữ Gô-tích
+name.script.Gran	Chữ Grantha
+name.script.Grek	Chữ Hy Lạp
+name.script.Gujr	Chữ Gujarati
+name.script.Guru	Chữ Gurmukhi
+name.script.Hanb	Chữ Hán có chú âm
+name.script.Hang	Chữ Hàn
+name.script.Hani	Chữ Hán
+name.script.Hano	Chữ Hanunoo
+name.script.Hans	Giản thể
+name.script.Hant	Phồn thể
+name.script.Hebr	Chữ Do Thái
+name.script.Hira	Chữ Hiragana
+name.script.Hluw	Chữ tượng hình Anatolia
+name.script.Hmng	Chữ Pahawh Hmong
+name.script.Hrkt	Bảng ký hiệu âm tiết Tiếng Nhật
+name.script.Hung	Chữ Hungary cổ
+name.script.Inds	Chữ Indus
+name.script.Ital	Chữ Italic cổ
+name.script.Jamo	Chữ Jamo
+name.script.Java	Chữ Java
+name.script.Jpan	Chữ Nhật Bản
+name.script.Jurc	Chữ Jurchen
+name.script.Kali	Chữ Kayah Li
+name.script.Kana	Chữ Katakana
+name.script.Khar	Chữ Kharoshthi
+name.script.Khmr	Chữ Khơ-me
+name.script.Khoj	Chữ Khojki
+name.script.Knda	Chữ Kannada
+name.script.Kore	Chữ Hàn Quốc
+name.script.Kpel	Chữ Kpelle
+name.script.Kthi	Chữ Kaithi
+name.script.Lana	Chữ Lanna
+name.script.Laoo	Chữ Lào
+name.script.Latf	Chữ La-tinh Fraktur
+name.script.Latg	Chữ La-tinh Xcốt-len
+name.script.Latn	Chữ La tinh
+name.script.Lepc	Chữ Lepcha
+name.script.Limb	Chữ Limbu
+name.script.Lina	Chữ Linear A
+name.script.Linb	Chữ Linear B
+name.script.Lisu	Chữ Fraser
+name.script.Loma	Chữ Loma
+name.script.Lyci	Chữ Lycia
+name.script.Lydi	Chữ Lydia
+name.script.Mand	Chữ Mandaean
+name.script.Mani	Chữ Manichaean
+name.script.Maya	Chữ tượng hình Maya
+name.script.Mend	Chữ Mende
+name.script.Merc	Chữ Meroitic Nét thảo
+name.script.Mero	Chữ Meroitic
+name.script.Mlym	Chữ Malayalam
+name.script.Mong	Chữ Mông Cổ
+name.script.Moon	Chữ nổi Moon
+name.script.Mroo	Chữ Mro
+name.script.Mtei	Chữ Meitei Mayek
+name.script.Mymr	Chữ Myanmar
+name.script.Narb	Chữ Bắc Ả Rập cổ
+name.script.Nbat	Chữ Nabataean
+name.script.Nkgb	Chữ Naxi Geba
+name.script.Nkoo	Chữ N’Ko
+name.script.Nshu	Chữ Nüshu
+name.script.Ogam	Chữ Ogham
+name.script.Olck	Chữ Ol Chiki
+name.script.Orkh	Chữ Orkhon
+name.script.Orya	Chữ Odia
+name.script.Osma	Chữ Osmanya
+name.script.Palm	Chữ Palmyrene
+name.script.Perm	Chữ Permic cổ
+name.script.Phag	Chữ Phags-pa
+name.script.Phli	Chữ Pahlavi Văn bia
+name.script.Phlp	Chữ Pahlavi Thánh ca
+name.script.Phlv	Chữ Pahlavi Sách
+name.script.Phnx	Chữ Phoenicia
+name.script.Plrd	Ngữ âm Pollard
+name.script.Prti	Chữ Parthia Văn bia
+name.script.Qaag	Chữ Zawgyi
+name.script.Rjng	Chữ Rejang
+name.script.Rohg	Chữ Hanifi
+name.script.Roro	Chữ Rongorongo
+name.script.Runr	Chữ Runic
+name.script.Samr	Chữ Samaritan
+name.script.Sara	Chữ Sarati
+name.script.Sarb	Chữ Nam Ả Rập cổ
+name.script.Saur	Chữ Saurashtra
+name.script.Sgnw	Chữ viết Ký hiệu
+name.script.Shaw	Chữ Shavian
+name.script.Shrd	Chữ Sharada
+name.script.Sind	Chữ Khudawadi
+name.script.Sinh	Chữ Sinhala
+name.script.Sora	Chữ Sora Sompeng
+name.script.Sund	Chữ Xu-đăng
+name.script.Sylo	Chữ Syloti Nagri
+name.script.Syrc	Chữ Syria
+name.script.Syre	Chữ Estrangelo Syriac
+name.script.Syrj	Chữ Tây Syria
+name.script.Syrn	Chữ Đông Syria
+name.script.Tagb	Chữ Tagbanwa
+name.script.Takr	Chữ Takri
+name.script.Tale	Chữ Thái Na
+name.script.Talu	Chữ Thái Lặc mới
+name.script.Taml	Chữ Tamil
+name.script.Tang	Chữ Tangut
+name.script.Tavt	Chữ Thái Việt
+name.script.Telu	Chữ Telugu
+name.script.Teng	Chữ Tengwar
+name.script.Tfng	Chữ Tifinagh
+name.script.Tglg	Chữ Tagalog
+name.script.Thaa	Chữ Thaana
+name.script.Thai	Chữ Thái
+name.script.Tibt	Chữ Tây Tạng
+name.script.Tirh	Chữ Tirhuta
+name.script.Ugar	Chữ Ugarit
+name.script.Vaii	Chữ Vai
+name.script.Visp	Tiếng nói Nhìn thấy được
+name.script.Wara	Chữ Varang Kshiti
+name.script.Wole	Chữ Woleai
+name.script.Xpeo	Chữ Ba Tư cổ
+name.script.Xsux	Chữ hình nêm Sumero-Akkadian
+name.script.Yiii	Chữ Di
+name.script.Zinh	Chữ Kế thừa
+name.script.Zmth	Ký hiệu Toán học
+name.script.Zsye	Biểu tượng cảm xúc
+name.script.Zsym	Biểu tượng | Ký hiệu
+name.script.Zxxx	Chưa có chữ viết
+name.script.Zyyy	Chung
+name.script.Zzzz	Chữ viết không xác định
+name.short.field.day	Ngày
+name.short.field.dayPeriod	SA/CH
+name.short.field.era	thời đại
+name.short.field.hour	Giờ
+name.short.field.minute	Phút
+name.short.field.month	Tháng
+name.short.field.quarter	Quý
+name.short.field.second	Giây
+name.short.field.timeZoneName	Múi giờ
+name.short.field.weekOfYear	Tuần
+name.short.field.weekday	ngày trong tuần
+name.short.field.year	Năm
+name.short.language.az	Tiếng Azeri
+name.short.region.HK	Hồng Kông
+name.short.region.MO	Macao
+name.short.region.PS	Palestine
+name.short.region.UN	LHQ
+name.short.region.US	Mỹ
+name.variant.1606NICT	Tiếng Pháp từ Cuối thời Trung cổ đến 1606
+name.variant.1694ACAD	Tiếng Pháp Hiện đại Thời kỳ đầu
+name.variant.1901	Phép chính tả Tiếng Đức Truyền thống
+name.variant.1959ACAD	Hàn lâm
+name.variant.1994	Phép chính tả Resian Chuẩn hóa
+name.variant.1996	Phép chính tả Tiếng Đức năm 1996
+name.variant.ABL1943	Orthographic formulation of 1943
+name.variant.AKUAPEM	TIẾNG AKUAPEM
+name.variant.ALALC97	La Mã hóa ALA-LC, ấn bản năm 1997
+name.variant.ALUKU	Phương ngữ Aluku
+name.variant.AREVELA	Tiếng Armenia Miền Đông
+name.variant.AREVMDA	Tiếng Armenia Miền Tây
+name.variant.BAKU1926	Bảng chữ cái La-tinh Tiếng Turk Hợp nhất
+name.variant.BISKE	Phương ngữ San Giorgio/Bila
+name.variant.BOHORIC	Bảng chữ cái Bohorič
+name.variant.BOONT	Tiếng Boontling
+name.variant.DAJNKO	Bảng chữ cái Dajnko
+name.variant.EMODENG	Tiếng Anh Hiện đại Thời kỳ đầu
+name.variant.FONIPA	Ngữ âm học IPA
+name.variant.FONUPA	Ngữ âm học UPA
+name.variant.HEPBURN	La mã hóa Hepburn
+name.variant.KKCOR	Phép chính tả Chung
+name.variant.KSCOR	Phép chính tả Chuẩn
+name.variant.LIPAW	Phương ngữ Lipovaz của người Resian
+name.variant.METELKO	Bảng chữ cái Metelko
+name.variant.MONOTON	Đơn âm
+name.variant.NDYUKA	Phương ngữ Ndyuka
+name.variant.NEDIS	Phương ngữ Natisone
+name.variant.NJIVA	Phương ngữ Gniva/Njiva
+name.variant.NULIK	Tiếng Volapük Hiện đại
+name.variant.OSOJS	Phương ngữ Oseacco/Osojane
+name.variant.PAMAKA	Phương ngữ Pamaka
+name.variant.PINYIN	La Mã hóa Bính âm
+name.variant.POLYTON	Đa âm
+name.variant.POSIX	Máy tính
+name.variant.REVISED	Phép chính tả Sửa đổi
+name.variant.RIGIK	Tiếng Volapük Cổ điển
+name.variant.ROZAJ	Tiếng Resian
+name.variant.SAAHO	Tiếng Saho
+name.variant.SCOTLAND	Tiếng Anh chuẩn tại Scotland
+name.variant.SCOUSE	Phương ngữ Liverpool
+name.variant.SOLBA	Phương ngữ Stolvizza/Solbica
+name.variant.TARASK	Phép chính tả Taraskievica
+name.variant.UCCOR	Phép chính tả Hợp nhất
+name.variant.UCRCOR	Phép chính tả Sửa đổi Hợp nhất
+name.variant.VALENCIA	Tiếng Valencia
+name.variant.WADEGILE	La Mã hóa Wade-Giles
+nu	latn|latn
+patterns.latn	#,##0.###|#,##0%|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|#,##0.00 ¤|{0}-{1}
+relative.long.day.auto	-2=Hôm kia|-1=Hôm qua|0=Hôm nay|1=Ngày mai|2=Ngày kia
+relative.long.day.future	sau {0} ngày nữa
+relative.long.day.past	{0} ngày trước
+relative.long.hour.auto	0=giờ này
+relative.long.hour.future	sau {0} giờ nữa
+relative.long.hour.past	{0} giờ trước
+relative.long.minute.auto	0=phút này
+relative.long.minute.future	sau {0} phút nữa
+relative.long.minute.past	{0} phút trước
+relative.long.month.auto	-1=tháng trước|0=tháng này|1=tháng sau
+relative.long.month.future	sau {0} tháng nữa
+relative.long.month.past	{0} tháng trước
+relative.long.quarter.auto	-1=quý trước|0=quý này|1=quý sau
+relative.long.quarter.future	sau {0} quý nữa
+relative.long.quarter.past	{0} quý trước
+relative.long.second.auto	0=bây giờ
+relative.long.second.future	sau {0} giây nữa
+relative.long.second.past	{0} giây trước
+relative.long.week.auto	-1=tuần trước|0=tuần này|1=tuần sau
+relative.long.week.future	sau {0} tuần nữa
+relative.long.week.past	{0} tuần trước
+relative.long.year.auto	-1=năm ngoái|0=năm nay|1=năm sau
+relative.long.year.future	sau {0} năm nữa
+relative.long.year.past	{0} năm trước
+relative.narrow.day.auto	-2=Hôm kia|-1=hôm qua|0=hôm nay|1=ngày mai|2=Ngày kia
+relative.narrow.day.future	sau {0} ngày nữa
+relative.narrow.day.past	{0} ngày trước
+relative.narrow.hour.auto	0=giờ này
+relative.narrow.hour.future	sau {0} giờ nữa
+relative.narrow.hour.past	{0} giờ trước
+relative.narrow.minute.auto	0=phút này
+relative.narrow.minute.future	sau {0} phút nữa
+relative.narrow.minute.past	{0} phút trước
+relative.narrow.month.auto	-1=tháng trước|0=tháng này|1=tháng sau
+relative.narrow.month.future	sau {0} tháng nữa
+relative.narrow.month.past	{0} tháng trước
+relative.narrow.quarter.auto	-1=quý trước|0=quý này|1=quý sau
+relative.narrow.quarter.future	sau {0} quý nữa
+relative.narrow.quarter.past	{0} quý trước
+relative.narrow.second.auto	0=bây giờ
+relative.narrow.second.future	sau {0} giây nữa
+relative.narrow.second.past	{0} giây trước
+relative.narrow.week.auto	-1=tuần trước|0=tuần này|1=tuần sau
+relative.narrow.week.future	sau {0} tuần nữa
+relative.narrow.week.past	{0} tuần trước
+relative.narrow.year.auto	-1=năm ngoái|0=năm nay|1=năm sau
+relative.narrow.year.future	sau {0} năm nữa
+relative.narrow.year.past	{0} năm trước
+relative.short.day.auto	-2=Hôm kia|-1=hôm qua|0=hôm nay|1=ngày mai|2=Ngày kia
+relative.short.day.future	sau {0} ngày nữa
+relative.short.day.past	{0} ngày trước
+relative.short.hour.auto	0=giờ này
+relative.short.hour.future	sau {0} giờ nữa
+relative.short.hour.past	{0} giờ trước
+relative.short.minute.auto	0=phút này
+relative.short.minute.future	sau {0} phút nữa
+relative.short.minute.past	{0} phút trước
+relative.short.month.auto	-1=tháng trước|0=tháng này|1=tháng sau
+relative.short.month.future	sau {0} tháng nữa
+relative.short.month.past	{0} tháng trước
+relative.short.quarter.auto	-1=quý trước|0=quý này|1=quý sau
+relative.short.quarter.future	sau {0} quý nữa
+relative.short.quarter.past	{0} quý trước
+relative.short.second.auto	0=bây giờ
+relative.short.second.future	sau {0} giây nữa
+relative.short.second.past	{0} giây trước
+relative.short.week.auto	-1=tuần trước|0=tuần này|1=tuần sau
+relative.short.week.future	sau {0} tuần nữa
+relative.short.week.past	{0} tuần trước
+relative.short.year.auto	-1=năm ngoái|0=năm nay|1=năm sau
+relative.short.year.future	sau {0} năm nữa
+relative.short.year.past	{0} năm trước
+symbols.latn	,|.|%|+|-|~|E|∞|NaN|:||
+unit.long.acre	mẫu||{0} mẫu
+unit.long.bit	bit||{0} bit
+unit.long.byte	byte||{0} byte
+unit.long.celsius	độ C||{0} độ C
+unit.long.centimeter	xentimét|{0}/cm|{0} xentimét
+unit.long.day	ngày|{0}/ngày|{0} ngày
+unit.long.degree	độ||{0} độ
+unit.long.fahrenheit	độ F||{0} độ F
+unit.long.fluid-ounce	aoxơ chất lỏng||{0} aoxơ chất lỏng
+unit.long.foot	feet|{0}/ft|{0} feet
+unit.long.gallon	gallon|{0}/gal|{0} gallon
+unit.long.gigabit	gigabit||{0} gigabit
+unit.long.gigabyte	gigabyte||{0} gigabyte
+unit.long.gram	gam|{0}/gam|{0} gam
+unit.long.hectare	héc-ta||{0} héc-ta
+unit.long.hour	giờ|{0}/giờ|{0} giờ
+unit.long.inch	inch|{0}/inch|{0} inch
+unit.long.kilobit	kilobit||{0} kilobit
+unit.long.kilobyte	kilobyte||{0} kilobyte
+unit.long.kilogram	kilôgam|{0}/kg|{0} kilôgam
+unit.long.kilometer	kilômét|{0}/km|{0} kilômét
+unit.long.kilometer-per-hour	kilômét/giờ||{0} kilômét/giờ
+unit.long.liter	lít|{0}/l|{0} lít
+unit.long.liter-per-kilometer	lít/km||{0} lít/km
+unit.long.megabit	megabit||{0} megabit
+unit.long.megabyte	megabyte||{0} megabyte
+unit.long.meter	mét|{0}/m|{0} mét
+unit.long.meter-per-second	mét/giây||{0} mét/giây
+unit.long.microsecond	micrô giây||{0} micrô giây
+unit.long.mile	dặm||{0} dặm
+unit.long.mile-per-gallon	dặm/gallon||{0} dặm/gallon
+unit.long.mile-per-hour	dặm/giờ||{0} dặm/giờ
+unit.long.mile-scandinavian	dặm scandinavia||{0} dặm scandinavia
+unit.long.milliliter	mililít||{0} mililít
+unit.long.millimeter	milimét||{0} milimét
+unit.long.millisecond	mili giây||{0} mili giây
+unit.long.minute	phút|{0}/phút|{0} phút
+unit.long.month	tháng|{0}/tháng|{0} tháng
+unit.long.nanosecond	nano giây||{0} nano giây
+unit.long.ounce	aoxơ|{0}/aoxơ|{0} aoxơ
+unit.long.per	{0}/{1}
+unit.long.percent	%||{0}%
+unit.long.petabyte	petabyte||{0} petabyte
+unit.long.pound	pao|{0}/lb|{0} pao
+unit.long.second	giây|{0}/giây|{0} giây
+unit.long.stone	st||{0} st
+unit.long.terabit	terabit||{0} terabit
+unit.long.terabyte	terabyte||{0} terabyte
+unit.long.week	tuần|{0}/tuần|{0} tuần
+unit.long.yard	yard||{0} yard
+unit.long.year	năm|{0}/năm|{0} năm
+unit.narrow.acre	mẫu||{0} mẫu
+unit.narrow.bit	bit||{0} bit
+unit.narrow.byte	B||{0} B
+unit.narrow.celsius	°C||{0}°C
+unit.narrow.centimeter	cm|{0}/cm|{0}cm
+unit.narrow.day	ngày|{0}/ngày|{0} ngày
+unit.narrow.degree	độ||{0}°
+unit.narrow.fahrenheit	°F||{0}°F
+unit.narrow.fluid-ounce	fl oz||{0} fl oz
+unit.narrow.foot	ft|{0}/ft|{0}'
+unit.narrow.gallon	gal|{0}/gal|{0} gal
+unit.narrow.gigabit	Gb||{0} Gb
+unit.narrow.gigabyte	GB||{0} GB
+unit.narrow.gram	g|{0}/g|{0} g
+unit.narrow.hectare	ha||{0}ha
+unit.narrow.hour	giờ|{0}/giờ|{0} giờ
+unit.narrow.inch	inch|{0}/in|{0}"
+unit.narrow.kilobit	kb||{0} kb
+unit.narrow.kilobyte	kB||{0} kB
+unit.narrow.kilogram	kg|{0}/kg|{0} kg
+unit.narrow.kilometer	km|{0}/km|{0}km
+unit.narrow.kilometer-per-hour	km/h||{0} km/h
+unit.narrow.liter	l|{0}/l|{0}L
+unit.narrow.liter-per-kilometer	l/km||{0} l/km
+unit.narrow.megabit	Mb||{0} Mb
+unit.narrow.megabyte	MB||{0} MB
+unit.narrow.meter	m|{0}/m|{0}m
+unit.narrow.meter-per-second	m/s||{0} m/s
+unit.narrow.microsecond	micrô giây||{0} micrô giây
+unit.narrow.mile	dặm||{0} dặm
+unit.narrow.mile-per-gallon	mpg||{0} mpg
+unit.narrow.mile-per-hour	mi/h||{0} mph
+unit.narrow.mile-scandinavian	smi||{0} smi
+unit.narrow.milliliter	mL||{0} mL
+unit.narrow.millimeter	mm||{0}mm
+unit.narrow.millisecond	mili giây||{0} mili giây
+unit.narrow.minute	phút|{0}/phút|{0} phút
+unit.narrow.month	tháng|{0}/tháng|{0} tháng
+unit.narrow.nanosecond	nano giây||{0} nano giây
+unit.narrow.ounce	oz|{0}/oz|{0} oz
+unit.narrow.per	{0}/{1}
+unit.narrow.percent	%||{0}%
+unit.narrow.petabyte	PB||{0} PB
+unit.narrow.pound	lb|{0}/lb|{0}lb
+unit.narrow.second	giây|{0}/giây|{0} giây
+unit.narrow.stone	st||{0} st
+unit.narrow.terabit	Tb||{0} Tb
+unit.narrow.terabyte	TB||{0} TB
+unit.narrow.week	tuần|{0}/tuần|{0} tuần
+unit.narrow.yard	yd||{0}yd
+unit.narrow.year	năm|{0}/năm|{0} năm
+unit.short.acre	mẫu||{0} mẫu
+unit.short.bit	bit||{0} bit
+unit.short.byte	byte||{0} byte
+unit.short.celsius	°C||{0}°C
+unit.short.centimeter	cm|{0}/cm|{0} cm
+unit.short.day	ngày|{0}/ngày|{0} ngày
+unit.short.degree	độ||{0}°
+unit.short.fahrenheit	°F||{0}°F
+unit.short.fluid-ounce	fl oz||{0} fl oz
+unit.short.foot	ft|{0}/ft|{0} ft
+unit.short.gallon	gal|{0}/gal Mỹ|{0} gal
+unit.short.gigabit	Gb||{0} Gb
+unit.short.gigabyte	GB||{0} GB
+unit.short.gram	g|{0}/g|{0} g
+unit.short.hectare	ha||{0} ha
+unit.short.hour	giờ|{0}/giờ|{0} giờ
+unit.short.inch	inch|{0}/in|{0} inch
+unit.short.kilobit	kb||{0} kb
+unit.short.kilobyte	kB||{0} kB
+unit.short.kilogram	kg|{0}/kg|{0} kg
+unit.short.kilometer	km|{0}/km|{0} km
+unit.short.kilometer-per-hour	km/h||{0} km/h
+unit.short.liter	l|{0}/L|{0} L
+unit.short.liter-per-kilometer	l/km||{0} l/km
+unit.short.megabit	Mb||{0} Mb
+unit.short.megabyte	MB||{0} MB
+unit.short.meter	m|{0}/m|{0} m
+unit.short.meter-per-second	m/s||{0} m/s
+unit.short.microsecond	micrô giây||{0} micrô giây
+unit.short.mile	dặm||{0} dặm
+unit.short.mile-per-gallon	mpg||{0} mpg
+unit.short.mile-per-hour	mi/h||{0} mph
+unit.short.mile-scandinavian	smi||{0} smi
+unit.short.milliliter	mL||{0} mL
+unit.short.millimeter	mm||{0} mm
+unit.short.millisecond	mili giây||{0} mili giây
+unit.short.minute	phút|{0}/phút|{0} phút
+unit.short.month	tháng|{0}/tháng|{0} tháng
+unit.short.nanosecond	nano giây||{0} nano giây
+unit.short.ounce	oz|{0}/oz|{0} oz
+unit.short.per	{0}/{1}
+unit.short.percent	%||{0}%
+unit.short.petabyte	PByte||{0} PB
+unit.short.pound	pao|{0}/lb|{0} lb
+unit.short.second	giây|{0}/giây|{0} giây
+unit.short.stone	st||{0} st
+unit.short.terabit	Tb||{0} Tb
+unit.short.terabyte	TB||{0} TB
+unit.short.week	tuần|{0}/tuần|{0} tuần
+unit.short.yard	yd||{0} yd
+unit.short.year	năm|{0}/năm|{0} năm
+zone	GMT{0}|+HH:mm;-HH:mm|Giờ {0}|{1} ({0})
+zone.meta.Acre	Giờ Acre|Giờ Chuẩn Acre|Giờ Mùa Hè Acre|||
+zone.meta.Afghanistan	|Giờ Afghanistan||||
+zone.meta.Africa_Central	|Giờ Trung Phi||||
+zone.meta.Africa_Eastern	|Giờ Đông Phi||||
+zone.meta.Africa_Southern	|Giờ Chuẩn Nam Phi||||
+zone.meta.Africa_Western	|Giờ Tây Phi||||
+zone.meta.Alaska	Giờ Alaska|Giờ Chuẩn Alaska|Giờ Mùa Hè Alaska|AKT|AKST|AKDT
+zone.meta.Almaty	Giờ Almaty|Giờ Chuẩn Almaty|Giờ Mùa Hè Almaty|||
+zone.meta.Amazon	Giờ Amazon|Giờ Chuẩn Amazon|Giờ Mùa Hè Amazon|||
+zone.meta.America_Central	Giờ miền Trung|Giờ chuẩn miền Trung|Giờ mùa hè miền Trung|CT|CST|CDT
+zone.meta.America_Eastern	Giờ miền Đông|Giờ chuẩn miền Đông|Giờ mùa hè miền Đông|ET|EST|EDT
+zone.meta.America_Mountain	Giờ miền núi|Giờ chuẩn miền núi|Giờ mùa hè miền núi|MT|MST|MDT
+zone.meta.America_Pacific	Giờ Thái Bình Dương|Giờ chuẩn Thái Bình Dương|Giờ mùa hè Thái Bình Dương|PT|PST|PDT
+zone.meta.Anadyr	Giờ Anadyr|Giờ Chuẩn Anadyr|Giờ mùa hè Anadyr|||
+zone.meta.Apia	Giờ Apia|Giờ Chuẩn Apia|Giờ Mùa Hè Apia|||
+zone.meta.Aqtau	Giờ Aqtau|Giờ Chuẩn Aqtau|Giờ Mùa Hè Aqtau|||
+zone.meta.Aqtobe	Giờ Aqtobe|Giờ Chuẩn Aqtobe|Giờ Mùa Hè Aqtobe|||
+zone.meta.Arabian	Giờ Ả Rập|Giờ chuẩn Ả Rập|Giờ Mùa Hè Ả Rập|||
+zone.meta.Argentina	Giờ Argentina|Giờ Chuẩn Argentina|Giờ Mùa Hè Argentina|||
+zone.meta.Argentina_Western	Giờ miền tây Argentina|Giờ chuẩn miền tây Argentina|Giờ mùa hè miền tây Argentina|||
+zone.meta.Armenia	Giờ Armenia|Giờ Chuẩn Armenia|Giờ Mùa Hè Armenia|||
+zone.meta.Atlantic	Giờ Đại Tây Dương|Giờ Chuẩn Đại Tây Dương|Giờ mùa hè Đại Tây Dương|AT|AST|ADT
+zone.meta.Australia_Central	Giờ Miền Trung Australia|Giờ Chuẩn Miền Trung Australia|Giờ Mùa Hè Miền Trung Australia|||
+zone.meta.Australia_CentralWestern	Giờ Miền Trung Tây Australia|Giờ Chuẩn Miền Trung Tây Australia|Giờ Mùa Hè Miền Trung Tây Australia|||
+zone.meta.Australia_Eastern	Giờ Miền Đông Australia|Giờ Chuẩn Miền Đông Australia|Giờ Mùa Hè Miền Đông Australia|||
+zone.meta.Australia_Western	Giờ Miền Tây Australia|Giờ Chuẩn Miền Tây Australia|Giờ Mùa Hè Miền Tây Australia|||
+zone.meta.Azerbaijan	Giờ Azerbaijan|Giờ Chuẩn Azerbaijan|Giờ Mùa Hè Azerbaijan|||
+zone.meta.Azores	Giờ Azores|Giờ chuẩn Azores|Giờ mùa hè Azores|||
+zone.meta.Bangladesh	Giờ Bangladesh|Giờ Chuẩn Bangladesh|Giờ Mùa Hè Bangladesh|||
+zone.meta.Bhutan	|Giờ Bhutan||||
+zone.meta.Bolivia	|Giờ Bolivia||||
+zone.meta.Brasilia	Giờ Brasilia|Giờ Chuẩn Brasilia|Giờ Mùa Hè Brasilia|||
+zone.meta.Brunei	|Giờ Brunei Darussalam||||
+zone.meta.Cape_Verde	Giờ Cape Verde|Giờ Chuẩn Cape Verde|Giờ Mùa Hè Cape Verde|||
+zone.meta.Casey	|Giờ Casey||||
+zone.meta.Chamorro	|Giờ Chamorro||||
+zone.meta.Chatham	Giờ Chatham|Giờ Chuẩn Chatham|Giờ Mùa Hè Chatham|||
+zone.meta.Chile	Giờ Chile|Giờ Chuẩn Chile|Giờ Mùa Hè Chile|||
+zone.meta.China	Giờ Trung Quốc|Giờ Chuẩn Trung Quốc|Giờ Mùa Hè Trung Quốc|||
+zone.meta.Christmas	|Giờ Đảo Christmas||||
+zone.meta.Cocos	|Giờ Quần Đảo Cocos||||
+zone.meta.Colombia	Giờ Colombia|Giờ Chuẩn Colombia|Giờ Mùa Hè Colombia|||
+zone.meta.Cook	Giờ Quần Đảo Cook|Giờ Chuẩn Quần Đảo Cook|Giờ Nửa Mùa Hè Quần Đảo Cook|||
+zone.meta.Cuba	Giờ Cuba|Giờ Chuẩn Cuba|Giờ Mùa Hè Cuba|||
+zone.meta.Davis	|Giờ Davis||||
+zone.meta.DumontDUrville	|Giờ Dumont-d’Urville||||
+zone.meta.East_Timor	|Giờ Đông Timor||||
+zone.meta.Easter	Giờ Đảo Phục Sinh|Giờ Chuẩn Đảo Phục Sinh|Giờ Mùa Hè Đảo Phục Sinh|||
+zone.meta.Ecuador	|Giờ Ecuador||||
+zone.meta.Europe_Central	Giờ Trung Âu|Giờ chuẩn Trung Âu|Giờ mùa hè Trung Âu|||
+zone.meta.Europe_Eastern	Giờ Đông Âu|Giờ chuẩn Đông Âu|Giờ mùa hè Đông Âu|||
+zone.meta.Europe_Further_Eastern	|Giờ Viễn đông Châu Âu||||
+zone.meta.Europe_Western	Giờ Tây Âu|Giờ Chuẩn Tây Âu|Giờ mùa hè Tây Âu|||
+zone.meta.Falkland	Giờ Quần Đảo Falkland|Giờ Chuẩn Quần Đảo Falkland|Giờ Mùa Hè Quần Đảo Falkland|||
+zone.meta.Fiji	Giờ Fiji|Giờ Chuẩn Fiji|Giờ Mùa Hè Fiji|||
+zone.meta.French_Guiana	|Giờ Guiana thuộc Pháp||||
+zone.meta.French_Southern	|Giờ Nam Cực và Nam Nước Pháp||||
+zone.meta.GMT	|Giờ Trung bình Greenwich||||
+zone.meta.Galapagos	|Giờ Galapagos||||
+zone.meta.Gambier	|Giờ Gambier||||
+zone.meta.Georgia	Giờ Georgia|Giờ Chuẩn Georgia|Giờ Mùa Hè Georgia|||
+zone.meta.Gilbert_Islands	|Giờ Quần Đảo Gilbert||||
+zone.meta.Greenland_Eastern	Giờ Miền Đông Greenland|Giờ Chuẩn Miền Đông Greenland|Giờ Mùa Hè Miền Đông Greenland|||
+zone.meta.Greenland_Western	Giờ Miền Tây Greenland|Giờ Chuẩn Miền Tây Greenland|Giờ Mùa Hè Miền Tây Greenland|||
+zone.meta.Guam	|Giờ Chuẩn Guam||||
+zone.meta.Gulf	|Giờ Chuẩn Vùng Vịnh||||
+zone.meta.Guyana	|Giờ Guyana||||
+zone.meta.Hawaii	|Giờ Chuẩn Hawaii-Aleut|||HAST|
+zone.meta.Hawaii_Aleutian	Giờ Hawaii-Aleut|Giờ Chuẩn Hawaii-Aleut|Giờ Mùa Hè Hawaii-Aleut|HAT|HAST|HADT
+zone.meta.Hong_Kong	Giờ Hồng Kông|Giờ Chuẩn Hồng Kông|Giờ Mùa Hè Hồng Kông|||
+zone.meta.Hovd	Giờ Hovd|Giờ Chuẩn Hovd|Giờ Mùa Hè Hovd|||
+zone.meta.India	|Giờ Chuẩn Ấn Độ||||
+zone.meta.Indian_Ocean	|Giờ Ấn Độ Dương||||
+zone.meta.Indochina	|Giờ Đông Dương||||
+zone.meta.Indonesia_Central	|Giờ Miền Trung Indonesia||||
+zone.meta.Indonesia_Eastern	|Giờ Miền Đông Indonesia||||
+zone.meta.Indonesia_Western	|Giờ Miền Tây Indonesia||||
+zone.meta.Iran	Giờ Iran|Giờ Chuẩn Iran|Giờ Mùa Hè Iran|||
+zone.meta.Irkutsk	Giờ Irkutsk|Giờ Chuẩn Irkutsk|Giờ Mùa Hè Irkutsk|||
+zone.meta.Israel	Giờ Israel|Giờ Chuẩn Israel|Giờ Mùa Hè Israel|||
+zone.meta.Japan	Giờ Nhật Bản|Giờ Chuẩn Nhật Bản|Giờ Mùa Hè Nhật Bản|||
+zone.meta.Kamchatka	Giờ Petropavlovsk-Kamchatski|Giờ chuẩn Petropavlovsk-Kamchatski|Giờ mùa hè Petropavlovsk-Kamchatski|||
+zone.meta.Kazakhstan	|Giờ Kazakhstan||||
+zone.meta.Kazakhstan_Eastern	|Giờ Miền Đông Kazakhstan||||
+zone.meta.Kazakhstan_Western	|Giờ Miền Tây Kazakhstan||||
+zone.meta.Korea	Giờ Hàn Quốc|Giờ Chuẩn Hàn Quốc|Giờ Mùa Hè Hàn Quốc|||
+zone.meta.Kosrae	|Giờ Kosrae||||
+zone.meta.Krasnoyarsk	Giờ Krasnoyarsk|Giờ Chuẩn Krasnoyarsk|Giờ Mùa Hè Krasnoyarsk|||
+zone.meta.Kyrgystan	|Giờ Kyrgystan||||
+zone.meta.Lanka	|Giờ Lanka||||
+zone.meta.Line_Islands	|Giờ Quần Đảo Line||||
+zone.meta.Lord_Howe	Giờ Lord Howe|Giờ Chuẩn Lord Howe|Giờ Mùa Hè Lord Howe|||
+zone.meta.Macau	Giờ Ma Cao|Giờ Chuẩn Ma Cao|Giờ Mùa Hè Ma Cao|||
+zone.meta.Magadan	Giờ Magadan|Giờ Chuẩn Magadan|Giờ mùa hè Magadan|||
+zone.meta.Malaysia	|Giờ Malaysia||||
+zone.meta.Maldives	|Giờ Maldives||||
+zone.meta.Marquesas	|Giờ Marquesas||||
+zone.meta.Marshall_Islands	|Giờ Quần Đảo Marshall||||
+zone.meta.Mauritius	Giờ Mauritius|Giờ Chuẩn Mauritius|Giờ Mùa Hè Mauritius|||
+zone.meta.Mawson	|Giờ Mawson||||
+zone.meta.Mexico_Pacific	Giờ Thái Bình Dương Mexico|Giờ Chuẩn Thái Bình Dương Mexico|Giờ Mùa Hè Thái Bình Dương Mexico|||
+zone.meta.Mongolia	Giờ Ulan Bator|Giờ chuẩn Ulan Bator|Giờ mùa hè Ulan Bator|||
+zone.meta.Moscow	Giờ Matxcơva|Giờ Chuẩn Matxcơva|Giờ Mùa Hè Matxcơva|||
+zone.meta.Myanmar	|Giờ Myanmar||||
+zone.meta.Nauru	|Giờ Nauru||||
+zone.meta.Nepal	|Giờ Nepal||||
+zone.meta.New_Caledonia	Giờ New Caledonia|Giờ Chuẩn New Caledonia|Giờ Mùa Hè New Caledonia|||
+zone.meta.New_Zealand	Giờ New Zealand|Giờ Chuẩn New Zealand|Giờ Mùa Hè New Zealand|||
+zone.meta.Newfoundland	Giờ Newfoundland|Giờ Chuẩn Newfoundland|Giờ Mùa Hè Newfoundland|||
+zone.meta.Niue	|Giờ Niue||||
+zone.meta.Norfolk	Giờ Đảo Norfolk|Giờ Chuẩn Đảo Norfolk|Giờ Mùa Hè Đảo Norfolk|||
+zone.meta.Noronha	Giờ Fernando de Noronha|Giờ Chuẩn Fernando de Noronha|Giờ Mùa Hè Fernando de Noronha|||
+zone.meta.North_Mariana	|Giờ Quần Đảo Bắc Mariana||||
+zone.meta.Novosibirsk	Giờ Novosibirsk|Giờ chuẩn Novosibirsk|Giờ mùa hè Novosibirsk|||
+zone.meta.Omsk	Giờ Omsk|Giờ chuẩn Omsk|Giờ mùa hè Omsk|||
+zone.meta.Pakistan	Giờ Pakistan|Giờ Chuẩn Pakistan|Giờ Mùa Hè Pakistan|||
+zone.meta.Palau	|Giờ Palau||||
+zone.meta.Papua_New_Guinea	|Giờ Papua New Guinea||||
+zone.meta.Paraguay	Giờ Paraguay|Giờ Chuẩn Paraguay|Giờ Mùa Hè Paraguay|||
+zone.meta.Peru	Giờ Peru|Giờ Chuẩn Peru|Giờ Mùa Hè Peru|||
+zone.meta.Philippines	Giờ Philippin|Giờ Chuẩn Philippin|Giờ Mùa Hè Philippin|||
+zone.meta.Phoenix_Islands	|Giờ Quần Đảo Phoenix||||
+zone.meta.Pierre_Miquelon	Giờ St. Pierre và Miquelon|Giờ Chuẩn St. Pierre và Miquelon|Giờ Mùa Hè Saint Pierre và Miquelon|||
+zone.meta.Pitcairn	|Giờ Pitcairn||||
+zone.meta.Ponape	|Giờ Ponape||||
+zone.meta.Pyongyang	|Giờ Bình Nhưỡng||||
+zone.meta.Qyzylorda	Giờ Qyzylorda|Giờ Chuẩn Qyzylorda|Giờ Mùa Hè Qyzylorda|||
+zone.meta.Reunion	|Giờ Reunion||||
+zone.meta.Rothera	|Giờ Rothera||||
+zone.meta.Sakhalin	Giờ Sakhalin|Giờ Chuẩn Sakhalin|Giờ mùa hè Sakhalin|||
+zone.meta.Samara	Giờ Samara|Giờ Chuẩn Samara|Giờ mùa hè Samara|||
+zone.meta.Samoa	Giờ Samoa|Giờ Chuẩn Samoa|Giờ ban ngày Samoa|||
+zone.meta.Seychelles	|Giờ Seychelles||||
+zone.meta.Singapore	|Giờ Singapore||||
+zone.meta.Solomon	|Giờ Quần Đảo Solomon||||
+zone.meta.South_Georgia	|Giờ Nam Georgia||||
+zone.meta.Suriname	|Giờ Suriname||||
+zone.meta.Syowa	|Giờ Syowa||||
+zone.meta.Tahiti	|Giờ Tahiti||||
+zone.meta.Taipei	Giờ Đài Bắc|Giờ Chuẩn Đài Bắc|Giờ Mùa Hè Đài Bắc|||
+zone.meta.Tajikistan	|Giờ Tajikistan||||
+zone.meta.Tokelau	|Giờ Tokelau||||
+zone.meta.Tonga	Giờ Tonga|Giờ Chuẩn Tonga|Giờ Mùa Hè Tonga|||
+zone.meta.Truk	|Giờ Chuuk||||
+zone.meta.Turkey	Giờ Thổ Nhĩ Kỳ|Giờ Chuẩn Thổ Nhĩ Kỳ|Giờ Mùa Hè Thổ Nhĩ Kỳ|||
+zone.meta.Turkmenistan	Giờ Turkmenistan|Giờ Chuẩn Turkmenistan|Giờ Mùa Hè Turkmenistan|||
+zone.meta.Tuvalu	|Giờ Tuvalu||||
+zone.meta.Uruguay	Giờ Uruguay|Giờ Chuẩn Uruguay|Giờ Mùa Hè Uruguay|||
+zone.meta.Uzbekistan	Giờ Uzbekistan|Giờ Chuẩn Uzbekistan|Giờ Mùa Hè Uzbekistan|||
+zone.meta.Vanuatu	Giờ Vanuatu|Giờ Chuẩn Vanuatu|Giờ Mùa Hè Vanuatu|||
+zone.meta.Venezuela	|Giờ Venezuela||||
+zone.meta.Vladivostok	Giờ Vladivostok|Giờ Chuẩn Vladivostok|Giờ mùa hè Vladivostok|||
+zone.meta.Volgograd	Giờ Volgograd|Giờ Chuẩn Volgograd|Giờ Mùa Hè Volgograd|||
+zone.meta.Vostok	|Giờ Vostok||||
+zone.meta.Wake	|Giờ Đảo Wake||||
+zone.meta.Wallis	|Giờ Wallis và Futuna||||
+zone.meta.Yakutsk	Giờ Yakutsk|Giờ Chuẩn Yakutsk|Giờ mùa hè Yakutsk|||
+zone.meta.Yekaterinburg	Giờ Yekaterinburg|Giờ Chuẩn Yekaterinburg|Giờ mùa hè Yekaterinburg|||
+zone.meta.Yukon	|Giờ Yukon||||
+zone.name.Africa/El_Aaiun	El Aaiún||||||
+zone.name.Africa/Lome	Lomé||||||
+zone.name.Africa/Ndjamena	N’Djamena||||||
+zone.name.Africa/Sao_Tome	São Tomé||||||
+zone.name.America/Araguaina	Araguaína||||||
+zone.name.America/Argentina/Cordoba	Córdoba||||||
+zone.name.America/Argentina/Rio_Gallegos	Río Gallegos||||||
+zone.name.America/Argentina/Tucuman	Tucumán||||||
+zone.name.America/Asuncion	Asunción||||||
+zone.name.America/Belem	Belém||||||
+zone.name.America/Bogota	Bogotá||||||
+zone.name.America/Ciudad_Juarez	Ciudad Juárez||||||
+zone.name.America/Cuiaba	Cuiabá||||||
+zone.name.America/Curacao	Curaçao||||||
+zone.name.America/Eirunepe	Eirunepé||||||
+zone.name.America/Indiana/Knox	Knox, Indiana||||||
+zone.name.America/Indiana/Marengo	Marengo, Indiana||||||
+zone.name.America/Indiana/Petersburg	Petersburg, Indiana||||||
+zone.name.America/Indiana/Tell_City	Tell City, Indiana||||||
+zone.name.America/Indiana/Vevay	Vevay, Indiana||||||
+zone.name.America/Indiana/Vincennes	Vincennes, Indiana||||||
+zone.name.America/Indiana/Winamac	Winamac, Indiana||||||
+zone.name.America/Kentucky/Monticello	Monticello, Kentucky||||||
+zone.name.America/Lower_Princes	Lower Prince’s Quarter||||||
+zone.name.America/Maceio	Maceió||||||
+zone.name.America/Mazatlan	Mazatlán||||||
+zone.name.America/Mexico_City	Ciudad de México||||||
+zone.name.America/Miquelon	Saint-Pierre||||||
+zone.name.America/Noronha	Fernando de Noronha||||||
+zone.name.America/North_Dakota/Beulah	Beulah, Bắc Dakota||||||
+zone.name.America/North_Dakota/Center	Center, Bắc Dakota||||||
+zone.name.America/North_Dakota/New_Salem	New Salem, Bắc Dakota||||||
+zone.name.America/Santarem	Santarém||||||
+zone.name.America/Sao_Paulo	São Paulo||||||
+zone.name.America/Scoresbysund	Ittoqqortoormiit||||||
+zone.name.America/St_Barthelemy	St. Barthélemy||||||
+zone.name.America/St_Johns	St. John’s||||||
+zone.name.America/St_Kitts	St. Kitts||||||
+zone.name.America/St_Lucia	St. Lucia||||||
+zone.name.America/St_Thomas	St. Thomas||||||
+zone.name.America/St_Vincent	St. Vincent||||||
+zone.name.Antarctica/DumontDUrville	Dumont-d’Urville||||||
+zone.name.Antarctica/Syowa	Showa||||||
+zone.name.Asia/Ho_Chi_Minh	TP Hồ Chí Minh||||||
+zone.name.Asia/Hong_Kong	Hồng Kông||||||
+zone.name.Asia/Hovd	Khovd||||||
+zone.name.Asia/Macau	Ma Cao||||||
+zone.name.Asia/Pyongyang	Bình Nhưỡng||||||
+zone.name.Asia/Qostanay	Kostanay||||||
+zone.name.Asia/Shanghai	Thượng Hải||||||
+zone.name.Asia/Taipei	Đài Bắc||||||
+zone.name.Asia/Ulaanbaatar	Ulan Bator||||||
+zone.name.Asia/Urumqi	Ürümqi||||||
+zone.name.Asia/Vientiane	Viêng Chăn||||||
+zone.name.Asia/Yangon	Rangoon||||||
+zone.name.Atlantic/Canary	Canarias||||||
+zone.name.Atlantic/South_Georgia	Nam Georgia||||||
+zone.name.Atlantic/St_Helena	St. Helena||||||
+zone.name.Europe/Busingen	Büsingen||||||
+zone.name.Europe/Chisinau	Chișinău||||||
+zone.name.Europe/Dublin	|||Giờ chuẩn Ai-len|||
+zone.name.Europe/Isle_of_Man	Đảo Man||||||
+zone.name.Europe/Kyiv	Kiev||||||
+zone.name.Europe/London	|||Giờ Mùa Hè Anh|||
+zone.name.Europe/Moscow	Mát-xcơ-va||||||
+zone.name.Europe/Prague	Praha||||||
+zone.name.Europe/Tirane	Tirana||||||
+zone.name.Indian/Comoro	Comores||||||
+zone.name.Indian/Mahe	Mahé||||||
+zone.name.Indian/Reunion	Réunion||||||
+zone.name.Pacific/Galapagos	Galápagos||||||
+zone.name.Pacific/Kanton	Đảo Canton||||||
+zone.name.Pacific/Noumea	Nouméa||||||
+zone.name.Pacific/Wallis	Wallis & Futuna||||||
+zone.name.UTC	||Giờ Phối hợp Quốc tế|||UTC|
