@@ -961,6 +961,21 @@ impl Vm {
         }
     }
 
+    /// Creates the `prototype` of a function that has had no use for it yet. That happens before
+    /// anything can tell that it is missing: before the function gets another property or loses
+    /// one, so that the order of its keys is `length`, `name`, `prototype`, and before its keys
+    /// are listed, which freezing it does too.
+    pub(crate) fn settle_prototype(&mut self, handle: ObjRef) -> VmResult<()> {
+        let record = *self.heap.object(handle)?;
+        if matches!(record.kind, Kind::Closure { .. })
+            && self.lazy_prototype_applies(&record)
+            && self.heap.own_slot(&record, names::PROTOTYPE).is_none()
+        {
+            self.special_own(handle, names::PROTOTYPE)?;
+        }
+        Ok(())
+    }
+
     /// Properties that exist without a slot: array `length` and a function's lazily created
     /// `prototype` object.
     pub(crate) fn special_own(&mut self, handle: ObjRef, atom: Atom) -> VmResult<Option<Value>> {
@@ -1476,6 +1491,7 @@ impl Vm {
         if record.non_extensible() {
             return Ok(false);
         }
+        self.settle_prototype(object)?;
         let (old_shape, slot) = self.heap.add_property(object, atom, value)?;
         let new_shape = self.heap.object(object)?.shape;
         if let Some((code, ic)) = site {
@@ -1691,6 +1707,7 @@ impl Vm {
         if self.is_proxy(target) {
             return crate::proxy::own_keys(self, target);
         }
+        self.settle_prototype(target)?;
         let record = *self.heap.object(target)?;
         let named = self.heap.own_named(&record)?;
         // Indices come first in ascending order, whether they are elements or named properties
@@ -1919,9 +1936,7 @@ impl Vm {
     ) -> VmResult<bool> {
         // A function's `prototype` exists before it is first read, so the definition is checked
         // against it rather than against nothing.
-        if key == names::PROTOTYPE {
-            self.special_own(target, key)?;
-        }
+        self.settle_prototype(target)?;
         let record = *self.heap.object(target)?;
         let Some((slot, attrs)) = self.heap.own_property(&record, key) else {
             if record.non_extensible() {
@@ -2179,6 +2194,8 @@ impl Vm {
         if matches!(record.kind, Kind::Proxy { .. } | Kind::ModuleNamespace(_)) {
             return crate::proxy::delete(self, target, Key::Atom(key));
         }
+        self.settle_prototype(target)?;
+        let record = *self.heap.object(target)?;
         match self.heap.own_property(&record, key) {
             // A property without a slot is an array's `length` or a function's `prototype`, which
             // are both non-configurable, so the delete is refused.
@@ -2316,6 +2333,7 @@ impl Vm {
         value: Value,
     ) -> VmResult<()> {
         let (object, atom) = self.private_target(target, key, "define")?;
+        self.settle_prototype(object)?;
         let record = *self.heap.object(object)?;
         if self.heap.own_slot(&record, atom).is_some() {
             return Err(self.throw_error(
@@ -2337,6 +2355,7 @@ impl Vm {
         method: Value,
     ) -> VmResult<()> {
         let (object, atom) = self.private_target(target, key, "define")?;
+        self.settle_prototype(object)?;
         let record = *self.heap.object(object)?;
         if self.heap.own_property(&record, atom).is_some() {
             return Err(self.throw_error(
@@ -2359,6 +2378,7 @@ impl Vm {
         setter: bool,
     ) -> VmResult<()> {
         let (object, atom) = self.private_target(target, key, "define")?;
+        self.settle_prototype(object)?;
         let record = *self.heap.object(object)?;
         let existing = self.heap.own_property(&record, atom);
         let (get, set) = match existing {
