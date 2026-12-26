@@ -2162,7 +2162,10 @@ impl Vm {
     }
 
     pub(crate) fn construct_receiver(&mut self, new_target: Value) -> VmResult<Value> {
-        let proto = self.get_named_uncached(new_target, crate::heap::names::PROTOTYPE)?;
+        let proto = match self.own_prototype_object(new_target) {
+            Some(proto) => proto,
+            None => self.get_named_uncached(new_target, crate::heap::names::PROTOTYPE)?,
+        };
         let proto = if proto.as_object().is_some() {
             proto
         } else {
@@ -2174,6 +2177,59 @@ impl Vm {
         Ok(Value::object(
             self.heap.alloc_object(proto, Kind::Ordinary)?,
         ))
+    }
+
+    /// The value of a function's own `prototype`, if it exists by now and is an object.
+    fn own_prototype_object(&self, function: Value) -> Option<Value> {
+        let record = self.heap.object(function.as_object()?).ok()?;
+        if !matches!(record.kind, Kind::Closure { .. }) {
+            return None;
+        }
+        let (slot, attrs) = self
+            .heap
+            .own_property(record, crate::heap::names::PROTOTYPE)?;
+        if attrs & crate::heap::ATTR_ACCESSOR != 0 {
+            return None;
+        }
+        let proto = self.heap.slot_value(record, slot).ok()?;
+        proto.as_object().map(|_| proto)
+    }
+
+    /// `new` on a function that needs nothing but its receiver and arguments in the new frame.
+    /// The result is `false`, with nothing done, for any other callee.
+    fn construct_plainly(&mut self, function: Value, window: usize, argc: usize) -> VmResult<bool> {
+        let Some(object) = function.as_object() else {
+            return Ok(false);
+        };
+        let Kind::Closure { code, env } = self.heap.object(object)?.kind else {
+            return Ok(false);
+        };
+        let Some(compiled) = self.codes.get(code as usize) else {
+            return Ok(false);
+        };
+        if compiled.frame_entry == FrameEntry::General
+            || compiled.is_arrow
+            || compiled.is_generator
+            || compiled.is_async
+            || compiled.is_method
+            || compiled.is_derived
+        {
+            return Ok(false);
+        }
+        let (frame_size, param_count) = (
+            usize::from(compiled.frame_size),
+            usize::from(compiled.param_count),
+        );
+        let receiver = self.construct_receiver(function)?;
+        *self
+            .stack
+            .get_mut(window)
+            .ok_or(Exn::Internal("receiver out of range"))? = receiver;
+        let mut frame = Self::new_frame(code, window, env, function, false);
+        frame.construct = receiver;
+        frame.new_target = function;
+        self.push_simple_frame(frame, argc, frame_size, param_count, false)?;
+        Ok(true)
     }
 
     /// `super[key]`: reads `key` from the prototype of the home object, with `this` as receiver.
@@ -3763,6 +3819,10 @@ impl Vm {
                     }
                     let argc = usize::from(argc);
                     let construct = matches!(*instr, Instr::New { .. });
+                    if construct && tri!(self.construct_plainly(function, window, argc)) {
+                        load_top!();
+                        continue;
+                    }
                     // The overwhelmingly common JS-to-JS call is an ordinary
                     // closure. Keep it on the interpreter's direct frame path
                     // rather than routing every call through invoke's native,

@@ -2602,7 +2602,8 @@ impl Heap {
         Ok((object.shape, count))
     }
 
-    /// Applies a cached add-property transition when the slot run already has room.
+    /// Applies a cached add-property transition. The result is `false`, with nothing changed, if
+    /// the object has no room for the property and gets none.
     #[inline]
     pub fn try_cached_add(
         &mut self,
@@ -2611,12 +2612,15 @@ impl Heap {
         slot: u32,
         value: Value,
     ) -> bool {
+        let Some(object) = self.objects.get(handle.0 as usize) else {
+            return false;
+        };
+        if slot >= object.slot_cap() && self.ensure_slot_capacity(handle, slot + 1).is_err() {
+            return false;
+        }
         let Some(object) = self.objects.get_mut(handle.0 as usize) else {
             return false;
         };
-        if slot >= object.slot_cap() {
-            return false;
-        }
         let Some(cell) = self.slots.get_mut((object.slots + slot) as usize) else {
             return false;
         };
