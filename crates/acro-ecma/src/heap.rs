@@ -1690,14 +1690,12 @@ impl Heap {
             return Ok(right);
         }
         if len < MIN_ROPE_UNITS {
-            let joined = self.flat(left)?.clone().concat(self.flat(right)?);
-            return self.alloc_string(joined);
+            return self.join_flat(left, right);
         }
         let latin1 = self.entry(left)?.is_latin1() && self.entry(right)?.is_latin1();
         let depth = 1 + self.rope_depth(left)?.max(self.rope_depth(right)?);
         if depth as usize > (len / ROPE_DEPTH_DIVISOR).max(MIN_ROPE_DEPTH) {
-            let joined = self.flat(left)?.clone().concat(self.flat(right)?);
-            return self.alloc_string(joined);
+            return self.join_flat(left, right);
         }
         self.push_string(StrEntry::Rope {
             left,
@@ -1706,6 +1704,13 @@ impl Heap {
             latin1,
             depth,
         })
+    }
+
+    fn join_flat(&mut self, left: StrRef, right: StrRef) -> HeapResult<StrRef> {
+        self.flatten(left)?;
+        self.flatten(right)?;
+        let joined = self.string(left)?.concat(self.string(right)?);
+        self.alloc_string(joined)
     }
 
     /// The number of rope nodes on the longest chain below `handle`; a flat string has none.
