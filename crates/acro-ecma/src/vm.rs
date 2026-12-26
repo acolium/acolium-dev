@@ -486,8 +486,10 @@ pub struct Vm {
     code_slots_claimed: usize,
     /// Slot capacity of the code tables, charged to the heap limit.
     code_table_capacity: usize,
-    /// Every module record, by index; the module map keeps them for the life of the runtime.
+    /// Every module record, by index. The module map keeps them as long as their realm lives.
     pub(crate) modules: Vec<crate::module::ModuleRecord>,
+    /// The places of modules that were freed, for new ones. It has room for every module.
+    pub(crate) free_modules: Vec<u32>,
     /// The module map: the record of each module key and module type in each realm, since a
     /// realm evaluates its own instance of a module. Host-registered module sources are under
     /// `module::ANY_REALM`.
@@ -516,7 +518,8 @@ struct VmRoots<'a> {
     realm_id: u16,
     realm_callers: &'a [u16],
     free_realms: &'a mut Vec<u16>,
-    module_map: &'a crate::module::ModuleMap,
+    module_map: &'a mut crate::module::ModuleMap,
+    free_modules: &'a mut Vec<u32>,
     host_handles: &'a mut [Option<Value>],
     exception: &'a mut Value,
     pending_completion: &'a mut Value,
@@ -644,8 +647,12 @@ impl Roots for VmRoots<'_> {
         visitor(self.cleanup_registry);
         visitor(self.cleanup_held);
         visitor(self.acc);
+        // Those of other realms are visited with their realm.
+        let current = self.realm_id;
         for module in self.modules.iter_mut() {
-            module.visit_values(visitor);
+            if module.realm == current || module.realm == crate::module::ANY_REALM {
+                module.visit_values(visitor);
+            }
         }
         for waiter in self.async_waiters.iter_mut() {
             waiter.visit_values(visitor);
@@ -701,6 +708,9 @@ impl Roots for VmRoots<'_> {
 
     fn visit_names(&mut self, names: &mut crate::heap::LiveNames) {
         self.visit(&mut |value| names.value(*value));
+        for module in self.modules.iter_mut() {
+            module.visit_values(&mut |value| names.value(*value));
+        }
         let inactive = self.realms.iter().flatten();
         for realm in
             core::iter::once(self.global_names).chain(inactive.map(|entry| &entry.global_names))
@@ -753,13 +763,9 @@ impl Roots for VmRoots<'_> {
         hold(0);
         hold(self.realm_id);
         self.realm_callers.iter().copied().for_each(&mut *hold);
-        // Modules are never unloaded, nor are the realms that loaded one.
-        self.module_map.keys().for_each(|key| hold(key.2));
-        let frames = self.frames.iter().map(|frame| frame.code);
-        let modules = self.modules.iter().filter_map(|m| m.pending_init_code());
-        frames
-            .chain(modules)
-            .filter_map(|code| self.code_realm(code))
+        self.frames
+            .iter()
+            .filter_map(|frame| self.code_realm(frame.code))
             .for_each(hold);
     }
 
@@ -770,10 +776,28 @@ impl Roots for VmRoots<'_> {
     fn visit_realm(&mut self, realm: u16, visitor: &mut dyn FnMut(&mut Value)) {
         if let Some(Some(entry)) = self.realms.get_mut(usize::from(realm)) {
             visit_realm_handles(&mut entry.realm, visitor);
+            for module in self.modules.iter_mut() {
+                if module.realm == realm {
+                    module.visit_values(visitor);
+                }
+            }
         }
     }
 
+    fn module_realm(&self, module: u32) -> Option<u16> {
+        let index = module & !crate::module::DEFERRED_NAMESPACE;
+        self.modules.get(index as usize).map(|module| module.realm)
+    }
+
     fn free_realms(&mut self, live: &[bool]) {
+        let is_dead = |realm: u16| live.get(usize::from(realm)) == Some(&false);
+        self.module_map.retain(|key, _| !is_dead(key.2));
+        for (index, module) in self.modules.iter_mut().enumerate() {
+            if is_dead(module.realm) {
+                module.free();
+                self.free_modules.push(index as u32);
+            }
+        }
         for (id, entry) in self.realms.iter_mut().enumerate() {
             if entry.is_some() && live.get(id) == Some(&false) {
                 *entry = None;
@@ -930,6 +954,7 @@ impl Vm {
             code_slots_claimed: 0,
             code_table_capacity: 0,
             modules: Vec::new(),
+            free_modules: Vec::new(),
             module_map: std::collections::HashMap::new(),
             module_loader: None,
             async_evaluation_count: 1,
@@ -1335,7 +1360,8 @@ impl Vm {
             realm_id: self.realm_id,
             realm_callers: &self.realm_callers,
             free_realms: &mut self.free_realms,
-            module_map: &self.module_map,
+            module_map: &mut self.module_map,
+            free_modules: &mut self.free_modules,
             host_handles: &mut self.host_handles,
             exception: &mut self.exception,
             pending_completion: &mut self.pending_completion,

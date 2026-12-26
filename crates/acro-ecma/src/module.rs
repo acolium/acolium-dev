@@ -84,6 +84,8 @@ enum Resolution {
 
 pub(crate) struct ModuleRecord {
     pub(crate) key: Rc<str>,
+    /// The realm that evaluates the module, which it is freed with, or `ANY_REALM`.
+    pub(crate) realm: u16,
     /// A synthetic module (JSON, text or bytes) whose only export is `default`.
     synthetic: bool,
     pub(crate) status: Status,
@@ -126,6 +128,7 @@ impl ModuleRecord {
     fn new(key: Rc<str>) -> Self {
         Self {
             key,
+            realm: ANY_REALM,
             synthetic: false,
             status: Status::New,
             requests: Vec::new(),
@@ -154,6 +157,11 @@ impl ModuleRecord {
             pending_async: 0,
             error: None,
         }
+    }
+
+    /// Leaves an empty record in its place.
+    pub(crate) fn free(&mut self) {
+        *self = Self::new(Rc::from(""));
     }
 
     /// The code that initializes the environment while it has not run yet. Once it has, the
@@ -214,6 +222,21 @@ impl Vm {
             .ok_or(Exn::Internal("module index"))
     }
 
+    fn add_module(&mut self, record: ModuleRecord) -> VmResult<u32> {
+        if let Some(index) = self.free_modules.pop() {
+            *self.module_mut(index)? = record;
+            return Ok(index);
+        }
+        let index = u32::try_from(self.modules.len()).map_err(|_| Exn::OutOfMemory)?;
+        self.modules.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+        self.modules.push(record);
+        // The collector allocates nothing when it frees modules.
+        self.free_modules
+            .try_reserve(self.modules.len())
+            .map_err(|_| Exn::OutOfMemory)?;
+        Ok(index)
+    }
+
     fn syntax_error(&mut self, message: &str) -> Exn {
         self.throw_error(ErrorKind::Syntax, message)
     }
@@ -269,7 +292,6 @@ impl Vm {
         };
         let source = crate::function_source(&templates, text);
         let code = crate::register(self, templates, source.as_ref()).map_err(Exn::from)?;
-        let index = u32::try_from(self.modules.len()).map_err(|_| Exn::OutOfMemory)?;
         let mut record = ModuleRecord::new(key);
         record.status = Status::New;
         record.requests = module.requests;
@@ -281,8 +303,8 @@ impl Vm {
         record.init_code = code;
         record.has_await = module.has_await;
         record.cells = vec![Cell::Unresolved; record.imports.len()];
-        self.modules.push(record);
-        Ok(index)
+        record.realm = self.realm_id;
+        self.add_module(record)
     }
 
     /// A JSON module: its source parsed as JSON is the value of its `default` export.
@@ -307,7 +329,6 @@ impl Vm {
         let value = self.native_roots.pop().unwrap_or(Value::UNDEFINED);
         let env = env.map_err(Exn::from)?;
         self.heap.env_set(env, 0, value).map_err(Exn::from)?;
-        let index = u32::try_from(self.modules.len()).map_err(|_| Exn::OutOfMemory)?;
         let mut record = ModuleRecord::new(key);
         record.synthetic = true;
         record.status = Status::Evaluated;
@@ -325,8 +346,8 @@ impl Vm {
         }];
         record.env = Value::object(env);
         record.async_order = AsyncOrder::Done;
-        self.modules.push(record);
-        Ok(index)
+        record.realm = self.realm_id;
+        self.add_module(record)
     }
 
     /// The default export of a bytes module: a Uint8Array over an immutable ArrayBuffer that
@@ -441,13 +462,12 @@ impl Vm {
             .add_property_with(object, crate::heap::names::MODULE_SOURCE_CLASS, name, 0)
             .map_err(Exn::from)?;
         let key: Rc<str> = Rc::from(key);
-        let index = u32::try_from(self.modules.len()).map_err(|_| Exn::OutOfMemory)?;
         let mut record = ModuleRecord::new(Rc::clone(&key));
         record.synthetic = true;
         record.status = Status::Evaluated;
         record.async_order = AsyncOrder::Done;
         record.source_object = Value::object(object);
-        self.modules.push(record);
+        let index = self.add_module(record)?;
         self.module_map.insert((key, None, ANY_REALM), index);
         Ok(())
     }
@@ -1626,7 +1646,7 @@ pub(crate) fn namespace_module(vm: &Vm, object: ObjRef) -> Option<u32> {
 
 /// The bit of a namespace object's payload that marks the deferred namespace of `import defer`;
 /// the other bits are the module's index.
-const DEFERRED_NAMESPACE: u32 = 1 << 31;
+pub(crate) const DEFERRED_NAMESPACE: u32 = 1 << 31;
 
 /// The module of a namespace payload, and whether the namespace is deferred.
 fn split_namespace(payload: u32) -> (u32, bool) {

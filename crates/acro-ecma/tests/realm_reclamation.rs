@@ -144,7 +144,7 @@ fn a_waiting_caller_keeps_its_realm() {
 }
 
 #[test]
-fn a_realm_that_loaded_a_module_keeps_it() {
+fn a_module_keeps_its_realm() {
     let mut runtime = runtime();
     runtime.set_module_loader(Box::new(|specifier, _| {
         Ok(ModuleSource {
@@ -161,4 +161,95 @@ fn a_realm_that_loaded_a_module_keeps_it() {
         runtime.eval("new ShadowRealm(); 0").expect("creates");
         assert_eq!(text(&mut runtime, "next()"), format!("{round}1"));
     }
+}
+
+/// Modules of a realm go with it, also when they form a cycle, have failed or still wait.
+#[test]
+fn modules_are_freed_with_their_realm() {
+    let mut runtime = runtime();
+    runtime.set_module_loader(Box::new(|specifier, _| {
+        let source = match specifier {
+            "plain" => "export const x = 1, f = () => x;",
+            "cycle" => "import { b } from 'other'; export let a = 1; export const f = () => a + b;",
+            "other" => "import { a } from 'cycle'; export let b = 2; export const g = () => a;",
+            "waits" => "export let x = 1; await new Promise(() => {}); x = 2;",
+            "defers" => "import defer * as ns from 'plain'; export const f = () => ns.x;",
+            "throws" => "export let x; throw new Error('failed');",
+            "data" => "[1, 2]",
+            _ => "import * as ns from 'cycle'; export const f = () => Object.keys(ns).join();",
+        };
+        Ok(ModuleSource {
+            key: specifier.to_owned(),
+            source: source.as_bytes().to_vec(),
+        })
+    }));
+    for (specifier, name) in [
+        ("plain", "f"),
+        ("cycle", "f"),
+        ("waits", "x"),
+        ("defers", "f"),
+        ("throws", "x"),
+        ("namespace", "f"),
+        ("missing name", "nope"),
+    ] {
+        let import = format!(
+            "new ShadowRealm().importValue('{specifier}', '{name}').then(() => {{}}, () => {{}}); 0"
+        );
+        for _ in 0..3 {
+            runtime.eval(&import).expect("imports");
+        }
+        let (bytes, objects) = used(&mut runtime);
+        for _ in 0..30 {
+            runtime.eval(&import).expect("imports");
+        }
+        let (after, objects_after) = used(&mut runtime);
+        assert_eq!(objects_after, objects, "{specifier}");
+        assert!(after < bytes + bytes / 2, "{specifier}: {bytes} to {after}");
+    }
+    // Amid all that, a module that is still in use, and the main realm's own.
+    runtime
+        .eval(
+            "var kept = {}, main;
+            new ShadowRealm().importValue('namespace', 'f').then((f) => { kept.names = f; });
+            new ShadowRealm().importValue('defers', 'f').then((f) => { kept.deferred = f; });
+            import('cycle').then((ns) => { main = ns; }); 0",
+        )
+        .expect("imports");
+    for _ in 0..4 {
+        runtime
+            .eval("for (let i = 0; i < 3; i++) new ShadowRealm().importValue('plain', 'f'); 0")
+            .expect("imports");
+        runtime.collect_garbage();
+        assert_eq!(
+            text(
+                &mut runtime,
+                "[(0, kept.names)(), (0, kept.deferred)(), main.f(), main.a].join()"
+            ),
+            "a,f,1,3,1"
+        );
+    }
+}
+
+/// A module in a realm that is not running keeps the symbol it threw, while others are freed.
+#[test]
+fn a_failed_module_keeps_a_thrown_symbol() {
+    let mut runtime = runtime();
+    runtime.set_module_loader(Box::new(|specifier, _| {
+        Ok(ModuleSource {
+            key: specifier.to_owned(),
+            source: b"export let x; throw Symbol('mine');".to_vec(),
+        })
+    }));
+    let source = "var other = new ShadowRealm(), said = '';
+        var load = `import('m').catch((error) => { globalThis.said = typeof error + error.description; }); 0`;
+        other.evaluate(load); 0";
+    runtime.eval(source).expect("loads");
+    runtime
+        .eval("for (let i = 0; i < 20000; i++) Symbol('other ' + i); 0")
+        .expect("makes symbols");
+    runtime.collect_garbage();
+    runtime
+        .eval("for (let i = 0; i < 500; i++) Symbol('new ' + i); other.evaluate('said = 0'); other.evaluate(load); 0")
+        .expect("loads again");
+    assert_eq!(text(&mut runtime, "other.evaluate('said')"), "symbolmine");
 }

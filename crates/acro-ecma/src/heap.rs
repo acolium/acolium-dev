@@ -1141,6 +1141,11 @@ pub trait Roots {
     /// The realms that live whatever the heap refers to.
     fn held_realms(&self, _hold: &mut dyn FnMut(u16)) {}
 
+    /// The realm of a module, given its namespace object's index.
+    fn module_realm(&self, _module: u32) -> Option<u16> {
+        None
+    }
+
     fn code_realm(&self, _code: u32) -> Option<u16> {
         None
     }
@@ -1149,7 +1154,8 @@ pub trait Roots {
     /// that something alive belongs to: when marking, and again when forwarding.
     fn visit_realm(&mut self, _realm: u16, _visitor: &mut dyn FnMut(&mut Value)) {}
 
-    /// Called after forwarding, with whether each realm lives. Nothing refers to the others.
+    /// Called when object marking is complete, with whether each realm lives. Nothing refers to
+    /// the others, or to their modules.
     fn free_realms(&mut self, _live: &[bool]) {}
 
     /// External bytes freed by `visit_code` since the last call, released after collection.
@@ -3218,6 +3224,7 @@ impl Heap {
                     | Kind::RegExp { realm, .. }
                     | Kind::ShadowRealm { realm } => Some(realm),
                     Kind::Closure { code, .. } => roots.code_realm(code),
+                    Kind::ModuleNamespace(module) => roots.module_realm(module),
                     _ => None,
                 };
                 if let Some(realm) = realm {
@@ -3326,6 +3333,9 @@ impl Heap {
                     }
                 }
             }
+        }
+        if realm_count != 0 {
+            roots.free_realms(&realms.live);
         }
         roots.visit_code(&closure_codes, &mut |value| {
             marker.value(*value);
@@ -3568,9 +3578,6 @@ impl Heap {
         roots.visit(&mut |value| *value = forwarding.value(*value));
         for (realm, _) in realms.live.iter().enumerate().filter(|(_, live)| **live) {
             roots.visit_realm(realm as u16, &mut |value| *value = forwarding.value(*value));
-        }
-        if realm_count != 0 {
-            roots.free_realms(&realms.live);
         }
         roots.visit_code(&closure_codes, &mut |value| {
             *value = forwarding.value(*value);
