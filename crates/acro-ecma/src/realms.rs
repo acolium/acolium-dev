@@ -23,8 +23,11 @@ pub(crate) struct InactiveRealm {
     pub(crate) global_names: GlobalNames,
 }
 
+/// The method that Temporal adds to `Date.prototype`.
+const TO_TEMPORAL_INSTANT: &str = "toTemporalInstant";
+
 /// A global that the host defined, which every realm the host creates later also gets.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum HostGlobal {
     /// A function that runs a string as a script of its realm.
     ScriptEvaluator,
@@ -223,7 +226,13 @@ impl Vm {
         Ok(())
     }
 
+    /// Defines the global `name` as `kind`. When any property it needs is refused, it throws a
+    /// TypeError before it changes the realm.
     fn install_host_global(&mut self, name: &str, kind: HostGlobal) -> VmResult<()> {
+        self.check_host_property(self.realm.global, name)?;
+        if kind == HostGlobal::Temporal && !self.realm.temporal_defined {
+            self.check_host_property(self.realm.date_proto, TO_TEMPORAL_INSTANT)?;
+        }
         let value = match kind {
             HostGlobal::ScriptEvaluator => {
                 self.bound_native(Native::HostEvalScript, Value::UNDEFINED, &[])?
@@ -249,7 +258,12 @@ impl Vm {
                     let (namespace, protos) = crate::builtins::temporal_namespace(self)?;
                     let method = crate::builtins::date_to_temporal_instant(self)?;
                     let proto = self.realm.date_proto;
-                    self.define_host_property(proto, "toTemporalInstant", Value::object(method))?;
+                    self.define_host_property(
+                        proto,
+                        TO_TEMPORAL_INSTANT,
+                        Value::object(method),
+                        false,
+                    )?;
                     self.realm.temporal = namespace;
                     self.realm.temporal_protos = protos;
                     self.realm.temporal_defined = true;
@@ -268,20 +282,45 @@ impl Vm {
                 Value::object(self.realm.intl)
             }
         };
-        self.define_host_property(self.realm.global, name, value)
+        self.define_host_property(self.realm.global, name, value, false)
+    }
+
+    /// Throws a TypeError when [`Self::define_host_property`] would be refused: the object has a
+    /// property `name` that is not configurable, or has none and takes no new ones.
+    fn check_host_property(&mut self, object: ObjRef, name: &str) -> VmResult<()> {
+        let key = self.heap.intern_str(name)?;
+        let record = *self.heap.object(object)?;
+        let refused = match self.heap.own_property(&record, key) {
+            Some((_, attributes)) => attributes & crate::heap::ATTR_CONFIGURABLE == 0,
+            None => record.non_extensible(),
+        };
+        if refused {
+            let message = format!("Cannot define the host property {name}");
+            return Err(self.throw_error(ErrorKind::Type, &message));
+        }
+        Ok(())
     }
 
     /// Defines a writable and configurable property, or defines it again.
-    fn define_host_property(&mut self, object: ObjRef, name: &str, value: Value) -> VmResult<()> {
+    pub(crate) fn define_host_property(
+        &mut self,
+        object: ObjRef,
+        name: &str,
+        value: Value,
+        enumerable: bool,
+    ) -> VmResult<()> {
         let key = self.heap.intern_str(name)?;
         let descriptor = PropertyDescriptor {
             value: Some(value),
             writable: Some(true),
-            enumerable: Some(false),
+            enumerable: Some(enumerable),
             configurable: Some(true),
             ..PropertyDescriptor::default()
         };
-        self.define_property(object, Key::Atom(key), descriptor)?;
+        if !self.define_property(object, Key::Atom(key), descriptor)? {
+            let message = format!("Cannot define the host property {name}");
+            return Err(self.throw_error(ErrorKind::Type, &message));
+        }
         Ok(())
     }
 

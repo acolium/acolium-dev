@@ -563,12 +563,9 @@ impl Runtime {
         memory: &SharedMemory,
     ) -> Result<(), EvalError> {
         let vm = &mut self.vm;
-        let defined = vm.shared_array_buffer(memory).and_then(|buffer| {
-            let atom = vm.heap.intern_str(name)?;
-            vm.heap
-                .add_property_with(vm.realm.global, atom, buffer, heap::ATTR_DEFAULT)?;
-            Ok(())
-        });
+        let defined = vm
+            .shared_array_buffer(memory)
+            .and_then(|buffer| vm.define_host_property(vm.realm.global, name, buffer, true));
         defined.map_err(|error| self.execution_error(error))
     }
 

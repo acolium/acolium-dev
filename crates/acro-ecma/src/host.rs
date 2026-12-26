@@ -6,7 +6,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::builtins::Native;
-use crate::heap;
 use crate::shared_memory::SharedMemory;
 use crate::string::JsStr;
 use crate::value::Value;
@@ -153,16 +152,10 @@ impl Vm {
         self.host_functions
             .try_reserve(1)
             .map_err(|_| Exn::OutOfMemory)?;
-        self.host_functions.push(Rc::new(RefCell::new(function)));
         let bound = [Value::number(f64::from(index))];
         let value = self.bound_native(Native::HostFunction, Value::UNDEFINED, &bound)?;
-        let atom = self.heap.intern_str(name)?;
-        self.heap.add_property_with(
-            self.realm.global,
-            atom,
-            value,
-            heap::ATTR_WRITABLE | heap::ATTR_CONFIGURABLE,
-        )?;
+        self.define_host_property(self.realm.global, name, value, false)?;
+        self.host_functions.push(Rc::new(RefCell::new(function)));
         Ok(())
     }
 
