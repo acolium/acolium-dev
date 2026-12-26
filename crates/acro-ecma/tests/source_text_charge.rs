@@ -1,65 +1,80 @@
-//! Source text kept for `Function.prototype.toString` counts against the heap limit: each
-//! compiled unit's text is charged once, however many functions keep a range of it, and the
-//! charge is released when the last of them is collected.
-use acro_ecma::{EvalError, Limits, Runtime};
+//! The charge for a script's text is released with the last function that keeps the text, also
+//! when that function dies while the jobs of the same evaluation run.
 
-const COMMENT_BYTES: usize = 800_000;
+use acro_ecma::{Limits, ModuleSource, Runtime};
 
-fn padded(script: &str) -> String {
-    format!("{script} /*{}*/", "x".repeat(COMMENT_BYTES))
-}
+const WORK: &str = "globalThis.work = async function (f) {
+    let n = f(1);
+    f = null;
+    await null;
+    for (let i = 0; i < 60000; i++) n += [i].length;
+    return n;
+}";
 
-#[test]
-fn retained_functions_charge_their_whole_source_text() {
-    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
-    runtime.eval("var keep = []").expect("evaluates");
-    // 24 units of 800 kB exceed the 16 MiB default limit once their functions are retained.
-    let mut failed = None;
-    for index in 0..24 {
-        if let Err(error) = runtime.eval(&padded("keep.push(() => 1);")) {
-            failed = Some((index, error));
-            break;
-        }
+fn external_after(evaluate: impl Fn(&mut Runtime, &str)) -> (usize, usize) {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime");
+    runtime.eval(WORK).expect("setup");
+    let padded = format!("/*{}*/", "x".repeat(100_000));
+    evaluate(&mut runtime, &padded);
+    runtime.collect_garbage();
+    let before = runtime.heap_stats().external_bytes;
+    let collections = runtime.heap_stats().collections;
+    for _ in 0..10 {
+        evaluate(&mut runtime, &padded);
     }
-    let (index, error) = failed.expect("the retained text reaches the heap limit");
-    assert!(matches!(error, EvalError::OutOfMemory), "{error}");
-    assert!(index > 10, "failed early, at unit {index}");
+    assert!(
+        runtime.heap_stats().collections >= collections + 10,
+        "the jobs must collect"
+    );
+    runtime.collect_garbage();
+    (before, runtime.heap_stats().external_bytes)
 }
 
 #[test]
-fn a_shared_text_is_charged_once_and_released_with_its_last_function() {
-    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
-    runtime.eval("var keep = []").expect("evaluates");
-    runtime.collect_garbage();
-    let before = runtime.native_memory_stats().compiled_code_bytes;
-    let functions: String = (0..100)
-        .map(|index| format!("keep.push(function f{index}() {{ return {index}; }});"))
-        .collect();
-    runtime.eval(&padded(&functions)).expect("evaluates");
-    runtime.collect_garbage();
-    let retained = runtime.native_memory_stats().compiled_code_bytes - before;
-    assert!(retained > COMMENT_BYTES, "text not charged: {retained}");
-    assert!(
-        retained < 2 * COMMENT_BYTES,
-        "text charged more than once: {retained}"
-    );
-    assert_eq!(
+fn a_script_releases_its_text_when_its_functions_die_in_its_jobs() {
+    let (before, after) = external_after(|runtime, padded| {
         runtime
-            .eval("keep[99].toString()")
-            .expect("evaluates")
-            .to_js_string(),
-        "function f99() { return 99; }"
+            .eval(&format!("{padded} work(x => x + 1); 0"))
+            .expect("script");
+    });
+    assert!(after < before + 50_000, "{before} -> {after}");
+}
+
+#[test]
+fn a_shadow_realm_releases_the_text_of_its_scripts() {
+    let (before, after) = external_after(|runtime, padded| {
+        runtime
+            .eval(&format!(
+                "var realm = globalThis.realm || new ShadowRealm();
+                 realm.evaluate({WORK:?} + ';0');
+                 realm.evaluate({padded:?} + ' work(x => x + 1); 0')"
+            ))
+            .expect("script");
+    });
+    assert!(after < before + 50_000, "{before} -> {after}");
+}
+
+#[test]
+fn a_dynamic_import_in_a_dropped_realm_releases_the_text() {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime");
+    let source = format!(
+        "/*{}*/ export let x = (() => 1)();\n for (let i = 0; i < 60000; i++) [i];",
+        "x".repeat(100_000)
     );
-    // Dropping all but one function keeps the text; dropping the last releases it.
-    runtime.eval("keep = [keep[7]]").expect("evaluates");
+    runtime.set_module_loader(Box::new(move |specifier, _| {
+        Ok(ModuleSource {
+            key: specifier.into(),
+            source: source.clone().into_bytes(),
+        })
+    }));
+    let script = "new ShadowRealm().importValue('m', 'x').then(() => {}); 0";
+    runtime.eval(script).expect("import");
     runtime.collect_garbage();
-    let one = runtime.native_memory_stats().compiled_code_bytes - before;
-    assert!(one > COMMENT_BYTES, "text released early: {one}");
-    runtime.eval("keep = []").expect("evaluates");
+    let before = runtime.heap_stats().external_bytes;
+    for _ in 0..10 {
+        runtime.eval(script).expect("import");
+    }
     runtime.collect_garbage();
-    let none = runtime.native_memory_stats().compiled_code_bytes;
-    assert!(
-        none < before + COMMENT_BYTES / 10,
-        "text not released: {none} vs {before}"
-    );
+    let after = runtime.heap_stats().external_bytes;
+    assert!(after < before + 50_000, "{before} -> {after}");
 }

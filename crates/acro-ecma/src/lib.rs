@@ -869,7 +869,7 @@ impl Runtime {
             }
             self.vm.compiled_names = Vec::new();
         }
-        let registered = register(&mut self.vm, templates, text.as_ref()).map_err(Self::map_fault);
+        let registered = register(&mut self.vm, templates, text).map_err(Self::map_fault);
         if let Some(profile) = profile.as_mut() {
             profile.checkpoint(EvalPhase::Register);
         }
@@ -1061,14 +1061,17 @@ fn function_source(templates: &[bytecode::CodeTemplate], text: &str) -> Option<s
 
 /// Installs compiled templates, charging their shared source text once against the heap limit.
 /// The last of its functions to be freed releases that charge.
+///
+/// It takes the text, because the code that is freed last recognizes itself by holding the only
+/// reference to it. A reference elsewhere would keep the charge forever.
 fn register(
     vm: &mut Vm,
     templates: Vec<bytecode::CodeTemplate>,
-    source: Option<&std::rc::Rc<str>>,
+    source: Option<std::rc::Rc<str>>,
 ) -> Result<u32, heap::Fault> {
-    let text_bytes = source.map_or(0, |text| text.len());
+    let text_bytes = source.as_ref().map_or(0, |text| text.len());
     vm.heap.charge_external(text_bytes)?;
-    let registered = register_codes(vm, templates, source);
+    let registered = register_codes(vm, templates, source.as_ref());
     if registered.is_err() {
         // The released codes did not free the text: `source` still refers to it.
         vm.heap.release_external(text_bytes);
@@ -1385,7 +1388,7 @@ pub(crate) fn direct_eval(
     drop(body);
     let declarations = take_globals(&mut templates);
     let text = function_source(&templates, &source);
-    let code = register(vm, templates, text.as_ref()).map_err(|fault| match fault {
+    let code = register(vm, templates, text).map_err(|fault| match fault {
         heap::Fault::OutOfMemory | heap::Fault::StringTooLong => Exn::OutOfMemory,
         heap::Fault::Internal(message) => Exn::Internal(message),
     })?;
@@ -1438,7 +1441,7 @@ fn run_global_script(
     drop(body);
     let declarations = take_globals(&mut templates);
     let text = function_source(&templates, text);
-    let script = register(vm, templates, text.as_ref()).map_err(|fault| match fault {
+    let script = register(vm, templates, text).map_err(|fault| match fault {
         heap::Fault::OutOfMemory | heap::Fault::StringTooLong => Exn::OutOfMemory,
         heap::Fault::Internal(message) => Exn::Internal(message),
     })?;
@@ -1472,7 +1475,7 @@ mod allocation_regressions {
         let before = vm.heap.stats().external_bytes;
         // A text that leaves no room for the code: its charge succeeds, installing fails.
         let text: Rc<str> = Rc::from("x".repeat(vm.heap.available_bytes() - 8));
-        assert!(register(vm, templates, Some(&text)).is_err());
+        assert!(register(vm, templates, Some(std::rc::Rc::clone(&text))).is_err());
         assert_eq!(vm.heap.stats().external_bytes, before);
     }
 
