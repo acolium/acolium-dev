@@ -115,6 +115,11 @@ pub mod names {
     pub const ASYNC_DISPOSE: Atom = Atom(46);
     /// The `[[ModuleSourceClassName]]` slot of a module source object.
     pub const MODULE_SOURCE_CLASS: Atom = Atom(47);
+    /// The two identifiers that are canonical numeric strings, which a typed array never has as
+    /// properties. They are created last.
+    pub const NUMERIC: [&str; 2] = ["NaN", "Infinity"];
+    pub const NAN: Atom = Atom(48);
+    pub const INFINITY: Atom = Atom(49);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -226,6 +231,9 @@ impl AtomTable {
             let _ = table.new_symbol(Some(JsStr::from_str_lossless(description)), usize::MAX);
         }
         let _ = table.new_private_symbol(usize::MAX);
+        for name in names::NUMERIC {
+            let _ = table.intern_within(JsStr::from_str_lossless(name), usize::MAX);
+        }
         table.built_in = table.names.len();
         table
     }

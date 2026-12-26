@@ -1309,9 +1309,15 @@ impl Vm {
         site: Option<&Cell<Ic>>,
     ) -> VmResult<Value> {
         let receiver = *self.heap.object(start)?;
+        let numeric = matches!(atom, names::NAN | names::INFINITY);
+        // The caches do not know a typed array, which treats these names as invalid indices.
+        let site = site.filter(|_| !numeric);
         let mut current = start;
         for depth in 0..MAX_PROTO_DEPTH {
             let record = *self.heap.object(current)?;
+            if numeric && matches!(record.kind, Kind::TypedArray { .. }) {
+                return Ok(Value::UNDEFINED);
+            }
             if let Kind::Proxy { .. } | Kind::ModuleNamespace(_) = record.kind {
                 return crate::proxy::get(self, current, Key::Atom(atom), target);
             }
@@ -1552,6 +1558,15 @@ impl Vm {
             return self.put_primitive(target, Key::Atom(atom), value);
         };
         let mut record = *self.heap.object(object)?;
+        // A typed array takes these names for invalid indices, so the caches must not learn them.
+        let numeric = matches!(atom, names::NAN | names::INFINITY);
+        let site = site.filter(|_| !numeric);
+        if numeric {
+            if let Some(stored) = crate::typed_array::set_key(self, object, Key::Atom(atom), value)?
+            {
+                return Ok(stored);
+            }
+        }
         // An array's length is not a plain slot: assigning it truncates or extends the elements.
         if atom == names::LENGTH && matches!(record.kind, Kind::Array) {
             return self.set_array_length(object, value);
