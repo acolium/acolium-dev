@@ -138,3 +138,61 @@ fn searches_in_ascending_order_continue_from_the_last() {
     let value = runtime.eval(source).expect("within the budget");
     assert_eq!(value.to_js_string(), "7998000,5,a");
 }
+
+#[test]
+fn searches_within_one_long_segment_do_not_repeat_the_scan() {
+    for (granularity, text) in [
+        ("word", "'a'.repeat(20000)"),
+        ("sentence", "'a'.repeat(20000)"),
+        ("grapheme", "'a' + '\\u0301'.repeat(19999)"),
+    ] {
+        // Scanning the segment for each index would take 400,000,000 steps.
+        let mut runtime = segments_with_budget(1_500_000, granularity, text);
+        let source = "let sum = 0;
+            for (let index = 0; index < text.length; index += 5) {
+                sum += segments.containing(text.length - 1 - index).index;
+            }
+            sum + ' ' + (segments.containing(7).segment === text)";
+        let value = runtime.eval(source).expect("within the budget");
+        assert_eq!(value.to_js_string(), "0 true", "{granularity}");
+    }
+}
+
+/// The segment found last is reused, so an index in any order, a collection in between and a
+/// change to an earlier result must all leave the answers those of a plain iteration.
+#[test]
+fn searches_in_any_order_agree_with_iteration() {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+    runtime.define_intl("Intl").expect("Intl");
+    runtime
+        .eval(
+            "var text = 'Hi there, e\\u0301\\u0302a. 3.5 is\\r\\nnext! \\ud83d\\udc68\\u200d\\ud83d\\udc69 can\\'t';
+            var kinds = ['grapheme', 'word', 'sentence'].map((granularity) => {
+                var segments = new Intl.Segmenter('en', { granularity }).segment(text);
+                return { segments, all: [...segments] };
+            });
+            var seed = 1, wrong = [], previous;
+            function search() {
+                for (var { segments, all } of kinds) {
+                    seed = (seed * 48271) % 2147483647;
+                    var index = seed % text.length;
+                    var found = segments.containing(index);
+                    var expected = all.findLast((data) => data.index <= index);
+                    if (JSON.stringify(found) !== JSON.stringify(expected)) wrong.push(index);
+                    if (found === previous || segments.containing(index) === found) wrong.push('same');
+                    previous = found;
+                    found.segment = 'changed';
+                    found.index = -1;
+                }
+            }",
+        )
+        .expect("setup");
+    for _ in 0..60 {
+        runtime
+            .eval("for (let i = 0; i < 5; i++) search();")
+            .expect("search");
+        runtime.collect_garbage();
+    }
+    let wrong = runtime.eval("wrong.join()").expect("result");
+    assert_eq!(wrong.to_js_string(), "");
+}

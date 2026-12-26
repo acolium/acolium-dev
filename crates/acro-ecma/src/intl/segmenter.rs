@@ -427,17 +427,23 @@ fn flat(vm: &mut Vm, string: Value) -> VmResult<&JsStr> {
     Ok(vm.heap.flat(string)?)
 }
 
-/// CreateSegmentDataObject.
+/// The text of the segment from `start` to `end`.
+fn segment_text(vm: &mut Vm, string: Value, start: usize, end: usize) -> VmResult<Value> {
+    let text = flat(vm, string)?;
+    let units: Vec<u16> = (start..end).filter_map(|index| text.unit(index)).collect();
+    vm.charge_native_work(units.len() as u64)?;
+    vm.alloc_string_value(JsStr::from_units(&units))
+}
+
+/// CreateSegmentDataObject, for the segment with the text `segment` that starts at `start`.
 fn segment_data(
     vm: &mut Vm,
     string: Value,
     granularity: usize,
-    (start, end, word): (usize, usize, bool),
+    segment: Value,
+    start: usize,
+    word: bool,
 ) -> VmResult<Value> {
-    let text = flat(vm, string)?;
-    let units: Vec<u16> = (start..end).filter_map(|index| text.unit(index)).collect();
-    vm.charge_native_work(units.len() as u64)?;
-    let segment = vm.alloc_string_value(JsStr::from_units(&units))?;
     let mut entries = vec![
         ("segment", segment),
         ("index", Value::number(start as f64)),
@@ -456,7 +462,9 @@ fn wrong_receiver(vm: &mut Vm, method: &str) -> Exn {
 
 /// Runs the Segmenter function `op`. A Segments object has the slots string, granularity, whether
 /// the locale is Greek, and the start of the segment found last, from where the next search goes
-/// on; an iterator has its position in place of the last.
+/// on. Then come the rest of that segment: its end, whether it is like a word, and its text, which
+/// is undefined before the first search. An iterator has only the first four, with its position in
+/// place of the start.
 pub(super) fn dispatch(vm: &mut Vm, op: Op, this: Value, args: &[Value]) -> VmResult<Value> {
     match op {
         Op::SegmenterCtor => construct(vm, args),
@@ -466,7 +474,9 @@ pub(super) fn dispatch(vm: &mut Vm, op: Op, this: Value, args: &[Value]) -> VmRe
             };
             let string = vm.coerce_string_value(arg(args, 0))?;
             let proto = vm.realm.intl_protos[usize::from(SEGMENTS)];
-            let slots = [string, slots[1], slots[2], Value::number(0.0)];
+            let zero = Value::number(0.0);
+            let undefined = Value::UNDEFINED;
+            let slots = [string, slots[1], slots[2], zero, zero, undefined, undefined];
             super::alloc(vm, SEGMENTS, proto, &slots)
         }
         Op::SegmenterResolvedOptions => {
@@ -492,17 +502,32 @@ pub(super) fn dispatch(vm: &mut Vm, op: Op, this: Value, args: &[Value]) -> VmRe
             }
             let granularity = index_at(&slots, 1);
             let greek = slots[2] == Value::bool(true);
+            let index = index as usize;
             let known = index_at(&slots, 3);
-            let found = scan(vm, slots[0], |scanner| {
-                segment_with(scanner, index as usize, known, granularity, greek)
+            // Another index in the segment found last needs no search.
+            if !slots[6].is_undefined() && (known..index_at(&slots, 4)).contains(&index) {
+                let word = slots[5] == Value::bool(true);
+                return segment_data(vm, slots[0], granularity, slots[6], known, word);
+            }
+            let (start, end, word) = scan(vm, slots[0], |scanner| {
+                segment_with(scanner, index, known, granularity, greek)
             })?;
-            set_slot(vm, this, 3, Value::number(found.0 as f64))?;
-            segment_data(vm, slots[0], granularity, found)
+            let segment = segment_text(vm, slots[0], start, end)?;
+            for (slot, value) in [
+                (3, Value::number(start as f64)),
+                (4, Value::number(end as f64)),
+                (5, Value::bool(word)),
+                (6, segment),
+            ] {
+                set_slot(vm, this, slot, value)?;
+            }
+            segment_data(vm, slots[0], granularity, segment, start, word)
         }
         Op::SegmentsIterator => {
             let Some(mut slots) = super::slots(vm, this, SEGMENTS)? else {
                 return Err(wrong_receiver(vm, "[Symbol.iterator]"));
             };
+            slots.truncate(4);
             slots[3] = Value::number(0.0);
             let proto = vm.realm.intl_protos[usize::from(SEGMENT_ITERATOR)];
             super::alloc(vm, SEGMENT_ITERATOR, proto, &slots)
@@ -522,7 +547,8 @@ pub(super) fn dispatch(vm: &mut Vm, op: Op, this: Value, args: &[Value]) -> VmRe
                 segment_end(scanner, start, granularity, greek)
             })?;
             set_slot(vm, this, 3, Value::number(end as f64))?;
-            let data = segment_data(vm, slots[0], granularity, (start, end, word))?;
+            let segment = segment_text(vm, slots[0], start, end)?;
+            let data = segment_data(vm, slots[0], granularity, segment, start, word)?;
             iter_result(vm, data, false)
         }
     }
