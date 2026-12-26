@@ -1173,7 +1173,7 @@ impl Vm {
     #[inline]
     pub(crate) fn safepoint(&mut self, acc: &mut Value) {
         if self.at_safepoint() {
-            self.collect_now(acc);
+            self.collect_at_safepoint(acc);
         }
     }
 
@@ -1190,12 +1190,16 @@ impl Vm {
     /// RegExp object that adds an expression is an allocation.
     #[inline]
     fn collection_is_due(&self) -> bool {
-        self.heap.above_threshold()
-            || self.regexp_entries.len()
-                >= self
-                    .regexp_entries_at_last_collection
-                    .max(MIN_REGEXP_GROWTH)
-                    .saturating_mul(2)
+        self.heap.above_threshold() || self.has_many_regexps()
+    }
+
+    #[inline]
+    fn has_many_regexps(&self) -> bool {
+        self.regexp_entries.len()
+            >= self
+                .regexp_entries_at_last_collection
+                .max(MIN_REGEXP_GROWTH)
+                .saturating_mul(2)
     }
 
     #[must_use]
@@ -1336,6 +1340,17 @@ impl Vm {
     }
 
     pub fn collect_now(&mut self, acc: &mut Value) {
+        self.collect_if(acc, false);
+    }
+
+    /// Collects at a safepoint. If it is only the size of the heap that asks for it, nothing is
+    /// freed when little is dead; see [`Heap::collect_if`].
+    fn collect_at_safepoint(&mut self, acc: &mut Value) {
+        let worth_it = self.heap.above_threshold() && !self.has_many_regexps();
+        self.collect_if(acc, worth_it);
+    }
+
+    fn collect_if(&mut self, acc: &mut Value, worth_it: bool) {
         let live_end = self.live_stack_end();
         self.stack.truncate(live_end);
         let mut roots = VmRoots {
@@ -1375,8 +1390,12 @@ impl Vm {
         // A skipped collection leaves the heap intact; later allocations then report
         // OutOfMemory against the limit as usual. Both triggers still advance, so a failing
         // collection is retried only at a geometric rate.
-        let collected = self.heap.collect(&mut roots).is_ok();
-        if collected {
+        let collected = self.heap.collect_if(&mut roots, worth_it);
+        if collected == Ok(false) {
+            // As if no collection had run, so the other triggers stay as they are.
+            return;
+        }
+        if collected.is_ok() {
             // The compacting collector forwarded the vector's roots. Hash keys
             // must not keep their former object indices (which can be reused).
             // Reusing the already reserved hash capacity allocates nothing.
@@ -2951,7 +2970,7 @@ impl Vm {
             () => {
                 if self.at_safepoint() {
                     let mut root = acc;
-                    self.collect_now(&mut root);
+                    self.collect_at_safepoint(&mut root);
                     acc = root;
                 }
             };

@@ -760,7 +760,11 @@ fn byte_mask(count: usize) -> u64 {
 /// The part of a capacity that compaction keeps for a run of `len` cells: half as many again.
 #[inline]
 fn trimmed_capacity(capacity: u32, len: u32) -> u32 {
-    capacity_for(len.saturating_add(len / 2)).map_or(capacity, |keep| keep.min(capacity))
+    let keep = len.saturating_add(len / 2);
+    if keep >= capacity {
+        return capacity;
+    }
+    capacity_for(keep).map_or(capacity, |keep| keep.min(capacity))
 }
 
 /// The stored form of a capacity that `capacity_for` returned.
@@ -1048,6 +1052,10 @@ impl MarkBits {
         self.flags.get(index).copied().unwrap_or(false)
     }
 
+    fn count(&self) -> usize {
+        self.flags.iter().filter(|live| **live).count()
+    }
+
     /// Indices of set flags in increasing order.
     fn ones(&self) -> impl Iterator<Item = usize> + '_ {
         self.flags
@@ -1103,6 +1111,13 @@ impl Runs {
             index += 1;
             bit = 0;
         }
+    }
+
+    fn count(&self) -> usize {
+        self.words
+            .iter()
+            .map(|word| word.count_ones() as usize)
+            .sum()
     }
 
     /// Counts the live cells before each word, and returns how many there are.
@@ -1223,6 +1238,8 @@ pub struct Heap {
     gc_threshold: usize,
     collections: u64,
     collections_skipped: u64,
+    /// The bytes outside the arenas after the last collection.
+    uncounted_bytes: usize,
     /// Test-only fault injection: fail the collector scratch reservation after this many.
     #[cfg(test)]
     fail_scratch_after: Option<usize>,
@@ -1373,6 +1390,7 @@ impl Heap {
             gc_threshold: MIN_GC_THRESHOLD.min(limit),
             collections: 0,
             collections_skipped: 0,
+            uncounted_bytes: 0,
             #[cfg(test)]
             fail_scratch_after: None,
             #[cfg(test)]
@@ -3099,6 +3117,11 @@ impl Heap {
         (slot_count, slot_cap, elem_cap)
     }
 
+    #[cfg(test)]
+    pub(crate) fn collect(&mut self, roots: &mut dyn Roots) -> HeapResult<()> {
+        self.collect_if(roots, false).map(|_| ())
+    }
+
     /// Marks from `roots`, compacts every arena and rewrites all handles.
     ///
     /// Collection runs in three phases: marking, which does not mutate the heap; planning,
@@ -3107,8 +3130,12 @@ impl Heap {
     /// themselves plus a few bytes for each entry. If any reservation fails, the heap is left exactly as it was and
     /// `OutOfMemory` is returned, so allocation pressure never aborts the process. (Roots may
     /// already have released code that cannot run; that code is unreachable either way.)
-    pub fn collect(&mut self, roots: &mut dyn Roots) -> HeapResult<()> {
-        let result = self.try_collect(roots);
+    ///
+    /// If `worth_it` is set and marking finds so little dead that moving everything else would be
+    /// a waste, nothing is freed, as if no collection had run, and the result is `false`. The
+    /// trigger is set from what is alive, so the heap grows no larger than it would have.
+    pub(crate) fn collect_if(&mut self, roots: &mut dyn Roots, worth_it: bool) -> HeapResult<bool> {
+        let result = self.try_collect(roots, worth_it);
         let released = roots.take_released_bytes();
         self.release_external(released);
         if result.is_err() {
@@ -3117,7 +3144,7 @@ impl Heap {
         // Advance the trigger either way, so a failing collection is not retried at every
         // safepoint.
         self.release_spare();
-        let live = self.live_bytes();
+        let live = self.live_bytes() - result.as_ref().map_or(0, |spared| spared.unwrap_or(0));
         // Half as much garbage as live data: compaction in place is cheap enough for that.
         // Near the limit the trigger stays halfway between the live bytes and the limit, so that
         // garbage is collected before an allocation fails, yet never at every safepoint.
@@ -3125,7 +3152,43 @@ impl Heap {
             .saturating_add(live / 2)
             .max(MIN_GC_THRESHOLD)
             .min(live.midpoint(self.limit));
-        result
+        result.map(|spared| spared.is_none())
+    }
+
+    /// The bytes that marking has found dead, if they are few enough to leave them. A rope's
+    /// parts are not marked yet and count as dead, and so does the room that a trimmed run would
+    /// lose. What cannot be counted here must not have grown much since the last collection.
+    fn few_dead_bytes(
+        &self,
+        marker: &Marker,
+        slots: &Runs,
+        elems: &Runs,
+        dicts: usize,
+    ) -> Option<usize> {
+        fn dead<T>(arena: &[T], live: usize) -> usize {
+            (arena.len() - live) * core::mem::size_of::<T>()
+        }
+        let used = self.used_bytes();
+        let most = self.live_bytes() / 8;
+        if used > self.limit / 2
+            || dicts != self.dicts.len()
+            || self.external + self.atoms.bytes > self.uncounted_bytes + most / 2
+        {
+            return None;
+        }
+        let mut bytes = dead(&self.objects, marker.objects.count())
+            + dead(&self.envs, marker.envs.count())
+            + dead(&self.slots, slots.count())
+            + dead(&self.elems, elems.count());
+        if bytes > most {
+            return None;
+        }
+        for (string, live) in self.strings.iter().zip(&marker.strings.flags) {
+            if !live {
+                bytes += core::mem::size_of::<StrEntry>() + string.payload_bytes();
+            }
+        }
+        (bytes <= most).then_some(bytes)
     }
 
     /// Host polling hook. A cleared registry target remains in its private
@@ -3201,7 +3264,8 @@ impl Heap {
         }
     }
 
-    fn try_collect(&mut self, roots: &mut dyn Roots) -> HeapResult<()> {
+    /// The result is the number of dead bytes if [`Self::collect_if`] should leave them.
+    fn try_collect(&mut self, roots: &mut dyn Roots, worth_it: bool) -> HeapResult<Option<usize>> {
         debug_assert_eq!(self.accounted, self.recount(), "heap accounting drifted");
         // ---- mark: no heap mutation
         let object_count = self.objects.len();
@@ -3410,6 +3474,13 @@ impl Heap {
                         }
                     }
                 }
+            }
+        }
+        if worth_it {
+            // So far nothing has changed, neither in the heap nor in what the roots keep.
+            let spared = self.few_dead_bytes(&marker, &slot_runs, &elem_runs, dict_total);
+            if spared.is_some() {
+                return Ok(spared);
             }
         }
         if realm_count != 0 {
@@ -3664,7 +3735,8 @@ impl Heap {
         drop(forwarding);
         self.collections += 1;
         self.sweep_names(roots);
-        Ok(())
+        self.uncounted_bytes = self.external + self.atoms.bytes;
+        Ok(None)
     }
 
     /// Frees the names and shapes that nothing uses. A collection does this only when their
