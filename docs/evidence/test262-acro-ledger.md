@@ -21,7 +21,7 @@ There are two gates, and a run must pass both:
 - **Conformance:** every test file passes, and none is skipped.
 - **Parity:** no file and no mode passes in QuickJS-NG and fails here, and no path of the baseline stops passing.
 
-## Results at `bcedd28`
+## Results at `5130062`
 
 | Corpus | Files | acro-ecma pass | Fail | Skip | Oracle pass | File gap | Mode gap |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -29,7 +29,7 @@ There are two gates, and a run must pass both:
 | Corrected baseline | 53,616 | 53,607 | 9 | 0 | 44,486 | 9 | 18 |
 | Historical baseline | 53,616 | 53,606 | 10 | 0 | 44,487 | 10 | 19 |
 
-- The results at `5bb0a2e` were the same.
+- The results at `bcedd28` and `5bb0a2e` were the same.
 - The first row is the gate. The other two are kept for comparison.
 - **Corrected baseline:** `d53ebc8b` with one file replaced by the upstream correction. Nothing else differs.
 - **Historical baseline:** `d53ebc8b` unmodified. Its last run before the correction, at `9587ff4`, passed 53,614 files. It now fails the original Annex B test and the nine files below.

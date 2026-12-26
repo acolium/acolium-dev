@@ -1,4 +1,79 @@
-## Third review fixed, memory use reduced — 2026-12-26 (latest)
+## Fourth review fixed, faster interpreter — 2026-12-26 (latest)
+
+**State:** acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `5130062`, with 0 skipped, 0 parity gaps (files and modes) and 0 baseline regressions. The findings F1, F2, F3, F5 and F6 of the review of `aa3c83d` are fixed. F4 (speed) is improved but not finished: the sum of the benchmark times fell to two thirds, where the owner asked for one third.
+
+| Corpus | Files | acro-ecma pass | Fail |
+|---|---:|---:|---:|
+| `1ad4043d`, unmodified (the pin) | 54,022 | **54,022** | 0 |
+| Corrected baseline | 53,616 | 53,607 | 9 |
+| Historical baseline | 53,616 | 53,606 | 10 |
+
+**Commits** (fast-forward on `acro-ecma/engine-2026-11`, after `aa3c83d`):
+
+| Commit | Change |
+|---|---|
+| `1b6e18a` (F1) | A function's `prototype` is created before own keys, freezing or a proxy can miss it |
+| `f341fd1` (F2) | A literal after `await`, `yield` and an arrow's block body in arrow lookahead |
+| `0a55260` (F6) | `containing` remembers segment boundaries for descending positions |
+| `e9506a4` (F3) | Names, symbols and shapes that nothing uses are freed |
+| `5df3f25` (F5) | Modules are freed with their realm |
+| `bb6ba25`, `88e7352`, `e496eb2` | Interpreter: cheaper `%`, operands decoded in place, instructions with a small constant |
+| `5199f3d` | Inline caches belong to `Code`. Global names and adds through ordinary prototypes are cached |
+| `09b89b6`, `1c3948f` | Plain functions are constructed directly. A call's frame is written where it stays |
+| `f625497`, `c2d28eb` | Fewer checks for arrays and environments. `a[i] += v` keeps the index a number |
+| `7bd6447` | A collection stops after marking if at most an eighth of the heap is dead and only the heap size asked for it |
+| `6ee8637`, `334a4bf`, `30e67a1` | String joins and global loads |
+| `5130062` (rest of F3) | Creating a symbol or name counts as an allocation. A loop of only `Symbol()` ran out of memory before |
+
+**Speed** against `bcedd28` (review workloads, one shared 4-core machine, median of 9 runs, warm iterations):
+
+| Workload | Before, ms | Now, ms | Factor |
+|---|---:|---:|---:|
+| fib_recursive | 13.8 | 7.0 | 1.98 |
+| live | 23.0 | 12.3 | 1.87 |
+| polymorphic_named_reads | 32.4 | 17.6 | 1.85 |
+| constructor_objects | 82.3 | 46.1 | 1.78 |
+| closures | 26.6 | 17.0 | 1.57 |
+| loop_arithmetic | 79.7 | 51.2 | 1.56 |
+| array_push_sum | 22.8 | 16.1 | 1.42 |
+| property_access | 44.2 | 33.4 | 1.32 |
+| retained_nested_closures | 26.7 | 23.1 | 1.16 |
+| regexp_copy_churn | 6.23 | 5.61 | 1.11 |
+| regexp_flag_override_churn | 4.79 | 4.46 | 1.07 |
+| string_build | 0.99 | 0.95 | 1.04 |
+| closure_one_shot | 7.55 | 8.00 | 0.94 |
+| regexp_churn | 0.90 | 0.99 | 0.91 |
+
+- Geometric mean 1.35. Sum of the times 372 → 244 ms (1.53). Single results move by 10–20% between runs. An earlier run of the same comparison, at `6ee8637`, had the last two at 1.14 and 1.04, so neither a gain nor a loss is shown for them.
+- `a[i] += v` on an array: 52 → 11 ms in a loop written for it. This is the only measured case above 3.
+- Against QuickJS-NG (`parity_bench --samples 15`, three runs): geometric mean 1.57–1.59, was 1.13 in the review. The switching gate also wants no workload below 1.0. `fib_recursive` was 0.93–0.95 in these runs and 0.97–1.03 in earlier builds that differ only elsewhere, and `regexp_churn` 0.99–1.02. **That gate is not met.**
+- `scripts/acro-ecma-pgo.sh` (needs the rustup component `llvm-tools-preview`) took another 11% off the total at `c2d28eb`. It is opt-in, and the numbers above do not use it.
+
+**Memory:** peak of allocated bytes, measured with Massif, `aa3c83d` → `5130062`: `closures` 12.67 → 13.56 MB (+7%), `retained_nested_closures` 11.64 → 10.56 MB (−9%), `array_push_sum` and `constructor_objects` the same. The rise comes from `7bd6447`: the arenas then double at other sizes. Its commit message says that the peak is the same, which is true of the live heap at a collection but not of the allocated capacity. Limits of 1/16, 1/32 and 1/64 were tried; the peaks do not follow the limit, and 1/8 had the lowest sum. Idle private memory did not change (measured at `6ee8637`).
+
+**Verification**, all at `5130062` unless stated:
+- The three censuses above, and one with a collection every 97 allocations and a name sweep in each: 54,022 of 54,022.
+- `cargo test -p acro-ecma`: 1,117 passed. The same in release (LTO off, 16 codegen units): 1,117 passed.
+- `cargo test --workspace --exclude acro-ecma`: 1,912 passed. `cargo test --workspace --examples`: 27 passed.
+- Clippy for the workspace with `-D warnings`, formatting, `scripts/assert-no-ci.sh`, `cargo +1.87.0 check -p acro-ecma --all-targets`: exit 0.
+- The reviewer's checks: function prototypes, loops of new names and symbols (2,000,000 each, default heap limit), memory kept after repeated actions (bounded), runner fixtures (right verdicts), and segment times (linear; at `334a4bf`).
+
+**Not verified:** Clippy 1.100 (not installed). The whole workspace on 1.87. Windows and macOS. The four-engine benchmark. The Unicode regeneration check (no generated data changed). The reviewer's generated arrow expressions at the tip.
+
+**Known limits and risks:**
+- Native code that keeps a name across a safepoint must keep it reachable from the roots. Names of code that is compiled but not yet registered are held by `compiled_names`.
+- Native code that enters another realm and runs script must use `Vm::in_realm`.
+- See "Known limits" in the sections below: default locale and time zone, word segmentation without dictionaries.
+
+**Why work stopped:** the findings are fixed, and the remaining cost of the interpreter is spread out: about 14 machine instructions to dispatch each bytecode, plus bounds checks and register reloads. No single change of the kind made here is left that would give a large factor.
+
+**Next bounded target:** a decision by the owner on how to go beyond this. Three times the speed of `bcedd28` needs a compiling tier, and `#![forbid(unsafe_code)]` rules out generating machine code inside this crate. Independent of that decision:
+- Get `fib_recursive` and `regexp_churn` above 1.0 against QuickJS-NG in every run: calls and returns, and the number of small allocations for each regular expression.
+- Invariants: both Test262 gates green, the peaks above not exceeded, no unsafe code in the crate, MSRV 1.87.
+
+**Constraints:** no new pull request, no `.github/workflows/`, no force-push. Generated files are never edited by hand.
+
+## Third review fixed, memory use reduced — 2026-12-26
 
 **State:** acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `bcedd28`, with 0 skipped, 0 parity gaps (files and modes) and 0 baseline regressions. Every finding of the review of `dad51f0` (D1–D6, N10) is fixed. The two workloads that used most memory now peak at about a third.
 
@@ -58,10 +133,10 @@ The failures of the two old corpora are the ones the ledger document lists: upst
 
 **Known limits and risks:**
 - Native code that enters another realm and runs script must use `Vm::in_realm`. With a bare `enter_realm` the caller's realm could be freed meanwhile. The remaining bare uses run no script or are inside `in_realm`.
-- Realms that loaded a module are never freed, because modules are never unloaded.
+- Realms that loaded a module were never freed. Fixed in `5df3f25`.
 - The intermediate commits `466ad76`..`c9ab218` probably fail one test, `compile_time_names_are_charged…`, which passed before only by luck of the layout. `aaa2b22` fixes its cause.
-- `await` or `yield` before a slash, inside a function within an arrow head, is still read as an identifier. This is older than the review.
-- `containing` called with descending positions in one long line still rescans from the start of the line.
+- `await` or `yield` before a slash, inside a function within an arrow head, was read as an identifier. Fixed in `f341fd1`.
+- `containing` called with descending positions in one long line rescanned from the start of the line. Fixed in `0a55260`.
 - See "Known limits" in the sections below: default locale and time zone, word segmentation without dictionaries.
 
 **Why work stopped:** the review and the memory target are done, as far as the process floor allows.
