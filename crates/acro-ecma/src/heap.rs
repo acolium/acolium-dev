@@ -1116,7 +1116,15 @@ impl Marker {
             self.handle(object.0);
         } else if let Some(string) = value.as_string() {
             self.strings.insert(string.0 as usize);
-        } else if let (Some(symbol), Some(symbols)) = (value.as_symbol(), &mut self.symbols) {
+        } else if self.symbols.is_some() {
+            self.symbol(value);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn symbol(&mut self, value: Value) {
+        if let (Some(symbol), Some(symbols)) = (value.as_symbol(), &mut self.symbols) {
             symbols.atom(Atom(symbol));
         }
     }
@@ -1381,6 +1389,10 @@ pub struct Heap {
     /// The most bytes, other than names and shapes, that a collection has left since the last
     /// sweep of names.
     most_other_bytes: usize,
+    /// [`Heap::spare_name_bytes_now`] after the last collection. The trigger is checked too often
+    /// to work it out each time. What has been filled since counts as spare until the next
+    /// collection, which delays that by less than the tables' spare room.
+    spare_name_bytes: usize,
     /// Whether there may be a weak reference to a symbol.
     weak_symbols: bool,
     dicts: Vec<Dict>,
@@ -1543,6 +1555,7 @@ impl Heap {
             allocated_since_sweep: 0,
             used_after_collection: 0,
             most_other_bytes: 0,
+            spare_name_bytes: 0,
             weak_symbols: false,
             dicts: Vec::new(),
             atoms: AtomTable::new(),
@@ -1663,9 +1676,13 @@ impl Heap {
             + spare(&self.elems)
             + spare(&self.words)
             + spare(&self.strings)
-            + spare(&self.shapes)
-            + self.free_shapes.len() * core::mem::size_of::<Shape>()
-            + self.atoms.spare_bytes()
+            + self.spare_name_bytes
+    }
+
+    /// Reserved bytes of the tables of names and shapes that no entry uses.
+    fn spare_name_bytes_now(&self) -> usize {
+        let shapes = self.shapes.capacity() - self.shapes.len() + self.free_shapes.len();
+        shapes * core::mem::size_of::<Shape>() + self.atoms.spare_bytes()
     }
 
     /// Bytes in use without the spare capacity of the arenas. The collection trigger counts
@@ -3312,6 +3329,7 @@ impl Heap {
         // Advance the trigger either way, so a failing collection is not retried at every
         // safepoint.
         self.release_spare();
+        self.spare_name_bytes = self.spare_name_bytes_now();
         let live = self.live_bytes() - result.as_ref().map_or(0, |spared| spared.unwrap_or(0));
         // Half as much garbage as live data: compaction in place is cheap enough for that.
         // Near the limit the trigger stays halfway between the live bytes and the limit, so that
