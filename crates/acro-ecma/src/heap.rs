@@ -711,33 +711,29 @@ impl Env {
     }
 }
 
-/// The new handles of everything alive, by old handle.
+/// The new handles of everything alive.
 pub struct Forwarding {
-    objects: Vec<u32>,
-    envs: Vec<u32>,
-    strings: Vec<u32>,
+    objects: Runs,
+    envs: Runs,
+    strings: Runs,
 }
 
 impl Forwarding {
     /// The new handle of an object or environment, or `NO_OBJECT` for one that is dead.
     #[inline]
-    fn handle(&self, handle: u32) -> u32 {
-        let new = if handle & ENV_BIT == 0 {
-            self.objects.get(handle as usize)
+    pub(crate) fn handle(&self, handle: u32) -> u32 {
+        if handle & ENV_BIT == 0 {
+            self.objects.position(handle).unwrap_or(NO_OBJECT)
         } else {
-            self.envs.get((handle & !ENV_BIT) as usize)
-        };
-        new.copied().unwrap_or(NO_OBJECT)
+            self.envs
+                .position(handle & !ENV_BIT)
+                .map_or(NO_OBJECT, |index| index | ENV_BIT)
+        }
     }
 
     #[inline]
     fn string(&self, handle: StrRef) -> StrRef {
-        StrRef(
-            self.strings
-                .get(handle.0 as usize)
-                .copied()
-                .unwrap_or(u32::MAX),
-        )
+        StrRef(self.strings.position(handle.0).unwrap_or(u32::MAX))
     }
 
     /// `value` with the new handle of what it refers to.
@@ -850,15 +846,14 @@ impl MarkBits {
             .filter_map(|(index, &live)| live.then_some(index))
     }
 
-    /// Writes the position of each set flag among the set ones, combined with `tag`, to `map`.
-    fn number(&self, map: &mut [u32], tag: u32) {
-        let mut next = 0_u32;
-        for (slot, &live) in map.iter_mut().zip(&self.flags) {
-            if live {
-                *slot = next | tag;
-                next += 1;
+    /// Turns the flags into a set that gives each entry its place among the marked ones.
+    fn number(&self, runs: &mut Runs) {
+        for (word, flags) in runs.words.iter_mut().zip(self.flags.chunks(64)) {
+            for (bit, &live) in flags.iter().enumerate() {
+                *word |= u64::from(live) << bit;
             }
         }
+        runs.plan();
     }
 
     /// Sets the flag, returning `true` if it was newly set. Out-of-range indices are ignored.
@@ -874,8 +869,9 @@ impl MarkBits {
     }
 }
 
-/// The live cells of a slab, one bit each. Compaction slides them together in address order, so
-/// a run's new start is the number of live cells before it and no second slab is needed.
+/// The live entries of an arena, one bit each. Compaction slides them together in address order,
+/// so a new position is the number of live entries before the old one. That takes neither a
+/// second arena nor a table of new positions.
 struct Runs {
     words: Vec<u64>,
     /// The number of live cells before each word, filled in by [`Runs::plan`].
@@ -909,21 +905,19 @@ impl Runs {
         total as usize
     }
 
-    fn is_live(&self, cell: u32) -> bool {
-        let word = self.words.get((cell / 64) as usize);
-        word.is_some_and(|word| word >> (cell % 64) & 1 != 0)
+    /// The position after compaction of a live entry, or `None` for a dead one.
+    #[inline]
+    fn position(&self, index: u32) -> Option<u32> {
+        let at = (index / 64) as usize;
+        let (word, before) = (self.words.get(at)?, self.before.get(at)?);
+        let bit = 1_u64 << (index % 64);
+        (word & bit != 0).then(|| before + (word & (bit - 1)).count_ones())
     }
 
-    /// The start of a live run after compaction.
+    /// The start of a live run after compaction, or 0 for an empty one.
     #[inline]
     fn forward(&self, start: u32) -> u32 {
-        let index = (start / 64) as usize;
-        match (self.words.get(index), self.before.get(index)) {
-            (Some(word), Some(before)) => {
-                before + (word & ((1_u64 << (start % 64)) - 1)).count_ones()
-            }
-            _ => 0,
-        }
+        self.position(start).unwrap_or(0)
     }
 
     /// Moves the live cells of `slab` to its start, passing each one through `forward`.
@@ -951,7 +945,7 @@ pub trait Roots {
     /// Forward weak optimization handles after successful compaction. Dead
     /// object indices map to NO_OBJECT, so caches must discard those entries.
     /// These handles must never participate in marking.
-    fn forward_weak(&mut self, _object_map: &[u32]) {}
+    fn forward_weak(&mut self, _forwarding: &Forwarding) {}
 
     /// Called once object marking is complete, with the code index of every live closure, and
     /// again when forwarding. The implementation decides which compiled code stays alive and
@@ -2993,15 +2987,16 @@ impl Heap {
             }
         }
 
+        marker.stack = Vec::new();
         // ---- plan: forwarding maps, all reserved fallibly
         let mut forwarding = Forwarding {
-            objects: self.filled_scratch(object_count, NO_OBJECT)?,
-            envs: self.filled_scratch(env_count, NO_OBJECT)?,
-            strings: self.filled_scratch(string_count, u32::MAX)?,
+            objects: self.runs(object_count)?,
+            envs: self.runs(env_count)?,
+            strings: self.runs(string_count)?,
         };
-        marker.objects.number(&mut forwarding.objects, 0);
-        marker.envs.number(&mut forwarding.envs, ENV_BIT);
-        marker.strings.number(&mut forwarding.strings, 0);
+        marker.objects.number(&mut forwarding.objects);
+        marker.envs.number(&mut forwarding.envs);
+        marker.strings.number(&mut forwarding.strings);
         let mut dicts = Vec::new();
         self.reserve_scratch(&mut dicts, dict_total)?;
         let slot_total = slot_runs.plan();
@@ -3165,11 +3160,7 @@ impl Heap {
         self.envs.truncate(live_envs);
         let forward = |value: Value| forwarding.value(value);
         for run in &mut self.closure_runs {
-            *run = if *run != NO_OBJECT && slot_runs.is_live(*run) {
-                slot_runs.forward(*run)
-            } else {
-                NO_OBJECT
-            };
+            *run = slot_runs.position(*run).unwrap_or(NO_OBJECT);
         }
         slot_runs.slide(&mut self.slots, forward);
         elem_runs.slide(&mut self.elems, forward);
@@ -3196,7 +3187,7 @@ impl Heap {
         roots.visit_code(&closure_codes, &mut |value| {
             *value = forwarding.value(*value);
         });
-        roots.forward_weak(&forwarding.objects);
+        roots.forward_weak(&forwarding);
         self.collections += 1;
         Ok(())
     }
@@ -4572,7 +4563,7 @@ mod tests {
         assert_eq!(runs.plan(), 161);
         assert_eq!(
             live.map(|(start, _)| runs.forward(start)),
-            [0, 2, 10, 160, 160]
+            [0, 2, 10, 0, 160]
         );
         runs.slide(&mut slab, |value| value);
         let kept: Vec<Value> = live

@@ -685,7 +685,7 @@ impl Roots for VmRoots<'_> {
         }
     }
 
-    fn forward_weak(&mut self, object_map: &[u32]) {
+    fn forward_weak(&mut self, forwarding: &crate::heap::Forwarding) {
         // IC holders are disposable hints, not strong references. Keeping
         // them alive changes WeakRef/FinalizationRegistry reachability and can
         // retain large detached prototype graphs through otherwise-live code.
@@ -699,9 +699,9 @@ impl Roots for VmRoots<'_> {
                 {
                     continue;
                 }
-                match object_map.get(entry.holder as usize).copied() {
-                    Some(index) if index != NO_OBJECT => entry.holder = index,
-                    _ => *entry = EMPTY_IC,
+                match forwarding.handle(entry.holder) {
+                    NO_OBJECT => *entry = EMPTY_IC,
+                    holder => entry.holder = holder,
                 }
             }
         }
