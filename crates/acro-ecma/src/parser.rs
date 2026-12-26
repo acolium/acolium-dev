@@ -358,13 +358,41 @@ struct PendingBody {
     depth: usize,
     is_class: bool,
     is_declaration: bool,
+    function: FunctionKind,
+}
+
+/// Whether `await` and `yield` are operators in a function, and not names.
+#[derive(Clone, Copy, Debug, Default)]
+struct FunctionKind {
+    is_async: bool,
+    is_generator: bool,
+}
+
+/// An open bracket.
+#[derive(Clone, Copy, Debug)]
+struct Level {
+    open: Open,
+    /// The index of the bracket's token.
+    start: usize,
+    /// How many conditional expressions in it lack their colon.
+    ternaries: usize,
+    /// The function around the text in the bracket.
+    function: FunctionKind,
+    /// The function that the text is in now: also an arrow function whose body is an expression.
+    current: FunctionKind,
+    /// The `async` and `*` before a method in an object literal or a class.
+    method: FunctionKind,
 }
 
 /// How far [`Parser::arrow_head_tokens`] has followed the text of a possible arrow head. A slash
 /// starts a regular expression literal or divides, depending on what the brackets before it are.
 struct HeadScan {
-    /// The open brackets, each with how many conditional expressions in it lack their colon.
-    levels: Vec<(Open, usize)>,
+    levels: Vec<Level>,
+    /// The function around the head, and the one that the text outside of brackets is in now.
+    outer: FunctionKind,
+    outer_current: FunctionKind,
+    /// The index of the bracket that the bracket closed last had opened.
+    closed_start: usize,
     bodies: Vec<PendingBody>,
     /// Whether an operand comes next, so that a slash starts a regular expression literal.
     before_operand: bool,
@@ -374,18 +402,49 @@ struct HeadScan {
 
 impl HeadScan {
     fn is_in(&self, open: Open) -> bool {
-        self.levels.last().is_some_and(|level| level.0 == open)
+        self.levels.last().is_some_and(|level| level.open == open)
     }
 
-    fn open(&mut self, open: Open) {
-        self.levels.push((open, 0));
+    /// The function that the text is in now.
+    fn function(&self) -> FunctionKind {
+        self.levels
+            .last()
+            .map_or(self.outer_current, |level| level.current)
+    }
+
+    fn set_function(&mut self, function: FunctionKind) {
+        match self.levels.last_mut() {
+            Some(level) => level.current = function,
+            None => self.outer_current = function,
+        }
+    }
+
+    fn open(&mut self, open: Open, start: usize) {
+        self.open_in(open, start, self.function());
+    }
+
+    fn open_in(&mut self, open: Open, start: usize, function: FunctionKind) {
+        self.levels.push(Level {
+            open,
+            start,
+            ternaries: 0,
+            function,
+            current: function,
+            method: FunctionKind::default(),
+        });
         self.before_operand = true;
         self.statement_start = matches!(open, Open::Block { .. });
     }
 
     /// Closes the innermost bracket. A statement or an operand has ended there.
     fn close(&mut self) {
-        let closed = self.levels.pop().map(|level| level.0);
+        let closed = self.levels.pop().map(|level| {
+            self.closed_start = level.start;
+            level.open
+        });
+        if let (Some(Open::Block { .. }), Some(level)) = (closed, self.levels.last_mut()) {
+            level.method = FunctionKind::default();
+        }
         self.statement_start = matches!(
             closed,
             Some(
@@ -401,6 +460,17 @@ impl HeadScan {
             .is_some_and(|body| body.depth > self.levels.len())
         {
             self.bodies.pop();
+        }
+    }
+
+    /// A comma or a semicolon ends what an arrow function returns, and the item it is in.
+    fn end_item(&mut self) {
+        match self.levels.last_mut() {
+            Some(level) => {
+                level.current = level.function;
+                level.method = FunctionKind::default();
+            }
+            None => self.outer_current = self.outer,
         }
     }
 
@@ -2191,9 +2261,12 @@ impl<'a> Parser<'a> {
         let saved = self.in_function;
         let saved_generator = core::mem::replace(&mut self.in_generator, false);
         let saved_async = core::mem::replace(&mut self.in_async, is_async);
+        // An arrow function in a parameter's default value is not part of the parameters itself.
+        let saved_arrow_params = core::mem::replace(&mut self.arrow_params, false);
         self.in_function = true;
         let value = self.assignment(allow_in);
         self.in_function = saved;
+        self.arrow_params = saved_arrow_params;
         self.in_generator = saved_generator;
         self.in_async = saved_async;
         Ok(vec![Stmt::Return(Some(value?))])
@@ -2326,13 +2399,68 @@ impl<'a> Parser<'a> {
 
     /// Follows the token at `index`, whose brackets decide what a slash after them starts.
     fn scan_head_token(&self, index: usize, scan: &mut HeadScan) {
-        let statement = core::mem::take(&mut scan.statement_start);
+        let mut statement = core::mem::take(&mut scan.statement_start);
         let operand = core::mem::replace(&mut scan.before_operand, self.regexp_can_follow(index));
         let previous = self.peek_tok(index - 1);
-        let in_block = matches!(scan.levels.last(), Some((Open::Block { .. }, _)));
+        let in_block = matches!(
+            scan.levels.last(),
+            Some(Level {
+                open: Open::Block { .. },
+                ..
+            })
+        );
+        let after_dot = matches!(previous, Tok::Punct(P::Dot | P::QuestionDot));
+        // A word on a new line, where no operand is missing, starts a statement.
+        let is_word = match self.peek_tok(index) {
+            Tok::Ident(_) => true,
+            Tok::Keyword(keyword) => !matches!(keyword, Kw::In | Kw::Instanceof),
+            _ => false,
+        };
+        let on_new_line = self
+            .ahead
+            .get(index)
+            .is_some_and(|token| token.newline_before);
+        if in_block && is_word && !operand && !after_dot && on_new_line {
+            statement = true;
+            scan.end_item();
+        }
+        let function = scan.function();
         match self.peek_tok(index) {
+            // The operand of an operator, and not a name that can be divided.
+            Tok::Ident(name) if &**name == "await" && function.is_async && !after_dot => {
+                scan.before_operand = true;
+            }
+            Tok::Keyword(Kw::Yield) if !after_dot => {
+                scan.before_operand = function.is_generator || self.strict;
+            }
             // `async` may precede a function declaration.
-            Tok::Ident(name) if &**name == "async" => scan.statement_start = statement,
+            Tok::Ident(name) if &**name == "async" => {
+                scan.statement_start = statement;
+                if let Some(level) = scan.levels.last_mut() {
+                    level.method.is_async = true;
+                }
+            }
+            Tok::Punct(P::Star) => {
+                if let Some(level) = scan.levels.last_mut() {
+                    level.method.is_generator = true;
+                }
+            }
+            Tok::Punct(P::Comma) => scan.end_item(),
+            Tok::Punct(P::Assign) => {
+                if let Some(level) = scan.levels.last_mut() {
+                    level.method = FunctionKind::default();
+                }
+            }
+            Tok::Punct(P::Arrow) => {
+                let head = match previous {
+                    Tok::Punct(P::RParen) => scan.closed_start,
+                    _ => index - 1,
+                };
+                scan.set_function(FunctionKind {
+                    is_async: self.is_async_before(head),
+                    is_generator: false,
+                });
+            }
             Tok::Ident(name) if &**name == "of" && scan.is_in(Open::ControlHead) => {
                 scan.before_operand = !operand;
             }
@@ -2341,27 +2469,38 @@ impl<'a> Parser<'a> {
                 depth: scan.levels.len(),
                 is_class: *keyword == Kw::Class,
                 is_declaration: statement,
+                function: FunctionKind {
+                    is_async: self.is_async_before(index),
+                    is_generator: *self.peek_tok(index + 1) == Tok::Punct(P::Star),
+                },
             }),
             Tok::Keyword(Kw::Else | Kw::Do | Kw::Try | Kw::Finally) => scan.statement_start = true,
-            Tok::Punct(P::Semicolon) => scan.statement_start = in_block,
+            Tok::Punct(P::Semicolon) => {
+                scan.end_item();
+                scan.statement_start = in_block;
+            }
             Tok::Punct(P::Question) => {
-                if let Some((_, ternaries)) = scan.levels.last_mut() {
-                    *ternaries += 1;
+                if let Some(level) = scan.levels.last_mut() {
+                    level.ternaries += 1;
                 }
             }
             Tok::Punct(P::Colon) => {
                 // The end of a label or a `case`, unless it belongs to a conditional expression.
-                if let Some((_, ternaries)) = scan.levels.last_mut() {
-                    scan.statement_start = in_block && *ternaries == 0;
-                    *ternaries = ternaries.saturating_sub(1);
+                if let Some(level) = scan.levels.last_mut() {
+                    scan.statement_start = in_block && level.ternaries == 0;
+                    level.ternaries = level.ternaries.saturating_sub(1);
+                    level.method = FunctionKind::default();
                 }
             }
-            Tok::Punct(P::LParen) => scan.open(if self.is_control_keyword(index - 1) {
-                Open::ControlHead
-            } else {
-                Open::Group
-            }),
-            Tok::Punct(P::LBracket) => scan.open(Open::Group),
+            Tok::Punct(P::LParen) => {
+                let open = if self.is_control_keyword(index - 1) {
+                    Open::ControlHead
+                } else {
+                    Open::Group
+                };
+                scan.open(open, index);
+            }
+            Tok::Punct(P::LBracket) => scan.open(Open::Group, index),
             Tok::Punct(P::LBrace) => {
                 let after_head = *previous == Tok::Punct(P::RParen);
                 let depth = scan.levels.len();
@@ -2373,29 +2512,66 @@ impl<'a> Parser<'a> {
                         after_head
                     }
                 });
-                scan.open(match pending {
-                    Some(body) if body.is_class => Open::Class {
-                        is_statement: body.is_declaration,
-                    },
-                    Some(body) => Open::Block {
-                        is_statement: body.is_declaration,
-                    },
-                    None if *previous == Tok::Punct(P::Arrow) => Open::Block {
-                        is_statement: false,
-                    },
+                // The braces of a method follow its parameters.
+                let method = scan
+                    .levels
+                    .last()
+                    .filter(|level| {
+                        after_head && matches!(level.open, Open::Object | Open::Class { .. })
+                    })
+                    .map(|level| level.method);
+                let (open, function) = match pending {
+                    Some(body) if body.is_class => (
+                        Open::Class {
+                            is_statement: body.is_declaration,
+                        },
+                        function,
+                    ),
+                    Some(body) => (
+                        Open::Block {
+                            is_statement: body.is_declaration,
+                        },
+                        body.function,
+                    ),
+                    // Nothing can divide an arrow function, so only a new statement can start with
+                    // a slash after its body.
+                    None if *previous == Tok::Punct(P::Arrow) => {
+                        // Only this body is in the function, not what follows it.
+                        let around = scan
+                            .levels
+                            .last()
+                            .map_or(scan.outer, |level| level.function);
+                        scan.set_function(around);
+                        (Open::Block { is_statement: true }, function)
+                    }
                     None if statement
                         || after_head
                         || !operand
                         || *previous == Tok::Keyword(Kw::Catch) =>
                     {
-                        Open::Block { is_statement: true }
+                        (
+                            Open::Block { is_statement: true },
+                            method.unwrap_or(function),
+                        )
                     }
-                    None => Open::Object,
-                });
+                    None => (Open::Object, function),
+                };
+                scan.open_in(open, index, function);
             }
             Tok::Punct(P::RParen | P::RBracket | P::RBrace) => scan.close(),
             _ => {}
         }
+    }
+
+    /// Whether the word before the token at `index` is `async`.
+    fn is_async_before(&self, index: usize) -> bool {
+        index > 0
+            && matches!(self.peek_tok(index - 1), Tok::Ident(name) if &**name == "async")
+            && !(index > 1
+                && matches!(
+                    self.peek_tok(index - 2),
+                    Tok::Punct(P::Dot | P::QuestionDot)
+                ))
     }
 
     /// Whether the token at `index` is a keyword whose parentheses a statement follows.
@@ -2431,8 +2607,15 @@ impl<'a> Parser<'a> {
                 // The parameter list ends at the parenthesis that closes it, and only an arrow
                 // head can be followed by `=>`. The tokens between may be anything balanced.
                 let mut offset = start + 1;
+                let outer = FunctionKind {
+                    is_async: self.await_reserved_here(),
+                    is_generator: self.in_generator,
+                };
                 let mut scan = HeadScan {
                     levels: Vec::new(),
+                    outer,
+                    outer_current: outer,
+                    closed_start: 0,
                     bodies: Vec::new(),
                     before_operand: true,
                     statement_start: false,
@@ -2445,7 +2628,7 @@ impl<'a> Parser<'a> {
                         Tok::Punct(P::Backtick) => {
                             match self.rescan_ahead(offset, true, rescanned) {
                                 Some(true) => scan.before_operand = false,
-                                Some(false) => scan.open(Open::Template),
+                                Some(false) => scan.open(Open::Template, offset),
                                 None => return false,
                             }
                         }
