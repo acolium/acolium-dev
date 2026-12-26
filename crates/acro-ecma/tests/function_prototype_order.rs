@@ -162,3 +162,26 @@ fn private_members_do_not_change_the_order() {
         [Stamp.has(f), Reflect.ownKeys(f)].join()";
     assert_eq!(eval(source), "true,length,name,prototype,x");
 }
+
+/// An ordinary object can have the shape of a new function, and a site that added a property to
+/// one must still create the function's `prototype` first.
+#[test]
+fn a_warm_cache_keeps_the_order_of_a_functions_keys() {
+    assert_eq!(
+        eval(
+            "function add(o) { o.foo = 1; }
+            function like() {
+                const o = {};
+                Object.defineProperty(o, 'length', { value: 0, configurable: true });
+                Object.defineProperty(o, 'name', { value: '', configurable: true });
+                return o;
+            }
+            for (let i = 0; i < 5; i++) add(like());
+            function g() {}
+            Object.setPrototypeOf(g, {});
+            add(g);
+            Reflect.ownKeys(g).join()"
+        ),
+        "length,name,prototype,foo"
+    );
+}

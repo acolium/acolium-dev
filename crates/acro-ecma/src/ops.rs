@@ -1428,6 +1428,10 @@ impl Vm {
         if record.non_extensible() || self.heap.atoms.is_restricted(atom) {
             return false;
         }
+        // A function's `prototype` may have to be created first, to keep the order of its keys.
+        if matches!(record.kind, Kind::Closure { .. }) {
+            return false;
+        }
         let mut proto = record.proto().as_object();
         for _ in 0..MAX_CACHED_ADD_DEPTH {
             let Some(handle) = proto else {
