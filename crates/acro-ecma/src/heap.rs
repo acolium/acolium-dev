@@ -678,6 +678,71 @@ impl MarkBits {
     }
 }
 
+/// The live cells of a slab, one bit each. Compaction slides them together in address order, so
+/// a run's new start is the number of live cells before it and no second slab is needed.
+struct Runs {
+    words: Vec<u64>,
+    /// The number of live cells before each word, filled in by [`Runs::plan`].
+    before: Vec<u32>,
+}
+
+impl Runs {
+    /// Marks the cells of a run that compaction keeps.
+    #[inline]
+    fn mark(&mut self, start: u32, len: u32) {
+        let (mut index, mut bit) = ((start / 64) as usize, start % 64);
+        let mut left = len;
+        while left > 0 {
+            let here = left.min(64 - bit);
+            if let Some(word) = self.words.get_mut(index) {
+                *word |= (u64::MAX >> (64 - here)) << bit;
+            }
+            left -= here;
+            index += 1;
+            bit = 0;
+        }
+    }
+
+    /// Counts the live cells before each word, and returns how many there are.
+    fn plan(&mut self) -> usize {
+        let mut total = 0_u32;
+        for (word, before) in self.words.iter().zip(&mut self.before) {
+            *before = total;
+            total += word.count_ones();
+        }
+        total as usize
+    }
+
+    /// The start of a live run after compaction.
+    #[inline]
+    fn forward(&self, start: u32) -> u32 {
+        let index = (start / 64) as usize;
+        match (self.words.get(index), self.before.get(index)) {
+            (Some(word), Some(before)) => {
+                before + (word & ((1_u64 << (start % 64)) - 1)).count_ones()
+            }
+            _ => 0,
+        }
+    }
+
+    /// Moves the live cells of `slab` to its start, passing each one through `forward`.
+    fn slide(&self, slab: &mut Vec<Value>, mut forward: impl FnMut(Value) -> Value) {
+        let mut to = 0;
+        for (index, &word) in self.words.iter().enumerate() {
+            let mut word = word;
+            while word != 0 {
+                let from = index * 64 + word.trailing_zeros() as usize;
+                word &= word - 1;
+                if let Some(&value) = slab.get(from) {
+                    slab[to] = forward(value);
+                    to += 1;
+                }
+            }
+        }
+        slab.truncate(to);
+    }
+}
+
 /// Visits every root slot so the collector can mark and then forward it.
 pub trait Roots {
     fn visit(&mut self, visitor: &mut dyn FnMut(&mut Value));
@@ -821,10 +886,12 @@ fn reserve<T>(vec: &mut Vec<T>, additional: usize, used: usize, limit: usize) ->
     };
     let mut target = needed.max(before.saturating_add(before / 2)).max(8);
     if !fits(target) {
-        target = needed;
-        if !fits(target) {
+        if !fits(needed) {
             return Err(Fault::OutOfMemory);
         }
+        // Close to the limit, take half of what is left, so that growing stays geometric.
+        let left = (limit - used) / size.max(1);
+        target = needed.max(before.saturating_add(left / 2));
     }
     vec.try_reserve_exact(target - vec.len())
         .map_err(|_| Fault::OutOfMemory)?;
@@ -899,7 +966,7 @@ impl Heap {
     /// Whether charging `extra` bytes would cross the collection trigger.
     #[must_use]
     pub fn would_collect(&self, extra: usize) -> bool {
-        self.used_bytes().saturating_add(extra) > self.gc_threshold
+        self.live_bytes().saturating_add(extra) > self.gc_threshold
     }
 
     /// Recomputes `accounted` from scratch (everything in `used_bytes` except atoms).
@@ -941,7 +1008,43 @@ impl Heap {
             return false;
         }
         self.allocated = false;
-        self.used_bytes() > self.gc_threshold
+        self.live_bytes() > self.gc_threshold
+    }
+
+    /// Reserved bytes of the arenas that no entry uses yet.
+    #[inline]
+    fn spare_bytes(&self) -> usize {
+        fn spare<T>(vec: &Vec<T>) -> usize {
+            (vec.capacity() - vec.len()) * core::mem::size_of::<T>()
+        }
+        spare(&self.objects) + spare(&self.slots) + spare(&self.elems) + spare(&self.strings)
+    }
+
+    /// Bytes in use without the spare capacity of the arenas. The collection trigger counts
+    /// these: compaction keeps the capacity for the next cycle, and unused capacity is not
+    /// something a collection could free.
+    #[inline]
+    fn live_bytes(&self) -> usize {
+        self.used_bytes() - self.spare_bytes()
+    }
+
+    /// Gives back arena capacity that the next cycle will not fill. The arenas grow to about
+    /// twice their live size before the next collection, and less near the limit.
+    fn release_spare(&mut self) {
+        fn release<T>(vec: &mut Vec<T>, tight: bool) -> usize {
+            let live = vec.len().max(64);
+            let keep = if tight { live + live / 4 } else { live * 2 };
+            let before = vec.capacity();
+            if before > keep + keep / 4 {
+                vec.shrink_to(keep);
+            }
+            (before - vec.capacity()) * core::mem::size_of::<T>()
+        }
+        let tight = self.used_bytes() > self.limit / 2;
+        self.accounted -= release(&mut self.objects, tight)
+            + release(&mut self.slots, tight)
+            + release(&mut self.elems, tight)
+            + release(&mut self.strings, tight);
     }
 
     /// Bytes that may still be allocated before the hard limit.
@@ -2313,6 +2416,15 @@ impl Heap {
         Ok(MarkBits { flags })
     }
 
+    /// An empty set of live cells for a slab of `cells` cells.
+    fn runs(&mut self, cells: usize) -> HeapResult<Runs> {
+        let words = cells.div_ceil(64);
+        Ok(Runs {
+            words: self.filled_scratch(words, 0)?,
+            before: self.filled_scratch(words, 0)?,
+        })
+    }
+
     fn filled_scratch<T: Clone>(&mut self, len: usize, value: T) -> HeapResult<Vec<T>> {
         let mut vec = Vec::new();
         self.reserve_scratch(&mut vec, len)?;
@@ -2357,8 +2469,9 @@ impl Heap {
     /// Marks from `roots`, compacts every arena and rewrites all handles.
     ///
     /// Collection runs in three phases: marking, which does not mutate the heap; planning,
-    /// which reserves every scratch and compacted buffer; and committing, which allocates
-    /// nothing. If any reservation fails, the heap is left exactly as it was and
+    /// which reserves every scratch buffer; and committing, which allocates nothing. Live
+    /// entries keep their order and slide to the start of their arena, so the peak is the arenas
+    /// themselves plus a few bytes for each entry. If any reservation fails, the heap is left exactly as it was and
     /// `OutOfMemory` is returned, so allocation pressure never aborts the process. (Roots may
     /// already have released code that cannot run; that code is unreachable either way.)
     pub fn collect(&mut self, roots: &mut dyn Roots) -> HeapResult<()> {
@@ -2370,8 +2483,14 @@ impl Heap {
         }
         // Advance the trigger either way, so a failing collection is not retried at every
         // safepoint.
-        let used = self.used_bytes();
-        self.gc_threshold = used.saturating_mul(2).max(MIN_GC_THRESHOLD).min(self.limit);
+        self.release_spare();
+        let live = self.live_bytes();
+        // Near the limit the trigger stays halfway between the live bytes and the limit, so that
+        // garbage is collected before an allocation fails, yet never at every safepoint.
+        self.gc_threshold = live
+            .saturating_mul(2)
+            .max(MIN_GC_THRESHOLD)
+            .min(live.midpoint(self.limit));
         result
     }
 
@@ -2477,10 +2596,10 @@ impl Heap {
             }
         };
         roots.visit(&mut |value| mark(*value, &mut stack, &mut object_live, &mut string_live));
-        // Marking visits each live object exactly once, so it also sizes the compacted arenas
+        // Marking visits each live object exactly once, so it also marks the cells it keeps
         // and records which code live closures use (each code index once).
-        let mut slot_total = 0_usize;
-        let mut elem_total = 0_usize;
+        let mut slot_runs = self.runs(self.slots.len())?;
+        let mut elem_runs = self.runs(self.elems.len())?;
         let mut dict_total = 0_usize;
         let mut code_seen: Vec<bool> = Vec::new();
         let mut closure_codes: Vec<u32> = Vec::new();
@@ -2497,8 +2616,8 @@ impl Heap {
                 continue;
             };
             let (slot_count, slot_cap, elem_cap) = self.compacted_runs(&object);
-            slot_total += slot_cap as usize;
-            elem_total += elem_cap as usize;
+            slot_runs.mark(object.slots, slot_cap);
+            elem_runs.mark(object.elems, elem_cap);
             dict_total += usize::from(object.shape & DICT_FLAG != 0);
             if let Kind::Closure { code, .. } = object.kind {
                 let code = code as usize;
@@ -2685,7 +2804,7 @@ impl Heap {
             }
         }
 
-        // ---- plan: forwarding maps and exact compacted sizes, all reserved fallibly
+        // ---- plan: forwarding maps, all reserved fallibly
         let mut object_map = self.filled_scratch(object_count, NO_OBJECT)?;
         let mut next = 0_u32;
         for index in object_live.ones() {
@@ -2694,7 +2813,6 @@ impl Heap {
                 next += 1;
             }
         }
-        let live_objects = next as usize;
         let mut string_map = self.filled_scratch(string_count, u32::MAX)?;
         let mut next = 0_u32;
         for index in string_live.ones() {
@@ -2703,19 +2821,12 @@ impl Heap {
                 next += 1;
             }
         }
-        let live_strings = next as usize;
-        let mut objects = Vec::new();
-        self.reserve_scratch(&mut objects, live_objects)?;
-        let mut slots = Vec::new();
-        self.reserve_scratch(&mut slots, slot_total)?;
-        let mut elems = Vec::new();
-        self.reserve_scratch(&mut elems, elem_total)?;
         let mut dicts = Vec::new();
         self.reserve_scratch(&mut dicts, dict_total)?;
-        let mut strings = Vec::new();
-        self.reserve_scratch(&mut strings, live_strings)?;
+        let slot_total = slot_runs.plan();
+        let elem_total = elem_runs.plan();
 
-        // ---- commit: everything below stays within reserved capacity
+        // ---- commit: nothing below allocates
         let forward_object = |handle: u32| -> u32 {
             if handle == NO_OBJECT {
                 NO_OBJECT
@@ -2742,10 +2853,12 @@ impl Heap {
         };
         // Live dictionaries are renumbered in live-object order, matching the move below.
         let mut next_dict = 0_u32;
-        for (index, object) in self.objects.iter().enumerate() {
-            if !object_live.get(index) {
+        let mut live_objects = 0;
+        for index in object_live.ones() {
+            let Some(&object) = self.objects.get(index) else {
                 continue;
-            }
+            };
+            let object = &object;
             let (slot_count, slot_cap, elem_cap) = self.compacted_runs(object);
             let mut moved = *object;
             moved.proto = object.proto.forwarded(&object_map, &string_map);
@@ -2823,47 +2936,58 @@ impl Heap {
                     ));
                 }
             }
-            let start = object.slots as usize;
-            moved.slots = slots.len() as u32;
+            // The runs are prepared where they are; the slabs slide once every object is done.
+            // Headroom may hold old values, whose handles would be meaningless after this.
+            moved.slots = slot_runs.forward(object.slots);
             moved.slot_cap = slot_cap;
-            if let Some(run) = self.slots.get(start..start + slot_count) {
-                slots.extend(
-                    run.iter()
-                        .map(|value| value.forwarded(&object_map, &string_map)),
-                );
+            let start = object.slots as usize;
+            if let Some(headroom) = self
+                .slots
+                .get_mut(start + slot_count..start + slot_cap as usize)
+            {
+                headroom.fill(Value::UNDEFINED);
             }
-            slots.resize(moved.slots as usize + slot_cap as usize, Value::UNDEFINED);
-            let start = object.elems as usize;
-            moved.elems = elems.len() as u32;
+            moved.elems = elem_runs.forward(object.elems);
             moved.elem_cap = elem_cap;
-            if let Some(run) = self.elems.get(start..start + object.elem_len as usize) {
-                for (offset, &value) in run.iter().enumerate() {
-                    let forwarded = match object.kind {
-                        Kind::RegistryCells if offset % 3 == 0 => forward_weak(value),
-                        Kind::RegistryCells if offset % 3 == 2 => {
-                            let token = forward_weak(value);
-                            if token.is_hole() {
-                                Value::UNDEFINED
-                            } else {
-                                token
+            let start = object.elems as usize;
+            let len = object.elem_len as usize;
+            if let Some(headroom) = self.elems.get_mut(start + len..start + elem_cap as usize) {
+                headroom.fill(Value::HOLE);
+            }
+            if let Some(run) = self.elems.get_mut(start..start + len) {
+                // Only a referent that died changes here. The slide forwards the others.
+                let dead = |value: Value| forward_weak(value).is_hole();
+                match object.kind {
+                    Kind::RegistryCells => {
+                        for cell in run.chunks_exact_mut(3) {
+                            if dead(cell[0]) {
+                                cell[0] = Value::HOLE;
+                            }
+                            if dead(cell[2]) {
+                                cell[2] = Value::UNDEFINED;
                             }
                         }
-                        Kind::WeakMapEntries | Kind::WeakSetEntries if offset % 3 == 0 => {
-                            forward_weak(value)
+                    }
+                    Kind::WeakMapEntries | Kind::WeakSetEntries => {
+                        for entry in run.chunks_exact_mut(3) {
+                            if dead(entry[0]) {
+                                entry[0] = Value::HOLE;
+                                entry[1] = Value::UNDEFINED;
+                            }
                         }
-                        Kind::WeakMapEntries | Kind::WeakSetEntries
-                            if offset % 3 == 1 && forward_weak(run[offset - 1]).is_hole() =>
-                        {
-                            Value::UNDEFINED
-                        }
-                        _ => value.forwarded(&object_map, &string_map),
-                    };
-                    elems.push(forwarded);
+                    }
+                    _ => {}
                 }
             }
-            elems.resize(moved.elems as usize + elem_cap as usize, Value::HOLE);
-            objects.push(moved);
+            if let Some(slot) = self.objects.get_mut(live_objects) {
+                *slot = moved;
+            }
+            live_objects += 1;
         }
+        self.objects.truncate(live_objects);
+        let forward = |value: Value| value.forwarded(&object_map, &string_map);
+        slot_runs.slide(&mut self.slots, forward);
+        elem_runs.slide(&mut self.elems, forward);
         let forward_string = |handle: StrRef| {
             StrRef(
                 string_map
@@ -2872,36 +2996,23 @@ impl Heap {
                     .unwrap_or(u32::MAX),
             )
         };
-        for (index, entry) in core::mem::take(&mut self.strings).into_iter().enumerate() {
-            if !string_live.get(index) {
-                continue;
+        let mut live_strings = 0;
+        for index in string_live.ones() {
+            self.strings.swap(live_strings, index);
+            if let Some(StrEntry::Rope { left, right, .. }) = self.strings.get_mut(live_strings) {
+                *left = forward_string(*left);
+                *right = forward_string(*right);
             }
-            strings.push(match entry {
-                StrEntry::Rope {
-                    left,
-                    right,
-                    len,
-                    latin1,
-                    depth,
-                } => StrEntry::Rope {
-                    left: forward_string(left),
-                    right: forward_string(right),
-                    len,
-                    latin1,
-                    depth,
-                },
-                flat => flat,
-            });
+            live_strings += 1;
         }
+        self.strings.truncate(live_strings);
         debug_assert!(
-            slots.len() == slot_total && elems.len() == elem_total && dicts.len() == dict_total,
-            "compaction must fill exactly the reserved arenas"
+            self.slots.len() == slot_total
+                && self.elems.len() == elem_total
+                && dicts.len() == dict_total,
+            "compaction must keep exactly the live cells"
         );
-        self.strings = strings;
         self.string_bytes = self.strings.iter().map(StrEntry::payload_bytes).sum();
-        self.objects = objects;
-        self.slots = slots;
-        self.elems = elems;
         self.dicts = dicts;
         self.accounted = self.recount();
         roots.visit(&mut |value| *value = value.forwarded(&object_map, &string_map));
@@ -4235,6 +4346,57 @@ mod tests {
             .flat(roots.0[4].as_string().expect("rope"))
             .expect("flat");
         assert_eq!(rope.to_rust_string(), "r".repeat(160));
+    }
+
+    #[test]
+    fn live_runs_slide_to_the_start_of_their_slab_in_order() {
+        let mut slab: Vec<Value> = (0..400).map(|n| Value::number(f64::from(n))).collect();
+        let mut runs = Runs {
+            words: vec![0; 7],
+            before: vec![0; 7],
+        };
+        // Within a word, across words, covering whole words, up to the last cell, and empty.
+        let live = [(3, 2), (60, 8), (100, 150), (250, 0), (399, 1)];
+        for (start, len) in live {
+            runs.mark(start, len);
+            runs.mark(start, len);
+        }
+        assert_eq!(runs.plan(), 161);
+        assert_eq!(
+            live.map(|(start, _)| runs.forward(start)),
+            [0, 2, 10, 160, 160]
+        );
+        runs.slide(&mut slab, |value| value);
+        let kept: Vec<Value> = live
+            .iter()
+            .flat_map(|&(start, len)| (start..start + len).map(|n| Value::number(f64::from(n))))
+            .collect();
+        assert_eq!(slab, kept);
+    }
+
+    #[test]
+    fn garbage_is_collected_before_the_limit_refuses_an_allocation() {
+        // A third of the limit stays alive, so twice the live bytes would exceed the trigger.
+        let limit = 1 << 20;
+        let mut heap = Heap::new(limit);
+        let mut roots = VecRoots(Vec::new());
+        while heap.live_bytes() < limit * 2 / 5 {
+            let object = heap.alloc_object(Value::NULL, Kind::Ordinary);
+            roots.0.push(Value::object(object.expect("live object")));
+        }
+        heap.collect(&mut roots).expect("collection");
+        let before = heap.stats().collections;
+        for _ in 0..200_000 {
+            heap.alloc_object(Value::NULL, Kind::Ordinary)
+                .expect("garbage never fills the heap");
+            if heap.should_collect() {
+                heap.collect(&mut roots).expect("collection");
+            }
+            debug_assert!(heap.used_bytes() <= limit);
+        }
+        let collections = heap.stats().collections - before;
+        assert!((5..60).contains(&collections), "{collections} collections");
+        assert_eq!(heap.accounted, heap.recount());
     }
 
     #[test]
