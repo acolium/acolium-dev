@@ -331,6 +331,88 @@ fn is_assignment_target(expr: &Expr) -> bool {
     )
 }
 
+/// What an open bracket belongs to, in text that is read before it is parsed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Open {
+    /// Parentheses or square brackets of an expression, or of parameters.
+    Group,
+    /// The head of an `if`, a loop or the like, which a statement follows.
+    ControlHead,
+    /// A block or a function body. It ends a statement, or else an expression.
+    Block {
+        is_statement: bool,
+    },
+    Class {
+        is_statement: bool,
+    },
+    /// An object literal or pattern.
+    Object,
+    /// A substitution of a template.
+    Template,
+}
+
+/// A `function` or `class` whose body has not started.
+#[derive(Clone, Copy, Debug)]
+struct PendingBody {
+    /// The number of brackets around it.
+    depth: usize,
+    is_class: bool,
+    is_declaration: bool,
+}
+
+/// How far [`Parser::arrow_head_tokens`] has followed the text of a possible arrow head. A slash
+/// starts a regular expression literal or divides, depending on what the brackets before it are.
+struct HeadScan {
+    /// The open brackets, each with how many conditional expressions in it lack their colon.
+    levels: Vec<(Open, usize)>,
+    bodies: Vec<PendingBody>,
+    /// Whether an operand comes next, so that a slash starts a regular expression literal.
+    before_operand: bool,
+    /// Whether a statement starts next, so that a brace opens a block.
+    statement_start: bool,
+}
+
+impl HeadScan {
+    fn is_in(&self, open: Open) -> bool {
+        self.levels.last().is_some_and(|level| level.0 == open)
+    }
+
+    fn open(&mut self, open: Open) {
+        self.levels.push((open, 0));
+        self.before_operand = true;
+        self.statement_start = matches!(open, Open::Block { .. });
+    }
+
+    /// Closes the innermost bracket. A statement or an operand has ended there.
+    fn close(&mut self) {
+        let closed = self.levels.pop().map(|level| level.0);
+        self.statement_start = matches!(
+            closed,
+            Some(
+                Open::ControlHead
+                    | Open::Block { is_statement: true }
+                    | Open::Class { is_statement: true }
+            )
+        );
+        self.before_operand = self.statement_start;
+        while self
+            .bodies
+            .last()
+            .is_some_and(|body| body.depth > self.levels.len())
+        {
+            self.bodies.pop();
+        }
+    }
+
+    /// The function or class whose body may start inside `depth` brackets.
+    fn take_body(&mut self, depth: usize) -> Option<PendingBody> {
+        match self.bodies.last() {
+            Some(body) if body.depth == depth => self.bodies.pop(),
+            _ => None,
+        }
+    }
+}
+
 impl<'a> Parser<'a> {
     /// A target of `=`, a compound assignment, an update or a for-in/of head. Sloppy code also
     /// accepts a call, which throws a ReferenceError after the call when it is assigned (Annex B
@@ -2242,6 +2324,100 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Follows the token at `index`, whose brackets decide what a slash after them starts.
+    fn scan_head_token(&self, index: usize, scan: &mut HeadScan) {
+        let statement = core::mem::take(&mut scan.statement_start);
+        let operand = core::mem::replace(&mut scan.before_operand, self.regexp_can_follow(index));
+        let previous = self.peek_tok(index - 1);
+        let in_block = matches!(scan.levels.last(), Some((Open::Block { .. }, _)));
+        match self.peek_tok(index) {
+            // `async` may precede a function declaration.
+            Tok::Ident(name) if &**name == "async" => scan.statement_start = statement,
+            Tok::Ident(name) if &**name == "of" && scan.is_in(Open::ControlHead) => {
+                scan.before_operand = !operand;
+            }
+            Tok::Keyword(_) if matches!(previous, Tok::Punct(P::Dot | P::QuestionDot)) => {}
+            Tok::Keyword(keyword @ (Kw::Function | Kw::Class)) => scan.bodies.push(PendingBody {
+                depth: scan.levels.len(),
+                is_class: *keyword == Kw::Class,
+                is_declaration: statement,
+            }),
+            Tok::Keyword(Kw::Else | Kw::Do | Kw::Try | Kw::Finally) => scan.statement_start = true,
+            Tok::Punct(P::Semicolon) => scan.statement_start = in_block,
+            Tok::Punct(P::Question) => {
+                if let Some((_, ternaries)) = scan.levels.last_mut() {
+                    *ternaries += 1;
+                }
+            }
+            Tok::Punct(P::Colon) => {
+                // The end of a label or a `case`, unless it belongs to a conditional expression.
+                if let Some((_, ternaries)) = scan.levels.last_mut() {
+                    scan.statement_start = in_block && *ternaries == 0;
+                    *ternaries = ternaries.saturating_sub(1);
+                }
+            }
+            Tok::Punct(P::LParen) => scan.open(if self.is_control_keyword(index - 1) {
+                Open::ControlHead
+            } else {
+                Open::Group
+            }),
+            Tok::Punct(P::LBracket) => scan.open(Open::Group),
+            Tok::Punct(P::LBrace) => {
+                let after_head = *previous == Tok::Punct(P::RParen);
+                let depth = scan.levels.len();
+                let pending = scan.take_body(depth).filter(|body| {
+                    // `function` and `class` can also be property names.
+                    if body.is_class {
+                        !operand || *previous == Tok::Keyword(Kw::Class)
+                    } else {
+                        after_head
+                    }
+                });
+                scan.open(match pending {
+                    Some(body) if body.is_class => Open::Class {
+                        is_statement: body.is_declaration,
+                    },
+                    Some(body) => Open::Block {
+                        is_statement: body.is_declaration,
+                    },
+                    None if *previous == Tok::Punct(P::Arrow) => Open::Block {
+                        is_statement: false,
+                    },
+                    None if statement
+                        || after_head
+                        || !operand
+                        || *previous == Tok::Keyword(Kw::Catch) =>
+                    {
+                        Open::Block { is_statement: true }
+                    }
+                    None => Open::Object,
+                });
+            }
+            Tok::Punct(P::RParen | P::RBracket | P::RBrace) => scan.close(),
+            _ => {}
+        }
+    }
+
+    /// Whether the token at `index` is a keyword whose parentheses a statement follows.
+    fn is_control_keyword(&self, index: usize) -> bool {
+        let keyword = match self.peek_tok(index) {
+            // `for await (`
+            Tok::Ident(name) if &**name == "await" && index > 0 => {
+                return *self.peek_tok(index - 1) == Tok::Keyword(Kw::For);
+            }
+            Tok::Keyword(keyword) => *keyword,
+            _ => return false,
+        };
+        matches!(
+            keyword,
+            Kw::If | Kw::While | Kw::For | Kw::With | Kw::Switch | Kw::Catch
+        ) && !(index > 0
+            && matches!(
+                self.peek_tok(index - 1),
+                Tok::Punct(P::Dot | P::QuestionDot)
+            ))
+    }
+
     fn arrow_head_tokens(&mut self, start: usize, rescanned: &mut Option<usize>) -> bool {
         self.fill(start + 1);
         match self.peek_tok(start) {
@@ -2255,54 +2431,47 @@ impl<'a> Parser<'a> {
                 // The parameter list ends at the parenthesis that closes it, and only an arrow
                 // head can be followed by `=>`. The tokens between may be anything balanced.
                 let mut offset = start + 1;
-                let mut depth = 0usize;
-                // The depths at which a closing brace continues a template.
-                let mut templates: Vec<usize> = Vec::new();
-                // Whether a slash starts a regular expression literal.
-                let mut before_operand = true;
+                let mut scan = HeadScan {
+                    levels: Vec::new(),
+                    bodies: Vec::new(),
+                    before_operand: true,
+                    statement_start: false,
+                };
                 loop {
                     self.fill(offset + 1);
-                    let after_operator = before_operand;
-                    before_operand = self.regexp_can_follow(offset);
+                    let in_template = scan.is_in(Open::Template);
                     match self.peek_tok(offset) {
                         Tok::Eof => return false,
                         Tok::Punct(P::Backtick) => {
                             match self.rescan_ahead(offset, true, rescanned) {
-                                Some(true) => before_operand = false,
-                                Some(false) => {
-                                    depth += 1;
-                                    templates.push(depth);
-                                }
+                                Some(true) => scan.before_operand = false,
+                                Some(false) => scan.open(Open::Template),
                                 None => return false,
                             }
                         }
-                        Tok::Punct(P::RBrace) if templates.last() == Some(&depth) => {
+                        Tok::Punct(P::RBrace) if in_template => {
                             match self.rescan_ahead(offset, true, rescanned) {
-                                Some(true) => {
-                                    templates.pop();
-                                    depth -= 1;
-                                }
-                                Some(false) => before_operand = true,
+                                Some(true) => scan.close(),
+                                Some(false) => scan.before_operand = true,
                                 None => return false,
                             }
                         }
-                        Tok::Punct(P::Slash | P::SlashAssign) if after_operator => {
-                            before_operand = false;
+                        Tok::Punct(P::Slash | P::SlashAssign) if scan.before_operand => {
+                            scan.before_operand = false;
+                            scan.statement_start = false;
                             if self.rescan_ahead(offset, false, rescanned).is_none() {
                                 return false;
                             }
                         }
-                        Tok::Punct(P::LParen | P::LBracket | P::LBrace) => depth += 1,
-                        Tok::Punct(P::RParen) if depth == 0 => {
+                        Tok::Punct(P::RParen) if scan.levels.is_empty() => {
                             return *self.peek_tok(offset + 1) == Tok::Punct(P::Arrow);
                         }
-                        Tok::Punct(P::RParen | P::RBracket | P::RBrace) => {
-                            if depth == 0 {
-                                return false;
-                            }
-                            depth -= 1;
+                        Tok::Punct(P::RParen | P::RBracket | P::RBrace)
+                            if scan.levels.is_empty() =>
+                        {
+                            return false;
                         }
-                        _ => {}
+                        _ => self.scan_head_token(offset, &mut scan),
                     }
                     offset += 1;
                 }
