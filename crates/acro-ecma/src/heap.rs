@@ -3123,7 +3123,12 @@ impl Heap {
         let new_len = index.checked_add(1).ok_or(Fault::OutOfMemory)?;
         if new_len > object.elem_cap() {
             let new_cap = new_len.max(object.elem_cap().saturating_mul(2)).max(4);
-            self.reserve_element_capacity(handle, new_cap)?;
+            // Near the limit there may only be room for less than twice as much.
+            self.reserve_element_capacity(handle, new_cap)
+                .or_else(|_| {
+                    self.reserve_element_capacity(handle, new_len.saturating_add(new_len / 8))
+                })
+                .or_else(|_| self.reserve_element_capacity(handle, new_len))?;
         }
         let record = *self.object(handle)?;
         for slot in record.elem_len..index {
@@ -3376,6 +3381,13 @@ impl Heap {
         self.held = held;
         (self.gc_threshold, self.full_threshold) = held.triggers;
         // The caller decides at its next safepoint with its own triggers.
+        self.allocated = true;
+    }
+
+    /// Makes the next safepoint collect, after an allocation that did not fit.
+    pub(crate) fn request_collection(&mut self) {
+        (self.gc_threshold, self.full_threshold) = (0, 0);
+        self.sweep_due = true;
         self.allocated = true;
     }
 

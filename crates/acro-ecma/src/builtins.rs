@@ -7172,6 +7172,83 @@ pub(crate) fn is_native_value(vm: &Vm, value: Value, native: Native) -> bool {
 /// Runs the built-in `id`. `new_target` is undefined for a call, and the constructor a `new`
 /// names otherwise; a built-in constructor reads it through `Vm::native_new_target`.
 /// `realm` is the realm the built-in belongs to, which it runs in.
+/// Whether a call that ran out of memory can be made again after a collection. It must not have
+/// changed anything that the same call would not change in the same way, and no script may have
+/// run, which the caller checks.
+#[cold]
+pub(crate) fn is_repeatable(vm: &Vm, id: u16, this: Value, args: &[Value]) -> bool {
+    let Some(&native) = ALL.get(usize::from(id)) else {
+        return false;
+    };
+    match native {
+        Native::ArrayCtor
+        | Native::ArrayFill
+        | Native::ArrayJoin
+        | Native::ArrayToString
+        | Native::ArrayConcat
+        | Native::ArraySlice
+        | Native::ArrayFlat
+        | Native::ArrayWith
+        | Native::ArrayToReversed
+        | Native::ArrayToSorted
+        | Native::ArrayToSpliced
+        | Native::ArrayOf
+        | Native::ArrayBufferCtor
+        | Native::SharedArrayBufferCtor
+        | Native::ArrayBufferSlice
+        | Native::SharedArrayBufferSlice
+        | Native::ArrayBufferResize
+        | Native::SharedArrayBufferGrow
+        | Native::TypedArraySlice
+        | Native::TypedArrayToReversed
+        | Native::TypedArrayToSorted
+        | Native::TypedArrayWith
+        | Native::TypedArrayJoin
+        | Native::StringRepeat
+        | Native::StringPadStart
+        | Native::StringPadEnd
+        | Native::StringConcat
+        | Native::StringSlice
+        | Native::StringSubstring
+        | Native::StringToLowerCase
+        | Native::StringToUpperCase
+        | Native::StringNormalize
+        | Native::StringFromCharCode
+        | Native::JsonParse
+        | Native::JsonStringify
+        | Native::ObjectKeys
+        | Native::ObjectValues
+        | Native::ObjectEntries => true,
+        // Only the growth of the array can fail, and it comes first.
+        Native::ArrayPush => args.len() == 1,
+        // A regular expression would start from where the first attempt left it.
+        Native::StringReplace | Native::StringReplaceAll | Native::StringSplit => {
+            this.as_string().is_some() && arg(args, 0).as_object().is_none()
+        }
+        // An iterator that was given would continue from where the first attempt left it.
+        Native::Int8ArrayCtor
+        | Native::Uint8ArrayCtor
+        | Native::Uint8ClampedArrayCtor
+        | Native::Int16ArrayCtor
+        | Native::Uint16ArrayCtor
+        | Native::Int32ArrayCtor
+        | Native::Uint32ArrayCtor
+        | Native::Float16ArrayCtor
+        | Native::Float32ArrayCtor
+        | Native::Float64ArrayCtor
+        | Native::BigInt64ArrayCtor
+        | Native::BigUint64ArrayCtor => arg(args, 0).as_object().is_none_or(|source| {
+            vm.heap.object(source).is_ok_and(|source| {
+                matches!(
+                    source.kind,
+                    Kind::Array | Kind::TypedArray { .. } | Kind::ArrayBuffer { .. }
+                )
+            })
+        }),
+        _ => false,
+    }
+}
+
 pub fn call_native(
     vm: &mut Vm,
     id: u16,

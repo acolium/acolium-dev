@@ -472,6 +472,10 @@ pub struct Vm {
     pub(crate) gc_inhibit: u32,
     /// `gc_inhibit` when the running script was entered.
     script_inhibit: u32,
+    /// Counts the times that native code has entered script.
+    script_entries: u32,
+    /// Whether an operation runs again because it ran out of memory the first time.
+    repeating: bool,
     /// The serial number of the last code.
     code_serial: u32,
     /// Receivers of active Array.prototype.join calls (circular-array guard).
@@ -933,6 +937,8 @@ impl Vm {
             native_stack_base: 0,
             gc_inhibit: 0,
             script_inhibit: 0,
+            script_entries: 0,
+            repeating: false,
             code_serial: 0,
             joining: Vec::new(),
             clean_array_proto_shapes,
@@ -1313,6 +1319,70 @@ impl Vm {
         let worth_it = !self.has_many_regexps();
         let mut acc = Value::UNDEFINED;
         self.collect_if(&mut acc, worth_it, false);
+    }
+
+    /// Runs `again` after a collection, with the `operands` where they are then. For an operation
+    /// of the running script that ran out of memory before it changed anything, when `entries`
+    /// were the script entries before it. When a collection cannot help, the error stays.
+    #[cold]
+    #[inline(never)]
+    fn repeat<const N: usize, T>(
+        &mut self,
+        operands: [Value; N],
+        entries: u32,
+        again: impl FnOnce(&mut Self, [Value; N]) -> VmResult<T>,
+    ) -> VmResult<T> {
+        if self.repeating
+            || self.script_entries != entries
+            || self.gc_inhibit != self.script_inhibit
+        {
+            return Err(Exn::OutOfMemory);
+        }
+        let base = self.native_roots.len();
+        self.native_roots
+            .try_reserve(N)
+            .map_err(|_| Exn::OutOfMemory)?;
+        self.native_roots.extend_from_slice(&operands);
+        let mut acc = Value::UNDEFINED;
+        self.heap.sweep_names_next();
+        self.collect_if(&mut acc, false, false);
+        let mut moved = operands;
+        moved.copy_from_slice(&self.native_roots[base..]);
+        self.native_roots.truncate(base);
+        self.repeating = true;
+        let result = again(self, moved);
+        self.repeating = false;
+        result
+    }
+
+    /// Clears the registers from `end`, where the arguments of the running call end. Registers are
+    /// given out in the order of their use, so none of those above the arguments holds anything
+    /// that is still needed, but earlier statements may have left large things there.
+    #[cold]
+    fn clear_dead_registers(&mut self, end: usize) {
+        let live_end = self.live_stack_end().min(self.stack.len());
+        if let Some(dead) = self.stack.get_mut(end..live_end) {
+            dead.fill(Value::UNDEFINED);
+        }
+    }
+
+    /// The keyed store of the running script.
+    fn store_keyed(
+        &mut self,
+        target: Value,
+        key: Value,
+        value: Value,
+        strict: bool,
+    ) -> VmResult<()> {
+        let entries = self.script_entries;
+        match self.set_keyed_checked(target, key, value, strict) {
+            Err(Exn::OutOfMemory) => {
+                self.repeat([target, key, value], entries, |vm, [target, key, value]| {
+                    vm.set_keyed_checked(target, key, value, strict)
+                })
+            }
+            result => result,
+        }
     }
 
     /// The call a built-in ends with, whose result is its own. Nothing of the built-in is needed
@@ -3067,6 +3137,7 @@ impl Vm {
         // Native callers may hold raw values. The host's calls hold none.
         let held = (self.gc_inhibit > self.script_inhibit)
             .then(|| self.heap.hold_existing(self.code_serial));
+        self.script_entries = self.script_entries.wrapping_add(1);
         let script_inhibit = core::mem::replace(&mut self.script_inhibit, self.gc_inhibit);
         // The frames may run in other realms; the caller continues in its own.
         let caller_realm = self.realm_id;
@@ -3081,6 +3152,9 @@ impl Vm {
         self.script_inhibit = script_inhibit;
         if let Some(held) = held {
             self.heap.restore_held(held);
+        }
+        if matches!(result, Err(Exn::OutOfMemory)) {
+            self.heap.request_collection();
         }
         result
     }
@@ -4058,7 +4132,7 @@ impl Vm {
                         tri!(self.heap.set_element(array, index, acc).map_err(Exn::from));
                     } else {
                         save_pc!();
-                        tri!(self.set_keyed_checked(target, key, acc, code.is_strict_at(pc)));
+                        tri!(self.store_keyed(target, key, acc, code.is_strict_at(pc)));
                     }
                 }
                 Instr::CallEval { callee, args, argc } => {
@@ -5303,8 +5377,20 @@ impl Vm {
                 } else {
                     Value::UNDEFINED
                 };
+                let entries = self.script_entries;
                 let result = crate::builtins::call_native(self, id, realm, this, slice, new_target);
                 self.gc_inhibit -= 1;
+                if matches!(result, Err(Exn::OutOfMemory))
+                    && crate::builtins::is_repeatable(self, id, this, slice)
+                {
+                    self.clear_dead_registers(window + 1 + argc);
+                    if let Some(unused) = self.stack.get_mut(window).filter(|_| construct) {
+                        *unused = Value::UNDEFINED;
+                    }
+                    return self.repeat([function], entries, |vm, [function]| {
+                        vm.invoke(function, window, argc, construct)
+                    });
+                }
                 result.map(Some)
             }
             Kind::Wrapped { .. } if !construct => self.invoke_wrapped(object, window, argc),
