@@ -5387,22 +5387,7 @@ fn typed_array_iterator(vm: &mut Vm, this: Value, kind: u8) -> VmResult<Value> {
 fn array_iterator(vm: &mut Vm, this: Value, kind: u8) -> VmResult<Value> {
     let target = array_receiver(vm, this)?;
     let proto = vm.realm.array_iterator_proto;
-    let iterator = vm.heap.alloc_object(Value::object(proto), Kind::Ordinary)?;
-    vm.heap
-        .add_property_with(iterator, names::ITER_TARGET, target, ATTR_WRITABLE)?;
-    vm.heap.add_property_with(
-        iterator,
-        names::ITER_INDEX,
-        Value::number(0.0),
-        ATTR_WRITABLE,
-    )?;
-    vm.heap.add_property_with(
-        iterator,
-        names::ITER_KIND,
-        Value::number(f64::from(kind)),
-        ATTR_WRITABLE,
-    )?;
-    Ok(Value::object(iterator))
+    new_iterator(vm, proto, target, OVER_ARRAY + u32::from(kind))
 }
 
 /// An iterator result object, `{ value, done }`.
@@ -5416,83 +5401,181 @@ pub(crate) fn has_own_slot(vm: &Vm, this: Value, slot: crate::heap::Atom) -> VmR
 }
 
 pub(crate) fn iter_result(vm: &mut Vm, value: Value, done: bool) -> VmResult<Value> {
-    let object = vm
-        .heap
-        .alloc_object(Value::object(vm.realm.object_proto), Kind::Ordinary)?;
-    let value_name = vm.heap.intern_str("value")?;
-    let done_name = vm.heap.intern_str("done")?;
-    vm.heap
-        .add_property_with(object, value_name, value, ATTR_DEFAULT)?;
-    vm.heap
-        .add_property_with(object, done_name, Value::bool(done), ATTR_DEFAULT)?;
+    let proto = vm.realm.object_proto;
+    let object = match vm.result_shape {
+        Some(shape) => vm
+            .heap
+            .alloc_with_shape(proto, shape, [value, Value::bool(done)])?,
+        None => {
+            let object = vm.heap.alloc_object(Value::object(proto), Kind::Ordinary)?;
+            vm.heap.add_property(object, names::VALUE, value)?;
+            vm.heap
+                .add_property(object, names::DONE, Value::bool(done))?;
+            vm.result_shape = Some(vm.heap.object(object)?.shape);
+            object
+        }
+    };
     Ok(Value::object(object))
 }
 
+/// The result object for a step of a built-in iterator.
+fn step_result(vm: &mut Vm, step: VmResult<Option<Value>>) -> VmResult<Value> {
+    let step = step?;
+    iter_result(vm, step.unwrap_or(Value::UNDEFINED), step.is_none())
+}
+
+/// One step of `iterator` when the built-in `id` is the `next` of a built-in iterator: its value,
+/// or `None` at the end.
+#[inline]
+pub(crate) fn step_built_in(
+    vm: &mut Vm,
+    id: u16,
+    iterator: Value,
+) -> Option<VmResult<Option<Value>>> {
+    let native = *ALL.get(usize::from(id))?;
+    if !matches!(
+        native,
+        Native::ArrayIteratorNext
+            | Native::GeneratorNext
+            | Native::MapIteratorNext
+            | Native::SetIteratorNext
+            | Native::StringIteratorNext
+    ) {
+        return None;
+    }
+    if let Err(error) = vm.check_native_reentry() {
+        return Some(Err(error));
+    }
+    // As for the call of any built-in: a getter or a trap may run while this holds values.
+    vm.native_depth += 1;
+    vm.gc_inhibit += 1;
+    let step = match native {
+        Native::ArrayIteratorNext => array_iterator_step(vm, iterator),
+        Native::GeneratorNext => vm.step_generator(iterator),
+        Native::MapIteratorNext => crate::collections::iterator_step(vm, iterator, OVER_MAP),
+        Native::SetIteratorNext => crate::collections::iterator_step(vm, iterator, OVER_SET),
+        _ => string_iterator_step(vm, iterator),
+    };
+    vm.gc_inhibit -= 1;
+    vm.native_depth -= 1;
+    Some(step)
+}
+
+/// An iterator over an array or a collection: `target`, the next index and what it gives, which
+/// are its first three slots.
+pub(crate) fn new_iterator(
+    vm: &mut Vm,
+    proto: ObjRef,
+    target: Value,
+    kind: u32,
+) -> VmResult<Value> {
+    let values = [target, Value::number(0.0), Value::number(f64::from(kind))];
+    let iterator = match vm.iterator_shape {
+        Some(shape) => vm.heap.alloc_with_shape(proto, shape, values)?,
+        None => {
+            let iterator = vm.heap.alloc_object(Value::object(proto), Kind::Ordinary)?;
+            for (name, value) in [names::ITER_TARGET, names::ITER_INDEX, names::ITER_KIND]
+                .into_iter()
+                .zip(values)
+            {
+                vm.heap
+                    .add_property_with(iterator, name, value, ATTR_WRITABLE)?;
+            }
+            vm.iterator_shape = Some(vm.heap.object(iterator)?.shape);
+            iterator
+        }
+    };
+    Ok(Value::object(iterator))
+}
+
+/// What is added to the kind of an iterator over each of these, which no other `next` accepts.
+pub(crate) const OVER_ARRAY: u32 = 0;
+pub(crate) const OVER_MAP: u32 = 4;
+pub(crate) const OVER_SET: u32 = 8;
+
+/// An iterator that [`new_iterator`] made: its target, the next index, and whether it gives the
+/// keys (0), the values (1) or both (2), or for an array the values, the keys or both.
+pub(crate) struct Walk {
+    pub iterator: ObjRef,
+    pub target: Value,
+    pub index: f64,
+    pub kind: u32,
+}
+
+/// The state of `this` if it is an iterator over `over`. An object that only inherits the slots
+/// is not an iterator.
+pub(crate) fn walk_of(vm: &Vm, this: Value, over: u32) -> VmResult<Option<Walk>> {
+    let Some(object) = this.as_object() else {
+        return Ok(None);
+    };
+    let record = vm.heap.object(object)?;
+    if Some(record.shape) != vm.iterator_shape
+        && vm.heap.own_slot(record, names::ITER_KIND) != Some(2)
+    {
+        return Ok(None);
+    }
+    let kind = vm.heap.slot_value(record, 2)?.as_number().unwrap_or(0.0) as u32;
+    if kind & !3 != over {
+        return Ok(None);
+    }
+    Ok(Some(Walk {
+        iterator: object,
+        target: vm.heap.slot_value(record, 0)?,
+        index: vm.heap.slot_value(record, 1)?.as_number().unwrap_or(0.0),
+        kind: kind & 3,
+    }))
+}
+
 /// %ArrayIteratorPrototype%.next: the next value of an array iterator.
-fn array_iterator_next(vm: &mut Vm, this: Value) -> VmResult<Value> {
-    if !has_own_slot(vm, this, names::ITER_KIND)? {
+fn array_iterator_step(vm: &mut Vm, this: Value) -> VmResult<Option<Value>> {
+    let Some(Walk {
+        iterator,
+        target,
+        index,
+        kind,
+    }) = walk_of(vm, this, OVER_ARRAY)?
+    else {
         return Err(vm.throw_error(
             ErrorKind::Type,
             "Array Iterator next called on incompatible receiver",
         ));
-    }
-    let target = vm.get_named_uncached(this, names::ITER_TARGET)?;
+    };
     if target.is_undefined() {
-        return iter_result(vm, Value::UNDEFINED, true);
+        return Ok(None);
     }
-    let index = vm
-        .get_named_uncached(this, names::ITER_INDEX)?
-        .as_number()
-        .unwrap_or(0.0) as u64;
-    let kind = vm
-        .get_named_uncached(this, names::ITER_KIND)?
-        .as_number()
-        .unwrap_or(0.0) as u64;
+    let index = index as u64;
     // A typed array that has gone out of bounds ends the iteration with a TypeError.
-    let length = match target
-        .as_object()
-        .map(|object| crate::typed_array::view(vm, object))
-    {
-        Some(view) => match view?.map(|view| view.length(vm)) {
-            Some(length) => match length? {
-                Some(length) => length as u64,
-                None => {
-                    return Err(vm.throw_error(
-                        ErrorKind::Type,
-                        "Array Iterator over a typed array that is out of bounds",
-                    ));
-                }
-            },
-            None => array_index_length(vm, target)?,
+    let view = match target.as_object() {
+        Some(object) => crate::typed_array::view(vm, object)?,
+        None => None,
+    };
+    let length = match view {
+        Some(view) => match view.length(vm)? {
+            Some(length) => length as u64,
+            None => {
+                return Err(vm.throw_error(
+                    ErrorKind::Type,
+                    "Array Iterator over a typed array that is out of bounds",
+                ));
+            }
         },
         None => array_index_length(vm, target)?,
     };
     if index >= length {
-        vm.set_named_with(this, names::ITER_TARGET, Value::UNDEFINED, None)?;
-        return iter_result(vm, Value::UNDEFINED, true);
+        vm.heap.set_slot_value(iterator, 0, Value::UNDEFINED)?;
+        return Ok(None);
     }
-    vm.set_named_with(
-        this,
-        names::ITER_INDEX,
-        Value::number((index + 1) as f64),
-        None,
-    )?;
+    vm.heap
+        .set_slot_value(iterator, 1, Value::number((index + 1) as f64))?;
     let key = Value::number(index as f64);
-    let value = match kind {
-        1 => key,
-        _ => {
-            let element = get_index(vm, target, index)?;
-            if kind == 0 {
-                element
-            } else {
-                let entry = new_array(vm)?;
-                store_element(vm, entry, 0, key)?;
-                store_element(vm, entry, 1, element)?;
-                Value::object(entry)
-            }
-        }
-    };
-    iter_result(vm, value, false)
+    if kind == 1 {
+        return Ok(Some(key));
+    }
+    let element = get_index(vm, target, index)?;
+    if kind == 0 {
+        return Ok(Some(element));
+    }
+    array_of_values(vm, &[key, element]).map(Some)
 }
 
 /// The target of a Reflect method, which must be an object.
@@ -5717,42 +5800,35 @@ fn string_iterator(vm: &mut Vm, this: Value) -> VmResult<Value> {
 }
 
 /// The next code point of a string iterator: a surrogate pair is one step.
-fn string_iterator_next(vm: &mut Vm, this: Value) -> VmResult<Value> {
-    let target = match this.as_object() {
-        Some(object) => vm.heap.get_own(object, names::ITER_TARGET)?,
-        None => None,
-    };
-    let Some(target) = target.filter(|target| target.as_string().is_some()) else {
+fn string_iterator_step(vm: &mut Vm, this: Value) -> VmResult<Option<Value>> {
+    let Some(iterator) = this.as_object() else {
         return Err(vm.throw_error(ErrorKind::Type, "not a string iterator"));
     };
-    let text = vm.coerce_js_string(target)?;
-    let index = vm
-        .get_named_uncached(this, names::ITER_INDEX)?
-        .as_number()
-        .unwrap_or(0.0) as usize;
-    if index >= text.len() {
-        return iter_result(vm, Value::UNDEFINED, true);
+    let record = *vm.heap.object(iterator)?;
+    // The text and the next index are its first two slots.
+    let text = match vm.heap.own_slot(&record, names::ITER_TARGET) {
+        Some(0) => vm.heap.slot_value(&record, 0)?.as_string(),
+        _ => None,
+    };
+    let Some(text) = text else {
+        return Err(vm.throw_error(ErrorKind::Type, "not a string iterator"));
+    };
+    let index = vm.heap.slot_value(&record, 1)?.as_number().unwrap_or(0.0) as usize;
+    let text = vm.heap.flat(text)?;
+    let Some(first) = text.unit(index) else {
+        return Ok(None);
+    };
+    let second = text
+        .unit(index + 1)
+        .filter(|second| (0xD800..0xDC00).contains(&first) && (0xDC00..0xE000).contains(second));
+    let next = index + 1 + usize::from(second.is_some());
+    vm.heap
+        .set_slot_value(iterator, 1, Value::number(next as f64))?;
+    match second {
+        Some(second) => vm.alloc_string_value(JsStr::from_units(&[first, second])),
+        None => vm.unit_string(first),
     }
-    let first = text.unit(index).unwrap_or(0);
-    let mut count = 1;
-    if (0xD800..0xDC00).contains(&first) {
-        if let Some(second) = text.unit(index + 1) {
-            if (0xDC00..0xE000).contains(&second) {
-                count = 2;
-            }
-        }
-    }
-    let units: Vec<u16> = (index..index + count)
-        .map(|position| text.unit(position).unwrap_or(0))
-        .collect();
-    vm.set_named_with(
-        this,
-        names::ITER_INDEX,
-        Value::number((index + count) as f64),
-        None,
-    )?;
-    let value = vm.alloc_string_value(JsStr::from_units(&units))?;
-    iter_result(vm, value, false)
+    .map(Some)
 }
 
 /// Object.groupBy: a null-prototype object with one own property per key, each an array of the
@@ -6097,7 +6173,7 @@ fn unmodified_string_iteration(vm: &mut Vm, method: Value) -> VmResult<bool> {
         return Ok(false);
     }
     let proto = vm.realm.string_iterator_proto;
-    let next = vm.heap.intern_str("next")?;
+    let next = crate::heap::names::NEXT;
     let Some(slot) = vm.heap.get_own(proto, next)? else {
         return Ok(false);
     };
@@ -6536,7 +6612,7 @@ pub(crate) fn own_descriptor(
                 return Ok(Some(data_descriptor(value, ATTR_DEFAULT)));
             }
             if let Some(unit) = vm.string_wrapper_unit(&record, index)? {
-                let value = vm.alloc_string_value(JsStr::from_units(&[unit]))?;
+                let value = vm.unit_string(unit)?;
                 return Ok(Some(data_descriptor(value, ATTR_ENUMERABLE)));
             }
             match vm.index_atom(index, false)? {
@@ -7781,7 +7857,7 @@ fn dispatch_native(
             let unit = string
                 .unit(index as usize)
                 .ok_or(Exn::Internal("string index"))?;
-            vm.alloc_string_value(JsStr::from_units(&[unit]))
+            vm.unit_string(unit)
         }
         Native::StringIndexOf => {
             let string = this_string(vm, this)?;
@@ -8635,7 +8711,10 @@ fn dispatch_native(
         Native::StringMatchAll => crate::regexp_builtins::string_match_all(vm, this, args),
         Native::RegExpSymbolMatchAll => crate::regexp_builtins::symbol_match_all(vm, this, args),
         Native::RegExpStringIteratorNext => crate::regexp_builtins::string_iterator_next(vm, this),
-        Native::StringIteratorNext => string_iterator_next(vm, this),
+        Native::StringIteratorNext => {
+            let step = string_iterator_step(vm, this);
+            step_result(vm, step)
+        }
         Native::ArrayToLocaleString => array_to_locale_string(vm, this, args),
         Native::ProxyCtor => {
             if !construct {
@@ -9008,7 +9087,10 @@ fn dispatch_native(
         Native::ArrayValues => array_iterator(vm, this, 0),
         Native::ArrayKeys => array_iterator(vm, this, 1),
         Native::ArrayEntries => array_iterator(vm, this, 2),
-        Native::ArrayIteratorNext => array_iterator_next(vm, this),
+        Native::ArrayIteratorNext => {
+            let step = array_iterator_step(vm, this);
+            step_result(vm, step)
+        }
         Native::IteratorSelf => Ok(this),
         Native::RegExpCtor => {
             let proto = vm.realm.regexp_proto;
@@ -9880,10 +9962,12 @@ fn dispatch_native(
             "WeakSet.prototype.delete",
         ),
         Native::MapIteratorNext => {
-            crate::collections::iterator_next(vm, this, "Map Iterator.prototype.next")
+            let step = crate::collections::iterator_step(vm, this, OVER_MAP);
+            step_result(vm, step)
         }
         Native::SetIteratorNext => {
-            crate::collections::iterator_next(vm, this, "Set Iterator.prototype.next")
+            let step = crate::collections::iterator_step(vm, this, OVER_SET);
+            step_result(vm, step)
         }
         Native::ObjectPreventExtensions => {
             let subject = arg(args, 0);

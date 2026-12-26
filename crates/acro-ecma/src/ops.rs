@@ -123,12 +123,36 @@ pub(crate) fn index_of_number(number: f64) -> Option<u32> {
     (f64::from(index) == number).then_some(index)
 }
 
+/// The strings of one code unit that are kept.
+const ASCII_COUNT: usize = 128;
+
 /// How many prototypes a cached store of a new property looks at.
 const MAX_CACHED_ADD_DEPTH: usize = 8;
 
 impl Vm {
     pub fn alloc_string_value(&mut self, string: JsStr) -> VmResult<Value> {
         Ok(Value::string(self.heap.alloc_string(string)?))
+    }
+
+    /// The string of one code unit. Those of ASCII are made once.
+    pub(crate) fn unit_string(&mut self, unit: u16) -> VmResult<Value> {
+        let index = usize::from(unit);
+        if index >= ASCII_COUNT {
+            return self.alloc_string_value(JsStr::from_units(&[unit]));
+        }
+        if self.unit_strings.is_empty() {
+            self.unit_strings
+                .try_reserve_exact(ASCII_COUNT)
+                .map_err(|_| Exn::OutOfMemory)?;
+            self.unit_strings.resize(ASCII_COUNT, Value::UNDEFINED);
+        }
+        let known = self.unit_strings[index];
+        if !known.is_undefined() {
+            return Ok(known);
+        }
+        let string = self.alloc_string_value(JsStr::Latin1([unit as u8].into()))?;
+        self.unit_strings[index] = string;
+        Ok(string)
     }
 
     /// The text of a name as a string value, with any unpaired surrogates.
@@ -971,12 +995,13 @@ impl Vm {
     }
 
     pub(crate) fn index_atom(&mut self, index: u32, intern: bool) -> VmResult<Option<Atom>> {
-        let text = JsStr::from_str_lossless(&index.to_string());
-        if intern {
-            Ok(Some(self.heap.intern(text)?))
-        } else {
-            Ok(self.heap.atoms.lookup(&text))
+        let mut buffer = [0; 20];
+        let digits = crate::string::integer_digits(i64::from(index), &mut buffer);
+        let known = self.heap.atoms.lookup_ascii(digits);
+        if known.is_some() || !intern {
+            return Ok(known);
         }
+        Ok(Some(self.heap.intern(JsStr::Latin1(digits.into()))?))
     }
 
     pub fn has_own(&mut self, handle: ObjRef, key: Key) -> VmResult<bool> {
@@ -2214,7 +2239,7 @@ impl Vm {
                 // is only checked against it.
                 if element.is_none() && !named {
                     if let Some(unit) = self.string_wrapper_unit(&record, index)? {
-                        let value = self.alloc_string_value(JsStr::from_units(&[unit]))?;
+                        let value = self.unit_string(unit)?;
                         let current = PropertyDescriptor {
                             value: Some(value),
                             writable: Some(false),
@@ -2700,7 +2725,7 @@ impl Vm {
     /// The `next` method of an iterator, read once when the iterator is opened, as
     /// GetIteratorFromMethod records it (ECMA-262 7.4.2). It is checked when it is called.
     pub fn iterator_next_method(&mut self, iterator: Value) -> VmResult<Value> {
-        let next_name = self.heap.intern_str("next")?;
+        let next_name = crate::heap::names::NEXT;
         self.get_named_uncached(iterator, next_name)
     }
 
@@ -2721,7 +2746,7 @@ impl Vm {
         }
 
         let cleanup = (|| {
-            let name = self.heap.intern_str("return")?;
+            let name = crate::heap::names::RETURN;
             let receiver = self.native_roots[base];
             let method = self.get_named_uncached(receiver, name)?;
             if self.is_callable(method) {
@@ -2754,6 +2779,22 @@ impl Vm {
     /// iterator's `next` method, read once by [`Self::iterator_next_method`] when
     /// the iterator was opened (ECMA-262 7.4.2, 7.4.8).
     pub fn iterator_step(&mut self, iterator: Value, next: Value) -> VmResult<Option<Value>> {
+        let mut call = [iterator, next];
+        self.collect_before(&mut call);
+        let [iterator, next] = call;
+        // The built-in iterators give their next value without an object around it, which nothing
+        // could see.
+        if let Some(Kind::Native(id, realm)) = next
+            .as_object()
+            .and_then(|next| self.heap.object(next).ok())
+            .map(|next| next.kind)
+        {
+            if realm == self.realm_id {
+                if let Some(step) = crate::builtins::step_built_in(self, id, iterator) {
+                    return step;
+                }
+            }
+        }
         if !self.is_callable(next) {
             return Err(self.throw_error(ErrorKind::Type, "iterator.next is not a function"));
         }
@@ -2764,7 +2805,7 @@ impl Vm {
     /// The value of an iterator result, or `None` once the result is done.
     /// The `return` method of an iterator, if it has one.
     pub fn iterator_return_method(&mut self, iterator: Value) -> VmResult<Option<Value>> {
-        let return_name = self.heap.intern_str("return")?;
+        let return_name = crate::heap::names::RETURN;
         let method = self.get_named_uncached(iterator, return_name)?;
         if method.is_nullish() {
             return Ok(None);
@@ -2802,13 +2843,11 @@ impl Vm {
         if result.as_object().is_none() {
             return Err(self.throw_error(ErrorKind::Type, "Iterator result is not an object"));
         }
-        let done_name = self.heap.intern_str("done")?;
-        let done = self.get_named_uncached(result, done_name)?;
+        let done = self.get_named_uncached(result, names::DONE)?;
         if self.to_boolean(done)? {
             return Ok(None);
         }
-        let value_name = self.heap.intern_str("value")?;
-        Ok(Some(self.get_named_uncached(result, value_name)?))
+        Ok(Some(self.get_named_uncached(result, names::VALUE)?))
     }
 
     pub fn for_in_start(&mut self, object: Value) -> VmResult<Value> {
@@ -2943,7 +2982,7 @@ impl Vm {
                 if let Some(string) = target.as_string() {
                     let unit = self.heap.flat(string)?.unit(index as usize);
                     return match unit {
-                        Some(unit) => self.alloc_string_value(JsStr::from_units(&[unit])),
+                        Some(unit) => self.unit_string(unit),
                         None => Ok(Value::UNDEFINED),
                     };
                 }
@@ -2966,7 +3005,7 @@ impl Vm {
                         return Ok(value);
                     }
                     if let Some(unit) = self.string_wrapper_unit(&record, index)? {
-                        return self.alloc_string_value(JsStr::from_units(&[unit]));
+                        return self.unit_string(unit);
                     }
                     if let Some(atom) = atom {
                         if let Some((slot, attrs)) = self.heap.own_property(&record, atom) {

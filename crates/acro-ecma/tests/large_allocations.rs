@@ -73,9 +73,8 @@ fn dropped_data_makes_room() {
 #[test]
 fn an_array_grows_when_its_double_does_not_fit() {
     for step in ["a.push(i)", "a[i] = i"] {
-        let code = format!(
-            "const a = []; for (let i = 0; i < 375000; i++) {step}; a.length + a[374999]"
-        );
+        let code =
+            format!("const a = []; for (let i = 0; i < 375000; i++) {step}; a.length + a[374999]");
         let result = runtime().eval(&code).map(|value| value.to_js_string());
         assert_eq!(result.as_deref(), Ok("749999"), "{step}");
     }

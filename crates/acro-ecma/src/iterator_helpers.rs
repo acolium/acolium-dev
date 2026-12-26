@@ -86,13 +86,13 @@ fn make_object(vm: &mut Vm, proto: ObjRef, record: ObjRef) -> VmResult<Value> {
 
 /// The `next` method of an iterator, read as GetIteratorDirect reads it.
 fn next_method(vm: &mut Vm, iterator: Value) -> VmResult<Value> {
-    let next = vm.heap.intern_str("next")?;
+    let next = crate::heap::names::NEXT;
     vm.get_named_uncached(iterator, next)
 }
 
 /// The `return` method of an iterator, when it has one.
 fn return_method(vm: &mut Vm, iterator: Value) -> VmResult<Option<Value>> {
-    let name = vm.heap.intern_str("return")?;
+    let name = crate::heap::names::RETURN;
     let method = vm.get_named_uncached(iterator, name)?;
     if method.is_nullish() {
         return Ok(None);
@@ -112,7 +112,7 @@ fn step(vm: &mut Vm, iterator: Value, next: Value) -> VmResult<Option<Value>> {
     if result.as_object().is_none() {
         return Err(vm.throw_error(ErrorKind::Type, "Iterator result is not an object"));
     }
-    let done_name = vm.heap.intern_str("done")?;
+    let done_name = crate::heap::names::DONE;
     let done = vm.get_named_uncached(result, done_name)?;
     Ok((!vm.to_boolean(done)?).then_some(result))
 }
@@ -122,7 +122,7 @@ pub(crate) fn step_value(vm: &mut Vm, iterator: Value, next: Value) -> VmResult<
     let Some(result) = step(vm, iterator, next)? else {
         return Ok(None);
     };
-    let value_name = vm.heap.intern_str("value")?;
+    let value_name = crate::heap::names::VALUE;
     Ok(Some(vm.get_named_uncached(result, value_name)?))
 }
 

@@ -599,7 +599,7 @@ pub(crate) fn async_iterator_of(vm: &mut Vm, iterable: Value) -> VmResult<Value>
 /// CreateAsyncFromSyncIterator: an async iterator over the sync iterator `sync`. Its records hold
 /// the sync iterator and its `next` method, which the wrapper's calls use.
 fn create_from_sync(vm: &mut Vm, sync: Value) -> VmResult<Value> {
-    let next_name = vm.heap.intern_str("next")?;
+    let next_name = crate::heap::names::NEXT;
     let next = vm.get_by_key(sync, Key::Atom(next_name))?;
     let record = new_array(vm)?;
     store_element(vm, record, 0, sync)?;
@@ -626,7 +626,7 @@ pub(crate) fn delegate_start(
     } else {
         vm.get_iterator(iterable)?
     };
-    let next_name = vm.heap.intern_str("next")?;
+    let next_name = crate::heap::names::NEXT;
     let next = vm.get_by_key(iterator, Key::Atom(next_name))?;
     Ok((iterator, next))
 }
@@ -676,13 +676,13 @@ pub(crate) fn delegate_check(
     if result.as_object().is_none() {
         return Err(vm.throw_error(ErrorKind::Type, "Iterator result is not an object"));
     }
-    let done_name = vm.heap.intern_str("done")?;
+    let done_name = crate::heap::names::DONE;
     let done = vm.get_by_key(result, Key::Atom(done_name))?;
     let done = vm.to_boolean(done)?;
     if raw && !done {
         return Ok((false, result, kind));
     }
-    let value_name = vm.heap.intern_str("value")?;
+    let value_name = crate::heap::names::VALUE;
     let value = vm.get_by_key(result, Key::Atom(value_name))?;
     if !done {
         return Ok((false, value, kind));
@@ -751,10 +751,10 @@ fn from_sync_step(
     if result.as_object().is_none() {
         return Err(vm.throw_error(ErrorKind::Type, "Iterator result is not an object"));
     }
-    let done_name = vm.heap.intern_str("done")?;
+    let done_name = crate::heap::names::DONE;
     let done = vm.get_by_key(result, Key::Atom(done_name))?;
     let done = vm.to_boolean(done)?;
-    let value_name = vm.heap.intern_str("value")?;
+    let value_name = crate::heap::names::VALUE;
     let value = vm.get_by_key(result, Key::Atom(value_name))?;
     let close = close_on_rejection && !done;
     let wrapper = match resolve_value(vm, value) {
@@ -837,15 +837,6 @@ mod tests {
                 },
             )
             .expect("generator");
-        let queue = new_array(&mut vm).expect("queue");
-        vm.heap
-            .add_property_with(
-                generator,
-                names::ASYNC_GENERATOR_QUEUE,
-                Value::object(queue),
-                ATTR_WRITABLE,
-            )
-            .expect("private queue");
         let frame_record = new_array(&mut vm).expect("frame record");
         vm.heap
             .add_property_with(
@@ -855,6 +846,15 @@ mod tests {
                 ATTR_WRITABLE,
             )
             .expect("private frame");
+        let queue = new_array(&mut vm).expect("queue");
+        vm.heap
+            .add_property_with(
+                generator,
+                names::ASYNC_GENERATOR_QUEUE,
+                Value::object(queue),
+                ATTR_WRITABLE,
+            )
+            .expect("private queue");
         let promise = vm.new_promise(vm.realm.promise_proto).expect("promise");
         enqueue(&mut vm, generator, Resume::Next, Value::UNDEFINED, promise)
             .expect("queued request");

@@ -116,13 +116,18 @@ pub mod names {
     /// The `[[ModuleSourceClassName]]` slot of a module source object.
     pub const MODULE_SOURCE_CLASS: Atom = Atom(47);
     /// More names, which are created last.
-    pub const LAST: [&str; 3] = ["NaN", "Infinity", "exec"];
+    pub const LAST: [&str; 7] = ["NaN", "Infinity", "exec", "value", "done", "next", "return"];
     /// The two identifiers that are canonical numeric strings, which a typed array never has as
     /// properties.
     pub const NAN: Atom = Atom(48);
     pub const INFINITY: Atom = Atom(49);
     /// The method that the RegExp methods look up for each match.
     pub const EXEC: Atom = Atom(50);
+    /// The names of the iteration protocol.
+    pub const VALUE: Atom = Atom(51);
+    pub const DONE: Atom = Atom(52);
+    pub const NEXT: Atom = Atom(53);
+    pub const RETURN: Atom = Atom(54);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -476,6 +481,13 @@ impl AtomTable {
     }
 
     #[must_use]
+    /// The atom of an ASCII name, for which no string is made.
+    pub(crate) fn lookup_ascii(&self, name: &[u8]) -> Option<Atom> {
+        self.map
+            .get(&crate::string::Ascii(name) as &dyn crate::string::Text)
+            .copied()
+    }
+
     pub fn lookup(&self, name: &JsStr) -> Option<Atom> {
         self.map.get(name).copied()
     }
@@ -1781,7 +1793,7 @@ impl Heap {
     }
 
     pub fn intern_str(&mut self, name: &str) -> HeapResult<Atom> {
-        // These seven atoms are installed at fixed indices by AtomTable::new.
+        // These atoms are installed at fixed indices by AtomTable::new.
         // The common path (notably native bootstrap and property descriptors)
         // must not allocate a temporary JsStr or hash the same name again.
         let predefined = match name {
@@ -1792,12 +1804,47 @@ impl Heap {
             "name" => Some(names::NAME),
             "valueOf" => Some(names::VALUE_OF),
             "toString" => Some(names::TO_STRING),
+            "value" => Some(names::VALUE),
+            "done" => Some(names::DONE),
+            "next" => Some(names::NEXT),
+            "return" => Some(names::RETURN),
             _ => None,
         };
         if let Some(atom) = predefined {
             return Ok(atom);
         }
+        // No string is made for a name that exists.
+        if name.is_ascii() {
+            if let Some(atom) = self.atoms.lookup_ascii(name.as_bytes()) {
+                return Ok(atom);
+            }
+        }
         self.intern(JsStr::from_str_lossless(name))
+    }
+
+    /// Allocates an object with the properties of `shape`, which an earlier object of the same
+    /// make has, and their `values`.
+    pub(crate) fn alloc_with_shape<const N: usize>(
+        &mut self,
+        proto: ObjRef,
+        shape: u32,
+        values: [Value; N],
+    ) -> HeapResult<ObjRef> {
+        debug_assert!(
+            self.shapes
+                .get(shape as usize)
+                .is_some_and(|node| node.count as usize == N)
+        );
+        let run = self.alloc_run(N, true)?;
+        if let Some(cells) = self.slots.get_mut(run as usize..run as usize + N) {
+            cells.copy_from_slice(&values);
+        }
+        let handle = self.alloc_object(Value::object(proto), Kind::Ordinary)?;
+        let object = self.object_mut(handle)?;
+        object.slots = run;
+        object.set_slot_cap(N as u32);
+        object.shape = shape;
+        Ok(handle)
     }
 
     /// Usage after charging `extra` bytes, or out-of-memory if that exceeds the limit. Pass the
@@ -3250,6 +3297,40 @@ impl Heap {
         }
         let start = object.elems as usize;
         Ok(start..start + object.elem_len as usize)
+    }
+
+    /// The elements of `object` from `start`.
+    pub(crate) fn elements_from(&self, object: &Object, start: u32) -> HeapResult<&[Value]> {
+        let from = (object.elems + start.min(object.elem_len)) as usize;
+        self.elems
+            .get(from..(object.elems + object.elem_len) as usize)
+            .ok_or(Fault::Internal("element out of range"))
+    }
+
+    /// Makes `head` and then `size` more values the elements of a private array: those in `rest`,
+    /// and undefined where it has fewer.
+    pub(crate) fn save_elements(
+        &mut self,
+        handle: ObjRef,
+        head: &[Value],
+        rest: &[Value],
+        size: usize,
+    ) -> HeapResult<()> {
+        let count = head.len() + size;
+        let len = u32::try_from(count).map_err(|_| Fault::OutOfMemory)?;
+        self.reserve_element_capacity(handle, len)?;
+        let start = self.object(handle)?.elems as usize;
+        let cells = self
+            .elems
+            .get_mut(start..start + count)
+            .ok_or(Fault::Internal("element out of range"))?;
+        let (first, others) = cells.split_at_mut(head.len());
+        first.copy_from_slice(head);
+        let (saved, missing) = others.split_at_mut(rest.len());
+        saved.copy_from_slice(rest);
+        missing.fill(Value::UNDEFINED);
+        self.object_mut(handle)?.elem_len = len;
+        Ok(())
     }
 
     pub fn truncate_elements(&mut self, handle: ObjRef, len: u32) -> HeapResult<()> {

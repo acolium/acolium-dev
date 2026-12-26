@@ -5,8 +5,8 @@
 //! valid while entries are added and removed. A key's hash comes from the key itself: a string by
 //! its content, a number by its bits, and an object by a hidden identity number.
 
-use crate::builtins::{arg, iter_result, new_array, store_element};
-use crate::heap::{ATTR_WRITABLE, Heap, Kind, names};
+use crate::builtins::{OVER_MAP, OVER_SET, Walk, arg, new_array, store_element, walk_of};
+use crate::heap::{Heap, Kind, names};
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Vm, VmResult};
 
@@ -29,9 +29,9 @@ const NONE: f64 = -1.0;
 const INITIAL_BUCKETS: u32 = 8;
 
 /// What an iterator yields: the keys (or a set's values), the values, or both as an entry.
-pub(crate) const ITER_KEYS: f64 = 0.0;
-pub(crate) const ITER_VALUES: f64 = 1.0;
-pub(crate) const ITER_ENTRIES: f64 = 2.0;
+pub(crate) const ITER_KEYS: u32 = 0;
+pub(crate) const ITER_VALUES: u32 = 1;
+pub(crate) const ITER_ENTRIES: u32 = 2;
 
 /// The store of the collection `this`, which must be one of `kinds`.
 fn store_of(vm: &mut Vm, this: Value, kinds: &[u32], method: &str) -> VmResult<ObjRef> {
@@ -603,86 +603,57 @@ pub(crate) fn iterator(
     this: Value,
     kinds: &[u32],
     method: &str,
-    iter_kind: f64,
+    iter_kind: u32,
     proto: crate::value::ObjRef,
 ) -> VmResult<Value> {
     let store = store_of(vm, this, kinds, method)?;
-    let iterator = vm.heap.alloc_object(Value::object(proto), Kind::Ordinary)?;
-    vm.heap.add_property_with(
-        iterator,
-        names::ITER_TARGET,
-        Value::object(store),
-        ATTR_WRITABLE,
-    )?;
-    vm.heap.add_property_with(
-        iterator,
-        names::ITER_INDEX,
-        Value::number(0.0),
-        ATTR_WRITABLE,
-    )?;
-    vm.heap.add_property_with(
-        iterator,
-        names::ITER_KIND,
-        Value::number(iter_kind),
-        ATTR_WRITABLE,
-    )?;
-    Ok(Value::object(iterator))
+    let over = if number(vm, store, KIND)? as u32 == SET {
+        OVER_SET
+    } else {
+        OVER_MAP
+    };
+    crate::builtins::new_iterator(vm, proto, Value::object(store), over + iter_kind)
 }
 
 /// The next() of a Map or Set iterator. Its target is cleared once the walk is over.
-pub(crate) fn iterator_next(vm: &mut Vm, this: Value, method: &str) -> VmResult<Value> {
-    if !crate::builtins::has_own_slot(vm, this, names::ITER_KIND)? {
-        let message = format!("{method} called on incompatible receiver");
+pub(crate) fn iterator_step(vm: &mut Vm, this: Value, over: u32) -> VmResult<Option<Value>> {
+    let Some(walk) = walk_of(vm, this, over)? else {
+        let name = if over == OVER_SET { "Set" } else { "Map" };
+        let message = format!("{name} Iterator.prototype.next called on incompatible receiver");
         return Err(vm.throw_error(ErrorKind::Type, &message));
-    }
-    let target = vm.get_named_uncached(this, names::ITER_TARGET)?;
-    let Some(store) = target.as_object() else {
-        return iter_result(vm, Value::UNDEFINED, true);
     };
-    let mut index = vm
-        .get_named_uncached(this, names::ITER_INDEX)?
-        .as_number()
-        .unwrap_or(0.0) as u32;
-    let iter_kind = vm
-        .get_named_uncached(this, names::ITER_KIND)?
-        .as_number()
-        .unwrap_or(0.0);
-    let is_set = number(vm, store, KIND)? as u32 == SET;
+    let Walk {
+        iterator,
+        kind: iter_kind,
+        ..
+    } = walk;
+    let Some(store) = walk.target.as_object() else {
+        return Ok(None);
+    };
+    let mut index = walk.index as u32;
+    let is_set = over == OVER_SET;
     let entries = array_at(vm, store, ENTRIES)?;
-    loop {
-        let count = number(vm, store, COUNT)? as u32;
-        if index >= count {
-            vm.set_named_with(this, names::ITER_TARGET, Value::UNDEFINED, None)?;
-            return iter_result(vm, Value::UNDEFINED, true);
-        }
+    let count = number(vm, store, COUNT)? as u32;
+    while index < count {
         let key = slot(vm, entries, 3 * index)?;
-        let value = if is_set {
-            key
-        } else {
-            slot(vm, entries, 3 * index + 1)?
-        };
         index += 1;
         if key.is_hole() {
             continue;
         }
-        vm.set_named_with(
-            this,
-            names::ITER_INDEX,
-            Value::number(f64::from(index)),
-            None,
-        )?;
-        let item = if iter_kind == ITER_KEYS {
+        let value = if is_set || iter_kind == ITER_KEYS {
             key
-        } else if iter_kind == ITER_VALUES {
-            value
         } else {
-            let pair = new_array(vm)?;
-            put(vm, pair, 0, key)?;
-            put(vm, pair, 1, value)?;
-            Value::object(pair)
+            slot(vm, entries, 3 * index - 2)?
         };
-        return iter_result(vm, item, false);
+        vm.heap
+            .set_slot_value(iterator, 1, Value::number(f64::from(index)))?;
+        if iter_kind == ITER_KEYS || iter_kind == ITER_VALUES {
+            return Ok(Some(value));
+        }
+        return crate::builtins::array_of_values(vm, &[key, value]).map(Some);
     }
+    vm.heap.set_slot_value(iterator, 0, Value::UNDEFINED)?;
+    Ok(None)
 }
 
 /// The Set methods that combine a set with a set-like argument.
@@ -768,7 +739,7 @@ fn record_keys(vm: &mut Vm, record: &SetRecord) -> VmResult<(Value, Value)> {
     if iterator.as_object().is_none() {
         return Err(vm.throw_error(ErrorKind::Type, "keys() must return an object"));
     }
-    let next_name = vm.heap.intern_str("next")?;
+    let next_name = crate::heap::names::NEXT;
     let next = vm.get_named_uncached(iterator, next_name)?;
     Ok((iterator, next))
 }

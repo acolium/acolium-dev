@@ -6,7 +6,7 @@
 
 use core::hash::{BuildHasherDefault, Hasher};
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum JsStr {
     Latin1(Box<[u8]>),
     Utf16(Box<[u16]>),
@@ -209,6 +209,75 @@ impl Hasher for FastHasher {
     #[inline]
     fn write_usize(&mut self, value: usize) {
         self.write_u64(value as u64);
+    }
+}
+
+/// What a table of names is searched for: a string, or the bytes of an ASCII name for which no
+/// string is made. Both hash and compare like the string.
+pub(crate) trait Text {
+    fn latin1(&self) -> Option<&[u8]>;
+    fn utf16(&self) -> &[u16];
+}
+
+impl Text for JsStr {
+    fn latin1(&self) -> Option<&[u8]> {
+        match self {
+            Self::Latin1(bytes) => Some(bytes),
+            Self::Utf16(_) => None,
+        }
+    }
+
+    fn utf16(&self) -> &[u16] {
+        match self {
+            Self::Latin1(_) => &[],
+            Self::Utf16(units) => units,
+        }
+    }
+}
+
+/// An ASCII name.
+pub(crate) struct Ascii<'a>(pub(crate) &'a [u8]);
+
+impl Text for Ascii<'_> {
+    fn latin1(&self) -> Option<&[u8]> {
+        Some(self.0)
+    }
+
+    fn utf16(&self) -> &[u16] {
+        &[]
+    }
+}
+
+impl PartialEq for dyn Text + '_ {
+    fn eq(&self, other: &Self) -> bool {
+        self.latin1() == other.latin1() && self.utf16() == other.utf16()
+    }
+}
+
+impl Eq for dyn Text + '_ {}
+
+impl core::hash::Hash for dyn Text + '_ {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        match self.latin1() {
+            Some(bytes) => bytes.hash(state),
+            None => self.utf16().hash(state),
+        }
+    }
+}
+
+// The same as for `dyn Text`: one kind of string never equals the other, so it is not hashed.
+impl core::hash::Hash for JsStr {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        match self {
+            Self::Latin1(bytes) => bytes.hash(state),
+            Self::Utf16(units) => units.hash(state),
+        }
+    }
+}
+
+impl<'a> core::borrow::Borrow<dyn Text + 'a> for std::rc::Rc<JsStr> {
+    fn borrow(&self) -> &(dyn Text + 'a) {
+        &**self
     }
 }
 

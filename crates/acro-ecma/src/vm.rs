@@ -478,6 +478,10 @@ pub struct Vm {
     repeating: bool,
     /// The serial number of the last code.
     code_serial: u32,
+    /// The shape of `{ value, done }`, once there is one.
+    pub(crate) result_shape: Option<u32>,
+    /// The shape of the iterators over arrays and collections, once there is one.
+    pub(crate) iterator_shape: Option<u32>,
     /// Receivers of active Array.prototype.join calls (circular-array guard).
     pub joining: Vec<ObjRef>,
     /// Baseline shapes for built-in Array/Object prototypes that had no indexed properties.
@@ -509,6 +513,8 @@ pub struct Vm {
     regexp_entries_at_last_collection: usize,
     /// Shared heap strings for fixed text such as `typeof` results; collector roots.
     pub common_strings: Vec<(&'static str, Value)>,
+    /// The strings of one ASCII character, made when they are first needed.
+    pub(crate) unit_strings: Vec<Value>,
     /// Code slots freed by the collector, reused by `claim_code_slot`.
     free_codes: Vec<u32>,
     /// Placeholder held by free code slots.
@@ -540,6 +546,7 @@ pub struct Vm {
 
 struct VmRoots<'a> {
     common_strings: &'a mut [(&'static str, Value)],
+    unit_strings: &'a mut [Value],
     stack: &'a mut [Value],
     joining: &'a mut [ObjRef],
     template_objects: &'a mut std::collections::HashMap<u32, ObjRef>,
@@ -571,6 +578,7 @@ struct VmRoots<'a> {
     modules: &'a mut [crate::module::ModuleRecord],
     async_waiters: &'a mut [crate::atomics::AsyncWaiter],
     native_new_target: &'a mut Value,
+    made_shapes: [Option<u32>; 2],
     /// The serial number of the last code that native frames may refer to.
     held_codes: u32,
     /// Charges of code freed by `visit_code`, released by the heap after collection.
@@ -656,6 +664,7 @@ impl Roots for VmRoots<'_> {
                 *handle = object;
             }
         }
+        self.unit_strings.iter_mut().for_each(&mut *visitor);
         for (_, value) in self.common_strings.iter_mut() {
             visitor(value);
         }
@@ -768,6 +777,7 @@ impl Roots for VmRoots<'_> {
         for shape in self
             .closure_shape
             .into_iter()
+            .chain(self.made_shapes.into_iter().flatten())
             .chain(prototypes.into_iter().flatten())
         {
             names.shape(shape);
@@ -940,6 +950,8 @@ impl Vm {
             script_entries: 0,
             repeating: false,
             code_serial: 0,
+            result_shape: None,
+            iterator_shape: None,
             joining: Vec::new(),
             clean_array_proto_shapes,
             closure_shape: None,
@@ -952,6 +964,7 @@ impl Vm {
             regexp_last_index_atom: None,
             regexp_entries_at_last_collection: 0,
             common_strings: Vec::new(),
+            unit_strings: Vec::new(),
             free_codes: Vec::new(),
             empty_code: Rc::new(Code {
                 serial: 0,
@@ -1313,6 +1326,21 @@ impl Vm {
         }
     }
 
+    /// As [`Vm::collect_between`], for a function whose caller has its values as roots, but which
+    /// has some of them itself.
+    #[inline]
+    pub(crate) fn collect_before<const N: usize>(&mut self, values: &mut [Value; N]) {
+        if self.gc_inhibit == self.script_inhibit && self.at_safepoint() {
+            let base = self.native_roots.len();
+            if self.native_roots.try_reserve(N).is_ok() {
+                self.native_roots.extend_from_slice(values);
+                self.collect_in_native();
+                values.copy_from_slice(&self.native_roots[base..]);
+                self.native_roots.truncate(base);
+            }
+        }
+    }
+
     #[cold]
     #[inline(never)]
     fn collect_in_native(&mut self) {
@@ -1631,6 +1659,7 @@ impl Vm {
         }
         let mut roots = VmRoots {
             common_strings: &mut self.common_strings,
+            unit_strings: &mut self.unit_strings,
             stack: &mut self.stack,
             joining: &mut self.joining,
             template_objects: &mut self.template_objects,
@@ -1662,6 +1691,7 @@ impl Vm {
             modules: &mut self.modules,
             async_waiters: &mut self.async_waiters,
             native_new_target: &mut self.native_new_target,
+            made_shapes: [self.result_shape, self.iterator_shape],
             held_codes: self.heap.held().codes,
             released: 0,
         };

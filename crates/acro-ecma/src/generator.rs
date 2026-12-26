@@ -29,6 +29,14 @@ pub enum Resume {
     Return,
 }
 
+/// Where a generator stopped.
+enum Paused {
+    Yield(Value),
+    Done(Value),
+    /// At a `yield*`, with the result object of the inner iterator, which is passed on.
+    Result(Value),
+}
+
 impl Vm {
     /// GeneratorStart: a generator for `frame`, which records the frame so that its body runs
     /// when the generator is first resumed.
@@ -76,6 +84,23 @@ impl Vm {
         resume: Resume,
         value: Value,
     ) -> VmResult<Value> {
+        match self.run_generator(this, resume, value)? {
+            Paused::Yield(value) => iter_result(self, value, false),
+            Paused::Done(value) => iter_result(self, value, true),
+            Paused::Result(result) => Ok(result),
+        }
+    }
+
+    /// IteratorStepValue for a generator: its next value, or `None` when it has finished.
+    pub(crate) fn step_generator(&mut self, this: Value) -> VmResult<Option<Value>> {
+        match self.run_generator(this, Resume::Next, Value::UNDEFINED)? {
+            Paused::Yield(value) => Ok(Some(value)),
+            Paused::Done(_) => Ok(None),
+            Paused::Result(result) => self.iterator_result(result),
+        }
+    }
+
+    fn run_generator(&mut self, this: Value, resume: Resume, value: Value) -> VmResult<Paused> {
         let generator = match this.as_object() {
             Some(object) => object,
             None => {
@@ -89,10 +114,10 @@ impl Vm {
             (RUNNING, _) => {
                 return Err(self.throw_error(ErrorKind::Type, "Generator is already running"));
             }
-            (DONE, Resume::Next) => return iter_result(self, Value::UNDEFINED, true),
+            (DONE, Resume::Next) => return Ok(Paused::Done(Value::UNDEFINED)),
             (DONE | START, Resume::Return) => {
                 self.set_generator_state(generator, DONE)?;
-                return iter_result(self, value, true);
+                return Ok(Paused::Done(value));
             }
             (DONE, Resume::Throw) | (START, Resume::Throw) => {
                 self.set_generator_state(generator, DONE)?;
@@ -124,14 +149,15 @@ impl Vm {
         match result {
             Ok(result) if yielded => {
                 self.set_generator_state(generator, SUSPENDED)?;
-                if raw {
-                    return Ok(result);
-                }
-                iter_result(self, result, false)
+                Ok(if raw {
+                    Paused::Result(result)
+                } else {
+                    Paused::Yield(result)
+                })
             }
             Ok(result) => {
                 self.set_generator_state(generator, DONE)?;
-                iter_result(self, result, true)
+                Ok(Paused::Done(result))
             }
             Err(error) => {
                 self.set_generator_state(generator, DONE)?;
@@ -159,7 +185,11 @@ impl Vm {
     }
 
     pub(crate) fn generator_record(&mut self, generator: ObjRef) -> VmResult<ObjRef> {
-        self.get_named_uncached(Value::object(generator), names::GENERATOR_RECORD)?
+        // It is the first property that any generator gets.
+        let object = self.heap.object(generator)?;
+        debug_assert_eq!(self.heap.own_slot(object, names::GENERATOR_RECORD), Some(0));
+        self.heap
+            .slot_value(object, 0)?
             .as_object()
             .ok_or(Exn::Internal("generator record"))
     }
@@ -182,25 +212,12 @@ impl Vm {
             },
             frame.callee,
         ];
-        for (index, value) in header.into_iter().enumerate() {
-            self.store_record(record, index as u32, value)?;
-        }
         let base = frame.base as usize;
-        for offset in 0..frame_size {
-            let value = self
-                .stack
-                .get(base + offset)
-                .copied()
-                .unwrap_or(Value::UNDEFINED);
-            self.store_record(record, REGISTERS + offset as u32, value)?;
-        }
-        Ok(())
-    }
-
-    fn store_record(&mut self, record: ObjRef, index: u32, value: Value) -> VmResult<()> {
-        if !self.heap.set_element(record, index, value)? {
-            return Err(self.throw_error(ErrorKind::Range, "Invalid array length"));
-        }
+        // A frame is as large as its code says, though the stack may end before that.
+        let registers = self.stack.get(base..).unwrap_or_default();
+        let registers = &registers[..registers.len().min(frame_size)];
+        self.heap
+            .save_elements(record, &header, registers, frame_size)?;
         Ok(())
     }
 
@@ -235,16 +252,11 @@ impl Vm {
         if needed > self.limits.max_stack_values || self.frames.len() >= self.limits.max_frames {
             return Err(self.throw_error(ErrorKind::Range, "Maximum call stack size exceeded"));
         }
-        self.stack.resize(needed, Value::UNDEFINED);
-        for offset in 0..frame_size {
-            // Every register was saved, so a missing element is a saved hole: a binding still
-            // in its temporal dead zone, which must stay there.
-            let value = self
-                .heap
-                .element(&record_object, REGISTERS + offset as u32)?
-                .unwrap_or(Value::HOLE);
-            self.stack[window + offset] = value;
-        }
+        // A saved hole is a binding still in its temporal dead zone, which must stay there.
+        let saved = self.heap.elements_from(&record_object, REGISTERS)?;
+        self.stack
+            .extend_from_slice(&saved[..saved.len().min(frame_size)]);
+        self.stack.resize(needed, Value::HOLE);
         self.frames.push(Frame {
             code,
             pc,
