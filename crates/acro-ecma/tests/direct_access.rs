@@ -76,3 +76,40 @@ fn a_typed_array_reads_and_writes_only_its_window() {
         "9,7,,,,0,0,0,0,,2,2,2.5,255,44,300,0,0,-10000000000,0,0,NaN,7,7,7,TypeError,-5"
     );
 }
+
+#[test]
+fn a_literal_defines_its_properties_whatever_is_inherited() {
+    let code = r#"
+        Object.defineProperty(Object.prototype, "trap", { set() { throw 1; }, get() { return "inherited"; }, configurable: true });
+        const make = (value) => ({ a: value, trap: value, 3: 2, "c d": 1, f: () => 1, ["h" + value]: 1, a: value * 2 });
+        const accessors = (value) => ({ get x() { return 7; }, x: value, y: 1, get y() { return value; } });
+        const out = [];
+        for (let i = 1; i < 4; i++) {
+            const object = make(i), other = accessors(i);
+            out.push(object.trap, object.a, object.f.name, Object.keys(object).join(""), other.x, other.y);
+        }
+        out.push(JSON.stringify({ a: 1, ...{ b: 1, a: 2 }, b: 3 }), Object.keys({ __proto__: { z: 1 } }).length);
+        out.join(" ")
+    "#;
+    assert_eq!(
+        eval(code),
+        "1 2 f 3atrapc dfh1 1 1 2 4 f 3atrapc dfh2 2 2 3 6 f 3atrapc dfh3 3 3 {\"a\":2,\"b\":3} 0"
+    );
+}
+
+#[test]
+fn the_next_element_asks_the_prototype_chain() {
+    let code = r#"
+        const out = [], seen = [];
+        const fixed = [1]; Object.defineProperty(fixed, "length", { writable: false }); fixed[1] = 1;
+        const closed = Object.preventExtensions([1]); closed[1] = 1;
+        out.push(fixed.length, closed.length);
+        Object.defineProperty(Array.prototype, "2", { set(value) { seen.push(value); }, configurable: true });
+        const list = [1, 2]; list[2] = 9; list[3] = 8;
+        delete Array.prototype[2]; list[4] = 7;
+        out.push(seen[0], 2 in list, list.length, [0, 1, 2].map((x) => x + 1).join(""));
+        const far = []; far[4294967294] = 1; far[0] = 2; far[1] = 3; out.push(far.length, Object.keys(far).join(":"));
+        out.join()
+    "#;
+    assert_eq!(eval(code), "1,1,9,false,5,123,4294967295,0:1:4294967294");
+}

@@ -206,6 +206,9 @@ pub struct AtomTable {
     restricted: Vec<u64>,
     /// Whether there was no memory for `restricted`, so that every atom counts as such a key.
     all_restricted: bool,
+    /// Whether the name of some atom may be an array index. While there is none, no object has a
+    /// named property for an index.
+    pub(crate) has_indices: bool,
     /// The number of atoms that the engine itself knows, which are never freed.
     built_in: usize,
     /// What the atoms of freed names and of symbols without a description hold.
@@ -224,6 +227,7 @@ impl AtomTable {
             appending: false,
             restricted: Vec::new(),
             all_restricted: false,
+            has_indices: false,
             built_in: 0,
             no_name: Rc::new(JsStr::from_str_lossless("")),
         };
@@ -319,6 +323,7 @@ impl AtomTable {
 
     /// Stores `name` for a new atom. The caller has reserved room for it.
     fn store_name(&mut self, name: Rc<JsStr>, kind: u8) -> Atom {
+        self.has_indices |= kind == TEXT && crate::string::parse_array_index(&name).is_some();
         let reused = if self.appending {
             None
         } else {
@@ -409,6 +414,10 @@ impl AtomTable {
     /// smaller capacity than the one that was charged.
     fn rebuild_map(&mut self) {
         self.map.clear();
+        self.has_indices = self.has_indices
+            && self.names.iter().zip(&self.kinds).any(|(name, &kind)| {
+                kind == TEXT && crate::string::parse_array_index(name).is_some()
+            });
         for (index, (name, &kind)) in self.names.iter().zip(&self.kinds).enumerate() {
             if kind == TEXT {
                 self.map.insert(Rc::clone(name), Atom(index as u32));
@@ -714,8 +723,8 @@ pub enum Kind {
         low: u32,
         high: u32,
     },
-    /// A BigInt. Its limbs are the elements, least significant first, and it is negative when
-    /// `negative` is set. Zero has no limbs.
+    /// A BigInt. Its limbs, least significant first, are packed in pairs in a run of the arena of
+    /// words, and it is negative when `negative` is set. Zero has no limbs.
     BigInt {
         negative: bool,
     },
@@ -752,6 +761,12 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// Whether the element run is in the arena of words instead of that of values.
+    #[inline]
+    fn has_words(&self) -> bool {
+        matches!(self, Kind::Bytes(_) | Kind::BigInt { .. })
+    }
+
     #[must_use]
     pub fn weak_ref(target: Value) -> Self {
         let bits = target.bits();
@@ -1822,6 +1837,20 @@ impl Heap {
         self.intern(JsStr::from_str_lossless(name))
     }
 
+    /// Allocates an ordinary object with room for exactly `count` properties.
+    pub(crate) fn alloc_with_room(&mut self, proto: ObjRef, count: u32) -> HeapResult<ObjRef> {
+        let run = if count == 0 {
+            0
+        } else {
+            self.alloc_run(count as usize, true)?
+        };
+        let handle = self.alloc_object(Value::object(proto), Kind::Ordinary)?;
+        let object = self.object_mut(handle)?;
+        object.slots = run;
+        object.set_slot_cap(count);
+        Ok(handle)
+    }
+
     /// Allocates an object with the properties of `shape`, which an earlier object of the same
     /// make has, and their `values`.
     pub(crate) fn alloc_with_shape<const N: usize>(
@@ -2644,6 +2673,9 @@ impl Heap {
     }
 
     pub(crate) fn has_indexed_named_property(&self, object: &Object) -> HeapResult<bool> {
+        if !self.atoms.has_indices {
+            return Ok(false);
+        }
         let numeric = |key: Atom| {
             self.atoms
                 .name(key)
@@ -3158,7 +3190,7 @@ impl Heap {
         let capacity = capacity_for(capacity)?;
         self.allocated = true;
         let (used, limit) = (self.used_bytes(), self.limit);
-        let (start, added) = if matches!(object.kind, Kind::Bytes(_)) {
+        let (start, added) = if object.kind.has_words() {
             grow_run(&mut self.words, &object, capacity, 0, used, limit)?
         } else {
             grow_run(&mut self.elems, &object, capacity, Value::HOLE, used, limit)?
@@ -3258,6 +3290,49 @@ impl Heap {
         object.elem_len = count;
         object.kind = Kind::Bytes(len);
         Ok(())
+    }
+
+    /// Allocates a BigInt with these limbs, the last of which is not zero.
+    pub(crate) fn alloc_bigint(&mut self, negative: bool, limbs: &[u32]) -> HeapResult<ObjRef> {
+        let number = self.alloc_object(Value::NULL, Kind::BigInt { negative })?;
+        let count = u32::try_from(limbs.len().div_ceil(2)).map_err(|_| Fault::OutOfMemory)?;
+        self.reserve_element_capacity(number, count)?;
+        let start = self.object(number)?.elems as usize;
+        let words = self
+            .words
+            .get_mut(start..start + count as usize)
+            .ok_or(Fault::Internal("limb out of range"))?;
+        for (word, pair) in words.iter_mut().zip(limbs.chunks(2)) {
+            *word = u64::from(pair[0]) | u64::from(pair.get(1).copied().unwrap_or(0)) << 32;
+        }
+        self.object_mut(number)?.elem_len = count;
+        Ok(number)
+    }
+
+    /// The limbs of a BigInt and whether it is negative.
+    pub(crate) fn bigint_limbs(&self, number: ObjRef) -> HeapResult<(bool, Vec<u32>)> {
+        let object = self.object(number)?;
+        let Kind::BigInt { negative } = object.kind else {
+            return Err(Fault::Internal("bigint kind"));
+        };
+        let start = object.elems as usize;
+        let words = self
+            .words
+            .get(start..start + object.elem_len as usize)
+            .ok_or(Fault::Internal("limb out of range"))?;
+        let mut limbs = Vec::new();
+        limbs
+            .try_reserve_exact(2 * words.len())
+            .map_err(|_| Fault::OutOfMemory)?;
+        limbs.extend(
+            words
+                .iter()
+                .flat_map(|&word| [word as u32, (word >> 32) as u32]),
+        );
+        if limbs.last() == Some(&0) {
+            limbs.pop();
+        }
+        Ok((negative, limbs))
     }
 
     /// Reserves room for `len` bytes. The first size is exact, as most buffers never change
@@ -3773,7 +3848,7 @@ impl Heap {
             };
             let (slot_count, slot_cap, elem_cap) = self.compacted_runs(&object);
             slot_runs.mark(object.slots, slot_cap.max(slot_count as u32));
-            let has_words = matches!(object.kind, Kind::Bytes(_));
+            let has_words = object.kind.has_words();
             if has_words {
                 word_runs.mark(object.elems, elem_cap);
             } else {
@@ -4100,7 +4175,7 @@ impl Heap {
             let start = object.elems as usize;
             let mut len = object.elem_len as usize;
             let mut headroom_end = start + elem_cap as usize;
-            if matches!(object.kind, Kind::Bytes(_)) {
+            if object.kind.has_words() {
                 moved.elems = word_runs.forward(object.elems);
                 (len, headroom_end) = (0, start);
             } else {

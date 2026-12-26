@@ -1017,6 +1017,9 @@ impl Vm {
     }
 
     pub(crate) fn index_atom(&mut self, index: u32, intern: bool) -> VmResult<Option<Atom>> {
+        if !intern && !self.heap.atoms.has_indices {
+            return Ok(None);
+        }
         let mut buffer = [0; 20];
         let digits = crate::string::integer_digits(i64::from(index), &mut buffer);
         let known = self.heap.atoms.lookup_ascii(digits);
@@ -2131,6 +2134,57 @@ impl Vm {
 
     /// ValidateAndApplyPropertyDescriptor for a named key on an ordinary object. Returns false
     /// when a non-configurable property refuses the change.
+    /// Defines a property of an object literal as an ordinary data property. The site keeps the
+    /// shapes before and after a new one.
+    pub(crate) fn define_literal(
+        &mut self,
+        target: Value,
+        atom: Atom,
+        value: Value,
+        site: &Cell<Ic>,
+    ) -> VmResult<()> {
+        let object = target.as_object().ok_or(Exn::Internal("literal target"))?;
+        let record = *self.heap.object(object)?;
+        let entry = site.get();
+        if entry.shape == record.shape
+            && entry.holder == ADD_TRANSITION
+            && !record.non_extensible()
+            && self
+                .heap
+                .try_cached_add(object, entry.holder_shape, entry.slot, value)
+        {
+            return Ok(());
+        }
+        let desc = PropertyDescriptor {
+            value: Some(value),
+            writable: Some(true),
+            enumerable: Some(true),
+            configurable: Some(true),
+            ..PropertyDescriptor::default()
+        };
+        if !self.define_named(object, atom, desc)? {
+            return Err(self.throw_error(
+                ErrorKind::Type,
+                "Cannot define a property on an object that refuses it",
+            ));
+        }
+        let now = self.heap.object(object)?;
+        if Heap::cacheable_shape(record.shape)
+            && Heap::cacheable_shape(now.shape)
+            && now.shape != record.shape
+        {
+            if let Some(slot) = self.heap.own_slot(now, atom) {
+                site.set(Ic {
+                    shape: record.shape,
+                    slot,
+                    holder: ADD_TRANSITION,
+                    holder_shape: now.shape,
+                });
+            }
+        }
+        Ok(())
+    }
+
     pub fn define_named(
         &mut self,
         target: ObjRef,
@@ -3204,6 +3258,9 @@ impl Vm {
             };
             let message = format!("Cannot set properties of {kind}");
             return Err(self.throw_error(ErrorKind::Type, &message));
+        }
+        if self.try_store_next(target, key, value)? {
+            return Ok(true);
         }
         let key = self.property_key(key, true)?;
         let Some(object) = target.as_object() else {

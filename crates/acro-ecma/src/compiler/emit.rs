@@ -5,6 +5,8 @@ use std::rc::Rc;
 /// The most elements an array literal stores in consecutive registers before `CreateArray`;
 /// a longer one appends them one by one.
 const LARGE_ARRAY_LITERAL: usize = 1024;
+/// How many properties an object literal makes room for at once.
+const MAX_LITERAL_ROOM: usize = 64;
 
 use super::{
     ARGUMENTS, BindingKind, CResult, Compiler, Decl, Escape, FUNCTION, FinallyContext, HOME,
@@ -4140,7 +4142,12 @@ impl Compiler<'_> {
             }
             Expr::Object(properties, _) => {
                 let object = self.temp(ORIGIN)?;
-                self.emit(Instr::CreateObject);
+                let named = |(key, value): &&(PropKey, Expr)| {
+                    matches!(key, PropKey::Named(name) if &**name != "__proto__")
+                        && !matches!(value, Expr::Accessor { .. })
+                };
+                let count = properties.iter().filter(named).count();
+                self.emit(Instr::CreateObject(count.min(MAX_LITERAL_ROOM) as u16));
                 self.emit(Instr::Star(object));
                 for (key, value) in properties {
                     if let PropKey::Spread = key {
@@ -4189,6 +4196,23 @@ impl Compiler<'_> {
                     }
                     // A literal's data property is defined, not assigned, so an inherited setter
                     // or read-only property of the same key does not affect it.
+                    if let PropKey::Named(name) = key {
+                        let first = name.as_bytes().first();
+                        if !first.is_some_and(u8::is_ascii_digit) {
+                            self.named_expr(value, name)?;
+                            if matches!(value, Expr::Function(function) if function.is_method) {
+                                self.set_method_home(object)?;
+                            }
+                            let name = self.name_slot(name, ORIGIN)?;
+                            let ic = self.ic(ORIGIN)?;
+                            self.emit(Instr::DefineNamed {
+                                obj: object,
+                                name,
+                                ic,
+                            });
+                            continue;
+                        }
+                    }
                     let key_reg = self.temp(ORIGIN)?;
                     match key {
                         PropKey::Spread | PropKey::Private(_) => {

@@ -1061,6 +1061,28 @@ impl Vm {
         Ok(Some((array, start)))
     }
 
+    /// Stores the element after the last one of a normal Array, for which nothing on the prototype
+    /// chain has to be asked. The result is `false` in any other case, with nothing changed.
+    #[inline]
+    pub(crate) fn try_store_next(
+        &mut self,
+        target: Value,
+        key: Value,
+        value: Value,
+    ) -> VmResult<bool> {
+        let (Some(object), Some(number)) = (target.as_object(), key.as_number()) else {
+            return Ok(false);
+        };
+        let record = self.heap.object(object)?;
+        if record.kind != Kind::Array || number != f64::from(Heap::element_len(record)) {
+            return Ok(false);
+        }
+        let Some((array, length)) = self.default_packed_array(target)? else {
+            return Ok(false);
+        };
+        Ok(self.heap.store_element(array, length, value)?)
+    }
+
     /// Append onto a normal Array without allocating a decimal index string
     /// or running the generic [[Set]] prototype walk per element. This is
     /// narrower than an ordinary element store: a new index must honor any
@@ -3916,13 +3938,13 @@ impl Vm {
                 Instr::Loop(target) => {
                     back_edge!(target);
                 }
-                Instr::CreateObject => {
+                Instr::CreateObject(room) => {
                     save_pc!();
                     safepoint!();
-                    let proto = Value::object(self.realm.object_proto);
+                    let proto = self.realm.object_proto;
                     let object = tri!(
                         self.heap
-                            .alloc_object(proto, Kind::Ordinary)
+                            .alloc_with_room(proto, u32::from(room))
                             .map_err(Exn::from)
                     );
                     acc = Value::object(object);
@@ -4860,6 +4882,14 @@ impl Vm {
                             "Cannot redefine a non-configurable property",
                         )));
                     }
+                }
+                Instr::DefineNamed { obj, name, ic } => {
+                    save_pc!();
+                    let site = cache_site!(ic);
+                    let target = tri!(self.reg(base, obj));
+                    let atom = code.names.get(usize::from(name)).copied();
+                    let atom = tri!(atom.ok_or(Exn::Internal("bad name")));
+                    tri!(self.define_literal(target, atom, acc, site));
                 }
                 Instr::DefineField { obj, key } => {
                     save_pc!();

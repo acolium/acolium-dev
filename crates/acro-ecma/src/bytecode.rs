@@ -282,7 +282,8 @@ pub enum Instr {
     DecReg(Reg),
     /// Backward jump; the interpreter's budget, interrupt and collection safepoint.
     Loop(u32),
-    CreateObject,
+    /// An empty object with room for this many properties.
+    CreateObject(u16),
     /// Puts a new object without a prototype in the accumulator: the object that holds the
     /// `var`s which direct evals add to a function's variable environment.
     CreateVarObject,
@@ -532,6 +533,12 @@ pub enum Instr {
     DefineField {
         obj: Reg,
         key: Reg,
+    },
+    /// As `DefineField` for the name `name`, which is not an array index.
+    DefineNamed {
+        obj: Reg,
+        name: u16,
+        ic: u16,
     },
     PushEnv(u16),
     PopEnv,

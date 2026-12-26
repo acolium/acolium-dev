@@ -6144,6 +6144,9 @@ pub(crate) fn create_data_index(
     let object = target
         .as_object()
         .ok_or(Exn::Internal("array result object"))?;
+    if vm.try_store_next(target, Value::number(index as f64), value)? {
+        return Ok(());
+    }
     let key = vm.property_key(Value::number(index as f64), true)?;
     if vm.define_property(object, key, data_descriptor(value, ATTR_DEFAULT))? {
         return Ok(());

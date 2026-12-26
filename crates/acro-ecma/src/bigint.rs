@@ -589,46 +589,16 @@ impl crate::vm::Vm {
         &mut self,
         number: &BigNum,
     ) -> crate::vm::VmResult<crate::value::Value> {
-        use crate::heap::Kind;
-        let object = self.heap.alloc_object(
-            crate::value::Value::NULL,
-            Kind::BigInt {
-                negative: number.negative,
-            },
-        )?;
-        for (index, &limb) in number.limbs.iter().enumerate() {
-            self.heap.set_element(
-                object,
-                index as u32,
-                crate::value::Value::number(f64::from(limb)),
-            )?;
-        }
+        let object = self.heap.alloc_bigint(number.negative, &number.limbs)?;
         Ok(crate::value::Value::bigint(object))
     }
 
     /// The number a BigInt value holds. `value` must be a BigInt.
     pub(crate) fn read_bigint(&self, value: crate::value::Value) -> crate::vm::VmResult<BigNum> {
-        use crate::heap::{Heap, Kind};
         let object = value
             .as_bigint()
             .ok_or(crate::vm::Exn::Internal("bigint operand"))?;
-        let record = *self.heap.object(object)?;
-        let Kind::BigInt { negative } = record.kind else {
-            return Err(crate::vm::Exn::Internal("bigint kind"));
-        };
-        let length = Heap::element_len(&record);
-        let mut limbs = Vec::new();
-        limbs
-            .try_reserve_exact(length as usize)
-            .map_err(|_| crate::vm::Exn::OutOfMemory)?;
-        for index in 0..length {
-            let limb = self
-                .heap
-                .element(&record, index)?
-                .and_then(|value| value.as_number())
-                .unwrap_or(0.0);
-            limbs.push(limb as u32);
-        }
+        let (negative, limbs) = self.heap.bigint_limbs(object)?;
         Ok(BigNum { negative, limbs })
     }
 

@@ -60,8 +60,8 @@ fn store_of(vm: &mut Vm, this: Value, kinds: &[u32], method: &str) -> VmResult<O
 /// Element `index` of `array`. A deleted entry's key is the hole, which the element store reports as
 /// no element, so that is returned as the hole itself.
 fn slot(vm: &Vm, array: ObjRef, index: u32) -> VmResult<Value> {
-    let record = *vm.heap.object(array)?;
-    Ok(vm.heap.element(&record, index)?.unwrap_or(Value::HOLE))
+    let record = vm.heap.object(array)?;
+    Ok(vm.heap.element(record, index)?.unwrap_or(Value::HOLE))
 }
 
 /// Element `index` of `array` as a number, zero when it is not one.
@@ -149,24 +149,38 @@ fn same_value_zero(vm: &mut Vm, left: Value, right: Value) -> VmResult<bool> {
     vm.strict_equals(left, right)
 }
 
-/// The index of the live entry whose key is `key`, if there is one.
-fn find(vm: &mut Vm, store: ObjRef, key: Value) -> VmResult<Option<u32>> {
+/// The index of the live entry whose key is `key` and has the hash `hash`, if there is one.
+fn find_hashed(vm: &mut Vm, store: ObjRef, key: Value, hash: u64) -> VmResult<Option<u32>> {
     let buckets = array_at(vm, store, BUCKETS)?;
     let entries = array_at(vm, store, ENTRIES)?;
-    let hash = key_hash(vm, key)?;
-    let bucket_count = Heap::element_len(vm.heap.object(buckets)?);
-    let bucket = (hash & u64::from(bucket_count - 1)) as u32;
-    let mut entry = number(vm, buckets, bucket)?;
-    while entry >= 0.0 {
-        let index = entry as u32;
-        let base = 3 * index;
-        let stored = slot(vm, entries, base)?;
-        if !stored.is_hole() && same_value_zero(vm, stored, key)? {
-            return Ok(Some(index));
+    let buckets = vm.heap.elements_from(vm.heap.object(buckets)?, 0)?;
+    let bucket = hash as usize & buckets.len().wrapping_sub(1);
+    let mut entry = buckets.get(bucket).and_then(|entry| entry.as_number());
+    // Only strings and BigInts need more than a look at the two values.
+    let by_text = key.as_string().is_some() || key.as_bigint().is_some();
+    let number = key.as_number();
+    while let Some(index) = entry.filter(|&entry| entry >= 0.0) {
+        let index = index as usize;
+        let cells = vm.heap.elements_from(vm.heap.object(entries)?, 0)?;
+        let Some(&[stored, _, next]) = cells.get(3 * index..3 * index + 3) else {
+            return Err(crate::vm::Exn::Internal("collection entry"));
+        };
+        let same = match (number, stored.as_number()) {
+            (Some(x), Some(y)) => x == y || x.is_nan() && y.is_nan(),
+            _ if by_text => !stored.is_hole() && same_value_zero(vm, stored, key)?,
+            _ => stored == key,
+        };
+        if same {
+            return Ok(Some(index as u32));
         }
-        entry = number(vm, entries, base + 2)?;
+        entry = next.as_number();
     }
     Ok(None)
+}
+
+fn find(vm: &mut Vm, store: ObjRef, key: Value) -> VmResult<Option<u32>> {
+    let hash = key_hash(vm, key)?;
+    find_hashed(vm, store, key, hash)
 }
 
 /// A new store for a collection of `kind`.
@@ -284,7 +298,8 @@ fn insert(vm: &mut Vm, store: ObjRef, key: Value, value: Value) -> VmResult<()> 
         Some(number) => Value::number(number + 0.0),
         None => key,
     };
-    if let Some(index) = find(vm, store, key)? {
+    let hash = key_hash(vm, key)?;
+    if let Some(index) = find_hashed(vm, store, key, hash)? {
         let entries = array_at(vm, store, ENTRIES)?;
         return put(vm, entries, 3 * index + 1, value);
     }
@@ -305,7 +320,7 @@ fn insert(vm: &mut Vm, store: ObjRef, key: Value, value: Value) -> VmResult<()> 
     let bucket_count = Heap::element_len(vm.heap.object(array_at(vm, store, BUCKETS)?)?);
     let buckets = array_at(vm, store, BUCKETS)?;
     let entries = array_at(vm, store, ENTRIES)?;
-    let bucket = (key_hash(vm, key)? & u64::from(bucket_count - 1)) as u32;
+    let bucket = (hash & u64::from(bucket_count - 1)) as u32;
     let head = slot(vm, buckets, bucket)?;
     put(vm, entries, 3 * count, key)?;
     put(vm, entries, 3 * count + 1, value)?;
