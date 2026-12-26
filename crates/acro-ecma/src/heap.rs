@@ -1417,14 +1417,16 @@ impl Heap {
         }
     }
 
-    /// Collection trigger heuristic, recomputed only after an allocation. The hard limit is
+    /// Whether anything was allocated since the last call.
+    #[inline]
+    pub(crate) fn take_allocated(&mut self) -> bool {
+        core::mem::take(&mut self.allocated)
+    }
+
+    /// Collection trigger heuristic, which only an allocation changes. The hard limit is
     /// enforced separately and exactly at allocation time.
     #[inline]
-    pub fn should_collect(&mut self) -> bool {
-        if !self.allocated {
-            return false;
-        }
-        self.allocated = false;
+    pub(crate) fn above_threshold(&self) -> bool {
         self.used_bytes() > self.gc_threshold && self.live_bytes() > self.gc_threshold
     }
 
@@ -5120,7 +5122,7 @@ mod tests {
         for _ in 0..200_000 {
             heap.alloc_object(Value::NULL, Kind::Ordinary)
                 .expect("garbage never fills the heap");
-            if heap.should_collect() {
+            if heap.take_allocated() && heap.above_threshold() {
                 heap.collect(&mut roots).expect("collection");
             }
             debug_assert!(heap.used_bytes() <= limit);

@@ -1125,7 +1125,7 @@ impl Vm {
         Ok(())
     }
 
-    #[inline]
+    #[inline(always)]
     fn tick(&mut self) -> VmResult<()> {
         if self.ticks_left == 0 {
             self.refill_ticks()?;
@@ -1165,21 +1165,30 @@ impl Vm {
     /// Runs a collection when the heap asks for one and no native frame holds raw values.
     #[inline]
     pub(crate) fn safepoint(&mut self, acc: &mut Value) {
+        if self.at_safepoint() {
+            self.collect_now(acc);
+        }
+    }
+
+    /// Whether a collection should run now.
+    #[inline]
+    fn at_safepoint(&mut self) -> bool {
         // A native callback can enter script with GC inhibited. It must not
         // consume the heap's allocation trigger or evaluate RegExp pressure;
         // the next eligible safepoint will make that decision instead.
-        if self.gc_inhibit != 0 {
-            return;
-        }
-        if self.heap.should_collect()
+        self.gc_inhibit == 0 && self.heap.take_allocated() && self.collection_is_due()
+    }
+
+    /// Whether the memory in use, or the number of compiled expressions, has grown enough. Each
+    /// RegExp object that adds an expression is an allocation.
+    #[inline(never)]
+    fn collection_is_due(&self) -> bool {
+        self.heap.above_threshold()
             || self.regexp_entries.len()
                 >= self
                     .regexp_entries_at_last_collection
                     .max(MIN_REGEXP_GROWTH)
                     .saturating_mul(2)
-        {
-            self.collect_now(acc);
-        }
     }
 
     #[must_use]
@@ -2847,6 +2856,7 @@ impl Vm {
         let mut base = frame.base as usize;
         let mut pc = frame.pc as usize;
         let mut acc = *acc_slot;
+        let mut instrs: &[Instr] = &code.instrs;
 
         macro_rules! load_top {
             () => {{
@@ -2865,6 +2875,7 @@ impl Vm {
                         return Exit::Error(Exn::Internal("bad code index"));
                     };
                     code = Rc::clone(next);
+                    instrs = &code.instrs;
                     code_index = next_index;
                     // A function runs in the realm its code was compiled in.
                     if code.realm != self.realm_id {
@@ -2897,6 +2908,16 @@ impl Vm {
                 }
             };
         }
+        // The accumulator lives in a CPU register, so only a collection takes its address.
+        macro_rules! safepoint {
+            () => {
+                if self.at_safepoint() {
+                    let mut root = acc;
+                    self.collect_now(&mut root);
+                    acc = root;
+                }
+            };
+        }
         macro_rules! binary {
             ($reg:expr, $method:ident) => {{
                 let left = tri!(self.reg(base, $reg));
@@ -2916,11 +2937,12 @@ impl Vm {
         }
 
         loop {
-            let Some(&instr) = code.instrs.get(pc) else {
+            // Matched in place: a copy would be loaded whole and taken apart by shifts.
+            let Some(instr) = instrs.get(pc) else {
                 return Exit::Error(Exn::Internal("pc out of range"));
             };
             pc += 1;
-            match instr {
+            match *instr {
                 Instr::LdaUndefined => acc = Value::UNDEFINED,
                 Instr::LdaNull => acc = Value::NULL,
                 Instr::LdaTrue => acc = Value::TRUE,
@@ -3078,7 +3100,7 @@ impl Vm {
                         Some(lexical) => Some(tri!(self.script_binding(lexical, atom))),
                         None => tri!(self.get_global(global, atom, code_index, ic)),
                     };
-                    acc = match (found, instr) {
+                    acc = match (found, *instr) {
                         (Some(value), Instr::LdaGlobal { .. }) => value,
                         (Some(value), _) => tri!(self.type_of(value)),
                         (None, Instr::LdaGlobal { .. }) => {
@@ -3286,7 +3308,7 @@ impl Vm {
                 }
                 Instr::TypeOf => acc = tri!(self.type_of(acc)),
                 Instr::Inc | Instr::Dec => {
-                    let unary = if instr == Instr::Inc {
+                    let unary = if *instr == Instr::Inc {
                         NumericUnary::Increment
                     } else {
                         NumericUnary::Decrement
@@ -3345,7 +3367,7 @@ impl Vm {
                 }
                 Instr::IncReg(reg) | Instr::DecReg(reg) => {
                     let value = tri!(self.reg(base, reg));
-                    let increment = matches!(instr, Instr::IncReg(_));
+                    let increment = matches!(*instr, Instr::IncReg(_));
                     let result = match value.as_number() {
                         Some(number) => Value::number(if increment {
                             number + 1.0
@@ -3369,11 +3391,11 @@ impl Vm {
                     pc = target as usize;
                     save_pc!();
                     tri!(self.tick());
-                    self.safepoint(&mut acc);
+                    safepoint!();
                 }
                 Instr::CreateObject => {
                     save_pc!();
-                    self.safepoint(&mut acc);
+                    safepoint!();
                     let proto = Value::object(self.realm.object_proto);
                     let object = tri!(
                         self.heap
@@ -3384,7 +3406,7 @@ impl Vm {
                 }
                 Instr::CreateArray { start, count } => {
                     save_pc!();
-                    self.safepoint(&mut acc);
+                    safepoint!();
                     let proto = Value::object(self.realm.array_proto);
                     let array = tri!(
                         self.heap
@@ -3638,7 +3660,7 @@ impl Vm {
                 Instr::CallEval { callee, args, argc } => {
                     save_pc!();
                     tri!(self.tick());
-                    self.safepoint(&mut acc);
+                    safepoint!();
                     let function = tri!(self.reg(base, callee));
                     let window = usize::from(args);
                     let mut argv = Vec::new();
@@ -3666,14 +3688,14 @@ impl Vm {
                 | Instr::New { callee, args, argc } => {
                     save_pc!();
                     tri!(self.tick());
-                    self.safepoint(&mut acc);
+                    safepoint!();
                     let function = tri!(self.reg(base, callee));
                     let window = base + usize::from(args);
-                    if matches!(instr, Instr::CallUndefined { .. }) {
+                    if matches!(*instr, Instr::CallUndefined { .. }) {
                         tri!(self.set_reg(base, args, Value::UNDEFINED));
                     }
                     let argc = usize::from(argc);
-                    let construct = matches!(instr, Instr::New { .. });
+                    let construct = matches!(*instr, Instr::New { .. });
                     // The overwhelmingly common JS-to-JS call is an ordinary
                     // closure. Keep it on the interpreter's direct frame path
                     // rather than routing every call through invoke's native,
@@ -3793,7 +3815,7 @@ impl Vm {
                 }
                 Instr::Closure(child) => {
                     save_pc!();
-                    self.safepoint(&mut acc);
+                    safepoint!();
                     let code_ref = tri!(
                         code.children
                             .get(usize::from(child))
@@ -4046,7 +4068,7 @@ impl Vm {
                 } => {
                     save_pc!();
                     tri!(self.tick());
-                    self.safepoint(&mut acc);
+                    safepoint!();
                     let function = tri!(self.reg(base, callee));
                     let this_value = tri!(self.reg(base, this));
                     let array_value = tri!(self.reg(base, array));
@@ -4066,7 +4088,7 @@ impl Vm {
                     phase,
                 } => {
                     save_pc!();
-                    self.safepoint(&mut acc);
+                    safepoint!();
                     let specifier = tri!(self.reg(base, specifier));
                     let options = tri!(self.reg(base, options));
                     let referrer = acc.as_number().map(|index| index as u32);
@@ -4081,7 +4103,7 @@ impl Vm {
                 } => {
                     save_pc!();
                     tri!(self.tick());
-                    self.safepoint(&mut acc);
+                    safepoint!();
                     let function = tri!(self.reg(base, callee));
                     let this_value = tri!(self.reg(base, this));
                     let array_value = tri!(self.reg(base, array));
@@ -4112,7 +4134,7 @@ impl Vm {
                 Instr::SuperNew { callee, args, argc } => {
                     save_pc!();
                     tri!(self.tick());
-                    self.safepoint(&mut acc);
+                    safepoint!();
                     let parent = tri!(self.reg(base, callee));
                     let new_target = tri!(self.reg(base, args));
                     let first = base + usize::from(args) + 1;
@@ -4125,7 +4147,7 @@ impl Vm {
                 } => {
                     save_pc!();
                     tri!(self.tick());
-                    self.safepoint(&mut acc);
+                    safepoint!();
                     let parent = tri!(self.reg(base, callee));
                     let new_target = tri!(self.reg(base, new_target));
                     let array_value = tri!(self.reg(base, array));
@@ -4229,7 +4251,7 @@ impl Vm {
                 Instr::NewArray { callee, array } => {
                     save_pc!();
                     tri!(self.tick());
-                    self.safepoint(&mut acc);
+                    safepoint!();
                     let function = tri!(self.reg(base, callee));
                     let array_value = tri!(self.reg(base, array));
                     let (window, argc) =
@@ -4369,7 +4391,7 @@ impl Vm {
                 }
                 Instr::Yield | Instr::YieldRaw => {
                     save_pc!();
-                    self.yielded_raw = matches!(instr, Instr::YieldRaw);
+                    self.yielded_raw = matches!(*instr, Instr::YieldRaw);
                     let Some(&frame) = self.frames.last() else {
                         return Exit::Error(Exn::Internal("yield without frame"));
                     };
@@ -4403,7 +4425,7 @@ impl Vm {
                 }
                 Instr::PushEnv(size) => {
                     save_pc!();
-                    self.safepoint(&mut acc);
+                    safepoint!();
                     let parent = self.current_env();
                     let env = tri!(self.heap.alloc_env(parent, size).map_err(Exn::from));
                     self.set_current_env(env.0);
@@ -4546,7 +4568,7 @@ impl Vm {
                 }
                 Instr::CreateVarObject => {
                     save_pc!();
-                    self.safepoint(&mut acc);
+                    safepoint!();
                     let object = tri!(
                         self.heap
                             .alloc_object(Value::NULL, Kind::Ordinary)
@@ -4600,9 +4622,9 @@ impl Vm {
                 | Instr::TailCallUndefined { callee, args, argc } => {
                     save_pc!();
                     tri!(self.tick());
-                    self.safepoint(&mut acc);
+                    safepoint!();
                     let function = tri!(self.reg(base, callee));
-                    if matches!(instr, Instr::TailCallUndefined { .. }) {
+                    if matches!(*instr, Instr::TailCallUndefined { .. }) {
                         tri!(self.set_reg(base, args, Value::UNDEFINED));
                     }
                     let window = base + usize::from(args);
@@ -4619,7 +4641,7 @@ impl Vm {
                 Instr::TailCallEval { callee, args, argc } => {
                     save_pc!();
                     tri!(self.tick());
-                    self.safepoint(&mut acc);
+                    safepoint!();
                     let function = tri!(self.reg(base, callee));
                     let window = base + usize::from(args);
                     let argc = usize::from(argc);
