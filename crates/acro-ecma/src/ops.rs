@@ -3259,7 +3259,7 @@ impl Vm {
             let message = format!("Cannot set properties of {kind}");
             return Err(self.throw_error(ErrorKind::Type, &message));
         }
-        if self.try_store_next(target, key, value)? {
+        if self.try_store_plain(target, key, value)? {
             return Ok(true);
         }
         let key = self.property_key(key, true)?;

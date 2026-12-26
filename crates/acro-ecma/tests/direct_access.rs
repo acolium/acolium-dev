@@ -113,3 +113,60 @@ fn the_next_element_asks_the_prototype_chain() {
     "#;
     assert_eq!(eval(code), "1,1,9,false,5,123,4294967295,0:1:4294967294");
 }
+
+#[test]
+fn matches_in_one_string_keep_their_own_text() {
+    let code = r#"
+        const out = [];
+        const text = "banana", global = /a/g;
+        let count = 0;
+        while (global.test(text)) { count++; "zz".replace(/z/g, ""); /q/.exec("other"); }
+        const first = global.exec(text), other = /n/g.exec("nnn"), second = global.exec(text);
+        out.push(count, first.index, other.index, second.index, second.input, Object.keys(first).join(":"));
+        const reset = /b/g;
+        const odd = reset.exec({ toString() { reset.lastIndex = 0; return "abc"; } });
+        out.push(odd.input, odd.index);
+        const nested = /a/g; nested.lastIndex = { valueOf() { /x/g.exec("xx"); return 1; } };
+        out.push(nested.exec("aaa").index);
+        out.push("\u{1F600}a".match(/x*/gu).length, "\u{1F600}a".match(/x*/g).length);
+        out.push("caf\u00e9\u4e00 x".replace(/(\S)( )?/g, (all, a, b) => a + (b ? "_" : "")));
+        const long = "ab ".repeat(2000), kept = [];
+        for (let m; (m = /b/g, m.lastIndex = kept.length * 3, m = m.exec(long));) {
+            kept.push(m);
+            if (kept.length % 500 === 0) { const junk = []; for (let i = 0; i < 20000; i++) junk.push({ i }); }
+        }
+        out.push(kept.length, kept.every((m, i) => m[0] === "b" && m.input === long && m.index === i * 3 + 1));
+        out.join()
+    "#;
+    assert_eq!(
+        eval(code),
+        "3,1,0,3,banana,0:index:input:groups,abc,1,1,3,4,caf\u{e9}\u{4e00}_x,2000,true"
+    );
+}
+
+#[test]
+fn joins_and_stores_into_holes() {
+    let code = r#"
+        const out = [];
+        out.push([1, "\u00e9", null, "\u4e00", [2, [3]]].join("\u00e9|"), ["\ud83d", "\ude00"].join("").length);
+        const list = new Array(4); list[2] = 1;
+        out.push(list.length, 1 in list, Object.keys(list).join(""));
+        let hits = 0;
+        Object.defineProperty(Array.prototype, "1", { set() { hits++; }, configurable: true });
+        const gap = [1, , 3]; gap[1] = 5; gap.fill(6);
+        out.push(Object.hasOwn(gap, 1), hits);
+        delete Array.prototype[1];
+        out.push([1, , 3].fill(6, 1).join(""), new Array(3).fill(0, 0, 2).length);
+        const walked = [];
+        const live = [1, , 3];
+        for (const value of live) { walked.push(value); if (live.length < 5) live.push(9); }
+        out.push(walked.join("."));
+        const frozen = Object.freeze([1, , 2]);
+        try { frozen.fill(1); } catch (error) { out.push(error.name); }
+        out.join()
+    "#;
+    assert_eq!(
+        eval(code),
+        "1\u{e9}|\u{e9}\u{e9}|\u{e9}|\u{4e00}\u{e9}|2,3,2,4,false,2,false,2,166,3,1..3.9.9,TypeError"
+    );
+}

@@ -238,6 +238,54 @@ impl Hasher for FastHasher {
     }
 }
 
+/// A string made of parts. It has one byte for each unit until a part needs two.
+pub(crate) enum TextBuilder {
+    Latin1(Vec<u8>),
+    Utf16(Vec<u16>),
+}
+
+impl TextBuilder {
+    pub(crate) const fn new() -> Self {
+        Self::Latin1(Vec::new())
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        match self {
+            Self::Latin1(bytes) => bytes.len(),
+            Self::Utf16(units) => units.len(),
+        }
+    }
+
+    /// Appends `part`. The result is `None` when there is no memory for it.
+    pub(crate) fn push(&mut self, part: &JsStr) -> Option<()> {
+        if let (Self::Latin1(bytes), JsStr::Utf16(_)) = (&*self, part) {
+            let mut units = Vec::new();
+            units.try_reserve(bytes.len() + part.len()).ok()?;
+            units.extend(bytes.iter().map(|&byte| u16::from(byte)));
+            *self = Self::Utf16(units);
+        }
+        match (self, part) {
+            (Self::Latin1(bytes), JsStr::Latin1(more)) => {
+                bytes.try_reserve(more.len()).ok()?;
+                bytes.extend_from_slice(more);
+            }
+            (Self::Utf16(units), part) => {
+                units.try_reserve(part.len()).ok()?;
+                part.push_units_to(units);
+            }
+            (Self::Latin1(_), JsStr::Utf16(_)) => return None,
+        }
+        Some(())
+    }
+
+    pub(crate) fn finish(self) -> JsStr {
+        match self {
+            Self::Latin1(bytes) => JsStr::Latin1(bytes.into()),
+            Self::Utf16(units) => JsStr::from_units(&units),
+        }
+    }
+}
+
 /// How far a search for a string came.
 pub(crate) enum Search {
     Found(usize, usize),

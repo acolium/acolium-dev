@@ -116,7 +116,10 @@ pub mod names {
     /// The `[[ModuleSourceClassName]]` slot of a module source object.
     pub const MODULE_SOURCE_CLASS: Atom = Atom(47);
     /// More names, which are created last.
-    pub const LAST: [&str; 7] = ["NaN", "Infinity", "exec", "value", "done", "next", "return"];
+    pub const LAST: [&str; 11] = [
+        "NaN", "Infinity", "exec", "value", "done", "next", "return", "index", "input", "groups",
+        "flags",
+    ];
     /// The two identifiers that are canonical numeric strings, which a typed array never has as
     /// properties.
     pub const NAN: Atom = Atom(48);
@@ -128,6 +131,11 @@ pub mod names {
     pub const DONE: Atom = Atom(52);
     pub const NEXT: Atom = Atom(53);
     pub const RETURN: Atom = Atom(54);
+    /// The names of the result of a RegExp match, and of the flags read before one.
+    pub const INDEX: Atom = Atom(55);
+    pub const INPUT: Atom = Atom(56);
+    pub const GROUPS: Atom = Atom(57);
+    pub const FLAGS: Atom = Atom(58);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1823,6 +1831,10 @@ impl Heap {
             "done" => Some(names::DONE),
             "next" => Some(names::NEXT),
             "return" => Some(names::RETURN),
+            "index" => Some(names::INDEX),
+            "input" => Some(names::INPUT),
+            "groups" => Some(names::GROUPS),
+            "flags" => Some(names::FLAGS),
             _ => None,
         };
         if let Some(atom) = predefined {

@@ -8,7 +8,7 @@ use crate::heap::{
 use crate::iterator_helpers::close_with_error;
 use crate::ops::{Key, PropertyDescriptor};
 use crate::regexp_builtins::FlagName;
-use crate::string::{JsStr, Search, number_to_string};
+use crate::string::{JsStr, Search, TextBuilder, number_to_string};
 use crate::value::{ObjRef, StrRef, Value};
 use crate::vm::{ErrorKind, Exn, Realm, Vm, VmResult};
 use std::rc::Rc;
@@ -4095,7 +4095,7 @@ pub(crate) fn arg(args: &[Value], index: usize) -> Value {
 /// A join result of N UTF-16 units needs at least N bytes of retained heap storage.
 /// Check that necessary lower bound before growing the *unaccounted* temporary buffer,
 /// and use fallible reservation so hostile separators cannot abort the process.
-fn append_join_units(out: &mut Vec<u16>, source: &JsStr, heap_limit: usize) -> VmResult<()> {
+fn append_join_units(out: &mut TextBuilder, source: &JsStr, heap_limit: usize) -> VmResult<()> {
     let next_len = out
         .len()
         .checked_add(source.len())
@@ -4103,10 +4103,7 @@ fn append_join_units(out: &mut Vec<u16>, source: &JsStr, heap_limit: usize) -> V
     if next_len > heap_limit {
         return Err(Exn::OutOfMemory);
     }
-    out.try_reserve(source.len())
-        .map_err(|_| Exn::OutOfMemory)?;
-    source.push_units_to(out);
-    Ok(())
+    out.push(source).ok_or(Exn::OutOfMemory)
 }
 
 fn object_to_string(vm: &mut Vm, this: Value) -> VmResult<Value> {
@@ -6144,7 +6141,7 @@ pub(crate) fn create_data_index(
     let object = target
         .as_object()
         .ok_or(Exn::Internal("array result object"))?;
-    if vm.try_store_next(target, Value::number(index as f64), value)? {
+    if vm.try_store_plain(target, Value::number(index as f64), value)? {
         return Ok(());
     }
     let key = vm.property_key(Value::number(index as f64), true)?;
@@ -7594,7 +7591,7 @@ fn dispatch_native(
             vm.joining.push(array);
             let result = vm.with_roots(&[receiver], |vm, at| {
                 let heap_limit = vm.heap.stats().limit_bytes;
-                let mut units: Vec<u16> = Vec::new();
+                let mut units = TextBuilder::new();
                 let mut work = Work::new();
                 for index in 0..length {
                     work.add(vm, 1)?;
@@ -7604,14 +7601,16 @@ fn dispatch_native(
                     }
                     let element = get_index(vm, vm.native_roots[at], index)?;
                     if !element.is_nullish() {
-                        let text = vm.coerce_js_string(element)?;
-                        work.add(vm, text.len())?;
-                        append_join_units(&mut units, &text, heap_limit)?;
+                        let text = flat_text(vm, element)?;
+                        let text = vm.heap.string(text)?;
+                        let count = text.len();
+                        append_join_units(&mut units, text, heap_limit)?;
+                        work.add(vm, count)?;
                         vm.collect_between();
                     }
                 }
                 work.finish(vm)?;
-                vm.alloc_string_value(JsStr::from_units(&units))
+                vm.alloc_string_value(units.finish())
             });
             vm.joining.pop();
             if vm.joining.is_empty() {

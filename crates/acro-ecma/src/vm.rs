@@ -503,6 +503,8 @@ pub struct Vm {
     /// The code units that `RegExp.prototype.test` matched last, kept for their buffer when it
     /// is small.
     pub(crate) regexp_input: Vec<u16>,
+    /// The string whose units `regexp_input` holds, or undefined. A collection forgets it.
+    pub(crate) regexp_subject: Value,
     /// Lazily interned stable property key: RegExp creates and executes many
     /// instances, but atoms are immutable and survive compaction.
     /// The names in compiled code that is not registered yet, during a collection.
@@ -962,6 +964,7 @@ impl Vm {
             regexp_entries: Vec::new(),
             regexp_lookup: IdMap::default(),
             regexp_input: Vec::new(),
+            regexp_subject: Value::UNDEFINED,
             compiled_names: Vec::new(),
             regexp_last_index_atom: None,
             regexp_entries_at_last_collection: 0,
@@ -1061,10 +1064,10 @@ impl Vm {
         Ok(Some((array, start)))
     }
 
-    /// Stores the element after the last one of a normal Array, for which nothing on the prototype
-    /// chain has to be asked. The result is `false` in any other case, with nothing changed.
+    /// Stores an element of a normal Array, or the one after its last, for which nothing on the
+    /// prototype chain has to be asked. The result is `false` in any other case, with nothing changed.
     #[inline]
-    pub(crate) fn try_store_next(
+    pub(crate) fn try_store_plain(
         &mut self,
         target: Value,
         key: Value,
@@ -1074,13 +1077,16 @@ impl Vm {
             return Ok(false);
         };
         let record = self.heap.object(object)?;
-        if record.kind != Kind::Array || number != f64::from(Heap::element_len(record)) {
-            return Ok(false);
-        }
-        let Some((array, length)) = self.default_packed_array(target)? else {
+        let Some(index) = crate::ops::index_of_number(number) else {
             return Ok(false);
         };
-        Ok(self.heap.store_element(array, length, value)?)
+        if record.kind != Kind::Array || index > Heap::element_len(record) {
+            return Ok(false);
+        }
+        let Some((array, _)) = self.default_packed_array(target)? else {
+            return Ok(false);
+        };
+        Ok(self.heap.store_element(array, index, value)?)
     }
 
     /// Append onto a normal Array without allocating a decimal index string
@@ -1683,6 +1689,7 @@ impl Vm {
             self.stack.truncate(live_end);
         }
         self.name_strings.clear();
+        crate::regexp_builtins::forget_subject(self);
         let mut roots = VmRoots {
             common_strings: &mut self.common_strings,
             unit_strings: &mut self.unit_strings,
