@@ -19,3 +19,34 @@ fn a_read_only_length_refuses_assignment_without_conversion() {
         Completion::String("TypeError,TypeError,0,1,false,2,1,true".into())
     );
 }
+
+/// A long array keeps its length apart from its elements, and the descriptor reports that one.
+#[test]
+fn the_length_descriptor_of_an_array_with_gaps() {
+    let source = r"
+        const lengths = array => [array.length, Object.getOwnPropertyDescriptor(array, 'length').value,
+            Object.getOwnPropertyDescriptors(array).length.value,
+            Object.create(null, { copy: Object.getOwnPropertyDescriptor(array, 'length') }).copy].join();
+        const grown = [1, 2, 3]; grown.length = 100000;
+        const far = []; far[5000000] = 1;
+        const shrunk = [1, 2, 3]; shrunk.length = 4294967295; shrunk.length = 2;
+        const fixed = new Array(100000);
+        Object.defineProperty(fixed, 'length', { writable: false });
+        const proxy = new Proxy(fixed, { get: (target, key) => Reflect.get(target, key) });
+        [lengths(grown), lengths(new Array(4000000000)), lengths(far), lengths(shrunk), lengths([]),
+            proxy.length, Object.getOwnPropertyDescriptor(fixed, 'length').writable].join(' ')";
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+    let four = |length: u32| format!("{length},{length},{length},{length}");
+    let expected = format!(
+        "{} {} {} {} {} 100000 false",
+        four(100_000),
+        four(4_000_000_000),
+        four(5_000_001),
+        four(2),
+        four(0)
+    );
+    assert_eq!(
+        runtime.eval(source).expect("evaluates"),
+        Completion::String(expected)
+    );
+}

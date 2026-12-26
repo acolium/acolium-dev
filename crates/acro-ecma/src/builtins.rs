@@ -6442,7 +6442,7 @@ pub(crate) fn own_descriptor(
         }
         Key::Atom(atom) => {
             if atom == names::LENGTH && record.kind == Kind::Array {
-                let length = f64::from(Heap::element_len(&record));
+                let length = f64::from(vm.array_length_of(&record));
                 let attrs = if vm.array_length_writable(&record) {
                     ATTR_WRITABLE
                 } else {
