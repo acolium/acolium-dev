@@ -170,3 +170,27 @@ fn joins_and_stores_into_holes() {
         "1\u{e9}|\u{e9}\u{e9}|\u{e9}|\u{4e00}\u{e9}|2,3,2,4,false,2,false,2,166,3,1..3.9.9,TypeError"
     );
 }
+
+#[test]
+fn a_long_array_of_holes_is_filled_in_any_order() {
+    let code = r#"
+        const out = [];
+        const list = new Array(50000);
+        for (let i = 0; i < 10; i++) list[i] = i;
+        list[40000] = 1; list[10] = 10; list[12] = 12;
+        out.push(list.length, 11 in list, list[40000], Object.keys(list).length);
+        const fixed = new Array(50000); fixed[0] = 1;
+        Object.defineProperty(fixed, "length", { writable: false });
+        fixed[1] = 2; fixed[50000] = 3;
+        out.push(fixed.length, fixed[1], fixed[50000]);
+        const whole = new Array(30000).fill(1); whole.push(2);
+        out.push(whole.length, whole.reduce((a, b) => a + b), Object.keys(whole).length);
+        const mapped = whole.map((x) => x + 1); mapped[30001] = 5;
+        out.push(mapped.length, mapped[30000], mapped.pop(), mapped.length);
+        out.join()
+    "#;
+    assert_eq!(
+        eval(code),
+        "50000,false,1,13,50000,2,,30001,30002,30001,30002,3,5,30001"
+    );
+}

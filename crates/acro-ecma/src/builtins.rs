@@ -5603,6 +5603,17 @@ fn array_iterator_step(vm: &mut Vm, this: Value) -> VmResult<Option<Value>> {
         return Ok(None);
     }
     let index = index as u64;
+    // An element of an Array is within its length, and nothing can shadow it.
+    if let (Some(object), Ok(at), 0) = (target.as_object(), u32::try_from(index), kind) {
+        let record = *vm.heap.object(object)?;
+        if record.kind == Kind::Array {
+            if let Some(element) = vm.heap.element(&record, at)? {
+                vm.heap
+                    .set_slot_value(iterator, 1, Value::number((index + 1) as f64))?;
+                return Ok(Some(element));
+            }
+        }
+    }
     // A typed array that has gone out of bounds ends the iteration with a TypeError.
     let view = match target.as_object() {
         Some(object) => crate::typed_array::view(vm, object)?,
@@ -10135,8 +10146,17 @@ fn dispatch_native(
             };
             let value = arg(args, 0);
             let mut work = Work::new();
+            let plain = match vm.default_packed_array(this)? {
+                Some((array, dense)) if end <= dense as usize => Some(array),
+                _ => None,
+            };
             for index in start..end {
                 work.add(vm, 1)?;
+                // No script runs, so what was asked about the array stays true.
+                if let Some(array) = plain {
+                    vm.heap.store_element(array, index as u32, value)?;
+                    continue;
+                }
                 vm.set_keyed_throwing(this, Value::number(index as f64), value)?;
             }
             work.finish(vm)?;

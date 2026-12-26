@@ -1021,7 +1021,13 @@ impl Vm {
     /// The receiver and dense length of a normal built-in Array whose entire
     /// prototype chain is proven free of indexed keys. The same guard enables
     /// safe append and last-element deletion without a general property walk.
-    fn default_packed_array(&self, receiver: Value) -> VmResult<Option<(ObjRef, u32)>> {
+    pub(crate) fn default_packed_array(&self, receiver: Value) -> VmResult<Option<(ObjRef, u32)>> {
+        self.default_array(receiver, false)
+    }
+
+    /// [`Vm::default_packed_array`], which also accepts an Array that keeps a writable length past
+    /// its elements if `sparse` is set.
+    fn default_array(&self, receiver: Value, sparse: bool) -> VmResult<Option<(ObjRef, u32)>> {
         let Some((array_shape, object_shape)) = self.clean_array_proto_shapes else {
             return Ok(None);
         };
@@ -1039,7 +1045,7 @@ impl Vm {
                 && (self
                     .heap
                     .own_property(record, crate::heap::names::LENGTH)
-                    .is_some()
+                    .is_some_and(|(_, attrs)| !sparse || attrs & crate::heap::ATTR_WRITABLE == 0)
                     || self.heap.has_indexed_named_property(record)?))
         {
             return Ok(None);
@@ -1083,7 +1089,7 @@ impl Vm {
         if record.kind != Kind::Array || index > Heap::element_len(record) {
             return Ok(false);
         }
-        let Some((array, _)) = self.default_packed_array(target)? else {
+        let Some((array, _)) = self.default_array(target, true)? else {
             return Ok(false);
         };
         Ok(self.heap.store_element(array, index, value)?)
