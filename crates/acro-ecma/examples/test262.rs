@@ -1116,7 +1116,7 @@ fn acro_run(run: &Run<'_>, limits: Limits) -> Result<Outcome, Outcome> {
         return Ok(TestOutcome::Completed);
     }
     match runtime.eval("__t262_out") {
-        Ok(Completion::String(text)) => Ok(async_outcome(&text)),
+        Ok(Completion::String(text)) => Ok(async_outcome(&text, settled)),
         Ok(_) => Err(TestOutcome::Failed("async:no-output".into())),
         Err(error) => Err(acro_error(&runtime, &error, Phase::Runtime)),
     }
@@ -1363,14 +1363,17 @@ fn oracle_error(ctx: &rquickjs::Ctx<'_>, error: rquickjs::Error, hint: OraclePha
 }
 
 /// The outcome of an asynchronous test from the messages it printed, one a line (`PRINT_PRELUDE`):
-/// it completed when one is exactly the completion marker and none reports a failure.
-fn async_outcome(text: &str) -> Outcome {
+/// it completed when one is exactly the completion marker and none reports a failure. The test's
+/// module, when it is one, must also have settled.
+fn async_outcome(text: &str, settled: bool) -> Outcome {
     let mut messages = text.split('\n');
     let completed = messages
         .clone()
         .any(|message| message == "Test262:AsyncTestComplete");
     let failed = messages.any(|message| message.starts_with("Test262:AsyncTestFailure:"));
-    if completed && !failed {
+    if completed && !failed && !settled {
+        TestOutcome::Failed("module evaluation never settled".into())
+    } else if completed && !failed {
         TestOutcome::Completed
     } else {
         TestOutcome::Failed(format!(
@@ -1722,6 +1725,22 @@ mod tests {
         let failure = "print('Test262:AsyncTestFailure:Test262Error: no');";
         completes(&format!("{DONE} {failure}"), false);
         completes(&format!("{failure} {DONE}"), false);
+    }
+
+    #[test]
+    fn an_async_module_completes_only_once_it_has_settled() {
+        const DONE: &str = "print('Test262:AsyncTestComplete');";
+        for (rest, expected) in [
+            ("", true),
+            ("await 1;", true),
+            ("await new Promise(() => {});", false),
+            ("throw new TypeError('no');", false),
+            ("await 1; throw new TypeError('no');", false),
+        ] {
+            for outcome in outcomes(&format!("{DONE} {rest}"), true, true) {
+                assert_eq!(outcome == TestOutcome::Completed, expected, "{rest}");
+            }
+        }
     }
 
     #[test]
