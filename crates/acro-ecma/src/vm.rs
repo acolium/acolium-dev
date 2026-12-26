@@ -980,32 +980,33 @@ impl Vm {
         let Some(array) = receiver.as_object() else {
             return Ok(None);
         };
-        let record = *self.heap.object(array)?;
-        if record.kind != Kind::Array
+        let record = self.heap.object(array)?;
+        if !matches!(record.kind, Kind::Array)
             || record.non_extensible()
             || record.proto() != Value::object(self.realm.array_proto)
-            || self
-                .heap
-                .own_property(&record, crate::heap::names::LENGTH)
-                .is_some()
             // A numeric own descriptor can shadow a dense index. The packed
             // path cannot skip an accessor or changed descriptor even when
             // the prototype chain is pristine.
-            || self.heap.has_indexed_named_property(&record)?
+            || (!record.has_no_named_property()
+                && (self
+                    .heap
+                    .own_property(record, crate::heap::names::LENGTH)
+                    .is_some()
+                    || self.heap.has_indexed_named_property(record)?))
         {
             return Ok(None);
         }
-        let start = Heap::element_len(&record);
+        let start = Heap::element_len(record);
         // Shared shapes are immutable; adding/reconfiguring/removing a named
         // indexed property switches the prototype's shape. Dense elements and
         // links in the chain are separately checked because they do not alter
         // a shape. Thus the bootstrap proof of no indexed properties holds.
-        let array_proto = *self.heap.object(self.realm.array_proto)?;
-        let object_proto = *self.heap.object(self.realm.object_proto)?;
+        let array_proto = self.heap.object(self.realm.array_proto)?;
+        let object_proto = self.heap.object(self.realm.object_proto)?;
         if array_proto.shape != array_shape
             || object_proto.shape != object_shape
-            || Heap::element_len(&array_proto) != 0
-            || Heap::element_len(&object_proto) != 0
+            || Heap::element_len(array_proto) != 0
+            || Heap::element_len(object_proto) != 0
             || array_proto.proto() != Value::object(self.realm.object_proto)
             || !object_proto.proto().is_null()
         {
@@ -1187,7 +1188,7 @@ impl Vm {
 
     /// Whether the memory in use, or the number of compiled expressions, has grown enough. Each
     /// RegExp object that adds an expression is an allocation.
-    #[inline(never)]
+    #[inline]
     fn collection_is_due(&self) -> bool {
         self.heap.above_threshold()
             || self.regexp_entries.len()
@@ -1593,9 +1594,21 @@ impl Vm {
         }
     }
 
+    /// The environment `depth` steps, at least one, outside `env`.
     #[inline]
+    fn outer_env(&self, mut env: u32, depth: u16) -> VmResult<ObjRef> {
+        for _ in 0..depth {
+            env = self.heap.env_parent(ObjRef(env))?;
+            if env == NO_OBJECT {
+                return Err(Exn::Internal("environment chain too short"));
+            }
+        }
+        Ok(ObjRef(env))
+    }
+
+    #[inline(always)]
     fn env_at(&self, depth: u16) -> VmResult<ObjRef> {
-        let mut env = self.current_env();
+        let env = self.current_env();
         if env == NO_OBJECT {
             return Err(Exn::Internal("environment chain too short"));
         }
@@ -1606,27 +1619,7 @@ impl Vm {
         if depth == 0 {
             return Ok(ObjRef(env));
         }
-        env = self.heap.env_parent(ObjRef(env))?;
-        if env == NO_OBJECT {
-            return Err(Exn::Internal("environment chain too short"));
-        }
-        if depth == 1 {
-            return Ok(ObjRef(env));
-        }
-        env = self.heap.env_parent(ObjRef(env))?;
-        if env == NO_OBJECT {
-            return Err(Exn::Internal("environment chain too short"));
-        }
-        if depth == 2 {
-            return Ok(ObjRef(env));
-        }
-        for _ in 2..depth {
-            env = self.heap.env_parent(ObjRef(env))?;
-            if env == NO_OBJECT {
-                return Err(Exn::Internal("environment chain too short"));
-            }
-        }
-        Ok(ObjRef(env))
+        self.outer_env(env, depth)
     }
 
     // ------------------------------------------------------------------ calls
@@ -3597,9 +3590,9 @@ impl Vm {
                         (target.as_object(), acc.as_number())
                     {
                         if let Some(index) = crate::ops::index_of_number(number) {
-                            let record = *tri!(self.heap.object(array).map_err(Exn::from));
+                            let record = tri!(self.heap.object(array).map_err(Exn::from));
                             if matches!(record.kind, Kind::Array | Kind::Ordinary) {
-                                tri!(self.heap.element(&record, index).map_err(Exn::from))
+                                tri!(self.heap.element(record, index).map_err(Exn::from))
                             } else {
                                 None
                             }
@@ -3758,9 +3751,9 @@ impl Vm {
                         (target.as_object(), key.as_number())
                     {
                         if let Some(index) = crate::ops::index_of_number(number) {
-                            let record = *tri!(self.heap.object(array).map_err(Exn::from));
+                            let record = tri!(self.heap.object(array).map_err(Exn::from));
                             if matches!(record.kind, Kind::Array | Kind::Ordinary)
-                                && tri!(self.heap.element(&record, index).map_err(Exn::from))
+                                && tri!(self.heap.element(record, index).map_err(Exn::from))
                                     .is_some()
                             {
                                 Some((array, index))

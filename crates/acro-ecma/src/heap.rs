@@ -776,6 +776,12 @@ fn unpack_capacity(packed: u16) -> u32 {
 }
 
 impl Object {
+    /// Whether the object has elements at most.
+    #[inline]
+    pub(crate) fn has_no_named_property(&self) -> bool {
+        self.shape == ROOT_SHAPE
+    }
+
     /// The prototype: an object or null.
     #[inline]
     #[must_use]
@@ -1457,7 +1463,12 @@ impl Heap {
     /// enforced separately and exactly at allocation time.
     #[inline]
     pub(crate) fn above_threshold(&self) -> bool {
-        self.used_bytes() > self.gc_threshold && self.live_bytes() > self.gc_threshold
+        self.used_bytes() > self.gc_threshold && self.is_live_above_threshold()
+    }
+
+    #[inline(never)]
+    fn is_live_above_threshold(&self) -> bool {
+        self.live_bytes() > self.gc_threshold
     }
 
     /// Reserved bytes of the arenas that no entry uses yet.

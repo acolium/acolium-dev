@@ -965,7 +965,7 @@ impl Vm {
                 })
             }
             Key::Atom(atom) => Ok(self.heap.own_slot(&object, atom).is_some()
-                || (atom == names::LENGTH && object.kind == Kind::Array)
+                || (atom == names::LENGTH && matches!(object.kind, Kind::Array))
                 || (atom == names::PROTOTYPE && self.lazy_prototype_applies(&object))),
             Key::Absent => Ok(false),
         }
@@ -1001,7 +1001,7 @@ impl Vm {
     /// `prototype` object.
     pub(crate) fn special_own(&mut self, handle: ObjRef, atom: Atom) -> VmResult<Option<Value>> {
         let object = *self.heap.object(handle)?;
-        if atom == names::LENGTH && object.kind == Kind::Array {
+        if atom == names::LENGTH && matches!(object.kind, Kind::Array) {
             return Ok(Some(Value::number(f64::from(
                 self.array_length_of(&object),
             ))));
@@ -1167,8 +1167,8 @@ impl Vm {
         self.set_named(target, atom, value, site, code.is_strict_at(pc))
     }
 
-    #[inline]
-    pub fn get_named_cached(&self, target: Value, site: &Cell<Ic>) -> Option<Value> {
+    #[inline(always)]
+    fn get_named_cached(&self, target: Value, site: &Cell<Ic>) -> Option<Value> {
         let object = target.as_object()?;
         let record = self.heap.object(object).ok()?;
         let entry = site.get();
@@ -1182,7 +1182,7 @@ impl Vm {
         }
         match entry.holder {
             NO_OBJECT => self.heap.slot_value(record, entry.slot).ok(),
-            crate::vm::ARRAY_LENGTH_IC => (record.kind == Kind::Array)
+            crate::vm::ARRAY_LENGTH_IC => (matches!(record.kind, Kind::Array))
                 .then(|| Value::number(f64::from(Heap::element_len(record)))),
             DICTIONARY_IC.. => None,
             holder => {
@@ -1309,7 +1309,7 @@ impl Vm {
                 return crate::proxy::get(self, current, Key::Atom(atom), target);
             }
             // An array's length is virtual, so a stored `length` entry only carries its flags.
-            let virtual_length = atom == names::LENGTH && record.kind == Kind::Array;
+            let virtual_length = atom == names::LENGTH && matches!(record.kind, Kind::Array);
             if let Some((slot, attrs)) = self
                 .heap
                 .own_property(&record, atom)
@@ -1349,7 +1349,7 @@ impl Vm {
             if let Some(value) = self.special_own(current, atom)? {
                 if depth == 0
                     && atom == names::LENGTH
-                    && receiver.kind == Kind::Array
+                    && matches!(receiver.kind, Kind::Array)
                     && self.heap.own_slot(&receiver, names::LENGTH).is_none()
                 {
                     if let Some(site) = site {
@@ -1546,7 +1546,7 @@ impl Vm {
         };
         let mut record = *self.heap.object(object)?;
         // An array's length is not a plain slot: assigning it truncates or extends the elements.
-        if atom == names::LENGTH && record.kind == Kind::Array {
+        if atom == names::LENGTH && matches!(record.kind, Kind::Array) {
             return self.set_array_length(object, value);
         }
         // A function's `prototype` is an own property before it is first read: create it, so
@@ -1831,7 +1831,7 @@ impl Vm {
             indices.extend((0..length).map(|index| index as u32));
             sorted = false;
         }
-        let is_array = record.kind == Kind::Array;
+        let is_array = matches!(record.kind, Kind::Array);
         let mut strings: Vec<Key> = Vec::new();
         for &(atom, _) in &named {
             if self.heap.atoms.is_symbol(atom) || is_array && atom == names::LENGTH {
@@ -2145,7 +2145,7 @@ impl Vm {
             Key::Index(index) => {
                 let record = *self.heap.object(target)?;
                 // A read-only array length refuses a new index at or beyond it.
-                if record.kind == Kind::Array
+                if matches!(record.kind, Kind::Array)
                     && index >= self.array_length_of(&record)
                     && !self.array_length_writable(&record)
                 {
@@ -2230,7 +2230,7 @@ impl Vm {
                         }
                     }
                 }
-                if defined && record.kind == Kind::Array {
+                if defined && matches!(record.kind, Kind::Array) {
                     // A named index beyond the element store still extends the array's length.
                     self.note_array_index(target, index)?;
                 }
@@ -2238,7 +2238,7 @@ impl Vm {
             }
             Key::Atom(atom) => {
                 let record = *self.heap.object(target)?;
-                if atom == names::LENGTH && record.kind == Kind::Array {
+                if atom == names::LENGTH && matches!(record.kind, Kind::Array) {
                     // ArraySetLength validates the value before the descriptor's own flags.
                     let new_length = match desc.value {
                         Some(value) => Some(self.array_length_value(value)?),
@@ -2357,7 +2357,7 @@ impl Vm {
             }
             Key::Atom(atom) => {
                 let record = *self.heap.object(object)?;
-                if atom == names::LENGTH && record.kind == Kind::Array {
+                if atom == names::LENGTH && matches!(record.kind, Kind::Array) {
                     return Ok(false);
                 }
                 self.delete_named(object, atom)
@@ -3005,7 +3005,7 @@ impl Vm {
         match key {
             Key::Index(index) => {
                 let record = *self.heap.object(object)?;
-                if record.kind == Kind::Array
+                if matches!(record.kind, Kind::Array)
                     && index >= self.array_length_of(&record)
                     && !self.array_length_writable(&record)
                 {
@@ -3089,7 +3089,7 @@ impl Vm {
                         .index_atom(index, true)?
                         .ok_or(Exn::Internal("index atom"))?;
                     let stored = self.put_named(target, atom, value, None)?;
-                    if stored && record.kind == Kind::Array {
+                    if stored && matches!(record.kind, Kind::Array) {
                         self.note_array_index(object, index)?;
                     }
                     return Ok(stored);
