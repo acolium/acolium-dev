@@ -1,4 +1,88 @@
-## Fifth review fixed, less memory — 2026-12-26 (latest)
+## Sixth review fixed, common operations faster — 2026-12-26 (latest)
+
+**State:** acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `9e0f197`, with 0 skipped, 0 parity gaps (files and modes) and 0 baseline regressions. F1, F2 and F4 of the review of `4a1f50d` are fixed. F3 (common operations slower than in QuickJS-NG) is mostly closed; what is left is listed below.
+
+| Corpus | Files | acro-ecma pass | Fail |
+|---|---:|---:|---:|
+| `1ad4043d`, unmodified (the pin) | 54,022 | **54,022** | 0 |
+| Corrected baseline | 53,616 | 53,607 | 9 |
+| Historical baseline | 53,616 | 53,606 | 10 |
+
+**Commits** (fast-forward on `acro-ecma/engine-2026-11`, after `4a1f50d`):
+
+| Commit | Change |
+|---|---|
+| `8c05751` (F4) | Number text: ties between two shortest candidates |
+| `8d94d90` (F2) | Property names with an unpaired surrogate keep it |
+| `1329d1c` (F1) | Garbage of script that native code called is collected while the native code still runs |
+| `a50835b` (F1) | An allocation that does not fit collects and tries again |
+| `9a63483` (F3) | Built-in iterators and generators step without a result object. It also fixes a bug: the `next` of one kind of built-in iterator accepted another kind |
+| `c1a3676` (F3) | Strings, `for-in` keys and typed arrays are read without copies |
+| `fcd8efa` | Literals keep their shapes. BigInt limbs are packed |
+| `4f84e48` | RegExp matches and `join` do not copy the text |
+| `cf5165b` | Arrays are iterated, filled and mapped through their elements |
+| `d7a6dff` | Five of the new workloads are in the speed gate, which now has 18 |
+| `9e0f197` | A call does less work: no receiver conversion if `this` is not read, and the new frame is not read back |
+
+**Speed**, warm iterations in ms, median of 5 runs, one shared 4-core machine:
+
+| Workload | QuickJS-NG | `4a1f50d` | Now | Factor to before |
+|---|---:|---:|---:|---:|
+| `for (k in o)` | 11.2 | 52.2 | 7.2 | 7.3 |
+| `for (x of array)` | 3.5 | 31.2 | 5.7 | 5.5 |
+| `charCodeAt` | 9.8 | 31.7 | 8.4 | 3.8 |
+| char_scan | 14.1 | 53.0 | 14.5 | 3.7 |
+| generators | 4.5 | 25.8 | 7.9 | 3.3 |
+| typed_array_floats | 25.5 | 54.7 | 23.0 | 2.4 |
+| destructure_spread | 54.6 | 90.2 | 41.0 | 2.2 |
+| typed_array_bytes | 36.2 | 64.3 | 30.2 | 2.1 |
+| bigint_math | 0.29 | 1.71 | 0.81 | 2.1 |
+| object_keys | 7.1 | 15.5 | 7.8 | 2.0 |
+| map_set | 50.6 | 103.8 | 54.2 | 1.9 |
+| regexp_text | 5.6 | 14.4 | 7.7 | 1.9 |
+| array_methods | 9.3 | 19.4 | 14.4 | 1.3 |
+| json_round_trip | 54.5 | 57.7 | 46.5 | 1.2 |
+| string_methods | 5.6 | 8.5 | 7.0 | 1.2 |
+| matrix | 14.4 | 9.8 | 8.8 | 1.1 |
+| sort_numbers | 13.1 | 19.0 | 18.1 | 1.05 |
+| exceptions | 12.7 | 3.4 | 3.2 | 1.04 |
+| class_methods | 25.4 | 25.3 | 25.6 | 0.99 |
+
+- Geometric mean against QuickJS-NG: the review's 16 workloads 0.57 → 0.97, its single operations 0.79 → 1.35.
+- **Still slower than QuickJS-NG by more than a tenth:** bigint_math 0.36, generators 0.58, `for (x of array)` 0.62, array_methods 0.65, sort_numbers 0.72, regexp_text 0.73, `forEach` 0.76, string_methods 0.80.
+- The speed gate (`parity_bench --samples 15`, three runs, 18 workloads): 1.57 on average each time, lowest workload `fib_recursive` with 1.10, 1.11 and 1.11. Before `9e0f197` that workload was at 0.98–0.99 in three runs, although it executed no more instructions than at `4a1f50d`: a change anywhere in the dispatch loop can move it by 3%. The average cannot be compared with the 1.64 of the fifth review, because the workloads differ.
+- The older 14 workloads: sum 225.9 → 221.4 ms. `fib_recursive` 6.3 → 5.7 and `live` 10.9 → 6.4 are faster. `regexp_churn` (0.66 → 0.68), `regexp_copy_churn` and `property_access` measured 2–4% slower, which is within the noise of this machine but not shown to be noise.
+
+**Memory:**
+- Private memory of an idle process: 440 → 420 kB. The allocated peak by Massif: `closures` 14.39 → 13.56 MB, `retained_nested_closures` 11.46 → 10.85 MB, `array_push_sum` and `constructor_objects` the same.
+- **Not lower:** resident memory of the older workloads is 0.1–0.7 MB higher, already when idle. It is not heap. These are mapped pages of the program file, whose number depends on how the kernel cached the file: two copies of the *same* old program differed by 0.35 MB. The program itself is about 57 kB larger.
+- A global or sticky RegExp keeps the code units of its last subject until the next collection. That is up to twice the string's size, for one string, and it is not charged to the heap limit.
+
+**Verification**, all at `9e0f197` unless stated:
+- The three censuses above, and one with a collection every 97 allocations, a name sweep in each and symbols traced in every second one: 54,022 of 54,022.
+- `cargo test -p acro-ecma`: 1,169 passed. The same in release (LTO off, 16 codegen units): 1,169 passed.
+- `cargo test --workspace --exclude acro-ecma`: 1,912 passed. `cargo test --workspace --examples`: 27 passed.
+- Clippy for the workspace with `-D warnings`, formatting, `scripts/assert-no-ci.sh`, `cargo +1.87.0 check -p acro-ecma --all-targets`: exit 0.
+- The reviewer's checks: `big_alloc` finishes every round that it did not at `4a1f50d`; surrogates and number text have no difference from Node. 7,600 generated programs and 10,000 arrow lines against Node 22: 6 differ, the same count per seed as in the review, which attributes them to V8.
+- 30 MB of garbage made under each of about 80 kinds of caller (callbacks, getters, iterators, generators, jobs and others) with a heap of 16 MiB: all finish.
+- New tests: `built_in_iterators.rs`, `direct_access.rs` and those of the F1, F2 and F4 commits.
+
+**Not verified:** Clippy 1.100 (not installed). The whole workspace on 1.87. Windows and macOS. The four-engine benchmark. The reviewer's own forced-collection build (ours is a similar patch).
+
+**Known limits and risks:**
+- A large allocation in the arguments of another call can still fail once although old data could go: the unfilled receiver slot of the outer call keeps it. The next attempt works.
+- **Native code and collection:** a value that native code holds is valid across a call into script only if it existed at that call (it is then held in place) or is a root (`Vm::with_roots`). `Vm::call_unheld` holds nothing, so after it only the roots are valid.
+- `default_packed_array` and `try_store_plain` rely on the shapes of `Array.prototype` and `Object.prototype` having no index names. Code that adds a way to change a prototype must keep that check true.
+- See "Known limits" in the sections below: held values of a FinalizationRegistry, default locale and time zone, word segmentation without dictionaries.
+
+**Why work stopped:** the findings are fixed. What is left of F3 needs larger changes: calls from native code into script (`forEach`, `sort`, array methods), which now run a frame loop per call, and arithmetic on small BigInts without an allocation.
+
+**Next bounded target:** one of these two, measured with the workloads above.
+- Invariants: both Test262 gates green, no workload of the speed gate below 1.0, no higher private memory or allocated peak, no unsafe code in the crate, MSRV 1.87.
+
+**Constraints:** no new pull request, no `.github/workflows/`, no force-push. Generated files are never edited by hand.
+
+## Fifth review fixed, less memory — 2026-12-26
 
 **State:** acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `5a63610`, with 0 skipped, 0 parity gaps (files and modes) and 0 baseline regressions. All six findings of the review of `04401fa` are fixed.
 
