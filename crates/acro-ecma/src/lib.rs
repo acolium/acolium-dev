@@ -856,7 +856,18 @@ impl Runtime {
             + text.as_ref().map_or(0, |text| text.len());
         if self.vm.code_pressure() || self.vm.heap.would_collect(code_bytes) {
             // No script is running between evaluations, so this is a safe collection point.
-            self.collect_garbage();
+            // Until the code is registered, nothing else holds the names in it.
+            let names = &mut self.vm.compiled_names;
+            let count = declarations.globals.len()
+                + declarations.lexicals.len()
+                + templates.iter().map(|code| code.names.len()).sum::<usize>();
+            if names.try_reserve_exact(count).is_ok() {
+                names.extend(templates.iter().flat_map(|code| &code.names));
+                names.extend(&declarations.globals);
+                names.extend(declarations.lexicals.iter().map(|(name, _)| name));
+                self.collect_garbage();
+            }
+            self.vm.compiled_names = Vec::new();
         }
         let registered = register(&mut self.vm, templates, text.as_ref()).map_err(Self::map_fault);
         if let Some(profile) = profile.as_mut() {

@@ -1396,11 +1396,12 @@ fn compile_unit(
     global_names: &GlobalNames,
     unit: impl FnOnce(&mut Compiler<'_>) -> CResult<CodeTemplate>,
 ) -> Result<Vec<CodeTemplate>, CompileError> {
-    let known = atoms.len();
+    let known = atoms.begin_unit();
     let result = compile_templates(atoms, available_bytes, cancellation, global_names, unit);
     if result.is_err() {
         atoms.forget_from(known);
     }
+    atoms.end_unit();
     result
 }
 

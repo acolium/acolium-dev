@@ -182,6 +182,14 @@ pub struct AtomTable {
     /// Symbols created by `Symbol.for`, by key.
     registry: FastMap<Rc<JsStr>, Atom>,
     bytes: usize,
+    /// Atoms whose names were freed, for new names. It has room for every atom.
+    free: Vec<Atom>,
+    /// Whether new names take new atoms, so that `forget_from` finds them all at the end.
+    appending: bool,
+    /// The number of atoms that the engine itself knows, which are never freed.
+    built_in: usize,
+    /// What the atoms of freed names hold.
+    no_name: Rc<JsStr>,
 }
 
 impl AtomTable {
@@ -192,6 +200,10 @@ impl AtomTable {
             symbols: FastMap::default(),
             registry: FastMap::default(),
             bytes: 0,
+            free: Vec::new(),
+            appending: false,
+            built_in: 0,
+            no_name: Rc::new(JsStr::from_str_lossless("")),
         };
         for name in names::PREDEFINED {
             // The predefined names are a few hundred bytes, charged before any limit applies.
@@ -207,6 +219,7 @@ impl AtomTable {
             let _ = table.new_symbol(Some(JsStr::from_str_lossless(description)), usize::MAX);
         }
         let _ = table.new_private_symbol(usize::MAX);
+        table.built_in = table.names.len();
         table
     }
 
@@ -215,9 +228,80 @@ impl AtomTable {
         vec_bytes(&self.names) + table_bytes(self.map.capacity(), ATOM_ENTRY_BYTES)
     }
 
+    /// The atoms in use.
+    fn live_count(&self) -> usize {
+        self.names.len() - self.free.len()
+    }
+
+    /// Stores `name` for a new atom. The caller has reserved room for it.
+    fn store_name(&mut self, name: Rc<JsStr>) -> Atom {
+        let reused = if self.appending {
+            None
+        } else {
+            self.free.pop()
+        };
+        if let Some((atom, slot)) =
+            reused.and_then(|atom| Some((atom, self.names.get_mut(atom.0 as usize)?)))
+        {
+            *slot = name;
+            return atom;
+        }
+        self.names.push(name);
+        Atom(self.names.len() as u32 - 1)
+    }
+
+    /// Frees every name whose atom is not in `live`, given room for all of them in `free`.
+    fn sweep(&mut self, live: &[bool]) {
+        while self.names.len() > self.built_in && live.get(self.names.len() - 1) == Some(&false) {
+            self.symbols.remove(&(self.names.len() as u32 - 1));
+            self.names.pop();
+        }
+        self.free.clear();
+        for (index, name) in self.names.iter_mut().enumerate().skip(self.built_in) {
+            if live.get(index) == Some(&false) {
+                if !Rc::ptr_eq(name, &self.no_name) {
+                    *name = Rc::clone(&self.no_name);
+                    self.symbols.remove(&(index as u32));
+                }
+                self.free.push(Atom(index as u32));
+            }
+        }
+        let count = self.names.len() - self.free.len();
+        if self.map.capacity() / 4 > count + 64 {
+            let mut smaller = FastMap::default();
+            if smaller.try_reserve(count + count / 2).is_ok() {
+                self.map = smaller;
+            }
+        }
+        if self.names.capacity() / 4 > self.names.len() + 64 {
+            self.names.shrink_to(self.names.len() * 2);
+        }
+        self.rebuild_map();
+        self.bytes = self.table_bytes()
+            + self.symbols.len() * ATOM_ENTRY_BYTES
+            + self
+                .names
+                .iter()
+                .filter(|name| !Rc::ptr_eq(name, &self.no_name))
+                .map(|name| name.payload_bytes() + ATOM_RC_BYTES)
+                .sum::<usize>();
+    }
+
+    /// Fills the index again in its own allocation. Removing entries one by one could leave it a
+    /// smaller capacity than the one that was charged.
+    fn rebuild_map(&mut self) {
+        self.map.clear();
+        for (index, name) in self.names.iter().enumerate() {
+            let index = index as u32;
+            if !Rc::ptr_eq(name, &self.no_name) && !self.symbols.contains_key(&index) {
+                self.map.insert(Rc::clone(name), Atom(index));
+            }
+        }
+    }
+
     /// Name-list capacity after adding one new name.
     fn names_capacity_after_insert(&self) -> usize {
-        if self.names.len() < self.names.capacity() {
+        if self.names.len() < self.names.capacity() || !self.free.is_empty() && !self.appending {
             self.names.capacity()
         } else {
             self.names.capacity().saturating_mul(2).max(4)
@@ -244,16 +328,16 @@ impl AtomTable {
         if cost > available {
             return Err(Fault::OutOfMemory);
         }
-        let atom = Atom(u32::try_from(self.names.len()).map_err(|_| Fault::OutOfMemory)?);
+        u32::try_from(self.names.len()).map_err(|_| Fault::OutOfMemory)?;
         let before = self.table_bytes();
         let names_cap = self.names_capacity_after_insert();
         self.names
-            .try_reserve_exact(names_cap - self.names.len())
+            .try_reserve_exact(names_cap.saturating_sub(self.names.len()))
             .map_err(|_| Fault::OutOfMemory)?;
         self.map.try_reserve(1).map_err(|_| Fault::OutOfMemory)?;
         let payload = name.payload_bytes() + ATOM_RC_BYTES;
         let name = Rc::new(name);
-        self.names.push(Rc::clone(&name));
+        let atom = self.store_name(Rc::clone(&name));
         self.map.insert(name, atom);
         let charged = payload + self.table_bytes() - before;
         debug_assert!(charged <= cost, "atom table outgrew its charge");
@@ -261,14 +345,20 @@ impl AtomTable {
         Ok(atom)
     }
 
-    /// The number of atoms so far, for [`Self::forget_from`].
+    /// The number of atoms so far, for [`Self::forget_from`]. New names go to the end until
+    /// [`Self::end_unit`].
     #[must_use]
-    pub(crate) fn len(&self) -> usize {
+    pub(crate) fn begin_unit(&mut self) -> usize {
+        self.appending = true;
         self.names.len()
     }
 
-    /// Forgets every name interned since there were `len` atoms. The caller holds the only uses of
-    /// them, none of which is a symbol.
+    pub(crate) fn end_unit(&mut self) {
+        self.appending = false;
+    }
+
+    /// Forgets every name interned since `begin_unit` returned `len`. The caller holds the only
+    /// uses of them, none of which is a symbol.
     pub(crate) fn forget_from(&mut self, len: usize) {
         if self.names.len() <= len {
             return;
@@ -276,15 +366,7 @@ impl AtomTable {
         for name in self.names.drain(len..) {
             self.bytes -= name.payload_bytes() + ATOM_RC_BYTES;
         }
-        // Rebuilt in its own allocation, as removals could leave it a smaller capacity than the
-        // one that was charged.
-        self.map.clear();
-        for (index, name) in self.names.iter().enumerate() {
-            let index = index as u32;
-            if !self.symbols.contains_key(&index) {
-                self.map.insert(Rc::clone(name), Atom(index));
-            }
-        }
+        self.rebuild_map();
     }
 
     /// Accounted bytes of all interned names.
@@ -315,12 +397,12 @@ impl AtomTable {
         if cost > available {
             return Err(Fault::OutOfMemory);
         }
-        let atom = Atom(u32::try_from(self.names.len()).map_err(|_| Fault::OutOfMemory)?);
+        u32::try_from(self.names.len()).map_err(|_| Fault::OutOfMemory)?;
         self.names.try_reserve(1).map_err(|_| Fault::OutOfMemory)?;
         self.symbols
             .try_reserve(1)
             .map_err(|_| Fault::OutOfMemory)?;
-        self.names.push(Rc::new(name));
+        let atom = self.store_name(Rc::new(name));
         self.symbols.insert(
             atom.0,
             if described {
@@ -376,7 +458,7 @@ impl AtomTable {
     }
 
     /// Records a symbol as the one `Symbol.for(key)` returns. Registered symbols are never
-    /// collected, since the atom table is permanent.
+    /// collected.
     pub fn register_symbol(&mut self, key: JsStr, atom: Atom) -> HeapResult<()> {
         self.registry
             .try_reserve(1)
@@ -791,6 +873,41 @@ impl Forwarding {
     }
 }
 
+/// The names and shapes that something still uses, as a sweep finds them.
+pub struct LiveNames {
+    atoms: Vec<bool>,
+    shapes: Vec<bool>,
+}
+
+impl LiveNames {
+    #[inline]
+    pub(crate) fn atom(&mut self, atom: Atom) {
+        if let Some(live) = self.atoms.get_mut(atom.0 as usize) {
+            *live = true;
+        }
+    }
+
+    /// A symbol is an atom too.
+    #[inline]
+    pub(crate) fn value(&mut self, value: Value) {
+        if let Some(symbol) = value.as_symbol() {
+            self.atom(Atom(symbol));
+        }
+    }
+
+    /// A dictionary's index is not one of a shape.
+    #[inline]
+    pub(crate) fn shape(&mut self, shape: u32) {
+        if let Some(live) = self.shapes.get_mut(shape as usize) {
+            *live = true;
+        }
+    }
+
+    pub(crate) fn has_shape(&self, shape: u32) -> bool {
+        self.shapes.get(shape as usize).copied().unwrap_or(true)
+    }
+}
+
 /// The realms that a collection has found alive, and those it still has to visit.
 struct LiveRealms {
     live: Vec<bool>,
@@ -1009,6 +1126,13 @@ pub trait Roots {
     /// visits its constants. Constants must not refer to objects: object marking is finished.
     fn visit_code(&mut self, _closure_codes: &[u32], _visitor: &mut dyn FnMut(&mut Value)) {}
 
+    /// Marks the names and shapes that the implementation uses without a heap object, except for
+    /// those of caches.
+    fn visit_names(&mut self, _names: &mut LiveNames) {}
+
+    /// Drops the entries of caches whose shapes are not alive, as their ids get other shapes.
+    fn forget_shapes(&mut self, _names: &LiveNames) {}
+
     /// How many realm ids are in use, or 0 when there is only one realm, which always lives.
     fn realm_count(&self) -> usize {
         0
@@ -1047,6 +1171,10 @@ pub struct Heap {
     strings: Vec<StrEntry>,
     string_bytes: usize,
     shapes: Vec<Shape>,
+    /// Shapes that were freed, for new ones. It has room for every shape.
+    free_shapes: Vec<u32>,
+    /// How many names and shapes were left after the last sweep.
+    swept_names: usize,
     dicts: Vec<Dict>,
     pub atoms: AtomTable,
     limit: usize,
@@ -1195,6 +1323,8 @@ impl Heap {
                 attrs: ATTR_DEFAULT,
                 transitions: Transitions::None,
             }],
+            free_shapes: Vec::new(),
+            swept_names: 0,
             dicts: Vec::new(),
             atoms: AtomTable::new(),
             limit,
@@ -1275,7 +1405,7 @@ impl Heap {
             external_bytes: self.external,
             objects: self.objects.len() + self.envs.len(),
             strings: self.strings.len(),
-            shapes: self.shapes.len(),
+            shapes: self.shapes.len() - self.free_shapes.len(),
             collections: self.collections,
             collections_skipped: self.collections_skipped,
         }
@@ -1812,16 +1942,31 @@ impl Heap {
             }
         };
         let used_with_table = self.charged_total(table_after - table_before)?;
-        self.accounted += reserve(&mut self.shapes, 1, used_with_table, self.limit)?;
-        let next = u32::try_from(self.shapes.len()).map_err(|_| Fault::OutOfMemory)?;
+        if self.free_shapes.is_empty() {
+            self.accounted += reserve(&mut self.shapes, 1, used_with_table, self.limit)?;
+        }
         let count = self.shapes.get(shape as usize).map_or(0, |node| node.count) + 1;
-        self.shapes.push(Shape {
+        let created = Shape {
             parent: shape,
             key,
             count,
             attrs,
             transitions: Transitions::None,
-        });
+        };
+        let next = match self.free_shapes.pop() {
+            Some(free) => {
+                *self
+                    .shapes
+                    .get_mut(free as usize)
+                    .ok_or(Fault::Internal("bad free shape"))? = created;
+                free
+            }
+            None => {
+                let next = u32::try_from(self.shapes.len()).map_err(|_| Fault::OutOfMemory)?;
+                self.shapes.push(created);
+                next
+            }
+        };
         let node = self
             .shapes
             .get_mut(shape as usize)
@@ -2247,7 +2392,7 @@ impl Heap {
         let record = *self.object(handle)?;
         // The VM caches this shape only after initializing its first closure
         // with LENGTH then NAME, both ATTR_CONFIGURABLE. Shared shapes are
-        // immutable and never reclaimed. Rewalking both shape ancestors for
+        // immutable, and the VM keeps this one. Rewalking both shape ancestors for
         // every subsequently allocated closure adds work without validating
         // anything that can change at runtime.
         debug_assert!(self.shapes.get(shape as usize).is_some_and(|node| {
@@ -3167,8 +3312,8 @@ impl Heap {
                                     ephemeron_waiters.push((value, next));
                                 }
                             } else if key.as_symbol().is_some() {
-                                // The atom arena currently keeps all symbols permanently.
-                                // Symbol reachability needs its own mark bits later.
+                                // Whether a symbol is reachable is not known here, so it
+                                // keeps its value, and a sweep keeps its atom.
                                 marker.value(value);
                             }
                         }
@@ -3431,7 +3576,144 @@ impl Heap {
             *value = forwarding.value(*value);
         });
         roots.forward_weak(&forwarding);
+        drop(forwarding);
         self.collections += 1;
+        self.sweep_names(roots);
+        Ok(())
+    }
+
+    /// Frees the names and shapes that nothing uses. A collection does this only when their
+    /// number has doubled since the last time, or has grown by an eighth and memory is short,
+    /// because it reads every cell once more. Without memory for that, all of them stay.
+    fn sweep_names(&mut self, roots: &mut dyn Roots) {
+        let count = self.atoms.live_count() + self.shapes.len() - self.free_shapes.len();
+        let spared = if self.used_bytes() > self.limit / 2 {
+            self.swept_names / 8 + 256
+        } else {
+            self.swept_names + 2048
+        };
+        if count > self.swept_names + spared {
+            let _ = self.try_sweep_names(roots);
+            self.swept_names = self.atoms.live_count() + self.shapes.len() - self.free_shapes.len();
+        }
+    }
+
+    fn try_sweep_names(&mut self, roots: &mut dyn Roots) -> HeapResult<()> {
+        let shape_count = self.shapes.len();
+        let mut names = LiveNames {
+            atoms: self.filled_scratch(self.atoms.names.len(), false)?,
+            shapes: self.filled_scratch(shape_count, false)?,
+        };
+        let most_transitions = self
+            .shapes
+            .iter()
+            .map(|shape| match &shape.transitions {
+                Transitions::Many(map) => map.len(),
+                _ => 0,
+            })
+            .max()
+            .unwrap_or(0);
+        let mut kept: Vec<(u64, u32)> = Vec::new();
+        self.reserve_scratch(&mut kept, most_transitions)?;
+        self.free_shapes
+            .try_reserve(shape_count - self.free_shapes.len())
+            .map_err(|_| Fault::OutOfMemory)?;
+        let spare = self.atoms.names.len() - self.atoms.free.len();
+        self.atoms
+            .free
+            .try_reserve(spare)
+            .map_err(|_| Fault::OutOfMemory)?;
+
+        // ---- mark. A collection has just run, so every cell belongs to something alive.
+        roots.visit_names(&mut names);
+        for atom in self.atoms.registry.values() {
+            names.atom(*atom);
+        }
+        for &value in self.slots.iter().chain(&self.elems) {
+            names.value(value);
+        }
+        for env in &self.envs {
+            if env.size <= 1 {
+                names.value(env.binding);
+            }
+        }
+        for object in &self.objects {
+            names.shape(object.shape);
+            // A symbol that is only the target of a weak reference counts as used.
+            let value = object.kind.wrapped_value().or(object.kind.weak_target());
+            if let Some(value) = value {
+                names.value(value);
+            }
+        }
+        for dict in &self.dicts {
+            for &key in &dict.keys {
+                names.atom(key);
+            }
+        }
+        names.shape(ROOT_SHAPE);
+        // A shape needs the ones it extends. `visited` ones have theirs marked already.
+        let mut visited = self.filled_scratch(shape_count, false)?;
+        for index in 0..shape_count {
+            let mut shape = index;
+            while names.shapes.get(shape) == Some(&true) && visited.get(shape) == Some(&false) {
+                visited[shape] = true;
+                let Some(node) = self.shapes.get(shape) else {
+                    break;
+                };
+                if shape != ROOT_SHAPE as usize {
+                    names.atom(node.key);
+                    names.shape(node.parent);
+                    shape = node.parent as usize;
+                }
+            }
+        }
+
+        // ---- commit: nothing below fails
+        roots.forget_shapes(&names);
+        self.free_shapes.clear();
+        for (index, shape) in self.shapes.iter_mut().enumerate() {
+            if !names.has_shape(index as u32) {
+                shape.transitions = Transitions::None;
+                self.free_shapes.push(index as u32);
+                continue;
+            }
+            match &mut shape.transitions {
+                Transitions::None => {}
+                Transitions::One(_, next) => {
+                    if !names.has_shape(*next) {
+                        shape.transitions = Transitions::None;
+                    }
+                }
+                Transitions::Many(map) => {
+                    kept.clear();
+                    kept.extend(
+                        map.iter()
+                            .filter(|&(_, &next)| names.has_shape(next))
+                            .map(|(&key, &next)| (key, next)),
+                    );
+                    if kept.len() == map.len() {
+                        continue;
+                    }
+                    match kept.as_slice() {
+                        [] => shape.transitions = Transitions::None,
+                        &[(key, next)] => shape.transitions = Transitions::One(key, next),
+                        _ => {
+                            // Filled again in one allocation, as for the names.
+                            if map.capacity() / 4 > kept.len() {
+                                let mut smaller = IdMap::default();
+                                if smaller.try_reserve(kept.len()).is_ok() {
+                                    **map = smaller;
+                                }
+                            }
+                            map.clear();
+                            map.extend(kept.iter().copied());
+                        }
+                    }
+                }
+            }
+        }
+        self.atoms.sweep(&names.atoms);
+        self.accounted = self.recount();
         Ok(())
     }
 }

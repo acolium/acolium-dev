@@ -456,7 +456,7 @@ pub struct Vm {
     /// A shape or prototype-chain change disables the packed-array append shortcut.
     pub(crate) clean_array_proto_shapes: Option<(u32, u32)>,
     /// The standard length/name shape learned from the first script closure.
-    /// Shapes are immutable and never reclaimed; no closure or string is rooted here.
+    /// The collector keeps the shape; no closure or string is rooted here.
     closure_shape: Option<u32>,
     /// The template object of each tagged template site that has run, by site id.
     pub(crate) template_objects: std::collections::HashMap<u32, ObjRef>,
@@ -470,6 +470,8 @@ pub struct Vm {
     pub regexp_lookup: std::collections::HashMap<u64, u32>,
     /// Lazily interned stable property key: RegExp creates and executes many
     /// instances, but atoms are immutable and survive compaction.
+    /// The names in compiled code that is not registered yet, during a collection.
+    pub(crate) compiled_names: Vec<Atom>,
     regexp_last_index_atom: Option<Atom>,
     /// Native cache size at the last collection attempt. Advance this even
     /// after an OOM to prevent repeated collection attempts at every call.
@@ -529,6 +531,11 @@ struct VmRoots<'a> {
     free_codes: &'a mut Vec<u32>,
     empty_code: &'a Rc<Code>,
     acc: &'a mut Value,
+    global_names: &'a crate::compiler::GlobalNames,
+    closure_shape: Option<u32>,
+    clean_array_proto_shapes: Option<(u32, u32)>,
+    compiled_names: &'a [Atom],
+    regexp_last_index_atom: Option<Atom>,
     modules: &'a mut [crate::module::ModuleRecord],
     async_waiters: &'a mut [crate::atomics::AsyncWaiter],
     /// Charges of code freed by `visit_code`, released by the heap after collection.
@@ -692,6 +699,47 @@ impl Roots for VmRoots<'_> {
         }
     }
 
+    fn visit_names(&mut self, names: &mut crate::heap::LiveNames) {
+        self.visit(&mut |value| names.value(*value));
+        let inactive = self.realms.iter().flatten();
+        for realm in
+            core::iter::once(self.global_names).chain(inactive.map(|entry| &entry.global_names))
+        {
+            realm.lexicals.keys().for_each(|&atom| names.atom(atom));
+        }
+        // The collection has freed the code that cannot run.
+        for code in self.codes.iter() {
+            code.names.iter().for_each(|&atom| names.atom(atom));
+        }
+        for table in self.constants.iter() {
+            table.iter().for_each(|&value| names.value(value));
+        }
+        self.compiled_names
+            .iter()
+            .for_each(|&atom| names.atom(atom));
+        if let Some(atom) = self.regexp_last_index_atom {
+            names.atom(atom);
+        }
+        let prototypes = self
+            .clean_array_proto_shapes
+            .map(|(array, object)| [array, object]);
+        for shape in self
+            .closure_shape
+            .into_iter()
+            .chain(prototypes.into_iter().flatten())
+        {
+            names.shape(shape);
+        }
+    }
+
+    fn forget_shapes(&mut self, names: &crate::heap::LiveNames) {
+        for entry in self.feedback.iter_mut().flatten() {
+            if !names.has_shape(entry.shape) || !names.has_shape(entry.holder_shape) {
+                *entry = EMPTY_IC;
+            }
+        }
+    }
+
     fn realm_count(&self) -> usize {
         if self.realms.len() > 1 {
             self.realms.len()
@@ -844,6 +892,7 @@ impl Vm {
             native_new_target: Value::UNDEFINED,
             regexp_entries: Vec::new(),
             regexp_lookup: std::collections::HashMap::new(),
+            compiled_names: Vec::new(),
             regexp_last_index_atom: None,
             regexp_entries_at_last_collection: 0,
             common_strings: Vec::new(),
@@ -1301,6 +1350,11 @@ impl Vm {
             free_codes: &mut self.free_codes,
             empty_code: &self.empty_code,
             acc,
+            global_names: &self.global_names,
+            closure_shape: self.closure_shape,
+            clean_array_proto_shapes: self.clean_array_proto_shapes,
+            compiled_names: &self.compiled_names,
+            regexp_last_index_atom: self.regexp_last_index_atom,
             modules: &mut self.modules,
             async_waiters: &mut self.async_waiters,
             released: 0,

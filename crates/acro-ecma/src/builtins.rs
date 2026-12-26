@@ -1943,8 +1943,8 @@ impl<'h> Builder<'h> {
             return Ok(Atom(candidate));
         }
         let atom = self.heap.intern_str(name)?;
-        // A failed intern never enters the cache. Atoms are never collected
-        // or renumbered, and the builder is scoped to one new realm.
+        // A failed intern never enters the cache. No collection runs
+        // while the builder exists, and atoms are never renumbered.
         self.property_atoms[slot] = atom.0;
         Ok(atom)
     }
