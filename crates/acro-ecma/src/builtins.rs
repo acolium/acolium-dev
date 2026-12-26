@@ -4529,32 +4529,45 @@ fn array_find(
     if !vm.is_callable(predicate) {
         return Err(vm.throw_error(ErrorKind::Type, "predicate is not a function"));
     }
-    let this_arg = arg(args, 1);
-    let mut work = Work::new();
-    for step in 0..length {
-        let index = if reverse { length - 1 - step } else { step };
-        work.add(vm, 1)?;
-        let value = get_index(vm, this, index)?;
-        let verdict = vm.call_value(
-            predicate,
-            this_arg,
-            &[value, Value::number(index as f64), this],
-        )?;
-        if vm.to_boolean(verdict)? {
-            work.finish(vm)?;
-            return Ok(if want_index {
-                Value::number(index as f64)
-            } else {
-                value
-            });
+    let roots = [this, predicate, arg(args, 1), Value::UNDEFINED];
+    vm.with_roots(&roots, |vm, at| {
+        let mut work = Work::new();
+        for step in 0..length {
+            let index = if reverse { length - 1 - step } else { step };
+            work.add(vm, 1)?;
+            let value = get_index(vm, vm.native_roots[at], index)?;
+            vm.native_roots[at + 3] = value;
+            let verdict = call_back(vm, at, &[value], index)?;
+            if vm.to_boolean(verdict)? {
+                work.finish(vm)?;
+                return Ok(if want_index {
+                    Value::number(index as f64)
+                } else {
+                    vm.native_roots[at + 3]
+                });
+            }
         }
-    }
-    work.finish(vm)?;
-    Ok(if want_index {
-        Value::number(-1.0)
-    } else {
-        Value::UNDEFINED
+        work.finish(vm)?;
+        Ok(if want_index {
+            Value::number(-1.0)
+        } else {
+            Value::UNDEFINED
+        })
     })
+}
+
+/// Calls the callback of an iteration method whose receiver, callback and `thisArg` are the roots
+/// from `at`, with `first`, the index and the receiver.
+#[inline]
+fn call_back(vm: &mut Vm, at: usize, first: &[Value], index: u64) -> VmResult<Value> {
+    let (this, callback) = (vm.native_roots[at], vm.native_roots[at + 1]);
+    let this_arg = vm.native_roots[at + 2];
+    let position = Value::number(index as f64);
+    match *first {
+        [value] => vm.call_unheld(callback, this_arg, &[value, position, this]),
+        [sum, value] => vm.call_unheld(callback, this_arg, &[sum, value, position, this]),
+        _ => Err(Exn::Internal("callback arguments")),
+    }
 }
 
 /// The callback argument of an array iteration method, which each of them checks first.
@@ -4575,6 +4588,14 @@ enum Output {
 }
 
 impl Output {
+    /// An output that was a root while script ran.
+    fn from_root(vm: &Vm, at: usize, plain: bool) -> Self {
+        match (vm.native_roots[at], vm.native_roots[at].as_object()) {
+            (_, Some(array)) if plain => Output::Plain(array),
+            (object, _) => Output::Species(object),
+        }
+    }
+
     fn value(&self) -> Value {
         match self {
             Output::Plain(array) => Value::object(*array),
@@ -4651,17 +4672,17 @@ fn array_for_each(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let this = array_receiver(vm, this)?;
     let length = array_index_length(vm, this)?;
     let callback = callback_arg(vm, args)?;
-    let this_arg = arg(args, 1);
-    let mut work = Work::new();
-    for index in 0..length {
-        work.add(vm, 1)?;
-        if let Some(value) = present_element(vm, this, index)? {
-            let position = Value::number(index as f64);
-            vm.call_value(callback, this_arg, &[value, position, this])?;
+    vm.with_roots(&[this, callback, arg(args, 1)], |vm, at| {
+        let mut work = Work::new();
+        for index in 0..length {
+            work.add(vm, 1)?;
+            if let Some(value) = present_element(vm, vm.native_roots[at], index)? {
+                call_back(vm, at, &[value], index)?;
+            }
         }
-    }
-    work.finish(vm)?;
-    Ok(Value::UNDEFINED)
+        work.finish(vm)?;
+        Ok(Value::UNDEFINED)
+    })
 }
 
 /// Array.prototype.map. The result has the same length, and holes stay holes.
@@ -4669,19 +4690,21 @@ fn array_map(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let this = array_receiver(vm, this)?;
     let length = array_index_length(vm, this)?;
     let callback = callback_arg(vm, args)?;
-    let this_arg = arg(args, 1);
     let mapped = species_array(vm, this, length)?;
-    let mut work = Work::new();
-    for index in 0..length {
-        work.add(vm, 1)?;
-        if let Some(value) = present_element(vm, this, index)? {
-            let position = Value::number(index as f64);
-            let result = vm.call_value(callback, this_arg, &[value, position, this])?;
-            mapped.store(vm, index, result)?;
+    let plain = matches!(mapped, Output::Plain(_));
+    let roots = [this, callback, arg(args, 1), mapped.value()];
+    vm.with_roots(&roots, |vm, at| {
+        let mut work = Work::new();
+        for index in 0..length {
+            work.add(vm, 1)?;
+            if let Some(value) = present_element(vm, vm.native_roots[at], index)? {
+                let result = call_back(vm, at, &[value], index)?;
+                Output::from_root(vm, at + 3, plain).store(vm, index, result)?;
+            }
         }
-    }
-    work.finish(vm)?;
-    Ok(mapped.value())
+        work.finish(vm)?;
+        Ok(vm.native_roots[at + 3])
+    })
 }
 
 /// Array.prototype.filter, which keeps the present elements whose verdict is truthy.
@@ -4689,24 +4712,28 @@ fn array_filter(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let this = array_receiver(vm, this)?;
     let length = array_index_length(vm, this)?;
     let callback = callback_arg(vm, args)?;
-    let this_arg = arg(args, 1);
     let kept = species_array(vm, this, 0)?;
-    let mut count = 0;
-    let mut work = Work::new();
-    for index in 0..length {
-        work.add(vm, 1)?;
-        let Some(value) = present_element(vm, this, index)? else {
-            continue;
-        };
-        let position = Value::number(index as f64);
-        let verdict = vm.call_value(callback, this_arg, &[value, position, this])?;
-        if vm.to_boolean(verdict)? {
-            kept.store(vm, count, value)?;
-            count += 1;
+    let plain = matches!(kept, Output::Plain(_));
+    let roots = [this, callback, arg(args, 1), kept.value(), Value::UNDEFINED];
+    vm.with_roots(&roots, |vm, at| {
+        let mut count = 0;
+        let mut work = Work::new();
+        for index in 0..length {
+            work.add(vm, 1)?;
+            let Some(value) = present_element(vm, vm.native_roots[at], index)? else {
+                continue;
+            };
+            vm.native_roots[at + 4] = value;
+            let verdict = call_back(vm, at, &[value], index)?;
+            if vm.to_boolean(verdict)? {
+                let value = vm.native_roots[at + 4];
+                Output::from_root(vm, at + 3, plain).store(vm, count, value)?;
+                count += 1;
+            }
         }
-    }
-    work.finish(vm)?;
-    Ok(kept.value())
+        work.finish(vm)?;
+        Ok(vm.native_roots[at + 3])
+    })
 }
 
 /// Shared body of some and every. Some stops at the first truthy verdict, every at the first
@@ -4715,22 +4742,22 @@ fn array_some_every(vm: &mut Vm, this: Value, args: &[Value], every: bool) -> Vm
     let this = array_receiver(vm, this)?;
     let length = array_index_length(vm, this)?;
     let callback = callback_arg(vm, args)?;
-    let this_arg = arg(args, 1);
-    let mut work = Work::new();
-    for index in 0..length {
-        work.add(vm, 1)?;
-        let Some(value) = present_element(vm, this, index)? else {
-            continue;
-        };
-        let position = Value::number(index as f64);
-        let verdict = vm.call_value(callback, this_arg, &[value, position, this])?;
-        if vm.to_boolean(verdict)? != every {
-            work.finish(vm)?;
-            return Ok(Value::bool(!every));
+    vm.with_roots(&[this, callback, arg(args, 1)], |vm, at| {
+        let mut work = Work::new();
+        for index in 0..length {
+            work.add(vm, 1)?;
+            let Some(value) = present_element(vm, vm.native_roots[at], index)? else {
+                continue;
+            };
+            let verdict = call_back(vm, at, &[value], index)?;
+            if vm.to_boolean(verdict)? != every {
+                work.finish(vm)?;
+                return Ok(Value::bool(!every));
+            }
         }
-    }
-    work.finish(vm)?;
-    Ok(Value::bool(every))
+        work.finish(vm)?;
+        Ok(Value::bool(every))
+    })
 }
 
 /// Shared body of reduce and reduceRight. Without an initial value, the first present element
@@ -4739,30 +4766,38 @@ fn array_reduce(vm: &mut Vm, this: Value, args: &[Value], from_right: bool) -> V
     let this = array_receiver(vm, this)?;
     let length = array_index_length(vm, this)?;
     let callback = callback_arg(vm, args)?;
-    let mut accumulator = args.get(1).copied();
-    let mut work = Work::new();
-    for step in 0..length {
-        let index = if from_right { length - 1 - step } else { step };
-        work.add(vm, 1)?;
-        let Some(value) = present_element(vm, this, index)? else {
-            continue;
-        };
-        accumulator = Some(match accumulator {
-            None => value,
-            Some(sum) => {
-                let position = Value::number(index as f64);
-                vm.call_value(callback, Value::UNDEFINED, &[sum, value, position, this])?
-            }
-        });
-    }
-    work.finish(vm)?;
-    match accumulator {
-        Some(result) => Ok(result),
-        None => Err(vm.throw_error(
+    let start = args.get(1).copied();
+    let roots = [
+        this,
+        callback,
+        Value::UNDEFINED,
+        start.unwrap_or(Value::UNDEFINED),
+    ];
+    let mut started = start.is_some();
+    vm.with_roots(&roots, |vm, at| {
+        let mut work = Work::new();
+        for step in 0..length {
+            let index = if from_right { length - 1 - step } else { step };
+            work.add(vm, 1)?;
+            let Some(value) = present_element(vm, vm.native_roots[at], index)? else {
+                continue;
+            };
+            vm.native_roots[at + 3] = if started {
+                call_back(vm, at, &[vm.native_roots[at + 3], value], index)?
+            } else {
+                value
+            };
+            started = true;
+        }
+        work.finish(vm)?;
+        if started {
+            return Ok(vm.native_roots[at + 3]);
+        }
+        Err(vm.throw_error(
             ErrorKind::Type,
             "Reduce of empty array with no initial value",
-        )),
-    }
+        ))
+    })
 }
 
 /// Array.prototype.shift.
@@ -4905,31 +4940,46 @@ fn array_splice(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
 }
 
 /// The values in sorted order: undefined values last, and the rest by `comparator` or, when it is
-/// undefined, by their string values. The sort is stable.
-fn sorted_values(vm: &mut Vm, values: Vec<Value>, comparator: Value) -> VmResult<Vec<Value>> {
-    let (undefined, defined): (Vec<Value>, Vec<Value>) =
-        values.into_iter().partition(|value| value.is_undefined());
-    let mut order: Vec<usize> = (0..defined.len()).collect();
+/// undefined, by their string values. The sort is stable. `object` is what the caller will write
+/// to, which can move.
+fn sorted_values(
+    vm: &mut Vm,
+    mut values: Vec<Value>,
+    comparator: Value,
+    object: &mut Value,
+) -> VmResult<Vec<Value>> {
+    let total = values.len();
+    values.retain(|value| !value.is_undefined());
+    let mut order: Vec<usize> = (0..values.len()).collect();
     if comparator.is_undefined() {
-        let mut keys = Vec::with_capacity(defined.len());
-        for &value in &defined {
+        let mut keys = Vec::with_capacity(values.len());
+        for &value in &values {
             keys.push(vm.coerce_js_string(value)?);
         }
         merge_sort(vm, &mut order, &mut |_, left, right| {
             Ok(keys[left].cmp_units(&keys[right]) == core::cmp::Ordering::Greater)
         })?;
     } else {
-        merge_sort(vm, &mut order, &mut |vm, left, right| {
-            let verdict = vm.call_value(
-                comparator,
-                Value::UNDEFINED,
-                &[defined[left], defined[right]],
-            )?;
-            Ok(vm.coerce_number(verdict)? > 0.0)
+        let comparator_at = values.len();
+        values.extend_from_slice(&[comparator, *object]);
+        values = vm.with_roots(&values, |vm, at| {
+            let comparator = at + comparator_at;
+            merge_sort(vm, &mut order, &mut |vm, left, right| {
+                let pair = [vm.native_roots[at + left], vm.native_roots[at + right]];
+                let verdict =
+                    vm.call_unheld(vm.native_roots[comparator], Value::UNDEFINED, &pair)?;
+                Ok(vm.coerce_number(verdict)? > 0.0)
+            })?;
+            *object = vm.native_roots[comparator + 1];
+            Ok(vm.native_roots.split_off(at))
         })?;
     }
-    let mut sorted: Vec<Value> = order.iter().map(|&index| defined[index]).collect();
-    sorted.extend(undefined);
+    let mut sorted = Vec::new();
+    sorted
+        .try_reserve_exact(total)
+        .map_err(|_| Exn::OutOfMemory)?;
+    sorted.extend(order.iter().map(|&index| values[index]));
+    sorted.resize(total, Value::UNDEFINED);
     Ok(sorted)
 }
 
@@ -4942,11 +4992,11 @@ fn array_to_sorted(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
             "The comparison function must be either a function or undefined",
         ));
     }
-    let object = array_receiver(vm, this)?;
+    let mut object = array_receiver(vm, this)?;
     let length = array_index_length(vm, object)?;
     array_create_length(vm, length)?;
     let values = read_all(vm, object)?;
-    let sorted = sorted_values(vm, values, comparator)?;
+    let sorted = sorted_values(vm, values, comparator, &mut object)?;
     array_of_values(vm, &sorted)
 }
 
@@ -5088,28 +5138,23 @@ pub(crate) fn is_array_value(vm: &mut Vm, value: Value) -> VmResult<bool> {
 }
 
 /// FlattenIntoArray: appends the present elements of `source` to `out`. Arrays are flattened
-/// while `depth` lasts. With a mapper, each element is mapped first, which is flatMap.
+/// while `depth` lasts.
 fn flatten_into(
     vm: &mut Vm,
     out: &mut Vec<Value>,
     source: Value,
     length: u64,
     depth: f64,
-    mapper: Option<(Value, Value)>,
 ) -> VmResult<()> {
     let mut work = Work::new();
     for index in 0..length {
         work.add(vm, 1)?;
-        let Some(mut element) = present_element(vm, source, index)? else {
+        let Some(element) = present_element(vm, source, index)? else {
             continue;
         };
-        if let Some((callback, this_arg)) = mapper {
-            let position = Value::number(index as f64);
-            element = vm.call_value(callback, this_arg, &[element, position, source])?;
-        }
         if depth > 0.0 && is_array_value(vm, element)? {
             let inner = array_index_length(vm, element)?;
-            flatten_into(vm, out, element, inner, depth - 1.0, None)?;
+            flatten_into(vm, out, element, inner, depth - 1.0)?;
         } else {
             out.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
             out.push(element);
@@ -5476,15 +5521,20 @@ fn object_from_entries(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let next_method = vm.iterator_next_method(iterator)?;
     let proto = Value::object(vm.realm.object_proto);
     let result = vm.heap.alloc_object(proto, Kind::Ordinary)?;
-    let mut work = Work::new();
-    while let Some(entry) = vm.iterator_step(iterator, next_method)? {
-        work.add(vm, 1)?;
-        if let Err(error) = add_entry(vm, result, entry) {
-            return Err(vm.close_iterator_on_error(iterator, error));
+    vm.with_roots(&[iterator, next_method, Value::object(result)], |vm, at| {
+        let mut work = Work::new();
+        while let Some(entry) = vm.iterator_step(vm.native_roots[at], vm.native_roots[at + 1])? {
+            work.add(vm, 1)?;
+            let result = vm.native_roots[at + 2]
+                .as_object()
+                .ok_or(Exn::Internal("entries"))?;
+            if let Err(error) = add_entry(vm, result, entry) {
+                return Err(vm.close_iterator_on_error(vm.native_roots[at], error));
+            }
         }
-    }
-    work.finish(vm)?;
-    Ok(Value::object(result))
+        work.finish(vm)?;
+        Ok(vm.native_roots[at + 2])
+    })
 }
 
 /// Defines the property that one entry of Object.fromEntries names.
@@ -5728,32 +5778,52 @@ fn map_group_by(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let map = crate::collections::construct(vm, &[], true, crate::collections::MAP)?;
     let iterator = vm.get_iterator(items)?;
     let next_method = vm.iterator_next_method(iterator)?;
-    let mut work = Work::new();
-    let mut index = 0.0;
-    while let Some(value) = vm.iterator_step(iterator, next_method)? {
-        work.add(vm, 1)?;
-        let key = vm
-            .call_value(callback, Value::UNDEFINED, &[value, Value::number(index)])
-            .map_err(|error| close_with_error(vm, iterator, error))?;
-        let group =
-            crate::collections::get(vm, map, &[key], &[crate::collections::MAP], "Map.groupBy")?;
-        if group.is_undefined() {
-            let array = array_of_values(vm, &[value])?;
-            crate::collections::set(
+    let roots = [iterator, next_method, callback, map, Value::UNDEFINED];
+    vm.with_roots(&roots, |vm, at| {
+        let mut work = Work::new();
+        let mut index = 0.0;
+        while let Some(key) = group_key(vm, at, index)? {
+            work.add(vm, 1)?;
+            let (map, value) = (vm.native_roots[at + 3], vm.native_roots[at + 4]);
+            let group = crate::collections::get(
                 vm,
                 map,
-                &[key, array],
+                &[key],
                 &[crate::collections::MAP],
                 "Map.groupBy",
             )?;
-        } else {
-            let length = array_index_length(vm, group)?;
-            create_data_index(vm, group, length, value)?;
+            if group.is_undefined() {
+                let array = array_of_values(vm, &[value])?;
+                crate::collections::set(
+                    vm,
+                    map,
+                    &[key, array],
+                    &[crate::collections::MAP],
+                    "Map.groupBy",
+                )?;
+            } else {
+                let length = array_index_length(vm, group)?;
+                create_data_index(vm, group, length, value)?;
+            }
+            index += 1.0;
         }
-        index += 1.0;
-    }
-    work.finish(vm)?;
-    Ok(map)
+        work.finish(vm)?;
+        Ok(vm.native_roots[at + 3])
+    })
+}
+
+/// The key that the callback of a groupBy gives the next value of its iterator, or `None` at the
+/// end. The roots from `at` are the iterator, its `next`, the callback, the result and the value.
+fn group_key(vm: &mut Vm, at: usize, index: f64) -> VmResult<Option<Value>> {
+    let (iterator, next) = (vm.native_roots[at], vm.native_roots[at + 1]);
+    let Some(value) = vm.iterator_step(iterator, next)? else {
+        return Ok(None);
+    };
+    vm.native_roots[at + 4] = value;
+    let callback = vm.native_roots[at + 2];
+    vm.call_unheld(callback, Value::UNDEFINED, &[value, Value::number(index)])
+        .map(Some)
+        .map_err(|error| close_with_error(vm, vm.native_roots[at], error))
 }
 
 fn object_group_by(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
@@ -5771,28 +5841,40 @@ fn object_group_by(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let result = vm.heap.alloc_object(Value::NULL, Kind::Ordinary)?;
     let iterator = vm.get_iterator(items)?;
     let next_method = vm.iterator_next_method(iterator)?;
-    let mut work = Work::new();
-    let mut index = 0.0;
-    while let Some(value) = vm.iterator_step(iterator, next_method)? {
-        work.add(vm, 1)?;
-        let key = vm
-            .call_value(callback, Value::UNDEFINED, &[value, Value::number(index)])
-            .and_then(|key| vm.property_key(key, true))
-            .map_err(|error| close_with_error(vm, iterator, error))?;
-        let group = vm.get_by_key(Value::object(result), key)?;
-        if group.is_undefined() {
-            let array = array_of_values(vm, &[value])?;
-            if !vm.define_property(result, key, data_descriptor(array, ATTR_DEFAULT))? {
-                return Err(vm.throw_error(ErrorKind::Type, "Cannot define property"));
+    let roots = [
+        iterator,
+        next_method,
+        callback,
+        Value::object(result),
+        Value::UNDEFINED,
+    ];
+    vm.with_roots(&roots, |vm, at| {
+        let mut work = Work::new();
+        let mut index = 0.0;
+        while let Some(key) = group_key(vm, at, index)? {
+            work.add(vm, 1)?;
+            let key = vm
+                .property_key(key, true)
+                .map_err(|error| close_with_error(vm, vm.native_roots[at], error))?;
+            let value = vm.native_roots[at + 4];
+            let result = vm.native_roots[at + 3]
+                .as_object()
+                .ok_or(Exn::Internal("groups"))?;
+            let group = vm.get_by_key(Value::object(result), key)?;
+            if group.is_undefined() {
+                let array = array_of_values(vm, &[value])?;
+                if !vm.define_property(result, key, data_descriptor(array, ATTR_DEFAULT))? {
+                    return Err(vm.throw_error(ErrorKind::Type, "Cannot define property"));
+                }
+            } else {
+                let length = array_index_length(vm, group)?;
+                create_data_index(vm, group, length, value)?;
             }
-        } else {
-            let length = array_index_length(vm, group)?;
-            create_data_index(vm, group, length, value)?;
+            index += 1.0;
         }
-        index += 1.0;
-    }
-    work.finish(vm)?;
-    Ok(Value::object(result))
+        work.finish(vm)?;
+        Ok(vm.native_roots[at + 3])
+    })
 }
 
 /// String.raw: the raw strings of a template object, with each substitution placed between them.
@@ -5865,7 +5947,7 @@ fn array_flat(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let length = array_index_length(vm, object)?;
     let result = species_array(vm, object, 0)?;
     let mut values = Vec::new();
-    flatten_into(vm, &mut values, object, length, depth, None)?;
+    flatten_into(vm, &mut values, object, length, depth)?;
     store_values(vm, &result, &values)?;
     Ok(result.value())
 }
@@ -5874,20 +5956,35 @@ fn array_flat(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
 fn array_flat_map(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let object = array_receiver(vm, this)?;
     let mapper = callback_arg(vm, args)?;
-    let this_arg = arg(args, 1);
     let length = array_index_length(vm, object)?;
     let result = species_array(vm, object, 0)?;
-    let mut values = Vec::new();
-    flatten_into(
-        vm,
-        &mut values,
-        object,
-        length,
-        1.0,
-        Some((mapper, this_arg)),
-    )?;
-    store_values(vm, &result, &values)?;
-    Ok(result.value())
+    let plain = matches!(result, Output::Plain(_));
+    let roots = [object, mapper, arg(args, 1), result.value()];
+    vm.with_roots(&roots, |vm, at| {
+        let mut count = 0;
+        let mut work = Work::new();
+        let mut values = Vec::new();
+        for index in 0..length {
+            work.add(vm, 1)?;
+            let Some(element) = present_element(vm, vm.native_roots[at], index)? else {
+                continue;
+            };
+            let mapped = call_back(vm, at, &[element], index)?;
+            values.clear();
+            if is_array_value(vm, mapped)? {
+                let inner = array_index_length(vm, mapped)?;
+                flatten_into(vm, &mut values, mapped, inner, 0.0)?;
+            } else {
+                values.push(mapped);
+            }
+            for &value in &values {
+                Output::from_root(vm, at + 3, plain).store(vm, count, value)?;
+                count += 1;
+            }
+        }
+        work.finish(vm)?;
+        Ok(vm.native_roots[at + 3])
+    })
 }
 
 /// The result of Array.from: `new this(...args)` when `this` is a constructor, which is how a
@@ -5928,25 +6025,27 @@ fn math_sum_precise(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let mut count = 0usize;
     let (mut has_nan, mut positive_infinity, mut negative_infinity) = (false, false, false);
     let mut all_negative_zero = true;
-    while let Some(entry) = vm.iterator_step(iterator, next_method)? {
-        work.add(vm, 1)?;
-        let Some(number) = entry.as_number() else {
-            let error = vm.throw_error(ErrorKind::Type, "Math.sumPrecise requires numbers");
-            return Err(vm.close_iterator_on_error(iterator, error));
-        };
-        count += 1;
-        all_negative_zero &= number == 0.0 && number.is_sign_negative();
-        if number.is_nan() {
-            has_nan = true;
-        } else if number == f64::INFINITY {
-            positive_infinity = true;
-        } else if number == f64::NEG_INFINITY {
-            negative_infinity = true;
-        } else {
-            values.push(number);
+    vm.with_roots(&[iterator, next_method], |vm, at| {
+        while let Some(entry) = vm.iterator_step(vm.native_roots[at], vm.native_roots[at + 1])? {
+            work.add(vm, 1)?;
+            let Some(number) = entry.as_number() else {
+                let error = vm.throw_error(ErrorKind::Type, "Math.sumPrecise requires numbers");
+                return Err(vm.close_iterator_on_error(vm.native_roots[at], error));
+            };
+            count += 1;
+            all_negative_zero &= number == 0.0 && number.is_sign_negative();
+            if number.is_nan() {
+                has_nan = true;
+            } else if number == f64::INFINITY {
+                positive_infinity = true;
+            } else if number == f64::NEG_INFINITY {
+                negative_infinity = true;
+            } else {
+                values.push(number);
+            }
         }
-    }
-    work.finish(vm)?;
+        work.finish(vm)
+    })?;
     if has_nan || (positive_infinity && negative_infinity) {
         return Ok(Value::number(f64::NAN));
     }
@@ -6024,67 +6123,83 @@ fn array_from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
         let text = vm.coerce_js_string(items)?;
         let mut units = Vec::new();
         text.push_units_to(&mut units);
-        let mut count = 0;
-        let mut index = 0;
-        while index < units.len() {
-            let pair = (0xD800..0xDC00).contains(&units[index])
-                && units
-                    .get(index + 1)
-                    .is_some_and(|&unit| (0xDC00..0xE000).contains(&unit));
-            let width = if pair { 2 } else { 1 };
-            let mut element =
-                vm.alloc_string_value(JsStr::from_units(&units[index..index + width]))?;
-            if !mapper.is_undefined() {
-                let position = Value::number(count as f64);
-                element = vm.call_value(mapper, this_arg, &[element, position])?;
+        return vm.with_roots(&[mapper, this_arg, target], |vm, at| {
+            let mut count = 0;
+            let mut index = 0;
+            while index < units.len() {
+                let pair = (0xD800..0xDC00).contains(&units[index])
+                    && units
+                        .get(index + 1)
+                        .is_some_and(|&unit| (0xDC00..0xE000).contains(&unit));
+                let width = if pair { 2 } else { 1 };
+                let mut element =
+                    vm.alloc_string_value(JsStr::from_units(&units[index..index + width]))?;
+                if !vm.native_roots[at].is_undefined() {
+                    let position = Value::number(count as f64);
+                    let (mapper, this_arg) = (vm.native_roots[at], vm.native_roots[at + 1]);
+                    element = vm.call_unheld(mapper, this_arg, &[element, position])?;
+                }
+                create_data_index(vm, vm.native_roots[at + 2], count, element)?;
+                count += 1;
+                index += width;
             }
-            create_data_index(vm, target, count, element)?;
-            count += 1;
-            index += width;
-        }
-        set_length(vm, target, count)?;
-        return Ok(target);
+            let target = vm.native_roots[at + 2];
+            set_length(vm, target, count)?;
+            Ok(target)
+        });
     }
     if !method.is_nullish() {
         let target = create_result(vm, this, &[])?;
         let iterator = vm.iterator_from_method(items, method)?;
         let next_method = vm.iterator_next_method(iterator)?;
-        let mut count = 0;
-        let mut work = Work::new();
-        while let Some(value) = vm.iterator_step(iterator, next_method)? {
-            work.add(vm, 1)?;
-            let mapped = if mapper.is_undefined() {
-                Ok(value)
-            } else {
-                let position = Value::number(count as f64);
-                vm.call_value(mapper, this_arg, &[value, position])
-            };
-            let stored = mapped.and_then(|element| create_data_index(vm, target, count, element));
-            if let Err(error) = stored {
-                return Err(vm.close_iterator_on_error(iterator, error));
+        let roots = [mapper, this_arg, target, iterator, next_method];
+        return vm.with_roots(&roots, |vm, at| {
+            let mut count = 0;
+            let mut work = Work::new();
+            while let Some(value) =
+                vm.iterator_step(vm.native_roots[at + 3], vm.native_roots[at + 4])?
+            {
+                work.add(vm, 1)?;
+                let (mapper, this_arg) = (vm.native_roots[at], vm.native_roots[at + 1]);
+                let mapped = if mapper.is_undefined() {
+                    Ok(value)
+                } else {
+                    vm.call_unheld(mapper, this_arg, &[value, Value::number(count as f64)])
+                };
+                let stored = mapped.and_then(|element| {
+                    create_data_index(vm, vm.native_roots[at + 2], count, element)
+                });
+                if let Err(error) = stored {
+                    return Err(vm.close_iterator_on_error(vm.native_roots[at + 3], error));
+                }
+                count += 1;
             }
-            count += 1;
-        }
-        work.finish(vm)?;
-        set_length(vm, target, count)?;
-        return Ok(target);
+            work.finish(vm)?;
+            let target = vm.native_roots[at + 2];
+            set_length(vm, target, count)?;
+            Ok(target)
+        });
     }
     let object = array_receiver(vm, items)?;
     let length = array_index_length(vm, object)?;
     let target = create_result(vm, this, &[Value::number(length as f64)])?;
-    let mut work = Work::new();
-    for index in 0..length {
-        work.add(vm, 1)?;
-        let mut element = get_index(vm, object, index)?;
-        if !mapper.is_undefined() {
-            let position = Value::number(index as f64);
-            element = vm.call_value(mapper, this_arg, &[element, position])?;
+    vm.with_roots(&[mapper, this_arg, target, object], |vm, at| {
+        let mut work = Work::new();
+        for index in 0..length {
+            work.add(vm, 1)?;
+            let mut element = get_index(vm, vm.native_roots[at + 3], index)?;
+            let (mapper, this_arg) = (vm.native_roots[at], vm.native_roots[at + 1]);
+            if !mapper.is_undefined() {
+                let position = Value::number(index as f64);
+                element = vm.call_unheld(mapper, this_arg, &[element, position])?;
+            }
+            create_data_index(vm, vm.native_roots[at + 2], index, element)?;
         }
-        create_data_index(vm, target, index, element)?;
-    }
-    work.finish(vm)?;
-    set_length(vm, target, length)?;
-    Ok(target)
+        work.finish(vm)?;
+        let target = vm.native_roots[at + 2];
+        set_length(vm, target, length)?;
+        Ok(target)
+    })
 }
 
 /// Array.prototype.sort. Holes are removed, undefined values go after the other values, and the
@@ -6097,7 +6212,7 @@ fn array_sort(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
             "The comparison function must be either a function or undefined",
         ));
     }
-    let object = array_receiver(vm, this)?;
+    let mut object = array_receiver(vm, this)?;
     let length = array_index_length(vm, object)?;
     if length <= 1 {
         return Ok(object);
@@ -6112,7 +6227,7 @@ fn array_sort(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
         }
     }
     work.finish(vm)?;
-    let sorted = sorted_values(vm, values, comparator)?;
+    let sorted = sorted_values(vm, values, comparator, &mut object)?;
     for (index, &value) in sorted.iter().enumerate() {
         set_index(vm, object, index as u64, value)?;
     }
@@ -7257,11 +7372,9 @@ fn dispatch_native(
                 value if value.is_undefined() => JsStr::from_str_lossless(","),
                 value => vm.coerce_js_string(value)?,
             };
-            // Native calls inhibit GC, but keep the active handles visible to the root
-            // walker as well so a future rooted-native implementation remains safe.
             vm.joining.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
             vm.joining.push(array);
-            let result = (|| {
+            let result = vm.with_roots(&[receiver], |vm, at| {
                 let heap_limit = vm.heap.stats().limit_bytes;
                 let mut units: Vec<u16> = Vec::new();
                 let mut work = Work::new();
@@ -7271,16 +7384,17 @@ fn dispatch_native(
                         work.add(vm, separator.len())?;
                         append_join_units(&mut units, &separator, heap_limit)?;
                     }
-                    let element = get_index(vm, receiver, index)?;
+                    let element = get_index(vm, vm.native_roots[at], index)?;
                     if !element.is_nullish() {
                         let text = vm.coerce_js_string(element)?;
                         work.add(vm, text.len())?;
                         append_join_units(&mut units, &text, heap_limit)?;
+                        vm.collect_between();
                     }
                 }
                 work.finish(vm)?;
                 vm.alloc_string_value(JsStr::from_units(&units))
-            })();
+            });
             vm.joining.pop();
             if vm.joining.is_empty() {
                 // Do not retain an uncharged scratch capacity between evaluations.
@@ -7389,7 +7503,7 @@ fn dispatch_native(
                 ));
             }
             let rest = args.get(1..).unwrap_or_default();
-            vm.call_value(this, arg(args, 0), rest)
+            vm.tail_call(this, arg(args, 0), rest)
         }
         Native::FunctionApply => {
             if !vm.is_callable(this) {
@@ -7400,7 +7514,7 @@ fn dispatch_native(
             }
             let argument_array = arg(args, 1);
             if argument_array.is_nullish() {
-                return vm.call_value(this, arg(args, 0), &[]);
+                return vm.tail_call(this, arg(args, 0), &[]);
             }
             if argument_array.as_object().is_none() {
                 return Err(vm.throw_error(
@@ -7422,7 +7536,7 @@ fn dispatch_native(
                 values.push(vm.get_keyed(argument_array, Value::number(index as f64))?);
             }
             work.finish(vm)?;
-            vm.call_value(this, arg(args, 0), &values)
+            vm.tail_call(this, arg(args, 0), &values)
         }
         Native::ErrorCtor
         | Native::TypeErrorCtor
@@ -8561,7 +8675,7 @@ fn dispatch_native(
                 );
             }
             let list = reflect_list(vm, arg(args, 2))?;
-            vm.call_value(target, arg(args, 1), &list)
+            vm.tail_call(target, arg(args, 1), &list)
         }
         Native::ReflectConstruct => {
             let target = arg(args, 0);
@@ -10062,27 +10176,38 @@ fn dispatch_native(
         Native::ObjectEntries => enumerable_pairs(vm, arg(args, 0), true),
         Native::ObjectAssign => {
             let target = to_object_value(vm, arg(args, 0))?;
-            for source_value in args.iter().skip(1).copied() {
-                if source_value.is_nullish() {
-                    continue;
-                }
-                let source = to_object_value(vm, source_value)?;
-                let source_object = source.as_object().ok_or(Exn::Internal("assign source"))?;
-                // The string keys come before the symbols, and each key's enumerability is read
-                // when its turn comes.
-                for key in vm.own_keys(source_object)? {
-                    let enumerable = own_descriptor(vm, source_object, key)?
-                        .is_some_and(|desc| desc.enumerable == Some(true));
-                    if !enumerable {
+            let mut roots = args.to_vec();
+            roots.resize(args.len().max(1) + 1, Value::UNDEFINED);
+            roots[0] = target;
+            vm.with_roots_and_names(&roots, |vm, at| {
+                let source = at + roots.len() - 1;
+                for from in at + 1..source {
+                    if vm.native_roots[from].is_nullish() {
                         continue;
                     }
-                    let value = get_own_key_value(vm, source, key)?;
-                    // Object.assign uses a throwing [[Set]], so a refused property is a TypeError.
-                    let name = key_value(vm, key)?;
-                    vm.set_keyed_throwing(target, name, value)?;
+                    let object = to_object_value(vm, vm.native_roots[from])?;
+                    vm.native_roots[source] = object;
+                    let object = object.as_object().ok_or(Exn::Internal("assign source"))?;
+                    // The string keys come before the symbols, and each key's enumerability is
+                    // read when its turn comes.
+                    for key in vm.own_keys(object)? {
+                        let value = vm.native_roots[source];
+                        let object = value.as_object().ok_or(Exn::Internal("assign source"))?;
+                        let enumerable = own_descriptor(vm, object, key)?
+                            .is_some_and(|desc| desc.enumerable == Some(true));
+                        if !enumerable {
+                            continue;
+                        }
+                        let value = get_own_key_value(vm, value, key)?;
+                        // Object.assign uses a throwing [[Set]], so a refused property is a
+                        // TypeError.
+                        let name = key_value(vm, key)?;
+                        vm.set_keyed_throwing(vm.native_roots[at], name, value)?;
+                        vm.collect_between();
+                    }
                 }
-            }
-            Ok(target)
+                Ok(vm.native_roots[at])
+            })
         }
         Native::FunctionCtor => dynamic_function_of(vm, args, "function"),
         Native::GeneratorFunctionCtor => dynamic_function_of(vm, args, "function*"),

@@ -2757,7 +2757,7 @@ impl Vm {
         if !self.is_callable(next) {
             return Err(self.throw_error(ErrorKind::Type, "iterator.next is not a function"));
         }
-        let result = self.call_value(next, iterator, &[])?;
+        let result = self.call_unheld(next, iterator, &[])?;
         self.iterator_result(result)
     }
 

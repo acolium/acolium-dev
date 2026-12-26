@@ -318,7 +318,7 @@ impl Vm {
                 let text = String::from_utf8_lossy(bytes);
                 let units: Vec<u16> = text.encode_utf16().collect();
                 if kind == "json" {
-                    crate::json::parse(self, &units, false)?.0
+                    crate::json::parse(self, &units)?
                 } else {
                     self.alloc_string_value(crate::string::JsStr::from_units(&units))?
                 }

@@ -470,6 +470,10 @@ pub struct Vm {
     /// The stack address of the outermost native-to-script re-entry.
     native_stack_base: usize,
     pub(crate) gc_inhibit: u32,
+    /// `gc_inhibit` when the running script was entered.
+    script_inhibit: u32,
+    /// The serial number of the last code.
+    code_serial: u32,
     /// Receivers of active Array.prototype.join calls (circular-array guard).
     pub joining: Vec<ObjRef>,
     /// Baseline shapes for built-in Array/Object prototypes that had no indexed properties.
@@ -562,6 +566,9 @@ struct VmRoots<'a> {
     regexp_last_index_atom: Option<Atom>,
     modules: &'a mut [crate::module::ModuleRecord],
     async_waiters: &'a mut [crate::atomics::AsyncWaiter],
+    native_new_target: &'a mut Value,
+    /// The serial number of the last code that native frames may refer to.
+    held_codes: u32,
     /// Charges of code freed by `visit_code`, released by the heap after collection.
     released: usize,
 }
@@ -590,6 +597,14 @@ impl VmRoots<'_> {
                 .iter()
                 .filter_map(|module| module.pending_init_code()),
         );
+        if self.held_codes != 0 {
+            let held = self.codes.iter().enumerate();
+            pending.try_reserve_exact(self.codes.len()).ok()?;
+            pending.extend(
+                held.filter(|(_, code)| (1..=self.held_codes).contains(&code.serial))
+                    .map(|(index, _)| index as u32),
+            );
+        }
         while let Some(index) = pending.pop() {
             let Some(flag) = live.get_mut(index as usize) else {
                 continue;
@@ -668,6 +683,7 @@ impl Roots for VmRoots<'_> {
         visitor(self.cleanup_registry);
         visitor(self.cleanup_held);
         visitor(self.acc);
+        visitor(self.native_new_target);
         // Those of other realms are visited with their realm.
         let current = self.realm_id;
         for module in self.modules.iter_mut() {
@@ -916,6 +932,8 @@ impl Vm {
             native_depth: 0,
             native_stack_base: 0,
             gc_inhibit: 0,
+            script_inhibit: 0,
+            code_serial: 0,
             joining: Vec::new(),
             clean_array_proto_shapes,
             closure_shape: None,
@@ -930,6 +948,7 @@ impl Vm {
             common_strings: Vec::new(),
             free_codes: Vec::new(),
             empty_code: Rc::new(Code {
+                serial: 0,
                 instrs: Box::default(),
                 names: Box::default(),
                 constants: Box::default(),
@@ -1176,18 +1195,196 @@ impl Vm {
     /// Runs a collection when the heap asks for one and no native frame holds raw values.
     #[inline]
     pub(crate) fn safepoint(&mut self, acc: &mut Value) {
-        if self.at_safepoint() {
+        if self.gc_inhibit == 0 && self.at_safepoint() {
             self.collect_at_safepoint(acc);
         }
     }
 
-    /// Whether a collection should run now.
+    /// Whether a collection should run now. Script can always collect: what native frames below
+    /// it may refer to is held (see [`Vm::run_entry`]).
     #[inline]
     fn at_safepoint(&mut self) -> bool {
-        // A native callback can enter script with GC inhibited. It must not
-        // consume the heap's allocation trigger or evaluate RegExp pressure;
-        // the next eligible safepoint will make that decision instead.
-        self.gc_inhibit == 0 && self.heap.take_allocated() && self.collection_is_due()
+        self.heap.take_allocated() && self.collection_is_due()
+    }
+
+    /// Runs a built-in's loop over calls into script with `values` as roots, which `body` finds in
+    /// `native_roots` from the index it gets. During [`Vm::call_unheld`] these are the only values
+    /// of the built-in that stay valid, and garbage of its earlier calls can be collected.
+    ///
+    /// Only for the outermost function of a built-in: a Rust caller must not need raw values.
+    pub(crate) fn with_roots<T>(
+        &mut self,
+        values: &[Value],
+        body: impl FnOnce(&mut Self, usize) -> VmResult<T>,
+    ) -> VmResult<T> {
+        let base = self.native_roots.len();
+        self.native_roots
+            .try_reserve(values.len())
+            .map_err(|_| Exn::OutOfMemory)?;
+        self.native_roots.extend_from_slice(values);
+        self.gc_inhibit -= 1;
+        let result = body(self, base);
+        self.gc_inhibit += 1;
+        self.native_roots.truncate(base);
+        result
+    }
+
+    /// Every value that is left in `iterator`, for a built-in that holds no raw values but `held`,
+    /// which can move. The same limit on its callers holds as for [`Vm::with_roots`].
+    pub(crate) fn drain_iterator(
+        &mut self,
+        iterator: Value,
+        next: Value,
+        held: &mut [Value],
+    ) -> VmResult<Vec<Value>> {
+        self.with_roots(held, |vm, at| {
+            let pair = at + held.len();
+            let first = pair + 2;
+            vm.native_roots
+                .try_reserve(2)
+                .map_err(|_| Exn::OutOfMemory)?;
+            vm.native_roots.extend_from_slice(&[iterator, next]);
+            let mut work = crate::builtins::Work::new();
+            while let Some(value) =
+                vm.iterator_step(vm.native_roots[pair], vm.native_roots[pair + 1])?
+            {
+                work.add(vm, 1)?;
+                vm.native_roots
+                    .try_reserve(1)
+                    .map_err(|_| Exn::OutOfMemory)?;
+                vm.native_roots.push(value);
+            }
+            work.finish(vm)?;
+            let values = vm.native_roots.split_off(first);
+            Ok((values, vm.native_roots[at..pair].to_vec()))
+        })
+        .map(|(values, moved)| {
+            held.copy_from_slice(&moved);
+            values
+        })
+    }
+
+    /// Appends what iterating `iterable` gives to the array `target`, which a register holds.
+    #[inline(never)]
+    fn spread_into(&mut self, target: Value, iterable: Value) -> VmResult<()> {
+        let iterator = self.get_iterator(iterable)?;
+        let next = self.iterator_next_method(iterator)?;
+        self.gc_inhibit += 1;
+        let result = self.with_roots(&[iterator, next, target], |vm, at| {
+            while let Some(value) =
+                vm.iterator_step(vm.native_roots[at], vm.native_roots[at + 1])?
+            {
+                let target = vm.native_roots[at + 2]
+                    .as_object()
+                    .ok_or(Exn::Internal("spread target"))?;
+                let length = Heap::element_len(vm.heap.object(target)?);
+                crate::builtins::store_element(vm, target, length, value)?;
+            }
+            Ok(())
+        });
+        self.gc_inhibit -= 1;
+        result
+    }
+
+    /// As [`Vm::with_roots`], for a body that also has a list of property keys.
+    pub(crate) fn with_roots_and_names<T>(
+        &mut self,
+        values: &[Value],
+        body: impl FnOnce(&mut Self, usize) -> VmResult<T>,
+    ) -> VmResult<T> {
+        let held = self.heap.hold_names();
+        let result = self.with_roots(values, body);
+        self.heap.restore_held(held);
+        result
+    }
+
+    /// A point between the steps of a loop in [`Vm::with_roots`] that runs script indirectly,
+    /// such as through a getter, where garbage of the earlier steps can be collected.
+    #[inline]
+    pub(crate) fn collect_between(&mut self) {
+        if self.gc_inhibit == self.script_inhibit && self.at_safepoint() {
+            self.collect_in_native();
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn collect_in_native(&mut self) {
+        let worth_it = !self.has_many_regexps();
+        let mut acc = Value::UNDEFINED;
+        self.collect_if(&mut acc, worth_it, false);
+    }
+
+    /// The call a built-in ends with, whose result is its own. Nothing of the built-in is needed
+    /// any more, so nothing is held for it.
+    pub(crate) fn tail_call(
+        &mut self,
+        callee: Value,
+        this: Value,
+        args: &[Value],
+    ) -> VmResult<Value> {
+        self.gc_inhibit -= 1;
+        let result = self.call_unheld(callee, this, args);
+        self.gc_inhibit += 1;
+        result
+    }
+
+    /// [`Vm::call_value`] for a caller that needs no raw value afterwards, or has said so by
+    /// `gc_inhibit`. Unless another native frame above the running script does, a collection may
+    /// move everything that is not a root.
+    pub(crate) fn call_unheld(
+        &mut self,
+        callee: Value,
+        this: Value,
+        args: &[Value],
+    ) -> VmResult<Value> {
+        if self.gc_inhibit == self.script_inhibit && self.at_safepoint() {
+            return self.collect_and_call(callee, this, args);
+        }
+        self.call_unheld_now(callee, this, args)
+    }
+
+    #[inline]
+    fn call_unheld_now(&mut self, callee: Value, this: Value, args: &[Value]) -> VmResult<Value> {
+        if let Some(object) = callee.as_object() {
+            let kind = self.heap.object(object)?.kind;
+            if matches!(kind, Kind::Closure { .. } | Kind::Native(..)) {
+                if self.native_depth >= self.limits.max_native_depth
+                    || self.native_stack_exhausted()
+                {
+                    return Err(
+                        self.throw_error(ErrorKind::Range, "Maximum call stack size exceeded")
+                    );
+                }
+                if let Kind::Closure { code, env } = kind {
+                    return self.call_closure(code, env, callee, this, args, 0);
+                }
+                if let Kind::Native(id, realm) = kind {
+                    self.native_depth += 1;
+                    self.gc_inhibit += 1;
+                    let result =
+                        crate::builtins::call_native(self, id, realm, this, args, Value::UNDEFINED);
+                    self.gc_inhibit -= 1;
+                    self.native_depth -= 1;
+                    return result;
+                }
+            }
+        }
+        self.call_value(callee, this, args)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn collect_and_call(&mut self, callee: Value, this: Value, args: &[Value]) -> VmResult<Value> {
+        let base = self.native_roots.len();
+        self.native_roots
+            .try_reserve(args.len() + 2)
+            .map_err(|_| Exn::OutOfMemory)?;
+        self.native_roots.extend_from_slice(&[callee, this]);
+        self.native_roots.extend_from_slice(args);
+        self.collect_in_native();
+        let moved = self.native_roots.split_off(base);
+        self.call_unheld_now(moved[0], moved[1], &moved[2..])
     }
 
     /// Whether the memory in use, or the number of compiled expressions, has grown enough. Each
@@ -1278,6 +1475,8 @@ impl Vm {
         code.constants = cells(constants.len(), constants.into_iter())?;
         code.ics = cells(ics, core::iter::repeat_n(EMPTY_IC, ics))?;
         self.heap.charge_external(bytes)?;
+        self.code_serial = self.code_serial.saturating_add(1);
+        code.serial = self.code_serial;
         *slot = Rc::new(code);
         Ok(())
     }
@@ -1344,19 +1543,22 @@ impl Vm {
     }
 
     pub fn collect_now(&mut self, acc: &mut Value) {
-        self.collect_if(acc, false);
+        self.collect_if(acc, false, true);
     }
 
     /// Collects at a safepoint. If it is only the size of the heap that asks for it, nothing is
     /// freed when little is dead; see [`Heap::collect_if`].
     fn collect_at_safepoint(&mut self, acc: &mut Value) {
         let worth_it = self.heap.above_threshold() && !self.has_many_regexps();
-        self.collect_if(acc, worth_it);
+        self.collect_if(acc, worth_it, true);
     }
 
-    fn collect_if(&mut self, acc: &mut Value, worth_it: bool) {
-        let live_end = self.live_stack_end();
-        self.stack.truncate(live_end);
+    /// `top`: whether the last frame runs, so that nothing above its registers is in use.
+    fn collect_if(&mut self, acc: &mut Value, worth_it: bool, top: bool) {
+        if top {
+            let live_end = self.live_stack_end();
+            self.stack.truncate(live_end);
+        }
         let mut roots = VmRoots {
             common_strings: &mut self.common_strings,
             stack: &mut self.stack,
@@ -1389,6 +1591,8 @@ impl Vm {
             regexp_last_index_atom: self.regexp_last_index_atom,
             modules: &mut self.modules,
             async_waiters: &mut self.async_waiters,
+            native_new_target: &mut self.native_new_target,
+            held_codes: self.heap.held().codes,
             released: 0,
         };
         // A skipped collection leaves the heap intact; later allocations then report
@@ -1407,7 +1611,10 @@ impl Vm {
             for &target in &self.kept_alive {
                 self.kept_lookup.insert(target);
             }
-            self.reclaim_unused_regexps();
+            // Native code may hold the place of an entry, and freeing one moves others.
+            if !self.heap.held().is_any() {
+                self.reclaim_unused_regexps();
+            }
             self.reclaim_shared_blocks();
             // Deep but short-lived recursive calls can leave native vectors
             // near their peak capacity long after all frames have returned.
@@ -2110,6 +2317,7 @@ impl Vm {
                 args.try_reserve(argc).map_err(|_| Exn::OutOfMemory)?;
                 args.extend_from_slice(&self.stack[window + 1..window + 1 + argc]);
                 self.native_depth += 1;
+                self.gc_inhibit += 1;
                 let result = crate::builtins::call_native(
                     self,
                     id,
@@ -2118,6 +2326,7 @@ impl Vm {
                     &args,
                     new_target,
                 );
+                self.gc_inhibit -= 1;
                 let result = match result {
                     Ok(created)
                         if new_target != callee
@@ -2477,10 +2686,11 @@ impl Vm {
             Kind::Closure { code, env } => self.call_closure(code, env, callee, this, args, 1),
             Kind::Native(id, realm) => {
                 self.native_depth += 1;
-                self.gc_inhibit += 1;
+                // For the caller's raw values, and for those of the built-in.
+                self.gc_inhibit += 2;
                 let result =
                     crate::builtins::call_native(self, id, realm, this, args, Value::UNDEFINED);
-                self.gc_inhibit -= 1;
+                self.gc_inhibit -= 2;
                 self.native_depth -= 1;
                 result
             }
@@ -2854,15 +3064,25 @@ impl Vm {
         acc: Value,
         thrown: Option<Value>,
     ) -> VmResult<Value> {
+        // Native callers may hold raw values. The host's calls hold none.
+        let held = (self.gc_inhibit > self.script_inhibit)
+            .then(|| self.heap.hold_existing(self.code_serial));
+        let script_inhibit = core::mem::replace(&mut self.script_inhibit, self.gc_inhibit);
         // The frames may run in other realms; the caller continues in its own.
         let caller_realm = self.realm_id;
-        if caller_realm == 0 {
+        let result = if caller_realm == 0 {
             // The first realm is never freed, so the collector need not know it is waiting.
             let result = self.run_frames(depth, acc, thrown);
             self.enter_realm(caller_realm);
-            return result;
+            result
+        } else {
+            self.in_realm(caller_realm, |vm| vm.run_frames(depth, acc, thrown))
+        };
+        self.script_inhibit = script_inhibit;
+        if let Some(held) = held {
+            self.heap.restore_held(held);
         }
-        self.in_realm(caller_realm, |vm| vm.run_frames(depth, acc, thrown))
+        result
     }
 
     fn run_frames(
@@ -4208,19 +4428,24 @@ impl Vm {
                         if self.reg(base, done)? != Value::TRUE {
                             // Mark done first: an iterator-step error must not close it.
                             self.set_reg(base, done, Value::TRUE)?;
-                            let iterator_value = self.reg(base, iterator)?;
-                            let next = self.reg(base, iterator + 1)?;
+                            let mut iterator_value = self.reg(base, iterator)?;
+                            let mut next = self.reg(base, iterator + 1)?;
                             let mut index = 0_u32;
                             while let Some(value) = self.iterator_step(iterator_value, next)? {
+                                let array = self.native_roots[root_base]
+                                    .as_object()
+                                    .ok_or(Exn::Internal("rest array"))?;
                                 crate::builtins::store_element(self, array, index, value)?;
                                 index = index.checked_add(1).ok_or(Exn::OutOfMemory)?;
+                                iterator_value = self.reg(base, iterator)?;
+                                next = self.reg(base, iterator + 1)?;
                             }
                         }
                         Ok(())
                     })();
+                    acc = self.native_roots[root_base];
                     self.native_roots.truncate(root_base);
                     tri!(collected);
-                    acc = Value::object(array);
                 }
                 Instr::CheckObjectCoercible => {
                     save_pc!();
@@ -4242,14 +4467,7 @@ impl Vm {
                 Instr::ArraySpread { array } => {
                     save_pc!();
                     let target = tri!(self.reg(base, array));
-                    let target = tri!(target.as_object().ok_or(Exn::Internal("spread target")));
-                    let iterator = tri!(self.get_iterator(acc));
-                    let next = tri!(self.iterator_next_method(iterator));
-                    while let Some(value) = tri!(self.iterator_step(iterator, next)) {
-                        let length =
-                            Heap::element_len(tri!(self.heap.object(target).map_err(Exn::from)));
-                        tri!(crate::builtins::store_element(self, target, length, value));
-                    }
+                    tri!(self.spread_into(target, acc));
                 }
                 Instr::CallArray {
                     callee,

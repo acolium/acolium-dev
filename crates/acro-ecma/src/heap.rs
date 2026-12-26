@@ -1361,7 +1361,38 @@ pub trait Roots {
     }
 }
 
+/// What existed when native code called into script. Native frames below that script may hold raw
+/// values the collector does not see, but only of things that existed by then, so a collection
+/// keeps all of those and moves none. As live entries keep their order, it is enough to treat
+/// everything before these positions as alive. Nothing is held by default.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Held {
+    objects: u32,
+    envs: u32,
+    strings: u32,
+    slots: u32,
+    elems: u32,
+    words: u32,
+    dicts: u32,
+    /// The serial number of the last code, which the virtual machine gives.
+    pub(crate) codes: u32,
+    /// Whether every name stays, for native code that has a list of property keys.
+    names: bool,
+    /// The heap's triggers when this was replaced. Collections for a nested script cannot free
+    /// what its callers left behind, so what they find alive says nothing about the callers.
+    triggers: (usize, usize),
+}
+
+impl Held {
+    pub(crate) fn is_any(&self) -> bool {
+        // The realm's own objects always exist by the time script runs.
+        self.objects != 0 || self.names
+    }
+}
+
 pub struct Heap {
+    /// What the next collection must leave where it is.
+    held: Held,
     objects: Vec<Object>,
     envs: Vec<Env>,
     slots: Vec<Value>,
@@ -1557,6 +1588,7 @@ impl Heap {
             most_other_bytes: 0,
             spare_name_bytes: 0,
             weak_symbols: false,
+            held: Held::default(),
             dicts: Vec::new(),
             atoms: AtomTable::new(),
             limit,
@@ -3307,6 +3339,50 @@ impl Heap {
         self.collect_if(roots, false).map(|_| ())
     }
 
+    /// Holds everything that exists now, until [`Heap::restore_held`] gets the result.
+    #[inline]
+    pub(crate) fn hold_existing(&mut self, codes: u32) -> Held {
+        let held = Held {
+            objects: self.objects.len() as u32,
+            envs: self.envs.len() as u32,
+            strings: self.strings.len() as u32,
+            slots: self.slots.len() as u32,
+            elems: self.elems.len() as u32,
+            words: self.words.len() as u32,
+            dicts: self.dicts.len() as u32,
+            codes,
+            names: true,
+            triggers: (0, 0),
+        };
+        self.hold(held)
+    }
+
+    /// As [`Heap::hold_existing`], but adds only the names to what is held already.
+    pub(crate) fn hold_names(&mut self) -> Held {
+        self.hold(Held {
+            names: true,
+            ..self.held
+        })
+    }
+
+    #[inline]
+    fn hold(&mut self, held: Held) -> Held {
+        self.held.triggers = (self.gc_threshold, self.full_threshold);
+        core::mem::replace(&mut self.held, held)
+    }
+
+    #[inline]
+    pub(crate) fn restore_held(&mut self, held: Held) {
+        self.held = held;
+        (self.gc_threshold, self.full_threshold) = held.triggers;
+        // The caller decides at its next safepoint with its own triggers.
+        self.allocated = true;
+    }
+
+    pub(crate) fn held(&self) -> Held {
+        self.held
+    }
+
     /// Marks from `roots`, compacts every arena and rewrites all handles.
     ///
     /// Collection runs in three phases: marking, which does not mutate the heap; planning,
@@ -3491,7 +3567,22 @@ impl Heap {
         let mut slot_runs = self.runs(self.slots.len())?;
         let mut elem_runs = self.runs(self.elems.len())?;
         let mut word_runs = self.runs(self.words.len())?;
-        let mut dict_total = 0_usize;
+        let held = self.held;
+        for index in 0..held.objects {
+            marker.handle(index);
+        }
+        for index in 0..held.envs {
+            marker.handle(index | ENV_BIT);
+        }
+        for index in 0..held.strings {
+            marker.strings.insert(index as usize);
+        }
+        slot_runs.mark(0, held.slots);
+        elem_runs.mark(0, held.elems);
+        word_runs.mark(0, held.words);
+        // Each dictionary belongs to one object. First 0 for the dead ones, then the new places.
+        let mut dict_places: Vec<u32> = self.filled_scratch(self.dicts.len(), 0)?;
+        dict_places[..held.dicts as usize].fill(1);
         let mut code_seen: Vec<bool> = Vec::new();
         let mut closure_codes: Vec<u32> = Vec::new();
         // Every object of a realm can reach a function of that realm, so a realm lives as long as
@@ -3505,6 +3596,9 @@ impl Heap {
             realms.live = self.filled_scratch(realm_count, false)?;
             self.reserve_scratch(&mut realms.pending, realm_count)?;
             roots.held_realms(&mut |realm| realms.hold(realm));
+            if held.is_any() {
+                (0..realm_count).for_each(|realm| realms.hold(realm as u16));
+            }
         }
         loop {
             let Some(index) = marker.stack.pop() else {
@@ -3563,7 +3657,11 @@ impl Heap {
             } else {
                 elem_runs.mark(object.elems, elem_cap);
             }
-            dict_total += usize::from(object.shape & DICT_FLAG != 0);
+            if object.shape & DICT_FLAG != 0 {
+                if let Some(live) = dict_places.get_mut((object.shape & !DICT_FLAG) as usize) {
+                    *live = 1;
+                }
+            }
             if let Kind::Closure { code, .. } = object.kind {
                 let code = code as usize;
                 if code >= code_seen.len() {
@@ -3709,6 +3807,7 @@ impl Heap {
                 }
             }
         }
+        let dict_total = dict_places.iter().sum::<u32>() as usize;
         if worth_it {
             // So far nothing has changed, neither in the heap nor in what the roots keep.
             let spared =
@@ -3759,8 +3858,12 @@ impl Heap {
         marker.objects.number(&mut forwarding.objects);
         marker.envs.number(&mut forwarding.envs);
         marker.strings.number(&mut forwarding.strings);
-        let mut dicts = Vec::new();
-        self.reserve_scratch(&mut dicts, dict_total)?;
+        let mut next_dict = 0;
+        for place in &mut dict_places {
+            let live = *place == 1;
+            *place = if live { next_dict } else { NO_OBJECT };
+            next_dict += u32::from(live);
+        }
         let slot_total = slot_runs.plan();
         let elem_total = elem_runs.plan();
         let word_total = word_runs.plan();
@@ -3787,8 +3890,6 @@ impl Heap {
                 value
             }
         };
-        // Live dictionaries are renumbered in live-object order, matching the move below.
-        let mut next_dict = 0_u32;
         let mut live_objects = 0;
         for index in marker.objects.ones() {
             let Some(&object) = self.objects.get(index) else {
@@ -3859,19 +3960,8 @@ impl Heap {
                 other => other,
             };
             if object.shape & DICT_FLAG != 0 {
-                moved.shape = DICT_FLAG | next_dict;
-                next_dict += 1;
-                // `compacted_runs` above was this dictionary's last reader.
-                if let Some(dict) = self.dicts.get_mut((object.shape & !DICT_FLAG) as usize) {
-                    dicts.push(core::mem::replace(
-                        dict,
-                        Dict {
-                            keys: Vec::new(),
-                            attrs: Vec::new(),
-                            index: IdMap::default(),
-                        },
-                    ));
-                }
+                let place = dict_places.get((object.shape & !DICT_FLAG) as usize);
+                moved.shape = DICT_FLAG | place.copied().unwrap_or(0);
             }
             // The runs are prepared where they are; the slabs slide once every object is done.
             // Headroom may hold old values, whose handles would be meaningless after this.
@@ -3954,6 +4044,12 @@ impl Heap {
         slot_runs.slide(&mut self.slots, forward);
         elem_runs.slide(&mut self.elems, forward);
         word_runs.slide(&mut self.words, |word| word);
+        for (index, &place) in dict_places.iter().enumerate() {
+            if place != NO_OBJECT {
+                self.dicts.swap(place as usize, index);
+            }
+        }
+        self.dicts.truncate(dict_total);
         let mut live_strings = 0;
         for index in marker.strings.ones() {
             self.strings.swap(live_strings, index);
@@ -3968,11 +4064,10 @@ impl Heap {
             self.slots.len() == slot_total
                 && self.elems.len() == elem_total
                 && self.words.len() == word_total
-                && dicts.len() == dict_total,
+                && self.dicts.len() == dict_total,
             "compaction must keep exactly the live cells"
         );
         self.string_bytes = self.strings.iter().map(StrEntry::payload_bytes).sum();
-        self.dicts = dicts;
         self.accounted = self.recount();
         roots.visit(&mut |value| *value = forwarding.value(*value));
         for (realm, _) in realms.live.iter().enumerate().filter(|(_, live)| **live) {
@@ -3985,7 +4080,10 @@ impl Heap {
         drop(forwarding);
         self.collections += 1;
         self.weak_symbols = weak_symbols.get();
-        self.sweep_names(roots, used_before);
+        // Native code may hold a name that nothing else uses any more.
+        if !held.is_any() {
+            self.sweep_names(roots, used_before);
+        }
         self.uncounted_bytes = self.uncounted_bytes_now();
         Ok(None)
     }
@@ -4014,7 +4112,12 @@ impl Heap {
         }
         // From here on this says whether the keys of a shape are marked.
         symbols.names.shapes.fill(false);
-        symbols.names.atoms[..self.atoms.built_in].fill(true);
+        let certain = if self.held.is_any() {
+            count
+        } else {
+            self.atoms.built_in
+        };
+        symbols.names.atoms[..certain].fill(true);
         Ok(symbols)
     }
 

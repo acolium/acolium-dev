@@ -320,15 +320,11 @@ fn from_object(vm: &mut Vm, element: Element, source: ObjRef, proto: ObjRef) -> 
     }
     let iterator = vm.iterator_from_method(source_value, iterator_method)?;
     let next_method = vm.iterator_next_method(iterator)?;
-    let mut values = Vec::new();
-    while let Some(value) = vm.iterator_step(iterator, next_method)? {
-        if values.len() == values.capacity() {
-            values
-                .try_reserve(1)
-                .map_err(|_| crate::vm::Exn::OutOfMemory)?;
-        }
-        values.push(value);
-    }
+    let mut held = [Value::object(proto)];
+    let values = vm.drain_iterator(iterator, next_method, &mut held)?;
+    let proto = held[0]
+        .as_object()
+        .ok_or(crate::vm::Exn::Internal("typed array"))?;
     let target = allocate_typed(vm, element, values.len(), proto)?;
     let target_object = target
         .as_object()

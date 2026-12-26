@@ -1138,76 +1138,88 @@ pub fn symbol_replace(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Valu
             vm.set_named_throwing(this, last_index_atom, Value::number(next as f64))?;
         }
     }
-    let mut accumulated = BoundedUnits::new(vm);
-    let mut next_position = 0;
-    for result in results {
-        let length_atom = vm.heap.intern_str("length")?;
-        let length_value = vm.get_named_uncached(result, length_atom)?;
-        let captures_count = to_length_value(vm, length_value)?.saturating_sub(1);
-        let matched_value = vm.get_by_key(result, Key::Index(0))?;
-        let matched = units_of(vm, matched_value)?;
-        let index_atom = vm.heap.intern_str("index")?;
-        let index_value = vm.get_named_uncached(result, index_atom)?;
-        let index_number = vm.coerce_number(index_value)?;
-        let position = if index_number.is_nan() {
-            0
-        } else {
-            index_number.trunc().clamp(0.0, input.len() as f64) as usize
-        };
-        let mut captures: Vec<Option<Vec<u16>>> = Vec::with_capacity(captures_count);
-        for number in 1..=captures_count {
-            let capture = vm.get_by_key(result, Key::Index(number as u32))?;
-            captures.push(if capture.is_undefined() {
-                None
+    let matches = results.len();
+    results.extend_from_slice(&[replace_value, input_string]);
+    vm.with_roots(&results, |vm, at| {
+        let mut accumulated = BoundedUnits::new(vm);
+        let mut next_position = 0;
+        for index in 0..matches {
+            // A result is not needed again after its turn.
+            let result = core::mem::replace(&mut vm.native_roots[at + index], Value::UNDEFINED);
+            let (replace_value, input_string) = (
+                vm.native_roots[at + matches],
+                vm.native_roots[at + matches + 1],
+            );
+            let length_atom = vm.heap.intern_str("length")?;
+            let length_value = vm.get_named_uncached(result, length_atom)?;
+            let captures_count = to_length_value(vm, length_value)?.saturating_sub(1);
+            let matched_value = vm.get_by_key(result, Key::Index(0))?;
+            let matched = units_of(vm, matched_value)?;
+            let index_atom = vm.heap.intern_str("index")?;
+            let index_value = vm.get_named_uncached(result, index_atom)?;
+            let index_number = vm.coerce_number(index_value)?;
+            let position = if index_number.is_nan() {
+                0
             } else {
-                Some(units_of(vm, capture)?)
-            });
-        }
-        let groups_atom = vm.heap.intern_str("groups")?;
-        let groups = vm.get_named_uncached(result, groups_atom)?;
-        let replacement = if functional {
-            let mut call_args = vec![string_of(vm, &matched)?];
-            for capture in &captures {
-                call_args.push(match capture {
-                    Some(text) => string_of(vm, text)?,
-                    None => Value::UNDEFINED,
+                index_number.trunc().clamp(0.0, input.len() as f64) as usize
+            };
+            let mut captures: Vec<Option<Vec<u16>>> = Vec::with_capacity(captures_count);
+            for number in 1..=captures_count {
+                let capture = vm.get_by_key(result, Key::Index(number as u32))?;
+                captures.push(if capture.is_undefined() {
+                    None
+                } else {
+                    Some(units_of(vm, capture)?)
                 });
             }
-            call_args.push(Value::number(position as f64));
-            call_args.push(input_string);
-            if !groups.is_undefined() {
-                call_args.push(groups);
-            }
-            let value = vm.call_value(replace_value, Value::UNDEFINED, &call_args)?;
-            units_of(vm, value)?
-        } else {
-            let names = if groups.is_undefined() {
-                Vec::new()
-            } else {
-                if groups == Value::NULL {
-                    return Err(vm.throw_error(ErrorKind::Type, "RegExp named captures are null"));
+            let groups_atom = vm.heap.intern_str("groups")?;
+            let groups = vm.get_named_uncached(result, groups_atom)?;
+            let replacement = if functional {
+                let mut call_args = vec![string_of(vm, &matched)?];
+                for capture in &captures {
+                    call_args.push(match capture {
+                        Some(text) => string_of(vm, text)?,
+                        None => Value::UNDEFINED,
+                    });
                 }
-                template_names(vm, &template, groups)?
+                call_args.push(Value::number(position as f64));
+                call_args.push(input_string);
+                if !groups.is_undefined() {
+                    call_args.push(groups);
+                }
+                let value = vm.call_unheld(replace_value, Value::UNDEFINED, &call_args)?;
+                units_of(vm, value)?
+            } else {
+                let names = if groups.is_undefined() {
+                    Vec::new()
+                } else {
+                    if groups == Value::NULL {
+                        return Err(
+                            vm.throw_error(ErrorKind::Type, "RegExp named captures are null")
+                        );
+                    }
+                    template_names(vm, &template, groups)?
+                };
+                let mut out = BoundedUnits::new(vm);
+                substitute(
+                    &template, &matched, &input, position, &captures, &names, &mut out,
+                );
+                if out.overflowed {
+                    return out.finish(vm);
+                }
+                out.units
             };
-            let mut out = BoundedUnits::new(vm);
-            substitute(
-                &template, &matched, &input, position, &captures, &names, &mut out,
-            );
-            if out.overflowed {
-                return out.finish(vm);
+            if position >= next_position {
+                accumulated.extend(&input[next_position..position]);
+                accumulated.extend(&replacement);
+                next_position = position + matched.len();
             }
-            out.units
-        };
-        if position >= next_position {
-            accumulated.extend(&input[next_position..position]);
-            accumulated.extend(&replacement);
-            next_position = position + matched.len();
         }
-    }
-    if next_position < input.len() {
-        accumulated.extend(&input[next_position..]);
-    }
-    accumulated.finish(vm)
+        if next_position < input.len() {
+            accumulated.extend(&input[next_position..]);
+        }
+        accumulated.finish(vm)
+    })
 }
 
 /// The group names that a replacement template refers to with `$<name>`, each with its value in
@@ -1493,7 +1505,7 @@ pub fn string_match_like(
     let pattern = arg(args, 0);
     if pattern.as_object().is_some() {
         if let Some(function) = get_method(vm, pattern, symbol)? {
-            return vm.call_value(function, pattern, &[this]);
+            return vm.tail_call(function, pattern, &[this]);
         }
     }
     // The receiver is converted to a string before the RegExp is created and used.
@@ -1518,7 +1530,7 @@ pub fn string_split(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
     let limit = arg(args, 1);
     if separator.as_object().is_some() {
         if let Some(function) = get_method(vm, separator, names::SPLIT)? {
-            return vm.call_value(function, separator, &[this, limit]);
+            return vm.tail_call(function, separator, &[this, limit]);
         }
     }
     let input = units_of(vm, this)?;
@@ -1599,7 +1611,7 @@ pub fn string_replace(vm: &mut Vm, this: Value, args: &[Value], all: bool) -> Vm
             }
         }
         if let Some(function) = get_method(vm, search, names::REPLACE)? {
-            return vm.call_value(function, search, &[this, replace_value]);
+            return vm.tail_call(function, search, &[this, replace_value]);
         }
     }
     let input_value = vm.coerce_string_value(this)?;
@@ -1625,32 +1637,30 @@ pub fn string_replace(vm: &mut Vm, this: Value, args: &[Value], all: bool) -> Vm
             break;
         }
     }
-    let mut out = BoundedUnits::new(vm);
-    let mut next = 0;
-    for position in positions {
-        out.extend(&input[next..position]);
-        let replacement = if functional {
-            let matched = string_of(vm, &needle)?;
-            let position_value = Value::number(position as f64);
-            let result = vm.call_value(
-                replace_value,
-                Value::UNDEFINED,
-                &[matched, position_value, input_value],
-            )?;
-            units_of(vm, result)?
-        } else {
-            let mut piece = BoundedUnits::new(vm);
-            substitute(&template, &needle, &input, position, &[], &[], &mut piece);
-            if piece.overflowed {
-                return piece.finish(vm);
+    vm.with_roots(&[replace_value, input_value], |vm, at| {
+        let mut out = BoundedUnits::new(vm);
+        let mut next = 0;
+        for position in positions {
+            out.extend(&input[next..position]);
+            if functional {
+                let matched = string_of(vm, &needle)?;
+                let (function, input_value) = (vm.native_roots[at], vm.native_roots[at + 1]);
+                let args = [matched, Value::number(position as f64), input_value];
+                let result = vm.call_unheld(function, Value::UNDEFINED, &args)?;
+                out.extend(&units_of(vm, result)?);
+            } else {
+                let mut piece = BoundedUnits::new(vm);
+                substitute(&template, &needle, &input, position, &[], &[], &mut piece);
+                if piece.overflowed {
+                    return piece.finish(vm);
+                }
+                out.extend(&piece.units);
             }
-            piece.units
-        };
-        out.extend(&replacement);
-        next = position + needle.len();
-    }
-    out.extend(&input[next.min(input.len())..]);
-    out.finish(vm)
+            next = position + needle.len();
+        }
+        out.extend(&input[next.min(input.len())..]);
+        out.finish(vm)
+    })
 }
 
 /// Bits of the flags slot of a RegExp string iterator.
@@ -1684,7 +1694,7 @@ pub fn string_match_all(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Va
             }
         }
         if let Some(function) = get_method(vm, pattern, names::MATCH_ALL)? {
-            return vm.call_value(function, pattern, &[this]);
+            return vm.tail_call(function, pattern, &[this]);
         }
     }
     let string = vm.coerce_string_value(this)?;

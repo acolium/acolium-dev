@@ -1157,6 +1157,7 @@ fn register_codes(
         let installed = vm.install_code(
             slot,
             Code {
+                serial: 0,
                 instrs: template.instrs.into(),
                 names: template.names.into(),
                 constants: Box::default(),

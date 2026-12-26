@@ -731,6 +731,8 @@ pub enum FrameEntry {
 /// Compiled function, owned by the runtime for its lifetime. Its heap constants live in the
 /// VM's constant table, where the collector can rewrite them while the code is running.
 pub struct Code {
+    /// Counts up with each code of a runtime, so that code made after some moment can be told.
+    pub serial: u32,
     /// Immutable after compilation: dynamic arithmetic guards live in the dispatcher.
     pub instrs: Box<[Instr]>,
     pub names: Box<[Atom]>,

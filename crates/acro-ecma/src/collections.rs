@@ -397,27 +397,27 @@ pub(crate) fn construct(
     }
     let iterator = vm.get_iterator(iterable)?;
     let next_method = vm.iterator_next_method(iterator)?;
-    while let Some(entry) = vm.iterator_step(iterator, next_method)? {
-        let outcome = if kind == MAP || kind == WEAK_MAP {
-            if entry.as_object().is_none() {
+    let pairs = kind == MAP || kind == WEAK_MAP;
+    let roots = [iterator, next_method, adder, Value::object(object)];
+    vm.with_roots(&roots, |vm, at| {
+        while let Some(entry) = vm.iterator_step(vm.native_roots[at], vm.native_roots[at + 1])? {
+            let (adder, target) = (vm.native_roots[at + 2], vm.native_roots[at + 3]);
+            let outcome = if !pairs {
+                vm.call_unheld(adder, target, &[entry])
+            } else if entry.as_object().is_none() {
                 Err(vm.throw_error(ErrorKind::Type, "Iterator value is not an entry object"))
             } else {
-                let key = vm.get_keyed(entry, Value::number(0.0));
-                match key {
-                    Ok(key) => vm.get_keyed(entry, Value::number(1.0)).and_then(|value| {
-                        vm.call_value(adder, Value::object(object), &[key, value])
-                    }),
-                    Err(error) => Err(error),
-                }
+                vm.get_keyed(entry, Value::number(0.0)).and_then(|key| {
+                    let value = vm.get_keyed(entry, Value::number(1.0))?;
+                    vm.call_unheld(adder, target, &[key, value])
+                })
+            };
+            if let Err(error) = outcome {
+                return Err(vm.close_iterator_on_error(vm.native_roots[at], error));
             }
-        } else {
-            vm.call_value(adder, Value::object(object), &[entry])
-        };
-        if let Err(error) = outcome {
-            return Err(vm.close_iterator_on_error(iterator, error));
         }
-    }
-    Ok(Value::object(object))
+        Ok(vm.native_roots[at + 3])
+    })
 }
 
 /// Map.prototype.get, WeakMap.prototype.get: the value under the key, or undefined.
@@ -570,25 +570,31 @@ pub(crate) fn for_each(
     }
     let this_arg = arg(args, 1);
     let is_set = number(vm, store, KIND)? as u32 == SET;
-    let entries = array_at(vm, store, ENTRIES)?;
-    let mut index = 0u32;
-    loop {
-        let count = number(vm, store, COUNT)? as u32;
-        if index >= count {
-            break;
+    let entries = Value::object(array_at(vm, store, ENTRIES)?);
+    let roots = [callback, this_arg, this, Value::object(store), entries];
+    vm.with_roots(&roots, |vm, at| {
+        let object = |vm: &Vm, index: usize| {
+            vm.native_roots[at + index]
+                .as_object()
+                .ok_or(crate::vm::Exn::Internal("collection store"))
+        };
+        let mut index = 0u32;
+        while index < number(vm, object(vm, 3)?, COUNT)? as u32 {
+            let entries = object(vm, 4)?;
+            let key = slot(vm, entries, 3 * index)?;
+            if !key.is_hole() {
+                let value = if is_set {
+                    key
+                } else {
+                    slot(vm, entries, 3 * index + 1)?
+                };
+                let (callback, this_arg) = (vm.native_roots[at], vm.native_roots[at + 1]);
+                vm.call_unheld(callback, this_arg, &[value, key, vm.native_roots[at + 2]])?;
+            }
+            index += 1;
         }
-        let key = slot(vm, entries, 3 * index)?;
-        if !key.is_hole() {
-            let value = if is_set {
-                key
-            } else {
-                slot(vm, entries, 3 * index + 1)?
-            };
-            vm.call_value(callback, this_arg, &[value, key, this])?;
-        }
-        index += 1;
-    }
-    Ok(Value::UNDEFINED)
+        Ok(Value::UNDEFINED)
+    })
 }
 
 /// keys, values and entries for Map and Set. A set's keys and values are its elements.

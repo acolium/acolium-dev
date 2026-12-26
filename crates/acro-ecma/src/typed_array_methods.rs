@@ -212,23 +212,40 @@ fn walk(
     reverse: bool,
     stop: &dyn Fn(bool) -> bool,
 ) -> VmResult<Option<(usize, Value, bool)>> {
-    let (view, length) = validate(vm, this, method)?;
+    let (_, length) = validate(vm, this, method)?;
     let callback = callback_arg(vm, args, method)?;
     let this_arg = arg(args, 1);
-    for step in 0..length {
-        let index = if reverse { length - 1 - step } else { step };
-        let value = view.get(vm, index)?;
-        let result = vm.call_value(
-            callback,
-            this_arg,
-            &[value, Value::number(index as f64), this],
-        )?;
-        let truthy = vm.to_boolean(result)?;
-        if stop(truthy) {
-            return Ok(Some((index, value, truthy)));
+    vm.with_roots(&[this, callback, this_arg, Value::UNDEFINED], |vm, at| {
+        for step in 0..length {
+            let index = if reverse { length - 1 - step } else { step };
+            let value = root_view(vm, at)?.get(vm, index)?;
+            // A BigInt element is made by the read, so it is kept where a collection finds it.
+            vm.native_roots[at + 3] = value;
+            let result = call_back(vm, at, value, index)?;
+            let value = vm.native_roots[at + 3];
+            let truthy = vm.to_boolean(result)?;
+            if stop(truthy) {
+                return Ok(Some((index, value, truthy)));
+            }
         }
-    }
-    Ok(None)
+        Ok(None)
+    })
+}
+
+/// The view of the typed array at `at` in the native roots.
+fn root_view(vm: &mut Vm, at: usize) -> VmResult<View> {
+    let object = vm.native_roots[at]
+        .as_object()
+        .ok_or(Exn::Internal("typed array"))?;
+    view_of(vm, object)
+}
+
+/// Calls the callback of an iteration method whose receiver, callback and `thisArg` are the roots
+/// from `at`.
+fn call_back(vm: &mut Vm, at: usize, value: Value, index: usize) -> VmResult<Value> {
+    let (this, callback) = (vm.native_roots[at], vm.native_roots[at + 1]);
+    let position = Value::number(index as f64);
+    vm.call_unheld(callback, vm.native_roots[at + 2], &[value, position, this])
 }
 
 pub(crate) fn every(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
@@ -325,18 +342,17 @@ pub(crate) fn map(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let callback = callback_arg(vm, args, "%TypedArray%.prototype.map")?;
     let this_arg = arg(args, 1);
     let result = species_create(vm, &view, &[Value::number(length as f64)], true)?;
-    let result_view = view_of(vm, result)?;
-    for index in 0..length {
-        let value = view.get(vm, index)?;
-        let mapped = vm.call_value(
-            callback,
-            this_arg,
-            &[value, Value::number(index as f64), this],
-        )?;
-        let converted = convert(vm, result_view.element, mapped)?;
-        result_view.store(vm, index, &converted)?;
-    }
-    Ok(Value::object(result))
+    let roots = [this, callback, this_arg, Value::object(result)];
+    vm.with_roots(&roots, |vm, at| {
+        for index in 0..length {
+            let value = root_view(vm, at)?.get(vm, index)?;
+            let mapped = call_back(vm, at, value, index)?;
+            let result_view = root_view(vm, at + 3)?;
+            let converted = convert(vm, result_view.element, mapped)?;
+            result_view.store(vm, index, &converted)?;
+        }
+        Ok(vm.native_roots[at + 3])
+    })
 }
 
 fn view_of(vm: &mut Vm, object: ObjRef) -> VmResult<View> {
@@ -350,21 +366,24 @@ fn view_of(vm: &mut Vm, object: ObjRef) -> VmResult<View> {
 
 /// `filter`: a species-created array of the elements the callback keeps.
 pub(crate) fn filter(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
-    let (view, length) = validate(vm, this, "%TypedArray%.prototype.filter")?;
+    let (_, length) = validate(vm, this, "%TypedArray%.prototype.filter")?;
     let callback = callback_arg(vm, args, "%TypedArray%.prototype.filter")?;
     let this_arg = arg(args, 1);
-    let mut kept = Vec::new();
-    for index in 0..length {
-        let value = view.get(vm, index)?;
-        let result = vm.call_value(
-            callback,
-            this_arg,
-            &[value, Value::number(index as f64), this],
-        )?;
-        if vm.to_boolean(result)? {
-            kept.push(value);
+    let (kept, this) = vm.with_roots(&[this, callback, this_arg], |vm, at| {
+        for index in 0..length {
+            let value = root_view(vm, at)?.get(vm, index)?;
+            vm.native_roots
+                .try_reserve(1)
+                .map_err(|_| Exn::OutOfMemory)?;
+            vm.native_roots.push(value);
+            let result = call_back(vm, at, value, index)?;
+            if !vm.to_boolean(result)? {
+                vm.native_roots.pop();
+            }
         }
-    }
+        Ok((vm.native_roots.split_off(at + 3), vm.native_roots[at]))
+    })?;
+    let view = vm.typed_array_view(this, "%TypedArray%.prototype.filter")?;
     let result = species_create(vm, &view, &[Value::number(kept.len() as f64)], true)?;
     let result_view = view_of(vm, result)?;
     for (index, value) in kept.into_iter().enumerate() {
@@ -382,35 +401,32 @@ fn reduce_with(
     method: &str,
     reverse: bool,
 ) -> VmResult<Value> {
-    let (view, length) = validate(vm, this, method)?;
+    let (_, length) = validate(vm, this, method)?;
     let callback = callback_arg(vm, args, method)?;
-    let mut steps: Vec<usize> = (0..length).collect();
-    if reverse {
-        steps.reverse();
-    }
-    let mut iter = steps.into_iter();
-    let mut accumulator = if args.len() >= 2 {
-        args[1]
-    } else {
-        match iter.next() {
-            Some(index) => view.get(vm, index)?,
-            None => {
-                return Err(vm.throw_error(
-                    ErrorKind::Type,
-                    "Reduce of empty array with no initial value",
-                ));
-            }
+    let roots = [this, callback, Value::UNDEFINED, arg(args, 1)];
+    let mut started = args.len() >= 2;
+    vm.with_roots(&roots, |vm, at| {
+        for step in 0..length {
+            let index = if reverse { length - 1 - step } else { step };
+            let value = root_view(vm, at)?.get(vm, index)?;
+            vm.native_roots[at + 3] = if started {
+                let (callback, so_far) = (vm.native_roots[at + 1], vm.native_roots[at + 3]);
+                let position = Value::number(index as f64);
+                let step = [so_far, value, position, vm.native_roots[at]];
+                vm.call_unheld(callback, Value::UNDEFINED, &step)?
+            } else {
+                value
+            };
+            started = true;
         }
-    };
-    for index in iter {
-        let value = view.get(vm, index)?;
-        accumulator = vm.call_value(
-            callback,
-            Value::UNDEFINED,
-            &[accumulator, value, Value::number(index as f64), this],
-        )?;
-    }
-    Ok(accumulator)
+        if started {
+            return Ok(vm.native_roots[at + 3]);
+        }
+        Err(vm.throw_error(
+            ErrorKind::Type,
+            "Reduce of empty array with no initial value",
+        ))
+    })
 }
 
 pub(crate) fn reduce(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
@@ -744,19 +760,23 @@ pub(crate) fn sort(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
     }
     let (view, length) = validate_write(vm, this, "%TypedArray%.prototype.sort")?;
     let values = read_all(vm, &view, length)?;
-    let sorted = sorted_values(vm, values, comparator)?;
+    let mut target = this;
+    let sorted = sorted_values(vm, values, comparator, &mut target)?;
+    let view = vm.typed_array_view(target, "%TypedArray%.prototype.sort")?;
     for (index, value) in sorted.into_iter().enumerate() {
         let converted = convert(vm, view.element, value)?;
         view.store(vm, index, &converted)?;
     }
-    Ok(Value::object(view.object))
+    Ok(target)
 }
 
-/// The values in sorted order, by the comparator or by the default numeric order.
+/// The values in sorted order, by the comparator or by the default numeric order. `target` is what
+/// the caller will write to, which can move.
 pub(crate) fn sorted_values(
     vm: &mut Vm,
     values: Vec<Value>,
     comparator: Value,
+    target: &mut Value,
 ) -> VmResult<Vec<Value>> {
     if comparator.is_undefined() {
         // Sort the values directly: sorting (value, value) pairs and then collecting
@@ -765,45 +785,52 @@ pub(crate) fn sorted_values(
         values.sort_by(|left, right| default_order(vm, *left, *right));
         return Ok(values);
     }
-    // A merge sort, because the comparator may throw and may be inconsistent.
-    // Reuse one fallibly allocated scratch buffer across passes. The previous
-    // implementation allocated another full-sized buffer for every merge level.
-    let mut items = values;
-    if items.len() < 2 {
-        return Ok(items);
+    // A merge sort, because the comparator may throw and may be inconsistent. The values and one
+    // scratch copy of them are roots, and each pass merges from one to the other.
+    let count = values.len();
+    if count < 2 {
+        return Ok(values);
     }
-    let mut merged = Vec::new();
-    merged
-        .try_reserve_exact(items.len())
+    let mut roots = Vec::new();
+    roots
+        .try_reserve_exact(2 * count + 2)
         .map_err(|_| Exn::OutOfMemory)?;
-    let mut width = 1;
-    while width < items.len() {
-        merged.clear();
-        let mut start = 0;
-        while start < items.len() {
-            let middle = (start + width).min(items.len());
-            let end = (start + 2 * width).min(items.len());
-            let (mut left, mut right) = (start, middle);
-            while left < middle && right < end {
-                let result =
-                    vm.call_value(comparator, Value::UNDEFINED, &[items[right], items[left]])?;
-                let number = vm.coerce_number(result)?;
-                if number < 0.0 {
-                    merged.push(items[right]);
-                    right += 1;
-                } else {
-                    merged.push(items[left]);
-                    left += 1;
+    roots.extend_from_slice(&[comparator, *target]);
+    roots.extend_from_slice(&values);
+    roots.extend_from_slice(&values);
+    drop(values);
+    vm.with_roots(&roots, |vm, at| {
+        let (mut from, mut to) = (at + 2, at + 2 + count);
+        let mut width = 1;
+        while width < count {
+            let mut out = to;
+            for start in (0..count).step_by(2 * width) {
+                let middle = from + (start + width).min(count);
+                let end = from + (start + 2 * width).min(count);
+                let (mut left, mut right) = (from + start, middle);
+                while left < middle && right < end {
+                    let pair = [vm.native_roots[right], vm.native_roots[left]];
+                    let result = vm.call_unheld(vm.native_roots[at], Value::UNDEFINED, &pair)?;
+                    let taken = if vm.coerce_number(result)? < 0.0 {
+                        &mut right
+                    } else {
+                        &mut left
+                    };
+                    vm.native_roots[out] = vm.native_roots[*taken];
+                    *taken += 1;
+                    out += 1;
                 }
+                vm.native_roots.copy_within(left..middle, out);
+                out += middle - left;
+                vm.native_roots.copy_within(right..end, out);
+                out += end - right;
             }
-            merged.extend_from_slice(&items[left..middle]);
-            merged.extend_from_slice(&items[right..end]);
-            start = end;
+            std::mem::swap(&mut from, &mut to);
+            width *= 2;
         }
-        std::mem::swap(&mut items, &mut merged);
-        width *= 2;
-    }
-    Ok(items)
+        *target = vm.native_roots[at + 1];
+        Ok(vm.native_roots[from..from + count].to_vec())
+    })
 }
 
 /// The default order of typed array elements: numbers by value, with -0 before +0 and NaN last,
@@ -852,7 +879,8 @@ pub(crate) fn to_sorted(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Va
     }
     let (view, length) = validate(vm, this, "%TypedArray%.prototype.toSorted")?;
     let values = read_all(vm, &view, length)?;
-    let sorted = sorted_values(vm, values, comparator)?;
+    let mut unused = Value::UNDEFINED;
+    let sorted = sorted_values(vm, values, comparator, &mut unused)?;
     store_new(vm, view.element, sorted)
 }
 
@@ -908,14 +936,15 @@ fn store_new(vm: &mut Vm, element: Element, values: Vec<Value>) -> VmResult<Valu
 }
 
 /// `%TypedArray%.from(source, mapfn, thisArg)`.
-pub(crate) fn from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
+pub(crate) fn from(vm: &mut Vm, mut this: Value, args: &[Value]) -> VmResult<Value> {
     if !vm.is_constructor(this) {
         return Err(vm.throw_error(
             ErrorKind::Type,
             "TypedArray.from called on a non-constructor",
         ));
     }
-    let mapper = arg(args, 1);
+    let mut mapper = arg(args, 1);
+    let mut this_arg = arg(args, 2);
     if !mapper.is_undefined() && !vm.is_callable(mapper) {
         return Err(vm.throw_error(ErrorKind::Type, "TypedArray.from mapper is not a function"));
     }
@@ -928,18 +957,12 @@ pub(crate) fn from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
     }
     // An iterable is drained first; an array-like gives its length, and its elements are read
     // after the target is created (ECMA-262 %TypedArray%.from steps 6-12).
-    let mut gather_work = Work::new();
     let (values, array_like, length) = if vm.is_callable(iterator_method) {
         let iterator = vm.iterator_from_method(source, iterator_method)?;
         let next_method = vm.iterator_next_method(iterator)?;
-        let mut collected = Vec::new();
-        while let Some(value) = vm.iterator_step(iterator, next_method)? {
-            gather_work.add(vm, 1)?;
-            if collected.len() == collected.capacity() {
-                collected.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
-            }
-            collected.push(value);
-        }
+        let mut held = [this, mapper, this_arg];
+        let collected = vm.drain_iterator(iterator, next_method, &mut held)?;
+        [this, mapper, this_arg] = held;
         let length = collected.len();
         (collected, None, length)
     } else {
@@ -953,15 +976,17 @@ pub(crate) fn from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
         } as usize;
         (Vec::new(), Some(object), length)
     };
-    gather_work.finish(vm)?;
     // The array-like source and the collected values stay reachable across the calls below.
-    let base = vm.native_roots.len();
-    vm.native_roots
-        .try_reserve(values.len() + 1)
+    let mut roots = Vec::new();
+    roots
+        .try_reserve_exact(values.len() + 4)
         .map_err(|_| Exn::OutOfMemory)?;
-    vm.native_roots.push(array_like.unwrap_or(Value::UNDEFINED));
-    vm.native_roots.extend_from_slice(&values);
-    let result = (|| {
+    roots.extend_from_slice(&[mapper, this_arg, Value::UNDEFINED]);
+    roots.push(array_like.unwrap_or(Value::UNDEFINED));
+    roots.extend_from_slice(&values);
+    drop(values);
+    let array_like = array_like.is_some();
+    vm.with_roots(&roots, |vm, at| {
         let target = vm.construct_value(this, &[Value::number(length as f64)])?;
         let target_object = target.as_object().ok_or_else(|| {
             vm.throw_error(
@@ -982,29 +1007,29 @@ pub(crate) fn from(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
                 "TypedArray.from constructor returned a short or invalid view",
             ));
         }
-        vm.native_roots.push(target);
+        vm.native_roots[at + 2] = target;
         let mut map_work = Work::new();
         for index in 0..length {
             map_work.add(vm, 1)?;
-            let value = if array_like.is_some() {
-                let object = vm.native_roots[base];
+            let value = if array_like {
+                let object = vm.native_roots[at + 3];
                 vm.get_keyed(object, Value::number(index as f64))?
             } else {
-                vm.native_roots[base + 1 + index]
+                vm.native_roots[at + 4 + index]
             };
+            let (mapper, this_arg) = (vm.native_roots[at], vm.native_roots[at + 1]);
             let mapped = if mapper.is_undefined() {
                 value
             } else {
-                vm.call_value(mapper, arg(args, 2), &[value, Value::number(index as f64)])?
+                vm.call_unheld(mapper, this_arg, &[value, Value::number(index as f64)])?
             };
+            let target_view = root_view(vm, at + 2)?;
             let converted = convert(vm, target_view.element, mapped)?;
             target_view.store(vm, index, &converted)?;
         }
         map_work.finish(vm)?;
-        Ok(target)
-    })();
-    vm.native_roots.truncate(base);
-    result
+        Ok(vm.native_roots[at + 2])
+    })
 }
 
 /// `%TypedArray%.of(...items)`.

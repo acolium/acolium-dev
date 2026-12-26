@@ -91,20 +91,21 @@ fn get_named(vm: &mut Vm, target: Value, name: &str) -> VmResult<Value> {
 /// What JSON.parse's reviver context reads about one parsed value. It is built only when a reviver
 /// is present. A primitive keeps its value and the span of its source text. A container keeps its
 /// identity and its members, so that a member is matched to its source only while the container
-/// is still the one that was parsed.
+/// is still the one that was parsed. The values themselves are in a list, at `place`, which becomes
+/// a list of roots while the reviver runs.
 pub(crate) enum Source {
     None,
     Primitive {
-        value: Value,
+        place: usize,
         start: usize,
         end: usize,
     },
     Array {
-        object: ObjRef,
+        place: usize,
         items: Vec<Source>,
     },
     Object {
-        object: ObjRef,
+        place: usize,
         members: Vec<(Vec<u16>, Source)>,
     },
 }
@@ -113,7 +114,8 @@ pub(crate) enum Source {
 struct Parser<'a> {
     units: &'a [u16],
     pos: usize,
-    track: bool,
+    /// The values that a `Source` describes, when sources are recorded.
+    places: Option<Vec<Value>>,
 }
 
 impl Parser<'_> {
@@ -154,9 +156,9 @@ impl Parser<'_> {
             Some(0x2D | 0x30..=0x39) => self.number(vm)?,
             _ => self.literal(vm)?,
         };
-        let source = if self.track {
+        let source = if let Some(place) = self.place(value)? {
             Source::Primitive {
-                value,
+                place,
                 start,
                 end: self.pos,
             }
@@ -164,6 +166,16 @@ impl Parser<'_> {
             Source::None
         };
         Ok((value, source))
+    }
+
+    /// Records `value` when sources are recorded, and gives its place in the list.
+    fn place(&mut self, value: Value) -> VmResult<Option<usize>> {
+        let Some(places) = &mut self.places else {
+            return Ok(None);
+        };
+        places.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+        places.push(value);
+        Ok(Some(places.len() - 1))
     }
 
     fn literal(&mut self, vm: &mut Vm) -> VmResult<Value> {
@@ -289,7 +301,7 @@ impl Parser<'_> {
             loop {
                 let (value, source) = self.value(vm)?;
                 vm.set_keyed(Value::object(array), Value::number(f64::from(index)), value)?;
-                if self.track {
+                if self.places.is_some() {
                     items.push(source);
                 }
                 index += 1;
@@ -304,11 +316,8 @@ impl Parser<'_> {
                 }
             }
         }
-        let source = if self.track {
-            Source::Array {
-                object: array,
-                items,
-            }
+        let source = if let Some(place) = self.place(Value::object(array))? {
+            Source::Array { place, items }
         } else {
             Source::None
         };
@@ -336,7 +345,7 @@ impl Parser<'_> {
                 self.expect(vm, b':')?;
                 let (value, source) = self.value(vm)?;
                 vm.define_property(object, key, data(value))?;
-                if self.track {
+                if self.places.is_some() {
                     members.push((name, source));
                 }
                 self.skip_space();
@@ -350,8 +359,8 @@ impl Parser<'_> {
                 }
             }
         }
-        let source = if self.track {
-            Source::Object { object, members }
+        let source = if let Some(place) = self.place(Value::object(object))? {
+            Source::Object { place, members }
         } else {
             Source::None
         };
@@ -359,34 +368,49 @@ impl Parser<'_> {
     }
 }
 
-/// JSON.parse for the text in `units`. The source of the parsed value is recorded only when `track`
-/// is set.
-pub(crate) fn parse(vm: &mut Vm, units: &[u16], track: bool) -> VmResult<(Value, Source)> {
+/// JSON.parse for the text in `units`.
+pub(crate) fn parse(vm: &mut Vm, units: &[u16]) -> VmResult<Value> {
+    Ok(parse_with_places(vm, units, None)?.0)
+}
+
+/// JSON.parse for the text in `units`. The source of the parsed value is recorded when there is a
+/// list for the values it describes.
+fn parse_with_places(
+    vm: &mut Vm,
+    units: &[u16],
+    places: Option<Vec<Value>>,
+) -> VmResult<(Value, Source, Vec<Value>)> {
     let mut parser = Parser {
         units,
         pos: 0,
-        track,
+        places,
     };
-    let parsed = parser.value(vm)?;
+    let (value, source) = parser.value(vm)?;
     parser.skip_space();
     if parser.pos != units.len() {
         return Err(parser.error(vm));
     }
-    Ok(parsed)
+    Ok((value, source, parser.places.unwrap_or_default()))
 }
 
-/// The source of `holder`'s member `key`, when `source` describes `holder` as it was parsed.
+/// The source of `holder`'s member `key`, when `source` describes `holder` as it was parsed. The
+/// parsed values are the roots from `places`.
 fn member_source<'s>(
     vm: &Vm,
     source: Option<&'s Source>,
-    holder: ObjRef,
+    places: usize,
+    holder: Value,
     key: Key,
 ) -> VmResult<Option<&'s Source>> {
     match (source, key) {
-        (Some(Source::Array { object, items }), Key::Index(index)) if *object == holder => {
+        (Some(Source::Array { place, items }), Key::Index(index))
+            if vm.native_roots[places + place] == holder =>
+        {
             Ok(items.get(index as usize))
         }
-        (Some(Source::Object { object, members }), _) if *object == holder => {
+        (Some(Source::Object { place, members }), _)
+            if vm.native_roots[places + place] == holder =>
+        {
             let name = key_units(vm, key)?;
             Ok(members
                 .iter()
@@ -398,33 +422,31 @@ fn member_source<'s>(
     }
 }
 
-/// InternalizeJSONProperty: applies `reviver` bottom-up to `holder[key]`. The context the reviver
+/// InternalizeJSONProperty: applies the reviver bottom-up to `holder[key]`. The context the reviver
 /// receives has a `source` property when the value is a primitive that is still the one parsed.
+/// The roots from `at` are the reviver and then the parsed values, and `holder` is the place of
+/// the holder in the roots.
 fn internalize(
     vm: &mut Vm,
-    holder: ObjRef,
+    at: usize,
+    holder: usize,
     key: Key,
-    reviver: Value,
     text: &[u16],
     source: Option<&Source>,
 ) -> VmResult<Value> {
-    let value = vm.get_by_key(Value::object(holder), key)?;
-    let context = vm
-        .heap
-        .alloc_object(Value::object(vm.realm.object_proto), Kind::Ordinary)?;
-    if let Some(Source::Primitive {
-        value: parsed,
-        start,
-        end,
-    }) = source
-    {
-        if vm.same_value(value, *parsed)? {
-            let source_name = vm.alloc_string_value(JsStr::from_str_lossless("source"))?;
-            let source_key = vm.property_key(source_name, true)?;
-            let source_text = vm.alloc_string_value(JsStr::from_units(&text[*start..*end]))?;
-            vm.define_property(context, source_key, data(source_text))?;
+    vm.collect_between();
+    let value = vm.get_by_key(vm.native_roots[holder], key)?;
+    let mut unchanged = None;
+    if let Some(Source::Primitive { place, start, end }) = source {
+        if vm.same_value(value, vm.native_roots[at + 1 + place])? {
+            unchanged = Some(*start..*end);
         }
     }
+    let place = vm.native_roots.len();
+    vm.native_roots
+        .try_reserve(1)
+        .map_err(|_| Exn::OutOfMemory)?;
+    vm.native_roots.push(value);
     if let Some(object) = value.as_object() {
         let keys: Vec<Key> = if crate::builtins::is_array_value(vm, value)? {
             (0..length_of(vm, value)?).map(Key::Index).collect()
@@ -432,8 +454,10 @@ fn internalize(
             enumerable_keys(vm, object)?
         };
         for child in keys {
-            let child_source = member_source(vm, source, object, child)?;
-            let revived = internalize(vm, object, child, reviver, text, child_source)?;
+            let child_source = member_source(vm, source, at + 1, vm.native_roots[place], child)?;
+            let revived = internalize(vm, at, place, child, text, child_source)?;
+            let value = vm.native_roots[place];
+            let object = value.as_object().ok_or(Exn::Internal("JSON holder"))?;
             if revived.is_undefined() {
                 let name = key_value(vm, child)?;
                 vm.delete_property(value, name)?;
@@ -442,10 +466,20 @@ fn internalize(
             }
         }
     }
+    let context = vm
+        .heap
+        .alloc_object(Value::object(vm.realm.object_proto), Kind::Ordinary)?;
+    if let Some(span) = unchanged {
+        let source_name = vm.alloc_string_value(JsStr::from_str_lossless("source"))?;
+        let source_key = vm.property_key(source_name, true)?;
+        let source_text = vm.alloc_string_value(JsStr::from_units(&text[span]))?;
+        vm.define_property(context, source_key, data(source_text))?;
+    }
     let name = key_value(vm, key)?;
-    vm.call_value(
-        reviver,
-        Value::object(holder),
+    let value = vm.native_roots.pop().unwrap_or(value);
+    vm.call_unheld(
+        vm.native_roots[at],
+        vm.native_roots[holder],
         &[name, value, Value::object(context)],
     )
 }
@@ -456,18 +490,24 @@ pub(crate) fn parse_args(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let mut units = Vec::new();
     text.push_units_to(&mut units);
     let reviver = args.get(1).copied().unwrap_or(Value::UNDEFINED);
-    let track = vm.is_callable(reviver);
-    let (value, source) = parse(vm, &units, track)?;
-    if !track {
-        return Ok(value);
+    if !vm.is_callable(reviver) {
+        return parse(vm, &units);
     }
+    let (value, source, places) = parse_with_places(vm, &units, Some(Vec::new()))?;
     let holder = vm
         .heap
         .alloc_object(Value::object(vm.realm.object_proto), Kind::Ordinary)?;
     let empty = vm.alloc_string_value(JsStr::from_str_lossless(""))?;
     let key = vm.property_key(empty, true)?;
     vm.define_property(holder, key, data(value))?;
-    internalize(vm, holder, key, reviver, &units, Some(&source))
+    let mut roots = vec![reviver];
+    roots.extend_from_slice(&places);
+    roots.push(Value::object(holder));
+    drop(places);
+    vm.with_roots_and_names(&roots, |vm, at| {
+        let holder = at + roots.len() - 1;
+        internalize(vm, at, holder, key, &units, Some(&source))
+    })
 }
 
 /// Emit a six-unit JSON Unicode escape without allocating a formatted String.
@@ -555,11 +595,12 @@ fn append_quoted_key(vm: &Vm, key: Key, out: &mut Vec<u16>) -> VmResult<()> {
 
 /// The state of one JSON.stringify call.
 struct Serializer {
-    replacer: Value,
+    /// The place in the roots of the replacer, which is undefined when there is none. The objects
+    /// being serialized follow it.
+    replacer: usize,
     property_list: Option<Vec<Key>>,
     gap: Vec<u16>,
     indent: Vec<u16>,
-    stack: Vec<ObjRef>,
     /// Atom names survive collection; reuse the same immutable toJSON key for
     /// every nested object rather than allocating a new JS string each time.
     to_json_atom: Option<Atom>,
@@ -595,9 +636,10 @@ impl Serializer {
                 value = vm.call_value(to_json, value, &[name])?;
             }
         }
-        if vm.is_callable(self.replacer) {
+        let replacer = vm.native_roots[self.replacer];
+        if vm.is_callable(replacer) {
             let name = key_value(vm, key)?;
-            value = vm.call_value(self.replacer, holder, &[name, value])?;
+            value = vm.call_value(replacer, holder, &[name, value])?;
         }
         if let Some(object) = value.as_object() {
             if is_raw_json_object(vm, object)? {
@@ -649,7 +691,7 @@ impl Serializer {
         if let Some(object) = value.as_object() {
             if !vm.is_callable(value) {
                 if crate::builtins::is_array_value(vm, value)? {
-                    self.array(vm, object, out)?;
+                    self.array(vm, value, out)?;
                 } else {
                     self.object(vm, object, out)?;
                 }
@@ -659,13 +701,17 @@ impl Serializer {
         Ok(false)
     }
 
-    /// Records `object` as being serialized, which a cycle would otherwise repeat forever.
-    fn enter(&mut self, vm: &mut Vm, object: ObjRef) -> VmResult<()> {
-        if self.stack.contains(&object) {
+    /// Records `object` as being serialized, which a cycle would otherwise repeat forever, and
+    /// gives its place in the roots.
+    fn enter(&mut self, vm: &mut Vm, object: Value) -> VmResult<usize> {
+        if vm.native_roots[self.replacer + 1..].contains(&object) {
             return Err(vm.throw_error(ErrorKind::Type, "Converting circular structure to JSON"));
         }
-        self.stack.push(object);
-        Ok(())
+        vm.native_roots
+            .try_reserve(1)
+            .map_err(|_| Exn::OutOfMemory)?;
+        vm.native_roots.push(object);
+        Ok(vm.native_roots.len() - 1)
     }
 
     /// Prefix one emitted member. No per-member output buffers are retained.
@@ -681,18 +727,25 @@ impl Serializer {
 
     /// Finish a container and restore indentation using its previous length,
     /// avoiding a growing indent clone at every nesting level.
-    fn finish(&mut self, wrote_any: bool, stepback_len: usize, close: u8, out: &mut Vec<u16>) {
+    fn finish(
+        &mut self,
+        vm: &mut Vm,
+        wrote_any: bool,
+        stepback_len: usize,
+        close: u8,
+        out: &mut Vec<u16>,
+    ) {
         if wrote_any && !self.gap.is_empty() {
             out.push(0x0A);
             out.extend_from_slice(&self.indent[..stepback_len]);
         }
         out.push(u16::from(close));
-        self.stack.pop();
+        vm.native_roots.pop();
         self.indent.truncate(stepback_len);
     }
 
     fn object(&mut self, vm: &mut Vm, object: ObjRef, out: &mut Vec<u16>) -> VmResult<()> {
-        self.enter(vm, object)?;
+        let place = self.enter(vm, Value::object(object))?;
         let stepback_len = self.indent.len();
         self.indent.extend_from_slice(&self.gap);
         let keys = match &self.property_list {
@@ -705,7 +758,9 @@ impl Serializer {
             let mut value = Vec::new();
             // The value must be resolved before emitting the key: the replacer
             // may omit it, and user callbacks keep their original evaluation order.
-            if self.property(vm, Value::object(object), key, &mut value)? {
+            vm.collect_between();
+            let object = vm.native_roots[place];
+            if self.property(vm, object, key, &mut value)? {
                 self.member_prefix(wrote_any, out);
                 append_quoted_key(vm, key, out)?;
                 out.push(u16::from(b':'));
@@ -716,25 +771,27 @@ impl Serializer {
                 wrote_any = true;
             }
         }
-        self.finish(wrote_any, stepback_len, b'}', out);
+        self.finish(vm, wrote_any, stepback_len, b'}', out);
         Ok(())
     }
 
-    fn array(&mut self, vm: &mut Vm, array: ObjRef, out: &mut Vec<u16>) -> VmResult<()> {
-        self.enter(vm, array)?;
+    fn array(&mut self, vm: &mut Vm, array: Value, out: &mut Vec<u16>) -> VmResult<()> {
+        let place = self.enter(vm, array)?;
         let stepback_len = self.indent.len();
         self.indent.extend_from_slice(&self.gap);
-        let length = length_of(vm, Value::object(array))?;
+        let length = length_of(vm, array)?;
         out.push(u16::from(b'['));
         for index in 0..length {
             self.member_prefix(index != 0, out);
             // Array elements are always represented; undefined and functions
             // become null, so no temporary member Vec is needed.
-            if !self.property(vm, Value::object(array), Key::Index(index), out)? {
+            vm.collect_between();
+            let array = vm.native_roots[place];
+            if !self.property(vm, array, Key::Index(index), out)? {
                 out.extend("null".encode_utf16());
             }
         }
-        self.finish(length != 0, stepback_len, b']', out);
+        self.finish(vm, length != 0, stepback_len, b']', out);
         Ok(())
     }
 }
@@ -764,7 +821,7 @@ pub(crate) fn raw_json(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
             "JSON.rawJSON text must be a JSON primitive",
         ));
     }
-    parse(vm, &units, false)?;
+    parse(vm, &units)?;
     let object = vm.heap.alloc_object(Value::NULL, Kind::Ordinary)?;
     let raw = vm.alloc_string_value(JsStr::from_units(&units))?;
     let name = vm.alloc_string_value(JsStr::from_str_lossless("rawJSON"))?;
@@ -799,16 +856,13 @@ pub(crate) fn stringify_args(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let value = args.first().copied().unwrap_or(Value::UNDEFINED);
     let replacer = args.get(1).copied().unwrap_or(Value::UNDEFINED);
     let mut serializer = Serializer {
-        replacer: Value::UNDEFINED,
+        replacer: 0,
         property_list: None,
         gap: Vec::new(),
         indent: Vec::new(),
-        stack: Vec::new(),
         to_json_atom: None,
     };
-    if vm.is_callable(replacer) {
-        serializer.replacer = replacer;
-    } else if crate::builtins::is_array_value(vm, replacer)? {
+    if !vm.is_callable(replacer) && crate::builtins::is_array_value(vm, replacer)? {
         let mut keys: Vec<Key> = Vec::new();
         for index in 0..length_of(vm, replacer)? {
             let item = vm.get_by_key(replacer, Key::Index(index))?;
@@ -864,12 +918,15 @@ pub(crate) fn stringify_args(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let empty = vm.alloc_string_value(JsStr::from_str_lossless(""))?;
     let key = vm.property_key(empty, true)?;
     vm.define_property(holder, key, data(value))?;
-    let mut out = Vec::new();
-    if serializer.property(vm, Value::object(holder), key, &mut out)? {
-        vm.alloc_string_value(JsStr::from_units(&out))
-    } else {
-        Ok(Value::UNDEFINED)
-    }
+    vm.with_roots_and_names(&[replacer], |vm, at| {
+        serializer.replacer = at;
+        let mut out = Vec::new();
+        if serializer.property(vm, Value::object(holder), key, &mut out)? {
+            vm.alloc_string_value(JsStr::from_units(&out))
+        } else {
+            Ok(Value::UNDEFINED)
+        }
+    })
 }
 
 #[cfg(test)]

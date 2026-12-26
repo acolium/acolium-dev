@@ -108,7 +108,7 @@ fn step(vm: &mut Vm, iterator: Value, next: Value) -> VmResult<Option<Value>> {
     if !vm.is_callable(next) {
         return Err(vm.throw_error(ErrorKind::Type, "iterator.next is not a function"));
     }
-    let result = vm.call_value(next, iterator, &[])?;
+    let result = vm.call_unheld(next, iterator, &[])?;
     if result.as_object().is_none() {
         return Err(vm.throw_error(ErrorKind::Type, "Iterator result is not an object"));
     }
@@ -935,21 +935,23 @@ fn walk_callback(
     require_object(vm, this, method)?;
     callable_or_close(vm, this, arg(args, 0), method)?;
     let next = next_method(vm, this)?;
-    let mut counter = 0.0;
-    while let Some(value) = step_value(vm, this, next)? {
-        let callback = arg(args, 0);
-        let result =
-            match vm.call_value(callback, Value::UNDEFINED, &[value, Value::number(counter)]) {
-                Ok(result) => result,
-                Err(error) => return Err(close_with_error(vm, this, error)),
-            };
-        counter += 1.0;
-        if let Some(found) = decide(vm, value, result)? {
-            close_normal(vm, this)?;
-            return Ok(Some(found));
+    let roots = [this, next, arg(args, 0), Value::UNDEFINED];
+    vm.with_roots(&roots, |vm, at| {
+        let mut counter = 0.0;
+        while let Some(value) = step_value(vm, vm.native_roots[at], vm.native_roots[at + 1])? {
+            vm.native_roots[at + 3] = value;
+            let callback = vm.native_roots[at + 2];
+            let result = vm
+                .call_unheld(callback, Value::UNDEFINED, &[value, Value::number(counter)])
+                .map_err(|error| close_with_error(vm, vm.native_roots[at], error))?;
+            counter += 1.0;
+            if let Some(found) = decide(vm, vm.native_roots[at + 3], result)? {
+                close_normal(vm, vm.native_roots[at])?;
+                return Ok(Some(found));
+            }
         }
-    }
-    Ok(None)
+        Ok(None)
+    })
 }
 
 pub(crate) fn for_each(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
@@ -983,41 +985,45 @@ pub(crate) fn reduce(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value
     let reducer = arg(args, 0);
     callable_or_close(vm, this, reducer, "reduce")?;
     let next = next_method(vm, this)?;
-    let (mut accumulator, mut counter) = if args.len() < 2 {
-        match step_value(vm, this, next)? {
-            Some(first) => (first, 1.0),
-            None => {
-                return Err(vm.throw_error(
-                    ErrorKind::Type,
-                    "Reduce of empty iterator with no initial value",
-                ));
-            }
+    let roots = [this, next, reducer, arg(args, 1)];
+    let mut started = args.len() >= 2;
+    vm.with_roots(&roots, |vm, at| {
+        let mut counter = 0.0;
+        while let Some(value) = step_value(vm, vm.native_roots[at], vm.native_roots[at + 1])? {
+            vm.native_roots[at + 3] = if started {
+                let (reducer, so_far) = (vm.native_roots[at + 2], vm.native_roots[at + 3]);
+                let step = [so_far, value, Value::number(counter)];
+                vm.call_unheld(reducer, Value::UNDEFINED, &step)
+                    .map_err(|error| close_with_error(vm, vm.native_roots[at], error))?
+            } else {
+                value
+            };
+            started = true;
+            counter += 1.0;
         }
-    } else {
-        (args[1], 0.0)
-    };
-    while let Some(value) = step_value(vm, this, next)? {
-        accumulator = match vm.call_value(
-            reducer,
-            Value::UNDEFINED,
-            &[accumulator, value, Value::number(counter)],
-        ) {
-            Ok(result) => result,
-            Err(error) => return Err(close_with_error(vm, this, error)),
-        };
-        counter += 1.0;
-    }
-    Ok(accumulator)
+        if started {
+            return Ok(vm.native_roots[at + 3]);
+        }
+        Err(vm.throw_error(
+            ErrorKind::Type,
+            "Reduce of empty iterator with no initial value",
+        ))
+    })
 }
 
 pub(crate) fn to_array(vm: &mut Vm, this: Value) -> VmResult<Value> {
     require_object(vm, this, "toArray")?;
     let next = next_method(vm, this)?;
-    let mut items = Vec::new();
-    while let Some(value) = step_value(vm, this, next)? {
-        items.push(value);
-    }
-    crate::builtins::array_of_values(vm, &items)
+    vm.with_roots(&[this, next], |vm, at| {
+        while let Some(value) = step_value(vm, vm.native_roots[at], vm.native_roots[at + 1])? {
+            vm.native_roots
+                .try_reserve(1)
+                .map_err(|_| Exn::OutOfMemory)?;
+            vm.native_roots.push(value);
+        }
+        let items = vm.native_roots.split_off(at + 2);
+        crate::builtins::array_of_values(vm, &items)
+    })
 }
 
 /// Iterator: calling it directly throws, and a subclass gets the object it constructs.
