@@ -791,6 +791,23 @@ impl Forwarding {
     }
 }
 
+/// The realms that a collection has found alive, and those it still has to visit.
+struct LiveRealms {
+    live: Vec<bool>,
+    pending: Vec<u16>,
+}
+
+impl LiveRealms {
+    fn hold(&mut self, realm: u16) {
+        if let Some(live) = self.live.get_mut(usize::from(realm)) {
+            if !*live {
+                *live = true;
+                self.pending.push(realm);
+            }
+        }
+    }
+}
+
 /// What a collection has found alive, and what it still has to trace.
 struct Marker {
     objects: MarkBits,
@@ -991,6 +1008,25 @@ pub trait Roots {
     /// again when forwarding. The implementation decides which compiled code stays alive and
     /// visits its constants. Constants must not refer to objects: object marking is finished.
     fn visit_code(&mut self, _closure_codes: &[u32], _visitor: &mut dyn FnMut(&mut Value)) {}
+
+    /// How many realm ids are in use, or 0 when there is only one realm, which always lives.
+    fn realm_count(&self) -> usize {
+        0
+    }
+
+    /// The realms that live whatever the heap refers to.
+    fn held_realms(&self, _hold: &mut dyn FnMut(u16)) {}
+
+    fn code_realm(&self, _code: u32) -> Option<u16> {
+        None
+    }
+
+    /// Visits what a realm other than the current one owns. The collector does so for each realm
+    /// that something alive belongs to: when marking, and again when forwarding.
+    fn visit_realm(&mut self, _realm: u16, _visitor: &mut dyn FnMut(&mut Value)) {}
+
+    /// Called after forwarding, with whether each realm lives. Nothing refers to the others.
+    fn free_realms(&mut self, _live: &[bool]) {}
 
     /// External bytes freed by `visit_code` since the last call, released after collection.
     fn take_released_bytes(&mut self) -> usize {
@@ -2963,7 +2999,26 @@ impl Heap {
         let mut dict_total = 0_usize;
         let mut code_seen: Vec<bool> = Vec::new();
         let mut closure_codes: Vec<u32> = Vec::new();
-        while let Some(index) = marker.stack.pop() {
+        // Every object of a realm can reach a function of that realm, so a realm lives as long as
+        // an object that names it. One that is only found now brings its own objects.
+        let realm_count = roots.realm_count();
+        let mut realms = LiveRealms {
+            live: Vec::new(),
+            pending: Vec::new(),
+        };
+        if realm_count != 0 {
+            realms.live = self.filled_scratch(realm_count, false)?;
+            self.reserve_scratch(&mut realms.pending, realm_count)?;
+            roots.held_realms(&mut |realm| realms.hold(realm));
+        }
+        loop {
+            let Some(index) = marker.stack.pop() else {
+                let Some(realm) = realms.pending.pop() else {
+                    break;
+                };
+                roots.visit_realm(realm, &mut |value| marker.value(*value));
+                continue;
+            };
             if index & ENV_BIT != 0 {
                 if let Some(env) = self.envs.get((index & !ENV_BIT) as usize) {
                     marker.handle(env.parent);
@@ -3009,6 +3064,19 @@ impl Heap {
                         self.reserve_scratch(&mut closure_codes, 1)?;
                         closure_codes.push(code as u32);
                     }
+                }
+            }
+            if realm_count != 0 {
+                let realm = match object.kind {
+                    Kind::Native(_, realm)
+                    | Kind::Wrapped { realm, .. }
+                    | Kind::RegExp { realm, .. }
+                    | Kind::ShadowRealm { realm } => Some(realm),
+                    Kind::Closure { code, .. } => roots.code_realm(code),
+                    _ => None,
+                };
+                if let Some(realm) = realm {
+                    realms.hold(realm);
                 }
             }
             marker.handle(object.proto);
@@ -3353,6 +3421,12 @@ impl Heap {
         self.dicts = dicts;
         self.accounted = self.recount();
         roots.visit(&mut |value| *value = forwarding.value(*value));
+        for (realm, _) in realms.live.iter().enumerate().filter(|(_, live)| **live) {
+            roots.visit_realm(realm as u16, &mut |value| *value = forwarding.value(*value));
+        }
+        if realm_count != 0 {
+            roots.free_realms(&realms.live);
+        }
         roots.visit_code(&closure_codes, &mut |value| {
             *value = forwarding.value(*value);
         });

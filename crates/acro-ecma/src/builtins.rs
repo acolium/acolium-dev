@@ -7093,11 +7093,9 @@ fn call_native_in_realm(
     if !new_target.is_undefined() && !is_constructible_id(id) {
         return Err(vm.throw_error(ErrorKind::Type, "value is not a constructor"));
     }
-    let caller = vm.realm_id;
-    vm.enter_realm(realm);
-    let result = call_native(vm, id, realm, this, args, new_target);
-    vm.enter_realm(caller);
-    result
+    vm.in_realm(realm, |vm| {
+        call_native(vm, id, realm, this, args, new_target)
+    })
 }
 
 fn dispatch_native(

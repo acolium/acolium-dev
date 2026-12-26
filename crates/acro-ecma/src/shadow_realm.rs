@@ -58,9 +58,9 @@ pub(crate) fn evaluate(vm: &mut Vm, this: Value, source: Value) -> VmResult<Valu
     let text = vm.coerce_js_string(source)?;
     let (body, text) = crate::parse_source(vm, &text)?;
     let caller = vm.realm_id;
-    vm.enter_realm(realm);
-    let result = crate::run_global_script(vm, body, &text, crate::compiler::ScriptKind::Eval);
-    vm.enter_realm(caller);
+    let result = vm.in_realm(realm, |vm| {
+        crate::run_global_script(vm, body, &text, crate::compiler::ScriptKind::Eval)
+    });
     let value =
         result.map_err(|error| boundary_error(vm, error, "ShadowRealm evaluation threw"))?;
     wrapped_value(vm, caller, value)
@@ -119,11 +119,9 @@ impl Vm {
         let Kind::Wrapped { target, realm } = self.heap.object(object)?.kind else {
             return Err(Exn::Internal("wrapped function"));
         };
-        let previous = self.realm_id;
-        self.enter_realm(realm);
-        let result = self.wrapped_call_steps(Value::object(ObjRef(target)), realm, this, args);
-        self.enter_realm(previous);
-        result
+        self.in_realm(realm, |vm| {
+            vm.wrapped_call_steps(Value::object(ObjRef(target)), realm, this, args)
+        })
     }
 
     fn wrapped_call_steps(
@@ -170,10 +168,9 @@ pub(crate) fn import_value(
         ));
     }
     let specifier = vm.alloc_string_value(specifier)?;
-    let caller = vm.realm_id;
-    vm.enter_realm(realm);
-    let inner = crate::builtins::import_call(vm, specifier, Value::UNDEFINED, None, 0);
-    vm.enter_realm(caller);
+    let inner = vm.in_realm(realm, |vm| {
+        crate::builtins::import_call(vm, specifier, Value::UNDEFINED, None, 0)
+    });
     let inner = inner?.as_object().ok_or(Exn::Internal("import promise"))?;
     let on_fulfilled = vm.bound_native(
         Native::ShadowRealmImportFulfilled,

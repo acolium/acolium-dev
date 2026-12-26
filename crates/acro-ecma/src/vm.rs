@@ -383,6 +383,10 @@ pub struct Vm {
     pub realm: Realm,
     /// The index of the current realm in `realms`.
     pub(crate) realm_id: u16,
+    /// The realms that native code on the stack goes back to (`Vm::in_realm`).
+    pub(crate) realm_callers: Vec<u16>,
+    /// The ids of realms that were freed, which new ones take. It has room for every realm.
+    pub(crate) free_realms: Vec<u16>,
     /// Every realm of the agent by index; the current one's entry is empty while its records
     /// are in `realm` and `global_names`.
     pub(crate) realms: Vec<Option<crate::realms::InactiveRealm>>,
@@ -507,6 +511,10 @@ struct VmRoots<'a> {
     frames: &'a mut [Frame],
     realm: &'a mut Realm,
     realms: &'a mut [Option<crate::realms::InactiveRealm>],
+    realm_id: u16,
+    realm_callers: &'a [u16],
+    free_realms: &'a mut Vec<u16>,
+    module_map: &'a crate::module::ModuleMap,
     host_handles: &'a mut [Option<Value>],
     exception: &'a mut Value,
     pending_completion: &'a mut Value,
@@ -567,6 +575,18 @@ impl VmRoots<'_> {
     }
 }
 
+fn visit_realm_handles(realm: &mut Realm, visitor: &mut dyn FnMut(&mut Value)) {
+    for handle in realm.handles_mut() {
+        let mut value = Value::object(*handle);
+        visitor(&mut value);
+        if let Some(object) = value.as_object() {
+            *handle = object;
+        }
+    }
+    visitor(&mut realm.regexp_statics.input);
+    visitor(&mut realm.regexp_statics.subject);
+}
+
 impl Roots for VmRoots<'_> {
     fn visit(&mut self, visitor: &mut dyn FnMut(&mut Value)) {
         for value in self.stack.iter_mut() {
@@ -602,20 +622,7 @@ impl Roots for VmRoots<'_> {
                 frame.env = env.as_object().map_or(NO_OBJECT, |env| env.0);
             }
         }
-        let inactive = self.realms.iter_mut().flatten();
-        for realm in
-            core::iter::once(&mut *self.realm).chain(inactive.map(|entry| &mut entry.realm))
-        {
-            for handle in realm.handles_mut() {
-                let mut value = Value::object(*handle);
-                visitor(&mut value);
-                if let Some(object) = value.as_object() {
-                    *handle = object;
-                }
-            }
-            visitor(&mut realm.regexp_statics.input);
-            visitor(&mut realm.regexp_statics.subject);
-        }
+        visit_realm_handles(self.realm, visitor);
         for value in self.host_handles.iter_mut().flatten() {
             visitor(value);
         }
@@ -681,6 +688,48 @@ impl Roots for VmRoots<'_> {
                 ) + source_release(code);
                 *code = Rc::clone(self.empty_code);
                 self.free_codes.push(index as u32);
+            }
+        }
+    }
+
+    fn realm_count(&self) -> usize {
+        if self.realms.len() > 1 {
+            self.realms.len()
+        } else {
+            0
+        }
+    }
+
+    fn held_realms(&self, hold: &mut dyn FnMut(u16)) {
+        // The first realm is the host's.
+        hold(0);
+        hold(self.realm_id);
+        self.realm_callers.iter().copied().for_each(&mut *hold);
+        // Modules are never unloaded, nor are the realms that loaded one.
+        self.module_map.keys().for_each(|key| hold(key.2));
+        let frames = self.frames.iter().map(|frame| frame.code);
+        let modules = self.modules.iter().filter_map(|m| m.pending_init_code());
+        frames
+            .chain(modules)
+            .filter_map(|code| self.code_realm(code))
+            .for_each(hold);
+    }
+
+    fn code_realm(&self, code: u32) -> Option<u16> {
+        self.codes.get(code as usize).map(|code| code.realm)
+    }
+
+    fn visit_realm(&mut self, realm: u16, visitor: &mut dyn FnMut(&mut Value)) {
+        if let Some(Some(entry)) = self.realms.get_mut(usize::from(realm)) {
+            visit_realm_handles(&mut entry.realm, visitor);
+        }
+    }
+
+    fn free_realms(&mut self, live: &[bool]) {
+        for (id, entry) in self.realms.iter_mut().enumerate() {
+            if entry.is_some() && live.get(id) == Some(&false) {
+                *entry = None;
+                self.free_realms.push(id as u16);
             }
         }
     }
@@ -752,6 +801,8 @@ impl Vm {
             frames: Vec::new(),
             realm,
             realm_id: 0,
+            realm_callers: Vec::new(),
+            free_realms: Vec::new(),
             realms: vec![None],
             host_globals: Vec::new(),
             realm_setup_script: None,
@@ -1232,6 +1283,10 @@ impl Vm {
             frames: &mut self.frames,
             realm: &mut self.realm,
             realms: &mut self.realms,
+            realm_id: self.realm_id,
+            realm_callers: &self.realm_callers,
+            free_realms: &mut self.free_realms,
+            module_map: &self.module_map,
             host_handles: &mut self.host_handles,
             exception: &mut self.exception,
             pending_completion: &mut self.pending_completion,
@@ -2636,11 +2691,13 @@ impl Vm {
     ) -> VmResult<Value> {
         // The frames may run in other realms; the caller continues in its own.
         let caller_realm = self.realm_id;
-        let result = self.run_frames(depth, acc, thrown);
-        if self.realm_id != caller_realm {
+        if caller_realm == 0 {
+            // The first realm is never freed, so the collector need not know it is waiting.
+            let result = self.run_frames(depth, acc, thrown);
             self.enter_realm(caller_realm);
+            return result;
         }
-        result
+        self.in_realm(caller_realm, |vm| vm.run_frames(depth, acc, thrown))
     }
 
     fn run_frames(

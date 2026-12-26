@@ -65,6 +65,18 @@ impl Vm {
         self.realm_id = id;
     }
 
+    /// Runs `run` in realm `id`, then goes back to the current realm, which stays alive meanwhile
+    /// even when nothing else refers to it.
+    pub(crate) fn in_realm<T>(&mut self, id: u16, run: impl FnOnce(&mut Self) -> T) -> T {
+        let caller = self.realm_id;
+        self.realm_callers.push(caller);
+        self.enter_realm(id);
+        let result = run(self);
+        self.enter_realm(caller);
+        self.realm_callers.pop();
+        result
+    }
+
     /// Throws an error of `kind` made by realm `realm`, such as one that ECMA-262 creates in the
     /// callee's or the caller's execution context rather than the running one.
     #[cold]
@@ -196,22 +208,37 @@ impl Vm {
             .unwrap_or(intrinsic)
     }
 
-    /// CreateRealm with SetDefaultGlobalBindings: a new realm, which stays inactive. Realms are
-    /// never freed; a host limits how many it creates.
+    /// CreateRealm with SetDefaultGlobalBindings: a new realm, which stays inactive. The
+    /// collector frees it once nothing alive belongs to it.
     pub(crate) fn create_realm(&mut self) -> VmResult<u16> {
         // `u16::MAX` is reserved for module map entries every realm shares.
-        let id = u16::try_from(self.realms.len())
-            .ok()
-            .filter(|&id| id != crate::module::ANY_REALM)
-            .ok_or(Exn::OutOfMemory)?;
+        let id = match self.free_realms.last() {
+            Some(&id) => id,
+            None => u16::try_from(self.realms.len())
+                .ok()
+                .filter(|&id| id != crate::module::ANY_REALM)
+                .ok_or(Exn::OutOfMemory)?,
+        };
         self.realms.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+        // The collector allocates nothing when it frees realms.
+        let room = self.realms.len() + 1 - self.free_realms.len();
+        self.free_realms
+            .try_reserve(room)
+            .map_err(|_| Exn::OutOfMemory)?;
         let mut realm = crate::builtins::create_realm(&mut self.heap, id)?;
         // An agent has one job queue, whichever realm queues a job.
         realm.job_queue = self.realm.job_queue;
-        self.realms.push(Some(InactiveRealm {
+        let entry = Some(InactiveRealm {
             realm,
             global_names: GlobalNames::default(),
-        }));
+        });
+        match self.realms.get_mut(usize::from(id)) {
+            Some(slot) => {
+                *slot = entry;
+                self.free_realms.pop();
+            }
+            None => self.realms.push(entry),
+        }
         Ok(id)
     }
 
@@ -329,11 +356,7 @@ impl Vm {
     /// host gave no script.
     pub(crate) fn host_create_realm(&mut self) -> VmResult<Value> {
         let id = self.create_realm()?;
-        let caller = self.realm_id;
-        self.enter_realm(id);
-        let result = self.set_up_host_realm();
-        self.enter_realm(caller);
-        result
+        self.in_realm(id, Self::set_up_host_realm)
     }
 
     fn set_up_host_realm(&mut self) -> VmResult<Value> {
