@@ -9,6 +9,7 @@ use std::rc::Rc;
 
 use crate::string::{FastMap, IdMap, JsStr};
 use crate::value::{ObjRef, StrRef, Value};
+use core::cell::Cell;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Atom(pub u32);
@@ -1539,7 +1540,25 @@ impl Held {
     }
 }
 
+/// What a search through a shape found that went past its newest keys, such as a method of a
+/// prototype with many. A shape never changes, so this holds until its number is used again.
+#[derive(Clone, Copy)]
+struct FarKey {
+    shape: u32,
+    key: Atom,
+    found: Option<(u32, u8)>,
+}
+
+impl FarKey {
+    const NONE: Self = Self {
+        shape: ROOT_SHAPE,
+        key: Atom(u32::MAX),
+        found: None,
+    };
+}
+
 pub struct Heap {
+    far_keys: [Cell<FarKey>; 64],
     /// What the next collection must leave where it is.
     held: Held,
     objects: Vec<Object>,
@@ -1723,6 +1742,7 @@ impl Heap {
                 transitions: Transitions::None,
             }],
             free_shapes: Vec::new(),
+            far_keys: [const { Cell::new(FarKey::NONE) }; 64],
             swept_names: 0,
             sweep_due: false,
             allocated_since_sweep: 0,
@@ -2396,7 +2416,32 @@ impl Heap {
 
     // ------------------------------------------------------------------ named properties
 
-    fn shape_lookup(&self, mut shape: u32, key: Atom) -> Option<(u32, u8)> {
+    fn shape_lookup(&self, shape: u32, key: Atom) -> Option<(u32, u8)> {
+        const NEAR: usize = 8;
+        let mut at = shape;
+        for _ in 0..NEAR {
+            if at == ROOT_SHAPE {
+                return None;
+            }
+            let node = self.shapes.get(at as usize)?;
+            if node.key == key {
+                return Some((node.count - 1, node.attrs));
+            }
+            at = node.parent;
+        }
+        let place = (shape.wrapping_mul(0x9E37_79B1) ^ key.0.wrapping_mul(0x85EB_CA77)) >> 26;
+        let cached = self.far_keys.get(place as usize)?;
+        let last = cached.get();
+        if last.shape == shape && last.key == key {
+            debug_assert_eq!(last.found, self.far_lookup(at, key));
+            return last.found;
+        }
+        let found = self.far_lookup(at, key);
+        cached.set(FarKey { shape, key, found });
+        found
+    }
+
+    fn far_lookup(&self, mut shape: u32, key: Atom) -> Option<(u32, u8)> {
         while shape != ROOT_SHAPE {
             let node = self.shapes.get(shape as usize)?;
             if node.key == key {
@@ -2405,6 +2450,11 @@ impl Heap {
             shape = node.parent;
         }
         None
+    }
+
+    /// Forgets what [`Heap::shape_lookup`] found, before the number of a shape is used again.
+    fn forget_far_keys(&mut self) {
+        self.far_keys = [const { Cell::new(FarKey::NONE) }; 64];
     }
 
     fn shape_transition(&mut self, shape: u32, key: Atom, attrs: u8) -> HeapResult<u32> {
@@ -4746,6 +4796,7 @@ impl Heap {
 
         // ---- commit: nothing below fails
         roots.forget_shapes(&names);
+        self.forget_far_keys();
         self.free_shapes.clear();
         let last = names.shapes.iter().rposition(|live| *live).unwrap_or(0);
         self.shapes.truncate(last + 1);
