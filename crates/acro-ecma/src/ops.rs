@@ -10,7 +10,7 @@ use crate::heap::{
     Heap, Kind, NO_OBJECT, Object, names,
 };
 use crate::string::{
-    IdMap, JsStr, as_exact_integer, integer_digits, parse_array_index, string_to_number,
+    IdMap, JsStr, NumberText, as_exact_integer, integer_digits, parse_array_index, string_to_number,
 };
 use crate::value::{ObjRef, StrRef, Value};
 use crate::vm::{
@@ -636,7 +636,7 @@ impl Vm {
         if left.as_string().is_none() && right.as_string().is_none() {
             return self.numeric_binary(NumericOp::Add, left, right);
         }
-        if let Some(joined) = self.join_integer(left, right)? {
+        if let Some(joined) = self.join_number(left, right)? {
             return Ok(joined);
         }
         let left = self.coerce_string_value(left)?;
@@ -647,20 +647,29 @@ impl Vm {
         self.join(a, b)
     }
 
-    /// Joins a short string and an integer without making a string of the integer first. `None`
+    /// Joins a short string and a number without making a string of the number first. `None`
     /// for anything else.
-    fn join_integer(&mut self, left: Value, right: Value) -> VmResult<Option<Value>> {
+    fn join_number(&mut self, left: Value, right: Value) -> VmResult<Option<Value>> {
         let (string, number, before) = match (left.as_string(), right.as_string()) {
             (Some(string), None) => (string, right, false),
             (None, Some(string)) => (string, left, true),
             _ => return Ok(None),
         };
-        let Some(integer) = number.as_number().and_then(as_exact_integer) else {
+        let Some(number) = number.as_number() else {
             return Ok(None);
         };
-        let mut buffer = [0; 20];
-        let digits = integer_digits(integer, &mut buffer);
-        let joined = self.heap.concat_short_ascii(string, digits, before)?;
+        let joined = match as_exact_integer(number) {
+            Some(integer) => {
+                let mut buffer = [0; 20];
+                let digits = integer_digits(integer, &mut buffer);
+                self.heap.concat_short_ascii(string, digits, before)?
+            }
+            None => {
+                let text = NumberText::of(number);
+                self.heap
+                    .concat_short_ascii(string, text.as_bytes(), before)?
+            }
+        };
         Ok(joined.map(Value::string))
     }
 

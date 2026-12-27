@@ -4,6 +4,7 @@
 //! below 256, which halves memory for ASCII-heavy web text. The representation is canonical, so
 //! derived equality and hashing are JavaScript string equality.
 
+use core::fmt::Write as _;
 use core::hash::{BuildHasherDefault, Hasher};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -474,7 +475,7 @@ impl JsStr {
     pub fn from_number(value: f64) -> Self {
         match as_exact_integer(value) {
             Some(integer) => Self::Latin1(integer_digits(integer, &mut [0; 20]).into()),
-            None => Self::from_str_lossless(&number_to_string(value)),
+            None => Self::Latin1(NumberText::of(value).as_bytes().into()),
         }
     }
 
@@ -509,65 +510,153 @@ impl JsStr {
     }
 }
 
+/// The ASCII text of a number, which needs no storage of its own. It has room for the longest
+/// result of Number.prototype.toFixed: a sign, 21 digits, a point and 100 more digits.
+pub(crate) struct NumberText {
+    bytes: [u8; 128],
+    len: usize,
+}
+
+impl NumberText {
+    pub(crate) const fn new() -> Self {
+        Self {
+            bytes: [0; 128],
+            len: 0,
+        }
+    }
+
+    pub(crate) fn push(&mut self, text: &[u8]) {
+        let end = self.len + text.len();
+        if let Some(place) = self.bytes.get_mut(self.len..end) {
+            place.copy_from_slice(text);
+            self.len = end;
+        }
+    }
+
+    fn push_zeros(&mut self, count: i32) {
+        for _ in 0..count {
+            self.push(b"0");
+        }
+    }
+
+    pub(crate) fn as_bytes(&self) -> &[u8] {
+        &self.bytes[..self.len]
+    }
+
+    /// ECMA-262 Number::toString(10).
+    pub(crate) fn of(value: f64) -> Self {
+        let mut out = Self::new();
+        if value.is_nan() {
+            out.push(b"NaN");
+            return out;
+        }
+        if let Some(integer) = as_exact_integer(value) {
+            out.push(integer_digits(integer, &mut [0; 20]));
+            return out;
+        }
+        if value < 0.0 {
+            out.push(b"-");
+        }
+        if value.is_infinite() {
+            out.push(b"Infinity");
+            return out;
+        }
+        // `{:e}` prints the shortest round-tripping digits for f64: at most 17 of them, a point
+        // and the exponent.
+        let mut scientific = Self::new();
+        let _ = write!(scientific, "{:e}", value.abs());
+        let exponent = scientific.take_exponent();
+        let mut digits = scientific.as_bytes();
+        let even = even_digits_of_tie(value.abs(), digits);
+        if let Some(even) = &even {
+            digits = even.as_bytes();
+        }
+        let k = digits.len() as i32;
+        let n = exponent + 1;
+        if k <= n && n <= 21 {
+            out.push(digits);
+            out.push_zeros(n - k);
+        } else if 0 < n && n <= 21 {
+            let (integer, fraction) = digits.split_at(n as usize);
+            out.push(integer);
+            out.push(b".");
+            out.push(fraction);
+        } else if -6 < n && n <= 0 {
+            out.push(b"0.");
+            out.push_zeros(-n);
+            out.push(digits);
+        } else {
+            let (first, rest) = digits.split_at(1);
+            out.push(first);
+            if !rest.is_empty() {
+                out.push(b".");
+                out.push(rest);
+            }
+            out.push(if n - 1 < 0 { b"e-" } else { b"e+" });
+            out.push(integer_digits(i64::from(n - 1).abs(), &mut [0; 20]));
+        }
+        out
+    }
+
+    /// Leaves only the digits of what `{:e}` printed, without the point, and gives the exponent.
+    pub(crate) fn take_exponent(&mut self) -> i32 {
+        let text = self.as_bytes();
+        let end = text.iter().position(|&byte| byte == b'e');
+        let end = end.unwrap_or(text.len());
+        let exponent = core::str::from_utf8(text.get(end + 1..).unwrap_or(&[]))
+            .ok()
+            .and_then(|exponent| exponent.parse().ok())
+            .unwrap_or(0);
+        self.len = end;
+        if end > 1 {
+            self.bytes.copy_within(2..end, 1);
+            self.len -= 1;
+        }
+        exponent
+    }
+}
+
+impl core::fmt::Write for NumberText {
+    fn write_str(&mut self, text: &str) -> core::fmt::Result {
+        if text.len() > self.bytes.len() - self.len {
+            return Err(core::fmt::Error);
+        }
+        self.push(text.as_bytes());
+        Ok(())
+    }
+}
+
 /// ECMA-262 Number::toString(10).
 #[must_use]
 pub fn number_to_string(value: f64) -> String {
-    if value.is_nan() {
-        return "NaN".into();
-    }
-    if value == 0.0 {
-        return "0".into();
-    }
-    if value.is_infinite() {
-        return if value > 0.0 { "Infinity" } else { "-Infinity" }.into();
-    }
-    if let Some(integer) = as_exact_integer(value) {
-        return integer.to_string();
-    }
-    let mut out = String::new();
-    if value < 0.0 {
-        out.push('-');
-    }
-    // `{:e}` prints the shortest round-tripping digits for f64.
-    let scientific = format!("{:e}", value.abs());
-    let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
-    let mut digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
-    if let Some(even) = even_digits_of_tie(value.abs(), &digits) {
-        digits = even;
-    }
-    let exponent: i32 = exponent.parse().unwrap_or(0);
-    let k = digits.len() as i32;
-    let n = exponent + 1;
-    if k <= n && n <= 21 {
-        out.push_str(&digits);
-        out.extend(core::iter::repeat_n('0', (n - k) as usize));
-    } else if 0 < n && n <= 21 {
-        let (integer, fraction) = digits.split_at(n as usize);
-        out.push_str(integer);
-        out.push('.');
-        out.push_str(fraction);
-    } else if -6 < n && n <= 0 {
-        out.push_str("0.");
-        out.extend(core::iter::repeat_n('0', (-n) as usize));
-        out.push_str(&digits);
-    } else {
-        let (first, rest) = digits.split_at(1);
-        out.push_str(first);
-        if !rest.is_empty() {
-            out.push('.');
-            out.push_str(rest);
-        }
-        out.push('e');
-        out.push(if n - 1 < 0 { '-' } else { '+' });
-        out.push_str(&(n - 1).abs().to_string());
-    }
-    out
+    let text = NumberText::of(value);
+    text.as_bytes()
+        .iter()
+        .map(|&byte| char::from(byte))
+        .collect()
+}
+
+/// The exponent of the lowest set bit of a finite number that is not zero: the number is odd
+/// after division by two to this power.
+pub(crate) fn lowest_bit(value: f64) -> i32 {
+    let bits = value.to_bits();
+    let fraction = bits & ((1 << 52) - 1);
+    let (significand, exponent) = match (bits >> 52) as i32 & 0x7FF {
+        0 => (fraction, -1074),
+        biased => (fraction | 1 << 52, biased - 1075),
+    };
+    exponent + significand.trailing_zeros() as i32
 }
 
 /// The digits to use instead of the shortest digits `{:e}` printed, when another decimal of that
 /// length is as close to `value`. Number::toString recommends the even one of the two (ECMA-262
 /// 6.1.6.1.20, note 2), and `{:e}` takes the higher one.
-fn even_digits_of_tie(value: f64, digits: &str) -> Option<String> {
+fn even_digits_of_tie(value: f64, digits: &[u8]) -> Option<String> {
+    // Different decimals of 15 digits are different numbers, unless these are subnormal, which
+    // have too many decimal places for a tie.
+    if digits.len() <= 15 {
+        return None;
+    }
     let bits = value.to_bits();
     let fraction = bits & ((1 << 52) - 1);
     let (significand, exponent) = match (bits >> 52) as i32 {
@@ -591,7 +680,7 @@ fn even_digits_of_tie(value: f64, digits: &str) -> Option<String> {
     // Below a power of two the numbers are closer together, so the lower decimal can belong to
     // another number.
     let reads_back = format!("{even}e-{}", places - 1).parse() == Ok(value);
-    (reads_back && even != digits).then_some(even)
+    (reads_back && even.as_bytes() != digits).then_some(even)
 }
 
 /// WhiteSpace or LineTerminator (ECMA-262 12.2, 12.3): the Zs characters, the ASCII controls

@@ -8,9 +8,10 @@ use crate::heap::{
 use crate::iterator_helpers::close_with_error;
 use crate::ops::{Key, PropertyDescriptor};
 use crate::regexp_builtins::FlagName;
-use crate::string::{JsStr, Search, TextBuilder, number_to_string};
+use crate::string::{JsStr, NumberText, Search, TextBuilder, lowest_bit, number_to_string};
 use crate::value::{ObjRef, StrRef, Value};
 use crate::vm::{ErrorKind, Exn, Realm, Rounds, Vm, VmResult};
+use std::fmt::Write as _;
 use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4330,69 +4331,78 @@ fn number_radix_string(value: f64, radix: u32) -> String {
     }
 }
 
-/// Number.prototype.toFixed for a finite magnitude below 1e21. The exact binary value is rounded
-/// half up, the tie rule ECMA-262 specifies, which Rust's own formatting does not use.
-fn fixed_string(magnitude: f64, digits: usize) -> String {
-    // Every finite f64 has at most 1074 fractional digits, so this expansion is exact.
-    let exact = format!("{magnitude:.1074}");
-    let (whole, fraction) = exact.split_once('.').unwrap_or((exact.as_str(), ""));
-    let mut units: Vec<u8> = whole.bytes().chain(fraction.bytes().take(digits)).collect();
-    if fraction
-        .as_bytes()
-        .get(digits)
-        .is_some_and(|&next| next >= b'5')
-    {
-        let mut carry = true;
-        for unit in units.iter_mut().rev() {
-            if *unit == b'9' {
-                *unit = b'0';
-            } else {
-                *unit += 1;
-                carry = false;
-                break;
-            }
-        }
-        if carry {
-            units.insert(0, b'1');
-        }
+/// Number.prototype.toFixed for a finite number of magnitude below 1e21. The exact binary value is
+/// rounded half up, the tie rule ECMA-262 specifies, which Rust's own formatting does not use.
+fn fixed_text(number: f64, digits: usize) -> NumberText {
+    let magnitude = number.abs();
+    let mut text = NumberText::new();
+    if number < 0.0 {
+        text.push(b"-");
     }
-    let mut text: String = units.iter().map(|&unit| char::from(unit)).collect();
-    if digits > 0 {
-        text.insert(text.len() - digits, '.');
+    // Half of a unit of the last digit is 5^-digits / 2^(digits + 1), and the number is an odd
+    // multiple of it in a tie.
+    if magnitude == 0.0 || lowest_bit(magnitude) != -(digits as i32) - 1 {
+        let _ = write!(text, "{magnitude:.digits$}");
+        return text;
     }
+    // A tie has one more digit, so this expansion is exact.
+    let mut exact = NumberText::new();
+    let more = digits + 1;
+    let _ = write!(exact, "{magnitude:.more$}");
+    let mut units: Vec<u8> = exact.as_bytes().to_vec();
+    let next = units.pop();
+    if digits == 0 {
+        units.pop();
+    }
+    if next.is_some_and(|next| next >= b'5') && carry_one(&mut units) {
+        units.insert(0, b'1');
+    }
+    text.push(&units);
     text
 }
 
-/// The first `count` significant decimal digits of `magnitude`, rounded half up from its exact
-/// value, and the exponent of the first digit. Zero gives zeros at exponent zero.
+/// Adds one to the last digit of a decimal, and says whether a one has to go before it.
+fn carry_one(digits: &mut [u8]) -> bool {
+    for digit in digits.iter_mut().rev().filter(|digit| **digit != b'.') {
+        if *digit != b'9' {
+            *digit += 1;
+            return false;
+        }
+        *digit = b'0';
+    }
+    true
+}
+
+/// The first `count` digits of a finite magnitude, rounded half up, and the decimal exponent of
+/// the first of them.
 fn significant_digits(magnitude: f64, count: usize) -> (Vec<u8>, i32) {
     if magnitude == 0.0 {
         return (vec![b'0'; count], 0);
     }
-    // Every finite f64 has at most 1074 fractional digits, so this expansion is exact.
-    let exact = format!("{magnitude:.1074}");
-    let (whole, fraction) = exact.split_once('.').unwrap_or((exact.as_str(), ""));
-    let all: Vec<u8> = whole.bytes().chain(fraction.bytes()).collect();
-    let first = all.iter().position(|&digit| digit != b'0').unwrap_or(0);
-    let mut exponent = whole.len() as i32 - 1 - first as i32;
-    let mut digits: Vec<u8> = all[first..].iter().take(count).copied().collect();
-    digits.resize(count, b'0');
-    if all.get(first + count).is_some_and(|&next| next >= b'5') {
-        let mut carry = true;
-        for digit in digits.iter_mut().rev() {
-            if *digit == b'9' {
-                *digit = b'0';
-            } else {
-                *digit += 1;
-                carry = false;
-                break;
-            }
-        }
-        if carry {
-            digits.insert(0, b'1');
-            digits.pop();
-            exponent += 1;
-        }
+    let places = count - 1;
+    let mut text = NumberText::new();
+    let _ = write!(text, "{magnitude:.places$e}");
+    let mut exponent = text.take_exponent();
+    let mut digits = text.as_bytes().to_vec();
+    // As in `fixed_text`, for the number of decimal places that the last digit is at. It is one
+    // more if the rounding gave the number another digit. Places before the point make the
+    // condition necessary, not sufficient.
+    let last = places as i32 - exponent;
+    if ![-last - 1, -last - 2].contains(&lowest_bit(magnitude)) {
+        return (digits, exponent);
+    }
+    // At most 1074 fractional digits, so this expansion is exact.
+    let exact = format!("{magnitude:.1074e}");
+    let (mantissa, power) = exact.split_once('e').unwrap_or((&exact, "0"));
+    exponent = power.parse().unwrap_or(0);
+    digits.clear();
+    digits.extend(mantissa.bytes().filter(|&byte| byte != b'.'));
+    let up = digits.get(count).is_some_and(|&next| next >= b'5');
+    digits.truncate(count);
+    if up && carry_one(&mut digits) {
+        digits.insert(0, b'1');
+        digits.pop();
+        exponent += 1;
     }
     (digits, exponent)
 }
@@ -8561,7 +8571,7 @@ fn dispatch_native(
             if vm.realm.intl_defined {
                 return crate::intl::format_number(vm, Value::number(number), args);
             }
-            vm.alloc_string_value(JsStr::from_str_lossless(&number_to_string(number)))
+            vm.alloc_string_value(JsStr::from_number(number))
         }
         Native::NumberToExponential => {
             let number = this_number(vm, this)?;
@@ -8595,11 +8605,11 @@ fn dispatch_native(
         Native::NumberToPrecision => {
             let number = this_number(vm, this)?;
             if arg(args, 0).is_undefined() {
-                return vm.alloc_string_value(JsStr::from_str_lossless(&number_to_string(number)));
+                return vm.alloc_string_value(JsStr::from_number(number));
             }
             let precision = integer_arg(vm, args, 0)?;
             if !number.is_finite() {
-                return vm.alloc_string_value(JsStr::from_str_lossless(&number_to_string(number)));
+                return vm.alloc_string_value(JsStr::from_number(number));
             }
             if !(1.0..=100.0).contains(&precision) {
                 return Err(vm.throw_error(
@@ -8626,16 +8636,11 @@ fn dispatch_native(
                 ));
             }
             let text = if number.is_finite() && number.abs() < 1e21 {
-                let fixed = fixed_string(number.abs(), digits as usize);
-                if number < 0.0 {
-                    format!("-{fixed}")
-                } else {
-                    fixed
-                }
+                fixed_text(number, digits as usize)
             } else {
-                number_to_string(number)
+                NumberText::of(number)
             };
-            vm.alloc_string_value(JsStr::from_str_lossless(&text))
+            vm.alloc_string_value(JsStr::Latin1(text.as_bytes().into()))
         }
         Native::NumberIsFinite => Ok(Value::bool(
             arg(args, 0).as_number().is_some_and(f64::is_finite),
@@ -10912,5 +10917,162 @@ mod bootstrap_atom_cache_tests {
         let accented = builder.intern_property_name("café").expect("unicode atom");
         assert_eq!(builder.intern_property_name("café"), Ok(accented));
         assert_ne!(accented, car);
+    }
+}
+
+#[cfg(test)]
+mod number_text_tests {
+    use super::{NumberText, fixed_text, significant_digits as fast_digits};
+
+    // The definitions, from the exact decimal of every number.
+    fn fixed_string(magnitude: f64, digits: usize) -> String {
+        // Every finite f64 has at most 1074 fractional digits, so this expansion is exact.
+        let exact = format!("{magnitude:.1074}");
+        let (whole, fraction) = exact.split_once('.').unwrap_or((exact.as_str(), ""));
+        let mut units: Vec<u8> = whole.bytes().chain(fraction.bytes().take(digits)).collect();
+        if fraction
+            .as_bytes()
+            .get(digits)
+            .is_some_and(|&next| next >= b'5')
+        {
+            let mut carry = true;
+            for unit in units.iter_mut().rev() {
+                if *unit == b'9' {
+                    *unit = b'0';
+                } else {
+                    *unit += 1;
+                    carry = false;
+                    break;
+                }
+            }
+            if carry {
+                units.insert(0, b'1');
+            }
+        }
+        let mut text: String = units.iter().map(|&unit| char::from(unit)).collect();
+        if digits > 0 {
+            text.insert(text.len() - digits, '.');
+        }
+        text
+    }
+
+    fn significant_digits(magnitude: f64, count: usize) -> (Vec<u8>, i32) {
+        if magnitude == 0.0 {
+            return (vec![b'0'; count], 0);
+        }
+        // Every finite f64 has at most 1074 fractional digits, so this expansion is exact.
+        let exact = format!("{magnitude:.1074}");
+        let (whole, fraction) = exact.split_once('.').unwrap_or((exact.as_str(), ""));
+        let all: Vec<u8> = whole.bytes().chain(fraction.bytes()).collect();
+        let first = all.iter().position(|&digit| digit != b'0').unwrap_or(0);
+        let mut exponent = whole.len() as i32 - 1 - first as i32;
+        let mut digits: Vec<u8> = all[first..].iter().take(count).copied().collect();
+        digits.resize(count, b'0');
+        if all.get(first + count).is_some_and(|&next| next >= b'5') {
+            let mut carry = true;
+            for digit in digits.iter_mut().rev() {
+                if *digit == b'9' {
+                    *digit = b'0';
+                } else {
+                    *digit += 1;
+                    carry = false;
+                    break;
+                }
+            }
+            if carry {
+                digits.insert(0, b'1');
+                digits.pop();
+                exponent += 1;
+            }
+        }
+        (digits, exponent)
+    }
+
+    fn check(value: f64, digits: usize) {
+        if value < 1e21 {
+            assert_eq!(
+                fixed_text(value, digits).as_bytes(),
+                fixed_string(value, digits).as_bytes(),
+                "{value:e} with {digits} places"
+            );
+        }
+        assert_eq!(
+            fast_digits(value, digits + 1),
+            significant_digits(value, digits + 1),
+            "{digits} and one digits of {value:e}"
+        );
+    }
+
+    #[test]
+    fn rounding_agrees_with_the_exact_decimal() {
+        let ties = [
+            0.5,
+            1.5,
+            2.5,
+            9.5,
+            99.5,
+            0.25,
+            0.75,
+            1.25,
+            9.75,
+            0.125,
+            0.375,
+            1.005,
+            0.0625,
+            8.345,
+            9.999_999,
+            5e-324,
+            25.0,
+            35.0,
+            250.0,
+            950.0,
+            995.0,
+            9995.0,
+            1.45e20,
+            2.5e22,
+            f64::MAX,
+            f64::MIN_POSITIVE,
+            1e21,
+            123.456,
+            0.000_001,
+            1e-7,
+            5e20,
+            4_503_599_627_370_497.5,
+        ];
+        for value in ties {
+            for digits in (0..12).chain([15, 16, 17, 20, 21, 52, 99]) {
+                check(value, digits);
+            }
+        }
+        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+        for round in 0..4000 {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            let digits = (state % 9) as usize;
+            let any = f64::from_bits(state >> 1);
+            if any.is_finite() {
+                check(any, digits);
+            }
+            // Few binary places, which are often ties.
+            check(
+                (state >> 44) as f64 / f64::from(1u32 << (round % 12)),
+                digits,
+            );
+            // And integers with zeros at the end.
+            check((state >> 50) as f64 * 5.0 * 10f64.powi(round % 5), digits);
+        }
+    }
+
+    #[test]
+    fn the_longest_text_has_room() {
+        let text = fixed_text(-999_999_999_999_999_900_000.0, 100);
+        assert_eq!(text.as_bytes().len(), 123);
+        assert_eq!(
+            NumberText::of(-1.797_693_134_862_315_7e308)
+                .as_bytes()
+                .len(),
+            24
+        );
     }
 }
