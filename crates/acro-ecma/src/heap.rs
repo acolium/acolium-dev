@@ -3530,9 +3530,11 @@ impl Heap {
         } else {
             self.reserve_bytes(bytes, len)?;
             let start = self.object(bytes)?.elems as usize;
+            // What the run had room for before may hold old bytes. The rest of it is new, and zero.
+            let old_end = object.elem_cap().min(count).max(object.elem_len);
             if let Some(added) = self
                 .words
-                .get_mut(start + object.elem_len as usize..start + count as usize)
+                .get_mut(start + object.elem_len as usize..start + old_end as usize)
             {
                 added.fill(0);
             }
