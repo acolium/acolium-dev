@@ -1200,10 +1200,115 @@ fn shape_transition_key(key: Atom, attrs: u8) -> u64 {
 }
 
 struct Dict {
+    /// The key of each slot in the order they were added, or `GAP` where one was deleted, so that
+    /// a deletion moves nothing. The slot of a gap is undefined.
     keys: Vec<Atom>,
     /// Attribute bits for each key, parallel to `keys`.
     attrs: Vec<u8>,
-    index: IdMap<Atom, u32>,
+    /// An index of `keys`: at the place a key hashes to, or else at the first free one after it,
+    /// is its slot. Free places hold `NO_SLOT`, and at least a quarter of them are free.
+    places: Vec<u32>,
+    gaps: u32,
+}
+
+/// The key of a deleted property.
+const GAP: Atom = Atom(u32::MAX);
+const NO_SLOT: u32 = u32::MAX;
+
+/// The number of places for the index of `count` keys.
+fn places_for(count: usize) -> usize {
+    (count + count / 3 + 1).next_power_of_two().max(8)
+}
+
+impl Dict {
+    /// Bytes owned beyond this record.
+    fn bytes(&self) -> usize {
+        vec_bytes(&self.keys) + vec_bytes(&self.attrs) + vec_bytes(&self.places)
+    }
+
+    /// The properties in the order they were added.
+    fn entries(&self) -> impl Iterator<Item = (Atom, u8)> + '_ {
+        let all = self.keys.iter().copied().zip(self.attrs.iter().copied());
+        all.filter(|&(key, _)| key != GAP)
+    }
+
+    fn live(&self) -> usize {
+        self.keys.len() - self.gaps as usize
+    }
+
+    #[inline]
+    fn home(&self, key: Atom) -> usize {
+        // The high bits of the product depend on all bits of the atom.
+        let hash = u64::from(key.0.wrapping_mul(0x9E37_79B9));
+        ((hash * self.places.len() as u64) >> 32) as usize
+    }
+
+    /// Where the index has the slot of `key`, and that slot.
+    #[inline]
+    fn find(&self, key: Atom) -> Option<(usize, u32)> {
+        let mask = self.places.len().wrapping_sub(1);
+        let mut place = self.home(key);
+        loop {
+            let slot = *self.places.get(place)?;
+            if slot == NO_SLOT {
+                return None;
+            }
+            if self.keys.get(slot as usize) == Some(&key) {
+                return Some((place, slot));
+            }
+            place = (place + 1) & mask;
+        }
+    }
+
+    #[inline]
+    fn slot(&self, key: Atom) -> Option<u32> {
+        self.find(key).map(|(_, slot)| slot)
+    }
+
+    /// Enters the key at `slot`, which the index does not have yet.
+    fn enter(&mut self, slot: u32) {
+        let Some(&key) = self.keys.get(slot as usize) else {
+            return;
+        };
+        let mask = self.places.len().wrapping_sub(1);
+        let mut place = self.home(key);
+        while self.places.get(place).is_some_and(|&used| used != NO_SLOT) {
+            place = (place + 1) & mask;
+        }
+        if let Some(free) = self.places.get_mut(place) {
+            *free = slot;
+        }
+    }
+
+    /// Fills the index again, after the slots or the number of places changed.
+    fn index_all(&mut self) {
+        self.places.fill(NO_SLOT);
+        for slot in 0..self.keys.len() as u32 {
+            if self.keys[slot as usize] != GAP {
+                self.enter(slot);
+            }
+        }
+    }
+
+    /// Frees a place of the index. Entries after it that would not be found any more move up.
+    fn vacate(&mut self, mut free: usize) {
+        let mask = self.places.len() - 1;
+        let mut place = free;
+        loop {
+            place = (place + 1) & mask;
+            let slot = self.places[place];
+            if slot == NO_SLOT {
+                break;
+            }
+            let home = self.home(self.keys[slot as usize]);
+            // The entry may move unless its home lies after the free place.
+            if place.wrapping_sub(home) & mask >= place.wrapping_sub(free) & mask {
+                self.places[free] = slot;
+                free = place;
+            }
+        }
+        self.places[free] = NO_SLOT;
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -1489,7 +1594,6 @@ pub struct Heap {
 }
 
 /// Bytes of one `Atom -> u32` table entry.
-const ENTRY_BYTES: usize = core::mem::size_of::<(Atom, u32)>();
 const TRANSITION_ENTRY_BYTES: usize = core::mem::size_of::<(u64, u32)>();
 /// Control-group width and alignment of std's hash tables: 16 with SSE2, 8 elsewhere, so 16
 /// is an upper bound.
@@ -1528,8 +1632,7 @@ fn layout_bytes(buckets: usize, entry: usize) -> usize {
 }
 
 /// Table bytes after inserting one new key into a table of `capacity` holding `len` keys.
-/// These tables never hold a removed entry's tombstone (a dictionary rebuilds its index when a key
-/// is removed), so a table grows exactly when it is full.
+/// These tables never hold a removed entry's tombstone, so a table grows exactly when it is full.
 fn table_bytes_after_insert(len: usize, capacity: usize, entry: usize) -> usize {
     if len < capacity {
         table_bytes(capacity, entry)
@@ -1547,11 +1650,6 @@ fn transition_bytes(transitions: &Transitions) -> usize {
         }
         Transitions::None | Transitions::One(..) => 0,
     }
-}
-
-/// Bytes owned by a dictionary beyond its `Dict` record.
-fn dict_bytes(dict: &Dict) -> usize {
-    vec_bytes(&dict.keys) + vec_bytes(&dict.attrs) + table_bytes(dict.index.capacity(), ENTRY_BYTES)
 }
 
 fn vec_bytes<T>(vec: &Vec<T>) -> usize {
@@ -1696,7 +1794,7 @@ impl Heap {
                 .map(|shape| transition_bytes(&shape.transitions))
                 .sum::<usize>()
             + vec_bytes(&self.dicts)
-            + self.dicts.iter().map(dict_bytes).sum::<usize>()
+            + self.dicts.iter().map(Dict::bytes).sum::<usize>()
     }
 
     #[must_use]
@@ -2389,17 +2487,19 @@ impl Heap {
 
     /// Own named properties in insertion order, with their attribute bits.
     pub fn own_named(&self, object: &Object) -> HeapResult<Vec<(Atom, u8)>> {
-        let count = self.property_count(object) as usize;
         let mut out = Vec::new();
-        out.try_reserve_exact(count)
-            .map_err(|_| Fault::OutOfMemory)?;
         if object.shape & DICT_FLAG != 0 {
             let dict = self
                 .dicts
                 .get((object.shape & !DICT_FLAG) as usize)
                 .ok_or(Fault::Internal("bad dictionary"))?;
-            out.extend(dict.keys.iter().copied().zip(dict.attrs.iter().copied()));
+            out.try_reserve_exact(dict.live())
+                .map_err(|_| Fault::OutOfMemory)?;
+            out.extend(dict.entries());
         } else {
+            let count = self.slot_count(object) as usize;
+            out.try_reserve_exact(count)
+                .map_err(|_| Fault::OutOfMemory)?;
             out.resize(count, (Atom(0), ATTR_DEFAULT));
             let mut shape = object.shape;
             while shape != ROOT_SHAPE {
@@ -2427,10 +2527,7 @@ impl Heap {
             return self
                 .dicts
                 .get((object.shape & !DICT_FLAG) as usize)
-                .is_none_or(|dict| {
-                    let mut entries = dict.keys.iter().zip(&dict.attrs);
-                    entries.any(|(&key, &attrs)| listed(key, attrs))
-                });
+                .is_none_or(|dict| dict.entries().any(|(key, attrs)| listed(key, attrs)));
         }
         let mut shape = object.shape;
         while shape != ROOT_SHAPE {
@@ -2450,7 +2547,7 @@ impl Heap {
     pub fn own_property(&self, object: &Object, key: Atom) -> Option<(u32, u8)> {
         if object.shape & DICT_FLAG != 0 {
             let dict = self.dicts.get((object.shape & !DICT_FLAG) as usize)?;
-            let slot = *dict.index.get(&key)?;
+            let slot = dict.slot(key)?;
             Some((slot, *dict.attrs.get(slot as usize)?))
         } else {
             self.shape_lookup(object.shape, key)
@@ -2491,9 +2588,8 @@ impl Heap {
             .dicts
             .get_mut((object.shape & !DICT_FLAG) as usize)
             .ok_or(Fault::Internal("bad dictionary"))?;
-        let slot = *dict
-            .index
-            .get(&key)
+        let slot = dict
+            .slot(key)
             .ok_or(Fault::Internal("attributes set on an absent property"))?;
         let cell = dict
             .attrs
@@ -2503,55 +2599,93 @@ impl Heap {
         Ok(())
     }
 
-    /// Removes an own property and reports whether it was present. Later properties keep their
-    /// order and move down one slot.
+    /// Removes an own property and reports whether it was present. The others keep their order.
     pub fn remove_property(&mut self, handle: ObjRef, key: Atom) -> HeapResult<bool> {
         let object = *self.object(handle)?;
-        if self.own_slot(&object, key).is_none() {
+        let Some(slot) = self.own_slot(&object, key) else {
             return Ok(false);
-        }
+        };
         self.own_slots(handle)?;
         if object.shape & DICT_FLAG == 0 {
+            // Without its last property an object has the shape from before that was added.
+            let node = self
+                .shapes
+                .get(object.shape as usize)
+                .ok_or(Fault::Internal("bad shape"))?;
+            if node.key == key {
+                let parent = node.parent;
+                self.set_slot_value(handle, slot, Value::UNDEFINED)?;
+                self.object_mut(handle)?.shape = parent;
+                return Ok(true);
+            }
             self.convert_to_dictionary(handle)?;
         }
-        let object = *self.object(handle)?;
-        let start = object.slots as usize;
-        let old_count = {
-            let dict = self
-                .dicts
-                .get_mut((object.shape & !DICT_FLAG) as usize)
-                .ok_or(Fault::Internal("bad dictionary"))?;
-            let removed = *dict
-                .index
-                .get(&key)
-                .ok_or(Fault::Internal("missing dictionary key"))?
-                as usize;
-            let old_count = dict.keys.len();
-            dict.keys.remove(removed);
-            dict.attrs.remove(removed);
-            // Every later key moves down a slot, so the index is rebuilt in place. Clearing it
-            // rather than removing one key leaves no tombstone behind: its capacity stays that of
-            // its allocation, which the growth predictions and the byte accounting rely on.
-            let capacity = dict.index.capacity();
-            dict.index.clear();
-            dict.index.extend(
-                dict.keys
-                    .iter()
-                    .enumerate()
-                    .map(|(slot, &later)| (later, slot as u32)),
-            );
-            debug_assert_eq!(
-                dict.index.capacity(),
-                capacity,
-                "dictionary index reallocated"
-            );
-            self.slots
-                .copy_within(start + removed + 1..start + old_count, start + removed);
-            old_count
-        };
-        // The vacated last slot must not keep the moved value alive.
-        self.slots[start + old_count - 1] = Value::UNDEFINED;
+        self.set_slot_value(handle, slot, Value::UNDEFINED)?;
+        let shape = self.object(handle)?.shape;
+        let dict = self
+            .dicts
+            .get_mut((shape & !DICT_FLAG) as usize)
+            .ok_or(Fault::Internal("bad dictionary"))?;
+        let (place, _) = dict
+            .find(key)
+            .ok_or(Fault::Internal("missing dictionary key"))?;
+        dict.vacate(place);
+        dict.keys[slot as usize] = GAP;
+        dict.gaps += 1;
+        while dict.keys.last() == Some(&GAP) {
+            dict.keys.pop();
+            dict.attrs.pop();
+            dict.gaps -= 1;
+        }
+        // Every deletion pays for closing two gaps at most.
+        if dict.gaps > 8 && dict.gaps as usize > dict.keys.len() / 2 {
+            self.close_gaps(handle)?;
+        }
         Ok(true)
+    }
+
+    /// Moves the properties of a dictionary together, in their order.
+    fn close_gaps(&mut self, handle: ObjRef) -> HeapResult<()> {
+        let object = *self.object(handle)?;
+        let dict = self
+            .dicts
+            .get_mut((object.shape & !DICT_FLAG) as usize)
+            .ok_or(Fault::Internal("bad dictionary"))?;
+        let before = dict.bytes();
+        let start = object.slots as usize;
+        let run = self
+            .slots
+            .get_mut(start..start + dict.keys.len())
+            .ok_or(Fault::Internal("property slot out of range"))?;
+        let mut live = 0;
+        for slot in 0..dict.keys.len() {
+            if dict.keys[slot] != GAP {
+                dict.keys[live] = dict.keys[slot];
+                dict.attrs[live] = dict.attrs[slot];
+                run[live] = run[slot];
+                live += 1;
+            }
+        }
+        run[live..].fill(Value::UNDEFINED);
+        dict.keys.truncate(live);
+        dict.attrs.truncate(live);
+        dict.gaps = 0;
+        // What was much larger gives most of its memory back.
+        if dict.keys.capacity() / 4 > live + 16 {
+            dict.keys.shrink_to(live * 2);
+            dict.attrs.shrink_to(live * 2);
+        }
+        let places = places_for(live * 2);
+        if dict.places.len() / 4 >= places {
+            let mut fewer = Vec::new();
+            if fewer.try_reserve_exact(places).is_ok() {
+                fewer.resize(places, NO_SLOT);
+                dict.places = fewer;
+            }
+        }
+        dict.index_all();
+        self.accounted = self.accounted + dict.bytes() - before;
+        Ok(())
     }
 
     /// Own-property slot index for `key`, if present.
@@ -2559,7 +2693,7 @@ impl Heap {
     pub fn own_slot(&self, object: &Object, key: Atom) -> Option<u32> {
         if object.shape & DICT_FLAG != 0 {
             let dict = self.dicts.get((object.shape & !DICT_FLAG) as usize)?;
-            dict.index.get(&key).copied()
+            dict.slot(key)
         } else {
             self.shape_lookup(object.shape, key).map(|(slot, _)| slot)
         }
@@ -2616,7 +2750,7 @@ impl Heap {
     #[cold]
     #[inline(never)]
     fn own_slots(&mut self, handle: ObjRef) -> HeapResult<()> {
-        let count = self.property_count(self.object(handle)?);
+        let count = self.slot_count(self.object(handle)?);
         self.ensure_slot_capacity(handle, count)
     }
 
@@ -2637,7 +2771,8 @@ impl Heap {
 
     /// A shared shape only gains properties as its parent chain grows. Thus a
     /// cached *own data* slot remains at the same index in a descendant shape.
-    /// Attribute changes and deletes switch the object to dictionary mode.
+    /// Attribute changes switch the object to dictionary mode, and so do deletes, except of the
+    /// last property, which give the object its former shape.
     /// Limit this check to three extensions: an unrelated polymorphic receiver
     /// must not turn a cache miss into an unbounded shape-ancestry walk.
     #[inline]
@@ -2666,7 +2801,9 @@ impl Heap {
         shape == ancestor
     }
 
-    fn property_count(&self, object: &Object) -> u32 {
+    /// The number of slots an object uses: one for each named property, and for each gap that a
+    /// deletion left in a dictionary.
+    fn slot_count(&self, object: &Object) -> u32 {
         if object.shape & DICT_FLAG != 0 {
             self.dicts
                 .get((object.shape & !DICT_FLAG) as usize)
@@ -2681,7 +2818,11 @@ impl Heap {
     /// Read-only, allocation-free property introspection for conservative
     /// built-in fast-path guards. It never creates a name or changes a shape.
     pub(crate) fn has_named_properties(&self, object: &Object) -> bool {
-        self.property_count(object) != 0
+        if object.shape & DICT_FLAG != 0 {
+            let dict = self.dicts.get((object.shape & !DICT_FLAG) as usize);
+            return dict.is_some_and(|dict| dict.live() != 0);
+        }
+        object.shape != ROOT_SHAPE
     }
 
     pub(crate) fn has_indexed_named_property(&self, object: &Object) -> HeapResult<bool> {
@@ -2698,7 +2839,7 @@ impl Heap {
                 .dicts
                 .get((object.shape & !DICT_FLAG) as usize)
                 .ok_or(Fault::Internal("bad dictionary"))?;
-            return Ok(dict.keys.iter().copied().any(numeric));
+            return Ok(dict.entries().any(|(key, _)| numeric(key)));
         }
         let mut shape = object.shape;
         while shape != ROOT_SHAPE {
@@ -2760,7 +2901,7 @@ impl Heap {
             .ok_or(Fault::OutOfMemory)?;
         let used = self.used_bytes();
         self.accounted += reserve(&mut self.slots, new_cap as usize, used, self.limit)?;
-        let live = self.property_count(&object) as usize;
+        let live = self.slot_count(&object) as usize;
         let from = object.slots as usize;
         self.slots.extend_from_within(from..from + live);
         self.slots.resize(end, Value::UNDEFINED);
@@ -2943,11 +3084,22 @@ impl Heap {
         self.allocated = true;
         let object = *self.object(handle)?;
         self.note_restriction(&object, key, attrs);
-        let count = self.property_count(&object);
+        let mut count = self.slot_count(&object);
         if object.shape & DICT_FLAG == 0 && count >= DICTIONARY_THRESHOLD {
             self.convert_to_dictionary(handle)?;
         }
         let object = *self.object(handle)?;
+        if object.shape & DICT_FLAG != 0 {
+            let dict = self.dicts.get((object.shape & !DICT_FLAG) as usize);
+            // Closing the gaps makes as much room as growing by the fourth part.
+            if dict.is_some_and(|dict| {
+                dict.keys.len() == dict.keys.capacity()
+                    && dict.gaps as usize > dict.keys.len() / 4 + 4
+            }) {
+                self.close_gaps(handle)?;
+                count = self.slot_count(&object);
+            }
+        }
         self.ensure_slot_capacity(handle, count + 1)?;
         if object.shape & DICT_FLAG != 0 {
             let index = (object.shape & !DICT_FLAG) as usize;
@@ -2955,14 +3107,17 @@ impl Heap {
                 .dicts
                 .get(index)
                 .ok_or(Fault::Internal("bad dictionary"))?;
-            let before = dict_bytes(dict);
+            let before = dict.bytes();
             let keys_cap = if dict.keys.len() < dict.keys.capacity() {
                 dict.keys.capacity()
             } else {
                 dict.keys.capacity().saturating_mul(2).max(4)
             };
+            let places = places_for(dict.live() + 1).max(dict.places.len());
+            let more_places = places != dict.places.len();
+            // The larger index replaces the old one, but both exist for a moment.
             let after = keys_cap * (core::mem::size_of::<Atom>() + core::mem::size_of::<u8>())
-                + table_bytes_after_insert(dict.index.len(), dict.index.capacity(), ENTRY_BYTES);
+                + places * core::mem::size_of::<u32>();
             self.charge(after - before)?;
             let dict = self
                 .dicts
@@ -2975,11 +3130,22 @@ impl Heap {
             dict.attrs
                 .try_reserve_exact(keys_cap - len)
                 .map_err(|_| Fault::OutOfMemory)?;
-            dict.index.try_reserve(1).map_err(|_| Fault::OutOfMemory)?;
+            let mut larger = Vec::new();
+            if more_places {
+                larger
+                    .try_reserve_exact(places)
+                    .map_err(|_| Fault::OutOfMemory)?;
+                larger.resize(places, NO_SLOT);
+            }
             dict.keys.push(key);
             dict.attrs.push(attrs);
-            dict.index.insert(key, count);
-            let now = dict_bytes(dict);
+            if more_places {
+                dict.places = larger;
+                dict.index_all();
+            } else {
+                dict.enter(count);
+            }
+            let now = dict.bytes();
             debug_assert!(now <= after, "dictionary outgrew its charge");
             self.accounted = self.accounted + now - before;
         } else {
@@ -3019,12 +3185,12 @@ impl Heap {
 
     fn convert_to_dictionary(&mut self, handle: ObjRef) -> HeapResult<()> {
         let object = *self.object(handle)?;
-        let count = self.property_count(&object) as usize;
+        let count = self.slot_count(&object) as usize;
         // The dictionary payload and any growth of the dictionary list are one allocation.
         // Check before building the key table, so a failing conversion allocates nothing.
         let bytes = count
             .checked_mul(core::mem::size_of::<Atom>() + core::mem::size_of::<u8>())
-            .and_then(|keys| keys.checked_add(layout_bytes(buckets_for(count), ENTRY_BYTES)))
+            .and_then(|keys| keys.checked_add(places_for(count) * core::mem::size_of::<u32>()))
             .ok_or(Fault::OutOfMemory)?;
         let used_with_payload = self.charged_total(bytes)?;
         let mut keys = Vec::new();
@@ -3048,16 +3214,20 @@ impl Heap {
             }
             shape = node.parent;
         }
-        let mut index = IdMap::default();
-        index.try_reserve(count).map_err(|_| Fault::OutOfMemory)?;
-        index.extend(
-            keys.iter()
-                .enumerate()
-                .map(|(slot, &key)| (key, slot as u32)),
-        );
-        let dict = Dict { keys, attrs, index };
-        debug_assert!(dict_bytes(&dict) <= bytes, "dictionary outgrew its charge");
-        let bytes = dict_bytes(&dict);
+        let mut places = Vec::new();
+        places
+            .try_reserve_exact(places_for(count))
+            .map_err(|_| Fault::OutOfMemory)?;
+        places.resize(places_for(count), NO_SLOT);
+        let mut dict = Dict {
+            keys,
+            attrs,
+            places,
+            gaps: 0,
+        };
+        dict.index_all();
+        debug_assert!(dict.bytes() <= bytes, "dictionary outgrew its charge");
+        let bytes = dict.bytes();
         self.accounted += reserve(&mut self.dicts, 1, used_with_payload, self.limit)?;
         self.accounted += bytes;
         let dict_index = u32::try_from(self.dicts.len()).map_err(|_| Fault::OutOfMemory)?;
@@ -4334,7 +4504,7 @@ impl Heap {
     fn mark_keys(&self, object: &Object, symbols: &mut LiveSymbols) {
         if object.shape & DICT_FLAG != 0 {
             if let Some(dict) = self.dicts.get((object.shape & !DICT_FLAG) as usize) {
-                dict.keys.iter().for_each(|&key| symbols.atom(key));
+                dict.entries().for_each(|(key, _)| symbols.atom(key));
             }
             return;
         }
@@ -4444,7 +4614,7 @@ impl Heap {
             }
         }
         for dict in &self.dicts {
-            for &key in &dict.keys {
+            for (key, _) in dict.entries() {
                 names.atom(key);
             }
         }
@@ -4873,19 +5043,6 @@ mod tests {
     /// std's table policy fails here instead of drifting the accounting silently.
     #[test]
     fn table_growth_predictions_match_std() {
-        let mut map: IdMap<Atom, u32> = IdMap::default();
-        for key in 0..5000 {
-            let predicted = table_bytes_after_insert(map.len(), map.capacity(), ENTRY_BYTES);
-            map.try_reserve(1).expect("reserve");
-            map.insert(Atom(key), key);
-            assert_eq!(
-                table_bytes(map.capacity(), ENTRY_BYTES),
-                predicted,
-                "key {key}"
-            );
-        }
-        // Transition keys now include descriptor flags, so they use a wider entry
-        // layout than the ordinary dictionary's atom-to-slot table.
         let mut transitions: IdMap<u64, u32> = IdMap::default();
         for key in 0..5000 {
             let predicted = table_bytes_after_insert(
@@ -4902,11 +5059,11 @@ mod tests {
             );
         }
         for count in 0..2000 {
-            let mut map: IdMap<Atom, u32> = IdMap::default();
+            let mut map: IdMap<u64, u32> = IdMap::default();
             map.try_reserve(count).expect("reserve");
             assert_eq!(
-                table_bytes(map.capacity(), ENTRY_BYTES),
-                layout_bytes(buckets_for(count), ENTRY_BYTES),
+                table_bytes(map.capacity(), TRANSITION_ENTRY_BYTES),
+                layout_bytes(buckets_for(count), TRANSITION_ENTRY_BYTES),
                 "count {count}"
             );
         }
@@ -5509,6 +5666,74 @@ mod tests {
             }
             for &key in &keys {
                 assert_eq!(heap.get_own(object, key).expect("get"), Some(Value::TRUE));
+            }
+        }
+    }
+
+    /// Random additions, deletions and collections give the same properties in the same order as
+    /// a plain list, and the gaps never outnumber the properties by much.
+    #[test]
+    fn dictionary_gaps_keep_order_and_accounting() {
+        let mut random = 12345_u32;
+        let mut next = |below: u32| {
+            random ^= random << 13;
+            random ^= random >> 17;
+            random ^= random << 5;
+            random % below
+        };
+        for range in [3, 20, 90, 400, 3000] {
+            let mut heap = Heap::new(1 << 24);
+            let object = heap
+                .alloc_object(Value::NULL, Kind::Ordinary)
+                .expect("alloc");
+            let mut roots = VecRoots(vec![Value::object(object)]);
+            let mut model: Vec<(u32, u32)> = Vec::new();
+            for step in 0..6000 {
+                let object = roots.0[0].as_object().expect("object");
+                let number = next(range);
+                let key = heap.intern_str(&format!("k{number}")).expect("intern");
+                let place = model.iter().position(|&(key, _)| key == number);
+                // Whole phases of mostly adding and mostly deleting.
+                if next(10) < if step / 1000 % 2 == 0 { 2 } else { 8 } {
+                    let removed = heap.remove_property(object, key).expect("remove");
+                    assert_eq!(removed, place.is_some());
+                    if let Some(place) = place {
+                        model.remove(place);
+                    }
+                } else if place.is_none() {
+                    heap.add_property(object, key, Value::number(f64::from(step)))
+                        .expect("add");
+                    model.push((number, step));
+                }
+                assert_eq!(heap.accounted, heap.recount(), "step {step}");
+                if step % 500 == 499 {
+                    heap.sweep_names_next();
+                    heap.collect(&mut roots).expect("collect");
+                }
+                if step % 50 == 0 || range < 90 {
+                    let object = *heap
+                        .object(roots.0[0].as_object().expect("object"))
+                        .expect("record");
+                    let slots = heap.slot_count(&object) as usize;
+                    assert!(slots <= 2 * model.len() + 9, "{slots} slots");
+                    let now: Vec<(String, f64)> = heap
+                        .own_named(&object)
+                        .expect("names")
+                        .iter()
+                        .map(|&(key, _)| {
+                            let (slot, _) = heap.own_property(&object, key).expect("indexed");
+                            let value = heap.slot_value(&object, slot).expect("value");
+                            let name = heap.atoms.name(key).expect("name").to_rust_string();
+                            (name, value.as_number().expect("number"))
+                        })
+                        .collect();
+                    let expected: Vec<(String, f64)> = model
+                        .iter()
+                        .map(|&(key, value)| (format!("k{key}"), f64::from(value)))
+                        .collect();
+                    assert_eq!(now, expected, "step {step}");
+                    assert_eq!(heap.has_named_properties(&object), !model.is_empty());
+                }
             }
         }
     }
