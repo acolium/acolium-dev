@@ -382,40 +382,20 @@ impl Vm {
         }
     }
 
-    /// When `handler` is the await reaction of an async function (not of an async generator)
-    /// of the current realm, with no derived promise to settle: its coroutine, and whether it
-    /// is the rejection reaction.
-    fn async_function_reaction(&mut self, handler: Value) -> VmResult<Option<(ObjRef, bool)>> {
+    /// The body that awaits as `handler`, if it is one, with the realm it runs in.
+    fn awaiting_body(&mut self, handler: Value) -> VmResult<Option<(ObjRef, u16)>> {
         let Some(object) = handler.as_object() else {
             return Ok(None);
         };
-        let Kind::Bound { data } = self.heap.object(object)?.kind else {
-            return Ok(None);
-        };
-        let data = ObjRef(data);
-        let Some(target) = self.array_entry(data, 0)?.as_object() else {
-            return Ok(None);
-        };
-        let Kind::Native(id, realm) = self.heap.object(target)?.kind else {
-            return Ok(None);
-        };
-        let rejected = if id == Native::AsyncFulfilled as u16 {
-            false
-        } else if id == Native::AsyncRejected as u16 {
-            true
-        } else {
-            return Ok(None);
-        };
-        if realm != self.realm_id {
+        if !matches!(
+            self.heap.object(object)?.kind,
+            Kind::Generator { .. } | Kind::AsyncGenerator { .. }
+        ) {
             return Ok(None);
         }
-        let Some(coroutine) = self.array_entry(data, 2)?.as_object() else {
-            return Ok(None);
-        };
-        if crate::async_generator::is_async_generator(self, coroutine) {
-            return Ok(None);
-        }
-        Ok(Some((coroutine, rejected)))
+        let record = self.generator_record(object)?;
+        let callee = self.array_entry(record, crate::generator::CALLEE)?;
+        Ok(Some((object, self.function_realm(callee)?)))
     }
 
     fn run_job(&mut self, job: ObjRef) -> VmResult<()> {
@@ -438,20 +418,22 @@ impl Vm {
             }
             return Ok(());
         }
-        // An async function's await reaction steps its body here, where it may collect.
-        // Like the native handler's call: a throw has no derived promise to reject.
-        if self.gc_inhibit == 0 && derived.is_undefined() {
-            if let Some((coroutine, rejected)) = self.async_function_reaction(handler)? {
-                let resume = if rejected {
-                    crate::generator::Resume::Throw
-                } else {
-                    crate::generator::Resume::Next
-                };
-                if let Err(error) = self.step_async_with(coroutine, resume, argument, 0) {
-                    self.thrown_value(error)?;
-                }
-                return Ok(());
+        // An async function's body is stepped here, where it may collect. Nothing hears of an
+        // error that it does not catch itself.
+        if let Some((body, realm)) = self.awaiting_body(handler)? {
+            let rejected = kind == REJECT_REACTION;
+            let resume = |vm: &mut Self, inhibit| {
+                crate::generator::resume_awaiting(vm, body, argument, rejected, inhibit)
+            };
+            let resumed = if realm == self.realm_id {
+                resume(self, u32::from(self.gc_inhibit != 0))
+            } else {
+                self.in_realm(realm, |vm| resume(vm, 1))
+            };
+            if let Err(error) = resumed {
+                self.thrown_value(error)?;
             }
+            return Ok(());
         }
         let outcome = if handler.is_undefined() {
             if kind == REJECT_REACTION {

@@ -305,8 +305,6 @@ pub(crate) enum Native {
     PromiseFinallyCatch,
     PromiseValueThunk,
     PromiseThrower,
-    AsyncFulfilled,
-    AsyncRejected,
     PromiseAll,
     PromiseRace,
     PromiseAllSettled,
@@ -642,7 +640,7 @@ pub(crate) enum Native {
     RegExpLegacyParen9,
 }
 
-const ALL: [Native; 623] = [
+const ALL: [Native; 621] = [
     Native::Noop,
     Native::ObjectCtor,
     Native::ObjectToString,
@@ -931,8 +929,6 @@ const ALL: [Native; 623] = [
     Native::PromiseFinallyCatch,
     Native::PromiseValueThunk,
     Native::PromiseThrower,
-    Native::AsyncFulfilled,
-    Native::AsyncRejected,
     Native::PromiseAll,
     Native::PromiseRace,
     Native::PromiseAllSettled,
@@ -1768,8 +1764,6 @@ pub(crate) fn native_length(native: Native) -> u8 {
         | Native::PromiseRejectFunction
         | Native::PromiseFinallyThen
         | Native::PromiseFinallyCatch
-        | Native::AsyncFulfilled
-        | Native::AsyncRejected
         | Native::AsyncGeneratorNext
         | Native::AsyncGeneratorReturn
         | Native::AsyncGeneratorThrow
@@ -9147,8 +9141,6 @@ fn dispatch_native(
         Native::PromiseAllSettledRejected => {
             crate::promise::element(vm, args, crate::promise::Element::Rejected)
         }
-        Native::AsyncFulfilled => crate::generator::async_resumed(vm, args, false),
-        Native::AsyncRejected => crate::generator::async_resumed(vm, args, true),
         Native::AsyncGeneratorNext => {
             crate::async_generator::request(vm, this, crate::generator::Resume::Next, arg(args, 0))
         }

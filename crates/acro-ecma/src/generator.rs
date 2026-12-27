@@ -2,7 +2,7 @@
 //! saves the frame into a record on the new generator and returns it. `next`, `throw` and
 //! `return` restore that frame, and `Yield` saves it again.
 
-use crate::builtins::{Native, arg, iter_result, new_array};
+use crate::builtins::{iter_result, new_array};
 use crate::heap::{ATTR_WRITABLE, Kind, NO_OBJECT, names};
 use crate::promise::{REJECTED, resolve_value};
 use crate::value::{ObjRef, Value};
@@ -18,7 +18,7 @@ pub const DONE: u32 = 3;
 /// registers of the frame.
 const PC: u32 = 0;
 const ENV: u32 = 1;
-const CALLEE: u32 = 2;
+pub(crate) const CALLEE: u32 = 2;
 const REGISTERS: u32 = 3;
 
 /// How a generator is resumed.
@@ -376,37 +376,33 @@ impl Vm {
             .as_object()
             .ok_or(Exn::Internal("await outside an async body"))?;
         let promise = resolve_value(self, value)?;
-        let on_fulfilled = self.bound_native(
-            Native::AsyncFulfilled,
-            Value::UNDEFINED,
-            &[Value::object(coroutine)],
-        )?;
-        let on_rejected = self.bound_native(
-            Native::AsyncRejected,
-            Value::UNDEFINED,
-            &[Value::object(coroutine)],
-        )?;
-        self.perform_then(promise, on_fulfilled, on_rejected, Value::UNDEFINED)?;
+        // The job that resumes the body tells by its kind how the promise settled.
+        let coroutine = Value::object(coroutine);
+        self.perform_then(promise, coroutine, coroutine, Value::UNDEFINED)?;
         self.awaiting = true;
         self.suspend_generator(frame, frame_size)
     }
 }
 
-/// The handler an awaited promise calls. Its bound value is the coroutine, and its argument is
-/// the fulfilment value or the rejection reason.
-pub(crate) fn async_resumed(vm: &mut Vm, args: &[Value], rejected: bool) -> VmResult<Value> {
-    let coroutine = arg(args, 0)
-        .as_object()
-        .ok_or(Exn::Internal("async coroutine"))?;
+/// Resumes the async function or async generator `coroutine` with the outcome of the promise that
+/// it awaits. `inhibit` is as for [`Vm::step_async_with`].
+pub(crate) fn resume_awaiting(
+    vm: &mut Vm,
+    coroutine: ObjRef,
+    outcome: Value,
+    rejected: bool,
+    inhibit: u32,
+) -> VmResult<()> {
     if crate::async_generator::is_async_generator(vm, coroutine) {
-        crate::async_generator::await_settled(vm, coroutine, arg(args, 1), rejected)?;
-        return Ok(Value::UNDEFINED);
+        vm.gc_inhibit += 1;
+        let settled = crate::async_generator::await_settled(vm, coroutine, outcome, rejected);
+        vm.gc_inhibit -= 1;
+        return settled;
     }
     let resume = if rejected {
         Resume::Throw
     } else {
         Resume::Next
     };
-    vm.step_async(coroutine, resume, arg(args, 1))?;
-    Ok(Value::UNDEFINED)
+    vm.step_async_with(coroutine, resume, outcome, inhibit)
 }
