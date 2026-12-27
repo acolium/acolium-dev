@@ -10412,7 +10412,9 @@ fn dispatch_native(
                     let object = object.as_object().ok_or(Exn::Internal("assign source"))?;
                     // The string keys come before the symbols, and each key's enumerability is
                     // read when its turn comes.
-                    for key in vm.own_keys(object)? {
+                    let keys = vm.own_keys(object)?;
+                    vm.root_keys(&keys)?;
+                    for key in keys {
                         let value = vm.native_roots[source];
                         let object = value.as_object().ok_or(Exn::Internal("assign source"))?;
                         let enumerable = own_descriptor(vm, object, key)?
@@ -10427,6 +10429,7 @@ fn dispatch_native(
                         vm.set_keyed_throwing(vm.native_roots[at], name, value)?;
                         vm.collect_between();
                     }
+                    vm.native_roots.truncate(source + 1);
                 }
                 Ok(vm.native_roots[at])
             })

@@ -1516,17 +1516,26 @@ pub(crate) struct Held {
     dicts: u32,
     /// The serial number of the last code, which the virtual machine gives.
     pub(crate) codes: u32,
-    /// Whether every name stays, for native code that has a list of property keys.
-    names: bool,
+    /// The number of compiled patterns, which the virtual machine gives.
+    pub(crate) regexps: u32,
+    names: HeldNames,
     /// The heap's triggers when this was replaced. Collections for a nested script cannot free
     /// what its callers left behind, so what they find alive says nothing about the callers.
-    triggers: (usize, usize),
+    /// The last two are for names.
+    triggers: [usize; 4],
+}
+
+/// The part of `Held` for names: those with atoms and shapes below these numbers stay.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct HeldNames {
+    atoms: u32,
+    shapes: u32,
 }
 
 impl Held {
     pub(crate) fn is_any(&self) -> bool {
         // The realm's own objects always exist by the time script runs.
-        self.objects != 0 || self.names
+        self.objects != 0 || self.names.atoms != 0
     }
 }
 
@@ -3713,7 +3722,7 @@ impl Heap {
 
     /// Holds everything that exists now, until [`Heap::restore_held`] gets the result.
     #[inline]
-    pub(crate) fn hold_existing(&mut self, codes: u32) -> Held {
+    pub(crate) fn hold_existing(&mut self, codes: u32, regexps: u32) -> Held {
         let held = Held {
             objects: self.objects.len() as u32,
             envs: self.envs.len() as u32,
@@ -3723,8 +3732,9 @@ impl Heap {
             words: self.words.len() as u32,
             dicts: self.dicts.len() as u32,
             codes,
-            names: true,
-            triggers: (0, 0),
+            regexps,
+            names: self.names_now(),
+            triggers: [0; 4],
         };
         self.hold(held)
     }
@@ -3732,21 +3742,39 @@ impl Heap {
     /// As [`Heap::hold_existing`], but adds only the names to what is held already.
     pub(crate) fn hold_names(&mut self) -> Held {
         self.hold(Held {
-            names: true,
+            names: self.names_now(),
             ..self.held
         })
     }
 
     #[inline]
+    fn names_now(&self) -> HeldNames {
+        HeldNames {
+            atoms: self.atoms.names.len() as u32,
+            shapes: self.shapes.len() as u32,
+        }
+    }
+
+    #[inline]
     fn hold(&mut self, held: Held) -> Held {
-        self.held.triggers = (self.gc_threshold, self.full_threshold);
+        self.held.triggers = [
+            self.gc_threshold,
+            self.full_threshold,
+            self.swept_names,
+            self.uncounted_bytes,
+        ];
         core::mem::replace(&mut self.held, held)
     }
 
     #[inline]
     pub(crate) fn restore_held(&mut self, held: Held) {
         self.held = held;
-        (self.gc_threshold, self.full_threshold) = held.triggers;
+        [
+            self.gc_threshold,
+            self.full_threshold,
+            self.swept_names,
+            self.uncounted_bytes,
+        ] = held.triggers;
         // The caller decides at its next safepoint with its own triggers.
         self.allocated = true;
     }
@@ -4459,10 +4487,7 @@ impl Heap {
         drop(forwarding);
         self.collections += 1;
         self.weak_symbols = weak_symbols.get();
-        // Native code may hold a name that nothing else uses any more.
-        if !held.is_any() {
-            self.sweep_names(roots, used_before);
-        }
+        self.sweep_names(roots, used_before);
         self.uncounted_bytes = self.uncounted_bytes_now();
         Ok(None)
     }
@@ -4491,12 +4516,8 @@ impl Heap {
         }
         // From here on this says whether the keys of a shape are marked.
         symbols.names.shapes.fill(false);
-        let certain = if self.held.is_any() {
-            count
-        } else {
-            self.atoms.built_in
-        };
-        symbols.names.atoms[..certain].fill(true);
+        let certain = self.atoms.built_in.max(self.held.names.atoms as usize);
+        symbols.names.atoms[..certain.min(count)].fill(true);
         Ok(symbols)
     }
 
@@ -4594,6 +4615,24 @@ impl Heap {
             .map_err(|_| Fault::OutOfMemory)?;
         // ---- mark. A collection has just run, so every cell belongs to something alive.
         roots.visit_names(&mut names);
+        // Native code may hold a name that nothing else uses any more. A free place stays free.
+        for (live, kind) in names.atoms[..]
+            .iter_mut()
+            .zip(&self.atoms.kinds)
+            .take(self.held.names.atoms as usize)
+        {
+            *live |= *kind != FREE;
+        }
+        for live in names
+            .shapes
+            .iter_mut()
+            .take(self.held.names.shapes as usize)
+        {
+            *live = true;
+        }
+        for &free in &self.free_shapes {
+            names.shapes[free as usize] = false;
+        }
         for atom in self.atoms.registry.values() {
             names.atom(*atom);
         }

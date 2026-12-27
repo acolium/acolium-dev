@@ -1342,7 +1342,8 @@ impl Vm {
         result
     }
 
-    /// As [`Vm::with_roots`], for a body that also has a list of property keys.
+    /// As [`Vm::with_roots`], for a body that also has property keys from before. Those it
+    /// gets later must be among the roots, for which there is [`Vm::root_keys`].
     pub(crate) fn with_roots_and_names<T>(
         &mut self,
         values: &[Value],
@@ -1352,6 +1353,19 @@ impl Vm {
         let result = self.with_roots(values, body);
         self.heap.restore_held(held);
         result
+    }
+
+    /// Adds `keys` to the roots of [`Vm::with_roots`], so that their names stay.
+    pub(crate) fn root_keys(&mut self, keys: &[Key]) -> VmResult<()> {
+        self.native_roots
+            .try_reserve(keys.len())
+            .map_err(|_| Exn::OutOfMemory)?;
+        self.native_roots
+            .extend(keys.iter().filter_map(|key| match key {
+                Key::Atom(atom) => Some(Value::symbol(atom.0)),
+                _ => None,
+            }));
+        Ok(())
     }
 
     /// A point between the steps of a loop in [`Vm::with_roots`] that runs script indirectly,
@@ -1750,10 +1764,7 @@ impl Vm {
             for &target in &self.kept_alive {
                 self.kept_lookup.insert(target);
             }
-            // Native code may hold the place of an entry, and freeing one moves others.
-            if !self.heap.held().is_any() {
-                self.reclaim_unused_regexps();
-            }
+            self.reclaim_unused_regexps();
             self.reclaim_shared_blocks();
             // Deep but short-lived recursive calls can leave native vectors
             // near their peak capacity long after all frames have returned.
@@ -1823,6 +1834,10 @@ impl Vm {
             return;
         }
         live.resize(count, false);
+        // Native code may hold the place of an entry. Those before it stay too, so it is the same
+        // afterwards.
+        let held = (self.heap.held().regexps as usize).min(count);
+        live[..held].fill(true);
         for index in self.heap.live_regexp_indices() {
             let Some(flag) = live.get_mut(index as usize) else {
                 // An inconsistent heap/cache must never be partially rewritten.
@@ -3208,8 +3223,10 @@ impl Vm {
         thrown: Option<Value>,
     ) -> VmResult<Value> {
         // Native callers may hold raw values. The host's calls hold none.
-        let held = (self.gc_inhibit > self.script_inhibit)
-            .then(|| self.heap.hold_existing(self.code_serial));
+        let held = (self.gc_inhibit > self.script_inhibit).then(|| {
+            self.heap
+                .hold_existing(self.code_serial, self.regexp_entries.len() as u32)
+        });
         self.script_entries = self.script_entries.wrapping_add(1);
         let script_inhibit = core::mem::replace(&mut self.script_inhibit, self.gc_inhibit);
         // The frames may run in other realms; the caller continues in its own.

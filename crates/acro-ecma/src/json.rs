@@ -453,6 +453,7 @@ fn internalize(
         } else {
             enumerable_keys(vm, object)?
         };
+        vm.root_keys(&keys)?;
         for child in keys {
             let child_source = member_source(vm, source, at + 1, vm.native_roots[place], child)?;
             let revived = internalize(vm, at, place, child, text, child_source)?;
@@ -465,6 +466,7 @@ fn internalize(
                 vm.define_property(object, child, data(revived))?;
             }
         }
+        vm.native_roots.truncate(place + 1);
     }
     let context = vm
         .heap
@@ -595,30 +597,18 @@ fn append_quoted_key(vm: &Vm, key: Key, out: &mut Vec<u16>) -> VmResult<()> {
 
 /// The state of one JSON.stringify call.
 struct Serializer {
-    /// The place in the roots of the replacer, which is undefined when there is none. The objects
-    /// being serialized follow it.
+    /// The place in the roots of the replacer, which is undefined when there is none.
     replacer: usize,
+    /// The places in the roots of the objects being serialized. Their keys follow them there.
+    open: Vec<usize>,
     property_list: Option<Vec<Key>>,
     gap: Vec<u16>,
     indent: Vec<u16>,
-    /// Atom names survive collection; reuse the same immutable toJSON key for
-    /// every nested object rather than allocating a new JS string each time.
-    to_json_atom: Option<Atom>,
+    /// The key `toJSON`.
+    to_json: Atom,
 }
 
 impl Serializer {
-    fn get_to_json(&mut self, vm: &mut Vm, receiver: Value) -> VmResult<Value> {
-        let atom = match self.to_json_atom {
-            Some(atom) => atom,
-            None => {
-                let atom = vm.heap.intern_str("toJSON")?;
-                self.to_json_atom = Some(atom);
-                atom
-            }
-        };
-        vm.get_by_key(receiver, Key::Atom(atom))
-    }
-
     /// SerializeJSONProperty: writes `holder[key]` to `out`. Returns false when the value has no
     /// JSON form, such as undefined or a function.
     fn property(
@@ -630,7 +620,7 @@ impl Serializer {
     ) -> VmResult<bool> {
         let mut value = vm.get_by_key(holder, key)?;
         if value.as_object().is_some() || value.as_bigint().is_some() {
-            let to_json = self.get_to_json(vm, value)?;
+            let to_json = vm.get_by_key(value, Key::Atom(self.to_json))?;
             if vm.is_callable(to_json) {
                 let name = key_value(vm, key)?;
                 value = vm.call_value(to_json, value, &[name])?;
@@ -704,14 +694,17 @@ impl Serializer {
     /// Records `object` as being serialized, which a cycle would otherwise repeat forever, and
     /// gives its place in the roots.
     fn enter(&mut self, vm: &mut Vm, object: Value) -> VmResult<usize> {
-        if vm.native_roots[self.replacer + 1..].contains(&object) {
+        let mut open = self.open.iter();
+        if open.any(|&place| vm.native_roots[place] == object) {
             return Err(vm.throw_error(ErrorKind::Type, "Converting circular structure to JSON"));
         }
         vm.native_roots
             .try_reserve(1)
             .map_err(|_| Exn::OutOfMemory)?;
+        let place = vm.native_roots.len();
         vm.native_roots.push(object);
-        Ok(vm.native_roots.len() - 1)
+        self.open.push(place);
+        Ok(place)
     }
 
     /// Prefix one emitted member. No per-member output buffers are retained.
@@ -740,7 +733,9 @@ impl Serializer {
             out.extend_from_slice(&self.indent[..stepback_len]);
         }
         out.push(u16::from(close));
-        vm.native_roots.pop();
+        if let Some(place) = self.open.pop() {
+            vm.native_roots.truncate(place);
+        }
         self.indent.truncate(stepback_len);
     }
 
@@ -752,6 +747,9 @@ impl Serializer {
             Some(list) => list.clone(),
             None => enumerable_keys(vm, object)?,
         };
+        if self.property_list.is_none() {
+            vm.root_keys(&keys)?;
+        }
         out.push(u16::from(b'{'));
         let mut wrote_any = false;
         for key in keys {
@@ -857,10 +855,11 @@ pub(crate) fn stringify_args(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let replacer = args.get(1).copied().unwrap_or(Value::UNDEFINED);
     let mut serializer = Serializer {
         replacer: 0,
+        open: Vec::new(),
         property_list: None,
         gap: Vec::new(),
         indent: Vec::new(),
-        to_json_atom: None,
+        to_json: vm.heap.intern_str("toJSON")?,
     };
     if !vm.is_callable(replacer) && crate::builtins::is_array_value(vm, replacer)? {
         let mut keys: Vec<Key> = Vec::new();

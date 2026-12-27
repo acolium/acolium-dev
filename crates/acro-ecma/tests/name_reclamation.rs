@@ -227,3 +227,78 @@ fn a_live_symbol_at_the_end_does_not_hold_the_memory_of_dead_ones() {
         assert!(most < 5 << 20, "{make}: {most}");
     }
 }
+
+/// Names, symbols and regular expressions that script drops are freed whichever native code
+/// called it, and the names that this code still uses are not.
+#[test]
+fn native_callers_hold_only_their_own_names() {
+    let work = [
+        "for (let i = 0; i < 24000; i++) { const o = {}; o['name' + i] = 1; }",
+        "for (let i = 0; i < 24000; i++) Symbol('d' + i);",
+        "for (let i = 0; i < 9000; i++) new RegExp('a' + i).test('a1');",
+        "for (let i = 0; i < 9000; i++) JSON.parse('{\"p' + i + '\":1,\"q' + i + '\":2}');",
+    ];
+    let callers = [
+        "(0, eval)('work()')",
+        "eval('work()')",
+        "({ get x() { return work(); } }).x",
+        "({ set x(v) { work(); } }).x = 1",
+        "+{ valueOf: work }",
+        "[...(function* () { yield work(); })()]",
+        "(async () => { work(); })()",
+        "new Proxy({}, { get: work }).x",
+        "new Proxy(work, {})()",
+        "work.bind()()",
+        "class A { static { work(); } }",
+        "JSON.stringify({ toJSON: work })",
+        "JSON.parse('[1]', work)",
+        "JSON.stringify([1], work)",
+        "Object.assign({}, { get x() { return work(); } })",
+        "[1].forEach(work)",
+        "(function* () { eval('work()'); })().next()",
+    ];
+    std::thread::scope(|scope| {
+        for work in work {
+            scope.spawn(move || {
+                for caller in callers {
+                    let mut runtime = runtime(3 << 20);
+                    let source = format!(
+                        "var ended = 0; function work() {{ {work} ended++; return 1; }} {caller}; ended > 0"
+                    );
+                    assert_eq!(text(&mut runtime, &source), "true", "{work} in {caller}");
+                }
+            });
+        }
+    });
+}
+
+/// Lists of keys that a built-in made itself stay valid while script churns through names.
+#[test]
+fn key_lists_of_built_ins_survive_name_sweeps() {
+    let mut runtime = runtime(3 << 20);
+    let source = "
+        let round = 0;
+        const churn = () => { round++; for (let i = 0; i < 9000; i++) { const o = {}; o['c' + round + '_' + i] = 1; } };
+        const make = depth => {
+            const o = {};
+            for (let i = 0; i < 4; i++) o['k' + round + '_' + depth + '_' + i] = depth ? make(depth - 1) : i;
+            return o;
+        };
+        const drop = o => { for (const key in o) if (o[key] instanceof Object) drop(o[key]); };
+        // The keys of what the reviver and toJSON return are new, and used only by the built-in.
+        const expected = JSON.stringify(make(2)).replaceAll('k0_', 'k');
+        const revived = JSON.parse('{\"a\":1,\"b\":[1,2],\"c\":3}', function (key, value) {
+            churn(); if (key === 'a') this.b = make(1); return value; });
+        const text = JSON.stringify({ toJSON() { churn(); return make(2); } }, (key, value) => {
+            if (key.endsWith('_1')) churn(); return value; });
+        const source = {};
+        for (let i = 0; i < 5; i++) Object.defineProperty(source, 'g' + i, { enumerable: true, configurable: true,
+            get() { for (let j = 0; j < 5; j++) if (j !== i) delete source['g' + j]; churn(); return i; } });
+        const target = Object.assign({}, source, { get late() { churn(); return 'late'; } });
+        [text.replaceAll(/k[0-9]+_/g, 'k') === expected, Object.keys(revived.b).length,
+            Object.keys(revived).join(), JSON.stringify(target)].join('|')";
+    assert_eq!(
+        text(&mut runtime, source),
+        "true|4|a,b,c|{\"g0\":0,\"late\":\"late\"}"
+    );
+}
