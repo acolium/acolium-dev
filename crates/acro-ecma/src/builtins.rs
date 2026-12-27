@@ -4333,6 +4333,20 @@ fn fixed_text(number: f64, digits: usize) -> NumberText {
     if number < 0.0 {
         text.push(b"-");
     }
+    if let Some(units) = near_units(magnitude, digits) {
+        let mut buffer = [0; 20];
+        let units = crate::string::integer_digits(units, &mut buffer);
+        if digits == 0 {
+            text.push(units);
+            return text;
+        }
+        let (integer, fraction) = units.split_at(units.len().saturating_sub(digits));
+        text.push(if integer.is_empty() { b"0" } else { integer });
+        text.push(b".");
+        text.push_zeros((digits - fraction.len()) as i32);
+        text.push(fraction);
+        return text;
+    }
     // Half of a unit of the last digit is 5^-digits / 2^(digits + 1), and the number is an odd
     // multiple of it in a tie.
     if magnitude == 0.0 || lowest_bit(magnitude) != -(digits as i32) - 1 {
@@ -4353,6 +4367,20 @@ fn fixed_text(number: f64, digits: usize) -> NumberText {
     }
     text.push(&units);
     text
+}
+
+/// `magnitude` times 10^`digits`, rounded to an integer, when a product of doubles is precise
+/// enough to tell which one that is.
+fn near_units(magnitude: f64, digits: usize) -> Option<i64> {
+    // Doubles hold these powers.
+    let scaled = magnitude * 10f64.powi(i32::try_from(digits).ok().filter(|&power| power <= 15)?);
+    if scaled >= 1e15 {
+        return None;
+    }
+    let below = scaled.floor();
+    let above_half = scaled - below - 0.5;
+    // The product is off by at most half a unit in its last place, which is less than this.
+    (above_half.abs() > scaled * f64::EPSILON).then(|| below as i64 + i64::from(above_half > 0.0))
 }
 
 /// Adds one to the last digit of a decimal, and says whether a one has to go before it.
@@ -5969,136 +5997,93 @@ fn is_js_space(unit: u16) -> bool {
 }
 
 /// The value of an ASCII digit or letter in a radix of up to 36, or a value no radix accepts.
-fn digit_value(unit: u16) -> u32 {
-    match unit {
-        0x30..=0x39 => u32::from(unit - 0x30),
-        0x41..=0x5A => u32::from(unit - 0x41) + 10,
-        0x61..=0x7A => u32::from(unit - 0x61) + 10,
-        _ => u32::MAX,
+fn digit_value(unit: u8) -> u32 {
+    char::from(unit).to_digit(36).unwrap_or(u32::MAX)
+}
+
+/// The text after its white space, up to the first unit that is not ASCII.
+fn ascii_start(text: &JsStr) -> std::borrow::Cow<'_, [u8]> {
+    match text {
+        JsStr::Latin1(bytes) => {
+            let spaces = bytes.iter().take_while(|&&byte| is_js_space(byte.into()));
+            let rest = &bytes[spaces.count()..];
+            let end = rest.iter().position(|byte| !byte.is_ascii());
+            rest[..end.unwrap_or(rest.len())].into()
+        }
+        JsStr::Utf16(units) => units
+            .iter()
+            .skip_while(|&&unit| is_js_space(unit))
+            .map_while(|&unit| u8::try_from(unit).ok().filter(u8::is_ascii))
+            .collect::<Vec<u8>>()
+            .into(),
     }
+}
+
+/// Whether `text` has a minus sign, and what follows its sign.
+fn split_sign(text: &[u8]) -> (bool, &[u8]) {
+    match text {
+        [b'-', rest @ ..] => (true, rest),
+        [b'+', rest @ ..] => (false, rest),
+        _ => (false, text),
+    }
+}
+
+/// The number that ASCII decimal digits, and maybe a point and an exponent, stand for.
+fn decimal_value(text: &[u8]) -> f64 {
+    let text = core::str::from_utf8(text);
+    text.ok()
+        .and_then(|text| text.parse().ok())
+        .unwrap_or(f64::NAN)
 }
 
 /// The global parseInt: the longest integer prefix of the string, in the given radix.
 fn parse_int(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
+    // A number whose text is its digits has the value of these. The text of zero has no sign.
+    if let (Some(number), true) = (arg(args, 0).as_number(), arg(args, 1).is_undefined()) {
+        if let Some(integer) = crate::string::as_exact_integer(number) {
+            return Ok(Value::number(integer as f64));
+        }
+    }
     let text = vm.coerce_js_string(arg(args, 0))?;
-    let mut units = Vec::new();
-    text.push_units_to(&mut units);
-    let mut index = units.iter().take_while(|&&unit| is_js_space(unit)).count();
-    let mut sign = 1.0;
-    if let Some(&unit) = units.get(index) {
-        if unit == u16::from(b'-') || unit == u16::from(b'+') {
-            if unit == u16::from(b'-') {
-                sign = -1.0;
-            }
-            index += 1;
-        }
-    }
     let radix_arg = vm.coerce_number(arg(args, 1))?;
+    let text = ascii_start(&text);
+    let (negative, mut digits) = split_sign(&text);
     let mut radix = crate::string::to_int32(radix_arg);
-    let mut strip_prefix = true;
-    if radix != 0 {
-        if !(2..=36).contains(&radix) {
-            return Ok(Value::number(f64::NAN));
-        }
-        strip_prefix = radix == 16;
-    } else {
-        radix = 10;
-    }
-    let prefixed = units.get(index) == Some(&u16::from(b'0'))
-        && matches!(units.get(index + 1), Some(&unit) if unit == u16::from(b'x') || unit == u16::from(b'X'));
-    if strip_prefix && prefixed {
-        index += 2;
-        radix = 16;
-    }
-    let start = index;
-    let radix = radix as u32;
-    while index < units.len() && digit_value(units[index]) < radix {
-        index += 1;
-    }
-    if index == start {
+    if radix != 0 && !(2..=36).contains(&radix) {
         return Ok(Value::number(f64::NAN));
     }
-    let digits = &units[start..index];
+    if let (0 | 16, [b'0', b'x' | b'X', rest @ ..]) = (radix, digits) {
+        digits = rest;
+        radix = 16;
+    }
+    let radix = if radix == 0 { 10 } else { radix as u32 };
+    let end = digits.iter().position(|&unit| digit_value(unit) >= radix);
+    let digits = &digits[..end.unwrap_or(digits.len())];
+    if digits.is_empty() {
+        return Ok(Value::number(f64::NAN));
+    }
     let value = if radix == 10 {
-        let decimal: String = digits.iter().map(|&unit| char::from(unit as u8)).collect();
-        decimal.parse::<f64>().unwrap_or(f64::NAN)
+        decimal_value(digits)
     } else {
         digits.iter().fold(0.0, |value, &unit| {
             value * f64::from(radix) + f64::from(digit_value(unit))
         })
     };
-    Ok(Value::number(sign * value))
+    Ok(Value::number(if negative { -value } else { value }))
 }
 
 /// The global parseFloat: the longest decimal literal prefix of the string.
 fn parse_float(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let text = vm.coerce_js_string(arg(args, 0))?;
-    let mut units = Vec::new();
-    text.push_units_to(&mut units);
-    let mut index = units.iter().take_while(|&&unit| is_js_space(unit)).count();
-    let mut literal = String::new();
-    if let Some(&unit) = units.get(index) {
-        if unit == u16::from(b'-') || unit == u16::from(b'+') {
-            literal.push(char::from(unit as u8));
-            index += 1;
-        }
-    }
-    let rest: String = units[index..]
-        .iter()
-        .take(8)
-        .map(|&unit| char::from(unit as u8))
-        .collect();
-    if rest.starts_with("Infinity") {
-        let sign = if literal == "-" { -1.0 } else { 1.0 };
-        return Ok(Value::number(sign * f64::INFINITY));
-    }
-    let digit = |index: usize| {
-        units
-            .get(index)
-            .is_some_and(|&unit| (0x30..=0x39).contains(&unit))
+    let text = ascii_start(&text);
+    let (negative, rest) = split_sign(&text);
+    let value = if rest.starts_with(b"Infinity") {
+        f64::INFINITY
+    } else {
+        // No digits give no number.
+        decimal_value(&rest[..crate::string::decimal_length(rest)])
     };
-    let mut integer = 0;
-    while digit(index + integer) {
-        literal.push(char::from(units[index + integer] as u8));
-        integer += 1;
-    }
-    index += integer;
-    let mut fraction = 0;
-    if units.get(index) == Some(&u16::from(b'.')) {
-        let mut pending = String::from(".");
-        index += 1;
-        while digit(index + fraction) {
-            pending.push(char::from(units[index + fraction] as u8));
-            fraction += 1;
-        }
-        if integer > 0 || fraction > 0 {
-            literal.push_str(&pending);
-        }
-        index += fraction;
-    }
-    if integer == 0 && fraction == 0 {
-        return Ok(Value::number(f64::NAN));
-    }
-    if matches!(units.get(index), Some(&unit) if unit == u16::from(b'e') || unit == u16::from(b'E'))
-    {
-        let mut exponent = String::from("e");
-        let mut cursor = index + 1;
-        if let Some(&unit) = units.get(cursor) {
-            if unit == u16::from(b'-') || unit == u16::from(b'+') {
-                exponent.push(char::from(unit as u8));
-                cursor += 1;
-            }
-        }
-        let mut exponent_digits = 0;
-        while digit(cursor + exponent_digits) {
-            exponent.push(char::from(units[cursor + exponent_digits] as u8));
-            exponent_digits += 1;
-        }
-        if exponent_digits > 0 {
-            literal.push_str(&exponent);
-        }
-    }
-    Ok(Value::number(literal.parse::<f64>().unwrap_or(f64::NAN)))
+    Ok(Value::number(if negative { -value } else { value }))
 }
 
 /// String.prototype[Symbol.iterator]: an iterator over the code points of the string.

@@ -612,6 +612,28 @@ pub(crate) fn integer_digits(value: i64, buffer: &mut [u8; 20]) -> &[u8] {
     &buffer[at..]
 }
 
+/// The shortest digits of a positive number that is no integer, as an integer, and how many of them
+/// follow the point, when these are at most four and there are at most 15 digits in all.
+///
+/// The quotient of two integers that doubles hold is correctly rounded, so it is `value` exactly
+/// when these digits read as `value`. Two decimals of up to 15 digits never read as the same
+/// normal number, so no other digits are as short.
+#[inline]
+fn short_decimal(value: f64) -> Option<(i64, i32)> {
+    let mut scale = 1.0;
+    for places in 1..=4 {
+        scale *= 10.0;
+        let significand = (value * scale).round();
+        if significand >= 1e15 {
+            return None;
+        }
+        if significand / scale == value {
+            return Some((significand as i64, places));
+        }
+    }
+    None
+}
+
 /// The integer that a number is, if its digits are those of the shortest form: below 2^53,
 /// neighbouring integers are one apart, so all their digits are needed.
 #[inline]
@@ -680,7 +702,7 @@ impl NumberText {
         }
     }
 
-    fn push_zeros(&mut self, count: i32) {
+    pub(crate) fn push_zeros(&mut self, count: i32) {
         for _ in 0..count {
             self.push(b"0");
         }
@@ -708,15 +730,25 @@ impl NumberText {
             out.push(b"Infinity");
             return out;
         }
-        // `{:e}` prints the shortest round-tripping digits for f64: at most 17 of them, a point
-        // and the exponent.
-        let mut scientific = Self::new();
-        let _ = write!(scientific, "{:e}", value.abs());
-        let exponent = scientific.take_exponent();
-        let mut digits = scientific.as_bytes();
-        let even = even_digits_of_tie(value.abs(), digits);
-        if let Some(even) = &even {
-            digits = even.as_bytes();
+        let mut buffer = [0; 20];
+        let mut scientific;
+        let even;
+        let digits;
+        let exponent;
+        if let Some((significand, places)) = short_decimal(value.abs()) {
+            digits = integer_digits(significand, &mut buffer);
+            exponent = digits.len() as i32 - 1 - places;
+        } else {
+            // `{:e}` prints the shortest round-tripping digits for f64: at most 17 of them, a
+            // point and the exponent.
+            scientific = Self::new();
+            let _ = write!(scientific, "{:e}", value.abs());
+            exponent = scientific.take_exponent();
+            even = even_digits_of_tie(value.abs(), scientific.as_bytes());
+            digits = match &even {
+                Some(even) => even.as_bytes(),
+                None => scientific.as_bytes(),
+            };
         }
         let k = digits.len() as i32;
         let n = exponent + 1;
@@ -896,12 +928,16 @@ fn parse_radix_integer(digits: &str, radix: u32) -> Option<f64> {
 }
 
 fn parse_numeric_literal(text: &str) -> Option<f64> {
-    let lower_prefix = text.get(..2).map(str::to_ascii_lowercase);
-    match lower_prefix.as_deref() {
-        Some("0x") => return parse_radix_integer(text.get(2..)?, 16),
-        Some("0o") => return parse_radix_integer(text.get(2..)?, 8),
-        Some("0b") => return parse_radix_integer(text.get(2..)?, 2),
-        _ => {}
+    if let [b'0', letter, ..] = text.as_bytes() {
+        let radix = match letter {
+            b'x' | b'X' => 16,
+            b'o' | b'O' => 8,
+            b'b' | b'B' => 2,
+            _ => 0,
+        };
+        if radix != 0 {
+            return parse_radix_integer(text.get(2..)?, radix);
+        }
     }
     let (negative, body) = match text.as_bytes().first() {
         Some(b'+') => (false, text.get(1..)?),
@@ -911,7 +947,7 @@ fn parse_numeric_literal(text: &str) -> Option<f64> {
     let magnitude = if body == "Infinity" {
         f64::INFINITY
     } else {
-        if !is_decimal_literal(body) {
+        if body.is_empty() || decimal_length(body.as_bytes()) != body.len() {
             return None;
         }
         body.parse::<f64>().ok()?
@@ -919,39 +955,28 @@ fn parse_numeric_literal(text: &str) -> Option<f64> {
     Some(if negative { -magnitude } else { magnitude })
 }
 
-fn is_decimal_literal(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    let mut index = 0;
-    let integer_start = index;
-    while bytes.get(index).is_some_and(u8::is_ascii_digit) {
-        index += 1;
-    }
-    let mut digit_count = index - integer_start;
-    if bytes.get(index) == Some(&b'.') {
-        index += 1;
-        let fraction_start = index;
-        while bytes.get(index).is_some_and(u8::is_ascii_digit) {
-            index += 1;
-        }
-        digit_count += index - fraction_start;
-    }
-    if digit_count == 0 {
-        return false;
-    }
-    if matches!(bytes.get(index), Some(b'e' | b'E')) {
-        index += 1;
-        if matches!(bytes.get(index), Some(b'+' | b'-')) {
-            index += 1;
-        }
-        let exponent_start = index;
-        while bytes.get(index).is_some_and(u8::is_ascii_digit) {
-            index += 1;
-        }
-        if index == exponent_start {
-            return false;
+/// The length of the longest decimal literal without a sign that `bytes` begins with, or zero.
+pub(crate) fn decimal_length(bytes: &[u8]) -> usize {
+    let digits_from = |start: usize| {
+        let digits = bytes.get(start..).unwrap_or_default().iter();
+        digits.take_while(|byte| byte.is_ascii_digit()).count()
+    };
+    let integer = digits_from(0);
+    let mut end = integer;
+    if bytes.get(end) == Some(&b'.') {
+        let fraction = digits_from(end + 1);
+        if integer + fraction > 0 {
+            end += 1 + fraction;
         }
     }
-    index == bytes.len()
+    if end > 0 && matches!(bytes.get(end), Some(b'e' | b'E')) {
+        let sign = usize::from(matches!(bytes.get(end + 1), Some(b'+' | b'-')));
+        let exponent = digits_from(end + 1 + sign);
+        if exponent > 0 {
+            end += 1 + sign + exponent;
+        }
+    }
+    end
 }
 
 /// ECMA-262 ToInt32.
