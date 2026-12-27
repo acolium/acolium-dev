@@ -8,7 +8,7 @@
 use crate::builtins::{OVER_MAP, OVER_SET, Walk, arg, new_array, store_element, walk_of};
 use crate::heap::{Heap, Kind, names};
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Vm, VmResult};
+use crate::vm::{ErrorKind, Rounds, Vm, VmResult};
 
 /// The kinds of collection a store records.
 pub(crate) const MAP: u32 = 0;
@@ -569,6 +569,50 @@ pub(crate) fn size(vm: &mut Vm, this: Value, kinds: &[u32], method: &str) -> VmR
     Ok(Value::number(number(vm, store, LIVE)?))
 }
 
+/// The key and value of the first live entry from place `rounds.index` on, which becomes the place
+/// of the entry.
+fn walked_entry(vm: &Vm, rounds: &mut Rounds, is_set: bool) -> VmResult<Option<(Value, Value)>> {
+    let object = |index: usize| {
+        vm.native_roots[rounds.at + index]
+            .as_object()
+            .ok_or(crate::vm::Exn::Internal("collection store"))
+    };
+    let (store, entries) = (object(3)?, object(4)?);
+    let count = number(vm, store, COUNT)? as u64;
+    while rounds.index < count {
+        let place = 3 * rounds.index as u32;
+        let key = slot(vm, entries, place)?;
+        if !key.is_hole() {
+            let value = if is_set {
+                key
+            } else {
+                slot(vm, entries, place + 1)?
+            };
+            return Ok(Some((key, value)));
+        }
+        rounds.index += 1;
+    }
+    Ok(None)
+}
+
+fn step_for_each<const SET: bool>(
+    vm: &mut Vm,
+    rounds: &mut Rounds,
+    _: Value,
+    args: &mut [Value; 4],
+) -> usize {
+    let Ok(Some((key, value))) = walked_entry(vm, rounds, SET) else {
+        return 0;
+    };
+    rounds.index += 1;
+    // This counts the rounds, for the budget of the script.
+    rounds.left = rounds.left.wrapping_sub(1);
+    args[0] = value;
+    args[1] = key;
+    args[2] = vm.native_roots[rounds.at + 2];
+    3
+}
+
 /// `forEach` for Map and Set. The callback sees each live entry, including ones added during the
 /// walk, and skips the ones removed before it is reached.
 pub(crate) fn for_each(
@@ -587,26 +631,16 @@ pub(crate) fn for_each(
     let is_set = number(vm, store, KIND)? as u32 == SET;
     let entries = Value::object(array_at(vm, store, ENTRIES)?);
     let roots = [callback, this_arg, this, Value::object(store), entries];
+    let step = if is_set {
+        step_for_each::<true>
+    } else {
+        step_for_each::<false>
+    };
     vm.with_roots(&roots, |vm, at| {
-        let object = |vm: &Vm, index: usize| {
-            vm.native_roots[at + index]
-                .as_object()
-                .ok_or(crate::vm::Exn::Internal("collection store"))
-        };
-        let mut index = 0u32;
-        while index < number(vm, object(vm, 3)?, COUNT)? as u32 {
-            let entries = object(vm, 4)?;
-            let key = slot(vm, entries, 3 * index)?;
-            if !key.is_hole() {
-                let value = if is_set {
-                    key
-                } else {
-                    slot(vm, entries, 3 * index + 1)?
-                };
-                let (callback, this_arg) = (vm.native_roots[at], vm.native_roots[at + 1]);
-                vm.call_unheld(callback, this_arg, &[value, key, vm.native_roots[at + 2]])?;
-            }
-            index += 1;
+        let mut rounds = Rounds::new(step, at, at, Some(at + 1));
+        while let Some((key, value)) = walked_entry(vm, &mut rounds, is_set)? {
+            rounds.index += 1;
+            vm.call_rounds(&mut rounds, &[value, key, vm.native_roots[at + 2]])?;
         }
         Ok(Value::UNDEFINED)
     })

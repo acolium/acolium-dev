@@ -4624,7 +4624,7 @@ fn array_find(
 
 /// The loop of an array iteration method whose receiver, callback and `thisArg` are the roots from
 /// `at`, over `length` elements. Several rounds of it may run in one [`call_back`].
-fn array_rounds(
+pub(crate) fn array_rounds(
     step: fn(&mut Vm, &mut Rounds, Value, &mut [Value; 4]) -> usize,
     at: usize,
     length: u64,
@@ -4637,7 +4637,7 @@ fn array_rounds(
 }
 
 /// Goes to the next element, or gives `false` at the end.
-fn next_element(rounds: &mut Rounds, first: bool, reverse: bool) -> bool {
+pub(crate) fn next_element(rounds: &mut Rounds, first: bool, reverse: bool) -> bool {
     if rounds.left == 0 {
         return false;
     }
@@ -4653,7 +4653,7 @@ fn next_element(rounds: &mut Rounds, first: bool, reverse: bool) -> bool {
 /// Calls the callback with `first`, the index and the receiver. When it returns, `rounds` tells
 /// for which element the callback was called last, and the result is that of this call.
 #[inline]
-fn call_back(vm: &mut Vm, rounds: &mut Rounds, first: &[Value]) -> VmResult<Value> {
+pub(crate) fn call_back(vm: &mut Vm, rounds: &mut Rounds, first: &[Value]) -> VmResult<Value> {
     let this = vm.native_roots[rounds.at];
     let position = Value::number(rounds.index as f64);
     match *first {
@@ -4685,7 +4685,7 @@ fn step_element(vm: &Vm, rounds: &mut Rounds, reverse: bool) -> Option<Value> {
 
 /// The arguments of the next call in a [`Rounds`] step.
 #[inline]
-fn step_args(vm: &Vm, rounds: &Rounds, value: Value, args: &mut [Value; 4]) -> usize {
+pub(crate) fn step_args(vm: &Vm, rounds: &Rounds, value: Value, args: &mut [Value; 4]) -> usize {
     args[0] = value;
     args[1] = Value::number(rounds.index as f64);
     args[2] = vm.native_roots[rounds.at];
@@ -4693,7 +4693,7 @@ fn step_args(vm: &Vm, rounds: &Rounds, value: Value, args: &mut [Value; 4]) -> u
 }
 
 /// For a built-in that takes each step itself.
-fn step_none(_: &mut Vm, _: &mut Rounds, _: Value, _: &mut [Value; 4]) -> usize {
+pub(crate) fn step_none(_: &mut Vm, _: &mut Rounds, _: Value, _: &mut [Value; 4]) -> usize {
     0
 }
 

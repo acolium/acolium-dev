@@ -270,3 +270,83 @@ fn a_loop_without_an_end_can_be_stopped() {
     let result = runtime.eval("const a = Array(3e6).fill(0); a.forEach(() => 0); 'ended'");
     assert!(result.is_err(), "{result:?}");
 }
+
+#[test]
+fn maps_and_sets_may_change_meanwhile() {
+    check(&[
+        (
+            "const m = new Map(a.map(x => [x, 'v' + x])); m.forEach((v, k, all) => log.push(v + k + (all === m))); log.join()",
+            "v11true,v22true,v33true,v44true,v55true",
+        ),
+        (
+            "const s = new Set(a); s.forEach(function (v, k) { log.push(v + k + this.n); if (v === 1 && s.has(2)) { s.delete(2); s.add(9); s.delete(1); s.add(1); } }, { n: 1 }); log.join()",
+            "3,7,9,11,19,3",
+        ),
+        (
+            "const s = new Set(a); s.forEach(v => { log.push(v); if (v === 2) s.clear(), s.add(7); }); log.join()",
+            "1,2,7",
+        ),
+        (
+            "const s = new Set(); for (let i = 0; i < 200; i++) s.add(i); s.forEach(v => { if (v < 190) s.delete(v); log.push(v); if (v === 150) for (let i = 1000; i < 1100; i++) s.add(i); }); log.length + ':' + log.slice(-2) + ':' + s.size",
+            "300:1098,1099:110",
+        ),
+        (
+            "const m = new Map([[1, 2], [3, 4]]); m.forEach((v, k) => m.forEach((w, l) => log.push(v * w + k * l))); log.join()",
+            "5,11,11,25",
+        ),
+        (
+            "try { new Set(a).forEach(v => { log.push(v); if (v === 3) throw 'stop'; }); } catch (e) { log.push(e); } log.join()",
+            "1,2,3,stop",
+        ),
+        (
+            "new Map(a.map(x => [x, x])).forEach(String) + ''",
+            "undefined",
+        ),
+    ]);
+}
+
+#[test]
+fn typed_arrays() {
+    check(&[
+        (
+            "const t = Int8Array.of(1, 2, 300); t.map((x, i, all) => x * 100 + i + all.length).join()",
+            "103,-52,53",
+        ),
+        (
+            "const t = Int8Array.of(1, 2, 3); t.map((x, i) => i === 1 ? { valueOf() { log.push('v'); return 7; } } : '4').join() + log",
+            "4,7,4v",
+        ),
+        (
+            "try { Int8Array.of(1, 2).map((x, i) => i ? 5n : 5); } catch (e) { e.constructor.name }",
+            "TypeError",
+        ),
+        (
+            "BigInt64Array.of(1n, 2n, 3n).map(x => x * x).join() + BigInt64Array.of(5n, 6n).reduce((s, x) => s + x, 0n)",
+            "1,4,911",
+        ),
+        (
+            "try { BigInt64Array.of(1n, 2n).map((x, i) => i ? x : 5); } catch (e) { e.constructor.name }",
+            "TypeError",
+        ),
+        (
+            "const t = Int32Array.from(a); t.forEach((x, i) => { log.push(x); t[i + 1] *= 2; }); log.join()",
+            "1,4,6,8,10",
+        ),
+        (
+            "const t = Int32Array.from(a); t.forEach((x, i) => { log.push(x); if (i === 2) t.buffer.transfer(); }); log.join() + t.length",
+            "1,2,3,,0",
+        ),
+        (
+            "const b = new ArrayBuffer(8, { maxByteLength: 16 }); const t = new Uint16Array(b); t.map((x, i) => { log.push(x); if (i === 1) b.resize(4); return i; }).join() + log.join()",
+            "0,1,2,30,0,,",
+        ),
+        (
+            "const t = Float64Array.from(a); [t.every(x => x < 9), t.every(x => x < 3), t.some(x => x > 3), t.some(x => x > 9), t.find(x => x > 2), t.findIndex(x => x > 9), t.findLast(x => x < 4), t.findLastIndex(x => x < 4), t.filter(x => x % 2).join('+'), t.reduce((s, x) => s + x), t.reduceRight((s, x) => s + '' + x)].join()",
+            "true,false,true,false,3,-1,3,2,1+3+5,15,54321",
+        ),
+        (
+            "try { Int8Array.from(a).forEach((x, i) => { log.push(x); if (i) throw 'stop'; }); } catch (e) { log.push(e); } log.join()",
+            "1,2,stop",
+        ),
+    ]);
+}

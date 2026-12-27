@@ -1,13 +1,15 @@
 //! The methods of %TypedArray%.prototype and the statics of %TypedArray%.
 
-use crate::builtins::{Merge, Work, arg, to_object_value};
+use crate::builtins::{
+    Merge, Work, arg, array_rounds, call_back, next_element, step_args, step_none, to_object_value,
+};
 use crate::ops::Key;
 use crate::string::JsStr;
 use crate::typed_array::{
     Element, Numeric, View, allocate_buffer, buffer_immutable, convert, view,
 };
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Rounds, Vm, VmResult};
 
 /// ValidateTypedArray: the receiver must be a typed array whose buffer is in bounds. Its length is
 /// returned with the view.
@@ -215,17 +217,25 @@ fn walk(
     let (_, length) = validate(vm, this, method)?;
     let callback = callback_arg(vm, args, method)?;
     let this_arg = arg(args, 1);
+    let step = match (reverse, stop(false), stop(true)) {
+        (true, ..) => step_find_last,
+        (false, false, false) => step_for_each,
+        (false, false, true) => step_while::<false>,
+        (false, true, _) => step_while::<true>,
+    };
     vm.with_roots(&[this, callback, this_arg, Value::UNDEFINED], |vm, at| {
-        for step in 0..length {
-            let index = if reverse { length - 1 - step } else { step };
-            let value = root_view(vm, at)?.get(vm, index)?;
+        let mut rounds = array_rounds(step, at, length as u64, reverse);
+        let mut first = true;
+        while next_element(&mut rounds, first, reverse) {
+            first = false;
+            let value = root_view(vm, at)?.get(vm, rounds.index as usize)?;
             // A BigInt element is made by the read, so it is kept where a collection finds it.
             vm.native_roots[at + 3] = value;
-            let result = call_back(vm, at, value, index)?;
+            let result = call_back(vm, &mut rounds, &[value])?;
             let value = vm.native_roots[at + 3];
             let truthy = vm.to_boolean(result)?;
             if stop(truthy) {
-                return Ok(Some((index, value, truthy)));
+                return Ok(Some((rounds.index as usize, value, truthy)));
             }
         }
         Ok(None)
@@ -240,12 +250,95 @@ fn root_view(vm: &mut Vm, at: usize) -> VmResult<View> {
     view_of(vm, object)
 }
 
-/// Calls the callback of an iteration method whose receiver, callback and `thisArg` are the roots
-/// from `at`.
-fn call_back(vm: &mut Vm, at: usize, value: Value, index: usize) -> VmResult<Value> {
-    let (this, callback) = (vm.native_roots[at], vm.native_roots[at + 1]);
-    let position = Value::number(index as f64);
-    vm.call_unheld(callback, vm.native_roots[at + 2], &[value, position, this])
+/// Goes to the next element of a [`Rounds`] step and gives it, unless the array lost its buffer.
+fn step_element(vm: &mut Vm, rounds: &mut Rounds, reverse: bool) -> Option<Value> {
+    if rounds.left == 0 {
+        return None;
+    }
+    let next = if reverse {
+        rounds.index - 1
+    } else {
+        rounds.index + 1
+    };
+    let array = vm.native_roots[rounds.at].as_object()?;
+    let value = view(vm, array).ok()??.get(vm, next as usize).ok()?;
+    rounds.index = next;
+    rounds.left -= 1;
+    Some(value)
+}
+
+fn step_for_each(vm: &mut Vm, rounds: &mut Rounds, _: Value, args: &mut [Value; 4]) -> usize {
+    let Some(value) = step_element(vm, rounds, false) else {
+        return 0;
+    };
+    vm.native_roots[rounds.at + 3] = value;
+    step_args(vm, rounds, value, args)
+}
+
+/// For a method that goes on while the verdict is `GO`.
+fn step_while<const GO: bool>(
+    vm: &mut Vm,
+    rounds: &mut Rounds,
+    verdict: Value,
+    args: &mut [Value; 4],
+) -> usize {
+    if vm.to_boolean(verdict) != Ok(GO) {
+        return 0;
+    }
+    step_for_each(vm, rounds, verdict, args)
+}
+
+fn step_find_last(
+    vm: &mut Vm,
+    rounds: &mut Rounds,
+    verdict: Value,
+    args: &mut [Value; 4],
+) -> usize {
+    if vm.to_boolean(verdict) != Ok(false) {
+        return 0;
+    }
+    let Some(value) = step_element(vm, rounds, true) else {
+        return 0;
+    };
+    vm.native_roots[rounds.at + 3] = value;
+    step_args(vm, rounds, value, args)
+}
+
+/// For a map whose callback gives a Number for an array of Numbers.
+fn step_map(vm: &mut Vm, rounds: &mut Rounds, result: Value, args: &mut [Value; 4]) -> usize {
+    if result.as_number().is_none() {
+        return 0;
+    }
+    let index = rounds.index as usize;
+    let Some(value) = step_element(vm, rounds, false) else {
+        return 0;
+    };
+    let stored = root_view(vm, rounds.at + 3).and_then(|mapped| {
+        if mapped.element.is_bigint() {
+            return Ok(false);
+        }
+        let converted = convert(vm, mapped.element, result)?;
+        mapped.store(vm, index, &converted)?;
+        Ok(true)
+    });
+    if stored != Ok(true) {
+        return 0;
+    }
+    step_args(vm, rounds, value, args)
+}
+
+fn step_reduce<const REVERSE: bool>(
+    vm: &mut Vm,
+    rounds: &mut Rounds,
+    result: Value,
+    args: &mut [Value; 4],
+) -> usize {
+    let Some(value) = step_element(vm, rounds, REVERSE) else {
+        return 0;
+    };
+    let position = Value::number(rounds.index as f64);
+    *args = [result, value, position, vm.native_roots[rounds.at]];
+    4
 }
 
 pub(crate) fn every(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
@@ -344,12 +437,15 @@ pub(crate) fn map(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let result = species_create(vm, &view, &[Value::number(length as f64)], true)?;
     let roots = [this, callback, this_arg, Value::object(result)];
     vm.with_roots(&roots, |vm, at| {
-        for index in 0..length {
-            let value = root_view(vm, at)?.get(vm, index)?;
-            let mapped = call_back(vm, at, value, index)?;
+        let mut rounds = array_rounds(step_map, at, length as u64, false);
+        let mut first = true;
+        while next_element(&mut rounds, first, false) {
+            first = false;
+            let value = root_view(vm, at)?.get(vm, rounds.index as usize)?;
+            let mapped = call_back(vm, &mut rounds, &[value])?;
             let result_view = root_view(vm, at + 3)?;
             let converted = convert(vm, result_view.element, mapped)?;
-            result_view.store(vm, index, &converted)?;
+            result_view.store(vm, rounds.index as usize, &converted)?;
         }
         Ok(vm.native_roots[at + 3])
     })
@@ -370,13 +466,16 @@ pub(crate) fn filter(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value
     let callback = callback_arg(vm, args, "%TypedArray%.prototype.filter")?;
     let this_arg = arg(args, 1);
     let (kept, this) = vm.with_roots(&[this, callback, this_arg], |vm, at| {
-        for index in 0..length {
-            let value = root_view(vm, at)?.get(vm, index)?;
+        let mut rounds = array_rounds(step_none, at, length as u64, false);
+        let mut first = true;
+        while next_element(&mut rounds, first, false) {
+            first = false;
+            let value = root_view(vm, at)?.get(vm, rounds.index as usize)?;
             vm.native_roots
                 .try_reserve(1)
                 .map_err(|_| Exn::OutOfMemory)?;
             vm.native_roots.push(value);
-            let result = call_back(vm, at, value, index)?;
+            let result = call_back(vm, &mut rounds, &[value])?;
             if !vm.to_boolean(result)? {
                 vm.native_roots.pop();
             }
@@ -405,15 +504,19 @@ fn reduce_with(
     let callback = callback_arg(vm, args, method)?;
     let roots = [this, callback, Value::UNDEFINED, arg(args, 1)];
     let mut started = args.len() >= 2;
+    let step = if reverse {
+        step_reduce::<true>
+    } else {
+        step_reduce::<false>
+    };
     vm.with_roots(&roots, |vm, at| {
-        for step in 0..length {
-            let index = if reverse { length - 1 - step } else { step };
-            let value = root_view(vm, at)?.get(vm, index)?;
+        let mut rounds = array_rounds(step, at, length as u64, reverse);
+        let mut first = true;
+        while next_element(&mut rounds, first, reverse) {
+            first = false;
+            let value = root_view(vm, at)?.get(vm, rounds.index as usize)?;
             vm.native_roots[at + 3] = if started {
-                let (callback, so_far) = (vm.native_roots[at + 1], vm.native_roots[at + 3]);
-                let position = Value::number(index as f64);
-                let step = [so_far, value, position, vm.native_roots[at]];
-                vm.call_unheld(callback, Value::UNDEFINED, &step)?
+                call_back(vm, &mut rounds, &[vm.native_roots[at + 3], value])?
             } else {
                 value
             };
