@@ -176,7 +176,7 @@ fn key_hash(vm: &mut Vm, key: Value) -> VmResult<u64> {
         let number = vm.read_bigint(key)?;
         let start = u64::from(number.negative);
         let limbs = number.limbs.iter();
-        return Ok(limbs.fold(start, |hash, &limb| mix(hash ^ u64::from(limb))));
+        return Ok(limbs.fold(start, |hash, &limb| mix(hash ^ limb)));
     }
     let tag = if key.is_undefined() {
         1

@@ -493,6 +493,8 @@ pub struct Vm {
     pub(crate) cleanup_held: Value,
     /// Set by `Yield` and read by the generator resume that ran it.
     pub(crate) yielded: bool,
+    /// The limbs of the last results of operators on large BigInts.
+    pub(crate) bigint_scratch: Vec<u64>,
     /// Set by `YieldRaw`: the yielded value is already the generator's result object.
     pub(crate) yielded_raw: bool,
     /// Set by `Await`, so that the resume that ran it can tell an await from a yield.
@@ -981,6 +983,7 @@ impl Vm {
             cleanup_registry: Value::UNDEFINED,
             cleanup_held: Value::UNDEFINED,
             yielded: false,
+            bigint_scratch: Vec::new(),
             yielded_raw: false,
             awaiting: false,
             resuming_return: false,

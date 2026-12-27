@@ -55,14 +55,14 @@ fn this_instant(vm: &mut Vm, this: Value, method: &str) -> VmResult<i128> {
 
 /// The value of a BigInt that fits in an i128, or `None`.
 fn bignum_to_i128(number: &BigNum) -> Option<i128> {
-    if number.limbs.len() > 3 {
+    if number.bit_length() > 96 {
         return None;
     }
     let magnitude = number
         .limbs
         .iter()
         .rev()
-        .fold(0i128, |total, &limb| (total << 32) | i128::from(limb));
+        .fold(0i128, |total, &limb| (total << 64) | i128::from(limb));
     Some(if number.negative {
         -magnitude
     } else {
@@ -74,8 +74,8 @@ fn i128_to_bignum(value: i128) -> BigNum {
     let mut magnitude = value.unsigned_abs();
     let mut limbs = Vec::new();
     while magnitude != 0 {
-        limbs.push(magnitude as u32);
-        magnitude >>= 32;
+        limbs.push(magnitude as u64);
+        magnitude >>= 64;
     }
     BigNum {
         negative: value < 0 && !limbs.is_empty(),

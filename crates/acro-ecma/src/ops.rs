@@ -800,12 +800,7 @@ impl Vm {
     /// The order of a BigInt against a number or another BigInt. `None` when a NaN is involved.
     fn bigint_less_than(&mut self, a: Value, b: Value) -> VmResult<Option<bool>> {
         if a.is_bigint() && b.is_bigint() {
-            if let (Some(x), Some(y)) = (self.bigint_i128(a)?, self.bigint_i128(b)?) {
-                return Ok(Some(x < y));
-            }
-            let x = self.read_bigint(a)?;
-            let y = self.read_bigint(b)?;
-            return Ok(Some(x.compare(&y).is_lt()));
+            return Ok(Some(self.compare_bigints(a, b)?.is_lt()));
         }
         if let (true, Some(y)) = (a.is_bigint(), b.as_number()) {
             let x = self.read_bigint(a)?;
@@ -848,9 +843,7 @@ impl Vm {
             if a.as_small_bigint().is_some() || b.as_small_bigint().is_some() {
                 return Ok(a == b);
             }
-            let x = self.read_bigint(a)?;
-            let y = self.read_bigint(b)?;
-            return Ok(x.compare(&y).is_eq());
+            return Ok(self.compare_bigints(a, b)?.is_eq());
         }
         Ok(a == b)
     }

@@ -732,8 +732,8 @@ pub enum Kind {
         low: u32,
         high: u32,
     },
-    /// A BigInt. Its limbs, least significant first, are packed in pairs in a run of the arena of
-    /// words, and it is negative when `negative` is set. Zero has no limbs.
+    /// A BigInt. Its limbs, least significant first, are a run of the arena of words, and
+    /// it is negative when `negative` is set. Zero has no limbs.
     BigInt {
         negative: bool,
     },
@@ -3544,18 +3544,15 @@ impl Heap {
     }
 
     /// Allocates a BigInt with these limbs, the last of which is not zero.
-    pub(crate) fn alloc_bigint(&mut self, negative: bool, limbs: &[u32]) -> HeapResult<ObjRef> {
+    pub(crate) fn alloc_bigint(&mut self, negative: bool, limbs: &[u64]) -> HeapResult<ObjRef> {
         let number = self.alloc_object(Value::NULL, Kind::BigInt { negative })?;
-        let count = u32::try_from(limbs.len().div_ceil(2)).map_err(|_| Fault::OutOfMemory)?;
+        let count = u32::try_from(limbs.len()).map_err(|_| Fault::OutOfMemory)?;
         self.reserve_element_capacity(number, count)?;
         let start = self.object(number)?.elems as usize;
-        let words = self
-            .words
+        self.words
             .get_mut(start..start + count as usize)
-            .ok_or(Fault::Internal("limb out of range"))?;
-        for (word, pair) in words.iter_mut().zip(limbs.chunks(2)) {
-            *word = u64::from(pair[0]) | u64::from(pair.get(1).copied().unwrap_or(0)) << 32;
-        }
+            .ok_or(Fault::Internal("limb out of range"))?
+            .copy_from_slice(limbs);
         self.object_mut(number)?.elem_len = count;
         Ok(number)
     }
@@ -3578,7 +3575,7 @@ impl Heap {
     }
 
     /// The limbs of a BigInt and whether it is negative.
-    pub(crate) fn bigint_limbs(&self, number: ObjRef) -> HeapResult<(bool, Vec<u32>)> {
+    pub(crate) fn bigint_limbs(&self, number: ObjRef) -> HeapResult<(bool, &[u64])> {
         let object = self.object(number)?;
         let Kind::BigInt { negative } = object.kind else {
             return Err(Fault::Internal("bigint kind"));
@@ -3588,19 +3585,7 @@ impl Heap {
             .words
             .get(start..start + object.elem_len as usize)
             .ok_or(Fault::Internal("limb out of range"))?;
-        let mut limbs = Vec::new();
-        limbs
-            .try_reserve_exact(2 * words.len())
-            .map_err(|_| Fault::OutOfMemory)?;
-        limbs.extend(
-            words
-                .iter()
-                .flat_map(|&word| [word as u32, (word >> 32) as u32]),
-        );
-        if limbs.last() == Some(&0) {
-            limbs.pop();
-        }
-        Ok((negative, limbs))
+        Ok((negative, words))
     }
 
     /// Reserves room for `len` bytes. The first size is exact, as most buffers never change

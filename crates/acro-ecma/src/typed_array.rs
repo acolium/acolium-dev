@@ -351,9 +351,7 @@ pub(crate) fn encode(element: Element, value: &Numeric) -> [u8; 8] {
     match value {
         Numeric::Big(number) if element.is_bigint() => {
             let low = number.as_uint_n(64);
-            let bits = u64::from(*low.limbs.first().unwrap_or(&0))
-                | (u64::from(*low.limbs.get(1).unwrap_or(&0)) << 32);
-            bits.to_le_bytes()
+            low.limbs.first().copied().unwrap_or(0).to_le_bytes()
         }
         Numeric::Number(number) => encode_number(element, *number),
         Numeric::Big(_) => [0; 8],

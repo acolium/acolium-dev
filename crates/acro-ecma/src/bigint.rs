@@ -1,4 +1,4 @@
-//! Arbitrary-precision integers as a sign and a magnitude of 32-bit limbs, least significant first.
+//! Arbitrary-precision integers as a sign and a magnitude of 64-bit limbs, least significant first.
 //! A magnitude has no high zero limbs, and zero is never negative, so equal values have equal
 //! representations. These functions implement the operations of ECMA-262's BigInt type on values
 //! that the VM has already checked.
@@ -9,7 +9,7 @@ use core::cmp::Ordering;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BigNum {
     pub negative: bool,
-    pub limbs: Vec<u32>,
+    pub limbs: Vec<u64>,
 }
 
 impl BigNum {
@@ -20,14 +20,14 @@ impl BigNum {
         }
     }
 
-    fn from_parts(negative: bool, mut limbs: Vec<u32>) -> Self {
+    fn from_parts(negative: bool, mut limbs: Vec<u64>) -> Self {
         trim(&mut limbs);
         let negative = negative && !limbs.is_empty();
         Self { negative, limbs }
     }
 
     pub fn from_u64(value: u64) -> Self {
-        Self::from_parts(false, vec![value as u32, (value >> 32) as u32])
+        Self::from_parts(false, vec![value])
     }
 
     /// The BigInt of an integral finite number. `None` for a fraction, NaN or an infinity.
@@ -60,7 +60,7 @@ impl BigNum {
     pub fn bit_length(&self) -> u64 {
         match self.limbs.last() {
             None => 0,
-            Some(&top) => (self.limbs.len() as u64 - 1) * 32 + u64::from(32 - top.leading_zeros()),
+            Some(&top) => (self.limbs.len() as u64 - 1) * 64 + u64::from(64 - top.leading_zeros()),
         }
     }
 
@@ -68,19 +68,11 @@ impl BigNum {
     pub fn to_f64(&self) -> f64 {
         let length = self.bit_length();
         if length <= 64 {
-            let mut bits = 0u64;
-            for (index, &limb) in self.limbs.iter().enumerate() {
-                bits |= u64::from(limb) << (32 * index);
-            }
-            return signed(self.negative, bits as f64);
+            return signed(self.negative, self.low_word() as f64);
         }
         // The top 54 bits decide the rounding, and any lower set bit makes the value above a tie.
         let shift = length - 54;
-        let top = self.shr_magnitude(shift);
-        let mut top_bits = 0u64;
-        for (index, &limb) in top.limbs.iter().enumerate() {
-            top_bits |= u64::from(limb) << (32 * index);
-        }
+        let top_bits = self.shr_magnitude(shift).low_word();
         let sticky = self.low_bits_nonzero(shift);
         let mut mantissa = top_bits >> 1;
         let round_bit = top_bits & 1 == 1;
@@ -91,9 +83,14 @@ impl BigNum {
         signed(self.negative, value)
     }
 
+    /// The low 64 bits of the magnitude.
+    fn low_word(&self) -> u64 {
+        self.limbs.first().copied().unwrap_or(0)
+    }
+
     fn low_bits_nonzero(&self, bits: u64) -> bool {
-        let whole = (bits / 32) as usize;
-        let part = bits % 32;
+        let whole = (bits / 64) as usize;
+        let part = bits % 64;
         if self.limbs[..whole.min(self.limbs.len())]
             .iter()
             .any(|&limb| limb != 0)
@@ -104,7 +101,7 @@ impl BigNum {
             && self
                 .limbs
                 .get(whole)
-                .is_some_and(|&limb| limb & ((1u32 << part) - 1) != 0)
+                .is_some_and(|&limb| limb & ((1u64 << part) - 1) != 0)
     }
 
     pub fn negate(&self) -> Self {
@@ -169,16 +166,17 @@ impl BigNum {
         if self.is_zero() {
             return self.clone();
         }
-        let whole = (bits / 32) as usize;
-        let part = (bits % 32) as u32;
-        let mut limbs = vec![0u32; whole];
-        let mut carry = 0u32;
+        let whole = (bits / 64) as usize;
+        let part = (bits % 64) as u32;
+        let mut limbs = Vec::with_capacity(whole + self.limbs.len() + 1);
+        limbs.resize(whole, 0u64);
+        let mut carry = 0u64;
         for &limb in &self.limbs {
             if part == 0 {
                 limbs.push(limb);
             } else {
                 limbs.push((limb << part) | carry);
-                carry = limb >> (32 - part);
+                carry = limb >> (64 - part);
             }
         }
         if carry != 0 {
@@ -189,11 +187,11 @@ impl BigNum {
 
     /// The magnitude shifted right, dropping the bits below. The sign is kept only for the caller.
     fn shr_magnitude(&self, bits: u64) -> Self {
-        let whole = (bits / 32) as usize;
+        let whole = (bits / 64) as usize;
         if whole >= self.limbs.len() {
             return Self::zero();
         }
-        let part = (bits % 32) as u32;
+        let part = (bits % 64) as u32;
         let source = &self.limbs[whole..];
         let mut limbs = Vec::with_capacity(source.len());
         for index in 0..source.len() {
@@ -201,7 +199,7 @@ impl BigNum {
             let high = if part == 0 {
                 0
             } else {
-                source.get(index + 1).map_or(0, |&next| next << (32 - part))
+                source.get(index + 1).map_or(0, |&next| next << (64 - part))
             };
             limbs.push(low | high);
         }
@@ -221,41 +219,25 @@ impl BigNum {
     }
 
     /// The two's-complement limbs of the value, `width` of them, with the sign in the top bit.
-    fn twos_complement(&self, width: usize) -> Vec<u32> {
+    fn twos_complement(&self, width: usize) -> Vec<u64> {
         let mut limbs = self.limbs.clone();
         limbs.resize(width, 0);
         if self.negative {
-            for limb in &mut limbs {
-                *limb = !*limb;
-            }
-            let mut carry = 1u64;
-            for limb in &mut limbs {
-                let sum = u64::from(*limb) + carry;
-                *limb = sum as u32;
-                carry = sum >> 32;
-            }
+            complement(&mut limbs);
         }
         limbs
     }
 
     /// The value from `width` two's-complement limbs.
-    fn from_twos_complement(mut limbs: Vec<u32>) -> Self {
-        let negative = limbs.last().is_some_and(|&top| top & 0x8000_0000 != 0);
+    fn from_twos_complement(mut limbs: Vec<u64>) -> Self {
+        let negative = limbs.last().is_some_and(|&top| top >> 63 != 0);
         if negative {
-            for limb in &mut limbs {
-                *limb = !*limb;
-            }
-            let mut carry = 1u64;
-            for limb in &mut limbs {
-                let sum = u64::from(*limb) + carry;
-                *limb = sum as u32;
-                carry = sum >> 32;
-            }
+            complement(&mut limbs);
         }
         Self::from_parts(negative, limbs)
     }
 
-    fn bitwise(&self, other: &Self, op: impl Fn(u32, u32) -> u32) -> Self {
+    fn bitwise(&self, other: &Self, op: impl Fn(u64, u64) -> u64) -> Self {
         let width = self.limbs.len().max(other.limbs.len()) + 1;
         let left = self.twos_complement(width);
         let right = other.twos_complement(width);
@@ -285,13 +267,13 @@ impl BigNum {
         if bits == 0 {
             return Self::zero();
         }
-        let width = (bits.div_ceil(32)) as usize;
+        let width = (bits.div_ceil(64)) as usize;
         let mut limbs = self.twos_complement(width.max(self.limbs.len() + 1));
         limbs.truncate(width);
-        let extra = (width as u64 * 32) - bits;
+        let extra = (width as u64 * 64) - bits;
         if extra > 0 {
             if let Some(top) = limbs.last_mut() {
-                *top &= u32::MAX >> extra;
+                *top &= u64::MAX >> extra;
             }
         }
         Self::from_parts(false, limbs)
@@ -317,18 +299,13 @@ impl BigNum {
             return "0".to_string();
         }
         // The largest power of the radix that fits a limb, so each division removes that many digits.
-        let mut chunk = radix;
-        let mut digits_per_chunk = 1;
-        while u64::from(chunk) * u64::from(radix) <= u64::from(u32::MAX) {
-            chunk *= radix;
-            digits_per_chunk += 1;
-        }
+        let (chunk, digits_per_chunk) = chunk_of(radix);
+        let divisor = Divisor::new(chunk);
         let mut parts = Vec::new();
         let mut magnitude = self.limbs.clone();
         while !magnitude.is_empty() {
-            let (quotient, remainder) = divrem_small(&magnitude, chunk);
-            parts.push(remainder);
-            magnitude = quotient;
+            parts.push(divisor.divide(&mut magnitude));
+            trim(&mut magnitude);
         }
         let mut text = String::new();
         if self.negative {
@@ -352,10 +329,20 @@ impl BigNum {
         if digits.is_empty() {
             return None;
         }
-        let mut limbs: Vec<u32> = Vec::new();
+        let (_, digits_per_chunk) = chunk_of(radix);
+        let mut limbs = Vec::new();
+        let (mut chunk, mut scale, mut count) = (0u64, 1u64, 0);
         for character in digits.chars() {
-            let digit = character.to_digit(radix)?;
-            limbs = mul_add_small(&limbs, radix, digit);
+            chunk = chunk * u64::from(radix) + u64::from(character.to_digit(radix)?);
+            scale *= u64::from(radix);
+            count += 1;
+            if count == digits_per_chunk {
+                mul_add_small(&mut limbs, scale, chunk);
+                (chunk, scale, count) = (0, 1, 0);
+            }
+        }
+        if count > 0 {
+            mul_add_small(&mut limbs, scale, chunk);
         }
         Some(Self::from_parts(false, limbs))
     }
@@ -394,13 +381,13 @@ fn signed(negative: bool, value: f64) -> f64 {
     if negative { -value } else { value }
 }
 
-fn trim(limbs: &mut Vec<u32>) {
+fn trim(limbs: &mut Vec<u64>) {
     while limbs.last() == Some(&0) {
         limbs.pop();
     }
 }
 
-fn cmp_magnitudes(left: &[u32], right: &[u32]) -> Ordering {
+fn cmp_magnitudes(left: &[u64], right: &[u64]) -> Ordering {
     if left.len() != right.len() {
         return left.len().cmp(&right.len());
     }
@@ -412,99 +399,205 @@ fn cmp_magnitudes(left: &[u32], right: &[u32]) -> Ordering {
     Ordering::Equal
 }
 
-fn add_magnitudes(left: &[u32], right: &[u32]) -> Vec<u32> {
-    let mut result = Vec::with_capacity(left.len().max(right.len()) + 1);
-    let mut carry = 0u64;
-    for index in 0..left.len().max(right.len()) {
-        let sum = u64::from(left.get(index).copied().unwrap_or(0))
-            + u64::from(right.get(index).copied().unwrap_or(0))
-            + carry;
-        result.push(sum as u32);
-        carry = sum >> 32;
+/// Negates a two's-complement value.
+fn complement(limbs: &mut [u64]) {
+    let mut carry = true;
+    for limb in limbs {
+        (*limb, carry) = (!*limb).overflowing_add(u64::from(carry));
     }
-    if carry != 0 {
-        result.push(carry as u32);
+}
+
+/// The largest power of `radix` that fits a limb, and its exponent.
+fn chunk_of(radix: u32) -> (u64, usize) {
+    let mut chunk = u64::from(radix);
+    let mut digits = 1;
+    while let Some(next) = chunk.checked_mul(u64::from(radix)) {
+        chunk = next;
+        digits += 1;
     }
+    (chunk, digits)
+}
+
+fn add_magnitudes(left: &[u64], right: &[u64]) -> Vec<u64> {
+    let mut result = Vec::new();
+    add_into(left, right, &mut result);
     result
+}
+
+/// `left + right`, in place of what `result` holds.
+fn add_into(left: &[u64], right: &[u64], result: &mut Vec<u64>) {
+    let (long, short) = if left.len() < right.len() {
+        (right, left)
+    } else {
+        (left, right)
+    };
+    result.clear();
+    result.reserve(long.len() + 1);
+    let (low, high) = long.split_at(short.len());
+    let mut carry = false;
+    result.extend(low.iter().zip(short).map(|(&x, &y)| {
+        let (sum, first) = x.overflowing_add(y);
+        let (sum, second) = sum.overflowing_add(u64::from(carry));
+        carry = first | second;
+        sum
+    }));
+    result.extend(high.iter().map(|&x| {
+        let (sum, over) = x.overflowing_add(u64::from(carry));
+        carry = over;
+        sum
+    }));
+    if carry {
+        result.push(1);
+    }
 }
 
 /// `left - right` for a left magnitude that is at least the right one.
-fn sub_magnitudes(left: &[u32], right: &[u32]) -> Vec<u32> {
-    let mut result = Vec::with_capacity(left.len());
-    let mut borrow = 0i64;
-    for (index, &limb) in left.iter().enumerate() {
-        let mut difference =
-            i64::from(limb) - i64::from(right.get(index).copied().unwrap_or(0)) - borrow;
-        borrow = 0;
-        if difference < 0 {
-            difference += 1 << 32;
-            borrow = 1;
-        }
-        result.push(difference as u32);
-    }
-    trim(&mut result);
+fn sub_magnitudes(left: &[u64], right: &[u64]) -> Vec<u64> {
+    let mut result = Vec::new();
+    sub_into(left, right, &mut result);
     result
 }
 
-fn mul_magnitudes(left: &[u32], right: &[u32]) -> Vec<u32> {
-    if left.is_empty() || right.is_empty() {
-        return Vec::new();
-    }
-    let mut result = vec![0u32; left.len() + right.len()];
-    for (i, &x) in left.iter().enumerate() {
+/// As [`sub_magnitudes`], in place of what `result` holds.
+fn sub_into(left: &[u64], right: &[u64], result: &mut Vec<u64>) {
+    result.clear();
+    result.reserve(left.len());
+    let (low, high) = left.split_at(right.len().min(left.len()));
+    let mut borrow = false;
+    result.extend(low.iter().zip(right).map(|(&x, &y)| {
+        let (rest, first) = x.overflowing_sub(y);
+        let (rest, second) = rest.overflowing_sub(u64::from(borrow));
+        borrow = first | second;
+        rest
+    }));
+    result.extend(high.iter().map(|&x| {
+        let (rest, under) = x.overflowing_sub(u64::from(borrow));
+        borrow = under;
+        rest
+    }));
+    trim(result);
+}
+
+fn mul_magnitudes(left: &[u64], right: &[u64]) -> Vec<u64> {
+    let mut result = Vec::new();
+    mul_into(left, right, &mut result);
+    result
+}
+
+/// `left * right`, in place of what `result` holds.
+fn mul_into(left: &[u64], right: &[u64], result: &mut Vec<u64>) {
+    // The inner loop is the longer one.
+    let (long, short) = if left.len() < right.len() {
+        (right, left)
+    } else {
+        (left, right)
+    };
+    result.clear();
+    result.resize(long.len() + short.len(), 0);
+    for (place, &x) in short.iter().enumerate() {
+        let (cells, rest) = result[place..].split_at_mut(long.len());
         let mut carry = 0u64;
-        for (j, &y) in right.iter().enumerate() {
-            let product = u64::from(x) * u64::from(y) + u64::from(result[i + j]) + carry;
-            result[i + j] = product as u32;
-            carry = product >> 32;
+        for (cell, &y) in cells.iter_mut().zip(long) {
+            let product = u128::from(x) * u128::from(y) + u128::from(*cell) + u128::from(carry);
+            *cell = product as u64;
+            carry = (product >> 64) as u64;
         }
-        result[i + right.len()] = carry as u32;
+        rest[0] = carry;
     }
-    trim(&mut result);
-    result
-}
-
-/// The quotient and remainder of a magnitude divided by a single limb.
-fn divrem_small(dividend: &[u32], divisor: u32) -> (Vec<u32>, u32) {
-    let mut quotient = vec![0u32; dividend.len()];
-    let mut remainder = 0u64;
-    for index in (0..dividend.len()).rev() {
-        let current = (remainder << 32) | u64::from(dividend[index]);
-        quotient[index] = (current / u64::from(divisor)) as u32;
-        remainder = current % u64::from(divisor);
-    }
-    trim(&mut quotient);
-    (quotient, remainder as u32)
+    trim(result);
 }
 
 /// `value * multiplier + addend` for a magnitude.
-fn mul_add_small(value: &[u32], multiplier: u32, addend: u32) -> Vec<u32> {
-    let mut result = Vec::with_capacity(value.len() + 1);
-    let mut carry = u64::from(addend);
-    for &limb in value {
-        let product = u64::from(limb) * u64::from(multiplier) + carry;
-        result.push(product as u32);
-        carry = product >> 32;
+fn mul_add_small(value: &mut Vec<u64>, multiplier: u64, addend: u64) {
+    let mut carry = addend;
+    for limb in value.iter_mut() {
+        let product = u128::from(*limb) * u128::from(multiplier) + u128::from(carry);
+        *limb = product as u64;
+        carry = (product >> 64) as u64;
     }
     if carry != 0 {
-        result.push(carry as u32);
+        value.push(carry);
     }
-    trim(&mut result);
-    result
 }
 
-/// The quotient and remainder of magnitudes (Knuth's algorithm D, on 32-bit limbs). The divisor is
+/// A divisor of one limb whose reciprocal is known, so that a division is two multiplications.
+/// The method is the one of N. Möller and T. Granlund, "Improved division by invariant integers"
+/// (IEEE Transactions on Computers, 2011).
+#[derive(Clone, Copy)]
+struct Divisor {
+    /// The divisor, shifted left until its top bit is set.
+    normal: u64,
+    shift: u32,
+    /// (2^128 - 1) / `normal` - 2^64.
+    reciprocal: u64,
+}
+
+impl Divisor {
+    /// `divisor` is not zero.
+    fn new(divisor: u64) -> Self {
+        let shift = divisor.leading_zeros();
+        let normal = divisor << shift;
+        Self {
+            normal,
+            shift,
+            reciprocal: (u128::MAX / u128::from(normal)) as u64,
+        }
+    }
+
+    /// The quotient and the remainder of `high * 2^64 + low` by `normal`. `high` is below it.
+    #[inline]
+    fn step(self, high: u64, low: u64) -> (u64, u64) {
+        let product = u128::from(self.reciprocal) * u128::from(high)
+            + ((u128::from(high) << 64) | u128::from(low));
+        let mut quotient = ((product >> 64) as u64).wrapping_add(1);
+        let mut rest = low.wrapping_sub(quotient.wrapping_mul(self.normal));
+        if rest > product as u64 {
+            quotient = quotient.wrapping_sub(1);
+            rest = rest.wrapping_add(self.normal);
+        }
+        if rest >= self.normal {
+            quotient = quotient.wrapping_add(1);
+            rest -= self.normal;
+        }
+        (quotient, rest)
+    }
+
+    /// Divides `value` and returns the remainder. The quotient may end in a zero limb.
+    fn divide(self, value: &mut [u64]) -> u64 {
+        // The part that the shift moves out of a limb belongs to the one above.
+        let carried = |limb: u64| (limb >> 1) >> (63 - self.shift);
+        let mut rest = value.last().map_or(0, |&top| carried(top));
+        for index in (0..value.len()).rev() {
+            let below = if index == 0 { 0 } else { value[index - 1] };
+            let low = (value[index] << self.shift) | carried(below);
+            (value[index], rest) = self.step(rest, low);
+        }
+        rest >> self.shift
+    }
+
+    /// The remainder of `value`.
+    fn remainder(self, value: &[u64]) -> u64 {
+        let carried = |limb: u64| (limb >> 1) >> (63 - self.shift);
+        let mut rest = value.last().map_or(0, |&top| carried(top));
+        for (index, &limb) in value.iter().enumerate().rev() {
+            let below = if index == 0 { 0 } else { value[index - 1] };
+            rest = self.step(rest, (limb << self.shift) | carried(below)).1;
+        }
+        rest >> self.shift
+    }
+}
+
+/// The quotient and remainder of magnitudes (Knuth's algorithm D, on 64-bit limbs). The divisor is
 /// not zero.
-fn divrem_magnitudes(dividend: &[u32], divisor: &[u32]) -> (Vec<u32>, Vec<u32>) {
+fn divrem_magnitudes(dividend: &[u64], divisor: &[u64]) -> (Vec<u64>, Vec<u64>) {
     if cmp_magnitudes(dividend, divisor) == Ordering::Less {
         return (Vec::new(), dividend.to_vec());
     }
-    if divisor.len() == 1 {
-        let (quotient, remainder) = divrem_small(dividend, divisor[0]);
-        let mut rest = Vec::new();
-        if remainder != 0 {
-            rest.push(remainder);
-        }
+    if let &[divisor] = divisor {
+        let mut quotient = dividend.to_vec();
+        let mut rest = vec![Divisor::new(divisor).divide(&mut quotient)];
+        trim(&mut quotient);
+        trim(&mut rest);
         return (quotient, rest);
     }
     // Normalize so that the divisor's top limb has its high bit set.
@@ -512,73 +605,75 @@ fn divrem_magnitudes(dividend: &[u32], divisor: &[u32]) -> (Vec<u32>, Vec<u32>) 
     let normal_divisor = BigNum::from_parts(false, divisor.to_vec())
         .shl(u64::from(shift))
         .limbs;
-    let mut normal_dividend = BigNum::from_parts(false, dividend.to_vec())
+    let mut rest = BigNum::from_parts(false, dividend.to_vec())
         .shl(u64::from(shift))
         .limbs;
     let n = normal_divisor.len();
-    normal_dividend.resize(dividend.len() + 1, 0);
-    let m = normal_dividend.len() - n - 1;
-    let mut quotient = vec![0u32; m + 1];
-    let base: u128 = 1 << 32;
-    let top = u128::from(normal_divisor[n - 1]);
+    rest.resize(dividend.len() + 1, 0);
+    let m = rest.len() - n - 1;
+    let mut quotient = vec![0u64; m + 1];
+    let top = Divisor::new(normal_divisor[n - 1]);
     let second = u128::from(normal_divisor[n - 2]);
     for j in (0..=m).rev() {
-        let numerator =
-            (u128::from(normal_dividend[j + n]) << 32) | u128::from(normal_dividend[j + n - 1]);
-        let mut q_hat = numerator / top;
-        let mut r_hat = numerator % top;
-        while q_hat >= base
-            || q_hat * second > ((r_hat << 32) | u128::from(normal_dividend[j + n - 2]))
-        {
-            q_hat -= 1;
-            r_hat += top;
-            if r_hat >= base {
+        let (high, low, next) = (rest[j + n], rest[j + n - 1], rest[j + n - 2]);
+        // The estimate from the top limbs, which is at most two too large. It never needs more
+        // than one limb: equal top limbs give the largest.
+        let (mut digit, mut left) = if high >= top.normal {
+            let (left, over) = low.overflowing_add(top.normal);
+            (u64::MAX, (!over).then_some(left))
+        } else {
+            let (digit, left) = top.step(high, low);
+            (digit, Some(left))
+        };
+        while let Some(part) = left {
+            if u128::from(digit) * second <= (u128::from(part) << 64) | u128::from(next) {
                 break;
             }
+            digit -= 1;
+            left = part.checked_add(top.normal);
         }
         // Multiply and subtract.
-        let mut carry: i64 = 0;
-        for i in 0..n {
-            let product = q_hat * u128::from(normal_divisor[i]);
-            let low = (product as u64 & 0xffff_ffff) as i64;
-            let difference = i64::from(normal_dividend[i + j]) - carry - low;
-            normal_dividend[i + j] = difference as u32;
-            carry = (product >> 32) as i64 - (difference >> 32);
+        let (cells, above) = rest[j..].split_at_mut(n);
+        let mut carry = 0u64;
+        for (cell, &limb) in cells.iter_mut().zip(&normal_divisor) {
+            let product = u128::from(digit) * u128::from(limb) + u128::from(carry);
+            let (difference, under) = cell.overflowing_sub(product as u64);
+            *cell = difference;
+            carry = (product >> 64) as u64 + u64::from(under);
         }
-        let difference = i64::from(normal_dividend[j + n]) - carry;
-        normal_dividend[j + n] = difference as u32;
-        let mut digit = q_hat as u64;
-        if difference < 0 {
+        let (difference, under) = above[0].overflowing_sub(carry);
+        above[0] = difference;
+        if under {
             // The estimate was one too large: add the divisor back.
             digit -= 1;
-            let mut add_carry = 0u64;
-            for i in 0..n {
-                let sum =
-                    u64::from(normal_dividend[i + j]) + u64::from(normal_divisor[i]) + add_carry;
-                normal_dividend[i + j] = sum as u32;
-                add_carry = sum >> 32;
+            let mut carry = 0u64;
+            for (cell, &limb) in cells.iter_mut().zip(&normal_divisor) {
+                let sum = u128::from(*cell) + u128::from(limb) + u128::from(carry);
+                *cell = sum as u64;
+                carry = (sum >> 64) as u64;
             }
-            normal_dividend[j + n] = normal_dividend[j + n].wrapping_add(add_carry as u32);
+            above[0] = above[0].wrapping_add(carry);
         }
-        quotient[j] = digit as u32;
+        quotient[j] = digit;
     }
     trim(&mut quotient);
-    normal_dividend.truncate(n);
-    let remainder = BigNum::from_parts(false, normal_dividend)
+    rest.truncate(n);
+    let remainder = BigNum::from_parts(false, rest)
         .shr_magnitude(u64::from(shift))
         .limbs;
     (quotient, remainder)
 }
 
 /// The digits of one limb in `radix`, without leading zeros (and "0" for zero).
-fn to_radix_digits(mut value: u32, radix: u32) -> String {
+fn to_radix_digits(mut value: u64, radix: u32) -> String {
     if value == 0 {
         return "0".to_string();
     }
     let mut digits = Vec::new();
     while value > 0 {
-        digits.push(core::char::from_digit(value % radix, radix).unwrap_or('0'));
-        value /= radix;
+        digits
+            .push(core::char::from_digit((value % u64::from(radix)) as u32, radix).unwrap_or('0'));
+        value /= u64::from(radix);
     }
     digits.iter().rev().collect()
 }
@@ -589,17 +684,21 @@ impl crate::vm::Vm {
         &mut self,
         number: &BigNum,
     ) -> crate::vm::VmResult<crate::value::Value> {
+        self.bigint_of_limbs(number.negative, &number.limbs)
+    }
+
+    /// The BigInt with these limbs, the last of which is not zero.
+    fn bigint_of_limbs(
+        &mut self,
+        negative: bool,
+        limbs: &[u64],
+    ) -> crate::vm::VmResult<crate::value::Value> {
         // At most 64 bits, so there is no i128 that this does not fit.
-        if let Some(magnitude) = small_magnitude(number) {
-            let magnitude = i128::from(magnitude);
-            let small = if number.negative {
-                -magnitude
-            } else {
-                magnitude
-            };
-            return self.bigint_from_i128(small);
+        if limbs.len() <= 1 {
+            let magnitude = i128::from(limbs.first().copied().unwrap_or(0));
+            return self.bigint_from_i128(if negative { -magnitude } else { magnitude });
         }
-        let object = self.heap.alloc_bigint(number.negative, &number.limbs)?;
+        let object = self.heap.alloc_bigint(negative, limbs)?;
         Ok(crate::value::Value::bigint(object))
     }
 
@@ -613,8 +712,8 @@ impl crate::vm::Vm {
             return Ok(Value::small_bigint(small));
         }
         let magnitude = number.unsigned_abs();
-        let limbs = [0, 32, 64, 96].map(|shift| (magnitude >> shift) as u32);
-        let count = limbs.iter().rposition(|&limb| limb != 0).unwrap_or(0) + 1;
+        let limbs = [magnitude as u64, (magnitude >> 64) as u64];
+        let count = if limbs[1] == 0 { 1 } else { 2 };
         let object = self.heap.alloc_bigint(number < 0, &limbs[..count])?;
         Ok(Value::bigint(object))
     }
@@ -648,7 +747,94 @@ impl crate::vm::Vm {
             .bigint_object()
             .ok_or(crate::vm::Exn::Internal("bigint operand"))?;
         let (negative, limbs) = self.heap.bigint_limbs(object)?;
-        Ok(BigNum { negative, limbs })
+        Ok(BigNum {
+            negative,
+            limbs: limbs.to_vec(),
+        })
+    }
+
+    /// The sign and the limbs of a BigInt, for which a small one borrows `small`.
+    fn bigint_parts<'a>(
+        &'a self,
+        value: crate::value::Value,
+        small: &'a mut [u64; 1],
+    ) -> crate::vm::VmResult<(bool, &'a [u64])> {
+        if let Some(number) = value.as_small_bigint() {
+            small[0] = number.unsigned_abs();
+            return Ok((number < 0, &small[..usize::from(number != 0)]));
+        }
+        let object = value
+            .bigint_object()
+            .ok_or(crate::vm::Exn::Internal("bigint operand"))?;
+        Ok(self.heap.bigint_limbs(object)?)
+    }
+
+    /// The order of two BigInts.
+    pub(crate) fn compare_bigints(
+        &self,
+        left: crate::value::Value,
+        right: crate::value::Value,
+    ) -> crate::vm::VmResult<Ordering> {
+        let (mut small_left, mut small_right) = ([0], [0]);
+        let (left_negative, left) = self.bigint_parts(left, &mut small_left)?;
+        let (right_negative, right) = self.bigint_parts(right, &mut small_right)?;
+        Ok(match (left_negative, right_negative) {
+            (false, true) => Ordering::Greater,
+            (true, false) => Ordering::Less,
+            (false, false) => cmp_magnitudes(left, right),
+            (true, true) => cmp_magnitudes(right, left),
+        })
+    }
+
+    /// Writes the limbs of the common operators on large BigInts to `limbs`, and returns the sign.
+    /// The operands are read where they are. `None` leaves the operator to the general way.
+    fn long_op(
+        &self,
+        op: NumericOp,
+        left: crate::value::Value,
+        right: crate::value::Value,
+        limbs: &mut Vec<u64>,
+    ) -> crate::vm::VmResult<Option<bool>> {
+        let (mut small_left, mut small_right) = ([0], [0]);
+        let (left_negative, left) = self.bigint_parts(left, &mut small_left)?;
+        let (right_negative, right) = self.bigint_parts(right, &mut small_right)?;
+        Ok(Some(match op {
+            NumericOp::Add | NumericOp::Sub => {
+                let right_negative = right_negative != (op == NumericOp::Sub);
+                if left_negative == right_negative {
+                    add_into(left, right, limbs);
+                    left_negative
+                } else if cmp_magnitudes(left, right).is_lt() {
+                    sub_into(right, left, limbs);
+                    right_negative
+                } else {
+                    sub_into(left, right, limbs);
+                    left_negative
+                }
+            }
+            NumericOp::Mul => {
+                mul_into(left, right, limbs);
+                left_negative != right_negative
+            }
+            NumericOp::Div | NumericOp::Mod => {
+                let &[divisor] = right else {
+                    return Ok(None);
+                };
+                let divisor = Divisor::new(divisor);
+                limbs.clear();
+                if op == NumericOp::Mod {
+                    limbs.push(divisor.remainder(left));
+                    trim(limbs);
+                    left_negative
+                } else {
+                    limbs.extend_from_slice(left);
+                    divisor.divide(limbs);
+                    trim(limbs);
+                    left_negative != right_negative
+                }
+            }
+            _ => return Ok(None),
+        }))
     }
 
     /// ToNumeric: a BigInt stays a BigInt, and anything else becomes a number.
@@ -728,6 +914,9 @@ pub(crate) enum NumericUnary {
 /// The most bits a BigInt result may have, past which an operation throws a RangeError.
 const MAX_BIGINT_BITS: u64 = 1 << 30;
 
+/// The most limbs for which the buffer of the results is kept.
+const MAX_SCRATCH_LIMBS: usize = 1024;
+
 /// The number an operator gives for two number operands.
 fn number_op(op: NumericOp, a: f64, b: f64) -> f64 {
     use crate::string::{to_int32, to_uint32};
@@ -786,8 +975,7 @@ fn shifted(a: i128, places: i128) -> Option<i128> {
 fn small_magnitude(value: &BigNum) -> Option<u64> {
     match value.limbs.len() {
         0 => Some(0),
-        1 => Some(u64::from(value.limbs[0])),
-        2 => Some(u64::from(value.limbs[0]) | (u64::from(value.limbs[1]) << 32)),
+        1 => Some(value.limbs[0]),
         _ => None,
     }
 }
@@ -818,6 +1006,15 @@ impl crate::vm::Vm {
             if let Some(result) = short_op(op, a, b) {
                 return self.bigint_from_i128(result);
             }
+        }
+        let mut limbs = core::mem::take(&mut self.bigint_scratch);
+        let sign = self.long_op(op, left, right, &mut limbs)?;
+        let result = sign.map(|negative| self.bigint_of_limbs(negative, &limbs));
+        if limbs.capacity() <= MAX_SCRATCH_LIMBS {
+            self.bigint_scratch = limbs;
+        }
+        if let Some(result) = result {
+            return result;
         }
         let a = self.read_bigint(left)?;
         let b = self.read_bigint(right)?;
@@ -922,8 +1119,8 @@ mod tests {
         use super::{NumericOp, short_op};
         fn big(value: i128) -> BigNum {
             let magnitude = value.unsigned_abs();
-            let limbs = [0, 32, 64, 96].map(|shift| (magnitude >> shift) as u32);
-            BigNum::from_parts(value < 0, limbs.to_vec())
+            let limbs = vec![magnitude as u64, (magnitude >> 64) as u64];
+            BigNum::from_parts(value < 0, limbs)
         }
         let mut values = vec![0, 3, 10, 1_000_000_007];
         for power in [1, 31, 32, 33, 47, 48, 63, 64, 65, 95, 96, 125] {
@@ -961,6 +1158,50 @@ mod tests {
                     let short = short_op(NumericOp::Shr, a, b).map(big);
                     assert_eq!(short, Some(x.shr(places)), "{a} >> {b}");
                 }
+            }
+        }
+    }
+
+    /// Magnitudes whose limbs are the ones that carries and estimates go wrong for.
+    fn awkward(seed: &mut u64, limbs: usize) -> BigNum {
+        let limbs = (0..limbs).map(|_| {
+            *seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            let random = *seed ^ (*seed >> 33);
+            match random % 7 {
+                0 => 0,
+                1 => u64::MAX,
+                2 => 1 << 63,
+                3 => (1 << 63) - 1,
+                4 => 1,
+                5 => u64::MAX - 1,
+                _ => random,
+            }
+        });
+        let limbs: Vec<u64> = limbs.collect();
+        BigNum::from_parts(limbs.first().is_some_and(|low| low & 2 != 0), limbs)
+    }
+
+    #[test]
+    fn long_operators_undo_each_other() {
+        let mut seed = 1;
+        for round in 0..20_000 {
+            let a = awkward(&mut seed, round % 9);
+            let b = awkward(&mut seed, round / 9 % 6);
+            let c = awkward(&mut seed, round / 54 % 5);
+            assert_eq!(a.add(&b).sub(&b), a);
+            assert_eq!(a.sub(&b).negate(), b.sub(&a));
+            assert_eq!(a.add(&b).mul(&c), c.mul(&a).add(&b.mul(&c)));
+            if let Some((quotient, rest)) = a.divrem(&b) {
+                assert_eq!(quotient.mul(&b).add(&rest), a, "{a:?} / {b:?}");
+                assert!(super::cmp_magnitudes(&rest.limbs, &b.limbs).is_lt());
+                assert!(rest.is_zero() || rest.negative == a.negative);
+            }
+            for radix in [2, 7, 10, 16, 36] {
+                let text = a.to_string_radix(radix);
+                let digits = text.trim_start_matches('-');
+                let read = BigNum::parse_digits(digits, radix);
+                let magnitude = if a.negative { a.negate() } else { a.clone() };
+                assert_eq!(read, Some(magnitude), "{text}");
             }
         }
     }
