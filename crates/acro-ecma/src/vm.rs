@@ -390,8 +390,53 @@ pub struct VmLimits {
     pub source_bytes: usize,
 }
 
+/// How a built-in's loop over calls of one callback goes on when the callback returns `result`.
+/// It puts the next arguments in place and gives their number. The result is 0, with nothing
+/// changed, if the loop ends or the next step may run script, which leaves it to the built-in.
+type Step = fn(&mut Vm, &mut Rounds, Value, &mut [Value; 4]) -> usize;
+
+/// The state of such a loop, for [`Vm::call_rounds`].
+#[derive(Clone, Copy)]
+pub(crate) struct Rounds {
+    step: Step,
+    /// The index that the frame of the callback has.
+    depth: usize,
+    /// Where the roots of the built-in begin.
+    pub(crate) at: usize,
+    /// The places of the callback and its receiver in the roots.
+    callback: usize,
+    this: Option<usize>,
+    /// The index of the element that the callback was called for.
+    pub(crate) index: u64,
+    /// How many elements follow it.
+    pub(crate) left: u64,
+    /// How many elements a filter has kept.
+    pub(crate) count: u64,
+}
+
+impl Rounds {
+    const NONE: Self = Self::new(|_, _, _, _| 0, 0, 0, None);
+
+    pub(crate) const fn new(step: Step, at: usize, callback: usize, this: Option<usize>) -> Self {
+        Self {
+            step,
+            depth: usize::MAX,
+            at,
+            callback,
+            this,
+            index: 0,
+            left: 0,
+            count: 0,
+        }
+    }
+}
+
 pub struct Vm {
     pub heap: Heap,
+    /// The loop of the running call by [`Vm::call_rounds`].
+    rounds: Rounds,
+    /// The sorts with a comparator that are under way, innermost last.
+    pub(crate) merges: Vec<crate::builtins::Merge>,
     pub codes: Vec<Rc<Code>>,
     /// Heap constants per code index; collector roots.
     /// Lazily materialized immutable function names, indexed by compiled Code.
@@ -950,6 +995,8 @@ impl Vm {
             native_depth: 0,
             native_stack_base: 0,
             gc_inhibit: 0,
+            rounds: Rounds::NONE,
+            merges: Vec::new(),
             script_inhibit: 0,
             script_entries: 0,
             repeating: false,
@@ -1491,6 +1538,84 @@ impl Vm {
             return self.collect_and_call(callee, this, args);
         }
         self.call_unheld_now(callee, this, args)
+    }
+
+    /// [`Vm::call_unheld`] for a callback that a built-in calls again and again, which may run
+    /// several rounds of its loop: the result is that of the call which `rounds` then describes.
+    #[inline]
+    pub(crate) fn call_rounds(&mut self, rounds: &mut Rounds, args: &[Value]) -> VmResult<Value> {
+        rounds.depth = self.frames.len();
+        let outer = core::mem::replace(&mut self.rounds, *rounds);
+        let callback = self.native_roots[rounds.callback];
+        let this = rounds
+            .this
+            .map_or(Value::UNDEFINED, |this| self.native_roots[this]);
+        let result = self.call_unheld(callback, this, args);
+        *rounds = core::mem::replace(&mut self.rounds, outer);
+        result
+    }
+
+    /// Starts the callback of the innermost [`Vm::call_rounds`] again in its frame, which has just
+    /// returned `result`, or gives `false` if the built-in has to go on by itself.
+    #[inline(never)]
+    fn next_round(&mut self, result: Value) -> VmResult<bool> {
+        let mut rounds = self.rounds;
+        let callee = self.native_roots[rounds.callback];
+        let this = rounds
+            .this
+            .map_or(Value::UNDEFINED, |this| self.native_roots[this]);
+        // Another function may have taken the frame by a tail call, or been called by the callback
+        // when that is no closure.
+        let Some(frame) = self.frames.last().filter(|frame| frame.callee == callee) else {
+            return Ok(false);
+        };
+        let (base, code) = (frame.base as usize, frame.code);
+        let Some(compiled) = self.codes.get(code as usize) else {
+            return Ok(false);
+        };
+        let this = match compiled.frame_entry {
+            FrameEntry::Plain => this,
+            FrameEntry::Sloppy if this.as_object().is_some() => this,
+            FrameEntry::Sloppy if this.is_nullish() => {
+                Value::object(self.realm_global(compiled.realm))
+            }
+            _ => return Ok(false),
+        };
+        let param_count = usize::from(compiled.param_count);
+        let frame_size = usize::from(compiled.frame_size);
+        let Some(Kind::Closure { env, .. }) = callee
+            .as_object()
+            .and_then(|object| self.heap.object(object).ok())
+            .map(|record| record.kind)
+        else {
+            return Ok(false);
+        };
+        let mut args = [Value::UNDEFINED; 4];
+        let argc = (rounds.step)(self, &mut rounds, result, &mut args);
+        if argc == 0 {
+            return Ok(false);
+        }
+        self.rounds = rounds;
+        if rounds.left.is_multiple_of(NATIVE_UNITS_PER_TICK) {
+            self.tick()?;
+        }
+        let window = self
+            .stack
+            .get_mut(base..base + frame_size.max(1 + argc.min(param_count)))
+            .ok_or(Exn::Internal("callback window"))?;
+        window[0] = this;
+        for (place, value) in window[1..].iter_mut().enumerate() {
+            *value = if place < argc && place < param_count {
+                args[place]
+            } else {
+                Value::UNDEFINED
+            };
+        }
+        if let Some(frame) = self.frames.last_mut() {
+            frame.pc = 0;
+            frame.env = env;
+        }
+        Ok(true)
     }
 
     #[inline]
@@ -4999,6 +5124,15 @@ impl Vm {
                     let entry = frame.entry;
                     let construct = frame.construct;
                     if entry || self.frames.len() - 1 <= depth {
+                        if self.rounds.depth == self.frames.len() - 1 {
+                            save_pc!();
+                            safepoint!();
+                            if tri!(self.next_round(acc)) {
+                                acc = Value::UNDEFINED;
+                                load_top!();
+                                continue;
+                            }
+                        }
                         *acc_slot = acc;
                         return Exit::Return(acc);
                     }

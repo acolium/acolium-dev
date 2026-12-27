@@ -1,6 +1,6 @@
 //! The methods of %TypedArray%.prototype and the statics of %TypedArray%.
 
-use crate::builtins::{Work, arg, to_object_value};
+use crate::builtins::{Merge, Work, arg, to_object_value};
 use crate::ops::Key;
 use crate::string::JsStr;
 use crate::typed_array::{
@@ -785,52 +785,18 @@ pub(crate) fn sorted_values(
         values.sort_by(|left, right| default_order(vm, *left, *right));
         return Ok(values);
     }
-    // A merge sort, because the comparator may throw and may be inconsistent. The values and one
-    // scratch copy of them are roots, and each pass merges from one to the other.
     let count = values.len();
-    if count < 2 {
-        return Ok(values);
-    }
-    let mut roots = Vec::new();
-    roots
-        .try_reserve_exact(2 * count + 2)
-        .map_err(|_| Exn::OutOfMemory)?;
+    let merge = Merge::new(count);
+    let mut roots = values;
+    roots.try_reserve_exact(2).map_err(|_| Exn::OutOfMemory)?;
     roots.extend_from_slice(&[comparator, *target]);
-    roots.extend_from_slice(&values);
-    roots.extend_from_slice(&values);
-    drop(values);
-    vm.with_roots(&roots, |vm, at| {
-        let (mut from, mut to) = (at + 2, at + 2 + count);
-        let mut width = 1;
-        while width < count {
-            let mut out = to;
-            for start in (0..count).step_by(2 * width) {
-                let middle = from + (start + width).min(count);
-                let end = from + (start + 2 * width).min(count);
-                let (mut left, mut right) = (from + start, middle);
-                while left < middle && right < end {
-                    let pair = [vm.native_roots[right], vm.native_roots[left]];
-                    let result = vm.call_unheld(vm.native_roots[at], Value::UNDEFINED, &pair)?;
-                    let taken = if vm.coerce_number(result)? < 0.0 {
-                        &mut right
-                    } else {
-                        &mut left
-                    };
-                    vm.native_roots[out] = vm.native_roots[*taken];
-                    *taken += 1;
-                    out += 1;
-                }
-                vm.native_roots.copy_within(left..middle, out);
-                out += middle - left;
-                vm.native_roots.copy_within(right..end, out);
-                out += end - right;
-            }
-            std::mem::swap(&mut from, &mut to);
-            width *= 2;
-        }
-        *target = vm.native_roots[at + 1];
-        Ok(vm.native_roots[from..from + count].to_vec())
-    })
+    let (values, merge) = vm.with_roots(&roots, |vm, at| {
+        let merge = crate::builtins::sort_roots(vm, merge, at, at + count)?;
+        *target = vm.native_roots[at + count + 1];
+        Ok((vm.native_roots.split_off(at), merge))
+    })?;
+    let order = merge.order.iter();
+    Ok(order.map(|&index| values[index as usize]).collect())
 }
 
 /// The default order of typed array elements: numbers by value, with -0 before +0 and NaN last,

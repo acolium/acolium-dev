@@ -10,7 +10,7 @@ use crate::ops::{Key, PropertyDescriptor};
 use crate::regexp_builtins::FlagName;
 use crate::string::{JsStr, Search, TextBuilder, number_to_string};
 use crate::value::{ObjRef, StrRef, Value};
-use crate::vm::{ErrorKind, Exn, Realm, Vm, VmResult};
+use crate::vm::{ErrorKind, Exn, Realm, Rounds, Vm, VmResult};
 use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4591,16 +4591,23 @@ fn array_find(
     let roots = [this, predicate, arg(args, 1), Value::UNDEFINED];
     vm.with_roots(&roots, |vm, at| {
         let mut work = Work::new();
-        for step in 0..length {
-            let index = if reverse { length - 1 - step } else { step };
+        let step = if reverse {
+            step_find::<true>
+        } else {
+            step_find::<false>
+        };
+        let mut rounds = array_rounds(step, at, length, reverse);
+        let mut first = true;
+        while next_element(&mut rounds, first, reverse) {
+            first = false;
             work.add(vm, 1)?;
-            let value = get_index(vm, vm.native_roots[at], index)?;
+            let value = get_index(vm, vm.native_roots[at], rounds.index)?;
             vm.native_roots[at + 3] = value;
-            let verdict = call_back(vm, at, &[value], index)?;
+            let verdict = call_back(vm, &mut rounds, &[value])?;
             if vm.to_boolean(verdict)? {
                 work.finish(vm)?;
                 return Ok(if want_index {
-                    Value::number(index as f64)
+                    Value::number(rounds.index as f64)
                 } else {
                     vm.native_roots[at + 3]
                 });
@@ -4615,18 +4622,162 @@ fn array_find(
     })
 }
 
-/// Calls the callback of an iteration method whose receiver, callback and `thisArg` are the roots
-/// from `at`, with `first`, the index and the receiver.
+/// The loop of an array iteration method whose receiver, callback and `thisArg` are the roots from
+/// `at`, over `length` elements. Several rounds of it may run in one [`call_back`].
+fn array_rounds(
+    step: fn(&mut Vm, &mut Rounds, Value, &mut [Value; 4]) -> usize,
+    at: usize,
+    length: u64,
+    reverse: bool,
+) -> Rounds {
+    let mut rounds = Rounds::new(step, at, at + 1, Some(at + 2));
+    rounds.index = if reverse { length } else { 0 };
+    rounds.left = length;
+    rounds
+}
+
+/// Goes to the next element, or gives `false` at the end.
+fn next_element(rounds: &mut Rounds, first: bool, reverse: bool) -> bool {
+    if rounds.left == 0 {
+        return false;
+    }
+    rounds.left -= 1;
+    if reverse {
+        rounds.index -= 1;
+    } else if !first {
+        rounds.index += 1;
+    }
+    true
+}
+
+/// Calls the callback with `first`, the index and the receiver. When it returns, `rounds` tells
+/// for which element the callback was called last, and the result is that of this call.
 #[inline]
-fn call_back(vm: &mut Vm, at: usize, first: &[Value], index: u64) -> VmResult<Value> {
-    let (this, callback) = (vm.native_roots[at], vm.native_roots[at + 1]);
-    let this_arg = vm.native_roots[at + 2];
-    let position = Value::number(index as f64);
+fn call_back(vm: &mut Vm, rounds: &mut Rounds, first: &[Value]) -> VmResult<Value> {
+    let this = vm.native_roots[rounds.at];
+    let position = Value::number(rounds.index as f64);
     match *first {
-        [value] => vm.call_unheld(callback, this_arg, &[value, position, this]),
-        [sum, value] => vm.call_unheld(callback, this_arg, &[sum, value, position, this]),
+        [value] => vm.call_rounds(rounds, &[value, position, this]),
+        [sum, value] => vm.call_rounds(rounds, &[sum, value, position, this]),
         _ => Err(Exn::Internal("callback arguments")),
     }
+}
+
+/// Goes to the next element of a [`Rounds`] step if it is an own element of the receiver, which
+/// takes no script to read, and gives the element.
+#[inline]
+fn step_element(vm: &Vm, rounds: &mut Rounds, reverse: bool) -> Option<Value> {
+    if rounds.left == 0 {
+        return None;
+    }
+    let next = if reverse {
+        rounds.index - 1
+    } else {
+        rounds.index + 1
+    };
+    let object = vm.native_roots[rounds.at].as_object()?;
+    let record = vm.heap.object(object).ok()?;
+    let value = vm.heap.element(record, u32::try_from(next).ok()?).ok()??;
+    rounds.index = next;
+    rounds.left -= 1;
+    Some(value)
+}
+
+/// The arguments of the next call in a [`Rounds`] step.
+#[inline]
+fn step_args(vm: &Vm, rounds: &Rounds, value: Value, args: &mut [Value; 4]) -> usize {
+    args[0] = value;
+    args[1] = Value::number(rounds.index as f64);
+    args[2] = vm.native_roots[rounds.at];
+    3
+}
+
+/// For a built-in that takes each step itself.
+fn step_none(_: &mut Vm, _: &mut Rounds, _: Value, _: &mut [Value; 4]) -> usize {
+    0
+}
+
+fn step_for_each(vm: &mut Vm, rounds: &mut Rounds, _: Value, args: &mut [Value; 4]) -> usize {
+    match step_element(vm, rounds, false) {
+        Some(value) => step_args(vm, rounds, value, args),
+        None => 0,
+    }
+}
+
+/// Stores `value` in the plain array that a map or filter makes, which is its fourth root.
+fn step_store(vm: &mut Vm, rounds: &Rounds, index: u64, value: Value) -> bool {
+    let (Some(array), Ok(index)) = (
+        vm.native_roots[rounds.at + 3].as_object(),
+        u32::try_from(index),
+    ) else {
+        return false;
+    };
+    vm.heap.store_element(array, index, value) == Ok(true)
+}
+
+fn step_map(vm: &mut Vm, rounds: &mut Rounds, result: Value, args: &mut [Value; 4]) -> usize {
+    let index = rounds.index;
+    match step_element(vm, rounds, false) {
+        Some(value) if step_store(vm, rounds, index, result) => step_args(vm, rounds, value, args),
+        _ => 0,
+    }
+}
+
+fn step_filter(vm: &mut Vm, rounds: &mut Rounds, verdict: Value, args: &mut [Value; 4]) -> usize {
+    let (Some(value), Ok(kept)) = (step_element(vm, rounds, false), vm.to_boolean(verdict)) else {
+        return 0;
+    };
+    if kept {
+        if !step_store(vm, rounds, rounds.count, vm.native_roots[rounds.at + 4]) {
+            return 0;
+        }
+        rounds.count += 1;
+    }
+    vm.native_roots[rounds.at + 4] = value;
+    step_args(vm, rounds, value, args)
+}
+
+/// For a method that stops at the first verdict that is `stop`.
+fn step_until<const STOP: bool>(
+    vm: &mut Vm,
+    rounds: &mut Rounds,
+    verdict: Value,
+    args: &mut [Value; 4],
+) -> usize {
+    if vm.to_boolean(verdict) != Ok(!STOP) {
+        return 0;
+    }
+    step_for_each(vm, rounds, verdict, args)
+}
+
+fn step_find<const REVERSE: bool>(
+    vm: &mut Vm,
+    rounds: &mut Rounds,
+    verdict: Value,
+    args: &mut [Value; 4],
+) -> usize {
+    if vm.to_boolean(verdict) != Ok(false) {
+        return 0;
+    }
+    let Some(value) = step_element(vm, rounds, REVERSE) else {
+        return 0;
+    };
+    vm.native_roots[rounds.at + 3] = value;
+    step_args(vm, rounds, value, args)
+}
+
+fn step_reduce<const REVERSE: bool>(
+    vm: &mut Vm,
+    rounds: &mut Rounds,
+    result: Value,
+    args: &mut [Value; 4],
+) -> usize {
+    let Some(value) = step_element(vm, rounds, REVERSE) else {
+        return 0;
+    };
+    let position = Value::number(rounds.index as f64);
+    *args = [result, value, position, vm.native_roots[rounds.at]];
+    4
 }
 
 /// The callback argument of an array iteration method, which each of them checks first.
@@ -4693,7 +4844,11 @@ fn species_array(vm: &mut Vm, original: Value, length: u64) -> VmResult<Output> 
         }
         if constructor.as_object().is_some() {
             constructor = vm.get_by_key(constructor, Key::Atom(names::SPECIES))?;
-            if constructor == Value::NULL {
+            // What this realm's %Array% would construct is the plain array made below.
+            if constructor == Value::NULL
+                || is_native_value(vm, constructor, Native::ArrayCtor)
+                    && vm.function_realm(constructor)? == vm.realm_id
+            {
                 constructor = Value::UNDEFINED;
             }
         }
@@ -4733,10 +4888,13 @@ fn array_for_each(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let callback = callback_arg(vm, args)?;
     vm.with_roots(&[this, callback, arg(args, 1)], |vm, at| {
         let mut work = Work::new();
-        for index in 0..length {
+        let mut rounds = array_rounds(step_for_each, at, length, false);
+        let mut first = true;
+        while next_element(&mut rounds, first, false) {
+            first = false;
             work.add(vm, 1)?;
-            if let Some(value) = present_element(vm, vm.native_roots[at], index)? {
-                call_back(vm, at, &[value], index)?;
+            if let Some(value) = present_element(vm, vm.native_roots[at], rounds.index)? {
+                call_back(vm, &mut rounds, &[value])?;
             }
         }
         work.finish(vm)?;
@@ -4754,11 +4912,15 @@ fn array_map(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let roots = [this, callback, arg(args, 1), mapped.value()];
     vm.with_roots(&roots, |vm, at| {
         let mut work = Work::new();
-        for index in 0..length {
+        let step = if plain { step_map } else { step_none };
+        let mut rounds = array_rounds(step, at, length, false);
+        let mut first = true;
+        while next_element(&mut rounds, first, false) {
+            first = false;
             work.add(vm, 1)?;
-            if let Some(value) = present_element(vm, vm.native_roots[at], index)? {
-                let result = call_back(vm, at, &[value], index)?;
-                Output::from_root(vm, at + 3, plain).store(vm, index, result)?;
+            if let Some(value) = present_element(vm, vm.native_roots[at], rounds.index)? {
+                let result = call_back(vm, &mut rounds, &[value])?;
+                Output::from_root(vm, at + 3, plain).store(vm, rounds.index, result)?;
             }
         }
         work.finish(vm)?;
@@ -4775,19 +4937,22 @@ fn array_filter(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let plain = matches!(kept, Output::Plain(_));
     let roots = [this, callback, arg(args, 1), kept.value(), Value::UNDEFINED];
     vm.with_roots(&roots, |vm, at| {
-        let mut count = 0;
         let mut work = Work::new();
-        for index in 0..length {
+        let step = if plain { step_filter } else { step_none };
+        let mut rounds = array_rounds(step, at, length, false);
+        let mut first = true;
+        while next_element(&mut rounds, first, false) {
+            first = false;
             work.add(vm, 1)?;
-            let Some(value) = present_element(vm, vm.native_roots[at], index)? else {
+            let Some(value) = present_element(vm, vm.native_roots[at], rounds.index)? else {
                 continue;
             };
             vm.native_roots[at + 4] = value;
-            let verdict = call_back(vm, at, &[value], index)?;
+            let verdict = call_back(vm, &mut rounds, &[value])?;
             if vm.to_boolean(verdict)? {
                 let value = vm.native_roots[at + 4];
-                Output::from_root(vm, at + 3, plain).store(vm, count, value)?;
-                count += 1;
+                Output::from_root(vm, at + 3, plain).store(vm, rounds.count, value)?;
+                rounds.count += 1;
             }
         }
         work.finish(vm)?;
@@ -4803,12 +4968,20 @@ fn array_some_every(vm: &mut Vm, this: Value, args: &[Value], every: bool) -> Vm
     let callback = callback_arg(vm, args)?;
     vm.with_roots(&[this, callback, arg(args, 1)], |vm, at| {
         let mut work = Work::new();
-        for index in 0..length {
+        let step = if every {
+            step_until::<false>
+        } else {
+            step_until::<true>
+        };
+        let mut rounds = array_rounds(step, at, length, false);
+        let mut first = true;
+        while next_element(&mut rounds, first, false) {
+            first = false;
             work.add(vm, 1)?;
-            let Some(value) = present_element(vm, vm.native_roots[at], index)? else {
+            let Some(value) = present_element(vm, vm.native_roots[at], rounds.index)? else {
                 continue;
             };
-            let verdict = call_back(vm, at, &[value], index)?;
+            let verdict = call_back(vm, &mut rounds, &[value])?;
             if vm.to_boolean(verdict)? != every {
                 work.finish(vm)?;
                 return Ok(Value::bool(!every));
@@ -4835,14 +5008,21 @@ fn array_reduce(vm: &mut Vm, this: Value, args: &[Value], from_right: bool) -> V
     let mut started = start.is_some();
     vm.with_roots(&roots, |vm, at| {
         let mut work = Work::new();
-        for step in 0..length {
-            let index = if from_right { length - 1 - step } else { step };
+        let step = if from_right {
+            step_reduce::<true>
+        } else {
+            step_reduce::<false>
+        };
+        let mut rounds = array_rounds(step, at, length, from_right);
+        let mut first = true;
+        while next_element(&mut rounds, first, from_right) {
+            first = false;
             work.add(vm, 1)?;
-            let Some(value) = present_element(vm, vm.native_roots[at], index)? else {
+            let Some(value) = present_element(vm, vm.native_roots[at], rounds.index)? else {
                 continue;
             };
             vm.native_roots[at + 3] = if started {
-                call_back(vm, at, &[vm.native_roots[at + 3], value], index)?
+                call_back(vm, &mut rounds, &[vm.native_roots[at + 3], value])?
             } else {
                 value
             };
@@ -5009,35 +5189,29 @@ fn sorted_values(
 ) -> VmResult<Vec<Value>> {
     let total = values.len();
     values.retain(|value| !value.is_undefined());
-    let mut order: Vec<usize> = (0..values.len()).collect();
+    let mut merge = Merge::new(values.len());
     if comparator.is_undefined() {
         let mut keys = Vec::with_capacity(values.len());
         for &value in &values {
             keys.push(vm.coerce_js_string(value)?);
         }
-        merge_sort(vm, &mut order, &mut |_, left, right| {
-            Ok(keys[left].cmp_units(&keys[right]) == core::cmp::Ordering::Greater)
-        })?;
+        while let Some((left, right)) = merge.next_pair() {
+            merge.decide(keys[left].cmp_units(&keys[right]) == core::cmp::Ordering::Greater);
+        }
     } else {
-        let comparator_at = values.len();
+        let count = values.len();
         values.extend_from_slice(&[comparator, *object]);
-        values = vm.with_roots(&values, |vm, at| {
-            let comparator = at + comparator_at;
-            merge_sort(vm, &mut order, &mut |vm, left, right| {
-                let pair = [vm.native_roots[at + left], vm.native_roots[at + right]];
-                let verdict =
-                    vm.call_unheld(vm.native_roots[comparator], Value::UNDEFINED, &pair)?;
-                Ok(vm.coerce_number(verdict)? > 0.0)
-            })?;
-            *object = vm.native_roots[comparator + 1];
-            Ok(vm.native_roots.split_off(at))
+        (values, merge) = vm.with_roots(&values, |vm, at| {
+            let merge = sort_roots(vm, merge, at, at + count)?;
+            *object = vm.native_roots[at + count + 1];
+            Ok((vm.native_roots.split_off(at), merge))
         })?;
     }
     let mut sorted = Vec::new();
     sorted
         .try_reserve_exact(total)
         .map_err(|_| Exn::OutOfMemory)?;
-    sorted.extend(order.iter().map(|&index| values[index]));
+    sorted.extend(merge.order.iter().map(|&index| values[index as usize]));
     sorted.resize(total, Value::UNDEFINED);
     Ok(sorted)
 }
@@ -6110,12 +6284,15 @@ fn array_flat_map(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
         let mut count = 0;
         let mut work = Work::new();
         let mut values = Vec::new();
-        for index in 0..length {
+        let mut rounds = array_rounds(step_none, at, length, false);
+        let mut first = true;
+        while next_element(&mut rounds, first, false) {
+            first = false;
             work.add(vm, 1)?;
-            let Some(element) = present_element(vm, vm.native_roots[at], index)? else {
+            let Some(element) = present_element(vm, vm.native_roots[at], rounds.index)? else {
                 continue;
             };
-            let mapped = call_back(vm, at, &[element], index)?;
+            let mapped = call_back(vm, &mut rounds, &[element])?;
             values.clear();
             if is_array_value(vm, mapped)? {
                 let inner = array_index_length(vm, mapped)?;
@@ -6386,42 +6563,130 @@ fn array_sort(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     Ok(object)
 }
 
-/// A stable bottom-up merge sort of `order`. `after` reports whether the element at `left` must
-/// come after the element at `right`, and it may run script and fail.
-fn merge_sort(
-    vm: &mut Vm,
-    order: &mut Vec<usize>,
-    after: &mut dyn FnMut(&mut Vm, usize, usize) -> VmResult<bool>,
-) -> VmResult<()> {
-    let count = order.len();
-    let mut buffer = order.clone();
-    let mut width = 1;
-    while width < count {
-        let mut start = 0;
-        while start < count {
-            let middle = (start + width).min(count);
-            let end = (start + 2 * width).min(count);
-            let (mut left, mut right, mut out) = (start, middle, start);
-            while left < middle && right < end {
-                if after(vm, order[left], order[right])? {
-                    buffer[out] = order[right];
-                    right += 1;
-                } else {
-                    buffer[out] = order[left];
-                    left += 1;
-                }
-                out += 1;
-            }
-            let rest = middle - left;
-            buffer[out..out + rest].copy_from_slice(&order[left..middle]);
-            out += rest;
-            buffer[out..out + end - right].copy_from_slice(&order[right..end]);
-            start = end;
+/// A stable bottom-up merge sort of the numbers below a count, which asks for each comparison.
+pub(crate) struct Merge {
+    /// The numbers in the order so far. When there is no further pair, it is the result.
+    pub(crate) order: Vec<u32>,
+    buffer: Vec<u32>,
+    /// The length of the runs that are in order.
+    width: usize,
+    /// The rest of the two runs being merged, and the place of the next number in `buffer`.
+    left: usize,
+    middle: usize,
+    right: usize,
+    end: usize,
+    out: usize,
+    /// Whether the last pair has no decision yet.
+    pub(crate) open: bool,
+}
+
+impl Merge {
+    pub(crate) fn new(count: usize) -> Self {
+        let order: Vec<u32> = (0..count as u32).collect();
+        let mut merge = Self {
+            buffer: order.clone(),
+            order,
+            width: 1,
+            left: 0,
+            middle: 0,
+            right: 0,
+            end: 0,
+            out: 0,
+            open: false,
+        };
+        if count > 1 {
+            merge.start(0);
         }
-        std::mem::swap(order, &mut buffer);
-        width *= 2;
+        merge
     }
-    Ok(())
+
+    fn start(&mut self, start: usize) {
+        let count = self.order.len();
+        self.left = start;
+        self.out = start;
+        self.middle = (start + self.width).min(count);
+        self.right = self.middle;
+        self.end = (start + 2 * self.width).min(count);
+    }
+
+    /// The next two places to compare, or `None` when all are in order.
+    pub(crate) fn next_pair(&mut self) -> Option<(usize, usize)> {
+        let count = self.order.len();
+        while self.width < count {
+            if self.left < self.middle && self.right < self.end {
+                self.open = true;
+                let (left, right) = (self.order[self.left], self.order[self.right]);
+                return Some((left as usize, right as usize));
+            }
+            // One of the two is empty, and the other follows as it is.
+            let rest = self.out + self.middle - self.left;
+            self.buffer[self.out..rest].copy_from_slice(&self.order[self.left..self.middle]);
+            self.buffer[rest..self.end].copy_from_slice(&self.order[self.right..self.end]);
+            if self.end < count {
+                self.start(self.end);
+            } else {
+                std::mem::swap(&mut self.order, &mut self.buffer);
+                self.width *= 2;
+                self.start(0);
+            }
+        }
+        None
+    }
+
+    /// Says whether the first of the last pair must come after the second.
+    pub(crate) fn decide(&mut self, after: bool) {
+        self.open = false;
+        let taken = if after {
+            &mut self.right
+        } else {
+            &mut self.left
+        };
+        self.buffer[self.out] = self.order[*taken];
+        *taken += 1;
+        self.out += 1;
+    }
+}
+
+fn step_sort(vm: &mut Vm, rounds: &mut Rounds, verdict: Value, args: &mut [Value; 4]) -> usize {
+    let (Some(verdict), Some(merge)) = (verdict.as_number(), vm.merges.last_mut()) else {
+        return 0;
+    };
+    merge.decide(verdict > 0.0);
+    let Some((left, right)) = merge.next_pair() else {
+        return 0;
+    };
+    rounds.left = rounds.left.wrapping_sub(1);
+    args[0] = vm.native_roots[rounds.at + left];
+    args[1] = vm.native_roots[rounds.at + right];
+    2
+}
+
+/// Completes `merge` for the values that are the roots from `at` with the comparator that is the
+/// root `comparator`.
+pub(crate) fn sort_roots(
+    vm: &mut Vm,
+    merge: Merge,
+    at: usize,
+    comparator: usize,
+) -> VmResult<Merge> {
+    let place = vm.merges.len();
+    vm.merges.push(merge);
+    let mut rounds = Rounds::new(step_sort, at, comparator, None);
+    let result = (|| -> VmResult<()> {
+        while let Some((left, right)) = vm.merges[place].next_pair() {
+            let pair = [vm.native_roots[at + left], vm.native_roots[at + right]];
+            let verdict = vm.call_rounds(&mut rounds, &pair)?;
+            // The last round may have decided already.
+            if vm.merges[place].open {
+                let after = vm.coerce_number(verdict)? > 0.0;
+                vm.merges[place].decide(after);
+            }
+        }
+        Ok(())
+    })();
+    let merge = vm.merges.pop();
+    result?;
+    merge.ok_or(Exn::Internal("sort"))
 }
 
 /// Array.prototype.copyWithin.
