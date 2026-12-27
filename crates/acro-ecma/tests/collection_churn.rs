@@ -1,0 +1,93 @@
+//! Maps and sets give back the places of deleted entries, and iterators under way are not misled
+//! when they do.
+
+use acro_ecma::{Limits, Runtime};
+
+fn check(source: &str) {
+    let mut runtime = Runtime::new(Limits::default()).expect("runtime starts");
+    let text = runtime.eval(source).map(|value| value.to_js_string());
+    assert_eq!(text.as_deref().ok(), Some("ok"), "{text:?}");
+}
+
+/// Every operation is also made on a list of all entries ever added, which an iterator walks by
+/// the place of the entry.
+#[test]
+fn iterators_follow_their_entries() {
+    check(
+        "let seed = 3; const random = n => (seed = seed * 48271 % 2147483647) % n;
+        let problem = 'ok';
+        for (let round = 0; round < 60; round++) {
+            const isSet = round % 2 === 0, real = isSet ? new Set() : new Map();
+            const model = [], walks = [], span = [5, 40, 300][round % 3];
+            const add = (key, value) => {
+                if (isSet) real.add(key); else real.set(key, value);
+                const old = model.find(entry => entry.live && entry.key === key);
+                if (old) old.value = value; else model.push({ key, value, live: true });
+            };
+            const drop = key => {
+                const old = model.find(entry => entry.live && entry.key === key);
+                if (real.delete(key) !== !!old) problem = 'delete';
+                if (old) old.live = false;
+            };
+            for (let step = 0; step < 500; step++) {
+                const what = random(100), filling = (step >> 6) % 2 === 0;
+                if (what < 80) { if (filling === (what < 60)) add(random(span), step); else drop(random(span)); }
+                else if (what < 82) { real.clear(); for (const entry of model) entry.live = false; }
+                else if (what < 86) walks.push({ own: real.entries(), at: 0, done: false });
+                else if (walks.length) {
+                    const walk = walks[random(walks.length)], got = walk.own.next();
+                    while (!walk.done && walk.at < model.length && !model[walk.at].live) walk.at++;
+                    if (walk.at >= model.length) walk.done = true;
+                    const entry = walk.done ? undefined : model[walk.at++];
+                    if (got.done !== walk.done || entry && (got.value[0] !== entry.key || got.value[1] !== (isSet ? entry.key : entry.value)))
+                        problem = 'walk ' + round + ' ' + step;
+                }
+                if (real.size !== model.filter(entry => entry.live).length) problem = 'size';
+            }
+            if ([...real.keys()].join() !== model.filter(entry => entry.live).map(entry => entry.key).join()) problem = 'keys';
+        }
+        problem",
+    );
+}
+
+#[test]
+fn callbacks_may_delete_and_clear() {
+    check(
+        "const seen = [];
+        const map = new Map(Array.from({ length: 200 }, (_, i) => [i, i]));
+        map.forEach((value, key) => {
+            seen.push(key);
+            if (key === 50) for (let i = 0; i < 190; i++) map.delete(i);
+            if (key === 195) { map.clear(); map.set('new', 1); }
+        });
+        const set = new Set(Array.from({ length: 100 }, (_, i) => i)), asked = [];
+        const kept = set.intersection({ size: 1000, keys() {}, has(key) {
+            asked.push(key);
+            if (key === 9) for (let i = 0; i < 95; i++) set.delete(i);
+            return true;
+        } });
+        const expected = [...Array(51).keys(), 190, 191, 192, 193, 194, 195, 'new'];
+        seen.join() !== expected.join() ? seen.join()
+            : asked.join() !== '0,1,2,3,4,5,6,7,8,9,95,96,97,98,99' ? asked.join()
+            : kept.size !== 15 ? 'kept' : 'ok'",
+    );
+}
+
+/// The live entries stay few, so that the heap must too.
+#[test]
+fn churn_stays_small() {
+    let mut runtime = Runtime::new(Limits {
+        heap_bytes: 6 << 20,
+        ..Limits::default()
+    })
+    .expect("runtime starts");
+    let source = "const map = new Map(), set = new Set(), paused = map.keys();
+        map.set(-1, 0); paused.next();
+        for (let i = 0; i < 100000; i++) {
+            map.set(i, i); map.delete(i - 100);
+            set.add(i % 50); if (i % 50 === 49) set.clear();
+        }
+        map.size + ' ' + set.size + ' ' + paused.next().value";
+    let text = runtime.eval(source).map(|value| value.to_js_string());
+    assert_eq!(text.as_deref().ok(), Some("100 0 99900"), "{text:?}");
+}
