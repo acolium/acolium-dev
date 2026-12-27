@@ -33,8 +33,14 @@ fn parts_of_long_strings_are_equal_to_copies() {
              Object.keys(new String(t)).length,new String(t)[996],new String(t)[997]]",
             "true,1,2,false,true,true,true,true,true,true,101,true,8901,true,true,997,9,",
         ),
-        ("const t=('é'.repeat(700)+'日').slice(0,700);return t==='é'.repeat(700)", "true"),
-        ("const t='x'.repeat(600);return [t.slice(600),t.slice(0)===t,t.slice(1)[599],t.slice(1).charCodeAt(599)]", ",true,,NaN"),
+        (
+            "const t=('é'.repeat(700)+'日').slice(0,700);return t==='é'.repeat(700)",
+            "true",
+        ),
+        (
+            "const t='x'.repeat(600);return [t.slice(600),t.slice(0)===t,t.slice(1)[599],t.slice(1).charCodeAt(599)]",
+            ",true,,NaN",
+        ),
     ] {
         check(source, expected);
     }

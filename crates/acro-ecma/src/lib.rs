@@ -260,6 +260,9 @@ impl EvalPhaseProfile {
     }
 }
 
+/// The instruction loop handles this one itself.
+const ENTERED: &str = "a frame entered outside the instruction loop";
+
 impl Runtime {
     /// Creates a runtime with its own heap and realm.
     pub fn new(limits: Limits) -> Result<Self, EvalError> {
@@ -957,6 +960,7 @@ impl Runtime {
             Err(Exn::OutOfMemory) => Err(EvalError::OutOfMemory),
             Err(Exn::Interrupted(reason)) => Err(EvalError::Interrupted(reason)),
             Err(Exn::Internal(message)) => Err(EvalError::Internal(message)),
+            Err(Exn::Entered) => Err(EvalError::Internal(ENTERED)),
         }
     }
 
@@ -984,6 +988,7 @@ impl Runtime {
             Exn::OutOfMemory => EvalError::OutOfMemory,
             Exn::Interrupted(reason) => EvalError::Interrupted(reason),
             Exn::Internal(message) => EvalError::Internal(message),
+            Exn::Entered => EvalError::Internal(ENTERED),
         }
     }
 
@@ -1008,6 +1013,7 @@ impl Runtime {
                 Exn::OutOfMemory => EvalError::OutOfMemory,
                 Exn::Interrupted(reason) => EvalError::Interrupted(reason),
                 Exn::Internal(message) => EvalError::Internal(message),
+                Exn::Entered => EvalError::Internal(ENTERED),
                 Exn::Thrown => EvalError::Internal("BigInt completion unexpectedly threw"),
             })?;
             return Ok(Completion::BigInt(number.to_string_radix(10)));

@@ -1324,6 +1324,11 @@ impl Vm {
         if let Some(value) = self.get_named_cached(target, site) {
             return Ok(value);
         }
+        if site.get().holder == crate::vm::GETTER_IC {
+            if let Some(value) = self.get_through_getter(target, site)? {
+                return Ok(value);
+            }
+        }
         let atom = code.names.get(usize::from(name)).copied();
         self.get_named(target, atom.ok_or(Exn::Internal("bad name"))?, site)
     }
@@ -1364,6 +1369,7 @@ impl Vm {
             NO_OBJECT => self.heap.slot_value(record, entry.slot).ok(),
             crate::vm::ARRAY_LENGTH_IC => (matches!(record.kind, Kind::Array))
                 .then(|| Value::number(f64::from(Heap::element_len(record)))),
+            crate::vm::GETTER_IC => None,
             crate::vm::TYPED_LENGTH_IC => self.typed_length_cached(record, entry),
             DICTIONARY_IC.. => None,
             holder => {
@@ -1578,6 +1584,20 @@ impl Vm {
                     }
                     if let (Some(site), 2, names::LENGTH) = (site, depth, atom) {
                         self.cache_typed_length(site, &receiver, current, slot)?;
+                    }
+                    if let (Some(site), 1) = (site, depth) {
+                        if current != self.realm.function_proto
+                            && matches!(receiver.kind, Kind::Ordinary)
+                            && Heap::cacheable_shape(receiver.shape)
+                            && Heap::cacheable_shape(record.shape)
+                        {
+                            site.set(Ic {
+                                shape: receiver.shape,
+                                slot,
+                                holder: crate::vm::GETTER_IC,
+                                holder_shape: record.shape,
+                            });
+                        }
                     }
                     return self.call_value(getter, target, &[]);
                 }

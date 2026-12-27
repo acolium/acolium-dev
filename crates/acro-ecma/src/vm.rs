@@ -46,6 +46,9 @@ pub const DICTIONARY_IC: u32 = u32::MAX - 4;
 /// Feedback marker for the length of a typed array, whose getter is two prototypes away. `slot` is
 /// the shape of the first of these, and `holder_shape` that of %TypedArray%.prototype.
 pub const TYPED_LENGTH_IC: u32 = u32::MAX - 5;
+/// Feedback marker for an accessor of the prototype: `slot` is where that one has it, and
+/// `holder_shape` is its shape, which also says that this is an accessor.
+pub const GETTER_IC: u32 = u32::MAX - 6;
 /// Bytes per code slot across `codes`, `name_values` and `free_codes`.
 const CODE_SLOT_BYTES: usize =
     core::mem::size_of::<Rc<Code>>() + core::mem::size_of::<Value>() + core::mem::size_of::<u32>();
@@ -147,6 +150,9 @@ pub enum Exn {
     OutOfMemory,
     Interrupted(InterruptReason),
     Internal(&'static str),
+    /// No error: the frame of a function is the last one now, and its result is that of the
+    /// instruction. Only an instruction whose result is just its accumulator gets this.
+    Entered,
 }
 
 impl From<Fault> for Exn {
@@ -917,7 +923,7 @@ impl Roots for VmRoots<'_> {
         // be reused, without allocating or running JavaScript.
         for site in self.codes.iter().flat_map(|code| &code.ics) {
             let entry = site.get();
-            if entry.holder >= TYPED_LENGTH_IC {
+            if entry.holder >= GETTER_IC {
                 continue;
             }
             site.set(match forwarding.handle(entry.holder) {
@@ -3518,6 +3524,7 @@ impl Vm {
                     acc = value;
                 }
                 Exit::Switch => {}
+                Exit::Error(Exn::Entered) => acc = Value::UNDEFINED,
                 Exit::Error(Exn::Thrown) => {
                     if self.unwind(depth)? {
                         acc = self.exception;
@@ -4258,7 +4265,11 @@ impl Vm {
                         acc = value;
                     } else {
                         save_pc!();
-                        acc = tri!(self.get_named_at(target, &code, name, site));
+                        // Not `tri!`, which would set the position of a getter's new frame.
+                        acc = match self.get_named_at(target, &code, name, site) {
+                            Ok(value) => value,
+                            Err(error) => return Exit::Error(error),
+                        };
                     }
                 }
                 Instr::SetNamed { obj, name, ic } => {
@@ -5545,6 +5556,56 @@ impl Vm {
     /// Copies a private argument-array window directly onto the VM stack. This removes
     /// the intermediate Vec and second copy from spread calls and constructors.
     /// Holes are passed as undefined, as in the prior array_values path.
+    /// Calls a getter for the running instruction. A script's getter only gets its frame here, and
+    /// the result is [`Exn::Entered`].
+    fn invoke_getter(&mut self, getter: Value, this: Value) -> VmResult<Value> {
+        let window = self.frames.last().and_then(|frame| {
+            let code = self.codes.get(frame.code as usize)?;
+            Some(frame.base as usize + usize::from(code.frame_size).max(1))
+        });
+        let window = window.ok_or(Exn::Internal("getter without frame"))?;
+        // Nothing above the registers of the last frame is in use.
+        self.stack.truncate(window);
+        self.reserve_stack_additional(window + 1 - self.stack.len())?;
+        self.stack.resize(window, Value::UNDEFINED);
+        self.stack.push(this);
+        self.tick()?;
+        match self.invoke(getter, window, 0, false)? {
+            Some(value) => Ok(value),
+            None => Err(Exn::Entered),
+        }
+    }
+
+    /// The value of a property that [`GETTER_IC`] in `site` says is an accessor of the prototype
+    /// of `target`, as [`Vm::invoke_getter`] gives it, or `None` if it is not that any more.
+    pub(crate) fn get_through_getter(
+        &mut self,
+        target: Value,
+        site: &Cell<Ic>,
+    ) -> VmResult<Option<Value>> {
+        let entry = site.get();
+        let Some(object) = target.as_object() else {
+            return Ok(None);
+        };
+        let record = self.heap.object(object)?;
+        // Objects of other kinds have properties that their shape does not show.
+        if entry.shape != record.shape || !matches!(record.kind, Kind::Ordinary) {
+            return Ok(None);
+        }
+        let Some(proto) = record.proto().as_object() else {
+            return Ok(None);
+        };
+        let proto = self.heap.object(proto)?;
+        if proto.shape != entry.holder_shape {
+            return Ok(None);
+        }
+        let accessor = self.heap.slot_value(proto, entry.slot)?;
+        match self.accessor_functions(accessor)?.0 {
+            Some(getter) => self.invoke_getter(getter, target).map(Some),
+            None => Ok(Some(Value::UNDEFINED)),
+        }
+    }
+
     fn push_array_window(&mut self, array: Value, this: Option<Value>) -> VmResult<(usize, usize)> {
         let object = array.as_object().ok_or(Exn::Internal("argument array"))?;
         let record = *self.heap.object(object)?;
