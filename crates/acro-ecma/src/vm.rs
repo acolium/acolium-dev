@@ -4427,7 +4427,11 @@ impl Vm {
                     match tri!(self.loop_step(iterator, next)) {
                         LoopStep::Value(value) => acc = value,
                         LoopStep::Done => pc = exit as usize,
-                        LoopStep::Entered => return Exit::Switch,
+                        LoopStep::Entered => {
+                            // What `yield` gives in the generator that goes on.
+                            *acc_slot = Value::UNDEFINED;
+                            return Exit::Switch;
+                        }
                     }
                 }
                 Instr::AsyncIterator => {
