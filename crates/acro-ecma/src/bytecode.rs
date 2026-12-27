@@ -371,8 +371,14 @@ pub enum Instr {
     /// Suspends a sync generator in `yield*` with the accumulator, the inner iterator's result
     /// object, as the generator's own result (ECMA-262 14.4.14, GeneratorYield(innerResult)).
     YieldRaw,
-    /// Converts the accumulator to a string, as a template substitution does.
+    /// Converts the accumulator to a string, as a template substitution does. A number stays, for
+    /// [`Instr::JoinTemplate`] to write.
     ToStringValue,
+    /// Joins the `count` strings and numbers from `parts` on.
+    JoinTemplate {
+        parts: Reg,
+        count: u16,
+    },
     /// Converts the accumulator to a property key: a symbol stays, and anything else becomes a
     /// string. A computed class field's key is converted once, when the class is defined.
     ToPropertyKey,

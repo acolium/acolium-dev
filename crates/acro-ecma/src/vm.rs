@@ -5016,8 +5016,14 @@ impl Vm {
                 }
                 Instr::ToStringValue => {
                     save_pc!();
-                    let text = tri!(self.coerce_js_string(acc));
-                    acc = tri!(self.alloc_string_value(text));
+                    if !acc.is_number() {
+                        acc = tri!(self.coerce_string_value(acc));
+                    }
+                }
+                Instr::JoinTemplate { parts, count } => {
+                    save_pc!();
+                    let start = base + usize::from(parts);
+                    acc = tri!(self.join_template(start, start + usize::from(count)));
                 }
                 Instr::SetLiteralPrototype { obj } => {
                     save_pc!();

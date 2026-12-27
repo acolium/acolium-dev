@@ -673,6 +673,65 @@ impl Vm {
         Ok(joined.map(Value::string))
     }
 
+    /// Joins the strings and numbers in the stack from `start` to `end`. A short result is written
+    /// at once.
+    pub(crate) fn join_template(&mut self, start: usize, end: usize) -> VmResult<Value> {
+        const SHORT: usize = 256;
+        let part = |vm: &Self, at: usize| {
+            vm.stack
+                .get(at)
+                .copied()
+                .ok_or(Exn::Internal("template part"))
+        };
+        let mut most = 0;
+        for at in start..end {
+            most += match part(self, at)?.as_string() {
+                Some(text) => self.heap.string_len(text)?,
+                // The longest text of a number is shorter than this.
+                None => 26,
+            };
+        }
+        if most <= SHORT {
+            let mut bytes = [0; SHORT];
+            let mut len = 0;
+            let mut push = |text: &[u8]| {
+                let end = len + text.len();
+                let place = bytes.get_mut(len..end)?;
+                place.copy_from_slice(text);
+                len = end;
+                Some(())
+            };
+            let mut narrow = true;
+            for at in start..end {
+                let value = part(self, at)?;
+                let pushed = match (value.as_string(), value.as_number()) {
+                    (Some(text), _) => match self.heap.flat(text)? {
+                        JsStr::Latin1(text) => push(text),
+                        JsStr::Utf16(_) => None,
+                    },
+                    (_, Some(number)) => match as_exact_integer(number) {
+                        Some(integer) => push(integer_digits(integer, &mut [0; 20])),
+                        None => push(NumberText::of(number).as_bytes()),
+                    },
+                    _ => return Err(Exn::Internal("template part")),
+                };
+                if pushed.is_none() {
+                    narrow = false;
+                    break;
+                }
+            }
+            if narrow {
+                return self.alloc_string_value(JsStr::Latin1(bytes[..len].into()));
+            }
+        }
+        let mut joined = part(self, start)?;
+        joined = self.coerce_string_value(joined)?;
+        for at in start + 1..end {
+            joined = self.add(joined, part(self, at)?)?;
+        }
+        Ok(joined)
+    }
+
     fn join(&mut self, a: StrRef, b: StrRef) -> VmResult<Value> {
         match self.heap.concat(a, b) {
             Ok(joined) => Ok(Value::string(joined)),

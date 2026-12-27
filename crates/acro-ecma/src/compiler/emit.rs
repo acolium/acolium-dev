@@ -4291,29 +4291,34 @@ impl Compiler<'_> {
                 return Err(syntax("accessor outside an object literal", function.pos));
             }
             Expr::Template(template) => {
-                let text = self.temp(ORIGIN)?;
-                let first = template
-                    .quasis
-                    .first()
-                    .cloned()
-                    .unwrap_or_else(|| Rc::from(&[][..]));
-                let constant = self.string_constant(&first, ORIGIN)?;
-                self.emit(Instr::LdaConst(constant));
-                for (substitution, quasi) in template
-                    .substitutions
-                    .iter()
-                    .zip(template.quasis.iter().skip(1))
-                {
-                    self.emit(Instr::Star(text));
-                    self.expr(substitution)?;
-                    self.emit(Instr::ToStringValue);
-                    self.emit(Instr::Add(text));
-                    self.emit(Instr::Star(text));
-                    let constant = self.string_constant(quasi, ORIGIN)?;
-                    self.emit(Instr::LdaConst(constant));
-                    self.emit(Instr::Add(text));
+                // The parts are kept in registers and joined at once. A long template joins what it
+                // has when `MAX_PARTS` are together.
+                const MAX_PARTS: u16 = 16;
+                let start = self.f().next_reg;
+                let mut count = 0;
+                let mut substitutions = template.substitutions.iter();
+                for quasi in &template.quasis {
+                    if !quasi.is_empty() {
+                        let constant = self.string_constant(quasi, ORIGIN)?;
+                        self.emit(Instr::LdaConst(constant));
+                        count = self.template_part(start, count, MAX_PARTS)?;
+                    }
+                    if let Some(substitution) = substitutions.next() {
+                        self.expr(substitution)?;
+                        self.emit(Instr::ToStringValue);
+                        count = self.template_part(start, count, MAX_PARTS)?;
+                    }
                 }
-                self.release(text);
+                self.release(start);
+                if count == 0 {
+                    let constant = self.string_constant(&Rc::from([]), ORIGIN)?;
+                    self.emit(Instr::LdaConst(constant));
+                } else if count > 1 || !template.substitutions.is_empty() {
+                    self.emit(Instr::JoinTemplate {
+                        parts: start,
+                        count,
+                    });
+                }
             }
             Expr::Await(operand) => {
                 self.expr(operand)?;
@@ -5002,6 +5007,24 @@ impl Compiler<'_> {
             _ => return Err(syntax("invalid update target", ORIGIN)),
         }
         Ok(())
+    }
+
+    /// Puts the accumulator after the `count` parts of a template from `start` on, and gives the
+    /// new number of parts.
+    fn template_part(&mut self, start: Reg, mut count: u16, most: u16) -> CResult<u16> {
+        let part = self.temp(ORIGIN)?;
+        self.emit(Instr::Star(part));
+        count += 1;
+        if count == most {
+            self.emit(Instr::JoinTemplate {
+                parts: start,
+                count,
+            });
+            self.emit(Instr::Star(start));
+            self.release(start + 1);
+            count = 1;
+        }
+        Ok(count)
     }
 
     /// `target &&= value`, `||=` and `??=`. The target's value is kept when the operator does not
