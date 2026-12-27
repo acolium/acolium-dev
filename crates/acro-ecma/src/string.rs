@@ -387,24 +387,46 @@ impl TextBuilder {
 
     /// Appends `part`. The result is `None` when there is no memory for it.
     pub(crate) fn push(&mut self, part: &JsStr) -> Option<()> {
-        if let (Self::Latin1(bytes), JsStr::Utf16(_)) = (&*self, part) {
-            let mut units = Vec::new();
-            units.try_reserve(bytes.len() + part.len()).ok()?;
-            units.extend(bytes.iter().map(|&byte| u16::from(byte)));
-            *self = Self::Utf16(units);
-        }
-        match (self, part) {
-            (Self::Latin1(bytes), JsStr::Latin1(more)) => {
-                bytes.try_reserve(more.len()).ok()?;
-                bytes.extend_from_slice(more);
+        self.push_range(part, 0, part.len())
+    }
+
+    /// As [`Self::push`], for the units of `part` from `from` up to `to`.
+    pub(crate) fn push_range(&mut self, part: &JsStr, from: usize, to: usize) -> Option<()> {
+        match part {
+            JsStr::Latin1(bytes) => {
+                let bytes = bytes.get(from..to)?;
+                match self {
+                    Self::Latin1(own) => own.try_reserve(bytes.len()).ok()?,
+                    Self::Utf16(own) => own.try_reserve(bytes.len()).ok()?,
+                }
+                self.push_bytes(bytes);
             }
-            (Self::Utf16(units), part) => {
-                units.try_reserve(part.len()).ok()?;
-                part.push_units_to(units);
+            JsStr::Utf16(units) => {
+                let units = units.get(from..to)?;
+                if let Self::Latin1(own) = self {
+                    let mut wide = Vec::new();
+                    wide.try_reserve(own.len() + units.len()).ok()?;
+                    wide.extend(own.iter().map(|&byte| u16::from(byte)));
+                    *self = Self::Utf16(wide);
+                }
+                if let Self::Utf16(own) = self {
+                    own.try_reserve(units.len()).ok()?;
+                    own.extend_from_slice(units);
+                }
             }
-            (Self::Latin1(_), JsStr::Utf16(_)) => return None,
         }
         Some(())
+    }
+
+    /// Makes room for `len` more units of the width of `text`.
+    pub(crate) fn reserve_like(&mut self, text: &JsStr, len: usize) -> Option<()> {
+        if let (true, JsStr::Utf16(_)) = (self.len() == 0, text) {
+            *self = Self::Utf16(Vec::new());
+        }
+        match self {
+            Self::Latin1(own) => own.try_reserve_exact(len).ok(),
+            Self::Utf16(own) => own.try_reserve_exact(len).ok(),
+        }
     }
 
     pub(crate) fn finish(self) -> JsStr {

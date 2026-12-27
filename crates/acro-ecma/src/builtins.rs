@@ -6080,8 +6080,7 @@ fn string_iterator(vm: &mut Vm, this: Value) -> VmResult<Value> {
             "String.prototype[Symbol.iterator] called on null or undefined",
         ));
     }
-    let text = vm.coerce_js_string(this)?;
-    let text = vm.alloc_string_value(text)?;
+    let text = Value::string(flat_text(vm, this)?);
     let proto = vm.realm.string_iterator_proto;
     let iterator = vm.heap.alloc_object(Value::object(proto), Kind::Ordinary)?;
     vm.heap
@@ -8274,20 +8273,22 @@ fn dispatch_native(
             vm.unit_string(unit)
         }
         Native::StringConcat => {
-            let mut units = Vec::new();
-            let receiver = this_string(vm, this)?;
-            push_string_units(&mut units, &receiver)?;
+            let mut out = TextBuilder::new();
+            let receiver = this_text(vm, this)?;
+            out.push(vm.heap.string(receiver)?)
+                .ok_or(Exn::OutOfMemory)?;
             for &value in args {
-                let text = vm.coerce_js_string(value)?;
-                push_string_units(&mut units, &text)?;
+                let text = flat_text(vm, value)?;
+                out.push(vm.heap.string(text)?).ok_or(Exn::OutOfMemory)?;
             }
-            vm.alloc_string_value(JsStr::from_units(&units))
+            vm.alloc_string_value(out.finish())
         }
         Native::StringLastIndexOf => {
-            let string = this_string(vm, this)?;
-            let search = vm.coerce_js_string(arg(args, 0))?;
+            let text = this_text(vm, this)?;
+            let search = flat_text(vm, arg(args, 0))?;
             // The position is coerced even when it is not used, and NaN means +Infinity.
             let position = number_arg(vm, args, 1)?;
+            let (string, search) = (vm.heap.string(text)?, vm.heap.string(search)?);
             let position = if position.is_nan() {
                 f64::INFINITY
             } else {
@@ -8380,8 +8381,8 @@ fn dispatch_native(
         | Native::StringSub
         | Native::StringSup => create_html(vm, native, this, arg(args, 0)),
         Native::StringPadStart | Native::StringPadEnd => {
-            let string = this_string(vm, this)?;
-            let length = string.len();
+            let text = this_text(vm, this)?;
+            let length = vm.heap.string(text)?.len();
             let max = to_length(number_arg(vm, args, 0)?);
             let filler = if arg(args, 1).is_undefined() {
                 JsStr::from_str_lossless(" ")
@@ -8389,30 +8390,32 @@ fn dispatch_native(
                 vm.coerce_js_string(arg(args, 1))?
             };
             if max <= length || filler.is_empty() {
-                let text = units_of(&string)?;
-                return vm.alloc_string_value(JsStr::from_units(&text));
+                return Ok(Value::string(text));
             }
             let fill_length = max - length;
             if fill_length > MAX_STRING_UNITS {
                 return Err(vm.throw_error(ErrorKind::Range, "Invalid string length"));
             }
-            let mut padding = Vec::new();
-            padding
-                .try_reserve_exact(fill_length)
-                .map_err(|_| Exn::OutOfMemory)?;
-            for index in 0..fill_length {
-                padding.push(filler.unit(index % filler.len()).unwrap_or(0));
-            }
-            let mut units = Vec::new();
-            let text = units_of(&string)?;
-            if native == Native::StringPadStart {
-                units.extend_from_slice(&padding);
-                units.extend_from_slice(&text);
-            } else {
-                units.extend_from_slice(&text);
-                units.extend_from_slice(&padding);
-            }
-            vm.alloc_string_value(JsStr::from_units(&units))
+            let string = vm.heap.string(text)?;
+            let mut out = TextBuilder::new();
+            let pad = |out: &mut TextBuilder| {
+                for _ in 0..fill_length / filler.len() {
+                    out.push(&filler)?;
+                }
+                out.push_range(&filler, 0, fill_length % filler.len())
+            };
+            out.reserve_like(string, max)
+                .and_then(|()| {
+                    if native == Native::StringPadStart {
+                        pad(&mut out)?;
+                        out.push(string)
+                    } else {
+                        out.push(string)?;
+                        pad(&mut out)
+                    }
+                })
+                .ok_or(Exn::OutOfMemory)?;
+            vm.alloc_string_value(out.finish())
         }
         Native::StringToLowerCase | Native::StringToUpperCase => {
             let text = this_text(vm, this)?;
@@ -8472,8 +8475,17 @@ fn dispatch_native(
             }))
         }
         Native::StringIsWellFormed | Native::StringToWellFormed => {
-            let string = this_string(vm, this)?;
-            let mut units = units_of(&string)?;
+            let text = this_text(vm, this)?;
+            let string = vm.heap.string(text)?;
+            if matches!(string, JsStr::Latin1(_)) {
+                // It has no surrogates.
+                return Ok(if native == Native::StringIsWellFormed {
+                    Value::TRUE
+                } else {
+                    Value::string(text)
+                });
+            }
+            let mut units = units_of(string)?;
             let mut changed = false;
             let mut index = 0;
             while index < units.len() {
@@ -8555,17 +8567,15 @@ fn dispatch_native(
             if total > MAX_STRING_UNITS || total > vm.heap.stats().limit_bytes {
                 return Err(Exn::OutOfMemory);
             }
-            let mut units: Vec<u16> = Vec::new();
-            units
-                .try_reserve_exact(total)
-                .map_err(|_| Exn::OutOfMemory)?;
+            let mut out = TextBuilder::new();
+            out.reserve_like(&string, total).ok_or(Exn::OutOfMemory)?;
             let mut work = Work::new();
             for _ in 0..count {
                 work.add(vm, string.len())?;
-                string.push_units_to(&mut units);
+                out.push(&string).ok_or(Exn::OutOfMemory)?;
             }
             work.finish(vm)?;
-            vm.alloc_string_value(JsStr::from_units(&units))
+            vm.alloc_string_value(out.finish())
         }
         Native::NumberCtor => {
             let number = if args.is_empty() {

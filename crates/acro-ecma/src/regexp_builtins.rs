@@ -11,7 +11,7 @@ use crate::builtins::{
 use crate::heap::{ATTR_DEFAULT, ATTR_WRITABLE, Atom, Kind, MAX_STRING_UNITS, names};
 use crate::ops::Key;
 use crate::regexp::{self, Captures, Compiled, Flags};
-use crate::string::{FastHasher, JsStr, to_uint32};
+use crate::string::{FastHasher, JsStr, TextBuilder, to_uint32};
 use crate::typed_array_builtins::prototype_from_new_target;
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Vm, VmResult};
@@ -1635,17 +1635,6 @@ pub fn string_split(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
     Ok(Value::object(array))
 }
 
-/// The first position at or after `from` where `needle` occurs in `haystack`.
-fn find(haystack: &[u16], needle: &[u16], from: usize) -> Option<usize> {
-    if needle.is_empty() {
-        return (from <= haystack.len()).then_some(from);
-    }
-    if needle.len() > haystack.len() {
-        return None;
-    }
-    (from..=haystack.len() - needle.len()).find(|&index| haystack[index..].starts_with(needle))
-}
-
 /// String.prototype.replace and String.prototype.replaceAll. The `all` form replaces every
 /// occurrence of a string pattern.
 pub fn string_replace(vm: &mut Vm, this: Value, args: &[Value], all: bool) -> VmResult<Value> {
@@ -1675,53 +1664,94 @@ pub fn string_replace(vm: &mut Vm, this: Value, args: &[Value], all: bool) -> Vm
             return vm.tail_call(function, search, &[this, replace_value]);
         }
     }
-    let input_value = vm.coerce_string_value(this)?;
-    let input = units_of(vm, input_value)?;
-    let needle = units_of(vm, search)?;
+    let text = flat_text(vm, this)?;
+    let needle = flat_text(vm, search)?;
     let functional = vm.is_callable(replace_value);
     let template = if functional {
-        Vec::new()
+        needle
     } else {
-        units_of(vm, replace_value)?
+        flat_text(vm, replace_value)?
     };
+    let length = vm.heap.string(text)?.len();
+    let needle_length = vm.heap.string(needle)?.len();
     // Matches are found from the start, advancing by the needle's length (or one for an empty
     // needle), so an empty needle matches at every position up to and including the end.
     let mut positions = Vec::new();
     let mut from = 0;
-    while let Some(found) = find(&input, &needle, from) {
+    while let Some(found) = find_text(vm, text, needle, from)? {
         positions.push(found);
         if !all {
             break;
         }
-        from = found + needle.len().max(1);
-        if from > input.len() {
+        from = found + needle_length.max(1);
+        if from > length {
             break;
         }
     }
-    vm.with_roots(&[replace_value, input_value], |vm, at| {
+    let string = vm.heap.string(template)?;
+    let expands = (0..string.len()).any(|at| string.unit(at) == Some(u16::from(b'$')));
+    if expands && !functional {
+        let input = copy_units(vm.heap.string(text)?)?;
+        let needle = copy_units(vm.heap.string(needle)?)?;
+        let template = copy_units(vm.heap.string(template)?)?;
         let mut out = BoundedUnits::new(vm);
         let mut next = 0;
         for position in positions {
             out.extend(&input[next..position]);
-            if functional {
-                let matched = string_of(vm, &needle)?;
-                let (function, input_value) = (vm.native_roots[at], vm.native_roots[at + 1]);
-                let args = [matched, Value::number(position as f64), input_value];
-                let result = vm.call_unheld(function, Value::UNDEFINED, &args)?;
-                out.extend(&units_of(vm, result)?);
-            } else {
-                let mut piece = BoundedUnits::new(vm);
-                substitute(&template, &needle, &input, position, &[], &[], &mut piece);
-                if piece.overflowed {
-                    return piece.finish(vm);
-                }
-                out.extend(&piece.units);
+            substitute(&template, &needle, &input, position, &[], &[], &mut out);
+            if out.overflowed {
+                break;
             }
             next = position + needle.len();
         }
-        out.extend(&input[next.min(input.len())..]);
-        out.finish(vm)
+        out.extend(&input[next..]);
+        return out.finish(vm);
+    }
+    let roots = [replace_value, Value::string(text), Value::string(needle)];
+    let limit = BoundedUnits::new(vm).limit;
+    vm.with_roots(&roots, |vm, at| {
+        let mut out = TextBuilder::new();
+        let mut next = 0;
+        for position in positions {
+            append_part(vm, &mut out, vm.native_roots[at + 1], next..position, limit)?;
+            let piece = if functional {
+                let (function, text) = (vm.native_roots[at], vm.native_roots[at + 1]);
+                let args = [
+                    vm.native_roots[at + 2],
+                    Value::number(position as f64),
+                    text,
+                ];
+                let result = vm.call_unheld(function, Value::UNDEFINED, &args)?;
+                flat_text(vm, result)?
+            } else {
+                template
+            };
+            let count = vm.heap.string(piece)?.len();
+            append_part(vm, &mut out, Value::string(piece), 0..count, limit)?;
+            next = position + needle_length;
+        }
+        append_part(vm, &mut out, vm.native_roots[at + 1], next..length, limit)?;
+        vm.alloc_string_value(out.finish())
     })
+}
+
+/// Appends a part of the flat string `text` to a result of at most `limit` units.
+fn append_part(
+    vm: &mut Vm,
+    out: &mut TextBuilder,
+    text: Value,
+    part: core::ops::Range<usize>,
+    limit: usize,
+) -> VmResult<()> {
+    let text = text.as_string().ok_or(Exn::Internal("string part"))?;
+    if out.len() + part.len() <= limit
+        && out
+            .push_range(vm.heap.string(text)?, part.start, part.end)
+            .is_some()
+    {
+        return Ok(());
+    }
+    Err(vm.throw_error(ErrorKind::Range, "Invalid string length"))
 }
 
 /// Bits of the flags slot of a RegExp string iterator.
@@ -1777,8 +1807,7 @@ pub fn symbol_match_all(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Va
             "RegExp.prototype[Symbol.matchAll] called on a non-object",
         ));
     };
-    let units = units_of(vm, arg(args, 0))?;
-    let input_value = string_of(vm, &units)?;
+    let input_value = Value::string(flat_text(vm, arg(args, 0))?);
     let constructor = species_regexp(vm, this)?;
     let flags_value = vm.get_named_uncached(this, names::FLAGS)?;
     let flags = vm.coerce_js_string(flags_value)?;
