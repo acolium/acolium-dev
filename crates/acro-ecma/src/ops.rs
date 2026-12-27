@@ -1089,6 +1089,14 @@ impl Vm {
         Ok(Key::Atom(self.heap.intern(owned)?))
     }
 
+    /// The property key that `text` spells.
+    pub(crate) fn text_key(&mut self, text: JsStr) -> VmResult<Key> {
+        if let Some(index) = parse_array_index(&text) {
+            return Ok(Key::Index(index));
+        }
+        Ok(Key::Atom(self.heap.intern(text)?))
+    }
+
     pub(crate) fn index_atom(&mut self, index: u32, intern: bool) -> VmResult<Option<Atom>> {
         if !intern && !self.heap.atoms.has_indices {
             return Ok(None);

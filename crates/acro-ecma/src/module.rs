@@ -316,11 +316,11 @@ impl Vm {
             "bytes" => self.module_bytes(bytes)?,
             _ => {
                 let text = String::from_utf8_lossy(bytes);
-                let units: Vec<u16> = text.encode_utf16().collect();
+                let text = crate::string::JsStr::from_str_lossless(&text);
                 if kind == "json" {
-                    crate::json::parse(self, &units)?
+                    crate::json::parse(self, &text)?
                 } else {
-                    self.alloc_string_value(crate::string::JsStr::from_units(&units))?
+                    self.alloc_string_value(text)?
                 }
             }
         };

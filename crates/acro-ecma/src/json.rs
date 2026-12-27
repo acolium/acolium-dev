@@ -2,7 +2,7 @@
 
 use crate::heap::{Atom, Kind, names};
 use crate::ops::{Key, PropertyDescriptor};
-use crate::string::{JsStr, number_to_string};
+use crate::string::{JsStr, TextBuilder};
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Vm, VmResult};
 
@@ -17,41 +17,21 @@ fn data(value: Value) -> PropertyDescriptor {
     }
 }
 
-/// The name of `key` as UTF-16 units. Atom names must not be passed through
-/// Rust UTF-8 strings, since an atom can contain an unpaired UTF-16 surrogate.
-fn key_units(vm: &Vm, key: Key) -> VmResult<Vec<u16>> {
+/// The name of `key`. It is not made from a Rust string, as an atom can have an unpaired surrogate.
+fn key_text(vm: &Vm, key: Key) -> VmResult<JsStr> {
     match key {
-        Key::Index(index) => Ok(index.to_string().encode_utf16().collect()),
+        Key::Index(index) => Ok(JsStr::from_number(f64::from(index))),
         Key::Atom(atom) => {
-            let name = vm
-                .heap
-                .atoms
-                .name(atom)
-                .ok_or(Exn::Internal("missing JSON key atom"))?;
-            let mut units = Vec::new();
-            units
-                .try_reserve_exact(name.len())
-                .map_err(|_| Exn::OutOfMemory)?;
-            name.push_units_to(&mut units);
-            Ok(units)
+            let name = vm.heap.atoms.name(atom);
+            Ok(name.ok_or(Exn::Internal("missing JSON key atom"))?.clone())
         }
         Key::Absent => Err(Exn::Internal("absent JSON key")),
     }
 }
 
-/// The name of `key` as a string value. Clone the atom's native string
-/// representation directly, avoiding UTF-16 scratch and re-encoding.
+/// The name of `key` as a string value.
 fn key_value(vm: &mut Vm, key: Key) -> VmResult<Value> {
-    let name = match key {
-        Key::Index(index) => JsStr::from_str_lossless(&index.to_string()),
-        Key::Atom(atom) => vm
-            .heap
-            .atoms
-            .name(atom)
-            .ok_or(Exn::Internal("missing JSON key atom"))?
-            .clone(),
-        Key::Absent => return Err(Exn::Internal("absent JSON key")),
-    };
+    let name = key_text(vm, key)?;
     vm.alloc_string_value(name)
 }
 
@@ -106,21 +86,38 @@ pub(crate) enum Source {
     },
     Object {
         place: usize,
-        members: Vec<(Vec<u16>, Source)>,
+        members: Vec<(JsStr, Source)>,
     },
 }
 
-/// A parser for the JSON grammar over UTF-16 units.
-struct Parser<'a> {
-    units: &'a [u16],
+/// The units that a text is stored as, which the parser reads without a copy.
+trait Unit: Copy + Into<u16> {
+    fn text(units: &[Self]) -> JsStr;
+}
+
+impl Unit for u8 {
+    fn text(units: &[Self]) -> JsStr {
+        JsStr::Latin1(units.into())
+    }
+}
+
+impl Unit for u16 {
+    fn text(units: &[Self]) -> JsStr {
+        JsStr::from_units(units)
+    }
+}
+
+/// A parser for the JSON grammar.
+struct Parser<'a, U> {
+    units: &'a [U],
     pos: usize,
     /// The values that a `Source` describes, when sources are recorded.
     places: Option<Vec<Value>>,
 }
 
-impl Parser<'_> {
+impl<U: Unit> Parser<'_, U> {
     fn peek(&self) -> Option<u16> {
-        self.units.get(self.pos).copied()
+        self.units.get(self.pos).map(|&unit| unit.into())
     }
 
     fn skip_space(&mut self) {
@@ -150,8 +147,8 @@ impl Parser<'_> {
             Some(0x7B) => return self.object(vm),
             Some(0x5B) => return self.array(vm),
             Some(0x22) => {
-                let units = self.string(vm)?;
-                vm.alloc_string_value(JsStr::from_units(&units))?
+                let text = self.string(vm)?;
+                vm.alloc_string_value(text)?
             }
             Some(0x2D | 0x30..=0x39) => self.number(vm)?,
             _ => self.literal(vm)?,
@@ -184,9 +181,9 @@ impl Parser<'_> {
             ("false", Value::bool(false)),
             ("null", Value::NULL),
         ] {
-            let units: Vec<u16> = word.encode_utf16().collect();
-            if self.units[self.pos..].starts_with(&units) {
-                self.pos += units.len();
+            let rest = self.units[self.pos..].iter().map(|&unit| unit.into());
+            if rest.take(word.len()).eq(word.bytes().map(u16::from)) {
+                self.pos += word.len();
                 return Ok(value);
             }
         }
@@ -231,7 +228,7 @@ impl Parser<'_> {
         // Every unit here is ASCII, so the conversion keeps the characters.
         let text: String = self.units[start..self.pos]
             .iter()
-            .map(|&unit| char::from(unit as u8))
+            .map(|&unit| char::from(unit.into() as u8))
             .collect();
         match text.parse::<f64>() {
             Ok(number) => Ok(Value::number(number)),
@@ -239,17 +236,28 @@ impl Parser<'_> {
         }
     }
 
-    /// Parses a string literal, returning its units with escapes resolved.
-    fn string(&mut self, vm: &mut Vm) -> VmResult<Vec<u16>> {
+    /// Parses a string literal, returning its text with escapes resolved.
+    fn string(&mut self, vm: &mut Vm) -> VmResult<JsStr> {
         self.pos += 1;
-        let mut out = Vec::new();
+        let rest = &self.units[self.pos..];
+        let plain = rest
+            .iter()
+            .position(|&unit| matches!(unit.into(), 0x00..=0x1F | 0x22 | 0x5C))
+            .unwrap_or(rest.len());
+        self.pos += plain;
+        if self.peek() == Some(0x22) {
+            self.pos += 1;
+            return Ok(U::text(&rest[..plain]));
+        }
+        let mut out = TextBuilder::new();
+        append(&U::text(&rest[..plain]), &mut out)?;
         loop {
             let Some(unit) = self.peek() else {
                 return Err(self.error(vm));
             };
             self.pos += 1;
             match unit {
-                0x22 => return Ok(out),
+                0x22 => return Ok(out.finish()),
                 0x00..=0x1F => return Err(self.error(vm)),
                 0x5C => {
                     let Some(escape) = self.peek() else {
@@ -280,9 +288,9 @@ impl Parser<'_> {
                         }
                         _ => return Err(self.error(vm)),
                     };
-                    out.push(resolved);
+                    out.push_unit(resolved);
                 }
-                _ => out.push(unit),
+                _ => out.push_unit(unit),
             }
         }
     }
@@ -340,12 +348,12 @@ impl Parser<'_> {
                     return Err(self.error(vm));
                 }
                 let name = self.string(vm)?;
-                let key_name = vm.alloc_string_value(JsStr::from_units(&name))?;
-                let key = vm.property_key(key_name, true)?;
+                let sourced = self.places.is_some().then(|| name.clone());
+                let key = vm.text_key(name)?;
                 self.expect(vm, b':')?;
                 let (value, source) = self.value(vm)?;
                 vm.define_property(object, key, data(value))?;
-                if self.places.is_some() {
+                if let Some(name) = sourced {
                     members.push((name, source));
                 }
                 self.skip_space();
@@ -368,16 +376,27 @@ impl Parser<'_> {
     }
 }
 
-/// JSON.parse for the text in `units`.
-pub(crate) fn parse(vm: &mut Vm, units: &[u16]) -> VmResult<Value> {
-    Ok(parse_with_places(vm, units, None)?.0)
+/// JSON.parse for `text`.
+pub(crate) fn parse(vm: &mut Vm, text: &JsStr) -> VmResult<Value> {
+    Ok(parse_with_places(vm, text, None)?.0)
 }
 
-/// JSON.parse for the text in `units`. The source of the parsed value is recorded when there is a
-/// list for the values it describes.
+/// JSON.parse for `text`. The source of the parsed value is recorded when there is a list for the
+/// values it describes.
 fn parse_with_places(
     vm: &mut Vm,
-    units: &[u16],
+    text: &JsStr,
+    places: Option<Vec<Value>>,
+) -> VmResult<(Value, Source, Vec<Value>)> {
+    match text {
+        JsStr::Latin1(bytes) => parse_units(vm, bytes, places),
+        JsStr::Utf16(units) => parse_units(vm, units, places),
+    }
+}
+
+fn parse_units<U: Unit>(
+    vm: &mut Vm,
+    units: &[U],
     places: Option<Vec<Value>>,
 ) -> VmResult<(Value, Source, Vec<Value>)> {
     let mut parser = Parser {
@@ -411,7 +430,7 @@ fn member_source<'s>(
         (Some(Source::Object { place, members }), _)
             if vm.native_roots[places + place] == holder =>
         {
-            let name = key_units(vm, key)?;
+            let name = key_text(vm, key)?;
             Ok(members
                 .iter()
                 .rev()
@@ -431,7 +450,7 @@ fn internalize(
     at: usize,
     holder: usize,
     key: Key,
-    text: &[u16],
+    text: &JsStr,
     source: Option<&Source>,
 ) -> VmResult<Value> {
     vm.collect_between();
@@ -474,7 +493,8 @@ fn internalize(
     if let Some(span) = unchanged {
         let source_name = vm.alloc_string_value(JsStr::from_str_lossless("source"))?;
         let source_key = vm.property_key(source_name, true)?;
-        let source_text = vm.alloc_string_value(JsStr::from_units(&text[span]))?;
+        let source_text = text.slice(span.start, span.end).ok_or(Exn::OutOfMemory)?;
+        let source_text = vm.alloc_string_value(source_text)?;
         vm.define_property(context, source_key, data(source_text))?;
     }
     let name = key_value(vm, key)?;
@@ -489,13 +509,11 @@ fn internalize(
 /// JSON.parse(text, reviver).
 pub(crate) fn parse_args(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let text = vm.coerce_js_string(args.first().copied().unwrap_or(Value::UNDEFINED))?;
-    let mut units = Vec::new();
-    text.push_units_to(&mut units);
     let reviver = args.get(1).copied().unwrap_or(Value::UNDEFINED);
     if !vm.is_callable(reviver) {
-        return parse(vm, &units);
+        return parse(vm, &text);
     }
-    let (value, source, places) = parse_with_places(vm, &units, Some(Vec::new()))?;
+    let (value, source, places) = parse_with_places(vm, &text, Some(Vec::new()))?;
     let holder = vm
         .heap
         .alloc_object(Value::object(vm.realm.object_proto), Kind::Ordinary)?;
@@ -508,91 +526,71 @@ pub(crate) fn parse_args(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     drop(places);
     vm.with_roots_and_names(&roots, |vm, at| {
         let holder = at + roots.len() - 1;
-        internalize(vm, at, holder, key, &units, Some(&source))
+        internalize(vm, at, holder, key, &text, Some(&source))
     })
 }
 
-/// Emit a six-unit JSON Unicode escape without allocating a formatted String.
-/// Each digit matches four-place lowercase hexadecimal formatting.
-#[inline]
-fn append_unicode_escape(unit: u16, out: &mut Vec<u16>) {
+fn append_unicode_escape(unit: u16, out: &mut TextBuilder) {
     const HEX: &[u8; 16] = b"0123456789abcdef";
-    out.extend([
-        0x5C,
-        0x75,
-        u16::from(HEX[((unit >> 12) & 0xF) as usize]),
-        u16::from(HEX[((unit >> 8) & 0xF) as usize]),
-        u16::from(HEX[((unit >> 4) & 0xF) as usize]),
-        u16::from(HEX[(unit & 0xF) as usize]),
-    ]);
+    let digit = |shift: u16| HEX[usize::from(unit >> shift & 15)];
+    out.push_bytes(&[b'\\', b'u', digit(12), digit(8), digit(4), digit(0)]);
 }
 
-/// Appends `units` as a JSON string literal. Lone surrogates are escaped, as the well-formed
-/// JSON.stringify requires.
-fn append_quoted_from(len: usize, unit_at: impl Fn(usize) -> u16, out: &mut Vec<u16>) {
-    out.push(u16::from(b'"'));
-    let mut index = 0;
-    while index < len {
-        let unit = unit_at(index);
-        match unit {
-            0x22 => out.extend([0x5C, 0x22]),
-            0x5C => out.extend([0x5C, 0x5C]),
-            0x08 => out.extend([0x5C, u16::from(b'b')]),
-            0x0C => out.extend([0x5C, u16::from(b'f')]),
-            0x0A => out.extend([0x5C, u16::from(b'n')]),
-            0x0D => out.extend([0x5C, u16::from(b'r')]),
-            0x09 => out.extend([0x5C, u16::from(b't')]),
-            0x00..=0x1F => append_unicode_escape(unit, out),
-            0xD800..=0xDBFF
-                if index + 1 < len && (0xDC00..=0xDFFF).contains(&unit_at(index + 1)) =>
-            {
-                out.push(unit);
-                out.push(unit_at(index + 1));
-                index += 1;
-            }
-            0xD800..=0xDFFF => append_unicode_escape(unit, out),
-            _ => out.push(unit),
-        }
-        index += 1;
-    }
-    out.push(u16::from(b'"'));
+/// Appends a unit that a JSON string literal cannot have as it is.
+fn append_escape(unit: u16, out: &mut TextBuilder) {
+    let short = match unit {
+        0x22 => b'"',
+        0x5C => b'\\',
+        0x08 => b'b',
+        0x0C => b'f',
+        0x0A => b'n',
+        0x0D => b'r',
+        0x09 => b't',
+        _ => return append_unicode_escape(unit, out),
+    };
+    out.push_bytes(&[b'\\', short]);
 }
 
-/// Quote an existing UTF-16 slice without making another copy.
-fn append_quoted(units: &[u16], out: &mut Vec<u16>) {
-    append_quoted_from(units.len(), |index| units[index], out);
-}
-
-/// Quote Latin-1 or UTF-16 heap strings directly, avoiding the intermediate
-/// UTF-16 Vec previously allocated for every JSON string value.
-fn append_quoted_jsstr(text: &JsStr, out: &mut Vec<u16>) {
+/// Appends `text` as a JSON string literal. Lone surrogates are escaped, as the well-formed
+/// JSON.stringify asks.
+fn append_quoted(text: &JsStr, out: &mut TextBuilder) {
+    out.push_bytes(b"\"");
     match text {
         JsStr::Latin1(bytes) => {
-            append_quoted_from(bytes.len(), |index| u16::from(bytes[index]), out);
+            let mut rest: &[u8] = bytes;
+            while let Some(at) = rest
+                .iter()
+                .position(|&byte| byte < 0x20 || byte == b'"' || byte == b'\\')
+            {
+                out.push_bytes(&rest[..at]);
+                append_escape(u16::from(rest[at]), out);
+                rest = &rest[at + 1..];
+            }
+            out.push_bytes(rest);
         }
-        JsStr::Utf16(units) => append_quoted(units, out),
+        JsStr::Utf16(units) => {
+            let mut index = 0;
+            while let Some(&unit) = units.get(index) {
+                index += 1;
+                match (unit, units.get(index)) {
+                    (0x00..=0x1F | 0x22 | 0x5C, _) => append_escape(unit, out),
+                    (0xD800..=0xDBFF, Some(&low @ 0xDC00..=0xDFFF)) => {
+                        out.push_unit(unit);
+                        out.push_unit(low);
+                        index += 1;
+                    }
+                    (0xD800..=0xDFFF, _) => append_unicode_escape(unit, out),
+                    _ => out.push_unit(unit),
+                }
+            }
+        }
     }
+    out.push_bytes(b"\"");
 }
 
-/// Quote an object member's property key without allocating a temporary
-/// UTF-16 copy (and without changing lone-surrogate code units).
-fn append_quoted_key(vm: &Vm, key: Key, out: &mut Vec<u16>) -> VmResult<()> {
-    match key {
-        Key::Index(index) => {
-            let digits = index.to_string();
-            append_quoted_from(digits.len(), |i| u16::from(digits.as_bytes()[i]), out);
-        }
-        Key::Atom(atom) => {
-            let name = vm
-                .heap
-                .atoms
-                .name(atom)
-                .ok_or(Exn::Internal("missing JSON key atom"))?;
-            append_quoted_jsstr(name, out);
-        }
-        Key::Absent => return Err(Exn::Internal("absent JSON key")),
-    }
-    Ok(())
+/// Appends `text` as it is.
+fn append(text: &JsStr, out: &mut TextBuilder) -> VmResult<()> {
+    out.push(text).ok_or(Exn::OutOfMemory)
 }
 
 /// The state of one JSON.stringify call.
@@ -602,8 +600,9 @@ struct Serializer {
     /// The places in the roots of the objects being serialized. Their keys follow them there.
     open: Vec<usize>,
     property_list: Option<Vec<Key>>,
-    gap: Vec<u16>,
-    indent: Vec<u16>,
+    gap: JsStr,
+    /// How many times the gap comes before a member.
+    depth: usize,
     /// The key `toJSON`.
     to_json: Atom,
 }
@@ -616,7 +615,7 @@ impl Serializer {
         vm: &mut Vm,
         holder: Value,
         key: Key,
-        out: &mut Vec<u16>,
+        out: &mut TextBuilder,
     ) -> VmResult<bool> {
         let mut value = vm.get_by_key(holder, key)?;
         if value.as_object().is_some() || value.is_bigint() {
@@ -635,9 +634,7 @@ impl Serializer {
             if is_raw_json_object(vm, object)? {
                 let raw = get_named(vm, value, "rawJSON")?;
                 let text = vm.coerce_js_string(raw)?;
-                let mut units = Vec::new();
-                text.push_units_to(&mut units);
-                out.extend_from_slice(&units);
+                append(&text, out)?;
                 return Ok(true);
             }
             let wrapped = vm.heap.object(object)?.kind.wrapped_value();
@@ -652,16 +649,15 @@ impl Serializer {
             }
         }
         if value.is_null() {
-            out.extend("null".encode_utf16());
+            out.push_bytes(b"null");
             return Ok(true);
         }
         if let Some(flag) = value.as_bool() {
-            out.extend(if flag { "true" } else { "false" }.encode_utf16());
+            out.push_bytes(if flag { b"true" } else { b"false" });
             return Ok(true);
         }
-        if value.as_string().is_some() {
-            let text = vm.coerce_js_string(value)?;
-            append_quoted_jsstr(&text, out);
+        if let Some(text) = value.as_string() {
+            append_quoted(vm.heap.flat(text)?, out);
             return Ok(true);
         }
         if value.is_bigint() {
@@ -672,9 +668,9 @@ impl Serializer {
         }
         if let Some(number) = value.as_number() {
             if number.is_finite() {
-                out.extend(number_to_string(number).encode_utf16());
+                append(&JsStr::from_number(number), out)?;
             } else {
-                out.extend("null".encode_utf16());
+                out.push_bytes(b"null");
             }
             return Ok(true);
         }
@@ -708,41 +704,44 @@ impl Serializer {
     }
 
     /// Prefix one emitted member. No per-member output buffers are retained.
-    fn member_prefix(&self, wrote_any: bool, out: &mut Vec<u16>) {
+    fn member_prefix(&self, wrote_any: bool, out: &mut TextBuilder) -> VmResult<()> {
         if wrote_any {
-            out.push(u16::from(b','));
+            out.push_bytes(b",");
         }
         if !self.gap.is_empty() {
-            out.push(0x0A);
-            out.extend_from_slice(&self.indent);
+            out.push_bytes(b"\n");
+            self.indent(out)?;
         }
+        Ok(())
     }
 
-    /// Finish a container and restore indentation using its previous length,
-    /// avoiding a growing indent clone at every nesting level.
+    fn indent(&self, out: &mut TextBuilder) -> VmResult<()> {
+        (0..self.depth).try_for_each(|_| append(&self.gap, out))
+    }
+
+    /// Closes a container and goes back to the indentation outside it.
     fn finish(
         &mut self,
         vm: &mut Vm,
         wrote_any: bool,
-        stepback_len: usize,
         close: u8,
-        out: &mut Vec<u16>,
-    ) {
+        out: &mut TextBuilder,
+    ) -> VmResult<()> {
+        self.depth -= 1;
         if wrote_any && !self.gap.is_empty() {
-            out.push(0x0A);
-            out.extend_from_slice(&self.indent[..stepback_len]);
+            out.push_bytes(b"\n");
+            self.indent(out)?;
         }
-        out.push(u16::from(close));
+        out.push_bytes(&[close]);
         if let Some(place) = self.open.pop() {
             vm.native_roots.truncate(place);
         }
-        self.indent.truncate(stepback_len);
+        Ok(())
     }
 
-    fn object(&mut self, vm: &mut Vm, object: ObjRef, out: &mut Vec<u16>) -> VmResult<()> {
+    fn object(&mut self, vm: &mut Vm, object: ObjRef, out: &mut TextBuilder) -> VmResult<()> {
         let place = self.enter(vm, Value::object(object))?;
-        let stepback_len = self.indent.len();
-        self.indent.extend_from_slice(&self.gap);
+        self.depth += 1;
         let keys = match &self.property_list {
             Some(list) => list.clone(),
             None => enumerable_keys(vm, object)?,
@@ -750,47 +749,47 @@ impl Serializer {
         if self.property_list.is_none() {
             vm.root_keys(&keys)?;
         }
-        out.push(u16::from(b'{'));
+        out.push_bytes(b"{");
         let mut wrote_any = false;
         for key in keys {
-            let mut value = Vec::new();
-            // The value must be resolved before emitting the key: the replacer
-            // may omit it, and user callbacks keep their original evaluation order.
             vm.collect_between();
             let object = vm.native_roots[place];
-            if self.property(vm, object, key, &mut value)? {
-                self.member_prefix(wrote_any, out);
-                append_quoted_key(vm, key, out)?;
-                out.push(u16::from(b':'));
-                if !self.gap.is_empty() {
-                    out.push(u16::from(b' '));
+            // The name is taken back when the value has no JSON form.
+            let start = out.len();
+            self.member_prefix(wrote_any, out)?;
+            match key {
+                Key::Atom(atom) => {
+                    let name = vm.heap.atoms.name(atom);
+                    append_quoted(name.ok_or(Exn::Internal("missing JSON key atom"))?, out);
                 }
-                out.extend(value);
+                key => append_quoted(&key_text(vm, key)?, out),
+            }
+            out.push_bytes(if self.gap.is_empty() { b":" } else { b": " });
+            if self.property(vm, object, key, out)? {
                 wrote_any = true;
+            } else {
+                out.truncate(start);
             }
         }
-        self.finish(vm, wrote_any, stepback_len, b'}', out);
-        Ok(())
+        self.finish(vm, wrote_any, b'}', out)
     }
 
-    fn array(&mut self, vm: &mut Vm, array: Value, out: &mut Vec<u16>) -> VmResult<()> {
+    fn array(&mut self, vm: &mut Vm, array: Value, out: &mut TextBuilder) -> VmResult<()> {
         let place = self.enter(vm, array)?;
-        let stepback_len = self.indent.len();
-        self.indent.extend_from_slice(&self.gap);
+        self.depth += 1;
         let length = length_of(vm, array)?;
-        out.push(u16::from(b'['));
+        out.push_bytes(b"[");
         for index in 0..length {
-            self.member_prefix(index != 0, out);
+            self.member_prefix(index != 0, out)?;
             // Array elements are always represented; undefined and functions
             // become null, so no temporary member Vec is needed.
             vm.collect_between();
             let array = vm.native_roots[place];
             if !self.property(vm, array, Key::Index(index), out)? {
-                out.extend("null".encode_utf16());
+                out.push_bytes(b"null");
             }
         }
-        self.finish(vm, length != 0, stepback_len, b']', out);
-        Ok(())
+        self.finish(vm, length != 0, b']', out)
     }
 }
 
@@ -804,24 +803,22 @@ fn is_raw_json_object(vm: &mut Vm, object: ObjRef) -> VmResult<bool> {
 /// text. JSON.stringify writes that text unchanged.
 pub(crate) fn raw_json(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let text = vm.coerce_js_string(args.first().copied().unwrap_or(Value::UNDEFINED))?;
-    let mut units = Vec::new();
-    text.push_units_to(&mut units);
-    let is_space = |unit: Option<&u16>| matches!(unit, Some(0x09 | 0x0A | 0x0D | 0x20));
-    if units.is_empty() || is_space(units.first()) || is_space(units.last()) {
+    let is_space = |unit: Option<u16>| matches!(unit, None | Some(0x09 | 0x0A | 0x0D | 0x20));
+    if is_space(text.unit(0)) || is_space(text.unit(text.len() - 1)) {
         return Err(vm.throw_error(
             ErrorKind::Syntax,
             "JSON.rawJSON text must not be empty or start or end with whitespace",
         ));
     }
-    if matches!(units.first(), Some(0x7B | 0x5B)) {
+    if matches!(text.unit(0), Some(0x7B | 0x5B)) {
         return Err(vm.throw_error(
             ErrorKind::Syntax,
             "JSON.rawJSON text must be a JSON primitive",
         ));
     }
-    parse(vm, &units)?;
+    parse(vm, &text)?;
     let object = vm.heap.alloc_object(Value::NULL, Kind::Ordinary)?;
-    let raw = vm.alloc_string_value(JsStr::from_units(&units))?;
+    let raw = vm.alloc_string_value(text)?;
     let name = vm.alloc_string_value(JsStr::from_str_lossless("rawJSON"))?;
     let key = vm.property_key(name, true)?;
     vm.define_property(
@@ -857,8 +854,8 @@ pub(crate) fn stringify_args(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
         replacer: 0,
         open: Vec::new(),
         property_list: None,
-        gap: Vec::new(),
-        indent: Vec::new(),
+        gap: JsStr::Latin1(Default::default()),
+        depth: 0,
         to_json: vm.heap.intern_str("toJSON")?,
     };
     if !vm.is_callable(replacer) && crate::builtins::is_array_value(vm, replacer)? {
@@ -876,10 +873,7 @@ pub(crate) fn stringify_args(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
                 continue;
             }
             let text = vm.coerce_js_string(item)?;
-            let mut units = Vec::new();
-            text.push_units_to(&mut units);
-            let name = vm.alloc_string_value(JsStr::from_units(&units))?;
-            let key = vm.property_key(name, true)?;
+            let key = vm.text_key(text)?;
             if !keys.contains(&key) {
                 keys.push(key);
             }
@@ -902,14 +896,12 @@ pub(crate) fn stringify_args(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     if let Some(number) = space.as_number() {
         let count = number.trunc().clamp(0.0, 10.0);
         if count >= 1.0 {
-            serializer.gap = vec![u16::from(b' '); count as usize];
+            serializer.gap = JsStr::Latin1([b' '; 10][..count as usize].into());
         }
     } else if space.as_string().is_some() {
         let text = vm.coerce_js_string(space)?;
-        let mut units = Vec::new();
-        text.push_units_to(&mut units);
-        units.truncate(10);
-        serializer.gap = units;
+        let gap = text.slice(0, text.len().min(10));
+        serializer.gap = gap.ok_or(Exn::OutOfMemory)?;
     }
     let holder = vm
         .heap
@@ -919,9 +911,9 @@ pub(crate) fn stringify_args(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     vm.define_property(holder, key, data(value))?;
     vm.with_roots_and_names(&[replacer], |vm, at| {
         serializer.replacer = at;
-        let mut out = Vec::new();
+        let mut out = TextBuilder::new();
         if serializer.property(vm, Value::object(holder), key, &mut out)? {
-            vm.alloc_string_value(JsStr::from_units(&out))
+            vm.alloc_string_value(out.finish())
         } else {
             Ok(Value::UNDEFINED)
         }
@@ -933,19 +925,21 @@ mod quoted_string_regressions {
     use super::*;
 
     #[test]
-    fn direct_json_quoting_preserves_latin1_and_surrogate_sequences() {
+    fn quoting_escapes_what_it_must() {
         let cases = [
-            JsStr::Latin1(vec![0x61, 0x0A, 0x22, 0x5C, 0xE9].into()),
-            JsStr::Utf16(vec![0xD83D, 0xDE00, 0xD800, 0x0061, 0xDC00].into()),
+            (
+                JsStr::Latin1(vec![0x61, 0x0A, 0x22, 0x5C, 0xE9, 0x01].into()),
+                "\"a\\n\\\"\\\\\u{e9}\\u0001\"",
+            ),
+            (
+                JsStr::Utf16(vec![0xD83D, 0xDE00, 0xD800, 0x0061, 0x09, 0xDC00].into()),
+                "\"\u{1F600}\\ud800a\\t\\udc00\"",
+            ),
         ];
-        for text in cases {
-            let mut units = Vec::new();
-            text.push_units_to(&mut units);
-            let mut expected = Vec::new();
-            append_quoted(&units, &mut expected);
-            let mut actual = Vec::new();
-            append_quoted_jsstr(&text, &mut actual);
-            assert_eq!(actual, expected);
+        for (text, expected) in cases {
+            let mut out = TextBuilder::new();
+            append_quoted(&text, &mut out);
+            assert_eq!(out.finish(), JsStr::from_str_lossless(expected));
         }
     }
 
@@ -979,8 +973,8 @@ mod quoted_string_regressions {
 
     #[test]
     fn unicode_escape_is_lowercase_and_four_digits() {
-        let mut out = Vec::new();
+        let mut out = TextBuilder::new();
         append_unicode_escape(0x0D8A, &mut out);
-        assert_eq!(out, vec![0x5C, 0x75, 0x30, 0x64, 0x38, 0x61]);
+        assert_eq!(out.finish(), JsStr::from_str_lossless("\\u0d8a"));
     }
 }

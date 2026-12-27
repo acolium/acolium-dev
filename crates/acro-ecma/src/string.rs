@@ -357,6 +357,34 @@ impl TextBuilder {
         }
     }
 
+    /// Appends the characters whose code units are `bytes`.
+    pub(crate) fn push_bytes(&mut self, bytes: &[u8]) {
+        match self {
+            Self::Latin1(own) => own.extend_from_slice(bytes),
+            Self::Utf16(own) => own.extend(bytes.iter().map(|&byte| u16::from(byte))),
+        }
+    }
+
+    pub(crate) fn push_unit(&mut self, unit: u16) {
+        if let (Self::Latin1(own), Ok(byte)) = (&mut *self, u8::try_from(unit)) {
+            own.push(byte);
+            return;
+        }
+        if let Self::Latin1(own) = self {
+            *self = Self::Utf16(own.iter().map(|&byte| u16::from(byte)).collect());
+        }
+        if let Self::Utf16(own) = self {
+            own.push(unit);
+        }
+    }
+
+    pub(crate) fn truncate(&mut self, len: usize) {
+        match self {
+            Self::Latin1(bytes) => bytes.truncate(len),
+            Self::Utf16(units) => units.truncate(len),
+        }
+    }
+
     /// Appends `part`. The result is `None` when there is no memory for it.
     pub(crate) fn push(&mut self, part: &JsStr) -> Option<()> {
         if let (Self::Latin1(bytes), JsStr::Utf16(_)) = (&*self, part) {
