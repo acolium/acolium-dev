@@ -6629,7 +6629,13 @@ pub(crate) struct Merge {
     out: usize,
     /// Whether the last pair has no decision yet.
     pub(crate) open: bool,
+    /// Whether that pair is where the two runs meet, which tells if they are in order as they are.
+    meeting: bool,
 }
+
+/// The shortest runs for which that is asked. It costs a comparison for each two runs, and saves
+/// most of them when the values were nearly in order.
+const MEETING_WIDTH: usize = 8;
 
 impl Merge {
     pub(crate) fn new(count: usize) -> Self {
@@ -6644,6 +6650,7 @@ impl Merge {
             end: 0,
             out: 0,
             open: false,
+            meeting: false,
         };
         if count > 1 {
             merge.start(0);
@@ -6658,6 +6665,7 @@ impl Merge {
         self.middle = (start + self.width).min(count);
         self.right = self.middle;
         self.end = (start + 2 * self.width).min(count);
+        self.meeting = self.width >= MEETING_WIDTH && self.middle < self.end;
     }
 
     /// The next two places to compare, or `None` when all are in order.
@@ -6666,7 +6674,12 @@ impl Merge {
         while self.width < count {
             if self.left < self.middle && self.right < self.end {
                 self.open = true;
-                let (left, right) = (self.order[self.left], self.order[self.right]);
+                let left = if self.meeting {
+                    self.middle - 1
+                } else {
+                    self.left
+                };
+                let (left, right) = (self.order[left], self.order[self.right]);
                 return Some((left as usize, right as usize));
             }
             // One of the two is empty, and the other follows as it is.
@@ -6687,6 +6700,17 @@ impl Merge {
     /// Says whether the first of the last pair must come after the second.
     pub(crate) fn decide(&mut self, after: bool) {
         self.open = false;
+        if core::mem::take(&mut self.meeting) {
+            if !after {
+                // The left run has nothing left to compare.
+                let count = self.middle - self.left;
+                self.buffer[self.out..self.out + count]
+                    .copy_from_slice(&self.order[self.left..self.middle]);
+                self.out += count;
+                self.left = self.middle;
+            }
+            return;
+        }
         let taken = if after {
             &mut self.right
         } else {
