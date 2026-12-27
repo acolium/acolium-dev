@@ -1582,7 +1582,11 @@ impl Vm {
     /// Starts the callback of the innermost [`Vm::call_rounds`] again in its frame, which has just
     /// returned `result`, or gives `false` if the built-in has to go on by itself.
     #[inline(never)]
-    fn next_round(&mut self, result: Value) -> VmResult<bool> {
+    fn next_round(&mut self, result: &mut Value) -> VmResult<bool> {
+        if self.at_safepoint() {
+            self.collect_at_safepoint(result);
+        }
+        let result = *result;
         let mut rounds = self.rounds;
         let callee = self.native_roots[rounds.callback];
         let this = rounds
@@ -3408,12 +3412,28 @@ impl Vm {
             self.exception = value;
             Exit::Error(Exn::Thrown)
         });
+        let mut returned = false;
         loop {
             let exit = match pending.take() {
                 Some(exit) => exit,
                 None => self.dispatch(&mut acc, depth),
             };
             match exit {
+                Exit::Return(value)
+                    if !returned && self.frames.len() == self.rounds.depth.wrapping_add(1) =>
+                {
+                    // This is outside `dispatch`, whose machine code is slower for all
+                    // instructions with it.
+                    acc = value;
+                    match self.next_round(&mut acc) {
+                        Ok(true) => acc = Value::UNDEFINED,
+                        Ok(false) => {
+                            returned = true;
+                            pending = Some(Exit::Return(acc));
+                        }
+                        Err(error) => pending = Some(Exit::Error(error)),
+                    }
+                }
                 Exit::Return(value) => {
                     let Some(frame) = self.frames.pop() else {
                         return Err(Exn::Internal("return without frame"));
@@ -5148,15 +5168,6 @@ impl Vm {
                     let entry = frame.entry;
                     let construct = frame.construct;
                     if entry || self.frames.len() - 1 <= depth {
-                        if self.rounds.depth == self.frames.len() - 1 {
-                            save_pc!();
-                            safepoint!();
-                            if tri!(self.next_round(acc)) {
-                                acc = Value::UNDEFINED;
-                                load_top!();
-                                continue;
-                            }
-                        }
                         *acc_slot = acc;
                         return Exit::Return(acc);
                     }
