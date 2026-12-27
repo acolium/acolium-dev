@@ -932,9 +932,21 @@ impl Roots for VmRoots<'_> {
     }
 }
 
-enum Exit {
+pub(crate) enum Exit {
     Return(Value),
     Error(Exn),
+    /// Goes on with the last frame, which a generator step pushed or popped. That this is outside
+    /// the loop keeps its machine code as fast as it is for all other instructions.
+    Switch,
+}
+
+/// What an `IteratorNext` instruction got.
+pub(crate) enum LoopStep {
+    Value(Value),
+    Done,
+    /// The frame of the generator is the last one now. Its `Yield` or its end goes on after the
+    /// instruction.
+    Entered,
 }
 
 impl Vm {
@@ -3505,6 +3517,7 @@ impl Vm {
                     }
                     acc = value;
                 }
+                Exit::Switch => {}
                 Exit::Error(Exn::Thrown) => {
                     if self.unwind(depth)? {
                         acc = self.exception;
@@ -4400,15 +4413,10 @@ impl Vm {
                     save_pc!();
                     let next = tri!(self.reg(base, iterator + 1));
                     let iterator = tri!(self.reg(base, iterator));
-                    if tri!(self.enter_generator(iterator, next)) {
-                        // Its `Yield` or its end goes on after this instruction.
-                        acc = Value::UNDEFINED;
-                        load_top!();
-                        continue;
-                    }
-                    match tri!(self.iterator_step(iterator, next)) {
-                        Some(value) => acc = value,
-                        None => pc = exit as usize,
+                    match tri!(self.loop_step(iterator, next)) {
+                        LoopStep::Value(value) => acc = value,
+                        LoopStep::Done => pc = exit as usize,
+                        LoopStep::Entered => return Exit::Switch,
                     }
                 }
                 Instr::AsyncIterator => {
@@ -5217,19 +5225,8 @@ impl Vm {
                 }
                 Instr::Yield | Instr::YieldRaw => {
                     save_pc!();
-                    self.yielded_raw = matches!(*instr, Instr::YieldRaw);
-                    let Some(&frame) = self.frames.last() else {
-                        return Exit::Error(Exn::Internal("yield without frame"));
-                    };
-                    let size = usize::from(code.frame_size);
-                    tri!(self.suspend_generator(frame, size));
-                    if self.frames.len() - 1 > depth && !self.yielded_raw {
-                        tri!(self.leave_generator(frame));
-                        load_top!();
-                        continue;
-                    }
                     *acc_slot = acc;
-                    return Exit::Return(acc);
+                    return self.yield_value(depth, acc, matches!(*instr, Instr::YieldRaw));
                 }
                 Instr::Return => {
                     let Some(frame) = self.frames.last() else {

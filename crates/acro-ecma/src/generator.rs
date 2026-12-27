@@ -7,7 +7,7 @@ use crate::bytecode::Instr;
 use crate::heap::{ATTR_WRITABLE, Kind, NO_OBJECT, names};
 use crate::promise::{REJECTED, resolve_value};
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Exn, Frame, Vm, VmResult};
+use crate::vm::{ErrorKind, Exit, Exn, Frame, LoopStep, Vm, VmResult};
 
 /// States of a generator, as `Kind::Generator` records them.
 pub const START: u32 = 0;
@@ -167,11 +167,21 @@ impl Vm {
         }
     }
 
-    /// Goes on with a suspended generator in the loop that runs its caller, if `next` is the
-    /// original method of its realm and `iterator` such a generator. The frame of the caller has
-    /// to be at the instruction after an `IteratorNext`.
+    /// One step of a `for`-`of` loop. A suspended generator goes on in the loop that runs its
+    /// caller, if `next` is the original method of its realm.
+    #[inline(never)]
+    pub(crate) fn loop_step(&mut self, iterator: Value, next: Value) -> VmResult<LoopStep> {
+        if self.enter_generator(iterator, next)? {
+            return Ok(LoopStep::Entered);
+        }
+        Ok(match self.iterator_step(iterator, next)? {
+            Some(value) => LoopStep::Value(value),
+            None => LoopStep::Done,
+        })
+    }
+
     #[inline]
-    pub(crate) fn enter_generator(&mut self, iterator: Value, next: Value) -> VmResult<bool> {
+    fn enter_generator(&mut self, iterator: Value, next: Value) -> VmResult<bool> {
         let Some(generator) = iterator.as_object() else {
             return Ok(false);
         };
@@ -181,10 +191,6 @@ impl Vm {
         else {
             return Ok(false);
         };
-        self.enter_suspended(generator, next)
-    }
-
-    fn enter_suspended(&mut self, generator: ObjRef, next: Value) -> VmResult<bool> {
         let own = match next.as_object() {
             Some(next) => match self.heap.object(next)?.kind {
                 Kind::Native(id, realm) => {
@@ -205,17 +211,31 @@ impl Vm {
         Ok(true)
     }
 
-    /// Pops the frame of a generator that [`Vm::enter_generator`] went on with, once it is saved.
-    pub(crate) fn leave_generator(&mut self, frame: Frame) -> VmResult<()> {
-        let generator = frame
-            .generator
-            .as_object()
-            .ok_or(Exn::Internal("yield outside a generator"))?;
-        self.heap.object_mut(generator)?.kind = Kind::Generator { state: SUSPENDED };
-        self.yielded = false;
-        self.frames.pop();
-        self.stack.truncate(frame.base as usize);
-        Ok(())
+    /// Suspends the generator that the last frame runs, with `value` for its caller. If
+    /// [`Vm::loop_step`] went on with it in the loop for the frame at `depth`, its frame is popped.
+    #[inline(never)]
+    pub(crate) fn yield_value(&mut self, depth: usize, value: Value, raw: bool) -> Exit {
+        self.yielded_raw = raw;
+        let suspended = (|| {
+            let frame = self.frames.last().copied();
+            let frame = frame.ok_or(Exn::Internal("yield without frame"))?;
+            let code = self.codes.get(frame.code as usize);
+            let size = code.map_or(0, |code| usize::from(code.frame_size));
+            self.suspend_generator(frame, size)?;
+            if raw || self.frames.len() - 1 <= depth {
+                return Ok(Exit::Return(value));
+            }
+            let generator = frame
+                .generator
+                .as_object()
+                .ok_or(Exn::Internal("yield outside a generator"))?;
+            self.heap.object_mut(generator)?.kind = Kind::Generator { state: SUSPENDED };
+            self.yielded = false;
+            self.frames.pop();
+            self.stack.truncate(frame.base as usize);
+            Ok(Exit::Switch)
+        })();
+        suspended.unwrap_or_else(Exit::Error)
     }
 
     /// What `IteratorNext` does with a generator that did not leave through a plain `yield`: it
