@@ -1938,7 +1938,7 @@ impl Vm {
         let Some(string) = value.as_string() else {
             return Ok(None);
         };
-        Ok(self.heap.flat(string)?.unit(index as usize))
+        Ok(self.heap.unit_at(string, index as usize)?)
     }
 
     /// The length of the string a String wrapper exposes, or `None` when `record` is not one.
@@ -3331,7 +3331,7 @@ impl Vm {
             }
             Key::Index(index) => {
                 if let Some(string) = target.as_string() {
-                    let unit = self.heap.flat(string)?.unit(index as usize);
+                    let unit = self.heap.unit_at(string, index as usize)?;
                     return match unit {
                         Some(unit) => self.unit_string(unit),
                         None => Ok(Value::UNDEFINED),

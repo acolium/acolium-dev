@@ -168,13 +168,25 @@ enum StrEntry {
         latin1: bool,
         depth: u32,
     },
+    /// The `len` units from `start` of `parent`, which is flat and Latin-1. It is at least half of
+    /// it, so that it does not keep more than its own size from being freed.
+    Slice {
+        parent: StrRef,
+        start: u32,
+        len: u32,
+    },
 }
+
+/// The shortest text that is a slice of another one rather than a copy.
+const MIN_SLICE_UNITS: usize = 512;
+/// How many nodes of ropes a read of one unit passes before it makes the string flat.
+const MAX_UNIT_STEPS: usize = 32;
 
 impl StrEntry {
     fn payload_bytes(&self) -> usize {
         match self {
             Self::Flat(string) => string.payload_bytes(),
-            Self::Rope { .. } => ROPE_NODE_BYTES,
+            Self::Rope { .. } | Self::Slice { .. } => ROPE_NODE_BYTES,
         }
     }
 
@@ -182,6 +194,7 @@ impl StrEntry {
         match self {
             Self::Flat(string) => matches!(string, JsStr::Latin1(_)),
             Self::Rope { latin1, .. } => *latin1,
+            Self::Slice { .. } => true,
         }
     }
 }
@@ -2073,7 +2086,7 @@ impl Heap {
     pub fn string(&self, handle: StrRef) -> HeapResult<&JsStr> {
         match self.entry(handle)? {
             StrEntry::Flat(string) => Ok(string),
-            StrEntry::Rope { .. } => Err(Fault::Internal("string read without flattening")),
+            _ => Err(Fault::Internal("string read without flattening")),
         }
     }
 
@@ -2081,7 +2094,7 @@ impl Heap {
     pub fn string_len(&self, handle: StrRef) -> HeapResult<usize> {
         Ok(match self.entry(handle)? {
             StrEntry::Flat(string) => string.len(),
-            StrEntry::Rope { len, .. } => *len as usize,
+            StrEntry::Rope { len, .. } | StrEntry::Slice { len, .. } => *len as usize,
         })
     }
 
@@ -2089,6 +2102,81 @@ impl Heap {
     pub fn flat(&mut self, handle: StrRef) -> HeapResult<&JsStr> {
         self.flatten(handle)?;
         self.string(handle)
+    }
+
+    /// The bytes of a flat Latin-1 string or of a slice of one.
+    fn latin1_bytes(&self, handle: StrRef) -> HeapResult<&[u8]> {
+        let (text, start, len) = match self.entry(handle)? {
+            &StrEntry::Slice { parent, start, len } => {
+                (self.string(parent)?, start as usize, len as usize)
+            }
+            _ => (self.string(handle)?, 0, self.string_len(handle)?),
+        };
+        match text {
+            JsStr::Latin1(bytes) => bytes.get(start..start + len),
+            JsStr::Utf16(_) => None,
+        }
+        .ok_or(Fault::Internal("Latin-1 slice"))
+    }
+
+    /// The unit at `index` of any string. A string that was only joined or cut a few times since it
+    /// was flat stays as it is, so that appending and reading in turns does not copy it each time.
+    pub(crate) fn unit_at(&mut self, handle: StrRef, index: usize) -> HeapResult<Option<u16>> {
+        let (mut at, mut offset) = (handle, index);
+        for _ in 0..MAX_UNIT_STEPS {
+            match self.entry(at)? {
+                StrEntry::Flat(text) => return Ok(text.unit(offset)),
+                &StrEntry::Slice { parent, start, len } => {
+                    if offset >= len as usize {
+                        return Ok(None);
+                    }
+                    offset += start as usize;
+                    at = parent;
+                }
+                &StrEntry::Rope {
+                    left, right, len, ..
+                } => {
+                    if offset >= len as usize {
+                        return Ok(None);
+                    }
+                    let left_len = self.string_len(left)?;
+                    if offset < left_len {
+                        at = left;
+                    } else {
+                        offset -= left_len;
+                        at = right;
+                    }
+                }
+            }
+        }
+        Ok(self.flat(handle)?.unit(index))
+    }
+
+    /// The units `from..to` of any string, which are within it.
+    pub(crate) fn substring(
+        &mut self,
+        handle: StrRef,
+        from: usize,
+        to: usize,
+    ) -> HeapResult<StrRef> {
+        if matches!(self.entry(handle)?, StrEntry::Rope { .. }) {
+            self.flatten(handle)?;
+        }
+        let (parent, offset) = match self.entry(handle)? {
+            &StrEntry::Slice { parent, start, .. } => (parent, start as usize),
+            _ => (handle, 0),
+        };
+        let (start, len) = (offset + from, to - from);
+        let text = self.string(parent)?;
+        if len >= MIN_SLICE_UNITS && 2 * len >= text.len() && matches!(text, JsStr::Latin1(_)) {
+            return self.push_string(StrEntry::Slice {
+                parent,
+                start: start as u32,
+                len: len as u32,
+            });
+        }
+        let part = text.slice(start, start + len).ok_or(Fault::OutOfMemory)?;
+        self.alloc_string(part)
     }
 
     /// Takes the text of a string out of the heap, so that it can be read while the heap or its
@@ -2166,15 +2254,17 @@ impl Heap {
     fn rope_depth(&self, handle: StrRef) -> HeapResult<u32> {
         Ok(match self.entry(handle)? {
             StrEntry::Rope { depth, .. } => *depth,
-            StrEntry::Flat(_) => 0,
+            _ => 0,
         })
     }
 
     /// Replaces a rope with its flat contents. Traversal uses an explicit stack, so deep
     /// left-leaning ropes from repeated appends cannot exhaust the native stack.
     fn flatten(&mut self, handle: StrRef) -> HeapResult<()> {
-        let &StrEntry::Rope { len, latin1, .. } = self.entry(handle)? else {
-            return Ok(());
+        let (len, latin1) = match self.entry(handle)? {
+            StrEntry::Flat(_) => return Ok(()),
+            &StrEntry::Rope { len, latin1, .. } => (len, latin1),
+            &StrEntry::Slice { len, .. } => (len, true),
         };
         let len = len as usize;
         let payload = if latin1 { len } else { len * 2 };
@@ -2197,7 +2287,8 @@ impl Heap {
                     pending.push(*right);
                     pending.push(*left);
                 }
-                StrEntry::Flat(JsStr::Latin1(bytes)) => {
+                StrEntry::Flat(JsStr::Latin1(_)) | StrEntry::Slice { .. } => {
+                    let bytes = self.latin1_bytes(next)?;
                     if latin1 {
                         latin1_units.extend_from_slice(bytes);
                     } else {
@@ -4370,7 +4461,8 @@ impl Heap {
             marker.stack.is_empty(),
             "code constants must not refer to objects"
         );
-        // Strings reference only strings (rope children), so they are traced after objects.
+        // Strings reference only strings (the parts of ropes and what slices are of), so they are
+        // traced after objects.
         // Each string is pushed at most once.
         let mut pending: Vec<u32> = Vec::new();
         self.reserve_scratch(&mut pending, string_count)?;
@@ -4378,16 +4470,19 @@ impl Heap {
             (0..string_count)
                 .filter(|&index| {
                     marker.strings.get(index)
-                        && matches!(self.strings.get(index), Some(StrEntry::Rope { .. }))
+                        && !matches!(self.strings.get(index), Some(StrEntry::Flat(_)) | None)
                 })
                 .map(|index| index as u32),
         );
         while let Some(index) = pending.pop() {
-            if let Some(&StrEntry::Rope { left, right, .. }) = self.strings.get(index as usize) {
-                for child in [left, right] {
-                    if marker.strings.insert(child.0 as usize) {
-                        pending.push(child.0);
-                    }
+            let children = match self.strings.get(index as usize) {
+                Some(&StrEntry::Rope { left, right, .. }) => [left, right],
+                Some(&StrEntry::Slice { parent, .. }) => [parent; 2],
+                _ => continue,
+            };
+            for child in children {
+                if marker.strings.insert(child.0 as usize) {
+                    pending.push(child.0);
                 }
             }
         }
@@ -4597,9 +4692,13 @@ impl Heap {
         let mut live_strings = 0;
         for index in marker.strings.ones() {
             self.strings.swap(live_strings, index);
-            if let Some(StrEntry::Rope { left, right, .. }) = self.strings.get_mut(live_strings) {
-                *left = forwarding.string(*left);
-                *right = forwarding.string(*right);
+            match self.strings.get_mut(live_strings) {
+                Some(StrEntry::Rope { left, right, .. }) => {
+                    *left = forwarding.string(*left);
+                    *right = forwarding.string(*right);
+                }
+                Some(StrEntry::Slice { parent, .. }) => *parent = forwarding.string(*parent),
+                _ => {}
             }
             live_strings += 1;
         }

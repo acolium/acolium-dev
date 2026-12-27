@@ -4189,19 +4189,17 @@ pub(crate) fn substring_value(
     from: usize,
     to: usize,
 ) -> VmResult<Value> {
-    let string = vm.heap.string(text)?;
     if to <= from {
         return vm.intern_value("");
     }
-    if from == 0 && to == string.len() {
+    if from == 0 && to == vm.heap.string_len(text)? {
         return Ok(Value::string(text));
     }
     if to == from + 1 {
-        let unit = string.unit(from).ok_or(Exn::Internal("string index"))?;
-        return vm.unit_string(unit);
+        let unit = vm.heap.unit_at(text, from)?;
+        return vm.unit_string(unit.ok_or(Exn::Internal("string index"))?);
     }
-    let part = string.slice(from, to).ok_or(Exn::OutOfMemory)?;
-    vm.alloc_string_value(part)
+    Ok(Value::string(vm.heap.substring(text, from, to)?))
 }
 
 /// The first place at or after `from` where `needle` is in `text`, which are flat strings.
@@ -4547,13 +4545,22 @@ fn this_string(vm: &mut Vm, this: Value) -> VmResult<JsStr> {
 
 /// As [`this_string`], without a copy.
 fn this_text(vm: &mut Vm, this: Value) -> VmResult<StrRef> {
+    let text = unread_text(vm, this)?;
+    vm.heap.flat(text)?;
+    Ok(text)
+}
+
+/// As [`this_text`], for a method that only needs the length and some units, or a part of it.
+fn unread_text(vm: &mut Vm, this: Value) -> VmResult<StrRef> {
     if this.is_nullish() {
         return Err(vm.throw_error(
             ErrorKind::Type,
             "String.prototype method called on null or undefined",
         ));
     }
-    flat_text(vm, this)
+    vm.coerce_string_value(this)?
+        .as_string()
+        .ok_or(Exn::Internal("string conversion"))
 }
 
 /// The length of an array-like receiver, up to 2^53 - 1.
@@ -8230,7 +8237,7 @@ fn dispatch_native(
             vm.alloc_string_value(JsStr::from_units(&units))
         }
         Native::StringCharCodeAt => {
-            let text = this_text(vm, this)?;
+            let text = unread_text(vm, this)?;
             let position = number_arg(vm, args, 0)?;
             let position = if position.is_nan() {
                 0.0
@@ -8240,25 +8247,25 @@ fn dispatch_native(
             if position < 0.0 {
                 return Ok(Value::number(f64::NAN));
             }
-            let unit = vm.heap.string(text)?.unit(position as usize);
+            let unit = vm.heap.unit_at(text, position as usize)?;
             Ok(Value::number(unit.map_or(f64::NAN, f64::from)))
         }
         Native::StringCodePointAt => {
-            let text = this_text(vm, this)?;
+            let text = unread_text(vm, this)?;
             let position = number_arg(vm, args, 0)?;
             let position = if position.is_nan() {
                 0.0
             } else {
                 position.trunc()
             };
-            let string = vm.heap.string(text)?;
-            if position < 0.0 || position >= string.len() as f64 {
+            if position < 0.0 || position >= vm.heap.string_len(text)? as f64 {
                 return Ok(Value::UNDEFINED);
             }
             let index = position as usize;
-            let first = string.unit(index).ok_or(Exn::Internal("string index"))?;
+            let first = vm.heap.unit_at(text, index)?;
+            let first = first.ok_or(Exn::Internal("string index"))?;
             let code_point = if (0xD800..=0xDBFF).contains(&first) {
-                match string.unit(index + 1) {
+                match vm.heap.unit_at(text, index + 1)? {
                     Some(second) if (0xDC00..=0xDFFF).contains(&second) => {
                         0x10000 + (u32::from(first - 0xD800) << 10) + u32::from(second - 0xDC00)
                     }
@@ -8270,7 +8277,7 @@ fn dispatch_native(
             Ok(Value::number(f64::from(code_point)))
         }
         Native::StringAt => {
-            let text = this_text(vm, this)?;
+            let text = unread_text(vm, this)?;
             let relative = number_arg(vm, args, 0)?;
             if relative.is_infinite() {
                 return Ok(Value::UNDEFINED);
@@ -8280,18 +8287,17 @@ fn dispatch_native(
             } else {
                 relative.trunc()
             };
-            let string = vm.heap.string(text)?;
+            let length = vm.heap.string_len(text)? as f64;
             let index = if relative < 0.0 {
-                string.len() as f64 + relative
+                length + relative
             } else {
                 relative
             };
-            if index < 0.0 || index >= string.len() as f64 {
+            if index < 0.0 || index >= length {
                 return Ok(Value::UNDEFINED);
             }
-            let unit = string
-                .unit(index as usize)
-                .ok_or(Exn::Internal("string index"))?;
+            let unit = vm.heap.unit_at(text, index as usize)?;
+            let unit = unit.ok_or(Exn::Internal("string index"))?;
             vm.unit_string(unit)
         }
         Native::StringIndexOf => {
@@ -8304,15 +8310,13 @@ fn dispatch_native(
             Ok(Value::number(found.map_or(-1.0, |index| index as f64)))
         }
         Native::StringCharAt => {
-            let text = this_text(vm, this)?;
+            let text = unread_text(vm, this)?;
             let position = integer_arg(vm, args, 0)?;
-            let string = vm.heap.string(text)?;
-            if position < 0.0 || position >= string.len() as f64 {
+            if position < 0.0 || position >= vm.heap.string_len(text)? as f64 {
                 return vm.intern_value("");
             }
-            let unit = string
-                .unit(position as usize)
-                .ok_or(Exn::Internal("string index"))?;
+            let unit = vm.heap.unit_at(text, position as usize)?;
+            let unit = unit.ok_or(Exn::Internal("string index"))?;
             vm.unit_string(unit)
         }
         Native::StringConcat => {
@@ -8355,8 +8359,8 @@ fn dispatch_native(
             }
         }
         Native::StringSubstring => {
-            let text = this_text(vm, this)?;
-            let length = vm.heap.string(text)?.len();
+            let text = unread_text(vm, this)?;
+            let length = vm.heap.string_len(text)?;
             let start = clamp_integer(number_arg(vm, args, 0)?, length);
             let end = if arg(args, 1).is_undefined() {
                 length
@@ -8366,8 +8370,8 @@ fn dispatch_native(
             substring_value(vm, text, start.min(end), start.max(end))
         }
         Native::StringSubstr => {
-            let text = this_text(vm, this)?;
-            let length = vm.heap.string(text)?.len();
+            let text = unread_text(vm, this)?;
+            let length = vm.heap.string_len(text)?;
             let start = integer_arg(vm, args, 0)?;
             let start = if start < 0.0 {
                 (length as f64 + start).max(0.0)
@@ -8553,8 +8557,8 @@ fn dispatch_native(
             vm.alloc_string_value(JsStr::from_units(&units))
         }
         Native::StringSlice => {
-            let text = this_text(vm, this)?;
-            let length = vm.heap.string(text)?.len();
+            let text = unread_text(vm, this)?;
+            let length = vm.heap.string_len(text)?;
             let start = relative_index(number_arg(vm, args, 0)?, length);
             let end = if arg(args, 1).is_undefined() {
                 length
