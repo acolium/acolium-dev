@@ -3656,6 +3656,51 @@ impl Heap {
         Ok(())
     }
 
+    /// Puts `values` in the place of the `removed` dense elements from `start` on, and moves the
+    /// elements after them in one copy. The caller has made the checks that
+    /// [`Heap::discard_element_prefix`] asks for. The result is `false`, with nothing changed, if
+    /// the array has no room for more elements.
+    pub(crate) fn replace_elements(
+        &mut self,
+        handle: ObjRef,
+        start: u32,
+        removed: u32,
+        values: &[Value],
+    ) -> HeapResult<bool> {
+        let before = self.object(handle)?.elem_len;
+        let count = u32::try_from(values.len()).unwrap_or(u32::MAX);
+        let (Some(rest), Some(after)) = (
+            start.checked_add(removed).filter(|&rest| rest <= before),
+            (before - removed.min(before)).checked_add(count),
+        ) else {
+            return Ok(false);
+        };
+        if after == u32::MAX {
+            return Ok(false);
+        }
+        for index in before..after {
+            if !self.store_element(handle, index, Value::UNDEFINED)? {
+                self.truncate_elements(handle, before)?;
+                return Ok(false);
+            }
+        }
+        let first = self.object(handle)?.elems as usize;
+        let to = first + start as usize;
+        let end = first + before.max(after) as usize;
+        if end > self.elems.len() {
+            return Err(Fault::Internal("element run out of bounds"));
+        }
+        self.elems.copy_within(
+            first + rest as usize..first + before as usize,
+            to + values.len(),
+        );
+        self.elems[to..to + values.len()].copy_from_slice(values);
+        if after < before {
+            self.truncate_elements(handle, after)?;
+        }
+        Ok(true)
+    }
+
     // ------------------------------------------------------------------ collection
 
     /// Reserves `additional` items of collector scratch without aborting on allocation failure.

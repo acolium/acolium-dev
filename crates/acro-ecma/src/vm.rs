@@ -1224,6 +1224,30 @@ impl Vm {
         Ok(Some(first))
     }
 
+    /// Puts `values` in the place of the `removed` elements from `start` on, if `receiver` is an
+    /// ordinary Array of `length` whose indexed properties are all dense elements or holes, so
+    /// that nothing can see how the elements after them move. The result is `false` if not.
+    pub(crate) fn try_replace_elements(
+        &mut self,
+        receiver: Value,
+        length: u64,
+        start: u64,
+        removed: u64,
+        values: &[Value],
+    ) -> VmResult<bool> {
+        let Some((array, own)) = self.default_packed_array(receiver)? else {
+            return Ok(false);
+        };
+        let (Ok(start), Ok(removed)) = (u32::try_from(start), u32::try_from(removed)) else {
+            return Ok(false);
+        };
+        if u64::from(own) != length {
+            return Ok(false);
+        }
+        self.charge_native_work(length - u64::from(start))?;
+        Ok(self.heap.replace_elements(array, start, removed, values)?)
+    }
+
     /// The termination flag and deadline, for work outside the interpreter such as compiling.
     #[must_use]
     pub fn cancellation(&self) -> Cancellation {

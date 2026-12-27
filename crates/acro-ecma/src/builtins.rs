@@ -5081,7 +5081,7 @@ fn array_unshift(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let length = length_before_append(vm, object, args.len())?;
     let count = args.len() as u64;
     let end = length + count;
-    if count > 0 {
+    if count > 0 && !vm.try_replace_elements(object, length, 0, 0, args)? {
         let mut work = Work::new();
         for from in (0..length).rev() {
             work.add(vm, 1)?;
@@ -5157,6 +5157,12 @@ fn array_splice(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
         }
     }
     removed.set_length(vm, delete_count)?;
+    let new_length = length - delete_count + item_count;
+    if vm.try_replace_elements(object, length, start, delete_count, items)? {
+        work.finish(vm)?;
+        set_length(vm, object, new_length)?;
+        return Ok(removed.value());
+    }
     if item_count < delete_count {
         for from in start..length - delete_count {
             work.add(vm, 1)?;
@@ -5184,7 +5190,7 @@ fn array_splice(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     for (offset, &value) in items.iter().enumerate() {
         set_index(vm, object, start + offset as u64, value)?;
     }
-    set_length(vm, object, length - delete_count + item_count)?;
+    set_length(vm, object, new_length)?;
     Ok(removed.value())
 }
 
