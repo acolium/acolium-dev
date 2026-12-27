@@ -547,9 +547,10 @@ pub struct Vm {
     pub regexp_lookup: IdMap<u64, u32>,
     /// The code units that `RegExp.prototype.test` matched last, kept for their buffer when it
     /// is small.
-    pub(crate) regexp_input: Vec<u16>,
-    /// The string whose units `regexp_input` holds, or undefined. A collection forgets it.
-    pub(crate) regexp_subject: Value,
+    pub(crate) regexp_scratch: crate::regexp::Scratch,
+    /// Where %RegExp.prototype% has what RegExp methods read. A collection forgets it, as it may
+    /// give the number of the shape to another one.
+    pub(crate) regexp_proto_slots: Option<crate::regexp_builtins::ProtoSlots>,
     /// Lazily interned stable property key: RegExp creates and executes many
     /// instances, but atoms are immutable and survive compaction.
     /// The names in compiled code that is not registered yet, during a collection.
@@ -1010,8 +1011,8 @@ impl Vm {
             native_new_target: Value::UNDEFINED,
             regexp_entries: Vec::new(),
             regexp_lookup: IdMap::default(),
-            regexp_input: Vec::new(),
-            regexp_subject: Value::UNDEFINED,
+            regexp_scratch: crate::regexp::Scratch::default(),
+            regexp_proto_slots: None,
             compiled_names: Vec::new(),
             regexp_last_index_atom: None,
             regexp_entries_at_last_collection: 0,
@@ -1862,7 +1863,7 @@ impl Vm {
             self.stack.truncate(live_end);
         }
         self.name_strings.clear();
-        crate::regexp_builtins::forget_subject(self);
+        self.regexp_proto_slots = None;
         let mut roots = VmRoots {
             common_strings: &mut self.common_strings,
             unit_strings: &mut self.unit_strings,

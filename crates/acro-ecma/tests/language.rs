@@ -6785,10 +6785,7 @@ fn word_characters_fold_long_s_and_kelvin_under_iu() {
 }
 
 #[test]
-fn group_repeats_past_the_depth_limit_throw_instead_of_failing_silently() {
-    // Fixed-string repetition must use bounded native stack, even for very
-    // long input. Generic, ambiguous alternatives still exercise the hard
-    // matcher depth limit and must fail explicitly instead of returning false.
+fn group_repeats_use_no_native_stack() {
     assert_eq!(text("String(/^(?:ab)+$/.test('ab'.repeat(100)))"), "true");
     assert_eq!(text("String(/^(?:ab)+$/.test('ab'.repeat(20000)))"), "true");
     assert_eq!(text("String(/^(?:ab)+ab$/.test('abab'))"), "true");
@@ -6797,8 +6794,8 @@ fn group_repeats_past_the_depth_limit_throw_instead_of_failing_silently() {
     assert_eq!(text("String(/^(?:a💡)+$/u.test('a💡a💡'))"), "true");
     assert_eq!(text("String(/(?<=(?:ab)+)c/.test('ababc'))"), "true");
     assert_eq!(
-        thrown("/^(?:(?:ab)|(?:cd))+$/.test('ab'.repeat(20000))").0,
-        "RangeError"
+        text("String(/^(?:(?:ab)|(?:cd))+$/.test('ab'.repeat(20000)))"),
+        "true"
     );
 }
 

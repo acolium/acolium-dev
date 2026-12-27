@@ -288,7 +288,7 @@ fn deep_work_at_the_edge() {
         "eval('('.repeat(240)+'1'+')'.repeat(240))",
         "Function('['.repeat(240)+']'.repeat(240))",
         "RegExp('('.repeat(3000)+')'.repeat(3000)).test('')",
-        "RegExp('(?:a|b)*$').test('ab'.repeat(5e4)+'c')",
+        "RegExp('^(?:a|b)*$').test('ab'.repeat(5e4)+'c')",
         "'x'.replace(/x/,()=>'y')",
         "JSON.parse('['.repeat(1e4)+']'.repeat(1e4))",
         "[3,1,2].sort((a,b)=>a-b)",

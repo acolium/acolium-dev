@@ -1,7 +1,9 @@
-//! ECMAScript regular expressions: the pattern grammar and a backtracking matcher over UTF-16
-//! code units. In unicode mode the matcher reads code points, so a surrogate pair is one
-//! character.
+//! ECMAScript regular expressions: the pattern grammar. `regexp_match` runs what it reads. In
+//! unicode mode patterns are read as code points, so a surrogate pair is one character.
 
+pub use crate::regexp_match::{Captures, Ranges, Scratch, TooComplex};
+use crate::regexp_match::{Program, assemble};
+use crate::string::JsStr;
 use crate::unicode_property::{BINARY_PROPERTY, GENERAL_CATEGORY, SCRIPT, SCRIPT_EXTENSIONS};
 use std::sync::OnceLock;
 
@@ -56,7 +58,7 @@ impl Flags {
 
 /// One member of a character class.
 #[derive(Clone, Copy, Debug)]
-enum SetItem {
+pub(crate) enum SetItem {
     Range(u32, u32),
     /// `\d`, or its complement when the flag is set.
     Digit(bool),
@@ -71,7 +73,7 @@ enum SetItem {
 
 impl SetItem {
     /// The item that this one, as a negated escape, is the complement of.
-    fn complement(self) -> Option<Self> {
+    pub fn complement(self) -> Option<Self> {
         match self {
             Self::Digit(true) => Some(Self::Digit(false)),
             Self::Word(true) => Some(Self::Word(false)),
@@ -89,22 +91,22 @@ impl SetItem {
 }
 
 #[derive(Clone, Debug)]
-struct Set {
-    negated: bool,
-    items: Vec<SetItem>,
+pub(crate) struct Set {
+    pub negated: bool,
+    pub items: Vec<SetItem>,
 }
 
 /// A class of the `v` flag: the code points it matches, and the strings of other than one code
 /// point that it matches, longest first. A negated class has no strings.
 #[derive(Clone, Debug)]
-struct ClassV {
-    chars: CharSet,
-    strings: Vec<Vec<u32>>,
+pub(crate) struct ClassV {
+    pub chars: CharSet,
+    pub strings: Vec<Vec<u32>>,
 }
 
 /// A set of code points, built by the set operations of a `v` class.
 #[derive(Clone, Debug)]
-enum CharSet {
+pub(crate) enum CharSet {
     Items(Vec<SetItem>),
     Union(Vec<CharSet>),
     Intersection(Box<CharSet>, Box<CharSet>),
@@ -205,17 +207,9 @@ impl ClassV {
 }
 
 #[derive(Clone, Debug)]
-enum Node {
+pub(crate) enum Node {
     Empty,
     Char(u32),
-    /// Compact non-/i, non-/m anchored literal program.
-    AnchoredAscii(Vec<u8>),
-    /// Eight or fewer ASCII units fit in the Node itself, avoiding a native
-    /// allocation for the common short, unique anchored pattern.
-    AnchoredShort {
-        bytes: [u8; 8],
-        len: u8,
-    },
     Set(Set),
     Any,
     LineStart,
@@ -267,140 +261,71 @@ enum Node {
 /// A pattern compiled for matching.
 #[derive(Debug)]
 pub struct Compiled {
-    root: Node,
-    pub group_count: usize,
+    body: Body,
     /// The named groups in order of first appearance, each with the indices of its groups. A name
     /// may belong to several groups in different alternatives.
     pub names: Vec<(String, Vec<usize>)>,
     pub flags: Flags,
-    /// Safe positive-match shortcut for simple ^ASCII$ patterns. Other inputs
-    /// always fall back to the same general matcher.
-    fast_anchored_ascii: bool,
 }
 
-/// Retained allocation bytes of a compiled matcher (not temporary parser
-/// scratch). Traverse iteratively: repeated Unicode-set operations can create
-/// a deep left spine without consuming regular-expression grouping depth.
-fn add_allocated<T>(total: &mut usize, capacity: usize) -> Option<()> {
-    *total = (*total).checked_add(capacity.checked_mul(core::mem::size_of::<T>())?)?;
-    Some(())
+/// What a pattern compiles to. `^literal$` with a literal of ASCII letters and digits, and
+/// without the flags `i` and `m`, matches only that text.
+#[derive(Debug)]
+enum Body {
+    /// A literal of up to eight bytes needs no allocation.
+    Short {
+        bytes: [u8; 8],
+        len: u8,
+    },
+    Ascii(Vec<u8>),
+    Program(Box<Program>),
 }
 
 impl Compiled {
-    /// Size of the Rc allocation and all nested, owned variable-length data.
-    /// The caller additionally charges RegExpEntry's source/flags buffers.
-    /// Returns None on size overflow or failure to reserve traversal scratch.
-    pub(crate) fn native_payload_bytes(&self) -> Option<usize> {
-        enum Visit<'a> {
-            Node(&'a Node),
-            ClassSet(&'a CharSet),
+    /// Bytes of the shared record and of everything that it owns. The caller also charges the
+    /// source and the flags.
+    pub(crate) fn native_payload_bytes(&self) -> usize {
+        let names = |indices: &Vec<usize>| indices.capacity() * core::mem::size_of::<usize>();
+        let body = match &self.body {
+            Body::Short { .. } => 0,
+            Body::Ascii(literal) => literal.capacity(),
+            Body::Program(program) => core::mem::size_of::<Program>() + program.payload_bytes(),
+        };
+        core::mem::size_of::<Self>()
+            + 2 * core::mem::size_of::<usize>()
+            + body
+            + self.names.capacity() * core::mem::size_of::<(String, Vec<usize>)>()
+            + self
+                .names
+                .iter()
+                .map(|(name, indices)| name.capacity() + names(indices))
+                .sum::<usize>()
+    }
+
+    /// Finds the first match at or after `start`, or only at `start` when `sticky`.
+    pub(crate) fn exec(
+        &self,
+        input: &JsStr,
+        start: usize,
+        sticky: bool,
+        scratch: &mut Scratch,
+        check: &mut dyn FnMut(u64) -> bool,
+    ) -> Result<Option<Captures>, TooComplex> {
+        let literal = match &self.body {
+            Body::Program(program) => return program.exec(input, start, sticky, scratch, check),
+            Body::Short { bytes, len } => &bytes[..usize::from(*len)],
+            Body::Ascii(literal) => literal,
+        };
+        if !check(literal.len() as u64 + 1) {
+            return Err(TooComplex);
         }
-        let mut total =
-            core::mem::size_of::<Compiled>().checked_add(2 * core::mem::size_of::<usize>())?;
-        // The common ^ASCII$ shortcut owns a single flat Node::Seq with no
-        // names, captures, class sets or nested buffers. Keep native memory
-        // bookkeeping O(1) for the regexp_churn benchmark hot path.
-        if self.fast_anchored_ascii {
-            if matches!(&self.root, Node::AnchoredShort { .. }) {
-                debug_assert!(self.names.is_empty());
-                return Some(total);
-            }
-            if let Node::AnchoredAscii(literal) = &self.root {
-                debug_assert!(self.names.is_empty());
-                add_allocated::<u8>(&mut total, literal.capacity())?;
-                return Some(total);
-            }
-            if let Node::Seq(nodes) = &self.root {
-                debug_assert!(self.names.is_empty());
-                debug_assert!(
-                    nodes.iter().all(|node| matches!(
-                        node,
-                        Node::LineStart | Node::LineEnd | Node::Char(_)
-                    ))
-                );
-                add_allocated::<Node>(&mut total, nodes.capacity())?;
-                return Some(total);
-            }
-        }
-        add_allocated::<(String, Vec<usize>)>(&mut total, self.names.capacity())?;
-        for (name, indices) in &self.names {
-            add_allocated::<u8>(&mut total, name.capacity())?;
-            add_allocated::<usize>(&mut total, indices.capacity())?;
-        }
-        let mut pending = Vec::new();
-        pending.try_reserve(1).ok()?;
-        pending.push(Visit::Node(&self.root));
-        while let Some(item) = pending.pop() {
-            match item {
-                Visit::Node(node) => match node {
-                    Node::AnchoredShort { .. } => {}
-                    Node::AnchoredAscii(literal) => {
-                        add_allocated::<u8>(&mut total, literal.capacity())?;
-                    }
-                    Node::Set(set) => add_allocated::<SetItem>(&mut total, set.items.capacity())?,
-                    Node::NamedRef(name) => {
-                        add_allocated::<u8>(&mut total, name.capacity())?;
-                    }
-                    Node::NamedBackRef(indices) => {
-                        add_allocated::<usize>(&mut total, indices.capacity())?;
-                    }
-                    Node::Seq(nodes) | Node::Alt(nodes) => {
-                        add_allocated::<Node>(&mut total, nodes.capacity())?;
-                        pending.try_reserve(nodes.len()).ok()?;
-                        pending.extend(nodes.iter().map(Visit::Node));
-                    }
-                    Node::Group { body, .. }
-                    | Node::Look { body, .. }
-                    | Node::Modified { body, .. }
-                    | Node::Repeat { body, .. } => {
-                        add_allocated::<Node>(&mut total, 1)?;
-                        pending.try_reserve(1).ok()?;
-                        pending.push(Visit::Node(body));
-                    }
-                    Node::Class(class) => {
-                        add_allocated::<ClassV>(&mut total, 1)?;
-                        add_allocated::<Vec<u32>>(&mut total, class.strings.capacity())?;
-                        for sequence in &class.strings {
-                            add_allocated::<u32>(&mut total, sequence.capacity())?;
-                        }
-                        pending.try_reserve(1).ok()?;
-                        pending.push(Visit::ClassSet(&class.chars));
-                    }
-                    Node::Empty
-                    | Node::Char(_)
-                    | Node::Any
-                    | Node::LineStart
-                    | Node::LineEnd
-                    | Node::BufferStart
-                    | Node::BufferEnd
-                    | Node::BufferEndLine
-                    | Node::WordBoundary(_)
-                    | Node::BackRef(_) => {}
-                },
-                Visit::ClassSet(set) => match set {
-                    CharSet::Items(items) => {
-                        add_allocated::<SetItem>(&mut total, items.capacity())?;
-                    }
-                    CharSet::Union(children) => {
-                        add_allocated::<CharSet>(&mut total, children.capacity())?;
-                        pending.try_reserve(children.len()).ok()?;
-                        pending.extend(children.iter().map(Visit::ClassSet));
-                    }
-                    CharSet::Intersection(left, right) | CharSet::Difference(left, right) => {
-                        add_allocated::<CharSet>(&mut total, 2)?;
-                        pending.try_reserve(2).ok()?;
-                        pending.push(Visit::ClassSet(left));
-                        pending.push(Visit::ClassSet(right));
-                    }
-                },
-            }
-        }
-        Some(total)
+        let same = match input {
+            JsStr::Latin1(units) => **units == *literal,
+            JsStr::Utf16(_) => false,
+        };
+        Ok((start == 0 && same).then(|| scratch.whole(literal.len())))
     }
 }
-
-/// A successful match: the whole match and each capture, as code-unit ranges.
-pub type Captures = Vec<Option<(usize, usize)>>;
 
 /// Bounds recursive pattern parsing on ordinary native thread stacks. This is independent of
 /// the matcher's depth limit: the pattern itself can be attacker-controlled.
@@ -423,22 +348,6 @@ fn anchored_ascii_eligible(pattern: &[u16]) -> bool {
         })
 }
 
-fn anchored_ascii_nodes(pattern: &[u16]) -> Option<Vec<Node>> {
-    if !anchored_ascii_eligible(pattern) {
-        return None;
-    }
-    let mut nodes = Vec::new();
-    nodes.try_reserve_exact(pattern.len()).ok()?;
-    nodes.push(Node::LineStart);
-    nodes.extend(
-        pattern[1..pattern.len() - 1]
-            .iter()
-            .map(|&unit| Node::Char(u32::from(unit))),
-    );
-    nodes.push(Node::LineEnd);
-    Some(nodes)
-}
-
 /// Compiles `pattern`, given as UTF-16 units, under `flags`. An error is a message such as
 /// "Unterminated group", without the pattern.
 pub fn compile(pattern: &[u16], flags: Flags) -> Result<Compiled, String> {
@@ -452,14 +361,12 @@ pub fn compile(pattern: &[u16], flags: Flags) -> Result<Compiled, String> {
                 *dest = unit as u8;
             }
             return Ok(Compiled {
-                root: Node::AnchoredShort {
+                body: Body::Short {
                     bytes,
                     len: size as u8,
                 },
-                group_count: 0,
                 names: Vec::new(),
                 flags,
-                fast_anchored_ascii: true,
             });
         }
         let mut literal = Vec::new();
@@ -468,23 +375,30 @@ pub fn compile(pattern: &[u16], flags: Flags) -> Result<Compiled, String> {
         if literal.try_reserve_exact(pattern.len() - 2).is_ok() {
             literal.extend(pattern[1..pattern.len() - 1].iter().map(|&unit| unit as u8));
             return Ok(Compiled {
-                root: Node::AnchoredAscii(literal),
-                group_count: 0,
+                body: Body::Ascii(literal),
                 names: Vec::new(),
                 flags,
-                fast_anchored_ascii: true,
             });
         }
     }
-    if let Some(nodes) = anchored_ascii_nodes(pattern) {
-        return Ok(Compiled {
-            root: Node::Seq(nodes),
-            group_count: 0,
-            names: Vec::new(),
-            flags,
-            fast_anchored_ascii: true,
-        });
-    }
+    let (root, group_count, names) = parse(pattern, flags)?;
+    Ok(Compiled {
+        body: Body::Program(Box::new(assemble(root, group_count, flags))),
+        names,
+        flags,
+    })
+}
+
+/// Whether `pattern` is one, without compiling it.
+pub(crate) fn check(pattern: &[u16], flags: Flags) -> Result<(), String> {
+    parse(pattern, flags).map(|_| ())
+}
+
+/// The names of groups, each with the groups that have it.
+type Names = Vec<(String, Vec<usize>)>;
+
+/// Parses a pattern: its tree, the number of its groups, and their names.
+fn parse(pattern: &[u16], flags: Flags) -> Result<(Node, usize, Names), String> {
     let chars: Vec<u32> = if flags.full_unicode() {
         char::decode_utf16(pattern.iter().copied())
             .map(|result| {
@@ -515,13 +429,7 @@ pub fn compile(pattern: &[u16], flags: Flags) -> Result<Compiled, String> {
     let mut root = root;
     let names = group_names(&parser.names);
     resolve_names(&mut root, &names)?;
-    Ok(Compiled {
-        root,
-        group_count: parser.groups,
-        names,
-        flags,
-        fast_anchored_ascii: false,
-    })
+    Ok((root, parser.groups, names))
 }
 
 /// A named capture group, with the alternatives it sits in: each entry is a disjunction's number
@@ -1679,7 +1587,7 @@ fn is_word(value: u32) -> bool {
 
 /// Whether `value` is a word character for `\w` and `\b`. When `folds` is set (`i` with `u` or `v`),
 /// U+017F and U+212A are too, since their simple case folding is an ASCII letter.
-fn is_word_char(value: u32, folds: bool) -> bool {
+pub(crate) fn is_word_char(value: u32, folds: bool) -> bool {
     is_word(value) || (folds && matches!(value, 0x017F | 0x212A))
 }
 
@@ -1739,7 +1647,7 @@ fn canonicalize(value: u32, unicode: bool) -> u32 {
 
 /// The characters with the same canonical form as `value`, each after that form, when one of them
 /// differs from it.
-fn case_variants(value: u32, unicode: bool) -> &'static [(u32, u32)] {
+pub(crate) fn case_variants(value: u32, unicode: bool) -> &'static [(u32, u32)] {
     static VARIANTS: [OnceLock<Vec<(u32, u32)>>; 2] = [const { OnceLock::new() }; 2];
     let all = VARIANTS[usize::from(unicode)].get_or_init(|| {
         let mut all = Vec::new();
@@ -1761,903 +1669,9 @@ fn case_variants(value: u32, unicode: bool) -> &'static [(u32, u32)] {
     &all[start..start + length.count()]
 }
 
-/// The matcher state for one attempt at a match.
-struct Matcher<'a> {
-    input: &'a [u16],
-    flags: Flags,
-    caps: Captures,
-    depth: usize,
-    overflowed: bool,
-    stack_base: usize,
-    check: &'a mut dyn FnMut(u64) -> bool,
-    pending_work: u64,
-    total_work: u64,
-    /// Whether the body being matched reads right to left, as a lookbehind body does.
-    backward: bool,
-}
-
-/// A recursion limit beyond which an attempt cannot continue, which keeps long inputs from
-/// exhausting the native stack.
-const MAX_DEPTH: usize = 8_000;
-
-/// The native stack the matcher may use. It stays well inside a 2 MiB thread stack, and it bounds
-/// the matcher in builds whose frames are larger than release builds' frames.
-const STACK_BUDGET: usize = 512 * 1024;
-/// Check VM cancellation in batches, without a callback on every backtracking step.
-const WORK_CHECK_INTERVAL: u64 = 4096;
-/// Bound pathological backtracking even when the VM's default tick budget is large.
-const MAX_REGEX_WORK: u64 = 16 * 1024 * 1024;
-
-/// The address of a local in the current frame, which measures how much native stack is in use.
-#[inline(never)]
-fn stack_address() -> usize {
-    let marker = 0u8;
-    std::ptr::from_ref(&marker) as usize
-}
-
-/// The matcher reached `MAX_DEPTH`, so it cannot say whether the pattern matches. A repeat of a
-/// group recurses once per iteration, and a long enough input reaches this limit.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TooComplex;
-
-impl Matcher<'_> {
-    /// Records search/backtracking work, and periodically charges the VM's native-work budget.
-    /// The hard bound also prevents exponential patterns from monopolizing a default runtime.
-    fn charge_work(&mut self, units: u64) -> bool {
-        if self.overflowed {
-            return false;
-        }
-        self.total_work = self.total_work.saturating_add(units);
-        if self.total_work > MAX_REGEX_WORK {
-            self.overflowed = true;
-            return false;
-        }
-        self.pending_work += units;
-        if self.pending_work >= WORK_CHECK_INTERVAL {
-            return self.flush_work();
-        }
-        true
-    }
-
-    fn flush_work(&mut self) -> bool {
-        if self.overflowed {
-            return false;
-        }
-        let units = std::mem::take(&mut self.pending_work);
-        if units != 0 && !(self.check)(units) {
-            self.overflowed = true;
-            return false;
-        }
-        true
-    }
-
-    /// The character at `pos` and the number of units it spans.
-    fn read(&self, pos: usize) -> Option<(u32, usize)> {
-        let first = u32::from(*self.input.get(pos)?);
-        if self.flags.full_unicode() && (0xD800..0xDC00).contains(&first) {
-            if let Some(&low) = self.input.get(pos + 1) {
-                let low = u32::from(low);
-                if (0xDC00..0xE000).contains(&low) {
-                    return Some((0x10000 + ((first - 0xD800) << 10) + (low - 0xDC00), 2));
-                }
-            }
-        }
-        Some((first, 1))
-    }
-
-    /// The character that ends just before `pos`.
-    fn read_before(&self, pos: usize) -> Option<u32> {
-        if pos == 0 {
-            return None;
-        }
-        let last = u32::from(self.input[pos - 1]);
-        if self.flags.full_unicode() && (0xDC00..0xE000).contains(&last) && pos >= 2 {
-            let high = u32::from(self.input[pos - 2]);
-            if (0xD800..0xDC00).contains(&high) {
-                return Some(0x10000 + ((high - 0xD800) << 10) + (last - 0xDC00));
-            }
-        }
-        Some(last)
-    }
-
-    fn same_char(&self, left: u32, right: u32) -> bool {
-        if left == right {
-            return true;
-        }
-        self.flags.ignore_case
-            && canonicalize(left, self.flags.full_unicode())
-                == canonicalize(right, self.flags.full_unicode())
-    }
-
-    fn set_matches(&self, set: &Set, value: u32) -> bool {
-        self.items_match(&set.items, value) != set.negated
-    }
-
-    /// Whether one of `items` matches `value`. When case is ignored, an item matches a value with
-    /// the same canonical form as one of its characters.
-    fn items_match(&self, items: &[SetItem], value: u32) -> bool {
-        if !self.flags.ignore_case {
-            return items.iter().any(|item| item_matches(*item, value, false));
-        }
-        let unicode = self.flags.full_unicode();
-        let variants = case_variants(value, unicode);
-        let matches = |item: SetItem| {
-            item_matches(item, value, unicode)
-                || variants
-                    .iter()
-                    .any(|&(_, variant)| item_matches(item, variant, unicode))
-        };
-        items.iter().any(|item| match item.complement() {
-            // With the `v` flag a complement is that of the folded characters.
-            Some(positive) if self.flags.unicode_sets => !matches(positive),
-            _ => matches(*item),
-        })
-    }
-
-    fn char_set_matches(&self, set: &CharSet, value: u32) -> bool {
-        match set {
-            CharSet::Items(items) => self.items_match(items, value),
-            CharSet::Union(parts) => parts.iter().any(|part| self.char_set_matches(part, value)),
-            CharSet::Intersection(left, right) => {
-                self.char_set_matches(left, value) && self.char_set_matches(right, value)
-            }
-            CharSet::Difference(left, right) => {
-                self.char_set_matches(left, value) && !self.char_set_matches(right, value)
-            }
-        }
-    }
-
-    /// Matches a `v` class at `pos`: its strings of more than one code point, longest first, then
-    /// one code point, then the empty string.
-    fn class_set_match(
-        &mut self,
-        class: &ClassV,
-        pos: usize,
-        next: &mut dyn FnMut(&mut Self, usize) -> bool,
-    ) -> bool {
-        if !class.strings.is_empty() {
-            for end in self.class_string_ends(class, pos) {
-                if next(self, end) {
-                    return true;
-                }
-            }
-        }
-        if let Some((value, after)) = self.step(pos) {
-            if self.char_set_matches(&class.chars, value) && next(self, after) {
-                return true;
-            }
-        }
-        class.strings.iter().any(|string| string.is_empty()) && next(self, pos)
-    }
-
-    /// The character one step from `pos` in the matching direction, and the position after it.
-    fn step(&self, pos: usize) -> Option<(u32, usize)> {
-        if self.backward {
-            if pos == 0 {
-                return None;
-            }
-            let start = self.char_start_before(pos);
-            let (value, _) = self.read(start)?;
-            Some((value, start))
-        } else {
-            let (value, width) = self.read(pos)?;
-            Some((value, pos + width))
-        }
-    }
-
-    /// The position one step back from `pos` in the matching direction, which is the position the
-    /// step that reached `pos` started from.
-    fn unstep(&self, pos: usize) -> usize {
-        if self.backward {
-            pos + self.read(pos).map_or(1, |(_, width)| width)
-        } else {
-            self.char_start_before(pos)
-        }
-    }
-
-    /// The end of the code points `expected` at `pos` in the matching direction, or `None` when
-    /// they do not match there. A backward match reads `expected` from its last code point.
-    fn match_code_points(&self, expected: &[u32], pos: usize) -> Option<usize> {
-        let mut at = pos;
-        if self.backward {
-            for &value in expected.iter().rev() {
-                let (actual, after) = self.step(at)?;
-                if !self.same_char(actual, value) {
-                    return None;
-                }
-                at = after;
-            }
-        } else {
-            for &value in expected {
-                let (actual, after) = self.step(at)?;
-                if !self.same_char(actual, value) {
-                    return None;
-                }
-                at = after;
-            }
-        }
-        Some(at)
-    }
-
-    /// Matches `node` at `pos`, then calls `next` with the end position. A `false` from `next`
-    /// backtracks into `node`.
-    fn matches(
-        &mut self,
-        node: &Node,
-        pos: usize,
-        next: &mut dyn FnMut(&mut Self, usize) -> bool,
-    ) -> bool {
-        if !self.charge_work(1) {
-            return false;
-        }
-        if self.depth >= MAX_DEPTH || self.stack_base.abs_diff(stack_address()) > STACK_BUDGET {
-            self.overflowed = true;
-            return false;
-        }
-        self.depth += 1;
-        let result = self.matches_inner(node, pos, next);
-        self.depth -= 1;
-        result
-    }
-
-    fn matches_inner(
-        &mut self,
-        node: &Node,
-        pos: usize,
-        next: &mut dyn FnMut(&mut Self, usize) -> bool,
-    ) -> bool {
-        match node {
-            Node::Empty => next(self, pos),
-            // Normally matched directly by Compiled::exec, retain a safe
-            // exhaustive Node interpreter fallback.
-            Node::AnchoredShort { bytes, len } => {
-                let literal = &bytes[..usize::from(*len)];
-                pos == 0
-                    && self.input.len() == literal.len()
-                    && self
-                        .input
-                        .iter()
-                        .zip(literal)
-                        .all(|(&unit, &byte)| unit == u16::from(byte))
-                    && next(self, self.input.len())
-            }
-            Node::AnchoredAscii(literal) => {
-                pos == 0
-                    && self.input.len() == literal.len()
-                    && self
-                        .input
-                        .iter()
-                        .zip(literal)
-                        .all(|(&unit, &byte)| unit == u16::from(byte))
-                    && next(self, self.input.len())
-            }
-            Node::Char(expected) => match self.step(pos) {
-                Some((value, after)) if self.same_char(value, *expected) => next(self, after),
-                _ => false,
-            },
-            Node::Any => match self.step(pos) {
-                Some((value, after)) if self.flags.dot_all || !is_line_terminator(value) => {
-                    next(self, after)
-                }
-                _ => false,
-            },
-            Node::Set(set) => match self.step(pos) {
-                Some((value, after)) if self.set_matches(set, value) => next(self, after),
-                _ => false,
-            },
-            Node::LineStart => {
-                let at_start = pos == 0
-                    || (self.flags.multiline
-                        && self.read_before(pos).is_some_and(is_line_terminator));
-                at_start && next(self, pos)
-            }
-            Node::LineEnd => {
-                let at_end = pos == self.input.len()
-                    || (self.flags.multiline
-                        && self
-                            .read(pos)
-                            .is_some_and(|(value, _)| is_line_terminator(value)));
-                at_end && next(self, pos)
-            }
-            Node::BufferStart => pos == 0 && next(self, pos),
-            Node::BufferEnd => pos == self.input.len() && next(self, pos),
-            Node::BufferEndLine => {
-                let at_end = match &self.input[pos..] {
-                    [] | [0x0D, 0x0A] => true,
-                    [unit] => is_line_terminator(u32::from(*unit)),
-                    _ => false,
-                };
-                at_end && next(self, pos)
-            }
-            Node::WordBoundary(negated) => {
-                let folds = self.flags.full_unicode() && self.flags.ignore_case;
-                let before = self
-                    .read_before(pos)
-                    .is_some_and(|value| is_word_char(value, folds));
-                let after = self
-                    .read(pos)
-                    .is_some_and(|(value, _)| is_word_char(value, folds));
-                ((before != after) != *negated) && next(self, pos)
-            }
-            Node::Group { index, body } => {
-                let index = *index;
-                let backward = self.backward;
-                self.matches(body, pos, &mut |matcher, end| {
-                    let saved = matcher.caps[index];
-                    // A body that reads right to left starts at its right end, so the span is
-                    // stored from its left end to its right end.
-                    matcher.caps[index] = Some(if backward { (end, pos) } else { (pos, end) });
-                    if next(matcher, end) {
-                        return true;
-                    }
-                    matcher.caps[index] = saved;
-                    false
-                })
-            }
-            Node::Look {
-                behind,
-                negated,
-                body,
-            } => self.look(*behind, *negated, body, pos, next),
-            Node::BackRef(index) => self.back_reference(&[*index], pos, next),
-            Node::NamedBackRef(indices) => self.back_reference(indices, pos, next),
-            // References are resolved by `compile`.
-            Node::NamedRef(_) => false,
-            Node::Class(class) => self.class_set_match(class, pos, next),
-            Node::Seq(nodes) => self.sequence(nodes, pos, next),
-            Node::Alt(alternatives) => {
-                for alternative in alternatives {
-                    if self.matches(alternative, pos, next) {
-                        return true;
-                    }
-                }
-                false
-            }
-            Node::Modified {
-                ignore_case,
-                multiline,
-                dot_all,
-                body,
-            } => {
-                let outer = self.flags;
-                let mut inner = outer;
-                if let Some(value) = *ignore_case {
-                    inner.ignore_case = value;
-                }
-                if let Some(value) = *multiline {
-                    inner.multiline = value;
-                }
-                if let Some(value) = *dot_all {
-                    inner.dot_all = value;
-                }
-                self.flags = inner;
-                // The continuation runs after the group, so it sees the outer modifiers.
-                let matched = self.matches(body, pos, &mut |matcher, end| {
-                    let inside = matcher.flags;
-                    matcher.flags = outer;
-                    let continued = next(matcher, end);
-                    matcher.flags = inside;
-                    continued
-                });
-                self.flags = outer;
-                matched
-            }
-            Node::Repeat {
-                body,
-                min,
-                max,
-                greedy,
-                first,
-                end,
-            } => {
-                let bounds = RepeatBounds {
-                    min: *min,
-                    max: *max,
-                    greedy: *greedy,
-                    groups: *first..*end,
-                };
-                if Self::is_single_char(body) {
-                    self.repeat_single(body, &bounds, pos, next)
-                } else if let Some(class) = match body.as_ref() {
-                    Node::Class(class) if !class.strings.iter().any(Vec::is_empty) => Some(class),
-                    _ => None,
-                } {
-                    self.repeat_class(class, &bounds, pos, next)
-                } else if let Node::Seq(nodes) = body.as_ref() {
-                    if bounds.groups.is_empty()
-                        && (2..=32).contains(&nodes.len())
-                        && nodes.iter().all(|node| matches!(node, Node::Char(_)))
-                    {
-                        self.repeat_literal(nodes, &bounds, pos, next)
-                    } else {
-                        self.repeat(body, bounds, 0, pos, next)
-                    }
-                } else {
-                    self.repeat(body, bounds, 0, pos, next)
-                }
-            }
-        }
-    }
-
-    /// Matches the text of the first of `indices` that took part in the match, or nothing when none
-    /// did.
-    fn back_reference(
-        &mut self,
-        indices: &[usize],
-        pos: usize,
-        next: &mut dyn FnMut(&mut Self, usize) -> bool,
-    ) -> bool {
-        let Some((start, end)) = indices
-            .iter()
-            .find_map(|&index| self.caps.get(index).copied().flatten())
-        else {
-            return next(self, pos);
-        };
-        let length = end - start;
-        // A backward body reads the captured text as the text that ends at `pos`.
-        let from = if self.backward {
-            match pos.checked_sub(length) {
-                Some(from) => from,
-                None => return false,
-            }
-        } else {
-            pos
-        };
-        if from + length > self.input.len() {
-            return false;
-        }
-        let matched = if self.flags.full_unicode() {
-            // Unicode mode matches whole code points: the text matched must not start or end
-            // inside a surrogate pair, and case folding compares code points.
-            !self.splits_pair(from)
-                && !self.splits_pair(from + length)
-                && self.same_code_points(start, from, length)
-        } else {
-            (0..length).all(|offset| {
-                self.same_char(
-                    u32::from(self.input[start + offset]),
-                    u32::from(self.input[from + offset]),
-                )
-            })
-        };
-        matched && next(self, if self.backward { from } else { pos + length })
-    }
-
-    /// Whether `index` falls between the two halves of a surrogate pair of the input.
-    fn splits_pair(&self, index: usize) -> bool {
-        index > 0
-            && self
-                .input
-                .get(index - 1)
-                .is_some_and(|&unit| (0xD800..0xDC00).contains(&unit))
-            && self
-                .input
-                .get(index)
-                .is_some_and(|&unit| (0xDC00..0xE000).contains(&unit))
-    }
-
-    /// Whether the `length` code units at `left` and at `right` hold the same code points, case
-    /// folded under `i`.
-    fn same_code_points(&self, left: usize, right: usize, length: usize) -> bool {
-        let value = |decoded: Result<char, core::char::DecodeUtf16Error>| match decoded {
-            Ok(character) => u32::from(character),
-            Err(error) => u32::from(error.unpaired_surrogate()),
-        };
-        let mut first = char::decode_utf16(self.input[left..left + length].iter().copied());
-        let mut second = char::decode_utf16(self.input[right..right + length].iter().copied());
-        loop {
-            match (first.next().map(value), second.next().map(value)) {
-                (None, None) => return true,
-                (Some(a), Some(b)) if self.same_char(a, b) => {}
-                _ => return false,
-            }
-        }
-    }
-
-    fn sequence(
-        &mut self,
-        nodes: &[Node],
-        pos: usize,
-        next: &mut dyn FnMut(&mut Self, usize) -> bool,
-    ) -> bool {
-        // A backward body matches its last node first, since it reads from its right end.
-        if self.backward {
-            return match nodes.split_last() {
-                None => next(self, pos),
-                Some((last, rest)) => self.matches(last, pos, &mut |matcher, end| {
-                    matcher.sequence(rest, end, next)
-                }),
-            };
-        }
-        match nodes.split_first() {
-            None => next(self, pos),
-            Some((first, rest)) => self.matches(first, pos, &mut |matcher, end| {
-                matcher.sequence(rest, end, next)
-            }),
-        }
-    }
-
-    /// A lookaround. Its body reads backward for a lookbehind and forward for a lookahead, and
-    /// the continuation after it reads in the direction the lookaround was reached in.
-    fn look(
-        &mut self,
-        behind: bool,
-        negated: bool,
-        body: &Node,
-        pos: usize,
-        next: &mut dyn FnMut(&mut Self, usize) -> bool,
-    ) -> bool {
-        let saved = self.caps.clone();
-        let outer = self.backward;
-        self.backward = behind;
-        let found = self.matches(body, pos, &mut |_, _| true);
-        self.backward = outer;
-        if negated {
-            self.caps = saved;
-            return !found && next(self, pos);
-        }
-        if !found {
-            self.caps = saved;
-            return false;
-        }
-        if next(self, pos) {
-            return true;
-        }
-        self.caps = saved;
-        false
-    }
-
-    /// Whether `node` matches exactly one character and has no captures.
-    fn is_single_char(node: &Node) -> bool {
-        matches!(node, Node::Char(_) | Node::Any | Node::Set(_))
-    }
-
-    /// Whether the single-character `node` matches `value`.
-    fn single_char_matches(&self, node: &Node, value: u32) -> bool {
-        match node {
-            Node::Char(expected) => self.same_char(value, *expected),
-            Node::Any => self.flags.dot_all || !is_line_terminator(value),
-            Node::Set(set) => self.set_matches(set, value),
-            _ => false,
-        }
-    }
-
-    /// A capture-free sequence of character atoms has exactly one matching
-    /// length. Follow the same character decoding and case-folding rules as
-    /// the generic matcher, in either direction, without recursive callbacks.
-    fn match_char_run<'n>(
-        &self,
-        nodes: impl Iterator<Item = &'n Node>,
-        pos: usize,
-    ) -> Option<usize> {
-        let mut at = pos;
-        for node in nodes {
-            let Node::Char(expected) = node else {
-                return None;
-            };
-            let (actual, after) = self.step(at)?;
-            if !self.same_char(actual, *expected) {
-                return None;
-            }
-            at = after;
-        }
-        Some(at)
-    }
-
-    /// The position where the character that ends at `pos` starts. The input is read the same way
-    /// forwards, so a surrogate pair is one character in full Unicode mode.
-    fn char_start_before(&self, pos: usize) -> usize {
-        if self.flags.full_unicode() && pos >= 2 {
-            let high = self.input[pos - 2];
-            let low = self.input[pos - 1];
-            if (0xD800..0xDC00).contains(&high) && (0xDC00..0xE000).contains(&low) {
-                return pos - 2;
-            }
-        }
-        pos - 1
-    }
-
-    /// A repetition of a single-character atom. It scans the input in a loop and tries the
-    /// continuation at each length, so a long run does not nest a call per character.
-    fn repeat_single(
-        &mut self,
-        body: &Node,
-        bounds: &RepeatBounds,
-        pos: usize,
-        next: &mut dyn FnMut(&mut Self, usize) -> bool,
-    ) -> bool {
-        let min = bounds.min as usize;
-        let max = bounds.max.map_or(usize::MAX, |max| max as usize);
-        let mut end = pos;
-        let mut count = 0usize;
-        if bounds.greedy {
-            while count < max {
-                if !self.charge_work(1) {
-                    return false;
-                }
-                match self.step(end) {
-                    Some((value, after)) if self.single_char_matches(body, value) => {
-                        end = after;
-                        count += 1;
-                    }
-                    _ => break,
-                }
-            }
-            if count < min {
-                return false;
-            }
-            loop {
-                if !self.charge_work(1) {
-                    return false;
-                }
-                if next(self, end) {
-                    return true;
-                }
-                if count == min {
-                    return false;
-                }
-                end = self.unstep(end);
-                count -= 1;
-            }
-        } else {
-            loop {
-                if !self.charge_work(1) {
-                    return false;
-                }
-                if count >= min && next(self, end) {
-                    return true;
-                }
-                if count >= max {
-                    return false;
-                }
-                match self.step(end) {
-                    Some((value, after)) if self.single_char_matches(body, value) => {
-                        end = after;
-                        count += 1;
-                    }
-                    _ => return false,
-                }
-            }
-        }
-    }
-
-    /// Where the non-empty strings of a `v` class that match at `pos` end, longest first. The
-    /// character at `pos` is read once, and a string whose first character (last, matching
-    /// backward) differs from it is skipped without reading on.
-    fn class_string_ends(&self, class: &ClassV, pos: usize) -> Vec<usize> {
-        let mut ends = Vec::new();
-        let Some((actual, _)) = self.step(pos) else {
-            return ends;
-        };
-        let folded = self
-            .flags
-            .ignore_case
-            .then(|| canonicalize(actual, self.flags.full_unicode()));
-        for string in &class.strings {
-            let edge = if self.backward {
-                string.last()
-            } else {
-                string.first()
-            };
-            let Some(&edge) = edge else {
-                continue;
-            };
-            let plausible = edge == actual
-                || folded
-                    .is_some_and(|folded| canonicalize(edge, self.flags.full_unicode()) == folded);
-            let end = if plausible {
-                self.match_code_points(string, pos)
-            } else {
-                None
-            };
-            ends.extend(end);
-        }
-        ends
-    }
-
-    /// The positions one match of a `v` class can end at from `pos`, in the order the class tries
-    /// them: its strings longest first, then one code point.
-    fn class_ends(&mut self, class: &ClassV, pos: usize) -> Vec<usize> {
-        let mut ends = self.class_string_ends(class, pos);
-        if let Some((value, after)) = self.step(pos) {
-            if self.char_set_matches(&class.chars, value) {
-                ends.push(after);
-            }
-        }
-        ends
-    }
-
-    /// A repetition of a `v` class with no empty string. Each iteration may end at several
-    /// positions, so the choices are kept on an explicit stack instead of a native frame per
-    /// iteration, and a long run does not reach the depth limit. The order of attempts is the
-    /// recursive order: a greedy repeat tries another iteration before its continuation, a lazy
-    /// one the continuation first.
-    fn repeat_class(
-        &mut self,
-        class: &ClassV,
-        bounds: &RepeatBounds,
-        pos: usize,
-        next: &mut dyn FnMut(&mut Self, usize) -> bool,
-    ) -> bool {
-        let min = bounds.min as usize;
-        let max = bounds.max.map_or(usize::MAX, |max| max as usize);
-        // Each frame holds the ends one iteration may take and the index of the one taken.
-        let mut frames: Vec<(Vec<usize>, usize)> = Vec::new();
-        let mut current = pos;
-        loop {
-            if !self.charge_work(1) {
-                return false;
-            }
-            let count = frames.len();
-            if !bounds.greedy && count >= min && next(self, current) {
-                return true;
-            }
-            if count < max {
-                let ends = self.class_ends(class, current);
-                if let Some(&first) = ends.first() {
-                    frames.push((ends, 0));
-                    current = first;
-                    continue;
-                }
-            }
-            if bounds.greedy && count >= min && next(self, current) {
-                return true;
-            }
-            // Backtrack to the most recent iteration with an untried end. A greedy repeat tries
-            // the continuation of each state it leaves, once its iterations are exhausted.
-            loop {
-                let Some((ends, taken)) = frames.last_mut() else {
-                    return false;
-                };
-                *taken += 1;
-                if let Some(&end) = ends.get(*taken) {
-                    current = end;
-                    break;
-                }
-                frames.pop();
-                current = frames.last().map_or(pos, |(ends, taken)| ends[*taken]);
-                if !self.charge_work(1) {
-                    return false;
-                }
-                if bounds.greedy && frames.len() >= min && next(self, current) {
-                    return true;
-                }
-            }
-        }
-    }
-
-    /// A repeated, capture-free fixed string can be scanned iteratively just
-    /// like a single atom. Keep every greedy/lazy continuation choice and
-    /// backtrack by code point, so /u, /v and reverse lookbehind still work.
-    /// Charge the full literal length on each attempt; no native stack frames,
-    /// scratch allocations or unbudgeted work are introduced per repetition.
-    fn repeat_literal(
-        &mut self,
-        nodes: &[Node],
-        bounds: &RepeatBounds,
-        pos: usize,
-        next: &mut dyn FnMut(&mut Self, usize) -> bool,
-    ) -> bool {
-        let min = bounds.min as usize;
-        let max = bounds.max.map_or(usize::MAX, |max| max as usize);
-        let mut end = pos;
-        let mut count = 0usize;
-        let charge = nodes.len() as u64;
-        if bounds.greedy {
-            while count < max {
-                if !self.charge_work(charge) {
-                    return false;
-                }
-                let after = if self.backward {
-                    self.match_char_run(nodes.iter().rev(), end)
-                } else {
-                    self.match_char_run(nodes.iter(), end)
-                };
-                match after {
-                    Some(after) => {
-                        end = after;
-                        count += 1;
-                    }
-                    None => break,
-                }
-            }
-            if count < min {
-                return false;
-            }
-            loop {
-                if !self.charge_work(1) {
-                    return false;
-                }
-                if next(self, end) {
-                    return true;
-                }
-                if count == min {
-                    return false;
-                }
-                for _ in nodes {
-                    end = self.unstep(end);
-                }
-                count -= 1;
-            }
-        } else {
-            loop {
-                if !self.charge_work(1) {
-                    return false;
-                }
-                if count >= min && next(self, end) {
-                    return true;
-                }
-                if count >= max || !self.charge_work(charge) {
-                    return false;
-                }
-                let after = if self.backward {
-                    self.match_char_run(nodes.iter().rev(), end)
-                } else {
-                    self.match_char_run(nodes.iter(), end)
-                };
-                end = match after {
-                    Some(after) => after,
-                    None => return false,
-                };
-                count += 1;
-            }
-        }
-    }
-
-    fn repeat(
-        &mut self,
-        body: &Node,
-        bounds: RepeatBounds,
-        count: u32,
-        pos: usize,
-        next: &mut dyn FnMut(&mut Self, usize) -> bool,
-    ) -> bool {
-        let may_stop = count >= bounds.min;
-        let may_more = match bounds.max {
-            Some(max) => count < max,
-            None => true,
-        };
-        if !may_more {
-            return next(self, pos);
-        }
-        let try_iteration = |matcher: &mut Self, next: &mut dyn FnMut(&mut Self, usize) -> bool| {
-            // Each iteration starts with its own captures, and an empty iteration after the
-            // minimum is refused so the loop cannot spin.
-            let saved: Vec<Option<(usize, usize)>> = matcher.caps[bounds.groups.clone()].to_vec();
-            for slot in &mut matcher.caps[bounds.groups.clone()] {
-                *slot = None;
-            }
-            let matched = matcher.matches(body, pos, &mut |inner, end| {
-                if end == pos && may_stop {
-                    return false;
-                }
-                inner.repeat(body, bounds.clone(), count + 1, end, next)
-            });
-            if !matched {
-                matcher.caps[bounds.groups.clone()].copy_from_slice(&saved);
-            }
-            matched
-        };
-        if bounds.greedy {
-            if try_iteration(self, next) {
-                return true;
-            }
-            may_stop && next(self, pos)
-        } else {
-            if may_stop && next(self, pos) {
-                return true;
-            }
-            try_iteration(self, next)
-        }
-    }
-}
-
-#[derive(Clone)]
-struct RepeatBounds {
-    min: u32,
-    max: Option<u32>,
-    greedy: bool,
-    groups: std::ops::Range<usize>,
+/// Whether two characters are equal when case is ignored.
+pub(crate) fn same_char(left: u32, right: u32, unicode: bool) -> bool {
+    left == right || canonicalize(left, unicode) == canonicalize(right, unicode)
 }
 
 /// The value a modifier group sets a flag to, or `None` when the group leaves the flag alone.
@@ -2671,7 +1685,7 @@ fn change(on: bool, off: bool) -> Option<bool> {
     }
 }
 
-fn item_matches(item: SetItem, value: u32, folds: bool) -> bool {
+pub(crate) fn item_matches(item: SetItem, value: u32, folds: bool) -> bool {
     match item {
         SetItem::Range(low, high) => (low..=high).contains(&value),
         SetItem::Digit(negated) => ((0x30..=0x39).contains(&value)) != negated,
@@ -2755,115 +1769,6 @@ fn property_ranges(text: &str) -> Option<&'static [u32]> {
     }
 }
 
-impl Compiled {
-    /// Finds the first match at or after `start`, or only at `start` when `sticky`.
-    pub fn exec(
-        &self,
-        input: &[u16],
-        start: usize,
-        sticky: bool,
-        check: &mut dyn FnMut(u64) -> bool,
-    ) -> Result<Option<Captures>, TooComplex> {
-        if self.fast_anchored_ascii {
-            if let Node::AnchoredShort { bytes, len } = &self.root {
-                let literal = &bytes[..usize::from(*len)];
-                let exact = start == 0
-                    && input.len() == literal.len()
-                    && input
-                        .iter()
-                        .zip(literal)
-                        .all(|(&unit, &byte)| unit == u16::from(byte));
-                if !check(literal.len() as u64 + 1) {
-                    return Err(TooComplex);
-                }
-                return Ok(exact.then(|| vec![Some((0, input.len()))]));
-            }
-            if let Node::AnchoredAscii(literal) = &self.root {
-                let exact = start == 0
-                    && input.len() == literal.len()
-                    && input
-                        .iter()
-                        .zip(literal)
-                        .all(|(&unit, &byte)| unit == u16::from(byte));
-                if !check(literal.len() as u64 + 1) {
-                    return Err(TooComplex);
-                }
-                return Ok(exact.then(|| vec![Some((0, input.len()))]));
-            }
-            if let Node::Seq(nodes) = &self.root {
-                let literal = &nodes[1..nodes.len() - 1];
-                let exact = start == 0
-                    && input.len() == literal.len()
-                    && input.iter().zip(literal).all(|(&unit, node)| {
-                        matches!(node, Node::Char(value) if u32::from(unit) == *value)
-                    });
-                // Without case-folding or multiline anchors this simple
-                // pattern can match *only* the exact whole input. Avoid
-                // constructing Matcher/capture vectors on its common negative
-                // path, while charging native work on both outcomes.
-                if !self.flags.ignore_case && !self.flags.multiline {
-                    if !check(literal.len() as u64 + 1) {
-                        return Err(TooComplex);
-                    }
-                    return Ok(exact.then(|| vec![Some((0, input.len()))]));
-                }
-                // With i/m, an exact match is still always safe, but other
-                // cases (different case or line boundaries) need the matcher.
-                if exact {
-                    if !check(literal.len() as u64 + 1) {
-                        return Err(TooComplex);
-                    }
-                    return Ok(Some(vec![Some((0, input.len()))]));
-                }
-            }
-        }
-        let mut matcher = Matcher {
-            input,
-            flags: self.flags,
-            caps: vec![None; self.group_count + 1],
-            depth: 0,
-            overflowed: false,
-            stack_base: stack_address(),
-            check,
-            pending_work: 0,
-            total_work: 0,
-            backward: false,
-        };
-        let mut pos = start;
-        while pos <= input.len() {
-            matcher.caps.fill(None);
-            let root = &self.root;
-            let found = matcher.matches(root, pos, &mut |inner, end| {
-                inner.caps[0] = Some((pos, end));
-                true
-            });
-            if matcher.overflowed {
-                return Err(TooComplex);
-            }
-            if found {
-                if !matcher.flush_work() {
-                    return Err(TooComplex);
-                }
-                return Ok(Some(matcher.caps));
-            }
-            if sticky {
-                if !matcher.flush_work() {
-                    return Err(TooComplex);
-                }
-                return Ok(None);
-            }
-            pos += match matcher.read(pos) {
-                Some((_, width)) => width,
-                None => 1,
-            };
-        }
-        if !matcher.flush_work() {
-            return Err(TooComplex);
-        }
-        Ok(None)
-    }
-}
-
 #[cfg(test)]
 mod unicode_set_operations_tests {
     use super::{CharSet, ClassV};
@@ -2913,7 +1818,8 @@ mod unicode_set_operations_tests {
 
 #[cfg(test)]
 mod nesting_tests {
-    use super::{Flags, NESTING_ERROR, compile};
+    use super::{Flags, NESTING_ERROR, Scratch, compile};
+    use crate::string::JsStr;
 
     fn units(text: &str) -> Vec<u16> {
         text.encode_utf16().collect()
@@ -2939,7 +1845,13 @@ mod nesting_tests {
             for open in ["(", "(?:"] {
                 let limit = format!("{}x{}", open.repeat(255), ")".repeat(255));
                 let regex = compile(&units(&limit), Flags::default()).expect("at the limit");
-                let found = regex.exec(&units("x"), 0, false, &mut |_| true);
+                let found = regex.exec(
+                    &JsStr::from_str_lossless("x"),
+                    0,
+                    false,
+                    &mut Scratch::default(),
+                    &mut |_| true,
+                );
                 assert!(matches!(found, Ok(Some(_))), "{open}");
             }
         });
@@ -2959,7 +1871,13 @@ mod nesting_tests {
         on_small_stack(move || {
             let limit = format!("{}x{}", "[".repeat(255), "]".repeat(255));
             let regex = compile(&units(&limit), flags).expect("at the limit");
-            let found = regex.exec(&units("x"), 0, false, &mut |_| true);
+            let found = regex.exec(
+                &JsStr::from_str_lossless("x"),
+                0,
+                false,
+                &mut Scratch::default(),
+                &mut |_| true,
+            );
             assert!(matches!(found, Ok(Some(_))));
         });
         let deep = format!("{}x{}", "[".repeat(257), "]".repeat(257));
@@ -2969,7 +1887,8 @@ mod nesting_tests {
 
 #[cfg(test)]
 mod matcher_budget_tests {
-    use super::{Flags, TooComplex, compile};
+    use super::{Flags, Scratch, TooComplex, compile};
+    use crate::string::JsStr;
 
     #[test]
     fn backtracking_exhaustion_is_reported_instead_of_a_false_match() {
@@ -2978,59 +1897,63 @@ mod matcher_budget_tests {
             Flags::default(),
         )
         .expect("regex");
-        let input: Vec<u16> = "a".repeat(30).encode_utf16().collect();
+        let input = JsStr::from_str_lossless(&"a".repeat(30));
         let mut units = 0;
-        let result = regex.exec(&input, 0, true, &mut |work| {
+        let result = regex.exec(&input, 0, true, &mut Scratch::default(), &mut |work| {
             units += work;
-            units < 128
+            units < 8192
         });
         assert_eq!(result, Err(TooComplex));
     }
 }
 
 #[cfg(test)]
-mod anchored_ascii_fast_path_tests {
-    use super::{Flags, Node, TooComplex, compile};
+mod anchored_literal_tests {
+    use super::{Body, Flags, Scratch, TooComplex, compile};
+    use crate::string::JsStr;
+
+    fn units(text: &str) -> Vec<u16> {
+        text.encode_utf16().collect()
+    }
 
     #[test]
-    fn exact_positive_and_generic_fallback_have_equivalent_results() {
+    fn a_literal_between_anchors_matches_as_its_program_does() {
+        let plain = Flags::default();
         for flags in [
-            Flags::default(),
-            Flags {
-                ignore_case: true,
-                ..Flags::default()
-            },
-            Flags {
-                multiline: true,
-                ..Flags::default()
-            },
+            plain,
             Flags {
                 unicode: true,
                 sticky: true,
-                ..Flags::default()
+                ..plain
             },
             Flags {
                 has_indices: true,
                 global: true,
-                ..Flags::default()
+                ..plain
             },
         ] {
-            let fast = compile(&"^r123$".encode_utf16().collect::<Vec<_>>(), flags)
-                .expect("simple pattern");
-            assert!(fast.fast_anchored_ascii);
-            let generic = compile(&"^(?:r123)$".encode_utf16().collect::<Vec<_>>(), flags)
-                .expect("equivalent generic pattern");
-            assert!(!generic.fast_anchored_ascii);
-            for input in [
-                "r123", "r123\n", "r123x", "xr123", "", "R123", "r12", "r123\r\n",
-            ] {
-                let input: Vec<u16> = input.encode_utf16().collect();
-                for start in [0, 1] {
-                    for sticky in [false, true] {
+            for literal in ["r123", "r123456789"] {
+                let fast = compile(&units(&format!("^{literal}$")), flags).expect("pattern");
+                assert!(!matches!(fast.body, Body::Program(_)));
+                let general = compile(&units(&format!("^(?:{literal})$")), flags).expect("pattern");
+                assert!(matches!(general.body, Body::Program(_)));
+                assert!(fast.native_payload_bytes() < general.native_payload_bytes());
+                for input in ["$", "$\n", "$x", "x$", "", "$\r\n", "$ሴ", "R123"] {
+                    let input = JsStr::from_str_lossless(&input.replace('$', literal));
+                    for (start, sticky) in [(0, false), (0, true), (1, false), (1, true)] {
+                        let run = |pattern: &super::Compiled| {
+                            pattern.exec(
+                                &input,
+                                start,
+                                sticky,
+                                &mut Scratch::default(),
+                                &mut |_| true,
+                            )
+                        };
                         assert_eq!(
-                            fast.exec(&input, start, sticky, &mut |_| true),
-                            generic.exec(&input, start, sticky, &mut |_| true),
-                            "flags={flags:?}, input={input:?}, start={start}, sticky={sticky}"
+                            run(&fast),
+                            run(&general),
+                            "{literal} {input:?} {start} {sticky}"
                         );
                     }
                 }
@@ -3039,60 +1962,19 @@ mod anchored_ascii_fast_path_tests {
     }
 
     #[test]
-    fn compact_anchored_literal_preserves_flags_and_bounded_payload() {
-        let pattern = "^r123$".encode_utf16().collect::<Vec<_>>();
-        let compiled = compile(&pattern, Flags::default()).expect("literal");
-        assert!(matches!(
-            compiled.root,
-            Node::AnchoredShort { ref bytes, len: 4 } if &bytes[..4] == b"r123"
-        ));
-        let long = compile(
-            &"^123456789$".encode_utf16().collect::<Vec<_>>(),
-            Flags::default(),
-        )
-        .expect("longer literal");
-        assert!(matches!(long.root, Node::AnchoredAscii(ref bytes) if bytes.len() == 9));
-        let casefold = compile(
-            &pattern,
-            Flags {
-                ignore_case: true,
-                ..Flags::default()
-            },
-        )
-        .expect("casefold");
-        let multiline = compile(
-            &pattern,
-            Flags {
-                multiline: true,
-                ..Flags::default()
-            },
-        )
-        .expect("multiline");
-        assert!(matches!(casefold.root, Node::Seq(_)));
-        assert!(matches!(multiline.root, Node::Seq(_)));
-        let generic_pattern = "^(?:r123)$".encode_utf16().collect::<Vec<_>>();
-        let generic = compile(&generic_pattern, Flags::default()).expect("generic");
-        assert!(compiled.native_payload_bytes().unwrap() < generic.native_payload_bytes().unwrap());
-        for input in ["r123", "r123\n", "R123", "r123x", "xr123", ""] {
-            let units = input.encode_utf16().collect::<Vec<_>>();
-            for start in [0, 1] {
-                assert_eq!(
-                    compiled.exec(&units, start, false, &mut |_| true),
-                    generic.exec(&units, start, false, &mut |_| true),
-                    "input={input:?}, start={start}"
-                );
-            }
+    fn case_and_lines_need_a_program() {
+        for flags in ["i", "m"] {
+            let flags = Flags::parse(&units(flags)).expect("flags");
+            let compiled = compile(&units("^r123$"), flags).expect("pattern");
+            assert!(matches!(compiled.body, Body::Program(_)));
         }
     }
 
     #[test]
-    fn fast_literal_still_polls_runtime_budget() {
-        let fast = compile(
-            &"^abc$".encode_utf16().collect::<Vec<_>>(),
-            Flags::default(),
-        )
-        .expect("simple pattern");
-        let input: Vec<u16> = "abc".encode_utf16().collect();
-        assert_eq!(fast.exec(&input, 0, false, &mut |_| false), Err(TooComplex));
+    fn a_literal_still_polls_the_budget() {
+        let fast = compile(&units("^abc$"), Flags::default()).expect("pattern");
+        let input = JsStr::from_str_lossless("abc");
+        let result = fast.exec(&input, 0, false, &mut Scratch::default(), &mut |_| false);
+        assert_eq!(result, Err(TooComplex));
     }
 }

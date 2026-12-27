@@ -900,7 +900,7 @@ impl<'a> Parser<'a> {
         let Some(parsed) = crate::regexp::Flags::parse(&flags) else {
             return Err(self.syntax("Invalid regular expression flags"));
         };
-        if crate::regexp::compile(&pattern, parsed).is_err() {
+        if crate::regexp::check(&pattern, parsed).is_err() {
             return Err(self.syntax("Invalid regular expression"));
         }
         Ok(Expr::RegExp(Rc::new(RegExpLiteral {

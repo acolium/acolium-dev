@@ -5,15 +5,15 @@ use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 use crate::builtins::{
-    arg, data_descriptor, find_text, flat_text, iter_result, new_array, store_element,
-    substring_value,
+    Native, arg, data_descriptor, find_text, flat_text, is_native_value, iter_result, new_array,
+    store_element, substring_value,
 };
-use crate::heap::{ATTR_DEFAULT, ATTR_WRITABLE, Atom, Kind, MAX_STRING_UNITS, names};
+use crate::heap::{ATTR_DEFAULT, ATTR_WRITABLE, Atom, Kind, MAX_STRING_UNITS, Object, names};
 use crate::ops::Key;
-use crate::regexp::{self, Captures, Compiled, Flags};
+use crate::regexp::{self, Captures, Compiled, Flags, Ranges};
 use crate::string::{FastHasher, JsStr, TextBuilder, to_uint32};
 use crate::typed_array_builtins::prototype_from_new_target;
-use crate::value::{ObjRef, Value};
+use crate::value::{ObjRef, StrRef, Value};
 use crate::vm::{ErrorKind, Exn, Vm, VmResult};
 
 /// A compiled pattern, shared by every RegExp object made from the same source and flags.
@@ -198,14 +198,12 @@ pub(crate) fn disable_legacy_features(vm: &mut Vm, regexp: Value) -> VmResult<()
 
 /// The tail of RegExpBuiltinExec after a match: UpdateLegacyRegExpStaticProperties when the RegExp
 /// belongs to the running realm and has legacy features, else InvalidateLegacyRegExpStaticProperties
-/// in that realm. A RegExp of another realm leaves the statics alone. `subject` is the matched
-/// string as a value, or undefined when the caller has only its code units.
+/// in that realm. A RegExp of another realm leaves the statics alone.
 fn record_legacy_match(
     vm: &mut Vm,
     object: ObjRef,
-    subject: Value,
-    input: &[u16],
-    captures: &Captures,
+    text: StrRef,
+    captures: Ranges<'_>,
 ) -> VmResult<()> {
     let Some((realm, legacy)) = legacy_realm(vm, object)? else {
         return Ok(());
@@ -219,25 +217,21 @@ fn record_legacy_match(
         statics.match_valid = false;
         return Ok(());
     }
-    let subject = if subject.as_string().is_some() {
-        subject
-    } else {
-        string_of(vm, input)?
-    };
+    let subject = Value::string(text);
     let mut parens = [NO_RANGE; 9];
     for (slot, capture) in parens.iter_mut().zip(captures.iter().skip(1)) {
-        *slot = range_of(*capture);
+        *slot = range_of(capture);
     }
-    let last_paren = match captures.len() {
+    let last_paren = match captures.count() {
         0 | 1 => NO_RANGE,
-        count => range_of(captures[count - 1]),
+        count => range_of(captures.get(count - 1)),
     };
     vm.realm.regexp_statics = RegExpStatics {
         input: subject,
         subject,
         input_valid: true,
         match_valid: true,
-        matched: range_of(captures[0]),
+        matched: range_of(captures.get(0)),
         parens,
         last_paren,
     };
@@ -424,20 +418,9 @@ fn create_units(
                 .try_reserve(1)
                 .map_err(|_| Exn::OutOfMemory)?;
             let compiled = Rc::new(compiled);
-            let charged_bytes = compiled
-                .native_payload_bytes()
-                .and_then(|bytes| {
-                    bytes.checked_add(source.capacity().checked_mul(core::mem::size_of::<u16>())?)
-                })
-                .and_then(|bytes| {
-                    bytes.checked_add(
-                        flag_units
-                            .capacity()
-                            .checked_mul(core::mem::size_of::<u16>())?,
-                    )
-                })
-                .and_then(|bytes| bytes.checked_add(core::mem::size_of::<RegExpEntry>()))
-                .ok_or(Exn::OutOfMemory)?;
+            let charged_bytes = compiled.native_payload_bytes()
+                + (source.capacity() + flag_units.capacity()) * core::mem::size_of::<u16>()
+                + core::mem::size_of::<RegExpEntry>();
             // Charge the native allocation before publishing its cache index.
             // Unsuccessful object/lastIndex initialization releases the charge.
             vm.heap.charge_external(charged_bytes)?;
@@ -584,42 +567,47 @@ fn set_last_index(vm: &mut Vm, object: ObjRef, value: usize) -> VmResult<()> {
     vm.set_named_throwing(Value::object(object), atom, Value::number(value as f64))
 }
 
-/// The match RegExpBuiltinExec finds, with lastIndex read and updated as the spec requires.
-/// Runs a compiled pattern. When the matcher cannot decide the answer, the result is a RangeError
-/// rather than a wrong match.
+/// Runs a compiled pattern on a flat string, from `start` on or only there. When the matcher
+/// cannot decide the answer, the result is a RangeError rather than a wrong match.
 fn run_exec(
     vm: &mut Vm,
     compiled: &Compiled,
-    input: &[u16],
+    text: StrRef,
     start: usize,
     sticky: bool,
 ) -> VmResult<Option<Captures>> {
+    // Nothing reads the string or collects garbage until it is back in its place.
+    let input = vm.heap.take_flat(text)?;
+    let mut scratch = core::mem::take(&mut vm.regexp_scratch);
     let mut interrupted = None;
-    let result = compiled.exec(
-        input,
-        start,
-        sticky,
-        &mut |units| match vm.charge_native_work(units) {
-            Ok(()) => true,
-            Err(error) => {
-                interrupted = Some(error);
-                false
-            }
-        },
-    );
+    let result = compiled.exec(&input, start, sticky, &mut scratch, &mut |units| {
+        interrupted = vm.charge_native_work(units).err();
+        interrupted.is_none()
+    });
+    vm.regexp_scratch = scratch;
+    vm.heap.restore_flat(text, input);
     if let Some(error) = interrupted {
         return Err(error);
     }
     result.map_err(|_| vm.throw_error(ErrorKind::Range, "Regular expression is too complex"))
 }
 
-/// RegExpBuiltinExec up to its result. `subject` is the input as a string value when the caller
-/// has one, else undefined.
+/// Whether the units before and at `at` are the halves of a surrogate pair.
+fn inside_pair(text: &JsStr, at: usize) -> bool {
+    let JsStr::Utf16(units) = text else {
+        return false;
+    };
+    at > 0
+        && units.get(at).is_some_and(|unit| unit & 0xFC00 == 0xDC00)
+        && units[at - 1] & 0xFC00 == 0xD800
+}
+
+/// RegExpBuiltinExec up to its result: the match in a flat string, with lastIndex read and updated
+/// as the specification requires.
 fn exec_captures(
     vm: &mut Vm,
     object: ObjRef,
-    input: &[u16],
-    subject: Value,
+    text: StrRef,
 ) -> VmResult<Option<(Captures, Rc<Compiled>)>> {
     // lastIndex is read first: its conversion may run `compile`, which replaces the pattern and
     // flags the match then uses.
@@ -629,35 +617,139 @@ fn exec_captures(
     let flags = compiled.flags;
     let tracks_index = flags.global || flags.sticky;
     let mut start = if tracks_index { raw } else { 0 };
+    let input = vm.heap.flat(text)?;
     // An index inside a surrogate pair is an index of the character that the pair is.
-    let is_pair = |at: usize| {
-        input.get(at).is_some_and(|unit| unit & 0xFC00 == 0xDC00)
-            && input[at - 1] & 0xFC00 == 0xD800
-    };
-    if flags.full_unicode() && start > 0 && is_pair(start) {
+    if flags.full_unicode() && inside_pair(input, start) {
         start -= 1;
     }
     let found = if start > input.len() {
         None
     } else {
-        run_exec(vm, &compiled, input, start, flags.sticky)?
+        run_exec(vm, &compiled, text, start, flags.sticky)?
     };
-    match found {
-        Some(captures) => {
-            if tracks_index {
-                let end = captures[0].map_or(start, |(_, end)| end);
-                set_last_index(vm, object, end)?;
-            }
-            record_legacy_match(vm, object, subject, input, &captures)?;
-            Ok(Some((captures, compiled)))
+    let Some(captures) = found else {
+        if tracks_index {
+            set_last_index(vm, object, 0)?;
         }
+        return Ok(None);
+    };
+    if tracks_index {
+        let end = captures.ranges().get(0).map_or(start, |(_, end)| end);
+        set_last_index(vm, object, end)?;
+    }
+    record_legacy_match(vm, object, text, captures.ranges())?;
+    Ok(Some((captures, compiled)))
+}
+
+/// The slots of %RegExp.prototype% that hold `exec` and the getters of the flags, for the shape
+/// that it had when they were looked up.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ProtoSlots {
+    shape: u32,
+    slots: [u32; PROTO_NATIVES.len()],
+}
+
+/// What a RegExp method reads from %RegExp.prototype%.
+const PROTO_NATIVES: [(&str, Native); 10] = [
+    ("exec", Native::RegExpExec),
+    ("flags", Native::RegExpGetFlags),
+    ("global", Native::RegExpGetGlobal),
+    ("ignoreCase", Native::RegExpGetIgnoreCase),
+    ("multiline", Native::RegExpGetMultiline),
+    ("dotAll", Native::RegExpGetDotAll),
+    ("unicode", Native::RegExpGetUnicode),
+    ("unicodeSets", Native::RegExpGetUnicodeSets),
+    ("sticky", Native::RegExpGetSticky),
+    ("hasIndices", Native::RegExpGetHasIndices),
+];
+
+/// Whether `value` is the function of a built-in, or an accessor that has it as its getter.
+fn is_native_or_getter(vm: &Vm, value: Value, native: Native) -> bool {
+    let kind = value.as_object().map(|object| vm.heap.object(object));
+    if let Some(Ok(Object {
+        kind: Kind::Accessor { get, .. },
+        ..
+    })) = kind
+    {
+        return is_native_value(vm, Value::object(ObjRef(*get)), native);
+    }
+    is_native_value(vm, value, native)
+}
+
+/// The compiled pattern of a RegExp for which script cannot tell whether a method reads `exec`,
+/// `flags` and `lastIndex` as the specification says or knows what they are: it has no property
+/// of its own but `lastIndex`, an index that can be written, and its prototype is the
+/// %RegExp.prototype% of the realm with these properties as they were at first.
+fn plain_regexp(vm: &mut Vm, value: Value) -> VmResult<Option<(ObjRef, Rc<Compiled>)>> {
+    let Some(object) = value.as_object() else {
+        return Ok(None);
+    };
+    let record = vm.heap.object(object)?;
+    let Kind::RegExp { index, realm, .. } = record.kind else {
+        return Ok(None);
+    };
+    let proto = vm.realm.regexp_proto;
+    if realm != vm.realm_id
+        || record.proto() != Value::object(proto)
+        || vm.heap.shape_len(record) != Some(1)
+        || !vm
+            .heap
+            .slot_value(record, 0)?
+            .as_number()
+            .is_some_and(|index| (0.0..=MAX_INDEX).contains(&index) && index.fract() == 0.0)
+    {
+        return Ok(None);
+    }
+    let record = *vm.heap.object(proto)?;
+    let known = vm
+        .regexp_proto_slots
+        .filter(|known| known.shape == record.shape);
+    let known = match known {
+        Some(known) => known,
         None => {
-            if tracks_index {
-                set_last_index(vm, object, 0)?;
+            // A dictionary has had a property deleted or redefined.
+            if vm.heap.shape_len(&record).is_none() {
+                return Ok(None);
             }
-            Ok(None)
+            let mut slots = [0; PROTO_NATIVES.len()];
+            for (slot, (name, _)) in slots.iter_mut().zip(PROTO_NATIVES) {
+                let atom = vm.heap.intern_str(name)?;
+                match vm.heap.own_slot(&record, atom) {
+                    Some(at) => *slot = at,
+                    None => return Ok(None),
+                }
+            }
+            let known = ProtoSlots {
+                shape: record.shape,
+                slots,
+            };
+            vm.regexp_proto_slots = Some(known);
+            known
+        }
+    };
+    for (slot, (_, native)) in known.slots.into_iter().zip(PROTO_NATIVES) {
+        let value = vm.heap.slot_value(&record, slot)?;
+        if !is_native_or_getter(vm, value, native) {
+            return Ok(None);
         }
     }
+    let compiled = Rc::clone(&vm.regexp_entries[index as usize].compiled);
+    Ok(Some((object, compiled)))
+}
+
+/// As [`plain_regexp`], for a method that also makes a RegExp with the constructor that SpeciesConstructor
+/// finds: that has to be %RegExp%.
+fn plain_regexp_and_species(vm: &mut Vm, value: Value) -> VmResult<Option<(ObjRef, Rc<Compiled>)>> {
+    let Some(found) = plain_regexp(vm, value)? else {
+        return Ok(None);
+    };
+    let constructor = vm.realm.regexp_ctor;
+    let constructor_atom = vm.heap.intern_str("constructor")?;
+    let own = vm.heap.get_own(vm.realm.regexp_proto, constructor_atom)?;
+    let species = vm.heap.get_own(constructor, names::SPECIES)?;
+    let plain = own == Some(Value::object(constructor))
+        && species.is_some_and(|species| is_native_or_getter(vm, species, Native::ArrayGetSpecies));
+    Ok(plain.then_some(found))
 }
 
 fn set_data(vm: &mut Vm, target: ObjRef, name: &str, value: Value) -> VmResult<()> {
@@ -667,20 +759,11 @@ fn set_data(vm: &mut Vm, target: ObjRef, name: &str, value: Value) -> VmResult<(
     Ok(())
 }
 
-/// The string of a capture in `input`, whose string value is `text`, or undefined.
-fn capture_value(
-    vm: &mut Vm,
-    text: Value,
-    input: &[u16],
-    capture: Option<(usize, usize)>,
-) -> VmResult<Value> {
-    match (capture, text.as_string()) {
-        (Some((start, end)), Some(text)) => {
-            vm.heap.flat(text)?;
-            substring_value(vm, text, start, end)
-        }
-        (Some((start, end)), None) => string_of(vm, &input[start..end]),
-        (None, _) => Ok(Value::UNDEFINED),
+/// The string of a capture in a flat string, or undefined.
+fn capture_value(vm: &mut Vm, text: StrRef, capture: Option<(usize, usize)>) -> VmResult<Value> {
+    match capture {
+        Some((start, end)) => substring_value(vm, text, start, end),
+        None => Ok(Value::UNDEFINED),
     }
 }
 
@@ -688,17 +771,16 @@ fn capture_value(
 fn groups_object(
     vm: &mut Vm,
     compiled: &Compiled,
-    captures: &Captures,
-    input_value: Value,
-    input: &[u16],
+    captures: Ranges<'_>,
+    text: StrRef,
 ) -> VmResult<Value> {
     if compiled.names.is_empty() {
         return Ok(Value::UNDEFINED);
     }
     let groups = vm.heap.alloc_object(Value::NULL, Kind::Ordinary)?;
     for (name, indices) in &compiled.names {
-        let capture = indices.iter().find_map(|&group| captures[group]);
-        let value = capture_value(vm, input_value, input, capture)?;
+        let capture = indices.iter().find_map(|&group| captures.get(group));
+        let value = capture_value(vm, text, capture)?;
         set_data(vm, groups, name, value)?;
     }
     Ok(Value::object(groups))
@@ -708,21 +790,20 @@ fn groups_object(
 fn match_result(
     vm: &mut Vm,
     compiled: &Compiled,
-    captures: &Captures,
-    input_value: Value,
-    input: &[u16],
+    captures: Ranges<'_>,
+    text: StrRef,
 ) -> VmResult<Value> {
     let array = new_array(vm)?;
     for (group, capture) in captures.iter().enumerate() {
-        let value = capture_value(vm, input_value, input, *capture)?;
+        let value = capture_value(vm, text, capture)?;
         store_element(vm, array, group as u32, value)?;
     }
-    let index = captures[0].map_or(0, |(start, _)| start);
-    let groups = groups_object(vm, compiled, captures, input_value, input)?;
+    let index = captures.get(0).map_or(0, |(start, _)| start);
+    let groups = groups_object(vm, compiled, captures, text)?;
     // The array is new, so nothing is there to be redefined.
     for (name, value) in [
         (names::INDEX, Value::number(index as f64)),
-        (names::INPUT, input_value),
+        (names::INPUT, Value::string(text)),
         (names::GROUPS, groups),
     ] {
         vm.heap.add_property(array, name, value)?;
@@ -735,10 +816,10 @@ fn match_result(
 }
 
 /// The `indices` array of a match under the `d` flag: each group's start and end, or undefined.
-fn indices_array(vm: &mut Vm, compiled: &Compiled, captures: &Captures) -> VmResult<Value> {
+fn indices_array(vm: &mut Vm, compiled: &Compiled, captures: Ranges<'_>) -> VmResult<Value> {
     let array = new_array(vm)?;
     for (group, capture) in captures.iter().enumerate() {
-        let pair = index_pair(vm, *capture)?;
+        let pair = index_pair(vm, capture)?;
         store_element(vm, array, group as u32, pair)?;
     }
     let groups = if compiled.names.is_empty() {
@@ -746,7 +827,7 @@ fn indices_array(vm: &mut Vm, compiled: &Compiled, captures: &Captures) -> VmRes
     } else {
         let object = vm.heap.alloc_object(Value::NULL, Kind::Ordinary)?;
         for (name, indices) in &compiled.names {
-            let capture = indices.iter().find_map(|&group| captures[group]);
+            let capture = indices.iter().find_map(|&group| captures.get(group));
             let pair = index_pair(vm, capture)?;
             set_data(vm, object, name, pair)?;
         }
@@ -771,56 +852,14 @@ fn index_pair(vm: &mut Vm, capture: Option<(usize, usize)>) -> VmResult<Value> {
 pub fn exec(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     receiver_entry(vm, this, "exec")?;
     let object = this.as_object().ok_or(Exn::Internal("regexp receiver"))?;
-    let argument = arg(args, 0);
-    let input_value = vm.coerce_string_value(argument)?;
-    let input = take_subject(vm, input_value)?;
-    let result = match exec_captures(vm, object, &input, input_value) {
-        // The result's `input` is the converted string, not the argument, which may be an object.
-        Ok(Some((captures, compiled))) => {
-            let more = compiled.flags.global || compiled.flags.sticky;
-            let result = match_result(vm, &compiled, &captures, input_value, &input);
-            keep_subject(vm, input_value, input, more);
-            return result;
-        }
-        Ok(None) => Ok(Value::NULL),
-        Err(error) => Err(error),
+    // The result's `input` is the converted string, not the argument, which may be an object.
+    let text = flat_text(vm, arg(args, 0))?;
+    let Some((captures, compiled)) = exec_captures(vm, object, text)? else {
+        return Ok(Value::NULL);
     };
-    keep_subject(vm, input_value, input, false);
+    let result = match_result(vm, &compiled, captures.ranges(), text);
+    vm.regexp_scratch.recycle(captures);
     result
-}
-
-/// The most code units of a buffer that is kept for any later match.
-const MAX_KEPT_INPUT: usize = 1024;
-
-/// The units of `subject`, a string. The buffer is out of the VM until [`keep_subject`], as
-/// reading `lastIndex` may run a script that matches.
-fn take_subject(vm: &mut Vm, subject: Value) -> VmResult<Vec<u16>> {
-    let Some(string) = subject.as_string() else {
-        return Err(Exn::Internal("a subject that is not a string"));
-    };
-    let mut input = core::mem::take(&mut vm.regexp_input);
-    let known = core::mem::replace(&mut vm.regexp_subject, Value::UNDEFINED);
-    if known != subject {
-        copy_units_to(vm.heap.flat(string)?, &mut input)?;
-    }
-    Ok(input)
-}
-
-/// Keeps the units of `subject` for the next match in the same string, which is likely if `more`
-/// is set. Otherwise only a small buffer stays.
-fn keep_subject(vm: &mut Vm, subject: Value, input: Vec<u16>, more: bool) {
-    if more || input.capacity() <= MAX_KEPT_INPUT {
-        vm.regexp_input = input;
-        vm.regexp_subject = subject;
-    }
-}
-
-/// Forgets the string of the last match, which a collection may free or move.
-pub(crate) fn forget_subject(vm: &mut Vm) {
-    vm.regexp_subject = Value::UNDEFINED;
-    if vm.regexp_input.capacity() > MAX_KEPT_INPUT {
-        vm.regexp_input = Vec::new();
-    }
 }
 
 /// RegExp.prototype.test: RegExpExec, through the receiver's own `exec`. A RegExp whose `exec` is
@@ -835,15 +874,14 @@ pub fn test(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     let argument = arg(args, 0);
     let input_value = vm.coerce_string_value(argument)?;
     let method = vm.get_named_uncached(this, names::EXEC)?;
-    if entry_of(vm, this)?.is_some()
-        && crate::builtins::is_native_value(vm, method, crate::builtins::Native::RegExpExec)
-    {
-        let input = take_subject(vm, input_value)?;
-        let found = exec_captures(vm, object, &input, input_value);
-        let more = matches!(&found, Ok(Some((_, compiled)))
-            if compiled.flags.global || compiled.flags.sticky);
-        keep_subject(vm, input_value, input, more);
-        return Ok(Value::bool(found?.is_some()));
+    if entry_of(vm, this)?.is_some() && is_native_value(vm, method, Native::RegExpExec) {
+        let text = flat_text(vm, input_value)?;
+        let found = exec_captures(vm, object, text)?;
+        let matched = found.is_some();
+        if let Some((captures, _)) = found {
+            vm.regexp_scratch.recycle(captures);
+        }
+        return Ok(Value::bool(matched));
     }
     let result = regexp_exec_with(vm, this, input_value, method)?;
     Ok(Value::bool(result != Value::NULL))
@@ -1003,158 +1041,248 @@ pub fn flag_getter(vm: &mut Vm, this: Value, flag: FlagName, name: &str) -> VmRe
     }
 }
 
-/// [`advance`] in a string value.
-fn advance_in(vm: &mut Vm, input: Value, index: usize, unicode: bool) -> VmResult<usize> {
-    let text = flat_text(vm, input)?;
-    let text = vm.heap.string(text)?;
-    let pair = [text.unit(index), text.unit(index + 1)];
-    Ok(match pair {
-        [Some(first), Some(second)] => index + advance(&[first, second], 0, unicode),
-        _ => index + 1,
-    })
-}
-
 /// AdvanceStringIndex: the position after the character at `index`.
-fn advance(input: &[u16], index: usize, unicode: bool) -> usize {
-    if !unicode || index + 1 >= input.len() {
-        return index + 1;
-    }
-    let first = input[index];
-    let second = input[index + 1];
-    if (0xD800..0xDC00).contains(&first) && (0xDC00..0xE000).contains(&second) {
-        index + 2
-    } else {
-        index + 1
-    }
+fn advance(input: &JsStr, index: usize, unicode: bool) -> usize {
+    index + 1 + usize::from(unicode && inside_pair(input, index.saturating_add(1)))
 }
 
-/// A string being built from code units, bounded by the longest string the heap could hold. A
-/// growth past the bound, or one the allocator refuses, marks it overflowed instead of aborting
-/// the process; the builder then throws a RangeError.
-struct BoundedUnits {
-    units: Vec<u16>,
-    limit: usize,
-    overflowed: bool,
+/// The most code units of a string that is built from parts: the longest that the heap could hold.
+fn text_limit(vm: &Vm) -> usize {
+    MAX_STRING_UNITS.min(vm.heap.stats().limit_bytes / 2)
 }
 
-impl BoundedUnits {
-    fn new(vm: &Vm) -> Self {
-        Self {
-            units: Vec::new(),
-            limit: MAX_STRING_UNITS.min(vm.heap.stats().limit_bytes / 2),
-            overflowed: false,
-        }
-    }
-
-    fn extend(&mut self, more: &[u16]) {
-        if self.overflowed {
-            return;
-        }
-        let fits = self
-            .units
-            .len()
-            .checked_add(more.len())
-            .is_some_and(|len| len <= self.limit);
-        if !fits || self.units.try_reserve(more.len()).is_err() {
-            self.overflowed = true;
-            self.units = Vec::new();
-            return;
-        }
-        self.units.extend_from_slice(more);
-    }
-
-    /// The string built, or the RangeError of one too long.
-    fn finish(self, vm: &mut Vm) -> VmResult<Value> {
-        if self.overflowed {
-            return Err(vm.throw_error(ErrorKind::Range, "Invalid string length"));
-        }
-        string_of(vm, &self.units)
-    }
+/// A part of a replacement template.
+enum Piece {
+    /// These units of the template.
+    Text(core::ops::Range<usize>),
+    /// The match, and what is before and after it.
+    Match,
+    Before,
+    After,
+    Group(usize),
+    /// The group whose name is these units of the template.
+    Name(core::ops::Range<usize>),
 }
 
-/// GetSubstitution: expands `$` patterns in a replacement template.
-fn substitute(
-    template: &[u16],
-    matched: &[u16],
-    input: &[u16],
-    position: usize,
-    captures: &[Option<Vec<u16>>],
-    names: &[(String, Option<Vec<u16>>)],
-    out: &mut BoundedUnits,
-) {
+/// Splits a template at the `$` patterns that GetSubstitution expands, for a match with `groups`
+/// groups. Names count only if the match has a `groups` object.
+fn template_pieces(template: &JsStr, groups: usize, named: bool) -> Vec<Piece> {
+    let unit = |at: usize| template.unit(at).and_then(|unit| u8::try_from(unit).ok());
+    let digit = |at: usize| {
+        unit(at)
+            .filter(u8::is_ascii_digit)
+            .map(|digit| usize::from(digit - b'0'))
+    };
+    let mut pieces = Vec::new();
+    let mut from = 0;
     let mut index = 0;
-    let dollar = u16::from(b'$');
-    while index < template.len() {
-        let unit = template[index];
-        if unit != dollar || index + 1 >= template.len() {
-            out.extend(&[unit]);
+    while index + 1 < template.len() {
+        if unit(index) != Some(b'$') {
             index += 1;
             continue;
         }
-        let next = template[index + 1];
-        match next {
-            0x24 => {
-                out.extend(&[dollar]);
-                index += 2;
-            }
-            0x26 => {
-                out.extend(matched);
-                index += 2;
-            }
-            0x60 => {
-                out.extend(&input[..position.min(input.len())]);
-                index += 2;
-            }
-            0x27 => {
-                let tail = (position + matched.len()).min(input.len());
-                out.extend(&input[tail..]);
-                index += 2;
-            }
-            0x30..=0x39 => {
-                let first = usize::from(next - 0x30);
-                let two_digits = template
-                    .get(index + 2)
-                    .filter(|&&digit| (0x30..=0x39).contains(&digit))
-                    .map(|&digit| first * 10 + usize::from(digit - 0x30));
-                if let Some(number) = two_digits.filter(|&n| n >= 1 && n <= captures.len()) {
-                    if let Some(capture) = &captures[number - 1] {
-                        out.extend(capture);
-                    }
-                    index += 3;
-                } else if first >= 1 && first <= captures.len() {
-                    if let Some(capture) = &captures[first - 1] {
-                        out.extend(capture);
-                    }
-                    index += 2;
+        let (piece, width) = match unit(index + 1) {
+            Some(b'$') => (Piece::Text(index + 1..index + 2), 2),
+            Some(b'&') => (Piece::Match, 2),
+            Some(b'`') => (Piece::Before, 2),
+            Some(b'\'') => (Piece::After, 2),
+            Some(b'0'..=b'9') => {
+                let first = digit(index + 1).unwrap_or(0);
+                let both = digit(index + 2).map_or(0, |second| first * 10 + second);
+                if (1..=groups).contains(&both) {
+                    (Piece::Group(both), 3)
+                } else if (1..=groups).contains(&first) {
+                    (Piece::Group(first), 2)
                 } else {
-                    out.extend(&[dollar]);
                     index += 1;
+                    continue;
                 }
             }
-            0x3C => {
-                let close = template[index + 2..].iter().position(|&unit| unit == 0x3E);
-                match (names.is_empty(), close) {
-                    (true, _) | (_, None) => {
-                        out.extend(&[dollar]);
+            Some(b'<') if named => {
+                match (index + 2..template.len()).find(|&at| unit(at) == Some(b'>')) {
+                    Some(close) => (Piece::Name(index + 2..close), close + 1 - index),
+                    None => {
                         index += 1;
-                    }
-                    (false, Some(offset)) => {
-                        let name = text_of(&template[index + 2..index + 2 + offset]);
-                        if let Some((_, Some(value))) =
-                            names.iter().find(|(known, _)| *known == name)
-                        {
-                            out.extend(value);
-                        }
-                        index += 2 + offset + 1;
+                        continue;
                     }
                 }
             }
             _ => {
-                out.extend(&[dollar]);
                 index += 1;
+                continue;
+            }
+        };
+        if from < index {
+            pieces.push(Piece::Text(from..index));
+        }
+        pieces.push(piece);
+        index += width;
+        from = index;
+    }
+    if from < template.len() {
+        pieces.push(Piece::Text(from..template.len()));
+    }
+    pieces
+}
+
+/// The text of the units `range` of a flat string.
+fn name_at(vm: &Vm, template: StrRef, range: &core::ops::Range<usize>) -> VmResult<String> {
+    let name = vm.heap.string(template)?.slice(range.start, range.end);
+    Ok(name.ok_or(Exn::OutOfMemory)?.to_rust_string())
+}
+
+/// The matches of a pattern in a string, all in one list.
+struct Matches {
+    registers: Vec<u32>,
+    /// The registers of one match.
+    each: usize,
+}
+
+impl Matches {
+    fn iter(&self) -> impl Iterator<Item = Ranges<'_>> {
+        self.registers.chunks_exact(self.each.max(1)).map(Ranges)
+    }
+}
+
+/// The matches of a plain RegExp in `text`: one, or every one with the flag `g`. They are all
+/// found before anything is done with the first, which may run script.
+fn all_matches(
+    vm: &mut Vm,
+    object: ObjRef,
+    compiled: &Compiled,
+    text: StrRef,
+) -> VmResult<Matches> {
+    let mut matches = Matches {
+        registers: Vec::new(),
+        each: 0,
+    };
+    if !compiled.flags.global {
+        if let Some((captures, _)) = exec_captures(vm, object, text)? {
+            matches.each = captures.ranges().0.len();
+            matches.registers.extend_from_slice(captures.ranges().0);
+            vm.regexp_scratch.recycle(captures);
+        }
+        return Ok(matches);
+    }
+    set_last_index(vm, object, 0)?;
+    let length = vm.heap.string_len(text)?;
+    let mut start = 0;
+    while start <= length {
+        let found = run_exec(vm, compiled, text, start, compiled.flags.sticky);
+        if found.is_err() {
+            set_last_index(vm, object, start)?;
+        }
+        let Some(captures) = found? else {
+            break;
+        };
+        let ranges = captures.ranges();
+        let (from, to) = ranges.get(0).unwrap_or((start, start));
+        start = if from == to {
+            advance(vm.heap.string(text)?, to, compiled.flags.full_unicode())
+        } else {
+            to
+        };
+        matches.each = ranges.0.len();
+        matches
+            .registers
+            .try_reserve(matches.each)
+            .map_err(|_| Exn::OutOfMemory)?;
+        matches.registers.extend_from_slice(ranges.0);
+        vm.regexp_scratch.recycle(captures);
+    }
+    if let Some(last) = matches.iter().last() {
+        record_legacy_match(vm, object, text, last)?;
+    }
+    Ok(matches)
+}
+
+/// [`symbol_replace`] for a plain RegExp. `template` is the replacement if it is no function.
+fn replace_plain(
+    vm: &mut Vm,
+    (object, compiled): (ObjRef, Rc<Compiled>),
+    text: StrRef,
+    replace_value: Value,
+    template: Option<StrRef>,
+) -> VmResult<Value> {
+    let matches = all_matches(vm, object, &compiled, text)?;
+    let Some(first) = matches.iter().next() else {
+        return Ok(Value::string(text));
+    };
+    let groups = first.count() - 1;
+    let pieces = match template {
+        Some(template) => {
+            let template = vm.heap.string(template)?;
+            template_pieces(template, groups, !compiled.names.is_empty())
+        }
+        None => Vec::new(),
+    };
+    let limit = text_limit(vm);
+    let template = template.map_or(Value::UNDEFINED, Value::string);
+    vm.with_roots(&[replace_value, Value::string(text), template], |vm, at| {
+        let mut out = TextBuilder::new();
+        let length = {
+            let text = vm.native_roots[at + 1];
+            let text = text.as_string().ok_or(Exn::Internal("replaced string"))?;
+            let text = vm.heap.string(text)?;
+            out.reserve_like(text, text.len()).ok_or(Exn::OutOfMemory)?;
+            text.len()
+        };
+        let mut next = 0;
+        let mut args: Vec<Value> = Vec::new();
+        for captures in matches.iter() {
+            let (start, end) = captures.get(0).unwrap_or((next, next));
+            let text = vm.native_roots[at + 1];
+            append_part(vm, &mut out, text, next..start, limit)?;
+            next = end;
+            if template.is_undefined() {
+                let string = text.as_string().ok_or(Exn::Internal("replaced string"))?;
+                args.clear();
+                for capture in captures.iter() {
+                    args.push(capture_value(vm, string, capture)?);
+                }
+                args.extend([Value::number(start as f64), text]);
+                if !compiled.names.is_empty() {
+                    args.push(groups_object(vm, &compiled, captures, string)?);
+                }
+                let function = vm.native_roots[at];
+                let result = vm.call_unheld(function, Value::UNDEFINED, &args)?;
+                let piece = flat_text(vm, result)?;
+                let count = vm.heap.string(piece)?.len();
+                append_part(vm, &mut out, Value::string(piece), 0..count, limit)?;
+                continue;
+            }
+            let template = vm.native_roots[at + 2];
+            for piece in &pieces {
+                let part = match piece {
+                    Piece::Text(range) => {
+                        append_part(vm, &mut out, template, range.clone(), limit)?;
+                        continue;
+                    }
+                    Piece::Match => start..end,
+                    Piece::Before => 0..start,
+                    Piece::After => end..length,
+                    Piece::Group(group) => match captures.get(*group) {
+                        Some((start, end)) => start..end,
+                        None => continue,
+                    },
+                    Piece::Name(range) => {
+                        let template = template.as_string().ok_or(Exn::Internal("template"))?;
+                        let name = name_at(vm, template, range)?;
+                        let named = compiled.names.iter().find(|(known, _)| *known == name);
+                        match named.and_then(|(_, groups)| {
+                            groups.iter().find_map(|&group| captures.get(group))
+                        }) {
+                            Some((start, end)) => start..end,
+                            None => continue,
+                        }
+                    }
+                };
+                append_part(vm, &mut out, text, part, limit)?;
             }
         }
-    }
+        append_part(vm, &mut out, vm.native_roots[at + 1], next..length, limit)?;
+        vm.alloc_string_value(out.finish())
+    })
 }
 
 /// RegExp.prototype[Symbol.replace].
@@ -1165,15 +1293,19 @@ pub fn symbol_replace(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Valu
             "RegExp.prototype[Symbol.replace] called on a non-object",
         ));
     };
-    let input_string = vm.coerce_string_value(arg(args, 0))?;
-    let input = units_of(vm, input_string)?;
+    let text = flat_text(vm, arg(args, 0))?;
+    let input_string = Value::string(text);
+    let length = vm.heap.string(text)?.len();
     let replace_value = arg(args, 1);
     let functional = vm.is_callable(replace_value);
     let template = if functional {
-        Vec::new()
+        None
     } else {
-        units_of(vm, replace_value)?
+        Some(flat_text(vm, replace_value)?)
     };
+    if let Some(plain) = plain_regexp(vm, this)? {
+        return replace_plain(vm, plain, text, replace_value, template);
+    }
     let flags_value = vm.get_named_uncached(this, names::FLAGS)?;
     let flags = vm.coerce_js_string(flags_value)?;
     let mut flag_units = Vec::new();
@@ -1200,14 +1332,16 @@ pub fn symbol_replace(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Valu
         let matched = vm.get_by_key(result, Key::Index(0))?;
         if text_len(vm, matched)?.1 == 0 {
             let this_index = last_index(vm, object)?;
-            let next = advance(&input, this_index, unicode);
+            let next = advance(vm.heap.string(text)?, this_index, unicode);
             vm.set_named_throwing(this, last_index_atom, Value::number(next as f64))?;
         }
     }
     let matches = results.len();
-    results.extend_from_slice(&[replace_value, input_string]);
+    let template = template.map_or(Value::UNDEFINED, Value::string);
+    results.extend_from_slice(&[replace_value, input_string, template]);
+    let limit = text_limit(vm);
     vm.with_roots(&results, |vm, at| {
-        let mut accumulated = BoundedUnits::new(vm);
+        let mut out = TextBuilder::new();
         let mut next_position = 0;
         for index in 0..matches {
             // A result is not needed again after its turn.
@@ -1226,7 +1360,7 @@ pub fn symbol_replace(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Valu
             let position = if index_number.is_nan() {
                 0
             } else {
-                index_number.trunc().clamp(0.0, input.len() as f64) as usize
+                index_number.trunc().clamp(0.0, length as f64) as usize
             };
             let mut captures: Vec<Value> = Vec::new();
             for number in 1..=captures_count {
@@ -1239,7 +1373,13 @@ pub fn symbol_replace(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Valu
                 });
             }
             let groups = vm.get_named_uncached(result, names::GROUPS)?;
-            let replacement = if functional {
+            // What was matched before is not replaced again, but its replacement is computed.
+            let skipped = position < next_position;
+            if !skipped {
+                append_part(vm, &mut out, input_string, next_position..position, limit)?;
+                next_position = position + matched_len;
+            }
+            if functional {
                 let mut call_args = vec![matched_value];
                 call_args.append(&mut captures);
                 call_args.push(Value::number(position as f64));
@@ -1248,81 +1388,66 @@ pub fn symbol_replace(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Valu
                     call_args.push(groups);
                 }
                 let value = vm.call_unheld(replace_value, Value::UNDEFINED, &call_args)?;
-                units_of(vm, value)?
-            } else {
-                let names = if groups.is_undefined() {
-                    Vec::new()
-                } else {
-                    if groups == Value::NULL {
-                        return Err(
-                            vm.throw_error(ErrorKind::Type, "RegExp named captures are null")
-                        );
-                    }
-                    template_names(vm, &template, groups)?
-                };
-                let matched = units_of(vm, matched_value)?;
-                let captures = captures
-                    .iter()
-                    .map(|&capture| {
-                        let text = (!capture.is_undefined()).then(|| units_of(vm, capture));
-                        text.transpose()
-                    })
-                    .collect::<VmResult<Vec<_>>>()?;
-                let mut out = BoundedUnits::new(vm);
-                substitute(
-                    &template, &matched, &input, position, &captures, &names, &mut out,
-                );
-                if out.overflowed {
-                    return out.finish(vm);
+                let piece = flat_text(vm, value)?;
+                let count = vm.heap.string(piece)?.len();
+                if !skipped {
+                    append_part(vm, &mut out, Value::string(piece), 0..count, limit)?;
                 }
-                out.units
-            };
-            if position >= next_position {
-                accumulated.extend(&input[next_position..position]);
-                accumulated.extend(&replacement);
-                next_position = position + matched_len;
-            }
-        }
-        if next_position < input.len() {
-            accumulated.extend(&input[next_position..]);
-        }
-        accumulated.finish(vm)
-    })
-}
-
-/// The group names that a replacement template refers to with `$<name>`, each with its value in
-/// the result's `groups` object, read as the specification reads it.
-fn template_names(
-    vm: &mut Vm,
-    template: &[u16],
-    groups: Value,
-) -> VmResult<Vec<(String, Option<Vec<u16>>)>> {
-    let mut names: Vec<(String, Option<Vec<u16>>)> = Vec::new();
-    let mut index = 0;
-    while index + 1 < template.len() {
-        if template[index] == u16::from(b'$') && template[index + 1] == u16::from(b'<') {
-            if let Some(offset) = template[index + 2..]
-                .iter()
-                .position(|&unit| unit == u16::from(b'>'))
-            {
-                let name = text_of(&template[index + 2..index + 2 + offset]);
-                if !names.iter().any(|(known, _)| *known == name) {
-                    let atom = vm.heap.intern_str(&name)?;
-                    let value = vm.get_named_uncached(groups, atom)?;
-                    let text = if value.is_undefined() {
-                        None
-                    } else {
-                        Some(units_of(vm, value)?)
-                    };
-                    names.push((name, text));
-                }
-                index += 2 + offset + 1;
                 continue;
             }
+            if groups == Value::NULL {
+                return Err(vm.throw_error(ErrorKind::Type, "RegExp named captures are null"));
+            }
+            let template_value = vm.native_roots[at + matches + 2];
+            let template = template_value
+                .as_string()
+                .ok_or(Exn::Internal("template"))?;
+            let pieces = template_pieces(
+                vm.heap.string(template)?,
+                captures.len(),
+                !groups.is_undefined(),
+            );
+            for piece in pieces {
+                let (value, part) = match piece {
+                    Piece::Text(range) => (template_value, range),
+                    Piece::Match => (matched_value, 0..matched_len),
+                    Piece::Before => (input_string, 0..position),
+                    Piece::After => {
+                        let from = position.saturating_add(matched_len).min(length);
+                        (input_string, from..length)
+                    }
+                    Piece::Group(group) => {
+                        let capture = captures[group - 1];
+                        if capture.is_undefined() {
+                            continue;
+                        }
+                        let (capture, count) = text_len(vm, capture)?;
+                        (capture, 0..count)
+                    }
+                    Piece::Name(range) => {
+                        let name = name_at(vm, template, &range)?;
+                        let atom = vm.heap.intern_str(&name)?;
+                        let value = vm.get_named_uncached(groups, atom)?;
+                        if value.is_undefined() {
+                            continue;
+                        }
+                        let (value, count) = text_len(vm, value)?;
+                        (value, 0..count)
+                    }
+                };
+                if !skipped {
+                    let string = value.as_string().ok_or(Exn::Internal("string part"))?;
+                    vm.heap.flat(string)?;
+                    append_part(vm, &mut out, value, part, limit)?;
+                }
+            }
         }
-        index += 1;
-    }
-    Ok(names)
+        if next_position < length {
+            let input_string = vm.native_roots[at + matches + 1];
+            append_part(vm, &mut out, input_string, next_position..length, limit)?;
+        }
+        vm.alloc_string_value(out.finish())
+    })
 }
 
 /// RegExp.prototype[Symbol.match], in the order the specification gives. Without `g` the result is
@@ -1334,7 +1459,23 @@ pub fn symbol_match(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
             "RegExp.prototype[Symbol.match] called on a non-object",
         ));
     };
-    let input = vm.coerce_string_value(arg(args, 0))?;
+    let text = flat_text(vm, arg(args, 0))?;
+    let input = Value::string(text);
+    if let Some((object, compiled)) = plain_regexp(vm, this)? {
+        if !compiled.flags.global {
+            return exec(vm, this, &[input]);
+        }
+        let matches = all_matches(vm, object, &compiled, text)?;
+        if matches.registers.is_empty() {
+            return Ok(Value::NULL);
+        }
+        let array = new_array(vm)?;
+        for (index, captures) in matches.iter().enumerate() {
+            let matched = capture_value(vm, text, captures.get(0))?;
+            store_element(vm, array, index as u32, matched)?;
+        }
+        return Ok(Value::object(array));
+    }
     let flags_value = vm.get_named_uncached(this, names::FLAGS)?;
     let flags = vm.coerce_js_string(flags_value)?;
     let mut flag_units = Vec::new();
@@ -1364,7 +1505,7 @@ pub fn symbol_match(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
         count += 1;
         if length == 0 {
             let this_index = last_index(vm, object)?;
-            let next = advance_in(vm, input, this_index, unicode)?;
+            let next = advance(vm.heap.flat(text)?, this_index, unicode);
             vm.set_named_throwing(this, last_index_atom, Value::number(next as f64))?;
         }
     }
@@ -1426,7 +1567,7 @@ fn regexp_exec(vm: &mut Vm, rx: Value, input: Value) -> VmResult<Value> {
 
 /// RegExpExec once `exec` has been read as `method`.
 fn regexp_exec_with(vm: &mut Vm, rx: Value, input: Value, method: Value) -> VmResult<Value> {
-    if !vm.is_callable(method) {
+    if !vm.is_callable(method) || is_own_exec(vm, rx, method)? {
         return exec(vm, rx, &[input]);
     }
     let result = vm.call_value(method, rx, &[input])?;
@@ -1437,6 +1578,19 @@ fn regexp_exec_with(vm: &mut Vm, rx: Value, input: Value, method: Value) -> VmRe
         ));
     }
     Ok(result)
+}
+
+/// Whether `method` is the running realm's own `exec` and `rx` a RegExp, so that a call has no
+/// other effect than running it.
+fn is_own_exec(vm: &Vm, rx: Value, method: Value) -> VmResult<bool> {
+    let own = match method.as_object() {
+        Some(method) => match vm.heap.object(method)?.kind {
+            Kind::Native(_, realm) => realm == vm.realm_id,
+            _ => false,
+        },
+        None => false,
+    };
+    Ok(own && is_native_value(vm, method, Native::RegExpExec) && entry_of(vm, rx)?.is_some())
 }
 
 /// ToLength(value): a value clamped to the range of an index.
@@ -1459,7 +1613,13 @@ pub fn symbol_split(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
             "RegExp.prototype[Symbol.split] called on a non-object",
         ));
     }
-    let input = units_of(vm, arg(args, 0))?;
+    let input = flat_text(vm, arg(args, 0))?;
+    let text = Value::string(input);
+    if arg(args, 1).is_undefined() || arg(args, 1).as_number().is_some() {
+        if let Some((object, compiled)) = plain_regexp_and_species(vm, this)? {
+            return split_plain(vm, object, &compiled, input, arg(args, 1));
+        }
+    }
     let constructor = species_regexp(vm, this)?;
     let flags_value = vm.get_named_uncached(this, names::FLAGS)?;
     let flags = vm.coerce_js_string(flags_value)?;
@@ -1486,8 +1646,7 @@ pub fn symbol_split(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
     if limit == 0 {
         return Ok(Value::object(array));
     }
-    let text = string_of(vm, &input)?;
-    let size = input.len();
+    let size = vm.heap.string(input)?.len();
     if size == 0 {
         if regexp_exec(vm, splitter, text)? == Value::NULL {
             store_element(vm, array, 0, text)?;
@@ -1501,15 +1660,15 @@ pub fn symbol_split(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
         set_last_index(vm, splitter_object, q)?;
         let result = regexp_exec(vm, splitter, text)?;
         if result == Value::NULL {
-            q = advance(&input, q, unicode);
+            q = advance(vm.heap.flat(input)?, q, unicode);
             continue;
         }
         let end = last_index(vm, splitter_object)?.min(size);
         if end == position {
-            q = advance(&input, q, unicode);
+            q = advance(vm.heap.flat(input)?, q, unicode);
             continue;
         }
-        let piece = string_of(vm, &input[position..q])?;
+        let piece = substring_value(vm, input, position, q)?;
         store_element(vm, array, count, piece)?;
         count += 1;
         if count == limit {
@@ -1529,8 +1688,76 @@ pub fn symbol_split(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
         }
         q = position;
     }
-    let tail = string_of(vm, &input[position..])?;
+    let tail = substring_value(vm, input, position, size)?;
     store_element(vm, array, count, tail)?;
+    Ok(Value::object(array))
+}
+
+/// [`symbol_split`] for a plain RegExp. The splitter is never seen, so it is not made: the first
+/// match at or after a position is the one that it finds position by position.
+fn split_plain(
+    vm: &mut Vm,
+    object: ObjRef,
+    compiled: &Compiled,
+    text: StrRef,
+    limit: Value,
+) -> VmResult<Value> {
+    let limit = limit.as_number().map_or(u32::MAX, to_uint32);
+    let array = new_array(vm)?;
+    if limit == 0 {
+        return Ok(Value::object(array));
+    }
+    let size = vm.heap.string(text)?.len();
+    let mut last = None;
+    let mut count = 0u32;
+    let mut position = 0;
+    let mut from = 0;
+    while from < size || size == 0 {
+        let Some(captures) = run_exec(vm, compiled, text, from, size == 0)? else {
+            break;
+        };
+        let (start, end) = captures.ranges().get(0).unwrap_or((size, size));
+        if size == 0 {
+            record_legacy_match(vm, object, text, captures.ranges())?;
+            return Ok(Value::object(array));
+        }
+        if start >= size {
+            break;
+        }
+        if end == position {
+            from = advance(vm.heap.string(text)?, start, compiled.flags.full_unicode());
+            if let Some(previous) = last.replace(captures) {
+                vm.regexp_scratch.recycle(previous);
+            }
+            continue;
+        }
+        let piece = substring_value(vm, text, position, start)?;
+        store_element(vm, array, count, piece)?;
+        count += 1;
+        for group in 1..captures.ranges().count() {
+            if count == limit {
+                break;
+            }
+            let capture = capture_value(vm, text, captures.ranges().get(group))?;
+            store_element(vm, array, count, capture)?;
+            count += 1;
+        }
+        (position, from) = (end, end);
+        if let Some(previous) = last.replace(captures) {
+            vm.regexp_scratch.recycle(previous);
+        }
+        if count == limit {
+            break;
+        }
+    }
+    if let Some(captures) = last {
+        record_legacy_match(vm, object, text, captures.ranges())?;
+        vm.regexp_scratch.recycle(captures);
+    }
+    if count < limit {
+        let tail = substring_value(vm, text, position, size)?;
+        store_element(vm, array, count, tail)?;
+    }
     Ok(Value::object(array))
 }
 
@@ -1690,33 +1917,25 @@ pub fn string_replace(vm: &mut Vm, this: Value, args: &[Value], all: bool) -> Vm
             break;
         }
     }
-    let string = vm.heap.string(template)?;
-    let expands = (0..string.len()).any(|at| string.unit(at) == Some(u16::from(b'$')));
-    if expands && !functional {
-        let input = copy_units(vm.heap.string(text)?)?;
-        let needle = copy_units(vm.heap.string(needle)?)?;
-        let template = copy_units(vm.heap.string(template)?)?;
-        let mut out = BoundedUnits::new(vm);
-        let mut next = 0;
-        for position in positions {
-            out.extend(&input[next..position]);
-            substitute(&template, &needle, &input, position, &[], &[], &mut out);
-            if out.overflowed {
-                break;
-            }
-            next = position + needle.len();
-        }
-        out.extend(&input[next..]);
-        return out.finish(vm);
-    }
-    let roots = [replace_value, Value::string(text), Value::string(needle)];
-    let limit = BoundedUnits::new(vm).limit;
+    let pieces = if functional {
+        Vec::new()
+    } else {
+        template_pieces(vm.heap.string(template)?, 0, false)
+    };
+    let roots = [
+        replace_value,
+        Value::string(text),
+        Value::string(needle),
+        Value::string(template),
+    ];
+    let limit = text_limit(vm);
     vm.with_roots(&roots, |vm, at| {
         let mut out = TextBuilder::new();
         let mut next = 0;
         for position in positions {
             append_part(vm, &mut out, vm.native_roots[at + 1], next..position, limit)?;
-            let piece = if functional {
+            next = position + needle_length;
+            if functional {
                 let (function, text) = (vm.native_roots[at], vm.native_roots[at + 1]);
                 let args = [
                     vm.native_roots[at + 2],
@@ -1724,13 +1943,20 @@ pub fn string_replace(vm: &mut Vm, this: Value, args: &[Value], all: bool) -> Vm
                     text,
                 ];
                 let result = vm.call_unheld(function, Value::UNDEFINED, &args)?;
-                flat_text(vm, result)?
-            } else {
-                template
-            };
-            let count = vm.heap.string(piece)?.len();
-            append_part(vm, &mut out, Value::string(piece), 0..count, limit)?;
-            next = position + needle_length;
+                let piece = flat_text(vm, result)?;
+                let count = vm.heap.string(piece)?.len();
+                append_part(vm, &mut out, Value::string(piece), 0..count, limit)?;
+            }
+            for piece in &pieces {
+                let (value, part) = match piece {
+                    Piece::Text(range) => (at + 3, range.clone()),
+                    Piece::Match => (at + 2, 0..needle_length),
+                    Piece::Before => (at + 1, 0..position),
+                    Piece::After => (at + 1, next..length),
+                    Piece::Group(_) | Piece::Name(_) => continue,
+                };
+                append_part(vm, &mut out, vm.native_roots[value], part, limit)?;
+            }
         }
         append_part(vm, &mut out, vm.native_roots[at + 1], next..length, limit)?;
         vm.alloc_string_value(out.finish())
@@ -1810,6 +2036,17 @@ pub fn symbol_match_all(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Va
         ));
     };
     let input_value = Value::string(flat_text(vm, arg(args, 0))?);
+    if let Some((object, compiled)) = plain_regexp_and_species(vm, this)? {
+        // The copy that the constructor would make.
+        let index = entry_of(vm, this)?.ok_or(Exn::Internal("regexp receiver"))?;
+        let copy = instantiate(vm, index as u32, vm.realm.regexp_proto)?;
+        let last = last_index(vm, object)?;
+        set_last_index(vm, copy, last)?;
+        let flags = compiled.flags;
+        let bits = (u32::from(flags.global) * ITERATOR_GLOBAL)
+            | (u32::from(flags.full_unicode()) * ITERATOR_UNICODE);
+        return match_iterator(vm, Value::object(copy), input_value, bits);
+    }
     let constructor = species_regexp(vm, this)?;
     let flags_value = vm.get_named_uncached(this, names::FLAGS)?;
     let flags = vm.coerce_js_string(flags_value)?;
@@ -1832,6 +2069,11 @@ pub fn symbol_match_all(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Va
     {
         bits |= ITERATOR_UNICODE;
     }
+    match_iterator(vm, matcher, input_value, bits)
+}
+
+/// A %RegExpStringIteratorPrototype% object.
+fn match_iterator(vm: &mut Vm, matcher: Value, input_value: Value, bits: u32) -> VmResult<Value> {
     let iterator_proto = vm.realm.regexp_string_iterator_proto;
     let iterator = vm
         .heap
@@ -1893,7 +2135,9 @@ pub fn string_iterator_next(vm: &mut Vm, this: Value) -> VmResult<Value> {
             .as_object()
             .ok_or(Exn::Internal("regexp iterator matcher"))?;
         let this_index = last_index(vm, matcher_object)?;
-        let next = advance_in(vm, input_value, this_index, bits & ITERATOR_UNICODE != 0)?;
+        let text = flat_text(vm, input_value)?;
+        let unicode = bits & ITERATOR_UNICODE != 0;
+        let next = advance(vm.heap.string(text)?, this_index, unicode);
         set_last_index(vm, matcher_object, next)?;
     }
     iter_result(vm, result, false)

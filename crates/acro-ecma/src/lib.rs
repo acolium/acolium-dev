@@ -43,6 +43,7 @@ mod proxy;
 mod realms;
 mod regexp;
 mod regexp_builtins;
+mod regexp_match;
 mod shadow_realm;
 mod shared_memory;
 mod string;

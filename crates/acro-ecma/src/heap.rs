@@ -2860,6 +2860,16 @@ impl Heap {
         shape == ancestor
     }
 
+    /// The number of named properties of an object with a shape, or `None` for a dictionary.
+    pub(crate) fn shape_len(&self, object: &Object) -> Option<u32> {
+        if object.shape & DICT_FLAG != 0 {
+            return None;
+        }
+        self.shapes
+            .get(object.shape as usize)
+            .map(|shape| shape.count)
+    }
+
     /// The number of slots an object uses: one for each named property, and for each gap that a
     /// deletion left in a dictionary.
     fn slot_count(&self, object: &Object) -> u32 {
