@@ -1364,6 +1364,7 @@ impl Vm {
             NO_OBJECT => self.heap.slot_value(record, entry.slot).ok(),
             crate::vm::ARRAY_LENGTH_IC => (matches!(record.kind, Kind::Array))
                 .then(|| Value::number(f64::from(Heap::element_len(record)))),
+            crate::vm::TYPED_LENGTH_IC => self.typed_length_cached(record, entry),
             DICTIONARY_IC.. => None,
             holder => {
                 if record.proto() != Value::object(ObjRef(holder)) {
@@ -1376,6 +1377,62 @@ impl Vm {
                 self.heap.slot_value(holder, entry.slot).ok()
             }
         }
+    }
+
+    /// The length of a typed array for which [`Self::cache_typed_length`] filled the cache, if
+    /// `length` still is the getter that it was.
+    #[inline(never)]
+    fn typed_length_cached(&self, record: &crate::heap::Object, entry: Ic) -> Option<Value> {
+        let proto = self.heap.object(record.proto().as_object()?).ok()?;
+        let holder = self.realm.typed_array_proto;
+        if proto.shape != entry.slot || proto.proto() != Value::object(holder) {
+            return None;
+        }
+        let holder = self.heap.object(holder).ok()?;
+        let (shape, slot) = self.typed_length_slot?;
+        if holder.shape != entry.holder_shape || holder.shape != shape {
+            return None;
+        }
+        let getter = self.heap.slot_value(holder, slot).ok()?;
+        let getter = self.accessor_functions(getter).ok()?.0?;
+        if !crate::builtins::is_native_value(
+            self,
+            getter,
+            crate::builtins::Native::TypedArrayLength,
+        ) {
+            return None;
+        }
+        crate::typed_array::plain_length(self, record)
+    }
+
+    /// Fills `site` for the length of `receiver`, whose getter is in `slot` of `holder`.
+    fn cache_typed_length(
+        &mut self,
+        site: &Cell<Ic>,
+        receiver: &crate::heap::Object,
+        holder: ObjRef,
+        slot: u32,
+    ) -> VmResult<()> {
+        let Some(proto) = receiver.proto().as_object() else {
+            return Ok(());
+        };
+        let proto = self.heap.object(proto)?.shape;
+        let holder_shape = self.heap.object(holder)?.shape;
+        if holder == self.realm.typed_array_proto
+            && matches!(receiver.kind, Kind::TypedArray { .. })
+            && [receiver.shape, proto, holder_shape]
+                .into_iter()
+                .all(Heap::cacheable_shape)
+        {
+            self.typed_length_slot = Some((holder_shape, slot));
+            site.set(Ic {
+                shape: receiver.shape,
+                slot: proto,
+                holder: crate::vm::TYPED_LENGTH_IC,
+                holder_shape,
+            });
+        }
+        Ok(())
     }
 
     /// The value of a global name whose place is cached: a binding of the script scope, or a data
@@ -1518,6 +1575,9 @@ impl Vm {
                         {
                             return Ok(value);
                         }
+                    }
+                    if let (Some(site), 2, names::LENGTH) = (site, depth, atom) {
+                        self.cache_typed_length(site, &receiver, current, slot)?;
                     }
                     return self.call_value(getter, target, &[]);
                 }

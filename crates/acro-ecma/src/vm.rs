@@ -43,6 +43,9 @@ pub const SCRIPT_BINDING_IC: u32 = u32::MAX - 3;
 /// is compared on each use. For a global name, `holder_shape` is how many names the script scope
 /// had, as a new one could hide the property.
 pub const DICTIONARY_IC: u32 = u32::MAX - 4;
+/// Feedback marker for the length of a typed array, whose getter is two prototypes away. `slot` is
+/// the shape of the first of these, and `holder_shape` that of %TypedArray%.prototype.
+pub const TYPED_LENGTH_IC: u32 = u32::MAX - 5;
 /// Bytes per code slot across `codes`, `name_values` and `free_codes`.
 const CODE_SLOT_BYTES: usize =
     core::mem::size_of::<Rc<Code>>() + core::mem::size_of::<Value>() + core::mem::size_of::<u32>();
@@ -552,6 +555,8 @@ pub struct Vm {
     pub(crate) regexp_scratch: crate::regexp::Scratch,
     /// Where %RegExp.prototype% has what RegExp methods read. A collection forgets it, as it may
     /// give the number of the shape to another one.
+    /// The shape of %TypedArray%.prototype and the slot of `length` in it. A collection clears it.
+    pub(crate) typed_length_slot: Option<(u32, u32)>,
     pub(crate) regexp_proto_slots: Option<crate::regexp_builtins::ProtoSlots>,
     /// Lazily interned stable property key: RegExp creates and executes many
     /// instances, but atoms are immutable and survive compaction.
@@ -839,7 +844,10 @@ impl Roots for VmRoots<'_> {
     fn forget_shapes(&mut self, names: &crate::heap::LiveNames) {
         for site in self.codes.iter().flat_map(|code| &code.ics) {
             let entry = site.get();
-            if !names.has_shape(entry.shape) || !names.has_shape(entry.holder_shape) {
+            if !names.has_shape(entry.shape)
+                || !names.has_shape(entry.holder_shape)
+                || entry.holder == TYPED_LENGTH_IC && !names.has_shape(entry.slot)
+            {
                 site.set(EMPTY_IC);
             }
         }
@@ -909,7 +917,7 @@ impl Roots for VmRoots<'_> {
         // be reused, without allocating or running JavaScript.
         for site in self.codes.iter().flat_map(|code| &code.ics) {
             let entry = site.get();
-            if entry.holder >= DICTIONARY_IC {
+            if entry.holder >= TYPED_LENGTH_IC {
                 continue;
             }
             site.set(match forwarding.handle(entry.holder) {
@@ -1015,6 +1023,7 @@ impl Vm {
             regexp_entries: Vec::new(),
             regexp_lookup: IdMap::default(),
             regexp_scratch: crate::regexp::Scratch::default(),
+            typed_length_slot: None,
             regexp_proto_slots: None,
             compiled_names: Vec::new(),
             regexp_last_index_atom: None,
@@ -1867,6 +1876,7 @@ impl Vm {
             self.stack.truncate(live_end);
         }
         self.name_strings.clear();
+        self.typed_length_slot = None;
         self.regexp_proto_slots = None;
         let mut roots = VmRoots {
             common_strings: &mut self.common_strings,

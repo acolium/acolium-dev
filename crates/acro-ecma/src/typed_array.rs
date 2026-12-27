@@ -503,6 +503,30 @@ fn plain_place(
     fits.then_some((element, bytes, offset + index * size))
 }
 
+/// The number of elements of a typed array, in the plain cases of [`plain_place`].
+pub(crate) fn plain_length(vm: &Vm, record: &Object) -> Option<Value> {
+    let Kind::TypedArray { element, buffer } = record.kind else {
+        return None;
+    };
+    let offset = vm.heap.slot_value(record, 0).ok()?.as_number()?;
+    let length = vm.heap.slot_value(record, 1).ok()?;
+    let Kind::ArrayBuffer {
+        shared: false,
+        detached: false,
+        block,
+        ..
+    } = vm.heap.object(ObjRef(buffer)).ok()?.kind
+    else {
+        return None;
+    };
+    if block == NO_OBJECT {
+        return None;
+    }
+    let size = Element::from_index(element).size() as f64;
+    let bytes = f64::from(vm.heap.bytes_len(ObjRef(block)).ok()?);
+    (offset + length.as_number()? * size <= bytes).then_some(length)
+}
+
 /// The element `index` of a typed array, in the plain cases of [`plain_place`].
 #[inline]
 pub(crate) fn plain_get(vm: &Vm, record: &Object, index: u32) -> Option<Value> {
