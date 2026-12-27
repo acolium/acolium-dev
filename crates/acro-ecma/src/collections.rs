@@ -129,6 +129,15 @@ fn key_hash(vm: &mut Vm, key: Value) -> VmResult<u64> {
     if let Some(object) = key.as_object() {
         return Ok(mix(identity(vm, object)? | (1 << 41)));
     }
+    if key.as_small_bigint().is_some() {
+        return Ok(mix(key.bits()));
+    }
+    if key.is_bigint() {
+        let number = vm.read_bigint(key)?;
+        let start = u64::from(number.negative);
+        let limbs = number.limbs.iter();
+        return Ok(limbs.fold(start, |hash, &limb| mix(hash ^ u64::from(limb))));
+    }
     let tag = if key.is_undefined() {
         1
     } else if key.is_null() {
@@ -156,8 +165,8 @@ fn find_hashed(vm: &mut Vm, store: ObjRef, key: Value, hash: u64) -> VmResult<Op
     let buckets = vm.heap.elements_from(vm.heap.object(buckets)?, 0)?;
     let bucket = hash as usize & buckets.len().wrapping_sub(1);
     let mut entry = buckets.get(bucket).and_then(|entry| entry.as_number());
-    // Only strings and BigInts need more than a look at the two values.
-    let by_text = key.as_string().is_some() || key.as_bigint().is_some();
+    // Only strings and large BigInts need more than a look at the two values.
+    let by_text = key.as_string().is_some() || key.bigint_object().is_some();
     let number = key.as_number();
     while let Some(index) = entry.filter(|&entry| entry >= 0.0) {
         let index = index as usize;

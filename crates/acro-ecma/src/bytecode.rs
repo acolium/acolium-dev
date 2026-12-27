@@ -668,6 +668,7 @@ pub struct Handler {
 #[derive(Clone, Debug)]
 pub enum Constant {
     Number(f64),
+    BigInt(crate::value::SmallBigInt),
     String(crate::string::JsStr),
 }
 

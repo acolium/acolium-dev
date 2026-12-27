@@ -323,17 +323,11 @@ pub(crate) fn decode(vm: &mut Vm, element: Element, raw: [u8; 8]) -> VmResult<Va
     if let Some(number) = decode_number(element, raw) {
         return Ok(Value::number(number));
     }
-    if element == Element::BigUint64 {
-        return vm.bigint_value(&BigNum::from_u64(u64::from_le_bytes(raw)));
-    }
-    let value = i64::from_le_bytes(raw);
-    let magnitude = BigNum::from_u64(value.unsigned_abs());
-    let number = if value < 0 {
-        magnitude.negate()
+    vm.bigint_from_i128(if element == Element::BigUint64 {
+        i128::from(u64::from_le_bytes(raw))
     } else {
-        magnitude
-    };
-    vm.bigint_value(&number)
+        i128::from(i64::from_le_bytes(raw))
+    })
 }
 
 /// The bytes of a number as `element`, which is not a BigInt type, stores it.

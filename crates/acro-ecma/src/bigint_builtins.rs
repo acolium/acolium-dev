@@ -14,7 +14,7 @@ const MAX_BITS: u64 = 1 << 30;
 /// BigInt is a SyntaxError.
 pub(crate) fn to_bigint(vm: &mut Vm, value: Value) -> VmResult<BigNum> {
     let primitive = vm.convert_to_primitive(value, "number")?;
-    if primitive.as_bigint().is_some() {
+    if primitive.is_bigint() {
         return vm.read_bigint(primitive);
     }
     if let Some(boolean) = primitive.as_bool() {
@@ -80,7 +80,19 @@ fn to_index(vm: &mut Vm, value: Value) -> VmResult<u64> {
 /// BigInt.asIntN and BigInt.asUintN: the BigInt of `value` modulo 2^bits.
 pub(crate) fn as_int_n(vm: &mut Vm, args: &[Value], signed: bool) -> VmResult<Value> {
     let bits = to_index(vm, arg(args, 0))?;
-    let value = to_bigint(vm, arg(args, 1))?;
+    let value = arg(args, 1);
+    if value.is_bigint() && (1..=64).contains(&bits) {
+        if let Some(short) = vm.bigint_i128(value)? {
+            let modulus = 1i128 << bits;
+            let low = short & (modulus - 1);
+            return vm.bigint_from_i128(if signed && low >= modulus / 2 {
+                low - modulus
+            } else {
+                low
+            });
+        }
+    }
+    let value = to_bigint(vm, value)?;
     let length = value.bit_length();
     let result = if signed {
         if bits == 0 {
@@ -102,12 +114,12 @@ pub(crate) fn as_int_n(vm: &mut Vm, args: &[Value], signed: bool) -> VmResult<Va
 
 /// The BigInt a receiver holds, as a primitive or in a wrapper.
 fn this_bigint(vm: &mut Vm, this: Value, method: &str) -> VmResult<Value> {
-    if this.as_bigint().is_some() {
+    if this.is_bigint() {
         return Ok(this);
     }
     if let Some(object) = this.as_object() {
         let wrapped = vm.heap.object(object)?.kind.wrapped_value();
-        if let Some(value) = wrapped.filter(|value| value.as_bigint().is_some()) {
+        if let Some(value) = wrapped.filter(|value| value.is_bigint()) {
             return Ok(value);
         }
     }

@@ -8537,9 +8537,12 @@ fn dispatch_native(
             } else {
                 // A BigInt argument converts to the nearest number, as ToNumeric's result does.
                 let numeric = vm.coerce_numeric(arg(args, 0))?;
-                match numeric.as_bigint() {
-                    Some(_) => vm.read_bigint(numeric)?.to_f64(),
-                    None => numeric.as_number().unwrap_or(f64::NAN),
+                if let Some(small) = numeric.as_small_bigint() {
+                    small as f64
+                } else if numeric.is_bigint() {
+                    vm.read_bigint(numeric)?.to_f64()
+                } else {
+                    numeric.as_number().unwrap_or(f64::NAN)
                 }
             };
             if !construct {

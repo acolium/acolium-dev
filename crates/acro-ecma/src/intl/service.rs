@@ -372,7 +372,7 @@ pub(super) fn numeric_of(number: f64) -> Numeric {
 /// ToIntlMathematicalValue.
 pub(super) fn to_numeric(vm: &mut Vm, value: Value) -> VmResult<Numeric> {
     let primitive = vm.convert_to_primitive(value, "number")?;
-    if primitive.as_bigint().is_some() {
+    if primitive.is_bigint() {
         let text = vm.read_bigint(primitive)?.to_string_radix(10);
         return Ok(Decimal::parse(&text).map_or(Numeric::NaN, Numeric::Finite));
     }

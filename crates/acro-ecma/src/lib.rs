@@ -995,7 +995,7 @@ impl Runtime {
             let text = self.vm.heap.flat(string).map_err(Self::map_fault)?;
             return Ok(Completion::String(text.to_rust_string()));
         }
-        if value.as_bigint().is_some() {
+        if value.is_bigint() {
             let number = self.vm.read_bigint(value).map_err(|error| match error {
                 Exn::OutOfMemory => EvalError::OutOfMemory,
                 Exn::Interrupted(reason) => EvalError::Interrupted(reason),
@@ -1121,6 +1121,7 @@ fn register_codes(
         for constant in template.constants {
             constants.push(match constant {
                 Constant::Number(number) => Value::number(number),
+                Constant::BigInt(number) => Value::small_bigint(number),
                 Constant::String(string) => match vm.heap.alloc_string(string) {
                     Ok(handle) => Value::string(handle),
                     Err(fault) => {

@@ -18,6 +18,7 @@ use crate::error::{InterruptReason, SourceError, SourceErrorKind};
 use crate::heap::{Atom, AtomTable};
 use crate::parser::StackGuard;
 use crate::string::{FastHasher, FastMap, JsStr};
+use crate::value::{SmallBigInt, Value};
 use crate::vm::Cancellation;
 
 mod emit;
@@ -1716,13 +1717,19 @@ impl Compiler<'_> {
             self.emit(Instr::LdaSmi(value as i32));
             return Ok(());
         }
+        self.shared_constant(value.to_bits(), Constant::Number(value), pos)
+    }
+
+    /// Loads a constant that has no heap storage, which is added on first use. `bits` are those of
+    /// its value.
+    fn shared_constant(&mut self, bits: u64, constant: Constant, pos: Pos) -> CResult<()> {
         let state = self.f();
-        let index = if let Some(&index) = state.number_constants.get(&value.to_bits()) {
+        let index = if let Some(&index) = state.number_constants.get(&bits) {
             index
         } else {
             let index = u32::try_from(state.constants.len()).map_err(|_| too_large(pos))?;
-            state.constants.push(Constant::Number(value));
-            state.number_constants.insert(value.to_bits(), index);
+            state.constants.push(constant);
+            state.number_constants.insert(bits, index);
             index
         };
         self.load_constant(index);
@@ -1752,12 +1759,16 @@ impl Compiler<'_> {
         Ok(())
     }
 
-    /// A BigInt literal: its decimal digits are a string constant, which `BigIntLiteral` turns into
-    /// a value on each evaluation. Code constants cannot hold objects, and a BigInt is one.
+    /// A BigInt literal. A small one is a constant. Code constants cannot hold objects, and a
+    /// larger BigInt is one, so its decimal digits are a string constant, which `BigIntLiteral`
+    /// turns into a value on each evaluation.
     fn bigint(&mut self, digits: &str, pos: Pos) -> CResult<()> {
+        if let Some(small) = digits.parse().ok().and_then(SmallBigInt::new) {
+            let bits = Value::small_bigint(small).bits();
+            return self.shared_constant(bits, Constant::BigInt(small), pos);
+        }
         let units: Rc<[u16]> = digits.encode_utf16().collect::<Vec<u16>>().into();
-        let index = self.string_constant(&units, pos)?;
-        self.emit(Instr::LdaConst(index));
+        self.string(&units, pos)?;
         self.emit(Instr::BigIntLiteral);
         Ok(())
     }

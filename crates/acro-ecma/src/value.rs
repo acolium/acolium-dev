@@ -11,6 +11,8 @@ const TAG_STRING: u64 = 0xFFFB;
 const TAG_SYMBOL: u64 = 0xFFFC;
 /// A BigInt. Its payload is the handle of a heap object holding the sign and the limbs.
 const TAG_BIGINT: u64 = 0xFFFD;
+/// A BigInt whose value is the payload, in two's complement. Every BigInt that fits is held so.
+const TAG_SMALL_BIGINT: u64 = 0xFFFE;
 const FIRST_TAG: u64 = TAG_SPECIAL;
 const CANONICAL_NAN: u64 = 0x7FF8_0000_0000_0000;
 
@@ -25,6 +27,25 @@ const SPECIAL_HOLE: u64 = 4;
 pub struct Value(u64);
 
 const _: () = assert!(core::mem::size_of::<Value>() == 8);
+
+/// An integer that a BigInt value holds without a heap object: one of 48 bits with its sign.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SmallBigInt(i64);
+
+impl SmallBigInt {
+    const BITS: u32 = 48;
+
+    #[inline]
+    #[must_use]
+    pub const fn new(value: i64) -> Option<Self> {
+        let unused = i64::BITS - Self::BITS;
+        if (value << unused) >> unused == value {
+            Some(Self(value))
+        } else {
+            None
+        }
+    }
+}
 
 /// Index of a heap object.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -121,10 +142,37 @@ impl Value {
         Self::tagged(TAG_SYMBOL, atom as u64)
     }
 
-    /// The BigInt object of a BigInt value.
     #[inline]
     #[must_use]
-    pub const fn as_bigint(self) -> Option<ObjRef> {
+    pub const fn is_bigint(self) -> bool {
+        matches!(self.tag(), TAG_BIGINT | TAG_SMALL_BIGINT)
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn small_bigint(value: SmallBigInt) -> Self {
+        Self::tagged(
+            TAG_SMALL_BIGINT,
+            value.0 as u64 & ((1 << SmallBigInt::BITS) - 1),
+        )
+    }
+
+    /// The value of a BigInt that has no heap object.
+    #[inline]
+    #[must_use]
+    pub const fn as_small_bigint(self) -> Option<i64> {
+        if self.tag() == TAG_SMALL_BIGINT {
+            let unused = i64::BITS - SmallBigInt::BITS;
+            Some((self.0 << unused) as i64 >> unused)
+        } else {
+            None
+        }
+    }
+
+    /// The heap object of a BigInt that is too large for the value.
+    #[inline]
+    #[must_use]
+    pub const fn bigint_object(self) -> Option<ObjRef> {
         if self.tag() == TAG_BIGINT {
             Some(ObjRef(self.0 as u32))
         } else {
@@ -210,6 +258,10 @@ impl core::fmt::Debug for Value {
             formatter.write_str("Hole")
         } else if let Some(atom) = self.as_symbol() {
             write!(formatter, "Symbol({atom})")
+        } else if let Some(number) = self.as_small_bigint() {
+            write!(formatter, "BigInt({number})")
+        } else if let Some(object) = self.bigint_object() {
+            write!(formatter, "BigIntObject({})", object.0)
         } else {
             write!(formatter, "Bool({})", self.0 == Self::TRUE.0)
         }
@@ -260,5 +312,23 @@ mod tests {
         assert_eq!(Value::object(ObjRef(9)).as_object(), Some(ObjRef(9)));
         assert_eq!(Value::string(StrRef(9)).as_string(), Some(StrRef(9)));
         assert_eq!(Value::object(ObjRef(9)).as_string(), None);
+    }
+
+    #[test]
+    fn small_bigints_keep_their_sign_and_range() {
+        let limit = 1_i64 << 47;
+        for number in [0, 1, -1, 1 << 32, -(1 << 32), limit - 1, -limit] {
+            let value = SmallBigInt::new(number).map(Value::small_bigint);
+            assert_eq!(value.and_then(Value::as_small_bigint), Some(number));
+            let value = value.unwrap_or(Value::UNDEFINED);
+            assert!(value.is_bigint() && !value.is_number());
+            assert_eq!((value.bigint_object(), value.as_object()), (None, None));
+            assert_eq!((value.as_string(), value.as_symbol()), (None, None));
+        }
+        for number in [limit, -limit - 1, i64::MAX, i64::MIN] {
+            assert_eq!(SmallBigInt::new(number), None);
+        }
+        let large = Value::bigint(ObjRef(3));
+        assert!(large.is_bigint() && large.as_small_bigint().is_none());
     }
 }

@@ -619,7 +619,7 @@ impl Serializer {
         out: &mut Vec<u16>,
     ) -> VmResult<bool> {
         let mut value = vm.get_by_key(holder, key)?;
-        if value.as_object().is_some() || value.as_bigint().is_some() {
+        if value.as_object().is_some() || value.is_bigint() {
             let to_json = vm.get_by_key(value, Key::Atom(self.to_json))?;
             if vm.is_callable(to_json) {
                 let name = key_value(vm, key)?;
@@ -664,7 +664,7 @@ impl Serializer {
             append_quoted_jsstr(&text, out);
             return Ok(true);
         }
-        if value.as_bigint().is_some() {
+        if value.is_bigint() {
             return Err(vm.throw_error(
                 crate::vm::ErrorKind::Type,
                 "Do not know how to serialize a BigInt",

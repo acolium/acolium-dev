@@ -589,14 +589,63 @@ impl crate::vm::Vm {
         &mut self,
         number: &BigNum,
     ) -> crate::vm::VmResult<crate::value::Value> {
+        // At most 64 bits, so there is no i128 that this does not fit.
+        if let Some(magnitude) = small_magnitude(number) {
+            let magnitude = i128::from(magnitude);
+            let small = if number.negative {
+                -magnitude
+            } else {
+                magnitude
+            };
+            return self.bigint_from_i128(small);
+        }
         let object = self.heap.alloc_bigint(number.negative, &number.limbs)?;
         Ok(crate::value::Value::bigint(object))
     }
 
+    /// A BigInt value holding `number`.
+    pub(crate) fn bigint_from_i128(
+        &mut self,
+        number: i128,
+    ) -> crate::vm::VmResult<crate::value::Value> {
+        use crate::value::{SmallBigInt, Value};
+        if let Some(small) = i64::try_from(number).ok().and_then(SmallBigInt::new) {
+            return Ok(Value::small_bigint(small));
+        }
+        let magnitude = number.unsigned_abs();
+        let limbs = [0, 32, 64, 96].map(|shift| (magnitude >> shift) as u32);
+        let count = limbs.iter().rposition(|&limb| limb != 0).unwrap_or(0) + 1;
+        let object = self.heap.alloc_bigint(number < 0, &limbs[..count])?;
+        Ok(Value::bigint(object))
+    }
+
+    /// The value of a BigInt whose magnitude is below 2^126, and `None` for a larger one.
+    #[inline]
+    pub(crate) fn bigint_i128(
+        &self,
+        value: crate::value::Value,
+    ) -> crate::vm::VmResult<Option<i128>> {
+        if let Some(small) = value.as_small_bigint() {
+            return Ok(Some(i128::from(small)));
+        }
+        match value.bigint_object() {
+            Some(object) => Ok(self.heap.bigint_i128(object)?),
+            None => Err(crate::vm::Exn::Internal("bigint operand")),
+        }
+    }
+
     /// The number a BigInt value holds. `value` must be a BigInt.
     pub(crate) fn read_bigint(&self, value: crate::value::Value) -> crate::vm::VmResult<BigNum> {
+        if let Some(small) = value.as_small_bigint() {
+            let magnitude = BigNum::from_u64(small.unsigned_abs());
+            return Ok(if small < 0 {
+                magnitude.negate()
+            } else {
+                magnitude
+            });
+        }
         let object = value
-            .as_bigint()
+            .bigint_object()
             .ok_or(crate::vm::Exn::Internal("bigint operand"))?;
         let (negative, limbs) = self.heap.bigint_limbs(object)?;
         Ok(BigNum { negative, limbs })
@@ -607,11 +656,11 @@ impl crate::vm::Vm {
         &mut self,
         value: crate::value::Value,
     ) -> crate::vm::VmResult<crate::value::Value> {
-        if value.as_bigint().is_some() {
+        if value.is_bigint() {
             return Ok(value);
         }
         let primitive = self.convert_to_primitive(value, "number")?;
-        if primitive.as_bigint().is_some() {
+        if primitive.is_bigint() {
             return Ok(primitive);
         }
         Ok(crate::value::Value::number(self.coerce_number(primitive)?))
@@ -698,6 +747,41 @@ fn number_op(op: NumericOp, a: f64, b: f64) -> f64 {
     }
 }
 
+/// The BigInt an operator gives for two operands of magnitude below 2^126. `None` leaves an error
+/// or a result that may be too large for this to the general way.
+fn short_op(op: NumericOp, a: i128, b: i128) -> Option<i128> {
+    match op {
+        NumericOp::Add => Some(a + b),
+        NumericOp::Sub => Some(a - b),
+        NumericOp::Mul => a.checked_mul(b),
+        NumericOp::Div => match (i64::try_from(a), i64::try_from(b)) {
+            // Division of 64 bits is one instruction.
+            (Ok(a), Ok(b)) => a.checked_div(b).map(i128::from),
+            _ => a.checked_div(b),
+        },
+        NumericOp::Mod => match (i64::try_from(a), i64::try_from(b)) {
+            (Ok(a), Ok(b)) => a.checked_rem(b).map(i128::from),
+            _ => a.checked_rem(b),
+        },
+        NumericOp::BitAnd => Some(a & b),
+        NumericOp::BitOr => Some(a | b),
+        NumericOp::BitXor => Some(a ^ b),
+        NumericOp::Shl => shifted(a, b),
+        NumericOp::Shr => shifted(a, -b),
+        NumericOp::Exp | NumericOp::UShr => None,
+    }
+}
+
+/// `a` times 2^`places`, rounded down.
+fn shifted(a: i128, places: i128) -> Option<i128> {
+    if places <= 0 {
+        return Some(a >> places.unsigned_abs().min(127));
+    }
+    let places = u32::try_from(places).ok()?;
+    let used = i128::BITS - a.unsigned_abs().leading_zeros();
+    (places < i128::BITS && used + places < i128::BITS).then(|| a << places)
+}
+
 /// The magnitude of a BigInt when it fits in 64 bits.
 fn small_magnitude(value: &BigNum) -> Option<u64> {
     match value.limbs.len() {
@@ -724,11 +808,16 @@ impl crate::vm::Vm {
         if let (Some(a), Some(b)) = (left.as_number(), right.as_number()) {
             return Ok(Value::number(number_op(op, a, b)));
         }
-        if left.as_bigint().is_none() || right.as_bigint().is_none() {
+        if !left.is_bigint() || !right.is_bigint() {
             return Err(self.throw_error(
                 ErrorKind::Type,
                 "Cannot mix BigInt and other types, use explicit conversions",
             ));
+        }
+        if let (Some(a), Some(b)) = (self.bigint_i128(left)?, self.bigint_i128(right)?) {
+            if let Some(result) = short_op(op, a, b) {
+                return self.bigint_from_i128(result);
+            }
         }
         let a = self.read_bigint(left)?;
         let b = self.read_bigint(right)?;
@@ -805,6 +894,14 @@ impl crate::vm::Vm {
                 NumericUnary::BitNot => f64::from(!crate::string::to_int32(number)),
             }));
         }
+        if let Some(short) = self.bigint_i128(value)? {
+            return self.bigint_from_i128(match op {
+                NumericUnary::Negate => -short,
+                NumericUnary::Increment => short + 1,
+                NumericUnary::Decrement => short - 1,
+                NumericUnary::BitNot => !short,
+            });
+        }
         let big = self.read_bigint(value)?;
         let result = match op {
             NumericUnary::Negate => big.negate(),
@@ -813,5 +910,58 @@ impl crate::vm::Vm {
             NumericUnary::BitNot => big.bit_not(),
         };
         self.bigint_value(&result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::BigNum;
+
+    #[test]
+    fn short_operators_agree_with_the_general_ones() {
+        use super::{NumericOp, short_op};
+        fn big(value: i128) -> BigNum {
+            let magnitude = value.unsigned_abs();
+            let limbs = [0, 32, 64, 96].map(|shift| (magnitude >> shift) as u32);
+            BigNum::from_parts(value < 0, limbs.to_vec())
+        }
+        let mut values = vec![0, 3, 10, 1_000_000_007];
+        for power in [1, 31, 32, 33, 47, 48, 63, 64, 65, 95, 96, 125] {
+            values.extend([(1i128 << power) - 1, 1 << power, (1 << power) + 1]);
+        }
+        values.retain(|value| *value < 1 << 126);
+        values.extend(values.clone().iter().map(|value| -value));
+        for &a in &values {
+            for &b in &values {
+                let (x, y) = (big(a), big(b));
+                let general = [
+                    (NumericOp::Add, Some(x.add(&y))),
+                    (NumericOp::Sub, Some(x.sub(&y))),
+                    (NumericOp::Mul, Some(x.mul(&y))),
+                    (NumericOp::Div, x.divrem(&y).map(|parts| parts.0)),
+                    (NumericOp::Mod, x.divrem(&y).map(|parts| parts.1)),
+                    (NumericOp::BitAnd, Some(x.bit_and(&y))),
+                    (NumericOp::BitOr, Some(x.bit_or(&y))),
+                    (NumericOp::BitXor, Some(x.bit_xor(&y))),
+                ];
+                for (op, expected) in general {
+                    if let Some(short) = short_op(op, a, b) {
+                        assert_eq!(Some(big(short)), expected, "{a} {op:?} {b}");
+                    } else {
+                        // The remainder of the least i64 and -1 also takes the general way.
+                        let small = expected.is_some_and(|number| number.bit_length() < 63);
+                        assert!(!small || op == NumericOp::Mod && b == -1);
+                    }
+                }
+                if (0..200).contains(&b) {
+                    let places = b as u64;
+                    if let Some(short) = short_op(NumericOp::Shl, a, b) {
+                        assert_eq!(big(short), x.shl(places), "{a} << {b}");
+                    }
+                    let short = short_op(NumericOp::Shr, a, b).map(big);
+                    assert_eq!(short, Some(x.shr(places)), "{a} >> {b}");
+                }
+            }
+        }
     }
 }

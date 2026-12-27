@@ -1051,7 +1051,7 @@ impl Forwarding {
     fn value(&self, value: Value) -> Value {
         if let Some(object) = value.as_object() {
             Value::object(ObjRef(self.handle(object.0)))
-        } else if let Some(bigint) = value.as_bigint() {
+        } else if let Some(bigint) = value.bigint_object() {
             Value::bigint(ObjRef(self.handle(bigint.0)))
         } else if let Some(string) = value.as_string() {
             Value::string(self.string(string))
@@ -1147,7 +1147,7 @@ struct Marker {
 impl Marker {
     #[inline]
     fn value(&mut self, value: Value) {
-        if let Some(object) = value.as_object().or(value.as_bigint()) {
+        if let Some(object) = value.as_object().or(value.bigint_object()) {
             self.handle(object.0);
         } else if let Some(string) = value.as_string() {
             self.strings.insert(string.0 as usize);
@@ -3498,6 +3498,23 @@ impl Heap {
         }
         self.object_mut(number)?.elem_len = count;
         Ok(number)
+    }
+
+    /// The value of a BigInt whose magnitude is below 2^126, so that a sum of two of them fits.
+    pub(crate) fn bigint_i128(&self, number: ObjRef) -> HeapResult<Option<i128>> {
+        let object = self.object(number)?;
+        let Kind::BigInt { negative } = object.kind else {
+            return Err(Fault::Internal("bigint kind"));
+        };
+        let start = object.elems as usize;
+        let magnitude = match self.words.get(start..start + object.elem_len as usize) {
+            Some(&[]) => 0,
+            Some(&[low]) => i128::from(low),
+            Some(&[low, high]) if high < 1 << 62 => i128::from(high) << 64 | i128::from(low),
+            Some(_) => return Ok(None),
+            None => return Err(Fault::Internal("limb out of range")),
+        };
+        Ok(Some(if negative { -magnitude } else { magnitude }))
     }
 
     /// The limbs of a BigInt and whether it is negative.
