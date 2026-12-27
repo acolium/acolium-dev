@@ -5874,6 +5874,35 @@ fn array_iterator_step(vm: &mut Vm, this: Value) -> VmResult<Option<Value>> {
     array_of_values(vm, &[key, element]).map(Some)
 }
 
+/// Appends to the array `target` the values that `iterator`, whose `next` method is `next`, has
+/// left before a hole or its end, if it is an iterator over the values of an Array. No script runs
+/// for any of them.
+pub(crate) fn append_plain_array(
+    vm: &mut Vm,
+    iterator: Value,
+    next: Value,
+    target: Value,
+) -> VmResult<()> {
+    if !is_native_value(vm, next, Native::ArrayIteratorNext) {
+        return Ok(());
+    }
+    let Some(walk) = walk_of(vm, iterator, OVER_ARRAY)?.filter(|walk| walk.kind == 0) else {
+        return Ok(());
+    };
+    let (Some(source), Some(target)) = (walk.target.as_object(), target.as_object()) else {
+        return Ok(());
+    };
+    if vm.heap.object(source)?.kind != Kind::Array || walk.index >= f64::from(u32::MAX) {
+        return Ok(());
+    }
+    let start = walk.index as u32;
+    let count = vm.heap.append_values(target, source, start)?;
+    vm.charge_native_work(u64::from(count))?;
+    let index = Value::number(f64::from(start) + f64::from(count));
+    vm.heap.set_slot_value(walk.iterator, 1, index)?;
+    Ok(())
+}
+
 /// The target of a Reflect method, which must be an object.
 fn reflect_object(vm: &mut Vm, value: Value) -> VmResult<ObjRef> {
     value

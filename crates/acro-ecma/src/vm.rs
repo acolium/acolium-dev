@@ -1402,6 +1402,7 @@ impl Vm {
         let next = self.iterator_next_method(iterator)?;
         self.gc_inhibit += 1;
         let result = self.with_roots(&[iterator, next, target], |vm, at| {
+            crate::builtins::append_plain_array(vm, iterator, next, target)?;
             while let Some(value) =
                 vm.iterator_step(vm.native_roots[at], vm.native_roots[at + 1])?
             {

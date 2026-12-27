@@ -3453,6 +3453,34 @@ impl Heap {
         Ok(())
     }
 
+    /// Appends to the array `target` the elements of `source` from `start` up to its first hole,
+    /// and returns how many these are. `target` has no indices among its named properties.
+    pub(crate) fn append_values(
+        &mut self,
+        target: ObjRef,
+        source: ObjRef,
+        start: u32,
+    ) -> HeapResult<u32> {
+        let from = *self.object(source)?;
+        let values = self.elements_from(&from, start)?;
+        let count = values
+            .iter()
+            .position(|value| value.is_hole())
+            .unwrap_or(values.len()) as u32;
+        let len = Self::element_len(self.object(target)?);
+        let new_len = len.checked_add(count).ok_or(Fault::OutOfMemory)?;
+        // Most literals with a spread have a few values more.
+        let more = new_len.saturating_add(new_len / 8 + 2);
+        self.reserve_element_capacity(target, more)
+            .or_else(|_| self.reserve_element_capacity(target, new_len))?;
+        // The run of the source has not moved, nor has its record.
+        let first = (from.elems + start) as usize;
+        let to = (self.object(target)?.elems + len) as usize;
+        self.elems.copy_within(first..first + count as usize, to);
+        self.object_mut(target)?.elem_len = new_len;
+        Ok(count)
+    }
+
     /// Low-level dense element storage. Unlike set_element, this does not
     /// synchronize mapped Arguments bindings; callers must prove that their
     /// receiver is an ordinary Array with no such mapping.
