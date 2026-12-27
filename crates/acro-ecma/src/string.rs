@@ -7,9 +7,103 @@
 use core::fmt::Write as _;
 use core::hash::{BuildHasherDefault, Hasher};
 
+/// The bytes of a Latin-1 string. Short ones, which most names and pieces of text are, stay in
+/// the record of the string, so that they need no allocation.
+#[derive(Clone)]
+pub struct Latin1(Bytes);
+
+const SHORT_BYTES: usize = 22;
+
+#[derive(Clone)]
+enum Bytes {
+    Short { len: u8, bytes: [u8; SHORT_BYTES] },
+    Long(Box<[u8]>),
+}
+
+const _: () = assert!(core::mem::size_of::<JsStr>() == 24);
+
+impl Latin1 {
+    /// The parts one after the other.
+    pub(crate) fn join(parts: &[&[u8]]) -> Self {
+        let len = parts.iter().map(|part| part.len()).sum();
+        if len > SHORT_BYTES {
+            let mut bytes = Vec::with_capacity(len);
+            for part in parts {
+                bytes.extend_from_slice(part);
+            }
+            return Self(Bytes::Long(bytes.into()));
+        }
+        let mut bytes = [0; SHORT_BYTES];
+        let mut at = 0;
+        for part in parts {
+            bytes[at..at + part.len()].copy_from_slice(part);
+            at += part.len();
+        }
+        Self(Bytes::Short {
+            len: len as u8,
+            bytes,
+        })
+    }
+
+    /// The bytes that are outside the record.
+    fn allocated_bytes(&self) -> usize {
+        match &self.0 {
+            Bytes::Short { .. } => 0,
+            Bytes::Long(bytes) => bytes.len(),
+        }
+    }
+}
+
+impl core::ops::Deref for Latin1 {
+    type Target = [u8];
+
+    #[inline]
+    fn deref(&self) -> &[u8] {
+        match &self.0 {
+            Bytes::Short { len, bytes } => &bytes[..usize::from(*len).min(SHORT_BYTES)],
+            Bytes::Long(bytes) => bytes,
+        }
+    }
+}
+
+impl From<&[u8]> for Latin1 {
+    fn from(bytes: &[u8]) -> Self {
+        Self::join(&[bytes])
+    }
+}
+
+impl From<Vec<u8>> for Latin1 {
+    fn from(bytes: Vec<u8>) -> Self {
+        if bytes.len() > SHORT_BYTES {
+            return Self(Bytes::Long(bytes.into()));
+        }
+        Self::join(&[&bytes])
+    }
+}
+
+impl Default for Latin1 {
+    fn default() -> Self {
+        Self::join(&[])
+    }
+}
+
+impl PartialEq for Latin1 {
+    fn eq(&self, other: &Self) -> bool {
+        **self == **other
+    }
+}
+
+impl Eq for Latin1 {}
+
+impl core::fmt::Debug for Latin1 {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        (**self).fmt(formatter)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum JsStr {
-    Latin1(Box<[u8]>),
+    Latin1(Latin1),
     Utf16(Box<[u16]>),
 }
 
@@ -17,7 +111,15 @@ impl JsStr {
     #[must_use]
     pub fn from_units(units: &[u16]) -> Self {
         if units.iter().all(|&unit| unit < 256) {
-            Self::Latin1(units.iter().map(|&unit| unit as u8).collect())
+            if units.len() <= SHORT_BYTES {
+                let mut bytes = [0; SHORT_BYTES];
+                for (byte, &unit) in bytes.iter_mut().zip(units) {
+                    *byte = unit as u8;
+                }
+                return Self::Latin1(bytes[..units.len()].into());
+            }
+            let bytes: Vec<u8> = units.iter().map(|&unit| unit as u8).collect();
+            Self::Latin1(bytes.into())
         } else {
             Self::Utf16(units.into())
         }
@@ -58,7 +160,7 @@ impl JsStr {
     #[must_use]
     pub fn payload_bytes(&self) -> usize {
         match self {
-            Self::Latin1(bytes) => bytes.len(),
+            Self::Latin1(bytes) => bytes.allocated_bytes(),
             Self::Utf16(units) => units.len() * 2,
         }
     }
@@ -73,12 +175,7 @@ impl JsStr {
     #[must_use]
     pub fn concat(&self, other: &Self) -> Self {
         match (self, other) {
-            (Self::Latin1(left), Self::Latin1(right)) => {
-                let mut bytes = Vec::with_capacity(left.len() + right.len());
-                bytes.extend_from_slice(left);
-                bytes.extend_from_slice(right);
-                Self::Latin1(bytes.into())
-            }
+            (Self::Latin1(left), Self::Latin1(right)) => Self::Latin1(Latin1::join(&[left, right])),
             _ => {
                 let mut units = Vec::with_capacity(self.len() + other.len());
                 self.push_units_to(&mut units);
@@ -126,6 +223,9 @@ impl JsStr {
         match self {
             Self::Latin1(bytes) => {
                 let part = bytes.get(from..to)?;
+                if part.len() <= SHORT_BYTES {
+                    return Some(Self::Latin1(part.into()));
+                }
                 let mut copy = Vec::new();
                 copy.try_reserve_exact(part.len()).ok()?;
                 copy.extend_from_slice(part);
@@ -150,7 +250,7 @@ impl JsStr {
     #[must_use]
     pub fn cmp_units(&self, other: &Self) -> core::cmp::Ordering {
         match (self, other) {
-            (Self::Latin1(left), Self::Latin1(right)) => left.cmp(right),
+            (Self::Latin1(left), Self::Latin1(right)) => (**left).cmp(right),
             _ => {
                 let length = self.len().min(other.len());
                 for index in 0..length {
@@ -395,7 +495,7 @@ impl core::hash::Hash for dyn Text + '_ {
 impl core::hash::Hash for JsStr {
     fn hash<H: Hasher>(&self, state: &mut H) {
         match self {
-            Self::Latin1(bytes) => bytes.hash(state),
+            Self::Latin1(bytes) => (**bytes).hash(state),
             Self::Utf16(units) => units.hash(state),
         }
     }
@@ -489,10 +589,7 @@ impl JsStr {
                 } else {
                     (&**own, text)
                 };
-                let mut bytes = Vec::with_capacity(len);
-                bytes.extend_from_slice(first);
-                bytes.extend_from_slice(last);
-                Self::Latin1(bytes.into())
+                Self::Latin1(Latin1::join(&[first, last]))
             }
             Self::Utf16(own) => {
                 let wide = text.iter().map(|&byte| u16::from(byte));
@@ -986,6 +1083,30 @@ mod tests {
         ];
         for (value, expected) in cases {
             assert_eq!(number_to_string(value), expected, "{value:e}");
+        }
+    }
+
+    #[test]
+    fn short_text_is_in_the_record() {
+        for len in [0, 1, SHORT_BYTES - 1, SHORT_BYTES, SHORT_BYTES + 1, 100] {
+            let text: String = (0..len)
+                .map(|at| char::from(b'a' + (at % 26) as u8))
+                .collect();
+            let allocated = if len > SHORT_BYTES { len } else { 0 };
+            let units: Vec<u16> = text.encode_utf16().collect();
+            let (start, end) = text.as_bytes().split_at(len / 3);
+            for made in [
+                JsStr::from_str_lossless(&text),
+                JsStr::from_units(&units),
+                JsStr::Latin1(text.as_bytes().to_vec().into()),
+                JsStr::Latin1(start.into()).concat(&JsStr::Latin1(end.into())),
+                JsStr::Latin1(start.into()).with_ascii(end, false),
+                JsStr::Latin1(end.into()).with_ascii(start, true),
+            ] {
+                assert_eq!(made, JsStr::from_str_lossless(&text));
+                assert_eq!((made.len(), made.payload_bytes()), (len, allocated));
+                assert_eq!(made.to_rust_string(), text);
+            }
         }
     }
 

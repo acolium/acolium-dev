@@ -2098,7 +2098,7 @@ impl Heap {
         self.flatten(handle)?;
         match self.strings.get_mut(handle.0 as usize) {
             Some(StrEntry::Flat(text)) => {
-                Ok(core::mem::replace(text, JsStr::Latin1(Box::default())))
+                Ok(core::mem::replace(text, JsStr::Latin1(Default::default())))
             }
             _ => Err(Fault::Internal("flat string")),
         }

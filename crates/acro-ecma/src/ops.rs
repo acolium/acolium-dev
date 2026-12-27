@@ -153,7 +153,7 @@ impl Vm {
         if !known.is_undefined() {
             return Ok(known);
         }
-        let string = self.alloc_string_value(JsStr::Latin1([unit as u8].into()))?;
+        let string = self.alloc_string_value(JsStr::Latin1([unit as u8][..].into()))?;
         self.unit_strings[index] = string;
         Ok(string)
     }

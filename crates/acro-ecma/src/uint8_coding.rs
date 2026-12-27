@@ -444,7 +444,7 @@ pub(crate) fn to_hex(vm: &mut Vm, this: Value) -> VmResult<Value> {
         output.push(HEX[usize::from(byte & 15)]);
     }
     vm.charge_native_work((length % 4096) as u64)?;
-    vm.alloc_string_value(JsStr::Latin1(output.into_boxed_slice()))
+    vm.alloc_string_value(JsStr::Latin1(output.into()))
 }
 
 pub(crate) fn to_base64(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
@@ -496,5 +496,5 @@ pub(crate) fn to_base64(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Va
         index += count;
     }
     vm.charge_native_work((length % 4096) as u64)?;
-    vm.alloc_string_value(JsStr::Latin1(output.into_boxed_slice()))
+    vm.alloc_string_value(JsStr::Latin1(output.into()))
 }

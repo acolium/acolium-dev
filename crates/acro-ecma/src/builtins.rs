@@ -1937,7 +1937,7 @@ impl<'h> Builder<'h> {
                 .atoms
                 .name(Atom(candidate))
                 .is_some_and(|text| match text {
-                    JsStr::Latin1(stored) => stored.as_ref() == bytes,
+                    JsStr::Latin1(stored) => **stored == *bytes,
                     JsStr::Utf16(_) => false,
                 })
         {
