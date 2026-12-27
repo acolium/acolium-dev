@@ -3052,7 +3052,6 @@ impl Vm {
             let Some(handle) = current else {
                 break;
             };
-            let record = *self.heap.object(handle)?;
             for key in self.own_keys(handle)? {
                 let atom = match key {
                     Key::Atom(atom) if self.heap.atoms.is_symbol(atom) => continue,
@@ -3076,7 +3075,8 @@ impl Vm {
                 keys.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
                 keys.push(value);
             }
-            current = record.proto().as_object();
+            // A proxy says what its prototype is.
+            current = self.prototype_of_object(handle)?.as_object();
         }
         for (offset, key) in keys.into_iter().rev().enumerate() {
             let index = u32::try_from(offset + 2).map_err(|_| Exn::OutOfMemory)?;
@@ -3183,10 +3183,38 @@ impl Vm {
             if present {
                 return Ok(Some(key));
             }
-            if self.has_property_op(key, object)?.as_bool() == Some(true) {
+            if self.for_in_present(key, object)? {
                 return Ok(Some(key));
             }
         }
+    }
+
+    /// Whether `object` or a prototype still has the property `key`. A proxy is asked for the
+    /// property itself, as it was when the keys were listed: without a `has` trap, `in` would ask
+    /// its target, which need not have a name that the other traps report.
+    fn for_in_present(&mut self, key: Value, object: Value) -> VmResult<bool> {
+        let Some(object) = object.as_object() else {
+            return Ok(false);
+        };
+        let key = self.lookup_key(key, object)?;
+        let mut current = Some(object);
+        for _ in 0..MAX_PROTO_DEPTH {
+            let Some(handle) = current else {
+                return Ok(false);
+            };
+            let present = if self.is_proxy(handle) {
+                crate::builtins::own_descriptor(self, handle, key)?.is_some()
+            } else if let Some(present) = crate::typed_array::has_key(self, handle, key)? {
+                return Ok(present);
+            } else {
+                self.has_own(handle, key)?
+            };
+            if present {
+                return Ok(true);
+            }
+            current = self.prototype_of_object(handle)?.as_object();
+        }
+        Err(self.native_stack_error())
     }
 
     // ------------------------------------------------------------------ keyed access
