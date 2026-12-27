@@ -7374,12 +7374,12 @@ pub(crate) fn bound_length(vm: &mut Vm, target: Value, bound_count: usize) -> Vm
 /// when the target's name is not a string.
 fn bound_name(vm: &mut Vm, target: Value) -> VmResult<Value> {
     let name = vm.get_named_uncached(target, names::NAME)?;
-    let prefix = JsStr::from_str_lossless("bound ");
-    let joined = match name.as_string() {
-        Some(text) => prefix.concat(vm.heap.string(text)?),
-        None => prefix,
-    };
-    vm.alloc_string_value(joined)
+    let prefix = vm.alloc_string_value(JsStr::from_str_lossless("bound "))?;
+    match (prefix.as_string(), name.as_string()) {
+        // Joined as in `+`, so that a chain of bound functions shares the text of its names.
+        (Some(prefix), Some(name)) => Ok(Value::string(vm.heap.concat(prefix, name)?)),
+        _ => Ok(prefix),
+    }
 }
 
 /// Error.prototype.stack uses the Error object's non-inheritable [[ErrorData]]
