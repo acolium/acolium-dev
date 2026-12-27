@@ -720,6 +720,7 @@ impl Vm {
         name: &str,
         resolve_set: &mut Vec<(u32, Name)>,
     ) -> VmResult<Resolution> {
+        self.check_native_stack()?;
         let record = self.module(index)?;
         if record.synthetic {
             return Ok(if name == "default" {
@@ -792,24 +793,23 @@ impl Vm {
 
     /// GetExportedNames(exportStarSet).
     fn exported_names(&self, index: u32, star_set: &mut Vec<u32>) -> VmResult<Vec<Name>> {
-        if star_set.contains(&index) {
-            return Ok(Vec::new());
-        }
-        star_set.push(index);
-        let record = self.module(index)?;
-        let mut names: Vec<Name> = record
-            .local_exports
-            .iter()
-            .chain(&record.indirect_exports)
-            .filter_map(|entry| entry.export_name.clone())
-            .collect();
-        for entry in &record.star_exports {
-            let target = record.loaded[entry.request.unwrap_or(0) as usize];
-            for name in self.exported_names(target, star_set)? {
-                if &*name != "default" && !names.contains(&name) {
-                    names.push(name);
+        let mut names: Vec<Name> = Vec::new();
+        let mut pending = vec![index];
+        while let Some(module) = pending.pop() {
+            if star_set.contains(&module) {
+                continue;
+            }
+            star_set.push(module);
+            let record = self.module(module)?;
+            let own = record.local_exports.iter().chain(&record.indirect_exports);
+            for name in own.filter_map(|entry| entry.export_name.as_ref()) {
+                // A star export leaves out `default`.
+                if module == index || &**name != "default" && !names.contains(name) {
+                    names.push(name.clone());
                 }
             }
+            let stars = record.star_exports.iter().rev();
+            pending.extend(stars.map(|entry| record.loaded[entry.request.unwrap_or(0) as usize]));
         }
         Ok(names)
     }
@@ -901,22 +901,22 @@ impl Vm {
     /// ReadyForSyncExecution: whether the module's graph can be evaluated now without waiting,
     /// because no module of it is being evaluated or has top-level await.
     fn ready_for_sync_execution(&self, index: u32, seen: &mut Vec<u32>) -> VmResult<bool> {
-        if seen.contains(&index) {
-            return Ok(true);
-        }
-        seen.push(index);
-        let record = self.module(index)?;
-        if record.synthetic || self.scc_evaluated(index)? {
-            return Ok(true);
-        }
-        if matches!(record.status, Status::Evaluating | Status::EvaluatingAsync) || record.has_await
-        {
-            return Ok(false);
-        }
-        for &required in &record.loaded {
-            if !self.ready_for_sync_execution(required, seen)? {
+        let mut pending = vec![index];
+        while let Some(index) = pending.pop() {
+            if seen.contains(&index) {
+                continue;
+            }
+            seen.push(index);
+            let record = self.module(index)?;
+            if record.synthetic || self.scc_evaluated(index)? {
+                continue;
+            }
+            if matches!(record.status, Status::Evaluating | Status::EvaluatingAsync)
+                || record.has_await
+            {
                 return Ok(false);
             }
+            pending.extend(record.loaded.iter().rev());
         }
         Ok(true)
     }
@@ -961,22 +961,26 @@ impl Vm {
         seen: &mut Vec<u32>,
         result: &mut Vec<u32>,
     ) -> VmResult<()> {
-        if seen.contains(&index) {
-            return Ok(());
-        }
-        seen.push(index);
-        let record = self.module(index)?;
-        if record.synthetic || record.status == Status::Evaluating || self.scc_evaluated(index)? {
-            return Ok(());
-        }
-        if record.has_await {
-            if !result.contains(&index) {
-                result.push(index);
+        let mut pending = vec![index];
+        while let Some(index) = pending.pop() {
+            if seen.contains(&index) {
+                continue;
             }
-            return Ok(());
-        }
-        for &required in &record.loaded {
-            self.gather_async_dependencies(required, seen, result)?;
+            seen.push(index);
+            let record = self.module(index)?;
+            if record.synthetic
+                || record.status == Status::Evaluating
+                || self.scc_evaluated(index)?
+            {
+                continue;
+            }
+            if record.has_await {
+                if !result.contains(&index) {
+                    result.push(index);
+                }
+                continue;
+            }
+            pending.extend(record.loaded.iter().rev());
         }
         Ok(())
     }
@@ -1253,8 +1257,11 @@ impl Vm {
 
     /// GatherAvailableAncestors.
     fn gather_available_ancestors(&mut self, index: u32, list: &mut Vec<u32>) -> VmResult<()> {
-        let parents = self.module(index)?.async_parents.clone();
-        for parent in parents {
+        // A stack instead of recursion, as the graph can be as deep as it likes. The parents of a
+        // module come before the parents that are left of the module above it.
+        let mut pending = self.module(index)?.async_parents.clone();
+        pending.reverse();
+        while let Some(parent) = pending.pop() {
             if list.contains(&parent) {
                 continue;
             }
@@ -1265,10 +1272,9 @@ impl Vm {
             let record = self.module_mut(parent)?;
             record.pending_async = record.pending_async.saturating_sub(1);
             if record.pending_async == 0 {
-                let has_await = record.has_await;
                 list.push(parent);
-                if !has_await {
-                    self.gather_available_ancestors(parent, list)?;
+                if !record.has_await {
+                    pending.extend(record.async_parents.iter().rev());
                 }
             }
         }
@@ -1330,22 +1336,22 @@ impl Vm {
 
     /// AsyncModuleExecutionRejected.
     pub(crate) fn async_module_rejected(&mut self, index: u32, error: Value) -> VmResult<()> {
-        let record = self.module_mut(index)?;
-        if record.status == Status::Evaluated {
-            return Ok(());
-        }
-        record.error = Some(error);
-        record.status = Status::Evaluated;
-        record.async_order = AsyncOrder::Done;
-        let parents = record.async_parents.clone();
-        let capability = record.capability;
-        // The module's own promise rejects before its parents', so a rejection reaches the
-        // importers of the module that failed first.
-        if let Some(promise) = capability.as_object() {
-            self.settle_promise(promise, REJECTED, error)?;
-        }
-        for parent in parents {
-            self.async_module_rejected(parent, error)?;
+        let mut pending = vec![index];
+        while let Some(index) = pending.pop() {
+            let record = self.module_mut(index)?;
+            if record.status == Status::Evaluated {
+                continue;
+            }
+            record.error = Some(error);
+            record.status = Status::Evaluated;
+            record.async_order = AsyncOrder::Done;
+            pending.extend(record.async_parents.iter().rev());
+            let capability = record.capability;
+            // The module's own promise rejects before its parents', so a rejection reaches the
+            // importers of the module that failed first.
+            if let Some(promise) = capability.as_object() {
+                self.settle_promise(promise, REJECTED, error)?;
+            }
         }
         Ok(())
     }
@@ -1489,6 +1495,8 @@ impl Vm {
 
     /// Runs the environment initialization of a module, returning its body function.
     fn run_module_init(&mut self, code: u32, index: u32, meta: Value) -> VmResult<Value> {
+        // The property of a deferred namespace evaluates its module, which can read another.
+        self.check_native_stack()?;
         self.run_code_with_args(
             code,
             &[Value::UNDEFINED, Value::number(f64::from(index)), meta],

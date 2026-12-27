@@ -21,7 +21,7 @@ use crate::value::{ObjRef, Value};
 
 /// Ticks between deadline/termination checks; each back-edge and call is one tick.
 const TICK_CHUNK: u64 = 4096;
-/// Native stack bytes that nested native-to-script re-entries may use, counted from the first.
+/// Native stack bytes that nested native calls may use, counted from where the host entered.
 /// `max_native_depth` bounds their number, but not their size: an unoptimised build's
 /// interpreter frame is some sixty times larger than an optimised one's. An optimised build
 /// stays far below this at the default depth (about 360 KiB at 64 levels); an unoptimised one
@@ -2959,20 +2959,50 @@ impl Vm {
         self.call_value(target, bound_this, &flattened)
     }
 
-    /// Whether a native-to-script re-entry here would use more than [`NATIVE_STACK_BUDGET`]
-    /// of native stack since the outermost one, which records where it began. The stack
-    /// grows downwards on every supported target. A chain whose outermost entry is a
-    /// generator resume or a construct keeps the base of an earlier top-level re-entry, which
-    /// lies in the same top-level stack region, so the measure is off by at most a few frames.
+    /// Records where the native stack is when the host enters the engine. Every method of
+    /// `Runtime` that can run script or read a property calls this first.
+    pub(crate) fn enter_from_host(&mut self) {
+        let marker = 0u8;
+        self.native_stack_base = std::ptr::addr_of!(marker) as usize;
+    }
+
+    /// Whether the engine uses more than [`NATIVE_STACK_BUDGET`] of native stack here, counted
+    /// from [`Vm::enter_from_host`]. The stack grows downwards on every supported target.
     #[inline]
-    fn native_stack_exhausted(&mut self) -> bool {
+    fn native_stack_exhausted(&self) -> bool {
+        self.native_stack_used() > NATIVE_STACK_BUDGET
+    }
+
+    #[inline]
+    fn native_stack_used(&self) -> usize {
         let marker = 0u8;
         let here = std::ptr::addr_of!(marker) as usize;
-        if self.native_depth == 0 {
-            self.native_stack_base = here;
-            return false;
+        self.native_stack_base.saturating_sub(here)
+    }
+
+    /// The RangeError of a native recursion that has used its stack. A native function that can
+    /// call itself, also through others, as often as script or its data ask must call this on
+    /// each level.
+    #[inline]
+    pub(crate) fn check_native_stack(&mut self) -> VmResult<()> {
+        if self.native_stack_exhausted() {
+            return Err(self.native_stack_error());
         }
-        self.native_stack_base.saturating_sub(here) > NATIVE_STACK_BUDGET
+        Ok(())
+    }
+
+    /// The same for a function that needs up to half of the budget for itself, whatever it is given.
+    pub(crate) fn check_native_stack_half(&mut self) -> VmResult<()> {
+        if self.native_stack_used() > NATIVE_STACK_BUDGET / 2 {
+            return Err(self.native_stack_error());
+        }
+        Ok(())
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn native_stack_error(&mut self) -> Exn {
+        self.throw_error(ErrorKind::Range, "Maximum call stack size exceeded")
     }
 
     /// The RangeError of a native-to-script re-entry past `max_native_depth` or the native stack

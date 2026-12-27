@@ -394,6 +394,7 @@ impl Runtime {
         if max_callbacks == 0 {
             return Ok(0);
         }
+        self.vm.enter_from_host();
         self.vm.reset_budget();
         let mut completed = 0usize;
         let mut error = None;
@@ -559,6 +560,7 @@ impl Runtime {
     /// on any thread, can share with [`Runtime::define_shared_array_buffer`]. `None` when the
     /// global holds something else.
     pub fn global_shared_memory(&mut self, name: &str) -> Result<Option<SharedMemory>, EvalError> {
+        self.vm.enter_from_host();
         let vm = &mut self.vm;
         let found = vm
             .heap
@@ -604,6 +606,7 @@ impl Runtime {
         handle: HostHandle,
         args: &[HostValue],
     ) -> Result<Completion, EvalError> {
+        self.vm.enter_from_host();
         self.vm.reset_budget();
         self.preflight()?;
         let Some(function) = self.vm.host_value(handle) else {
@@ -653,6 +656,7 @@ impl Runtime {
     /// Settles every `Atomics.waitAsync` waiter that another agent notified with "ok", and every
     /// one whose timeout has passed with "timed-out", then runs the jobs that settling queued.
     pub fn run_async_wait_timeouts(&mut self) -> Result<(), EvalError> {
+        self.vm.enter_from_host();
         self.vm.reset_budget();
         self.preflight()?;
         let result = self
@@ -688,6 +692,7 @@ impl Runtime {
     /// How a module evaluation that was pending stands now, or the error it rejected with. It is
     /// released once it has settled.
     pub fn module_state(&mut self, evaluation: ModuleEvaluation) -> Result<ModuleState, EvalError> {
+        self.vm.enter_from_host();
         let Some(promise) = self.vm.host_value(evaluation.0) else {
             return Err(EvalError::Internal("released module evaluation"));
         };
@@ -731,6 +736,7 @@ impl Runtime {
         key: &str,
     ) -> Result<ModuleState, (ModulePhase, EvalError)> {
         let parse = |error| (ModulePhase::Parse, error);
+        self.vm.enter_from_host();
         self.vm.reset_budget();
         self.preflight().map_err(parse)?;
         if source.len() > self.limits.source_bytes {
@@ -821,6 +827,7 @@ impl Runtime {
         source: &str,
         mut profile: Option<&mut EvalPhaseProfile>,
     ) -> Result<Completion, EvalError> {
+        self.vm.enter_from_host();
         self.vm.reset_budget();
         let preflight = self.preflight();
         if let Some(profile) = profile.as_mut() {
@@ -1359,6 +1366,7 @@ pub(crate) fn direct_eval(
     scope: &compiler::EvalScope,
     env: u32,
 ) -> VmResult<Value> {
+    vm.check_native_stack()?;
     if source.len() > vm.limits.source_bytes {
         return Err(Exn::OutOfMemory);
     }
@@ -1405,6 +1413,7 @@ pub(crate) fn direct_eval(
 }
 
 fn parse_source(vm: &mut Vm, source: &string::JsStr) -> VmResult<(Vec<ast::Stmt>, String)> {
+    vm.check_native_stack()?;
     // Dynamically generated source must obey the same cap as Runtime::eval. Without
     // this check, eval/Function could bypass the bound on transient compiler memory. The unit
     // count is checked before the text is made, and the text's byte length after.

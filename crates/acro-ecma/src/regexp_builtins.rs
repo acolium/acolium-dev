@@ -400,6 +400,8 @@ fn create_units(
     let (index, new_entry) = match found {
         Some(index) => (index, None),
         None => {
+            // Groups are parsed by recursion, up to a depth of its own.
+            vm.check_native_stack_half()?;
             let compiled = match regexp::compile(&source, parsed) {
                 Ok(compiled) => compiled,
                 Err(message) => {

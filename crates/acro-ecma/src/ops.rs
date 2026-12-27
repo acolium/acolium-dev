@@ -13,6 +13,8 @@ use crate::string::{
     IdMap, JsStr, NumberText, as_exact_integer, integer_digits, parse_array_index, string_to_number,
 };
 use crate::value::{ObjRef, StrRef, Value};
+use core::ops::ControlFlow;
+
 use crate::vm::{
     ADD_TRANSITION, DICTIONARY_IC, ErrorKind, Exn, Ic, SCRIPT_BINDING_IC, Vm, VmResult,
 };
@@ -224,47 +226,53 @@ impl Vm {
     /// written to the receiver. A proxy on the chain answers through its own [[Set]].
     pub(crate) fn set_with_receiver(
         &mut self,
-        object: ObjRef,
+        mut object: ObjRef,
         key: Key,
         value: Value,
         receiver: Value,
     ) -> VmResult<bool> {
-        if self.is_proxy(object) {
-            return crate::proxy::set(self, object, key, value, receiver);
-        }
-        // Integer-indexed exotic [[Set]] distinguishes writes to the typed
-        // array itself from writes to a different Receiver. An invalid
-        // canonical numeric key succeeds without coercing the value when the
-        // receiver differs; a valid key follows OrdinarySet in that case.
-        // Do this before traversing the prototype chain or inherited setters.
-        let view = match crate::typed_array::numeric_key(self, key) {
-            Some(_) => crate::typed_array::view(self, object)?,
-            None => None,
-        };
-        if let Some(view) = view {
-            // Assignment to a canonical numeric key of an immutable buffer always fails.
-            if crate::typed_array::buffer_immutable(self, view.buffer)? {
-                return Ok(false);
+        let desc = loop {
+            if self.is_proxy(object) {
+                return crate::proxy::set(self, object, key, value, receiver);
             }
-            if self.same_value(receiver, Value::object(object))? {
-                return Ok(crate::typed_array::set_key(self, object, key, value)?.unwrap_or(true));
-            }
-            if crate::typed_array::has_key(self, object, key)? == Some(false) {
-                return Ok(true);
-            }
-        }
-        let desc = match crate::builtins::own_descriptor(self, object, key)? {
-            Some(desc) => desc,
-            None => {
-                if let Some(parent) = self.prototype_of_object(object)?.as_object() {
-                    return self.set_with_receiver(parent, key, value, receiver);
+            // Integer-indexed exotic [[Set]] distinguishes writes to the typed
+            // array itself from writes to a different Receiver. An invalid
+            // canonical numeric key succeeds without coercing the value when the
+            // receiver differs; a valid key follows OrdinarySet in that case.
+            // Do this before traversing the prototype chain or inherited setters.
+            let view = match crate::typed_array::numeric_key(self, key) {
+                Some(_) => crate::typed_array::view(self, object)?,
+                None => None,
+            };
+            if let Some(view) = view {
+                // Assignment to a canonical numeric key of an immutable buffer always fails.
+                if crate::typed_array::buffer_immutable(self, view.buffer)? {
+                    return Ok(false);
                 }
-                PropertyDescriptor {
-                    value: Some(Value::UNDEFINED),
-                    writable: Some(true),
-                    enumerable: Some(true),
-                    configurable: Some(true),
-                    ..PropertyDescriptor::default()
+                if self.same_value(receiver, Value::object(object))? {
+                    return Ok(
+                        crate::typed_array::set_key(self, object, key, value)?.unwrap_or(true)
+                    );
+                }
+                if crate::typed_array::has_key(self, object, key)? == Some(false) {
+                    return Ok(true);
+                }
+            }
+            match crate::builtins::own_descriptor(self, object, key)? {
+                Some(desc) => break desc,
+                None => {
+                    if let Some(parent) = self.prototype_of_object(object)?.as_object() {
+                        self.charge_native_work(1)?;
+                        object = parent;
+                        continue;
+                    }
+                    break PropertyDescriptor {
+                        value: Some(Value::UNDEFINED),
+                        writable: Some(true),
+                        enumerable: Some(true),
+                        configurable: Some(true),
+                        ..PropertyDescriptor::default()
+                    };
                 }
             }
         };
@@ -957,6 +965,7 @@ impl Vm {
         }
         if let Some(object) = constructor.as_object() {
             if let Kind::Bound { data } = self.heap.object(object)?.kind {
+                self.check_native_stack()?;
                 let (target, _, _) = self.bound_parts(data)?;
                 return Ok(self.instance_of(value, target)? == Value::TRUE);
             }
@@ -984,7 +993,7 @@ impl Vm {
             }
             current = self.prototype_of_object(next)?;
         }
-        Err(Exn::Internal("prototype chain too long"))
+        Err(self.native_stack_error())
     }
 
     pub fn has_property_op(&mut self, key: Value, target: Value) -> VmResult<Value> {
@@ -1000,23 +1009,29 @@ impl Vm {
 
     /// Whether `key` is an own or inherited property of `object`.
     pub fn has_in_chain(&mut self, object: ObjRef, key: Key) -> VmResult<bool> {
-        if let Some(present) = crate::typed_array::has_key(self, object, key)? {
-            return Ok(present);
-        }
         let mut current = Some(object);
         for _ in 0..MAX_PROTO_DEPTH {
             let Some(handle) = current else {
                 return Ok(false);
             };
             if self.is_proxy(handle) {
-                return crate::proxy::has(self, handle, key);
+                match crate::proxy::has(self, handle, key)? {
+                    ControlFlow::Break(answer) => return Ok(answer),
+                    ControlFlow::Continue(target) => {
+                        current = Some(target);
+                        continue;
+                    }
+                }
+            }
+            if let Some(present) = crate::typed_array::has_key(self, handle, key)? {
+                return Ok(present);
             }
             if self.has_own(handle, key)? {
                 return Ok(true);
             }
             current = self.heap.object(handle)?.proto().as_object();
         }
-        Err(Exn::Internal("prototype chain too long"))
+        Err(self.native_stack_error())
     }
 
     // ------------------------------------------------------------------ property keys
@@ -1548,7 +1563,7 @@ impl Vm {
                 None => return Ok(Value::UNDEFINED),
             }
         }
-        Err(Exn::Internal("prototype chain too long"))
+        Err(self.native_stack_error())
     }
 
     pub fn get_global(
@@ -1570,7 +1585,7 @@ impl Vm {
             // its `get` trap and the global object as receiver (ECMA-262 9.1.1.4.1, 9.1.1.4.6).
             if self.is_proxy(handle) {
                 let key = Key::Atom(atom);
-                if !crate::proxy::has(self, handle, key)? {
+                if !self.has_in_chain(handle, key)? {
                     return Ok(None);
                 }
                 return crate::proxy::get(self, handle, key, target).map(Some);
@@ -1580,7 +1595,7 @@ impl Vm {
             }
             current = self.heap.object(handle)?.proto().as_object();
         }
-        Err(Exn::Internal("prototype chain too long"))
+        Err(self.native_stack_error())
     }
 
     // ------------------------------------------------------------------ named set
@@ -3270,14 +3285,9 @@ impl Vm {
                     }
                     current = record.proto().as_object();
                 }
-                Err(Exn::Internal("prototype chain too long"))
+                Err(self.native_stack_error())
             }
         }
-    }
-
-    /// A keyed store from native code, where a refused write is ignored.
-    pub fn set_keyed(&mut self, target: Value, key: Value, value: Value) -> VmResult<()> {
-        self.set_keyed_checked(target, key, value, false)
     }
 
     /// A keyed store from bytecode. A refused write throws a TypeError in strict code.

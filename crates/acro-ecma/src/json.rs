@@ -72,9 +72,9 @@ fn get_named(vm: &mut Vm, target: Value, name: &str) -> VmResult<Value> {
 /// is present. A primitive keeps its value and the span of its source text. A container keeps its
 /// identity and its members, so that a member is matched to its source only while the container
 /// is still the one that was parsed. The values themselves are in a list, at `place`, which becomes
-/// a list of roots while the reviver runs.
-pub(crate) enum Source {
-    None,
+/// a list of roots while the reviver runs. The members are a range of `Sources::members`.
+#[derive(Clone, Copy)]
+enum Source {
     Primitive {
         place: usize,
         start: usize,
@@ -82,11 +82,62 @@ pub(crate) enum Source {
     },
     Array {
         place: usize,
-        items: Vec<Source>,
+        first: usize,
+        count: usize,
     },
     Object {
         place: usize,
-        members: Vec<(JsStr, Source)>,
+        first: usize,
+        count: usize,
+    },
+}
+
+/// The sources of one text, in lists without nesting, so that text of any depth is recorded and
+/// freed without recursion.
+#[derive(Default)]
+struct Sources {
+    /// The parsed values.
+    places: Vec<Value>,
+    /// The members of the containers, with their names in objects.
+    members: Vec<(Option<JsStr>, Source)>,
+    /// The members of the containers that are still open.
+    pending: Vec<(Option<JsStr>, Source)>,
+}
+
+impl Sources {
+    fn place(&mut self, value: Value) -> VmResult<usize> {
+        self.places.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+        self.places.push(value);
+        Ok(self.places.len() - 1)
+    }
+
+    /// Moves the members from `start` of the pending ones, whose container closes, to the others,
+    /// and gives their range.
+    fn close(&mut self, start: usize) -> VmResult<(usize, usize)> {
+        let count = self.pending.len() - start;
+        self.members
+            .try_reserve(count)
+            .map_err(|_| Exn::OutOfMemory)?;
+        let first = self.members.len();
+        self.members.extend(self.pending.drain(start..));
+        Ok((first, count))
+    }
+}
+
+/// A container that the parser is inside of.
+enum Open {
+    Array {
+        /// Where its elements start in the parser's values.
+        start: usize,
+        /// Where its members start in the pending sources.
+        sources: usize,
+    },
+    Object {
+        object: ObjRef,
+        /// The key of the member being parsed, and its name if sources are recorded.
+        key: Key,
+        name: Option<JsStr>,
+        sources: usize,
     },
 }
 
@@ -111,8 +162,13 @@ impl Unit for u16 {
 struct Parser<'a, U> {
     units: &'a [U],
     pos: usize,
-    /// The values that a `Source` describes, when sources are recorded.
-    places: Option<Vec<Value>>,
+    /// The sources, when they are recorded.
+    sources: Option<Sources>,
+    /// The elements of the arrays that are still open.
+    values: Vec<Value>,
+    /// The containers around the value being parsed. This is a list instead of recursion, so that
+    /// the nesting of a text is limited by memory only.
+    open: Vec<Open>,
 }
 
 impl<U: Unit> Parser<'_, U> {
@@ -140,12 +196,104 @@ impl<U: Unit> Parser<'_, U> {
         Err(self.error(vm))
     }
 
-    fn value(&mut self, vm: &mut Vm) -> VmResult<(Value, Source)> {
+    /// Parses one value with everything in it.
+    fn value(&mut self, vm: &mut Vm) -> VmResult<(Value, Option<Source>)> {
+        loop {
+            let Some(mut parsed) = self.start(vm)? else {
+                // The first member of a container comes next.
+                continue;
+            };
+            // Adds the value to its container, which can be the end of that one too.
+            loop {
+                let Some(open) = self.open.last_mut() else {
+                    return Ok(parsed);
+                };
+                let (value, source) = parsed;
+                let name = match open {
+                    Open::Array { .. } => {
+                        self.values.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+                        self.values.push(value);
+                        None
+                    }
+                    Open::Object {
+                        object, key, name, ..
+                    } => {
+                        vm.define_property(*object, *key, data(value))?;
+                        name.take()
+                    }
+                };
+                if let (Some(sources), Some(source)) = (&mut self.sources, source) {
+                    sources
+                        .pending
+                        .try_reserve(1)
+                        .map_err(|_| Exn::OutOfMemory)?;
+                    sources.pending.push((name, source));
+                }
+                self.skip_space();
+                let next = self.peek();
+                self.pos += 1;
+                match (next, self.open.last()) {
+                    (Some(0x2C), Some(Open::Array { .. })) => break,
+                    (Some(0x2C), Some(Open::Object { .. })) => {
+                        let (next_key, next_name) = self.key(vm)?;
+                        if let Some(Open::Object { key, name, .. }) = self.open.last_mut() {
+                            (*key, *name) = (next_key, next_name);
+                        }
+                        break;
+                    }
+                    (Some(0x5D), Some(Open::Array { .. }))
+                    | (Some(0x7D), Some(Open::Object { .. })) => parsed = self.close(vm)?,
+                    _ => return Err(self.error(vm)),
+                }
+            }
+        }
+    }
+
+    /// Parses a primitive or an empty container, or opens a container and gives `None`.
+    fn start(&mut self, vm: &mut Vm) -> VmResult<Option<(Value, Option<Source>)>> {
         self.skip_space();
         let start = self.pos;
+        let sources = self.sources.as_ref().map_or(0, |all| all.pending.len());
         let value = match self.peek() {
-            Some(0x7B) => return self.object(vm),
-            Some(0x5B) => return self.array(vm),
+            Some(0x7B) => {
+                self.pos += 1;
+                let object = vm
+                    .heap
+                    .alloc_object(Value::object(vm.realm.object_proto), Kind::Ordinary)?;
+                self.skip_space();
+                let empty = self.peek() == Some(0x7D);
+                let (key, name) = if empty {
+                    (Key::Absent, None)
+                } else {
+                    self.key(vm)?
+                };
+                self.open.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+                self.open.push(Open::Object {
+                    object,
+                    key,
+                    name,
+                    sources,
+                });
+                if empty {
+                    self.pos += 1;
+                    return self.close(vm).map(Some);
+                }
+                return Ok(None);
+            }
+            Some(0x5B) => {
+                self.pos += 1;
+                self.open.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
+                self.open.push(Open::Array {
+                    start: self.values.len(),
+                    sources,
+                });
+                self.skip_space();
+                if self.peek() == Some(0x5D) {
+                    self.pos += 1;
+                    return self.close(vm).map(Some);
+                }
+                return Ok(None);
+            }
             Some(0x22) => {
                 let text = self.string(vm)?;
                 vm.alloc_string_value(text)?
@@ -153,26 +301,79 @@ impl<U: Unit> Parser<'_, U> {
             Some(0x2D | 0x30..=0x39) => self.number(vm)?,
             _ => self.literal(vm)?,
         };
-        let source = if let Some(place) = self.place(value)? {
-            Source::Primitive {
-                place,
+        let source = match &mut self.sources {
+            Some(sources) => Some(Source::Primitive {
+                place: sources.place(value)?,
                 start,
                 end: self.pos,
-            }
-        } else {
-            Source::None
+            }),
+            None => None,
         };
-        Ok((value, source))
+        Ok(Some((value, source)))
     }
 
-    /// Records `value` when sources are recorded, and gives its place in the list.
-    fn place(&mut self, value: Value) -> VmResult<Option<usize>> {
-        let Some(places) = &mut self.places else {
-            return Ok(None);
-        };
-        places.try_reserve(1).map_err(|_| Exn::OutOfMemory)?;
-        places.push(value);
-        Ok(Some(places.len() - 1))
+    /// Parses the name of a member and the colon after it. The name itself is kept if sources are
+    /// recorded.
+    fn key(&mut self, vm: &mut Vm) -> VmResult<(Key, Option<JsStr>)> {
+        self.skip_space();
+        if self.peek() != Some(0x22) {
+            return Err(self.error(vm));
+        }
+        let name = self.string(vm)?;
+        let kept = self.sources.is_some().then(|| name.clone());
+        let key = vm.text_key(name)?;
+        self.expect(vm, b':')?;
+        Ok((key, kept))
+    }
+
+    /// Finishes the innermost container.
+    fn close(&mut self, vm: &mut Vm) -> VmResult<(Value, Option<Source>)> {
+        match self.open.pop() {
+            Some(Open::Array { start, sources }) => {
+                // The elements are known now, so the array gets its exact size.
+                let array = vm
+                    .heap
+                    .alloc_object(Value::object(vm.realm.array_proto), Kind::Array)?;
+                if self.values.len() > start {
+                    vm.heap
+                        .save_elements(array, &self.values[start..], &[], 0)?;
+                    self.values.truncate(start);
+                }
+                let array = Value::object(array);
+                let source = match &mut self.sources {
+                    Some(all) => {
+                        let place = all.place(array)?;
+                        let (first, count) = all.close(sources)?;
+                        Some(Source::Array {
+                            place,
+                            first,
+                            count,
+                        })
+                    }
+                    None => None,
+                };
+                Ok((array, source))
+            }
+            Some(Open::Object {
+                object, sources, ..
+            }) => {
+                let object = Value::object(object);
+                let source = match &mut self.sources {
+                    Some(all) => {
+                        let place = all.place(object)?;
+                        let (first, count) = all.close(sources)?;
+                        Some(Source::Object {
+                            place,
+                            first,
+                            count,
+                        })
+                    }
+                    None => None,
+                };
+                Ok((object, source))
+            }
+            None => Err(Exn::Internal("no open JSON container")),
+        }
     }
 
     fn literal(&mut self, vm: &mut Vm) -> VmResult<Value> {
@@ -294,148 +495,79 @@ impl<U: Unit> Parser<'_, U> {
             }
         }
     }
-
-    fn array(&mut self, vm: &mut Vm) -> VmResult<(Value, Source)> {
-        self.pos += 1;
-        let array = vm
-            .heap
-            .alloc_object(Value::object(vm.realm.array_proto), Kind::Array)?;
-        let mut items = Vec::new();
-        self.skip_space();
-        if self.peek() == Some(0x5D) {
-            self.pos += 1;
-        } else {
-            let mut index = 0u32;
-            loop {
-                let (value, source) = self.value(vm)?;
-                vm.set_keyed(Value::object(array), Value::number(f64::from(index)), value)?;
-                if self.places.is_some() {
-                    items.push(source);
-                }
-                index += 1;
-                self.skip_space();
-                match self.peek() {
-                    Some(0x2C) => self.pos += 1,
-                    Some(0x5D) => {
-                        self.pos += 1;
-                        break;
-                    }
-                    _ => return Err(self.error(vm)),
-                }
-            }
-        }
-        let source = if let Some(place) = self.place(Value::object(array))? {
-            Source::Array { place, items }
-        } else {
-            Source::None
-        };
-        Ok((Value::object(array), source))
-    }
-
-    fn object(&mut self, vm: &mut Vm) -> VmResult<(Value, Source)> {
-        self.pos += 1;
-        let object = vm
-            .heap
-            .alloc_object(Value::object(vm.realm.object_proto), Kind::Ordinary)?;
-        let mut members = Vec::new();
-        self.skip_space();
-        if self.peek() == Some(0x7D) {
-            self.pos += 1;
-        } else {
-            loop {
-                self.skip_space();
-                if self.peek() != Some(0x22) {
-                    return Err(self.error(vm));
-                }
-                let name = self.string(vm)?;
-                let sourced = self.places.is_some().then(|| name.clone());
-                let key = vm.text_key(name)?;
-                self.expect(vm, b':')?;
-                let (value, source) = self.value(vm)?;
-                vm.define_property(object, key, data(value))?;
-                if let Some(name) = sourced {
-                    members.push((name, source));
-                }
-                self.skip_space();
-                match self.peek() {
-                    Some(0x2C) => self.pos += 1,
-                    Some(0x7D) => {
-                        self.pos += 1;
-                        break;
-                    }
-                    _ => return Err(self.error(vm)),
-                }
-            }
-        }
-        let source = if let Some(place) = self.place(Value::object(object))? {
-            Source::Object { place, members }
-        } else {
-            Source::None
-        };
-        Ok((Value::object(object), source))
-    }
 }
 
 /// JSON.parse for `text`.
 pub(crate) fn parse(vm: &mut Vm, text: &JsStr) -> VmResult<Value> {
-    Ok(parse_with_places(vm, text, None)?.0)
+    Ok(parse_with_sources(vm, text, None)?.0)
 }
 
-/// JSON.parse for `text`. The source of the parsed value is recorded when there is a list for the
-/// values it describes.
-fn parse_with_places(
+/// JSON.parse for `text`. The source of the parsed value is recorded in `sources` when there is one.
+fn parse_with_sources(
     vm: &mut Vm,
     text: &JsStr,
-    places: Option<Vec<Value>>,
-) -> VmResult<(Value, Source, Vec<Value>)> {
+    sources: Option<Sources>,
+) -> VmResult<(Value, Option<Source>, Sources)> {
     match text {
-        JsStr::Latin1(bytes) => parse_units(vm, bytes, places),
-        JsStr::Utf16(units) => parse_units(vm, units, places),
+        JsStr::Latin1(bytes) => parse_units(vm, bytes, sources),
+        JsStr::Utf16(units) => parse_units(vm, units, sources),
     }
 }
 
 fn parse_units<U: Unit>(
     vm: &mut Vm,
     units: &[U],
-    places: Option<Vec<Value>>,
-) -> VmResult<(Value, Source, Vec<Value>)> {
+    sources: Option<Sources>,
+) -> VmResult<(Value, Option<Source>, Sources)> {
     let mut parser = Parser {
         units,
         pos: 0,
-        places,
+        sources,
+        values: Vec::new(),
+        open: Vec::new(),
     };
     let (value, source) = parser.value(vm)?;
     parser.skip_space();
     if parser.pos != units.len() {
         return Err(parser.error(vm));
     }
-    Ok((value, source, parser.places.unwrap_or_default()))
+    Ok((value, source, parser.sources.unwrap_or_default()))
 }
 
 /// The source of `holder`'s member `key`, when `source` describes `holder` as it was parsed. The
 /// parsed values are the roots from `places`.
-fn member_source<'s>(
+fn member_source(
     vm: &Vm,
-    source: Option<&'s Source>,
+    source: Option<Source>,
+    all: &Sources,
     places: usize,
     holder: Value,
     key: Key,
-) -> VmResult<Option<&'s Source>> {
+) -> VmResult<Option<Source>> {
+    let members = |first: usize, count: usize| all.members.get(first..first + count);
     match (source, key) {
-        (Some(Source::Array { place, items }), Key::Index(index))
-            if vm.native_roots[places + place] == holder =>
-        {
-            Ok(items.get(index as usize))
-        }
-        (Some(Source::Object { place, members }), _)
-            if vm.native_roots[places + place] == holder =>
-        {
+        (
+            Some(Source::Array {
+                place,
+                first,
+                count,
+            }),
+            Key::Index(index),
+        ) if vm.native_roots[places + place] == holder => Ok(members(first, count)
+            .and_then(|members| members.get(index as usize))
+            .map(|member| member.1)),
+        (
+            Some(Source::Object {
+                place,
+                first,
+                count,
+            }),
+            _,
+        ) if vm.native_roots[places + place] == holder => {
             let name = key_text(vm, key)?;
-            Ok(members
-                .iter()
-                .rev()
-                .find(|(member, _)| *member == name)
-                .map(|(_, source)| source))
+            let mut members = members(first, count).unwrap_or_default().iter().rev();
+            let found = members.find(|(member, _)| member.as_ref() == Some(&name));
+            Ok(found.map(|member| member.1))
         }
         _ => Ok(None),
     }
@@ -451,14 +583,16 @@ fn internalize(
     holder: usize,
     key: Key,
     text: &JsStr,
-    source: Option<&Source>,
+    source: Option<Source>,
+    all: &Sources,
 ) -> VmResult<Value> {
+    vm.check_native_stack()?;
     vm.collect_between();
     let value = vm.get_by_key(vm.native_roots[holder], key)?;
     let mut unchanged = None;
     if let Some(Source::Primitive { place, start, end }) = source {
         if vm.same_value(value, vm.native_roots[at + 1 + place])? {
-            unchanged = Some(*start..*end);
+            unchanged = Some(start..end);
         }
     }
     let place = vm.native_roots.len();
@@ -474,8 +608,9 @@ fn internalize(
         };
         vm.root_keys(&keys)?;
         for child in keys {
-            let child_source = member_source(vm, source, at + 1, vm.native_roots[place], child)?;
-            let revived = internalize(vm, at, place, child, text, child_source)?;
+            let child_source =
+                member_source(vm, source, all, at + 1, vm.native_roots[place], child)?;
+            let revived = internalize(vm, at, place, child, text, child_source, all)?;
             let value = vm.native_roots[place];
             let object = value.as_object().ok_or(Exn::Internal("JSON holder"))?;
             if revived.is_undefined() {
@@ -513,7 +648,7 @@ pub(crate) fn parse_args(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     if !vm.is_callable(reviver) {
         return parse(vm, &text);
     }
-    let (value, source, places) = parse_with_places(vm, &text, Some(Vec::new()))?;
+    let (value, source, mut all) = parse_with_sources(vm, &text, Some(Sources::default()))?;
     let holder = vm
         .heap
         .alloc_object(Value::object(vm.realm.object_proto), Kind::Ordinary)?;
@@ -521,12 +656,11 @@ pub(crate) fn parse_args(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     let key = vm.property_key(empty, true)?;
     vm.define_property(holder, key, data(value))?;
     let mut roots = vec![reviver];
-    roots.extend_from_slice(&places);
+    roots.append(&mut all.places);
     roots.push(Value::object(holder));
-    drop(places);
     vm.with_roots_and_names(&roots, |vm, at| {
         let holder = at + roots.len() - 1;
-        internalize(vm, at, holder, key, &text, Some(&source))
+        internalize(vm, at, holder, key, &text, source, &all)
     })
 }
 
@@ -617,6 +751,7 @@ impl Serializer {
         key: Key,
         out: &mut TextBuilder,
     ) -> VmResult<bool> {
+        vm.check_native_stack()?;
         let mut value = vm.get_by_key(holder, key)?;
         if value.as_object().is_some() || value.is_bigint() {
             let to_json = vm.get_by_key(value, Key::Atom(self.to_json))?;

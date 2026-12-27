@@ -210,7 +210,7 @@ fn inherits_from(vm: &mut Vm, object: Value, prototype: ObjRef) -> VmResult<bool
         }
         steps += 1;
         if steps > 100_000 {
-            return Err(Exn::Internal("prototype chain too long"));
+            return Err(vm.native_stack_error());
         }
     }
     Ok(false)

@@ -5399,20 +5399,25 @@ pub(crate) fn array_of_values(vm: &mut Vm, values: &[Value]) -> VmResult<Value> 
 
 /// IsArray for a value.
 pub(crate) fn is_array_value(vm: &mut Vm, value: Value) -> VmResult<bool> {
-    let Some(object) = value.as_object() else {
+    let Some(mut object) = value.as_object() else {
         return Ok(false);
     };
-    match vm.heap.object(object)?.kind {
-        Kind::Array => Ok(true),
-        Kind::Proxy { target, handler } => {
-            if handler == NO_OBJECT {
-                return Err(
-                    vm.throw_error(ErrorKind::Type, "Cannot perform IsArray on a revoked proxy")
-                );
+    // A target is older than its proxy, so this ends.
+    loop {
+        match vm.heap.object(object)?.kind {
+            Kind::Array => return Ok(true),
+            Kind::Proxy { target, handler } => {
+                if handler == NO_OBJECT {
+                    return Err(vm.throw_error(
+                        ErrorKind::Type,
+                        "Cannot perform IsArray on a revoked proxy",
+                    ));
+                }
+                vm.charge_native_work(1)?;
+                object = ObjRef(target);
             }
-            is_array_value(vm, Value::object(ObjRef(target)))
+            _ => return Ok(false),
         }
-        _ => Ok(false),
     }
 }
 
@@ -5425,6 +5430,7 @@ fn flatten_into(
     length: u64,
     depth: f64,
 ) -> VmResult<()> {
+    vm.check_native_stack()?;
     let mut work = Work::new();
     for index in 0..length {
         work.add(vm, 1)?;

@@ -2,6 +2,8 @@
 //! the handler has no such trap, does the same operation on the target. The object operations in
 //! `ops.rs` and the natives call these functions for a proxy. Invariant checks are not modeled yet.
 
+use core::ops::ControlFlow;
+
 use crate::builtins::{
     arg, array_of_values, descriptor_object, key_value, own_descriptor, to_property_descriptor,
 };
@@ -11,7 +13,12 @@ use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Vm, VmResult};
 
 /// The target and handler of a proxy. A revoked proxy has no handler, so it throws on use.
+///
+/// Every internal method of a proxy starts here, so a chain of proxies, or one that leads back to
+/// itself through a prototype, ends in a RangeError or at the deadline.
 fn parts(vm: &mut Vm, proxy: ObjRef) -> VmResult<(ObjRef, ObjRef)> {
+    vm.check_native_stack()?;
+    vm.charge_native_work(1)?;
     match vm.heap.object(proxy)?.kind {
         Kind::Proxy { target, handler } if handler != NO_OBJECT => {
             Ok((ObjRef(target), ObjRef(handler)))
@@ -86,30 +93,18 @@ pub(crate) fn get(vm: &mut Vm, proxy: ObjRef, key: Key, receiver: Value) -> VmRe
         return crate::module::get(vm, proxy, module, key);
     }
     let mut current = proxy;
-    let mut pending_work = 0u64;
     let (target, handler, method) = loop {
         let (target, handler) = parts(vm, current)?;
         if let Some(method) = trap(vm, handler, "get")? {
             break (target, handler, method);
         }
         if !matches!(vm.heap.object(target)?.kind, Kind::Proxy { .. }) {
-            if pending_work != 0 {
-                vm.charge_native_work(pending_work)?;
-            }
             return vm.get_with_receiver(target, key, receiver);
         }
         // Preserve the original receiver and each handler lookup, but do not
         // recurse through native frames when a proxy has no get trap.
         current = target;
-        pending_work += 1;
-        if pending_work == 256 {
-            vm.charge_native_work(pending_work)?;
-            pending_work = 0;
-        }
     };
-    if pending_work != 0 {
-        vm.charge_native_work(pending_work)?;
-    }
     let name = key_value(vm, key)?;
     let result = vm.call_value(
         method,
@@ -188,14 +183,16 @@ pub(crate) fn set(
     Ok(true)
 }
 
-/// [[HasProperty]]. A false answer may not hide a property the target keeps fixed.
-pub(crate) fn has(vm: &mut Vm, proxy: ObjRef, key: Key) -> VmResult<bool> {
+/// [[HasProperty]], or the target to ask when the handler has no trap. The caller goes on there, so
+/// that a cycle of proxies and prototypes has an end. A false answer may not hide a property the
+/// target keeps fixed.
+pub(crate) fn has(vm: &mut Vm, proxy: ObjRef, key: Key) -> VmResult<ControlFlow<bool, ObjRef>> {
     if let Some(module) = crate::module::namespace_module(vm, proxy) {
-        return crate::module::has(vm, proxy, module, key);
+        return crate::module::has(vm, proxy, module, key).map(ControlFlow::Break);
     }
     let (target, handler) = parts(vm, proxy)?;
     let Some(method) = trap(vm, handler, "has")? else {
-        return vm.has_in_chain(target, key);
+        return Ok(ControlFlow::Continue(target));
     };
     let name = key_value(vm, key)?;
     let result = vm.call_value(
@@ -219,7 +216,7 @@ pub(crate) fn has(vm: &mut Vm, proxy: ObjRef, key: Key) -> VmResult<bool> {
             }
         }
     }
-    Ok(answer)
+    Ok(ControlFlow::Break(answer))
 }
 
 /// [[Delete]]. A true answer may not remove a property the target keeps fixed.
