@@ -1,7 +1,7 @@
 //! Promise objects, their reactions, and the job queue that runs them. A pending promise lazily
 //! creates reaction arrays only once a handler is registered; settling queues their jobs.
 
-use crate::builtins::{Native, arg, is_native_value, new_array, store_element};
+use crate::builtins::{Native, arg, array_of_values, is_native_value, new_array, store_element};
 use crate::heap::{ATTR_CONFIGURABLE, ATTR_DEFAULT, ATTR_WRITABLE, Atom, Heap, Kind, names};
 use crate::string::JsStr;
 use crate::value::{ObjRef, Value};
@@ -112,18 +112,15 @@ impl Vm {
             Kind::Native(id, self.realm_id),
         )?;
         let data = new_array(self)?;
-        store_element(self, data, 0, Value::object(target))?;
-        store_element(self, data, 1, this)?;
-        for (offset, &value) in bound.iter().enumerate() {
-            store_element(self, data, 2 + offset as u32, value)?;
-        }
+        self.heap
+            .save_elements(data, &[Value::object(target), this], bound, bound.len())?;
         let bound = self
             .heap
             .alloc_object(Value::object(function_proto), Kind::Bound { data: data.0 })?;
         let length = Value::number(f64::from(length));
         self.heap
             .add_property_with(bound, names::LENGTH, length, ATTR_CONFIGURABLE)?;
-        let empty_name = self.alloc_string_value(JsStr::from_str_lossless(""))?;
+        let empty_name = self.intern_value("")?;
         self.heap
             .add_property_with(bound, names::NAME, empty_name, ATTR_CONFIGURABLE)?;
         Ok(Value::object(bound))
@@ -131,17 +128,16 @@ impl Vm {
 
     /// The resolve and reject functions of `promise`, which share one "already resolved" flag.
     pub(crate) fn resolving_functions(&mut self, promise: ObjRef) -> VmResult<(Value, Value)> {
-        let flag = new_array(self)?;
-        store_element(self, flag, 0, Value::FALSE)?;
+        let flag = array_of_values(self, &[Value::FALSE])?;
         let resolve = self.bound_native(
             Native::PromiseResolveFunction,
             Value::object(promise),
-            &[Value::object(flag)],
+            &[flag],
         )?;
         let reject = self.bound_native(
             Native::PromiseRejectFunction,
             Value::object(promise),
-            &[Value::object(flag)],
+            &[flag],
         )?;
         Ok((resolve, reject))
     }
@@ -284,15 +280,14 @@ impl Vm {
                 // Publish the array before creating a reaction so OOM cannot
                 // strand a registered handler in an unrooted local object.
                 let list = new_array(self)?;
+                self.heap.reserve_element_capacity(list, 1)?;
                 self.set_named_with(Value::object(promise), atom, Value::object(list), None)?;
                 list
             }
         };
-        let reaction = new_array(self)?;
-        store_element(self, reaction, 0, handler)?;
-        store_element(self, reaction, 1, derived)?;
+        let reaction = array_of_values(self, &[handler, derived])?;
         let index = self.array_length(list)?;
-        store_element(self, list, index, Value::object(reaction))?;
+        store_element(self, list, index, reaction)?;
         Ok(index)
     }
 
@@ -303,14 +298,10 @@ impl Vm {
         argument: Value,
         derived: Value,
     ) -> VmResult<()> {
-        let job = new_array(self)?;
-        store_element(self, job, 0, Value::number(kind))?;
-        store_element(self, job, 1, handler)?;
-        store_element(self, job, 2, argument)?;
-        store_element(self, job, 3, derived)?;
+        let job = array_of_values(self, &[Value::number(kind), handler, argument, derived])?;
         let queue = self.realm.job_queue;
         let index = self.array_length(queue)?;
-        store_element(self, queue, index, Value::object(job))
+        store_element(self, queue, index, job)
     }
 
     /// Runs queued jobs in order until none remain, including the jobs they queue.
