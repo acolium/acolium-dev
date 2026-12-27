@@ -1919,8 +1919,12 @@ impl Vm {
         let text = self
             .heap
             .alloc_string(crate::string::JsStr::from_str_lossless(message))?;
-        self.heap
-            .add_property(error, crate::heap::names::MESSAGE, Value::string(text))?;
+        self.heap.add_property_with(
+            error,
+            crate::heap::names::MESSAGE,
+            Value::string(text),
+            crate::heap::ATTR_WRITABLE | crate::heap::ATTR_CONFIGURABLE,
+        )?;
         Ok(error)
     }
 
