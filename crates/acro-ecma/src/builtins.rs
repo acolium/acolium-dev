@@ -5194,6 +5194,47 @@ fn array_splice(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     Ok(removed.value())
 }
 
+/// The places of the values in the order of their string values.
+fn text_order(vm: &mut Vm, values: &[Value]) -> VmResult<Vec<u32>> {
+    // Strings are compared where they are, and other values need theirs made.
+    let mut made = Vec::new();
+    if values.iter().all(|value| value.as_string().is_some()) {
+        for text in values.iter().filter_map(|value| value.as_string()) {
+            vm.heap.flat(text)?;
+        }
+    } else {
+        made.try_reserve_exact(values.len())
+            .map_err(|_| Exn::OutOfMemory)?;
+        for &value in values {
+            made.push(vm.coerce_js_string(value)?);
+        }
+    }
+    // The first units of a string decide most comparisons without a look at the string.
+    let mut texts: Vec<(u64, u32, &JsStr)> = Vec::new();
+    texts
+        .try_reserve_exact(values.len())
+        .map_err(|_| Exn::OutOfMemory)?;
+    for (index, value) in values.iter().enumerate() {
+        let text = match (made.get(index), value.as_string()) {
+            (Some(text), _) => text,
+            (None, Some(text)) => vm.heap.string(text)?,
+            _ => return Err(Exn::Internal("sort key")),
+        };
+        texts.push((0, index as u32, text));
+    }
+    let narrow = texts
+        .iter()
+        .all(|(_, _, text)| matches!(text, JsStr::Latin1(_)));
+    let (count, bits) = if narrow { (8, 8) } else { (4, 16) };
+    for (first, _, text) in &mut texts {
+        *first = (0..count).fold(0, |units, at| {
+            units << bits | u64::from(text.unit(at).unwrap_or(0))
+        });
+    }
+    texts.sort_by(|(x, _, left), (y, _, right)| x.cmp(y).then_with(|| left.cmp_units(right)));
+    Ok(texts.iter().map(|&(_, index, _)| index).collect())
+}
+
 /// The values in sorted order: undefined values last, and the rest by `comparator` or, when it is
 /// undefined, by their string values. The sort is stable. `object` is what the caller will write
 /// to, which can move.
@@ -5205,40 +5246,24 @@ fn sorted_values(
 ) -> VmResult<Vec<Value>> {
     let total = values.len();
     values.retain(|value| !value.is_undefined());
-    let mut merge = Merge::new(values.len());
-    if comparator.is_undefined() && values.iter().all(|value| value.as_string().is_some()) {
-        // Strings are compared where they are.
-        let mut texts = Vec::with_capacity(values.len());
-        for text in values.iter().filter_map(|value| value.as_string()) {
-            vm.heap.flat(text)?;
-            texts.push(text);
-        }
-        while let Some((left, right)) = merge.next_pair() {
-            let (left, right) = (vm.heap.string(texts[left])?, vm.heap.string(texts[right])?);
-            merge.decide(left.cmp_units(right) == core::cmp::Ordering::Greater);
-        }
-    } else if comparator.is_undefined() {
-        let mut keys = Vec::with_capacity(values.len());
-        for &value in &values {
-            keys.push(vm.coerce_js_string(value)?);
-        }
-        while let Some((left, right)) = merge.next_pair() {
-            merge.decide(keys[left].cmp_units(&keys[right]) == core::cmp::Ordering::Greater);
-        }
+    let order = if comparator.is_undefined() {
+        text_order(vm, &values)?
     } else {
         let count = values.len();
         values.extend_from_slice(&[comparator, *object]);
+        let merge;
         (values, merge) = vm.with_roots(&values, |vm, at| {
-            let merge = sort_roots(vm, merge, at, at + count)?;
+            let merge = sort_roots(vm, Merge::new(count), at, at + count)?;
             *object = vm.native_roots[at + count + 1];
             Ok((vm.native_roots.split_off(at), merge))
         })?;
-    }
+        merge.order
+    };
     let mut sorted = Vec::new();
     sorted
         .try_reserve_exact(total)
         .map_err(|_| Exn::OutOfMemory)?;
-    sorted.extend(merge.order.iter().map(|&index| values[index as usize]));
+    sorted.extend(order.iter().map(|&index| values[index as usize]));
     sorted.resize(total, Value::UNDEFINED);
     Ok(sorted)
 }
