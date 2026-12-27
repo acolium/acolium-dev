@@ -5206,7 +5206,18 @@ fn sorted_values(
     let total = values.len();
     values.retain(|value| !value.is_undefined());
     let mut merge = Merge::new(values.len());
-    if comparator.is_undefined() {
+    if comparator.is_undefined() && values.iter().all(|value| value.as_string().is_some()) {
+        // Strings are compared where they are.
+        let mut texts = Vec::with_capacity(values.len());
+        for text in values.iter().filter_map(|value| value.as_string()) {
+            vm.heap.flat(text)?;
+            texts.push(text);
+        }
+        while let Some((left, right)) = merge.next_pair() {
+            let (left, right) = (vm.heap.string(texts[left])?, vm.heap.string(texts[right])?);
+            merge.decide(left.cmp_units(right) == core::cmp::Ordering::Greater);
+        }
+    } else if comparator.is_undefined() {
         let mut keys = Vec::with_capacity(values.len());
         for &value in &values {
             keys.push(vm.coerce_js_string(value)?);
