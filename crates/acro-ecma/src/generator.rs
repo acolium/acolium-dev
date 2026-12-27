@@ -2,7 +2,8 @@
 //! saves the frame into a record on the new generator and returns it. `next`, `throw` and
 //! `return` restore that frame, and `Yield` saves it again.
 
-use crate::builtins::{iter_result, new_array};
+use crate::builtins::{Native, is_native, iter_result, new_array};
+use crate::bytecode::Instr;
 use crate::heap::{ATTR_WRITABLE, Kind, NO_OBJECT, names};
 use crate::promise::{REJECTED, resolve_value};
 use crate::value::{ObjRef, Value};
@@ -163,6 +164,97 @@ impl Vm {
                 self.set_generator_state(generator, DONE)?;
                 Err(error)
             }
+        }
+    }
+
+    /// Goes on with a suspended generator in the loop that runs its caller, if `next` is the
+    /// original method of its realm and `iterator` such a generator. The frame of the caller has
+    /// to be at the instruction after an `IteratorNext`.
+    #[inline]
+    pub(crate) fn enter_generator(&mut self, iterator: Value, next: Value) -> VmResult<bool> {
+        let Some(generator) = iterator.as_object() else {
+            return Ok(false);
+        };
+        let Kind::Generator {
+            state: START | SUSPENDED,
+        } = self.heap.object(generator)?.kind
+        else {
+            return Ok(false);
+        };
+        self.enter_suspended(generator, next)
+    }
+
+    fn enter_suspended(&mut self, generator: ObjRef, next: Value) -> VmResult<bool> {
+        let own = match next.as_object() {
+            Some(next) => match self.heap.object(next)?.kind {
+                Kind::Native(id, realm) => {
+                    realm == self.realm_id && is_native(id, Native::GeneratorNext)
+                }
+                _ => false,
+            },
+            None => false,
+        };
+        if !own {
+            return Ok(false);
+        }
+        let record = self.generator_record(generator)?;
+        self.restore_frame(generator, record)?;
+        self.heap.object_mut(generator)?.kind = Kind::Generator { state: RUNNING };
+        self.yielded = false;
+        self.resuming_return = false;
+        Ok(true)
+    }
+
+    /// Pops the frame of a generator that [`Vm::enter_generator`] went on with, once it is saved.
+    pub(crate) fn leave_generator(&mut self, frame: Frame) -> VmResult<()> {
+        let generator = frame
+            .generator
+            .as_object()
+            .ok_or(Exn::Internal("yield outside a generator"))?;
+        self.heap.object_mut(generator)?.kind = Kind::Generator { state: SUSPENDED };
+        self.yielded = false;
+        self.frames.pop();
+        self.stack.truncate(frame.base as usize);
+        Ok(())
+    }
+
+    /// What `IteratorNext` does with a generator that did not leave through a plain `yield`: it
+    /// has returned, or it is at a `yield*`. `frame` is popped already and `acc` its result.
+    pub(crate) fn end_generator_step(&mut self, frame: Frame, acc: &mut Value) -> VmResult<()> {
+        let generator = frame
+            .generator
+            .as_object()
+            .ok_or(Exn::Internal("generator frame"))?;
+        self.stack.truncate(frame.base as usize);
+        let yielded = core::mem::take(&mut self.yielded);
+        self.yielded_raw = false;
+        self.set_generator_state(generator, if yielded { SUSPENDED } else { DONE })?;
+        if yielded {
+            if let Some(value) = self.iterator_result(*acc)? {
+                *acc = value;
+                return Ok(());
+            }
+        }
+        *acc = Value::UNDEFINED;
+        let top = self
+            .frames
+            .last_mut()
+            .ok_or(Exn::Internal("generator without a caller"))?;
+        let code = self.codes.get(top.code as usize);
+        match code.and_then(|code| code.instrs.get(top.pc as usize - 1)) {
+            Some(&Instr::IteratorNext { exit, .. }) => {
+                top.pc = exit;
+                Ok(())
+            }
+            _ => Err(Exn::Internal("generator step")),
+        }
+    }
+
+    /// Ends the generator that `frame`, which an error leaves, belongs to.
+    pub(crate) fn end_generator_of(&mut self, frame: Frame) {
+        if let Some(generator) = frame.generator.as_object() {
+            // It is one, so this does not fail.
+            let _ = self.set_generator_state(generator, DONE);
         }
     }
 

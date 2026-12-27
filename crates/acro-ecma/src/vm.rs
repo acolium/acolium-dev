@@ -3334,6 +3334,9 @@ impl Vm {
 
     /// Pops frames above `depth` after an uncaught failure.
     fn abandon(&mut self, depth: usize) {
+        for index in depth + 1..self.frames.len() {
+            self.end_generator_of(self.frames[index]);
+        }
         if let Some(frame) = self.frames.get(depth) {
             self.stack.truncate(frame.base as usize);
         }
@@ -3372,6 +3375,7 @@ impl Vm {
             if self.frames.len() - 1 <= depth {
                 return Ok(false);
             }
+            self.end_generator_of(frame);
             self.frames.pop();
         }
     }
@@ -3469,6 +3473,13 @@ impl Vm {
                     let Some(frame) = self.frames.pop() else {
                         return Err(Exn::Internal("return without frame"));
                     };
+                    if self.frames.len() > depth && !frame.generator.is_undefined() {
+                        acc = value;
+                        if let Err(error) = self.end_generator_step(frame, &mut acc) {
+                            pending = Some(Exit::Error(error));
+                        }
+                        continue;
+                    }
                     let value = if !frame.construct.is_undefined() && value.as_object().is_none() {
                         frame.construct
                     } else {
@@ -4375,6 +4386,12 @@ impl Vm {
                     save_pc!();
                     let next = tri!(self.reg(base, iterator + 1));
                     let iterator = tri!(self.reg(base, iterator));
+                    if tri!(self.enter_generator(iterator, next)) {
+                        // Its `Yield` or its end goes on after this instruction.
+                        acc = Value::UNDEFINED;
+                        load_top!();
+                        continue;
+                    }
                     match tri!(self.iterator_step(iterator, next)) {
                         Some(value) => acc = value,
                         None => pc = exit as usize,
@@ -5192,6 +5209,11 @@ impl Vm {
                     };
                     let size = usize::from(code.frame_size);
                     tri!(self.suspend_generator(frame, size));
+                    if self.frames.len() - 1 > depth && !self.yielded_raw {
+                        tri!(self.leave_generator(frame));
+                        load_top!();
+                        continue;
+                    }
                     *acc_slot = acc;
                     return Exit::Return(acc);
                 }

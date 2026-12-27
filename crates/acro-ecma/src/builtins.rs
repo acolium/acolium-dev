@@ -7623,6 +7623,11 @@ pub(crate) fn is_realm_eval(vm: &Vm, value: Value) -> bool {
     )
 }
 
+/// Whether `id` is the number of the built-in `native`.
+pub(crate) fn is_native(id: u16, native: Native) -> bool {
+    ALL.get(usize::from(id)) == Some(&native)
+}
+
 /// Whether `value` is the built-in function `native`.
 pub(crate) fn is_native_value(vm: &Vm, value: Value, native: Native) -> bool {
     let Some(object) = value.as_object() else {
