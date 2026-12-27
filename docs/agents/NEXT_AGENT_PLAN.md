@@ -1,4 +1,103 @@
-## Sixth review fixed, common operations faster — 2026-12-26 (latest)
+## Seventh review fixed, cheaper callbacks, less memory — 2026-12-27 (latest)
+
+**State:** acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `5b67c5d`, with 0 skipped, 0 parity gaps (files and modes) and 0 baseline regressions. F1 to F4 of the review of `a67778a` are fixed. Built-ins call script without a frame loop of their own for each call.
+
+| Corpus | Files | acro-ecma pass | Fail |
+|---|---:|---:|---:|
+| `1ad4043d`, unmodified (the pin) | 54,022 | **54,022** | 0 |
+| Corrected baseline | 53,616 | 53,607 | 9 |
+| Historical baseline | 53,616 | 53,606 | 10 |
+
+**Commits** (fast-forward on `acro-ecma/engine-2026-11`, after `a67778a`):
+
+| Commit | Change |
+|---|---|
+| `7f433d1` (F4) | `message` of errors that the engine throws is not enumerable |
+| `e7d70cb` (F1) | Deleting a dictionary property does not move the others |
+| `8c71ebc` (F2) | Names, patterns and shapes are freed below any native caller |
+| `7ac4496`, `803bf38`, `42da48f` | Loops of built-ins over callbacks stay in the interpreter |
+| `d77630c` | Numbers as text without the exact expansion |
+| `b3500c9` | `unshift` and `splice` move elements in one block |
+| `37624e7` | Template literals are joined at once |
+| `32785f7` | BigInts of up to 48 bits are held in the value |
+| `711bbf7` | Keys found far down a shape are remembered |
+| `3c7c6d5`, `494bba7` | Sorting text without copies, by its first 8 bytes |
+| `1116eb7` | Text of up to 22 Latin-1 bytes is in the string record |
+| `ca2787a` | JSON is read and written at the width of its text |
+| `ef7c9d1` | String methods do not copy the receiver |
+| `2b279e2` | Maps and sets give back deleted entries |
+| `5d48256` | The reaction of an `await` names the body itself |
+| `5b67c5d` | Arrays of the promise functions have their exact size |
+
+`2b279e2` fixes a defect that no review reported: a map or set with entries added and deleted all the time grew without bound, and each `clear` cost as much as all entries it ever had. A program of such changes that ran for more than 120 s takes 0.32 s.
+
+**Speed**, warm iterations in ms, median of 5 runs, one shared 4-core machine:
+
+| Workload | QuickJS-NG | `a67778a` | Now |
+|---|---:|---:|---:|
+| `forEach` | 5.5 | 8.0 | 6.2 |
+| `map` | 4.2 | 4.6 | 2.7 |
+| `filter` | 3.1 | 4.7 | 2.9 |
+| `reduce` | 2.5 | 3.0 | 1.9 |
+| `sort` of numbers with a comparison function | 4.2 | 4.9 | 3.8 |
+| array_methods | 10.6 | 14.6 | 9.3 |
+| reduce_filter_chain | 17.3 | 14.0 | 10.6 |
+| string_compare_sort | 10.1 | 15.6 | 12.0 |
+| object_dictionary | 6.1 | 21.8 | 5.4 |
+| number_text | 19.9 | 45.1 | 20.9 |
+| string_build | 25.5 | 33.2 | 11.7 |
+| json_round_trip | 61.0 | 49.6 | 33.1 |
+| bigint_math | 0.34 | 0.97 | 0.71 |
+| grid_flood | 5.9 | 9.9 | 7.2 |
+
+- Geometric mean against QuickJS-NG: the 16 workloads of the sixth review 0.98 → 1.15, the 13 of the seventh 0.82 → 1.11, nine memory-heavy ones 1.10 → 1.35.
+- **Still slower than QuickJS-NG by more than a tenth:** bigint_math 0.49, generators 0.53, regexp_text 0.70, `regexp_callback` 0.72, `try_finally` 0.72, small arrays 0.72, building a set of strings 0.73, records 0.80, grid_flood 0.82, string sort with a comparison function 0.84, `forEach` 0.89, `custom_iterator` 0.89. In single measurements also `new Function` (about 0.5) and large zeroed typed arrays (83 against 6 ms for 3,000 of 64 KB).
+- **Measured slower than `a67778a`:** generators 7.5 → 8.2, linked_list 9.3 → 10.1, recursion_closures 6.3 → 7.1, objects 13.9 → 14.9, `custom_iterator` 5.4 → 5.7, small_arrays 18.5 → 19.3. Other runs had generators and recursion_closures equal. linked_list was compared with the build of `ef7c9d1` and executes the same instructions, so there it is the placement of code. The others were not analysed.
+- The speed gate (`parity_bench --samples 15`, three runs, 18 workloads): 1.60, 1.63 and 1.62 on average, lowest workload 1.07, 1.07 and 1.09 (`string_characters` twice, `fib_recursive`).
+
+**Memory**, peak resident MB:
+
+| Workload | QuickJS-NG | `a67778a` | Now |
+|---|---:|---:|---:|
+| 100,000 strings in a Set | 18.5 | 20.7 | 13.0 |
+| 200,000 short strings | 19.0 | 24.4 | 16.0 |
+| Map of 50,000 records | 22.6 | 26.6 | 19.8 |
+| class instances | 13.9 | 15.4 | 12.9 |
+| rows of JSON | 10.9 | 11.1 | 9.1 |
+| json_round_trip | 8.9 | 12.4 | 9.1 |
+| small arrays | 19.5 | 14.4 | 14.0 |
+| sorted strings | 5.9 | 8.2 | 7.3 |
+| 50,000 pending async calls | not measured | 97.4 | 61.6 |
+
+- Private memory of an idle process: 424 → 400 kB. WeakMaps and WeakSets with keys that come and go: highest charge 1.4–2.1 → 0.6 MB.
+- **Not lower:** the older 14 workloads are the same within 0.3 MB. The allocated peak (Massif) of `closures` is 13.56 → 14.52 MB and of `retained_nested_closures` 10.85 → 10.99 MB, although their resident memory is not higher: the arenas double at other moments. `objects` 14.8 → 15.2 and `map_only` 12.5 → 12.8 MB resident. Small workloads read 0.1–0.4 MB higher in some rows, and lower in others. That is the mapped program file, not heap.
+- QuickJS-NG still needs less for small programs (3.7 against about 5.5 MB) and for sorted strings.
+
+**Verification**, all at `5b67c5d`:
+- The three censuses above, and one with a collection every 97 allocations, a name sweep in each and symbols traced in every second one: 54,022 of 54,022.
+- `cargo test -p acro-ecma`: 1,202 passed. The same in release: 1,202 passed. The rest of the workspace: 1,912 passed. Examples: 27 passed. `parity_bench`: 188 of 188 cases.
+- Clippy for the workspace with `-D warnings`, formatting, `scripts/assert-no-ci.sh`, `cargo +1.87.0 check -p acro-ecma --all-targets`: exit 0.
+- The reviewer's probes, built against this tree: all finish. 7,600 of the reviewer's kinds of generated programs and 1,800 new ones against Node 22: the heap programs have no difference, the F4 differences are gone, and every one that is left is of a kind the review attributes to V8.
+- Own comparisons with Node (sorting, comparing, JSON, string methods, BigInt, maps that change while they are iterated): no difference.
+- New tests: `sort_text.rs`, `collection_churn.rs` and those in the commits.
+
+**Not verified:** Clippy 1.100 is not installed here. The review reports that it rejects a deprecated call in `acro-image`, which this branch does not own. The whole workspace on 1.87. Windows and macOS. The four-engine benchmark of the performance study.
+
+**Known limits and risks:**
+- **Callback rounds:** state of a built-in between two rounds is in roots, never in Rust locals. A new built-in that uses `Vm::call_rounds` must keep that, and pass property keys that it holds to `Vm::root_keys`.
+- **Small BigInts:** each number has one form. Code that makes a BigInt must go through the constructor that chooses it, or equal values compare unequal.
+- **Maps and sets:** code that holds an index into the entries across a call into script must follow the replaced array (`forward`).
+- `t = t.slice(1)` in a loop still copies the text each time.
+- See "Known limits" in the sections below.
+
+**Why work stopped:** the findings are fixed and the requested work is done. What is left is slower for reasons that need larger changes.
+
+**Next bounded target:** generators (0.53 of QuickJS-NG). Resuming one copies its saved registers back to the stack (`generator.rs`). Measure what share of the time that is before changing it.
+- Invariants: both Test262 gates green, no workload of the speed gate below 1.0, no higher private memory or resident peak, no unsafe code in the crate, MSRV 1.87.
+
+**Constraints:** no new pull request, no `.github/workflows/`, no force-push. Generated files are never edited by hand.
+
+## Sixth review fixed, common operations faster — 2026-12-26
 
 **State:** acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `9e0f197`, with 0 skipped, 0 parity gaps (files and modes) and 0 baseline regressions. F1, F2 and F4 of the review of `4a1f50d` are fixed. F3 (common operations slower than in QuickJS-NG) is mostly closed; what is left is listed below.
 
