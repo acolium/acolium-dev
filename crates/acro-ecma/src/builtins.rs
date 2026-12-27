@@ -6071,6 +6071,9 @@ fn parse_int(vm: &mut Vm, args: &[Value]) -> VmResult<Value> {
     }
     let value = if radix == 10 {
         decimal_value(digits)
+    } else if radix.is_power_of_two() {
+        let digits = digits.iter().map(|&unit| digit_value(unit));
+        crate::string::power_radix_value(digits, radix)
     } else {
         digits.iter().fold(0.0, |value, &unit| {
             value * f64::from(radix) + f64::from(digit_value(unit))

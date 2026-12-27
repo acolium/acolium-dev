@@ -920,11 +920,32 @@ fn parse_radix_integer(digits: &str, radix: u32) -> Option<f64> {
     if digits.is_empty() {
         return None;
     }
-    let mut value = 0.0_f64;
-    for character in digits.chars() {
-        value = value * f64::from(radix) + f64::from(character.to_digit(radix)?);
+    if !digits.chars().all(|digit| digit.is_digit(radix)) {
+        return None;
     }
-    Some(value)
+    let digits = digits.chars().filter_map(|digit| digit.to_digit(radix));
+    Some(power_radix_value(digits, radix))
+}
+
+/// The Number nearest to the integer with these digits, for a `radix` that is a power of two.
+/// Adding digit by digit in Numbers would round more than once.
+pub(crate) fn power_radix_value(digits: impl Iterator<Item = u32>, radix: u32) -> f64 {
+    let bits = radix.trailing_zeros();
+    let (mut leading, mut rest, mut exponent) = (0_u64, false, 0_u64);
+    for digit in digits {
+        if leading >> (u64::BITS - bits) == 0 {
+            leading = leading << bits | u64::from(digit);
+        } else {
+            // There are at least 59 leading bits now, so only whether a later one is set matters.
+            rest |= digit != 0;
+            exponent += u64::from(bits);
+        }
+    }
+    let leading = (leading | u64::from(rest)) as f64;
+    match exponent {
+        0..=1023 => leading * f64::from_bits((1023 + exponent) << 52),
+        _ => f64::INFINITY,
+    }
 }
 
 fn parse_numeric_literal(text: &str) -> Option<f64> {

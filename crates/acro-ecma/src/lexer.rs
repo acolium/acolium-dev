@@ -700,10 +700,8 @@ impl<'a> Lexer<'a> {
                     if self.peek_byte(0) == Some(b'n') {
                         return Err(self.error(SourceErrorKind::Syntax, "invalid BigInt literal"));
                     }
-                    let value = digits
-                        .bytes()
-                        .fold(0.0, |value, byte| value * 8.0 + f64::from(byte - b'0'));
-                    return Ok(Tok::Number(value));
+                    let digits = digits.bytes().map(|byte| u32::from(byte - b'0'));
+                    return Ok(Tok::Number(crate::string::power_radix_value(digits, 8)));
                 }
                 // A non-octal legacy decimal such as 08 or 01239 may be a
                 // Number in sloppy code, but the leading-zero grammar never
@@ -754,9 +752,8 @@ impl<'a> Lexer<'a> {
             if self.peek_byte(0) == Some(b'n') {
                 return self.bigint_token(&text, radix);
             }
-            text.chars().fold(0.0, |value, digit| {
-                value * f64::from(radix) + f64::from(digit.to_digit(radix).unwrap_or(0))
-            })
+            let digits = text.chars().filter_map(|digit| digit.to_digit(radix));
+            crate::string::power_radix_value(digits, radix)
         };
         if self.peek_char().is_some_and(is_id_start)
             || self.peek_byte(0).is_some_and(|b| b.is_ascii_digit())
