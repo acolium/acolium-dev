@@ -750,6 +750,9 @@ impl Vm {
 
     /// Flattens both strings and compares their code units.
     fn string_order(&mut self, a: StrRef, b: StrRef) -> VmResult<core::cmp::Ordering> {
+        if let (Ok(a), Ok(b)) = (self.heap.string(a), self.heap.string(b)) {
+            return Ok(a.cmp_units(b));
+        }
         self.heap.flat(a)?;
         self.heap.flat(b)?;
         Ok(self.heap.string(a)?.cmp_units(self.heap.string(b)?))
@@ -757,6 +760,9 @@ impl Vm {
 
     /// IsLessThan: `Some(x < y)`, or `None` when the comparison is undefined (NaN).
     pub fn less_than(&mut self, x: Value, y: Value, left_first: bool) -> VmResult<Option<bool>> {
+        if let (Some(a), Some(b)) = (x.as_string(), y.as_string()) {
+            return Ok(Some(self.string_order(a, b)?.is_lt()));
+        }
         let (px, py) = if left_first {
             let px = self.coerce_primitive(x, false)?;
             (px, self.coerce_primitive(y, false)?)
