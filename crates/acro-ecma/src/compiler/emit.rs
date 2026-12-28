@@ -3426,14 +3426,10 @@ impl Compiler<'_> {
         }
         finalizer(self, kind, value)?;
         // Dispatch on the completion kind. The finally block's own exits go to the enclosing
-        // contexts, because this one is no longer on the stack.
-        self.emit(Instr::LdaSmi(1));
-        self.emit(Instr::StrictEq(kind));
-        let not_throw = self.emit(Instr::JumpIfFalse(0));
-        self.emit(Instr::Ldar(value));
-        self.emit(Instr::Throw);
-        let after_throw = self.pc();
-        self.patch(not_throw, after_throw);
+        // contexts, because this one is no longer on the stack. The kind of a normal completion is
+        // the only falsy one, and what is left after the exits is an exception.
+        self.emit(Instr::Ldar(kind));
+        let normal = self.emit(Instr::JumpIfFalse(0));
         for (index, escape) in context.escapes.into_iter().enumerate() {
             self.emit(Instr::LdaSmi((index + 2) as i32));
             self.emit(Instr::StrictEq(kind));
@@ -3452,6 +3448,10 @@ impl Compiler<'_> {
             let next = self.pc();
             self.patch(skip, next);
         }
+        self.emit(Instr::Ldar(value));
+        self.emit(Instr::Throw);
+        let after = self.pc();
+        self.patch(normal, after);
         self.release(mark);
         Ok(())
     }
