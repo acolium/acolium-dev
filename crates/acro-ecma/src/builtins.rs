@@ -4282,47 +4282,6 @@ fn this_number(vm: &mut Vm, this: Value) -> VmResult<f64> {
     }
 }
 
-/// Number.prototype.toString for a radix other than 10. The integer part is exact to the value's
-/// precision. The fraction ends at its first zero digit or after 52 digits.
-fn number_radix_string(value: f64, radix: u32) -> String {
-    if !value.is_finite() {
-        return number_to_string(value);
-    }
-    const DIGITS: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
-    let base = f64::from(radix);
-    let magnitude = value.abs();
-    let mut integer = magnitude.trunc();
-    let mut fraction = magnitude - integer;
-    let mut units = Vec::new();
-    loop {
-        let digit = integer % base;
-        units.push(DIGITS[digit as usize]);
-        integer = (integer - digit) / base;
-        if integer < 1.0 {
-            break;
-        }
-    }
-    units.reverse();
-    if fraction > 0.0 {
-        units.push(b'.');
-        for _ in 0..52 {
-            fraction *= base;
-            let digit = fraction.trunc().min(base - 1.0);
-            units.push(DIGITS[digit as usize]);
-            fraction -= digit;
-            if fraction == 0.0 {
-                break;
-            }
-        }
-    }
-    let text: String = units.iter().map(|&unit| char::from(unit)).collect();
-    if value < 0.0 {
-        format!("-{text}")
-    } else {
-        text
-    }
-}
-
 /// Number.prototype.toFixed for a finite number of magnitude below 1e21. The exact binary value is
 /// rounded half up, the tie rule ECMA-262 specifies, which Rust's own formatting does not use.
 fn fixed_text(number: f64, digits: usize) -> NumberText {
@@ -8666,7 +8625,7 @@ fn dispatch_native(
             let text = if radix == 10.0 {
                 number_to_string(number)
             } else {
-                number_radix_string(number, radix as u32)
+                crate::radix_text::number_text(number, radix as u32)
             };
             vm.alloc_string_value(JsStr::from_str_lossless(&text))
         }

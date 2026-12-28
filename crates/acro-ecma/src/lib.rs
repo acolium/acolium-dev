@@ -40,6 +40,7 @@ mod packed;
 mod parser;
 mod promise;
 mod proxy;
+mod radix_text;
 mod realms;
 mod regexp;
 mod regexp_builtins;
