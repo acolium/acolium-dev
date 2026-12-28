@@ -1,4 +1,86 @@
-## Seventh review fixed, cheaper callbacks, less memory — 2026-12-27 (latest)
+## Eighth review fixed, regular expressions and strings much faster — 2026-12-28 (latest)
+
+**State:** acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `abf63c6`, with 0 skipped, 0 parity gaps (files and modes) and 0 baseline regressions. F1 and F2 of the review of `0b5ed7e` are fixed. F3 (speed) is improved. The threefold speed-up that was asked for is **not** reached over a whole set of workloads.
+
+| Corpus | Files | acro-ecma pass | Fail |
+|---|---:|---:|---:|
+| `1ad4043d`, unmodified (the pin) | 54,022 | **54,022** | 0 |
+| Corrected baseline | 53,616 | 53,607 | 9 |
+| Historical baseline | 53,616 | 53,606 | 10 |
+
+**Commits** (fast-forward on `acro-ecma/engine-2026-11`, after `0b5ed7e`):
+
+| Commit | Change |
+|---|---|
+| `06347fb` | Names of bound functions share their text |
+| `8b49076` (F1) | Native recursion stays inside its stack: deep data and nesting throw a RangeError instead of ending the process |
+| `540a638` (F2) | `for-in` over a proxy lists inherited names too |
+| `0e54a34` | RegExp matcher with a stack of its own |
+| `a893339`, `f5470d8`, `abf63c6` | Generators step in the loop that runs their caller |
+| `d987589` | BigInts in 64-bit limbs, without copies |
+| `8680d47`, `6b9ad03` | Comparing strings without a conversion; sorted runs are recognised with one comparison |
+| `bd8707a` | The bytes of a new buffer are filled once |
+| `88e5ef4`, `0ea3b7c` | Spread of a plain Array is a copy; the length of typed arrays is cached |
+| `ddc84dd` | Decimals are read and written without allocations |
+| `7f17eb0` | Joined and cut strings are read without copying them |
+| `79659d9` | Getters of a prototype are cached and run in the loop |
+| `5971380` | Integers in radix 2, 4, 8, 16 and 32 are rounded once |
+
+`5971380` fixes a defect that no review reported: `parseInt`, `Number` and literals could give the neighbour of the nearest Number when a text in such a radix had 54 bits or more.
+
+**Speed**, warm iterations in ms, best of 4 runs, one shared 4-core machine:
+
+| Workload | QuickJS-NG | `0b5ed7e` | Now |
+|---|---:|---:|---:|
+| regexp_text | 7.6 | 9.7 | 2.9 |
+| regexp_callback | 8.2 | 11.4 | 3.9 |
+| template_render | 10.4 | 14.1 | 4.5 |
+| markdown_to_html | 4.0 | 6.1 | 2.4 |
+| bigint_math | 0.40 | 0.84 | 0.41 |
+| immutable_store | 33.2 | 28.8 | 17.2 |
+| number_text | 25.5 | 26.5 | 16.9 |
+| generators | 5.9 | 10.6 | 7.2 |
+| grid_flood | 7.7 | 9.7 | 7.3 |
+| try_finally | 13.4 | 18.3 | 15.6 |
+| append to a string and read a unit, 32,000 times | 31.5 | 153 | 11.2 |
+| `t = t.slice(1)` over 32,000 characters | 4.6 | 77 | 3.9 |
+| sort of 32,000 sorted numbers with a comparison function | 12.0 | 10.7 | 5.3 |
+
+- Geometric mean against QuickJS-NG: the 16 workloads of the sixth review 1.15 → 1.36, the 13 of the seventh 1.12 → 1.33, the 13 of the eighth 1.02 → 1.29.
+- **Still slower than QuickJS-NG:** generators 0.82, try_finally 0.86, date_and_format 0.91, string_compare_sort 0.91, event_emitter 0.92, `custom_iterator` 0.96, bigint_math and class_methods 0.98. Of single operations: 64 KB zeroed typed arrays 0.07, arrays filled from the end 0.42, `new Function` 0.50, destructuring 0.94, a getter 0.96.
+- **Measured slower than `0b5ed7e`:** event_emitter 16.4 → 16.9, sort_numbers 15.2 → 15.8, object_dictionary 6.4 → 6.7, typed_array_bytes 39.7 → 40.7, recursion_closures 8.5 → 8.7. Not analysed. They are within what two builds of the same code can differ by.
+- This machine has two speeds: a run of any engine is sometimes 1.5 times slower. Compare best runs or instruction counts, not single medians.
+- The speed gate (`parity_bench --samples 15`, three runs, 18 workloads): 1.62, 1.63 and 1.64 on average, lowest workload 1.09, 1.08 and 1.08 (`fib_recursive`). It was 1.60 to 1.63 before. Its workloads gain little, because none depends on what changed.
+
+**Memory:** private memory of an idle process 400 → 404 kB. The resident peak reads 0.1 to 0.6 MB higher in most rows. In an idle process the difference is mapped pages of the program file, not heap. It was not split for each workload.
+
+**Verification**, at `abf63c6`:
+- The three censuses above, and one with a collection every 97 allocations, a name sweep in each and symbols traced in every second one: 54,022 of 54,022.
+- `cargo test -p acro-ecma`: 1,226 passed, in debug and in release. The rest of the workspace: 1,912 passed. Examples: 27 passed. `parity_bench`: 188 of 188 cases.
+- Clippy for the workspace with `-D warnings`, formatting, `scripts/assert-no-ci.sh`, `cargo +1.87.0 check -p acro-ecma --all-targets`: exit 0.
+- The reviewer's probes, built against this tree: all finish, and `deep_data` ends in values or RangeErrors on 2 and 8 MiB of stack.
+- 12,400 generated programs of the reviewer's kinds and 900 with promises against Node: every difference that is left is one the review attributes to V8, or V8 letting `Object.preventExtensions` succeed on a typed array whose length can change. One promise program differs in the wording of an error.
+- `for-in-proxy.txt` differs from Node in line 4: a name that the object below the proxy inherits is listed here and not by V8. Listing it follows EnumerateObjectProperties.
+- New tests: `native_stack.rs`, `regexp_matcher.rs`, `generator_loops.rs`, `array_fast_paths.rs`, `string_parts.rs`, `cached_getters.rs`, `exact_radix.rs`.
+
+**Not verified:** Clippy 1.100 is not installed here. The reviews report that it rejects a deprecated call in `acro-image`, which this branch does not own. The whole workspace on 1.87. Windows and macOS.
+
+**Known limits and risks:**
+- **`Exn::Entered`** is not an error: it says that a frame was pushed for the running instruction. Only `GetNamed` may see it, and it must not go through `tri!`, which would write the caller's position into the new frame.
+- **Generators in loops:** whoever resumes one must clear the accumulator. `f5470d8` forgot that, and `abf63c6` repairs it, so between the two a resumed `yield` gave a wrong value.
+- **Cut strings** keep their parent, at most twice their own size. New code that reads text goes through `Heap::flat` or `Heap::unit_at`.
+- **RegExp:** a match whose backtracking needs more than 24 MiB or 16 Mi steps fails.
+- Tried and dropped: moving more cold instructions out of `Vm::dispatch` (globals, closures, object rest, `eval`) did not make it faster.
+- See "Known limits" in the sections below.
+
+**Why work stopped:** the findings are fixed, and the improvements that were found without a drawback are made. No single cost is left that would give a large gain everywhere. The interpreter itself runs loops and calls 1.0 to 2 times as fast as QuickJS-NG, and a multiple of that would probably need a compiler to machine code, which means unsafe code and a decision by the owner.
+
+**Next bounded target:** arrays filled from the end (0.42). Such an array becomes a dictionary at the first store. Keep it packed with holes while the gap is small, and measure the memory.
+- Invariants: both Test262 gates green, no workload of the speed gate below 1.0, no higher private memory, no unsafe code in the crate, MSRV 1.87.
+
+**Constraints:** no new pull request, no `.github/workflows/`, no force-push. Generated files are never edited by hand.
+
+## Seventh review fixed, cheaper callbacks, less memory — 2026-12-27
 
 **State:** acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `5b67c5d`, with 0 skipped, 0 parity gaps (files and modes) and 0 baseline regressions. F1 to F4 of the review of `a67778a` are fixed. Built-ins call script without a frame loop of their own for each call.
 
