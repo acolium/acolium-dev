@@ -1,4 +1,82 @@
-## Eighth review fixed, regular expressions and strings much faster — 2026-12-28 (latest)
+## Ninth review fixed, less memory for arrays — 2026-12-28 (latest)
+
+**State:** acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `7bff7d9`, with 0 skipped, 0 parity gaps (files and modes) and 0 baseline regressions. F1, F2 and F3 of the review of `76e5b7b` are fixed. The reduction of memory to one third that was asked for is **not** reached: the peak falls by 5 to 16 % where arrays grow long, and hardly elsewhere.
+
+| Corpus | Files | acro-ecma pass | Fail |
+|---|---:|---:|---:|
+| `1ad4043d`, unmodified (the pin) | 54,022 | **54,022** | 0 |
+| Corrected baseline | 53,616 | 53,607 | 9 |
+| Historical baseline | 53,616 | 53,606 | 10 |
+
+**Commits** (fast-forward on `acro-ecma/engine-2026-11`, after `76e5b7b`):
+
+| Commit | Change |
+|---|---|
+| `faf5451` (F1) | Chains of constructors, nested patterns and class heritages throw a RangeError or a SyntaxError instead of ending the process |
+| `a686eb4` (F2) | A RegExp match has no fixed limit on its steps. The budget and the deadline of the runtime end it |
+| `879b636` (F3) | `Number.prototype.toString` gives the shortest exact text in every radix |
+| `a13d60e` | A long array that is last in its arena grows by a quarter instead of doubling |
+| `7bff7d9` | A normal completion leaves a `finally` block after one test |
+
+**F2 in detail:** four steps of a match count as one tick. A pattern that begins with a run of any length and has no back reference is not tried again from inside a run that failed, so `/\s+$/` is linear: 40,000 spaces before a letter take 7 ms, and Node needs 1.2 s.
+
+**F3 in detail:** of 11,901 texts, checked with exact fractions, none reads as another Number, is longer than needed or has a nearer one of its length. In Node 4,724 of them read as another Number, so its texts are no oracle here.
+
+**Memory:**
+
+| Workload | Peak heap before, kB | Now | QuickJS-NG |
+|---|---:|---:|---:|
+| instances | 10,552 | 7,987 | 10,625 |
+| objects | 13,106 | 11,287 | 15,769 |
+| records | 18,768 | 16,922 | 19,605 |
+| short_strings | 15,520 | 13,626 | 16,049 |
+| map_only | 7,703 | 6,494 | 9,894 |
+| set_only | 9,218 | 8,999 | 15,414 |
+| small_arrays | 11,451 | 11,451 | 16,555 |
+| json_rows | 4,443 | 4,383 | 7,378 |
+| array_push_sum | 7,217 | 5,174 | 5,044 |
+| closures | 14,181 | 13,946 | 21,283 |
+| retained_nested_closures | 10,735 | 9,968 | 18,040 |
+| live | 4,515 | 4,432 | 7,852 |
+| constructor_objects | 665 | 665 | 210 |
+
+- These are bytes requested from the allocator. Resident peaks fall less, because room that was never written takes no memory: 300,000 pushes 11.0 → 9.2 MiB, instances 12.9 → 11.6, objects 15.4 → 14.2, map_only 12.9 → 11.8. `closures` did not change (15.2 and 15.3).
+- **Small programs cannot get much smaller.** An idle process has 400 kB of private memory (QuickJS-NG 356 kB). The other 5 MB of its resident size are clean pages of the program and of the C library. Start-up runs functions on 484 kB of the program's pages, and the kernel maps their neighbours too.
+- Compare resident sizes only between program files of the same age. A copy of the old build that was just written reads 0.5 MiB more than the old file does.
+
+Tried and dropped, each measured:
+- Smaller steps for all arenas, and tighter trimming at collections: 4 to 8 % slower, no lower resident peak.
+- First collection at 384 kB instead of 512 kB: higher peaks in five workloads.
+- Collecting at a third of garbage instead of half: up to 2 MB less, but 10 % slower.
+
+**Speed:** `try_finally` 16.8 → 13.7 ms (best of 11 runs; QuickJS-NG 12.5). The other sets did not change by more than two builds differ. Geometric means against QuickJS-NG: 1.35, 1.38 and 1.29, and 1.38 for the memory set. The speed gate, three runs, 18 workloads: 1.77, 1.72 and 1.76 on average, lowest 1.10 (`fib_recursive`).
+
+**Still slower than QuickJS-NG:** 64 KB zeroed typed arrays 0.08, arrays filled from the end 0.41, `new Function` 0.47, small_arrays 0.72, set_only 0.77, records 0.78, getters 0.93, destructuring 0.94.
+- Zeroed typed arrays: each one is filled with zeros, and about 256 kB of garbage starts a collection. Fewer collections would mean more garbage.
+
+**Verification**, at `7bff7d9`:
+- The three censuses above, and one with a collection every 97 allocations, a name sweep in each and symbols traced in every second one: 54,022 of 54,022.
+- `cargo test -p acro-ecma`: 1,231 passed, in debug and in release. The rest of the workspace: 1,912 passed. Examples: 27 passed. `parity_bench`: 188 of 188 cases.
+- Clippy for the workspace with `-D warnings`, formatting, `scripts/assert-no-ci.sh`, `cargo +1.87.0 check -p acro-ecma --all-targets`: exit 0.
+- The reviewer's probes: all finish. `depth.py` finds no nesting below 60,000 that ends the process, on 2 or 8 MiB. 331 nesting cases on both stacks: none ends the process or hangs.
+- RegExp: 20,000 random patterns that begin with a run give what Node gives. Of 24,583 results of the reviewer's generator, 4 differ, all where V8 starts a match inside a surrogate pair. Results where Node rejects the pattern (it does not know `(?i:…)`) and seven programs that did not end within 4 seconds are not compared.
+- 2,000 mixed programs: 8 results differ, and those shown differ in the wording of an error. 12,400 programs of the older kinds: the same differences as in the eighth review.
+- New tests: `nesting.rs`, `radix_text.rs`, and three in `regexp_matcher.rs`.
+
+**Not verified:** Clippy 1.100 is not installed here. The whole workspace on 1.87. Windows and macOS.
+
+**Known limits and risks:**
+- **RegExp:** an exponential pattern now runs until the deadline or the budget ends it. A host without a deadline waits for the default budget of 2^32 ticks, as with an endless loop. Hosts should set a deadline. A backtracking stack over 24 MiB is still an error.
+- See "Known limits" in the sections below.
+
+**Why work stopped:** the findings are fixed, and the reductions that were found without a drawback are made. What is left of small programs is mapped program files, and what is left of large ones is mostly live data and the garbage between two collections.
+
+**Next bounded target:** arrays filled from the end (0.41). Such an array becomes a dictionary at the first store. Keep it packed with holes while the gap is small, and measure the memory.
+- Invariants: both Test262 gates green, no workload of the speed gate below 1.0, no higher private memory, no unsafe code in the crate, MSRV 1.87.
+
+**Constraints:** no new pull request, no `.github/workflows/`, no force-push. Generated files are never edited by hand.
+
+## Eighth review fixed, regular expressions and strings much faster — 2026-12-28
 
 **State:** acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `abf63c6`, with 0 skipped, 0 parity gaps (files and modes) and 0 baseline regressions. F1 and F2 of the review of `0b5ed7e` are fixed. F3 (speed) is improved. The threefold speed-up that was asked for is **not** reached over a whole set of workloads.
 
