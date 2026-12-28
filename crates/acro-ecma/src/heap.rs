@@ -3572,6 +3572,19 @@ impl Heap {
         Ok(count)
     }
 
+    /// The capacity for a run of elements that is full: twice as much. A long run that grows in
+    /// place takes smaller steps, as each cell of a run is written when it gets it.
+    fn wider_run(&self, object: &Object) -> u32 {
+        const LONG: u32 = 16 * 1024;
+        let capacity = object.elem_cap();
+        let end = object.elems as usize + capacity as usize;
+        if capacity >= LONG && end == self.elems.len() {
+            capacity.saturating_add(capacity / 4)
+        } else {
+            capacity.saturating_mul(2)
+        }
+    }
+
     /// Low-level dense element storage. Unlike set_element, this does not
     /// synchronize mapped Arguments bindings; callers must prove that their
     /// receiver is an ordinary Array with no such mapping.
@@ -3600,7 +3613,7 @@ impl Heap {
         }
         let new_len = index.checked_add(1).ok_or(Fault::OutOfMemory)?;
         if new_len > object.elem_cap() {
-            let new_cap = new_len.max(object.elem_cap().saturating_mul(2)).max(4);
+            let new_cap = new_len.max(self.wider_run(&object)).max(4);
             // Near the limit there may only be room for less than twice as much.
             self.reserve_element_capacity(handle, new_cap)
                 .or_else(|_| {
