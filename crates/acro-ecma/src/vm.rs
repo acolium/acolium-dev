@@ -2641,6 +2641,8 @@ impl Vm {
         argc: usize,
         new_target: Value,
     ) -> VmResult<Value> {
+        // A constructor can construct again, through a built-in or `super`.
+        self.check_native_stack()?;
         if !self.is_constructor(callee) {
             return Err(self.throw_error(ErrorKind::Type, "value is not a constructor"));
         }

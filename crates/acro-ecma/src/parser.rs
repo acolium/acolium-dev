@@ -2117,6 +2117,13 @@ impl<'a> Parser<'a> {
 
     /// A name, an array pattern, or an object pattern. Object rest is not supported.
     fn binding_pattern(&mut self) -> PResult<Pattern> {
+        self.enter()?;
+        let pattern = self.binding_pattern_inner();
+        self.leave();
+        pattern
+    }
+
+    fn binding_pattern_inner(&mut self) -> PResult<Pattern> {
         if self.eat_punct(P::LBracket) {
             let mut elements = Vec::new();
             let mut rest = None;
@@ -3805,7 +3812,11 @@ impl<'a> Parser<'a> {
         let saved_strict = core::mem::replace(&mut self.strict, true);
         let heritage = if self.at_kw(Kw::Extends) {
             self.advance();
-            Some(Box::new(self.call_member()?))
+            // The heritage can be another class.
+            self.enter()?;
+            let heritage = self.call_member();
+            self.leave();
+            Some(Box::new(heritage?))
         } else {
             None
         };

@@ -1,0 +1,327 @@
+let a=[];for(let i=0;i<200000;i++)a=[a];a.toString().length
+let a=[];for(let i=0;i<200000;i++)a=[a];a.join().length
+let a=[];for(let i=0;i<200000;i++)a=[a];a.toLocaleString().length
+let a=[];for(let i=0;i<200000;i++)a=[a];JSON.stringify(a).length
+let a=[];for(let i=0;i<200000;i++)a=[a];a.flat(Infinity).length
+let a=[];for(let i=0;i<200000;i++)a=[a];try{structuredClone(a)}catch(e){e.name}
+let p={};for(let i=0;i<200000;i++)p=new Proxy(p,{});p.x
+let p={};for(let i=0;i<200000;i++)p=new Proxy(p,{});p.x=1
+let p={};for(let i=0;i<200000;i++)p=new Proxy(p,{});'x' in p
+let p={};for(let i=0;i<200000;i++)p=new Proxy(p,{});Object.keys(p).length
+let p={};for(let i=0;i<200000;i++)p=new Proxy(p,{});delete p.x
+let p={};for(let i=0;i<200000;i++)p=new Proxy(p,{});Object.getPrototypeOf(p)
+let p={};for(let i=0;i<200000;i++)p=new Proxy(p,{});Object.isExtensible(p)
+let p={};for(let i=0;i<200000;i++)p=new Proxy(p,{});Object.defineProperty(p,'x',{value:1})
+let p={};for(let i=0;i<200000;i++)p=new Proxy(p,{});for(const k in p);1
+let p={};for(let i=0;i<200000;i++)p=new Proxy(p,{});p instanceof Object
+let p={};for(let i=0;i<200000;i++)p=new Proxy(p,{});Object.prototype.toString.call(p)
+let p=[];for(let i=0;i<200000;i++)p=new Proxy(p,{});Array.isArray(p)
+let p=[];for(let i=0;i<200000;i++)p=new Proxy(p,{});JSON.stringify(p)
+let p=[];for(let i=0;i<200000;i++)p=new Proxy(p,{});[].concat(p).length
+let p=[];for(let i=0;i<200000;i++)p=new Proxy(p,{});Array.prototype.map.call(p,x=>x).length
+let p=function(){};for(let i=0;i<200000;i++)p=new Proxy(p,{});p()
+let p=function(){};for(let i=0;i<200000;i++)p=new Proxy(p,{});typeof new p()
+let p=function(){};for(let i=0;i<200000;i++)p=new Proxy(p,{});typeof p
+let p=function(){};for(let i=0;i<200000;i++)p=new Proxy(p,{});Reflect.construct(Array,[],p).length
+let f=()=>1;for(let i=0;i<20000;i++)f=f.bind(null);f()
+let f=function(){};for(let i=0;i<20000;i++)f=f.bind(null);typeof new f()
+let f=function(){};for(let i=0;i<20000;i++)f=f.bind(null);({}) instanceof f
+let C=class{};for(let i=0;i<20000;i++)C=class extends C{};typeof new C()
+let C=class{constructor(){}};for(let i=0;i<20000;i++)C=class extends C{constructor(){super()}};typeof new C()
+let o={};for(let i=0;i<200000;i++)o=Object.create(o);o.x
+let o={};for(let i=0;i<200000;i++)o=Object.create(o);o.x=1
+let o={};for(let i=0;i<200000;i++)o=Object.create(o);'x' in o
+let o={};for(let i=0;i<200000;i++)o=Object.create(o);let n=0;for(const k in o)n++;n
+let o={};for(let i=0;i<200000;i++)o=Object.create(o);o instanceof Array
+function*g(n){if(n)yield* g(n-1);yield n}let s=0;for(const x of g(20000))s+=x;s
+function*g(n){if(n)yield* g(n-1);yield n}const i=g(20000);i.next();i.return(4).value
+function*g(n){if(n)yield* g(n-1);yield n}const i=g(20000);i.next();try{i.throw(4)}catch(e){String(e)}
+function*g(n){if(n)for(const x of g(n-1))yield x;yield n}let s=0;for(const x of g(3000))s+=x;s
+function*g(n){for(const x of g(n+1))yield x}for(const x of g(0));
+function*g(n){yield* g(n+1)}for(const x of g(0));
+function*g(){[...g()]}[...g()]
+function*g(){const [a]=g()}const [a]=g()
+let it=[1,2,3].values();for(let i=0;i<20000;i++)it=it.map(x=>x);it.next().value
+let it=[1,2,3].values();for(let i=0;i<20000;i++)it=it.filter(x=>x);it.toArray().length
+let it=[1,2,3].values();for(let i=0;i<20000;i++)it=it.take(5);it.next().value
+let it=[1,2,3].values();for(let i=0;i<20000;i++)it=it.drop(0);it.return()
+let it=[1,2,3].values();for(let i=0;i<20000;i++)it=it.flatMap(x=>[x]);it.next().value
+let it=[1,2,3].values();for(let i=0;i<20000;i++)it=Iterator.from({next(){return it2.next()}});let it2=it;try{it.next()}catch(e){e.name}
+let it=[1].values();for(let i=0;i<20000;i++)it=Iterator.concat(it);it.next().value
+let o={get x(){return o.x}};o.x
+class A{get x(){return this.x}}new A().x
+class A{get x(){return super.x}}class B extends A{get x(){return this.x}}new B().x
+class A{get x(){return this.x}}const a=new A();for(let i=0;i<9;i++)try{a.x}catch(e){}1
+class A{set x(v){this.x=v}}new A().x=1
+const o={toString(){return ''+o}};''+o
+const o={valueOf(){return +o}};+o
+const o={[Symbol.toPrimitive](){return `${o}`}};`${o}`
+const o={toString(){return [o].join()}};[o].join()
+const o={toString(){return 'a'.replace('a',o)}};'a'.replace('a',o)
+const o={toString(){return String.raw(o)},raw:null};o.raw={length:2,0:o};String(o)
+const f=()=>'a'.replace(/a/,f);f()
+const f=()=>[2,1].sort(f);f()
+const f=()=>[1].map(f);f()
+const f=()=>Array.from([1],f);f()
+const f=()=>new Map([[1,1]]).forEach(f);f()
+const f=()=>Reflect.apply(f,null,[]);f()
+const f=()=>f.call();f()
+const f=function(){return new f};f()
+const f=()=>Object.groupBy([1],f);f()
+const f=()=>new Set([1]).union({size:1,has:f,keys:f});f()
+const f=()=>JSON.parse('[1]',f);f()
+const f=()=>[1].reduce(f,0);f()
+const f=()=>(0,eval)('f()');f()
+const f=()=>eval('f()');f()
+const f=()=>new Function('f','return f()')(f);f()
+const f=()=>new Promise(f);f();1
+const f=()=>Promise.resolve({get then(){return f()}});f();1
+class P extends Promise{constructor(x){super(x);P.resolve(1)}}try{P.resolve(1)}catch(e){e.name}
+let p=Promise.resolve();for(let i=0;i<200000;i++)p=p.then(()=>1);1
+let q=Promise.resolve();for(let i=0;i<20000;i++){const z=q;q=(async()=>{await z})()}1
+eval('('.repeat(200000)+')'.repeat(200000))
+eval('['.repeat(200000)+']'.repeat(200000))
+eval('{'.repeat(200000)+'}'.repeat(200000))
+eval('-'.repeat(200000).replace(/--/g,'- -')+'1')
+eval('!'.repeat(200000)+'1')
+eval('1'+'+1'.repeat(200000))
+eval('1'+'**1'.repeat(200000))
+eval('a=>'.repeat(200000)+'1')
+eval('1?'.repeat(200000)+'1'+':1'.repeat(200000))
+eval('0?1:'.repeat(200000)+'1')
+eval('x='.repeat(200000)+'1')
+eval('if(1)'.repeat(200000)+'1')
+eval('if(0);else '.repeat(200000)+'1')
+eval('for(;;)'.repeat(200000)+'break')
+eval('`${'.repeat(200000)+'1'+'}`'.repeat(200000))
+eval('new '.repeat(200000)+'Object')
+eval('a'+'.a'.repeat(200000))
+eval('a'+'?.a'.repeat(200000)+'');var a
+eval('Object'+'()'.repeat(200000))
+eval('l:'.repeat(20000)+'1')
+eval('function f(){'.repeat(200000)+'}'.repeat(200000))
+eval('class A{x='.repeat(200000)+'1'+'}'.repeat(200000))
+eval('var '+'['.repeat(200000)+'a'+']'.repeat(200000)+'=1')
+eval('var '+'{a:'.repeat(200000)+'a'+'}'.repeat(200000)+'=1')
+eval('({a:'.repeat(200000)+'1'+'})'.repeat(200000))
+eval('1,'.repeat(200000)+'1')
+eval('1&&'.repeat(200000)+'1')
+eval('1??'.repeat(200000)+'1')
+eval('await '.repeat(200000)+'1')
+eval('async()=>{'+'await '.repeat(200000)+'1}');1
+eval('import('.repeat(200000)+'1'+')'.repeat(200000))
+eval('try{'.repeat(200000)+'}finally{}'.repeat(200000))
+eval('switch(1){case 1:'.repeat(200000)+'}'.repeat(200000))
+new RegExp('('.repeat(200000)+')'.repeat(200000)).test('')
+new RegExp('(?:'.repeat(200000)+'a'+')*'.repeat(200000)).test('b')
+new RegExp('(?='.repeat(200000)+')'.repeat(200000)).test('')
+new RegExp('(?<='.repeat(5000)+')'.repeat(5000)).test('')
+new RegExp('(?:'.repeat(900)+'a'+')*'.repeat(900)).test('b')
+new RegExp('(?i:'.repeat(200000)+')'.repeat(200000)).test('')
+new RegExp('['.repeat(200000)+'a'+']'.repeat(200000),'v').test('a')
+new RegExp('[a--'.repeat(20000)+'[a]'+']'.repeat(20000),'v').test('a')
+new RegExp('a|'.repeat(200000)).test('b')
+new RegExp('(a)'.repeat(100000)).test('b')
+/(?:(?:a|b)*)*$/.test('ab'.repeat(200000)+'c')
+let s='';for(let i=0;i<300000;i++)s='a'+s+'b';s.length+s[5]+s.charCodeAt(300001)
+let s='x';for(let i=0;i<300000;i++)s=(s+'y').slice(0);s.length
+let l=null;for(let i=0;i<1000000;i++)l={l};let n=0;for(;l;l=l.l)n++;n
+let l=()=>0;for(let i=0;i<300000;i++){const m=l;l=()=>m}typeof l()
+let w=new WeakMap(),k={};const r=k;for(let i=0;i<200000;i++){const n={};w.set(k,n);k=n}w.has(r)
+let e;for(let i=0;i<200000;i++)e=new Error('x',{cause:e});typeof e.cause
+let a=[];a[0]=a;a.toString()
+let a=[];a[0]=a;try{a.flat(Infinity)}catch(e){e.name}
+let a=[];a[0]=a;try{JSON.stringify(a)}catch(e){e.name}
+let r;for(let i=0;i<20000;i++)r=new RegExp(r||'a');r.source
+let d=[];for(let i=0;i<200000;i++)d=[d];d==0
+let v=1n;for(let i=0;i<14;i++)v=v*v+3n;v.toString().length
+new Date({valueOf(){return +new Date(this)}})
+const s=new Set;const o={get size(){return new Set().isSubsetOf(o)}};new Set().isSubsetOf(o)
+const h={get(t,k,r){return Reflect.get(r,k,r)}};new Proxy({},h).x
+const h={has(t,k){return k in p}};const p=new Proxy({},h);'x' in p
+const h={ownKeys(){return Reflect.ownKeys(p)}};const p=new Proxy({},h);Object.keys(p)
+const h={getPrototypeOf(){return Object.getPrototypeOf(p)}};const p=new Proxy({},h);Object.getPrototypeOf(p)
+const h={};const p=new Proxy({},h);Object.setPrototypeOf(h,p);p.x
+const h={};const p=new Proxy({},h);Object.setPrototypeOf(h,p);'x' in p
+const h={};const p=new Proxy({},h);Object.setPrototypeOf(h,p);Object.keys(p)
+const h={};const p=new Proxy(function(){},h);Object.setPrototypeOf(h,p);p()
+const o={};Object.setPrototypeOf(o,new Proxy(o,{}));o instanceof Array
+const o={};Object.setPrototypeOf(o,new Proxy(o,{}));for(const k in o);
+const o={};Object.setPrototypeOf(o,new Proxy(o,{}));Object.prototype.isPrototypeOf.call({},o)
+const o={};Object.setPrototypeOf(o,new Proxy(o,{}));with(o){zzz}
+const o=[];Object.setPrototypeOf(o,new Proxy(o,{}));o[5]
+const o=[];Object.setPrototypeOf(o,new Proxy(o,{}));o[5]=1
+const o=[];Object.setPrototypeOf(o,new Proxy(o,{}));o.length=3;Array.prototype.indexOf.call(o,1)
+const o=[];Object.setPrototypeOf(o,new Proxy(o,{}));o.__defineGetter__
+const o=[];Object.setPrototypeOf(o,new Proxy(o,{}));Object.prototype.__lookupGetter__.call(o,'q')
+eval('let '+'['.repeat(50000)+'a'+']'.repeat(50000)+'=1')
+eval('function f('+'['.repeat(50000)+'a'+']'.repeat(50000)+'){}')
+eval('('+'['.repeat(50000)+'a'+']'.repeat(50000)+')=>1')
+eval('try{}catch('+'['.repeat(50000)+'a'+']'.repeat(50000)+'){}')
+eval('for(const '+'['.repeat(50000)+'a'+']'.repeat(50000)+' of []);')
+eval('['.repeat(50000)+'a'+']'.repeat(50000)+'=1')
+eval('for('+'['.repeat(50000)+'a'+']'.repeat(50000)+' of []);')
+new Function('['.repeat(50000)+'a'+']'.repeat(50000),'')
+eval('('+'{a:'.repeat(50000)+'a'+'}'.repeat(50000)+'=1)')
+eval('var [a='.repeat(50000)+'1'+']=1'.repeat(50000))
+eval('class A extends '.repeat(20000)+'Object'+'{}'.repeat(20000))
+eval('(class extends '.repeat(20000)+'Object'+'{})'.repeat(20000))
+eval('(function(){'.repeat(20000)+'})'.repeat(20000))
+eval('({get a(){return '.repeat(20000)+'1'+'}})'.repeat(20000))
+eval('a`${'.repeat(20000)+'1'+'}`'.repeat(20000))
+eval('while(0)'.repeat(20000)+';')
+eval('do '.repeat(20000)+';'+' while(0);'.repeat(20000))
+eval('with({})'.repeat(20000)+';')
+eval('if(0);else '.repeat(20000)+'1')
+eval('typeof '.repeat(20000)+'1')
+eval('...'.repeat(20000)+'1')
+eval('[...'.repeat(20000)+'[]'+']'.repeat(20000))
+eval('f('.repeat(20000)+'1'+')'.repeat(20000))
+eval('a['.repeat(20000)+'1'+']'.repeat(20000))
+eval('async function f(){for await(x of '.repeat(9000)+'1'+');}'.repeat(9000))
+eval('function*g(){yield '+'yield '.repeat(20000)+'1}')
+eval('class A{static{'.repeat(9000)+'}}'.repeat(9000))
+eval('class A{['.repeat(9000)+'1'+'](){}}'.repeat(9000))
+eval('(a='.repeat(20000)+'1'+')=>1'.repeat(20000))
+eval('1'+'?.[1'.repeat(20000)+']'.repeat(20000))
+let C=class{};for(let i=0;i<20000;i++)C=class extends C{};Reflect.construct(C,[]);1
+let C=Array;for(let i=0;i<20000;i++)C=class extends C{};new C(3).length
+let C=class{};for(let i=0;i<20000;i++)C=class extends C{x=1};new C().x
+let C=class{};for(let i=0;i<20000;i++)C=class extends C{constructor(...a){super(...a)}};new C();1
+let C=Error;for(let i=0;i<20000;i++)C=class extends C{};new C('q').message
+let C=Promise;for(let i=0;i<20000;i++)C=class extends C{};new C(()=>{});1
+class A{constructor(){new A}}new A
+class A{constructor(){return new this.constructor}}new A
+class A{}class B extends A{constructor(){super(new B)}}new B
+class A{x=new A}new A
+class A{static x=(()=>{const f=()=>new A;return 1})();y=[1].map(()=>new A)}new A
+const f=()=>Reflect.construct(function(){f()},[]);f()
+let C=class{static m(){return 1}};for(let i=0;i<20000;i++)C=class extends C{static m(){return super.m()}};C.m()
+let o={m(){return 1}};for(let i=0;i<20000;i++)o={__proto__:o,m(){return super.m()}};o.m()
+let f=()=>1;for(let i=0;i<20000;i++){const g=f;f=()=>g()}f()
+let f=function(){};for(let i=0;i<20000;i++)f=new Proxy(f,{construct(t,a){return Reflect.construct(t,a)}});new f();1
+let f=function(){};for(let i=0;i<20000;i++)f=new Proxy(f,{apply(t,a,b){return Reflect.apply(t,a,b)}});f();1
+let p=1;for(let i=0;i<20000;i++){const q=p;p={then(r){r(q)}}}Promise.resolve(p);1
+async function f(n){if(n)await f(n-1)}f(20000);1
+async function*g(n){if(n)yield* g(n-1);yield n}g(5000).next();1
+let d=Date;new d(new d(new d()));1
+function*g(n){yield g(n+1).next()}g(0).next()
+function*g(n){yield g(n+1).return}const h=()=>{function*k(){h()}k().next()};h()
+async function f(){await f()}f();1
+const f=async()=>{f()};f();1
+async function*g(){g().next()}g().next();1
+async function*g(){for await(const x of g());}g().next();1
+function*g(){yield*g()}g().next()
+function*g(){try{yield 1}finally{h()}}const h=()=>{const i=g();i.next();i.return()};h()
+function*g(){try{yield 1}catch{h()}}const h=()=>{const i=g();i.next();i.throw(1)};h()
+class B{};class A extends B{constructor(){super();new A}}new A
+class B{constructor(){new A}};class A extends B{}new A
+class B{constructor(){new A}};class A extends B{constructor(){super()}}new A
+class B{constructor(){Reflect.construct(A,[])}};class A extends B{constructor(...a){super(...a)}}new A
+class A{static x(){return new (class extends A{y=A.x()})}}A.x()
+class A{#x=new A}new A
+class A extends Array{constructor(){super();new A}}new A
+class A extends Promise{constructor(f){super(f);new A(()=>{})}}new A(()=>{})
+new Promise(function f(){new Promise(f)})
+const f=()=>Array.from.call(function(){f()},[]);f()
+const f=()=>Array.of.call(function(){f()});f()
+const P=new Proxy(function(){},{construct(){return new P}});new P
+const P=new Proxy(function(){},{construct(t,a,n){return Reflect.construct(P,a,n)}});new P
+const P=new Proxy(function(){new P},{});new P
+const b=function(){new c}.bind();const c=b.bind();new c
+class C{static get [Symbol.species](){return function(){f()}}}const f=()=>{const a=[1];a.constructor=C;a.map(x=>x)};f()
+const f=()=>{const a=[1];a.constructor={[Symbol.species]:function(){f()}};a.slice()};f()
+const f=()=>{const p=Promise.resolve();p.constructor={[Symbol.species]:function(r){f();r(()=>{},()=>{})}};p.then()};f()
+const f=()=>{const u=new Uint8Array(1);u.constructor={[Symbol.species]:function(){f()}};u.slice()};f()
+const f=()=>{const u=new ArrayBuffer(1);u.constructor={[Symbol.species]:function(){f()}};u.slice()};f()
+const f=()=>{const r=/a/g;r.constructor={[Symbol.species]:function(){f()}};'a'.split(r)};f()
+const f=()=>{const r=/a/g;r.constructor={[Symbol.species]:function(){f()}};'a'.matchAll(r)};f()
+const f=()=>{new Map({[Symbol.iterator](){f()}})};f()
+const f=()=>{Promise.all.call(function(r){f();r(()=>{},()=>{})},[])};f()
+const f=()=>{Promise.withResolvers.call(function(r){f();r(()=>{},()=>{})})};f()
+const f=()=>{Promise.try(f);f()};f()
+const f=()=>{Array.fromAsync.call(function(){f()},[])};f();1
+const f=()=>{Object.groupBy([1],f)};f()
+const f=()=>{new Date({valueOf:f})};f()
+const f=()=>{new Date({[Symbol.toPrimitive]:f})};f()
+const f=()=>{new Function({toString:f})};f()
+const f=()=>{new RegExp({toString:f})};f()
+const f=()=>{new Error({toString:f})};f()
+const f=()=>{new Error('',{get cause(){f()}})};f()
+const f=()=>{new AggregateError({[Symbol.iterator]:f})};f()
+const f=()=>{new Uint8Array({length:{valueOf:f}})};f()
+const f=()=>{new DisposableStack().use({[Symbol.dispose]:f})};f();1
+const f=()=>{using x={[Symbol.dispose]:f}};f()
+const f=()=>{const s=new DisposableStack;s.defer(f);s.dispose()};f()
+const f=()=>{`${{toString:f}}`};f()
+const f=()=>{({})[{toString:f}]};f()
+const f=()=>{({}) instanceof {[Symbol.hasInstance]:f}};f()
+const f=()=>{class X{static{f()}}};f()
+const f=()=>{class X{[{toString:f}](){}}};f()
+const f=()=>{class X{static x=f()}};f()
+const f=(a=f())=>a;f()
+const f=({a=f()})=>a;f({})
+const f=()=>{const [a]={[Symbol.iterator]:f}};f()
+const f=()=>{for(const a of {[Symbol.iterator]:f});};f()
+const f=()=>{Iterator.from({[Symbol.iterator]:f})};f()
+const f=()=>{new (class extends Iterator{})().map(f);[1].values().map(f).next()};f()
+const f=()=>{[1].values().flatMap(()=>{f();return []}).next()};f()
+const f=()=>{Iterator.concat({[Symbol.iterator](){f();return [].values()}}).next()};f()
+const f=()=>{setter.x=1};const setter={set x(v){f()}};f()
+const f=()=>{with({get x(){return f()}})x};f()
+const f=()=>{Object.fromEntries({[Symbol.iterator]:f})};f()
+const f=()=>{eval('f()')};f()
+const f=()=>{new Function('f','f()')(f)};f()
+const f=()=>{'a'.replace(/a/,f)};f()
+const f=()=>{'a'.replaceAll('a',f)};f()
+const f=()=>{'a'[Symbol.replace];'a'.replace({[Symbol.replace]:f})};f()
+const f=()=>{/a/[Symbol.replace].call({exec:f,flags:''},'a','')};f()
+const f=()=>{Atomics.store(new Int32Array(1),0,{valueOf:f})};f()
+const f=()=>{new Intl.NumberFormat({get length(){f()}})};f()
+const f=()=>{new Intl.DateTimeFormat('en',{get weekday(){f()}})};f()
+const f=()=>{Temporal.PlainDate.from({get calendar(){f()}})};f()
+eval('@('.repeat(20000)+'a'+') class A{}'.repeat(20000))
+eval('@(class{'.repeat(20000)+'}) class A{}'.repeat(20000))
+eval('@a('.repeat(20000)+'1'+') class A{}'.repeat(20000))
+eval('@a '.repeat(20000)+'class A{}')
+eval('new '.repeat(20000)+'Object')
+eval('new ('.repeat(20000)+'Object'+')'.repeat(20000))
+eval('class A{@('.repeat(20000)+'a'+') x}'.repeat(20000))
+eval('class A{x='.repeat(9000)+'class{}'+'}'.repeat(9000))
+eval('class A{#x=class '.repeat(9000)+'{}'+'}'.repeat(9000))
+eval('x=>'.repeat(20000)+'1')
+eval('async x=>'.repeat(20000)+'1')
+eval('(x='.repeat(20000)+'1'+')=>1'.repeat(20000))
+eval('function f(x='.repeat(20000)+'1'+'){}'.repeat(20000))
+eval('({a(x='.repeat(20000)+'1'+'){}})'.repeat(20000))
+eval('({[' .repeat(20000)+'1'+']:1})'.repeat(20000))
+eval('var {['.repeat(20000)+'1'+']:a}=1'.repeat(20000))
+eval('[...'.repeat(20000)+'a'+']'.repeat(20000)+'=[]')
+eval('var '+'[...'.repeat(20000)+'a'+']'.repeat(20000)+'=[]')
+eval('a?'.repeat(20000)+'1'+':1'.repeat(20000))
+eval('a?.['.repeat(20000)+'1'+']'.repeat(20000))
+eval('1+'.repeat(200000)+'1')
+eval('1**'.repeat(200000)+'1')
+eval('a??'.repeat(200000)+'1')
+eval('a.'.repeat(200000)+'a')
+eval('a='.repeat(200000)+'1')
+eval('a'+'()'.repeat(200000))
+eval('a'+'?.a'.repeat(200000))
+eval('a'+'``'.repeat(200000))
+eval('a:'.repeat(20000)+';')
+eval('label'+': {'.repeat(1)+'{'.repeat(50000)+'}'.repeat(50000)+'}')
+eval('switch(1){case 1:'.repeat(20000)+'}'.repeat(20000))
+eval('try{'.repeat(20000)+'}finally{}'.repeat(20000))
+eval('for(;;)'.repeat(20000)+'break')
+eval('import('.repeat(20000)+'1'+')'.repeat(20000))
+eval('delete '.repeat(20000)+'a.b')
+eval('await '.repeat(20000)+'1')
+eval('async()=>{'+'await '.repeat(20000)+'1}')
+eval('else '.repeat(20000))
+new RegExp('('.repeat(50000)+')'.repeat(50000))
+new RegExp('(?<a'.repeat(1)+'>'+'(?=' .repeat(50000)+')'.repeat(50000)+')')
+new RegExp('['.repeat(50000)+']'.repeat(50000),'v')
+new RegExp('a|'.repeat(200000))
+JSON.parse('{"a":'.repeat(200000)+'1'+'}'.repeat(200000));1
+JSON.parse('['.repeat(200000)+']'.repeat(200000),(k,v)=>v);1
+JSON.rawJSON('['.repeat(200000)+']'.repeat(200000));1
