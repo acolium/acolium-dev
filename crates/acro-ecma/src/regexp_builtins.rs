@@ -567,6 +567,10 @@ fn set_last_index(vm: &mut Vm, object: ObjRef, value: usize) -> VmResult<()> {
     vm.set_named_throwing(Value::object(object), atom, Value::number(value as f64))
 }
 
+/// The steps of a match that take about as long as a call or a turn of a loop in the interpreter.
+/// Without a deadline, the budget is all that ends an exponential pattern.
+const UNITS_PER_TICK: u64 = 4;
+
 /// Runs a compiled pattern on a flat string, from `start` on or only there. When the matcher
 /// cannot decide the answer, the result is a RangeError rather than a wrong match.
 fn run_exec(
@@ -581,7 +585,7 @@ fn run_exec(
     let mut scratch = core::mem::take(&mut vm.regexp_scratch);
     let mut interrupted = None;
     let result = compiled.exec(&input, start, sticky, &mut scratch, &mut |units| {
-        interrupted = vm.charge_native_work(units).err();
+        interrupted = vm.charge_ticks(units.div_ceil(UNITS_PER_TICK)).err();
         interrupted.is_none()
     });
     vm.regexp_scratch = scratch;

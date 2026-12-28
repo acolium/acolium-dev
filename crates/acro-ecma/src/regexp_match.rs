@@ -19,8 +19,6 @@ const UNSET: u32 = u32::MAX;
 const NONE: u32 = u32::MAX;
 /// Check VM cancellation in batches, without a callback on every backtracking step.
 const WORK_CHECK_INTERVAL: u64 = 4096;
-/// Bound pathological backtracking even when the VM's default tick budget is large.
-const MAX_REGEX_WORK: u64 = 16 * 1024 * 1024;
 /// The most entries of the backtracking stack, 24 MiB. A match that needs more fails.
 const MAX_ENTRIES: usize = 2 * 1024 * 1024;
 /// The entries that a stack keeps for the next match.
@@ -28,8 +26,8 @@ const KEPT_ENTRIES: usize = 1024;
 /// How many operations are looked at for the characters that a branch can start with.
 const LOOKAHEAD_OPS: usize = 48;
 
-/// The match needs more work or memory than a RegExp may use, so nobody can say whether the
-/// pattern matches.
+/// The match needs more work than the caller allows, or more memory than a RegExp may use, so
+/// nobody can say whether the pattern matches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TooComplex;
 
@@ -340,6 +338,10 @@ pub(crate) struct Program {
     start: Option<First>,
     /// Whether a match can only start at the start of the input.
     anchored: bool,
+    /// The run of any length that the pattern begins with, if nothing in it refers to a group. When
+    /// no match starts where such a run does, none starts further on in the run: each position where
+    /// the run could end then, and what follows it, has been tried.
+    leading: Option<u32>,
     unicode: bool,
     captures: usize,
     registers: usize,
@@ -427,6 +429,7 @@ pub(crate) fn assemble(root: Node, group_count: usize, flags: Flags) -> Program 
             follows: Vec::new(),
             start: None,
             anchored: false,
+            leading: None,
             unicode: flags.full_unicode(),
             captures,
             registers: captures,
@@ -919,6 +922,15 @@ impl Program {
             .iter()
             .find(|op| !matches!(op, Op::Save(_)))
             .is_some_and(|op| matches!(op, Op::LineStart));
+        self.leading = match self.ops.iter().find(|op| !matches!(op, Op::Save(_))) {
+            Some(&Op::Run(index)) => Some(index),
+            _ => None,
+        }
+        .filter(|&index| {
+            let run = &self.runs[index as usize];
+            run.max == u32::MAX && !run.backward
+        })
+        .filter(|_| !self.ops.iter().any(|op| matches!(op, Op::BackRef { .. })));
     }
 
     fn shrink(&mut self) {
@@ -992,11 +1004,7 @@ impl Program {
         scratch: &mut Scratch,
         check: &mut dyn FnMut(u64) -> bool,
     ) -> Result<Option<Captures>, TooComplex> {
-        let mut work = Work {
-            check,
-            pending: 0,
-            total: 0,
-        };
+        let mut work = Work { check, pending: 0 };
         let mut registers = core::mem::take(&mut scratch.registers);
         registers.clear();
         registers.resize(self.registers, UNSET);
@@ -1025,7 +1033,6 @@ impl Program {
 struct Work<'a> {
     check: &'a mut dyn FnMut(u64) -> bool,
     pending: u64,
-    total: u64,
 }
 
 impl Work<'_> {
@@ -1041,9 +1048,7 @@ impl Work<'_> {
     #[inline(never)]
     fn flush(&mut self) -> Result<(), TooComplex> {
         let units = core::mem::take(&mut self.pending);
-        // The bound also keeps exponential patterns from taking all the time of a runtime.
-        self.total = self.total.saturating_add(units);
-        if self.total > MAX_REGEX_WORK || (units != 0 && !(self.check)(units)) {
+        if units != 0 && !(self.check)(units) {
             return Err(TooComplex);
         }
         Ok(())
@@ -1115,7 +1120,16 @@ impl<U: Unit> Matcher<'_, U> {
             if single {
                 break;
             }
-            pos += self.read(pos).map_or(1, |(_, width)| width);
+            let next = pos + self.read(pos).map_or(1, |(_, width)| width);
+            pos = match program.leading {
+                Some(index) => {
+                    let run = &program.runs[index as usize];
+                    let end = self.scan(run, pos).map_or(next, |(end, _)| end.max(next));
+                    work.charge((end - pos) as u64 / 8)?;
+                    end
+                }
+                None => next,
+            };
             self.registers.fill(UNSET);
         }
         work.charge(1)?;

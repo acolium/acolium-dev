@@ -46,20 +46,6 @@ fn repeats_of_groups_match_long_input() {
 }
 
 #[test]
-fn exponential_patterns_end() {
-    for source in [
-        "/(x+x+)+y/.test('x'.repeat(64))",
-        "/^(?:a|a)*b/.test('a'.repeat(64))",
-        "/(?:(?:a*)*)*b/.test('a'.repeat(5e3))",
-    ] {
-        check(
-            &format!("try{{return {source}}}catch(e){{return e.name}}"),
-            "RangeError",
-        );
-    }
-}
-
-#[test]
 fn branches_look_ahead_as_far_as_they_may() {
     for (source, expected) in [
         ("return /(?:a|(b)|)c/.exec('bc')", "bc,b"),
@@ -209,5 +195,74 @@ fn replacements_run_after_all_matches() {
         ),
     ] {
         check(source, expected);
+    }
+}
+
+#[test]
+fn long_texts_are_not_too_complex() {
+    for (source, expected) in [
+        (
+            "return (' '.repeat(40000)+'x').replace(/\\s+$/,'').length",
+            "40001",
+        ),
+        (
+            "return ('x'+' '.repeat(40000)).replace(/\\s+$/,'').length",
+            "1",
+        ),
+        ("return /(\\d+)$/.test('1'.repeat(1e6)+'x')", "false"),
+        ("return /<b>.*<\\/b>/s.test('<b>'.repeat(10000))", "false"),
+        ("return /[ab]x/.test('a'.repeat(1e7))", "false"),
+    ] {
+        check(source, expected);
+    }
+}
+
+#[test]
+fn a_run_that_fails_is_not_tried_from_its_middle() {
+    for (source, expected) in [
+        // Where it matters which start is found first, and what a group refers to.
+        ("return /a+b/.exec('aaacaab').index", "4"),
+        ("return /a*b/.exec('aaacb').index", "4"),
+        ("return /a+?b/.exec('aacaab').index", "3"),
+        ("return /(a+)b\\1$/.exec('aaabaa').index", "1"),
+        ("return /(?<x>a+)b\\k<x>$/.exec('aaabaa').index", "1"),
+        ("return /a+(?<=^a)b/.exec('aab')+''", "null"),
+        ("return /a+(?<!aa)$/.exec('aa')+''", "null"),
+        ("return /a{2,}b/.exec('abaab').index", "2"),
+        ("return /(?:a+b?)+c/.exec('aabaxabac').index", "5"),
+        ("return /(a*)(?:b|$)/.exec('aac').index", "3"),
+        ("return /.+z/su.exec('\u{1F600}\u{1F600}y')+''", "null"),
+        (
+            "return [...'aab ab b'.matchAll(/a+b/g)].map(m=>m.index)",
+            "0,4",
+        ),
+        (
+            "return /\\w+@\\w+/.exec('one two three@four')[0]",
+            "three@four",
+        ),
+    ] {
+        check(source, expected);
+    }
+}
+
+#[test]
+fn the_deadline_ends_an_exponential_pattern() {
+    use std::time::{Duration, Instant};
+    for source in [
+        "/^(a+)+b/.test('a'.repeat(60))",
+        "/(a|aa)+$/.test('a'.repeat(99)+'b')",
+        "/(x+x+)+y/.test('x'.repeat(64))",
+        "/^(?:a|a)*b/.test('a'.repeat(64))",
+        "/(?:(?:a*)*)*b/.test('a'.repeat(5e3))",
+    ] {
+        let mut runtime = Runtime::new(Limits::default()).unwrap();
+        let started = Instant::now();
+        runtime.set_deadline(Some(started + Duration::from_millis(300)));
+        let result = runtime.eval(source);
+        assert!(
+            matches!(result, Err(acro_ecma::EvalError::Interrupted(_))),
+            "{result:?}"
+        );
+        assert!(started.elapsed() < Duration::from_secs(20));
     }
 }

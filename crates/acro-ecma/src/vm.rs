@@ -1326,7 +1326,11 @@ impl Vm {
     /// tick (rounded up). Refills along the way check termination and the deadline, so a long
     /// native loop is cancellable with the same latency as an interpreted one.
     pub fn charge_native_work(&mut self, units: u64) -> VmResult<()> {
-        let mut ticks = units.div_ceil(NATIVE_UNITS_PER_TICK);
+        self.charge_ticks(units.div_ceil(NATIVE_UNITS_PER_TICK))
+    }
+
+    /// Charges ticks for native work.
+    pub(crate) fn charge_ticks(&mut self, mut ticks: u64) -> VmResult<()> {
         while ticks > 0 {
             if self.ticks_left == 0 {
                 self.refill_ticks()?;
