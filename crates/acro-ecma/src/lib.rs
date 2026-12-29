@@ -101,7 +101,10 @@ pub struct Limits {
     pub frames: usize,
     /// Maximum nested native-to-script re-entries.
     pub native_depth: u32,
-    /// Back-edge and call ticks allowed per [`Runtime::eval`].
+    /// Ticks allowed per [`Runtime::eval`]: one for each call, each turn of a loop and each step
+    /// of a RegExp match, and one for every 64 units of other native work. The default ends an
+    /// endless loop, or a pattern that takes exponential time, after some seconds to about a
+    /// minute. A host that must answer sooner sets a deadline with [`Runtime::set_deadline`].
     pub tick_budget: u64,
     /// Maximum UTF-8 source bytes per evaluation.
     pub source_bytes: usize,

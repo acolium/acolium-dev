@@ -17,6 +17,9 @@ use crate::string::JsStr;
 const UNSET: u32 = u32::MAX;
 /// An index that refers to nothing.
 const NONE: u32 = u32::MAX;
+/// The code units that a scan or a comparison looks at in the time of one step.
+const UNITS_PER_STEP: u64 = 64;
+
 /// Check VM cancellation in batches, without a callback on every backtracking step.
 const WORK_CHECK_INTERVAL: u64 = 4096;
 /// The most entries of the backtracking stack, 24 MiB. A match that needs more fails.
@@ -1106,7 +1109,7 @@ impl<U: Unit> Matcher<'_, U> {
                 } else {
                     let from = pos;
                     pos = self.candidate(first, pos);
-                    work.charge((pos - from) as u64 / 8)?;
+                    work.charge((pos - from) as u64 / UNITS_PER_STEP)?;
                     if pos > self.input.len() {
                         break;
                     }
@@ -1125,7 +1128,7 @@ impl<U: Unit> Matcher<'_, U> {
                 Some(index) => {
                     let run = &program.runs[index as usize];
                     let end = self.scan(run, pos).map_or(next, |(end, _)| end.max(next));
-                    work.charge((end - pos) as u64 / 8)?;
+                    work.charge((end - pos) as u64 / UNITS_PER_STEP)?;
                     end
                 }
                 None => next,
@@ -1303,7 +1306,7 @@ impl<U: Unit> Matcher<'_, U> {
                             .iter()
                             .zip(text)
                             .position(|(&unit, &other)| unit.into() != u32::from(other));
-                        work.charge(same.unwrap_or(len) as u64 / 8)?;
+                        work.charge(same.unwrap_or(len) as u64 / UNITS_PER_STEP)?;
                         if same.is_none() {
                             pos += len;
                             at += 1;
@@ -1333,7 +1336,7 @@ impl<U: Unit> Matcher<'_, U> {
                     let run = &program.runs[index as usize];
                     if run.greedy {
                         if let Some((end, low)) = self.scan(run, pos) {
-                            work.charge(1 + end.abs_diff(pos) as u64 / 8)?;
+                            work.charge(1 + end.abs_diff(pos) as u64 / UNITS_PER_STEP)?;
                             if end != low && !run.exact {
                                 self.push(SHORTER | index, end as u32, low as u32)?;
                             }
@@ -1347,7 +1350,7 @@ impl<U: Unit> Matcher<'_, U> {
                             ..*run
                         };
                         if let Some((end, _)) = self.scan(&least, pos) {
-                            work.charge(1 + end.abs_diff(pos) as u64 / 8)?;
+                            work.charge(1 + end.abs_diff(pos) as u64 / UNITS_PER_STEP)?;
                             if run.max > run.min {
                                 self.push(LONGER | index, end as u32, run.min)?;
                             }
@@ -1490,7 +1493,7 @@ impl<U: Unit> Matcher<'_, U> {
                     });
                     let end = match group {
                         Some(group) => {
-                            work.charge(group.len() as u64 / 8)?;
+                            work.charge(group.len() as u64 / UNITS_PER_STEP)?;
                             self.repeats(group, pos, ignore_case, backward)
                         }
                         None => Some(pos),
@@ -1603,7 +1606,7 @@ impl<U: Unit> Matcher<'_, U> {
                     } else if let Some(top) = self.stack.last_mut() {
                         top.a = end as u32;
                     }
-                    work.charge(end.abs_diff(from) as u64 / 8)?;
+                    work.charge(end.abs_diff(from) as u64 / UNITS_PER_STEP)?;
                     return Ok(Some((run.next as usize, end)));
                 }
                 LONGER => {
@@ -1624,7 +1627,7 @@ impl<U: Unit> Matcher<'_, U> {
                             break true;
                         }
                     };
-                    work.charge(end.abs_diff(from) as u64 / 8)?;
+                    work.charge(end.abs_diff(from) as u64 / UNITS_PER_STEP)?;
                     if !found {
                         self.stack.pop();
                         continue;
