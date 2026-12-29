@@ -126,6 +126,29 @@ fn a_fixed_array_refuses_as_before() {
 }
 
 #[test]
+fn an_array_made_with_a_length_changes_like_any_other() {
+    for made in [
+        "Array.from([1, 2, 3])",
+        "[1, 2, 3].map(x => x)",
+        "(a => { a[0] = 1; a[1] = 2; a[2] = 3; return a; })(new Array(3))",
+        "[1, 2, 3, 4].slice(0, 3)",
+        "(a => { a.length = 3; return a; })([1, 2, 3, 4])",
+    ] {
+        let source = format!(
+            "{SHOW}const a = {made}; const r = [a.shift(), a.unshift(8, 9), a.pop(), a.push(5, 6),
+               a.splice(1, 1, 'x', 'y')].join() + ' ' + show(a);
+             a.length = 7; a.push(1); a.named = 1;
+             r + ' ' + show(a) + ' ' + Object.getOwnPropertyNames(a).join()"
+        );
+        assert_eq!(
+            eval(&source),
+            "1,4,3,5,9 8 x y 2 5 6 6 8 x y 2 5 6 _ 1 8 0,1,2,3,4,5,7,length,named",
+            "{made}"
+        );
+    }
+}
+
+#[test]
 fn a_run_counts_as_work() {
     let limits = Limits {
         tick_budget: 200_000,

@@ -1141,6 +1141,30 @@ impl Vm {
         self.default_array(receiver, false)
     }
 
+    /// [`Vm::default_packed_array`] for an operation that changes the array. An Array that was made
+    /// with a length keeps it as a property while it has fewer elements. Once they are all there,
+    /// this removes the property, so that the array is like any other.
+    pub(crate) fn packed_array(&mut self, receiver: Value) -> VmResult<Option<(ObjRef, u32)>> {
+        let found = self.default_packed_array(receiver)?;
+        if found.is_some() {
+            return Ok(found);
+        }
+        let Some((array, elements)) = self.default_array(receiver, true)? else {
+            return Ok(None);
+        };
+        let record = self.heap.object(array)?;
+        if self.array_length_of(record) != elements
+            || !self
+                .heap
+                .is_last_property(record, crate::heap::names::LENGTH)
+        {
+            return Ok(None);
+        }
+        self.heap
+            .remove_property(array, crate::heap::names::LENGTH)?;
+        self.default_packed_array(receiver)
+    }
+
     /// [`Vm::default_packed_array`], which also accepts an Array that keeps a writable length past
     /// its elements if `sparse` is set.
     pub(crate) fn default_array(
@@ -1228,7 +1252,7 @@ impl Vm {
         if values.is_empty() {
             return Ok(None);
         }
-        let Some((array, start)) = self.default_packed_array(receiver)? else {
+        let Some((array, start)) = self.packed_array(receiver)? else {
             return Ok(None);
         };
         let Some(end) = u32::try_from(values.len())
@@ -1259,7 +1283,7 @@ impl Vm {
     /// trailing hole, read-only length, altered prototype or proxy still goes
     /// through Array.prototype.pop's observable Get/Delete/Set sequence.
     pub(crate) fn try_pop_packed_array(&mut self, receiver: Value) -> VmResult<Option<Value>> {
-        let Some((array, length)) = self.default_packed_array(receiver)? else {
+        let Some((array, length)) = self.packed_array(receiver)? else {
             return Ok(None);
         };
         let Some(index) = length.checked_sub(1) else {
@@ -1280,7 +1304,7 @@ impl Vm {
     /// as one overlapping copy, while the generic algorithm remains necessary
     /// for named indexed descriptors, inherited accessors and proxies.
     pub(crate) fn try_shift_packed_array(&mut self, receiver: Value) -> VmResult<Option<Value>> {
-        let Some((array, length)) = self.default_packed_array(receiver)? else {
+        let Some((array, length)) = self.packed_array(receiver)? else {
             return Ok(None);
         };
         // The empty-array case still performs a length assignment; leave it
@@ -1308,7 +1332,7 @@ impl Vm {
         removed: u64,
         values: &[Value],
     ) -> VmResult<bool> {
-        let Some((array, own)) = self.default_packed_array(receiver)? else {
+        let Some((array, own)) = self.packed_array(receiver)? else {
             return Ok(false);
         };
         let (Ok(start), Ok(removed)) = (u32::try_from(start), u32::try_from(removed)) else {

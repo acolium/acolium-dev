@@ -2760,6 +2760,15 @@ impl Heap {
         Ok(())
     }
 
+    /// Whether `key` is the own property that was added last, whose removal costs the least.
+    pub(crate) fn is_last_property(&self, object: &Object, key: Atom) -> bool {
+        object.shape & DICT_FLAG == 0
+            && self
+                .shapes
+                .get(object.shape as usize)
+                .is_some_and(|node| node.key == key)
+    }
+
     /// Removes an own property and reports whether it was present. The others keep their order.
     pub fn remove_property(&mut self, handle: ObjRef, key: Atom) -> HeapResult<bool> {
         let object = *self.object(handle)?;
