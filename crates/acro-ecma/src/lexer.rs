@@ -1,6 +1,7 @@
 //! Tokenizer for the supported ECMAScript subset.
 
 use crate::error::{SourceError, SourceErrorKind};
+use std::rc::Rc;
 
 /// A chunk of a tagged template: its cooked units, which are `None` for an invalid escape, its raw
 /// units, and whether it ends the template.
@@ -8,15 +9,15 @@ pub(crate) type TemplateChunk = (Option<Vec<u16>>, Vec<u16>, bool);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tok {
-    Ident(Box<str>),
+    Ident(Rc<str>),
     Keyword(Kw),
     /// A reserved word spelled with a `\u` escape. It is an identifier name, so a property name
     /// may use it, but it is no identifier reference or binding.
-    EscapedWord(Box<str>),
+    EscapedWord(Rc<str>),
     Number(f64),
     /// A BigInt literal, as decimal digits.
     BigInt(Box<str>),
-    Str(Box<[u16]>),
+    Str(Rc<[u16]>),
     Punct(P),
     Eof,
 }

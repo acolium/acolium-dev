@@ -665,11 +665,11 @@ impl<'a> Parser<'a> {
     }
 
     fn at_punct(&self, punct: P) -> bool {
-        self.current().tok == Tok::Punct(punct)
+        matches!(self.current().tok, Tok::Punct(found) if found == punct)
     }
 
     fn at_kw(&self, keyword: Kw) -> bool {
-        self.current().tok == Tok::Keyword(keyword)
+        matches!(self.current().tok, Tok::Keyword(found) if found == keyword)
     }
 
     /// Whether the current token is the contextual word `word` spelled without escapes. An
@@ -767,7 +767,7 @@ impl<'a> Parser<'a> {
             "let" => !self.strict,
             _ => false,
         };
-        allowed.then(|| Rc::from(&**name))
+        allowed.then(|| Rc::clone(name))
     }
 
     fn advance(&mut self) -> Token {
@@ -958,7 +958,7 @@ impl<'a> Parser<'a> {
                 Err(self.syntax("'await' is not a valid identifier in async code"))
             }
             Tok::Ident(name) => {
-                let name: Name = Rc::from(&**name);
+                let name = Rc::clone(name);
                 self.check_strict_binding(&name, pos)?;
                 self.advance();
                 Ok((name, pos))
@@ -985,7 +985,7 @@ impl<'a> Parser<'a> {
 
     fn property_name(&mut self) -> PResult<Name> {
         let name: Name = match &self.current().tok {
-            Tok::Ident(name) | Tok::EscapedWord(name) => Rc::from(&**name),
+            Tok::Ident(name) | Tok::EscapedWord(name) => Rc::clone(name),
             Tok::Keyword(keyword) => Rc::from(kw_text(*keyword)),
             Tok::Punct(P::Hash) => {
                 return Err(
@@ -1199,7 +1199,7 @@ impl<'a> Parser<'a> {
                 self.advance();
                 let label = match &self.current().tok {
                     Tok::Ident(name) if !self.current().newline_before => {
-                        let name: Name = Rc::from(&**name);
+                        let name = Rc::clone(name);
                         if !self.labels.contains(&name) {
                             return Err(self.syntax("undefined label"));
                         }
@@ -1529,7 +1529,7 @@ impl<'a> Parser<'a> {
 
     fn for_statement(&mut self) -> PResult<Stmt> {
         self.advance();
-        if !self.at(&Tok::Ident("await".into())) {
+        if !matches!(&self.current().tok, Tok::Ident(name) if &**name == "await") {
             return self.for_loop(false);
         }
         if !self.in_async {
@@ -3421,7 +3421,7 @@ impl<'a> Parser<'a> {
                     .lexer
                     .is_unescaped_use_strict_literal(self.current().start);
                 self.advance();
-                Ok(sloppy_if(legacy, Expr::Str(Rc::from(&*units), raw_strict)))
+                Ok(sloppy_if(legacy, Expr::Str(units, raw_strict)))
             }
             Tok::Punct(P::Hash) => {
                 // `#name` is only valid before `in`, which the binary operator checks.
@@ -3454,7 +3454,7 @@ impl<'a> Parser<'a> {
                         "'arguments' is not allowed in a class field initializer or static block",
                     ));
                 }
-                Ok(Expr::Ident(Rc::from(&*name), pos))
+                Ok(Expr::Ident(name, pos))
             }
             Tok::Keyword(Kw::True) => {
                 self.advance();
@@ -3588,7 +3588,7 @@ impl<'a> Parser<'a> {
                     // JS property names are UTF-16 sequences, not necessarily
                     // valid Unicode scalar strings. Preserve lone surrogates
                     // through the existing computed-string key path.
-                    Err(_) => PropKey::Computed(Expr::Str(Rc::from(&*units), false)),
+                    Err(_) => PropKey::Computed(Expr::Str(units, false)),
                 }
             }
             Tok::BigInt(digits) => {
