@@ -7,7 +7,7 @@ use core::ops::ControlFlow;
 use crate::builtins::{
     arg, array_of_values, descriptor_object, key_value, own_descriptor, to_property_descriptor,
 };
-use crate::heap::{Kind, NO_OBJECT};
+use crate::heap::{Atom, Kind, NO_OBJECT, names};
 use crate::ops::{Key, PropertyDescriptor};
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Vm, VmResult};
@@ -32,9 +32,8 @@ fn parts(vm: &mut Vm, proxy: ObjRef) -> VmResult<(ObjRef, ObjRef)> {
 }
 
 /// The trap named `name` on `handler`, or `None` when the handler does not define one.
-fn trap(vm: &mut Vm, handler: ObjRef, name: &str) -> VmResult<Option<Value>> {
-    let atom = vm.heap.intern_str(name)?;
-    let method = vm.get_named_uncached(Value::object(handler), atom)?;
+fn trap(vm: &mut Vm, handler: ObjRef, name: Atom) -> VmResult<Option<Value>> {
+    let method = vm.get_named_uncached(Value::object(handler), name)?;
     if method.is_nullish() {
         return Ok(None);
     }
@@ -95,7 +94,7 @@ pub(crate) fn get(vm: &mut Vm, proxy: ObjRef, key: Key, receiver: Value) -> VmRe
     let mut current = proxy;
     let (target, handler, method) = loop {
         let (target, handler) = parts(vm, current)?;
-        if let Some(method) = trap(vm, handler, "get")? {
+        if let Some(method) = trap(vm, handler, names::GET)? {
             break (target, handler, method);
         }
         if !matches!(vm.heap.object(target)?.kind, Kind::Proxy { .. }) {
@@ -148,7 +147,7 @@ pub(crate) fn set(
         return Ok(false);
     }
     let (target, handler) = parts(vm, proxy)?;
-    let Some(method) = trap(vm, handler, "set")? else {
+    let Some(method) = trap(vm, handler, names::SET)? else {
         return vm.set_with_receiver(target, key, value, receiver);
     };
     let name = key_value(vm, key)?;
@@ -191,7 +190,7 @@ pub(crate) fn has(vm: &mut Vm, proxy: ObjRef, key: Key) -> VmResult<ControlFlow<
         return crate::module::has(vm, proxy, module, key).map(ControlFlow::Break);
     }
     let (target, handler) = parts(vm, proxy)?;
-    let Some(method) = trap(vm, handler, "has")? else {
+    let Some(method) = trap(vm, handler, names::HAS)? else {
         return Ok(ControlFlow::Continue(target));
     };
     let name = key_value(vm, key)?;
@@ -225,7 +224,7 @@ pub(crate) fn delete(vm: &mut Vm, proxy: ObjRef, key: Key) -> VmResult<bool> {
         return crate::module::delete(vm, proxy, module, key);
     }
     let (target, handler) = parts(vm, proxy)?;
-    let Some(method) = trap(vm, handler, "deleteProperty")? else {
+    let Some(method) = trap(vm, handler, names::DELETE_PROPERTY)? else {
         return match key {
             Key::Atom(atom) => vm.delete_named(target, atom),
             Key::Index(index) => {
@@ -266,7 +265,7 @@ pub(crate) fn own_keys(vm: &mut Vm, proxy: ObjRef) -> VmResult<Vec<Key>> {
         return crate::module::own_keys(vm, proxy, module);
     }
     let (target, handler) = parts(vm, proxy)?;
-    let Some(method) = trap(vm, handler, "ownKeys")? else {
+    let Some(method) = trap(vm, handler, names::OWN_KEYS)? else {
         return vm.own_keys(target);
     };
     let list = vm.call_value(method, Value::object(handler), &[Value::object(target)])?;
@@ -341,7 +340,7 @@ pub(crate) fn get_own_property(
         return crate::module::get_own_property(vm, proxy, module, key);
     }
     let (target, handler) = parts(vm, proxy)?;
-    let Some(method) = trap(vm, handler, "getOwnPropertyDescriptor")? else {
+    let Some(method) = trap(vm, handler, names::GET_OWN_PROPERTY_DESCRIPTOR)? else {
         return own_descriptor(vm, target, key);
     };
     let key_value = key_value(vm, key)?;
@@ -420,7 +419,7 @@ pub(crate) fn define_property(
         return crate::module::define_property(vm, proxy, module, key, &desc);
     }
     let (target, handler) = parts(vm, proxy)?;
-    let Some(method) = trap(vm, handler, "defineProperty")? else {
+    let Some(method) = trap(vm, handler, names::DEFINE_PROPERTY)? else {
         return vm.define_property(target, key, desc);
     };
     let key_arg = key_value(vm, key)?;
@@ -486,7 +485,7 @@ pub(crate) fn get_prototype(vm: &mut Vm, proxy: ObjRef) -> VmResult<Value> {
         return Ok(Value::NULL);
     }
     let (target, handler) = parts(vm, proxy)?;
-    let Some(method) = trap(vm, handler, "getPrototypeOf")? else {
+    let Some(method) = trap(vm, handler, names::GET_PROTOTYPE_OF)? else {
         return vm.prototype_of_object(target);
     };
     let result = vm.call_value(method, Value::object(handler), &[Value::object(target)])?;
@@ -515,7 +514,7 @@ pub(crate) fn set_prototype(vm: &mut Vm, proxy: ObjRef, proto: Value) -> VmResul
         return Ok(proto.is_null());
     }
     let (target, handler) = parts(vm, proxy)?;
-    let Some(method) = trap(vm, handler, "setPrototypeOf")? else {
+    let Some(method) = trap(vm, handler, names::SET_PROTOTYPE_OF)? else {
         return set_prototype_of_object(vm, target, proto);
     };
     let result = vm.call_value(
@@ -574,7 +573,7 @@ pub(crate) fn is_extensible(vm: &mut Vm, proxy: ObjRef) -> VmResult<bool> {
         return Ok(false);
     }
     let (target, handler) = parts(vm, proxy)?;
-    let Some(method) = trap(vm, handler, "isExtensible")? else {
+    let Some(method) = trap(vm, handler, names::IS_EXTENSIBLE)? else {
         return vm.is_extensible_object(target);
     };
     let result = vm.call_value(method, Value::object(handler), &[Value::object(target)])?;
@@ -595,7 +594,7 @@ pub(crate) fn prevent_extensions(vm: &mut Vm, proxy: ObjRef) -> VmResult<bool> {
         return Ok(true);
     }
     let (target, handler) = parts(vm, proxy)?;
-    let Some(method) = trap(vm, handler, "preventExtensions")? else {
+    let Some(method) = trap(vm, handler, names::PREVENT_EXTENSIONS)? else {
         return vm.prevent_extensions_object(target);
     };
     let result = vm.call_value(method, Value::object(handler), &[Value::object(target)])?;
@@ -615,7 +614,7 @@ pub(crate) fn call(vm: &mut Vm, proxy: ObjRef, this: Value, args: &[Value]) -> V
     let mut pending_work = 0u64;
     loop {
         let (target, handler) = parts(vm, current)?;
-        if let Some(method) = trap(vm, handler, "apply")? {
+        if let Some(method) = trap(vm, handler, names::APPLY)? {
             if pending_work != 0 {
                 vm.charge_native_work(pending_work)?;
             }
@@ -654,7 +653,7 @@ pub(crate) fn construct(
     let mut pending_work = 0u64;
     loop {
         let (target, handler) = parts(vm, current)?;
-        if let Some(method) = trap(vm, handler, "construct")? {
+        if let Some(method) = trap(vm, handler, names::CONSTRUCT)? {
             if pending_work != 0 {
                 vm.charge_native_work(pending_work)?;
             }

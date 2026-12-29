@@ -118,9 +118,31 @@ pub mod names {
     /// The `[[ModuleSourceClassName]]` slot of a module source object.
     pub const MODULE_SOURCE_CLASS: Atom = Atom(47);
     /// More names, which are created last.
-    pub const LAST: [&str; 11] = [
-        "NaN", "Infinity", "exec", "value", "done", "next", "return", "index", "input", "groups",
+    pub const LAST: [&str; 24] = [
+        "NaN",
+        "Infinity",
+        "exec",
+        "value",
+        "done",
+        "next",
+        "return",
+        "index",
+        "input",
+        "groups",
         "flags",
+        "get",
+        "set",
+        "has",
+        "deleteProperty",
+        "ownKeys",
+        "getOwnPropertyDescriptor",
+        "defineProperty",
+        "getPrototypeOf",
+        "setPrototypeOf",
+        "isExtensible",
+        "preventExtensions",
+        "apply",
+        "construct",
     ];
     /// The two identifiers that are canonical numeric strings, which a typed array never has as
     /// properties.
@@ -138,6 +160,20 @@ pub mod names {
     pub const INPUT: Atom = Atom(56);
     pub const GROUPS: Atom = Atom(57);
     pub const FLAGS: Atom = Atom(58);
+    /// The traps of a proxy's handler.
+    pub const GET: Atom = Atom(59);
+    pub const SET: Atom = Atom(60);
+    pub const HAS: Atom = Atom(61);
+    pub const DELETE_PROPERTY: Atom = Atom(62);
+    pub const OWN_KEYS: Atom = Atom(63);
+    pub const GET_OWN_PROPERTY_DESCRIPTOR: Atom = Atom(64);
+    pub const DEFINE_PROPERTY: Atom = Atom(65);
+    pub const GET_PROTOTYPE_OF: Atom = Atom(66);
+    pub const SET_PROTOTYPE_OF: Atom = Atom(67);
+    pub const IS_EXTENSIBLE: Atom = Atom(68);
+    pub const PREVENT_EXTENSIONS: Atom = Atom(69);
+    pub const APPLY: Atom = Atom(70);
+    pub const CONSTRUCT: Atom = Atom(71);
 }
 
 /// The failure of an operation of the heap: `OutOfMemory`, `StringTooLong` or `Internal`.
