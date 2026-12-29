@@ -5867,6 +5867,13 @@ fn array_iterator_step(vm: &mut Vm, this: Value) -> VmResult<Option<Value>> {
                     .set_slot_value(iterator, 1, Value::number((index + 1) as f64))?;
                 return Ok(Some(element));
             }
+        } else {
+            let element = crate::typed_array::plain_get(vm, &record, at);
+            if !element.is_hole() {
+                vm.heap
+                    .set_slot_value(iterator, 1, Value::number((index + 1) as f64))?;
+                return Ok(Some(element));
+            }
         }
     }
     // A typed array that has gone out of bounds ends the iteration with a TypeError.
@@ -5923,19 +5930,72 @@ pub(crate) fn next_of_plain_array(vm: &mut Vm, iterator: Value, next: Value) -> 
         return Value::HOLE;
     }
     // An iterator of this shape has a target, an index and a kind.
+    let kind = Value::number(f64::from(OVER_ARRAY));
     vm.heap
-        .step_over_array(iterator, shape, Value::number(f64::from(OVER_ARRAY)))
-        .unwrap_or(Value::HOLE)
+        .step_over_array(iterator, shape, kind)
+        .unwrap_or_else(|| step_over_typed_array(vm, iterator, shape, kind).unwrap_or(Value::HOLE))
+}
+
+/// [`Heap::step_over_array`] for a typed array of Numbers.
+#[inline(never)]
+fn step_over_typed_array(vm: &mut Vm, iterator: ObjRef, shape: u32, kind: Value) -> Option<Value> {
+    let (target, index) = vm.heap.walk_state(iterator, shape, kind)?;
+    let value = crate::typed_array::plain_get(vm, vm.heap.object(target).ok()?, index);
+    if !value.is_hole() {
+        let next = Value::number(f64::from(index) + 1.0);
+        vm.heap.set_slot_value(iterator, 1, next).ok()?;
+    }
+    Some(value)
 }
 
 /// Appends to the array `target` the values that `iterator`, whose `next` method is `next`, has
-/// left before a hole or its end, if it is an iterator over the values of an Array. No script runs
-/// for any of them.
+/// left before a hole or its end, if it is an iterator over the values of an Array or of a typed
+/// array. No script runs for any of them.
 pub(crate) fn append_plain_array(
     vm: &mut Vm,
     iterator: Value,
     next: Value,
     target: Value,
+) -> VmResult<()> {
+    let Some(target) = target.as_object() else {
+        return Ok(());
+    };
+    take_run(vm, iterator, next, |vm, source, start| {
+        if vm.heap.object(source)?.kind == Kind::Array {
+            let count = vm.heap.append_values(target, source, start)?;
+            vm.charge_native_work(u64::from(count))?;
+            return Ok(count);
+        }
+        let mut values = Vec::new();
+        read_typed_run(vm, source, start, &mut values)?;
+        vm.heap.append_cells(target, &values)?;
+        Ok(values.len() as u32)
+    })
+}
+
+/// The same for a list of values.
+pub(crate) fn read_plain_array(
+    vm: &mut Vm,
+    iterator: Value,
+    next: Value,
+    values: &mut Vec<Value>,
+) -> VmResult<()> {
+    take_run(vm, iterator, next, |vm, source, start| {
+        if vm.heap.object(source)?.kind == Kind::Array {
+            let start = u64::from(start);
+            return Ok(vm.read_run(Value::object(source), start, u64::MAX, values)? as u32);
+        }
+        read_typed_run(vm, source, start, values)
+    })
+}
+
+/// Calls `take` with the target and the index of `iterator`, if it is an iterator over the values
+/// of an array, and moves it on by the count that this gives.
+fn take_run(
+    vm: &mut Vm,
+    iterator: Value,
+    next: Value,
+    take: impl FnOnce(&mut Vm, ObjRef, u32) -> VmResult<u32>,
 ) -> VmResult<()> {
     if !is_native_value(vm, next, Native::ArrayIteratorNext) {
         return Ok(());
@@ -5943,18 +6003,36 @@ pub(crate) fn append_plain_array(
     let Some(walk) = walk_of(vm, iterator, OVER_ARRAY)?.filter(|walk| walk.kind == 0) else {
         return Ok(());
     };
-    let (Some(source), Some(target)) = (walk.target.as_object(), target.as_object()) else {
+    let Some(source) = walk.target.as_object() else {
         return Ok(());
     };
-    if vm.heap.object(source)?.kind != Kind::Array || walk.index >= f64::from(u32::MAX) {
+    if walk.index >= f64::from(u32::MAX) {
         return Ok(());
     }
     let start = walk.index as u32;
-    let count = vm.heap.append_values(target, source, start)?;
-    vm.charge_native_work(u64::from(count))?;
+    let count = take(vm, source, start)?;
     let index = Value::number(f64::from(start) + f64::from(count));
     vm.heap.set_slot_value(walk.iterator, 1, index)?;
     Ok(())
+}
+
+/// Appends the elements of a typed array of Numbers from `start` on to `values`. There are none if
+/// `source` is something else.
+fn read_typed_run(
+    vm: &mut Vm,
+    source: ObjRef,
+    start: u32,
+    values: &mut Vec<Value>,
+) -> VmResult<u32> {
+    // Reading a BigInt makes an object, which nothing would hold.
+    let view = crate::typed_array::view(vm, source)?;
+    let Some(view) = view.filter(|view| !view.element.is_bigint()) else {
+        return Ok(0);
+    };
+    let start = start as usize;
+    let count = view.length(vm)?.unwrap_or(0).saturating_sub(start);
+    view.read_run(vm, start, count, values)?;
+    Ok(count as u32)
 }
 
 /// The target of a Reflect method, which must be an object.

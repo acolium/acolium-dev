@@ -276,11 +276,9 @@ fn from_typed(vm: &mut Vm, element: Element, source: View, proto: ObjRef) -> VmR
         source.copy_elements(vm, 0, length, &target_view, 0)?;
         return Ok(Value::object(target));
     }
-    for index in 0..length {
-        let value = source.get(vm, index)?;
-        let converted = convert(vm, element, value)?;
-        target_view.store(vm, index, &converted)?;
-    }
+    let mut values = Vec::new();
+    source.read_run(vm, 0, length, &mut values)?;
+    target_view.store_run(vm, 0, &values)?;
     Ok(Value::object(target))
 }
 
@@ -312,11 +310,7 @@ fn from_object(vm: &mut Vm, element: Element, source: ObjRef, proto: ObjRef) -> 
             .ok_or(crate::vm::Exn(&crate::vm::Failure::Internal("typed array")))?;
         let target_view = view(vm, target_object)?
             .ok_or(crate::vm::Exn(&crate::vm::Failure::Internal("typed array")))?;
-        for index in 0..length {
-            let value = vm.get_keyed(source_value, Value::number(index as f64))?;
-            let converted = convert(vm, element, value)?;
-            target_view.store(vm, index, &converted)?;
-        }
+        target_view.store_array_like(vm, 0, source_value, length)?;
         return Ok(target);
     }
     let iterator = vm.iterator_from_method(source_value, iterator_method)?;
@@ -332,7 +326,8 @@ fn from_object(vm: &mut Vm, element: Element, source: ObjRef, proto: ObjRef) -> 
         .ok_or(crate::vm::Exn(&crate::vm::Failure::Internal("typed array")))?;
     let target_view = view(vm, target_object)?
         .ok_or(crate::vm::Exn(&crate::vm::Failure::Internal("typed array")))?;
-    for (index, value) in values.into_iter().enumerate() {
+    let numbers = target_view.store_numbers(vm, 0, &values)?;
+    for (index, value) in values.into_iter().enumerate().skip(numbers) {
         let converted = convert(vm, element, value)?;
         target_view.store(vm, index, &converted)?;
     }

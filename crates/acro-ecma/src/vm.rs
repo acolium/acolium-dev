@@ -1499,6 +1499,12 @@ impl Vm {
                 .try_reserve(2)
                 .map_err(|_| Exn::OUT_OF_MEMORY)?;
             vm.native_roots.extend_from_slice(&[iterator, next]);
+            let mut run = Vec::new();
+            crate::builtins::read_plain_array(vm, iterator, next, &mut run)?;
+            vm.native_roots
+                .try_reserve(run.len())
+                .map_err(|_| Exn::OUT_OF_MEMORY)?;
+            vm.native_roots.append(&mut run);
             let mut work = crate::builtins::Work::new();
             while let Some(value) =
                 vm.iterator_step(vm.native_roots[pair], vm.native_roots[pair + 1])?

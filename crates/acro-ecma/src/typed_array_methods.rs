@@ -6,7 +6,7 @@ use crate::builtins::{
 use crate::ops::Key;
 use crate::string::JsStr;
 use crate::typed_array::{
-    Element, Numeric, View, allocate_buffer, buffer_immutable, convert, view,
+    Element, Numeric, View, allocate_buffer, buffer_immutable, convert, plain_get, plain_set, view,
 };
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Exn, Failure, Rounds, Vm, VmResult};
@@ -70,9 +70,7 @@ fn read_all(vm: &mut Vm, view: &View, length: usize) -> VmResult<Vec<Value>> {
     values
         .try_reserve_exact(length)
         .map_err(|_| Exn::OUT_OF_MEMORY)?;
-    for index in 0..length {
-        values.push(view.get(vm, index)?);
-    }
+    view.read_run(vm, 0, length, &mut values)?;
     Ok(values)
 }
 
@@ -190,18 +188,10 @@ pub(crate) fn copy_within(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<
         )
     })?;
     let count = end.saturating_sub(from).min(length - to);
-    let backwards = from < to && to < from + count;
-    for step in 0..count {
-        let offset = if backwards { count - step - 1 } else { step };
-        let source = from + offset;
-        let target = to + offset;
-        // A source index lost to resizing is absent, not an undefined
-        // element. CopyWithin deletes the target in that case, which is a
-        // no-op for integer-indexed typed-array properties.
-        if source < current_length && target < current_length {
-            view.copy_element(vm, source, &view, target)?;
-        }
-    }
+    // A source index lost to resizing is absent, not an undefined element. CopyWithin deletes the
+    // target in that case, which is a no-op for integer-indexed typed-array properties.
+    let present = current_length.saturating_sub(from);
+    view.copy_elements(vm, from, count.min(present), &view, to)?;
     Ok(Value::object(view.object))
 }
 
@@ -228,7 +218,7 @@ fn walk(
         let mut first = true;
         while next_element(&mut rounds, first, reverse) {
             first = false;
-            let value = root_view(vm, at)?.get(vm, rounds.index as usize)?;
+            let value = root_element(vm, at, rounds.index as usize)?;
             // A BigInt element is made by the read, so it is kept where a collection finds it.
             vm.native_roots[at + 3] = value;
             let result = call_back(vm, &mut rounds, &[value])?;
@@ -250,6 +240,17 @@ fn root_view(vm: &mut Vm, at: usize) -> VmResult<View> {
     view_of(vm, object)
 }
 
+/// The element `index` of the typed array at `at` in the native roots, or undefined.
+fn root_element(vm: &mut Vm, at: usize, index: usize) -> VmResult<Value> {
+    if let (Some(object), Ok(index)) = (vm.native_roots[at].as_object(), u32::try_from(index)) {
+        let value = plain_get(vm, vm.heap.object(object)?, index);
+        if !value.is_hole() {
+            return Ok(value);
+        }
+    }
+    root_view(vm, at)?.get(vm, index)
+}
+
 /// Goes to the next element of a [`Rounds`] step and gives it, unless the array lost its buffer.
 fn step_element(vm: &mut Vm, rounds: &mut Rounds, reverse: bool) -> Option<Value> {
     if rounds.left == 0 {
@@ -260,8 +261,7 @@ fn step_element(vm: &mut Vm, rounds: &mut Rounds, reverse: bool) -> Option<Value
     } else {
         rounds.index + 1
     };
-    let array = vm.native_roots[rounds.at].as_object()?;
-    let value = view(vm, array).ok()??.get(vm, next as usize).ok()?;
+    let value = root_element(vm, rounds.at, next as usize).ok()?;
     rounds.index = next;
     rounds.left -= 1;
     Some(value)
@@ -313,6 +313,15 @@ fn step_map(vm: &mut Vm, rounds: &mut Rounds, result: Value, args: &mut [Value; 
     let Some(value) = step_element(vm, rounds, false) else {
         return 0;
     };
+    if let (Some(mapped), Some(number), Ok(index)) = (
+        vm.native_roots[rounds.at + 3].as_object(),
+        result.as_number(),
+        u32::try_from(index),
+    ) {
+        if plain_set(vm, mapped, index, number) {
+            return step_args(vm, rounds, value, args);
+        }
+    }
     let stored = root_view(vm, rounds.at + 3).and_then(|mapped| {
         if mapped.element.is_bigint() {
             return Ok(false);
@@ -441,7 +450,7 @@ pub(crate) fn map(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
         let mut first = true;
         while next_element(&mut rounds, first, false) {
             first = false;
-            let value = root_view(vm, at)?.get(vm, rounds.index as usize)?;
+            let value = root_element(vm, at, rounds.index as usize)?;
             let mapped = call_back(vm, &mut rounds, &[value])?;
             let result_view = root_view(vm, at + 3)?;
             let converted = convert(vm, result_view.element, mapped)?;
@@ -470,7 +479,7 @@ pub(crate) fn filter(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value
         let mut first = true;
         while next_element(&mut rounds, first, false) {
             first = false;
-            let value = root_view(vm, at)?.get(vm, rounds.index as usize)?;
+            let value = root_element(vm, at, rounds.index as usize)?;
             vm.native_roots
                 .try_reserve(1)
                 .map_err(|_| Exn::OUT_OF_MEMORY)?;
@@ -485,10 +494,7 @@ pub(crate) fn filter(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value
     let view = vm.typed_array_view(this, "%TypedArray%.prototype.filter")?;
     let result = species_create(vm, &view, &[Value::number(kept.len() as f64)], true)?;
     let result_view = view_of(vm, result)?;
-    for (index, value) in kept.into_iter().enumerate() {
-        let converted = convert(vm, result_view.element, value)?;
-        result_view.store(vm, index, &converted)?;
-    }
+    result_view.store_run(vm, 0, &kept)?;
     Ok(Value::object(result))
 }
 
@@ -548,15 +554,13 @@ pub(crate) fn fill(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
     let end = relative(vm, arg(args, 2), length, length)?;
     // Conversion of the value and bounds can resize/detach the backing
     // buffer. Fixed-length views must be revalidated before any writes.
-    let current_length = view.length(vm)?.ok_or_else(|| {
-        vm.throw_error(
+    if view.length(vm)?.is_none() {
+        return Err(vm.throw_error(
             ErrorKind::Type,
             "%TypedArray%.prototype.fill called on a detached or out-of-bounds typed array",
-        )
-    })?;
-    for index in start..end.min(current_length) {
-        view.store(vm, index, &value)?;
+        ));
     }
+    view.fill_run(vm, start, end, &value)?;
     Ok(Value::object(view.object))
 }
 
@@ -574,6 +578,12 @@ fn search(
     }
     let start = relative(vm, arg(args, 1), length, 0)?;
     let needle = arg(args, 0);
+    if let Some(number) = needle.as_number() {
+        let found = view.find_run(vm, number, (start, length), same_value_zero, false)?;
+        if let Some(found) = found {
+            return Ok(found);
+        }
+    }
     for index in start..length {
         let value = view.get(vm, index)?;
         // Integer-indexed arrays never contain undefined elements. A resized
@@ -631,6 +641,11 @@ pub(crate) fn last_index_of(vm: &mut Vm, this: Value, args: &[Value]) -> VmResul
     }
     let needle = arg(args, 0);
     let mut index = from as usize;
+    if let Some(number) = needle.as_number() {
+        if let Some(found) = view.find_run(vm, number, (0, index + 1), false, true)? {
+            return Ok(Value::number(found.map_or(-1.0, |index| index as f64)));
+        }
+    }
     loop {
         let value = view.get(vm, index)?;
         if !value.is_undefined() && vm.strict_equals(value, needle)? {
@@ -731,12 +746,7 @@ pub(crate) fn to_locale_string(vm: &mut Vm, this: Value, args: &[Value]) -> VmRe
 /// `reverse`, in place.
 pub(crate) fn reverse(vm: &mut Vm, this: Value) -> VmResult<Value> {
     let (view, length) = validate_write(vm, this, "%TypedArray%.prototype.reverse")?;
-    let mut values = read_all(vm, &view, length)?;
-    values.reverse();
-    for (index, value) in values.into_iter().enumerate() {
-        let converted = convert(vm, view.element, value)?;
-        view.store(vm, index, &converted)?;
-    }
+    view.reverse_run(vm, length)?;
     Ok(Value::object(view.object))
 }
 
@@ -775,10 +785,7 @@ pub(crate) fn set(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
             }
             // Views may overlap the same buffer: capture the source before any write.
             let values = read_all(vm, &from, from_length)?;
-            for (index, value) in values.into_iter().enumerate() {
-                let converted = convert(vm, target.element, value)?;
-                target.store(vm, offset as usize + index, &converted)?;
-            }
+            target.store_run(vm, offset as usize, &values)?;
             return Ok(Value::UNDEFINED);
         }
     }
@@ -795,11 +802,7 @@ pub(crate) fn set(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
     if length + offset > target_length as f64 {
         return Err(vm.throw_error(ErrorKind::Range, "offset is out of bounds"));
     }
-    for index in 0..length as usize {
-        let value = vm.get_keyed(object, Value::number(index as f64))?;
-        let converted = convert(vm, target.element, value)?;
-        target.store(vm, offset as usize + index, &converted)?;
-    }
+    target.store_array_like(vm, offset as usize, object, length as usize)?;
     Ok(Value::UNDEFINED)
 }
 
@@ -818,12 +821,19 @@ pub(crate) fn slice(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value>
             let present = source_end.saturating_sub(start);
             // The bytes are copied in ascending order: a result that overlaps the source ahead of
             // `start` repeats the elements already copied.
+            let ahead = result_view.buffer == view.buffer
+                && result_view.offset > view.offset + start * view.element.size();
+            if !ahead {
+                view.copy_elements(vm, start, present, &result_view, 0)?;
+                return Ok(Value::object(result));
+            }
             let room = result_view.length(vm)?.unwrap_or(0);
             for offset in 0..present.min(room) {
                 view.copy_element(vm, start + offset, &result_view, offset)?;
             }
             return Ok(Value::object(result));
         }
+        // Each element is read after the one before it is stored, which it may overlap.
         for (offset, index) in (start..source_end).enumerate() {
             let value = view.get(vm, index)?;
             let converted = convert(vm, result_view.element, value)?;
@@ -862,14 +872,14 @@ pub(crate) fn sort(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
         ));
     }
     let (view, length) = validate_write(vm, this, "%TypedArray%.prototype.sort")?;
+    if comparator.is_undefined() && view.sort_run(vm, length)? {
+        return Ok(this);
+    }
     let values = read_all(vm, &view, length)?;
     let mut target = this;
     let sorted = sorted_values(vm, values, comparator, &mut target)?;
     let view = vm.typed_array_view(target, "%TypedArray%.prototype.sort")?;
-    for (index, value) in sorted.into_iter().enumerate() {
-        let converted = convert(vm, view.element, value)?;
-        view.store(vm, index, &converted)?;
-    }
+    view.store_run(vm, 0, &sorted)?;
     Ok(target)
 }
 
@@ -933,9 +943,9 @@ fn default_order(vm: &mut Vm, left: Value, right: Value) -> std::cmp::Ordering {
 /// `toReversed`, `toSorted` and `with`: a new array of the same element type.
 pub(crate) fn to_reversed(vm: &mut Vm, this: Value) -> VmResult<Value> {
     let (view, length) = validate(vm, this, "%TypedArray%.prototype.toReversed")?;
-    let mut values = read_all(vm, &view, length)?;
-    values.reverse();
-    store_new(vm, view.element, values)
+    let copy = copy_of(vm, &view, length)?;
+    copy.reverse_run(vm, length)?;
+    Ok(Value::object(copy.object))
 }
 
 pub(crate) fn to_sorted(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> {
@@ -947,6 +957,12 @@ pub(crate) fn to_sorted(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Va
         ));
     }
     let (view, length) = validate(vm, this, "%TypedArray%.prototype.toSorted")?;
+    if comparator.is_undefined() {
+        let copy = copy_of(vm, &view, length)?;
+        if copy.sort_run(vm, length)? {
+            return Ok(Value::object(copy.object));
+        }
+    }
     let values = read_all(vm, &view, length)?;
     let mut unused = Value::UNDEFINED;
     let sorted = sorted_values(vm, values, comparator, &mut unused)?;
@@ -997,11 +1013,16 @@ pub(crate) fn with(vm: &mut Vm, this: Value, args: &[Value]) -> VmResult<Value> 
 fn store_new(vm: &mut Vm, element: Element, values: Vec<Value>) -> VmResult<Value> {
     let array = allocate_same(vm, element, values.len())?;
     let array_view = view_of(vm, array)?;
-    for (index, value) in values.into_iter().enumerate() {
-        let converted = convert(vm, element, value)?;
-        array_view.store(vm, index, &converted)?;
-    }
+    array_view.store_run(vm, 0, &values)?;
     Ok(Value::object(array))
+}
+
+/// A new typed array with the first `length` elements of `view`.
+fn copy_of(vm: &mut Vm, view: &View, length: usize) -> VmResult<View> {
+    let array = allocate_same(vm, view.element, length)?;
+    let copy = view_of(vm, array)?;
+    view.copy_elements(vm, 0, length, &copy, 0)?;
+    Ok(copy)
 }
 
 /// `%TypedArray%.from(source, mapfn, thisArg)`.

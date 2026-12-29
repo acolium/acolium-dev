@@ -2,6 +2,8 @@
 //! and its byte length, which is undefined when the view tracks a resizable buffer's length.
 //! Element access reuses the typed array codecs and reverses the bytes for big-endian reads.
 
+use core::fmt::{Display, Formatter};
+
 use crate::builtins::arg;
 use crate::heap::{Atom, Kind, names};
 use crate::typed_array::{
@@ -38,12 +40,21 @@ pub(crate) fn is_data_view(vm: &Vm, value: Value) -> VmResult<bool> {
     Ok(view_slot(vm, value, VIEW_BUFFER)?.is_some())
 }
 
+/// The name of a method that reads or writes an element, which only errors need.
+struct Accessor(&'static str, Element);
+
+impl Display for Accessor {
+    fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
+        write!(f, "DataView.prototype.{}{}", self.0, self.1.view_suffix())
+    }
+}
+
 /// The buffer, byte offset and current byte length of a view, or why it has none.
 type Window = Result<(ObjRef, usize, usize), &'static str>;
 
 /// The window of the view `this`, which has none while its buffer is detached or has shrunk past
 /// it (IsViewOutOfBounds). A TypeError is thrown when `this` is not a view.
-fn view_bounds(vm: &mut Vm, this: Value, method: &str) -> VmResult<Window> {
+fn view_bounds(vm: &mut Vm, this: Value, method: &dyn Display) -> VmResult<Window> {
     let buffer = view_slot(vm, this, VIEW_BUFFER)?.and_then(|value| value.as_object());
     let (Some(buffer), Some(offset)) = (buffer, view_slot(vm, this, VIEW_OFFSET)?) else {
         let message = format!("{method} called on an incompatible receiver");
@@ -66,7 +77,7 @@ fn view_bounds(vm: &mut Vm, this: Value, method: &str) -> VmResult<Window> {
 }
 
 /// The window of the view `this`, or a TypeError when it has none.
-fn view_window(vm: &mut Vm, this: Value, method: &str) -> VmResult<(ObjRef, usize, usize)> {
+fn view_window(vm: &mut Vm, this: Value, method: &dyn Display) -> VmResult<(ObjRef, usize, usize)> {
     let window = view_bounds(vm, this, method)?;
     window.map_err(|message| vm.throw_error(ErrorKind::Type, message))
 }
@@ -194,7 +205,7 @@ pub(crate) fn buffer(vm: &mut Vm, this: Value) -> VmResult<Value> {
 
 /// DataView.prototype.byteLength, which is 0 for a view that is out of bounds.
 pub(crate) fn byte_length(vm: &mut Vm, this: Value) -> VmResult<Value> {
-    let window = view_bounds(vm, this, "DataView.prototype.byteLength")?;
+    let window = view_bounds(vm, this, &"DataView.prototype.byteLength")?;
     Ok(Value::number(
         window.map_or(0.0, |(_, _, length)| length as f64),
     ))
@@ -202,7 +213,7 @@ pub(crate) fn byte_length(vm: &mut Vm, this: Value) -> VmResult<Value> {
 
 /// DataView.prototype.byteOffset, which is 0 for a view that is out of bounds.
 pub(crate) fn byte_offset(vm: &mut Vm, this: Value) -> VmResult<Value> {
-    let window = view_bounds(vm, this, "DataView.prototype.byteOffset")?;
+    let window = view_bounds(vm, this, &"DataView.prototype.byteOffset")?;
     Ok(Value::number(
         window.map_or(0.0, |(_, offset, _)| offset as f64),
     ))
@@ -210,7 +221,7 @@ pub(crate) fn byte_offset(vm: &mut Vm, this: Value) -> VmResult<Value> {
 
 /// DataView.prototype.getInt8 and its siblings: reads one element at `index`.
 pub(crate) fn get(vm: &mut Vm, this: Value, args: &[Value], element: Element) -> VmResult<Value> {
-    let method = format!("DataView.prototype.get{}", element.view_suffix());
+    let method = Accessor("get", element);
     if view_slot(vm, this, VIEW_BUFFER)?.is_none() {
         let message = format!("{method} called on an incompatible receiver");
         return Err(vm.throw_error(ErrorKind::Type, &message));
@@ -238,7 +249,7 @@ pub(crate) fn get(vm: &mut Vm, this: Value, args: &[Value], element: Element) ->
 
 /// DataView.prototype.setInt8 and its siblings: stores one element at `index`.
 pub(crate) fn set(vm: &mut Vm, this: Value, args: &[Value], element: Element) -> VmResult<Value> {
-    let method = format!("DataView.prototype.set{}", element.view_suffix());
+    let method = Accessor("set", element);
     let Some(buffer) = view_slot(vm, this, VIEW_BUFFER)? else {
         let message = format!("{method} called on an incompatible receiver");
         return Err(vm.throw_error(ErrorKind::Type, &message));

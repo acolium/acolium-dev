@@ -7,7 +7,7 @@ use crate::heap::{Kind, NO_OBJECT, Object, names};
 use crate::ops::{Key, PropertyDescriptor};
 use crate::string::{number_to_string, string_to_number, to_uint32};
 use crate::value::{ObjRef, Value};
-use crate::vm::{ErrorKind, Exn, Vm, VmResult};
+use crate::vm::{ErrorKind, Vm, VmResult};
 
 /// The element types of the typed arrays, in the order of their constructors.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -156,6 +156,10 @@ pub(crate) fn copy_bytes(
     to: ObjRef,
     count: usize,
 ) -> VmResult<()> {
+    if let (Some(source), Some(target)) = (buffer_bytes(vm, from)?, buffer_bytes(vm, to)?) {
+        vm.charge_native_work(count.div_ceil(8) as u64)?;
+        return Ok(vm.heap.move_bytes(source, start, target, 0, count)?);
+    }
     for offset in (0..count).step_by(8) {
         let chunk = (count - offset).min(8);
         let raw = read_bytes(vm, from, start + offset, chunk)?;
@@ -302,8 +306,8 @@ pub(crate) fn write_bytes(
 }
 
 /// The number whose bytes in an element of `element` are `raw`, unless it is a BigInt.
-#[inline]
-fn decode_number(element: Element, raw: [u8; 8]) -> Option<f64> {
+#[inline(always)]
+pub(crate) fn decode_number(element: Element, raw: [u8; 8]) -> Option<f64> {
     let bits = u64::from_le_bytes(raw);
     Some(match element {
         Element::Int8 => f64::from(bits as i8),
@@ -332,8 +336,8 @@ pub(crate) fn decode(vm: &mut Vm, element: Element, raw: [u8; 8]) -> VmResult<Va
 }
 
 /// The bytes of a number as `element`, which is not a BigInt type, stores it.
-#[inline]
-fn encode_number(element: Element, number: f64) -> [u8; 8] {
+#[inline(always)]
+pub(crate) fn encode_number(element: Element, number: f64) -> [u8; 8] {
     let bits = match element {
         Element::Int8 | Element::Uint8 => u64::from(to_uint32(number) as u8),
         Element::Uint8Clamped => u64::from(clamp_u8(number)),
@@ -589,38 +593,6 @@ impl View {
         let target_offset = target.offset + to * size;
         let raw = read_bytes(vm, self.buffer, source_offset, size)?;
         write_bytes(vm, target.buffer, target_offset, size, raw)
-    }
-
-    /// Copies `count` elements to `target`, a view of the same element type, as raw bytes, so NaN
-    /// payloads are kept. The source is read before any write, since the views may overlap. The
-    /// caller must establish that the source elements are present; a target element that is not
-    /// is skipped, as `store` skips it.
-    pub(crate) fn copy_elements(
-        &self,
-        vm: &mut Vm,
-        from: usize,
-        count: usize,
-        target: &View,
-        to: usize,
-    ) -> VmResult<()> {
-        let size = self.element.size();
-        let present = target.length(vm)?.unwrap_or(0).saturating_sub(to);
-        let count = count.min(present);
-        let mut raw = Vec::new();
-        raw.try_reserve_exact(count)
-            .map_err(|_| Exn::OUT_OF_MEMORY)?;
-        for index in from..from + count {
-            raw.push(read_bytes(
-                vm,
-                self.buffer,
-                self.offset + index * size,
-                size,
-            )?);
-        }
-        for (index, bytes) in (to..).zip(raw) {
-            write_bytes(vm, target.buffer, target.offset + index * size, size, bytes)?;
-        }
-        Ok(())
     }
 
     /// The element at `index` as a value, or undefined when the index is not in the window.

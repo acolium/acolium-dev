@@ -54,6 +54,7 @@ mod temporal;
 mod typed_array;
 mod typed_array_builtins;
 mod typed_array_methods;
+mod typed_runs;
 mod uint8_coding;
 mod unicode_case;
 mod unicode_case_data;

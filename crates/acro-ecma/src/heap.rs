@@ -883,6 +883,27 @@ fn capacity_for(cells: u32) -> HeapResult<u32> {
 }
 
 /// A mask of the low `count` bytes, at most eight.
+/// The eight bytes from byte `at` on, with zeros past the end.
+#[inline]
+fn bytes_at(words: &[u64], at: usize) -> u64 {
+    let skipped = 8 * (at % 8);
+    let low = words.get(at / 8).map_or(0, |word| word >> skipped);
+    if skipped == 0 {
+        return low;
+    }
+    let next = words.get(at / 8 + 1).copied().unwrap_or(0);
+    low | next << (64 - skipped)
+}
+
+/// Stores the low `count` bytes of `bits` from byte `at` on, all in one word.
+#[inline]
+fn put_bytes(words: &mut [u64], at: usize, count: usize, bits: u64) {
+    let mask = byte_mask(count) << (8 * (at % 8));
+    if let Some(word) = words.get_mut(at / 8) {
+        *word = *word & !mask | bits << (8 * (at % 8)) & mask;
+    }
+}
+
 #[inline]
 fn byte_mask(count: usize) -> u64 {
     match count {
@@ -4002,6 +4023,92 @@ impl Heap {
     }
 
     #[inline]
+    /// The words with the bytes of a buffer, which may have room for a few more.
+    pub(crate) fn byte_words(&self, bytes: ObjRef) -> HeapResult<&[u64]> {
+        let run = self.word_run(bytes)?;
+        Ok(self.words.get(run).unwrap_or_default())
+    }
+
+    pub(crate) fn byte_words_mut(&mut self, bytes: ObjRef) -> HeapResult<&mut [u64]> {
+        let run = self.word_run(bytes)?;
+        Ok(self.words.get_mut(run).unwrap_or_default())
+    }
+
+    /// Fills `count` bytes from `start` with those that `pattern` has at the same places in a
+    /// word.
+    pub(crate) fn fill_bytes(
+        &mut self,
+        bytes: ObjRef,
+        start: usize,
+        count: usize,
+        pattern: u64,
+    ) -> HeapResult<()> {
+        let end = start + count;
+        let words = self.byte_words_mut(bytes)?;
+        let (first, last) = (start.next_multiple_of(8), end / 8 * 8);
+        if first <= last {
+            if let Some(whole) = words.get_mut(first / 8..last / 8) {
+                whole.fill(pattern);
+            }
+            put_bytes(words, start, first - start, pattern >> (8 * (start % 8)));
+            put_bytes(words, last, end - last, pattern);
+        } else {
+            put_bytes(words, start, count, pattern >> (8 * (start % 8)));
+        }
+        Ok(())
+    }
+
+    /// Copies `count` bytes from one place to another, which may overlap: the target gets what
+    /// the source held before.
+    pub(crate) fn move_bytes(
+        &mut self,
+        from: ObjRef,
+        start: usize,
+        to: ObjRef,
+        at: usize,
+        count: usize,
+    ) -> HeapResult<()> {
+        let (source, target) = (self.word_run(from)?, self.word_run(to)?);
+        if start + count > 8 * source.len() || at + count > 8 * target.len() {
+            return Err(Fault(&Failure::Internal("bytes out of range")));
+        }
+        let (start, at) = (8 * source.start + start, 8 * target.start + at);
+        let words = &mut *self.words;
+        // What the target has in front of its first whole word, those words, and the rest.
+        let head = (at.next_multiple_of(8) - at).min(count);
+        let whole = (count - head) / 8;
+        let tail = head + 8 * whole;
+        let copy = |words: &mut [u64], offset: usize, count: usize| {
+            let bits = bytes_at(words, start + offset);
+            put_bytes(words, at + offset, count, bits);
+        };
+        let middle = |words: &mut [u64]| {
+            let (source, target) = (start + head, (at + head) / 8);
+            if source % 8 == 0 {
+                words.copy_within(source / 8..source / 8 + whole, target);
+            } else if at < start {
+                for index in 0..whole {
+                    words[target + index] = bytes_at(words, source + 8 * index);
+                }
+            } else {
+                for index in (0..whole).rev() {
+                    words[target + index] = bytes_at(words, source + 8 * index);
+                }
+            }
+        };
+        // A part is read before what overlaps it is written.
+        if at < start {
+            copy(words, 0, head);
+            middle(words);
+            copy(words, tail, count - tail);
+        } else {
+            copy(words, tail, count - tail);
+            middle(words);
+            copy(words, 0, head);
+        }
+        Ok(())
+    }
+
     fn word_run(&self, bytes: ObjRef) -> HeapResult<core::ops::Range<usize>> {
         let object = self.object(bytes)?;
         if !matches!(object.kind, Kind::Bytes(_)) {
@@ -4098,6 +4205,23 @@ impl Heap {
             *index = Value::number(at + 1.0);
         }
         Some(value)
+    }
+
+    /// The target and the index of `walk` in the same case, whatever the target is.
+    pub(crate) fn walk_state(
+        &self,
+        walk: ObjRef,
+        shape: u32,
+        kind: Value,
+    ) -> Option<(ObjRef, u32)> {
+        let walk = self.objects.get(walk.0 as usize)?;
+        let first = walk.slots as usize;
+        let [target, index, own_kind] = self.slots.get(first..first + 3)? else {
+            return None;
+        };
+        let at = index.as_number()?;
+        let found = walk.shape == shape && *own_kind == kind && at < f64::from(u32::MAX);
+        found.then_some((target.as_object()?, at as u32))
     }
 
     /// Discard a dense element prefix without allocating. The private Promise
