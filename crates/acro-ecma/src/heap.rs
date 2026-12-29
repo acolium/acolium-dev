@@ -3296,6 +3296,13 @@ impl Heap {
         }
     }
 
+    /// The first `N` property slots of an object with at least that many.
+    #[inline]
+    pub(crate) fn first_slots<const N: usize>(&self, object: &Object) -> Option<&[Value; N]> {
+        let first = object.slots as usize;
+        self.slots.get(first..first + N)?.try_into().ok()
+    }
+
     #[inline]
     pub fn slot_value(&self, object: &Object, slot: u32) -> HeapResult<Value> {
         self.slots

@@ -566,6 +566,8 @@ pub struct Vm {
     pub(crate) result_shape: Option<u32>,
     /// The shape of the iterators over arrays and collections, once there is one.
     pub(crate) iterator_shape: Option<u32>,
+    /// The shape of a DataView without properties of its own, once there is one.
+    pub(crate) view_shape: Option<u32>,
     /// Receivers of active Array.prototype.join calls (circular-array guard).
     pub joining: Vec<ObjRef>,
     /// Baseline shapes for built-in Array/Object prototypes that had no indexed properties.
@@ -669,7 +671,7 @@ struct VmRoots<'a> {
     modules: &'a mut [crate::module::ModuleRecord],
     async_waiters: &'a mut [crate::atomics::AsyncWaiter],
     native_new_target: &'a mut Value,
-    made_shapes: [Option<u32>; 2],
+    made_shapes: [Option<u32>; 3],
     /// The serial number of the last code that native frames may refer to.
     held_codes: u32,
     /// Charges of code freed by `visit_code`, released by the heap after collection.
@@ -1104,6 +1106,7 @@ impl Vm {
             code_serial: 0,
             result_shape: None,
             iterator_shape: None,
+            view_shape: None,
             joining: Vec::new(),
             clean_array_proto_shapes,
             closure_shape: None,
@@ -2071,7 +2074,7 @@ impl Vm {
             modules: &mut self.modules,
             async_waiters: &mut self.async_waiters,
             native_new_target: &mut self.native_new_target,
-            made_shapes: [self.result_shape, self.iterator_shape],
+            made_shapes: [self.result_shape, self.iterator_shape, self.view_shape],
             held_codes: self.heap.held().codes,
             released: 0,
             objects_stay_below: 0,

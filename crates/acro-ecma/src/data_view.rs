@@ -7,8 +7,8 @@ use core::fmt::{Display, Formatter};
 use crate::builtins::arg;
 use crate::heap::{Atom, Kind, names};
 use crate::typed_array::{
-    Element, buffer_detached, buffer_len, buffer_max_length, convert, decode, encode, read_bytes,
-    write_bytes,
+    Element, buffer_detached, buffer_len, buffer_max_length, convert, decode, encode,
+    encode_number, read_bytes, write_bytes,
 };
 use crate::typed_array_builtins::to_index;
 use crate::value::{ObjRef, Value};
@@ -47,6 +47,45 @@ impl Display for Accessor {
     fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
         write!(f, "DataView.prototype.{}{}", self.0, self.1.view_suffix())
     }
+}
+
+/// The bytes that an access of `size` bytes at `index` of the view `this` reads or writes, as the
+/// record with them and the place there. `None` stands for any case that is not plain: a view with
+/// properties of its own or without a fixed length, a shared or detached buffer, an index that is
+/// no number or out of bounds, and for a write also an immutable buffer.
+#[inline]
+fn plain_place(
+    vm: &Vm,
+    this: Value,
+    index: Value,
+    size: usize,
+    write: bool,
+) -> Option<(ObjRef, usize)> {
+    let view = vm.heap.object(this.as_object()?).ok()?;
+    if Some(view.shape) != vm.view_shape {
+        return None;
+    }
+    let [buffer, offset, length] = *vm.heap.first_slots::<3>(view)?;
+    let Kind::ArrayBuffer {
+        shared: false,
+        detached: false,
+        immutable,
+        block,
+        ..
+    } = vm.heap.object(buffer.as_object()?).ok()?.kind
+    else {
+        return None;
+    };
+    let (offset, length) = (offset.as_number()? as usize, length.as_number()? as usize);
+    let number = index.as_number()?;
+    let index = number as usize;
+    let bytes = ObjRef(block);
+    // The bounds of the view hold even if the buffer has shrunk past them.
+    let plain = index as f64 == number
+        && index.checked_add(size)? <= length
+        && offset + length <= vm.heap.bytes_len(bytes).ok()? as usize
+        && !(write && immutable);
+    plain.then_some((bytes, offset + index))
 }
 
 /// The buffer, byte offset and current byte length of a view, or why it has none.
@@ -186,6 +225,9 @@ pub(crate) fn construct(vm: &mut Vm, args: &[Value], construct: bool) -> VmResul
             .add_property_with(view, VIEW_OFFSET, Value::number(offset as f64), 0)?;
         let view = vm.native_roots[base + 2].as_object().unwrap();
         vm.heap.add_property_with(view, VIEW_LENGTH, length, 0)?;
+        if vm.view_shape.is_none() {
+            vm.view_shape = Some(vm.heap.object(view)?.shape);
+        }
         Ok(vm.native_roots[base + 2])
     })();
     vm.native_roots.truncate(base);
@@ -221,6 +263,14 @@ pub(crate) fn byte_offset(vm: &mut Vm, this: Value) -> VmResult<Value> {
 
 /// DataView.prototype.getInt8 and its siblings: reads one element at `index`.
 pub(crate) fn get(vm: &mut Vm, this: Value, args: &[Value], element: Element) -> VmResult<Value> {
+    let size = element.size();
+    if let Some((bytes, at)) = plain_place(vm, this, arg(args, 0), size, false) {
+        let mut raw = vm.heap.read_bytes(bytes, at, size)?;
+        if !vm.to_boolean(arg(args, 1))? {
+            raw[..size].reverse();
+        }
+        return decode(vm, element, raw);
+    }
     let method = Accessor("get", element);
     if view_slot(vm, this, VIEW_BUFFER)?.is_none() {
         let message = format!("{method} called on an incompatible receiver");
@@ -233,7 +283,6 @@ pub(crate) fn get(vm: &mut Vm, this: Value, args: &[Value], element: Element) ->
     )?;
     let little = vm.to_boolean(arg(args, 1))?;
     let (buffer, offset, length) = view_window(vm, this, &method)?;
-    let size = element.size();
     if index + size > length {
         return Err(vm.throw_error(
             ErrorKind::Range,
@@ -249,6 +298,17 @@ pub(crate) fn get(vm: &mut Vm, this: Value, args: &[Value], element: Element) ->
 
 /// DataView.prototype.setInt8 and its siblings: stores one element at `index`.
 pub(crate) fn set(vm: &mut Vm, this: Value, args: &[Value], element: Element) -> VmResult<Value> {
+    let size = element.size();
+    if let (Some(number), false) = (arg(args, 1).as_number(), element.is_bigint()) {
+        if let Some((bytes, at)) = plain_place(vm, this, arg(args, 0), size, true) {
+            let mut raw = encode_number(element, number);
+            if !vm.to_boolean(arg(args, 2))? {
+                raw[..size].reverse();
+            }
+            vm.heap.write_bytes(bytes, at, size, raw)?;
+            return Ok(Value::UNDEFINED);
+        }
+    }
     let method = Accessor("set", element);
     let Some(buffer) = view_slot(vm, this, VIEW_BUFFER)? else {
         let message = format!("{method} called on an incompatible receiver");
@@ -270,7 +330,6 @@ pub(crate) fn set(vm: &mut Vm, this: Value, args: &[Value], element: Element) ->
     let value = convert(vm, element, arg(args, 1))?;
     let little = vm.to_boolean(arg(args, 2))?;
     let (buffer, offset, length) = view_window(vm, this, &method)?;
-    let size = element.size();
     if index + size > length {
         return Err(vm.throw_error(
             ErrorKind::Range,
