@@ -1990,6 +1990,8 @@ pub(crate) struct Held {
     /// what its callers left behind, so what they find alive says nothing about the callers.
     /// The last two are for names.
     triggers: [usize; 5],
+    /// Whether the nested script has put off a collection.
+    put_off: bool,
 }
 
 /// The part of `Held` for names: those with atoms and shapes below these numbers stay.
@@ -5093,6 +5095,23 @@ impl Heap {
         ] = held.triggers;
         // The caller decides at its next safepoint with its own triggers.
         self.allocated = true;
+    }
+
+    /// Whether to leave a collection that is due to the callers of a nested script. It can free
+    /// only what is newer than the script, so it waits, once, until there is some of that.
+    pub(crate) fn puts_off_collection(&mut self) -> bool {
+        const FEW_BYTES: usize = MIN_YOUNG_BYTES / 4;
+        let live = self.live_bytes();
+        let puts_off = self.held.is_any()
+            && !self.held.put_off
+            && live < self.limit / 2
+            && self.used_bytes() <= self.full_threshold
+            && self.bytes_since(self.held) < FEW_BYTES;
+        if puts_off {
+            self.held.put_off = true;
+            self.gc_threshold = live + FEW_BYTES;
+        }
+        puts_off
     }
 
     /// Makes the next safepoint collect, after an allocation that did not fit.

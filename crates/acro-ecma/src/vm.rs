@@ -2032,6 +2032,9 @@ impl Vm {
     /// freed when little is dead; see [`Heap::collect_if`].
     fn collect_at_safepoint(&mut self, acc: &mut Value) {
         let worth_it = self.heap.above_threshold() && !self.has_many_regexps();
+        if worth_it && self.heap.puts_off_collection() {
+            return;
+        }
         self.collect_if(acc, worth_it, true);
     }
 
