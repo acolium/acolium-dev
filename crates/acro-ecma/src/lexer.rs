@@ -223,6 +223,17 @@ fn keyword(word: &str) -> Option<Kw> {
     })
 }
 
+/// Whether an identifier may have this byte after its start, as a character of its own.
+const ASCII_NAME: [bool; 256] = {
+    let mut table = [false; 256];
+    let mut byte = 0_u8;
+    while byte.is_ascii() {
+        table[byte as usize] = byte.is_ascii_alphanumeric() || byte == b'$' || byte == b'_';
+        byte += 1;
+    }
+    table
+};
+
 /// Whether `character` may start an identifier: `ID_Start`, `$` or `_`.
 fn is_id_start(character: char) -> bool {
     if character.is_ascii() {
@@ -551,6 +562,20 @@ impl<'a> Lexer<'a> {
     /// that spells a reserved word is an error, because it is not that keyword.
     fn identifier(&mut self) -> Result<Tok, SourceError> {
         let begin = self.position;
+        let rest = self.source.get(begin..).unwrap_or_default();
+        let length = rest
+            .iter()
+            .position(|&byte| !ASCII_NAME[usize::from(byte)])
+            .unwrap_or(rest.len());
+        // Nearly every identifier is ASCII, without escapes.
+        if (rest.get(length)).is_none_or(|&end| end.is_ascii() && end != b'\\') {
+            self.position += length;
+            let word = self.text.get(begin..self.position).unwrap_or_default();
+            return Ok(match keyword(word) {
+                Some(keyword) => Tok::Keyword(keyword),
+                None => Tok::Ident(self.names.get(word, self.source.len())),
+            });
+        }
         let mut spelled: Option<String> = None;
         let mut first = true;
         while let Some(character) = self.peek_char() {
@@ -1044,89 +1069,96 @@ impl<'a> Lexer<'a> {
     }
 
     fn punct(&mut self) -> Result<Tok, SourceError> {
-        /// Those that start like others, the longest first.
-        const TABLE: &[(&str, P)] = &[
-            (">>>=", P::UShrAssign),
-            ("...", P::Ellipsis),
-            ("===", P::EqEqEq),
-            ("!==", P::NotEqEq),
-            ("**=", P::StarStarAssign),
-            ("<<=", P::ShlAssign),
-            (">>=", P::ShrAssign),
-            (">>>", P::UShr),
-            ("&&=", P::AmpAmpAssign),
-            ("||=", P::PipePipeAssign),
-            ("??=", P::QuestionQuestionAssign),
-            ("=>", P::Arrow),
-            ("==", P::EqEq),
-            ("!=", P::NotEq),
-            ("<=", P::Le),
-            (">=", P::Ge),
-            ("**", P::StarStar),
-            ("++", P::PlusPlus),
-            ("--", P::MinusMinus),
-            ("<<", P::Shl),
-            (">>", P::Shr),
-            ("&&", P::AmpAmp),
-            ("||", P::PipePipe),
-            ("??", P::QuestionQuestion),
-            ("+=", P::PlusAssign),
-            ("-=", P::MinusAssign),
-            ("*=", P::StarAssign),
-            ("/=", P::SlashAssign),
-            ("%=", P::PercentAssign),
-            ("&=", P::AmpAssign),
-            ("|=", P::PipeAssign),
-            ("^=", P::CaretAssign),
-            (".", P::Dot),
-            ("<", P::Lt),
-            (">", P::Gt),
-            ("+", P::Plus),
-            ("-", P::Minus),
-            ("*", P::Star),
-            ("/", P::Slash),
-            ("%", P::Percent),
-            ("&", P::Amp),
-            ("|", P::Pipe),
-            ("^", P::Caret),
-            ("!", P::Bang),
-            ("?", P::Question),
-            ("=", P::Assign),
-        ];
         let rest = self.source.get(self.position..).unwrap_or_default();
-        let first = rest.first().copied().unwrap_or(0);
-        let alone = match first {
-            b'{' => Some(P::LBrace),
-            b'}' => Some(P::RBrace),
-            b'(' => Some(P::LParen),
-            b')' => Some(P::RParen),
-            b'[' => Some(P::LBracket),
-            b']' => Some(P::RBracket),
-            b';' => Some(P::Semicolon),
-            b',' => Some(P::Comma),
-            b'~' => Some(P::Tilde),
-            b':' => Some(P::Colon),
-            b'`' => Some(P::Backtick),
-            b'#' => Some(P::Hash),
-            b'@' => Some(P::At),
-            _ => None,
+        let at = |place: usize| rest.get(place).copied().unwrap_or(0);
+        let next = at(1);
+        // The longest that the source has here.
+        let (punct, length) = match at(0) {
+            b'{' => (P::LBrace, 1),
+            b'}' => (P::RBrace, 1),
+            b'(' => (P::LParen, 1),
+            b')' => (P::RParen, 1),
+            b'[' => (P::LBracket, 1),
+            b']' => (P::RBracket, 1),
+            b';' => (P::Semicolon, 1),
+            b',' => (P::Comma, 1),
+            b'~' => (P::Tilde, 1),
+            b':' => (P::Colon, 1),
+            b'`' => (P::Backtick, 1),
+            b'#' => (P::Hash, 1),
+            b'@' => (P::At, 1),
+            b'.' if next == b'.' && at(2) == b'.' => (P::Ellipsis, 3),
+            b'.' => (P::Dot, 1),
+            b'=' => match (next, at(2)) {
+                (b'=', b'=') => (P::EqEqEq, 3),
+                (b'=', _) => (P::EqEq, 2),
+                (b'>', _) => (P::Arrow, 2),
+                _ => (P::Assign, 1),
+            },
+            b'!' => match (next, at(2)) {
+                (b'=', b'=') => (P::NotEqEq, 3),
+                (b'=', _) => (P::NotEq, 2),
+                _ => (P::Bang, 1),
+            },
+            b'<' => match (next, at(2)) {
+                (b'<', b'=') => (P::ShlAssign, 3),
+                (b'<', _) => (P::Shl, 2),
+                (b'=', _) => (P::Le, 2),
+                _ => (P::Lt, 1),
+            },
+            b'>' => match (next, at(2), at(3)) {
+                (b'>', b'>', b'=') => (P::UShrAssign, 4),
+                (b'>', b'>', _) => (P::UShr, 3),
+                (b'>', b'=', _) => (P::ShrAssign, 3),
+                (b'>', ..) => (P::Shr, 2),
+                (b'=', ..) => (P::Ge, 2),
+                _ => (P::Gt, 1),
+            },
+            b'&' => match (next, at(2)) {
+                (b'&', b'=') => (P::AmpAmpAssign, 3),
+                (b'&', _) => (P::AmpAmp, 2),
+                (b'=', _) => (P::AmpAssign, 2),
+                _ => (P::Amp, 1),
+            },
+            b'|' => match (next, at(2)) {
+                (b'|', b'=') => (P::PipePipeAssign, 3),
+                (b'|', _) => (P::PipePipe, 2),
+                (b'=', _) => (P::PipeAssign, 2),
+                _ => (P::Pipe, 1),
+            },
+            b'?' => match (next, at(2)) {
+                (b'?', b'=') => (P::QuestionQuestionAssign, 3),
+                (b'?', _) => (P::QuestionQuestion, 2),
+                // `?.` followed by a digit is a conditional and a number.
+                (b'.', after) if !after.is_ascii_digit() => (P::QuestionDot, 2),
+                _ => (P::Question, 1),
+            },
+            b'*' => match (next, at(2)) {
+                (b'*', b'=') => (P::StarStarAssign, 3),
+                (b'*', _) => (P::StarStar, 2),
+                (b'=', _) => (P::StarAssign, 2),
+                _ => (P::Star, 1),
+            },
+            b'+' => match next {
+                b'+' => (P::PlusPlus, 2),
+                b'=' => (P::PlusAssign, 2),
+                _ => (P::Plus, 1),
+            },
+            b'-' => match next {
+                b'-' => (P::MinusMinus, 2),
+                b'=' => (P::MinusAssign, 2),
+                _ => (P::Minus, 1),
+            },
+            b'/' if next == b'=' => (P::SlashAssign, 2),
+            b'/' => (P::Slash, 1),
+            b'%' if next == b'=' => (P::PercentAssign, 2),
+            b'%' => (P::Percent, 1),
+            b'^' if next == b'=' => (P::CaretAssign, 2),
+            b'^' => (P::Caret, 1),
+            _ => return Err(self.error(SourceErrorKind::Syntax, "unexpected character")),
         };
-        if let Some(punct) = alone {
-            self.position += 1;
-            return Ok(Tok::Punct(punct));
-        }
-        // `?.` followed by a digit is a conditional and a number, not optional chaining.
-        if rest.starts_with(b"?.") && !rest.get(2).is_some_and(u8::is_ascii_digit) {
-            self.position += 2;
-            return Ok(Tok::Punct(P::QuestionDot));
-        }
-        for (text, punct) in TABLE {
-            if text.as_bytes().first() == Some(&first) && rest.starts_with(text.as_bytes()) {
-                self.position += text.len();
-                return Ok(Tok::Punct(*punct));
-            }
-        }
-        Err(self.error(SourceErrorKind::Syntax, "unexpected character"))
+        self.position += length;
+        Ok(Tok::Punct(punct))
     }
 }
 
