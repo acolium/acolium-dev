@@ -1,4 +1,84 @@
-## Ninth review fixed, less memory for arrays — 2026-12-28 (latest)
+## Tenth review fixed, faster arrays, buffers and compiling — 2026-12-29 (latest)
+
+**State:** acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `58e1b7d`, with 0 skipped, 0 parity gaps (files and modes) and 0 baseline regressions. F1 and F2 of the review of `b388176` are fixed and F3 (slow items) is improved. The threefold speed-up that was asked for is **not** reached: the geometric means of eight groups of workloads rise by 3 to 22 %.
+
+| Corpus | Files | acro-ecma pass | Fail |
+|---|---:|---:|---:|
+| `1ad4043d`, unmodified (the pin) | 54,022 | **54,022** | 0 |
+| Corrected baseline | 53,616 | 53,607 | 9 |
+| Historical baseline | 53,616 | 53,606 | 10 |
+
+**Commits** (fast-forward on `acro-ecma/engine-2026-11`, after `b388176`):
+
+| Commit | Change |
+|---|---|
+| `b58cce3` (F1) | An error of an iterator close goes to the handler around the loop, not to a `try` inside it |
+| `b8689b5` (F2) | Each step of a RegExp match costs one tick, not a quarter |
+| `282bd00` | `for-of` steps over arrays and generators without leaving the instruction loop |
+| `85e2c56` | A typed array element is found with one lookup |
+| `1c8ab68` | Typed array elements are read through prototypes |
+| `7331824` | A parenthesis whose first token cannot start a parameter is not searched for `=>` |
+| `37d9a51` | The cells of a Map or Set are written directly |
+| `d734927` | Arrays that are filled from the end become dense |
+| `9697746`, `0412278` | One walk finds the names of a function, and functions share the implicit ones |
+| `97275e7`, `a2a4dab` | Brackets are told by their byte; tokens and tree share the text of words |
+| `58e1b7d` | The arena of buffers keeps up to 512 kB over a collection |
+
+`1c8ab68` fixes a defect that no review reported: `Object.create(new Uint8Array([4]))[0]` was undefined.
+
+**Speed**, second runs in ms, best of 3, one shared 4-core machine:
+
+| Workload | QuickJS-NG | `b8689b5` | Now |
+|---|---:|---:|---:|
+| Arrays filled from the end | 3.6 | 8.8 | 2.7 |
+| 1,600 zeroed buffers of 64 kB | 2.7 | 36–39 | 15 |
+| `for-of` over arrays | 4.8 | 5.5 | 2.2 |
+| `for-of` over generators | 5.7 | 7.1 | 5.3 |
+| Script with 3,000 functions | 48 | 102 | 65 |
+| `new Function`, 4,000 times | 14.3 | 30.0 | 20.5 |
+| Typed arrays: bytes, floats | 45, 31 | 38, 29 | 32, 24 |
+| Map: filled, churned | 138, 23 | 30, 23 | 22, 18 |
+| set_only | 27 | 36 | 30 |
+
+- Geometric means against QuickJS-NG, before and now: smem 1.36 → 1.55, more 1.34 → 1.40, more_b 1.33 → 1.36, more_c 1.26 → 1.31, ops 1.39 → 1.53, ops_b 1.29 → 1.36, perfjs 1.24 → 1.34, and a set of slow cases 0.76 → 0.93. The last commit is not in these; with it, the last set reads 1.01.
+- The speed gate, three runs, 18 workloads: 1.73, 1.71 and 1.69 on average, lowest 1.06 (`fib_recursive`). The round before read 1.77, 1.72 and 1.76. Instruction counts of ten programs, recursive calls included, are 0.986 to 1.003 of the old ones, so that difference is code placement and noise.
+
+**Memory**, exact heap peaks: script with 3,000 functions 42.4 → 25.1 MB, arrays filled from the end 5.1 → 1.2 MB. Of 15 other workloads 14 are the same within 1 %. `retained_nested_closures` reads 9,968 → 10,863 kB, but only at its exact size: with 0.5, 0.8, 1.25 or 1.5 times the closures both builds have the same peak.
+
+**How to measure:** the same code of `Vm::dispatch` runs 15 to 20 % faster or slower depending on where the linker puts it. Comparing one build with another therefore misleads. Link the same objects at several offsets and compare medians, or compare instruction counts.
+
+Tried and dropped, each measured:
+- Aligning all functions to 64 bytes: no gain. Aligning blocks to 32: loops 7 % faster, but the program 5 % larger, and a build flag for everything.
+- Waiting longer for the next collection when little was dead: 8 % faster, peaks 20 to 30 % higher.
+- Rounds of callbacks inside `Vm::dispatch`, in two forms: callbacks 6 to 8 % faster, other loops 2 to 10 % slower.
+- Sorting keywords by first letter: no gain.
+- Keeping up to 512 kB for every arena over a collection: a little faster, but peaks up to 7 % higher. Only the arena of buffers does it.
+
+**Still slower than QuickJS-NG** (above 1 is faster): zeroed buffers 0.18, `bigint_literal` 0.63, `new Function` 0.70, large scripts 0.73, small_arrays 0.78, `bigint_math` 0.81, `try_finally` 0.85, date_and_format 0.89, records 0.90, set_only 0.92, `object_iterator` 0.93.
+
+**Verification**, at `58e1b7d`:
+- The three censuses above.
+- A census with a collection every 97 allocations, a name sweep in each and symbols traced in every second one: 54,021 of 54,022. The other file, `staging/sm/String/string-upper-lower-mapping.js`, hit the runner's limit of 10 seconds in one mode. It needs 7.5 to 10 seconds there, also with older builds, and 0.3 in a normal run. With a limit of 60 seconds it passed three times of three.
+- `cargo test -p acro-ecma`: 1,246 passed, in debug and in release. The rest of the workspace: 1,912 passed. Examples: 27 passed. `parity_bench`: 188 of 188 cases.
+- Clippy for the workspace with `-D warnings`, formatting, `scripts/assert-no-ci.sh`, `cargo +1.87.0 check -p acro-ecma --all-targets`: exit 0.
+- The reviewer's probes: all finish, with the four known differences from Node. 331 nesting cases on two stack sizes: none ends the process or hangs.
+- Random programs against Node: 4,200 with new seeds for jumps, closes and mixtures, of which 11 results differ, and those shown differ in the wording of one error. 12,400 programs of the older kinds: the same differences as before.
+- New tests: `for_of_close_errors.rs`, `typed_array_elements.rs`, `array_backward_fill.rs`, and more in `generator_loops.rs` and `arrow_head_lookahead.rs`.
+
+**Not verified:** 1,000 random programs with `using` could not be compared, as the Node here does not parse it. Clippy 1.100 is not installed. The whole workspace on 1.87. Windows and macOS.
+
+**Known limits and risks:**
+- **RegExp:** the default budget now ends an exponential pattern after about as long as an endless loop. That is still long, so hosts should set a deadline.
+- See "Known limits" in the sections below.
+
+**Why work stopped:** the findings are fixed. What is left of compiling is spread over many small allocations of the tree, and what is left of small_arrays and records is mostly the collector.
+
+**Next bounded target:** zeroed buffers (0.18). Each one is cleared, and eight of them start a collection. Memory that the system hands out is zero already, so large buffers could have blocks of their own instead of a place in the arena.
+- Invariants: both Test262 gates green, no workload of the speed gate below 1.0, no higher heap peaks, no unsafe code in the crate, MSRV 1.87.
+
+**Constraints:** no new pull request, no `.github/workflows/`, no force-push. Generated files are never edited by hand.
+
+## Ninth review fixed, less memory for arrays — 2026-12-28
 
 **State:** acro-ecma passes all 54,022 files of Test262 `1ad4043d` at `7bff7d9`, with 0 skipped, 0 parity gaps (files and modes) and 0 baseline regressions. F1, F2 and F3 of the review of `76e5b7b` are fixed. The reduction of memory to one third that was asked for is **not** reached: the peak falls by 5 to 16 % where arrays grow long, and hardly elsewhere.
 
