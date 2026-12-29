@@ -16,7 +16,10 @@ struct Block {
 }
 
 const NO_OWNER: u32 = u32::MAX;
-const NOTHING: Range<usize> = usize::MAX..0;
+const NOTHING: Range<usize> = Range {
+    start: usize::MAX,
+    end: 0,
+};
 
 #[derive(Default)]
 pub(crate) struct Blocks {

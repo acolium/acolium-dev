@@ -1514,7 +1514,7 @@ impl Marker {
 
     /// Marks a value that is not itself collected here, and tells whether it may change.
     #[inline]
-    fn from_old(&mut self, value: Value) -> bool {
+    fn visit_old(&mut self, value: Value) -> bool {
         let covered = if let Some(object) = value.as_object().or(value.bigint_object()) {
             self.covers(object.0)
         } else if let Some(string) = value.as_string() {
@@ -5903,7 +5903,7 @@ impl Heap {
                 }
             }
             if let Some(value) = object.kind.held_value().or(object.kind.weak_target()) {
-                refers |= marker.from_old(value);
+                refers |= marker.visit_old(value);
             }
             if let Some(place) = (object.shape & DICT_FLAG != 0)
                 .then(|| (object.shape & !DICT_FLAG).wrapping_sub(base.dicts))
@@ -5951,7 +5951,7 @@ impl Heap {
             if refers {
                 marker.handle(env.parent);
             }
-            refers |= env.size <= 1 && marker.from_old(env.binding);
+            refers |= env.size <= 1 && marker.visit_old(env.binding);
             if refers {
                 note(&mut old.envs, index)?;
             }
@@ -5975,7 +5975,7 @@ impl Heap {
                     }
                 }
                 for (index, &value) in values.iter().enumerate() {
-                    if maybe_new(value) && marker.from_old(value) {
+                    if maybe_new(value) && marker.visit_old(value) {
                         note(list, part * PART + index)?;
                     }
                 }
