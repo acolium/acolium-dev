@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use crate::string::{FastMap, IdMap, JsStr};
 use crate::typed_array::Element;
-use crate::value::{ObjRef, StrRef, Value};
+use crate::value::{self, ObjRef, StrRef, Value};
 use crate::vm::Failure;
 use core::cell::Cell;
 
@@ -648,7 +648,14 @@ const ROOT_SHAPE: u32 = 0;
 /// Objects with more named properties switch to a per-object dictionary.
 const DICTIONARY_THRESHOLD: u32 = 64;
 const DENSE_HOLE_LIMIT: u32 = 1 << 20;
-const MIN_GC_THRESHOLD: usize = 512 * 1024;
+/// The bytes in use below which only young collections run.
+const MIN_MAJOR_THRESHOLD: usize = 512 * 1024;
+/// The least that is allocated between two collections.
+const MIN_YOUNG_BYTES: usize = 64 * 1024;
+/// The part of the live bytes that is allocated between two collections, if that is more.
+const YOUNG_SHARE: usize = 3;
+/// Buffers keep this much of their arena over a collection.
+const KEPT_BUFFER_BYTES: usize = 512 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -790,6 +797,99 @@ impl Kind {
     #[inline]
     fn has_words(&self) -> bool {
         matches!(self, Kind::Bytes(_) | Kind::BigInt { .. })
+    }
+
+    /// The handles of other records that this one keeps alive, or `NO_OBJECT`.
+    #[inline]
+    fn handles(self) -> [u32; 2] {
+        match self {
+            Kind::Temporal { data, .. }
+            | Kind::Intl { data, .. }
+            | Kind::Wrapped { target: data, .. }
+            | Kind::ArrayBuffer {
+                shared: false,
+                block: data,
+                ..
+            }
+            | Kind::Bound { data }
+            | Kind::Closure { env: data, .. }
+            | Kind::TypedArray { buffer: data, .. } => [data, NO_OBJECT],
+            Kind::Accessor { get: a, set: b }
+            | Kind::Arguments { env: a, map: b }
+            | Kind::Proxy {
+                target: a,
+                handler: b,
+            } => [a, b],
+            _ => [NO_OBJECT; 2],
+        }
+    }
+
+    /// The value that the record itself keeps alive.
+    #[inline]
+    fn held_value(self) -> Option<Value> {
+        self.cleanup_callback().or(self.wrapped_value())
+    }
+
+    /// The same kind with the new handles of what it refers to, where `weak` gives that of the
+    /// target of a WeakRef.
+    fn forwarded(self, forwarding: &Forwarding, weak: impl Fn(Value) -> Value) -> Self {
+        let handle = |handle: u32| forwarding.handle(handle);
+        match self {
+            Kind::WeakRef { .. } => Kind::weak_ref(weak(self.weak_target().unwrap_or(Value::HOLE))),
+            Kind::FinalizationRegistry { .. } => Kind::finalization_registry(
+                forwarding.value(self.cleanup_callback().unwrap_or(Value::UNDEFINED)),
+            ),
+            Kind::Closure { code, env } => Kind::Closure {
+                code,
+                env: handle(env),
+            },
+            Kind::Accessor { get, set } => Kind::Accessor {
+                get: handle(get),
+                set: handle(set),
+            },
+            Kind::Bound { data } => Kind::Bound { data: handle(data) },
+            Kind::ArrayBuffer {
+                resizable,
+                detached,
+                shared: false,
+                immutable,
+                block,
+            } => Kind::ArrayBuffer {
+                resizable,
+                detached,
+                shared: false,
+                immutable,
+                block: handle(block),
+            },
+            Kind::Temporal { class, data } => Kind::Temporal {
+                class,
+                data: handle(data),
+            },
+            Kind::Intl { class, data } => Kind::Intl {
+                class,
+                data: handle(data),
+            },
+            Kind::Wrapped { target, realm } => Kind::Wrapped {
+                target: handle(target),
+                realm,
+            },
+            Kind::Arguments { env, map } => Kind::Arguments {
+                env: handle(env),
+                map: handle(map),
+            },
+            Kind::TypedArray { element, buffer } => Kind::TypedArray {
+                element,
+                buffer: handle(buffer),
+            },
+            Kind::Proxy { target, handler } => Kind::Proxy {
+                target: handle(target),
+                handler: handle(handler),
+            },
+            Kind::Wrapper { .. } => {
+                Kind::wrapper(forwarding.value(self.wrapped_value().unwrap_or(Value::UNDEFINED)))
+            }
+            other => other,
+        }
     }
 
     #[must_use]
@@ -1215,6 +1315,8 @@ struct Marker {
     strings: MarkBits,
     stack: Vec<u32>,
     symbols: Option<LiveSymbols>,
+    /// The first dictionary that may move.
+    dict_base: usize,
 }
 
 impl Marker {
@@ -1237,6 +1339,32 @@ impl Marker {
         }
     }
 
+    /// Whether a collection may move or free the object or environment.
+    #[inline]
+    fn covers(&self, handle: u32) -> bool {
+        if handle & ENV_BIT == 0 {
+            self.objects.covers(handle as usize)
+        } else {
+            self.envs.covers((handle & !ENV_BIT) as usize)
+        }
+    }
+
+    /// Marks a value that is not itself collected here, and tells whether it may change.
+    #[inline]
+    fn from_old(&mut self, value: Value) -> bool {
+        let covered = if let Some(object) = value.as_object().or(value.bigint_object()) {
+            self.covers(object.0)
+        } else if let Some(string) = value.as_string() {
+            self.strings.covers(string.0 as usize)
+        } else {
+            false
+        };
+        if covered {
+            self.value(value);
+        }
+        covered
+    }
+
     /// Marks an object or environment. `NO_OBJECT` is outside both arenas.
     #[inline]
     fn handle(&mut self, handle: u32) {
@@ -1249,6 +1377,15 @@ impl Marker {
             self.stack.push(handle);
         }
     }
+}
+
+/// The entries from before the last collection that refer to later ones.
+#[derive(Default)]
+struct OldReferences {
+    objects: Vec<u32>,
+    envs: Vec<u32>,
+    slots: Vec<u32>,
+    elems: Vec<u32>,
 }
 
 enum Transitions {
@@ -1402,13 +1539,22 @@ pub struct HeapStats {
 /// Collector mark flags, one byte per entry. A packed bitset was measured slower: its index
 /// arithmetic in the hot marking path cost more than the memory bandwidth it saved.
 struct MarkBits {
+    /// The index of the first entry that has a flag.
+    base: usize,
     flags: Vec<bool>,
 }
 
 impl MarkBits {
     #[inline]
     fn get(&self, index: usize) -> bool {
-        self.flags.get(index).copied().unwrap_or(false)
+        let flag = self.flags.get(index.wrapping_sub(self.base));
+        flag.copied().unwrap_or(false)
+    }
+
+    /// Whether the entry has a flag, set or not.
+    #[inline]
+    fn covers(&self, index: usize) -> bool {
+        index.wrapping_sub(self.base) < self.flags.len()
     }
 
     fn count(&self) -> usize {
@@ -1420,7 +1566,7 @@ impl MarkBits {
         self.flags
             .iter()
             .enumerate()
-            .filter_map(|(index, &live)| live.then_some(index))
+            .filter_map(|(index, &live)| live.then_some(self.base + index))
     }
 
     /// Turns the flags into a set that gives each entry its place among the marked ones.
@@ -1436,7 +1582,7 @@ impl MarkBits {
     /// Sets the flag, returning `true` if it was newly set. Out-of-range indices are ignored.
     #[inline]
     fn insert(&mut self, index: usize) -> bool {
-        match self.flags.get_mut(index) {
+        match self.flags.get_mut(index.wrapping_sub(self.base)) {
             Some(flag) if !*flag => {
                 *flag = true;
                 true
@@ -1450,6 +1596,8 @@ impl MarkBits {
 /// so a new position is the number of live entries before the old one. That takes neither a
 /// second arena nor a table of new positions.
 struct Runs {
+    /// The first cell that has a bit. Those before it are alive and stay where they are.
+    base: u32,
     words: Vec<u64>,
     /// The number of live cells before each word, filled in by [`Runs::plan`].
     before: Vec<u32>,
@@ -1459,8 +1607,10 @@ impl Runs {
     /// Marks the cells of a run that compaction keeps.
     #[inline]
     fn mark(&mut self, start: u32, len: u32) {
+        let before = self.base.saturating_sub(start).min(len);
+        let start = (start + before).saturating_sub(self.base);
         let (mut index, mut bit) = ((start / 64) as usize, start % 64);
-        let mut left = len;
+        let mut left = len - before;
         while left > 0 {
             let here = left.min(64 - bit);
             if let Some(word) = self.words.get_mut(index) {
@@ -1492,10 +1642,14 @@ impl Runs {
     /// The position after compaction of a live entry, or `None` for a dead one.
     #[inline]
     fn position(&self, index: u32) -> Option<u32> {
+        if index < self.base {
+            return Some(index);
+        }
+        let index = index - self.base;
         let at = (index / 64) as usize;
         let (word, before) = (self.words.get(at)?, self.before.get(at)?);
         let bit = 1_u64 << (index % 64);
-        (word & bit != 0).then(|| before + (word & (bit - 1)).count_ones())
+        (word & bit != 0).then(|| self.base + before + (word & (bit - 1)).count_ones())
     }
 
     /// The start of a live run after compaction, or 0 for an empty one.
@@ -1506,11 +1660,12 @@ impl Runs {
 
     /// Moves the live cells of `slab` to its start, passing each one through `forward`.
     fn slide<T: Copy>(&self, slab: &mut Vec<T>, mut forward: impl FnMut(T) -> T) {
-        let mut to = 0;
+        let base = self.base as usize;
+        let mut to = base;
         for (index, &word) in self.words.iter().enumerate() {
             let mut word = word;
             while word != 0 {
-                let from = index * 64 + word.trailing_zeros() as usize;
+                let from = base + index * 64 + word.trailing_zeros() as usize;
                 word &= word - 1;
                 if let Some(&value) = slab.get(from) {
                     slab[to] = forward(value);
@@ -1535,6 +1690,9 @@ pub trait Roots {
     /// again when forwarding. The implementation decides which compiled code stays alive and
     /// visits its constants. Constants must not refer to objects: object marking is finished.
     fn visit_code(&mut self, _closure_codes: &[u32], _visitor: &mut dyn FnMut(&mut Value)) {}
+
+    /// Visits the constants of all compiled code, for a collection that frees no code.
+    fn visit_all_code(&mut self, _visitor: &mut dyn FnMut(&mut Value)) {}
 
     /// Marks the names and shapes that the implementation uses without a heap object, except for
     /// those of caches.
@@ -1574,6 +1732,16 @@ pub trait Roots {
     }
 }
 
+/// What a collection has gone through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Collected {
+    /// So little was dead that everything stayed as it was.
+    Nothing,
+    /// Only what is newer than the collection before.
+    Young,
+    All,
+}
+
 /// What existed when native code called into script. Native frames below that script may hold raw
 /// values the collector does not see, but only of things that existed by then, so a collection
 /// keeps all of those and moves none. As live entries keep their order, it is enough to treat
@@ -1595,7 +1763,7 @@ pub(crate) struct Held {
     /// The heap's triggers when this was replaced. Collections for a nested script cannot free
     /// what its callers left behind, so what they find alive says nothing about the callers.
     /// The last two are for names.
-    triggers: [usize; 4],
+    triggers: [usize; 5],
 }
 
 /// The part of `Held` for names: those with atoms and shapes below these numbers stay.
@@ -1633,6 +1801,13 @@ pub struct Heap {
     far_keys: [Cell<FarKey>; 64],
     /// What the next collection must leave where it is.
     held: Held,
+    /// Where each arena ended after the last collection. A young collection takes all that is
+    /// before as alive and leaves it where it is.
+    old: Held,
+    /// The bytes in use from which on a collection is a full one.
+    major_threshold: usize,
+    /// [`Heap::live_bytes`] after the last collection.
+    live_after_collection: usize,
     objects: Vec<Object>,
     envs: Vec<Env>,
     slots: Vec<Value>,
@@ -1826,10 +2001,13 @@ impl Heap {
             spare_name_bytes: 0,
             weak_symbols: false,
             held: Held::default(),
+            old: Held::default(),
+            major_threshold: MIN_MAJOR_THRESHOLD.min(limit),
+            live_after_collection: 0,
             dicts: Vec::new(),
             atoms: AtomTable::new(),
             limit,
-            gc_threshold: MIN_GC_THRESHOLD.min(limit),
+            gc_threshold: MIN_MAJOR_THRESHOLD.min(limit),
             full_threshold: limit / 2,
             collections: 0,
             collections_skipped: 0,
@@ -1875,10 +2053,22 @@ impl Heap {
         self.external = self.external.saturating_sub(bytes);
     }
 
+    /// Takes everything that exists as old. A new realm calls this, as all of it stays alive.
+    pub(crate) fn settle(&mut self) {
+        self.old = self.arena_ends();
+        self.spare_name_bytes = self.spare_name_bytes_now();
+        self.live_after_collection = self.live_bytes();
+        self.uncounted_bytes = self.uncounted_bytes_now();
+        self.gc_threshold = self
+            .live_after_collection
+            .saturating_add(MIN_YOUNG_BYTES)
+            .min(self.gc_threshold);
+    }
+
     /// Whether charging `extra` bytes would cross the collection trigger.
     #[must_use]
     pub fn would_collect(&self, extra: usize) -> bool {
-        self.live_bytes().saturating_add(extra) > self.gc_threshold
+        self.live_bytes().saturating_add(extra) > self.major_threshold
     }
 
     /// Recomputes `accounted` from scratch (everything in `used_bytes` except atoms).
@@ -4429,15 +4619,19 @@ impl Heap {
             .map_err(|_| Fault::OUT_OF_MEMORY)
     }
 
-    fn mark_bits(&mut self, len: usize) -> HeapResult<MarkBits> {
+    fn mark_bits(&mut self, base: u32, len: usize) -> HeapResult<MarkBits> {
         let flags = self.filled_scratch(len, false)?;
-        Ok(MarkBits { flags })
+        Ok(MarkBits {
+            base: base as usize,
+            flags,
+        })
     }
 
-    /// An empty set of live cells for a slab of `cells` cells.
-    fn runs(&mut self, cells: usize) -> HeapResult<Runs> {
+    /// An empty set of live cells for the `cells` cells of a slab from `base` on.
+    fn runs(&mut self, base: u32, cells: usize) -> HeapResult<Runs> {
         let words = cells.div_ceil(64);
         Ok(Runs {
+            base,
             words: self.filled_scratch(words, 0)?,
             before: self.filled_scratch(words, 0)?,
         })
@@ -4482,6 +4676,18 @@ impl Heap {
     #[inline]
     pub(crate) fn hold_existing(&mut self, codes: u32, regexps: u32) -> Held {
         let held = Held {
+            codes,
+            regexps,
+            names: self.names_now(),
+            ..self.arena_ends()
+        };
+        self.hold(held)
+    }
+
+    /// Where each arena ends now.
+    #[inline]
+    fn arena_ends(&self) -> Held {
+        Held {
             objects: self.objects.len() as u32,
             envs: self.envs.len() as u32,
             strings: self.strings.len() as u32,
@@ -4489,12 +4695,8 @@ impl Heap {
             elems: self.elems.len() as u32,
             words: self.words.len() as u32,
             dicts: self.dicts.len() as u32,
-            codes,
-            regexps,
-            names: self.names_now(),
-            triggers: [0; 4],
-        };
-        self.hold(held)
+            ..Held::default()
+        }
     }
 
     /// As [`Heap::hold_existing`], but adds only the names to what is held already.
@@ -4520,6 +4722,7 @@ impl Heap {
             self.full_threshold,
             self.swept_names,
             self.uncounted_bytes,
+            self.major_threshold,
         ];
         core::mem::replace(&mut self.held, held)
     }
@@ -4532,6 +4735,7 @@ impl Heap {
             self.full_threshold,
             self.swept_names,
             self.uncounted_bytes,
+            self.major_threshold,
         ] = held.triggers;
         // The caller decides at its next safepoint with its own triggers.
         self.allocated = true;
@@ -4540,6 +4744,7 @@ impl Heap {
     /// Makes the next safepoint collect, after an allocation that did not fit.
     pub(crate) fn request_collection(&mut self) {
         (self.gc_threshold, self.full_threshold) = (0, 0);
+        self.major_threshold = 0;
         self.sweep_due = true;
         self.allocated = true;
     }
@@ -4558,30 +4763,58 @@ impl Heap {
     /// already have released code that cannot run; that code is unreachable either way.)
     ///
     /// If `worth_it` is set and marking finds so little dead that moving everything else would be
-    /// a waste, nothing is freed, as if no collection had run, and the result is `false`. The
+    /// a waste, nothing is freed, as if no collection had run. The
     /// trigger is set from what is alive, so the heap grows no larger than it would have.
-    pub(crate) fn collect_if(&mut self, roots: &mut dyn Roots, worth_it: bool) -> HeapResult<bool> {
-        let words = self.words.len().min(MIN_GC_THRESHOLD / 8);
-        let result = self.try_collect(roots, worth_it);
+    ///
+    /// With `worth_it`, a collection may also be a young one. It takes everything from before the
+    /// last collection as alive, reads it once from start to end for references to what is newer,
+    /// and marks, moves and frees only that. So it needs no note of which old entries changed.
+    /// What has died among the old entries waits until those are a half more than after the last
+    /// full collection.
+    pub(crate) fn collect_if(
+        &mut self,
+        roots: &mut dyn Roots,
+        worth_it: bool,
+    ) -> HeapResult<Collected> {
+        let words = self.words.len().min(KEPT_BUFFER_BYTES / 8);
+        let young = worth_it
+            && self.live_bytes() <= self.major_threshold
+            && self.used_bytes() <= self.full_threshold.min(self.limit / 4)
+            && !self.sweep_due;
+        let result = self.try_collect(roots, worth_it, young);
         let released = roots.take_released_bytes();
         self.release_external(released);
-        if result.is_err() {
-            self.collections_skipped += 1;
+        match result {
+            Ok(_) => self.old = self.arena_ends(),
+            Err(_) => self.collections_skipped += 1,
         }
         // Advance the trigger either way, so a failing collection is not retried at every
         // safepoint.
         self.release_spare(words);
         self.spare_name_bytes = self.spare_name_bytes_now();
         let live = self.live_bytes() - result.as_ref().map_or(0, |spared| spared.unwrap_or(0));
-        // Half as much garbage as live data: compaction in place is cheap enough for that.
-        // Near the limit the trigger stays halfway between the live bytes and the limit, so that
+        // Near the limit the triggers stay halfway between the live bytes and the limit, so that
         // garbage is collected before an allocation fails, yet never at every safepoint.
+        let most = live.midpoint(self.limit);
+        // A heap in which little dies is growing, and to look often would find little again.
+        // Near the limit there is no room for that.
+        let growing = matches!(result, Ok(Some(_))) && live < self.limit / 8;
+        if !young || result.is_err() {
+            let more = if growing { live } else { live / 2 };
+            self.major_threshold = live.saturating_add(more).max(MIN_MAJOR_THRESHOLD).min(most);
+        }
+        self.live_after_collection = live;
+        let room = if growing { live } else { live / YOUNG_SHARE };
         self.gc_threshold = live
-            .saturating_add(live / 2)
-            .max(MIN_GC_THRESHOLD)
-            .min(live.midpoint(self.limit));
+            .saturating_add(room.max(MIN_YOUNG_BYTES))
+            .min(self.major_threshold.max(live + MIN_YOUNG_BYTES))
+            .min(most);
         self.full_threshold = self.used_bytes().midpoint(self.limit);
-        result.map(|spared| spared.is_none())
+        result.map(|spared| match spared {
+            Some(_) => Collected::Nothing,
+            None if young => Collected::Young,
+            None => Collected::All,
+        })
     }
 
     /// The bytes that [`Self::few_dead_bytes`] cannot tell to be dead or alive.
@@ -4602,26 +4835,37 @@ impl Heap {
         words: &Runs,
         dicts: usize,
     ) -> Option<usize> {
-        fn dead<T>(arena: &[T], live: usize) -> usize {
-            (arena.len() - live) * core::mem::size_of::<T>()
+        fn dead<T>(arena: &[T], base: usize, live: usize) -> usize {
+            (arena.len() - base - live) * core::mem::size_of::<T>()
         }
         let used = self.used_bytes();
-        let most = self.live_bytes() / 8;
+        let live = self.live_bytes();
+        let new = live.saturating_sub(self.live_after_collection);
+        let most = if live > MIN_MAJOR_THRESHOLD {
+            live / 8
+        } else {
+            new / 8
+        };
         if used > self.limit / 2
-            || dicts != self.dicts.len()
+            || dicts != self.dicts.len() - marker.dict_base
             || self.uncounted_bytes_now() > self.uncounted_bytes + most / 2
         {
             return None;
         }
-        let mut bytes = dead(&self.objects, marker.objects.count())
-            + dead(&self.envs, marker.envs.count())
-            + dead(&self.slots, slots.count())
-            + dead(&self.elems, elems.count())
-            + dead(&self.words, words.count());
+        let mut bytes = dead(&self.objects, marker.objects.base, marker.objects.count())
+            + dead(&self.envs, marker.envs.base, marker.envs.count())
+            + dead(&self.slots, slots.base as usize, slots.count())
+            + dead(&self.elems, elems.base as usize, elems.count())
+            + dead(&self.words, words.base as usize, words.count());
         if bytes > most {
             return None;
         }
-        for (string, live) in self.strings.iter().zip(&marker.strings.flags) {
+        for (string, live) in self
+            .strings
+            .iter()
+            .skip(marker.strings.base)
+            .zip(&marker.strings.flags)
+        {
             if !live {
                 bytes += core::mem::size_of::<StrEntry>() + string.payload_bytes();
             }
@@ -4703,22 +4947,44 @@ impl Heap {
     }
 
     /// The result is the number of dead bytes if [`Self::collect_if`] should leave them.
-    fn try_collect(&mut self, roots: &mut dyn Roots, worth_it: bool) -> HeapResult<Option<usize>> {
+    fn try_collect(
+        &mut self,
+        roots: &mut dyn Roots,
+        worth_it: bool,
+        young: bool,
+    ) -> HeapResult<Option<usize>> {
         debug_assert_eq!(self.accounted, self.recount(), "heap accounting drifted");
         self.queues = [Queue::NONE; Queue::COUNT];
         let used_before = self.used_bytes();
         // ---- mark: no heap mutation
-        let object_count = self.objects.len();
-        let env_count = self.envs.len();
-        let string_count = self.strings.len();
+        let held = self.held;
+        let base = if young {
+            let old = self.old;
+            Held {
+                objects: old.objects.max(held.objects),
+                envs: old.envs.max(held.envs),
+                strings: old.strings.max(held.strings),
+                slots: old.slots.max(held.slots),
+                elems: old.elems.max(held.elems),
+                words: old.words.max(held.words),
+                dicts: old.dicts.max(held.dicts),
+                ..Held::default()
+            }
+        } else {
+            Held::default()
+        };
+        let object_count = self.objects.len() - base.objects as usize;
+        let env_count = self.envs.len() - base.envs as usize;
+        let string_count = self.strings.len() - base.strings as usize;
         let mut marker = Marker {
-            objects: self.mark_bits(object_count)?,
-            envs: self.mark_bits(env_count)?,
-            strings: self.mark_bits(string_count)?,
+            objects: self.mark_bits(base.objects, object_count)?,
+            envs: self.mark_bits(base.envs, env_count)?,
+            strings: self.mark_bits(base.strings, string_count)?,
             stack: Vec::new(),
             symbols: None,
+            dict_base: base.dicts as usize,
         };
-        if self.weak_symbols {
+        if self.weak_symbols && !young {
             marker.symbols = Some(self.live_symbols(roots)?);
         }
         // Each record is pushed at most once, so the stack never reallocates.
@@ -4731,25 +4997,37 @@ impl Heap {
         roots.visit(&mut |value| marker.value(*value));
         // Marking visits each live object exactly once, so it also marks the cells it keeps
         // and records which code live closures use (each code index once).
-        let mut slot_runs = self.runs(self.slots.len())?;
-        let mut elem_runs = self.runs(self.elems.len())?;
-        let mut word_runs = self.runs(self.words.len())?;
-        let held = self.held;
-        for index in 0..held.objects {
-            marker.handle(index);
-        }
-        for index in 0..held.envs {
-            marker.handle(index | ENV_BIT);
-        }
-        for index in 0..held.strings {
-            marker.strings.insert(index as usize);
-        }
-        slot_runs.mark(0, held.slots);
-        elem_runs.mark(0, held.elems);
-        word_runs.mark(0, held.words);
+        let mut slot_runs = self.runs(base.slots, self.slots.len() - base.slots as usize)?;
+        let mut elem_runs = self.runs(base.elems, self.elems.len() - base.elems as usize)?;
+        let mut word_runs = self.runs(base.words, self.words.len() - base.words as usize)?;
         // Each dictionary belongs to one object. First 0 for the dead ones, then the new places.
-        let mut dict_places: Vec<u32> = self.filled_scratch(self.dicts.len(), 0)?;
-        dict_places[..held.dicts as usize].fill(1);
+        let mut dict_places: Vec<u32> =
+            self.filled_scratch(self.dicts.len() - base.dicts as usize, 0)?;
+        let mut old = OldReferences::default();
+        if young {
+            self.mark_from_old(
+                &base,
+                &mut marker,
+                [&mut slot_runs, &mut elem_runs, &mut word_runs],
+                &mut dict_places,
+                &mut old,
+            )?;
+            roots.visit_all_code(&mut |value| marker.value(*value));
+        } else {
+            for index in 0..held.objects {
+                marker.handle(index);
+            }
+            for index in 0..held.envs {
+                marker.handle(index | ENV_BIT);
+            }
+            for index in 0..held.strings {
+                marker.strings.insert(index as usize);
+            }
+            slot_runs.mark(0, held.slots);
+            elem_runs.mark(0, held.elems);
+            word_runs.mark(0, held.words);
+            dict_places[..held.dicts as usize].fill(1);
+        }
         let mut code_seen: Vec<bool> = Vec::new();
         let mut closure_codes: Vec<u32> = Vec::new();
         // Every object of a realm can reach a function of that realm, so a realm lives as long as
@@ -4763,7 +5041,7 @@ impl Heap {
             realms.live = self.filled_scratch(realm_count, false)?;
             self.reserve_scratch(&mut realms.pending, realm_count)?;
             roots.held_realms(&mut |realm| realms.hold(realm));
-            if held.is_any() {
+            if young || held.is_any() {
                 (0..realm_count).for_each(|realm| realms.hold(realm as u16));
             }
         }
@@ -4825,11 +5103,13 @@ impl Heap {
                 elem_runs.mark(object.elems, elem_cap);
             }
             if object.shape & DICT_FLAG != 0 {
-                if let Some(live) = dict_places.get_mut((object.shape & !DICT_FLAG) as usize) {
+                if let Some(live) = dict_places.get_mut(
+                    ((object.shape & !DICT_FLAG) as usize).wrapping_sub(base.dicts as usize),
+                ) {
                     *live = 1;
                 }
             }
-            if let Kind::Closure { code, .. } = object.kind {
+            if let (false, Kind::Closure { code, .. }) = (young, object.kind) {
                 let code = code as usize;
                 if code >= code_seen.len() {
                     let grow = (code + 1).max(code_seen.len() * 2) - code_seen.len();
@@ -4862,53 +5142,16 @@ impl Heap {
                 self.mark_keys(&object, symbols);
             }
             marker.handle(object.proto);
-            match object.kind {
-                Kind::FinalizationRegistry { .. } => {
-                    if let Some(callback) = object.kind.cleanup_callback() {
-                        marker.value(callback);
-                    }
+            for handle in object.kind.handles() {
+                marker.handle(handle);
+            }
+            if let Some(value) = object.kind.held_value() {
+                marker.value(value);
+            }
+            if young {
+                if let Some(target) = object.kind.weak_target() {
+                    marker.value(target);
                 }
-                Kind::Wrapper { .. } => {
-                    if let Some(value) = object.kind.wrapped_value() {
-                        marker.value(value);
-                    }
-                }
-                Kind::Temporal { data, .. } | Kind::Intl { data, .. } => {
-                    marker.handle(data);
-                }
-                Kind::Wrapped { target, .. } => {
-                    marker.handle(target);
-                }
-                Kind::ArrayBuffer {
-                    shared: false,
-                    block: data,
-                    ..
-                }
-                | Kind::Bound { data } => {
-                    marker.handle(data);
-                }
-                Kind::Accessor { get, set } => {
-                    for target in [get, set] {
-                        marker.handle(target);
-                    }
-                }
-                Kind::Closure { env, .. } => {
-                    marker.handle(env);
-                }
-                Kind::Arguments { env, map } => {
-                    for part in [env, map] {
-                        marker.handle(part);
-                    }
-                }
-                Kind::TypedArray { buffer, .. } => {
-                    marker.handle(buffer);
-                }
-                Kind::Proxy { target, handler } => {
-                    for part in [target, handler] {
-                        marker.handle(part);
-                    }
-                }
-                _ => {}
             }
             let start = object.slots as usize;
             if let Some(slots) = self.slots.get(start..start + slot_count) {
@@ -4919,7 +5162,7 @@ impl Heap {
             if has_words {
                 continue;
             }
-            if matches!(object.kind, Kind::WeakMapEntries) {
+            if !young && matches!(object.kind, Kind::WeakMapEntries) {
                 if ephemeron_heads.is_empty() && object_count != 0 {
                     ephemeron_heads = self.filled_scratch(object_count, NO_OBJECT)?;
                 }
@@ -4930,6 +5173,12 @@ impl Heap {
             let start = object.elems as usize;
             if let Some(elems) = self.elems.get(start..start + object.elem_len as usize) {
                 match object.kind {
+                    // A young collection does not look for dead referents.
+                    _ if young => {
+                        for &value in elems {
+                            marker.value(value);
+                        }
+                    }
                     Kind::RegistryCells => {
                         for &held in elems.iter().skip(1).step_by(3) {
                             marker.value(held);
@@ -4983,12 +5232,14 @@ impl Heap {
                 return Ok(spared);
             }
         }
-        if realm_count != 0 {
-            roots.free_realms(&realms.live);
+        if !young {
+            if realm_count != 0 {
+                roots.free_realms(&realms.live);
+            }
+            roots.visit_code(&closure_codes, &mut |value| {
+                marker.value(*value);
+            });
         }
-        roots.visit_code(&closure_codes, &mut |value| {
-            marker.value(*value);
-        });
         debug_assert!(
             marker.stack.is_empty(),
             "code constants must not refer to objects"
@@ -4999,7 +5250,7 @@ impl Heap {
         let mut pending: Vec<u32> = Vec::new();
         self.reserve_scratch(&mut pending, string_count)?;
         pending.extend(
-            (0..string_count)
+            (base.strings as usize..self.strings.len())
                 .filter(|&index| {
                     marker.strings.get(index)
                         && !matches!(self.strings.get(index), Some(StrEntry::Flat(_)) | None)
@@ -5022,14 +5273,14 @@ impl Heap {
         marker.stack = Vec::new();
         // ---- plan: forwarding maps, all reserved fallibly
         let mut forwarding = Forwarding {
-            objects: self.runs(object_count)?,
-            envs: self.runs(env_count)?,
-            strings: self.runs(string_count)?,
+            objects: self.runs(base.objects, object_count)?,
+            envs: self.runs(base.envs, env_count)?,
+            strings: self.runs(base.strings, string_count)?,
         };
         marker.objects.number(&mut forwarding.objects);
         marker.envs.number(&mut forwarding.envs);
         marker.strings.number(&mut forwarding.strings);
-        let mut next_dict = 0;
+        let mut next_dict = base.dicts;
         for place in &mut dict_places {
             let live = *place == 1;
             *place = if live { next_dict } else { NO_OBJECT };
@@ -5061,7 +5312,57 @@ impl Heap {
                 value
             }
         };
-        let mut live_objects = 0;
+        let new_dict = |shape: u32| {
+            let index = shape & !DICT_FLAG;
+            let place = index
+                .checked_sub(base.dicts)
+                .and_then(|young| dict_places.get(young as usize));
+            DICT_FLAG | place.copied().unwrap_or(index)
+        };
+        // What the young collection leaves in place, but which refers to entries that move.
+        for &index in &old.objects {
+            if let Some(object) = self.objects.get_mut(index as usize) {
+                object.proto = forwarding.handle(object.proto);
+                object.kind = object.kind.forwarded(&forwarding, forward_weak);
+                object.slots = slot_runs.forward(object.slots);
+                object.elems = if object.kind.has_words() {
+                    word_runs.forward(object.elems)
+                } else {
+                    elem_runs.forward(object.elems)
+                };
+                if object.shape & DICT_FLAG != 0 {
+                    object.shape = new_dict(object.shape);
+                }
+            }
+        }
+        for &index in &old.envs {
+            if let Some(env) = self.envs.get_mut(index as usize) {
+                env.parent = forwarding.handle(env.parent);
+                if env.size <= 1 {
+                    env.binding = forwarding.value(env.binding);
+                }
+            }
+        }
+        for (cells, indices) in [(&mut self.slots, &old.slots), (&mut self.elems, &old.elems)] {
+            for &index in indices {
+                if let Some(cell) = cells.get_mut(index as usize) {
+                    *cell = forwarding.value(*cell);
+                }
+            }
+        }
+        let payload = |strings: &[StrEntry]| -> usize {
+            let young = strings.iter().skip(base.strings as usize);
+            young.map(StrEntry::payload_bytes).sum()
+        };
+        let dict_bytes = |dicts: &[Dict]| -> usize {
+            dicts
+                .iter()
+                .skip(base.dicts as usize)
+                .map(Dict::bytes)
+                .sum()
+        };
+        let before = (payload(&self.strings), dict_bytes(&self.dicts));
+        let mut live_objects = base.objects as usize;
         for index in marker.objects.ones() {
             let Some(&object) = self.objects.get(index) else {
                 continue;
@@ -5070,69 +5371,9 @@ impl Heap {
             let (slot_count, slot_cap, elem_cap) = self.compacted_runs(object);
             let mut moved = *object;
             moved.proto = forwarding.handle(object.proto);
-            moved.kind = match object.kind {
-                Kind::WeakRef { .. } => Kind::weak_ref(forward_weak(
-                    object.kind.weak_target().unwrap_or(Value::HOLE),
-                )),
-                Kind::FinalizationRegistry { .. } => Kind::finalization_registry(
-                    forwarding.value(object.kind.cleanup_callback().unwrap_or(Value::UNDEFINED)),
-                ),
-                Kind::Closure { code, env } => Kind::Closure {
-                    code,
-                    env: forwarding.handle(env),
-                },
-                Kind::Accessor { get, set } => Kind::Accessor {
-                    get: forwarding.handle(get),
-                    set: forwarding.handle(set),
-                },
-                Kind::Bound { data } => Kind::Bound {
-                    data: forwarding.handle(data),
-                },
-                Kind::ArrayBuffer {
-                    resizable,
-                    detached,
-                    shared: false,
-                    immutable,
-                    block,
-                } => Kind::ArrayBuffer {
-                    resizable,
-                    detached,
-                    shared: false,
-                    immutable,
-                    block: forwarding.handle(block),
-                },
-                Kind::Temporal { class, data } => Kind::Temporal {
-                    class,
-                    data: forwarding.handle(data),
-                },
-                Kind::Intl { class, data } => Kind::Intl {
-                    class,
-                    data: forwarding.handle(data),
-                },
-                Kind::Wrapped { target, realm } => Kind::Wrapped {
-                    target: forwarding.handle(target),
-                    realm,
-                },
-                Kind::Arguments { env, map } => Kind::Arguments {
-                    env: forwarding.handle(env),
-                    map: forwarding.handle(map),
-                },
-                Kind::TypedArray { element, buffer } => Kind::TypedArray {
-                    element,
-                    buffer: forwarding.handle(buffer),
-                },
-                Kind::Proxy { target, handler } => Kind::Proxy {
-                    target: forwarding.handle(target),
-                    handler: forwarding.handle(handler),
-                },
-                Kind::Wrapper { .. } => Kind::wrapper(
-                    forwarding.value(object.kind.wrapped_value().unwrap_or(Value::UNDEFINED)),
-                ),
-                other => other,
-            };
+            moved.kind = object.kind.forwarded(&forwarding, forward_weak);
             if object.shape & DICT_FLAG != 0 {
-                let place = dict_places.get((object.shape & !DICT_FLAG) as usize);
-                moved.shape = DICT_FLAG | place.copied().unwrap_or(0);
+                moved.shape = new_dict(object.shape);
             }
             // The runs are prepared where they are; the slabs slide once every object is done.
             // Headroom may hold old values, whose handles would be meaningless after this.
@@ -5162,6 +5403,7 @@ impl Heap {
                 // Only a referent that died changes here. The slide forwards the others.
                 let dead = |value: Value| forward_weak(value).is_hole();
                 match object.kind {
+                    _ if young => {}
                     Kind::RegistryCells => {
                         for cell in run.chunks_exact_mut(3) {
                             if dead(cell[0]) {
@@ -5189,7 +5431,7 @@ impl Heap {
             live_objects += 1;
         }
         self.objects.truncate(live_objects);
-        let mut live_envs = 0;
+        let mut live_envs = base.envs as usize;
         for index in marker.envs.ones() {
             let Some(&env) = self.envs.get(index) else {
                 continue;
@@ -5217,11 +5459,11 @@ impl Heap {
         word_runs.slide(&mut self.words, |word| word);
         for (index, &place) in dict_places.iter().enumerate() {
             if place != NO_OBJECT {
-                self.dicts.swap(place as usize, index);
+                self.dicts.swap(place as usize, base.dicts as usize + index);
             }
         }
-        self.dicts.truncate(dict_total);
-        let mut live_strings = 0;
+        self.dicts.truncate(base.dicts as usize + dict_total);
+        let mut live_strings = base.strings as usize;
         for index in marker.strings.ones() {
             self.strings.swap(live_strings, index);
             match self.strings.get_mut(live_strings) {
@@ -5236,28 +5478,135 @@ impl Heap {
         }
         self.strings.truncate(live_strings);
         debug_assert!(
-            self.slots.len() == slot_total
-                && self.elems.len() == elem_total
-                && self.words.len() == word_total
-                && self.dicts.len() == dict_total,
+            self.slots.len() == base.slots as usize + slot_total
+                && self.elems.len() == base.elems as usize + elem_total
+                && self.words.len() == base.words as usize + word_total,
             "compaction must keep exactly the live cells"
         );
-        self.string_bytes = self.strings.iter().map(StrEntry::payload_bytes).sum();
-        self.accounted = self.recount();
+        let freed = before.0 - payload(&self.strings);
+        self.string_bytes -= freed;
+        self.accounted -= freed + before.1 - dict_bytes(&self.dicts);
+        debug_assert_eq!(self.accounted, self.recount(), "heap accounting drifted");
         roots.visit(&mut |value| *value = forwarding.value(*value));
         for (realm, _) in realms.live.iter().enumerate().filter(|(_, live)| **live) {
             roots.visit_realm(realm as u16, &mut |value| *value = forwarding.value(*value));
         }
-        roots.visit_code(&closure_codes, &mut |value| {
-            *value = forwarding.value(*value);
-        });
+        if young {
+            roots.visit_all_code(&mut |value| *value = forwarding.value(*value));
+        } else {
+            roots.visit_code(&closure_codes, &mut |value| {
+                *value = forwarding.value(*value);
+            });
+        }
         roots.forward_weak(&forwarding);
         drop(forwarding);
         self.collections += 1;
+        if young {
+            self.allocated_since_sweep += used_before.saturating_sub(self.used_after_collection);
+            self.used_after_collection = self.used_bytes();
+            return Ok(None);
+        }
         self.weak_symbols = weak_symbols.get();
         self.sweep_names(roots, used_before);
         self.uncounted_bytes = self.uncounted_bytes_now();
         Ok(None)
+    }
+
+    /// Marks what the entries before `base` refer to, and notes which of them refer to an entry
+    /// that may move. `runs` are the slabs of slots, elements and words.
+    fn mark_from_old(
+        &self,
+        base: &Held,
+        marker: &mut Marker,
+        runs: [&mut Runs; 3],
+        dict_places: &mut [u32],
+        old: &mut OldReferences,
+    ) -> HeapResult<()> {
+        fn note(list: &mut Vec<u32>, index: usize) -> HeapResult<()> {
+            list.try_reserve(1).map_err(|_| Fault::OUT_OF_MEMORY)?;
+            list.push(index as u32);
+            Ok(())
+        }
+        let [slot_runs, elem_runs, word_runs] = runs;
+        for (index, object) in self.objects[..base.objects as usize].iter().enumerate() {
+            let mut refers = false;
+            for handle in object.kind.handles().into_iter().chain([object.proto]) {
+                if marker.covers(handle) {
+                    marker.handle(handle);
+                    refers = true;
+                }
+            }
+            if let Some(value) = object.kind.held_value().or(object.kind.weak_target()) {
+                refers |= marker.from_old(value);
+            }
+            if let Some(place) = (object.shape & DICT_FLAG != 0)
+                .then(|| (object.shape & !DICT_FLAG).wrapping_sub(base.dicts))
+                .and_then(|young| dict_places.get_mut(young as usize))
+            {
+                *place = 1;
+                refers = true;
+            }
+            // The runs of an old record that grew, or that begin where the old cells end.
+            if object.slots + object.slot_cap() > base.slots || object.slots >= base.slots {
+                // A borrowed run has no capacity.
+                let slot_cap = match object.slot_cap() {
+                    0 => self.slot_count(object),
+                    capacity => capacity,
+                };
+                slot_runs.mark(object.slots, slot_cap);
+                refers |= object.slots >= base.slots;
+                let from = object.slots.max(base.slots) as usize;
+                let end = (object.slots + slot_cap).max(base.slots) as usize;
+                for &value in &self.slots[from..end] {
+                    marker.value(value);
+                }
+            }
+            let has_words = object.kind.has_words();
+            let (first, elem_end) = (object.elems, object.elems + object.elem_cap());
+            if has_words {
+                if elem_end > base.words && object.elem_cap() != 0 {
+                    word_runs.mark(first, object.elem_cap());
+                    refers |= first >= base.words;
+                }
+            } else if elem_end > base.elems && object.elem_cap() != 0 {
+                elem_runs.mark(first, object.elem_cap());
+                refers |= first >= base.elems;
+                let from = first.max(base.elems) as usize;
+                for &value in &self.elems[from..elem_end as usize] {
+                    marker.value(value);
+                }
+            }
+            if refers {
+                note(&mut old.objects, index)?;
+            }
+        }
+        for (index, env) in self.envs[..base.envs as usize].iter().enumerate() {
+            let mut refers = marker.covers(env.parent);
+            if refers {
+                marker.handle(env.parent);
+            }
+            refers |= env.size <= 1 && marker.from_old(env.binding);
+            if refers {
+                note(&mut old.envs, index)?;
+            }
+        }
+        // Most old cells refer to nothing new, which this tells from their bits alone.
+        let first_new = |value: Value| match value.tag() {
+            value::TAG_OBJECT | value::TAG_BIGINT => base.objects,
+            value::TAG_STRING => base.strings,
+            _ => u32::MAX,
+        };
+        for (cells, list) in [
+            (&self.slots[..base.slots as usize], &mut old.slots),
+            (&self.elems[..base.elems as usize], &mut old.elems),
+        ] {
+            for (index, &value) in cells.iter().enumerate() {
+                if value.bits() as u32 >= first_new(value) && marker.from_old(value) {
+                    note(list, index)?;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Notes that a weak reference to a symbol may exist, so that collections look for the
@@ -6924,6 +7273,7 @@ mod tests {
     fn live_runs_slide_to_the_start_of_their_slab_in_order() {
         let mut slab: Vec<Value> = (0..400).map(|n| Value::number(f64::from(n))).collect();
         let mut runs = Runs {
+            base: 0,
             words: vec![0; 7],
             before: vec![0; 7],
         };

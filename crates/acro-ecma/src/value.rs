@@ -6,11 +6,11 @@
 
 const TAG_SHIFT: u32 = 48;
 const TAG_SPECIAL: u64 = 0xFFF9;
-const TAG_OBJECT: u64 = 0xFFFA;
-const TAG_STRING: u64 = 0xFFFB;
+pub(crate) const TAG_OBJECT: u64 = 0xFFFA;
+pub(crate) const TAG_STRING: u64 = 0xFFFB;
 const TAG_SYMBOL: u64 = 0xFFFC;
 /// A BigInt. Its payload is the handle of a heap object holding the sign and the limbs.
-const TAG_BIGINT: u64 = 0xFFFD;
+pub(crate) const TAG_BIGINT: u64 = 0xFFFD;
 /// A BigInt whose value is the payload, in two's complement. Every BigInt that fits is held so.
 const TAG_SMALL_BIGINT: u64 = 0xFFFE;
 const FIRST_TAG: u64 = TAG_SPECIAL;
@@ -96,7 +96,7 @@ impl Value {
     }
 
     #[inline]
-    const fn tag(self) -> u64 {
+    pub(crate) const fn tag(self) -> u64 {
         self.0 >> TAG_SHIFT
     }
 

@@ -14,7 +14,7 @@ use std::time::Instant;
 use crate::bigint::{NumericOp, NumericUnary};
 use crate::bytecode::{Arith, Code, FrameEntry, Handler, Instr, SmiArith, TemplateSite};
 use crate::error::InterruptReason;
-use crate::heap::{Atom, Fault, Heap, Kind, NO_OBJECT, Roots};
+use crate::heap::{Atom, Collected, Fault, Heap, Kind, NO_OBJECT, Roots};
 use crate::ops::{Key, PropertyDescriptor};
 use crate::parser::{NESTING_TOO_DEEP, StackGuard};
 use crate::string::{IdMap, JsStr};
@@ -836,6 +836,13 @@ impl Roots for VmRoots<'_> {
         }
     }
 
+    fn visit_all_code(&mut self, visitor: &mut dyn FnMut(&mut Value)) {
+        for code in self.codes.iter() {
+            visit_constants(code, visitor);
+        }
+        self.name_values.iter_mut().for_each(&mut *visitor);
+    }
+
     fn visit_names(&mut self, names: &mut crate::heap::LiveNames) {
         self.visit(&mut |value| names.value(*value));
         for module in self.modules.iter_mut() {
@@ -997,7 +1004,8 @@ pub(crate) enum LoopStep {
 }
 
 impl Vm {
-    pub fn new(heap: Heap, realm: Realm, limits: VmLimits) -> Self {
+    pub fn new(mut heap: Heap, realm: Realm, limits: VmLimits) -> Self {
+        heap.settle();
         let budget = limits.tick_budget;
         // Capture the *post-bootstrap* prototype shapes, not empty-root shapes.
         // Checking for numeric names once avoids constructing a decimal string
@@ -2044,7 +2052,7 @@ impl Vm {
         // OutOfMemory against the limit as usual. Both triggers still advance, so a failing
         // collection is retried only at a geometric rate.
         let collected = self.heap.collect_if(&mut roots, worth_it);
-        if collected == Ok(false) {
+        if collected == Ok(Collected::Nothing) {
             // As if no collection had run, so the other triggers stay as they are.
             return;
         }
@@ -2055,6 +2063,10 @@ impl Vm {
             self.kept_lookup.clear();
             for &target in &self.kept_alive {
                 self.kept_lookup.insert(target);
+            }
+            if collected == Ok(Collected::Young) {
+                // Compiled code and patterns wait for a full collection.
+                return;
             }
             self.reclaim_unused_regexps();
             self.reclaim_shared_blocks();

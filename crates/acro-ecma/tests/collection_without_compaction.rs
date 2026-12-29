@@ -61,7 +61,8 @@ fn weak_targets_and_dead_code() {
     let answer = runtime
         .eval(
             "for (let i = 0; i < 50; i++) eval('(function () { return ' + i + '; })()');
-             const f = weak.deref(); (f === undefined || f() === 'weak') && cells.get(key)",
+             (() => { const f = weak.deref(); return f === undefined || f() === 'weak'; })()
+             && cells.get(key)",
         )
         .expect("evaluates");
     assert_eq!(answer, Completion::String("value".into()));
