@@ -992,7 +992,8 @@ const LARGE_LIMITS: Limits = Limits {
     heap_bytes: 512 * 1024 * 1024,
     stack_values: 128 * 1024,
     frames: 10_000,
-    native_depth: 32,
+    native_depth: 10_000,
+    native_stack_bytes: 1024 * 1024,
     tick_budget: 1 << 32,
     source_bytes: 64 * 1024 * 1024,
 };

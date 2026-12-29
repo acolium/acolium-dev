@@ -5929,6 +5929,55 @@ fn reflect_object(vm: &mut Vm, value: Value) -> VmResult<ObjRef> {
         .ok_or_else(|| vm.throw_error(ErrorKind::Type, "Reflect method called on non-object"))
 }
 
+/// Whether the built-in only calls another function with other arguments; see `Vm::forwarded`.
+#[inline]
+pub(crate) const fn forwards_call(id: u16) -> bool {
+    id == Native::FunctionCall as u16
+        || id == Native::FunctionApply as u16
+        || id == Native::ReflectApply as u16
+}
+
+/// The arguments that `apply` and `Reflect.apply` take from the object `list`.
+pub(crate) fn argument_list(vm: &mut Vm, list: Value) -> VmResult<Vec<Value>> {
+    let object = list
+        .as_object()
+        .ok_or(Exn::Internal("argument list object"))?;
+    let record = *vm.heap.object(object)?;
+    if record.kind == Kind::Array {
+        // Without a hole, no read can run script.
+        let length = vm.array_length_of(&record);
+        let mut values = Vec::new();
+        values
+            .try_reserve_exact(length.min(Heap::element_len(&record)) as usize)
+            .map_err(|_| Exn::OutOfMemory)?;
+        for index in 0..length {
+            match vm.heap.element(&record, index)? {
+                Some(value) => values.push(value),
+                None => break,
+            }
+        }
+        if values.len() == length as usize {
+            vm.charge_native_work(u64::from(length))?;
+            return Ok(values);
+        }
+    }
+    let length = array_like_length(vm, list)?;
+    if length > vm.limits.max_stack_values {
+        return Err(vm.throw_error(ErrorKind::Range, "Maximum call stack size exceeded"));
+    }
+    let mut values = Vec::new();
+    values
+        .try_reserve_exact(length)
+        .map_err(|_| Exn::OutOfMemory)?;
+    let mut work = Work::new();
+    for index in 0..length {
+        work.add(vm, 1)?;
+        values.push(vm.get_keyed(list, Value::number(index as f64))?);
+    }
+    work.finish(vm)?;
+    Ok(values)
+}
+
 /// CreateListFromArrayLike for Reflect.apply and Reflect.construct.
 fn reflect_list(vm: &mut Vm, value: Value) -> VmResult<Vec<Value>> {
     if value.as_object().is_none() {
@@ -8103,20 +8152,7 @@ fn dispatch_native(
                     "CreateListFromArrayLike requires an object",
                 ));
             }
-            let length = array_like_length(vm, argument_array)?;
-            if length > vm.limits.max_stack_values {
-                return Err(vm.throw_error(ErrorKind::Range, "Maximum call stack size exceeded"));
-            }
-            let mut values = Vec::new();
-            values
-                .try_reserve_exact(length)
-                .map_err(|_| Exn::OutOfMemory)?;
-            let mut work = Work::new();
-            for index in 0..length {
-                work.add(vm, 1)?;
-                values.push(vm.get_keyed(argument_array, Value::number(index as f64))?);
-            }
-            work.finish(vm)?;
+            let values = argument_list(vm, argument_array)?;
             vm.tail_call(this, arg(args, 0), &values)
         }
         Native::ErrorCtor

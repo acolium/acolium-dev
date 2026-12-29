@@ -823,6 +823,7 @@ mod tests {
                 max_stack_values: 1024,
                 max_frames: 16,
                 max_native_depth: 16,
+                native_stack_bytes: 1024 * 1024,
                 tick_budget: 1_000_000,
                 source_bytes: 1024,
             },

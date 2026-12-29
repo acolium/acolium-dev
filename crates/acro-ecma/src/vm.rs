@@ -21,12 +21,6 @@ use crate::value::{ObjRef, Value};
 
 /// Ticks between deadline/termination checks; each back-edge and call is one tick.
 const TICK_CHUNK: u64 = 4096;
-/// Native stack bytes that nested native calls may use, counted from where the host entered.
-/// `max_native_depth` bounds their number, but not their size: an unoptimised build's
-/// interpreter frame is some sixty times larger than an optimised one's. An optimised build
-/// stays far below this at the default depth (about 360 KiB at 64 levels); an unoptimised one
-/// reaches it first, and throws a RangeError where it would otherwise overflow a 2 MiB thread.
-const NATIVE_STACK_BUDGET: usize = 1024 * 1024;
 /// Native work units (an element visited or a code unit compared or copied) per tick.
 pub const NATIVE_UNITS_PER_TICK: u64 = 64;
 /// Code slots that may be claimed between collections regardless of the live amount.
@@ -395,6 +389,7 @@ pub struct VmLimits {
     pub max_stack_values: usize,
     pub max_frames: usize,
     pub max_native_depth: u32,
+    pub native_stack_bytes: usize,
     pub tick_budget: u64,
     pub source_bytes: usize,
 }
@@ -3005,11 +3000,11 @@ impl Vm {
         self.native_stack_base = std::ptr::addr_of!(marker) as usize;
     }
 
-    /// Whether the engine uses more than [`NATIVE_STACK_BUDGET`] of native stack here, counted
+    /// Whether the engine uses more than `native_stack_bytes` of native stack here, counted
     /// from [`Vm::enter_from_host`]. The stack grows downwards on every supported target.
     #[inline]
     fn native_stack_exhausted(&self) -> bool {
-        self.native_stack_used() > NATIVE_STACK_BUDGET
+        self.native_stack_used() > self.limits.native_stack_bytes
     }
 
     #[inline]
@@ -3032,7 +3027,7 @@ impl Vm {
 
     /// The same for a function that needs up to half of the budget for itself, whatever it is given.
     pub(crate) fn check_native_stack_half(&mut self) -> VmResult<()> {
-        if self.native_stack_used() > NATIVE_STACK_BUDGET / 2 {
+        if self.native_stack_used() > self.limits.native_stack_bytes / 2 {
             return Err(self.native_stack_error());
         }
         Ok(())
@@ -5688,17 +5683,134 @@ impl Vm {
         result.map(Some)
     }
 
+    /// What a call from the window `window` calls in the end. `call`, `apply` and `Reflect.apply`,
+    /// and functions made by `bind`, only change the receiver and the arguments, so this puts the
+    /// new ones in the window, and gives the function to call with them and their number. The
+    /// call then needs no native stack, however deep such calls nest.
+    ///
+    /// Registers are given out in the order of their use, so the window can grow over the later
+    /// ones. A call that will fail stays as it is, and the built-in throws its error.
+    #[inline(never)]
+    fn forwarded(
+        &mut self,
+        mut function: Value,
+        window: usize,
+        mut argc: usize,
+    ) -> VmResult<(Value, usize)> {
+        use crate::builtins::Native;
+        while let Some(object) = function.as_object() {
+            let at = |vm: &Self, index: usize| {
+                if index > argc {
+                    return Value::UNDEFINED;
+                }
+                vm.stack
+                    .get(window + index)
+                    .copied()
+                    .unwrap_or(Value::UNDEFINED)
+            };
+            let (target, receiver, list) = match self.heap.object(object)?.kind {
+                Kind::Native(id, realm) if realm == self.realm_id => {
+                    let target = at(self, 0);
+                    if id == Native::FunctionCall as u16 && self.is_callable(target) {
+                        if argc == 0 {
+                            self.stack[window] = Value::UNDEFINED;
+                        } else {
+                            self.stack
+                                .copy_within(window + 1..window + 1 + argc, window);
+                            argc -= 1;
+                        }
+                        self.charge_native_work(1)?;
+                        function = target;
+                        continue;
+                    }
+                    if id == Native::FunctionApply as u16 {
+                        (target, at(self, 1), at(self, 2))
+                    } else if id == Native::ReflectApply as u16 && !at(self, 3).is_nullish() {
+                        (at(self, 1), at(self, 2), at(self, 3))
+                    } else {
+                        break;
+                    }
+                }
+                Kind::Bound { data } => {
+                    let (target, receiver, bound) = self.bound_parts(data)?;
+                    let of_bound = target
+                        .as_object()
+                        .and_then(|target| self.heap.object(target).ok())
+                        .is_some_and(|target| matches!(target.kind, Kind::Bound { .. }));
+                    if of_bound {
+                        // A chain is put together at once.
+                        break;
+                    }
+                    let start = window + 1;
+                    self.widen_window(window, bound.len() + argc)?;
+                    self.stack
+                        .copy_within(start..start + argc, start + bound.len());
+                    self.stack[start..start + bound.len()].copy_from_slice(&bound);
+                    self.stack[window] = receiver;
+                    argc += bound.len();
+                    self.charge_native_work(bound.len() as u64)?;
+                    function = target;
+                    continue;
+                }
+                _ => break,
+            };
+            if !self.is_callable(target) || !(list.is_nullish() || list.as_object().is_some()) {
+                break;
+            }
+            let values = if list.is_nullish() {
+                Vec::new()
+            } else {
+                // Reading the list may run script, and nothing holds the values here.
+                self.gc_inhibit += 1;
+                let values = crate::builtins::argument_list(self, list);
+                self.gc_inhibit -= 1;
+                values?
+            };
+            self.widen_window(window, values.len())?;
+            self.stack[window] = receiver;
+            self.stack[window + 1..window + 1 + values.len()].copy_from_slice(&values);
+            argc = values.len();
+            function = target;
+        }
+        Ok((function, argc))
+    }
+
+    /// Makes room for `argc` arguments in the window.
+    fn widen_window(&mut self, window: usize, argc: usize) -> VmResult<()> {
+        let end = argc.saturating_add(window + 1);
+        if end > self.limits.max_stack_values {
+            return Err(self.throw_error(ErrorKind::Range, "Maximum call stack size exceeded"));
+        }
+        if end > self.stack.len() {
+            self.reserve_stack_additional(end - self.stack.len())?;
+            self.stack.resize(end, Value::UNDEFINED);
+        }
+        Ok(())
+    }
+
     fn invoke(
         &mut self,
-        function: Value,
+        mut function: Value,
         window: usize,
-        argc: usize,
+        mut argc: usize,
         construct: bool,
     ) -> VmResult<Option<Value>> {
-        let Some(object) = function.as_object() else {
+        let Some(mut object) = function.as_object() else {
             return Err(self.throw_error(ErrorKind::Type, "value is not a function"));
         };
-        let kind = self.heap.object(object)?.kind;
+        let mut kind = self.heap.object(object)?.kind;
+        let forwards = match kind {
+            Kind::Native(id, _) => crate::builtins::forwards_call(id),
+            Kind::Bound { .. } => true,
+            _ => false,
+        };
+        if forwards && !construct {
+            (function, argc) = self.forwarded(function, window, argc)?;
+            object = function
+                .as_object()
+                .ok_or(Exn::Internal("forwarded call"))?;
+            kind = self.heap.object(object)?.kind;
+        }
         match kind {
             Kind::Proxy { .. } => {
                 let this = self.stack.get(window).copied().unwrap_or(Value::UNDEFINED);
@@ -5854,6 +5966,7 @@ mod tests {
             max_stack_values: 128,
             max_frames: 4,
             max_native_depth: 4,
+            native_stack_bytes: 1024 * 1024,
             tick_budget: 1_000,
             source_bytes: 1_024,
         };
@@ -5900,6 +6013,7 @@ mod tests {
             max_stack_values: 128,
             max_frames: 1,
             max_native_depth: 1,
+            native_stack_bytes: 1024 * 1024,
             tick_budget: 10,
             source_bytes: 1024,
         };
@@ -5919,6 +6033,7 @@ mod tests {
             max_stack_values: 128,
             max_frames: 4,
             max_native_depth: 2,
+            native_stack_bytes: 1024 * 1024,
             tick_budget: 1000,
             source_bytes: 1024,
         };

@@ -99,8 +99,16 @@ pub struct Limits {
     pub stack_values: usize,
     /// Maximum active script frames.
     pub frames: usize,
-    /// Maximum nested native-to-script re-entries.
+    /// Maximum nested native-to-script re-entries. By default `native_stack_bytes` ends such
+    /// recursion first.
     pub native_depth: u32,
+    /// How much of the thread's stack an evaluation may use, counted from the call of the
+    /// `Runtime` method. A script that needs more gets a RangeError. An overflow of the real stack
+    /// would end the process, so the thread needs this much free stack and
+    /// [`Limits::NATIVE_STACK_MARGIN`] on top. The default suits the 2 MiB of threads that Rust
+    /// starts. A thread with more stack can allow deeper recursion, and one with less, such as
+    /// the main thread of a Windows program with 1 MiB, needs a lower value.
+    pub native_stack_bytes: usize,
     /// Ticks allowed per [`Runtime::eval`]: one for each call, each turn of a loop and each step
     /// of a RegExp match, and one for every 64 units of other native work. The default ends an
     /// endless loop, or a pattern that takes exponential time, after some seconds to about a
@@ -110,13 +118,24 @@ pub struct Limits {
     pub source_bytes: usize,
 }
 
+impl Limits {
+    /// The stack that a thread needs besides [`Limits::native_stack_bytes`], for the functions
+    /// that run between two checks. Builds without optimisation have larger frames.
+    pub const NATIVE_STACK_MARGIN: usize = if cfg!(debug_assertions) {
+        768 * 1024
+    } else {
+        256 * 1024
+    };
+}
+
 impl Default for Limits {
     fn default() -> Self {
         Self {
             heap_bytes: 16 * 1024 * 1024,
             stack_values: 128 * 1024,
             frames: 10_000,
-            native_depth: 64,
+            native_depth: 10_000,
+            native_stack_bytes: 1024 * 1024,
             tick_budget: 1 << 32,
             source_bytes: 1024 * 1024,
         }
@@ -279,6 +298,7 @@ impl Runtime {
                 max_stack_values: limits.stack_values,
                 max_frames: limits.frames,
                 max_native_depth: limits.native_depth,
+                native_stack_bytes: limits.native_stack_bytes,
                 tick_budget: limits.tick_budget,
                 source_bytes: limits.source_bytes,
             },
@@ -310,6 +330,7 @@ impl Runtime {
                 max_stack_values: limits.stack_values,
                 max_frames: limits.frames,
                 max_native_depth: limits.native_depth,
+                native_stack_bytes: limits.native_stack_bytes,
                 tick_budget: limits.tick_budget,
                 source_bytes: limits.source_bytes,
             },
