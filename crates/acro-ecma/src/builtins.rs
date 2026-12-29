@@ -2418,6 +2418,8 @@ pub fn create_realm(heap: &mut Heap, realm: u16) -> Result<Realm, Fault> {
         Kind::wrapper(Value::bool(false)),
     )?;
     let global = b.object(object_proto)?;
+    // It would get too many properties for a shape anyway.
+    b.heap.convert_to_dictionary(global)?;
 
     let reflect = b.object(object_proto)?;
     b.define(global, "Reflect", Value::object(reflect))?;

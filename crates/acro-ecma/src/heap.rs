@@ -5,7 +5,7 @@
 //! in runs of one slot slab and their indexed elements in runs of one element slab. A run that
 //! outgrows its capacity is copied to the slab end; the collector reclaims abandoned runs.
 
-use crate::string::{FastMap, IdMap, JsStr, Text};
+use crate::string::{FastMap, JsStr, Text};
 use crate::typed_array::Element;
 use crate::value::{self, ObjRef, StrRef, Value};
 use crate::vm::Failure;
@@ -1434,25 +1434,77 @@ struct OldReferences {
     elems: Vec<u32>,
 }
 
-enum Transitions {
-    None,
-    One(u64, u32),
-    Many(Box<IdMap<u64, u32>>),
-}
-
 struct Shape {
     parent: u32,
     key: Atom,
-    count: u32,
+    /// The number of properties, at most `DICTIONARY_THRESHOLD`.
+    count: u8,
     /// Attributes are shared by all objects with this property-layout prefix.
     attrs: u8,
-    transitions: Transitions,
+    /// Whether other objects can get this shape, which then is in the `ShapeIndex`.
+    shared: bool,
 }
 
-/// A shape transition is identified by both the property name and its descriptor flags.
-#[inline]
-fn shape_transition_key(key: Atom, attrs: u8) -> u64 {
-    (u64::from(attrs) << 32) | u64::from(key.0)
+const _: () = assert!(core::mem::size_of::<Shape>() == 12 && DICTIONARY_THRESHOLD < 256);
+
+/// Finds the shape that extends another one by a property: a hash table with open addressing of
+/// nothing but the numbers of shapes. Shapes are only removed by filling it again.
+#[derive(Default)]
+struct ShapeIndex {
+    /// As many as [`places_for`] says, or none.
+    places: Vec<u32>,
+    len: usize,
+}
+
+impl ShapeIndex {
+    /// The places after adding a shape.
+    fn places_for_one(&self) -> usize {
+        places_for(self.len + 1).max(self.places.len())
+    }
+
+    fn home(&self, parent: u32, key: Atom, attrs: u8) -> usize {
+        let extension = u64::from(parent) << 32 | u64::from(key.0);
+        crate::string::hash_ids(extension ^ u64::from(attrs) << 58) as usize
+    }
+
+    /// A shape is identified by the one that it extends, the key and its attributes.
+    fn find(&self, shapes: &[Shape], parent: u32, key: Atom, attrs: u8) -> Option<u32> {
+        let mask = self.places.len().wrapping_sub(1);
+        let mut place = self.home(parent, key, attrs) & mask;
+        loop {
+            let index = *self.places.get(place)?;
+            let shape = shapes.get(index as usize)?;
+            if shape.parent == parent && shape.key == key && shape.attrs == attrs {
+                return Some(index);
+            }
+            place = (place + 1) & mask;
+        }
+    }
+
+    /// Adds a shape that is not here yet. There is room for it.
+    fn insert(&mut self, index: u32, shape: &Shape) {
+        let mask = self.places.len().wrapping_sub(1);
+        let mut place = self.home(shape.parent, shape.key, shape.attrs) & mask;
+        while let Some(slot) = self.places.get_mut(place) {
+            if *slot == NO_SLOT {
+                *slot = index;
+                self.len += 1;
+                return;
+            }
+            place = (place + 1) & mask;
+        }
+    }
+
+    /// Fills the places with the shared ones of `shapes`, for which there is room.
+    fn fill(&mut self, shapes: &[Shape]) {
+        self.places.fill(NO_SLOT);
+        self.len = 0;
+        for (index, shape) in shapes.iter().enumerate() {
+            if shape.shared {
+                self.insert(index as u32, shape);
+            }
+        }
+    }
 }
 
 struct Dict {
@@ -1871,6 +1923,7 @@ pub struct Heap {
     string_bytes: usize,
     shapes: Vec<Shape>,
     /// Shapes that were freed, for new ones. It has room for every shape.
+    shape_index: ShapeIndex,
     free_shapes: Vec<u32>,
     /// How many names and shapes were left after the last sweep.
     swept_names: usize,
@@ -1917,7 +1970,6 @@ pub struct Heap {
 }
 
 /// Bytes of one `Atom -> u32` table entry.
-const TRANSITION_ENTRY_BYTES: usize = core::mem::size_of::<(u64, u32)>();
 /// Control-group width and alignment of std's hash tables: 16 with SSE2, 8 elsewhere, so 16
 /// is an upper bound.
 const TABLE_GROUP: usize = 16;
@@ -1961,17 +2013,6 @@ fn table_bytes_after_insert(len: usize, capacity: usize, entry: usize) -> usize 
         table_bytes(capacity, entry)
     } else {
         layout_bytes(buckets_for(len + 1), entry)
-    }
-}
-
-/// Bytes owned by a shape's transition table beyond its `Shape` record.
-fn transition_bytes(transitions: &Transitions) -> usize {
-    match transitions {
-        Transitions::Many(map) => {
-            core::mem::size_of::<IdMap<u64, u32>>()
-                + table_bytes(map.capacity(), TRANSITION_ENTRY_BYTES)
-        }
-        Transitions::None | Transitions::One(..) => 0,
     }
 }
 
@@ -2035,8 +2076,9 @@ impl Heap {
                 key: Atom(u32::MAX),
                 count: 0,
                 attrs: ATTR_DEFAULT,
-                transitions: Transitions::None,
+                shared: false,
             }],
+            shape_index: ShapeIndex::default(),
             free_shapes: Vec::new(),
             far_keys: [const { Cell::new(FarKey::NONE) }; 64],
             swept_names: 0,
@@ -2128,11 +2170,7 @@ impl Heap {
             + vec_bytes(&self.strings)
             + self.string_bytes
             + vec_bytes(&self.shapes)
-            + self
-                .shapes
-                .iter()
-                .map(|shape| transition_bytes(&shape.transitions))
-                .sum::<usize>()
+            + vec_bytes(&self.shape_index.places)
             + vec_bytes(&self.dicts)
             + self.dicts.iter().map(Dict::bytes).sum::<usize>()
     }
@@ -2822,7 +2860,7 @@ impl Heap {
             }
             let node = self.shapes.get(at as usize)?;
             if node.key == key {
-                return Some((node.count - 1, node.attrs));
+                return Some((u32::from(node.count) - 1, node.attrs));
             }
             at = node.parent;
         }
@@ -2842,7 +2880,7 @@ impl Heap {
         while shape != ROOT_SHAPE {
             let node = self.shapes.get(shape as usize)?;
             if node.key == key {
-                return Some((node.count - 1, node.attrs));
+                return Some((u32::from(node.count) - 1, node.attrs));
             }
             shape = node.parent;
         }
@@ -2855,14 +2893,14 @@ impl Heap {
     }
 
     /// Adds a shape that extends `shape`, for which there is room.
-    fn push_shape(&mut self, shape: u32, key: Atom, attrs: u8) -> HeapResult<u32> {
+    fn push_shape(&mut self, shape: u32, key: Atom, attrs: u8, shared: bool) -> HeapResult<u32> {
         let count = self.shapes.get(shape as usize).map_or(0, |node| node.count) + 1;
         let created = Shape {
             parent: shape,
             key,
             count,
             attrs,
-            transitions: Transitions::None,
+            shared,
         };
         if let Some(free) = self.free_shapes.pop() {
             *self
@@ -2877,68 +2915,34 @@ impl Heap {
     }
 
     fn shape_transition(&mut self, shape: u32, key: Atom, attrs: u8) -> HeapResult<u32> {
-        let transition_key = shape_transition_key(key, attrs);
-        let existing = match &self
-            .shapes
-            .get(shape as usize)
-            .ok_or(Fault(&Failure::Internal("bad shape")))?
-            .transitions
-        {
-            Transitions::None => None,
-            Transitions::One(atom, next) => (*atom == transition_key).then_some(*next),
-            Transitions::Many(map) => map.get(&transition_key).copied(),
-        };
-        if let Some(next) = existing {
+        let found = self.shape_index.find(&self.shapes, shape, key, attrs);
+        if let Some(next) = found {
             return Ok(next);
         }
-        // The shape record and the parent's transition-table growth are one allocation: the
-        // vector may only grow into headroom left after the table growth is charged.
-        let parent = &self
-            .shapes
-            .get(shape as usize)
-            .ok_or(Fault(&Failure::Internal("bad shape")))?
-            .transitions;
-        let table_before = transition_bytes(parent);
-        let table_after = match parent {
-            Transitions::None => 0,
-            // The first key allocates the minimum table, which the second key fits.
-            Transitions::One(..) => {
-                core::mem::size_of::<IdMap<u64, u32>>()
-                    + table_bytes_after_insert(0, 0, TRANSITION_ENTRY_BYTES)
-            }
-            Transitions::Many(map) => {
-                core::mem::size_of::<IdMap<u64, u32>>()
-                    + table_bytes_after_insert(map.len(), map.capacity(), TRANSITION_ENTRY_BYTES)
-            }
-        };
-        let used_with_table = self.charged_total(table_after - table_before)?;
-        if self.free_shapes.is_empty() {
-            self.accounted += reserve(&mut self.shapes, 1, used_with_table, self.limit)?;
+        // The shape record and the growth of the index are one allocation: the vector may only
+        // grow into headroom left after the index is charged.
+        let places = self.shape_index.places_for_one();
+        let more = places - self.shape_index.places.len();
+        let used = self.charged_total(more * core::mem::size_of::<u32>())?;
+        let mut larger = Vec::new();
+        if more != 0 {
+            larger
+                .try_reserve_exact(places)
+                .map_err(|_| Fault::OUT_OF_MEMORY)?;
+            larger.resize(places, NO_SLOT);
         }
-        let next = self.push_shape(shape, key, attrs)?;
-        let node = self
-            .shapes
-            .get_mut(shape as usize)
-            .ok_or(Fault(&Failure::Internal("bad shape")))?;
-        node.transitions = match core::mem::replace(&mut node.transitions, Transitions::None) {
-            Transitions::None => Transitions::One(transition_key, next),
-            Transitions::One(atom, other) => {
-                let mut map = IdMap::default();
-                map.insert(atom, other);
-                map.insert(transition_key, next);
-                Transitions::Many(Box::new(map))
-            }
-            Transitions::Many(mut map) => {
-                map.insert(transition_key, next);
-                Transitions::Many(map)
-            }
-        };
-        let table_now = transition_bytes(&node.transitions);
-        debug_assert!(
-            table_now <= table_after,
-            "transition table outgrew its charge"
-        );
-        self.accounted = self.accounted + table_now - table_before;
+        if self.free_shapes.is_empty() {
+            self.accounted += reserve(&mut self.shapes, 1, used, self.limit)?;
+        }
+        if more != 0 {
+            self.accounted += vec_bytes(&larger) - vec_bytes(&self.shape_index.places);
+            self.shape_index.places = larger;
+            self.shape_index.fill(&self.shapes);
+        }
+        let next = self.push_shape(shape, key, attrs, true)?;
+        if let Some(created) = self.shapes.get(next as usize) {
+            self.shape_index.insert(next, created);
+        }
         Ok(next)
     }
 
@@ -3274,7 +3278,7 @@ impl Heap {
         }
         self.shapes
             .get(object.shape as usize)
-            .map(|shape| shape.count)
+            .map(|shape| u32::from(shape.count))
     }
 
     /// The number of slots an object uses: one for each named property, and for each gap that a
@@ -3287,7 +3291,7 @@ impl Heap {
         } else {
             self.shapes
                 .get(object.shape as usize)
-                .map_or(0, |shape| shape.count)
+                .map_or(0, |shape| u32::from(shape.count))
         }
     }
 
@@ -3655,7 +3659,7 @@ impl Heap {
             let used = self.used_bytes();
             self.accounted += reserve(&mut self.shapes, 1, used, self.limit)?;
         }
-        self.object_mut(handle)?.shape = self.push_shape(object.shape, key, attrs)?;
+        self.object_mut(handle)?.shape = self.push_shape(object.shape, key, attrs, false)?;
         self.set_slot_value(handle, count, method)
     }
 
@@ -3686,7 +3690,7 @@ impl Heap {
         true
     }
 
-    fn convert_to_dictionary(&mut self, handle: ObjRef) -> HeapResult<()> {
+    pub(crate) fn convert_to_dictionary(&mut self, handle: ObjRef) -> HeapResult<()> {
         let object = *self.object(handle)?;
         let count = self.slot_count(&object) as usize;
         // The dictionary payload and any growth of the dictionary list are one allocation.
@@ -5738,13 +5742,7 @@ impl Heap {
 
     /// Bytes of the names and shapes.
     fn name_bytes(&self) -> usize {
-        self.atoms.bytes
-            + vec_bytes(&self.shapes)
-            + self
-                .shapes
-                .iter()
-                .map(|shape| transition_bytes(&shape.transitions))
-                .sum::<usize>()
+        self.atoms.bytes + vec_bytes(&self.shapes) + vec_bytes(&self.shape_index.places)
     }
 
     /// Frees the names and shapes that nothing uses, given the bytes in use before this
@@ -5790,17 +5788,6 @@ impl Heap {
             atoms: self.filled_scratch(self.atoms.names.len(), false)?,
             shapes: self.filled_scratch(shape_count, false)?,
         };
-        let most_transitions = self
-            .shapes
-            .iter()
-            .map(|shape| match &shape.transitions {
-                Transitions::Many(map) => map.len(),
-                _ => 0,
-            })
-            .max()
-            .unwrap_or(0);
-        let mut kept: Vec<(u64, u32)> = Vec::new();
-        self.reserve_scratch(&mut kept, most_transitions)?;
         self.free_shapes
             .try_reserve(shape_count - self.free_shapes.len())
             .map_err(|_| Fault::OUT_OF_MEMORY)?;
@@ -5885,45 +5872,18 @@ impl Heap {
         }
         for (index, shape) in self.shapes.iter_mut().enumerate() {
             if !names.has_shape(index as u32) {
-                shape.transitions = Transitions::None;
+                // A free place is not in the index.
+                shape.shared = false;
                 self.free_shapes.push(index as u32);
-                continue;
-            }
-            match &mut shape.transitions {
-                Transitions::None => {}
-                Transitions::One(_, next) => {
-                    if !names.has_shape(*next) {
-                        shape.transitions = Transitions::None;
-                    }
-                }
-                Transitions::Many(map) => {
-                    kept.clear();
-                    kept.extend(
-                        map.iter()
-                            .filter(|&(_, &next)| names.has_shape(next))
-                            .map(|(&key, &next)| (key, next)),
-                    );
-                    if kept.len() == map.len() {
-                        continue;
-                    }
-                    match kept.as_slice() {
-                        [] => shape.transitions = Transitions::None,
-                        &[(key, next)] => shape.transitions = Transitions::One(key, next),
-                        _ => {
-                            // Filled again in one allocation, as for the names.
-                            if map.capacity() / 4 > kept.len() {
-                                let mut smaller = IdMap::default();
-                                if smaller.try_reserve(kept.len()).is_ok() {
-                                    **map = smaller;
-                                }
-                            }
-                            map.clear();
-                            map.extend(kept.iter().copied());
-                        }
-                    }
-                }
             }
         }
+        let shared = self.shapes.iter().filter(|shape| shape.shared).count();
+        let places = places_for(shared + shared / 8);
+        if places < self.shape_index.places.len() {
+            self.shape_index.places.truncate(places);
+            self.shape_index.places.shrink_to_fit();
+        }
+        self.shape_index.fill(&self.shapes);
         self.free_shapes.reverse();
         if self.free_shapes.capacity() / 2 > self.free_shapes.len() + 64 {
             self.free_shapes.shrink_to_fit();
@@ -6274,17 +6234,16 @@ mod tests {
     /// std's table policy fails here instead of drifting the accounting silently.
     #[test]
     fn table_growth_predictions_match_std() {
+        use crate::string::IdMap;
+        const ENTRY_BYTES: usize = core::mem::size_of::<(u64, u32)>();
         let mut transitions: IdMap<u64, u32> = IdMap::default();
         for key in 0..5000 {
-            let predicted = table_bytes_after_insert(
-                transitions.len(),
-                transitions.capacity(),
-                TRANSITION_ENTRY_BYTES,
-            );
+            let predicted =
+                table_bytes_after_insert(transitions.len(), transitions.capacity(), ENTRY_BYTES);
             transitions.try_reserve(1).expect("reserve transition");
             transitions.insert(u64::from(key), key);
             assert_eq!(
-                table_bytes(transitions.capacity(), TRANSITION_ENTRY_BYTES),
+                table_bytes(transitions.capacity(), ENTRY_BYTES),
                 predicted,
                 "transition key {key}"
             );
@@ -6293,8 +6252,8 @@ mod tests {
             let mut map: IdMap<u64, u32> = IdMap::default();
             map.try_reserve(count).expect("reserve");
             assert_eq!(
-                table_bytes(map.capacity(), TRANSITION_ENTRY_BYTES),
-                layout_bytes(buckets_for(count), TRANSITION_ENTRY_BYTES),
+                table_bytes(map.capacity(), ENTRY_BYTES),
+                layout_bytes(buckets_for(count), ENTRY_BYTES),
                 "count {count}"
             );
         }

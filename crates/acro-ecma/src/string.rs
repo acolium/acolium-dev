@@ -300,6 +300,12 @@ const fn avalanche(mut value: u64) -> u64 {
     value ^ (value >> 33)
 }
 
+/// A hash of numbers that the engine assigned, which depends on the seed of the process.
+#[inline]
+pub(crate) fn hash_ids(ids: u64) -> u64 {
+    avalanche(ids ^ hash_seed())
+}
+
 impl Hasher for FastHasher {
     #[inline]
     fn finish(&self) -> u64 {
