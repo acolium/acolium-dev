@@ -3049,12 +3049,85 @@ impl Vm {
     }
 
     pub fn get_iterator(&mut self, iterable: Value) -> VmResult<Value> {
+        if self.is_iterated_as_array(iterable) {
+            return crate::builtins::array_iterator(self, iterable, 0);
+        }
         let method = if iterable.is_nullish() {
             Value::UNDEFINED
         } else {
             self.get_by_key(iterable, Key::Atom(names::ITERATOR))?
         };
         self.iterator_from_method(iterable, method)
+    }
+
+    /// Whether `iterable` is an array without named properties that inherits the original
+    /// `Symbol.iterator` method of this realm.
+    fn is_iterated_as_array(&self, iterable: Value) -> bool {
+        let proto = self.realm.array_proto;
+        let Some(Ok(array)) = iterable.as_object().map(|array| self.heap.object(array)) else {
+            return false;
+        };
+        if !matches!(array.kind, Kind::Array)
+            || array.shape != crate::heap::ROOT_SHAPE
+            || array.proto() != Value::object(proto)
+        {
+            return false;
+        }
+        let Ok(proto) = self.heap.object(proto) else {
+            return false;
+        };
+        let own = self.heap.own_property(proto, names::ITERATOR);
+        let Some((slot, _)) = own.filter(|(_, attrs)| attrs & ATTR_ACCESSOR == 0) else {
+            return false;
+        };
+        let method = self.heap.slot_value(proto, slot).ok();
+        let method = method.and_then(Value::as_object);
+        matches!(
+            method.and_then(|method| self.heap.object(method).ok()).map(|method| method.kind),
+            Some(Kind::Native(id, realm)) if realm == self.realm_id
+                && crate::builtins::is_native(id, crate::builtins::Native::ArrayValues)
+        )
+    }
+
+    /// Whether `iterator` is an original iterator over an array and nothing gives it a `return`
+    /// method.
+    fn has_no_return(&mut self, iterator: Value) -> bool {
+        let chain = [
+            self.realm.array_iterator_proto,
+            self.realm.iterator_proto,
+            self.realm.object_proto,
+        ];
+        let Some(Ok(record)) = iterator.as_object().map(|object| self.heap.object(object)) else {
+            return false;
+        };
+        if Some(record.shape) != self.iterator_shape {
+            return false;
+        }
+        let mut proto = record.proto();
+        let mut shapes = [0; 3];
+        for (object, shape) in chain.into_iter().zip(&mut shapes) {
+            let Ok(record) = self.heap.object(object) else {
+                return false;
+            };
+            if proto != Value::object(object) {
+                return false;
+            }
+            (proto, *shape) = (record.proto(), record.shape);
+        }
+        if self.shapes_without_return == Some(shapes) {
+            return true;
+        }
+        let absent = proto.is_nullish()
+            && shapes.iter().all(|&shape| Heap::cacheable_shape(shape))
+            && chain.iter().all(|&object| {
+                self.heap
+                    .object(object)
+                    .is_ok_and(|record| self.heap.own_property(record, names::RETURN).is_none())
+            });
+        if absent {
+            self.shapes_without_return = Some(shapes);
+        }
+        absent
     }
 
     /// Calls `method`, the `Symbol.iterator` of `iterable`, and checks that it returns an object.
@@ -3172,6 +3245,9 @@ impl Vm {
     /// IteratorClose for a normal completion: calls the iterator's `return` method when it has one,
     /// and requires the result to be an object.
     pub fn iterator_close(&mut self, iterator: Value) -> VmResult<()> {
+        if self.has_no_return(iterator) {
+            return Ok(());
+        }
         let Some(method) = self.iterator_return_method(iterator)? else {
             return Ok(());
         };

@@ -5797,7 +5797,7 @@ fn typed_array_iterator(vm: &mut Vm, this: Value, kind: u8) -> VmResult<Value> {
 }
 
 /// The iterator object of Array.prototype.values, keys and entries. `kind` is 0, 1 or 2.
-fn array_iterator(vm: &mut Vm, this: Value, kind: u8) -> VmResult<Value> {
+pub(crate) fn array_iterator(vm: &mut Vm, this: Value, kind: u8) -> VmResult<Value> {
     let target = array_receiver(vm, this)?;
     let proto = vm.realm.array_iterator_proto;
     new_iterator(vm, proto, target, OVER_ARRAY + u32::from(kind))

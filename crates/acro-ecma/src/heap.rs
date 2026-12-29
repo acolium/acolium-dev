@@ -727,7 +727,7 @@ pub const ATTR_ACCESSOR: u8 = 8;
 pub const ATTR_DEFAULT: u8 = ATTR_WRITABLE | ATTR_ENUMERABLE | ATTR_CONFIGURABLE;
 
 const DICT_FLAG: u32 = 1 << 31;
-const ROOT_SHAPE: u32 = 0;
+pub(crate) const ROOT_SHAPE: u32 = 0;
 /// Objects with more named properties switch to a per-object dictionary.
 const DICTIONARY_THRESHOLD: u32 = 64;
 const DENSE_HOLE_LIMIT: u32 = 1 << 20;

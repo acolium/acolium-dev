@@ -566,6 +566,8 @@ pub struct Vm {
     pub(crate) result_shape: Option<u32>,
     /// The shape of the iterators over arrays and collections, once there is one.
     pub(crate) iterator_shape: Option<u32>,
+    /// The shapes of the prototypes of an iterator over an array when none had a `return` method.
+    pub(crate) shapes_without_return: Option<[u32; 3]>,
     /// The shape of a DataView without properties of its own, once there is one.
     pub(crate) view_shape: Option<u32>,
     /// Receivers of active Array.prototype.join calls (circular-array guard).
@@ -1109,6 +1111,7 @@ impl Vm {
             code_serial: 0,
             result_shape: None,
             iterator_shape: None,
+            shapes_without_return: None,
             view_shape: None,
             joining: Vec::new(),
             clean_array_proto_shapes,
@@ -2047,6 +2050,7 @@ impl Vm {
         self.name_strings.clear();
         self.last_name.1 = Value::UNDEFINED;
         self.typed_length_slot = None;
+        self.shapes_without_return = None;
         self.regexp_proto_slots = None;
         let mut roots = VmRoots {
             common_strings: &mut self.common_strings,
@@ -5036,7 +5040,14 @@ impl Vm {
                         tri!(self.set_reg(base, done, Value::TRUE));
                         let iterator_value = tri!(self.reg(base, iterator));
                         let next = tri!(self.reg(base, iterator + 1));
-                        if let Some(value) = tri!(self.iterator_step(iterator_value, next)) {
+                        let element =
+                            crate::builtins::next_of_plain_array(self, iterator_value, next);
+                        let step = if element.is_hole() {
+                            tri!(self.iterator_step(iterator_value, next))
+                        } else {
+                            Some(element)
+                        };
+                        if let Some(value) = step {
                             acc = value;
                             tri!(self.set_reg(base, done, Value::FALSE));
                         }
