@@ -1,0 +1,1 @@
+function run(){let t='id,name,score\n';for(let i=0;i<8000;i++)t+=i+',name'+i+','+(i*1.5)+'\n';const rows=t.trim().split('\n').slice(1).map(l=>{const[id,name,score]=l.split(',');return{id:+id,name,score:parseFloat(score)};});let s=0;for(const r of rows)s+=r.score+r.name.length;return s;}run()

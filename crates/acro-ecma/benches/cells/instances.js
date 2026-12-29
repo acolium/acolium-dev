@@ -1,0 +1,1 @@
+class P{constructor(x){this.x=x;this.y=x+1;}get sum(){return this.x+this.y;}scaled(k){return this.sum*k;}}function run(){const a=[];for(let i=0;i<60000;i++)a.push(new P(i));let s=0;for(const p of a)s+=p.scaled(2);globalThis.held=a;return s;}run()

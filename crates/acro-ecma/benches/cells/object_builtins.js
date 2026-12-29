@@ -1,0 +1,1 @@
+function run(){let s=0;const o={a:1,b:2,c:3,d:4};for(let i=0;i<15000;i++){s+=Object.keys(o).length+Object.values(o)[1]+Object.entries(o)[2][1]+Object.assign({},o,{e:i}).e+(o.hasOwnProperty('a')?1:0);}return s;}run()

@@ -1,0 +1,1 @@
+function f(x){switch(x){case 0:return 1;case 1:return 3;case 2:return 5;case 3:return 7;case 4:return 9;case 5:return 11;default:return 0;}}function run(){let s=0;for(let i=0;i<200000;i++)s+=f(i&7);return s;}run()
