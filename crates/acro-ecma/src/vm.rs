@@ -608,6 +608,9 @@ pub struct Vm {
     pub(crate) unit_strings: Vec<Value>,
     /// The strings of some names, until the next collection.
     pub(crate) name_strings: Vec<(Atom, Value)>,
+    /// The last of them that was used, unless its text is an array index. The key that script
+    /// uses it for needs no search then.
+    pub(crate) last_name: (Atom, Value),
     /// Code slots freed by the collector, reused by `claim_code_slot`.
     free_codes: Vec<u32>,
     /// Placeholder held by free code slots.
@@ -1123,6 +1126,7 @@ impl Vm {
             common_strings: Vec::new(),
             unit_strings: Vec::new(),
             name_strings: Vec::new(),
+            last_name: (crate::heap::names::NAME, Value::UNDEFINED),
             free_codes: Vec::new(),
             empty_code: Rc::new(Code {
                 serial: 0,
@@ -2038,6 +2042,7 @@ impl Vm {
             self.stack.truncate(live_end);
         }
         self.name_strings.clear();
+        self.last_name.1 = Value::UNDEFINED;
         self.typed_length_slot = None;
         self.regexp_proto_slots = None;
         let mut roots = VmRoots {

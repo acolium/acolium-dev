@@ -7,7 +7,7 @@ use core::ops::ControlFlow;
 use crate::builtins::{
     arg, array_of_values, descriptor_object, key_value, own_descriptor, to_property_descriptor,
 };
-use crate::heap::{Atom, Kind, NO_OBJECT, names};
+use crate::heap::{ATTR_CONFIGURABLE, Atom, Kind, NO_OBJECT, names};
 use crate::ops::{Key, PropertyDescriptor};
 use crate::value::{ObjRef, Value};
 use crate::vm::{ErrorKind, Vm, VmResult};
@@ -41,6 +41,25 @@ fn trap(vm: &mut Vm, handler: ObjRef, name: Atom) -> VmResult<Option<Value>> {
         return Err(vm.throw_error(ErrorKind::Type, "proxy trap is not a function"));
     }
     Ok(Some(method))
+}
+
+/// The key as a trap gets it. Traps often use it to read the target, for which the virtual machine
+/// remembers the name of its string.
+fn trap_key(vm: &mut Vm, key: Key) -> VmResult<Value> {
+    match key {
+        Key::Atom(atom) if !vm.heap.atoms.is_symbol(atom) => vm.cached_name(atom),
+        _ => key_value(vm, key),
+    }
+}
+
+/// Whether `target` itself has a configurable property `key`, about which a trap may say what it
+/// likes. A false result only means that the descriptor tells.
+fn is_configurable_here(vm: &Vm, target: ObjRef, key: Key) -> VmResult<bool> {
+    let Key::Atom(atom) = key else {
+        return Ok(false);
+    };
+    let found = vm.heap.own_property(vm.heap.object(target)?, atom);
+    Ok(found.is_some_and(|(_, attrs)| attrs & ATTR_CONFIGURABLE != 0))
 }
 
 /// The proxy of `new Proxy(target, handler)`.
@@ -104,12 +123,15 @@ pub(crate) fn get(vm: &mut Vm, proxy: ObjRef, key: Key, receiver: Value) -> VmRe
         // recurse through native frames when a proxy has no get trap.
         current = target;
     };
-    let name = key_value(vm, key)?;
+    let name = trap_key(vm, key)?;
     let result = vm.call_value(
         method,
         Value::object(handler),
         &[Value::object(target), name, receiver],
     )?;
+    if is_configurable_here(vm, target, key)? {
+        return Ok(result);
+    }
     if let Some(desc) = crate::builtins::own_descriptor(vm, target, key)? {
         if desc.configurable == Some(false) {
             if desc.is_accessor() {
@@ -150,7 +172,7 @@ pub(crate) fn set(
     let Some(method) = trap(vm, handler, names::SET)? else {
         return vm.set_with_receiver(target, key, value, receiver);
     };
-    let name = key_value(vm, key)?;
+    let name = trap_key(vm, key)?;
     let result = vm.call_value(
         method,
         Value::object(handler),
@@ -158,6 +180,9 @@ pub(crate) fn set(
     )?;
     if !vm.to_boolean(result)? {
         return Ok(false);
+    }
+    if is_configurable_here(vm, target, key)? {
+        return Ok(true);
     }
     if let Some(desc) = crate::builtins::own_descriptor(vm, target, key)? {
         if desc.configurable == Some(false) {
@@ -193,7 +218,7 @@ pub(crate) fn has(vm: &mut Vm, proxy: ObjRef, key: Key) -> VmResult<ControlFlow<
     let Some(method) = trap(vm, handler, names::HAS)? else {
         return Ok(ControlFlow::Continue(target));
     };
-    let name = key_value(vm, key)?;
+    let name = trap_key(vm, key)?;
     let result = vm.call_value(
         method,
         Value::object(handler),
@@ -233,7 +258,7 @@ pub(crate) fn delete(vm: &mut Vm, proxy: ObjRef, key: Key) -> VmResult<bool> {
             Key::Absent => Ok(true),
         };
     };
-    let name = key_value(vm, key)?;
+    let name = trap_key(vm, key)?;
     let result = vm.call_value(
         method,
         Value::object(handler),
@@ -343,7 +368,7 @@ pub(crate) fn get_own_property(
     let Some(method) = trap(vm, handler, names::GET_OWN_PROPERTY_DESCRIPTOR)? else {
         return own_descriptor(vm, target, key);
     };
-    let key_value = key_value(vm, key)?;
+    let key_value = trap_key(vm, key)?;
     let result = vm.call_value(
         method,
         Value::object(handler),

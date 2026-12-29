@@ -171,6 +171,7 @@ impl Vm {
         let place = atom.0 as usize % KEPT_NAMES;
         if let Some(&(name, value)) = self.name_strings.get(place) {
             if name == atom && !value.is_undefined() {
+                self.note_name(atom, value);
                 return Ok(value);
             }
         }
@@ -182,7 +183,19 @@ impl Vm {
         if let Some(entry) = self.name_strings.get_mut(place) {
             *entry = (atom, value);
         }
+        self.note_name(atom, value);
         Ok(value)
+    }
+
+    #[inline]
+    fn note_name(&mut self, atom: Atom, value: Value) {
+        if self.last_name == (atom, value) {
+            return;
+        }
+        let name = self.heap.atoms.name(atom);
+        if name.is_some_and(|name| parse_array_index(name).is_none()) {
+            self.last_name = (atom, value);
+        }
     }
 
     /// Returns a cached heap string for short constant text such as `typeof` results.
@@ -1073,6 +1086,9 @@ impl Vm {
             if let Some(index) = index_of_number(number) {
                 return Ok(Key::Index(index));
             }
+        }
+        if key.as_string().is_some() && key == self.last_name.1 {
+            return Ok(Key::Atom(self.last_name.0));
         }
         let key = if key.as_string().is_some() {
             key
