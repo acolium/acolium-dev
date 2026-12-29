@@ -49,6 +49,7 @@ mod regexp_match;
 mod shadow_realm;
 mod shared_memory;
 mod string;
+mod switch_table;
 mod temporal;
 mod typed_array;
 mod typed_array_builtins;
@@ -1081,6 +1082,7 @@ fn template_bytes(template: &bytecode::CodeTemplate) -> usize {
         template.handlers.len(),
         template.constants.len(),
         usize::from(template.ic_count),
+        template.extra.as_ref().map_or(0, |extra| extra.bytes()),
     )
 }
 
@@ -1228,8 +1230,7 @@ fn register_codes(
                 needs_parent_env: template.needs_parent_env,
                 length: template.length,
                 name: template.name,
-                eval_scopes: template.eval_scopes.into(),
-                strict_ranges: template.strict_ranges.into(),
+                extra: template.extra,
                 realm: vm.realm_id,
                 source: template.source.and_then(|(start, end)| {
                     Some(bytecode::FunctionSource {

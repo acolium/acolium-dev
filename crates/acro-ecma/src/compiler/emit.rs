@@ -17,12 +17,13 @@ use super::{
 use crate::ast::{
     BinOp, Binding, ClassMember, ClassMemberKind, ClassNode, DeclKind, Declarator, Dispose, Expr,
     FieldKey, ForInStmt, ForInTarget, ForInit, FunctionNode, LogicOp, Name, Pattern, Pos,
-    PrivateElementKind, PropKey, Stmt, SuperCall, SwitchStmt, TaggedTemplate, TryStmt, UnaryOp,
-    computed_field_name, private_element_name,
+    PrivateElementKind, PropKey, Stmt, SuperCall, SwitchCase, SwitchStmt, TaggedTemplate, TryStmt,
+    UnaryOp, computed_field_name, private_element_name,
 };
 use crate::bytecode::{CodeTemplate, Compare, Handler, Instr, Reg, TemplateSite};
 use crate::error::{SourceError, SourceErrorKind};
 use crate::string::FastMap;
+use crate::switch_table::{CaseKey, LEAST_CASES, SwitchTable};
 
 /// The next tagged template site id. A site keeps its id for the life of the process, so its
 /// template object is the same object on every evaluation.
@@ -3196,8 +3197,23 @@ impl Compiler<'_> {
         self.push_context(false, true);
         let mut matches = Vec::new();
         let mut default = None;
+        let mut tables = Vec::new();
+        let mut tabled = 0;
         for (index, case) in node.cases.iter().enumerate() {
+            if index >= tabled {
+                let run = self.constant_cases(&node.cases[index..])?;
+                if run.len() >= LEAST_CASES {
+                    tabled = index + run.last().map_or(0, |&(_, last)| last) + 1;
+                    // A switch in one of the bodies has a table after this one.
+                    let table = self.f().switches.len();
+                    self.f().switches.push(SwitchTable::new(Vec::new()));
+                    self.emit(Instr::Ldar(discriminant));
+                    self.emit(Instr::Switch(table as u32));
+                    tables.push((table, index, run));
+                }
+            }
             match &case.test {
+                Some(_) if index < tabled => {}
                 Some(test) => {
                     self.expr(test)?;
                     self.emit(Instr::StrictEq(discriminant));
@@ -3218,6 +3234,13 @@ impl Compiler<'_> {
         for (at, index) in matches {
             self.patch(at, body_starts[index]);
         }
+        for (table, first, run) in tables {
+            let cases = run
+                .into_iter()
+                .map(|(key, index)| (key, body_starts[first + index]))
+                .collect();
+            self.f().switches[table] = SwitchTable::new(cases);
+        }
         self.patch(to_fallback, default.map_or(end, |index| body_starts[index]));
         self.pop_jump_context(end, end);
         if scoped {
@@ -3225,6 +3248,27 @@ impl Compiler<'_> {
         }
         self.release(mark);
         Ok(())
+    }
+
+    /// The constant tests at the start of `cases`, with the places of their cases. A `default`
+    /// between them does not end them.
+    fn constant_cases(&mut self, cases: &[SwitchCase]) -> CResult<Vec<(CaseKey, usize)>> {
+        let mut keys = Vec::new();
+        for (index, case) in cases.iter().enumerate() {
+            let key = match &case.test {
+                None => continue,
+                Some(Expr::Str(units, _)) => {
+                    let constant = self.wide_string_constant(units, ORIGIN)?;
+                    CaseKey::Text(Rc::clone(units), constant)
+                }
+                Some(test) => match whole_number(test) {
+                    Some(number) => CaseKey::Number(number),
+                    None => break,
+                },
+            };
+            keys.push((key, index));
+        }
+        Ok(keys)
     }
 
     fn for_loop(
@@ -4047,6 +4091,14 @@ fn small_number(expr: &Expr) -> Option<i32> {
     };
     let value = *number as i32;
     (f64::from(value).to_bits() == number.to_bits()).then_some(value)
+}
+
+/// The value of a whole number of 32 bits, with or without a sign. -0 is 0.
+fn whole_number(expr: &Expr) -> Option<i32> {
+    match expr {
+        Expr::Unary(UnaryOp::Neg, operand) => small_number(operand)?.checked_neg(),
+        _ => small_number(expr),
+    }
 }
 
 /// The instruction for `acc <op> right`, when `right` is a small number.

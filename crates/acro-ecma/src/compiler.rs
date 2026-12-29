@@ -1128,6 +1128,7 @@ struct FnState {
     eval_scopes: Vec<(u32, Rc<EvalScope>)>,
     /// The strict parts, by pc range, of a function that is not strict itself: its classes.
     strict_ranges: Vec<(u32, u32)>,
+    switches: Vec<crate::switch_table::SwitchTable>,
     /// The parameters are being compiled: `Some(true)` for an arrow function's.
     in_parameters: Option<bool>,
     /// Whether a call in tail position may reuse this function's frame: the function is strict
@@ -1516,6 +1517,7 @@ impl Compiler<'_> {
             eval_vars: None,
             eval_scopes: Vec::new(),
             strict_ranges: Vec::new(),
+            switches: Vec::new(),
             in_parameters: None,
             tail_calls: false,
             try_depth: 0,
@@ -1540,6 +1542,16 @@ impl Compiler<'_> {
                 state.max_reg = size;
             }
         }
+        let plain = state.eval_scopes.is_empty()
+            && state.strict_ranges.is_empty()
+            && state.switches.is_empty();
+        let extra = (!plain).then(|| {
+            Box::new(crate::bytecode::CodeExtra {
+                eval_scopes: state.eval_scopes.into(),
+                strict_ranges: state.strict_ranges.into(),
+                switches: state.switches.into(),
+            })
+        });
         CodeTemplate {
             instrs: state.instrs,
             constants: state.constants,
@@ -1569,8 +1581,7 @@ impl Compiler<'_> {
             globals: state.globals,
             global_functions: 0,
             script_lexicals: Vec::new(),
-            eval_scopes: state.eval_scopes,
-            strict_ranges: state.strict_ranges,
+            extra,
             source: None,
         }
     }

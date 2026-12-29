@@ -235,6 +235,9 @@ pub enum Instr {
     Inc,
     Dec,
     Jump(u32),
+    /// Jumps to the case that is strictly equal to the accumulator in this table of the code, or
+    /// goes on if there is none.
+    Switch(u32),
     JumpIfTrue(u32),
     JumpIfFalse(u32),
     JumpIfNotNullish(u32),
@@ -816,15 +819,33 @@ pub struct Code {
     pub length: u16,
     /// The function's `name`, which is empty for an anonymous function.
     pub name: std::rc::Rc<[u16]>,
+    /// What only some functions have.
+    pub extra: Option<Box<CodeExtra>>,
+    /// The realm the code was compiled in, which its functions belong to and run in.
+    pub realm: u16,
+    /// The function's source text, which `Function.prototype.toString` returns.
+    pub source: Option<FunctionSource>,
+}
+
+/// The tables of code that few functions need.
+#[derive(Clone, Default)]
+pub struct CodeExtra {
     /// The scope of each direct eval call, by the pc of its `CallEval`, sorted by pc.
     pub eval_scopes: Box<[(u32, std::rc::Rc<crate::compiler::EvalScope>)]>,
     /// The pc ranges of strict code in a function that is not strict itself: its class
     /// definitions, whose heritage and computed keys run in the function's own frame.
     pub strict_ranges: Box<[(u32, u32)]>,
-    /// The realm the code was compiled in, which its functions belong to and run in.
-    pub realm: u16,
-    /// The function's source text, which `Function.prototype.toString` returns.
-    pub source: Option<FunctionSource>,
+    /// The tables of the `Switch` instructions.
+    pub switches: Box<[crate::switch_table::SwitchTable]>,
+}
+
+impl CodeExtra {
+    /// The bytes that count towards the heap limit.
+    #[must_use]
+    pub fn bytes(&self) -> usize {
+        let tables = self.switches.iter().map(|table| table.bytes());
+        core::mem::size_of::<Self>() + tables.sum::<usize>()
+    }
 }
 
 impl Code {
@@ -833,11 +854,12 @@ impl Code {
     #[inline]
     pub fn is_strict_at(&self, pc: usize) -> bool {
         self.is_strict
-            || (!self.strict_ranges.is_empty()
-                && self
+            || self.extra.as_ref().is_some_and(|extra| {
+                extra
                     .strict_ranges
                     .iter()
-                    .any(|&(start, end)| (start as usize) < pc && pc <= end as usize))
+                    .any(|&(start, end)| (start as usize) < pc && pc <= end as usize)
+            })
     }
 }
 
@@ -897,9 +919,7 @@ pub struct CodeTemplate {
     /// The script's top-level lexical names, in the order of the script-scope slots the
     /// compiler gave them, each with whether it is `const`.
     pub script_lexicals: Vec<(Atom, bool)>,
-    /// The scope of each direct eval call, by the pc of its `CallEval`.
-    pub eval_scopes: Vec<(u32, std::rc::Rc<crate::compiler::EvalScope>)>,
-    pub strict_ranges: Vec<(u32, u32)>,
+    pub extra: Option<Box<CodeExtra>>,
     /// The byte range of the function's source text, when it has one.
     pub source: Option<(u32, u32)>,
 }

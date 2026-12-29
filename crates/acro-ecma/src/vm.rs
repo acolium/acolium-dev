@@ -58,6 +58,7 @@ pub fn code_bytes(
     handlers: usize,
     constants: usize,
     ics: usize,
+    extra: usize,
 ) -> usize {
     2 * core::mem::size_of::<usize>()
         + core::mem::size_of::<Code>()
@@ -67,6 +68,7 @@ pub fn code_bytes(
         + handlers * core::mem::size_of::<Handler>()
         + constants * core::mem::size_of::<Value>()
         + ics * core::mem::size_of::<Ic>()
+        + extra
 }
 
 /// The charge held by an installed slot; the shared empty placeholder holds none.
@@ -81,6 +83,7 @@ fn slot_bytes(code: &Rc<Code>, empty: &Rc<Code>) -> usize {
         code.handlers.len(),
         code.constants.len(),
         code.ics.len(),
+        code.extra.as_ref().map_or(0, |extra| extra.bytes()),
     )
 }
 
@@ -1115,8 +1118,7 @@ impl Vm {
                 needs_parent_env: false,
                 length: 0,
                 name: std::rc::Rc::from(Vec::new()),
-                eval_scopes: Box::new([]),
-                strict_ranges: Box::new([]),
+                extra: None,
                 realm: 0,
                 source: None,
             }),
@@ -1896,6 +1898,7 @@ impl Vm {
             code.handlers.len(),
             constants.len(),
             ics,
+            code.extra.as_ref().map_or(0, |extra| extra.bytes()),
         );
         let slot = self
             .codes
@@ -3335,10 +3338,13 @@ impl Vm {
             return Ok(source);
         }
         let text = self.coerce_js_string(source)?;
-        let scope = code
-            .eval_scopes
+        let scopes = code
+            .extra
+            .as_ref()
+            .map_or(&[][..], |code| &code.eval_scopes);
+        let scope = scopes
             .binary_search_by_key(&at, |(pc, _)| *pc)
-            .map(|index| std::rc::Rc::clone(&code.eval_scopes[index].1))
+            .map(|index| std::rc::Rc::clone(&scopes[index].1))
             .map_err(|_| Exn(&Failure::Internal("eval scope")))?;
         let env = self.current_env();
         self.gc_inhibit += 1;
@@ -4284,6 +4290,11 @@ impl Vm {
                     };
                 }
                 Instr::Jump(target) => jump!(target),
+                Instr::Switch(index) => {
+                    if let Some(target) = tri!(self.switch_target(&code, index, acc)) {
+                        jump!(target);
+                    }
+                }
                 Instr::JumpIfTrue(target) => {
                     if tri!(self.to_boolean(acc)) {
                         jump!(target);

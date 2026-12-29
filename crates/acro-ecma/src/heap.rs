@@ -2271,7 +2271,7 @@ impl Heap {
 
     /// Replaces a rope with its flat contents. Traversal uses an explicit stack, so deep
     /// left-leaning ropes from repeated appends cannot exhaust the native stack.
-    fn flatten(&mut self, handle: StrRef) -> HeapResult<()> {
+    pub(crate) fn flatten(&mut self, handle: StrRef) -> HeapResult<()> {
         let (len, latin1) = match self.entry(handle)? {
             StrEntry::Flat(_) => return Ok(()),
             &StrEntry::Rope { len, latin1, .. } => (len, latin1),
