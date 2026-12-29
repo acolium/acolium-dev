@@ -4293,10 +4293,15 @@ impl Vm {
                     {
                         if let Some(index) = crate::ops::index_of_number(number) {
                             let record = tri!(self.heap.object(array).map_err(Exn::from));
-                            if matches!(record.kind, Kind::Array | Kind::Ordinary) {
-                                tri!(self.heap.element(record, index).map_err(Exn::from))
-                            } else {
-                                None
+                            match record.kind {
+                                Kind::Array | Kind::Ordinary => {
+                                    tri!(self.heap.element(record, index).map_err(Exn::from))
+                                }
+                                Kind::TypedArray { .. } => {
+                                    let value = crate::typed_array::plain_get(self, record, index);
+                                    (!value.is_hole()).then_some(value)
+                                }
+                                _ => None,
                             }
                         } else {
                             None
@@ -4469,6 +4474,14 @@ impl Vm {
                         (target.as_object(), key.as_number())
                     {
                         if let Some(index) = crate::ops::index_of_number(number) {
+                            let record = tri!(self.heap.object(array).map_err(Exn::from));
+                            if matches!(record.kind, Kind::TypedArray { .. }) {
+                                if let Some(value) = acc.as_number() {
+                                    if crate::typed_array::plain_set(self, array, index, value) {
+                                        continue;
+                                    }
+                                }
+                            }
                             let record = tri!(self.heap.object(array).map_err(Exn::from));
                             if matches!(record.kind, Kind::Array | Kind::Ordinary)
                                 && tri!(self.heap.element(record, index).map_err(Exn::from))

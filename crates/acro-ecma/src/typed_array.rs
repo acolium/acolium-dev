@@ -42,6 +42,7 @@ impl Element {
         Element::BigUint64,
     ];
 
+    #[inline]
     pub(crate) fn size(self) -> usize {
         match self {
             Element::Int8 | Element::Uint8 | Element::Uint8Clamped => 1,
@@ -463,47 +464,7 @@ pub(crate) struct View {
     pub(crate) fixed: Option<usize>,
 }
 
-/// Where the element `index` of a typed array is: the record with the bytes and the first of them.
-/// `None` stands for any case that is not plain: an index or a view that is out of bounds, a view
-/// that tracks the length, or a shared or detached buffer.
-#[inline]
-fn plain_place(
-    vm: &Vm,
-    record: &Object,
-    index: u32,
-    write: bool,
-) -> Option<(Element, ObjRef, usize)> {
-    let Kind::TypedArray { element, buffer } = record.kind else {
-        return None;
-    };
-    let element = Element::from_index(element);
-    // `new_typed_array` makes these the first two properties.
-    let offset = vm.heap.slot_value(record, 0).ok()?.as_number()? as usize;
-    let length = vm.heap.slot_value(record, 1).ok()?.as_number()? as usize;
-    let index = index as usize;
-    if index >= length {
-        return None;
-    }
-    let Kind::ArrayBuffer {
-        shared: false,
-        detached: false,
-        immutable,
-        block,
-        ..
-    } = vm.heap.object(ObjRef(buffer)).ok()?.kind
-    else {
-        return None;
-    };
-    if block == NO_OBJECT || write && immutable {
-        return None;
-    }
-    let bytes = ObjRef(block);
-    let size = element.size();
-    let fits = offset + length * size <= vm.heap.bytes_len(bytes).ok()? as usize;
-    fits.then_some((element, bytes, offset + index * size))
-}
-
-/// The number of elements of a typed array, in the plain cases of [`plain_place`].
+/// The number of elements of a typed array, in the plain cases of [`Heap::typed_word`].
 pub(crate) fn plain_length(vm: &Vm, record: &Object) -> Option<Value> {
     let Kind::TypedArray { element, buffer } = record.kind else {
         return None;
@@ -527,31 +488,32 @@ pub(crate) fn plain_length(vm: &Vm, record: &Object) -> Option<Value> {
     (offset + length.as_number()? * size <= bytes).then_some(length)
 }
 
-/// The element `index` of a typed array, in the plain cases of [`plain_place`].
-#[inline]
-pub(crate) fn plain_get(vm: &Vm, record: &Object, index: u32) -> Option<Value> {
-    let (element, bytes, start) = plain_place(vm, record, index, false)?;
-    let raw = vm.heap.read_bytes(bytes, start, element.size()).ok()?;
-    decode_number(element, raw).map(Value::number)
+/// The element `index` of a typed array, in the plain cases of [`Heap::typed_word`]. Otherwise a
+/// hole.
+#[inline(never)]
+pub(crate) fn plain_get(vm: &Vm, record: &Object, index: u32) -> Value {
+    let read = || {
+        let (element, word, shift) = vm.heap.typed_word(record, index, false)?;
+        decode_number(element, (vm.heap.word(word)? >> shift).to_le_bytes())
+    };
+    read().map_or(Value::HOLE, Value::number)
 }
 
 /// Stores a number in the element `index` of a typed array, in the plain cases of
-/// [`plain_place`]. The result is `false` when it did not.
-#[inline]
+/// [`Heap::typed_word`]. The result is `false` when it did not.
+#[inline(never)]
 pub(crate) fn plain_set(vm: &mut Vm, object: ObjRef, index: u32, value: f64) -> bool {
     let Ok(record) = vm.heap.object(object) else {
         return false;
     };
-    let Some((element, bytes, start)) = plain_place(vm, record, index, true) else {
+    let Some((element, word, shift)) = vm.heap.typed_word(record, index, true) else {
         return false;
     };
     if element.is_bigint() {
         return false;
     }
-    let raw = encode_number(element, value);
-    vm.heap
-        .write_bytes(bytes, start, element.size(), raw)
-        .is_ok()
+    let bits = u64::from_le_bytes(encode_number(element, value));
+    vm.heap.set_word(word, shift, element.size(), bits)
 }
 
 /// The view of a typed array object, or `None` when `object` is not one.

@@ -3298,19 +3298,32 @@ impl Vm {
 
     // ------------------------------------------------------------------ keyed access
 
+    #[inline(never)]
     pub fn get_keyed(&mut self, target: Value, key: Value) -> VmResult<Value> {
+        // A separate function, so that the common cases need no large stack frame.
+        match self.get_element(target, key)? {
+            value if value.is_hole() => self.get_property_keyed(target, key),
+            value => Ok(value),
+        }
+    }
+
+    /// The own element `key` of `target`, or a hole if there is none that is simply read.
+    #[inline]
+    fn get_element(&self, target: Value, key: Value) -> VmResult<Value> {
         if let (Some(object), Some(number)) = (target.as_object(), key.as_number()) {
             if let Some(index) = index_of_number(number) {
                 let record = self.heap.object(object)?;
                 if let Kind::TypedArray { .. } = record.kind {
-                    if let Some(value) = crate::typed_array::plain_get(self, record, index) {
-                        return Ok(value);
-                    }
-                } else if let Some(value) = self.heap.element(record, index)? {
-                    return Ok(value);
+                    return Ok(crate::typed_array::plain_get(self, record, index));
                 }
+                return Ok(self.heap.element(record, index)?.unwrap_or(Value::HOLE));
             }
         }
+        Ok(Value::HOLE)
+    }
+
+    #[inline(never)]
+    fn get_property_keyed(&mut self, target: Value, key: Value) -> VmResult<Value> {
         let key = match target.as_object() {
             Some(object) => self.lookup_key(key, object)?,
             None if target.is_nullish() => {

@@ -8,6 +8,7 @@
 use std::rc::Rc;
 
 use crate::string::{FastMap, IdMap, JsStr};
+use crate::typed_array::Element;
 use crate::value::{ObjRef, StrRef, Value};
 use core::cell::Cell;
 
@@ -3751,6 +3752,66 @@ impl Heap {
             bits |= next << (8 * (8 - skipped));
         }
         Ok((bits & byte_mask(count)).to_le_bytes())
+    }
+
+    /// Where the element `index` of a typed array is: its type, the word with it and its first bit
+    /// there. An element is aligned to its size, so it is in one word. `None` stands for any case
+    /// that is not plain: an index or a view that is out of bounds, a view that tracks the length,
+    /// a shared or detached buffer, and for a write also an immutable one.
+    #[inline]
+    pub(crate) fn typed_word(
+        &self,
+        record: &Object,
+        index: u32,
+        write: bool,
+    ) -> Option<(Element, usize, usize)> {
+        let Kind::TypedArray { element, buffer } = record.kind else {
+            return None;
+        };
+        // `new_typed_array` makes the offset and the length the first two properties.
+        let first = record.slots as usize;
+        let [offset, length] = self.slots.get(first..first + 2)? else {
+            return None;
+        };
+        let (offset, length) = (offset.as_number()? as usize, length.as_number()? as usize);
+        let index = index as usize;
+        let Kind::ArrayBuffer {
+            shared: false,
+            detached: false,
+            immutable,
+            block,
+            ..
+        } = self.objects.get(buffer as usize)?.kind
+        else {
+            return None;
+        };
+        // A detached buffer has no block, and `NO_OBJECT` is not in the arena.
+        let block = self.objects.get(block as usize)?;
+        let Kind::Bytes(bytes) = block.kind else {
+            return None;
+        };
+        let element = Element::from_index(element);
+        let size = element.size();
+        if index >= length || offset + length * size > bytes as usize || write && immutable {
+            return None;
+        }
+        let at = offset + index * size;
+        Some((element, block.elems as usize + at / 8, 8 * (at % 8)))
+    }
+
+    #[inline]
+    pub(crate) fn word(&self, at: usize) -> Option<u64> {
+        self.words.get(at).copied()
+    }
+
+    /// Writes the low `count` bytes of `bits`, which has no others, from the bit `shift` of a word.
+    #[inline]
+    pub(crate) fn set_word(&mut self, at: usize, shift: usize, count: usize, bits: u64) -> bool {
+        let Some(word) = self.words.get_mut(at) else {
+            return false;
+        };
+        *word = *word & !(byte_mask(count) << shift) | bits << shift;
+        true
     }
 
     /// Writes the low `count` bytes of `raw`, up to eight, from `start`. The caller has checked
